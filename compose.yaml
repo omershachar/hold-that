@@ -1,0 +1,16 @@
+services:
+  battleroom:
+    build: .
+    image: battleroom:local
+    container_name: battleroom
+    ports:
+      - "8790:8790"          # http://<host>:8790/  (game), /logs, /logs/stream
+    volumes:
+      - ./logs:/app/logs     # game.log and game.jsonl land next to the source
+    environment:
+      LOG_STDOUT: "1"        # every log line also goes to stdout -> `docker compose logs -f`
+    restart: unless-stopped
+    # To ship the log off the box with Docker itself, swap the logging driver, e.g.:
+    # logging:
+    #   driver: syslog
+    #   options: { syslog-address: "udp://omerpc:514", tag: "battleroom" }

@@ -7,5 +7,11 @@ case "${1:-status}" in
   stop)  [ -f $PID ] && kill "$(cat $PID)" 2>/dev/null && rm -f $PID && echo stopped || echo "not running" ;;
   status) if [ -f $PID ] && kill -0 "$(cat $PID)" 2>/dev/null; then echo "running pid $(cat $PID) on port $PORT"; else echo "not running"; fi ;;
   tail)  tail -f logs/game.log ;;
-  *) echo "usage: serve.sh start|stop|status|tail"; exit 1 ;;
+  docker) shift; case "${1:-up}" in
+            up)   docker compose up -d --build && echo "game: http://$(hostname -f 2>/dev/null || hostname):${PORT}/  logs: docker compose logs -f" ;;
+            down) docker compose down ;;
+            logs) docker compose logs -f --no-log-prefix ;;
+            *) echo "usage: serve.sh docker up|down|logs"; exit 1 ;;
+          esac ;;
+  *) echo "usage: serve.sh start|stop|status|tail | docker up|down|logs"; exit 1 ;;
 esac

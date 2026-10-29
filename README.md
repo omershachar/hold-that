@@ -24,6 +24,37 @@ Logged events: page load, play start (with pointer-lock state), every key press 
 
 Opening `index.html` straight from disk also works (no logging).
 
+## Start a new game with Docker
+
+```bash
+./serve.sh docker up      # builds battleroom:local and starts it: http://<host>:8790/
+./serve.sh docker logs    # follow the game log (same lines as logs/game.log)
+./serve.sh docker down    # stop and remove the container
+```
+
+That is `docker compose up -d --build` under the hood; `compose.yaml` maps port 8790, mounts `./logs` into the container so `game.log` and `game.jsonl` keep landing next to the source, and sets `restart: unless-stopped` so the game comes back after a reboot. Without compose:
+
+```bash
+docker build -t battleroom .
+docker run -d --name battleroom -p 8790:8790 -v "$PWD/logs:/app/logs" battleroom
+```
+
+Stop the plain `./serve.sh start` server first if it is running; both want port 8790 (`PORT=8791 ./serve.sh start` moves the plain one).
+
+## Forward the logs
+
+The container prints every log line to stdout as well as to the file (`LOG_STDOUT=1`), so Docker's own log plumbing carries the game log:
+
+| Where you are | Command |
+|---|---|
+| on the host | `./serve.sh docker logs` or `tail -f logs/game.log` |
+| on another machine, over ssh | `ssh <host> 'docker logs -f battleroom'` |
+| into a local file on your laptop | `ssh <host> 'docker logs -f battleroom' >> battleroom.log` |
+| in a browser tab | `http://<host>:8790/logs/stream` (live), `http://<host>:8790/logs?n=300` (last lines) |
+| to a syslog collector | uncomment the `logging:` block in `compose.yaml` and point `syslog-address` at it |
+
+Each line is `<server time> <client ip> <session id> +<seconds since load> <event> <json>`. The events worth grepping: `play` (battle start, pointer-lock state), `key`, `push-space`, `push-wasd` (push attempts with contact and grab state), `fps` (frame rate, draw calls, quality level, player snapshot, every 5 s), `quality` (auto step-downs), `end`, `error`.
+
 ## Play
 
 | | |

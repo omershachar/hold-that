@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Battle Room local server: serves the game, collects the game's diagnostic log, and streams it live.
-//   node serve.mjs [port]            (default 8790, binds 0.0.0.0 so the tailnet can reach it)
+//   node serve.mjs [port]            (default 8790, binds 0.0.0.0 so the tailnet can reach it; LOG_STDOUT=1 mirrors the log to stdout)
 //   GET  /            the game
 //   POST /log         JSON batches from the page -> logs/game.jsonl (raw) + logs/game.log (readable)
 //   GET  /logs        last 300 readable lines (text)
@@ -14,10 +14,11 @@ const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const LOGDIR = path.join(ROOT, 'logs'); fs.mkdirSync(LOGDIR, { recursive: true });
 const RAW = path.join(LOGDIR, 'game.jsonl'), TXT = path.join(LOGDIR, 'game.log');
 const PORT = +(process.argv[2] || process.env.PORT || 8790);
+const STDOUT = process.env.LOG_STDOUT === '1'; // also print every log line, so `docker logs -f` carries the game log
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8' };
 const clients = new Set();
 const stamp = () => new Date().toISOString();
-function writeLine(line) { fs.appendFileSync(TXT, line + '\n'); for (const res of clients) res.write(`data: ${line}\n\n`); }
+function writeLine(line) { fs.appendFileSync(TXT, line + '\n'); if (STDOUT) console.log(line); for (const res of clients) res.write(`data: ${line}\n\n`); }
 function fmt(ip, sid, e) { const { t, ev, ...rest } = e; return `${stamp()} ${ip} ${sid} +${String(t).padStart(7)}s ${ev.padEnd(14)} ${JSON.stringify(rest)}`; }
 function tail(file, n) { try { const lines = fs.readFileSync(file, 'utf8').trimEnd().split('\n'); return lines.slice(-n).join('\n'); } catch (e) { return ''; } }
 
