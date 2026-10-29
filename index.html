@@ -377,7 +377,7 @@ body.touch #mapbox{display:none}
     <div class="setting"><label for="sFov">Field of view <span class="val" id="sFovV">80</span></label><input type="range" id="sFov" min="60" max="110" step="1" value="80"></div>
     <div class="setting"><label>Invert look Y</label><div class="seg" id="sInvert"><button data-v="0" aria-pressed="true">Off</button><button data-v="1" aria-pressed="false">On</button></div></div>
     <div class="setting"><label>Difficulty</label><div class="seg" id="sDiff"><button data-v="0">Launchie</button><button data-v="1" aria-pressed="true">Soldier</button><button data-v="2">Commander</button></div></div>
-    <div class="setting"><label>Bloom and glow</label><div class="seg" id="sBloom"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
+    <div class="setting"><label>Graphics quality <span class="val" id="qualityNote" style="min-width:0;display:block;text-align:left"></span></label><div class="seg" id="sQuality"><button data-v="-1" aria-pressed="true">Auto</button><button data-v="0">Low</button><button data-v="1">Medium</button><button data-v="2">High</button></div></div>
     <div class="setting"><label>Camera motion (kick, shake)</label><div class="seg" id="sMotion"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
     <div class="setting"><label for="sMusic">Music <span class="val" id="sMusicV">70</span></label><input type="range" id="sMusic" min="0" max="100" step="5" value="70"></div>
     <div class="setting"><label for="sSfx">Effects <span class="val" id="sSfxV">80</span></label><input type="range" id="sSfx" min="0" max="100" step="5" value="80"></div>
@@ -443,7 +443,8 @@ window.addEventListener('unhandledrejection', e => dlog('rejection', { msg: Stri
 dlog('load', { url: location.href, w: innerWidth, h: innerHeight, dpr: devicePixelRatio, touch: matchMedia('(pointer: coarse)').matches });
 
 /* ================= settings ================= */
-const SET = Object.assign({ sens: 1, fov: 80, invert: 0, diff: 1, bloom: 1, motion: 1, music: 70, sfx: 80 }, store.get('settings', {}));
+const SET = Object.assign({ sens: 1, fov: 80, invert: 0, diff: 1, quality: -1, motion: 1, music: 70, sfx: 80 }, store.get('settings', {})); // quality -1 = auto
+if (typeof SET.bloom !== 'undefined') { delete SET.bloom; }
 function saveSettings() { store.set('settings', SET); }
 const DIFF = [{ name: 'Launchie', enemyAcc: 0.8, enemyReact: 1.35, ourAcc: 1.15 }, { name: 'Soldier', enemyAcc: 1, enemyReact: 1, ourAcc: 1 }, { name: 'Commander', enemyAcc: 1.25, enemyReact: 0.8, ourAcc: 0.85 }];
 
@@ -547,7 +548,14 @@ const Music = Audio.Music;
 /* ================= renderer & scene ================= */
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+// graphics quality: render scale, bloom, and multisampling. Auto starts high and steps down when the frame rate sags
+const QUALITY = [
+  { name: 'Low', scale: 0.75, bloom: false, msaa: 0 },
+  { name: 'Medium', scale: 1.0, bloom: true, msaa: 0 },
+  { name: 'High', scale: Math.min(window.devicePixelRatio || 1, 1.5), bloom: true, msaa: 4 },
+];
+const GFX = { level: 2, auto: SET.quality < 0, lowStreak: 0, stepped: false };
+renderer.setPixelRatio(QUALITY[GFX.level].scale);
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0b0d10);
 const camera = new THREE.PerspectiveCamera(SET.fov, 1, 0.08, 600);
@@ -555,12 +563,21 @@ scene.add(camera);
 scene.add(new THREE.AmbientLight(0x8e9aa6, 1.0));
 const sun = new THREE.DirectionalLight(0xf4f8ff, 2.4); sun.position.set(30, 80, 20); scene.add(sun);
 const sun2 = new THREE.DirectionalLight(0xdfe8f2, 1.3); sun2.position.set(-50, -30, 60); scene.add(sun2);
-const fill = new THREE.DirectionalLight(0x8aa0b4, 0.8); fill.position.set(-40, -60, -30); scene.add(fill);
 const hemi = new THREE.HemisphereLight(0xb6c3cf, 0x2a3138, 0.6); scene.add(hemi);
-const composer = new EffectComposer(renderer);
+const composerTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: QUALITY[GFX.level].msaa });
+const composer = new EffectComposer(renderer, composerTarget);
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.42, 0.4, 0.88); composer.addPass(bloom);
 composer.addPass(new OutputPass());
+function applyQuality(level, why) {
+  level = clamp(level, 0, QUALITY.length - 1); const q = QUALITY[level]; GFX.level = level;
+  renderer.setPixelRatio(q.scale);
+  for (const rt of [composer.renderTarget1, composer.renderTarget2]) { if (rt.samples !== q.msaa) { rt.samples = q.msaa; rt.dispose(); } }
+  const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); composer.setSize(w, h); bloom.setSize(Math.max(256, w / 2), Math.max(256, h / 2));
+  dlog('quality', { level, name: q.name, why: why || 'set', scale: q.scale });
+  return q;
+}
+const useBloom = () => QUALITY[GFX.level].bloom;
 
 function makeCanvas(size) { const c = document.createElement('canvas'); c.width = c.height = size; return [c, c.getContext('2d')]; }
 function tex(c) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
@@ -872,7 +889,7 @@ function physicsStep(dt) {
   for (let i = 0; i < n; i++) { const a = soldiers[i]; for (let j = i + 1; j < n; j++) { const b = soldiers[j];
     const dx = b.pos.x - a.pos.x, dy = b.pos.y - a.pos.y, dz = b.pos.z - a.pos.z; const d2 = dx * dx + dy * dy + dz * dz;
     if (d2 < d2max && d2 > 1e-6) { const d = Math.sqrt(d2), pen = (2 * R - d) * 0.5; const nx = dx / d, ny = dy / d, nz = dz / d;
-      const ma = a.grab ? 0 : 1, mb = b.grab ? 0 : 1, tot = ma + mb || 1;
+      const ma = (a.grab || (a.isPlayer && !b.isPlayer)) ? 0 : 1, mb = (b.grab || (b.isPlayer && !a.isPlayer)) ? 0 : 1, tot = ma + mb || 1;
       a.pos.x -= nx * pen * 2 * ma / tot; a.pos.y -= ny * pen * 2 * ma / tot; a.pos.z -= nz * pen * 2 * ma / tot;
       b.pos.x += nx * pen * 2 * mb / tot; b.pos.y += ny * pen * 2 * mb / tot; b.pos.z += nz * pen * 2 * mb / tot;
       const rv = (b.vel.x - a.vel.x) * nx + (b.vel.y - a.vel.y) * ny + (b.vel.z - a.vel.z) * nz;
@@ -1119,7 +1136,7 @@ function toonGoal(s) {
   switch (o.kind) {
     case 'follow': {
       // ring around the player; if the player holds a surface, hold the same surface near them
-      const ang = (s.idx / 8) * Math.PI * 2; const off = V3(Math.cos(ang) * 3.2, Math.sin(ang) * 3.2, 1.5 + (s.idx % 3));
+      const ang = (s.idx / 8) * Math.PI * 2; const off = V3(Math.cos(ang) * 4.6, Math.sin(ang) * 4.6, 2.5 + (s.idx % 3) * 1.2);
       off.applyQuaternion(player.q); const g = player.pos.clone().add(off);
       if (player.contact) { g.addScaledVector(player.contact.n, 0); }
       s.tucked = true; return { goal: g, arrive: 3.5 };
@@ -1767,7 +1784,9 @@ function simStep(dt) {
 function frame(now) {
   requestAnimationFrame(frame);
   let dt = Math.min((now - last) / 1000, 0.1); last = now;
-  fpsN++; fpsT += dt; if (fpsT > 1) { fps = fpsN / fpsT; fpsN = 0; fpsT = 0; if ((++fpsLog % 5) === 0) dlog('fps', { fps: +fps.toFixed(1), calls: renderer.info.render.calls, ...(player && state.mode === 'play' ? snap() : {}) }); }
+  fpsN++; fpsT += dt; if (fpsT > 1) { fps = fpsN / fpsT; fpsN = 0; fpsT = 0; if ((++fpsLog % 5) === 0) dlog('fps', { fps: +fps.toFixed(1), calls: renderer.info.render.calls, q: GFX.level, ...(player && state.mode === 'play' ? snap() : {}) });
+    // auto quality: three slow seconds in a row while something is on screen -> one step down, never back up on its own
+    if (GFX.auto && !document.hidden && (state.mode === 'play' || state.mode === 'attract' || state.mode === 'title')) { if (fps < 42 && GFX.level > 0) { if (++GFX.lowStreak >= 3) { GFX.lowStreak = 0; const q = applyQuality(GFX.level - 1, `fps ${fps.toFixed(0)}`); GFX.stepped = true; if (state.mode === 'play') log(`Graphics set to ${q.name} to keep the frame rate up (Settings to change)`, 'gold'); } } else GFX.lowStreak = 0; } }
   pollGamepad(dt);
   const simRate = state.mode === 'outro' ? 0.18 : 1;
   const simulating = state.mode === 'play' || state.mode === 'attract' || state.mode === 'outro' || (state.attract && (state.mode === 'title' || state.mode === 'brief' || state.mode === 'settings'));
@@ -1780,9 +1799,10 @@ function frame(now) {
   else if (state.attract || !player) attractCamera(now);
   else { updateCamera(dt); if (state.mode === 'play') updateHud(dt); }
   updateFx(dt);
-  if (SET.bloom) composer.render(); else renderer.render(scene, camera);
+  if (useBloom()) composer.render(); else renderer.render(scene, camera);
 }
 function resize() { const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); composer.setSize(w, h); bloom.setSize(Math.max(256, w / 2), Math.max(256, h / 2)); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+applyQuality(SET.quality < 0 ? 2 : SET.quality, 'startup');
 window.addEventListener('resize', resize); resize();
 
 /* ================= screens ================= */
@@ -1822,13 +1842,14 @@ function openSettings(from) { settingsReturn = from; state.mode = 'settings'; sy
 function closeSettings() { saveSettings(); Audio.applyVolumes(); renderChips(); if (settingsReturn === 'pause') { state.mode = 'pause'; showOnly('pause'); } else { state.mode = 'title'; showOnly('title'); } }
 function syncSettingsUI() {
   $('sSens').value = SET.sens; $('sSensV').textContent = SET.sens.toFixed(1); $('sFov').value = SET.fov; $('sFovV').textContent = SET.fov; $('sMusic').value = SET.music; $('sMusicV').textContent = SET.music; $('sSfx').value = SET.sfx; $('sSfxV').textContent = SET.sfx;
-  for (const [id, key] of [['sInvert', 'invert'], ['sDiff', 'diff'], ['sBloom', 'bloom'], ['sMotion', 'motion']]) for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.v === SET[key]));
+  for (const [id, key] of [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion']]) for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.v === SET[key]));
+  $('qualityNote').textContent = `Now rendering ${QUALITY[GFX.level].name} at ${QUALITY[GFX.level].scale.toFixed(2)}x scale${GFX.auto ? ' (auto)' : ''}.`;
 }
 $('sSens').addEventListener('input', e => { SET.sens = +e.target.value; $('sSensV').textContent = SET.sens.toFixed(1); });
 $('sFov').addEventListener('input', e => { SET.fov = +e.target.value; $('sFovV').textContent = SET.fov; camera.fov = SET.fov; camera.updateProjectionMatrix(); });
 $('sMusic').addEventListener('input', e => { SET.music = +e.target.value; $('sMusicV').textContent = SET.music; Audio.applyVolumes(); });
 $('sSfx').addEventListener('input', e => { SET.sfx = +e.target.value; $('sSfxV').textContent = SET.sfx; Audio.applyVolumes(); Audio.click(); });
-for (const [id, key] of [['sInvert', 'invert'], ['sDiff', 'diff'], ['sBloom', 'bloom'], ['sMotion', 'motion']]) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SET[key] = +b.dataset.v; syncSettingsUI(); Audio.click(); });
+for (const [id, key] of [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion']]) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SET[key] = +b.dataset.v; if (key === 'quality') { GFX.auto = SET.quality < 0; GFX.lowStreak = 0; applyQuality(SET.quality < 0 ? 2 : SET.quality, 'settings'); } syncSettingsUI(); Audio.click(); });
 $('settingsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openSettings('title'); });
 $('pauseSettings').addEventListener('click', () => { Audio.click(); openSettings('pause'); });
 $('settingsClose').addEventListener('click', () => { Audio.click(); closeSettings(); });
@@ -1840,7 +1861,7 @@ window.addEventListener('visibilitychange', () => { if (document.hidden && state
 
 /* ================= debug hook ================= */
 window.__battleroom = {
-  THREE, state, stats, gate, P, FX, SET, BATTLES, TRAINING, toonOrders, tutorial, DIFF, store,
+  THREE, state, stats, gate, P, FX, SET, GFX, QUALITY, applyQuality, BATTLES, TRAINING, toonOrders, tutorial, DIFF, store,
   get soldiers() { return soldiers; }, get armies() { return armies; }, get stars() { return stars; }, get player() { return player; }, get ourArmy() { return ourArmy; }, get fps() { return fps; },
   startBattle, endBattle, showEnd, skipIntro, giveOrder, fireRay, freezePart, push, playerPush, playerCrawl, keys, playerFire, selfFreezeLegs, toggleTuck, setDown, look, togglePause, checkWin, computeScore, renderStandings, tutorialNext, openSettings, closeSettings, toTitle,
   step(dt = STEP, n = 1) { for (let i = 0; i < n; i++) simStep(dt); },
