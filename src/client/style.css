@@ -247,3 +247,8 @@ body.touch #mapbox{display:none}
   table.standings th:nth-child(4),table.standings td:nth-child(4){display:none}
   table.standings td{white-space:normal}
 }
+/* the toon you are in: a gold underline instead of extra text the narrow card cannot fit */
+.toon.me{box-shadow:inset 0 -3px 0 var(--gold)}
+.toon.me.sel{box-shadow:inset 0 0 0 1px var(--ours),inset 0 -3px 0 var(--gold)}
+/* phones: the pause button sits below the gate-rule box instead of on it */
+#tPause{top:calc(232px + env(safe-area-inset-top,0px))}

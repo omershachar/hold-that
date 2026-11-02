@@ -27,6 +27,7 @@ On the-host the game is at `http://the-host.tailnet.ts.net:8790/` from any tailn
  server/       static server for dist/ + diagnostics log (/log, /logs, /logs/stream, /healthz)
  test/         headless sim tests (node --test)
  tools/sim.mjs headless balance runs: drill x commander strategy x seeds
+ tools/e2e.cjs browser checks against a running server (real keyboard/mouse/touch input, every screen)
 ```
 
 ```
@@ -70,6 +71,14 @@ The page ships batches of events to `POST /log` every 2 s (only when served over
 | a browser tab | `http://<host>:8790/logs/stream` (live), `/logs?n=300` (last lines) |
 
 `logs/game.log` and `logs/game.jsonl` rotate to `.1` at 20 MB (`LOG_MAX_MB`); Docker's own copy is capped at 3 × 10 MB.
+
+## Browser checks
+
+```bash
+NODE_PATH=<dir with playwright> CHROME=<chromium binary> node tools/e2e.cjs http://localhost:8790/ [screenshot-dir]
+```
+
+39 checks: real Space-charge/Shift-catch/WASD/click input, every end screen, the whole training course, settings persistence, pause, takeover, phone touch controls, 400 px layouts, a 4-minute soak, and zero console errors. Playwright isn't a dependency of the repo; point `NODE_PATH` at any install.
 
 ## Debug hook
 

@@ -28,6 +28,13 @@ test('drift conserves momentum, a push changes velocity, power scales the push',
   assert.ok(w2.pilots[0].soldier.vel.length() > 11, 'full charge pushes ~12 m/s');
 });
 
+test('a push on the very first tick of a battle works (contacts exist before the first step)', () => {
+  const w = createWorld({ battle: 0 });
+  assert.ok(w.pilots[0].soldier.contact, 'starts touching the wall');
+  const c = emptyCommand(); c.push = { dir: [0, 0, -1], power: 0 }; setCommand(w, 0, c); step(w);
+  assert.ok(w.pilots[0].soldier.vel.length() > 5);
+});
+
 test('a flash hit freezes the right part; torso freezes the whole suit; frozen legs block pushes', () => {
   const w = createWorld({ battle: 0 }); bind(w);
   const s = w.armies[1].soldiers[0];

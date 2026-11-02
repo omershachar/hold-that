@@ -428,7 +428,7 @@ function renderToons() {
   const a = ourArmy(); let html = '';
   for (let t = 0; t < 5; t++) { const members = a.toons[t]; const alive = members.filter(isActive).length; const o = a.orders[t]; const sel = P.selected === t || P.selected === 'all';
     const here = mySoldier() && mySoldier().toon === t && members.length;
-    html += `<div class="toon${sel ? ' sel' : ''}${alive === 0 && members.length ? ' dead' : ''}" data-t="${t}" role="button" tabindex="0"><b>${members.length ? alive : '–'}</b>toon ${t + 1}${here ? '·you' : ''}<i>${o && members.length ? ORDER_NAMES[o.kind].split(' ')[0] : ''}</i></div>`; }
+    html += `<div class="toon${sel ? ' sel' : ''}${here ? ' me' : ''}${alive === 0 && members.length ? ' dead' : ''}" data-t="${t}" role="button" tabindex="0" title="${here ? 'your toon' : ''}"><b>${members.length ? alive : '–'}</b>toon ${t + 1}<i>${o && members.length ? ORDER_NAMES[o.kind].split(' ')[0] : ''}</i></div>`; }
   $('toons').innerHTML = html;
   $('selLabel').textContent = `Orders to: ${P.selected === 'all' ? 'all toons' : 'toon ' + (P.selected + 1)} · 1-5 select · 6 all`;
 }
@@ -496,7 +496,7 @@ function updateAim() {
   const secs = t / speed; warn = secs > 12;
   showPreview(_v3.copy(s.pos).addScaledVector(s.up, 0.2), _hitP.addScaledVector(_n, -R + 0.02), _n, mode === 'drift' ? 0.35 : 0.65 + 0.35 * lvl, warn);
   eta.hidden = false; eta.classList.toggle('warn', warn);
-  eta.textContent = mode === 'drift' ? `${res.kind || 'wall'} in ${secs.toFixed(1)} s · hold shift to catch` : `${speed.toFixed(0)} m/s · ${res.kind || 'wall'} in ${secs.toFixed(1)} s`;
+  eta.textContent = mode === 'drift' ? `${res.kind || 'wall'} in ${secs.toFixed(1)} s · hold ${isTouch ? 'grab' : 'shift'} to catch` : `${speed.toFixed(0)} m/s · ${res.kind || 'wall'} in ${secs.toFixed(1)} s`;
 }
 
 let hudTick = 0;
@@ -614,6 +614,8 @@ function togglePause(force) {
   if (state.mode !== 'play' && state.mode !== 'pause') return;
   state.paused = force === undefined ? !state.paused : force;
   state.mode = state.paused ? 'pause' : 'play'; P.charge = null; keys.clear();
+  // a pause that did not come from Esc (gamepad Start, a lost tab) must still free the mouse, or Resume cannot be clicked
+  if (state.paused && document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) { } }
   showOnly(state.paused ? 'pause' : null);
   if (!state.paused && !isTouch && !P.dragLook && !document.pointerLockElement) $('lockhint').hidden = false;
 }
@@ -638,7 +640,7 @@ function toTitle() {
 }
 $('startBtn').addEventListener('click', () => { Audio.init(); Audio.click(); showBrief(chosen); });
 $('trainBtn').addEventListener('click', () => { Audio.init(); Audio.click(); startBattle('train'); lockMouse(); });
-$('briefBack').addEventListener('click', () => { Audio.click(); state.mode = 'title'; showOnly('title'); });
+$('briefBack').addEventListener('click', () => { Audio.click(); state.mode = 'title'; renderChips(); renderStandings(); showOnly('title'); }); // may come from an end screen: standings changed
 $('launchBtn').addEventListener('click', () => { Audio.init(); Audio.click(); startBattle(chosen); lockMouse(); });
 $('resumeBtn').addEventListener('click', () => { togglePause(false); lockMouse(); });
 $('quitBtn').addEventListener('click', () => { Audio.click(); toTitle(); });

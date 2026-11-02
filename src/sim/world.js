@@ -96,6 +96,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seed } = {}) {
     attach(w.pilots[p], s);
   }
   if (pilots > 0) w.pilots[0].soldier.pos.set(0, -5.6, GATE_Z[0] - R - 0.05);
+  physicsStep(0); // settle contacts now, so a push on the very first tick has a wall to push off
   return w;
 }
 function newGate() { return { corners: [false, false, false, false], dwell: [0, 0, 0, 0], armed: false, lastOn: [-99, -99, -99, -99] }; }

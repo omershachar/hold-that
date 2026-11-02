@@ -1,5 +1,14 @@
 # Battle Room: build the client with Vite and run the headless sim tests, then ship a small
 # runtime image with only the server and the built page. Runs as the unprivileged node user.
+# dev: the source is bind-mounted; node_modules lives in a named volume, which Docker seeds from this
+# image's directory, so it must already exist and belong to the unprivileged user
+FROM node:22-alpine AS dev
+WORKDIR /app
+RUN mkdir -p /app/node_modules && chown node:node /app/node_modules
+USER node
+ENV npm_config_cache=/tmp/.npm
+CMD ["sh", "-c", "npm ci --no-audit --no-fund && npx vite --host 0.0.0.0"]
+
 FROM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./

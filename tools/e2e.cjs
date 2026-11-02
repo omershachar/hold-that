@@ -1,0 +1,219 @@
+#!/usr/bin/env node
+// End-to-end browser checks against a running server (default http://localhost:8790/).
+// Drives real keyboard/mouse input where a headless browser allows it, and the debug hook elsewhere.
+//   NODE_PATH=<dir with playwright> CHROME=<chromium binary> node tools/e2e.cjs [url] [shots-dir]
+// Software rendering is slow (~8 fps): checks step the sim by hand with setManual(true) + step(n).
+const { chromium } = require('playwright');
+const URL_ = process.argv[2] || 'http://localhost:8790/';
+const SHOTS = process.argv[3] || null;
+const ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'];
+
+const results = []; let failed = 0;
+function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== undefined ? '  ' + JSON.stringify(detail) : ''}`); }
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+(async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ARGS });
+  const errors = [];
+  const watch = page => { page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); page.on('pageerror', e => errors.push('PAGEERROR ' + e.message)); page.on('response', r => { if (r.status() >= 400 && !r.url().includes('/log')) errors.push(`HTTP ${r.status()} ${r.url()}`); }); };
+  const shot = (page, n) => SHOTS ? page.screenshot({ path: `${SHOTS}/${n}.png` }) : null;
+  const B = (page, fn, arg) => page.evaluate(fn, arg);
+
+  /* ---------- desktop ---------- */
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } }); watch(page);
+  await page.goto(URL_); await wait(4000);
+  check('title screen with attract battle behind it', await B(page, () => __battleroom.state.mode === 'title' && __battleroom.state.attract && !document.getElementById('title').hidden));
+  check('three drill chips and standings render', await B(page, () => document.querySelectorAll('#battleChips .chip').length === 3 && document.querySelectorAll('#standings tr').length === 4));
+  await shot(page, '01-title');
+
+  // settings persist across a reload
+  await page.click('#settingsBtn'); await page.click('#sDiff button[data-v="2"]'); await page.click('#sPreview button[data-v="0"]');
+  await page.fill('#sFov', '95'); await page.dispatchEvent('#sFov', 'input'); await page.click('#settingsClose');
+  await page.reload(); await wait(3000);
+  const set = await B(page, () => __battleroom.SET);
+  check('settings persist (difficulty, preview, fov)', set.diff === 2 && set.preview === 0 && set.fov === 95, set);
+  await page.click('#settingsBtn'); await page.click('#sDiff button[data-v="1"]'); await page.click('#sPreview button[data-v="1"]'); await page.fill('#sFov', '80'); await page.dispatchEvent('#sFov', 'input'); await page.click('#settingsClose');
+
+  // brief -> launch via the real buttons
+  await page.click('#startBtn');
+  check('brief screen shows drill 1', await B(page, () => !document.getElementById('brief').hidden && document.getElementById('briefName').textContent === 'Standard Army'));
+  await page.click('#launchBtn'); await wait(300);
+  check('intro card plays', await B(page, () => __battleroom.state.mode === 'intro' && !document.getElementById('introcard').hidden));
+  await page.keyboard.press('KeyK'); await wait(300);
+  check('any key skips the intro into play', await B(page, () => __battleroom.state.mode === 'play'));
+  await B(page, () => __battleroom.setManual(true));
+
+  // real keyboard: hold Space to charge, release to push
+  await page.mouse.click(640, 360); await wait(200); // takes the controls (pointer lock or drag-look fallback)
+  await B(page, () => { const b = __battleroom; b.step(20); });
+  await page.keyboard.down('Space'); await wait(800);
+  await B(page, () => __battleroom.step(1)); await wait(400); // let frames draw the HUD
+  const charging = await B(page, () => ({ ring: document.getElementById('charge').classList.contains('on'), full: document.getElementById('charge').classList.contains('full'), eta: document.getElementById('eta').hidden ? null : document.getElementById('eta').textContent }));
+  check('holding Space shows the charge ring at full and a landing ETA', charging.ring && charging.full && /m\/s/.test(charging.eta || ''), charging);
+  await shot(page, '02-charging');
+  await page.keyboard.up('Space'); await B(page, () => __battleroom.step(3));
+  const v = await B(page, () => +__battleroom.player.vel.length().toFixed(2));
+  check('releasing a full charge pushes at 12 m/s', v > 11.5 && v < 12.5, v);
+  // momentum: drifting keeps velocity
+  const drift = await B(page, () => { const b = __battleroom, s = b.player; b.step(10); const a = s.vel.clone(); b.step(20); return s.contact ? 'contact' : +s.vel.distanceTo(a).toFixed(6); });
+  check('drift conserves velocity', drift === 0 || drift === 'contact', drift);
+  await B(page, () => __battleroom.setManual(false)); await wait(1200);
+  check('drifting shows where you will land', await B(page, () => { const e = document.getElementById('eta'); return !e.hidden && /in [\d.]+ s/.test(e.textContent); }));
+  await shot(page, '03-drift');
+  await B(page, () => __battleroom.setManual(true));
+
+  // Shift catch: fly into the nearest star holding Shift
+  const caught = await (async () => {
+    await B(page, () => { const b = __battleroom, w = b.world, s = b.player; const st = w.stars.slice().sort((x, y) => x.c.distanceTo(s.pos) - y.c.distanceTo(s.pos))[0];
+      s.pos.set(st.c.x, st.c.y, st.max.z + 4); s.vel.set(0, 0, -6); s.contact = null; s.grab = false; });
+    await page.keyboard.down('ShiftLeft'); await B(page, () => __battleroom.step(60)); const r = await B(page, () => { const s = __battleroom.player; return { contact: s.contact && s.contact.kind, grab: s.grab, speed: +s.vel.length().toFixed(2) }; });
+    await page.keyboard.up('ShiftLeft'); await B(page, () => __battleroom.step(2)); return r;
+  })();
+  check('holding Shift on arrival catches the star (no bounce)', caught.contact === 'star' && caught.grab && caught.speed < 0.01, caught);
+  // WASD crawl on the star
+  const crawl = await (async () => { const p0 = await B(page, () => __battleroom.player.pos.toArray()); await page.keyboard.down('KeyD'); await B(page, () => __battleroom.step(40)); await page.keyboard.up('KeyD'); await B(page, () => __battleroom.step(2));
+    return B(page, p0 => { const s = __battleroom.player; return { moved: +Math.hypot(s.pos.x - p0[0], s.pos.y - p0[1], s.pos.z - p0[2]).toFixed(2), contact: !!s.contact }; }, p0); })();
+  check('WASD crawls along the surface and stays on it', crawl.moved > 1 && crawl.contact, crawl);
+  // tuck, set down, toon select, orders via keys
+  await page.keyboard.press('KeyC'); await page.keyboard.press('KeyR'); await page.keyboard.press('Digit3'); await page.keyboard.press('KeyG'); await B(page, () => __battleroom.step(50));
+  const keysR = await B(page, () => { const b = __battleroom; return { tucked: b.player.tucked, setDowns: b.P.setDowns, selected: b.P.selected, order3: b.world.armies[0].orders[2].kind, orders: b.pilot.stats.orders }; });
+  check('C tucks, R sets down, 3 selects toon 3, G orders it to the gate', keysR.tucked && keysR.setDowns === 1 && keysR.selected === 2 && keysR.order3 === 'gate' && keysR.orders === 1, keysR);
+  await page.keyboard.press('Digit6');
+  // F freezes own legs; then Space is refused with a message
+  await page.keyboard.press('KeyF'); await B(page, () => __battleroom.step(2));
+  await page.keyboard.down('Space'); await page.keyboard.up('Space'); await B(page, () => __battleroom.step(2)); await wait(400);
+  const legs = await B(page, () => ({ legs: __battleroom.player.fr.legs, self: __battleroom.pilot.stats.selfFreeze, status: document.getElementById('contactK').textContent }));
+  check('F freezes your own legs and pushing is refused', legs.legs && legs.self && /Legs frozen/.test(legs.status), legs);
+  // fire: aim at the nearest visible enemy and click
+  const fire = await B(page, () => { const b = __battleroom, w = b.world, s = b.player, T = b.THREE;
+    const e = w.armies[1].soldiers.filter(x => !x.full)[0]; s.pos.copy(e.pos).add(new T.Vector3(0, 0, 8)); s.vel.set(0, 0, 0);
+    // face it: camera looks down -Z by default, enemy is straight ahead
+    b.P.bodyQ.identity(); b.P.pitch = 0; b.P.setDown = null; const shots = b.pilot.stats.shots; return { shots, target: e.id }; });
+  await page.mouse.down(); await page.mouse.up(); await B(page, () => __battleroom.step(2));
+  const fired = await B(page, f => { const b = __battleroom, e = b.world.soldiers[f.target]; return { shots: b.pilot.stats.shots - f.shots, hits: b.pilot.stats.hits, frozen: Object.entries(e.fr).filter(([, v]) => v).map(([k]) => k) }; }, fire);
+  check('left click fires; a point-blank shot freezes a part', fired.shots === 1 && fired.hits >= 1 && fired.frozen.length >= 1, fired);
+  // pause / resume with the buttons (Esc is swallowed by pointer lock in real browsers)
+  await B(page, () => { __battleroom.setManual(false); __battleroom.togglePause(true); }); await wait(300);
+  check('pausing releases pointer lock so Resume is clickable', await B(page, () => !document.pointerLockElement));
+  check('pause screen shows and the sim stops', await B(page, async () => { const t = __battleroom.world.time; await new Promise(r => setTimeout(r, 600)); return __battleroom.state.paused && !document.getElementById('pause').hidden && __battleroom.world.time === t; }));
+  await page.click('#resumeBtn'); await wait(600);
+  check('resume continues the battle', await B(page, () => __battleroom.state.mode === 'play'));
+  await B(page, () => __battleroom.setManual(true));
+
+  // takeover through the real Space key
+  const tk = await (async () => {
+    await B(page, () => { const b = __battleroom; window.__first = b.player; b.world.armies[0].soldiers.forEach(() => {}); });
+    await B(page, () => { const b = __battleroom, w = b.world; const s = b.player; const { freezePart } = window.__simForTest || {}; s.fr = { head: true, torso: true, arms: true, legs: true }; s.full = true; s.disabled = true; s.outT = w.time; b.step(90); });
+    await wait(500);
+    const before = await B(page, () => ({ banner: !document.getElementById('frozenbanner').hidden, hint: document.getElementById('takeHint').textContent }));
+    await page.keyboard.down('Space'); await page.keyboard.up('Space'); await B(page, () => __battleroom.step(2));
+    return Object.assign(before, await B(page, () => ({ switched: __battleroom.player !== window.__first, takeovers: __battleroom.pilot.stats.takeovers, lead: __battleroom.world.armies[0].lead === __battleroom.player })));
+  })();
+  check('frozen: banner + hint, Space jumps into a toonmate who becomes the leader', tk.banner && /take over/.test(tk.hint) && tk.switched && tk.takeovers === 1 && tk.lead, tk);
+  await shot(page, '04-after-takeover');
+
+  // end screens: win by freeze, loss, draw, gate
+  const endWith = async (setup, label) => {
+    await B(page, () => { const b = __battleroom; b.startBattle(0); b.skipIntro(); b.setManual(true); });
+    await B(page, setup); await B(page, () => { __battleroom.step(40); __battleroom.setManual(false); });
+    await page.waitForFunction(() => __battleroom.state.mode === 'end', null, { timeout: 15000 }).catch(() => { }); // the outro runs on real frames
+    return B(page, () => ({ mode: __battleroom.state.mode, verdict: document.getElementById('verdict').textContent, how: document.getElementById('endHow').textContent, stats: document.querySelectorAll('#endStats .stat').length, medals: document.querySelectorAll('#medals .medal').length }));
+  };
+  const freezeAll = side => b => b.world.soldiers.filter(s => s.army.side === side).forEach(s => { s.fr = { head: true, torso: true, arms: true, legs: true }; s.full = true; s.disabled = true; s.outT = 0; });
+  let r = await endWith(() => __battleroom.world.soldiers.filter(s => s.army.side === 1).forEach(s => { s.full = s.disabled = true; s.fr = { head: true, torso: true, arms: true, legs: true }; s.outT = 0; }));
+  check('freezing every enemy -> Victory screen with stats and medals', r.mode === 'end' && r.verdict === 'Victory' && r.stats === 10 && r.medals === 8, { ...r, how: r.how.slice(0, 40) });
+  await shot(page, '05-victory');
+  check('a drill win unlocks the next drill', await B(page, () => __battleroom.state.unlocked >= 2 && !document.getElementById('nextBtn').hidden));
+  r = await endWith(() => __battleroom.world.soldiers.filter(s => s.army.side === 0).forEach(s => { s.full = s.disabled = true; s.fr = { head: true, torso: true, arms: true, legs: true }; s.outT = 0; }));
+  check('your whole army frozen -> Frozen screen', r.mode === 'end' && r.verdict === 'Frozen', { mode: r.mode, verdict: r.verdict });
+  r = await endWith(() => { __battleroom.world.time = 479.9; });
+  check('time limit with no rout -> Draw', r.mode === 'end' && r.verdict === 'Draw' && /draw/.test(r.how), { mode: r.mode, verdict: r.verdict });
+  await shot(page, '06-draw');
+  r = await (async () => {
+    await B(page, () => { const b = __battleroom; b.startBattle(0); b.skipIntro(); b.setManual(true); const w = b.world; const ours = w.armies[0].soldiers.filter(s => s.pilot == null);
+      const C = [[-4, -4], [4, -4], [-4, 4], [4, 4]], R = 1.05; window.__hold = () => C.forEach(([x, y], i) => { const s = ours[i]; s.pos.set(x - Math.sign(x) * R, y - Math.sign(y) * R, -60 - R); s.vel.set(0, 0, 0); });
+      for (let i = 0; i < 60; i++) { window.__hold(); b.step(1); } const run = ours[6]; run.pos.set(0, 0, -63); run.vel.set(0, 0, -2); for (let i = 0; i < 20; i++) { window.__hold(); b.step(1); } b.setManual(false); });
+    await page.waitForFunction(() => __battleroom.state.mode === 'end', null, { timeout: 15000 }).catch(() => { }); return B(page, () => ({ mode: __battleroom.state.mode, verdict: document.getElementById('verdict').textContent }));
+  })();
+  check('four corners + a fifth through -> Gate screen', r.mode === 'end' && r.verdict === 'Gate', r);
+  // the end-screen buttons
+  await page.click('#retryBtn'); check('Run it again -> brief', await B(page, () => __battleroom.state.mode === 'brief'));
+  await page.click('#briefBack'); check('Back -> title', await B(page, () => __battleroom.state.mode === 'title'));
+  check('standings table records the runs', await B(page, () => document.getElementById('standings').textContent.includes('gate rule') || document.getElementById('standings').textContent.includes('clean sweep')));
+
+  // every drill boots, runs a while and has the expected armies
+  for (const n of [0, 1, 2]) {
+    const d = await B(page, n => { const b = __battleroom; b.startBattle(n); b.skipIntro(); b.setManual(true); b.step(600); const w = b.world; b.setManual(false);
+      return { soldiers: w.soldiers.length, armies: w.armies.length, stars: w.stars.length, nan: w.soldiers.some(s => !Number.isFinite(s.pos.x + s.pos.y + s.pos.z)), inRoom: w.soldiers.every(s => Math.abs(s.pos.x) < 61 && Math.abs(s.pos.y) < 61 && Math.abs(s.pos.z) < 68) }; }, n);
+    check(`drill ${n + 1} boots and runs 10 s cleanly`, d.soldiers === (n === 2 ? 120 : 80) && !d.nan && d.inRoom, d);
+    await wait(800); await shot(page, `07-drill${n + 1}`);
+  }
+
+  // the whole training course, step by step, by its own checks
+  const train = await B(page, async () => {
+    const b = __battleroom; b.startBattle('train'); b.skipIntro(); b.setManual(true);
+    const T = b.THREE, w = () => b.world, s = () => b.player, seen = [];
+    const steps = b.tutorial.steps;
+    for (let guard = 0; guard < 40 && !b.tutorial.done; guard++) {
+      const i = b.tutorial.step; seen.push(steps[i].t);
+      switch (i) {
+        case 0: b.look(400, 0); break;
+        case 1: case 4: b.pushDown(); await new Promise(r => setTimeout(r, i === 4 ? 800 : 10)); b.step(1); b.pushUp(); break;
+        case 2: { const st = w().stars[1]; s().pos.set(st.c.x, st.c.y, st.max.z + 1.1); s().vel.set(0, 0, 0); b.keys.add('ShiftLeft'); b.step(5); b.keys.delete('ShiftLeft'); break; }
+        case 3: b.keys.add('KeyD'); b.step(120); b.keys.delete('KeyD'); break;
+        case 5: b.setDown(); break;
+        case 6: b.toggleTuck(true); break;
+        case 7: for (const d of w().armies[1].soldiers) { d.fr = { head: true, torso: true, arms: true, legs: true }; d.full = true; } break;
+        case 8: b.selfFreezeLegs(); break;
+        case 9: b.orderFromPlayer('hold'); break;
+        case 10: s().pos.set(0, 0, -62); s().vel.set(0, 0, -1); break;
+      }
+      b.step(40);
+    }
+    b.setManual(false);
+    return { done: b.tutorial.done, seen: seen.length, total: steps.length };
+  });
+  await page.waitForFunction(() => __battleroom.state.mode === 'end', null, { timeout: 15000 }).catch(() => { });
+  const trainEnd = await B(page, () => ({ mode: __battleroom.state.mode, verdict: document.getElementById('verdict').textContent }));
+  check('training: all steps complete and the course clears', train.done && trainEnd.verdict === 'Cleared', { ...train, ...trainEnd });
+
+  // narrow screens
+  await page.setViewportSize({ width: 400, height: 800 }); await B(page, () => __battleroom.toTitle()); await wait(800);
+  const ovf = () => B(page, () => document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll('.plate')].filter(p => !p.closest('[hidden]')).some(p => p.scrollWidth > p.clientWidth + 1));
+  check('no horizontal overflow at 400 px: title', !(await ovf()));
+  await B(page, () => __battleroom.openSettings('title')); check('no horizontal overflow at 400 px: settings', !(await ovf()));
+  await B(page, () => { __battleroom.closeSettings(); __battleroom.startBattle(0); __battleroom.skipIntro(); }); await wait(600); check('no horizontal overflow at 400 px: HUD', !(await ovf()));
+  await page.close();
+
+  /* ---------- phone (touch) ---------- */
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+  const phone = await ctx.newPage(); watch(phone);
+  await phone.goto(URL_); await wait(4000);
+  check('touch mode detected on a phone', await B(phone, () => document.body.classList.contains('touch')));
+  await phone.tap('#trainBtn'); await wait(300); await B(phone, () => __battleroom.skipIntro()); await wait(500);
+  check('touch controls appear in play', await B(phone, () => !document.getElementById('touch').hidden));
+  await B(phone, () => __battleroom.setManual(true));
+  const tp = await (async () => {
+    const box = await phone.locator('#tPush').boundingBox();
+    await phone.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2); await B(phone, () => __battleroom.step(3));
+    return B(phone, () => ({ pushes: __battleroom.pilot.stats.pushes, v: +__battleroom.player.vel.length().toFixed(1) }));
+  })();
+  check('tapping Push pushes off', tp.pushes === 1 && tp.v > 5, tp);
+  await B(phone, () => __battleroom.setManual(false)); await wait(1000); await shot(phone, '08-phone-play');
+  await ctx.close();
+
+  /* ---------- soak: an all-AI drill 3 for a while in the real client, watching for errors and runaway state ---------- */
+  const soak = await browser.newPage({ viewport: { width: 1280, height: 720 } }); watch(soak);
+  await soak.goto(URL_); await wait(3000);
+  const s = await B(soak, () => { const b = __battleroom; b.startBattle(2); b.skipIntro(); b.setManual(true); const t0 = performance.now(); let n = 0;
+    while (b.state.mode === 'play' && n < 60 * 240) { b.step(1); n++; }
+    const w = b.world; b.setManual(false);
+    return { simSeconds: +w.time.toFixed(0), msPerTick: +((performance.now() - t0) / n).toFixed(2), mode: b.state.mode, nan: w.soldiers.some(x => !Number.isFinite(x.pos.x)), escaped: w.soldiers.filter(x => Math.abs(x.pos.x) > 61 || Math.abs(x.pos.y) > 61 || Math.abs(x.pos.z) > 68).length, beams: 0 }; });
+  check('soak: 4 sim-minutes of drill 3 in the client, no NaN, nobody escapes the room', !s.nan && s.escaped === 0, s);
+  await soak.close();
+
+  check('no console errors, page errors or failed requests across all of it', errors.length === 0, errors.slice(0, 5));
+  await browser.close();
+  console.log(`\n${results.length - failed}/${results.length} passed`);
+  process.exit(failed ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(2); });
