@@ -1,0 +1,20 @@
+{
+  "name": "battleroom",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "Zero-g Battle Room arena game. Deterministic headless sim + Three.js client.",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "test": "node --test test/",
+    "sim": "node tools/sim.mjs",
+    "start": "node server/serve.mjs"
+  },
+  "dependencies": {
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "vite": "5.4.10"
+  }
+}

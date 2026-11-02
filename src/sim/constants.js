@@ -1,0 +1,48 @@
+// Room geometry and tuning shared by the sim, the client and the server. No DOM, no renderer.
+import * as THREE from 'three';
+
+export const L = 120, H = L / 2;          // room is a 120 m cube; gates on the z walls
+export const GATE_HALF = 4;               // gate opening is 8 m square
+export const CORRIDOR = 7;                // tunnel depth behind each gate
+export const R = 1.05;                    // soldier body radius for collision and hit tests
+export const AI_PUSH = 7;
+export const PUSH_MIN = 6, PUSH_MAX = 12; // a tapped push vs a fully charged one (m/s)
+export const CHARGE_TIME = 0.7;           // seconds of holding to reach a full push
+export const CRAWL = 3.2;
+export const FIRE_CD = 0.22;
+export const EYE = 0.62;                  // eye height above the body centre, along the body's up
+export const MAX_SOLDIERS = 120;
+export const STEP = 1 / 60;               // fixed simulation tick
+export const TAKEOVER_DELAY = 1.2;        // seconds after your suit locks before you can jump into a toonmate
+
+// balance knobs, tuned with tools/sim.mjs: an army left to itself should not win the later drills without you
+export const TUNE = {
+  ourAcc: 0.34,          // our AI's base accuracy (x difficulty)
+  ourCd: [2.4, 1.6],     // our AI's seconds between shots: base + random
+  timeLimit: 480,        // the teachers call it here, by count...
+  callMargin: 15,        // ...a rout counts as a win, anything less is a draw
+  huntAfter: 30,         // AI armies start roaming after this long with nothing seen...
+  setupHuntAfter: Infinity, // ...an army that set up first never leaves its stars to go hunting
+};
+
+// side 0 enters through the +z gate and attacks the -z gate; side 1 the reverse
+export const GATE_Z = [H, -H];
+export const enemyGateZ = side => GATE_Z[1 - side];
+export const CORNERS = [[-GATE_HALF, -GATE_HALF], [GATE_HALF, -GATE_HALF], [-GATE_HALF, GATE_HALF], [GATE_HALF, GATE_HALF]];
+export const ZONES = ['head', 'torso', 'arms', 'legs'];
+
+export const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+export const lerp = (a, b, t) => a + (b - a) * t;
+export const fmtTime = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+export function mulberry(seed) { let t = seed >>> 0; return () => { t += 0x6D2B79F5; let r = Math.imul(t ^ t >>> 15, 1 | t); r ^= r + Math.imul(r ^ r >>> 7, 61 | r); return ((r ^ r >>> 14) >>> 0) / 4294967296; }; }
+
+// local axes: X right, Y up (head), Z chest. right-handed: X = Y x Z
+const _a = V3(), _b = V3(), _m = new THREE.Matrix4();
+export function quatFromUpFwd(q, up, fwd) {
+  _a.copy(fwd).addScaledVector(up, -fwd.dot(up));
+  if (_a.lengthSq() < 1e-6) { _a.set(1, 0, 0).addScaledVector(up, -up.x); if (_a.lengthSq() < 1e-6) _a.set(0, 0, 1); }
+  _a.normalize(); _b.crossVectors(up, _a).normalize();
+  _m.makeBasis(_b, up, _a); q.setFromRotationMatrix(_m); return q;
+}
