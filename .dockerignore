@@ -1,3 +1,5 @@
-logs/
-LINK.txt
-README.md
+node_modules
+dist
+logs
+.git
+*.log
