@@ -12,13 +12,14 @@ Zero-gravity team battles in a 120 m steel cube. Push off walls and stars, freez
 | macOS | `BattleRoom-<version>-mac-<arch>.dmg` | Open it and drag Battle Room to Applications. The first time: right-click the app → **Open** |
 | Linux | `BattleRoom-<version>-linux-x86_64.AppImage` or `-amd64.deb` | `chmod +x` the AppImage and run it, or `sudo apt install ./<file>.deb` |
 
-**Server** (single player in the browser, and multiplayer for everyone who can reach it):
+**Server** (single player in the browser, and multiplayer for everyone who can reach it). From a clone of this repository, with Docker or Node.js 22+:
 
 ```bash
-docker compose up -d --build
+scripts/run.sh                                                  # Linux, macOS, WSL
+powershell -ExecutionPolicy Bypass -File scripts\run.ps1         # Windows
 ```
 
-Then open `http://localhost:8790/`. Set `PORT` to use another port.
+It builds, starts the game at `http://localhost:8790/` and opens the browser. Other players on your network join at `http://<your address>:8790/`. Set `PORT` to use another port.
 
 **Agents** (MCP, from a clone of this repository after `npm ci`):
 

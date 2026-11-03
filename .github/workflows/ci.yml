@@ -54,3 +54,21 @@ jobs:
         working-directory: desktop
       - run: sudo apt-get update && sudo apt-get install -y xvfb
       - run: xvfb-run -a node tools/desktop-check.cjs
+
+  windows-run:
+    name: Run script on Windows
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - name: scripts\run.ps1 under Windows PowerShell 5 serves the game
+        shell: powershell
+        run: |
+          $job = Start-Job -ScriptBlock { param($dir) Set-Location $dir; & .\scripts\run.ps1 -Node -NoBrowser -Port 8790 } -ArgumentList $PWD.Path
+          $up = $false
+          for ($i = 0; $i -lt 300 -and -not $up; $i++) { try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 http://localhost:8790/api/info; $up = $r.StatusCode -eq 200; $r.Content } catch { Start-Sleep -Seconds 1 } }
+          Receive-Job $job
+          Stop-Job $job
+          if (-not $up) { throw 'run.ps1 did not bring the game up' }
