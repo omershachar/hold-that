@@ -1,0 +1,182 @@
+// Multiplayer rooms: each room owns one authoritative world and steps it at 60 Hz; every client gets a
+// snapshot 20 times a second. Clients only ever send commands, and every command is sanitized by the
+// sim before it can touch the world. One process, many rooms, stepped one after another.
+import crypto from 'node:crypto';
+import { WebSocketServer } from 'ws';
+import { createWorld, setCommand, step, drainEvents, setPilotConnected, addPilot, outcome, emptyCommand, BATTLES, STEP } from '../src/sim/index.js';
+import { PROTOCOL, SNAP_EVERY, MAX_MESSAGE, ROOM_SIDE_LIMIT, cleanName, encodeSnapshot, worldConfig } from '../src/net/protocol.js';
+
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O: codes are read aloud
+const IDLE_CMD_MS = 750;     // a seat that sends nothing this long stops moving (its last command is not repeated forever)
+const EMPTY_ROOM_MS = 60_000, OVER_ROOM_MS = 120_000;
+const RATE = { burst: 240, perSec: 120 }; // messages per client: a token bucket
+
+const send = (ws, msg) => { if (ws.readyState === 1) ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg)); };
+const validBattle = b => b === 'versus' || (Number.isInteger(b) && b >= 0 && b < BATTLES.length);
+
+export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = [], version = '0.0.0', log = () => { } } = {}) {
+  const rooms = new Map(), clients = new Set();
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE, perMessageDeflate: { threshold: 1024 } });
+
+  function newCode() { for (;;) { let c = ''; for (const b of crypto.randomBytes(4)) c += CODE_CHARS[b % CODE_CHARS.length]; if (!rooms.has(c)) return c; } }
+  const summary = r => ({ code: r.code, battle: r.config.battle, diff: r.config.diff, state: r.state, players: r.players.length, host: r.host ? r.host.name : '' });
+  function roomMsg(r) {
+    return { t: 'room', code: r.code, state: r.state, config: r.config, host: r.host ? r.host.id : null,
+      players: r.players.map(p => ({ id: p.client.id, name: p.name, side: p.side, connected: !!p.client.ws, pilot: p.pilot })) };
+  }
+  const broadcast = (r, msg) => { const m = JSON.stringify(msg); for (const p of r.players) if (p.client.ws) send(p.client.ws, m); };
+  const sideCount = (r, side) => r.players.filter(p => p.side === side).length;
+
+  function leave(c, why = 'left') {
+    const r = c.room; if (!r) return; c.room = null;
+    const p = r.players.find(x => x.client === c); if (!p) return;
+    if (r.state === 'lobby') r.players.splice(r.players.indexOf(p), 1);
+    else if (r.world && p.pilot != null) setPilotConnected(r.world, p.pilot, false); // the soldier fights on as AI; the seat is kept for a rejoin
+    if (r.host === c) r.host = r.players.find(x => x.client !== c && x.client.ws)?.client || null;
+    if (!r.players.some(x => x.client.ws && x.client !== c)) r.emptySince = Date.now();
+    if (r.state === 'lobby' && !r.players.length) rooms.delete(r.code);
+    log('room', { code: r.code, ev: why, players: r.players.length });
+    broadcast(r, roomMsg(r));
+  }
+
+  function seat(r, p) {
+    const pilot = addPilot(r.world, p.side); if (!pilot) return false;
+    p.pilot = pilot.id; return true;
+  }
+
+  function start(r) {
+    // seed from the OS: two rooms playing the same drill must not play out identically
+    r.world = createWorld({ battle: r.config.battle, diff: r.config.diff, pilots: 0, seed: crypto.randomBytes(4).readUInt32LE(0) });
+    for (const p of r.players) seat(r, p);
+    drainEvents(r.world);
+    r.state = 'live'; r.t0 = performance.now(); r.ticks = 0;
+    const snap = encodeSnapshot(r.world); // so a client's mirror has every seat before the first tick arrives
+    for (const p of r.players) if (p.client.ws) send(p.client.ws, { t: 'start', config: worldConfig(r.world), pilot: p.pilot, side: p.side, snap });
+    broadcast(r, roomMsg(r));
+    log('room', { code: r.code, ev: 'start', battle: r.config.battle, players: r.players.length });
+  }
+
+  function tickRoom(r, now) {
+    const w = r.world; const due = Math.floor((now - r.t0) / 1000 / STEP);
+    let n = 0;
+    while (r.ticks < due && n < 6) {
+      for (const p of r.players) if (p.pilot != null && p.client.ws && now - p.lastCmd > IDLE_CMD_MS && !p.idled) { const q = w.pilots[p.pilot].cmd.q; const c = emptyCommand(); c.q = q; setCommand(w, p.pilot, c); p.idled = true; }
+      step(w); r.ticks++; n++;
+      r.pending.push(...drainEvents(w));
+      if (r.ticks % SNAP_EVERY === 0) snapshot(r);
+      if (w.result && r.state === 'live') { snapshot(r); end(r); return; }
+    }
+    if (r.ticks < due - 30) r.t0 = now - r.ticks * STEP * 1000; // fell far behind (a stalled process): skip ahead rather than fast-forward
+  }
+
+  function snapshot(r) {
+    const base = encodeSnapshot(r.world), ev = r.pending; r.pending = [];
+    for (const p of r.players) {
+      if (!p.client.ws) continue;
+      // log lines are private to a side, sometimes to one pilot; everything else everyone sees
+      const mine = ev.filter(e => e.type !== 'log' || ((e.side == null || e.side === p.side) && (e.pilot == null || e.pilot === p.pilot)));
+      send(p.client.ws, { t: 'snap', ...base, ev: mine });
+    }
+  }
+
+  function end(r) {
+    r.state = 'over'; r.overAt = Date.now();
+    for (const p of r.players) if (p.client.ws) send(p.client.ws, { t: 'end', result: r.world.result, outcome: outcome(r.world, p.side), stats: p.pilot != null ? r.world.pilots[p.pilot].stats : null });
+    broadcast(r, roomMsg(r));
+    log('room', { code: r.code, ev: 'end', how: r.world.result.how, winner: r.world.result.winner });
+  }
+
+  const handlers = {
+    hello(c, m) { c.name = cleanName(m.name); },
+    list(c) { send(c.ws, { t: 'rooms', list: [...rooms.values()].filter(r => r.public && r.state !== 'over').map(summary) }); },
+    create(c, m) {
+      if (rooms.size >= maxRooms) return send(c.ws, { t: 'error', msg: 'The server is full: no more rooms right now.' });
+      const battle = validBattle(m.battle) ? m.battle : 'versus', diff = [0, 1, 2].includes(m.diff) ? m.diff : 1;
+      leave(c, 'switched');
+      const r = { code: newCode(), config: { battle, diff }, public: m.public !== false, state: 'lobby', host: c, players: [], world: null, pending: [], emptySince: null };
+      rooms.set(r.code, r); handlers.join(c, { code: r.code });
+    },
+    join(c, m) {
+      const r = rooms.get(String(m.code || '').toUpperCase()); if (!r) return send(c.ws, { t: 'error', msg: 'No room with that code.' });
+      if (r.state === 'over') return send(c.ws, { t: 'error', msg: 'That battle is over.' });
+      if (c.room === r) return send(c.ws, roomMsg(r));
+      leave(c, 'switched');
+      let p = r.players.find(x => x.client.token === c.token);
+      if (p) { p.client = c; p.name = c.name; } // a rejoin: same token, same seat
+      else {
+        const versus = r.config.battle === 'versus', side = versus && sideCount(r, 1) < sideCount(r, 0) ? 1 : 0;
+        if (sideCount(r, side) >= ROOM_SIDE_LIMIT) return send(c.ws, { t: 'error', msg: 'That room is full.' });
+        p = { client: c, name: c.name, side, pilot: null, lastCmd: 0, idled: true }; r.players.push(p);
+      }
+      c.room = r; r.emptySince = null;
+      if (!r.host || !r.host.ws) r.host = c;
+      if (r.state === 'live') {
+        if (p.pilot == null && !seat(r, p)) return send(c.ws, { t: 'error', msg: 'Nobody left on that side to fly.' });
+        setPilotConnected(r.world, p.pilot, true);
+        send(c.ws, { t: 'start', config: worldConfig(r.world), pilot: p.pilot, side: p.side, late: true, snap: encodeSnapshot(r.world) });
+      }
+      broadcast(r, roomMsg(r));
+    },
+    side(c, m) {
+      const r = c.room; if (!r || r.state !== 'lobby' || r.config.battle !== 'versus') return;
+      const p = r.players.find(x => x.client === c), side = m.side === 1 ? 1 : 0;
+      if (p.side !== side && sideCount(r, side) < ROOM_SIDE_LIMIT) { p.side = side; broadcast(r, roomMsg(r)); }
+    },
+    config(c, m) {
+      const r = c.room; if (!r || r.state !== 'lobby' || r.host !== c) return;
+      if (validBattle(m.battle)) r.config.battle = m.battle; if ([0, 1, 2].includes(m.diff)) r.config.diff = m.diff;
+      if (r.config.battle !== 'versus') for (const p of r.players) p.side = 0;
+      broadcast(r, roomMsg(r));
+    },
+    start(c) { const r = c.room; if (r && r.state === 'lobby' && r.host === c) start(r); },
+    cmd(c, m) {
+      const r = c.room; if (!r || r.state !== 'live') return;
+      const p = r.players.find(x => x.client === c); if (!p || p.pilot == null) return;
+      setCommand(r.world, p.pilot, m.c); p.lastCmd = performance.now(); p.idled = false;
+    },
+    leave(c) { leave(c); send(c.ws, { t: 'left' }); },
+    ping(c, m) { send(c.ws, { t: 'pong', t0: m.t0 }); },
+  };
+
+  wss.on('connection', (ws, req) => {
+    const c = { id: crypto.randomUUID().slice(0, 8), token: null, name: 'Launchie', ws, room: null, tokens: RATE.burst, last: performance.now() };
+    // a client may bring back the token it was given before, to reclaim its seat after a dropped connection
+    try { const t = new URL(req.url, 'http://x').searchParams.get('token'); if (t && /^[a-f0-9-]{36}$/.test(t)) c.token = t; } catch { }
+    c.token ||= crypto.randomUUID();
+    clients.add(c);
+    send(ws, { t: 'welcome', id: c.id, token: c.token, v: PROTOCOL, server: version });
+    ws.on('message', (data, binary) => {
+      const now = performance.now(); c.tokens = Math.min(RATE.burst, c.tokens + (now - c.last) / 1000 * RATE.perSec); c.last = now;
+      if (--c.tokens < 0) return; // over the rate: dropped, not answered
+      if (binary) return;
+      let m; try { m = JSON.parse(data.toString()); } catch { return; }
+      if (!m || typeof m !== 'object' || typeof m.t !== 'string' || !Object.hasOwn(handlers, m.t)) return;
+      try { handlers[m.t](c, m); } catch (e) { log('error', { where: 'ws ' + m.t, msg: String(e && e.message) }); }
+    });
+    ws.on('close', () => { clients.delete(c); c.ws = null; leave(c, 'disconnected'); });
+    ws.on('error', () => { });
+  });
+
+  const timer = setInterval(() => {
+    const now = performance.now(), wall = Date.now();
+    for (const r of rooms.values()) {
+      if (r.state === 'live') { try { tickRoom(r, now); } catch (e) { log('error', { where: 'room ' + r.code, msg: String(e && e.stack || e) }); r.state = 'over'; r.overAt = wall; broadcast(r, { t: 'error', msg: 'The room hit an error and closed.' }); } }
+      const empty = r.emptySince && wall - r.emptySince > EMPTY_ROOM_MS, stale = r.state === 'over' && wall - r.overAt > OVER_ROOM_MS;
+      if (empty || stale) rooms.delete(r.code);
+    }
+  }, 1000 / 120);
+  timer.unref();
+
+  return {
+    // hand an HTTP upgrade to the room server, or refuse it
+    upgrade(req, socket, head) {
+      const origin = req.headers.origin;
+      if (allowedOrigins.length && origin && !allowedOrigins.includes(origin)) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); socket.destroy(); return; }
+      if (clients.size >= maxClients) { socket.write('HTTP/1.1 503 Service Unavailable\r\n\r\n'); socket.destroy(); return; }
+      wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req));
+    },
+    stats: () => ({ rooms: rooms.size, clients: clients.size }),
+    world: code => rooms.get(code)?.world || null, // for tests in the same process; never reachable over the network
+    close() { clearInterval(timer); for (const c of clients) try { c.ws && c.ws.close(1001, 'server shutting down'); } catch { } wss.close(); },
+  };
+}
