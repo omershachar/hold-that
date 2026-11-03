@@ -99,7 +99,9 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
     const e = w.armies[1].soldiers.filter(x => !x.full)[0]; s.pos.copy(e.pos).add(new T.Vector3(0, 0, 3)); s.vel.set(0, 0, 0); // close enough that nobody drifts between
     // face it: camera looks down -Z by default, enemy is straight ahead
     b.P.bodyQ.identity(); b.P.pitch = 0; b.P.setDown = null; const shots = b.pilot.stats.shots; return { shots, target: e.id }; });
-  await page.mouse.down(); await page.mouse.up(); await B(page, () => __battleroom.step(2));
+  // the click queues the shot; the view is reset in the same call that steps, so no frame (a slow set-down
+  // animation from an earlier check, say) can turn it in between
+  await page.mouse.down(); await page.mouse.up(); await B(page, () => { const b = __battleroom; b.P.setDown = null; b.P.bodyQ.identity(); b.P.pitch = 0; b.step(2); });
   const fired = await B(page, f => { const b = __battleroom, e = b.world.soldiers[f.target], ls = b.lastShot;
     return { shots: b.pilot.stats.shots - f.shots, hits: b.pilot.stats.hits, frozen: Object.entries(e.fr).filter(([, v]) => v).map(([k]) => k), target: f.target, shot: ls && { hit: ls.hit, part: ls.part, absorbed: ls.absorbed, from: ls.from.map(v => +v.toFixed(1)), to: ls.to.map(v => +v.toFixed(1)) }, targetAt: e.pos.toArray().map(v => +v.toFixed(1)) }; }, fire);
   check('left click fires; a point-blank shot freezes a part', fired.shots === 1 && fired.hits >= 1 && fired.frozen.length >= 1, fired);
