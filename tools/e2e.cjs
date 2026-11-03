@@ -23,7 +23,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 
   /* ---------- desktop ---------- */
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } }); watch(page);
-  await page.goto(URL_); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { timeout: 30000 }); await wait(1000);
+  await page.goto(URL_); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 30000 }); await wait(1000);
   check('title screen with attract battle behind it', await B(page, () => __battleroom.state.mode === 'title' && __battleroom.state.attract && !document.getElementById('title').hidden));
   check('three drill chips and standings render', await B(page, () => document.querySelectorAll('#battleChips .chip').length === 3 && document.querySelectorAll('#standings tr').length === 4));
   await shot(page, '01-title');
@@ -118,7 +118,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const endWith = async (setup, label) => {
     await B(page, () => { const b = __battleroom; b.startBattle(0); b.skipIntro(); b.setManual(true); });
     await B(page, setup); await B(page, () => { __battleroom.step(40); __battleroom.setManual(false); });
-    await page.waitForFunction(() => __battleroom.state.mode === 'end', null, { timeout: 15000 }).catch(() => { }); // the outro runs on real frames
+    await page.waitForFunction(() => __battleroom.state.mode === 'end', null, { polling: 250, timeout: 15000 }).catch(() => { }); // the outro runs on real frames
     return B(page, () => ({ mode: __battleroom.state.mode, verdict: document.getElementById('verdict').textContent, how: document.getElementById('endHow').textContent, stats: document.querySelectorAll('#endStats .stat').length, medals: document.querySelectorAll('#medals .medal').length }));
   };
   const freezeAll = side => b => b.world.soldiers.filter(s => s.army.side === side).forEach(s => { s.fr = { head: true, torso: true, arms: true, legs: true }; s.full = true; s.disabled = true; s.outT = 0; });
@@ -135,7 +135,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     await B(page, () => { const b = __battleroom; b.startBattle(0); b.skipIntro(); b.setManual(true); const w = b.world; const ours = w.armies[0].soldiers.filter(s => s.pilot == null);
       const C = [[-4, -4], [4, -4], [-4, 4], [4, 4]], R = 1.05; window.__hold = () => C.forEach(([x, y], i) => { const s = ours[i]; s.pos.set(x - Math.sign(x) * R, y - Math.sign(y) * R, -60 - R); s.vel.set(0, 0, 0); });
       for (let i = 0; i < 100; i++) { window.__hold(); b.step(1); } const run = ours[6]; run.pos.set(0, 0, -63); run.vel.set(0, 0, -2); for (let i = 0; i < 20; i++) { window.__hold(); b.step(1); } b.setManual(false); });
-    await page.waitForFunction(() => __battleroom.state.mode === 'end', null, { timeout: 15000 }).catch(() => { }); return B(page, () => ({ mode: __battleroom.state.mode, verdict: document.getElementById('verdict').textContent }));
+    await page.waitForFunction(() => __battleroom.state.mode === 'end', null, { polling: 250, timeout: 15000 }).catch(() => { }); return B(page, () => ({ mode: __battleroom.state.mode, verdict: document.getElementById('verdict').textContent }));
   })();
   check('four corners + a fifth through -> Gate screen', r.mode === 'end' && r.verdict === 'Gate', r);
   // the end-screen buttons
@@ -175,7 +175,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     b.setManual(false);
     return { done: b.tutorial.done, seen: seen.length, total: steps.length };
   });
-  await page.waitForFunction(() => __battleroom.state.mode === 'end', null, { timeout: 15000 }).catch(() => { });
+  await page.waitForFunction(() => __battleroom.state.mode === 'end', null, { polling: 250, timeout: 15000 }).catch(() => { });
   const trainEnd = await B(page, () => ({ mode: __battleroom.state.mode, verdict: document.getElementById('verdict').textContent }));
   check('training: all steps complete and the course clears', train.done && trainEnd.verdict === 'Cleared', { ...train, ...trainEnd });
 
@@ -218,26 +218,26 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const mpA = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage(); watch(mpA);
   const mpB = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage(); watch(mpB);
   for (const [pg, name] of [[mpA, 'Alpha'], [mpB, 'Bravo']]) {
-    await pg.goto(URL_); await pg.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { timeout: 30000 });
+    await pg.goto(URL_); await pg.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 30000 });
     await pg.click('#mpBtn'); await pg.fill('#mpName', name); await pg.click('#mpConnectBtn');
-    await pg.waitForFunction(() => !document.getElementById('mpLobby').hidden, null, { timeout: 8000 }).catch(() => { });
+    await pg.waitForFunction(() => !document.getElementById('mpLobby').hidden, null, { polling: 250, timeout: 8000 }).catch(() => { });
   }
   check('multiplayer: both players reach the lobby', await B(mpA, () => !document.getElementById('mpLobby').hidden) && await B(mpB, () => !document.getElementById('mpLobby').hidden));
   await mpA.click('#mpCreate');
-  await mpA.waitForFunction(() => !document.getElementById('mpRoom').hidden, null, { timeout: 5000 }).catch(() => { });
+  await mpA.waitForFunction(() => !document.getElementById('mpRoom').hidden, null, { polling: 250, timeout: 5000 }).catch(() => { });
   const code = await B(mpA, () => document.getElementById('mpRoomCode').textContent);
   check('creating a room shows its four-letter code', /^[A-Z]{4}$/.test(code), code);
-  await mpB.waitForFunction(c => !!document.querySelector(`#mpRooms button[data-code="${c}"]`), code, { timeout: 6000 }).catch(() => { });
+  await mpB.waitForFunction(c => !!document.querySelector(`#mpRooms button[data-code="${c}"]`), code, { polling: 250, timeout: 6000 }).catch(() => { });
   await mpB.click(`#mpRooms button[data-code="${code}"]`).catch(() => { });
-  await mpA.waitForFunction(() => document.querySelectorAll('#mpSides li:not(.away)').length === 2, null, { timeout: 5000 }).catch(() => { });
+  await mpA.waitForFunction(() => document.querySelectorAll('#mpSides li:not(.away)').length === 2, null, { polling: 250, timeout: 5000 }).catch(() => { });
   const sides = await B(mpA, () => [...document.querySelectorAll('#mpSides .stat')].map(x => x.textContent));
   check('the second player joins from the room list, on the other side', sides.length === 2 && /Alpha/.test(sides[0]) && /Bravo/.test(sides[1]), sides);
-  await mpB.waitForFunction(() => !document.getElementById('mpRoom').hidden, null, { timeout: 5000 }).catch(() => { });
+  await mpB.waitForFunction(() => !document.getElementById('mpRoom').hidden, null, { polling: 250, timeout: 5000 }).catch(() => { });
   const hostView = await B(mpA, () => !document.getElementById('mpStart').hidden), guestView = await B(mpB, () => ({ start: !document.getElementById('mpStart').hidden, room: !document.getElementById('mpRoom').hidden, mode: __battleroom.state.mode }));
   check('only the host can start', hostView && !guestView.start && guestView.room, { hostView, guestView });
   await shot(mpA, '09-mp-room');
   await mpA.click('#mpStart');
-  for (const pg of [mpA, mpB]) await pg.waitForFunction(() => __battleroom.state.mode === 'intro' || __battleroom.state.mode === 'play', null, { timeout: 5000 }).catch(() => { });
+  for (const pg of [mpA, mpB]) await pg.waitForFunction(() => __battleroom.state.mode === 'intro' || __battleroom.state.mode === 'play', null, { polling: 250, timeout: 5000 }).catch(() => { });
   for (const pg of [mpA, mpB]) await B(pg, () => __battleroom.skipIntro());
   const sb = await B(mpB, () => { const b = __battleroom; return { online: b.state.online, mode: b.state.mode, side: b.pilot.side, pilots: b.world.pilots.length, facing: b.camera.getWorldDirection(new b.THREE.Vector3()).z, army: document.getElementById('armyName').textContent }; });
   check('both are in the same online battle; the Condor player faces the other way', sb.online && sb.mode === 'play' && sb.side === 1 && sb.pilots === 2 && sb.facing > 0.5 && /Condor/.test(sb.army), sb);
@@ -246,7 +246,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   check('a push in one browser shows up in the other', seen.speed > 5 && seen.z > -58, seen);
   await shot(mpB, '10-mp-play');
   await B(mpB, () => __battleroom.togglePause(true)); await mpB.click('#quitBtn');
-  await mpA.waitForFunction(() => { const w = __battleroom.world; return w && w.pilots[1] && !w.pilots[1].connected; }, null, { timeout: 5000 }).catch(() => { });
+  await mpA.waitForFunction(() => { const w = __battleroom.world; return w && w.pilots[1] && !w.pilots[1].connected; }, null, { polling: 250, timeout: 5000 }).catch(() => { });
   check('a player who leaves hands their soldier back to the AI', await B(mpA, () => !__battleroom.world.pilots[1].connected && __battleroom.state.mode === 'play'));
   await mpA.close(); await mpB.close();
 

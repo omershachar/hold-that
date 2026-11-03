@@ -15,13 +15,13 @@
     "dist": "npm run app && electron-builder --publish never"
   },
   "devDependencies": {
-    "electron": "44.7.2",
-    "electron-builder": "26.17.0"
+    "electron": "44.10.1",
+    "electron-builder": "26.18.0"
   },
   "build": {
     "appId": "io.github.battleroom.game",
     "productName": "Battle Room",
-    "copyright": "Copyright \u00a9 2026 Omer Shachar. MIT License.",
+    "copyright": "Copyright © 2026 Omer Shachar. MIT License.",
     "directories": {
       "output": "release",
       "buildResources": "build"

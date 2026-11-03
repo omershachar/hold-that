@@ -37,7 +37,7 @@ docker compose --profile dev up   # the same, in containers
 ```bash
 npm test                                   # sim, multiplayer server, MCP: about 5 s
 npx playwright install chromium            # once
-npm run e2e -- http://localhost:8790/      # 50 browser checks against a running server, two-browser multiplayer included
+npm run e2e -- http://localhost:8790/      # 48 browser checks against a running server, two-browser multiplayer included
 (cd desktop && npm ci && npm run app) && xvfb-run -a node tools/desktop-check.cjs   # the desktop app launches and plays
 npm run sim -- 10 1                        # balance: every drill x four commander strategies x seeds, all AI
 ```
