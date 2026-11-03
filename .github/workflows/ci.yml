@@ -66,9 +66,10 @@ jobs:
       - name: scripts\run.ps1 under Windows PowerShell 5 serves the game
         shell: powershell
         run: |
-          $job = Start-Job -ScriptBlock { param($dir) Set-Location $dir; & .\scripts\run.ps1 -Node -NoBrowser -Port 8790 } -ArgumentList $PWD.Path
+          # exactly as a person runs it: its own powershell process (a PS5 background job cannot host node's console)
+          $p = Start-Process powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'scripts\run.ps1', '-Node', '-NoBrowser', '-Port', '8790' -PassThru -RedirectStandardOutput run.out -RedirectStandardError run.err
           $up = $false
-          for ($i = 0; $i -lt 300 -and -not $up; $i++) { try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 http://localhost:8790/api/info; $up = $r.StatusCode -eq 200; $r.Content } catch { Start-Sleep -Seconds 1 } }
-          Receive-Job $job
-          Stop-Job $job
+          for ($i = 0; $i -lt 300 -and -not $up -and -not $p.HasExited; $i++) { try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 http://localhost:8790/api/info; $up = $r.StatusCode -eq 200; $r.Content } catch { Start-Sleep -Seconds 1 } }
+          Get-Content run.out, run.err -ErrorAction SilentlyContinue | Select-Object -Last 15
+          if (-not $p.HasExited) { taskkill /T /F /PID $p.Id | Out-Null }
           if (-not $up) { throw 'run.ps1 did not bring the game up' }
