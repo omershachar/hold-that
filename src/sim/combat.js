@@ -1,6 +1,6 @@
 // Flash guns: hit zones, per-part freezing, shots for pilots and the AI.
 import * as THREE from 'three';
-import { R, V3, EYE, TUNE } from './constants.js';
+import { R, V3, EYE, TUNE, GATE_Z } from './constants.js';
 import { W, emit, gauss } from './ctx.js';
 import { rayEnv, raySphere } from './physics.js';
 
@@ -37,6 +37,8 @@ export function fireRay(shooter, origin, dir, cast) {
   shooter.shots++;
   const ps = pilotStats(shooter); if (ps) ps.shots++;
   const result = { hit: null, part: null, absorbed: false, full: false, end };
+  // a flash beam gives the shooter away: whoever it hits, or passes close to, knows where it came from
+  alert(shooter, c.hit, origin, d, c.t);
   if (c.hit) {
     const part = zoneOf(c.hit, end); result.hit = c.hit; result.part = part;
     result.absorbed = !freezePart(c.hit, part, shooter); result.full = c.hit.full;
@@ -44,6 +46,27 @@ export function fireRay(shooter, origin, dir, cast) {
   }
   emit('shot', { id: shooter.id, army: shooter.army.id, from: origin.toArray(), to: end.toArray(), hit: c.hit ? c.hit.id : -1, part: result.part, absorbed: result.absorbed, full: result.full });
   return result;
+}
+
+const ALERT_R2 = 3 * 3;
+function alert(shooter, hit, origin, d, t) {
+  shooter.lastSeen = W.time;
+  for (const s of W.soldiers) {
+    if (s.army.side === shooter.army.side || s.full || s.pilot != null) continue;
+    if (s !== hit) { _l.subVectors(s.pos, origin); const along = _l.dot(d); if (along < 0 || along > t) continue; if (_l.lengthSq() - along * along > ALERT_R2) continue; }
+    for (const m of s.army.toons[s.toon]) if (m.pilot == null) { m.ai.threat = shooter; m.ai.threatT = W.time; }
+  }
+}
+
+// a pilot's gun is not a laser: shots spread a little, more while flying fast, less when braced (holding a
+// surface, or on frozen legs: the steady gun platform the self-freeze is for). Returns the degrees of spread
+export function pilotSpread(s) {
+  const braced = (s.grab && s.contact) || s.fr.legs;
+  return (braced ? 0.12 : 0.3) + 0.06 * s.vel.length();
+}
+export function spreadDir(dir, deg, out) {
+  const sd = deg * Math.PI / 180; _aim.set(gauss() * sd, gauss() * sd, gauss() * sd);
+  return out.copy(dir).add(_aim.addScaledVector(dir, -_aim.dot(dir))).normalize();
 }
 
 // returns true if a new part froze
@@ -66,7 +89,8 @@ export function freezePart(s, part, shooter) {
 export function aiShoot(s, target) {
   const dist = s.pos.distanceTo(target.pos);
   const DF = W.diff; const acc = s.army.side === 0 ? TUNE.ourAcc * DF.ourAcc : s.army.accuracy * DF.enemyAcc;
-  const sigma = (1 - acc) * 2.4 * (0.3 + dist / 30) + target.vel.length() * 0.07;
+  const onOurGate = s.army.commander === 'ai' && Math.abs(target.pos.z - GATE_Z[s.army.side]) < 12;
+  const sigma = ((1 - acc) * 2.4 * (0.3 + dist / 30) + target.vel.length() * 0.07) * (onOurGate ? TUNE.gateDefense : 1);
   _aim.copy(target.pos).addScaledVector(target.vel, dist / 300); // slight lead
   _aim.x += gauss() * sigma; _aim.y += gauss() * sigma; _aim.z += gauss() * sigma;
   const origin = _o.copy(s.pos).addScaledVector(s.fwd, 0.6).addScaledVector(s.up, 0.3).clone();

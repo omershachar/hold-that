@@ -18,6 +18,13 @@ export function nearestSurface(p, outN, radius) {
     if (dz < best) { best = dz; outN.set(0, 0, -sz); kind = 'gate'; }
     return { d: best, kind, star };
   }
+  if (inOpening) {
+    // over a gate opening, the nearest part of that z wall is the rim of the hole
+    const sz = Math.sign(p.z) || 1, ex = GATE_HALF - Math.abs(p.x), ey = GATE_HALF - Math.abs(p.y), dz = H - Math.abs(p.z);
+    const rx = ex < ey ? Math.sign(p.x) * GATE_HALF : p.x, ry = ex < ey ? p.y : Math.sign(p.y) * GATE_HALF;
+    const d = Math.hypot(p.x - rx, p.y - ry, dz);
+    if (d < best && d > 1e-6) { best = d; outN.set(p.x - rx, p.y - ry, -sz * dz).divideScalar(d); kind = 'gate'; }
+  }
   for (let a = 0; a < 3; a++) {
     const v = a === 0 ? p.x : a === 1 ? p.y : p.z;
     if (a === 2 && inOpening) continue; // the gate openings are holes in the z walls
@@ -40,16 +47,22 @@ export function nearestSurface(p, outN, radius) {
   return { d: best, kind, star };
 }
 
+// a live soldier who meets a surface either catches it (hands and knees) or ricochets off it
+export const CATCH_SPEED = 1.5;   // arriving slower than this, anyone with working arms just catches
+function catches(s, speed) {
+  if (s.full) return false;
+  if (s.pilot == null) return !!s.ai.goal && !s.fr.legs; // the AI catches whatever it lands on and pushes on from there
+  if (s.fr.arms) return false;                            // no hands to catch with
+  return s.wantGrab || s.autoCatch || speed < CATCH_SPEED;
+}
 function bounce(s, n) {
   const vn = s.vel.dot(n); if (vn < 0) {
     const speed = Math.abs(vn);
-    // a live soldier catches the surface with hands and knees; a frozen one just ricochets
-    const rest = s.full ? 0.45 : 0.08, tang = s.full ? 0.92 : 0.45;
+    if (catches(s, speed)) { s.vel.set(0, 0, 0); s.grab = true; if (speed > 1.5) emit('bump', { id: s.id, speed, caught: true }); return; }
+    // a frozen suit is a stiff ricochet; a live one that chose not to catch rolls with it and keeps some of its speed
+    const rest = s.full ? 0.45 : 0.3, tang = s.full ? 0.92 : 0.7;
     s.vel.addScaledVector(n, -vn * (1 + rest)); // reflect normal component
     _v.copy(n).multiplyScalar(s.vel.dot(n)); s.vel.sub(_v).multiplyScalar(tang).add(_v); // damp tangential
-    // an AI soldier with somewhere to go catches the surface it lands on and pushes off again from there.
-    // A pilot holding grab does the same: landing with Shift held is a catch, not a bounce
-    if (!s.full && !s.fr.legs && ((s.pilot == null && s.ai.goal) || (s.pilot != null && s.wantGrab))) { s.vel.set(0, 0, 0); s.grab = true; }
     if (speed > 1.5) emit('bump', { id: s.id, speed });
   }
 }
@@ -57,7 +70,7 @@ function bounce(s, n) {
 function collide(s) {
   const p = s.pos;
   const inOpening = Math.abs(p.x) < GATE_HALF - R * 0.5 && Math.abs(p.y) < GATE_HALF - R * 0.5;
-  if (inOpening && Math.abs(p.z) > H - R) {
+  if (inOpening && Math.abs(p.z) > H - R) { // the soldier's centre is over the opening: it is in (or entering) the corridor
     // in a corridor: box |x|,|y| < GATE_HALF, |z| < H+CORRIDOR
     const sz = Math.sign(p.z);
     if (Math.abs(p.x) > GATE_HALF - R) { p.x = Math.sign(p.x) * (GATE_HALF - R); tmpN.set(-Math.sign(p.x), 0, 0); bounce(s, tmpN); }
@@ -73,16 +86,21 @@ function collide(s) {
     if (Math.abs(p.z) > H - R && !inOpening) p.z = Math.sign(p.z) * (H - R); // squeezed at the rim of an opening: clamp onto the frame plane
   }
   for (const st of W.stars) {
-    if (p.x > st.min.x - R && p.x < st.max.x + R && p.y > st.min.y - R && p.y < st.max.y + R && p.z > st.min.z - R && p.z < st.max.z + R) {
-      // penetration per axis against the R-expanded box
-      const px = p.x > st.c.x ? st.max.x + R - p.x : p.x - (st.min.x - R);
-      const py = p.y > st.c.y ? st.max.y + R - p.y : p.y - (st.min.y - R);
-      const pz = p.z > st.c.z ? st.max.z + R - p.z : p.z - (st.min.z - R);
+    if (p.x <= st.min.x - R || p.x >= st.max.x + R || p.y <= st.min.y - R || p.y >= st.max.y + R || p.z <= st.min.z - R || p.z >= st.max.z + R) continue;
+    // a sphere against a box: push out along the line from the nearest point of the box, so edges and corners
+    // are rounded exactly as nearestSurface sees them (a crawl can wrap round an edge instead of snagging on it)
+    const cx = Math.max(st.min.x, Math.min(p.x, st.max.x)), cy = Math.max(st.min.y, Math.min(p.y, st.max.y)), cz = Math.max(st.min.z, Math.min(p.z, st.max.z));
+    const dx = p.x - cx, dy = p.y - cy, dz = p.z - cz, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (d >= R) continue;
+    if (d > 1e-6) { tmpN.set(dx / d, dy / d, dz / d); p.set(cx, cy, cz).addScaledVector(tmpN, R); }
+    else { // the centre is inside the box: out through the nearest face
+      const px = st.h.x - Math.abs(p.x - st.c.x), py = st.h.y - Math.abs(p.y - st.c.y), pz = st.h.z - Math.abs(p.z - st.c.z);
       if (px <= py && px <= pz) { const sg = Math.sign(p.x - st.c.x) || 1; p.x = sg > 0 ? st.max.x + R : st.min.x - R; tmpN.set(sg, 0, 0); }
       else if (py <= pz) { const sg = Math.sign(p.y - st.c.y) || 1; p.y = sg > 0 ? st.max.y + R : st.min.y - R; tmpN.set(0, sg, 0); }
       else { const sg = Math.sign(p.z - st.c.z) || 1; p.z = sg > 0 ? st.max.z + R : st.min.z - R; tmpN.set(0, 0, sg); }
-      bounce(s, tmpN);
     }
+    // a crawling hand slides round the edge; only a body arriving through the air bounces or catches
+    if (s.crawl && s.contact) { const vn = s.vel.dot(tmpN); if (vn < 0) s.vel.addScaledVector(tmpN, -vn); } else bounce(s, tmpN);
   }
 }
 
@@ -98,12 +116,15 @@ export function physicsStep(dt) {
     s.pos.addScaledVector(s.vel, dt);
     collide(s);
     const res = nearestSurface(s.pos, tmpN, R);
-    if (res.d < R + 0.35) {
+    // a hand that is holding or crawling keeps hold over an edge: it wraps round a star's corner or onto a gate rim
+    // instead of letting go and drifting off into the room at crawl speed
+    const holding = (s.grab || s.crawl) && s.contact && !s.full;
+    if (res.d < R + 0.35 || (holding && res.d < R + 1.2)) {
       if (s.contact) { s.contact.n.copy(tmpN); s.contact.kind = res.kind; s.contact.star = res.star; } else s.contact = { n: tmpN.clone(), kind: res.kind, star: res.star };
       s.contactT += dt;
       // AI arrival: grab the surface the moment it is within reach of the goal (thinking is too slow for this)
       if (s.pilot == null && !s.full && !s.fr.legs && s.ai.goal && s.pushCd <= 0 && s.pos.distanceTo(s.ai.goal) < Math.max(s.ai.arrive || 2.4, 4)) s.grab = true;
-      if (s.pilot != null && s.wantGrab && !s.full && !s.crawl) s.grab = true;
+      if (s.pilot != null && s.wantGrab && !s.full && !s.fr.arms && !s.crawl && s.pushCd <= 0) s.grab = true;
     } else { s.contact = null; s.contactT = 0; if (s.grab) s.grab = false; }
     if (s.pushCd > 0) s.pushCd -= dt;
     // a grabbed or crawling soldier is glued to the surface it holds
@@ -138,6 +159,27 @@ export function push(s, dir, speed) {
   return true;
 }
 
+// another soldier within reach of your feet, when there is no surface: the nearest one, or null
+export const BODY_REACH = 2 * R + 0.5;
+export function bodyInReach(s) {
+  let best = null, bd = BODY_REACH * BODY_REACH;
+  for (const o of W.soldiers) { if (o === s) continue; const d2 = o.pos.distanceToSquared(s.pos); if (d2 < bd) { bd = d2; best = o; } }
+  return best;
+}
+// push off another body. Equal masses share the impulse: each moves off at half the push speed, unless the
+// other one is holding a surface, which anchors it and gives you the whole push
+export function pushOffBody(s, other, dir, speed) {
+  if (s.full || s.fr.legs) return false;
+  _v.subVectors(s.pos, other.pos); const d = _v.length(); if (d < 1e-6) _v.set(0, 0, 1); else _v.divideScalar(d);
+  pushDir(_v, dir, _v2);
+  const anchored = other.grab && other.contact && !other.full;
+  const share = anchored ? 1 : 0.5;
+  s.vel.addScaledVector(_v2, speed * share); s.grab = false; s.crawl = null; s.pushCd = 0.35; s.pushes++;
+  if (!anchored) { other.vel.addScaledVector(_v2, -speed * share); other.grab = false; other.crawl = null; }
+  emit('push', { id: s.id, speed: speed * share, off: other.id });
+  return true;
+}
+
 // ray vs room (inner walls, gate corridors) and stars: returns nearest t
 export function rayEnv(o, d) {
   let t = Infinity;
@@ -145,6 +187,21 @@ export function rayEnv(o, d) {
     for (const w of [H, -H]) { const tt = (w - oa) / da; if (tt > 0 && tt < t) {
       if (a === 2) { const hx = o.x + d.x * tt, hy = o.y + d.y * tt; if (Math.abs(hx) < GATE_HALF && Math.abs(hy) < GATE_HALF) { t = Math.min(t, tt + CORRIDOR); continue; } } t = tt; } } }
   for (const s of W.stars) { const th = rayAABB(o, d, s); if (th >= 0 && th < t) t = th; }
+  return t;
+}
+// where a body of radius r moving from o along d first touches something: walls pulled in by r (the gate
+// openings stay open), stars grown by r. A swept sphere, so a flight that grazes a star is seen to hit it
+const _grown = { min: V3(), max: V3() };
+export function sweepEnv(o, d, r) {
+  let t = Infinity;
+  for (let a = 0; a < 3; a++) { const da = d.getComponent(a); if (Math.abs(da) < 1e-9) continue; const oa = o.getComponent(a);
+    for (const w of [H - r, -(H - r)]) { const tt = (w - oa) / da; if (tt > 0 && tt < t) {
+      if (a === 2) { const hx = o.x + d.x * tt, hy = o.y + d.y * tt; if (Math.abs(hx) < GATE_HALF - r && Math.abs(hy) < GATE_HALF - r) { t = Math.min(t, tt + CORRIDOR); continue; } } t = tt; } } }
+  for (const s of W.stars) {
+    _grown.min.copy(s.min).subScalar(r + 0.05); _grown.max.copy(s.max).addScalar(r + 0.05);
+    if (o.x > _grown.min.x && o.x < _grown.max.x && o.y > _grown.min.y && o.y < _grown.max.y && o.z > _grown.min.z && o.z < _grown.max.z) continue; // the star you are on: a push leaves it
+    _grown.min.addScalar(0.05); _grown.max.subScalar(0.05); const th = rayAABB(o, d, _grown); if (th >= 0 && th < t) t = th;
+  }
   return t;
 }
 export function rayAABB(o, d, s) { let t0 = -Infinity, t1 = Infinity; for (let a = 0; a < 3; a++) { const da = d.getComponent(a), oa = o.getComponent(a), mn = s.min.getComponent(a), mx = s.max.getComponent(a); if (Math.abs(da) < 1e-9) { if (oa < mn || oa > mx) return -1; continue; } let ta = (mn - oa) / da, tb = (mx - oa) / da; if (ta > tb) { const q = ta; ta = tb; tb = q; } t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) return -1; } return t1 > 0 ? Math.max(t0, 0) : -1; }

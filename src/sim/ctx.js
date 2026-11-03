@@ -12,4 +12,5 @@ export const gauss = () => { let u = 0, v = 0; while (!u) u = W.rng(); while (!v
 // presentation events (shots, freezes, pushes, log lines). The client turns them into sound,
 // particles and HUD; a network server would replicate them. Positions are copied, never shared.
 export function emit(type, data) { W.events.push({ type, t: W.time, ...data }); }
-export function log(text, cls = '', side = null) { emit('log', { text, cls, side }); }
+// side: only that side's players see it (null: everyone). pilot: only that one player sees it
+export function log(text, cls = '', side = null, pilot = null) { emit('log', { text, cls, side, pilot }); }

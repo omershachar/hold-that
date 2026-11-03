@@ -23,6 +23,8 @@ export const TUNE = {
   callMargin: 15,        // ...a rout counts as a win, anything less is a draw
   huntAfter: 30,         // AI armies start roaming after this long with nothing seen...
   setupHuntAfter: Infinity, // ...an army that set up first never leaves its stars to go hunting
+  cornerHold: 1.2,       // seconds a helmet must stay on a gate corner to light it
+  gateDefense: 0.6,      // an AI soldier shooting at someone on its own gate aims this much tighter (scatter x)
 };
 
 // side 0 enters through the +z gate and attacks the -z gate; side 1 the reverse
