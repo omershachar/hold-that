@@ -34,9 +34,11 @@ fi
 
 command -v node >/dev/null 2>&1 || { say "Needs Docker or Node.js 22 or newer: https://nodejs.org/"; exit 1; }
 [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 22 ] || { say "Node.js 22 or newer is needed (found $(node -v))."; exit 1; }
-say "Installing and building with Node..."
-npm ci --no-audit --no-fund --loglevel=error
-npm run build --silent
+# install only when the lockfile changed since the last install: later runs start in seconds
+if [ ! -f node_modules/.package-lock.json ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then
+  say "Installing (once; a few minutes)..."; npm ci --no-audit --no-fund --loglevel=error
+fi
+say "Building..."; npm run build --silent
 node server/serve.mjs "$PORT" &
 SERVER=$!
 trap 'kill $SERVER 2>/dev/null' INT TERM EXIT

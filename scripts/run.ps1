@@ -33,8 +33,13 @@ if ($dockerUp) {
 
 if (-not (Have node)) { throw 'Needs Docker Desktop or Node.js 22 or newer: https://nodejs.org/ (or use the installer from the Releases page)' }
 if ([int](node -p "process.versions.node.split('.')[0]") -lt 22) { throw "Node.js 22 or newer is needed (found $(node -v))." }
-Say 'Installing and building with Node...'
-npm ci --no-audit --no-fund --loglevel=error; if ($LASTEXITCODE) { exit $LASTEXITCODE }
+# install only when the lockfile changed since the last install: later runs start in seconds
+$stamp = 'node_modules\.package-lock.json'
+if (-not (Test-Path $stamp) -or (Get-Item 'package-lock.json').LastWriteTime -gt (Get-Item $stamp).LastWriteTime) {
+  Say 'Installing (once; a few minutes)...'
+  npm ci --no-audit --no-fund --loglevel=error; if ($LASTEXITCODE) { exit $LASTEXITCODE }
+}
+Say 'Building...'
 npm run build --silent; if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $server = Start-Process node -ArgumentList 'server/serve.mjs', "$Port" -NoNewWindow -PassThru
 try { Wait-Up; Say "Battle Room is running at $url  (Ctrl+C stops it)"; Open-Game; $server.WaitForExit() }
