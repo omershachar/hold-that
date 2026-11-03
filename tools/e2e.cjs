@@ -26,7 +26,7 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
   browser.newPage = async o => { const c = await browser.newContext(o); return c.newPage(); };
   const errors = [];
   const watch = page => { page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); page.on('pageerror', e => errors.push('PAGEERROR ' + e.message)); page.on('response', r => { if (r.status() >= 400 && !r.url().includes('/log')) errors.push(`HTTP ${r.status()} ${r.url()}`); }); };
-  const shot = (page, n) => SHOTS ? page.screenshot({ path: `${SHOTS}/${n}.png` }) : null;
+  const shot = (page, n) => SHOTS ? page.screenshot({ path: `${SHOTS}/${n}.png`, timeout: 90000 }).catch(e => console.log(`(screenshot ${n} skipped: ${e.message.split('\n')[0]})`)) : null; // a debugging aid, never a failure
   const B = (page, fn, arg) => page.evaluate(fn, arg);
 
   /* ---------- desktop ---------- */
