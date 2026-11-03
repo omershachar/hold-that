@@ -295,7 +295,7 @@ function sfx(fn, pos, vol = 1, extra) {
   _cr.set(1, 0, 0).applyQuaternion(camera.quaternion); _v2.subVectors(pos, _cp); const len = _v2.length() || 1; const pan = len > 1.5 ? _v2.dot(_cr) / len : 0;
   fn(v, pan, extra);
 }
-const muzzle = V3(), armyColors = new Map();
+const muzzle = V3(), armyColors = new Map(); let lastShot = null; // the pilot's last shot event, for the debug hook
 const colorOfArmy = id => { let c = armyColors.get(id); if (!c) { c = new THREE.Color(world.armies[id].color); armyColors.set(id, c); } return c; };
 function handleEvents() {
   const live = state.mode === 'play' || state.mode === 'outro'; const mine = mySoldier();
@@ -310,6 +310,7 @@ function handleEvents() {
         sfx(Audio.zap, from, own ? 1 : 0.8);
         if (e.hit >= 0) addImpact(to);
         if (own) {
+          lastShot = e;
           vmGun.position.z = -0.47; FX.shake = Math.max(FX.shake, 0.15); vmLamp.material.color.set(3, 4, 5); setTimeout(() => vmLamp.material.color.set(0.6, 1.4, 2.0), 60);
           if (isTouch) { try { navigator.vibrate && navigator.vibrate(8); } catch (err) { } }
           if (e.hit >= 0) { $('cross').classList.add('hit'); setTimeout(() => $('cross').classList.remove('hit'), 120); const tgt = world.soldiers[e.hit];
@@ -816,5 +817,5 @@ window.__battleroom = {
   pushDown, pushUp, playerFire, selfFreezeLegs, toggleTuck, setDown, orderFromPlayer, keys,
   step(n = 1) { for (let i = 0; i < n; i++) simStep(); },
   setManual(v) { manual = !!v; },
-  camera, renderer, composer, Music, stateHash: () => stateHash(world),
+  camera, renderer, composer, Music, stateHash: () => stateHash(world), get lastShot() { return lastShot; },
 };

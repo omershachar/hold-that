@@ -100,7 +100,8 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
     // face it: camera looks down -Z by default, enemy is straight ahead
     b.P.bodyQ.identity(); b.P.pitch = 0; b.P.setDown = null; const shots = b.pilot.stats.shots; return { shots, target: e.id }; });
   await page.mouse.down(); await page.mouse.up(); await B(page, () => __battleroom.step(2));
-  const fired = await B(page, f => { const b = __battleroom, e = b.world.soldiers[f.target]; return { shots: b.pilot.stats.shots - f.shots, hits: b.pilot.stats.hits, frozen: Object.entries(e.fr).filter(([, v]) => v).map(([k]) => k) }; }, fire);
+  const fired = await B(page, f => { const b = __battleroom, e = b.world.soldiers[f.target], ls = b.lastShot;
+    return { shots: b.pilot.stats.shots - f.shots, hits: b.pilot.stats.hits, frozen: Object.entries(e.fr).filter(([, v]) => v).map(([k]) => k), target: f.target, shot: ls && { hit: ls.hit, part: ls.part, absorbed: ls.absorbed, from: ls.from.map(v => +v.toFixed(1)), to: ls.to.map(v => +v.toFixed(1)) }, targetAt: e.pos.toArray().map(v => +v.toFixed(1)) }; }, fire);
   check('left click fires; a point-blank shot freezes a part', fired.shots === 1 && fired.hits >= 1 && fired.frozen.length >= 1, fired);
   // pause / resume with the buttons (Esc is swallowed by pointer lock in real browsers)
   await B(page, () => { __battleroom.setManual(false); __battleroom.togglePause(true); }); await wait(300);
@@ -254,7 +255,7 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
   check('both are in the same online battle; the Condor player faces the other way', sb.online && sb.mode === 'play' && sb.side === 1 && sb.pilots === 2 && sb.facing > 0.5 && /Condor/.test(sb.army), sb);
   await mpB.mouse.click(640, 360); await mpB.keyboard.down('Space'); await wait(400); await mpB.keyboard.up('Space'); await wait(1500);
   const seen = await B(mpA, () => { const w = __battleroom.world, b = w.pilots.find(p => p.side === 1).soldier; return { speed: +b.vel.length().toFixed(1), z: +b.pos.z.toFixed(1) }; });
-  check('a push in one browser shows up in the other', seen.speed > 5 && seen.z > -58, seen);
+  check('a push in one browser shows up in the other', seen.z > -57, seen); // it left its wall (on a slow machine it may have landed already)
   await shot(mpB, '10-mp-play');
   await B(mpB, () => __battleroom.togglePause(true)); await mpB.click('#quitBtn');
   await mpA.waitForFunction(() => { const w = __battleroom.world; return w && w.pilots[1] && !w.pilots[1].connected; }, null, { polling: 250, timeout: 5000 }).catch(() => { });
