@@ -257,7 +257,7 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
   check('both are in the same online battle; the Condor player faces the other way', sb.online && sb.mode === 'play' && sb.side === 1 && sb.pilots === 2 && sb.facing > 0.5 && /Condor/.test(sb.army), sb);
   await mpB.mouse.click(640, 360); await mpB.keyboard.down('Space'); await wait(400); await mpB.keyboard.up('Space'); await wait(1500);
   const seen = await B(mpA, () => { const w = __battleroom.world, b = w.pilots.find(p => p.side === 1).soldier; return { speed: +b.vel.length().toFixed(1), z: +b.pos.z.toFixed(1) }; });
-  check('a push in one browser shows up in the other', seen.z > -57, seen); // it left its wall (on a slow machine it may have landed already)
+  check('a push in one browser shows up in the other', seen.speed > 5 || seen.z > -57, seen); // flying, or already landed somewhere else (a slow page may not have drawn the move yet)
   await shot(mpB, '10-mp-play');
   await B(mpB, () => __battleroom.togglePause(true)); await mpB.click('#quitBtn');
   await mpA.waitForFunction(() => { const w = __battleroom.world; return w && w.pilots[1] && !w.pilots[1].connected; }, null, { polling: 250, timeout: 5000 }).catch(() => { });
