@@ -5,6 +5,6 @@ export const store = {
 };
 
 // quality -1 = auto
-export const SET = Object.assign({ sens: 1, fov: 80, invert: 0, diff: 1, quality: -1, motion: 1, music: 70, sfx: 80, preview: 1 }, store.get('settings', {}));
+export const SET = Object.assign({ sens: 1, fov: 80, invert: 0, diff: 1, quality: -1, motion: 1, music: 70, sfx: 80, preview: 1, autoCatch: 1 }, store.get('settings', {}));
 delete SET.bloom;
 export function saveSettings() { store.set('settings', SET); }

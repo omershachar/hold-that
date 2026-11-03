@@ -111,9 +111,11 @@ function makeGate(z, colorHex, key) {
   scene.add(g); gateVisuals[key] = { group: g, corners, color: colorHex, glowMat, endLight, pl };
   return g;
 }
-makeGate(GATE_Z[0], 0x4f9fd8, 'ours'); makeGate(GATE_Z[1], 0xc8431f, 'enemy');
-export function setGateColor(key, hex) { const gv = gateVisuals[key]; gv.glowMat.color.setHex(hex).multiplyScalar(2.2); gv.endLight.material.color.setHex(hex).multiplyScalar(2.5); gv.pl.color.setHex(hex); }
-export function setCornerLit(i, on) { gateVisuals.enemy.corners[i].material.color.set(on ? new THREE.Color(2.5, 3.2, 3.5) : new THREE.Color(0x9aa4ac)); }
+// gates are keyed by the side that enters through them: gate 0 is the +z wall, gate 1 the -z wall
+makeGate(GATE_Z[0], 0x4f9fd8, 0); makeGate(GATE_Z[1], 0xc8431f, 1);
+export function setGateColor(gate, hex) { const gv = gateVisuals[gate]; gv.glowMat.color.setHex(hex).multiplyScalar(2.2); gv.endLight.material.color.setHex(hex).multiplyScalar(2.5); gv.pl.color.setHex(hex); }
+// corners light on the gate being attacked: side s attacks gate 1 - s
+export function setCornerLit(gate, i, on) { gateVisuals[gate].corners[i].material.color.set(on ? new THREE.Color(2.5, 3.2, 3.5) : new THREE.Color(0x9aa4ac)); }
 
 /* stars */
 const MAX_STARS = 24;
@@ -222,26 +224,30 @@ const _c = new THREE.Color(), _bq = new THREE.Quaternion();
 const armyColor = new Map();
 const colorOf = a => { let c = armyColor.get(a.color); if (!c) { c = new THREE.Color(a.color); armyColor.set(a.color, c); } return c; };
 // hide: the soldier the camera is inside. allySide: whose allies get markers. selected: toon index or 'all'
-export function renderSoldiers(world, hide, allySide, selected) {
+// s.rpos / s.rq are where the client draws a soldier this frame: the sim position interpolated between
+// ticks, and the orientation eased toward the sim's (the AI turns in steps, a body should not)
+export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   const list = world.soldiers, n = list.length; let fi = 0, bi = 0;
   for (const k in PARTS) partMeshes[k].count = n;
-  const spin = performance.now() / 700;
+  const spin = performance.now() / 700, ease = 1 - Math.exp(-dt * 14);
   for (let i = 0; i < n; i++) {
-    const s = list[i];
-    if (s === hide) { _s.setScalar(0.0001); _m4.compose(s.pos, s.q, _s); for (const k in PARTS) partMeshes[k].setMatrixAt(i, _m4); continue; }
+    const s = list[i], pos = s.rpos || s.pos;
+    if (!s.rq) s.rq = s.q.clone(); else if (s.pilot != null || s.full || ease >= 1) s.rq.copy(s.q); else s.rq.slerp(s.q, ease);
+    const q = s.rq;
+    if (s === hide) { _s.setScalar(0.0001); _m4.compose(pos, q, _s); for (const k in PARTS) partMeshes[k].setMatrixAt(i, _m4); continue; }
     const col = colorOf(s.army);
     for (const k in PARTS) {
       const base = PARTS[k]; const def = (base.tucked && s.tucked) ? base.tucked : base;
-      _v.set(def.pos[0], def.pos[1], def.pos[2]).applyQuaternion(s.q).add(s.pos); _s.set(def.size[0], def.size[1], def.size[2]);
-      _m4.compose(_v, s.q, _s); partMeshes[k].setMatrixAt(i, _m4);
+      _v.set(def.pos[0], def.pos[1], def.pos[2]).applyQuaternion(q).add(pos); _s.set(def.size[0], def.size[1], def.size[2]);
+      _m4.compose(_v, q, _s); partMeshes[k].setMatrixAt(i, _m4);
       const frozen = base.zone && s.fr[base.zone];
       if (base.basic) partMeshes[k].setColorAt(i, frozen ? _c.set(1.2, 1.8, 2.0) : _c.copy(col).multiplyScalar(1.9));
       else if (!base.dark) partMeshes[k].setColorAt(i, frozen ? FROZEN_COLOR : (k === 'head' ? _c.copy(col).multiplyScalar(0.5) : col));
-      if (frozen && !base.basic && !base.dark && fi < MAX_SOLDIERS * 7) { _s.multiplyScalar(1.14); _m4.compose(_v, s.q, _s); frostMesh.setMatrixAt(fi++, _m4); }
+      if (frozen && !base.basic && !base.dark && fi < MAX_SOLDIERS * 7) { _s.multiplyScalar(1.14); _m4.compose(_v, q, _s); frostMesh.setMatrixAt(fi++, _m4); }
     }
     if (allySide != null && s.army.side === allySide && !s.full && !s.disabled) {
       const sel = selected === 'all' || selected === s.toon;
-      _v.copy(s.pos).addScaledVector(s.up, 1.55); _bq.setFromAxisAngle(s.up, spin + s.idx); _s.setScalar(sel ? 1.25 : 0.8);
+      _v.copy(pos).addScaledVector(s.up, 1.55); _bq.setFromAxisAngle(s.up, spin + s.idx); _s.setScalar(sel ? 1.25 : 0.8);
       _m4.compose(_v, _bq, _s); beaconMesh.setMatrixAt(bi, _m4);
       beaconMesh.setColorAt(bi, s.pilot != null ? _c.setRGB(2.4, 2.4, 2.4) : sel ? _c.copy(col).multiplyScalar(2.2) : _c.copy(col).multiplyScalar(0.9)); bi++;
     }
@@ -277,4 +283,4 @@ export function resize() { const w = window.innerWidth, h = window.innerHeight; 
 export function render() { if (useBloom()) composer.render(); else renderer.render(scene, camera); }
 
 // wipe transient effects between battles
-export function clearFx() { beams.length = 0; for (let k = 0; k < MAX_P; k++) { pLife[k] = 0; pSize[k] = 0; } for (let i = 0; i < 4; i++) setCornerLit(i, false); showPreview(null); }
+export function clearFx() { beams.length = 0; for (let k = 0; k < MAX_P; k++) { pLife[k] = 0; pSize[k] = 0; } for (let g = 0; g < 2; g++) for (let i = 0; i < 4; i++) setCornerLit(g, i, false); showPreview(null); }
