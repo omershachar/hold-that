@@ -10,7 +10,7 @@ jobs:
     name: Installers (${{ matrix.os }})
     strategy:
       fail-fast: false
-      matrix: { os: [ubuntu-latest, windows-latest, macos-latest] }
+      matrix: { os: [ubuntu-24.04, windows-2025, macos-15] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -20,6 +20,24 @@ jobs:
       - run: npm ci && npm test && npm run build
       - run: npm ci && npm run dist
         working-directory: desktop
+      # what a player's machine does: install (Windows silently, as a user), then launch the installed game
+      - name: Install and launch (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem desktop/release/*.exe | Select-Object -First 1
+          Start-Process $exe.FullName -ArgumentList '/S' -Wait
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\Battle Room\Battle Room.exe'
+          if (-not (Test-Path $app)) { throw "not installed at $app" }
+          $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Battle Room.lnk'
+          if (-not (Test-Path $lnk)) { throw "no desktop shortcut at $lnk" }
+          $env:APP_EXE = $app; node tools/desktop-check.cjs
+      - name: Launch the packaged app (macOS)
+        if: runner.os == 'macOS'
+        run: APP_EXE="$(ls -d desktop/release/mac*/Battle\ Room.app | head -1)/Contents/MacOS/Battle Room" node tools/desktop-check.cjs
+      - name: Launch the packaged app (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb && APP_EXE=desktop/release/linux-unpacked/battleroom xvfb-run -a node tools/desktop-check.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: installers-${{ matrix.os }}
@@ -32,7 +50,7 @@ jobs:
 
   image:
     name: Server image
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions: { contents: read, packages: write }
     steps:
@@ -48,10 +66,10 @@ jobs:
   release:
     name: GitHub release
     needs: [desktop, image]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions: { contents: write }
     steps:
       - uses: actions/download-artifact@v4
         with: { path: dist, merge-multiple: true }
-      - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Battle Room $GITHUB_REF_NAME" --generate-notes
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Battle Room $GITHUB_REF_NAME" --generate-notes $([[ "$GITHUB_REF_NAME" == *-* ]] && echo --prerelease)
         env: { GH_TOKEN: "${{ github.token }}" }

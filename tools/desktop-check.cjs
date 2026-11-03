@@ -2,10 +2,15 @@
 // Launch the desktop app and check it the way a player would see it: the window opens on the title screen,
 // the game runs offline from inside the app, a battle starts. Linux CI runs it under xvfb-run.
 //   (cd desktop && npm ci && npm run app) && xvfb-run -a node tools/desktop-check.cjs [screenshot.png]
+//   APP_EXE=<installed or packaged executable> node tools/desktop-check.cjs   checks a built app instead
 const path = require('node:path');
 const { _electron: electron } = require('playwright');
+// software GL, so the check runs on machines and CI runners without a GPU
+const GL = ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 (async () => {
-  const app = await electron.launch({ args: [path.join(__dirname, '..', 'desktop'), '--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'], executablePath: require(path.join(__dirname, '..', 'desktop', 'node_modules', 'electron')) });
+  const app = await electron.launch(process.env.APP_EXE
+    ? { executablePath: process.env.APP_EXE, args: GL }
+    : { executablePath: require(path.join(__dirname, '..', 'desktop', 'node_modules', 'electron')), args: [path.join(__dirname, '..', 'desktop'), ...GL] });
   const win = await app.firstWindow(); const errors = [], requests = [];
   win.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); win.on('pageerror', e => errors.push(e.message));
   win.on('request', r => requests.push(r.url()));

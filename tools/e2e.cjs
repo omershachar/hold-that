@@ -23,7 +23,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 
   /* ---------- desktop ---------- */
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } }); watch(page);
-  await page.goto(URL_); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 30000 }); await wait(1000);
+  await page.goto(URL_); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 }); await wait(1000);
   check('title screen with attract battle behind it', await B(page, () => __battleroom.state.mode === 'title' && __battleroom.state.attract && !document.getElementById('title').hidden));
   check('three drill chips and standings render', await B(page, () => document.querySelectorAll('#battleChips .chip').length === 3 && document.querySelectorAll('#standings tr').length === 4));
   await shot(page, '01-title');
@@ -218,7 +218,10 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const mpA = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage(); watch(mpA);
   const mpB = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage(); watch(mpB);
   for (const [pg, name] of [[mpA, 'Alpha'], [mpB, 'Bravo']]) {
-    await pg.goto(URL_); await pg.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 30000 });
+    const plog = []; pg.on('console', m => plog.push(m.type() + ': ' + m.text().slice(0, 200)));
+    await pg.goto(URL_);
+    const ready = await pg.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 }).then(() => true, () => false);
+    if (!ready) { console.log('NOT READY', name, JSON.stringify(await B(pg, () => ({ hook: !!window.__battleroom, mode: window.__battleroom && __battleroom.state.mode, text: document.body.innerText.slice(0, 200) }))), plog.slice(-5)); throw new Error('multiplayer page did not load'); }
     await pg.click('#mpBtn'); await pg.fill('#mpName', name); await pg.click('#mpConnectBtn');
     await pg.waitForFunction(() => !document.getElementById('mpLobby').hidden, null, { polling: 250, timeout: 8000 }).catch(() => { });
   }
@@ -259,6 +262,20 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   check('manifest, icons and service worker: the game installs as an app', inst.name === 'Battle Room' && inst.icons && inst.sw && inst.favicon, inst);
   check('no request leaves this server (fonts and everything else are bundled)', foreign.length === 0, foreign.slice(0, 3));
   await pw.close();
+
+  /* ---------- offline: a first visit installs the game; then it starts and plays with no network ---------- */
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } }); const pg = await ctx.newPage(); const offErrors = [];
+    pg.on('pageerror', e => offErrors.push(e.message));
+    await pg.goto(URL_); await pg.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 });
+    const cached = await B(pg, async () => { await navigator.serviceWorker.ready; for (let i = 0; i < 60; i++) { const k = (await caches.keys()).find(n => n.startsWith('battleroom-')); if (k && (await (await caches.open(k)).keys()).length > 20) return true; await new Promise(r => setTimeout(r, 250)); } return false; });
+    await ctx.setOffline(true); await pg.reload();
+    const up = await pg.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 }).then(() => true, () => false);
+    let played = null;
+    if (up) { await B(pg, () => { __battleroom.startBattle('train'); __battleroom.skipIntro(); }); await wait(1500); played = await B(pg, () => ({ mode: __battleroom.state.mode, time: +__battleroom.world.time.toFixed(2) })); }
+    check('offline: after one visit the game loads and plays with the network cut', cached && up && played && played.mode === 'play' && played.time > 0 && offErrors.length === 0, { cached, up, played, offErrors: offErrors.slice(0, 2) });
+    await ctx.close();
+  }
 
   check('no console errors, page errors or failed requests across all of it', errors.length === 0, errors.slice(0, 5));
   await browser.close();

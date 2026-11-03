@@ -1,12 +1,18 @@
 # Battle Room
 
-Zero-gravity team battles in a 120 m steel cube. Push off walls and stars, freeze the enemy with your flash gun, or put four helmets on the corners of their gate and send a fifth through. Single player, online multiplayer, and an MCP server so AI agents can play too.
+Zero-gravity team battles in a 120 m steel cube. Push off walls and stars, freeze the enemy with your flash gun, or put four helmets on the corners of their gate and send a fifth through. Single player (fully offline), online multiplayer, and an MCP server so AI agents can play too.
 
-## Run
+## Play
 
-**Desktop:** download the installer for your system from [Releases](../../releases) (Windows `.exe`, macOS `.dmg`, Linux `.AppImage` / `.deb`).
+**Desktop.** Nothing else needs to be installed. From [Releases](../../releases), download:
 
-**Server** (single player and multiplayer for everyone who can reach it):
+| System | File | Then |
+|---|---|---|
+| Windows | `BattleRoom-<version>-win-x64.exe` | Run it. If Windows warns that the app is unrecognised: **More info → Run anyway**. It adds Battle Room to the desktop and the Start menu |
+| macOS | `BattleRoom-<version>-mac-<arch>.dmg` | Open it and drag Battle Room to Applications. The first time: right-click the app → **Open** |
+| Linux | `BattleRoom-<version>-linux-x86_64.AppImage` or `-amd64.deb` | `chmod +x` the AppImage and run it, or `sudo apt install ./<file>.deb` |
+
+**Server** (single player in the browser, and multiplayer for everyone who can reach it):
 
 ```bash
 docker compose up -d --build

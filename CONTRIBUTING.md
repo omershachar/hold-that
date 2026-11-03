@@ -10,7 +10,8 @@ src/client/   Three.js renderer, WebAudio, HUD, input, lobby. Reads the world, s
 server/       app.mjs (static files, /api/info, /ws rooms, optional diagnostics), rooms.mjs, serve.mjs (CLI)
 mcp/          the MCP server: src/agent exposed as tools, stdio or Streamable HTTP
 desktop/      the Electron shell and installer config
-public/       icons, web manifest, service worker (copied into dist/ as is)
+public/       icons and the web manifest (copied into dist/ as is). src/client/sw.js is the service worker; the build
+              writes the file list into it, so the browser version works offline after one visit
 test/         node --test: sim rules, the room server over real sockets, the MCP server over the protocol
 tools/        e2e.cjs (browser checks), desktop-check.cjs, sim.mjs (balance), icons.cjs, mcp-call.mjs
 ```
@@ -37,12 +38,12 @@ docker compose --profile dev up   # the same, in containers
 ```bash
 npm test                                   # sim, multiplayer server, MCP: about 5 s
 npx playwright install chromium            # once
-npm run e2e -- http://localhost:8790/      # 48 browser checks against a running server, two-browser multiplayer included
+npm run e2e -- http://localhost:8790/      # 49 browser checks against a running server: two-browser multiplayer, offline play
 (cd desktop && npm ci && npm run app) && xvfb-run -a node tools/desktop-check.cjs   # the desktop app launches and plays
 npm run sim -- 10 1                        # balance: every drill x four commander strategies x seeds, all AI
 ```
 
-CI runs all of it on every push; a tag `v*` builds installers for Windows, macOS and Linux and the server image.
+CI runs all of it on every push. A tag `v*` builds installers for Windows, macOS and Linux, installs and launches each one on its own OS (Windows: a silent install, a check for the desktop shortcut, then launching the installed game), pushes the server image, and creates the release. A tag with a hyphen (`v0.5.0-rc.1`) makes a pre-release.
 
 ## Server settings
 
