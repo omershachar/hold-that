@@ -1,30 +1,38 @@
-# docker compose up -d --build            -> the game on http://<host>:8790/
-# docker compose --profile dev up         -> Vite dev server with hot reload on :5173 (plus the log server)
+# docker compose up -d --build     -> the game on http://localhost:8790/ (PORT=... to change)
+# Optional settings come from the environment or a .env file next to this one: see server/serve.mjs.
 services:
-  server:
+  battleroom:
     build: .
-    image: battleroom:local
-    container_name: battleroom
-    user: "${UID:-1000}:${GID:-1000}"   # log files on the bind mount stay owned by you, not root
+    image: battleroom:latest
     ports:
-      - "8790:8790"          # game, /logs, /logs/stream, /healthz. On the-host DOCKER-USER drops non-tailnet ingress
+      - "${PORT:-8790}:8790"
+    environment:
+      MULTIPLAYER: ${MULTIPLAYER:-1}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+      DIAGNOSTICS: ${DIAGNOSTICS:-0}
+      LOGS_TOKEN: ${LOGS_TOKEN:-}
+      LOG_STDOUT: ${DIAGNOSTICS:-0}
     volumes:
-      - ./logs:/app/logs     # game.log and game.jsonl land next to the source
+      - logs:/app/logs        # only written with DIAGNOSTICS=1
     restart: unless-stopped
-    logging:                 # LOG_STDOUT mirrors every game line into Docker's log too: keep that bounded
+    logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
+  # contributors: Vite with hot reload on :5173, talking to the server above
   dev:
     profiles: [dev]
     build: { context: ., target: dev }
     image: battleroom:dev
+    environment:
+      API_TARGET: http://battleroom:8790
     ports:
       - "5173:5173"
     volumes:
       - .:/app
       - dev_node_modules:/app/node_modules
-    depends_on: [server]
+    depends_on: [battleroom]
 
 volumes:
+  logs:
   dev_node_modules:

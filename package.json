@@ -1,20 +1,43 @@
 {
   "name": "battleroom",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
-  "description": "Zero-g Battle Room arena game. Deterministic headless sim + Three.js client.",
+  "description": "Zero-gravity team battles in a steel cube: push off walls and stars, freeze the enemy, or take their gate. Single player, multiplayer, and an MCP server so agents can play.",
+  "license": "MIT",
+  "author": "Omer Shachar",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/omershachar/battleroom.git"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "battleroom-server": "server/serve.mjs",
+    "battleroom-mcp": "mcp/server.mjs"
+  },
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
+    "start": "node server/serve.mjs",
     "test": "node --test \"test/*.test.mjs\"",
-    "sim": "node tools/sim.mjs",
-    "start": "node server/serve.mjs"
+    "e2e": "node tools/e2e.cjs",
+    "mcp": "node mcp/server.mjs",
+    "sim": "node tools/sim.mjs"
   },
   "dependencies": {
-    "three": "0.170.0"
+    "three": "0.170.0",
+    "ws": "8.18.3"
+  },
+  "optionalDependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "3.25.76"
   },
   "devDependencies": {
-    "vite": "5.4.10"
+    "@fontsource/big-shoulders-display": "5.3.0",
+    "@fontsource/ibm-plex-mono": "5.3.0",
+    "vite": "5.4.10",
+    "playwright": "1.56.1"
   }
 }

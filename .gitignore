@@ -2,3 +2,8 @@ node_modules/
 dist/
 logs/
 *.log
+.env
+desktop/node_modules/
+desktop/app/
+desktop/release/
+desktop/build/

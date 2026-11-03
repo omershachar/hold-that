@@ -1,0 +1,64 @@
+# Contributing
+
+## Layout
+
+```
+src/sim/      the rules. No DOM, no renderer, no Math.random. Seeded, fixed 60 Hz step.
+src/net/      the multiplayer wire protocol: snapshots in, mirror worlds out
+src/agent/    what an agent sees and does: a pilot's view, HUD and inputs (no MCP code)
+src/client/   Three.js renderer, WebAudio, HUD, input, lobby. Reads the world, sends commands
+server/       app.mjs (static files, /api/info, /ws rooms, optional diagnostics), rooms.mjs, serve.mjs (CLI)
+mcp/          the MCP server: src/agent exposed as tools, stdio or Streamable HTTP
+desktop/      the Electron shell and installer config
+public/       icons, web manifest, service worker (copied into dist/ as is)
+test/         node --test: sim rules, the room server over real sockets, the MCP server over the protocol
+tools/        e2e.cjs (browser checks), desktop-check.cjs, sim.mjs (balance), icons.cjs, mcp-call.mjs
+```
+
+```
+ input ──► command ──► sim.step() ──► events ──► sound / particles / HUD
+ (client,   (per tick,    (browser, server,   (queue)
+  agent)     sanitized)    test, agent)
+```
+
+A command is the only way a person or an agent touches the world, and events are the only way the world reports back. Online, the server steps the world and clients keep a mirror of it (see [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md)).
+
+## Develop
+
+```bash
+npm ci
+npm run build && npm start        # http://localhost:8790/
+npm run dev                       # Vite on :5173 with hot reload; proxies /api, /ws, /log to a server on :8790
+docker compose --profile dev up   # the same, in containers
+```
+
+## Check
+
+```bash
+npm test                                   # sim, multiplayer server, MCP: about 5 s
+npx playwright install chromium            # once
+npm run e2e -- http://localhost:8790/      # 50 browser checks against a running server, two-browser multiplayer included
+(cd desktop && npm ci && npm run app) && xvfb-run -a node tools/desktop-check.cjs   # the desktop app launches and plays
+npm run sim -- 10 1                        # balance: every drill x four commander strategies x seeds, all AI
+```
+
+CI runs all of it on every push; a tag `v*` builds installers for Windows, macOS and Linux and the server image.
+
+## Server settings
+
+Environment only (see `server/serve.mjs`): `PORT`, `HOST`, `MULTIPLAYER`, `MAX_ROOMS`, `MAX_CLIENTS`, `ALLOWED_ORIGINS`, `DIAGNOSTICS` (off by default; when on, the page ships its diagnostics log to `POST /log`), `LOGS_TOKEN` (protects `/logs` and `/logs/stream`), `LOG_DIR`, `LOG_MAX_MB`, `LOG_STDOUT`.
+
+## Desktop
+
+```bash
+npm run build && cd desktop && npm ci && npm start    # run it
+npm run dist                                           # installers for this OS into desktop/release/
+```
+
+## Debug hook
+
+`window.__battleroom` exposes the world, the pilot, `step(n)`, `setManual(true)` to freeze real-time stepping, `startBattle`, `pushDown/pushUp`, `playerFire`, and a `stateHash()`. The browser checks drive the game through it.
+
+## Balance
+
+`TUNE` in `src/sim/constants.js` and the per-army accuracy and reaction in `src/sim/battles.js`. The target: an army left to itself does not win the later drills; your shooting, movement and orders decide them. Check a change with `npm run sim` before and after.

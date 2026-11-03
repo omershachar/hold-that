@@ -1,0 +1,67 @@
+{
+  "name": "battleroom-desktop",
+  "productName": "Battle Room",
+  "desktopName": "battleroom.desktop",
+  "version": "0.4.0",
+  "private": true,
+  "description": "Battle Room as a desktop game: zero-gravity team battles, offline single player, online multiplayer.",
+  "license": "MIT",
+  "author": "Omer Shachar",
+  "homepage": "https://github.com/omershachar/battleroom",
+  "main": "main.cjs",
+  "scripts": {
+    "app": "node prepare.cjs",
+    "start": "npm run app && electron .",
+    "dist": "npm run app && electron-builder --publish never"
+  },
+  "devDependencies": {
+    "electron": "44.7.2",
+    "electron-builder": "26.17.0"
+  },
+  "build": {
+    "appId": "io.github.battleroom.game",
+    "productName": "Battle Room",
+    "copyright": "Copyright \u00a9 2026 Omer Shachar. MIT License.",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "app/**"
+    ],
+    "icon": "app/icons/icon-1024.png",
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Game",
+      "synopsis": "Zero-gravity team battles",
+      "executableName": "battleroom",
+      "maintainer": "Omer Shachar",
+      "syncDesktopName": true,
+      "icon": "build/icons"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "app/icons/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Battle Room"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.action-games"
+    },
+    "artifactName": "BattleRoom-${version}-${os}-${arch}.${ext}"
+  }
+}
