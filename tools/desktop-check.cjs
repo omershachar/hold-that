@@ -5,8 +5,9 @@
 //   APP_EXE=<installed or packaged executable> node tools/desktop-check.cjs   checks a built app instead
 const path = require('node:path');
 const { _electron: electron } = require('playwright');
-// software GL, so the check runs on machines and CI runners without a GPU
-const GL = ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+// software GL on Linux and Windows, so the check runs on machines and CI runners without a GPU. macOS has no
+// SwiftShader path in Electron: there the system's own (virtual) GPU is used
+const GL = process.platform === 'darwin' ? [] : ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 (async () => {
   const app = await electron.launch(process.env.APP_EXE
     ? { executablePath: process.env.APP_EXE, args: GL }
