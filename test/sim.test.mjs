@@ -1,7 +1,7 @@
 // Headless checks of the simulation: the rules that the client and any future server rely on.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, drainEvents, stateHash, countActive, canTakeover, freezePart, bind, STEP, TAKEOVER_DELAY, GATE_Z, CORNERS, R } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, sanitizeCommand, drainEvents, stateHash, countActive, canTakeover, freezePart, bind, outcome, setPilotConnected, crawlDirection, STEP, TAKEOVER_DELAY, GATE_Z, CORNERS, R, PUSH_MIN, V3, TUNE } from '../src/sim/index.js';
 
 const run = (w, seconds, each) => { const n = Math.round(seconds / STEP); for (let i = 0; i < n; i++) { if (each) each(w, i); step(w); } return w; };
 
@@ -55,12 +55,12 @@ test('freezing every enemy wins; the gate rule wins with four corners and a fift
   const g = createWorld({ battle: 0 }); bind(g);
   const ours = g.armies[0].soldiers; const cz = GATE_Z[1];
   const hold = () => { CORNERS.forEach(([cx, cy], i) => { const s = ours[10 + i]; s.pos.set(cx - Math.sign(cx) * R, cy - Math.sign(cy) * R, cz - R); s.vel.set(0, 0, 0); }); };
-  run(g, 1, hold);
+  run(g, TUNE.cornerHold + 0.3, hold);
   assert.ok(g.gates[0].armed, 'four helmets arm the gate');
   const runner = ours[20]; runner.pos.set(0, 0, cz - 3); runner.vel.set(0, 0, -2);
   run(g, 1, hold);
   assert.equal(g.result && g.result.how, 'gate');
-  assert.equal(g.result.result, 'win');
+  assert.equal(outcome(g, 0), 'win'); assert.equal(outcome(g, 1), 'loss');
 });
 
 test('orders reach toons and change their goals', () => {
@@ -92,4 +92,136 @@ test('an all-AI battle resolves inside the time limit and stays fast', () => {
   assert.ok(w.result, 'battle ended');
   assert.ok(ms < 2, `tick cost ${ms.toFixed(3)} ms`);
   assert.ok(countActive(w, 0) + countActive(w, 1) < 80, 'someone got frozen');
+});
+
+/* ---- commands from untrusted peers ---- */
+test('malformed commands are coerced to safe values, never thrown on', () => {
+  const junk = [null, 42, 'x', { q: [NaN, 1, 2, 3], aim: [Infinity, 0, 0], move: ['a', 9], push: { dir: 'up', power: 77 }, order: { which: 9, kind: 'nuke' } }, { push: { dir: [0, 0, 0], power: -3 } }];
+  for (const j of junk) {
+    const c = sanitizeCommand(j);
+    assert.ok([...c.q, ...c.aim, ...c.move].every(Number.isFinite));
+    assert.ok(Math.abs(Math.hypot(...c.aim) - 1) < 1e-9);
+    assert.ok(c.move.every(v => v >= -1 && v <= 1));
+    if (c.push) assert.ok(c.push.power >= 0 && c.push.power <= 1 && Math.abs(Math.hypot(...c.push.dir) - 1) < 1e-9);
+    assert.equal(c.order, null);
+  }
+  const w = createWorld({ battle: 0 }); for (const j of junk) { setCommand(w, 0, j); step(w); }
+  assert.ok(w.soldiers.every(s => Number.isFinite(s.pos.x + s.pos.y + s.pos.z)));
+});
+
+test('an edge action survives a second command arriving before the next tick', () => {
+  const w = createWorld({ battle: 'train' }); step(w);
+  const a = emptyCommand(); a.push = { dir: [0, 0, -1], power: 0 }; setCommand(w, 0, a);
+  setCommand(w, 0, emptyCommand()); // a newer command with no push, same tick
+  step(w);
+  assert.ok(w.pilots[0].soldier.vel.length() > 5, 'the push was not dropped');
+  setCommand(w, 0, emptyCommand()); step(w);
+  const v = w.pilots[0].soldier.vel.length(); setCommand(w, 0, emptyCommand()); step(w);
+  assert.ok(Math.abs(w.pilots[0].soldier.vel.length() - v) < 1e-9, 'and it is consumed only once');
+});
+
+/* ---- movement ---- */
+const flyInto = (autoCatch, grab, speed) => {
+  const w = createWorld({ battle: 'train' }); bind(w); const s = w.pilots[0].soldier, st = w.stars[1];
+  s.pos.set(st.c.x, st.c.y, st.max.z + 3); s.vel.set(0, 0, -speed); s.contact = null; s.grab = false;
+  const c = emptyCommand(); c.autoCatch = autoCatch; c.grab = grab;
+  for (let i = 0; i < 200; i++) { setCommand(w, 0, c); step(w); }
+  return s;
+};
+test('arriving at a star: auto-catch holds it, otherwise fast arrivals ricochet and slow ones catch', () => {
+  const a = flyInto(true, false, 10); assert.ok(a.grab && a.vel.length() < 1e-6, 'auto-catch stops you dead on the surface');
+  const b = flyInto(false, false, 10); assert.ok(!b.grab && b.vel.z > 2, `ricochet keeps real speed, got ${b.vel.z.toFixed(2)} m/s`);
+  const c = flyInto(false, true, 10); assert.ok(c.grab && c.vel.length() < 1e-6, 'holding grab catches');
+  const d = flyInto(false, false, 1); assert.ok(d.grab && d.vel.length() < 1e-6, 'a slow arrival just catches: nobody is stranded by a soft landing');
+});
+
+test('W crawls where you look along the surface; facing the surface square on, it climbs toward your head', () => {
+  const n = V3(0, 0, 1), out = V3(), id = [0, 0, 0, 1];
+  // looking along the wall (forward -y in world after pitching down 90 degrees would be complex): look down the wall's surface
+  const along = crawlDirection(id, [0, 0.6, -0.8], [0, 1], n, out).clone(); assert.ok(along.y > 0.99 * along.length(), 'projected look direction');
+  const facing = crawlDirection(id, [0, 0, -1], [0, 1], n, out).clone(); assert.ok(facing.y > 0.99 * facing.length(), 'square on: toward the head');
+  const right = crawlDirection(id, [0, 0, -1], [1, 0], n, out).clone(); assert.ok(right.x > 0.99 * right.length(), 'D goes to your right');
+  // back to the wall: camera turned 180 degrees about y, looking out along +z; D still goes to the body's right (-x)
+  const back = [0, 1, 0, 0]; const r2 = crawlDirection(back, [0, 0, 1], [1, 0], n, out).clone(); assert.ok(r2.x < -0.99 * r2.length(), 'back to the wall: right is still right');
+  const up2 = crawlDirection(back, [0, 0, 1], [0, 1], n, out).clone(); assert.ok(up2.y > 0.99 * up2.length());
+  // looking steeply down at the surface, W goes toward the top of the screen, not toward the body's head
+  const down = crawlDirection(id, [0, -0.2, -0.98], [0, 1], n, out).clone(); assert.ok(down.y > 0.9 * down.length());
+  assert.equal(crawlDirection(id, [0, 0, -1], [0, 0], n, out), null);
+});
+
+test('W no longer launches you off a wall you have your back to', () => {
+  const w = createWorld({ battle: 0 }); step(w); const s = w.pilots[0].soldier;
+  const c = emptyCommand(); c.q = [0, 1, 0, 0]; c.aim = [0, 0, 1]; c.move = [0, 1]; // look out of the own-gate wall... into it: the wall is at +z
+  c.aim = [0, 0, -1]; c.q = [0, 0, 0, 1];   // facing the room, back to the wall
+  for (let i = 0; i < 30; i++) { setCommand(w, 0, c); step(w); }
+  assert.ok(s.contact, 'still on the wall'); assert.ok(s.vel.length() <= 3.3, `crawling, not launched: ${s.vel.length().toFixed(2)} m/s`);
+});
+
+test('crawling over the edge of a star wraps round it instead of drifting off into the room', () => {
+  const w = createWorld({ battle: 'train' }); bind(w); const s = w.pilots[0].soldier, st = w.stars[2];
+  s.pos.set(st.c.x, st.c.y, st.max.z + R + 0.02); s.vel.set(0, 0, 0); s.grab = true; step(w);
+  const c = emptyCommand(); c.aim = [0, 1, 0]; c.q = [Math.SQRT1_2, 0, 0, Math.SQRT1_2]; c.move = [0, 1]; // look up the face, crawl up it
+  for (let i = 0; i < 240; i++) { setCommand(w, 0, c); step(w); }
+  assert.ok(s.contact && s.contact.star === st, 'still on the same star');
+  assert.ok(s.pos.y > st.max.y, 'went over the top edge onto the top face');
+});
+
+test('the rim of a gate opening is a surface you can catch and crawl into', () => {
+  const w = createWorld({ battle: 'train' }); bind(w); const s = w.pilots[0].soldier;
+  s.pos.set(0, -3.3, 60 - R - 0.02); s.vel.set(0, 0, 0); s.contact = null; s.grab = false; step(w);
+  assert.ok(s.contact && s.contact.kind === 'gate', 'touching the rim');
+});
+
+test('pushing off another body shares the impulse and conserves momentum', () => {
+  const w = createWorld({ battle: 'train' }); bind(w); const s = w.pilots[0].soldier, o = w.armies[0].soldiers.find(x => x !== s);
+  s.pos.set(0, 0, 0); o.pos.set(0, 0, -2.2); s.vel.set(0, 0, 0); o.vel.set(0, 0, 0); s.contact = o.contact = null; s.grab = o.grab = false; o.ai.think = 99;
+  const c = emptyCommand(); c.push = { dir: [0, 0, 1], power: 1 }; setCommand(w, 0, c); step(w);
+  assert.ok(s.vel.z > 5.5, `you move off, ${s.vel.z.toFixed(2)}`); assert.ok(o.vel.z < -5.5, 'they move the other way');
+  assert.ok(Math.abs(s.vel.z + o.vel.z) < 1e-6, 'total momentum unchanged');
+});
+
+/* ---- multiplayer rules ---- */
+test('versus: both sides are human-commanded, either side can win by the gate rule', () => {
+  const w = createWorld({ battle: 'versus', seats: [0, 1] }); bind(w);
+  assert.equal(w.armies.length, 2); assert.ok(w.armies.every(a => a.commander === 'human'));
+  assert.equal(w.pilots[1].side, 1); assert.equal(w.pilots[1].soldier.army.side, 1);
+  const theirs = w.armies[1].soldiers.filter(s => s.pilot == null), cz = GATE_Z[0];
+  const hold = () => CORNERS.forEach(([cx, cy], i) => { const s = theirs[i]; s.pos.set(cx - Math.sign(cx) * R, cy - Math.sign(cy) * R, cz + R); s.vel.set(0, 0, 0); });
+  run(w, TUNE.cornerHold + 0.3, hold); assert.ok(w.gates[1].armed, 'side 1 armed the +z gate');
+  const runner = theirs[6]; runner.pos.set(0, 0, cz + 3); runner.vel.set(0, 0, 2);
+  run(w, 1, hold);
+  assert.equal(w.result && w.result.how, 'gate'); assert.equal(outcome(w, 1), 'win'); assert.equal(outcome(w, 0), 'loss');
+});
+
+test('co-op: each pilot gets its own toon, and "follow me" follows whoever gave it', () => {
+  const w = createWorld({ battle: 0, seats: [0, 0] }); bind(w);
+  const [a, b] = w.pilots; assert.notEqual(a.soldier.toon, b.soldier.toon);
+  b.soldier.pos.set(20, 20, 0);
+  const c = emptyCommand(); c.order = { which: 3, kind: 'follow', star: -1 }; setCommand(w, 1, c);
+  run(w, 3.5);
+  const g = w.armies[0].toons[3].find(s => s.pilot == null).ai.goal;
+  assert.ok(g && g.distanceTo(b.soldier.pos) < 9, 'toon 4 rings pilot 2, not pilot 1');
+});
+
+test('a dropped player\'s soldier fights on as AI, and the player gets it back', () => {
+  const w = createWorld({ battle: 0, seats: [0, 0] }); bind(w); const p = w.pilots[1], s = p.soldier;
+  setPilotConnected(w, 1, false); assert.equal(s.pilot, null);
+  run(w, 3); assert.ok(s.ai.goal, 'the AI took the soldier');
+  setPilotConnected(w, 1, true); assert.equal(s.pilot, 1); assert.equal(p.soldier, s);
+});
+
+test('holding on while pushing still pushes: the push lets go of the surface', () => {
+  const w = createWorld({ battle: 'train' }); step(w); const s = w.pilots[0].soldier;
+  const c = emptyCommand(); c.grab = true; setCommand(w, 0, c); step(w); assert.ok(s.grab);
+  const p = emptyCommand(); p.grab = true; p.push = { dir: [0, 0, -1], power: 1 }; setCommand(w, 0, p); step(w);
+  for (let i = 0; i < 30; i++) { const h = emptyCommand(); h.grab = true; setCommand(w, 0, h); step(w); }
+  assert.ok(s.vel.length() > 11, `still flying with grab held: ${s.vel.length().toFixed(2)} m/s`);
+});
+
+test('crawling round a star: over the edge, across the top, onto the far face', () => {
+  const w = createWorld({ battle: 'train' }); bind(w); const s = w.pilots[0].soldier, st = w.stars[0];
+  s.pos.set(st.c.x, st.c.y, st.max.z + R); s.vel.set(0, 0, 0); s.grab = true; step(w);
+  const c = emptyCommand(); c.move = [0, 1]; // facing the star square on: W climbs toward the top of the screen
+  for (let i = 0; i < 60 * 6; i++) { setCommand(w, 0, c); step(w); if (s.contact && s.contact.n.z < -0.9) break; }
+  assert.ok(s.contact && s.contact.star === st && s.contact.n.z < -0.9, `reached the far face, normal ${s.contact && s.contact.n.toArray()}`);
 });

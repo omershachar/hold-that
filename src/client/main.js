@@ -1,13 +1,19 @@
 // Client: screens and battle flow, input -> per-tick commands, sim events -> sound/particles/HUD, camera.
 // The rules live in ../sim; this file only reads the world and sends commands to it.
 import * as THREE from 'three';
+import '@fontsource/big-shoulders-display/500';
+import '@fontsource/big-shoulders-display/700';
+import '@fontsource/big-shoulders-display/900';
+import '@fontsource/ibm-plex-mono/400';
+import '@fontsource/ibm-plex-mono/600';
 import {
-  createWorld, setCommand, step, drainEvents, emptyCommand, canTakeover, takeoverCandidates, countActive, finishTraining, probe, stateHash,
-  nearestSurface, rayAABB, rayEnv, pushDir, nearestStar, zoneOf, isActive, bind,
+  createWorld, setCommand, step, drainEvents, emptyCommand, canTakeover, takeoverCandidates, countActive, finishTraining, probe, stateHash, outcome, pushSource, pilotSpread,
+  nearestSurface, rayAABB, rayEnv, sweepEnv, pushDir, zoneOf, isActive, bind, enemyGateZ, battleDef,
   BATTLES, TRAINING, OUR_ARMY, DIFF, ORDER_NAMES, H, L, R, EYE, GATE_HALF, CORRIDOR, GATE_Z, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, CRAWL, TUNE, V3, clamp, fmtTime,
 } from '../sim/index.js';
 import { SET, store, saveSettings } from './settings.js';
-import { dlog } from './diag.js';
+import { dlog, enableDiagnostics } from './diag.js';
+import { NetClient, probeServer } from './net.js';
 import { Audio, Music } from './audio.js';
 import {
   canvas, renderer, camera, composer, QUALITY, GFX, applyQuality, setStars, setGateColor, setCornerLit, addBeam, beams, emit, ICE, frostBurst, addImpact,
@@ -15,49 +21,61 @@ import {
 } from './render.js';
 
 const $ = id => document.getElementById(id);
-const ENEMY_GATE = V3(0, 0, GATE_Z[1]), OWN_GATE = V3(0, 0, GATE_Z[0]);
+// your side decides which gate is whose: side 0 comes in at +z and attacks -z, side 1 the reverse
+const ENEMY_GATE = V3(), OWN_GATE = V3();
+const mySide = () => { const p = me(); return p ? p.side : 0; };
+function setSide(side) { ENEMY_GATE.set(0, 0, enemyGateZ(side)); OWN_GATE.set(0, 0, GATE_Z[side]); }
+setSide(0);
 const Y_AXIS = V3(0, 1, 0), X_AXIS = V3(1, 0, 0), Z_AXIS = V3(0, 0, 1);
 const Y_FLIP = new THREE.Quaternion().setFromAxisAngle(Y_AXIS, Math.PI);
 const _q = new THREE.Quaternion(), _v = V3(), _v2 = V3(), _v3 = V3(), _cp = V3(), _cr = V3(), _n = V3();
 
 /* ================= state ================= */
-let world = null;
-const state = { mode: 'title', battle: 0, training: false, paused: false, unlocked: Math.max(1, store.get('unlocked', 1)), attract: false, intro: null, outro: null, score: null, result: null };
+let world = null, net = null, myPilot = 0; // net: the room server connection while a multiplayer battle runs
+const state = { mode: 'title', battle: 0, training: false, paused: false, online: false, unlocked: Math.max(1, store.get('unlocked', 1)), attract: false, intro: null, outro: null, score: null, result: null };
 // the view and input side of the pilot. The body itself lives in the sim
 const P = { bodyQ: new THREE.Quaternion(), pitch: 0, setDown: null, tucked: false, selected: 'all', dragLook: false, lookAcc: 0, crawled: 0, setDowns: 0,
   charge: null, pendingFire: false, pendingPush: null, pendingOrder: null, pendingFreeze: false, pendingTakeover: false, crawlTick: 0 };
 const FX = { fovKick: 0, shake: 0, shakeSeed: 0 };
-const me = () => world && world.pilots[0];
+const me = () => world && world.pilots[myPilot];
 const mySoldier = () => { const p = me(); return p ? p.soldier : null; };
-const ourArmy = () => world.armies[0];
+const ourArmy = () => (me() ? me().army : world.armies[0]);
 const keys = new Set();
 const isTouch = matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches;
 if (isTouch) document.body.classList.add('touch');
 const label = s => s ? `${s.army.short} ${s.toon + 1}-${s.idx + 1}` : 'a wall';
 
 /* ================= battle lifecycle ================= */
-const currentDef = () => state.training ? TRAINING : BATTLES[state.battle];
+const currentDef = () => battleDef(state.training ? 'train' : state.battle);
+// opts.online: { world, pilot } from the room server instead of a world of our own
 function startBattle(n, opts = {}) {
-  state.attract = !!opts.attract; state.training = n === 'train'; state.battle = state.training ? 0 : n;
+  state.attract = !!opts.attract; state.training = n === 'train'; state.battle = state.training ? 0 : n; state.online = !!opts.online;
   state.result = null; state.paused = false; state.intro = null; state.outro = null; state.score = null;
-  world = createWorld({ battle: n, diff: SET.diff, pilots: state.attract ? 0 : 1 });
+  if (opts.online) { world = opts.online.world; myPilot = opts.online.pilot; }
+  else { world = createWorld({ battle: n, diff: SET.diff, pilots: state.attract ? 0 : 1 }); myPilot = 0; if (net && !opts.attract) leaveOnline(); }
   clearFx(); setStars(world.stars);
-  const def = currentDef();
-  setGateColor('enemy', def.enemies[0].color); kneeMat.color.setHex(OUR_ARMY.color);
-  P.pitch = 0; P.bodyQ.identity(); P.setDown = null; P.tucked = false; P.lookAcc = 0; P.crawled = 0; P.setDowns = 0; P.charge = null;
+  const def = currentDef(), side = mySide(); setSide(side);
+  const foes = world.armies.filter(a => a.side !== side);
+  setGateColor(1 - side, foes[0] ? foes[0].color : 0xc8431f); setGateColor(side, ourArmy().color); kneeMat.color.setHex(ourArmy().color);
+  $('armyName').textContent = ourArmy().name;
+  // the HUD's "ours" and "enemy" colours follow the armies this player is actually in and against
+  const css = c => '#' + c.toString(16).padStart(6, '0'), hud = $('hud').style;
+  if (state.online) { hud.setProperty('--ours', css(ourArmy().color)); hud.setProperty('--enemy', css(foes[0] ? foes[0].color : 0xc8431f)); } else { hud.removeProperty('--ours'); hud.removeProperty('--enemy'); }
+  P.bodyQ.identity(); if (side === 1) P.bodyQ.setFromAxisAngle(Y_AXIS, Math.PI);
+  P.pitch = 0; P.setDown = null; P.tucked = false; P.lookAcc = 0; P.crawled = 0; P.setDowns = 0; P.charge = null;
   P.pendingFire = false; P.pendingPush = null; P.pendingOrder = null; P.pendingFreeze = false; P.pendingTakeover = false;
   feed.innerHTML = ''; $('killfeed').innerHTML = '';
-  $('cEnemyName').textContent = def.enemies.length > 1 ? 'Enemy' : def.enemies[0].name.replace(' Army', '');
+  $('cEnemyName').textContent = foes.length > 1 ? 'Enemy' : foes[0].short; $('cOursName').textContent = ourArmy().short;
   renderToons(); updateOrdersUI();
   if (state.attract) { state.mode = 'attract'; Music.setMode('title'); return; }
   state.mode = 'intro'; state.intro = { t: 0, dur: state.training ? 2.4 : 3.4 };
-  $('introEyebrow').textContent = state.training ? 'Battle School · Training' : `Battle School · ${def.eyebrow.split('·')[0].trim()}`; $('introName').textContent = def.name; $('introLine').textContent = def.intro;
+  $('introEyebrow').textContent = state.training ? 'Battle School · Training' : `Battle School · ${def.eyebrow.split('·')[0].trim()}${state.online ? ' · online' : ''}`; $('introName').textContent = def.name; $('introLine').textContent = def.intro;
   $('introcard').hidden = false; $('hud').hidden = false; $('hud').classList.add('dim');
   for (const id of ['cross', 'gatemark', 'frozenbanner', 'prompt', 'lockhint', 'target', 'eta']) $(id).hidden = true;
   $('mute').hidden = false;
   showOnly(null); Audio.whoosh(1); Music.setMode('battle'); Music.setTension(0.15);
   if (state.training) tutorialStart(); else setObjective('Freeze them or take the gate', 'Four helmets on the corners of the enemy gate, then a fifth through.');
-  log(`${def.name}. ${def.enemies.map(e => e.name).join(' and ')} in the room.`, 'enemy');
+  log(`${def.name}. ${foes.map(e => e.name).join(' and ')} in the room.`, 'enemy');
 }
 function beginPlay() {
   state.mode = 'play'; state.intro = null; focusGame();
@@ -66,15 +84,16 @@ function beginPlay() {
   if (isTouch) $('touch').hidden = false; else $('lockhint').hidden = !!document.pointerLockElement || P.dragLook;
   Audio.thud(0.6, 0);
 }
-function endBattle(result, how, winnerId) {
+function endBattle(how, byId) {
   if (state.mode !== 'play') return;
-  const who = winnerId >= 0 ? world.soldiers[winnerId] : null;
+  const who = byId >= 0 ? world.soldiers[byId] : null, result = outcome(world, mySide());
   state.result = { result, how, who };
-  dlog('end', { result, how, time: +world.time.toFixed(1), hash: stateHash(world) });
-  if (!state.training && result === 'win' && state.battle + 1 < BATTLES.length) { state.unlocked = Math.max(state.unlocked, state.battle + 2); store.set('unlocked', state.unlocked); }
+  dlog('end', { result, how, time: +world.time.toFixed(1), hash: stateHash(world), online: state.online });
+  const campaign = !state.training && !state.online && typeof state.battle === 'number';
+  if (campaign && result === 'win' && state.battle + 1 < BATTLES.length) { state.unlocked = Math.max(state.unlocked, state.battle + 2); store.set('unlocked', state.unlocked); }
   try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { }
   state.score = computeScore(result, how);
-  if (!state.training) saveStanding(state.battle, state.score, result, how);
+  if (campaign) saveStanding(state.battle, state.score, result, how);
   Audio.fanfare(result === 'win'); Music.setMode(result === 'win' ? 'title' : 'off');
   state.mode = 'outro'; state.outro = { t: 0, dur: 2.2, focus: (who || mySoldier()).pos.clone() };
   $('hud').classList.add('dim');
@@ -83,7 +102,7 @@ function endBattle(result, how, winnerId) {
 }
 const RANKS = [['S', 10000], ['A', 8000], ['B', 6000], ['C', 4000], ['D', 0]];
 function computeScore(result, how) {
-  const st = me().stats, foes = world.soldiers.filter(s => s.army.side === 1), ours = ourArmy().soldiers;
+  const st = me().stats, foes = world.soldiers.filter(s => s.army.side !== mySide()), ours = ourArmy().soldiers;
   const enemyFrozen = foes.filter(s => !isActive(s)).length, oursOut = ours.filter(s => !isActive(s)).length;
   const acc = st.shots ? st.hits / st.shots : 0, t = world.time;
   let score = result === 'win' ? 5000 : result === 'draw' ? 2500 : 1000;
@@ -93,7 +112,7 @@ function computeScore(result, how) {
   if (SET.diff === 2) score = Math.round(score * 1.25); if (SET.diff === 0) score = Math.round(score * 0.8);
   const medals = [
     ['Gate rule', how === 'gate'], ['Clean sweep', how === 'freeze'], ['Under three minutes', result === 'win' && t < 180],
-    ['Fewer than ten frozen', result === 'win' && oursOut < 10], ['Sharpshooter', st.shots >= 10 && acc >= 0.4], ['Own shield', st.selfFreeze && !mySoldier().full],
+    ['Fewer than ten frozen', result === 'win' && oursOut < 10], ['Sharpshooter', st.shots >= 10 && acc >= 0.4], ['Own shield', st.selfFreeze && !!mySoldier() && !mySoldier().full],
     ['Commander', st.orders >= 4], ['One suit', result === 'win' && st.takeovers === 0],
   ];
   const rank = RANKS.find(([, min]) => score >= min)[0];
@@ -101,27 +120,30 @@ function computeScore(result, how) {
 }
 function showEnd() {
   const { result, how, who } = state.result; const sc = state.score; const st = me().stats; const called = world.called;
+  const side = mySide(), score = c => `${c[side]} ${ourArmy().short} to ${c[1 - side]} enemy`;
   const HOW = {
-    gate: who && who.pilot === 0 ? 'You went through the enemy gate yourself with four helmets on its corners. The battle was over before most of them noticed.' : `${who ? 'A soldier of toon ' + (who.toon + 1) : 'One of yours'} passed through the enemy gate with four helmets on its corners.`,
-    freeze: 'Every enemy soldier is frozen or disabled.', frozen: 'Your whole army is frozen or disabled. The enemy mops up the drifters.',
-    called: result === 'draw' ? `Eight minutes and nothing decided. The teachers called it a draw, ${called ? called[0] + ' Kestrel to ' + called[1] + ' enemy' : ''}. Waiting behind a star wins nothing.`
-      : `Nothing had been frozen for a minute. The teachers called it, ${called ? called[0] + ' Kestrel to ' + called[1] + ' enemy' : 'on time'}, ${result === 'win' ? 'in your favour' : 'against you'}.`,
+    gate: result !== 'win' ? `${who ? who.army.short + ' ' + (who.toon + 1) + '-' + (who.idx + 1) : 'The enemy'} went through your gate with four helmets on its corners.`
+      : who && who.pilot === myPilot ? 'You went through the enemy gate yourself with four helmets on its corners. The battle was over before most of them noticed.' : `${who ? 'A soldier of toon ' + (who.toon + 1) : 'One of yours'} passed through the enemy gate with four helmets on its corners.`,
+    freeze: result === 'win' ? 'Every enemy soldier is frozen or disabled.' : 'Your whole army is frozen or disabled. The enemy mops up the drifters.',
+    called: result === 'draw' ? `Eight minutes and nothing decided. The teachers called it a draw, ${called ? score(called) : ''}. Waiting behind a star wins nothing.`
+      : `Nothing had been frozen for a minute. The teachers called it, ${called ? score(called) : 'on time'}, ${result === 'win' ? 'in your favour' : 'against you'}.`,
     training: 'Launch Room complete. You can move, hold, shoot and command. Now do it with forty people shooting back.',
   };
   const def = currentDef();
-  $('endEyebrow').textContent = state.training ? 'Training · result' : `${def.eyebrow.split('·')[0].trim()} · ${def.name} · ${DIFF[SET.diff].name}`;
-  const v = $('verdict'); v.textContent = result === 'win' ? (how === 'gate' ? 'Gate' : how === 'training' ? 'Cleared' : 'Victory') : result === 'draw' ? 'Draw' : 'Frozen'; v.className = 'verdict ' + result;
+  $('endEyebrow').textContent = state.training ? 'Training · result' : `${def.eyebrow.split('·')[0].trim()} · ${def.name} · ${state.online ? 'online' : DIFF[SET.diff].name}`;
+  const v = $('verdict'); v.textContent = result === 'win' ? (how === 'gate' ? 'Gate' : how === 'training' ? 'Cleared' : 'Victory') : result === 'draw' ? 'Draw' : how === 'gate' ? 'Gate lost' : 'Frozen'; v.className = 'verdict ' + result;
   $('endHow').textContent = HOW[how];
   document.querySelector('.rankline').hidden = state.training;
   $('rankBadge').textContent = sc.rank; $('rankBadge').className = 'rankbadge' + (sc.rank === 'C' || sc.rank === 'D' ? ' low' : '');
   $('scoreV').innerHTML = `${sc.score.toLocaleString()}<small>score</small>`;
   $('medals').innerHTML = sc.medals.map(([n, on]) => `<span class="medal${on ? '' : ' off'}">${n}</span>`).join('');
-  const rows = [[fmtTime(world.time), 'Battle time'], [`${sc.enemyFrozen}/${sc.enemyTotal}`, 'Enemy frozen'], [`${sc.oursOut}/${ourArmy().soldiers.length}`, 'Kestrel frozen'], [`${st.kills}`, 'Your full freezes'],
+  const rows = [[fmtTime(world.time), 'Battle time'], [`${sc.enemyFrozen}/${sc.enemyTotal}`, 'Enemy frozen'], [`${sc.oursOut}/${ourArmy().soldiers.length}`, `${ourArmy().short} frozen`], [`${st.kills}`, 'Your full freezes'],
     [`${Math.round(sc.acc * 100)}%`, `Accuracy · ${st.shots} shots`], [`${st.parts.legs}/${st.parts.arms}/${st.parts.torso}/${st.parts.head}`, 'Hits legs/arms/torso/head'], [`${st.absorbed}`, 'Shots absorbed by shields'],
     [`${st.orders}`, 'Orders given'], [`${st.pushes}`, `Pushes · best ${st.maxPush.toFixed(0)} m/s`], [`${st.takeovers}`, 'Bodies taken over']];
   $('endStats').innerHTML = rows.map(([v, k]) => `<div class="stat"><div class="v">${v}</div><div class="k">${k}</div></div>`).join('');
-  $('nextBtn').hidden = state.training ? false : !(result === 'win' && state.battle + 1 < BATTLES.length);
+  $('nextBtn').hidden = state.online ? true : state.training ? false : !(result === 'win' && state.battle + 1 < BATTLES.length);
   $('nextBtn').textContent = state.training ? 'Drill 1' : 'Next drill';
+  $('retryBtn').textContent = state.online ? 'Back to the room' : 'Run it again';
   $('hud').hidden = true; $('frozenbanner').hidden = true;
   state.mode = 'end'; showOnly('end');
 }
@@ -148,8 +170,8 @@ function tutorialStart() {
   tutorial.steps = [
     { t: 'Look around', s: 'Move the mouse. Your head turns and your body follows. Drag on a phone.', check: () => P.lookAcc > 300 },
     { t: 'Push off the wall', s: 'Tap <kbd>Space</kbd> to push toward where you look. You keep that speed until something stops you.', check: () => st().pushes >= 1 },
-    { t: 'Catch a star', s: 'Hold <kbd>Shift</kbd> as you drift into a star: you catch it instead of bouncing. The grey cubes are the only cover in the room.', check: () => s().contact && s().contact.kind === 'star' && s().grab },
-    { t: 'Crawl along it', s: 'Hold <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> to move hand over hand across the surface.', check: () => P.crawled > 4 },
+    { t: 'Catch a star', s: 'Drift into a star and your hands catch it. The grey cubes are the only cover in the room. (Turn off auto-catch in Settings to ricochet off fast arrivals; then hold <kbd>Shift</kbd> to catch.)', check: () => s().contact && s().contact.kind === 'star' && s().grab },
+    { t: 'Crawl along it', s: 'Hold <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> to move hand over hand across the surface, round its edges too. Facing it square on, <kbd>W</kbd> climbs toward your head. <kbd>Q</kbd> <kbd>E</kbd> roll.', check: () => P.crawled > 4 },
     { t: 'A long push', s: 'Hold <kbd>Space</kbd> to coil your legs. The ring shows exactly where you will land: there is nothing to curve your flight. Release at full charge.', check: () => st().maxPush > PUSH_MAX - 0.6 },
     { t: 'The enemy\'s gate is down', s: 'Press <kbd>R</kbd>. Your body rolls so the far gate is under your feet. Look down to see the enemy past your knees.', check: () => P.setDowns >= 1 },
     { t: 'Knees up', s: 'Press <kbd>C</kbd>. Your legs tuck in front of your chest and take the hits meant for it.', check: () => P.tucked },
@@ -178,16 +200,18 @@ function tutorialStep(dt) {
 function look(dx, dy) {
   if (state.mode !== 'play' || state.paused) return;
   const sens = 0.0022 * SET.sens; if (SET.invert) dy = -dy;
-  _q.setFromAxisAngle(Y_AXIS, -dx * sens); P.bodyQ.multiply(_q);
+  // during a set-down the turn is added on top of the roll animation instead of cancelling it
+  _q.setFromAxisAngle(Y_AXIS, -dx * sens); if (P.setDown) P.setDown.extra.multiply(_q); else P.bodyQ.multiply(_q);
   P.pitch = clamp(P.pitch - dy * sens, -1.9, 1.45);
-  P.lookAcc += Math.abs(dx) + Math.abs(dy); P.setDown = null;
+  P.lookAcc += Math.abs(dx) + Math.abs(dy);
 }
-function roll(a) { _q.setFromAxisAngle(Z_AXIS, a); P.bodyQ.multiply(_q); P.setDown = null; }
+function roll(a) { _q.setFromAxisAngle(Z_AXIS, a); if (P.setDown) P.setDown.extra.multiply(_q); else P.bodyQ.multiply(_q); }
+const ROLL_RATE = 1.8; // rad/s while Q or E is held
 function setDown() {
   // roll and turn so the enemy gate is under your feet, keeping your heading as far as possible
-  const up = V3(0, 0, 1); const fwd = V3(0, 0, -1).applyQuaternion(P.bodyQ);
+  const up = V3(0, 0, -Math.sign(ENEMY_GATE.z)); const fwd = V3(0, 0, -1).applyQuaternion(P.bodyQ);
   const target = new THREE.Quaternion(); quatFromUpFwdCam(target, up, fwd);
-  P.setDown = { from: P.bodyQ.clone(), to: target, t: 0 }; P.setDowns++;
+  P.setDown = { from: P.bodyQ.clone(), to: target, extra: new THREE.Quaternion(), t: 0 }; P.setDowns++;
   log('Set down: the enemy gate is down.', 'ours'); Audio.click();
 }
 const _m4 = new THREE.Matrix4();
@@ -206,14 +230,14 @@ let touchCrawl = false; const stickDir = { x: 0, y: 0 }; const pad = { lx: 0, ly
 let touchFiring = false, touchGrab = false, padGrab = false;
 function buildCommand() {
   const c = emptyCommand(), s = mySoldier();
-  aimQ.copy(P.bodyQ).multiply(_q.setFromAxisAngle(X_AXIS, P.pitch));
-  c.q = P.bodyQ.toArray(); aimForward(_v); c.aim = _v.toArray();
+  c.q = P.bodyQ.toArray(); aimForward(_v); c.aim = _v.toArray(); c.autoCatch = !!SET.autoCatch;
   if (state.mode === 'play' && !state.paused) {
-    const f = _v, r = _v2.set(1, 0, 0).applyQuaternion(aimQ), dir = _v3.set(0, 0, 0);
-    if (keys.has('KeyW')) dir.add(f); if (keys.has('KeyS')) dir.sub(f); if (keys.has('KeyD')) dir.add(r); if (keys.has('KeyA')) dir.sub(r);
-    if (touchCrawl) dir.add(f);
-    dir.addScaledVector(f, -stickDir.y - pad.ly).addScaledVector(r, stickDir.x + pad.lx);
-    c.crawl = dir.toArray();
+    // hand-over-hand intent in the body's terms: the sim turns it into a direction along the surface
+    let mx = 0, my = 0;
+    if (keys.has('KeyW')) my += 1; if (keys.has('KeyS')) my -= 1; if (keys.has('KeyD')) mx += 1; if (keys.has('KeyA')) mx -= 1;
+    if (touchCrawl) my += 1;
+    my += -stickDir.y - pad.ly; mx += stickDir.x + pad.lx;
+    c.move = [clamp(mx, -1, 1), clamp(my, -1, 1)];
     c.grab = keys.has('ShiftLeft') || keys.has('ShiftRight') || touchGrab || padGrab || !!P.charge;
     c.tuck = P.tucked;
     c.fire = P.pendingFire || touchFiring || pad.fire; P.pendingFire = false;
@@ -228,15 +252,25 @@ function buildCommand() {
 // push input: press starts coiling, release pushes. When your suit is out, the same press jumps bodies
 function pushDown() {
   if (state.mode !== 'play' || state.paused || !me()) return;
-  if (!isActive(mySoldier())) { if (canTakeover(world, 0)) P.pendingTakeover = true; return; }
+  if (!isActive(mySoldier())) { if (canTakeover(world, myPilot)) P.pendingTakeover = true; return; }
   if (mySoldier().fr.legs) { flashStatus('Legs frozen: no push'); return; }
   if (!P.charge) P.charge = { t0: performance.now(), full: false };
 }
 function pushUp() {
   if (!P.charge) return; const power = chargeLevel(); P.charge = null;
   if (state.mode !== 'play' || !me()) return;
-  P.pendingPush = { dir: aimForward(V3()).toArray(), power };
+  const dir = aimForward(V3());
+  P.pendingPush = { dir: dir.toArray(), power };
+  if (state.online) predictPush(dir, power);
   dlog('push', Object.assign({ power: +power.toFixed(2) }, snap()));
+}
+// online, the push only takes effect when the server's snapshot comes back. Start moving now, the way the
+// server will move us, so the push answers the key instead of a round trip later
+function predictPush(dir, power) {
+  const s = mySoldier(), src = pushSource(world, myPilot); if (!src) return;
+  const v = pushDir(src.n, dir, V3()).multiplyScalar((PUSH_MIN + (PUSH_MAX - PUSH_MIN) * power) * src.share);
+  if (src.kind === 'body') s.netVel.add(v); else s.netVel.multiplyScalar(0.15).add(v);
+  s.netPos.copy(s.pos); s.netT = performance.now() / 1000; s.vel.copy(s.netVel); s.contact = null; s.grab = false;
 }
 function playerFire() { if (state.mode === 'play' && !state.paused && me() && isActive(mySoldier())) P.pendingFire = true; }
 function selfFreezeLegs() { const s = mySoldier(); if (s && !s.full && !s.fr.legs && state.mode === 'play') P.pendingFreeze = true; }
@@ -261,7 +295,7 @@ function sfx(fn, pos, vol = 1, extra) {
   _cr.set(1, 0, 0).applyQuaternion(camera.quaternion); _v2.subVectors(pos, _cp); const len = _v2.length() || 1; const pan = len > 1.5 ? _v2.dot(_cr) / len : 0;
   fn(v, pan, extra);
 }
-const muzzle = V3(), armyColors = new Map();
+const muzzle = V3(), armyColors = new Map(); let lastShot = null; // the pilot's last shot event, for the debug hook
 const colorOfArmy = id => { let c = armyColors.get(id); if (!c) { c = new THREE.Color(world.armies[id].color); armyColors.set(id, c); } return c; };
 function handleEvents() {
   const live = state.mode === 'play' || state.mode === 'outro'; const mine = mySoldier();
@@ -276,6 +310,7 @@ function handleEvents() {
         sfx(Audio.zap, from, own ? 1 : 0.8);
         if (e.hit >= 0) addImpact(to);
         if (own) {
+          lastShot = e;
           vmGun.position.z = -0.47; FX.shake = Math.max(FX.shake, 0.15); vmLamp.material.color.set(3, 4, 5); setTimeout(() => vmLamp.material.color.set(0.6, 1.4, 2.0), 60);
           if (isTouch) { try { navigator.vibrate && navigator.vibrate(8); } catch (err) { } }
           if (e.hit >= 0) { $('cross').classList.add('hit'); setTimeout(() => $('cross').classList.remove('hit'), 120); const tgt = world.soldiers[e.hit];
@@ -293,18 +328,19 @@ function handleEvents() {
       case 'absorb': { const s = world.soldiers[e.id]; emit(s.pos.clone().addScaledVector(s.up, e.part === 'legs' ? -0.5 : 0.3), V3(), ICE, 0.2, 0.3, 5, 1.5); if (s === mine) { FX.shake = Math.max(FX.shake, 0.2); hitLabel('Shield', false, true); } break; }
       case 'out': {
         const s = world.soldiers[e.id], by = e.by >= 0 ? world.soldiers[e.by] : null;
-        if (live) killLog(`${s === mine ? 'You' : label(s)} ${e.full ? 'frozen' : 'disabled'} by ${by === mine ? 'you' : by === s ? 'themself' : label(by)}`, s.army.side === 0 ? 'enemy' : 'ours');
+        if (live) killLog(`${s === mine ? 'You' : label(s)} ${e.full ? 'frozen' : 'disabled'} by ${by === mine ? 'you' : by === s ? 'themself' : label(by)}`, s.army.side === mySide() ? 'enemy' : 'ours');
         renderToons(); break;
       }
       case 'push': { const s = world.soldiers[e.id]; sfx(Audio.thud, s.pos, s === mine ? 0.9 * (0.7 + e.speed / PUSH_MAX * 0.5) : 0.5); if (s === mine) FX.fovKick = 0.5 + e.speed / PUSH_MAX; break; }
       case 'bump': { const s = world.soldiers[e.id]; sfx(Audio.bump, s.pos, Math.min(1, e.speed / 8)); if (s === mine) FX.shake = Math.max(FX.shake, Math.min(0.6, e.speed / 12)); break; }
-      case 'corner': setCornerLit(e.i, e.on); if (e.loud && live) { Audio.chime(e.i); frostBurst(V3().fromArray(e.at).setZ(e.at[2] + 0.5), 20); } break;
-      case 'armed': if (e.armed && live) Audio.chime(5); break;
-      case 'log': if (live && (e.side == null || e.side === 0)) log(e.text, e.cls); break;
-      case 'order': if (live) { Audio.radio(3); renderToons(); updateOrdersUI(); } break;
-      case 'deny': if (live) flashStatus(e.why); break;
-      case 'takeover': if (e.pilot === 0) onTakeover(world.soldiers[e.to]); break;
-      case 'end': if (state.mode === 'play') endBattle(e.result, e.how, e.winner); break;
+      case 'corner': setCornerLit(1 - e.side, e.i, e.on); if (e.loud && live && e.side === mySide()) { Audio.chime(e.i); frostBurst(V3().fromArray(e.at).setZ(e.at[2] - Math.sign(e.at[2]) * 0.5), 20); } break;
+      case 'armed': if (e.armed && live && e.side === mySide()) Audio.chime(5); break;
+      case 'log': if (live && (e.side == null || e.side === mySide()) && (e.pilot == null || e.pilot === myPilot)) log(e.text, e.cls); break;
+      case 'order': if (live && e.side === mySide()) { if (e.pilot === myPilot) Audio.radio(3); renderToons(); updateOrdersUI(); } break;
+      case 'deny': if (live && e.pilot === myPilot) flashStatus(e.why); break;
+      case 'takeover': if (e.pilot === myPilot) onTakeover(world.soldiers[e.to]); break;
+      case 'seat': if (live && state.online && e.pilot !== myPilot) { renderToons(); } break;
+      case 'end': if (state.mode === 'play') endBattle(e.how, e.by); break;
     }
   }
 }
@@ -335,7 +371,9 @@ function damageDir(from) {
 
 /* ================= input ================= */
 const ORDER_KEYS = { KeyZ: 'follow', KeyX: 'hold', KeyG: 'gate', KeyB: 'spread' };
+const typing = e => e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA');
 window.addEventListener('keydown', e => {
+  if (typing(e)) return; // the lobby's name and address fields
   if (e.repeat) { if (e.code === 'Space' || e.code === 'Tab') e.preventDefault(); return; }
   if (state.mode === 'intro') { skipIntro(); return; }
   if (e.code === 'Escape') { if (state.mode === 'play') togglePause(); else if (state.mode === 'settings') closeSettings(); return; }
@@ -350,7 +388,6 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyC') toggleTuck();
   if (e.code === 'KeyF') selfFreezeLegs();
   if (e.code === 'KeyR') setDown();
-  if (e.code === 'KeyQ') roll(-0.12); if (e.code === 'KeyE') roll(0.12);
   if (/^Digit[1-6]$/.test(e.code)) { const n = +e.code[5]; P.selected = n === 6 ? 'all' : n - 1; renderToons(); updateOrdersUI(); Audio.click(); }
   if (ORDER_KEYS[e.code]) orderFromPlayer(ORDER_KEYS[e.code]);
 });
@@ -453,14 +490,15 @@ const mapC = $('map'), mapG = mapC.getContext('2d');
 function updateMap() {
   if ($('mapbox').hidden) return;
   const g = mapG, S = 300, s = mySoldier(); g.clearRect(0, 0, S, S); g.fillStyle = 'rgba(15,18,21,0.9)'; g.fillRect(0, 0, S, S);
-  const sx = x => (x + H) / L * S, sz = z => (z + H) / L * S; // x across, z vertical with the enemy gate at the top
+  const f = mySide() === 1 ? -1 : 1, sx = x => (x * f + H) / L * S, sz = z => (z * f + H) / L * S; // x across, z vertical with the enemy gate at the top
   g.strokeStyle = '#3d474f'; g.lineWidth = 2; g.strokeRect(1, 1, S - 2, S - 2);
-  g.fillStyle = '#4a545c'; for (const st of world.stars) g.fillRect(sx(st.min.x), sz(st.min.z), (st.max.x - st.min.x) / L * S, (st.max.z - st.min.z) / L * S);
-  g.fillStyle = '#' + world.armies[1].color.toString(16).padStart(6, '0'); g.fillRect(S / 2 - 12, 0, 24, 5); g.fillStyle = '#4f9fd8'; g.fillRect(S / 2 - 12, S - 5, 24, 5);
+  g.fillStyle = '#4a545c'; for (const st of world.stars) { const x0 = sx(f > 0 ? st.min.x : st.max.x), z0 = sz(f > 0 ? st.min.z : st.max.z); g.fillRect(x0, z0, (st.max.x - st.min.x) / L * S, (st.max.z - st.min.z) / L * S); }
+  const hex = c => '#' + c.toString(16).padStart(6, '0'), foe = world.armies.find(a => a.side !== mySide());
+  g.fillStyle = hex(foe ? foe.color : 0xc8431f); g.fillRect(S / 2 - 12, 0, 24, 5); g.fillStyle = hex(ourArmy().color); g.fillRect(S / 2 - 12, S - 5, 24, 5);
   for (const m of world.soldiers) { if (m.full) continue; const depth = clamp((m.pos.y + H) / L, 0, 1); const rad = 2 + depth * 3; g.globalAlpha = m.disabled ? 0.4 : 0.9;
-    g.fillStyle = m === s ? '#ffffff' : m.army.side === 0 ? (m.fr.legs ? '#8fc6ea' : '#4f9fd8') : '#' + m.army.color.toString(16).padStart(6, '0'); g.beginPath(); g.arc(sx(m.pos.x), sz(m.pos.z), rad, 0, 6.3); g.fill(); }
+    g.fillStyle = m === s ? '#ffffff' : m.army.side === mySide() && m.fr.legs ? '#8fc6ea' : hex(m.army.color); g.beginPath(); g.arc(sx(m.pos.x), sz(m.pos.z), rad, 0, 6.3); g.fill(); }
   g.globalAlpha = 1;
-  const f = cameraForward(V3()); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(sx(s.pos.x), sz(s.pos.z)); g.lineTo(sx(s.pos.x + f.x * 12), sz(s.pos.z + f.z * 12)); g.stroke();
+  const fw = cameraForward(V3()); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(sx(s.pos.x), sz(s.pos.z)); g.lineTo(sx(s.pos.x + fw.x * 12), sz(s.pos.z + fw.z * 12)); g.stroke();
   const mop = ourArmy().mopUp; if (mop && isActive(mop.enemy)) { const e = mop.enemy; g.strokeStyle = '#c8431f'; g.beginPath(); g.arc(sx(e.pos.x), sz(e.pos.z), 8, 0, 6.3); g.stroke(); }
 }
 
@@ -471,39 +509,43 @@ function updateAim() {
   camera.getWorldPosition(_eye); aimForward(_aim);
   // target readout
   const tg = $('target'), cross = $('cross');
-  const c = out ? { hit: null } : probe(world, _eye, _aim);
+  const c = out ? { hit: null } : probe(world, _eye, _aim, myPilot);
   if (c.hit && c.t < 90) {
     const friend = c.hit.army === s.army; _hitP.copy(_eye).addScaledVector(_aim, c.t);
     const zone = zoneOf(c.hit, _hitP), state_ = c.hit.full ? 'frozen' : zone + (c.hit.fr[zone] ? ' · shielded' : '');
     tg.className = friend ? 'friend' : 'enemy'; tg.innerHTML = `<b>${label(c.hit)}</b> · ${c.t.toFixed(0)} m · ${friend ? 'friendly' : state_}`; tg.hidden = false;
     cross.classList.toggle('enemy', !friend && !c.hit.full); cross.classList.toggle('friend', friend);
   } else { tg.hidden = true; cross.classList.remove('enemy', 'friend'); }
+  if (!out) { const px = Math.tan(pilotSpread(s) * 2 * Math.PI / 180) / Math.tan(camera.fov * Math.PI / 360) * innerHeight / 2; cross.style.setProperty('--spread', `${Math.round(px * 2)}px`); }
   // push / drift preview
   const ch = $('charge'), eta = $('eta'); const lvl = chargeLevel();
   ch.classList.toggle('on', !!P.charge); ch.classList.toggle('full', lvl >= 1); ch.style.setProperty('--c', lvl.toFixed(3));
   if (P.charge && lvl >= 1 && !P.charge.full) { P.charge.full = true; Audio.click(); }
   if (out || !SET.preview) { showPreview(null); eta.hidden = true; return; }
   let speed = 0, warn = false, mode = '';
-  if (s.contact && !s.fr.legs) {
-    pushDir(s.contact.n, _aim, _pv); speed = PUSH_MIN + (PUSH_MAX - PUSH_MIN) * lvl;
-    _pv.multiplyScalar(speed); if (!s.grab && !s.crawl) _pv.addScaledVector(s.vel, 0.15);
+  const src = pushSource(world, myPilot);
+  if (src && (s.contact || P.charge)) {
+    // a surface, or (while coiling) another soldier within reach: they share the push
+    pushDir(src.n, _aim, _pv); speed = (PUSH_MIN + (PUSH_MAX - PUSH_MIN) * lvl) * src.share;
+    _pv.multiplyScalar(speed); if (src.kind !== 'body' && !s.grab && !s.crawl) _pv.addScaledVector(s.vel, 0.15); else if (src.kind === 'body') _pv.add(s.vel);
     mode = P.charge ? 'push' : 'aim';
   } else if (!s.contact && s.vel.length() > 0.3) { _pv.copy(s.vel); mode = 'drift'; }
   if (!mode || mode === 'aim' && !P.charge) { showPreview(null); eta.hidden = true; return; }
   speed = _pv.length(); _v.copy(_pv).divideScalar(speed);
-  const t = Math.max(0, rayEnv(s.pos, _v) - R); _hitP.copy(s.pos).addScaledVector(_v, t);
+  const t = Math.max(0, sweepEnv(s.pos, _v, R)); _hitP.copy(s.pos).addScaledVector(_v, t);
   const res = nearestSurface(_hitP, _n, R);
   const secs = t / speed; warn = secs > 12;
   showPreview(_v3.copy(s.pos).addScaledVector(s.up, 0.2), _hitP.addScaledVector(_n, -R + 0.02), _n, mode === 'drift' ? 0.35 : 0.65 + 0.35 * lvl, warn);
   eta.hidden = false; eta.classList.toggle('warn', warn);
-  eta.textContent = mode === 'drift' ? `${res.kind || 'wall'} in ${secs.toFixed(1)} s · hold ${isTouch ? 'grab' : 'shift'} to catch` : `${speed.toFixed(0)} m/s · ${res.kind || 'wall'} in ${secs.toFixed(1)} s`;
+  const catchHint = SET.autoCatch ? '' : ` · hold ${isTouch ? 'grab' : 'shift'} to catch`;
+  eta.textContent = mode === 'drift' ? `${res.kind || 'wall'} in ${secs.toFixed(1)} s${catchHint}` : `${speed.toFixed(0)} m/s${src && src.kind === 'body' ? ' off ' + label(src.other) : ''} · ${res.kind || 'wall'} in ${secs.toFixed(1)} s`;
 }
 
 let hudTick = 0;
 function updateHud(dt) {
   const s = mySoldier(); if (!s) return;
   $('clock').textContent = fmtTime(Math.max(0, TUNE.timeLimit - world.time));
-  $('cOurs').textContent = countActive(world, 0); $('cEnemy').textContent = countActive(world, 1);
+  $('cOurs').textContent = countActive(world, mySide()); $('cEnemy').textContent = countActive(world, 1 - mySide());
   const map = { sHead: 'head', sTorso: 'torso', sArmL: 'arms', sArmR: 'arms' };
   for (const id in map) $(id).classList.toggle('fz', s.fr[map[id]]);
   const legs = $('sLegs'); legs.classList.toggle('fz', s.fr.legs); legs.classList.toggle('tk', P.tucked && !s.fr.legs);
@@ -514,7 +556,7 @@ function updateHud(dt) {
   $('legsV').textContent = s.fr.legs ? 'Frozen shield' : P.tucked ? 'Tucked' : 'Free'; $('legsV').className = s.fr.legs ? 'f' : '';
   const down = V3(0, -1, 0).applyQuaternion(P.bodyQ); const toGate = V3().subVectors(ENEMY_GATE, s.pos).normalize(); const dd = down.dot(toGate);
   $('downV').textContent = dd > 0.85 ? 'Enemy gate' : dd < -0.85 ? 'Own gate (!)' : Math.abs(down.y) > 0.85 ? (down.y < 0 ? 'Floor' : 'Ceiling') : 'A wall'; $('downV').className = dd > 0.85 ? '' : 'w';
-  const g = world.gates[0];
+  const g = world.gates[mySide()];
   for (let i = 0; i < 4; i++) $('cn' + i).classList.toggle('on', g.corners[i]);
   const nOn = g.corners.filter(Boolean).length; $('ritualState').textContent = g.armed ? 'Go through' : `${nOn} / 4`; $('ritual').classList.toggle('armed', g.armed);
   if (!$('gatemark').hidden) placeMarker(gm, ENEMY_GATE, gd, 'Gate');
@@ -525,21 +567,22 @@ function updateHud(dt) {
   fb.hidden = !out; $('cross').hidden = out;
   if (out) {
     fb.firstChild.textContent = s.full ? 'FROZEN' : 'ARMS FROZEN';
-    const ready = canTakeover(world, 0), next = ready && takeoverCandidates(world, 0)[0];
+    const ready = canTakeover(world, myPilot), next = ready && takeoverCandidates(world, myPilot)[0];
     $('takeHint').hidden = !next; if (next) $('takeHint').textContent = `${isTouch ? 'Tap fire' : 'Space'} · take over ${label(next)}`;
   }
   updateAim();
   hudTick += dt; if (hudTick > 0.12) { hudTick = 0; updateCompass(); updateMap(); }
-  let near = 0; for (const m of world.soldiers) if (m.army.side === 1 && isActive(m) && m.pos.distanceToSquared(s.pos) < 45 * 45) near++;
+  let near = 0; for (const m of world.soldiers) if (m.army.side !== mySide() && isActive(m) && m.pos.distanceToSquared(s.pos) < 45 * 45) near++;
   Music.setTension(clamp(0.2 + near * 0.07 + (s.fr.legs ? 0.1 : 0) + nOn * 0.1, 0, 1));
 }
 
 /* ================= camera ================= */
 function updateCamera(dt) {
   const s = mySoldier(); if (!s) return;
-  if (P.setDown) { P.setDown.t = Math.min(1, P.setDown.t + dt / 0.6); const e = 1 - Math.pow(1 - P.setDown.t, 3); P.bodyQ.copy(P.setDown.from).slerp(P.setDown.to, e); if (P.setDown.t >= 1) P.setDown = null; }
+  if (state.mode === 'play' && !state.paused) { const r = (keys.has('KeyE') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0); if (r) roll(r * ROLL_RATE * dt); }
+  if (P.setDown) { P.setDown.t = Math.min(1, P.setDown.t + dt / 0.6); const e = 1 - Math.pow(1 - P.setDown.t, 3); P.bodyQ.copy(P.setDown.from).slerp(P.setDown.to, e).multiply(P.setDown.extra); if (P.setDown.t >= 1) P.setDown = null; }
   const up = _v.set(0, 1, 0).applyQuaternion(P.bodyQ);
-  camera.position.copy(s.pos).addScaledVector(up, EYE);
+  camera.position.copy(s.rpos || s.pos).addScaledVector(up, EYE);
   camera.quaternion.copy(P.bodyQ).multiply(_q.setFromAxisAngle(X_AXIS, P.pitch));
   if (SET.motion) {
     FX.fovKick = Math.max(0, FX.fovKick - dt * 2.2); FX.shake = Math.max(0, FX.shake - dt * 2.5);
@@ -577,7 +620,8 @@ function attractCamera(now) {
 /* ================= main loop ================= */
 let last = performance.now(), acc = 0, manual = false, fpsN = 0, fpsT = 0, fps = 0, fpsLog = 0; renderer.info.autoReset = false;
 function simStep() {
-  if (me()) setCommand(world, 0, buildCommand());
+  if (me()) setCommand(world, myPilot, buildCommand());
+  for (const m of world.soldiers) (m.ppos || (m.ppos = V3())).copy(m.pos);
   step(world);
   handleEvents();
   if (state.mode === 'play') tutorialStep(STEP);
@@ -592,10 +636,19 @@ function frame(now) {
   const simRate = state.mode === 'outro' ? 0.18 : 1;
   const simulating = state.mode === 'play' || state.mode === 'outro' || state.attract;
   renderer.info.reset();
-  if (simulating && !state.paused && !manual) { acc += dt * simRate; let n = 0; while (acc >= STEP && n < 6) { simStep(); acc -= STEP; n++; } if (n === 6) acc = 0; }
+  if (state.online) {
+    // the server steps the world; we send input and draw the mirror it keeps in step
+    if (net && net.world === world) { net.frame(me() && state.mode === 'play' ? buildCommand() : null); handleEvents(); if (net.stale()) flashStatus('Connection to the room is stalling'); }
+    for (const m of world.soldiers) m.rpos = null;
+  } else {
+    if (simulating && !state.paused && !manual) { acc += dt * simRate; let n = 0; while (acc >= STEP && n < 6) { simStep(); acc -= STEP; n++; } if (n === 6) acc = 0; }
+    // draw between the last two ticks, so motion is smooth on a display faster than the 60 Hz sim
+    const alpha = clamp(acc / STEP, 0, 1);
+    for (const m of world.soldiers) { if (!m.ppos || m.ppos.distanceToSquared(m.pos) > 9) { m.rpos = null; continue; } (m.rpos || (m.rpos = V3())).lerpVectors(m.ppos, m.pos, alpha); }
+  }
   if (state.attract && (world.result || world.time > 400)) startBattle(0, { attract: true });
   const s = mySoldier();
-  renderSoldiers(world, state.mode === 'play' || state.mode === 'intro' ? s : null, state.attract ? null : 0, P.selected);
+  renderSoldiers(world, state.mode === 'play' || state.mode === 'intro' ? s : null, state.attract ? null : mySide(), P.selected, dt);
   if (state.mode === 'intro') introCamera(dt);
   else if (state.mode === 'outro') outroCamera(dt);
   else if (state.attract || !s) attractCamera(now);
@@ -608,12 +661,13 @@ applyQuality(SET.quality < 0 ? 2 : SET.quality, 'startup');
 window.addEventListener('resize', resize); resize();
 
 /* ================= screens ================= */
-const screens = ['title', 'brief', 'pause', 'end', 'settings'];
+const screens = ['title', 'brief', 'pause', 'end', 'settings', 'mp'];
 function showOnly(id) { for (const s of screens) $(s).hidden = s !== id; }
 function togglePause(force) {
   if (state.mode !== 'play' && state.mode !== 'pause') return;
   state.paused = force === undefined ? !state.paused : force;
   state.mode = state.paused ? 'pause' : 'play'; P.charge = null; keys.clear();
+  $('pauseLine').textContent = state.online ? 'The battle goes on without you: your soldier holds still until you are back.' : 'Your body keeps drifting. The battle does not.';
   // a pause that did not come from Esc (gamepad Start, a lost tab) must still free the mouse, or Resume cannot be clicked
   if (state.paused && document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) { } }
   showOnly(state.paused ? 'pause' : null);
@@ -634,7 +688,7 @@ function showBrief(i) {
 }
 function lockMouse() { if (!isTouch && !P.dragLook) { try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { }); } catch (e) { } } }
 function toTitle() {
-  state.paused = false;
+  state.paused = false; if (state.online || net) leaveOnline();
   for (const id of ['hud', 'cross', 'gatemark', 'enemymark', 'touch', 'lockhint', 'frozenbanner', 'introcard', 'prompt', 'target', 'eta']) $(id).hidden = true;
   renderChips(); renderStandings(); showOnly('title'); startBattle(0, { attract: true }); state.mode = 'title'; Music.setMode('title');
 }
@@ -645,7 +699,7 @@ $('launchBtn').addEventListener('click', () => { Audio.init(); Audio.click(); st
 $('resumeBtn').addEventListener('click', () => { togglePause(false); lockMouse(); });
 $('quitBtn').addEventListener('click', () => { Audio.click(); toTitle(); });
 $('nextBtn').addEventListener('click', () => { Audio.click(); showBrief(state.training ? 0 : Math.min(state.battle + 1, BATTLES.length - 1)); });
-$('retryBtn').addEventListener('click', () => { Audio.click(); if (state.training) { startBattle('train'); lockMouse(); } else showBrief(state.battle); });
+$('retryBtn').addEventListener('click', () => { Audio.click(); if (state.online) { backToLobby(); return; } if (state.training) { startBattle('train'); lockMouse(); } else showBrief(state.battle); });
 $('menuBtn').addEventListener('click', () => { Audio.click(); toTitle(); });
 let settingsReturn = 'title';
 function openSettings(from) { settingsReturn = from; state.mode = 'settings'; syncSettingsUI(); showOnly('settings'); }
@@ -655,7 +709,7 @@ function syncSettingsUI() {
   for (const [id, key] of SEGS) for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.v === SET[key]));
   $('qualityNote').textContent = `Now rendering ${QUALITY[GFX.level].name} at ${QUALITY[GFX.level].scale.toFixed(2)}x scale${GFX.auto ? ' (auto)' : ''}.`;
 }
-const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sPreview', 'preview']];
+const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sPreview', 'preview'], ['sAutoCatch', 'autoCatch']];
 $('sSens').addEventListener('input', e => { SET.sens = +e.target.value; $('sSensV').textContent = SET.sens.toFixed(1); });
 $('sFov').addEventListener('input', e => { SET.fov = +e.target.value; $('sFovV').textContent = SET.fov; camera.fov = SET.fov; camera.updateProjectionMatrix(); });
 $('sMusic').addEventListener('input', e => { SET.music = +e.target.value; $('sMusicV').textContent = SET.music; Audio.applyVolumes(); });
@@ -666,6 +720,91 @@ $('pauseSettings').addEventListener('click', () => { Audio.click(); openSettings
 $('settingsClose').addEventListener('click', () => { Audio.click(); closeSettings(); });
 $('resetStandings').addEventListener('click', () => { store.set('standings', {}); store.set('unlocked', 1); state.unlocked = 1; renderStandings(); renderChips(); Audio.click(); });
 $('introcard').addEventListener('click', skipIntro);
+
+/* ================= multiplayer lobby ================= */
+// The page talks to the server it was loaded from when that is a Battle Room server; the desktop app (or a
+// static host) asks for an address instead. Nothing about any particular host is built in
+const MP = { info: null, here: null, battle: 'versus', diff: 1, listTimer: 0 };
+const mpView = v => { for (const id of ['mpConnect', 'mpLobby', 'mpRoom']) $(id).hidden = id !== v; };
+const mpStatus = (t, bad) => { const el = $('mpStatus'); el.textContent = t || ''; el.style.color = bad ? 'var(--enemy)' : ''; };
+const BATTLE_NAMES = { versus: 'Versus', 0: 'Co-op · Drill 1', 1: 'Co-op · Drill 2', 2: 'Co-op · Drill 3' };
+const battleName = b => BATTLE_NAMES[b] || String(b);
+async function openMp() {
+  state.mode = 'mp'; showOnly('mp');
+  $('mpName').value = store.get('netName', '') || ''; $('mpServer').value = store.get('netServer', '');
+  if (net && net.ws) { if (net.room) renderRoom(net.room); else showLobby(); return; }
+  mpView('mpConnect'); mpStatus('');
+  MP.here = location.protocol.startsWith('http') ? await probeServer(null) : null;
+  $('mpServerNote').textContent = MP.here && MP.here.multiplayer ? 'Leave empty to play on this server' : 'The address of a Battle Room server, as host:port';
+  $('mpServer').placeholder = MP.here && MP.here.multiplayer ? 'this server' : 'host:8790';
+}
+async function mpConnect() {
+  const name = $('mpName').value.trim() || 'Launchie', address = $('mpServer').value.trim();
+  store.set('netName', name); store.set('netServer', address);
+  mpStatus('Connecting…');
+  const info = await probeServer(address || null);
+  if (!info) return mpStatus(address ? 'No Battle Room server answers at that address.' : 'This page was not served by a Battle Room server: enter one’s address.', true);
+  if (!info.multiplayer) return mpStatus('That server has multiplayer turned off.', true);
+  net = new NetClient({ rooms: renderRooms, room: onRoom, start: onNetStart, end: onNetEnd, error: m => { mpStatus(m, true); flashStatus(m); }, closed: onNetClosed });
+  try { await net.connect(address || null, name); } catch (e) { net = null; return mpStatus(e.message, true); }
+  MP.info = info; mpStatus(''); showLobby();
+}
+function showLobby() {
+  mpView('mpLobby'); net.send({ t: 'list' });
+  $('mpServerLine').textContent = `${MP.info ? 'Server ' + MP.info.version : ''}${net.rtt ? ` · ${Math.round(net.rtt)} ms` : ''}`;
+  clearInterval(MP.listTimer); MP.listTimer = setInterval(() => { if (state.mode === 'mp' && !$('mpLobby').hidden && net) net.send({ t: 'list' }); else clearInterval(MP.listTimer); }, 3000);
+}
+function renderRooms(list) {
+  $('mpRooms').innerHTML = '<tr><th>Room</th><th>Battle</th><th>Host</th><th class="r">Players</th><th></th></tr>' + (list.length ? list.map(r =>
+    `<tr><td class="rk">${esc(r.code)}</td><td>${esc(battleName(r.battle))}${r.state === 'live' ? ' · live' : ''}</td><td>${esc(r.host)}</td><td class="r">${+r.players}</td><td><button data-code="${esc(r.code)}">Join</button></td></tr>`).join('')
+    : '<tr><td colspan="5" class="small-note">No open rooms. Create one.</td></tr>');
+}
+function onRoom(r) {
+  if (!r) { if (state.mode === 'mp') showLobby(); return; }
+  if (state.mode === 'mp') renderRoom(r);
+}
+function renderRoom(r) {
+  mpView('mpRoom'); const meId = net.id, mine = r.players.find(p => p.id === meId), host = r.host === meId, versus = r.config.battle === 'versus';
+  $('mpRoomCode').textContent = r.code; $('mpRoomMode').textContent = battleName(r.config.battle);
+  $('mpRoomNote').textContent = r.state === 'live' ? 'Battle in progress: joining puts you into it.' : host ? 'You host this room. Start when everyone is in. Others join with the code.' : 'Waiting for the host to start.';
+  const sides = versus ? [0, 1] : [0];
+  $('mpSides').innerHTML = sides.map(side => `<div class="stat"><div class="k">${side === 0 ? 'Kestrel' : 'Condor'}</div><ul class="side-list">${r.players.filter(p => p.side === side).map(p => `<li class="${p.connected ? '' : 'away'}">${esc(p.name)}${p.id === meId ? ' (you)' : ''}${p.id === r.host ? '<span class="host">host</span>' : ''}</li>`).join('') || '<li class="away">nobody yet</li>'}</ul></div>`).join('');
+  $('mpStart').hidden = !host || r.state !== 'lobby'; $('mpSwitch').hidden = !versus || r.state !== 'lobby' || !mine;
+}
+function onNetStart(m) {
+  clearInterval(MP.listTimer);
+  startBattle(m.config.battle, { online: { world: net.world, pilot: m.pilot } });
+}
+function onNetEnd(m) {
+  // the mirror never counted our shots: the server's totals replace them for the end screen
+  if (m.stats && me()) { me().stats = m.stats; if (state.result) state.score = computeScore(state.result.result, state.result.how); }
+}
+function onNetClosed() {
+  const was = state.online; net = null;
+  if (was && (state.mode === 'play' || state.mode === 'pause')) { toTitle(); log('Lost the connection to the room.', 'enemy'); }
+  else if (state.mode === 'mp') { mpView('mpConnect'); mpStatus('Disconnected from the server.', true); }
+}
+function leaveOnline() { const n = net; net = null; state.online = false; if (n) n.close(); }
+function backToLobby() { state.online = false; startBattle(0, { attract: true }); state.mode = 'mp'; if (net && net.ws) { net.world = null; net.room = null; showOnly('mp'); showLobby(); } else openMp(); for (const id of ['hud', 'frozenbanner']) $(id).hidden = true; }
+$('mpBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openMp(); });
+$('mpConnectBtn').addEventListener('click', () => { Audio.click(); mpConnect(); });
+$('mpServer').addEventListener('keydown', e => { if (e.key === 'Enter') mpConnect(); });
+$('mpName').addEventListener('keydown', e => { if (e.key === 'Enter') mpConnect(); });
+$('mpBack').addEventListener('click', () => { Audio.click(); toTitle(); });
+$('mpDisconnect').addEventListener('click', () => { Audio.click(); leaveOnline(); mpView('mpConnect'); mpStatus(''); });
+for (const [id, key] of [['mpBattle', 'battle'], ['mpDiff', 'diff']]) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; MP[key] = key === 'battle' && b.dataset.v === 'versus' ? 'versus' : +b.dataset.v; for (const x of $(id).querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b)); Audio.click(); });
+$('mpCreate').addEventListener('click', () => { Audio.click(); net && net.send({ t: 'create', battle: MP.battle, diff: MP.diff, public: true }); });
+const joinCode = code => { if (/^[a-z]{4}$/i.test(code)) net && net.send({ t: 'join', code: code.toUpperCase() }); else mpStatus('A room code is four letters.', true); };
+$('mpJoin').addEventListener('click', () => { Audio.click(); joinCode($('mpCode').value.trim()); });
+$('mpCode').addEventListener('keydown', e => { if (e.key === 'Enter') joinCode($('mpCode').value.trim()); });
+$('mpRooms').addEventListener('click', e => { const b = e.target.closest('button[data-code]'); if (b) { Audio.click(); joinCode(b.dataset.code); } });
+$('mpStart').addEventListener('click', () => { Audio.click(); net && net.send({ t: 'start' }); });
+$('mpSwitch').addEventListener('click', () => { Audio.click(); const mine = net && net.room && net.room.players.find(p => p.id === net.id); if (mine) net.send({ t: 'side', side: 1 - mine.side }); });
+$('mpLeave').addEventListener('click', () => { Audio.click(); net && net.send({ t: 'leave' }); });
+// installed or not, the game keeps working offline once it has loaded (single player; multiplayer needs the server)
+if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
+// the page's own server decides whether diagnostics are collected: off unless its operator turned them on
+if (location.protocol.startsWith('http')) probeServer(null).then(info => { if (info && info.diagnostics) enableDiagnostics(); });
 renderChips(); renderStandings(); showOnly('title'); startBattle(0, { attract: true }); state.mode = 'title';
 requestAnimationFrame(frame);
 window.addEventListener('visibilitychange', () => { if (document.hidden && state.mode === 'play') togglePause(true); });
@@ -678,5 +817,5 @@ window.__battleroom = {
   pushDown, pushUp, playerFire, selfFreezeLegs, toggleTuck, setDown, orderFromPlayer, keys,
   step(n = 1) { for (let i = 0; i < n; i++) simStep(); },
   setManual(v) { manual = !!v; },
-  camera, renderer, composer, Music, stateHash: () => stateHash(world),
+  camera, renderer, composer, Music, stateHash: () => stateHash(world), get lastShot() { return lastShot; },
 };

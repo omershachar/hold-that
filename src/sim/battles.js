@@ -2,6 +2,8 @@
 import { mulberry } from './constants.js';
 
 export const OUR_ARMY = { name: 'Kestrel Army', short: 'Kestrel', color: 0x4f9fd8 };
+// the side-1 army when it is commanded by people (versus)
+export const RIVAL_ARMY = { name: 'Condor Army', short: 'Condor', color: 0xc8431f };
 
 export const DIFF = [
   { name: 'Launchie', enemyAcc: 0.8, enemyReact: 1.35, ourAcc: 1.15 },
@@ -19,7 +21,7 @@ export const BATTLES = [
   },
   {
     name: 'They Were Here First', eyebrow: 'Drill 2 of 3 · the enemy was let in early', intro: 'Hornet Army owns the stars',
-    enemies: [{ name: 'Hornet Army', color: 0xd9a21b, accuracy: 0.46, reaction: 1.0, preset: 'setup', doctrine: 'cover' }],
+    enemies: [{ name: 'Hornet Army', color: 0xd9a21b, accuracy: 0.52, reaction: 1.0, preset: 'setup', doctrine: 'cover' }],
     stars: 'forward', seed: 23,
     text: 'The teachers opened Hornet\'s gate ten minutes before yours. They own every star in the middle of the room and are already waiting behind them, feet toward you. A straight attack dies in the open.',
     tip: 'Their commander chases what it sees. Send one toon loud around a flank (B), and when their guards leave the gate, rush it with another (G). Four corners, then one through.',
@@ -34,6 +36,13 @@ export const BATTLES = [
 ];
 
 export const TRAINING = { name: 'Launch Room', eyebrow: 'Training · no enemy, five dummies', intro: 'Learn to move before you learn to fight', enemies: [{ name: 'Dummies', color: 0xa8865a, accuracy: 0, reaction: 9, preset: 'dummy', doctrine: 'cover' }], stars: 'training', seed: 3 };
+
+// versus: two human-commanded armies, a mirrored star field, no AI commander on either side
+export const VERSUS = { name: 'Mirror Room', eyebrow: 'Versus · army against army', intro: 'Kestrel and Condor, both led by people', stars: 'balanced', seed: 51, versus: true, enemies: [],
+  text: 'Two armies, both led by players. The star field is mirrored through the centre, so neither gate has the better approach. Every soldier nobody pilots fights for the toon orders their side gives.',
+  tip: 'Whoever holds the middle stars sees the most of the room. Whoever ignores the middle and works the gate rule may not need to.' };
+
+export const battleDef = b => b === 'train' ? TRAINING : b === 'versus' ? VERSUS : BATTLES[b] || BATTLES[0];
 
 export function starLayout(kind, seed) {
   const r = mulberry(seed); const out = []; const add = (x, y, z, s, sy, sz) => out.push([x, y, z, s, sy || s, sz || s]);

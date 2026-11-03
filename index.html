@@ -4,11 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Battle Room</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;700;900&family=IBM+Plex+Mono:wght@400;600&display=swap">
-<link rel="icon" href="data:,">
-<link rel="stylesheet" href="/src/client/style.css">
+<meta name="description" content="Zero-gravity team battles: push off walls and stars, freeze the enemy, or take their gate.">
+<meta name="theme-color" content="#101316">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/icon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="src/client/style.css">
 </head>
 <body>
 
@@ -39,7 +41,7 @@
   <div id="top">
     <div id="compass"></div>
     <div id="gatehud" class="hud-box">
-      <div id="counts"><span class="o"><b id="cOurs">40</b>Kestrel</span><span class="e"><b id="cEnemy">40</b><span id="cEnemyName">Enemy</span></span></div>
+      <div id="counts"><span class="o"><b id="cOurs">40</b><span id="cOursName">Kestrel</span></span><span class="e"><b id="cEnemy">40</b><span id="cEnemyName">Enemy</span></span></div>
       <div id="clock">00:00</div>
     </div>
   </div>
@@ -110,6 +112,7 @@
         <div class="actions">
           <button class="btn" id="startBtn">Enter the room</button>
           <button class="btn ghost" id="trainBtn">Training</button>
+          <button class="btn ghost" id="mpBtn">Multiplayer</button>
           <button class="btn ghost" id="settingsBtn">Settings</button>
         </div>
         <div class="chips" id="battleChips" role="group" aria-label="Choose drill" style="margin-top:12px"></div>
@@ -123,8 +126,8 @@
           <li><span>Look · Fire</span><span><kbd>Mouse</kbd> <kbd>LMB</kbd></span></li>
           <li><span>Push off where you look (hold to charge)</span><span><kbd>Space</kbd></span></li>
           <li><span>Crawl along a surface</span><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></li>
-          <li><span>Grab · Tuck · Freeze own legs</span><span><kbd>Shift</kbd> <kbd>C</kbd> <kbd>F</kbd></span></li>
-          <li><span>Set down · Roll</span><span><kbd>R</kbd> <kbd>Q</kbd><kbd>E</kbd></span></li>
+          <li><span>Hold on · Tuck · Freeze own legs</span><span><kbd>Shift</kbd> <kbd>C</kbd> <kbd>F</kbd></span></li>
+          <li><span>Set down · Roll (hold)</span><span><kbd>R</kbd> <kbd>Q</kbd><kbd>E</kbd></span></li>
           <li><span>Toons · Orders</span><span><kbd>1</kbd>–<kbd>6</kbd> <kbd>Z</kbd><kbd>X</kbd><kbd>G</kbd><kbd>B</kbd></span></li>
           <li><span>Frozen: jump into a toonmate</span><span><kbd>Space</kbd></span></li>
           <li><span>Pause · Sound · Map</span><span><kbd>Esc</kbd> <kbd>M</kbd> <kbd>Tab</kbd></span></li>
@@ -157,6 +160,7 @@
     <div class="setting"><label>Difficulty</label><div class="seg" id="sDiff"><button data-v="0">Launchie</button><button data-v="1" aria-pressed="true">Soldier</button><button data-v="2">Commander</button></div></div>
     <div class="setting"><label>Graphics quality <span class="val" id="qualityNote" style="min-width:0;display:block;text-align:left"></span></label><div class="seg" id="sQuality"><button data-v="-1" aria-pressed="true">Auto</button><button data-v="0">Low</button><button data-v="1">Medium</button><button data-v="2">High</button></div></div>
     <div class="setting"><label>Camera motion (kick, shake)</label><div class="seg" id="sMotion"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
+    <div class="setting"><label>Catch surfaces you arrive at<span class="val" style="min-width:0;display:block;text-align:left">Off: hold Shift to catch, fast arrivals ricochet</span></label><div class="seg" id="sAutoCatch"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
     <div class="setting"><label>Landing preview (push and drift)</label><div class="seg" id="sPreview"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
     <div class="setting"><label for="sMusic">Music <span class="val" id="sMusicV">70</span></label><input type="range" id="sMusic" min="0" max="100" step="5" value="70"></div>
     <div class="setting"><label for="sSfx">Effects <span class="val" id="sSfxV">80</span></label><input type="range" id="sSfx" min="0" max="100" step="5" value="80"></div>
@@ -169,8 +173,44 @@
   <div class="plate">
     <div class="eyebrow">Paused</div>
     <h2>Hold position</h2>
-    <p class="dim">Your body keeps drifting. The battle does not.</p>
+    <p class="dim" id="pauseLine">Your body keeps drifting. The battle does not.</p>
     <div class="actions"><button class="btn" id="resumeBtn">Resume</button><button class="btn ghost" id="pauseSettings">Settings</button><button class="btn ghost" id="quitBtn">Leave the room</button></div>
+  </div>
+</div>
+
+<div id="mp" class="overlay" hidden>
+  <div class="plate wide">
+    <div class="eyebrow">Multiplayer</div>
+    <h2>Shared room</h2>
+    <div id="mpConnect">
+      <div class="setting"><label for="mpName">Your name</label><input class="field" id="mpName" maxlength="20" autocomplete="nickname" spellcheck="false"></div>
+      <div class="setting"><label for="mpServer">Server<span class="val" id="mpServerNote" style="min-width:0;display:block;text-align:left">The address of a Battle Room server</span></label><input class="field" id="mpServer" placeholder="host:8790" autocomplete="url" spellcheck="false"></div>
+      <p class="small-note" id="mpStatus" role="status"></p>
+      <div class="actions"><button class="btn" id="mpConnectBtn">Connect</button><button class="btn ghost" id="mpBack">Back</button></div>
+    </div>
+    <div id="mpLobby" hidden>
+      <div class="title-grid">
+        <div>
+          <h3>New room</h3>
+          <div class="setting"><label>Battle</label><div class="seg" id="mpBattle"><button data-v="versus" aria-pressed="true">Versus</button><button data-v="0">Co-op 1</button><button data-v="1">Co-op 2</button><button data-v="2">Co-op 3</button></div></div>
+          <div class="setting"><label>Difficulty (co-op)</label><div class="seg" id="mpDiff"><button data-v="0">Launchie</button><button data-v="1" aria-pressed="true">Soldier</button><button data-v="2">Commander</button></div></div>
+          <div class="actions"><button class="btn" id="mpCreate">Create room</button></div>
+          <h3 style="margin-top:18px">Join by code</h3>
+          <div class="actions" style="margin-top:6px"><input class="field code" id="mpCode" maxlength="4" placeholder="ABCD" autocomplete="off" spellcheck="false" aria-label="Room code"><button class="btn ghost" id="mpJoin">Join</button></div>
+        </div>
+        <div>
+          <h3>Open rooms</h3>
+          <table class="standings" id="mpRooms"></table>
+          <p class="small-note" id="mpServerLine"></p>
+        </div>
+      </div>
+      <div class="actions"><button class="btn ghost" id="mpDisconnect">Disconnect</button></div>
+    </div>
+    <div id="mpRoom" hidden>
+      <div class="rankline"><div class="rankbadge code" id="mpRoomCode">----</div><div><div class="score" id="mpRoomMode">Versus</div><p class="small-note" id="mpRoomNote"></p></div></div>
+      <div class="stats" id="mpSides"></div>
+      <div class="actions"><button class="btn" id="mpStart">Start battle</button><button class="btn ghost" id="mpSwitch">Switch side</button><button class="btn ghost" id="mpLeave">Leave room</button></div>
+    </div>
   </div>
 </div>
 
@@ -185,6 +225,6 @@
   </div>
 </div>
 
-<script type="module" src="/src/client/main.js"></script>
+<script type="module" src="src/client/boot.js"></script>
 </body>
 </html>

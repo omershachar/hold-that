@@ -14,7 +14,12 @@ export function enemyList(army) {
 }
 
 function acquireTarget(s) {
+  // someone shooting at this toon from beyond the usual range gets an answer, as long as they can be seen
+  const th = s.ai.threat;
+  if (th && isActive(th) && W.time - s.ai.threatT < 8 && th.pos.distanceToSquared(s.pos) < 120 * 120 && los(s.pos, th.pos)) return th;
   const list = enemyList(s.army); let best = null; const cands = [];
+  // an AI army defends its own gate before anything else: an enemy on it is the one to shoot
+  if (s.army.commander === 'ai') { const gz = GATE_Z[s.army.side]; for (const e of list) if (isActive(e) && Math.abs(e.pos.z - gz) < 12 && Math.abs(e.pos.x) < 14 && Math.abs(e.pos.y) < 14 && e.pos.distanceToSquared(s.pos) < 80 * 80 && los(s.pos, e.pos)) return e; }
   // normal engagement range is 60 m; in the mop-up, when few enemies remain, they are hunted anywhere in the room
   let alive = 0; for (const e of list) if (isActive(e)) alive++;
   const maxD2 = alive <= 8 ? 200 * 200 : 60 * 60;
@@ -100,12 +105,14 @@ export function initOrders(army) {
   const sorted = W.stars.filter(st => st.c.z * Math.sign(ownZ) > -10).sort((a, b) => Math.abs(a.c.z - ownZ) - Math.abs(b.c.z - ownZ));
   for (let t = 0; t < 5; t++) army.orders.push({ kind: 'hold', star: sorted[t % Math.max(sorted.length, 1)] || W.stars[0], stars: null, roles: null, t: 0 });
 }
-// `which` is a toon index or 'all'; `star` is the aimed star (for hold) or null
-export function giveOrder(army, which, kind, star) {
-  const from = army.lead ? army.lead.pos : V3(0, 0, GATE_Z[army.side]);
+// `which` is a toon index or 'all'; `star` is the aimed star (for hold) or null; `by` the pilot giving it.
+// "Follow me" follows whoever gave the order, so two players on one army can each lead their own toons
+export function giveOrder(army, which, kind, star, by = null) {
+  const lead = by ? by.soldier : army.lead;
+  const from = lead ? lead.pos : V3(0, 0, GATE_Z[army.side]);
   const toons = which === 'all' ? [0, 1, 2, 3, 4] : [which];
   for (const t of toons) {
-    const o = army.orders[t]; o.kind = kind; o.t = W.time;
+    const o = army.orders[t]; o.kind = kind; o.t = W.time; o.by = by ? by.id : null;
     if (kind === 'hold') o.star = star || nearestStar(from);
     if (kind === 'spread') o.stars = W.stars.slice().sort((a, b) => a.c.distanceTo(from) - b.c.distanceTo(from)).slice(0, 8);
     if (kind === 'gate') o.roles = null;
@@ -115,7 +122,9 @@ export function giveOrder(army, which, kind, star) {
 
 function toonGoal(s) {
   const a = s.army, o = a.orders[s.toon], members = a.toons[s.toon], egz = enemyGateZ(a.side), sg = Math.sign(egz);
-  const lead = a.lead && a.lead !== s ? a.lead : null;
+  const by = o.by != null ? W.pilots[o.by] : null;
+  const leader = by && by.connected ? by.soldier : a.lead;
+  const lead = leader && leader !== s && !leader.full ? leader : null;
   switch (o.kind) {
     case 'follow': {
       if (!lead) break;
@@ -171,7 +180,7 @@ export function commanderStep(a, dt) {
   if (n) { c.intel.copy(_v.divideScalar(n)); c.intelN = n; c.intelT = W.time; }
   const stale = W.time - c.intelT > 8;
   const hunting = W.time > (a.preset === 'setup' ? TUNE.setupHuntAfter : TUNE.huntAfter) && (W.time - c.intelT > 15 || W.time - W.lastFreezeT > 20); // nothing seen or nothing hit for a while: everyone goes looking
-  const nearGate = foes.some(e => !e.full && W.time - e.lastSeen < 3 && e.pos.distanceTo(ownGate) < 30);
+  const nearGate = foes.some(e => !e.full && W.time - e.lastSeen < 3 && e.pos.distanceTo(ownGate) < 45); // a rush in progress: guards do not chase a feint
   const tc = c.toons;
   for (let t = 0; t < 5; t++) {
     const toon = a.toons[t]; if (!toon.length) continue; const T = tc[t];
@@ -222,11 +231,13 @@ export function soldierThink(s, dt) {
   // weapon
   if (!s.fr.arms) {
     const cur = s.ai.target;
-    const t = cur && !cur.full && cur.pos.distanceToSquared(s.pos) < 65 * 65 && los(s.pos, cur.pos) ? cur : acquireTarget(s);
+    const keep = cur === s.ai.threat ? 120 : 65;
+    const t = cur && !cur.full && cur.pos.distanceToSquared(s.pos) < keep * keep && los(s.pos, cur.pos) ? cur : acquireTarget(s);
     s.ai.target = t;
     if (t) {
       t.lastSeen = W.time;
-      if (s.ai.cd <= 0 && aiShoot(s, t)) s.ai.cd = s.army.side === 0 ? TUNE.ourCd[0] + rand(TUNE.ourCd[1]) : s.army.reaction * W.diff.enemyReact * (1.8 + rand(1.4));
+      const urgent = s.army.commander === 'ai' && Math.abs(t.pos.z - GATE_Z[s.army.side]) < 12; // someone on our gate: fire as fast as aiming allows
+      if (s.ai.cd <= 0 && aiShoot(s, t)) s.ai.cd = (s.army.side === 0 ? TUNE.ourCd[0] + rand(TUNE.ourCd[1]) : s.army.reaction * W.diff.enemyReact * (1.8 + rand(1.4))) * (urgent ? 0.45 : 1);
     }
   }
   // movement

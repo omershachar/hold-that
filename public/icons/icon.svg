@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Battle Room</title>
+  <defs>
+    <linearGradient id="hull" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a3138"/><stop offset="1" stop-color="#0d1013"/></linearGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a96a0"/><stop offset=".55" stop-color="#5c666f"/><stop offset="1" stop-color="#3a434b"/></linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".5" r=".6"><stop offset="0" stop-color="#bfe6ff"/><stop offset=".45" stop-color="#4f9fd8"/><stop offset="1" stop-color="#1d4f75"/></radialGradient>
+    <filter id="bloom" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="9"/></filter>
+  </defs>
+  <rect width="512" height="512" rx="104" fill="url(#hull)"/>
+  <!-- the wall's chevrons, as in the room -->
+  <g fill="#4f9fd8" opacity=".55"><rect x="96" y="70" width="320" height="12" rx="3"/><rect x="96" y="430" width="320" height="12" rx="3"/></g>
+  <!-- gate frame -->
+  <rect x="106" y="106" width="300" height="300" rx="10" fill="url(#steel)"/>
+  <rect x="122" y="122" width="268" height="268" rx="4" fill="#20262c"/>
+  <!-- the opening, lit from the corridor -->
+  <rect x="150" y="150" width="212" height="212" fill="#4f9fd8" filter="url(#bloom)" opacity=".8"/>
+  <rect x="150" y="150" width="212" height="212" fill="url(#glow)"/>
+  <rect x="196" y="196" width="120" height="120" fill="none" stroke="#e8f6ff" stroke-opacity=".35" stroke-width="4"/>
+  <!-- four helmets on four corners: the gate rule -->
+  <g fill="#e8fbff" stroke="#0d1013" stroke-width="6" stroke-linejoin="round">
+    <path d="M150 116 l34 34 -34 34 -34 -34z"/><path d="M362 116 l34 34 -34 34 -34 -34z"/>
+    <path d="M150 328 l34 34 -34 34 -34 -34z"/><path d="M362 328 l34 34 -34 34 -34 -34z"/>
+  </g>
+</svg>

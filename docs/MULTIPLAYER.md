@@ -1,28 +1,24 @@
-# Multiplayer: what is in place, and the path from here
+# Multiplayer
 
-## In place
-
-- **The sim is host-agnostic.** `src/sim` runs unchanged in the browser, in Node tests and in `tools/sim.mjs`. No DOM, renderer or wall clock. A server can `import { createWorld, step } from '../src/sim/index.js'`.
-- **Humans are pilots, not special cases.** `createWorld({ pilots: n })` seats n humans. Each one drives a soldier only through a per-tick command (`emptyCommand()` lists the fields). Unseated soldiers are AI, and a pilot whose suit is out can take over a toonmate.
-- **Sides are parametric.** Gates, doctrine and commander logic are written in terms of `side` and `enemyGateZ(side)`. An army is either `commander: 'human'` (toon orders) or `'ai'`.
-- **Output is an event stream.** Shots, freezes, pushes, corners and the end of the battle come out of `drainEvents(w)` as plain JSON. That is what a server sends to clients for effects.
-- **Determinism and desync detection.** All randomness comes from the world's seeded stream. Same seed plus same commands gives the same state, which a test checks. `stateHash(w)` fingerprints the physical state; the client logs it at the end of every battle.
-
-## Recommended path: server-authoritative, client prediction for your own body
+Server-authoritative rooms over one WebSocket (`/ws`), JSON messages. The protocol lives in `src/net/protocol.js`; the server side in `server/rooms.mjs`.
 
 ```
- client ──cmd{seq,q,aim,crawl,buttons}──►  server: step(world) at 60 Hz
-        ◄──snapshot{tick,soldiers[],events[]}── (20 Hz, delta-compressed)
- client: renders others interpolated ~100 ms behind; predicts its own pilot
-         by replaying unacked commands on top of the last snapshot
+ client ──cmd{q, aim, move, buttons, edges}──► room: step(world) at 60 Hz, sanitizeCommand() on every command
+        ◄──snap{tick, soldiers[11 numbers each], seats, gates, orders, events}── 20 Hz, permessage-deflate
+ client: a mirror world (same config and seed, so the same stars and soldier ids), each soldier
+         dead-reckoned from its last snapshot; corrections ease in. A push is predicted locally.
 ```
 
-Why this over lockstep: lockstep needs bit-identical floating point across machines. `Math.sin`, `cos`, `exp` and `log` are not guaranteed identical between browser engines (the AI uses them through `gauss()`), so cross-browser lockstep would desync. Server authority also makes cheating (aimbots aside) much harder.
+## What exists
 
-## Work left
+- **Modes.** Versus (two human-commanded armies, a mirrored star field, the gate rule for both sides) and co-op (up to eight players leading toons of one army against a drill's AI).
+- **Lobby.** Create a room (public, listed) or join by its four-letter code. The host starts the battle. Players can join a battle in progress and take a free toon.
+- **Drops.** A dropped player's soldier goes back to the AI. The same browser tab (its seat token is per tab) gets the seat back on reconnect.
+- **Safety.** Every command is sanitized before it touches the world; messages are size-limited and rate-limited per connection; the server caps rooms and clients; `ALLOWED_ORIGINS` can restrict which pages may connect; log lines meant for one side or one player only go to them.
 
-1. `server/`: a WebSocket endpoint (`ws` package, or Node's built-in once it is stable) with rooms. Each room holds one world and steps it on a timer.
-2. A snapshot codec: per soldier, an id, position and velocity (quantized), a quaternion (smallest-three), a frozen-parts bitmask, tucked/grab/crawl flags. 80 soldiers come to about 1.5 KB unquantized, about 0.5 KB quantized.
-3. Client: replace `step(world)` with "apply the latest snapshot plus predict own pilot"; leave everything else alone.
-4. PvP drills: two `commander: 'human'` armies, `gateStep` enabled for both sides (it already takes a side), spawn both pilots' toons.
-5. Lag compensation for the flash gun: rewind other soldiers to the shooter's view time before `castShot` (keep about 250 ms of position history per soldier).
+## Known limits (tracked as issues)
+
+- No full client-side prediction and reconciliation for your own body yet: only the push is predicted. Fine on a LAN or a VPN, noticeable at 150 ms+.
+- No lag compensation for the flash gun: you hit where the target is on the server, not where you saw it.
+- JSON snapshots: about 6 KB each before compression. A binary, quantized codec would cut that by about 5x.
+- One process; rooms are not shared across servers.

@@ -1,0 +1,135 @@
+// The game server as a library: static files for the built client, the multiplayer room server on
+// /ws, and an optional diagnostics log. server/serve.mjs is the command-line entry point.
+//
+//   GET  /              the game (dist/; hashed assets are cached for a year)
+//   GET  /api/info      { name, version, protocol, multiplayer, diagnostics }: what this server offers
+//   GET  /healthz       200 "ok"
+//   WS   /ws            multiplayer rooms (see src/net/protocol.js)
+//   POST /log           diagnostics batches from the page        (only with diagnostics on)
+//   GET  /logs?n=300    the last readable log lines               (only with diagnostics on; token if set)
+//   GET  /logs/stream   live tail as server-sent events           (only with diagnostics on; token if set)
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRooms } from './rooms.mjs';
+import { PROTOCOL } from '../src/net/protocol.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
+  '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.woff': 'font/woff', '.txt': 'text/plain; charset=utf-8' };
+// everything the page needs is served from here: no third-party hosts. connect-src allows ws(s) anywhere so a
+// player can join a room on another server
+const SECURITY = {
+  'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
+  'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ws: wss:; worker-src 'self'; manifest-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'",
+};
+const MAX_BODY = 256 * 1024, MAX_EVENTS = 500;
+
+// append-only log files with size-based rotation; writes are buffered streams, never blocking the loop
+function logFile(file, maxBytes) {
+  let size = 0; try { size = fs.statSync(file).size; } catch { }
+  let out = fs.createWriteStream(file, { flags: 'a' });
+  return {
+    write(line) {
+      const buf = line + '\n'; size += Buffer.byteLength(buf);
+      if (size > maxBytes) { out.end(); try { fs.renameSync(file, file + '.1'); } catch { } out = fs.createWriteStream(file, { flags: 'a' }); size = Buffer.byteLength(buf); }
+      out.write(buf);
+    },
+    end() { out.end(); },
+  };
+}
+// the last n lines without reading the whole file: scan backwards from the end in chunks
+function tail(file, n) {
+  let fd; try { fd = fs.openSync(file, 'r'); } catch { return ''; }
+  try {
+    const size = fs.fstatSync(fd).size; let pos = size, text = '', lines = 0; const chunk = 64 * 1024;
+    while (pos > 0 && lines <= n) { const len = Math.min(chunk, pos); pos -= len; const b = Buffer.alloc(len); fs.readSync(fd, b, 0, len, pos); text = b.toString('utf8') + text; lines = text.split('\n').length - 1; }
+    return text.trimEnd().split('\n').slice(-n).join('\n');
+  } finally { fs.closeSync(fd); }
+}
+// client-supplied strings go into a line-oriented log and an SSE stream: no newlines, bounded length
+const clean = (v, n = 32) => String(v ?? '').replace(/[^\x20-\x7e]/g, '?').slice(0, n);
+const stamp = () => new Date().toISOString();
+
+export function createGameServer({
+  dist = path.join(ROOT, 'dist'), multiplayer = true, diagnostics = false, logDir = path.join(ROOT, 'logs'), logMaxMb = 20, logStdout = false, logsToken = '',
+  maxRooms, maxClients, allowedOrigins = [],
+} = {}) {
+  dist = path.resolve(dist);
+  const sseClients = new Set();
+  let writeRaw = null, writeTxt = null;
+  const TXT = path.join(logDir, 'game.log');
+  if (diagnostics) {
+    fs.mkdirSync(logDir, { recursive: true });
+    writeRaw = logFile(path.join(logDir, 'game.jsonl'), logMaxMb * 1024 * 1024); writeTxt = logFile(TXT, logMaxMb * 1024 * 1024);
+  }
+  function writeLine(line) { if (writeTxt) writeTxt.write(line); if (logStdout) console.log(line); for (const res of sseClients) res.write(`data: ${line}\n\n`); }
+  const serverLog = (ev, data) => writeLine(`${stamp()} server   -        +      0s ${clean(ev, 14).padEnd(14)} ${JSON.stringify(data).slice(0, 2000)}`);
+  const rooms = multiplayer ? createRooms({ maxRooms, maxClients, allowedOrigins, version: PKG.version, log: serverLog }) : null;
+
+  function serveStatic(req, res, url) {
+    let p; try { p = decodeURIComponent(url.pathname); } catch { res.writeHead(400); res.end(); return; }
+    if (p === '/') p = '/index.html';
+    const file = path.resolve(dist, '.' + path.posix.normalize(p));
+    if (!file.startsWith(dist + path.sep)) { res.writeHead(404); res.end('not found'); return; }
+    fs.stat(file, (err, st) => {
+      if (err || !st.isFile()) { res.writeHead(404); res.end('not found'); return; }
+      const hashed = p.startsWith('/assets/'); // vite fingerprints everything under assets/
+      res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'content-length': st.size, 'cache-control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache', ...SECURITY });
+      if (req.method === 'HEAD') { res.end(); return; }
+      fs.createReadStream(file).pipe(res);
+    });
+  }
+  const authorized = (req, url) => !logsToken || url.searchParams.get('token') === logsToken || req.headers.authorization === `Bearer ${logsToken}`;
+
+  const server = http.createServer((req, res) => {
+    const ip = clean((req.socket.remoteAddress || '?').replace('::ffff:', ''), 45);
+    let url; try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400); res.end(); return; }
+    if (url.pathname === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('ok'); return; }
+    if (url.pathname === '/api/info') {
+      // public and credential-free, so a game page from anywhere (the desktop app, a static host) may ask
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*', ...SECURITY });
+      res.end(JSON.stringify({ name: 'battleroom', version: PKG.version, protocol: PROTOCOL, multiplayer: !!rooms, diagnostics: !!diagnostics, ...(rooms ? rooms.stats() : {}) })); return;
+    }
+    if (diagnostics && req.method === 'POST' && url.pathname === '/log') {
+      let body = '', size = 0;
+      req.on('data', c => { size += c.length; if (size > MAX_BODY) { res.writeHead(413); res.end(); req.destroy(); return; } body += c; });
+      req.on('end', () => {
+        if (res.writableEnded) return;
+        try {
+          const j = JSON.parse(body); const events = Array.isArray(j.events) ? j.events.slice(0, MAX_EVENTS) : [];
+          writeRaw.write(JSON.stringify({ at: stamp(), ip, sid: clean(j.sid, 8), seq: +j.seq || 0, ua: clean(j.ua, 160), events }));
+          for (const e of events) if (e && typeof e === 'object') { const { t, ev, ...rest } = e; writeLine(`${stamp()} ${ip} ${clean(j.sid, 8)} +${String(+t || 0).padStart(7)}s ${clean(ev, 14).padEnd(14)} ${JSON.stringify(rest).slice(0, 2000)}`); }
+          res.writeHead(204); res.end();
+        } catch { res.writeHead(400); res.end('bad json'); }
+      });
+      return;
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return; }
+    if (diagnostics && (url.pathname === '/logs' || url.pathname === '/logs/stream')) {
+      if (!authorized(req, url)) { res.writeHead(401, { 'content-type': 'text/plain' }); res.end('token required'); return; }
+      if (url.pathname === '/logs') { res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }); res.end(tail(TXT, Math.max(1, Math.min(5000, +(url.searchParams.get('n')) || 300))) + '\n'); return; }
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+      res.write(`data: --- live tail from ${stamp()} ---\n\n`); for (const l of tail(TXT, 40).split('\n')) if (l) res.write(`data: ${l}\n\n`);
+      sseClients.add(res); req.on('close', () => sseClients.delete(res)); return;
+    }
+    serveStatic(req, res, url);
+  });
+  server.on('upgrade', (req, socket, head) => {
+    let pathname = ''; try { pathname = new URL(req.url, 'http://x').pathname; } catch { }
+    if (rooms && pathname === '/ws') rooms.upgrade(req, socket, head); else socket.destroy();
+  });
+
+  return {
+    server, rooms,
+    listen(port = 0, host = '0.0.0.0') { return new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, () => resolve(server.address())); }); },
+    close() {
+      return new Promise(resolve => {
+        for (const c of sseClients) c.end(); if (rooms) rooms.close(); if (writeTxt) { writeTxt.end(); writeRaw.end(); }
+        server.close(() => resolve()); server.closeAllConnections?.();
+      });
+    },
+  };
+}

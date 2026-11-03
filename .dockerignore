@@ -3,3 +3,6 @@ dist
 logs
 .git
 *.log
+desktop/node_modules
+desktop/app
+desktop/release

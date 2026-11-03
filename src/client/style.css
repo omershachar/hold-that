@@ -162,10 +162,11 @@ table.standings .rk{font-family:var(--display);font-weight:700;font-size:20px;co
 #prompt .t{font-family:var(--display);font-weight:700;font-size:20px;letter-spacing:.06em;text-transform:uppercase;color:var(--freeze)}
 #prompt .s{font-size:11px;color:var(--text)}
 #prompt kbd{color:var(--freeze)}
-#cross{position:fixed;left:50%;top:50%;width:18px;height:18px;transform:translate(-50%,-50%);pointer-events:none;z-index:9}
+/* the crosshair's ring is the gun's spread (two standard deviations): it grows in flight, shrinks when braced */
+#cross{position:fixed;left:50%;top:50%;width:var(--spread,18px);height:var(--spread,18px);min-width:18px;min-height:18px;transform:translate(-50%,-50%);pointer-events:none;z-index:9;border-radius:50%;box-shadow:0 0 0 1px rgba(221,228,232,.22);transition:width .12s,height .12s}
 #cross::before,#cross::after{content:"";position:absolute;background:var(--text);opacity:.85;transition:transform .08s}
-#cross::before{left:8px;top:0;width:2px;height:18px}
-#cross::after{top:8px;left:0;width:18px;height:2px}
+#cross::before{left:calc(50% - 1px);top:calc(50% - 9px);width:2px;height:18px}
+#cross::after{top:calc(50% - 1px);left:calc(50% - 9px);width:18px;height:2px}
 #cross.hit::before,#cross.hit::after{background:var(--freeze)}
 #cross.contact::before{transform:scaleY(.6)}#cross.contact::after{transform:scaleX(.6)}
 #hitlabel{position:fixed;left:50%;top:calc(50% + 22px);transform:translateX(-50%);pointer-events:none;z-index:9;font-family:var(--display);font-weight:700;font-size:18px;letter-spacing:.14em;text-transform:uppercase;color:var(--freeze);text-shadow:0 0 10px rgba(191,238,252,.7);opacity:0;transition:opacity .3s}
@@ -252,3 +253,16 @@ body.touch #mapbox{display:none}
 .toon.me.sel{box-shadow:inset 0 0 0 1px var(--ours),inset 0 -3px 0 var(--gold)}
 /* phones: the pause button sits below the gate-rule box instead of on it */
 #tPause{top:calc(232px + env(safe-area-inset-top,0px))}
+
+/* multiplayer lobby */
+.field{font:inherit;color:var(--text);background:#0d1012;border:1px solid var(--line);padding:7px 10px;width:min(260px,100%);min-width:0;box-sizing:border-box}
+.field:focus{outline:2px solid var(--freeze);outline-offset:1px}
+.field.code{width:7.5ch;font-family:var(--display);font-weight:700;font-size:22px;letter-spacing:.2em;text-transform:uppercase;padding:4px 8px}
+.rankbadge.code{width:auto;padding:0 12px;font-size:56px;letter-spacing:.12em}
+.side-list{list-style:none;margin:6px 0 0;padding:0}
+.side-list li{padding:3px 0;border-bottom:1px dashed #2a3137;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.side-list li.away{color:var(--dim)}
+.side-list li .host{color:var(--gold);margin-left:6px;font-size:10px;letter-spacing:.12em;text-transform:uppercase}
+#mpRooms button{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;padding:3px 8px;border:1px solid var(--line)}
+#mpRooms button:hover{border-color:var(--dim)}
+.field{-webkit-user-select:text;user-select:text}

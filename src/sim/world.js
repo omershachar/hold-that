@@ -1,39 +1,64 @@
 // The authoritative game state and its fixed-step update. Runs unchanged in a browser, in Node
-// (tests, balance runs) and on a future multiplayer server: no DOM, no renderer, no Math.random.
+// (tests, balance runs, the MCP agent interface) and on the multiplayer server: no DOM, no renderer,
+// no Math.random.
 //
-//   const w = createWorld({ battle: 0, diff: 1, pilots: 1 });
-//   setCommand(w, 0, cmd);   // once per tick, per human pilot
-//   step(w);                 // advances STEP seconds; w.events holds what happened
+//   const w = createWorld({ battle: 0, diff: 1, seats: [0, 0] }); // two humans on side 0
+//   setCommand(w, pilotId, cmd);  // any time; edge actions are kept until the next step consumes them
+//   step(w);                      // advances STEP seconds; w.events holds what happened
 import * as THREE from 'three';
-import { GATE_Z, enemyGateZ, CORNERS, GATE_HALF, R, STEP, PUSH_MIN, PUSH_MAX, CRAWL, FIRE_CD, EYE, TAKEOVER_DELAY, TUNE, V3, mulberry, quatFromUpFwd } from './constants.js';
-import { BATTLES, TRAINING, OUR_ARMY, DIFF, starLayout } from './battles.js';
+import { GATE_Z, enemyGateZ, CORNERS, GATE_HALF, R, STEP, PUSH_MIN, PUSH_MAX, CRAWL, FIRE_CD, TAKEOVER_DELAY, TUNE, V3, mulberry, quatFromUpFwd } from './constants.js';
+import { battleDef, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout } from './battles.js';
 import { W, bind, rand, emit, log } from './ctx.js';
-import { physicsStep, push, nearestStar } from './physics.js';
-import { isActive, fireRay, freezePart, castShot, eyeOf } from './combat.js';
-import { faceBody, soldierThink, commanderStep, initOrders, giveOrder, updateMopUp, coverPointForStar } from './ai.js';
+import { physicsStep, push, pushOffBody, bodyInReach, nearestStar } from './physics.js';
+import { isActive, fireRay, freezePart, castShot, eyeOf, pilotSpread, spreadDir } from './combat.js';
+import { faceBody, soldierThink, commanderStep, initOrders, giveOrder, updateMopUp, coverPointForStar, ORDER_NAMES } from './ai.js';
 
-const _v = V3(), _v2 = V3(), _o = V3(), _q = new THREE.Quaternion();
+const _v = V3(), _v2 = V3(), _v3 = V3(), _f = V3(), _r = V3(), _u = V3(), _o = V3(), _q = new THREE.Quaternion();
 const Y_FLIP = new THREE.Quaternion().setFromAxisAngle(V3(0, 1, 0), Math.PI);
 
 export const emptyCommand = () => ({
   q: [0, 0, 0, 1],      // body orientation (camera frame: -Z forward, +Y head)
   aim: [0, 0, -1],      // unit look direction, world
-  crawl: [0, 0, 0],     // desired hand-over-hand direction, world, length 0..1
+  move: [0, 0],         // hand-over-hand intent on the surface you touch: [right, forward], each -1..1
   grab: false, fire: false, tuck: false,
-  push: null,           // { dir: [x,y,z], power: 0..1 } on the tick the push is released
+  autoCatch: true,      // catch any surface you arrive at; off: only while grab is held, or when arriving slowly
+  push: null,           // edge: { dir: [x,y,z], power: 0..1 } on the tick the push is released
   freezeLegs: false,    // edge
   takeover: false,      // edge: jump into a toonmate once your own suit is out
-  order: null,          // { which: 0..4 | 'all', kind, star: index | -1 }
+  order: null,          // edge: { which: 0..4 | 'all', kind, star: index | -1 }
 });
+const EDGES = ['push', 'freezeLegs', 'takeover', 'order'];
+
+// Commands may come from a network peer or an agent: never trust their shape. Every field is coerced to
+// a finite value in range, and a malformed command degrades to "do nothing" rather than throwing
+const num = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+function unitVec(a, d) {
+  if (!Array.isArray(a) || a.length !== 3) return d.slice();
+  const x = num(a[0]), y = num(a[1]), z = num(a[2]), l = Math.hypot(x, y, z);
+  return l > 1e-6 ? [x / l, y / l, z / l] : d.slice();
+}
+export function sanitizeCommand(raw) {
+  const c = emptyCommand(); if (!raw || typeof raw !== 'object') return c;
+  if (Array.isArray(raw.q) && raw.q.length === 4) { const q = raw.q.map(v => num(v)), l = Math.hypot(...q); if (l > 1e-6) c.q = q.map(v => v / l); }
+  c.aim = unitVec(raw.aim, c.aim);
+  if (Array.isArray(raw.move)) { const x = Math.max(-1, Math.min(1, num(raw.move[0]))), y = Math.max(-1, Math.min(1, num(raw.move[1]))); c.move = [x, y]; }
+  c.grab = !!raw.grab; c.fire = !!raw.fire; c.tuck = !!raw.tuck; c.autoCatch = raw.autoCatch !== false;
+  if (raw.push && typeof raw.push === 'object') c.push = { dir: unitVec(raw.push.dir, c.aim), power: Math.max(0, Math.min(1, num(raw.push.power))) };
+  c.freezeLegs = !!raw.freezeLegs; c.takeover = !!raw.takeover;
+  const o = raw.order;
+  if (o && typeof o === 'object' && ORDER_NAMES[o.kind] && (o.which === 'all' || (Number.isInteger(o.which) && o.which >= 0 && o.which < 5)))
+    c.order = { which: o.which, kind: o.kind, star: Number.isInteger(o.star) ? o.star : -1 };
+  return c;
+}
 
 function makeSoldier(w, army, toon, idx) {
   return {
     id: w.soldiers.length, army, toon, idx, pilot: null,
     pos: V3(), vel: V3(), q: new THREE.Quaternion(), up: V3(0, 1, 0), fwd: V3(0, 0, -1),
     fr: { head: false, torso: false, arms: false, legs: false }, full: false, disabled: false, outT: null, hitT: -99,
-    tucked: false, grab: false, wantGrab: false, crawl: null, contact: null, contactT: 0, pushCd: 0, driftT: 0, fireCd: 0,
+    tucked: false, grab: false, wantGrab: false, autoCatch: false, crawl: null, contact: null, contactT: 0, pushCd: 0, driftT: 0, fireCd: 0,
     lastSeen: -99, kills: 0, shots: 0, pushes: 0,
-    ai: { think: 0, cd: 1, target: null, goal: null, arrive: 2.4, role: 'hold', star: null },
+    ai: { think: 0, cd: 1, target: null, goal: null, arrive: 2.4, role: 'hold', star: null, threat: null, threatT: -99 },
   };
 }
 function makeArmy(w, def, id, side, commander) {
@@ -53,22 +78,34 @@ function placeAtGateWall(s, z, i, spreadScale = 1) {
 }
 const newStats = () => ({ shots: 0, hits: 0, parts: { head: 0, torso: 0, arms: 0, legs: 0 }, kills: 0, absorbed: 0, orders: 0, pushes: 0, selfFreeze: false, friendly: 0, takeovers: 0, maxPush: 0 });
 
-// battle: 0..2 or 'train'. pilots: how many human pilots (0 = attract mode, everyone AI)
-export function createWorld({ battle = 0, diff = 1, pilots = 1, seed } = {}) {
-  const training = battle === 'train';
-  const def = training ? TRAINING : BATTLES[battle];
+// the army a side's humans command (the first human-commanded army on that side)
+export const humanArmy = (w, side) => w.armies.find(a => a.side === side && a.commander === 'human') || null;
+
+// battle: 0..2, 'train' or 'versus'. seats: one entry per human pilot, the side it plays (0 or 1).
+// `pilots: n` is shorthand for n seats on side 0; 0 pilots is an all-AI battle (attract mode, balance runs)
+export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed } = {}) {
+  const def = battleDef(battle);
+  const training = battle === 'train', versus = !!def.versus;
+  seats = Array.isArray(seats) ? seats.map(x => (x === 1 && versus ? 1 : 0)) : Array(Math.max(0, pilots | 0)).fill(0);
   const w = bind({
-    battle: training ? 0 : battle, training, def, diff: DIFF[diff], diffIdx: diff,
-    time: 0, rng: mulberry(seed ?? def.seed * 7919 + 1), events: [],
+    battle, training, versus, def, diff: DIFF[diff] || DIFF[1], diffIdx: DIFF[diff] ? diff : 1,
+    time: 0, tick: 0, seed: seed ?? def.seed * 7919 + 1, events: [],
     soldiers: [], armies: [], stars: [], enemyCache: new Map(), pilots: [],
     gates: [newGate(), newGate()], lastFreezeT: 0, lastWinCheck: 0, result: null, called: null,
   });
+  w.rng = mulberry(w.seed);
   w.stars = starLayout(def.stars, def.seed).map(([x, y, z, sx, sy, sz], i) => { const c = V3(x, y, z), h = V3(sx / 2, sy / 2, sz / 2); return { i, c, h, min: c.clone().sub(h), max: c.clone().add(h) }; });
   const ours = makeArmy(w, OUR_ARMY, 0, 0, 'human'); spawnArmy(w, ours, training ? 8 : 40);
-  const enemies = def.enemies.map((e, i) => { const a = makeArmy(w, e, i + 1, 1, 'ai'); spawnArmy(w, a, e.preset === 'dummy' ? 5 : 40); return a; });
   ours.soldiers.forEach((s, i) => placeAtGateWall(s, GATE_Z[0], i));
   initOrders(ours);
-  const n = w.battle;
+  if (versus) {
+    const rival = makeArmy(w, RIVAL_ARMY, 1, 1, 'human'); spawnArmy(w, rival, 40);
+    rival.soldiers.forEach((s, i) => placeAtGateWall(s, GATE_Z[1], i));
+    initOrders(rival);
+    rival.soldiers.forEach(s => { s.ai.think = 1.2 + rand(1.5); faceBody(s); });
+  }
+  const n = typeof battle === 'number' ? battle : 0;
+  const enemies = versus ? [] : def.enemies.map((e, i) => { const a = makeArmy(w, e, i + 1, 1, 'ai'); spawnArmy(w, a, e.preset === 'dummy' ? 5 : 40); return a; });
   enemies.forEach((a, ai) => {
     a.toons.forEach((toon, t) => toon.forEach(s => { s.ai.role = a.preset === 'setup' ? (t === 0 ? 'guard' : t < 4 ? 'hold' : 'advance') : (t === 0 && n > 0 && !training ? 'guard' : 'advance'); }));
     if (a.preset === 'gate') {
@@ -89,66 +126,108 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seed } = {}) {
     if (!a.inert) a.soldiers.forEach(s => { s.ai.cd = 1.5 + rand(2.5); s.ai.think = rand(1.5); faceBody(s); });
   });
   ours.soldiers.forEach(s => { s.ai.think = 1.2 + rand(1.5); faceBody(s); });
-  // human pilots take toon leaders, starting with toon 1's leader
-  for (let p = 0; p < pilots; p++) {
-    const s = ours.toons[p % 5][0];
-    w.pilots.push({ id: p, soldier: s, army: ours, cmd: emptyCommand(), stats: newStats(), lastOutT: null });
-    attach(w.pilots[p], s);
-  }
-  if (pilots > 0) w.pilots[0].soldier.pos.set(0, -5.6, GATE_Z[0] - R - 0.05);
+  for (const side of seats) addPilot(w, side, { atGate: true });
   physicsStep(0); // settle contacts now, so a push on the very first tick has a wall to push off
   return w;
+}
+// Seat a human on a side, mid-battle or at the start. The k-th seat on a side leads toon k+1 (then the
+// toons' seconds, and so on); a soldier already out of the fight is skipped. Returns the pilot, or null
+// when that side has nobody left to fly (or no human-commanded army)
+export function addPilot(w, side, { atGate = false } = {}) {
+  bind(w); const army = humanArmy(w, side); if (!army) return null;
+  const k = w.pilots.filter(p => p.side === side).length;
+  const order = []; for (let r = 0; r < 8; r++) for (let t = 0; t < 5; t++) if (army.toons[t][r]) order.push(army.toons[t][r]);
+  const free = order.filter(s => s.pilot == null && isActive(s));
+  const s = free.includes(order[k % order.length]) ? order[k % order.length] : free[0];
+  if (!s) return null;
+  const p = { id: w.pilots.length, side, soldier: null, army, cmd: emptyCommand(), consumed: true, stats: newStats(), connected: true, wasGrab: false };
+  w.pilots.push(p); attach(p, s);
+  if (atGate && k === 0) s.pos.set(0, -5.6, GATE_Z[side] - Math.sign(GATE_Z[side]) * (R + 0.05)); // the first pilot starts just under its own gate
+  if (w.time > 0) emit('seat', { pilot: p.id, connected: true, soldier: s.id });
+  return p;
 }
 function newGate() { return { corners: [false, false, false, false], dwell: [0, 0, 0, 0], armed: false, lastOn: [-99, -99, -99, -99] }; }
 
 function attach(p, s) {
-  if (p.soldier && p.soldier !== s) p.soldier.pilot = null;
+  if (p.soldier && p.soldier !== s && p.soldier.pilot === p.id) p.soldier.pilot = null;
   p.soldier = s; s.pilot = p.id; s.ai.goal = null; s.crawl = null; p.army.lead = s;
 }
 
-// queue this tick's input for a pilot. Edge actions (push, freezeLegs, takeover, order) are consumed by the next step
-export function setCommand(w, pilotId, cmd) { const p = w.pilots[pilotId]; if (p) p.cmd = cmd; }
+// Queue input for a pilot. Edge actions in an earlier command that no step has consumed yet are kept,
+// so a burst of commands between two ticks (network jitter, a fast agent) cannot drop a push or a shot
+export function setCommand(w, pilotId, cmd) {
+  const p = w.pilots[pilotId]; if (!p) return;
+  const c = sanitizeCommand(cmd);
+  if (!p.consumed) { for (const k of EDGES) if (!c[k] && p.cmd[k]) c[k] = p.cmd[k]; c.fire = c.fire || p.cmd.fire; }
+  p.cmd = c; p.consumed = false;
+}
+
+// A seat whose player dropped: the soldier goes back to the AI until the player returns
+export function setPilotConnected(w, pilotId, on) {
+  bind(w); const p = w.pilots[pilotId]; if (!p || p.connected === !!on) return;
+  p.connected = !!on;
+  if (!on) { if (p.soldier.pilot === p.id) p.soldier.pilot = null; p.cmd = emptyCommand(); p.consumed = true; p.soldier.ai.think = 0; }
+  else { const s = p.soldier.pilot == null ? p.soldier : takeoverCandidates(w, pilotId)[0] || p.soldier; attach(p, s); }
+  emit('seat', { pilot: p.id, connected: p.connected, soldier: p.soldier.id });
+}
+
+// the hand-over-hand direction for a move intent on a surface with normal n. W goes where you look,
+// projected onto the surface; looking (nearly) straight into or away from it, W goes toward the top of the
+// screen instead (the view's up, pitch included), which is where a person expects "forward" to be
+export function crawlDirection(qArr, aimArr, move, n, out) {
+  const [mx, my] = move; const len = Math.min(1, Math.hypot(mx, my)); if (len < 0.05) return null;
+  _q.fromArray(qArr); _r.set(1, 0, 0).applyQuaternion(_q); _f.fromArray(aimArr); _u.copy(_f).negate().cross(_r).normalize(); // view up = back x right
+  _v.copy(_f).addScaledVector(n, -_f.dot(n));
+  if (_v.length() < 0.3) { _v.copy(_u).addScaledVector(n, -_u.dot(n)); if (_v.length() < 0.3) _v.copy(_r).cross(n); }
+  _v.normalize();
+  _v3.crossVectors(_v, n); if (_v3.dot(_r) < 0) _v3.negate(); // surface "right", agreeing with the body's right
+  return out.copy(_v).multiplyScalar(my).addScaledVector(_v3, mx).normalize().multiplyScalar(len);
+}
 
 function applyPilot(p, dt) {
-  const s = p.soldier, c = p.cmd;
-  if (c.order) { const o = c.order; giveOrder(p.army, o.which, o.kind, o.star >= 0 ? W.stars[o.star] : null); p.stats.orders++; emit('order', { pilot: p.id, which: o.which, kind: o.kind }); c.order = null; }
+  if (!p.connected) return;
+  const s = p.soldier, c = p.cmd; p.consumed = true;
+  if (c.order) { const o = c.order; giveOrder(p.army, o.which, o.kind, o.star >= 0 ? W.stars[o.star] : null, p); p.stats.orders++; emit('order', { pilot: p.id, side: p.side, which: o.which, kind: o.kind }); c.order = null; }
   if (c.takeover) { c.takeover = false; tryTakeover(p); }
-  if (s.full) { s.crawl = null; s.wantGrab = false; return; }
+  if (s.full) { s.crawl = null; s.wantGrab = false; c.push = null; c.freezeLegs = false; c.fire = false; return; }
   // orientation: the soldier's model faces the way the pilot's body does
   s.q.fromArray(c.q).multiply(Y_FLIP);
   s.up.set(0, 1, 0).applyQuaternion(s.q); s.fwd.set(0, 0, 1).applyQuaternion(s.q);
   s.tucked = !!c.tuck;
-  s.wantGrab = !!c.grab;
+  s.wantGrab = !!c.grab; s.autoCatch = !!c.autoCatch;
   // holding grab keeps hold of the surface; letting go releases it (a stop after crawling also holds, without grab)
-  if (c.grab && s.contact) s.grab = true; else if (!c.grab && p.wasGrab) s.grab = false;
+  // (a push lets go: for a moment after one, holding the button does not grab the surface you just left)
+  if (c.grab && s.contact && !s.fr.arms && s.pushCd <= 0) s.grab = true; else if (!c.grab && p.wasGrab) s.grab = false;
   p.wasGrab = !!c.grab;
-  if (c.freezeLegs) { c.freezeLegs = false; if (!s.fr.legs) { freezePart(s, 'legs', s); p.stats.selfFreeze = true; log('You froze your own legs. A shield now, and a steady gun.', 'ours', 0); } }
+  if (c.freezeLegs) { c.freezeLegs = false; if (!s.fr.legs) { freezePart(s, 'legs', s); p.stats.selfFreeze = true; log('You froze your own legs. A shield now, and a steady gun.', 'ours', p.side, p.id); } }
   if (c.push) {
     const pw = c.push; c.push = null;
+    const speed = PUSH_MIN + (PUSH_MAX - PUSH_MIN) * pw.power; let ok = false;
     if (s.fr.legs) emit('deny', { pilot: p.id, why: 'Legs frozen: no push' });
-    else if (!s.contact) emit('deny', { pilot: p.id, why: 'Nothing to push off' });
-    else { const speed = PUSH_MIN + (PUSH_MAX - PUSH_MIN) * Math.max(0, Math.min(1, pw.power)); if (push(s, _v.fromArray(pw.dir), speed)) { p.stats.pushes++; p.stats.maxPush = Math.max(p.stats.maxPush, speed); } }
+    else if (s.contact) ok = push(s, _v.fromArray(pw.dir), speed);
+    else { const other = bodyInReach(s); if (other) ok = pushOffBody(s, other, _v.fromArray(pw.dir), speed); else emit('deny', { pilot: p.id, why: 'Nothing to push off' }); }
+    if (ok) { p.stats.pushes++; p.stats.maxPush = Math.max(p.stats.maxPush, speed); }
   }
-  // crawling, or a push-off when pressing mostly away from the surface (W with your back to the wall)
+  // crawling hand over hand along the surface being touched
   if (!s.contact) s.crawl = null;
-  else if (!c.push) {
-    const dir = _v2.fromArray(c.crawl); const n = s.contact.n; const away = dir.dot(n); const rawLen = dir.length(); dir.addScaledVector(n, -away);
-    if (rawLen > 0.3 && away > 0.7 * rawLen && dir.length() < 0.5 * rawLen) {
-      if (s.pushCd <= 0 && !s.fr.legs) { if (push(s, dir.addScaledVector(n, away).normalize(), PUSH_MIN)) p.stats.pushes++; }
-    } else if (dir.lengthSq() < 1e-3) { if (s.crawl) { s.crawl = null; s.vel.set(0, 0, 0); s.grab = true; } }
-    else { const sp = Math.min(1, rawLen) * (s.fr.arms ? CRAWL * 0.5 : s.fr.legs ? CRAWL * 0.8 : CRAWL); s.crawl = dir.normalize().multiplyScalar(sp); s.grab = false; }
+  else {
+    const dir = crawlDirection(c.q, c.aim, c.move, s.contact.n, _v2);
+    if (!dir) { if (s.crawl) { s.crawl = null; s.vel.set(0, 0, 0); s.grab = true; } }
+    else { const sp = s.fr.arms ? CRAWL * 0.5 : s.fr.legs ? CRAWL * 0.8 : CRAWL; s.crawl = (s.crawl || V3()).copy(dir).multiplyScalar(sp); s.grab = false; }
   }
   // flash gun
   if (s.fireCd > 0) s.fireCd -= dt;
-  if (c.fire && !s.fr.arms && s.fireCd <= 0) { s.fireCd = FIRE_CD; fireRay(s, eyeOf(s, _o), _v.fromArray(c.aim)); }
+  if (c.fire && !s.fr.arms && s.fireCd <= 0) { s.fireCd = FIRE_CD; fireRay(s, eyeOf(s, _o), spreadDir(_v2.fromArray(c.aim), pilotSpread(s), _v)); }
+  c.fire = false; // a held trigger is re-sent with every command; a click is one shot
 }
 
 // candidates a pilot can jump into: active, unpiloted soldiers of the same army, own toon first, then nearest
 export function takeoverCandidates(w, pilotId) {
   bind(w); const p = w.pilots[pilotId]; if (!p) return [];
   const from = p.soldier.pos;
+  // a body that can still push off comes before one with frozen legs; then your own toon; then the nearest
   return p.army.soldiers.filter(m => isActive(m) && m.pilot == null)
-    .sort((a, b) => ((a.toon !== p.soldier.toon) - (b.toon !== p.soldier.toon)) || a.pos.distanceToSquared(from) - b.pos.distanceToSquared(from));
+    .sort((a, b) => (a.fr.legs - b.fr.legs) || ((a.toon !== p.soldier.toon) - (b.toon !== p.soldier.toon)) || a.pos.distanceToSquared(from) - b.pos.distanceToSquared(from));
 }
 export const canTakeover = (w, pilotId) => { const p = w.pilots[pilotId]; return !!p && !isActive(p.soldier) && p.soldier.outT != null && w.time - p.soldier.outT >= TAKEOVER_DELAY; };
 function tryTakeover(p) {
@@ -156,19 +235,20 @@ function tryTakeover(p) {
   const next = takeoverCandidates(W, p.id)[0]; if (!next) return;
   const from = p.soldier; attach(p, next); p.stats.takeovers++;
   emit('takeover', { pilot: p.id, from: from.id, to: next.id });
-  log(`You take over ${p.army.short} ${next.toon + 1}-${next.idx + 1}.`, 'ours', 0);
+  log(`You take over ${p.army.short} ${next.toon + 1}-${next.idx + 1}.`, 'ours', p.side, p.id);
 }
 
 /* ================= gate rule ================= */
 // side attacks enemyGateZ(side); four of its helmets on the corners light them, then a fifth through wins
 function gateStep(side, dt) {
   const g = W.gates[side], cz = enemyGateZ(side), sg = Math.sign(cz);
-  const army = W.armies.find(a => a.side === side && a.commander === 'human'); if (!army) return;
+  const army = humanArmy(W, side); if (!army) return;
   for (let i = 0; i < 4; i++) {
     const [cx, cy] = CORNERS[i]; let on = false;
     for (const s of army.soldiers) { if (s.full) continue; const dx = s.pos.x - cx, dy = s.pos.y - cy, dz = s.pos.z - cz; if (dx * dx + dy * dy + dz * dz < 2.6 * 2.6) { on = true; break; } }
-    g.dwell[i] = on ? Math.min(g.dwell[i] + dt, 1) : Math.max(g.dwell[i] - dt * 2, 0);
-    const was = g.corners[i]; g.corners[i] = g.dwell[i] >= 0.4;
+    g.dwell[i] = on ? Math.min(g.dwell[i] + dt, TUNE.cornerHold + 0.6) : Math.max(g.dwell[i] - dt * 2, 0);
+    // lit once a helmet has held it TUNE.cornerHold seconds, dark only once the dwell has nearly drained: no flicker
+    const was = g.corners[i]; g.corners[i] = was ? g.dwell[i] > 0.1 : g.dwell[i] >= TUNE.cornerHold;
     if (g.corners[i] !== was) {
       const loud = g.corners[i] && W.time - g.lastOn[i] > 6; if (loud) { g.lastOn[i] = W.time; log(`Helmet on corner ${i + 1}`, 'gate', side); }
       emit('corner', { side, i, on: g.corners[i], loud, at: [cx, cy, cz] });
@@ -180,41 +260,43 @@ function gateStep(side, dt) {
   for (const s of army.soldiers) {
     if (s.full || (s.pos.z - cz) * sg < 0.6 || Math.abs(s.pos.x) >= GATE_HALF || Math.abs(s.pos.y) >= GATE_HALF) continue;
     const isCorner = CORNERS.some(([cx, cy]) => (s.pos.x - cx) ** 2 + (s.pos.y - cy) ** 2 + (s.pos.z - cz) ** 2 < 2.6 * 2.6);
-    if (!isCorner) { finish(side === 0 ? 'win' : 'loss', 'gate', s); return; }
+    if (!isCorner) { finish(side, 'gate', s); return; }
   }
 }
 
 /* ================= win conditions ================= */
-function finish(result, how, who) {
+// result.winner is the winning side, or -1 for a draw. outcome() reads it from one side's point of view
+function finish(winner, how, who) {
   if (W.result) return;
-  W.result = { result, how, winner: who ? who.id : -1, time: W.time };
+  W.result = { winner, how, by: who ? who.id : -1, time: W.time };
   emit('end', W.result);
 }
+export const outcome = (w, side = 0) => !w.result ? null : w.result.winner === -1 ? 'draw' : w.result.winner === side ? 'win' : 'loss';
 export const countActive = (w, side) => { let n = 0; for (const s of w.soldiers) if (s.army.side === side && isActive(s)) n++; return n; };
 function checkWin() {
   if (W.training) return;
-  const ours = countActive(W, 0), foes = countActive(W, 1);
-  if (foes === 0) return finish('win', 'freeze');
-  if (ours === 0) return finish('loss', 'frozen');
-  if (W.time > TUNE.timeLimit) { W.called = [ours, foes]; return finish(ours >= foes + TUNE.callMargin ? 'win' : 'draw', 'called'); } // a stalemate wins nothing
+  const a = countActive(W, 0), b = countActive(W, 1);
+  if (b === 0) return finish(0, 'freeze');
+  if (a === 0) return finish(1, 'freeze');
+  if (W.time > TUNE.timeLimit) { W.called = [a, b]; return finish(a >= b + TUNE.callMargin ? 0 : b >= a + TUNE.callMargin ? 1 : -1, 'called'); } // a stalemate wins nothing
   const lull = W.time - W.lastFreezeT;
   if (lull > 60 && W.time > 90) {
-    if (foes <= 8 && ours >= 2 * foes) { W.called = [ours, foes]; return finish('win', 'called'); }
-    if (ours <= 8 && foes >= 2 * ours) { W.called = [ours, foes]; return finish('loss', 'called'); }
+    if (b <= 8 && a >= 2 * b) { W.called = [a, b]; return finish(0, 'called'); }
+    if (a <= 8 && b >= 2 * a) { W.called = [a, b]; return finish(1, 'called'); }
   }
 }
-export function finishTraining(w) { bind(w); finish('win', 'training', w.pilots[0] && w.pilots[0].soldier); }
+export function finishTraining(w) { bind(w); finish(0, 'training', w.pilots[0] && w.pilots[0].soldier); }
 
 /* ================= the tick ================= */
 export function step(w, dt = STEP) {
   bind(w);
-  w.time += dt;
+  w.time += dt; w.tick++;
   for (const p of w.pilots) applyPilot(p, dt);
   physicsStep(dt);
   for (const s of w.soldiers) soldierThink(s, dt);
   for (const a of w.armies) if (a.commander === 'ai' && !a.inert) commanderStep(a, dt);
   if (w.result) return w;
-  if (!w.training) gateStep(0, dt);
+  if (!w.training) { gateStep(0, dt); if (w.versus) gateStep(1, dt); }
   if (Math.floor(w.time) !== Math.floor(w.time - dt) && !w.training) for (const a of w.armies) if (a.commander === 'human') updateMopUp(a);
   if (w.time - w.lastWinCheck > 0.5) { w.lastWinCheck = w.time; checkWin(); }
   return w;
@@ -222,8 +304,16 @@ export function step(w, dt = STEP) {
 export function drainEvents(w) { const e = w.events; w.events = []; return e; }
 
 // for aiming UI: what is under a ray from a pilot's eye
-export function probe(w, origin, dir) { bind(w); const p = w.pilots[0]; return castShot(p ? p.soldier : null, origin, dir); }
+export function probe(w, origin, dir, pilotId = 0) { bind(w); const p = w.pilots[pilotId]; return castShot(p ? p.soldier : null, origin, dir); }
 export function pilotEye(w, pilotId, out) { bind(w); return eyeOf(w.pilots[pilotId].soldier, out); }
+// what a push right now would push off: a surface, another body in reach, or nothing
+export function pushSource(w, pilotId) {
+  bind(w); const p = w.pilots[pilotId]; if (!p) return null; const s = p.soldier;
+  if (s.full || s.fr.legs) return null;
+  if (s.contact) return { kind: s.contact.kind, n: s.contact.n, share: 1 };
+  const o = bodyInReach(s); if (!o) return null;
+  return { kind: 'body', n: _v3.subVectors(s.pos, o.pos).normalize().clone(), share: o.grab && o.contact && !o.full ? 1 : 0.5, other: o };
+}
 
 // a compact fingerprint of the physical state, for determinism checks and desync detection
 export function stateHash(w) {
@@ -234,4 +324,4 @@ export function stateHash(w) {
   return h.toString(16).padStart(8, '0');
 }
 
-export { isActive, EYE, enemyGateZ };
+export { isActive, enemyGateZ };

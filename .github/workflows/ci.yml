@@ -1,0 +1,75 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
+
+jobs:
+  test:
+    name: Tests and browser checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Browser checks against a real server
+        run: |
+          node server/serve.mjs 8790 & echo $! > server.pid
+          for i in $(seq 30); do curl -sf http://localhost:8790/healthz && break; sleep 1; done
+          npm run e2e -- http://localhost:8790/ e2e-shots
+          kill "$(cat server.pid)"
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: e2e-screenshots, path: e2e-shots, if-no-files-found: ignore }
+
+  docker:
+    name: Docker image builds (runs the tests inside)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t battleroom:ci .
+      - name: Container serves the game and reports healthy
+        run: |
+          docker run -d --name br -p 8790:8790 battleroom:ci
+          for i in $(seq 30); do curl -sf http://localhost:8790/api/info && break; sleep 1; done
+          curl -sf http://localhost:8790/ | grep -q '<title>Battle Room</title>'
+
+  desktop:
+    name: Desktop app launches
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: "package-lock.json\ndesktop/package-lock.json" }
+      - run: npm ci && npm run build
+      - run: npm ci && npm run app
+        working-directory: desktop
+      - run: sudo apt-get update && sudo apt-get install -y xvfb
+      - run: xvfb-run -a node tools/desktop-check.cjs
+
+  windows-run:
+    name: Run script on Windows
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - name: scripts\run.ps1 under Windows PowerShell 5 serves the game
+        shell: powershell
+        run: |
+          # exactly as a person runs it: its own powershell process (a PS5 background job cannot host node's console)
+          $p = Start-Process powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'scripts\run.ps1', '-Node', '-NoBrowser', '-Port', '8790' -PassThru -RedirectStandardOutput run.out -RedirectStandardError run.err
+          $up = $false
+          for ($i = 0; $i -lt 300 -and -not $up -and -not $p.HasExited; $i++) { try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 http://localhost:8790/api/info; $up = $r.StatusCode -eq 200; $r.Content } catch { Start-Sleep -Seconds 1 } }
+          Get-Content run.out, run.err -ErrorAction SilentlyContinue | Select-Object -Last 15
+          if (-not $p.HasExited) { taskkill /T /F /PID $p.Id | Out-Null }
+          if (-not $up) { throw 'run.ps1 did not bring the game up' }
