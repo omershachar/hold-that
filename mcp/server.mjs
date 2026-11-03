@@ -1,0 +1,189 @@
+#!/usr/bin/env node
+// Battle Room for agents: an MCP server whose tools are a pilot's eyes and hands. The agent sees what a
+// person at the controls would see (its view, its HUD, its tactical map) and acts through the same
+// inputs (look, push, fire, crawl, orders). It can fight its own in-process battle, or take a seat in a
+// room on a multiplayer server next to human players.
+//
+//   node mcp/server.mjs                 stdio (what Claude Code / Claude Desktop launch)
+//   node mcp/server.mjs --http 8791     Streamable HTTP on 127.0.0.1:8791/mcp (HOST= to bind elsewhere)
+import http from 'node:http';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { z } from 'zod';
+import { LocalSession, RemoteSession } from '../src/agent/session.js';
+import { observe, asciiMap, label, aimPoint } from '../src/agent/agent.js';
+import { rayAABB, bind, canTakeover, isActive, EYE, GATE_Z, TAKEOVER_DELAY, enemyGateZ, V3 } from '../src/sim/index.js';
+
+const PKG = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+
+const INSTRUCTIONS = `You are a soldier in the Battle Room: a 120 m zero-gravity steel cube. Two armies of forty in flash suits, five toons of eight each. You lead toon 1 of Kestrel Army (or a toon of Condor in versus) and the AI flies everyone nobody pilots.
+
+How the room works
+- There is no gravity and no thrust. Your velocity only changes when you push off something: a wall, a star (the grey cubes), the gate frame, or another soldier (half speed each, momentum is shared). Between pushes you drift in a straight line. A push goes where you look.
+- push(power): 0 is a tap (6 m/s), 1 a full charge (12 m/s). observe() shows push_now: where a tap and a full charge would land and how long they take. Look first, then push.
+- Arriving at a surface you catch it (auto_catch on). With auto_catch off you only catch while hold is on or when arriving slowly; fast arrivals ricochet.
+- crawl(forward, right, seconds) moves hand over hand along the surface you are on. Forward is where you look, projected onto the surface.
+- Your gun spreads a little (crosshair.spread_deg): more while you fly fast, least when braced (holding a surface or on frozen legs).
+- The flash gun freezes the part it hits: legs (no more pushing), arms (no more shooting), torso or head (the whole suit). A frozen part absorbs further hits, so tuck (knees up) to shield your chest, or freeze_legs on purpose to become a steady shield. Friendly fire is real.
+- Bearings are degrees from the crosshair: yaw + is right, pitch + is up. look(yaw, pitch) turns by that much; look_at("Condor 2-3") or look_at("enemy gate") turns to it.
+- Win: freeze or disable every enemy, OR the gate rule: four of your helmets on the four corners of the enemy gate, then a fifth soldier through it. order(toon, "gate") sends a toon to do it. Eight minutes with nothing decided is a draw.
+- Once your own suit is frozen, takeover() jumps you into a toonmate.
+
+Battle tips name keyboard keys: Space = push, Shift = hold, C = tuck, F = freeze_legs, R = set_down, Z/X/G/B = order follow/hold/gate/spread, 1-5 and 6 = which toon (6 = all).
+
+Time: in your own battle (battle_start) the world only moves when you act; each action costs a human reaction time (0.25 s by default) and wait(seconds) lets time pass. On a server (server_join) it is real time and nobody waits.`;
+
+const json = v => ({ content: [{ type: 'text', text: typeof v === 'string' ? v : JSON.stringify(v) }] });
+const fail = msg => ({ content: [{ type: 'text', text: JSON.stringify({ error: msg }) }], isError: true });
+const BATTLES = { training: 'train', '1': 0, '2': 1, '3': 2, versus: 'versus' };
+const DIFFS = { launchie: 0, soldier: 1, commander: 2 };
+
+// a flick of the mouse lands near the target, not on it: about half a degree of error, like a good human
+const aimError = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return 0.5 * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+
+export function buildServer() {
+  const mcp = new McpServer({ name: 'battleroom', version: PKG.version }, { instructions: INSTRUCTIONS });
+  let S = null; // the agent's current seat
+  const need = () => { if (!S || !S.world) throw new Error('No battle yet: call battle_start, or server_join and server_start.'); return S; };
+  const me = () => S.world.pilots[S.pilotId].soldier;
+  const eye = () => V3().copy(me().pos).addScaledVector(me().up, EYE);
+  const view = (brief = true) => observe(S.world, S.pilotId, S.view, { maxSoldiers: brief ? 12 : 30 });
+  // every action: do it, let a reaction time pass, report what you heard and what you see now
+  // tools that act in the battle; after it ends they refuse instead of pretending to work
+  const ACTIONS = new Set(['look', 'look_at', 'push', 'fire', 'crawl', 'hold', 'auto_catch', 'tuck', 'set_down', 'freeze_legs', 'takeover', 'order', 'wait']);
+  const tool = (name, description, shape, fn) => mcp.registerTool(name, { description, inputSchema: shape }, async args => {
+    try {
+      if (ACTIONS.has(name) && S && S.world && S.world.result) throw new Error('The battle is over. battle_start (or server_join) for another.'); const did = await fn(args || {}); return json({ ...(did && typeof did === 'object' ? did : { did }), heard: S ? S.hear() : [], now: S && S.world ? view(name !== 'observe') : null }); }
+    catch (e) { return fail(String(e && e.message || e)); }
+  });
+
+  tool('battle_start', 'Start your own battle in-process. battle: training (no enemy, five dummies; go through the far gate to finish), 1 (Standard Army), 2 (They Were Here First: the enemy owns the stars), 3 (Two Armies: eighty against forty).', {
+    battle: z.enum(['training', '1', '2', '3']).default('1'), difficulty: z.enum(['launchie', 'soldier', 'commander']).default('soldier'),
+    seed: z.number().int().optional().describe('same seed, same battle: for reproducible runs'),
+    reaction_time: z.number().min(0).max(2).default(0.25).describe('seconds of battle time each action costs'),
+  }, async ({ battle, difficulty, seed, reaction_time }) => {
+    if (S) S.close();
+    S = new LocalSession({ battle: BATTLES[battle], diff: DIFFS[difficulty], seed, reaction: reaction_time });
+    return { did: `battle started: ${S.world.def.name}`, briefing: S.world.def.text || 'Training: learn to move. Go through the far gate to finish.', tip: S.world.def.tip || null };
+  });
+
+  tool('server_join', 'Take a seat in a multiplayer room on a Battle Room server, in real time. Give room to join a code, or omit it to create a room (you are then the host and call server_start).', {
+    url: z.string().url().describe('the game server, e.g. http://localhost:8790'), room: z.string().regex(/^[A-Za-z]{4}$/).optional(),
+    create_battle: z.enum(['versus', '1', '2', '3']).default('versus'), side: z.union([z.literal(0), z.literal(1)]).optional().describe('versus only: 0 Kestrel, 1 Condor'),
+    name: z.string().max(20).default('Agent'),
+  }, async ({ url, room, create_battle, side, name }) => {
+    if (S) S.close();
+    S = await RemoteSession.connect({ url, name, room, side, create: { battle: BATTLES[create_battle], diff: 1 } });
+    return { did: `in room ${S.room.code}`, room: S.room };
+  });
+
+  tool('server_start', 'Host only: start the battle in your room once everyone is in.', {}, async () => {
+    if (!S || !S.remote) throw new Error('Not in a server room.');
+    await S.start(); return { did: 'battle started' };
+  });
+
+  tool('observe', 'Look without acting (costs no time): your body, what is under the crosshair, where a push would land, everyone and every star in your view with a clear line of sight, the HUD markers and counts.', {}, async () => { need(); return { did: 'observed' }; });
+
+  tool('look', 'Turn your head and body, in degrees: yaw + right, pitch + up, roll + clockwise. Like moving the mouse.', {
+    yaw: z.number().min(-360).max(360).default(0), pitch: z.number().min(-180).max(180).default(0), roll: z.number().min(-180).max(180).default(0),
+  }, async ({ yaw, pitch, roll }) => { need(); S.view.look(yaw, pitch, roll); await S.act(); return { did: `looked ${yaw}° ${pitch}° ${roll}°` }; });
+
+  tool('look_at', 'Turn to face something you can find: a soldier you can see ("Condor 2-3"), "enemy gate", "own gate", "toon 3", or "star 4".', { target: z.string() }, async ({ target }) => {
+    need(); bind(S.world); const t = target.trim().toLowerCase(), side = S.world.pilots[S.pilotId].side; let p = null;
+    if (t === 'enemy gate') p = V3(0, 0, enemyGateZ(side)); else if (t === 'own gate') p = V3(0, 0, GATE_Z[side]);
+    else if (/^star \d+$/.test(t)) { const st = S.world.stars[+t.slice(5)]; if (st) p = st.c.clone(); }
+    else if (/^toon [1-5]$/.test(t)) { const m = S.world.pilots[S.pilotId].army.toons[+t.slice(5) - 1].filter(x => !x.full); if (m.length) { p = V3(); m.forEach(x => p.add(x.pos)); p.divideScalar(m.length); } }
+    else { const s = S.world.soldiers.find(x => label(x).toLowerCase() === t); if (s) { const seen = observe(S.world, S.pilotId, S.view, { maxSoldiers: 200 }).visible.some(v => v.who.toLowerCase() === t) || s.army.side === side; if (!seen) throw new Error(`${target} is not in view: you can only turn to someone you can see (or one of your own).`); p = aimPoint(s); } }
+    if (!p) throw new Error(`Nothing called "${target}". Try "enemy gate", "own gate", "toon 2", "star 3" or a soldier label from observe().visible.`);
+    S.view.lookAt(eye(), p); S.view.look(aimError(), aimError()); await S.act(); return { did: `facing ${target} (a quick turn is not pixel-perfect: check the crosshair, nudge with look)` };
+  });
+
+  tool('push', 'Push off where you look: off the surface you touch, or off a soldier within reach. power 0 = tap (6 m/s) to 1 = full charge (12 m/s). A full charge takes 0.7 s of coiling, like holding Space.', {
+    power: z.number().min(0).max(1).default(0.5),
+  }, async ({ power }) => {
+    need(); if (power > 0.05 && !S.remote) await S.advance(0.7 * power); // coiling takes time; the world does not wait for it
+    S.view.edges.push = { dir: S.view.aim(V3()).toArray(), power }; await S.act(); return { did: `pushed at power ${power}` };
+  });
+
+  tool('fire', 'Fire the flash gun where the crosshair is. shots fires that many, as fast as the gun allows (0.22 s apart).', { shots: z.number().int().min(1).max(10).default(1) }, async ({ shots }) => {
+    need(); for (let i = 0; i < shots; i++) { S.view.edges.fire = true; await S.advance(0.23); } return { did: `fired ${shots}` };
+  });
+
+  tool('crawl', 'Move hand over hand along the surface you are touching for some seconds (about 3 m/s). forward/right from -1 to 1. Facing the surface square on, forward climbs toward your head.', {
+    forward: z.number().min(-1).max(1).default(1), right: z.number().min(-1).max(1).default(0), seconds: z.number().min(0.1).max(10).default(1),
+  }, async ({ forward, right, seconds }) => {
+    need(); if (!me().contact) throw new Error('You are not touching anything to crawl on.');
+    S.view.move = [right, forward]; const r = await S.advance(seconds); S.view.move = [0, 0]; await S.act(); return { did: `crawled for ${r.elapsed} s` };
+  });
+
+  tool('hold', 'Hold on to the surface you touch (or let go). With auto_catch off, keep it on while you arrive to catch instead of bouncing.', { on: z.boolean().default(true) }, async ({ on }) => { need(); S.view.grab = on; await S.act(); return { did: on ? 'holding' : 'let go' }; });
+  tool('auto_catch', 'Catch every surface you arrive at (on, the default), or ricochet off them when you arrive fast and are not holding (off).', { on: z.boolean() }, async ({ on }) => { need(); S.view.autoCatch = on; await S.act(); return { did: `auto catch ${on ? 'on' : 'off'}` }; });
+  tool('tuck', 'Draw your knees up in front of your chest (on) so they take hits meant for your torso, or straighten (off).', { on: z.boolean().default(true) }, async ({ on }) => { need(); S.view.tuck = on; await S.act(); return { did: on ? 'tucked' : 'untucked' }; });
+  tool('set_down', 'Roll and turn so the enemy gate is under your feet: "the enemy\'s gate is down". Looking down then looks at their gate.', {}, async () => { need(); S.view.setDown(S.world.pilots[S.pilotId].side); await S.act(); return { did: 'set down' }; });
+  tool('freeze_legs', 'Freeze your own legs on purpose. You can never push again, but your legs become a shield and your aim a steady platform.', {}, async () => { need(); S.view.edges.freezeLegs = true; await S.act(); return { did: 'froze own legs' }; });
+  tool('takeover', `After your suit is frozen (or arms disabled), wait ${TAKEOVER_DELAY} s, then jump into a toonmate: one that can still push first, your own toon first, the nearest.`, {}, async () => {
+    need(); const s = me();
+    if (isActive(s)) throw new Error('Your suit still works: takeover is for when you are frozen or disabled.');
+    if (!canTakeover(S.world, S.pilotId)) throw new Error(`Too soon: ${Math.max(0, TAKEOVER_DELAY - (S.world.time - s.outT)).toFixed(1)} s more.`);
+    S.view.edges.takeover = true; await S.act(); return { did: me() === s ? 'nobody left to take over' : `took over ${label(me())}` };
+  });
+
+  tool('order', 'Order a toon (1-5) or "all": follow (ring round you), hold (take cover at the star under your crosshair, or the nearest), gate (four to the enemy gate corners, the rest go through), spread (cover across the nearest stars).', {
+    toon: z.union([z.number().int().min(1).max(5), z.literal('all')]), kind: z.enum(['follow', 'hold', 'gate', 'spread']),
+  }, async ({ toon, kind }) => {
+    need(); let star = -1;
+    if (kind === 'hold') { bind(S.world); const o = eye(), d = S.view.aim(V3()); let bt = Infinity; for (const st of S.world.stars) { const t = rayAABB(o, d, st); if (t > 0 && t < bt) { bt = t; star = st.i; } } }
+    S.view.edges.order = { which: toon === 'all' ? 'all' : toon - 1, kind, star }; await S.act();
+    return { did: `ordered ${toon === 'all' ? 'all toons' : 'toon ' + toon}: ${kind}${star >= 0 ? ` (star ${star})` : ''}` };
+  });
+
+  tool('wait', 'Let time pass while you keep doing what you are doing (drifting, holding, crawling). until stops early: "landing" when you touch a surface, "hit" when you are hit, "seen" when an enemy comes into view, "any" for any of those.', {
+    seconds: z.number().min(0.05).max(30).default(1), until: z.enum(['none', 'landing', 'hit', 'seen', 'any']).default('none'),
+  }, async ({ seconds, until }) => {
+    need(); const s0 = me(), parts0 = JSON.stringify(s0.fr); let away = !s0.contact; // a landing is arriving somewhere after being clear of every surface
+    if (until === 'landing' && s0.contact && s0.vel.length() < 0.3) throw new Error('You are already on a surface and not moving: push first.');
+    const seen0 = observe(S.world, S.pilotId, S.view, { maxSoldiers: 200 }).enemies_in_view;
+    const stop = until === 'none' ? null : w => {
+      const s = w.pilots[S.pilotId].soldier;
+      if (!s.contact) away = true;
+      if ((until === 'landing' || until === 'any') && s.contact && away && s.vel.dot(s.contact.n) > -0.1) return s.grab ? 'landed and caught' : 'landed';
+      if ((until === 'hit' || until === 'any') && JSON.stringify(s.fr) !== parts0) return 'hit';
+      // a new armed enemy coming into view, not one that was already there
+      if ((until === 'seen' || until === 'any') && w.tick % 15 === 0 && observe(w, S.pilotId, S.view, { maxSoldiers: 200 }).enemies_in_view > seen0) return 'a new enemy in view';
+      return null;
+    };
+    const r = await S.advance(seconds, stop); return { did: `waited ${r.elapsed} s${r.stopped ? ', stopped: ' + r.stopped : ''}` };
+  });
+
+  tool('tactical_map', 'The HUD tactical map as text: top-down, enemy gate at the top. Shows every soldier not frozen, like the suit\'s map does.', {}, async () => { need(); return { did: 'map', map: asciiMap(S.world, S.pilotId) }; });
+
+  tool('leave', 'Leave the battle or room.', {}, async () => { if (S) S.close(); S = null; return { did: 'left' }; });
+
+  mcp.server.onclose = () => { if (S) S.close(); };
+  return mcp;
+}
+
+// ---- transports ----
+const isMain = process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(new URL(import.meta.url).pathname);
+if (isMain) {
+  const i = process.argv.indexOf('--http');
+  if (i < 0) await buildServer().connect(new StdioServerTransport());
+  else {
+    const port = +(process.argv[i + 1] || 8791), host = process.env.HOST || '127.0.0.1', sessions = new Map();
+    http.createServer(async (req, res) => {
+      if (new URL(req.url, 'http://x').pathname !== '/mcp') { res.writeHead(404); res.end(); return; }
+      const sid = req.headers['mcp-session-id'];
+      let t = sid && sessions.get(sid);
+      if (!t) {
+        if (sid) { res.writeHead(404); res.end('unknown session'); return; }
+        t = new StreamableHTTPServerTransport({ sessionIdGenerator: () => crypto.randomUUID(), enableJsonResponse: true, onsessioninitialized: id => sessions.set(id, t) });
+        t.onclose = () => { if (t.sessionId) sessions.delete(t.sessionId); };
+        await buildServer().connect(t);
+      }
+      await t.handleRequest(req, res);
+    }).listen(port, host, () => console.error(`battleroom MCP on http://${host}:${port}/mcp`));
+  }
+}
