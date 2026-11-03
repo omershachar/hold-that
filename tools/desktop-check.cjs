@@ -16,10 +16,12 @@ const GL = process.platform === 'darwin' ? [] : ['--no-sandbox', '--use-angle=sw
   win.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); win.on('pageerror', e => errors.push(e.message));
   win.on('request', r => requests.push(r.url()));
   win.on('console', m => console.error('[page]', m.type(), m.text()));
-  const loaded = await win.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { timeout: 30000 }).then(() => true, () => false);
+  const loaded = await win.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 }).then(() => true, () => false);
   if (!loaded) { if (process.argv[2]) await win.screenshot({ path: process.argv[2] }); console.log(JSON.stringify({ ok: false, url: win.url(), errors, requests: requests.slice(0, 10) })); await app.close(); process.exit(1); }
   const title = await win.title();
-  await win.click('#trainBtn'); await win.waitForTimeout(500); await win.evaluate(() => __battleroom.skipIntro()); await win.waitForTimeout(1500);
+  await win.click('#trainBtn'); await win.waitForTimeout(500); await win.evaluate(() => __battleroom.skipIntro());
+  // the battle clock advances on real frames, which a GPU-less runner draws seconds apart
+  await win.waitForFunction(() => __battleroom.state.mode === 'play' && __battleroom.world.time > 0, null, { polling: 250, timeout: 60000 }).catch(() => { });
   const r = await win.evaluate(() => ({ mode: __battleroom.state.mode, time: __battleroom.world.time, origin: location.origin, fonts: document.fonts.check('700 20px "Big Shoulders Display"') }));
   if (process.argv[2]) await win.screenshot({ path: process.argv[2] });
   await app.close();
