@@ -64,6 +64,41 @@ export const ARENA_SIDES = { survival: ['Survivors', 'The Drift'] };
 export const battleDef = b => b === 'train' ? TRAINING : b === 'versus' ? VERSUS : MODES[b] || BATTLES[b] || BATTLES[0];
 export const isArena = b => !!MODES[b];
 
+// The sphere's star field: octahedra of every size set in rings around the gate-to-gate axis, mirrored through the
+// centre, and often in touching clusters. Each entry is [x, y, z, half-diagonal]. Half-diagonals under MINOR_STAR are
+// handholds: they collide and can be caught, but no army takes cover on one
+export const MINOR_STAR = 3;
+export function sphereLayout(kind, seed) {
+  const r = mulberry(seed), out = [];
+  const add = (x, y, z, s) => out.push([x, y, z, s]);
+  const ring = (z, rad, n, s, phase = 0) => { for (let i = 0; i < n; i++) { const a = phase + i / n * Math.PI * 2; add(Math.cos(a) * rad, Math.sin(a) * rad, z, s); } };
+  const both = (z, rad, n, s, phase = 0) => { ring(z, rad, n, s, phase); ring(-z, rad, n, s, phase + Math.PI / n); };
+  // a big star with smaller ones touching its faces, the way the room's clusters sit
+  const cluster = (x, y, z, s, n = 2) => { add(x, y, z, s); const d = [[1, 1, 1], [-1, 1, -1], [1, -1, -1], [-1, -1, 1]]; for (let i = 0; i < n; i++) { const k = d[(i + Math.floor(r() * 4)) % 4], t = s * 0.5, g = (s + t) / 3; add(x + k[0] * g, y + k[1] * g, z + k[2] * g, t); } };
+  // every battle keeps the two big stars and the handholds flanking each gate, which is what the room looks like from its door
+  const gates = () => { for (const sg of [1, -1]) { add(-13, 0, sg * 50, 6); add(13, 0, sg * 50, 6); add(0, -12, sg * 54, 2); add(0, 12, sg * 54, 2); add(-9, -9, sg * 50, 1.6); add(9, -9, sg * 50, 1.6); add(-9, 9, sg * 50, 1.6); add(9, 9, sg * 50, 1.6); ring(sg * 44, 28, 10, 1.7, sg > 0 ? 0.2 : 0.5); ring(sg * 36, 42, 12, 2, 0.1); } };
+  if (kind === 'hive') {
+    add(0, 0, 0, 13); // the fort, always first
+    ring(0, 24, 4, 4, Math.PI / 4); both(20, 30, 6, 4.5); both(40, 26, 6, 2.2, 0.4); gates();
+  } else if (kind === 'training') {
+    gates(); cluster(0, -8, 34, 5, 2); add(14, 8, 18, 4); add(-14, 10, 4, 5); add(0, -6, -14, 6); cluster(18, -14, -32, 4, 1); add(-20, 12, -34, 4); add(6, 16, 26, 1.8); add(-8, -14, 14, 1.8); add(-20, -4, 24, 2);
+  } else if (kind === 'duel') {
+    gates(); add(-8, 0, 0, 5); add(8, 0, 0, 5); both(24, 26, 4, 4.5, 0.5); both(14, 38, 5, 2.2, 0.2);
+  } else if (kind === 'forward') {
+    // the middle of the room is theirs: a thick ring of big stars ahead of you, little on your side of it
+    gates(); ring(12, 22, 5, 6, 0.3); ring(26, 32, 6, 5, 0.1); ring(-6, 30, 6, 5.5, 0.5); ring(36, 14, 3, 4, 0.2); ring(-30, 24, 5, 4.5, 0); ring(-42, 18, 4, 2.2, 0.6); ring(44, 26, 4, 2.2, 0.3);
+  } else if (kind === 'wall') {
+    // a disc of stars across the waist of the room, with a gap or two to find
+    gates(); ring(-4, 14, 6, 6, 0); ring(-4, 30, 10, 6, 0.3); ring(-4, 46, 12, 5, 0.1); add(0, 0, -4, 6); both(34, 30, 4, 4.5, 0.4); ring(-32, 16, 3, 5, 0.2);
+  } else if (kind === 'arena') {
+    gates(); add(0, 0, 0, 7); ring(0, 22, 3, 4, 0.5); both(18, 28, 6, 5, 0.2); both(32, 34, 5, 4, 0.7); both(8, 44, 5, 2.4, 0.1); for (let i = 0; i < 4; i++) { const a = r() * 6.28, rad = 20 + r() * 16, z = 10 + r() * 24; cluster(Math.cos(a) * rad, Math.sin(a) * rad, z, 3.2, 1); cluster(-Math.cos(a) * rad, -Math.sin(a) * rad, -z, 3.2, 1); }
+  } else { // balanced
+    gates(); add(0, 0, 0, 6); both(14, 22, 6, 5.5, 0.15); both(30, 34, 8, 5, 0.4); both(6, 46, 8, 3.2, 0.2); both(40, 20, 4, 2.2, 0.6);
+    for (let i = 0; i < 3; i++) { const a = r() * 6.28, rad = 16 + r() * 18, z = 16 + r() * 20; cluster(Math.cos(a) * rad, Math.sin(a) * rad, z, 3.4, 2); cluster(-Math.cos(a) * rad, -Math.sin(a) * rad, -z, 3.4, 2); }
+  }
+  return out;
+}
+
 export function starLayout(kind, seed) {
   const r = mulberry(seed); const out = []; const add = (x, y, z, s, sy, sz) => out.push([x, y, z, s, sy || s, sz || s]);
   if (kind === 'balanced') {

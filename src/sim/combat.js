@@ -72,6 +72,7 @@ export function spreadDir(dir, deg, out) {
 
 // returns true if a new part froze
 export function freezePart(s, part, shooter) {
+  if (s.orb) part = 'torso'; // a target orb has no parts: any hit lights it
   if (s.fr[part] || s.full) { emit('absorb', { id: s.id, part, at: s.pos.toArray() }); return false; } // already frozen: absorbed, the whole point of a frozen-leg shield
   if (s.shieldT > W.time) { emit('absorb', { id: s.id, part, at: s.pos.toArray(), spawn: true }); return false; } // just thawed back in: a moment of grace
   // a brute's chest plate takes the first hit that would have locked the suit, and cracks

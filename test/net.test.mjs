@@ -49,7 +49,7 @@ test('two players: lobby, sides, start, commands and snapshots into a mirror wor
   assert.equal(me.army.side, sa.side); assert.ok(me.contact, 'starts on the wall');
   const c = emptyCommand(); c.push = { dir: [0, 0, sa.side === 0 ? -1 : 1], power: 1 }; a.send({ t: 'cmd', c });
   for (let i = 0; i < 6; i++) { snap = await a.next(m => m.t === 'snap'); applySnapshot(mirror, snap, 0); }
-  assert.ok(me.vel.length() > 11, `the push reached the server and came back: ${me.vel.length().toFixed(2)} m/s`);
+  assert.ok(me.vel.length() > 14, `the push reached the server and came back: ${me.vel.length().toFixed(2)} m/s`);
   assert.ok(snap.tick > 0 && snap.s.length === mirror.soldiers.length * STRIDE);
   a.ws.close(); b.ws.close();
 });

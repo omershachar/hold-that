@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { createWorld, bind, newStats, V3 } from '../sim/index.js';
 
-export const PROTOCOL = 2;              // 2: arena modes, blades, flags, spin
+export const PROTOCOL = 3;              // 3: rooms have a map, pilots report their trim; 2: arena modes, blades, flags, spin
 export const SNAP_EVERY = 3;            // ticks between snapshots: 20 Hz at the 60 Hz sim
 export const MAX_MESSAGE = 16 * 1024;   // client → server; snapshots are bigger and flow the other way
 export const ROOM_SIDE_LIMIT = 8;       // humans per side
@@ -42,7 +42,7 @@ export function encodeSnapshot(w) {
     s[o + 11] = r3(m.spin.x); s[o + 12] = r3(m.spin.y); s[o + 13] = r3(m.spin.z); s[o + 14] = m.hold ? m.hold.id : -1; });
   // piloted soldiers also carry what their pilot's HUD needs: the surface they touch, when they went out, fire cooldown
   const pilots = w.pilots.map(p => { const m = p.soldier, c = m.contact;
-    return [p.side, m.id, p.connected ? 1 : 0, m.outT ?? -1, c ? KINDS.indexOf(c.kind) : -1, c ? r4(c.n.x) : 0, c ? r4(c.n.y) : 0, c ? r4(c.n.z) : 0, c && c.star ? c.star.i : -1]; });
+    return [p.side, m.id, p.connected ? 1 : 0, m.outT ?? -1, c ? KINDS.indexOf(c.kind) : -1, c ? r4(c.n.x) : 0, c ? r4(c.n.y) : 0, c ? r4(c.n.z) : 0, c && c.star ? c.star.i : -1, r3(m.trim), m.trimming ? 1 : 0]; });
   const gates = w.gates.map(g => [g.corners.map(Number), g.armed ? 1 : 0]);
   const orders = w.armies.map(a => a.orders ? a.orders.map(o => o.kind) : null);
   const mop = w.armies.map(a => a.mopUp ? a.mopUp.enemy.id : -1);
@@ -58,9 +58,9 @@ export function encodeSnapshot(w) {
 }
 
 // the config a client needs to build an identical mirror world (an arena's team size decides its soldier ids)
-export const worldConfig = w => ({ battle: w.battle, diff: w.diffIdx, seed: w.seed, versus: w.versus, team: w.team });
+export const worldConfig = w => ({ battle: w.battle, diff: w.diffIdx, seed: w.seed, versus: w.versus, team: w.team, map: w.map });
 export function createMirror(config) {
-  const w = createWorld({ battle: config.battle, diff: config.diff, seed: config.seed, pilots: 0, team: config.team ?? undefined });
+  const w = createWorld({ battle: config.battle, diff: config.diff, seed: config.seed, pilots: 0, team: config.team ?? undefined, map: config.map });
   w.mirror = true; return w;
 }
 
@@ -106,10 +106,10 @@ export function applySnapshot(w, snap, nowSec) {
       if (f.carrier) f.carrier.carry = f; });
     if (ar.sv && w.sv) { const [wave, live, next, left, kills] = ar.sv; Object.assign(w.sv, { wave, phase: live ? 'wave' : 'break', next, left, kills }); }
   }
-  snap.pilots.forEach(([side, sid, connected, outT, kind, nx, ny, nz, star], id) => {
+  snap.pilots.forEach(([side, sid, connected, outT, kind, nx, ny, nz, star, trim, trimming], id) => {
     const p = ensurePilot(w, id, side), m = w.soldiers[sid]; if (!m) return;
     p.soldier = m; p.connected = !!connected; if (connected) m.pilot = id;
-    m.outT = outT >= 0 ? outT : null;
+    m.outT = outT >= 0 ? outT : null; m.trim = trim; m.trimming = !!trimming;
     if (kind >= 0) { if (!m.contact) m.contact = { n: V3(), kind: 'wall', star: null }; m.contact.kind = KINDS[kind]; m.contact.n.set(nx, ny, nz); m.contact.star = star >= 0 ? w.stars[star] : null; }
   });
   w.pilots.length = snap.pilots.length;

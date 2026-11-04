@@ -40,13 +40,17 @@ docker compose --profile dev up   # the same, in containers
 ```bash
 npm test                                   # sim, arena modes and physics, multiplayer server, MCP: about 10 s
 ./node_modules/.bin/playwright install chromium   # once; the repo's own Playwright (npx may fetch a newer one with a different browser build)
-npm run e2e -- http://localhost:8790/      # 63 browser checks against a running server: every arena mode, the blade, two-browser
+npm run e2e -- http://localhost:8790/      # 65 browser checks against a running server: every arena mode, the blade, two-browser
                                            # multiplayer, a phone in both orientations, offline play (CHROME=<path> to use another browser)
 (cd desktop && npm ci && npm run app) && xvfb-run -a node tools/desktop-check.cjs   # the desktop app launches and plays
 npm run sim -- 10 1                        # balance: every drill x four commander strategies x seeds, all AI
 ```
 
 CI runs all of it on every push. A tag `v*` builds installers for Windows, macOS and Linux, installs and launches each one on its own OS (Windows: a silent install, a check for the desktop shortcut, then launching the installed game), pushes the server image, and creates the release. A tag with a hyphen (`v0.5.0-rc.1`) makes a pre-release.
+
+## Rooms
+
+`MAPS` and `DEFAULT_MAP` in `src/sim/constants.js` list the rooms; changing `DEFAULT_MAP` is all it takes to change what a new player gets. A map is orthogonal to the battle: `createWorld({ battle, map })`, `?map=sphere` in the address, a room's `config.map` online. The sphere's star fields are `sphereLayout` in `src/sim/battles.js`, its collision is the `*Sphere` and `octa` functions in `physics.js`, and everything it draws is `src/client/sphere.js`, built from code with no image assets. `MAP=sphere npm run sim` balances it.
 
 ## Server settings
 
