@@ -63,7 +63,7 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
   await shot(page, '02-charging');
   await page.keyboard.up('Space'); await B(page, () => __battleroom.step(3));
   const v = await B(page, () => +__battleroom.player.vel.length().toFixed(2));
-  check('releasing a full charge pushes at 12 m/s', v > 11.5 && v < 12.5, v);
+  check('releasing a full charge pushes at 15 m/s', v > 14.5 && v < 15.5, v);
   // momentum: drifting keeps velocity
   const drift = await B(page, () => { const b = __battleroom, s = b.player; b.step(10); const a = s.vel.clone(); b.step(20); return s.contact ? 'contact' : +s.vel.distanceTo(a).toFixed(6); });
   check('drift conserves velocity', drift === 0 || drift === 'contact', drift);
@@ -200,12 +200,13 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
         case 1: case 4: b.pushDown(); await new Promise(r => setTimeout(r, i === 4 ? 800 : 10)); b.step(1); b.pushUp(); break;
         case 2: { const st = w().stars[1]; s().pos.set(st.c.x, st.c.y, st.max.z + 1.1); s().vel.set(0, 0, 0); b.keys.add('ShiftLeft'); b.step(5); b.keys.delete('ShiftLeft'); break; }
         case 3: b.keys.add('KeyD'); b.step(120); b.keys.delete('KeyD'); break;
-        case 5: b.setDown(); break;
-        case 6: b.toggleTuck(true); break;
-        case 7: for (const d of w().armies[1].soldiers) { d.fr = { head: true, torso: true, arms: true, legs: true }; d.full = true; } break;
-        case 8: b.selfFreezeLegs(); break;
-        case 9: b.orderFromPlayer('hold'); break;
-        case 10: s().pos.set(0, 0, -62); s().vel.set(0, 0, -1); break;
+        case 5: s().pos.set(0, 20, 0); s().vel.set(0, 0, 2); s().contact = null; s().grab = false; b.keys.add('KeyW'); b.step(40); b.keys.delete('KeyW'); break;
+        case 6: b.setDown(); break;
+        case 7: b.toggleTuck(true); break;
+        case 8: for (const d of w().armies[1].soldiers) { d.fr = { head: true, torso: true, arms: true, legs: true }; d.full = true; } break;
+        case 9: b.selfFreezeLegs(); break;
+        case 10: b.orderFromPlayer('hold'); break;
+        case 11: s().pos.set(0, 0, -62); s().vel.set(0, 0, -1); break;
       }
       b.step(40);
     }
@@ -215,6 +216,17 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
   await page.waitForFunction(() => __battleroom.state.mode === 'end', null, { polling: 250, timeout: 60000 }).catch(() => { });
   const trainEnd = await B(page, () => ({ mode: __battleroom.state.mode, verdict: document.getElementById('verdict').textContent }));
   check('training: all steps complete and the course clears', train.done && trainEnd.verdict === 'Cleared', { ...train, ...trainEnd });
+
+  // the sphere: pick it on the title screen; it stands up behind the menu, plays, and trims
+  await B(page, () => __battleroom.toTitle()); await wait(300); await page.click('#mapPick button[data-v="sphere"]');
+  const sph = await B(page, () => { const b = __battleroom, w0 = b.world.map; b.startBattle(0); b.skipIntro(); b.setManual(true); const s = b.player; b.step(2); const onHub = !!s.contact, o = s.pos.clone();
+    b.pushDown(); b.step(1); b.pushUp(); b.step(20); const v0 = s.vel.clone(); b.keys.add('KeyD'); b.step(30); b.keys.delete('KeyD'); const trim = document.getElementById('trimV').textContent;
+    return { w0, map: b.world.map, octa: b.world.stars.every(st => st.s > 0), onHub, flew: s.pos.distanceTo(o), steered: s.vel.distanceTo(v0), trim }; });
+  await frames(page);
+  check('the sphere: chosen on the title, stars are octahedra, you start on a hub, a push flies and WASD steers', sph.w0 === 'sphere' && sph.map === 'sphere' && sph.octa && sph.onHub && sph.flew > 2 && sph.steered > 1.5, sph);
+  await shot(page, '02-sphere');
+  await B(page, () => { const b = __battleroom; b.setManual(false); b.toTitle(); }); await wait(300); await page.click('#mapPick button[data-v="steel"]');
+  check('the cube comes back when picked', await B(page, () => __battleroom.world.map === 'steel'));
 
   // narrow screens
   await page.setViewportSize({ width: 400, height: 800 }); await B(page, () => __battleroom.toTitle()); await wait(800);

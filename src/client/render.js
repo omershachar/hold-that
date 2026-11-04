@@ -6,10 +6,12 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { L, H, R, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry } from '../sim/constants.js';
 import { nearestSurface } from '../sim/physics.js';
 import { SET } from './settings.js';
 import { dlog } from './diag.js';
+import { buildSphereRoom, starGeometry, starMaterial, orbDarkMaps, orbLitMap } from './sphere.js';
 
 const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 
@@ -27,7 +29,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure
 export const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0b0d10);
 export const camera = new THREE.PerspectiveCamera(SET.fov, 1, 0.08, 600);
 scene.add(camera);
-scene.add(new THREE.AmbientLight(0x8e9aa6, 1.0));
+const ambient = new THREE.AmbientLight(0x8e9aa6, 1.0); scene.add(ambient);
 const sun = new THREE.DirectionalLight(0xf4f8ff, 2.4); sun.position.set(30, 80, 20); scene.add(sun);
 const sun2 = new THREE.DirectionalLight(0xdfe8f2, 1.3); sun2.position.set(-50, -30, 60); scene.add(sun2);
 const hemi = new THREE.HemisphereLight(0xb6c3cf, 0x2a3138, 0.6); scene.add(hemi);
@@ -79,11 +81,12 @@ function starTextures() {
 const [wallTex, wallEmis] = wallTextures(); wallTex.wrapS = wallTex.wrapT = wallEmis.wrapS = wallEmis.wrapT = THREE.RepeatWrapping; wallTex.repeat.set(2, 2); wallEmis.repeat.set(2, 2);
 const [starTex, starEmis] = starTextures();
 const roomMat = new THREE.MeshStandardMaterial({ map: wallTex, emissiveMap: wallEmis, emissive: 0xffffff, emissiveIntensity: 1.0, roughness: 0.8, metalness: 0.25, side: THREE.BackSide, color: 0xc9d0d6 });
-const room = new THREE.Mesh(new THREE.BoxGeometry(L, L, L), roomMat); scene.add(room);
+const steelRoom = new THREE.Group(); scene.add(steelRoom); // everything that belongs to the cube, shown or hidden with it
+const room = new THREE.Mesh(new THREE.BoxGeometry(L, L, L), roomMat); steelRoom.add(room);
 // light strips along the twelve edges: harsh institutional lighting (HDR colour so they bloom)
 {
   const stripMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.4, 2.6) });
-  const addStrip = (sx, sy, sz, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), stripMat); m.position.set(x, y, z); scene.add(m); };
+  const addStrip = (sx, sy, sz, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), stripMat); m.position.set(x, y, z); steelRoom.add(m); };
   for (const a of [-1, 1]) for (const b of [-1, 1]) {
     addStrip(L - 4, 0.5, 0.5, 0, a * (H - 0.4), b * (H - 0.4));
     addStrip(0.5, L - 4, 0.5, a * (H - 0.4), 0, b * (H - 0.4));
@@ -110,23 +113,37 @@ function makeGate(z, colorHex, key) {
   endLight.position.set(0, 0, z + dir * (CORRIDOR - 0.1)); g.add(endLight);
   const pl = new THREE.PointLight(colorHex, 60, 34, 1.6); pl.position.set(0, 0, z - dir * 2); g.add(pl);
   const corners = CORNERS.map(([cx, cy]) => { const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.5), new THREE.MeshBasicMaterial({ color: 0x9aa4ac })); m.position.set(cx, cy, z - dir * 0.5); g.add(m); return m; });
-  scene.add(g); gateVisuals[key] = { group: g, corners, color: colorHex, glowMat, endLight, pl };
+  steelRoom.add(g); gateVisuals[key] = { group: g, corners, color: colorHex, glowMat, endLight, pl };
   return g;
 }
 // gates are keyed by the side that enters through them: gate 0 is the +z wall, gate 1 the -z wall
 makeGate(GATE_Z[0], 0x4f9fd8, 0); makeGate(GATE_Z[1], 0xc8431f, 1);
-export function setGateColor(gate, hex) { const gv = gateVisuals[gate]; gv.glowMat.color.setHex(hex).multiplyScalar(2.2); gv.endLight.material.color.setHex(hex).multiplyScalar(2.5); gv.pl.color.setHex(hex); }
+const sphereRoom = buildSphereRoom(scene);
+export function setGateColor(gate, hex) { for (const gv of [gateVisuals[gate], sphereRoom.gates[gate]]) { gv.color = hex; gv.glowMat.color.setHex(hex).multiplyScalar(2.2); gv.endLight.material.color.setHex(hex).multiplyScalar(2.5); gv.pl.color.setHex(hex); } }
 // corners light on the gate being attacked: side s attacks gate 1 - s
-export function setCornerLit(gate, i, on) { gateVisuals[gate].corners[i].material.color.set(on ? new THREE.Color(2.5, 3.2, 3.5) : new THREE.Color(0x9aa4ac)); }
+export function setCornerLit(gate, i, on) { for (const gv of [gateVisuals[gate], sphereRoom.gates[gate]]) gv.corners[i].material.color.set(on ? new THREE.Color(2.5, 3.2, 3.5) : new THREE.Color(0x9aa4ac)); }
+// which room is standing, and how it is lit: the cube is harsh and institutional, the sphere dark with its light in the neon
+const ROOM_LOOK = {
+  steel: { bg: 0x0b0d10, ambient: [0x8e9aa6, 1.0], sun: 2.4, sun2: 1.3, hemi: 0.6, exposure: 1.1, bloom: [0.42, 0.88] },
+  sphere: { bg: 0x010307, ambient: [0x6d8cad, 1.15], sun: 1.7, sun2: 1.0, hemi: 0.5, exposure: 1.08, bloom: [0.34, 0.86] },
+};
+export function setRoom(map, beads = null) {
+  const on = map === 'sphere', k = ROOM_LOOK[on ? 'sphere' : 'steel'];
+  steelRoom.visible = !on; sphereRoom.group.visible = on; sphereRoom.setBeads(on ? beads : null);
+  scene.background.setHex(k.bg); ambient.color.setHex(k.ambient[0]); ambient.intensity = k.ambient[1]; sun.intensity = k.sun; sun2.intensity = k.sun2; hemi.intensity = k.hemi;
+  renderer.toneMappingExposure = k.exposure; bloom.strength = k.bloom[0]; bloom.threshold = k.bloom[1];
+  starMesh.visible = !on; octaMesh.visible = on;
+}
 
 /* stars */
-const MAX_STARS = 24;
+const MAX_STARS = 160;
 const starMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ map: starTex, emissiveMap: starEmis, emissive: 0xffffff, emissiveIntensity: 0.9, roughness: 0.65, metalness: 0.35, color: 0xdde3e8 }), MAX_STARS);
 starMesh.count = 0; scene.add(starMesh);
+const octaMesh = new THREE.InstancedMesh(starGeometry(), starMaterial(), MAX_STARS); octaMesh.count = 0; octaMesh.visible = false; octaMesh.frustumCulled = false; scene.add(octaMesh);
 export function setStars(stars) {
-  const m = new THREE.Matrix4();
-  stars.forEach((s, i) => { m.compose(s.c, new THREE.Quaternion(), s.h.clone().multiplyScalar(2)); starMesh.setMatrixAt(i, m); });
-  starMesh.count = stars.length; starMesh.instanceMatrix.needsUpdate = true;
+  const m = new THREE.Matrix4(), octa = !!(stars[0] && stars[0].s), mesh = octa ? octaMesh : starMesh;
+  stars.forEach((s, i) => { m.compose(s.c, new THREE.Quaternion(), octa ? V3(s.s, s.s, s.s) : s.h.clone().multiplyScalar(2)); mesh.setMatrixAt(i, m); });
+  mesh.count = stars.length; mesh.instanceMatrix.needsUpdate = true;
 }
 
 /* soldiers: instanced body parts, a glowing visor and a frost shell over frozen parts. The arms are rigs (upper arm,
@@ -134,11 +151,17 @@ export function setStars(stars) {
    surface being held or crawled along, swinging the blade, on a carried body or a flag, or clawing (the Drift) */
 const PARTS = {
   head: { size: [0.3, 0.32, 0.32], pos: [0, 0.8, 0], zone: 'head' },
-  visor: { size: [0.26, 0.09, 0.06], pos: [0, 0.82, 0.17], zone: 'head', basic: true },
+  visor: { size: [0.27, 0.15, 0.25], pos: [0, 0.82, 0.07], zone: 'head', basic: true },
   torso: { size: [0.54, 0.62, 0.3], pos: [0, 0.26, 0], zone: 'torso' },
   legL: { size: [0.2, 0.84, 0.26], pos: [-0.13, -0.5, 0], zone: 'legs', tucked: { size: [0.2, 0.32, 0.5], pos: [-0.13, -0.14, 0.36] } },
   legR: { size: [0.2, 0.84, 0.26], pos: [0.13, -0.5, 0], zone: 'legs', tucked: { size: [0.2, 0.32, 0.5], pos: [0.13, -0.14, 0.36] } },
+  bootL: { size: [0.21, 0.24, 0.31], pos: [-0.13, -0.86, 0.03], zone: 'legs', boot: true, tucked: { size: [0.21, 0.18, 0.28], pos: [-0.13, -0.1, 0.62] } },
+  bootR: { size: [0.21, 0.24, 0.31], pos: [0.13, -0.86, 0.03], zone: 'legs', boot: true, tucked: { size: [0.21, 0.18, 0.28], pos: [0.13, -0.1, 0.62] } },
 };
+// rounded bodies: every part is a unit shape, stretched to its size
+const GEO = { ball: new THREE.SphereGeometry(0.5, 10, 8), limb: new THREE.CapsuleGeometry(0.38, 0.24, 2, 8), box: new RoundedBoxGeometry(1, 1, 1, 2, 0.2) };
+const PART_GEO = { head: GEO.ball, visor: GEO.ball, torso: GEO.box, legL: GEO.limb, legR: GEO.limb, bootL: GEO.box, bootR: GEO.box };
+const SUIT_SLATE = new THREE.Color(0x5a6a7c), SUIT_DARK = new THREE.Color(0x10151a);
 const RIG = ['upperL', 'upperR', 'foreL', 'foreR', 'handL', 'handR'];
 const ARM = { shoulder: 0.33, shoulderY: 0.47, upper: 0.31, fore: 0.3 };
 export const partMeshes = {};
@@ -150,11 +173,11 @@ const ICE_EDGE = new THREE.Color(1.1, 2.4, 3.0);
 const edgeMat = new THREE.MeshBasicMaterial({ color: ICE_EDGE, transparent: true, opacity: 0.92 });
 const hiltMat = new THREE.MeshStandardMaterial({ color: 0x2b3d48, roughness: 0.3, metalness: 0.8 });
 const instanced = (mat, n, geo = new THREE.BoxGeometry(1, 1, 1)) => { const im = new THREE.InstancedMesh(geo, mat, n); im.count = 0; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; scene.add(im); return im; };
-for (const k in PARTS) partMeshes[k] = instanced(PARTS[k].basic ? visorMat : soldierMat, MAX_SOLDIERS);
-for (const k of RIG) partMeshes[k] = instanced(k.startsWith('hand') ? gloveMat : soldierMat, MAX_SOLDIERS);
+for (const k in PARTS) partMeshes[k] = instanced(PARTS[k].basic ? visorMat : soldierMat, MAX_SOLDIERS, PART_GEO[k]);
+for (const k of RIG) partMeshes[k] = instanced(k.startsWith('hand') ? gloveMat : soldierMat, MAX_SOLDIERS, k.startsWith('hand') ? GEO.box : GEO.limb);
 partMeshes.gun = instanced(gunMat, MAX_SOLDIERS);
 partMeshes.edge = instanced(edgeMat, MAX_SOLDIERS); partMeshes.hilt = instanced(hiltMat, MAX_SOLDIERS);
-export const frostMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 1.5, 1.8), transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }), MAX_SOLDIERS * 12);
+export const frostMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.62, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 1.5, 1.8), transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }), MAX_SOLDIERS * 14);
 frostMesh.count = 0; frostMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); frostMesh.frustumCulled = false; scene.add(frostMesh);
 export const FROZEN_COLOR = new THREE.Color(0xd2f3fb);
 
@@ -205,7 +228,8 @@ export function updateFx(dt) {
   updateParticles(dt);
   // gate rims breathe
   const pulse = 1.9 + Math.sin(performance.now() / 600) * 0.4;
-  for (const k in gateVisuals) { const gv = gateVisuals[k]; gv.glowMat.color.setHex(gv.color).multiplyScalar(pulse); }
+  for (const k in gateVisuals) { for (const gv of [gateVisuals[k], sphereRoom.gates[k]]) gv.glowMat.color.setHex(gv.color).multiplyScalar(pulse); }
+  sphereRoom.update(performance.now() / 1000);
 }
 
 /* player view model: gun and knees */
@@ -274,9 +298,16 @@ knees[0].position.set(-0.17, -0.5, -0.72); knees[1].position.set(0.17, -0.5, -0.
 const beaconMesh = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.16), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false }), MAX_SOLDIERS);
 beaconMesh.count = 0; beaconMesh.frustumCulled = false; beaconMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(beaconMesh);
 
+/* training targets: dark orbs with red seams, lit electric blue by a hit. In the sim they are soldiers (see s.orb) */
+const MAX_ORBS = 8, orbGeo = new THREE.SphereGeometry(1, 28, 20), [orbMap, orbGlow] = orbDarkMaps();
+const orbDark = instanced(new THREE.MeshStandardMaterial({ map: orbMap, emissiveMap: orbGlow, emissive: new THREE.Color(2.6, 2.6, 2.6), roughness: 0.3, metalness: 0.8 }), MAX_ORBS, orbGeo);
+const orbLit = instanced(new THREE.MeshBasicMaterial({ map: orbLitMap(), color: new THREE.Color(1.15, 1.75, 3.2) }), MAX_ORBS, orbGeo);
+const _ob = V3(0, 1, 0);
+
 /* soldiers */
 const _c = new THREE.Color(), _bq = new THREE.Quaternion();
 const armyColor = new Map();
+const _suit = new THREE.Color();
 const colorOf = a => { let c = armyColor.get(a.color); if (!c) { c = new THREE.Color(a.color); armyColor.set(a.color, c); } return c; };
 const ZOMBIE_EYES = new THREE.Color(1.9, 2.4, 0.5), Y_AXIS = V3(0, 1, 0);
 
@@ -346,7 +377,7 @@ const ALL = [...Object.keys(PARTS), ...RIG, 'gun', 'edge', 'hilt'];
 // s.rpos / s.rq are where the client draws a soldier this frame: the sim position interpolated between
 // ticks, and the orientation eased toward the sim's (the AI turns in steps, a body should not)
 export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
-  const list = world.soldiers, n = list.length, now = performance.now(); let fi = 0, bi = 0;
+  const list = world.soldiers, n = list.length, now = performance.now(), slate = world.map === 'sphere'; let fi = 0, bi = 0, od = 0, ol = 0;
   for (const k of ALL) partMeshes[k].count = n;
   const spin = now / 700, ease = 1 - Math.exp(-dt * 14);
   const frost = (m) => { if (fi < frostMesh.instanceMatrix.count) { _m4.decompose(_v3, _bq, _s); _s.multiplyScalar(1.14); _m4.compose(_v3, _bq, _s); frostMesh.setMatrixAt(fi++, _m4); } };
@@ -355,14 +386,22 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
     if (!s.rq) s.rq = s.q.clone(); else if (s.pilot != null || s.full || ease >= 1) s.rq.copy(s.q); else s.rq.slerp(s.q, ease);
     const q = s.rq;
     if (s === hide || s.dormant) { for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE); continue; }
-    const col = colorOf(s.army), sc = s.brute ? 1.2 : 1;
+    if (s.orb) { // a target: no body, one sphere that turns
+      for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE);
+      _bq.setFromAxisAngle(_ob, now / 1400 + s.id); _s.setScalar(R); _m4.compose(pos, _bq, _s);
+      if (s.full) orbLit.setMatrixAt(ol++, _m4); else orbDark.setMatrixAt(od++, _m4);
+      continue;
+    }
+    const armyCol = colorOf(s.army), sc = s.brute ? 1.2 : 1;
+    // the sphere's suits are the same slate on both sides, tinted with the army; the visor is what you read a soldier by
+    const col = slate && !s.zombie ? _suit.copy(SUIT_SLATE).lerp(armyCol, 0.2) : armyCol;
     for (const k in PARTS) {
       const base = PARTS[k]; const def = (base.tucked && s.tucked) ? base.tucked : base;
       _v.set(def.pos[0], def.pos[1], def.pos[2]).multiplyScalar(sc).applyQuaternion(q).add(pos); _s.set(def.size[0] * sc, def.size[1] * sc, def.size[2] * sc);
       _m4.compose(_v, q, _s); partMeshes[k].setMatrixAt(i, _m4);
       const frozen = s.fr[base.zone];
-      if (base.basic) partMeshes[k].setColorAt(i, frozen ? _c.set(1.2, 1.8, 2.0) : s.zombie ? ZOMBIE_EYES : _c.copy(col).multiplyScalar(1.9));
-      else partMeshes[k].setColorAt(i, frozen ? FROZEN_COLOR : (k === 'head' ? _c.copy(col).multiplyScalar(0.5) : s.zombie && k === 'torso' ? _c.copy(col).multiplyScalar(s.armor ? 0.45 : 0.7) : col));
+      if (base.basic) partMeshes[k].setColorAt(i, frozen ? _c.set(1.2, 1.8, 2.0) : s.zombie ? ZOMBIE_EYES : _c.copy(armyCol).multiplyScalar(slate ? 2.6 : 1.9));
+      else partMeshes[k].setColorAt(i, frozen ? FROZEN_COLOR : base.boot ? SUIT_DARK : (k === 'head' ? (slate ? SUIT_DARK : _c.copy(col).multiplyScalar(0.5)) : s.zombie && k === 'torso' ? _c.copy(col).multiplyScalar(s.armor ? 0.45 : 0.7) : col));
       if (frozen && !base.basic) frost();
     }
     // the arms
@@ -397,6 +436,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   }
   for (const k of ALL) { partMeshes[k].instanceMatrix.needsUpdate = true; if (partMeshes[k].instanceColor) partMeshes[k].instanceColor.needsUpdate = true; }
   frostMesh.count = fi; frostMesh.instanceMatrix.needsUpdate = true;
+  orbDark.count = od; orbLit.count = ol; orbDark.instanceMatrix.needsUpdate = orbLit.instanceMatrix.needsUpdate = true;
   beaconMesh.count = bi; beaconMesh.instanceMatrix.needsUpdate = true; if (beaconMesh.instanceColor) beaconMesh.instanceColor.needsUpdate = true;
 }
 

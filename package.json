@@ -1,9 +1,9 @@
 {
   "name": "battleroom",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
-  "description": "Zero-gravity team battles in a steel cube: push off walls and stars, freeze the enemy, or take their gate. Single player, multiplayer, and an MCP server so agents can play.",
+  "description": "Zero-gravity team battles: push off walls and stars, freeze the enemy, or take their gate. Single player, multiplayer, and an MCP server so agents can play.",
   "license": "MIT",
   "author": "Omer Shachar",
   "repository": {

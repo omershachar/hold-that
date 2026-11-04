@@ -2,7 +2,7 @@
 // pushing off, body-body collisions that trade momentum (and spin a frozen suit), carrying a frozen body,
 // and the ray queries the flash gun and the AI use.
 import * as THREE from 'three';
-import { H, GATE_HALF, CORRIDOR, R, V3, INERTIA } from './constants.js';
+import { H, GATE_HALF, GATE_R, SPHERE_R, CORRIDOR, R, REACH, V3, INERTIA } from './constants.js';
 import { W, emit } from './ctx.js';
 
 const tmpN = V3(), _v = V3(), _v2 = V3(), _t = V3(), _j = V3(), _r = V3(), _dq = new THREE.Quaternion();
@@ -23,8 +23,56 @@ function tumble(s, dt) {
   s.up.set(0, 1, 0).applyQuaternion(s.q); s.fwd.set(0, 0, 1).applyQuaternion(s.q);
 }
 
+// is a point over the gate opening (in x, y)? Square in the steel room, round in the sphere
+export const overGate = (x, y, margin = 0) => W.map === 'sphere' ? x * x + y * y < (GATE_R - margin) ** 2 : Math.abs(x) < GATE_HALF - margin && Math.abs(y) < GATE_HALF - margin;
+
+/* an octahedral star: |x| + |y| + |z| <= s about its centre. Signed distance from p (negative inside), with the outward
+   normal at the nearest point written to outN. By the regions of the shape's faces and edges; the vertices come with the edges */
+const OCT_K = 1 / Math.sqrt(3);
+function octaDist(p, st, outN) {
+  const rx = p.x - st.c.x, ry = p.y - st.c.y, rz = p.z - st.c.z, s = st.s;
+  const sx = rx < 0 ? -1 : 1, sy = ry < 0 ? -1 : 1, sz = rz < 0 ? -1 : 1;
+  const x = rx * sx, y = ry * sy, z = rz * sz, m = x + y + z - s;
+  let q0, q1, q2, which;
+  if (3 * x < m) { q0 = x; q1 = y; q2 = z; which = 0; } else if (3 * y < m) { q0 = y; q1 = z; q2 = x; which = 1; } else if (3 * z < m) { q0 = z; q1 = x; q2 = y; which = 2; }
+  else { if (outN) outN.set(sx * OCT_K, sy * OCT_K, sz * OCT_K); return m * OCT_K; }
+  const k = Math.max(0, Math.min(s, 0.5 * (q2 - q1 + s))), d0 = q0, d1 = q1 - s + k, d2 = q2 - k, d = Math.sqrt(d0 * d0 + d1 * d1 + d2 * d2);
+  if (outN) {
+    if (d < 1e-9) outN.set(sx * OCT_K, sy * OCT_K, sz * OCT_K);
+    else if (which === 0) outN.set(sx * d0 / d, sy * d1 / d, sz * d2 / d);
+    else if (which === 1) outN.set(sx * d2 / d, sy * d0 / d, sz * d1 / d);
+    else outN.set(sx * d1 / d, sy * d2 / d, sz * d0 / d);
+  }
+  return d;
+}
+// the sphere room's surfaces: glass, the two flat hubs, the round gates and their tunnels, then the stars
+function nearestSurfaceSphere(p, outN, radius) {
+  let best = Infinity, kind = null, star = null;
+  const rho = Math.hypot(p.x, p.y), inOpening = rho < GATE_R, az = Math.abs(p.z), sz = Math.sign(p.z) || 1;
+  if (inOpening && az > H - radius) {
+    const dr = GATE_R - rho, dz = (H + CORRIDOR) - az;
+    if (dr < dz) { best = dr; if (rho > 1e-6) outN.set(-p.x / rho, -p.y / rho, 0); else outN.set(1, 0, 0); } else { best = dz; outN.set(0, 0, -sz); }
+    return { d: best, kind: 'gate', star };
+  }
+  if (inOpening) { // the hub's rim around the hole
+    const dr = GATE_R - rho, dz = H - az, d = Math.hypot(dr, dz);
+    if (d > 1e-6) { best = d; const f = rho > 1e-6 ? -dr / rho : 0; outN.set(p.x * f, p.y * f, -sz * dz).divideScalar(d); kind = 'gate'; }
+  } else if (H - az < best) { best = H - az; outN.set(0, 0, -sz); kind = 'wall'; }
+  const len = p.length(), dg = SPHERE_R - len;
+  if (dg < best) { best = dg; if (len > 1e-6) outN.copy(p).divideScalar(-len); kind = 'wall'; }
+  for (const st of W.stars) {
+    // the distance to a face's plane never exceeds the true distance: a cheap way past most of them
+    if ((Math.abs(p.x - st.c.x) + Math.abs(p.y - st.c.y) + Math.abs(p.z - st.c.z) - st.s) * OCT_K >= best) continue;
+    const d = octaDist(p, st, _oN);
+    if (d < best) { best = d; outN.copy(_oN); kind = 'star'; star = st; }
+  }
+  return { d: best, kind, star };
+}
+const _oN = V3();
+
 // nearest surface to point p (walls incl. gate openings + corridors, and stars). writes the normal to outN
 export function nearestSurface(p, outN, radius) {
+  if (W.map === 'sphere') return nearestSurfaceSphere(p, outN, radius);
   let best = Infinity, kind = null, star = null;
   const inOpening = Math.abs(p.x) < GATE_HALF && Math.abs(p.y) < GATE_HALF;
   const inCorridor = inOpening && Math.abs(p.z) > H - radius;
@@ -87,7 +135,24 @@ function bounce(s, n) {
   }
 }
 
+function hitStarSurface(s) { if (s.crawl && s.contact) { const vn = s.vel.dot(tmpN); if (vn < 0) s.vel.addScaledVector(tmpN, -vn); } else bounce(s, tmpN); }
+function collideSphere(s) {
+  const p = s.pos, rho = Math.hypot(p.x, p.y), az = Math.abs(p.z), sz = Math.sign(p.z) || 1;
+  if (rho < GATE_R - R * 0.5 && az > H - R) { // in (or entering) a gate's tunnel
+    if (rho > GATE_R - R) { const k = (GATE_R - R) / rho; tmpN.set(-p.x / rho, -p.y / rho, 0); p.x *= k; p.y *= k; bounce(s, tmpN); }
+    if (az > H + CORRIDOR - R) { p.z = sz * (H + CORRIDOR - R); tmpN.set(0, 0, -sz); bounce(s, tmpN); }
+  } else {
+    if (az > H - R) { p.z = sz * (H - R); tmpN.set(0, 0, -sz); bounce(s, tmpN); }
+    const len = p.length(); if (len > SPHERE_R - R) { p.multiplyScalar((SPHERE_R - R) / len); tmpN.copy(p).normalize().negate(); bounce(s, tmpN); }
+  }
+  for (const st of W.stars) {
+    if (p.x <= st.min.x - R || p.x >= st.max.x + R || p.y <= st.min.y - R || p.y >= st.max.y + R || p.z <= st.min.z - R || p.z >= st.max.z + R) continue;
+    const d = octaDist(p, st, tmpN); if (d >= R) continue;
+    p.addScaledVector(tmpN, R - d); hitStarSurface(s);
+  }
+}
 function collide(s) {
+  if (W.map === 'sphere') return collideSphere(s);
   const p = s.pos;
   const inOpening = Math.abs(p.x) < GATE_HALF - R * 0.5 && Math.abs(p.y) < GATE_HALF - R * 0.5;
   if (inOpening && Math.abs(p.z) > H - R) { // the soldier's centre is over the opening: it is in (or entering) the corridor
@@ -120,7 +185,7 @@ function collide(s) {
       else { const sg = Math.sign(p.z - st.c.z) || 1; p.z = sg > 0 ? st.max.z + R : st.min.z - R; tmpN.set(0, 0, sg); }
     }
     // a crawling hand slides round the edge; only a body arriving through the air bounces or catches
-    if (s.crawl && s.contact) { const vn = s.vel.dot(tmpN); if (vn < 0) s.vel.addScaledVector(tmpN, -vn); } else bounce(s, tmpN);
+    hitStarSurface(s);
   }
 }
 
@@ -141,7 +206,9 @@ export function physicsStep(dt) {
     // a hand that is holding or crawling keeps hold over an edge: it wraps round a star's corner or onto a gate rim
     // instead of letting go and drifting off into the room at crawl speed
     const holding = (s.grab || s.crawl) && s.contact && !s.full;
-    if (res.d < R + 0.35 || (holding && res.d < R + 1.2)) {
+    // holding grab, a pilot's hand reaches further than the body: a flight that just misses a star can still catch it
+    const reaching = s.pilot != null && s.wantGrab && !s.full && !s.fr.arms && s.pushCd <= 0 && res.d < R + REACH;
+    if (res.d < R + 0.35 || reaching || (holding && res.d < R + 1.2)) {
       if (s.contact) { s.contact.n.copy(tmpN); s.contact.kind = res.kind; s.contact.star = res.star; } else s.contact = { n: tmpN.clone(), kind: res.kind, star: res.star };
       s.contactT += dt;
       // AI arrival: grab the surface the moment it is within reach of the goal (thinking is too slow for this)
@@ -150,7 +217,8 @@ export function physicsStep(dt) {
     } else { s.contact = null; s.contactT = 0; if (s.grab) s.grab = false; }
     if (s.pushCd > 0) s.pushCd -= dt;
     // a grabbed or crawling soldier is glued to the surface it holds
-    if ((s.grab || s.crawl) && s.contact) { const want = R + 0.02; if (res.d > want) s.pos.addScaledVector(tmpN, -(res.d - want)); }
+    // (a long reach pulls you in over a moment instead of snapping)
+    if ((s.grab || s.crawl) && s.contact) { const want = R + 0.02; if (res.d > want) s.pos.addScaledVector(tmpN, -Math.min(res.d - want, s.crawl ? Infinity : Math.max(0.35, 9 * dt))); }
   }
   // body against body: an impulse along the line of centres, weighted by mass (a body holding a surface is
   // anchored and takes it all), plus friction at the contact point, which is what sets a frozen suit tumbling.
@@ -237,8 +305,25 @@ export function pushOffBody(s, other, dir, speed) {
   return true;
 }
 
+// ray vs the sphere room, for a surface pulled in by r: the glass, the hubs, and a gate opening's tunnel behind them
+function rayRoomSphere(o, d, r) {
+  const Rr = SPHERE_R - r, b = o.dot(d), disc = b * b - (o.dot(o) - Rr * Rr); let t = Infinity;
+  if (disc >= 0) { const q = -b + Math.sqrt(disc); if (q > 0) t = q; }
+  if (Math.abs(d.z) > 1e-9) for (const w of [H - r, -(H - r)]) {
+    const tt = (w - o.z) / d.z; if (tt <= 0 || tt >= t) continue;
+    t = overGate(o.x + d.x * tt, o.y + d.y * tt, r) ? tt + CORRIDOR : tt;
+  }
+  // from inside a tunnel: its far end and its round wall (the sphere's glass is behind you there)
+  if (Math.abs(o.z) > H - r && overGate(o.x, o.y, r)) {
+    if (Math.abs(d.z) > 1e-9) { const te = (Math.sign(o.z) * (H + CORRIDOR - r) - o.z) / d.z; if (te > 0 && te < t) t = te; }
+    const a = d.x * d.x + d.y * d.y, bb = o.x * d.x + o.y * d.y, rr = GATE_R - r;
+    if (a > 1e-12 && Math.abs(o.z) > H) { const tw = (-bb + Math.sqrt(Math.max(0, bb * bb - a * (o.x * o.x + o.y * o.y - rr * rr)))) / a; if (tw > 0 && tw < t) t = tw; }
+  }
+  return t;
+}
 // ray vs room (inner walls, gate corridors) and stars: returns nearest t
 export function rayEnv(o, d) {
+  if (W.map === 'sphere') { let t = rayRoomSphere(o, d, 0); for (const s of W.stars) { const th = rayOcta(o, d, s, s.s); if (th >= 0 && th < t) t = th; } return t; }
   let t = Infinity;
   for (let a = 0; a < 3; a++) { const da = d.getComponent(a); if (Math.abs(da) < 1e-9) continue; const oa = o.getComponent(a);
     for (const w of [H, -H]) { const tt = (w - oa) / da; if (tt > 0 && tt < t) {
@@ -250,6 +335,14 @@ export function rayEnv(o, d) {
 // openings stay open), stars grown by r. A swept sphere, so a flight that grazes a star is seen to hit it
 const _grown = { min: V3(), max: V3() };
 export function sweepEnv(o, d, r) {
+  if (W.map === 'sphere') {
+    let t = rayRoomSphere(o, d, r); const g = (r + 0.05) / OCT_K;
+    for (const s of W.stars) {
+      if (Math.abs(o.x - s.c.x) + Math.abs(o.y - s.c.y) + Math.abs(o.z - s.c.z) < s.s + g) continue; // the star you are on: a push leaves it
+      const th = rayOcta(o, d, s, s.s + r / OCT_K); if (th >= 0 && th < t) t = th;
+    }
+    return t;
+  }
   let t = Infinity;
   for (let a = 0; a < 3; a++) { const da = d.getComponent(a); if (Math.abs(da) < 1e-9) continue; const oa = o.getComponent(a);
     for (const w of [H - r, -(H - r)]) { const tt = (w - oa) / da; if (tt > 0 && tt < t) {
@@ -261,11 +354,23 @@ export function sweepEnv(o, d, r) {
   }
   return t;
 }
-export function rayAABB(o, d, s) { let t0 = -Infinity, t1 = Infinity; for (let a = 0; a < 3; a++) { const da = d.getComponent(a), oa = o.getComponent(a), mn = s.min.getComponent(a), mx = s.max.getComponent(a); if (Math.abs(da) < 1e-9) { if (oa < mn || oa > mx) return -1; continue; } let ta = (mn - oa) / da, tb = (mx - oa) / da; if (ta > tb) { const q = ta; ta = tb; tb = q; } t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) return -1; } return t1 > 0 ? Math.max(t0, 0) : -1; }
+// a ray against an octahedron of half-diagonal size, as four slabs: |x +- y +- z| <= size
+function rayOcta(o, d, st, size) {
+  const ox = o.x - st.c.x, oy = o.y - st.c.y, oz = o.z - st.c.z; let t0 = -Infinity, t1 = Infinity;
+  for (let k = 0; k < 4; k++) {
+    const nx = k === 3 ? -1 : 1, ny = k === 2 ? -1 : 1, nz = k === 1 ? -1 : 1;
+    const da = nx * d.x + ny * d.y + nz * d.z, oa = nx * ox + ny * oy + nz * oz;
+    if (Math.abs(da) < 1e-9) { if (Math.abs(oa) > size) return -1; continue; }
+    let ta = (-size - oa) / da, tb = (size - oa) / da; if (ta > tb) { const q = ta; ta = tb; tb = q; }
+    if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) return -1;
+  }
+  return t1 > 0 ? Math.max(t0, 0) : -1;
+}
+export function rayAABB(o, d, s) { if (s.s) return rayOcta(o, d, s, s.s); let t0 = -Infinity, t1 = Infinity; for (let a = 0; a < 3; a++) { const da = d.getComponent(a), oa = o.getComponent(a), mn = s.min.getComponent(a), mx = s.max.getComponent(a); if (Math.abs(da) < 1e-9) { if (oa < mn || oa > mx) return -1; continue; } let ta = (mn - oa) / da, tb = (mx - oa) / da; if (ta > tb) { const q = ta; ta = tb; tb = q; } t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) return -1; } return t1 > 0 ? Math.max(t0, 0) : -1; }
 export function raySphere(o, d, c, r) { _v.subVectors(o, c); const b = _v.dot(d), cc = _v.dot(_v) - r * r; const disc = b * b - cc; if (disc < 0) return -1; const sq = Math.sqrt(disc); let t = -b - sq; if (t < 0) t = -b + sq; return t; }
 
 // line of sight between two points through the star field (bodies do not block sight)
 export function los(a, b) { _v2.subVectors(b, a); const len = _v2.length(); if (len < 1e-6) return true; _v2.divideScalar(len); return rayEnv(a, _v2) > len - 0.5; }
 // first star hit along a ray within maxT, or null
 export function blockingStar(o, dir, maxT) { let best = null, bt = maxT; for (const st of W.stars) { const t = rayAABB(o, dir, st); if (t > 0 && t < bt) { bt = t; best = st; } } return best ? { star: best, t: bt } : null; }
-export function nearestStar(p, filter) { let best = null, bd = Infinity; for (const st of W.stars) { if (filter && !filter(st)) continue; const d = st.c.distanceTo(p) - Math.max(st.h.x, st.h.y, st.h.z); if (d < bd) { bd = d; best = st; } } return best; }
+export function nearestStar(p, filter) { let best = null, bd = Infinity; for (const st of W.cover) { if (filter && !filter(st)) continue; const d = st.c.distanceTo(p) - Math.max(st.h.x, st.h.y, st.h.z); if (d < bd) { bd = d; best = st; } } return best; }

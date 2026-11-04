@@ -1,16 +1,16 @@
 // A seat for an agent: either a battle of its own run in-process (time only moves when the agent acts,
 // so a slow thinker is not punished, but every action costs a human reaction time), or a seat in a
 // room on a multiplayer server, in real time, next to people.
-import { createWorld, setCommand, step, drainEvents, finishTraining, isArena, STEP, GATE_Z, GATE_HALF } from '../sim/index.js';
+import { createWorld, setCommand, step, drainEvents, finishTraining, isArena, bind, overGate, STEP, GATE_Z } from '../sim/index.js';
 import { PROTOCOL, createMirror, applySnapshot, advanceMirror } from '../net/protocol.js';
 import { AgentView, narrate } from './agent.js';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 export class LocalSession {
-  constructor({ battle = 0, diff = 1, seed, reaction = 0.25, side = 0 } = {}) {
+  constructor({ battle = 0, diff = 1, seed, reaction = 0.25, side = 0, map } = {}) {
     const arena = isArena(battle); this.side = arena ? side : 0;
-    this.world = createWorld({ battle, diff, seed, ...(arena ? { seats: [this.side] } : { pilots: 1 }) }); this.pilotId = 0; this.remote = false;
+    this.world = createWorld({ battle, diff, seed, map, ...(arena ? { seats: [this.side] } : { pilots: 1 }) }); this.pilotId = 0; this.remote = false;
     this.view = new AgentView(); this.view.faceRoom(this.side); this.reaction = reaction; this.heard = [];
     drainEvents(this.world);
   }
@@ -25,7 +25,7 @@ export class LocalSession {
     return { elapsed: Math.round(i * STEP * 100) / 100, stopped };
   }
   // training has no enemy to beat: the course ends when you go through the far gate
-  pastFarGate() { const s = this.world.pilots[0].soldier; return s.pos.z < GATE_Z[1] - 0.5 && Math.abs(s.pos.x) < GATE_HALF && Math.abs(s.pos.y) < GATE_HALF; }
+  pastFarGate() { bind(this.world); const s = this.world.pilots[0].soldier; return s.pos.z < GATE_Z[1] - 0.5 && overGate(s.pos.x, s.pos.y); }
   // A decision takes effect a reaction time after the moment it was made, as it does for a person at the
   // controls: until then the body keeps doing what it was doing (the previous held input, no new actions)
   async act() {

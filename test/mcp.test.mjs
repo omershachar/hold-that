@@ -35,7 +35,7 @@ test('an agent sees only what a pilot sees, and acts only through a pilot\'s inp
   const turned = (await call('look', { yaw: 180 })).now; assert.ok(Math.abs(turned.markers.enemy_gate.yaw) > 170);
   await call('look', { yaw: 180 });
   const pushed = await call('push', { power: 1 });
-  assert.ok(pushed.heard.some(h => /pushed off at 12/.test(h)), pushed.heard.join('|')); assert.ok(pushed.now.you.speed > 11);
+  assert.ok(pushed.heard.some(h => /pushed off at 15/.test(h)), pushed.heard.join('|')); assert.ok(pushed.now.you.speed > 14);
   const landed = await call('wait', { seconds: 15, until: 'landing' });
   assert.match(landed.did, /stopped: landed/); assert.equal(landed.now.you.speed, 0);
   const map = await call('tactical_map'); assert.match(map.map, /@/);

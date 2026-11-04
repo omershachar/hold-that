@@ -1,0 +1,152 @@
+// The sphere room: a glass ball wrapped in a geodesic lattice, a flat hub at each pole with the round gate in it,
+// lit rings and red running lights, the station's decks outside the glass, and space behind them. Nothing here
+// collides: the sim's sphere, hubs and tunnels are the room. Everything is built from code, no image assets.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { H, SPHERE_R, HUB_R, GATE_R, GATE_Z, CORRIDOR, CORNERS, mulberry } from '../sim/constants.js';
+
+const canvasTex = (w, h, draw, srgb = true) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+const WHITE = new THREE.Color(1.25, 1.4, 1.55), RED = new THREE.Color(1.7, 0.28, 0.1);
+const Y = new THREE.Vector3(0, 1, 0), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _s = new THREE.Vector3();
+
+// thin boxes from point to point, one draw call
+function struts(pairs, width, material) {
+  const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, pairs.length); m.frustumCulled = false;
+  pairs.forEach(([p, q], i) => { _a.copy(q).sub(p); const len = _a.length(); _q.setFromUnitVectors(Y, _a.divideScalar(len)); _c.addVectors(p, q).multiplyScalar(0.5); _m.compose(_c, _q, _s.set(width, len, width)); m.setMatrixAt(i, _m); });
+  return m;
+}
+// the same small shape at many points, optionally turned to face the room's axis
+function dots(points, geometry, color) {
+  const m = new THREE.InstancedMesh(geometry, new THREE.MeshBasicMaterial({ color }), points.length); m.frustumCulled = false;
+  points.forEach(({ p, q }, i) => { _m.compose(p, q || _q.identity(), _s.set(1, 1, 1)); m.setMatrixAt(i, _m); });
+  return m;
+}
+const tube = (pts, r, closed = false, seg = 96) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, closed), seg, r, 6, closed);
+const circle = (rad, z, n = 64) => Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI * 2; return new THREE.Vector3(Math.cos(a) * rad, Math.sin(a) * rad, z); });
+
+/* the geodesic: every edge of a subdivided icosahedron, cut off at the hubs */
+function lattice() {
+  const pos = new THREE.IcosahedronGeometry(SPHERE_R + 0.7, 12).attributes.position, seen = new Set(), pairs = [];
+  const key = v => `${Math.round(v.x * 20)},${Math.round(v.y * 20)},${Math.round(v.z * 20)}`;
+  for (let i = 0; i < pos.count; i += 3) for (let e = 0; e < 3; e++) {
+    const p = new THREE.Vector3().fromBufferAttribute(pos, i + e), q = new THREE.Vector3().fromBufferAttribute(pos, i + (e + 1) % 3);
+    if (Math.abs(p.z) > H + 0.5 && Math.abs(q.z) > H + 0.5) continue;
+    const ka = key(p), kb = key(q), k = ka < kb ? ka + kb : kb + ka; if (seen.has(k)) continue; seen.add(k); pairs.push([p, q]);
+  }
+  return struts(pairs, 0.14, new THREE.MeshBasicMaterial({ color: 0x1f2932 }));
+}
+
+/* the heavy ribs: meridians from hub to hub, and hoops around the waist, with lamps along them */
+function ribs() {
+  const steel = new THREE.MeshStandardMaterial({ color: 0x55636f, roughness: 0.4, metalness: 0.65 }), geos = [], white = [], red = [], pills = [], g = new THREE.Group();
+  const rib = SPHERE_R + 0.5, a0 = Math.asin(HUB_R / SPHERE_R);
+  const onSphere = (th, ph, r = rib) => new THREE.Vector3(Math.sin(th) * Math.cos(ph), Math.sin(th) * Math.sin(ph), Math.cos(th)).multiplyScalar(r);
+  for (let i = 0; i < 8; i++) { const ph = Math.PI / 8 + i * Math.PI / 4; const pts = []; for (let k = 0; k <= 40; k++) pts.push(onSphere(a0 + (Math.PI - 2 * a0) * k / 40, ph)); geos.push(tube(pts, i % 2 ? 0.34 : 0.62, false, 80)); }
+  for (const z of [0, 26, -26, 46, -46]) {
+    const rad = Math.sqrt(rib * rib - z * z); geos.push(tube(circle(rad, z, 96), z === 0 ? 0.8 : 0.5, true, 192));
+    const n = z === 0 ? 72 : 48; for (let k = 0; k < n; k++) { const a = (k + 0.5) / n * Math.PI * 2, p = new THREE.Vector3(Math.cos(a) * (rad - 0.9), Math.sin(a) * (rad - 0.9), z); white.push({ p, q: new THREE.Quaternion().setFromAxisAngle(_a.set(0, 0, 1), a) }); if (k % 12 === 3) red.push({ p: new THREE.Vector3(Math.cos(a + 0.03) * (rad - 0.8), Math.sin(a + 0.03) * (rad - 0.8), z + 0.55) }); }
+  }
+  // a capsule lamp where a heavy rib meets each of the inner hoops
+  for (const z of [46, -46]) for (let i = 0; i < 8; i += 2) { const ph = Math.PI / 8 + i * Math.PI / 4, rad = Math.sqrt(rib * rib - z * z) - 1; pills.push({ p: new THREE.Vector3(Math.cos(ph) * rad, Math.sin(ph) * rad, z), q: new THREE.Quaternion().setFromAxisAngle(_a.set(0, 0, 1), ph) }); }
+  g.add(new THREE.Mesh(mergeGeometries(geos), steel));
+  g.add(dots(white, new THREE.BoxGeometry(0.14, 0.9, 0.3), WHITE)); g.add(dots(red, new THREE.SphereGeometry(0.16, 6, 4), RED));
+  g.add(dots(pills, new THREE.CapsuleGeometry(0.3, 1.6, 3, 8).rotateZ(Math.PI / 2), WHITE));
+  g.add(dots(pills.map(({ p, q }) => ({ p: p.clone().multiplyScalar(1.012), q })), new THREE.BoxGeometry(3.4, 1.1, 0.7), new THREE.Color(0.9, 0.12, 0.08)));
+  return g;
+}
+
+/* a hub: the flat disc the gate sits in, with panel rings, lamps, the gate's throat and the light at the end of it */
+const hubTex = canvasTex(2048, 2048, (g, S) => {
+  const c = S / 2, R = S / 2, rd = mulberry(9); g.fillStyle = '#10181f'; g.fillRect(0, 0, S, S);
+  for (const [f, col, w] of [[1, '#28333d', 22], [0.88, '#1b242c', 10], [0.72, '#2c3843', 20], [0.56, '#1b242c', 8], [0.42, '#303d48', 26], [0.3, '#171f26', 6]]) { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.arc(c, c, R * f - w, 0, 7); g.stroke(); }
+  g.strokeStyle = 'rgba(70,90,105,0.5)'; g.lineWidth = 3;
+  for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2, r0 = R * (0.3 + (i % 3) * 0.14), r1 = R * 0.98; g.beginPath(); g.moveTo(c + Math.cos(a) * r0, c + Math.sin(a) * r0); g.lineTo(c + Math.cos(a) * r1, c + Math.sin(a) * r1); g.stroke(); }
+  for (let i = 0; i < 200; i++) { const a = rd() * 6.283, r = R * (0.3 + rd() * 0.68); g.fillStyle = `rgba(150,175,195,${0.05 + rd() * 0.1})`; g.fillRect(c + Math.cos(a) * r, c + Math.sin(a) * r, 8 + rd() * 44, 4 + rd() * 10); }
+});
+const throatTex = canvasTex(256, 512, (g, w, h) => { g.fillStyle = '#39454f'; g.fillRect(0, 0, w, h); for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#dfeef8' : '#1a2229'; g.fillRect(0, i * h / 8 + 8, w, h / 8 - 44); } });
+function hub(z, colorHex) {
+  const dir = Math.sign(z), g = new THREE.Group();
+  const disc = new THREE.Mesh(new THREE.RingGeometry(GATE_R, HUB_R + 1.2, 96, 1), new THREE.MeshStandardMaterial({ map: hubTex, roughness: 0.55, metalness: 0.5, color: 0xb4c4d0, side: THREE.DoubleSide }));
+  disc.position.z = z; if (dir < 0) disc.rotation.y = Math.PI; g.add(disc); // z = +H looks along -z: a ring's own face points +z, DoubleSide shows it either way
+  // rails standing off the disc, the rings you see around the door
+  const steel = new THREE.MeshStandardMaterial({ color: 0x6d7c8a, roughness: 0.34, metalness: 0.7 }), rails = [];
+  for (const [r, t, off] of [[HUB_R - 0.6, 0.7, 0.2], [HUB_R * 0.74, 0.5, 0.3], [HUB_R * 0.5, 0.6, 0.3], [GATE_R + 1.3, 0.55, 0.35]]) rails.push(tube(circle(r, z - dir * off, 72), t, true, 144));
+  g.add(new THREE.Mesh(mergeGeometries(rails), steel));
+  const white = [], red = [], rd = mulberry(z > 0 ? 41 : 43);
+  for (const [r, n] of [[HUB_R * 0.87, 40], [HUB_R * 0.62, 28], [GATE_R + 2.9, 16]]) for (let i = 0; i < n; i++) { const a = (i + 0.5) / n * Math.PI * 2; white.push({ p: new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, z - dir * 0.28) }); }
+  for (let i = 0; i < 26; i++) { const a = rd() * 6.283, r = GATE_R + 2 + rd() * (HUB_R - GATE_R - 3); red.push({ p: new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, z - dir * 0.3) }); }
+  g.add(dots(white, new THREE.SphereGeometry(0.13, 8, 6), WHITE)); g.add(dots(red, new THREE.SphereGeometry(0.1, 6, 4), RED));
+  // the gate's own ring: the army's colour, the lit throat behind it, the light at the far end
+  const glowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(colorHex).multiplyScalar(2.2) });
+  g.add(new THREE.Mesh(new THREE.TorusGeometry(GATE_R + 0.1, 0.2, 8, 64).translate(0, 0, z - dir * 0.3), glowMat));
+  const throat = new THREE.Mesh(new THREE.CylinderGeometry(GATE_R, GATE_R, CORRIDOR, 48, 1, true).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ map: throatTex, emissiveMap: throatTex, emissive: 0x8fb4cc, emissiveIntensity: 0.55, roughness: 0.6, side: THREE.BackSide }));
+  throat.position.z = z + dir * CORRIDOR / 2; g.add(throat);
+  const endLight = new THREE.Mesh(new THREE.CircleGeometry(GATE_R, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(colorHex).multiplyScalar(2.5), side: THREE.DoubleSide })); endLight.position.z = z + dir * (CORRIDOR - 0.1); g.add(endLight);
+  const core = new THREE.Mesh(new THREE.CircleGeometry(GATE_R * 0.58, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.3, 1.6, 1.8), side: THREE.DoubleSide })); core.position.z = z + dir * (CORRIDOR - 0.2); g.add(core);
+  const pl = new THREE.PointLight(colorHex, 22, 34, 1.6); pl.position.z = z - dir * 2; g.add(pl);
+  const corners = CORNERS.map(([cx, cy]) => { const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.5), new THREE.MeshBasicMaterial({ color: 0x9aa4ac })); m.position.set(cx, cy, z - dir * 0.5); g.add(m); return m; });
+  return { group: g, corners, color: colorHex, glowMat, endLight, pl };
+}
+
+/* outside the glass: the station's decks crossing behind the room, and space */
+function outside() {
+  const g = new THREE.Group(), rd = mulberry(77), hull = new THREE.MeshBasicMaterial({ color: 0x070b10 }), winPos = [], winCol = [];
+  for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) {
+    const y = [-7, 2, 11][k], d = 12 + k * 3, x0 = 84 + k * 6, x1 = 300;
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 5 + k, d), hull); deck.position.set(sx * (x0 + x1) / 2, y, 0); g.add(deck);
+    for (let i = 0; i < 260; i++) { const warm = rd() < 0.14, f = 0.5 + rd() * 0.9; winPos.push(sx * (x0 + rd() * (x1 - x0)), y + (rd() - 0.5) * (4 + k), (rd() < 0.5 ? -1 : 1) * (d / 2 + 0.1)); winCol.push(warm ? 1.6 * f : 1.1 * f, warm ? 0.7 * f : 1.25 * f, warm ? 0.3 * f : 1.5 * f); }
+  }
+  // and the decks that cross behind the gates: the band of lit windows on the horizon, seen through the lattice
+  for (const sz of [-1, 1]) for (let k = 0; k < 3; k++) {
+    const y = [-8, 1, 10][k], z = sz * (98 + k * 7), deck = new THREE.Mesh(new THREE.BoxGeometry(620, 5 + k, 8), hull); deck.position.set(0, y, z); g.add(deck);
+    for (let i = 0; i < 520; i++) { const warm = rd() < 0.14, f = 0.5 + rd() * 0.9; winPos.push((rd() - 0.5) * 600, y + (rd() - 0.5) * (4 + k), z - sz * 4.1); winCol.push(warm ? 1.6 * f : 1.1 * f, warm ? 0.7 * f : 1.25 * f, warm ? 0.3 * f : 1.5 * f); }
+  }
+  const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(winPos, 3)); wg.setAttribute('color', new THREE.Float32BufferAttribute(winCol, 3));
+  g.add(new THREE.Points(wg, new THREE.PointsMaterial({ size: 1.1, vertexColors: true, sizeAttenuation: true, depthWrite: false })));
+  const sp = [], sc = []; for (let i = 0; i < 1600; i++) { const u = rd() * 2 - 1, a = rd() * 6.283, c = Math.sqrt(1 - u * u), b = 0.2 + rd() * rd() * 0.9; sp.push(c * Math.cos(a) * 520, c * Math.sin(a) * 520, u * 520); sc.push(b * 0.85, b * 0.92, b); }
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sg.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
+  g.add(new THREE.Points(sg, new THREE.PointsMaterial({ size: 1.4, vertexColors: true, sizeAttenuation: false, depthWrite: false })));
+  return g;
+}
+
+/* a star's face: dark panel, and the broken neon triangle that is what you steer by across the room */
+export const STAR_FACE_UV = [[0.5, 0.92], [0.04, 0.08], [0.96, 0.08]];
+function faceTextures() {
+  const S = 512, pts = STAR_FACE_UV.map(([u, v]) => [u * S, (1 - v) * S]), cx = S / 2, cy = (pts[0][1] + pts[1][1] + pts[2][1]) / 3;
+  const inset = k => pts.map(([x, y]) => [cx + (x - cx) * k, cy + (y - cy) * k]);
+  const path = (g, tri, rr) => { g.beginPath(); const m = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], st = m(tri[0], tri[1]); g.moveTo(...st); g.arcTo(...tri[1], ...tri[2], rr); g.arcTo(...tri[2], ...tri[0], rr); g.arcTo(...tri[0], ...tri[1], rr); g.lineTo(...st); };
+  const neon = (g, col) => { g.strokeStyle = col; g.lineCap = 'round'; g.lineWidth = 15; g.setLineDash([S * 0.62, S * 0.035, S * 0.12, S * 0.035]); path(g, inset(0.66), 26); g.stroke(); g.setLineDash([]); };
+  const map = canvasTex(S, S, g => { g.fillStyle = '#26323d'; g.fillRect(0, 0, S, S); g.strokeStyle = '#3d4b58'; g.lineWidth = 3; path(g, inset(0.9), 8); g.stroke(); g.strokeStyle = '#141b21'; g.lineWidth = 5; path(g, inset(0.82), 14); g.stroke(); neon(g, '#dff2ff'); });
+  const glow = canvasTex(S, S, g => { g.fillStyle = '#000'; g.fillRect(0, 0, S, S); neon(g, '#ffffff'); });
+  return [map, glow];
+}
+export function starGeometry() {
+  const geo = new THREE.OctahedronGeometry(1, 0), n = geo.attributes.position.count, uv = new Float32Array(n * 2);
+  for (let i = 0; i < n; i += 3) for (let k = 0; k < 3; k++) { uv[(i + k) * 2] = STAR_FACE_UV[k][0]; uv[(i + k) * 2 + 1] = STAR_FACE_UV[k][1]; }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return geo;
+}
+export function starMaterial() {
+  const [map, glow] = faceTextures();
+  return new THREE.MeshStandardMaterial({ map, emissiveMap: glow, emissive: new THREE.Color(0.86, 1.14, 1.34), emissiveIntensity: 1, roughness: 0.42, metalness: 0.45, color: 0xd6e2ec });
+}
+
+/* training targets: a dark orb with red seams; a hit lights it up electric blue */
+export const orbDarkMaps = () => {
+  const seams = (g, S, col, w) => { g.strokeStyle = col; g.lineWidth = w; const rd = mulberry(13); for (let i = 0; i < 46; i++) { let x = rd() * S, y = rd() * S / 2; const hops = 3 + Math.floor(rd() * 4); g.beginPath(); g.moveTo(x, y); for (let k = 0; k < hops; k++) { x += (rd() - 0.5) * 120; y += (rd() - 0.5) * 70; g.lineTo(x, y); } g.stroke(); } };
+  const map = canvasTex(1024, 512, (g, S, Hh) => { g.fillStyle = '#0a0d11'; g.fillRect(0, 0, S, Hh); g.strokeStyle = '#2b3640'; g.lineWidth = 4; for (let i = 1; i < 8; i++) { g.beginPath(); g.moveTo(i * S / 8, 0); g.lineTo(i * S / 8, Hh); g.stroke(); } for (let j = 1; j < 4; j++) { g.beginPath(); g.moveTo(0, j * Hh / 4); g.lineTo(S, j * Hh / 4); g.stroke(); } });
+  const glow = canvasTex(1024, 512, (g, S, Hh) => { g.fillStyle = '#000'; g.fillRect(0, 0, S, Hh); seams(g, S, '#ff3b1e', 5); });
+  return [map, glow];
+};
+export const orbLitMap = () => canvasTex(1024, 512, (g, S, Hh) => { const rd = mulberry(31); g.fillStyle = '#123f8c'; g.fillRect(0, 0, S, Hh); for (let i = 0; i < 900; i++) { const v = rd(); g.fillStyle = v > 0.7 ? '#ffffff' : v > 0.35 ? '#9fe6ff' : '#3a8dff'; g.save(); g.translate(rd() * S, rd() * Hh); g.rotate(rd() * 3.14); g.fillRect(0, 0, 8 + rd() * 44, 3 + rd() * 8); g.restore(); } });
+
+export function buildSphereRoom(scene) {
+  const group = new THREE.Group(); group.visible = false; scene.add(group);
+  group.add(lattice(), ribs(), outside());
+  const gates = [hub(GATE_Z[0], 0x4f9fd8), hub(GATE_Z[1], 0xc8431f)]; for (const g of gates) group.add(g.group);
+  // a cluster of loose beads hanging in the air in training
+  const beads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.11, 10, 8), new THREE.MeshStandardMaterial({ color: 0xbcd4e4, roughness: 0.12, metalness: 0.95 }), 22); beads.frustumCulled = false; beads.visible = false; group.add(beads);
+  const rd = mulberry(5), seeds = Array.from({ length: 22 }, () => [(rd() - 0.5) * 7, (rd() - 0.5) * 5, (rd() - 0.5) * 5, rd() * 6.28]), at = new THREE.Vector3();
+  const setBeads = c => { beads.visible = !!c; if (c) at.copy(c); };
+  const update = t => { if (!beads.visible) return; seeds.forEach(([x, y, z, ph], i) => { _m.makeTranslation(at.x + x + Math.sin(t * 0.13 + ph) * 0.5, at.y + y + Math.cos(t * 0.11 + ph) * 0.5, at.z + z + Math.sin(t * 0.09 + ph * 2) * 0.4); beads.setMatrixAt(i, _m); }); beads.instanceMatrix.needsUpdate = true; };
+  return { group, gates, setBeads, update };
+}

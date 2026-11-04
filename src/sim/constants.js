@@ -1,14 +1,24 @@
 // Room geometry and tuning shared by the sim, the client and the server. No DOM, no renderer.
 import * as THREE from 'three';
 
-export const L = 120, H = L / 2;          // room is a 120 m cube; gates on the z walls
+const H_ = 60;
+export const L = H_ * 2, H = H_;          // room is a 120 m cube; gates on the z walls
 export const GATE_HALF = 4;               // gate opening is 8 m square
 export const CORRIDOR = 7;                // tunnel depth behind each gate
+// the rooms: 'steel' is the 120 m cube; 'sphere' is a glass ball with a flat hub at each pole, gates in the hubs, the same 120 m gate to gate
+export const MAPS = { steel: 'Steel Cube', sphere: 'The Sphere' };
+export const DEFAULT_MAP = 'steel';
+export const SPHERE_R = 66, HUB_R = Math.sqrt(SPHERE_R * SPHERE_R - H_ * H_);
+export const GATE_R = GATE_HALF * Math.SQRT2; // a sphere's gate is round, with the four corners on its rim
 export const R = 1.05;                    // soldier body radius for collision and hit tests
 export const AI_PUSH = 7;
-export const PUSH_MIN = 6, PUSH_MAX = 12; // a tapped push vs a fully charged one (m/s)
-export const CHARGE_TIME = 0.7;           // seconds of holding to reach a full push
-export const CRAWL = 3.2;
+export const PUSH_MIN = 7, PUSH_MAX = 15; // a tapped push vs a fully charged one (m/s)
+export const CHARGE_TIME = 0.5;           // seconds of holding to reach a full push
+export const CRAWL = 3.2;                 // the AI's hands
+export const PILOT_CRAWL = 4.6;           // a pilot's hands
+export const REACH = 1.0;                 // holding grab, a hand catches a surface this far past the body
+// suit trim: small cold-gas jets for correcting a flight. A fixed delta-v per flight, refilled by touching anything
+export const TRIM = { acc: 6, budget: 5 };
 export const FIRE_CD = 0.22;
 export const EYE = 0.62;                  // eye height above the body centre, along the body's up
 export const MAX_SOLDIERS = 120;

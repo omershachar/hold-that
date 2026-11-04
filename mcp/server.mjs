@@ -16,15 +16,15 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 import { LocalSession, RemoteSession } from '../src/agent/session.js';
 import { observe, asciiMap, label, aimPoint } from '../src/agent/agent.js';
-import { rayAABB, bind, canTakeover, isActive, EYE, GATE_Z, TAKEOVER_DELAY, enemyGateZ, V3 } from '../src/sim/index.js';
+import { rayAABB, bind, canTakeover, isActive, EYE, GATE_Z, TAKEOVER_DELAY, CHARGE_TIME, enemyGateZ, V3 } from '../src/sim/index.js';
 
 const PKG = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
-const INSTRUCTIONS = `You are a soldier in the Battle Room: a 120 m zero-gravity steel cube. Two armies of forty in flash suits, five toons of eight each. You lead toon 1 of Kestrel Army (or a toon of Condor in versus) and the AI flies everyone nobody pilots.
+const INSTRUCTIONS = `You are a soldier in the Battle Room: 120 m of zero gravity, gate to gate (a steel cube, or with map: sphere a glass ball). Two armies of forty in flash suits, five toons of eight each. You lead toon 1 of Kestrel Army (or a toon of Condor in versus) and the AI flies everyone nobody pilots.
 
 How the room works
-- There is no gravity and no thrust. Your velocity only changes when you push off something: a wall, a star (the grey cubes), the gate frame, or another soldier (half speed each, momentum is shared). Between pushes you drift in a straight line. A push goes where you look.
-- push(power): 0 is a tap (6 m/s), 1 a full charge (12 m/s). observe() shows push_now: where a tap and a full charge would land and how long they take. Look first, then push.
+- There is no gravity. You move by pushing off something: a wall, a star (grey cubes, or lit octahedra in the sphere), the gate frame, or another soldier (half speed each, momentum is shared). Between pushes you drift in a straight line, apart from the suit's trim jets: crawl() while in the air fires them along your look (forward) or across it (right), about 6 m/s per second, 5 m/s in total until you next touch something. A push goes where you look.
+- push(power): 0 is a tap (7 m/s), 1 a full charge (15 m/s). observe() shows push_now: where a tap and a full charge would land and how long they take. Look first, then push.
 - Arriving at a surface you catch it (auto_catch on). With auto_catch off you only catch while hold is on or when arriving slowly; fast arrivals ricochet.
 - crawl(forward, right, seconds) moves hand over hand along the surface you are on. Forward is where you look, projected onto the surface.
 - Your gun spreads a little (crosshair.spread_deg): more while you fly fast, least when braced (holding a surface or on frozen legs).
@@ -70,9 +70,10 @@ export function buildServer() {
     side: z.number().int().min(0).max(1).default(0).describe('arena modes: which team you play'),
     seed: z.number().int().optional().describe('same seed, same battle: for reproducible runs'),
     reaction_time: z.number().min(0).max(2).default(0.25).describe('seconds of battle time each action costs'),
-  }, async ({ battle, difficulty, seed, reaction_time, side }) => {
+    map: z.enum(['steel', 'sphere']).optional().describe('the room: the steel cube, or the glass sphere with octahedral stars'),
+  }, async ({ battle, difficulty, seed, reaction_time, side, map }) => {
     if (S) S.close();
-    S = new LocalSession({ battle: BATTLES[battle], diff: DIFFS[difficulty], seed, reaction: reaction_time, side });
+    S = new LocalSession({ battle: BATTLES[battle], diff: DIFFS[difficulty], seed, reaction: reaction_time, side, map });
     return { did: `battle started: ${S.world.def.name}`, briefing: S.world.def.text || 'Training: learn to move. Go through the far gate to finish.', tip: S.world.def.tip || null };
   });
 
@@ -107,10 +108,10 @@ export function buildServer() {
     S.view.lookAt(eye(), p); S.view.look(aimError(), aimError()); await S.act(); return { did: `facing ${target} (a quick turn is not pixel-perfect: check the crosshair, nudge with look)` };
   });
 
-  tool('push', 'Push off where you look: off the surface you touch, or off a soldier within reach. power 0 = tap (6 m/s) to 1 = full charge (12 m/s). A full charge takes 0.7 s of coiling, like holding Space.', {
+  tool('push', 'Push off where you look: off the surface you touch, or off a soldier within reach. power 0 = tap (7 m/s) to 1 = full charge (15 m/s). A full charge takes 0.5 s of coiling, like holding Space.', {
     power: z.number().min(0).max(1).default(0.5),
   }, async ({ power }) => {
-    need(); if (power > 0.05 && !S.remote) await S.advance(0.7 * power); // coiling takes time; the world does not wait for it
+    need(); if (power > 0.05 && !S.remote) await S.advance(CHARGE_TIME * power); // coiling takes time; the world does not wait for it
     S.view.edges.push = { dir: S.view.aim(V3()).toArray(), power }; await S.act(); return { did: `pushed at power ${power}` };
   });
 
@@ -125,11 +126,11 @@ export function buildServer() {
     need(); S.view.edges.throw = true; await S.act(); return { did: 'threw' };
   });
 
-  tool('crawl', 'Move hand over hand along the surface you are touching for some seconds (about 3 m/s). forward/right from -1 to 1. Facing the surface square on, forward climbs toward your head.', {
+  tool('crawl', 'Move hand over hand along the surface you are touching for some seconds (about 4.6 m/s), or, in the air, fire the trim jets. forward/right from -1 to 1. Facing the surface square on, forward climbs toward your head.', {
     forward: z.number().min(-1).max(1).default(1), right: z.number().min(-1).max(1).default(0), seconds: z.number().min(0.1).max(10).default(1),
   }, async ({ forward, right, seconds }) => {
-    need(); if (!me().contact) throw new Error('You are not touching anything to crawl on.');
-    S.view.move = [right, forward]; const r = await S.advance(seconds); S.view.move = [0, 0]; await S.act(); return { did: `crawled for ${r.elapsed} s` };
+    need(); const air = !me().contact;
+    S.view.move = [right, forward]; const r = await S.advance(seconds); S.view.move = [0, 0]; await S.act(); return { did: `${air ? 'trimmed' : 'crawled'} for ${r.elapsed} s` };
   });
 
   tool('hold', 'Hold on to the surface you touch (or let go). With auto_catch off, keep it on while you arrive to catch instead of bouncing.', { on: z.boolean().default(true) }, async ({ on }) => { need(); S.view.grab = on; await S.act(); return { did: on ? 'holding' : 'let go' }; });

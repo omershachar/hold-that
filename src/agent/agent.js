@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import {
   emptyCommand, bind, los, sweepEnv, pilotSpread, nearestSurface, pushDir, pushSource, probe, zoneOf, isActive, countActive, canTakeover, takeoverCandidates, outcome, enemyGateZ,
-  ORDER_NAMES, GATE_Z, H, L, R, EYE, PUSH_MIN, PUSH_MAX, TUNE, V3, battleDef,
+  ORDER_NAMES, GATE_Z, H, SPHERE_R, R, EYE, PUSH_MIN, PUSH_MAX, TUNE, V3, battleDef,
 } from '../sim/index.js';
 
 const X = V3(1, 0, 0), Y = V3(0, 1, 0), Z = V3(0, 0, 1);
@@ -181,11 +181,12 @@ export function narrate(w, pilotId, events) {
 // soldier that is not frozen: the tactical map is a sensor the suits have, not a guess
 export function asciiMap(w, pilotId, size = 31) {
   bind(w); const p = w.pilots[pilotId], side = p.side, flip = side === 1 ? -1 : 1, grid = Array.from({ length: size }, () => Array(size).fill('·'));
-  const cell = (x, z) => [Math.max(0, Math.min(size - 1, Math.floor((x * flip + H) / L * size))), Math.max(0, Math.min(size - 1, Math.floor((z * flip + H) / L * size)))];
+  const half = w.map === 'sphere' ? SPHERE_R : H; // the sphere bulges past its gates at the waist
+  const cell = (x, z) => [Math.max(0, Math.min(size - 1, Math.floor((x * flip + half) / (half * 2) * size))), Math.max(0, Math.min(size - 1, Math.floor((z * flip + half) / (half * 2) * size)))];
   for (const st of w.stars) for (let x = st.min.x; x <= st.max.x; x += 2) for (let z = st.min.z; z <= st.max.z; z += 2) { const [i, j] = cell(x, z); grid[j][i] = '#'; }
   for (const m of w.soldiers) { if (m.full || m === p.soldier) continue; const [i, j] = cell(m.pos.x, m.pos.z); grid[j][i] = m.army.side === side ? 'o' : 'x'; }
   { const [i, j] = cell(p.soldier.pos.x, p.soldier.pos.z); grid[j][i] = '@'; } // you, on top of whatever shares your cell
   const top = grid[0], bottom = grid[size - 1], mid = Math.floor(size / 2);
   top[mid] = 'E'; bottom[mid] = 'G';
-  return [`enemy gate (E) at the top, your gate (G) at the bottom. @ you, o yours, x enemy, # star. ${L} m across`, ...grid.map(r => r.join(''))].join('\n');
+  return [`enemy gate (E) at the top, your gate (G) at the bottom. @ you, o yours, x enemy, # star. ${half * 2} m across`, ...grid.map(r => r.join(''))].join('\n');
 }

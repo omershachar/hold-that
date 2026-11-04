@@ -91,6 +91,11 @@ function seek(s, goal, arrive = 2.4) {
 export function coverPointForStar(star, fromZ, slotIdx) {
   // a point on the face of the star that faces away from the threat (threat is at fromZ side)
   const sign = fromZ < star.c.z ? 1 : -1;
+  if (star.s) { // an octahedron: on the sloped faces of its back, a body's radius off them
+    const col = slotIdx % 4, row = Math.floor(slotIdx / 4), reach = star.s * 0.34;
+    const ox = ((col / 3) * 2 - 1) * reach, oy = ((row % 2) * 2 - 1) * reach * 0.8;
+    return V3(star.c.x + ox, star.c.y + oy, star.c.z + sign * (star.s - Math.abs(ox) - Math.abs(oy) + (R + 0.05) * Math.sqrt(3)));
+  }
   const spread = Math.max(star.h.x - R, 0.2), spreadY = Math.max(star.h.y - R, 0.2);
   const col = slotIdx % 4, row = Math.floor(slotIdx / 4);
   const x = star.c.x + ((col / 3) * 2 - 1) * spread, y = star.c.y + ((row % 2) * 2 - 1) * spreadY * 0.6;
@@ -103,8 +108,8 @@ export function initOrders(army) {
   army.orders = [];
   const ownZ = GATE_Z[army.side];
   // opening posture: each toon takes a star on our half for cover, nearest our gate first
-  const sorted = W.stars.filter(st => st.c.z * Math.sign(ownZ) > -10).sort((a, b) => Math.abs(a.c.z - ownZ) - Math.abs(b.c.z - ownZ));
-  for (let t = 0; t < 5; t++) army.orders.push({ kind: 'hold', star: sorted[t % Math.max(sorted.length, 1)] || W.stars[0], stars: null, roles: null, t: 0 });
+  const sorted = W.cover.filter(st => st.c.z * Math.sign(ownZ) > -10).sort((a, b) => Math.abs(a.c.z - ownZ) - Math.abs(b.c.z - ownZ));
+  for (let t = 0; t < 5; t++) army.orders.push({ kind: 'hold', star: sorted[t % Math.max(sorted.length, 1)] || W.cover[0], stars: null, roles: null, t: 0 });
 }
 // `which` is a toon index or 'all'; `star` is the aimed star (for hold) or null; `by` the pilot giving it.
 // "Follow me" follows whoever gave the order, so two players on one army can each lead their own toons
@@ -114,8 +119,8 @@ export function giveOrder(army, which, kind, star, by = null) {
   const toons = which === 'all' ? [0, 1, 2, 3, 4] : [which];
   for (const t of toons) {
     const o = army.orders[t]; o.kind = kind; o.t = W.time; o.by = by ? by.id : null;
-    if (kind === 'hold') o.star = star || nearestStar(from);
-    if (kind === 'spread') o.stars = W.stars.slice().sort((a, b) => a.c.distanceTo(from) - b.c.distanceTo(from)).slice(0, 8);
+    if (kind === 'hold') o.star = star && !star.minor ? star : nearestStar(star ? star.c : from); // a handhold is no place for a toon: the nearest real star
+    if (kind === 'spread') o.stars = W.cover.slice().sort((a, b) => a.c.distanceTo(from) - b.c.distanceTo(from)).slice(0, 8);
     if (kind === 'gate') o.roles = null;
   }
   log(`${which === 'all' ? 'All toons' : 'Toon ' + (which + 1)}: ${ORDER_NAMES[kind].toLowerCase()}`, 'ours', army.side);
@@ -149,7 +154,7 @@ function toonGoal(s) {
   if (a.mopUp) return mopUpGoal(s);
   s.tucked = true;
   if (o.kind === 'spread' && o.stars && o.stars.length) return { goal: coverPointForStar(o.stars[(s.idx + s.toon) % o.stars.length], egz, s.idx * 2), arrive: 2.2 };
-  return { goal: coverPointForStar(o.star || W.stars[0], egz, s.idx), arrive: 2.2 };
+  return { goal: coverPointForStar(o.star || W.cover[0], egz, s.idx), arrive: 2.2 };
 }
 
 // mop-up: few enemies left and nothing frozen for a while. Toons go hunting from star to star toward the nearest drifter
@@ -201,10 +206,10 @@ export function commanderStep(a, dt) {
         // hop from star to star toward where the enemy was last seen, or toward their gate
         const aim = stale ? V3(0, 0, foeZ) : c.intel;
         const cur = T.star;
-        const candidates = W.stars.filter(st => st !== cur && ((cur ? (st.c.z - cur.c.z) * f > 6 : true) || st.c.distanceTo(aim) < 30)).sort((x, y) => x.c.distanceTo(aim) - y.c.distanceTo(aim));
+        const candidates = W.cover.filter(st => st !== cur && ((cur ? (st.c.z - cur.c.z) * f > 6 : true) || st.c.distanceTo(aim) < 30)).sort((x, y) => x.c.distanceTo(aim) - y.c.distanceTo(aim));
         starTarget = candidates[t % Math.min(3, Math.max(candidates.length, 1))] || nearestStar(aim); // toons spread over the three nearest stars
         if (a.doctrine === 'line' && stale) { // a line army crosses to a mid-room star, then pushes straight at the enemy gate
-          const mid = W.stars.filter(st => st.c.z * f > -25 && st.c.z * f < 30).sort((x, y) => x.c.z * f - y.c.z * f);
+          const mid = W.cover.filter(st => st.c.z * f > -25 && st.c.z * f < 30).sort((x, y) => x.c.z * f - y.c.z * f);
           starTarget = (cur && cur.c.z * f > -25) ? null : (mid[t % Math.max(mid.length, 1)] || null);
         }
       }
@@ -226,6 +231,8 @@ function aiArmyGoal(s) {
 }
 
 /* ---- arena bots and the Drift ---- */
+// the point on an octahedron's surface along direction (x, y, z) from its centre, a body's radius off the face
+export function onOcta(st, x, y, z) { const k = st.s / (Math.abs(x) + Math.abs(y) + Math.abs(z)) + (R + 0.05) * Math.sqrt(3) / (Math.abs(x) + Math.abs(y) + Math.abs(z)); return V3(st.c.x + x * k, st.c.y + y * k, st.c.z + z * k); }
 const _e = V3(), _a = V3();
 // close enough to cut: cut. A blade in hand and a target at throwing range: sometimes, throw it, leading the target
 function bladeWork(s, t) {
@@ -274,11 +281,12 @@ function ctfGoal(s) {
     if (s.ai.target && s.contact && s.ai.target.pos.distanceTo(s.pos) < 20 && rand() < 0.5) return { goal: s.pos.clone(), arrive: 99 };
     return { goal: theirs.pos.clone(), arrive: 0.2 };
   }
-  const st = nearestStar(_v.copy(mine.home).setZ(mine.home.z * 0.7)) || W.stars[0];
+  const st = nearestStar(_v.copy(mine.home).setZ(mine.home.z * 0.7)) || W.cover[0];
   return { goal: coverPointForStar(st, enemyGateZ(side), s.idx), arrive: 2.2 };
 }
 // the six faces of the fort, a slot each; a frozen teammate close by and no Drifter on top of them: go thaw them
 function fortPoint(st, i) {
+  if (st.s) { const a = i * 2.399963, y = 1 - 2 * ((i % 8) + 0.5) / 8; return onOcta(st, Math.cos(a) * Math.sqrt(1 - y * y), y, Math.sin(a) * Math.sqrt(1 - y * y)); } // a point on the fort, round it by the golden angle
   const face = (i + 1) % 6, axis = face >> 1, sg = face % 2 ? 1 : -1, p = st.c.clone();
   p.setComponent(axis, st.c.getComponent(axis) + sg * (st.h.getComponent(axis) + R + 0.05)); return p;
 }

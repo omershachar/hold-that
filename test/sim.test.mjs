@@ -19,13 +19,13 @@ test('drift conserves momentum, a push changes velocity, power scales the push',
   run(w, 0.5);
   assert.ok(s.contact, 'starts touching the gate wall');
   const c = emptyCommand(); c.push = { dir: [0, 0, -1], power: 0 }; setCommand(w, 0, c); step(w);
-  const v0 = s.vel.length(); assert.ok(v0 > 5.5 && v0 < 7, `tap push ~6 m/s, got ${v0}`);
+  const v0 = s.vel.length(); assert.ok(v0 > 6.5 && v0 < 8, `tap push ~7 m/s, got ${v0}`);
   setCommand(w, 0, emptyCommand());
   run(w, 0.5); const v1 = s.vel.clone(); run(w, 0.5);
   assert.ok(s.vel.distanceTo(v1) < 1e-9 || s.contact, 'velocity unchanged while drifting');
   const w2 = createWorld({ battle: 'train' }); run(w2, 0.5);
   const c2 = emptyCommand(); c2.push = { dir: [0, 0, -1], power: 1 }; setCommand(w2, 0, c2); step(w2);
-  assert.ok(w2.pilots[0].soldier.vel.length() > 11, 'full charge pushes ~12 m/s');
+  assert.ok(w2.pilots[0].soldier.vel.length() > 14, 'full charge pushes ~15 m/s');
 });
 
 test('a push on the very first tick of a battle works (contacts exist before the first step)', () => {
@@ -154,7 +154,7 @@ test('W no longer launches you off a wall you have your back to', () => {
   const c = emptyCommand(); c.q = [0, 1, 0, 0]; c.aim = [0, 0, 1]; c.move = [0, 1]; // look out of the own-gate wall... into it: the wall is at +z
   c.aim = [0, 0, -1]; c.q = [0, 0, 0, 1];   // facing the room, back to the wall
   for (let i = 0; i < 30; i++) { setCommand(w, 0, c); step(w); }
-  assert.ok(s.contact, 'still on the wall'); assert.ok(s.vel.length() <= 3.3, `crawling, not launched: ${s.vel.length().toFixed(2)} m/s`);
+  assert.ok(s.contact, 'still on the wall'); assert.ok(s.vel.length() <= 4.7, `crawling, not launched: ${s.vel.length().toFixed(2)} m/s`);
 });
 
 test('crawling over the edge of a star wraps round it instead of drifting off into the room', () => {
