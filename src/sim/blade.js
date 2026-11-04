@@ -1,0 +1,86 @@
+// The ice blade: cut at arm's length, or throw it once and it is gone (it shatters on a suit or sticks in the
+// steel, and nobody pulls it out). The Drift's claws cut the same way, without the throw.
+//
+// Both trade momentum: a cut shoves the body it lands on and shoves the cutter back just as hard; a thrown
+// blade carries 2 kg at 26 m/s away from you, so you drift back the other way.
+import { R, V3, BLADE } from './constants.js';
+import { W, emit, rand } from './ctx.js';
+import { rayEnv, raySphere, nearestSurface, applyImpulse, anchored } from './physics.js';
+import { zoneOf, freezePart, eyeOf, pilotStats } from './combat.js';
+
+const _e = V3(), _d = V3(), _p = V3(), _J = V3(), _r = V3(), _n = V3();
+const MAX_STUCK = 30;
+const clawPart = () => { const r = rand(); return r < 0.45 ? 'legs' : r < 0.75 ? 'arms' : r < 0.93 ? 'torso' : 'head'; };
+
+// who a cut along `aim` would land on: the body nearest the line of the swing, within reach and inside the cone
+export function cutTarget(s, aim) {
+  eyeOf(s, _e); let best = null, bs = Infinity;
+  for (const o of W.soldiers) {
+    if (o === s || o.dormant || o === s.hold || (s.zombie && o.army.side === s.army.side)) continue;
+    _d.subVectors(o.pos, _e); const len = _d.length(), gap = len - R; if (gap > BLADE.reach) continue;
+    const cos = len > 1e-6 ? _d.dot(aim) / len : 1; if (cos < BLADE.cone && gap > 0.2) continue;
+    const score = gap * (2 - cos); if (score < bs) { bs = score; best = o; }
+  }
+  return best;
+}
+
+// returns null when the cut could not be made at all, else { hit, part, froze }
+export function slash(s, aim) {
+  if (s.full || s.fr.arms || s.slashCd > 0 || s.carry || (!s.zombie && !s.blade)) return null;
+  s.slashCd = s.zombie ? s.clawCd : BLADE.cd;
+  const o = cutTarget(s, aim);
+  emit('slash', { id: s.id, hit: o ? o.id : -1, claw: !!s.zombie, aim: [aim.x, aim.y, aim.z] });
+  if (!o) return { hit: null };
+  // the edge lands where the swing passes closest to the body's centre, pulled onto the body
+  eyeOf(s, _e); const t = Math.max(0, _p.subVectors(o.pos, _e).dot(aim)); _p.copy(_e).addScaledVector(aim, t);
+  _d.subVectors(_p, o.pos); if (_d.length() > R * 0.9) _d.setLength(R * 0.9); _p.copy(o.pos).add(_d);
+  // claws rake rather than aim: mostly limbs, sometimes the chest
+  const part = s.zombie ? clawPart() : zoneOf(o, _p), froze = freezePart(o, part, s);
+  const ps = pilotStats(s); if (ps) { ps.cuts++; if (froze) ps.parts[part]++; }
+  // the arm drives the body it cuts; the cutter is driven back just as hard, unless it is holding the room
+  _J.copy(aim).multiplyScalar(BLADE.shove * s.mass); _r.subVectors(_p, o.pos);
+  applyImpulse(o, _J, _r); if (!anchored(s)) applyImpulse(s, _J.negate(), null);
+  emit('cut', { id: o.id, by: s.id, part, froze, claw: !!s.zombie, at: _p.toArray() });
+  return { hit: o, part, froze };
+}
+
+export function throwBlade(s, aim) {
+  if (s.full || s.fr.arms || !s.blade || s.zombie || s.carry) return null;
+  s.blade = false; s.slashCd = 0.4;
+  eyeOf(s, _e);
+  const b = { id: W.bladeSeq++, owner: s.id, army: s.army.id, state: 'fly', t: W.time,
+    pos: _e.clone().addScaledVector(aim, 0.6).addScaledVector(s.up, -0.25), vel: s.vel.clone().addScaledVector(aim, BLADE.speed), dir: aim.clone() };
+  W.blades.push(b);
+  if (!anchored(s)) s.vel.addScaledVector(aim, -BLADE.speed * BLADE.mass / s.mass); // recoil
+  const ps = pilotStats(s); if (ps) ps.throws++;
+  emit('throw', { id: s.id, b: b.id });
+  return b;
+}
+
+// thrown blades fly dead straight (nothing pulls in here) until a suit or the steel stops them
+export function bladesStep(dt) {
+  for (let i = W.blades.length - 1; i >= 0; i--) {
+    const b = W.blades[i]; if (b.state !== 'fly') continue;
+    const sp = b.vel.length(); if (sp < 1e-3) { b.state = 'stuck'; continue; }
+    const reach = sp * dt; _d.copy(b.vel).divideScalar(sp); b.dir.copy(_d);
+    let t = rayEnv(b.pos, _d), hit = null;
+    for (const o of W.soldiers) {
+      if (o.dormant || (o.id === b.owner && W.time - b.t < 0.25)) continue;
+      const ts = raySphere(b.pos, _d, o.pos, R); if (ts >= 0 && ts < t) { t = ts; hit = o; }
+    }
+    if (t > reach) { b.pos.addScaledVector(b.vel, dt); if (W.time - b.t > BLADE.life) W.blades.splice(i, 1); continue; }
+    b.pos.addScaledVector(_d, t);
+    if (hit) {
+      const owner = W.soldiers[b.owner], part = zoneOf(hit, b.pos), froze = freezePart(hit, part, owner);
+      const ps = pilotStats(owner); if (ps) { ps.bladeHits++; if (froze) ps.parts[part]++; }
+      _J.subVectors(b.vel, hit.vel).multiplyScalar(BLADE.mass); applyImpulse(hit, _J, _r.subVectors(b.pos, hit.pos));
+      emit('bladehit', { b: b.id, id: hit.id, by: b.owner, part, froze, at: b.pos.toArray() });
+      W.blades.splice(i, 1); // it shatters on the suit
+    } else {
+      b.state = 'stuck'; b.vel.set(0, 0, 0); nearestSurface(b.pos, _n, 0); b.pos.addScaledVector(_d, 0.25); // driven in
+      emit('stick', { b: b.id, at: b.pos.toArray(), dir: _d.toArray() });
+    }
+  }
+  // the oldest blades stuck in the walls melt away so the room does not fill with ice
+  let stuck = 0; for (let i = W.blades.length - 1; i >= 0; i--) if (W.blades[i].state === 'stuck' && ++stuck > MAX_STUCK) W.blades.splice(i, 1);
+}

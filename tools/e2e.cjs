@@ -162,6 +162,32 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
     await wait(800); await shot(page, `07-drill${n + 1}`);
   }
 
+  // the arena: the menu, every mode on either side boots and runs, and the blade cuts and throws from the keyboard
+  await B(page, () => __battleroom.toTitle()); await wait(300); await page.click('#arenaBtn');
+  check('arena menu: four modes and a side choice', await B(page, () => !document.getElementById('arena').hidden && document.querySelectorAll('#modeCards .mode-card').length === 4 && document.querySelectorAll('#arenaSide button').length === 2));
+  await page.click('#modeCards [data-m="survival"]');
+  check('Dead Orbit offers Survivors or the Drift', await B(page, () => document.getElementById('arenaSide').textContent.includes('The Drift')));
+  for (const [mode, side] of [['duel', 0], ['tdm', 1], ['ctf', 0], ['survival', 0], ['survival', 1]]) {
+    const d = await B(page, ([mode, side]) => { const b = __battleroom; b.startBattle(mode, { side }); b.skipIntro(); b.setManual(true); b.step(600); const w = b.world; b.setManual(false);
+      return { arena: w.arena, side: b.pilot.side, zombie: !!b.player.zombie, hud: document.body.classList.contains('arena'), nan: w.soldiers.some(s => !Number.isFinite(s.pos.x + s.pos.y + s.pos.z + s.q.w)),
+        inRoom: w.soldiers.every(s => s.dormant || (Math.abs(s.pos.x) < 61 && Math.abs(s.pos.y) < 61 && Math.abs(s.pos.z) < 68)), wave: w.sv ? w.sv.wave : null }; }, [mode, side]);
+    check(`arena ${mode} as side ${side} boots and runs 10 s cleanly`, d.arena && d.side === side && d.hud && !d.nan && d.inRoom && d.zombie === (mode === 'survival' && side === 1) && (mode !== 'survival' || d.wave >= 1), d);
+    await wait(500); await shot(page, `08-arena-${mode}-${side}`);
+  }
+  const blade = await B(page, async () => {
+    const b = __battleroom; b.startBattle('duel', { side: 0 }); b.skipIntro(); b.setManual(true); b.step(2);
+    const me = b.player, foe = b.world.soldiers.find(s => s !== me);
+    me.pos.set(0, 20, 10); me.vel.set(0, 0, 0); me.grab = false; me.contact = null; foe.pos.set(0, 20, 7.6); foe.vel.set(0, 0, 0); foe.grab = false; foe.contact = null; foe.ai.think = 99; foe.shieldT = -99;
+    b.step(1); return { me: me.id };
+  });
+  await page.keyboard.press('KeyV'); await B(page, () => __battleroom.step(2));
+  const cut = await B(page, () => { const b = __battleroom, w = b.world, foe = w.soldiers.find(s => s !== b.player); return { cut: Object.values(foe.fr).some(Boolean), shoved: foe.vel.length() > 0.5, cuts: b.pilot.stats.cuts }; });
+  check('V cuts the body in front: a part freezes and it is shoved away', cut.cut && cut.shoved && cut.cuts === 1, cut);
+  await page.keyboard.press('KeyT'); await B(page, () => __battleroom.step(2));
+  const thrown = await B(page, () => { const b = __battleroom; return { blade: b.player.blade, inFlight: b.world.blades.length, label: document.getElementById('bladeV').textContent, recoil: b.player.vel.z }; });
+  check('T throws the blade: it flies, you recoil, and the suit shows it gone', !thrown.blade && thrown.inFlight === 1 && thrown.recoil > 0.3, thrown);
+  await B(page, () => __battleroom.setManual(false));
+
   // the whole training course, step by step, by its own checks
   const train = await B(page, async () => {
     const b = __battleroom; b.startBattle('train'); b.skipIntro(); b.setManual(true);
@@ -213,6 +239,41 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
   })();
   check('tapping Push pushes off', tp.pushes === 1 && tp.v > 5, tp);
   await B(phone, () => __battleroom.setManual(false)); await wait(1000); await shot(phone, '08-phone-play');
+  // the arena on a phone, upright and on its side: no control under another or under the HUD; tap Blade cuts, hold it throws;
+  // a thumb dragging on Fire turns the view
+  const overlaps = () => B(phone, () => {
+    const vis = el => el && !el.closest('[hidden]') && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > 0;
+    const ctl = [...document.querySelectorAll('#touch button, #stick')].filter(vis), hud = [...document.querySelectorAll('#hud .hud-box, #gatehud, #feed div, #killfeed div')].filter(vis);
+    const r = el => el.getBoundingClientRect(), hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+    const out = []; ctl.forEach((a, i) => { for (const b of ctl.slice(i + 1)) if (hit(r(a), r(b))) out.push(a.id + '/' + b.id); for (const b of hud) if (hit(r(a), r(b))) out.push(a.id + '/' + (b.id || b.className || b.textContent.slice(0, 12))); });
+    const off = ctl.filter(a => { const b = r(a); return b.left < 0 || b.top < 0 || b.right > innerWidth || b.bottom > innerHeight; }).map(a => a.id);
+    return { out, off, n: ctl.length };
+  });
+  for (const vp of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+    await phone.setViewportSize(vp);
+    await B(phone, () => { const b = __battleroom; b.startBattle('tdm', { side: 0 }); b.skipIntro(); }); await wait(900);
+    const o = await overlaps(); check(`phone ${vp.width > vp.height ? 'landscape' : 'portrait'}: every control in reach, none under another or under the HUD`, o.n >= 6 && !o.out.length && !o.off.length, o);
+  }
+  await B(phone, () => { const b = __battleroom; b.setManual(true); const me = b.player, foe = b.world.soldiers.find(s => s.army.side === 1);
+    me.pos.set(0, 20, 10); me.vel.set(0, 0, 0); me.grab = false; me.contact = null; foe.pos.set(0, 20, 7.6); foe.vel.set(0, 0, 0); foe.grab = false; foe.contact = null; foe.ai.think = 99; foe.shieldT = -99;
+    for (const s of b.world.soldiers) if (s !== me && s !== foe) s.pos.set(40, 50, s.id * 3); b.P.bodyQ.identity(); b.P.pitch = 0; b.step(1); });
+  const bb = await phone.locator('#tBlade').boundingBox(), bx = bb.x + bb.width / 2, by = bb.y + bb.height / 2;
+  const cdp = await ctx.newCDPSession(phone);
+  // touches carry their own timestamps: a slow software-rendered frame between two dispatches must not stretch a tap into a hold
+  const touch = (type, x, y, at) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }], ...(at ? { timestamp: at } : {}) });
+  const t0 = Date.now() / 1000;
+  await touch('touchStart', bx, by, t0); await touch('touchEnd', 0, 0, t0 + 0.06); await B(phone, () => __battleroom.step(2));
+  const tc = await B(phone, () => ({ cuts: __battleroom.pilot.stats.cuts, blade: __battleroom.player.blade }));
+  check('phone: a tap on Blade cuts', tc.cuts === 1 && tc.blade, tc);
+  const t1 = Date.now() / 1000; await touch('touchStart', bx, by, t1); await wait(450); await touch('touchEnd', 0, 0, t1 + 0.45); await B(phone, () => __battleroom.step(2));
+  const th = await B(phone, () => ({ blade: __battleroom.player.blade, flying: __battleroom.world.blades.length, label: document.getElementById('tBlade').firstChild.textContent }));
+  check('phone: holding Blade throws it, and the button says it is gone', !th.blade && th.flying === 1, th);
+  const fb = await phone.locator('#tFire').boundingBox(), fx = fb.x + fb.width / 2, fy = fb.y + fb.height / 2;
+  const q0 = await B(phone, () => __battleroom.P.bodyQ.toArray());
+  await touch('touchStart', fx, fy); for (let k = 1; k <= 6; k++) await touch('touchMove', fx - k * 12, fy); await touch('touchEnd');
+  const q1 = await B(phone, () => ({ q: __battleroom.P.bodyQ.toArray(), shots: __battleroom.pilot.stats.shots }));
+  check('phone: dragging a thumb across Fire turns the view while it fires', q1.q.some((v, i) => Math.abs(v - q0[i]) > 0.02), { q0, ...q1 });
+  await B(phone, () => __battleroom.setManual(false)); await wait(600); await shot(phone, '09-phone-arena');
   await ctx.close();
 
   /* ---------- soak: an all-AI drill 3 for a while in the real client, watching for errors and runaway state ---------- */

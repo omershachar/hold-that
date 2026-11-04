@@ -58,6 +58,32 @@ export const Audio = (() => {
     const notes = win ? [220, 277, 330, 440, 554, 660] : [220, 207, 185, 165, 110];
     notes.forEach((f, i) => { const o = ctx.createOscillator(); o.type = win ? 'triangle' : 'sawtooth'; o.frequency.value = f; const g = ctx.createGain(); env(g, t + i * 0.12, 0.02, 0.12, win ? 1.4 : 1.8); const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800; o.connect(lp); lp.connect(g); g.connect(p); o.start(t + i * 0.12); o.stop(t + i * 0.12 + 2.2); }); }
   function whoosh(vol = 1) { if (!ok()) return; const t = ctx.currentTime, p = out(0, 0.5); const n = ctx.createBufferSource(); n.buffer = noise; n.loop = true; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.setValueAtTime(300, t); f.frequency.exponentialRampToValueAtTime(2400, t + 1.2); f.Q.value = 0.7; const g = ctx.createGain(); env(g, t, 0.6, 0.12 * vol, 1.2); n.connect(f); f.connect(g); g.connect(p); n.start(t); n.stop(t + 2.2); }
+  // the ice blade through the air: a bright filtered swish; claws are lower and rougher
+  function slash(vol = 1, pan = 0, claw = false) { if (!ok() || vol < 0.02) return; const t = ctx.currentTime, p = out(pan, 0.35);
+    const n = ctx.createBufferSource(); n.buffer = noise; n.loop = true; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = claw ? 1.5 : 4;
+    f.frequency.setValueAtTime(claw ? 500 : 1800, t); f.frequency.exponentialRampToValueAtTime(claw ? 1400 : 7000, t + 0.16);
+    const g = ctx.createGain(); env(g, t, 0.03, (claw ? 0.22 : 0.18) * vol, 0.16); n.connect(f); f.connect(g); g.connect(p); n.start(t); n.stop(t + 0.3);
+    if (!claw) { const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(3200, t + 0.05); o.frequency.exponentialRampToValueAtTime(5200, t + 0.2); const g2 = ctx.createGain(); env(g2, t + 0.05, 0.01, 0.03 * vol, 0.25); o.connect(g2); g2.connect(p); o.start(t + 0.05); o.stop(t + 0.4); }
+    else { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(90, t); o.frequency.linearRampToValueAtTime(60, t + 0.25); const g2 = ctx.createGain(); env(g2, t, 0.02, 0.08 * vol, 0.25); o.connect(g2); g2.connect(p); o.start(t); o.stop(t + 0.35); } }
+  // a blade driven into the steel: a ringing metallic clink
+  function clink(vol = 1, pan = 0) { if (!ok() || vol < 0.02) return; const t = ctx.currentTime, p = out(pan, 0.9);
+    for (const [f, d] of [[2630, 0.6], [3910, 0.45], [5270, 0.3]]) { const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f; const g = ctx.createGain(); env(g, t, 0.002, 0.07 * vol, d); o.connect(g); g.connect(p); o.start(t); o.stop(t + d + 0.1); }
+    burst(t, 0.03, 'highpass', 4000, 0.1 * vol, p); }
+  // ice breaking apart
+  function shatter(vol = 1, pan = 0) { if (!ok() || vol < 0.02) return; const t = ctx.currentTime, p = out(pan, 0.7);
+    for (let i = 0; i < 6; i++) burst(t + i * 0.025 + Math.random() * 0.02, 0.06, 'bandpass', 2500 + Math.random() * 4000, 0.09 * vol, p, 3);
+    burst(t, 0.3, 'lowpass', 700, 0.12 * vol, p); }
+  // something wet and wrong unfolding out of a vent
+  function growl(vol = 1, pan = 0) { if (!ok() || vol < 0.02) return; const t = ctx.currentTime, p = out(pan, 0.8);
+    const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(70 + Math.random() * 20, t); o.frequency.linearRampToValueAtTime(48, t + 0.7);
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 23; const lg = ctx.createGain(); lg.gain.value = 18; lfo.connect(lg); lg.connect(o.frequency);
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 600; const g = ctx.createGain(); env(g, t, 0.15, 0.14 * vol, 0.7);
+    o.connect(f); f.connect(g); g.connect(p); o.start(t); lfo.start(t); o.stop(t + 1); lfo.stop(t + 1); burst(t, 0.5, 'bandpass', 300, 0.06 * vol, p, 1); }
+  // the wave horn: two detuned low brass tones
+  function horn() { if (!ok()) return; const t = ctx.currentTime, p = out(0, 0.9);
+    for (const f of [73.4, 110, 110.8]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(300, t); lp.frequency.linearRampToValueAtTime(1100, t + 0.5);
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.09, t + 0.25); g.gain.setValueAtTime(0.09, t + 1.1); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.8);
+      o.connect(lp); lp.connect(g); g.connect(p); o.start(t); o.stop(t + 1.9); } }
   function toggleMute() { muted = !muted; if (master) master.gain.value = muted ? 0 : 0.8; return muted; }
   function applyVolumes() { if (sfxBus) sfxBus.gain.value = SET.sfx / 100; if (musicBus) musicBus.gain.value = SET.music / 100; }
 
@@ -84,6 +110,6 @@ export const Audio = (() => {
     }
     return { start, setMode(m) { if (m !== mode) { mode = m; if (ctx) { nextChord = Math.min(nextChord, ctx.currentTime + 0.5); pulseT = ctx.currentTime + 0.2; } } }, setTension(v) { tension = clamp(v, 0, 1); }, get mode() { return mode; }, get tension() { return tension; } };
   })();
-  return { init, zap, freeze, thud, bump, crawlTick, click, chime, radio, fanfare, whoosh, toggleMute, applyVolumes, Music, get muted() { return muted; }, get ready() { return !!ctx; } };
+  return { init, zap, freeze, thud, bump, crawlTick, click, chime, radio, fanfare, whoosh, slash, clink, shatter, growl, horn, toggleMute, applyVolumes, Music, get muted() { return muted; }, get ready() { return !!ctx; } };
 })();
 export const Music = Audio.Music;

@@ -4,6 +4,8 @@
 
 ```
 src/sim/      the rules. No DOM, no renderer, no Math.random. Seeded, fixed 60 Hz step.
+              world.js (commands, the tick), physics.js (mass, impulses, spin, carried bodies), combat.js (flash gun),
+              blade.js (cuts, throws, thrown blades), modes.js (arena rules: respawns, flags, waves), ai.js, battles.js
 src/net/      the multiplayer wire protocol: snapshots in, mirror worlds out
 src/agent/    what an agent sees and does: a pilot's view, HUD and inputs (no MCP code)
 src/client/   Three.js renderer, WebAudio, HUD, input, lobby. Reads the world, sends commands
@@ -36,7 +38,7 @@ docker compose --profile dev up   # the same, in containers
 ## Check
 
 ```bash
-npm test                                   # sim, multiplayer server, MCP: about 5 s
+npm test                                   # sim, arena modes and physics, multiplayer server, MCP: about 10 s
 npx playwright install chromium            # once
 npm run e2e -- http://localhost:8790/      # 49 browser checks against a running server: two-browser multiplayer, offline play
 (cd desktop && npm ci && npm run app) && xvfb-run -a node tools/desktop-check.cjs   # the desktop app launches and plays
@@ -62,4 +64,4 @@ npm run dist                                           # installers for this OS 
 
 ## Balance
 
-`TUNE` in `src/sim/constants.js` and the per-army accuracy and reaction in `src/sim/battles.js`. The target: an army left to itself does not win the later drills; your shooting, movement and orders decide them. Check a change with `npm run sim` before and after.
+`TUNE` in `src/sim/constants.js` (`arenaAcc`/`arenaCd` for arena bots), `BLADE` and `FLAG` there too, the arena modes' scores, team sizes and respawn times in `MODES` (`src/sim/battles.js`), and the wave curve in `src/sim/modes.js`. The target: an army left to itself does not win the later drills; your shooting, movement and orders decide them. Check a change with `npm run sim` before and after.

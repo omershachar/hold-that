@@ -24,7 +24,7 @@ export class AgentView {
   constructor() { this.bodyQ = new THREE.Quaternion(); this.pitch = 0; this.reset(); }
   reset() {
     this.move = [0, 0]; this.grab = false; this.tuck = false; this.autoCatch = true; this.fireHeld = false;
-    this.edges = { push: null, fire: false, freezeLegs: false, takeover: false, order: null };
+    this.edges = { push: null, fire: false, freezeLegs: false, takeover: false, order: null, slash: false, throw: false };
   }
   // start a battle facing into the room from your own gate wall
   faceRoom(side) { this.bodyQ.identity(); if (side === 1) this.bodyQ.setFromAxisAngle(Y, Math.PI); this.pitch = 0; }
@@ -54,8 +54,8 @@ export class AgentView {
     c.q = this.bodyQ.toArray(); c.aim = this.aim(V3()).toArray();
     c.move = this.move.slice(); c.grab = this.grab; c.tuck = this.tuck; c.autoCatch = this.autoCatch;
     c.fire = this.fireHeld || this.edges.fire;
-    c.push = this.edges.push; c.freezeLegs = this.edges.freezeLegs; c.takeover = this.edges.takeover; c.order = this.edges.order;
-    this.edges = { push: null, fire: false, freezeLegs: false, takeover: false, order: null };
+    c.push = this.edges.push; c.freezeLegs = this.edges.freezeLegs; c.takeover = this.edges.takeover; c.order = this.edges.order; c.slash = this.edges.slash; c.throw = this.edges.throw;
+    this.edges = { push: null, fire: false, freezeLegs: false, takeover: false, order: null, slash: false, throw: false };
     return c;
   }
 }
@@ -100,8 +100,11 @@ export function observe(w, pilotId, view, { maxSoldiers = 24 } = {}) {
     surface: s.contact ? { kind: s.contact.kind === 'star' ? `star ${s.contact.star.i}` : s.contact.kind, holding: s.grab, crawling: !!s.crawl, surface_normal: bearing(view, eye, eye.clone().addScaledVector(s.contact.n, 10)) } : null,
     can_push: (() => { const src = pushSource(w, pilotId); return src ? (src.kind === 'body' ? `off ${label(src.other)} (half speed${src.share === 1 ? ', they are anchored: full speed' : ''})` : `off the ${src.kind}`) : false; })(),
     auto_catch: view.autoCatch,
+    blade: s.zombie ? 'claws (your trigger cuts)' : s.carry ? 'both hands on the flag: throw_blade throws the flag' : s.blade ? 'in hand: slash cuts within 2.5 m, throw_blade throws it (once)' : 'thrown, gone until you respawn',
+    carrying_body: s.hold ? label(s.hold) : null,
   };
-  if (out) you.takeover = canTakeover(w, pilotId) ? `ready: Space jumps you into ${label(takeoverCandidates(w, pilotId)[0])}` : 'not yet';
+  if (out && w.arena) you.respawn = s.respawnAt != null ? `thawing in ${round(s.respawnAt - w.time)} s` : w.sv ? 'a teammate can thaw you; everyone thaws at the end of the wave' : 'soon';
+  else if (out) you.takeover = canTakeover(w, pilotId) ? `ready: Space jumps you into ${label(takeoverCandidates(w, pilotId)[0])}` : 'not yet';
   // crosshair: who is under it, how far, and which part the shot would hit
   let crosshair = null;
   if (!out) { const c = probe(w, eye, aim, pilotId), spread_deg = round(pilotSpread(s), 2);
@@ -135,6 +138,11 @@ export function observe(w, pilotId, view, { maxSoldiers = 24 } = {}) {
     gate_rule: { corners_lit: g.corners.filter(Boolean).length, armed: g.armed }, enemy_gate_is_down: down.dot(toGate) > 0.85,
     toons: army.toons.map((m, t) => ({ toon: t + 1, active: m.filter(isActive).length, order: army.orders ? ORDER_NAMES[army.orders[t].kind] : null })),
   };
+  if (w.arena) {
+    hud.mode = w.arena; hud.score = { ours: w.score[side], theirs: w.score[1 - side], to: w.def.scoreTo ?? null };
+    if (w.flags) { const fl = f => ({ state: f.state, carrier: f.carrier ? label(f.carrier) : null, ...marker(f.pos) }); hud.flags = { theirs: fl(w.flags[1 - side]), ours: fl(w.flags[side]), our_flag_home: marker(w.flags[side].home) }; }
+    if (w.sv) hud.survival = { wave: w.sv.wave, of: w.sv.waves, phase: w.sv.phase, drifters_left: w.sv.left ?? null, next_wave_in: w.sv.phase === 'break' ? round(w.sv.next - w.time) : null };
+  }
   const res = w.result ? { outcome: outcome(w, side), how: w.result.how, time: round(w.result.time) } : null;
   return { angles: 'yaw/pitch are degrees from your crosshair: yaw + right, pitch + up. heading: where that soldier is moving', time: round(w.time), battle: battleDef(w.battle).name, you, crosshair, push_now: out || s.fr.legs ? null : { tap: trajectory(w, pilotId, view, 0), full_charge: trajectory(w, pilotId, view, 1) }, drift: trajectory(w, pilotId, view, null), visible, ...counts, stars_in_view: stars, markers, hud, result: res };
 }
@@ -153,6 +161,15 @@ export function narrate(w, pilotId, events) {
       case 'push': if (w.soldiers[e.id] === me) lines.push(`You pushed off${e.off != null ? ' ' + who(e.off) : ''} at ${round(e.speed)} m/s`); break;
       case 'bump': if (w.soldiers[e.id] === me) lines.push(e.caught ? `You caught the surface (arriving at ${round(e.speed)} m/s into it)` : `You hit a surface (${round(e.speed)} m/s into it) and bounced off`); break;
       case 'takeover': if (e.pilot === pilotId) lines.push(`You are now ${label(w.soldiers[e.to])}`); break;
+      case 'cut': if (w.soldiers[e.by] === me) lines.push(`Your ${e.claw ? 'claws' : 'blade'} cut ${who(e.id)} in the ${e.part}${e.froze ? '' : ': absorbed'}`); else if (w.soldiers[e.id] === me) lines.push(`${who(e.by)} cut you: ${e.part}${e.froze ? ' frozen' : ' (absorbed)'}`); break;
+      case 'slash': if (w.soldiers[e.id] === me && e.hit < 0) lines.push('Your cut met nothing: nobody within 2.5 m in front of you'); break;
+      case 'throw': if (w.soldiers[e.id] === me) lines.push('You threw your blade. It is gone for good.'); break;
+      case 'bladehit': if (w.soldiers[e.by] === me) lines.push(`Your thrown blade hit ${who(e.id)} in the ${e.part}${e.froze ? '' : ': absorbed'}`); else if (w.soldiers[e.id] === me) lines.push(`A thrown blade hit you: ${e.part}`); break;
+      case 'respawn': if (w.soldiers[e.id] === me) lines.push('You thawed back in at your gate'); break;
+      case 'revive': if (w.soldiers[e.id] === me) lines.push(`${who(e.by)} thawed you`); else if (w.soldiers[e.by] === me) lines.push(`You thawed ${who(e.id)}`); break;
+      case 'wave': lines.push(e.phase === 'start' ? `WAVE ${e.n}: ${e.count} Drifters out of the vents` : `Wave ${e.n} cleared`); break;
+      case 'flag': lines.push(`The ${e.side === side ? 'our' : 'enemy'} flag: ${e.what}${e.by >= 0 ? ` (${who(e.by)})` : ''}`); break;
+      case 'hold': if (w.soldiers[e.id] === me) lines.push(`You are carrying ${who(e.body)}`); break;
       case 'end': { const o = outcome(w, side); lines.push(`BATTLE OVER: ${o.toUpperCase()} by ${e.how}`); break; }
     }
   }

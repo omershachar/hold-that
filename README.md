@@ -2,6 +2,10 @@
 
 Zero-gravity team battles in a 120 m steel cube. Push off walls and stars, freeze the enemy with your flash gun, or put four helmets on the corners of their gate and send a fifth through. Single player (fully offline), online multiplayer, and an MCP server so AI agents can play too.
 
+**Modes.** Three campaign drills against forty-strong armies, plus the arena: **Duel** (one against one, first to five), **Team Deathmatch** (six against six, first to thirty), **Capture the Flag** (flags drift when dropped and can be thrown to a teammate) and **Dead Orbit** (survive ten waves of the Drift crawling out of the wall vents, or join the Drift and hunt the survivors). Bots fill every empty seat; every arena mode works in multiplayer with a free choice of side.
+
+**Hands and physics.** Every soldier has working arms: they grip the steel, crawl hand over hand, swing and throw. Each suit carries an **ice blade**: a cut freezes the part it lands on; a throw is one shot, flies dead straight, and the blade is gone for good (it shatters on a suit or sticks in the wall). Bodies have mass, so collisions, cuts, throws and pushes all trade momentum. Frozen suits tumble with the spin they were given, and you can grab a frozen body to carry as a shield.
+
 ## Play
 
 **Desktop.** Nothing else needs to be installed. From [Releases](../../releases), download:

@@ -33,13 +33,17 @@ How the room works
 - Win: freeze or disable every enemy, OR the gate rule: four of your helmets on the four corners of the enemy gate, then a fifth soldier through it. order(toon, "gate") sends a toon to do it. Eight minutes with nothing decided is a draw.
 - Once your own suit is frozen, takeover() jumps you into a toonmate.
 
+The ice blade: slash() cuts whoever is within 2.5 m in front of you and freezes the part it lands on (and shoves you both apart: momentum). throw_blade() throws it at 26 m/s; it flies dead straight, freezes the part it hits, and is gone for good (you drift back a little: recoil). Holding (hold on) next to a frozen body while drifting picks it up: it travels with you and takes shots meant for you.
+
+Arena modes (battle_start with duel, tdm, ctf, survival; side 0 or 1): small teams, frozen suits thaw back at their gate after a few seconds, frozen legs thaw after 12 s. duel and tdm: first to the score. ctf: touch their flag (it floats in the mouth of their gate), bring it to yours while yours is home; throw_blade while carrying throws the flag. survival ("Dead Orbit"): waves of Drifters crawl out of wall vents; head or torso shatters one; hold on beside a frozen teammate to thaw them. Side 1 in survival plays as the Drift: no gun, fire() is your claws.
+
 Battle tips name keyboard keys: Space = push, Shift = hold, C = tuck, F = freeze_legs, R = set_down, Z/X/G/B = order follow/hold/gate/spread, 1-5 and 6 = which toon (6 = all).
 
 Time: in your own battle (battle_start) the world only moves when you act; each action costs a human reaction time (0.25 s by default) and wait(seconds) lets time pass. On a server (server_join) it is real time and nobody waits.`;
 
 const json = v => ({ content: [{ type: 'text', text: typeof v === 'string' ? v : JSON.stringify(v) }] });
 const fail = msg => ({ content: [{ type: 'text', text: JSON.stringify({ error: msg }) }], isError: true });
-const BATTLES = { training: 'train', '1': 0, '2': 1, '3': 2, versus: 'versus' };
+const BATTLES = { training: 'train', '1': 0, '2': 1, '3': 2, versus: 'versus', duel: 'duel', tdm: 'tdm', ctf: 'ctf', survival: 'survival' };
 const DIFFS = { launchie: 0, soldier: 1, commander: 2 };
 
 // a flick of the mouse lands near the target, not on it: about half a degree of error, like a good human
@@ -54,20 +58,21 @@ export function buildServer() {
   const view = (brief = true) => observe(S.world, S.pilotId, S.view, { maxSoldiers: brief ? 12 : 30 });
   // every action: do it, let a reaction time pass, report what you heard and what you see now
   // tools that act in the battle; after it ends they refuse instead of pretending to work
-  const ACTIONS = new Set(['look', 'look_at', 'push', 'fire', 'crawl', 'hold', 'auto_catch', 'tuck', 'set_down', 'freeze_legs', 'takeover', 'order', 'wait']);
+  const ACTIONS = new Set(['look', 'look_at', 'push', 'fire', 'crawl', 'hold', 'auto_catch', 'tuck', 'set_down', 'freeze_legs', 'takeover', 'order', 'wait', 'slash', 'throw_blade']);
   const tool = (name, description, shape, fn) => mcp.registerTool(name, { description, inputSchema: shape }, async args => {
     try {
       if (ACTIONS.has(name) && S && S.world && S.world.result) throw new Error('The battle is over. battle_start (or server_join) for another.'); const did = await fn(args || {}); return json({ ...(did && typeof did === 'object' ? did : { did }), heard: S ? S.hear() : [], now: S && S.world ? view(name !== 'observe') : null }); }
     catch (e) { return fail(String(e && e.message || e)); }
   });
 
-  tool('battle_start', 'Start your own battle in-process. battle: training (no enemy, five dummies; go through the far gate to finish), 1 (Standard Army), 2 (They Were Here First: the enemy owns the stars), 3 (Two Armies: eighty against forty).', {
-    battle: z.enum(['training', '1', '2', '3']).default('1'), difficulty: z.enum(['launchie', 'soldier', 'commander']).default('soldier'),
+  tool('battle_start', 'Start your own battle in-process. battle: training (no enemy, five dummies; go through the far gate to finish), 1 (Standard Army), 2 (They Were Here First: the enemy owns the stars), 3 (Two Armies: eighty against forty), or an arena mode: duel (1v1, first to 5), tdm (6v6, first to 30), ctf (6v6 capture the flag, 3 captures), survival (Dead Orbit: waves of Drifters). side picks your team in an arena (survival side 1 = the Drift).', {
+    battle: z.enum(['training', '1', '2', '3', 'duel', 'tdm', 'ctf', 'survival']).default('1'), difficulty: z.enum(['launchie', 'soldier', 'commander']).default('soldier'),
+    side: z.number().int().min(0).max(1).default(0).describe('arena modes: which team you play'),
     seed: z.number().int().optional().describe('same seed, same battle: for reproducible runs'),
     reaction_time: z.number().min(0).max(2).default(0.25).describe('seconds of battle time each action costs'),
-  }, async ({ battle, difficulty, seed, reaction_time }) => {
+  }, async ({ battle, difficulty, seed, reaction_time, side }) => {
     if (S) S.close();
-    S = new LocalSession({ battle: BATTLES[battle], diff: DIFFS[difficulty], seed, reaction: reaction_time });
+    S = new LocalSession({ battle: BATTLES[battle], diff: DIFFS[difficulty], seed, reaction: reaction_time, side });
     return { did: `battle started: ${S.world.def.name}`, briefing: S.world.def.text || 'Training: learn to move. Go through the far gate to finish.', tip: S.world.def.tip || null };
   });
 
@@ -111,6 +116,13 @@ export function buildServer() {
 
   tool('fire', 'Fire the flash gun where the crosshair is. shots fires that many, as fast as the gun allows (0.22 s apart).', { shots: z.number().int().min(1).max(10).default(1) }, async ({ shots }) => {
     need(); for (let i = 0; i < shots; i++) { S.view.edges.fire = true; await S.advance(0.23); } return { did: `fired ${shots}` };
+  });
+
+  tool('slash', 'Cut with the ice blade where you look (the Drift: claw). It lands on whoever is within 2.5 m in front of you, freezes the part it hits, and shoves you both apart. 0.55 s between cuts.', {}, async () => {
+    need(); S.view.edges.slash = true; await S.act(); return { did: 'cut' };
+  });
+  tool('throw_blade', 'Throw the ice blade where you look: 26 m/s, dead straight, freezes the part it hits, gone for good (until you respawn in an arena). Carrying a flag, this throws the flag instead.', {}, async () => {
+    need(); S.view.edges.throw = true; await S.act(); return { did: 'threw' };
   });
 
   tool('crawl', 'Move hand over hand along the surface you are touching for some seconds (about 3 m/s). forward/right from -1 to 1. Facing the surface square on, forward climbs toward your head.', {

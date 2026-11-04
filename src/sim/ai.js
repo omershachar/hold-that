@@ -1,9 +1,10 @@
 // Soldier AI (targeting, movement through the star field), toon orders from a commander, and the
 // enemy commander that assigns toon roles, chases what it sees and can be fooled.
-import { GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, AI_PUSH, CRAWL, TUNE, V3, quatFromUpFwd } from './constants.js';
+import { GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, EYE, AI_PUSH, CRAWL, TUNE, BLADE, V3, quatFromUpFwd } from './constants.js';
 import { W, rand, log } from './ctx.js';
 import { push, los, blockingStar, nearestStar } from './physics.js';
 import { isActive, aiShoot } from './combat.js';
+import { slash, throwBlade } from './blade.js';
 
 const _v = V3(), _v2 = V3(), _wp = V3(), _wd = V3();
 
@@ -47,7 +48,7 @@ function pathDir(s, goal, out) {
   return out;
 }
 
-function moveToward(s, goal, speed = AI_PUSH) {
+function moveToward(s, goal, speed = s.ai.pushSpeed || AI_PUSH) {
   if (!s.contact || s.pushCd > 0) return false;
   const d = s.pos.distanceTo(goal); if (d < 0.01) return false;
   // stuck detection: pushing repeatedly without getting closer (a pocket between stars) -> break out somewhere clear
@@ -55,7 +56,7 @@ function moveToward(s, goal, speed = AI_PUSH) {
   s.ai.lastD = d;
   if (s.ai.stuck >= 4) { s.ai.stuck = 0; s.ai.lastD = undefined; _v2.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(); return push(s, _v2, AI_PUSH); }
   pathDir(s, goal, _v2);
-  return push(s, _v2, Math.min(speed, 2.5 + d * 0.5));
+  return push(s, _v2, s.zombie ? speed : Math.min(speed, 2.5 + d * 0.5)); // the Drift does not slow down to arrive
 }
 
 // how a soldier holds its body. A human-commanded army fights the enemy's-gate-is-down way, feet
@@ -224,10 +225,81 @@ function aiArmyGoal(s) {
   const k = s.idx; return { goal: V3((k % 4 - 1.5) * 3 + s.toon * 2, ((k >> 2) - 0.5) * 3 + (s.toon - 2) * 4, foeZ - f * (R + 0.5)), arrive: 3 };
 }
 
+/* ---- arena bots and the Drift ---- */
+const _e = V3(), _a = V3();
+// close enough to cut: cut. A blade in hand and a target at throwing range: sometimes, throw it, leading the target
+function bladeWork(s, t) {
+  _e.copy(s.pos).addScaledVector(s.up, EYE); const d = t.pos.distanceTo(_e);
+  if (d < R + BLADE.reach - 0.2 && s.slashCd <= 0 && (s.blade || s.zombie)) { slash(s, _a.subVectors(t.pos, _e).normalize()); return true; }
+  if (s.blade && !s.zombie && d > 6 && d < 22 && rand() < (W.arena ? 0.05 : 0.006) && los(_e, t.pos)) {
+    _a.copy(t.pos).addScaledVector(t.vel, d / BLADE.speed).sub(_e).normalize(); throwBlade(s, _a); s.ai.cd = Math.max(s.ai.cd, 0.6); return true;
+  }
+  return false;
+}
+// the Drift smells the living: the nearest survivor anywhere in the room, no line of sight needed
+function nearestFoe(s, maxD = Infinity) {
+  let best = null, bd = maxD * maxD; for (const e of enemyList(s.army)) { if (!isActive(e)) continue; const d2 = e.pos.distanceToSquared(s.pos); if (d2 < bd) { bd = d2; best = e; } }
+  return best;
+}
+export function arenaGoal(s) {
+  if (s.zombie) { const t = s.ai.target; return t ? { goal: _v.copy(t.pos).addScaledVector(t.vel, 0.5).clone(), arrive: 0.3 } : { goal: V3(0, 0, 0), arrive: 6 }; }
+  if (W.arena === 'ctf') return ctfGoal(s);
+  if (W.arena === 'survival') return survivorGoal(s);
+  return huntGoal(s);
+}
+function huntGoal(s) {
+  const t = s.ai.target; s.tucked = true;
+  if (t && s.contact) {
+    const d = t.pos.distanceTo(s.pos);
+    // sometimes a bot with its blade charges a close target instead of trading shots
+    if (W.time > (s.ai.rushT || 0) + 3 && d < 12 && s.blade) { if (rand() < 0.4) s.ai.rushT = W.time; else s.ai.rushT = W.time - 2; }
+    if (W.time - (s.ai.rushT || -9) < 3 && d < 14) return { goal: t.pos.clone().addScaledVector(t.vel, d / 9), arrive: 0.3 };
+    if (d < 30) return { goal: s.pos.clone(), arrive: 99 }; // in a firefight: hold on and shoot
+  }
+  if (!s.ai.hunt || W.time > s.ai.huntT || s.pos.distanceTo(s.ai.hunt) < 2.6) {
+    const e = nearestFoe(s); if (!e) return null;
+    const st = nearestStar(_v.lerpVectors(s.pos, e.pos, 0.6), x => x !== (s.contact && s.contact.star));
+    s.ai.hunt = st ? coverPointForStar(st, e.pos.z, s.idx) : e.pos.clone(); s.ai.huntT = W.time + 5 + rand(3);
+  }
+  return { goal: s.ai.hunt, arrive: 2.4 };
+}
+function ctfGoal(s) {
+  const side = s.army.side, mine = W.flags[side], theirs = W.flags[1 - side]; s.tucked = true;
+  if (theirs.carrier === s) return { goal: mine.home, arrive: 0.3 };
+  const defender = s.idx % 3 === 2;
+  if (mine.state === 'carried' && (defender || mine.carrier.pos.distanceTo(s.pos) < 30)) { const c = mine.carrier; return { goal: c.pos.clone().addScaledVector(c.vel, 0.6), arrive: 0.3 }; }
+  if (mine.state === 'loose' && (defender || mine.pos.distanceTo(s.pos) < 40)) return { goal: mine.pos.clone(), arrive: 0.2 };
+  if (!defender) {
+    if (theirs.state === 'carried') { const c = theirs.carrier, k = s.idx; return { goal: c.pos.clone().add(V3((k % 2 ? 1 : -1) * 4, (k % 3 - 1) * 4, 0)), arrive: 3 }; } // escort
+    if (s.ai.target && s.contact && s.ai.target.pos.distanceTo(s.pos) < 20 && rand() < 0.5) return { goal: s.pos.clone(), arrive: 99 };
+    return { goal: theirs.pos.clone(), arrive: 0.2 };
+  }
+  const st = nearestStar(_v.copy(mine.home).setZ(mine.home.z * 0.7)) || W.stars[0];
+  return { goal: coverPointForStar(st, enemyGateZ(side), s.idx), arrive: 2.2 };
+}
+// the six faces of the fort, a slot each; a frozen teammate close by and no Drifter on top of them: go thaw them
+function fortPoint(st, i) {
+  const face = (i + 1) % 6, axis = face >> 1, sg = face % 2 ? 1 : -1, p = st.c.clone();
+  p.setComponent(axis, st.c.getComponent(axis) + sg * (st.h.getComponent(axis) + R + 0.05)); return p;
+}
+function survivorGoal(s) {
+  s.tucked = true;
+  let mate = null, md = 35 * 35; for (const m of s.army.soldiers) if (m !== s && m.outT != null) { const d2 = m.pos.distanceToSquared(s.pos); if (d2 < md) { md = d2; mate = m; } }
+  if (mate) { const z = nearestFoe(mate, 10); if (!z) return { goal: mate.pos.clone(), arrive: 1.6 }; }
+  return { goal: fortPoint(W.stars[0], s.idx), arrive: 2.2 };
+}
+
 export function soldierThink(s, dt) {
   if (s.full || s.pilot != null || s.army.inert) return;
   s.ai.cd -= dt;
   s.ai.think -= dt; if (s.ai.think > 0) return; s.ai.think = 0.28 + rand(0.14);
+  if (s.zombie) {
+    // no gun: find the nearest of the living and go for it, claws first
+    const t = s.ai.target && isActive(s.ai.target) && W.time < (s.ai.retarget || 0) ? s.ai.target : nearestFoe(s); s.ai.target = t; s.ai.retarget = W.time + 2;
+    if (t && !s.fr.arms) bladeWork(s, t);
+    const g = arenaGoal(s); s.ai.goal = g.goal; s.ai.arrive = g.arrive; seek(s, g.goal, g.arrive); faceBody(s);
+    return;
+  }
   // weapon
   if (!s.fr.arms) {
     const cur = s.ai.target;
@@ -237,11 +309,12 @@ export function soldierThink(s, dt) {
     if (t) {
       t.lastSeen = W.time;
       const urgent = s.army.commander === 'ai' && Math.abs(t.pos.z - GATE_Z[s.army.side]) < 12; // someone on our gate: fire as fast as aiming allows
-      if (s.ai.cd <= 0 && aiShoot(s, t)) s.ai.cd = (s.army.side === 0 ? TUNE.ourCd[0] + rand(TUNE.ourCd[1]) : s.army.reaction * W.diff.enemyReact * (1.8 + rand(1.4))) * (urgent ? 0.45 : 1);
+      if (!bladeWork(s, t) && s.ai.cd <= 0 && aiShoot(s, t))
+        s.ai.cd = (W.arena ? (TUNE.arenaCd[0] + rand(TUNE.arenaCd[1])) * (W.sv ? 0.55 : 1) : s.army.side === 0 ? TUNE.ourCd[0] + rand(TUNE.ourCd[1]) : s.army.reaction * W.diff.enemyReact * (1.8 + rand(1.4))) * (urgent ? 0.45 : 1);
     }
   }
   // movement
-  const g = s.army.commander === 'human' ? toonGoal(s) : aiArmyGoal(s);
+  const g = W.arena ? arenaGoal(s) : s.army.commander === 'human' ? toonGoal(s) : aiArmyGoal(s);
   if (g) { s.ai.goal = g.goal; s.ai.arrive = g.arrive; seek(s, g.goal, g.arrive); } else s.ai.goal = null;
   faceBody(s);
 }

@@ -200,6 +200,7 @@ table.standings .rk{font-family:var(--display);font-weight:700;font-size:20px;co
 #tFreeze{left:calc(var(--gutter-l) + 80px);bottom:calc(140px + env(safe-area-inset-bottom,0px))}
 #tDown{left:calc(var(--gutter-l) + 8px);bottom:calc(215px + env(safe-area-inset-bottom,0px))}
 #tOrders{left:calc(var(--gutter-l) + 80px);bottom:calc(215px + env(safe-area-inset-bottom,0px))}
+#tBlade{right:calc(var(--gutter-r) + 108px);bottom:calc(230px + env(safe-area-inset-bottom,0px));border-color:#7fd6f2 !important;color:#bfeefc !important}
 #tPause{right:var(--gutter-r);top:calc(150px + env(safe-area-inset-top,0px));width:44px;height:44px;border-radius:4px;font-size:11px}
 #stick{position:absolute;pointer-events:auto;left:calc(var(--gutter-l) + 20px);bottom:calc(16px + env(safe-area-inset-bottom,0px));width:110px;height:110px;border-radius:50%;border:1px solid var(--line);background:rgba(28,33,38,.5);touch-action:none}
 #stick i{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:rgba(79,159,216,.5);border:1px solid var(--ours)}
@@ -266,3 +267,94 @@ body.touch #mapbox{display:none}
 #mpRooms button{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;padding:3px 8px;border:1px solid var(--line)}
 #mpRooms button:hover{border-color:var(--dim)}
 .field{-webkit-user-select:text;user-select:text}
+
+/* ---------- arena ---------- */
+.btn.arena{background:linear-gradient(180deg,#bfeefc,#7fd6f2);border-color:#dff7ff;color:#06121b}
+.btn.arena:hover{background:#dff7ff}
+.seg.wrap{flex-wrap:wrap;max-width:100%}
+.modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:10px;margin:8px 0 6px}
+.mode-card{text-align:left;padding:12px 14px;border:1px solid var(--line);background:#0f1215;min-width:0;display:flex;flex-direction:column;gap:4px}
+.mode-card b{font-family:var(--display);font-weight:700;font-size:24px;letter-spacing:.05em;text-transform:uppercase;line-height:1}
+.mode-card span{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.mode-card em{font-style:normal;font-size:11px;color:var(--gold)}
+.mode-card[aria-checked="true"]{border-color:var(--freeze);box-shadow:inset 0 0 0 1px var(--freeze);background:linear-gradient(180deg,rgba(127,214,242,.12),#0f1215)}
+.mode-card.horde[aria-checked="true"]{border-color:#8fd14f;box-shadow:inset 0 0 0 1px #8fd14f;background:linear-gradient(180deg,rgba(143,209,79,.12),#0f1215)}
+body.arena #roster,body.arena #orders,body.arena #ritual,body.arena #tOrders,body.arena #tFreeze{display:none}
+body:not(.arena) #status div:nth-child(4){display:none}
+#wavebanner{position:fixed;left:50%;top:22%;transform:translate(-50%,-50%);z-index:9;pointer-events:none;text-align:center;font-family:var(--display);text-transform:uppercase;animation:waveIn 2.6s ease forwards}
+#wavebanner b{display:block;font-weight:900;font-size:clamp(40px,9vw,88px);letter-spacing:.08em;color:#b7f06a;text-shadow:0 0 30px rgba(143,209,79,.6);line-height:.95}
+#wavebanner small{display:block;font-family:var(--mono);font-size:12px;letter-spacing:.2em;color:var(--text)}
+#wavebanner.good b{color:var(--gold);text-shadow:0 0 30px rgba(230,194,90,.5)}
+#wavebanner.cold b{color:var(--freeze);text-shadow:0 0 30px rgba(191,238,252,.6)}
+@keyframes waveIn{0%{opacity:0;transform:translate(-50%,-50%) scale(1.3)}12%{opacity:1;transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0}}
+#frozenbanner .meter{display:block;margin:10px auto 0;width:min(260px,60vw);height:6px;border:1px solid var(--freeze);background:rgba(15,18,21,.6)}
+#frozenbanner .meter i{display:block;height:100%;background:var(--freeze);width:0}
+
+/* ---------- touch: the thumbs own the bottom corners, the HUD keeps to the top edge, the middle stays clear ---------- */
+body.touch #hud{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);grid-template-rows:auto auto 1fr;gap:4px}
+body.touch #left{grid-area:1/1;max-width:min(260px,36vw)}
+body.touch #top{grid-area:1/2;justify-self:center;align-items:center}
+body.touch #right{grid-area:1/3;padding-right:52px}
+body.touch #bottom{grid-area:2/1/3/4;align-self:start;justify-self:center}
+body.touch #compass,body.touch #suit,body.touch #mapbox,body.touch #mute,body.touch #orders .sel-label{display:none}
+body.touch .hud-box{padding:4px 8px}
+body.touch #objective .k,body.touch #objective .s{display:none}
+body.touch #objective .t{font-size:14px}
+body.touch #roster .army{font-size:13px}
+body.touch .toon{width:30px;font-size:8px}.toon b{font-size:15px}
+body.touch #clock{font-size:20px}
+body.touch #counts b{font-size:17px}
+body.touch #counts{font-size:9px;gap:6px}
+body.touch #gatehud{gap:8px}
+body.touch #feed div{font-size:10px;padding:1px 6px}
+body.touch #feed div:nth-last-child(n+3){display:none}
+body.touch #killfeed{max-width:min(240px,34vw)}
+body.touch #killfeed div{font-size:9px;padding:1px 6px}
+body.touch #killfeed div:nth-last-child(n+4){display:none}
+body.touch #prompt .t{font-size:15px}
+body.touch #frozenbanner{font-size:clamp(34px,8vw,64px);top:34%}
+body.touch #wavebanner b{font-size:clamp(32px,8vw,64px)}
+/* the controls: sizes follow the shorter side of the screen */
+#touch{--b:clamp(48px,14vmin,64px);--f:clamp(64px,19vmin,84px);--sb:calc(10px + env(safe-area-inset-bottom,0px));--sr:calc(var(--gutter-r) + 6px);--sl:calc(var(--gutter-l) + 6px)}
+#touch button{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;width:var(--b);height:var(--b);font-size:12px}
+#touch .big{width:var(--f);height:var(--f);font-size:16px}
+#tFire{right:var(--sr);bottom:var(--sb)}
+#tPush{right:calc(var(--sr) + var(--f) + 10px);bottom:var(--sb)}
+#tGrab{right:calc(var(--sr) + (var(--f) - var(--b)) / 2);bottom:calc(var(--sb) + var(--f) + 12px)}
+#tBlade{right:calc(var(--sr) + var(--f) + 10px);bottom:calc(var(--sb) + var(--b) + 12px)}
+#stick{left:var(--sl);bottom:var(--sb);width:clamp(96px,28vmin,120px);height:clamp(96px,28vmin,120px)}
+#tTuck{left:calc(var(--sl) + clamp(96px,28vmin,120px) + 10px);bottom:var(--sb)}
+#tDown{left:calc(var(--sl) + clamp(96px,28vmin,120px) + 10px);bottom:calc(var(--sb) + var(--b) + 8px)}
+#tFreeze{left:calc(var(--sl) + clamp(96px,28vmin,120px) + 10px);bottom:calc(var(--sb) + 2 * (var(--b) + 8px))}
+#tOrders{left:var(--sl);bottom:calc(var(--sb) + clamp(96px,28vmin,120px) + 22px)}
+#touch #tPause{right:var(--sr);top:calc(8px + env(safe-area-inset-top,0px));bottom:auto;width:40px;height:40px;border-radius:4px;font-size:11px}
+#touch button.off{opacity:.38}
+#tBlade.armed{background:rgba(127,214,242,.35);color:#fff !important}
+#tBlade small{display:block;font-family:var(--mono);font-size:8px;letter-spacing:.1em;opacity:.8;margin-top:2px}
+#turnhint{position:fixed;left:50%;top:calc(50% + 70px);transform:translateX(-50%);z-index:9;pointer-events:none;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--text);background:rgba(16,19,22,.8);padding:5px 10px;border:1px solid var(--line);white-space:nowrap;transition:opacity .6s}
+.touch-only{display:none!important}
+body.touch .touch-only{display:grid!important}
+body.touch .desk-only{display:none!important}
+@media (orientation:portrait){
+  body.touch #hud{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto 1fr}
+  body.touch #top{grid-area:1/1/2/3}
+  body.touch #left{grid-area:2/1;max-width:none}
+  body.touch #right{grid-area:2/2;padding-right:0}
+  body.touch #bottom{grid-area:3/1/4/3}
+  body.touch #tPause{top:calc(8px + env(safe-area-inset-top,0px))}
+}
+@media (max-height:500px){
+  .plate{padding:16px clamp(14px,3vw,28px) 14px}
+  .plate h1{font-size:clamp(40px,9vh,64px)}
+  .plate h2{font-size:clamp(26px,7vh,40px);margin-bottom:6px}
+  .mode-card{padding:8px 10px}.mode-card b{font-size:19px}
+  .actions{margin-top:10px}
+}
+#stick span{bottom:auto;top:-15px}
+/* a short screen (a phone on its side): every arena mode in one row, and the launch button never below the fold */
+@media (max-height:500px){
+  .modes{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:4px 0}
+  .mode-card span:nth-of-type(2),#arenaTip{display:none}
+  #arenaText{font-size:12px;margin:4px 0}
+  #arena .actions{position:sticky;bottom:-14px;margin:8px -4px -14px;padding:8px 4px 10px;background:linear-gradient(180deg,rgba(28,33,38,0),rgba(28,33,38,.98) 30%)}
+}

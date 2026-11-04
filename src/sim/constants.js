@@ -15,6 +15,13 @@ export const MAX_SOLDIERS = 120;
 export const STEP = 1 / 60;               // fixed simulation tick
 export const TAKEOVER_DELAY = 1.2;        // seconds after your suit locks before you can jump into a toonmate
 
+// bodies have mass: collisions, pushes off each other, a thrown blade's recoil and a carried flag all trade momentum
+export const MASS = 72;                   // a suited soldier (kg)
+export const INERTIA = 0.4 * R * R;       // moment of inertia per kg (a solid sphere of the body's radius): spin = torque / (m * INERTIA)
+// the ice blade: a cut freezes the part it lands on and shoves the body; thrown, it flies straight and is gone for good
+export const BLADE = { reach: 2.5, cone: 0.62, cd: 0.55, speed: 26, mass: 2, shove: 1.6, life: 6 };
+export const FLAG = { mass: 8, r: 0.7, throwSpeed: 14, touch: 1.7, returnAfter: 25 };
+
 // balance knobs, tuned with tools/sim.mjs: an army left to itself should not win the later drills without you
 export const TUNE = {
   ourAcc: 0.34,          // our AI's base accuracy (x difficulty)
@@ -25,6 +32,8 @@ export const TUNE = {
   setupHuntAfter: Infinity, // ...an army that set up first never leaves its stars to go hunting
   cornerHold: 1.2,       // seconds a helmet must stay on a gate corner to light it
   gateDefense: 0.6,      // an AI soldier shooting at someone on its own gate aims this much tighter (scatter x)
+  arenaAcc: 0.55,        // arena bots, either side (survivors shoot steadier: nothing shoots back)
+  arenaCd: [1.5, 1.3],   // arena bots' seconds between shots: base + random
 };
 
 // side 0 enters through the +z gate and attacks the -z gate; side 1 the reverse

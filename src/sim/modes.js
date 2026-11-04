@@ -1,0 +1,232 @@
+// Arena rules: Duel, Team Deathmatch, Capture the Flag and Dead Orbit (survival against the Drift).
+// Respawns at your own gate, scores, flags that drift, bounce and can be thrown, and waves that crawl out of the
+// walls. Everything here runs inside step(), like the rest of the sim: seeded, no DOM.
+import { GATE_Z, H, R, V3, FLAG, clamp, quatFromUpFwd } from './constants.js';
+import { OUR_ARMY, RIVAL_ARMY, HORDE_ARMY } from './battles.js';
+import { W, emit, log, rand } from './ctx.js';
+import { nearestSurface, anchored, releaseBody } from './physics.js';
+import { isActive, pilotStats } from './combat.js';
+import { makeArmy, makeSoldier, placeAtGateWall, finish } from './world.js';
+import { initOrders, faceBody } from './ai.js';
+
+const _n = V3(), _v = V3();
+export const HORDE_POOL = 48;      // Drifters that exist at once (player Drifters included); waves wake them, shattered ones go back to sleep
+export const WAVE_BREAK = 8;       // seconds between waves
+export const REVIVE_TIME = 1.5;    // seconds a teammate must hold on to thaw a frozen survivor
+export const REVIVE_REACH = 2.8;
+const SHATTER_AFTER = 1.2;         // a frozen Drifter hangs there this long, then breaks apart
+export const LIMB_THAW = 12;       // seconds until frozen legs work again (arena only; the drills are for keeps)
+
+/* ================= setup ================= */
+// team sizes grow to fit the seats a room brings; every soldier nobody pilots is a bot
+export function setupArena(w, def, seats, team) {
+  const n = side => Math.max(team ?? def.team, seats.filter(x => x === side).length);
+  w.score = [0, 0];
+  if (def.arena === 'survival') return setupSurvival(w, def, n(0));
+  const sides = [makeArmy(w, OUR_ARMY, 0, 0, 'human'), makeArmy(w, RIVAL_ARMY, 1, 1, 'human')];
+  sides.forEach((a, side) => {
+    for (let i = 0, k = n(side); i < k; i++) { const s = makeSoldier(w, a, 0, i); a.soldiers.push(s); a.toons[0].push(s); w.soldiers.push(s); placeAtGateWall(s, GATE_Z[side], spawnSlot(s, 0)); }
+    initOrders(a); a.soldiers.forEach(s => { s.ai.think = 0.8 + rand(1.2); s.ai.cd = 1 + rand(1.5); faceBody(s); });
+  });
+  if (def.arena === 'ctf') w.flags = [0, 1].map(side => { const home = V3(0, 0, GATE_Z[side] - Math.sign(GATE_Z[side]) * 3.2);
+    return { side, home, pos: home.clone(), vel: V3(), state: 'home', carrier: null, droppedT: 0, noCatch: -1, noCatchT: 0 }; });
+}
+// spread respawns over two rows of the gate wall, so a team coming back does not land in one heap
+const spawnSlot = (s, k) => (s.idx * 3 + k * 5) % 16;
+
+function setupSurvival(w, def, survivors) {
+  const ours = makeArmy(w, OUR_ARMY, 0, 0, 'human'), fort = w.stars[0];
+  for (let i = 0; i < survivors; i++) { const s = makeSoldier(w, ours, 0, i); ours.soldiers.push(s); ours.toons[0].push(s); w.soldiers.push(s); placeOnFort(s, fort, i); }
+  initOrders(ours); ours.soldiers.forEach(s => { s.ai.think = rand(1); faceBody(s); });
+  const horde = makeArmy(w, HORDE_ARMY, 1, 1, 'human'); horde.horde = true; initOrders(horde);
+  for (let i = 0; i < HORDE_POOL; i++) { // a fixed pool, so a client's mirror has the same soldier ids
+    const s = makeSoldier(w, horde, 0, i); s.zombie = true; s.blade = false; horde.soldiers.push(s); horde.toons[0].push(s); w.soldiers.push(s); sleep(s);
+  }
+  // vents: hatches in the walls the Drift crawls out of (never in a gate)
+  const r = w.rng; w.vents = [];
+  for (let i = 0; i < 10; i++) {
+    const axis = i % 3, sg = (i >> 1) % 2 ? 1 : -1, n = V3(); n.setComponent(axis, -sg);
+    const p = V3((r() - 0.5) * 90, (r() - 0.5) * 90, (r() - 0.5) * 90); p.setComponent(axis, sg * H);
+    if (axis === 2 && Math.abs(p.x) < 10 && Math.abs(p.y) < 10) p.x += 20;
+    w.vents.push({ pos: p, n });
+  }
+  w.sv = { wave: 0, phase: 'break', next: 5, queue: 0, brutes: 0, spawnT: 0, waveStart: 0, kills: 0, waves: def.waves };
+}
+// the six faces of the fort, a few soldiers to a face
+function placeOnFort(s, st, i) {
+  const face = i % 6, axis = face >> 1, sg = face % 2 ? 1 : -1, row = Math.floor(i / 6);
+  s.pos.copy(st.c); s.pos.setComponent(axis, st.c.getComponent(axis) + sg * (st.h.getComponent(axis) + R + 0.05));
+  const a2 = (axis + 1) % 3; s.pos.setComponent(a2, st.c.getComponent(a2) + (row % 2 ? 1 : -1) * Math.min(2 + row, st.h.getComponent(a2) - 0.5));
+  s.vel.set(0, 0, 0); s.grab = true;
+}
+function sleep(s) {
+  s.dormant = true; s.full = true; s.outT = null; s.respawnAt = null; s.shatterAt = null; s.ai.target = null; s.ai.goal = null;
+  s.pos.set(0, 0, 0); s.vel.set(0, 0, 0); s.spin.set(0, 0, 0); s.grab = false; s.contact = null; s.crawl = null;
+  if (s.heldBy) releaseBody(s.heldBy);
+}
+function thaw(s) {
+  s.fr.head = s.fr.torso = s.fr.arms = s.fr.legs = false; s.full = s.disabled = false; s.outT = null; s.respawnAt = null; s.shatterAt = null;
+  s.spin.set(0, 0, 0); s.reviveT = 0; s.shieldT = W.time + 1.5; s.ai.goal = null; s.ai.target = null; s.ai.think = rand(0.3);
+  if (s.heldBy) releaseBody(s.heldBy);
+}
+function wakeAtVent(s, brute = false) {
+  const v = W.vents[Math.floor(rand(W.vents.length))];
+  s.dormant = false; thaw(s); s.shieldT = -99;
+  const ax = Math.abs(v.n.x) > 0.5 ? 0 : Math.abs(v.n.y) > 0.5 ? 1 : 2; // out of the hatch, a little to one side
+  s.pos.copy(v.pos).addScaledVector(v.n, R + 0.05);
+  for (let a = 0; a < 3; a++) if (a !== ax) s.pos.setComponent(a, clamp(s.pos.getComponent(a) + rand(-2.5, 2.5), -H + R + 0.1, H - R - 0.1));
+  s.vel.set(0, 0, 0); s.grab = true;
+  const wave = W.sv.wave;
+  s.brute = brute; s.armor = brute ? 1 : 0; s.mass = brute ? 130 : 80;
+  s.ai.pushSpeed = Math.min(6 + wave * 0.4, 10.5) * (brute ? 0.8 : 1); s.clawCd = Math.max(1.3 - wave * 0.06, 0.7);
+  s.up.copy(v.n); s.fwd.set(0, 0, 0).setComponent(ax === 0 ? 2 : 0, 1); quatFromUpFwd(s.q, s.up, s.fwd);
+  s.ai.think = rand(0.6, 1.6); // it takes a moment to unfold
+  emit('vent', { id: s.id, at: v.pos.toArray(), n: v.n.toArray(), brute });
+}
+// a player who joins the Drift gets a body of their own out of the pool
+export function wakeForPilot(army) {
+  if (!army.horde) return null;
+  const s = army.soldiers.find(m => m.dormant && m.pilot == null); if (!s) return null;
+  wakeAtVent(s); s.ai.pushSpeed = 9; s.clawCd = 0.8; return s;
+}
+
+/* ================= someone stopped counting ================= */
+// called once, the moment a soldier is frozen or disabled (combat.freezePart)
+export function arenaOut(s, by) {
+  const def = W.def, side = s.army.side;
+  if (s.carry) dropFlag(s);
+  if (W.arena === 'survival') {
+    if (s.zombie) {
+      if (s.pilot != null) s.respawnAt = W.time + 5; else s.shatterAt = W.time + SHATTER_AFTER;
+      W.sv.kills++; W.score[1] = W.sv.kills;
+      if (by && by.pilot != null && by.army.side === 0) { const ps = pilotStats(by); if (ps) ps.drifters++; }
+    }
+    return; // survivors stay frozen until a teammate thaws them or the wave ends
+  }
+  s.respawnAt = W.time + def.respawn;
+  if (W.arena !== 'ctf') W.score[1 - side]++;
+}
+
+/* ================= the tick ================= */
+export function arenaStep(dt) {
+  for (const s of W.soldiers) {
+    // arena suits thaw a frozen limb in time: legs locked behind a star should not end a duel by stalemate
+    if (s.fr.legs && !s.full && !s.dormant && W.time - s.hitT > LIMB_THAW) { s.fr.legs = false; emit('thaw', { id: s.id, part: 'legs' }); }
+    if (s.respawnAt != null && W.time >= s.respawnAt) respawn(s);
+    else if (s.shatterAt != null && W.time >= s.shatterAt) { emit('shatter', { id: s.id, at: s.pos.toArray(), brute: !!s.brute }); sleep(s); }
+  }
+  if (W.flags) ctfStep(dt);
+  if (W.sv) survivalStep(dt);
+}
+
+function respawn(s) {
+  thaw(s); s.blade = !s.zombie; s.crawl = null; s.tucked = false; s.vel.set(0, 0, 0); s.contact = null;
+  if (s.hold) releaseBody(s);
+  if (s.zombie) wakeAtVent(s); else { s.respawns = (s.respawns || 0) + 1; placeAtGateWall(s, GATE_Z[s.army.side], spawnSlot(s, s.respawns)); }
+  faceBody(s);
+  emit('respawn', { id: s.id, pilot: s.pilot });
+}
+
+/* ---- capture the flag ---- */
+const flagOf = side => W.flags[side];
+// the same line to both sides, coloured as good news for one and bad for the other
+function news(text, goodFor) { log(text, 'ours', goodFor); log(text, 'enemy', 1 - goodFor); }
+function takeFlag(f, s) {
+  f.state = 'carried'; f.carrier = s; s.carry = f; s.load = FLAG.mass; s.hold && releaseBody(s);
+  emit('flag', { side: f.side, what: 'taken', by: s.id });
+  news(`${s.army.short} has the ${W.armies[f.side].short} flag`, s.army.side);
+}
+function homeFlag(f, what, by) {
+  if (f.carrier) { f.carrier.carry = null; f.carrier.load = 0; }
+  f.state = 'home'; f.carrier = null; f.pos.copy(f.home); f.vel.set(0, 0, 0);
+  emit('flag', { side: f.side, what, by: by ? by.id : -1 });
+}
+export function dropFlag(s) {
+  const f = s.carry; if (!f) return; s.carry = null; s.load = 0;
+  f.state = 'loose'; f.carrier = null; f.droppedT = W.time; f.vel.copy(s.vel); f.noCatch = s.id; f.noCatchT = W.time + 0.8;
+  emit('flag', { side: f.side, what: 'dropped', by: s.id });
+}
+// eight kilos thrown at 14 m/s: the flag goes one way, the thrower drifts back the other
+export function throwFlag(s, aim) {
+  const f = s.carry; if (!f || s.full || s.fr.arms) return false;
+  dropFlag(s);
+  f.pos.copy(s.pos).addScaledVector(aim, R + FLAG.r + 0.1);
+  f.vel.copy(s.vel).addScaledVector(aim, FLAG.throwSpeed);
+  if (!anchored(s)) s.vel.addScaledVector(aim, -FLAG.throwSpeed * FLAG.mass / s.mass);
+  emit('flag', { side: f.side, what: 'thrown', by: s.id });
+  return true;
+}
+function ctfStep(dt) {
+  for (const f of W.flags) {
+    if (f.state === 'carried') {
+      const c = f.carrier; f.pos.copy(c.pos).addScaledVector(c.up, 0.9); f.vel.copy(c.vel);
+      // a capture: the carrier reaches its own flag while that flag is home
+      const own = flagOf(c.army.side);
+      if (own.state === 'home' && c.pos.distanceTo(own.home) < FLAG.touch + R) {
+        W.score[c.army.side]++; const ps = pilotStats(c); if (ps) ps.captures++;
+        emit('flag', { side: f.side, what: 'captured', by: c.id }); news(`${c.army.short} captures! ${W.score[0]} to ${W.score[1]}`, c.army.side);
+        homeFlag(f, 'reset', null);
+      }
+      continue;
+    }
+    if (f.state === 'loose') {
+      // drifting: straight lines, bouncing off the steel with some loss
+      f.pos.addScaledVector(f.vel, dt);
+      const res = nearestSurface(f.pos, _n, FLAG.r);
+      if (res.d < FLAG.r) { f.pos.addScaledVector(_n, FLAG.r - res.d); const vn = f.vel.dot(_n); if (vn < 0) { f.vel.addScaledVector(_n, -vn * 1.5); f.vel.multiplyScalar(0.8); if (-vn > 1.5) emit('flagbump', { side: f.side, speed: -vn }); } }
+      if (W.time - f.droppedT > FLAG.returnAfter) { homeFlag(f, 'returned', null); log(`The ${W.armies[f.side].short} flag drifted home`, '', null); continue; }
+    }
+    // touch: the owners send a loose flag home; anyone else picks it up
+    for (const s of W.soldiers) {
+      if (!isActive(s) || s.carry || s.pos.distanceToSquared(f.pos) > (FLAG.touch + 0.3) ** 2) continue;
+      if (s.army.side === f.side) { if (f.state === 'loose') { homeFlag(f, 'returned', s); const ps = pilotStats(s); if (ps) ps.returns++; } break; }
+      if (s.id === f.noCatch && W.time < f.noCatchT) continue;
+      takeFlag(f, s); break;
+    }
+  }
+}
+
+/* ---- Dead Orbit: waves ---- */
+function survivalStep(dt) {
+  const sv = W.sv, horde = W.armies[1], survivors = W.armies[0].soldiers;
+  // reviving: a teammate holding on beside a frozen survivor thaws it (a pilot holds Shift; a bot just stays close)
+  for (const s of survivors) {
+    if (s.outT == null) continue;
+    let helper = null; for (const m of survivors) if (m !== s && isActive(m) && (m.pilot == null || m.wantGrab) && m.pos.distanceToSquared(s.pos) < REVIVE_REACH ** 2) { helper = m; break; }
+    s.reviveT = helper ? s.reviveT + dt : Math.max(0, s.reviveT - dt * 0.5);
+    if (s.reviveT >= REVIVE_TIME) { thaw(s); emit('revive', { id: s.id, by: helper.id }); const ps = pilotStats(helper); if (ps) ps.revives++; }
+  }
+  if (sv.phase === 'break') {
+    if (W.time < sv.next) return;
+    sv.wave++; sv.phase = 'wave'; sv.waveStart = W.time; sv.queue = Math.min(4 + sv.wave * 3, HORDE_POOL); sv.brutes = Math.floor(sv.wave / 3); sv.spawnT = 0;
+    emit('wave', { n: sv.wave, phase: 'start', count: sv.queue }); log(`Wave ${sv.wave}: ${sv.queue} Drifters${sv.brutes ? `, ${sv.brutes} of them brutes` : ''}`, 'enemy');
+    return;
+  }
+  sv.spawnT -= dt;
+  if (sv.queue > 0 && sv.spawnT <= 0) {
+    const s = horde.soldiers.find(m => m.dormant && m.pilot == null);
+    if (s) { wakeAtVent(s, sv.brutes > 0 && sv.queue <= sv.brutes * 3 && sv.queue % 3 === 0); sv.queue--; }
+    sv.spawnT = Math.max(0.25, 0.9 - sv.wave * 0.05);
+  }
+  const left = horde.soldiers.filter(m => !m.dormant && m.pilot == null && isActive(m));
+  sv.left = left.length + sv.queue;
+  // a wave that drags on (a legless Drifter crawling round the far wall) is called after two and a half minutes
+  if (sv.queue === 0 && left.length && W.time - sv.waveStart > 150) for (const m of left) { emit('shatter', { id: m.id, at: m.pos.toArray() }); sleep(m); }
+  if (sv.queue === 0 && !left.length) {
+    emit('wave', { n: sv.wave, phase: 'clear' }); W.score[0] = sv.wave;
+    if (sv.wave >= sv.waves) { finish(0, 'survived'); return; }
+    // between waves: everyone thaws and gets a blade back
+    for (const s of survivors) { if (s.outT != null) thaw(s); s.blade = true; }
+    log(`Wave ${sv.wave} cleared. Everyone thaws. Blades restocked. ${WAVE_BREAK} seconds.`, 'gold');
+    sv.phase = 'break'; sv.next = W.time + WAVE_BREAK;
+  }
+}
+
+/* ================= who won ================= */
+export function arenaCheckWin() {
+  const def = W.def;
+  if (W.arena === 'survival') { if (!W.armies[0].soldiers.some(isActive)) finish(1, 'overrun'); return; }
+  const [a, b] = W.score;
+  if (a >= def.scoreTo || b >= def.scoreTo) return finish(a >= def.scoreTo ? 0 : 1, W.arena === 'ctf' ? 'capture' : 'score');
+  if (W.time > def.timeLimit) finish(a > b ? 0 : b > a ? 1 : -1, 'time');
+}

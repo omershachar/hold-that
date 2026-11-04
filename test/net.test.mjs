@@ -3,7 +3,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameServer } from '../server/app.mjs';
-import { createMirror, applySnapshot, PROTOCOL } from '../src/net/protocol.js';
+import { createMirror, applySnapshot, PROTOCOL, STRIDE } from '../src/net/protocol.js';
 import { emptyCommand } from '../src/sim/index.js';
 
 const app = createGameServer({ multiplayer: true, diagnostics: false });
@@ -50,7 +50,7 @@ test('two players: lobby, sides, start, commands and snapshots into a mirror wor
   const c = emptyCommand(); c.push = { dir: [0, 0, sa.side === 0 ? -1 : 1], power: 1 }; a.send({ t: 'cmd', c });
   for (let i = 0; i < 6; i++) { snap = await a.next(m => m.t === 'snap'); applySnapshot(mirror, snap, 0); }
   assert.ok(me.vel.length() > 11, `the push reached the server and came back: ${me.vel.length().toFixed(2)} m/s`);
-  assert.ok(snap.tick > 0 && snap.s.length === mirror.soldiers.length * 11);
+  assert.ok(snap.tick > 0 && snap.s.length === mirror.soldiers.length * STRIDE);
   a.ws.close(); b.ws.close();
 });
 

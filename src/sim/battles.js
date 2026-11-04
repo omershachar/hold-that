@@ -42,7 +42,27 @@ export const VERSUS = { name: 'Mirror Room', eyebrow: 'Versus · army against ar
   text: 'Two armies, both led by players. The star field is mirrored through the centre, so neither gate has the better approach. Every soldier nobody pilots fights for the toon orders their side gives.',
   tip: 'Whoever holds the middle stars sees the most of the room. Whoever ignores the middle and works the gate rule may not need to.' };
 
-export const battleDef = b => b === 'train' ? TRAINING : b === 'versus' ? VERSUS : BATTLES[b] || BATTLES[0];
+// Arena modes: small teams, respawns, a score to reach. Every seat nobody takes is a bot. `arena` names the rule set
+// in modes.js; `team` is the default size of each side (a room grows it to fit its players)
+export const HORDE_ARMY = { name: 'The Drift', short: 'Drift', color: 0x8fd14f };
+export const MODES = {
+  duel: { name: 'Duel', eyebrow: 'Arena · one against one', intro: 'Two suits. One room. First to five.', arena: 'duel', team: 1, scoreTo: 5, respawn: 3, timeLimit: 300, stars: 'duel', seed: 61,
+    text: 'One soldier against one. Every freeze scores, and a frozen suit thaws back at its own gate three seconds later. The blade is worth carrying in: one cut ends a duel the gun has been dragging out.',
+    tip: 'Throw the blade only when they cannot dodge: right after they push off, when their path is a straight line. You will not get it back until you respawn.' },
+  tdm: { name: 'Team Deathmatch', eyebrow: 'Arena · six against six', intro: 'Thirty freezes wins it', arena: 'tdm', team: 6, scoreTo: 30, respawn: 4, timeLimit: 420, stars: 'arena', seed: 67,
+    text: 'Two squads, endless thaws. Every enemy suit you lock is a point, every one of yours is a point for them. Thirty wins; when the clock runs out, the lead does.',
+    tip: 'A frozen body is cover you can carry: drift into one, hold Shift, and it drifts with you. Push off it to send it one way and yourself the other.' },
+  ctf: { name: 'Capture the Flag', eyebrow: 'Arena · six against six', intro: 'Take theirs. Keep yours.', arena: 'ctf', team: 6, scoreTo: 3, respawn: 5, timeLimit: 600, stars: 'arena', seed: 73,
+    text: 'Each flag floats in the mouth of its gate. Touch theirs to take it, bring it to yours while yours is home. Frozen carriers drop it where they drift. A flag can be thrown: eight kilos, so you go backward when it goes forward.',
+    tip: 'Throw the flag to a teammate further down the room (the blade key while carrying). Touch your own dropped flag to send it home.' },
+  survival: { name: 'Dead Orbit', eyebrow: 'Survival · waves of the Drift', intro: 'They come out of the vents', arena: 'survival', team: 4, waves: 10, stars: 'hive', seed: 79,
+    text: 'Something has been living in the room\'s ventilation. It wears old suits, it has no gun, and it does not stop. Every wave more crawl out of the walls. Hold the middle, keep each other thawed, and last ten waves. Or join the Drift and pull them apart.',
+    tip: 'A head or torso hit shatters a Drifter. Brutes take two. Hold Shift next to a frozen teammate for a second and a half to thaw them; everyone thaws between waves.' },
+};
+export const ARENA_SIDES = { survival: ['Survivors', 'The Drift'] };
+
+export const battleDef = b => b === 'train' ? TRAINING : b === 'versus' ? VERSUS : MODES[b] || BATTLES[b] || BATTLES[0];
+export const isArena = b => !!MODES[b];
 
 export function starLayout(kind, seed) {
   const r = mulberry(seed); const out = []; const add = (x, y, z, s, sy, sz) => out.push([x, y, z, s, sy || s, sz || s]);
@@ -53,6 +73,17 @@ export function starLayout(kind, seed) {
     for (let i = 0; i < 5; i++) { const x = (r() - 0.5) * 72, y = (r() - 0.5) * 72, z = 10 + r() * 28, s = 5 + r() * 6; add(x, y, z, s, s * (0.8 + r() * 0.5), s); }
     for (let i = 0; i < 4; i++) { const x = (r() - 0.5) * 70, y = (r() - 0.5) * 70, z = -12 + r() * 24, s = 6 + r() * 6; add(x, y, z, s, s, s); }
     add(0, -14, 24, 9, 7, 9); add(0, 16, -34, 8, 8, 8); add(-26, 0, -42, 7, 10, 7); add(26, 4, -40, 7, 9, 7);
+  } else if (kind === 'duel') {
+    // a small mirrored field: cover near each gate and a contested pair in the middle
+    for (let i = 0; i < 4; i++) { const x = (r() - 0.5) * 60, y = (r() - 0.5) * 60, z = 8 + r() * 30, s = 5 + r() * 4; add(x, y, z, s, s * (0.7 + r() * 0.6), s); add(-x, -y, -z, s, s * (0.7 + r() * 0.6), s); }
+    add(-7, 0, 0, 6, 9, 6); add(7, 0, 0, 6, 9, 6);
+  } else if (kind === 'arena') {
+    for (let i = 0; i < 7; i++) { const x = (r() - 0.5) * 80, y = (r() - 0.5) * 80, z = 6 + r() * 34, s = 5 + r() * 5; add(x, y, z, s, s * (0.7 + r() * 0.6), s); add(-x, -y, -z, s, s * (0.7 + r() * 0.6), s); }
+    add(0, 0, 0, 8, 14, 5); add(0, 18, 0, 5, 5, 5); add(0, -18, 0, 5, 5, 5);
+  } else if (kind === 'hive') {
+    // a fort in the middle the survivors can hold, and scattered rocks the Drift hops between
+    add(0, 0, 0, 12, 12, 12); add(0, 0, 13, 8, 4, 6); add(0, 0, -13, 8, 4, 6); add(13, 0, 0, 6, 4, 8); add(-13, 0, 0, 6, 4, 8);
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + r() * 0.4, rr = 30 + r() * 14, s = 4 + r() * 4; add(Math.cos(a) * rr, (r() - 0.5) * 70, Math.sin(a) * rr, s, s, s); }
   } else if (kind === 'training') {
     add(0, -8, 40, 8, 6, 8); add(14, 6, 26, 7, 7, 7); add(-12, 10, 8, 8, 8, 8); add(0, -4, -20, 10, 8, 8); add(18, -16, -40, 7, 7, 7); add(-20, 14, -44, 7, 7, 7);
   } else {

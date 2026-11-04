@@ -1,0 +1,188 @@
+// Arena modes, the ice blade, and the physics that trades momentum between bodies.
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createWorld, step, setCommand, emptyCommand, drainEvents, stateHash, freezePart, bind, outcome, isActive, STEP, R, BLADE, FLAG, GATE_Z, MODES, HORDE_POOL, REVIVE_TIME, LIMB_THAW, V3 } from '../src/sim/index.js';
+import { createMirror, applySnapshot, encodeSnapshot, worldConfig } from '../src/net/protocol.js';
+import { createGameServer } from '../server/app.mjs';
+
+const run = (w, seconds, each) => { const n = Math.round(seconds / STEP); for (let i = 0; i < n; i++) { if (each) each(w, i); step(w); } return w; };
+const cmd = (w, id, extra) => { const c = emptyCommand(); Object.assign(c, extra); setCommand(w, id, c); };
+const momentum = (...bodies) => bodies.reduce((p, b) => p.addScaledVector(b.vel, b.mass), V3());
+// park two soldiers in the middle of the room, free of every surface and everybody else
+function pair(w, gap = 2.6) {
+  bind(w); const [a, b] = [w.pilots[0].soldier, w.soldiers.find(s => s.army.side === 1)];
+  for (const s of w.soldiers) if (s !== a && s !== b && !s.dormant) s.pos.set(40 + s.id * 3, 50, 0);
+  a.pos.set(0, 30, 0); b.pos.set(0, 30, -gap); a.vel.set(0, 0, 0); b.vel.set(0, 0, 0); a.grab = b.grab = false; a.contact = b.contact = null;
+  b.ai.think = 99; return [a, b];
+}
+
+test('every arena mode builds, plays out all-AI to a result, and replays identically from its seed', () => {
+  for (const battle of Object.keys(MODES)) {
+    const w = createWorld({ battle, pilots: 0, seed: 5 });
+    assert.equal(w.arena, MODES[battle].arena);
+    if (battle === 'survival') assert.equal(w.armies[1].soldiers.length, HORDE_POOL);
+    run(w, 30); assert.ok(w.soldiers.every(s => Number.isFinite(s.pos.x + s.vel.y + s.q.w)), `${battle}: no NaN`);
+    const again = run(createWorld({ battle, pilots: 0, seed: 5 }), 30); assert.equal(stateHash(again), stateHash(w), `${battle}: deterministic`);
+  }
+});
+
+test('a cut freezes the part it lands on, shoves the body, and conserves momentum', () => {
+  const w = createWorld({ battle: 'duel', seats: [0] }); const [a, b] = pair(w);
+  const p0 = momentum(a, b);
+  cmd(w, 0, { aim: [0, 0, -1], q: [0, 1, 0, 0], slash: true }); step(w);
+  const ev = drainEvents(w), cut = ev.find(e => e.type === 'cut');
+  assert.ok(cut && cut.id === b.id, 'the cut landed on the body in front');
+  assert.ok(b.fr[cut.part] || b.full, `the ${cut.part} froze`);
+  assert.ok(b.vel.z < -1 && a.vel.z > 1, 'they are shoved apart');
+  assert.ok(momentum(a, b).distanceTo(p0) < 1e-6, 'momentum conserved');
+  cmd(w, 0, { aim: [0, 0, -1], slash: true }); step(w);
+  assert.ok(!drainEvents(w).some(e => e.type === 'slash'), 'a cut has a cooldown');
+});
+
+test('a thrown blade recoils the thrower, flies straight, freezes what it hits, and never comes back', () => {
+  const w = createWorld({ battle: 'duel', seats: [0] }); const [a, b] = pair(w, 14);
+  cmd(w, 0, { aim: [0, 0, -1], q: [0, 1, 0, 0], throw: true }); step(w);
+  assert.equal(a.blade, false); assert.equal(w.blades.length, 1);
+  const bl = w.blades[0]; assert.ok(Math.abs(a.vel.z - BLADE.speed * BLADE.mass / a.mass) < 1e-6, `recoil: ${a.vel.z}`);
+  assert.ok(Math.abs(a.mass * a.vel.z + BLADE.mass * bl.vel.z) < 1e-6, 'thrower + blade momentum is zero, as it was');
+  let hit = null; run(w, 1, () => { for (const e of drainEvents(w)) if (e.type === 'bladehit') hit = e; });
+  assert.ok(hit && hit.id === b.id, 'it hit the target 14 m away');
+  assert.ok(b.fr[hit.part] || b.full); assert.equal(w.blades.length, 0, 'it shattered on the suit');
+  cmd(w, 0, { throw: true }); step(w); assert.ok(drainEvents(w).some(e => e.type === 'deny'), 'nothing left to throw');
+  cmd(w, 0, { slash: true }); step(w); assert.ok(drainEvents(w).some(e => e.type === 'deny'), 'nothing to cut with either');
+});
+
+test('a thrown blade that misses sticks in the steel and stays there', () => {
+  const w = createWorld({ battle: 'duel', seats: [0] }); const [a] = pair(w);
+  cmd(w, 0, { aim: [0, 1, 0], q: [0, 1, 0, 0], throw: true }); run(w, 2);
+  assert.equal(w.blades.length, 1); assert.equal(w.blades[0].state, 'stuck'); assert.ok(w.blades[0].pos.y > 59, 'in the ceiling');
+  assert.equal(a.blade, false);
+});
+
+test('two frozen bodies collide: momentum conserved, and an off-centre hit sets them tumbling', () => {
+  const w = createWorld({ battle: 'duel', pilots: 0 }); bind(w);
+  const [a, b] = w.soldiers; for (const s of [a, b]) { freezePart(s, 'torso', null); s.grab = false; s.contact = null; s.spin.set(0, 0, 0); s.respawnAt = null; }
+  a.pos.set(0, 0, 10); b.pos.set(0.9, 0.6, 14); a.vel.set(0, 0, 6); b.vel.set(0, 0, -2);
+  const p0 = momentum(a, b);
+  run(w, 1); drainEvents(w);
+  assert.ok(momentum(a, b).distanceTo(p0) < 1e-6, 'linear momentum conserved');
+  assert.ok(b.vel.z > -2 + 1 && a.vel.z < 6 - 1, 'they traded velocity');
+  assert.ok(a.spin.length() > 0.05 && b.spin.length() > 0.05, `they tumble: ${a.spin.length().toFixed(2)}, ${b.spin.length().toFixed(2)}`);
+});
+
+test('catching a drifting frozen body: you share its momentum, carry it, and push off it', () => {
+  const w = createWorld({ battle: 'duel', seats: [0] }); const [a, b] = pair(w, 2.4);
+  freezePart(b, 'torso', null); b.respawnAt = null; b.vel.set(0, 0, 4); b.grab = false;
+  const p0 = momentum(a, b);
+  cmd(w, 0, { aim: [0, 0, -1], q: [0, 1, 0, 0], grab: true }); step(w);
+  assert.equal(a.hold, b, 'caught it'); assert.ok(momentum(a, b).distanceTo(p0) < 1e-6, 'momentum shared, not created');
+  assert.ok(Math.abs(a.vel.z - 2) < 0.01 && Math.abs(b.vel.z - 2) < 0.01, 'one velocity for both: (72 x 0 + 72 x 4) / 144');
+  run(w, 0.5, () => cmd(w, 0, { aim: [0, 0, -1], q: [0, 1, 0, 0], grab: true }));
+  assert.equal(a.hold, b, 'still carrying');
+  cmd(w, 0, { aim: [0, 0, 1], q: [0, 1, 0, 0], grab: false, push: { dir: [0, 0, 1], power: 1 } }); step(w);
+  assert.equal(a.hold, null, 'a push off the carried body lets go of it');
+  assert.ok(a.vel.z > 2 && b.vel.z < 2, 'and sends you apart');
+});
+
+test('duel: a freeze scores, the suit thaws back at its gate after the respawn time, with a moment of grace', () => {
+  const w = createWorld({ battle: 'duel', seats: [0] }); bind(w);
+  const me = w.pilots[0].soldier, foe = w.soldiers.find(s => s.army.side === 1);
+  foe.pos.set(5, 5, 5); freezePart(foe, 'torso', me);
+  assert.deepEqual(w.score, [1, 0]); assert.ok(foe.respawnAt > w.time);
+  run(w, MODES.duel.respawn + 0.2);
+  assert.ok(isActive(foe), 'thawed'); assert.ok(Math.abs(foe.pos.z - GATE_Z[1]) < 2, 'back at its own gate'); assert.equal(foe.blade, true, 'with a new blade');
+  assert.equal(freezePart(foe, 'torso', me), false, 'spawn grace absorbs the first hit');
+  for (let i = 0; i < 4; i++) { foe.shieldT = -99; freezePart(foe, 'torso', me); run(w, MODES.duel.respawn + 0.2); }
+  run(w, 1); assert.equal(outcome(w, 0), 'win'); assert.equal(w.result.how, 'score');
+});
+
+test('arena: frozen legs thaw on their own, so nobody is stranded', () => {
+  const w = createWorld({ battle: 'tdm', seats: [0] }); bind(w); const me = w.pilots[0].soldier;
+  freezePart(me, 'legs', null); assert.ok(me.fr.legs);
+  run(w, LIMB_THAW + 0.5); assert.ok(!me.fr.legs);
+});
+
+test('capture the flag: take it, carry it home, capture; a frozen carrier drops it; the owners send it home; a thrown flag recoils', () => {
+  const w = createWorld({ battle: 'ctf', seats: [0] }); bind(w);
+  const me = w.pilots[0].soldier, theirs = w.flags[1], mine = w.flags[0];
+  me.pos.copy(theirs.home); me.grab = false; me.contact = null; me.vel.set(0, 0, 0); step(w);
+  assert.equal(theirs.state, 'carried'); assert.equal(theirs.carrier, me); assert.equal(me.load, FLAG.mass);
+  me.pos.copy(mine.home); step(w);
+  assert.deepEqual(w.score, [1, 0]); assert.equal(theirs.state, 'home', 'the captured flag goes home');
+  // take it again, get frozen: it drops and drifts
+  me.pos.copy(theirs.home); step(w); assert.equal(theirs.carrier, me);
+  me.vel.set(0, 3, 0); freezePart(me, 'torso', null); step(w);
+  assert.equal(theirs.state, 'loose'); assert.ok(theirs.vel.y > 2, 'it keeps the carrier\'s velocity');
+  const owner = w.soldiers.find(s => s.army.side === 1 && isActive(s)); owner.pos.copy(theirs.pos); step(w);
+  assert.equal(theirs.state, 'home', 'an owner touching it sends it home');
+  // a throw: 8 kg one way, the carrier the other
+  const w2 = createWorld({ battle: 'ctf', seats: [0] }); bind(w2); const c = w2.pilots[0].soldier;
+  c.pos.copy(w2.flags[1].home); c.grab = false; c.contact = null; c.vel.set(0, 0, 0); step(w2);
+  cmd(w2, 0, { aim: [0, 0, 1], q: [0, 1, 0, 0], throw: true }); step(w2);
+  const f = w2.flags[1]; assert.equal(f.state, 'loose');
+  assert.ok(Math.abs(c.mass * c.vel.z + FLAG.mass * f.vel.z) < 0.5, 'carrier and flag momentum still sum to nothing');
+  assert.ok(c.vel.z < -1, `the thrower drifts back: ${c.vel.z.toFixed(2)} m/s`);
+});
+
+test('Dead Orbit: waves crawl out of the vents, a teammate thaws you, a cleared wave thaws everyone, all frozen is overrun', () => {
+  const w = createWorld({ battle: 'survival', seats: [0] }); bind(w);
+  const survivors = w.armies[0].soldiers, me = w.pilots[0].soldier, horde = w.armies[1].soldiers;
+  assert.ok(horde.every(s => s.dormant), 'the pool sleeps until a wave');
+  run(w, 8); assert.equal(w.sv.wave, 1); assert.ok(horde.some(s => !s.dormant), 'wave 1 is out');
+  // thaw a frozen teammate by holding on beside them
+  const mate = survivors.find(s => s !== me); freezePart(mate, 'torso', null);
+  me.pos.copy(mate.pos).add(V3(0, 2, 0)); me.vel.set(0, 0, 0);
+  run(w, REVIVE_TIME + 0.3, () => { me.pos.copy(mate.pos).add(V3(0, 2, 0)); cmd(w, 0, { grab: true }); });
+  assert.ok(isActive(mate), 'thawed by a teammate');
+  // shatter the wave: the next one comes, and everyone thaws
+  freezePart(mate, 'torso', null);
+  for (const z of horde) if (!z.dormant) freezePart(z, 'head', me);
+  w.sv.queue = 0; run(w, 2);
+  assert.equal(w.sv.phase, 'break'); assert.ok(isActive(mate), 'the end of a wave thaws everyone');
+  assert.ok(horde.every(s => s.dormant), 'shattered Drifters go back to the pool');
+  for (const s of survivors) freezePart(s, 'torso', null);
+  run(w, 1); assert.equal(w.result && w.result.how, 'overrun'); assert.equal(outcome(w, 1), 'win');
+});
+
+test('Dead Orbit: a player can join the Drift, with claws on the trigger', () => {
+  const w = createWorld({ battle: 'survival', seats: [1] }); bind(w);
+  const me = w.pilots[0].soldier; assert.ok(me.zombie && !me.dormant && isActive(me), 'a Drifter of your own, out of a vent');
+  const prey = w.armies[0].soldiers[0]; me.pos.copy(prey.pos).add(V3(0, 0, 2.4)); me.grab = false; me.contact = null; prey.shieldT = -99;
+  cmd(w, 0, { aim: [0, 0, -1], q: [0, 1, 0, 0], fire: true }); step(w);
+  const ev = drainEvents(w); assert.ok(ev.some(e => e.type === 'cut' && e.claw && e.id === prey.id), 'fire is a claw');
+  assert.ok(!ev.some(e => e.type === 'shot'), 'the Drift has no gun');
+});
+
+test('an arena snapshot rebuilds the same score, flags, blades and frozen spin in a mirror', () => {
+  const w = createWorld({ battle: 'ctf', pilots: 0, seed: 9 }); run(w, 40);
+  const m = createMirror(worldConfig(w)); applySnapshot(m, encodeSnapshot(w), 0);
+  assert.deepEqual(m.score, w.score); assert.equal(m.soldiers.length, w.soldiers.length);
+  m.flags.forEach((f, i) => { assert.equal(f.state, w.flags[i].state); assert.ok(f.pos.distanceTo(w.flags[i].pos) < 0.01); });
+  assert.equal(m.blades.length, w.blades.length);
+  w.soldiers.forEach((s, i) => { assert.equal(m.soldiers[i].full, s.full); assert.equal(m.soldiers[i].blade, s.blade); assert.ok(m.soldiers[i].spin.distanceTo(s.spin) < 0.01); });
+  const sw = createWorld({ battle: 'survival', pilots: 0, seed: 9 }); run(sw, 30);
+  const sm = createMirror(worldConfig(sw)); applySnapshot(sm, encodeSnapshot(sw), 0);
+  assert.equal(sm.sv.wave, sw.sv.wave); assert.equal(sm.soldiers.filter(s => s.dormant).length, sw.soldiers.filter(s => s.dormant).length);
+});
+
+test('rooms: a duel seats one per side and turns a third away; Dead Orbit lets you pick the Drift; a big team grows the arena', async () => {
+  const app = createGameServer({ multiplayer: true, diagnostics: false }); const { port } = await app.listen(0, '127.0.0.1'); after(() => app.close());
+  const client = () => { const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`), inbox = [], waiters = [];
+    ws.onmessage = e => { const m = JSON.parse(e.data); const w = waiters.find(x => x.pred(m)); if (w) { waiters.splice(waiters.indexOf(w), 1); w.res(m); } else inbox.push(m); };
+    const next = (pred, ms = 4000) => { const i = inbox.findIndex(pred); if (i >= 0) return Promise.resolve(inbox.splice(i, 1)[0]); return new Promise((res, rej) => { waiters.push({ pred, res }); setTimeout(() => rej(new Error('timeout')), ms); }); };
+    return { next, open: new Promise(r => { ws.onopen = r; }), send: m => ws.send(JSON.stringify(m)), close: () => ws.close() }; };
+  const [a, b, c] = [client(), client(), client()]; await Promise.all([a.open, b.open, c.open]);
+  for (const x of [a, b, c]) await x.next(m => m.t === 'welcome');
+  a.send({ t: 'create', battle: 'duel' }); const room = await a.next(m => m.t === 'room');
+  b.send({ t: 'join', code: room.code }); const two = await b.next(m => m.t === 'room' && m.players.length === 2);
+  assert.deepEqual(two.players.map(p => p.side).sort(), [0, 1]);
+  c.send({ t: 'join', code: room.code }); const err = await c.next(m => m.t === 'error'); assert.match(err.msg, /full/);
+  a.send({ t: 'start' }); const sa = await a.next(m => m.t === 'start'); assert.equal(sa.config.battle, 'duel'); assert.equal(sa.config.team, 1);
+  // Dead Orbit: switch to the Drift in the lobby
+  c.send({ t: 'create', battle: 'survival' }); const r2 = await c.next(m => m.t === 'room'); assert.equal(r2.players[0].side, 0, 'newcomers are survivors');
+  c.send({ t: 'side', side: 1 }); const r3 = await c.next(m => m.t === 'room' && m.players[0].side === 1); assert.ok(r3);
+  c.send({ t: 'start' }); const sc = await c.next(m => m.t === 'start');
+  const mirror = createMirror(sc.config); const snap = await c.next(m => m.t === 'snap'); applySnapshot(mirror, snap, 0);
+  assert.ok(mirror.pilots[sc.pilot].soldier.zombie, 'seated in the Drift');
+  for (const x of [a, b, c]) x.close();
+});

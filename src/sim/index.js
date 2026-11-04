@@ -1,8 +1,10 @@
 // Public surface of the simulation. The client, the tests, tools/sim.mjs and a future server import from here only.
 export * from './constants.js';
-export { BATTLES, TRAINING, VERSUS, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, battleDef } from './battles.js';
-export { createWorld, setCommand, sanitizeCommand, setPilotConnected, addPilot, step, drainEvents, emptyCommand, takeoverCandidates, canTakeover, countActive, outcome, humanArmy, finishTraining, probe, pilotEye, pushSource, crawlDirection, stateHash, isActive } from './world.js';
-export { nearestSurface, rayAABB, rayEnv, sweepEnv, pushDir, nearestStar, los, bodyInReach, BODY_REACH, CATCH_SPEED } from './physics.js';
+export { BATTLES, TRAINING, VERSUS, MODES, ARENA_SIDES, OUR_ARMY, RIVAL_ARMY, HORDE_ARMY, DIFF, starLayout, battleDef, isArena } from './battles.js';
+export { createWorld, setCommand, sanitizeCommand, setPilotConnected, addPilot, step, drainEvents, emptyCommand, takeoverCandidates, canTakeover, countActive, outcome, humanArmy, finishTraining, newStats, probe, pilotEye, pushSource, crawlDirection, stateHash, isActive } from './world.js';
+export { nearestSurface, rayAABB, rayEnv, sweepEnv, pushDir, nearestStar, los, bodyInReach, pushShare, anchored, BODY_REACH, CATCH_SPEED } from './physics.js';
+export { cutTarget } from './blade.js';
+export { HORDE_POOL, REVIVE_TIME, REVIVE_REACH, WAVE_BREAK, LIMB_THAW } from './modes.js';
 export { zoneOf, freezePart, fireRay, pilotSpread } from './combat.js';
 export { ORDER_NAMES } from './ai.js';
 export { bind } from './ctx.js';

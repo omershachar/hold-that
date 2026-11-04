@@ -1,9 +1,27 @@
 // Zero-g movement: drift, collisions with the room, gate corridors and stars, grabbing, crawling,
-// pushing off, body-body separation, and the ray queries the flash gun and the AI use.
-import { H, GATE_HALF, CORRIDOR, R, V3 } from './constants.js';
+// pushing off, body-body collisions that trade momentum (and spin a frozen suit), carrying a frozen body,
+// and the ray queries the flash gun and the AI use.
+import * as THREE from 'three';
+import { H, GATE_HALF, CORRIDOR, R, V3, INERTIA } from './constants.js';
 import { W, emit } from './ctx.js';
 
-const tmpN = V3(), _v = V3(), _v2 = V3();
+const tmpN = V3(), _v = V3(), _v2 = V3(), _t = V3(), _j = V3(), _r = V3(), _dq = new THREE.Quaternion();
+
+// a body holding a surface is anchored to the room: it takes any impulse and does not move
+export const anchored = s => s.grab && !!s.contact && !s.full;
+const invMass = s => anchored(s) ? 0 : 1 / s.mass;
+// an impulse J (N s, world) at offset r from a body's centre: a frozen suit starts to tumble; a live one rights itself
+export function applyImpulse(s, J, r) {
+  const im = invMass(s); if (!im) return;
+  s.vel.addScaledVector(J, im);
+  if (r && s.full) s.spin.addScaledVector(_r.crossVectors(r, J), im / INERTIA);
+}
+// a frozen suit keeps whatever spin it was given: nothing in the room damps it but what it hits
+function tumble(s, dt) {
+  const w = s.spin.length(); if (w < 1e-4) return;
+  _dq.setFromAxisAngle(_v.copy(s.spin).divideScalar(w), w * dt); s.q.premultiply(_dq).normalize();
+  s.up.set(0, 1, 0).applyQuaternion(s.q); s.fwd.set(0, 0, 1).applyQuaternion(s.q);
+}
 
 // nearest surface to point p (walls incl. gate openings + corridors, and stars). writes the normal to outN
 export function nearestSurface(p, outN, radius) {
@@ -61,6 +79,8 @@ function bounce(s, n) {
     if (catches(s, speed)) { s.vel.set(0, 0, 0); s.grab = true; if (speed > 1.5) emit('bump', { id: s.id, speed, caught: true }); return; }
     // a frozen suit is a stiff ricochet; a live one that chose not to catch rolls with it and keeps some of its speed
     const rest = s.full ? 0.45 : 0.3, tang = s.full ? 0.92 : 0.7;
+    // the friction that slows a frozen suit's slide along the surface acts at its rim: it sets it spinning
+    if (s.full) { _t.copy(s.vel).addScaledVector(n, -vn); s.spin.multiplyScalar(0.8).addScaledVector(_r.crossVectors(n, _t), (1 - tang) / (INERTIA / R)); }
     s.vel.addScaledVector(n, -vn * (1 + rest)); // reflect normal component
     _v.copy(n).multiplyScalar(s.vel.dot(n)); s.vel.sub(_v).multiplyScalar(tang).add(_v); // damp tangential
     if (speed > 1.5) emit('bump', { id: s.id, speed });
@@ -108,6 +128,8 @@ export function physicsStep(dt) {
   const list = W.soldiers, n = list.length;
   for (let i = 0; i < n; i++) {
     const s = list[i];
+    if (s.dormant) continue;
+    if (s.full) tumble(s, dt);
     if (s.grab && s.contact && !s.full) s.vel.set(0, 0, 0);
     // crawling: hand over hand along the surface being touched, glued to it
     if (s.crawl && s.contact && !s.full) {
@@ -130,18 +152,50 @@ export function physicsStep(dt) {
     // a grabbed or crawling soldier is glued to the surface it holds
     if ((s.grab || s.crawl) && s.contact) { const want = R + 0.02; if (res.d > want) s.pos.addScaledVector(tmpN, -(res.d - want)); }
   }
-  // soft body-body repulsion so soldiers do not share a space. A pilot is never shoved by the AI
+  // body against body: an impulse along the line of centres, weighted by mass (a body holding a surface is
+  // anchored and takes it all), plus friction at the contact point, which is what sets a frozen suit tumbling.
+  // Momentum is conserved in every collision between two free bodies
   const d2max = (2 * R) * (2 * R);
-  for (let i = 0; i < n; i++) { const a = list[i]; for (let j = i + 1; j < n; j++) { const b = list[j];
+  for (let i = 0; i < n; i++) { const a = list[i]; if (a.dormant) continue; for (let j = i + 1; j < n; j++) { const b = list[j];
+    if (b.dormant || a.hold === b || b.hold === a) continue;
     const dx = b.pos.x - a.pos.x, dy = b.pos.y - a.pos.y, dz = b.pos.z - a.pos.z; const d2 = dx * dx + dy * dy + dz * dz;
-    if (d2 < d2max && d2 > 1e-6) { const d = Math.sqrt(d2), pen = (2 * R - d) * 0.5; const nx = dx / d, ny = dy / d, nz = dz / d;
-      const ap = a.pilot != null, bp = b.pilot != null;
-      const ma = (a.grab || (ap && !bp)) ? 0 : 1, mb = (b.grab || (bp && !ap)) ? 0 : 1, tot = ma + mb || 1;
-      a.pos.x -= nx * pen * 2 * ma / tot; a.pos.y -= ny * pen * 2 * ma / tot; a.pos.z -= nz * pen * 2 * ma / tot;
-      b.pos.x += nx * pen * 2 * mb / tot; b.pos.y += ny * pen * 2 * mb / tot; b.pos.z += nz * pen * 2 * mb / tot;
-      const rv = (b.vel.x - a.vel.x) * nx + (b.vel.y - a.vel.y) * ny + (b.vel.z - a.vel.z) * nz;
-      if (rv < 0) { const k = -rv * 0.5; if (ma) { a.vel.x -= nx * k; a.vel.y -= ny * k; a.vel.z -= nz * k; } if (mb) { b.vel.x += nx * k; b.vel.y += ny * k; b.vel.z += nz * k; } }
-    } } }
+    if (d2 >= d2max || d2 < 1e-6) continue;
+    const ia = invMass(a), ib = invMass(b), it = ia + ib; if (!it) continue;
+    const d = Math.sqrt(d2), pen = 2 * R - d; tmpN.set(dx / d, dy / d, dz / d);
+    a.pos.addScaledVector(tmpN, -pen * ia / it); b.pos.addScaledVector(tmpN, pen * ib / it);
+    _v.subVectors(b.vel, a.vel); const rv = _v.dot(tmpN); if (rv >= 0) continue;
+    const e = a.full || b.full ? 0.5 : 0.15, jn = -(1 + e) * rv / it;
+    _j.copy(tmpN).multiplyScalar(jn);
+    _t.copy(_v).addScaledVector(tmpN, -rv); const vt = _t.length();
+    if (vt > 1e-3) _j.addScaledVector(_t, -Math.min(0.3 * jn, vt / it) / vt); // friction opposes the slide
+    applyImpulse(b, _j, _v2.copy(tmpN).multiplyScalar(-R)); applyImpulse(a, _j.negate(), _v2.negate());
+    if (-rv > 3) { emit('bump', { id: a.id, speed: -rv, body: b.id }); emit('bump', { id: b.id, speed: -rv, body: a.id }); }
+  } }
+  holdStep();
+}
+
+/* carrying a frozen body: grab one within reach while drifting and it comes with you. The two share one velocity
+   from the moment of the catch (momentum conserved: catch a fast drifter and you are carried off), it sits at arm's
+   length where you look, and it takes the shots meant for you */
+export function grabBody(s, o) {
+  if (s.hold || !o || !o.full || o.dormant || o.heldBy) return false;
+  s.hold = o; o.heldBy = s; s.crawl = null;
+  o.holdQ = s.q.clone().invert().multiply(o.q); // keep the body's attitude, relative to yours
+  o.spin.set(0, 0, 0);
+  emit('hold', { id: s.id, body: o.id });
+  return true;
+}
+export function releaseBody(s) { const o = s.hold; if (!o) return; s.hold = null; o.heldBy = null; emit('release', { id: s.id, body: o.id }); }
+function holdStep() {
+  for (const s of W.soldiers) {
+    const o = s.hold; if (!o) continue;
+    if (s.full || s.fr.arms || s.dormant || !o.full || o.dormant || s.pos.distanceToSquared(o.pos) > 16) { releaseBody(s); continue; }
+    if (anchored(s)) o.vel.set(0, 0, 0);
+    else { _v.copy(s.vel).multiplyScalar(s.mass).addScaledVector(o.vel, o.mass).divideScalar(s.mass + o.mass); s.vel.copy(_v); o.vel.copy(_v); }
+    o.pos.copy(s.pos).addScaledVector(s.aim, 2 * R + 0.1);
+    o.q.copy(s.q).multiply(o.holdQ); o.up.set(0, 1, 0).applyQuaternion(o.q); o.fwd.set(0, 0, 1).applyQuaternion(o.q);
+    collide(o); // the carried body still cannot pass through a wall or a star
+  }
 }
 
 // the direction a push actually takes: never into the surface, at least a little away from it
@@ -154,6 +208,7 @@ export function pushDir(n, dir, out) {
 export function push(s, dir, speed) {
   if (!s.contact || s.full || s.fr.legs) return false;
   pushDir(s.contact.n, dir, _v2);
+  speed *= s.mass / (s.mass + s.load); // the same legs drive whatever you carry: a flag in hand slows the push
   s.vel.multiplyScalar(0.15).addScaledVector(_v2, speed); s.grab = false; s.crawl = null; s.pushCd = 0.35; s.pushes++;
   emit('push', { id: s.id, speed });
   return true;
@@ -163,19 +218,21 @@ export function push(s, dir, speed) {
 export const BODY_REACH = 2 * R + 0.5;
 export function bodyInReach(s) {
   let best = null, bd = BODY_REACH * BODY_REACH;
-  for (const o of W.soldiers) { if (o === s) continue; const d2 = o.pos.distanceToSquared(s.pos); if (d2 < bd) { bd = d2; best = o; } }
+  for (const o of W.soldiers) { if (o === s || o.dormant) continue; const d2 = o.pos.distanceToSquared(s.pos); if (d2 < bd) { bd = d2; best = o; } }
   return best;
 }
-// push off another body. Equal masses share the impulse: each moves off at half the push speed, unless the
-// other one is holding a surface, which anchors it and gives you the whole push
+// push off another body. The push is a separation speed the two bodies share in inverse proportion to their
+// masses (equal masses: half each; a heavy brute gives you most of it), unless the other one is holding a
+// surface, which anchors it and gives you the whole push
+export const pushShare = (s, other) => anchored(other) ? 1 : other.mass / (s.mass + other.mass);
 export function pushOffBody(s, other, dir, speed) {
   if (s.full || s.fr.legs) return false;
+  if (s.hold === other) releaseBody(s);
   _v.subVectors(s.pos, other.pos); const d = _v.length(); if (d < 1e-6) _v.set(0, 0, 1); else _v.divideScalar(d);
   pushDir(_v, dir, _v2);
-  const anchored = other.grab && other.contact && !other.full;
-  const share = anchored ? 1 : 0.5;
+  const share = pushShare(s, other); speed *= s.mass / (s.mass + s.load);
   s.vel.addScaledVector(_v2, speed * share); s.grab = false; s.crawl = null; s.pushCd = 0.35; s.pushes++;
-  if (!anchored) { other.vel.addScaledVector(_v2, -speed * share); other.grab = false; other.crawl = null; }
+  if (share < 1) { other.vel.addScaledVector(_v2, -speed * (1 - share)); other.grab = false; other.crawl = null; }
   emit('push', { id: s.id, speed: speed * share, off: other.id });
   return true;
 }

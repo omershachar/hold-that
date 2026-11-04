@@ -1,11 +1,13 @@
-// Everything that draws: renderer and post, the room, gates, stars, instanced soldiers, beams,
-// particles, the first-person view model, ally markers and the push trajectory preview.
+// Everything that draws: renderer and post, the room, gates, stars, instanced soldiers with articulated arms,
+// beams, particles, ice blades in hand and in flight, flags, vents, the first-person view model (gun, gloves,
+// blade), ally markers and the push trajectory preview.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { L, H, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry } from '../sim/constants.js';
+import { L, H, R, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry } from '../sim/constants.js';
+import { nearestSurface } from '../sim/physics.js';
 import { SET } from './settings.js';
 import { dlog } from './diag.js';
 
@@ -127,23 +129,32 @@ export function setStars(stars) {
   starMesh.count = stars.length; starMesh.instanceMatrix.needsUpdate = true;
 }
 
-/* soldiers: instanced body parts, a glowing visor and a frost shell over frozen parts */
+/* soldiers: instanced body parts, a glowing visor and a frost shell over frozen parts. The arms are rigs (upper arm,
+   forearm, glove), solved every frame by two-bone IK toward wherever the hands are needed: on the gun, on the
+   surface being held or crawled along, swinging the blade, on a carried body or a flag, or clawing (the Drift) */
 const PARTS = {
   head: { size: [0.3, 0.32, 0.32], pos: [0, 0.8, 0], zone: 'head' },
   visor: { size: [0.26, 0.09, 0.06], pos: [0, 0.82, 0.17], zone: 'head', basic: true },
   torso: { size: [0.54, 0.62, 0.3], pos: [0, 0.26, 0], zone: 'torso' },
-  armL: { size: [0.15, 0.58, 0.15], pos: [-0.38, 0.22, 0.05], zone: 'arms' },
-  armR: { size: [0.15, 0.58, 0.15], pos: [0.38, 0.22, 0.05], zone: 'arms' },
   legL: { size: [0.2, 0.84, 0.26], pos: [-0.13, -0.5, 0], zone: 'legs', tucked: { size: [0.2, 0.32, 0.5], pos: [-0.13, -0.14, 0.36] } },
   legR: { size: [0.2, 0.84, 0.26], pos: [0.13, -0.5, 0], zone: 'legs', tucked: { size: [0.2, 0.32, 0.5], pos: [0.13, -0.14, 0.36] } },
-  gun: { size: [0.08, 0.1, 0.55], pos: [0.4, 0.3, 0.42], zone: null, dark: true },
 };
+const RIG = ['upperL', 'upperR', 'foreL', 'foreR', 'handL', 'handR'];
+const ARM = { shoulder: 0.33, shoulderY: 0.47, upper: 0.31, fore: 0.3 };
 export const partMeshes = {};
 const soldierMat = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.2 });
+const gloveMat = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.1 });
 const visorMat = new THREE.MeshBasicMaterial();
 const gunMat = new THREE.MeshStandardMaterial({ color: 0x14181b, roughness: 0.4, metalness: 0.7 });
-for (const k in PARTS) { const def = PARTS[k]; const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), def.basic ? visorMat : def.dark ? gunMat : soldierMat, MAX_SOLDIERS); im.count = 0; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; scene.add(im); partMeshes[k] = im; }
-export const frostMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 1.5, 1.8), transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }), MAX_SOLDIERS * 7);
+const ICE_EDGE = new THREE.Color(1.1, 2.4, 3.0);
+const edgeMat = new THREE.MeshBasicMaterial({ color: ICE_EDGE, transparent: true, opacity: 0.92 });
+const hiltMat = new THREE.MeshStandardMaterial({ color: 0x2b3d48, roughness: 0.3, metalness: 0.8 });
+const instanced = (mat, n, geo = new THREE.BoxGeometry(1, 1, 1)) => { const im = new THREE.InstancedMesh(geo, mat, n); im.count = 0; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; scene.add(im); return im; };
+for (const k in PARTS) partMeshes[k] = instanced(PARTS[k].basic ? visorMat : soldierMat, MAX_SOLDIERS);
+for (const k of RIG) partMeshes[k] = instanced(k.startsWith('hand') ? gloveMat : soldierMat, MAX_SOLDIERS);
+partMeshes.gun = instanced(gunMat, MAX_SOLDIERS);
+partMeshes.edge = instanced(edgeMat, MAX_SOLDIERS); partMeshes.hilt = instanced(hiltMat, MAX_SOLDIERS);
+export const frostMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 1.5, 1.8), transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }), MAX_SOLDIERS * 12);
 frostMesh.count = 0; frostMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); frostMesh.frustumCulled = false; scene.add(frostMesh);
 export const FROZEN_COLOR = new THREE.Color(0xd2f3fb);
 
@@ -154,7 +165,7 @@ const beamGlow = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THR
 for (const m of [beamCore, beamGlow]) { m.count = 0; m.frustumCulled = false; scene.add(m); }
 export const beams = [];
 export function addBeam(a, b, color) { if (beams.length >= MAX_BEAMS) beams.shift(); beams.push({ a: a.clone(), b: b.clone(), t: 0, color: color.clone().multiplyScalar(1.6) }); }
-const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = V3(), _v2 = V3(), _v3 = V3(), _s = V3();
+const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = V3(), _v2 = V3(), _v3 = V3(), _s = V3(), _zf = V3(0, 0, 1);
 const Z_AXIS = V3(0, 0, 1);
 
 /* particles: frost shards, muzzle flashes, suit sparks */
@@ -211,6 +222,50 @@ export const vmLamp = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.02), ne
   vmLamp.position.set(0, 0.09, -0.58); vmGun.add(vmLamp);
   vmGun.position.set(0.3, -0.27, -0.55); vmGun.rotation.set(0.05, -0.08, 0); vmGun.scale.setScalar(0.75); viewModel.add(vmGun);
 }
+// gloves: the right one on the grip; the left arm carries the ice blade (or a flag, or holds on)
+const vmGloveMat = new THREE.MeshStandardMaterial({ color: 0x1a1d20, roughness: 0.8, metalness: 0.1 });
+export const vmSleeveMat = new THREE.MeshStandardMaterial({ color: 0x4f9fd8, roughness: 0.6 });
+{ const g = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.13), vmGloveMat); g.position.set(0, -0.12, 0.1); vmGun.add(g);
+  const sl = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.34), vmSleeveMat); sl.position.set(0.02, -0.15, 0.34); vmGun.add(sl); }
+export const vmLeft = new THREE.Group(); vmLeft.scale.setScalar(0.75); viewModel.add(vmLeft);
+const vmBlade = new THREE.Group(); vmLeft.add(vmBlade);
+{
+  const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.3), vmSleeveMat); sleeve.position.set(0, 0, 0.2); vmLeft.add(sleeve);
+  const glove = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.12, 0.13), vmGloveMat); vmLeft.add(glove);
+  const hilt = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.16), hiltMat); hilt.position.z = -0.08; vmBlade.add(hilt);
+  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 0.03), hiltMat); guard.position.z = -0.16; vmBlade.add(guard);
+  const edge = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.09, 0.72), edgeMat); edge.position.z = -0.53; vmBlade.add(edge);
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.14, 4).rotateX(-Math.PI / 2), edgeMat); tip.scale.set(0.55, 1, 1); tip.position.z = -0.96; vmBlade.add(tip);
+  vmBlade.rotation.set(0.75, -0.15, 0); // held point up and forward, so it reads as a blade and not a sliver
+}
+export const vmFlag = new THREE.Group(); vmLeft.add(vmFlag);
+{ const p = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.9, 6), hiltMat); p.position.y = 0.35; vmFlag.add(p);
+  const c = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.32), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); c.position.set(0.25, 0.65, 0); vmFlag.add(c); vmFlag.userData.cloth = c; }
+// first-person arms, driven from the pilot's state: o = { blade, carry, flagColor, zombie, frozen, grab, crawl, hold, slashT, throwT, out }
+const VM_REST = { p: V3(-0.3, -0.31, -0.62), r: V3(0.12, 0.15, 0.35) };
+export function updateViewModel(o, dt) {
+  const now = performance.now(), t = now / 1000, k = 1 - Math.exp(-dt * 14);
+  const p = _v.copy(VM_REST.p), r = _v2.copy(VM_REST.r); let snap = false;
+  const us = o.slashT ? (now - o.slashT) / 260 : 9, ut = o.throwT ? (now - o.throwT) / 340 : 9;
+  if (o.zombie) { p.set(-0.3 + Math.sin(t * 6) * 0.03, -0.24 + Math.sin(t * 7) * 0.04, -0.66); r.set(0.25, 0, 0.2); }
+  else if (o.hold) { p.set(-0.24, -0.32, -0.76); r.set(0.05, 0, 0); }
+  else if (o.crawl) { p.set(-0.27, -0.4 + Math.max(0, Math.sin(t * 7)) * 0.06, -0.66 - Math.sin(t * 7) * 0.1); r.set(-0.3, 0, 0.3); }
+  else if (o.grab) { p.set(-0.27, -0.4, -0.72); r.set(-0.35, 0.1, 0.3); }
+  else if (o.carry) { p.set(-0.32, -0.28, -0.6); r.set(0.1, 0, 0.1); }
+  if (!o.frozen) {
+    if (us < 1) { const u = 1 - (1 - us) * (1 - us); p.set(-0.45 + u * 0.85, -0.06 - u * 0.36, -0.66 - Math.sin(u * Math.PI) * 0.15); r.set(0.15 - u * 0.4, 0.5 - u * 1.2, 1.1 - u * 2.2); snap = true; }
+    else if (ut < 1) { if (ut < 0.4) { p.set(-0.36, -0.16, -0.42); r.set(0.6, 0.2, 0.4); } else { const u = (ut - 0.4) / 0.6; p.set(-0.32 + u * 0.12, -0.16 - u * 0.1, -0.42 - u * 0.45); r.set(0.6 - u * 0.9, 0.2, 0.4); } snap = true; }
+    const kk = snap ? Math.min(1, dt * 40) : k;
+    vmLeft.position.lerp(p, kk); vmLeft.rotation.set(vmLeft.rotation.x + (r.x - vmLeft.rotation.x) * kk, vmLeft.rotation.y + (r.y - vmLeft.rotation.y) * kk, vmLeft.rotation.z + (r.z - vmLeft.rotation.z) * kk);
+  }
+  vmLeft.visible = !o.out;
+  vmBlade.visible = !!o.blade && !o.zombie && !o.carry; vmFlag.visible = !!o.carry && !o.zombie;
+  if (o.carry && o.flagColor != null) vmFlag.userData.cloth.material.color.setHex(o.flagColor);
+  vmGloveMat.color.set(o.frozen ? FROZEN_COLOR_VM : o.zombie ? 0x6f9a3e : 0x1a1d20);
+  vmGun.visible = !o.zombie && !o.out && !o.frozen;
+  if (o.crawl || o.hold) vmGun.position.y += (-0.4 - vmGun.position.y) * k; else vmGun.position.y += (-0.27 - vmGun.position.y) * k;
+}
+const FROZEN_COLOR_VM = new THREE.Color(0xd2f3fb);
 export const kneeMat = new THREE.MeshStandardMaterial({ color: 0x4f9fd8, roughness: 0.6 });
 export const knees = [new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.15, 0.2), kneeMat), new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.15, 0.2), kneeMat)];
 knees[0].position.set(-0.17, -0.5, -0.72); knees[1].position.set(0.17, -0.5, -0.72); knees.forEach(k => { k.visible = false; viewModel.add(k); });
@@ -223,27 +278,115 @@ beaconMesh.count = 0; beaconMesh.frustumCulled = false; beaconMesh.instanceMatri
 const _c = new THREE.Color(), _bq = new THREE.Quaternion();
 const armyColor = new Map();
 const colorOf = a => { let c = armyColor.get(a.color); if (!c) { c = new THREE.Color(a.color); armyColor.set(a.color, c); } return c; };
+const ZOMBIE_EYES = new THREE.Color(1.9, 2.4, 0.5), Y_AXIS = V3(0, 1, 0);
+
+// two-bone IK in the body's own frame: shoulder S reaching for target T, the elbow bent toward `pole`
+const _u = V3(), _pp = V3(), _dd = V3();
+function solveArm(S, T, pole, a, b, outE, outH) {
+  _dd.subVectors(T, S); let d = _dd.length();
+  if (d < 0.08) { _dd.set(0, 0, 0.08); d = 0.08; }
+  if (d > a + b - 0.002) { _dd.multiplyScalar((a + b - 0.002) / d); d = a + b - 0.002; }
+  outH.copy(S).add(_dd); _u.copy(_dd).divideScalar(d);
+  const cosA = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), sinA = Math.sqrt(1 - cosA * cosA);
+  _pp.copy(pole).addScaledVector(_u, -pole.dot(_u)); if (_pp.lengthSq() < 1e-6) _pp.set(0, -1, 0); _pp.normalize();
+  outE.copy(S).addScaledVector(_u, a * cosA).addScaledVector(_pp, a * sinA);
+}
+const SHOULDER = [V3(-ARM.shoulder, ARM.shoulderY, 0.02), V3(ARM.shoulder, ARM.shoulderY, 0.02)];
+const POLE = [V3(-0.6, -0.55, -0.45), V3(0.6, -0.55, -0.45)];
+const REST_GUN = V3(0.17, 0.36, 0.52), REST_SUPPORT = V3(0.04, 0.33, 0.56), REST_BLADE = V3(-0.3, 0.22, 0.42), REST_FLAG = V3(-0.36, 0.64, 0.2);
+const bez = (out, a, b, c, t) => out.set(0, 0, 0).addScaledVector(a, (1 - t) * (1 - t)).addScaledVector(b, 2 * t * (1 - t)).addScaledVector(c, t * t);
+const SL0 = V3(-0.5, 0.78, 0.18), SL1 = V3(-0.02, 0.62, 0.82), SL2 = V3(0.38, -0.02, 0.6);   // a cut: high left to low right
+const TH0 = V3(-0.42, 0.66, -0.25), TH1 = V3(-0.12, 0.55, 0.85);                               // a throw: wind back, release
+const _qi = new THREE.Quaternion(), _ln = V3(), _t1 = V3(), _t2 = V3(), _p0 = V3(), _cd = V3(), _tl = V3(), _tr = V3();
+
+// where the hands want to be this frame, in the body's frame (X right, Y head, Z chest). Frozen arms stay put
+function poseHands(s, now, dt) {
+  const r = s.rig || (s.rig = { L: REST_BLADE.clone(), R: REST_GUN.clone(), phase: 0, init: false });
+  if ((s.fr.arms || s.full) && r.init) return r;
+  const t = now / 1000, k = r.init ? 1 - Math.exp(-dt * 16) : 1; r.init = true;
+  _tr.copy(REST_GUN); _tl.copy(s.carry ? REST_FLAG : s.blade ? REST_BLADE : REST_SUPPORT);
+  let snap = false;
+  if (s.zombie) { // reaching, clawing at the air
+    _tl.set(-0.22, 0.52 + Math.sin(t * 7 + s.id) * 0.12, 0.6 + Math.cos(t * 5.3 + s.id) * 0.1);
+    _tr.set(0.22, 0.52 + Math.sin(t * 7 + s.id + 2.1) * 0.12, 0.6 + Math.cos(t * 4.7 + s.id) * 0.1);
+  } else if (s.hold) { _tl.set(-0.21, 0.26, 0.6); _tr.set(0.21, 0.26, 0.6); } // both hands on the body you carry
+  else if (s.contact && (s.grab || s.crawl)) {
+    // hands on the steel: the surface plane under the body, hand over hand along the crawl
+    nearestSurface(s.pos, _ln, R); _qi.copy(s.q).invert(); _ln.applyQuaternion(_qi);
+    _p0.copy(_ln).multiplyScalar(-R * 0.98);
+    _t1.set(1, 0, 0).addScaledVector(_ln, -_ln.x); if (_t1.lengthSq() < 0.05) _t1.set(0, 1, 0).addScaledVector(_ln, -_ln.y); _t1.normalize(); _t2.crossVectors(_ln, _t1);
+    if (s.crawl) {
+      _cd.copy(s.vel).applyQuaternion(_qi); _cd.addScaledVector(_ln, -_cd.dot(_ln)); if (_cd.lengthSq() < 0.01) _cd.copy(_t2); _cd.normalize();
+      r.phase += dt * 7; const a = Math.sin(r.phase) * 0.24, lift = Math.max(0, Math.cos(r.phase)) * 0.12;
+      _tl.copy(_p0).addScaledVector(_t1, -0.27).addScaledVector(_cd, a).addScaledVector(_ln, lift);
+      _tr.copy(_p0).addScaledVector(_t1, 0.27).addScaledVector(_cd, -a).addScaledVector(_ln, Math.max(0, -Math.cos(r.phase)) * 0.12);
+    } else _tl.copy(_p0).addScaledVector(_t1, -0.26).addScaledVector(_t2, 0.12); // one hand holds on, the other keeps the gun
+  }
+  // a cut and a throw run on the client's clock from the moment their event arrived
+  const us = s.fxSlash ? (now - s.fxSlash) / 260 : 9, ut = s.fxThrow ? (now - s.fxThrow) / 340 : 9;
+  if (us < 1) { const u = 1 - (1 - us) * (1 - us); if (s.zombie) { bez(_tr, _v.set(0.5, 0.78, 0.18), _v2.set(0.02, 0.62, 0.82), _v3.set(-0.38, -0.02, 0.6), u); } else bez(_tl, SL0, SL1, SL2, u); snap = true; }
+  else if (ut < 1) { if (ut < 0.4) _tl.lerpVectors(REST_BLADE, TH0, ut / 0.4); else _tl.lerpVectors(TH0, TH1, (ut - 0.4) / 0.6); snap = true; }
+  if (snap) { r.L.copy(_tl); if (s.zombie) r.R.copy(_tr); else r.R.lerp(_tr, k); }
+  else { r.L.lerp(_tl, k); r.R.lerp(_tr, k); }
+  return r;
+}
+
+const _sh = V3(), _el = V3(), _hd = V3(), _wa = V3(), _wb = V3(), _dir = V3(), _ctr = V3(), _tip = V3();
+// a box spanning local points A..B of a body (width w, depth dz), placed in the world
+function boneMatrix(pos, q, A, B, w, dz, scale) {
+  _wa.copy(A).multiplyScalar(scale).applyQuaternion(q).add(pos); _wb.copy(B).multiplyScalar(scale).applyQuaternion(q).add(pos);
+  _dir.subVectors(_wb, _wa); const len = _dir.length() || 1e-3; _dir.divideScalar(len);
+  _bq.setFromUnitVectors(Y_AXIS, _dir); _ctr.addVectors(_wa, _wb).multiplyScalar(0.5);
+  _s.set(w * scale, len, dz * scale); return _m4.compose(_ctr, _bq, _s);
+}
+const HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
+const ALL = [...Object.keys(PARTS), ...RIG, 'gun', 'edge', 'hilt'];
+
 // hide: the soldier the camera is inside. allySide: whose allies get markers. selected: toon index or 'all'
 // s.rpos / s.rq are where the client draws a soldier this frame: the sim position interpolated between
 // ticks, and the orientation eased toward the sim's (the AI turns in steps, a body should not)
 export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
-  const list = world.soldiers, n = list.length; let fi = 0, bi = 0;
-  for (const k in PARTS) partMeshes[k].count = n;
-  const spin = performance.now() / 700, ease = 1 - Math.exp(-dt * 14);
+  const list = world.soldiers, n = list.length, now = performance.now(); let fi = 0, bi = 0;
+  for (const k of ALL) partMeshes[k].count = n;
+  const spin = now / 700, ease = 1 - Math.exp(-dt * 14);
+  const frost = (m) => { if (fi < frostMesh.instanceMatrix.count) { _m4.decompose(_v3, _bq, _s); _s.multiplyScalar(1.14); _m4.compose(_v3, _bq, _s); frostMesh.setMatrixAt(fi++, _m4); } };
   for (let i = 0; i < n; i++) {
     const s = list[i], pos = s.rpos || s.pos;
     if (!s.rq) s.rq = s.q.clone(); else if (s.pilot != null || s.full || ease >= 1) s.rq.copy(s.q); else s.rq.slerp(s.q, ease);
     const q = s.rq;
-    if (s === hide) { _s.setScalar(0.0001); _m4.compose(pos, q, _s); for (const k in PARTS) partMeshes[k].setMatrixAt(i, _m4); continue; }
-    const col = colorOf(s.army);
+    if (s === hide || s.dormant) { for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE); continue; }
+    const col = colorOf(s.army), sc = s.brute ? 1.2 : 1;
     for (const k in PARTS) {
       const base = PARTS[k]; const def = (base.tucked && s.tucked) ? base.tucked : base;
-      _v.set(def.pos[0], def.pos[1], def.pos[2]).applyQuaternion(q).add(pos); _s.set(def.size[0], def.size[1], def.size[2]);
+      _v.set(def.pos[0], def.pos[1], def.pos[2]).multiplyScalar(sc).applyQuaternion(q).add(pos); _s.set(def.size[0] * sc, def.size[1] * sc, def.size[2] * sc);
       _m4.compose(_v, q, _s); partMeshes[k].setMatrixAt(i, _m4);
-      const frozen = base.zone && s.fr[base.zone];
-      if (base.basic) partMeshes[k].setColorAt(i, frozen ? _c.set(1.2, 1.8, 2.0) : _c.copy(col).multiplyScalar(1.9));
-      else if (!base.dark) partMeshes[k].setColorAt(i, frozen ? FROZEN_COLOR : (k === 'head' ? _c.copy(col).multiplyScalar(0.5) : col));
-      if (frozen && !base.basic && !base.dark && fi < MAX_SOLDIERS * 7) { _s.multiplyScalar(1.14); _m4.compose(_v, q, _s); frostMesh.setMatrixAt(fi++, _m4); }
+      const frozen = s.fr[base.zone];
+      if (base.basic) partMeshes[k].setColorAt(i, frozen ? _c.set(1.2, 1.8, 2.0) : s.zombie ? ZOMBIE_EYES : _c.copy(col).multiplyScalar(1.9));
+      else partMeshes[k].setColorAt(i, frozen ? FROZEN_COLOR : (k === 'head' ? _c.copy(col).multiplyScalar(0.5) : s.zombie && k === 'torso' ? _c.copy(col).multiplyScalar(s.armor ? 0.45 : 0.7) : col));
+      if (frozen && !base.basic) frost();
+    }
+    // the arms
+    const rig = poseHands(s, now, dt), armsCol = s.fr.arms ? FROZEN_COLOR : col;
+    for (let side = 0; side < 2; side++) {
+      solveArm(SHOULDER[side], side ? rig.R : rig.L, POLE[side], ARM.upper, ARM.fore, _el, _hd);
+      const L = side ? 'R' : 'L';
+      partMeshes['upper' + L].setMatrixAt(i, boneMatrix(pos, q, SHOULDER[side], _el, 0.15, 0.15, sc)); partMeshes['upper' + L].setColorAt(i, armsCol); if (s.fr.arms) frost();
+      partMeshes['fore' + L].setMatrixAt(i, boneMatrix(pos, q, _el, _hd, 0.13, 0.13, sc)); partMeshes['fore' + L].setColorAt(i, armsCol); if (s.fr.arms) frost();
+      // the glove: a short box past the wrist, along the forearm
+      _sh.subVectors(_hd, _el).normalize(); _v2.copy(_hd).addScaledVector(_sh, 0.1);
+      partMeshes['hand' + L].setMatrixAt(i, boneMatrix(pos, q, _hd, _v2, s.zombie ? 0.15 : 0.12, 0.1, sc));
+      partMeshes['hand' + L].setColorAt(i, s.fr.arms ? FROZEN_COLOR : s.zombie ? _c.copy(col).multiplyScalar(1.3) : _c.setRGB(0.09, 0.1, 0.11));
+      if (side === 0) {
+        (s.handL || (s.handL = V3())).copy(_v2).multiplyScalar(sc).applyQuaternion(q).add(pos); // where a carried flag goes
+        // the ice blade, gripped in the left glove and pointing on along the forearm
+        if (s.blade && !s.zombie && !s.carry) {
+          _v3.copy(_v2).addScaledVector(_sh, 0.08); _tip.copy(_v3).addScaledVector(_sh, 0.82);
+          partMeshes.hilt.setMatrixAt(i, boneMatrix(pos, q, _v2, _v3, 0.05, 0.05, sc));
+          partMeshes.edge.setMatrixAt(i, boneMatrix(pos, q, _v3, _tip, 0.03, 0.1, sc));
+        } else { partMeshes.hilt.setMatrixAt(i, HIDE); partMeshes.edge.setMatrixAt(i, HIDE); }
+      } else if (!s.zombie) { // the gun in the right glove, pointing where the body faces
+        _v3.set(0, 0.03, 0.2).add(_hd).multiplyScalar(sc).applyQuaternion(q).add(pos); _s.set(0.08, 0.1, 0.5); _m4.compose(_v3, q, _s); partMeshes.gun.setMatrixAt(i, _m4);
+      } else partMeshes.gun.setMatrixAt(i, HIDE);
     }
     if (allySide != null && s.army.side === allySide && !s.full && !s.disabled) {
       const sel = selected === 'all' || selected === s.toon;
@@ -252,10 +395,77 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
       beaconMesh.setColorAt(bi, s.pilot != null ? _c.setRGB(2.4, 2.4, 2.4) : sel ? _c.copy(col).multiplyScalar(2.2) : _c.copy(col).multiplyScalar(0.9)); bi++;
     }
   }
-  for (const k in PARTS) { partMeshes[k].instanceMatrix.needsUpdate = true; if (partMeshes[k].instanceColor) partMeshes[k].instanceColor.needsUpdate = true; }
+  for (const k of ALL) { partMeshes[k].instanceMatrix.needsUpdate = true; if (partMeshes[k].instanceColor) partMeshes[k].instanceColor.needsUpdate = true; }
   frostMesh.count = fi; frostMesh.instanceMatrix.needsUpdate = true;
   beaconMesh.count = bi; beaconMesh.instanceMatrix.needsUpdate = true; if (beaconMesh.instanceColor) beaconMesh.instanceColor.needsUpdate = true;
 }
+
+/* thrown blades: tumbling end over end in flight, half buried in the steel where they stopped */
+const MAX_BLADES = 64;
+const flyEdge = instanced(edgeMat, MAX_BLADES), flyHilt = instanced(hiltMat, MAX_BLADES);
+const _ax = V3(), _tq = new THREE.Quaternion();
+export function renderBlades(world, dt) {
+  const now = performance.now(); let n = 0;
+  for (const b of world.blades) {
+    if (n >= MAX_BLADES) break;
+    _dir.copy(b.state === 'fly' ? b.vel : b.dir); if (_dir.lengthSq() < 1e-6) _dir.set(0, 0, 1); _dir.normalize();
+    _bq.setFromUnitVectors(Y_AXIS, _dir);
+    if (b.state === 'fly') { _ax.set(1, 0, 0); _tq.setFromAxisAngle(_ax, (now - (b.seen || (b.seen = now))) / 1000 * 26); _bq.multiply(_tq); _v.copy(b.pos); }
+    else _v.copy(b.pos).addScaledVector(_dir, -0.42); // the tip is in the wall
+    _s.set(0.035, 0.85, 0.11); _m4.compose(_v, _bq, _s); flyEdge.setMatrixAt(n, _m4);
+    _v2.set(0, -0.5, 0).applyQuaternion(_bq).add(_v); _s.set(0.06, 0.16, 0.06); _m4.compose(_v2, _bq, _s); flyHilt.setMatrixAt(n, _m4);
+    if (b.state === 'fly' && Math.random() < dt * 40) emit(b.pos, V3(), ICE, 0.18, 0.35, 1, 0.3); // a frost trail
+    else if (b.state === 'stuck' && Math.random() < dt * 1.5) emit(_v, V3(), ICE, 0.12, 0.8, 1, 0.15);
+    n++;
+  }
+  flyEdge.count = flyHilt.count = n; flyEdge.instanceMatrix.needsUpdate = flyHilt.instanceMatrix.needsUpdate = true;
+}
+
+/* capture-the-flag: a flag on a pole, a cloth that ripples, a ring where it lives */
+const flagVis = [0, 1].map(side => {
+  const g = new THREE.Group(); g.visible = false; scene.add(g);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.8, 8), new THREE.MeshStandardMaterial({ color: 0xc9d2d8, metalness: 0.8, roughness: 0.3 })); g.add(pole);
+  const geo = new THREE.PlaneGeometry(1.1, 0.7, 12, 6); geo.translate(0.55, 0.5, 0);
+  const cloth = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, emissiveIntensity: 0.9, roughness: 0.8 })); g.add(cloth);
+  const glow = new THREE.PointLight(0xffffff, 18, 14, 1.6); glow.position.y = 0.4; g.add(glow);
+  const home = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.06, 8, 48), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.7 })); home.visible = false; scene.add(home);
+  return { g, cloth, glow, home, base: geo.attributes.position.array.slice() };
+});
+export function setFlags(world, colors) {
+  flagVis.forEach((v, i) => { const on = !!world.flags; v.g.visible = v.home.visible = on; if (!on) return;
+    const c = new THREE.Color(colors[i]); v.cloth.material.color.copy(c); v.cloth.material.emissive.copy(c).multiplyScalar(0.6); v.glow.color.copy(c);
+    v.home.material.color.copy(c).multiplyScalar(1.8); v.home.position.copy(world.flags[i].home); });
+}
+export function renderFlags(world) {
+  if (!world.flags) return;
+  const t = performance.now() / 1000;
+  world.flags.forEach((f, i) => {
+    const v = flagVis[i], c = f.carrier;
+    if (f.state === 'carried' && c) { v.g.position.copy(c.handL || c.pos); v.g.quaternion.copy(c.rq || c.q); }
+    else { v.g.position.copy(f.pos); if (f.state === 'home') v.g.quaternion.setFromAxisAngle(Y_AXIS, t * 0.6); else v.g.quaternion.setFromAxisAngle(_ax.set(0.3, 1, 0.2).normalize(), t * 2.2); }
+    // the cloth ripples, more the faster the flag moves
+    const pos = v.cloth.geometry.attributes.position, a = pos.array, amp = 0.06 + Math.min(f.vel.length(), 12) * 0.01;
+    for (let k = 0; k < a.length; k += 3) { const x = v.base[k]; a[k + 2] = Math.sin(x * 5 - t * 7 + i) * amp * x; }
+    pos.needsUpdate = true;
+    v.home.rotation.y = t * 0.8; v.home.material.opacity = f.state === 'home' ? 0.75 : 0.25 + 0.2 * Math.sin(t * 6);
+  });
+}
+
+/* Dead Orbit: the hatches the Drift crawls out of */
+const ventGroup = new THREE.Group(); scene.add(ventGroup);
+const ventMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 2.0, 0.5) });
+export function setVents(vents) {
+  ventGroup.clear(); if (!vents) return;
+  const plate = new THREE.MeshStandardMaterial({ color: 0x1d2420, roughness: 0.6, metalness: 0.6 });
+  for (const v of vents) {
+    const g = new THREE.Group(); g.position.copy(v.pos).addScaledVector(v.n, 0.05); g.quaternion.setFromUnitVectors(_zf, v.n);
+    g.add(new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 0.12, 24).rotateX(Math.PI / 2), plate));
+    g.add(new THREE.Mesh(new THREE.TorusGeometry(2.25, 0.1, 6, 32), ventMat));
+    for (let k = 0; k < 4; k++) { const bar = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.18, 0.1), plate); bar.position.z = 0.08; bar.rotation.z = k * Math.PI / 4; g.add(bar); }
+    ventGroup.add(g);
+  }
+}
+export function pulseVents() { ventMat.color.setRGB(0.9, 2.0 + Math.sin(performance.now() / 300) * 0.8, 0.5); }
 
 /* push trajectory preview: a line from you to where the push will carry you, and a ring on the landing surface.
    Straight lines, because nothing pulls in here: what you see is exactly where you go */
@@ -265,7 +475,6 @@ const previewLine = new THREE.Line(previewGeo, previewMat); previewLine.frustumC
 const ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.75, 1.3, 1.5), transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false });
 const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.15, 40), ringMat); ring.visible = false; scene.add(ring);
 const ringIn = new THREE.Mesh(new THREE.CircleGeometry(0.18, 16), ringMat); ring.add(ringIn);
-const _zf = V3(0, 0, 1);
 // from, to: world points; normal: landing surface normal; strength 0..1 dims it (drifting) or brightens it (charging)
 export function showPreview(from, to, normal, strength, warn) {
   if (!from) { previewLine.visible = ring.visible = false; return; }
@@ -279,8 +488,10 @@ export function showPreview(from, to, normal, strength, warn) {
   ring.scale.setScalar(1 + 0.15 * Math.sin(performance.now() / 120) * strength);
 }
 
-export function resize() { const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); composer.setSize(w, h); bloom.setSize(Math.max(256, w / 2), Math.max(256, h / 2)); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+export function resize() { const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); composer.setSize(w, h); bloom.setSize(Math.max(256, w / 2), Math.max(256, h / 2)); camera.aspect = w / h; camera.updateProjectionMatrix();
+  // a tall screen sees a narrow slice of the room: pull the gun and the blade arm in from the edges, and down out of the middle
+  const narrow = clamp(camera.aspect / 1.3, 0.5, 1); viewModel.scale.set(narrow, 1, 1); viewModel.position.set(0, narrow < 1 ? -0.04 : 0, 0); }
 export function render() { if (useBloom()) composer.render(); else renderer.render(scene, camera); }
 
 // wipe transient effects between battles
-export function clearFx() { beams.length = 0; for (let k = 0; k < MAX_P; k++) { pLife[k] = 0; pSize[k] = 0; } for (let g = 0; g < 2; g++) for (let i = 0; i < 4; i++) setCornerLit(g, i, false); showPreview(null); }
+export function clearFx() { beams.length = 0; flyEdge.count = flyHilt.count = 0; for (let k = 0; k < MAX_P; k++) { pLife[k] = 0; pSize[k] = 0; } for (let g = 0; g < 2; g++) for (let i = 0; i < 4; i++) setCornerLit(g, i, false); showPreview(null); }

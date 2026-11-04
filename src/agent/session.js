@@ -1,16 +1,17 @@
 // A seat for an agent: either a battle of its own run in-process (time only moves when the agent acts,
 // so a slow thinker is not punished, but every action costs a human reaction time), or a seat in a
 // room on a multiplayer server, in real time, next to people.
-import { createWorld, setCommand, step, drainEvents, finishTraining, STEP, GATE_Z, GATE_HALF } from '../sim/index.js';
+import { createWorld, setCommand, step, drainEvents, finishTraining, isArena, STEP, GATE_Z, GATE_HALF } from '../sim/index.js';
 import { PROTOCOL, createMirror, applySnapshot, advanceMirror } from '../net/protocol.js';
 import { AgentView, narrate } from './agent.js';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 export class LocalSession {
-  constructor({ battle = 0, diff = 1, seed, reaction = 0.25 } = {}) {
-    this.world = createWorld({ battle, diff, seed, pilots: 1 }); this.pilotId = 0; this.side = 0; this.remote = false;
-    this.view = new AgentView(); this.view.faceRoom(0); this.reaction = reaction; this.heard = [];
+  constructor({ battle = 0, diff = 1, seed, reaction = 0.25, side = 0 } = {}) {
+    const arena = isArena(battle); this.side = arena ? side : 0;
+    this.world = createWorld({ battle, diff, seed, ...(arena ? { seats: [this.side] } : { pilots: 1 }) }); this.pilotId = 0; this.remote = false;
+    this.view = new AgentView(); this.view.faceRoom(this.side); this.reaction = reaction; this.heard = [];
     drainEvents(this.world);
   }
   // step the world for `seconds`, sending the agent's command every tick; stop early when `until` says so
@@ -28,7 +29,7 @@ export class LocalSession {
   // A decision takes effect a reaction time after the moment it was made, as it does for a person at the
   // controls: until then the body keeps doing what it was doing (the previous held input, no new actions)
   async act() {
-    const w = this.world, next = this.view.command(), held = { ...(this.last || next), push: null, fire: false, freezeLegs: false, takeover: false, order: null };
+    const w = this.world, next = this.view.command(), held = { ...(this.last || next), push: null, fire: false, freezeLegs: false, takeover: false, order: null, slash: false, throw: false };
     const n = Math.round(this.reaction / STEP);
     for (let i = 0; i < n && !w.result; i++) { setCommand(w, this.pilotId, held); step(w); this.hear1(); }
     if (!w.result) { setCommand(w, this.pilotId, next); step(w); this.hear1(); }

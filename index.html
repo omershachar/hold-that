@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Battle Room</title>
 <meta name="description" content="Zero-gravity team battles: push off walls and stars, freeze the enemy, or take their gate.">
 <meta name="theme-color" content="#101316">
@@ -25,7 +28,9 @@
 <div id="hitlabel"></div>
 <div id="gatemark" hidden><i></i><span id="gatedist">GATE</span></div>
 <div id="enemymark" hidden><i></i><span id="enemydist">Drifter</span></div>
-<div id="frozenbanner" hidden>FROZEN<small>your suit is locked. you still command.</small><span class="take" id="takeHint" hidden></span></div>
+<div id="wavebanner" hidden><b id="waveT">Wave 1</b><small id="waveS"></small></div>
+<div id="frozenbanner" hidden>FROZEN<small id="frzSmall">your suit is locked. you still command.</small><span class="meter" id="frzMeter" hidden><i></i></span><span class="take" id="takeHint" hidden></span></div>
+<div id="turnhint" hidden>Turn your phone sideways for the whole room</div>
 <div id="lockhint" hidden>Click the room to take the controls</div>
 <button id="mute" hidden aria-label="Toggle sound">Sound on</button>
 <div id="fade"></div>
@@ -70,6 +75,7 @@
       <div><span id="contactK">Drifting</span><b id="contactV">0.0 m/s</b></div>
       <div><span>Legs</span><b id="legsV">Free</b></div>
       <div><span>Down</span><b id="downV">Enemy gate</b></div>
+      <div><span>Blade</span><b id="bladeV">In hand</b></div>
     </div>
   </div>
   <div id="orders">
@@ -87,6 +93,7 @@
   <button id="tFire" class="big">Fire</button>
   <button id="tPush">Push</button>
   <button id="tGrab">Grab</button>
+  <button id="tBlade">Blade<small>hold: throw</small></button>
   <button id="tTuck">Tuck</button>
   <button id="tFreeze">Frz<br>legs</button>
   <button id="tDown">Set<br>down</button>
@@ -111,6 +118,7 @@
         <p>A zero-gravity cube, two armies of forty, flash suits that lock where they are hit. Push off the walls and the stars; nothing else moves you. Freeze every enemy, or put four helmets on the corners of their gate and send a fifth through. Your army will not win it for you.</p>
         <div class="actions">
           <button class="btn" id="startBtn">Enter the room</button>
+          <button class="btn arena" id="arenaBtn">Arena</button>
           <button class="btn ghost" id="trainBtn">Training</button>
           <button class="btn ghost" id="mpBtn">Multiplayer</button>
           <button class="btn ghost" id="settingsBtn">Settings</button>
@@ -122,11 +130,22 @@
         <h3>Army standings</h3>
         <table class="standings" id="standings"></table>
         <h3>Controls</h3>
-        <ul class="controls" style="grid-template-columns:1fr">
+        <ul class="controls touch-only" style="grid-template-columns:1fr">
+          <li><span>Look</span><span>drag anywhere, or drag on Fire</span></li>
+          <li><span>Fire · hold to keep firing</span><span>Fire</span></li>
+          <li><span>Push off where you look (hold to charge)</span><span>Push</span></li>
+          <li><span>Ice blade: tap cuts, hold throws (once)</span><span>Blade</span></li>
+          <li><span>Crawl along a surface</span><span>left stick</span></li>
+          <li><span>Hold on · carry a frozen body · thaw a teammate</span><span>Grab</span></li>
+          <li><span>Frozen: jump into a toonmate</span><span>Fire</span></li>
+        </ul>
+        <ul class="controls desk-only" style="grid-template-columns:1fr">
           <li><span>Look · Fire</span><span><kbd>Mouse</kbd> <kbd>LMB</kbd></span></li>
           <li><span>Push off where you look (hold to charge)</span><span><kbd>Space</kbd></span></li>
           <li><span>Crawl along a surface</span><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></li>
           <li><span>Hold on · Tuck · Freeze own legs</span><span><kbd>Shift</kbd> <kbd>C</kbd> <kbd>F</kbd></span></li>
+          <li><span>Ice blade: cut · hold to throw (once)</span><span><kbd>RMB</kbd> <kbd>V</kbd> <kbd>T</kbd></span></li>
+          <li><span>Carry a frozen body · push off it</span><span><kbd>Shift</kbd> near it, <kbd>Space</kbd></span></li>
           <li><span>Set down · Roll (hold)</span><span><kbd>R</kbd> <kbd>Q</kbd><kbd>E</kbd></span></li>
           <li><span>Toons · Orders</span><span><kbd>1</kbd>–<kbd>6</kbd> <kbd>Z</kbd><kbd>X</kbd><kbd>G</kbd><kbd>B</kbd></span></li>
           <li><span>Frozen: jump into a toonmate</span><span><kbd>Space</kbd></span></li>
@@ -136,6 +155,19 @@
       </div>
     </div>
     <p class="hint" style="margin-top:12px">Sound starts on click. The mouse locks to the room when you click it; press Esc to release. Phones get touch controls, gamepads are read automatically.</p>
+  </div>
+</div>
+
+<div id="arena" class="overlay" hidden>
+  <div class="plate wide">
+    <div class="eyebrow">Arena · small teams, endless thaws</div>
+    <h2>Pick a fight</h2>
+    <div class="modes" id="modeCards" role="radiogroup" aria-label="Arena mode"></div>
+    <p id="arenaText"></p>
+    <p class="dim" id="arenaTip"></p>
+    <div class="setting"><label>Your side</label><div class="seg" id="arenaSide"><button data-v="0" aria-pressed="true">Kestrel</button><button data-v="1" aria-pressed="false">Condor</button></div></div>
+    <p class="small-note" id="arenaNote"></p>
+    <div class="actions"><button class="btn" id="arenaLaunch">Through the gate</button><button class="btn ghost" id="arenaBack">Back</button></div>
   </div>
 </div>
 
@@ -192,7 +224,7 @@
       <div class="title-grid">
         <div>
           <h3>New room</h3>
-          <div class="setting"><label>Battle</label><div class="seg" id="mpBattle"><button data-v="versus" aria-pressed="true">Versus</button><button data-v="0">Co-op 1</button><button data-v="1">Co-op 2</button><button data-v="2">Co-op 3</button></div></div>
+          <div class="setting"><label>Battle</label><div class="seg wrap" id="mpBattle"><button data-v="versus" aria-pressed="true">Versus</button><button data-v="duel">Duel</button><button data-v="tdm">Team DM</button><button data-v="ctf">Flag</button><button data-v="survival">Dead Orbit</button><button data-v="0">Co-op 1</button><button data-v="1">Co-op 2</button><button data-v="2">Co-op 3</button></div></div>
           <div class="setting"><label>Difficulty (co-op)</label><div class="seg" id="mpDiff"><button data-v="0">Launchie</button><button data-v="1" aria-pressed="true">Soldier</button><button data-v="2">Commander</button></div></div>
           <div class="actions"><button class="btn" id="mpCreate">Create room</button></div>
           <h3 style="margin-top:18px">Join by code</h3>

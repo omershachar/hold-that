@@ -3,7 +3,7 @@
 // sim before it can touch the world. One process, many rooms, stepped one after another.
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
-import { createWorld, setCommand, step, drainEvents, setPilotConnected, addPilot, outcome, emptyCommand, BATTLES, STEP } from '../src/sim/index.js';
+import { createWorld, setCommand, step, drainEvents, setPilotConnected, addPilot, outcome, emptyCommand, BATTLES, MODES, STEP } from '../src/sim/index.js';
 import { PROTOCOL, SNAP_EVERY, MAX_MESSAGE, ROOM_SIDE_LIMIT, cleanName, encodeSnapshot, worldConfig } from '../src/net/protocol.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O: codes are read aloud
@@ -12,7 +12,10 @@ const EMPTY_ROOM_MS = 60_000, OVER_ROOM_MS = 120_000;
 const RATE = { burst: 240, perSec: 120 }; // messages per client: a token bucket
 
 const send = (ws, msg) => { if (ws.readyState === 1) ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg)); };
-const validBattle = b => b === 'versus' || (Number.isInteger(b) && b >= 0 && b < BATTLES.length);
+const validBattle = b => b === 'versus' || Object.hasOwn(MODES, b) || (Number.isInteger(b) && b >= 0 && b < BATTLES.length);
+// battles with two sides of people: versus and every arena mode (Dead Orbit: survivors and the Drift)
+const twoSided = b => b === 'versus' || Object.hasOwn(MODES, b);
+const sideLimit = b => b === 'duel' ? 1 : ROOM_SIDE_LIMIT;
 
 export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = [], version = '0.0.0', log = () => { } } = {}) {
   const rooms = new Map(), clients = new Set();
@@ -45,8 +48,11 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
   }
 
   function start(r) {
-    // seed from the OS: two rooms playing the same drill must not play out identically
-    r.world = createWorld({ battle: r.config.battle, diff: r.config.diff, pilots: 0, seed: crypto.randomBytes(4).readUInt32LE(0) });
+    // seed from the OS: two rooms playing the same drill must not play out identically. An arena grows its teams to
+    // fit everyone in the room (bots fill the rest); the Drift's pool is fixed, so only the survivors count there
+    const def = MODES[r.config.battle];
+    const team = def ? Math.max(def.team, sideCount(r, 0), def.arena === 'survival' ? 0 : sideCount(r, 1)) : undefined;
+    r.world = createWorld({ battle: r.config.battle, diff: r.config.diff, pilots: 0, seed: crypto.randomBytes(4).readUInt32LE(0), team });
     for (const p of r.players) seat(r, p);
     drainEvents(r.world);
     r.state = 'live'; r.t0 = performance.now(); r.ticks = 0;
@@ -104,9 +110,11 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
       let p = r.players.find(x => x.client.token === c.token);
       if (p) { p.client = c; p.name = c.name; } // a rejoin: same token, same seat
       else {
-        const versus = r.config.battle === 'versus', side = versus && sideCount(r, 1) < sideCount(r, 0) ? 1 : 0;
-        if (sideCount(r, side) >= ROOM_SIDE_LIMIT) return send(c.ws, { t: 'error', msg: 'That room is full.' });
-        p = { client: c, name: c.name, side, pilot: null, lastCmd: 0, idled: true }; r.players.push(p);
+        // two-sided rooms fill the smaller side; Dead Orbit puts newcomers with the survivors (switch to join the Drift)
+        const b = r.config.battle, side = twoSided(b) && b !== 'survival' && sideCount(r, 1) < sideCount(r, 0) ? 1 : 0;
+        const other = twoSided(b) && sideCount(r, side) >= sideLimit(b) ? 1 - side : side;
+        if (sideCount(r, other) >= sideLimit(b)) return send(c.ws, { t: 'error', msg: 'That room is full.' });
+        p = { client: c, name: c.name, side: other, pilot: null, lastCmd: 0, idled: true }; r.players.push(p);
       }
       c.room = r; r.emptySince = null;
       if (!r.host || !r.host.ws) r.host = c;
@@ -118,14 +126,15 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
       broadcast(r, roomMsg(r));
     },
     side(c, m) {
-      const r = c.room; if (!r || r.state !== 'lobby' || r.config.battle !== 'versus') return;
+      const r = c.room; if (!r || r.state !== 'lobby' || !twoSided(r.config.battle)) return;
       const p = r.players.find(x => x.client === c), side = m.side === 1 ? 1 : 0;
-      if (p.side !== side && sideCount(r, side) < ROOM_SIDE_LIMIT) { p.side = side; broadcast(r, roomMsg(r)); }
+      if (p.side !== side && sideCount(r, side) < sideLimit(r.config.battle)) { p.side = side; broadcast(r, roomMsg(r)); }
     },
     config(c, m) {
       const r = c.room; if (!r || r.state !== 'lobby' || r.host !== c) return;
       if (validBattle(m.battle)) r.config.battle = m.battle; if ([0, 1, 2].includes(m.diff)) r.config.diff = m.diff;
-      if (r.config.battle !== 'versus') for (const p of r.players) p.side = 0;
+      if (!twoSided(r.config.battle)) for (const p of r.players) p.side = 0;
+      else if (r.config.battle === 'duel') r.players.forEach((p, i) => { p.side = i % 2; });
       broadcast(r, roomMsg(r));
     },
     start(c) { const r = c.room; if (r && r.state === 'lobby' && r.host === c) start(r); },
