@@ -313,6 +313,12 @@ function rayRoomSphere(o, d, r) {
     const tt = (w - o.z) / d.z; if (tt <= 0 || tt >= t) continue;
     t = overGate(o.x + d.x * tt, o.y + d.y * tt, r) ? tt + CORRIDOR : tt;
   }
+  // from inside a tunnel: its far end and its round wall (the sphere's glass is behind you there)
+  if (Math.abs(o.z) > H - r && overGate(o.x, o.y, r)) {
+    if (Math.abs(d.z) > 1e-9) { const te = (Math.sign(o.z) * (H + CORRIDOR - r) - o.z) / d.z; if (te > 0 && te < t) t = te; }
+    const a = d.x * d.x + d.y * d.y, bb = o.x * d.x + o.y * d.y, rr = GATE_R - r;
+    if (a > 1e-12 && Math.abs(o.z) > H) { const tw = (-bb + Math.sqrt(Math.max(0, bb * bb - a * (o.x * o.x + o.y * o.y - rr * rr)))) / a; if (tw > 0 && tw < t) t = tw; }
+  }
   return t;
 }
 // ray vs room (inner walls, gate corridors) and stars: returns nearest t

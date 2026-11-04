@@ -99,7 +99,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
       if (rooms.size >= maxRooms) return send(c.ws, { t: 'error', msg: 'The server is full: no more rooms right now.' });
       const battle = validBattle(m.battle) ? m.battle : 'versus', diff = [0, 1, 2].includes(m.diff) ? m.diff : 1;
       leave(c, 'switched');
-      const r = { code: newCode(), config: { battle, diff, map: Object.hasOwn(MAPS, m.map) ? m.map : DEFAULT_MAP }, public: m.public !== false, state: 'lobby', host: c, players: [], world: null, pending: [], emptySince: null };
+      const r = { code: newCode(), config: { battle, diff, map: typeof m.map === 'string' && Object.hasOwn(MAPS, m.map) ? m.map : DEFAULT_MAP }, public: m.public !== false, state: 'lobby', host: c, players: [], world: null, pending: [], emptySince: null };
       rooms.set(r.code, r); handlers.join(c, { code: r.code });
     },
     join(c, m) {

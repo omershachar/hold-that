@@ -98,7 +98,8 @@ function startBattle(n, opts = {}) {
 const chosenMap = () => Object.hasOwn(MAPS, SET.map) ? SET.map : DEFAULT_MAP;
 { const m = new URLSearchParams(location.search).get('map'); if (Object.hasOwn(MAPS, m)) { SET.map = m; saveSettings(); } }
 // your own sleeves and knees, in the suit the room's soldiers wear
-const suitColor = a => { const c = new THREE.Color(a.color); return world.map === 'sphere' ? c.lerp(new THREE.Color(0x5a6a7c), 0.8) : c; };
+const _suitC = new THREE.Color(), SUIT_SLATE = new THREE.Color(0x5a6a7c);
+const suitColor = a => { _suitC.setHex(a.color); return world.map === 'sphere' ? _suitC.lerp(SUIT_SLATE, 0.8) : _suitC; };
 function faceRoom() {
   const s = mySoldier();
   if (s && s.zombie) { quatFromUpFwdCam(P.bodyQ, s.up, V3(0, 0, 0).sub(s.pos).normalize()); return; }

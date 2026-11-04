@@ -137,3 +137,21 @@ test('a push from a gate hub clears the star you are on: the landing query does 
   assert.ok(nearestSurface(s.pos, V3(), R).d < R + 0.4);
   const t = sweepEnv(s.pos, V3(0, 0, -1), R); assert.ok(t > 3, `clear ahead: ${t.toFixed(1)}`);
 });
+
+test('holding W while pushing still pushes, on either map', () => {
+  for (const map of ['steel', 'sphere']) {
+    const w = createWorld({ battle: 'train', map }); bind(w); step(w); const s = w.pilots[0].soldier;
+    cmd(w, { move: [0, 1], push: { dir: [0, 0, -1], power: 1 } }); step(w); for (let i = 0; i < 20; i++) { cmd(w, { move: [0, 1], trim: false }); step(w); }
+    assert.ok(s.vel.length() > 14, `${map}: flew at ${s.vel.length().toFixed(2)} m/s`); assert.ok(!s.contact, `${map}: left the surface`);
+  }
+});
+
+test('from the end of a tunnel a ray always lands somewhere', () => {
+  const w = world();
+  for (const [o, d] of [[[4.5, 0, 65.9], [0, 0, 1]], [[0, 0, 66.5], [1, 0, 0]], [[2, 2, 64], [0.6, 0.6, 0.5]], [[0, 0, -66.5], [0, 1, 0]]]) {
+    const dir = V3(...d).normalize();
+    for (const t of [rayEnv(V3(...o), dir), sweepEnv(V3(...o), dir, R)]) assert.ok(Number.isFinite(t) && t < 20, `${o} along ${d}: ${t}`);
+  }
+});
+
+test('a map that is not a name is no map', () => { for (const map of [['sphere'], { sphere: 1 }, 7, null]) assert.equal(createWorld({ battle: 0, map }).map, 'steel'); });

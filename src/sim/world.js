@@ -94,7 +94,7 @@ export const humanArmy = (w, side) => w.armies.find(a => a.side === side && a.co
 // human pilot, the side it plays (0 or 1). `pilots: n` is shorthand for n seats on side 0; 0 pilots is an all-AI
 // battle (attract mode, balance runs). team: arena modes only, the size of each side (default: the mode's)
 export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP } = {}) {
-  const def = battleDef(battle); if (!Object.hasOwn(MAPS, map)) map = DEFAULT_MAP;
+  const def = battleDef(battle); if (typeof map !== 'string' || !Object.hasOwn(MAPS, map)) map = DEFAULT_MAP;
   const training = battle === 'train', versus = !!def.versus, arena = def.arena || null;
   seats = Array.isArray(seats) ? seats.map(x => (x === 1 && (versus || arena) ? 1 : 0)) : Array(Math.max(0, pilots | 0)).fill(0);
   const w = bind({
@@ -239,7 +239,8 @@ function applyPilot(p, dt) {
   // crawling hand over hand along the surface being touched; touching anything refills the trim jets
   s.trimming = false;
   if (!s.contact) { s.crawl = null; if (c.trim) trimFlight(p, s, c, dt); } else s.trim = TRIM.budget;
-  if (s.contact) {
+  // (for a moment after a push the feet are still near the surface: a held W must not turn that push into a crawl)
+  if (s.contact && s.pushCd <= 0) {
     const dir = crawlDirection(c.q, c.aim, c.move, s.contact.n, _v2);
     if (!dir) { if (s.crawl) { s.crawl = null; s.vel.set(0, 0, 0); s.grab = true; } }
     else { const sp = s.fr.arms ? PILOT_CRAWL * 0.5 : s.fr.legs ? PILOT_CRAWL * 0.8 : PILOT_CRAWL; s.crawl = (s.crawl || V3()).copy(dir).multiplyScalar(sp); s.grab = false; }

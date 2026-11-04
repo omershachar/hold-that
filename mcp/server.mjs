@@ -16,7 +16,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 import { LocalSession, RemoteSession } from '../src/agent/session.js';
 import { observe, asciiMap, label, aimPoint } from '../src/agent/agent.js';
-import { rayAABB, bind, canTakeover, isActive, EYE, GATE_Z, TAKEOVER_DELAY, enemyGateZ, V3 } from '../src/sim/index.js';
+import { rayAABB, bind, canTakeover, isActive, EYE, GATE_Z, TAKEOVER_DELAY, CHARGE_TIME, enemyGateZ, V3 } from '../src/sim/index.js';
 
 const PKG = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -111,7 +111,7 @@ export function buildServer() {
   tool('push', 'Push off where you look: off the surface you touch, or off a soldier within reach. power 0 = tap (7 m/s) to 1 = full charge (15 m/s). A full charge takes 0.5 s of coiling, like holding Space.', {
     power: z.number().min(0).max(1).default(0.5),
   }, async ({ power }) => {
-    need(); if (power > 0.05 && !S.remote) await S.advance(0.7 * power); // coiling takes time; the world does not wait for it
+    need(); if (power > 0.05 && !S.remote) await S.advance(CHARGE_TIME * power); // coiling takes time; the world does not wait for it
     S.view.edges.push = { dir: S.view.aim(V3()).toArray(), power }; await S.act(); return { did: `pushed at power ${power}` };
   });
 
