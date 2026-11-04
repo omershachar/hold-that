@@ -12,7 +12,9 @@ $url = "http://localhost:$Port/"
 function Say($t) { Write-Host $t -ForegroundColor Cyan }
 function Wait-Up {
   for ($i = 0; $i -lt 180; $i++) {
-    try { if ((Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 "http://localhost:$Port/healthz").StatusCode -eq 200) { return } } catch { }
+    # 127.0.0.1, not localhost: Windows resolves localhost to ::1 first, and the server listens on IPv4, so every try on
+    # localhost spent about two seconds on ::1 before falling back: as long as the old two-second timeout, so it failed
+    try { if ((Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 "http://127.0.0.1:$Port/healthz").StatusCode -eq 200) { return } } catch { }
     Start-Sleep -Seconds 1
   }
   throw "The game did not come up on port $Port."
