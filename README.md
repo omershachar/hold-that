@@ -23,7 +23,15 @@ scripts/run.sh                                                  # Linux, macOS, 
 powershell -ExecutionPolicy Bypass -File scripts\run.ps1         # Windows
 ```
 
-It builds, starts the game at `http://localhost:8790/` and opens the browser. Other players on your network join at `http://<your address>:8790/`. Set `PORT` to use another port.
+It builds, starts the game at `http://localhost:8790/` and opens the browser. Other players on your network join at `http://<your address>:8790/`, phones included (touch controls; turn the phone sideways). Set `PORT` to use another port. `scripts/run.sh --stop` (or `run.ps1 -Stop`) stops the Docker version.
+
+**On Windows, if `run.ps1` does not work** (no Node.js or Docker Desktop on the Windows side, or a script policy that blocks it), run the Linux script from WSL instead. The game opens in your Windows browser all the same:
+
+```bash
+./scripts/run.sh      # inside WSL, from a clone in the Linux home (not under /mnt/c, which is slow)
+```
+
+From WSL, `localhost` on the same PC always works. Phones and other machines can reach it only with WSL's mirrored networking (`networkingMode=mirrored` under `[wsl2]` in `%UserProfile%\.wslconfig`, then `wsl --shutdown`) and the port allowed through the Windows firewall.
 
 **Agents** (MCP, from a clone of this repository after `npm ci`):
 

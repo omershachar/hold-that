@@ -20,6 +20,6 @@ Server-authoritative rooms over one WebSocket (`/ws`), JSON messages. The protoc
 ## Known limits (tracked as issues)
 
 - No full client-side prediction and reconciliation for your own body yet: only the push is predicted. Fine on a LAN or a VPN, noticeable at 150 ms+.
-- No lag compensation for the flash gun: you hit where the target is on the server, not where you saw it.
+- No lag compensation for the flash gun or the blade: you hit where the target is on the server, not where you saw it. A thrown blade is dead-reckoned between snapshots like a body.
 - JSON snapshots: about 6 KB each before compression. A binary, quantized codec would cut that by about 5x.
 - One process; rooms are not shared across servers.

@@ -39,8 +39,9 @@ docker compose --profile dev up   # the same, in containers
 
 ```bash
 npm test                                   # sim, arena modes and physics, multiplayer server, MCP: about 10 s
-npx playwright install chromium            # once
-npm run e2e -- http://localhost:8790/      # 49 browser checks against a running server: two-browser multiplayer, offline play
+./node_modules/.bin/playwright install chromium   # once; the repo's own Playwright (npx may fetch a newer one with a different browser build)
+npm run e2e -- http://localhost:8790/      # 63 browser checks against a running server: every arena mode, the blade, two-browser
+                                           # multiplayer, a phone in both orientations, offline play (CHROME=<path> to use another browser)
 (cd desktop && npm ci && npm run app) && xvfb-run -a node tools/desktop-check.cjs   # the desktop app launches and plays
 npm run sim -- 10 1                        # balance: every drill x four commander strategies x seeds, all AI
 ```
@@ -60,7 +61,7 @@ npm run dist                                           # installers for this OS 
 
 ## Debug hook
 
-`window.__battleroom` exposes the world, the pilot, `step(n)`, `setManual(true)` to freeze real-time stepping, `startBattle`, `pushDown/pushUp`, `playerFire`, and a `stateHash()`. The browser checks drive the game through it.
+`window.__battleroom` exposes the world, the pilot, `step(n)`, `setManual(true)` to freeze real-time stepping, `startBattle(mode, { side })`, `pushDown/pushUp`, `playerFire`, `bladeSlash/bladeThrow`, `openArena`, `freecam([x,y,z], [tx,ty,tz])` (hold the camera somewhere to look at a body from outside; `freecam(null)` to return), and a `stateHash()`. The browser checks drive the game through it.
 
 ## Balance
 
