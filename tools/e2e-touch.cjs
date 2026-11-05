@@ -169,6 +169,52 @@ async function touchChecks({ browser, url, check, watch }) {
   await press(1, sx, sy - 40); const again = await cmd();
   check('touch: and the stick works again after the cancel', again.move[1] > 0.5, again.move); await lift(1);
 
+  /* ---------- the orders panel ---------- */
+  const panel = () => B(() => document.body.classList.contains('orders-open'));
+  const tapAt = async (id, x, y, ms = 60) => { const t = Date.now() / 1000; at = t; await press(id, x, y); at = t + ms / 1000; await lift(id); at = 0; };
+  const picked = () => B(() => [...document.querySelectorAll('#pickToons button.on')].map(b => b.textContent));
+  const ordersOf = () => B(() => { const b = __battleroom; return { orders: b.pilot.stats.orders, kinds: b.world.armies[b.pilot.side].orders.map(o => o && o.kind), stars: b.world.armies[b.pilot.side].orders.map(o => o && o.star ? o.star.i : -1) }; });
+  // what the panel may not touch. A box only counts while it can be seen
+  const layout = () => B(() => { const rect = e => e.getBoundingClientRect(), seen = e => { const r = rect(e); return r.width && r.height && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden'; }, hits = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    const p = rect(document.getElementById('orders')), cross = rect(document.getElementById('cross')), others = [...document.querySelectorAll('#touch button,#stick,#left,#top,#right,#objective,#gatehud,#prompt,#hint,#killfeed,#turnhint')].filter(seen), btns = [...document.querySelectorAll('#orders button')];
+    return { panel: [p.left, p.top, p.right, p.bottom].map(Math.round), inside: p.left >= 0 && p.top >= 0 && p.right <= innerWidth && p.bottom <= innerHeight, clearOfCross: !hits(p, cross), belowCross: p.top - cross.bottom, over: others.filter(e => hits(p, rect(e))).map(e => e.id), mid: document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.tagName,
+      buttons: btns.length, shortest: Math.min(...btns.map(b => rect(b).height)), overflow: btns.filter(b => b.scrollWidth > b.clientWidth || b.scrollHeight > b.clientHeight).map(b => b.textContent), row: btns.filter(b => b.dataset.t).map(b => b.textContent).join(' ') }; });
+  // stand off the face of a real star, looking square at it. The view's own ray, worked out here: how far it passes from the star's middle, against a size well inside the star
+  const aimAt = async n => { await B(n => { const b = __battleroom, st = b.world.cover[n], me = b.player; me.pos.set(st.c.x, st.c.y, st.c.z + st.h.z + 6); me.vel.set(0, 0, 0); b.P.bodyQ.identity(); b.P.pitch = 0; b.step(1); }, n); await frames(page, 2); return B(n => { const b = __battleroom, st = b.world.cover[n], o = b.camera.getWorldPosition(new b.THREE.Vector3()), d = b.camera.getWorldDirection(new b.THREE.Vector3()), v = st.c.clone().sub(o), off = v.clone().addScaledVector(d, -v.dot(d)).length(); return { i: st.i, off, inner: Math.min(st.h.x, st.h.y, st.h.z) / 2, ahead: v.dot(d) > 0 }; }, n); };
+  for (const [n, [w, h]] of [[844, 390], [390, 844], [568, 320]].entries()) {
+    const size = `${w}x${h}`; await page.setViewportSize({ width: w, height: h }); await enter(0, {}); await frames(page, 2);
+    check(`touch ${size}: Orders opens the panel`, await openOrders()); await frames(page, 2); const l = await layout();
+    check(`touch ${size}: the panel keeps clear of the crosshair, the controls and every HUD box, on screen`, l.inside && l.clearOfCross && l.belowCross >= 20 && !l.over.length && l.mid === 'CANVAS', l);
+    check(`touch ${size}: eleven buttons, each at least 44px tall, the words inside them`, l.buttons === 11 && l.shortest >= 44 && !l.overflow.length && l.row === '1 2 3 4 5 All', l);
+    // a different star each time, so an order that always named the same one fails
+    const aim = await aimAt(n); check(`touch ${size}: the crosshair is on the star`, aim.ahead && aim.off < aim.inner, aim);
+    await tap('#pickToons button[data-t="1"]'); check(`touch ${size}: a toon picked on the row is marked, and the panel stays`, (await picked()).join() === '2' && await panel() && await B(() => __battleroom.P.selected === 1), await picked());
+    const o0 = await ordersOf(); await tap('#orders button[data-order="hold"]'); const closed = !await panel(); await B(() => __battleroom.step(2)); const o1 = await ordersOf();
+    check(`touch ${size}: Hold that star orders that toon onto the star under the crosshair, only that toon, and closes the panel`, closed && o1.orders === o0.orders + 1 && o1.kinds[1] === 'hold' && o1.stars[1] === aim.i && o1.stars.every((v, t) => t === 1 || v === o0.stars[t]), { aim, o0, o1 });
+  }
+  await page.setViewportSize({ width: 844, height: 390 }); await enter(0, {}); await frames(page, 2); const cv = await canvasAt();
+  await openOrders(); check('touch: a look drag turns the view with the panel open, and leaves it open', await dragTurns(1, cv[0], cv[1]) && await panel());
+  await tapAt(1, cv[0], cv[1], 900); check('touch: a long press on the canvas is not a tap: the panel stays', await panel());
+  await tapAt(1, cv[0], cv[1]); check('touch: a plain tap on the canvas closes the panel', !await panel());
+  await openOrders(); await press(1, cv[0], cv[1]); await move(1, cv[0] - 20, cv[1]); await tapAt(2, cv[0] + 60, cv[1] + 40); check('touch: a tap by a second finger closes it during a look drag', !await panel());
+  await move(1, cv[0] - 40, cv[1]); await lift(1); check('touch: and the dragging finger leaving does not open it again', !await panel());
+  await openOrders(); await press(1, cv[0], cv[1]); await cancel(); check('touch: a touch taken away by the system is not a tap', await panel());
+  await tap('#tOrders'); check('touch: a second tap on Orders closes it', !await panel());
+  await openOrders(); s0 = await shots(); await tap('#tFire'); await B(() => __battleroom.step(2)); check('touch: a tap on Fire fires, and as a tap elsewhere closes the panel', await shots() === s0 + 1 && !await panel(), await shots());
+  await openOrders(); { const [x, y] = await mid('#tFire'); await tapAt(1, x, y, 900); await B(() => __battleroom.step(2)); check('touch: holding Fire keeps the panel open', await panel()); }
+  await tap('.toon[data-t="2"]'); await wait(150); await frames(page, 2); check('touch: a toon tile on the HUD picks for the panel and leaves it open', (await picked()).join() === '3' && await panel(), await picked());
+  // the thumb that aims stays down while the other taps
+  { const aim = await aimAt(2), o0 = await ordersOf(); await press(1, cv[0], cv[1]); await tapAt(2, ...(await mid('#orders button[data-order="hold"]')).slice(0, 2)); await lift(1); await B(() => __battleroom.step(2)); const o1 = await ordersOf();
+    check('touch: an order tapped while another finger aims is given, on the star aimed at', o1.orders === o0.orders + 1 && o1.stars[2] === aim.i && !await panel(), { aim, o1 }); }
+  // a finger that slides off a button changes its mind
+  await openOrders(); { const [x, y] = await mid('#orders button[data-order="gate"]'), o0 = await ordersOf(); await press(1, x, y); await move(1, x, y - 120); await lift(1); await B(() => __battleroom.step(2)); check('touch: a finger sliding off an order gives nothing', (await ordersOf()).orders === o0.orders && await panel()); }
+  await enter(0, {}); await openOrders(); await tap('#pickToons button[data-t="0"]'); await tap('#pickToons button[data-t="all"]'); const allOn = await picked();
+  { const o0 = await ordersOf(); await tap('#orders button[data-order="gate"]'); await B(() => __battleroom.step(2)); const o1 = await ordersOf();
+    check('touch: All is marked alone, and an order from it reaches the whole army', allOn.join() === 'All' && o1.orders === o0.orders + 1 && o1.kinds.length === 5 && o1.kinds.every(k => k === 'gate'), { allOn, o1 });
+    await openOrders(); check('touch: the panel shows that order lit', await B(() => document.querySelector('#orders button[data-order="gate"]').classList.contains('on'))); await tap('#tOrders'); }
+  await enter('train', {}); const orderWords = await B(() => { const b = __battleroom; for (let i = 0; i < b.tutorial.steps.length && document.getElementById('promptT').textContent !== 'Give an order'; i++) b.tutorialNext(); return document.getElementById('promptS').innerHTML; });
+  check('touch: the tutorial says the panel picks a toon or All', /row on the panel picks a toon, or All/.test(orderWords) && !/on the HUD/.test(orderWords), orderWords);
+
   /* ---------- the way back to the gun ---------- */
   // a swing starts the blade's cooldown, hit or miss
   const cutting = () => B(() => __battleroom.player.slashCd > 0);

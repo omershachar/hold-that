@@ -662,8 +662,27 @@ const STICK_DEAD = 0.12;
   const end = e => { for (const t of e.changedTouches) if (t.identifier === sid) free(); };
   st.addEventListener('touchend', end); st.addEventListener('touchcancel', end); touchResets.push(free);
 }
-$('orders').addEventListener('click', e => { const b = e.target.closest('button[data-order]'); if (!b) return; orderFromPlayer(b.dataset.order); document.body.classList.remove('orders-open'); });
-$('toons').addEventListener('click', e => { const t = e.target.closest('.toon'); if (!t) return; P.selected = t.dataset.t === 'all' ? 'all' : +t.dataset.t; renderToons(); updateOrdersUI(); Audio.click(); });
+const pickToon = v => { P.selected = v === 'all' ? 'all' : +v; renderToons(); updateOrdersUI(); Audio.click(); };
+const ordersPick = b => { if (b.dataset.t) pickToon(b.dataset.t); else if (b.dataset.order) { orderFromPlayer(b.dataset.order); document.body.classList.remove('orders-open'); } };
+$('orders').addEventListener('click', e => { const b = e.target.closest('button'); if (b) ordersPick(b); });
+// the panel reads its fingers itself, not clicks, so a second finger's tap counts while the first is still aiming
+{
+  const held = new Map();
+  $('orders').addEventListener('touchstart', e => { (e.cancelable && e.preventDefault()); for (const t of e.changedTouches) held.set(t.identifier, t.target.closest('button')); }, { passive: false });
+  $('orders').addEventListener('touchend', e => { (e.cancelable && e.preventDefault()); for (const t of e.changedTouches) { const b = held.get(t.identifier); held.delete(t.identifier); if (b && document.elementFromPoint(t.clientX, t.clientY)?.closest('button') === b) ordersPick(b); } }, { passive: false });
+  $('orders').addEventListener('touchcancel', e => { for (const t of e.changedTouches) held.delete(t.identifier); });
+  touchResets.push(() => held.clear());
+}
+// a plain tap anywhere else closes the panel; a finger that travels or stays down is looking or fighting. Each finger counts alone, so a tap still closes it during a look drag
+{
+  const taps = new Map(), TAP_MS = 350, TAP_PX = 10;
+  window.addEventListener('touchstart', e => { if (!document.body.classList.contains('orders-open')) return; for (const t of e.changedTouches) if (!t.target.closest('#orders,#tOrders,#toons')) taps.set(t.identifier, { x: t.clientX, y: t.clientY, at: e.timeStamp }); }, { capture: true, passive: true });
+  window.addEventListener('touchmove', e => { for (const t of e.changedTouches) { const p = taps.get(t.identifier); if (p && Math.hypot(t.clientX - p.x, t.clientY - p.y) > TAP_PX) taps.delete(t.identifier); } }, { capture: true, passive: true });
+  window.addEventListener('touchend', e => { for (const t of e.changedTouches) { const p = taps.get(t.identifier); taps.delete(t.identifier); if (p && e.timeStamp - p.at < TAP_MS) document.body.classList.remove('orders-open'); } }, { capture: true, passive: true });
+  window.addEventListener('touchcancel', e => { for (const t of e.changedTouches) taps.delete(t.identifier); }, { capture: true, passive: true });
+  touchResets.push(() => taps.clear());
+}
+$('toons').addEventListener('click', e => { const t = e.target.closest('.toon'); if (!t) return; pickToon(t.dataset.t); });
 // gamepad: left stick crawl, right stick look, RT fire, A push (hold to charge), LB grab, X tuck, Y set down, B freeze legs, d-pad and R3 orders, L3 swap, LT blade, RB toons (held, the right stick rolls)
 const PAD_DEAD = 0.2, PAD_TURN = 2.8 / LOOK_RAD, PAD_PITCH = 0.7; // full stick: 2.8 rad/s across, less up and down
 // a round dead zone, scaled so the stick starts from nothing at its edge instead of jumping to it
@@ -767,6 +786,7 @@ function renderToons() {
     const here = mySoldier() && mySoldier().toon === t && members.length;
     html += `<div class="toon${sel ? ' sel' : ''}${here ? ' me' : ''}${alive === 0 && members.length ? ' dead' : ''}" data-t="${t}" role="button" tabindex="0" title="${here ? 'your toon' : ''}"><b>${members.length ? alive : '–'}</b>toon ${t + 1}<i>${o && members.length ? ORDER_NAMES[o.kind].split(' ')[0] : ''}</i></div>`; }
   $('toons').innerHTML = html;
+  for (const b of $('pickToons').children) b.classList.toggle('on', b.dataset.t === String(P.selected));
   $('selLabel').textContent = `Orders to: ${P.selected === 'all' ? 'all toons' : 'toon ' + (P.selected + 1)} · 1-5 select · 6 all`;
 }
 const gm = $('gatemark'), gd = $('gatedist');
