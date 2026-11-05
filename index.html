@@ -138,14 +138,21 @@
         <table class="standings" id="standings"></table>
         <h3>Controls</h3>
         <ul class="controls touch-only" style="grid-template-columns:1fr">
-          <li><span>Look</span><span>drag anywhere, or drag on Fire</span></li>
-          <li><span>Fire · hold to keep firing</span><span>Fire</span></li>
+          <li class="t-gun"><span>Look</span><span>drag anywhere, or drag on Fire</span></li>
+          <li class="t-bladesonly"><span>Look</span><span>drag anywhere, or drag on Cut</span></li>
+          <li class="t-gun"><span>Fire · hold to keep firing</span><span>Fire</span></li>
+          <li class="t-gun t-blade"><span>With the blade out Fire reads Cut, and cuts</span><span>Cut</span></li>
+          <li class="t-bladesonly"><span>Cut · hold to keep cutting</span><span>Cut</span></li>
           <li><span>Push off where you look (hold to charge)</span><span>Push</span></li>
-          <li><span>Blade: tap draws and cuts, tap again for the gun, hold throws</span><span>Blade</span></li>
-          <li><span>No blade: take a loose one or a frozen body's</span><span>touch it</span></li>
-          <li><span>Crawl along a surface · trim in the air</span><span>left stick</span></li>
+          <li class="t-gun t-blade"><span>Blade: tap draws and cuts, hold throws · swap back</span><span>Blade · Gun</span></li>
+          <li class="t-bladesonly"><span>Blade: tap cuts, hold throws</span><span>Blade</span></li>
+          <li class="t-blade"><span>No blade: take a loose one or a frozen body's</span><span>touch it</span></li>
+          <li><span>Crawl along a surface · trim in the air</span><span>Move stick</span></li>
           <li><span>Hold on · carry a frozen body · thaw a teammate</span><span>Grab</span></li>
+          <li><span>Tuck · Set down · Freeze own legs</span><span>Tuck · Set down · Frz legs</span></li>
+          <li><span>Toons · Orders</span><span>tap a toon · Orders</span></li>
           <li><span>Frozen: jump into a toonmate</span><span>Fire</span></li>
+          <li><span>Pause · Help</span><span>II · II, then Help</span></li>
         </ul>
         <ul class="controls desk-only" style="grid-template-columns:1fr">
           <li><span>Look · Fire</span><span><kbd>Mouse</kbd> <kbd>LMB</kbd></span></li>
@@ -214,14 +221,14 @@
     <div class="setting"><label>Difficulty</label><div class="seg" id="sDiff"><button data-v="0">Launchie</button><button data-v="1" aria-pressed="true">Soldier</button><button data-v="2">Commander</button></div></div>
     <div class="setting"><label>Graphics quality <span class="val" id="qualityNote" style="min-width:0;display:block;text-align:left"></span></label><div class="seg" id="sQuality"><button data-v="-1" aria-pressed="true">Auto</button><button data-v="0">Low</button><button data-v="1">Medium</button><button data-v="2">High</button></div></div>
     <div class="setting"><label>Camera motion (kick, shake)</label><div class="seg" id="sMotion"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
-    <div class="setting"><label>Catch surfaces you arrive at<span class="val" style="min-width:0;display:block;text-align:left">Off: hold Shift to catch, fast arrivals ricochet</span></label><div class="seg" id="sAutoCatch"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
-    <div class="setting"><label>Suit trim<span class="val" style="min-width:0;display:block;text-align:left">In the air WASD steers a little. Off: a flight is a straight line, by the book</span></label><div class="seg" id="sTrim"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
-    <div class="setting"><label>Hints on screen<span class="val" style="min-width:0;display:block;text-align:left">What you can do right now, in your own keys</span></label><div class="seg" id="sHints"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
+    <div class="setting"><label>Catch surfaces you arrive at<span class="val" style="min-width:0;display:block;text-align:left" data-touch="Off: hold Grab to catch, fast arrivals ricochet">Off: hold Shift to catch, fast arrivals ricochet</span></label><div class="seg" id="sAutoCatch"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
+    <div class="setting"><label>Suit trim<span class="val" style="min-width:0;display:block;text-align:left" data-touch="In the air the Move stick steers a little. Off: a flight is a straight line, by the book">In the air WASD steers a little. Off: a flight is a straight line, by the book</span></label><div class="seg" id="sTrim"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
+    <div class="setting"><label>Hints on screen<span class="val" style="min-width:0;display:block;text-align:left" data-touch="What you can do right now, by the buttons on screen">What you can do right now, in your own keys</span></label><div class="seg" id="sHints"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
     <div class="setting"><label>Landing preview (push and drift)</label><div class="seg" id="sPreview"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
     <div class="setting"><label>Music</label><div class="seg" id="sMusicOn"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
     <div class="setting"><label for="sMusic">Music volume <span class="val" id="sMusicV">70</span></label><input type="range" id="sMusic" min="0" max="100" step="5" value="70"></div>
     <div class="setting"><label for="sSfx">Effects <span class="val" id="sSfxV">80</span></label><input type="range" id="sSfx" min="0" max="100" step="5" value="80"></div>
-    <details class="keys"><summary>Keys</summary><div id="keymap"></div><div class="actions"><button class="btn ghost" id="keysReset">Default keys</button></div></details>
+    <details class="keys desk-only"><summary>Keys</summary><div id="keymap"></div><div class="actions"><button class="btn ghost" id="keysReset">Default keys</button></div></details>
     <p class="small-note">Settings and standings are kept in this browser only.</p>
     <div class="actions"><button class="btn" id="settingsClose">Done</button><button class="btn ghost" id="resetStandings">Clear standings</button><button class="btn ghost" id="resetSettings">Reset to defaults</button></div>
   </div>

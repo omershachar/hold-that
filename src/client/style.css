@@ -210,6 +210,7 @@ table.standings .rk{font-family:var(--display);font-weight:700;font-size:20px;co
 #stick i{position:absolute;box-sizing:border-box;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:rgba(79,159,216,.5);border:1px solid var(--ours)}
 #stick span{position:absolute;left:0;right:0;bottom:-16px;text-align:center;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
 body.touch #orders{display:none}
+body.touch:not(.padmode) #orders button kbd{display:none}
 body.touch.orders-open #orders{display:grid;grid-area:auto;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:13;pointer-events:auto}
 body.touch #suit{grid-area:2/1;align-self:start}
 body.touch #bottom{grid-area:2/2;align-self:start}
@@ -339,6 +340,7 @@ body.touch #wavebanner b{font-size:clamp(32px,8vw,64px)}
 .touch-only{display:none!important}
 body.touch .touch-only{display:grid!important}
 body.touch .desk-only{display:none!important}
+body[data-arms="guns"] .t-blade,body[data-arms="blades"] .t-gun,body:not([data-arms="blades"]) .t-bladesonly{display:none}
 @media (orientation:portrait){
   body.touch #hud{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto 1fr}
   body.touch #top{grid-area:1/1/2/3}
@@ -374,6 +376,9 @@ body.touch .desk-only{display:none!important}
 .flow{margin:8px 0 14px;padding-left:18px;max-width:70ch}.flow li{margin:6px 0}
 #help kbd,#hint kbd,#prompt kbd{white-space:nowrap}
 #hint{text-align:center;font-size:12px;letter-spacing:.04em;color:var(--text);opacity:.82;margin:0 0 6px;text-shadow:0 1px 3px #000}
+@media (max-width:640px) and (orientation:landscape){body.touch #hint{font-size:11px;letter-spacing:0}}
+@media (max-height:375px) and (orientation:landscape){body.touch #hint:not([hidden])~#feed div:nth-last-child(n+2){display:none}}
+@media (max-height:340px) and (orientation:landscape){body.touch #hint:not([hidden])~#feed{display:none}}
 .keys{margin-top:10px}.keys summary{cursor:pointer;font-weight:600;padding:6px 0}
 .keybtn{min-width:96px;padding:5px 10px;background:rgba(28,33,38,.85);border:1px solid var(--line);color:var(--text);cursor:pointer;font:inherit}
 .keybtn.listening{border-color:var(--ours);color:var(--ours)}

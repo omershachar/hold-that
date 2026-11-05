@@ -27,11 +27,20 @@ export function keyName(code) {
   return ({ ShiftLeft: 'Shift', ShiftRight: 'R Shift', ControlLeft: 'Ctrl', ControlRight: 'R Ctrl', AltLeft: 'Alt', AltRight: 'R Alt', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backquote: '`', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Minus: '-', Equal: '=' })[code] || code;
 }
 // the pad's buttons, and whether a pad was the last thing touched: while it was, the same words name those instead
-export const input = { pad: false, ps: false };
+export const input = { pad: false, ps: false, touch: false };
 const PAD = { forward: 'L stick ↑', back: 'L stick ↓', left: 'L stick ←', right: 'L stick →', push: 'A', grab: 'LB', tuck: 'X', setdown: 'Y', rollL: 'RB + R stick ←', rollR: 'RB + R stick →', freeze: 'B',
   swap: 'L3', throw: 'hold LT', follow: 'D-pad ↑', hold: 'D-pad ↓', spread: 'D-pad ←', gate: 'D-pad →', lock: 'R3', help: 'Back', fire: 'RT', blade: 'LT', look: 'R stick', pause: 'Start', toons: 'RB' };
 const PS = { A: 'Cross', B: 'Circle', X: 'Square', Y: 'Triangle', LB: 'L1', RB: 'R1', LT: 'L2', RT: 'R2', Back: 'Share', Start: 'Options' };
 export const padName = id => input.ps ? PAD[id].replace(/\b(LB|RB|LT|RT|Back|Start|[ABXY])\b/, m => PS[m]) : PAD[id];
-export const kbd = id => `<kbd>${input.pad && PAD[id] ? padName(id) : keyName(KEY[id])}</kbd>`;
+// the buttons on a touch screen, by the names they carry. No roll, no map, no mute there: those have no name
+const TOUCH = { forward: 'Move stick ↑', back: 'Move stick ↓', left: 'Move stick ←', right: 'Move stick →', push: 'Push', grab: 'Grab', tuck: 'Tuck', setdown: 'Set down', freeze: 'Frz legs',
+  swap: 'Gun', throw: 'hold Blade', follow: 'Orders: Follow me', hold: 'Orders: Hold that star', spread: 'Orders: Spread out', gate: 'Orders: Rush the gate', lock: 'Orders: Lock on me', help: 'II, then Help', fire: 'Fire', blade: 'Blade', look: 'Drag', pause: 'II', toons: 'Tap a toon' };
+export const touchName = id => TOUCH[id];
+export const kbd = id => `<kbd>${input.pad && PAD[id] ? padName(id) : input.touch && TOUCH[id] ? TOUCH[id] : keyName(KEY[id])}</kbd>`;
 // the four move keys together
-export const kbdMove = () => input.pad ? '<kbd>L stick</kbd>' : ['forward', 'left', 'back', 'right'].map(kbd).join('');
+export const kbdMove = () => input.pad ? '<kbd>L stick</kbd>' : input.touch ? '<kbd>Move stick</kbd>' : ['forward', 'left', 'back', 'right'].map(kbd).join('');
+// the words in a briefing are written for a keyboard; with a pad or on a phone they name those buttons instead
+export const forTouch = t => input.pad ? String(t).replace(/\bShift\b/g, padName('grab')).replace(/\bWASD\b/g, 'L stick').replace(/Space\b/g, padName('push')).replace(/right click|RMB/gi, padName('blade')).replace(/left click/gi, padName('fire')).replace(/Move the mouse/g, `Move the ${padName('look')}`).replace(/ Drag on a phone\./, '').replace(/\bEsc\b/g, padName('pause')).replace(/<kbd>1<\/kbd>.*<kbd>6<\/kbd> all/, `<kbd>${padName('toons')}</kbd> steps through the toons`)
+  : input.touch ? String(t).replace(/\bShift\b/g, 'Grab').replace(/\bWASD\b/g, 'the Move stick').replace(/Hold right click, or <kbd>[^<]*<\/kbd>, to throw/, 'Hold the same button to throw').replace(/right click|RMB/gi, '<kbd>Blade</kbd>').replace(/your trigger cuts too and/, '<kbd>Fire</kbd> reads <kbd>Cut</kbd> and').replace(/left click to fire/gi, 'Tap <kbd>Fire</kbd>').replace(/Move the mouse/g, 'Drag anywhere').replace(/ Drag on a phone\./, '').replace(/\bEsc\b/g, 'II')
+    .replace(/\bPress R\b/g, 'Press Set down').replace(/tuck with C\b/g, 'tap Tuck').replace(/\((X|B|G)\)/g, '(Orders)').replace(/\(F\)/g, '(Frz legs)').replace(/\(the blade key/g, '(hold the Flag button').replace(/the blade key/g, 'the Flag button').replace(/<kbd>Push<\/kbd> jumps you/, '<kbd>Fire</kbd> jumps you')
+    .replace(/press <kbd>Orders: Hold that star<\/kbd>: your toon holds it\. <kbd>1<\/kbd>.*<kbd>Orders: Lock on me<\/kbd> lock/, 'press <kbd>Orders</kbd>, then Hold that star: your toon holds it. Tap a toon on the HUD to pick it. Follow, gate, spread and lock are there too: lock') : t;
