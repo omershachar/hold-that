@@ -9,6 +9,7 @@ import { PROTOCOL, SNAP_EVERY, MAX_MESSAGE, ROOM_SIDE_LIMIT, cleanName, encodeSn
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O: codes are read aloud
 const IDLE_CMD_MS = 750;     // a seat that sends nothing this long stops moving (its last command is not repeated forever)
 const EMPTY_ROOM_MS = 60_000, OVER_ROOM_MS = 120_000;
+const CREATE_COOLDOWN_MS = 2000; // per connection
 const RATE = { burst: 240, perSec: 120 }; // messages per client: a token bucket
 
 const send = (ws, msg) => { if (ws.readyState === 1) ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg)); };
@@ -69,6 +70,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
   }
 
   function tickRoom(r, now) {
+    if (r.emptySince) { r.t0 = now - r.ticks * STEP * 1000; return; } // nobody here: no steps, and the clock waits with them, so a rejoin brings no catch-up
     const w = r.world; const due = Math.floor((now - r.t0) / 1000 / STEP);
     let n = 0;
     while (r.ticks < due && n < 6) {
@@ -115,9 +117,10 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
     hello(c, m) { c.name = cleanName(m.name); },
     list(c) { send(c.ws, { t: 'rooms', list: [...rooms.values()].filter(r => r.public && r.state !== 'over').map(summary) }); },
     create(c, m) {
+      const t = performance.now(); if (c.lastCreate != null && t - c.lastCreate < CREATE_COOLDOWN_MS) return send(c.ws, { t: 'error', msg: 'Wait a moment before making another room.' });
       if (rooms.size >= maxRooms) return send(c.ws, { t: 'error', msg: 'The server is full: no more rooms right now.' });
       const battle = validBattle(m.battle) ? m.battle : 'versus', diff = [0, 1, 2].includes(m.diff) ? m.diff : 1;
-      leave(c, 'switched');
+      c.lastCreate = t; leave(c, 'switched');
       const r = { code: newCode(), config: { battle, diff, map: typeof m.map === 'string' && Object.hasOwn(MAPS, m.map) ? m.map : DEFAULT_MAP, arms: typeof m.arms === 'string' && Object.hasOwn(LOADOUTS, m.arms) ? m.arms : DEFAULT_ARMS, team: cleanTeam(m.team) }, public: m.public !== false, state: 'lobby', host: c, players: [], world: null, pending: [], emptySince: null };
       rooms.set(r.code, r); handlers.join(c, { code: r.code });
     },
