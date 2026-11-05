@@ -12,6 +12,9 @@ services:
       DIAGNOSTICS: ${DIAGNOSTICS:-0}
       LOGS_TOKEN: ${LOGS_TOKEN:-}
       LOG_STDOUT: ${DIAGNOSTICS:-0}
+      MAX_ROOMS: ${MAX_ROOMS:-32}
+      MAX_CLIENTS: ${MAX_CLIENTS:-256}
+      LOG_MAX_MB: ${LOG_MAX_MB:-20}
     volumes:
       - logs:/app/logs        # only written with DIAGNOSTICS=1
     restart: unless-stopped
