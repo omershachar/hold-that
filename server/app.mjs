@@ -11,6 +11,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { createRooms } from './rooms.mjs';
 import { PROTOCOL } from '../src/net/protocol.js';
@@ -71,6 +72,7 @@ export function createGameServer({
 
   function serveStatic(req, res, url) {
     let p; try { p = decodeURIComponent(url.pathname); } catch { res.writeHead(400); res.end(); return; }
+    if (p.includes('\0')) { res.writeHead(400); res.end(); return; } // fs throws on a NUL rather than calling back
     if (p === '/') p = '/index.html';
     const file = path.resolve(dist, '.' + path.posix.normalize(p));
     if (!file.startsWith(dist + path.sep)) { res.writeHead(404); res.end('not found'); return; }
@@ -79,12 +81,12 @@ export function createGameServer({
       const hashed = p.startsWith('/assets/'); // vite fingerprints everything under assets/
       res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'content-length': st.size, 'cache-control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache', ...SECURITY });
       if (req.method === 'HEAD') { res.end(); return; }
-      fs.createReadStream(file).pipe(res);
+      pipeline(fs.createReadStream(file), res, () => { }); // closes both ends when the client hangs up or the file goes away
     });
   }
   const authorized = (req, url) => !logsToken || url.searchParams.get('token') === logsToken || req.headers.authorization === `Bearer ${logsToken}`;
 
-  const server = http.createServer((req, res) => {
+  function handle(req, res) {
     const ip = clean((req.socket.remoteAddress || '?').replace('::ffff:', ''), 45);
     let url; try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400); res.end(); return; }
     if (url.pathname === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('ok'); return; }
@@ -116,6 +118,10 @@ export function createGameServer({
       sseClients.add(res); req.on('close', () => sseClients.delete(res)); return;
     }
     serveStatic(req, res, url);
+  }
+  // nothing a request does may take the process, and every room on it, down with it
+  const server = http.createServer((req, res) => {
+    try { handle(req, res); } catch (e) { serverLog('error', { where: 'http', msg: String(e && e.message) }); if (!res.headersSent) res.writeHead(500); res.end(); }
   });
   server.on('upgrade', (req, socket, head) => {
     let pathname = ''; try { pathname = new URL(req.url, 'http://x').pathname; } catch { }
