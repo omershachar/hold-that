@@ -12,6 +12,7 @@ import {
   LOADOUTS, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, L, R, EYE, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEFAULT_MAP, TRIM, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, CRAWL, TUNE, BLADE, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime,
 } from '../sim/index.js';
 import { SET, store, saveSettings, resetSettings } from './settings.js';
+import { viewFov } from './view.js';
 import { ACTIONS, KEY, actionOf, rebind, resetKeys, held, keyName, kbd, kbdMove, padName, input, forTouch, touchName } from './keys.js';
 import { dlog, enableDiagnostics } from './diag.js';
 import { judgeFps, drawAttract } from './autoquality.js';
@@ -46,6 +47,7 @@ const mySoldier = () => { const p = me(); return p ? p.soldier : null; };
 const ourArmy = () => (me() ? me().army : world.armies[0]);
 const keys = new Set();
 const isTouch = matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches;
+const fitFov = (fov = SET.fov) => viewFov(fov, camera.aspect, isTouch);
 if (isTouch) {
   input.touch = true; settingWords();
   document.body.classList.add('touch');
@@ -115,8 +117,7 @@ function beginPlay() {
   Audio.thud(0.6, 0);
 }
 let turnT = null;
-function turnHint() { const h = $('turnhint'); h.hidden = !(innerHeight > innerWidth); h.style.opacity = 1; clearTimeout(turnT); turnT = setTimeout(() => { h.style.opacity = 0; setTimeout(() => { h.hidden = true; }, 700); }, 4500); }
-window.addEventListener('orientationchange', () => { $('turnhint').hidden = true; });
+function turnHint() { const h = $('turnhint'); h.hidden = !(innerHeight > innerWidth); h.style.opacity = 1; clearTimeout(turnT); turnT = setTimeout(() => { h.style.opacity = 0; turnT = setTimeout(() => { h.hidden = true; }, 700); }, 4500); }
 function endBattle(how, byId) {
   if (state.mode !== 'play') return;
   const who = byId >= 0 ? world.soldiers[byId] : null, result = outcome(world, mySide());
@@ -970,8 +971,8 @@ function updateCamera(dt) {
   if (SET.motion) {
     FX.fovKick = Math.max(0, FX.fovKick - dt * 2.2); FX.shake = Math.max(0, FX.shake - dt * 2.5);
     const sh = FX.shake * FX.shake * 0.02; if (sh > 0) { FX.shakeSeed += dt * 40; camera.quaternion.multiply(_q.setFromAxisAngle(X_AXIS, Math.sin(FX.shakeSeed * 1.3) * sh)).multiply(_q.setFromAxisAngle(Y_AXIS, Math.cos(FX.shakeSeed * 1.7) * sh)); }
-    const fov = SET.fov + FX.fovKick * 7 - (P.charge ? chargeLevel() * 4 : 0); if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
-  } else { FX.fovKick = 0; FX.shake = 0; if (camera.fov !== SET.fov) { camera.fov = SET.fov; camera.updateProjectionMatrix(); } }
+    const fov = fitFov() + FX.fovKick * 7 - (P.charge ? chargeLevel() * 4 : 0); if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  } else { FX.fovKick = 0; FX.shake = 0; if (camera.fov !== fitFov()) { camera.fov = fitFov(); camera.updateProjectionMatrix(); } }
   knees.forEach(k => { k.visible = P.tucked || s.fr.legs || !!P.charge; const ty = P.tucked || P.charge ? -0.44 : -0.8; k.position.y += (ty - k.position.y) * Math.min(1, dt * 10); });
   kneeMat.color.copy(s.fr.legs ? FROZEN_COLOR : suitColor(s.army));
   vmGun.position.z += (-0.55 - vmGun.position.z) * Math.min(1, dt * 12);
@@ -983,7 +984,7 @@ function updateCamera(dt) {
 function introCamera(dt) {
   const it = state.intro; it.t += dt; const u = clamp(it.t / it.dur, 0, 1); const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
   const start = V3(0, 0, GATE_Z[mySide()] - Math.sign(GATE_Z[mySide()]) * -(CORRIDOR - 1.2)); const end = mySoldier().pos.clone().addScaledVector(Y_AXIS, EYE);
-  camera.position.lerpVectors(start, end, e); camera.quaternion.copy(P.bodyQ); camera.fov = SET.fov + (1 - e) * 10; camera.updateProjectionMatrix();
+  camera.position.lerpVectors(start, end, e); camera.quaternion.copy(P.bodyQ); camera.fov = fitFov() + (1 - e) * 10; camera.updateProjectionMatrix();
   if (u > 0.55) $('hud').classList.remove('dim');
   if (u >= 1) beginPlay();
 }
@@ -995,12 +996,12 @@ function outroCamera(dt) {
   for (const st of world.stars) { const p = camera.position; if (p.x > st.min.x - 1 && p.x < st.max.x + 1 && p.y > st.min.y - 1 && p.y < st.max.y + 1 && p.z > st.min.z - 1 && p.z < st.max.z + 1) p.y = st.max.y + 2; }
   camera.position.clamp(V3(-H + 2, -H + 2, -H + 2), V3(H - 2, H - 2, H - 2));
   if (world.round && camera.position.length() > SPHERE_R - 3) camera.position.setLength(SPHERE_R - 3);
-  camera.lookAt(f); camera.fov = SET.fov; camera.updateProjectionMatrix();
+  camera.lookAt(f); camera.fov = fitFov(); camera.updateProjectionMatrix();
   if (u >= 1) showEnd();
 }
 function attractCamera(now) {
   const t = now / 1000; const c = V3(); let n = 0; for (const s of world.soldiers) if (!s.full) { c.add(s.pos); n++; } if (n) c.divideScalar(n);
-  camera.position.set(Math.sin(t * 0.07) * 46, 14 + Math.sin(t * 0.05) * 12, Math.cos(t * 0.07) * 46); camera.lookAt(c); camera.fov = 70; camera.updateProjectionMatrix();
+  camera.position.set(Math.sin(t * 0.07) * 46, 14 + Math.sin(t * 0.05) * 12, Math.cos(t * 0.07) * 46); camera.lookAt(c); camera.fov = fitFov(70); camera.updateProjectionMatrix();
 }
 
 /* ================= main loop ================= */
@@ -1015,6 +1016,7 @@ function simStep() {
 }
 function frame(now) {
   requestAnimationFrame(frame);
+  if (viewStale) fitView();
   const gap = (now - last) / 1000, dt = Math.min(gap, 0.1); last = now;
   // a phone draws the battle behind its menus at about 30 fps; the sim below keeps its time either way
   const calm = isTouch && state.attract, skip = calm && !drawAttract(now - GFX.lastDraw); if (!skip) GFX.lastDraw = now;
@@ -1053,7 +1055,17 @@ function frame(now) {
 }
 const AUTO_START = isTouch ? 1 : 2; // a phone starts at Medium; auto quality climbs or steps down from there
 applyQuality(SET.quality < 0 ? AUTO_START : SET.quality, 'startup');
-window.addEventListener('resize', resize); resize();
+// a rotating phone can report the old size at the event, so every event that may mean a new size only marks it, and the next frame reads the size
+let viewStale = false, wasTall = innerHeight > innerWidth;
+const markView = () => { viewStale = true; };
+for (const on of [window, window.visualViewport]) if (on) on.addEventListener('resize', markView);
+window.addEventListener('orientationchange', markView);
+function fitView() {
+  viewStale = false; resize();
+  const tall = innerHeight > innerWidth; if (tall === wasTall) return; wasTall = tall;
+  if (!tall) $('turnhint').hidden = true; else if (isTouch && state.mode === 'play') turnHint();
+}
+resize();
 
 /* ================= screens ================= */
 const screens = ['title', 'brief', 'pause', 'end', 'settings', 'mp', 'arena', 'help'];
@@ -1139,7 +1151,7 @@ function applyChosenQuality() { GFX.auto = SET.quality < 0; GFX.lowStreak = GFX.
 const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sPreview', 'preview'], ['sAutoCatch', 'autoCatch'], ['sTrim', 'trim'], ['sHints', 'hints'], ['sMusicOn', 'musicOn']];
 $('sSens').addEventListener('input', e => { SET.sens = +e.target.value; $('sSensV').textContent = SET.sens.toFixed(1); });
 $('sPadLook').addEventListener('input', e => { SET.padLook = +e.target.value; $('sPadLookV').textContent = SET.padLook.toFixed(1); });
-$('sFov').addEventListener('input', e => { SET.fov = +e.target.value; $('sFovV').textContent = SET.fov; camera.fov = SET.fov; camera.updateProjectionMatrix(); });
+$('sFov').addEventListener('input', e => { SET.fov = +e.target.value; $('sFovV').textContent = SET.fov; camera.fov = fitFov(); camera.updateProjectionMatrix(); });
 $('sMusic').addEventListener('input', e => { SET.music = +e.target.value; $('sMusicV').textContent = SET.music; Audio.applyVolumes(); });
 $('sSfx').addEventListener('input', e => { SET.sfx = +e.target.value; $('sSfxV').textContent = SET.sfx; Audio.applyVolumes(); Audio.click(); });
 for (const [id, key] of SEGS) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SET[key] = +b.dataset.v; if (key === 'musicOn') Audio.applyVolumes(); if (key === 'quality') applyChosenQuality(); syncSettingsUI(); Audio.click(); });
@@ -1153,7 +1165,7 @@ function disarmReset() { clearTimeout(resetTimer); resetTimer = 0; const b = $('
 function resetToDefaults() {
   const wasMap = chosenMap(); resetSettings(); resetKeys(); bindingAction = null;
   if (Audio.muted) toggleMute();
-  Audio.applyVolumes(); applyChosenQuality(); camera.fov = SET.fov; camera.updateProjectionMatrix();
+  Audio.applyVolumes(); applyChosenQuality(); camera.fov = fitFov(); camera.updateProjectionMatrix();
   // the room behind the title menu follows the setting; a battle under the pause menu keeps its room
   if (chosenMap() !== wasMap && settingsReturn === 'title') { startBattle(0, { attract: true }); state.mode = 'settings'; }
   renderKeymap(); renderOrderKeys(); renderMatch(); renderChips(); syncSettingsUI();
