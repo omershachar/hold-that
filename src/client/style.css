@@ -362,7 +362,8 @@ body.touch .desk-only{display:none!important}
 }
 
 /* match setup, help, hints, keys */
-.controls li>span:last-child{flex-shrink:0;align-self:flex-start;white-space:nowrap}
+.controls li>span:first-child{min-width:0}
+.controls li>span:last-child{align-self:flex-start;display:inline-flex;flex-wrap:wrap;justify-content:flex-end;gap:2px;max-width:60%}
 .match .setting{padding:6px 0}
 .steppers{display:flex;flex-wrap:wrap;gap:10px}
 .stepper{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dim)}

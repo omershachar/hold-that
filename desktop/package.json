@@ -2,7 +2,7 @@
   "name": "battleroom-desktop",
   "productName": "Battle Room",
   "desktopName": "battleroom.desktop",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "private": true,
   "description": "Battle Room as a desktop game: zero-gravity team battles, offline single player, online multiplayer.",
   "license": "MIT",

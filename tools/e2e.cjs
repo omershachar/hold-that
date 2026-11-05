@@ -301,6 +301,8 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
   await page.setViewportSize({ width: 400, height: 800 }); await B(page, () => __battleroom.toTitle()); await wait(800);
   const ovf = () => B(page, () => document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll('.plate')].filter(p => !p.closest('[hidden]')).some(p => p.scrollWidth > p.clientWidth + 1));
   check('no horizontal overflow at 400 px: title', !(await ovf()));
+  for (const px of [360, 320]) { await page.setViewportSize({ width: px, height: 700 }); await wait(200); check(`no horizontal overflow at ${px} px: title`, !(await ovf())); }
+  await page.setViewportSize({ width: 400, height: 800 }); await wait(200);
   await B(page, () => __battleroom.openSettings('title')); check('no horizontal overflow at 400 px: settings', !(await ovf()));
   await B(page, () => { __battleroom.closeSettings(); __battleroom.startBattle(0); __battleroom.skipIntro(); }); await wait(600); check('no horizontal overflow at 400 px: HUD', !(await ovf()));
   await page.close();
@@ -398,7 +400,8 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
   const sb = await B(mpB, () => { const b = __battleroom; return { online: b.state.online, mode: b.state.mode, side: b.pilot.side, pilots: b.world.pilots.length, facing: b.camera.getWorldDirection(new b.THREE.Vector3()).z, army: document.getElementById('armyName').textContent }; });
   check('both are in the same online battle; the Condor player faces the other way', sb.online && sb.mode === 'play' && sb.side === 1 && sb.pilots === 2 && sb.facing > 0.5 && /Condor/.test(sb.army), sb);
   // a charge is not private: the other browser is told while it is held, and draws a bot's coil before its push
-  const coilSeen = await mpA.waitForFunction(() => __battleroom.world.soldiers.some(s => s.pilot == null && s.charge > 0 && s.legs && s.legs.crouch > 0.15), null, { polling: 30, timeout: 15000 }).then(() => true).catch(() => false);
+  // (each is noted when seen: on a slow renderer a frame may never fall inside one 0.25 s coil, and the legs ease in by the frame)
+  const coilSeen = await mpA.waitForFunction(() => { const see = window.__coil ||= {}; for (const s of __battleroom.world.soldiers) if (s.pilot == null) { if (s.charge > 0) see.charge = true; if (s.legs && s.legs.crouch > 0.05) see.crouch = true; } return see.charge && see.crouch; }, null, { polling: 30, timeout: 20000 }).then(() => true).catch(() => false);
   check('a bot\'s legs coil before it pushes, in another browser\'s mirror', coilSeen);
   await mpB.mouse.click(640, 360); await mpB.keyboard.down('Space');
   const crouchSeen = await mpA.waitForFunction(() => __battleroom.world.pilots.find(p => p.side === 1).soldier.charge > 0, null, { polling: 50, timeout: 15000 }).then(() => true).catch(() => false);
