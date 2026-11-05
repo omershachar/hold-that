@@ -199,7 +199,7 @@ export function setPilotConnected(w, pilotId, on) {
   bind(w); const p = w.pilots[pilotId]; if (!p || p.connected === !!on) return;
   p.connected = !!on;
   if (!on) { if (p.soldier.pilot === p.id) p.soldier.pilot = null; p.soldier.charge = 0; p.cmd = emptyCommand(); p.consumed = true; p.soldier.ai.think = 0; }
-  else { const s = p.soldier.pilot == null ? p.soldier : takeoverCandidates(w, pilotId)[0] || p.soldier; attach(p, s); }
+  else { const s = p.soldier.pilot == null ? p.soldier : takeoverCandidates(w, pilotId)[0] || p.soldier; attach(p, s); if (s.zombie && (s.dormant || s.shatterAt != null)) { s.shatterAt = null; s.respawnAt = w.time + 1; } } // nothing else wakes a Drifter that has a pilot: shattered or about to, it comes back the way a pilot's does
   emit('seat', { pilot: p.id, connected: p.connected, soldier: p.soldier.id });
 }
 
