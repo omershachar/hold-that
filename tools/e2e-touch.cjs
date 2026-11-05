@@ -1,0 +1,266 @@
+#!/usr/bin/env node
+// Touch input, end to end: every press is a real touch sent through CDP (Input.dispatchTouchEvent), on an emulated phone. Nothing here calls
+// playerFire, swapWeapon or the like: the debug hook only places bodies, steps the sim, changes the battle's moment and reads back the effect. No real phone has run this.
+//   node tools/e2e-touch.cjs [url]        CHROME=<binary> uses another Chromium. tools/e2e.cjs runs it too
+const { chromium } = require('playwright');
+
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = () => (--n <= 0 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
+
+async function touchChecks({ browser, url, check, watch }) {
+  const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+  const page = await ctx.newPage(); watch(page);
+  const cdp = await ctx.newCDPSession(page);
+  const B = (fn, arg) => page.evaluate(fn, arg);
+  // fingers: { id: [x, y] }. CDP takes every finger still down on a start or a move, and on an end only the fingers that lift: leaving one out of a move does not lift it
+  let down = {}, at = 0;
+  const send = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts, ...(at ? { timestamp: at } : {}) });
+  const points = () => Object.entries(down).map(([id, [x, y]]) => ({ id: +id, x, y }));
+  const press = async (id, x, y) => { down[id] = [x, y]; await send('touchStart', points()); };
+  const move = async (id, x, y) => { down[id] = [x, y]; await send('touchMove', points()); };
+  const lift = async id => { const [x, y] = down[id]; delete down[id]; await send('touchEnd', Object.keys(down).length ? [{ id, x, y }] : []); };
+  const cancel = async () => { down = {}; await send('touchCancel', []); };
+  const mid = sel => page.locator(sel).boundingBox().then(b => [b.x + b.width / 2, b.y + b.height / 2, b.width]);
+  const tap = async (sel, ms = 60) => { const [x, y] = await mid(sel), t = Date.now() / 1000; at = t; await press(1, x, y); at = t + ms / 1000; await lift(1); at = 0; };
+  // the shortest drag that shows the view turned; the turn is read off the body's own rotation
+  const quat = () => B(() => __battleroom.P.bodyQ.toArray());
+  const turned = (a, b) => a.some((v, i) => Math.abs(v - b[i]) > 0.01);
+  const dragTurns = async (id, x, y) => { const q = await quat(); await press(id, x, y); for (let k = 1; k <= 4; k++) await move(id, x - k * 14, y); await lift(id); return turned(q, await quat()); };
+  const moved = async (id, x, y) => { const q = await quat(); for (let k = 1; k <= 4; k++) await move(id, x - k * 14, y); return turned(q, await quat()); };
+  const label = sel => B(sel => document.querySelector(sel).firstChild.textContent, sel);
+  // what the sim was told to do: one step's real command
+  const cmd = () => B(() => { const b = __battleroom; b.step(1); const c = b.pilot.cmd; return { move: c.move, grab: c.grab, want: b.player.wantGrab }; });
+  const knob = () => B(() => { const st = document.getElementById('stick'), k = st.querySelector('i'), m = new DOMMatrix(getComputedStyle(k).transform), r = st.getBoundingClientRect(); return { off: Math.hypot(m.m41, m.m42), travel: (r.width - k.offsetWidth) / 2, size: r.width }; });
+  const shots = () => B(() => __battleroom.pilot.stats.shots);
+  const freezeMe = () => B(() => { const b = __battleroom, s = b.player; s.fr = { head: true, torso: true, arms: true, legs: true }; s.full = true; s.disabled = true; s.outT = b.world.time; });
+  // a battle in manual time, with us in the open and nobody near enough to matter
+  const enter = async (battle = 'tdm', opts = { side: 0 }) => { down = {}; await B(([n, o]) => { const b = __battleroom; b.startBattle(n, o); b.skipIntro(); b.setManual(true); }, [battle, opts]); await page.waitForFunction(() => __battleroom.state.mode === 'play', null, { polling: 50, timeout: 30000 }); await frames(page, 2); await B(() => {
+    const b = __battleroom, me = b.player; me.pos.set(0, 20, 10); me.vel.set(0, 0, 0); me.grab = false; me.contact = null; for (const s of b.world.soldiers) if (s !== me) { s.pos.set(40, 50, s.id * 3); s.vel.set(0, 0, 0); if (s.ai) s.ai.think = 99; } b.P.bodyQ.identity(); b.P.pitch = 0; b.step(1); }); };
+  const canvasAt = async () => { const p = await B(() => { const W = innerWidth, H = innerHeight; for (const [x, y] of [[W * 0.5, H * 0.5], [W * 0.45, H * 0.6], [W * 0.55, H * 0.4], [W * 0.5, H * 0.3]]) if (document.elementFromPoint(x, y)?.tagName === 'CANVAS') return [x, y]; return null; }); return p; };
+
+  await page.goto(url); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 }); await wait(500);
+  await B(() => { const b = __battleroom; b.SET.hints = 1; b.SET.diff = 1; b.QUALITY[0].scale = 0.3; b.applyQuality(0, 'touch checks'); });
+
+  /* ---------- the canvas finger ---------- */
+  await B(() => { window.__fingers = -1; window.addEventListener('touchend', e => { window.__fingers = e.touches.length; }, { capture: true, passive: true }); });
+  await enter();
+  const c = await canvasAt();
+  check('touch: a point on the canvas to drag on', !!c, c);
+  check('touch: a drag on the canvas turns the view', await dragTurns(1, c[0], c[1]));
+  await press(1, c[0], c[1]); await move(1, c[0] - 10, c[1]); await cancel();
+  check('touch: after a cancelled touch, a new drag still turns the view', await dragTurns(2, c[0], c[1]));
+  await press(1, c[0], c[1]); await press(2, c[0] + 40, c[1] + 20); await lift(1);
+  check('touch: the harness really lifts one finger of two', await B(() => window.__fingers) === 1, await B(() => window.__fingers));
+  check('touch: the first finger lifts: the second, still down, takes over the view', await moved(2, c[0] + 40, c[1] + 20)); await lift(2);
+
+  /* ---------- a drag that starts on Fire or Blade ---------- */
+  for (const [name, sel] of [['Fire', '#tFire'], ['Blade', '#tBlade']]) {
+    await enter(); const [x, y] = await mid(sel);
+    await press(1, x, y); await press(2, c[0], c[1]); await lift(2);
+    check(`touch: a finger lifting elsewhere leaves the drag on ${name} alive`, await moved(1, x, y)); await lift(1);
+    await press(1, x, y); await press(2, x + 6, y + 6); await lift(2);
+    check(`touch: a second finger on ${name} does not steal the drag, and lifting it does not end it`, await moved(1, x, y)); await cancel();
+    check(`touch: after a cancel on ${name}, a new drag on it still turns the view`, await dragTurns(3, x, y));
+  }
+
+  /* ---------- a quick tap ---------- */
+  await enter(); let s0 = await shots();
+  await tap('#tFire');
+  const noStep = await shots(); await B(() => __battleroom.step(2));
+  check('touch: a tap on Fire with no sim step during it still shoots, once', noStep === s0 && await shots() === s0 + 1, { before: s0, during: noStep, after: await shots() });
+  await B(() => __battleroom.step(40));
+  check('touch: nothing keeps firing after the tap', await shots() === s0 + 1, await shots());
+  await enter(); await tap('#tGrab');
+  const g1 = await cmd(), g2 = await cmd();
+  check('touch: a tap on Grab with no sim step during it reaches the sim for one step', g1.grab && g1.want && !g2.grab && !g2.want, { g1, g2 });
+  await enter();
+  { const [x, y] = await mid('#tFire'); s0 = await shots(); await press(1, x, y); await B(() => __battleroom.step(100)); const held = await shots(); await lift(1); await B(() => __battleroom.step(60));
+    check('touch: holding Fire keeps firing, and it stops on the lift', held > s0 + 1 && await shots() === held, { s0, held, after: await shots() }); }
+
+  /* ---------- a cancel is not a release ---------- */
+  await enter(); { const [x, y] = await mid('#tBlade'); const t = Date.now() / 1000; at = t; await press(1, x, y); at = t + 0.5; await cancel(); at = 0; await B(() => __battleroom.step(2));
+    const r = await B(() => ({ blade: __battleroom.player.blade, loose: __battleroom.world.blades.length, cuts: __battleroom.pilot.stats.cuts, armed: __battleroom.P.bladeHold }));
+    check('touch: a held Blade taken away by a cancel neither throws nor cuts', r.blade && !r.loose && !r.cuts && r.armed == null, r); }
+  await enter(); { const [x, y] = await mid('#tPush'); await B(() => { const b = __battleroom, st = b.world.cover[0]; b.player.contact = { kind: 'star', n: new b.THREE.Vector3(0, 1, 0), star: st }; b.player.grab = true; }); await press(1, x, y); const coiled = await B(() => !!__battleroom.P.charge); const p0 = await B(() => __battleroom.pilot.stats.pushes); await cancel(); await B(() => __battleroom.step(2));
+    const r = await B(() => ({ charge: !!__battleroom.P.charge, pushes: __battleroom.pilot.stats.pushes }));
+    check('touch: a coiled Push taken away by a cancel does not push', coiled && !r.charge && r.pushes === p0, { coiled, p0, r }); }
+
+  /* ---------- going out with a finger down ---------- */
+  // a battle with respawns: frozen with Blade held, back in a new suit, then the old finger lifts
+  await enter(); { const [x, y] = await mid('#tBlade'), t = Date.now() / 1000; at = t; await press(1, x, y); at = 0; const held = await B(() => __battleroom.P.bladeHold != null); await freezeMe(); await B(() => { const w = __battleroom.world; __battleroom.player.respawnAt = w.time + 1; });
+    const back = await B(() => { const b = __battleroom; for (let i = 0; i < 1800; i++) { b.step(1); if (b.player && !b.player.full && !b.player.disabled) return i; } return -1; });
+    at = t + 8; await lift(1); at = 0; await B(() => __battleroom.step(2));
+    const r = await B(() => ({ blade: __battleroom.player.blade, loose: __battleroom.world.blades.length, hold: __battleroom.P.bladeHold }));
+    check('touch: Blade held through a freeze and a respawn: lifting throws nothing from the new suit', held && back >= 0 && r.blade && !r.loose && r.hold == null, { held, back, r }); }
+  // a drill: frozen, the prompt says tap Fire to take over, and Fire says Fire even with the blade in hand
+  await enter(0, {}); await B(() => { __battleroom.player.hand = 'blade'; __battleroom.step(1); }); await freezeMe(); await B(() => __battleroom.step(90)); await frames(page, 2);
+  { const out = await B(() => { const f = document.getElementById('tFire'); return { fire: f.textContent, off: f.classList.contains('off') }; }), first = await B(() => __battleroom.player.id), [x, y] = await mid('#tFire');
+    check('touch: out of action the button reads Fire, whatever was in hand', out.fire === 'Fire' && !out.off, out);
+    await press(1, x, y); await B(() => __battleroom.step(4)); const taken = await B(() => ({ id: __battleroom.player.id, overs: __battleroom.pilot.stats.takeovers, shots: __battleroom.pilot.stats.shots })); await lift(1); await B(() => __battleroom.step(30));
+    check('touch: a press on Fire that takes over a body does not also fire from it', taken.id !== first && taken.overs === 1 && taken.shots === 0 && await shots() === 0, { first, taken, shots: await shots() });
+    await tap('#tFire'); await B(() => __battleroom.step(2));
+    check('touch: and the next press fires', await shots() === 1, await shots()); }
+
+  /* ---------- held state and the moments that clear it ---------- */
+  const holdAll = async () => { const f = await mid('#tFire'), g = await mid('#tGrab'), st = await mid('#stick'); await press(1, f[0], f[1]); await press(2, g[0], g[1]); await press(3, st[0] + 30, st[1] - 30); return { f, g, st }; };
+  const clear = () => B(() => ({ on: [...document.querySelectorAll('#touch button.on')].map(b => b.id), knob: document.querySelector('#stick i').style.transform, orders: document.body.classList.contains('orders-open') }));
+  const quiet = o => !o.on.length && !o.knob && !o.orders;
+  const openOrders = async () => { await tap('#tOrders'); return B(() => document.body.classList.contains('orders-open')); };
+  // no touch reaches the page's buttons once a screen covers them: the fingers lift afterwards, and the next battle must start with nothing held
+  const afterwards = async name => { const lifted = Object.keys(down); for (const id of lifted) await lift(+id); await enter(); s0 = await shots(); const r = await cmd(); await B(() => __battleroom.step(30)); check(`touch: ${name}: fingers lifted after it leave nothing held in the next battle`, r.move[0] === 0 && r.move[1] === 0 && !r.grab && await shots() === s0, { r, shots: await shots(), s0 }); };
+
+  await enter(0, {}); check('touch: the Orders button opens the orders', await openOrders()); await holdAll();
+  check('touch: fingers on Fire, Grab and the stick light them', await B(() => document.getElementById('tFire').classList.contains('on') && document.getElementById('tGrab').classList.contains('on')) && (await knob()).off > 1);
+  await B(() => __battleroom.endBattle('test', -1)); const atEnd = await clear();
+  check('touch: a battle ends: no button lit, knob home, orders closed, #touch hidden', quiet(atEnd) && await B(() => document.getElementById('touch').hidden), atEnd);
+  await afterwards('after the end of a battle');
+
+  await enter(0, {}); await openOrders(); await holdAll();
+  await B(() => __battleroom.togglePause(true)); const atPause = await clear();
+  check('touch: a pause: no button lit, knob home, orders closed', quiet(atPause), atPause);
+  await B(() => __battleroom.togglePause(false)); s0 = await shots(); const paused = await cmd(); await B(() => __battleroom.step(30));
+  check('touch: after a pause, a thumb still down has to press again: nothing fires, grabs or crawls', paused.move[0] === 0 && paused.move[1] === 0 && !paused.grab && await shots() === s0, { paused, shots: await shots(), s0 });
+  { const f = await mid('#tFire'), stale = Object.keys(down).map(Number); for (const id of stale) await lift(id); s0 = await shots(); await tap('#tFire'); await B(() => __battleroom.step(2));
+    check('touch: and a fresh press works straight away', await shots() === s0 + 1 && f[2] > 0, await shots()); }
+
+  await enter(0, {}); await openOrders(); await holdAll();
+  await B(() => { const b = __battleroom; b.startBattle(0); }); const atStart = await clear();
+  check('touch: a battle starts over one in play: no button lit, knob home, orders closed', quiet(atStart), atStart);
+  await afterwards('after a restart');
+
+  // a real hidden page cannot be had from a single headless tab, so the browser's own signal is told that it is: the game's listener is what runs
+  await enter(0, {}); await openOrders(); await holdAll();
+  await B(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); window.dispatchEvent(new Event('visibilitychange')); });
+  const atHide = await clear(), hideMode = await B(() => __battleroom.state.mode);
+  await B(() => { delete document.hidden; });
+  check('touch: the page is hidden: it pauses, no button lit, knob home, orders closed', quiet(atHide) && hideMode === 'pause', { atHide, hideMode });
+  await B(() => __battleroom.togglePause(false)); await afterwards('after the page was hidden');
+
+  /* ---------- the stick ---------- */
+  await enter(); const [sx, sy, size] = await mid('#stick');
+  const home = await B(() => { const r = document.getElementById('stick').getBoundingClientRect(), k = document.querySelector('#stick i').getBoundingClientRect(); return [k.left + k.width / 2 - r.left - r.width / 2, k.top + k.height / 2 - r.top - r.height / 2]; });
+  check('touch: the knob rests in the middle of the stick', Math.hypot(...home) < 0.5, home);
+  const css = await B(() => { const d = document.body.appendChild(document.createElement('div')); d.style.width = '28vmin'; const want = Math.min(120, Math.max(96, d.getBoundingClientRect().width)); d.remove(); return { w: document.getElementById('stick').clientWidth, want }; });
+  check('touch: the stick has its CSS size, clamp(96px,28vmin,120px)', Math.abs(css.w - css.want) < 1, css);
+  await press(1, sx + 30, sy + 30); const first = await cmd();
+  check('touch: the press alone gives a direction, with no move', Math.hypot(...first.move) > 0.5, first.move);
+  await move(1, sx + 200, sy + 200); const diag = await cmd(), k1 = await knob();
+  check('touch: a diagonal pushed far past the rim has magnitude 1', Math.abs(Math.hypot(...diag.move) - 1) < 0.01 && Math.abs(diag.move[0] + diag.move[1]) < 0.01, { move: diag.move, mag: Math.hypot(...diag.move) });
+  check('touch: the knob stops at the rim, sized from the real stick', Math.abs(k1.off - k1.travel) < 1 && Math.abs(k1.size - size) < 1 && k1.off < size / 2, k1);
+  await move(1, sx + 2, sy + 1); const rest = await cmd();
+  check('touch: a thumb resting by the middle is in the dead zone: no crawl', rest.move[0] === 0 && rest.move[1] === 0, rest.move);
+  const edge = k1.travel * 0.12;
+  await move(1, sx + edge + 1, sy); const small = await cmd();
+  check('touch: just past the dead zone it starts from almost nothing, not with a jump', small.move[0] > 0 && small.move[0] < 0.1, small.move);
+  await move(1, sx + k1.travel, sy); const full = await cmd();
+  check('touch: full speed at the rim of the travel', Math.abs(full.move[0] - 1) < 0.01, full.move);
+  await press(2, sx - 20, sy - 20); const second = await cmd(), k2 = await knob();
+  check('touch: a second finger on the stick does not steal it', Math.abs(second.move[0] - 1) < 0.01 && Math.abs(k2.off - k2.travel) < 1, { move: second.move, k2 });
+  await move(2, sx - 30, sy - 30); const secondMoved = await cmd();
+  check('touch: moving that second finger changes nothing', Math.abs(secondMoved.move[0] - 1) < 0.01, secondMoved.move);
+  await lift(2); const secondOff = await cmd();
+  check('touch: lifting that second finger does not end the stick', Math.abs(secondOff.move[0] - 1) < 0.01, secondOff.move);
+  await move(1, sx - k1.travel, sy); const still = await cmd();
+  check('touch: and the first finger still drives it', Math.abs(still.move[0] + 1) < 0.01, still.move);
+  await lift(1); const off = await cmd(), k3 = await knob();
+  check('touch: lifting the first finger stops it and sends the knob home', off.move[0] === 0 && off.move[1] === 0 && k3.off < 1, { move: off.move, k3 });
+  await press(1, sx + 40, sy); await cancel(); const cancelled = await cmd(), k4 = await knob();
+  check('touch: a cancelled stick finger stops it too', cancelled.move[0] === 0 && k4.off < 1, cancelled.move);
+  await press(1, sx, sy - 40); const again = await cmd();
+  check('touch: and the stick works again after the cancel', again.move[1] > 0.5, again.move); await lift(1);
+
+  /* ---------- the way back to the gun ---------- */
+  // a swing starts the blade's cooldown, hit or miss
+  const cutting = () => B(() => __battleroom.player.slashCd > 0);
+  const hand = () => B(() => { const s = __battleroom.player; return { hand: s.hand, blade: s.blade }; });
+  const buttons = async () => { await frames(page, 2); return { blade: await label('#tBlade'), fire: await B(() => document.getElementById('tFire').textContent), off: await B(() => document.getElementById('tFire').classList.contains('off')) }; };
+  await enter(); const b0 = await buttons(), h0 = await hand();
+  check('touch: gun in hand: the buttons read Blade and Fire', h0.hand === 'gun' && b0.blade === 'Blade' && b0.fire === 'Fire', { h0, b0 });
+  await tap('#tBlade'); await B(() => __battleroom.step(2)); const b1 = await buttons(), h1 = await hand();
+  check('touch: a tap on Blade with the gun in hand cuts, and draws the blade: Gun and Cut', h1.hand === 'blade' && await cutting() && b1.blade === 'Gun' && b1.fire === 'Cut', { h1, b1 });
+  s0 = await shots(); await B(() => __battleroom.step(60)); const idle = await cutting(); await tap('#tFire'); await B(() => __battleroom.step(2));
+  check('touch: with the blade in hand Fire cuts, it does not shoot', !idle && await cutting() && await shots() === s0, { idle, shots: await shots(), s0 });
+  await B(() => __battleroom.step(60));
+  await tap('#tBlade'); await B(() => __battleroom.step(2)); const b2 = await buttons(), h2 = await hand();
+  check('touch: a tap on Gun swaps back, with no cut: Blade and Fire', h2.hand === 'gun' && h2.blade && !await cutting() && b2.blade === 'Blade' && b2.fire === 'Fire', { h2, b2 });
+  s0 = await shots(); await tap('#tFire'); await B(() => __battleroom.step(2));
+  check('touch: and Fire shoots again', await shots() === s0 + 1, await shots());
+  await B(() => __battleroom.step(60)); await tap('#tBlade'); await B(() => __battleroom.step(2)); const h3 = await hand(), b3 = await buttons();
+  check('touch: and Blade draws again, the round trip closed', h3.hand === 'blade' && b3.blade === 'Gun' && b3.fire === 'Cut', { h3, b3 });
+  await B(() => __battleroom.step(60));
+  { const [x, y] = await mid('#tBlade'), t = Date.now() / 1000; at = t; await press(1, x, y); at = 0; await wait(450); await frames(page, 2); const armed = await label('#tBlade'); at = t + 0.45; await lift(1); at = 0; await B(() => __battleroom.step(2)); const h4 = await hand(), b4 = await buttons();
+    check('touch: holding Gun still throws: Throw while armed, then the gun in hand, the blade gone', armed === 'Throw' && !h4.blade && h4.hand === 'gun' && await B(() => __battleroom.world.blades.length) === 1 && b4.blade === 'Gone' && b4.fire === 'Fire', { armed, h4, b4 }); }
+
+  // the other loadouts: reached by the battle's own arms, set before any weapon is issued
+  const withArms = async arms => { await enter(); await B(a => { const b = __battleroom, w = b.world, s = b.player; w.arms = a; s.blade = a !== 'guns'; s.hand = a === 'guns' ? 'gun' : 'blade'; b.step(1); }, arms); };
+  await withArms('blades'); const bl = await buttons();
+  check('touch: blades only: Blade and Cut, with no gun to offer', bl.blade === 'Blade' && bl.fire === 'Cut' && !bl.off, bl);
+  await tap('#tBlade'); await B(() => __battleroom.step(2));
+  check('touch: blades only: a tap on Blade cuts and the blade stays in hand', await cutting() && (await hand()).hand === 'blade', await hand());
+  await B(() => __battleroom.step(60));
+  { const [x, y] = await mid('#tBlade'), t = Date.now() / 1000; at = t; await press(1, x, y); at = t + 0.45; await lift(1); at = 0; await B(() => __battleroom.step(2)); const after = await buttons();
+    check('touch: blades only: after the throw Fire has nothing behind it and shows it', after.blade === 'Gone' && after.off && (await hand()).hand === null, { after, hand: await hand() }); }
+  await withArms('guns'); const gn = await buttons();
+  s0 = await shots(); await tap('#tFire'); await B(() => __battleroom.step(2));
+  check('touch: guns only: Fire reads Fire and shoots, and there is no Blade button at all', gn.fire === 'Fire' && await shots() === s0 + 1 && !await page.locator('#tBlade').isVisible(), gn);
+  await B(() => { __battleroom.player.carry = { flag: 1 }; }); await frames(page, 2);
+  check('touch: guns only: carrying a flag the button comes back, to throw it', await page.locator('#tBlade').isVisible() && await label('#tBlade') === 'Flag', await label('#tBlade')); await B(() => { __battleroom.player.carry = null; });
+  await enter(); await frames(page, 2);
+  check('touch: and a battle with blades has the button again', await page.locator('#tBlade').isVisible() && await label('#tBlade') === 'Blade', await label('#tBlade'));
+
+  await enter(); await B(() => { const s = __battleroom.player; s.zombie = true; s.hand = null; s.blade = false; }); const zb = await buttons();
+  check('touch: a zombie: Claw on both buttons', zb.blade === 'Claw' && zb.fire === 'Claw' && !zb.off, zb);
+  await enter(); await B(() => { const s = __battleroom.player; s.carry = { flag: 1 }; s.hand = 'blade'; }); const fl = await buttons();
+  const flSmall = await B(() => document.getElementById('tBlade').lastChild.textContent);
+  check('touch: carrying a flag with the blade in hand: Flag, tap for the gun, and Fire dim since a carrier cannot cut', fl.blade === 'Flag' && flSmall === 'tap: gun' && fl.off, { fl, flSmall });
+  await tap('#tBlade'); await B(() => __battleroom.step(2)); const fg = await hand(), fb = await buttons();
+  check('touch: a tap on Flag with the blade in hand gets the gun back, and Fire is lit again', fg.hand === 'gun' && fb.blade === 'Flag' && fb.fire === 'Fire' && !fb.off, { fg, fb });
+  await tap('#tBlade'); await B(() => { __battleroom.step(2); __battleroom.player.carry = null; });
+  check('touch: and with the gun in hand a tap on Flag does not draw the blade', (await hand()).hand === 'gun', await hand());
+
+  await B(() => { const b = __battleroom; b.setManual(false); b.toTitle(); }); await frames(page);
+
+  /* ---------- online: a real room on the real server, and a tap has to get there ---------- */
+  // the mirror's hand comes back from the server, so it only changes if the tap reached it. Commands go out at 30 Hz unless urgent, which only drops an edge when frames beat 33 ms: a real phone's do, a loaded
+  // software-rendered page's do not. So drawing is off, and below this page's clock runs at a quarter speed, which makes its frames look that fast to the send gate. The touches, the socket and the server are real
+  const guestCtx = await browser.newContext({ viewport: { width: 800, height: 450 } }), guest = await guestCtx.newPage(); watch(guest);
+  await guest.goto(url); await guest.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 });
+  for (const pg of [page, guest]) await pg.evaluate(() => { const b = __battleroom; b.renderer.render = () => { }; b.composer.render = () => { }; });
+  for (const [pg, name] of [[page, 'Phone'], [guest, 'Idle']]) { await pg.click('#mpBtn'); await pg.fill('#mpName', name); await pg.click('#mpConnectBtn'); await pg.waitForFunction(() => !document.getElementById('mpLobby').hidden, null, { polling: 100, timeout: 8000 }); }
+  await page.click('#mpBattle button[data-v="duel"]'); await page.click('#mpCreate'); await page.waitForFunction(() => !document.getElementById('mpRoom').hidden, null, { polling: 100, timeout: 8000 });
+  const code = await B(() => document.getElementById('mpRoomCode').textContent);
+  await guest.waitForFunction(c => !!document.querySelector(`#mpRooms button[data-code="${c}"]`), code, { polling: 100, timeout: 8000 }); await guest.click(`#mpRooms button[data-code="${code}"]`);
+  await page.waitForFunction(() => document.querySelectorAll('#mpSides li:not(.away)').length === 2, null, { polling: 100, timeout: 8000 }); await page.click('#mpStart');
+  for (const pg of [page, guest]) { await pg.waitForFunction(() => ['intro', 'play'].includes(__battleroom.state.mode), null, { polling: 100, timeout: 8000 }); await pg.evaluate(() => __battleroom.skipIntro()); await pg.waitForFunction(() => __battleroom.state.mode === 'play', null, { polling: 100, timeout: 8000 }); }
+  await wait(1500);
+  const handIs = want => page.waitForFunction(w => __battleroom.player.hand === w, want, { polling: 'raf', timeout: 4000 }).then(() => true, () => false);
+  await B(() => { const real = performance.now.bind(performance), t0 = real(); performance.now = () => t0 + (real() - t0) / 4; window.__gaps = []; let l = performance.now(); const f = () => { const n = performance.now(); window.__gaps.push(n - l); l = n; requestAnimationFrame(f); }; requestAnimationFrame(f); });
+  const tally = { draws: 0, swaps: 0, labelled: 0 }, TAPS = 10;
+  for (let i = 0; i < TAPS; i++) {
+    await tap('#tBlade'); if (await handIs('blade')) tally.draws++; await wait(30 + i * 7);
+    await frames(page, 2); if (await label('#tBlade') === 'Gun') tally.labelled++;
+    await tap('#tBlade'); if (await handIs('gun')) tally.swaps++; await wait(30 + i * 7);
+  }
+  const net = await B(() => ({ online: __battleroom.state.online, fps: Math.round(__battleroom.fps), active: !__battleroom.player.full, framesInsideGate: Math.round(100 * window.__gaps.filter(g => g <= 33).length / window.__gaps.length) + '%' }));
+  check(`touch online: in a real room, ${TAPS} of ${TAPS} taps on Gun swap back and ${TAPS} of ${TAPS} taps on Blade draw, as the server tells it`, net.online && tally.swaps === TAPS && tally.draws === TAPS && tally.labelled === TAPS, { ...tally, ...net });
+  await guestCtx.close();
+  await B(() => { const b = __battleroom; b.toTitle(); }); await frames(page);
+  await ctx.close();
+}
+
+module.exports = { touchChecks };
+
+if (require.main === module) (async () => {
+  const url = process.argv[2] || 'http://localhost:8790/';
+  const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'] });
+  const _ctx = browser.newContext.bind(browser);
+  browser.newContext = async o => { const c = await _ctx(o); await c.addInitScript(() => { try { if (!localStorage.getItem('battleroom.settings')) localStorage.setItem('battleroom.settings', JSON.stringify({ quality: 0 })); } catch { } }); return c; };
+  let failed = 0, total = 0; const errors = [];
+  const check = (name, ok, detail) => { total++; if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== undefined ? '  ' + JSON.stringify(detail) : ''}`); };
+  const watch = page => { page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); page.on('pageerror', e => errors.push('PAGEERROR ' + e.message)); };
+  await touchChecks({ browser, url, check, watch });
+  check('touch: no console errors or page errors', errors.length === 0, errors.slice(0, 5));
+  await browser.close();
+  console.log(`\n${total - failed}/${total} passed`);
+  process.exit(failed ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(2); });

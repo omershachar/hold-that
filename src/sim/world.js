@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, MASS, MAPS, DEFAULT_MAP, KICK_BUFFER, SPIN, HOLD, H, V3, mulberry, quatFromUpFwd } from './constants.js';
 import { battleDef, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, sphereLayout, deepLayout, MINOR_STAR, WAIST_GAPS } from './battles.js';
-import { LOADOUTS, DEFAULT_ARMS, WEAPONS, issueLoadout, draw, nextWeapon } from './weapons.js';
+import { LOADOUTS, DEFAULT_ARMS, WEAPONS, issueLoadout, draw, nextWeapon, carries } from './weapons.js';
 import { launch, leaveBlock } from './formation.js';
 import { W, bind, rand, emit, log } from './ctx.js';
 import { physicsStep, nearestSurface, push, pushOffBody, kickThrough, surfaceInReach, bodyInReach, nearestStar, grabBody, releaseBody, pushShare, overGate } from './physics.js';
@@ -264,10 +264,10 @@ function applyPilot(p, dt) {
   c.fire = false; // a held trigger is re-sent with every command; a click is one shot
   if (c.slash && !s.zombie && s.blade && s.hand !== 'blade' && !s.fr.arms && !s.carry && draw(s, 'blade')) p.stats.draws++; // a cut draws the blade off your back: the gun is away until you swap
   // the ice blade: cut, or throw it (carrying a flag, the throw sends the flag)
-  if (c.slash) { c.slash = false; if (!slash(s, s.aim) && !s.zombie && s.slashCd <= 0) emit('deny', { pilot: p.id, why: s.carry ? 'Both hands on the flag' : s.fr.arms ? 'Arms frozen' : 'No blade: you threw it' }); }
+  if (c.slash) { c.slash = false; if (!slash(s, s.aim) && !s.zombie && s.slashCd <= 0 && (s.carry || s.fr.arms || carries(W, 'blade'))) emit('deny', { pilot: p.id, why: s.carry ? 'Both hands on the flag' : s.fr.arms ? 'Arms frozen' : 'No blade: you threw it' }); }
   if (c.throw) { c.throw = false;
     if (s.carry) throwFlag(s, s.aim);
-    else if (!throwBlade(s, s.aim)) emit('deny', { pilot: p.id, why: s.zombie ? 'The Drift does not throw' : s.fr.arms ? 'Arms frozen' : 'No blade left to throw' }); }
+    else if (!throwBlade(s, s.aim) && (s.zombie || s.fr.arms || carries(W, 'blade'))) emit('deny', { pilot: p.id, why: s.zombie ? 'The Drift does not throw' : s.fr.arms ? 'Arms frozen' : 'No blade left to throw' }); }
 }
 
 // a push by whatever is there to push on. Returns false if nothing is: nothing happens, and the caller decides whether to say so

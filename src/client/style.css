@@ -207,7 +207,7 @@ table.standings .rk{font-family:var(--display);font-weight:700;font-size:20px;co
 #tBlade{right:calc(var(--gutter-r) + 108px);bottom:calc(230px + env(safe-area-inset-bottom,0px));border-color:#7fd6f2 !important;color:#bfeefc !important}
 #tPause{right:var(--gutter-r);top:calc(150px + env(safe-area-inset-top,0px));width:44px;height:44px;border-radius:4px;font-size:11px}
 #stick{position:absolute;pointer-events:auto;left:calc(var(--gutter-l) + 20px);bottom:calc(16px + env(safe-area-inset-bottom,0px));width:110px;height:110px;border-radius:50%;border:1px solid var(--line);background:rgba(28,33,38,.5);touch-action:none}
-#stick i{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:rgba(79,159,216,.5);border:1px solid var(--ours)}
+#stick i{position:absolute;box-sizing:border-box;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:rgba(79,159,216,.5);border:1px solid var(--ours)}
 #stick span{position:absolute;left:0;right:0;bottom:-16px;text-align:center;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
 body.touch #orders{display:none}
 body.touch.orders-open #orders{display:grid;grid-area:auto;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:13;pointer-events:auto}

@@ -55,7 +55,7 @@ export class NetClient {
   frame(cmd) {
     if (!this.world) return;
     advanceMirror(this.world, now(), 0.35);
-    const t = performance.now(), urgent = cmd && (cmd.push || cmd.fire || cmd.order || cmd.takeover || cmd.freezeLegs);
+    const t = performance.now(), urgent = cmd && (cmd.push || cmd.fire || cmd.order || cmd.takeover || cmd.freezeLegs || cmd.slash || cmd.throw || cmd.swap);
     if (cmd && (urgent || t - this.lastSend > 33)) { this.send({ t: 'cmd', c: cmd }); this.lastSend = t; }
     if (t - (this.lastPing || 0) > 2000) { this.lastPing = t; this.send({ t: 'ping', t0: t }); }
   }

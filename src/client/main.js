@@ -8,7 +8,7 @@ import '@fontsource/ibm-plex-mono/400';
 import '@fontsource/ibm-plex-mono/600';
 import {
   createWorld, armedBody, setCommand, step, drainEvents, emptyCommand, canTakeover, takeoverCandidates, countActive, finishTraining, probe, stateHash, outcome, pushSource, pilotSpread,
-  nearestSurface, overGate, rayAABB, rayEnv, sweepEnv, pushDir, zoneOf, isActive, bind, enemyGateZ, battleDef, isArena, cutTarget, los,
+  nearestSurface, overGate, rayAABB, rayEnv, sweepEnv, pushDir, zoneOf, isActive, bind, enemyGateZ, battleDef, isArena, cutTarget, los, nextWeapon, carries,
   LOADOUTS, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, L, R, EYE, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEFAULT_MAP, TRIM, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, CRAWL, TUNE, BLADE, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime,
 } from '../sim/index.js';
 import { SET, store, saveSettings, resetSettings } from './settings.js';
@@ -60,7 +60,7 @@ const currentDef = () => battleDef(state.training ? 'train' : state.battle);
 // opts.online: { world, pilot } from the room server instead of a world of our own
 function startBattle(n, opts = {}) {
   state.practice = !!opts.practice; state.attract = !!opts.attract; state.training = n === 'train'; state.battle = state.training ? 0 : n; state.online = !!opts.online;
-  state.result = null; state.paused = false; state.intro = null; state.outro = null; state.score = null;
+  state.result = null; state.paused = false; state.intro = null; state.outro = null; state.score = null; releaseTouch();
   if (opts.online) { world = opts.online.world; myPilot = opts.online.pilot; }
   else {
     // an arena seats you on the side you picked; the drills always put you in Kestrel
@@ -110,7 +110,7 @@ function faceRoom() {
   P.bodyQ.identity(); if (mySide() === 1) P.bodyQ.setFromAxisAngle(Y_AXIS, Math.PI);
 }
 function beginPlay() {
-  state.mode = 'play'; state.intro = null; focusGame();
+  state.mode = 'play'; state.intro = null; focusGame(); releaseTouch();
   dlog('play', { battle: state.battle, training: state.training, diff: SET.diff, pointerLock: !!document.pointerLockElement, dragLook: P.dragLook });
   $('introcard').hidden = true; $('hud').classList.remove('dim'); $('cross').hidden = false; $('gatemark').hidden = state.training || (!!world.arena && world.arena !== 'ctf');
   if (isTouch) { $('touch').hidden = false; turnHint(); } else $('lockhint').hidden = !!document.pointerLockElement || P.dragLook || input.pad;
@@ -127,6 +127,7 @@ function endBattle(how, byId) {
   const campaign = !state.training && !state.online && typeof state.battle === 'number';
   if (campaign && result === 'win' && state.battle + 1 < BATTLES.length) { state.unlocked = Math.max(state.unlocked, state.battle + 2); store.set('unlocked', state.unlocked); }
   try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { }
+  releaseTouch();
   state.score = world.arena ? arenaScore(result, how) : computeScore(result, how);
   if (campaign) saveStanding(state.battle, state.score, result, how);
   if (world.arena && !state.online) saveArenaStanding(state.battle, state.score, result);
@@ -323,19 +324,19 @@ const aimQ = new THREE.Quaternion();
 function aimForward(out) { aimQ.copy(P.bodyQ).multiply(_q.setFromAxisAngle(X_AXIS, P.pitch)); return out.set(0, 0, -1).applyQuaternion(aimQ); }
 const chargeLevel = () => P.charge ? clamp((performance.now() - P.charge.t0) / 1000 / CHARGE_TIME, 0, 1) : 0;
 
-let touchCrawl = false; const stickDir = { x: 0, y: 0 }; const pad = { lx: 0, ly: 0, rx: 0, ry: 0, connected: false, fire: false };
+const stickDir = { x: 0, y: 0 }; const pad = { lx: 0, ly: 0, rx: 0, ry: 0, connected: false, fire: false };
 let touchFiring = false, touchGrab = false, padGrab = false;
 function buildCommand() {
   const c = emptyCommand(), s = mySoldier();
   c.q = P.bodyQ.toArray(); aimForward(_v); c.aim = _v.toArray(); c.autoCatch = !!SET.autoCatch; c.trim = !!SET.trim;
   if (state.mode === 'play' && !state.paused) {
+    if (s && !isActive(s)) P.bladeHold = null; // a press from this life must not throw the next suit's blade
     // hand-over-hand intent in the body's terms: the sim turns it into a direction along the surface
     let mx = 0, my = 0;
     if (held(keys, 'forward')) my += 1; if (held(keys, 'back')) my -= 1; if (held(keys, 'right')) mx += 1; if (held(keys, 'left')) mx -= 1;
-    if (touchCrawl) my += 1;
     my += -stickDir.y - pad.ly; mx += stickDir.x + pad.lx;
     c.move = [clamp(mx, -1, 1), clamp(my, -1, 1)];
-    c.grab = held(keys, 'grab') || touchGrab || padGrab || !!(P.charge && s && s.contact);
+    c.grab = held(keys, 'grab') || touchGrab || padGrab || P.pendingGrab || !!(P.charge && s && s.contact); P.pendingGrab = false;
     c.tuck = P.tucked; c.charge = chargeLevel();
     c.fire = P.pendingFire || touchFiring || pad.fire; P.pendingFire = false;
     if (P.pendingPush) { c.push = P.pendingPush; P.pendingPush = null; }
@@ -397,6 +398,8 @@ function bladeDown(t = performance.now()) { if (state.mode === 'play' && !state.
 function bladeUp(t = performance.now()) { if (P.bladeHold == null) return; const held = (t - P.bladeHold) / 1000; P.bladeHold = null; if (held >= BLADE_HOLD) bladeThrow(); else bladeSlash(); }
 function bladeSlash() { if (state.mode === 'play' && !state.paused && me() && isActive(mySoldier())) P.pendingSlash = true; }
 function swapWeapon() { if (state.mode === 'play' && !state.paused && me() && isActive(mySoldier())) P.pendingSwap = true; }
+// the blade is out and the gun can come back: a phone has no swap key, so its Blade button is then the way back
+const gunBack = s => !!s && !s.zombie && s.hand === 'blade' && (bind(world), nextWeapon(s) === 'gun');
 function bladeThrow() { if (state.mode === 'play' && !state.paused && me() && isActive(mySoldier())) P.pendingThrow = true; }
 function selfFreezeLegs() { const s = mySoldier(); if (s && !s.full && !s.fr.legs && state.mode === 'play') P.pendingFreeze = true; }
 function toggleTuck(v) { const s = mySoldier(); if (!s || s.full) return; P.tucked = v === undefined ? !P.tucked : v; Audio.click(); }
@@ -585,7 +588,7 @@ window.addEventListener('keydown', e => {
   if (ORDER_ACTIONS.includes(act)) orderFromPlayer(act);
 });
 window.addEventListener('keyup', e => { keys.delete(e.code); if (e.code === KEY.push) { pushUp(); if (state.mode === 'play') e.preventDefault(); } });
-window.addEventListener('blur', () => { keys.clear(); P.charge = null; P.bladeHold = null; });
+window.addEventListener('blur', () => { keys.clear(); P.charge = null; P.bladeHold = null; releaseTouch(); });
 function focusGame() { try { if (document.activeElement && document.activeElement !== document.body && document.activeElement.blur) document.activeElement.blur(); canvas.focus({ preventScroll: true }); } catch (err) { } }
 
 // pointer lock, with graceful fallback to drag-look
@@ -613,40 +616,57 @@ document.addEventListener('pointerlockerror', () => { dlog('pointerlockerror', {
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
 // touch: drag on the canvas to look; a stick to crawl; buttons for actions
-let touchLook = null;
-canvas.addEventListener('touchstart', e => { Audio.init(); if (state.mode === 'intro') { skipIntro(); return; } for (const t of e.changedTouches) if (!touchLook) touchLook = { id: t.identifier, x: t.clientX, y: t.clientY }; }, { passive: true });
-canvas.addEventListener('touchmove', e => { for (const t of e.changedTouches) if (touchLook && t.identifier === touchLook.id) { look((t.clientX - touchLook.x) * 2.2, (t.clientY - touchLook.y) * 2.2); touchLook.x = t.clientX; touchLook.y = t.clientY; } (e.cancelable && e.preventDefault()); }, { passive: false });
-canvas.addEventListener('touchend', e => { for (const t of e.changedTouches) if (touchLook && t.identifier === touchLook.id) touchLook = null; }, { passive: true });
-const holdBtn = (id, down, up) => { const b = $(id); b.addEventListener('touchstart', e => { (e.cancelable && e.preventDefault()); b.classList.add('on'); down(e); }, { passive: false }); b.addEventListener('touchend', e => { (e.cancelable && e.preventDefault()); b.classList.remove('on'); up && up(e); }, { passive: false }); b.addEventListener('touchcancel', e => { b.classList.remove('on'); up && up(e); }); };
-holdBtn('tFire', () => { touchFiring = true; if (me() && !isActive(mySoldier())) pushDown(); }, () => { touchFiring = false; });
-holdBtn('tPush', pushDown, pushUp);
-holdBtn('tGrab', () => { touchGrab = true; }, () => { touchGrab = false; });
-holdBtn('tBlade', e => bladeDown(e.timeStamp), e => bladeUp(e.timeStamp));
-// a thumb on Fire or Blade can keep aiming: dragging on the button turns the view, as in any phone shooter
-for (const id of ['tFire', 'tBlade']) {
-  const b = $(id); let tid = null, lx = 0, ly = 0;
-  b.addEventListener('touchstart', e => { const t = e.changedTouches[0]; tid = t.identifier; lx = t.clientX; ly = t.clientY; }, { passive: true });
-  b.addEventListener('touchmove', e => { for (const t of e.changedTouches) if (t.identifier === tid) { look((t.clientX - lx) * 2.2, (t.clientY - ly) * 2.2); lx = t.clientX; ly = t.clientY; } (e.cancelable && e.preventDefault()); }, { passive: false });
-  b.addEventListener('touchend', () => { tid = null; });
+const touchResets = [];
+// let go of everything: a battle started, ended or paused, or the page went away. A finger still down has to press again
+function releaseTouch() { touchFiring = touchGrab = false; P.pendingFire = P.pendingGrab = false; P.charge = null; P.bladeHold = null; for (const r of touchResets) r(); document.body.classList.remove('orders-open'); }
+// a finger that turns the view. Another on the same element waits, and takes over when the first lifts; a cancelled touch (a system gesture, a notification) ends like a lifted one
+function lookFinger(el) {
+  let f = null; const take = t => { f = t ? { id: t.identifier, x: t.clientX, y: t.clientY } : null; };
+  el.addEventListener('touchstart', e => { if (!f || ![...e.touches].some(t => t.identifier === f.id)) take(e.changedTouches[0]); }, { passive: true });
+  el.addEventListener('touchmove', e => { for (const t of e.changedTouches) if (f && t.identifier === f.id) { look((t.clientX - f.x) * 2.2, (t.clientY - f.y) * 2.2); f.x = t.clientX; f.y = t.clientY; } (e.cancelable && e.preventDefault()); }, { passive: false });
+  const end = e => { for (const t of e.changedTouches) if (f && t.identifier === f.id) take(e.targetTouches[0]); };
+  el.addEventListener('touchend', end, { passive: true }); el.addEventListener('touchcancel', end, { passive: true }); touchResets.push(() => { f = null; });
 }
+canvas.addEventListener('touchstart', () => { Audio.init(); if (state.mode === 'intro') skipIntro(); }, { passive: true });
+lookFinger(canvas);
+// a button is down from its first finger to its last, whichever order they lift in
+const holdBtn = (id, down, up) => {
+  const b = $(id); let on = false;
+  const lift = e => { if (!on || e.targetTouches.length) return; on = false; b.classList.remove('on'); up && up(e); };
+  b.addEventListener('touchstart', e => { (e.cancelable && e.preventDefault()); if (on && e.targetTouches.length > e.changedTouches.length) return; on = true; b.classList.add('on'); down(e); }, { passive: false });
+  b.addEventListener('touchend', e => { (e.cancelable && e.preventDefault()); lift(e); }, { passive: false }); b.addEventListener('touchcancel', lift);
+  touchResets.push(() => { on = false; b.classList.remove('on'); });
+};
+// a tap between two sim steps still counts: the press queues one trigger pull, as a click does, and one step of Grab (a block member lets go on a fresh press)
+holdBtn('tFire', () => { if (me() && !isActive(mySoldier())) { pushDown(); return; } touchFiring = true; playerFire(); }, () => { touchFiring = false; });
+// a touch taken away by the system is not a release: no push, no throw
+holdBtn('tPush', pushDown, e => { if (e.type === 'touchcancel') P.charge = null; else pushUp(); });
+holdBtn('tGrab', () => { touchGrab = true; P.pendingGrab = true; }, () => { touchGrab = false; });
+holdBtn('tBlade', e => bladeDown(e.timeStamp), e => { if (e.type === 'touchcancel') P.bladeHold = null; else if (P.bladeHold != null && (e.timeStamp - P.bladeHold) / 1000 < BLADE_HOLD && gunBack(mySoldier())) { P.bladeHold = null; swapWeapon(); } else bladeUp(e.timeStamp); });
+// a thumb on Fire or Blade can keep aiming: dragging on the button turns the view, as in any phone shooter
+lookFinger($('tFire')); lookFinger($('tBlade'));
 holdBtn('tTuck', () => toggleTuck());
 holdBtn('tFreeze', () => selfFreezeLegs());
 holdBtn('tDown', () => setDown());
 holdBtn('tOrders', () => document.body.classList.toggle('orders-open'));
 holdBtn('tPause', () => togglePause());
+// the stick is round and as big as it is drawn: the knob stops at the rim, and full speed is there. The first finger owns it, from the press
+const STICK_DEAD = 0.12;
 {
-  const st = $('stick'), knob = st.querySelector('i'); let sid = null, cx = 0, cy = 0;
-  st.addEventListener('touchstart', e => { (e.cancelable && e.preventDefault()); const t = e.changedTouches[0]; sid = t.identifier; const r = st.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; }, { passive: false });
-  st.addEventListener('touchmove', e => { for (const t of e.changedTouches) if (t.identifier === sid) { const dx = clamp((t.clientX - cx) / 40, -1, 1), dy = clamp((t.clientY - cy) / 40, -1, 1); stickDir.x = dx; stickDir.y = dy; knob.style.transform = `translate(${dx * 30}px,${dy * 30}px)`; } (e.cancelable && e.preventDefault()); }, { passive: false });
-  const end = () => { sid = null; stickDir.x = stickDir.y = 0; knob.style.transform = ''; };
-  st.addEventListener('touchend', end); st.addEventListener('touchcancel', end);
+  const st = $('stick'), knob = st.querySelector('i'); let sid = null, cx = 0, cy = 0, travel = 1;
+  const aim = t => { const x = (t.clientX - cx) / travel, y = (t.clientY - cy) / travel, k = 1 / Math.max(1, Math.hypot(x, y)); [stickDir.x, stickDir.y] = padStick(x * k, y * k, STICK_DEAD); knob.style.transform = `translate(${x * k * travel}px,${y * k * travel}px)`; };
+  const free = () => { sid = null; stickDir.x = stickDir.y = 0; knob.style.transform = ''; };
+  st.addEventListener('touchstart', e => { (e.cancelable && e.preventDefault()); if (sid != null && [...e.touches].some(t => t.identifier === sid)) return; const t = e.changedTouches[0]; sid = t.identifier; const r = st.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; travel = (r.width - knob.offsetWidth) / 2; aim(t); }, { passive: false });
+  st.addEventListener('touchmove', e => { for (const t of e.changedTouches) if (t.identifier === sid) aim(t); (e.cancelable && e.preventDefault()); }, { passive: false });
+  const end = e => { for (const t of e.changedTouches) if (t.identifier === sid) free(); };
+  st.addEventListener('touchend', end); st.addEventListener('touchcancel', end); touchResets.push(free);
 }
 $('orders').addEventListener('click', e => { const b = e.target.closest('button[data-order]'); if (!b) return; orderFromPlayer(b.dataset.order); document.body.classList.remove('orders-open'); });
 $('toons').addEventListener('click', e => { const t = e.target.closest('.toon'); if (!t) return; P.selected = t.dataset.t === 'all' ? 'all' : +t.dataset.t; renderToons(); updateOrdersUI(); Audio.click(); });
 // gamepad: left stick crawl, right stick look, RT fire, A push (hold to charge), LB grab, X tuck, Y set down, B freeze legs, d-pad and R3 orders, L3 swap, LT blade, RB toons (held, the right stick rolls)
 const PAD_DEAD = 0.2, PAD_TURN = 2.8 / LOOK_RAD, PAD_PITCH = 0.7; // full stick: 2.8 rad/s across, less up and down
 // a round dead zone, scaled so the stick starts from nothing at its edge instead of jumping to it
-const padStick = (x, y) => { const m = Math.hypot(x, y); if (m < PAD_DEAD) return [0, 0]; const k = Math.min(1, (m - PAD_DEAD) / (1 - PAD_DEAD)) / m; return [x * k, y * k]; };
+const padStick = (x, y, dead = PAD_DEAD) => { const m = Math.hypot(x, y); if (m < dead) return [0, 0]; const k = Math.min(1, (m - dead) / (1 - dead)) / m; return [x * k, y * k]; };
 const padPrev = []; let padRest = null, padRoll = null, padBlade = 0, padGrabSpent = false;
 // a trigger is read by its travel: a browser may call one pressed at a hair of a touch
 const padDown = (gp, i) => { const b = gp.buttons[i]; return !!b && (i === 6 || i === 7 ? b.value > 0.3 : b.pressed || b.value > 0.5); };
@@ -897,10 +917,11 @@ function updateHud(dt) {
 // on a phone the suit panel is gone: what it said lives on the buttons it is about
 function touchButtons(s) {
   const tb = $('tBlade'), armed = P.bladeHold != null && (performance.now() - P.bladeHold) / 1000 >= BLADE_HOLD;
-  tb.firstChild.textContent = s.zombie ? 'Claw' : s.carry ? 'Flag' : s.blade ? (armed ? 'Throw' : 'Blade') : 'Gone';
-  tb.lastChild.textContent = s.zombie ? 'tap: claw' : s.carry ? 'hold: throw' : s.blade ? (armed ? 'let go' : 'hold: throw') : 'thrown';
+  tb.firstChild.textContent = s.zombie ? 'Claw' : s.carry ? 'Flag' : s.blade ? (armed ? 'Throw' : gunBack(s) ? 'Gun' : 'Blade') : 'Gone';
+  tb.lastChild.textContent = s.zombie ? 'tap: claw' : s.carry ? (gunBack(s) ? 'tap: gun' : 'hold: throw') : s.blade ? (armed ? 'let go' : 'hold: throw') : 'thrown';
   tb.classList.toggle('armed', armed); tb.classList.toggle('off', s.fr.arms || (!s.blade && !s.zombie && !s.carry));
-  $('tFire').textContent = s.zombie ? 'Claw' : 'Fire';
+  tb.hidden = !s.zombie && !s.carry && !carries(world, 'blade'); // a battle with no blades has no blade button
+  $('tFire').textContent = s.zombie ? 'Claw' : isActive(s) && s.hand === 'blade' ? 'Cut' : 'Fire'; $('tFire').classList.toggle('off', isActive(s) && !s.zombie && (!s.hand || (s.carry && s.hand === 'blade'))); // a carrier cannot cut: both hands on the flag
   $('tPush').classList.toggle('off', s.fr.legs); $('tGrab').classList.toggle('on', touchGrab || !!s.hold || !!(s.grab && s.contact));
 }
 function updateArenaHud(s, dt) {
@@ -1036,7 +1057,7 @@ const screens = ['title', 'brief', 'pause', 'end', 'settings', 'mp', 'arena', 'h
 function showOnly(id) { for (const s of screens) $(s).hidden = s !== id; }
 function togglePause(force) {
   if (state.mode !== 'play' && state.mode !== 'pause') return;
-  state.paused = force === undefined ? !state.paused : force;
+  state.paused = force === undefined ? !state.paused : force; releaseTouch();
   state.mode = state.paused ? 'pause' : 'play'; P.charge = null; P.bladeHold = null; keys.clear();
   $('pauseLine').textContent = state.online ? 'The battle goes on without you: your soldier holds still until you are back.' : 'Your body keeps drifting. The battle does not.';
   // a pause that did not come from Esc (gamepad Start, a lost tab) must still free the mouse, or Resume cannot be clicked
@@ -1285,7 +1306,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol.st
 if (location.protocol.startsWith('http')) probeServer(null).then(info => { if (info && info.diagnostics) enableDiagnostics(); });
 renderChips(); renderStandings(); showOnly('title'); startBattle(0, { attract: true }); state.mode = 'title';
 requestAnimationFrame(frame);
-window.addEventListener('visibilitychange', () => { if (document.hidden && state.mode === 'play') togglePause(true); });
+window.addEventListener('visibilitychange', () => { if (document.hidden) releaseTouch(); if (document.hidden && state.mode === 'play') togglePause(true); });
 
 /* ================= debug hook (used by the headless browser tests) ================= */
 window.__battleroom = {

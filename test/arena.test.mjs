@@ -42,6 +42,12 @@ test('a cut freezes the part it lands on, shoves the body, and conserves momentu
   assert.ok(!drainEvents(w).some(e => e.type === 'slash'), 'a cut has a cooldown');
 });
 
+test('guns only: nobody is told off for a blade they never had', () => {
+  const w = createWorld({ battle: 'duel', seats: [0], arms: 'guns' }); pair(w, 14); drainEvents(w);
+  cmd(w, 0, { slash: true }); step(w); cmd(w, 0, { throw: true }); step(w);
+  assert.ok(!drainEvents(w).some(e => e.type === 'deny'));
+});
+
 test('a thrown blade recoils the thrower, flies straight, freezes what it hits, and glances off for anyone to take', () => {
   const w = createWorld({ battle: 'duel', seats: [0] }); const [a, b] = pair(w, 14);
   cmd(w, 0, { aim: [0, 0, -1], q: [0, 1, 0, 0], throw: true }); step(w);
