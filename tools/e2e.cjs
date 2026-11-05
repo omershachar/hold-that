@@ -180,9 +180,9 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
     me.pos.set(0, 20, 10); me.vel.set(0, 0, 0); me.grab = false; me.contact = null; foe.pos.set(0, 20, 7.6); foe.vel.set(0, 0, 0); foe.grab = false; foe.contact = null; foe.ai.think = 99; foe.shieldT = -99;
     b.step(1); return { me: me.id };
   });
-  await page.keyboard.press('KeyV'); await B(page, () => __battleroom.step(2));
+  await B(page, () => __battleroom.bladeSlash()); await B(page, () => __battleroom.step(2));
   const cut = await B(page, () => { const b = __battleroom, w = b.world, foe = w.soldiers.find(s => s !== b.player); return { cut: Object.values(foe.fr).some(Boolean), shoved: foe.vel.length() > 0.5, cuts: b.pilot.stats.cuts }; });
-  check('V cuts the body in front: a part freezes and it is shoved away', cut.cut && cut.shoved && cut.cuts === 1, cut);
+  check('a cut draws the blade and lands on the body in front: a part freezes and it is shoved away', cut.cut && cut.shoved && cut.cuts === 1, cut);
   await page.keyboard.press('KeyT'); await B(page, () => __battleroom.step(2));
   const thrown = await B(page, () => { const b = __battleroom; return { blade: b.player.blade, inFlight: b.world.blades.length, label: document.getElementById('bladeV').textContent, recoil: b.player.vel.z }; });
   check('T throws the blade: it flies, you recoil, and the suit shows it gone', !thrown.blade && thrown.inFlight === 1 && thrown.recoil > 0.3, thrown);
@@ -192,26 +192,31 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
   const train = await B(page, async () => {
     const b = __battleroom; b.startBattle('train'); b.skipIntro(); b.setManual(true);
     const T = b.THREE, w = () => b.world, s = () => b.player, seen = [];
-    const steps = b.tutorial.steps;
-    for (let guard = 0; guard < 40 && !b.tutorial.done; guard++) {
-      const i = b.tutorial.step; seen.push(steps[i].t);
-      switch (i) {
-        case 0: b.look(400, 0); break;
-        case 1: case 4: b.pushDown(); await new Promise(r => setTimeout(r, i === 4 ? 800 : 10)); b.step(1); b.pushUp(); break;
-        case 2: { const st = w().stars[1]; s().pos.set(st.c.x, st.c.y, st.max.z + 1.1); s().vel.set(0, 0, 0); b.keys.add('ShiftLeft'); b.step(5); b.keys.delete('ShiftLeft'); break; }
-        case 3: b.keys.add('KeyD'); b.step(120); b.keys.delete('KeyD'); break;
-        case 5: s().pos.set(0, 20, 0); s().vel.set(0, 0, 2); s().contact = null; s().grab = false; b.keys.add('KeyW'); b.step(40); b.keys.delete('KeyW'); break;
-        case 6: b.setDown(); break;
-        case 7: b.toggleTuck(true); break;
-        case 8: for (const d of w().armies[1].soldiers) { d.fr = { head: true, torso: true, arms: true, legs: true }; d.full = true; } break;
-        case 9: b.selfFreezeLegs(); break;
-        case 10: b.orderFromPlayer('hold'); break;
-        case 11: s().pos.set(0, 0, -62); s().vel.set(0, 0, -1); break;
+    const steps = b.tutorial.steps, air = () => { s().contact = null; s().grab = false; s().crawl = null; s().absorb = null; s().swing = null; if (s().hold) s().holdS.until = 0; };
+    for (let guard = 0; guard < 60 && !b.tutorial.done; guard++) {
+      const st = steps[b.tutorial.step]; seen.push(st.t); const nearStar = w().stars.slice().sort((x, y) => y.h.x - x.h.x)[2];
+      switch (st.t) {
+        case 'Look around': b.look(400, 0); break;
+        case 'Push off the wall': case 'A long push': air(); s().pos.set(0, -7, 58.9); s().vel.set(0, 0, 0); s().grab = true; b.step(3); b.pushDown(); await new Promise(r => setTimeout(r, st.t === 'A long push' ? 650 : 10)); b.step(1); b.pushUp(); break;
+        case 'Catch a star': air(); s().pos.set(nearStar.c.x, nearStar.c.y, nearStar.max.z + 2); s().vel.set(0, 0, -3); b.step(60); break;
+        case 'Crawl along it': b.keys.add('KeyD'); b.step(120); b.keys.delete('KeyD'); break;
+        case 'Trim your flight': air(); s().pos.set(0, 20, 0); s().vel.set(0, 0, 2); b.keys.add('KeyW'); b.step(40); b.keys.delete('KeyW'); break;
+        case 'Kick through': air(); s().pos.set(nearStar.c.x, nearStar.c.y, nearStar.max.z + 2.5); s().vel.set(0, 0, -5); for (let i = 0; i < 40 && !s().absorb; i++) b.step(1); b.pushDown(); b.step(2); break;
+        case 'Swing round a star': { air(); s().pos.set(nearStar.c.x + nearStar.h.x * 1.2, nearStar.c.y, nearStar.max.z + 14); s().vel.set(0, 0, -9); b.keys.add('ShiftLeft'); for (let i = 0; i < 120 && !s().swing; i++) b.step(1); b.step(10); b.keys.delete('ShiftLeft'); break; }
+        case 'The flying balls': b.pilot.stats.kills = 5; break;
+        case 'Kick off a ball': { air(); const o = w().armies[1].soldiers[0]; s().pos.copy(o.pos); s().pos.z += 2; s().vel.set(0, 0, 0); b.step(1); s().pos.copy(o.pos); s().pos.z += 2; b.pushDown(); b.step(2); break; }
+        case 'Hold a body as a shield': { air(); const o = w().armies[1].soldiers[1]; s().vel.set(0, 0, 0); s().pos.copy(o.pos); s().pos.z += 2; s().vel.copy(o.vel); b.keys.add('ShiftLeft'); b.step(3); b.keys.delete('ShiftLeft'); break; }
+        case "The enemy's gate is down": b.setDown(); break;
+        case 'Knees up': b.toggleTuck(true); break;
+        case 'Draw your blade': b.bladeSlash(); b.step(2); break;
+        case 'Freeze your own legs': b.selfFreezeLegs(); break;
+        case 'Give an order': b.orderFromPlayer('hold'); break;
+        case 'Through the far gate': air(); s().pos.set(0, 0, -62); s().vel.set(0, 0, -1); break;
       }
       b.step(40);
     }
     b.setManual(false);
-    return { done: b.tutorial.done, seen: seen.length, total: steps.length };
+    return { done: b.tutorial.done, seen: seen.length, total: steps.length, stuck: b.tutorial.done ? null : seen[seen.length - 1] };
   });
   await page.waitForFunction(() => __battleroom.state.mode === 'end', null, { polling: 250, timeout: 60000 }).catch(() => { });
   const trainEnd = await B(page, () => ({ mode: __battleroom.state.mode, verdict: document.getElementById('verdict').textContent }));
@@ -227,6 +232,29 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
   await shot(page, '02-sphere');
   await B(page, () => { const b = __battleroom; b.setManual(false); b.toTitle(); }); await wait(300); await page.click('#mapPick button[data-v="steel"]');
   check('the cube comes back when picked', await B(page, () => __battleroom.world.map === 'steel'));
+
+  // a swing, the way a player does it: fly close past a star holding Shift, turn the corner, let go, keep flying
+  const sw = await B(page, () => { const b = __battleroom; b.SET.map = 'sphere'; b.startBattle('train', { practice: true }); b.skipIntro(); b.setManual(true); const s = b.player, st = b.world.cover.slice().sort((x, y) => y.s - x.s).find(x => Math.abs(x.c.z) < 30) || b.world.cover[0];
+    s.pos.set(st.c.x + st.s * 1.15, st.c.y, st.c.z + 16); s.vel.set(0, 0, -10); s.contact = null; s.grab = false; b.step(1); b.keys.add('ShiftLeft'); let swung = false, maxTurn = 0; for (let i = 0; i < 200; i++) { b.step(1); if (s.swing) swung = true; if (swung) maxTurn = Math.max(maxTurn, Math.acos(Math.max(-1, Math.min(1, -s.vel.z / (s.vel.length() || 1)))));  if (maxTurn > 0.8) break; } b.keys.delete('ShiftLeft'); b.step(3); const r = { swung, turn: +(maxTurn * 57.3).toFixed(0), after: +s.vel.length().toFixed(1), still: !!s.swing, hint: document.getElementById('hint').textContent }; b.setManual(false); b.SET.map = 'steel'; return r; });
+  check('a swing: Shift past a star catches, turns you round it, and letting go flies on at speed', sw.swung && sw.turn > 40 && sw.after > 8 && !sw.still, sw);
+
+  // keys, help and the match setup
+  await B(page, () => { const b = __battleroom; b.toTitle(); b.openSettings('title'); }); await wait(200);
+  await page.evaluate(() => document.querySelector('details.keys').open = true);
+  await page.click('.keybtn[data-act="tuck"]'); await page.keyboard.press('KeyJ');
+  const bound = await B(page, () => { const txt = document.querySelector('.keybtn[data-act="tuck"]').textContent; __battleroom.closeSettings(); __battleroom.startBattle(0); __battleroom.skipIntro(); return txt; });
+  await wait(300); const tk0 = await B(page, () => __battleroom.P.tucked); await page.keyboard.press('KeyJ'); const tk1 = await B(page, () => __battleroom.P.tucked); await page.keyboard.press('KeyC'); const tk2 = await B(page, () => __battleroom.P.tucked);
+  check('a rebound key works, and the old key no longer does', bound === 'J' && tk1 !== tk0 && tk2 === tk1, { bound, tk0, tk1, tk2 });
+  await B(page, () => { __battleroom.openSettings('title'); document.getElementById('keysReset').click(); __battleroom.closeSettings(); });
+  await B(page, () => { const b = __battleroom; b.startBattle(0); b.skipIntro(); }); await wait(300); await page.keyboard.press('KeyH');
+  const help = await B(page, () => ({ mode: __battleroom.state.mode, shown: !document.getElementById('help').hidden, keys: document.querySelectorAll('#helpKeys kbd').length, paused: __battleroom.state.paused }));
+  check('H opens quick help over a paused battle, listing the keys', help.mode === 'help' && help.shown && help.keys > 15 && help.paused, help);
+  await shot(page, '02-help'); await page.keyboard.press('KeyH'); check('H closes it and play resumes', await B(page, () => __battleroom.state.mode === 'play' && !__battleroom.state.paused));
+  await B(page, () => { __battleroom.toTitle(); }); await wait(200); await page.click('#mapPick [data-k="map"] button[data-v="deep"]'); await page.click('#mapPick [data-k="arms"] button[data-v="blades"]'); for (let i = 0; i < 3; i++) await page.click('#mapPick .stepper[data-side="0"] button[data-d="1"]');
+  const deep = await B(page, () => { const b = __battleroom; b.startBattle('tdm'); b.skipIntro(); b.setManual(true); b.step(3); const w = b.world; const r = { map: w.map, ours: w.armies[0].soldiers.length, arms: w.arms, hand: b.player.hand }; b.setManual(false); return r; });
+  check('the menus set the room, the arms and a team size', deep.map === 'deep' && deep.arms === 'blades' && deep.hand === 'blade' && deep.ours === 10, deep);
+  await wait(300); await shot(page, '02-deep');
+  await B(page, () => { __battleroom.toTitle(); }); await wait(200); await page.click('#mapPick [data-k="map"] button[data-v="steel"]'); await page.click('#mapPick [data-k="arms"] button[data-v="standard"]'); await B(page, () => { __battleroom.SET.teams[0] = null; __battleroom.SET.teams[1] = null; });
 
   // narrow screens
   await page.setViewportSize({ width: 400, height: 800 }); await B(page, () => __battleroom.toTitle()); await wait(800);

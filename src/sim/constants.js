@@ -1,24 +1,40 @@
 // Room geometry and tuning shared by the sim, the client and the server. No DOM, no renderer.
 import * as THREE from 'three';
 
-const H_ = 60;
-export const L = H_ * 2, H = H_;          // room is a 120 m cube; gates on the z walls
+// the room's size is the current world's: bind() sets it, the way it sets W, and these bindings follow
+export let H = 60, L = H * 2;              // half the distance between the gates; gates on the z walls
 export const GATE_HALF = 4;               // gate opening is 8 m square
 export const CORRIDOR = 7;                // tunnel depth behind each gate
 // the rooms: 'steel' is the 120 m cube; 'sphere' is a glass ball with a flat hub at each pole, gates in the hubs, the same 120 m gate to gate
-export const MAPS = { steel: 'Steel Cube', sphere: 'The Sphere' };
+// 'deep' is the same ball nearly twice the size, with star fields built to be fought over
+export const MAPS = { steel: 'Steel Cube', sphere: 'The Sphere', deep: 'The Deep' };
 export const DEFAULT_MAP = 'steel';
-export const SPHERE_R = 66, HUB_R = Math.sqrt(SPHERE_R * SPHERE_R - H_ * H_);
+const ROOM_SIZE = { steel: [60, 66], sphere: [60, 66], deep: [110, 121] };
+export let SPHERE_R = 66, HUB_R = Math.sqrt(SPHERE_R * SPHERE_R - H * H);
+export function setRoomSize(map) { const [h, r] = ROOM_SIZE[map] || ROOM_SIZE.steel; if (h === H && r === SPHERE_R) return; H = h; L = h * 2; SPHERE_R = r; HUB_R = Math.sqrt(r * r - h * h); GATE_Z[0] = h; GATE_Z[1] = -h; }
 export const GATE_R = GATE_HALF * Math.SQRT2; // a sphere's gate is round, with the four corners on its rim
-export const R = 1.05;                    // soldier body radius for collision and hit tests
+export const R = 1.05;                    // soldier radius against the room, and for hit tests
+export const BODY_R = 0.55;               // soldier radius against another soldier: bodies get close enough to grapple
 export const AI_PUSH = 7;
 export const PUSH_MIN = 7, PUSH_MAX = 15; // a tapped push vs a fully charged one (m/s)
 export const CHARGE_TIME = 0.5;           // seconds of holding to reach a full push
 export const CRAWL = 3.2;                 // the AI's hands
 export const PILOT_CRAWL = 4.6;           // a pilot's hands
-export const REACH = 1.0;                 // holding grab, a hand catches a surface this far past the body
+export const REACH = 1.5;                 // holding grab, a hand catches a surface this far past the body
 // suit trim: small cold-gas jets for correcting a flight. A fixed delta-v per flight, refilled by touching anything
 export const TRIM = { acc: 6, budget: 5 };
+// arriving at a surface: the body folds over `base + perSpeed x speed` seconds and keeps its slide. Space inside the fold kicks through
+export const ABSORB = { base: 0.12, perSpeed: 0.03, max: 0.6, keep: 0.6, topSpeed: 18 };
+// holding grab past a surface: the hand runs along it at your speed, round its edges. Too fast and the grip fails
+export const SWING = { min: 3, max: 16.5, headOn: 0.8, exit: 0.92, life: 2.5, ride: 0.3, again: 0.8 };
+export const KICK_POWER = 0.6;            // a kick in the air: no charge, this much of a full push
+export const KICK_BUFFER = 0.15;          // seconds a kick waits for something to kick
+// a live body spins (rad/s) and its pose sets how fast: kg m2 tucked, normal, arms out. Contact torque is scaled down from real
+// values on purpose, since a real kick would spin a soldier at 12 rad/s
+export const SPIN = { tuck: 4.5, normal: 13, spread: 16, torque: 0.25, max: 6, trimStop: 3 };
+// a grip on another body: how far apart, how fast the pair can be turned, and how long a live enemy can be held
+export const HOLD = { grip: 1.1, turn: 3.9, clinch: 3, stagger: 0.4 };
+export const FORMATION = { gap: 1.15, perRank: 8, linkReach: 4, closeRate: 3, turn: 1, relink: 1.5, launchCd: 0.6 };
 export const FIRE_CD = 0.22;
 export const EYE = 0.62;                  // eye height above the body centre, along the body's up
 export const MAX_SOLDIERS = 120;
@@ -28,14 +44,15 @@ export const TAKEOVER_DELAY = 1.2;        // seconds after your suit locks befor
 // bodies have mass: collisions, pushes off each other, a thrown blade's recoil and a carried flag all trade momentum
 export const MASS = 72;                   // a suited soldier (kg)
 export const INERTIA = 0.4 * R * R;       // moment of inertia per kg (a solid sphere of the body's radius): spin = torque / (m * INERTIA)
-// the ice blade: a cut freezes the part it lands on and shoves the body; thrown, it flies straight and is gone for good
-export const BLADE = { reach: 2.5, cone: 0.62, cd: 0.55, speed: 26, mass: 2, shove: 1.6, life: 6 };
+// the ice blade: a cut freezes the part it lands on and shoves the body; thrown, it flies straight, and anyone without a blade can pick it up after
+export const BLADE = { pickup: 2.2, reach: 2.5, cone: 0.62, cd: 0.55, speed: 26, mass: 2, shove: 1.6, life: 6 };
 export const FLAG = { mass: 8, r: 0.7, throwSpeed: 14, touch: 1.7, returnAfter: 25 };
 
 // balance knobs, tuned with tools/sim.mjs: an army left to itself should not win the later drills without you
 export const TUNE = {
   ourAcc: 0.34,          // our AI's base accuracy (x difficulty)
   ourCd: [2.4, 1.6],     // our AI's seconds between shots: base + random
+  orbDark: 6,            // seconds a training orb stays lit
   timeLimit: 480,        // the teachers call it here, by count...
   callMargin: 15,        // ...a rout counts as a win, anything less is a draw
   huntAfter: 30,         // AI armies start roaming after this long with nothing seen...
@@ -47,7 +64,7 @@ export const TUNE = {
 };
 
 // side 0 enters through the +z gate and attacks the -z gate; side 1 the reverse
-export const GATE_Z = [H, -H];
+export const GATE_Z = [60, -60];
 export const enemyGateZ = side => GATE_Z[1 - side];
 export const CORNERS = [[-GATE_HALF, -GATE_HALF], [GATE_HALF, -GATE_HALF], [-GATE_HALF, GATE_HALF], [GATE_HALF, GATE_HALF]];
 export const ZONES = ['head', 'torso', 'arms', 'legs'];

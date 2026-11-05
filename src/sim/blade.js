@@ -1,9 +1,10 @@
-// The ice blade: cut at arm's length, or throw it once and it is gone (it shatters on a suit or sticks in the
-// steel, and nobody pulls it out). The Drift's claws cut the same way, without the throw.
+// The ice blade: cut at arm's length, or throw it. A thrown blade glances off a suit or sticks in the steel, and whoever
+// has no blade picks it up by touching it, either side. The Drift's claws cut the same way, without the throw.
 //
 // Both trade momentum: a cut shoves the body it lands on and shoves the cutter back just as hard; a thrown
 // blade carries 2 kg at 26 m/s away from you, so you drift back the other way.
 import { R, V3, BLADE } from './constants.js';
+import { afterLosing } from './weapons.js';
 import { W, emit, rand } from './ctx.js';
 import { rayEnv, raySphere, nearestSurface, applyImpulse, anchored } from './physics.js';
 import { zoneOf, freezePart, eyeOf, pilotStats } from './combat.js';
@@ -16,7 +17,7 @@ const clawPart = () => { const r = rand(); return r < 0.45 ? 'legs' : r < 0.75 ?
 export function cutTarget(s, aim) {
   eyeOf(s, _e); let best = null, bs = Infinity;
   for (const o of W.soldiers) {
-    if (o === s || o.dormant || o === s.hold || (s.zombie && o.army.side === s.army.side)) continue;
+    if (o === s || o.dormant || (o === s.hold && (o.full || o.orb || o.army.side === s.army.side)) || (s.zombie && o.army.side === s.army.side)) continue;
     _d.subVectors(o.pos, _e); const len = _d.length(), gap = len - R; if (gap > BLADE.reach) continue;
     const cos = len > 1e-6 ? _d.dot(aim) / len : 1; if (cos < BLADE.cone && gap > 0.2) continue;
     const score = gap * (2 - cos); if (score < bs) { bs = score; best = o; }
@@ -46,7 +47,7 @@ export function slash(s, aim) {
 
 export function throwBlade(s, aim) {
   if (s.full || s.fr.arms || !s.blade || s.zombie || s.carry) return null;
-  s.blade = false; s.slashCd = 0.4;
+  s.blade = false; s.slashCd = 0.4; afterLosing(s);
   eyeOf(s, _e);
   const b = { id: W.bladeSeq++, owner: s.id, army: s.army.id, state: 'fly', t: W.time,
     pos: _e.clone().addScaledVector(aim, 0.6).addScaledVector(s.up, -0.25), vel: s.vel.clone().addScaledVector(aim, BLADE.speed), dir: aim.clone() };
@@ -58,9 +59,21 @@ export function throwBlade(s, aim) {
 }
 
 // thrown blades fly dead straight (nothing pulls in here) until a suit or the steel stops them
+// anyone who can use a blade and has none takes one by touching it (the one who just threw it gets a moment's grace)
+function pickUp(b) {
+  for (const o of W.soldiers) {
+    if (o.blade || o.zombie || o.full || o.dormant || o.fr.arms || o.carry || (o.id === b.owner && W.time - b.t < 0.5)) continue;
+    if (o.pos.distanceToSquared(b.pos) > BLADE.pickup * BLADE.pickup) continue;
+    o.blade = true; if (!o.hand) o.hand = 'blade'; const ps = pilotStats(o); if (ps) ps.pickups++;
+    emit('pickup', { id: o.id, b: b.id, at: b.pos.toArray() }); return true;
+  }
+  return false;
+}
 export function bladesStep(dt) {
   for (let i = W.blades.length - 1; i >= 0; i--) {
-    const b = W.blades[i]; if (b.state !== 'fly') continue;
+    const b = W.blades[i];
+    if (b.state === 'loose') { b.pos.addScaledVector(b.vel, dt); if (nearestSurface(b.pos, _n, 0).d < 0.25) { b.state = 'stuck'; b.vel.set(0, 0, 0); b.dir.copy(_n).negate(); } }
+    if (b.state !== 'fly') { if (pickUp(b)) W.blades.splice(i, 1); continue; }
     const sp = b.vel.length(); if (sp < 1e-3) { b.state = 'stuck'; continue; }
     const reach = sp * dt; _d.copy(b.vel).divideScalar(sp); b.dir.copy(_d);
     let t = rayEnv(b.pos, _d), hit = null;
@@ -75,7 +88,8 @@ export function bladesStep(dt) {
       const ps = pilotStats(owner); if (ps) { ps.bladeHits++; if (froze) ps.parts[part]++; }
       _J.subVectors(b.vel, hit.vel).multiplyScalar(BLADE.mass); applyImpulse(hit, _J, _r.subVectors(b.pos, hit.pos));
       emit('bladehit', { b: b.id, id: hit.id, by: b.owner, part, froze, at: b.pos.toArray() });
-      W.blades.splice(i, 1); // it shatters on the suit
+      // it glances off the suit and drifts, for anyone to take
+      _d.copy(b.vel).multiplyScalar(-0.08).add(hit.vel); b.vel.copy(_d); b.state = 'loose'; b.t = W.time;
     } else {
       b.state = 'stuck'; b.vel.set(0, 0, 0); nearestSurface(b.pos, _n, 0); b.pos.addScaledVector(_d, 0.25); // driven in
       emit('stick', { b: b.id, at: b.pos.toArray(), dir: _d.toArray() });

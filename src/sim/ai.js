@@ -1,16 +1,18 @@
 // Soldier AI (targeting, movement through the star field), toon orders from a commander, and the
 // enemy commander that assigns toon roles, chases what it sees and can be fooled.
-import { GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, EYE, AI_PUSH, CRAWL, TUNE, BLADE, V3, quatFromUpFwd } from './constants.js';
+import { GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, EYE, AI_PUSH, CRAWL, TUNE, BLADE, HOLD, V3, quatFromUpFwd } from './constants.js';
 import { W, rand, log } from './ctx.js';
-import { push, los, blockingStar, nearestStar } from './physics.js';
+import { push, los, blockingStar, nearestStar, grabBody, releaseBody, pushOffBody, sweepEnv, BODY_REACH } from './physics.js';
 import { isActive, aiShoot } from './combat.js';
 import { slash, throwBlade } from './blade.js';
+import { draw, carries } from './weapons.js';
+import { join, launch, blockOf } from './formation.js';
 
 const _v = V3(), _v2 = V3(), _wp = V3(), _wd = V3();
 
 export function enemyList(army) {
   let out = W.enemyCache.get(army.id);
-  if (!out) { out = []; for (const a of W.armies) if (a.side !== army.side) out.push(...a.soldiers); W.enemyCache.set(army.id, out); }
+  if (!out) { out = []; for (const a of W.armies) if (a.side !== army.side) out.push(...a.soldiers.filter(s => !s.orb)); W.enemyCache.set(army.id, out); }
   return out;
 }
 
@@ -103,7 +105,7 @@ export function coverPointForStar(star, fromZ, slotIdx) {
 }
 
 /* ---- human-commanded toons: orders ---- */
-export const ORDER_NAMES = { follow: 'Follow me', hold: 'Hold that star', gate: 'Rush the gate', spread: 'Spread out' };
+export const ORDER_NAMES = { follow: 'Follow me', hold: 'Hold that star', gate: 'Rush the gate', spread: 'Spread out', lock: 'Lock on me' };
 export function initOrders(army) {
   army.orders = [];
   const ownZ = GATE_Z[army.side];
@@ -137,6 +139,10 @@ function toonGoal(s) {
       // ring around the leader, in the leader's frame
       const ang = (s.idx / 8) * Math.PI * 2; const off = V3(Math.cos(ang) * 4.6, Math.sin(ang) * 4.6, 2.5 + (s.idx % 3) * 1.2);
       off.applyQuaternion(lead.q); s.tucked = true; return { goal: lead.pos.clone().add(off), arrive: 3.5 };
+    }
+    case 'lock': {
+      // fly to the leader and grip on: the block gathers them when they are close (formation.js)
+      if (!lead) break; s.tucked = true; const ang = (s.idx / 8) * Math.PI * 2; return { goal: lead.pos.clone().add(V3(Math.cos(ang) * 2.4, Math.sin(ang) * 2.4, 0)), arrive: 3 };
     }
     case 'gate': {
       // four able soldiers take the corners (inside the gate's throat, helmets on the corner), the rest go through
@@ -174,9 +180,40 @@ export function updateMopUp(army) {
   army.mopUp = { enemy: best, star: st };
 }
 
+/* ---- an AI army's assault block: a toon gathers on a soldier holding a star, links up, and goes for the enemy as one body. A line army
+   does this first because it can: nobody in a block can take cover. It comes apart on whatever it hits, and the toon may try again later ---- */
+const ASSAULT = { from: 4, gather: 9, again: 45, least: 4 };
+// the line to the aim that a whole block can fly furthest down: straight at it, or a little to either side
+function clearLine(lead, aim, out) {
+  _wd.subVectors(aim, lead.pos).normalize(); _wp.set(_wd.z, 0, -_wd.x).normalize(); _v2.crossVectors(_wd, _wp); let best = -1;
+  for (let i = 0; i < 9; i++) { const a = i === 0 ? 0 : (i - 1) / 8 * Math.PI * 2 + 0.4, k = i === 0 ? 0 : 0.2 + (i % 2) * 0.2; _e.copy(_wd).addScaledVector(_wp, Math.cos(a) * k).addScaledVector(_v2, Math.sin(a) * k).normalize();
+    const t = sweepEnv(lead.pos, _e, 3) * (1 - k * 0.5); if (t > best) { best = t; out.copy(_e); } }
+  return out;
+}
+function assaultStep(a, c) {
+  const T = c.toons[1], toon = a.toons[1]; if (!T || !toon.length) return;
+  const able = toon.filter(m => isActive(m) && !m.fr.legs);
+  if (T.assault) {
+    const lead = T.assault.lead, b = blockOf(lead);
+    if (!isActive(lead) || (T.assault.flown && !b)) { T.assault = null; T.nextAssault = W.time + ASSAULT.again; for (const m of toon) m.ai.lockLead = null; return; }
+    if (T.assault.flown) return;
+    for (const m of able) if (m !== lead && !m.block && m.pos.distanceToSquared(lead.pos) < 81) join(lead, m, true);
+    const ready = b && b.members.length >= ASSAULT.least && (b.members.length >= able.length - 1 || W.time - T.assault.t > ASSAULT.gather);
+    if (ready && lead.grab && lead.contact) { const aim = W.time - c.intelT < 8 ? c.intel : V3(0, 0, enemyGateZ(a.side)); clearLine(lead, aim, _v); launch(b, _v, 11); T.assault.flown = true; for (const m of toon) m.ai.lockLead = null; }
+    else if (W.time - T.assault.t > ASSAULT.gather * 2) { T.assault = null; T.nextAssault = W.time + ASSAULT.again; for (const m of toon) m.ai.lockLead = null; }
+    return;
+  }
+  if (W.time < (T.nextAssault ?? ASSAULT.from) || able.length < ASSAULT.least + 1) return;
+  const holding = able.filter(m => m.grab && m.contact && !m.hold && !m.heldBy), lead = holding[Math.floor(holding.length / 2)]; if (!lead) return; // from the middle of the toon, so they have the least far to come
+  T.assault = { lead, t: W.time, flown: false }; _v.set(0, 0, enemyGateZ(a.side)).sub(lead.pos).normalize(); lead.aim.copy(_v);
+  for (const m of toon) { m.ai.lockLead = m === lead ? null : lead; if (m !== lead) m.pushCd = 0; } lead.ai.lockHold = W.time + ASSAULT.gather * 2;
+  log(`${a.name} is forming a block`, 'enemy');
+}
+
 /* ---- AI commander ---- */
 export function commanderStep(a, dt) {
   const c = a.cmd; c.t += dt; if (c.t < 2.0) return; c.t = 0;
+  if (a.doctrine === 'line' && !W.arena && W.arms !== 'blades') assaultStep(a, c);
   const ownZ = GATE_Z[a.side], foeZ = enemyGateZ(a.side), f = Math.sign(foeZ); // f: the direction this army attacks along z
   const ownGate = V3(0, 0, ownZ);
   // intel: opposing soldiers any of its soldiers has seen in the last 4 s
@@ -224,6 +261,8 @@ export function commanderStep(a, dt) {
 }
 
 function aiArmyGoal(s) {
+  if (s.ai.lockLead) return { goal: s.ai.lockLead.pos.clone(), arrive: 3 }; // gathering on the block's leader
+  if ((s.ai.lockHold || 0) > W.time) return { goal: s.pos.clone(), arrive: 99 }; // and the leader stays put for them
   const st = s.ai.star, foeZ = enemyGateZ(s.army.side), f = Math.sign(foeZ);
   if (st) { s.tucked = false; return { goal: coverPointForStar(st, foeZ, s.idx), arrive: 2.2 }; }
   // no star assigned: drive straight toward the enemy gate wall in a line, which is what a conventional army does
@@ -237,6 +276,8 @@ const _e = V3(), _a = V3();
 // close enough to cut: cut. A blade in hand and a target at throwing range: sometimes, throw it, leading the target
 function bladeWork(s, t) {
   _e.copy(s.pos).addScaledVector(s.up, EYE); const d = t.pos.distanceTo(_e);
+  // a bot draws when it is close, and goes back to the gun when the fight opens up again
+  if (!s.zombie && s.blade && carries(W, 'gun')) { if (d < R + BLADE.reach + 0.5) draw(s, 'blade'); else if (d > R + BLADE.reach + 2) draw(s, 'gun'); }
   if (d < R + BLADE.reach - 0.2 && s.slashCd <= 0 && (s.blade || s.zombie)) { slash(s, _a.subVectors(t.pos, _e).normalize()); return true; }
   if (s.blade && !s.zombie && d > 6 && d < 22 && rand() < (W.arena ? 0.05 : 0.006) && los(_e, t.pos)) {
     _a.copy(t.pos).addScaledVector(t.vel, d / BLADE.speed).sub(_e).normalize(); throwBlade(s, _a); s.ai.cd = Math.max(s.ai.cd, 0.6); return true;
@@ -259,9 +300,9 @@ function huntGoal(s) {
   if (t && s.contact) {
     const d = t.pos.distanceTo(s.pos);
     // sometimes a bot with its blade charges a close target instead of trading shots
-    if (W.time > (s.ai.rushT || 0) + 3 && d < 12 && s.blade) { if (rand() < 0.4) s.ai.rushT = W.time; else s.ai.rushT = W.time - 2; }
-    if (W.time - (s.ai.rushT || -9) < 3 && d < 14) return { goal: t.pos.clone().addScaledVector(t.vel, d / 9), arrive: 0.3 };
-    if (d < 30) return { goal: s.pos.clone(), arrive: 99 }; // in a firefight: hold on and shoot
+    if (W.time > (s.ai.rushT || 0) + 5 && d < 50) { if (rand() < 0.7) s.ai.rushT = W.time; else s.ai.rushT = W.time - 4; }
+    if (W.time - (s.ai.rushT || -9) < 5 && d < 55) return { goal: t.pos.clone().addScaledVector(t.vel, d / 7), arrive: 0.3 };
+    if (d < 22) return { goal: s.pos.clone(), arrive: 99 }; // in a firefight: hold on and shoot
   }
   if (!s.ai.hunt || W.time > s.ai.huntT || s.pos.distanceTo(s.ai.hunt) < 2.6) {
     const e = nearestFoe(s); if (!e) return null;
@@ -297,9 +338,33 @@ function survivorGoal(s) {
   return { goal: fortPoint(W.stars[0], s.idx), arrive: 2.2 };
 }
 
+/* hands on: a bot in reach of an enemy may clinch it, one fighting near a frozen body may take it for a shield, and one
+   in somebody's grip fights its way out. Clinches are short and have a cooldown, so a fight cannot turn into a tumbling heap */
+function handToHand(s) {
+  if (s.heldBy) { const by = s.heldBy; if (W.time - by.holdS.t > 1.2 && rand() < 0.4) { const d = _v.subVectors(s.pos, by.pos).normalize().clone(); releaseBody(by); pushOffBody(s, by, d, AI_PUSH); } return true; }
+  if (s.fr.arms || s.carry || s.block) return false;
+  const t = s.ai.target;
+  if (s.hold) { if (t) { s.aim.subVectors(t.pos, s.pos).normalize(); } if (!t || (s.hold.full && W.time - s.holdS.t > 8)) releaseBody(s); return false; }
+  if (W.time < (s.ai.clinchT || 0)) return false;
+  if (t && isActive(t) && !t.heldBy && !t.hold && t.pos.distanceTo(s.pos) < BODY_REACH && rand() < (W.arena ? 0.5 : 0.3)) { s.aim.subVectors(t.pos, s.pos).normalize(); grabBody(s, t); s.ai.clinchT = W.time + (W.arena ? 6 : 10); return false; }
+  if (t && t.pos.distanceTo(s.pos) < 40) for (const o of W.soldiers) if (o.full && !o.dormant && !o.heldBy && o !== s && o.pos.distanceTo(s.pos) < BODY_REACH) { s.aim.subVectors(t.pos, s.pos).normalize(); grabBody(s, o); s.ai.clinchT = W.time + 3; break; }
+  return false;
+}
+// blades only: there is nothing to do but close, and the unarmed go for the nearest blade first
+function meleeGoal(s) {
+  s.tucked = true;
+  if (!s.blade) { let best = null, bd = Infinity; for (const b of W.blades) { if (b.state === 'fly') continue; const d = b.pos.distanceToSquared(s.pos); if (d < bd) { bd = d; best = b; } } if (best) return { goal: best.pos.clone(), arrive: 0.5 }; }
+  const t = nearestFoe(s); if (!t) return null; const d = t.pos.distanceTo(s.pos);
+  return { goal: t.pos.clone().addScaledVector(t.vel, d / 9), arrive: 0.3 };
+}
+
 export function soldierThink(s, dt) {
   if (s.full || s.pilot != null || s.army.inert) return;
   s.ai.cd -= dt;
+  // thinking is too slow for this: a bot flying at someone reaches out the moment they are in reach
+  if (W.arena && !s.hold && !s.heldBy && !s.fr.arms && !s.carry && !s.zombie && W.time - (s.ai.rushT ?? -9) < 4 && W.time >= (s.ai.clinchT || 0)) {
+    const t = s.ai.target; if (t && isActive(t) && !t.heldBy && !t.hold && t.pos.distanceToSquared(s.pos) < BODY_REACH * BODY_REACH) { s.aim.subVectors(t.pos, s.pos).normalize(); grabBody(s, t); s.ai.clinchT = W.time + 6; }
+  }
   s.ai.think -= dt; if (s.ai.think > 0) return; s.ai.think = 0.28 + rand(0.14);
   if (s.zombie) {
     // no gun: find the nearest of the living and go for it, claws first
@@ -308,8 +373,9 @@ export function soldierThink(s, dt) {
     const g = arenaGoal(s); s.ai.goal = g.goal; s.ai.arrive = g.arrive; seek(s, g.goal, g.arrive); faceBody(s);
     return;
   }
-  // weapon
-  if (!s.fr.arms) {
+  // weapon (a grapple is a struggle first: nobody gets a clean cut or shot in the first moment of one)
+  const grappling = s.hold ? s.holdS : s.heldBy ? s.heldBy.holdS : null;
+  if (!s.fr.arms && !(grappling && !(s.hold || s.heldBy).full && W.time - grappling.t < 1.5)) {
     const cur = s.ai.target;
     const keep = cur === s.ai.threat ? 120 : 65;
     const t = cur && !cur.full && cur.pos.distanceToSquared(s.pos) < keep * keep && los(s.pos, cur.pos) ? cur : acquireTarget(s);
@@ -317,12 +383,13 @@ export function soldierThink(s, dt) {
     if (t) {
       t.lastSeen = W.time;
       const urgent = s.army.commander === 'ai' && Math.abs(t.pos.z - GATE_Z[s.army.side]) < 12; // someone on our gate: fire as fast as aiming allows
-      if (!bladeWork(s, t) && s.ai.cd <= 0 && aiShoot(s, t))
+      if (!bladeWork(s, t) && s.ai.cd <= 0 && s.hand === 'gun' && aiShoot(s, t))
         s.ai.cd = (W.arena ? (TUNE.arenaCd[0] + rand(TUNE.arenaCd[1])) * (W.sv ? 0.55 : 1) : s.army.side === 0 ? TUNE.ourCd[0] + rand(TUNE.ourCd[1]) : s.army.reaction * W.diff.enemyReact * (1.8 + rand(1.4))) * (urgent ? 0.45 : 1);
     }
   }
+  if (handToHand(s) || s.block) { faceBody(s); return; }
   // movement
-  const g = W.arena ? arenaGoal(s) : s.army.commander === 'human' ? toonGoal(s) : aiArmyGoal(s);
+  const g = W.arms === 'blades' && W.arena !== 'ctf' ? meleeGoal(s) : W.arena ? arenaGoal(s) : s.army.commander === 'human' ? toonGoal(s) : aiArmyGoal(s);
   if (g) { s.ai.goal = g.goal; s.ai.arrive = g.arrive; seek(s, g.goal, g.arrive); } else s.ai.goal = null;
   faceBody(s);
 }

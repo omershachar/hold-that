@@ -7,7 +7,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { L, H, R, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry } from '../sim/constants.js';
+import { L, H, R, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize } from '../sim/constants.js';
 import { nearestSurface } from '../sim/physics.js';
 import { SET } from './settings.js';
 import { dlog } from './diag.js';
@@ -27,7 +27,7 @@ export const GFX = { level: 2, auto: SET.quality < 0, lowStreak: 0, stepped: fal
 renderer.setPixelRatio(QUALITY[GFX.level].scale);
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
 export const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0b0d10);
-export const camera = new THREE.PerspectiveCamera(SET.fov, 1, 0.08, 600);
+export const camera = new THREE.PerspectiveCamera(SET.fov, 1, 0.08, 900);
 scene.add(camera);
 const ambient = new THREE.AmbientLight(0x8e9aa6, 1.0); scene.add(ambient);
 const sun = new THREE.DirectionalLight(0xf4f8ff, 2.4); sun.position.set(30, 80, 20); scene.add(sun);
@@ -118,25 +118,29 @@ function makeGate(z, colorHex, key) {
 }
 // gates are keyed by the side that enters through them: gate 0 is the +z wall, gate 1 the -z wall
 makeGate(GATE_Z[0], 0x4f9fd8, 0); makeGate(GATE_Z[1], 0xc8431f, 1);
-const sphereRoom = buildSphereRoom(scene);
-export function setGateColor(gate, hex) { for (const gv of [gateVisuals[gate], sphereRoom.gates[gate]]) { gv.color = hex; gv.glowMat.color.setHex(hex).multiplyScalar(2.2); gv.endLight.material.color.setHex(hex).multiplyScalar(2.5); gv.pl.color.setHex(hex); } }
+// the round rooms are built the first time they are needed, each to its own size
+const roundRooms = {}; let round = null;
+const gatesOf = gate => [gateVisuals[gate], ...Object.values(roundRooms).map(r => r.gates[gate])];
+export function setGateColor(gate, hex) { for (const gv of gatesOf(gate)) { gv.color = hex; gv.glowMat.color.setHex(hex).multiplyScalar(2.2); gv.endLight.material.color.setHex(hex).multiplyScalar(2.5); gv.pl.color.setHex(hex); } }
 // corners light on the gate being attacked: side s attacks gate 1 - s
-export function setCornerLit(gate, i, on) { for (const gv of [gateVisuals[gate], sphereRoom.gates[gate]]) gv.corners[i].material.color.set(on ? new THREE.Color(2.5, 3.2, 3.5) : new THREE.Color(0x9aa4ac)); }
+export function setCornerLit(gate, i, on) { for (const gv of gatesOf(gate)) gv.corners[i].material.color.set(on ? new THREE.Color(2.5, 3.2, 3.5) : new THREE.Color(0x9aa4ac)); }
 // which room is standing, and how it is lit: the cube is harsh and institutional, the sphere dark with its light in the neon
 const ROOM_LOOK = {
   steel: { bg: 0x0b0d10, ambient: [0x8e9aa6, 1.0], sun: 2.4, sun2: 1.3, hemi: 0.6, exposure: 1.1, bloom: [0.42, 0.88] },
   sphere: { bg: 0x010307, ambient: [0x6d8cad, 1.15], sun: 1.7, sun2: 1.0, hemi: 0.5, exposure: 1.08, bloom: [0.34, 0.86] },
 };
 export function setRoom(map, beads = null) {
-  const on = map === 'sphere', k = ROOM_LOOK[on ? 'sphere' : 'steel'];
-  steelRoom.visible = !on; sphereRoom.group.visible = on; sphereRoom.setBeads(on ? beads : null);
+  const on = map !== 'steel', k = ROOM_LOOK[on ? 'sphere' : 'steel']; setRoomSize(map);
+  for (const r of Object.values(roundRooms)) r.group.visible = false;
+  round = null; if (on) { round = roundRooms[map] || (roundRooms[map] = buildSphereRoom(scene)); round.group.visible = true; round.setBeads(beads); }
+  steelRoom.visible = !on;
   scene.background.setHex(k.bg); ambient.color.setHex(k.ambient[0]); ambient.intensity = k.ambient[1]; sun.intensity = k.sun; sun2.intensity = k.sun2; hemi.intensity = k.hemi;
   renderer.toneMappingExposure = k.exposure; bloom.strength = k.bloom[0]; bloom.threshold = k.bloom[1];
   starMesh.visible = !on; octaMesh.visible = on;
 }
 
 /* stars */
-const MAX_STARS = 160;
+const MAX_STARS = 240;
 const starMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ map: starTex, emissiveMap: starEmis, emissive: 0xffffff, emissiveIntensity: 0.9, roughness: 0.65, metalness: 0.35, color: 0xdde3e8 }), MAX_STARS);
 starMesh.count = 0; scene.add(starMesh);
 const octaMesh = new THREE.InstancedMesh(starGeometry(), starMaterial(), MAX_STARS); octaMesh.count = 0; octaMesh.visible = false; octaMesh.frustumCulled = false; scene.add(octaMesh);
@@ -177,6 +181,8 @@ for (const k in PARTS) partMeshes[k] = instanced(PARTS[k].basic ? visorMat : sol
 for (const k of RIG) partMeshes[k] = instanced(k.startsWith('hand') ? gloveMat : soldierMat, MAX_SOLDIERS, k.startsWith('hand') ? GEO.box : GEO.limb);
 partMeshes.gun = instanced(gunMat, MAX_SOLDIERS);
 partMeshes.edge = instanced(edgeMat, MAX_SOLDIERS); partMeshes.hilt = instanced(hiltMat, MAX_SOLDIERS);
+// a blade on the back is sheathed: its edge does not glow
+partMeshes.sheath = instanced(new THREE.MeshStandardMaterial({ color: 0x3f5563, roughness: 0.4, metalness: 0.7 }), MAX_SOLDIERS);
 export const frostMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.62, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 1.5, 1.8), transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }), MAX_SOLDIERS * 14);
 frostMesh.count = 0; frostMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); frostMesh.frustumCulled = false; scene.add(frostMesh);
 export const FROZEN_COLOR = new THREE.Color(0xd2f3fb);
@@ -228,8 +234,8 @@ export function updateFx(dt) {
   updateParticles(dt);
   // gate rims breathe
   const pulse = 1.9 + Math.sin(performance.now() / 600) * 0.4;
-  for (const k in gateVisuals) { for (const gv of [gateVisuals[k], sphereRoom.gates[k]]) gv.glowMat.color.setHex(gv.color).multiplyScalar(pulse); }
-  sphereRoom.update(performance.now() / 1000);
+  for (const k in gateVisuals) { gateVisuals[k].glowMat.color.setHex(gateVisuals[k].color).multiplyScalar(pulse); if (round) round.gates[k].glowMat.color.setHex(round.gates[k].color).multiplyScalar(pulse); }
+  if (round) round.update(performance.now() / 1000);
 }
 
 /* player view model: gun and knees */
@@ -283,10 +289,10 @@ export function updateViewModel(o, dt) {
     vmLeft.position.lerp(p, kk); vmLeft.rotation.set(vmLeft.rotation.x + (r.x - vmLeft.rotation.x) * kk, vmLeft.rotation.y + (r.y - vmLeft.rotation.y) * kk, vmLeft.rotation.z + (r.z - vmLeft.rotation.z) * kk);
   }
   vmLeft.visible = !o.out;
-  vmBlade.visible = !!o.blade && !o.zombie && !o.carry; vmFlag.visible = !!o.carry && !o.zombie;
+  vmBlade.visible = !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry; vmFlag.visible = !!o.carry && !o.zombie;
   if (o.carry && o.flagColor != null) vmFlag.userData.cloth.material.color.setHex(o.flagColor);
   vmGloveMat.color.set(o.frozen ? FROZEN_COLOR_VM : o.zombie ? 0x6f9a3e : 0x1a1d20);
-  vmGun.visible = !o.zombie && !o.out && !o.frozen;
+  vmGun.visible = !o.zombie && !o.out && !o.frozen && o.hand === 'gun';
   if (o.crawl || o.hold) vmGun.position.y += (-0.4 - vmGun.position.y) * k; else vmGun.position.y += (-0.27 - vmGun.position.y) * k;
 }
 const FROZEN_COLOR_VM = new THREE.Color(0xd2f3fb);
@@ -305,7 +311,7 @@ const orbLit = instanced(new THREE.MeshBasicMaterial({ map: orbLitMap(), color: 
 const _ob = V3(0, 1, 0);
 
 /* soldiers */
-const _c = new THREE.Color(), _bq = new THREE.Quaternion();
+const _c = new THREE.Color(), _bq = new THREE.Quaternion(), _tilt = new THREE.Quaternion();
 const armyColor = new Map();
 const _suit = new THREE.Color();
 const colorOf = a => { let c = armyColor.get(a.color); if (!c) { c = new THREE.Color(a.color); armyColor.set(a.color, c); } return c; };
@@ -335,13 +341,14 @@ function poseHands(s, now, dt) {
   const r = s.rig || (s.rig = { L: REST_BLADE.clone(), R: REST_GUN.clone(), phase: 0, init: false });
   if ((s.fr.arms || s.full) && r.init) return r;
   const t = now / 1000, k = r.init ? 1 - Math.exp(-dt * 16) : 1; r.init = true;
-  _tr.copy(REST_GUN); _tl.copy(s.carry ? REST_FLAG : s.blade ? REST_BLADE : REST_SUPPORT);
+  _tr.copy(REST_GUN); _tl.copy(s.carry ? REST_FLAG : s.blade && s.hand === 'blade' ? REST_BLADE : REST_SUPPORT);
   let snap = false;
   if (s.zombie) { // reaching, clawing at the air
     _tl.set(-0.22, 0.52 + Math.sin(t * 7 + s.id) * 0.12, 0.6 + Math.cos(t * 5.3 + s.id) * 0.1);
     _tr.set(0.22, 0.52 + Math.sin(t * 7 + s.id + 2.1) * 0.12, 0.6 + Math.cos(t * 4.7 + s.id) * 0.1);
   } else if (s.hold) { _tl.set(-0.21, 0.26, 0.6); _tr.set(0.21, 0.26, 0.6); } // both hands on the body you carry
-  else if (s.contact && (s.grab || s.crawl)) {
+  else if (!s.contact && s.wantGrab) { _tl.set(-0.62, 0.62, 0.12); _tr.set(0.62, 0.62, 0.12); } // arms out, reaching
+  else if (s.contact && (s.grab || s.crawl || s.absorb || s.swing)) {
     // hands on the steel: the surface plane under the body, hand over hand along the crawl
     nearestSurface(s.pos, _ln, R); _qi.copy(s.q).invert(); _ln.applyQuaternion(_qi);
     _p0.copy(_ln).multiplyScalar(-R * 0.98);
@@ -371,20 +378,21 @@ function boneMatrix(pos, q, A, B, w, dz, scale) {
   _s.set(w * scale, len, dz * scale); return _m4.compose(_ctr, _bq, _s);
 }
 const HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
-const ALL = [...Object.keys(PARTS), ...RIG, 'gun', 'edge', 'hilt'];
+const BACK_HILT = V3(0.16, 0.72, -0.2), BACK_GUARD = V3(0.1, 0.58, -0.2), BACK_TIP = V3(-0.14, -0.2, -0.2);
+const ALL = [...Object.keys(PARTS), ...RIG, 'gun', 'edge', 'hilt', 'sheath'];
 
 // hide: the soldier the camera is inside. allySide: whose allies get markers. selected: toon index or 'all'
 // s.rpos / s.rq are where the client draws a soldier this frame: the sim position interpolated between
 // ticks, and the orientation eased toward the sim's (the AI turns in steps, a body should not)
 export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
-  const list = world.soldiers, n = list.length, now = performance.now(), slate = world.map === 'sphere'; let fi = 0, bi = 0, od = 0, ol = 0;
+  const list = world.soldiers, n = list.length, now = performance.now(), slate = world.round; let fi = 0, bi = 0, od = 0, ol = 0;
   for (const k of ALL) partMeshes[k].count = n;
   const spin = now / 700, ease = 1 - Math.exp(-dt * 14);
   const frost = (m) => { if (fi < frostMesh.instanceMatrix.count) { _m4.decompose(_v3, _bq, _s); _s.multiplyScalar(1.14); _m4.compose(_v3, _bq, _s); frostMesh.setMatrixAt(fi++, _m4); } };
   for (let i = 0; i < n; i++) {
     const s = list[i], pos = s.rpos || s.pos;
     if (!s.rq) s.rq = s.q.clone(); else if (s.pilot != null || s.full || ease >= 1) s.rq.copy(s.q); else s.rq.slerp(s.q, ease);
-    const q = s.rq;
+    const q = s.tq && s.tq.w < 0.99999 ? _tilt.copy(s.rq).multiply(s.tq) : s.rq; // on top of where it faces, a body tumbles
     if (s === hide || s.dormant) { for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE); continue; }
     if (s.orb) { // a target: no body, one sphere that turns
       for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE);
@@ -396,7 +404,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
     // the sphere's suits are the same slate on both sides, tinted with the army; the visor is what you read a soldier by
     const col = slate && !s.zombie ? _suit.copy(SUIT_SLATE).lerp(armyCol, 0.2) : armyCol;
     for (const k in PARTS) {
-      const base = PARTS[k]; const def = (base.tucked && s.tucked) ? base.tucked : base;
+      const base = PARTS[k]; const def = (base.tucked && (s.tucked || now - (s.fxKick || 0) < 260)) ? base.tucked : base; // a kick is the knees coming up and going out
       _v.set(def.pos[0], def.pos[1], def.pos[2]).multiplyScalar(sc).applyQuaternion(q).add(pos); _s.set(def.size[0] * sc, def.size[1] * sc, def.size[2] * sc);
       _m4.compose(_v, q, _s); partMeshes[k].setMatrixAt(i, _m4);
       const frozen = s.fr[base.zone];
@@ -418,12 +426,15 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
       if (side === 0) {
         (s.handL || (s.handL = V3())).copy(_v2).multiplyScalar(sc).applyQuaternion(q).add(pos); // where a carried flag goes
         // the ice blade, gripped in the left glove and pointing on along the forearm
-        if (s.blade && !s.zombie && !s.carry) {
+        if (s.blade && !s.zombie && !s.carry && s.hand === 'blade') {
           _v3.copy(_v2).addScaledVector(_sh, 0.08); _tip.copy(_v3).addScaledVector(_sh, 0.82);
           partMeshes.hilt.setMatrixAt(i, boneMatrix(pos, q, _v2, _v3, 0.05, 0.05, sc));
-          partMeshes.edge.setMatrixAt(i, boneMatrix(pos, q, _v3, _tip, 0.03, 0.1, sc));
-        } else { partMeshes.hilt.setMatrixAt(i, HIDE); partMeshes.edge.setMatrixAt(i, HIDE); }
-      } else if (!s.zombie) { // the gun in the right glove, pointing where the body faces
+          partMeshes.edge.setMatrixAt(i, boneMatrix(pos, q, _v3, _tip, 0.03, 0.1, sc)); partMeshes.sheath.setMatrixAt(i, HIDE);
+        } else if (s.blade && !s.zombie) { // on the back, hilt over the shoulder
+          partMeshes.hilt.setMatrixAt(i, boneMatrix(pos, q, BACK_HILT, BACK_GUARD, 0.05, 0.05, sc));
+          partMeshes.sheath.setMatrixAt(i, boneMatrix(pos, q, BACK_GUARD, BACK_TIP, 0.05, 0.12, sc)); partMeshes.edge.setMatrixAt(i, HIDE);
+        } else { partMeshes.hilt.setMatrixAt(i, HIDE); partMeshes.edge.setMatrixAt(i, HIDE); partMeshes.sheath.setMatrixAt(i, HIDE); }
+      } else if (!s.zombie && s.hand === 'gun') { // the gun in the right glove, pointing where the body faces
         _v3.set(0, 0.03, 0.2).add(_hd).multiplyScalar(sc).applyQuaternion(q).add(pos); _s.set(0.08, 0.1, 0.5); _m4.compose(_v3, q, _s); partMeshes.gun.setMatrixAt(i, _m4);
       } else partMeshes.gun.setMatrixAt(i, HIDE);
     }
@@ -448,9 +459,9 @@ export function renderBlades(world, dt) {
   const now = performance.now(); let n = 0;
   for (const b of world.blades) {
     if (n >= MAX_BLADES) break;
-    _dir.copy(b.state === 'fly' ? b.vel : b.dir); if (_dir.lengthSq() < 1e-6) _dir.set(0, 0, 1); _dir.normalize();
+    _dir.copy(b.state === 'stuck' ? b.dir : b.state === 'loose' ? _ax.set(0.3, 1, 0.2) : b.vel); if (_dir.lengthSq() < 1e-6) _dir.set(0, 0, 1); _dir.normalize();
     _bq.setFromUnitVectors(Y_AXIS, _dir);
-    if (b.state === 'fly') { _ax.set(1, 0, 0); _tq.setFromAxisAngle(_ax, (now - (b.seen || (b.seen = now))) / 1000 * 26); _bq.multiply(_tq); _v.copy(b.pos); }
+    if (b.state !== 'stuck') { _ax.set(1, 0, 0); _tq.setFromAxisAngle(_ax, (now - (b.seen || (b.seen = now))) / 1000 * (b.state === 'fly' ? 26 : 2)); _bq.multiply(_tq); _v.copy(b.pos); }
     else _v.copy(b.pos).addScaledVector(_dir, -0.42); // the tip is in the wall
     _s.set(0.035, 0.85, 0.11); _m4.compose(_v, _bq, _s); flyEdge.setMatrixAt(n, _m4);
     _v2.set(0, -0.5, 0).applyQuaternion(_bq).add(_v); _s.set(0.06, 0.16, 0.06); _m4.compose(_v2, _bq, _s); flyHilt.setMatrixAt(n, _m4);

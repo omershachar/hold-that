@@ -25,6 +25,7 @@ const INSTRUCTIONS = `You are a soldier in the Battle Room: 120 m of zero gravit
 How the room works
 - There is no gravity. You move by pushing off something: a wall, a star (grey cubes, or lit octahedra in the sphere), the gate frame, or another soldier (half speed each, momentum is shared). Between pushes you drift in a straight line, apart from the suit's trim jets: crawl() while in the air fires them along your look (forward) or across it (right), about 6 m/s per second, 5 m/s in total until you next touch something. A push goes where you look.
 - push(power): 0 is a tap (7 m/s), 1 a full charge (15 m/s). observe() shows push_now: where a tap and a full charge would land and how long they take. Look first, then push.
+- Contact keeps momentum. Arriving you fold over a fraction of a second; push() during the fold kicks through, leaving with most of your speed. hold on while flying past a surface swings you round your hand; let go to fly off. push() in the air kicks off any body or surface within reach, instantly. hold on beside a frozen body or an enemy grips it: it swings slowly to your aim and takes shots meant for you, and push() throws it. order(toon, "lock") links a toon to you as one rigid block; your push launches it.
 - Arriving at a surface you catch it (auto_catch on). With auto_catch off you only catch while hold is on or when arriving slowly; fast arrivals ricochet.
 - crawl(forward, right, seconds) moves hand over hand along the surface you are on. Forward is where you look, projected onto the surface.
 - Your gun spreads a little (crosshair.spread_deg): more while you fly fast, least when braced (holding a surface or on frozen legs).
@@ -33,7 +34,7 @@ How the room works
 - Win: freeze or disable every enemy, OR the gate rule: four of your helmets on the four corners of the enemy gate, then a fifth soldier through it. order(toon, "gate") sends a toon to do it. Eight minutes with nothing decided is a draw.
 - Once your own suit is frozen, takeover() jumps you into a toonmate.
 
-The ice blade: slash() cuts whoever is within 2.5 m in front of you and freezes the part it lands on (and shoves you both apart: momentum). throw_blade() throws it at 26 m/s; it flies dead straight, freezes the part it hits, and is gone for good (you drift back a little: recoil). Holding (hold on) next to a frozen body while drifting picks it up: it travels with you and takes shots meant for you.
+The ice blade rides on your back: slash() draws it and cuts whoever is within 2.5 m in front of you, freezing the part it lands on (and shoving you both apart: momentum). While it is out the gun does not fire and fire() cuts; swap_weapon() swaps back. throw_blade() throws it at 26 m/s; it flies dead straight, freezes the part it hits (you drift back a little: recoil), and anyone with no blade can then take it by touching it. Holding (hold on) next to a frozen body while drifting picks it up: it travels with you and takes shots meant for you.
 
 Arena modes (battle_start with duel, tdm, ctf, survival; side 0 or 1): small teams, frozen suits thaw back at their gate after a few seconds, frozen legs thaw after 12 s. duel and tdm: first to the score. ctf: touch their flag (it floats in the mouth of their gate), bring it to yours while yours is home; throw_blade while carrying throws the flag. survival ("Dead Orbit"): waves of Drifters crawl out of wall vents; head or torso shatters one; hold on beside a frozen teammate to thaw them. Side 1 in survival plays as the Drift: no gun, fire() is your claws.
 
@@ -65,15 +66,17 @@ export function buildServer() {
     catch (e) { return fail(String(e && e.message || e)); }
   });
 
-  tool('battle_start', 'Start your own battle in-process. battle: training (no enemy, five dummies; go through the far gate to finish), 1 (Standard Army), 2 (They Were Here First: the enemy owns the stars), 3 (Two Armies: eighty against forty), or an arena mode: duel (1v1, first to 5), tdm (6v6, first to 30), ctf (6v6 capture the flag, 3 captures), survival (Dead Orbit: waves of Drifters). side picks your team in an arena (survival side 1 = the Drift).', {
+  tool('battle_start', 'Start your own battle in-process. battle: training (no enemy, five flying target balls; go through the far gate to finish), 1 (Standard Army), 2 (They Were Here First: the enemy owns the stars), 3 (Two Armies: eighty against forty), or an arena mode: duel (1v1, first to 5), tdm (6v6, first to 30), ctf (6v6 capture the flag, 3 captures), survival (Dead Orbit: waves of Drifters). side picks your team in an arena (survival side 1 = the Drift).', {
     battle: z.enum(['training', '1', '2', '3', 'duel', 'tdm', 'ctf', 'survival']).default('1'), difficulty: z.enum(['launchie', 'soldier', 'commander']).default('soldier'),
     side: z.number().int().min(0).max(1).default(0).describe('arena modes: which team you play'),
     seed: z.number().int().optional().describe('same seed, same battle: for reproducible runs'),
     reaction_time: z.number().min(0).max(2).default(0.25).describe('seconds of battle time each action costs'),
-    map: z.enum(['steel', 'sphere']).optional().describe('the room: the steel cube, or the glass sphere with octahedral stars'),
-  }, async ({ battle, difficulty, seed, reaction_time, side, map }) => {
+    map: z.enum(['steel', 'sphere', 'deep']).optional().describe('the room: the steel cube, the glass sphere with octahedral stars, or The Deep, nearly twice its size'),
+    arms: z.enum(['standard', 'guns', 'blades']).optional().describe('gun and blade, guns only, or blades only'),
+    team: z.array(z.number().int().min(1).max(40)).length(2).optional().describe('[your side, their side]'),
+  }, async ({ battle, difficulty, seed, reaction_time, side, map, arms, team }) => {
     if (S) S.close();
-    S = new LocalSession({ battle: BATTLES[battle], diff: DIFFS[difficulty], seed, reaction: reaction_time, side, map });
+    S = new LocalSession({ battle: BATTLES[battle], diff: DIFFS[difficulty], seed, reaction: reaction_time, side, map, arms, team });
     return { did: `battle started: ${S.world.def.name}`, briefing: S.world.def.text || 'Training: learn to move. Go through the far gate to finish.', tip: S.world.def.tip || null };
   });
 
@@ -112,7 +115,7 @@ export function buildServer() {
     power: z.number().min(0).max(1).default(0.5),
   }, async ({ power }) => {
     need(); if (power > 0.05 && !S.remote) await S.advance(CHARGE_TIME * power); // coiling takes time; the world does not wait for it
-    S.view.edges.push = { dir: S.view.aim(V3()).toArray(), power }; await S.act(); return { did: `pushed at power ${power}` };
+    S.view.edges.push = { dir: S.view.aim(V3()).toArray(), power, kick: !me().contact || !!me().absorb }; await S.act(); return { did: `pushed at power ${power}` };
   });
 
   tool('fire', 'Fire the flash gun where the crosshair is. shots fires that many, as fast as the gun allows (0.22 s apart).', { shots: z.number().int().min(1).max(10).default(1) }, async ({ shots }) => {
@@ -122,7 +125,8 @@ export function buildServer() {
   tool('slash', 'Cut with the ice blade where you look (the Drift: claw). It lands on whoever is within 2.5 m in front of you, freezes the part it hits, and shoves you both apart. 0.55 s between cuts.', {}, async () => {
     need(); S.view.edges.slash = true; await S.act(); return { did: 'cut' };
   });
-  tool('throw_blade', 'Throw the ice blade where you look: 26 m/s, dead straight, freezes the part it hits, gone for good (until you respawn in an arena). Carrying a flag, this throws the flag instead.', {}, async () => {
+  tool('swap_weapon', 'Put the other weapon in your hand: the gun, or the blade from your back. With the blade out your gun does not fire and fire() cuts.', {}, async () => { need(); S.view.edges.swap = true; await S.act(); return { did: 'swapped' }; });
+  tool('throw_blade', 'Throw the ice blade where you look: 26 m/s, dead straight, freezes the part it hits. It glances off or sticks, and anyone with no blade takes it by touching it. Carrying a flag, this throws the flag instead.', {}, async () => {
     need(); S.view.edges.throw = true; await S.act(); return { did: 'threw' };
   });
 
@@ -146,7 +150,7 @@ export function buildServer() {
   });
 
   tool('order', 'Order a toon (1-5) or "all": follow (ring round you), hold (take cover at the star under your crosshair, or the nearest), gate (four to the enemy gate corners, the rest go through), spread (cover across the nearest stars).', {
-    toon: z.union([z.number().int().min(1).max(5), z.literal('all')]), kind: z.enum(['follow', 'hold', 'gate', 'spread']),
+    toon: z.union([z.number().int().min(1).max(5), z.literal('all')]), kind: z.enum(['follow', 'hold', 'gate', 'spread', 'lock']),
   }, async ({ toon, kind }) => {
     need(); let star = -1;
     if (kind === 'hold') { bind(S.world); const o = eye(), d = S.view.aim(V3()); let bt = Infinity; for (const st of S.world.stars) { const t = rayAABB(o, d, st); if (t > 0 && t < bt) { bt = t; star = st.i; } } }

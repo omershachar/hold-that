@@ -3,7 +3,7 @@
 // sim before it can touch the world. One process, many rooms, stepped one after another.
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
-import { createWorld, setCommand, step, drainEvents, setPilotConnected, addPilot, outcome, emptyCommand, BATTLES, MODES, MAPS, DEFAULT_MAP, STEP } from '../src/sim/index.js';
+import { createWorld, setCommand, step, drainEvents, setPilotConnected, addPilot, outcome, emptyCommand, BATTLES, MODES, MAPS, DEFAULT_MAP, LOADOUTS, DEFAULT_ARMS, STEP } from '../src/sim/index.js';
 import { PROTOCOL, SNAP_EVERY, MAX_MESSAGE, ROOM_SIDE_LIMIT, cleanName, encodeSnapshot, worldConfig } from '../src/net/protocol.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O: codes are read aloud
@@ -16,6 +16,9 @@ const validBattle = b => b === 'versus' || Object.hasOwn(MODES, b) || (Number.is
 // battles with two sides of people: versus and every arena mode (Dead Orbit: survivors and the Drift)
 const twoSided = b => b === 'versus' || Object.hasOwn(MODES, b);
 const sideLimit = b => b === 'duel' ? 1 : ROOM_SIDE_LIMIT;
+
+// sizes asked for by a client: two whole numbers, clamped, or none at all
+const cleanTeam = t => Array.isArray(t) && t.length === 2 && t.every(Number.isInteger) ? t.map(n => Math.max(1, Math.min(40, n))) : null;
 
 export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = [], version = '0.0.0', log = () => { } } = {}) {
   const rooms = new Map(), clients = new Set();
@@ -51,8 +54,9 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
     // seed from the OS: two rooms playing the same drill must not play out identically. An arena grows its teams to
     // fit everyone in the room (bots fill the rest); the Drift's pool is fixed, so only the survivors count there
     const def = MODES[r.config.battle];
-    const team = def ? Math.max(def.team, sideCount(r, 0), def.arena === 'survival' ? 0 : sideCount(r, 1)) : undefined;
-    r.world = createWorld({ battle: r.config.battle, diff: r.config.diff, pilots: 0, seed: crypto.randomBytes(4).readUInt32LE(0), team, map: r.config.map });
+    const asked = r.config.team || [], want = (side, d) => Math.max(asked[side] ?? d, sideCount(r, side));
+    const team = def ? (def.arena === 'survival' ? [want(0, def.team), def.team] : [want(0, def.team), want(1, def.team)]) : r.config.team ? [want(0, 40), want(1, 40)] : undefined;
+    r.world = createWorld({ battle: r.config.battle, diff: r.config.diff, pilots: 0, seed: crypto.randomBytes(4).readUInt32LE(0), team, map: r.config.map, arms: r.config.arms });
     for (const p of r.players) seat(r, p);
     drainEvents(r.world);
     r.state = 'live'; r.t0 = performance.now(); r.ticks = 0;
@@ -99,7 +103,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
       if (rooms.size >= maxRooms) return send(c.ws, { t: 'error', msg: 'The server is full: no more rooms right now.' });
       const battle = validBattle(m.battle) ? m.battle : 'versus', diff = [0, 1, 2].includes(m.diff) ? m.diff : 1;
       leave(c, 'switched');
-      const r = { code: newCode(), config: { battle, diff, map: typeof m.map === 'string' && Object.hasOwn(MAPS, m.map) ? m.map : DEFAULT_MAP }, public: m.public !== false, state: 'lobby', host: c, players: [], world: null, pending: [], emptySince: null };
+      const r = { code: newCode(), config: { battle, diff, map: typeof m.map === 'string' && Object.hasOwn(MAPS, m.map) ? m.map : DEFAULT_MAP, arms: typeof m.arms === 'string' && Object.hasOwn(LOADOUTS, m.arms) ? m.arms : DEFAULT_ARMS, team: cleanTeam(m.team) }, public: m.public !== false, state: 'lobby', host: c, players: [], world: null, pending: [], emptySince: null };
       rooms.set(r.code, r); handlers.join(c, { code: r.code });
     },
     join(c, m) {

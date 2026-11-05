@@ -39,7 +39,7 @@ test('a cut freezes the part it lands on, shoves the body, and conserves momentu
   assert.ok(!drainEvents(w).some(e => e.type === 'slash'), 'a cut has a cooldown');
 });
 
-test('a thrown blade recoils the thrower, flies straight, freezes what it hits, and never comes back', () => {
+test('a thrown blade recoils the thrower, flies straight, freezes what it hits, and glances off for anyone to take', () => {
   const w = createWorld({ battle: 'duel', seats: [0] }); const [a, b] = pair(w, 14);
   cmd(w, 0, { aim: [0, 0, -1], q: [0, 1, 0, 0], throw: true }); step(w);
   assert.equal(a.blade, false); assert.equal(w.blades.length, 1);
@@ -47,7 +47,7 @@ test('a thrown blade recoils the thrower, flies straight, freezes what it hits, 
   assert.ok(Math.abs(a.mass * a.vel.z + BLADE.mass * bl.vel.z) < 1e-6, 'thrower + blade momentum is zero, as it was');
   let hit = null; run(w, 1, () => { for (const e of drainEvents(w)) if (e.type === 'bladehit') hit = e; });
   assert.ok(hit && hit.id === b.id, 'it hit the target 14 m away');
-  assert.ok(b.fr[hit.part] || b.full); assert.equal(w.blades.length, 0, 'it shattered on the suit');
+  assert.ok(b.fr[hit.part] || b.full); assert.equal(w.blades.length, 1); assert.equal(w.blades[0].state, 'loose', 'it glanced off the suit');
   cmd(w, 0, { throw: true }); step(w); assert.ok(drainEvents(w).some(e => e.type === 'deny'), 'nothing left to throw');
   cmd(w, 0, { slash: true }); step(w); assert.ok(drainEvents(w).some(e => e.type === 'deny'), 'nothing to cut with either');
 });
@@ -62,7 +62,7 @@ test('a thrown blade that misses sticks in the steel and stays there', () => {
 test('two frozen bodies collide: momentum conserved, and an off-centre hit sets them tumbling', () => {
   const w = createWorld({ battle: 'duel', pilots: 0 }); bind(w);
   const [a, b] = w.soldiers; for (const s of [a, b]) { freezePart(s, 'torso', null); s.grab = false; s.contact = null; s.spin.set(0, 0, 0); s.respawnAt = null; }
-  a.pos.set(0, 0, 10); b.pos.set(0.9, 0.6, 14); a.vel.set(0, 0, 6); b.vel.set(0, 0, -2);
+  a.pos.set(0, 0, 10); b.pos.set(0.5, 0.35, 14); a.vel.set(0, 0, 6); b.vel.set(0, 0, -2);
   const p0 = momentum(a, b);
   run(w, 1); drainEvents(w);
   assert.ok(momentum(a, b).distanceTo(p0) < 1e-6, 'linear momentum conserved');
@@ -157,7 +157,7 @@ test('an arena snapshot rebuilds the same score, flags, blades and frozen spin i
   const w = createWorld({ battle: 'ctf', pilots: 0, seed: 9 }); run(w, 40);
   const m = createMirror(worldConfig(w)); applySnapshot(m, encodeSnapshot(w), 0);
   assert.deepEqual(m.score, w.score); assert.equal(m.soldiers.length, w.soldiers.length);
-  m.flags.forEach((f, i) => { assert.equal(f.state, w.flags[i].state); assert.ok(f.pos.distanceTo(w.flags[i].pos) < 0.01); });
+  m.flags.forEach((f, i) => { assert.equal(f.state, w.flags[i].state); assert.ok((f.netPos || f.pos).distanceTo(w.flags[i].pos) < 0.01); });
   assert.equal(m.blades.length, w.blades.length);
   w.soldiers.forEach((s, i) => { assert.equal(m.soldiers[i].full, s.full); assert.equal(m.soldiers[i].blade, s.blade); assert.ok(m.soldiers[i].spin.distanceTo(s.spin) < 0.01); });
   const sw = createWorld({ battle: 'survival', pilots: 0, seed: 9 }); run(sw, 30);
@@ -177,7 +177,7 @@ test('rooms: a duel seats one per side and turns a third away; Dead Orbit lets y
   b.send({ t: 'join', code: room.code }); const two = await b.next(m => m.t === 'room' && m.players.length === 2);
   assert.deepEqual(two.players.map(p => p.side).sort(), [0, 1]);
   c.send({ t: 'join', code: room.code }); const err = await c.next(m => m.t === 'error'); assert.match(err.msg, /full/);
-  a.send({ t: 'start' }); const sa = await a.next(m => m.t === 'start'); assert.equal(sa.config.battle, 'duel'); assert.equal(sa.config.team, 1);
+  a.send({ t: 'start' }); const sa = await a.next(m => m.t === 'start'); assert.equal(sa.config.battle, 'duel'); assert.deepEqual(sa.config.team, [1, 1]);
   // Dead Orbit: switch to the Drift in the lobby
   c.send({ t: 'create', battle: 'survival' }); const r2 = await c.next(m => m.t === 'room'); assert.equal(r2.players[0].side, 0, 'newcomers are survivors');
   c.send({ t: 'side', side: 1 }); const r3 = await c.next(m => m.t === 'room' && m.players[0].side === 1); assert.ok(r3);

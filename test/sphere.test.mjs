@@ -12,6 +12,7 @@ const free = (w, x, y, z) => { const s = w.pilots[0].soldier; s.pos.set(x, y, z)
 // one star of half-diagonal 6 in the middle of the room, nothing near it
 const lone = w => { const st = w.stars.find(x => x.s === 6); st.c.set(0, 0, 0); st.min.set(-6, -6, -6); st.max.set(6, 6, 6); w.stars = [st]; w.cover = [st]; return st; };
 const ALL = [...BATTLES.map((_, i) => i), 'versus', 'train', ...Object.keys(MODES)];
+const MAP_NAMES = ['sphere', 'deep'];
 
 test('the room is chosen per world, and the cube is still the cube', () => {
   assert.equal(createWorld({ battle: 0 }).map, 'steel'); assert.equal(createWorld({ battle: 0, map: 'nonsense' }).map, 'steel');
@@ -20,9 +21,9 @@ test('the room is chosen per world, and the cube is still the cube', () => {
 });
 
 test('every star field fits inside the glass, and clear of the gates', () => {
-  for (const b of ALL) {
-    const w = world(b);
-    assert.ok(w.stars.length <= 160, `${b}: fits the renderer's instance count (${w.stars.length})`);
+  for (const map of MAP_NAMES) for (const b of ALL) {
+    const w = world(b, { map });
+    assert.ok(w.stars.length <= 240, `${b}: fits the renderer's instance count (${w.stars.length})`);
     for (const st of w.stars) { const far = st.c.length() + st.s; assert.ok(far < SPHERE_R - 2, `${b}: star ${st.i} pokes through the glass (${far.toFixed(1)})`); assert.ok(Math.abs(st.c.z) + st.s < H - 3, `${b}: star ${st.i} sits in a hub`); }
   }
 });
@@ -78,11 +79,10 @@ test('the gate rule works through a round gate, on the sphere too', () => {
   assert.equal(outcome(w, 0), 'win'); assert.equal(w.result.how, 'gate');
 });
 
-test('training targets: orbs in the air, any hit lights one, whatever it hit', () => {
+test('training targets: orbs flying about, any hit lights one, and it goes dark again', () => {
   const w = world('train'), orbs = w.armies[1].soldiers;
-  assert.equal(orbs.length, 5); assert.ok(orbs.every(o => o.orb && !o.contact), 'hanging free');
-  const p0 = orbs[0].pos.clone(); run(w, 3); assert.ok(orbs[0].pos.distanceTo(p0) < 1e-6, 'and they stay put');
-  freezePart(orbs[0], 'legs', w.pilots[0].soldier); assert.ok(orbs[0].full, 'a hit "on the legs" still lights it');
+  assert.equal(orbs.length, 5); const p0 = orbs[0].pos.clone(), v0 = orbs[0].vel.length(); run(w, 3); assert.ok(orbs[0].pos.distanceTo(p0) > 2, 'flying'); assert.ok(Math.abs(orbs[0].vel.length() - v0) < 1e-6, 'nothing slows them');
+  freezePart(orbs[0], 'legs', w.pilots[0].soldier); assert.ok(orbs[0].full, 'a hit "on the legs" still lights it'); run(w, 7); assert.ok(!orbs[0].full, 'dark again, to go round once more');
 });
 
 test('a mirror builds the same room as the server', () => {
@@ -122,8 +122,8 @@ test('holding grab, a hand reaches for a star just out of the body\'s touch, and
   const w = world(); const st = lone(w);
   // pass a face at reach distance, not touching
   const s = free(w, 0, 20, 0); s.vel.set(0, 0, -5); s.pos.set(st.c.x, st.c.y + st.s / 2 + 0.5, st.c.z + st.s / 2 + (R + REACH * 0.8) * Math.sqrt(3) * 0.99); s.contact = null; s.grab = false;
-  let jump = 0, prev = s.pos.clone(); run(w, 0.6, () => { cmd(w, { grab: true }); jump = Math.max(jump, s.pos.distanceTo(prev)); prev = s.pos.clone(); });
-  assert.ok(s.grab && s.contact && s.contact.kind === 'star', 'caught it'); assert.ok(jump < 0.45, `no snap: largest step ${jump.toFixed(2)} m`);
+  let jump = 0, prev = s.pos.clone(); run(w, 1.5, () => { cmd(w, { grab: true }); jump = Math.max(jump, s.pos.distanceTo(prev)); prev = s.pos.clone(); });
+  assert.ok(s.contact && s.contact.kind === 'star', 'caught it'); assert.ok(jump < 0.45, `no snap: largest step ${jump.toFixed(2)} m`);
 });
 
 test('arms frozen, no reach', () => {

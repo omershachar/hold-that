@@ -2,7 +2,7 @@
 // Headless balance runs: every drill x a few commander strategies x many seeds, all soldiers AI.
 // The pilot hangs back at the gate wall and only gives orders, so this measures what orders are worth.
 //   node tools/sim.mjs [runs=10] [diff=1] [strategy...]
-import { createWorld, step, setCommand, emptyCommand, countActive, outcome, BATTLES, TUNE } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, countActive, outcome, BATTLES } from '../src/sim/index.js';
 
 const STRATS = {
   passive: [],                                                   // never gives an order
@@ -15,7 +15,7 @@ const pick = process.argv.slice(4); const strats = pick.length ? pick : Object.k
 
 export function playOut(battle, strat, seed, d = diff) {
   const w = createWorld({ battle, diff: d, pilots: 1, seed, map: process.env.MAP }); const plan = STRATS[strat].slice();
-  while (!w.result && w.time < TUNE.timeLimit + 20) {
+  while (!w.result && w.time < w.timeLimit + 20) {
     const c = emptyCommand();
     if (plan.length && w.time >= plan[0][0]) { const [, which, kind] = plan.shift(); c.order = { which, kind, star: -1 }; }
     setCommand(w, 0, c); step(w);

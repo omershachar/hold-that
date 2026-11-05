@@ -358,3 +358,17 @@ body.touch .desk-only{display:none!important}
   #arenaText{font-size:12px;margin:4px 0}
   #arena .actions{position:sticky;bottom:-14px;margin:8px -4px -14px;padding:8px 4px 10px;background:linear-gradient(180deg,rgba(28,33,38,0),rgba(28,33,38,.98) 30%)}
 }
+
+/* match setup, help, hints, keys */
+.controls li>span:last-child{flex-shrink:0;align-self:flex-start;white-space:nowrap}
+.match .setting{padding:6px 0}
+.steppers{display:flex;flex-wrap:wrap;gap:10px}
+.stepper{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dim)}
+.stepper button{width:26px;height:26px;background:rgba(28,33,38,.85);border:1px solid var(--line);color:var(--text);cursor:pointer;font:inherit}
+.stepper b{min-width:4ch;text-align:center;color:var(--text);font-variant-numeric:tabular-nums}
+.flow{margin:8px 0 14px;padding-left:18px;max-width:70ch}.flow li{margin:6px 0}
+#help kbd,#hint kbd,#prompt kbd{white-space:nowrap}
+#hint{text-align:center;font-size:12px;letter-spacing:.04em;color:var(--text);opacity:.82;margin:0 0 6px;text-shadow:0 1px 3px #000}
+.keys{margin-top:10px}.keys summary{cursor:pointer;font-weight:600;padding:6px 0}
+.keybtn{min-width:96px;padding:5px 10px;background:rgba(28,33,38,.85);border:1px solid var(--line);color:var(--text);cursor:pointer;font:inherit}
+.keybtn.listening{border-color:var(--ours);color:var(--ours)}

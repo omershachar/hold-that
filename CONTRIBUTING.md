@@ -4,7 +4,7 @@
 
 ```
 src/sim/      the rules. No DOM, no renderer, no Math.random. Seeded, fixed 60 Hz step.
-              world.js (commands, the tick), physics.js (mass, impulses, spin, carried bodies), combat.js (flash gun),
+              world.js (commands, the tick), physics.js (mass, impulses, spin, folds, swings, grips), formation.js (linked blocks), weapons.js (loadouts, the hand), combat.js (flash gun),
               blade.js (cuts, throws, thrown blades), modes.js (arena rules: respawns, flags, waves), ai.js, battles.js
 src/net/      the multiplayer wire protocol: snapshots in, mirror worlds out
 src/agent/    what an agent sees and does: a pilot's view, HUD and inputs (no MCP code)
@@ -40,7 +40,7 @@ docker compose --profile dev up   # the same, in containers
 ```bash
 npm test                                   # sim, arena modes and physics, multiplayer server, MCP: about 10 s
 ./node_modules/.bin/playwright install chromium   # once; the repo's own Playwright (npx may fetch a newer one with a different browser build)
-npm run e2e -- http://localhost:8790/      # 65 browser checks against a running server: every arena mode, the blade, two-browser
+npm run e2e -- http://localhost:8790/      # browser checks against a running server: every arena mode, the blade, two-browser
                                            # multiplayer, a phone in both orientations, offline play (CHROME=<path> to use another browser)
 (cd desktop && npm ci && npm run app) && xvfb-run -a node tools/desktop-check.cjs   # the desktop app launches and plays
 npm run sim -- 10 1                        # balance: every drill x four commander strategies x seeds, all AI
@@ -50,7 +50,11 @@ CI runs all of it on every push. A tag `v*` builds installers for Windows, macOS
 
 ## Rooms
 
-`MAPS` and `DEFAULT_MAP` in `src/sim/constants.js` list the rooms; changing `DEFAULT_MAP` is all it takes to change what a new player gets. A map is orthogonal to the battle: `createWorld({ battle, map })`, `?map=sphere` in the address, a room's `config.map` online. The sphere's star fields are `sphereLayout` in `src/sim/battles.js`, its collision is the `*Sphere` and `octa` functions in `physics.js`, and everything it draws is `src/client/sphere.js`, built from code with no image assets. `MAP=sphere npm run sim` balances it.
+`MAPS` and `DEFAULT_MAP` in `src/sim/constants.js` list the rooms; changing `DEFAULT_MAP` is all it takes to change what a new player gets. A map is orthogonal to the battle: `createWorld({ battle, map })`, `?map=sphere` in the address, a room's `config.map` online. The sphere's star fields are `sphereLayout` in `src/sim/battles.js`, its collision is the `*Sphere` and `octa` functions in `physics.js`, and everything it draws is `src/client/sphere.js`, built from code with no image assets. `deepLayout` is The Deep's; a room's size follows the bound world (`setRoomSize`). `MAP=sphere npm run sim` balances them.
+
+## Weapons
+
+`src/sim/weapons.js`: a weapon is an entry in `WEAPONS`, a loadout names the weapons it carries, and `s.hand` is the one drawn. The arms a battle uses are `createWorld({ arms })`.
 
 ## Server settings
 

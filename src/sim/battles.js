@@ -35,7 +35,7 @@ export const BATTLES = [
   },
 ];
 
-export const TRAINING = { name: 'Launch Room', eyebrow: 'Training · no enemy, five dummies', intro: 'Learn to move before you learn to fight', enemies: [{ name: 'Dummies', color: 0xa8865a, accuracy: 0, reaction: 9, preset: 'dummy', doctrine: 'cover' }], stars: 'training', seed: 3 };
+export const TRAINING = { name: 'Launch Room', eyebrow: 'Training · no enemy, five flying targets', intro: 'Learn to move before you learn to fight', enemies: [{ name: 'Targets', color: 0xa8865a, accuracy: 0, reaction: 9, preset: 'dummy', doctrine: 'cover' }], stars: 'training', seed: 3 };
 
 // versus: two human-commanded armies, a mirrored star field, no AI commander on either side
 export const VERSUS = { name: 'Mirror Room', eyebrow: 'Versus · army against army', intro: 'Kestrel and Condor, both led by people', stars: 'balanced', seed: 51, versus: true, enemies: [],
@@ -97,6 +97,32 @@ export function sphereLayout(kind, seed) {
     for (let i = 0; i < 3; i++) { const a = r() * 6.28, rad = 16 + r() * 18, z = 16 + r() * 20; cluster(Math.cos(a) * rad, Math.sin(a) * rad, z, 3.4, 2); cluster(-Math.cos(a) * rad, -Math.sin(a) * rad, -z, 3.4, 2); }
   }
   return out;
+}
+
+/* The Deep: 220 m gate to gate, and no way to see across it. A thick wall of stars across the waist with three gaps, walled
+   lanes either side of the axis, a bastion in front of each gate, and thickets to work through. Point-symmetric, so neither side
+   has the better room. The waist decides the battle: whoever holds the gaps sees both ways */
+export function deepLayout(kind, seed) {
+  const r = mulberry(seed), half = [], all = [];
+  const add = (x, y, z, s) => half.push([x, y, z, s]);
+  const ring = (z, rad, n, s, ph = 0, gap = 0) => { for (let i = 0; i < n; i++) { if (gap && i % gap === 0) continue; const a = ph + i / n * Math.PI * 2; add(Math.cos(a) * rad, Math.sin(a) * rad, z, s); } };
+  // the bastion: two big stars flanking the door, a screen ahead of them, handholds all round
+  add(-20, 0, 94, 9); add(20, 0, 94, 9); add(0, -20, 92, 7); add(0, 20, 92, 7); ring(78, 16, 6, 5, 0.3); ring(96, 34, 10, 2, 0.1);
+  // the lanes: a wall of big stars each side, leaving a corridor along the axis and flanks beyond
+  for (const z of [62, 46, 30]) for (const sx of [-1, 1]) { add(sx * 18, -10, z, 8); add(sx * 18, 10, z, 8); add(sx * 42, (r() - 0.5) * 30, z + 6, 7); }
+  // thickets in the flanks: dense, slow, and hard to see through
+  for (let i = 0; i < 26; i++) { const a = r() * 6.283, rad = 50 + r() * 34, z = 14 + r() * 64, s = 2 + r() * 3.5; if (Math.hypot(rad, z) + s < 108) add(Math.cos(a) * rad, Math.sin(a) * rad, z, s); }
+  // cover in the open centre of each half
+  for (let i = 0; i < 8; i++) { const a = r() * 6.283, rad = 6 + r() * 28, z = 12 + r() * 12; add(Math.cos(a) * rad, Math.sin(a) * rad, z, 3.5 + r() * 2); }
+  for (const [x, y, z, s] of half) { all.push([x, y, z, s]); all.push([-x, -y, -z, s]); }
+  // the waist: one wall, three gaps in it, belonging to neither side
+  const wall = []; for (const [rad, n, s] of [[0, 1, 8], [18, 8, 7.5], [36, 13, 7.5], [54, 19, 7.5], [72, 24, 7.5], [90, 30, 7]]) for (let i = 0; i < n; i++) {
+    const a = i / n * Math.PI * 2 + rad * 0.01, x = Math.cos(a) * rad, y = Math.sin(a) * rad;
+    if ([0.6, 2.7, 4.8].some(g => Math.abs(Math.atan2(Math.sin(a - g), Math.cos(a - g))) < 0.3) && rad > 20 && rad < 80) continue;
+    wall.push([x, y, 0, s]);
+  }
+  if (kind === 'hive') return [[0, 0, 0, 16], ...all, ...wall.filter(w => Math.hypot(w[0], w[1]) > 20)]; // Dead Orbit's fort, always first
+  return [...all, ...wall];
 }
 
 export function starLayout(kind, seed) {

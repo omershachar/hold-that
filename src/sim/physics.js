@@ -2,10 +2,11 @@
 // pushing off, body-body collisions that trade momentum (and spin a frozen suit), carrying a frozen body,
 // and the ray queries the flash gun and the AI use.
 import * as THREE from 'three';
-import { H, GATE_HALF, GATE_R, SPHERE_R, CORRIDOR, R, REACH, V3, INERTIA } from './constants.js';
+import { H, GATE_HALF, GATE_R, SPHERE_R, CORRIDOR, R, BODY_R, REACH, V3, INERTIA, ABSORB, SWING, SPIN, HOLD } from './constants.js';
 import { W, emit } from './ctx.js';
+import { blockStep, noteHit, noteBump } from './formation.js';
 
-const tmpN = V3(), _v = V3(), _v2 = V3(), _t = V3(), _j = V3(), _r = V3(), _dq = new THREE.Quaternion();
+const tmpN = V3(), _v = V3(), _v2 = V3(), _t = V3(), _j = V3(), _r = V3(), _w = V3(), _c = V3(), _a = V3(), _dq = new THREE.Quaternion();
 
 // a body holding a surface is anchored to the room: it takes any impulse and does not move
 export const anchored = s => s.grab && !!s.contact && !s.full;
@@ -14,7 +15,14 @@ const invMass = s => anchored(s) ? 0 : 1 / s.mass;
 export function applyImpulse(s, J, r) {
   const im = invMass(s); if (!im) return;
   s.vel.addScaledVector(J, im);
-  if (r && s.full) s.spin.addScaledVector(_r.crossVectors(r, J), im / INERTIA);
+  if (r) addSpin(s, r, J);
+}
+// torque from an impulse J at offset r. A frozen suit is a rigid lump; a live one has limbs, and takes it scaled down (see SPIN)
+function addSpin(s, r, J) {
+  if (s.orb) return;
+  _r.crossVectors(r, J);
+  if (s.full) { s.spin.addScaledVector(_r, 1 / (s.mass * INERTIA)); return; }
+  s.spin.addScaledVector(_r, SPIN.torque / s.I); if (s.spin.lengthSq() > SPIN.max * SPIN.max) s.spin.setLength(SPIN.max);
 }
 // a frozen suit keeps whatever spin it was given: nothing in the room damps it but what it hits
 function tumble(s, dt) {
@@ -22,9 +30,19 @@ function tumble(s, dt) {
   _dq.setFromAxisAngle(_v.copy(s.spin).divideScalar(w), w * dt); s.q.premultiply(_dq).normalize();
   s.up.set(0, 1, 0).applyQuaternion(s.q); s.fwd.set(0, 0, 1).applyQuaternion(s.q);
 }
+// a live body's angular momentum is constant in the air: tucking speeds it up, arms out slows it. The look does not turn with it:
+// s.tq is the body's attitude on top of where the pilot (or the AI) faces, so aim stays steady and only the suit tumbles
+export const poseInertia = s => s.tucked ? SPIN.tuck : s.wantGrab && !s.contact ? SPIN.spread : SPIN.normal;
+function liveSpin(s, dt) {
+  const I = poseInertia(s); if (I !== s.I) { s.spin.multiplyScalar(s.I / I); s.I = I; }
+  const w = s.spin.length();
+  if (w < 1e-4) { if (s.tq.w < 0.9999) s.tq.slerp(_dq.identity(), Math.min(1, 8 * dt)); return; }
+  _dq.setFromAxisAngle(_v.copy(s.spin).divideScalar(w), w * dt); s.tq.premultiply(_dq).normalize();
+}
+const stopSpin = s => { s.spin.set(0, 0, 0); };
 
 // is a point over the gate opening (in x, y)? Square in the steel room, round in the sphere
-export const overGate = (x, y, margin = 0) => W.map === 'sphere' ? x * x + y * y < (GATE_R - margin) ** 2 : Math.abs(x) < GATE_HALF - margin && Math.abs(y) < GATE_HALF - margin;
+export const overGate = (x, y, margin = 0) => W.round ? x * x + y * y < (GATE_R - margin) ** 2 : Math.abs(x) < GATE_HALF - margin && Math.abs(y) < GATE_HALF - margin;
 
 /* an octahedral star: |x| + |y| + |z| <= s about its centre. Signed distance from p (negative inside), with the outward
    normal at the nearest point written to outN. By the regions of the shape's faces and edges; the vertices come with the edges */
@@ -72,7 +90,7 @@ const _oN = V3();
 
 // nearest surface to point p (walls incl. gate openings + corridors, and stars). writes the normal to outN
 export function nearestSurface(p, outN, radius) {
-  if (W.map === 'sphere') return nearestSurfaceSphere(p, outN, radius);
+  if (W.round) return nearestSurfaceSphere(p, outN, radius);
   let best = Infinity, kind = null, star = null;
   const inOpening = Math.abs(p.x) < GATE_HALF && Math.abs(p.y) < GATE_HALF;
   const inCorridor = inOpening && Math.abs(p.z) > H - radius;
@@ -121,14 +139,30 @@ function catches(s, speed) {
   if (s.fr.arms) return false;                            // no hands to catch with
   return s.wantGrab || s.autoCatch || speed < CATCH_SPEED;
 }
+// the fold: arrival stops over a distance. Into the surface the hands hold you off at once; along it you keep sliding while the
+// body takes up the speed. Harder arrivals take longer, and Space inside the fold leaves with most of the speed you came with
+function startAbsorb(s, n, speed) {
+  s.absorb = { t: 0, T: Math.min(ABSORB.max, ABSORB.base + ABSORB.perSpeed * speed), vin: s.vel.clone(), n: n.clone() };
+  s.vel.addScaledVector(n, -s.vel.dot(n)); s.grab = false; s.crawl = null;
+}
 function bounce(s, n) {
   const vn = s.vel.dot(n); if (vn < 0) {
     const speed = Math.abs(vn);
-    if (catches(s, speed)) { s.vel.set(0, 0, 0); s.grab = true; if (speed > 1.5) emit('bump', { id: s.id, speed, caught: true }); return; }
+    if (s.absorb || s.swing) { s.vel.addScaledVector(n, -vn); return; } // already folding onto this surface, or running along it: it just holds you off it
+    // a glancing arrival with the hand out does not stop: it runs along the surface
+    if (s.pilot != null && s.wantGrab && !s.fr.arms && !s.full && !s.block && W.time >= s.swingT) { const total = s.vel.length(); if (total > SWING.min && total <= SWING.max && speed <= SWING.headOn * total) { startSwing(s, total); s.vel.addScaledVector(n, -vn); return; } }
+    if (catches(s, speed)) {
+      if (speed > 1.5) emit('bump', { id: s.id, speed, caught: true });
+      stopSpin(s); s.swing = null;
+      _t.copy(s.vel).addScaledVector(n, -vn);
+      if (s.pilot != null && (speed >= CATCH_SPEED || _t.length() >= CATCH_SPEED)) { startAbsorb(s, n, speed); return; }
+      s.vel.set(0, 0, 0); s.grab = true; return;
+    }
     // a frozen suit is a stiff ricochet; a live one that chose not to catch rolls with it and keeps some of its speed
-    const rest = s.full ? 0.45 : 0.3, tang = s.full ? 0.92 : 0.7;
-    // the friction that slows a frozen suit's slide along the surface acts at its rim: it sets it spinning
+    const rest = s.orb ? 1 : s.full ? 0.45 : 0.3, tang = s.orb ? 1 : s.full ? 0.92 : 0.7;
+    // the friction that slows a slide along the surface acts at the body's rim: it sets a frozen suit spinning, and tumbles a live one
     if (s.full) { _t.copy(s.vel).addScaledVector(n, -vn); s.spin.multiplyScalar(0.8).addScaledVector(_r.crossVectors(n, _t), (1 - tang) / (INERTIA / R)); }
+    else if (!s.orb) { _t.copy(s.vel).addScaledVector(n, -vn); _j.copy(_t).multiplyScalar(-(1 - tang) * s.mass); _a.copy(n).multiplyScalar(-R); addSpin(s, _a, _j); }
     s.vel.addScaledVector(n, -vn * (1 + rest)); // reflect normal component
     _v.copy(n).multiplyScalar(s.vel.dot(n)); s.vel.sub(_v).multiplyScalar(tang).add(_v); // damp tangential
     if (speed > 1.5) emit('bump', { id: s.id, speed });
@@ -152,7 +186,7 @@ function collideSphere(s) {
   }
 }
 function collide(s) {
-  if (W.map === 'sphere') return collideSphere(s);
+  if (W.round) return collideSphere(s);
   const p = s.pos;
   const inOpening = Math.abs(p.x) < GATE_HALF - R * 0.5 && Math.abs(p.y) < GATE_HALF - R * 0.5;
   if (inOpening && Math.abs(p.z) > H - R) { // the soldier's centre is over the opening: it is in (or entering) the corridor
@@ -189,31 +223,64 @@ function collide(s) {
   }
 }
 
+/* holding grab near a surface. Slow enough, the hand just holds. Coming straight at it, you land. Otherwise the hand catches and runs
+   along it at your speed: round every edge and corner the surface has, whipping you onto a new line. Let go and you fly off on that
+   line. Too fast and the grip fails, and you go on spinning */
+function reachFor(s, n, d) {
+  const sp = s.vel.length();
+  if (sp <= SWING.min) { if (!s.grab) { s.grab = true; stopSpin(s); } return; }
+  if (s.grab || W.time < s.swingT || -s.vel.dot(n) > SWING.headOn * sp) return;
+  if (sp > SWING.max) { _a.copy(n).multiplyScalar(-d); _j.copy(s.vel).multiplyScalar(-0.1 * s.mass); s.vel.multiplyScalar(0.9); addSpin(s, _a, _j); s.pushCd = 0.4; emit('slip', { id: s.id, speed: sp }); return; }
+  startSwing(s, sp);
+}
+function startSwing(s, sp) {
+  s.swing = { speed: sp, t: W.time }; stopSpin(s); s.grab = false; s.crawl = null; s.absorb = null;
+  const p = W.pilots[s.pilot]; if (p) p.stats.swings++;
+  emit('swing', { id: s.id, speed: sp });
+}
+function endSwing(s, exit = SWING.exit) { s.swing = null; s.vel.multiplyScalar(exit); s.swingT = W.time + SWING.again; }
+function swingVelocity(s) {
+  const sw = s.swing;
+  if (!s.wantGrab || s.full || s.fr.arms || W.time - sw.t > SWING.life) { endSwing(s); return; }
+  const res = nearestSurface(s.pos, _a, R); if (res.d > R + REACH + 0.6) { endSwing(s, 1); return; } // it ran out from under the hand
+  s.vel.addScaledVector(_a, -s.vel.dot(_a));
+  if (s.vel.lengthSq() < 0.25) { s.vel.copy(_a).multiplyScalar(1); endSwing(s, 1); return; }
+  s.vel.setLength(sw.speed);
+}
+// the body rides at arm's length off the surface, closing to it as it goes
+function swingHold(s, dt) { const res = nearestSurface(s.pos, _a, R); s.pos.addScaledVector(_a, (R + SWING.ride - res.d) * Math.min(1, 10 * dt)); }
+
 export function physicsStep(dt) {
   const list = W.soldiers, n = list.length;
+  blockStep(dt);
   for (let i = 0; i < n; i++) {
     const s = list[i];
     if (s.dormant) continue;
-    if (s.full) tumble(s, dt);
+    if (s.full) { if (!s.heldBy) tumble(s, dt); } else liveSpin(s, dt);
+    if (s.heldBy) { s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; }
     if (s.grab && s.contact && !s.full) s.vel.set(0, 0, 0);
+    if (s.absorb) { const a = s.absorb; a.t += dt; if (s.full || !s.contact && a.t > dt * 2) s.absorb = null; else if (a.t >= a.T) { s.absorb = null; s.vel.set(0, 0, 0); s.grab = true; } else s.vel.multiplyScalar(Math.exp(-5 * dt / a.T)); }
+    if (s.swing) swingVelocity(s);
     // crawling: hand over hand along the surface being touched, glued to it
     if (s.crawl && s.contact && !s.full) {
       const cn = s.contact.n; _v.copy(s.crawl).addScaledVector(cn, -s.crawl.dot(cn)); s.vel.copy(_v); s.grab = false;
     } else if (s.crawl && !s.contact) s.crawl = null;
     s.pos.addScaledVector(s.vel, dt);
+    if (s.swing) swingHold(s, dt);
     collide(s);
+    noteHit(s);
     const res = nearestSurface(s.pos, tmpN, R);
     // a hand that is holding or crawling keeps hold over an edge: it wraps round a star's corner or onto a gate rim
     // instead of letting go and drifting off into the room at crawl speed
     const holding = (s.grab || s.crawl) && s.contact && !s.full;
     // holding grab, a pilot's hand reaches further than the body: a flight that just misses a star can still catch it
     const reaching = s.pilot != null && s.wantGrab && !s.full && !s.fr.arms && s.pushCd <= 0 && res.d < R + REACH;
-    if (res.d < R + 0.35 || reaching || (holding && res.d < R + 1.2)) {
+    if (res.d < R + 0.35 || reaching || s.swing || (holding && res.d < R + 1.2)) {
       if (s.contact) { s.contact.n.copy(tmpN); s.contact.kind = res.kind; s.contact.star = res.star; } else s.contact = { n: tmpN.clone(), kind: res.kind, star: res.star };
       s.contactT += dt;
       // AI arrival: grab the surface the moment it is within reach of the goal (thinking is too slow for this)
       if (s.pilot == null && !s.full && !s.fr.legs && s.ai.goal && s.pushCd <= 0 && s.pos.distanceTo(s.ai.goal) < Math.max(s.ai.arrive || 2.4, 4)) s.grab = true;
-      if (s.pilot != null && s.wantGrab && !s.full && !s.fr.arms && !s.crawl && s.pushCd <= 0) s.grab = true;
+      if (s.pilot != null && s.wantGrab && !s.full && !s.fr.arms && !s.crawl && s.pushCd <= 0 && !s.absorb && !s.swing && !s.block) reachFor(s, tmpN, res.d);
     } else { s.contact = null; s.contactT = 0; if (s.grab) s.grab = false; }
     if (s.pushCd > 0) s.pushCd -= dt;
     // a grabbed or crawling soldier is glued to the surface it holds
@@ -223,46 +290,80 @@ export function physicsStep(dt) {
   // body against body: an impulse along the line of centres, weighted by mass (a body holding a surface is
   // anchored and takes it all), plus friction at the contact point, which is what sets a frozen suit tumbling.
   // Momentum is conserved in every collision between two free bodies
-  const d2max = (2 * R) * (2 * R);
   for (let i = 0; i < n; i++) { const a = list[i]; if (a.dormant) continue; for (let j = i + 1; j < n; j++) { const b = list[j];
-    if (b.dormant || a.hold === b || b.hold === a) continue;
+    if (b.dormant || a.hold === b || b.hold === a || (a.block && a.block === b.block)) continue;
     const dx = b.pos.x - a.pos.x, dy = b.pos.y - a.pos.y, dz = b.pos.z - a.pos.z; const d2 = dx * dx + dy * dy + dz * dz;
-    if (d2 >= d2max || d2 < 1e-6) continue;
+    // bots of one army keep their distance on a star, so they are not forever in each other's line of fire; everyone else can touch
+    const cr = a.pilot == null && b.pilot == null && a.army === b.army ? R : BODY_R;
+    if (d2 >= 4 * cr * cr || d2 < 1e-6) continue;
     const ia = invMass(a), ib = invMass(b), it = ia + ib; if (!it) continue;
-    const d = Math.sqrt(d2), pen = 2 * R - d; tmpN.set(dx / d, dy / d, dz / d);
+    const d = Math.sqrt(d2), pen = 2 * cr - d; tmpN.set(dx / d, dy / d, dz / d);
     a.pos.addScaledVector(tmpN, -pen * ia / it); b.pos.addScaledVector(tmpN, pen * ib / it);
     _v.subVectors(b.vel, a.vel); const rv = _v.dot(tmpN); if (rv >= 0) continue;
     const e = a.full || b.full ? 0.5 : 0.15, jn = -(1 + e) * rv / it;
     _j.copy(tmpN).multiplyScalar(jn);
     _t.copy(_v).addScaledVector(tmpN, -rv); const vt = _t.length();
     if (vt > 1e-3) _j.addScaledVector(_t, -Math.min(0.3 * jn, vt / it) / vt); // friction opposes the slide
-    applyImpulse(b, _j, _v2.copy(tmpN).multiplyScalar(-R)); applyImpulse(a, _j.negate(), _v2.negate());
+    applyImpulse(b, _j, _v2.copy(tmpN).multiplyScalar(-cr)); applyImpulse(a, _j.negate(), _v2.negate()); noteBump(a); noteBump(b);
     if (-rv > 3) { emit('bump', { id: a.id, speed: -rv, body: b.id }); emit('bump', { id: b.id, speed: -rv, body: a.id }); }
   } }
-  holdStep();
+  holdStep(dt);
 }
 
-/* carrying a frozen body: grab one within reach while drifting and it comes with you. The two share one velocity
-   from the moment of the catch (momentum conserved: catch a fast drifter and you are carried off), it sits at arm's
-   length where you look, and it takes the shots meant for you */
+/* a grip on another body, frozen or live: carrying a shield, or a clinch. The pair shares one velocity from the moment of the catch and
+   turns about a shared centre at a limited rate, so a shield has weight: turning it swings you too. Angular momentum is the pair's,
+   from how the catch happened; turning it or climbing round it spins the two bodies the other way, so the total stays what it was.
+   Holding a surface takes the pair's motion into the room instead */
+const pairI = (h) => h.mu * HOLD.grip * HOLD.grip;
 export function grabBody(s, o) {
-  if (s.hold || !o || !o.full || o.dormant || o.heldBy) return false;
-  s.hold = o; o.heldBy = s; s.crawl = null;
-  o.holdQ = s.q.clone().invert().multiply(o.q); // keep the body's attitude, relative to yours
+  if (s.hold || !o || o.dormant || o.heldBy || o.hold === s || s.heldBy) return false;
+  const live = !o.full && !o.orb, M = s.mass + o.mass, mu = s.mass * o.mass / M;
+  const dir = _v.subVectors(o.pos, s.pos), dist = dir.length(); if (dist < 1e-6) dir.copy(s.aim); else dir.divideScalar(dist);
+  // the catch: L = mu x (separation x closing velocity), about the shared centre. Only if neither holds the room
+  _t.subVectors(o.vel, s.vel); _r.subVectors(o.pos, s.pos); const L0 = anchored(s) || anchored(o) ? V3() : _r.cross(_t).multiplyScalar(mu).clone();
+  s.hold = o; o.heldBy = s; s.crawl = null; s.swing = null; s.absorb = null; o.crawl = null; o.grab = false; o.swing = null; o.absorb = null;
+  s.holdS = { dir: dir.clone(), L0, mu, w: V3(), wb: V3(), until: live && o.army.side !== s.army.side ? W.time + HOLD.clinch : Infinity, t: W.time, climb: V3() };
   o.spin.set(0, 0, 0);
-  emit('hold', { id: s.id, body: o.id });
+  emit('hold', { id: s.id, body: o.id, live });
   return true;
 }
-export function releaseBody(s) { const o = s.hold; if (!o) return; s.hold = null; o.heldBy = null; emit('release', { id: s.id, body: o.id }); }
-function holdStep() {
+// what the grip is carrying around right now: for the tests, and for what a release hands back
+export const holdAngular = s => { const h = s.holdS; return h ? V3().copy(h.w).multiplyScalar(pairI(h)).addScaledVector(h.wb, 2 * SPIN.normal) : V3(); };
+export function releaseBody(s) {
+  const o = s.hold; if (!o) return; const h = s.holdS; s.hold = null; o.heldBy = null; s.holdS = null;
+  if (h && !anchored(s) && !anchored(o)) {
+    // both leave as they were moving: the pair's velocity, plus the turn of the line between them
+    const M = s.mass + o.mass; _a.copy(h.dir).multiplyScalar(HOLD.grip); _w.crossVectors(h.w, _a);
+    s.vel.addScaledVector(_w, -o.mass / M); o.vel.addScaledVector(_w, s.mass / M);
+    for (const b of [s, o]) { b.spin.copy(h.wb); if (!b.full && b.spin.lengthSq() > SPIN.max * SPIN.max) b.spin.setLength(SPIN.max); }
+  }
+  emit('release', { id: s.id, body: o.id });
+}
+function holdStep(dt) {
   for (const s of W.soldiers) {
-    const o = s.hold; if (!o) continue;
-    if (s.full || s.fr.arms || s.dormant || !o.full || o.dormant || s.pos.distanceToSquared(o.pos) > 16) { releaseBody(s); continue; }
-    if (anchored(s)) o.vel.set(0, 0, 0);
-    else { _v.copy(s.vel).multiplyScalar(s.mass).addScaledVector(o.vel, o.mass).divideScalar(s.mass + o.mass); s.vel.copy(_v); o.vel.copy(_v); }
-    o.pos.copy(s.pos).addScaledVector(s.aim, 2 * R + 0.1);
-    o.q.copy(s.q).multiply(o.holdQ); o.up.set(0, 1, 0).applyQuaternion(o.q); o.fwd.set(0, 0, 1).applyQuaternion(o.q);
-    collide(o); // the carried body still cannot pass through a wall or a star
+    const o = s.hold; if (!o) continue; const h = s.holdS;
+    if (s.full || s.fr.arms || s.dormant || o.dormant || s.pos.distanceToSquared(o.pos) > 36 || W.time > h.until) {
+      const timedOut = W.time > h.until && !s.full; releaseBody(s);
+      if (timedOut) { s.gripT = W.time + 2; _a.subVectors(s.pos, o.pos).normalize(); s.vel.addScaledVector(_a, 1.5); o.vel.addScaledVector(_a, -1.5); emit('breakaway', { id: s.id, body: o.id }); }
+      continue;
+    }
+    const fixedS = anchored(s), fixedO = anchored(o), M = s.mass + o.mass;
+    if (fixedS || fixedO) { s.vel.set(0, 0, 0); o.vel.set(0, 0, 0); }
+    else { _v.copy(s.vel).multiplyScalar(s.mass).addScaledVector(o.vel, o.mass).divideScalar(M); s.vel.copy(_v); o.vel.copy(_v); }
+    // the turn asked for: climbing, if the pilot is climbing; otherwise round to where the holder looks, no faster than HOLD.turn
+    if (h.climb.lengthSq() > 1e-6) _c.copy(h.climb);
+    else { _c.crossVectors(h.dir, _a.copy(s.aim).normalize()); const sn = _c.length(), ang = Math.atan2(sn, h.dir.dot(s.aim)); if (sn > 1e-6) _c.multiplyScalar(Math.min(HOLD.turn, ang / dt) / sn); else if (ang > 3) _c.set(s.up.x, s.up.y, s.up.z).multiplyScalar(HOLD.turn); else _c.set(0, 0, 0); }
+    if (fixedS || fixedO) { h.w.copy(_c); h.wb.set(0, 0, 0); }
+    else {
+      // whole pair turning at L/I, plus the asked-for turn; the bodies take the difference, and the total stays L0
+      const Ib = 2 * SPIN.normal, Ip = pairI(h); h.w.copy(h.L0).divideScalar(Ip + Ib).add(_c); h.wb.copy(h.L0).addScaledVector(h.w, -Ip).divideScalar(Ib);
+    }
+    const w = h.w.length();
+    if (w > 1e-5) { _dq.setFromAxisAngle(_a.copy(h.w).divideScalar(w), w * dt); h.dir.applyQuaternion(_dq).normalize(); if (o.full) { o.q.premultiply(_dq).normalize(); o.up.set(0, 1, 0).applyQuaternion(o.q); o.fwd.set(0, 0, 1).applyQuaternion(o.q); } }
+    if (fixedS) o.pos.copy(s.pos).addScaledVector(h.dir, HOLD.grip);
+    else if (fixedO) s.pos.copy(o.pos).addScaledVector(h.dir, -HOLD.grip);
+    else { _c.copy(s.pos).multiplyScalar(s.mass).addScaledVector(o.pos, o.mass).divideScalar(M); s.pos.copy(_c).addScaledVector(h.dir, -HOLD.grip * o.mass / M); o.pos.copy(_c).addScaledVector(h.dir, HOLD.grip * s.mass / M); }
+    collide(o); collide(s); // neither can pass through a wall or a star
   }
 }
 
@@ -277,11 +378,24 @@ export function push(s, dir, speed) {
   if (!s.contact || s.full || s.fr.legs) return false;
   pushDir(s.contact.n, dir, _v2);
   speed *= s.mass / (s.mass + s.load); // the same legs drive whatever you carry: a flag in hand slows the push
-  s.vel.multiplyScalar(0.15).addScaledVector(_v2, speed); s.grab = false; s.crawl = null; s.pushCd = 0.35; s.pushes++;
+  s.vel.multiplyScalar(0.15).addScaledVector(_v2, speed); s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; s.pushCd = 0.35; s.pushes++;
   emit('push', { id: s.id, speed });
   return true;
 }
 
+// a kick on the way through: off the surface you are folding onto, swinging from, or just passing within reach of. You leave with
+// most of the speed you came with, reflected off the surface, plus the push. This is what strings flights together
+export function kickThrough(s, dir, speed, n) {
+  if (s.full || s.fr.legs) return false;
+  const a = s.absorb; _v.copy(a ? a.vin : s.vel); const vn = _v.dot(n); if (vn < 0) _v.addScaledVector(n, -2 * vn);
+  const keep = a ? ABSORB.keep * (1 - 0.5 * a.t / a.T) : ABSORB.keep;
+  s.vel.copy(_v).multiplyScalar(keep).addScaledVector(pushDir(n, dir, _v2), speed * s.mass / (s.mass + s.load));
+  if (s.vel.lengthSq() > ABSORB.topSpeed * ABSORB.topSpeed) s.vel.setLength(ABSORB.topSpeed);
+  s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; s.pushCd = 0.35; s.pushes++;
+  const ps = s.pilot != null ? W.pilots[s.pilot] : null; if (ps) ps.stats.kicks++;
+  emit('push', { id: s.id, speed: s.vel.length(), kick: true });
+  return true;
+}
 // another soldier within reach of your feet, when there is no surface: the nearest one, or null
 export const BODY_REACH = 2 * R + 0.5;
 export function bodyInReach(s) {
@@ -299,8 +413,16 @@ export function pushOffBody(s, other, dir, speed) {
   _v.subVectors(s.pos, other.pos); const d = _v.length(); if (d < 1e-6) _v.set(0, 0, 1); else _v.divideScalar(d);
   pushDir(_v, dir, _v2);
   const share = pushShare(s, other); speed *= s.mass / (s.mass + s.load);
-  s.vel.addScaledVector(_v2, speed * share); s.grab = false; s.crawl = null; s.pushCd = 0.35; s.pushes++;
-  if (share < 1) { other.vel.addScaledVector(_v2, -speed * (1 - share)); other.grab = false; other.crawl = null; }
+  s.vel.addScaledVector(_v2, speed * share); s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; s.pushCd = 0.35; s.pushes++;
+  if (share < 1) {
+    // the body takes the other half at the point your foot meets it: away from its centre, it turns as well as moves
+    _j.copy(_v2).multiplyScalar(-speed * (1 - share) * other.mass);
+    _t.subVectors(other.pos, s.pos); _t.addScaledVector(_v2, -_t.dot(_v2)).negate(); if (_t.lengthSq() > 0.36) _t.setLength(0.6);
+    other.vel.addScaledVector(_j, 1 / other.mass); addSpin(other, _t, _j); other.grab = false; other.crawl = null; other.absorb = null; other.swing = null;
+    if (!other.full && !other.orb) { other.staggerT = W.time + HOLD.stagger; if (other.pilot == null) other.ai.cd = Math.max(other.ai.cd, HOLD.stagger); }
+    noteBump(other);
+  }
+  const ps = s.pilot != null ? W.pilots[s.pilot] : null; if (ps) ps.stats.kicks++;
   emit('push', { id: s.id, speed: speed * share, off: other.id });
   return true;
 }
@@ -323,7 +445,7 @@ function rayRoomSphere(o, d, r) {
 }
 // ray vs room (inner walls, gate corridors) and stars: returns nearest t
 export function rayEnv(o, d) {
-  if (W.map === 'sphere') { let t = rayRoomSphere(o, d, 0); for (const s of W.stars) { const th = rayOcta(o, d, s, s.s); if (th >= 0 && th < t) t = th; } return t; }
+  if (W.round) { let t = rayRoomSphere(o, d, 0); for (const s of W.stars) { const th = rayOcta(o, d, s, s.s); if (th >= 0 && th < t) t = th; } return t; }
   let t = Infinity;
   for (let a = 0; a < 3; a++) { const da = d.getComponent(a); if (Math.abs(da) < 1e-9) continue; const oa = o.getComponent(a);
     for (const w of [H, -H]) { const tt = (w - oa) / da; if (tt > 0 && tt < t) {
@@ -335,7 +457,7 @@ export function rayEnv(o, d) {
 // openings stay open), stars grown by r. A swept sphere, so a flight that grazes a star is seen to hit it
 const _grown = { min: V3(), max: V3() };
 export function sweepEnv(o, d, r) {
-  if (W.map === 'sphere') {
+  if (W.round) {
     let t = rayRoomSphere(o, d, r); const g = (r + 0.05) / OCT_K;
     for (const s of W.stars) {
       if (Math.abs(o.x - s.c.x) + Math.abs(o.y - s.c.y) + Math.abs(o.z - s.c.z) < s.s + g) continue; // the star you are on: a push leaves it
@@ -373,4 +495,6 @@ export function raySphere(o, d, c, r) { _v.subVectors(o, c); const b = _v.dot(d)
 export function los(a, b) { _v2.subVectors(b, a); const len = _v2.length(); if (len < 1e-6) return true; _v2.divideScalar(len); return rayEnv(a, _v2) > len - 0.5; }
 // first star hit along a ray within maxT, or null
 export function blockingStar(o, dir, maxT) { let best = null, bt = maxT; for (const st of W.stars) { const t = rayAABB(o, dir, st); if (t > 0 && t < bt) { bt = t; best = st; } } return best ? { star: best, t: bt } : null; }
+// the nearest surface within a foot's reach of p, or null. Writes its normal to outN
+export function surfaceInReach(p, outN) { const res = nearestSurface(p, outN, R); return res.d < R + REACH ? res : null; }
 export function nearestStar(p, filter) { let best = null, bd = Infinity; for (const st of W.cover) { if (filter && !filter(st)) continue; const d = st.c.distanceTo(p) - Math.max(st.h.x, st.h.y, st.h.z); if (d < bd) { bd = d; best = st; } } return best; }

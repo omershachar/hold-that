@@ -26,7 +26,7 @@ const circle = (rad, z, n = 64) => Array.from({ length: n }, (_, i) => { const a
 
 /* the geodesic: every edge of a subdivided icosahedron, cut off at the hubs */
 function lattice() {
-  const pos = new THREE.IcosahedronGeometry(SPHERE_R + 0.7, 12).attributes.position, seen = new Set(), pairs = [];
+  const pos = new THREE.IcosahedronGeometry(SPHERE_R + 0.7, Math.round(12 * Math.sqrt(SPHERE_R / 66))).attributes.position, seen = new Set(), pairs = [];
   const key = v => `${Math.round(v.x * 20)},${Math.round(v.y * 20)},${Math.round(v.z * 20)}`;
   for (let i = 0; i < pos.count; i += 3) for (let e = 0; e < 3; e++) {
     const p = new THREE.Vector3().fromBufferAttribute(pos, i + e), q = new THREE.Vector3().fromBufferAttribute(pos, i + (e + 1) % 3);
@@ -42,12 +42,12 @@ function ribs() {
   const rib = SPHERE_R + 0.5, a0 = Math.asin(HUB_R / SPHERE_R);
   const onSphere = (th, ph, r = rib) => new THREE.Vector3(Math.sin(th) * Math.cos(ph), Math.sin(th) * Math.sin(ph), Math.cos(th)).multiplyScalar(r);
   for (let i = 0; i < 8; i++) { const ph = Math.PI / 8 + i * Math.PI / 4; const pts = []; for (let k = 0; k <= 40; k++) pts.push(onSphere(a0 + (Math.PI - 2 * a0) * k / 40, ph)); geos.push(tube(pts, i % 2 ? 0.34 : 0.62, false, 80)); }
-  for (const z of [0, 26, -26, 46, -46]) {
+  for (const z of [0, 26, -26, 46, -46].map(z => z * H / 60)) {
     const rad = Math.sqrt(rib * rib - z * z); geos.push(tube(circle(rad, z, 96), z === 0 ? 0.8 : 0.5, true, 192));
     const n = z === 0 ? 72 : 48; for (let k = 0; k < n; k++) { const a = (k + 0.5) / n * Math.PI * 2, p = new THREE.Vector3(Math.cos(a) * (rad - 0.9), Math.sin(a) * (rad - 0.9), z); white.push({ p, q: new THREE.Quaternion().setFromAxisAngle(_a.set(0, 0, 1), a) }); if (k % 12 === 3) red.push({ p: new THREE.Vector3(Math.cos(a + 0.03) * (rad - 0.8), Math.sin(a + 0.03) * (rad - 0.8), z + 0.55) }); }
   }
   // a capsule lamp where a heavy rib meets each of the inner hoops
-  for (const z of [46, -46]) for (let i = 0; i < 8; i += 2) { const ph = Math.PI / 8 + i * Math.PI / 4, rad = Math.sqrt(rib * rib - z * z) - 1; pills.push({ p: new THREE.Vector3(Math.cos(ph) * rad, Math.sin(ph) * rad, z), q: new THREE.Quaternion().setFromAxisAngle(_a.set(0, 0, 1), ph) }); }
+  for (const z of [46, -46].map(z => z * H / 60)) for (let i = 0; i < 8; i += 2) { const ph = Math.PI / 8 + i * Math.PI / 4, rad = Math.sqrt(rib * rib - z * z) - 1; pills.push({ p: new THREE.Vector3(Math.cos(ph) * rad, Math.sin(ph) * rad, z), q: new THREE.Quaternion().setFromAxisAngle(_a.set(0, 0, 1), ph) }); }
   g.add(new THREE.Mesh(mergeGeometries(geos), steel));
   g.add(dots(white, new THREE.BoxGeometry(0.14, 0.9, 0.3), WHITE)); g.add(dots(red, new THREE.SphereGeometry(0.16, 6, 4), RED));
   g.add(dots(pills, new THREE.CapsuleGeometry(0.3, 1.6, 3, 8).rotateZ(Math.PI / 2), WHITE));
@@ -90,19 +90,19 @@ function hub(z, colorHex) {
 
 /* outside the glass: the station's decks crossing behind the room, and space */
 function outside() {
-  const g = new THREE.Group(), rd = mulberry(77), hull = new THREE.MeshBasicMaterial({ color: 0x070b10 }), winPos = [], winCol = [];
+  const g = new THREE.Group(), rd = mulberry(77), hull = new THREE.MeshBasicMaterial({ color: 0x070b10 }), winPos = [], winCol = [], k66 = SPHERE_R / 66;
   for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) {
-    const y = [-7, 2, 11][k], d = 12 + k * 3, x0 = 84 + k * 6, x1 = 300;
+    const y = [-7, 2, 11][k] * k66, d = 12 + k * 3, x0 = (84 + k * 6) * k66, x1 = 300 * k66;
     const deck = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 5 + k, d), hull); deck.position.set(sx * (x0 + x1) / 2, y, 0); g.add(deck);
-    for (let i = 0; i < 260; i++) { const warm = rd() < 0.14, f = 0.5 + rd() * 0.9; winPos.push(sx * (x0 + rd() * (x1 - x0)), y + (rd() - 0.5) * (4 + k), (rd() < 0.5 ? -1 : 1) * (d / 2 + 0.1)); winCol.push(warm ? 1.6 * f : 1.1 * f, warm ? 0.7 * f : 1.25 * f, warm ? 0.3 * f : 1.5 * f); }
+    for (let i = 0; i < 260; i++) { const warm = rd() < 0.14, f = 0.5 + rd() * 0.9; winPos.push(sx * (x0 + rd() * (x1 - x0)), y + (rd() - 0.5) * (4 + k), (rd() < 0.5 ? -1 : 1) * (d / 2 + 0.1)); winCol.push((warm ? 1.2 : 0.8) * f, (warm ? 0.55 : 0.9) * f, (warm ? 0.25 : 1.1) * f); }
   }
   // and the decks that cross behind the gates: the band of lit windows on the horizon, seen through the lattice
   for (const sz of [-1, 1]) for (let k = 0; k < 3; k++) {
-    const y = [-8, 1, 10][k], z = sz * (98 + k * 7), deck = new THREE.Mesh(new THREE.BoxGeometry(620, 5 + k, 8), hull); deck.position.set(0, y, z); g.add(deck);
-    for (let i = 0; i < 520; i++) { const warm = rd() < 0.14, f = 0.5 + rd() * 0.9; winPos.push((rd() - 0.5) * 600, y + (rd() - 0.5) * (4 + k), z - sz * 4.1); winCol.push(warm ? 1.6 * f : 1.1 * f, warm ? 0.7 * f : 1.25 * f, warm ? 0.3 * f : 1.5 * f); }
+    const y = [-8, 1, 10][k] * k66, z = sz * (98 + k * 7) * k66, deck = new THREE.Mesh(new THREE.BoxGeometry(620 * k66, 5 + k, 8), hull); deck.position.set(0, y, z); g.add(deck);
+    for (let i = 0; i < 520; i++) { const warm = rd() < 0.14, f = 0.5 + rd() * 0.9; winPos.push((rd() - 0.5) * 600 * k66, y + (rd() - 0.5) * (4 + k), z - sz * 4.1); winCol.push((warm ? 1.2 : 0.8) * f, (warm ? 0.55 : 0.9) * f, (warm ? 0.25 : 1.1) * f); }
   }
   const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(winPos, 3)); wg.setAttribute('color', new THREE.Float32BufferAttribute(winCol, 3));
-  g.add(new THREE.Points(wg, new THREE.PointsMaterial({ size: 1.1, vertexColors: true, sizeAttenuation: true, depthWrite: false })));
+  g.add(new THREE.Points(wg, new THREE.PointsMaterial({ size: 0.8 * k66, vertexColors: true, sizeAttenuation: true, depthWrite: false })));
   const sp = [], sc = []; for (let i = 0; i < 1600; i++) { const u = rd() * 2 - 1, a = rd() * 6.283, c = Math.sqrt(1 - u * u), b = 0.2 + rd() * rd() * 0.9; sp.push(c * Math.cos(a) * 520, c * Math.sin(a) * 520, u * 520); sc.push(b * 0.85, b * 0.92, b); }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sg.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
   g.add(new THREE.Points(sg, new THREE.PointsMaterial({ size: 1.4, vertexColors: true, sizeAttenuation: false, depthWrite: false })));

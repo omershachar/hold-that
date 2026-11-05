@@ -8,6 +8,7 @@ import { nearestSurface, anchored, releaseBody } from './physics.js';
 import { isActive, pilotStats } from './combat.js';
 import { makeArmy, makeSoldier, placeAtGateWall, finish } from './world.js';
 import { initOrders, faceBody, onOcta } from './ai.js';
+import { issueLoadout } from './weapons.js';
 
 const _n = V3(), _v = V3();
 export const HORDE_POOL = 48;      // Drifters that exist at once (player Drifters included); waves wake them, shattered ones go back to sleep
@@ -20,12 +21,12 @@ export const LIMB_THAW = 12;       // seconds until frozen legs work again (aren
 /* ================= setup ================= */
 // team sizes grow to fit the seats a room brings; every soldier nobody pilots is a bot
 export function setupArena(w, def, seats, team) {
-  const n = side => Math.max(team ?? def.team, seats.filter(x => x === side).length);
+  const n = side => Math.max((Array.isArray(team) ? team[side] : team) ?? def.team, seats.filter(x => x === side).length); // one size for both sides, or [ours, theirs]
   w.score = [0, 0];
   if (def.arena === 'survival') return setupSurvival(w, def, n(0));
   const sides = [makeArmy(w, OUR_ARMY, 0, 0, 'human'), makeArmy(w, RIVAL_ARMY, 1, 1, 'human')];
   sides.forEach((a, side) => {
-    for (let i = 0, k = n(side); i < k; i++) { const s = makeSoldier(w, a, 0, i); a.soldiers.push(s); a.toons[0].push(s); w.soldiers.push(s); placeAtGateWall(s, GATE_Z[side], spawnSlot(s, 0)); }
+    for (let i = 0, k = n(side); i < k; i++) { const s = makeSoldier(w, a, 0, i); issueLoadout(s, w); a.soldiers.push(s); a.toons[0].push(s); w.soldiers.push(s); placeAtGateWall(s, GATE_Z[side], spawnSlot(s, 0)); }
     initOrders(a); a.soldiers.forEach(s => { s.ai.think = 0.8 + rand(1.2); s.ai.cd = 1 + rand(1.5); faceBody(s); });
   });
   if (def.arena === 'ctf') w.flags = [0, 1].map(side => { const home = V3(0, 0, GATE_Z[side] - Math.sign(GATE_Z[side]) * 3.2);
@@ -36,7 +37,7 @@ const spawnSlot = (s, k) => (s.idx * 3 + k * 5) % 16;
 
 function setupSurvival(w, def, survivors) {
   const ours = makeArmy(w, OUR_ARMY, 0, 0, 'human'), fort = w.stars[0];
-  for (let i = 0; i < survivors; i++) { const s = makeSoldier(w, ours, 0, i); ours.soldiers.push(s); ours.toons[0].push(s); w.soldiers.push(s); placeOnFort(s, fort, i); }
+  for (let i = 0; i < survivors; i++) { const s = makeSoldier(w, ours, 0, i); issueLoadout(s, w); ours.soldiers.push(s); ours.toons[0].push(s); w.soldiers.push(s); placeOnFort(s, fort, i); }
   initOrders(ours); ours.soldiers.forEach(s => { s.ai.think = rand(1); faceBody(s); });
   const horde = makeArmy(w, HORDE_ARMY, 1, 1, 'human'); horde.horde = true; initOrders(horde);
   for (let i = 0; i < HORDE_POOL; i++) { // a fixed pool, so a client's mirror has the same soldier ids
@@ -44,7 +45,7 @@ function setupSurvival(w, def, survivors) {
   }
   // vents: hatches in the walls the Drift crawls out of (never in a gate)
   const r = w.rng; w.vents = [];
-  if (w.map === 'sphere') { // through the glass, anywhere clear of the hubs
+  if (w.round) { // through the glass, anywhere clear of the hubs
     for (let i = 0; i < 10; i++) { const a = i * 2.399963 + r(), z = (r() - 0.5) * 1.3, c = Math.sqrt(1 - z * z), n = V3(-Math.cos(a) * c, -Math.sin(a) * c, -z); w.vents.push({ pos: n.clone().multiplyScalar(-SPHERE_R), n }); }
   } else for (let i = 0; i < 10; i++) {
     const axis = i % 3, sg = (i >> 1) % 2 ? 1 : -1, n = V3(); n.setComponent(axis, -sg);
@@ -69,7 +70,7 @@ function sleep(s) {
 }
 function thaw(s) {
   s.fr.head = s.fr.torso = s.fr.arms = s.fr.legs = false; s.full = s.disabled = false; s.outT = null; s.respawnAt = null; s.shatterAt = null;
-  s.spin.set(0, 0, 0); s.reviveT = 0; s.shieldT = W.time + 1.5; s.ai.goal = null; s.ai.target = null; s.ai.think = rand(0.3);
+  s.spin.set(0, 0, 0); s.tq.identity(); s.absorb = null; s.swing = null; s.reviveT = 0; s.shieldT = W.time + 1.5; s.ai.goal = null; s.ai.target = null; s.ai.think = rand(0.3);
   if (s.heldBy) releaseBody(s.heldBy);
 }
 function wakeAtVent(s, brute = false) {
@@ -123,7 +124,7 @@ export function arenaStep(dt) {
 }
 
 function respawn(s) {
-  thaw(s); s.blade = !s.zombie; s.crawl = null; s.tucked = false; s.vel.set(0, 0, 0); s.contact = null;
+  thaw(s); issueLoadout(s); s.crawl = null; s.tucked = false; s.vel.set(0, 0, 0); s.contact = null;
   if (s.hold) releaseBody(s);
   if (s.zombie) wakeAtVent(s); else { s.respawns = (s.respawns || 0) + 1; placeAtGateWall(s, GATE_Z[s.army.side], spawnSlot(s, s.respawns)); }
   faceBody(s);
@@ -219,7 +220,7 @@ function survivalStep(dt) {
     emit('wave', { n: sv.wave, phase: 'clear' }); W.score[0] = sv.wave;
     if (sv.wave >= sv.waves) { finish(0, 'survived'); return; }
     // between waves: everyone thaws and gets a blade back
-    for (const s of survivors) { if (s.outT != null) thaw(s); s.blade = true; }
+    for (const s of survivors) { if (s.outT != null) thaw(s); issueLoadout(s); }
     log(`Wave ${sv.wave} cleared. Everyone thaws. Blades restocked. ${WAVE_BREAK} seconds.`, 'gold');
     sv.phase = 'break'; sv.next = W.time + WAVE_BREAK;
   }

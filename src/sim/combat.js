@@ -11,7 +11,7 @@ export const isActive = s => !s.full && !s.disabled; // can still fight; also wh
 
 // which body part does a world hit point correspond to
 export function zoneOf(s, hitPoint) {
-  _l.subVectors(hitPoint, s.pos); _q.copy(s.q).invert(); _l.applyQuaternion(_q); // local: X right, Y head, Z chest
+  _l.subVectors(hitPoint, s.pos); _q.copy(s.q).invert(); _l.applyQuaternion(_q); // local: X right, Y head, Z chest. By the way the soldier faces, not its tumble: letting a spin move the zones made flyers far too hard to freeze
   if (s.tucked && _l.z > 0.1 && _l.y < 0.55) return 'legs';     // knees drawn up in front of the body
   if (_l.y > 0.55) return 'head';
   if (_l.y < -0.15) return 'legs';
@@ -19,10 +19,10 @@ export function zoneOf(s, hitPoint) {
   return 'torso';
 }
 
-// nearest soldier along a ray before the environment (you shoot past the body you are carrying, not into it)
+// nearest soldier along a ray before the environment (you shoot past a shield you are carrying; a live enemy in your grip can be hit)
 export function castShot(shooter, origin, d) {
   let t = rayEnv(origin, d), hit = null;
-  for (const s of W.soldiers) { if (s === shooter || s.dormant || (shooter && s === shooter.hold)) continue; const ts = raySphere(origin, d, s.pos, R); if (ts > 0 && ts < t) { t = ts; hit = s; } }
+  for (const s of W.soldiers) { if (s === shooter || s.dormant || (shooter && s === shooter.hold && (s.full || s.orb || s.army.side === shooter.army.side))) continue; const ts = raySphere(origin, d, s.pos, R); if (ts > 0 && ts < t) { t = ts; hit = s; } }
   return { hit, t };
 }
 
@@ -63,7 +63,7 @@ function alert(shooter, hit, origin, d, t) {
 // surface, or on frozen legs: the steady gun platform the self-freeze is for). Returns the degrees of spread
 export function pilotSpread(s) {
   const braced = (s.grab && s.contact) || s.fr.legs || !!s.hold;
-  return (braced ? 0.12 : 0.3) + 0.06 * s.vel.length();
+  return (braced ? 0.12 : 0.3) + 0.06 * s.vel.length() + 0.15 * s.spin.length() + (s.staggerT > W.time ? 1.5 : 0); // and a body turning, or just kicked, shoots worse
 }
 export function spreadDir(dir, deg, out) {
   const sd = deg * Math.PI / 180; _aim.set(gauss() * sd, gauss() * sd, gauss() * sd);

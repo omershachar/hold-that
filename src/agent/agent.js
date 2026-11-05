@@ -134,7 +134,7 @@ export function observe(w, pilotId, view, { maxSoldiers = 24 } = {}) {
   const g = w.gates[side];
   const down = V3(0, -1, 0).applyQuaternion(view.bodyQ), toGate = V3(0, 0, egz).sub(s.pos).normalize();
   const hud = {
-    clock: Math.max(0, Math.round(TUNE.timeLimit - w.time)), ours_active: countActive(w, side), enemies_active: countActive(w, 1 - side),
+    clock: Math.max(0, Math.round(w.timeLimit - w.time)), ours_active: countActive(w, side), enemies_active: countActive(w, 1 - side),
     gate_rule: { corners_lit: g.corners.filter(Boolean).length, armed: g.armed }, enemy_gate_is_down: down.dot(toGate) > 0.85,
     toons: army.toons.map((m, t) => ({ toon: t + 1, active: m.filter(isActive).length, order: army.orders ? ORDER_NAMES[army.orders[t].kind] : null })),
   };
@@ -163,7 +163,7 @@ export function narrate(w, pilotId, events) {
       case 'takeover': if (e.pilot === pilotId) lines.push(`You are now ${label(w.soldiers[e.to])}`); break;
       case 'cut': if (w.soldiers[e.by] === me) lines.push(`Your ${e.claw ? 'claws' : 'blade'} cut ${who(e.id)} in the ${e.part}${e.froze ? '' : ': absorbed'}`); else if (w.soldiers[e.id] === me) lines.push(`${who(e.by)} cut you: ${e.part}${e.froze ? ' frozen' : ' (absorbed)'}`); break;
       case 'slash': if (w.soldiers[e.id] === me && e.hit < 0) lines.push('Your cut met nothing: nobody within 2.5 m in front of you'); break;
-      case 'throw': if (w.soldiers[e.id] === me) lines.push('You threw your blade. It is gone for good.'); break;
+      case 'throw': if (w.soldiers[e.id] === me) lines.push('You threw your blade. Anyone with no blade can pick it up by touching it, you included.'); break;
       case 'bladehit': if (w.soldiers[e.by] === me) lines.push(`Your thrown blade hit ${who(e.id)} in the ${e.part}${e.froze ? '' : ': absorbed'}`); else if (w.soldiers[e.id] === me) lines.push(`A thrown blade hit you: ${e.part}`); break;
       case 'respawn': if (w.soldiers[e.id] === me) lines.push('You thawed back in at your gate'); break;
       case 'revive': if (w.soldiers[e.id] === me) lines.push(`${who(e.by)} thawed you`); else if (w.soldiers[e.by] === me) lines.push(`You thawed ${who(e.id)}`); break;
@@ -181,7 +181,7 @@ export function narrate(w, pilotId, events) {
 // soldier that is not frozen: the tactical map is a sensor the suits have, not a guess
 export function asciiMap(w, pilotId, size = 31) {
   bind(w); const p = w.pilots[pilotId], side = p.side, flip = side === 1 ? -1 : 1, grid = Array.from({ length: size }, () => Array(size).fill('·'));
-  const half = w.map === 'sphere' ? SPHERE_R : H; // the sphere bulges past its gates at the waist
+  const half = w.round ? SPHERE_R : H; // the sphere bulges past its gates at the waist
   const cell = (x, z) => [Math.max(0, Math.min(size - 1, Math.floor((x * flip + half) / (half * 2) * size))), Math.max(0, Math.min(size - 1, Math.floor((z * flip + half) / (half * 2) * size)))];
   for (const st of w.stars) for (let x = st.min.x; x <= st.max.x; x += 2) for (let z = st.min.z; z <= st.max.z; z += 2) { const [i, j] = cell(x, z); grid[j][i] = '#'; }
   for (const m of w.soldiers) { if (m.full || m === p.soldier) continue; const [i, j] = cell(m.pos.x, m.pos.z); grid[j][i] = m.army.side === side ? 'o' : 'x'; }

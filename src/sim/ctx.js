@@ -1,8 +1,10 @@
 // The world currently being stepped. Every public sim entry point binds its world first, so the
 // internals can read W.* instead of threading a parameter through every helper. Single-threaded,
 // so a server can host many rooms by stepping them one after another.
+import { setRoomSize } from './constants.js';
+
 export let W = null;
-export function bind(w) { W = w; return w; }
+export function bind(w) { W = w; setRoomSize(w.map); return w; }
 
 // all randomness inside the sim comes from the world's seeded stream (never Math.random), so a
 // world replays bit-for-bit from its seed plus its command log

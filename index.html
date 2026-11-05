@@ -61,6 +61,7 @@
   </div>
   <div id="bottom">
     <div id="prompt" hidden><div class="t" id="promptT"></div><div class="s" id="promptS"></div></div>
+    <div id="hint" hidden></div>
     <div id="feed"></div>
   </div>
   <div id="suit" class="hud-box">
@@ -85,6 +86,7 @@
     <button data-order="hold"><kbd>X</kbd>Hold that star</button>
     <button data-order="gate"><kbd>G</kbd>Rush the gate</button>
     <button data-order="spread"><kbd>B</kbd>Spread out</button>
+    <button data-order="lock"><kbd>L</kbd>Lock on me</button>
   </div>
 </div>
 
@@ -120,12 +122,14 @@
         <div class="actions">
           <button class="btn" id="startBtn">Enter the room</button>
           <button class="btn arena" id="arenaBtn">Arena</button>
-          <button class="btn ghost" id="trainBtn">Training</button>
+          <button class="btn ghost" id="trainBtn">Tutorial</button>
+          <button class="btn ghost" id="practiceBtn">Practice</button>
+          <button class="btn ghost" id="helpBtn">Help</button>
           <button class="btn ghost" id="mpBtn">Multiplayer</button>
           <button class="btn ghost" id="settingsBtn">Settings</button>
         </div>
         <div class="chips" id="battleChips" role="group" aria-label="Choose drill" style="margin-top:12px"></div>
-        <div class="setting" style="margin-top:12px"><label>Room</label><div class="seg mapseg" id="mapPick"><button data-v="steel">Steel Cube</button><button data-v="sphere">The Sphere</button></div></div>
+        <div class="match" id="mapPick" style="margin-top:12px"></div>
         <div class="small-note" id="diffNote"></div>
       </div>
       <div>
@@ -136,27 +140,37 @@
           <li><span>Look</span><span>drag anywhere, or drag on Fire</span></li>
           <li><span>Fire · hold to keep firing</span><span>Fire</span></li>
           <li><span>Push off where you look (hold to charge)</span><span>Push</span></li>
-          <li><span>Ice blade: tap cuts, hold throws (once)</span><span>Blade</span></li>
+          <li><span>Blade: tap draws and cuts, hold throws</span><span>Blade</span></li>
           <li><span>Crawl along a surface · trim in the air</span><span>left stick</span></li>
           <li><span>Hold on · carry a frozen body · thaw a teammate</span><span>Grab</span></li>
           <li><span>Frozen: jump into a toonmate</span><span>Fire</span></li>
         </ul>
         <ul class="controls desk-only" style="grid-template-columns:1fr">
           <li><span>Look · Fire</span><span><kbd>Mouse</kbd> <kbd>LMB</kbd></span></li>
-          <li><span>Push off where you look (hold to charge)</span><span><kbd>Space</kbd></span></li>
+          <li><span>Push off where you look (hold to charge) · in the air: kick</span><span><kbd>Space</kbd></span></li>
           <li><span>Crawl along a surface · trim in the air</span><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></li>
           <li><span>Hold on · Tuck · Freeze own legs</span><span><kbd>Shift</kbd> <kbd>C</kbd> <kbd>F</kbd></span></li>
-          <li><span>Ice blade: cut · hold to throw (once)</span><span><kbd>RMB</kbd> <kbd>V</kbd> <kbd>T</kbd></span></li>
-          <li><span>Carry a frozen body · push off it</span><span><kbd>Shift</kbd> near it, <kbd>Space</kbd></span></li>
+          <li><span>Blade: cut (draws it) · swap to gun · throw</span><span><kbd>RMB</kbd> <kbd>V</kbd> <kbd>T</kbd></span></li>
+          <li><span>Swing past a star · hold a body · throw it</span><span><kbd>Shift</kbd> near it, <kbd>Space</kbd></span></li>
           <li><span>Set down · Roll (hold)</span><span><kbd>R</kbd> <kbd>Q</kbd><kbd>E</kbd></span></li>
-          <li><span>Toons · Orders</span><span><kbd>1</kbd>–<kbd>6</kbd> <kbd>Z</kbd><kbd>X</kbd><kbd>G</kbd><kbd>B</kbd></span></li>
+          <li><span>Toons · Orders</span><span><kbd>1</kbd>–<kbd>6</kbd> <kbd>Z</kbd><kbd>X</kbd><kbd>G</kbd><kbd>B</kbd><kbd>L</kbd></span></li>
           <li><span>Frozen: jump into a toonmate</span><span><kbd>Space</kbd></span></li>
-          <li><span>Pause · Sound · Map</span><span><kbd>Esc</kbd> <kbd>M</kbd> <kbd>Tab</kbd></span></li>
+          <li><span>Help · Pause · Sound · Map</span><span><kbd>H</kbd> <kbd>Esc</kbd> <kbd>M</kbd> <kbd>Tab</kbd></span></li>
           <li><span>Gamepad</span><span>sticks, RT fire, A push, LB grab</span></li>
         </ul>
       </div>
     </div>
     <p class="hint" style="margin-top:12px">Sound starts on click. The mouse locks to the room when you click it; press Esc to release. Phones get touch controls, gamepads are read automatically.</p>
+  </div>
+</div>
+
+<div id="help" class="overlay" hidden>
+  <div class="plate wide">
+    <div class="eyebrow">Quick help</div>
+    <h2>How to move</h2>
+    <ul id="helpFlow" class="flow"></ul>
+    <div id="helpKeys"></div>
+    <div class="actions"><button class="btn" id="helpClose">Back</button></div>
   </div>
 </div>
 
@@ -167,6 +181,7 @@
     <div class="modes" id="modeCards" role="radiogroup" aria-label="Arena mode"></div>
     <p id="arenaText"></p>
     <p class="dim" id="arenaTip"></p>
+    <div class="match"></div>
     <div class="setting"><label>Your side</label><div class="seg" id="arenaSide"><button data-v="0" aria-pressed="true">Kestrel</button><button data-v="1" aria-pressed="false">Condor</button></div></div>
     <p class="small-note" id="arenaNote"></p>
     <div class="actions"><button class="btn" id="arenaLaunch">Through the gate</button><button class="btn ghost" id="arenaBack">Back</button></div>
@@ -180,6 +195,7 @@
     <p id="briefEnemy"></p>
     <p id="briefText"></p>
     <p class="dim" id="briefTip"></p>
+    <div class="match"></div>
     <div class="actions"><button class="btn" id="launchBtn">Through the gate</button><button class="btn ghost" id="briefBack">Back</button></div>
   </div>
 </div>
@@ -196,9 +212,11 @@
     <div class="setting"><label>Camera motion (kick, shake)</label><div class="seg" id="sMotion"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
     <div class="setting"><label>Catch surfaces you arrive at<span class="val" style="min-width:0;display:block;text-align:left">Off: hold Shift to catch, fast arrivals ricochet</span></label><div class="seg" id="sAutoCatch"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
     <div class="setting"><label>Suit trim<span class="val" style="min-width:0;display:block;text-align:left">In the air WASD steers a little. Off: a flight is a straight line, by the book</span></label><div class="seg" id="sTrim"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
+    <div class="setting"><label>Hints on screen<span class="val" style="min-width:0;display:block;text-align:left">What you can do right now, in your own keys</span></label><div class="seg" id="sHints"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
     <div class="setting"><label>Landing preview (push and drift)</label><div class="seg" id="sPreview"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
     <div class="setting"><label for="sMusic">Music <span class="val" id="sMusicV">70</span></label><input type="range" id="sMusic" min="0" max="100" step="5" value="70"></div>
     <div class="setting"><label for="sSfx">Effects <span class="val" id="sSfxV">80</span></label><input type="range" id="sSfx" min="0" max="100" step="5" value="80"></div>
+    <details class="keys"><summary>Keys</summary><div id="keymap"></div><div class="actions"><button class="btn ghost" id="keysReset">Default keys</button></div></details>
     <p class="small-note">Settings and standings are kept in this browser only.</p>
     <div class="actions"><button class="btn" id="settingsClose">Done</button><button class="btn ghost" id="resetStandings">Clear standings</button></div>
   </div>
@@ -209,7 +227,7 @@
     <div class="eyebrow">Paused</div>
     <h2>Hold position</h2>
     <p class="dim" id="pauseLine">Your body keeps drifting. The battle does not.</p>
-    <div class="actions"><button class="btn" id="resumeBtn">Resume</button><button class="btn ghost" id="pauseSettings">Settings</button><button class="btn ghost" id="quitBtn">Leave the room</button></div>
+    <div class="actions"><button class="btn" id="resumeBtn">Resume</button><button class="btn ghost" id="pauseSettings">Settings</button><button class="btn ghost" id="quitBtn">Leave the room</button><button class="btn ghost" id="pauseHelp">Help</button></div>
   </div>
 </div>
 
@@ -229,7 +247,7 @@
           <h3>New room</h3>
           <div class="setting"><label>Battle</label><div class="seg wrap" id="mpBattle"><button data-v="versus" aria-pressed="true">Versus</button><button data-v="duel">Duel</button><button data-v="tdm">Team DM</button><button data-v="ctf">Flag</button><button data-v="survival">Dead Orbit</button><button data-v="0">Co-op 1</button><button data-v="1">Co-op 2</button><button data-v="2">Co-op 3</button></div></div>
           <div class="setting"><label>Difficulty (co-op)</label><div class="seg" id="mpDiff"><button data-v="0">Launchie</button><button data-v="1" aria-pressed="true">Soldier</button><button data-v="2">Commander</button></div></div>
-          <div class="setting"><label>Room</label><div class="seg mapseg" id="mpMap"><button data-v="steel">Steel Cube</button><button data-v="sphere">The Sphere</button></div></div>
+          <div class="match"></div>
           <div class="actions"><button class="btn" id="mpCreate">Create room</button></div>
           <h3 style="margin-top:18px">Join by code</h3>
           <div class="actions" style="margin-top:6px"><input class="field code" id="mpCode" maxlength="4" placeholder="ABCD" autocomplete="off" spellcheck="false" aria-label="Room code"><button class="btn ghost" id="mpJoin">Join</button></div>
