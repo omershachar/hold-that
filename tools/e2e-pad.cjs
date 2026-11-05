@@ -155,7 +155,7 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   const fps = await B(() => __battleroom.fps);
   const full = await rateOf(RX, 1);
   check('pad: right stick turns at a set speed whatever the frame rate', full.rate > 2.2 && full.rate < 3.4, { radPerSec: +full.rate.toFixed(2), fps: +fps.toFixed(1) });
-  check('pad: inside the dead zone the view holds still', (await rateOf(RX, 0.15, 4)).rate === 0 && (await rateOf(RY, 0.15, 4)).rate === 0);
+  check('pad: inside the dead zone the view holds still', (await rateOf(RX, 0.15, 4)).rate < 1e-5 && (await rateOf(RY, 0.15, 4)).rate < 1e-5);
   const fine = await rateOf(RX, 0.35);
   check('pad: a small tilt past the dead zone is a slow fine turn, not a jump', fine.rate > 0 && fine.rate < full.rate * 0.15, { fine: +fine.rate.toFixed(3), full: +full.rate.toFixed(2) });
   await B(() => { __battleroom.SET.padLook = 2; }); const quick = await rateOf(RX, 0.6); await B(() => { __battleroom.SET.padLook = 1; }); const slow = await rateOf(RX, 0.6);

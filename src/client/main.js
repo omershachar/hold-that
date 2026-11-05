@@ -11,7 +11,7 @@ import {
   nearestSurface, overGate, rayAABB, rayEnv, sweepEnv, pushDir, zoneOf, isActive, bind, enemyGateZ, battleDef, isArena, cutTarget, los,
   LOADOUTS, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, L, R, EYE, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEFAULT_MAP, TRIM, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, CRAWL, TUNE, BLADE, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime,
 } from '../sim/index.js';
-import { SET, store, saveSettings } from './settings.js';
+import { SET, store, saveSettings, resetSettings } from './settings.js';
 import { ACTIONS, KEY, actionOf, rebind, resetKeys, held, keyName, kbd, kbdMove, padName, input } from './keys.js';
 import { dlog, enableDiagnostics } from './diag.js';
 import { NetClient, probeServer } from './net.js';
@@ -1101,24 +1101,37 @@ $('arenaBack').addEventListener('click', () => { Audio.click(); state.mode = 'ti
 $('arenaLaunch').addEventListener('click', () => { Audio.init(); Audio.click(); startBattle(state.arenaMode, { side: state.side }); lockMouse(); });
 
 let settingsReturn = 'title';
-function openSettings(from) { settingsReturn = from; state.mode = 'settings'; bindingAction = null; renderKeymap(); syncSettingsUI(); showOnly('settings'); }
-function closeSettings() { saveSettings(); Audio.applyVolumes(); renderChips(); if (settingsReturn === 'pause') { state.mode = 'pause'; showOnly('pause'); } else { state.mode = 'title'; showOnly('title'); } }
+function openSettings(from) { settingsReturn = from; state.mode = 'settings'; bindingAction = null; disarmReset(); renderKeymap(); syncSettingsUI(); showOnly('settings'); }
+function closeSettings() { disarmReset(); saveSettings(); Audio.applyVolumes(); renderChips(); if (settingsReturn === 'pause') { state.mode = 'pause'; showOnly('pause'); } else { state.mode = 'title'; showOnly('title'); } }
 function syncSettingsUI() {
   $('sSens').value = SET.sens; $('sSensV').textContent = SET.sens.toFixed(1); $('sPadLook').value = SET.padLook; $('sPadLookV').textContent = SET.padLook.toFixed(1); $('sFov').value = SET.fov; $('sFovV').textContent = SET.fov; $('sMusic').value = SET.music; $('sMusicV').textContent = SET.music; $('sSfx').value = SET.sfx; $('sSfxV').textContent = SET.sfx;
   for (const [id, key] of SEGS) for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.v === SET[key]));
   $('qualityNote').textContent = `Now rendering ${QUALITY[GFX.level].name} at ${QUALITY[GFX.level].scale.toFixed(2)}x scale${GFX.auto ? ' (auto)' : ''}.`;
 }
+function applyChosenQuality() { GFX.auto = SET.quality < 0; GFX.lowStreak = 0; applyQuality(SET.quality < 0 ? AUTO_START : SET.quality, 'settings'); }
 const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sPreview', 'preview'], ['sAutoCatch', 'autoCatch'], ['sTrim', 'trim'], ['sHints', 'hints'], ['sMusicOn', 'musicOn']];
 $('sSens').addEventListener('input', e => { SET.sens = +e.target.value; $('sSensV').textContent = SET.sens.toFixed(1); });
 $('sPadLook').addEventListener('input', e => { SET.padLook = +e.target.value; $('sPadLookV').textContent = SET.padLook.toFixed(1); });
 $('sFov').addEventListener('input', e => { SET.fov = +e.target.value; $('sFovV').textContent = SET.fov; camera.fov = SET.fov; camera.updateProjectionMatrix(); });
 $('sMusic').addEventListener('input', e => { SET.music = +e.target.value; $('sMusicV').textContent = SET.music; Audio.applyVolumes(); });
 $('sSfx').addEventListener('input', e => { SET.sfx = +e.target.value; $('sSfxV').textContent = SET.sfx; Audio.applyVolumes(); Audio.click(); });
-for (const [id, key] of SEGS) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SET[key] = +b.dataset.v; if (key === 'musicOn') Audio.applyVolumes(); if (key === 'quality') { GFX.auto = SET.quality < 0; GFX.lowStreak = 0; applyQuality(SET.quality < 0 ? AUTO_START : SET.quality, 'settings'); } syncSettingsUI(); Audio.click(); });
+for (const [id, key] of SEGS) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SET[key] = +b.dataset.v; if (key === 'musicOn') Audio.applyVolumes(); if (key === 'quality') applyChosenQuality(); syncSettingsUI(); Audio.click(); });
 $('settingsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openSettings('title'); });
 $('pauseSettings').addEventListener('click', () => { Audio.click(); openSettings('pause'); });
 $('settingsClose').addEventListener('click', () => { Audio.click(); closeSettings(); });
 $('resetStandings').addEventListener('click', () => { store.set('standings', {}); store.set('unlocked', 1); state.unlocked = 1; renderStandings(); renderChips(); Audio.click(); });
+/* Reset to defaults: two clicks rather than a browser dialog, which would block input. Everything it changes takes effect here, not at the next reload */
+let resetTimer = 0;
+function disarmReset() { clearTimeout(resetTimer); resetTimer = 0; const b = $('resetSettings'); b.textContent = 'Reset to defaults'; b.classList.remove('armed'); }
+function resetToDefaults() {
+  const wasMap = chosenMap(); resetSettings(); resetKeys(); bindingAction = null;
+  if (Audio.muted) toggleMute();
+  Audio.applyVolumes(); applyChosenQuality(); camera.fov = SET.fov; camera.updateProjectionMatrix();
+  // the room behind the title menu follows the setting; a battle under the pause menu keeps its room
+  if (chosenMap() !== wasMap && settingsReturn === 'title') { startBattle(0, { attract: true }); state.mode = 'settings'; }
+  renderKeymap(); renderOrderKeys(); renderMatch(); renderChips(); syncSettingsUI();
+}
+$('resetSettings').addEventListener('click', e => { Audio.click(); if (!resetTimer) { e.target.textContent = 'Click again to reset'; e.target.classList.add('armed'); resetTimer = setTimeout(disarmReset, 4000); return; } disarmReset(); resetToDefaults(); });
 $('introcard').addEventListener('click', skipIntro);
 /* the match, set up from any menu: every .match block is the same controls on the same settings. A room picked on the title
    screen stands up behind the menu at once. Classic is guns only and no trim: a flight is a straight line, and nothing but a surface changes it */
@@ -1283,5 +1296,5 @@ window.__battleroom = {
   step(n = 1) { for (let i = 0; i < n; i++) simStep(); },
   setManual(v) { manual = !!v; },
   freecam(p, t) { freecam = p ? { p: V3(...p), t: V3(...t) } : null; },
-  camera, renderer, composer, Music, stateHash: () => stateHash(world), get lastShot() { return lastShot; },
+  camera, renderer, composer, Music, Audio, stateHash: () => stateHash(world), get lastShot() { return lastShot; },
 };

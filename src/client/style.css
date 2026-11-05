@@ -47,6 +47,8 @@ body.padmode .overlay :focus{outline:3px solid var(--freeze);outline-offset:3px}
 .controls li span:last-child{color:var(--dim);text-align:right;white-space:nowrap}
 kbd{font-family:var(--mono);font-size:11px;background:#0d1012;border:1px solid var(--line);border-bottom-width:2px;border-radius:3px;padding:1px 6px;color:var(--text);white-space:nowrap}
 .actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:18px}
+#resetSettings{max-width:100%;white-space:normal}
+#resetSettings.armed{border-color:var(--gold);color:var(--gold)}
 .btn{font-family:var(--display);font-weight:700;text-transform:uppercase;letter-spacing:.1em;font-size:20px;padding:10px 22px;background:var(--ours);color:#06121b;border:1px solid #7fc2ee;box-shadow:inset 0 1px 0 rgba(255,255,255,.3);transition:transform .08s,background .15s}
 .btn:hover{background:#6ab2e6}.btn:active{transform:translateY(1px)}
 .btn.ghost{background:transparent;color:var(--text);border-color:var(--line)}
@@ -375,3 +377,5 @@ body.touch .desk-only{display:none!important}
 .keys{margin-top:10px}.keys summary{cursor:pointer;font-weight:600;padding:6px 0}
 .keybtn{min-width:96px;padding:5px 10px;background:rgba(28,33,38,.85);border:1px solid var(--line);color:var(--text);cursor:pointer;font:inherit}
 .keybtn.listening{border-color:var(--ours);color:var(--ours)}
+/* the narrowest phones: a setting's control goes under its label, and a long row of choices wraps */
+@media (max-width:420px){.setting{grid-template-columns:minmax(0,1fr)}.setting .seg{flex-wrap:wrap;max-width:100%}.setting input[type=range]{width:100%}}

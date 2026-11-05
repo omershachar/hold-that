@@ -1,5 +1,5 @@
-// All sound is synthesized with WebAudio: effects, a steel-room reverb, ventilation hum, and the band in score.js.
-import { clamp, mulberry } from '../sim/constants.js';
+// All sound is synthesized with WebAudio: effects, a steel-room reverb, ventilation hum, and the music in score.js.
+import { clamp } from '../sim/constants.js';
 import { SET } from './settings.js';
 import { createScore, renderScore } from './score.js';
 
@@ -86,22 +86,26 @@ export const Audio = (() => {
     for (const f of [73.4, 110, 110.8]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(300, t); lp.frequency.linearRampToValueAtTime(1100, t + 0.5);
       const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.09, t + 0.25); g.gain.setValueAtTime(0.09, t + 1.1); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.8);
       o.connect(lp); lp.connect(g); g.connect(p); o.start(t); o.stop(t + 1.9); } }
-  function toggleMute() { muted = !muted; if (master) master.gain.value = muted ? 0 : 0.8; return muted; }
-  function applyVolumes() { if (sfxBus) sfxBus.gain.value = SET.sfx / 100; if (musicBus) musicBus.gain.value = musicLevel(); }
+  // a volume change glides for a moment and lands exactly on the value: writing the gain directly clicks
+  function glide(p, v) { const t = ctx.currentTime; p.cancelScheduledValues(t); p.setValueAtTime(p.value, t); p.linearRampToValueAtTime(v, t + 0.05); }
+  function toggleMute() { muted = !muted; if (master) glide(master.gain, muted ? 0 : 0.8); return muted; }
+  function applyVolumes() { if (sfxBus) glide(sfxBus.gain, SET.sfx / 100); if (musicBus) glide(musicBus.gain, musicLevel()); }
+  // what is coming out of a bus right now, for the browser checks
+  const probes = new Map();
+  function levelOf(bus) { if (!ctx) return 0; if (!probes.has(bus)) { const a = ctx.createAnalyser(); a.fftSize = 2048; bus.connect(a); probes.set(bus, a); } const a = probes.get(bus), d = new Float32Array(a.fftSize); a.getFloatTimeDomainData(d); return Math.max(...d.map(Math.abs)); }
 
   /* the score lives in score.js; this keeps time for it, and stops asking for notes while the music is turned off */
   const Music = (() => {
-    let score = null, mode = 'off', tension = 0, probe = null;
-    function start() { if (score || !ctx) return; score = createScore(ctx, musicBus, noise); score.setMode(mode); score.setTension(tension); tick(); }
+    let score = null, mode = 'off', tension = 0;
+    function start() { if (score || !ctx) return; score = createScore(ctx, musicBus); score.setMode(mode); score.setTension(tension); tick(); }
     function tick() { if (!ctx) return; setTimeout(tick, 250); if (musicLevel() > 0) score.update(ctx.currentTime); else score.silence(ctx.currentTime); }
     return { start, setMode(m) { mode = m; if (score) score.setMode(m); }, setTension(v) { tension = clamp(v, 0, 1); if (score) score.setTension(tension); },
-      // the result of a battle: the band's bow, or the effects' fanfare if the band has been sent home
+      // the result of a battle: the music's own soft chord, or the effects' fanfare if the music is off
       sting(win) { if (score && musicLevel() > 0 && !muted) score.sting(win, ctx.currentTime); else fanfare(win); },
-      // what is coming out of the music bus right now, for the browser checks
-      level() { if (!ctx) return 0; if (!probe) { probe = ctx.createAnalyser(); probe.fftSize = 2048; musicBus.connect(probe); } const d = new Float32Array(probe.fftSize); probe.getFloatTimeDomainData(d); return Math.max(...d.map(Math.abs)); },
-      render(seconds, plan, seed = 7) { return renderScore(seconds, plan, mulberry(seed)); },
-      get mode() { return mode; }, get tension() { return tension; }, get voices() { return score ? score.voices : 0; } };
+      level() { return levelOf(musicBus); },
+      render(seconds, plan, opts) { return renderScore(seconds, plan, opts); },
+      get mode() { return mode; }, get tension() { return tension; }, get voices() { return score ? score.voices : 0; }, get skipped() { return score ? score.skipped : 0; }, get log() { return score ? score.log : []; } };
   })();
-  return { init, zap, freeze, thud, bump, crawlTick, click, chime, radio, fanfare, whoosh, slash, clink, shatter, growl, horn, toggleMute, applyVolumes, Music, get muted() { return muted; }, get ready() { return !!ctx; } };
+  return { init, zap, freeze, thud, bump, crawlTick, click, chime, radio, fanfare, whoosh, slash, clink, shatter, growl, horn, toggleMute, applyVolumes, Music, sfxLevel: () => levelOf(sfxBus), get muted() { return muted; }, get ready() { return !!ctx; } };
 })();
 export const Music = Audio.Music;

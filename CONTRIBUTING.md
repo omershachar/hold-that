@@ -54,7 +54,7 @@ CI runs all of it on every push. A tag `v*` builds installers for Windows, macOS
 
 ## Music
 
-`src/client/score.js` is the band: the tune, the chords and the arrangement as data, and every instrument as a few WebAudio nodes on the music bus (nothing of it goes through the effects' reverb, so the music slider at 0 is silence). `Music` in `audio.js` keeps time for it. `Music.render(seconds, plan)` plays it through the game's chain with an `OfflineAudioContext`, which is how the browser checks hear it.
+`src/client/score.js` is the music: the chords, the bell line and the pulse as data, `planBar` turning a bar of them into notes as a pure function (so `test/score.test.mjs` can check every pitch against its chord), and a few WebAudio nodes on the music bus (nothing of it goes through the effects' reverb, so the music slider at 0 is silence). It keeps time on the audio clock, two seconds ahead of it, and a bar that comes up late is skipped. `Music.render(seconds, plan, { stall })` plays it through the game's chain with an `OfflineAudioContext`, which is how the browser checks hear it.
 
 ## Weapons
 
