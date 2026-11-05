@@ -65,7 +65,7 @@ function startBattle(n, opts = {}) {
     else world = createWorld({ battle: n, diff: SET.diff, pilots: state.attract ? 0 : 1, ...matchSetup(), ...(n === 'train' && !opts.practice ? { arms: DEFAULT_ARMS } : {}) }); // the tutorial teaches the whole kit, whatever the menu has picked: it could not be finished without it
     myPilot = 0; if (net && !opts.attract) leaveOnline();
   }
-  clearFx(); setRoom(world.map, world.training ? V3(6, 12, 30) : null); setStars(world.stars); setVents(world.vents);
+  clearFx(); armyColors.clear(); setRoom(world.map, world.training ? V3(6, 12, 30) : null); setStars(world.stars); setVents(world.vents);
   const def = currentDef(), side = mySide(); setSide(side);
   const foes = world.armies.filter(a => a.side !== side);
   setGateColor(1 - side, foes[0] ? foes[0].color : 0xc8431f); setGateColor(side, ourArmy().color); kneeMat.color.copy(suitColor(ourArmy())); vmSleeveMat.color.copy(suitColor(ourArmy()));
@@ -109,7 +109,7 @@ function faceRoom() {
 function beginPlay() {
   state.mode = 'play'; state.intro = null; focusGame(); releaseTouch();
   dlog('play', { battle: state.battle, training: state.training, diff: SET.diff, pointerLock: !!document.pointerLockElement, dragLook: P.dragLook });
-  $('introcard').hidden = true; $('hud').classList.remove('dim'); $('cross').hidden = false; $('gatemark').hidden = state.training || (!!world.arena && world.arena !== 'ctf');
+  $('introcard').hidden = true; $('hud').classList.remove('dim'); $('cross').hidden = false; $('charge').hidden = false; $('gatemark').hidden = state.training || (!!world.arena && world.arena !== 'ctf');
   if (isTouch) { $('touch').hidden = false; turnHint(); } else $('lockhint').hidden = !!document.pointerLockElement || P.dragLook || input.pad;
   Audio.thud(0.6, 0);
 }
@@ -130,7 +130,7 @@ function endBattle(how, byId) {
   if (world.arena && !state.online) saveArenaStanding(state.battle, state.score, result);
   Music.sting(result === 'win'); Music.setMode(result === 'win' ? 'title' : 'off');
   state.mode = 'outro'; state.outro = { t: 0, dur: 2.2, focus: (who || mySoldier()).pos.clone() };
-  $('hud').classList.add('dim');
+  $('hud').classList.add('dim'); $('charge').classList.remove('on');
   for (const id of ['cross', 'gatemark', 'enemymark', 'touch', 'lockhint', 'prompt', 'target', 'eta', 'charge', 'turnhint']) $(id).hidden = true;
   showPreview(null);
 }
@@ -525,7 +525,7 @@ function handleEvents() {
       case 'shatter': { const at = V3().fromArray(e.at); emit(at, V3(), new THREE.Color(0.9, 1.9, 0.5), 0.5, 0.9, 40, 4); frostBurst(at, 30); sfx(Audio.shatter, at, 1); break; }
       case 'crack': { const at = V3().fromArray(e.at); emit(at, V3(), new THREE.Color(2, 1.6, 0.6), 0.3, 0.4, 16, 3); sfx(Audio.clink, at, 0.8); if (world.soldiers[e.by] === mine) hitLabel('Armor cracked', false, true); break; }
       case 'seat': if (live && state.online && e.pilot !== myPilot) { renderToons(); } break;
-      case 'end': if (state.mode === 'play') endBattle(e.how, e.by); break;
+      case 'end': if (state.online) { closeBattleMenus(); skipIntro(); } if (state.mode === 'play') endBattle(e.how, e.by); break;
     }
   }
 }
@@ -1032,7 +1032,7 @@ function frame(now) {
     const alpha = clamp(acc / STEP, 0, 1);
     for (const m of world.soldiers) { if (!m.ppos || m.ppos.distanceToSquared(m.pos) > 9) { m.rpos = null; continue; } (m.rpos || (m.rpos = V3())).lerpVectors(m.ppos, m.pos, alpha); }
   }
-  if (state.attract && (world.result || world.time > 400)) startBattle(0, { attract: true });
+  if (state.attract && (world.result || world.time > 400)) { const m = state.mode; startBattle(0, { attract: true }); state.mode = m; } // it runs behind every menu: the screen stays what it was
   const s = mySoldier();
   bind(world); // the hands find the surfaces they hold with the sim's own geometry queries
   renderSoldiers(world, state.mode === 'play' || state.mode === 'intro' ? s : null, state.attract ? null : mySide(), P.selected, dt);
@@ -1064,6 +1064,8 @@ function togglePause(force) {
   showOnly(state.paused ? 'pause' : null);
   if (!state.paused && !isTouch && !P.dragLook && !document.pointerLockElement && !input.pad) $('lockhint').hidden = false;
 }
+// an online battle does not wait for the player: back out of whatever is open over it, as Esc would
+function closeBattleMenus() { if (state.mode === 'settings') { bindingAction = null; closeSettings(); } if (state.mode === 'help') closeHelp(); if (state.mode === 'pause') togglePause(false); }
 function toggleMute() { const m = Audio.toggleMute(); $('mute').textContent = m ? 'Sound off' : 'Sound on'; }
 $('mute').addEventListener('click', toggleMute);
 let chosen = 0;
@@ -1088,6 +1090,7 @@ function toTitle() {
   for (const id of ['hud', 'cross', 'gatemark', 'enemymark', 'touch', 'lockhint', 'frozenbanner', 'introcard', 'prompt', 'target', 'eta', 'wavebanner']) $(id).hidden = true;
   renderChips(); renderStandings(); showOnly('title'); startBattle(0, { attract: true }); state.mode = 'title'; Music.setMode('title');
 }
+$('title').addEventListener('click', () => { $('titleNote').hidden = true; });
 $('startBtn').addEventListener('click', () => { Audio.init(); Audio.click(); showBrief(chosen); });
 $('trainBtn').addEventListener('click', () => { Audio.init(); Audio.click(); startBattle('train'); lockMouse(); });
 $('practiceBtn').addEventListener('click', () => { Audio.init(); Audio.click(); startBattle('train', { practice: true }); lockMouse(); });
@@ -1282,19 +1285,23 @@ function onNetStart(m) {
 }
 function onNetEnd(m) {
   // the mirror never counted our shots: the server's totals replace them for the end screen
-  if (m.stats && me()) { me().stats = m.stats; if (state.result) state.score = computeScore(state.result.result, state.result.how); }
+  if (m.stats && me()) { me().stats = m.stats; if (state.result) state.score = (world.arena ? arenaScore : computeScore)(state.result.result, state.result.how); }
 }
 function onNetClosed() {
-  const was = state.online; net = null;
-  if (was && (state.mode === 'play' || state.mode === 'pause')) { toTitle(); log('Lost the connection to the room.', 'enemy'); }
+  // a connection already let go of (Disconnect, perhaps a new one since) closes late and has nothing to say
+  if (!net || net.ws) return;
+  const was = state.online; net = null; connecting = null;
+  if (was && state.mode !== 'end' && state.mode !== 'outro') { closeBattleMenus(); toTitle(); try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { } $('titleNote').textContent = 'Lost the connection to the room.'; $('titleNote').hidden = false; }
   else if (state.mode === 'mp') { mpView('mpConnect'); mpStatus('Disconnected from the server.', true); }
 }
+// one attempt at a time: a double click must not leave a second socket open, holding a client slot
+let connecting = null; const connectOnce = () => connecting ||= mpConnect().finally(() => { connecting = null; });
 function leaveOnline() { const n = net; net = null; state.online = false; if (n) n.close(); }
 function backToLobby() { state.online = false; startBattle(0, { attract: true }); state.mode = 'mp'; if (net && net.ws) { net.world = null; net.room = null; showOnly('mp'); showLobby(); } else openMp(); for (const id of ['hud', 'frozenbanner']) $(id).hidden = true; }
 $('mpBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openMp(); });
-$('mpConnectBtn').addEventListener('click', () => { Audio.click(); mpConnect(); });
-$('mpServer').addEventListener('keydown', e => { if (e.key === 'Enter') mpConnect(); });
-$('mpName').addEventListener('keydown', e => { if (e.key === 'Enter') mpConnect(); });
+$('mpConnectBtn').addEventListener('click', () => { Audio.click(); connectOnce(); });
+$('mpServer').addEventListener('keydown', e => { if (e.key === 'Enter') connectOnce(); });
+$('mpName').addEventListener('keydown', e => { if (e.key === 'Enter') connectOnce(); });
 $('mpBack').addEventListener('click', () => { Audio.click(); toTitle(); });
 $('mpDisconnect').addEventListener('click', () => { Audio.click(); leaveOnline(); mpView('mpConnect'); mpStatus(''); });
 for (const [id, key] of [['mpBattle', 'battle'], ['mpDiff', 'diff']]) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; MP[key] = key === 'battle' && !/^\d$/.test(b.dataset.v) ? b.dataset.v : +b.dataset.v; for (const x of $(id).querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b)); Audio.click(); });
@@ -1323,5 +1330,5 @@ window.__battleroom = {
   step(n = 1) { for (let i = 0; i < n; i++) simStep(); },
   setManual(v) { manual = !!v; },
   freecam(p, t) { freecam = p ? { p: V3(...p), t: V3(...t) } : null; },
-  camera, renderer, composer, Music, Audio, stateHash: () => stateHash(world), get lastShot() { return lastShot; },
+  camera, renderer, composer, beams, Music, Audio, stateHash: () => stateHash(world), get lastShot() { return lastShot; },
 };

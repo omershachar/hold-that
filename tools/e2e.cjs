@@ -594,6 +594,7 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
   /* ---------- the gamepad, stubbed: tools/e2e-pad.cjs ---------- */
   await require('./e2e-pad.cjs').padChecks({ browser, url: URL_, check, watch });
   await require('./e2e-touch.cjs').touchChecks({ browser, url: URL_, check, watch });
+  await require('./e2e-flow.cjs').flowChecks({ browser, check, watch });
 
   check('no console errors, page errors or failed requests across all of it', errors.length === 0, errors.slice(0, 5));
   await browser.close();

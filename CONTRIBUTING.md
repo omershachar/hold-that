@@ -15,7 +15,7 @@ desktop/      the Electron shell and installer config
 public/       icons and the web manifest (copied into dist/ as is). src/client/sw.js is the service worker; the build
               writes the file list into it, so the browser version works offline after one visit
 test/         node --test: sim rules, the room server over real sockets, the MCP server over the protocol
-tools/        e2e.cjs (browser checks), e2e-pad.cjs (the gamepad, on a stubbed pad; e2e.cjs runs it), e2e-touch.cjs (touch input, by real CDP touches; e2e.cjs runs it), desktop-check.cjs, sim.mjs (balance), icons.cjs, mcp-call.mjs
+tools/        e2e.cjs (browser checks), e2e-pad.cjs (the gamepad, on a stubbed pad; e2e.cjs runs it), e2e-touch.cjs (touch input, by real CDP touches; e2e.cjs runs it), e2e-flow.cjs (endings, lost connections, the lobby, on a server of its own; e2e.cjs runs it), desktop-check.cjs, sim.mjs (balance), icons.cjs, mcp-call.mjs
 ```
 
 ```
