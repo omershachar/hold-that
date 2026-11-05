@@ -55,7 +55,7 @@ export function sanitizeCommand(raw) {
   if (raw.push && typeof raw.push === 'object') c.push = { dir: unitVec(raw.push.dir, c.aim), power: Math.max(0, Math.min(1, num(raw.push.power))), kick: !!raw.push.kick };
   c.freezeLegs = !!raw.freezeLegs; c.takeover = !!raw.takeover; c.slash = !!raw.slash; c.throw = !!raw.throw; c.swap = !!raw.swap;
   const o = raw.order;
-  if (o && typeof o === 'object' && ORDER_NAMES[o.kind] && (o.which === 'all' || (Number.isInteger(o.which) && o.which >= 0 && o.which < 5)))
+  if (o && typeof o === 'object' && typeof o.kind === 'string' && Object.hasOwn(ORDER_NAMES, o.kind) && (o.which === 'all' || (Number.isInteger(o.which) && o.which >= 0 && o.which < 5)))
     c.order = { which: o.which, kind: o.kind, star: Number.isInteger(o.star) ? o.star : -1 };
   return c;
 }

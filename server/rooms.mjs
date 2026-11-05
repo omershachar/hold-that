@@ -12,13 +12,13 @@ const EMPTY_ROOM_MS = 60_000, OVER_ROOM_MS = 120_000;
 const RATE = { burst: 240, perSec: 120 }; // messages per client: a token bucket
 
 const send = (ws, msg) => { if (ws.readyState === 1) ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg)); };
-const validBattle = b => b === 'versus' || Object.hasOwn(MODES, b) || (Number.isInteger(b) && b >= 0 && b < BATTLES.length);
+const validBattle = b => b === 'versus' || (typeof b === 'string' && Object.hasOwn(MODES, b)) || (Number.isInteger(b) && b >= 0 && b < BATTLES.length);
 // battles with two sides of people: versus and every arena mode (Dead Orbit: survivors and the Drift)
-const twoSided = b => b === 'versus' || Object.hasOwn(MODES, b);
+const twoSided = b => b === 'versus' || (typeof b === 'string' && Object.hasOwn(MODES, b));
 const sideLimit = b => b === 'duel' ? 1 : ROOM_SIDE_LIMIT;
 
-// sizes asked for by a client: two whole numbers, clamped, or none at all
-const cleanTeam = t => Array.isArray(t) && t.length === 2 && t.every(Number.isInteger) ? t.map(n => Math.max(1, Math.min(40, n))) : null;
+// sizes asked for by a client: two whole numbers, clamped, or none at all. A null is a side left on Auto
+const cleanTeam = t => Array.isArray(t) && t.length === 2 && t.every(n => n === null || Number.isInteger(n)) && t.some(n => n !== null) ? t.map(n => n === null ? null : Math.max(1, Math.min(40, n))) : null;
 
 export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = [], version = '0.0.0', log = () => { } } = {}) {
   const rooms = new Map(), clients = new Set();
@@ -94,6 +94,19 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
     for (const p of r.players) if (p.client.ws) send(p.client.ws, { t: 'end', result: r.world.result, outcome: outcome(r.world, p.side), stats: p.pilot != null ? r.world.pilots[p.pilot].stats : null });
     broadcast(r, roomMsg(r));
     log('room', { code: r.code, ev: 'end', how: r.world.result.how, winner: r.world.result.winner });
+  }
+
+  // a sim bug: the battle ends as a draw the way any battle ends, since a client leaves its battle on the end event in a
+  // snapshot. A world too broken to send gets the sockets closed, which a client treats as a lost connection
+  function crash(r, e) {
+    log('error', { where: 'room ' + r.code, msg: String(e && e.stack || e) });
+    broadcast(r, { t: 'error', msg: 'The room hit an error and closed.' });
+    r.state = 'over'; r.overAt = Date.now();
+    try {
+      r.world.result = { winner: -1, how: 'error', by: -1, time: r.world.time };
+      r.pending = [{ type: 'end', t: r.world.time, ...r.world.result }];
+      snapshot(r); end(r);
+    } catch { for (const p of r.players) if (p.client.ws) p.client.ws.close(1011); }
   }
 
   const handlers = {
@@ -173,7 +186,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
   const timer = setInterval(() => {
     const now = performance.now(), wall = Date.now();
     for (const r of rooms.values()) {
-      if (r.state === 'live') { try { tickRoom(r, now); } catch (e) { log('error', { where: 'room ' + r.code, msg: String(e && e.stack || e) }); r.state = 'over'; r.overAt = wall; broadcast(r, { t: 'error', msg: 'The room hit an error and closed.' }); } }
+      if (r.state === 'live') { try { tickRoom(r, now); } catch (e) { crash(r, e); } }
       const empty = r.emptySince && wall - r.emptySince > EMPTY_ROOM_MS, stale = r.state === 'over' && wall - r.overAt > OVER_ROOM_MS;
       if (empty || stale) rooms.delete(r.code);
     }
