@@ -29,7 +29,7 @@ export class LocalSession {
   // A decision takes effect a reaction time after the moment it was made, as it does for a person at the
   // controls: until then the body keeps doing what it was doing (the previous held input, no new actions)
   async act() {
-    const w = this.world, next = this.view.command(), held = { ...(this.last || next), push: null, fire: false, freezeLegs: false, takeover: false, order: null, slash: false, throw: false };
+    const w = this.world, next = this.view.command(), held = { ...(this.last || next), push: null, fire: false, freezeLegs: false, takeover: false, order: null, slash: false, throw: false, swap: false };
     const n = Math.round(this.reaction / STEP);
     for (let i = 0; i < n && !w.result; i++) { setCommand(w, this.pilotId, held); step(w); this.hear1(); }
     if (!w.result) { setCommand(w, this.pilotId, next); step(w); this.hear1(); }

@@ -24,7 +24,7 @@ export class AgentView {
   constructor() { this.bodyQ = new THREE.Quaternion(); this.pitch = 0; this.reset(); }
   reset() {
     this.move = [0, 0]; this.grab = false; this.tuck = false; this.autoCatch = true; this.fireHeld = false;
-    this.edges = { push: null, fire: false, freezeLegs: false, takeover: false, order: null, slash: false, throw: false };
+    this.edges = { push: null, fire: false, freezeLegs: false, takeover: false, order: null, slash: false, throw: false, swap: false };
   }
   // start a battle facing into the room from your own gate wall
   faceRoom(side) { this.bodyQ.identity(); if (side === 1) this.bodyQ.setFromAxisAngle(Y, Math.PI); this.pitch = 0; }
@@ -54,8 +54,8 @@ export class AgentView {
     c.q = this.bodyQ.toArray(); c.aim = this.aim(V3()).toArray();
     c.move = this.move.slice(); c.grab = this.grab; c.tuck = this.tuck; c.autoCatch = this.autoCatch;
     c.fire = this.fireHeld || this.edges.fire;
-    c.push = this.edges.push; c.freezeLegs = this.edges.freezeLegs; c.takeover = this.edges.takeover; c.order = this.edges.order; c.slash = this.edges.slash; c.throw = this.edges.throw;
-    this.edges = { push: null, fire: false, freezeLegs: false, takeover: false, order: null, slash: false, throw: false };
+    c.push = this.edges.push; c.freezeLegs = this.edges.freezeLegs; c.takeover = this.edges.takeover; c.order = this.edges.order; c.slash = this.edges.slash; c.throw = this.edges.throw; c.swap = this.edges.swap;
+    this.edges = { push: null, fire: false, freezeLegs: false, takeover: false, order: null, slash: false, throw: false, swap: false };
     return c;
   }
 }
