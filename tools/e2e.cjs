@@ -513,8 +513,8 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
     await ctx.setOffline(true); await pg.reload();
     const up = await pg.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 }).then(() => true, () => false);
     let played = null;
-    if (up) { await B(pg, () => { __battleroom.startBattle('train'); __battleroom.skipIntro(); }); await wait(1500); played = await B(pg, () => ({ mode: __battleroom.state.mode, time: +__battleroom.world.time.toFixed(2) })); }
-    check('offline: after one visit the game loads and plays with the network cut', cached && up && played && played.mode === 'play' && played.time > 0 && offErrors.length === 0, { cached, up, played, offErrors: offErrors.slice(0, 2) });
+    if (up) { await B(pg, () => { __battleroom.startBattle('train'); __battleroom.skipIntro(); }); await pg.waitForFunction(() => __battleroom.world.time >= 0.5, null, { polling: 100, timeout: 60000 }).catch(() => { }); played = await B(pg, () => ({ mode: __battleroom.state.mode, time: +__battleroom.world.time.toFixed(2) })); }
+    check('offline: after one visit the game loads and plays with the network cut', cached && up && played && played.mode === 'play' && played.time >= 0.5 && offErrors.length === 0, { cached, up, played, offErrors: offErrors.slice(0, 2) });
     await ctx.close();
   }
 
