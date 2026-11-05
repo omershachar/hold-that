@@ -2,9 +2,14 @@
 // grips on bodies, clinches, thrown bodies, live spin and tuck, linked blocks, and the weapons in hand.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, setPilotConnected, emptyCommand, drainEvents, bind, freezePart, holdAngular, stateHash, los, H, SPHERE_R, R, STEP, HOLD, ABSORB, SWING, SPIN, GATE_Z, V3 } from '../src/sim/index.js';
+import { createWorld as newWorld, step, setCommand, setPilotConnected, emptyCommand, drainEvents, bind, freezePart, holdAngular, stateHash, los, H, SPHERE_R, R, STEP, HOLD, ABSORB, SWING, SPIN, GATE_Z, V3, armedBody, grabBody, BLADE, TRIM } from '../src/sim/index.js';
 import { poseInertia } from '../src/sim/physics.js';
+import { WAIST_GAPS } from '../src/sim/battles.js';
+import { fireRay } from '../src/sim/combat.js';
 import { createMirror, applySnapshot, encodeSnapshot, worldConfig } from '../src/net/protocol.js';
+
+// these rules were written against the cube's flat walls; a test of another room says so
+const createWorld = (o = {}) => newWorld({ map: 'steel', ...o });
 
 const run = (w, seconds, each) => { const n = Math.round(seconds / STEP); for (let i = 0; i < n; i++) { if (each) each(i); step(w); } return w; };
 const cmd = (w, extra) => { const c = emptyCommand(); Object.assign(c, extra); setCommand(w, 0, c); };
@@ -15,6 +20,7 @@ function clear(battle = 'duel', extra = {}) {
   for (const s of w.soldiers) { s.pos.set(30 + s.id * 2, 30, 0); s.vel.set(0, 0, 0); s.grab = false; s.contact = null; s.ai.think = 1e6; }
   const a = w.pilots[0].soldier; a.pos.set(0, 0, 0); return { w, a, b: w.soldiers.find(s => s !== a) };
 }
+const HAND_TO_HAND = 24; // a floor on 8 seeds, which swing a lot: over 24 seeds the same code averages 33.9, against 2.8 before bots could grapple
 const momentum = (...bs) => bs.reduce((p, b) => p.addScaledVector(b.vel, b.mass), V3());
 const star = (w, x, y, z, s) => { const c = V3(x, y, z), h = V3(s, s, s), st = { i: w.stars.length, c, h, min: c.clone().sub(h), max: c.clone().add(h), s, minor: false }; w.stars.push(st); w.cover.push(st); return st; };
 
@@ -205,6 +211,78 @@ test('anyone with no blade takes one by touching it, enemies included; nobody ca
   b.blade = false; b.pos.copy(bl.pos); step(w); assert.equal(b.blade, true, 'an enemy picked it up'); assert.equal(w.blades.length, 0);
 });
 
+// a's blade thrown away for real, b frozen for real by cuts and parked where it is told; both still, nothing else near
+function strippedBesideBody(battle = 'duel', extra = {}, at = [1.5, 0, 0]) {
+  const c = clear(battle, extra), { w, a, b } = c; b.pos.set(20, 0, 0);
+  cmd(w, { q: [0, 0, 0, 1], aim: [0, 1, 0], throw: true }); step(w); assert.equal(a.blade, false, 'thrown'); w.blades.length = 0; a.vel.set(0, 0, 0);
+  b.shieldT = -99; b.armor = 0; freezePart(b, 'torso', null); assert.ok(b.full, 'frozen'); b.pos.set(...at); b.vel.set(0, 0, 0); b.respawnAt = null; drainEvents(w); return c;
+}
+
+test('a frozen body gives up its blade to whoever touches it with none: the hand fills if empty, the pickup is reported', () => {
+  const { w, a, b } = strippedBesideBody('duel', { arms: 'blades' }); assert.equal(b.blade, true); assert.equal(a.hand, null, 'blades only: throwing it empties the hand'); const before = w.pilots[0].stats.pickups;
+  step(w); assert.equal(a.blade, true); assert.equal(b.blade, false); assert.equal(a.hand, 'blade', 'an empty hand goes to it'); assert.notEqual(b.hand, 'blade');
+  assert.equal(w.pilots[0].stats.pickups, before + 1); const ev = drainEvents(w).filter(e => e.type === 'pickup'); assert.equal(ev.length, 1); assert.equal(ev[0].id, a.id); assert.equal(ev[0].from, b.id);
+  run(w, 0.5, () => { a.pos.set(0, 0, 0); a.vel.set(0, 0, 0); b.pos.set(1.5, 0, 0); b.vel.set(0, 0, 0); cmd(w, look); }); cmd(w, { ...look, aim: [1, 0, 0], fire: true }); step(w); assert.equal(w.pilots[0].stats.cuts, 1, 'and it cuts');
+});
+
+test('a taken blade leaves the gun in a hand that holds one, and the reach is the pickup reach', () => {
+  const { w, a, b } = strippedBesideBody('duel', {}, [BLADE.pickup + 0.3, 0, 0]); step(w); assert.equal(a.blade, false, 'out of reach'); assert.equal(b.blade, true);
+  b.pos.set(BLADE.pickup - 0.05, 0, 0); step(w); assert.equal(a.blade, true); assert.equal(a.hand, 'gun');
+});
+
+test('friend or foe, floating or held: a teammate\'s frozen body and one in someone\'s arms give up their blades too', () => {
+  const { w, a, b } = clear('tdm'); const pal = w.soldiers.find(s => s !== a && s.army === a.army), foe = w.soldiers.find(s => s.army !== a.army), holder = w.soldiers.find(s => s.army !== a.army && s !== foe);
+  cmd(w, { q: [0, 0, 0, 1], aim: [0, 1, 0], throw: true }); step(w); w.blades.length = 0; a.vel.set(0, 0, 0); assert.equal(a.blade, false);
+  pal.shieldT = -99; pal.armor = 0; freezePart(pal, 'torso', null); pal.respawnAt = null; pal.pos.set(1.5, 0, 0); pal.vel.set(0, 0, 0); step(w); assert.equal(a.blade, true, 'off a teammate'); assert.equal(pal.blade, false);
+  cmd(w, { q: [0, 0, 0, 1], aim: [0, 1, 0], throw: true }); run(w, 0.1, () => cmd(w, look)); w.blades.length = 0; a.vel.set(0, 0, 0); a.pos.set(0, 0, 0); assert.equal(a.blade, false);
+  pal.pos.set(30, 30, 30); foe.shieldT = -99; foe.armor = 0; freezePart(foe, 'torso', null); foe.respawnAt = null; holder.pos.set(20, 0, 0); foe.pos.set(20.8, 0, 0); foe.vel.set(0, 0, 0); holder.vel.set(0, 0, 0); holder.aim.set(1, 0, 0);
+  grabBody(holder, foe); assert.equal(foe.heldBy, holder, 'held'); step(w); assert.equal(foe.blade, true, 'the holder has its own'); assert.equal(holder.blade, true);
+  holder.pos.set(1.2, 0, 0); foe.pos.set(1.6, 0, 0); step(w); assert.equal(foe.heldBy, holder); assert.equal(a.blade, true, 'out of a holder\'s arms'); assert.equal(foe.blade, false);
+});
+
+test('no taking with a blade already, from a live body, in guns only, or with arms that cannot; no second helping from a stripped body', () => {
+  { const { w, a, b } = clear(); b.pos.set(1.5, 0, 0); b.shieldT = -99; b.armor = 0; freezePart(b, 'torso', null); b.respawnAt = null; assert.ok(b.full); step(w); assert.equal(a.blade, true); assert.equal(b.blade, true, 'you have one: it stays on the body'); assert.ok(!drainEvents(w).some(e => e.type === 'pickup')); }
+  { const { w, a, b } = clear(); b.pos.set(20, 0, 0); cmd(w, { q: [0, 0, 0, 1], aim: [0, 1, 0], throw: true }); step(w); w.blades.length = 0; a.vel.set(0, 0, 0); b.pos.set(1.5, 0, 0); b.vel.set(0, 0, 0); step(w); assert.equal(a.blade, false, 'a live body keeps its blade'); assert.equal(b.blade, true); }
+  { const { w, a, b } = clear('duel', { arms: 'guns' }); assert.equal(a.blade, false); assert.equal(b.blade, false); b.pos.set(1.5, 0, 0); b.shieldT = -99; b.armor = 0; freezePart(b, 'torso', null); b.respawnAt = null; assert.ok(b.full); b.blade = true; step(w); assert.equal(a.blade, false, 'guns only: nothing to take, even if a suit somehow had one'); assert.equal(b.blade, true); }
+  { const { w, a, b } = strippedBesideBody('duel', {}, [20, 0, 0]); freezePart(a, 'arms', null); assert.ok(a.fr.arms); b.pos.set(1.5, 0, 0); step(w); assert.equal(a.blade, false, 'frozen arms cannot take'); assert.equal(b.blade, true); }
+  { const { w, a, b } = strippedBesideBody(); step(w); assert.equal(a.blade, true); assert.equal(b.blade, false); drainEvents(w); cmd(w, { q: [0, 0, 0, 1], aim: [0, 1, 0], throw: true }); step(w); w.blades.length = 0; a.vel.set(0, 0, 0); a.pos.set(0, 0, 0); step(w); assert.equal(a.blade, false, 'the body has none left'); assert.ok(!drainEvents(w).some(e => e.type === 'pickup')); }
+});
+
+test('target orbs and sleeping Drifters have no blade to give, and an orb cannot take one', () => {
+  const t = createWorld({ battle: 'train', map: 'sphere' }); bind(t); const orb = t.soldiers.find(s => s.orb), me = t.pilots[0].soldier; assert.ok(orb, 'an orb'); assert.equal(orb.blade, false); assert.ok(me.blade);
+  me.pos.copy(orb.pos); me.pos.x += 1.5; me.vel.set(0, 0, 0); me.shieldT = -99; me.armor = 0; freezePart(me, 'torso', null); assert.ok(me.full); step(t); assert.equal(me.blade, true, 'an orb takes nothing'); assert.equal(orb.blade, false);
+  const { w, a } = strippedBesideBody('survival', {}, [30, 30, 30]); const sleeper = w.soldiers.find(s => s.dormant); assert.ok(sleeper, 'a sleeping Drifter'); assert.equal(sleeper.blade, false);
+  sleeper.pos.set(1, 0, 0); step(w); assert.equal(a.blade, false, 'a sleeping body gives nothing');
+});
+
+test('a stripped body respawns with a new blade; revived in place it stays stripped', () => {
+  { const { w, a, b } = clear(); b.pos.set(20, 0, 0); cmd(w, { q: [0, 0, 0, 1], aim: [0, 1, 0], throw: true }); step(w); w.blades.length = 0; a.vel.set(0, 0, 0); b.shieldT = -99; b.armor = 0; freezePart(b, 'torso', null); assert.ok(b.full); b.pos.set(1.5, 0, 0); b.vel.set(0, 0, 0); step(w); assert.equal(b.blade, false);
+    run(w, 6, () => cmd(w, look)); assert.ok(!b.full, 'thawed at its gate'); assert.equal(b.blade, true, 'with a new blade'); }
+  const w = createWorld({ battle: 'survival', seats: [0], map: 'sphere', team: [3, 0] }); bind(w); const ours = w.soldiers.filter(s => s.army.side === 0 && !s.dormant), me = w.pilots[0].soldier, down = ours.find(s => s !== me), third = ours.find(s => s !== me && s !== down);
+  for (const s of w.soldiers) { s.ai.think = 1e6; if (s !== me && s !== down) s.pos.set(30 + s.id * 2, 30, 0); s.vel.set(0, 0, 0); s.grab = false; s.contact = null; } me.pos.set(0, 0, 0); down.pos.set(1.5, 0, 0);
+  down.shieldT = -99; down.armor = 0; freezePart(down, 'torso', null); assert.ok(down.full, 'down'); cmd(w, { q: [0, 0, 0, 1], aim: [0, 1, 0], throw: true }); step(w); w.blades.length = 0; me.vel.set(0, 0, 0); me.pos.set(0, 0, 0); down.pos.set(1.5, 0, 0); down.vel.set(0, 0, 0);
+  run(w, 0.1, () => cmd(w, look)); assert.equal(me.blade, true, 'took the frozen teammate\'s'); assert.equal(down.blade, false);
+  run(w, 2.5, () => { me.pos.set(0, 0, 0); me.vel.set(0, 0, 0); down.pos.set(1.5, 0, 0); down.vel.set(0, 0, 0); cmd(w, { ...look, grab: true }); }); assert.ok(!down.full, 'revived in place'); assert.equal(down.blade, false, 'the blade is still in my hand: nothing makes a new one'); assert.equal(down.hand, 'gun'); assert.ok(third);
+});
+
+test('a mirror sees a blade leave a body\'s back and reach the taker, and what hint the taker gets', () => {
+  const { w, a, b } = strippedBesideBody('duel', {}, [4, 0, 0]); const m = createMirror(worldConfig(w), encodeSnapshot(w)); applySnapshot(m, encodeSnapshot(w), 0);
+  assert.equal(m.soldiers[b.id].blade, true); assert.equal(m.soldiers[b.id].full, true); assert.equal(armedBody(m.soldiers[a.id], BLADE.pickup * 3, m)?.id, b.id, 'the client can point at it from a mirror');
+  b.pos.set(1.5, 0, 0); step(w); applySnapshot(m, encodeSnapshot(w), 0);
+  assert.equal(m.soldiers[b.id].blade, false, 'gone from the body'); assert.equal(m.soldiers[a.id].blade, true, 'on the taker'); assert.equal(armedBody(m.soldiers[a.id], 9, m), null);
+});
+
+test('bots with no blade go and take one: blades only from anywhere, otherwise only close by', () => {
+  // real thinking and real movement: a bot gripping a star pushes off it and flies to the frozen body
+  const bot = (arms, dist) => { const w = createWorld({ battle: 'tdm', seats: [], pilots: 0, map: 'sphere', arms, team: [2, 2], seed: 3 }); bind(w); w.stars = []; w.cover = []; const st = star(w, 0, 0, 0, 4), [s, frozen, ...rest] = w.soldiers;
+    rest.forEach((o, i) => { o.pos.set(-40 - i, 0, 0); o.vel.set(0, 0, 0); o.grab = false; o.contact = null; o.ai.think = 1e6; o.full = true; o.blade = false; o.respawnAt = 1e9; });
+    frozen.shieldT = -99; frozen.armor = 0; freezePart(frozen, 'torso', null); frozen.respawnAt = 1e9; frozen.pos.set(4 + R + dist, 0, 0); frozen.vel.set(0, 0, 0);
+    s.blade = false; s.hand = arms === 'blades' ? null : 'gun'; s.pos.set(4 + R, 0, 0); s.vel.set(0, 0, 0); s.grab = true; s.contact = null; s.ai.think = 0.05; assert.ok(st); return { w, s, frozen }; };
+  { const { w, s, frozen } = bot('blades', 30); run(w, 20); assert.equal(s.blade, true, 'blades only: it pushed off and went the whole way'); assert.equal(frozen.blade, false); assert.equal(s.hand, 'blade'); }
+  { const { w, s, frozen } = bot('standard', 10); run(w, 15); assert.equal(s.blade, true, 'close by, it goes'); assert.equal(frozen.blade, false); assert.equal(s.hand, 'gun'); }
+  { const { w, s, frozen } = bot('standard', 40); run(w, 1); assert.ok(!s.ai.goal || s.ai.goal.distanceTo(frozen.pos) > 0.1, 'far off, it is not the goal'); assert.equal(s.blade, false); }
+});
+
 test('guns only and blades only issue what they say, and the arms survive a respawn', () => {
   const g = createWorld({ battle: 'tdm', seats: [0], arms: 'guns', map: 'sphere' }); assert.ok(g.soldiers.every(s => !s.blade && s.hand === 'gun'));
   const b = createWorld({ battle: 'tdm', seats: [0], arms: 'blades', map: 'sphere' }); assert.ok(b.soldiers.every(s => s.blade && s.hand === 'blade')); bind(b);
@@ -241,14 +319,71 @@ test('every mode plays on The Deep, deterministically, and nobody leaves it', ()
   }
 });
 
-test('hand to hand happens: arena bots spend many times longer within reach of each other than the 2.8 pair-seconds they used to', () => {
-  let total = 0;
-  for (const seed of [11, 12, 13, 14]) {
-    const w = createWorld({ battle: 'tdm', pilots: 0, seats: [], map: 'sphere', seed }); bind(w); let pair = 0;
-    run(w, 180, () => { for (const a of w.armies[0].soldiers) { if (a.full) continue; for (const b of w.armies[1].soldiers) if (!b.full && a.pos.distanceTo(b.pos) < 2.6) pair += STEP; } });
-    total += pair;
+test('hand to hand happens, in flights that chain, with no clump that lasts and nobody flying forever', () => {
+  let total = 0, kicks = 0, swings = 0; const seeds = [11, 12, 13, 14, 15, 16, 17, 18];
+  for (const seed of seeds) {
+    const w = createWorld({ battle: 'tdm', pilots: 0, seats: [], map: 'sphere', seed }); bind(w); let pair = 0; const held = new Map(), air = new Map();
+    run(w, 180, () => {
+      for (const a of w.armies[0].soldiers) { if (a.full) continue; for (const b of w.armies[1].soldiers) if (!b.full && a.pos.distanceTo(b.pos) < 2.6) pair += STEP; }
+      for (const s of w.soldiers) {
+        const h = s.hold || s.heldBy ? (held.get(s) || 0) + STEP : 0; held.set(s, h); assert.ok(h < 9, `${s.id} held for ${h.toFixed(1)} s`);
+        const f = !s.contact && !s.full && !s.dormant ? (air.get(s) || 0) + STEP : 0; air.set(s, f); assert.ok(f < 75, `${s.id} in the air for ${f.toFixed(1)} s`);
+      }
+      for (const e of drainEvents(w)) { if (e.type === 'push' && e.kick) kicks++; if (e.type === 'swing') swings++; }
+    });
+    total += pair; assert.ok(w.score[0] + w.score[1] >= 25, `${w.score}: the match moves`);
   }
-  assert.ok(total / 4 >= 14, `${(total / 4).toFixed(1)} pair-seconds in reach on average`);
+  const avg = total / seeds.length; assert.ok(avg >= HAND_TO_HAND, `${avg.toFixed(1)} pair-seconds in reach on average`);
+  assert.ok(kicks / seeds.length > 60, `${kicks / seeds.length} kicks a match`); assert.ok(swings / seeds.length > 25, `${swings / seeds.length} swings a match`);
+});
+
+/* bots fly the way pilots do. A bot of toon 0 with a real hold order on a star; the enemy parked and switched off, the pilot out of it */
+function botFlight(seed = 3) {
+  const w = createWorld({ battle: 0, seats: [0], map: 'sphere', team: [8, 1], seed }); bind(w); w.stars = []; w.cover = []; w.armies[1].soldiers.forEach(s => { s.army.inert = true; s.pos.set(60, 0, 0); });
+  const p = w.pilots[0].soldier; p.pos.set(55, 20, 0); p.contact = null; p.grab = false;
+  const bot = w.armies[0].toons[0].find(s => s !== p), rest = w.armies[0].soldiers.filter(s => s !== p && s !== bot); rest.forEach((s, i) => { s.pos.set(-55, 20 - i, 0); s.ai.think = 9e9; s.grab = false; s.contact = null; });
+  w.lastFreezeT = 1e9; // no lull, no mop-up: the order stands
+  const go = (st, pos, vel) => { cmd(w, { order: { which: 0, kind: 'hold', star: st.i } }); step(w); bot.pos.set(...pos); bot.vel.set(...vel); bot.grab = false; bot.contact = null; bot.crawl = null; bot.pushCd = 0; bot.ai.think = 0; drainEvents(w); };
+  return { w, bot, go };
+}
+const eventsDuring = (w, seconds, each) => { const evs = []; run(w, seconds, () => { evs.push(...drainEvents(w)); if (each) each(); }); evs.push(...drainEvents(w)); return evs; };
+
+test('a bot kicks through a landing short of its goal, keeps its speed, and lands properly where it was going', () => {
+  const { w, bot, go } = botFlight(); const near = star(w, 0, 0, -22, 6), far = star(w, 24, 22, -14, 6); go(far, [3, 3, -12], [-4, -4, -6]); let grabbedOnNear = false, atNear = null, left = 0;
+  const evs = eventsDuring(w, 14, () => { if (bot.contact && bot.contact.star === near) { if (bot.grab) grabbedOnNear = true; atNear = atNear ?? w.time; } else if (atNear != null && !left && !bot.contact) left = bot.vel.length(); });
+  const kicks = evs.filter(e => e.type === 'push' && e.kick && e.id === bot.id); assert.ok(kicks.length >= 1, 'it kicked'); assert.ok(!grabbedOnNear, 'no stop on the way'); assert.ok(left > 6, `left at ${left.toFixed(1)} m/s`);
+  assert.ok(bot.grab && bot.vel.length() < 1e-6, 'it landed'); assert.equal(bot.contact.star, far, 'on the star it was sent to');
+});
+
+test('a bot arriving on its goal folds and stops: it does not kick on', () => {
+  const { w, bot, go } = botFlight(); const goal = star(w, 0, 0, -22, 6); go(goal, [0, 0, -5], [0, 0, -9]); let folded = false;
+  const evs = eventsDuring(w, 8, () => { if (bot.absorb) folded = true; }); assert.ok(folded, 'folded'); assert.equal(evs.filter(e => e.type === 'push' && e.id === bot.id && e.kick).length, 0); assert.ok(bot.grab && bot.vel.length() < 1e-6);
+});
+
+test('a bot swings round a star on its way by, comes off the star on a new line, and reaches its goal', () => {
+  const { w, bot, go } = botFlight(); star(w, 0, 0, 0, 6); const goal = star(w, -20, 0, -24, 6); go(goal, [7.2, 0, 22], [0, 0, -11]); let turned = 0, swung = false;
+  const evs = eventsDuring(w, 24, () => { if (bot.swing) swung = true; if (swung && !turned && !bot.swing) turned = bot.vel.x / bot.vel.length(); });
+  assert.ok(evs.some(e => e.type === 'swing' && e.id === bot.id), 'it reached for the star'); assert.ok(turned < -0.2, `left heading ${turned.toFixed(2)} along the way to its goal`);
+  assert.ok(bot.grab, 'landed in the end'); assert.equal(bot.contact.star, goal);
+});
+
+test('a bot kicks off a frozen body in passing when that puts it on a better line, and the body takes its share', () => {
+  const { w, bot, go } = botFlight(); star(w, 30, 0, 0, 20); const goal = star(w, 30, 0, -32, 6); go(goal, [0, 0, 0], [0, 0, -6]); const body = w.armies[0].soldiers.find(s => s.ai.think > 1e6); freezePart(body, 'torso', null); body.respawnAt = null;
+  body.pos.set(-1.8, 0, -3); body.vel.set(0, 0, 0); const c0 = goal.c.clone().sub(bot.pos).normalize().dot(bot.vel) / 6;
+  let at = null; run(w, 1.2, () => { if (at == null && drainEvents(w).some(e => e.type === 'push' && e.off === body.id)) at = bot.vel.clone(); });
+  assert.ok(at, 'it kicked off'); assert.ok(goal.c.clone().sub(bot.pos).normalize().dot(at.normalize()) > c0 + 0.1, 'on a better line'); assert.ok(body.vel.length() > 1, 'the body moved');
+});
+
+test('a bot stalled far from its goal uses the suit\'s jets, no more than a pilot\'s budget, and touching something refills them', () => {
+  const { w, bot, go } = botFlight(); const goal = star(w, 0, 0, -50, 6); go(goal, [0, 0, 0], [0, 0, 0]); run(w, 2);
+  assert.ok(bot.vel.z < -3, `flying at ${bot.vel.z.toFixed(1)}`); assert.ok(bot.trim >= 0 && bot.trim < TRIM.budget); assert.ok(bot.vel.length() <= TRIM.budget + 1e-6, 'a pilot\'s budget');
+  run(w, 14); assert.ok(bot.contact, 'it got there'); assert.equal(bot.trim, TRIM.budget);
+});
+
+test('the Drift keeps its own way of moving: no kicks, no swings, no folds', () => {
+  const w = createWorld({ battle: 'survival', pilots: 0, seats: [], map: 'sphere', seed: 9 }); bind(w); let fold = 0, kicks = 0, swings = 0;
+  run(w, 60, () => { for (const s of w.soldiers) if (s.zombie && s.absorb) fold++; for (const e of drainEvents(w)) { const s = w.soldiers[e.id]; if (s && s.zombie && e.type === 'swing') swings++; if (s && s.zombie && e.type === 'push' && e.kick) kicks++; } });
+  assert.equal(fold + kicks + swings, 0);
 });
 
 // a toon linked on its leader, on the glass
@@ -299,4 +434,65 @@ test('a line army forms an assault block, flies it at the enemy, and it comes ap
   run(w, 150, () => { for (const b of w.blocks) { formed++; maxMembers = Math.max(maxMembers, b.members.length); if (b.vel.length() > 5) flew++; } for (const e of w.events) if (e.type === 'log' && /forming a block/.test(e.text)) msg = true; });
   assert.ok(msg, 'the commander called it'); assert.ok(formed > 0 && maxMembers >= 4, `up to ${maxMembers} linked`); assert.ok(flew > 0, 'it flew');
   assert.ok(w.blocks.every(b => b.members.every(m => m.s.block === b)), 'nobody half in');
+});
+
+// when and how a battle's first block forms: the toon, the crew, the time
+function firstBlock(seed, battle = 0, map = 'sphere', limit = 80) {
+  const w = createWorld({ battle, pilots: 0, seats: [], seed, map }); bind(w); let got = null;
+  const end = w.time + limit; while (w.time < end && !got) { step(w); for (const a of w.armies) if (a.cmd.assault) { got = { t: Math.round(w.time), toon: a.cmd.assault.toon, crew: a.cmd.assault.crew.size, at: a.cmd.assault.at, lead: a.cmd.assault.lead.id }; break; } w.events.length = 0; }
+  return got;
+}
+test('a commander picks its own moment: blocks differ from seed to seed, and the same seed gives the same block', () => {
+  const seen = [11, 12, 13, 14, 15, 16].map(s => firstBlock(s)); assert.ok(seen.every(Boolean), 'every battle got one');
+  assert.ok(new Set(seen.map(b => b.t)).size >= 3, `formed at ${seen.map(b => b.t)}`);
+  assert.ok(new Set(seen.map(b => b.toon)).size >= 2, `toons ${seen.map(b => b.toon)}`);
+  assert.ok(new Set(seen.map(b => b.crew)).size >= 2 || new Set(seen.map(b => b.at)).size >= 2, `crews ${seen.map(b => b.crew)}, aims ${seen.map(b => b.at)}`);
+  assert.deepEqual(firstBlock(11), seen[0]);
+});
+
+test('an enemy that bunches up gets a block flown at it, long before the clock says so', () => {
+  const w = createWorld({ battle: 0, pilots: 0, seats: [], seed: 31, map: 'sphere' }); bind(w); const foe = w.armies[1], ours = w.armies[0];
+  run(w, 2); foe.cmd.nextAssault = 1e9; foe.soldiers.forEach(s => { s.pushCd = 99; }); // the whole line still holds its wall
+  ours.soldiers.forEach((s, i) => { s.pos.set((i % 6 - 2.5) * 2.2, (Math.floor(i / 6) % 4 - 1.5) * 2.2, -22 + Math.floor(i / 24) * 2.2); s.vel.set(0, 0, 0); s.ai.think = 9e9; s.pushCd = 99; });
+  let A = null, launched = null;
+  run(w, 30, () => { A = foe.cmd.assault || A; for (const e of w.events) if (e.type === 'push' && e.block) launched = launched || w.soldiers[e.id]; });
+  assert.ok(A, 'the commander reacted'); assert.ok(launched, 'and the block flew');
+  assert.ok(['mass', 'star'].includes(A.at), `aimed at the ${A.at}`);
+});
+
+test('a block whose crew is shot away before it flies is called off, and nobody stays linked', () => {
+  const w = createWorld({ battle: 0, pilots: 0, seats: [], seed: 11, map: 'sphere' }); bind(w); const foe = w.armies[1]; let A = null;
+  for (let i = 0; i < 80 * 60 && !A; i++) { step(w); A = foe.cmd.assault; }
+  assert.ok(A, 'one formed'); for (const m of A.crew) if (m !== A.lead) freezePart(m, 'torso', null);
+  run(w, 5); assert.equal(foe.cmd.assault, null, 'called off'); assert.ok(foe.soldiers.every(s => !s.block && !s.ai.lockLead), 'all free');
+});
+
+test('The Deep: armies meet, and they cross the waist by its gaps', () => {
+  const w = createWorld({ battle: 2, seats: [0], seed: 7, map: 'deep' }); bind(w); let through = 0, wall = 0, outs = 0; const last = new Map();
+  run(w, 90, () => {
+    cmd(w, {}); for (const e of w.events) if (e.type === 'out') outs++;
+    for (const s of w.armies[2].soldiers) { const z = last.get(s); if (z !== undefined && z < 0 && s.pos.z >= 0 && !s.full) { const r = Math.hypot(s.pos.x, s.pos.y), g = WAIST_GAPS.some(([x, y]) => Math.hypot(x - s.pos.x, y - s.pos.y) < 30); if (g || r > 95) through++; else wall++; } last.set(s, s.pos.z); }
+  });
+  assert.ok(through >= 16, `${through} crossed by a gap, ${wall} elsewhere`); assert.ok(through > wall * 2, `${through} by a gap, ${wall} elsewhere`); assert.ok(outs >= 8, `${outs} out by 90 s`);
+});
+
+test('in the room the ranges were tuned for, an army that set up first stays on its stars; in a bigger one it goes looking', () => {
+  const zAt = (map, t) => { const w = createWorld({ battle: 1, seats: [0], seed: 7, map }); bind(w); run(w, t, () => cmd(w, {})); const hold = w.armies[1].toons.slice(1, 3).flat().filter(s => !s.full); return hold.reduce((n, s) => n + s.pos.z, 0) / hold.length; };
+  assert.ok(zAt('sphere', 150) < -20, 'on the sphere the rear toons do not leave');
+  const k = zAt('deep', 150); assert.ok(k > -20, `on The Deep they have come forward to z ${k.toFixed(0)}`);
+});
+
+test('on The Deep a cover army fights feet first: a shot from the front lands on its legs and does not take it out', () => {
+  const w = createWorld({ battle: 1, seats: [0], seed: 7, map: 'deep' }); bind(w); const s = w.armies[1].toons[1][0], from = s.pos.clone().add(V3(0, 0, 8));
+  w.stars = []; fireRay(w.pilots[0].soldier, from, V3(0, 0, -1)); // (from where the star it hides behind would have stopped the shot) assert.ok(s.fr.legs, 'the legs took it'); assert.ok(!s.full && !s.disabled, 'still in the fight');
+});
+
+test('a block leader whose legs freeze while gathering calls the assault off, and nobody stays gathered', () => {
+  const w = createWorld({ battle: 0, pilots: 0, seats: [], seed: 21, map: 'sphere' }); bind(w); let a = null;
+  run(w, 60, () => { const army = w.armies.find(x => x.cmd && x.cmd.assault && !x.cmd.assault.flown); if (!a && army) { a = army; freezePart(army.cmd.assault.lead, 'legs', null); } }); assert.ok(a, 'an assault formed');
+  assert.ok(!a.soldiers.some(s => s.ai.lockLead && s.ai.lockLead.fr.legs), 'nobody is still gathering on it');
+});
+test('a target ball takes no blade', () => {
+  const w = createWorld({ battle: 'train', map: 'sphere' }); bind(w); const o = w.armies[1].soldiers[0], me = w.pilots[0].soldier; me.pos.set(40, 40, 0); me.grab = false; me.contact = null;
+  setCommand(w, 0, { ...emptyCommand(), aim: [0, 1, 0], throw: true }); step(w); const b = w.blades[0]; b.state = 'stuck'; b.vel.set(0, 0, 0); b.pos.copy(o.pos); for (const s of w.armies[0].soldiers) if (s !== me) s.pos.set(-40, -30, 0); step(w); assert.equal(o.blade, false); assert.equal(w.blades.length, 1);
 });

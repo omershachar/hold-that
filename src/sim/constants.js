@@ -8,7 +8,7 @@ export const CORRIDOR = 7;                // tunnel depth behind each gate
 // the rooms: 'steel' is the 120 m cube; 'sphere' is a glass ball with a flat hub at each pole, gates in the hubs, the same 120 m gate to gate
 // 'deep' is the same ball nearly twice the size, with star fields built to be fought over
 export const MAPS = { steel: 'Steel Cube', sphere: 'The Sphere', deep: 'The Deep' };
-export const DEFAULT_MAP = 'steel';
+export const DEFAULT_MAP = 'sphere';
 const ROOM_SIZE = { steel: [60, 66], sphere: [60, 66], deep: [110, 121] };
 export let SPHERE_R = 66, HUB_R = Math.sqrt(SPHERE_R * SPHERE_R - H * H);
 export function setRoomSize(map) { const [h, r] = ROOM_SIZE[map] || ROOM_SIZE.steel; if (h === H && r === SPHERE_R) return; H = h; L = h * 2; SPHERE_R = r; HUB_R = Math.sqrt(r * r - h * h); GATE_Z[0] = h; GATE_Z[1] = -h; }
@@ -16,6 +16,7 @@ export const GATE_R = GATE_HALF * Math.SQRT2; // a sphere's gate is round, with 
 export const R = 1.05;                    // soldier radius against the room, and for hit tests
 export const BODY_R = 0.55;               // soldier radius against another soldier: bodies get close enough to grapple
 export const AI_PUSH = 7;
+export const AI_COIL = 0.25;              // seconds a bot's legs coil before a push: you can see it coming, as you can a player's charge
 export const PUSH_MIN = 7, PUSH_MAX = 15; // a tapped push vs a fully charged one (m/s)
 export const CHARGE_TIME = 0.5;           // seconds of holding to reach a full push
 export const CRAWL = 3.2;                 // the AI's hands
@@ -34,7 +35,9 @@ export const KICK_BUFFER = 0.15;          // seconds a kick waits for something 
 export const SPIN = { tuck: 4.5, normal: 13, spread: 16, torque: 0.25, max: 6, trimStop: 3 };
 // a grip on another body: how far apart, how fast the pair can be turned, and how long a live enemy can be held
 export const HOLD = { grip: 1.1, turn: 3.9, clinch: 3, stagger: 0.4 };
-export const FORMATION = { gap: 1.15, perRank: 8, linkReach: 4, closeRate: 3, turn: 1, relink: 1.5, launchCd: 0.6 };
+// launchTorque: how much of an off-centre push's torque reaches the block, the rest going into the surface under the feet; the same deliberate
+// departure as SPIN.torque, so a typical oblique launch turns at 0.3-0.6 rad/s. maxSpin: the fastest a grip can hold a block together
+export const FORMATION = { gap: 1.15, perRank: 8, linkReach: 4, closeRate: 3, turn: 1, relink: 1.5, launchCd: 0.6, launchTorque: 0.05, maxSpin: 1.5 };
 export const FIRE_CD = 0.22;
 export const EYE = 0.62;                  // eye height above the body centre, along the body's up
 export const MAX_SOLDIERS = 120;
@@ -56,7 +59,8 @@ export const TUNE = {
   timeLimit: 480,        // the teachers call it here, by count...
   callMargin: 15,        // ...a rout counts as a win, anything less is a draw
   huntAfter: 30,         // AI armies start roaming after this long with nothing seen...
-  setupHuntAfter: Infinity, // ...an army that set up first never leaves its stars to go hunting
+  setupHuntAfter: Infinity, // ...an army that set up first never leaves its stars to go hunting...
+  setupHuntBigRoom: 75,  // ...unless the room is too big to see across: then nothing ever comes to it, and it has to go and look
   cornerHold: 1.2,       // seconds a helmet must stay on a gate corner to light it
   gateDefense: 0.6,      // an AI soldier shooting at someone on its own gate aims this much tighter (scatter x)
   arenaAcc: 0.55,        // arena bots, either side (survivors shoot steadier: nothing shoots back)

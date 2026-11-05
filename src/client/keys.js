@@ -26,4 +26,12 @@ export function keyName(code) {
   if (code.startsWith('Digit')) return code.slice(5);
   return ({ ShiftLeft: 'Shift', ShiftRight: 'R Shift', ControlLeft: 'Ctrl', ControlRight: 'R Ctrl', AltLeft: 'Alt', AltRight: 'R Alt', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backquote: '`', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Minus: '-', Equal: '=' })[code] || code;
 }
-export const kbd = id => `<kbd>${keyName(KEY[id])}</kbd>`;
+// the pad's buttons, and whether a pad was the last thing touched: while it was, the same words name those instead
+export const input = { pad: false, ps: false };
+const PAD = { forward: 'L stick ↑', back: 'L stick ↓', left: 'L stick ←', right: 'L stick →', push: 'A', grab: 'LB', tuck: 'X', setdown: 'Y', rollL: 'RB + R stick ←', rollR: 'RB + R stick →', freeze: 'B',
+  swap: 'L3', throw: 'hold LT', follow: 'D-pad ↑', hold: 'D-pad ↓', spread: 'D-pad ←', gate: 'D-pad →', lock: 'R3', help: 'Back', fire: 'RT', blade: 'LT', look: 'R stick', pause: 'Start', toons: 'RB' };
+const PS = { A: 'Cross', B: 'Circle', X: 'Square', Y: 'Triangle', LB: 'L1', RB: 'R1', LT: 'L2', RT: 'R2', Back: 'Share', Start: 'Options' };
+export const padName = id => input.ps ? PAD[id].replace(/\b(LB|RB|LT|RT|Back|Start|[ABXY])\b/, m => PS[m]) : PAD[id];
+export const kbd = id => `<kbd>${input.pad && PAD[id] ? padName(id) : keyName(KEY[id])}</kbd>`;
+// the four move keys together
+export const kbdMove = () => input.pad ? '<kbd>L stick</kbd>' : ['forward', 'left', 'back', 'right'].map(kbd).join('');

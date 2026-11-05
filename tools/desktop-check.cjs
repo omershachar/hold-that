@@ -22,11 +22,11 @@ const GL = process.platform === 'darwin' ? [] : ['--no-sandbox', '--use-angle=sw
   await win.click('#trainBtn'); await win.waitForTimeout(500); await win.evaluate(() => __battleroom.skipIntro());
   // the battle clock advances on real frames, which a GPU-less runner draws seconds apart
   await win.waitForFunction(() => __battleroom.state.mode === 'play' && __battleroom.world.time > 0, null, { polling: 250, timeout: 60000 }).catch(() => { });
-  const r = await win.evaluate(() => ({ mode: __battleroom.state.mode, time: __battleroom.world.time, origin: location.origin, fonts: document.fonts.check('700 20px "Big Shoulders Display"') }));
+  const r = await win.evaluate(() => ({ mode: __battleroom.state.mode, time: __battleroom.world.time, origin: location.origin, fonts: document.fonts.check('700 20px "Big Shoulders Display"'), version: document.getElementById('gameVersion').textContent }));
   if (process.argv[2]) await win.screenshot({ path: process.argv[2] });
   await app.close();
   const outside = requests.filter(u => !u.startsWith('app://'));
-  const ok = /Battle Room/.test(title) && r.mode === 'play' && r.time > 0 && r.fonts && errors.length === 0 && outside.length === 0;
+  const ok = /Battle Room/.test(title) && r.mode === 'play' && r.time > 0 && r.fonts && r.version === `v${require('../package.json').version}` && errors.length === 0 && outside.length === 0;
   console.log(JSON.stringify({ ok, title, ...r, errors: errors.slice(0, 3), outside: outside.slice(0, 3) }));
   process.exit(ok ? 0 : 1);
 })().catch(e => { console.error(e); process.exit(2); });

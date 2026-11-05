@@ -8,14 +8,14 @@ src/sim/      the rules. No DOM, no renderer, no Math.random. Seeded, fixed 60 H
               blade.js (cuts, throws, thrown blades), modes.js (arena rules: respawns, flags, waves), ai.js, battles.js
 src/net/      the multiplayer wire protocol: snapshots in, mirror worlds out
 src/agent/    what an agent sees and does: a pilot's view, HUD and inputs (no MCP code)
-src/client/   Three.js renderer, WebAudio, HUD, input, lobby. Reads the world, sends commands
+src/client/   Three.js renderer, WebAudio, HUD, input, lobby. Reads the world, sends commands. rig.js poses the legs, with no renderer, so tests can too
 server/       app.mjs (static files, /api/info, /ws rooms, optional diagnostics), rooms.mjs, serve.mjs (CLI)
 mcp/          the MCP server: src/agent exposed as tools, stdio or Streamable HTTP
 desktop/      the Electron shell and installer config
 public/       icons and the web manifest (copied into dist/ as is). src/client/sw.js is the service worker; the build
               writes the file list into it, so the browser version works offline after one visit
 test/         node --test: sim rules, the room server over real sockets, the MCP server over the protocol
-tools/        e2e.cjs (browser checks), desktop-check.cjs, sim.mjs (balance), icons.cjs, mcp-call.mjs
+tools/        e2e.cjs (browser checks), e2e-pad.cjs (the gamepad, on a stubbed pad; e2e.cjs runs it), desktop-check.cjs, sim.mjs (balance), icons.cjs, mcp-call.mjs
 ```
 
 ```
@@ -51,6 +51,10 @@ CI runs all of it on every push. A tag `v*` builds installers for Windows, macOS
 ## Rooms
 
 `MAPS` and `DEFAULT_MAP` in `src/sim/constants.js` list the rooms; changing `DEFAULT_MAP` is all it takes to change what a new player gets. A map is orthogonal to the battle: `createWorld({ battle, map })`, `?map=sphere` in the address, a room's `config.map` online. The sphere's star fields are `sphereLayout` in `src/sim/battles.js`, its collision is the `*Sphere` and `octa` functions in `physics.js`, and everything it draws is `src/client/sphere.js`, built from code with no image assets. `deepLayout` is The Deep's; a room's size follows the bound world (`setRoomSize`). `MAP=sphere npm run sim` balances them.
+
+## Music
+
+`src/client/score.js` is the band: the tune, the chords and the arrangement as data, and every instrument as a few WebAudio nodes on the music bus (nothing of it goes through the effects' reverb, so the music slider at 0 is silence). `Music` in `audio.js` keeps time for it. `Music.render(seconds, plan)` plays it through the game's chain with an `OfflineAudioContext`, which is how the browser checks hear it.
 
 ## Weapons
 

@@ -23,8 +23,11 @@ function serviceWorker() {
   };
 }
 
+const { version } = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
+
 export default defineConfig({
   base: './',
+  define: { __APP_VERSION__: JSON.stringify(version) },
   plugins: [serviceWorker()],
   build: { target: 'es2022', outDir: 'dist', chunkSizeWarningLimit: 900 },
   server: { port: 5173, proxy: { '/api': target, '/log': target, '/logs': target, '/ws': { target, ws: true } } },

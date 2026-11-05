@@ -7,7 +7,14 @@ import { H, SPHERE_R, HUB_R, GATE_R, GATE_Z, CORRIDOR, CORNERS, mulberry } from 
 
 const canvasTex = (w, h, draw, srgb = true) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
 const WHITE = new THREE.Color(1.25, 1.4, 1.55), RED = new THREE.Color(1.7, 0.28, 0.1);
-const Y = new THREE.Vector3(0, 1, 0), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _s = new THREE.Vector3();
+const Y = new THREE.Vector3(0, 1, 0), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _s = new THREE.Vector3(), _t = new THREE.Color();
+
+// an army's colour as light: full strength, however dark its hex is
+export const lightOf = (hex, out = new THREE.Color()) => { out.setHex(hex); return out.multiplyScalar(1 / Math.max(out.r, out.g, out.b, 0.01)); };
+// the room's colour at z: white at the waist, leaning to gate 0's light toward +z and gate 1's toward -z, so a surface says where it is.
+// All of it is baked into vertex and instance colours when the gates change colour; a frame pays nothing for it
+export const tintAt = (out, z, half, c0, c1, lean) => out.setRGB(1, 1, 1).lerp(z > 0 ? c0 : c1, Math.min(1, Math.abs(z) / half) * lean);
+const colorAttr = geo => { const a = new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 3), 3); geo.setAttribute('color', a); return a; };
 
 // thin boxes from point to point, one draw call
 function struts(pairs, width, material) {
@@ -33,12 +40,14 @@ function lattice() {
     if (Math.abs(p.z) > H + 0.5 && Math.abs(q.z) > H + 0.5) continue;
     const ka = key(p), kb = key(q), k = ka < kb ? ka + kb : kb + ka; if (seen.has(k)) continue; seen.add(k); pairs.push([p, q]);
   }
-  return struts(pairs, 0.14, new THREE.MeshBasicMaterial({ color: 0x1f2932 }));
+  const m = struts(pairs, 0.14, new THREE.MeshBasicMaterial({ color: 0x1f2932 })), half = H;
+  const tint = (c0, c1) => { pairs.forEach(([p, q], i) => { const z = (p.z + q.z) / 2; m.setColorAt(i, tintAt(_t, z, half, c0, c1, 0.85).multiplyScalar(1 + 0.5 * Math.abs(z) / half)); }); m.instanceColor.needsUpdate = true; };
+  return { mesh: m, tint };
 }
 
 /* the heavy ribs: meridians from hub to hub, and hoops around the waist, with lamps along them */
 function ribs() {
-  const steel = new THREE.MeshStandardMaterial({ color: 0x55636f, roughness: 0.4, metalness: 0.65 }), geos = [], white = [], red = [], pills = [], g = new THREE.Group();
+  const steel = new THREE.MeshStandardMaterial({ color: 0x55636f, roughness: 0.4, metalness: 0.65, vertexColors: true }), geos = [], white = [], red = [], pills = [], g = new THREE.Group();
   const rib = SPHERE_R + 0.5, a0 = Math.asin(HUB_R / SPHERE_R);
   const onSphere = (th, ph, r = rib) => new THREE.Vector3(Math.sin(th) * Math.cos(ph), Math.sin(th) * Math.sin(ph), Math.cos(th)).multiplyScalar(r);
   for (let i = 0; i < 8; i++) { const ph = Math.PI / 8 + i * Math.PI / 4; const pts = []; for (let k = 0; k <= 40; k++) pts.push(onSphere(a0 + (Math.PI - 2 * a0) * k / 40, ph)); geos.push(tube(pts, i % 2 ? 0.34 : 0.62, false, 80)); }
@@ -48,11 +57,16 @@ function ribs() {
   }
   // a capsule lamp where a heavy rib meets each of the inner hoops
   for (const z of [46, -46].map(z => z * H / 60)) for (let i = 0; i < 8; i += 2) { const ph = Math.PI / 8 + i * Math.PI / 4, rad = Math.sqrt(rib * rib - z * z) - 1; pills.push({ p: new THREE.Vector3(Math.cos(ph) * rad, Math.sin(ph) * rad, z), q: new THREE.Quaternion().setFromAxisAngle(_a.set(0, 0, 1), ph) }); }
-  g.add(new THREE.Mesh(mergeGeometries(geos), steel));
-  g.add(dots(white, new THREE.BoxGeometry(0.14, 0.9, 0.3), WHITE)); g.add(dots(red, new THREE.SphereGeometry(0.16, 6, 4), RED));
-  g.add(dots(pills, new THREE.CapsuleGeometry(0.3, 1.6, 3, 8).rotateZ(Math.PI / 2), WHITE));
+  const merged = mergeGeometries(geos), rp = merged.attributes.position, rc = colorAttr(merged), half = H; g.add(new THREE.Mesh(merged, steel));
+  const lampM = dots(white, new THREE.BoxGeometry(0.14, 0.9, 0.3), WHITE); g.add(lampM); g.add(dots(red, new THREE.SphereGeometry(0.16, 6, 4), RED));
+  const pillM = dots(pills, new THREE.CapsuleGeometry(0.3, 1.6, 3, 8).rotateZ(Math.PI / 2), WHITE); g.add(pillM);
   g.add(dots(pills.map(({ p, q }) => ({ p: p.clone().multiplyScalar(1.012), q })), new THREE.BoxGeometry(3.4, 1.1, 0.7), new THREE.Color(0.9, 0.12, 0.08)));
-  return g;
+  // the steel takes the room's colour along its length and is lit from above; the lamps carry the same colour, so a hoop says which end it is near
+  const tint = (c0, c1) => {
+    for (let i = 0; i < rp.count; i++) { tintAt(_t, rp.getZ(i), half, c0, c1, 0.6).multiplyScalar(1 + 0.4 * rp.getY(i) / rib); rc.setXYZ(i, _t.r, _t.g, _t.b); } rc.needsUpdate = true;
+    for (const [m, list] of [[lampM, white], [pillM, pills]]) { list.forEach(({ p }, i) => m.setColorAt(i, tintAt(_t, p.z, half, c0, c1, 0.9))); m.instanceColor.needsUpdate = true; }
+  };
+  return { group: g, tint };
 }
 
 /* a hub: the flat disc the gate sits in, with panel rings, lamps, the gate's throat and the light at the end of it */
@@ -66,46 +80,70 @@ const hubTex = canvasTex(2048, 2048, (g, S) => {
 const throatTex = canvasTex(256, 512, (g, w, h) => { g.fillStyle = '#39454f'; g.fillRect(0, 0, w, h); for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#dfeef8' : '#1a2229'; g.fillRect(0, i * h / 8 + 8, w, h / 8 - 44); } });
 function hub(z, colorHex) {
   const dir = Math.sign(z), g = new THREE.Group();
-  const disc = new THREE.Mesh(new THREE.RingGeometry(GATE_R, HUB_R + 1.2, 96, 1), new THREE.MeshStandardMaterial({ map: hubTex, roughness: 0.55, metalness: 0.5, color: 0xb4c4d0, side: THREE.DoubleSide }));
+  const discGeo = new THREE.RingGeometry(GATE_R, HUB_R + 1.2, 96, 1), dp = discGeo.attributes.position, dc = colorAttr(discGeo), rimR = HUB_R + 1.2;
+  const disc = new THREE.Mesh(discGeo, new THREE.MeshStandardMaterial({ map: hubTex, roughness: 0.55, metalness: 0.5, color: 0xb4c4d0, side: THREE.DoubleSide, vertexColors: true }));
   disc.position.z = z; if (dir < 0) disc.rotation.y = Math.PI; g.add(disc); // z = +H looks along -z: a ring's own face points +z, DoubleSide shows it either way
   // rails standing off the disc, the rings you see around the door
-  const steel = new THREE.MeshStandardMaterial({ color: 0x6d7c8a, roughness: 0.34, metalness: 0.7 }), rails = [];
+  const steel = new THREE.MeshStandardMaterial({ color: 0x6d7c8a, roughness: 0.34, metalness: 0.7 }), STEEL = steel.color.clone(), rails = [];
   for (const [r, t, off] of [[HUB_R - 0.6, 0.7, 0.2], [HUB_R * 0.74, 0.5, 0.3], [HUB_R * 0.5, 0.6, 0.3], [GATE_R + 1.3, 0.55, 0.35]]) rails.push(tube(circle(r, z - dir * off, 72), t, true, 144));
   g.add(new THREE.Mesh(mergeGeometries(rails), steel));
   const white = [], red = [], rd = mulberry(z > 0 ? 41 : 43);
   for (const [r, n] of [[HUB_R * 0.87, 40], [HUB_R * 0.62, 28], [GATE_R + 2.9, 16]]) for (let i = 0; i < n; i++) { const a = (i + 0.5) / n * Math.PI * 2; white.push({ p: new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, z - dir * 0.28) }); }
   for (let i = 0; i < 26; i++) { const a = rd() * 6.283, r = GATE_R + 2 + rd() * (HUB_R - GATE_R - 3); red.push({ p: new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, z - dir * 0.3) }); }
-  g.add(dots(white, new THREE.SphereGeometry(0.13, 8, 6), WHITE)); g.add(dots(red, new THREE.SphereGeometry(0.1, 6, 4), RED));
+  const lamps = dots(white, new THREE.SphereGeometry(0.13, 8, 6), WHITE); g.add(lamps); g.add(dots(red, new THREE.SphereGeometry(0.1, 6, 4), RED));
   // the gate's own ring: the army's colour, the lit throat behind it, the light at the far end
   const glowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(colorHex).multiplyScalar(2.2) });
   g.add(new THREE.Mesh(new THREE.TorusGeometry(GATE_R + 0.1, 0.2, 8, 64).translate(0, 0, z - dir * 0.3), glowMat));
-  const throat = new THREE.Mesh(new THREE.CylinderGeometry(GATE_R, GATE_R, CORRIDOR, 48, 1, true).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ map: throatTex, emissiveMap: throatTex, emissive: 0x8fb4cc, emissiveIntensity: 0.55, roughness: 0.6, side: THREE.BackSide }));
+  const throat = new THREE.Mesh(new THREE.CylinderGeometry(GATE_R, GATE_R, CORRIDOR, 48, 1, true).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ map: throatTex, emissiveMap: throatTex, emissive: 0x8fb4cc, emissiveIntensity: 0.55, roughness: 0.6, side: THREE.BackSide })), THROAT = throat.material.emissive.clone();
   throat.position.z = z + dir * CORRIDOR / 2; g.add(throat);
   const endLight = new THREE.Mesh(new THREE.CircleGeometry(GATE_R, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(colorHex).multiplyScalar(2.5), side: THREE.DoubleSide })); endLight.position.z = z + dir * (CORRIDOR - 0.1); g.add(endLight);
   const core = new THREE.Mesh(new THREE.CircleGeometry(GATE_R * 0.58, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.3, 1.6, 1.8), side: THREE.DoubleSide })); core.position.z = z + dir * (CORRIDOR - 0.2); g.add(core);
   const pl = new THREE.PointLight(colorHex, 22, 34, 1.6); pl.position.z = z - dir * 2; g.add(pl);
   const corners = CORNERS.map(([cx, cy]) => { const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.5), new THREE.MeshBasicMaterial({ color: 0x9aa4ac })); m.position.set(cx, cy, z - dir * 0.5); g.add(m); return m; });
-  return { group: g, corners, color: colorHex, glowMat, endLight, pl };
+  // the disc holds the army's colour around the door and lets go of it toward the rim
+  const tint = c => {
+    for (let i = 0; i < dp.count; i++) { const f = 1 - (Math.hypot(dp.getX(i), dp.getY(i)) - GATE_R) / (rimR - GATE_R); _t.setRGB(1, 1, 1).lerp(c, 0.3 + 0.6 * f).multiplyScalar(0.9 + 3.6 * f); dc.setXYZ(i, _t.r, _t.g, _t.b); } dc.needsUpdate = true;
+    steel.color.copy(STEEL).lerp(c, 0.28); lamps.material.color.copy(WHITE).lerp(c, 0.45); throat.material.emissive.copy(THROAT).lerp(c, 0.5);
+  };
+  return { group: g, corners, color: colorHex, glowMat, endLight, pl, tint };
+}
+
+/* behind the decks: a third of the field's stars gather into coloured clouds, for no more points than a plain field */
+const SPECTRA = [[0.85, 0.92, 1], [0.85, 0.92, 1], [0.7, 0.82, 1.1], [1.1, 0.86, 0.62], [1.15, 0.62, 0.42]];
+const CLOUDS = [[0.8, 0.3, -0.5, 0.95, 0.5, 1.35], [-0.7, -0.4, 0.55, 0.4, 1.1, 1.15], [0.2, 0.75, 0.6, 1.3, 0.5, 0.75], [-0.3, -0.8, -0.5, 0.55, 0.65, 1.4]];
+// a banded world far off to one side, lit from the same side as the room's key light, its bands and terminator baked
+function planet() {
+  const geo = new THREE.SphereGeometry(58, 32, 20), p = geo.attributes.position, c = colorAttr(geo), sun = new THREE.Vector3(30, 80, 20).normalize(), n = new THREE.Vector3(), lo = new THREE.Color(0x2c1a24), hi = new THREE.Color(0x8a6a58);
+  for (let i = 0; i < p.count; i++) { n.fromBufferAttribute(p, i).normalize(); const lit = Math.pow(Math.max(0, n.dot(sun) * 0.9 + 0.1), 0.8), band = 0.5 + 0.3 * Math.sin(n.y * 14) + 0.2 * Math.sin(n.y * 31 + 1); _t.copy(lo).lerp(hi, band).multiplyScalar(lit * 0.6 + 0.012); c.setXYZ(i, _t.r, _t.g, _t.b); }
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true })); m.position.set(-300, 250, -250); return m;
 }
 
 /* outside the glass: the station's decks crossing behind the room, and space */
 function outside() {
-  const g = new THREE.Group(), rd = mulberry(77), hull = new THREE.MeshBasicMaterial({ color: 0x070b10 }), winPos = [], winCol = [], k66 = SPHERE_R / 66;
+  const g = new THREE.Group(), rd = mulberry(77), hull = new THREE.MeshBasicMaterial({ color: 0x0d0b0c }), winPos = [], winCol = [], k66 = SPHERE_R / 66;
+  // the decks are lit in districts: some stretches amber, most the cold working white
+  const window_ = x => { const warm = rd() < (Math.sin(x / (34 * k66)) > 0.35 ? 0.72 : 0.08), f = 0.5 + rd() * 0.9; winCol.push((warm ? 1.35 : 0.8) * f, (warm ? 0.62 : 0.9) * f, (warm ? 0.22 : 1.1) * f); };
   for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) {
     const y = [-7, 2, 11][k] * k66, d = 12 + k * 3, x0 = (84 + k * 6) * k66, x1 = 300 * k66;
     const deck = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 5 + k, d), hull); deck.position.set(sx * (x0 + x1) / 2, y, 0); g.add(deck);
-    for (let i = 0; i < 260; i++) { const warm = rd() < 0.14, f = 0.5 + rd() * 0.9; winPos.push(sx * (x0 + rd() * (x1 - x0)), y + (rd() - 0.5) * (4 + k), (rd() < 0.5 ? -1 : 1) * (d / 2 + 0.1)); winCol.push((warm ? 1.2 : 0.8) * f, (warm ? 0.55 : 0.9) * f, (warm ? 0.25 : 1.1) * f); }
+    for (let i = 0; i < 260; i++) { const x = x0 + rd() * (x1 - x0); winPos.push(sx * x, y + (rd() - 0.5) * (4 + k), (rd() < 0.5 ? -1 : 1) * (d / 2 + 0.1)); window_(x); }
   }
   // and the decks that cross behind the gates: the band of lit windows on the horizon, seen through the lattice
   for (const sz of [-1, 1]) for (let k = 0; k < 3; k++) {
     const y = [-8, 1, 10][k] * k66, z = sz * (98 + k * 7) * k66, deck = new THREE.Mesh(new THREE.BoxGeometry(620 * k66, 5 + k, 8), hull); deck.position.set(0, y, z); g.add(deck);
-    for (let i = 0; i < 520; i++) { const warm = rd() < 0.14, f = 0.5 + rd() * 0.9; winPos.push((rd() - 0.5) * 600 * k66, y + (rd() - 0.5) * (4 + k), z - sz * 4.1); winCol.push((warm ? 1.2 : 0.8) * f, (warm ? 0.55 : 0.9) * f, (warm ? 0.25 : 1.1) * f); }
+    for (let i = 0; i < 520; i++) { const x = (rd() - 0.5) * 600 * k66; winPos.push(x, y + (rd() - 0.5) * (4 + k), z - sz * 4.1); window_(x + sz * 40); }
   }
   const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(winPos, 3)); wg.setAttribute('color', new THREE.Float32BufferAttribute(winCol, 3));
   g.add(new THREE.Points(wg, new THREE.PointsMaterial({ size: 0.8 * k66, vertexColors: true, sizeAttenuation: true, depthWrite: false })));
-  const sp = [], sc = []; for (let i = 0; i < 1600; i++) { const u = rd() * 2 - 1, a = rd() * 6.283, c = Math.sqrt(1 - u * u), b = 0.2 + rd() * rd() * 0.9; sp.push(c * Math.cos(a) * 520, c * Math.sin(a) * 520, u * 520); sc.push(b * 0.85, b * 0.92, b); }
+  const sp = [], sc = [], dir = new THREE.Vector3();
+  for (let i = 0; i < 1600; i++) {
+    const u = rd() * 2 - 1, a = rd() * 6.283, c = Math.sqrt(1 - u * u), cloud = i % 3 === 0 && CLOUDS[(i / 3) % CLOUDS.length], b = 0.2 + rd() * rd() * 0.9;
+    if (cloud) { const f = rd() * 0.75; dir.set(cloud[0] + c * Math.cos(a) * f, cloud[1] + c * Math.sin(a) * f, cloud[2] + u * f).normalize().multiplyScalar(520); sp.push(dir.x, dir.y, dir.z); sc.push((b + 0.15) * cloud[3], (b + 0.15) * cloud[4], (b + 0.15) * cloud[5]); }
+    else { const [sr, sg_, sb] = SPECTRA[Math.floor(rd() * SPECTRA.length)]; sp.push(c * Math.cos(a) * 520, c * Math.sin(a) * 520, u * 520); sc.push(b * sr, b * sg_, b * sb); }
+  }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sg.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
   g.add(new THREE.Points(sg, new THREE.PointsMaterial({ size: 1.4, vertexColors: true, sizeAttenuation: false, depthWrite: false })));
+  g.add(planet());
   return g;
 }
 
@@ -125,9 +163,10 @@ export function starGeometry() {
   for (let i = 0; i < n; i += 3) for (let k = 0; k < 3; k++) { uv[(i + k) * 2] = STAR_FACE_UV[k][0]; uv[(i + k) * 2 + 1] = STAR_FACE_UV[k][1]; }
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return geo;
 }
+export const STAR_NEON = new THREE.Color(0.86, 1.14, 1.34);
 export function starMaterial() {
   const [map, glow] = faceTextures();
-  return new THREE.MeshStandardMaterial({ map, emissiveMap: glow, emissive: new THREE.Color(0.86, 1.14, 1.34), emissiveIntensity: 1, roughness: 0.42, metalness: 0.45, color: 0xd6e2ec });
+  return new THREE.MeshStandardMaterial({ map, emissiveMap: glow, emissive: STAR_NEON.clone(), emissiveIntensity: 1, roughness: 0.42, metalness: 0.45, color: 0xd6e2ec });
 }
 
 /* training targets: a dark orb with red seams; a hit lights it up electric blue */
@@ -141,12 +180,13 @@ export const orbLitMap = () => canvasTex(1024, 512, (g, S, Hh) => { const rd = m
 
 export function buildSphereRoom(scene) {
   const group = new THREE.Group(); group.visible = false; scene.add(group);
-  group.add(lattice(), ribs(), outside());
+  const lat = lattice(), rb = ribs(); group.add(lat.mesh, rb.group, outside());
   const gates = [hub(GATE_Z[0], 0x4f9fd8), hub(GATE_Z[1], 0xc8431f)]; for (const g of gates) group.add(g.group);
+  const setTint = (c0, c1) => { lat.tint(c0, c1); rb.tint(c0, c1); gates[0].tint(c0); gates[1].tint(c1); }; setTint(lightOf(0x4f9fd8), lightOf(0xc8431f));
   // a cluster of loose beads hanging in the air in training
   const beads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.11, 10, 8), new THREE.MeshStandardMaterial({ color: 0xbcd4e4, roughness: 0.12, metalness: 0.95 }), 22); beads.frustumCulled = false; beads.visible = false; group.add(beads);
   const rd = mulberry(5), seeds = Array.from({ length: 22 }, () => [(rd() - 0.5) * 7, (rd() - 0.5) * 5, (rd() - 0.5) * 5, rd() * 6.28]), at = new THREE.Vector3();
   const setBeads = c => { beads.visible = !!c; if (c) at.copy(c); };
   const update = t => { if (!beads.visible) return; seeds.forEach(([x, y, z, ph], i) => { _m.makeTranslation(at.x + x + Math.sin(t * 0.13 + ph) * 0.5, at.y + y + Math.cos(t * 0.11 + ph) * 0.5, at.z + z + Math.sin(t * 0.09 + ph * 2) * 0.4); beads.setMatrixAt(i, _m); }); beads.instanceMatrix.needsUpdate = true; };
-  return { group, gates, setBeads, update };
+  return { group, gates, setBeads, update, setTint };
 }

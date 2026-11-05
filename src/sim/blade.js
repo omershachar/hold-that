@@ -1,10 +1,10 @@
 // The ice blade: cut at arm's length, or throw it. A thrown blade glances off a suit or sticks in the steel, and whoever
-// has no blade picks it up by touching it, either side. The Drift's claws cut the same way, without the throw.
+// has no blade picks it up by touching it, either side, or takes the one on a frozen body the same way. The Drift's claws cut the same way, without the throw.
 //
 // Both trade momentum: a cut shoves the body it lands on and shoves the cutter back just as hard; a thrown
 // blade carries 2 kg at 26 m/s away from you, so you drift back the other way.
 import { R, V3, BLADE } from './constants.js';
-import { afterLosing } from './weapons.js';
+import { afterLosing, carries } from './weapons.js';
 import { W, emit, rand } from './ctx.js';
 import { rayEnv, raySphere, nearestSurface, applyImpulse, anchored } from './physics.js';
 import { zoneOf, freezePart, eyeOf, pilotStats } from './combat.js';
@@ -60,16 +60,33 @@ export function throwBlade(s, aim) {
 
 // thrown blades fly dead straight (nothing pulls in here) until a suit or the steel stops them
 // anyone who can use a blade and has none takes one by touching it (the one who just threw it gets a moment's grace)
+const canTake = o => !(o.orb || o.blade || o.zombie || o.full || o.dormant || o.fr.arms || o.carry);
 function pickUp(b) {
   for (const o of W.soldiers) {
-    if (o.blade || o.zombie || o.full || o.dormant || o.fr.arms || o.carry || (o.id === b.owner && W.time - b.t < 0.5)) continue;
+    if (!canTake(o) || (o.id === b.owner && W.time - b.t < 0.5)) continue;
     if (o.pos.distanceToSquared(b.pos) > BLADE.pickup * BLADE.pickup) continue;
     o.blade = true; if (!o.hand) o.hand = 'blade'; const ps = pilotStats(o); if (ps) ps.pickups++;
     emit('pickup', { id: o.id, b: b.id, at: b.pos.toArray() }); return true;
   }
   return false;
 }
+// the nearest frozen body within `range` whose blade `s` could take; `w` so the client can ask a mirror
+export function armedBody(s, range, w = W) {
+  if (s.orb || !canTake(s) || !carries(w, 'blade')) return null;
+  let best = null, bd = range * range;
+  for (const o of w.soldiers) { if (!o.full || !o.blade || o.dormant) continue; const d = o.pos.distanceToSquared(s.pos); if (d <= bd) { bd = d; best = o; } }
+  return best;
+}
+// a frozen suit keeps its blade until someone with none touches it; a respawn issues a new one, a revive in place does not
+function lootBodies() {
+  for (const o of W.soldiers) {
+    const d = armedBody(o, BLADE.pickup); if (!d) continue;
+    d.blade = false; afterLosing(d); o.blade = true; if (!o.hand) o.hand = 'blade'; const ps = pilotStats(o); if (ps) ps.pickups++;
+    emit('pickup', { id: o.id, from: d.id, at: d.pos.toArray() });
+  }
+}
 export function bladesStep(dt) {
+  lootBodies();
   for (let i = W.blades.length - 1; i >= 0; i--) {
     const b = W.blades[i];
     if (b.state === 'loose') { b.pos.addScaledVector(b.vel, dt); if (nearestSurface(b.pos, _n, 0).d < 0.25) { b.state = 'stuck'; b.vel.set(0, 0, 0); b.dir.copy(_n).negate(); } }

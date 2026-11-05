@@ -20,10 +20,10 @@ import { rayAABB, bind, canTakeover, isActive, EYE, GATE_Z, TAKEOVER_DELAY, CHAR
 
 const PKG = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
-const INSTRUCTIONS = `You are a soldier in the Battle Room: 120 m of zero gravity, gate to gate (a steel cube, or with map: sphere a glass ball). Two armies of forty in flash suits, five toons of eight each. You lead toon 1 of Kestrel Army (or a toon of Condor in versus) and the AI flies everyone nobody pilots.
+const INSTRUCTIONS = `You are a soldier in the Battle Room: 120 m of zero gravity, gate to gate (a glass ball, or with map: steel a steel cube). Two armies of forty in flash suits, five toons of eight each. You lead toon 1 of Kestrel Army (or a toon of Condor in versus) and the AI flies everyone nobody pilots.
 
 How the room works
-- There is no gravity. You move by pushing off something: a wall, a star (grey cubes, or lit octahedra in the sphere), the gate frame, or another soldier (half speed each, momentum is shared). Between pushes you drift in a straight line, apart from the suit's trim jets: crawl() while in the air fires them along your look (forward) or across it (right), about 6 m/s per second, 5 m/s in total until you next touch something. A push goes where you look.
+- There is no gravity. You move by pushing off something: a wall, a star (lit octahedra, or grey cubes in the steel room), the gate frame, or another soldier (half speed each, momentum is shared). Between pushes you drift in a straight line, apart from the suit's trim jets: crawl() while in the air fires them along your look (forward) or across it (right), about 6 m/s per second, 5 m/s in total until you next touch something. A push goes where you look.
 - push(power): 0 is a tap (7 m/s), 1 a full charge (15 m/s). observe() shows push_now: where a tap and a full charge would land and how long they take. Look first, then push.
 - Contact keeps momentum. Arriving you fold over a fraction of a second; push() during the fold kicks through, leaving with most of your speed. hold on while flying past a surface swings you round your hand; let go to fly off. push() in the air kicks off any body or surface within reach, instantly. hold on beside a frozen body or an enemy grips it: it swings slowly to your aim and takes shots meant for you, and push() throws it. order(toon, "lock") links a toon to you as one rigid block; your push launches it.
 - Arriving at a surface you catch it (auto_catch on). With auto_catch off you only catch while hold is on or when arriving slowly; fast arrivals ricochet.
@@ -71,7 +71,7 @@ export function buildServer() {
     side: z.number().int().min(0).max(1).default(0).describe('arena modes: which team you play'),
     seed: z.number().int().optional().describe('same seed, same battle: for reproducible runs'),
     reaction_time: z.number().min(0).max(2).default(0.25).describe('seconds of battle time each action costs'),
-    map: z.enum(['steel', 'sphere', 'deep']).optional().describe('the room: the steel cube, the glass sphere with octahedral stars, or The Deep, nearly twice its size'),
+    map: z.enum(['steel', 'sphere', 'deep']).optional().describe('the room: the glass sphere with octahedral stars (the default), the steel cube, or The Deep, nearly twice its size'),
     arms: z.enum(['standard', 'guns', 'blades']).optional().describe('gun and blade, guns only, or blades only'),
     team: z.array(z.number().int().min(1).max(40)).length(2).optional().describe('[your side, their side]'),
   }, async ({ battle, difficulty, seed, reaction_time, side, map, arms, team }) => {
@@ -161,13 +161,15 @@ export function buildServer() {
   tool('wait', 'Let time pass while you keep doing what you are doing (drifting, holding, crawling). until stops early: "landing" when you touch a surface, "hit" when you are hit, "seen" when an enemy comes into view, "any" for any of those.', {
     seconds: z.number().min(0.05).max(30).default(1), until: z.enum(['none', 'landing', 'hit', 'seen', 'any']).default('none'),
   }, async ({ seconds, until }) => {
-    need(); const s0 = me(), parts0 = JSON.stringify(s0.fr); let away = !s0.contact; // a landing is arriving somewhere after being clear of every surface
+    need(); const s0 = me(), parts0 = JSON.stringify(s0.fr); let lastV = s0.vel.length(), away = !s0.contact; // a landing is arriving somewhere after being clear of every surface
     if (until === 'landing' && s0.contact && s0.vel.length() < 0.3) throw new Error('You are already on a surface and not moving: push first.');
     const seen0 = observe(S.world, S.pilotId, S.view, { maxSoldiers: 200 }).enemies_in_view;
     const stop = until === 'none' ? null : w => {
       const s = w.pilots[S.pilotId].soldier;
       if (!s.contact) away = true;
-      if ((until === 'landing' || until === 'any') && s.contact && away && s.vel.dot(s.contact.n) > -0.1) return s.grab ? 'landed and caught' : 'landed';
+      // arriving takes speed off you; flying past does not, and the sphere's slanted faces get brushed past at full speed
+      const v = s.vel.length(), slowed = v < 1 || v < lastV - 0.5; lastV = v;
+      if ((until === 'landing' || until === 'any') && s.contact && away && slowed && s.vel.dot(s.contact.n) > -0.1) return s.grab ? 'landed and caught' : 'landed';
       if ((until === 'hit' || until === 'any') && JSON.stringify(s.fr) !== parts0) return 'hit';
       // a new armed enemy coming into view, not one that was already there
       if ((until === 'seen' || until === 'any') && w.tick % 15 === 0 && observe(w, S.pilotId, S.view, { maxSoldiers: 200 }).enemies_in_view > seen0) return 'a new enemy in view';

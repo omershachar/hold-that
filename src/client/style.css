@@ -23,6 +23,7 @@ body{margin:0;background:var(--hull);color:var(--text);font-family:var(--mono);f
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;cursor:crosshair}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 button:focus-visible,.chip:focus-visible,.toon:focus-visible{outline:2px solid var(--freeze);outline-offset:2px}
+body.padmode .overlay :focus{outline:3px solid var(--freeze);outline-offset:3px}
 .eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--dim)}
 .stencil{font-family:var(--display);font-weight:700;text-transform:uppercase;letter-spacing:.08em}
 
@@ -33,6 +34,7 @@ button:focus-visible,.chip:focus-visible,.toon:focus-visible{outline:2px solid v
 .plate::before,.plate::after{content:"";position:absolute;top:10px;width:8px;height:8px;border-radius:50%;background:#0b0d0f;box-shadow:inset 0 1px 1px rgba(255,255,255,.25)}
 .plate::before{left:10px}.plate::after{right:10px}
 .plate.wide{width:min(100%,920px)}
+.version{position:absolute;right:28px;top:7px;font-family:var(--mono);font-size:11px;letter-spacing:.12em;color:var(--dim)}
 .plate h1{font-family:var(--display);font-weight:900;font-size:clamp(52px,11vw,104px);line-height:.9;margin:6px 0 4px;letter-spacing:.02em;text-transform:uppercase;text-wrap:balance}
 .plate h1 small{display:block;font-size:.26em;font-weight:700;letter-spacing:.22em;color:var(--ours);margin-top:10px}
 .plate h2{font-family:var(--display);font-weight:700;font-size:clamp(30px,6vw,48px);line-height:1;margin:4px 0 12px;text-transform:uppercase;letter-spacing:.04em;text-wrap:balance}

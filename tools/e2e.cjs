@@ -20,9 +20,11 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ARGS });
   // every page starts at Low graphics unless a test saved its own settings: the checks are about the game, not the GPU
-  const lowGfx = () => { try { if (!localStorage.getItem('battleroom.settings')) localStorage.setItem('battleroom.settings', JSON.stringify({ quality: 0 })); } catch { } };
+  // and after the first page, which plays as a new player would, they ask for the cube they were written against; the sphere has its own checks and the soak
+  const lowGfx = set => { try { if (!localStorage.getItem('battleroom.settings')) localStorage.setItem('battleroom.settings', JSON.stringify(set)); } catch { } };
+  let firstPage = true;
   const _newPage = browser.newPage.bind(browser), _newContext = browser.newContext.bind(browser);
-  browser.newContext = async o => { const c = await _newContext(o); await c.addInitScript(lowGfx); return c; };
+  browser.newContext = async o => { const c = await _newContext(o); await c.addInitScript(lowGfx, firstPage ? { quality: 0 } : { quality: 0, map: 'steel' }); firstPage = false; return c; };
   browser.newPage = async o => { const c = await browser.newContext(o); return c.newPage(); };
   const errors = [];
   const watch = page => { page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); page.on('pageerror', e => errors.push('PAGEERROR ' + e.message)); page.on('response', r => { if (r.status() >= 400 && !r.url().includes('/log')) errors.push(`HTTP ${r.status()} ${r.url()}`); }); };
@@ -35,6 +37,27 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
   check('title screen with attract battle behind it', await B(page, () => __battleroom.state.mode === 'title' && __battleroom.state.attract && !document.getElementById('title').hidden));
   check('three drill chips and standings render', await B(page, () => document.querySelectorAll('#battleChips .chip').length === 3 && document.querySelectorAll('#standings tr').length === 4));
   await shot(page, '01-title');
+  const shownVersion = await B(page, () => { const e = document.getElementById('gameVersion'), r = e.getBoundingClientRect(), p = e.closest('.plate').getBoundingClientRect(); return { text: e.textContent, inPlate: r.width > 0 && r.left >= p.left && r.right <= p.right && r.top >= p.top && r.bottom <= p.bottom }; });
+  const pkgVersion = require('../package.json').version;
+  check('the title plate shows the version in package.json', shownVersion.text === `v${pkgVersion}` && shownVersion.inPlate, { shownVersion, pkgVersion });
+  check('a new player gets The Sphere, and it is picked on the menu', await B(page, () => __battleroom.world.map === 'sphere' && document.querySelector('#title .match [data-k="map"] button[data-v="sphere"]').getAttribute('aria-pressed') === 'true'));
+  // the music: heard through the live chain, then off by the slider, by the switch, and still off after a reload
+  await page.click('#settingsBtn'); await wait(4000);
+  const listen = () => B(page, async () => { let peak = 0; for (let i = 0; i < 12; i++) { peak = Math.max(peak, __battleroom.Music.level()); await new Promise(r => setTimeout(r, 120)); } return peak; });
+  const loud = await listen();
+  await page.fill('#sMusic', '0'); await page.dispatchEvent('#sMusic', 'input'); await wait(300); const atZero = await listen();
+  await page.fill('#sMusic', '70'); await page.dispatchEvent('#sMusic', 'input'); await wait(2500); const back = await listen();
+  await page.click('#sMusicOn button[data-v="0"]'); await wait(300); const switched = await listen();
+  check('the title plays music; the slider at 0 and the Off switch each silence it completely', loud > 0.005 && atZero === 0 && back > 0.005 && switched === 0, { loud, atZero, back, switched });
+  await page.click('#settingsClose'); await page.reload(); await wait(3000);
+  await page.click('#settingsBtn'); await wait(1500);
+  check('music Off persists across a reload, and stays silent', await B(page, () => __battleroom.SET.musicOn === 0 && document.querySelector('#sMusicOn button[data-v="0"]').getAttribute('aria-pressed') === 'true') && await listen() === 0);
+  await page.click('#sMusicOn button[data-v="1"]'); await page.click('#settingsClose');
+  // an offline render of the band through the game's chain: title, a battle rising to full tension, a win
+  const music = await B(page, async () => { const r = await __battleroom.Music.render(14, t => t < 3 ? { mode: 'title', tension: 0 } : t < 12 ? { mode: 'battle', tension: Math.min(1, (t - 3) / 7) } : { mode: 'title', tension: 0, sting: 'win' }); let peak = 0, sum = 0; for (const v of r.left) { peak = Math.max(peak, Math.abs(v)); sum += v * v; } return { peak: +peak.toFixed(3), rms: +Math.sqrt(sum / r.left.length).toFixed(4), voices: r.voices }; });
+  check('the band renders offline: not silent, not clipping', music.peak < 1 && music.rms > 0.01, music);
+  // the battles below are written against the cube's flat walls and stars; the sphere has its own section
+  await page.click('#title .match [data-k="map"] button[data-v="steel"]'); await wait(500);
 
   // settings persist across a reload
   await page.click('#settingsBtn'); await page.click('#sDiff button[data-v="2"]'); await page.click('#sPreview button[data-v="0"]');
@@ -186,6 +209,16 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
   await page.keyboard.press('KeyT'); await B(page, () => __battleroom.step(2));
   const thrown = await B(page, () => { const b = __battleroom; return { blade: b.player.blade, inFlight: b.world.blades.length, label: document.getElementById('bladeV').textContent, recoil: b.player.vel.z }; });
   check('T throws the blade: it flies, you recoil, and the suit shows it gone', !thrown.blade && thrown.inFlight === 1 && thrown.recoil > 0.3, thrown);
+  // with none left, a frozen body's blade: the hint points at it on the way in, touching it moves the blade and says so.
+  // The HUD does not run under the freecam, so it is read first and the camera only goes behind the body for the picture
+  const near = await B(page, async () => { const b = __battleroom, w = b.world, me = b.player, foe = w.soldiers.find(s => s !== me), hint = document.getElementById('hint'); w.blades.length = 0; me.vel.set(0, 0, 0); foe.full = true; foe.vel.set(0, 0, 0); foe.spin.set(0, 0, 0); foe.pos.set(0, 20, me.pos.z - 4.5); b.step(1); for (let i = 0; i < 150 && !/take its blade/.test(hint.textContent); i++) await new Promise(r => setTimeout(r, 100)); return { hint: hint.textContent, blade: me.blade, body: foe.blade }; });
+  check('with no blade, a frozen body nearby that has one raises the hint', /take its blade/.test(near.hint) && !near.blade && near.body, near);
+  const behind = () => { const b = __battleroom, foe = b.world.soldiers.find(s => s !== b.player), c = new b.THREE.Vector3(0.6, 0.5, -2.6).applyQuaternion(foe.q).add(foe.pos); b.freecam(c.toArray(), foe.pos.toArray()); };
+  await B(page, behind); await wait(800); await shot(page, '09-loot-before'); await B(page, () => __battleroom.freecam(null));
+  const took = await B(page, async () => { const b = __battleroom, w = b.world, me = b.player, foe = w.soldiers.find(s => s !== me), hint = document.getElementById('hint'), lab = document.getElementById('bladeV'); foe.pos.set(0, 20, me.pos.z - 1.5); b.step(1); const feed = document.getElementById('feed').textContent; for (let i = 0; i < 150 && (/take its blade/.test(hint.textContent) || lab.textContent === 'None'); i++) await new Promise(r => setTimeout(r, 100)); return { blade: me.blade, body: foe.blade, feed, hint: hint.textContent, label: lab.textContent, stat: b.pilot.stats.pickups }; });
+  check('touching it moves the blade off the body, with a message and the stat', took.blade && !took.body && /Blade taken off a frozen enemy/.test(took.feed) && !/take its blade/.test(took.hint) && took.label !== 'None' && took.stat === 1, took);
+  await B(page, behind); await wait(800); await shot(page, '09-loot-after');
+  await B(page, () => __battleroom.freecam(null));
   await B(page, () => __battleroom.setManual(false));
 
   // the whole training course, step by step, by its own checks
@@ -230,6 +263,14 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
   await frames(page);
   check('the sphere: chosen on the title, stars are octahedra, you start on a hub, a push flies and WASD steers', sph.w0 === 'sphere' && sph.map === 'sphere' && sph.octa && sph.onHub && sph.flew > 2 && sph.steered > 1.5, sph);
   await shot(page, '02-sphere');
+  // the room carries the armies' colours: start two real battles and read the bright pixels of the enemy's half off the buffer (Low draws straight to it).
+  // The gate is out of frame and the neon and lamps are unlit, so only the baked colours can change them; on a room without them they are the same white
+  const halfColor = n => B(page, n => new Promise(done => { const b = __battleroom; b.startBattle(n); b.skipIntro(); b.setManual(true); b.freecam([0, 0, -20], [50, 0, -50]); let k = 4;
+    const f = () => { if (--k > 0) return requestAnimationFrame(f); const gl = b.renderer.getContext(), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, px = new Uint8Array(W * H * 4), sum = [0, 0, 0];
+      gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px); for (let i = 0; i < px.length; i += 4) if (Math.max(px[i], px[i + 1], px[i + 2]) > 150) for (let c = 0; c < 3; c++) sum[c] += px[i + c];
+      b.freecam(null); done(sum); }; requestAnimationFrame(f); }), n);
+  const halfOrange = await halfColor(0), halfPurple = await halfColor(2), redOverBlue = c => c[0] / c[2];
+  check('the enemy\'s half of the room takes the enemy army\'s colour: redder against orange than against purple', redOverBlue(halfOrange) > redOverBlue(halfPurple) * 1.1, { halfOrange, halfPurple });
   await B(page, () => { const b = __battleroom; b.setManual(false); b.toTitle(); }); await wait(300); await page.click('#mapPick button[data-v="steel"]');
   check('the cube comes back when picked', await B(page, () => __battleroom.world.map === 'steel'));
 
@@ -319,11 +360,11 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
   /* ---------- soak: an all-AI drill 3 for a while in the real client, watching for errors and runaway state ---------- */
   const soak = await browser.newPage({ viewport: { width: 1280, height: 720 } }); watch(soak);
   await soak.goto(URL_); await wait(3000);
-  const s = await B(soak, () => { const b = __battleroom; b.startBattle(2); b.skipIntro(); b.setManual(true); const t0 = performance.now(); let n = 0;
+  const s = await B(soak, () => { const b = __battleroom; b.SET.map = 'sphere'; b.startBattle(2); b.skipIntro(); b.setManual(true); const t0 = performance.now(); let n = 0;
     while (b.state.mode === 'play' && n < 60 * 240) { b.step(1); n++; }
     const w = b.world; b.setManual(false);
-    return { simSeconds: +w.time.toFixed(0), msPerTick: +((performance.now() - t0) / n).toFixed(2), mode: b.state.mode, nan: w.soldiers.some(x => !Number.isFinite(x.pos.x)), escaped: w.soldiers.filter(x => Math.abs(x.pos.x) > 61 || Math.abs(x.pos.y) > 61 || Math.abs(x.pos.z) > 68).length, beams: 0 }; });
-  check('soak: 4 sim-minutes of drill 3 in the client, no NaN, nobody escapes the room', !s.nan && s.escaped === 0, s);
+    return { simSeconds: +w.time.toFixed(0), msPerTick: +((performance.now() - t0) / n).toFixed(2), mode: b.state.mode, nan: w.soldiers.some(x => !Number.isFinite(x.pos.x)), map: w.map, escaped: w.soldiers.filter(x => x.pos.length() > 66.1 && !(Math.hypot(x.pos.x, x.pos.y) < 6 && Math.abs(x.pos.z) < 68)).length, beams: 0 }; }); // the sphere's glass, or down a gate tunnel
+  check('soak: 4 sim-minutes of drill 3 in the client, no NaN, nobody escapes the room', s.map === 'sphere' && !s.nan && s.escaped === 0, s);
   await soak.close();
 
   /* ---------- multiplayer: two players in separate browsers, through the real lobby ---------- */
@@ -356,7 +397,13 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
   for (const pg of [mpA, mpB]) await B(pg, () => __battleroom.skipIntro());
   const sb = await B(mpB, () => { const b = __battleroom; return { online: b.state.online, mode: b.state.mode, side: b.pilot.side, pilots: b.world.pilots.length, facing: b.camera.getWorldDirection(new b.THREE.Vector3()).z, army: document.getElementById('armyName').textContent }; });
   check('both are in the same online battle; the Condor player faces the other way', sb.online && sb.mode === 'play' && sb.side === 1 && sb.pilots === 2 && sb.facing > 0.5 && /Condor/.test(sb.army), sb);
-  await mpB.mouse.click(640, 360); await mpB.keyboard.down('Space'); await wait(400); await mpB.keyboard.up('Space'); await wait(1500);
+  // a charge is not private: the other browser is told while it is held, and draws a bot's coil before its push
+  const coilSeen = await mpA.waitForFunction(() => __battleroom.world.soldiers.some(s => s.pilot == null && s.charge > 0 && s.legs && s.legs.crouch > 0.15), null, { polling: 30, timeout: 15000 }).then(() => true).catch(() => false);
+  check('a bot\'s legs coil before it pushes, in another browser\'s mirror', coilSeen);
+  await mpB.mouse.click(640, 360); await mpB.keyboard.down('Space');
+  const crouchSeen = await mpA.waitForFunction(() => __battleroom.world.pilots.find(p => p.side === 1).soldier.charge > 0, null, { polling: 50, timeout: 15000 }).then(() => true).catch(() => false);
+  check('holding a charge in one browser reaches that body in the other', crouchSeen);
+  await mpB.keyboard.up('Space'); await wait(1500);
   const seen = await B(mpA, () => { const w = __battleroom.world, b = w.pilots.find(p => p.side === 1).soldier; return { speed: +b.vel.length().toFixed(1), z: +b.pos.z.toFixed(1) }; });
   check('a push in one browser shows up in the other', seen.speed > 5 || seen.z > -57, seen); // flying, or already landed somewhere else (a slow page may not have drawn the move yet)
   await shot(mpB, '10-mp-play');
@@ -388,6 +435,9 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
     check('offline: after one visit the game loads and plays with the network cut', cached && up && played && played.mode === 'play' && played.time > 0 && offErrors.length === 0, { cached, up, played, offErrors: offErrors.slice(0, 2) });
     await ctx.close();
   }
+
+  /* ---------- the gamepad, stubbed: tools/e2e-pad.cjs ---------- */
+  await require('./e2e-pad.cjs').padChecks({ browser, url: URL_, check, watch });
 
   check('no console errors, page errors or failed requests across all of it', errors.length === 0, errors.slice(0, 5));
   await browser.close();

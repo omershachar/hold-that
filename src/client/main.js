@@ -7,12 +7,12 @@ import '@fontsource/big-shoulders-display/900';
 import '@fontsource/ibm-plex-mono/400';
 import '@fontsource/ibm-plex-mono/600';
 import {
-  createWorld, setCommand, step, drainEvents, emptyCommand, canTakeover, takeoverCandidates, countActive, finishTraining, probe, stateHash, outcome, pushSource, pilotSpread,
+  createWorld, armedBody, setCommand, step, drainEvents, emptyCommand, canTakeover, takeoverCandidates, countActive, finishTraining, probe, stateHash, outcome, pushSource, pilotSpread,
   nearestSurface, overGate, rayAABB, rayEnv, sweepEnv, pushDir, zoneOf, isActive, bind, enemyGateZ, battleDef, isArena, cutTarget, los,
   LOADOUTS, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, L, R, EYE, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEFAULT_MAP, TRIM, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, CRAWL, TUNE, BLADE, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime,
 } from '../sim/index.js';
 import { SET, store, saveSettings } from './settings.js';
-import { ACTIONS, KEY, actionOf, rebind, resetKeys, held, keyName, kbd } from './keys.js';
+import { ACTIONS, KEY, actionOf, rebind, resetKeys, held, keyName, kbd, kbdMove, padName, input } from './keys.js';
 import { dlog, enableDiagnostics } from './diag.js';
 import { NetClient, probeServer } from './net.js';
 import { Audio, Music } from './audio.js';
@@ -51,7 +51,8 @@ if (isTouch) {
   document.querySelector('#title .hint').textContent = 'Sound starts on the first tap. A battle goes full screen; turn the phone sideways for the whole room. Drag anywhere to look, or drag on Fire while you shoot.';
 }
 // the words in a briefing are written for a keyboard; on a phone they name the buttons instead
-const forTouch = t => isTouch ? String(t).replace(/hold Shift/gi, 'hold Grab').replace(/\bShift\b/g, 'Grab').replace(/right click|RMB/gi, 'Blade') : t;
+const forTouch = t => input.pad ? String(t).replace(/\bShift\b/g, padName('grab')).replace(/Space\b/g, padName('push')).replace(/right click|RMB/gi, padName('blade')).replace(/left click/gi, padName('fire')).replace(/Move the mouse/g, `Move the ${padName('look')}`).replace(/ Drag on a phone\./, '').replace(/\bEsc\b/g, padName('pause')).replace(/<kbd>1<\/kbd>.*<kbd>6<\/kbd> all/, `<kbd>${padName('toons')}</kbd> steps through the toons`)
+  : isTouch ? String(t).replace(/hold Shift/gi, 'hold Grab').replace(/\bShift\b/g, 'Grab').replace(/right click|RMB/gi, 'Blade') : t;
 const label = s => s ? `${s.army.short} ${s.toon + 1}-${s.idx + 1}` : 'a wall';
 
 /* ================= battle lifecycle ================= */
@@ -101,8 +102,8 @@ const chosenMap = () => Object.hasOwn(MAPS, SET.map) ? SET.map : DEFAULT_MAP;
 const matchSetup = () => ({ map: chosenMap(), arms: Object.hasOwn(LOADOUTS, SET.arms) ? SET.arms : DEFAULT_ARMS, team: SET.teams[0] == null && SET.teams[1] == null ? undefined : SET.teams.slice() });
 { const m = new URLSearchParams(location.search).get('map'); if (Object.hasOwn(MAPS, m)) { SET.map = m; saveSettings(); } }
 // your own sleeves and knees, in the suit the room's soldiers wear
-const _suitC = new THREE.Color(), SUIT_SLATE = new THREE.Color(0x5a6a7c);
-const suitColor = a => { _suitC.setHex(a.color); return world.round ? _suitC.lerp(SUIT_SLATE, 0.8) : _suitC; };
+const _suitC = new THREE.Color(), SUIT_SLATE = new THREE.Color(0x667a8e);
+const suitColor = a => { _suitC.setHex(a.color); return world.round ? _suitC.lerp(SUIT_SLATE, 0.68) : _suitC; };
 function faceRoom() {
   const s = mySoldier();
   if (s && s.zombie) { quatFromUpFwdCam(P.bodyQ, s.up, V3(0, 0, 0).sub(s.pos).normalize()); return; }
@@ -112,7 +113,7 @@ function beginPlay() {
   state.mode = 'play'; state.intro = null; focusGame();
   dlog('play', { battle: state.battle, training: state.training, diff: SET.diff, pointerLock: !!document.pointerLockElement, dragLook: P.dragLook });
   $('introcard').hidden = true; $('hud').classList.remove('dim'); $('cross').hidden = false; $('gatemark').hidden = state.training || (!!world.arena && world.arena !== 'ctf');
-  if (isTouch) { $('touch').hidden = false; turnHint(); } else $('lockhint').hidden = !!document.pointerLockElement || P.dragLook;
+  if (isTouch) { $('touch').hidden = false; turnHint(); } else $('lockhint').hidden = !!document.pointerLockElement || P.dragLook || input.pad;
   Audio.thud(0.6, 0);
 }
 let turnT = null;
@@ -129,7 +130,7 @@ function endBattle(how, byId) {
   state.score = world.arena ? arenaScore(result, how) : computeScore(result, how);
   if (campaign) saveStanding(state.battle, state.score, result, how);
   if (world.arena && !state.online) saveArenaStanding(state.battle, state.score, result);
-  Audio.fanfare(result === 'win'); Music.setMode(result === 'win' ? 'title' : 'off');
+  Music.sting(result === 'win'); Music.setMode(result === 'win' ? 'title' : 'off');
   state.mode = 'outro'; state.outro = { t: 0, dur: 2.2, focus: (who || mySoldier()).pos.clone() };
   $('hud').classList.add('dim');
   for (const id of ['cross', 'gatemark', 'enemymark', 'touch', 'lockhint', 'prompt', 'target', 'eta', 'charge', 'turnhint']) $(id).hidden = true;
@@ -252,38 +253,38 @@ function renderStandings() {
 const tutorial = { step: -1, steps: [], done: false, t: 0 };
 function setObjective(t, s, done = false) { $('objT').textContent = t; $('objS').textContent = s; $('objective').classList.toggle('done', done); }
 function showPrompt(t, s) { const p = $('prompt'); if (!t) { p.hidden = true; return; } p.hidden = false; $('promptT').textContent = t; $('promptS').innerHTML = s; }
-function tutorialStart() {
+function tutorialStart() { tutorial.step = -1; tutorial.done = false; tutorial.t = 0; tutorial.steps = tutorialSteps(); tutorialNext(); }
+// rebuilt when the last device used changes, so its words follow your hands
+function tutorialSteps() {
   const st = () => me().stats, s = () => mySoldier();
-  tutorial.step = -1; tutorial.done = false; tutorial.t = 0;
-  tutorial.steps = [
+  return [
     { t: 'Look around', s: 'Move the mouse. Your head turns and your body follows. Drag on a phone.', check: () => P.lookAcc > 300 },
     { t: 'Push off the wall', s: `Tap ${kbd('push')} to push toward where you look. The ring shows where you will land. You keep that speed until something stops you.`, check: () => st().pushes >= 1 },
     { t: 'Catch a star', s: `Drift into a star and your hands catch it, folding to take the speed. ${world.round ? 'The lit diamonds' : 'The grey cubes'} are the only cover in the room. (Turn off auto-catch in Settings to ricochet off fast arrivals.)`, check: () => s().contact && s().contact.kind === 'star' && s().grab },
-    { t: 'Crawl along it', s: `Hold ${kbd('forward')} ${kbd('left')} ${kbd('back')} ${kbd('right')} to move hand over hand across the surface, round its edges too. ${kbd('rollL')} ${kbd('rollR')} roll.`, check: () => P.crawled > 4 },
+    { t: 'Crawl along it', s: `Hold ${kbdMove()} to move hand over hand across the surface, round its edges too. ${kbd('rollL')} ${kbd('rollR')} roll.`, check: () => P.crawled > 4 },
     { t: 'A long push', s: `Hold ${kbd('push')} to coil your legs, and release at full charge. That is as fast as legs will send you.`, check: () => st().maxPush > PUSH_MAX - 0.6 },
-    { t: 'Trim your flight', s: `While you fly, ${kbd('forward')} ${kbd('left')} ${kbd('back')} ${kbd('right')} fire the suit's trim jets: steer onto a star you would miss, or brake. There is only a little per flight (Trim, on your suit panel), and touching anything refills it.`, check: () => st().trimmed > 1 || !SET.trim },
+    { t: 'Trim your flight', s: `While you fly, ${kbdMove()} fire the suit's trim jets: steer onto a star you would miss, or brake. There is only a little per flight (Trim, on your suit panel), and touching anything refills it.`, check: () => st().trimmed > 1 || !SET.trim },
     { t: 'Kick through', s: `Don't stop at a star: press ${kbd('push')} just as you land and you leave with most of your speed, reflected, plus the kick. String stars together this way and you never stop.`, check: () => st().kicks >= 1 },
     { t: 'Swing round a star', s: `Hold ${kbd('grab')} and fly close past a star, not straight at it. Your hand catches and runs along it at full speed, whipping you round its corners; let go when you are on the line you want.`, check: () => st().swings >= 1 },
     { t: 'The flying balls', s: `The dark balls with red seams are your targets. Left click to fire: a hit lights one blue for a few seconds. Light five. On a soldier, the crosshair names the part you will hit: legs lock the legs, torso or head the whole suit.`, check: () => st().kills >= 5 },
     { t: 'Kick off a ball', s: `Fly at a ball and press ${kbd('push')} as it comes in reach. No charge in the air: it fires on the press, and you and the ball go opposite ways. Kick it from behind to speed up; off-centre, it spins.`, start: () => { P.tutKicks = st().kicks; }, check: () => st().kicks > P.tutKicks },
-    { t: 'Hold a body as a shield', s: `Hold ${kbd('grab')} next to a ball, or anyone frozen, and it is in your hands. It has weight: it swings slowly to where you look, and it takes the shots meant for you. ${kbd('push')} throws it, and sends you the other way. On a live enemy the same hold is a clinch: fight at arm's length, and ${kbd('forward')} ${kbd('left')} ${kbd('back')} ${kbd('right')} climb round them.`, check: () => st().carried >= 1 },
+    { t: 'Hold a body as a shield', s: `Hold ${kbd('grab')} next to a ball, or anyone frozen, and it is in your hands. It has weight: it swings slowly to where you look, and it takes the shots meant for you. ${kbd('push')} throws it, and sends you the other way. On a live enemy the same hold is a clinch: fight at arm's length, and ${kbdMove()} climb round them.`, check: () => st().carried >= 1 },
     { t: 'The enemy\'s gate is down', s: `Press ${kbd('setdown')}. Your body rolls so the far gate is under your feet. Look down to see the enemy past your knees.`, check: () => P.setDowns >= 1 },
     { t: 'Knees up', s: `Press ${kbd('tuck')}. Your legs tuck in front of your chest and take the hits meant for it. Tucked you spin fast; arms out (holding ${kbd('grab')}) you spin slowly.`, check: () => P.tucked },
-    { t: 'Draw your blade', s: `The blade rides on your back. Right click draws it and cuts; while it is out your trigger cuts too and the gun is away. ${kbd('swap')} swaps back. Hold right click, or ${kbd('throw')}, to throw it: anyone with no blade can pick one up by touching it.`, check: () => st().draws >= 1 },
+    { t: 'Draw your blade', s: `The blade rides on your back. Right click draws it and cuts; while it is out your trigger cuts too and the gun is away. ${kbd('swap')} swaps back. Hold right click, or ${kbd('throw')}, to throw it: anyone with no blade can pick one up by touching it, or take one off a frozen body the same way.`, check: () => st().draws >= 1 },
     { t: 'Freeze your own legs', s: `Press ${kbd('freeze')}. You give up pushing and gain a shield and a steady gun.`, check: () => st().selfFreeze },
     { t: 'Give an order', s: `Look at a star and press ${kbd('hold')}: your toon holds it. <kbd>1</kbd>–<kbd>5</kbd> picks a toon, <kbd>6</kbd> all. ${kbd('follow')} follow, ${kbd('gate')} gate, ${kbd('spread')} spread, ${kbd('lock')} lock on you and fly as one block, with you behind the front rank.`, check: () => st().orders >= 1,
       start: () => { const b = s(); b.fr.legs = false; b.disabled = false; b.outT = null; log('Instructor: suit thawed.', 'gold'); } },
     { t: 'Through the far gate', s: `Cross the room and go through the enemy gate. In a real battle four helmets on its corners first. If your suit locks, ${kbd('push')} jumps you into a toonmate. ${kbd('help')} brings up the controls whenever you need them.`, check: () => s().pos.z < GATE_Z[1] - 0.5 && overGate(s().pos.x, s().pos.y), start: () => { $('gatemark').hidden = false; } },
   ];
-  tutorialNext();
 }
 // free practice: the same room and the same balls, with nothing to finish. Your lit count is the objective
-function practiceStart() { tutorial.step = -1; tutorial.done = true; tutorial.steps = []; showPrompt(null); $('gatemark').hidden = true; setObjective('Free practice', 'Shoot the balls, kick off them, hold them. Esc to leave.'); }
+function practiceStart() { tutorial.step = -1; tutorial.done = true; tutorial.steps = []; showPrompt(null); $('gatemark').hidden = true; setObjective('Free practice', forTouch('Shoot the balls, kick off them, hold them. Esc to leave.')); }
 function tutorialNext() {
   tutorial.step++; tutorial.t = 0;
   if (tutorial.step >= tutorial.steps.length) { tutorial.done = true; showPrompt(null); setObjective('Launch Room cleared', '', true); finishTraining(world); return; }
   const st = tutorial.steps[tutorial.step]; if (st.start) st.start();
-  setObjective(`${tutorial.step + 1}/${tutorial.steps.length} · ${st.t}`, ''); showPrompt(st.t, st.s);
+  setObjective(`${tutorial.step + 1}/${tutorial.steps.length} · ${st.t}`, ''); showPrompt(st.t, forTouch(st.s));
 }
 function tutorialStep(dt) {
   if (!state.training || tutorial.done || tutorial.step < 0) return;
@@ -292,9 +293,10 @@ function tutorialStep(dt) {
 }
 
 /* ================= player view and commands ================= */
-function look(dx, dy) {
+const LOOK_RAD = 0.0022; // radians per count, at a sensitivity of 1
+function look(dx, dy, scale = SET.sens) {
   if (state.mode !== 'play' || state.paused) return;
-  const sens = 0.0022 * SET.sens; if (SET.invert) dy = -dy;
+  const sens = LOOK_RAD * scale; if (SET.invert) dy = -dy;
   // during a set-down the turn is added on top of the roll animation instead of cancelling it
   _q.setFromAxisAngle(Y_AXIS, -dx * sens); if (P.setDown) P.setDown.extra.multiply(_q); else P.bodyQ.multiply(_q);
   P.pitch = clamp(P.pitch - dy * sens, -1.9, 1.45);
@@ -334,13 +336,13 @@ function buildCommand() {
     my += -stickDir.y - pad.ly; mx += stickDir.x + pad.lx;
     c.move = [clamp(mx, -1, 1), clamp(my, -1, 1)];
     c.grab = held(keys, 'grab') || touchGrab || padGrab || !!(P.charge && s && s.contact);
-    c.tuck = P.tucked;
+    c.tuck = P.tucked; c.charge = chargeLevel();
     c.fire = P.pendingFire || touchFiring || pad.fire; P.pendingFire = false;
     if (P.pendingPush) { c.push = P.pendingPush; P.pendingPush = null; }
     c.freezeLegs = P.pendingFreeze; P.pendingFreeze = false;
     c.takeover = P.pendingTakeover; P.pendingTakeover = false;
     c.slash = P.pendingSlash; c.throw = P.pendingThrow; c.swap = P.pendingSwap; P.pendingSlash = P.pendingThrow = P.pendingSwap = false;
-    if ((isTouch || pad.connected) && (c.fire || c.slash || c.throw)) assistAim(c);
+    if ((isTouch || input.pad) && (c.fire || c.slash || c.throw)) assistAim(c);
     if (P.pendingOrder) { c.order = P.pendingOrder; P.pendingOrder = null; }
     if (s && s.crawl && s.contact) { P.crawled += s.crawl.length() * STEP; P.crawlTick += STEP; if (P.crawlTick > 0.42) { P.crawlTick = 0; Audio.crawlTick(0.8); } }
   }
@@ -456,7 +458,7 @@ function handleEvents() {
       }
       case 'swing': { const s = world.soldiers[e.id]; sfx(Audio.bump, s.pos, s === mine ? 0.7 : 0.4, 0); if (s === mine) { FX.fovKick = Math.max(FX.fovKick, 0.5); log('Hand on: running with it. Let go to fly off.', 'ours'); } break; }
       case 'slip': { if (world.soldiers[e.id] === mine) flashStatus('Too fast: your grip failed'); break; }
-      case 'push': { const s = world.soldiers[e.id]; if (e.kick || e.off != null) s.fxKick = performance.now(); sfx(Audio.thud, s.pos, s === mine ? 0.9 * (0.7 + e.speed / PUSH_MAX * 0.5) : 0.5); if (s === mine) FX.fovKick = 0.5 + e.speed / PUSH_MAX; break; }
+      case 'push': { const s = world.soldiers[e.id]; if (e.kick || e.off != null) { s.fxKick = performance.now(); s.fxKickO = e.off != null ? world.soldiers[e.off] : null; } else s.fxPush = performance.now(); sfx(Audio.thud, s.pos, s === mine ? 0.9 * (0.7 + e.speed / PUSH_MAX * 0.5) : 0.5); if (s === mine) FX.fovKick = 0.5 + e.speed / PUSH_MAX; break; }
       case 'bump': { const s = world.soldiers[e.id]; sfx(Audio.bump, s.pos, Math.min(1, e.speed / 8)); if (s === mine) FX.shake = Math.max(FX.shake, Math.min(0.6, e.speed / 12)); break; }
       case 'corner': setCornerLit(1 - e.side, e.i, e.on); if (e.loud && live && e.side === mySide()) { Audio.chime(e.i); frostBurst(V3().fromArray(e.at).setZ(e.at[2] - Math.sign(e.at[2]) * 0.5), 20); } break;
       case 'armed': if (e.armed && live && e.side === mySide()) Audio.chime(5); break;
@@ -480,6 +482,12 @@ function handleEvents() {
       case 'throw': {
         const s = world.soldiers[e.id]; s.fxThrow = performance.now(); sfx(Audio.slash, s.pos, s === mine ? 1 : 0.7);
         if (s === mine) { P.throwT = s.fxThrow; FX.fovKick = Math.max(FX.fovKick, 0.4); log('Blade thrown. You will not get it back.', 'gold'); }
+        break;
+      }
+      case 'pickup': {
+        const at = V3().fromArray(e.at), s = world.soldiers[e.id], d = world.soldiers[e.from]; emit(at, V3(), ICE, 0.25, 0.35, 8, 1.6); sfx(Audio.clink, at, s === mine ? 1 : 0.5);
+        if (s === mine) log(d ? `Blade taken off a frozen ${d.army.side === s.army.side ? 'teammate' : 'enemy'}.` : 'You have a blade.', 'gold');
+        else if (d && d === mine) log('Your blade was taken.', 'gold');
         break;
       }
       case 'bladehit': { const at = V3().fromArray(e.at); frostBurst(at, 30); sfx(Audio.shatter, at, 1); if (world.soldiers[e.by] === mine) hitLabel(e.froze ? `Blade · ${e.part}` : 'Blade · absorbed', e.froze && world.soldiers[e.id].full); break; }
@@ -550,6 +558,7 @@ function damageDir(from) {
 const ORDER_ACTIONS = ['follow', 'hold', 'gate', 'spread', 'lock'];
 const typing = e => e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA');
 window.addEventListener('keydown', e => {
+  setPadMode(false);
   if (typing(e)) return; // the lobby's name and address fields
   if (e.repeat) { if (e.code === KEY.push || e.code === KEY.map) e.preventDefault(); return; }
   // binding a key: the next one pressed is the answer (Esc leaves it as it was)
@@ -593,11 +602,13 @@ canvas.addEventListener('mousedown', e => {
   mouseDown = true; lastMX = e.clientX; lastMY = e.clientY;
 });
 window.addEventListener('mouseup', e => { mouseDown = false; if (e.button === 2) bladeUp(e.timeStamp); });
+window.addEventListener('mousedown', () => setPadMode(false), true); window.addEventListener('touchstart', () => setPadMode(false), { capture: true, passive: true });
 window.addEventListener('mousemove', e => {
+  if (Math.abs(e.movementX) + Math.abs(e.movementY) > 3) setPadMode(false); // a knocked desk is not a change of hands
   if (document.pointerLockElement === canvas) look(e.movementX, e.movementY);
   else if (P.dragLook && mouseDown) { look((e.clientX - lastMX) * 2, (e.clientY - lastMY) * 2); lastMX = e.clientX; lastMY = e.clientY; }
 });
-document.addEventListener('pointerlockchange', () => { const locked = document.pointerLockElement === canvas; dlog('pointerlock', { locked }); $('lockhint').hidden = locked || state.mode !== 'play' || isTouch || P.dragLook; if (!locked && state.mode === 'play' && !state.paused && !P.dragLook && !isTouch) togglePause(true); });
+document.addEventListener('pointerlockchange', () => { const locked = document.pointerLockElement === canvas; dlog('pointerlock', { locked }); $('lockhint').hidden = locked || state.mode !== 'play' || isTouch || P.dragLook || input.pad; if (!locked && state.mode === 'play' && !state.paused && !P.dragLook && !isTouch) togglePause(true); });
 document.addEventListener('pointerlockerror', () => { dlog('pointerlockerror', {}); P.dragLook = true; $('lockhint').textContent = 'Drag to look · click to fire'; });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -632,23 +643,96 @@ holdBtn('tPause', () => togglePause());
 }
 $('orders').addEventListener('click', e => { const b = e.target.closest('button[data-order]'); if (!b) return; orderFromPlayer(b.dataset.order); document.body.classList.remove('orders-open'); });
 $('toons').addEventListener('click', e => { const t = e.target.closest('.toon'); if (!t) return; P.selected = t.dataset.t === 'all' ? 'all' : +t.dataset.t; renderToons(); updateOrdersUI(); Audio.click(); });
-// gamepad: left stick crawl, right stick look, RT fire, A push (hold to charge), LB grab, X tuck, Y set down, B freeze legs, d-pad orders, RB cycles toons
-const padPrev = {};
-function pollGamepad() {
-  const gps = navigator.getGamepads ? navigator.getGamepads() : []; const gp = gps && [...gps].find(g => g && g.connected); pad.connected = !!gp;
-  if (!gp) { pad.lx = pad.ly = 0; pad.fire = false; padGrab = false; return; }
-  const dz = v => Math.abs(v) < 0.18 ? 0 : v; pad.lx = dz(gp.axes[0] || 0); pad.ly = dz(gp.axes[1] || 0); pad.rx = dz(gp.axes[2] || 0); pad.ry = dz(gp.axes[3] || 0);
-  if (state.mode === 'play' && !state.paused) look(pad.rx * 14, pad.ry * 14);
-  const b = i => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5));
-  const edge = (i, down, up) => { const now = b(i); if (now && !padPrev[i]) down(); else if (!now && padPrev[i] && up) up(); padPrev[i] = now; };
-  if (state.mode === 'intro' && (b(0) || b(9))) skipIntro();
-  if (state.mode !== 'play') { edge(9, () => { if (state.mode === 'pause') togglePause(false); }); return; }
-  pad.fire = b(7); padGrab = b(4);
-  edge(6, bladeDown, bladeUp); // LT: tap cuts, hold throws
-  edge(11, () => orderFromPlayer('lock')); edge(10, swapWeapon); edge(8, () => { if (state.mode === 'play') openHelp('play'); }); // R3 lock on me, L3 swap, Back help
-  edge(0, pushDown, pushUp); edge(2, () => toggleTuck()); edge(3, setDown); edge(1, selfFreezeLegs); edge(9, () => togglePause());
-  edge(5, () => { P.selected = P.selected === 'all' ? 0 : P.selected === 4 ? 'all' : P.selected + 1; renderToons(); updateOrdersUI(); });
-  edge(12, () => orderFromPlayer('follow')); edge(13, () => orderFromPlayer('hold')); edge(14, () => orderFromPlayer('spread')); edge(15, () => orderFromPlayer('gate'));
+// gamepad: left stick crawl, right stick look, RT fire, A push (hold to charge), LB grab, X tuck, Y set down, B freeze legs, d-pad and R3 orders, L3 swap, LT blade, RB toons (held, the right stick rolls)
+const PAD_DEAD = 0.2, PAD_TURN = 2.8 / LOOK_RAD, PAD_PITCH = 0.7; // full stick: 2.8 rad/s across, less up and down
+// a round dead zone, scaled so the stick starts from nothing at its edge instead of jumping to it
+const padStick = (x, y) => { const m = Math.hypot(x, y); if (m < PAD_DEAD) return [0, 0]; const k = Math.min(1, (m - PAD_DEAD) / (1 - PAD_DEAD)) / m; return [x * k, y * k]; };
+const padPrev = []; let padRest = null, padRoll = null, padBlade = 0, padGrabSpent = false;
+// a trigger is read by its travel: a browser may call one pressed at a hair of a touch
+const padDown = (gp, i) => { const b = gp.buttons[i]; return !!b && (i === 6 || i === 7 ? b.value > 0.3 : b.pressed || b.value > 0.5); };
+function setPadMode(on) {
+  if (input.pad === on) return; input.pad = on; document.body.classList.toggle('padmode', on);
+  renderOrderKeys(); if (!isTouch) document.querySelector('#introcard .skip').textContent = on ? `${padName('push')} to skip` : 'Click to skip';
+  if (state.mode === 'help') renderHelp();
+  if (state.mode === 'play' && !isTouch) $('lockhint').hidden = on || !!document.pointerLockElement || P.dragLook;
+  if (state.training && !tutorial.done && tutorial.steps && tutorial.steps[tutorial.step]) { tutorial.steps = tutorialSteps(); const st = tutorial.steps[tutorial.step]; showPrompt(st.t, forTouch(st.s)); }
+  if (!on && document.activeElement && document.activeElement.type === 'range') document.activeElement.blur(); // the arrow keys and Esc belong to the page again
+}
+function pollGamepad(dt) {
+  const gps = navigator.getGamepads ? [...(navigator.getGamepads() || [])].filter(g => g && g.connected) : [];
+  const gp = gps.find(g => g.mapping === 'standard') || gps[0]; const had = pad.connected; pad.connected = !!gp;
+  if (!gp) {
+    pad.lx = pad.ly = pad.rx = pad.ry = 0; pad.fire = false; padGrab = false; padRest = null; padPrev.length = 0; padRoll = null;
+    // unplugged with your hands on it: nothing stays held, and the battle waits for you
+    if (had && input.pad) { P.charge = null; P.bladeHold = null; if (state.mode === 'play') togglePause(true); setPadMode(false); }
+    return;
+  }
+  // a device with no standard layout (some are not pads at all) may rest an axis at full tilt: such an axis is never read
+  // (by id and slot: a browser may hand back a new object for the same pad on every read)
+  if (!padRest || padRest.id !== gp.id || padRest.index !== gp.index) padRest = { id: gp.id, index: gp.index, off: gp.mapping === 'standard' ? [] : [...gp.axes].map(v => Math.abs(v) > 0.5) };
+  const ax = i => padRest.off[i] ? 0 : gp.axes[i] || 0;
+  [pad.lx, pad.ly] = padStick(ax(0), ax(1)); [pad.rx, pad.ry] = padStick(ax(2), ax(3));
+  // every button's edge is taken in every mode, so a press that opened a screen is not read again as a press on the next one
+  const b = i => padDown(gp, i), hit = i => b(i) && !padPrev[i], rel = i => !b(i) && padPrev[i];
+  let any = !!(pad.lx || pad.ly || pad.rx || pad.ry); for (let i = 0; i < gp.buttons.length; i++) if (hit(i)) any = true;
+  if (any) { input.ps = /054c|playstation|dualshock|dualsense/i.test(gp.id); setPadMode(true); }
+  if (state.mode === 'intro') { if (hit(0) || hit(1) || hit(9)) skipIntro(); }
+  else if (state.mode === 'play') padPlay(b, hit, rel, dt);
+  else if (input.pad) padMenu(b, hit, dt);
+  for (let i = 0; i < gp.buttons.length; i++) padPrev[i] = b(i);
+}
+function padPlay(b, hit, rel, dt) {
+  pad.fire = b(7); const out = me() && !isActive(mySoldier());
+  if (hit(7) && out) pushDown(); // the trigger takes over a toonmate too, as the mouse does
+  if (hit(5)) padRoll = { used: false };
+  // RB held: the right stick rolls instead of turning. A tap of RB, with no roll in it, is the next toon
+  if (padRoll && b(5) && pad.rx) { padRoll.used = true; roll(pad.rx * ROLL_RATE * dt); look(0, Math.abs(pad.ry) * pad.ry * PAD_TURN * PAD_PITCH * dt, SET.padLook); }
+  else { const r = Math.hypot(pad.rx, pad.ry) * PAD_TURN * dt; if (r) look(pad.rx * r, pad.ry * r * PAD_PITCH, SET.padLook); }
+  if (rel(5) && padRoll) { if (!padRoll.used) { P.selected = P.selected === 'all' ? 0 : P.selected === 4 ? 'all' : P.selected + 1; renderToons(); updateOrdersUI(); Audio.click(); } padRoll = null; }
+  // the blade's hold is counted in polls after the press, each capped by the frame's dt, so a slow frame cannot turn a tap into a throw
+  if (hit(6)) { padBlade = 0; bladeDown(0); } else if (b(6)) padBlade += dt * 1000; if (rel(6)) bladeUp(padBlade);
+  if (hit(0)) pushDown(); if (rel(0)) pushUp();
+  // LB stays down through a throw or a kick: it asks for nothing more until it is pressed again, or what you just threw is back in your hands
+  if (P.pendingPush) padGrabSpent = true; if (!b(4)) padGrabSpent = false; padGrab = b(4) && !padGrabSpent;
+  if (hit(2)) toggleTuck(); if (hit(3)) setDown(); if (hit(1)) selfFreezeLegs(); if (hit(10)) swapWeapon();
+  for (const [i, kind] of [[12, 'follow'], [13, 'hold'], [14, 'spread'], [15, 'gate'], [11, 'lock']]) if (hit(i)) orderFromPlayer(kind);
+  if (hit(8)) openHelp('play'); else if (hit(9)) togglePause(true);
+}
+/* the menus on a pad: the d-pad or left stick walks the buttons of the screen on show, A presses the lit one, B goes back, the right stick scrolls */
+const PAD_BACK = { brief: ['briefBack'], arena: ['arenaBack'], settings: ['settingsClose'], help: ['helpClose'], pause: ['resumeBtn'], end: ['menuBtn'], mp: ['mpBack', 'mpDisconnect', 'mpLeave'] };
+const padMenuAt = { screen: null, t: 0, i: -1, dir: '', next: 0 };
+const shown = e => e.getClientRects().length > 0 && !e.disabled && (e.tagName === 'SUMMARY' || !e.closest('details:not([open])'));
+function padItems(root) { return [...root.querySelectorAll('button,summary,input')].filter(shown); }
+function padPress(id) { const e = $(id); if (e && shown(e)) e.click(); }
+function padMove(cur, items, dx, dy) {
+  if (cur.type === 'range' && dx) { cur.value = +cur.value + dx * +cur.step; cur.dispatchEvent(new Event('input', { bubbles: true })); return; }
+  const a = cur.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2; let best = null, bs = Infinity;
+  for (const e of items) { if (e === cur) continue; const r = e.getBoundingClientRect();
+    // how far along, centre to centre, and how far off the line: nothing at all if the two overlap sideways, so a stack of different widths walks in order
+    const along = (r.left + r.width / 2 - ax) * dx + (r.top + r.height / 2 - ay) * dy, across = dx ? Math.max(0, r.top - a.bottom, a.top - r.bottom) : Math.max(0, r.left - a.right, a.left - r.right);
+    if (along <= 0 || (dx && (dx > 0 ? r.left < a.right - 1 : r.right > a.left + 1)) || (dy && (dy > 0 ? r.top < a.bottom - 1 : r.bottom > a.top + 1))) continue;
+    const sc = along + across * 2.5; if (sc < bs) { bs = sc; best = e; } }
+  if (best) best.focus(); else if (dy) cur.closest('.overlay').scrollBy(0, dy * 140);
+}
+function padMenu(b, hit, dt) {
+  const id = screens.find(n => !$(n).hidden), t = performance.now(); if (!id) return;
+  const view = id === 'mp' ? ['mpConnect', 'mpLobby', 'mpRoom'].find(n => !$(n).hidden) : id; // the lobby changes screens within one overlay
+  if (view !== padMenuAt.screen) { padMenuAt.screen = view; padMenuAt.t = t; padMenuAt.i = -1; }
+  const root = $(id), items = padItems(root); if (!items.length) return;
+  let cur = document.activeElement, at = items.indexOf(cur);
+  // a redraw took the lit button away: the same place in the list. A new screen: its main button
+  if (at < 0) { const main = id === 'settings' ? $('sSens') : items.find(e => e.classList.contains('btn') && !e.classList.contains('ghost')); at = padMenuAt.i >= 0 ? Math.min(padMenuAt.i, items.length - 1) : Math.max(0, items.indexOf(main)); cur = items[at]; cur.focus(); }
+  padMenuAt.i = at;
+  if (pad.ry) root.scrollBy(0, pad.ry * 24);
+  const dy = (b(13) ? 1 : 0) - (b(12) ? 1 : 0) || (Math.abs(pad.ly) > 0.5 && Math.abs(pad.ly) >= Math.abs(pad.lx) ? Math.sign(pad.ly) : 0), dx = dy ? 0 : (b(15) ? 1 : 0) - (b(14) ? 1 : 0) || (Math.abs(pad.lx) > 0.5 ? Math.sign(pad.lx) : 0);
+  const dir = dx || dy ? `${dx},${dy}` : '';
+  // held, it repeats; counted in capped frame time, so a slow frame cannot turn one tap into two steps
+  if (dir !== padMenuAt.dir) { padMenuAt.dir = dir; padMenuAt.next = 0.38; if (dir) padMove(cur, items, dx, dy); } else if (dir && (padMenuAt.next -= dt) <= 0) { padMenuAt.next = 0.13; padMove(cur, items, dx, dy); }
+  // the push button is mashed as a battle ends: the end screen does not answer it until it has been seen
+  if (id === 'end' && t - padMenuAt.t < 600) return;
+  if (hit(1)) { if (bindingAction) finishBinding('Escape'); else for (const n of PAD_BACK[id] || []) padPress(n); return; }
+  if ((hit(8) || hit(9)) && (id === 'help' || id === 'pause')) { padPress(PAD_BACK[id][0]); return; }
+  if ((hit(0) || hit(9)) && cur.tagName !== 'INPUT') cur.click();
 }
 
 /* ================= HUD ================= */
@@ -751,7 +835,7 @@ function arenaObjective() {
   const def = currentDef(), side = mySide(), w = world;
   if (w.arena === 'survival') {
     const sv = w.sv; if (side === 1) return ['Pull them apart', `Freeze every survivor. Your claws are your trigger. ${sv.wave ? `Wave ${sv.wave}` : 'The first wave is coming'}.`];
-    return sv.phase === 'break' ? [`Wave ${sv.wave + 1} in ${Math.max(0, Math.ceil(sv.next - w.time))} s`, 'Hold the fort. Shift beside a frozen teammate thaws them.'] : [`Wave ${sv.wave} of ${def.waves}`, `${sv.left ?? '?'} Drifters left. Head or torso shatters one; brutes take two.`];
+    return sv.phase === 'break' ? [`Wave ${sv.wave + 1} in ${Math.max(0, Math.ceil(sv.next - w.time))} s`, forTouch('Hold the fort. Shift beside a frozen teammate thaws them.')] : [`Wave ${sv.wave} of ${def.waves}`, `${sv.left ?? '?'} Drifters left. Head or torso shatters one; brutes take two.`];
   }
   if (w.arena === 'ctf') {
     const f = w.flags, st = x => x.state === 'home' ? 'home' : x.state === 'carried' ? `with ${x.carrier === mySoldier() ? 'you' : label(x.carrier)}` : 'drifting';
@@ -801,7 +885,7 @@ function updateHud(dt) {
       else { $('frzSmall').textContent = ''; meter.hidden = true; }
     } else {
       const ready = canTakeover(world, myPilot), next = ready && takeoverCandidates(world, myPilot)[0];
-      $('takeHint').hidden = !next; if (next) $('takeHint').textContent = `${isTouch ? 'Tap fire' : 'Space'} · take over ${label(next)}`;
+      $('takeHint').hidden = !next; if (next) $('takeHint').textContent = `${input.pad ? padName('push') : isTouch ? 'Tap fire' : 'Space'} · take over ${label(next)}`;
     }
   }
   updateAim();
@@ -832,7 +916,7 @@ function updateArenaHud(s, dt) {
   // Dead Orbit: beside a frozen teammate, say how to thaw them
   if (sv && side === 0 && isActive(s)) {
     let mate = null; for (const m of ourArmy().soldiers) if (m !== s && m.outT != null && m.pos.distanceTo(s.pos) < REVIVE_REACH + 1.5) { mate = m; break; }
-    if (mate) showPrompt(`Thaw ${label(mate)}`, `Hold <kbd>${isTouch ? 'Grab' : 'Shift'}</kbd> beside them · ${Math.round(clamp(mate.reviveT / REVIVE_TIME, 0, 1) * 100)}%`); else showPrompt(null);
+    if (mate) showPrompt(`Thaw ${label(mate)}`, `Hold <kbd>${input.pad ? padName('grab') : isTouch ? 'Grab' : 'Shift'}</kbd> beside them · ${Math.round(clamp(mate.reviveT / REVIVE_TIME, 0, 1) * 100)}%`); else showPrompt(null);
   }
 }
 // arena markers: in capture the flag, both flags; in Dead Orbit, the nearest Drifter (survivors) or survivor (the Drift)
@@ -914,7 +998,7 @@ function frame(now) {
   fpsN++; fpsT += dt; if (fpsT > 1) { fps = fpsN / fpsT; fpsN = 0; fpsT = 0; if ((++fpsLog % 5) === 0) dlog('fps', { fps: +fps.toFixed(1), calls: renderer.info.render.calls, q: GFX.level, ...(me() && state.mode === 'play' ? snap() : {}) });
     // auto quality: three slow seconds in a row while something is on screen -> one step down, never back up on its own
     if (GFX.auto && !document.hidden && (state.mode === 'play' || state.mode === 'attract' || state.mode === 'title')) { if (fps < 42 && GFX.level > 0) { if (++GFX.lowStreak >= 3) { GFX.lowStreak = 0; const q = applyQuality(GFX.level - 1, `fps ${fps.toFixed(0)}`); GFX.stepped = true; if (state.mode === 'play') log(`Graphics set to ${q.name} to keep the frame rate up (Settings to change)`, 'gold'); } } else GFX.lowStreak = 0; } }
-  pollGamepad();
+  pollGamepad(dt);
   const simRate = state.mode === 'outro' ? 0.18 : 1;
   const simulating = state.mode === 'play' || state.mode === 'outro' || state.attract;
   renderer.info.reset();
@@ -953,12 +1037,12 @@ function showOnly(id) { for (const s of screens) $(s).hidden = s !== id; }
 function togglePause(force) {
   if (state.mode !== 'play' && state.mode !== 'pause') return;
   state.paused = force === undefined ? !state.paused : force;
-  state.mode = state.paused ? 'pause' : 'play'; P.charge = null; keys.clear();
+  state.mode = state.paused ? 'pause' : 'play'; P.charge = null; P.bladeHold = null; keys.clear();
   $('pauseLine').textContent = state.online ? 'The battle goes on without you: your soldier holds still until you are back.' : 'Your body keeps drifting. The battle does not.';
   // a pause that did not come from Esc (gamepad Start, a lost tab) must still free the mouse, or Resume cannot be clicked
   if (state.paused && document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) { } }
   showOnly(state.paused ? 'pause' : null);
-  if (!state.paused && !isTouch && !P.dragLook && !document.pointerLockElement) $('lockhint').hidden = false;
+  if (!state.paused && !isTouch && !P.dragLook && !document.pointerLockElement && !input.pad) $('lockhint').hidden = false;
 }
 function toggleMute() { const m = Audio.toggleMute(); $('mute').textContent = m ? 'Sound off' : 'Sound on'; }
 $('mute').addEventListener('click', toggleMute);
@@ -971,14 +1055,14 @@ $('battleChips').addEventListener('click', e => { const b = e.target.closest('.c
 function showBrief(i) {
   chosen = i; const b = BATTLES[i]; $('briefEyebrow').textContent = b.eyebrow; $('briefName').textContent = b.name;
   $('briefEnemy').innerHTML = b.enemies.map(e => `<span class="enemy-tag" style="background:#${e.color.toString(16).padStart(6, '0')}"></span>${e.name}`).join(' · ') + ` · 40 each · <span class="enemy-tag" style="background:#4f9fd8"></span>Kestrel Army, 40, you lead toon 1 · ${DIFF[SET.diff].name}`;
-  $('briefText').textContent = b.text; $('briefTip').textContent = b.tip; state.mode = 'brief'; showOnly('brief');
+  $('briefText').textContent = forTouch(b.text); $('briefTip').textContent = forTouch(b.tip); state.mode = 'brief'; showOnly('brief');
 }
 // a phone: full screen, and landscape where the browser lets a page ask for it (it needs the tap that started the battle)
 function goFullscreen() {
   const el = document.documentElement;
   try { if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).then(() => { try { screen.orientation.lock('landscape').catch(() => { }); } catch (e) { } }).catch(() => { }); } catch (e) { }
 }
-function lockMouse() { if (isTouch) { goFullscreen(); return; } if (!P.dragLook) { try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { }); } catch (e) { } } }
+function lockMouse() { if (input.pad) return; if (isTouch) { goFullscreen(); return; } if (!P.dragLook) { try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { }); } catch (e) { } } }
 function toTitle() {
   state.paused = false; if (state.online || net) leaveOnline();
   for (const id of ['hud', 'cross', 'gatemark', 'enemymark', 'touch', 'lockhint', 'frozenbanner', 'introcard', 'prompt', 'target', 'eta', 'wavebanner']) $(id).hidden = true;
@@ -1020,16 +1104,17 @@ let settingsReturn = 'title';
 function openSettings(from) { settingsReturn = from; state.mode = 'settings'; bindingAction = null; renderKeymap(); syncSettingsUI(); showOnly('settings'); }
 function closeSettings() { saveSettings(); Audio.applyVolumes(); renderChips(); if (settingsReturn === 'pause') { state.mode = 'pause'; showOnly('pause'); } else { state.mode = 'title'; showOnly('title'); } }
 function syncSettingsUI() {
-  $('sSens').value = SET.sens; $('sSensV').textContent = SET.sens.toFixed(1); $('sFov').value = SET.fov; $('sFovV').textContent = SET.fov; $('sMusic').value = SET.music; $('sMusicV').textContent = SET.music; $('sSfx').value = SET.sfx; $('sSfxV').textContent = SET.sfx;
+  $('sSens').value = SET.sens; $('sSensV').textContent = SET.sens.toFixed(1); $('sPadLook').value = SET.padLook; $('sPadLookV').textContent = SET.padLook.toFixed(1); $('sFov').value = SET.fov; $('sFovV').textContent = SET.fov; $('sMusic').value = SET.music; $('sMusicV').textContent = SET.music; $('sSfx').value = SET.sfx; $('sSfxV').textContent = SET.sfx;
   for (const [id, key] of SEGS) for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.v === SET[key]));
   $('qualityNote').textContent = `Now rendering ${QUALITY[GFX.level].name} at ${QUALITY[GFX.level].scale.toFixed(2)}x scale${GFX.auto ? ' (auto)' : ''}.`;
 }
-const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sPreview', 'preview'], ['sAutoCatch', 'autoCatch'], ['sTrim', 'trim'], ['sHints', 'hints']];
+const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sPreview', 'preview'], ['sAutoCatch', 'autoCatch'], ['sTrim', 'trim'], ['sHints', 'hints'], ['sMusicOn', 'musicOn']];
 $('sSens').addEventListener('input', e => { SET.sens = +e.target.value; $('sSensV').textContent = SET.sens.toFixed(1); });
+$('sPadLook').addEventListener('input', e => { SET.padLook = +e.target.value; $('sPadLookV').textContent = SET.padLook.toFixed(1); });
 $('sFov').addEventListener('input', e => { SET.fov = +e.target.value; $('sFovV').textContent = SET.fov; camera.fov = SET.fov; camera.updateProjectionMatrix(); });
 $('sMusic').addEventListener('input', e => { SET.music = +e.target.value; $('sMusicV').textContent = SET.music; Audio.applyVolumes(); });
 $('sSfx').addEventListener('input', e => { SET.sfx = +e.target.value; $('sSfxV').textContent = SET.sfx; Audio.applyVolumes(); Audio.click(); });
-for (const [id, key] of SEGS) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SET[key] = +b.dataset.v; if (key === 'quality') { GFX.auto = SET.quality < 0; GFX.lowStreak = 0; applyQuality(SET.quality < 0 ? AUTO_START : SET.quality, 'settings'); } syncSettingsUI(); Audio.click(); });
+for (const [id, key] of SEGS) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SET[key] = +b.dataset.v; if (key === 'musicOn') Audio.applyVolumes(); if (key === 'quality') { GFX.auto = SET.quality < 0; GFX.lowStreak = 0; applyQuality(SET.quality < 0 ? AUTO_START : SET.quality, 'settings'); } syncSettingsUI(); Audio.click(); });
 $('settingsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openSettings('title'); });
 $('pauseSettings').addEventListener('click', () => { Audio.click(); openSettings('pause'); });
 $('settingsClose').addEventListener('click', () => { Audio.click(); closeSettings(); });
@@ -1058,13 +1143,14 @@ document.addEventListener('click', e => {
   if (chosenMap() !== wasMap && state.mode === 'title') { startBattle(0, { attract: true }); state.mode = 'title'; }
 });
 renderMatch();
+$('gameVersion').textContent = `v${__APP_VERSION__}`;
 
 /* quick help: the controls as they are bound right now, and what to do with them */
 let helpReturn = 'title';
 function renderHelp() {
   $('helpKeys').innerHTML = ACTIONS.map(([group, list]) => `<h3>${group}</h3><ul class="controls">${list.map(([id, label]) => `<li><span>${label}</span><span>${kbd(id)}</span></li>`).join('')}</ul>`).join('')
-    + `<h3>Mouse</h3><ul class="controls"><li><span>Look · Fire (with the blade out, cut)</span><span><kbd>Mouse</kbd> <kbd>LMB</kbd></span></li><li><span>Blade: tap draws and cuts, hold throws</span><span><kbd>RMB</kbd></span></li><li><span>Pause</span><span><kbd>Esc</kbd></span></li></ul>`;
-  $('helpFlow').innerHTML = `<li><b>Don't stop.</b> Press ${kbd('push')} as you land and you leave with most of your speed.</li><li><b>Swing.</b> Hold ${kbd('grab')} flying close past a star, or along the glass: your hand runs along it at speed and round its corners. Let go on the line you want.</li><li><b>Kick.</b> In the air ${kbd('push')} fires on the press: off a body, a ball or a star within reach. It goes the other way, and off-centre it spins.</li><li><b>Hold.</b> ${kbd('grab')} beside a frozen body is a shield; ${kbd('push')} throws it. On a live enemy it is a clinch, for three seconds.</li><li><b>Trim.</b> ${kbd('forward')}${kbd('left')}${kbd('back')}${kbd('right')} in the air steer and brake, a little per flight. They stop a spin too.</li><li><b>Fly as one.</b> ${kbd('lock')} locks your toon on you. Your push launches the block, front rank first.</li>`;
+    + (input.pad ? `<h3>Pad</h3><ul class="controls"><li><span>Look · Fire (with the blade out, cut)</span><span>${kbd('look')} ${kbd('fire')}</span></li><li><span>Blade: tap draws and cuts, hold throws</span><span>${kbd('blade')}</span></li><li><span>Toons: tap steps through them</span><span>${kbd('toons')}</span></li><li><span>Pause</span><span>${kbd('pause')}</span></li></ul>` : `<h3>Mouse</h3><ul class="controls"><li><span>Look · Fire (with the blade out, cut)</span><span><kbd>Mouse</kbd> <kbd>LMB</kbd></span></li><li><span>Blade: tap draws and cuts, hold throws</span><span><kbd>RMB</kbd></span></li><li><span>Pause</span><span><kbd>Esc</kbd></span></li></ul>`);
+  $('helpFlow').innerHTML = `<li><b>Don't stop.</b> Press ${kbd('push')} as you land and you leave with most of your speed.</li><li><b>Swing.</b> Hold ${kbd('grab')} flying close past a star, or along the glass: your hand runs along it at speed and round its corners. Let go on the line you want.</li><li><b>Kick.</b> In the air ${kbd('push')} fires on the press: off a body, a ball or a star within reach. It goes the other way, and off-centre it spins.</li><li><b>Hold.</b> ${kbd('grab')} beside a frozen body is a shield; ${kbd('push')} throws it. On a live enemy it is a clinch, for three seconds.</li><li><b>Trim.</b> ${kbdMove()} in the air steer and brake, a little per flight. They stop a spin too.</li><li><b>Fly as one.</b> ${kbd('lock')} locks your toon on you. Your push launches the block, front rank first.</li>`;
 }
 function openHelp(from) { helpReturn = from; if (from === 'play') togglePause(true); renderHelp(); state.mode = 'help'; showOnly('help'); }
 function closeHelp() { if (helpReturn === 'title') { state.mode = 'title'; showOnly('title'); } else if (helpReturn === 'play') { state.mode = 'pause'; togglePause(false); } else { state.mode = 'pause'; showOnly('pause'); } }
@@ -1075,7 +1161,7 @@ function renderKeymap() {
   $('keymap').innerHTML = ACTIONS.map(([group, list]) => `<h3>${group}</h3>${list.map(([id, label]) => `<div class="setting"><label>${label}</label><button class="keybtn${bindingAction === id ? ' listening' : ''}" data-act="${id}">${bindingAction === id ? 'Press a key…' : keyName(KEY[id])}</button></div>`).join('')}`).join('');
 }
 function finishBinding(code) { if (code !== 'Escape') rebind(bindingAction, code); bindingAction = null; renderKeymap(); renderOrderKeys(); }
-function renderOrderKeys() { for (const b of $('orders').querySelectorAll('button[data-order]')) b.querySelector('kbd').textContent = keyName(KEY[b.dataset.order]); }
+function renderOrderKeys() { for (const b of $('orders').querySelectorAll('button[data-order]')) b.querySelector('kbd').textContent = input.pad ? padName(b.dataset.order).replace('D-pad ', '') : keyName(KEY[b.dataset.order]); }
 $('keymap').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (!b) return; bindingAction = b.dataset.act; renderKeymap(); Audio.click(); });
 $('keysReset').addEventListener('click', () => { resetKeys(); renderKeymap(); renderOrderKeys(); Audio.click(); });
 renderOrderKeys();
@@ -1083,15 +1169,16 @@ renderOrderKeys();
 /* the hint line: what the situation you are in right now lets you do */
 function updateHint(s) {
   const h = $('hint'); let t = '';
-  if (SET.hints && !isTouch && isActive(s)) {
+  if (SET.hints && (!isTouch || input.pad) && isActive(s)) {
     const reach = !s.contact && world.soldiers.some(o => o !== s && !o.dormant && o.pos.distanceToSquared(s.pos) < BODY_REACH * BODY_REACH);
     if (s.heldBy) t = `${kbd('push')} shove free`;
     else if (s.block) t = (s.block.lead ? s.block.lead === s : s.blockLead) ? `${s.contact ? `${kbd('push')} launch the block · ` : ''}any other order breaks it` : `${kbd('grab')} let go`;
     else if (s.swing) t = `let go of ${kbd('grab')} to fly off · ${kbd('push')} kick off`;
     else if (s.absorb) t = `${kbd('push')} kick through`;
-    else if (s.hold) t = s.hold.full || s.hold.orb ? `${s.contact ? '' : `${kbd('push')} throw it · `}look to swing it · let go of ${kbd('grab')} to drop it` : `${kbd('push')} throw them off · ${kbd('forward')}${kbd('left')}${kbd('back')}${kbd('right')} climb round · RMB cut`;
+    else if (s.hold) t = s.hold.full || s.hold.orb ? `${s.contact ? '' : `${kbd('push')} throw it · `}look to swing it · let go of ${kbd('grab')} to drop it` : `${kbd('push')} throw them off · ${kbdMove()} climb round · ${input.pad ? kbd('blade') : 'RMB'} cut`;
+    else if (armedBody(s, BLADE.pickup * 3, world)) t = 'no blade: touch that frozen body to take its blade';
     else if (reach) t = `${kbd('push')} kick off · ${kbd('grab')} grab`;
-    else if (!s.contact && s.vel.length() > 1) t = `${SET.trim ? `${kbd('forward')}${kbd('left')}${kbd('back')}${kbd('right')} trim · ` : ''}${kbd('push')} on landing to keep going · ${kbd('grab')} to swing past`;
+    else if (!s.contact && s.vel.length() > 1) t = `${SET.trim ? `${kbdMove()} trim · ` : ''}${kbd('push')} on landing to keep going · ${kbd('grab')} to swing past`;
     else if (s.contact && !P.charge && s.pos.distanceToSquared(OWN_GATE) < 900 && world.time < 12) t = `hold ${kbd('push')} to charge · ${kbd('help')} for help`;
   }
   if (h.dataset.t !== t) { h.dataset.t = t; h.innerHTML = t; h.hidden = !t; }
@@ -1190,7 +1277,7 @@ window.addEventListener('visibilitychange', () => { if (document.hidden && state
 /* ================= debug hook (used by the headless browser tests) ================= */
 window.__battleroom = {
   THREE, state, P, FX, SET, GFX, QUALITY, applyQuality, BATTLES, TRAINING, tutorial, DIFF, store,
-  get world() { return world; }, get player() { return mySoldier(); }, get pilot() { return me(); }, get fps() { return fps; },
+  get world() { return world; }, get player() { return mySoldier(); }, get pilot() { return me(); }, input, get fps() { return fps; },
   startBattle, endBattle, showEnd, skipIntro, look, togglePause, computeScore, renderStandings, tutorialNext, openSettings, closeSettings, toTitle,
   pushDown, pushUp, swapWeapon, openHelp, closeHelp, playerFire, selfFreezeLegs, toggleTuck, setDown, orderFromPlayer, keys, bladeSlash, bladeThrow, openArena, MODES,
   step(n = 1) { for (let i = 0; i < n; i++) simStep(); },

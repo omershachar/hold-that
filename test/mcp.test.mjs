@@ -26,7 +26,7 @@ test('the server explains the game and lists a pilot\'s controls', async () => {
 test('an agent sees only what a pilot sees, and acts only through a pilot\'s inputs', async () => {
   const { call, close } = await connect();
   assert.match((await call('observe')).error, /No battle yet/);
-  const start = await call('battle_start', { battle: '1', seed: 7 });
+  const start = await call('battle_start', { battle: '1', seed: 7, map: 'steel' });
   const o = start.now;
   assert.equal(o.you.state, 'active'); assert.equal(o.you.surface.kind, 'wall'); assert.equal(o.you.can_push, 'off the wall');
   assert.ok(o.visible.every(v => Math.abs(v.yaw) <= 56 && Math.abs(v.pitch) <= 40), 'nothing outside the field of view');
@@ -40,6 +40,15 @@ test('an agent sees only what a pilot sees, and acts only through a pilot\'s inp
   assert.match(landed.did, /stopped: landed/); assert.equal(landed.now.you.speed, 0);
   const map = await call('tactical_map'); assert.match(map.map, /@/);
   assert.match((await call('look_at', { target: 'Nobody 9-9' })).error, /Nothing called/);
+  await close();
+});
+
+test('flying past a star is not a landing: wait keeps going until the flight really ends', async () => {
+  const { call, close } = await connect();
+  await call('battle_start', { battle: '1', seed: 7, map: 'sphere' }); // this flight brushes a star near the middle of the room at full speed
+  await call('push', { power: 1 });
+  const r = await call('wait', { seconds: 15, until: 'landing' });
+  assert.match(r.did, /stopped: landed/); assert.ok(r.now.you.speed < 14, `still flying at ${r.now.you.speed} m/s`); assert.equal(r.now.you.surface.kind, 'wall');
   await close();
 });
 

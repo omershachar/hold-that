@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { H, GATE_HALF, GATE_R, SPHERE_R, CORRIDOR, R, BODY_R, REACH, V3, INERTIA, ABSORB, SWING, SPIN, HOLD } from './constants.js';
 import { W, emit } from './ctx.js';
-import { blockStep, noteHit, noteBump } from './formation.js';
+import { blockStep, noteHit, noteBump, contactInvMass } from './formation.js';
 
 const tmpN = V3(), _v = V3(), _v2 = V3(), _t = V3(), _j = V3(), _r = V3(), _w = V3(), _c = V3(), _a = V3(), _dq = new THREE.Quaternion();
 
@@ -133,6 +133,8 @@ export function nearestSurface(p, outN, radius) {
 
 // a live soldier who meets a surface either catches it (hands and knees) or ricochets off it
 export const CATCH_SPEED = 1.5;   // arriving slower than this, anyone with working arms just catches
+// everyone folds on arrival but the Drift, which just lands and comes on
+const folds = s => s.pilot != null || !s.zombie;
 function catches(s, speed) {
   if (s.full) return false;
   if (s.pilot == null) return !!s.ai.goal && !s.fr.legs; // the AI catches whatever it lands on and pushes on from there
@@ -150,12 +152,12 @@ function bounce(s, n) {
     const speed = Math.abs(vn);
     if (s.absorb || s.swing) { s.vel.addScaledVector(n, -vn); return; } // already folding onto this surface, or running along it: it just holds you off it
     // a glancing arrival with the hand out does not stop: it runs along the surface
-    if (s.pilot != null && s.wantGrab && !s.fr.arms && !s.full && !s.block && W.time >= s.swingT) { const total = s.vel.length(); if (total > SWING.min && total <= SWING.max && speed <= SWING.headOn * total) { startSwing(s, total); s.vel.addScaledVector(n, -vn); return; } }
+    if (s.wantGrab && !s.fr.arms && !s.full && !s.block && W.time >= s.swingT) { const total = s.vel.length(); if (total > SWING.min && total <= SWING.max && speed <= SWING.headOn * total) { startSwing(s, total); s.vel.addScaledVector(n, -vn); return; } }
     if (catches(s, speed)) {
       if (speed > 1.5) emit('bump', { id: s.id, speed, caught: true });
       stopSpin(s); s.swing = null;
       _t.copy(s.vel).addScaledVector(n, -vn);
-      if (s.pilot != null && (speed >= CATCH_SPEED || _t.length() >= CATCH_SPEED)) { startAbsorb(s, n, speed); return; }
+      if (folds(s) && (speed >= CATCH_SPEED || _t.length() >= CATCH_SPEED)) { startAbsorb(s, n, speed); return; }
       s.vel.set(0, 0, 0); s.grab = true; return;
     }
     // a frozen suit is a stiff ricochet; a live one that chose not to catch rolls with it and keeps some of its speed
@@ -273,14 +275,14 @@ export function physicsStep(dt) {
     // a hand that is holding or crawling keeps hold over an edge: it wraps round a star's corner or onto a gate rim
     // instead of letting go and drifting off into the room at crawl speed
     const holding = (s.grab || s.crawl) && s.contact && !s.full;
-    // holding grab, a pilot's hand reaches further than the body: a flight that just misses a star can still catch it
-    const reaching = s.pilot != null && s.wantGrab && !s.full && !s.fr.arms && s.pushCd <= 0 && res.d < R + REACH;
+    // holding grab, a hand reaches further than the body: a flight that just misses a star can still catch it
+    const reaching = s.wantGrab && !s.full && !s.fr.arms && s.pushCd <= 0 && res.d < R + REACH;
     if (res.d < R + 0.35 || reaching || s.swing || (holding && res.d < R + 1.2)) {
       if (s.contact) { s.contact.n.copy(tmpN); s.contact.kind = res.kind; s.contact.star = res.star; } else s.contact = { n: tmpN.clone(), kind: res.kind, star: res.star };
       s.contactT += dt;
       // AI arrival: grab the surface the moment it is within reach of the goal (thinking is too slow for this)
-      if (s.pilot == null && !s.full && !s.fr.legs && s.ai.goal && s.pushCd <= 0 && s.pos.distanceTo(s.ai.goal) < Math.max(s.ai.arrive || 2.4, 4)) s.grab = true;
-      if (s.pilot != null && s.wantGrab && !s.full && !s.fr.arms && !s.crawl && s.pushCd <= 0 && !s.absorb && !s.swing && !s.block) reachFor(s, tmpN, res.d);
+      if (s.pilot == null && !s.full && !s.fr.legs && s.ai.goal && s.pushCd <= 0 && !s.absorb && !s.swing && s.pos.distanceTo(s.ai.goal) < Math.max(s.ai.arrive || 2.4, 4)) { const sp = s.vel.length(); if (folds(s) && !s.grab && !s.crawl && !s.heldBy && !s.block && sp >= CATCH_SPEED) startAbsorb(s, tmpN, sp); else s.grab = true; }
+      if (s.wantGrab && !s.full && !s.fr.arms && !s.crawl && s.pushCd <= 0 && !s.absorb && !s.swing && !s.block) reachFor(s, tmpN, res.d);
     } else { s.contact = null; s.contactT = 0; if (s.grab) s.grab = false; }
     if (s.pushCd > 0) s.pushCd -= dt;
     // a grabbed or crawling soldier is glued to the surface it holds
@@ -296,8 +298,8 @@ export function physicsStep(dt) {
     // bots of one army keep their distance on a star, so they are not forever in each other's line of fire; everyone else can touch
     const cr = a.pilot == null && b.pilot == null && a.army === b.army ? R : BODY_R;
     if (d2 >= 4 * cr * cr || d2 < 1e-6) continue;
-    const ia = invMass(a), ib = invMass(b), it = ia + ib; if (!it) continue;
     const d = Math.sqrt(d2), pen = 2 * cr - d; tmpN.set(dx / d, dy / d, dz / d);
+    const ia = contactInvMass(a, tmpN, invMass(a)), ib = contactInvMass(b, tmpN, invMass(b)), it = ia + ib; if (!it) continue;
     a.pos.addScaledVector(tmpN, -pen * ia / it); b.pos.addScaledVector(tmpN, pen * ib / it);
     _v.subVectors(b.vel, a.vel); const rv = _v.dot(tmpN); if (rv >= 0) continue;
     const e = a.full || b.full ? 0.5 : 0.15, jn = -(1 + e) * rv / it;

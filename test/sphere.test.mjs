@@ -15,7 +15,7 @@ const ALL = [...BATTLES.map((_, i) => i), 'versus', 'train', ...Object.keys(MODE
 const MAP_NAMES = ['sphere', 'deep'];
 
 test('the room is chosen per world, and the cube is still the cube', () => {
-  assert.equal(createWorld({ battle: 0 }).map, 'steel'); assert.equal(createWorld({ battle: 0, map: 'nonsense' }).map, 'steel');
+  assert.equal(createWorld({ battle: 0 }).map, 'sphere', 'a new player gets the sphere'); assert.equal(createWorld({ battle: 0, map: 'nonsense' }).map, 'sphere'); assert.equal(createWorld({ battle: 0, map: 'steel' }).map, 'steel');
   const w = world(0); assert.equal(w.map, 'sphere'); assert.ok(w.stars.every(st => st.s > 0), 'every star is an octahedron');
   assert.ok(w.cover.length >= 5 && w.cover.every(st => !st.minor), 'armies have stars to hold, handholds excluded');
 });
@@ -154,4 +154,4 @@ test('from the end of a tunnel a ray always lands somewhere', () => {
   }
 });
 
-test('a map that is not a name is no map', () => { for (const map of [['sphere'], { sphere: 1 }, 7, null]) assert.equal(createWorld({ battle: 0, map }).map, 'steel'); });
+test('a map that is not a name is no map', () => { for (const map of [['sphere'], { sphere: 1 }, 7, null]) assert.equal(createWorld({ battle: 0, map }).map, 'sphere'); });

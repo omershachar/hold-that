@@ -114,6 +114,7 @@
 
 <div id="title" class="overlay clear">
   <div class="plate wide">
+    <div class="version" id="gameVersion"></div>
     <div class="eyebrow">Battle School · Training Deck · Room 7</div>
     <h1>Battle Room<small>The enemy's gate is down</small></h1>
     <div class="title-grid">
@@ -141,6 +142,7 @@
           <li><span>Fire · hold to keep firing</span><span>Fire</span></li>
           <li><span>Push off where you look (hold to charge)</span><span>Push</span></li>
           <li><span>Blade: tap draws and cuts, hold throws</span><span>Blade</span></li>
+          <li><span>No blade: take a loose one or a frozen body's</span><span>touch it</span></li>
           <li><span>Crawl along a surface · trim in the air</span><span>left stick</span></li>
           <li><span>Hold on · carry a frozen body · thaw a teammate</span><span>Grab</span></li>
           <li><span>Frozen: jump into a toonmate</span><span>Fire</span></li>
@@ -151,16 +153,17 @@
           <li><span>Crawl along a surface · trim in the air</span><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></li>
           <li><span>Hold on · Tuck · Freeze own legs</span><span><kbd>Shift</kbd> <kbd>C</kbd> <kbd>F</kbd></span></li>
           <li><span>Blade: cut (draws it) · swap to gun · throw</span><span><kbd>RMB</kbd> <kbd>V</kbd> <kbd>T</kbd></span></li>
+          <li><span>No blade: take a loose one or a frozen body's</span><span>touch it</span></li>
           <li><span>Swing past a star · hold a body · throw it</span><span><kbd>Shift</kbd> near it, <kbd>Space</kbd></span></li>
           <li><span>Set down · Roll (hold)</span><span><kbd>R</kbd> <kbd>Q</kbd><kbd>E</kbd></span></li>
           <li><span>Toons · Orders</span><span><kbd>1</kbd>–<kbd>6</kbd> <kbd>Z</kbd><kbd>X</kbd><kbd>G</kbd><kbd>B</kbd><kbd>L</kbd></span></li>
           <li><span>Frozen: jump into a toonmate</span><span><kbd>Space</kbd></span></li>
           <li><span>Help · Pause · Sound · Map</span><span><kbd>H</kbd> <kbd>Esc</kbd> <kbd>M</kbd> <kbd>Tab</kbd></span></li>
-          <li><span>Gamepad</span><span>sticks, RT fire, A push, LB grab</span></li>
+          <li><span>Gamepad</span><span>sticks, RT fire, A push, LB grab, Back help</span></li>
         </ul>
       </div>
     </div>
-    <p class="hint" style="margin-top:12px">Sound starts on click. The mouse locks to the room when you click it; press Esc to release. Phones get touch controls, gamepads are read automatically.</p>
+    <p class="hint" style="margin-top:12px">Sound starts on click. The mouse locks to the room when you click it; press Esc to release. Phones get touch controls. A gamepad works everywhere: d-pad and A in the menus, Start to pause.</p>
   </div>
 </div>
 
@@ -205,6 +208,7 @@
     <div class="eyebrow">Settings</div>
     <h2>Suit fitting</h2>
     <div class="setting"><label for="sSens">Look sensitivity <span class="val" id="sSensV">1.0</span></label><input type="range" id="sSens" min="0.3" max="2.5" step="0.1" value="1"></div>
+    <div class="setting"><label for="sPadLook">Look speed on the stick <span class="val" id="sPadLookV">1.0</span></label><input type="range" id="sPadLook" min="0.3" max="2.5" step="0.1" value="1"></div>
     <div class="setting"><label for="sFov">Field of view <span class="val" id="sFovV">80</span></label><input type="range" id="sFov" min="60" max="110" step="1" value="80"></div>
     <div class="setting"><label>Invert look Y</label><div class="seg" id="sInvert"><button data-v="0" aria-pressed="true">Off</button><button data-v="1" aria-pressed="false">On</button></div></div>
     <div class="setting"><label>Difficulty</label><div class="seg" id="sDiff"><button data-v="0">Launchie</button><button data-v="1" aria-pressed="true">Soldier</button><button data-v="2">Commander</button></div></div>
@@ -214,7 +218,8 @@
     <div class="setting"><label>Suit trim<span class="val" style="min-width:0;display:block;text-align:left">In the air WASD steers a little. Off: a flight is a straight line, by the book</span></label><div class="seg" id="sTrim"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
     <div class="setting"><label>Hints on screen<span class="val" style="min-width:0;display:block;text-align:left">What you can do right now, in your own keys</span></label><div class="seg" id="sHints"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
     <div class="setting"><label>Landing preview (push and drift)</label><div class="seg" id="sPreview"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
-    <div class="setting"><label for="sMusic">Music <span class="val" id="sMusicV">70</span></label><input type="range" id="sMusic" min="0" max="100" step="5" value="70"></div>
+    <div class="setting"><label>Music</label><div class="seg" id="sMusicOn"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
+    <div class="setting"><label for="sMusic">Music volume <span class="val" id="sMusicV">70</span></label><input type="range" id="sMusic" min="0" max="100" step="5" value="70"></div>
     <div class="setting"><label for="sSfx">Effects <span class="val" id="sSfxV">80</span></label><input type="range" id="sSfx" min="0" max="100" step="5" value="80"></div>
     <details class="keys"><summary>Keys</summary><div id="keymap"></div><div class="actions"><button class="btn ghost" id="keysReset">Default keys</button></div></details>
     <p class="small-note">Settings and standings are kept in this browser only.</p>

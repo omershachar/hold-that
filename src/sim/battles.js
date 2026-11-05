@@ -102,6 +102,8 @@ export function sphereLayout(kind, seed) {
 /* The Deep: 220 m gate to gate, and no way to see across it. A thick wall of stars across the waist with three gaps, walled
    lanes either side of the axis, a bastion in front of each gate, and thickets to work through. Point-symmetric, so neither side
    has the better room. The waist decides the battle: whoever holds the gaps sees both ways */
+const GAP_ANGLES = [0.6, 2.7, 4.8];
+export const WAIST_GAPS = GAP_ANGLES.map(g => [Math.cos(g) * 58, Math.sin(g) * 58]); // the middle of each gap, on the wall's plane
 export function deepLayout(kind, seed) {
   const r = mulberry(seed), half = [], all = [];
   const add = (x, y, z, s) => half.push([x, y, z, s]);
@@ -118,7 +120,7 @@ export function deepLayout(kind, seed) {
   // the waist: one wall, three gaps in it, belonging to neither side
   const wall = []; for (const [rad, n, s] of [[0, 1, 8], [18, 8, 7.5], [36, 13, 7.5], [54, 19, 7.5], [72, 24, 7.5], [90, 30, 7]]) for (let i = 0; i < n; i++) {
     const a = i / n * Math.PI * 2 + rad * 0.01, x = Math.cos(a) * rad, y = Math.sin(a) * rad;
-    if ([0.6, 2.7, 4.8].some(g => Math.abs(Math.atan2(Math.sin(a - g), Math.cos(a - g))) < 0.3) && rad > 20 && rad < 80) continue;
+    if (GAP_ANGLES.some(g => Math.abs(Math.atan2(Math.sin(a - g), Math.cos(a - g))) < 0.3) && rad > 20 && rad < 80) continue;
     wall.push([x, y, 0, s]);
   }
   if (kind === 'hive') return [[0, 0, 0, 16], ...all, ...wall.filter(w => Math.hypot(w[0], w[1]) > 20)]; // Dead Orbit's fort, always first

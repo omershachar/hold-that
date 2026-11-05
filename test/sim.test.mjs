@@ -1,7 +1,10 @@
 // Headless checks of the simulation: the rules that the client and any future server rely on.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, sanitizeCommand, drainEvents, stateHash, countActive, canTakeover, freezePart, bind, outcome, setPilotConnected, crawlDirection, STEP, TAKEOVER_DELAY, GATE_Z, CORNERS, R, PUSH_MIN, V3, TUNE } from '../src/sim/index.js';
+import { createWorld as newWorld, step, setCommand, emptyCommand, sanitizeCommand, drainEvents, stateHash, countActive, canTakeover, freezePart, bind, outcome, setPilotConnected, crawlDirection, STEP, TAKEOVER_DELAY, GATE_Z, CORNERS, R, PUSH_MIN, V3, TUNE } from '../src/sim/index.js';
+
+// these rules were written against the cube's flat walls; a test of another room says so
+const createWorld = (o = {}) => newWorld({ map: 'steel', ...o });
 
 const run = (w, seconds, each) => { const n = Math.round(seconds / STEP); for (let i = 0; i < n; i++) { if (each) each(w, i); step(w); } return w; };
 
