@@ -30,7 +30,9 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
     return { t: 'room', code: r.code, state: r.state, config: r.config, host: r.host ? r.host.id : null,
       players: r.players.map(p => ({ id: p.client.id, name: p.name, side: p.side, connected: !!p.client.ws, pilot: p.pilot })) };
   }
-  const broadcast = (r, msg) => { const m = JSON.stringify(msg); for (const p of r.players) if (p.client.ws) send(p.client.ws, m); };
+  // a started room keeps a seat for a rejoin, but a player who left is not in it any more
+  const present = (r, p) => p.client.ws && p.client.room === r;
+  const broadcast = (r, msg) => { const m = JSON.stringify(msg); for (const p of r.players) if (present(r, p)) send(p.client.ws, m); };
   const sideCount = (r, side) => r.players.filter(p => p.side === side).length;
 
   function leave(c, why = 'left') {
@@ -39,10 +41,10 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
     if (r.state === 'lobby') r.players.splice(r.players.indexOf(p), 1);
     else if (r.world && p.pilot != null) setPilotConnected(r.world, p.pilot, false); // the soldier fights on as AI; the seat is kept for a rejoin
     if (r.host === c) r.host = r.players.find(x => x.client !== c && x.client.ws)?.client || null;
-    if (!r.players.some(x => x.client.ws && x.client !== c)) r.emptySince = Date.now();
+    if (!r.players.some(x => present(r, x))) r.emptySince = Date.now();
     if (r.state === 'lobby' && !r.players.length) rooms.delete(r.code);
     log('room', { code: r.code, ev: why, players: r.players.length });
-    broadcast(r, roomMsg(r));
+    if (r.state !== 'over') broadcast(r, roomMsg(r)); // end() said so already, and a player back on the lobby list has not left as far as we know
   }
 
   function seat(r, p) {
@@ -82,7 +84,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
   function snapshot(r) {
     const base = encodeSnapshot(r.world), ev = r.pending; r.pending = [];
     for (const p of r.players) {
-      if (!p.client.ws) continue;
+      if (!present(r, p)) continue;
       // log lines are private to a side, sometimes to one pilot; everything else everyone sees
       const mine = ev.filter(e => e.type !== 'log' || ((e.side == null || e.side === p.side) && (e.pilot == null || e.pilot === p.pilot)));
       send(p.client.ws, { t: 'snap', ...base, ev: mine });
@@ -91,7 +93,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
 
   function end(r) {
     r.state = 'over'; r.overAt = Date.now();
-    for (const p of r.players) if (p.client.ws) send(p.client.ws, { t: 'end', result: r.world.result, outcome: outcome(r.world, p.side), stats: p.pilot != null ? r.world.pilots[p.pilot].stats : null });
+    for (const p of r.players) if (present(r, p)) send(p.client.ws, { t: 'end', result: r.world.result, outcome: outcome(r.world, p.side), stats: p.pilot != null ? r.world.pilots[p.pilot].stats : null });
     broadcast(r, roomMsg(r));
     log('room', { code: r.code, ev: 'end', how: r.world.result.how, winner: r.world.result.winner });
   }
