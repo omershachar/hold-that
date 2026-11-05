@@ -173,7 +173,8 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
     send(ws, { t: 'welcome', id: c.id, token: c.token, v: PROTOCOL, server: version });
     ws.on('message', (data, binary) => {
       const now = performance.now(); c.tokens = Math.min(RATE.burst, c.tokens + (now - c.last) / 1000 * RATE.perSec); c.last = now;
-      if (--c.tokens < 0) return; // over the rate: dropped, not answered
+      if (c.tokens < 1) return; // over the rate: dropped, not answered, and no debt to pay off after
+      c.tokens--;
       if (binary) return;
       let m; try { m = JSON.parse(data.toString()); } catch { return; }
       if (!m || typeof m !== 'object' || typeof m.t !== 'string' || !Object.hasOwn(handlers, m.t)) return;
