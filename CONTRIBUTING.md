@@ -73,7 +73,7 @@ npm run dist                                           # installers for this OS 
 
 ## Debug hook
 
-`window.__battleroom` exposes the world, the pilot, `step(n)`, `setManual(true)` to freeze real-time stepping, `startBattle(mode, { side })`, `pushDown/pushUp`, `playerFire`, `bladeSlash/bladeThrow`, `openArena`, `freecam([x,y,z], [tx,ty,tz])` (hold the camera somewhere to look at a body from outside; `freecam(null)` to return), and a `stateHash()`. The browser checks drive the game through it.
+`window.__battleroom` exposes the world, the pilot, `step(n)`, `setManual(true)` to freeze real-time stepping, `startBattle(mode, { side })`, `pushDown/pushUp`, `playerFire`, `bladeSlash/bladeThrow`, `openArena`, `freecam([x,y,z], [tx,ty,tz])` (hold the camera somewhere to look at a body from outside; `freecam(null)` to return), `forceFps(60)` (the frame rate auto quality judges, in the real frame loop; `tools/e2e-render.cjs` uses it, since software rendering can't reach 55), and a `stateHash()`. The browser checks drive the game through it.
 
 ## Balance
 

@@ -17,13 +17,13 @@ const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v)
 
 export const canvas = document.getElementById('c');
 export const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-// graphics quality: render scale, bloom, and multisampling. Auto starts high and steps down when the frame rate sags
+// graphics quality: render scale, bloom, and multisampling. Auto starts high (a phone at Medium) and moves by the frame rate: autoquality.js
 export const QUALITY = [
   { name: 'Low', scale: 0.75, bloom: false, msaa: 0 },
   { name: 'Medium', scale: 1.0, bloom: true, msaa: 0 },
   { name: 'High', scale: Math.min(window.devicePixelRatio || 1, 1.5), bloom: true, msaa: 4 },
 ];
-export const GFX = { level: 2, auto: SET.quality < 0, lowStreak: 0, stepped: false };
+export const GFX = { level: 2, auto: SET.quality < 0, lowStreak: 0, highStreak: 0, stepped: false, lastDraw: 0 };
 renderer.setPixelRatio(QUALITY[GFX.level].scale);
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
 export const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0b0d10);
@@ -40,10 +40,10 @@ composer.addPass(new RenderPass(scene, camera));
 export const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.42, 0.4, 0.88); composer.addPass(bloom);
 composer.addPass(new OutputPass());
 export function applyQuality(level, why) {
-  level = clamp(level, 0, QUALITY.length - 1); const q = QUALITY[level]; GFX.level = level;
+  level = clamp(level, 0, QUALITY.length - 1); const q = QUALITY[level]; GFX.level = level; GFX.lastDraw = 0; // a new size clears the canvas: the calm title's next frame must draw
   renderer.setPixelRatio(q.scale);
   for (const rt of [composer.renderTarget1, composer.renderTarget2]) { if (rt.samples !== q.msaa) { rt.samples = q.msaa; rt.dispose(); } }
-  const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); composer.setSize(w, h); bloom.setSize(Math.max(256, w / 2), Math.max(256, h / 2));
+  const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); composer.setPixelRatio(q.scale); composer.setSize(w, h); bloom.setSize(Math.max(256, w / 2), Math.max(256, h / 2));
   dlog('quality', { level, name: q.name, why: why || 'set', scale: q.scale });
   return q;
 }
@@ -525,15 +525,15 @@ export function renderFlags(world) {
 
 /* Dead Orbit: the hatches the Drift crawls out of */
 const ventGroup = new THREE.Group(); scene.add(ventGroup);
-const ventMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 2.0, 0.5) });
+const ventMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 2.0, 0.5) }), ventPlate = new THREE.MeshStandardMaterial({ color: 0x1d2420, roughness: 0.6, metalness: 0.6 });
+const ventDisc = new THREE.CylinderGeometry(2.2, 2.2, 0.12, 24).rotateX(Math.PI / 2), ventRim = new THREE.TorusGeometry(2.25, 0.1, 6, 32), ventBar = new THREE.BoxGeometry(4.2, 0.18, 0.1);
 export function setVents(vents) {
   ventGroup.clear(); if (!vents) return;
-  const plate = new THREE.MeshStandardMaterial({ color: 0x1d2420, roughness: 0.6, metalness: 0.6 });
   for (const v of vents) {
     const g = new THREE.Group(); g.position.copy(v.pos).addScaledVector(v.n, 0.05); g.quaternion.setFromUnitVectors(_zf, v.n);
-    g.add(new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 0.12, 24).rotateX(Math.PI / 2), plate));
-    g.add(new THREE.Mesh(new THREE.TorusGeometry(2.25, 0.1, 6, 32), ventMat));
-    for (let k = 0; k < 4; k++) { const bar = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.18, 0.1), plate); bar.position.z = 0.08; bar.rotation.z = k * Math.PI / 4; g.add(bar); }
+    g.add(new THREE.Mesh(ventDisc, ventPlate));
+    g.add(new THREE.Mesh(ventRim, ventMat));
+    for (let k = 0; k < 4; k++) { const bar = new THREE.Mesh(ventBar, ventPlate); bar.position.z = 0.08; bar.rotation.z = k * Math.PI / 4; g.add(bar); }
     ventGroup.add(g);
   }
 }
@@ -560,7 +560,7 @@ export function showPreview(from, to, normal, strength, warn) {
   ring.scale.setScalar(1 + 0.15 * Math.sin(performance.now() / 120) * strength);
 }
 
-export function resize() { const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); composer.setSize(w, h); bloom.setSize(Math.max(256, w / 2), Math.max(256, h / 2)); camera.aspect = w / h; camera.updateProjectionMatrix();
+export function resize() { GFX.lastDraw = 0; const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); composer.setSize(w, h); bloom.setSize(Math.max(256, w / 2), Math.max(256, h / 2)); camera.aspect = w / h; camera.updateProjectionMatrix();
   // a tall screen sees a narrow slice of the room: pull the gun and the blade arm in from the edges, and down out of the middle
   const narrow = clamp(camera.aspect / 1.3, 0.5, 1); viewModel.scale.set(narrow, 1, 1); viewModel.position.set(0, narrow < 1 ? -0.04 : 0, 0); }
 export function render() { if (useBloom()) composer.render(); else renderer.render(scene, camera); }

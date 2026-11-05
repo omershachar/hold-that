@@ -14,6 +14,7 @@ import {
 import { SET, store, saveSettings, resetSettings } from './settings.js';
 import { ACTIONS, KEY, actionOf, rebind, resetKeys, held, keyName, kbd, kbdMove, padName, input, forTouch, touchName } from './keys.js';
 import { dlog, enableDiagnostics } from './diag.js';
+import { judgeFps, drawAttract } from './autoquality.js';
 import { NetClient, probeServer } from './net.js';
 import { Audio, Music } from './audio.js';
 import {
@@ -1004,7 +1005,7 @@ function attractCamera(now) {
 
 /* ================= main loop ================= */
 let freecam = null; // debug only: hold the camera somewhere to look at the world from outside a body
-let last = performance.now(), acc = 0, manual = false, fpsN = 0, fpsT = 0, fps = 0, fpsLog = 0; renderer.info.autoReset = false;
+let last = performance.now(), acc = 0, manual = false, fpsN = 0, fpsT = 0, fps = 0, fpsLog = 0, fpsForced = null; renderer.info.autoReset = false;
 function simStep() {
   if (me()) setCommand(world, myPilot, buildCommand());
   for (const m of world.soldiers) (m.ppos || (m.ppos = V3())).copy(m.pos);
@@ -1014,14 +1015,17 @@ function simStep() {
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min((now - last) / 1000, 0.1); last = now;
-  fpsN++; fpsT += dt; if (fpsT > 1) { fps = fpsN / fpsT; fpsN = 0; fpsT = 0; if ((++fpsLog % 5) === 0) dlog('fps', { fps: +fps.toFixed(1), calls: renderer.info.render.calls, q: GFX.level, ...(me() && state.mode === 'play' ? snap() : {}) });
-    // auto quality: three slow seconds in a row while something is on screen -> one step down, never back up on its own
-    if (GFX.auto && !document.hidden && (state.mode === 'play' || state.mode === 'attract' || state.mode === 'title')) { if (fps < 42 && GFX.level > 0) { if (++GFX.lowStreak >= 3) { GFX.lowStreak = 0; const q = applyQuality(GFX.level - 1, `fps ${fps.toFixed(0)}`); GFX.stepped = true; if (state.mode === 'play') log(`Graphics set to ${q.name} to keep the frame rate up (Settings to change)`, 'gold'); } } else GFX.lowStreak = 0; } }
+  const gap = (now - last) / 1000, dt = Math.min(gap, 0.1); last = now;
+  // a phone draws the battle behind its menus at about 30 fps; the sim below keeps its time either way
+  const calm = isTouch && state.attract, skip = calm && !drawAttract(now - GFX.lastDraw); if (!skip) GFX.lastDraw = now;
+  // fps is the display's rate, every frame counted, drawn or not, and a long hitch counted at its real length. A gap over a second (boot, waking the phone) is no measured second: it only starts the count again
+  fpsN++; fpsT += gap; if (gap > 1) { fpsN = fpsT = 0; GFX.highStreak = 0; } else if (fpsT > 1) { fps = fpsN / fpsT; fpsN = 0; fpsT = 0; if ((++fpsLog % 5) === 0) dlog('fps', { fps: +fps.toFixed(1), calls: renderer.info.render.calls, q: GFX.level, ...(me() && state.mode === 'play' ? snap() : {}) });
+    // auto quality: one judgement a second while something is on screen. A calm title only draws half its frames and a paused game does no sim, so neither shows there is room to climb
+    if (GFX.auto && !document.hidden && (state.mode === 'play' || state.mode === 'attract' || state.mode === 'title')) { const seen = fpsForced ?? fps, d = judgeFps(GFX, seen, !calm && !state.paused); if (d) { const q = applyQuality(GFX.level + d, `fps ${seen.toFixed(0)}`); if (state.mode === 'play') log(d < 0 ? `Graphics set to ${q.name} to keep the frame rate up (Settings to change)` : `Graphics raised to ${q.name}, the frame rate has room (Settings to change)`, 'gold'); } } else GFX.highStreak = 0; }
   pollGamepad(dt);
   const simRate = state.mode === 'outro' ? 0.18 : 1;
   const simulating = state.mode === 'play' || state.mode === 'outro' || state.attract;
-  renderer.info.reset();
+  if (!skip) renderer.info.reset();
   if (state.online) {
     // the server steps the world; we send input and draw the mirror it keeps in step
     if (net && net.world === world) { net.frame(me() && state.mode === 'play' ? buildCommand() : null); handleEvents(); if (net.stale()) flashStatus('Connection to the room is stalling'); }
@@ -1045,9 +1049,9 @@ function frame(now) {
   else { updateCamera(dt); if (state.mode === 'play') updateHud(dt); }
   if (state.mode !== 'play') showPreview(null);
   updateFx(dt);
-  render();
+  if (!skip) render();
 }
-const AUTO_START = isTouch ? 1 : 2; // a phone starts at Medium; auto quality still steps down from there if it must
+const AUTO_START = isTouch ? 1 : 2; // a phone starts at Medium; auto quality climbs or steps down from there
 applyQuality(SET.quality < 0 ? AUTO_START : SET.quality, 'startup');
 window.addEventListener('resize', resize); resize();
 
@@ -1131,7 +1135,7 @@ function syncSettingsUI() {
   for (const [id, key] of SEGS) for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.v === SET[key]));
   $('qualityNote').textContent = `Now rendering ${QUALITY[GFX.level].name} at ${QUALITY[GFX.level].scale.toFixed(2)}x scale${GFX.auto ? ' (auto)' : ''}.`;
 }
-function applyChosenQuality() { GFX.auto = SET.quality < 0; GFX.lowStreak = 0; applyQuality(SET.quality < 0 ? AUTO_START : SET.quality, 'settings'); }
+function applyChosenQuality() { GFX.auto = SET.quality < 0; GFX.lowStreak = GFX.highStreak = 0; applyQuality(SET.quality < 0 ? AUTO_START : SET.quality, 'settings'); }
 const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sPreview', 'preview'], ['sAutoCatch', 'autoCatch'], ['sTrim', 'trim'], ['sHints', 'hints'], ['sMusicOn', 'musicOn']];
 $('sSens').addEventListener('input', e => { SET.sens = +e.target.value; $('sSensV').textContent = SET.sens.toFixed(1); });
 $('sPadLook').addEventListener('input', e => { SET.padLook = +e.target.value; $('sPadLookV').textContent = SET.padLook.toFixed(1); });
@@ -1329,6 +1333,7 @@ window.__battleroom = {
   pushDown, pushUp, swapWeapon, openHelp, closeHelp, playerFire, selfFreezeLegs, toggleTuck, setDown, orderFromPlayer, keys, bladeSlash, bladeThrow, openArena, MODES,
   step(n = 1) { for (let i = 0; i < n; i++) simStep(); },
   setManual(v) { manual = !!v; },
+  forceFps(v) { fpsForced = v; }, // the frame rate auto quality judges, for a check on a machine that can't reach it
   freecam(p, t) { freecam = p ? { p: V3(...p), t: V3(...t) } : null; },
   camera, renderer, composer, beams, Music, Audio, stateHash: () => stateHash(world), get lastShot() { return lastShot; },
 };
