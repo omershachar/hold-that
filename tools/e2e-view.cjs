@@ -40,6 +40,7 @@ async function viewChecks({ browser, url, check, watch }) {
   await rotate(page, SIDEWAYS); await page.evaluate(() => __battleroom.togglePause(true)); await frames(page, 1); r = await rotate(page, UPRIGHT); check('view: turning upright on the pause menu fits the view, with no hint over the menu', !r.hint && r.mode === 'pause' && near(r.fov, UPRIGHT_FOV), { hint: r.hint, mode: r.mode, fov: r.fov });
   await page.evaluate(() => __battleroom.togglePause(false));
   // a real hold on Push: the charge still pulls the view in, off the fitted value. Bodies are placed as the touch checks place them; the coil is the real press
+  await battle(page, 0); await frames(page);
   await page.evaluate(() => { const b = __battleroom, st = b.world.cover[0]; b.setManual(true); b.player.contact = { kind: 'star', n: new b.THREE.Vector3(0, 1, 0), star: st }; b.player.grab = true; }); await frames(page);
   const base = (await settled(page)).fov, cdp = await ctx.newCDPSession(page), pb = await page.locator('#tPush').boundingBox();
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pb.x + pb.width / 2, y: pb.y + pb.height / 2, id: 1 }] });

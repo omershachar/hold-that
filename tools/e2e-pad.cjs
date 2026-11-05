@@ -263,8 +263,8 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   // look along -Z: the room has stars ahead of the gate you start on, and the order takes the one under the crosshair
   for (const [btn, kind] of [[BTN.UP, 'follow'], [BTN.DOWN, 'hold'], [BTN.LEFT, 'spread'], [BTN.RIGHT, 'gate'], [BTN.R3, 'lock']]) {
     await tap(btn);
-    const o = await B(() => { const b = __battleroom; b.step(1); const a = b.world.armies.find(x => x === b.pilot.army); return { kind: a.orders[b.P.selected].kind, orders: b.pilot.stats.orders, on: document.querySelector('#orders button.on')?.dataset.order }; }); await frames(page);
-    const on = await B(() => document.querySelector('#orders button.on')?.dataset.order);
+    const o = await B(() => { const b = __battleroom; b.step(1); const a = b.world.armies.find(x => x === b.pilot.army); return { kind: a.orders[b.P.selected].kind, orders: b.pilot.stats.orders, on: document.querySelector('#orders button.on[data-order]')?.dataset.order }; }); await frames(page);
+    const on = await B(() => document.querySelector('#orders button.on[data-order]')?.dataset.order);
     check(`pad: order ${kind} from its button`, o.kind === kind && on === kind, { ...o, on });
   }
   const locked = await B(() => { const b = __battleroom, a = b.pilot.army; a.toons[b.P.selected].filter(s => s !== b.player).slice(0, 4).forEach((m, i) => { m.pos.copy(b.player.pos); m.pos.x += 0.6 + i * 0.4; m.vel.set(0, 0, 0); }); b.step(10); return { block: !!b.player.block, members: b.player.block ? b.player.block.members.length : 0, toon: b.P.selected, mine: b.player.toon }; });
