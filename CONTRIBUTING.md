@@ -73,7 +73,7 @@ npm run dist                                           # installers for this OS 
 
 ## Tasks
 
-[mise](https://mise.jdx.dev) is the way in: it sets the Node version and `mise tasks` lists the rest. `mise run check` runs the unit tests and the full browser suite; `mise run e2e` builds and uses a server of its own. Put `CHROME` in `mise.local.toml` if you need another browser binary.
+[mise](https://mise.jdx.dev) is the way in: it sets the Node version, exact in `mise.lock` (`mise lock --bump` moves it), and `mise tasks` lists the rest. `mise run check` runs the unit tests and the full browser suite; `mise run e2e` builds and uses a server of its own. Put `CHROME` in `mise.local.toml` if you need another browser binary.
 
 Shipping, from a clean main: `mise run ship` bumps the patch version, lands it and deploys, with no CI. `mise run ship minor --release` also runs CI and tags, which builds the installers. `--check` runs `check` first. `mise run deploy` only rebuilds, and `mise run rollback` puts the last kept image back.
 
