@@ -1288,22 +1288,22 @@ const mpStatus = (t, bad) => { const el = $('mpStatus'); el.textContent = t || '
 const BATTLE_NAMES = { versus: 'Versus', 0: 'Co-op · Drill 1', 1: 'Co-op · Drill 2', 2: 'Co-op · Drill 3', ...Object.fromEntries(Object.entries(MODES).map(([k, d]) => [k, d.name])) };
 const battleName = b => BATTLE_NAMES[b] || String(b);
 async function openMp() {
-  state.mode = 'mp'; showOnly('mp');
+  state.mode = 'mp'; showOnly('mp'); mpStatus('');
   $('mpName').value = store.get('netName', '') || ''; $('mpServer').value = store.get('netServer', '');
   if (net && net.ws) { if (net.room) renderRoom(net.room); else showLobby(); return; }
-  mpView('mpConnect'); mpStatus('');
+  mpView('mpConnect');
   MP.here = location.protocol.startsWith('http') ? await probeServer(null) : null;
   $('mpServerNote').textContent = MP.here && MP.here.multiplayer ? 'Leave empty to play on this server' : 'The address of a Battle Room server, as host:port';
   $('mpServer').placeholder = MP.here && MP.here.multiplayer ? 'this server' : 'host:8790';
 }
 async function mpConnect() {
   const name = $('mpName').value.trim() || 'Launchie', address = $('mpServer').value.trim();
-  store.set('netName', name); store.set('netServer', address);
+  store.set('netName', name); store.set('netServer', address); MP.creating = false;
   mpStatus('Connecting…');
   const info = await probeServer(address || null);
   if (!info) return mpStatus(address ? 'No Battle Room server answers at that address.' : 'This page was not served by a Battle Room server: enter one’s address.', true);
   if (!info.multiplayer) return mpStatus('That server has multiplayer turned off.', true);
-  net = new NetClient({ rooms: renderRooms, room: onRoom, start: onNetStart, end: onNetEnd, error: m => { mpStatus(m, true); flashStatus(m); }, closed: onNetClosed });
+  net = new NetClient({ rooms: renderRooms, room: onRoom, start: onNetStart, end: onNetEnd, error: m => { MP.creating = false; mpStatus(m, true); flashStatus(m); }, closed: onNetClosed });
   try { await net.connect(address || null, name); } catch (e) { net = null; return mpStatus(e.message, true); }
   MP.info = info; mpStatus(''); showLobby();
 }
@@ -1318,10 +1318,13 @@ function renderRooms(list) {
     : '<tr><td colspan="5" class="small-note">No open rooms. Create one.</td></tr>');
 }
 function onRoom(r) {
+  MP.creating = false;
   if (!r) { if (state.mode === 'mp') showLobby(); return; }
   if (state.mode === 'mp') renderRoom(r);
 }
 function renderRoom(r) {
+  // the room's buttons appear where the lobby's were: a second tap on Create must not walk straight back out
+  if ($('mpRoom').hidden && !input.pad) { for (const id of ['mpLeave', 'mpStart']) { $(id).disabled = true; setTimeout(() => { $(id).disabled = false; }, 600); } }
   mpView('mpRoom'); const meId = net.id, mine = r.players.find(p => p.id === meId), host = r.host === meId, versus = r.config.battle === 'versus' || isArena(r.config.battle);
   $('mpRoomCode').textContent = r.code; $('mpRoomMode').textContent = `${battleName(r.config.battle)} · ${MAPS[r.config.map] || MAPS[DEFAULT_MAP]} · ${(LOADOUTS[r.config.arms] || LOADOUTS[DEFAULT_ARMS]).name}`;
   $('mpRoomNote').textContent = r.state === 'live' ? 'Battle in progress: joining puts you into it.' : host ? 'You host this room. Start when everyone is in. Others join with the code.' : 'Waiting for the host to start.';
@@ -1355,10 +1358,11 @@ $('mpConnectBtn').addEventListener('click', () => { Audio.click(); connectOnce()
 $('mpServer').addEventListener('keydown', e => { if (e.key === 'Enter') connectOnce(); });
 $('mpName').addEventListener('keydown', e => { if (e.key === 'Enter') connectOnce(); });
 $('mpBack').addEventListener('click', () => { Audio.click(); toTitle(); });
+$('mp').addEventListener('click', e => { if (e.target.closest('button')) mpStatus(''); }, true); // a new try: the last refusal is old news
 $('mpDisconnect').addEventListener('click', () => { Audio.click(); leaveOnline(); mpView('mpConnect'); mpStatus(''); });
 for (const [id, key] of [['mpBattle', 'battle'], ['mpDiff', 'diff']]) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; MP[key] = key === 'battle' && !/^\d$/.test(b.dataset.v) ? b.dataset.v : +b.dataset.v; for (const x of $(id).querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b)); Audio.click(); });
-$('mpCreate').addEventListener('click', () => { Audio.click(); net && net.send({ t: 'create', battle: MP.battle, diff: MP.diff, public: true, ...matchSetup() }); });
-const joinCode = code => { if (/^[a-z]{4}$/i.test(code)) net && net.send({ t: 'join', code: code.toUpperCase() }); else mpStatus('A room code is four letters.', true); };
+$('mpCreate').addEventListener('click', () => { Audio.click(); if (MP.creating || !net) return; MP.creating = true; net.send({ t: 'create', battle: MP.battle, diff: MP.diff, public: true, ...matchSetup() }); });
+const joinCode = code => { if (/^[a-z]{4}$/i.test(code)) { mpStatus(''); net && net.send({ t: 'join', code: code.toUpperCase() }); } else mpStatus('A room code is four letters.', true); };
 $('mpJoin').addEventListener('click', () => { Audio.click(); joinCode($('mpCode').value.trim()); });
 $('mpCode').addEventListener('keydown', e => { if (e.key === 'Enter') joinCode($('mpCode').value.trim()); });
 $('mpRooms').addEventListener('click', e => { const b = e.target.closest('button[data-code]'); if (b) { Audio.click(); joinCode(b.dataset.code); } });

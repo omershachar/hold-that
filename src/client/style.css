@@ -266,6 +266,8 @@ body.touch #mapbox{display:none}
 #tPause{top:calc(232px + env(safe-area-inset-top,0px))}
 
 /* multiplayer lobby */
+#mpStatus{position:sticky;top:0;z-index:1;background:var(--hull);padding:4px 0}
+#mpStatus:empty{display:none}
 .field{font:inherit;color:var(--text);background:#0d1012;border:1px solid var(--line);padding:7px 10px;width:min(260px,100%);min-width:0;box-sizing:border-box}
 .field:focus{outline:2px solid var(--freeze);outline-offset:1px}
 body.touch .field:not(.code){font-size:16px} /* under 16px, iOS zooms the page on focus */

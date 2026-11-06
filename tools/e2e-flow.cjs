@@ -155,6 +155,34 @@ async function flowChecks({ browser, check, watch }) {
     await page.context().close();
   }
 
+  /* ---------- a refusal in the lobby is seen, on a phone's screen too ---------- */
+  {
+    const { app, url } = await serve(), page = await open(url); await page.setViewportSize({ width: 390, height: 844 });
+    const said = async () => { await until(page, () => document.getElementById('mpStatus').textContent); return page.evaluate(() => { const e = document.getElementById('mpStatus'), r = e.getBoundingClientRect(), at = document.elementFromPoint(r.left + 2, r.top + r.height / 2); return { text: e.textContent, seen: r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && at === e }; }); };
+    await toLobby(page);
+    await page.fill('#mpCode', 'ZZZZ'); await page.click('#mpJoin'); const noRoom = await said();
+    check('flow: joining a code with no room says so, in view at 390x844', noRoom.seen && /No room/.test(noRoom.text), noRoom);
+    await page.click('#mpCreate'); await shows(page, 'mpRoom');
+    const left = await page.evaluate(() => { const b = document.getElementById('mpLeave'), r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, status: document.getElementById('mpStatus').textContent }; });
+    await page.mouse.click(left.x, left.y); await wait(150);
+    check('flow: a tap on Leave room as the room appears does not walk out, and the refusal is gone', await page.evaluate(() => !document.getElementById('mpRoom').hidden) && !left.status, left);
+    await page.click('#mpLeave'); await shows(page, 'mpLobby'); await page.click('#mpCreate'); const cool = await said();
+    check('flow: the cooldown on making rooms says so', cool.seen && /Wait a moment/.test(cool.text), cool);
+    await wait(2100); await page.click('#mpLeave').catch(() => { }); await page.dblclick('#mpCreate'); await shows(page, 'mpRoom'); await wait(400);
+    const twice = await page.evaluate(() => ({ status: document.getElementById('mpStatus').textContent, room: !document.getElementById('mpRoom').hidden }));
+    check('flow: a double tap on Create makes the room with no refusal', twice.room && !twice.status, twice);
+    await page.context().close(); await app.close();
+  }
+  {
+    const app = createGameServer({ multiplayer: true, diagnostics: false, maxRooms: 1 }), { port } = await app.listen(0, '127.0.0.1'), url = `http://127.0.0.1:${port}/`;
+    const a = await open(url), b = await open(url); await b.setViewportSize({ width: 390, height: 844 });
+    await toLobby(a); await a.click('#mpCreate'); await shows(a, 'mpRoom'); await toLobby(b, 'Bravo'); await b.click('#mpCreate');
+    await until(b, () => document.getElementById('mpStatus').textContent);
+    const st = await b.evaluate(() => { const e = document.getElementById('mpStatus'), r = e.getBoundingClientRect(); return { text: e.textContent, seen: r.height > 0 && r.top >= 0 && r.bottom <= innerHeight }; });
+    check('flow: a full server says so in the lobby', st.seen && /server is full/.test(st.text), st);
+    await a.context().close(); await b.context().close(); await app.close();
+  }
+
   /* ---------- connecting and disconnecting ---------- */
   {
     const { app, url } = await serve(), page = await open(url);
