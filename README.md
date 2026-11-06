@@ -23,7 +23,7 @@ scripts/run.sh                                                  # Linux, macOS, 
 powershell -ExecutionPolicy Bypass -File scripts\run.ps1         # Windows
 ```
 
-It builds, starts the game at `http://localhost:8790/` and opens the browser. Other players on your network join at `http://<your address>:8790/`, phones included (touch controls; turn the phone sideways). Set `PORT` to use another port. `scripts/run.sh --stop` (or `run.ps1 -Stop`) stops the Docker version.
+It builds, starts the game at `http://localhost:8790/` and opens the browser. Other players on your network join at `http://<your address>:8790/`, phones included (touch controls; turn the phone sideways). Over https or on localhost the screen stays on during a battle; browsers don't offer that to plain http pages, so there the phone sleeps on its own timer. Set `PORT` to use another port. `scripts/run.sh --stop` (or `run.ps1 -Stop`) stops the Docker version.
 
 **On Windows, if `run.ps1` does not work** (no Node.js or Docker Desktop on the Windows side, or a script policy that blocks it), run the Linux script from WSL instead. The game opens in your Windows browser all the same:
 

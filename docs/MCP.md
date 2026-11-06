@@ -13,9 +13,9 @@ node tools/mcp-call.mjs battle_start '{"battle":"training"}'
 ## Two ways to play
 
 - **`battle_start`**: a battle of its own, in-process. The world only moves when the agent acts, so thinking time is free, but every action takes effect after a human reaction time (0.25 s by default, `reaction_time` to change) and costs that much battle time. Seeds make runs reproducible.
-- **`server_join`**: a seat in a room on a multiplayer server, in real time, alongside people. `server_start` starts the battle when the agent hosts.
+- **`server_join`**: a seat in a room on a multiplayer server, in real time, alongside people. `server_start` starts the battle when the agent hosts. If the connection to the server is lost, every tool answers with that error until `server_join` or `battle_start` gives the agent a new seat.
 
-`battle_start` takes the arena modes too (`duel`, `tdm`, `ctf`, `survival`) with `side` to pick a team; side 1 in `survival` plays as the Drift, whose `fire` is its claws. `slash` cuts with the ice blade and `throw_blade` throws it (once; carrying a flag, it throws the flag). `observe` reports the blade, a carried body, the arena score, both flags and the wave.
+`battle_start` takes the arena modes too (`duel`, `tdm`, `ctf`, `survival`) with `side` to pick a team; side 1 in `survival` plays as the Drift, whose `fire` is its claws. `slash` cuts with the ice blade and `throw_blade` throws it (once; carrying a flag, it throws the flag). `swap_weapon` says what is now in hand, or that nothing changed. `observe` reports the weapon in hand (`you.in_hand`), the blade, a carried body, the arena score, both flags and the wave.
 
 ## Fair play
 

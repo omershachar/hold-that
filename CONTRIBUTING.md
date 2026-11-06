@@ -62,7 +62,7 @@ CI runs all of it on every push. A tag `v*` builds installers for Windows, macOS
 
 ## Server settings
 
-Environment only (see `server/serve.mjs`): `PORT`, `HOST`, `MULTIPLAYER`, `MAX_ROOMS`, `MAX_CLIENTS`, `ALLOWED_ORIGINS`, `DIAGNOSTICS` (off by default; when on, the page ships its diagnostics log to `POST /log`), `LOGS_TOKEN` (protects `/logs` and `/logs/stream`), `LOG_DIR`, `LOG_MAX_MB`, `LOG_STDOUT`.
+Environment only (see `server/serve.mjs`): `PORT`, `HOST`, `MULTIPLAYER`, `MAX_ROOMS`, `MAX_CLIENTS`, `ALLOWED_ORIGINS`, `DIAGNOSTICS` (off by default; when on, the page ships its diagnostics log to `POST /log`), `LOGS_TOKEN` (protects `/logs` and `/logs/stream`; a stream reader over 1 MB behind is dropped), `LOG_DIR`, `LOG_MAX_MB`, `LOG_STDOUT`.
 
 ## Desktop
 
@@ -73,7 +73,7 @@ npm run dist                                           # installers for this OS 
 
 ## Tasks
 
-[mise](https://mise.jdx.dev) is the way in: it sets the Node version, exact in `mise.lock` (`mise lock --bump` moves it), and `mise tasks` lists the rest. `mise run check` runs the unit tests and the full browser suite; `mise run e2e` builds and uses a server of its own. Put `CHROME` in `mise.local.toml` if you need another browser binary.
+[mise](https://mise.jdx.dev) is the way in: it sets the Node version, exact in `mise.lock` (`mise lock --bump` moves it), and `mise tasks` lists the rest. `mise run check` runs the unit tests and the full browser suite; `mise run e2e` builds and uses a server of its own. Put `CHROME` in `mise.local.toml` if you need another browser binary. A new git worktree is already trusted through the main checkout; it needs its own `mise.local.toml`, which git ignores, and its own `node_modules`.
 
 Shipping, from a clean main: `mise run ship` bumps the patch version, lands it and deploys, with no CI. `mise run ship minor --release` also runs CI and tags, which builds the installers. `--check` runs `check` first. `mise run deploy` only rebuilds, and `mise run rollback` puts the last kept image back.
 
