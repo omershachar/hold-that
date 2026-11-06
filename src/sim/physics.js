@@ -2,7 +2,7 @@
 // pushing off, body-body collisions that trade momentum (and spin a frozen suit), carrying a frozen body,
 // and the ray queries the flash gun and the AI use.
 import * as THREE from 'three';
-import { H, GATE_HALF, GATE_R, SPHERE_R, CORRIDOR, R, BODY_R, REACH, V3, INERTIA, ABSORB, SWING, SPIN, HOLD } from './constants.js';
+import { H, GATE_HALF, GATE_R, SPHERE_R, CORRIDOR, R, BODY_R, REACH, V3, INERTIA, ABSORB, SWING, SPIN, HOLD, LEGS_DRIFT } from './constants.js';
 import { W, emit } from './ctx.js';
 import { blockStep, noteHit, noteBump, contactInvMass } from './formation.js';
 
@@ -382,6 +382,16 @@ export function push(s, dir, speed) {
   speed *= s.mass / (s.mass + s.load); // the same legs drive whatever you carry: a flag in hand slows the push
   s.vel.multiplyScalar(0.15).addScaledVector(_v2, speed); s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; s.pushCd = 0.35; s.pushes++;
   emit('push', { id: s.id, speed });
+  return true;
+}
+
+// frozen legs cannot push, but hands can still let go of a star: a slow drift off it where you aim. The speed is set here, so no command's power can make it more
+export const canLetGo = s => s.fr.legs && !s.full && !s.fr.arms && !s.block && !s.heldBy && !!s.contact && s.contact.kind === 'star' && (s.grab || s.crawl || s.absorb || s.vel.lengthSq() <= LEGS_DRIFT.speed * LEGS_DRIFT.speed); // a grip, or nothing to lose: flying past is no brake
+export function letGo(s, dir) {
+  if (!canLetGo(s)) return false;
+  if (s.hold) releaseBody(s);
+  s.vel.copy(pushDir(s.contact.n, dir, _v2)).multiplyScalar(LEGS_DRIFT.speed); s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; s.pushCd = LEGS_DRIFT.clear;
+  emit('push', { id: s.id, speed: LEGS_DRIFT.speed });
   return true;
 }
 

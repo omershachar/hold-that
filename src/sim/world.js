@@ -6,13 +6,13 @@
 //   setCommand(w, pilotId, cmd);  // any time; edge actions are kept until the next step consumes them
 //   step(w);                      // advances STEP seconds; w.events holds what happened
 import * as THREE from 'three';
-import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, MASS, MAPS, DEFAULT_MAP, KICK_BUFFER, SPIN, HOLD, H, V3, mulberry, quatFromUpFwd } from './constants.js';
+import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, MASS, MAPS, DEFAULT_MAP, KICK_BUFFER, LEGS_THAW, SPIN, HOLD, H, V3, mulberry, quatFromUpFwd } from './constants.js';
 import { battleDef, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, sphereLayout, deepLayout, MINOR_STAR, WAIST_GAPS } from './battles.js';
 import { LOADOUTS, DEFAULT_ARMS, WEAPONS, issueLoadout, draw, nextWeapon, carries } from './weapons.js';
 import { launch, leaveBlock } from './formation.js';
 import { W, bind, rand, emit, log } from './ctx.js';
-import { physicsStep, nearestSurface, push, pushOffBody, kickThrough, surfaceInReach, bodyInReach, nearestStar, grabBody, releaseBody, pushShare, overGate } from './physics.js';
-import { isActive, freezePart, castShot, eyeOf } from './combat.js';
+import { physicsStep, nearestSurface, push, letGo, pushOffBody, kickThrough, surfaceInReach, bodyInReach, nearestStar, grabBody, releaseBody, pushShare, overGate } from './physics.js';
+import { isActive, freezePart, thawLegs, castShot, eyeOf } from './combat.js';
 import { faceBody, soldierThink, commanderStep, initOrders, giveOrder, updateMopUp, coverPointForStar, ORDER_NAMES } from './ai.js';
 import { slash, throwBlade, bladesStep } from './blade.js';
 import { setupArena, arenaStep, arenaCheckWin, wakeForPilot, throwFlag } from './modes.js';
@@ -239,7 +239,7 @@ function applyPilot(p, dt) {
   if (c.freezeLegs) { c.freezeLegs = false; if (!s.fr.legs) { freezePart(s, 'legs', s); p.stats.selfFreeze = true; log('You froze your own legs. A shield now, and a steady gun.', 'ours', p.side, p.id); } }
   if (c.push) {
     const pw = c.push; c.push = null; s.charge = 0;
-    if (s.fr.legs) emit('deny', { pilot: p.id, why: 'Legs frozen: no push' });
+    if (s.fr.legs) { if (!letGo(s, _v.fromArray(pw.dir))) emit('deny', { pilot: p.id, why: 'Legs frozen: Push only lets go of a star' }); }
     else if (!firePush(p, s, pw)) { if (pw.kick) s.kickBuf = { dir: pw.dir, power: pw.power, kick: true, until: W.time + KICK_BUFFER }; else emit('deny', { pilot: p.id, why: 'Nothing to push off' }); }
   }
   // a kick pressed just before there was anything to kick lands when there is
@@ -383,6 +383,7 @@ export function step(w, dt = STEP) {
   if (w.result) return w;
   if (w.arena) arenaStep(dt);
   else {
+    for (const s of w.soldiers) thawLegs(s, LEGS_THAW);
     if (!w.training) { gateStep(0, dt); if (w.versus) gateStep(1, dt); }
     if (Math.floor(w.time) !== Math.floor(w.time - dt) && !w.training) for (const a of w.armies) if (a.commander === 'human') updateMopUp(a);
   }

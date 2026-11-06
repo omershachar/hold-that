@@ -30,6 +30,9 @@ export const ABSORB = { base: 0.12, perSpeed: 0.03, max: 0.6, keep: 0.6, topSpee
 export const SWING = { min: 3, max: 16.5, headOn: 0.8, exit: 0.92, life: 2.5, ride: 0.3, again: 0.8 };
 export const KICK_POWER = 0.6;            // a kick in the air: no charge, this much of a full push
 export const KICK_BUFFER = 0.15;          // seconds a kick waits for something to kick
+export const LEGS_THAW = 20;              // seconds of game time until frozen legs work again, in the drills (the arena has its own, modes.LIMB_THAW)
+// frozen legs on a star: Push lets go and drifts off at this speed (m/s), whatever the command's power. clear: seconds nothing grabs or crawls you back, long enough to be off the star
+export const LEGS_DRIFT = { speed: 2, clear: 1.5 };
 // a live body spins (rad/s) and its pose sets how fast: kg m2 tucked, normal, arms out. Contact torque is scaled down from real
 // values on purpose, since a real kick would spin a soldier at 12 rad/s
 export const SPIN = { tuck: 4.5, normal: 13, spread: 16, torque: 0.25, max: 6, trimStop: 3 };

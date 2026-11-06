@@ -90,6 +90,9 @@ export function freezePart(s, part, shooter) {
   return true;
 }
 
+// frozen legs come back on their own, counted from the last new freeze: more shots on the shield don't restart it. A locked suit keeps them until it thaws whole
+export function thawLegs(s, after) { if (s.fr.legs && !s.full && !s.dormant && W.time - s.hitT > after) { s.fr.legs = false; emit('thaw', { id: s.id, part: 'legs' }); } }
+
 // AI aim: error grows with distance and target speed; returns false if it held fire
 export function aiShoot(s, target) {
   const dist = s.pos.distanceTo(target.pos);

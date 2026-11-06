@@ -29,7 +29,7 @@ How the room works
 - Arriving at a surface you catch it (auto_catch on). With auto_catch off you only catch while hold is on or when arriving slowly; fast arrivals ricochet.
 - crawl(forward, right, seconds) moves hand over hand along the surface you are on. Forward is where you look, projected onto the surface.
 - Your gun spreads a little (crosshair.spread_deg): more while you fly fast, least when braced (holding a surface or on frozen legs).
-- The flash gun freezes the part it hits: legs (no more pushing), arms (no more shooting), torso or head (the whole suit). A frozen part absorbs further hits, so tuck (knees up) to shield your chest, or freeze_legs on purpose to become a steady shield. Friendly fire is real.
+- The flash gun freezes the part it hits: legs (no pushing until they thaw after 20 s; on a star, push only lets go and drifts off slowly), arms (no more shooting), torso or head (the whole suit). A frozen part absorbs further hits, so tuck (knees up) to shield your chest, or freeze_legs on purpose to become a steady shield. Friendly fire is real.
 - Bearings are degrees from the crosshair: yaw + is right, pitch + is up. look(yaw, pitch) turns by that much; look_at("Condor 2-3") or look_at("enemy gate") turns to it.
 - Win: freeze or disable every enemy, OR the gate rule: four of your helmets on the four corners of the enemy gate, then a fifth soldier through it. order(toon, "gate") sends a toon to do it. Eight minutes with nothing decided is a draw.
 - Once your own suit is frozen, takeover() jumps you into a toonmate.
@@ -141,7 +141,7 @@ export function buildServer() {
   tool('auto_catch', 'Catch every surface you arrive at (on, the default), or ricochet off them when you arrive fast and are not holding (off).', { on: z.boolean() }, async ({ on }) => { need(); S.view.autoCatch = on; await S.act(); return { did: `auto catch ${on ? 'on' : 'off'}` }; });
   tool('tuck', 'Draw your knees up in front of your chest (on) so they take hits meant for your torso, or straighten (off).', { on: z.boolean().default(true) }, async ({ on }) => { need(); S.view.tuck = on; await S.act(); return { did: on ? 'tucked' : 'untucked' }; });
   tool('set_down', 'Roll and turn so the enemy gate is under your feet: "the enemy\'s gate is down". Looking down then looks at their gate.', {}, async () => { need(); S.view.setDown(S.world.pilots[S.pilotId].side); await S.act(); return { did: 'set down' }; });
-  tool('freeze_legs', 'Freeze your own legs on purpose. You can never push again, but your legs become a shield and your aim a steady platform.', {}, async () => { need(); S.view.edges.freezeLegs = true; await S.act(); return { did: 'froze own legs' }; });
+  tool('freeze_legs', 'Freeze your own legs on purpose. They thaw after 20 s (12 s in an arena). Until then you cannot push, only let go of a star and drift slowly, but your legs become a shield and your aim a steady platform.', {}, async () => { need(); S.view.edges.freezeLegs = true; await S.act(); return { did: 'froze own legs' }; });
   tool('takeover', `After your suit is frozen (or arms disabled), wait ${TAKEOVER_DELAY} s, then jump into a toonmate: one that can still push first, your own toon first, the nearest.`, {}, async () => {
     need(); const s = me();
     if (isActive(s)) throw new Error('Your suit still works: takeover is for when you are frozen or disabled.');

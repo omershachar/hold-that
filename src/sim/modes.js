@@ -5,7 +5,7 @@ import { GATE_Z, H, SPHERE_R, R, V3, FLAG, clamp, quatFromUpFwd } from './consta
 import { OUR_ARMY, RIVAL_ARMY, HORDE_ARMY } from './battles.js';
 import { W, emit, log, rand } from './ctx.js';
 import { nearestSurface, anchored, releaseBody } from './physics.js';
-import { isActive, pilotStats } from './combat.js';
+import { isActive, pilotStats, thawLegs } from './combat.js';
 import { makeArmy, makeSoldier, placeAtGateWall, finish } from './world.js';
 import { initOrders, faceBody, onOcta } from './ai.js';
 import { issueLoadout } from './weapons.js';
@@ -16,7 +16,7 @@ export const WAVE_BREAK = 8;       // seconds between waves
 export const REVIVE_TIME = 1.5;    // seconds a teammate must hold on to thaw a frozen survivor
 export const REVIVE_REACH = 2.8;
 const SHATTER_AFTER = 1.2;         // a frozen Drifter hangs there this long, then breaks apart
-export const LIMB_THAW = 12;       // seconds until frozen legs work again (arena only; the drills are for keeps)
+export const LIMB_THAW = 12;       // seconds until frozen legs work again (arena; the drills take LEGS_THAW)
 
 /* ================= setup ================= */
 // team sizes grow to fit the seats a room brings; every soldier nobody pilots is a bot
@@ -115,7 +115,7 @@ export function arenaOut(s, by) {
 export function arenaStep(dt) {
   for (const s of W.soldiers) {
     // arena suits thaw a frozen limb in time: legs locked behind a star should not end a duel by stalemate
-    if (s.fr.legs && !s.full && !s.dormant && W.time - s.hitT > LIMB_THAW) { s.fr.legs = false; emit('thaw', { id: s.id, part: 'legs' }); }
+    thawLegs(s, LIMB_THAW);
     if (s.respawnAt != null && W.time >= s.respawnAt) respawn(s);
     else if (s.shatterAt != null && W.time >= s.shatterAt) { emit('shatter', { id: s.id, at: s.pos.toArray(), brute: !!s.brute }); sleep(s); }
   }

@@ -53,6 +53,23 @@ async function touchChecks({ browser, url, check, watch }) {
   check('touch: the harness really lifts one finger of two', await B(() => window.__fingers) === 1, await B(() => window.__fingers));
   check('touch: the first finger lifts: the second, still down, takes over the view', await moved(2, c[0] + 40, c[1] + 20)); await lift(2);
 
+  /* ---------- on a star with frozen legs, Push lets go ---------- */
+  await enter(0, {}); await tap('#tFreeze'); await B(() => __battleroom.step(2));
+  check('touch: legs frozen in flight, Push is dimmed', await B(() => { const b = __battleroom; b.step(1); return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(b.player.fr.legs && document.getElementById('tPush').classList.contains('off'))))); }));
+  await B(() => { const b = __battleroom, me = b.player, st = b.world.stars[0]; b.world.stars = [st]; me.shieldT = -99; me.pos.copy(st.c); me.pos.y += (st.s || st.h.y) + 1.1; me.vel.set(0, 0, 0); me.grab = true; b.step(2); }); await frames(page, 2);
+  const onStar = await B(() => { const b = __battleroom, me = b.player; return { legs: me.fr.legs, contact: me.contact && me.contact.kind, grab: me.grab, off: document.getElementById('tPush').classList.contains('off'), hint: document.getElementById('hint').innerHTML }; });
+  check('touch: on a star with frozen legs, Push is lit and the hint names it', onStar.legs && onStar.contact === 'star' && onStar.grab && !onStar.off && /<kbd>Push<\/kbd> let go/.test(onStar.hint), onStar);
+  await tap('#tPush'); await B(() => __battleroom.step(1));
+  const left = await B(() => { const b = __battleroom, me = b.player, v = me.vel.length(), y = me.pos.y; b.step(120); return { v, grab: me.grab, gone: me.pos.distanceTo(b.world.stars[0].c) - (b.world.stars[0].s || b.world.stars[0].h.y), moved: me.pos.y - y, later: me.vel.length(), contact: me.contact && me.contact.kind }; });
+  check('touch: a real press on Push leaves the star slowly and nothing catches it back', left.v > 1 && left.v <= 2.01 && left.later > 1 && !left.grab && !left.contact, left);
+
+  await enter(0, {}); { const [x, y] = await mid('#tPush'); await B(() => { const b = __battleroom, me = b.player, st = b.world.stars[0]; b.world.stars = [st]; me.shieldT = -99; me.pos.copy(st.c); me.pos.y += (st.s || st.h.y) + 1.1; me.vel.set(0, 0, 0); me.grab = true; b.step(2); }); await press(1, x, y);
+    const coiled = await B(() => { const b = __battleroom, me = b.player, on = !!b.P.charge; me.fr.legs = true; me.hitT = b.world.time; return on; }); await lift(1); await B(() => __battleroom.step(2));
+    const kept = await B(() => { const me = __battleroom.player; return { v: me.vel.length(), grab: me.grab }; });
+    check('touch: a push coiled on a star, legs shot, then released: no let-go, still holding', coiled && kept.v < 0.01 && kept.grab, { coiled, ...kept });
+    await tap('#tPush'); await B(() => __battleroom.step(1));
+    const fresh = await B(() => __battleroom.player.vel.length()); check('touch: a fresh press after that does let go', fresh > 1 && fresh <= 2.01, fresh); }
+
   /* ---------- a drag that starts on Fire or Blade ---------- */
   for (const [name, sel] of [['Fire', '#tFire'], ['Blade', '#tBlade']]) {
     await enter(); const [x, y] = await mid(sel);

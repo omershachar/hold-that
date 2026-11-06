@@ -7,7 +7,7 @@ import '@fontsource/big-shoulders-display/900';
 import '@fontsource/ibm-plex-mono/400';
 import '@fontsource/ibm-plex-mono/600';
 import {
-  createWorld, armedBody, setCommand, step, drainEvents, emptyCommand, canTakeover, takeoverCandidates, countActive, finishTraining, probe, stateHash, outcome, pushSource, pilotSpread,
+  createWorld, armedBody, setCommand, step, drainEvents, emptyCommand, canTakeover, takeoverCandidates, countActive, finishTraining, probe, stateHash, outcome, pushSource, canLetGo, pilotSpread,
   nearestSurface, overGate, rayAABB, rayEnv, sweepEnv, pushDir, zoneOf, isActive, bind, enemyGateZ, battleDef, isArena, cutTarget, los, nextWeapon, carries,
   LOADOUTS, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, L, R, EYE, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEFAULT_MAP, TRIM, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, CRAWL, TUNE, BLADE, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime,
 } from '../sim/index.js';
@@ -272,7 +272,7 @@ function tutorialSteps() {
     { t: 'The enemy\'s gate is down', s: `Press ${kbd('setdown')}. Your body rolls so the far gate is under your feet. Look down to see the enemy past your knees.`, check: () => P.setDowns >= 1 },
     { t: 'Knees up', s: `Press ${kbd('tuck')}. Your legs tuck in front of your chest and take the hits meant for it. Tucked you spin fast; arms out (holding ${kbd('grab')}) you spin slowly.`, check: () => P.tucked },
     { t: 'Draw your blade', s: `The blade rides on your back. Right click draws it and cuts; while it is out your trigger cuts too and the gun is away. ${kbd('swap')} swaps back. Hold right click, or ${kbd('throw')}, to throw it: anyone with no blade can pick one up by touching it, or take one off a frozen body the same way.`, check: () => st().draws >= 1 },
-    { t: 'Freeze your own legs', s: `Press ${kbd('freeze')}. You give up pushing and gain a shield and a steady gun.`, check: () => st().selfFreeze },
+    { t: 'Freeze your own legs', s: `Press ${kbd('freeze')}. Until they thaw you give up pushing, and gain a shield and a steady gun.`, check: () => st().selfFreeze },
     { t: 'Give an order', s: `Look at a star and press ${kbd('hold')}: your toon holds it. <kbd>1</kbd>–<kbd>5</kbd> picks a toon, <kbd>6</kbd> all. ${kbd('follow')} follow, ${kbd('gate')} gate, ${kbd('spread')} spread, ${kbd('lock')} lock on you and fly as one block, with you behind the front rank.`, check: () => st().orders >= 1,
       start: () => { const b = s(); b.fr.legs = false; b.disabled = false; b.outT = null; log('Instructor: suit thawed.', 'gold'); } },
     { t: 'Through the far gate', s: `Cross the room and go through the enemy gate. In a real battle four helmets on its corners first. If your suit locks, ${kbd('push')} jumps you into a toonmate. ${kbd('help')} brings up the controls whenever you need them.`, check: () => s().pos.z < GATE_Z[1] - 0.5 && overGate(s().pos.x, s().pos.y), start: () => { $('gatemark').hidden = false; } },
@@ -368,7 +368,7 @@ function pushDown() {
   if (state.mode !== 'play' || state.paused || !me()) return;
   if (!isActive(mySoldier())) { if (canTakeover(world, myPilot)) P.pendingTakeover = true; return; }
   const s = mySoldier();
-  if (s.fr.legs) { flashStatus('Legs frozen: no push'); return; }
+  if (s.fr.legs) { if (canLetGo(s)) P.pendingPush = { dir: aimForward(V3()).toArray(), power: 0 }; else flashStatus('Legs frozen: Push only lets go of a star'); return; }
   // only solid footing lets you coil: anywhere else a kick fires on the press, with a moment's grace if nothing is in reach yet
   if (!s.contact || s.absorb || s.swing || s.heldBy) { P.pendingPush = { dir: aimForward(V3()).toArray(), power: KICK_POWER, kick: true }; return; }
   if (!P.charge) P.charge = { t0: performance.now(), full: false };
@@ -376,6 +376,7 @@ function pushDown() {
 function pushUp() {
   if (!P.charge) return; const power = chargeLevel(); P.charge = null;
   if (state.mode !== 'play' || !me()) return;
+  if (mySoldier().fr.legs) { flashStatus('Legs frozen: Push only lets go of a star'); return; } // the legs were shot during the coil: that push is gone, and a let-go takes a fresh press
   const dir = aimForward(V3());
   P.pendingPush = { dir: dir.toArray(), power };
   if (state.online) predictPush(dir, power);
@@ -943,7 +944,7 @@ function touchButtons(s) {
   tb.classList.toggle('armed', armed); tb.classList.toggle('off', s.fr.arms || (!s.blade && !s.zombie && !s.carry));
   tb.hidden = !s.zombie && !s.carry && !carries(world, 'blade'); // a battle with no blades has no blade button
   $('tFire').textContent = s.zombie ? 'Claw' : isActive(s) && s.hand === 'blade' ? 'Cut' : 'Fire'; $('tFire').classList.toggle('off', isActive(s) && !s.zombie && (!s.hand || (s.carry && s.hand === 'blade'))); // a carrier cannot cut: both hands on the flag
-  $('tPush').classList.toggle('off', s.fr.legs); $('tGrab').classList.toggle('on', touchGrab || !!s.hold || !!(s.grab && s.contact));
+  $('tPush').classList.toggle('off', s.fr.legs && !canLetGo(s)); $('tGrab').classList.toggle('on', touchGrab || !!s.hold || !!(s.grab && s.contact));
 }
 function updateArenaHud(s, dt) {
   const w = world, side = mySide(), def = currentDef(), sv = w.sv;
@@ -1249,7 +1250,9 @@ function updateHint(s) {
   const h = $('hint'); let t = '';
   if (SET.hints && (!isTouch || input.pad || $('prompt').hidden) && isActive(s)) { // a phone has room for one or the other: under a prompt, the hint would sit on the crosshair
     const reach = !s.contact && world.soldiers.some(o => o !== s && !o.dormant && o.pos.distanceToSquared(s.pos) < BODY_REACH * BODY_REACH);
-    if (s.heldBy) t = `${kbd('push')} shove free`;
+    const drift = canLetGo(s);
+    if (drift) t = `${kbd('push')} let go and drift off`;
+    else if (s.heldBy) t = `${kbd('push')} shove free`;
     else if (s.block) t = (s.block.lead ? s.block.lead === s : s.blockLead) ? `${s.contact ? `${kbd('push')} launch the block · ` : ''}any other order breaks it` : `${kbd('grab')} let go`;
     else if (s.swing) t = `let go of ${kbd('grab')} to fly off · ${kbd('push')} kick off`;
     else if (s.absorb) t = `${kbd('push')} kick through`;
@@ -1258,7 +1261,7 @@ function updateHint(s) {
     else if (reach) t = `${kbd('push')} kick off · ${kbd('grab')} grab`;
     else if (!s.contact && s.vel.length() > 1) t = `${SET.trim ? `${kbdMove()} trim · ` : ''}${kbd('push')} on landing to keep going · ${kbd('grab')} to swing past`;
     else if (s.contact && !P.charge && s.pos.distanceToSquared(OWN_GATE) < 900 && world.time < 12) t = `hold ${kbd('push')} to charge · ${kbd('help')} for help`;
-    if (isTouch && !input.pad && s.fr.legs) t = t.split(' · ').filter(c => !c.includes(kbd('push'))).join(' · '); // the button is dimmed and refuses: don't send a thumb to it
+    if (isTouch && !input.pad && s.fr.legs && !drift) t = t.split(' · ').filter(c => !c.includes(kbd('push'))).join(' · '); // the button is dimmed and refuses, off a star: don't send a thumb to it
   }
   if (h.dataset.t !== t) { h.dataset.t = t; h.innerHTML = t; h.hidden = !t; }
 }
