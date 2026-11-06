@@ -268,6 +268,7 @@ body.touch #mapbox{display:none}
 /* multiplayer lobby */
 .field{font:inherit;color:var(--text);background:#0d1012;border:1px solid var(--line);padding:7px 10px;width:min(260px,100%);min-width:0;box-sizing:border-box}
 .field:focus{outline:2px solid var(--freeze);outline-offset:1px}
+body.touch .field:not(.code){font-size:16px} /* under 16px, iOS zooms the page on focus */
 .field.code{width:7.5ch;font-family:var(--display);font-weight:700;font-size:22px;letter-spacing:.2em;text-transform:uppercase;padding:4px 8px}
 .rankbadge.code{width:auto;padding:0 12px;font-size:56px;letter-spacing:.12em}
 .side-list{list-style:none;margin:6px 0 0;padding:0}

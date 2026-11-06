@@ -6,7 +6,7 @@ import { createScore, renderScore } from './score.js';
 export const Audio = (() => {
   let ctx = null, master = null, sfxBus = null, musicBus = null, verb = null, noise = null, muted = false, humG = null;
   function init() {
-    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+    if (ctx) { wake(); return; }
     try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(ctx.destination);
     master = ctx.createGain(); master.gain.value = muted ? 0 : 0.8; master.connect(comp);
@@ -28,7 +28,11 @@ export const Audio = (() => {
     humG.gain.linearRampToValueAtTime(0.05, ctx.currentTime + 2);
     Music.start();
   }
-  const ok = () => ctx && !muted;
+  // a page that opens silent is 'suspended'; a call or an app switch on iOS leaves it 'interrupted'. Only a real gesture or the page's return brings either back
+  function wake() { if (ctx && ctx.state !== 'running' && !document.hidden) ctx.resume().catch(() => { }); }
+  // the audio clock stops with the page: the score asks for nothing while it is away, and what it had laid down plays on from there, with no backlog
+  function pageShown() { if (!ctx) return; if (document.hidden) ctx.suspend().then(wake, () => { }); else wake(); } // back before the suspend settled: wake once it has
+  const ok = () => ctx && !muted && !document.hidden;
   const musicLevel = () => SET.musicOn ? SET.music / 100 : 0;
   function env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(Math.max(peak, 0.0002), t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
   function out(pan, wet = 0.6) { const p = ctx.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); p.connect(sfxBus); if (wet > 0) { const w = ctx.createGain(); w.gain.value = wet; p.connect(w); w.connect(verb); } return p; }
@@ -106,6 +110,6 @@ export const Audio = (() => {
       render(seconds, plan, opts) { return renderScore(seconds, plan, opts); },
       get mode() { return mode; }, get tension() { return tension; }, get voices() { return score ? score.voices : 0; }, get skipped() { return score ? score.skipped : 0; }, get log() { return score ? score.log : []; } };
   })();
-  return { init, zap, freeze, thud, bump, crawlTick, click, chime, radio, fanfare, whoosh, slash, clink, shatter, growl, horn, toggleMute, applyVolumes, Music, sfxLevel: () => levelOf(sfxBus), get muted() { return muted; }, get ready() { return !!ctx; } };
+  return { init, zap, freeze, thud, bump, crawlTick, click, chime, radio, fanfare, whoosh, slash, clink, shatter, growl, horn, toggleMute, applyVolumes, pageShown, Music, sfxLevel: () => levelOf(sfxBus), get muted() { return muted; }, get ready() { return !!ctx; }, get state() { return ctx ? ctx.state : null; } };
 })();
 export const Music = Audio.Music;

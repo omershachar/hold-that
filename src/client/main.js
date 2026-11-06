@@ -630,6 +630,8 @@ function lookFinger(el) {
   el.addEventListener('touchend', end, { passive: true }); el.addEventListener('touchcancel', end, { passive: true }); touchResets.push(() => { f = null; });
 }
 canvas.addEventListener('touchstart', () => { Audio.init(); if (state.mode === 'intro') skipIntro(); }, { passive: true });
+// iOS only unlocks audio on a touchend or a click, and the battle's buttons swallow their own: this hears them first
+for (const type of ['touchend', 'click']) window.addEventListener(type, () => Audio.init(), { capture: true, passive: true });
 lookFinger(canvas);
 // a button is down from its first finger to its last, whichever order they lift in
 const holdBtn = (id, down, up) => {
@@ -1035,9 +1037,19 @@ function simStep() {
   handleEvents();
   if (state.mode === 'play') tutorialStep(STEP);
 }
+// the screen stays on through a battle. Browsers offer this on https and localhost only: over plain http the phone sleeps as it always did
+let wakeLock = null, wakeBusy = false, wakeRetry = 0;
+function keepAwake(on) {
+  if (!navigator.wakeLock || wakeBusy || on === !!wakeLock) return;
+  if (!on) { wakeLock.release().catch(() => { }); wakeLock = null; return; }
+  if (performance.now() < wakeRetry) return; // refused (low battery, say): ask again later, not every frame
+  wakeBusy = true;
+  navigator.wakeLock.request('screen').then(l => { wakeLock = l; l.addEventListener('release', () => { if (wakeLock === l) wakeLock = null; }); }).catch(() => { wakeRetry = performance.now() + 5000; }).finally(() => { wakeBusy = false; });
+}
 function frame(now) {
   requestAnimationFrame(frame);
   if (viewStale) fitView();
+  keepAwake(state.mode === 'play' || state.mode === 'intro');
   const gap = (now - last) / 1000, dt = Math.min(gap, 0.1); last = now;
   // a phone draws the battle behind its menus at about 30 fps; the sim below keeps its time either way
   const calm = isTouch && state.attract, skip = calm && !drawAttract(now - GFX.lastDraw); if (!skip) GFX.lastDraw = now;
@@ -1103,8 +1115,9 @@ function togglePause(force) {
 }
 // an online battle does not wait for the player: back out of whatever is open over it, as Esc would
 function closeBattleMenus() { if (state.mode === 'settings') { bindingAction = null; closeSettings(); } if (state.mode === 'help') closeHelp(); if (state.mode === 'pause') togglePause(false); }
-function toggleMute() { const m = Audio.toggleMute(); $('mute').textContent = m ? 'Sound off' : 'Sound on'; }
+function toggleMute() { const m = Audio.toggleMute(); $('mute').textContent = $('pauseSound').textContent = m ? 'Sound off' : 'Sound on'; }
 $('mute').addEventListener('click', toggleMute);
+$('pauseSound').hidden = !isTouch; $('pauseSound').addEventListener('click', () => { toggleMute(); Audio.click(); }); // #mute has no room on a phone's battle screen
 let chosen = 0;
 function renderChips() {
   $('battleChips').innerHTML = BATTLES.map((b, i) => { const e = store.get('standings', {})[i]; return `<button class="chip${i >= state.unlocked ? ' locked' : ''}" data-i="${i}" aria-pressed="${i === chosen}">Drill ${i + 1} · ${b.name}${e ? `<span class="rank">${esc(e.rank)}</span>` : ''}</button>`; }).join('');
@@ -1232,7 +1245,7 @@ function openHelp(from) { helpReturn = from; if (from === 'play') togglePause(tr
 function closeHelp() { if (helpReturn === 'title') { state.mode = 'title'; showOnly('title'); } else if (helpReturn === 'play') { state.mode = 'pause'; togglePause(false); } else { state.mode = 'pause'; showOnly('pause'); } }
 
 // the words on the page that name a key: a phone reads its buttons, and a pad in a phone's hand its own
-function settingWords() { if (isTouch) for (const e of document.querySelectorAll('[data-touch]')) { e.dataset.desk ??= e.textContent; e.textContent = input.pad ? forTouch(e.dataset.desk) : e.dataset.touch; } }
+function settingWords() { if (!isTouch) return; $('sPadLook').closest('.setting').hidden = !input.pad; for (const e of document.querySelectorAll('[data-touch]')) { e.dataset.desk ??= e.textContent; e.textContent = input.pad ? forTouch(e.dataset.desk) : e.dataset.touch; } }
 
 /* rebinding keys, in Settings */
 let bindingAction = null;
@@ -1358,7 +1371,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol.st
 if (location.protocol.startsWith('http')) probeServer(null).then(info => { if (info && info.diagnostics) enableDiagnostics(); });
 renderChips(); renderStandings(); showOnly('title'); startBattle(0, { attract: true }); state.mode = 'title';
 requestAnimationFrame(frame);
-window.addEventListener('visibilitychange', () => { if (document.hidden) releaseTouch(); if (document.hidden && state.mode === 'play') togglePause(true); });
+window.addEventListener('visibilitychange', () => { Audio.pageShown(); if (document.hidden) releaseTouch(); if (document.hidden && state.mode === 'play') togglePause(true); });
 
 /* ================= debug hook (used by the headless browser tests) ================= */
 window.__battleroom = {
@@ -1370,5 +1383,5 @@ window.__battleroom = {
   setManual(v) { manual = !!v; },
   forceFps(v) { fpsForced = v; }, // the frame rate auto quality judges, for a check on a machine that can't reach it
   freecam(p, t) { freecam = p ? { p: V3(...p), t: V3(...t) } : null; },
-  camera, renderer, composer, beams, Music, Audio, stateHash: () => stateHash(world), get lastShot() { return lastShot; },
+  get wakeLock() { return wakeLock; }, camera, renderer, composer, beams, Music, Audio, stateHash: () => stateHash(world), get lastShot() { return lastShot; },
 };

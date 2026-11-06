@@ -39,6 +39,7 @@ async function touchChecks({ browser, url, check, watch }) {
   const canvasAt = async () => { const p = await B(() => { const W = innerWidth, H = innerHeight; for (const [x, y] of [[W * 0.5, H * 0.5], [W * 0.45, H * 0.6], [W * 0.55, H * 0.4], [W * 0.5, H * 0.3]]) if (document.elementFromPoint(x, y)?.tagName === 'CANVAS') return [x, y]; return null; }); return p; };
 
   await page.goto(url); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 }); await wait(500);
+  await B(() => { window.__locks = 0; Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: async () => { window.__locks++; const l = new EventTarget(); l.release = async () => { window.__locks--; }; return l; } } }); });
   await B(() => { const b = __battleroom; b.SET.hints = 1; b.SET.diff = 1; b.QUALITY[0].scale = 0.3; b.applyQuality(0, 'touch checks'); });
 
   /* ---------- the canvas finger ---------- */
@@ -152,6 +153,61 @@ async function touchChecks({ browser, url, check, watch }) {
   await B(() => { delete document.hidden; });
   check('touch: the page is hidden: it pauses, no button lit, knob home, orders closed', quiet(atHide) && hideMode === 'pause', { atHide, hideMode });
   await B(() => __battleroom.togglePause(false)); await afterwards('after the page was hidden');
+
+  /* ---------- the phone's life around the game ---------- */
+  // Chrome has no 'interrupted': the state is told, the real tap on a battle button is what must resume it, on the lift as iOS wants
+  await enter(0, {});
+  await B(() => { const P = BaseAudioContext.prototype, native = Object.getOwnPropertyDescriptor(P, 'state'), res = AudioContext.prototype.resume; window.__told = null; window.__resumes = 0; Object.defineProperty(P, 'state', { configurable: true, get() { return window.__told || native.get.call(this); } }); AudioContext.prototype.resume = function () { window.__resumes++; return res.call(this); }; window.__unstub = () => { Object.defineProperty(P, 'state', native); AudioContext.prototype.resume = res; }; });
+  for (const told of ['interrupted', 'suspended']) {
+    await B(t => { window.__told = t; window.__resumes = 0; }, told);
+    const [x, y] = await mid('#tFreeze'); await press(1, x, y); const onPress = await B(() => window.__resumes); await lift(1); const onLift = await B(() => window.__resumes);
+    check(`touch: audio ${told}: a battle button's lift resumes it`, onPress === 0 && onLift > 0, { onPress, onLift });
+  }
+  await B(() => { window.__told = null; });
+  await page.waitForFunction(() => __battleroom.Audio.state === 'running', null, { timeout: 5000 }).catch(() => { });
+  const hideAudio = () => B(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); window.dispatchEvent(new Event('visibilitychange')); });
+  const showAudio = () => B(() => { delete document.hidden; window.dispatchEvent(new Event('visibilitychange')); });
+  await B(() => __battleroom.Music.setMode('battle')); await wait(600);
+  const v0 = await B(() => __battleroom.Music.voices); await hideAudio(); await wait(300);
+  const away0 = await B(() => ({ state: __battleroom.Audio.state, voices: __battleroom.Music.voices })); await wait(3000);
+  const lastBar = () => __battleroom.Music.log.at(-1)?.bar ?? 0;
+  const away1 = await B(`({ state: __battleroom.Audio.state, voices: __battleroom.Music.voices, skipped: __battleroom.Music.skipped, bar: (${lastBar})() })`);
+  check('touch: the page is hidden: the audio clock stops and the score asks for nothing', v0 > 0 && away0.state === 'suspended' && away1.state === 'suspended' && away1.voices === away0.voices, { v0, away0, away1 });
+  await showAudio(); await wait(1000);
+  const back = await B(`({ state: __battleroom.Audio.state, voices: __battleroom.Music.voices, skipped: __battleroom.Music.skipped, bar: (${lastBar})() })`);
+  check('touch: the page returns: the audio runs again, no bars crammed in or skipped', back.state === 'running' && back.skipped === away1.skipped && back.bar - away1.bar <= 2, { away1, back });
+  // a hide and a return before the suspend has settled: the audio must come back by itself
+  await B(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); window.dispatchEvent(new Event('visibilitychange')); delete document.hidden; window.dispatchEvent(new Event('visibilitychange')); }); await wait(500);
+  const quick = await B(() => __battleroom.Audio.state); check('touch: a hide and an instant return leaves the audio running', quick === 'running', quick);
+  await B(() => { window.__unstub(); });
+  await B(() => __battleroom.togglePause(false));
+  // the wake lock is stood in for from the start: what is checked is when the game asks and lets go
+  await frames(page, 4);
+  const lockPlay = await B(() => ({ locks: window.__locks, mode: __battleroom.state.mode, has: !!__battleroom.wakeLock }));
+  check('touch: in play, the screen is kept on', lockPlay.locks === 1 && lockPlay.has, lockPlay);
+  await tap('#tPause'); await frames(page, 4);
+  const lockPause = await B(() => ({ locks: window.__locks, mode: __battleroom.state.mode, has: !!__battleroom.wakeLock }));
+  check('touch: paused, the screen may sleep', lockPause.mode === 'pause' && lockPause.locks === 0 && !lockPause.has, lockPause);
+  // Sound on the pause screen, by touch
+  const sound = () => B(() => ({ muted: __battleroom.Audio.muted, words: document.getElementById('pauseSound').textContent, seen: !!document.getElementById('pauseSound').offsetParent }));
+  const s1 = await sound(); await tap('#pauseSound'); await wait(100); const s2 = await sound(); await tap('#pauseSound'); await wait(100); const s3 = await sound();
+  check('touch: the pause screen has a Sound button that mutes and unmutes', s1.seen && !s1.muted && s1.words === 'Sound on' && s2.muted && s2.words === 'Sound off' && !s3.muted && s3.words === 'Sound on', { s1, s2, s3 });
+  // the menus scroll under a real finger, in spite of the body's touch-action. Input.synthesizeScrollGesture moves nothing in this browser, not even a bare scroller, so the finger is sent by hand
+  await tap('#pauseSettings'); await wait(100);
+  check('touch: the look speed for a stick is not offered without a pad', await B(() => !document.getElementById('sPadLook').offsetParent));
+  const swipe = async id => { await B(id => { document.getElementById(id).scrollTop = 0; }, id); await press(1, 300, 320); for (let y = 300; y >= 80; y -= 20) { await move(1, 300, y); await wait(16); } await lift(1); await wait(100); return B(id => document.getElementById(id).scrollTop, id); };
+  const scrolled = { settings: await swipe('settings') };
+  await page.locator('#settingsClose').scrollIntoViewIfNeeded(); await tap('#settingsClose'); await wait(100); await tap('#pauseHelp'); await wait(100); scrolled.help = await swipe('help');
+  check('touch: Settings and Help scroll under a real swipe at 844x390', scrolled.settings > 50 && scrolled.help > 50, scrolled);
+  await B(() => __battleroom.closeHelp()); await B(() => { const b = __battleroom; if (b.state.mode === 'pause') b.togglePause(false); });
+  // what iOS would zoom on, and whether it still fits, upright
+  await page.setViewportSize({ width: 390, height: 844 });
+  await B(() => { const b = __battleroom; b.toTitle(); }); await wait(100); await tap('#mpBtn'); await wait(200);
+  const fields = await B(() => { const box = id => { const e = document.getElementById(id), r = e.getBoundingClientRect(); return { id, size: parseFloat(getComputedStyle(e).fontSize), l: r.left, r: r.right, w: r.width }; }; document.getElementById('mpLobby').hidden = false; const out = ['mpName', 'mpServer', 'mpCode'].map(box); document.getElementById('mpLobby').hidden = true; return out; });
+  check('touch: name, address and room code are 16px or more and fit at 390 wide', fields.every(f => f.size >= 16 && f.w > 50 && f.l >= 0 && f.r <= 390), fields);
+  await tap('#mpBack'); await wait(100);
+  await page.setViewportSize({ width: 844, height: 390 }); await wait(100);
+  await afterwards('after the phone checks');
 
   /* ---------- the stick ---------- */
   await enter(); const [sx, sy, size] = await mid('#stick');
