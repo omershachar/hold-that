@@ -186,6 +186,28 @@ async function touchChecks({ browser, url, check, watch }) {
   await press(1, sx, sy - 40); const again = await cmd();
   check('touch: and the stick works again after the cancel', again.move[1] > 0.5, again.move); await lift(1);
 
+  /* ---------- hands and feet, with a real thumb on the stick ---------- */
+  const thumbUp = () => press(1, sx, sy - k1.travel), pushTap = async () => { const [x, y] = await mid('#tPush'); await press(2, x, y); await frames(page, 1); await lift(2); };
+  // look and place: a soldier held to what the sim calls a surface, looking along `aim`
+  const setUp = (arg) => B(({ pos, vel, aim, up, grab, star }) => { const b = __battleroom, T = b.THREE, me = b.player, V = a => new T.Vector3(...a), z = V(aim).normalize().negate(), x = V(up).cross(z).normalize(), y = z.clone().cross(x);
+    if (star) { const st = b.world.stars.find(s => s.s && !s.minor); b.world.stars = [st]; const k = 1 / Math.sqrt(3); pos = [st.c.x + k * (st.s * k + 1.07), st.c.y + k * (st.s * k + 1.07), st.c.z + k * (st.s * k + 1.07)]; } else b.world.stars = [];
+    b.P.bodyQ.setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, z)); b.P.pitch = 0; me.pos.set(...pos); me.vel.set(...vel); me.grab = grab; me.contact = null; me.crawl = null; me.absorb = null; me.pushCd = 0; me.shieldT = 1e9; b.SET.trim = 0; }, arg);
+  await enter(); const third = 1 / Math.sqrt(3), faceT = [1 / Math.sqrt(6), 1 / Math.sqrt(6), -2 / Math.sqrt(6)], lookOff = [0, 1, 2].map(i => faceT[i] * Math.cos(0.52) + third * Math.sin(0.52));
+  await setUp({ vel: [0, 0, 0], aim: lookOff, up: [third, third, third], grab: true, star: true }); await B(() => __battleroom.step(1)); await thumbUp();
+  const round = await B(() => { const b = __battleroom, me = b.player, st = b.world.stars[0], last = me.pos.clone(); let back = 0, path = 0, prev = null; for (let i = 0; i < 240; i++) { b.step(1); const v = me.pos.clone().sub(last); path += v.length(); if (prev && v.dot(prev) < -0.3 * v.length() * prev.length()) back++; prev = v; last.copy(me.pos); } const k = 1 / Math.sqrt(3); return { back, path: +path.toFixed(1), far: me.pos.clone().sub(st.c).dot(new b.THREE.Vector3(k, k, k)) < 0, on: !!me.contact, move: b.pilot.cmd.move }; });
+  check('touch: a thumb held up goes on over a star\'s edge and round, with no shaking at the edge', round.move[1] > 0.9 && round.back === 0 && round.path > 18 && round.far && round.on, round); await lift(1);
+  // landing at 12 m/s with the thumb still up, then a real tap on Push inside the fold
+  await enter(); await setUp({ pos: [0, 20, 60 - 1.05 - 3], vel: [0, 12 * Math.sin(0.5), 12 * Math.cos(0.5)], aim: [0, 0.3, -1], up: [0, 1, 0], grab: false }); await thumbUp();
+  const land = await B(() => { const b = __battleroom, me = b.player; for (let i = 0; i < 40 && !me.absorb && !me.grab; i++) b.step(1); return { fold: !!me.absorb, v: +me.vel.length().toFixed(2) }; });
+  await pushTap(); const kick = await B(() => { const b = __battleroom; b.step(1); return { v: +b.player.vel.length().toFixed(2), kicks: b.pilot.stats.kicks }; });
+  check('touch: landing with the thumb up folds, and a tap on Push kicks through at speed', land.fold && land.v > 5 && kick.v > 12 && kick.kicks === 1, { land, kick }); await lift(1);
+  // a real tap on Push in the middle of a crawl leaves along the crosshair
+  await enter(); await setUp({ pos: [0, 20, 60 - 1.07], vel: [0, 0, 0], aim: [0, 0.5, -1], up: [0, 1, 0], grab: true }); await B(() => __battleroom.step(1)); await press(1, sx + k1.travel, sy); await B(() => __battleroom.step(20));
+  const crawling = await B(() => !!__battleroom.player.crawl); await pushTap();
+  const aimOff = await B(() => { const b = __battleroom; b.step(1); const c = b.pilot.cmd, me = b.player; return { deg: +(me.vel.angleTo(new b.THREE.Vector3(...c.aim)) * 180 / Math.PI).toFixed(3), v: +me.vel.length().toFixed(2) }; });
+  check('touch: a tap on Push mid-crawl goes where the crosshair is', crawling && aimOff.v >= 7 && aimOff.deg < 0.5, { crawling, aimOff }); await lift(1);
+  await B(() => { __battleroom.SET.trim = 1; });
+
   /* ---------- the orders panel ---------- */
   const panel = () => B(() => document.body.classList.contains('orders-open'));
   const tapAt = async (id, x, y, ms = 60) => { const t = Date.now() / 1000; at = t; await press(id, x, y); at = t + ms / 1000; await lift(id); at = 0; };

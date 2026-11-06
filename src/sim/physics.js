@@ -380,7 +380,7 @@ export function push(s, dir, speed) {
   if (!s.contact || s.full || s.fr.legs) return false;
   pushDir(s.contact.n, dir, _v2);
   speed *= s.mass / (s.mass + s.load); // the same legs drive whatever you carry: a flag in hand slows the push
-  s.vel.multiplyScalar(0.15).addScaledVector(_v2, speed); s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; s.pushCd = 0.35; s.pushes++;
+  s.vel.multiplyScalar(s.crawl ? 0 : 0.15).addScaledVector(_v2, speed); s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; s.pushCd = 0.35; s.pushes++;
   emit('push', { id: s.id, speed });
   return true;
 }

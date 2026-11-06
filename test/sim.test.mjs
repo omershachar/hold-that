@@ -164,9 +164,9 @@ test('crawling over the edge of a star wraps round it instead of drifting off in
   const w = createWorld({ battle: 'train' }); bind(w); const s = w.pilots[0].soldier, st = w.stars[2];
   s.pos.set(st.c.x, st.c.y, st.max.z + R + 0.02); s.vel.set(0, 0, 0); s.grab = true; step(w);
   const c = emptyCommand(); c.aim = [0, 1, 0]; c.q = [Math.SQRT1_2, 0, 0, Math.SQRT1_2]; c.move = [0, 1]; // look up the face, crawl up it
-  for (let i = 0; i < 240; i++) { setCommand(w, 0, c); step(w); }
+  let top = -Infinity; for (let i = 0; i < 240; i++) { setCommand(w, 0, c); step(w); top = Math.max(top, s.pos.y); } // (W is still held at the end, so by then the hands have gone on past the top)
   assert.ok(s.contact && s.contact.star === st, 'still on the same star');
-  assert.ok(s.pos.y > st.max.y, 'went over the top edge onto the top face');
+  assert.ok(top > st.max.y, 'went over the top edge onto the top face');
 });
 
 test('the rim of a gate opening is a surface you can catch and crawl into', () => {

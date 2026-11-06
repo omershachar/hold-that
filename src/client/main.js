@@ -387,7 +387,7 @@ function pushUp() {
 function predictPush(dir, power) {
   const s = mySoldier(), src = pushSource(world, myPilot); if (!src || s.block) return;
   const v = pushDir(src.n, dir, V3()).multiplyScalar((PUSH_MIN + (PUSH_MAX - PUSH_MIN) * power) * src.share);
-  if (src.kind === 'body') s.netVel.add(v); else s.netVel.multiplyScalar(0.15).add(v);
+  if (src.kind === 'body') s.netVel.add(v); else s.netVel.multiplyScalar(s.crawl ? 0 : 0.15).add(v);
   s.netPos.copy(s.pos); s.netT = performance.now() / 1000; s.vel.copy(s.netVel); s.contact = null; s.grab = false;
 }
 function playerFire() { if (state.mode === 'play' && !state.paused && me() && isActive(mySoldier())) P.pendingFire = true; }

@@ -172,7 +172,7 @@ export function addPilot(w, side, { atGate = false } = {}) {
   if (!s && army.horde) s = wakeForPilot(army); // the Drift: a body out of the pool, through a vent
   if (!s && w.arena) s = army.soldiers.find(m => m.pilot == null && !m.dormant); // arena: a frozen bot is fine, it thaws at the gate
   if (!s) return null;
-  const p = { id: w.pilots.length, side, soldier: null, army, cmd: emptyCommand(), consumed: true, stats: newStats(), connected: true, wasGrab: false };
+  const p = { id: w.pilots.length, side, soldier: null, army, cmd: emptyCommand(), consumed: true, stats: newStats(), connected: true, wasGrab: false, crawlHeld: null };
   w.pilots.push(p); attach(p, s);
   if (atGate && k === 0) s.pos.set(0, w.round ? -7.2 : -5.6, GATE_Z[side] - Math.sign(GATE_Z[side]) * (R + 0.05)); // the first pilot starts just under its own gate
   if (w.time > 0) emit('seat', { pilot: p.id, connected: true, soldier: s.id });
@@ -206,14 +206,27 @@ export function setPilotConnected(w, pilotId, on) {
 // the hand-over-hand direction for a move intent on a surface with normal n. W goes where you look,
 // projected onto the surface; looking (nearly) straight into or away from it, W goes toward the top of the
 // screen instead (the view's up, pitch included), which is where a person expects "forward" to be
+const FACE_ON = 0.3;
+// a crawl carried over an edge: how alike the keys (cos) and the look (cos, about 45 deg) must stay, and how little of the old direction is too little to go on
+const CRAWL_CARRY = { keys: 0.9, look: 0.7, least: 0.3 };
 export function crawlDirection(qArr, aimArr, move, n, out) {
   const [mx, my] = move; const len = Math.min(1, Math.hypot(mx, my)); if (len < 0.05) return null;
   _q.fromArray(qArr); _r.set(1, 0, 0).applyQuaternion(_q); _f.fromArray(aimArr); _u.copy(_f).negate().cross(_r).normalize(); // view up = back x right
   _v.copy(_f).addScaledVector(n, -_f.dot(n));
-  if (_v.length() < 0.3) { _v.copy(_u).addScaledVector(n, -_u.dot(n)); if (_v.length() < 0.3) _v.copy(_r).cross(n); }
+  if (_v.length() < FACE_ON) { _v.copy(_u).addScaledVector(n, -_u.dot(n)); if (_v.length() < FACE_ON) _v.copy(_r).cross(n); }
   _v.normalize();
   _v3.crossVectors(_v, n); if (_v3.dot(_r) < 0) _v3.negate(); // surface "right", agreeing with the body's right
   return out.copy(_v).multiplyScalar(my).addScaledVector(_v3, mx).normalize().multiplyScalar(len);
+}
+// hands going over an edge: the surface turns under you until it faces your look, and then "where you look" is suddenly behind you. With the same
+// input and much the same look, they carry on the way they were going, round the edge. Turn away or change keys and the look has its say again
+function crawlCarry(p, s, c, dir) {
+  const n = s.contact.n, was = s.crawl, h = p.crawlHeld, ml = Math.hypot(c.move[0], c.move[1]);
+  if (was && h && h.m[0] * c.move[0] + h.m[1] * c.move[1] > CRAWL_CARRY.keys * h.ml * ml && h.a[0] * c.aim[0] + h.a[1] * c.aim[1] + h.a[2] * c.aim[2] > CRAWL_CARRY.look) {
+    _f.fromArray(c.aim); const faceOn = _f.addScaledVector(n, -_f.dot(n)).length() < FACE_ON;
+    if (faceOn || dir.dot(was) < 0) { _v.copy(was).addScaledVector(n, -was.dot(n)); if (_v.length() > CRAWL_CARRY.least * was.length()) { const len = dir.length(); dir.copy(_v).setLength(len); return; } } // (into a concave corner nothing is left of the old way: the look decides)
+  }
+  p.crawlHeld = { a: c.aim, m: c.move, ml };
 }
 
 function applyPilot(p, dt) {
@@ -253,8 +266,12 @@ function applyPilot(p, dt) {
   // (for a moment after a push the feet are still near the surface: a held W must not turn that push into a crawl)
   if (s.contact && s.pushCd <= 0 && !s.swing && !gripped && !climbing) {
     const dir = crawlDirection(c.q, c.aim, c.move, s.contact.n, _v2);
-    if (!dir) { if (s.crawl) { s.crawl = null; s.vel.set(0, 0, 0); s.grab = true; } }
-    else { s.absorb = null; const sp = s.fr.arms ? PILOT_CRAWL * 0.5 : s.fr.legs ? PILOT_CRAWL * 0.8 : PILOT_CRAWL; s.crawl = (s.crawl || V3()).copy(dir).multiplyScalar(sp); s.grab = false; }
+    if (!dir) { if (s.crawl) { s.crawl = null; s.vel.set(0, 0, 0); if (!s.absorb) s.grab = true; } }
+    else {
+      const sp = s.fr.arms ? PILOT_CRAWL * 0.5 : s.fr.legs ? PILOT_CRAWL * 0.8 : PILOT_CRAWL;
+      // hands can't catch a body going faster than they crawl: it lands first, and they take over once the fold's slide is down to their speed. The fold's moment to kick through runs on under them
+      if (s.crawl || s.vel.lengthSq() <= sp * sp) { crawlCarry(p, s, c, dir); s.crawl = (s.crawl || V3()).copy(dir).multiplyScalar(sp); s.grab = false; }
+    }
   }
   // the trigger works whatever is in hand (the Drift has no gun: its trigger is its claws)
   if (s.fireCd > 0) s.fireCd -= dt;
