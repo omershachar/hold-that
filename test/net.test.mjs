@@ -10,6 +10,7 @@ const app = createGameServer({ multiplayer: true, diagnostics: false });
 const { port } = await app.listen(0, '127.0.0.1');
 after(() => app.close());
 const base = `http://127.0.0.1:${port}`;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function client(token) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/ws${token ? '?token=' + token : ''}`); const inbox = []; const waiters = [];
@@ -84,4 +85,25 @@ test('the end of an online battle reaches every player with its outcome and thei
   assert.ok(ea.stats && typeof ea.stats.shots === 'number');
   const over = await a.next(m => m.t === 'room' && m.state === 'over'); assert.ok(over);
   a.ws.close(); b.ws.close();
+});
+
+test('a seat whose player went to another room reads as gone, can\'t inherit the host, and a broken room closes no socket elsewhere', async () => {
+  const a = client(), b = client(), c = client(); await Promise.all([a.open, b.open, c.open]);
+  for (const [x, name] of [[a, 'Alpha'], [b, 'Bravo'], [c, 'Charlie']]) { await x.next(m => m.t === 'welcome'); x.send({ t: 'hello', name }); }
+  a.send({ t: 'create', battle: 'versus', diff: 1 }); const room = await a.next(m => m.t === 'room');
+  b.send({ t: 'join', code: room.code }); await a.next(m => m.t === 'room' && m.players.length === 2);
+  c.send({ t: 'join', code: room.code }); await a.next(m => m.t === 'room' && m.players.length === 3);
+  a.send({ t: 'start' }); await a.next(m => m.t === 'start'); await b.next(m => m.t === 'start'); await c.next(m => m.t === 'start');
+  // Bravo moves on, into a room of their own, with their seat in the first kept
+  await sleep(2100); b.send({ t: 'create', battle: 'versus', diff: 1 });
+  const left = await a.next(m => m.t === 'room' && m.code === room.code && m.players.some(p => p.name === 'Bravo' && !p.connected));
+  assert.equal(left.players.find(p => p.name === 'Charlie').connected, true);
+  a.send({ t: 'leave' }); const passed = await c.next(m => m.t === 'room' && m.code === room.code && m.host !== left.host);
+  assert.equal(passed.players.find(p => p.id === passed.host).name, 'Charlie', 'the host goes to someone still in the room');
+  // a world too broken to send: the sockets close, but only those still in it
+  const closed = new Promise(r => { c.ws.addEventListener('close', e => r(e.code)); });
+  app.rooms.world(room.code).soldiers = null;
+  assert.equal(await Promise.race([closed, sleep(4000).then(() => 'still open')]), 1011);
+  await sleep(100); assert.equal(b.ws.readyState, WebSocket.OPEN, 'Bravo, in another room, keeps their connection');
+  b.ws.close(); a.ws.close();
 });

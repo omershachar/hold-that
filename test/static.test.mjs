@@ -42,8 +42,11 @@ test('a bug inside the handler answers 500 and leaves the server up', async () =
 
 test('a file that vanishes between stat and open does not crash the server', async () => {
   const gone = path.join(dist, 'gone.txt'); fs.writeFileSync(gone, 'soon gone');
+  // an unhandled stream error would take a real server down; here the test runner would swallow it, so it is listened for
+  const uncaught = []; const spy = e => uncaught.push(e); process.on('uncaughtException', spy);
   const real = fs.createReadStream; fs.createReadStream = (f, ...a) => { fs.unlinkSync(f); return real(f, ...a); };
-  try { await raw('/gone.txt').catch(() => { }); } finally { fs.createReadStream = real; }
+  try { await raw('/gone.txt').catch(() => { }); await sleep(50); } finally { fs.createReadStream = real; process.off('uncaughtException', spy); }
+  assert.deepEqual(uncaught.map(String), []);
   assert.equal(await (await fetch(base + '/healthz')).text(), 'ok');
 });
 
@@ -53,4 +56,22 @@ test('aborted downloads give their file descriptors back', { skip: !fs.existsSyn
   for (let i = 0; i < 30; i++) await abort();
   await sleep(300);
   assert.ok(fds() - before < 10, `open fds went from ${before} to ${fds()} after 30 aborted downloads`);
+});
+
+test('a log stream that stops reading is dropped instead of buffered', async () => {
+  const logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'battleroom-logs-'));
+  const logs = createGameServer({ dist, multiplayer: false, diagnostics: true, logDir }); const { port: p } = await logs.listen(0, '127.0.0.1');
+  try {
+    let resume;
+    const closed = new Promise(res => {
+      const s = net.connect(p, '127.0.0.1', () => s.write('GET /logs/stream HTTP/1.1\r\nhost: x\r\n\r\n'));
+      s.once('data', () => s.pause()); s.on('close', () => res(true)); s.on('error', () => res(true));
+      resume = () => s.resume();
+    });
+    await sleep(100);
+    const body = JSON.stringify({ sid: 'x', seq: 1, events: Array.from({ length: 450 }, () => ({ t: 1, ev: 'flood', pad: 'x'.repeat(500) })) });
+    for (let i = 0; i < 120; i++) assert.equal((await fetch(`http://127.0.0.1:${p}/log`, { method: 'POST', body })).status, 204);
+    resume();
+    assert.equal(await Promise.race([closed, sleep(5000).then(() => false)]), true, 'the stalled reader was never let go');
+  } finally { await logs.close(); fs.rmSync(logDir, { recursive: true, force: true }); }
 });

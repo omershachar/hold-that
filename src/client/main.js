@@ -117,6 +117,7 @@ function beginPlay() {
   Audio.thud(0.6, 0);
 }
 let turnT = null;
+let flipOnMenu = false;
 function turnHint() { const h = $('turnhint'); h.hidden = !(innerHeight > innerWidth); h.style.opacity = 1; clearTimeout(turnT); turnT = setTimeout(() => { h.style.opacity = 0; turnT = setTimeout(() => { h.hidden = true; }, 700); }, 4500); }
 function endBattle(how, byId) {
   if (state.mode !== 'play') return;
@@ -1096,7 +1097,7 @@ window.addEventListener('orientationchange', markView);
 function fitView() {
   viewStale = false; resize();
   const tall = innerHeight > innerWidth; if (tall === wasTall) return; wasTall = tall;
-  if (!tall) $('turnhint').hidden = true; else if (isTouch && state.mode === 'play') turnHint();
+  if (!tall) $('turnhint').hidden = true; else if (isTouch && state.mode === 'play') turnHint(); else if (isTouch) flipOnMenu = true;
 }
 resize();
 
@@ -1111,6 +1112,7 @@ function togglePause(force) {
   // a pause that did not come from Esc (gamepad Start, a lost tab) must still free the mouse, or Resume cannot be clicked
   if (state.paused && document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) { } }
   showOnly(state.paused ? 'pause' : null);
+  if (isTouch) { if (state.paused) $('turnhint').hidden = true; else if (flipOnMenu) turnHint(); flipOnMenu = false; } // not under a menu; a flip made there is answered on the way back
   if (!state.paused && !isTouch && !P.dragLook && !document.pointerLockElement && !input.pad) $('lockhint').hidden = false;
 }
 // an online battle does not wait for the player: back out of whatever is open over it, as Esc would

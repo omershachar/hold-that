@@ -53,16 +53,18 @@ const aimError = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (
 export function buildServer() {
   const mcp = new McpServer({ name: 'battleroom', version: PKG.version }, { instructions: INSTRUCTIONS });
   let S = null; // the agent's current seat
+  const alive = () => { if (S && S.closed) throw new Error('The connection to the server is gone: server_join again.'); };
   const need = () => { if (!S || !S.world) throw new Error('No battle yet: call battle_start, or server_join and server_start.'); return S; };
   const me = () => S.world.pilots[S.pilotId].soldier;
   const eye = () => V3().copy(me().pos).addScaledVector(me().up, EYE);
   const view = (brief = true) => observe(S.world, S.pilotId, S.view, { maxSoldiers: brief ? 12 : 30 });
   // every action: do it, let a reaction time pass, report what you heard and what you see now
   // tools that act in the battle; after it ends they refuse instead of pretending to work
-  const ACTIONS = new Set(['look', 'look_at', 'push', 'fire', 'crawl', 'hold', 'auto_catch', 'tuck', 'set_down', 'freeze_legs', 'takeover', 'order', 'wait', 'slash', 'throw_blade']);
+  const ACTIONS = new Set(['look', 'look_at', 'push', 'fire', 'crawl', 'hold', 'auto_catch', 'tuck', 'set_down', 'freeze_legs', 'takeover', 'order', 'wait', 'slash', 'swap_weapon', 'throw_blade']);
   const tool = (name, description, shape, fn) => mcp.registerTool(name, { description, inputSchema: shape }, async args => {
     try {
-      if (ACTIONS.has(name) && S && S.world && S.world.result) throw new Error('The battle is over. battle_start (or server_join) for another.'); const did = await fn(args || {}); return json({ ...(did && typeof did === 'object' ? did : { did }), heard: S ? S.hear() : [], now: S && S.world ? view(name !== 'observe') : null }); }
+      if (!['battle_start', 'server_join', 'leave'].includes(name)) alive();
+      if (ACTIONS.has(name) && S && S.world && S.world.result) throw new Error('The battle is over. battle_start (or server_join) for another.'); const did = await fn(args || {}); alive(); return json({ ...(did && typeof did === 'object' ? did : { did }), heard: S ? S.hear() : [], now: S && S.world ? view(name !== 'observe') : null }); }
     catch (e) { return fail(String(e && e.message || e)); }
   });
 
@@ -125,7 +127,11 @@ export function buildServer() {
   tool('slash', 'Cut with the ice blade where you look (the Drift: claw). It lands on whoever is within 2.5 m in front of you, freezes the part it hits, and shoves you both apart. 0.55 s between cuts.', {}, async () => {
     need(); S.view.edges.slash = true; await S.act(); return { did: 'cut' };
   });
-  tool('swap_weapon', 'Put the other weapon in your hand: the gun, or the blade from your back. With the blade out your gun does not fire and fire() cuts.', {}, async () => { need(); S.view.edges.swap = true; await S.act(); return { did: 'swapped' }; });
+  tool('swap_weapon', 'Put the other weapon in your hand: the gun, or the blade from your back. With the blade out your gun does not fire and fire() cuts.', {}, async () => {
+    need(); const was = me().hand; S.view.edges.swap = true; await S.act();
+    for (let i = 0; S.remote && me().hand === was && i < 20 && !S.closed; i++) await S.advance(0.05); // a seat on a server hears the result in a snapshot
+    return { did: me().hand === was ? `nothing to swap to: still ${was || 'empty-handed'}` : `now in hand: ${me().hand}` };
+  });
   tool('throw_blade', 'Throw the ice blade where you look: 26 m/s, dead straight, freezes the part it hits. It glances off or sticks, and anyone with no blade takes it by touching it. Carrying a flag, this throws the flag instead.', {}, async () => {
     need(); S.view.edges.throw = true; await S.act(); return { did: 'threw' };
   });

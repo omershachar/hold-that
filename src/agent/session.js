@@ -49,6 +49,7 @@ export class RemoteSession {
     const u = new URL(url); u.protocol = u.protocol === 'https:' || u.protocol === 'wss:' ? 'wss:' : 'ws:'; if (!u.pathname.endsWith('/ws')) u.pathname = u.pathname.replace(/\/?$/, '/ws');
     this.ws = new WebSocket(u.toString());
     this.ws.onmessage = e => this.onMessage(JSON.parse(e.data));
+    this.ws.onclose = () => { this.closed = true; this.heard.push('Server: the connection closed.'); for (const w of this.waiters.splice(0)) w.rej(new Error('the connection to the server closed')); };
     return new Promise((res, rej) => {
       this.ws.onerror = () => rej(new Error(`could not connect to ${u}`));
       this.next(m => m.t === 'welcome', 5000).then(m => { if (m.v !== PROTOCOL) rej(new Error(`server speaks protocol ${m.v}, this agent ${PROTOCOL}`)); else { this.send({ t: 'hello', name }); res(); } }, rej);
@@ -65,7 +66,7 @@ export class RemoteSession {
   }
   next(pred, ms = 10000) {
     const i = this.inbox.findIndex(pred); if (i >= 0) return Promise.resolve(this.inbox.splice(i, 1)[0]);
-    return new Promise((res, rej) => { const w = { pred, res }; this.waiters.push(w); setTimeout(() => { const k = this.waiters.indexOf(w); if (k >= 0) { this.waiters.splice(k, 1); rej(new Error('timed out waiting for the server')); } }, ms); });
+    return new Promise((res, rej) => { const w = { pred, res, rej }; this.waiters.push(w); setTimeout(() => { const k = this.waiters.indexOf(w); if (k >= 0) { this.waiters.splice(k, 1); rej(new Error('timed out waiting for the server')); } }, ms); });
   }
   async enter({ room, create, side }) {
     if (room) this.send({ t: 'join', code: room }); else this.send({ t: 'create', battle: create?.battle ?? 'versus', diff: create?.diff ?? 1, public: true });
@@ -78,7 +79,7 @@ export class RemoteSession {
   async advance(seconds, until) {
     if (!this.world) { await sleep(seconds * 1000); return { elapsed: seconds, stopped: 'not started' }; }
     const t0 = performance.now(); let stopped = null;
-    while ((performance.now() - t0) / 1000 < seconds && !this.world.result) {
+    while ((performance.now() - t0) / 1000 < seconds && !this.world.result && !this.closed) {
       this.send({ t: 'cmd', c: this.view.command() });
       advanceMirror(this.world, performance.now() / 1000);
       await sleep(33);

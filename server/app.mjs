@@ -26,7 +26,7 @@ const SECURITY = {
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
   'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ws: wss:; worker-src 'self'; manifest-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'",
 };
-const MAX_BODY = 256 * 1024, MAX_EVENTS = 500;
+const MAX_BODY = 256 * 1024, MAX_EVENTS = 500, MAX_STREAM_BACKLOG = 1024 * 1024;
 
 // append-only log files with size-based rotation; writes are buffered streams, never blocking the loop
 function logFile(file, maxBytes) {
@@ -66,7 +66,7 @@ export function createGameServer({
     fs.mkdirSync(logDir, { recursive: true });
     writeRaw = logFile(path.join(logDir, 'game.jsonl'), logMaxMb * 1024 * 1024); writeTxt = logFile(TXT, logMaxMb * 1024 * 1024);
   }
-  function writeLine(line) { if (writeTxt) writeTxt.write(line); if (logStdout) console.log(line); for (const res of sseClients) res.write(`data: ${line}\n\n`); }
+  function writeLine(line) { if (writeTxt) writeTxt.write(line); if (logStdout) console.log(line); for (const res of sseClients) { if (res.writableLength > MAX_STREAM_BACKLOG) { sseClients.delete(res); res.destroy(); } else res.write(`data: ${line}\n\n`); } } // a reader that stopped reading is dropped, not buffered for
   const serverLog = (ev, data) => writeLine(`${stamp()} server   -        +      0s ${clean(ev, 14).padEnd(14)} ${JSON.stringify(data).slice(0, 2000)}`);
   const rooms = multiplayer ? createRooms({ maxRooms, maxClients, allowedOrigins, version: PKG.version, log: serverLog }) : null;
 

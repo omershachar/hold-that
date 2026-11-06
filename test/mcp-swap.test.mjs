@@ -43,3 +43,32 @@ test('a swap reaches a room on a server', async () => {
   const hand = body.hand; s.close();
   assert.equal(hand, 'blade');
 });
+
+const mcpClient = async () => {
+  const [a, b] = InMemoryTransport.createLinkedPair(); const server = buildServer(); await server.connect(a);
+  const client = new Client({ name: 'test', version: '1' }); await client.connect(b);
+  const call = async (name, args = {}) => { const r = await client.callTool({ name, arguments: args }); return { ...JSON.parse(r.content[0].text), isError: r.isError }; };
+  return { client, call };
+};
+
+test('swap_weapon says what is in hand, and says so when nothing changed; observe names the hand', async () => {
+  const { client, call } = await mcpClient();
+  await call('battle_start', { battle: 'duel', seed: 7, arms: 'guns' });
+  assert.equal((await call('observe')).now.you.in_hand, 'gun');
+  assert.match((await call('swap_weapon')).did, /nothing to swap to: still gun/);
+  await call('battle_start', { battle: '1', seed: 7, map: 'steel' });
+  assert.match((await call('observe')).now.you.blade, /on your back/);
+  assert.match((await call('swap_weapon')).did, /now in hand: blade/);
+  const o = (await call('observe')).now; assert.equal(o.you.in_hand, 'blade'); assert.match(o.you.blade, /in hand/);
+  await client.close();
+});
+
+test('swap_weapon reports the hand from a seat on a server, and a lost server is an error, not a quiet nothing', async () => {
+  const app = createGameServer({ multiplayer: true, diagnostics: false }); const { port } = await app.listen(0, '127.0.0.1');
+  const { client, call } = await mcpClient();
+  await call('server_join', { url: `http://127.0.0.1:${port}`, create_battle: 'versus' }); await call('server_start'); await sleep(100);
+  assert.match((await call('swap_weapon')).did, /now in hand: blade/);
+  await app.close(); await sleep(200);
+  for (const name of ['observe', 'server_start', 'swap_weapon']) { const r = await call(name); assert.equal(r.isError, true, name); assert.match(r.error, /connection to the server is gone/, name); }
+  await client.close();
+});

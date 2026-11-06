@@ -29,7 +29,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
   const summary = r => ({ code: r.code, battle: r.config.battle, diff: r.config.diff, state: r.state, players: r.players.length, host: r.host ? r.host.name : '' });
   function roomMsg(r) {
     return { t: 'room', code: r.code, state: r.state, config: r.config, host: r.host ? r.host.id : null,
-      players: r.players.map(p => ({ id: p.client.id, name: p.name, side: p.side, connected: !!p.client.ws, pilot: p.pilot })) };
+      players: r.players.map(p => ({ id: p.client.id, name: p.name, side: p.side, connected: !!present(r, p), pilot: p.pilot })) };
   }
   // a started room keeps a seat for a rejoin, but a player who left is not in it any more
   const present = (r, p) => p.client.ws && p.client.room === r;
@@ -41,7 +41,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
     const p = r.players.find(x => x.client === c); if (!p) return;
     if (r.state === 'lobby') r.players.splice(r.players.indexOf(p), 1);
     else if (r.world && p.pilot != null) setPilotConnected(r.world, p.pilot, false); // the soldier fights on as AI; the seat is kept for a rejoin
-    if (r.host === c) r.host = r.players.find(x => x.client !== c && x.client.ws)?.client || null;
+    if (r.host === c) r.host = r.players.find(x => x.client !== c && present(r, x))?.client || null;
     if (!r.players.some(x => present(r, x))) r.emptySince = Date.now();
     if (r.state === 'lobby' && !r.players.length) rooms.delete(r.code);
     log('room', { code: r.code, ev: why, players: r.players.length });
@@ -110,7 +110,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
       r.world.result = { winner: -1, how: 'error', by: -1, time: r.world.time };
       r.pending = [{ type: 'end', t: r.world.time, ...r.world.result }];
       snapshot(r); end(r);
-    } catch { for (const p of r.players) if (p.client.ws) p.client.ws.close(1011); }
+    } catch { for (const p of r.players) if (present(r, p)) p.client.ws.close(1011); }
   }
 
   const handlers = {

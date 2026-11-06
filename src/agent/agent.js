@@ -100,7 +100,8 @@ export function observe(w, pilotId, view, { maxSoldiers = 24 } = {}) {
     surface: s.contact ? { kind: s.contact.kind === 'star' ? `star ${s.contact.star.i}` : s.contact.kind, holding: s.grab, crawling: !!s.crawl, surface_normal: bearing(view, eye, eye.clone().addScaledVector(s.contact.n, 10)) } : null,
     can_push: (() => { const src = pushSource(w, pilotId); return src ? (src.kind === 'body' ? `off ${label(src.other)} (half speed${src.share === 1 ? ', they are anchored: full speed' : ''})` : `off the ${src.kind}`) : false; })(),
     auto_catch: view.autoCatch,
-    blade: s.zombie ? 'claws (your trigger cuts)' : s.carry ? 'both hands on the flag: throw_blade throws the flag' : s.blade ? 'in hand: slash cuts within 2.5 m, throw_blade throws it (once)' : w.arms === 'guns' ? 'none in this battle' : 'none: touch a loose blade or a frozen body that has one to take it',
+    in_hand: s.hand,
+    blade: s.zombie ? 'claws (your trigger cuts)' : s.carry ? 'both hands on the flag: throw_blade throws the flag' : s.blade ? `${s.hand === 'blade' ? 'in hand' : 'on your back'}: slash cuts within 2.5 m, throw_blade throws it (once)` : w.arms === 'guns' ? 'none in this battle' : 'none: touch a loose blade or a frozen body that has one to take it',
     carrying_body: s.hold ? label(s.hold) : null,
   };
   if (out && w.arena) you.respawn = s.respawnAt != null ? `thawing in ${round(s.respawnAt - w.time)} s` : w.sv ? 'a teammate can thaw you; everyone thaws at the end of the wave' : 'soon';

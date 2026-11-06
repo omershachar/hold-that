@@ -38,7 +38,10 @@ async function viewChecks({ browser, url, check, watch }) {
   await wait(5500); r = await read(page); check('view: the hint still fades on its own', !r.hint);
   r = await rotate(page, { width: 390, height: 780 }); check('view: a browser bar going away follows the fov and does not bring the hint back', !r.hint && near(r.fov, fromTan(tanHalf(70) * 2)), { hint: r.hint, fov: r.fov });
   await rotate(page, SIDEWAYS); await page.evaluate(() => __battleroom.togglePause(true)); await frames(page, 1); r = await rotate(page, UPRIGHT); check('view: turning upright on the pause menu fits the view, with no hint over the menu', !r.hint && r.mode === 'pause' && near(r.fov, UPRIGHT_FOV), { hint: r.hint, mode: r.mode, fov: r.fov });
-  await page.evaluate(() => __battleroom.togglePause(false));
+  await page.evaluate(() => __battleroom.togglePause(false)); await frames(page, 1);
+  r = await read(page); check('view: a flip made on the pause menu is answered on the way back', r.hint && r.opacity === '1' && r.mode === 'play', { hint: r.hint, opacity: r.opacity });
+  await page.evaluate(() => __battleroom.togglePause(true)); await frames(page, 1); r = await read(page); check('view: pausing with the hint up puts it away', !r.hint && r.mode === 'pause', { hint: r.hint, mode: r.mode });
+  await page.evaluate(() => __battleroom.togglePause(false)); await frames(page, 1); r = await read(page); check('view: a resume with no flip does not bring the hint back', !r.hint && r.mode === 'play', { hint: r.hint, mode: r.mode });
   // a real hold on Push: the charge still pulls the view in, off the fitted value. Bodies are placed as the touch checks place them; the coil is the real press
   await battle(page, 0); await frames(page);
   await page.evaluate(() => { const b = __battleroom, st = b.world.cover[0]; b.setManual(true); b.player.contact = { kind: 'star', n: new b.THREE.Vector3(0, 1, 0), star: st }; b.player.grab = true; }); await frames(page);
