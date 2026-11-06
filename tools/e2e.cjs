@@ -186,11 +186,11 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
   const keysR = await B(page, () => { const b = __battleroom; return { tucked: b.player.tucked, setDowns: b.P.setDowns, selected: b.P.selected, order3: b.world.armies[0].orders[2].kind, orders: b.pilot.stats.orders }; });
   check('C tucks, R sets down, 3 selects toon 3, G orders it to the gate', keysR.tucked && keysR.setDowns === 1 && keysR.selected === 2 && keysR.order3 === 'gate' && keysR.orders === 1, keysR);
   await page.keyboard.press('Digit6');
-  // F freezes own legs; then Space is refused with a message
+  // F freezes own legs; on a star Space then only lets go, a slow drift off it
   await page.keyboard.press('KeyF'); await B(page, () => __battleroom.step(2));
   await page.keyboard.down('Space'); await page.keyboard.up('Space'); await B(page, () => __battleroom.step(2)); await frames(page);
-  const legs = await B(page, () => ({ legs: __battleroom.player.fr.legs, self: __battleroom.pilot.stats.selfFreeze, status: document.getElementById('contactK').textContent }));
-  check('F freezes your own legs and pushing is refused', legs.legs && legs.self && /Legs frozen/.test(legs.status), legs);
+  const legs = await B(page, () => ({ legs: __battleroom.player.fr.legs, self: __battleroom.pilot.stats.selfFreeze, v: +__battleroom.player.vel.length().toFixed(2) }));
+  check('F freezes your own legs, and Space on a star only drifts you off it', legs.legs && legs.self && legs.v > 1 && legs.v < 3, legs);
   // fire: aim at the nearest visible enemy and click
   const fire = await B(page, () => { const b = __battleroom, w = b.world, s = b.player, T = b.THREE;
     const e = w.armies[1].soldiers.filter(x => !x.full)[0]; s.pos.copy(e.pos).add(new T.Vector3(0, 0, 3)); s.vel.set(0, 0, 0); // close enough that nobody drifts between
@@ -449,7 +449,7 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
   await words('every arena text and tip', arenas); check('phone words: the survival tip says Grab, in its own sentence', arenas.some(t => /Hold Grab next to/.test(t)), arenas[7]); await phone.tap('#arenaBack');
   await phone.tap('#trainBtn'); await wait(300); await B(phone, () => { const b = __battleroom; b.skipIntro(); b.setManual(true); });
   const steps = await B(phone, () => { const b = __battleroom, out = []; for (let i = 0; i < b.tutorial.steps.length; i++) { out.push(document.getElementById('promptS').innerHTML); if (i < b.tutorial.steps.length - 1) b.tutorialNext(); } return out; });
-  await words('every tutorial step', steps); check('phone words: tutorial steps name the buttons, and no roll', steps.length === 17 && /<kbd>Move stick<\/kbd>/.test(steps[3]) && !/roll\./.test(steps[3]) && /<kbd>Push<\/kbd>/.test(steps[1]) && /Tap <kbd>Fire<\/kbd>/.test(steps[8]) && /Press <kbd>Frz legs<\/kbd>\. You give up/.test(steps[14]) && /Fire<\/kbd> jumps you/.test(steps[16]), steps[3]);
+  await words('every tutorial step', steps); check('phone words: tutorial steps name the buttons, and no roll', steps.length === 17 && /<kbd>Move stick<\/kbd>/.test(steps[3]) && !/roll\./.test(steps[3]) && /<kbd>Push<\/kbd>/.test(steps[1]) && /Tap <kbd>Fire<\/kbd>/.test(steps[8]) && /Press <kbd>Frz legs<\/kbd>\. Until they thaw you give up/.test(steps[14]) && /Fire<\/kbd> jumps you/.test(steps[16]), steps[3]);
   await B(phone, () => __battleroom.setManual(false));
   await phone.tap('#tPause'); await wait(200); await phone.tap('#pauseHelp'); await wait(200); await words('the help screen', [await B(phone, () => document.getElementById('help').innerText), await said('helpKeys'), await said('helpFlow')]); await phone.tap('#helpClose'); await wait(100);
   await phone.tap('#pauseSettings'); await wait(200); await words('Settings', [await B(phone, () => document.getElementById('settings').innerText)]); check('phone: no key bindings in Settings', await B(phone, () => getComputedStyle(document.querySelector('details.keys')).display === 'none')); await phone.tap('#settingsClose'); await wait(100); await phone.tap('#resumeBtn'); await wait(300);
