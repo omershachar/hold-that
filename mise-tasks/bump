@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+#MISE description="Bump the version in all four files"
+#USAGE arg "[level]" help="Which part to bump" default="patch" {
+#USAGE   choices "patch" "minor" "major"
+#USAGE }
+set -euo pipefail
+npm version "${usage_level?}" --no-git-tag-version >/dev/null
+v=$(node -p "require('./package.json').version")
+npm version "$v" --prefix desktop --no-git-tag-version --allow-same-version >/dev/null
+echo "$v"

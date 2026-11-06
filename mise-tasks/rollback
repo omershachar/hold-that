@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+#MISE description="Put a kept image back live: the newest, or the version you name"
+#USAGE arg "[version]" help="For example 0.9.0"
+set -euo pipefail
+kept=$(docker images --format '{{.Tag}}' battleroom | grep -E '^v.*-backup$' | sort -V || true)
+v="${usage_version:-}"; tag="v${v#v}-backup"; [ -n "$v" ] || tag=$(printf '%s\n' "$kept" | tail -1)
+printf '%s\n' "$kept" | grep -qx "$tag" || { printf 'no such image. Kept:\n%s\n' "$kept" >&2; exit 1; }
+docker tag "battleroom:$tag" battleroom:latest
+docker compose up -d --no-build --remove-orphans
+echo "live: battleroom:$tag"

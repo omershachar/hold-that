@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+#MISE description="The browser checks, against a fresh build on its own server or against a URL you give"
+#USAGE arg "[url]" help="A server already running; without it, this builds and starts its own"
+#USAGE flag "--port <port>" help="Port for its own server" default="8801"
+set -euo pipefail
+if [ -n "${usage_url:-}" ]; then exec node tools/e2e.cjs "$usage_url"; fi
+mise run build
+# by its own pid, never by name: the live game's server has the same command line
+PORT="$usage_port" node server/serve.mjs >/dev/null & server=$!
+trap 'kill "$server" 2>/dev/null || true' EXIT
+for _ in $(seq 30); do curl -sf "http://localhost:$usage_port/healthz" >/dev/null && break; sleep 1; done
+node tools/e2e.cjs "http://localhost:$usage_port/"

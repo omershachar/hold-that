@@ -71,6 +71,12 @@ npm run build && cd desktop && npm ci && npm start    # run it
 npm run dist                                           # installers for this OS into desktop/release/
 ```
 
+## Tasks
+
+[mise](https://mise.jdx.dev) is the way in: it sets the Node version and `mise tasks` lists the rest. `mise run check` runs the unit tests and the full browser suite; `mise run e2e` builds and uses a server of its own. Put `CHROME` in `mise.local.toml` if you need another browser binary.
+
+Shipping, from a clean main: `mise run ship` bumps the patch version, lands it and deploys, with no CI. `mise run ship minor --release` also runs CI and tags, which builds the installers. `--check` runs `check` first. `mise run deploy` only rebuilds, and `mise run rollback` puts the last kept image back.
+
 ## Debug hook
 
 `window.__battleroom` exposes the world, the pilot, `step(n)`, `setManual(true)` to freeze real-time stepping, `startBattle(mode, { side })`, `pushDown/pushUp`, `playerFire`, `bladeSlash/bladeThrow`, `openArena`, `freecam([x,y,z], [tx,ty,tz])` (hold the camera somewhere to look at a body from outside; `freecam(null)` to return), `forceFps(60)` (the frame rate auto quality judges, in the real frame loop; `tools/e2e-render.cjs` uses it, since software rendering can't reach 55), and a `stateHash()`. The browser checks drive the game through it.
