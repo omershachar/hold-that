@@ -1,7 +1,7 @@
 // Headless checks of the simulation: the rules that the client and any future server rely on.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld as newWorld, step, setCommand, emptyCommand, sanitizeCommand, drainEvents, stateHash, countActive, canTakeover, freezePart, bind, outcome, setPilotConnected, crawlDirection, STEP, TAKEOVER_DELAY, GATE_Z, CORNERS, R, PUSH_MIN, V3, TUNE } from '../src/sim/index.js';
+import { createWorld as newWorld, step, setCommand, emptyCommand, sanitizeCommand, drainEvents, stateHash, countActive, canTakeover, freezePart, bind, outcome, setPilotConnected, crawlDirection, STEP, TAKEOVER_DELAY, GATE_Z, CORNERS, R, PUSH_MIN, V3, TUNE, pilotSpread } from '../src/sim/index.js';
 
 // these rules were written against the cube's flat walls; a test of another room says so
 const createWorld = (o = {}) => newWorld({ map: 'steel', ...o });
@@ -227,4 +227,12 @@ test('crawling round a star: over the edge, across the top, onto the far face', 
   const c = emptyCommand(); c.move = [0, 1]; // facing the star square on: W climbs toward the top of the screen
   for (let i = 0; i < 60 * 6; i++) { setCommand(w, 0, c); step(w); if (s.contact && s.contact.n.z < -0.9) break; }
   assert.ok(s.contact && s.contact.star === st && s.contact.n.z < -0.9, `reached the far face, normal ${s.contact && s.contact.n.toArray()}`);
+});
+
+test('a pilot\'s gun: half the old spread in every state, steady still better than moving', () => {
+  const w = createWorld({ battle: 0, seed: 5 }); bind(w); const s = w.pilots[0].soldier, near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} vs ${b}`);
+  const set = (o = {}) => { s.grab = !!o.grab; s.contact = o.grab ? { n: V3(0, 1, 0), kind: 'wall', star: null } : null; s.fr.legs = !!o.legs; s.hold = null; s.vel.set(o.v || 0, 0, 0); s.spin.set(o.w || 0, 0, 0); s.staggerT = o.stagger ? w.time + 1 : -99; return pilotSpread(s); };
+  near(set(), 0.15); near(set({ grab: true }), 0.06); near(set({ legs: true }), 0.06);
+  near(set({ v: 10 }), 0.15 + 0.3); near(set({ w: 2 }), 0.15 + 0.15); near(set({ stagger: true }), 0.15 + 0.75);
+  assert.ok(set({ grab: true }) < set() && set() < set({ v: 10 }), 'braced, then adrift, then flying fast');
 });

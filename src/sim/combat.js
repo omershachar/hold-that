@@ -63,7 +63,7 @@ function alert(shooter, hit, origin, d, t) {
 // surface, or on frozen legs: the steady gun platform the self-freeze is for). Returns the degrees of spread
 export function pilotSpread(s) {
   const braced = (s.grab && s.contact) || s.fr.legs || !!s.hold;
-  return (braced ? 0.12 : 0.3) + 0.06 * s.vel.length() + 0.15 * s.spin.length() + (s.staggerT > W.time ? 1.5 : 0); // and a body turning, or just kicked, shoots worse
+  return (braced ? 0.06 : 0.15) + 0.03 * s.vel.length() + 0.075 * s.spin.length() + (s.staggerT > W.time ? 0.75 : 0); // and a body turning, or just kicked, shoots worse
 }
 export function spreadDir(dir, deg, out) {
   const sd = deg * Math.PI / 180; _aim.set(gauss() * sd, gauss() * sd, gauss() * sd);
