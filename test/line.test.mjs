@@ -1,7 +1,7 @@
-// The line off a shoulder, the reel and the whip: conservation first, then the rules a fight depends on.
+// The line, the reel and the whip: conservation first, then the rules a fight depends on.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, drainEvents, bind, freezePart, tether, sanitizeCommand, stateHash, pickAnchor, canLine, V3, STEP, LINE, WHIP, R } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, drainEvents, bind, freezePart, tether, sanitizeCommand, stateHash, pickAnchor, canLine, V3, STEP, LINE, WHIP, R, mulberry } from '../src/sim/index.js';
 
 function clear() { // two pilots in the middle of an empty steel room, no stars
   const w = createWorld({ battle: 'tdm', pilots: 2, seats: [0, 1], map: 'steel', seed: 3 }); bind(w); w.stars = []; w.cover = [];
@@ -28,13 +28,36 @@ test('the reel stalls when the turn pulls its limit: no speed is free, however l
   assert.ok(worst < LINE.maxG * 1.35, `pulled ${worst.toFixed(0)} m/s2`);
 });
 
+test('what the crosshair promises you get, and a held line stays held: random flights on every map', () => {
+  for (const map of ['sphere', 'steel', 'deep']) {
+    const w = createWorld({ battle: 'duel', pilots: 1, seats: [0], map, seed: 5 }); bind(w); for (const o of w.soldiers) if (o.pilot == null) { o.dormant = true; o.pos.set(900, 900, 900); } const s = w.pilots[0].soldier, r = mulberry(9), H = map === 'deep' ? 90 : 45;
+    let tried = 0, caught = 0, lost = 0;
+    for (let f = 0; f < 150; f++) {
+      let k = 0; do s.pos.set((r() - 0.5) * H, (r() - 0.5) * H, (r() - 0.5) * H * 1.4); while (++k < 50 && w.stars.some(t => t.c.distanceTo(s.pos) < t.s + 3));
+      const aim = V3(r() - 0.5, r() - 0.5, r() - 0.5).normalize(), dir = aim.clone().applyAxisAngle(V3(0, 1, 0), (r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.8)), sp = 8 + r() * 12, a = aim.toArray(), c = line => setCommand(w, 0, { ...emptyCommand(), trim: false, q: [0, 0, 0, 1], aim: a, line });
+      s.line = null; s.whip = null; s.lines = 2; s.grab = false; s.contact = null; s.absorb = null; s.swing = null; s.wasLine = 0; s.pushCd = 0; c(0); step(w); s.vel.copy(dir).multiplyScalar(sp); s.aim.copy(aim); drainEvents(w); if (!pickAnchor(s)) continue; tried++;
+      c(1); step(w); if (!s.line) continue; caught++;
+      for (let i = 0, n = Math.floor((0.4 + r() * 1.4) / STEP); i < n; i++) { c(1); step(w); if (!s.line) { if (!s.absorb && !s.grab) lost++; break; } }
+      c(0); step(w);
+    }
+    assert.ok(tried > 10, `${map}: ${tried} flights`); assert.ok(caught >= tried * 0.97, `${map}: caught ${caught} of ${tried}`); assert.equal(lost, 0, `${map}: a held line went with no landing`);
+  }
+});
+
+test('a battle can have no lines: nobody fires one, the rule is the same for bots, and the world remembers across the wire', () => {
+  const w = createWorld({ battle: 'tdm', pilots: 2, seats: [0, 1], map: 'steel', seed: 3, lines: false }); bind(w); w.stars = []; const a = w.pilots[0].soldier; a.pos.set(0, 0, -30); a.grab = false; a.contact = null; assert.equal(canLine(a), false);
+  cmd(w, 0, { line: 1 }); step(w); assert.equal(a.line, null); assert.ok(drainEvents(w).some(e => e.why && /No lines in this battle/.test(e.why)));
+  const b = createWorld({ battle: 'tdm', pilots: 0, seats: [], map: 'sphere', seed: 21, arms: 'blades', lines: false }); bind(b); let fired = 0; for (let i = 0; i < 40 / STEP; i++) { step(b); fired += drainEvents(b).filter(e => e.type === 'line').length; } assert.equal(fired, 0, 'no bot either');
+  assert.equal(createWorld({ battle: 'tdm', pilots: 0, seats: [], seed: 1 }).lines, true, 'on by default');
+});
+
 test('a tether is exact: round a pivot with no reel the speed stays what it was, however tight the turn', () => {
   const { w, a } = clear(); a.vel.set(0, 0, -15); const at = V3(1.85, 0, 0); anchorAt(a, at); a.line.r = 1.85; const lineStay = () => { a.line.t = 0; a.line.r = 1.85; a.line.u = 0; }; a.wasLine = 1;
   for (let i = 0; i < 90; i++) { lineStay(); tether(a, at, 1.85, 0); a.pos.addScaledVector(a.vel, STEP); } assert.ok(Math.abs(a.vel.length() - 15) < 0.05, `${a.vel.length()} after 1.5 s`);
 });
 
 test('a body with a line on it that goes home takes nobody with it: the line snaps', () => {
-  const { w, a, b } = clear(); b.pos.set(14, 0, -12); cmd(w, 0, { line: 1 }); step(w); assert.equal(a.line.body, b); b.pos.set(0, 50, -50); const p = a.pos.clone(); cmd(w, 0, { line: 1 }); step(w); assert.equal(a.line, null); assert.ok(a.pos.distanceTo(p) < 1, 'nobody was teleported');
+  const { w, a, b } = clear(); b.pos.set(0, 0, -18); cmd(w, 0, { line: 1 }); step(w); assert.equal(a.line.body, b); b.pos.set(0, 50, -50); const p = a.pos.clone(); cmd(w, 0, { line: 1 }); step(w); assert.equal(a.line, null); assert.ok(a.pos.distanceTo(p) < 1, 'nobody was teleported');
 });
 
 test('a key not down is a line not out: a seat that came with one lets it go', () => {
@@ -60,25 +83,25 @@ test('letting go flies off along the tangent, at the speed it had', () => {
   const p = a.pos.clone(); hold(w, null, 0.5); assert.ok(a.pos.distanceTo(p.addScaledVector(v, 0.5)) < 1e-6, 'a dead straight flight');
 });
 
-test('a line goes off the shoulder you asked for, and lands where it said it would', () => {
-  const { w, a, b } = clear(); b.pos.set(14, 0, -12); a.up.set(0, 1, 0); a.aim.set(0, 0, -1);
-  assert.equal(pickAnchor(a, 1).body, b, 'a body off the right shoulder'); assert.notEqual(pickAnchor(a, -1)?.body, b);
-  cmd(w, 0, { line: 1 }); step(w); assert.equal(a.line.body, b); assert.equal(a.line.side, 1);
+test('a line goes where you look, whichever hand fires it, and lands where it said it would', () => {
+  for (const side of [-1, 1]) { const { w, a, b } = clear(); b.pos.set(0, 0, -18); a.aim.set(0, 0, -1); assert.equal(pickAnchor(a).body, b, 'a body under the crosshair'); cmd(w, 0, { line: side }); step(w); assert.equal(a.line.body, b); assert.equal(a.line.side, side); }
+  { const { w, a, b } = clear(); b.pos.set(14, 0, -12); a.pos.set(0, 0, -30); a.aim.set(0, 0, -1); assert.notEqual(pickAnchor(a)?.body, b, 'not one off to the side'); const at = pickAnchor(a).at; cmd(w, 0, { line: 1 }); step(w); assert.ok(a.line.at.distanceTo(at) < 1e-6); assert.ok(Math.abs(at.x) < 1e-6 && Math.abs(at.y) < 1, 'dead ahead, on the wall'); }
+  { const { w, a } = clear(); a.pos.set(0, 0, 0); cmd(w, 0, { line: 1 }); step(w); assert.equal(a.line, null, 'nothing in range under the crosshair: no line'); }
 });
 
 test('a line on a floating body shares the pull, with momentum exact; the other one moves', () => {
-  const { w, a, b } = clear(); b.pos.set(14, 0, -12); const P0 = a.vel.clone().add(b.vel); cmd(w, 0, { line: 1 }); step(w); cmd(w, 1, {}); hold(w, 1, 0.4, { line: 1 });
+  const { w, a, b } = clear(); b.pos.set(0, 0, -18); const P0 = a.vel.clone().add(b.vel); cmd(w, 0, { line: 1 }); step(w); cmd(w, 1, {}); hold(w, 1, 0.4, { line: 1 });
   assert.ok(a.line); assert.ok(b.vel.length() > 2, `pulled at ${b.vel.length().toFixed(1)}`); assert.ok(a.vel.clone().add(b.vel).distanceTo(P0) < 1e-6, 'and the total stays what it was');
 });
 
 test('a line on someone holding the room is all yours to climb', () => {
-  const { w, a, b } = clear(); b.pos.set(14, 0, -12); b.grab = true; b.contact = { n: V3(0, 1, 0), kind: 'wall', star: null }; cmd(w, 0, { line: 1 }); step(w); assert.equal(a.line.body, b);
+  const { w, a, b } = clear(); b.pos.set(0, 0, -18); b.grab = true; b.contact = { n: V3(0, 1, 0), kind: 'wall', star: null }; cmd(w, 0, { line: 1 }); step(w); assert.equal(a.line.body, b);
   const before = b.pos.clone(); for (let i = 0; i < 12; i++) { b.grab = true; b.contact = { n: V3(0, 1, 0), kind: 'wall', star: null }; cmd(w, 0, { line: 1 }); cmd(w, 1, {}); step(w); } assert.ok(a.vel.length() > 2);
   assert.ok(b.pos.distanceTo(before) < 0.2, 'it holds');
 });
 
 test('two lines a flight, touching anything refills them, and frozen legs or arms cannot fire one', () => {
-  const { w, a } = clear(); a.pos.set(45, 0, 0); assert.equal(a.lines, LINE.budget);
+  const { w, a } = clear(); a.pos.set(0, 0, -30); assert.equal(a.lines, LINE.budget);
   for (let n = 0; n < LINE.budget; n++) { cmd(w, 0, { line: 1 }); step(w); assert.ok(a.line, `line ${n}`); cmd(w, 0, { line: 0 }); step(w); assert.equal(a.line, null); }
   cmd(w, 0, { line: 1 }); step(w); assert.equal(a.line, null, 'none left'); assert.ok(drainEvents(w).some(e => e.why && /No lines left/.test(e.why)));
   cmd(w, 0, {}); step(w); a.pos.set(0, -60 + R + 0.1, 0); a.vel.set(0, -1, 0); hold(w, null, 0.2); assert.equal(a.lines, LINE.budget, 'a touch refills them');

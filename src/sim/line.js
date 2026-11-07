@@ -1,41 +1,40 @@
-// The line: a tether off either shoulder, held on the key. It fires at whatever is off that shoulder, and the suit's reel takes it in. The line pulls along itself and
+// The line: a tether from either hand, held on the key. It goes where you look, and the suit's reel takes it in. The line pulls along itself and
 // nothing else, so about the anchor your angular momentum stays what it was: as the radius falls your speed rises as 1/r, and the turn tightens with it. What stops it is the
 // body: the reel stalls when the turn pulls LINE.maxG. Let go and you fly off along the tangent. Off a person the two of you share the pull, as with any push off them.
 //
 // Let go of a fast line with a blade on you and the next second is the whip: the cut goes through whatever would have stopped it, and being shot no longer stops it.
 // Everything has its price: you are on a straight line anyone can read, with no jets to change it, and it is over at the first landing, kick or cut.
-import { V3, LINE, WHIP } from './constants.js';
+import { V3, EYE, LINE, WHIP } from './constants.js';
 import { W, emit } from './ctx.js';
 import { rayAABB, rayEnv, los, anchored, pushShare, tether } from './physics.js';
 
 const _e = V3(), _d = V3(), _r = V3(), _t = V3(), _o = V3();
-const CS = Math.cos(LINE.shoulder), SN = Math.sin(LINE.shoulder);
-const eye = (s, out) => out.copy(s.pos).addScaledVector(s.up, 0.3);
+const eye = (s, out) => out.copy(s.pos).addScaledVector(s.up, EYE);
 
-// where a line off that shoulder (side -1 left, 1 right) would go right now: a soldier, a star, or the room behind them along the shoulder. { at, body, star, dist } or null. w so the client can ask its mirror
-export function pickAnchor(s, side, w = W) {
-  _r.crossVectors(s.aim, s.up); if (_r.lengthSq() < 1e-4) _r.crossVectors(s.aim, s.fwd); _r.normalize();
-  _d.copy(s.aim).multiplyScalar(CS).addScaledVector(_r, side * SN); eye(s, _e);
-  let best = null, score = Infinity;
+// where a line would go right now: where you look, the one mark on the screen, as with a shot or a cut. A body close to the crosshair, or the first thing under it, or a star just off it,
+// so that it can be had at speed. { at, body, star, dist } or null. w so the client can ask its mirror
+// grace: metres past the range. What the crosshair promised a moment ago is still good when the press lands, a tick or a round trip later
+export function pickAnchor(s, w = W, grace = 0) {
+  eye(s, _e); _d.copy(s.aim); const range = LINE.range + grace, bodyRange = LINE.bodyRange + grace;
+  let best = null; const under = rayEnv(_e, _d); let near = Math.min(under, range);
   for (const o of w.soldiers) {
-    if (o === s || o.dormant) continue; _t.subVectors(o.pos, _e); const d = _t.length(); if (d > LINE.bodyRange || d < 2) continue;
-    const c = _t.dot(_d) / d; if (c < LINE.bodyCone) continue; const sc = (1 - c) + d * 0.0005 - 0.05; // a body in the cone beats a star in it
-    if (sc < score && los(_e, o.pos)) { score = sc; best = { at: o.pos.clone(), body: o, star: null, dist: d }; }
+    if (o === s || o.dormant) continue; _t.subVectors(o.pos, _e); const d = _t.length(); if (d > bodyRange || d < 2 || d > near) continue;
+    if (_t.dot(_d) / d >= LINE.bodyCone && los(_e, o.pos)) { near = d; best = { at: o.pos.clone(), body: o, star: null, dist: d }; }
   }
+  if (best) return best;
+  if (under <= range && under > 2) { let on = null; for (const st of w.stars) { const hit = rayAABB(_e, _d, st); if (hit >= 0 && Math.abs(hit - under) < 0.01) { on = st; break; } } return { at: _e.clone().addScaledVector(_d, under), body: null, star: on, dist: under }; }
+  let bc = LINE.cone;
   for (const st of w.stars) {
-    _t.subVectors(st.c, _e); const d = _t.length(), c = _t.dot(_d) / d; if (c < LINE.cone || d > LINE.range + st.s) continue;
-    const sc = (1 - c) + d * 0.0005; if (sc >= score) continue;
-    _t.divideScalar(d); const hit = rayAABB(_e, _t, st); if (hit < 0.5 || hit > LINE.range) continue;
-    if (rayEnv(_e, _t) < hit - 0.5) continue;
-    score = sc; best = { at: _e.clone().addScaledVector(_t, hit), body: null, star: st, dist: hit };
+    _t.subVectors(st.c, _e); const d = _t.length(), c = _t.dot(_d) / d; if (c < bc || d > range + st.s) continue;
+    _t.divideScalar(d); const hit = rayAABB(_e, _t, st); if (hit < 2 || hit > range || rayEnv(_e, _t) < hit - 0.5) continue;
+    bc = c; best = { at: _e.clone().addScaledVector(_t, hit), body: null, star: st, dist: hit };
   }
-  if (!best) { const t = rayEnv(_e, _d); if (t > 2 && t <= LINE.range) best = { at: _e.clone().addScaledVector(_d, t), body: null, star: null, dist: t }; }
   return best;
 }
-export const canLine = s => !s.full && !s.fr.arms && !s.fr.legs && !s.carry && !s.block && !s.heldBy && !s.hold && !s.zombie && s.lines > 0;
+export const canLine = s => W.lines !== false && !s.full && !s.fr.arms && !s.fr.legs && !s.carry && !s.block && !s.heldBy && !s.hold && !s.zombie && s.lines > 0;
 export function fireLine(s, side) {
   if (!canLine(s)) return false;
-  const a = pickAnchor(s, side); if (!a) return false;
+  const a = pickAnchor(s, W, LINE.grace); if (!a) return false;
   _d.subVectors(a.body ? a.body.pos : a.at, s.pos);
   s.line = { side, at: a.at, body: a.body, r: _d.length(), u: 0, t: 0, v0: lineSpeedOf(s, a.body) };
   s.lines--; s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; s.pushCd = Math.max(s.pushCd, 0.2); s.whip = null;
@@ -76,8 +75,9 @@ export function linesStep(dt) {
     }
     const l = s.line; if (!l) continue;
     const o = l.body; l.t += dt;
-    if (s.dormant || !canHold(s) || s.absorb || s.swing || s.hold || (o && o.dormant) || l.t > (o ? LINE.bodyLife : LINE.life)) { releaseLine(s); continue; }
-    if (Math.round(l.t / dt) % 6 === 0 && !los(s.pos, o ? o.pos : l.at)) { releaseLine(s); continue; } // a star got in the way
+    // a held line stays until you land, are stopped, or its time is up, which counts as letting go. Nothing else takes it: not even a star swinging across it
+    if (s.dormant || !canHold(s) || s.absorb || s.swing || s.hold || (o && o.dormant)) { releaseLine(s); continue; }
+    if (l.t > (o ? LINE.bodyLife : LINE.life)) { releaseLine(s, true); continue; }
     pull(s, l, dt);
   }
 }

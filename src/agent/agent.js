@@ -77,7 +77,7 @@ function stateOf(s) { return s.full ? 'frozen' : s.disabled ? 'disabled (arms fr
 function partsOf(s) { return Object.entries(s.fr).filter(([, v]) => v).map(([k]) => k); }
 
 // the straight line a push (or the current drift) takes, and where it ends. Nothing curves a flight in here
-const anchorText = (s, side, view, eye) => { const a = pickAnchor(s, side); if (!a) return null; const b = bearing(view, eye, a.at); return { on: a.body ? label(a.body) : a.star ? `star ${a.star.i}` : 'wall', distance: round(a.dist), yaw: b.yaw, pitch: b.pitch }; };
+const anchorText = (s, view, eye) => { const a = pickAnchor(s); if (!a) return null; const b = bearing(view, eye, a.at); return { on: a.body ? label(a.body) : a.star ? `star ${a.star.i}` : 'wall', distance: round(a.dist), yaw: b.yaw, pitch: b.pitch }; };
 export function trajectory(w, pilotId, view, power) {
   bind(w); const s = w.pilots[pilotId].soldier; const aim = view.aim(V3());
   let vel;
@@ -107,7 +107,7 @@ export function observe(w, pilotId, view, { maxSoldiers = 24 } = {}) {
     carrying_body: s.hold ? label(s.hold) : null,
     line: s.line ? { side: s.line.side < 0 ? 'left' : 'right', on: s.line.body ? label(s.line.body) : 'a surface', radius: round(s.pos.distanceTo(s.line.body ? s.line.body.pos : s.line.at)), reel: round(s.line.u) } : null,
     lines_left: s.lines,
-    lines_would_go: canLine(s) ? { left: anchorText(s, -1, view, eye), right: anchorText(s, 1, view, eye) } : null,
+    line_would_catch: canLine(s) ? anchorText(s, view, eye) : null,
     whip: s.whip ? `${round(s.whip.until - w.time)} s: your next cut cannot be absorbed or stopped. Fixed line, no jets` : null,
   };
   if (out && w.arena) you.respawn = s.respawnAt != null ? `thawing in ${round(s.respawnAt - w.time)} s` : w.sv ? 'a teammate can thaw you; everyone thaws at the end of the wave' : 'soon';

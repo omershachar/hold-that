@@ -2,10 +2,10 @@
 // enemy commander that assigns toon roles, chases what it sees and can be fooled.
 // A bot's brain does one thing to the world: it fills in a command, the same one a pilot sends, and world.js applies it the same way. It reads what it likes and touches nothing.
 import * as THREE from 'three';
-import { H, GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, EYE, PUSH_MIN, PUSH_MAX, CHARGE_TIME, PILOT_CRAWL, KICK_POWER, TRIM, TUNE, BLADE, WHIP, STEP, SWING, HOLD, V3, clamp, quatFromUpFwd } from './constants.js';
+import { H, GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, EYE, PUSH_MIN, PUSH_MAX, CHARGE_TIME, PILOT_CRAWL, KICK_POWER, TRIM, TUNE, BLADE, WHIP, LINE, STEP, SWING, HOLD, V3, clamp, quatFromUpFwd } from './constants.js';
 import { WAIST_GAPS } from './battles.js';
 import { W, rand, log } from './ctx.js';
-import { pickAnchor, canLine } from './line.js';
+import { canLine } from './line.js';
 import { pushExit, nearestSurface, los, blockingStar, nearestStar, bodyInReach, crawlAxes, sweepEnv, BODY_REACH, CATCH_SPEED } from './physics.js';
 import { isActive, aiAim } from './combat.js';
 import { armedBody } from './blade.js';
@@ -180,7 +180,7 @@ function kickBody(s, sp, c) {
 
 /* a bot running someone down with a blade takes a line off whichever shoulder has the best of it, the way a pilot does: the same budget, the same reel, the same tell. It lets go when the
    flight points at them, and cuts as they come in reach. Only in an arena: an army in a drill holds its stars and its formation, and a line there would only throw that away */
-const BOT_LINE = { far: 28, near: 9, least: 8, onLine: 0.93, most: 1.1, every: 2.5 };
+const BOT_LINE = { offLine: 0.94, far: 28, near: 9, least: 8, onLine: 0.93, most: 1.1, every: 2.5 };
 function botLine(s) {
   const t = s.ai.target, cmd = s.ai.cmd; if (cmd.line && !s.line) cmd.line = 0; // it has gone, or never caught: the key comes up
   if (!W.arena || s.zombie) return;
@@ -189,8 +189,9 @@ function botLine(s) {
   if (l) { const sp = s.vel.length(), far = t && isActive(t); s.ai.lineFor -= STEP; if (!far || s.ai.lineFor <= 0 || (l.t > WHIP.after && sp > WHIP.min && _k.subVectors(t.pos, s.pos).normalize().dot(s.vel) > BOT_LINE.onLine * sp)) cmd.line = 0; return; }
   if (!t || !isActive(t) || !s.blade || s.hand !== 'blade' || s.contact || s.hold || s.heldBy || !canLine(s) || W.time < (s.ai.lineT || 0)) return;
   const d = s.pos.distanceTo(t.pos), sp = s.vel.length(); if (d > BOT_LINE.far || d < BOT_LINE.near || sp < BOT_LINE.least) return; s.ai.lineT = W.time + BOT_LINE.every;
-  let best = 0, bd = Infinity; for (const side of [-1, 1]) { const a = pickAnchor(s, side); if (!a) continue; const m = a.body === t ? 0 : a.at.distanceTo(t.pos); if (m < bd) { bd = m; best = side; } }
-  if (best) { cmd.line = best; s.ai.lineFor = BOT_LINE.most; }
+  // the star nearest them that is off this flight: a line straight ahead would only go slack. It looks there and presses, as anyone has to
+  let best = null, bd = Infinity; for (const st of W.stars) { _k.subVectors(st.c, s.pos); const r = _k.length(); if (r > LINE.range || r < BOT_LINE.near || _k.dot(s.vel) > BOT_LINE.offLine * r * sp) continue; const m = st.c.distanceToSquared(t.pos); if (m < bd) { bd = m; best = st; } }
+  if (best) { _k.subVectors(best.c, s.pos).normalize(); setAim(cmd, _k); cmd.line = rand() < 0.5 ? -1 : 1; s.ai.lineFor = BOT_LINE.most; }
 }
 
 // how a soldier holds its body. A human-commanded army fights the enemy's-gate-is-down way, feet

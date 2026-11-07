@@ -5,7 +5,7 @@ import { store } from './settings.js';
 export const ACTIONS = [
   ['Move', [['forward', 'Forward: crawl, or trim in the air', 'KeyW'], ['back', 'Back: crawl, or brake in the air', 'KeyS'], ['left', 'Left', 'KeyA'], ['right', 'Right', 'KeyD'],
     ['push', 'Push off where you look (hold to charge). In the air: kick', 'Space'], ['grab', 'Grab: hold on, catch, swing, grip a body', 'ShiftLeft'], ['tuck', 'Tuck your knees', 'KeyC'],
-    ['lineL', 'Line off the left shoulder (hold): reels you in, let go to fly off', 'KeyQ'], ['lineR', 'Line off the right shoulder (hold)', 'KeyE'],
+    ['lineL', 'Line to the crosshair, left hand (hold): reels you in, let go to fly off', 'KeyQ'], ['lineR', 'Line to the crosshair, right hand (hold)', 'KeyE'],
     ['setdown', 'Set down: the enemy gate is under your feet', 'KeyR'], ['rollL', 'Roll the view left', 'BracketLeft'], ['rollR', 'Roll the view right', 'BracketRight'], ['freeze', 'Freeze your own legs', 'KeyF'], ['stow', 'Hands: weapon on its clip, both hands free. Again, or the trigger, takes it out', 'KeyY']]],
   ['Weapons', [['swap', 'Swap gun and blade', 'KeyV'], ['throw', 'Throw the blade', 'KeyT']]],
   ['Orders', [['follow', 'Follow me', 'KeyZ'], ['hold', 'Hold that star', 'KeyX'], ['gate', 'Rush the gate', 'KeyG'], ['spread', 'Spread out', 'KeyB'], ['lock', 'Lock on me: fly as one block', 'KeyL']]],

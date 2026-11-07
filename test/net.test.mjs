@@ -113,19 +113,18 @@ function lineRoom() { // two seats in an empty steel room
   const w = createWorld({ battle: 'tdm', pilots: 2, seats: [0, 1], map: 'steel', seed: 3 }); bind(w); w.stars = []; w.cover = [];
   const a = w.pilots[0].soldier, b = w.pilots[1].soldier;
   for (const s of w.soldiers) if (s !== a && s !== b) { s.dormant = true; s.pos.set(500, 500, 500); }
-  for (const s of [a, b]) { s.grab = false; s.contact = null; s.vel.set(0, 0, 0); s.shieldT = -9; } a.pos.set(45, 0, 0); b.pos.set(-40, 0, 0);
+  for (const s of [a, b]) { s.grab = false; s.contact = null; s.vel.set(0, 0, 0); s.shieldT = -9; } a.pos.set(0, 0, -30); b.pos.set(-40, 0, 0);
   const m = createMirror(worldConfig(w)); m.stars = []; m.cover = []; return { w, a, b, m };
 }
 const send = (w, line, extra = {}) => setCommand(w, 0, { ...emptyCommand(), trim: false, autoCatch: true, q: [0, 0, 0, 1], aim: [0, 0, -1], line, ...extra });
 const wire = (w, m, now = 0) => { const snap = JSON.parse(JSON.stringify(encodeSnapshot(w))); applySnapshot(m, snap, now); bind(w); return snap; };
 
 test('a quiet snapshot has no lines field; a line in one reaches the mirror, whose body and side are right, and lines left and the whip with it', () => {
-  const { w, a, m } = lineRoom(); assert.equal(PROTOCOL, 6);
+  const { w, a, m } = lineRoom(); assert.equal(PROTOCOL, 7);
   assert.ok(!('lines' in encodeSnapshot(w)), 'a quiet snapshot pays nothing');
   send(w, 1); step(w); assert.ok(a.line); const snap = wire(w, m); const ma = m.soldiers[a.id];
   assert.equal(snap.lines.length, 1); assert.equal(snap.lines[0].length, 5); assert.equal(snap.lines[0][0], a.id);
-  assert.ok(ma.line.at.distanceTo(a.line.at) < 0.01); assert.equal(ma.line.body, null); assert.equal(ma.lines, a.lines); assert.equal(ma.line.side, 1, 'the side read off the anchor is the shoulder fired');
-  send(w, 0); step(w); wire(w, m); assert.equal(ma.line, null, 'and let go'); assert.ok(!ma.whip);
+  assert.ok(ma.line.at.distanceTo(a.line.at) < 0.01); assert.equal(ma.line.body, null); assert.equal(ma.lines, a.lines); send(w, 0); step(w); wire(w, m); assert.equal(ma.line, null, 'and let go'); assert.ok(!ma.whip);
   a.line = null; a.whip = { until: w.time + WHIP.window }; const f = encodeSnapshot(w); applySnapshot(m, f, 0); bind(w); assert.ok(ma.whip); assert.ok(Math.abs(ma.whip.until - a.whip.until) < 0.01, 'its countdown');
   assert.equal((f.s[a.id * STRIDE + 10] >> 21) & 3, 0, 'the coil bits are not touched');
   a.whip = null; applySnapshot(m, encodeSnapshot(w), 0); bind(w); assert.equal(ma.whip, null);
@@ -149,7 +148,7 @@ test('a press is drawn at once and stands against snapshots from before it; the 
 test('a swap: the old line coming back does not undo the new press, which the server\'s new line then answers', () => {
   const { w, a, m } = lineRoom(); a.pos.set(0, 0, -40); const ma = m.soldiers[a.id]; send(w, 1); step(w); wire(w, m, 0); assert.equal(ma.line.side, 1);
   pressLine(ma, -1, { at: V3(60, 40, -40), body: null }, 1); const mine = ma.line; wire(w, m, 1.1); assert.equal(ma.line, mine, 'the old one still in the post');
-  send(w, -1); step(w); assert.equal(a.line.side, -1); wire(w, m, 1.2); assert.equal(ma.line.side, -1); assert.ok(ma.line.at.distanceTo(a.line.at) < 0.01);
+  send(w, -1, { aim: [0, Math.SQRT1_2, -Math.SQRT1_2] }); step(w); assert.equal(a.line.side, -1); wire(w, m, 1.2); assert.equal(ma.line.side, -1); assert.ok(ma.line.at.distanceTo(a.line.at) < 0.01);
 });
 
 test('a fast swing between snapshots follows the arc: closer to the server than the straight line it replaces, by more the later the snapshot is', () => {

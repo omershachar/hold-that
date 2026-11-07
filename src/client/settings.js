@@ -5,7 +5,7 @@ export const store = {
 };
 
 // quality -1 = auto. No map here: with none chosen the room is DEFAULT_MAP
-export const DEFAULTS = Object.freeze({ sens: 1, padLook: 1, fov: 80, invert: 0, diff: 1, quality: -1, motion: 1, music: 70, musicOn: 1, sfx: 80, preview: 1, autoCatch: 1, trim: 1, hints: 1, arms: 'standard', teams: Object.freeze([null, null]) });
+export const DEFAULTS = Object.freeze({ lines: 'on', lineHint: 1, sens: 1, padLook: 1, fov: 80, invert: 0, diff: 1, quality: -1, motion: 1, music: 70, musicOn: 1, sfx: 80, preview: 1, autoCatch: 1, trim: 1, hints: 1, arms: 'standard', teams: Object.freeze([null, null]) });
 const fresh = () => ({ ...DEFAULTS, teams: [...DEFAULTS.teams] });
 export const SET = Object.assign(fresh(), store.get('settings', {}));
 delete SET.bloom;

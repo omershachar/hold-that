@@ -173,6 +173,7 @@ table.standings .rk{font-family:var(--display);font-weight:700;font-size:20px;co
 #cross::before{left:calc(50% - 1px);top:calc(50% - 9px);width:2px;height:18px}
 #cross::after{top:calc(50% - 1px);left:calc(50% - 9px);width:18px;height:2px}
 #cross.hit::before,#cross.hit::after{background:var(--freeze)}
+#cross.line::before,#cross.line::after{background:#ffd27a;opacity:1}
 #cross.contact::before{transform:scaleY(.6)}#cross.contact::after{transform:scaleX(.6)}
 #hitlabel{position:fixed;left:50%;top:calc(50% + 22px);transform:translateX(-50%);pointer-events:none;z-index:9;font-family:var(--display);font-weight:700;font-size:18px;letter-spacing:.14em;text-transform:uppercase;color:var(--freeze);text-shadow:0 0 10px rgba(191,238,252,.7);opacity:0;transition:opacity .3s}
 #hitlabel.show{opacity:1;transition:none}

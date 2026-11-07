@@ -22,7 +22,7 @@ import { Audio, Music } from './audio.js';
 import {
   canvas, renderer, camera, composer, QUALITY, GFX, applyQuality, setRoom, setStars, setGateColor, setCornerLit, addBeam, beams, emit, ICE, frostBurst, addImpact,
   updateFx, vmGun, vmLamp, kneeMat, knees, FROZEN_COLOR, renderSoldiers, showPreview, resize, render, clearFx,
-  renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, vmSleeveMat, viewModel, renderLines, setLineMarks, WHIP_GLOW,
+  renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, vmSleeveMat, viewModel, renderLines, WHIP_GLOW,
 } from './render.js';
 
 const $ = id => document.getElementById(id);
@@ -41,7 +41,7 @@ const state = { mode: 'title', battle: 0, training: false, paused: false, online
 // the view and input side of the pilot. The body itself lives in the sim
 const P = { dip: 0, bodyQ: new THREE.Quaternion(), pitch: 0, setDown: null, tucked: false, selected: 'all', dragLook: false, lookAcc: 0, crawled: 0, setDowns: 0,
   charge: null, pendingFire: false, pendingPush: null, pendingOrder: null, pendingFreeze: false, pendingTakeover: false, crawlTick: 0,
-  bladeHold: null, pendingSlash: false, pendingThrow: false, slashT: 0, throwT: 0, pendingStow: false, pendingLine: 0, lineSide: 0, lineOffT: -9, marks: [null, null], markT: 0 };
+  lineAim: null, bladeHold: null, pendingSlash: false, pendingThrow: false, slashT: 0, throwT: 0, pendingStow: false, pendingLine: 0, lineSide: 0, lineOffT: -9, markT: 0 };
 const FX = { fovKick: 0, shake: 0, shakeSeed: 0, knock: 0 };
 const me = () => world && world.pilots[myPilot];
 const mySoldier = () => { const p = me(); return p ? p.soldier : null; };
@@ -66,7 +66,7 @@ function startBattle(n, opts = {}) {
   else {
     // an arena seats you on the side you picked; the drills always put you in Kestrel
     if (isArena(n)) { state.side = opts.side ?? state.side ?? 0; world = createWorld({ battle: n, diff: SET.diff, seats: state.attract ? [] : [state.side], ...matchSetup() }); }
-    else world = createWorld({ battle: n, diff: SET.diff, pilots: state.attract ? 0 : 1, ...matchSetup(), ...(n === 'train' && !opts.practice ? { arms: DEFAULT_ARMS } : {}) }); // the tutorial teaches the whole kit, whatever the menu has picked: it could not be finished without it
+    else world = createWorld({ battle: n, diff: SET.diff, pilots: state.attract ? 0 : 1, ...matchSetup(), ...(n === 'train' && !opts.practice ? { arms: DEFAULT_ARMS, lines: true } : {}) }); // the tutorial teaches the whole kit, whatever the menu has picked: it could not be finished without it
     myPilot = 0; if (net && !opts.attract) leaveOnline();
   }
   clearFx(); armyColors.clear(); setRoom(world.map, world.training ? V3(6, 12, 30) : null); setStars(world.stars); setVents(world.vents);
@@ -82,7 +82,7 @@ function startBattle(n, opts = {}) {
   faceRoom();
   P.pitch = 0; P.setDown = null; P.tucked = false; P.lookAcc = 0; P.crawled = 0; P.setDowns = 0; P.charge = null;
   P.pendingFire = false; P.pendingPush = null; P.pendingOrder = null; P.pendingFreeze = false; P.pendingTakeover = false;
-  P.bladeHold = null; P.pendingSlash = P.pendingThrow = P.pendingSwap = false; P.slashT = P.throwT = 0; P.pendingStow = false; P.pendingLine = 0; P.lineSide = 0; P.marks[0] = P.marks[1] = null; P.markT = 0;
+  P.bladeHold = null; P.pendingSlash = P.pendingThrow = P.pendingSwap = false; P.slashT = P.throwT = 0; P.pendingStow = false; P.pendingLine = 0; P.lineSide = 0; P.markT = 0; P.lineAim = null; $('cross').classList.remove('line');
   feed.innerHTML = ''; $('killfeed').innerHTML = '';
   $('cEnemyName').textContent = foes.length > 1 ? 'Enemy' : foes[0].short; $('cOursName').textContent = ourArmy().short;
   renderToons(); updateOrdersUI();
@@ -100,7 +100,7 @@ function startBattle(n, opts = {}) {
 // which room single player and new multiplayer rooms use: this browser's choice, or ?map= in the address
 const chosenMap = () => Object.hasOwn(MAPS, SET.map) ? SET.map : DEFAULT_MAP;
 // the match as set up on the menus: room, arms, and the size of each side (a side left on Auto gets the battle's own size)
-const matchSetup = () => ({ map: chosenMap(), arms: Object.hasOwn(LOADOUTS, SET.arms) ? SET.arms : DEFAULT_ARMS, team: SET.teams[0] == null && SET.teams[1] == null ? undefined : SET.teams.slice() });
+const matchSetup = () => ({ map: chosenMap(), arms: Object.hasOwn(LOADOUTS, SET.arms) ? SET.arms : DEFAULT_ARMS, lines: SET.lines !== 'off', team: SET.teams[0] == null && SET.teams[1] == null ? undefined : SET.teams.slice() });
 { const m = new URLSearchParams(location.search).get('map'); if (Object.hasOwn(MAPS, m)) { SET.map = m; saveSettings(); } }
 // your own sleeves and knees, in the suit the room's soldiers wear
 const _suitC = new THREE.Color(), SUIT_SLATE = new THREE.Color(0x667a8e);
@@ -268,7 +268,7 @@ function tutorialSteps() {
     { t: 'Trim your flight', s: `While you fly, ${kbdMove()} fire the suit's trim jets: steer onto a star you would miss, or brake. There is only a little per flight (Trim, on your suit panel), and touching anything refills it.`, check: () => st().trimmed > 1 || !SET.trim },
     { t: 'Kick through', s: `Don't stop at a star: press ${kbd('push')} just as you land and you leave where you look, with most of your speed: a kick along your line adds to it, a kick across it pays for the turn. String stars together this way and you never stop. Hold ${kbd('grab')} through the landing instead and you brake.`, check: () => st().kicks >= 1 },
     { t: 'Swing round a star', s: `Fly close past a star faster than ${SWING.min} m/s, not straight at it, and hold ${kbd('grab')}. The hand closes on the nearest point and you go round it at arm's length: a corner gives you the long way round. Let go and you fly off along the line the ring shows. Hold on too long and you slam into it, tumbling, with no hands for a moment.`, check: () => st().swings >= 1 },
-    { t: 'Fire a line', s: `Hold ${kbd('lineL')} or ${kbd('lineR')} and a line goes off that shoulder, to where the small marker sits: a star, a person, the room. It reels you in, and you swing faster as it shortens. Let go and you fly off on that heading. Two a flight; touching anything refills them.`, check: () => st().lines >= 1 },
+    { t: 'Fire a line', s: `Look at a star, a person or the room and hold ${kbd('lineL')} or ${kbd('lineR')}: a line goes from that hand to your crosshair, which lights when it would catch. It reels you in, so look off to the side of your flight rather than straight ahead, and you swing faster as it shortens. Let go and you fly off on that heading. Two a flight; touching anything refills them.`, check: () => st().lines >= 1 },
     { t: 'The whip', s: `Let go of a line above ${WHIP.min} m/s with a blade on you and the whip is on, for ${WHIP.window} seconds: your next cut reaches further and goes through frozen limbs and plates, and being shot does not stop it. You glow, you are loud and your jets are off, and a landing, a kick or the cut itself ends it.`, check: () => st().whips >= 1 },
     { t: 'The flying balls', s: `The dark balls with red seams are your targets. Left click to fire: a hit lights one blue for a few seconds. Light five. On a soldier, the crosshair names the part you will hit: legs lock the legs, torso or head the whole suit.`, check: () => st().kills >= 5 },
     { t: 'Kick off a ball', s: `Fly at a ball and press ${kbd('push')} as it comes in reach. No charge in the air: it fires on the press, and you and the ball go opposite ways. Kick it from behind to speed up; off-centre, it spins.`, start: () => { P.tutKicks = st().kicks; }, check: () => st().kicks > P.tutKicks },
@@ -340,7 +340,7 @@ function answerLine(s, side) {
   if (side === P.lineSide) return; P.lineSide = side; if (!state.online || !s) return;
   const t = performance.now() / 1000;
   if (!side) { if (s.line) { letGoLine(s, t); P.lineOffT = t; Audio.lineOff(0.8, 0); } return; }
-  aimForward(s.aim); bind(world); const a = canLine(s) ? pickAnchor(s, side, world) : null;
+  aimForward(s.aim); bind(world); const a = canLine(s) ? pickAnchor(s, world) : null;
   if (a) { pressLine(s, side, a, t); Audio.lineFire(1, side * 0.3); } else letGoLine(s, t);
 }
 function buildCommand() {
@@ -976,12 +976,11 @@ function updateHud(dt) {
   Music.setTension(clamp(0.2 + near * 0.07 + (s.fr.legs ? 0.1 : 0) + nOn * 0.1, 0, 1));
 }
 
-// where each shoulder's line would go right now, looked up every few frames: the room's geometry is the cost. A marker on a person follows them in between
+// the crosshair is the one mark: lit when a line pressed now would catch what it is on, looked up every few frames, since the room's geometry is the cost
 function updateLineMarks(s, dt) {
-  const can = SET.preview && isActive(s) && canLine(s);
-  if (!can) { P.marks[0] = P.marks[1] = null; P.markT = 0; setLineMarks(null); return; }
-  P.markT -= dt; if (P.markT <= 0) { P.markT = 0.1; if (state.online) aimForward(s.aim); bind(world); P.marks[0] = pickAnchor(s, -1, world); P.marks[1] = pickAnchor(s, 1, world); }
-  setLineMarks(P.marks);
+  P.markT -= dt; if (P.markT > 0) return; P.markT = 0.1;
+  if (state.online) aimForward(s.aim); bind(world); P.lineAim = isActive(s) && canLine(s) ? pickAnchor(s, world) : null;
+  $('cross').classList.toggle('line', !!P.lineAim && !!SET.lineHint);
 }
 // on a phone the suit panel is gone: what it said lives on the buttons it is about
 function touchButtons(s) {
@@ -992,7 +991,7 @@ function touchButtons(s) {
   tb.hidden = !s.zombie && !s.carry && !carries(world, 'blade'); // a battle with no blades has no blade button
   $('tFire').textContent = s.zombie ? 'Claw' : isActive(s) && s.stowed ? 'Draw' : isActive(s) && s.hand === 'blade' ? 'Cut' : 'Fire'; $('tFire').classList.toggle('off', isActive(s) && !s.zombie && !s.stowed && (!s.hand || (s.carry && s.hand === 'blade')));
   { const b = $('tStow'); b.hidden = !!s.zombie; b.firstChild.textContent = s.stowed ? 'Draw' : 'Hands'; b.lastChild.textContent = s.stowed ? 'hands free' : 'free both'; b.classList.toggle('free', !!s.stowed); b.classList.toggle('off', !s.stowed && (!s.hand || !!s.carry || s.fr.arms)); } // a carrier cannot cut: both hands on the flag
-  const can = canLine(s); for (const [id, side, name] of [['tLineL', -1, 'L'], ['tLineR', 1, 'R']]) { const b = $(id); b.lastChild.textContent = `${name} · ${s.lines}`; b.classList.toggle('off', !can && !(s.line && s.line.side === side)); }
+  const can = canLine(s); for (const [id, side, name] of [['tLineL', -1, 'L'], ['tLineR', 1, 'R']]) { const b = $(id); b.hidden = world.lines === false; b.lastChild.textContent = `${name} · ${s.lines}`; b.classList.toggle('off', !can && !(s.line && s.line.side === side)); }
   $('tPush').classList.toggle('off', s.fr.legs && !canLetGo(s)); $('tGrab').classList.toggle('on', touchGrab || !!s.hold || !!(s.grab && s.contact));
 }
 function updateArenaHud(s, dt) {
@@ -1130,7 +1129,7 @@ function frame(now) {
   else if (state.mode === 'outro') outroCamera(dt);
   else if (state.attract || !s) attractCamera(now);
   else { updateCamera(dt); if (state.mode === 'play') updateHud(dt); }
-  if (state.mode !== 'play') { showPreview(null); setLineMarks(null); }
+  if (state.mode !== 'play') showPreview(null);
   renderLines(world, state.mode === 'play' && !freecam ? s : null);
   updateFx(dt);
   if (!skip) render();
@@ -1232,7 +1231,7 @@ function syncSettingsUI() {
   $('qualityNote').textContent = `Now rendering ${QUALITY[GFX.level].name} at ${QUALITY[GFX.level].scale.toFixed(2)}x scale${GFX.auto ? ' (auto)' : ''}.`;
 }
 function applyChosenQuality() { GFX.auto = SET.quality < 0; GFX.lowStreak = GFX.highStreak = 0; applyQuality(SET.quality < 0 ? AUTO_START : SET.quality, 'settings'); }
-const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sPreview', 'preview'], ['sAutoCatch', 'autoCatch'], ['sTrim', 'trim'], ['sHints', 'hints'], ['sMusicOn', 'musicOn']];
+const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sPreview', 'preview'], ['sLineHint', 'lineHint'], ['sAutoCatch', 'autoCatch'], ['sTrim', 'trim'], ['sHints', 'hints'], ['sMusicOn', 'musicOn']];
 $('sSens').addEventListener('input', e => { SET.sens = +e.target.value; $('sSensV').textContent = SET.sens.toFixed(1); });
 $('sPadLook').addEventListener('input', e => { SET.padLook = +e.target.value; $('sPadLookV').textContent = SET.padLook.toFixed(1); });
 $('sFov').addEventListener('input', e => { SET.fov = +e.target.value; $('sFovV').textContent = SET.fov; camera.fov = fitFov(); camera.updateProjectionMatrix(); });
@@ -1266,6 +1265,7 @@ function renderMatch() {
   for (const el of document.querySelectorAll('.match')) el.innerHTML =
     `<div class="setting"><label>Room</label>${seg('map', MAPS, chosenMap())}</div>` +
     `<div class="setting"><label>Arms</label>${seg('arms', Object.fromEntries(Object.entries(LOADOUTS).map(([k, l]) => [k, l.name])), SET.arms)}</div>` +
+    `<div class="setting"><label>Lines</label>${seg('lines', { on: 'On', off: 'Off' }, SET.lines === 'off' ? 'off' : 'on')}</div>` +
     `<div class="setting"><label>Team sizes</label><div class="steppers">${side(0, 'Yours')}${side(1, 'Theirs')}</div></div>` +
     `<div class="setting"><label>Preset</label><div class="seg wrap" data-k="preset"><button data-v="classic">Classic</button><button data-v="full">Full kit</button></div></div>`;
 }
@@ -1275,7 +1275,8 @@ document.addEventListener('click', e => {
   if (st) { const i = +st.dataset.side, d = +b.dataset.d, cur = SET.teams[i]; SET.teams[i] = cur == null ? (d > 0 ? 8 : null) : cur + d < 1 ? null : Math.min(TEAM_MAX(), cur + d); }
   else if (seg && seg.dataset.k === 'map') SET.map = b.dataset.v;
   else if (seg && seg.dataset.k === 'arms') SET.arms = b.dataset.v;
-  else if (seg && seg.dataset.k === 'preset') { if (b.dataset.v === 'classic') { SET.arms = 'guns'; SET.trim = 0; SET.map = 'sphere'; } else { SET.arms = DEFAULT_ARMS; SET.trim = 1; } }
+  else if (seg && seg.dataset.k === 'lines') SET.lines = b.dataset.v;
+  else if (seg && seg.dataset.k === 'preset') { if (b.dataset.v === 'classic') { SET.arms = 'guns'; SET.lines = 'off'; SET.trim = 0; SET.map = 'sphere'; } else { SET.lines = 'on'; SET.arms = DEFAULT_ARMS; SET.trim = 1; } }
   saveSettings(); renderMatch();
   if (chosenMap() !== wasMap && state.mode === 'title') { startBattle(0, { attract: true }); state.mode = 'title'; }
 });
@@ -1286,10 +1287,10 @@ $('gameVersion').textContent = `v${__APP_VERSION__}`;
 let helpReturn = 'title';
 function renderHelp() {
   // a phone lists what it has a button for, in the loadout of this battle, or from the title the one picked on the menu
-  const arms = helpReturn === 'title' ? SET.arms : world.arms, hasButton = id => touchName(id) && !(id === 'swap' && arms !== 'standard') && !(id === 'throw' && arms === 'guns');
+  const arms = helpReturn === 'title' ? SET.arms : world.arms, noLines = helpReturn === 'title' ? SET.lines === 'off' : world.lines === false, hasButton = id => touchName(id) && !(noLines && (id === 'lineL' || id === 'lineR')) && !(id === 'swap' && arms !== 'standard') && !(id === 'throw' && arms === 'guns');
   $('helpKeys').innerHTML = ACTIONS.map(([group, list]) => [group, list.filter(([id]) => input.pad ? padName(id) : !isTouch || hasButton(id))]).filter(([, list]) => list.length).map(([group, list]) => `<h3>${group}</h3><ul class="controls">${list.map(([id, label]) => `<li><span>${label}</span><span>${kbd(id)}</span></li>`).join('')}</ul>`).join('')
     + (input.pad ? `<h3>Pad</h3><ul class="controls"><li><span>Look · Fire (with the blade out, cut)</span><span>${kbd('look')} ${kbd('fire')}</span></li><li><span>Blade: tap draws and cuts, hold throws</span><span>${kbd('blade')}</span></li><li><span>Toons: tap steps through them</span><span>${kbd('toons')}</span></li><li><span>Pause</span><span>${kbd('pause')}</span></li></ul>` : isTouch ? `<h3>Touch</h3><ul class="controls"><li><span>${arms === 'blades' ? 'Look · Cut' : arms === 'guns' ? 'Look · Fire' : 'Look · Fire (with the blade out it reads Cut, and cuts)'}</span><span>${kbd('look')} ${arms === 'blades' ? '<kbd>Cut</kbd>' : kbd('fire')}</span></li>${arms === 'guns' ? '' : `<li><span>Blade: ${arms === 'blades' ? 'tap cuts' : 'tap draws and cuts, tap again for the gun'}, hold throws</span><span>${kbd('blade')}</span></li>`}<li><span>Frozen: jump into a toonmate</span><span>${kbd('fire')}</span></li><li><span>Toons: who your next order goes to</span><span>${kbd('toons')}</span></li><li><span>Pause</span><span>${kbd('pause')}</span></li></ul>` : `<h3>Mouse</h3><ul class="controls"><li><span>Look · Fire (with the blade out, cut)</span><span><kbd>Mouse</kbd> <kbd>LMB</kbd></span></li><li><span>Blade: tap draws and cuts, hold throws</span><span><kbd>RMB</kbd></span></li><li><span>Pause</span><span><kbd>Esc</kbd></span></li></ul>`);
-  $('helpFlow').innerHTML = `<li><b>Don't stop.</b> Press ${kbd('push')} as you land: you leave along your look, keeping your speed along it. A glancing landing kicked along your line gains speed; a head-on one, or a hard turn, loses it.</li><li><b>Grab.</b> Hold ${kbd('grab')} near anything: at ${SWING.min} m/s or under, it stops you dead.</li><li><b>Swing.</b> Faster, flying past, the hand closes on the nearest point and you go round it at arm's length. Let go and you fly off along the line shown. Hold on too long and you slam into it, tumbling, with no hands for a moment.</li><li><b>Hands.</b> ${kbd('stow')} puts your weapon on its clip. Free hands catch faster flights and crawl faster, and a full push from a hold is the hardest there is. Again, or the trigger, takes it back out with no shot.</li><li><b>Kick.</b> In the air ${kbd('push')} fires on the press: off a body, a ball or a star within reach. It goes the other way, and off-centre it spins.</li><li><b>Brake.</b> Hold ${kbd('grab')} as you land and you stop on it. With no key held the slide stays ready to kick.</li><li><b>Line.</b> Hold ${kbd('lineL')} or ${kbd('lineR')}: a line goes off that shoulder, to the marker, and reels you in. You swing faster as it shortens; let go to fly off. Two a flight, and touching anything refills them.</li>${arms === 'guns' ? '' : `<li><b>Whip.</b> Let go of a fast line with a blade on you: for ${WHIP.window} seconds your next cut goes through frozen limbs and plates, and being shot does not stop it. Everyone can see and hear it, your jets are off, and landing, kicking or cutting ends it.</li>`}<li><b>Hold.</b> ${kbd('grab')} beside a frozen body is a shield; ${kbd('push')} throws it. On a live enemy it is a clinch, for three seconds.</li><li><b>Trim.</b> ${kbdMove()} in the air steer and brake, a little per flight. They stop a spin too.</li><li><b>Fly as one.</b> ${kbd('lock')} locks your toon on you. Your push launches the block, front rank first.</li>`;
+  $('helpFlow').innerHTML = `<li><b>Don't stop.</b> Press ${kbd('push')} as you land: you leave along your look, keeping your speed along it. A glancing landing kicked along your line gains speed; a head-on one, or a hard turn, loses it.</li><li><b>Grab.</b> Hold ${kbd('grab')} near anything: at ${SWING.min} m/s or under, it stops you dead.</li><li><b>Swing.</b> Faster, flying past, the hand closes on the nearest point and you go round it at arm's length. Let go and you fly off along the line shown. Hold on too long and you slam into it, tumbling, with no hands for a moment.</li><li><b>Hands.</b> ${kbd('stow')} puts your weapon on its clip. Free hands catch faster flights and crawl faster, and a full push from a hold is the hardest there is. Again, or the trigger, takes it back out with no shot.</li><li><b>Kick.</b> In the air ${kbd('push')} fires on the press: off a body, a ball or a star within reach. It goes the other way, and off-centre it spins.</li><li><b>Brake.</b> Hold ${kbd('grab')} as you land and you stop on it. With no key held the slide stays ready to kick.</li>${noLines ? '' : `<li><b>Line.</b> Hold ${kbd('lineL')} or ${kbd('lineR')}: a line goes from that hand to your crosshair, lit when it would catch, and reels you in. Look off to the side of your flight: straight ahead only goes slack. You swing faster as it shortens; let go to fly off. Two a flight, and touching anything refills them.</li>`}${arms === 'guns' || noLines ? '' : `<li><b>Whip.</b> Let go of a fast line with a blade on you: for ${WHIP.window} seconds your next cut goes through frozen limbs and plates, and being shot does not stop it. Everyone can see and hear it, your jets are off, and landing, kicking or cutting ends it.</li>`}<li><b>Hold.</b> ${kbd('grab')} beside a frozen body is a shield; ${kbd('push')} throws it. On a live enemy it is a clinch, for three seconds.</li><li><b>Trim.</b> ${kbdMove()} in the air steer and brake, a little per flight. They stop a spin too.</li><li><b>Fly as one.</b> ${kbd('lock')} locks your toon on you. Your push launches the block, front rank first.</li>`;
 }
 function openHelp(from) { helpReturn = from; if (from === 'play') togglePause(true); renderHelp(); state.mode = 'help'; showOnly('help'); }
 function closeHelp() { if (helpReturn === 'title') { state.mode = 'title'; showOnly('title'); } else if (helpReturn === 'play') { state.mode = 'pause'; togglePause(false); } else { state.mode = 'pause'; showOnly('pause'); } }
@@ -1324,7 +1325,7 @@ function updateHint(s) {
     else if (s.hold) t = s.hold.full || s.hold.orb ? `${s.contact ? '' : `${kbd('push')} throw it · `}look to swing it · let go of ${kbd('grab')} to drop it` : `${kbd('push')} throw them off · ${kbdMove()} climb round${isTouch && !input.pad ? touchCut(s) : ` · ${input.pad ? kbd('blade') : 'RMB'} cut`}`;
     else if (armedBody(s, BLADE.pickup * 3, world)) t = 'no blade: touch that frozen body to take its blade';
     else if (reach) t = `${kbd('push')} kick off · ${kbd('grab')} grab`;
-    else if (!s.contact && s.vel.length() > 1) t = `${SET.trim ? `${kbdMove()} trim · ` : ''}${kbd('push')} on landing to keep going · ${kbd('grab')} to swing past${s.lines > 0 && !s.block && !input.touch ? ` · ${input.pad ? kbd('lineR') : kbd('lineL') + kbd('lineR')} line` : ''}`;
+    else if (!s.contact && s.vel.length() > 1) t = `${SET.trim ? `${kbdMove()} trim · ` : ''}${kbd('push')} on landing to keep going · ${kbd('grab')} to swing past${s.lines > 0 && world.lines !== false && !s.block && !input.touch ? ` · ${input.pad ? kbd('lineR') : kbd('lineL') + kbd('lineR')} line` : ''}`;
     else if (s.stowed) t = `hands free · ${kbd('stow')} or ${input.pad || isTouch ? kbd('fire') : 'LMB'} takes the weapon out`;
     else if (s.contact && !P.charge && s.pos.distanceToSquared(OWN_GATE) < 900 && world.time < 12) t = `hold ${kbd('push')} to charge · ${kbd('help')} for help`;
     if (isTouch && !input.pad && s.fr.legs && !drift) t = t.split(' · ').filter(c => !c.includes(kbd('push'))).join(' · '); // the button is dimmed and refuses, off a star: don't send a thumb to it
@@ -1379,7 +1380,7 @@ function renderRoom(r) {
   // the room's buttons appear where the lobby's were: a second tap on Create must not walk straight back out
   if ($('mpRoom').hidden && !input.pad) { for (const id of ['mpLeave', 'mpStart']) { $(id).disabled = true; setTimeout(() => { $(id).disabled = false; }, 600); } }
   mpView('mpRoom'); const meId = net.id, mine = r.players.find(p => p.id === meId), host = r.host === meId, versus = r.config.battle === 'versus' || isArena(r.config.battle);
-  $('mpRoomCode').textContent = r.code; $('mpRoomMode').textContent = `${battleName(r.config.battle)} · ${MAPS[r.config.map] || MAPS[DEFAULT_MAP]} · ${(LOADOUTS[r.config.arms] || LOADOUTS[DEFAULT_ARMS]).name}`;
+  $('mpRoomCode').textContent = r.code; $('mpRoomMode').textContent = `${battleName(r.config.battle)} · ${MAPS[r.config.map] || MAPS[DEFAULT_MAP]} · ${(LOADOUTS[r.config.arms] || LOADOUTS[DEFAULT_ARMS]).name}${r.config.lines === false ? ' · no lines' : ''}`;
   $('mpRoomNote').textContent = r.state === 'live' ? 'Battle in progress: joining puts you into it.' : host ? 'You host this room. Start when everyone is in. Others join with the code.' : 'Waiting for the host to start.';
   const sides = versus ? [0, 1] : [0];
   const names = sideNames(r.config.battle);

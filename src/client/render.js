@@ -534,13 +534,7 @@ export function renderLines(world, own) {
   }
   lineGeo.setDrawRange(0, n * 6); lineRibbons.visible = n > 0; if (n) { lineGeo.attributes.position.needsUpdate = true; lineGeo.attributes.color.needsUpdate = true; }
 }
-/* where a line would catch, left and right: a small diamond, the same size on screen near or far, warm on a person. Seen through whatever is in front of it, as the ring of the push preview is not: it is a sight, not a thing in the room */
-const WHITE = new THREE.Color(1, 1, 1), MARK_COLD = new THREE.Color(0.75, 1.3, 1.5), MARK_WARM = new THREE.Color(2.2, 1.1, 0.4);
-const lineMarks = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.OctahedronGeometry(1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthTest: false, depthWrite: false, wireframe: true })); m.visible = false; m.frustumCulled = false; m.renderOrder = 5; scene.add(m); return m; });
-export function setLineMarks(marks) {
-  for (let i = 0; i < 2; i++) { const m = lineMarks[i], a = marks && marks[i]; m.visible = !!a; if (!a) continue;
-    m.position.copy(a.body ? a.body.rpos || a.body.pos : a.at); m.scale.setScalar(Math.max(0.12, m.position.distanceTo(camera.position) * 0.012)); m.material.color.copy(a.body ? MARK_WARM : MARK_COLD); }
-}
+const WHITE = new THREE.Color(1, 1, 1);
 
 /* capture-the-flag: a flag on a pole, a cloth that ripples, a ring where it lives */
 const flagVis = [0, 1].map(side => {
@@ -615,4 +609,4 @@ export function resize() { GFX.lastDraw = 0; const w = window.innerWidth, h = wi
 export function render() { if (useBloom()) composer.render(); else renderer.render(scene, camera); }
 
 // wipe transient effects between battles
-export function clearFx() { beams.length = 0; flyEdge.count = flyHilt.count = 0; for (let k = 0; k < MAX_P; k++) { pLife[k] = 0; pSize[k] = 0; } for (let g = 0; g < 2; g++) for (let i = 0; i < 4; i++) setCornerLit(g, i, false); showPreview(null); setLineMarks(null); lineGeo.setDrawRange(0, 0); whipShell.count = whipEdge.count = 0; }
+export function clearFx() { beams.length = 0; flyEdge.count = flyHilt.count = 0; for (let k = 0; k < MAX_P; k++) { pLife[k] = 0; pSize[k] = 0; } for (let g = 0; g < 2; g++) for (let i = 0; i < 4; i++) setCornerLit(g, i, false); showPreview(null); lineGeo.setDrawRange(0, 0); whipShell.count = whipEdge.count = 0; }

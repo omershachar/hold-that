@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { createWorld, bind, newStats, V3, ABSORB, LINE, WHIP, FLAG, STEP } from '../sim/index.js';
 
-export const PROTOCOL = 6;              // 6: lines, the whip, lines left, a stowed weapon; 5: how far a soldier's legs are coiled; 4: a battle's arms and per-side teams, hands, folds, swings and blocks, loose blades; 3: rooms have a map, pilots report their trim; 2: arena modes, blades, flags, spin
+export const PROTOCOL = 7;              // 7: a battle can have no lines; 6: lines, the whip, lines left, a stowed weapon; 5: how far a soldier's legs are coiled; 4: a battle's arms and per-side teams, hands, folds, swings and blocks, loose blades; 3: rooms have a map, pilots report their trim; 2: arena modes, blades, flags, spin
 export const SNAP_EVERY = 3;            // ticks between snapshots: 20 Hz at the 60 Hz sim
 export const MAX_MESSAGE = 16 * 1024;   // client → server; snapshots are bigger and flow the other way
 export const ROOM_SIDE_LIMIT = 8;       // humans per side
@@ -63,9 +63,9 @@ export function encodeSnapshot(w) {
 }
 
 // the config a client needs to build an identical mirror world (an arena's team size decides its soldier ids)
-export const worldConfig = w => ({ battle: w.battle, diff: w.diffIdx, seed: w.seed, versus: w.versus, team: w.team, map: w.map, arms: w.arms });
+export const worldConfig = w => ({ battle: w.battle, diff: w.diffIdx, seed: w.seed, versus: w.versus, team: w.team, map: w.map, arms: w.arms, lines: w.lines });
 export function createMirror(config) {
-  const w = createWorld({ battle: config.battle, diff: config.diff, seed: config.seed, pilots: 0, team: config.team ?? undefined, map: config.map, arms: config.arms });
+  const w = createWorld({ battle: config.battle, diff: config.diff, seed: config.seed, pilots: 0, team: config.team ?? undefined, map: config.map, arms: config.arms, lines: config.lines });
   w.mirror = true; return w;
 }
 

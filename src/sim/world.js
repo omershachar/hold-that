@@ -103,13 +103,13 @@ export const humanArmy = (w, side) => w.armies.find(a => a.side === side && a.co
 // battle: 0..2, 'train', 'versus', or an arena mode ('duel', 'tdm', 'ctf', 'survival'). seats: one entry per
 // human pilot, the side it plays (0 or 1). `pilots: n` is shorthand for n seats on side 0; 0 pilots is an all-AI
 // battle (attract mode, balance runs). team: arena modes only, the size of each side (default: the mode's)
-export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms = DEFAULT_ARMS } = {}) {
+export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms = DEFAULT_ARMS, lines = true } = {}) {
   const def = battleDef(battle); if (typeof map !== 'string' || !Object.hasOwn(MAPS, map)) map = DEFAULT_MAP;
   if (typeof arms !== 'string' || !Object.hasOwn(LOADOUTS, arms)) arms = DEFAULT_ARMS;
   const training = battle === 'train', versus = !!def.versus, arena = def.arena || null;
   seats = Array.isArray(seats) ? seats.map(x => (x === 1 && (versus || arena) ? 1 : 0)) : Array(Math.max(0, pilots | 0)).fill(0);
   const w = bind({
-    battle, map, round: map !== 'steel', arms, blocks: [], timeLimit: TUNE.timeLimit * (map === 'deep' ? 1.5 : 1), training, versus, arena, def, diff: DIFF[diff] || DIFF[1], diffIdx: DIFF[diff] ? diff : 1,
+    battle, map, round: map !== 'steel', arms, lines: lines !== false, blocks: [], timeLimit: TUNE.timeLimit * (map === 'deep' ? 1.5 : 1), training, versus, arena, def, diff: DIFF[diff] || DIFF[1], diffIdx: DIFF[diff] ? diff : 1,
     time: 0, tick: 0, seed: seed ?? def.seed * 7919 + 1, events: [],
     soldiers: [], armies: [], stars: [], enemyCache: new Map(), pilots: [],
     gates: [newGate(), newGate()], lastFreezeT: 0, lastWinCheck: 0, result: null, called: null,
@@ -254,7 +254,7 @@ function applyCommand(s, c, dt, p) {
   if (s.block && s.block.lead !== s && c.grab && !s.wasGrab) leaveBlock(s); // a member lets go on a fresh press
   s.wasGrab = !!c.grab;
   // the line follows the key: a press of either fires it, a change of shoulder swaps it, letting go flies off along the tangent
-  if (c.line !== s.wasLine) { if (c.line) { if (s.line && s.lines > 0) releaseLine(s); if (!s.line && !fireLine(s, c.line)) deny(p, s.lines <= 0 ? 'No lines left: touch something' : 'Nothing there for a line'); } else if (s.line) releaseLine(s, true); s.wasLine = c.line; }
+  if (c.line !== s.wasLine) { if (c.line) { if (s.line && s.lines > 0) releaseLine(s); if (!s.line && !fireLine(s, c.line)) deny(p, !W.lines ? 'No lines in this battle' : s.lines <= 0 ? 'No lines left: touch something' : 'Nothing there for a line'); } else if (s.line) releaseLine(s, true); s.wasLine = c.line; }
   if (s.line && !c.line) releaseLine(s); // no key, no line: however the seat came to have one
   if (c.freezeLegs) { c.freezeLegs = false; if (!s.fr.legs) { freezePart(s, 'legs', s); if (p) { p.stats.selfFreeze = true; log('You froze your own legs. A shield now, and a steady gun.', 'ours', p.side, p.id); } } }
   if (c.push) {

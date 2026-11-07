@@ -164,8 +164,8 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
   // momentum: drifting keeps velocity
   const drift = await B(page, () => { const b = __battleroom, s = b.player; b.step(10); const a = s.vel.clone(); b.step(20); return s.contact ? 'contact' : +s.vel.distanceTo(a).toFixed(6); });
   check('drift conserves velocity', drift === 0 || drift === 'contact', drift);
-  await B(page, () => __battleroom.setManual(false)); await wait(1200);
-  check('drifting shows where you will land', await B(page, () => { const e = document.getElementById('eta'); return !e.hidden && /in [\d.]+ s/.test(e.textContent); }));
+  await B(page, () => __battleroom.setManual(false));
+  check('drifting shows where you will land', await page.waitForFunction(() => { const e = document.getElementById('eta'); return !e.hidden && /in [\d.]+ s/.test(e.textContent); }, null, { polling: 50, timeout: 2500 }).then(() => true, () => false)); await wait(300);
   await shot(page, '03-drift');
   await B(page, () => __battleroom.setManual(true));
 
@@ -312,7 +312,7 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
         case 'Swing round a star': { air(); s().pos.set(nearStar.max.x + 2, nearStar.c.y, nearStar.max.z + 14); s().vel.set(0, 0, -9); b.keys.add('ShiftLeft'); for (let i = 0; i < 120 && !s().swing; i++) b.step(1); b.step(10); b.keys.delete('ShiftLeft'); break; }
         // the keys are real events on the page; the room around them is placed, somewhere a line reaches
         case 'Fire a line': case 'The whip': { air(); b.P.bodyQ.identity(); b.P.pitch = 0; s().vel.set(0, 0, 0); b.step(1); s().lines = 2; let spot = false;
-          for (let y = -24; y <= 24 && !spot; y += 8) for (let x = -24; x <= 24 && !spot; x += 8) { s().pos.set(x, y, -30); spot = w().stars.every(c => c.c.distanceTo(s().pos) > 14 + c.h.x) && !!b.pickAnchor(s(), 1, w()); }
+          for (let y = -24; y <= 24 && !spot; y += 8) for (let x = -24; x <= 24 && !spot; x += 8) { s().pos.set(x, y, -30); spot = w().stars.every(c => c.c.distanceTo(s().pos) > 14 + c.h.x) && !!b.pickAnchor(s(), w()); }
           s().vel.set(0, st.t === 'The whip' ? 20 : 0, 0); window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' })); b.step(20); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyE' })); b.step(2); break; }
         case 'The flying balls': b.pilot.stats.kills = 5; break;
         case 'Kick off a ball': { air(); const o = w().armies[1].soldiers[0]; s().pos.copy(o.pos); s().pos.z += 2; s().vel.set(0, 0, 0); b.step(1); s().pos.copy(o.pos); s().pos.z += 2; b.pushDown(); b.step(2); break; }

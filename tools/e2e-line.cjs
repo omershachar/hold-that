@@ -15,7 +15,7 @@ async function lineChecks({ browser, url, check, watch }) {
   const ctx = await browser.newContext({ viewport: { width: 800, height: 450 } }), page = await ctx.newPage(); watch(page);
   const B = (fn, arg) => page.evaluate(fn, arg);
   const step = (n = 1) => B(n => __battleroom.step(n), n);
-  // a battle in manual time, the others out of the way, a wall in range off both shoulders
+  // a battle in manual time, the others out of the way, a wall in range
   const enter = async () => { await B(() => { const b = __battleroom; b.startBattle('tdm', { side: 0 }); b.skipIntro(); b.setManual(true); }); await page.waitForFunction(() => __battleroom.state.mode === 'play', null, { polling: 50, timeout: 30000 }); await frames(page, 2); await B(() => { const b = __battleroom, me = b.player; b.world.stars = []; b.world.cover = []; for (const s of b.world.soldiers) if (s !== me) { s.pos.set(30, 40, s.id * 2 - 20); s.vel.set(0, 0, 0); s.dormant = true; } me.pos.set(0, 0, -30); me.vel.set(0, 0, 0); me.grab = false; me.contact = null; me.lines = 2; b.P.bodyQ.identity(); b.P.pitch = 0; b.step(1); me.pos.set(0, 0, -30); me.vel.set(0, 0, 0); }); await frames(page, 2); };
   const line = () => B(() => { const s = __battleroom.player, l = s.line; return { on: !!l, side: l && l.side, body: l && l.body ? l.body.id : -1, at: l ? l.at.toArray() : null, whip: !!s.whip, lines: s.lines, stats: __battleroom.pilot.stats.lines, whips: __battleroom.pilot.stats.whips }; });
   const foe = (x, y, z) => B(([x, y, z]) => { const b = __battleroom, o = b.world.soldiers.find(s => s.army !== b.player.army); o.dormant = false; o.pos.set(x, y, z); o.vel.set(0, 0, 0); o.shieldT = -9; o.armor = 0; o.ai.think = 99; return o.id; }, [x, y, z]);
@@ -24,18 +24,18 @@ async function lineChecks({ browser, url, check, watch }) {
 
   /* ---------- the keys ---------- */
   await enter();
-  const v0 = await view(page), m0 = await B(() => { const b = __battleroom, P = b.P; b.step(1); return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(P.marks.map(a => a && a.at.toArray()))))); });
-  check('line: both shoulders show a marker of where they would catch', m0[0] && m0[1] && apart(m0[0], m0[1]) > 5, m0);
   await B(() => __battleroom.player.pos.set(0, 0, -30));
+  const v0 = await view(page), m0 = await B(() => { const b = __battleroom, P = b.P; b.step(1); return new Promise(r => setTimeout(() => requestAnimationFrame(() => r({ at: P.lineAim && P.lineAim.at.toArray(), lit: document.getElementById('cross').classList.contains('line'), others: !!b.P.marks })), 200)); });
+  check('line: the crosshair is the one mark, and it lights when a line would catch', m0.at && m0.lit && !m0.others, m0);
   await page.keyboard.down('KeyE'); await frames(page, 2); await step(1); const on = await line();
-  check('line: a real E fires a line off the right shoulder, and it counts', on.on && on.side === 1 && on.lines === 1 && on.stats === 1, on);
-  check('line: it lands where the marker said', apart(on.at, m0[1]) < 1, { at: on.at, marker: m0[1] });
+  check('line: a real E fires a line from the right hand, and it counts', on.on && on.side === 1 && on.lines === 1 && on.stats === 1, on);
+  check('line: it lands where the crosshair said', apart(on.at, m0.at) < 1, { at: on.at, aim: m0.at });
   await step(40); await frames(page, 4); const v1 = await view(page), pulled = await B(() => __battleroom.player.vel.length());
   check('line: the reel pulls, and the view neither rolls nor turns with it: up and forward as they were', pulled > 2 && apart(v0.up, v1.up) < 1e-6 && apart(v0.fwd, v1.fwd) < 1e-6 && apart(v0.body, v1.body) < 1e-6, { pulled, up: v1.up, fwd: v1.fwd });
   const held = await line(); await page.keyboard.up('KeyE'); await step(1); const off = await line();
   check('line: letting go of the key lets go', held.on && !off.on, { held, off });
   await enter(); await page.keyboard.down('KeyQ'); await step(1); const l = await line();
-  check('line: a real Q fires off the left shoulder', l.on && l.side === -1, l);
+  check('line: a real Q fires from the left hand', l.on && l.side === -1, l);
   await page.keyboard.down('KeyE'); await step(1); const both = await line();
   check('line: both held, the one pressed last wins', both.on && both.side === 1, both);
   await B(() => { __battleroom.player.lines = 2; }); await page.keyboard.up('KeyE'); await step(1); const back = await line();
@@ -55,14 +55,21 @@ async function lineChecks({ browser, url, check, watch }) {
   await enter(); const r0 = await view(page); await page.keyboard.down('BracketRight'); await wait(300); await frames(page, 3); await page.keyboard.up('BracketRight'); await frames(page, 2); const r1 = await view(page);
   check('roll: ] rolls the view and fires no line', apart(r0.up, r1.up) > 0.1 && apart(r0.fwd, r1.fwd) < 1e-3 && (await B(() => __battleroom.pilot.stats.lines)) === 0, r1.up);
 
-  /* ---------- what the marker says ---------- */
-  await enter(); const id = await foe(14, 0, -42); await step(1); await wait(150); await frames(page, 3);
-  const mark = await B(() => { const P = __battleroom.P; return { body: P.marks[1] && P.marks[1].body ? P.marks[1].body.id : -1, left: P.marks[0] && P.marks[0].body ? 1 : 0 }; });
-  check('marker: a person off the right shoulder is what it would catch', mark.body === id && !mark.left, mark);
+  /* ---------- the two options, by the real controls ---------- */
+  await B(() => { __battleroom.SET.lineHint = 0; }); await enter(); await B(() => __battleroom.player.pos.set(0, 0, -30)); await step(1); await wait(250); await frames(page, 3);
+  const dark = await B(() => ({ aim: !!__battleroom.P.lineAim, lit: document.getElementById('cross').classList.contains('line') }));
+  await page.keyboard.down('KeyE'); await step(1); const darkOn = await line(); await page.keyboard.up('KeyE'); await step(1);
+  check('option: with the hint off the crosshair stays plain, and the line works just the same', dark.aim && !dark.lit && darkOn.on, { dark, darkOn }); await B(() => { __battleroom.SET.lineHint = 1; });
+  await B(() => { __battleroom.SET.lines = 'off'; }); await enter(); await B(() => __battleroom.player.pos.set(0, 0, -30)); await step(1); await page.keyboard.down('KeyE'); await step(1); const noLine = await line(); await page.keyboard.up('KeyE'); await step(1);
+  check('option: a battle with lines off: E fires nothing, and the world says so', !noLine.on && noLine.stats === 0 && await B(() => __battleroom.world.lines === false), noLine); await B(() => { __battleroom.SET.lines = 'on'; });
+  /* ---------- what the crosshair says ---------- */
+  await enter(); await B(() => __battleroom.player.pos.set(0, 0, -30)); const id = await foe(0, 0.6, -42); await step(1); await wait(250); await frames(page, 3);
+  const mark = await B(() => { const P = __battleroom.P; return { body: P.lineAim && P.lineAim.body ? P.lineAim.body.id : -1 }; });
+  check('crosshair: a person under it is what it would catch', mark.body === id, mark);
   await page.keyboard.down('KeyE'); await step(1); const onBody = await line(); await page.keyboard.up('KeyE'); check('line: and that is what the line catches', onBody.body === id, onBody);
-  await enter(); await page.keyboard.press('KeyF'); await step(1); await wait(150); await frames(page, 3); const gone = await B(() => __battleroom.P.marks.map(a => !!a));
+  await enter(); await page.keyboard.press('KeyF'); await step(1); await wait(150); await frames(page, 3); const gone = await B(() => ({ aim: !!__battleroom.P.lineAim, lit: document.getElementById('cross').classList.contains('line') }));
   await page.keyboard.down('KeyE'); await step(1); const refused = await line(); await page.keyboard.up('KeyE'); await step(1);
-  check('marker: frozen legs cannot fire one: no markers, and E does nothing', !gone[0] && !gone[1] && !refused.on && refused.stats === 0, { gone, refused });
+  check('crosshair: frozen legs cannot fire one: it stays dark, and E does nothing', !gone.aim && !gone.lit && !refused.on && refused.stats === 0, { gone, refused });
 
   /* ---------- the whip, from the key ---------- */
   await enter(); await B(() => { const s = __battleroom.player; s.vel.set(0, 20, 0); }); await page.keyboard.down('KeyE'); await step(20); const fast = await B(() => __battleroom.player.vel.length()); await page.keyboard.up('KeyE'); await step(1); const w1 = await line(); await frames(page, 3);
@@ -118,9 +125,9 @@ async function lineChecks({ browser, url, check, watch }) {
   await pa.waitForFunction(() => document.querySelectorAll('#mpSides li:not(.away)').length === 2, null, { polling: 100, timeout: 8000 }); await pa.click('#mpStart');
   for (const pg of [pa, pb]) { await pg.waitForFunction(() => ['intro', 'play'].includes(__battleroom.state.mode), null, { polling: 100, timeout: 8000 }); await pg.evaluate(() => __battleroom.skipIntro()); await pg.waitForFunction(() => __battleroom.state.mode === 'play', null, { polling: 100, timeout: 8000 }); }
   await wait(800);
-  // on the wall by the gate: turn until the right shoulder has something to catch, as a person would look round for the marker
-  const seek = async () => { for (let i = 0; i < 40; i++) { const m = await pa.evaluate(() => !!__battleroom.P.marks[1]); if (m) return true; await pa.evaluate(() => __battleroom.look(60, 0)); await wait(130); } return false; };
-  check('online: the marker works on the mirror', await seek());
+  // on the wall by the gate: turn until the crosshair lights, as a person would
+  const seek = async () => { for (let i = 0; i < 40; i++) { const m = await pa.evaluate(() => !!__battleroom.P.lineAim); if (m) return true; await pa.evaluate(() => __battleroom.look(60, 0)); await wait(130); } return false; };
+  check('online: the crosshair works on the mirror', await seek());
   const u0 = await view(pa), aId = await pa.evaluate(() => __battleroom.player.id);
   const spyOn = () => pa.evaluate(() => { window.__first = null; const f = () => { const l = __battleroom.player.line; if (l) { window.__first = { pred: l.pred != null }; return; } requestAnimationFrame(f); }; requestAnimationFrame(f); });
   const seen = (pg, want, ms = 4000) => pg.waitForFunction(([id, want]) => !!__battleroom.world.soldiers[id].line === want, [aId, want], { polling: 30, timeout: ms }).then(() => true, () => false);

@@ -17,7 +17,7 @@ Server-authoritative rooms over one WebSocket (`/ws`), JSON messages. The protoc
 - **Drops.** A dropped player's soldier goes back to the AI. The same browser tab (its seat token is per tab) gets the seat back on reconnect.
 - **Safety.** Every command is sanitized before it touches the world; messages are size-limited and rate-limited per connection; the server caps rooms and clients; `ALLOWED_ORIGINS` can restrict which pages may connect; log lines meant for one side or one player only go to them.
 
-## Lines and the whip (protocol 6)
+## Lines and the whip (protocol 7: a room can have no lines)
 
 - **On the wire.** `snap.lines` is `[soldierId, x, y, z, bodyId]` per soldier on a line, the anchor and the body it is on or -1, and is left out when nobody is, so a quiet snapshot costs nothing. Bit 23 of a soldier's flags is the whip (21 and 22 are the coil), and the mirror counts its window down from the snapshot that raised it. A pilot's row carries the lines left. A change of `c.line` goes at once, and a menu opened with a line out sends a let-go, since no other commands go behind a menu.
 - **Your own press** draws the line from `pickAnchor` on the mirror (`pressLine`), and a let-go takes it down (`letGoLine`). Each stands for `LINE_ANSWER` (0.5 s) against snapshots from before the server heard it; a refused press comes down then. The motion is the server's and arrives with the snapshot.
