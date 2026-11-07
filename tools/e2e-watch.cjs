@@ -133,6 +133,7 @@ async function watchChecks({ browser, url, check, watch }) {
   const phone = await open(`${url}?watch=${code}`, { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }); await watching(phone);
   const cdp = await phone.context().newCDPSession(phone), tap = async (x, y, ms = 60) => { const t = Date.now() / 1000; await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }], timestamp: t }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: t + ms / 1000 }); }; // the fingers' own times, as in e2e-touch.cjs: a slow page must not make a tap a long press
   const orderOf = () => phone.evaluate(() => { const b = __battleroom; return b.world.soldiers.filter(s => !s.dormant && !s.full && !s.disabled).length; });
+  await phone.waitForFunction(() => { const b = __battleroom; return b.state.mode === 'play' && b.watch && b.watch.on !== undefined && document.getElementById('watchbar').getClientRects().length > 0; }, null, { polling: 100, timeout: 30000 }).catch(() => {}); for (let i = 0; i < 100 && await following(phone) < 0; i++) await wait(100);
   const t0 = await following(phone); await tap(420, 170); const tapped = await moved(phone, t0); await wait(1200); const t1 = await following(phone);
   check('watch: on a phone a real tap goes to another soldier', tapped, { t0, t1, active: await orderOf() });
   const t2 = await following(phone); await wait(1000); check('watch: only the once: the mouse events a tap makes up are not a second click', t2 === await following(phone) && t1 === t2, { t1, t2 });
@@ -147,7 +148,7 @@ async function watchChecks({ browser, url, check, watch }) {
   /* ---------- a pad: the shoulders cycle ---------- */
   const pad = await open(`${url}?watch=${code}`, { pad: true }); await watching(pad);
   const shoulder = async i => { await pad.evaluate(i => { const b = window.__pads[0].buttons[i]; b.pressed = true; b.value = 1; }, i); await frames(pad, 3); await pad.evaluate(i => { const b = window.__pads[0].buttons[i]; b.pressed = false; b.value = 0; }, i); await frames(pad, 3); };
-  const pa0 = await following(pad); await shoulder(5); const pa1 = await moved(pad, pa0), pa2 = await following(pad); await shoulder(4); check('watch: on a pad RB and LB go through the soldiers', pa1 && await moved(pad, pa2), { pa0, pa2, now: await following(pad) });
+  for (let i = 0; i < 100 && await following(pad) < 0; i++) await wait(100); const pa0 = await following(pad); await shoulder(5); const pa1 = await moved(pad, pa0), pa2 = await following(pad); await shoulder(4); check('watch: on a pad RB and LB go through the soldiers', pa1 && await moved(pad, pa2), { pa0, pa2, now: await following(pad) });
   await pad.evaluate(() => { window.__pads[0].axes[2] = 1; }); await until(pad, () => Math.abs(__battleroom.watch.yaw) > 0.05, 8000); await pad.evaluate(() => { window.__pads[0].axes[2] = 0; }); check('watch: the right stick orbits', await pad.evaluate(() => Math.abs(__battleroom.watch.yaw) > 0.05));
   await pad.context().close();
 
