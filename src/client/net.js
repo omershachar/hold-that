@@ -47,6 +47,7 @@ export class NetClient {
       case 'end': this.h.end && this.h.end(m); break;
       case 'pong': this.rtt = performance.now() - m.t0; break;
       case 'error': this.h.error && this.h.error(m.msg); break;
+      case 'gone': this.room = null; this.world = null; this.h.gone && this.h.gone(m.msg); break;
       case 'left': this.room = null; this.world = null; this.h.room && this.h.room(null); break;
     }
   }

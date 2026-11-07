@@ -4,24 +4,25 @@
 // match) and copies each snapshot into it instead of stepping it. No DOM, no renderer.
 //
 //   client → server   hello {name, token?, v} · list · create {battle, diff, public} · join {code} · side {side}
-//                     start · cmd {c} · leave · ping {t}
-//   server → client   welcome {id, token, v} · rooms {list} · room {...} · start {config, pilot}
-//                     snap {...} · end {result, stats} · error {msg} · pong {t}
-//   a snapshot's lines, when anyone is on one: [soldierId, x, y, z, bodyId], the anchor, and the body it is on or -1
+//                     start · cmd {c} · leave · ping {t} · watch {code}: in a room with no seat, and it can only leave
+//   server → client   welcome {id, token, v} · rooms {list} · room {...} · start {config, pilot, watch?}
+//                     snap {...} · end {result, stats} · error {msg} · pong {t} · gone {msg}: the room you were watching closed
+//   a snapshot's ropes, when anyone has one out: [soldierId, x, y, z, bodyId, side], one row a rope: the anchor, the body it is on or -1, and the hand
 import * as THREE from 'three';
-import { createWorld, bind, newStats, V3, ABSORB, LINE, WHIP, FLAG, STEP } from '../sim/index.js';
+import { createWorld, bind, newStats, ropeOn, V3, ABSORB, LINE, WHIP, FLAG, STEP } from '../sim/index.js';
 
-export const PROTOCOL = 7;              // 7: a battle can have no lines; 6: lines, the whip, lines left, a stowed weapon; 5: how far a soldier's legs are coiled; 4: a battle's arms and per-side teams, hands, folds, swings and blocks, loose blades; 3: rooms have a map, pilots report their trim; 2: arena modes, blades, flags, spin
+export const PROTOCOL = 8;              // 8: two ropes a soldier, a blade on a rope; 7: a battle can have no lines; 6: lines, the whip, lines left, a stowed weapon; 5: how far a soldier's legs are coiled; 4: a battle's arms and per-side teams, hands, folds, swings and blocks, loose blades; 3: rooms have a map, pilots report their trim; 2: arena modes, blades, flags, spin
 export const SNAP_EVERY = 3;            // ticks between snapshots: 20 Hz at the 60 Hz sim
 export const MAX_MESSAGE = 16 * 1024;   // client → server; snapshots are bigger and flow the other way
 export const ROOM_SIDE_LIMIT = 8;       // humans per side
+export const ROOM_WATCH_LIMIT = 16;     // watchers per room
 export const NAME_MAX = 20;
 
 export const cleanName = v => String(v ?? '').replace(/[^\p{L}\p{N} _.\-']/gu, '').trim().slice(0, NAME_MAX) || 'Launchie';
 
 const PARTS = ['head', 'torso', 'arms', 'legs'];
 const KINDS = ['wall', 'star', 'gate'];
-const FLAG_STATES = ['home', 'carried', 'loose'], BLADE_STATES = ['fly', 'stuck', 'loose'];
+const FLAG_STATES = ['home', 'carried', 'loose'], BLADE_STATES = ['fly', 'stuck', 'loose', 'rope'];
 export const STRIDE = 15;               // numbers per soldier in a snapshot
 const r3 = v => Math.round(v * 1000) / 1000;
 const r4 = v => Math.round(v * 10000) / 10000;
@@ -56,8 +57,8 @@ export function encodeSnapshot(w) {
       sv: w.sv && [w.sv.wave, w.sv.phase === 'wave' ? 1 : 0, r3(w.sv.next), w.sv.left || 0, w.sv.kills] };
   }
   const snap = { tick: w.tick, time: r3(w.time), s, pilots, gates, orders, mop, blades, arena, result: w.result, called: w.called };
-  // who is on a line and on what. Nobody on one, no field: a quiet snapshot pays nothing
-  let lines = null; for (const m of w.soldiers) if (m.line) (lines || (lines = [])).push([m.id, r3(m.line.at.x), r3(m.line.at.y), r3(m.line.at.z), m.line.body ? m.line.body.id : -1]);
+  // who has a rope out, from which hand and on what. Nobody has, no field: a quiet snapshot pays nothing
+  let lines = null; for (const m of w.soldiers) for (const l of [m.line, m.line2]) if (l) (lines || (lines = [])).push([m.id, r3(l.at.x), r3(l.at.y), r3(l.at.z), l.body ? l.body.id : -1, l.side]);
   if (lines) snap.lines = lines;
   return snap;
 }
@@ -139,29 +140,30 @@ function noteFold(m, gap, nowSec) {
   const t0 = Math.max(0, Math.min(gap, gap - flew) - STEP); m.absorb = { t: t0, t0, seen: nowSec, T: Math.min(ABSORB.max, ABSORB.base + ABSORB.perSpeed * (vn + v0)), v0, vn, n: n.clone() };
 }
 
-// the lines this snapshot says are out. Your own press and let-go are drawn at once (pressLine, letGoLine), so the snapshots still on their way from before the server heard them do not undo them
+// the ropes this snapshot says are out, hand by hand. Your own press and let-go are drawn at once (pressLine, letGoLine), so the snapshots still on their way from before the server heard them undo neither, and one hand's answer says nothing about the other's
 export const LINE_ANSWER = 0.5; // seconds a press or a let-go stands with no answer
-const sideOf = (m, x, y, z) => (_n.set(x, y, z).sub(m.pos).dot(_f.crossVectors(m.fwd, m.up)) < 0 ? -1 : 1);
 const sameLine = (a, b) => a.body === b.body && (a.body || a.at.distanceToSquared(b.at) < 1);
-function applyLines(w, snap, nowSec) {
-  if (snap.lines) for (const [id, x, y, z, b] of snap.lines) {
-    const m = w.soldiers[id]; if (!m) continue; m.lineAt = snap.tick;
-    if (m.lineOff != null && nowSec - m.lineOff < LINE_ANSWER) continue; m.lineOff = null;
-    const on = { at: V3(x, y, z), body: b >= 0 ? w.soldiers[b] || null : null }, l = m.line;
-    if (l && l.pred != null && l.was && sameLine(l.was, on) && nowSec - l.pred < LINE_ANSWER) continue; // the line this press replaced, not yet its answer
-    if (l && sameLine(l, on)) { l.at.copy(on.at); l.pred = null; l.was = null; continue; }
-    m.line = { side: l && l.pred != null ? l.side : sideOf(m, x, y, z), at: on.at, body: on.body, r: _n.set(x, y, z).distanceTo(m.pos), u: 0, t: 0, e: V3(), pred: null, was: null };
-  }
-  for (const m of w.soldiers) if (m.lineAt !== snap.tick) { m.lineOff = null; if (m.line && (m.line.pred == null || nowSec - m.line.pred >= LINE_ANSWER)) m.line = null; }
+const dropRope = (m, l) => { if (l === m.line) { m.line = m.line2; m.line2 = null; } else if (l === m.line2) m.line2 = null; };
+const putRope = (m, was, l) => { if (was && was === m.line) m.line = l; else if (was && was === m.line2) m.line2 = l; else if (!m.line) m.line = l; else m.line2 = l; };
+function settleRope(w, m, side, rows, nowSec) {
+  const off = m.lineOff && m.lineOff[side]; if (off) { if (nowSec - off.t < LINE_ANSWER) return; m.lineOff[side] = null; }
+  const row = rows && rows.find(r => r[0] === m.id && r[5] === side), l = ropeOn(m, side);
+  if (!row) { if (l && (l.pred == null || nowSec - l.pred >= LINE_ANSWER)) dropRope(m, l); return; }
+  const [, x, y, z, b] = row, on = { at: V3(x, y, z), body: b >= 0 ? w.soldiers[b] || null : null };
+  if (l && l.pred != null && l.was && sameLine(l.was, on) && nowSec - l.pred < LINE_ANSWER) return; // the rope this press replaced, not yet its answer
+  if (l && sameLine(l, on)) { l.at.copy(on.at); l.pred = null; l.was = null; return; }
+  putRope(m, l, { side, at: on.at, body: on.body, r: on.at.distanceTo(m.pos), u: 0, t: 0, e: V3(), pred: null, was: null });
 }
-// a press answered at once from what the mirror sees (pickAnchor); it stands until the server's own line comes back, or LINE_ANSWER passes with none
-export function pressLine(m, side, a, nowSec) { const l = m.line; m.line = { side, at: a.at.clone(), body: a.body || null, r: a.at.distanceTo(m.pos), u: 0, t: 0, e: V3(), pred: nowSec, was: l ? { at: l.at, body: l.body } : null }; m.lineOff = null; }
-export function letGoLine(m, nowSec) { if (m.line) { m.line = null; m.lineOff = nowSec; } }
+function applyLines(w, snap, nowSec) { for (const m of w.soldiers) if (snap.lines || m.line || m.line2 || m.lineOff) { settleRope(w, m, -1, snap.lines, nowSec); settleRope(w, m, 1, snap.lines, nowSec); } }
+// a press answered at once from what the mirror sees (pickAnchor); it stands until the server's own rope for that hand comes back, or LINE_ANSWER passes with none
+export function pressLine(m, side, a, nowSec) { const l = ropeOn(m, side), off = m.lineOff && m.lineOff[side], old = l || off; if (off) m.lineOff[side] = null; putRope(m, l, { side, at: a.at.clone(), body: a.body || null, r: a.at.distanceTo(m.pos), u: 0, t: 0, e: V3(), pred: nowSec, was: old && old.at ? { at: old.at, body: old.body } : null }); }
+// that hand lets go, and what the server still says of it does not count for a moment. The other hand keeps its rope
+export function letGoLine(m, side, nowSec) { const l = ropeOn(m, side); if (l) dropRope(m, l); (m.lineOff || (m.lineOff = {}))[side] = { t: nowSec, at: l ? l.at : null, body: l ? l.body : null }; }
 
 // dead reckoning between snapshots: nothing pulls in the room, so position + velocity x age is close to
 // exact until something collides. The age is capped so a stalled connection freezes motion, not flings it
 const _p = V3(), _dq = new THREE.Quaternion(), _ax = V3(), _e = V3(), _t = V3(), _c = V3(), _pq = V3();
-// where a body on a line is, age seconds after its snapshot: round the anchor, the radius closing at its radial speed and the angle turned as angular momentum has it (vt age / r, the exact integral). False when it is not really turning
+// where a body on one rope is, age seconds after its snapshot: round the anchor, the radius closing at its radial speed and the angle turned as angular momentum has it (vt age / r, the exact integral). False when it is not really turning. On two ropes there is no one point to go round, and it flies straight
 function swung(m, age, out) {
   const l = m.line, c = _c.copy(l.body ? l.body.pos : l.at); _e.subVectors(m.netPos, c); const r0 = _e.length(); if (r0 < 0.5) return false; _e.divideScalar(r0);
   const vr = m.netVel.dot(_e); _t.copy(m.netVel).addScaledVector(_e, -vr); const vt = _t.length(); if (vt < 1) return false; _t.divideScalar(vt);
@@ -183,7 +185,7 @@ export function advanceMirror(w, nowSec, smooth = 1) {
     // ease in, but a body in flight never trails behind where it should be
     const dt = m.advT ? Math.min(Math.max(nowSec - m.advT, 0), 0.1) : 0; m.advT = nowSec;
     const a = m.absorb; if (a && a.T) { a.t = Math.min(a.T, a.t0 + Math.max(nowSec - a.seen, 0)); const sp = m.vel.length(), x = a.t / a.T; if (sp > 1e-6) m.vel.multiplyScalar(m.wantGrab ? Math.exp(-5 * dt / a.T) : a.v0 * (1 - x * x * x) / sp); } // the slide runs down through the fold as it does in the sim, for a kick asked for between snapshots
-    if (m.line && swung(m, age, _p) && swung(m, age - dt, _pq)) { _pq.subVectors(_p, _pq); if (age < 0.15) m.pos.add(_pq); }
+    if (m.line && !m.line2 && swung(m, age, _p) && swung(m, age - dt, _pq)) { _pq.subVectors(_p, _pq); if (age < 0.15) m.pos.add(_pq); }
     else { _p.copy(m.netPos).addScaledVector(m.netVel, age); if (age < 0.15) m.pos.addScaledVector(m.netVel, dt); }
     if (m.pos.distanceToSquared(_p) > 9) m.pos.copy(_p); // a teleport (takeover, reset): snap, do not glide
     else m.pos.lerp(_p, smooth);

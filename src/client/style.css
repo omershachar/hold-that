@@ -237,6 +237,19 @@ body.touch #mapbox{display:none}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 [hidden]{display:none!important}
+/* watching: no suit, no orders, no aim. The clock, the score and the feeds stay */
+body.watching #left,body.watching #compass,body.watching #ritual,body.watching #mapbox,body.watching #suit,body.watching #orders,body.watching #hint,body.watching #prompt{display:none}
+body.watching #pause h2,body.watching #resumeBtn,body.watching #pauseSettings,body.watching #pauseSound,body.watching #pauseHelp,body.watching #touch>:not(#stick){display:none}
+#watchbar{position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:11;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 12px;width:max-content;max-width:calc(100vw - 32px);padding:5px 10px;font-size:12px;font-variant-numeric:tabular-nums;background:rgba(15,18,21,.85);border:1px solid var(--line)}
+#watchKeys{order:9;flex-basis:100%;text-align:center}
+#watchWho{font-weight:600}#watchScore{color:var(--dim)}#watchNote{color:var(--warn)}#watchKeys{font-size:10px;letter-spacing:.06em;color:var(--dim)}
+#watchbar button{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;padding:3px 8px;border:1px solid var(--line)}
+#watchbar button:hover{border-color:var(--dim)}
+body.touch #watchKeys{display:none}
+body.watching #bottom{margin-bottom:44px}
+#watchlist{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:11;min-width:min(320px,calc(100vw - 32px));max-width:calc(100vw - 32px);max-height:calc(100vh - 120px);overflow:auto;padding:10px 14px;font-size:12px;pointer-events:none}
+#watchlist h3{margin:8px 0 2px;font-family:var(--display);font-size:15px;letter-spacing:.06em;text-transform:uppercase}
+#watchlist ul{margin:0;padding:0;list-style:none}#watchlist li{display:flex;justify-content:space-between;gap:16px}#watchlist li i{font-style:normal;color:var(--dim)}
 
 /* ---------- aiming aids ---------- */
 #charge{position:fixed;left:50%;top:50%;width:44px;height:44px;transform:translate(-50%,-50%);pointer-events:none;z-index:9;border-radius:50%;
@@ -282,6 +295,8 @@ body.touch .field:not(.code){font-size:16px} /* under 16px, iOS zooms the page o
 .side-list li .host{color:var(--gold);margin-left:6px;font-size:10px;letter-spacing:.12em;text-transform:uppercase}
 #mpRooms button{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;padding:3px 8px;border:1px solid var(--line)}
 #mpRooms button:hover{border-color:var(--dim)}
+@media (max-width:960px){#mpRooms th:nth-child(3),#mpRooms td:nth-child(3){display:none}#mpRooms td:last-child button{display:block;width:100%;margin-block:2px}}
+#mpRooms td:nth-child(2){white-space:normal}#mpRooms td:last-child{white-space:nowrap}#mpRooms th,#mpRooms td{padding-inline:4px}#mpRooms button{padding-inline:5px;letter-spacing:.06em}
 .field{-webkit-user-select:text;user-select:text}
 
 /* ---------- arena ---------- */

@@ -4,7 +4,7 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameServer } from '../server/app.mjs';
 import { createMirror, applySnapshot, advanceMirror, encodeSnapshot, worldConfig, pressLine, letGoLine, LINE_ANSWER, PROTOCOL, STRIDE, SNAP_EVERY } from '../src/net/protocol.js';
-import { emptyCommand, createWorld, setCommand, step, bind, pushExit, canLine, V3, STEP, WHIP, PUSH_MIN, PUSH_MAX, KICK_POWER, R } from '../src/sim/index.js';
+import { emptyCommand, createWorld, setCommand, step, bind, pushExit, canLine, ropeOn, V3, STEP, WHIP, PUSH_MIN, PUSH_MAX, KICK_POWER, R } from '../src/sim/index.js';
 
 const app = createGameServer({ multiplayer: true, diagnostics: false });
 const { port } = await app.listen(0, '127.0.0.1');
@@ -120,10 +120,10 @@ const send = (w, line, extra = {}) => setCommand(w, 0, { ...emptyCommand(), trim
 const wire = (w, m, now = 0) => { const snap = JSON.parse(JSON.stringify(encodeSnapshot(w))); applySnapshot(m, snap, now); bind(w); return snap; };
 
 test('a quiet snapshot has no lines field; a line in one reaches the mirror, whose body and side are right, and lines left and the whip with it', () => {
-  const { w, a, m } = lineRoom(); assert.equal(PROTOCOL, 7);
+  const { w, a, m } = lineRoom(); assert.equal(PROTOCOL, 8);
   assert.ok(!('lines' in encodeSnapshot(w)), 'a quiet snapshot pays nothing');
   send(w, 1); step(w); assert.ok(a.line); const snap = wire(w, m); const ma = m.soldiers[a.id];
-  assert.equal(snap.lines.length, 1); assert.equal(snap.lines[0].length, 5); assert.equal(snap.lines[0][0], a.id);
+  assert.equal(snap.lines.length, 1); assert.equal(snap.lines[0].length, 6); assert.equal(snap.lines[0][0], a.id); assert.equal(snap.lines[0][5], 1);
   assert.ok(ma.line.at.distanceTo(a.line.at) < 0.01); assert.equal(ma.line.body, null); assert.equal(ma.lines, a.lines); send(w, 0); step(w); wire(w, m); assert.equal(ma.line, null, 'and let go'); assert.ok(!ma.whip);
   a.line = null; a.whip = { until: w.time + WHIP.window }; const f = encodeSnapshot(w); applySnapshot(m, f, 0); bind(w); assert.ok(ma.whip); assert.ok(Math.abs(ma.whip.until - a.whip.until) < 0.01, 'its countdown');
   assert.equal((f.s[a.id * STRIDE + 10] >> 21) & 3, 0, 'the coil bits are not touched');
@@ -140,15 +140,49 @@ test('a press is drawn at once and stands against snapshots from before it; the 
   pressLine(ma, 1, { at: V3(60, 0, 0), body: null }, 1); assert.ok(ma.line);
   wire(w, m, 1.1); assert.ok(ma.line, 'an old snapshot does not undo it');
   send(w, 1); step(w); wire(w, m, 1.2); assert.ok(ma.line.at.distanceTo(a.line.at) < 0.01, 'the answer is the server\'s anchor'); assert.equal(ma.line.pred, null);
-  letGoLine(ma, 1.3); assert.equal(ma.line, null); wire(w, m, 1.35); assert.equal(ma.line, null, 'a let-go stands against the line still in the post');
-  send(w, 0); step(w); wire(w, m, 1.4); assert.equal(ma.line, null); assert.equal(ma.lineOff, null);
+  letGoLine(ma, 1, 1.3); assert.equal(ma.line, null); wire(w, m, 1.35); assert.equal(ma.line, null, 'a let-go stands against the rope still in the post');
+  send(w, 0); step(w); wire(w, m, 1.4); assert.equal(ma.line, null);
   pressLine(ma, 1, { at: V3(60, 0, 0), body: null }, 2); wire(w, m, 2 + LINE_ANSWER + 0.01); assert.equal(ma.line, null, 'refused: it comes down');
 });
 
-test('a swap: the old line coming back does not undo the new press, which the server\'s new line then answers', () => {
-  const { w, a, m } = lineRoom(); a.pos.set(0, 0, -40); const ma = m.soldiers[a.id]; send(w, 1); step(w); wire(w, m, 0); assert.equal(ma.line.side, 1);
-  pressLine(ma, -1, { at: V3(60, 40, -40), body: null }, 1); const mine = ma.line; wire(w, m, 1.1); assert.equal(ma.line, mine, 'the old one still in the post');
-  send(w, -1, { aim: [0, Math.SQRT1_2, -Math.SQRT1_2] }); step(w); assert.equal(a.line.side, -1); wire(w, m, 1.2); assert.equal(ma.line.side, -1); assert.ok(ma.line.at.distanceTo(a.line.at) < 0.01);
+test('two ropes cross as two rows, each with its hand; the mirror has them by hand, not by where they lie', () => {
+  const { w, a, m } = lineRoom(), ma = m.soldiers[a.id]; send(w, -1); step(w); send(w, 2, { aim: [Math.SQRT1_2, 0, -Math.SQRT1_2] }); step(w); assert.ok(a.line && a.line2);
+  const snap = wire(w, m), rows = snap.lines; assert.equal(rows.length, 2); for (const r of rows) { assert.equal(r.length, 6); assert.equal(r[0], a.id); }
+  assert.deepEqual(rows.map(r => r[5]).sort(), [-1, 1]); assert.equal(ropeOn(ma, -1).side, -1); assert.equal(ropeOn(ma, 1).side, 1);
+  for (const side of [-1, 1]) assert.ok(ropeOn(ma, side).at.distanceTo(ropeOn(a, side).at) < 0.01, 'its own anchor');
+  // the anchor lies on the left of the body, the hand is the right: the row says, and the geometry has no vote
+  const { w: w2, a: a2, m: m2 } = lineRoom(), ma2 = m2.soldiers[a2.id]; a2.pos.set(-30, 0, -30); send(w2, 1, { aim: [-1, 0, 0] }); step(w2); wire(w2, m2); assert.equal(ma2.line.side, 1);
+  // the first let go: the second becomes the first, on both sides of the wire, and keeps its hand
+  send(w, 1, { aim: [Math.SQRT1_2, 0, -Math.SQRT1_2] }); step(w); wire(w, m); assert.equal(ma.line.side, 1); assert.equal(ma.line2, null); assert.equal(ropeOn(ma, -1), null);
+});
+
+test('each hand answers for itself: one let go and the other pressed, in one frame, and old snapshots undo neither', () => {
+  const { w, a, m } = lineRoom(), ma = m.soldiers[a.id]; a.pos.set(0, 0, -40); send(w, 1); step(w); wire(w, m, 0); assert.equal(ma.line.side, 1);
+  letGoLine(ma, 1, 1); pressLine(ma, -1, { at: V3(60, 40, -40), body: null }, 1); const mine = ropeOn(ma, -1); assert.equal(ropeOn(ma, 1), null);
+  wire(w, m, 1.1); assert.equal(ropeOn(ma, 1), null, 'the right hand\'s rope still in the post stays down'); assert.equal(ropeOn(ma, -1), mine, 'and the left stands with no row yet');
+  send(w, -1, { aim: [0, Math.SQRT1_2, -Math.SQRT1_2] }); step(w); wire(w, m, 1.2); assert.equal(a.line.side, -1); assert.equal(ma.line.side, -1); assert.ok(ma.line.at.distanceTo(a.line.at) < 0.01); assert.equal(ma.line.pred, null); assert.equal(ma.line2, null);
+});
+
+test('a press of the second hand leaves the first alone, and a let-go of the first leaves the second; a re-press after a let-go does not take the old rope for its answer', () => {
+  const { w, a, m } = lineRoom(), ma = m.soldiers[a.id]; a.pos.set(0, 0, -40); send(w, 1); step(w); wire(w, m, 0); const first = ropeOn(ma, 1);
+  pressLine(ma, -1, { at: V3(60, 40, -40), body: null }, 1); wire(w, m, 1.1); assert.equal(ropeOn(ma, 1), first, 'the first is the server\'s, and the row says so'); assert.ok(ropeOn(ma, -1).pred != null, 'the second still waits');
+  letGoLine(ma, 1, 1.15); wire(w, m, 1.2); assert.equal(ropeOn(ma, 1), null); assert.ok(ropeOn(ma, -1), 'the second is untouched');
+  pressLine(ma, 1, { at: V3(60, -40, -40), body: null }, 1.25); const again = ropeOn(ma, 1); wire(w, m, 1.3); assert.equal(ropeOn(ma, 1), again, 'the old rope still in the post is not its answer');
+});
+
+test('a cut crosses: the row goes with the mirror\'s rope, the key still down, and a blade on a rope reaches the mirror in that state', () => {
+  const { w, a, m } = lineRoom(), ma = m.soldiers[a.id]; a.pos.set(0, 0, -30); send(w, 1); step(w); wire(w, m, 0); assert.ok(ma.line);
+  send(w, 1, { slash: true }); step(w); const snap = wire(w, m, 0.05); assert.equal(a.line, null); assert.equal(ma.line, null, 'gone from the mirror'); assert.ok(!('lines' in snap));
+  const b2 = lineRoom(); b2.a.pos.set(0, 0, -30); send(b2.w, 1); step(b2.w); const at = b2.a.line.at; b2.w.blades.push({ id: 9, owner: b2.b.id, army: b2.b.army.id, state: 'loose', t: -9, pos: b2.a.pos.clone().lerp(at, 0.5), vel: V3(), dir: V3(0, 0, 1) });
+  send(b2.w, 1); step(b2.w); assert.equal(b2.w.blades[0].state, 'rope'); wire(b2.w, b2.m, 0); assert.equal(b2.m.blades[0].state, 'rope');
+});
+
+test('on two ropes a mirror does not bend the flight round either: straight dead reckoning', () => {
+  const { w, a, m } = lineRoom(), ma = m.soldiers[a.id]; a.pos.set(0, 0, 0); a.vel.set(0, 0, -20); wire(w, m, 0); ma.pos.copy(ma.netPos);
+  ma.line = { side: 1, at: V3(12, 0, 0), body: null, r: 12, u: 0, t: 0, e: V3(), pred: 0, was: null }; advanceMirror(m, 0.01, 1); advanceMirror(m, 0.06, 1); const bent = ma.pos.clone();
+  const x = lineRoom(), mx = x.m.soldiers[x.a.id]; x.a.pos.set(0, 0, 0); x.a.vel.set(0, 0, -20); wire(x.w, x.m, 0); mx.pos.copy(mx.netPos);
+  mx.line = { side: 1, at: V3(12, 0, 0), body: null, r: 12, u: 0, t: 0, e: V3(), pred: 0, was: null }; mx.line2 = { side: -1, at: V3(-12, 0, 0), body: null, r: 12, u: 0, t: 0, e: V3(), pred: 0, was: null }; advanceMirror(x.m, 0.01, 1); advanceMirror(x.m, 0.06, 1);
+  assert.ok(Math.abs(mx.pos.x) < 1e-6, `straight, ${mx.pos.x}`); assert.ok(Math.abs(mx.pos.z + 20 * 0.06) < 1e-6); assert.ok(bent.x > 1e-3, `one rope bends it, ${bent.x}`);
 });
 
 test('a fast swing between snapshots follows the arc: closer to the server than the straight line it replaces, by more the later the snapshot is', () => {

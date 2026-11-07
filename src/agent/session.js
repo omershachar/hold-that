@@ -69,7 +69,7 @@ export class RemoteSession {
     return new Promise((res, rej) => { const w = { pred, res, rej }; this.waiters.push(w); setTimeout(() => { const k = this.waiters.indexOf(w); if (k >= 0) { this.waiters.splice(k, 1); rej(new Error('timed out waiting for the server')); } }, ms); });
   }
   async enter({ room, create, side }) {
-    if (room) this.send({ t: 'join', code: room }); else this.send({ t: 'create', battle: create?.battle ?? 'versus', diff: create?.diff ?? 1, public: true });
+    if (room) this.send({ t: 'join', code: room }); else this.send({ t: 'create', ...create, battle: create?.battle ?? 'versus', diff: create?.diff ?? 1, public: true });
     const r = await Promise.race([this.next(m => m.t === 'room'), this.next(m => m.t === 'error').then(e => { throw new Error(e.msg); })]);
     if (side != null) this.send({ t: 'side', side });
     return r;

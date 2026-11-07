@@ -1,0 +1,200 @@
+#!/usr/bin/env node
+// Watching a battle with no seat, by real input: real clicks, real keys, real touches through the page, in rooms on a real server with real players in other browsers. The debug hook only reads back, aims the
+// player whose rope is being watched, and in two checks stands in for a moment the server cannot be asked for (a suit frozen, a soldier dormant). A battle's end is on a server of its own here, as in e2e-flow.cjs,
+// since the check runs its clock out. The pad is a stub, as in e2e-pad.cjs. One check waits out the minute an empty room lives.
+//   node tools/e2e-watch.cjs [url]        CHROME=<binary> uses another Chromium. tools/e2e.cjs runs it too
+const { chromium } = require('playwright');
+
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = () => (--n <= 0 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
+const until = (page, fn, ms = 15000, arg) => page.waitForFunction(fn, arg, { polling: 100, timeout: ms }).then(() => true, () => false);
+const shows = (page, id, ms = 15000) => until(page, id => !document.getElementById(id).hidden, ms, id);
+const WATCHER_SAYS = new Set(['hello', 'list', 'watch', 'leave', 'ping']);
+
+async function watchChecks({ browser, url, check, watch }) {
+  const open = async (to = url, opts = {}) => {
+    const ctx = await browser.newContext({ viewport: { width: 800, height: 450 }, serviceWorkers: 'block', ...opts }), page = await ctx.newPage(); watch(page);
+    if (opts.pad) await ctx.addInitScript(() => { window.__pads = [{ id: 'stub pad', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }]; Object.defineProperty(Navigator.prototype, 'getGamepads', { configurable: true, value: () => window.__pads }); });
+    page.sent = []; page.on('websocket', ws => ws.on('framesent', f => { try { page.sent.push(JSON.parse(f.payload)); } catch { } }));
+    await page.goto(to); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode !== undefined, null, { polling: 250, timeout: 90000 });
+    await page.evaluate(() => { const b = __battleroom; b.QUALITY[0].scale = 0.3; b.applyQuality(0, 'watch checks'); });
+    return page;
+  };
+  const toLobby = async (page, name) => { await page.click('#mpBtn'); await page.fill('#mpName', name); await page.click('#mpConnectBtn'); return shows(page, 'mpLobby'); };
+  const makeRoom = async (page, battle = 'tdm') => { await page.click(`#mpBattle button[data-v="${battle}"]`); await page.click('#mpCreate'); await shows(page, 'mpRoom'); return page.evaluate(() => document.getElementById('mpRoomCode').textContent); };
+  const intoPlay = async page => { await until(page, () => __battleroom.state.mode === 'intro' || __battleroom.state.mode === 'play'); await page.keyboard.press('Enter'); return until(page, () => __battleroom.state.mode === 'play'); };
+  const watching = page => until(page, () => { const b = __battleroom; return b.state.watching && b.state.mode === 'play' && b.world.tick > 0; }, 30000);
+  const following = page => page.evaluate(() => __battleroom.watch.following);
+  const who = page => page.evaluate(() => document.getElementById('watchWho').textContent);
+  const moved = (page, from) => until(page, from => __battleroom.watch.following !== from, 8000, from);
+  const commands = page => page.sent.filter(m => !WATCHER_SAYS.has(m.t)).map(m => m.t);
+  const buttonsOn = (page, id) => page.evaluate(id => [...document.querySelectorAll(`#${id} button`)].filter(b => b.getClientRects().length).map(b => b.textContent.trim()), id);
+  // the world goes on: its clock, and someone in a new place
+  const worldMoves = page => page.evaluate(() => new Promise(res => { const w = __battleroom.world, t0 = w.tick, p0 = w.soldiers.map(s => s.pos.clone()), end = performance.now() + 15000; const f = () => { const on = w.tick > t0 && w.soldiers.some((s, i) => s.pos.distanceTo(p0[i]) > 0.5); if (on || performance.now() > end) return res(on); requestAnimationFrame(f); }; f(); }));
+  const listRow = (page, code) => until(page, code => !!document.querySelector(`#mpRooms button[data-watch="${code}"]`), 10000, code);
+  const rowOf = (page, code) => page.evaluate(code => { const tr = document.querySelector(`#mpRooms button[data-watch="${code}"]`).closest('tr'), td = [...tr.children].map(c => c.textContent); return { players: +td[3], watching: +td[4] }; }, code);
+
+  /* ---------- the real Watch button by a room in the list, in its lobby and on into its battle ---------- */
+  const host = await open(), guest = await open(), eye = await open();
+  await toLobby(host, 'Hostess'); const code = await makeRoom(host);
+  await toLobby(guest, 'Guesty'); await guest.fill('#mpCode', code); await guest.click('#mpJoin'); await shows(guest, 'mpRoom');
+  await toLobby(eye, 'Eyes');
+  const listed = await listRow(eye, code); check('watch: a room in the list has a Watch button beside its Join', listed && await eye.locator(`#mpRooms button[data-code="${code}"]`).count() === 1, { listed });
+  check('watch: the list counts players and nobody watching yet', listed && (await rowOf(eye, code)).watching === 0 && (await rowOf(eye, code)).players === 2, await rowOf(eye, code));
+  check('watch: the row\'s buttons fit on the plate, with no scrolling', await eye.evaluate(code => { const b = document.querySelector(`#mpRooms button[data-watch="${code}"]`).getBoundingClientRect(), p = document.querySelector('#mp .plate').getBoundingClientRect(); return b.right <= p.right && b.right <= innerWidth; }, code));
+  await eye.click(`#mpRooms button[data-watch="${code}"]`);
+  check('watch: the real button goes into the room\'s lobby, saying so', await until(eye, () => /You are watching/.test(document.getElementById('mpRoomNote').textContent)));
+  await eye.waitForTimeout(700);
+  check('watch: a watcher in a lobby has no Start and no Switch side, only Leave', JSON.stringify(await buttonsOn(eye, 'mpRoom')) === JSON.stringify(['Leave room']), await buttonsOn(eye, 'mpRoom'));
+  check('watch: and is on neither side\'s list', await eye.evaluate(() => { const t = document.getElementById('mpSides').textContent; return /Hostess/.test(t) && /Guesty/.test(t) && !/Eyes/.test(t); }));
+  check('watch: the players are told someone is watching', await until(host, () => /1 watching/.test(document.getElementById('mpRoomNote').textContent)));
+  await host.click('#mpStart'); await Promise.all([intoPlay(host), intoPlay(guest)]);
+  const up = await watching(eye); check('watch: the battle starts for the watcher, with no intro to sit through', up, await eye.evaluate(() => __battleroom.state.mode));
+  const none = await eye.evaluate(() => { const b = __battleroom; return { player: b.player ?? null, pilot: b.pilot ?? null, pilots: b.world.pilots.length }; });
+  check('watch: no soldier, no pilot of its own, and two pilots in the room', none.player === null && none.pilot === null && none.pilots === 2, none);
+  check('watch: the world moves', await worldMoves(eye));
+  const hud = await eye.evaluate(() => { const hid = id => { const e = document.getElementById(id); return !e || !e.getClientRects().length; }; return { gone: ['cross', 'suit', 'orders', 'roster', 'compass', 'mapbox', 'ritual', 'touch', 'lockhint', 'hint', 'charge', 'frozenbanner', 'introcard'].filter(id => !hid(id)), clock: document.getElementById('clock').textContent, bar: document.getElementById('watchbar').innerText, gun: __battleroom.camera.children.some(c => c.visible) }; });
+  check('watch: none of a pilot\'s HUD is on screen, and no gun in the view', hud.gone.length === 0 && !hud.gun, hud);
+  await until(eye, () => /m\/s/.test(document.getElementById('watchWho').textContent));
+  const named = await who(eye), bar = await eye.evaluate(() => document.getElementById('watchScore').textContent);
+  check('watch: the bar names who is followed, a person first, with their speed, and the score', /^Following (Hostess|Guesty) · .* \d+\.\d m\/s$/.test(named) && / \d+ – \d+ /.test(bar), { named, bar });
+
+  /* ---------- the camera ---------- */
+  const sample = () => eye.evaluate(() => new Promise(res => { const b = __battleroom, T = b.THREE, out = []; let n = 12; const f = () => { const c = b.camera, V = b.watch, s = b.world.soldiers[V.following]; out.push({ fwd: new T.Vector3(0, 0, -1).applyQuaternion(c.quaternion).toArray(), right: new T.Vector3(1, 0, 0).applyQuaternion(c.quaternion).toArray(), eye: c.position.toArray(), at: s.pos.toArray(), id: V.following }); if (--n <= 0) return res(out); requestAnimationFrame(f); }; f(); }));
+  const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  let cam = null; for (let i = 0; i < 4; i++) { const s = await sample(); cam = { far: Math.max(...s.map(x => apart(x.eye, x.at))), step: Math.max(...s.slice(1).map((x, j) => apart(x.eye, s[j].eye))), roll: Math.max(...s.filter(x => Math.abs(x.fwd[1]) < 0.9).map(x => Math.abs(x.right[1]))), same: s.every(x => x.id === s[0].id), above: s.every(x => { const d = [x.at[0] - x.eye[0], x.at[1] - x.eye[1], x.at[2] - x.eye[2]]; return d[0] * x.fwd[0] + d[1] * x.fwd[1] + d[2] * x.fwd[2] > 0; }) }; if (cam.same && cam.far < 12 && cam.step < 6 && cam.roll < 0.2) break; }
+  check('watch: the camera sits a few metres off the soldier it follows, keeps them ahead of it, moves smoothly and does not roll', cam.same && cam.far < 12 && cam.step < 6 && cam.roll < 0.2 && cam.above, cam);
+  const tumble = await eye.evaluate(() => new Promise(res => { const b = __battleroom, s = b.world.soldiers[b.watch.following], V0 = b.watch.dir.clone(), T = b.THREE; Object.defineProperty(s, 'full', { configurable: true, get: () => true, set() { } }); const q0 = b.camera.quaternion.clone(); let n = 6, worst = 0; const f = () => { s.fwd.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(); worst = Math.max(worst, b.watch.dir.angleTo(V0)); if (--n > 0) return requestAnimationFrame(f); delete s.full; s.full = false; res({ worst, kept: b.watch.following === s.id }); }; f(); }));
+  check('watch: a frozen suit\'s tumble does not reach the view', tumble.worst < 1e-6 && tumble.kept, tumble);
+
+  /* ---------- following: real keys, a real click, a drag that is not a click ---------- */
+  for (const [key, say] of [['ArrowRight', 'Right'], ['ArrowLeft', 'Left'], ['KeyD', 'D'], ['KeyA', 'A']]) {
+    const was = await following(eye), wasName = await who(eye); await eye.keyboard.press(key); const on = await moved(eye, was);
+    await until(eye, n => document.getElementById('watchWho').textContent.split(' · ').slice(0, 2).join() !== n, 4000, wasName.split(' · ').slice(0, 2).join());
+    check(`watch: a real ${say} goes to another soldier, and the bar says who`, on && (await who(eye)).split(' m/s')[0] !== wasName.split(' m/s')[0], { was, now: await following(eye), bar: await who(eye) });
+  }
+  const before = await following(eye); await eye.mouse.click(400, 225); check('watch: a real click goes to another soldier', await moved(eye, before));
+  const dragged = await following(eye), y0 = await eye.evaluate(() => __battleroom.watch.yaw); await eye.mouse.move(300, 200); await eye.mouse.down(); await eye.mouse.move(420, 240, { steps: 5 }); await eye.mouse.up();
+  const y1 = await eye.evaluate(() => { const V = __battleroom.watch; return { yaw: V.yaw, pitch: V.pitch, id: V.following }; });
+  check('watch: a real drag orbits and does not change who is followed', Math.abs(y1.yaw - y0) > 0.1 && y1.id === dragged, { y0, ...y1 });
+  const gone = await following(eye); await eye.evaluate(id => { Object.defineProperty(__battleroom.world.soldiers[id], 'dormant', { configurable: true, get: () => true, set() { } }); }, gone);
+  const hopped = await moved(eye, gone); const landed = await eye.evaluate(id => { const b = __battleroom, s = b.world.soldiers[b.watch.following]; delete b.world.soldiers[id].dormant; b.world.soldiers[id].dormant = false; return !s.dormant && !s.full; }, gone);
+  check('watch: the follow lands on someone else when theirs goes dormant', hopped && landed, { gone, now: await following(eye) });
+
+  /* ---------- nothing a watcher presses reaches the world ---------- */
+  const pilots0 = await host.evaluate(() => __battleroom.world.pilots.length), stats0 = await host.evaluate(() => JSON.stringify(__battleroom.world.pilots.map(p => p.connected))), id0 = await following(eye), sent0 = eye.sent.length;
+  for (const k of ['Space', 'KeyE', 'KeyQ', 'KeyF', 'KeyC', 'KeyZ', 'KeyX', 'KeyG', 'KeyR', 'KeyT', 'KeyY', 'KeyL', 'Digit1', 'Digit3', 'Digit6', 'ShiftLeft']) await eye.keyboard.press(k);
+  await eye.mouse.move(400, 225); await eye.mouse.down({ button: 'right' }); await eye.mouse.up({ button: 'right' }); await frames(eye, 3); await wait(400);
+  const rope = await eye.evaluate(() => __battleroom.P.pendingLine || 0);
+  check('watch: real Space, E, Q, F, orders, number keys and a right click send no command to the server', commands(eye).length === 0 && eye.sent.length - sent0 < 8 && rope === 0, { sent: [...new Set(eye.sent.map(m => m.t))], more: eye.sent.length - sent0 });
+  check('watch: they change nothing here either: same soldier followed, still watching, no key held for a charge, and no third pilot in the room', await following(eye) === id0 && await eye.evaluate(() => __battleroom.state.mode === 'play' && !__battleroom.P.charge) && await host.evaluate(() => __battleroom.world.pilots.length) === pilots0 && await host.evaluate(() => JSON.stringify(__battleroom.world.pilots.map(p => p.connected))) === stats0, { pilots0 });
+
+  /* ---------- a real rope in another browser ---------- */
+  const aim = () => host.evaluate(() => { const b = __battleroom, T = b.THREE, s = b.player, x = new T.Vector3(1, 0, 0), q = new T.Quaternion(); for (let i = 0; i < 200; i++) { b.look(30, 0); q.copy(b.P.bodyQ).multiply(new T.Quaternion().setFromAxisAngle(x, b.P.pitch)); s.aim.set(0, 0, -1).applyQuaternion(q); const a = b.pickAnchor(s, b.world); if (a && !a.body && a.dist >= 6) return true; } return false; });
+  const hostSoldier = await host.evaluate(() => __battleroom.player.id); let drawn = false;
+  for (let i = 0; i < 6 && !drawn; i++) { await until(host, () => __battleroom.canLine(__battleroom.player), 15000); if (!(await aim())) continue; await host.keyboard.down('KeyE'); drawn = await until(eye, id => { const b = __battleroom; return !!b.world.soldiers[id].line && b.ribbons >= 1; }, 3000, hostSoldier); await host.keyboard.up('KeyE'); await frames(host, 2); }
+  check('watch: a player\'s real rope comes through the mirror, and the watcher\'s frame draws it', drawn);
+
+  /* ---------- the free camera, the player list, the menu ---------- */
+  const f0 = await following(eye); await eye.keyboard.press('KeyV');
+  check('watch: a real V frees the camera, and the bar says so', await until(eye, () => __battleroom.watch.free && document.getElementById('watchWho').textContent === 'Free camera' && document.getElementById('watchFree').textContent === 'Follow'));
+  const p0 = await eye.evaluate(() => __battleroom.camera.position.toArray()); await eye.keyboard.down('KeyW'); await until(eye, p0 => __battleroom.camera.position.distanceTo(new __battleroom.THREE.Vector3(...p0)) > 2, 8000, p0); await eye.keyboard.up('KeyW');
+  const p1 = await eye.evaluate(() => __battleroom.camera.position.toArray()); check('watch: a real W flies it', apart(p0, p1) > 2, { moved: +apart(p0, p1).toFixed(1) });
+  const d0 = await eye.evaluate(() => __battleroom.watch.dir.toArray()); await eye.mouse.move(300, 200); await eye.mouse.down(); await eye.mouse.move(420, 240, { steps: 5 }); await eye.mouse.up(); const d1 = await eye.evaluate(() => __battleroom.watch.dir.toArray());
+  check('watch: a real drag turns it, and neither that nor a click moves the follow', apart(d0, d1) > 0.1 && await following(eye) === f0, { d0, d1 });
+  await eye.keyboard.press('KeyD'); await frames(eye, 2); check('watch: flying, D strafes: it does not change who is followed', await following(eye) === f0);
+  await eye.click('#watchFree'); check('watch: the real button goes back to following, on the same soldier', await until(eye, () => !__battleroom.watch.free && /^Following/.test(document.getElementById('watchWho').textContent)) && await following(eye) === f0);
+  await eye.keyboard.press('Tab'); const listUp = await shows(eye, 'watchlist', 5000), listText = await eye.evaluate(() => document.getElementById('watchlist').textContent);
+  check('watch: a real Tab shows the players and the score', listUp && /Hostess/.test(listText) && /Guesty/.test(listText) && / \d+ – \d+ /.test(listText), listText);
+  await eye.keyboard.press('Tab'); check('watch: and again hides them', await until(eye, () => document.getElementById('watchlist').hidden, 5000));
+  await eye.keyboard.press('Escape'); await until(eye, () => __battleroom.state.mode === 'pause');
+  check('watch: Esc\'s menu is just Leave', JSON.stringify(await buttonsOn(eye, 'pause')) === JSON.stringify(['Leave the room']), await buttonsOn(eye, 'pause'));
+  await eye.keyboard.press('Escape'); check('watch: Esc goes back to the battle', await until(eye, () => __battleroom.state.mode === 'play' && document.getElementById('pause').hidden));
+  await eye.click('#watchMenu'); await until(eye, () => __battleroom.state.mode === 'pause'); await eye.mouse.click(6, 6); check('watch: the bar\'s Menu opens it and a click outside closes it', await until(eye, () => __battleroom.state.mode === 'play'));
+
+  /* ---------- leaving, and others coming in to a running room ---------- */
+  await eye.keyboard.press('Escape'); await until(eye, () => __battleroom.state.mode === 'pause'); await eye.click('#quitBtn');
+  check('watch: Leave goes back to the Multiplayer screen', await shows(eye, 'mpLobby') && await eye.evaluate(() => __battleroom.state.mode === 'mp' && !__battleroom.state.watching && !document.body.classList.contains('watching')));
+  check('watch: and the room is still going for its players', await worldMoves(host) && await host.evaluate(() => __battleroom.state.mode === 'play'));
+  await listRow(eye, code); check('watch: the list says nobody is watching again, and the two players are still there', await until(eye, code => { const b = document.querySelector(`#mpRooms button[data-watch="${code}"]`), td = b && [...b.closest('tr').children].map(c => c.textContent); return td && td[3] === '2' && td[4] === '0'; }, 8000, code));
+  await eye.fill('#mpCode', code); await eye.click('#mpWatch'); check('watch: the room-code field\'s real Watch goes straight into a running battle', await watching(eye) && await worldMoves(eye));
+  const late = await open(`${url}?watch=${code}`);
+  check('watch: ?watch=CODE goes straight in', await watching(late) && await late.evaluate(() => __battleroom.pilot == null && document.getElementById('title').hidden && document.getElementById('mp').hidden));
+  check('watch: and the world moves there', await worldMoves(late));
+  const l0 = await following(late); await late.keyboard.press('ArrowRight'); check('watch: a real key cycles there too', await moved(late, l0));
+  await late.keyboard.press('Space'); await late.keyboard.press('KeyE'); await wait(300); check('watch: and sends no commands', commands(late).length === 0, [...new Set(late.sent.map(m => m.t))]);
+  await late.keyboard.press('Tab'); check('watch: the room counts both watchers', await until(late, () => /2 watching/.test(document.getElementById('watchlist').textContent), 5000));
+  await late.keyboard.press('Tab');
+  const nope = await open(`${url}?watch=ZZZZ`); check('watch: ?watch= for a room that is not there says so on the Multiplayer screen', await until(nope, () => /No room/.test(document.getElementById('mpStatus').textContent) && !document.getElementById('mpLobby').hidden));
+  await nope.fill('#mpCode', 'abc'); await nope.click('#mpWatch'); check('watch: a code that is no code gets the plain answer', await until(nope, () => /four letters/.test(document.getElementById('mpStatus').textContent), 5000));
+  await nope.context().close();
+
+  /* ---------- touch: a real tap cycles once, a real drag orbits ---------- */
+  const phone = await open(`${url}?watch=${code}`, { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }); await watching(phone);
+  const cdp = await phone.context().newCDPSession(phone), tap = async (x, y, ms = 60) => { const t = Date.now() / 1000; await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }], timestamp: t }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: t + ms / 1000 }); }; // the fingers' own times, as in e2e-touch.cjs: a slow page must not make a tap a long press
+  const orderOf = () => phone.evaluate(() => { const b = __battleroom; return b.world.soldiers.filter(s => !s.dormant && !s.full && !s.disabled).length; });
+  const t0 = await following(phone); await tap(420, 170); const tapped = await moved(phone, t0); await wait(1200); const t1 = await following(phone);
+  check('watch: on a phone a real tap goes to another soldier', tapped, { t0, t1, active: await orderOf() });
+  const t2 = await following(phone); await wait(1000); check('watch: only the once: the mouse events a tap makes up are not a second click', t2 === await following(phone) && t1 === t2, { t1, t2 });
+  await tap(420, 170, 900); await wait(1200); check('watch: a finger held still is no tap', t2 === await following(phone), { t2, now: await following(phone) });
+  await wait(800); const yt0 = await phone.evaluate(() => __battleroom.watch.yaw), t3 = await following(phone);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 300, y: 170, id: 1 }] }); for (const x of [340, 380, 420, 460]) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: 170, id: 1 }] }); await wait(30); } await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const yt1 = await phone.evaluate(() => __battleroom.watch.yaw); check('watch: a real drag orbits and does not change who is followed', Math.abs(yt1 - yt0) > 0.1 && await following(phone) === t3, { yt0, yt1 });
+  check('watch: a phone has its bar, and none of a pilot\'s buttons', await phone.evaluate(() => { const r = document.getElementById('watchbar').getBoundingClientRect(); return r.width > 50 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1 && !document.getElementById('tFire').getClientRects().length; }));
+  await phone.tap('#watchFree'); check('watch: a real tap on the bar\'s button frees the camera, with only the stick out', await until(phone, () => __battleroom.watch.free && !!document.getElementById('stick').getClientRects().length && !document.getElementById('tFire').getClientRects().length && !document.getElementById('tPause').getClientRects().length, 5000));
+  await phone.tap('#watchFree'); await phone.context().close();
+
+  /* ---------- a pad: the shoulders cycle ---------- */
+  const pad = await open(`${url}?watch=${code}`, { pad: true }); await watching(pad);
+  const shoulder = async i => { await pad.evaluate(i => { const b = window.__pads[0].buttons[i]; b.pressed = true; b.value = 1; }, i); await frames(pad, 3); await pad.evaluate(i => { const b = window.__pads[0].buttons[i]; b.pressed = false; b.value = 0; }, i); await frames(pad, 3); };
+  const pa0 = await following(pad); await shoulder(5); const pa1 = await moved(pad, pa0), pa2 = await following(pad); await shoulder(4); check('watch: on a pad RB and LB go through the soldiers', pa1 && await moved(pad, pa2), { pa0, pa2, now: await following(pad) });
+  await pad.evaluate(() => { window.__pads[0].axes[2] = 1; }); await until(pad, () => Math.abs(__battleroom.watch.yaw) > 0.05, 8000); await pad.evaluate(() => { window.__pads[0].axes[2] = 0; }); check('watch: the right stick orbits', await pad.evaluate(() => Math.abs(__battleroom.watch.yaw) > 0.05));
+  await pad.context().close();
+
+  /* ---------- the players go: the room ends, the watcher is told ---------- */
+  const leaveBattle = async page => { await page.keyboard.press('Escape'); await until(page, () => __battleroom.state.mode === 'pause'); await page.click('#quitBtn'); return until(page, () => __battleroom.state.mode === 'title'); };
+  await host.context().close().catch(() => { }); await guest.keyboard.press('Space'); await worldMoves(eye); check('watch: the host going leaves the room running for who is left', await until(guest, () => __battleroom.state.mode === 'play', 3000) && await worldMoves(guest));
+  await leaveBattle(guest);
+  check('watch: with the players gone the watcher is told right away that the room will close', await until(eye, () => /Everyone has left/.test(document.getElementById('watchNote').textContent), 8000) && await until(late, () => /Everyone has left/.test(document.getElementById('watchNote').textContent), 8000));
+  const closed = await until(eye, () => __battleroom.state.mode === 'mp' && !document.getElementById('mpLobby').hidden, 75000), said = await eye.evaluate(() => document.getElementById('mpStatus').textContent);
+  check('watch: a minute on the room dies as an empty one does, and the watcher lands on the Multiplayer screen, told', closed && /Everyone left/.test(said), { closed, said });
+  await wait(3500); check('watch: it is gone from the list', await eye.evaluate(code => !document.querySelector(`#mpRooms button[data-watch="${code}"]`), code));
+  await late.context().close();
+
+  /* ---------- a lobby: the host leaves, it is gone at once ---------- */
+  const h2 = await open(); await toLobby(h2, 'Second'); const code2 = await makeRoom(h2, 'duel'); await eye.fill('#mpCode', code2); await eye.click('#mpWatch'); await shows(eye, 'mpRoom');
+  await h2.waitForTimeout(700); await h2.click('#mpLeave');
+  check('watch: a lobby\'s last player leaving closes it at once, and the watcher is told', await shows(eye, 'mpLobby') && await until(eye, () => /Everyone left/.test(document.getElementById('mpStatus').textContent), 5000));
+  await h2.context().close(); await eye.context().close();
+
+  /* ---------- the end of a battle, on a server of its own ---------- */
+  const { createGameServer } = await import('../server/app.mjs');
+  const app = createGameServer({ multiplayer: true, diagnostics: false }), { port } = await app.listen(0, '127.0.0.1'), own = `http://127.0.0.1:${port}/`;
+  const h3 = await open(own), e3 = await open(own); await toLobby(h3, 'Third'); const code3 = await makeRoom(h3, 'duel'); await toLobby(e3, 'Eyes');
+  await e3.fill('#mpCode', code3); await e3.click('#mpWatch'); await shows(e3, 'mpRoom'); await h3.click('#mpStart'); await intoPlay(h3); await watching(e3);
+  await e3.keyboard.press('Escape'); await until(e3, () => __battleroom.state.mode === 'pause');
+  const w3 = app.rooms.world(code3); w3.time = w3.def.timeLimit + 1;
+  const ended = await shows(e3, 'end', 30000), shown = await e3.evaluate(() => { const hid = q => !document.querySelector(q).getClientRects().length; return { verdict: document.getElementById('verdict').textContent, how: document.getElementById('endHow').textContent, stats: document.getElementById('endStats').textContent, rank: hid('.rankline'), medals: document.getElementById('medals').children.length, retry: document.getElementById('retryBtn').textContent, bar: hid('#watchbar') }; });
+  check('watch: a battle that ends behind the menu reaches a watcher\'s end screen: who won and how, the score and the time', ended && shown.verdict === 'Draw' && shown.how === 'Time.' && /Battle time/.test(shown.stats), shown);
+  check('watch: with no rank, no medals and no pilot\'s stats', shown.rank && shown.medals === 0 && !/Your|Accuracy|Pushes|Shots/i.test(shown.stats) && shown.bar, shown);
+  check('watch: the player\'s end screen is still their own', await shows(h3, 'end', 30000) && await h3.evaluate(() => !!document.getElementById('medals').children.length));
+  await e3.click('#retryBtn'); check('watch: leaving it goes to the Multiplayer screen', shown.retry === 'Back to Multiplayer' && await shows(e3, 'mpLobby') && await e3.evaluate(() => __battleroom.state.mode === 'mp'));
+  await e3.context().close(); await h3.context().close(); await app.close();
+}
+
+module.exports = { watchChecks };
+
+if (require.main === module) (async () => {
+  const url = process.argv[2] || 'http://localhost:8790/';
+  const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'] });
+  const _ctx = browser.newContext.bind(browser);
+  browser.newContext = async o => { const c = await _ctx(o); await c.addInitScript(() => { try { if (!localStorage.getItem('battleroom.settings')) localStorage.setItem('battleroom.settings', JSON.stringify({ quality: 0, map: 'steel' })); } catch { } }); return c; };
+  let failed = 0, total = 0; const errors = [];
+  const check = (name, ok, detail) => { total++; if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== undefined ? '  ' + JSON.stringify(detail) : ''}`); };
+  const watch = page => { page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); page.on('pageerror', e => errors.push('PAGEERROR ' + e.message)); };
+  await watchChecks({ browser, url, check, watch });
+  check('watch: no console errors or page errors', errors.length === 0, errors.slice(0, 5));
+  await browser.close();
+  console.log(`\n${total - failed}/${total} passed`);
+  process.exit(failed ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(2); });

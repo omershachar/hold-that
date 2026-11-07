@@ -5,14 +5,14 @@ import { store } from './settings.js';
 export const ACTIONS = [
   ['Move', [['forward', 'Forward: crawl, or trim in the air', 'KeyW'], ['back', 'Back: crawl, or brake in the air', 'KeyS'], ['left', 'Left', 'KeyA'], ['right', 'Right', 'KeyD'],
     ['push', 'Push off where you look (hold to charge). In the air: kick', 'Space'], ['grab', 'Grab: hold on, catch, swing, grip a body', 'ShiftLeft'], ['tuck', 'Tuck your knees', 'KeyC'],
-    ['lineL', 'Line to the crosshair, left hand (hold): reels you in, let go to fly off', 'KeyQ'], ['lineR', 'Line to the crosshair, right hand (hold)', 'KeyE'],
+    ['lineL', 'Rope, left hand (hold)', 'KeyQ'], ['lineR', 'Rope, right hand (hold)', 'KeyE'],
     ['setdown', 'Set down: the enemy gate is under your feet', 'KeyR'], ['rollL', 'Roll the view left', 'BracketLeft'], ['rollR', 'Roll the view right', 'BracketRight'], ['freeze', 'Freeze your own legs', 'KeyF'], ['stow', 'Hands: weapon on its clip, both hands free. Again, or the trigger, takes it out', 'KeyY']]],
   ['Weapons', [['swap', 'Swap gun and blade', 'KeyV'], ['throw', 'Throw the blade', 'KeyT']]],
   ['Orders', [['follow', 'Follow me', 'KeyZ'], ['hold', 'Hold that star', 'KeyX'], ['gate', 'Rush the gate', 'KeyG'], ['spread', 'Spread out', 'KeyB'], ['lock', 'Lock on me: fly as one block', 'KeyL']]],
   ['View', [['help', 'Quick help', 'KeyH'], ['map', 'Tactical map', 'Tab'], ['mute', 'Sound on or off', 'KeyM']]],
 ];
 const DEFAULTS = Object.fromEntries(ACTIONS.flatMap(([, list]) => list.map(([id, , code]) => [id, code])));
-// a keymap saved before an action existed. Q and E were the roll's: on such a map they go to the line and the roll goes to its new keys. Anything else a person chose stays, and a new action it is in the way of takes a free key
+// a keymap saved before an action existed. Q and E were the roll's: on such a map they go to the ropes and the roll goes to its new keys. Anything else a person chose stays, and a new action it is in the way of takes a free key
 const SPARE = ['BracketLeft', 'BracketRight', 'Semicolon', 'Quote', 'Comma', 'Period', 'KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyP', 'KeyJ', 'KeyK', 'KeyN'];
 export function settleKeys(saved) {
   const kept = { ...saved }; if (!('lineL' in kept) && !('lineR' in kept)) for (const id of ['rollL', 'rollR']) if (kept[id] === 'KeyQ' || kept[id] === 'KeyE') delete kept[id];
@@ -37,12 +37,12 @@ export function keyName(code) {
 }
 // the pad's buttons, and whether a pad was the last thing touched: while it was, the same words name those instead
 export const input = { pad: false, ps: false, touch: false };
-const PAD = { forward: 'L stick ↑', back: 'L stick ↓', left: 'L stick ←', right: 'L stick →', push: 'A', grab: 'LB', tuck: 'X', setdown: 'Y', lineL: 'hold RB, R stick ←', lineR: 'hold RB', freeze: 'B',
+const PAD = { forward: 'L stick ↑', back: 'L stick ↓', left: 'L stick ←', right: 'L stick →', push: 'A', grab: 'LB', tuck: 'X', setdown: 'Y', lineL: 'hold RB, R stick ←', lineR: 'hold RB', line2: 'R3', freeze: 'B',
   swap: 'L3', stow: 'hold L3', throw: 'hold LT', follow: 'D-pad ↑', hold: 'D-pad ↓', spread: 'D-pad ←', gate: 'D-pad →', lock: 'R3', help: 'Back', fire: 'RT', blade: 'LT', look: 'R stick', pause: 'Start', toons: 'RB' };
 const PS = { A: 'Cross', B: 'Circle', X: 'Square', Y: 'Triangle', LB: 'L1', RB: 'R1', LT: 'L2', RT: 'R2', Back: 'Share', Start: 'Options' };
 export const padName = id => !PAD[id] ? '' : input.ps ? PAD[id].replace(/\b(LB|RB|LT|RT|Back|Start|[ABXY])\b/, m => PS[m]) : PAD[id];
 // the buttons on a touch screen, by the names they carry. No roll, no map, no mute there: those have no name
-const TOUCH = { forward: 'Move stick ↑', back: 'Move stick ↓', left: 'Move stick ←', right: 'Move stick →', push: 'Push', grab: 'Grab', tuck: 'Tuck', setdown: 'Set down', freeze: 'Frz legs', lineL: 'Line L', lineR: 'Line R',
+const TOUCH = { forward: 'Move stick ↑', back: 'Move stick ↓', left: 'Move stick ←', right: 'Move stick →', push: 'Push', grab: 'Grab', tuck: 'Tuck', setdown: 'Set down', freeze: 'Frz legs', lineL: 'Rope L', lineR: 'Rope R',
   swap: 'Gun', stow: 'Hands', throw: 'hold Blade', follow: 'Orders: Follow me', hold: 'Orders: Hold that star', spread: 'Orders: Spread out', gate: 'Orders: Rush the gate', lock: 'Orders: Lock on me', help: 'II, then Help', fire: 'Fire', blade: 'Blade', look: 'Drag', pause: 'II', toons: 'Tap a toon' };
 export const touchName = id => TOUCH[id];
 export const kbd = id => `<kbd>${input.pad && PAD[id] ? padName(id) : input.touch && TOUCH[id] ? TOUCH[id] : keyName(KEY[id])}</kbd>`;

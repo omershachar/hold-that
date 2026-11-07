@@ -6,22 +6,31 @@ Server-authoritative rooms over one WebSocket (`/ws`), JSON messages. The protoc
  client ──cmd{q, aim, move, buttons, edges}──► room: step(world) at 60 Hz, sanitizeCommand() on every command
         ◄──snap{tick, soldiers[15 numbers each], seats, gates, orders, blades, arena, lines?, events}── 20 Hz, permessage-deflate
  client: a mirror world (same config and seed, so the same stars and soldier ids), each soldier
-         dead-reckoned from its last snapshot; corrections ease in. A push and your own line are predicted locally.
+         dead-reckoned from its last snapshot; corrections ease in. A push and your own ropes are predicted locally.
 ```
 
 ## What exists
 
 - **Modes.** Versus (two human-commanded armies, a mirrored star field, the gate rule for both sides), co-op (up to eight players leading toons of one army against a drill's AI), and the arena modes: Duel (one seat a side), Team Deathmatch, Capture the Flag and Dead Orbit (survivors against the Drift; newcomers join the survivors, Switch side joins the Drift). Arena teams grow to fit the room; bots fill the rest.
 - **What is replicated.** Every soldier as 15 numbers (position, velocity, orientation, flags, spin, the body it carries), the thrown blades, and the arena's state (score, flags, wave, respawn and thaw timers). The Drift is a fixed pool of 48 soldiers that waves wake and shattering puts back to sleep, so a mirror built from the config has the same soldier ids as the server. Clients turn tumbling frozen suits between snapshots at the spin they were sent with.
-- **Lobby.** Create a room (public, listed) or join by its four-letter code. The host starts the battle. Players can join a battle in progress and take a free toon.
+- **Lobby.** Create a room (public, listed), join by its four-letter code, or watch (below). The host starts the battle. Players can join a battle in progress and take a free toon.
 - **Drops.** A dropped player's soldier goes back to the AI. The same browser tab (its seat token is per tab) gets the seat back on reconnect.
 - **Safety.** Every command is sanitized before it touches the world; messages are size-limited and rate-limited per connection; the server caps rooms and clients; `ALLOWED_ORIGINS` can restrict which pages may connect; log lines meant for one side or one player only go to them.
 
-## Lines and the whip (protocol 7: a room can have no lines)
+## Watching
 
-- **On the wire.** `snap.lines` is `[soldierId, x, y, z, bodyId]` per soldier on a line, the anchor and the body it is on or -1, and is left out when nobody is, so a quiet snapshot costs nothing. Bit 23 of a soldier's flags is the whip (21 and 22 are the coil), and the mirror counts its window down from the snapshot that raised it. A pilot's row carries the lines left. A change of `c.line` goes at once, and a menu opened with a line out sends a let-go, since no other commands go behind a menu.
-- **Your own press** draws the line from `pickAnchor` on the mirror (`pressLine`), and a let-go takes it down (`letGoLine`). Each stands for `LINE_ANSWER` (0.5 s) against snapshots from before the server heard it; a refused press comes down then. The motion is the server's and arrives with the snapshot.
-- **A swing** between snapshots is dead-reckoned round the anchor, the radius closing and the angle turned as angular momentum has it. At 27 m/s on an 11 m radius that is 0.004 m off against 0.014 m flying straight, and 0.007 m against 0.187 m when snapshots come 150 ms apart (`test/net.test.mjs`).
+`watch {code}` puts a connection in a room with no seat and no pilot, in its lobby or in its battle; `?watch=CODE` in the address does it from the page, and the lobby has a Watch button by each room and by the code field. A public room can be watched by anyone who sees it in the list, a private one by anyone with its code. The host has no say.
+
+- **What a watcher gets.** The same room updates and snapshots as a player. Of the events: everything but `deny`, `order` and any log line meant for one side or one pilot. `start` comes with `watch: true`, `pilot: null`, `side: null`; `end` with `outcome: null`, `stats: null`. The snapshot itself is the same as a player's, both armies' orders included, so a watcher sitting next to a player can tell them things.
+- **What a watcher can do.** `hello`, `list`, `ping`, `leave`, `create`, `join`, `watch`. Everything else is dropped before a handler sees it, including from a connection that had a seat in this room before it turned watcher. `join` from there is a plain join, and takes back a seat that connection's token holds. The per-connection rate limit applies as to anyone, and the server's client cap counts them.
+- **What a watcher counts for.** Nothing: not as a player, not for host handover, not for a room being lived in. Sixteen to a room (`ROOM_WATCH_LIMIT`); the next one gets an error and stays where they were. A battle with only watchers left stops its clock and sends nothing, as an empty one does, and a minute on it dies; the `room` update tells them nobody is connected at once, and a player coming back in that minute starts it again. A lobby with no players goes at once. Either way `gone {msg}` goes to the watchers, and the page lands on the Multiplayer screen with the message.
+- **On the page.** `me()` is nothing and `myPilot` is -1. Keys, clicks, a pad and touches only move the camera: next soldier (←/→ or A/D, a click, a tap, the shoulders), people first; a drag orbits; V or the button frees it; Tab is the players and score. It follows a soldier's heading, not its tumble, holds its own up so the picture does not roll, and moves on when theirs goes dormant or has been out for 4 s. The menu is just Leave.
+
+## Ropes and the whip (protocol 8: two ropes a soldier, a blade on a rope; 7: a room can have no ropes)
+
+- **On the wire.** `snap.lines` has one row a rope, `[soldierId, x, y, z, bodyId, side]`: the anchor, the body it is on or -1, and the hand (-1 left, 1 right), so a soldier with two has two rows. It is left out when nobody has one, so a quiet snapshot costs nothing. A blade in state `rope` is one more state in `snap.blades`, moving as the rope moves it; `ropecut` and `snag` are events. Bit 23 of a soldier's flags is the whip (21 and 22 are the coil), and the mirror counts its window down from the snapshot that raised it. A pilot's row carries the lines left. `c.line` is -1, 1, 2 for both, or 0. A change of it goes at once, and a menu opened with a rope out sends a let-go, since no other commands go behind a menu.
+- **Your own press** draws that hand's rope from `pickAnchor` on the mirror (`pressLine`), and a let-go takes that hand's down (`letGoLine`). Each stands for `LINE_ANSWER` (0.5 s) against snapshots from before the server heard it, hand by hand, so the other hand's rope comes and goes as the server says; a refused press comes down then. The motion is the server's and arrives with the snapshot.
+- **A swing** on one rope between snapshots is dead-reckoned round the anchor, the radius closing and the angle turned as angular momentum has it. On two ropes there is no one point to go round, and it flies straight until the next snapshot. At 27 m/s on an 11 m radius that is 0.004 m off against 0.014 m flying straight, and 0.007 m against 0.187 m when snapshots come 150 ms apart (`test/net.test.mjs`).
 - **A kick out of a fold.** The fold crosses as one bit, and `pushExit` wants how hard you landed and how far through you are. The mirror works those out when the bit rises: the arrival from its own last velocity and the contact normal, the moment from how far the last interval's flight took it. A pilot's row has the normal, so this is for pilots only; other soldiers' folds stay a plain `true`. Against the sim, over landings from 6 to 23 m/s, the preview and the predicted kick are 0.19 m/s off on average and 1.45 m/s at worst, in the last ticks of a fold, where the slide falls fastest. With no note of the landing it was 1.96 m/s on average.
 
 ## Hands and swings
@@ -30,7 +39,7 @@ Bit 24 of a soldier's flags is a weapon on its clip: the mirror sets `stowed` an
 
 ## Known limits (tracked as issues)
 
-- No full client-side prediction and reconciliation for your own body yet: only the push and the drawing of your own line are predicted. Fine on a LAN or a VPN, noticeable at 150 ms+.
+- No full client-side prediction and reconciliation for your own body yet: only the push and the drawing of your own ropes are predicted. Fine on a LAN or a VPN, noticeable at 150 ms+.
 - No lag compensation for the flash gun or the blade: you hit where the target is on the server, not where you saw it. A thrown blade is dead-reckoned between snapshots like a body.
 - JSON snapshots: about 6 KB each before compression. A binary, quantized codec would cut that by about 5x.
 - One process; rooms are not shared across servers.

@@ -97,6 +97,13 @@ export const Audio = (() => {
   // letting go: the cable falling slack
   function lineOff(vol = 1, pan = 0) { if (!ok() || vol < 0.02) return; const t = ctx.currentTime, p = out(pan, 0.3);
     const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(1500, t); o.frequency.exponentialRampToValueAtTime(420, t + 0.06); const g = ctx.createGain(); env(g, t, 0.002, 0.08 * vol, 0.07); o.connect(g); g.connect(p); o.start(t); o.stop(t + 0.12); }
+  // a rope cut: a snap, and the cable twanging away
+  function ropeCut(vol = 1, pan = 0) { if (!ok() || vol < 0.02) return; const t = ctx.currentTime, p = out(pan, 0.5);
+    burst(t, 0.025, 'highpass', 4000, 0.22 * vol, p);
+    const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.setValueAtTime(1900, t); o.frequency.exponentialRampToValueAtTime(240, t + 0.22); const g = ctx.createGain(); env(g, t, 0.002, 0.12 * vol, 0.24); o.connect(g); g.connect(p); o.start(t); o.stop(t + 0.3); }
+  // a blade catching on a rope: one small tick of ice on cable
+  function snag(vol = 1, pan = 0) { if (!ok() || vol < 0.02) return; const t = ctx.currentTime, p = out(pan, 0.3);
+    const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(3100, t); o.frequency.exponentialRampToValueAtTime(1900, t + 0.04); const g = ctx.createGain(); env(g, t, 0.001, 0.07 * vol, 0.06); o.connect(g); g.connect(p); o.start(t); o.stop(t + 0.09); }
   // the whip: a crack, and a rising whine anyone near can place
   function whip(vol = 1, pan = 0) { if (!ok() || vol < 0.02) return; const t = ctx.currentTime, p = out(pan, 0.7);
     burst(t, 0.03, 'highpass', 2500, 0.35 * vol, p);
@@ -134,6 +141,6 @@ export const Audio = (() => {
       render(seconds, plan, opts) { return renderScore(seconds, plan, opts); },
       get mode() { return mode; }, get tension() { return tension; }, get voices() { return score ? score.voices : 0; }, get skipped() { return score ? score.skipped : 0; }, get log() { return score ? score.log : []; } };
   })();
-  return { init, zap, freeze, thud, bump, crawlTick, click, chime, radio, fanfare, whoosh, slash, clink, shatter, growl, horn, lineFire, lineOff, whip, whipLand, slam, handCatch, toggleMute, applyVolumes, pageShown, Music, sfxLevel: () => levelOf(sfxBus), get muted() { return muted; }, get ready() { return !!ctx; }, get state() { return ctx ? ctx.state : null; } };
+  return { init, zap, freeze, thud, bump, crawlTick, click, chime, radio, fanfare, whoosh, slash, clink, shatter, growl, horn, lineFire, lineOff, ropeCut, snag, whip, whipLand, slam, handCatch, toggleMute, applyVolumes, pageShown, Music, sfxLevel: () => levelOf(sfxBus), get muted() { return muted; }, get ready() { return !!ctx; }, get state() { return ctx ? ctx.state : null; } };
 })();
 export const Music = Audio.Music;

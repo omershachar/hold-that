@@ -3,8 +3,8 @@
 //
 // Both trade momentum: a cut shoves the body it lands on and shoves the cutter back just as hard; a thrown
 // blade carries 2 kg at 26 m/s away from you, so you drift back the other way.
-import { R, V3, BLADE, WHIP } from './constants.js';
-import { setStrike } from './line.js';
+import { R, V3, BLADE, WHIP, LINE } from './constants.js';
+import { setStrike, cutRopes, ropeNear, ropeOn, _share } from './line.js';
 import { afterLosing, carries } from './weapons.js';
 import { W, emit, rand } from './ctx.js';
 import { rayEnv, raySphere, nearestSurface, applyImpulse, anchored } from './physics.js';
@@ -32,8 +32,8 @@ export function slash(s, aim) {
   const whip = !!s.whip && s.blade && !s.zombie && !s.carry;
   if (!whip && (s.full || s.fr.arms || s.slashCd > 0 || s.carry || (!s.zombie && !s.blade))) return null;
   s.slashCd = s.zombie ? s.clawCd : BLADE.cd; s.whip = null;
-  const o = cutTarget(s, aim, whip);
-  emit('slash', { id: s.id, hit: o ? o.id : -1, claw: !!s.zombie, whip, aim: [aim.x, aim.y, aim.z] });
+  const ropes = s.zombie ? 0 : cutRopes(s, aim, whip ? WHIP.reach + R : BLADE.reach + R), o = cutTarget(s, aim, whip);
+  emit('slash', { id: s.id, hit: o ? o.id : -1, ropes, claw: !!s.zombie, whip, aim: [aim.x, aim.y, aim.z] });
   if (!o) return { hit: null };
   // the edge lands where the swing passes closest to the body's centre, pulled onto the body
   eyeOf(s, _e); const t = Math.max(0, _p.subVectors(o.pos, _e).dot(aim)); _p.copy(_e).addScaledVector(aim, t);
@@ -93,10 +93,33 @@ function lootBodies() {
     emit('pickup', { id: o.id, from: d.id, at: d.pos.toArray() });
   }
 }
+// a stray blade that a rope touches catches on it, and rides at that point on the rope: wherever the rope swings it, it goes. It is on the rope from then on: how far off it was is no speed
+function snag(b) {
+  for (const o of W.soldiers) for (const l of [o.line, o.line2]) { if (!l || (o.id === b.owner && W.time - b.t < 0.5)) continue;
+    if (ropeNear(b.pos, o, l) > LINE.snag) continue;
+    b.state = 'rope'; b.on = o; b.side = l.side; b.u = _share.u; b.owner = o.id; b.t = W.time; _p.subVectors(o.pos, l.body ? l.body.pos : l.at).multiplyScalar(b.u).add(l.body ? l.body.pos : l.at); b.pos.copy(_p); b.vel.set(0, 0, 0); const ps = pilotStats(o); if (ps) ps.snags++;
+    emit('snag', { b: b.id, id: o.id, at: b.pos.toArray() }); return true; }
+  return false;
+}
+// a blade on a rope is swung by it. What it meets at the right speed and angle it cuts: the speed that counts is the closing speed, straight at them. Off the rope it flies on, or just drifts if it was hardly moving
+function onRope(b, i, dt) {
+  const o = b.on, l = ropeOn(o, b.side); if (!l) { b.on = null; b.t = W.time; if (b.vel.length() >= LINE.flail) { b.state = 'fly'; b.dir.copy(b.vel).normalize(); } else b.state = 'loose'; return; }
+  const at = l.body ? l.body.pos : l.at; _p.subVectors(o.pos, at).multiplyScalar(b.u).add(at); b.vel.subVectors(_p, b.pos).divideScalar(dt); b.pos.copy(_p); let sp = b.vel.length(); if (sp > LINE.top) { b.vel.multiplyScalar(LINE.top / sp); sp = LINE.top; } if (sp > 1e-3) b.dir.copy(b.vel).divideScalar(sp); // (what the rope hangs from may have jumped: that is no speed either)
+  for (const t of W.soldiers) {
+    if (t === o || t.dormant || t === l.body) continue; _d.subVectors(t.pos, b.pos); const d = _d.length(); if (d > R || d < 1e-6) continue;
+    _d.divideScalar(d); _J.subVectors(b.vel, t.vel); if (_J.dot(_d) < LINE.flail || t.full) continue;
+    const part = zoneOf(t, b.pos), froze = freezePart(t, part, o), ps = pilotStats(o); if (ps) { ps.bladeHits++; if (froze) ps.parts[part]++; }
+    _J.multiplyScalar(BLADE.mass); applyImpulse(t, _J, _r.subVectors(b.pos, t.pos)); emit('bladehit', { b: b.id, id: t.id, by: o.id, part, froze, at: b.pos.toArray() });
+    b.on = null; b.vel.multiplyScalar(-0.08).add(t.vel); b.state = 'loose'; b.t = W.time; return;
+  }
+  if (pickUp(b)) W.blades.splice(i, 1);
+}
 export function bladesStep(dt) {
   lootBodies();
   for (let i = W.blades.length - 1; i >= 0; i--) {
     const b = W.blades[i];
+    if (b.state === 'rope') { onRope(b, i, dt); continue; }
+    if (snag(b)) continue;
     if (b.state === 'loose') { b.pos.addScaledVector(b.vel, dt); if (nearestSurface(b.pos, _n, 0).d < 0.25) { b.state = 'stuck'; b.vel.set(0, 0, 0); b.dir.copy(_n).negate(); } }
     if (b.state !== 'fly') { if (pickUp(b)) W.blades.splice(i, 1); continue; }
     const sp = b.vel.length(); if (sp < 1e-3) { b.state = 'stuck'; continue; }

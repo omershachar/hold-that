@@ -180,10 +180,13 @@ function kickBody(s, sp, c) {
 
 /* a bot running someone down with a blade takes a line off whichever shoulder has the best of it, the way a pilot does: the same budget, the same reel, the same tell. It lets go when the
    flight points at them, and cuts as they come in reach. Only in an arena: an army in a drill holds its stars and its formation, and a line there would only throw that away */
-const BOT_LINE = { offLine: 0.94, far: 28, near: 9, least: 8, onLine: 0.93, most: 1.1, every: 2.5 };
+const BOT_LINE = { cutIn: 0.35, offLine: 0.94, far: 28, near: 9, least: 8, onLine: 0.93, most: 1.1, every: 2.5 };
 function botLine(s) {
   const t = s.ai.target, cmd = s.ai.cmd; if (cmd.line && !s.line) cmd.line = 0; // it has gone, or never caught: the key comes up
-  if (!W.arena || s.zombie) return;
+  if (s.zombie) return;
+  // a rope on you: a blade cuts it, a moment after it bites
+  const by = s.hookedBy; if (by && s.blade && !s.fr.arms && !s.carry) { if (s.ai.cutAt == null) s.ai.cutAt = W.time + BOT_LINE.cutIn + rand(BOT_LINE.cutIn); else if (W.time >= s.ai.cutAt) { s.ai.cutAt = null; _k.subVectors(by.pos, s.pos).normalize(); setAim(cmd, _k); cmd.slash = true; return; } } else s.ai.cutAt = null;
+  if (!W.arena) return;
   if (s.whip && t && isActive(t)) { _k.subVectors(t.pos, s.pos); if (_k.length() < WHIP.reach + R) { _k.normalize(); setAim(cmd, _k); cmd.slash = true; } return; }
   const l = s.line;
   if (l) { const sp = s.vel.length(), far = t && isActive(t); s.ai.lineFor -= STEP; if (!far || s.ai.lineFor <= 0 || (l.t > WHIP.after && sp > WHIP.min && _k.subVectors(t.pos, s.pos).normalize().dot(s.vel) > BOT_LINE.onLine * sp)) cmd.line = 0; return; }

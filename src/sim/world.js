@@ -15,7 +15,7 @@ import { physicsStep, nearestSurface, isKick, push, letGo, pushOffBody, kickThro
 import { isActive, freezePart, thawLegs, castShot, eyeOf } from './combat.js';
 import { faceBody, soldierThink, commanderStep, initOrders, giveOrder, updateMopUp, coverPointForStar, botCommand, handBack, ORDER_NAMES } from './ai.js';
 import { slash, throwBlade, bladesStep } from './blade.js';
-import { fireLine, releaseLine, linesStep } from './line.js';
+import { fireLine, releaseLine, ropeOn, linesStep } from './line.js';
 import { setupArena, arenaStep, arenaCheckWin, wakeForPilot, throwFlag } from './modes.js';
 
 const _v = V3(), _v2 = V3(), _v3 = V3(), _f = V3(), _r = V3(), _u = V3(), _n = V3(), _q = new THREE.Quaternion();
@@ -37,7 +37,7 @@ export const emptyCommand = () => ({
   throw: false,         // edge: throw the blade where you look (carrying a flag: throw the flag)
   swap: false,          // edge: put the next weapon you carry in your hand
   stow: false,          // edge: put the weapon away, both hands free; again, take it back out
-  line: 0,              // the line off a shoulder, while held: -1 left, 1 right, 0 none
+  line: 0,              // the ropes, while held: -1 left hand, 1 right hand, 2 both, 0 none
 });
 const EDGES = ['push', 'freezeLegs', 'takeover', 'order', 'slash', 'throw', 'swap', 'stow'];
 
@@ -57,7 +57,7 @@ export function sanitizeCommand(raw) {
   if (Array.isArray(raw.move)) { const x = Math.max(-1, Math.min(1, num(raw.move[0]))), y = Math.max(-1, Math.min(1, num(raw.move[1]))); c.move = [x, y]; }
   c.grab = !!raw.grab; c.fire = !!raw.fire; c.tuck = !!raw.tuck; c.autoCatch = raw.autoCatch !== false; c.trim = raw.trim !== false; c.charge = Math.max(0, Math.min(1, num(raw.charge)));
   if (raw.push && typeof raw.push === 'object') c.push = { dir: unitVec(raw.push.dir, c.aim), power: Math.max(0, Math.min(1, num(raw.push.power))), kick: !!raw.push.kick };
-  c.freezeLegs = !!raw.freezeLegs; c.takeover = !!raw.takeover; c.slash = !!raw.slash; c.throw = !!raw.throw; c.swap = !!raw.swap; c.stow = !!raw.stow; c.line = raw.line === 1 ? 1 : raw.line === -1 ? -1 : 0;
+  c.freezeLegs = !!raw.freezeLegs; c.takeover = !!raw.takeover; c.slash = !!raw.slash; c.throw = !!raw.throw; c.swap = !!raw.swap; c.stow = !!raw.stow; c.line = raw.line === 1 || raw.line === -1 || raw.line === 2 ? raw.line : 0;
   const o = raw.order;
   if (o && typeof o === 'object' && typeof o.kind === 'string' && Object.hasOwn(ORDER_NAMES, o.kind) && (o.which === 'all' || (Number.isInteger(o.which) && o.which >= 0 && o.which < 5)))
     c.order = { which: o.which, kind: o.kind, star: Number.isInteger(o.star) ? o.star : -1 };
@@ -72,7 +72,7 @@ export function makeSoldier(w, army, toon, idx) {
     blade: true, slashCd: 0, clawCd: 1, zombie: false, brute: false, armor: 0, dormant: false, carry: null,
     shieldT: -99, respawnAt: null, shatterAt: null, reviveT: 0,
     fr: { head: false, torso: false, arms: false, legs: false }, full: false, disabled: false, outT: null, hitT: -99,
-    stowed: false, handWas: null, line: null, whip: null, lines: LINE.budget, trim: TRIM.budget, trimming: false, orb: false, hand: null, I: SPIN.normal, tq: new THREE.Quaternion(), absorb: null, swing: null, block: null, holdS: null, staggerT: -99, kickBuf: null, unlinkT: -99, gripT: -99, swingT: -99, tucked: false, grab: false, wantGrab: false, autoCatch: false, crawl: null, contact: null, contactT: 0, pushCd: 0, driftT: 0, fireCd: 0,
+    stowed: false, handWas: null, line: null, line2: null, hookedBy: null, whip: null, lines: LINE.budget, trim: TRIM.budget, trimming: false, orb: false, hand: null, I: SPIN.normal, tq: new THREE.Quaternion(), absorb: null, swing: null, block: null, holdS: null, staggerT: -99, kickBuf: null, unlinkT: -99, gripT: -99, swingT: -99, tucked: false, grab: false, wantGrab: false, autoCatch: false, crawl: null, contact: null, contactT: 0, pushCd: 0, driftT: 0, fireCd: 0,
     wasGrab: false, wasLine: 0, crawlHeld: null, // what the last command held: an edge is a change from it
     lastSeen: -99, kills: 0, shots: 0, pushes: 0,
     // a bot's brain writes cmd, the same command a pilot sends, and has its own dice, so a person in the next seat changes nobody's luck
@@ -94,7 +94,7 @@ export function placeAtGateWall(s, z, i, spreadScale = 1) {
   s.pos.set((col - 3.5) * 2.8 * spreadScale, ys[row] * spreadScale, z - Math.sign(z) * (R + 0.05));
   s.vel.set(0, 0, 0); s.grab = true;
 }
-export const newStats = () => ({ slams: 0, lines: 0, whips: 0, whipCuts: 0, trimmed: 0, kicks: 0, swings: 0, draws: 0, pickups: 0, shots: 0, hits: 0, parts: { head: 0, torso: 0, arms: 0, legs: 0 }, kills: 0, absorbed: 0, orders: 0, pushes: 0, selfFreeze: false, friendly: 0, takeovers: 0, maxPush: 0,
+export const newStats = () => ({ snags: 0, ropeCuts: 0, slams: 0, lines: 0, whips: 0, whipCuts: 0, trimmed: 0, kicks: 0, swings: 0, draws: 0, pickups: 0, shots: 0, hits: 0, parts: { head: 0, torso: 0, arms: 0, legs: 0 }, kills: 0, absorbed: 0, orders: 0, pushes: 0, selfFreeze: false, friendly: 0, takeovers: 0, maxPush: 0,
   cuts: 0, throws: 0, bladeHits: 0, carried: 0, captures: 0, returns: 0, revives: 0, drifters: 0 });
 
 // the army a side's humans command (the first human-commanded army on that side)
@@ -197,7 +197,7 @@ function attach(p, s) {
 export function setCommand(w, pilotId, cmd) {
   const p = w.pilots[pilotId]; if (!p) return;
   const c = sanitizeCommand(cmd);
-  if (!p.consumed) { for (const k of EDGES) if (!c[k] && p.cmd[k]) c[k] = p.cmd[k]; c.fire = c.fire || p.cmd.fire; c.line = c.line || p.cmd.line; }
+  if (!p.consumed) { for (const k of EDGES) if (!c[k] && p.cmd[k]) c[k] = p.cmd[k]; c.fire = c.fire || p.cmd.fire; if (p.cmd.line && p.cmd.line !== c.line) c.line = c.line ? 2 : p.cmd.line; }
   p.cmd = c; p.consumed = false;
 }
 
@@ -254,8 +254,11 @@ function applyCommand(s, c, dt, p) {
   if (s.block && s.block.lead !== s && c.grab && !s.wasGrab) leaveBlock(s); // a member lets go on a fresh press
   s.wasGrab = !!c.grab;
   // the line follows the key: a press of either fires it, a change of shoulder swaps it, letting go flies off along the tangent
-  if (c.line !== s.wasLine) { if (c.line) { if (s.line && s.lines > 0) releaseLine(s); if (!s.line && !fireLine(s, c.line)) deny(p, !W.lines ? 'No lines in this battle' : s.lines <= 0 ? 'No lines left: touch something' : 'Nothing there for a line'); } else if (s.line) releaseLine(s, true); s.wasLine = c.line; }
-  if (s.line && !c.line) releaseLine(s); // no key, no line: however the seat came to have one
+  // each hand's rope follows its key: a press fires it where you look, letting go flies off along the tangent, and with no key down there is no rope, however the seat came to have one
+  for (const side of [-1, 1]) { const want = c.line === side || c.line === 2, was = s.wasLine === side || s.wasLine === 2, l = ropeOn(s, side);
+    if (want && !was && !l) { if (!fireLine(s, side)) deny(p, !W.lines ? 'No ropes in this battle' : s.lines <= 0 ? 'No ropes left: touch something' : 'Nothing there for a rope'); }
+    else if (!want && l) releaseLine(s, was, l); }
+  s.wasLine = c.line;
   if (c.freezeLegs) { c.freezeLegs = false; if (!s.fr.legs) { freezePart(s, 'legs', s); if (p) { p.stats.selfFreeze = true; log('You froze your own legs. A shield now, and a steady gun.', 'ours', p.side, p.id); } } }
   if (c.push) {
     const pw = c.push; c.push = null; s.charge = 0;

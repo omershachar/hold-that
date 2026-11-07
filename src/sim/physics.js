@@ -254,12 +254,12 @@ function slam(s, n, speed) {
   emit('slam', { id: s.id, speed });
 }
 /* a body held at most r from a point by something that only pulls: an arm, or a line. It pulls along itself and nothing else, so the angular momentum about the point stays what it was, exactly: shortening r speeds
-   you up as 1/r, the radial correction is put back into the tangent, and whatever was going outwards is gone. reel: the speed the far end is being wound in */
+   you up as 1/r, the radial correction is put back into the tangent, and whatever was going outwards is gone. reel: the speed the far end is being wound in. held: another tether holds you too, so there is no one point for the momentum to be about */
 const TETHER_MOST = 1.1;
-export function tether(s, at, r, reel) {
+export function tether(s, at, r, reel, held = false) {
   _a.subVectors(s.pos, at); const len = _a.length(); if (len < 1e-6) return; _a.divideScalar(len);
   if (len > r) {
-    const vr = s.vel.dot(_a); _t.copy(s.vel).addScaledVector(_a, -vr); let k = Math.min(TETHER_MOST, len / r); if (_t.length() * k > LINE.top * 1.1) k = 1; // (only ever a tick's worth: an anchor that jumped, or a body knocked off the end, is no reason to gain speed)
+    const vr = s.vel.dot(_a); _t.copy(s.vel).addScaledVector(_a, -vr); let k = held ? 1 : Math.min(TETHER_MOST, len / r); if (_t.length() * k > LINE.top * 1.1) k = 1; // (only ever a tick's worth: an anchor that jumped, or a body knocked off the end, is no reason to gain speed)
     s.pos.copy(at).addScaledVector(_a, r);
     s.vel.copy(_t).multiplyScalar(k).addScaledVector(_a, Math.min(vr, -reel));
   }

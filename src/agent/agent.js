@@ -106,6 +106,8 @@ export function observe(w, pilotId, view, { maxSoldiers = 24 } = {}) {
     blade: s.zombie ? 'claws (your trigger cuts)' : s.carry ? 'both hands on the flag: throw_blade throws the flag' : s.blade ? `${s.hand === 'blade' ? 'in hand' : 'on your back'}: slash cuts within 2.5 m, throw_blade throws it (once)` : w.arms === 'guns' ? 'none in this battle' : 'none: touch a loose blade or a frozen body that has one to take it',
     carrying_body: s.hold ? label(s.hold) : null,
     line: s.line ? { side: s.line.side < 0 ? 'left' : 'right', on: s.line.body ? label(s.line.body) : 'a surface', radius: round(s.pos.distanceTo(s.line.body ? s.line.body.pos : s.line.at)), reel: round(s.line.u) } : null,
+    second_line: s.line2 ? { side: s.line2.side < 0 ? 'left' : 'right', on: s.line2.body ? label(s.line2.body) : 'a surface' } : null,
+    line_on_you: s.hookedBy ? label(s.hookedBy) : null,
     lines_left: s.lines,
     line_would_catch: canLine(s) ? anchorText(s, view, eye) : null,
     whip: s.whip ? `${round(s.whip.until - w.time)} s: your next cut cannot be absorbed or stopped. Fixed line, no jets` : null,
@@ -166,14 +168,16 @@ export function narrate(w, pilotId, events) {
       case 'shot': if (w.soldiers[e.id] === me) lines.push(e.hit < 0 ? 'Your shot missed' : `Your shot hit ${who(e.hit)} in the ${e.part}${e.absorbed ? ': absorbed (already frozen)' : e.full ? ': suit frozen' : ''}`); break;
       case 'deny': if (e.pilot === pilotId) lines.push(e.why); break;
       case 'push': if (w.soldiers[e.id] === me) lines.push(`You pushed off${e.off != null ? ' ' + who(e.off) : ''} at ${round(e.speed)} m/s`); break;
-      case 'line': if (w.soldiers[e.id] === me) lines.push(`Your line caught ${e.body >= 0 ? who(e.body) : 'a surface'}`); else if (e.body >= 0 && w.soldiers[e.body] === me) lines.push(`${who(e.id)} has a line on you`); break;
-      case 'whip': lines.push(w.soldiers[e.id] === me ? `Whip! ${round(e.speed)} m/s: your next cut cannot be stopped` : `${who(e.id)} comes off a line at ${round(e.speed)} m/s, blade first`); break;
+      case 'line': if (w.soldiers[e.id] === me) lines.push(`Your rope caught ${e.body >= 0 ? who(e.body) : 'a surface'}`); else if (e.body >= 0 && w.soldiers[e.body] === me) lines.push(`${who(e.id)} has a rope on you`); break;
+      case 'whip': lines.push(w.soldiers[e.id] === me ? `Whip! ${round(e.speed)} m/s: your next cut cannot be stopped` : `${who(e.id)} comes off a rope at ${round(e.speed)} m/s, blade first`); break;
+      case 'snag': if (w.soldiers[e.id] === me) lines.push('A blade caught on your rope: swing it into someone'); break;
+      case 'ropecut': if (w.soldiers[e.by] === me) lines.push(w.soldiers[e.id] === me ? 'You cut your own rope' : `You cut ${who(e.id)}'s rope`); else if (w.soldiers[e.id] === me) lines.push(`${who(e.by)} cut your rope`); break;
       case 'slam': if (w.soldiers[e.id] === me) lines.push(`You held on too long and slammed into it at ${round(e.speed)} m/s`); break;
       case 'swing': if (w.soldiers[e.id] === me) lines.push(`Your hand caught at ${round(e.speed)} m/s: you are going round it, let go to fly off`); break;
       case 'bump': if (w.soldiers[e.id] === me) lines.push(e.caught ? `You caught the surface (arriving at ${round(e.speed)} m/s into it)` : `You hit a surface (${round(e.speed)} m/s into it) and bounced off`); break;
       case 'takeover': if (e.pilot === pilotId) lines.push(`You are now ${label(w.soldiers[e.to])}`); break;
       case 'cut': if (w.soldiers[e.by] === me) lines.push(`Your ${e.claw ? 'claws' : 'blade'} cut ${who(e.id)} in the ${e.part}${e.froze ? '' : ': absorbed'}`); else if (w.soldiers[e.id] === me) lines.push(`${who(e.by)} cut you: ${e.part}${e.froze ? ' frozen' : ' (absorbed)'}`); break;
-      case 'slash': if (w.soldiers[e.id] === me && e.hit < 0) lines.push('Your cut met nothing: nobody within 2.5 m in front of you'); break;
+      case 'slash': if (w.soldiers[e.id] === me && e.hit < 0 && !e.ropes) lines.push(`Your cut met nothing: nobody within ${e.whip ? 4 : 2.5} m in front of you`); break;
       case 'throw': if (w.soldiers[e.id] === me) lines.push('You threw your blade. Anyone with no blade can pick it up by touching it, you included.'); break;
       case 'bladehit': if (w.soldiers[e.by] === me) lines.push(`Your thrown blade hit ${who(e.id)} in the ${e.part}${e.froze ? '' : ': absorbed'}`); else if (w.soldiers[e.id] === me) lines.push(`A thrown blade hit you: ${e.part}`); break;
       case 'respawn': if (w.soldiers[e.id] === me) lines.push('You thawed back in at your gate'); break;

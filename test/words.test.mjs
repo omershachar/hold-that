@@ -46,10 +46,10 @@ test('a pad wins over the phone it is plugged into', () => {
   input.pad = false; input.ps = false; assert.equal(kbd('push'), '<kbd>Push</kbd>');
 });
 
-test('the line has its names, and the roll has none on a pad or a phone', () => {
-  input.touch = true; assert.equal(kbd('lineL'), '<kbd>Line L</kbd>'); assert.equal(kbd('lineR'), '<kbd>Line R</kbd>');
+test('the ropes have their names, and the roll has none on a pad or a phone', () => {
+  input.touch = true; assert.equal(kbd('lineL'), '<kbd>Rope L</kbd>'); assert.equal(kbd('lineR'), '<kbd>Rope R</kbd>');
   input.touch = false; assert.equal(kbd('lineL'), '<kbd>Q</kbd>'); assert.equal(kbd('lineR'), '<kbd>E</kbd>'); assert.equal(kbd('rollL'), '<kbd>[</kbd>');
-  input.pad = true; assert.match(kbd('lineR'), /RB/); assert.equal(padName('rollL'), '');
+  input.pad = true; assert.match(kbd('lineR'), /RB/); assert.equal(kbd('line2'), '<kbd>R3</kbd>'); assert.equal(padName('rollL'), '');
   input.ps = true; assert.match(kbd('lineR'), /R1/);
 });
 

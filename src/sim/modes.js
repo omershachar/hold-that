@@ -70,7 +70,7 @@ function sleep(s) {
 }
 function thaw(s) {
   s.fr.head = s.fr.torso = s.fr.arms = s.fr.legs = false; s.full = s.disabled = false; s.outT = null; s.respawnAt = null; s.shatterAt = null;
-  s.spin.set(0, 0, 0); s.tq.identity(); s.absorb = null; s.swing = null; s.kickBuf = null; s.line = null; s.whip = null; s.lines = LINE.budget; s.reviveT = 0; s.shieldT = W.time + 1.5; s.ai.goal = null; s.ai.target = null; s.ai.think = rand(0.3);
+  s.spin.set(0, 0, 0); s.tq.identity(); s.absorb = null; s.swing = null; s.kickBuf = null; s.line = null; s.line2 = null; s.hookedBy = null; s.whip = null; s.lines = LINE.budget; s.reviveT = 0; s.shieldT = W.time + 1.5; s.ai.goal = null; s.ai.target = null; s.ai.think = rand(0.3);
   if (s.heldBy) releaseBody(s.heldBy);
 }
 function wakeAtVent(s, brute = false) {

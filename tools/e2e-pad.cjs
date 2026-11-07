@@ -273,9 +273,9 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   await frames(page); const orderLabel = await B(() => document.querySelector('#orders button[data-order="lock"] kbd').textContent);
   check('pad: the orders panel names pad buttons', orderLabel === 'R3', orderLabel);
 
-  /* ---------- the line on RB: a tap is still the next toon, a hold fires, the stick picks the shoulder ---------- */
+  /* ---------- the rope on RB: a tap is still the next toon, a hold fires, the stick picks the hand, and R3 with it adds the other hand ---------- */
   // a wall in range off both shoulders, nobody else about. Held past the tap by the game's own polls: the wait is on its clock
-  const wall = async () => { await enter('tdm', { side: 0 }); await B(() => { const b = __battleroom, me = b.player; b.world.stars = []; b.world.cover = []; for (const s of b.world.soldiers) if (s !== me) { s.dormant = true; s.pos.set(40, 50, s.id * 3); if (s.ai) s.ai.think = 99; } me.shieldT = 1e9; me.contact = null; me.grab = false; me.pos.set(0, 0, -30); me.vel.set(0, 0, 0); me.lines = 2; b.P.bodyQ.identity(); b.P.pitch = 0; b.step(1); me.pos.set(0, 0, -30); me.vel.set(0, 0, 0); }); await frames(page); };
+  const wall = async (battle = 'tdm', opts = { side: 0 }) => { await enter(battle, opts); await B(() => { const b = __battleroom, me = b.player; b.world.stars = []; b.world.cover = []; for (const s of b.world.soldiers) if (s !== me) { s.dormant = true; s.pos.set(40, 50, s.id * 3); if (s.ai) s.ai.think = 99; } me.shieldT = 1e9; me.contact = null; me.grab = false; me.pos.set(0, 0, -30); me.vel.set(0, 0, 0); me.lines = 2; b.P.bodyQ.identity(); b.P.pitch = 0; b.step(1); me.pos.set(0, 0, -30); me.vel.set(0, 0, 0); }); await frames(page); };
   const pastTap = () => until(() => { const b = __battleroom; b.step(1); return !!b.player.line || b.pilot.stats.lines > 0; }, 6000);
   const lineOf = () => B(() => { const b = __battleroom, l = b.player.line; return { on: !!l, side: l && l.side, lines: b.pilot.stats.lines, q: b.P.bodyQ.toArray() }; });
   const lookSpeed = await B(() => { const v = __battleroom.SET.padLook; __battleroom.SET.padLook = 0.001; return v; }); // the stick still turns the view: on this slow page, by a lot, and the wall has to stay off the shoulder
@@ -293,6 +293,15 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   check('pad: the stick to the left when it fires: off the left shoulder', left.on && left.side === -1, left);
   await wall(); await down(BTN.RB); await pastTap(); const c2 = await lineOf(); await tap(BTN.START); await B(() => __battleroom.step(2)); const held2 = await lineOf(); await up(BTN.RB); await tap(BTN.START); await B(() => __battleroom.step(2)); const after2 = await lineOf();
   check('pad: Start with RB down lets go, and nothing latches on the way back', c2.on && !held2.on && !after2.on && after2.lines === c2.lines, { c2, held2, after2 });
+  const ropes = () => B(() => { const s = __battleroom.player; return { sides: [s.line, s.line2].filter(Boolean).map(l => l.side).sort((a, b) => a - b), at: [s.line, s.line2].filter(Boolean).map(l => l.at.toArray()), block: !!s.block, lockOrders: __battleroom.pilot.stats.orders }; });
+  await wall(); await down(BTN.RB); await pastTap(); const r1 = await ropes(); await B(() => __battleroom.look(160, 0)); await tap(BTN.R3); await B(() => __battleroom.step(1)); const r2 = await ropes();
+  check('pad: RB held, a turn, R3: both ropes, on different anchors, and R3 gave no lock order', r1.sides.join() === '1' && r2.sides.join() === '-1,1' && Math.hypot(...r2.at[0].map((v, i) => v - r2.at[1][i])) > 3 && r2.lockOrders === r1.lockOrders && !r2.block, { r1, r2 });
+  await axis(RX, -1); await frames(page, 3); await B(() => __battleroom.step(1)); const noSwap = await ropes(); await axis(RX, 0); await frames(page, 2); await tap(BTN.R3); await B(() => __battleroom.step(1)); const r3 = await ropes();
+  check('pad: with both out the stick swaps nothing, and R3 again lets that hand go, the first stays', noSwap.sides.join() === '-1,1' && r3.sides.join() === '1', { noSwap, r3 });
+  await B(() => { __battleroom.player.lines = 2; }); await tap(BTN.R3); await B(() => __battleroom.step(1)); const r4 = await ropes(); await up(BTN.RB); await B(() => __battleroom.step(1)); const r5 = await ropes();
+  check('pad: letting go of RB lets go of both', r4.sides.join() === '-1,1' && !r5.sides.length, { r4, r5 });
+  await wall(0, {}); const o0 = (await ropes()).lockOrders; await down(BTN.RB); await pastTap(); await tap(BTN.R3); await B(() => __battleroom.step(1)); const noOrder = await ropes(); await up(BTN.RB); await B(() => __battleroom.step(1)); await tap(BTN.R3); await B(() => __battleroom.step(1)); const lockStill = await ropes();
+  check('pad: in a drill, where orders count: R3 with RB held is the rope and no order, and with no rope out still the lock order', noOrder.sides.length === 2 && noOrder.lockOrders === o0 && lockStill.lockOrders === o0 + 1 && !lockStill.sides.length, { o0, noOrder, lockStill });
   await B(v => { __battleroom.SET.padLook = v; }, lookSpeed);
 
   /* ---------- Hands on a hold of L3: a tap stays the swap, B stays freeze ---------- */

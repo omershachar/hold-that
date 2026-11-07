@@ -5,7 +5,7 @@ export { createWorld, setCommand, sanitizeCommand, setPilotConnected, addPilot, 
 export { LOADOUTS, DEFAULT_ARMS, WEAPONS, nextWeapon, carries, stow } from './weapons.js';
 export { nearestSurface, overGate, holdAngular, grabBody, releaseBody, rayAABB, rayEnv, sweepEnv, tether, pushDir, pushExit, isKick, legsExit, nearestStar, los, bodyInReach, canLetGo, pushShare, anchored, BODY_REACH, CATCH_SPEED } from './physics.js';
 export { cutTarget, armedBody } from './blade.js';
-export { pickAnchor, canLine } from './line.js';
+export { cutRopes, releaseLine, pickAnchor, canLine, ropeOn } from './line.js';
 export { HORDE_POOL, REVIVE_TIME, REVIVE_REACH, WAVE_BREAK, LIMB_THAW } from './modes.js';
 export { zoneOf, freezePart, fireRay, pilotSpread } from './combat.js';
 export { ORDER_NAMES } from './ai.js';

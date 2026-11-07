@@ -497,42 +497,47 @@ export function renderBlades(world, dt) {
   const now = performance.now(); let n = 0;
   for (const b of world.blades) {
     if (n >= MAX_BLADES) break;
-    _dir.copy(b.state === 'stuck' ? b.dir : b.state === 'loose' ? _ax.set(0.3, 1, 0.2) : b.vel); if (_dir.lengthSq() < 1e-6) _dir.set(0, 0, 1); _dir.normalize();
+    _dir.copy(b.state === 'stuck' ? b.dir : b.state === 'loose' || b.state === 'rope' ? _ax.set(0.3, 1, 0.2) : b.vel); // on a rope it hangs, turning a little if (_dir.lengthSq() < 1e-6) _dir.set(0, 0, 1); _dir.normalize();
     _bq.setFromUnitVectors(Y_AXIS, _dir);
-    if (b.state !== 'stuck') { _ax.set(1, 0, 0); _tq.setFromAxisAngle(_ax, (now - (b.seen || (b.seen = now))) / 1000 * (b.state === 'fly' ? 26 : 2)); _bq.multiply(_tq); _v.copy(b.pos); }
+    if (b.state !== 'stuck') { _ax.set(1, 0, 0); _tq.setFromAxisAngle(_ax, (now - (b.seen || (b.seen = now))) / 1000 * (b.state === 'fly' ? 26 : b.state === 'rope' ? 3.5 : 2)); _bq.multiply(_tq); _v.copy(b.pos); }
     else _v.copy(b.pos).addScaledVector(_dir, -0.42); // the tip is in the wall
     _s.set(0.035, 0.85, 0.11); _m4.compose(_v, _bq, _s); flyEdge.setMatrixAt(n, _m4);
     _v2.set(0, -0.5, 0).applyQuaternion(_bq).add(_v); _s.set(0.06, 0.16, 0.06); _m4.compose(_v2, _bq, _s); flyHilt.setMatrixAt(n, _m4);
     if (b.state === 'fly' && Math.random() < dt * 40) emit(b.pos, V3(), ICE, 0.18, 0.35, 1, 0.3); // a frost trail
-    else if (b.state === 'stuck' && Math.random() < dt * 1.5) emit(_v, V3(), ICE, 0.12, 0.8, 1, 0.15);
+    else if ((b.state === 'stuck' || b.state === 'rope') && Math.random() < dt * 1.5) emit(_v, V3(), ICE, 0.12, 0.8, 1, 0.15);
     n++;
   }
   flyEdge.count = flyHilt.count = n; flyEdge.instanceMatrix.needsUpdate = flyHilt.instanceMatrix.needsUpdate = true;
 }
 
-/* lines: from the shoulder to the anchor, one ribbon each out of a pool, facing the camera and the same width on screen along its whole length, so it stays a line at any range, your own included.
+/* ropes: from the shoulder to the anchor, one ribbon each, two for a soldier with two, out of a pool, facing the camera and the same width on screen along its whole length, so it stays a line at any range, your own included.
    Your own leaves from just under the view. A body's side is its own: looking along +Z, the right hand is at -X */
-const MAX_LINES = 32, LINE_WIDTH = 0.0026;
+const MAX_LINES = 64, LINE_WIDTH = 0.0026;
 const linePos = new Float32Array(MAX_LINES * 12), lineCol = new Float32Array(MAX_LINES * 12), lineGeo = new THREE.BufferGeometry();
 lineGeo.setAttribute('position', new THREE.BufferAttribute(linePos, 3).setUsage(THREE.DynamicDrawUsage)); lineGeo.setAttribute('color', new THREE.BufferAttribute(lineCol, 3).setUsage(THREE.DynamicDrawUsage));
 { const idx = []; for (let i = 0; i < MAX_LINES; i++) { const k = i * 4; idx.push(k, k + 1, k + 2, k + 2, k + 1, k + 3); } lineGeo.setIndex(idx); lineGeo.setDrawRange(0, 0); }
 const lineRibbons = new THREE.Mesh(lineGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); lineRibbons.frustumCulled = false; scene.add(lineRibbons);
 const _la = V3(), _lb = V3(), _cw = V3(), _ls = V3();
+function ribbon(s, l, own, n) {
+  if (s === own) _la.set(l.side * 0.3, -0.26, -0.5).applyQuaternion(camera.quaternion).add(_cw);
+  else _la.set(-l.side * ARM.shoulder, ARM.shoulderY, 0.02).applyQuaternion(s.rq || s.q).add(s.rpos || s.pos);
+  _lb.copy(l.body ? l.body.rpos || l.body.pos : l.at);
+  _ls.crossVectors(_dir.subVectors(_lb, _la), _ctr.subVectors(_la, _cw)); if (_ls.lengthSq() < 1e-10) return n; _ls.normalize();
+  const wa = Math.max(_la.distanceTo(_cw) * LINE_WIDTH, 0.0012), wb = _lb.distanceTo(_cw) * LINE_WIDTH, o = n * 12;
+  _la.toArray(linePos, o); _la.toArray(linePos, o + 3); _lb.toArray(linePos, o + 6); _lb.toArray(linePos, o + 9);
+  for (let i = 0; i < 3; i++) { const d = _ls.getComponent(i); linePos[o + i] += d * wa; linePos[o + 3 + i] -= d * wa; linePos[o + 6 + i] += d * wb; linePos[o + 9 + i] -= d * wb; }
+  _c.copy(colorOf(s.army)).lerp(WHITE, 0.55).multiplyScalar(2.2); for (let i = 0; i < 4; i++) _c.toArray(lineCol, o + i * 3);
+  return n + 1;
+}
 export function renderLines(world, own) {
   let n = 0; camera.getWorldPosition(_cw);
   for (const s of world.soldiers) {
-    const l = s.line; if (!l || s.dormant || n >= MAX_LINES) continue;
-    if (s === own) _la.set(l.side * 0.3, -0.26, -0.5).applyQuaternion(camera.quaternion).add(_cw);
-    else _la.set(-l.side * ARM.shoulder, ARM.shoulderY, 0.02).applyQuaternion(s.rq || s.q).add(s.rpos || s.pos);
-    _lb.copy(l.body ? l.body.rpos || l.body.pos : l.at);
-    _ls.crossVectors(_dir.subVectors(_lb, _la), _ctr.subVectors(_la, _cw)); if (_ls.lengthSq() < 1e-10) continue; _ls.normalize();
-    const wa = Math.max(_la.distanceTo(_cw) * LINE_WIDTH, 0.0012), wb = _lb.distanceTo(_cw) * LINE_WIDTH, o = n * 12;
-    _la.toArray(linePos, o); _la.toArray(linePos, o + 3); _lb.toArray(linePos, o + 6); _lb.toArray(linePos, o + 9);
-    for (let i = 0; i < 3; i++) { const d = _ls.getComponent(i); linePos[o + i] += d * wa; linePos[o + 3 + i] -= d * wa; linePos[o + 6 + i] += d * wb; linePos[o + 9 + i] -= d * wb; }
-    _c.copy(colorOf(s.army)).lerp(WHITE, 0.55).multiplyScalar(2.2); for (let i = 0; i < 4; i++) _c.toArray(lineCol, o + i * 3);
-    n++;
+    if (s.dormant) continue;
+    if (s.line && n < MAX_LINES) n = ribbon(s, s.line, own, n);
+    if (s.line2 && n < MAX_LINES) n = ribbon(s, s.line2, own, n);
   }
   lineGeo.setDrawRange(0, n * 6); lineRibbons.visible = n > 0; if (n) { lineGeo.attributes.position.needsUpdate = true; lineGeo.attributes.color.needsUpdate = true; }
+  return n;
 }
 const WHITE = new THREE.Color(1, 1, 1);
 

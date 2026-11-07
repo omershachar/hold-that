@@ -310,8 +310,11 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
         case 'Trim your flight': air(); s().pos.set(0, 20, 0); s().vel.set(0, 0, 2); b.keys.add('KeyW'); b.step(40); b.keys.delete('KeyW'); break;
         case 'Kick through': air(); s().pos.set(nearStar.c.x, nearStar.c.y, nearStar.max.z + 2.5); s().vel.set(0, 0, -5); for (let i = 0; i < 40 && !s().absorb; i++) b.step(1); b.pushDown(); b.step(2); break;
         case 'Swing round a star': { air(); s().pos.set(nearStar.max.x + 2, nearStar.c.y, nearStar.max.z + 14); s().vel.set(0, 0, -9); b.keys.add('ShiftLeft'); for (let i = 0; i < 120 && !s().swing; i++) b.step(1); b.step(10); b.keys.delete('ShiftLeft'); break; }
-        // the keys are real events on the page; the room around them is placed, somewhere a line reaches
-        case 'Fire a line': case 'The whip': { air(); b.P.bodyQ.identity(); b.P.pitch = 0; s().vel.set(0, 0, 0); b.step(1); s().lines = 2; let spot = false;
+        // the keys are real events on the page; the room around them is placed, somewhere a rope reaches
+        case 'Two ropes': case 'Cut a rope': { air(); b.P.bodyQ.identity(); b.P.pitch = 0; s().vel.set(0, 0, 0); b.step(1); s().lines = 2; let spot = false;
+          for (let y = -24; y <= 24 && !spot; y += 8) for (let x = -24; x <= 24 && !spot; x += 8) { s().pos.set(x, y, -30); spot = w().stars.every(c => c.c.distanceTo(s().pos) > 14 + c.h.x) && !!b.pickAnchor(s(), w()); }
+          s().vel.set(0, 0, 0); window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' })); b.step(1); if (st.t === 'Two ropes') { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ' })); b.step(30); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyQ' })); } else { b.bladeSlash(); b.step(30); } window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyE' })); b.step(2); break; }
+        case 'Fire a rope': case 'The whip': { air(); b.P.bodyQ.identity(); b.P.pitch = 0; s().vel.set(0, 0, 0); b.step(1); s().lines = 2; let spot = false;
           for (let y = -24; y <= 24 && !spot; y += 8) for (let x = -24; x <= 24 && !spot; x += 8) { s().pos.set(x, y, -30); spot = w().stars.every(c => c.c.distanceTo(s().pos) > 14 + c.h.x) && !!b.pickAnchor(s(), w()); }
           s().vel.set(0, st.t === 'The whip' ? 20 : 0, 0); window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' })); b.step(20); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyE' })); b.step(2); break; }
         case 'The flying balls': b.pilot.stats.kills = 5; break;
@@ -454,7 +457,7 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
   await words('every arena text and tip', arenas); check('phone words: the survival tip says Grab, in its own sentence', arenas.some(t => /Hold Grab next to/.test(t)), arenas[7]); await phone.tap('#arenaBack');
   await phone.tap('#trainBtn'); await wait(300); await B(phone, () => { const b = __battleroom; b.skipIntro(); b.setManual(true); });
   const steps = await B(phone, () => { const b = __battleroom, out = []; for (let i = 0; i < b.tutorial.steps.length; i++) { out.push(document.getElementById('promptS').innerHTML); if (i < b.tutorial.steps.length - 1) b.tutorialNext(); } return out; });
-  await words('every tutorial step', steps); check('phone words: tutorial steps name the buttons, and no roll', steps.length === 20 && /<kbd>Line L<\/kbd>/.test(steps[8]) && /<kbd>Move stick<\/kbd>/.test(steps[3]) && !/roll\./.test(steps[3]) && /<kbd>Push<\/kbd>/.test(steps[1]) && /Tap <kbd>Fire<\/kbd>/.test(steps[10]) && /Press <kbd>Frz legs<\/kbd>\. Until they thaw you give up/.test(steps[17]) && /Fire<\/kbd> jumps you/.test(steps[19]), steps[3]);
+  await words('every tutorial step', steps); check('phone words: tutorial steps name the buttons, and no roll', steps.length === 22 && /<kbd>Rope L<\/kbd>/.test(steps[8]) && /<kbd>Move stick<\/kbd>/.test(steps[3]) && !/roll\./.test(steps[3]) && /<kbd>Push<\/kbd>/.test(steps[1]) && /Tap <kbd>Fire<\/kbd>/.test(steps[11]) && /Press <kbd>Frz legs<\/kbd>\. Until they thaw you give up/.test(steps[19]) && /Fire<\/kbd> jumps you/.test(steps[21]), steps[3]);
   await B(phone, () => __battleroom.setManual(false));
   await phone.tap('#tPause'); await wait(200); await phone.tap('#pauseHelp'); await wait(200); await words('the help screen', [await B(phone, () => document.getElementById('help').innerText), await said('helpKeys'), await said('helpFlow')]); await phone.tap('#helpClose'); await wait(100);
   await phone.tap('#pauseSettings'); await wait(200); await words('Settings', [await B(phone, () => document.getElementById('settings').innerText)]); check('phone: no key bindings in Settings', await B(phone, () => getComputedStyle(document.querySelector('details.keys')).display === 'none')); await phone.tap('#settingsClose'); await wait(100); await phone.tap('#resumeBtn'); await wait(300);
@@ -604,6 +607,7 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
   await require('./e2e-line.cjs').lineChecks({ browser, url: URL_, check, watch });
   await require('./e2e-grab.cjs').grabChecks({ browser, url: URL_, check, watch });
   await require('./e2e-flow.cjs').flowChecks({ browser, check, watch });
+  await require('./e2e-watch.cjs').watchChecks({ browser, url: URL_, check, watch });
   await require('./e2e-render.cjs').renderChecks({ browser, url: URL_, check, watch });
   await require('./e2e-view.cjs').viewChecks({ browser, url: URL_, check, watch });
 

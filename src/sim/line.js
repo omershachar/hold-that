@@ -36,36 +36,65 @@ export function fireLine(s, side) {
   if (!canLine(s)) return false;
   const a = pickAnchor(s, W, LINE.grace); if (!a) return false;
   _d.subVectors(a.body ? a.body.pos : a.at, s.pos);
-  s.line = { side, at: a.at, body: a.body, r: _d.length(), u: 0, t: 0, v0: lineSpeedOf(s, a.body) };
+  const l = { side, at: a.at, body: a.body, r: _d.length(), u: 0, t: 0, v0: lineSpeedOf(s, a.body) }; if (s.line) s.line2 = l; else s.line = l; if (a.body) a.body.hookedBy = s;
   s.lines--; s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; s.pushCd = Math.max(s.pushCd, 0.2); s.whip = null;
   const ps = s.pilot != null ? W.pilots[s.pilot] : null; if (ps) ps.stats.lines++;
   emit('line', { id: s.id, side, at: [a.at.x, a.at.y, a.at.z], body: a.body ? a.body.id : -1 });
   return true;
 }
 // how fast you and what you are on are parting: the speed that counts for the whip
-const lineSpeedOf = (s, o) => o && !anchored(o) ? _o.subVectors(s.vel, o.vel).length() : s.vel.length(), lineSpeed = s => lineSpeedOf(s, s.line.body);
-export function releaseLine(s, letGo = false) {
-  const l = s.line; if (!l) return;
-  const sp = lineSpeed(s);
-  if (letGo && l.t >= WHIP.after && s.blade && sp >= WHIP.min && sp >= l.v0 + WHIP.gain) { s.whip = { until: W.time + WHIP.window }; const ps = s.pilot != null ? W.pilots[s.pilot] : null; if (ps) ps.stats.whips++; emit('whip', { id: s.id, speed: s.vel.length() }); }
-  s.line = null; emit('lineoff', { id: s.id });
+const lineSpeedOf = (s, o) => o && !anchored(o) ? _o.subVectors(s.vel, o.vel).length() : s.vel.length();
+export const ropeOn = (s, side) => s.line && s.line.side === side ? s.line : s.line2 && s.line2.side === side ? s.line2 : null;
+// one rope comes off (the first, if you don't say). Only the last one off can be a whip: while the other holds you are still being pulled
+export function releaseLine(s, letGo = false, l = s.line) {
+  if (!l) return;
+  if (l === s.line) { s.line = s.line2; s.line2 = null; } else if (l === s.line2) s.line2 = null; else return;
+  if (l.body && l.body.hookedBy === s && !(s.line && s.line.body === l.body)) { l.body.hookedBy = null; for (const o of W.soldiers) if ((o.line && o.line.body === l.body) || (o.line2 && o.line2.body === l.body)) { l.body.hookedBy = o; break; } } // someone else may still have one on them
+  const sp = lineSpeedOf(s, l.body);
+  if (letGo && !s.line && l.t >= WHIP.after && s.blade && sp >= WHIP.min && sp >= l.v0 + WHIP.gain) { s.whip = { until: W.time + WHIP.window }; const ps = s.pilot != null ? W.pilots[s.pilot] : null; if (ps) ps.stats.whips++; emit('whip', { id: s.id, speed: s.vel.length() }); }
+  emit('lineoff', { id: s.id, side: l.side });
 }
-function pull(s, l, dt) {
+// a blade's swing, from the eye to the end of its reach, cuts any rope it passes close to: yours, a friend's or a foe's. Returns how many
+export function cutRopes(s, aim, reach) {
+  eye(s, _e); let n = 0; const ps = s.pilot != null ? W.pilots[s.pilot] : null;
+  for (const o of W.soldiers) for (const l of [o.line, o.line2]) { if (!l) continue;
+    const at = l.body ? l.body.pos : l.at; if (segDist(_e, aim, reach, o.pos, at) > LINE.cut) continue;
+    releaseLine(o, false, l); n++; if (ps) ps.stats.ropeCuts++; emit('ropecut', { id: o.id, by: s.id, at: [_c1.x, _c1.y, _c1.z] });
+  }
+  return n;
+}
+// where on a rope a point lies: its distance from the rope, with the share of the way from the anchor to the hand in _share.u
+export const _share = { u: 0 };
+export function ropeNear(p, o, l) {
+  const at = l.body ? l.body.pos : l.at; _ab.subVectors(o.pos, at); const L2 = Math.max(_ab.lengthSq(), 1e-9), u = Math.max(0, Math.min(1, _pa.subVectors(p, at).dot(_ab) / L2)); _share.u = u;
+  return _pa.copy(at).addScaledVector(_ab, u).distanceTo(p);
+}
+// how close a swing from p along unit d comes to the rope a to b, away from the hand: a rope starts at someone's body, and a swing the other way is not a cut. The point on the rope is left in _c1
+const _ab = V3(), _pa = V3(), _c1 = V3(), _tip = V3();
+function segDist(p, d, len, a, b) {
+  _ab.subVectors(b, a); const L2 = Math.max(_ab.lengthSq(), 1e-9); let best = Infinity;
+  for (let t = 1; t < len + 0.45; t += 0.9) { _tip.copy(p).addScaledVector(d, Math.min(t, len)); const u = Math.max(0, Math.min(1, _pa.subVectors(_tip, a).dot(_ab) / L2)); _pa.copy(a).addScaledVector(_ab, u); const dd = _pa.distanceTo(_tip); if (dd < best) { best = dd; _c1.copy(_pa); } }
+  return best;
+}
+function pull(s, l, dt, other) {
   const at = l.body ? l.body.pos : l.at;
   _e.subVectors(s.pos, at); const r = _e.length(); if (r < 1e-6) return; _e.divideScalar(r);
-  if (r > l.r + LINE.snap) { releaseLine(s); return; } // what it was on jumped, or you did: a line is no way to be teleported
+  if (r > l.r + LINE.snap) { releaseLine(s, false, l); return; } // what it was on jumped, or you did: a line is no way to be teleported
   // a body in a block or in someone's hands takes the pull as they do, and it is theirs to answer for: you climb the line
   const b = l.body, o = b && !anchored(b) && !b.block && !b.heldBy && !b.hold ? b : null;
   _o.copy(s.vel); if (o) _o.sub(o.vel); const vr = _o.dot(_e); _t.copy(_o).addScaledVector(_e, -vr); const vt = _t.length(), ac = vt * vt / Math.max(r, 1);
   // the reel winds up, and stalls against the turn it is making: its power is the pull times its speed, and the pull has a limit
-  const want = ac >= LINE.maxG || _o.length() >= LINE.top ? 0 : Math.min(LINE.reel, LINE.power / Math.max(ac, 1));
+  // two reels on one point wind faster. On two points they work against each other as much as with: taut against the other rope, this one has nothing to wind, and you hang between them
+  // and at an angle each winds only its share, so that together they are no faster than one
+  const c = other ? lineDir(other, s).dot(_e) : 1, twin = other && c > 0.9, fought = other && !twin && r > l.r + 0.2;
+  const want = fought || ac >= LINE.maxG || _o.length() >= LINE.top ? 0 : Math.min(twin ? LINE.reel * LINE.twin : other ? LINE.reel * Math.sqrt(Math.max(0, (1 + c) / 2)) : LINE.reel, LINE.power * (twin ? 2 : 1) / Math.max(ac, 1));
   l.u += Math.max(-LINE.accel * dt, Math.min(LINE.accel * dt, want - l.u)); l.r = Math.max(LINE.min, l.r - l.u * dt);
   l.r = Math.max(l.r, vt * vt / (LINE.maxG * 1.25)); // come on too fast for this radius: it pays out rather than breaking you
   if (r <= l.r) return;
   const dvr = Math.min(0, -l.u - vr); // the line only pulls: inwards, at the reel's speed, whatever was going outwards is gone
   if (o) { // on a body: only the pull, shared as any push off them is. The angular momentum about the two of them looks after itself
     const share = pushShare(s, o), over = r - l.r; s.vel.addScaledVector(_e, dvr * share); o.vel.addScaledVector(_e, -dvr * (1 - share)); s.pos.addScaledVector(_e, -over * share); o.pos.addScaledVector(_e, over * (1 - share)); o.grab = false; o.crawl = null; o.absorb = null; o.swing = null;
-  } else tether(s, at, l.r, l.u); // on the room, or something holding it
+  } else tether(s, at, l.r, l.u, !!other); // on the room, or something holding it
 }
 export function linesStep(dt) {
   for (const s of W.soldiers) {
@@ -73,14 +102,16 @@ export function linesStep(dt) {
       if (W.time > s.whip.until || s.absorb || s.swing || s.grab) s.whip = null;
       else if (s.full || s.fr.arms) whipStrike(s); // shot on the way in: the blade still arrives
     }
-    const l = s.line; if (!l) continue;
-    const o = l.body; l.t += dt;
-    // a held line stays until you land, are stopped, or its time is up, which counts as letting go. Nothing else takes it: not even a star swinging across it
-    if (s.dormant || !canHold(s) || s.absorb || s.swing || s.hold || (o && o.dormant)) { releaseLine(s); continue; }
-    if (l.t > (o ? LINE.bodyLife : LINE.life)) { releaseLine(s, true); continue; }
-    pull(s, l, dt);
+    for (const l of [s.line, s.line2]) { if (!l) continue;
+      const o = l.body; l.t += dt;
+      // a held rope stays until you land, are stopped, it is cut, or its time is up, which counts as letting go. Nothing else takes it: not even a star swinging across it
+      if (s.dormant || !canHold(s) || s.absorb || s.swing || s.hold || (o && o.dormant)) { releaseLine(s, false, l); continue; }
+      if (l.t > (o ? LINE.bodyLife : LINE.life)) { releaseLine(s, true, l); continue; }
+      pull(s, l, dt, l === s.line ? s.line2 : s.line);
+    }
   }
 }
+const _ld = V3(); const lineDir = (l, s) => _ld.subVectors(s.pos, l.body ? l.body.pos : l.at).normalize();
 const canHold = s => !s.full && !s.fr.arms && !s.block && !s.heldBy;
 let strike = null; export const setStrike = fn => { strike = fn; };
 function whipStrike(s) { if (strike) strike(s); }
