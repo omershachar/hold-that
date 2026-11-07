@@ -10,8 +10,10 @@ self.addEventListener('install', e => e.waitUntil((async () => {
   await self.skipWaiting();
 })()));
 self.addEventListener('activate', e => e.waitUntil((async () => {
-  for (const k of await caches.keys()) if (k.startsWith('battleroom-') && k !== CACHE) await caches.delete(k);
+  const old = (await caches.keys()).filter(k => k.startsWith('battleroom-') && k !== CACHE); for (const k of old) await caches.delete(k);
   await self.clients.claim();
+  // this replaced an older copy: a tab on show is still running it, and would stay on it until a reload. A tab in the background waits for its own next visit, it may be mid-battle
+  if (old.length) for (const c of await self.clients.matchAll({ type: 'window' })) if (c.visibilityState === 'visible') c.navigate(c.url).catch(() => { });
 })()));
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
