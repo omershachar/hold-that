@@ -1,13 +1,13 @@
 // Arena rules: Duel, Team Deathmatch, Capture the Flag and Dead Orbit (survival against the Drift).
 // Respawns at your own gate, scores, flags that drift, bounce and can be thrown, and waves that crawl out of the
 // walls. Everything here runs inside step(), like the rest of the sim: seeded, no DOM.
-import { GATE_Z, H, SPHERE_R, R, V3, FLAG, clamp, quatFromUpFwd } from './constants.js';
+import { GATE_Z, H, SPHERE_R, R, V3, FLAG, LINE, clamp, quatFromUpFwd } from './constants.js';
 import { OUR_ARMY, RIVAL_ARMY, HORDE_ARMY } from './battles.js';
 import { W, emit, log, rand } from './ctx.js';
 import { nearestSurface, anchored, releaseBody } from './physics.js';
 import { isActive, pilotStats, thawLegs } from './combat.js';
 import { makeArmy, makeSoldier, placeAtGateWall, finish } from './world.js';
-import { initOrders, faceBody, onOcta } from './ai.js';
+import { initOrders, faceBody, onOcta, holdPose } from './ai.js';
 import { issueLoadout } from './weapons.js';
 
 const _n = V3(), _v = V3();
@@ -70,7 +70,7 @@ function sleep(s) {
 }
 function thaw(s) {
   s.fr.head = s.fr.torso = s.fr.arms = s.fr.legs = false; s.full = s.disabled = false; s.outT = null; s.respawnAt = null; s.shatterAt = null;
-  s.spin.set(0, 0, 0); s.tq.identity(); s.absorb = null; s.swing = null; s.reviveT = 0; s.shieldT = W.time + 1.5; s.ai.goal = null; s.ai.target = null; s.ai.think = rand(0.3);
+  s.spin.set(0, 0, 0); s.tq.identity(); s.absorb = null; s.swing = null; s.kickBuf = null; s.line = null; s.whip = null; s.lines = LINE.budget; s.reviveT = 0; s.shieldT = W.time + 1.5; s.ai.goal = null; s.ai.target = null; s.ai.think = rand(0.3);
   if (s.heldBy) releaseBody(s.heldBy);
 }
 function wakeAtVent(s, brute = false) {
@@ -83,7 +83,7 @@ function wakeAtVent(s, brute = false) {
   const wave = W.sv.wave;
   s.brute = brute; s.armor = brute ? 1 : 0; s.mass = brute ? 130 : 80;
   s.ai.pushSpeed = Math.min(6 + wave * 0.4, 10.5) * (brute ? 0.8 : 1); s.clawCd = Math.max(1.3 - wave * 0.06, 0.7);
-  s.up.copy(v.n); s.fwd.set(0, 0, 0).setComponent(ax === 0 ? 2 : 0, 1); quatFromUpFwd(s.q, s.up, s.fwd);
+  s.up.copy(v.n); s.fwd.set(0, 0, 0).setComponent(ax === 0 ? 2 : 0, 1); quatFromUpFwd(s.q, s.up, s.fwd); holdPose(s);
   s.ai.think = rand(0.6, 1.6); // it takes a moment to unfold
   emit('vent', { id: s.id, at: v.pos.toArray(), n: v.n.toArray(), brute });
 }
@@ -193,10 +193,10 @@ function ctfStep(dt) {
 /* ---- Dead Orbit: waves ---- */
 function survivalStep(dt) {
   const sv = W.sv, horde = W.armies[1], survivors = W.armies[0].soldiers;
-  // reviving: a teammate holding on beside a frozen survivor thaws it (a pilot holds Shift; a bot just stays close)
+  // reviving: a teammate holding on beside a frozen survivor thaws it
   for (const s of survivors) {
     if (s.outT == null) continue;
-    let helper = null; for (const m of survivors) if (m !== s && isActive(m) && (m.pilot == null || m.wantGrab) && m.pos.distanceToSquared(s.pos) < REVIVE_REACH ** 2) { helper = m; break; }
+    let helper = null; for (const m of survivors) if (m !== s && isActive(m) && m.wantGrab && m.pos.distanceToSquared(s.pos) < REVIVE_REACH ** 2) { helper = m; break; }
     s.reviveT = helper ? s.reviveT + dt : Math.max(0, s.reviveT - dt * 0.5);
     if (s.reviveT >= REVIVE_TIME) { thaw(s); emit('revive', { id: s.id, by: helper.id }); const ps = pilotStats(helper); if (ps) ps.revives++; }
   }

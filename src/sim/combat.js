@@ -93,8 +93,8 @@ export function freezePart(s, part, shooter) {
 // frozen legs come back on their own, counted from the last new freeze: more shots on the shield don't restart it. A locked suit keeps them until it thaws whole
 export function thawLegs(s, after) { if (s.fr.legs && !s.full && !s.dormant && W.time - s.hitT > after) { s.fr.legs = false; emit('thaw', { id: s.id, part: 'legs' }); } }
 
-// AI aim: error grows with distance and target speed; returns false if it held fire
-export function aiShoot(s, target) {
+// a bot's eye: where it would put the shot, written into its command. Error grows with distance and target speed; the gun's own spread comes on top, as for anyone. Returns false if it held fire
+export function aiAim(s, target, cmd) {
   const dist = s.pos.distanceTo(target.pos);
   // arena bots on both sides shoot alike, so picking a side picks a team, not a handicap
   const DF = W.diff; const acc = W.arena ? Math.min(0.9, TUNE.arenaAcc * DF.enemyAcc + (W.sv ? 0.15 : 0)) : s.army.side === 0 ? TUNE.ourAcc * DF.ourAcc : s.army.accuracy * DF.enemyAcc;
@@ -102,9 +102,8 @@ export function aiShoot(s, target) {
   const sigma = ((1 - acc) * 2.4 * (0.3 + dist / 30) + target.vel.length() * 0.07) * (onOurGate ? TUNE.gateDefense : 1);
   _aim.copy(target.pos).addScaledVector(target.vel, dist / 300); // slight lead
   _aim.x += gauss() * sigma; _aim.y += gauss() * sigma; _aim.z += gauss() * sigma;
-  const origin = _o.copy(s.pos).addScaledVector(s.fwd, 0.6).addScaledVector(s.up, 0.3).clone();
-  _v.subVectors(_aim, origin).normalize();
+  eyeOf(s, _o); _v.subVectors(_aim, _o).normalize();
   // hold fire when a friend is in the line of the shot
-  const c = castShot(s, origin, _v); if (c.hit && c.hit.army === s.army) { s.ai.cd = 0.35; return false; }
-  fireRay(s, origin, _v, c); return true;
+  const c = castShot(s, _o, _v); if (c.hit && c.hit.army === s.army) { s.ai.cd = 0.35; return false; }
+  cmd.aim[0] = _v.x; cmd.aim[1] = _v.y; cmd.aim[2] = _v.z; cmd.fire = true; return true;
 }

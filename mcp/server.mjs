@@ -16,7 +16,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 import { LocalSession, RemoteSession } from '../src/agent/session.js';
 import { observe, asciiMap, label, aimPoint } from '../src/agent/agent.js';
-import { rayAABB, bind, canTakeover, isActive, EYE, GATE_Z, TAKEOVER_DELAY, CHARGE_TIME, enemyGateZ, V3 } from '../src/sim/index.js';
+import { rayAABB, bind, canTakeover, isActive, EYE, GATE_Z, TAKEOVER_DELAY, CHARGE_TIME, KICK_POWER, isKick, enemyGateZ, V3 } from '../src/sim/index.js';
 
 const PKG = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -24,8 +24,11 @@ const INSTRUCTIONS = `You are a soldier in the Battle Room: 120 m of zero gravit
 
 How the room works
 - There is no gravity. You move by pushing off something: a wall, a star (lit octahedra, or grey cubes in the steel room), the gate frame, or another soldier (half speed each, momentum is shared). Between pushes you drift in a straight line, apart from the suit's trim jets: crawl() while in the air fires them along your look (forward) or across it (right), about 6 m/s per second, 5 m/s in total until you next touch something. A push goes where you look.
-- push(power): 0 is a tap (7 m/s), 1 a full charge (15 m/s). observe() shows push_now: where a tap and a full charge would land and how long they take. Look first, then push.
-- Contact keeps momentum. Arriving you fold over a fraction of a second; push() during the fold kicks through, leaving with most of your speed. hold on while flying past a surface swings you round your hand; let go to fly off. push() in the air kicks off any body or surface within reach, instantly. hold on beside a frozen body or an enemy grips it: it swings slowly to your aim and takes shots meant for you, and push() throws it. order(toon, "lock") links a toon to you as one rigid block; your push launches it.
+- One rule for legs, off anything: a push leaves along your look. The legs first take out whatever you have going sideways of that look, and what is left goes along it, so a kick along your flight gains speed and a kick across it loses speed. Legs push only while they extend, so what they add fades the faster you already leave, and that is the only limit. If the turn is more than they have, you come out short of the look.
+- push(power): 0 is a tap (7 m/s), 1 a full charge (15 m/s), from rest. observe() shows push_now: exactly what a push would do right now, speed, direction, where it lands and how long it takes. On the way through (in the fold, or in the air) there is no time to coil, so both are the same kick. Look first, then push.
+- Contact keeps momentum. Arriving you fold over a fraction of a second: what was going into the surface goes into your legs, and you slide on along it. push() during the fold kicks through, with that slide and some of the arrival back as a spring, more the sooner you press, so a glancing arrival kicked along its line builds speed and a head-on one gives most of it up. Holding on (hold) through the fold brakes hard instead, to stop on small stars. hold on within reach of a surface and your hand closes on the nearest point. Under 6 m/s it simply stops you. Faster, that point is a pivot: you go round it at arm's length, with your speed, quicker the faster you go. Let go to fly off on the tangent (observe's drift shows that line). A corner gives a long way round; a flat wall turns you into itself. Hold on too long and you slam: the surface takes nearly all your speed and you float away tumbling, with no hands or legs for 0.6 s. Above 18 m/s one hand cannot catch at all, 30 with the weapon stowed. stow() frees both hands: faster crawl, quick re-catches, and the hardest push there is from a hold, 18 m/s. push() in the air kicks off any body or surface within reach, instantly. hold on beside a frozen body or an enemy grips it: it swings slowly to your aim and takes shots meant for you, and push() throws it. order(toon, "lock") links a toon to you as one rigid block; your push launches it.
+- line(left or right) fires a line off that shoulder and keeps it; line(off) lets go. It catches the soldier or star 40 degrees off your look (observe: you.lines_would_go), and reels you in. About the anchor your angular momentum is conserved, so your speed rises as the radius falls, and the turn with it, until the turn pulls 6 g and the reel stalls. Let go and you fly off along the tangent: observe's drift says where that lands. A line on a floating person pulls them too, half each, momentum exact; they feel it for 1.5 s at most. Two lines a flight, refilled by touching anything. Frozen arms or legs cannot fire one. Approach from the side: a line straight ahead adds nothing but slack.
+- The whip: let go at 16 m/s or more, when the reel added at least 2 m/s and you have a blade. For 1.5 s your next cut reaches 4 m, goes past frozen bodies in the way, through limbs and plates, and freezes the suit; being shot no longer stops it, and a frozen suit still arrives blade first. Everyone sees and hears it coming. It lasts until the first landing, kick or cut, you have no jets, and your line is fixed, so it can be dodged, and a miss spends it.
 - Arriving at a surface you catch it (auto_catch on). With auto_catch off you only catch while hold is on or when arriving slowly; fast arrivals ricochet.
 - crawl(forward, right, seconds) moves hand over hand along the surface you are on. Forward is where you look, projected onto the surface.
 - Your gun spreads a little (crosshair.spread_deg): more while you fly fast, least when braced (holding a surface or on frozen legs).
@@ -38,7 +41,7 @@ The ice blade rides on your back: slash() draws it and cuts whoever is within 2.
 
 Arena modes (battle_start with duel, tdm, ctf, survival; side 0 or 1): small teams, frozen suits thaw back at their gate after a few seconds, frozen legs thaw after 12 s. duel and tdm: first to the score. ctf: touch their flag (it floats in the mouth of their gate), bring it to yours while yours is home; throw_blade while carrying throws the flag. survival ("Dead Orbit"): waves of Drifters crawl out of wall vents; head or torso shatters one; hold on beside a frozen teammate to thaw them. Side 1 in survival plays as the Drift: no gun, fire() is your claws.
 
-Battle tips name keyboard keys: Space = push, Shift = hold, C = tuck, F = freeze_legs, R = set_down, Z/X/G/B = order follow/hold/gate/spread, 1-5 and 6 = which toon (6 = all).
+Battle tips name keyboard keys: Space = push, Shift = hold, Q and E = line left and right, C = tuck, F = freeze_legs, R = set_down, Z/X/G/B = order follow/hold/gate/spread, 1-5 and 6 = which toon (6 = all).
 
 Time: in your own battle (battle_start) the world only moves when you act; each action costs a human reaction time (0.25 s by default) and wait(seconds) lets time pass. On a server (server_join) it is real time and nobody waits.`;
 
@@ -60,7 +63,7 @@ export function buildServer() {
   const view = (brief = true) => observe(S.world, S.pilotId, S.view, { maxSoldiers: brief ? 12 : 30 });
   // every action: do it, let a reaction time pass, report what you heard and what you see now
   // tools that act in the battle; after it ends they refuse instead of pretending to work
-  const ACTIONS = new Set(['look', 'look_at', 'push', 'fire', 'crawl', 'hold', 'auto_catch', 'tuck', 'set_down', 'freeze_legs', 'takeover', 'order', 'wait', 'slash', 'swap_weapon', 'throw_blade']);
+  const ACTIONS = new Set(['look', 'look_at', 'push', 'fire', 'crawl', 'hold', 'auto_catch', 'tuck', 'set_down', 'freeze_legs', 'takeover', 'order', 'wait', 'slash', 'swap_weapon', 'throw_blade', 'line', 'stow']);
   const tool = (name, description, shape, fn) => mcp.registerTool(name, { description, inputSchema: shape }, async args => {
     try {
       if (!['battle_start', 'server_join', 'leave'].includes(name)) alive();
@@ -116,9 +119,15 @@ export function buildServer() {
   tool('push', 'Push off where you look: off the surface you touch, or off a soldier within reach. power 0 = tap (7 m/s) to 1 = full charge (15 m/s). A full charge takes 0.5 s of coiling, like holding Space.', {
     power: z.number().min(0).max(1).default(0.5),
   }, async ({ power }) => {
-    need(); if (power > 0.05 && !S.remote) await S.advance(CHARGE_TIME * power); // coiling takes time; the world does not wait for it
-    S.view.edges.push = { dir: S.view.aim(V3()).toArray(), power, kick: !me().contact || !!me().absorb }; await S.act(); return { did: `pushed at power ${power}` };
+    need(); const kick = isKick(me()); if (kick) power = KICK_POWER; else if (power > 0.05 && !S.remote) await S.advance(CHARGE_TIME * power); // coiling takes time; the world does not wait for it. A kick does not coil
+    S.view.edges.push = { dir: S.view.aim(V3()).toArray(), power, kick }; await S.act(); return { did: `pushed at power ${power}` };
   });
+
+  tool('stow', 'Put your weapon on its clip, both hands free, or take it back out. Free hands catch faster flights, crawl half as fast again, close on the next thing almost at once, and a full push from a hold is the hardest there is. The trigger takes the weapon back out, and that is all it does that time.', {}, async () => { need(); S.view.edges.stow = true; await S.act(); return { did: me().stowed ? 'both hands free' : `${me().hand} in hand` }; });
+
+  tool('line', 'Fire a line off a shoulder and keep it (left or right), or let go (off). It catches the soldier or star off that shoulder, 40 degrees off your look (observe: you.lines_would_go), and reels you in: your speed rises as the radius falls, until the turn pulls 6 g. Letting go flies you off along the tangent. Let go at 16 m/s or more with a blade and your next cut within a second is a whip: it reaches further and cannot be absorbed or stopped, but your line is fixed. Two lines a flight; touching anything refills them.', {
+    side: z.enum(['left', 'right', 'off']),
+  }, async ({ side }) => { need(); S.view.line = side === 'left' ? -1 : side === 'right' ? 1 : 0; await S.act(); return { did: side === 'off' ? 'let go of the line' : `line ${side}` }; });
 
   tool('fire', 'Fire the flash gun where the crosshair is. shots fires that many, as fast as the gun allows (0.22 s apart).', { shots: z.number().int().min(1).max(10).default(1) }, async ({ shots }) => {
     need(); for (let i = 0; i < shots; i++) { S.view.edges.fire = true; await S.advance(0.23); } return { did: `fired ${shots}` };

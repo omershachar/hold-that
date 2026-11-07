@@ -1,7 +1,7 @@
 // What a soldier's body shows and how a block turns: the leg rig posed from the real sim, the coil of a push seen by everyone, a block as a rigid body.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, drainEvents, bind, freezePart, nearestSurface, sanitizeCommand, R, STEP, AI_COIL, FORMATION, SPIN, V3 } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, drainEvents, bind, freezePart, nearestSurface, sanitizeCommand, R, STEP, CHARGE_TIME, PUSH_MIN, PUSH_MAX, FORMATION, SPIN, V3 } from '../src/sim/index.js';
 import { createMirror, applySnapshot, encodeSnapshot, worldConfig } from '../src/net/protocol.js';
 import { leaveBlock, dissolve, join } from '../src/sim/formation.js';
 import { poseLegs, solveArm, HIP, LEG } from '../src/client/rig.js';
@@ -98,19 +98,19 @@ test('a charge reaches the other players: a command field, a sim state, a snapsh
   cmd(w, { push: { dir: [0, 1, 0], power: 1 } }); step(w); assert.equal(seen(), 0, 'released');
 });
 
-test('bots coil before they push: the legs bend for a moment, the push follows, and it is the same push', () => {
+test('bots charge a push as anyone does: the harder, the longer the legs bend, for all to see', () => {
   const w = createWorld({ battle: 'tdm', seats: [], seed: 5, map: 'sphere' }); let coiled = 0, pushes = 0, sawCoil = new Map(), mirror = createMirror(worldConfig(w)), seenOnMirror = 0;
   run(w, 25, () => {
     for (const s of w.soldiers) if (s.charge > 0) { sawCoil.set(s.id, Math.max(sawCoil.get(s.id) || 0, s.charge)); }
-    for (const e of drainEvents(w)) if (e.type === 'push' && !e.kick && e.off == null) { pushes++; if ((sawCoil.get(e.id) || 0) > 0.9) coiled++; sawCoil.delete(e.id); }
+    for (const e of drainEvents(w)) if (e.type === 'push' && !e.kick && e.off == null) { const power = (e.speed - PUSH_MIN) / (PUSH_MAX - PUSH_MIN); if (power > 0.03) { pushes++; if (Math.abs((sawCoil.get(e.id) || 0) - power) < 0.1) coiled++; } sawCoil.delete(e.id); }
     if (w.tick % 3 === 0) { applySnapshot(mirror, encodeSnapshot(w), w.time); if (mirror.soldiers.some(s => s.charge > 0)) seenOnMirror++; }
   });
-  assert.ok(pushes > 10, `${pushes} bot pushes`); assert.equal(coiled, pushes, 'every one came out of a full coil'); assert.ok(seenOnMirror > 5, 'clients see it'); assert.ok(AI_COIL >= 0.15, 'long enough for 20 Hz snapshots to show');
+  assert.ok(pushes > 10, `${pushes} bot pushes`); assert.equal(coiled, pushes, 'every one came out of a coil as deep as its power'); assert.ok(seenOnMirror > 5, 'clients see it');
 });
 
 test('a bot that loses its footing while coiling does not push off nothing', () => {
   const w = createWorld({ battle: 'tdm', seats: [], seed: 5, map: 'sphere' }); let done = false; bind(w);
-  run(w, 25, () => { if (done) return; const s = w.soldiers.find(x => x.ai.coil && !x.block); if (!s) return; w.stars = []; s.contact = null; s.grab = false; s.pos.set(0, 0, 0); s.vel.set(0, 0, 0); const n = s.pushes; step(w); assert.equal(s.ai.coil, null); assert.equal(s.charge, 0); assert.equal(s.pushes, n); done = true; });
+  run(w, 25, () => { if (done) return; const s = w.soldiers.find(x => x.ai.coil && !x.block); if (!s) return; w.stars = []; s.contact = null; s.grab = false; s.pos.set(0, 0, 0); s.vel.set(0, 0, 0); const n = s.pushes; step(w); assert.equal(s.ai.coil, null); step(w); assert.equal(s.charge, 0, 'the legs straighten with the next command'); assert.equal(s.pushes, n); done = true; });
   assert.ok(done, 'found one');
 });
 

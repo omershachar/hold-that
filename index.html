@@ -30,6 +30,7 @@
 <div id="enemymark" hidden><i></i><span id="enemydist">Drifter</span></div>
 <div id="wavebanner" hidden><b id="waveT">Wave 1</b><small id="waveS"></small></div>
 <div id="frozenbanner" hidden>FROZEN<small id="frzSmall">your suit is locked. you still command.</small><span class="meter" id="frzMeter" hidden><i></i></span><span class="take" id="takeHint" hidden></span></div>
+<div id="whipchip" hidden>Whip<b>0.0</b></div>
 <div id="turnhint" hidden>Turn your phone sideways for the whole room</div>
 <div id="lockhint" hidden>Click the room to take the controls</div>
 <button id="mute" hidden aria-label="Toggle sound">Sound on</button>
@@ -75,6 +76,7 @@
     <div id="status">
       <div><span id="contactK">Drifting</span><b id="contactV">0.0 m/s</b></div>
       <div><span>Trim</span><b id="trimV">100%</b></div>
+      <div><span>Lines</span><b id="linesV">2</b></div>
       <div><span>Legs</span><b id="legsV">Free</b></div>
       <div><span>Down</span><b id="downV">Enemy gate</b></div>
       <div><span>Blade</span><b id="bladeV">In hand</b></div>
@@ -102,6 +104,9 @@
   <button id="tFreeze">Frz<br>legs</button>
   <button id="tDown">Set<br>down</button>
   <button id="tOrders">Orders</button>
+  <button id="tLineL">Line<small>L · 2</small></button>
+  <button id="tLineR">Line<small>R · 2</small></button>
+  <button id="tStow">Hands<small>free both</small></button>
 </div>
 
 <div id="introcard" hidden>
@@ -152,6 +157,8 @@
           <li><span>Crawl along a surface · trim in the air</span><span>Move stick</span></li>
           <li><span>Hold on · carry a frozen body · thaw a teammate</span><span>Grab</span></li>
           <li><span>Tuck · Set down · Freeze own legs</span><span>Tuck · Set down · Frz legs</span></li>
+          <li><span>Line off a shoulder (hold), let go to fly off</span><span>Line L · Line R</span></li>
+          <li><span>Both hands free, again or the trigger takes the weapon out</span><span>Hands</span></li>
           <li><span>Toons · Orders</span><span>tap a toon · Orders</span></li>
           <li><span>Frozen: jump into a toonmate</span><span>Fire</span></li>
           <li><span>Pause · Help</span><span>II · II, then Help</span></li>
@@ -163,12 +170,14 @@
           <li><span>Hold on · Tuck · Freeze own legs</span><span><kbd>Shift</kbd> <kbd>C</kbd> <kbd>F</kbd></span></li>
           <li><span>Blade: cut (draws it) · swap to gun · throw</span><span><kbd>RMB</kbd> <kbd>V</kbd> <kbd>T</kbd></span></li>
           <li><span>No blade: take a loose one or a frozen body's</span><span>touch it</span></li>
-          <li><span>Swing past a star · hold a body · throw it</span><span><kbd>Shift</kbd> near it, <kbd>Space</kbd></span></li>
-          <li><span>Set down · Roll (hold)</span><span><kbd>R</kbd> <kbd>Q</kbd><kbd>E</kbd></span></li>
+          <li><span>Grab stops you when slow · swings you round when fast · hold a body · throw it</span><span><kbd>Shift</kbd> near it, <kbd>Space</kbd></span></li>
+          <li><span>Hands: both free, again or the trigger takes the weapon out</span><span><kbd>Y</kbd></span></li>
+          <li><span>Line off a shoulder (hold), let go to fly off</span><span><kbd>Q</kbd><kbd>E</kbd></span></li>
+          <li><span>Set down · Roll the view (hold)</span><span><kbd>R</kbd> <kbd>[</kbd><kbd>]</kbd></span></li>
           <li><span>Toons · Orders</span><span><kbd>1</kbd>–<kbd>6</kbd> <kbd>Z</kbd><kbd>X</kbd><kbd>G</kbd><kbd>B</kbd><kbd>L</kbd></span></li>
           <li><span>Frozen: jump into a toonmate</span><span><kbd>Space</kbd></span></li>
           <li><span>Help · Pause · Sound · Map</span><span><kbd>H</kbd> <kbd>Esc</kbd> <kbd>M</kbd> <kbd>Tab</kbd></span></li>
-          <li><span>Gamepad</span><span>sticks, RT fire, A push, LB grab, Back help</span></li>
+          <li><span>Gamepad</span><span>sticks, RT fire, A push, LB grab, hold RB line, Back help</span></li>
         </ul>
       </div>
     </div>

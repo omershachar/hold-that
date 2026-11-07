@@ -5,6 +5,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildServer } from '../mcp/server.mjs';
 import { LocalSession, RemoteSession } from '../src/agent/session.js';
+import { trajectory, observe } from '../src/agent/agent.js';
+import { STEP, bind, setCommand, step, emptyCommand } from '../src/sim/index.js';
 import { createGameServer } from '../server/app.mjs';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -71,4 +73,20 @@ test('swap_weapon reports the hand from a seat on a server, and a lost server is
   await app.close(); await sleep(200);
   for (const name of ['observe', 'server_start', 'swap_weapon']) { const r = await call(name); assert.equal(r.isError, true, name); assert.match(r.error, /connection to the server is gone/, name); }
   await client.close();
+});
+
+test('during a swing observe shows the line letting go takes, contact or none; letting go then goes there', () => {
+  const S = new LocalSession({ battle: 'tdm', seed: 3, map: 'steel' }), w = S.world, s = w.pilots[0].soldier; bind(w);
+  for (const o of w.soldiers) if (o !== s) { o.pos.set(500, 500, 500); o.dormant = true; } const st = w.stars.slice().sort((a, b) => a.c.length() - b.c.length())[0];
+  s.contact = null; s.grab = false; s.pos.set(st.max.x + 2, st.c.y, st.max.z + 8); s.vel.set(0, 0, -12);
+  const go = grab => { setCommand(w, 0, { ...emptyCommand(), trim: false, autoCatch: false, q: [0, 0, 0, 1], aim: [0, 0, -1], grab }); step(w); bind(w); };
+  let i = 0; for (; i < 3 / STEP && !s.swing; i++) go(true); assert.ok(s.swing, 'caught');
+  let saw = 0, last = null; for (let k = 0; k < 20 && s.swing && s.vel.x > -6; k++) { go(true); if (!s.swing) break; const d = observe(w, 0, S.view).drift; assert.ok(d, 'the exit line is there'); assert.ok(Math.abs(d.speed - s.vel.length()) < 0.11, `${d.speed} against ${s.vel.length()}`); last = { d, from: s.pos.clone(), dir: s.vel.clone().normalize() }; saw++; }
+  assert.ok(saw > 3, `${saw} ticks`);
+  const c = s.contact; s.contact = { n: s.pos.clone().sub(s.swing.at).normalize(), kind: 'star', star: st }; const near = trajectory(w, 0, S.view, null); assert.ok(near, 'in contact, a swing still shows it'); s.contact = null; assert.ok(!s.swing || trajectory(w, 0, S.view, null)); s.contact = c;
+  const at = s.pos.clone(), dir = s.vel.clone().normalize(), said = trajectory(w, 0, S.view, null); go(false); assert.equal(s.swing, null);
+  for (let k = 0; k < 8 / STEP && !s.contact; k++) go(false); assert.ok(s.contact, 'it lands');
+  const off = s.pos.clone().sub(at).cross(dir).length(); assert.ok(off < 0.3, `${off} m off the line`); assert.ok(Math.abs(s.pos.distanceTo(at) - said.distance) < 1.5, `${s.pos.distanceTo(at)} against ${said.distance}`);
+  // stopped on a hold, there is still nothing to show
+  s.vel.set(0, 0, 0); s.grab = true; assert.equal(s.swing, null); assert.equal(trajectory(w, 0, S.view, null), null);
 });

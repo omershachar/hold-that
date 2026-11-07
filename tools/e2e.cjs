@@ -309,13 +309,18 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
         case 'Crawl along it': b.keys.add('KeyD'); b.step(120); b.keys.delete('KeyD'); break;
         case 'Trim your flight': air(); s().pos.set(0, 20, 0); s().vel.set(0, 0, 2); b.keys.add('KeyW'); b.step(40); b.keys.delete('KeyW'); break;
         case 'Kick through': air(); s().pos.set(nearStar.c.x, nearStar.c.y, nearStar.max.z + 2.5); s().vel.set(0, 0, -5); for (let i = 0; i < 40 && !s().absorb; i++) b.step(1); b.pushDown(); b.step(2); break;
-        case 'Swing round a star': { air(); s().pos.set(nearStar.c.x + nearStar.h.x * 1.2, nearStar.c.y, nearStar.max.z + 14); s().vel.set(0, 0, -9); b.keys.add('ShiftLeft'); for (let i = 0; i < 120 && !s().swing; i++) b.step(1); b.step(10); b.keys.delete('ShiftLeft'); break; }
+        case 'Swing round a star': { air(); s().pos.set(nearStar.max.x + 2, nearStar.c.y, nearStar.max.z + 14); s().vel.set(0, 0, -9); b.keys.add('ShiftLeft'); for (let i = 0; i < 120 && !s().swing; i++) b.step(1); b.step(10); b.keys.delete('ShiftLeft'); break; }
+        // the keys are real events on the page; the room around them is placed, somewhere a line reaches
+        case 'Fire a line': case 'The whip': { air(); b.P.bodyQ.identity(); b.P.pitch = 0; s().vel.set(0, 0, 0); b.step(1); s().lines = 2; let spot = false;
+          for (let y = -24; y <= 24 && !spot; y += 8) for (let x = -24; x <= 24 && !spot; x += 8) { s().pos.set(x, y, -30); spot = w().stars.every(c => c.c.distanceTo(s().pos) > 14 + c.h.x) && !!b.pickAnchor(s(), 1, w()); }
+          s().vel.set(0, st.t === 'The whip' ? 20 : 0, 0); window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' })); b.step(20); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyE' })); b.step(2); break; }
         case 'The flying balls': b.pilot.stats.kills = 5; break;
         case 'Kick off a ball': { air(); const o = w().armies[1].soldiers[0]; s().pos.copy(o.pos); s().pos.z += 2; s().vel.set(0, 0, 0); b.step(1); s().pos.copy(o.pos); s().pos.z += 2; b.pushDown(); b.step(2); break; }
         case 'Hold a body as a shield': { air(); const o = w().armies[1].soldiers[1]; s().vel.set(0, 0, 0); s().pos.copy(o.pos); s().pos.z += 2; s().vel.copy(o.vel); b.keys.add('ShiftLeft'); b.step(3); b.keys.delete('ShiftLeft'); break; }
         case "The enemy's gate is down": b.setDown(); break;
         case 'Knees up': b.toggleTuck(true); break;
         case 'Draw your blade': b.bladeSlash(); b.step(2); break;
+        case 'Both hands free': window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyY' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyY' })); break;
         case 'Freeze your own legs': b.selfFreezeLegs(); break;
         case 'Give an order': b.orderFromPlayer('hold'); break;
         case 'Through the far gate': air(); s().pos.set(0, 0, -62); s().vel.set(0, 0, -1); break;
@@ -350,7 +355,7 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
 
   // a swing, the way a player does it: fly close past a star holding Shift, turn the corner, let go, keep flying
   const sw = await B(page, () => { const b = __battleroom; b.SET.map = 'sphere'; b.startBattle('train', { practice: true }); b.skipIntro(); b.setManual(true); const s = b.player, st = b.world.cover.slice().sort((x, y) => y.s - x.s).find(x => Math.abs(x.c.z) < 30) || b.world.cover[0];
-    s.pos.set(st.c.x + st.s * 1.15, st.c.y, st.c.z + 16); s.vel.set(0, 0, -10); s.contact = null; s.grab = false; b.step(1); b.keys.add('ShiftLeft'); let swung = false, maxTurn = 0; for (let i = 0; i < 200; i++) { b.step(1); if (s.swing) swung = true; if (swung) maxTurn = Math.max(maxTurn, Math.acos(Math.max(-1, Math.min(1, -s.vel.z / (s.vel.length() || 1)))));  if (maxTurn > 0.8) break; } b.keys.delete('ShiftLeft'); b.step(3); const r = { swung, turn: +(maxTurn * 57.3).toFixed(0), after: +s.vel.length().toFixed(1), still: !!s.swing, hint: document.getElementById('hint').textContent }; b.setManual(false); b.SET.map = 'steel'; return r; });
+    s.pos.set(st.max.x + 2, st.c.y, st.c.z + 16); s.vel.set(0, 0, -10); s.contact = null; s.grab = false; b.step(1); b.keys.add('ShiftLeft'); let swung = false, maxTurn = 0; for (let i = 0; i < 200; i++) { b.step(1); if (s.swing) swung = true; if (swung) maxTurn = Math.max(maxTurn, Math.acos(Math.max(-1, Math.min(1, -s.vel.z / (s.vel.length() || 1)))));  if (maxTurn > 0.8) break; } b.keys.delete('ShiftLeft'); b.step(3); const r = { swung, turn: +(maxTurn * 57.3).toFixed(0), after: +s.vel.length().toFixed(1), still: !!s.swing, hint: document.getElementById('hint').textContent }; b.setManual(false); b.SET.map = 'steel'; return r; });
   check('a swing: Shift past a star catches, turns you round it, and letting go flies on at speed', sw.swung && sw.turn > 40 && sw.after > 8 && !sw.still, sw);
 
   // keys, help and the match setup
@@ -428,7 +433,7 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
   const tc = await B(phone, () => ({ cuts: __battleroom.pilot.stats.cuts, blade: __battleroom.player.blade }));
   check('phone: a tap on Blade cuts', tc.cuts === 1 && tc.blade, tc);
   const t1 = Date.now() / 1000; await touch('touchStart', bx, by, t1); await wait(450); await touch('touchEnd', 0, 0, t1 + 0.45); await B(phone, () => __battleroom.step(2));
-  const th = await B(phone, () => ({ blade: __battleroom.player.blade, flying: __battleroom.world.blades.length, label: document.getElementById('tBlade').firstChild.textContent }));
+  const th = await B(phone, () => ({ blade: __battleroom.player.blade, flying: __battleroom.world.blades.filter(b => b.owner === __battleroom.player.id).length, label: document.getElementById('tBlade').firstChild.textContent }));
   check('phone: holding Blade throws it, and the button says it is gone', !th.blade && th.flying === 1, th);
   const fb = await phone.locator('#tFire').boundingBox(), fx = fb.x + fb.width / 2, fy = fb.y + fb.height / 2;
   const q0 = await B(phone, () => __battleroom.P.bodyQ.toArray());
@@ -449,7 +454,7 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
   await words('every arena text and tip', arenas); check('phone words: the survival tip says Grab, in its own sentence', arenas.some(t => /Hold Grab next to/.test(t)), arenas[7]); await phone.tap('#arenaBack');
   await phone.tap('#trainBtn'); await wait(300); await B(phone, () => { const b = __battleroom; b.skipIntro(); b.setManual(true); });
   const steps = await B(phone, () => { const b = __battleroom, out = []; for (let i = 0; i < b.tutorial.steps.length; i++) { out.push(document.getElementById('promptS').innerHTML); if (i < b.tutorial.steps.length - 1) b.tutorialNext(); } return out; });
-  await words('every tutorial step', steps); check('phone words: tutorial steps name the buttons, and no roll', steps.length === 17 && /<kbd>Move stick<\/kbd>/.test(steps[3]) && !/roll\./.test(steps[3]) && /<kbd>Push<\/kbd>/.test(steps[1]) && /Tap <kbd>Fire<\/kbd>/.test(steps[8]) && /Press <kbd>Frz legs<\/kbd>\. Until they thaw you give up/.test(steps[14]) && /Fire<\/kbd> jumps you/.test(steps[16]), steps[3]);
+  await words('every tutorial step', steps); check('phone words: tutorial steps name the buttons, and no roll', steps.length === 20 && /<kbd>Line L<\/kbd>/.test(steps[8]) && /<kbd>Move stick<\/kbd>/.test(steps[3]) && !/roll\./.test(steps[3]) && /<kbd>Push<\/kbd>/.test(steps[1]) && /Tap <kbd>Fire<\/kbd>/.test(steps[10]) && /Press <kbd>Frz legs<\/kbd>\. Until they thaw you give up/.test(steps[17]) && /Fire<\/kbd> jumps you/.test(steps[19]), steps[3]);
   await B(phone, () => __battleroom.setManual(false));
   await phone.tap('#tPause'); await wait(200); await phone.tap('#pauseHelp'); await wait(200); await words('the help screen', [await B(phone, () => document.getElementById('help').innerText), await said('helpKeys'), await said('helpFlow')]); await phone.tap('#helpClose'); await wait(100);
   await phone.tap('#pauseSettings'); await wait(200); await words('Settings', [await B(phone, () => document.getElementById('settings').innerText)]); check('phone: no key bindings in Settings', await B(phone, () => getComputedStyle(document.querySelector('details.keys')).display === 'none')); await phone.tap('#settingsClose'); await wait(100); await phone.tap('#resumeBtn'); await wait(300);
@@ -596,6 +601,8 @@ const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = 
   /* ---------- the gamepad, stubbed: tools/e2e-pad.cjs ---------- */
   await require('./e2e-pad.cjs').padChecks({ browser, url: URL_, check, watch });
   await require('./e2e-touch.cjs').touchChecks({ browser, url: URL_, check, watch });
+  await require('./e2e-line.cjs').lineChecks({ browser, url: URL_, check, watch });
+  await require('./e2e-grab.cjs').grabChecks({ browser, url: URL_, check, watch });
   await require('./e2e-flow.cjs').flowChecks({ browser, check, watch });
   await require('./e2e-render.cjs').renderChecks({ browser, url: URL_, check, watch });
   await require('./e2e-view.cjs').viewChecks({ browser, url: URL_, check, watch });

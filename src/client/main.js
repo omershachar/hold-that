@@ -8,8 +8,8 @@ import '@fontsource/ibm-plex-mono/400';
 import '@fontsource/ibm-plex-mono/600';
 import {
   createWorld, armedBody, setCommand, step, drainEvents, emptyCommand, canTakeover, takeoverCandidates, countActive, finishTraining, probe, stateHash, outcome, pushSource, canLetGo, pilotSpread,
-  nearestSurface, overGate, rayAABB, rayEnv, sweepEnv, pushDir, zoneOf, isActive, bind, enemyGateZ, battleDef, isArena, cutTarget, los, nextWeapon, carries,
-  LOADOUTS, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, L, R, EYE, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEFAULT_MAP, TRIM, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, CRAWL, TUNE, BLADE, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime,
+  nearestSurface, overGate, rayAABB, rayEnv, sweepEnv, pushExit, isKick, zoneOf, isActive, bind, enemyGateZ, battleDef, isArena, cutTarget, los, nextWeapon, carries, pickAnchor, canLine,
+  LOADOUTS, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, L, R, EYE, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEFAULT_MAP, TRIM, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime,
 } from '../sim/index.js';
 import { SET, store, saveSettings, resetSettings } from './settings.js';
 import { viewFov } from './view.js';
@@ -17,11 +17,12 @@ import { ACTIONS, KEY, actionOf, rebind, resetKeys, held, keyName, kbd, kbdMove,
 import { dlog, enableDiagnostics } from './diag.js';
 import { judgeFps, drawAttract } from './autoquality.js';
 import { NetClient, probeServer } from './net.js';
+import { pressLine, letGoLine } from '../net/protocol.js';
 import { Audio, Music } from './audio.js';
 import {
   canvas, renderer, camera, composer, QUALITY, GFX, applyQuality, setRoom, setStars, setGateColor, setCornerLit, addBeam, beams, emit, ICE, frostBurst, addImpact,
   updateFx, vmGun, vmLamp, kneeMat, knees, FROZEN_COLOR, renderSoldiers, showPreview, resize, render, clearFx,
-  renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, vmSleeveMat, viewModel,
+  renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, vmSleeveMat, viewModel, renderLines, setLineMarks, WHIP_GLOW,
 } from './render.js';
 
 const $ = id => document.getElementById(id);
@@ -40,8 +41,8 @@ const state = { mode: 'title', battle: 0, training: false, paused: false, online
 // the view and input side of the pilot. The body itself lives in the sim
 const P = { dip: 0, bodyQ: new THREE.Quaternion(), pitch: 0, setDown: null, tucked: false, selected: 'all', dragLook: false, lookAcc: 0, crawled: 0, setDowns: 0,
   charge: null, pendingFire: false, pendingPush: null, pendingOrder: null, pendingFreeze: false, pendingTakeover: false, crawlTick: 0,
-  bladeHold: null, pendingSlash: false, pendingThrow: false, slashT: 0, throwT: 0 };
-const FX = { fovKick: 0, shake: 0, shakeSeed: 0 };
+  bladeHold: null, pendingSlash: false, pendingThrow: false, slashT: 0, throwT: 0, pendingStow: false, pendingLine: 0, lineSide: 0, lineOffT: -9, marks: [null, null], markT: 0 };
+const FX = { fovKick: 0, shake: 0, shakeSeed: 0, knock: 0 };
 const me = () => world && world.pilots[myPilot];
 const mySoldier = () => { const p = me(); return p ? p.soldier : null; };
 const ourArmy = () => (me() ? me().army : world.armies[0]);
@@ -81,7 +82,7 @@ function startBattle(n, opts = {}) {
   faceRoom();
   P.pitch = 0; P.setDown = null; P.tucked = false; P.lookAcc = 0; P.crawled = 0; P.setDowns = 0; P.charge = null;
   P.pendingFire = false; P.pendingPush = null; P.pendingOrder = null; P.pendingFreeze = false; P.pendingTakeover = false;
-  P.bladeHold = null; P.pendingSlash = P.pendingThrow = P.pendingSwap = false; P.slashT = P.throwT = 0;
+  P.bladeHold = null; P.pendingSlash = P.pendingThrow = P.pendingSwap = false; P.slashT = P.throwT = 0; P.pendingStow = false; P.pendingLine = 0; P.lineSide = 0; P.marks[0] = P.marks[1] = null; P.markT = 0;
   feed.innerHTML = ''; $('killfeed').innerHTML = '';
   $('cEnemyName').textContent = foes.length > 1 ? 'Enemy' : foes[0].short; $('cOursName').textContent = ourArmy().short;
   renderToons(); updateOrdersUI();
@@ -89,7 +90,7 @@ function startBattle(n, opts = {}) {
   state.mode = 'intro'; state.intro = { t: 0, dur: state.training ? 2.4 : 3.4 };
   $('introEyebrow').textContent = state.training ? 'Battle School · Training' : world.arena ? `${def.eyebrow} · ${ourArmy().name}${state.online ? ' · online' : ''}` : `Battle School · ${def.eyebrow.split('·')[0].trim()}${state.online ? ' · online' : ''}`; $('introName').textContent = def.name; $('introLine').textContent = def.intro;
   $('introcard').hidden = false; $('hud').hidden = false; $('hud').classList.add('dim');
-  for (const id of ['cross', 'gatemark', 'frozenbanner', 'prompt', 'lockhint', 'target', 'eta']) $(id).hidden = true;
+  for (const id of ['cross', 'gatemark', 'frozenbanner', 'prompt', 'lockhint', 'target', 'eta', 'whipchip']) $(id).hidden = true;
   $('mute').hidden = false;
   showOnly(null); Audio.whoosh(1); Music.setMode('battle'); Music.setTension(0.15);
   if (state.practice) practiceStart(); else if (state.training) tutorialStart(); else if (world.arena) setObjective(...arenaObjective()); else setObjective('Freeze them or take the gate', 'Four helmets on the corners of the enemy gate, then a fifth through.');
@@ -134,7 +135,7 @@ function endBattle(how, byId) {
   Music.sting(result === 'win'); Music.setMode(result === 'win' ? 'title' : 'off');
   state.mode = 'outro'; state.outro = { t: 0, dur: 2.2, focus: (who || mySoldier()).pos.clone() };
   $('hud').classList.add('dim'); $('charge').classList.remove('on');
-  for (const id of ['cross', 'gatemark', 'enemymark', 'touch', 'lockhint', 'prompt', 'target', 'eta', 'charge', 'turnhint']) $(id).hidden = true;
+  for (const id of ['cross', 'gatemark', 'enemymark', 'touch', 'lockhint', 'prompt', 'target', 'eta', 'charge', 'turnhint', 'whipchip']) $(id).hidden = true;
   showPreview(null);
 }
 const RANKS = [['S', 10000], ['A', 8000], ['B', 6000], ['C', 4000], ['D', 0]];
@@ -261,18 +262,21 @@ function tutorialSteps() {
   return [
     { t: 'Look around', s: 'Move the mouse. Your head turns and your body follows. Drag on a phone.', check: () => P.lookAcc > 300 },
     { t: 'Push off the wall', s: `Tap ${kbd('push')} to push toward where you look. The ring shows where you will land. You keep that speed until something stops you.`, check: () => st().pushes >= 1 },
-    { t: 'Catch a star', s: `Drift into a star and your hands catch it, folding to take the speed. ${world.round ? 'The lit diamonds' : 'The grey cubes'} are the only cover in the room. (Turn off auto-catch in Settings to ricochet off fast arrivals.)`, check: () => s().contact && s().contact.kind === 'star' && s().grab },
-    { t: 'Crawl along it', s: `Hold ${kbdMove()} to move hand over hand across the surface, round its edges too. ${isTouch && !input.pad ? '' : `${kbd('rollL')} ${kbd('rollR')} roll.`}`, check: () => P.crawled > 4 },
+    { t: 'Catch a star', s: `Drift into a star and your hands catch it, folding to take the speed. Near anything at ${SWING.min} m/s or under, holding ${kbd('grab')} stops you dead. ${world.round ? 'The lit diamonds' : 'The grey cubes'} are the only cover in the room. (Turn off auto-catch in Settings to ricochet off fast arrivals.)`, check: () => s().contact && s().contact.kind === 'star' && s().grab },
+    { t: 'Crawl along it', s: `Hold ${kbdMove()} to move hand over hand across the surface, round its edges too. ${isTouch || input.pad ? '' : `${kbd('rollL')} ${kbd('rollR')} roll the view.`}`, check: () => P.crawled > 4 },
     { t: 'A long push', s: `Hold ${kbd('push')} to coil your legs, and release at full charge. That is as fast as legs will send you.`, check: () => st().maxPush > PUSH_MAX - 0.6 },
     { t: 'Trim your flight', s: `While you fly, ${kbdMove()} fire the suit's trim jets: steer onto a star you would miss, or brake. There is only a little per flight (Trim, on your suit panel), and touching anything refills it.`, check: () => st().trimmed > 1 || !SET.trim },
-    { t: 'Kick through', s: `Don't stop at a star: press ${kbd('push')} just as you land and you leave with most of your speed, reflected, plus the kick. String stars together this way and you never stop.`, check: () => st().kicks >= 1 },
-    { t: 'Swing round a star', s: `Hold ${kbd('grab')} and fly close past a star, not straight at it. Your hand catches and runs along it at full speed, whipping you round its corners; let go when you are on the line you want.`, check: () => st().swings >= 1 },
+    { t: 'Kick through', s: `Don't stop at a star: press ${kbd('push')} just as you land and you leave where you look, with most of your speed: a kick along your line adds to it, a kick across it pays for the turn. String stars together this way and you never stop. Hold ${kbd('grab')} through the landing instead and you brake.`, check: () => st().kicks >= 1 },
+    { t: 'Swing round a star', s: `Fly close past a star faster than ${SWING.min} m/s, not straight at it, and hold ${kbd('grab')}. The hand closes on the nearest point and you go round it at arm's length: a corner gives you the long way round. Let go and you fly off along the line the ring shows. Hold on too long and you slam into it, tumbling, with no hands for a moment.`, check: () => st().swings >= 1 },
+    { t: 'Fire a line', s: `Hold ${kbd('lineL')} or ${kbd('lineR')} and a line goes off that shoulder, to where the small marker sits: a star, a person, the room. It reels you in, and you swing faster as it shortens. Let go and you fly off on that heading. Two a flight; touching anything refills them.`, check: () => st().lines >= 1 },
+    { t: 'The whip', s: `Let go of a line above ${WHIP.min} m/s with a blade on you and the whip is on, for ${WHIP.window} seconds: your next cut reaches further and goes through frozen limbs and plates, and being shot does not stop it. You glow, you are loud and your jets are off, and a landing, a kick or the cut itself ends it.`, check: () => st().whips >= 1 },
     { t: 'The flying balls', s: `The dark balls with red seams are your targets. Left click to fire: a hit lights one blue for a few seconds. Light five. On a soldier, the crosshair names the part you will hit: legs lock the legs, torso or head the whole suit.`, check: () => st().kills >= 5 },
     { t: 'Kick off a ball', s: `Fly at a ball and press ${kbd('push')} as it comes in reach. No charge in the air: it fires on the press, and you and the ball go opposite ways. Kick it from behind to speed up; off-centre, it spins.`, start: () => { P.tutKicks = st().kicks; }, check: () => st().kicks > P.tutKicks },
     { t: 'Hold a body as a shield', s: `Hold ${kbd('grab')} next to a ball, or anyone frozen, and it is in your hands. It has weight: it swings slowly to where you look, and it takes the shots meant for you. ${kbd('push')} throws it, and sends you the other way. On a live enemy the same hold is a clinch: fight at arm's length, and ${kbdMove()} climb round them.`, check: () => st().carried >= 1 },
     { t: 'The enemy\'s gate is down', s: `Press ${kbd('setdown')}. Your body rolls so the far gate is under your feet. Look down to see the enemy past your knees.`, check: () => P.setDowns >= 1 },
     { t: 'Knees up', s: `Press ${kbd('tuck')}. Your legs tuck in front of your chest and take the hits meant for it. Tucked you spin fast; arms out (holding ${kbd('grab')}) you spin slowly.`, check: () => P.tucked },
     { t: 'Draw your blade', s: `The blade rides on your back. Right click draws it and cuts; while it is out your trigger cuts too and the gun is away. ${kbd('swap')} swaps back. Hold right click, or ${kbd('throw')}, to throw it: anyone with no blade can pick one up by touching it, or take one off a frozen body the same way.`, check: () => st().draws >= 1 },
+    { t: 'Both hands free', s: `Press ${kbd('stow')}: your weapon goes on its clip. Free hands catch faster flights, crawl faster, close on the next thing almost at once, and a full push from a hold is the hardest there is. Press it again, or pull the trigger, to take the weapon back out: that pull does not fire.`, check: () => s().stowed },
     { t: 'Freeze your own legs', s: `Press ${kbd('freeze')}. Until they thaw you give up pushing, and gain a shield and a steady gun.`, check: () => st().selfFreeze },
     { t: 'Give an order', s: `Look at a star and press ${kbd('hold')}: your toon holds it. <kbd>1</kbd>–<kbd>5</kbd> picks a toon, <kbd>6</kbd> all. ${kbd('follow')} follow, ${kbd('gate')} gate, ${kbd('spread')} spread, ${kbd('lock')} lock on you and fly as one block, with you behind the front rank.`, check: () => st().orders >= 1,
       start: () => { const b = s(); b.fr.legs = false; b.disabled = false; b.outT = null; log('Instructor: suit thawed.', 'gold'); } },
@@ -304,7 +308,7 @@ function look(dx, dy, scale = SET.sens) {
   P.lookAcc += Math.abs(dx) + Math.abs(dy);
 }
 function roll(a) { _q.setFromAxisAngle(Z_AXIS, a); if (P.setDown) P.setDown.extra.multiply(_q); else P.bodyQ.multiply(_q); }
-const ROLL_RATE = 1.8; // rad/s while Q or E is held
+const ROLL_RATE = 1.8; // rad/s while a roll key is held
 function setDown() {
   // roll and turn so the enemy gate is under your feet, keeping your heading as far as possible
   const up = V3(0, 0, -Math.sign(ENEMY_GATE.z)); const fwd = V3(0, 0, -1).applyQuaternion(P.bodyQ);
@@ -326,23 +330,38 @@ const chargeLevel = () => P.charge ? clamp((performance.now() - P.charge.t0) / 1
 
 const stickDir = { x: 0, y: 0 }; const pad = { lx: 0, ly: 0, rx: 0, ry: 0, connected: false, fire: false };
 let touchFiring = false, touchGrab = false, padGrab = false;
+// the line is held, off either shoulder: the one pressed last wins, and lifting it hands back to the other if that is still down. A tap between two sim steps still fires it
+let lineSeq = 0; const lineAt = { '-1': 0, 1: 0 };
+function lineDown(side) { if (state.mode === 'play' && !state.paused && me() && isActive(mySoldier())) { lineAt[side] = ++lineSeq; P.pendingLine = side; } }
+const lineUp = side => { lineAt[side] = 0; };
+const lineHeld = () => !lineAt[-1] && !lineAt[1] ? 0 : lineAt[1] > lineAt[-1] ? 1 : -1;
+// online the server's answer is a round trip away: the press draws the line and the let-go takes it down, from what the mirror sees, and the snapshots catch up (protocol.js)
+function answerLine(s, side) {
+  if (side === P.lineSide) return; P.lineSide = side; if (!state.online || !s) return;
+  const t = performance.now() / 1000;
+  if (!side) { if (s.line) { letGoLine(s, t); P.lineOffT = t; Audio.lineOff(0.8, 0); } return; }
+  aimForward(s.aim); bind(world); const a = canLine(s) ? pickAnchor(s, side, world) : null;
+  if (a) { pressLine(s, side, a, t); Audio.lineFire(1, side * 0.3); } else letGoLine(s, t);
+}
 function buildCommand() {
   const c = emptyCommand(), s = mySoldier();
   c.q = P.bodyQ.toArray(); aimForward(_v); c.aim = _v.toArray(); c.autoCatch = !!SET.autoCatch; c.trim = !!SET.trim;
   if (state.mode === 'play' && !state.paused) {
-    if (s && !isActive(s)) P.bladeHold = null; // a press from this life must not throw the next suit's blade
+    if (s && !isActive(s)) { P.bladeHold = null; lineAt[-1] = lineAt[1] = 0; P.pendingLine = 0; } // a press from this life must not throw the next suit's blade, or fire its line
     // hand-over-hand intent in the body's terms: the sim turns it into a direction along the surface
     let mx = 0, my = 0;
     if (held(keys, 'forward')) my += 1; if (held(keys, 'back')) my -= 1; if (held(keys, 'right')) mx += 1; if (held(keys, 'left')) mx -= 1;
     my += -stickDir.y - pad.ly; mx += stickDir.x + pad.lx;
     c.move = [clamp(mx, -1, 1), clamp(my, -1, 1)];
     c.grab = held(keys, 'grab') || touchGrab || padGrab || P.pendingGrab || !!(P.charge && s && s.contact); P.pendingGrab = false;
+    if (state.online && s) s.wantGrab = c.grab; // the fold on the mirror runs down as the key says (protocol.js)
     c.tuck = P.tucked; c.charge = chargeLevel();
+    c.line = lineHeld() || P.pendingLine; P.pendingLine = 0; answerLine(s, c.line);
     c.fire = P.pendingFire || touchFiring || pad.fire; P.pendingFire = false;
     if (P.pendingPush) { c.push = P.pendingPush; P.pendingPush = null; }
     c.freezeLegs = P.pendingFreeze; P.pendingFreeze = false;
     c.takeover = P.pendingTakeover; P.pendingTakeover = false;
-    c.slash = P.pendingSlash; c.throw = P.pendingThrow; c.swap = P.pendingSwap; P.pendingSlash = P.pendingThrow = P.pendingSwap = false;
+    c.slash = P.pendingSlash; c.throw = P.pendingThrow; c.swap = P.pendingSwap; c.stow = P.pendingStow; P.pendingSlash = P.pendingThrow = P.pendingSwap = P.pendingStow = false;
     if ((isTouch || input.pad) && (c.fire || c.slash || c.throw)) assistAim(c);
     if (P.pendingOrder) { c.order = P.pendingOrder; P.pendingOrder = null; }
     if (s && s.crawl && s.contact) { P.crawled += s.crawl.length() * STEP; P.crawlTick += STEP; if (P.crawlTick > 0.42) { P.crawlTick = 0; Audio.crawlTick(0.8); } }
@@ -371,7 +390,7 @@ function pushDown() {
   const s = mySoldier();
   if (s.fr.legs) { if (canLetGo(s)) P.pendingPush = { dir: aimForward(V3()).toArray(), power: 0 }; else flashStatus('Legs frozen: Push only lets go of a star'); return; }
   // only solid footing lets you coil: anywhere else a kick fires on the press, with a moment's grace if nothing is in reach yet
-  if (!s.contact || s.absorb || s.swing || s.heldBy) { P.pendingPush = { dir: aimForward(V3()).toArray(), power: KICK_POWER, kick: true }; return; }
+  if (isKick(s)) { const dir = aimForward(V3()); P.pendingPush = { dir: dir.toArray(), power: KICK_POWER, kick: true }; if (state.online) predictPush(dir, KICK_POWER); return; }
   if (!P.charge) P.charge = { t0: performance.now(), full: false };
 }
 function pushUp() {
@@ -387,8 +406,7 @@ function pushUp() {
 // server will move us, so the push answers the key instead of a round trip later
 function predictPush(dir, power) {
   const s = mySoldier(), src = pushSource(world, myPilot); if (!src || s.block) return;
-  const v = pushDir(src.n, dir, V3()).multiplyScalar((PUSH_MIN + (PUSH_MAX - PUSH_MIN) * power) * src.share);
-  if (src.kind === 'body') s.netVel.add(v); else s.netVel.multiplyScalar(s.crawl ? 0 : 0.15).add(v);
+  s.netVel.copy(pushExit(s, dir, PUSH_MIN + (PUSH_MAX - PUSH_MIN) * power, src.n, src.other || null, V3()));
   s.netPos.copy(s.pos); s.netT = performance.now() / 1000; s.vel.copy(s.netVel); s.contact = null; s.grab = false;
 }
 function playerFire() { if (state.mode === 'play' && !state.paused && me() && isActive(mySoldier())) P.pendingFire = true; }
@@ -398,6 +416,7 @@ const BLADE_HOLD = 0.3;
 function bladeDown(t = performance.now()) { if (state.mode === 'play' && !state.paused && me() && isActive(mySoldier())) P.bladeHold = t; }
 function bladeUp(t = performance.now()) { if (P.bladeHold == null) return; const held = (t - P.bladeHold) / 1000; P.bladeHold = null; if (held >= BLADE_HOLD) bladeThrow(); else bladeSlash(); }
 function bladeSlash() { if (state.mode === 'play' && !state.paused && me() && isActive(mySoldier())) P.pendingSlash = true; }
+function stowHands() { if (state.mode === 'play' && !state.paused && me() && isActive(mySoldier())) P.pendingStow = true; }
 function swapWeapon() { if (state.mode === 'play' && !state.paused && me() && isActive(mySoldier())) P.pendingSwap = true; }
 // the blade is out and the gun can come back: a phone has no swap key, so its Blade button is then the way back
 const gunBack = s => !!s && !s.zombie && s.hand === 'blade' && (bind(world), nextWeapon(s) === 'gun');
@@ -462,8 +481,14 @@ function handleEvents() {
         if (live) killLog(`${s === mine ? 'You' : label(s)} ${e.full ? 'frozen' : 'disabled'} by ${by === mine ? 'you' : by === s ? 'themself' : label(by)}`, s.army.side === mySide() ? 'enemy' : 'ours');
         renderToons(); break;
       }
-      case 'swing': { const s = world.soldiers[e.id]; sfx(Audio.bump, s.pos, s === mine ? 0.7 : 0.4, 0); if (s === mine) { FX.fovKick = Math.max(FX.fovKick, 0.5); log('Hand on: running with it. Let go to fly off.', 'ours'); } break; }
+      case 'swing': { const s = world.soldiers[e.id]; sfx(Audio.handCatch, s.pos, s === mine ? 0.9 : 0.5); if (s === mine) { FX.fovKick = Math.max(FX.fovKick, 0.5); log('Hand on: going round it. Let go to fly off.', 'ours'); } break; }
+      // a knock, and that is all: the view stays yours, whatever the body is doing
+      case 'slam': { const s = world.soldiers[e.id]; sfx(Audio.slam, s.pos, s === mine ? 1 : 0.7); emit(s.pos, V3(), ICE, 0.25, 0.3, 10, 2.5); if (s === mine) { FX.knock = clamp(e.speed / 14, 0.4, 1); const h = $('hitflash'); h.style.opacity = 0.5; setTimeout(() => { h.style.opacity = 0; }, 80); log('You held on too long and slammed into it.', 'enemy'); if (isTouch) { try { navigator.vibrate && navigator.vibrate(35); } catch (err) { } } } break; }
       case 'slip': { if (world.soldiers[e.id] === mine) flashStatus('Too fast: your grip failed'); break; }
+      case 'line': { const s = world.soldiers[e.id], at = _v.fromArray(e.at); if (s !== mine || !state.online) sfx(Audio.lineFire, s.pos, s === mine ? 1 : 0.6); emit(at, V3(), ICE, 0.2, 0.25, 6, 1.2); break; }
+      case 'lineoff': { const s = world.soldiers[e.id]; if (s !== mine || !state.online || performance.now() / 1000 - P.lineOffT > 1) sfx(Audio.lineOff, s.pos, s === mine ? 0.8 : 0.5); break; }
+      // the whip is a tell: loud, and heard by everyone near, as far as a shot
+      case 'whip': { const s = world.soldiers[e.id]; sfx(Audio.whip, s.pos, 1); emit(s.pos, V3(), WHIP_GLOW, 0.4, 0.5, 18, 3); if (s === mine) { FX.fovKick = Math.max(FX.fovKick, 0.6); log('The whip is on: the next cut goes through anything. No jets.', 'gold'); } break; }
       case 'push': { const s = world.soldiers[e.id]; if (e.kick || e.off != null) { s.fxKick = performance.now(); s.fxKickO = e.off != null ? world.soldiers[e.off] : null; } else s.fxPush = performance.now(); sfx(Audio.thud, s.pos, s === mine ? 0.9 * (0.7 + e.speed / PUSH_MAX * 0.5) : 0.5); if (s === mine) FX.fovKick = 0.5 + e.speed / PUSH_MAX; break; }
       case 'bump': { const s = world.soldiers[e.id]; sfx(Audio.bump, s.pos, Math.min(1, e.speed / 8)); if (s === mine) FX.shake = Math.max(FX.shake, Math.min(0.6, e.speed / 12)); break; }
       case 'corner': setCornerLit(1 - e.side, e.i, e.on); if (e.loud && live && e.side === mySide()) { Audio.chime(e.i); frostBurst(V3().fromArray(e.at).setZ(e.at[2] - Math.sign(e.at[2]) * 0.5), 20); } break;
@@ -481,7 +506,8 @@ function handleEvents() {
       case 'cut': {
         const at = V3().fromArray(e.at), by = world.soldiers[e.by], s = world.soldiers[e.id];
         emit(at, V3(), e.claw ? new THREE.Color(0.9, 1.8, 0.4) : ICE, 0.45, 0.45, 22, 3.2);
-        if (by === mine) { hitLabel(e.froze ? `Cut · ${e.part}` : 'Cut · absorbed', s.full && e.froze); if (isTouch) { try { navigator.vibrate && navigator.vibrate(e.froze ? 25 : 10); } catch (err) { } } }
+        if (e.whip) { sfx(Audio.whipLand, at, 1); emit(at, V3(), WHIP_GLOW, 0.5, 0.5, 26, 4); }
+        if (by === mine) { hitLabel(e.whip ? 'Whip' : e.froze ? `Cut · ${e.part}` : 'Cut · absorbed', s.full && e.froze); if (isTouch) { try { navigator.vibrate && navigator.vibrate(e.froze ? 25 : 10); } catch (err) { } } }
         if (s === mine && !e.froze) FX.shake = Math.max(FX.shake, 0.5);
         break;
       }
@@ -586,11 +612,14 @@ window.addEventListener('keydown', e => {
   if (act === 'freeze') selfFreezeLegs();
   if (act === 'setdown') setDown();
   if (act === 'swap') swapWeapon();
+  if (act === 'stow') stowHands();
   if (act === 'throw') bladeThrow();
+  if (act === 'lineL') lineDown(-1);
+  if (act === 'lineR') lineDown(1);
   if (!act && /^Digit[1-6]$/.test(e.code)) { const n = +e.code[5]; P.selected = n === 6 ? 'all' : n - 1; renderToons(); updateOrdersUI(); Audio.click(); }
   if (ORDER_ACTIONS.includes(act)) orderFromPlayer(act);
 });
-window.addEventListener('keyup', e => { keys.delete(e.code); if (e.code === KEY.push) { pushUp(); if (state.mode === 'play') e.preventDefault(); } });
+window.addEventListener('keyup', e => { keys.delete(e.code); if (e.code === KEY.lineL) lineUp(-1); if (e.code === KEY.lineR) lineUp(1); if (e.code === KEY.push) { pushUp(); if (state.mode === 'play') e.preventDefault(); } });
 window.addEventListener('blur', () => { keys.clear(); P.charge = null; P.bladeHold = null; releaseTouch(); });
 function focusGame() { try { if (document.activeElement && document.activeElement !== document.body && document.activeElement.blur) document.activeElement.blur(); canvas.focus({ preventScroll: true }); } catch (err) { } }
 
@@ -621,7 +650,7 @@ canvas.addEventListener('contextmenu', e => e.preventDefault());
 // touch: drag on the canvas to look; a stick to crawl; buttons for actions
 const touchResets = [];
 // let go of everything: a battle started, ended or paused, or the page went away. A finger still down has to press again
-function releaseTouch() { touchFiring = touchGrab = false; P.pendingFire = P.pendingGrab = false; P.charge = null; P.bladeHold = null; for (const r of touchResets) r(); document.body.classList.remove('orders-open'); }
+function releaseTouch() { touchFiring = touchGrab = false; P.pendingFire = P.pendingGrab = false; P.charge = null; P.bladeHold = null; lineAt[-1] = lineAt[1] = 0; P.pendingLine = 0; padLine = null; padSwap = null; for (const r of touchResets) r(); document.body.classList.remove('orders-open'); }
 // a finger that turns the view. Another on the same element waits, and takes over when the first lifts; a cancelled touch (a system gesture, a notification) ends like a lifted one
 function lookFinger(el) {
   let f = null; const take = t => { f = t ? { id: t.identifier, x: t.clientX, y: t.clientY } : null; };
@@ -650,7 +679,9 @@ holdBtn('tGrab', () => { touchGrab = true; P.pendingGrab = true; }, () => { touc
 holdBtn('tBlade', e => bladeDown(e.timeStamp), e => { if (e.type === 'touchcancel') P.bladeHold = null; else if (P.bladeHold != null && (e.timeStamp - P.bladeHold) / 1000 < BLADE_HOLD && gunBack(mySoldier())) { P.bladeHold = null; swapWeapon(); } else bladeUp(e.timeStamp); });
 // a thumb on Fire or Blade can keep aiming: dragging on the button turns the view, as in any phone shooter
 lookFinger($('tFire')); lookFinger($('tBlade'));
+holdBtn('tLineL', () => lineDown(-1), () => lineUp(-1)); holdBtn('tLineR', () => lineDown(1), () => lineUp(1)); lookFinger($('tLineL')); lookFinger($('tLineR'));
 holdBtn('tTuck', () => toggleTuck());
+holdBtn('tStow', () => stowHands());
 holdBtn('tFreeze', () => selfFreezeLegs());
 holdBtn('tDown', () => setDown());
 holdBtn('tOrders', () => document.body.classList.toggle('orders-open'));
@@ -687,11 +718,13 @@ $('orders').addEventListener('click', e => { const b = e.target.closest('button'
   touchResets.push(() => taps.clear());
 }
 $('toons').addEventListener('click', e => { const t = e.target.closest('.toon'); if (!t) return; pickToon(t.dataset.t); });
-// gamepad: left stick crawl, right stick look, RT fire, A push (hold to charge), LB grab, X tuck, Y set down, B freeze legs, d-pad and R3 orders, L3 swap, LT blade, RB toons (held, the right stick rolls)
+// gamepad: left stick crawl, right stick look, RT fire, A push (hold to charge), LB grab, X tuck, Y set down, B freeze legs, d-pad and R3 orders, L3 swap, LT blade, RB toons (held, a line)
 const PAD_DEAD = 0.2, PAD_TURN = 2.8 / LOOK_RAD, PAD_PITCH = 0.7; // full stick: 2.8 rad/s across, less up and down
 // a round dead zone, scaled so the stick starts from nothing at its edge instead of jumping to it
 const padStick = (x, y, dead = PAD_DEAD) => { const m = Math.hypot(x, y); if (m < dead) return [0, 0]; const k = Math.min(1, (m - dead) / (1 - dead)) / m; return [x * k, y * k]; };
-const padPrev = []; let padRest = null, padRoll = null, padBlade = 0, padGrabSpent = false;
+const L3_HOLD = 0.3; let padSwap = null; // L3: a tap swaps, a hold puts the weapon on its clip. Counted in capped polls, as RB is
+const RB_TAP = 0.15, PAD_CROSS = 0.6; // RB held this long is a line, not a toon; the stick this far across the other way swaps its shoulder
+const padPrev = []; let padRest = null, padLine = null, padBlade = 0, padGrabSpent = false;
 // a trigger is read by its travel: a browser may call one pressed at a hair of a touch
 const padDown = (gp, i) => { const b = gp.buttons[i]; return !!b && (i === 6 || i === 7 ? b.value > 0.3 : b.pressed || b.value > 0.5); };
 function setPadMode(on) {
@@ -706,7 +739,7 @@ function pollGamepad(dt) {
   const gps = navigator.getGamepads ? [...(navigator.getGamepads() || [])].filter(g => g && g.connected) : [];
   const gp = gps.find(g => g.mapping === 'standard') || gps[0]; const had = pad.connected; pad.connected = !!gp;
   if (!gp) {
-    pad.lx = pad.ly = pad.rx = pad.ry = 0; pad.fire = false; padGrab = false; padRest = null; padPrev.length = 0; padRoll = null;
+    pad.lx = pad.ly = pad.rx = pad.ry = 0; pad.fire = false; padGrab = false; padRest = null; padPrev.length = 0; if (padLine && padLine.side) lineUp(padLine.side); padLine = null;
     // unplugged with your hands on it: nothing stays held, and the battle waits for you
     if (had && input.pad) { P.charge = null; P.bladeHold = null; if (state.mode === 'play') togglePause(true); setPadMode(false); }
     return;
@@ -728,17 +761,18 @@ function pollGamepad(dt) {
 function padPlay(b, hit, rel, dt) {
   pad.fire = b(7); const out = me() && !isActive(mySoldier());
   if (hit(7) && out) pushDown(); // the trigger takes over a toonmate too, as the mouse does
-  if (hit(5)) padRoll = { used: false };
-  // RB held: the right stick rolls instead of turning. A tap of RB, with no roll in it, is the next toon
-  if (padRoll && b(5) && pad.rx) { padRoll.used = true; roll(pad.rx * ROLL_RATE * dt); look(0, Math.abs(pad.ry) * pad.ry * PAD_TURN * PAD_PITCH * dt, SET.padLook); }
-  else { const r = Math.hypot(pad.rx, pad.ry) * PAD_TURN * dt; if (r) look(pad.rx * r, pad.ry * r * PAD_PITCH, SET.padLook); }
-  if (rel(5) && padRoll) { if (!padRoll.used) { P.selected = P.selected === 'all' ? 0 : P.selected === 4 ? 'all' : P.selected + 1; renderToons(); updateOrdersUI(); Audio.click(); } padRoll = null; }
+  // RB: a tap is the next toon. Held, it fires a line off the shoulder the right stick leans to, the right one if it is centred, and the stick crossing hard swaps it; letting go lets go. The hold is counted in polls, each capped, so a slow frame cannot turn a tap into a line
+  if (hit(5)) padLine = { t: 0, side: 0 };
+  else if (padLine && b(5)) { padLine.t += Math.min(dt, 0.05); if (!padLine.side) { if (padLine.t >= RB_TAP) { padLine.side = pad.rx < 0 ? -1 : 1; lineDown(padLine.side); } } else if (pad.rx * padLine.side < -PAD_CROSS) { lineUp(padLine.side); padLine.side = -padLine.side; lineDown(padLine.side); } }
+  { const r = Math.hypot(pad.rx, pad.ry) * PAD_TURN * dt; if (r) look(pad.rx * r, pad.ry * r * PAD_PITCH, SET.padLook); }
+  if (rel(5) && padLine) { if (padLine.side) lineUp(padLine.side); else { P.selected = P.selected === 'all' ? 0 : P.selected === 4 ? 'all' : P.selected + 1; renderToons(); updateOrdersUI(); Audio.click(); } padLine = null; }
   // the blade's hold is counted in polls after the press, each capped by the frame's dt, so a slow frame cannot turn a tap into a throw
   if (hit(6)) { padBlade = 0; bladeDown(0); } else if (b(6)) padBlade += dt * 1000; if (rel(6)) bladeUp(padBlade);
   if (hit(0)) pushDown(); if (rel(0)) pushUp();
   // LB stays down through a throw or a kick: it asks for nothing more until it is pressed again, or what you just threw is back in your hands
   if (P.pendingPush) padGrabSpent = true; if (!b(4)) padGrabSpent = false; padGrab = b(4) && !padGrabSpent;
-  if (hit(2)) toggleTuck(); if (hit(3)) setDown(); if (hit(1)) selfFreezeLegs(); if (hit(10)) swapWeapon();
+  if (hit(2)) toggleTuck(); if (hit(3)) setDown(); if (hit(1)) selfFreezeLegs();
+  if (hit(10)) padSwap = 0; else if (padSwap != null && b(10)) { padSwap += Math.min(dt, 0.05); if (padSwap >= L3_HOLD) { padSwap = null; stowHands(); } } if (rel(10) && padSwap != null) { padSwap = null; swapWeapon(); }
   for (const [i, kind] of [[12, 'follow'], [13, 'hold'], [14, 'spread'], [15, 'gate'], [11, 'lock']]) if (hit(i)) orderFromPlayer(kind);
   if (hit(8)) openHelp('play'); else if (hit(9)) togglePause(true);
 }
@@ -856,10 +890,10 @@ function updateAim() {
   if (out || !SET.preview) { showPreview(null); eta.hidden = true; return; }
   let speed = 0, warn = false, mode = '';
   const src = pushSource(world, myPilot);
-  if (src && (s.contact || P.charge)) {
+  if (s.swing && !P.charge && s.vel.length() > 0.3) { _pv.copy(s.vel); mode = 'swing'; } // what letting go does: off along the tangent
+  else if (src && (s.contact || P.charge)) {
     // a surface, or (while coiling) another soldier within reach: they share the push
-    pushDir(src.n, _aim, _pv); speed = (PUSH_MIN + (PUSH_MAX - PUSH_MIN) * lvl) * src.share;
-    _pv.multiplyScalar(speed); if (src.kind !== 'body' && !s.grab && !s.crawl) _pv.addScaledVector(s.vel, 0.15); else if (src.kind === 'body') _pv.add(s.vel);
+    pushExit(s, _aim, PUSH_MIN + (PUSH_MAX - PUSH_MIN) * (isKick(s) ? KICK_POWER : lvl), src.n, src.other || null, _pv);
     mode = P.charge ? 'push' : 'aim';
   } else if (!s.contact && s.vel.length() > 0.3) { _pv.copy(s.vel); mode = 'drift'; }
   if (!mode) { showPreview(null); eta.hidden = true; return; }
@@ -869,10 +903,10 @@ function updateAim() {
   const secs = t / speed; warn = secs > 12;
   // holding on and just looking: a quiet ring where a push would land you, before you commit to anything
   if (mode === 'aim') { showPreview(_v3.copy(s.pos), _hitP.addScaledVector(_n, -R + 0.02), _n, 0.25, false); eta.hidden = true; return; }
-  showPreview(_v3.copy(s.pos).addScaledVector(s.up, 0.2), _hitP.addScaledVector(_n, -R + 0.02), _n, mode === 'drift' ? 0.35 : 0.65 + 0.35 * lvl, warn);
+  showPreview(_v3.copy(s.pos).addScaledVector(s.up, 0.2), _hitP.addScaledVector(_n, -R + 0.02), _n, mode === 'drift' ? 0.35 : mode === 'swing' ? 0.8 : 0.65 + 0.35 * lvl, warn);
   eta.hidden = false; eta.classList.toggle('warn', warn);
   const catchHint = SET.autoCatch ? '' : ` · hold ${input.pad ? padName('grab') : isTouch ? 'Grab' : 'shift'} to catch`;
-  eta.textContent = mode === 'drift' ? `${res.kind || 'wall'} in ${secs.toFixed(1)} s${catchHint}` : `${speed.toFixed(0)} m/s${src && src.kind === 'body' ? ' off ' + label(src.other) : ''} · ${res.kind || 'wall'} in ${secs.toFixed(1)} s`;
+  eta.textContent = mode === 'swing' ? `let go: ${res.kind || 'wall'} in ${secs.toFixed(1)} s` : mode === 'drift' ? `${res.kind || 'wall'} in ${secs.toFixed(1)} s${catchHint}` : `${speed.toFixed(0)} m/s${src && src.kind === 'body' ? ' off ' + label(src.other) : ''} · ${res.kind || 'wall'} in ${secs.toFixed(1)} s`;
 }
 
 // what the objective box says in an arena: the rule, and how it stands right now
@@ -903,12 +937,15 @@ function updateHud(dt) {
   $('contactV').className = s.contact ? '' : 'w'; $('cross').classList.toggle('contact', !!s.contact);
   $('trimV').textContent = !SET.trim ? 'Off' : `${Math.round(s.trim / TRIM.budget * 100)}%`; $('trimV').className = SET.trim && s.trim < 0.5 ? 'w' : '';
   if (s.trimming && s.trim > 0) { trimT -= dt; if (trimT <= 0) { trimT = 0.16; Audio.crawlTick(0.35); } emit(_v.copy(s.pos).addScaledVector(s.up, -0.3), V3(), ICE, 0.1, 0.25, 2, 1.4); }
+  $('linesV').textContent = s.lines; $('linesV').className = s.lines ? '' : 'w';
+  { const on = !!s.whip && state.mode === 'play', chip = $('whipchip'); chip.hidden = !on; if (on) chip.lastChild.textContent = Math.max(0, s.whip.until - world.time).toFixed(1); }
+  updateLineMarks(s, dt);
   updateHint(s);
   $('legsV').textContent = s.fr.legs ? 'Frozen shield' : P.tucked ? 'Tucked' : 'Free'; $('legsV').className = s.fr.legs ? 'f' : '';
   const down = V3(0, -1, 0).applyQuaternion(P.bodyQ); const toGate = V3().subVectors(ENEMY_GATE, s.pos).normalize(); const dd = down.dot(toGate);
   $('downV').textContent = dd > 0.85 ? 'Enemy gate' : dd < -0.85 ? 'Own gate (!)' : Math.abs(down.y) > 0.85 ? (down.y < 0 ? 'Floor' : 'Ceiling') : 'A wall'; $('downV').className = dd > 0.85 ? '' : 'w';
   if (isTouch) touchButtons(s);
-  $('bladeV').textContent = s.zombie ? 'Claws' : s.carry ? 'Flag in hand' : s.hold ? 'Carrying body' : s.blade ? (s.hand === 'blade' ? 'In hand' : 'On your back') : 'None'; $('bladeV').className = s.blade || s.zombie || s.carry ? 'f' : 'w';
+  $('bladeV').textContent = s.zombie ? 'Claws' : s.stowed ? 'Hands free' : s.carry ? 'Flag in hand' : s.hold ? 'Carrying body' : s.blade ? (s.hand === 'blade' ? 'In hand' : 'On your back') : 'None'; $('bladeV').className = s.blade || s.zombie || s.carry || s.stowed ? 'f' : 'w';
   const g = world.gates[mySide()];
   for (let i = 0; i < 4; i++) $('cn' + i).classList.toggle('on', g.corners[i]);
   const nOn = g.corners.filter(Boolean).length; $('ritualState').textContent = g.armed ? 'Go through' : `${nOn} / 4`; $('ritual').classList.toggle('armed', g.armed);
@@ -939,6 +976,13 @@ function updateHud(dt) {
   Music.setTension(clamp(0.2 + near * 0.07 + (s.fr.legs ? 0.1 : 0) + nOn * 0.1, 0, 1));
 }
 
+// where each shoulder's line would go right now, looked up every few frames: the room's geometry is the cost. A marker on a person follows them in between
+function updateLineMarks(s, dt) {
+  const can = SET.preview && isActive(s) && canLine(s);
+  if (!can) { P.marks[0] = P.marks[1] = null; P.markT = 0; setLineMarks(null); return; }
+  P.markT -= dt; if (P.markT <= 0) { P.markT = 0.1; if (state.online) aimForward(s.aim); bind(world); P.marks[0] = pickAnchor(s, -1, world); P.marks[1] = pickAnchor(s, 1, world); }
+  setLineMarks(P.marks);
+}
 // on a phone the suit panel is gone: what it said lives on the buttons it is about
 function touchButtons(s) {
   const tb = $('tBlade'), armed = P.bladeHold != null && (performance.now() - P.bladeHold) / 1000 >= BLADE_HOLD;
@@ -946,7 +990,9 @@ function touchButtons(s) {
   tb.lastChild.textContent = s.zombie ? 'tap: claw' : s.carry ? (gunBack(s) ? 'tap: gun' : 'hold: throw') : s.blade ? (armed ? 'let go' : 'hold: throw') : 'thrown';
   tb.classList.toggle('armed', armed); tb.classList.toggle('off', s.fr.arms || (!s.blade && !s.zombie && !s.carry));
   tb.hidden = !s.zombie && !s.carry && !carries(world, 'blade'); // a battle with no blades has no blade button
-  $('tFire').textContent = s.zombie ? 'Claw' : isActive(s) && s.hand === 'blade' ? 'Cut' : 'Fire'; $('tFire').classList.toggle('off', isActive(s) && !s.zombie && (!s.hand || (s.carry && s.hand === 'blade'))); // a carrier cannot cut: both hands on the flag
+  $('tFire').textContent = s.zombie ? 'Claw' : isActive(s) && s.stowed ? 'Draw' : isActive(s) && s.hand === 'blade' ? 'Cut' : 'Fire'; $('tFire').classList.toggle('off', isActive(s) && !s.zombie && !s.stowed && (!s.hand || (s.carry && s.hand === 'blade')));
+  { const b = $('tStow'); b.hidden = !!s.zombie; b.firstChild.textContent = s.stowed ? 'Draw' : 'Hands'; b.lastChild.textContent = s.stowed ? 'hands free' : 'free both'; b.classList.toggle('free', !!s.stowed); b.classList.toggle('off', !s.stowed && (!s.hand || !!s.carry || s.fr.arms)); } // a carrier cannot cut: both hands on the flag
+  const can = canLine(s); for (const [id, side, name] of [['tLineL', -1, 'L'], ['tLineR', 1, 'R']]) { const b = $(id); b.lastChild.textContent = `${name} · ${s.lines}`; b.classList.toggle('off', !can && !(s.line && s.line.side === side)); }
   $('tPush').classList.toggle('off', s.fr.legs && !canLetGo(s)); $('tGrab').classList.toggle('on', touchGrab || !!s.hold || !!(s.grab && s.contact));
 }
 function updateArenaHud(s, dt) {
@@ -989,6 +1035,7 @@ function updateCamera(dt) {
   if (P.setDown) { P.setDown.t = Math.min(1, P.setDown.t + dt / 0.6); const e = 1 - Math.pow(1 - P.setDown.t, 3); P.bodyQ.copy(P.setDown.from).slerp(P.setDown.to, e).multiply(P.setDown.extra); if (P.setDown.t >= 1) P.setDown = null; }
   const up = _v.set(0, 1, 0).applyQuaternion(P.bodyQ);
   camera.position.copy(s.rpos || s.pos).addScaledVector(up, EYE);
+  if (FX.knock > 0) { FX.knock = Math.max(0, FX.knock - dt * 5); if (SET.motion) camera.position.addScaledVector(up, -0.3 * FX.knock); }
   // the fold you feel on landing: the view dips toward the surface and comes back
   P.dip += ((s.absorb ? 0.32 : 0) - P.dip) * Math.min(1, dt * 12); if (P.dip > 0.005 && s.contact && SET.motion) camera.position.addScaledVector(s.contact.n, -P.dip);
   camera.quaternion.copy(P.bodyQ).multiply(_q.setFromAxisAngle(X_AXIS, P.pitch));
@@ -1003,7 +1050,7 @@ function updateCamera(dt) {
   vmGun.position.x = 0.3 + Math.sin(performance.now() / 900) * 0.004 + (s.crawl ? Math.sin(performance.now() / 180) * 0.012 : 0);
   const flag = s.carry && world.flags ? world.flags.find(f => f.carrier === s) : null;
   updateViewModel({ hand: s.hand, blade: s.blade, carry: !!s.carry, flagColor: flag ? world.armies[flag.side].color : null, zombie: s.zombie, frozen: s.fr.arms, out: s.full,
-    grab: !!(s.grab && s.contact), crawl: !!(s.crawl && s.contact), hold: !!s.hold, slashT: P.slashT, throwT: P.throwT }, dt);
+    grab: !!(s.grab && s.contact), crawl: !!(s.crawl && s.contact), hold: !!s.hold, stowed: !!s.stowed, slashT: P.slashT, throwT: P.throwT }, dt);
 }
 function introCamera(dt) {
   const it = state.intro; it.t += dt; const u = clamp(it.t / it.dur, 0, 1); const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
@@ -1083,7 +1130,8 @@ function frame(now) {
   else if (state.mode === 'outro') outroCamera(dt);
   else if (state.attract || !s) attractCamera(now);
   else { updateCamera(dt); if (state.mode === 'play') updateHud(dt); }
-  if (state.mode !== 'play') showPreview(null);
+  if (state.mode !== 'play') { showPreview(null); setLineMarks(null); }
+  renderLines(world, state.mode === 'play' && !freecam ? s : null);
   updateFx(dt);
   if (!skip) render();
 }
@@ -1139,7 +1187,7 @@ function goFullscreen() {
 function lockMouse() { if (input.pad) return; if (isTouch) { goFullscreen(); return; } if (!P.dragLook) { try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { }); } catch (e) { } } }
 function toTitle() {
   state.paused = false; if (state.online || net) leaveOnline();
-  for (const id of ['hud', 'cross', 'gatemark', 'enemymark', 'touch', 'lockhint', 'frozenbanner', 'introcard', 'prompt', 'target', 'eta', 'wavebanner']) $(id).hidden = true;
+  for (const id of ['hud', 'cross', 'gatemark', 'enemymark', 'touch', 'lockhint', 'frozenbanner', 'introcard', 'prompt', 'target', 'eta', 'wavebanner', 'whipchip']) $(id).hidden = true;
   renderChips(); renderStandings(); showOnly('title'); startBattle(0, { attract: true }); state.mode = 'title'; Music.setMode('title');
 }
 $('title').addEventListener('click', () => { $('titleNote').hidden = true; });
@@ -1239,9 +1287,9 @@ let helpReturn = 'title';
 function renderHelp() {
   // a phone lists what it has a button for, in the loadout of this battle, or from the title the one picked on the menu
   const arms = helpReturn === 'title' ? SET.arms : world.arms, hasButton = id => touchName(id) && !(id === 'swap' && arms !== 'standard') && !(id === 'throw' && arms === 'guns');
-  $('helpKeys').innerHTML = ACTIONS.map(([group, list]) => [group, list.filter(([id]) => input.pad || !isTouch || hasButton(id))]).filter(([, list]) => list.length).map(([group, list]) => `<h3>${group}</h3><ul class="controls">${list.map(([id, label]) => `<li><span>${label}</span><span>${kbd(id)}</span></li>`).join('')}</ul>`).join('')
+  $('helpKeys').innerHTML = ACTIONS.map(([group, list]) => [group, list.filter(([id]) => input.pad ? padName(id) : !isTouch || hasButton(id))]).filter(([, list]) => list.length).map(([group, list]) => `<h3>${group}</h3><ul class="controls">${list.map(([id, label]) => `<li><span>${label}</span><span>${kbd(id)}</span></li>`).join('')}</ul>`).join('')
     + (input.pad ? `<h3>Pad</h3><ul class="controls"><li><span>Look · Fire (with the blade out, cut)</span><span>${kbd('look')} ${kbd('fire')}</span></li><li><span>Blade: tap draws and cuts, hold throws</span><span>${kbd('blade')}</span></li><li><span>Toons: tap steps through them</span><span>${kbd('toons')}</span></li><li><span>Pause</span><span>${kbd('pause')}</span></li></ul>` : isTouch ? `<h3>Touch</h3><ul class="controls"><li><span>${arms === 'blades' ? 'Look · Cut' : arms === 'guns' ? 'Look · Fire' : 'Look · Fire (with the blade out it reads Cut, and cuts)'}</span><span>${kbd('look')} ${arms === 'blades' ? '<kbd>Cut</kbd>' : kbd('fire')}</span></li>${arms === 'guns' ? '' : `<li><span>Blade: ${arms === 'blades' ? 'tap cuts' : 'tap draws and cuts, tap again for the gun'}, hold throws</span><span>${kbd('blade')}</span></li>`}<li><span>Frozen: jump into a toonmate</span><span>${kbd('fire')}</span></li><li><span>Toons: who your next order goes to</span><span>${kbd('toons')}</span></li><li><span>Pause</span><span>${kbd('pause')}</span></li></ul>` : `<h3>Mouse</h3><ul class="controls"><li><span>Look · Fire (with the blade out, cut)</span><span><kbd>Mouse</kbd> <kbd>LMB</kbd></span></li><li><span>Blade: tap draws and cuts, hold throws</span><span><kbd>RMB</kbd></span></li><li><span>Pause</span><span><kbd>Esc</kbd></span></li></ul>`);
-  $('helpFlow').innerHTML = `<li><b>Don't stop.</b> Press ${kbd('push')} as you land and you leave with most of your speed.</li><li><b>Swing.</b> Hold ${kbd('grab')} flying close past a star, or along the glass: your hand runs along it at speed and round its corners. Let go on the line you want.</li><li><b>Kick.</b> In the air ${kbd('push')} fires on the press: off a body, a ball or a star within reach. It goes the other way, and off-centre it spins.</li><li><b>Hold.</b> ${kbd('grab')} beside a frozen body is a shield; ${kbd('push')} throws it. On a live enemy it is a clinch, for three seconds.</li><li><b>Trim.</b> ${kbdMove()} in the air steer and brake, a little per flight. They stop a spin too.</li><li><b>Fly as one.</b> ${kbd('lock')} locks your toon on you. Your push launches the block, front rank first.</li>`;
+  $('helpFlow').innerHTML = `<li><b>Don't stop.</b> Press ${kbd('push')} as you land: you leave along your look, keeping your speed along it. A glancing landing kicked along your line gains speed; a head-on one, or a hard turn, loses it.</li><li><b>Grab.</b> Hold ${kbd('grab')} near anything: at ${SWING.min} m/s or under, it stops you dead.</li><li><b>Swing.</b> Faster, flying past, the hand closes on the nearest point and you go round it at arm's length. Let go and you fly off along the line shown. Hold on too long and you slam into it, tumbling, with no hands for a moment.</li><li><b>Hands.</b> ${kbd('stow')} puts your weapon on its clip. Free hands catch faster flights and crawl faster, and a full push from a hold is the hardest there is. Again, or the trigger, takes it back out with no shot.</li><li><b>Kick.</b> In the air ${kbd('push')} fires on the press: off a body, a ball or a star within reach. It goes the other way, and off-centre it spins.</li><li><b>Brake.</b> Hold ${kbd('grab')} as you land and you stop on it. With no key held the slide stays ready to kick.</li><li><b>Line.</b> Hold ${kbd('lineL')} or ${kbd('lineR')}: a line goes off that shoulder, to the marker, and reels you in. You swing faster as it shortens; let go to fly off. Two a flight, and touching anything refills them.</li>${arms === 'guns' ? '' : `<li><b>Whip.</b> Let go of a fast line with a blade on you: for ${WHIP.window} seconds your next cut goes through frozen limbs and plates, and being shot does not stop it. Everyone can see and hear it, your jets are off, and landing, kicking or cutting ends it.</li>`}<li><b>Hold.</b> ${kbd('grab')} beside a frozen body is a shield; ${kbd('push')} throws it. On a live enemy it is a clinch, for three seconds.</li><li><b>Trim.</b> ${kbdMove()} in the air steer and brake, a little per flight. They stop a spin too.</li><li><b>Fly as one.</b> ${kbd('lock')} locks your toon on you. Your push launches the block, front rank first.</li>`;
 }
 function openHelp(from) { helpReturn = from; if (from === 'play') togglePause(true); renderHelp(); state.mode = 'help'; showOnly('help'); }
 function closeHelp() { if (helpReturn === 'title') { state.mode = 'title'; showOnly('title'); } else if (helpReturn === 'play') { state.mode = 'pause'; togglePause(false); } else { state.mode = 'pause'; showOnly('pause'); } }
@@ -1270,11 +1318,14 @@ function updateHint(s) {
     else if (s.heldBy) t = `${kbd('push')} shove free`;
     else if (s.block) t = (s.block.lead ? s.block.lead === s : s.blockLead) ? `${s.contact ? `${kbd('push')} launch the block · ` : ''}any other order breaks it` : `${kbd('grab')} let go`;
     else if (s.swing) t = `let go of ${kbd('grab')} to fly off · ${kbd('push')} kick off`;
-    else if (s.absorb) t = `${kbd('push')} kick through`;
+    else if (s.absorb) t = `${kbd('push')} kick through · hold ${kbd('grab')} to brake`;
+    else if (s.whip) t = `whip on${isTouch && !input.pad ? touchCut(s) : ` · ${input.pad ? kbd('blade') : 'RMB'} cut`} · no jets`;
+    else if (s.line) t = 'let go of the line to fly off';
     else if (s.hold) t = s.hold.full || s.hold.orb ? `${s.contact ? '' : `${kbd('push')} throw it · `}look to swing it · let go of ${kbd('grab')} to drop it` : `${kbd('push')} throw them off · ${kbdMove()} climb round${isTouch && !input.pad ? touchCut(s) : ` · ${input.pad ? kbd('blade') : 'RMB'} cut`}`;
     else if (armedBody(s, BLADE.pickup * 3, world)) t = 'no blade: touch that frozen body to take its blade';
     else if (reach) t = `${kbd('push')} kick off · ${kbd('grab')} grab`;
-    else if (!s.contact && s.vel.length() > 1) t = `${SET.trim ? `${kbdMove()} trim · ` : ''}${kbd('push')} on landing to keep going · ${kbd('grab')} to swing past`;
+    else if (!s.contact && s.vel.length() > 1) t = `${SET.trim ? `${kbdMove()} trim · ` : ''}${kbd('push')} on landing to keep going · ${kbd('grab')} to swing past${s.lines > 0 && !s.block && !input.touch ? ` · ${input.pad ? kbd('lineR') : kbd('lineL') + kbd('lineR')} line` : ''}`;
+    else if (s.stowed) t = `hands free · ${kbd('stow')} or ${input.pad || isTouch ? kbd('fire') : 'LMB'} takes the weapon out`;
     else if (s.contact && !P.charge && s.pos.distanceToSquared(OWN_GATE) < 900 && world.time < 12) t = `hold ${kbd('push')} to charge · ${kbd('help')} for help`;
     if (isTouch && !input.pad && s.fr.legs && !drift) t = t.split(' · ').filter(c => !c.includes(kbd('push'))).join(' · '); // the button is dimmed and refuses, off a star: don't send a thumb to it
   }
@@ -1384,7 +1435,7 @@ window.__battleroom = {
   THREE, state, P, FX, SET, GFX, QUALITY, applyQuality, BATTLES, TRAINING, tutorial, DIFF, store,
   get world() { return world; }, get player() { return mySoldier(); }, get pilot() { return me(); }, input, get fps() { return fps; },
   startBattle, endBattle, showEnd, skipIntro, look, togglePause, computeScore, renderStandings, tutorialNext, openSettings, closeSettings, toTitle,
-  pushDown, pushUp, swapWeapon, openHelp, closeHelp, playerFire, selfFreezeLegs, toggleTuck, setDown, orderFromPlayer, keys, bladeSlash, bladeThrow, openArena, MODES,
+  pickAnchor, canLine, stowHands, pushDown, pushUp, swapWeapon, openHelp, closeHelp, playerFire, selfFreezeLegs, toggleTuck, setDown, orderFromPlayer, keys, bladeSlash, bladeThrow, openArena, MODES,
   step(n = 1) { for (let i = 0; i < n; i++) simStep(); },
   setManual(v) { manual = !!v; },
   forceFps(v) { fpsForced = v; }, // the frame rate auto quality judges, for a check on a machine that can't reach it

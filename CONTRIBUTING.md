@@ -4,7 +4,7 @@
 
 ```
 src/sim/      the rules. No DOM, no renderer, no Math.random. Seeded, fixed 60 Hz step.
-              world.js (commands, the tick), physics.js (mass, impulses, spin, folds, swings, grips), formation.js (linked blocks), weapons.js (loadouts, the hand), combat.js (flash gun),
+              world.js (commands, the tick), physics.js (mass, impulses, spin, folds, swings, grips, the one rule for legs), line.js (the line, the reel, the whip), formation.js (linked blocks), weapons.js (loadouts, the hand), combat.js (flash gun),
               blade.js (cuts, throws, thrown blades), modes.js (arena rules: respawns, flags, waves), ai.js, battles.js
 src/net/      the multiplayer wire protocol: snapshots in, mirror worlds out
 src/agent/    what an agent sees and does: a pilot's view, HUD and inputs (no MCP code)
@@ -15,7 +15,7 @@ desktop/      the Electron shell and installer config
 public/       icons and the web manifest (copied into dist/ as is). src/client/sw.js is the service worker; the build
               writes the file list into it, so the browser version works offline after one visit
 test/         node --test: sim rules, the room server over real sockets, the MCP server over the protocol
-tools/        e2e.cjs (browser checks), e2e-pad.cjs (the gamepad, on a stubbed pad; e2e.cjs runs it), e2e-touch.cjs (touch input, by real CDP touches; e2e.cjs runs it), e2e-flow.cjs (endings, lost connections, the lobby, on a server of its own; e2e.cjs runs it), e2e-view.cjs (the view when the screen changes; e2e.cjs runs it), desktop-check.cjs, sim.mjs (balance), icons.cjs, mcp-call.mjs
+tools/        e2e.cjs (browser checks), e2e-pad.cjs (the gamepad, on a stubbed pad; e2e.cjs runs it), e2e-touch.cjs (touch input, by real CDP touches; e2e.cjs runs it), e2e-line.cjs (the line and the whip by real keys and a real room; e2e.cjs runs it), e2e-grab.cjs (grab, swing, slam and Hands by real keys; e2e.cjs runs it), e2e-flow.cjs (endings, lost connections, the lobby, on a server of its own; e2e.cjs runs it), e2e-view.cjs (the view when the screen changes; e2e.cjs runs it), desktop-check.cjs, sim.mjs (balance), icons.cjs, mcp-call.mjs
 ```
 
 ```
@@ -24,7 +24,7 @@ tools/        e2e.cjs (browser checks), e2e-pad.cjs (the gamepad, on a stubbed p
   agent)     sanitized)    test, agent)
 ```
 
-A command is the only way a person or an agent touches the world, and events are the only way the world reports back. Online, the server steps the world and clients keep a mirror of it (see [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md)).
+A command is the only way a person, an agent or a bot touches the world (a bot's brain, `ai.js`, fills in the same command a pilot sends, and `applyCommand` in `world.js` applies it, whoever sent it), and events are the only way the world reports back. Online, the server steps the world and clients keep a mirror of it (see [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md)).
 
 ## Develop
 

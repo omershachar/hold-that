@@ -1,7 +1,7 @@
 // What the game calls an action: the keyboard's name on a desktop, the on-screen button on a phone, the pad's whenever a pad is in hand.
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { input, kbd, kbdMove, forTouch, ACTIONS } from '../src/client/keys.js';
+import { input, kbd, kbdMove, forTouch, ACTIONS, settleKeys, padName } from '../src/client/keys.js';
 import { BATTLES, MODES } from '../src/sim/index.js';
 
 const KEYISH = /\bWASD\b|left click|right click|\bclick\b|\bmouse\b|\bSpace\b|\bShift\b|\bEsc\b|\bRMB\b|\bLMB\b/i, BARE = /<kbd>[A-Z0-9]<\/kbd>|\bPress [A-Z]\b|\bwith [A-Z]\b|\([A-Z]\)/;
@@ -44,4 +44,26 @@ test('a pad wins over the phone it is plugged into', () => {
   assert.equal(forTouch('Left click to fire. Hold Shift. Esc to leave.'), 'RT to fire. Hold LB. Start to leave.');
   input.ps = true; assert.equal(kbd('push'), '<kbd>Cross</kbd>');
   input.pad = false; input.ps = false; assert.equal(kbd('push'), '<kbd>Push</kbd>');
+});
+
+test('the line has its names, and the roll has none on a pad or a phone', () => {
+  input.touch = true; assert.equal(kbd('lineL'), '<kbd>Line L</kbd>'); assert.equal(kbd('lineR'), '<kbd>Line R</kbd>');
+  input.touch = false; assert.equal(kbd('lineL'), '<kbd>Q</kbd>'); assert.equal(kbd('lineR'), '<kbd>E</kbd>'); assert.equal(kbd('rollL'), '<kbd>[</kbd>');
+  input.pad = true; assert.match(kbd('lineR'), /RB/); assert.equal(padName('rollL'), '');
+  input.ps = true; assert.match(kbd('lineR'), /R1/);
+});
+
+test('Hands has its names everywhere, on a key nothing else had', () => {
+  assert.equal(kbd('stow'), '<kbd>Y</kbd>'); input.touch = true; assert.equal(kbd('stow'), '<kbd>Hands</kbd>'); input.pad = true; assert.equal(kbd('stow'), '<kbd>hold L3</kbd>'); assert.equal(kbd('swap'), '<kbd>L3</kbd>'); assert.equal(kbd('freeze'), '<kbd>B</kbd>');
+  const taken = settleKeys({ follow: 'KeyY' }); assert.equal(taken.follow, 'KeyY'); assert.notEqual(taken.stow, 'KeyY', 'a saved map with Y in use gives Hands a free key');
+});
+
+test('a saved keymap leaves no two actions on one key', () => {
+  const dupes = k => { const v = Object.values(k); return v.filter((c, i) => v.indexOf(c) !== i); };
+  const defaults = Object.fromEntries(ACTIONS.flatMap(([, l]) => l.map(([id, , c]) => [id, c]))), old = { ...defaults, rollL: 'KeyQ', rollR: 'KeyE' }; delete old.lineL; delete old.lineR;
+  const a = settleKeys(old); assert.deepEqual(dupes(a), []); assert.equal(a.lineL, 'KeyQ'); assert.equal(a.lineR, 'KeyE'); assert.equal(a.rollL, 'BracketLeft'); assert.equal(a.rollR, 'BracketRight');
+  const moved = settleKeys({ ...old, rollL: 'KeyP', rollR: 'KeyO' }); assert.deepEqual(dupes(moved), []); assert.equal(moved.rollL, 'KeyP', 'a roll somebody moved stays'); assert.equal(moved.lineL, 'KeyQ');
+  const taken = settleKeys({ ...old, follow: 'KeyQ', rollL: 'KeyP', rollR: 'BracketLeft' }); assert.deepEqual(dupes(taken), []); assert.equal(taken.follow, 'KeyQ', 'a key somebody chose stays theirs'); assert.ok(taken.lineL && taken.lineL !== 'KeyQ');
+  const newer = settleKeys({ ...defaults, lineL: 'KeyP', rollL: 'KeyQ' }); assert.deepEqual(dupes(newer), []); assert.equal(newer.rollL, 'KeyQ', 'chosen after the line existed, it stands');
+  assert.deepEqual(settleKeys({}), defaults);
 });

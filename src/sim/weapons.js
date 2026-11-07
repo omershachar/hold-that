@@ -32,11 +32,17 @@ export const WEAPONS = {
 export function issueLoadout(s, w = W) {
   const L = loadoutOf(w);
   s.blade = !s.zombie && L.carries.includes('blade');
-  s.hand = s.zombie ? null : L.hand === 'blade' && !s.blade ? null : L.hand;
+  s.hand = s.zombie ? null : L.hand === 'blade' && !s.blade ? null : L.hand; s.stowed = false;
 }
 export function draw(s, weapon) {
   if (s.hand === weapon || !WEAPONS[weapon] || !carries(W, weapon) || !WEAPONS[weapon].has(s)) return false;
-  s.hand = weapon; emit('draw', { id: s.id, weapon }); return true;
+  s.hand = weapon; s.stowed = false; emit('draw', { id: s.id, weapon }); return true;
+}
+// both hands free: the weapon goes on its clip, and comes back at the next trigger, swap or cut. A press with it stowed takes it back out
+export function stow(s) {
+  if (s.stowed) return draw(s, s.handWas) || (s.stowed = false);
+  if (!s.hand || s.carry) return false;
+  s.handWas = s.hand; s.hand = null; s.stowed = true; emit('stow', { id: s.id }); return true;
 }
 // the next weapon this soldier can actually put in hand, for the swap key
 export function nextWeapon(s) {
@@ -44,4 +50,4 @@ export function nextWeapon(s) {
   return list[(list.indexOf(s.hand) + 1) % list.length];
 }
 // the hand is empty when its weapon is gone: fall back to whatever is left
-export function afterLosing(s) { const list = loadoutOf(W).carries.filter(k => WEAPONS[k].has(s)); s.hand = list[0] || null; }
+export function afterLosing(s) { if (s.stowed) { if (s.handWas === 'blade') s.handWas = 'gun'; return; } const list = loadoutOf(W).carries.filter(k => WEAPONS[k].has(s)); s.hand = list[0] || null; }

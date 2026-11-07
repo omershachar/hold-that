@@ -204,7 +204,7 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   await enter(0); await fly(0); await down(BTN.LB);
   check('pad: LB grabs', await B(() => { __battleroom.step(1); return __battleroom.player.wantGrab || __battleroom.player.grab; })); await up(BTN.LB);
   await B(() => { __battleroom.SET.map = 'sphere'; }); await enter('train', { practice: true }); await B(() => { __battleroom.SET.map = 'steel'; });
-  await B(() => { const b = __battleroom, s = b.player, st = b.world.cover.slice().sort((x, y) => y.s - x.s).find(x => Math.abs(x.c.z) < 30) || b.world.cover[0]; s.pos.set(st.c.x + st.s * 1.15, st.c.y, st.c.z + 16); s.vel.set(0, 0, -10); s.contact = null; s.grab = false; b.step(1); });
+  await B(() => { const b = __battleroom, s = b.player, st = b.world.cover.slice().sort((x, y) => y.s - x.s).find(x => Math.abs(x.c.z) < 30) || b.world.cover[0]; s.pos.set(st.max.x + 2, st.c.y, st.c.z + 16); s.vel.set(0, 0, -10); s.contact = null; s.grab = false; b.step(1); });
   await down(BTN.LB);
   const sw = await B(() => { const b = __battleroom, s = b.player; let swung = false, turn = 0; for (let i = 0; i < 200; i++) { b.step(1); if (s.swing) swung = true; if (swung) turn = Math.max(turn, Math.acos(Math.max(-1, Math.min(1, -s.vel.z / (s.vel.length() || 1))))); if (turn > 0.8) break; } return { swung, turn: +(turn * 57.3).toFixed(0), swings: b.pilot.stats.swings }; });
   await frames(page);
@@ -273,11 +273,36 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   await frames(page); const orderLabel = await B(() => document.querySelector('#orders button[data-order="lock"] kbd').textContent);
   check('pad: the orders panel names pad buttons', orderLabel === 'R3', orderLabel);
 
-  /* ---------- roll: a chord on RB, so the tap still cycles toons ---------- */
-  await enter(0); const sel0 = (await toon()).sel; const q0 = await B(() => __battleroom.P.bodyQ.toArray());
-  await down(BTN.RB); await axis(RX, 1); await wait(400); await frames(page); await axis(RX, 0); await up(BTN.RB);
-  const q1 = await B(() => __battleroom.P.bodyQ.toArray()); const f0 = await B(q => { const T = __battleroom.THREE; const a = new T.Vector3(0, 0, -1).applyQuaternion(new T.Quaternion(...q)), c = new T.Vector3(0, 0, -1).applyQuaternion(__battleroom.P.bodyQ); const u0 = new T.Vector3(0, 1, 0).applyQuaternion(new T.Quaternion(...q)), u1 = new T.Vector3(0, 1, 0).applyQuaternion(__battleroom.P.bodyQ); return { fwd: a.angleTo(c), up: u0.angleTo(u1) }; }, q0);
-  check('pad: RB and the right stick roll, without cycling toons or turning', f0.up > 0.2 && f0.fwd < 0.02 && (await toon()).sel === sel0 && JSON.stringify(q0) !== JSON.stringify(q1), { ...f0, sel: (await toon()).sel });
+  /* ---------- the line on RB: a tap is still the next toon, a hold fires, the stick picks the shoulder ---------- */
+  // a wall in range off both shoulders, nobody else about. Held past the tap by the game's own polls: the wait is on its clock
+  const wall = async () => { await enter('tdm', { side: 0 }); await B(() => { const b = __battleroom, me = b.player; b.world.stars = []; b.world.cover = []; for (const s of b.world.soldiers) if (s !== me) { s.dormant = true; s.pos.set(40, 50, s.id * 3); if (s.ai) s.ai.think = 99; } me.shieldT = 1e9; me.contact = null; me.grab = false; me.pos.set(0, 0, -30); me.vel.set(0, 0, 0); me.lines = 2; b.P.bodyQ.identity(); b.P.pitch = 0; b.step(1); me.pos.set(0, 0, -30); me.vel.set(0, 0, 0); }); await frames(page); };
+  const pastTap = () => until(() => { const b = __battleroom; b.step(1); return !!b.player.line || b.pilot.stats.lines > 0; }, 6000);
+  const lineOf = () => B(() => { const b = __battleroom, l = b.player.line; return { on: !!l, side: l && l.side, lines: b.pilot.stats.lines, q: b.P.bodyQ.toArray() }; });
+  const lookSpeed = await B(() => { const v = __battleroom.SET.padLook; __battleroom.SET.padLook = 0.001; return v; }); // the stick still turns the view: on this slow page, by a lot, and the wall has to stay off the shoulder
+  await wall(); const sel0 = (await toon()).sel, q0 = await B(() => __battleroom.P.bodyQ.toArray());
+  await tap(BTN.RB); await B(() => __battleroom.step(2)); const tapped = await lineOf();
+  check('pad: a tap of RB is the next toon, and fires no line', (await toon()).sel !== sel0 && !tapped.on && tapped.lines === 0, { sel: (await toon()).sel, tapped });
+  await wall(); const sel1 = (await toon()).sel; await down(BTN.RB); const fired = await pastTap(); const c1 = await lineOf();
+  check('pad: RB held past the tap fires a line, off the right shoulder with the stick centred', fired && c1.on && c1.side === 1, c1);
+  await B(() => { __battleroom.player.lines = 2; }); await axis(RX, 0.3); await frames(page, 3); await B(() => __battleroom.step(1)); const lean = await lineOf();
+  await axis(RX, -1); await frames(page, 3); await B(() => __battleroom.step(1)); const crossed = await lineOf(); await axis(RX, 0); await frames(page, 2);
+  check('pad: it stays on that shoulder under a lean, and the stick crossing hard swaps it', lean.side === 1 && crossed.on && crossed.side === -1, { lean, crossed });
+  await up(BTN.RB); await B(() => __battleroom.step(1)); const freed = await lineOf(); const rolled = await B(q => { const T = __battleroom.THREE, u = q => new T.Vector3(0, 1, 0).applyQuaternion(new T.Quaternion(...q)); return u(q).angleTo(u(__battleroom.P.bodyQ.toArray())); }, q0);
+  check('pad: letting go of RB lets go, leaves the toon as it was, and nothing rolled the view', !freed.on && (await toon()).sel === sel1 && rolled < 1e-3, { freed, sel: (await toon()).sel, rolled });
+  await wall(); await axis(RX, -0.8); await frames(page, 2); await down(BTN.RB); await pastTap(); const left = await lineOf(); await up(BTN.RB); await axis(RX, 0); await B(() => __battleroom.step(1));
+  check('pad: the stick to the left when it fires: off the left shoulder', left.on && left.side === -1, left);
+  await wall(); await down(BTN.RB); await pastTap(); const c2 = await lineOf(); await tap(BTN.START); await B(() => __battleroom.step(2)); const held2 = await lineOf(); await up(BTN.RB); await tap(BTN.START); await B(() => __battleroom.step(2)); const after2 = await lineOf();
+  check('pad: Start with RB down lets go, and nothing latches on the way back', c2.on && !held2.on && !after2.on && after2.lines === c2.lines, { c2, held2, after2 });
+  await B(v => { __battleroom.SET.padLook = v; }, lookSpeed);
+
+  /* ---------- Hands on a hold of L3: a tap stays the swap, B stays freeze ---------- */
+  const hands = () => B(() => { const b = __battleroom, s = b.player; b.step(1); return { hand: s.hand, stowed: !!s.stowed, shots: b.pilot.stats.shots, legs: s.fr.legs }; });
+  await wall(); const hz = await hands(); await tap(BTN.L3); const tapL3 = await hands(); await tap(BTN.L3); await hands();
+  check('pad: a tap of L3 swaps, and does not stow', hz.hand === 'gun' && tapL3.hand === 'blade' && !tapL3.stowed, tapL3);
+  await wall(); await down(BTN.L3); const heldL3 = await until(() => { const b = __battleroom; b.step(1); return b.player.stowed; }, 6000); await up(BTN.L3); const afterL3 = await hands();
+  check('pad: L3 held stows, both hands free, and the release swaps nothing', heldL3 && afterL3.stowed && afterL3.hand === null, afterL3);
+  await down(BTN.RT); const drawn = await hands(); await up(BTN.RT); await B(() => __battleroom.step(1)); check('pad: RT takes it back out with no shot', !drawn.stowed && drawn.hand === 'gun' && drawn.shots === 0, drawn);
+  await B(() => { __battleroom.player.shieldT = -9; }); await tap(BTN.B); const legsB = await hands(); check('pad: B stays freeze', legsB.legs && !legsB.stowed, legsB);
 
   /* ---------- pad names against the keyboard's, and the last device used ---------- */
   await enter(0); await tap(BTN.X); await tap(BTN.X);

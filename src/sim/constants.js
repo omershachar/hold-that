@@ -15,19 +15,26 @@ export function setRoomSize(map) { const [h, r] = ROOM_SIZE[map] || ROOM_SIZE.st
 export const GATE_R = GATE_HALF * Math.SQRT2; // a sphere's gate is round, with the four corners on its rim
 export const R = 1.05;                    // soldier radius against the room, and for hit tests
 export const BODY_R = 0.55;               // soldier radius against another soldier: bodies get close enough to grapple
-export const AI_PUSH = 7;
-export const AI_COIL = 0.25;              // seconds a bot's legs coil before a push: you can see it coming, as you can a player's charge
 export const PUSH_MIN = 7, PUSH_MAX = 15; // a tapped push vs a fully charged one (m/s)
 export const CHARGE_TIME = 0.5;           // seconds of holding to reach a full push
-export const CRAWL = 3.2;                 // the AI's hands
-export const PILOT_CRAWL = 4.6;           // a pilot's hands
+export const PILOT_CRAWL = 4.6;           // a soldier's hands, hand over hand
 export const REACH = 1.5;                 // holding grab, a hand catches a surface this far past the body
 // suit trim: small cold-gas jets for correcting a flight. A fixed delta-v per flight, refilled by touching anything
 export const TRIM = { acc: 6, budget: 5 };
-// arriving at a surface: the body folds over `base + perSpeed x speed` seconds and keeps its slide. Space inside the fold kicks through
-export const ABSORB = { base: 0.12, perSpeed: 0.03, max: 0.6, keep: 0.6, topSpeed: 18 };
-// holding grab past a surface: the hand runs along it at your speed, round its edges. Too fast and the grip fails
-export const SWING = { min: 3, max: 16.5, headOn: 0.8, exit: 0.92, life: 2.5, ride: 0.3, again: 0.8 };
+// arriving at a surface: the hands take what was going into it, and the body folds over `base + perSpeed x speed` seconds, sliding on along it
+// and only giving that slide up towards the end, unless the hands are out to stop it (Grab held). Space inside the fold kicks through
+export const ABSORB = { base: 0.16, perSpeed: 0.012, max: 0.6, spring: 0.5 }; // spring: the share of the arrival the legs still hold at the start of the fold, as a spring holds it, and hand back to a kick; none is left by its end
+// legs push only while they extend: moving away at vmax they can no longer catch up with the surface. What a push adds fades on the way there, and that is the only limit on how fast legs can take you.
+// least: the share of a push that always goes along the look, however much sideways speed the rest is spent on
+export const LEGS = { vmax: 42, least: 1 / 3 };
+// a grab: the hand closes on one point and that point is a pivot. arm: how far the body hangs out past touching it. min: slower than this the arm simply stops you. headOn: arriving more steeply than this share of your speed you land instead. max, maxFree: the fastest one hand,
+// or two with the weapon stowed, can catch. land: swung into the surface slower than this you fold onto it; faster you slam, keeping `keep` of the slide and bouncing `back` of the impact, and hands and legs are no use for cd seconds.
+// again, againFree: seconds before the hand can close on something new. life: seconds a grip can take a swing. crawlFree, pushFree: what the second hand adds to a crawl, and to a push from a hold
+export const SWING = { arm: 0.8, min: 6, max: 18, maxFree: 30, headOn: 0.35, land: 7, keep: 0.25, back: 0.25, cd: 0.6, again: 0.5, againFree: 0.12, life: 3, crawlFree: 1.5, pushFree: 1.2 };
+// the line: range (m), shoulder: how far off the look it goes (rad), cone: cosines a star or a body may be off that; reel m/s, accel m/s2, power m2/s3 per kg, maxG the most a turn may pull (m/s2), top the speed it stops winding at, min radius, life seconds, bodyLife on a person, budget: lines a flight, refilled by touching anything
+export const LINE = { range: 45, bodyRange: 24, shoulder: 0.7, cone: 0.87, bodyCone: 0.94, reel: 14, accel: 40, power: 220, maxG: 60, top: 38, min: 3, snap: 4, life: 3.5, bodyLife: 1.5, budget: 2 };
+// the whip: after: seconds on the line before letting go counts, min: speed it takes, gain: speed the reel must have added since the line caught, window: seconds it lasts, reach and cone of the cut, shove: the share of the closing speed the cut hands over
+export const WHIP = { after: 0.2, min: 16, gain: 2, window: 1.5, reach: 4, cone: 0.5, shove: 0.35 };
 export const KICK_POWER = 0.6;            // a kick in the air: no charge, this much of a full push
 export const KICK_BUFFER = 0.15;          // seconds a kick waits for something to kick
 export const LEGS_THAW = 20;              // seconds of game time until frozen legs work again, in the drills (the arena has its own, modes.LIMB_THAW)

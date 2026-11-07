@@ -51,13 +51,17 @@ export class NetClient {
     }
   }
   // per frame: extrapolate everyone from the last snapshot; send the pilot's command at 30 Hz, or at once
-  // when it carries an edge action (a push, the press of fire, an order) so it is never held back. Fire held
+  // when it carries an edge action (a push, the press of fire, an order, a change of line) so it is never held back. Fire held
   // down is not an edge: per frame, a fast display goes over the server's rate limit
   frame(cmd) {
     if (!this.world) return;
     advanceMirror(this.world, now(), 0.35);
-    const t = performance.now(), urgent = cmd && (cmd.push || (cmd.fire && !this.lastFire) || cmd.order || cmd.takeover || cmd.freezeLegs || cmd.slash || cmd.throw || cmd.swap);
+    const t = performance.now(), urgent = cmd && (cmd.push || (cmd.fire && !this.lastFire) || cmd.order || cmd.takeover || cmd.freezeLegs || cmd.slash || cmd.throw || cmd.swap || cmd.stow || (cmd.line || 0) !== (this.lastLine || 0));
     this.lastFire = !!cmd && cmd.fire;
+    // no commands go while a menu is open, and a line must not stay out behind it: this says let go, over a few frames, since a command the server has not stepped yet can still hold a press
+    if (!cmd && this.lastLine) this.linesOff = 4;
+    if (!cmd && this.linesOff > 0 && this.lastCmd) { this.linesOff--; this.send({ t: 'cmd', c: { q: this.lastCmd.q, aim: this.lastCmd.aim, line: 0 } }); this.lastSend = t; }
+    this.lastLine = cmd ? cmd.line || 0 : 0; if (cmd) this.lastCmd = cmd;
     if (cmd && (urgent || t - this.lastSend > 33)) { this.send({ t: 'cmd', c: cmd }); this.lastSend = t; }
     if (t - (this.lastPing || 0) > 2000) { this.lastPing = t; this.send({ t: 'ping', t0: t }); }
   }

@@ -7,10 +7,11 @@
 //                     start · cmd {c} · leave · ping {t}
 //   server → client   welcome {id, token, v} · rooms {list} · room {...} · start {config, pilot}
 //                     snap {...} · end {result, stats} · error {msg} · pong {t}
+//   a snapshot's lines, when anyone is on one: [soldierId, x, y, z, bodyId], the anchor, and the body it is on or -1
 import * as THREE from 'three';
-import { createWorld, bind, newStats, V3 } from '../sim/index.js';
+import { createWorld, bind, newStats, V3, ABSORB, LINE, WHIP, FLAG, STEP } from '../sim/index.js';
 
-export const PROTOCOL = 5;              // 5: how far a soldier's legs are coiled; 4: a battle's arms and per-side teams, hands, folds, swings and blocks, loose blades; 3: rooms have a map, pilots report their trim; 2: arena modes, blades, flags, spin
+export const PROTOCOL = 6;              // 6: lines, the whip, lines left, a stowed weapon; 5: how far a soldier's legs are coiled; 4: a battle's arms and per-side teams, hands, folds, swings and blocks, loose blades; 3: rooms have a map, pilots report their trim; 2: arena modes, blades, flags, spin
 export const SNAP_EVERY = 3;            // ticks between snapshots: 20 Hz at the 60 Hz sim
 export const MAX_MESSAGE = 16 * 1024;   // client → server; snapshots are bigger and flow the other way
 export const ROOM_SIDE_LIMIT = 8;       // humans per side
@@ -28,7 +29,7 @@ const r4 = v => Math.round(v * 10000) / 10000;
 function flagsOf(s) {
   let f = 0; PARTS.forEach((k, i) => { if (s.fr[k]) f |= 1 << i; });
   if (s.full) f |= 16; if (s.disabled) f |= 32; if (s.tucked) f |= 64; if (s.grab) f |= 128; if (s.crawl) f |= 256; if (s.contact) f |= 512;
-  if (s.dormant) f |= 1024; if (s.blade) f |= 2048; if (s.brute) f |= 4096; if (s.armor > 0) f |= 8192; if (s.carry) f |= 16384; if (s.hand === 'blade') f |= 32768; if (s.absorb) f |= 65536; if (s.swing) f |= 131072; if (s.block) f |= 262144; if (s.orb) f |= 524288; if (s.block && s.block.lead === s) f |= 1048576; f |= Math.ceil(s.charge * 3) << 21; // two bits: how far the legs are coiled
+  if (s.dormant) f |= 1024; if (s.blade) f |= 2048; if (s.brute) f |= 4096; if (s.armor > 0) f |= 8192; if (s.carry) f |= 16384; if (s.hand === 'blade') f |= 32768; if (s.absorb) f |= 65536; if (s.swing) f |= 131072; if (s.block) f |= 262144; if (s.orb) f |= 524288; if (s.block && s.block.lead === s) f |= 1048576; f |= Math.ceil(s.charge * 3) << 21; /* two bits: how far the legs are coiled */ if (s.whip) f |= 1 << 23; if (s.stowed) f |= 1 << 24;
   return f;
 }
 
@@ -42,7 +43,7 @@ export function encodeSnapshot(w) {
     s[o + 11] = r3(m.spin.x); s[o + 12] = r3(m.spin.y); s[o + 13] = r3(m.spin.z); s[o + 14] = m.hold ? m.hold.id : -1; });
   // piloted soldiers also carry what their pilot's HUD needs: the surface they touch, when they went out, fire cooldown
   const pilots = w.pilots.map(p => { const m = p.soldier, c = m.contact;
-    return [p.side, m.id, p.connected ? 1 : 0, m.outT ?? -1, c ? KINDS.indexOf(c.kind) : -1, c ? r4(c.n.x) : 0, c ? r4(c.n.y) : 0, c ? r4(c.n.z) : 0, c && c.star ? c.star.i : -1, r3(m.trim), m.trimming ? 1 : 0]; });
+    return [p.side, m.id, p.connected ? 1 : 0, m.outT ?? -1, c ? KINDS.indexOf(c.kind) : -1, c ? r4(c.n.x) : 0, c ? r4(c.n.y) : 0, c ? r4(c.n.z) : 0, c && c.star ? c.star.i : -1, r3(m.trim), m.trimming ? 1 : 0, m.lines]; });
   const gates = w.gates.map(g => [g.corners.map(Number), g.armed ? 1 : 0]);
   const orders = w.armies.map(a => a.orders ? a.orders.map(o => o.kind) : null);
   const mop = w.armies.map(a => a.mopUp ? a.mopUp.enemy.id : -1);
@@ -54,7 +55,11 @@ export function encodeSnapshot(w) {
       flags: w.flags && w.flags.map(f => [FLAG_STATES.indexOf(f.state), f.carrier ? f.carrier.id : -1, r3(f.pos.x), r3(f.pos.y), r3(f.pos.z), r3(f.vel.x), r3(f.vel.y), r3(f.vel.z)]),
       sv: w.sv && [w.sv.wave, w.sv.phase === 'wave' ? 1 : 0, r3(w.sv.next), w.sv.left || 0, w.sv.kills] };
   }
-  return { tick: w.tick, time: r3(w.time), s, pilots, gates, orders, mop, blades, arena, result: w.result, called: w.called };
+  const snap = { tick: w.tick, time: r3(w.time), s, pilots, gates, orders, mop, blades, arena, result: w.result, called: w.called };
+  // who is on a line and on what. Nobody on one, no field: a quiet snapshot pays nothing
+  let lines = null; for (const m of w.soldiers) if (m.line) (lines || (lines = [])).push([m.id, r3(m.line.at.x), r3(m.line.at.y), r3(m.line.at.z), m.line.body ? m.line.body.id : -1]);
+  if (lines) snap.lines = lines;
+  return snap;
 }
 
 // the config a client needs to build an identical mirror world (an arena's team size decides its soldier ids)
@@ -78,13 +83,15 @@ export function applySnapshot(w, snap, nowSec) {
   for (let i = 0; i < w.soldiers.length; i++) {
     const m = w.soldiers[i], o = i * STRIDE; if (o + STRIDE - 1 >= s.length) break;
     if (!m.netPos) { m.netPos = V3(); m.netVel = V3(); m.pos.set(s[o], s[o + 1], s[o + 2]); }
+    if ((s[o + 10] & 65536) && !m.absorb) (m.landing || (m.landing = { p: V3(), v: V3(), due: false })).p.copy(m.netPos), m.landing.v.copy(m.netVel), m.landing.due = true; // the fold starts: what the body was doing just before it, for the pilot row below
     m.netPos.set(s[o], s[o + 1], s[o + 2]); m.netVel.set(s[o + 3], s[o + 4], s[o + 5]); m.vel.copy(m.netVel); m.netT = nowSec;
     m.q.set(s[o + 6], s[o + 7], s[o + 8], s[o + 9]); m.up.set(0, 1, 0).applyQuaternion(m.q); m.fwd.set(0, 0, 1).applyQuaternion(m.q);
     const f = s[o + 10];
     PARTS.forEach((k, j) => { m.fr[k] = !!(f & (1 << j)); });
     m.full = !!(f & 16); m.disabled = !!(f & 32); m.tucked = !!(f & 64); m.grab = !!(f & 128); m.crawl = (f & 256) ? (m.crawl || V3()) : null;
     if (!(f & 512)) m.contact = null; else if (!m.contact) m.contact = { n: V3(0, 0, 1), kind: 'wall', star: null };
-    m.dormant = !!(f & 1024); m.blade = !!(f & 2048); m.brute = !!(f & 4096); m.armor = (f & 8192) ? 1 : 0; m.carry = (f & 16384) ? (m.carry || true) : null; m.hand = m.zombie ? null : (f & 32768) ? 'blade' : m.blade && (w.arms === 'blades') ? null : w.arms === 'blades' ? null : 'gun'; m.absorb = (f & 65536) ? (m.absorb || true) : null; m.swing = (f & 131072) ? (m.swing || true) : null; m.block = (f & 262144) ? (m.block || true) : null; m.blockLead = !!(f & 1048576); m.charge = ((f >> 21) & 3) / 3;
+    m.dormant = !!(f & 1024); m.blade = !!(f & 2048); m.brute = !!(f & 4096); m.armor = (f & 8192) ? 1 : 0; m.carry = (f & 16384) ? (m.carry || true) : null; m.hand = m.zombie ? null : (f & 32768) ? 'blade' : m.blade && (w.arms === 'blades') ? null : w.arms === 'blades' ? null : 'gun'; m.absorb = (f & 65536) ? (m.absorb || true) : null; m.swing = (f & 131072) ? (m.swing || true) : null; m.block = (f & 262144) ? (m.block || true) : null; m.blockLead = !!(f & 1048576); m.charge = ((f >> 21) & 3) / 3; m.whip = (f & (1 << 23)) ? (m.whip || { until: snap.time + WHIP.window }) : null; m.stowed = !!(f & (1 << 24)); if (m.stowed) m.hand = null;
+    m.load = m.carry ? FLAG.mass : 0; // the same legs as the sim: what a push promises online counts the flag
     m.spin.set(s[o + 11], s[o + 12], s[o + 13]); if (!m.tq) m.tq = new THREE.Quaternion(); m.netQ = (m.netQ || new THREE.Quaternion()).copy(m.q);
     const h = s[o + 14]; m.hold = h >= 0 ? w.soldiers[h] || null : null;
     m.pilot = null; m.respawnAt = null; m.reviveT = 0;
@@ -107,12 +114,14 @@ export function applySnapshot(w, snap, nowSec) {
       if (f.carrier) f.carrier.carry = f; });
     if (ar.sv && w.sv) { const [wave, live, next, left, kills] = ar.sv; Object.assign(w.sv, { wave, phase: live ? 'wave' : 'break', next, left, kills }); }
   }
-  snap.pilots.forEach(([side, sid, connected, outT, kind, nx, ny, nz, star, trim, trimming], id) => {
+  snap.pilots.forEach(([side, sid, connected, outT, kind, nx, ny, nz, star, trim, trimming, lines], id) => {
     const p = ensurePilot(w, id, side), m = w.soldiers[sid]; if (!m) return;
     p.soldier = m; p.connected = !!connected; if (connected) m.pilot = id;
-    m.outT = outT >= 0 ? outT : null; m.trim = trim; m.trimming = !!trimming;
+    m.outT = outT >= 0 ? outT : null; m.trim = trim; m.trimming = !!trimming; m.lines = lines;
     if (kind >= 0) { if (!m.contact) m.contact = { n: V3(), kind: 'wall', star: null }; m.contact.kind = KINDS[kind]; m.contact.n.set(nx, ny, nz); m.contact.star = star >= 0 ? w.stars[star] : null; }
+    if (m.absorb === true && m.landing && m.landing.due && kind >= 0) noteFold(m, snap.time - w.time, nowSec);
   });
+  applyLines(w, snap, nowSec);
   w.pilots.length = snap.pilots.length;
   snap.gates.forEach(([corners, armed], i) => { const g = w.gates[i]; g.corners = corners.map(Boolean); g.armed = !!armed; });
   snap.orders.forEach((kinds, i) => { const a = w.armies[i]; if (kinds && a.orders) kinds.forEach((k, t) => { a.orders[t].kind = k; }); });
@@ -121,9 +130,44 @@ export function applySnapshot(w, snap, nowSec) {
   for (const e of snap.ev || []) w.events.push(e);
 }
 
+// the fold crosses the wire as one bit, and a kick out of it needs what the sim keeps (see pushExit): how hard you landed and how far through it you are. Both come from the last snapshot
+// before it: into the surface is what the velocity had along the normal, and that speed over the distance left to the surface says how long ago in this interval the landing was
+const _n = V3(), _f = V3();
+function noteFold(m, gap, nowSec) {
+  const l = m.landing, n = m.contact.n, vn = Math.max(0, -l.v.dot(n)), v0 = _f.copy(l.v).addScaledVector(n, vn).length(); l.due = false;
+  const flew = vn > 1e-3 ? _n.subVectors(m.netPos, l.p).dot(n) / -vn : gap;
+  const t0 = Math.max(0, Math.min(gap, gap - flew) - STEP); m.absorb = { t: t0, t0, seen: nowSec, T: Math.min(ABSORB.max, ABSORB.base + ABSORB.perSpeed * (vn + v0)), v0, vn, n: n.clone() };
+}
+
+// the lines this snapshot says are out. Your own press and let-go are drawn at once (pressLine, letGoLine), so the snapshots still on their way from before the server heard them do not undo them
+export const LINE_ANSWER = 0.5; // seconds a press or a let-go stands with no answer
+const sideOf = (m, x, y, z) => (_n.set(x, y, z).sub(m.pos).dot(_f.crossVectors(m.fwd, m.up)) < 0 ? -1 : 1);
+const sameLine = (a, b) => a.body === b.body && (a.body || a.at.distanceToSquared(b.at) < 1);
+function applyLines(w, snap, nowSec) {
+  if (snap.lines) for (const [id, x, y, z, b] of snap.lines) {
+    const m = w.soldiers[id]; if (!m) continue; m.lineAt = snap.tick;
+    if (m.lineOff != null && nowSec - m.lineOff < LINE_ANSWER) continue; m.lineOff = null;
+    const on = { at: V3(x, y, z), body: b >= 0 ? w.soldiers[b] || null : null }, l = m.line;
+    if (l && l.pred != null && l.was && sameLine(l.was, on) && nowSec - l.pred < LINE_ANSWER) continue; // the line this press replaced, not yet its answer
+    if (l && sameLine(l, on)) { l.at.copy(on.at); l.pred = null; l.was = null; continue; }
+    m.line = { side: l && l.pred != null ? l.side : sideOf(m, x, y, z), at: on.at, body: on.body, r: _n.set(x, y, z).distanceTo(m.pos), u: 0, t: 0, e: V3(), pred: null, was: null };
+  }
+  for (const m of w.soldiers) if (m.lineAt !== snap.tick) { m.lineOff = null; if (m.line && (m.line.pred == null || nowSec - m.line.pred >= LINE_ANSWER)) m.line = null; }
+}
+// a press answered at once from what the mirror sees (pickAnchor); it stands until the server's own line comes back, or LINE_ANSWER passes with none
+export function pressLine(m, side, a, nowSec) { const l = m.line; m.line = { side, at: a.at.clone(), body: a.body || null, r: a.at.distanceTo(m.pos), u: 0, t: 0, e: V3(), pred: nowSec, was: l ? { at: l.at, body: l.body } : null }; m.lineOff = null; }
+export function letGoLine(m, nowSec) { if (m.line) { m.line = null; m.lineOff = nowSec; } }
+
 // dead reckoning between snapshots: nothing pulls in the room, so position + velocity x age is close to
 // exact until something collides. The age is capped so a stalled connection freezes motion, not flings it
-const _p = V3(), _dq = new THREE.Quaternion(), _ax = V3();
+const _p = V3(), _dq = new THREE.Quaternion(), _ax = V3(), _e = V3(), _t = V3(), _c = V3(), _pq = V3();
+// where a body on a line is, age seconds after its snapshot: round the anchor, the radius closing at its radial speed and the angle turned as angular momentum has it (vt age / r, the exact integral). False when it is not really turning
+function swung(m, age, out) {
+  const l = m.line, c = _c.copy(l.body ? l.body.pos : l.at); _e.subVectors(m.netPos, c); const r0 = _e.length(); if (r0 < 0.5) return false; _e.divideScalar(r0);
+  const vr = m.netVel.dot(_e); _t.copy(m.netVel).addScaledVector(_e, -vr); const vt = _t.length(); if (vt < 1) return false; _t.divideScalar(vt);
+  const r = Math.max(LINE.min * 0.5, r0 + Math.min(vr, 0) * age), a = vt * age / r;
+  out.copy(c).addScaledVector(_e, r * Math.cos(a)).addScaledVector(_t, r * Math.sin(a)); return true;
+}
 export function advanceMirror(w, nowSec, smooth = 1) {
   // thrown blades and a loose flag fly straight: position + velocity x age
   for (const b of w.blades) if (b.state !== 'stuck' && b.netPos) { _p.copy(b.netPos).addScaledVector(b.vel, Math.min(nowSec - b.netT, 0.2)); b.pos.lerp(_p, b.pos.distanceToSquared(_p) > 16 ? 1 : 0.5); }
@@ -135,11 +179,12 @@ export function advanceMirror(w, nowSec, smooth = 1) {
     if (!m.full) { const wl = m.spin.length(), adt = m.advT ? Math.min(Math.max(nowSec - m.advT, 0), 0.1) : 0; if (wl > 1e-3) { _dq.setFromAxisAngle(_ax.copy(m.spin).divideScalar(wl), wl * adt); m.tq.premultiply(_dq).normalize(); } else if (m.tq.w < 0.9999) m.tq.slerp(_dq.identity(), Math.min(1, adt * 8)); }
     if (m.full && m.netQ) { const wl = m.spin.length(), age = Math.min(Math.max(nowSec - m.netT, 0), 0.15); if (wl > 1e-3) { _dq.setFromAxisAngle(_ax.copy(m.spin).divideScalar(wl), wl * age); m.q.copy(m.netQ).premultiply(_dq); m.up.set(0, 1, 0).applyQuaternion(m.q); m.fwd.set(0, 0, 1).applyQuaternion(m.q); } }
     const age = Math.min(Math.max(nowSec - m.netT, 0), 0.15);
-    _p.copy(m.netPos).addScaledVector(m.netVel, age);
     // carry the body along at its velocity, then close part of any gap to the prediction: corrections
     // ease in, but a body in flight never trails behind where it should be
     const dt = m.advT ? Math.min(Math.max(nowSec - m.advT, 0), 0.1) : 0; m.advT = nowSec;
-    if (age < 0.15) m.pos.addScaledVector(m.netVel, dt);
+    const a = m.absorb; if (a && a.T) { a.t = Math.min(a.T, a.t0 + Math.max(nowSec - a.seen, 0)); const sp = m.vel.length(), x = a.t / a.T; if (sp > 1e-6) m.vel.multiplyScalar(m.wantGrab ? Math.exp(-5 * dt / a.T) : a.v0 * (1 - x * x * x) / sp); } // the slide runs down through the fold as it does in the sim, for a kick asked for between snapshots
+    if (m.line && swung(m, age, _p) && swung(m, age - dt, _pq)) { _pq.subVectors(_p, _pq); if (age < 0.15) m.pos.add(_pq); }
+    else { _p.copy(m.netPos).addScaledVector(m.netVel, age); if (age < 0.15) m.pos.addScaledVector(m.netVel, dt); }
     if (m.pos.distanceToSquared(_p) > 9) m.pos.copy(_p); // a teleport (takeover, reset): snap, do not glide
     else m.pos.lerp(_p, smooth);
   }

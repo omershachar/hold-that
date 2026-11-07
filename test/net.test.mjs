@@ -3,8 +3,8 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameServer } from '../server/app.mjs';
-import { createMirror, applySnapshot, PROTOCOL, STRIDE } from '../src/net/protocol.js';
-import { emptyCommand } from '../src/sim/index.js';
+import { createMirror, applySnapshot, advanceMirror, encodeSnapshot, worldConfig, pressLine, letGoLine, LINE_ANSWER, PROTOCOL, STRIDE, SNAP_EVERY } from '../src/net/protocol.js';
+import { emptyCommand, createWorld, setCommand, step, bind, pushExit, canLine, V3, STEP, WHIP, PUSH_MIN, PUSH_MAX, KICK_POWER, R } from '../src/sim/index.js';
 
 const app = createGameServer({ multiplayer: true, diagnostics: false });
 const { port } = await app.listen(0, '127.0.0.1');
@@ -106,4 +106,76 @@ test('a seat whose player went to another room reads as gone, can\'t inherit the
   assert.equal(await Promise.race([closed, sleep(4000).then(() => 'still open')]), 1011);
   await sleep(100); assert.equal(b.ws.readyState, WebSocket.OPEN, 'Bravo, in another room, keeps their connection');
   b.ws.close(); a.ws.close();
+});
+
+/* ---------- lines and folds across the wire, with no sockets: the same encode and apply the room and the browser use ---------- */
+function lineRoom() { // two seats in an empty steel room
+  const w = createWorld({ battle: 'tdm', pilots: 2, seats: [0, 1], map: 'steel', seed: 3 }); bind(w); w.stars = []; w.cover = [];
+  const a = w.pilots[0].soldier, b = w.pilots[1].soldier;
+  for (const s of w.soldiers) if (s !== a && s !== b) { s.dormant = true; s.pos.set(500, 500, 500); }
+  for (const s of [a, b]) { s.grab = false; s.contact = null; s.vel.set(0, 0, 0); s.shieldT = -9; } a.pos.set(45, 0, 0); b.pos.set(-40, 0, 0);
+  const m = createMirror(worldConfig(w)); m.stars = []; m.cover = []; return { w, a, b, m };
+}
+const send = (w, line, extra = {}) => setCommand(w, 0, { ...emptyCommand(), trim: false, autoCatch: true, q: [0, 0, 0, 1], aim: [0, 0, -1], line, ...extra });
+const wire = (w, m, now = 0) => { const snap = JSON.parse(JSON.stringify(encodeSnapshot(w))); applySnapshot(m, snap, now); bind(w); return snap; };
+
+test('a quiet snapshot has no lines field; a line in one reaches the mirror, whose body and side are right, and lines left and the whip with it', () => {
+  const { w, a, m } = lineRoom(); assert.equal(PROTOCOL, 6);
+  assert.ok(!('lines' in encodeSnapshot(w)), 'a quiet snapshot pays nothing');
+  send(w, 1); step(w); assert.ok(a.line); const snap = wire(w, m); const ma = m.soldiers[a.id];
+  assert.equal(snap.lines.length, 1); assert.equal(snap.lines[0].length, 5); assert.equal(snap.lines[0][0], a.id);
+  assert.ok(ma.line.at.distanceTo(a.line.at) < 0.01); assert.equal(ma.line.body, null); assert.equal(ma.lines, a.lines); assert.equal(ma.line.side, 1, 'the side read off the anchor is the shoulder fired');
+  send(w, 0); step(w); wire(w, m); assert.equal(ma.line, null, 'and let go'); assert.ok(!ma.whip);
+  a.line = null; a.whip = { until: w.time + WHIP.window }; const f = encodeSnapshot(w); applySnapshot(m, f, 0); bind(w); assert.ok(ma.whip); assert.ok(Math.abs(ma.whip.until - a.whip.until) < 0.01, 'its countdown');
+  assert.equal((f.s[a.id * STRIDE + 10] >> 21) & 3, 0, 'the coil bits are not touched');
+  a.whip = null; applySnapshot(m, encodeSnapshot(w), 0); bind(w); assert.equal(ma.whip, null);
+});
+
+test('a stowed weapon crosses as a flag: two free hands on the mirror, and back', () => {
+  const { w, a, m } = lineRoom(), ma = m.soldiers[a.id]; send(w, 0, { stow: true }); step(w); assert.equal(a.stowed, true); wire(w, m); assert.equal(ma.stowed, true); assert.equal(ma.hand, null);
+  send(w, 0, { fire: true }); step(w); assert.equal(a.stowed, false); wire(w, m); assert.equal(ma.stowed, false); assert.equal(ma.hand, a.hand); assert.ok(ma.hand);
+});
+
+test('a press is drawn at once and stands against snapshots from before it; the answer takes over; with no answer it goes', () => {
+  const { w, a, m } = lineRoom(); const ma = m.soldiers[a.id]; wire(w, m, 0);
+  pressLine(ma, 1, { at: V3(60, 0, 0), body: null }, 1); assert.ok(ma.line);
+  wire(w, m, 1.1); assert.ok(ma.line, 'an old snapshot does not undo it');
+  send(w, 1); step(w); wire(w, m, 1.2); assert.ok(ma.line.at.distanceTo(a.line.at) < 0.01, 'the answer is the server\'s anchor'); assert.equal(ma.line.pred, null);
+  letGoLine(ma, 1.3); assert.equal(ma.line, null); wire(w, m, 1.35); assert.equal(ma.line, null, 'a let-go stands against the line still in the post');
+  send(w, 0); step(w); wire(w, m, 1.4); assert.equal(ma.line, null); assert.equal(ma.lineOff, null);
+  pressLine(ma, 1, { at: V3(60, 0, 0), body: null }, 2); wire(w, m, 2 + LINE_ANSWER + 0.01); assert.equal(ma.line, null, 'refused: it comes down');
+});
+
+test('a swap: the old line coming back does not undo the new press, which the server\'s new line then answers', () => {
+  const { w, a, m } = lineRoom(); a.pos.set(0, 0, -40); const ma = m.soldiers[a.id]; send(w, 1); step(w); wire(w, m, 0); assert.equal(ma.line.side, 1);
+  pressLine(ma, -1, { at: V3(60, 40, -40), body: null }, 1); const mine = ma.line; wire(w, m, 1.1); assert.equal(ma.line, mine, 'the old one still in the post');
+  send(w, -1); step(w); assert.equal(a.line.side, -1); wire(w, m, 1.2); assert.equal(ma.line.side, -1); assert.ok(ma.line.at.distanceTo(a.line.at) < 0.01);
+});
+
+test('a fast swing between snapshots follows the arc: closer to the server than the straight line it replaces, by more the later the snapshot is', () => {
+  for (const every of [SNAP_EVERY, SNAP_EVERY * 2, SNAP_EVERY * 3]) { // on time, and a snapshot that came late
+    const { w, a, m } = lineRoom(); a.pos.set(0, 0, 0); a.vel.set(0, 0, -24); a.line = { side: 1, at: V3(12, 0, 0), body: null, r: 12, u: 0, t: 0, e: V3(-1, 0, 0) }; w.pilots[0].soldier.wasLine = 1;
+    const ma = m.soldiers[a.id]; let bent = 0, straight = 0, n = 0, now = 0; wire(w, m, now); ma.pos.copy(a.pos);
+    for (let i = 0; i < 60; i++) { send(w, 1); step(w); now += STEP; if (i % every === 0) wire(w, m, now); advanceMirror(m, now, 0.35); bind(w);
+      if (i > 2 * every) { bent += ma.pos.distanceTo(a.pos); straight += ma.netPos.clone().addScaledVector(ma.netVel, now - ma.netT).distanceTo(a.pos); n++; } }
+    bent /= n; straight /= n; console.log(`swing at ${a.vel.length().toFixed(1)} m/s, a snapshot every ${every * STEP * 1000 | 0} ms: mirror off by ${bent.toFixed(3)} m on the arc, ${straight.toFixed(3)} m straight`);
+    assert.ok(a.line, 'still on it'); assert.ok(bent < straight, `${bent} against ${straight}`);
+  }
+});
+
+test('the online preview and predicted kick out of a fold: the mirror notes the landing from its own velocity and the contact normal, close to the sim', () => {
+  const dir = V3(0, 0.6, 0.8).normalize(), legs = PUSH_MIN + (PUSH_MAX - PUSH_MIN) * KICK_POWER; let worst = 0, sum = 0, n = 0, naive = 0, worstAt = { off: 0 };
+  for (const [vn, vt] of [[8, 0], [15, 0], [12, 9], [20, 12], [6, 14]]) for (let phase = 0; phase < SNAP_EVERY; phase++) {
+    const { w, a, m } = lineRoom(); a.pos.set(0, 0, -60 + R + vn * 0.35 + phase * vn * STEP / 3); a.vel.set(vt, 0, -vn); const ma = m.soldiers[a.id]; let now = 0; wire(w, m, now);
+    for (let i = 0; i < 90; i++) {
+      send(w, 0); step(w); now += STEP; if (i % SNAP_EVERY === 0) wire(w, m, now); advanceMirror(m, now, 0.35); bind(w);
+      if (!a.absorb || !ma.absorb) continue; if (ma.absorb === true) assert.fail('the fold was not noted');
+      const n0 = a.contact.n, real = pushExit(a, dir, legs, n0, null, V3()), mirror = pushExit(ma, dir, legs, n0, null, V3()), off = real.distanceTo(mirror);
+      const bare = pushExit({ ...ma, absorb: true, vel: ma.vel, mass: ma.mass, load: ma.load }, dir, legs, n0, null, V3()); naive += bare.distanceTo(real);
+      worst = Math.max(worst, off); sum += off; n++; if (off > worstAt.off) worstAt = { vn, vt, phase, off: +off.toFixed(2), t: +a.absorb.t.toFixed(3), mt: +ma.absorb.t.toFixed(3), T: +a.absorb.T.toFixed(3) };
+      assert.ok(Math.abs(ma.absorb.T - a.absorb.T) < 0.02, `fold length ${ma.absorb.T} against ${a.absorb.T}`); assert.ok(Math.abs(ma.absorb.vn - a.absorb.vn) < 1e-3, 'arrival speed');
+    }
+  }
+  console.log(`kick out of a fold, ${n} moments: mirror off by ${(sum / n).toFixed(2)} m/s on average, ${worst.toFixed(2)} m/s at worst; with no note of the landing ${(naive / n).toFixed(2)} m/s ${JSON.stringify(worstAt)}`);
+  assert.ok(n > 50); assert.ok(sum / n < 0.4, `${sum / n}`); assert.ok(worst < 2, `${worst}`); assert.ok(sum * 3 < naive, 'far better than not noting it');
 });

@@ -12,6 +12,7 @@ import { SET } from './settings.js';
 import { dlog } from './diag.js';
 import { buildSphereRoom, starGeometry, starMaterial, orbDarkMaps, orbLitMap, lightOf, tintAt, STAR_NEON } from './sphere.js';
 import { solveArm, poseLegs, HIP, LEG } from './rig.js';
+import { nearestSurface } from '../sim/physics.js';
 
 const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 
@@ -205,6 +206,11 @@ partMeshes.sheath = instanced(new THREE.MeshStandardMaterial({ color: 0x3f5563, 
 export const frostMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.62, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 1.5, 1.8), transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }), MAX_SOLDIERS * 14);
 frostMesh.count = 0; frostMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); frostMesh.frustumCulled = false; scene.add(frostMesh);
 export const FROZEN_COLOR = new THREE.Color(0xd2f3fb);
+// the whip, as a foe sees it: a shell of heat round the body and the blade lit past its own colour
+export const WHIP_GLOW = new THREE.Color(2.4, 1.3, 0.45);
+const glowMat = () => new THREE.MeshBasicMaterial({ color: WHIP_GLOW, transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false });
+const whipShell = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), glowMat(), 32), whipEdge = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), glowMat(), 32); whipEdge.material.opacity = 0.9;
+for (const m of [whipShell, whipEdge]) { m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; scene.add(m); }
 
 /* beams (bright core + coloured glow) and frost impacts */
 const MAX_BEAMS = 96;
@@ -276,6 +282,9 @@ const vmGloveMat = new THREE.MeshStandardMaterial({ color: 0x1a1d20, roughness: 
 export const vmSleeveMat = new THREE.MeshStandardMaterial({ color: 0x4f9fd8, roughness: 0.6 });
 { const g = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.13), vmGloveMat); g.position.set(0, -0.12, 0.1); vmGun.add(g);
   const sl = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.34), vmSleeveMat); sl.position.set(0.02, -0.15, 0.34); vmGun.add(sl); }
+// the right hand with no gun in it: only seen with the weapon on its clip
+const vmRight = new THREE.Group(); vmRight.scale.setScalar(0.75); vmRight.position.set(0.3, -0.31, -0.62); vmRight.rotation.set(0.12, -0.15, -0.35); vmRight.visible = false; viewModel.add(vmRight);
+{ const g = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.12, 0.13), vmGloveMat); vmRight.add(g); const sl = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.3), vmSleeveMat); sl.position.set(0, 0, 0.2); vmRight.add(sl); }
 export const vmLeft = new THREE.Group(); vmLeft.scale.setScalar(0.75); viewModel.add(vmLeft);
 const vmBlade = new THREE.Group(); vmLeft.add(vmBlade);
 {
@@ -307,7 +316,7 @@ export function updateViewModel(o, dt) {
     const kk = snap ? Math.min(1, dt * 40) : k;
     vmLeft.position.lerp(p, kk); vmLeft.rotation.set(vmLeft.rotation.x + (r.x - vmLeft.rotation.x) * kk, vmLeft.rotation.y + (r.y - vmLeft.rotation.y) * kk, vmLeft.rotation.z + (r.z - vmLeft.rotation.z) * kk);
   }
-  vmLeft.visible = !o.out;
+  vmLeft.visible = !o.out; vmRight.visible = !!o.stowed && !o.out;
   vmBlade.visible = !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry; vmFlag.visible = !!o.carry && !o.zombie;
   if (o.carry && o.flagColor != null) vmFlag.userData.cloth.material.color.setHex(o.flagColor);
   vmGloveMat.color.set(o.frozen ? FROZEN_COLOR_VM : o.zombie ? 0x6f9a3e : 0x1a1d20);
@@ -338,7 +347,7 @@ const ZOMBIE_EYES = new THREE.Color(1.9, 2.4, 0.5), Y_AXIS = V3(0, 1, 0);
 
 const SHOULDER = [V3(-ARM.shoulder, ARM.shoulderY, 0.02), V3(ARM.shoulder, ARM.shoulderY, 0.02)];
 const POLE = [V3(-0.6, -0.55, -0.45), V3(0.6, -0.55, -0.45)];
-const REST_GUN = V3(0.17, 0.36, 0.52), REST_SUPPORT = V3(0.04, 0.33, 0.56), REST_BLADE = V3(-0.3, 0.22, 0.42), REST_FLAG = V3(-0.36, 0.64, 0.2);
+const REST_OPEN = V3(-0.36, 0.2, 0.32), REST_GUN = V3(0.17, 0.36, 0.52), REST_SUPPORT = V3(0.04, 0.33, 0.56), REST_BLADE = V3(-0.3, 0.22, 0.42), REST_FLAG = V3(-0.36, 0.64, 0.2);
 const bez = (out, a, b, c, t) => out.set(0, 0, 0).addScaledVector(a, (1 - t) * (1 - t)).addScaledVector(b, 2 * t * (1 - t)).addScaledVector(c, t * t);
 const SL0 = V3(-0.5, 0.78, 0.18), SL1 = V3(-0.02, 0.62, 0.82), SL2 = V3(0.38, -0.02, 0.6);   // a cut: high left to low right
 const TH0 = V3(-0.42, 0.66, -0.25), TH1 = V3(-0.12, 0.55, 0.85);                               // a throw: wind back, release
@@ -350,12 +359,15 @@ function poseHands(s, now, dt, legs) {
   if ((s.fr.arms || s.full) && r.init) return r;
   const t = now / 1000, k = r.init ? 1 - Math.exp(-dt * 16) : 1; r.init = true;
   _tr.copy(REST_GUN); _tl.copy(s.carry ? REST_FLAG : s.blade && s.hand === 'blade' ? REST_BLADE : REST_SUPPORT);
+  if (s.stowed) { _tl.copy(REST_OPEN); _tr.copy(REST_OPEN); _tr.x = -_tr.x; } // two open hands
   let snap = false;
   if (s.zombie) { // reaching, clawing at the air
     _tl.set(-0.22, 0.52 + Math.sin(t * 7 + s.id) * 0.12, 0.6 + Math.cos(t * 5.3 + s.id) * 0.1);
     _tr.set(0.22, 0.52 + Math.sin(t * 7 + s.id + 2.1) * 0.12, 0.6 + Math.cos(t * 4.7 + s.id) * 0.1);
   } else if (s.hold) { _tl.set(-0.21, 0.26, 0.6); _tr.set(0.21, 0.26, 0.6); } // both hands on the body you carry
-  else if (!s.contact && s.wantGrab) { _tl.set(-0.62, 0.62, 0.12); _tr.set(0.62, 0.62, 0.12); } // arms out, reaching
+  else if (s.swing) { // the hand on the point you go round. A mirror is not told the point: the nearest surface is close enough to draw
+    _qi.copy(s.q).invert(); if (s.swing.at) _ln.copy(s.swing.at).sub(s.pos); else { nearestSurface(s.pos, _ln, R); _ln.negate(); } _ln.normalize().applyQuaternion(_qi); _tl.copy(SHOULDER[0]).addScaledVector(_ln, 0.6);
+  } else if (!s.contact && s.wantGrab) { _tl.set(-0.62, 0.62, 0.12); _tr.set(0.62, 0.62, 0.12); } // arms out, reaching
   else if (legs.handTo) { _tl.copy(SHOULDER[0]).addScaledVector(legs.handTo, 0.6); if (!s.hand || s.hand !== 'gun') _tr.copy(SHOULDER[1]).addScaledVector(legs.handTo, 0.6); } // head first at a surface: a hand goes out ahead of it
   else if (s.contact && (s.grab || s.crawl || s.absorb || s.swing)) {
     // hands on the steel: the surface plane under the body, hand over hand along the crawl
@@ -367,7 +379,7 @@ function poseHands(s, now, dt, legs) {
       r.phase += dt * 7; const a = Math.sin(r.phase) * 0.24, lift = Math.max(0, Math.cos(r.phase)) * 0.12;
       _tl.copy(_p0).addScaledVector(_t1, -0.27).addScaledVector(_cd, a).addScaledVector(_ln, lift);
       _tr.copy(_p0).addScaledVector(_t1, 0.27).addScaledVector(_cd, -a).addScaledVector(_ln, Math.max(0, -Math.cos(r.phase)) * 0.12);
-    } else _tl.copy(_p0).addScaledVector(_t1, -0.26).addScaledVector(_t2, 0.12); // one hand holds on, the other keeps the gun
+    } else { _tl.copy(_p0).addScaledVector(_t1, -0.26).addScaledVector(_t2, 0.12); if (s.stowed) _tr.copy(_p0).addScaledVector(_t1, 0.26).addScaledVector(_t2, 0.12); } // one hand holds on, the other keeps the gun; with none to keep, both hold on
   }
   // a cut and a throw run on the client's clock from the moment their event arrived
   const us = s.fxSlash ? (now - s.fxSlash) / 260 : 9, ut = s.fxThrow ? (now - s.fxThrow) / 340 : 9;
@@ -395,7 +407,7 @@ const ALL = [...Object.keys(PARTS), ...RIG, 'gun', 'edge', 'hilt', 'sheath'];
 // s.rpos / s.rq are where the client draws a soldier this frame: the sim position interpolated between
 // ticks, and the orientation eased toward the sim's (the AI turns in steps, a body should not)
 export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
-  const list = world.soldiers, n = list.length, now = performance.now(), slate = world.round; let fi = 0, bi = 0, od = 0, ol = 0;
+  const list = world.soldiers, n = list.length, now = performance.now(), slate = world.round; let fi = 0, bi = 0, od = 0, ol = 0, wi = 0, we = 0;
   for (const k of ALL) partMeshes[k].count = n;
   const spin = now / 700, ease = 1 - Math.exp(-dt * 14);
   const frost = (m) => { if (fi < frostMesh.instanceMatrix.count) { _m4.decompose(_v3, _bq, _s); _s.multiplyScalar(1.14); _m4.compose(_v3, _bq, _s); frostMesh.setMatrixAt(fi++, _m4); } };
@@ -450,14 +462,18 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
         if (s.blade && !s.zombie && !s.carry && s.hand === 'blade') {
           _v3.copy(_v2).addScaledVector(_sh, 0.08); _tip.copy(_v3).addScaledVector(_sh, 0.82);
           partMeshes.hilt.setMatrixAt(i, boneMatrix(pos, q, _v2, _v3, 0.05, 0.05, sc));
-          partMeshes.edge.setMatrixAt(i, boneMatrix(pos, q, _v3, _tip, 0.03, 0.1, sc)); partMeshes.sheath.setMatrixAt(i, HIDE);
+          partMeshes.edge.setMatrixAt(i, boneMatrix(pos, q, _v3, _tip, 0.03, 0.1, sc)); partMeshes.sheath.setMatrixAt(i, HIDE); if (s.whip && we < 32) whipEdge.setMatrixAt(we++, boneMatrix(pos, q, _v3, _tip, 0.09, 0.2, sc));
         } else if (s.blade && !s.zombie) { // on the back, hilt over the shoulder
           partMeshes.hilt.setMatrixAt(i, boneMatrix(pos, q, BACK_HILT, BACK_GUARD, 0.05, 0.05, sc));
-          partMeshes.sheath.setMatrixAt(i, boneMatrix(pos, q, BACK_GUARD, BACK_TIP, 0.05, 0.12, sc)); partMeshes.edge.setMatrixAt(i, HIDE);
+          partMeshes.sheath.setMatrixAt(i, boneMatrix(pos, q, BACK_GUARD, BACK_TIP, 0.05, 0.12, sc)); partMeshes.edge.setMatrixAt(i, HIDE); if (s.whip && we < 32) whipEdge.setMatrixAt(we++, boneMatrix(pos, q, BACK_GUARD, BACK_TIP, 0.1, 0.2, sc));
         } else { partMeshes.hilt.setMatrixAt(i, HIDE); partMeshes.edge.setMatrixAt(i, HIDE); partMeshes.sheath.setMatrixAt(i, HIDE); }
       } else if (!s.zombie && s.hand === 'gun') { // the gun in the right glove, pointing where the body faces
         _v3.set(0, 0.03, 0.2).add(_hd).multiplyScalar(sc).applyQuaternion(q).add(pos); _s.set(0.08, 0.1, 0.5); _m4.compose(_v3, q, _s); partMeshes.gun.setMatrixAt(i, _m4);
       } else partMeshes.gun.setMatrixAt(i, HIDE);
+    }
+    if (s.whip) { // a tell at any range: the shell, and a short trail along the line it is on
+      if (wi < 32) { _v.copy(pos).addScaledVector(s.up, 0.25); _s.setScalar((0.95 + Math.sin(now / 45) * 0.07) * sc); _m4.compose(_v, q, _s); whipShell.setMatrixAt(wi++, _m4); }
+      if (Math.random() < dt * 70) emit(_v.copy(pos).addScaledVector(s.up, 0.25), V3(), WHIP_GLOW, 0.3, 0.4, 2, 0.4);
     }
     if (allySide != null && s.army.side === allySide && !s.full && !s.disabled) {
       const sel = selected === 'all' || selected === s.toon;
@@ -468,6 +484,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   }
   for (const k of ALL) { partMeshes[k].instanceMatrix.needsUpdate = true; if (partMeshes[k].instanceColor) partMeshes[k].instanceColor.needsUpdate = true; }
   frostMesh.count = fi; frostMesh.instanceMatrix.needsUpdate = true;
+  whipShell.count = wi; whipEdge.count = we; whipShell.instanceMatrix.needsUpdate = whipEdge.instanceMatrix.needsUpdate = true;
   orbDark.count = od; orbLit.count = ol; orbDark.instanceMatrix.needsUpdate = orbLit.instanceMatrix.needsUpdate = true;
   beaconMesh.count = bi; beaconMesh.instanceMatrix.needsUpdate = true; if (beaconMesh.instanceColor) beaconMesh.instanceColor.needsUpdate = true;
 }
@@ -491,6 +508,38 @@ export function renderBlades(world, dt) {
     n++;
   }
   flyEdge.count = flyHilt.count = n; flyEdge.instanceMatrix.needsUpdate = flyHilt.instanceMatrix.needsUpdate = true;
+}
+
+/* lines: from the shoulder to the anchor, one ribbon each out of a pool, facing the camera and the same width on screen along its whole length, so it stays a line at any range, your own included.
+   Your own leaves from just under the view. A body's side is its own: looking along +Z, the right hand is at -X */
+const MAX_LINES = 32, LINE_WIDTH = 0.0026;
+const linePos = new Float32Array(MAX_LINES * 12), lineCol = new Float32Array(MAX_LINES * 12), lineGeo = new THREE.BufferGeometry();
+lineGeo.setAttribute('position', new THREE.BufferAttribute(linePos, 3).setUsage(THREE.DynamicDrawUsage)); lineGeo.setAttribute('color', new THREE.BufferAttribute(lineCol, 3).setUsage(THREE.DynamicDrawUsage));
+{ const idx = []; for (let i = 0; i < MAX_LINES; i++) { const k = i * 4; idx.push(k, k + 1, k + 2, k + 2, k + 1, k + 3); } lineGeo.setIndex(idx); lineGeo.setDrawRange(0, 0); }
+const lineRibbons = new THREE.Mesh(lineGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); lineRibbons.frustumCulled = false; scene.add(lineRibbons);
+const _la = V3(), _lb = V3(), _cw = V3(), _ls = V3();
+export function renderLines(world, own) {
+  let n = 0; camera.getWorldPosition(_cw);
+  for (const s of world.soldiers) {
+    const l = s.line; if (!l || s.dormant || n >= MAX_LINES) continue;
+    if (s === own) _la.set(l.side * 0.3, -0.26, -0.5).applyQuaternion(camera.quaternion).add(_cw);
+    else _la.set(-l.side * ARM.shoulder, ARM.shoulderY, 0.02).applyQuaternion(s.rq || s.q).add(s.rpos || s.pos);
+    _lb.copy(l.body ? l.body.rpos || l.body.pos : l.at);
+    _ls.crossVectors(_dir.subVectors(_lb, _la), _ctr.subVectors(_la, _cw)); if (_ls.lengthSq() < 1e-10) continue; _ls.normalize();
+    const wa = Math.max(_la.distanceTo(_cw) * LINE_WIDTH, 0.0012), wb = _lb.distanceTo(_cw) * LINE_WIDTH, o = n * 12;
+    _la.toArray(linePos, o); _la.toArray(linePos, o + 3); _lb.toArray(linePos, o + 6); _lb.toArray(linePos, o + 9);
+    for (let i = 0; i < 3; i++) { const d = _ls.getComponent(i); linePos[o + i] += d * wa; linePos[o + 3 + i] -= d * wa; linePos[o + 6 + i] += d * wb; linePos[o + 9 + i] -= d * wb; }
+    _c.copy(colorOf(s.army)).lerp(WHITE, 0.55).multiplyScalar(2.2); for (let i = 0; i < 4; i++) _c.toArray(lineCol, o + i * 3);
+    n++;
+  }
+  lineGeo.setDrawRange(0, n * 6); lineRibbons.visible = n > 0; if (n) { lineGeo.attributes.position.needsUpdate = true; lineGeo.attributes.color.needsUpdate = true; }
+}
+/* where a line would catch, left and right: a small diamond, the same size on screen near or far, warm on a person. Seen through whatever is in front of it, as the ring of the push preview is not: it is a sight, not a thing in the room */
+const WHITE = new THREE.Color(1, 1, 1), MARK_COLD = new THREE.Color(0.75, 1.3, 1.5), MARK_WARM = new THREE.Color(2.2, 1.1, 0.4);
+const lineMarks = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.OctahedronGeometry(1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthTest: false, depthWrite: false, wireframe: true })); m.visible = false; m.frustumCulled = false; m.renderOrder = 5; scene.add(m); return m; });
+export function setLineMarks(marks) {
+  for (let i = 0; i < 2; i++) { const m = lineMarks[i], a = marks && marks[i]; m.visible = !!a; if (!a) continue;
+    m.position.copy(a.body ? a.body.rpos || a.body.pos : a.at); m.scale.setScalar(Math.max(0.12, m.position.distanceTo(camera.position) * 0.012)); m.material.color.copy(a.body ? MARK_WARM : MARK_COLD); }
 }
 
 /* capture-the-flag: a flag on a pole, a cloth that ripples, a ring where it lives */
@@ -566,4 +615,4 @@ export function resize() { GFX.lastDraw = 0; const w = window.innerWidth, h = wi
 export function render() { if (useBloom()) composer.render(); else renderer.render(scene, camera); }
 
 // wipe transient effects between battles
-export function clearFx() { beams.length = 0; flyEdge.count = flyHilt.count = 0; for (let k = 0; k < MAX_P; k++) { pLife[k] = 0; pSize[k] = 0; } for (let g = 0; g < 2; g++) for (let i = 0; i < 4; i++) setCornerLit(g, i, false); showPreview(null); }
+export function clearFx() { beams.length = 0; flyEdge.count = flyHilt.count = 0; for (let k = 0; k < MAX_P; k++) { pLife[k] = 0; pSize[k] = 0; } for (let g = 0; g < 2; g++) for (let i = 0; i < 4; i++) setCornerLit(g, i, false); showPreview(null); setLineMarks(null); lineGeo.setDrawRange(0, 0); whipShell.count = whipEdge.count = 0; }

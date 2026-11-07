@@ -15,6 +15,10 @@ node tools/mcp-call.mjs battle_start '{"battle":"training"}'
 - **`battle_start`**: a battle of its own, in-process. The world only moves when the agent acts, so thinking time is free, but every action takes effect after a human reaction time (0.25 s by default, `reaction_time` to change) and costs that much battle time. Seeds make runs reproducible.
 - **`server_join`**: a seat in a room on a multiplayer server, in real time, alongside people. `server_start` starts the battle when the agent hosts. If the connection to the server is lost, every tool answers with that error until `server_join` or `battle_start` gives the agent a new seat.
 
+`push` follows one rule, and `observe().now.push_now` is that same calculation, so what it promises is what happens. `line` (`left`, `right`, `off`) fires a line off a shoulder and holds it until you let go: `you.lines_would_go` says what it would catch, `you.line` the radius and reel, and `drift` where letting go lands. Let go fast with a blade, and `you.whip` counts down the window for a cut that can't be stopped. Being hooked or whipped at is heard. Arena bots with a blade in hand use lines too. `hold` closes the hand on the nearest point: under 6 m/s it stops you, faster it is a pivot, and `drift` then shows the line you'd leave on if you let go; hold on too long and you slam. `stow` frees both hands: a catch up to 30 m/s rather than 18, a faster crawl, quicker re-catches and an 18 m/s push from a hold.
+
+Bots play by the same rules through the same command as any pilot, so nothing an agent does here is a special case.
+
 `battle_start` takes the arena modes too (`duel`, `tdm`, `ctf`, `survival`) with `side` to pick a team; side 1 in `survival` plays as the Drift, whose `fire` is its claws. `slash` cuts with the ice blade and `throw_blade` throws it (once; carrying a flag, it throws the flag). `swap_weapon` says what is now in hand, or that nothing changed. `observe` reports the weapon in hand (`you.in_hand`), the blade, a carried body, the arena score, both flags and the wave.
 
 ## Fair play

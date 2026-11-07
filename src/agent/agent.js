@@ -7,8 +7,8 @@
 //   observe(world, pilotId, v)                         // what the pilot can see right now
 import * as THREE from 'three';
 import {
-  emptyCommand, bind, los, sweepEnv, pilotSpread, nearestSurface, pushDir, pushSource, probe, zoneOf, isActive, countActive, canTakeover, takeoverCandidates, outcome, enemyGateZ,
-  ORDER_NAMES, GATE_Z, H, SPHERE_R, R, EYE, PUSH_MIN, PUSH_MAX, TUNE, V3, battleDef,
+  emptyCommand, bind, los, sweepEnv, pilotSpread, nearestSurface, pushExit, isKick, pushSource, pickAnchor, canLine, probe, zoneOf, isActive, countActive, canTakeover, takeoverCandidates, outcome, enemyGateZ,
+  ORDER_NAMES, GATE_Z, H, SPHERE_R, R, EYE, PUSH_MIN, PUSH_MAX, KICK_POWER, TUNE, V3, battleDef,
 } from '../sim/index.js';
 
 const X = V3(1, 0, 0), Y = V3(0, 1, 0), Z = V3(0, 0, 1);
@@ -23,8 +23,8 @@ export const label = s => s ? `${s.army.short} ${s.toon + 1}-${s.idx + 1}` : 'no
 export class AgentView {
   constructor() { this.bodyQ = new THREE.Quaternion(); this.pitch = 0; this.reset(); }
   reset() {
-    this.move = [0, 0]; this.grab = false; this.tuck = false; this.autoCatch = true; this.fireHeld = false;
-    this.edges = { push: null, fire: false, freezeLegs: false, takeover: false, order: null, slash: false, throw: false, swap: false };
+    this.line = 0; this.move = [0, 0]; this.grab = false; this.tuck = false; this.autoCatch = true; this.fireHeld = false;
+    this.edges = { push: null, fire: false, freezeLegs: false, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false };
   }
   // start a battle facing into the room from your own gate wall
   faceRoom(side) { this.bodyQ.identity(); if (side === 1) this.bodyQ.setFromAxisAngle(Y, Math.PI); this.pitch = 0; }
@@ -52,10 +52,10 @@ export class AgentView {
   command() {
     const c = emptyCommand();
     c.q = this.bodyQ.toArray(); c.aim = this.aim(V3()).toArray();
-    c.move = this.move.slice(); c.grab = this.grab; c.tuck = this.tuck; c.autoCatch = this.autoCatch;
+    c.line = this.line; c.move = this.move.slice(); c.grab = this.grab; c.tuck = this.tuck; c.autoCatch = this.autoCatch;
     c.fire = this.fireHeld || this.edges.fire;
-    c.push = this.edges.push; c.freezeLegs = this.edges.freezeLegs; c.takeover = this.edges.takeover; c.order = this.edges.order; c.slash = this.edges.slash; c.throw = this.edges.throw; c.swap = this.edges.swap;
-    this.edges = { push: null, fire: false, freezeLegs: false, takeover: false, order: null, slash: false, throw: false, swap: false };
+    c.push = this.edges.push; c.freezeLegs = this.edges.freezeLegs; c.takeover = this.edges.takeover; c.order = this.edges.order; c.slash = this.edges.slash; c.throw = this.edges.throw; c.swap = this.edges.swap; c.stow = this.edges.stow;
+    this.edges = { push: null, fire: false, freezeLegs: false, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false };
     return c;
   }
 }
@@ -77,14 +77,15 @@ function stateOf(s) { return s.full ? 'frozen' : s.disabled ? 'disabled (arms fr
 function partsOf(s) { return Object.entries(s.fr).filter(([, v]) => v).map(([k]) => k); }
 
 // the straight line a push (or the current drift) takes, and where it ends. Nothing curves a flight in here
+const anchorText = (s, side, view, eye) => { const a = pickAnchor(s, side); if (!a) return null; const b = bearing(view, eye, a.at); return { on: a.body ? label(a.body) : a.star ? `star ${a.star.i}` : 'wall', distance: round(a.dist), yaw: b.yaw, pitch: b.pitch }; };
 export function trajectory(w, pilotId, view, power) {
   bind(w); const s = w.pilots[pilotId].soldier; const aim = view.aim(V3());
   let vel;
   if (power != null) {
     const src = pushSource(w, pilotId); if (!src) return null;
-    vel = pushDir(src.n, aim, V3()).multiplyScalar((PUSH_MIN + (PUSH_MAX - PUSH_MIN) * power) * src.share);
-    if (src.kind !== 'body' && !s.grab && !s.crawl) vel.addScaledVector(s.vel, 0.15);
-  } else { if (s.vel.length() < 0.3 || (s.contact && s.vel.dot(s.contact.n) < 0.3)) return null; vel = s.vel.clone(); } // drifting, or just leaving a surface
+    // on the way through there is no time to coil: both are the kick, the same kick the push will be
+    vel = pushExit(s, aim, PUSH_MIN + (PUSH_MAX - PUSH_MIN) * (isKick(s) ? KICK_POWER : power), src.n, src.other || null, V3());
+  } else { if (s.vel.length() < 0.3 || (!s.swing && s.contact && s.vel.dot(s.contact.n) < 0.3)) return null; vel = s.vel.clone(); } // drifting, just leaving a surface, or swinging: letting go flies off along this
   const speed = vel.length(), dir = vel.divideScalar(speed);
   const t = Math.max(0, sweepEnv(s.pos, dir, R)), at = s.pos.clone().addScaledVector(dir, t);
   const res = nearestSurface(at, _n, R);
@@ -93,6 +94,7 @@ export function trajectory(w, pilotId, view, power) {
 
 export function observe(w, pilotId, view, { maxSoldiers = 24 } = {}) {
   bind(w); const p = w.pilots[pilotId], s = p.soldier, side = p.side, eye = eyeOf(s, V3()), aim = view.aim(V3());
+  if (w.mirror) s.aim.copy(aim); // a mirror is told where bodies face, not where they look: where a line would go asks this
   const out = !isActive(s);
   const you = {
     body: label(s), side, toon: s.toon + 1, state: stateOf(s), frozen_parts: partsOf(s), tucked: s.tucked, speed: round(s.vel.length()),
@@ -100,9 +102,13 @@ export function observe(w, pilotId, view, { maxSoldiers = 24 } = {}) {
     surface: s.contact ? { kind: s.contact.kind === 'star' ? `star ${s.contact.star.i}` : s.contact.kind, holding: s.grab, crawling: !!s.crawl, surface_normal: bearing(view, eye, eye.clone().addScaledVector(s.contact.n, 10)) } : null,
     can_push: (() => { const src = pushSource(w, pilotId); return src ? (src.kind === 'body' ? `off ${label(src.other)} (half speed${src.share === 1 ? ', they are anchored: full speed' : ''})` : `off the ${src.kind}`) : false; })(),
     auto_catch: view.autoCatch,
-    in_hand: s.hand,
+    in_hand: s.stowed ? 'nothing: both hands free' : s.hand,
     blade: s.zombie ? 'claws (your trigger cuts)' : s.carry ? 'both hands on the flag: throw_blade throws the flag' : s.blade ? `${s.hand === 'blade' ? 'in hand' : 'on your back'}: slash cuts within 2.5 m, throw_blade throws it (once)` : w.arms === 'guns' ? 'none in this battle' : 'none: touch a loose blade or a frozen body that has one to take it',
     carrying_body: s.hold ? label(s.hold) : null,
+    line: s.line ? { side: s.line.side < 0 ? 'left' : 'right', on: s.line.body ? label(s.line.body) : 'a surface', radius: round(s.pos.distanceTo(s.line.body ? s.line.body.pos : s.line.at)), reel: round(s.line.u) } : null,
+    lines_left: s.lines,
+    lines_would_go: canLine(s) ? { left: anchorText(s, -1, view, eye), right: anchorText(s, 1, view, eye) } : null,
+    whip: s.whip ? `${round(s.whip.until - w.time)} s: your next cut cannot be absorbed or stopped. Fixed line, no jets` : null,
   };
   if (out && w.arena) you.respawn = s.respawnAt != null ? `thawing in ${round(s.respawnAt - w.time)} s` : w.sv ? 'a teammate can thaw you; everyone thaws at the end of the wave' : 'soon';
   else if (out) you.takeover = canTakeover(w, pilotId) ? `ready: Space jumps you into ${label(takeoverCandidates(w, pilotId)[0])}` : 'not yet';
@@ -160,6 +166,10 @@ export function narrate(w, pilotId, events) {
       case 'shot': if (w.soldiers[e.id] === me) lines.push(e.hit < 0 ? 'Your shot missed' : `Your shot hit ${who(e.hit)} in the ${e.part}${e.absorbed ? ': absorbed (already frozen)' : e.full ? ': suit frozen' : ''}`); break;
       case 'deny': if (e.pilot === pilotId) lines.push(e.why); break;
       case 'push': if (w.soldiers[e.id] === me) lines.push(`You pushed off${e.off != null ? ' ' + who(e.off) : ''} at ${round(e.speed)} m/s`); break;
+      case 'line': if (w.soldiers[e.id] === me) lines.push(`Your line caught ${e.body >= 0 ? who(e.body) : 'a surface'}`); else if (e.body >= 0 && w.soldiers[e.body] === me) lines.push(`${who(e.id)} has a line on you`); break;
+      case 'whip': lines.push(w.soldiers[e.id] === me ? `Whip! ${round(e.speed)} m/s: your next cut cannot be stopped` : `${who(e.id)} comes off a line at ${round(e.speed)} m/s, blade first`); break;
+      case 'slam': if (w.soldiers[e.id] === me) lines.push(`You held on too long and slammed into it at ${round(e.speed)} m/s`); break;
+      case 'swing': if (w.soldiers[e.id] === me) lines.push(`Your hand caught at ${round(e.speed)} m/s: you are going round it, let go to fly off`); break;
       case 'bump': if (w.soldiers[e.id] === me) lines.push(e.caught ? `You caught the surface (arriving at ${round(e.speed)} m/s into it)` : `You hit a surface (${round(e.speed)} m/s into it) and bounced off`); break;
       case 'takeover': if (e.pilot === pilotId) lines.push(`You are now ${label(w.soldiers[e.to])}`); break;
       case 'cut': if (w.soldiers[e.by] === me) lines.push(`Your ${e.claw ? 'claws' : 'blade'} cut ${who(e.id)} in the ${e.part}${e.froze ? '' : ': absorbed'}`); else if (w.soldiers[e.id] === me) lines.push(`${who(e.by)} cut you: ${e.part}${e.froze ? ' frozen' : ' (absorbed)'}`); break;

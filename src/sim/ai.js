@@ -1,18 +1,50 @@
 // Soldier AI (targeting, movement through the star field), toon orders from a commander, and the
 // enemy commander that assigns toon roles, chases what it sees and can be fooled.
-import { H, GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, EYE, AI_PUSH, AI_COIL, PUSH_MIN, PUSH_MAX, KICK_POWER, CRAWL, TRIM, TUNE, BLADE, ABSORB, SWING, HOLD, V3, quatFromUpFwd } from './constants.js';
+// A bot's brain does one thing to the world: it fills in a command, the same one a pilot sends, and world.js applies it the same way. It reads what it likes and touches nothing.
+import * as THREE from 'three';
+import { H, GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, EYE, PUSH_MIN, PUSH_MAX, CHARGE_TIME, PILOT_CRAWL, KICK_POWER, TRIM, TUNE, BLADE, WHIP, STEP, SWING, HOLD, V3, clamp, quatFromUpFwd } from './constants.js';
 import { WAIST_GAPS } from './battles.js';
 import { W, rand, log } from './ctx.js';
-import { push, kickThrough, nearestSurface, pushDir, pushShare, los, blockingStar, nearestStar, grabBody, releaseBody, pushOffBody, sweepEnv, BODY_REACH, CATCH_SPEED } from './physics.js';
-import { isActive, aiShoot } from './combat.js';
-import { slash, throwBlade, armedBody } from './blade.js';
-import { draw, carries } from './weapons.js';
-import { join, launch, blockOf, dissolve } from './formation.js';
+import { pickAnchor, canLine } from './line.js';
+import { pushExit, nearestSurface, los, blockingStar, nearestStar, bodyInReach, crawlAxes, sweepEnv, BODY_REACH, CATCH_SPEED } from './physics.js';
+import { isActive, aiAim } from './combat.js';
+import { armedBody } from './blade.js';
+import { carries } from './weapons.js';
+import { join, blockOf, dissolve } from './formation.js';
+import { REVIVE_REACH } from './modes.js';
 
 const _v = V3(), _v2 = V3(), _wp = V3(), _wd = V3(), _k = V3(), _kd = V3(), _kn = V3();
 const LOOT_SEEK = 14, LOOT_SEEK_DRILL = 5; // how far a bot with no blade will go out of its way for a frozen body's; in a drill it has orders to keep
 // the room against the 120 m one these ranges were tuned in. A gun does not reach further in a bigger room: what scales is how far a commander and its toons look and travel
 const roomK = () => H / 60;
+
+/* ---- what a brain writes: one command per soldier, reused, so a tick allocates nothing for it ---- */
+// (s.q is the command's q times a half turn about Y: this is that half turn, the other way)
+const FLIP_BACK = new THREE.Quaternion(0, -1, 0, 0), _cq = new THREE.Quaternion();
+export const botCommand = () => ({ q: [0, 1, 0, 0], aim: [0, 0, -1], move: [0, 0], grab: false, fire: false, tuck: false, charge: 0, autoCatch: false, trim: true, push: null, freezeLegs: false, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, line: 0 });
+const setAim = (c, v) => { c.aim[0] = v.x; c.aim[1] = v.y; c.aim[2] = v.z; };
+const setPose = (c, q) => { _cq.copy(q).multiply(FLIP_BACK); c.q[0] = _cq.x; c.q[1] = _cq.y; c.q[2] = _cq.z; c.q[3] = _cq.w; };
+const noMove = c => { c.move[0] = c.move[1] = 0; };
+// keep the attitude something else just gave the body
+export function holdPose(s) { setPose(s.ai.cmd, s.q); }
+// a player gone: the brain takes the seat as they left it, looking where they looked, with no button down (a line lets go on the next tick, as it would for them)
+export function handBack(s, from) {
+  const c = s.ai.cmd; c.q[0] = from.q[0]; c.q[1] = from.q[1]; c.q[2] = from.q[2]; c.q[3] = from.q[3]; c.aim[0] = from.aim[0]; c.aim[1] = from.aim[1]; c.aim[2] = from.aim[2];
+  noMove(c); c.grab = c.fire = c.slash = c.throw = c.swap = c.stow = c.freezeLegs = false; c.push = null; c.line = 0; c.charge = 0; s.wasGrab = false; s.ai.coil = null;
+}
+const powerOf = speed => clamp((speed - PUSH_MIN) / (PUSH_MAX - PUSH_MIN), 0, 1);
+function sendPush(s, dir, power, kick = false) { const c = s.ai.cmd; c.push = { dir: [dir.x, dir.y, dir.z], power, kick }; c.grab = false; noMove(c); return true; }
+// the move that crawls along dir on the surface in hand, from where this command looks
+function crawlOn(s, dir) {
+  const c = s.ai.cmd; crawlAxes(c.q, c.aim, s.contact.n, _cw, _cd); const x = dir.dot(_cd), y = dir.dot(_cw), l = Math.hypot(x, y) || 1;
+  const k = s.zombie ? (s.fr.legs ? DRIFT_HANDS.legs : DRIFT_HANDS.free) : 1; c.move[0] = k * x / l; c.move[1] = k * y / l; c.grab = false;
+}
+const _cw = V3(), _cd = V3();
+// how hard a bot pushes: a tap for a hop, harder for a long way, and never all it has (a full charge takes half a second it would rather be shooting in)
+const HOP = { far: 80, least: 0.1, most: 0.5, nearby: 5 };
+const hopSpeed = d => PUSH_MIN + (PUSH_MAX - PUSH_MIN) * (d < HOP.nearby ? 0 : clamp(d / HOP.far, HOP.least, HOP.most));
+const DRIFT_COIL = 0.25; // the Drift's legs bunch before they go, whatever the push
+const DRIFT_HANDS = { free: 0.7, legs: 0.5 }; // and it drags itself along, slower than a soldier's hands can: a part push on the same keys
 
 export function enemyList(army) {
   let out = W.enemyCache.get(army.id);
@@ -54,26 +86,26 @@ function pathDir(s, goal, out) {
   return out;
 }
 
-function moveToward(s, goal, speed = s.ai.pushSpeed || AI_PUSH) {
-  if (!s.contact || s.pushCd > 0 || s.ai.coil) return false;
+function moveToward(s, goal) {
+  if (!s.contact || s.pushCd > 0 || s.ai.coil || W.time < (s.ai.waitT || 0)) return false;
   const d = s.pos.distanceTo(goal); if (d < 0.01) return false;
   // stuck detection: pushing repeatedly without getting closer (a pocket between stars) -> break out somewhere clear
   if (s.ai.lastD !== undefined && d > s.ai.lastD - 0.5) s.ai.stuck = (s.ai.stuck || 0) + 1; else s.ai.stuck = 0;
   s.ai.lastD = d;
-  if (s.ai.stuck >= 4) { s.ai.stuck = 0; s.ai.lastD = undefined; _v2.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(); return coil(s, _v2, AI_PUSH); }
+  if (s.ai.stuck >= 4) { s.ai.stuck = 0; s.ai.lastD = undefined; _v2.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(); return coil(s, _v2, PUSH_MIN); }
   pathDir(s, goal, _v2);
-  speed = s.zombie ? speed : Math.min(speed, 2.5 + d * 0.5); // the Drift does not slow down to arrive
+  const speed = s.ai.pushSpeed || hopSpeed(d);
   if (flows(s) && (s.absorb || s.swing || s.vel.lengthSq() > 1)) { if (flowKick(s, _v2, speed)) return true; if (s.absorb || s.swing) return false; } // no kick gets there from here: land first, then a clean push
   s.ai.chain = 0; // a push from rest starts a new string of flights
   return coil(s, _v2, speed);
 }
-// a bot's legs bend before they drive, the way a player's do on a charge: the push goes when the coil is done, if there is still footing to push off
-function coil(s, dir, speed, go = null) { s.ai.coil = { dir: dir.clone(), speed, go, t: 0 }; s.crawl = null; return true; }
+// a bot charges a push as a player does: the legs bend for as long as that much power takes, for all to see, and it goes when the coil is done, if there is still footing to push off. go: what its brain does then
+function coil(s, dir, speed, go = null) { const power = powerOf(speed); s.ai.coil = { dir: dir.clone(), power, T: s.zombie ? DRIFT_COIL : CHARGE_TIME * power, go, t: 0 }; noMove(s.ai.cmd); return true; }
 function coilStep(s, dt) {
-  const c = s.ai.coil; c.t += dt; s.charge = Math.min(1, c.t / AI_COIL);
-  if (s.full || s.fr.legs || !s.contact || s.heldBy || !!s.block !== !!c.go) { s.ai.coil = null; s.charge = 0; return; }
-  if (c.t < AI_COIL) return;
-  s.ai.coil = null; s.charge = 0; if (c.go) c.go(c.dir, c.speed); else push(s, c.dir, c.speed);
+  const k = s.ai.coil, c = s.ai.cmd; k.t += dt;
+  if (s.full || s.fr.legs || !s.contact || s.heldBy || !!s.block !== !!k.go) { s.ai.coil = null; c.charge = 0; return; }
+  if (k.t < k.T) { c.charge = s.zombie ? k.t / k.T : k.t / CHARGE_TIME; return; }
+  s.ai.coil = null; c.charge = 0; sendPush(s, k.dir, k.power); if (k.go) k.go();
 }
 
 /* ---- a bot's flight, the way a pilot flies: it does not stop on what is not its goal. A landing short of the goal is kicked through, a star going by is
@@ -85,14 +117,13 @@ const flows = s => !s.zombie && !s.block && !s.ai.lockLead && (s.ai.lockHold || 
 const canChain = s => (s.ai.chain || 0) < FLOW.chain;
 // a kick aimed so that what is left of the old flight and the legs add up to a line along dir. The same legs as a pilot's kick, and no more
 function flowKick(s, dir, speed) {
-  const a = s.absorb; _kn.copy(a ? a.n : s.contact.n); _k.copy(a ? a.vin : s.vel); const vn = _k.dot(_kn); if (vn < 0) _k.addScaledVector(_kn, -2 * vn);
-  _k.multiplyScalar(a ? ABSORB.keep * (1 - 0.5 * a.t / a.T) : ABSORB.keep); const kept = _k.length();
+  _kn.copy(s.absorb ? s.absorb.n : s.contact.n); _k.copy(s.vel); const vn = _k.dot(_kn); if (vn < 0) _k.addScaledVector(_kn, -vn); const kept = _k.length();
   _kd.copy(dir).multiplyScalar(Math.min(FLOW.top, Math.max(speed, kept + speed * FLOW.gain))).sub(_k);
-  let legs = _kd.length(); if (legs < 0.5) _kd.copy(dir); else _kd.divideScalar(legs); legs = Math.min(KICK_LEGS, Math.max(legs, 0.5));
-  // what is left of a head-on arrival comes back off the surface, and legs cannot push into it: not every line can be had
-  _k.addScaledVector(pushDir(_kn, _kd, _wp), legs); if (_k.dot(dir) < FLOW.kickLine * _k.length()) return false;
+  const legs = clamp(_kd.length(), PUSH_MIN, KICK_LEGS);
+  // legs cannot push into a surface, and a turn can be more than they have: not every line can be had
+  pushExit(s, dir, legs, _kn, null, _wp); if (_wp.dot(dir) < FLOW.kickLine * _wp.length()) return false;
   s.ai.chain = (s.ai.chain || 0) + 1;
-  return kickThrough(s, _kd, legs, _kn);
+  return sendPush(s, dir, powerOf(legs), true);
 }
 // in the fold: kick through unless this is where it was going. (A swing is watched every tick: swingStep)
 function foldOrKick(s, goal, d, arrive) {
@@ -101,28 +132,31 @@ function foldOrKick(s, goal, d, arrive) {
 }
 // thinking is too slow for a hand on a star at speed: let go the moment the run points the right way
 function swingStep(s) {
-  const sw = s.swing, g = s.ai.goal; if (!sw.seen) { sw.seen = true; sw.best = -1; sw.close = Infinity; s.ai.chain = (s.ai.chain || 0) + 1; }
-  if (!g || !flows(s) || s.pos.distanceTo(g) <= Math.max(s.ai.arrive || 0, FLOW.near)) { s.wantGrab = false; return; }
+  const c0 = s.ai.cmd, sw = s.swing, g = s.ai.goal; if (!sw.seen) { sw.seen = true; sw.best = -1; sw.close = Infinity; s.ai.chain = (s.ai.chain || 0) + 1; }
+  if (!g || !flows(s) || s.pos.distanceTo(g) <= Math.max(s.ai.arrive || 0, FLOW.near)) { c0.grab = false; return; }
   const sp = s.vel.length(); if (sp < 1e-3) return;
   const c = pathDir(s, g, _kn).dot(s.vel) / sp, off = nearestSurface(s.pos, _wp, R).d; if (c > sw.best) sw.best = c; if (off < sw.close) sw.close = off;
-  if (c > FLOW.whip) { s.wantGrab = false; return; }
+  if (c > FLOW.whip) { c0.grab = false; return; }
   // the run has given all the turn it will, or the star is running out from under the hand: a kick for the rest of the way, if there is one to be had
-  if ((sw.best > 0.5 && c < sw.best - 0.02) || W.time - sw.t > FLOW.swingFor || off > sw.close + FLOW.handOff) { s.wantGrab = false; if (c < FLOW.onLine && canChain(s) && s.pushCd <= 0) moveToward(s, g); }
+  if ((sw.best > 0.5 && c < sw.best - 0.02) || W.time - sw.t > FLOW.swingFor || off > sw.close + FLOW.handOff) { c0.grab = false; if (c < FLOW.onLine && canChain(s) && s.pushCd <= 0) moveToward(s, g); }
 }
 // in the air: reach for what goes by if this line misses, and kick off a body in passing if that puts us on a better one
 function flyOn(s, goal, d) {
-  const sp = s.vel.length(), chain = canChain(s); s.wantGrab = false;
+  const cmd = s.ai.cmd, sp = s.vel.length(), chain = canChain(s), held = cmd.grab; cmd.grab = false;
   if (!flows(s) || d <= FLOW.far || !(chain || sp < STALL)) return; // out of chain is no reason to stay adrift: the cap is on flying fast, not on getting going again
   pathDir(s, goal, _kn); const c = sp > 1e-3 ? _kn.dot(s.vel) / sp : -1;
-  s.wantGrab = chain && !s.fr.arms && !rushing(s) && c < FLOW.onLine && sp > SWING.min && sp < SWING.max; // a rush steers on its jets
+  // a rush steers on its jets. (A fresh grab closes on a teammate in reach, for anyone: it waits until none is)
+  cmd.grab = chain && !s.fr.arms && !rushing(s) && c < FLOW.onLine && sp > SWING.min && sp < SWING.max && (held || !bodyInReach(s));
   if (s.pushCd <= 0 && c < FLOW.onLine) kickBody(s, sp, c);
 }
 // a bot flying at someone, or stalled far from where it is going, corrects the flight on the suit's trim jets, as a pilot would: the same budget, and only touching something refills it
 const RUSH = { reach: 8, lead: 9, onLine: 0.995, reserve: 2 }, STALL = 4.5; // a rush leaves some in the tanks: it may end in a stall
 const rushing = s => W.arena && !s.zombie && !!s.ai.target && W.time - (s.ai.rushT ?? -9) < RUSH.reach;
 function botTrim(s, dt) {
-  s.trimming = false; if (s.contact) { s.trim = TRIM.budget; s.ai.jet = false; return; }
-  if (s.trim <= 0 || s.hold || s.heldBy || s.block) return;
+  const c = s.ai.cmd;
+  if (s.contact) { s.ai.jet = false; if (s.ai.jetting) { s.ai.jetting = false; noMove(c); } return; } // (jets off, or the same keys crawl)
+  noMove(c); s.ai.jetting = false;
+  if (s.trim <= 0 || s.hold || s.heldBy || s.block || s.line || s.whip || c.fire || c.slash || c.throw || c.push) return; // (a shot's aim is not the jets')
   const t = s.ai.target; let sp = s.vel.length();
   if (rushing(s) && isActive(t)) {
     if (s.trim <= RUSH.reserve) return; sp = Math.max(sp, 4); _k.subVectors(t.pos, s.pos); const d = _k.length(); if (d < BODY_REACH) return;
@@ -131,43 +165,56 @@ function botTrim(s, dt) {
   } else if (s.ai.jet && sp < STALL && (sp < 1.5 || s.ai.jetDir.dot(s.vel) >= 0)) _k.copy(s.ai.jetDir).multiplyScalar(STALL); // speeds up a slow flight; it does not spend the tanks braking one that went past
   else return;
   _k.sub(s.vel); const need = _k.length(); if (need < 1e-3) return;
-  const dv = Math.min(s.trim, TRIM.acc * dt, need); s.vel.addScaledVector(_k, dv / need); s.trim -= dv; s.trimming = true;
+  // jets fire along the look and across it, so a bot looks the way it wants to go
+  _k.divideScalar(need); setAim(c, _k); c.move[1] = Math.min(1, need / (TRIM.acc * dt)); s.ai.jetting = true;
 }
 function kickBody(s, sp, c) {
-  let best = null, bd = BODY_REACH * BODY_REACH;
-  for (const o of W.soldiers) {
-    if (o === s || o.dormant || o.orb || o.block || o.hold || o.heldBy || o === s.ai.target && W.time - (s.ai.rushT ?? -9) < 5) continue;
-    if (o.army.side === s.army.side && !o.full && !(o.grab && o.contact)) continue; // a free teammate is not a stepping stone: it would throw their flight off
-    const d2 = o.pos.distanceToSquared(s.pos); if (d2 < bd && d2 > 1e-6) { bd = d2; best = o; }
-  }
-  if (!best) return false;
-  const share = pushShare(s, best); _wd.copy(_kn); _k.subVectors(s.pos, best.pos).normalize(); pushDir(_k, _wd, _wp);
-  _k.copy(s.vel).addScaledVector(_wp, AI_PUSH * share); const v = _k.length(), c2 = v > 1e-3 ? _k.dot(_kn) / v : -1;
+  // (a kick in the air goes off whoever is nearest, for anyone: this one is worth it or there is none to be had)
+  const best = bodyInReach(s); if (!best || best.orb || best.block || best.hold || best.heldBy || best === s.ai.target && W.time - (s.ai.rushT ?? -9) < 5) return false;
+  if (best.army.side === s.army.side && !best.full && !(best.grab && best.contact)) return false; // a free teammate is not a stepping stone: it would throw their flight off
+  _k.subVectors(s.pos, best.pos).normalize(); pushExit(s, _kn, PUSH_MIN, _k, best, _wp); _k.copy(_wp); const v = _k.length(), c2 = v > 1e-3 ? _k.dot(_kn) / v : -1;
   if (c2 < c + FLOW.bodyGain && !(sp < SWING.min && c2 > 0.3)) return false;
-  s.wantGrab = false; s.ai.chain = (s.ai.chain || 0) + 1;
-  return pushOffBody(s, best, _kn, AI_PUSH);
+  s.ai.chain = (s.ai.chain || 0) + 1;
+  return sendPush(s, _kn, 0, true);
+}
+
+/* a bot running someone down with a blade takes a line off whichever shoulder has the best of it, the way a pilot does: the same budget, the same reel, the same tell. It lets go when the
+   flight points at them, and cuts as they come in reach. Only in an arena: an army in a drill holds its stars and its formation, and a line there would only throw that away */
+const BOT_LINE = { far: 28, near: 9, least: 8, onLine: 0.93, most: 1.1, every: 2.5 };
+function botLine(s) {
+  const t = s.ai.target, cmd = s.ai.cmd; if (cmd.line && !s.line) cmd.line = 0; // it has gone, or never caught: the key comes up
+  if (!W.arena || s.zombie) return;
+  if (s.whip && t && isActive(t)) { _k.subVectors(t.pos, s.pos); if (_k.length() < WHIP.reach + R) { _k.normalize(); setAim(cmd, _k); cmd.slash = true; } return; }
+  const l = s.line;
+  if (l) { const sp = s.vel.length(), far = t && isActive(t); s.ai.lineFor -= STEP; if (!far || s.ai.lineFor <= 0 || (l.t > WHIP.after && sp > WHIP.min && _k.subVectors(t.pos, s.pos).normalize().dot(s.vel) > BOT_LINE.onLine * sp)) cmd.line = 0; return; }
+  if (!t || !isActive(t) || !s.blade || s.hand !== 'blade' || s.contact || s.hold || s.heldBy || !canLine(s) || W.time < (s.ai.lineT || 0)) return;
+  const d = s.pos.distanceTo(t.pos), sp = s.vel.length(); if (d > BOT_LINE.far || d < BOT_LINE.near || sp < BOT_LINE.least) return; s.ai.lineT = W.time + BOT_LINE.every;
+  let best = 0, bd = Infinity; for (const side of [-1, 1]) { const a = pickAnchor(s, side); if (!a) continue; const m = a.body === t ? 0 : a.at.distanceTo(t.pos); if (m < bd) { bd = m; best = side; } }
+  if (best) { cmd.line = best; s.ai.lineFor = BOT_LINE.most; }
 }
 
 // how a soldier holds its body. A human-commanded army fights the enemy's-gate-is-down way, feet
 // toward the enemy gate; AI armies stand "upright" toward the room's +Y, or feet toward us in cover
 export function faceBody(s) {
-  const a = s.army;
-  if (a.commander === 'human') s.up.set(0, 0, -Math.sign(enemyGateZ(a.side)));
+  const a = s.army, c = s.ai.cmd;
+  if (a.commander === 'human') _fu.set(0, 0, -Math.sign(enemyGateZ(a.side)));
   // (the 120 m rooms are balanced on a cover army standing head first, where a frontal hit is a head hit)
-  else { s.up.set(0, 1, 0); if (a.doctrine === 'cover') s.up.set(0, 0, (H > 60 ? -1 : 1) * Math.sign(enemyGateZ(a.side))); }
+  else { _fu.set(0, 1, 0); if (a.doctrine === 'cover') _fu.set(0, 0, (H > 60 ? -1 : 1) * Math.sign(enemyGateZ(a.side))); }
   const t = s.ai.target;
   if (t) _v.subVectors(t.pos, s.pos); else if (s.vel.lengthSq() > 0.5) _v.copy(s.vel); else _v.set(0, 0, Math.sign(enemyGateZ(a.side)));
-  if (Math.abs(_v.dot(s.up)) / (_v.length() || 1) > 0.95) _v.set(1, 0, 0);
-  s.fwd.copy(_v).normalize();
-  quatFromUpFwd(s.q, s.up, s.fwd);
+  const l = _v.length(); if (l > 1e-6) { _v.divideScalar(l); setAim(c, _v); } // it looks the way it faces
+  if (Math.abs(_v.dot(_fu)) > 0.95) _v.set(1, 0, 0);
+  quatFromUpFwd(_fq, _fu, _v); setPose(c, _fq);
 }
+const _fu = V3(), _fq = new THREE.Quaternion();
 
 function seek(s, goal, arrive = 2.4) {
   if (!goal || s.ai.coil) return;
   const d = s.pos.distanceTo(goal);
   if (s.absorb || s.swing) return foldOrKick(s, goal, d, arrive);
+  const c = s.ai.cmd;
   if (s.contact) {
-    if (d <= arrive) { s.crawl = null; s.grab = true; return; }
+    if (d <= arrive) { noMove(c); return; } // (holding on: settle sees to it)
     _v2.subVectors(goal, s.pos).divideScalar(d); const along = _v2.dot(s.contact.n);
     // flying past a surface: off this line, kick off it in passing; on it, leave it alone
     if (flows(s) && !s.grab && !s.crawl && s.vel.lengthSq() > CATCH_SPEED * CATCH_SPEED && d > (arrive < 1 ? FLOW.near : FLOW.far)) {
@@ -175,19 +222,28 @@ function seek(s, goal, arrive = 2.4) {
       if (canChain(s)) { moveToward(s, goal); return; }
     }
     // a goal along the surface within reach: crawl to it hand over hand. Otherwise push off toward it (legs needed)
-    if (d < 16 && along < 0.35) { s.crawl = _v2.clone().multiplyScalar(s.fr.legs ? CRAWL * 0.6 : CRAWL); s.grab = false; }
-    else if (!s.fr.legs) { s.crawl = null; moveToward(s, goal); }
-    else { s.crawl = _v2.clone().multiplyScalar(CRAWL * 0.6); s.grab = false; } // frozen legs: crawl is all that is left
+    if (d < 16 && along < 0.35) crawlOn(s, _v2);
+    else if (!s.fr.legs) { noMove(c); moveToward(s, goal); }
+    else crawlOn(s, _v2); // frozen legs: crawl is all that is left
     return;
   }
   flyOn(s, goal, d);
   s.ai.jet = !s.zombie && !s.ai.lockLead && d > FLOW.far; if (s.ai.jet) pathDir(s, goal, s.ai.jetDir || (s.ai.jetDir = V3()));
   if (s.vel.lengthSq() < 0.04) {
-    // drifting with nothing to push against and truly stalled in the void: a small flail toward the nearest wall
-    s.driftT += 0.3; if (s.driftT > 6) { s.driftT = 0; _v.copy(s.pos).normalize(); s.vel.addScaledVector(_v, 1.2); }
+    // drifting with nothing to push against and truly stalled in the void: the jets toward the nearest wall, or, with none left, the blade the other way for what its recoil gives
+    s.driftT += 0.3; if (s.driftT > 6) { s.driftT = 0; _v.copy(s.pos).normalize(); if (s.trim > 0) { s.ai.jet = true; (s.ai.jetDir || (s.ai.jetDir = V3())).copy(_v); } else if (s.blade && !s.fr.arms && !s.carry) { setAim(c, _v.negate()); c.throw = true; } }
   } else s.driftT = 0;
 }
 
+// nothing to shoot at from the back of a star for a while: round to its rim, a slot of its own, to see what there is
+const PEEK_AFTER = 5;
+const peeking = s => !s.ai.target && W.time - (s.ai.sawT ?? 0) > PEEK_AFTER;
+function rimOf(star, i) {
+  const a = i * 2.399963, x = Math.cos(a), y = Math.sin(a), ax = Math.abs(x), ay = Math.abs(y);
+  if (star.s) { const k = (star.s + (R + 0.05) * Math.sqrt(3)) / (ax + ay); return V3(star.c.x + x * k, star.c.y + y * k, star.c.z); }
+  const k = Math.min((star.h.x + R + 0.05) / (ax || 1e-6), (star.h.y + R + 0.05) / (ay || 1e-6)); return V3(star.c.x + x * k, star.c.y + y * k, star.c.z);
+}
+const holdStar = (s, star, fromZ, slot) => peeking(s) ? rimOf(star, slot + s.toon * 3) : coverPointForStar(star, fromZ, slot);
 export function coverPointForStar(star, fromZ, slotIdx) {
   // a point on the face of the star that faces away from the threat (threat is at fromZ side)
   const sign = fromZ < star.c.z ? 1 : -1;
@@ -236,11 +292,11 @@ function toonGoal(s) {
       if (!lead) break;
       // ring around the leader, in the leader's frame
       const ang = (s.idx / 8) * Math.PI * 2; const off = V3(Math.cos(ang) * 4.6, Math.sin(ang) * 4.6, 2.5 + (s.idx % 3) * 1.2);
-      off.applyQuaternion(lead.q); s.tucked = true; return { goal: lead.pos.clone().add(off), arrive: 3.5 };
+      off.applyQuaternion(lead.q); s.ai.cmd.tuck = true; return { goal: lead.pos.clone().add(off), arrive: 3.5 };
     }
     case 'lock': {
       // fly to the leader and grip on: the block gathers them when they are close (formation.js)
-      if (!lead) break; s.tucked = true; const ang = (s.idx / 8) * Math.PI * 2; return { goal: lead.pos.clone().add(V3(Math.cos(ang) * 2.4, Math.sin(ang) * 2.4, 0)), arrive: 3 };
+      if (!lead) break; s.ai.cmd.tuck = true; const ang = (s.idx / 8) * Math.PI * 2; return { goal: lead.pos.clone().add(V3(Math.cos(ang) * 2.4, Math.sin(ang) * 2.4, 0)), arrive: 3 };
     }
     case 'gate': {
       // four able soldiers take the corners (inside the gate's throat, helmets on the corner), the rest go through
@@ -248,7 +304,7 @@ function toonGoal(s) {
       for (const [id] of [...o.roles]) { const m = members.find(x => x.id === id); if (!m || m.full || m.fr.legs || m.pilot != null) o.roles.delete(id); }
       if (o.roles.size < 4) { const taken = new Set(o.roles.values()); for (const m of members) { if (o.roles.size >= 4) break; if (m.full || m.fr.legs || m.pilot != null || o.roles.has(m.id)) continue; for (let ci = 0; ci < 4; ci++) if (!taken.has(ci)) { o.roles.set(m.id, ci); taken.add(ci); break; } } }
       const ci = o.roles.get(s.id);
-      s.tucked = true;
+      s.ai.cmd.tuck = true;
       if (ci !== undefined) { const [cx, cy] = CORNERS[ci]; return { goal: V3(cx - Math.sign(cx) * R, cy - Math.sign(cy) * R, egz + sg * R), arrive: 1.0 }; }
       // through-runners: stage beside the gate on the far wall, then go through when the corners light up
       if (W.gates[a.side].armed) return { goal: V3(0, 0, egz + sg * (CORRIDOR - 1.5)), arrive: 1.0 };
@@ -256,14 +312,14 @@ function toonGoal(s) {
     }
   }
   if (a.mopUp) return mopUpGoal(s);
-  s.tucked = true;
+  s.ai.cmd.tuck = true;
   if (o.kind === 'spread' && o.stars && o.stars.length) return { goal: coverPointForStar(o.stars[(s.idx + s.toon) % o.stars.length], egz, s.idx * 2), arrive: 2.2 };
-  return { goal: coverPointForStar(o.star || W.cover[0], egz, s.idx), arrive: 2.2 };
+  return { goal: holdStar(s, o.star || W.cover[0], egz, s.idx), arrive: 2.2 };
 }
 
 // mop-up: few enemies left and nothing frozen for a while. Toons go hunting from star to star toward the nearest drifter
 function mopUpGoal(s) {
-  const m = s.army.mopUp; s.tucked = true;
+  const m = s.army.mopUp; s.ai.cmd.tuck = true;
   if (!m.star) return { goal: m.enemy.pos.clone(), arrive: 6 };
   return { goal: coverPointForStar(m.star, m.enemy.pos.z, (s.idx + s.toon * 3) % 8), arrive: 2.4 };
 }
@@ -331,10 +387,13 @@ function assaultStep(a, c) {
   if (c.assault) {
     const A = c.assault, lead = A.lead, b = blockOf(lead), crew = a.toons[A.toon].filter(m => A.crew.has(m) && isActive(m) && !m.fr.legs);
     if (!isActive(lead) || (A.flown && !b)) return endAssault(a, c);
-    if (A.flown) { if (lead.contact || b.vel.lengthSq() < 0.25) { dissolve(b); endAssault(a, c); } return; } // landed: it comes apart on arrival, however gently it arrived
+    if (A.flown) { // landed: it comes apart on arrival, however gently it arrived. (The push is a command, so it goes on the next tick; one that never went is called off)
+      if (b.flown ? lead.contact || b.vel.lengthSq() < 0.25 : W.time - A.flown > 1) { dissolve(b); endAssault(a, c); }
+      return;
+    }
     for (const m of crew) if (m !== lead && !m.block && m.pos.distanceToSquared(lead.pos) < 81) join(lead, m, true);
     const ready = b && b.members.length >= ASSAULT.least && (b.members.length >= crew.length - 1 || W.time - A.t > ASSAULT.gather);
-    if (ready && lead.grab && lead.contact && !lead.ai.coil && !lead.fr.legs) { clearLine(lead, assaultAim(a, c, A), _v); coil(lead, _v, A.speed, (dir, speed) => { launch(b, dir, speed); A.flown = true; for (const m of a.toons[A.toon]) m.ai.lockLead = null; }); }
+    if (ready && lead.grab && lead.contact && !lead.ai.coil && !lead.fr.legs) { clearLine(lead, assaultAim(a, c, A), _v); coil(lead, _v, A.speed, () => { A.flown = W.time; for (const m of a.toons[A.toon]) m.ai.lockLead = null; }); }
     else if (W.time - A.t > ASSAULT.gather * 2 || crew.length < ASSAULT.least + 1 || lead.fr.legs) endAssault(a, c); // nothing left to make a block of: call it off, and nobody stays linked to it
     return;
   }
@@ -344,10 +403,10 @@ function assaultStep(a, c) {
   const M = assaultMoment(a, c, eligible); if (!M) return;
   // the crew: anything from the fewest that are worth linking to all that can hear the call, the closest first. The rest carry on with the toon's star
   const { lead, crew: near } = assaultCrew(a.toons[M.toon]), n = ASSAULT.least + 1 + Math.floor(rand(near.length - ASSAULT.least)), crew = new Set(near.sort((x, y) => x.pos.distanceToSquared(lead.pos) - y.pos.distanceToSquared(lead.pos)).slice(0, n));
-  c.assault = { toon: M.toon, lead, crew, t: W.time, flown: false, at: M.at, star: M.star, speed: between(ASSAULT.speed), side: rand() < 0.5 ? -1 : 1 };
+  c.assault = { toon: M.toon, lead, crew, t: W.time, flown: 0, at: M.at, star: M.star, speed: between(ASSAULT.speed), side: rand() < 0.5 ? -1 : 1 };
   if (M.at !== 'gate' || W.time >= c.nextAssault) c.nextReact = W.time + between(ASSAULT.react);
-  lead.aim.copy(_v.copy(assaultAim(a, c, c.assault)).sub(lead.pos).normalize());
-  for (const m of crew) { m.ai.lockLead = m === lead ? null : lead; if (m !== lead) m.pushCd = 0; } lead.ai.lockHold = W.time + ASSAULT.gather * 2;
+  setAim(lead.ai.cmd, _v.copy(assaultAim(a, c, c.assault)).sub(lead.pos).normalize());
+  for (const m of crew) { m.ai.lockLead = m === lead ? null : lead; if (m !== lead) m.ai.waitT = 0; } lead.ai.lockHold = W.time + ASSAULT.gather * 2;
   log(`${a.name} is forming a block`, 'enemy');
 }
 
@@ -432,7 +491,7 @@ function aiArmyGoal(s) {
   if (s.ai.lockLead) return { goal: s.ai.lockLead.pos.clone(), arrive: 3 }; // gathering on the block's leader
   if ((s.ai.lockHold || 0) > W.time) return { goal: s.pos.clone(), arrive: 99 }; // and the leader stays put for them
   const st = s.ai.star, foeZ = enemyGateZ(s.army.side), f = Math.sign(foeZ);
-  if (st) { s.tucked = false; return { goal: coverPointForStar(st, foeZ, s.idx), arrive: 2.2 }; }
+  if (st) { s.ai.cmd.tuck = false; return { goal: holdStar(s, st, foeZ, s.idx), arrive: 2.2 }; }
   // no star assigned: drive straight toward the enemy gate wall in a line, which is what a conventional army does
   const k = s.idx; return { goal: V3((k % 4 - 1.5) * 3 + s.toon * 2, ((k >> 2) - 0.5) * 3 + (s.toon - 2) * 4, foeZ - f * (R + 0.5)), arrive: 3 };
 }
@@ -445,10 +504,11 @@ const _e = V3(), _a = V3();
 function bladeWork(s, t) {
   _e.copy(s.pos).addScaledVector(s.up, EYE); const d = t.pos.distanceTo(_e);
   // a bot draws when it is close, and goes back to the gun when the fight opens up again
-  if (!s.zombie && s.blade && carries(W, 'gun')) { if (d < R + BLADE.reach + 0.5) draw(s, 'blade'); else if (d > R + BLADE.reach + 2) draw(s, 'gun'); }
-  if (d < R + BLADE.reach - 0.2 && s.slashCd <= 0 && (s.blade || s.zombie)) { slash(s, _a.subVectors(t.pos, _e).normalize()); return true; }
-  if (s.blade && !s.zombie && d > 6 && d < 22 && rand() < (W.arena ? 0.05 : 0.006) && los(_e, t.pos)) {
-    _a.copy(t.pos).addScaledVector(t.vel, d / BLADE.speed).sub(_e).normalize(); throwBlade(s, _a); s.ai.cd = Math.max(s.ai.cd, 0.6); return true;
+  const c = s.ai.cmd;
+  if (!s.zombie && s.blade && carries(W, 'gun')) { if (d < R + BLADE.reach + 0.5 ? s.hand !== 'blade' : d > R + BLADE.reach + 2 && s.hand !== 'gun') c.swap = true; }
+  if (d < R + BLADE.reach - 0.2 && s.slashCd <= 0 && (s.blade || s.zombie) && !s.carry) { setAim(c, _a.subVectors(t.pos, _e).normalize()); c.slash = true; return true; }
+  if (s.blade && !s.zombie && !s.carry && d > 6 && d < 22 && rand() < (W.arena ? 0.05 : 0.006) && los(_e, t.pos)) {
+    setAim(c, _a.copy(t.pos).addScaledVector(t.vel, d / BLADE.speed).sub(_e).normalize()); c.throw = true; s.ai.cd = Math.max(s.ai.cd, 0.6); return true;
   }
   return false;
 }
@@ -464,7 +524,7 @@ export function arenaGoal(s) {
   return huntGoal(s);
 }
 function huntGoal(s) {
-  const t = s.ai.target; s.tucked = true;
+  const t = s.ai.target; s.ai.cmd.tuck = true;
   if (t && s.contact) {
     const d = t.pos.distanceTo(s.pos);
     // sometimes a bot with its blade charges a close target instead of trading shots
@@ -480,7 +540,7 @@ function huntGoal(s) {
   return { goal: s.ai.hunt, arrive: 2.4 };
 }
 function ctfGoal(s) {
-  const side = s.army.side, mine = W.flags[side], theirs = W.flags[1 - side]; s.tucked = true;
+  const side = s.army.side, mine = W.flags[side], theirs = W.flags[1 - side]; s.ai.cmd.tuck = true;
   if (theirs.carrier === s) return { goal: mine.home, arrive: 0.3 };
   const defender = s.idx % 3 === 2;
   if (mine.state === 'carried' && (defender || mine.carrier.pos.distanceTo(s.pos) < 30)) { const c = mine.carrier; return { goal: c.pos.clone().addScaledVector(c.vel, 0.6), arrive: 0.3 }; }
@@ -500,37 +560,43 @@ function fortPoint(st, i) {
   p.setComponent(axis, st.c.getComponent(axis) + sg * (st.h.getComponent(axis) + R + 0.05)); return p;
 }
 function survivorGoal(s) {
-  s.tucked = true;
+  s.ai.cmd.tuck = true;
   let mate = null, md = 35 * 35; for (const m of s.army.soldiers) if (m !== s && m.outT != null) { const d2 = m.pos.distanceToSquared(s.pos); if (d2 < md) { md = d2; mate = m; } }
-  if (mate) { const z = nearestFoe(mate, 10); if (!z) return { goal: mate.pos.clone(), arrive: 1.6 }; }
+  if (mate) {
+    if (md < REVIVE_REACH * REVIVE_REACH) { const o = bodyInReach(s); if (s.ai.cmd.grab || !o || o.full) s.ai.helpT = W.time + 0.5; } // holding on beside them is what thaws them
+    const z = nearestFoe(mate, 10); if (!z) return { goal: mate.pos.clone(), arrive: 1.6 };
+  }
   return { goal: fortPoint(W.stars[0], s.idx), arrive: 2.2 };
 }
 
 // out of a grip with a shove off the other body, toward where this one was going if it can
 function shoveOff(s, o) {
   const d = _kn.subVectors(s.pos, o.pos).normalize(); if (s.ai.goal) { _k.subVectors(s.ai.goal, s.pos); if (_k.lengthSq() > 1) d.copy(_k).normalize(); }
-  if (s.heldBy === o) releaseBody(o);
-  return pushOffBody(s, o, d, KICK_LEGS);
+  if (s.fr.legs) return false;
+  if (s.hold && s.contact) s.ai.letGo = true; // (with a surface underfoot a push goes off that: the hands have to open)
+  return sendPush(s, d, KICK_POWER, true);
 }
 /* hands on: a bot in reach of an enemy may clinch it, one fighting near a frozen body may take it for a shield, and one
    in somebody's grip fights its way out. Clinches are short and have a cooldown, so a fight cannot turn into a tumbling heap */
 function handToHand(s) {
   if (s.heldBy) { const by = s.heldBy; if (W.time - by.holdS.t > 1.2 && rand() < 0.4) shoveOff(s, by); return true; }
   if (s.fr.arms || s.carry || s.block) return false;
-  const t = s.ai.target;
+  const t = s.ai.target, helping = W.time < (s.ai.helpT || 0);
   if (s.hold) {
-    if (t) { s.aim.subVectors(t.pos, s.pos).normalize(); } if (!t || (s.hold.full && W.time - s.holdS.t > 8)) releaseBody(s);
+    if (helping) return false;
+    if (!t || s.hold.army.side === s.army.side && !s.hold.full || (s.hold.full && (W.time - s.holdS.t > 8 || t.pos.distanceTo(s.pos) >= 40))) s.ai.letGo = true;
     else if (!s.hold.full && !s.hold.orb && !s.fr.legs && W.time - s.holdS.t > HOLD.clinch - 0.25) shoveOff(s, s.hold); // the grip is about to give: leave on your own terms, not adrift
     return false;
   }
   if (W.time < (s.ai.clinchT || 0)) return false;
-  if (t && isActive(t) && !t.heldBy && !t.hold && t.pos.distanceTo(s.pos) < BODY_REACH && rand() < (W.arena ? 0.5 : 0.3)) { s.aim.subVectors(t.pos, s.pos).normalize(); grabBody(s, t); s.ai.clinchT = W.time + (W.arena ? 6 : 10); return false; }
-  if (t && t.pos.distanceTo(s.pos) < 40) for (const o of W.soldiers) if (o.full && !o.dormant && !o.heldBy && o !== s && o.pos.distanceTo(s.pos) < BODY_REACH) { s.aim.subVectors(t.pos, s.pos).normalize(); grabBody(s, o); s.ai.clinchT = W.time + 3; break; }
+  // (a grab closes on whoever is nearest, for anyone: this is a press only if that is who it wants)
+  if (t && isActive(t) && !t.heldBy && !t.hold && t.pos.distanceTo(s.pos) < BODY_REACH && rand() < (W.arena ? 0.5 : 0.3)) { if (bodyInReach(s) === t) s.ai.press = true; s.ai.clinchT = W.time + (W.arena ? 6 : 10); return false; }
+  if (t && t.pos.distanceTo(s.pos) < 40) { const o = bodyInReach(s); if (o && o.full && !o.heldBy) { s.ai.press = true; s.ai.clinchT = W.time + 3; } }
   return false;
 }
 // blades only: there is nothing to do but close, and the unarmed go for the nearest blade first, loose or on a frozen body
 function meleeGoal(s) {
-  s.tucked = true;
+  s.ai.cmd.tuck = true;
   if (!s.blade) { let best = null, bd = Infinity; for (const b of W.blades) { if (b.state === 'fly') continue; const d = b.pos.distanceToSquared(s.pos); if (d < bd) { bd = d; best = b; } } const o = armedBody(s, best ? Math.sqrt(bd) : Infinity); if (o) best = o; if (best) return { goal: best.pos.clone(), arrive: 0.5 }; }
   const t = nearestFoe(s); if (!t) return null; const d = t.pos.distanceTo(s.pos);
   return { goal: t.pos.clone().addScaledVector(t.vel, d / 9), arrive: 0.3 };
@@ -541,45 +607,77 @@ function lootGoal(s) {
   const o = armedBody(s, W.arena ? LOOT_SEEK : LOOT_SEEK_DRILL); return o && los(s.pos, o.pos) ? { goal: o.pos.clone(), arrive: 0.5 } : null;
 }
 
-export function soldierThink(s, dt) {
-  if (s.full) s.wantGrab = false;
-  if (s.ai.coil) coilStep(s, dt);
-  if (s.full || s.pilot != null || s.army.inert) return;
+/* hands: what a body does between thoughts, every tick */
+// a surface in hand within reach of the goal: stop on it. A crawl stopped is a hold, and takes no grab: a grab beside a teammate would close on them
+function settle(s) {
+  const c = s.ai.cmd, g = s.ai.goal;
+  if (s.ai.nudge) { s.ai.nudge = false; c.move[1] = 0; return; }
+  if (!g || !s.contact || s.grab || s.crawl || c.move[0] || c.move[1] || c.push || s.fr.legs || s.pushCd > 0 || s.absorb || s.swing || s.heldBy || s.block || s.hold || s.ai.coil) return;
+  const r = Math.max(s.ai.arrive || 2.4, 4); if (s.pos.distanceToSquared(g) >= r * r || s.vel.lengthSq() > PILOT_CRAWL * PILOT_CRAWL) return;
+  c.move[1] = 0.2; s.ai.nudge = true;
+}
+// a fold is braked with the hands out, unless that would close on someone. They come in just before it ends: the fold hands the surface over, and a button let go after that would let it go
+function foldHands(s) {
+  const c = s.ai.cmd, a = s.absorb;
+  if (!a) { s.ai.folding = false; return; }
+  if (!s.ai.folding) { s.ai.folding = true; s.ai.think = Math.min(s.ai.think, FLOW.react + rand(0.06)); s.ai.brake = !bodyInReach(s); } // a landing is worth a thought right away: the fold is over before the next one would come round
+  c.grab = s.ai.brake && a.t + 1.5 * STEP < a.T;
+}
+function brain(s, dt) {
+  const c = s.ai.cmd;
   s.ai.cd -= dt;
   // thinking is too slow for this: a bot flying at someone reaches out the moment they are in reach
   if (W.arena && !s.hold && !s.heldBy && !s.fr.arms && !s.carry && !s.zombie && W.time - (s.ai.rushT ?? -9) < RUSH.reach && W.time >= (s.ai.clinchT || 0)) {
-    const t = s.ai.target; if (t && isActive(t) && !t.heldBy && !t.hold && t.pos.distanceToSquared(s.pos) < BODY_REACH * BODY_REACH) { s.aim.subVectors(t.pos, s.pos).normalize(); grabBody(s, t); s.ai.clinchT = W.time + 6; }
+    const t = s.ai.target; if (t && isActive(t) && !t.heldBy && !t.hold && t.pos.distanceToSquared(s.pos) < BODY_REACH * BODY_REACH) { if (bodyInReach(s) === t) s.ai.press = true; s.ai.clinchT = W.time + 6; }
   }
-  botTrim(s, dt);
+  botLine(s);
   if (s.swing && !s.zombie) swingStep(s);
-  // a landing is worth a thought right away: the fold is over before the next one would come round
-  if (s.absorb) { if (!s.ai.folding) { s.ai.folding = true; s.ai.think = Math.min(s.ai.think, FLOW.react + rand(0.06)); } } else s.ai.folding = false;
+  foldHands(s);
   s.ai.think -= dt; if (s.ai.think > 0) return; s.ai.think = 0.28 + rand(0.14);
   if (s.zombie) {
     // no gun: find the nearest of the living and go for it, claws first
     const t = s.ai.target && isActive(s.ai.target) && W.time < (s.ai.retarget || 0) ? s.ai.target : nearestFoe(s); s.ai.target = t; s.ai.retarget = W.time + 2;
+    faceBody(s);
     if (t && !s.fr.arms) bladeWork(s, t);
-    const g = arenaGoal(s); s.ai.goal = g.goal; s.ai.arrive = g.arrive; seek(s, g.goal, g.arrive); faceBody(s);
+    const g = arenaGoal(s); s.ai.goal = g.goal; s.ai.arrive = g.arrive; seek(s, g.goal, g.arrive);
     return;
   }
   // weapon (a grapple is a struggle first: nobody gets a clean cut or shot in the first moment of one)
-  const grappling = s.hold ? s.holdS : s.heldBy ? s.heldBy.holdS : null;
-  if (!s.fr.arms && !(grappling && !(s.hold || s.heldBy).full && W.time - grappling.t < 1.5)) {
+  const grappling = s.hold ? s.holdS : s.heldBy ? s.heldBy.holdS : null, armed = !s.fr.arms && !(grappling && !(s.hold || s.heldBy).full && W.time - grappling.t < 1.5);
+  if (armed) {
     const cur = s.ai.target;
     const keep = cur === s.ai.threat ? 120 * roomK() : 65;
-    const t = cur && !cur.full && cur.pos.distanceToSquared(s.pos) < keep * keep && los(s.pos, cur.pos) ? cur : acquireTarget(s);
-    s.ai.target = t;
-    if (t) {
-      t.lastSeen = W.time;
-      const urgent = s.army.commander === 'ai' && Math.abs(t.pos.z - GATE_Z[s.army.side]) < 12; // someone on our gate: fire as fast as aiming allows
-      if (!bladeWork(s, t) && s.ai.cd <= 0 && s.hand === 'gun' && aiShoot(s, t))
-        s.ai.cd = (W.arena ? (TUNE.arenaCd[0] + rand(TUNE.arenaCd[1])) * (W.sv ? 0.55 : 1) : s.army.side === 0 ? TUNE.ourCd[0] + rand(TUNE.ourCd[1]) : s.army.reaction * W.diff.enemyReact * (1.8 + rand(1.4))) * (urgent ? 0.45 : 1);
-    }
+    s.ai.target = cur && !cur.full && cur.pos.distanceToSquared(s.pos) < keep * keep && los(s.pos, cur.pos) ? cur : acquireTarget(s);
   }
-  if (handToHand(s) || s.block) { s.wantGrab = false; faceBody(s); return; }
-  const spoil = lootGoal(s); if (spoil) { s.ai.goal = spoil.goal; s.ai.arrive = spoil.arrive; seek(s, spoil.goal, spoil.arrive); faceBody(s); return; }
+  if (s.ai.target) s.ai.sawT = W.time;
+  faceBody(s); // (first: a crawl below goes by where this looks)
+  const t = armed && s.ai.target;
+  if (t) {
+    t.lastSeen = W.time;
+    const urgent = s.army.commander === 'ai' && Math.abs(t.pos.z - GATE_Z[s.army.side]) < 12; // someone on our gate: fire as fast as aiming allows
+    if (!bladeWork(s, t) && s.ai.cd <= 0 && s.hand === 'gun' && !c.swap && s.staggerT <= W.time && aiAim(s, t, c))
+      s.ai.cd = (W.arena ? (TUNE.arenaCd[0] + rand(TUNE.arenaCd[1])) * (W.sv ? 0.55 : 1) : s.army.side === 0 ? TUNE.ourCd[0] + rand(TUNE.ourCd[1]) : s.army.reaction * W.diff.enemyReact * (1.8 + rand(1.4))) * (urgent ? 0.45 : 1);
+  }
+  if (handToHand(s) || s.block) { if (!s.grab) c.grab = false; return; }
+  const spoil = lootGoal(s); if (spoil) { s.ai.goal = spoil.goal; s.ai.arrive = spoil.arrive; seek(s, spoil.goal, spoil.arrive); return; }
   // movement
   const g = W.arms === 'blades' && W.arena !== 'ctf' ? meleeGoal(s) : W.arena ? arenaGoal(s) : s.army.commander === 'human' ? toonGoal(s) : aiArmyGoal(s);
-  if (g) { const via = W.arena ? null : viaGap(s.pos, g.goal, s.toon, s.army.commander === 'ai' ? s.army : null); if (via) { g.goal = via.clone(); g.arrive = 0; } s.ai.goal = g.goal; s.ai.arrive = g.arrive; seek(s, g.goal, g.arrive); } else { s.ai.goal = null; s.wantGrab = false; }
-  faceBody(s);
+  if (g) { const via = W.arena ? null : viaGap(s.pos, g.goal, s.toon, s.army.commander === 'ai' ? s.army : null); if (via) { g.goal = via.clone(); g.arrive = 0; } s.ai.goal = g.goal; s.ai.arrive = g.arrive; seek(s, g.goal, g.arrive); } else { s.ai.goal = null; if (!s.grab) c.grab = false; }
+}
+function think(s, dt) {
+  const c = s.ai.cmd;
+  brain(s, dt);
+  if (s.ai.coil) coilStep(s, dt);
+  botTrim(s, dt); settle(s);
+  // a grip stays closed for as long as the button is down; a bot that means to hold on keeps it down
+  if (s.ai.press || W.time < (s.ai.helpT || 0) || (s.hold && !s.ai.letGo)) c.grab = true; else if (s.ai.letGo) c.grab = false;
+  s.ai.press = s.ai.letGo = false;
+  c.autoCatch = !!s.ai.goal && !s.fr.legs; // it catches whatever it lands on when it is going somewhere, and pushes on from there
+}
+// a tick of a bot's mind. Its dice are its own, so whoever else is thinking, or whether anyone is, changes nothing for it, and nothing for the rules' dice
+export function soldierThink(s, dt) {
+  if (s.pilot != null || s.army.inert) return;
+  const c = s.ai.cmd;
+  if (s.full) { s.ai.coil = null; c.charge = 0; c.grab = false; c.line = 0; noMove(c); return; }
+  const dice = W.rng; W.rng = s.ai.rng; think(s, dt); W.rng = dice;
 }

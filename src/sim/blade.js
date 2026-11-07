@@ -3,7 +3,8 @@
 //
 // Both trade momentum: a cut shoves the body it lands on and shoves the cutter back just as hard; a thrown
 // blade carries 2 kg at 26 m/s away from you, so you drift back the other way.
-import { R, V3, BLADE } from './constants.js';
+import { R, V3, BLADE, WHIP } from './constants.js';
+import { setStrike } from './line.js';
 import { afterLosing, carries } from './weapons.js';
 import { W, emit, rand } from './ctx.js';
 import { rayEnv, raySphere, nearestSurface, applyImpulse, anchored } from './physics.js';
@@ -14,12 +15,13 @@ const MAX_STUCK = 30;
 const clawPart = () => { const r = rand(); return r < 0.45 ? 'legs' : r < 0.75 ? 'arms' : r < 0.93 ? 'torso' : 'head'; };
 
 // who a cut along `aim` would land on: the body nearest the line of the swing, within reach and inside the cone
-export function cutTarget(s, aim) {
-  eyeOf(s, _e); let best = null, bs = Infinity;
+// a whip goes further and wider, and through anyone already frozen in the way, to the one it was meant for
+export function cutTarget(s, aim, whip = false) {
+  eyeOf(s, _e); let best = null, bs = Infinity; const reach = whip ? WHIP.reach : BLADE.reach, cone = whip ? WHIP.cone : BLADE.cone;
   for (const o of W.soldiers) {
-    if (o === s || o.dormant || (o === s.hold && (o.full || o.orb || o.army.side === s.army.side)) || (s.zombie && o.army.side === s.army.side)) continue;
-    _d.subVectors(o.pos, _e); const len = _d.length(), gap = len - R; if (gap > BLADE.reach) continue;
-    const cos = len > 1e-6 ? _d.dot(aim) / len : 1; if (cos < BLADE.cone && gap > 0.2) continue;
+    if (o === s || o.dormant || (o === s.hold && (o.full || o.orb || o.army.side === s.army.side)) || (s.zombie && o.army.side === s.army.side) || (whip && o.full)) continue;
+    _d.subVectors(o.pos, _e); const len = _d.length(), gap = len - R; if (gap > reach) continue;
+    const cos = len > 1e-6 ? _d.dot(aim) / len : 1; if (cos < cone && gap > 0.2) continue;
     const score = gap * (2 - cos); if (score < bs) { bs = score; best = o; }
   }
   return best;
@@ -27,23 +29,29 @@ export function cutTarget(s, aim) {
 
 // returns null when the cut could not be made at all, else { hit, part, froze }
 export function slash(s, aim) {
-  if (s.full || s.fr.arms || s.slashCd > 0 || s.carry || (!s.zombie && !s.blade)) return null;
-  s.slashCd = s.zombie ? s.clawCd : BLADE.cd;
-  const o = cutTarget(s, aim);
-  emit('slash', { id: s.id, hit: o ? o.id : -1, claw: !!s.zombie, aim: [aim.x, aim.y, aim.z] });
+  const whip = !!s.whip && s.blade && !s.zombie && !s.carry;
+  if (!whip && (s.full || s.fr.arms || s.slashCd > 0 || s.carry || (!s.zombie && !s.blade))) return null;
+  s.slashCd = s.zombie ? s.clawCd : BLADE.cd; s.whip = null;
+  const o = cutTarget(s, aim, whip);
+  emit('slash', { id: s.id, hit: o ? o.id : -1, claw: !!s.zombie, whip, aim: [aim.x, aim.y, aim.z] });
   if (!o) return { hit: null };
   // the edge lands where the swing passes closest to the body's centre, pulled onto the body
   eyeOf(s, _e); const t = Math.max(0, _p.subVectors(o.pos, _e).dot(aim)); _p.copy(_e).addScaledVector(aim, t);
   _d.subVectors(_p, o.pos); if (_d.length() > R * 0.9) _d.setLength(R * 0.9); _p.copy(o.pos).add(_d);
   // claws rake rather than aim: mostly limbs, sometimes the chest
-  const part = s.zombie ? clawPart() : zoneOf(o, _p), froze = freezePart(o, part, s);
-  const ps = pilotStats(s); if (ps) { ps.cuts++; if (froze) ps.parts[part]++; }
-  // the arm drives the body it cuts; the cutter is driven back just as hard, unless it is holding the room
-  _J.copy(aim).multiplyScalar(BLADE.shove * s.mass); _r.subVectors(_p, o.pos);
+  if (whip) o.armor = 0; // nothing absorbs it: not a plate, a limb or a knee. Only the moment's grace after a thaw is out of its reach
+  const part = whip ? 'torso' : s.zombie ? clawPart() : zoneOf(o, _p), froze = freezePart(o, part, s);
+  const ps = pilotStats(s); if (ps) { ps.cuts++; if (froze) ps.parts[part]++; if (whip) ps.whipCuts++; }
+  // the arm drives the body it cuts; the cutter is driven back just as hard, unless it is holding the room. A whip hands over a share of the speed it arrived with
+  if (whip) _J.subVectors(s.vel, o.vel).multiplyScalar(WHIP.shove * s.mass); else _J.copy(aim).multiplyScalar(BLADE.shove * s.mass); _r.subVectors(_p, o.pos);
   applyImpulse(o, _J, _r); if (!anchored(s)) applyImpulse(s, _J.negate(), null);
-  emit('cut', { id: o.id, by: s.id, part, froze, claw: !!s.zombie, at: _p.toArray() });
+  emit('cut', { id: o.id, by: s.id, part, froze, claw: !!s.zombie, whip, at: _p.toArray() });
   return { hit: o, part, froze };
 }
+
+// a suit that was frozen on the way in still arrives, blade first
+const _s = V3();
+setStrike(s => { if (!s.blade || s.carry) return; _s.copy(s.vel).normalize(); const o = cutTarget(s, _s, true); if (o && o.army.side !== s.army.side) slash(s, _s); });
 
 export function throwBlade(s, aim) {
   if (s.full || s.fr.arms || !s.blade || s.zombie || s.carry) return null;
@@ -65,7 +73,7 @@ function pickUp(b) {
   for (const o of W.soldiers) {
     if (!canTake(o) || (o.id === b.owner && W.time - b.t < 0.5)) continue;
     if (o.pos.distanceToSquared(b.pos) > BLADE.pickup * BLADE.pickup) continue;
-    o.blade = true; if (!o.hand) o.hand = 'blade'; const ps = pilotStats(o); if (ps) ps.pickups++;
+    o.blade = true; if (!o.hand && !o.stowed) o.hand = 'blade'; const ps = pilotStats(o); if (ps) ps.pickups++;
     emit('pickup', { id: o.id, b: b.id, at: b.pos.toArray() }); return true;
   }
   return false;
@@ -81,7 +89,7 @@ export function armedBody(s, range, w = W) {
 function lootBodies() {
   for (const o of W.soldiers) {
     const d = armedBody(o, BLADE.pickup); if (!d) continue;
-    d.blade = false; afterLosing(d); o.blade = true; if (!o.hand) o.hand = 'blade'; const ps = pilotStats(o); if (ps) ps.pickups++;
+    d.blade = false; afterLosing(d); o.blade = true; if (!o.hand && !o.stowed) o.hand = 'blade'; const ps = pilotStats(o); if (ps) ps.pickups++;
     emit('pickup', { id: o.id, from: d.id, at: d.pos.toArray() });
   }
 }

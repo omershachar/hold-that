@@ -6,15 +6,16 @@
 //   setCommand(w, pilotId, cmd);  // any time; edge actions are kept until the next step consumes them
 //   step(w);                      // advances STEP seconds; w.events holds what happened
 import * as THREE from 'three';
-import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, MASS, MAPS, DEFAULT_MAP, KICK_BUFFER, LEGS_THAW, SPIN, HOLD, H, V3, mulberry, quatFromUpFwd } from './constants.js';
+import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, MASS, MAPS, DEFAULT_MAP, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, SPIN, HOLD, H, V3, mulberry, quatFromUpFwd } from './constants.js';
 import { battleDef, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, sphereLayout, deepLayout, MINOR_STAR, WAIST_GAPS } from './battles.js';
-import { LOADOUTS, DEFAULT_ARMS, WEAPONS, issueLoadout, draw, nextWeapon, carries } from './weapons.js';
+import { LOADOUTS, DEFAULT_ARMS, WEAPONS, issueLoadout, draw, stow, nextWeapon, carries } from './weapons.js';
 import { launch, leaveBlock } from './formation.js';
 import { W, bind, rand, emit, log } from './ctx.js';
-import { physicsStep, nearestSurface, push, letGo, pushOffBody, kickThrough, surfaceInReach, bodyInReach, nearestStar, grabBody, releaseBody, pushShare, overGate } from './physics.js';
+import { physicsStep, nearestSurface, isKick, push, letGo, pushOffBody, kickThrough, surfaceInReach, bodyInReach, nearestStar, grabBody, releaseBody, pushShare, overGate, crawlAxes, FACE_ON } from './physics.js';
 import { isActive, freezePart, thawLegs, castShot, eyeOf } from './combat.js';
-import { faceBody, soldierThink, commanderStep, initOrders, giveOrder, updateMopUp, coverPointForStar, ORDER_NAMES } from './ai.js';
+import { faceBody, soldierThink, commanderStep, initOrders, giveOrder, updateMopUp, coverPointForStar, botCommand, handBack, ORDER_NAMES } from './ai.js';
 import { slash, throwBlade, bladesStep } from './blade.js';
+import { fireLine, releaseLine, linesStep } from './line.js';
 import { setupArena, arenaStep, arenaCheckWin, wakeForPilot, throwFlag } from './modes.js';
 
 const _v = V3(), _v2 = V3(), _v3 = V3(), _f = V3(), _r = V3(), _u = V3(), _n = V3(), _q = new THREE.Quaternion();
@@ -35,25 +36,28 @@ export const emptyCommand = () => ({
   slash: false,         // edge: cut with the ice blade where you look, drawing it if it is on your back (the Drift: claw)
   throw: false,         // edge: throw the blade where you look (carrying a flag: throw the flag)
   swap: false,          // edge: put the next weapon you carry in your hand
+  stow: false,          // edge: put the weapon away, both hands free; again, take it back out
+  line: 0,              // the line off a shoulder, while held: -1 left, 1 right, 0 none
 });
-const EDGES = ['push', 'freezeLegs', 'takeover', 'order', 'slash', 'throw', 'swap'];
+const EDGES = ['push', 'freezeLegs', 'takeover', 'order', 'slash', 'throw', 'swap', 'stow'];
 
 // Commands may come from a network peer or an agent: never trust their shape. Every field is coerced to
 // a finite value in range, and a malformed command degrades to "do nothing" rather than throwing
+const UNIT = 1e-9; // already a unit: left as it came, so a command replays to the last bit
 const num = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 function unitVec(a, d) {
   if (!Array.isArray(a) || a.length !== 3) return d.slice();
   const x = num(a[0]), y = num(a[1]), z = num(a[2]), l = Math.hypot(x, y, z);
-  return l > 1e-6 ? [x / l, y / l, z / l] : d.slice();
+  return l > 1e-6 ? (Math.abs(l - 1) < UNIT ? [x, y, z] : [x / l, y / l, z / l]) : d.slice();
 }
 export function sanitizeCommand(raw) {
   const c = emptyCommand(); if (!raw || typeof raw !== 'object') return c;
-  if (Array.isArray(raw.q) && raw.q.length === 4) { const q = raw.q.map(v => num(v)), l = Math.hypot(...q); if (l > 1e-6) c.q = q.map(v => v / l); }
+  if (Array.isArray(raw.q) && raw.q.length === 4) { const q = raw.q.map(v => num(v)), l = Math.hypot(...q); if (l > 1e-6) c.q = Math.abs(l - 1) < UNIT ? q : q.map(v => v / l); }
   c.aim = unitVec(raw.aim, c.aim);
   if (Array.isArray(raw.move)) { const x = Math.max(-1, Math.min(1, num(raw.move[0]))), y = Math.max(-1, Math.min(1, num(raw.move[1]))); c.move = [x, y]; }
   c.grab = !!raw.grab; c.fire = !!raw.fire; c.tuck = !!raw.tuck; c.autoCatch = raw.autoCatch !== false; c.trim = raw.trim !== false; c.charge = Math.max(0, Math.min(1, num(raw.charge)));
   if (raw.push && typeof raw.push === 'object') c.push = { dir: unitVec(raw.push.dir, c.aim), power: Math.max(0, Math.min(1, num(raw.push.power))), kick: !!raw.push.kick };
-  c.freezeLegs = !!raw.freezeLegs; c.takeover = !!raw.takeover; c.slash = !!raw.slash; c.throw = !!raw.throw; c.swap = !!raw.swap;
+  c.freezeLegs = !!raw.freezeLegs; c.takeover = !!raw.takeover; c.slash = !!raw.slash; c.throw = !!raw.throw; c.swap = !!raw.swap; c.stow = !!raw.stow; c.line = raw.line === 1 ? 1 : raw.line === -1 ? -1 : 0;
   const o = raw.order;
   if (o && typeof o === 'object' && typeof o.kind === 'string' && Object.hasOwn(ORDER_NAMES, o.kind) && (o.which === 'all' || (Number.isInteger(o.which) && o.which >= 0 && o.which < 5)))
     c.order = { which: o.which, kind: o.kind, star: Number.isInteger(o.star) ? o.star : -1 };
@@ -68,9 +72,11 @@ export function makeSoldier(w, army, toon, idx) {
     blade: true, slashCd: 0, clawCd: 1, zombie: false, brute: false, armor: 0, dormant: false, carry: null,
     shieldT: -99, respawnAt: null, shatterAt: null, reviveT: 0,
     fr: { head: false, torso: false, arms: false, legs: false }, full: false, disabled: false, outT: null, hitT: -99,
-    trim: TRIM.budget, trimming: false, orb: false, hand: null, I: SPIN.normal, tq: new THREE.Quaternion(), absorb: null, swing: null, block: null, holdS: null, staggerT: -99, kickBuf: null, unlinkT: -99, gripT: -99, swingT: -99, tucked: false, grab: false, wantGrab: false, autoCatch: false, crawl: null, contact: null, contactT: 0, pushCd: 0, driftT: 0, fireCd: 0,
+    stowed: false, handWas: null, line: null, whip: null, lines: LINE.budget, trim: TRIM.budget, trimming: false, orb: false, hand: null, I: SPIN.normal, tq: new THREE.Quaternion(), absorb: null, swing: null, block: null, holdS: null, staggerT: -99, kickBuf: null, unlinkT: -99, gripT: -99, swingT: -99, tucked: false, grab: false, wantGrab: false, autoCatch: false, crawl: null, contact: null, contactT: 0, pushCd: 0, driftT: 0, fireCd: 0,
+    wasGrab: false, wasLine: 0, crawlHeld: null, // what the last command held: an edge is a change from it
     lastSeen: -99, kills: 0, shots: 0, pushes: 0,
-    ai: { think: 0, cd: 1, target: null, goal: null, arrive: 2.4, role: 'hold', star: null, threat: null, threatT: -99 },
+    // a bot's brain writes cmd, the same command a pilot sends, and has its own dice, so a person in the next seat changes nobody's luck
+    ai: { think: 0, cd: 1, target: null, goal: null, arrive: 2.4, role: 'hold', star: null, threat: null, threatT: -99, cmd: botCommand(), rng: mulberry(Math.imul((w.seed >>> 0) + w.soldiers.length + 1, 0x9E3779B1)) },
   };
 }
 export function makeArmy(w, def, id, side, commander) {
@@ -88,7 +94,7 @@ export function placeAtGateWall(s, z, i, spreadScale = 1) {
   s.pos.set((col - 3.5) * 2.8 * spreadScale, ys[row] * spreadScale, z - Math.sign(z) * (R + 0.05));
   s.vel.set(0, 0, 0); s.grab = true;
 }
-export const newStats = () => ({ trimmed: 0, kicks: 0, swings: 0, draws: 0, pickups: 0, shots: 0, hits: 0, parts: { head: 0, torso: 0, arms: 0, legs: 0 }, kills: 0, absorbed: 0, orders: 0, pushes: 0, selfFreeze: false, friendly: 0, takeovers: 0, maxPush: 0,
+export const newStats = () => ({ slams: 0, lines: 0, whips: 0, whipCuts: 0, trimmed: 0, kicks: 0, swings: 0, draws: 0, pickups: 0, shots: 0, hits: 0, parts: { head: 0, torso: 0, arms: 0, legs: 0 }, kills: 0, absorbed: 0, orders: 0, pushes: 0, selfFreeze: false, friendly: 0, takeovers: 0, maxPush: 0,
   cuts: 0, throws: 0, bladeHits: 0, carried: 0, captures: 0, returns: 0, revives: 0, drifters: 0 });
 
 // the army a side's humans command (the first human-commanded army on that side)
@@ -137,7 +143,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
     a.toons.forEach((toon, t) => toon.forEach(s => { s.ai.role = a.preset === 'setup' ? (t === 0 ? 'guard' : t < 4 ? 'hold' : 'advance') : (t === 0 && n > 0 && !training ? 'guard' : 'advance'); }));
     if (a.preset === 'gate') {
       a.soldiers.forEach((s, i) => placeAtGateWall(s, GATE_Z[1], i, 1 + ai * 0.4)); if (ai > 0) a.soldiers.forEach(s => { s.pos.y += 12; });
-      a.soldiers.forEach(s => { s.pushCd = 2 + s.toon * 6 + rand(2); }); // toons come off the wall in waves
+      a.soldiers.forEach(s => { s.ai.waitT = 2 + s.toon * 6 + rand(2); }); // toons come off the wall in waves
     } else if (a.preset === 'dummy') {
       // the targets are orbs flying about the room: dark with red seams, lit by a hit, dark again soon after. You can shoot them, kick off them, or hold one as a shield
       const spots = [[-9, 6, 40], [10, -3, 34], [-3, -13, 28], [14, 12, 20], [-16, 2, 12]], k = H / 60;
@@ -172,7 +178,7 @@ export function addPilot(w, side, { atGate = false } = {}) {
   if (!s && army.horde) s = wakeForPilot(army); // the Drift: a body out of the pool, through a vent
   if (!s && w.arena) s = army.soldiers.find(m => m.pilot == null && !m.dormant); // arena: a frozen bot is fine, it thaws at the gate
   if (!s) return null;
-  const p = { id: w.pilots.length, side, soldier: null, army, cmd: emptyCommand(), consumed: true, stats: newStats(), connected: true, wasGrab: false, crawlHeld: null };
+  const p = { id: w.pilots.length, side, soldier: null, army, cmd: emptyCommand(), consumed: true, stats: newStats(), connected: true };
   w.pilots.push(p); attach(p, s);
   if (atGate && k === 0) s.pos.set(0, w.round ? -7.2 : -5.6, GATE_Z[side] - Math.sign(GATE_Z[side]) * (R + 0.05)); // the first pilot starts just under its own gate
   if (w.time > 0) emit('seat', { pilot: p.id, connected: true, soldier: s.id });
@@ -183,6 +189,7 @@ function newGate() { return { corners: [false, false, false, false], dwell: [0, 
 function attach(p, s) {
   if (p.soldier && p.soldier !== s && p.soldier.pilot === p.id) { p.soldier.pilot = null; p.soldier.charge = 0; }
   p.soldier = s; s.pilot = p.id; s.ai.goal = null; s.ai.coil = null; s.charge = 0; s.crawl = null; p.army.lead = s;
+  s.wasGrab = !!p.cmd.grab; s.wasLine = p.cmd.line; // a button already down as you take the seat is not a press
 }
 
 // Queue input for a pilot. Edge actions in an earlier command that no step has consumed yet are kept,
@@ -190,7 +197,7 @@ function attach(p, s) {
 export function setCommand(w, pilotId, cmd) {
   const p = w.pilots[pilotId]; if (!p) return;
   const c = sanitizeCommand(cmd);
-  if (!p.consumed) { for (const k of EDGES) if (!c[k] && p.cmd[k]) c[k] = p.cmd[k]; c.fire = c.fire || p.cmd.fire; }
+  if (!p.consumed) { for (const k of EDGES) if (!c[k] && p.cmd[k]) c[k] = p.cmd[k]; c.fire = c.fire || p.cmd.fire; c.line = c.line || p.cmd.line; }
   p.cmd = c; p.consumed = false;
 }
 
@@ -198,44 +205,41 @@ export function setCommand(w, pilotId, cmd) {
 export function setPilotConnected(w, pilotId, on) {
   bind(w); const p = w.pilots[pilotId]; if (!p || p.connected === !!on) return;
   p.connected = !!on;
-  if (!on) { if (p.soldier.pilot === p.id) p.soldier.pilot = null; p.soldier.charge = 0; p.cmd = emptyCommand(); p.consumed = true; p.soldier.ai.think = 0; }
+  if (!on) { if (p.soldier.pilot === p.id) p.soldier.pilot = null; p.soldier.charge = 0; handBack(p.soldier, p.cmd); p.cmd = emptyCommand(); p.consumed = true; p.soldier.ai.think = 0; }
   else { const s = p.soldier.pilot == null ? p.soldier : takeoverCandidates(w, pilotId)[0] || p.soldier; attach(p, s); if (s.zombie && (s.dormant || s.shatterAt != null)) { s.shatterAt = null; s.respawnAt = w.time + 1; } } // nothing else wakes a Drifter that has a pilot: shattered or about to, it comes back the way a pilot's does
   emit('seat', { pilot: p.id, connected: p.connected, soldier: p.soldier.id });
 }
 
-// the hand-over-hand direction for a move intent on a surface with normal n. W goes where you look,
-// projected onto the surface; looking (nearly) straight into or away from it, W goes toward the top of the
-// screen instead (the view's up, pitch included), which is where a person expects "forward" to be
-const FACE_ON = 0.3;
 // a crawl carried over an edge: how alike the keys (cos) and the look (cos, about 45 deg) must stay, and how little of the old direction is too little to go on
 const CRAWL_CARRY = { keys: 0.9, look: 0.7, least: 0.3 };
 export function crawlDirection(qArr, aimArr, move, n, out) {
   const [mx, my] = move; const len = Math.min(1, Math.hypot(mx, my)); if (len < 0.05) return null;
-  _q.fromArray(qArr); _r.set(1, 0, 0).applyQuaternion(_q); _f.fromArray(aimArr); _u.copy(_f).negate().cross(_r).normalize(); // view up = back x right
-  _v.copy(_f).addScaledVector(n, -_f.dot(n));
-  if (_v.length() < FACE_ON) { _v.copy(_u).addScaledVector(n, -_u.dot(n)); if (_v.length() < FACE_ON) _v.copy(_r).cross(n); }
-  _v.normalize();
-  _v3.crossVectors(_v, n); if (_v3.dot(_r) < 0) _v3.negate(); // surface "right", agreeing with the body's right
+  crawlAxes(qArr, aimArr, n, _v, _v3);
   return out.copy(_v).multiplyScalar(my).addScaledVector(_v3, mx).normalize().multiplyScalar(len);
 }
 // hands going over an edge: the surface turns under you until it faces your look, and then "where you look" is suddenly behind you. With the same
 // input and much the same look, they carry on the way they were going, round the edge. Turn away or change keys and the look has its say again
-function crawlCarry(p, s, c, dir) {
-  const n = s.contact.n, was = s.crawl, h = p.crawlHeld, ml = Math.hypot(c.move[0], c.move[1]);
+function crawlCarry(s, c, dir) {
+  const n = s.contact.n, was = s.crawl, h = s.crawlHeld, ml = Math.hypot(c.move[0], c.move[1]);
   if (was && h && h.m[0] * c.move[0] + h.m[1] * c.move[1] > CRAWL_CARRY.keys * h.ml * ml && h.a[0] * c.aim[0] + h.a[1] * c.aim[1] + h.a[2] * c.aim[2] > CRAWL_CARRY.look) {
     _f.fromArray(c.aim); const faceOn = _f.addScaledVector(n, -_f.dot(n)).length() < FACE_ON;
     if (faceOn || dir.dot(was) < 0) { _v.copy(was).addScaledVector(n, -was.dot(n)); if (_v.length() > CRAWL_CARRY.least * was.length()) { const len = dir.length(); dir.copy(_v).setLength(len); return; } } // (into a concave corner nothing is left of the old way: the look decides)
   }
-  p.crawlHeld = { a: c.aim, m: c.move, ml };
+  const k = h || (s.crawlHeld = { a: [0, 0, 0], m: [0, 0], ml: 0 }); k.a[0] = c.aim[0]; k.a[1] = c.aim[1]; k.a[2] = c.aim[2]; k.m[0] = c.move[0]; k.m[1] = c.move[1]; k.ml = ml; // (a bot's command is one object, written over: these are copies)
 }
 
-function applyPilot(p, dt) {
+// what only a person at a seat does: speak for an army, and change bodies
+function applyPilot(p) {
   if (!p.connected) return;
-  const s = p.soldier, c = p.cmd; p.consumed = true;
+  const c = p.cmd; p.consumed = true;
   if (W.arena) { c.order = null; c.takeover = false; } // no toons to order, and you respawn instead of jumping bodies
   if (c.order) { const o = c.order; giveOrder(p.army, o.which, o.kind, o.star >= 0 ? W.stars[o.star] : null, p); p.stats.orders++; emit('order', { pilot: p.id, side: p.side, which: o.which, kind: o.kind }); c.order = null; }
   if (c.takeover) { c.takeover = false; tryTakeover(p); }
-  if (s.full) { s.charge = 0; s.trimming = false; s.crawl = null; s.wantGrab = false; c.push = null; c.freezeLegs = false; c.fire = false; c.slash = c.throw = false; return; }
+}
+const deny = (p, why) => { if (p) emit('deny', { pilot: p.id, why }); };
+// a command, applied to a soldier: the one way into the world, whoever is behind it. p is the pilot if there is one, for its stats and its messages; nothing else here may care
+function applyCommand(s, c, dt, p) {
+  if (s.full) { s.kickBuf = null; s.charge = 0; s.trimming = false; s.crawl = null; s.wantGrab = false; c.push = null; s.wasLine = 0; c.freezeLegs = false; c.fire = false; c.slash = c.throw = false; return; }
   // orientation: the soldier's model faces the way the pilot's body does
   s.q.fromArray(c.q).multiply(Y_FLIP);
   s.up.set(0, 1, 0).applyQuaternion(s.q); s.fwd.set(0, 0, 1).applyQuaternion(s.q); s.aim.fromArray(c.aim);
@@ -243,53 +247,59 @@ function applyPilot(p, dt) {
   s.wantGrab = !!c.grab; s.autoCatch = !!c.autoCatch;
   // holding grab keeps hold of the surface; letting go releases it (a stop after crawling also holds, without grab)
   // (a push lets go: for a moment after one, holding the button does not grab the surface you just left)
-  if (c.grab && s.contact && !s.fr.arms && s.pushCd <= 0 && !s.absorb && !s.swing && !s.heldBy && !s.block) { if (s.vel.lengthSq() < 9 || s.grab) s.grab = true; } else if (!c.grab && p.wasGrab) s.grab = false;
+  if (c.grab && s.contact && !s.fr.arms && s.pushCd <= 0 && !s.absorb && !s.swing && !s.heldBy && !s.block) { if (s.vel.lengthSq() <= SWING.min * SWING.min || s.grab) s.grab = true; } else if (!c.grab && s.wasGrab) s.grab = false;
   // hands on a body: a frozen one or an enemy within reach is yours to hold for as long as the button is down. A teammate only on a fresh press, so a flight past one doesn't catch them
-  if (c.grab && !s.hold && !s.fr.arms && !s.carry && !s.block && !s.heldBy && W.time >= s.gripT) { const o = bodyInReach(s); if (o && (o.full || o.orb || o.army.side !== s.army.side || !p.wasGrab) && (!s.contact || !p.wasGrab) && grabBody(s, o)) p.stats.carried++; }
+  if (c.grab && !s.hold && !s.fr.arms && !s.carry && !s.block && !s.heldBy && W.time >= s.gripT) { if (!s.contact || !s.wasGrab) { const o = bodyInReach(s); if (o && (o.full || o.orb || o.army.side !== s.army.side || !s.wasGrab) && grabBody(s, o) && p) p.stats.carried++; } }
   else if (!c.grab && s.hold) releaseBody(s);
-  if (s.block && s.block.lead !== s && c.grab && !p.wasGrab) leaveBlock(s); // a member lets go on a fresh press
-  p.wasGrab = !!c.grab;
-  if (c.freezeLegs) { c.freezeLegs = false; if (!s.fr.legs) { freezePart(s, 'legs', s); p.stats.selfFreeze = true; log('You froze your own legs. A shield now, and a steady gun.', 'ours', p.side, p.id); } }
+  if (s.block && s.block.lead !== s && c.grab && !s.wasGrab) leaveBlock(s); // a member lets go on a fresh press
+  s.wasGrab = !!c.grab;
+  // the line follows the key: a press of either fires it, a change of shoulder swaps it, letting go flies off along the tangent
+  if (c.line !== s.wasLine) { if (c.line) { if (s.line && s.lines > 0) releaseLine(s); if (!s.line && !fireLine(s, c.line)) deny(p, s.lines <= 0 ? 'No lines left: touch something' : 'Nothing there for a line'); } else if (s.line) releaseLine(s, true); s.wasLine = c.line; }
+  if (s.line && !c.line) releaseLine(s); // no key, no line: however the seat came to have one
+  if (c.freezeLegs) { c.freezeLegs = false; if (!s.fr.legs) { freezePart(s, 'legs', s); if (p) { p.stats.selfFreeze = true; log('You froze your own legs. A shield now, and a steady gun.', 'ours', p.side, p.id); } } }
   if (c.push) {
     const pw = c.push; c.push = null; s.charge = 0;
-    if (s.fr.legs) { if (!letGo(s, _v.fromArray(pw.dir))) emit('deny', { pilot: p.id, why: 'Legs frozen: Push only lets go of a star' }); }
-    else if (!firePush(p, s, pw)) { if (pw.kick) s.kickBuf = { dir: pw.dir, power: pw.power, kick: true, until: W.time + KICK_BUFFER }; else emit('deny', { pilot: p.id, why: 'Nothing to push off' }); }
+    if (s.fr.legs) { if (!letGo(s, _v.fromArray(pw.dir))) deny(p, 'Legs frozen: Push only lets go of a star'); }
+    else if (!firePush(p, s, pw)) { if (pw.kick) s.kickBuf = { dir: pw.dir, power: pw.power, kick: true, until: W.time + KICK_BUFFER }; else deny(p, 'Nothing to push off'); }
   }
   // a kick pressed just before there was anything to kick lands when there is
-  if (s.kickBuf) { const kb = s.kickBuf; if (firePush(p, s, kb)) s.kickBuf = null; else if (W.time > kb.until) { s.kickBuf = null; emit('deny', { pilot: p.id, why: 'Nothing in reach to kick' }); } }
+  if (s.kickBuf) { const kb = s.kickBuf; if (firePush(p, s, kb)) s.kickBuf = null; else if (W.time > kb.until) { s.kickBuf = null; deny(p, 'Nothing in reach to kick'); } }
   // crawling hand over hand along the surface being touched; touching anything refills the trim jets
   s.trimming = false;
   const gripped = s.block || s.heldBy, climbing = s.hold && s.holdS && !s.hold.full && !s.hold.orb;
   if (s.holdS) s.holdS.climb.set(0, 0, 0);
   if (climbing) climbRound(s, c);
-  else if (!s.contact) { s.crawl = null; if (c.trim && !gripped) trimFlight(p, s, c, dt); } else s.trim = TRIM.budget;
+  else if (!s.contact) { s.crawl = null; if (c.trim && !gripped && !s.whip) trimFlight(p, s, c, dt); } else { s.trim = TRIM.budget; s.lines = LINE.budget; }
   // (for a moment after a push the feet are still near the surface: a held W must not turn that push into a crawl)
   if (s.contact && s.pushCd <= 0 && !s.swing && !gripped && !climbing) {
     const dir = crawlDirection(c.q, c.aim, c.move, s.contact.n, _v2);
     if (!dir) { if (s.crawl) { s.crawl = null; s.vel.set(0, 0, 0); if (!s.absorb) s.grab = true; } }
     else {
-      const sp = s.fr.arms ? PILOT_CRAWL * 0.5 : s.fr.legs ? PILOT_CRAWL * 0.8 : PILOT_CRAWL;
+      const sp = s.fr.arms ? PILOT_CRAWL * 0.5 : (s.fr.legs ? PILOT_CRAWL * 0.8 : PILOT_CRAWL) * (s.stowed ? SWING.crawlFree : 1);
       // hands can't catch a body going faster than they crawl: it lands first, and they take over once the fold's slide is down to their speed. The fold's moment to kick through runs on under them
-      if (s.crawl || s.vel.lengthSq() <= sp * sp) { crawlCarry(p, s, c, dir); s.crawl = (s.crawl || V3()).copy(dir).multiplyScalar(sp); s.grab = false; }
+      if (s.crawl || s.vel.lengthSq() <= sp * sp) { crawlCarry(s, c, dir); s.crawl = (s.crawl || V3()).copy(dir).multiplyScalar(sp); s.grab = false; }
     }
   }
   // the trigger works whatever is in hand (the Drift has no gun: its trigger is its claws)
   if (s.fireCd > 0) s.fireCd -= dt;
-  if (c.swap) { c.swap = false; const nx = nextWeapon(s); if (nx && draw(s, nx) && nx !== 'gun') p.stats.draws++; }
+  if (c.stow) { c.stow = false; if (!s.fr.arms) stow(s); }
+  if (s.stowed && c.fire && !s.fr.arms) { c.fire = false; if (stow(s)) s.fireCd = Math.max(s.fireCd, 0.25); } // the trigger finger takes it back out, and that is all it does this time
+  if (c.swap) { c.swap = false; const nx = nextWeapon(s); if (nx && draw(s, nx) && nx !== 'gun' && p) p.stats.draws++; }
   if (s.zombie || s.hand === 'blade') { if (c.fire) c.slash = true; }
   else if (c.fire && !s.fr.arms && s.hand) WEAPONS[s.hand].trigger(s, _v2.fromArray(c.aim));
   c.fire = false; // a held trigger is re-sent with every command; a click is one shot
-  if (c.slash && !s.zombie && s.blade && s.hand !== 'blade' && !s.fr.arms && !s.carry && draw(s, 'blade')) p.stats.draws++; // a cut draws the blade off your back: the gun is away until you swap
+  if (c.slash && !s.zombie && s.blade && s.hand !== 'blade' && !s.fr.arms && !s.carry && draw(s, 'blade') && p) p.stats.draws++; // a cut draws the blade off your back: the gun is away until you swap
   // the ice blade: cut, or throw it (carrying a flag, the throw sends the flag)
-  if (c.slash) { c.slash = false; if (!slash(s, s.aim) && !s.zombie && s.slashCd <= 0 && (s.carry || s.fr.arms || carries(W, 'blade'))) emit('deny', { pilot: p.id, why: s.carry ? 'Both hands on the flag' : s.fr.arms ? 'Arms frozen' : 'No blade: you threw it' }); }
+  if (c.slash) { c.slash = false; if (!slash(s, s.aim) && !s.zombie && s.slashCd <= 0 && (s.carry || s.fr.arms || carries(W, 'blade'))) deny(p, s.carry ? 'Both hands on the flag' : s.fr.arms ? 'Arms frozen' : 'No blade: you threw it'); }
   if (c.throw) { c.throw = false;
     if (s.carry) throwFlag(s, s.aim);
-    else if (!throwBlade(s, s.aim) && (s.zombie || s.fr.arms || carries(W, 'blade'))) emit('deny', { pilot: p.id, why: s.zombie ? 'The Drift does not throw' : s.fr.arms ? 'Arms frozen' : 'No blade left to throw' }); }
+    else if (!throwBlade(s, s.aim) && (s.zombie || s.fr.arms || carries(W, 'blade'))) deny(p, s.zombie ? 'The Drift does not throw' : s.fr.arms ? 'Arms frozen' : 'No blade left to throw'); }
 }
 
 // a push by whatever is there to push on. Returns false if nothing is: nothing happens, and the caller decides whether to say so
 function firePush(p, s, pw) {
-  const speed = PUSH_MIN + (PUSH_MAX - PUSH_MIN) * pw.power; let ok = false; _v.fromArray(pw.dir);
+  if (s.pushCd > 0) return !pw.kick; // legs that have just straightened have nothing to push with yet: a kick may wait for them, anything else is lost
+  const speed = PUSH_MIN + (PUSH_MAX - PUSH_MIN) * (pw.kick || isKick(s) ? Math.min(pw.power, KICK_POWER) : pw.power); let ok = false; _v.fromArray(pw.dir); // a kick has no time to coil, whatever the command calls itself: no command can make it more
   if (s.block) {
     if (s.block.lead === s && s.contact) { launch(s.block, _v, speed); ok = true; } else return true; // in a block the leader's legs are the block's; nobody else's count
   } else if (s.heldBy) { const by = s.heldBy; releaseBody(by); ok = pushOffBody(s, by, _v, speed); } // break a hold by shoving off whoever has you
@@ -298,7 +308,7 @@ function firePush(p, s, pw) {
   else if (s.hold && !s.contact) ok = pushOffBody(s, s.hold, _v, speed); // throw what you hold: you go the other way
   else if (s.contact) ok = pw.kick && s.vel.lengthSq() > 1 ? kickThrough(s, _v, speed, s.contact.n) : push(s, _v, speed);
   else { const other = bodyInReach(s); if (other) ok = pushOffBody(s, other, _v, speed); else if (pw.kick && surfaceInReach(s.pos, _n)) ok = kickThrough(s, _v, speed, _n); else return false; }
-  if (ok) { p.stats.pushes++; p.stats.maxPush = Math.max(p.stats.maxPush, speed); }
+  if (ok) { s.whip = null; if (p) { p.stats.pushes++; p.stats.maxPush = Math.max(p.stats.maxPush, speed); } }
   return ok || !pw.kick; // a refused push is still an answer; only a kick waits
 }
 // in a clinch WASD climbs round the other body: the line between you turns, in the view's axes
@@ -314,7 +324,7 @@ function trimFlight(p, s, c, dt) {
   _f.fromArray(c.aim); _q.fromArray(c.q); _r.set(1, 0, 0).applyQuaternion(_q);
   _v.copy(_f).multiplyScalar(my).addScaledVector(_r, mx).normalize();
   const dv = Math.min(s.trim, TRIM.acc * len * dt * s.mass / (s.mass + s.load));
-  s.vel.addScaledVector(_v, dv); s.trim -= dv; s.trimming = true; p.stats.trimmed += dv;
+  s.vel.addScaledVector(_v, dv); s.trim -= dv; s.trimming = true; if (p) p.stats.trimmed += dv;
   s.spin.multiplyScalar(Math.exp(-SPIN.trimStop * dt)); // the jets also take out a spin
 }
 
@@ -392,8 +402,10 @@ export function step(w, dt = STEP) {
   w.time += dt; w.tick++;
   if (w.training) for (const s of w.soldiers) if (s.orb && s.full && w.time - s.hitT > TUNE.orbDark) { s.fr = { head: false, torso: false, arms: false, legs: false }; s.full = s.disabled = false; s.outT = null; emit('orbdark', { id: s.id }); }
   for (const s of w.soldiers) if (s.slashCd > 0) s.slashCd -= dt;
-  for (const p of w.pilots) applyPilot(p, dt);
+  for (const p of w.pilots) applyPilot(p);
+  for (const s of w.soldiers) { const p = s.pilot != null ? w.pilots[s.pilot] : null; applyCommand(s, p ? p.cmd : s.ai.cmd, dt, p); }
   physicsStep(dt);
+  linesStep(dt);
   bladesStep(dt);
   for (const s of w.soldiers) soldierThink(s, dt);
   for (const a of w.armies) if (a.commander === 'ai' && !a.inert) commanderStep(a, dt);

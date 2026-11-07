@@ -1,0 +1,86 @@
+// The line: a tether off either shoulder, held on the key. It fires at whatever is off that shoulder, and the suit's reel takes it in. The line pulls along itself and
+// nothing else, so about the anchor your angular momentum stays what it was: as the radius falls your speed rises as 1/r, and the turn tightens with it. What stops it is the
+// body: the reel stalls when the turn pulls LINE.maxG. Let go and you fly off along the tangent. Off a person the two of you share the pull, as with any push off them.
+//
+// Let go of a fast line with a blade on you and the next second is the whip: the cut goes through whatever would have stopped it, and being shot no longer stops it.
+// Everything has its price: you are on a straight line anyone can read, with no jets to change it, and it is over at the first landing, kick or cut.
+import { V3, LINE, WHIP } from './constants.js';
+import { W, emit } from './ctx.js';
+import { rayAABB, rayEnv, los, anchored, pushShare, tether } from './physics.js';
+
+const _e = V3(), _d = V3(), _r = V3(), _t = V3(), _o = V3();
+const CS = Math.cos(LINE.shoulder), SN = Math.sin(LINE.shoulder);
+const eye = (s, out) => out.copy(s.pos).addScaledVector(s.up, 0.3);
+
+// where a line off that shoulder (side -1 left, 1 right) would go right now: a soldier, a star, or the room behind them along the shoulder. { at, body, star, dist } or null. w so the client can ask its mirror
+export function pickAnchor(s, side, w = W) {
+  _r.crossVectors(s.aim, s.up); if (_r.lengthSq() < 1e-4) _r.crossVectors(s.aim, s.fwd); _r.normalize();
+  _d.copy(s.aim).multiplyScalar(CS).addScaledVector(_r, side * SN); eye(s, _e);
+  let best = null, score = Infinity;
+  for (const o of w.soldiers) {
+    if (o === s || o.dormant) continue; _t.subVectors(o.pos, _e); const d = _t.length(); if (d > LINE.bodyRange || d < 2) continue;
+    const c = _t.dot(_d) / d; if (c < LINE.bodyCone) continue; const sc = (1 - c) + d * 0.0005 - 0.05; // a body in the cone beats a star in it
+    if (sc < score && los(_e, o.pos)) { score = sc; best = { at: o.pos.clone(), body: o, star: null, dist: d }; }
+  }
+  for (const st of w.stars) {
+    _t.subVectors(st.c, _e); const d = _t.length(), c = _t.dot(_d) / d; if (c < LINE.cone || d > LINE.range + st.s) continue;
+    const sc = (1 - c) + d * 0.0005; if (sc >= score) continue;
+    _t.divideScalar(d); const hit = rayAABB(_e, _t, st); if (hit < 0.5 || hit > LINE.range) continue;
+    if (rayEnv(_e, _t) < hit - 0.5) continue;
+    score = sc; best = { at: _e.clone().addScaledVector(_t, hit), body: null, star: st, dist: hit };
+  }
+  if (!best) { const t = rayEnv(_e, _d); if (t > 2 && t <= LINE.range) best = { at: _e.clone().addScaledVector(_d, t), body: null, star: null, dist: t }; }
+  return best;
+}
+export const canLine = s => !s.full && !s.fr.arms && !s.fr.legs && !s.carry && !s.block && !s.heldBy && !s.hold && !s.zombie && s.lines > 0;
+export function fireLine(s, side) {
+  if (!canLine(s)) return false;
+  const a = pickAnchor(s, side); if (!a) return false;
+  _d.subVectors(a.body ? a.body.pos : a.at, s.pos);
+  s.line = { side, at: a.at, body: a.body, r: _d.length(), u: 0, t: 0, v0: lineSpeedOf(s, a.body) };
+  s.lines--; s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; s.pushCd = Math.max(s.pushCd, 0.2); s.whip = null;
+  const ps = s.pilot != null ? W.pilots[s.pilot] : null; if (ps) ps.stats.lines++;
+  emit('line', { id: s.id, side, at: [a.at.x, a.at.y, a.at.z], body: a.body ? a.body.id : -1 });
+  return true;
+}
+// how fast you and what you are on are parting: the speed that counts for the whip
+const lineSpeedOf = (s, o) => o && !anchored(o) ? _o.subVectors(s.vel, o.vel).length() : s.vel.length(), lineSpeed = s => lineSpeedOf(s, s.line.body);
+export function releaseLine(s, letGo = false) {
+  const l = s.line; if (!l) return;
+  const sp = lineSpeed(s);
+  if (letGo && l.t >= WHIP.after && s.blade && sp >= WHIP.min && sp >= l.v0 + WHIP.gain) { s.whip = { until: W.time + WHIP.window }; const ps = s.pilot != null ? W.pilots[s.pilot] : null; if (ps) ps.stats.whips++; emit('whip', { id: s.id, speed: s.vel.length() }); }
+  s.line = null; emit('lineoff', { id: s.id });
+}
+function pull(s, l, dt) {
+  const at = l.body ? l.body.pos : l.at;
+  _e.subVectors(s.pos, at); const r = _e.length(); if (r < 1e-6) return; _e.divideScalar(r);
+  if (r > l.r + LINE.snap) { releaseLine(s); return; } // what it was on jumped, or you did: a line is no way to be teleported
+  // a body in a block or in someone's hands takes the pull as they do, and it is theirs to answer for: you climb the line
+  const b = l.body, o = b && !anchored(b) && !b.block && !b.heldBy && !b.hold ? b : null;
+  _o.copy(s.vel); if (o) _o.sub(o.vel); const vr = _o.dot(_e); _t.copy(_o).addScaledVector(_e, -vr); const vt = _t.length(), ac = vt * vt / Math.max(r, 1);
+  // the reel winds up, and stalls against the turn it is making: its power is the pull times its speed, and the pull has a limit
+  const want = ac >= LINE.maxG || _o.length() >= LINE.top ? 0 : Math.min(LINE.reel, LINE.power / Math.max(ac, 1));
+  l.u += Math.max(-LINE.accel * dt, Math.min(LINE.accel * dt, want - l.u)); l.r = Math.max(LINE.min, l.r - l.u * dt);
+  l.r = Math.max(l.r, vt * vt / (LINE.maxG * 1.25)); // come on too fast for this radius: it pays out rather than breaking you
+  if (r <= l.r) return;
+  const dvr = Math.min(0, -l.u - vr); // the line only pulls: inwards, at the reel's speed, whatever was going outwards is gone
+  if (o) { // on a body: only the pull, shared as any push off them is. The angular momentum about the two of them looks after itself
+    const share = pushShare(s, o), over = r - l.r; s.vel.addScaledVector(_e, dvr * share); o.vel.addScaledVector(_e, -dvr * (1 - share)); s.pos.addScaledVector(_e, -over * share); o.pos.addScaledVector(_e, over * (1 - share)); o.grab = false; o.crawl = null; o.absorb = null; o.swing = null;
+  } else tether(s, at, l.r, l.u); // on the room, or something holding it
+}
+export function linesStep(dt) {
+  for (const s of W.soldiers) {
+    if (s.whip) {
+      if (W.time > s.whip.until || s.absorb || s.swing || s.grab) s.whip = null;
+      else if (s.full || s.fr.arms) whipStrike(s); // shot on the way in: the blade still arrives
+    }
+    const l = s.line; if (!l) continue;
+    const o = l.body; l.t += dt;
+    if (s.dormant || !canHold(s) || s.absorb || s.swing || s.hold || (o && o.dormant) || l.t > (o ? LINE.bodyLife : LINE.life)) { releaseLine(s); continue; }
+    if (Math.round(l.t / dt) % 6 === 0 && !los(s.pos, o ? o.pos : l.at)) { releaseLine(s); continue; } // a star got in the way
+    pull(s, l, dt);
+  }
+}
+const canHold = s => !s.full && !s.fr.arms && !s.block && !s.heldBy;
+let strike = null; export const setStrike = fn => { strike = fn; };
+function whipStrike(s) { if (strike) strike(s); }
