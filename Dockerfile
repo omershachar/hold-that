@@ -2,14 +2,6 @@
 # the image), then ships only what the server needs. Runs as the unprivileged node user.
 # Configuration is environment only; see server/serve.mjs for the full list.
 
-# dev: the source is bind-mounted by `docker compose --profile dev up`; node_modules lives in a named volume
-FROM node:22-alpine AS dev
-WORKDIR /app
-RUN mkdir -p /app/node_modules && chown node:node /app/node_modules
-USER node
-ENV npm_config_cache=/tmp/.npm
-CMD ["sh", "-c", "npm ci --no-audit --no-fund && npx vite --host 0.0.0.0"]
-
 FROM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./

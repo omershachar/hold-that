@@ -22,20 +22,5 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
-  # contributors: Vite with hot reload on :5173, talking to the server above
-  dev:
-    profiles: [dev]
-    build: { context: ., target: dev }
-    image: battleroom:dev
-    environment:
-      API_TARGET: http://battleroom:8790
-    ports:
-      - "5173:5173"
-    volumes:
-      - .:/app
-      - dev_node_modules:/app/node_modules
-    depends_on: [battleroom]
-
 volumes:
   logs:
-  dev_node_modules:

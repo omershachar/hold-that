@@ -16,22 +16,17 @@ Zero-gravity team battles, in **the Sphere** (a glass ball in a geodesic lattice
 | macOS | `BattleRoom-<version>-mac-<arch>.dmg` | Open it and drag Battle Room to Applications. The first time: right-click the app → **Open** |
 | Linux | `BattleRoom-<version>-linux-x86_64.AppImage` or `-amd64.deb` | `chmod +x` the AppImage and run it, or `sudo apt install ./<file>.deb` |
 
-**Server** (single player in the browser, and multiplayer for everyone who can reach it). From a clone of this repository, with Docker or Node.js 22+:
+**Server** (single player in the browser, and multiplayer for everyone who can reach it). From a clone of this repository, one of:
 
 ```bash
-scripts/run.sh                                                  # Linux, macOS, WSL
-powershell -ExecutionPolicy Bypass -File scripts\run.ps1         # Windows
+npm ci && mise run start                 # with mise: builds when something changed, then serves. Later: just mise run start
+npm ci && npm run build && npm start     # with Node.js 22+ and no mise
+docker compose up -d --build             # with Docker, to leave it running (docker compose down stops it)
 ```
 
-It builds, starts the game at `http://localhost:8790/` and opens the browser. Other players on your network join at `http://<your address>:8790/`, phones included (touch controls; turn the phone sideways). Over https or on localhost the screen stays on during a battle; browsers don't offer that to plain http pages, so there the phone sleeps on its own timer. Set `PORT` to use another port. `scripts/run.sh --stop` (or `run.ps1 -Stop`) stops the Docker version.
+The game is at `http://localhost:8790/`. Other players on your network join at `http://<your address>:8790/`, phones included (touch controls; turn the phone sideways), and the desktop app joins by that address on its Multiplayer screen. Over https or on localhost the screen stays on during a battle; browsers don't offer that to plain http pages, so there the phone sleeps on its own timer. Set `PORT` to use another port.
 
-**On Windows, if `run.ps1` does not work** (no Node.js or Docker Desktop on the Windows side, or a script policy that blocks it), run the Linux script from WSL instead. The game opens in your Windows browser all the same:
-
-```bash
-./scripts/run.sh      # inside WSL, from a clone in the Linux home (not under /mnt/c, which is slow)
-```
-
-From WSL, `localhost` on the same PC always works. Phones and other machines can reach it only with WSL's mirrored networking (`networkingMode=mirrored` under `[wsl2]` in `%UserProfile%\.wslconfig`, then `wsl --shutdown`) and the port allowed through the Windows firewall.
+On Windows, run it inside WSL, from a clone in the Linux home. `localhost` on the same PC always works; phones and other machines reach it only with WSL's mirrored networking (`networkingMode=mirrored` under `[wsl2]` in `%UserProfile%\.wslconfig`, then `wsl --shutdown`) and the port allowed through the Windows firewall.
 
 **Agents** (MCP, from a clone of this repository after `npm ci`):
 

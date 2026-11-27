@@ -10,7 +10,7 @@ Battle Room is a zero-gravity team-battle game: one deterministic simulation tha
 
 ```bash
 npm ci
-npm run build && npm start            # the game on http://localhost:8790/
+mise run start                        # the game on http://localhost:8790/; builds only when a source changed
 npm run dev                           # Vite on :5173; proxies /api, /ws, /log to a server on :8790
 
 npm test                              # node --test over test/*.test.mjs (314 tests, 10-25 s)
@@ -78,4 +78,4 @@ Playwright's browser is installed once with `./node_modules/.bin/playwright inst
 - Dense code: long lines, several statements a line, module-level scratch vectors (`_v`, `_q`) reused instead of allocating in the tick. Match the file you are in.
 - Comments say why, in plain sentences. Test names are full sentences describing the behaviour.
 - Commit subjects are plain sentences about what changed for the player or the contributor. `[skip ci]` is added by `mise run ship`, and a tagged release commit must not carry it.
-- CI (`.github/workflows/ci.yml`) runs unit tests, the short browser check, the Docker build, the desktop launch and `scripts/run.ps1` on Windows. A `v*` tag builds installers on three systems and publishes the image.
+- CI (`.github/workflows/ci.yml`) runs unit tests, the short browser check, the Docker build and the desktop launch. A `v*` tag builds installers on three systems and publishes the image.

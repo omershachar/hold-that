@@ -1,17 +1,10 @@
-# The way into this project: `mise tasks` lists everything, `mise run <task>` runs it. Node matches CI and the Dockerfile.
+# What takes more than one command: `mise tasks` lists them, `mise run <task>` runs one. The single commands are npm scripts (package.json).
+# Node matches CI and the Dockerfile.
 # Machine settings, such as CHROME for the browser checks, go in mise.local.toml, which git ignores.
 min_version = "2026.1.0"
 
 [tools]
 node = "22"
-
-[tasks.install]
-description = "Install the dependencies"
-run = "npm ci"
-
-[tasks.dev]
-description = "Run the client with live reload"
-run = "npm run dev"
 
 [tasks.build]
 description = "Build the client into dist/, when something it reads changed"
@@ -24,22 +17,10 @@ description = "Serve the built game on PORT (default 8790)"
 depends = ["build"]
 run = "npm start"
 
-[tasks.test]
-description = "Unit tests"
-run = "npm test"
-
-[tasks.sim]
-description = "The balance sim, MAP=sphere|steel|deep"
-run = "npm run sim"
-
-[tasks.mcp]
-description = "The MCP server, so agents can play"
-run = "npm run mcp"
-
 [tasks.check]
 description = "What must pass before shipping, in about a minute: unit tests, then the short browser check"
-run = ["mise run test", "mise run e2e --smoke"]
+run = ["npm test", "mise run e2e --smoke"]
 
 [tasks.check-full]
 description = "Unit tests, then every browser check: about twenty minutes. Before a release, or after touching input, ropes or watching"
-run = ["mise run test", "mise run e2e"]
+run = ["npm test", "mise run e2e"]
