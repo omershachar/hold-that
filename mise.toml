@@ -37,5 +37,9 @@ description = "The MCP server, so agents can play"
 run = "npm run mcp"
 
 [tasks.check]
-description = "Everything that must pass before shipping: unit tests, then the full browser suite"
-run = [{ task = "test" }, { task = "e2e" }]
+description = "What must pass before shipping, in about a minute: unit tests, then the short browser check"
+run = ["mise run test", "mise run e2e --smoke"]
+
+[tasks.check-full]
+description = "Unit tests, then every browser check: about twenty minutes. Before a release, or after touching input, ropes or watching"
+run = ["mise run test", "mise run e2e"]

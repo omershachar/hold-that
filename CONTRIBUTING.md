@@ -15,7 +15,7 @@ desktop/      the Electron shell and installer config
 public/       icons and the web manifest (copied into dist/ as is). src/client/sw.js is the service worker; the build
               writes the file list into it, so the browser version works offline after one visit
 test/         node --test: sim rules, the room server over real sockets, the MCP server over the protocol. helpers.mjs is what they share
-tools/        e2e.cjs (browser checks), e2e-lib.cjs (what the browser checks share: the launch, the waits, a duel in two browsers, and running one file alone), e2e-pad.cjs (the gamepad, on a stubbed pad; e2e.cjs runs it), e2e-touch.cjs (touch input, by real CDP touches; e2e.cjs runs it), e2e-line.cjs (the ropes, cutting them and the whip by real keys and a real room; e2e.cjs runs it), e2e-grab.cjs (grab, swing, slam and Hands by real keys; e2e.cjs runs it), e2e-flow.cjs (endings, lost connections, the lobby, on a server of its own; e2e.cjs runs it), e2e-watch.cjs (watching a room with no seat, by real input from a third browser, a phone and a stubbed pad; e2e.cjs runs it), e2e-view.cjs (the view when the screen changes; e2e.cjs runs it), e2e-render.cjs (how a phone draws at each quality, and auto quality; e2e.cjs runs it), desktop-check.cjs, sim.mjs (balance), icons.cjs, mcp-call.mjs
+tools/        e2e-smoke.cjs (the short browser check: ten checks, half a minute), e2e.cjs (every browser check), e2e-lib.cjs (what the browser checks share: the launch, the waits, a duel in two browsers, and running one file alone), e2e-pad.cjs (the gamepad, on a stubbed pad; e2e.cjs runs it), e2e-touch.cjs (touch input, by real CDP touches; e2e.cjs runs it), e2e-line.cjs (the ropes, cutting them and the whip by real keys and a real room; e2e.cjs runs it), e2e-grab.cjs (grab, swing, slam and Hands by real keys; e2e.cjs runs it), e2e-flow.cjs (endings, lost connections, the lobby, on a server of its own; e2e.cjs runs it), e2e-watch.cjs (watching a room with no seat, by real input from a third browser, a phone and a stubbed pad; e2e.cjs runs it), e2e-view.cjs (the view when the screen changes; e2e.cjs runs it), e2e-render.cjs (how a phone draws at each quality, and auto quality; e2e.cjs runs it), desktop-check.cjs, sim.mjs (balance), icons.cjs, mcp-call.mjs
 ```
 
 ```
@@ -40,13 +40,14 @@ docker compose --profile dev up   # the same, in containers
 ```bash
 npm test                                   # sim, arena modes and physics, multiplayer server, MCP: about 10 s
 ./node_modules/.bin/playwright install chromium   # once; the repo's own Playwright (npx may fetch a newer one with a different browser build)
-npm run e2e -- http://localhost:8790/      # browser checks against a running server: every arena mode, the blade, two-browser
+npm run smoke -- http://localhost:8790/    # the short browser check, half a minute: is the game broken?
+npm run e2e -- http://localhost:8790/      # every browser check, twenty minutes, against a running server: every arena mode, the blade, two-browser
                                            # multiplayer, a phone in both orientations, offline play (CHROME=<path> to use another browser)
 (cd desktop && npm ci && npm run app) && xvfb-run -a node tools/desktop-check.cjs   # the desktop app launches and plays
 npm run sim -- 10 1                        # balance: every drill x four commander strategies x seeds, all AI
 ```
 
-CI runs all of it on every push. A tag `v*` builds installers for Windows, macOS and Linux, installs and launches each one on its own OS (Windows: a silent install, a check for the desktop shortcut, then launching the installed game), pushes the server image, and creates the release. A tag with a hyphen (`v0.5.0-rc.1`) makes a pre-release.
+CI runs the unit tests, the short browser check (`npm run smoke`: the game loads, every battle starts, two browsers meet in a room, a phone gets it), the image and the desktop app on every push. Every browser check is the workflow "Browser checks, all of them", run by hand before a release. A tag `v*` builds installers for Windows, macOS and Linux, installs and launches each one on its own OS (Windows: a silent install, a check for the desktop shortcut, then launching the installed game), pushes the server image, and creates the release. A tag with a hyphen (`v0.5.0-rc.1`) makes a pre-release.
 
 ## Rooms
 
@@ -73,7 +74,7 @@ npm run dist                                           # installers for this OS 
 
 ## Tasks
 
-[mise](https://mise.jdx.dev) is the way in: it sets the Node version, exact in `mise.lock` (`mise lock --bump` moves it), and `mise tasks` lists the rest. `mise run check` runs the unit tests and the full browser suite; `mise run e2e` builds and uses a server of its own. Put `CHROME` in `mise.local.toml` if you need another browser binary. A new git worktree is already trusted through the main checkout; it needs its own `mise.local.toml`, which git ignores, and its own `node_modules`.
+[mise](https://mise.jdx.dev) is the way in: it sets the Node version, exact in `mise.lock` (`mise lock --bump` moves it), and `mise tasks` lists the rest. `mise run check` runs the unit tests and the short browser check, in about a minute; `mise run check-full` runs every browser check, about twenty minutes. `mise run e2e` builds and uses a server of its own, and `--smoke` keeps it to the short check. Put `CHROME` in `mise.local.toml` if you need another browser binary. A new git worktree is already trusted through the main checkout; it needs its own `mise.local.toml`, which git ignores, and its own `node_modules`.
 
 Shipping, from a clean main: `mise run ship` bumps the patch version, lands it and deploys, with no CI. `mise run ship minor --release` also runs CI and tags, which builds the installers. `--check` runs `check` first. `mise run deploy` only rebuilds, and `mise run rollback` puts the last kept image back.
 

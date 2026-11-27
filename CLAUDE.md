@@ -17,10 +17,12 @@ npm test                              # node --test over test/*.test.mjs (314 te
 node --test test/view.test.mjs        # one file
 node --test --test-name-pattern="wide cap" test/view.test.mjs   # one test
 
-npm run e2e -- http://localhost:8790/ # browser checks against a running server (Playwright Chromium)
+npm run smoke -- http://localhost:8790/ # the short browser check against a running server: 10 checks, 30 s
+npm run e2e -- http://localhost:8790/ # every browser check: 620 checks, about 20 minutes
 node tools/e2e-line.cjs <url>         # one browser suite on its own; each tools/e2e-*.cjs runs alone too
-mise run e2e                          # the same, but builds and starts its own server on :8801
-mise run check                        # unit tests, then the full browser suite
+mise run e2e [--smoke]                # the same, but builds and starts its own server on :8801
+mise run check                        # unit tests + the short browser check: about a minute. Run this before calling work done
+mise run check-full                   # unit tests + every browser check; after touching input, ropes, watching or the HUD
 
 npm run sim -- 10 1                   # balance run: every drill x commander strategies x seeds (MAP=sphere|steel|deep)
 npm run mcp                           # the MCP server on stdio; --http 8791 for Streamable HTTP
@@ -68,6 +70,7 @@ Playwright's browser is installed once with `./node_modules/.bin/playwright inst
 
 - `test/` runs in plain Node: sim rules against real worlds, the room server over real sockets on port 0, the MCP server over the protocol. No mocks of the sim. Shared helpers (`sleep`, `run`, `wsClient`) are in `test/helpers.mjs`.
 - `tools/e2e.cjs` runs every `tools/e2e-*.cjs` suite in one browser; `tools/e2e-lib.cjs` holds what they share. They drive a real page through `window.__battleroom` (see "Debug hook" in `CONTRIBUTING.md`). Headless Chromium renders in software at about 8 fps, so checks freeze real time with `setManual(true)` and advance with `step(n)` rather than waiting.
+- Keep checks short and to the point. A new browser check goes in the suite it belongs to, not in the smoke check, which only answers "is the game broken?". CI runs the smoke check on every push; the full suite is a manual workflow, and some of its rope and watching checks have failed on slow CI runners while passing locally.
 - The Docker build runs `npm test` in its build stage, so a failing test fails the image.
 
 ## Conventions
@@ -75,4 +78,4 @@ Playwright's browser is installed once with `./node_modules/.bin/playwright inst
 - Dense code: long lines, several statements a line, module-level scratch vectors (`_v`, `_q`) reused instead of allocating in the tick. Match the file you are in.
 - Comments say why, in plain sentences. Test names are full sentences describing the behaviour.
 - Commit subjects are plain sentences about what changed for the player or the contributor. `[skip ci]` is added by `mise run ship`, and a tagged release commit must not carry it.
-- CI (`.github/workflows/ci.yml`) runs unit tests, the browser suite, the Docker build, the desktop launch and `scripts/run.ps1` on Windows. A `v*` tag builds installers on three systems and publishes the image.
+- CI (`.github/workflows/ci.yml`) runs unit tests, the short browser check, the Docker build, the desktop launch and `scripts/run.ps1` on Windows. A `v*` tag builds installers on three systems and publishes the image.

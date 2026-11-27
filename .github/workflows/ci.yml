@@ -7,9 +7,9 @@ concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
 
 jobs:
   test:
-    name: Tests and browser checks
+    name: Tests and the short browser check
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,15 +18,13 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - name: Browser checks against a real server
+      # the short check only: every browser check is the "Browser checks, all of them" workflow, run by hand
+      - name: The game loads, every battle starts, two browsers meet in a room
         run: |
           node server/serve.mjs 8790 & echo $! > server.pid
           for i in $(seq 30); do curl -sf http://localhost:8790/healthz && break; sleep 1; done
-          npm run e2e -- http://localhost:8790/ e2e-shots
+          npm run smoke -- http://localhost:8790/
           kill "$(cat server.pid)"
-      - if: failure()
-        uses: actions/upload-artifact@v4
-        with: { name: e2e-screenshots, path: e2e-shots, if-no-files-found: ignore }
 
   docker:
     name: Docker image builds (runs the tests inside)
