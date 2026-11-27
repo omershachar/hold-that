@@ -14,7 +14,7 @@ import {
 const X = V3(1, 0, 0), Y = V3(0, 1, 0), Z = V3(0, 0, 1);
 const D = Math.PI / 180;
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = V3(), _v2 = V3(), _n = V3();
-export const FOV = { yaw: 56, pitch: 40 }; // half-angles of a 16:9 view at the default 80 degree vertical field of view
+const FOV = { yaw: 56, pitch: 40 }; // half-angles of a 16:9 view at the default 80 degree vertical field of view
 const PITCH_MIN = -1.9, PITCH_MAX = 1.45;  // the same limits as the mouse
 const round = (v, n = 1) => Math.round(v * 10 ** n) / 10 ** n;
 export const label = s => s ? `${s.army.short} ${s.toon + 1}-${s.idx + 1}` : 'nobody';
@@ -61,7 +61,7 @@ export class AgentView {
 }
 
 // where a world point sits in the view: degrees right (+) or left, up (+) or down of the crosshair
-export function bearing(view, eye, point) {
+function bearing(view, eye, point) {
   _v.subVectors(point, eye).applyQuaternion(view.viewQ(_q).invert());
   return { yaw: round(Math.atan2(_v.x, -_v.z) / D), pitch: round(Math.atan2(_v.y, Math.hypot(_v.x, _v.z)) / D) };
 }
@@ -70,7 +70,6 @@ const eyeOf = (s, out) => out.copy(s.pos).addScaledVector(s.up, EYE);
 // where to point at a soldier: the middle of the torso, not the body's centre (which is at the hips)
 export const aimPoint = (s, out = V3()) => out.copy(s.pos).addScaledVector(s.up, 0.25);
 const canFight = s => !s.full && !s.disabled;
-const sideOf = (w, id) => w.pilots[id].side;
 
 /* ---------------- what a pilot sees ---------------- */
 function stateOf(s) { return s.full ? 'frozen' : s.disabled ? 'disabled (arms frozen)' : s.fr.legs ? 'legs frozen' : 'active'; }

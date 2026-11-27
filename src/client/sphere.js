@@ -7,7 +7,7 @@ import { H, SPHERE_R, HUB_R, GATE_R, GATE_Z, CORRIDOR, CORNERS, mulberry } from 
 
 const canvasTex = (w, h, draw, srgb = true) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
 const WHITE = new THREE.Color(1.25, 1.4, 1.55), RED = new THREE.Color(1.7, 0.28, 0.1);
-const Y = new THREE.Vector3(0, 1, 0), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _s = new THREE.Vector3(), _t = new THREE.Color();
+const Y = new THREE.Vector3(0, 1, 0), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _a = new THREE.Vector3(), _c = new THREE.Vector3(), _s = new THREE.Vector3(), _t = new THREE.Color();
 
 // an army's colour as light: full strength, however dark its hex is
 export const lightOf = (hex, out = new THREE.Color()) => { out.setHex(hex); return out.multiplyScalar(1 / Math.max(out.r, out.g, out.b, 0.01)); };
@@ -148,7 +148,7 @@ function outside() {
 }
 
 /* a star's face: dark panel, and the broken neon triangle that is what you steer by across the room */
-export const STAR_FACE_UV = [[0.5, 0.92], [0.04, 0.08], [0.96, 0.08]];
+const STAR_FACE_UV = [[0.5, 0.92], [0.04, 0.08], [0.96, 0.08]];
 function faceTextures() {
   const S = 512, pts = STAR_FACE_UV.map(([u, v]) => [u * S, (1 - v) * S]), cx = S / 2, cy = (pts[0][1] + pts[1][1] + pts[2][1]) / 3;
   const inset = k => pts.map(([x, y]) => [cx + (x - cx) * k, cy + (y - cy) * k]);

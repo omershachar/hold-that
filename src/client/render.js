@@ -27,7 +27,7 @@ export const QUALITY = [
 export const GFX = { level: 2, auto: SET.quality < 0, lowStreak: 0, highStreak: 0, stepped: false, lastDraw: 0 };
 renderer.setPixelRatio(QUALITY[GFX.level].scale);
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
-export const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0b0d10);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0b0d10);
 export const camera = new THREE.PerspectiveCamera(SET.fov, 1, 0.08, 900);
 scene.add(camera);
 const ambient = new THREE.AmbientLight(0x8e9aa6, 1.0); scene.add(ambient);
@@ -38,7 +38,7 @@ const hemi = new THREE.HemisphereLight(0xb6c3cf, 0x2a3138, 0.6); hemi.position.s
 const composerTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: QUALITY[GFX.level].msaa });
 export const composer = new EffectComposer(renderer, composerTarget);
 composer.addPass(new RenderPass(scene, camera));
-export const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.42, 0.4, 0.88); composer.addPass(bloom);
+const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.42, 0.4, 0.88); composer.addPass(bloom);
 composer.addPass(new OutputPass());
 export function applyQuality(level, why) {
   level = clamp(level, 0, QUALITY.length - 1); const q = QUALITY[level]; GFX.level = level; GFX.lastDraw = 0; // a new size clears the canvas: the calm title's next frame must draw
@@ -48,7 +48,7 @@ export function applyQuality(level, why) {
   dlog('quality', { level, name: q.name, why: why || 'set', scale: q.scale });
   return q;
 }
-export const useBloom = () => QUALITY[GFX.level].bloom;
+const useBloom = () => QUALITY[GFX.level].bloom;
 
 function makeCanvas(size) { const c = document.createElement('canvas'); c.width = c.height = size; return [c, c.getContext('2d')]; }
 function tex(c) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
@@ -188,7 +188,7 @@ const PART_GEO = { head: GEO.ball, visor: GEO.ball, torso: GEO.box };
 const SUIT_SLATE = new THREE.Color(0x667a8e), SUIT_DARK = new THREE.Color(0x10151a);
 const RIG = ['upperL', 'upperR', 'foreL', 'foreR', 'handL', 'handR', 'thighL', 'thighR', 'shinL', 'shinR', 'bootL', 'bootR'];
 const ARM = { shoulder: 0.33, shoulderY: 0.47, upper: 0.31, fore: 0.3 };
-export const partMeshes = {};
+const partMeshes = {};
 const soldierMat = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.2 });
 const gloveMat = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.1 });
 const visorMat = new THREE.MeshBasicMaterial();
@@ -203,7 +203,7 @@ partMeshes.gun = instanced(gunMat, MAX_SOLDIERS);
 partMeshes.edge = instanced(edgeMat, MAX_SOLDIERS); partMeshes.hilt = instanced(hiltMat, MAX_SOLDIERS);
 // a blade on the back is sheathed: its edge does not glow
 partMeshes.sheath = instanced(new THREE.MeshStandardMaterial({ color: 0x3f5563, roughness: 0.4, metalness: 0.7 }), MAX_SOLDIERS);
-export const frostMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.62, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 1.5, 1.8), transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }), MAX_SOLDIERS * 14);
+const frostMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.62, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 1.5, 1.8), transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }), MAX_SOLDIERS * 14);
 frostMesh.count = 0; frostMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); frostMesh.frustumCulled = false; scene.add(frostMesh);
 export const FROZEN_COLOR = new THREE.Color(0xd2f3fb);
 // the whip, as a foe sees it: a shell of heat round the body and the blade lit past its own colour
@@ -285,7 +285,7 @@ export const vmSleeveMat = new THREE.MeshStandardMaterial({ color: 0x4f9fd8, rou
 // the right hand with no gun in it: only seen with the weapon on its clip
 const vmRight = new THREE.Group(); vmRight.scale.setScalar(0.75); vmRight.position.set(0.3, -0.31, -0.62); vmRight.rotation.set(0.12, -0.15, -0.35); vmRight.visible = false; viewModel.add(vmRight);
 { const g = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.12, 0.13), vmGloveMat); vmRight.add(g); const sl = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.3), vmSleeveMat); sl.position.set(0, 0, 0.2); vmRight.add(sl); }
-export const vmLeft = new THREE.Group(); vmLeft.scale.setScalar(0.75); viewModel.add(vmLeft);
+const vmLeft = new THREE.Group(); vmLeft.scale.setScalar(0.75); viewModel.add(vmLeft);
 const vmBlade = new THREE.Group(); vmLeft.add(vmBlade);
 {
   const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.3), vmSleeveMat); sleeve.position.set(0, 0, 0.2); vmLeft.add(sleeve);
@@ -296,7 +296,7 @@ const vmBlade = new THREE.Group(); vmLeft.add(vmBlade);
   const tip = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.14, 4).rotateX(-Math.PI / 2), edgeMat); tip.scale.set(0.55, 1, 1); tip.position.z = -0.96; vmBlade.add(tip);
   vmBlade.rotation.set(0.75, -0.15, 0); // held point up and forward, so it reads as a blade and not a sliver
 }
-export const vmFlag = new THREE.Group(); vmLeft.add(vmFlag);
+const vmFlag = new THREE.Group(); vmLeft.add(vmFlag);
 { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.9, 6), hiltMat); p.position.y = 0.35; vmFlag.add(p);
   const c = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.32), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); c.position.set(0.25, 0.65, 0); vmFlag.add(c); vmFlag.userData.cloth = c; }
 // first-person arms, driven from the pilot's state: o = { blade, carry, flagColor, zombie, frozen, grab, crawl, hold, slashT, throwT, out }

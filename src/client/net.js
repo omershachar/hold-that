@@ -8,7 +8,7 @@ const tokenStore = { get() { try { return sessionStorage.getItem('battleroom.net
 
 // where the room server is: the page's own origin when it was served by one; otherwise (the desktop app,
 // a static host) whatever address the player typed in
-export function serverUrls(address) {
+function serverUrls(address) {
   const base = address ? new URL(/^[a-z]+:\/\//i.test(address) ? address : `http://${address}`) : new URL(location.href);
   const http = `${base.protocol === 'https:' || base.protocol === 'wss:' ? 'https' : 'http'}://${base.host}`;
   return { http, ws: http.replace(/^http/, 'ws') + '/ws' };

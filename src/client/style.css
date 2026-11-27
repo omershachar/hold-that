@@ -1,8 +1,6 @@
 /* Layout: full-bleed WebGL chamber; HUD is stencilled bulkhead signage pinned to the screen edges; menus are grey steel plates centred in the room. One deliberate dark look: a cold, harshly lit military academy in orbit. */
 :root{
   --hull:#101316;
-  --steel:#1c2126;
-  --plate:#262d34;
   --line:#3d474f;
   --text:#dde4e8;
   --dim:#8a97a1;
@@ -25,7 +23,6 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 button:focus-visible,.chip:focus-visible,.toon:focus-visible{outline:2px solid var(--freeze);outline-offset:2px}
 body.padmode .overlay :focus{outline:3px solid var(--freeze);outline-offset:3px}
 .eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--dim)}
-.stencil{font-family:var(--display);font-weight:700;text-transform:uppercase;letter-spacing:.08em}
 
 /* ---------- overlays ---------- */
 .overlay{position:fixed;inset:0;display:flex;align-items:flex-start;justify-content:center;padding-block:calc(16px + env(safe-area-inset-top,0px)) calc(16px + env(safe-area-inset-bottom,0px));padding-left:var(--gutter-l);padding-right:var(--gutter-r);background:radial-gradient(ellipse at 50% 40%,rgba(16,19,22,.55),rgba(16,19,22,.9));overflow:auto;z-index:20}

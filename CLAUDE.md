@@ -1,0 +1,78 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Battle Room is a zero-gravity team-battle game: one deterministic simulation that runs in the browser (single player), on a Node room server (multiplayer), in an Electron shell (desktop) and behind an MCP server (AI agents). Plain JavaScript ES modules, Node 22+, no TypeScript, no linter, no formatter.
+
+`CONTRIBUTING.md` is the long form of this file (layout, rooms, music, weapons, balance, the debug hook); `docs/MULTIPLAYER.md` and `docs/MCP.md` hold the protocol and agent details. Read those before changing the area they cover, and keep them true when behaviour changes.
+
+## Commands
+
+```bash
+npm ci
+npm run build && npm start            # the game on http://localhost:8790/
+npm run dev                           # Vite on :5173; proxies /api, /ws, /log to a server on :8790
+
+npm test                              # node --test over test/*.test.mjs (314 tests, 10-25 s)
+node --test test/view.test.mjs        # one file
+node --test --test-name-pattern="wide cap" test/view.test.mjs   # one test
+
+npm run e2e -- http://localhost:8790/ # browser checks against a running server (Playwright Chromium)
+node tools/e2e-line.cjs <url>         # one browser suite on its own; each tools/e2e-*.cjs runs alone too
+mise run e2e                          # the same, but builds and starts its own server on :8801
+mise run check                        # unit tests, then the full browser suite
+
+npm run sim -- 10 1                   # balance run: every drill x commander strategies x seeds (MAP=sphere|steel|deep)
+npm run mcp                           # the MCP server on stdio; --http 8791 for Streamable HTTP
+```
+
+Playwright's browser is installed once with `./node_modules/.bin/playwright install chromium` (the repo's own binary, not `npx`, which may fetch a different browser build). `CHROME=<path>` points the checks at another browser; machine settings like that go in `mise.local.toml`.
+
+`mise run ship`, `deploy` and `rollback` push to GitHub, merge a PR and restart the live compose stack on this machine. Run them only when asked.
+
+## Architecture
+
+```
+ input ──► command ──► sim.step() ──► events ──► sound / particles / HUD
+ (client,   (per tick,   (browser, server,
+  agent,     sanitized)   test, agent)
+  bot)
+```
+
+**The one rule.** A command is the only way anything touches the world, and events are the only way the world reports back. A person, an MCP agent and a bot all produce the same command object; `applyCommand` in `src/sim/world.js` applies it whoever sent it. A feature that needs a new input adds a field to the command (and to `sanitizeCommand`), never a side door.
+
+**`src/sim/` is the rules and nothing else.** No DOM, no renderer, no `Math.random`, fixed 60 Hz `STEP`. Randomness comes from the world's seeded stream (`rand`, `gauss` in `ctx.js`), so a world replays bit for bit from its seed and command log, and `stateHash()` proves it. It does import `three`, for vector and quaternion maths only, which is why `three` is a runtime dependency of the server.
+
+- `ctx.js` holds `W`, the world being stepped. Every public entry point calls `bind(w)` first and the internals read `W.*` instead of taking a parameter. A new exported function that reads world state must bind, or it reads whichever world was stepped last.
+- `index.js` is the public surface. Code outside `src/sim/` imports from it, not from the files behind it.
+- Tuning lives in data: `TUNE`, `BLADE`, `FLAG`, `MAPS`, `DEFAULT_MAP` in `constants.js`, `MODES` and the star layouts in `battles.js`, `WEAPONS` and `LOADOUTS` in `weapons.js`.
+
+**`src/net/protocol.js` is the wire.** The server is authoritative: a room steps its world at 60 Hz and sends a snapshot at 20 Hz. A client builds a mirror world from the same config and seed (so stars and soldier ids match) and copies snapshots into it instead of stepping it; between snapshots bodies are dead-reckoned, and only a push and your own ropes are predicted. Anything that changes what crosses the wire bumps `PROTOCOL` and gets a line in `docs/MULTIPLAYER.md`.
+
+**`server/`** is `app.mjs` (static `dist/`, `/api/info`, `/healthz`, `/ws`, optional diagnostics log), `rooms.mjs` (rooms, seats, watchers, rate limits) and `serve.mjs` (the CLI; configuration is environment variables only). The Docker runtime image copies `server/`, `src/sim/` and `src/net/` and nothing else, so server code must not import from `src/client/` or `src/agent/`.
+
+**`src/agent/` + `mcp/`.** `agent.js` is what a pilot can see and do (view, HUD, tactical map, inputs) with no MCP in it; `session.js` is a seat, either an in-process battle whose clock only moves when the agent acts, or a real-time seat on a room server. `mcp/server.mjs` exposes those as tools. The MCP SDK and `zod` are optional dependencies: the server image is built without them.
+
+**`src/client/`** reads the world and sends commands. `main.js` is screens, battle flow, input and HUD; `render.js` and `sphere.js` are everything drawn, built from code with no image assets; `net.js` is the lobby and the mirror. The modules with no renderer in them (`rig.js`, `view.js`, `autoquality.js`, `score.js`, `keys.js`) are split out so `node --test` can run them. Keep it that way: logic worth testing goes in a file that does not touch the DOM or WebGL.
+
+**Build.** Vite bundles `index.html` + `src/client/` into `dist/`. A plugin in `vite.config.js` writes the build's file list and a version hash into `src/client/sw.js`, which is how the game works offline after one visit. `desktop/prepare.cjs` copies `dist/` into `desktop/app/` for Electron, which serves it over a private `app://` scheme.
+
+## Things that must stay in step
+
+- The version is in four files (both `package.json`s and both lockfiles). `mise run bump` moves all four; never edit one by hand.
+- The Content-Security-Policy is written twice, in `server/app.mjs` and `desktop/main.cjs`.
+- Node's version is named in `mise.toml`/`mise.lock`, the `Dockerfile` and both workflows.
+- `.gitignore` and `.dockerignore` list the same build outputs.
+
+## Tests
+
+- `test/` runs in plain Node: sim rules against real worlds, the room server over real sockets on port 0, the MCP server over the protocol. No mocks of the sim.
+- `tools/e2e.cjs` drives a real page through `window.__battleroom` (see "Debug hook" in `CONTRIBUTING.md`). Headless Chromium renders in software at about 8 fps, so checks freeze real time with `setManual(true)` and advance with `step(n)` rather than waiting.
+- The Docker build runs `npm test` in its build stage, so a failing test fails the image.
+
+## Conventions
+
+- Dense code: long lines, several statements a line, module-level scratch vectors (`_v`, `_q`) reused instead of allocating in the tick. Match the file you are in.
+- Comments say why, in plain sentences. Test names are full sentences describing the behaviour.
+- Commit subjects are plain sentences about what changed for the player or the contributor. `[skip ci]` is added by `mise run ship`, and a tagged release commit must not carry it.
+- CI (`.github/workflows/ci.yml`) runs unit tests, the browser suite, the Docker build, the desktop launch and `scripts/run.ps1` on Windows. A `v*` tag builds installers on three systems and publishes the image.

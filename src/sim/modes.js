@@ -10,7 +10,7 @@ import { makeArmy, makeSoldier, placeAtGateWall, finish } from './world.js';
 import { initOrders, faceBody, onOcta, holdPose } from './ai.js';
 import { issueLoadout } from './weapons.js';
 
-const _n = V3(), _v = V3();
+const _n = V3();
 export const HORDE_POOL = 48;      // Drifters that exist at once (player Drifters included); waves wake them, shattered ones go back to sleep
 export const WAVE_BREAK = 8;       // seconds between waves
 export const REVIVE_TIME = 1.5;    // seconds a teammate must hold on to thaw a frozen survivor
@@ -145,7 +145,7 @@ function homeFlag(f, what, by) {
   f.state = 'home'; f.carrier = null; f.pos.copy(f.home); f.vel.set(0, 0, 0);
   emit('flag', { side: f.side, what, by: by ? by.id : -1 });
 }
-export function dropFlag(s) {
+function dropFlag(s) {
   const f = s.carry; if (!f) return; s.carry = null; s.load = 0;
   f.state = 'loose'; f.carrier = null; f.droppedT = W.time; f.vel.copy(s.vel); f.noCatch = s.id; f.noCatchT = W.time + 0.8;
   emit('flag', { side: f.side, what: 'dropped', by: s.id });

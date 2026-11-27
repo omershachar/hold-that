@@ -426,7 +426,6 @@ export function drainEvents(w) { const e = w.events; w.events = []; return e; }
 
 // for aiming UI: what is under a ray from a pilot's eye
 export function probe(w, origin, dir, pilotId = 0) { bind(w); const p = w.pilots[pilotId]; return castShot(p ? p.soldier : null, origin, dir); }
-export function pilotEye(w, pilotId, out) { bind(w); return eyeOf(w.pilots[pilotId].soldier, out); }
 // what a push right now would push off: a surface, another body in reach, or nothing
 export function pushSource(w, pilotId) {
   bind(w); const p = w.pilots[pilotId]; if (!p) return null; const s = p.soldier;

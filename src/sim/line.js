@@ -8,7 +8,7 @@ import { V3, EYE, LINE, WHIP } from './constants.js';
 import { W, emit } from './ctx.js';
 import { rayAABB, rayEnv, los, anchored, pushShare, tether } from './physics.js';
 
-const _e = V3(), _d = V3(), _r = V3(), _t = V3(), _o = V3();
+const _e = V3(), _d = V3(), _t = V3(), _o = V3();
 const eye = (s, out) => out.copy(s.pos).addScaledVector(s.up, EYE);
 
 // where a line would go right now: where you look, the one mark on the screen, as with a shot or a cut. A body close to the crosshair, or the first thing under it, or a star just off it,

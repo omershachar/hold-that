@@ -46,7 +46,7 @@ const hopSpeed = d => PUSH_MIN + (PUSH_MAX - PUSH_MIN) * (d < HOP.nearby ? 0 : c
 const DRIFT_COIL = 0.25; // the Drift's legs bunch before they go, whatever the push
 const DRIFT_HANDS = { free: 0.7, legs: 0.5 }; // and it drags itself along, slower than a soldier's hands can: a part push on the same keys
 
-export function enemyList(army) {
+function enemyList(army) {
   let out = W.enemyCache.get(army.id);
   if (!out) { out = []; for (const a of W.armies) if (a.side !== army.side) out.push(...a.soldiers.filter(s => !s.orb)); W.enemyCache.set(army.id, out); }
   return out;
@@ -521,7 +521,7 @@ function nearestFoe(s, maxD = Infinity) {
   let best = null, bd = maxD * maxD; for (const e of enemyList(s.army)) { if (!isActive(e)) continue; const d2 = e.pos.distanceToSquared(s.pos); if (d2 < bd) { bd = d2; best = e; } }
   return best;
 }
-export function arenaGoal(s) {
+function arenaGoal(s) {
   if (s.zombie) { const t = s.ai.target; return t ? { goal: _v.copy(t.pos).addScaledVector(t.vel, 0.5).clone(), arrive: 0.3 } : { goal: V3(0, 0, 0), arrive: 6 }; }
   if (W.arena === 'ctf') return ctfGoal(s);
   if (W.arena === 'survival') return survivorGoal(s);

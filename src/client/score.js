@@ -14,7 +14,7 @@ export const FORM = [
 ];
 const BELL_BEATS = [1, 4, 6]; // of a chord's eight
 const BELL_LEN = 2.6, PULSE_LEN = .38;
-export const chordIndex = bar => Math.floor(bar / CHORD_BARS) % FORM.length;
+const chordIndex = bar => Math.floor(bar / CHORD_BARS) % FORM.length;
 export const chordAt = bar => FORM[chordIndex(bar)];
 
 // One bar: [{ kind, at (seconds into the bar), len, m, ... }]. motion is 0..1, how much of the battle's pulse is in; enter brings the pads in mid-chord after a gap

@@ -13,7 +13,7 @@ export const LOADOUTS = {
   blades: { name: 'Blades only', carries: ['blade'], hand: 'blade' },
 };
 export const DEFAULT_ARMS = 'standard';
-export const loadoutOf = w => LOADOUTS[w.arms] || LOADOUTS[DEFAULT_ARMS];
+const loadoutOf = w => LOADOUTS[w.arms] || LOADOUTS[DEFAULT_ARMS];
 export const carries = (w, weapon) => loadoutOf(w).carries.includes(weapon);
 
 export const WEAPONS = {

@@ -16,7 +16,7 @@ export const SNAP_EVERY = 3;            // ticks between snapshots: 20 Hz at the
 export const MAX_MESSAGE = 16 * 1024;   // client → server; snapshots are bigger and flow the other way
 export const ROOM_SIDE_LIMIT = 8;       // humans per side
 export const ROOM_WATCH_LIMIT = 16;     // watchers per room
-export const NAME_MAX = 20;
+const NAME_MAX = 20;
 
 export const cleanName = v => String(v ?? '').replace(/[^\p{L}\p{N} _.\-']/gu, '').trim().slice(0, NAME_MAX) || 'Launchie';
 
