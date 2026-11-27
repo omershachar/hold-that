@@ -5,26 +5,20 @@
 //   npm run e2e -- [url] [shots-dir]      CHROME=<binary> uses another Chromium
 // The server must have multiplayer on (the default) for the multiplayer checks.
 // Software rendering is slow (~8 fps): checks step the sim by hand with setManual(true) + step(n).
-const { chromium } = require('playwright');
+const { launch, wait, frames, seedSettings } = require('./e2e-lib.cjs');
 const URL_ = process.argv[2] || 'http://localhost:8790/';
 const SHOTS = process.argv[3] || null;
-const ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'];
 
 const results = []; let failed = 0;
 function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== undefined ? '  ' + JSON.stringify(detail) : ''}`); }
-const wait = ms => new Promise(r => setTimeout(r, ms));
-// wait until the page has drawn n more frames: on a slow software-rendered runner a frame can take seconds,
-// so a fixed sleep may read the HUD before it has been redrawn at all
-const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = () => (--n <= 0 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
 
 (async () => {
-  const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ARGS });
+  const browser = await launch();
   // every page starts at Low graphics unless a test saved its own settings: the checks are about the game, not the GPU
   // and after the first page, which plays as a new player would, they ask for the cube they were written against; the sphere has its own checks and the soak
-  const lowGfx = set => { try { if (!localStorage.getItem('battleroom.settings')) localStorage.setItem('battleroom.settings', JSON.stringify(set)); } catch { } };
   let firstPage = true;
   const _newPage = browser.newPage.bind(browser), _newContext = browser.newContext.bind(browser);
-  browser.newContext = async o => { const c = await _newContext(o); await c.addInitScript(lowGfx, firstPage ? { quality: 0 } : { quality: 0, map: 'steel' }); firstPage = false; return c; };
+  browser.newContext = async o => { const c = await _newContext(o); await c.addInitScript(seedSettings, firstPage ? { quality: 0 } : { quality: 0, map: 'steel' }); firstPage = false; return c; };
   browser.newPage = async o => { const c = await browser.newContext(o); return c.newPage(); };
   const errors = [];
   const watch = page => { page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); page.on('pageerror', e => errors.push('PAGEERROR ' + e.message)); page.on('response', r => { if (r.status() >= 400 && !r.url().includes('/log')) errors.push(`HTTP ${r.status()} ${r.url()}`); }); };

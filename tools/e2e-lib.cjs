@@ -1,0 +1,45 @@
+// What every browser check shares: how the browser is launched, the two waits, and the runner that lets one
+// tools/e2e-*.cjs file run by itself. tools/e2e.cjs runs them all in one browser and keeps its own count.
+const { chromium } = require('playwright');
+
+// software rendering: the checks are about the game, not the GPU, and a CI runner has none
+const ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'];
+const launch = () => chromium.launch({ executablePath: process.env.CHROME, args: ARGS });
+const wait = ms => new Promise(r => setTimeout(r, ms));
+// wait until the page has drawn n more frames: on a slow software-rendered runner a frame can take seconds,
+// so a fixed sleep may read the HUD before it has been redrawn at all
+const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = () => (--n <= 0 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
+// runs in the page before its own scripts: a page with no saved settings starts with these
+const seedSettings = set => { try { if (!localStorage.getItem('battleroom.settings')) localStorage.setItem('battleroom.settings', JSON.stringify(set)); } catch { } };
+
+// Two browsers in one duel on the server at url, both past the intro and playing: Alpha hosts, Bravo joins from the list.
+// label names the checks in the page's quality log. Returns each one's context and page.
+async function openDuel({ browser, url, watch, viewport, label }) {
+  const open = async name => { const c = await browser.newContext({ viewport }), p = await c.newPage(); watch(p); await p.goto(url); await p.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 }); await p.evaluate(label => { const b = __battleroom; b.QUALITY[0].scale = 0.3; b.applyQuality(0, label); }, label); await p.click('#mpBtn'); await p.fill('#mpName', name); await p.click('#mpConnectBtn'); await p.waitForFunction(() => !document.getElementById('mpLobby').hidden, null, { polling: 100, timeout: 8000 }); return { c, p }; };
+  const A = await open('Alpha'), G = await open('Bravo'), pa = A.p, pb = G.p;
+  await pa.click('#mpBattle button[data-v="duel"]'); await pa.click('#mpCreate'); await pa.waitForFunction(() => !document.getElementById('mpRoom').hidden, null, { polling: 100, timeout: 8000 });
+  const code = await pa.evaluate(() => document.getElementById('mpRoomCode').textContent);
+  await pb.waitForFunction(c => !!document.querySelector(`#mpRooms button[data-code="${c}"]`), code, { polling: 100, timeout: 8000 }); await pb.click(`#mpRooms button[data-code="${code}"]`);
+  await pa.waitForFunction(() => document.querySelectorAll('#mpSides li:not(.away)').length === 2, null, { polling: 100, timeout: 8000 }); await pa.click('#mpStart');
+  for (const pg of [pa, pb]) { await pg.waitForFunction(() => ['intro', 'play'].includes(__battleroom.state.mode), null, { polling: 100, timeout: 8000 }); await pg.evaluate(() => __battleroom.skipIntro()); await pg.waitForFunction(() => __battleroom.state.mode === 'play', null, { polling: 100, timeout: 8000 }); }
+  return { A, G, pa, pb };
+}
+
+// One file's checks on a browser of their own: `node tools/e2e-<name>.cjs [url]`. settings: what every page starts
+// with (null: whatever a new player gets).
+async function standalone(name, checks, settings = null) {
+  const url = process.argv[2] || 'http://localhost:8790/';
+  const browser = await launch();
+  if (settings) { const _ctx = browser.newContext.bind(browser); browser.newContext = async o => { const c = await _ctx(o); await c.addInitScript(seedSettings, settings); return c; }; }
+  let failed = 0, total = 0; const errors = [];
+  const check = (name, ok, detail) => { total++; if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== undefined ? '  ' + JSON.stringify(detail) : ''}`); };
+  const watch = page => { page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); page.on('pageerror', e => errors.push('PAGEERROR ' + e.message)); };
+  await checks({ browser, url, check, watch });
+  check(`${name}: no console errors or page errors`, errors.length === 0, errors.slice(0, 5));
+  await browser.close();
+  console.log(`\n${total - failed}/${total} passed`);
+  process.exit(failed ? 1 : 0);
+}
+const run = (...a) => standalone(...a).catch(e => { console.error(e); process.exit(2); });
+
+module.exports = { ARGS, launch, wait, frames, seedSettings, openDuel, run };

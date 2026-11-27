@@ -2,10 +2,8 @@
 // How a phone draws, on an emulated phone at dpr 3: the real composer target at each quality, picked by real CDP touches; Dead Orbit's GPU memory over restarts; auto quality climbing and stopping;
 // the title's calm 30 fps. Software rendering can't reach 55 fps, so the climb is judged on forceFps through the real frame loop. No real phone has run this, and a phone's GPU frame times can't be measured here.
 //   node tools/e2e-render.cjs [url]        CHROME=<binary> uses another Chromium. tools/e2e.cjs runs it too
-const { chromium } = require('playwright');
+const { wait, frames } = require('./e2e-lib.cjs');
 
-const wait = ms => new Promise(r => setTimeout(r, ms));
-const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = () => (--n <= 0 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
 
 async function renderChecks({ browser, url, check, watch }) {
   const phone = async (settings, viewport = { width: 844, height: 390 }) => {
@@ -93,15 +91,4 @@ async function renderChecks({ browser, url, check, watch }) {
 
 module.exports = { renderChecks };
 
-if (require.main === module) (async () => {
-  const url = process.argv[2] || 'http://localhost:8790/';
-  const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'] });
-  let failed = 0, total = 0; const errors = [];
-  const check = (name, ok, detail) => { total++; if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== undefined ? '  ' + JSON.stringify(detail) : ''}`); };
-  const watch = page => { page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); page.on('pageerror', e => errors.push('PAGEERROR ' + e.message)); };
-  await renderChecks({ browser, url, check, watch });
-  check('render: no console errors or page errors', errors.length === 0, errors.slice(0, 5));
-  await browser.close();
-  console.log(`\n${total - failed}/${total} passed`);
-  process.exit(failed ? 1 : 0);
-})().catch(e => { console.error(e); process.exit(2); });
+if (require.main === module) require('./e2e-lib.cjs').run('render', renderChecks);

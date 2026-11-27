@@ -2,10 +2,8 @@
 // Grab and Hands by real input: real keys and a real mouse on the page. The debug hook only places bodies, steps the sim and reads back the effect; nothing here calls a grab in or bumps a stat.
 // The pad and the touches are in tools/e2e-pad.cjs and tools/e2e-touch.cjs. No GPU or real device has run this.
 //   node tools/e2e-grab.cjs [url]        CHROME=<binary> uses another Chromium. tools/e2e.cjs runs it too
-const { chromium } = require('playwright');
+const { wait, frames, openDuel } = require('./e2e-lib.cjs');
 
-const wait = ms => new Promise(r => setTimeout(r, ms));
-const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = () => (--n <= 0 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
 const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 async function grabChecks({ browser, url, check, watch }) {
@@ -71,13 +69,7 @@ async function grabChecks({ browser, url, check, watch }) {
   await ctx.close();
 
   /* ---------- online: a stow through a real server, seen by the other browser ---------- */
-  const open = async name => { const c = await browser.newContext({ viewport: { width: 800, height: 450 } }), p = await c.newPage(); watch(p); await p.goto(url); await p.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 }); await p.evaluate(() => { const b = __battleroom; b.QUALITY[0].scale = 0.3; b.applyQuality(0, 'grab checks'); }); await p.click('#mpBtn'); await p.fill('#mpName', name); await p.click('#mpConnectBtn'); await p.waitForFunction(() => !document.getElementById('mpLobby').hidden, null, { polling: 100, timeout: 8000 }); return { c, p }; };
-  const A = await open('Alpha'), G = await open('Bravo'), pa = A.p, pb = G.p;
-  await pa.click('#mpBattle button[data-v="duel"]'); await pa.click('#mpCreate'); await pa.waitForFunction(() => !document.getElementById('mpRoom').hidden, null, { polling: 100, timeout: 8000 });
-  const code = await pa.evaluate(() => document.getElementById('mpRoomCode').textContent);
-  await pb.waitForFunction(c => !!document.querySelector(`#mpRooms button[data-code="${c}"]`), code, { polling: 100, timeout: 8000 }); await pb.click(`#mpRooms button[data-code="${code}"]`);
-  await pa.waitForFunction(() => document.querySelectorAll('#mpSides li:not(.away)').length === 2, null, { polling: 100, timeout: 8000 }); await pa.click('#mpStart');
-  for (const pg of [pa, pb]) { await pg.waitForFunction(() => ['intro', 'play'].includes(__battleroom.state.mode), null, { polling: 100, timeout: 8000 }); await pg.evaluate(() => __battleroom.skipIntro()); await pg.waitForFunction(() => __battleroom.state.mode === 'play', null, { polling: 100, timeout: 8000 }); }
+  const { A, G, pa, pb } = await openDuel({ browser, url, watch, viewport: { width: 800, height: 450 }, label: 'grab checks' });
   await wait(600); const id = await pa.evaluate(() => __battleroom.player.id);
   await pa.keyboard.press('KeyY'); const mine = await pa.waitForFunction(() => __battleroom.player.stowed && __battleroom.player.hand === null, null, { polling: 30, timeout: 4000 }).then(() => true, () => false), theirs = await pb.waitForFunction(id => { const s = __battleroom.world.soldiers[id]; return s.stowed && s.hand === null; }, id, { polling: 30, timeout: 4000 }).then(() => true, () => false);
   check('online: the key stows through the server, and the other browser sees two free hands', mine && theirs, { mine, theirs });
@@ -86,17 +78,4 @@ async function grabChecks({ browser, url, check, watch }) {
 
 module.exports = { grabChecks };
 
-if (require.main === module) (async () => {
-  const url = process.argv[2] || 'http://localhost:8790/';
-  const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'] });
-  const _ctx = browser.newContext.bind(browser);
-  browser.newContext = async o => { const c = await _ctx(o); await c.addInitScript(() => { try { if (!localStorage.getItem('battleroom.settings')) localStorage.setItem('battleroom.settings', JSON.stringify({ quality: 0 })); } catch { } }); return c; };
-  let failed = 0, total = 0; const errors = [];
-  const check = (name, ok, detail) => { total++; if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== undefined ? '  ' + JSON.stringify(detail) : ''}`); };
-  const watch = page => { page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); page.on('pageerror', e => errors.push('PAGEERROR ' + e.message)); };
-  await grabChecks({ browser, url, check, watch });
-  check('grab: no console errors or page errors', errors.length === 0, errors.slice(0, 5));
-  await browser.close();
-  console.log(`\n${total - failed}/${total} passed`);
-  process.exit(failed ? 1 : 0);
-})().catch(e => { console.error(e); process.exit(2); });
+if (require.main === module) require('./e2e-lib.cjs').run('grab', grabChecks, { quality: 0 });

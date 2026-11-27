@@ -2,10 +2,8 @@
 // The ropes and the whip by real input: real key presses and a real mouse through the page, and online a real room on a real server, seen from a second browser. The debug hook only places bodies,
 // steps the sim and reads back the effect; nothing here calls a line in or bumps a stat. The pad's are in tools/e2e-pad.cjs and the touches in tools/e2e-touch.cjs. No GPU or real device has run this.
 //   node tools/e2e-line.cjs [url]        CHROME=<binary> uses another Chromium. tools/e2e.cjs runs it too
-const { chromium } = require('playwright');
+const { wait, frames, openDuel } = require('./e2e-lib.cjs');
 
-const wait = ms => new Promise(r => setTimeout(r, ms));
-const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = () => (--n <= 0 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
 const ready = page => page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 });
 // how the view is held: its up and its forward, off the camera itself
 const view = page => page.evaluate(() => { const b = __battleroom, T = b.THREE; return { up: new T.Vector3(0, 1, 0).applyQuaternion(b.camera.quaternion).toArray(), fwd: new T.Vector3(0, 0, -1).applyQuaternion(b.camera.quaternion).toArray(), body: b.P.bodyQ.toArray() }; });
@@ -153,13 +151,7 @@ async function lineChecks({ browser, url, check, watch }) {
   await oldCtx.close();
 
   /* ---------- online: a real room on the real server, and the other browser sees it ---------- */
-  const open = async name => { const c = await browser.newContext({ viewport: { width: 400, height: 225 } }), p = await c.newPage(); watch(p); await p.goto(url); await ready(p); await p.evaluate(() => { const b = __battleroom; b.QUALITY[0].scale = 0.3; b.applyQuality(0, 'line checks'); }); await p.click('#mpBtn'); await p.fill('#mpName', name); await p.click('#mpConnectBtn'); await p.waitForFunction(() => !document.getElementById('mpLobby').hidden, null, { polling: 100, timeout: 8000 }); return { c, p }; };
-  const A = await open('Alpha'), G = await open('Bravo'), pa = A.p, pb = G.p;
-  await pa.click('#mpBattle button[data-v="duel"]'); await pa.click('#mpCreate'); await pa.waitForFunction(() => !document.getElementById('mpRoom').hidden, null, { polling: 100, timeout: 8000 });
-  const code = await pa.evaluate(() => document.getElementById('mpRoomCode').textContent);
-  await pb.waitForFunction(c => !!document.querySelector(`#mpRooms button[data-code="${c}"]`), code, { polling: 100, timeout: 8000 }); await pb.click(`#mpRooms button[data-code="${code}"]`);
-  await pa.waitForFunction(() => document.querySelectorAll('#mpSides li:not(.away)').length === 2, null, { polling: 100, timeout: 8000 }); await pa.click('#mpStart');
-  for (const pg of [pa, pb]) { await pg.waitForFunction(() => ['intro', 'play'].includes(__battleroom.state.mode), null, { polling: 100, timeout: 8000 }); await pg.evaluate(() => __battleroom.skipIntro()); await pg.waitForFunction(() => __battleroom.state.mode === 'play', null, { polling: 100, timeout: 8000 }); }
+  const { A, G, pa, pb } = await openDuel({ browser, url, watch, viewport: { width: 400, height: 225 }, label: 'line checks' });
   await wait(800);
   // on the wall by the gate: turn until the crosshair lights on something far enough, and out in the room rather than along the wall you are on, that the rope is still out when a slow page looks, as a person would
   const seek = (least = 24, dead = false) => pa.evaluate(([least, dead]) => { const b = __battleroom, T = b.THREE, s = b.player, x = new T.Vector3(1, 0, 0), q = new T.Quaternion(); for (let i = 0; i < 300; i++) { q.copy(b.P.bodyQ).multiply(new T.Quaternion().setFromAxisAngle(x, b.P.pitch)); s.aim.set(0, 0, -1).applyQuaternion(q); const a = b.pickAnchor(s, b.world), c = s.contact; if (a && !a.body && a.dist >= least && (!c || s.aim.dot(c.n) > 0.3) && (!dead || !a.star || a.at.clone().sub(s.pos).normalize().dot(s.aim) > 0.999)) return true; b.look(60, i < 60 ? 0 : i % 2 ? 30 : -25); } return false; }, [least, dead]);
@@ -214,17 +206,4 @@ async function lineChecks({ browser, url, check, watch }) {
 
 module.exports = { lineChecks };
 
-if (require.main === module) (async () => {
-  const url = process.argv[2] || 'http://localhost:8790/';
-  const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'] });
-  const _ctx = browser.newContext.bind(browser);
-  browser.newContext = async o => { const c = await _ctx(o); await c.addInitScript(() => { try { if (!localStorage.getItem('battleroom.settings')) localStorage.setItem('battleroom.settings', JSON.stringify({ quality: 0 })); } catch { } }); return c; };
-  let failed = 0, total = 0; const errors = [];
-  const check = (name, ok, detail) => { total++; if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== undefined ? '  ' + JSON.stringify(detail) : ''}`); };
-  const watch = page => { page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); page.on('pageerror', e => errors.push('PAGEERROR ' + e.message)); };
-  await lineChecks({ browser, url, check, watch });
-  check('line: no console errors or page errors', errors.length === 0, errors.slice(0, 5));
-  await browser.close();
-  console.log(`\n${total - failed}/${total} passed`);
-  process.exit(failed ? 1 : 0);
-})().catch(e => { console.error(e); process.exit(2); });
+if (require.main === module) require('./e2e-lib.cjs').run('line', lineChecks, { quality: 0 });

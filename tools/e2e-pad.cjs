@@ -3,11 +3,10 @@
 // change its buttons and axes frame by frame, so the game's own poll reads them. Nothing here calls pushDown, togglePause or
 // the like: the debug hook only places bodies, steps the sim and reads back the effect. No physical pad has run this.
 //   node tools/e2e-pad.cjs [url]        CHROME=<binary> uses another Chromium. tools/e2e.cjs runs it too
-const { chromium } = require('playwright');
+const { wait } = require('./e2e-lib.cjs');
 
 const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 const LX = 0, LY = 1, RX = 2, RY = 3;
-const wait = ms => new Promise(r => setTimeout(r, ms));
 const frames = (page, n = 1) => page.evaluate(n => new Promise(r => { const f = () => (--n <= 0 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
 
 function stubPad() {
@@ -365,17 +364,4 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
 
 module.exports = { padChecks };
 
-if (require.main === module) (async () => {
-  const url = process.argv[2] || 'http://localhost:8790/';
-  const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'] });
-  const _ctx = browser.newContext.bind(browser);
-  browser.newContext = async o => { const c = await _ctx(o); await c.addInitScript(() => { try { if (!localStorage.getItem('battleroom.settings')) localStorage.setItem('battleroom.settings', JSON.stringify({ quality: 0 })); } catch { } }); return c; };
-  let failed = 0, total = 0; const errors = [];
-  const check = (name, ok, detail) => { total++; if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== undefined ? '  ' + JSON.stringify(detail) : ''}`); };
-  const watch = page => { page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); page.on('pageerror', e => errors.push('PAGEERROR ' + e.message)); };
-  await padChecks({ browser, url, check, watch });
-  check('pad: no console errors or page errors', errors.length === 0, errors.slice(0, 5));
-  await browser.close();
-  console.log(`\n${total - failed}/${total} passed`);
-  process.exit(failed ? 1 : 0);
-})().catch(e => { console.error(e); process.exit(2); });
+if (require.main === module) require('./e2e-lib.cjs').run('pad', padChecks, { quality: 0 });
