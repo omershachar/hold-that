@@ -5,12 +5,12 @@ import assert from 'node:assert/strict';
 import { createGameServer } from '../server/app.mjs';
 import { createMirror, applySnapshot, advanceMirror, encodeSnapshot, worldConfig, pressLine, letGoLine, LINE_ANSWER, PROTOCOL, STRIDE, SNAP_EVERY } from '../src/net/protocol.js';
 import { emptyCommand, createWorld, setCommand, step, bind, pushExit, canLine, ropeOn, V3, STEP, WHIP, PUSH_MIN, PUSH_MAX, KICK_POWER, R } from '../src/sim/index.js';
+import { sleep } from './helpers.mjs';
 
 const app = createGameServer({ multiplayer: true, diagnostics: false });
 const { port } = await app.listen(0, '127.0.0.1');
 after(() => app.close());
 const base = `http://127.0.0.1:${port}`;
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function client(token) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/ws${token ? '?token=' + token : ''}`); const inbox = []; const waiters = [];

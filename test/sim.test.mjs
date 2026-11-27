@@ -2,11 +2,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld as newWorld, step, setCommand, emptyCommand, sanitizeCommand, drainEvents, stateHash, countActive, canTakeover, freezePart, bind, outcome, setPilotConnected, crawlDirection, STEP, TAKEOVER_DELAY, GATE_Z, CORNERS, R, PUSH_MIN, V3, TUNE, pilotSpread } from '../src/sim/index.js';
+import { run } from './helpers.mjs';
 
 // these rules were written against the cube's flat walls; a test of another room says so
 const createWorld = (o = {}) => newWorld({ map: 'steel', ...o });
 
-const run = (w, seconds, each) => { const n = Math.round(seconds / STEP); for (let i = 0; i < n; i++) { if (each) each(w, i); step(w); } return w; };
 
 test('same seed and same commands replay to the same state (lockstep / desync check prerequisite)', () => {
   const script = (w, i) => { const c = emptyCommand(); c.aim = [0, 0, -1]; c.fire = i % 30 === 0; if (i === 90) c.push = { dir: [0, 0.2, -1], power: 0.5 }; setCommand(w, 0, c); };

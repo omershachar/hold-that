@@ -6,6 +6,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { createGameServer } from '../server/app.mjs';
+import { sleep } from './helpers.mjs';
 
 const dist = fs.mkdtempSync(path.join(os.tmpdir(), 'battleroom-static-'));
 fs.writeFileSync(path.join(dist, 'index.html'), 'hello');
@@ -14,7 +15,6 @@ const app = createGameServer({ dist, multiplayer: false });
 const { port } = await app.listen(0, '127.0.0.1');
 after(async () => { await app.close(); fs.rmSync(dist, { recursive: true, force: true }); });
 const base = `http://127.0.0.1:${port}`;
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // the raw bytes of the request line: no client library gets to tidy the path first
 const raw = target => new Promise((res, rej) => {

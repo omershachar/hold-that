@@ -8,8 +8,8 @@ import { LocalSession, RemoteSession } from '../src/agent/session.js';
 import { trajectory, observe } from '../src/agent/agent.js';
 import { STEP, bind, setCommand, step, emptyCommand } from '../src/sim/index.js';
 import { createGameServer } from '../server/app.mjs';
+import { sleep } from './helpers.mjs';
 
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 test('swap_weapon changes what fire does, both ways', async () => {
   const [a, b] = InMemoryTransport.createLinkedPair();

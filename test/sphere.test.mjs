@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, setCommand, emptyCommand, freezePart, bind, stateHash, nearestSurface, rayEnv, sweepEnv, overGate, outcome, STEP, R, H, SPHERE_R, CORNERS, GATE_Z, TRIM, REACH, MODES, BATTLES, V3 } from '../src/sim/index.js';
 import { createMirror, applySnapshot, encodeSnapshot, worldConfig } from '../src/net/protocol.js';
+import { run } from './helpers.mjs';
 
-const run = (w, seconds, each) => { const n = Math.round(seconds / STEP); for (let i = 0; i < n; i++) { if (each) each(w, i); step(w); } return w; };
 const cmd = (w, extra) => { const c = emptyCommand(); Object.assign(c, extra); setCommand(w, 0, c); };
 const inRoom = p => p.length() <= SPHERE_R + 1e-6 || (overGate(p.x, p.y) && Math.abs(p.z) <= H + 7);
 const world = (battle = 'train', extra = {}) => { const w = createWorld({ battle, map: 'sphere', ...extra }); bind(w); return w; };

@@ -2,19 +2,13 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameServer } from '../server/app.mjs';
+import { sleep, wsClient } from './helpers.mjs';
 
 const app = createGameServer({ multiplayer: true, diagnostics: false });
 const { port } = await app.listen(0, '127.0.0.1');
 after(() => app.close());
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-function client(token) {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws${token ? '?token=' + token : ''}`), inbox = [], waiters = [];
-  ws.onmessage = e => { const m = JSON.parse(e.data); const w = waiters.find(x => x.pred(m)); if (w) { waiters.splice(waiters.indexOf(w), 1); w.res(m); } else inbox.push(m); };
-  const next = (pred, ms = 4000) => { const i = inbox.findIndex(pred); if (i >= 0) return Promise.resolve(inbox.splice(i, 1)[0]);
-    return new Promise((res, rej) => { waiters.push({ pred, res }); setTimeout(() => rej(new Error('timeout waiting')), ms); }); };
-  return { ws, inbox, next, open: new Promise(r => { ws.onopen = r; }), send: m => ws.send(JSON.stringify(m)) };
-}
+const client = token => wsClient(port, token);
 async function battleWithNobodyLeft() {
   const a = client(); await a.open; const { token } = await a.next(m => m.t === 'welcome');
   a.send({ t: 'create', battle: 0 }); const { code } = await a.next(m => m.t === 'room');

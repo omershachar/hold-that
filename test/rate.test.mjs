@@ -6,11 +6,11 @@ import { createGameServer } from '../server/app.mjs';
 import { NetClient } from '../src/client/net.js';
 import { createMirror, worldConfig } from '../src/net/protocol.js';
 import { createWorld, emptyCommand } from '../src/sim/index.js';
+import { sleep } from './helpers.mjs';
 
 const app = createGameServer({ multiplayer: true, diagnostics: false });
 const { port } = await app.listen(0, '127.0.0.1');
 after(() => app.close());
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function client() {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`), got = [];

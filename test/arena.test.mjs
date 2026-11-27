@@ -4,11 +4,11 @@ import assert from 'node:assert/strict';
 import { createWorld as newWorld, step, setCommand, emptyCommand, drainEvents, stateHash, freezePart, bind, outcome, isActive, STEP, R, BLADE, FLAG, GATE_Z, MODES, HORDE_POOL, REVIVE_TIME, LIMB_THAW, V3 } from '../src/sim/index.js';
 import { createMirror, applySnapshot, encodeSnapshot, worldConfig } from '../src/net/protocol.js';
 import { createGameServer } from '../server/app.mjs';
+import { run, wsClient } from './helpers.mjs';
 
 // these rules were written against the cube's flat walls; a test of another room says so
 const createWorld = (o = {}) => newWorld({ map: 'steel', ...o });
 
-const run = (w, seconds, each) => { const n = Math.round(seconds / STEP); for (let i = 0; i < n; i++) { if (each) each(w, i); step(w); } return w; };
 const cmd = (w, id, extra) => { const c = emptyCommand(); Object.assign(c, extra); setCommand(w, id, c); };
 const momentum = (...bodies) => bodies.reduce((p, b) => p.addScaledVector(b.vel, b.mass), V3());
 // park two soldiers in the middle of the room, free of every surface and everybody else
@@ -176,10 +176,7 @@ test('an arena snapshot rebuilds the same score, flags, blades and frozen spin i
 
 test('rooms: a duel seats one per side and turns a third away; Dead Orbit lets you pick the Drift; a big team grows the arena', async () => {
   const app = createGameServer({ multiplayer: true, diagnostics: false }); const { port } = await app.listen(0, '127.0.0.1'); after(() => app.close());
-  const client = () => { const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`), inbox = [], waiters = [];
-    ws.onmessage = e => { const m = JSON.parse(e.data); const w = waiters.find(x => x.pred(m)); if (w) { waiters.splice(waiters.indexOf(w), 1); w.res(m); } else inbox.push(m); };
-    const next = (pred, ms = 4000) => { const i = inbox.findIndex(pred); if (i >= 0) return Promise.resolve(inbox.splice(i, 1)[0]); return new Promise((res, rej) => { waiters.push({ pred, res }); setTimeout(() => rej(new Error('timeout')), ms); }); };
-    return { next, open: new Promise(r => { ws.onopen = r; }), send: m => ws.send(JSON.stringify(m)), close: () => ws.close() }; };
+  const client = () => wsClient(port);
   const [a, b, c] = [client(), client(), client()]; await Promise.all([a.open, b.open, c.open]);
   for (const x of [a, b, c]) await x.next(m => m.t === 'welcome');
   a.send({ t: 'create', battle: 'duel' }); const room = await a.next(m => m.t === 'room');

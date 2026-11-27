@@ -3,8 +3,8 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, setPilotConnected, freezePart, drainEvents, bind, isActive, STEP } from '../src/sim/index.js';
 import { createGameServer } from '../server/app.mjs';
+import { run } from './helpers.mjs';
 
-const run = (w, seconds) => { const n = Math.round(seconds / STEP); for (let i = 0; i < n; i++) step(w); };
 const drift = () => { const w = createWorld({ battle: 'survival', seats: [1], map: 'steel', seed: 5 }); bind(w); run(w, 1); return { w, p: w.pilots[0] }; };
 // out of the pool and a pilot's body: fighting, or shot again by now and on the five seconds any pilot gets
 const inPlay = s => !s.dormant && s.pilot != null && s.pos.length() > 1 && (isActive(s) || s.respawnAt != null);

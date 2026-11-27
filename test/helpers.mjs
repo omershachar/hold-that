@@ -1,0 +1,18 @@
+// What the tests share. Not a test file itself: `npm test` only runs *.test.mjs.
+import { step, STEP } from '../src/sim/index.js';
+
+export const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// step a world through that many seconds of battle; each(w, i) runs before every step
+export const run = (w, seconds, each) => { const n = Math.round(seconds / STEP); for (let i = 0; i < n; i++) { if (each) each(w, i); step(w); } return w; };
+
+// A player's socket to a room server on this machine. next(pred) is the next message that matches, whether it
+// has come already or not, and each message is handed out once. closed is the close code, when it comes.
+export function wsClient(port, token) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws${token ? '?token=' + token : ''}`), inbox = [], waiters = [];
+  ws.onmessage = e => { const m = JSON.parse(e.data); const w = waiters.find(x => x.pred(m)); if (w) { waiters.splice(waiters.indexOf(w), 1); w.res(m); } else inbox.push(m); };
+  const next = (pred, ms = 4000) => { const i = inbox.findIndex(pred); if (i >= 0) return Promise.resolve(inbox.splice(i, 1)[0]);
+    return new Promise((res, rej) => { waiters.push({ pred, res }); setTimeout(() => rej(new Error('timeout waiting')), ms); }); };
+  const closed = new Promise(r => ws.addEventListener('close', e => r(e.code)));
+  return { ws, inbox, next, closed, open: new Promise(r => { ws.onopen = r; }), send: m => ws.send(JSON.stringify(m)), close: () => ws.close() };
+}
