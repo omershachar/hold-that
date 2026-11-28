@@ -157,6 +157,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
       }
       c.room = r; r.emptySince = null;
       if (!r.host || !r.host.ws) r.host = c;
+      log('room', { code: r.code, ev: 'join', name: c.name, battle: r.config.battle, players: r.players.length });
       if (r.state === 'live') {
         if (p.pilot == null && !seat(r, p)) return send(c.ws, { t: 'error', msg: 'Nobody left on that side to fly.' });
         setPilotConnected(r.world, p.pilot, true);

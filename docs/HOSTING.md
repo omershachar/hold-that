@@ -9,14 +9,17 @@ mise run up       # start it, or update it to what is checked out
 
 `up` builds the game, runs every unit test, starts the server in the background and prints where it is. It stays up when you log out and comes back after a reboot, until `mise run down`.
 
-## The five commands
+## The commands
 
 | Command | What it does |
 |---|---|
 | `mise run up` | Start the game, or replace the running one with what is checked out. Safe to run twice |
 | `mise run status` | Is it up, which version, how many are connected, and the addresses to give people |
-| `mise run logs` | What the server has printed. `-f` keeps following, `-n 500` shows more |
-| `mise run down` | Stop it. Everyone in a battle is dropped |
+| `mise run logs` | What the server has printed: one line when someone joins, a battle starts or ends, someone drops. `-f` keeps following, `-n 500` shows more. Times are UTC |
+| `mise run console` | The host's view in tmux: status across the top, the log and the containers' load under it. Run it again to come back; `Ctrl-b d` leaves it running |
+| `mise run share on` / `off` | Open or close a public link for someone outside your network (below) |
+| `mise run stats` | Measure what a game costs to host (below) |
+| `mise run down` | Stop it, and close the public link. Everyone in a battle is dropped |
 | `mise run rollback` | Put the previous version back, when an update went wrong |
 
 To update: `git pull && mise run up`. People in a battle are dropped for the few seconds the swap takes, and the page reconnects on its own.
@@ -30,13 +33,37 @@ To update: `git pull && mise run up`. People in a battle are dropped for the few
 | On the same machine | `http://localhost:8790/` | Nothing |
 | On your [Tailscale](https://tailscale.com) network | `http://<machine>.<tailnet>.ts.net:8790/` | Both machines on the tailnet, and its access rules letting them reach yours |
 | On the same Wi-Fi or LAN | `http://<this machine's address>:8790/` | Your firewall letting port 8790 in |
-| Anywhere else | Nothing yet | See below |
+| Anywhere else | The link `mise run share on` prints | Nothing on their side |
 
 They open the address in a browser, or type it on the Multiplayer screen of the desktop app. One of you makes a room and reads out its four-letter code.
 
-**Someone outside your network.** This project does not open a machine to the internet for you. That takes a tunnel (Tailscale Funnel, Cloudflare Tunnel) or a forwarded port on your router, and it is your decision: anyone who has the address can then connect. The simplest thing that needs none of that is to invite the person to your tailnet, or to share the machine with them from the Tailscale admin console.
+**Someone outside your network.** `mise run share on` starts a [Cloudflare quick tunnel](https://try.cloudflare.com/) beside the game and prints an `https://<four-words>.trycloudflare.com/` address. It is free and needs no account, no open port and no change to a firewall: the tunnel dials out. Know what it is:
+
+- Anyone who has the link can play on your machine until `mise run share off` or `mise run down`. There are no accounts; a private room is private by its code only.
+- The address is new every time, and the tunnel is not restarted after a reboot, so a link never comes back on its own.
+- Cloudflare offers quick tunnels for testing, with no promise of uptime. For friends on a game night it is right; for a server that is always public, use a named tunnel on a domain of your own.
+- Play goes host → Cloudflare → player, so it adds a little delay next to a direct address. People who can use a tailnet or LAN address should.
 
 A page served over plain `http` cannot keep a phone's screen awake during a battle; over `https` or on `localhost` it can.
+
+## What it costs
+
+No money: the game, Docker, a tailnet and the quick tunnel are all free. What it uses is network and a little of one CPU core. `mise run stats` measures it on your machine, on a server of its own, in about a minute; these are from one run (two players a battle who move and shoot the whole time; one player's share shown):
+
+| Battle | Soldiers | Down, kbit/s | Up, kbit/s | MB an hour, one player | Server CPU, one core |
+|---|---|---|---|---|---|
+| Duel | 2 | 11 | 19 | 14 | 11% |
+| Dead Orbit | 52 | 20 | 19 | 18 | 12% |
+| Capture the Flag | 12 | 34 | 19 | 24 | 13% |
+| Team Deathmatch | 12 | 40 | 19 | 27 | 13% |
+| Co-op drill | 80 | 104 | 19 | 55 | 15% |
+| Versus | 80 | 158 | 19 | 80 | 17% |
+
+- The host carries every player's share: three people in a Team Deathmatch are about 80 MB an hour through the host's connection.
+- A first visit downloads the page, 1.9 MB (about 1.1 MB wherever it is compressed on the way). After that the browser keeps it.
+- The server holds about 25 MB of memory idle and about 120 MB after many battles. An open tunnel with nobody on it moves about 1 MB an hour.
+- Cheapest on the network: a Duel, then Dead Orbit. Most expensive: the two 80-soldier battles, which cost four to seven times a Team Deathmatch.
+- The numbers leave out TCP/IP and TLS headers; add about a tenth.
 
 ## Settings
 
@@ -67,11 +94,12 @@ Every command above runs without a prompt and can be run again safely. `mise run
   "addresses": [
     { "who": "this machine", "url": "http://localhost:8790/" },
     { "who": "anyone on your tailnet", "url": "http://host.example.ts.net:8790/" }
-  ]
+  ],
+  "share": { "on": false, "url": null }
 }
 ```
 
-`running` is what the server itself answered on `GET /api/info`, so it is true however the server was started. `container` is null when Docker is not what runs it. `up` exits 0 only once the new version answers; `node tools/host.mjs --require` exits 1 when the game is down.
+`running` is what the server itself answered on `GET /api/info`, so it is true however the server was started. `container` is null when Docker is not what runs it. `up` exits 0 only once the new version answers; `share on` prints the link on its first line; `mise run -q stats --json` gives the table above as numbers; `console` run with no terminal starts the tmux session and says how to attach; `node tools/host.mjs --require` exits 1 when the game is down.
 
 ## Without Docker
 

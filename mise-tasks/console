@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+#MISE description="The host's view in tmux: the server's log, the status and the machine's load, side by side. Run it again to come back to it"
+set -euo pipefail
+command -v tmux >/dev/null || { echo "mise run console needs tmux" >&2; exit 2; }
+s=battleroom
+if ! tmux has-session -t "$s" 2>/dev/null; then
+  # status across the top; under it the log on the left and the containers' load on the right.
+  # The log pane outlives an update: mise run up replaces the container, and the follow starts again on the new one
+  tmux new-session -d -s "$s" -n host -x 200 -y 50 -c "$PWD" 'watch -t -n 5 node tools/host.mjs'
+  tmux split-window -v -l 70% -t "$s" -c "$PWD" 'while :; do docker compose logs --no-log-prefix --tail 200 -f battleroom 2>/dev/null; echo "-- the game is not running: mise run up --"; sleep 3; done'
+  tmux split-window -h -l 45% -t "$s" -c "$PWD" 'while :; do docker stats --format "table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.NetIO}}" $(docker compose --profile share ps -q 2>/dev/null) 2>/dev/null || { echo "-- nothing running --"; sleep 3; }; done'
+  tmux select-pane -t "$s".1
+fi
+# from a terminal: go to it. From a script or an agent: it is there, and this says how to look
+if ! { [ -t 0 ] && [ -t 1 ]; }; then echo "the console is the tmux session '$s': tmux attach -t $s (leave it with Ctrl-b d; tmux kill-session -t $s ends it)"
+elif [ -n "${TMUX:-}" ]; then tmux switch-client -t "$s"
+else exec tmux attach -t "$s"; fi

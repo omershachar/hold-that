@@ -22,10 +22,12 @@ Zero-gravity team battles, in **the Sphere** (a glass ball in a geodesic lattice
 npm ci               # once
 mise run up          # start it, or update it. It stays up, reboots included
 mise run status      # is it up, who is on it, and the addresses to give people
+mise run share on    # a public link for someone outside your network; share off closes it
+mise run console     # the host's view: status, the log and the load, in tmux
 mise run down        # stop it
 ```
 
-[Hosting a game](docs/HOSTING.md) says who can reach which address and what the settings are.
+[Hosting a game](docs/HOSTING.md) says who can reach which address, what it costs in network, and what the settings are.
 
 The game is at `http://localhost:8790/`. Other players on your network join at the address `mise run status` prints, phones included (touch controls; turn the phone sideways), and the desktop app joins by that address on its Multiplayer screen. Over https or on localhost the screen stays on during a battle; browsers don't offer that to plain http pages, so there the phone sleeps on its own timer.
 

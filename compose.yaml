@@ -22,5 +22,17 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
+  # mise run share on: a public https address for people outside your network, through a Cloudflare quick tunnel
+  # (free, no account, a new random address each time). Never started by mise run up, and not restarted after a reboot
+  tunnel:
+    profiles: [share]
+    image: cloudflare/cloudflared:2026.11.2
+    command: tunnel --no-autoupdate --url http://battleroom:8790
+    depends_on: [battleroom]
+    restart: "no"
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "2" }
+
 volumes:
   logs:

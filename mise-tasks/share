@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+#MISE description="A public link for someone outside your network: share on opens it, share off closes it, share alone says which"
+#USAGE arg "[state]" help="on or off; nothing: say whether it is open" {
+#USAGE   choices "on" "off"
+#USAGE }
+set -euo pipefail
+dc() { docker compose --profile share "$@"; }
+url() { dc logs --no-log-prefix tunnel 2>&1 | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1 || true; }
+case "${usage_state:-}" in
+  on)
+    curl -sf -m 2 "http://localhost:${PORT:-8790}/healthz" >/dev/null || { echo "the game is not running: mise run up first" >&2; exit 1; }
+    if [ -n "$(dc ps -q --status running tunnel 2>/dev/null)" ]; then echo "already open:"; else dc up -d --no-deps --force-recreate tunnel >/dev/null 2>&1; fi
+    # Cloudflare prints the address a few seconds in, and it answers a few seconds after that. The name is asked of
+    # Cloudflare's own DNS: asking this machine's resolver before the name exists makes it remember "no such name" for minutes
+    ok=; for _ in $(seq 45); do u=$(url); [ -n "$u" ] && curl -sf -m 5 --doh-url https://cloudflare-dns.com/dns-query "$u/healthz" >/dev/null 2>&1 && { ok=1; break; }; sleep 1; done
+    u=$(url); [ -n "$u" ] || { echo "the tunnel gave no address: docker compose --profile share logs tunnel" >&2; exit 1; }
+    echo "$u/"
+    [ -n "$ok" ] || echo "(it did not answer from here yet; give it a minute before sending it)"
+    echo "Anyone who has this link can play on this machine until: mise run share off" ;;
+  off)
+    dc rm -sf tunnel >/dev/null 2>&1 || true; echo "closed. The old link is dead; share on makes a new one" ;;
+  *)
+    if [ -n "$(dc ps -q --status running tunnel 2>/dev/null)" ]; then echo "open: $(url)/"; else echo "closed. mise run share on opens a public link"; fi ;;
+esac

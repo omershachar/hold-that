@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+#MISE description="What a game costs to host: network a player for each kind of battle, the server's CPU and memory, the page's size. On a server of its own, about a minute"
+#USAGE flag "--seconds <seconds>" help="How long to watch each battle" default="10"
+#USAGE flag "--json" help="One JSON object, for a script or an agent"
+set -euo pipefail
+mise run -q build >/dev/null 2>&1
+args=(--seconds "${usage_seconds:-10}"); [ "${usage_json:-false}" = true ] && args+=(--json)
+exec node tools/netstats.mjs "${args[@]}"

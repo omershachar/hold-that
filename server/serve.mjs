@@ -12,7 +12,7 @@ import { createGameServer } from './app.mjs';
 
 const env = process.env, flag = (v, d) => (v === undefined || v === '' ? d : v === '1' || v === 'true');
 const app = createGameServer({
-  multiplayer: flag(env.MULTIPLAYER, true),
+  multiplayer: flag(env.MULTIPLAYER, true), events: true,
   diagnostics: flag(env.DIAGNOSTICS, false),
   logDir: env.LOG_DIR || undefined, logMaxMb: +env.LOG_MAX_MB || 20, logStdout: flag(env.LOG_STDOUT, false), logsToken: env.LOGS_TOKEN || '',
   maxRooms: +env.MAX_ROOMS || 32, maxClients: +env.MAX_CLIENTS || 256,

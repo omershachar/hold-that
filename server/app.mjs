@@ -56,7 +56,7 @@ const stamp = () => new Date().toISOString();
 
 export function createGameServer({
   dist = path.join(ROOT, 'dist'), multiplayer = true, diagnostics = false, logDir = path.join(ROOT, 'logs'), logMaxMb = 20, logStdout = false, logsToken = '',
-  maxRooms, maxClients, allowedOrigins = [],
+  maxRooms, maxClients, allowedOrigins = [], events = false,
 } = {}) {
   dist = path.resolve(dist);
   const sseClients = new Set();
@@ -67,7 +67,9 @@ export function createGameServer({
     writeRaw = logFile(path.join(logDir, 'game.jsonl'), logMaxMb * 1024 * 1024); writeTxt = logFile(TXT, logMaxMb * 1024 * 1024);
   }
   function writeLine(line) { if (writeTxt) writeTxt.write(line); if (logStdout) console.log(line); for (const res of sseClients) { if (res.writableLength > MAX_STREAM_BACKLOG) { sseClients.delete(res); res.destroy(); } else res.write(`data: ${line}\n\n`); } } // a reader that stopped reading is dropped, not buffered for
-  const serverLog = (ev, data) => writeLine(`${stamp()} server   -        +      0s ${clean(ev, 14).padEnd(14)} ${JSON.stringify(data).slice(0, 2000)}`);
+  // what the host watches (mise run logs, mise run console): one short line a room event. With diagnostics on stdout the long line below already says it
+  const say = (ev, data) => { if (events && !logStdout) console.log(`${stamp().slice(11, 19)} ${clean(ev, 14)} ${Object.entries(data).map(([k, v]) => `${k}=${clean(typeof v === 'string' ? v : JSON.stringify(v), 200)}`).join(' ')}`); };
+  const serverLog = (ev, data) => { say(ev, data); writeLine(`${stamp()} server   -        +      0s ${clean(ev, 14).padEnd(14)} ${JSON.stringify(data).slice(0, 2000)}`); };
   const rooms = multiplayer ? createRooms({ maxRooms, maxClients, allowedOrigins, version: PKG.version, log: serverLog }) : null;
 
   function serveStatic(req, res, url) {

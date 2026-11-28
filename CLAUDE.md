@@ -12,7 +12,10 @@ Battle Room is a zero-gravity team-battle game: one deterministic simulation tha
 npm ci
 mise run up                           # the game in the background on http://localhost:8790/ (Docker); also how it is updated
 mise run status [--json]              # is it up, version, who is connected, the addresses to give people
-mise run logs [-f] · mise run down    # what the server printed · stop it
+mise run logs [-f] · mise run down    # what the server printed (a line a room event) · stop it
+mise run share [on|off]               # a public link through a Cloudflare quick tunnel. Opening one exposes this machine: only when asked
+mise run console                      # tmux session 'battleroom': status, log, load. With no terminal it only starts it
+mise run stats [--json]               # what hosting costs: network a player for each battle, CPU, page size. About a minute
 npm run build && npm start            # the same server in the foreground, no Docker
 npm run dev                           # Vite on :5173; proxies /api, /ws, /log to a server on :8790
 

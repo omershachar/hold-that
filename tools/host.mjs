@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 
 const json = process.argv.includes('--json'), port = +(process.env.PORT || 8790);
-const run = (cmd, args) => { try { return execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }); } catch { return ''; } };
+const run = (cmd, args) => { try { return execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 5000 }); } catch { return ''; } };
 
 let info = null;
 try { const r = await fetch(`http://127.0.0.1:${port}/api/info`, { signal: AbortSignal.timeout(2000) }); if (r.ok) { const j = await r.json(); if (j && j.name === 'battleroom') info = j; } } catch { }
@@ -20,11 +20,16 @@ const addresses = [{ who: 'this machine', url: `http://localhost:${port}/` }];
 try { const t = JSON.parse(run('tailscale', ['status', '--json']) || 'null'); if (t && t.BackendState === 'Running' && t.Self && t.Self.DNSName) addresses.push({ who: 'anyone on your tailnet', url: `http://${t.Self.DNSName.replace(/\.$/, '')}:${port}/` }); } catch { }
 for (const [name, list] of Object.entries(os.networkInterfaces())) {
   if (/^(lo|docker|br-|veth|tailscale|tun|utun)/.test(name)) continue;
-  for (const a of list || []) if (a.family === 'IPv4' && !a.internal) addresses.push({ who: 'the same network, if this machine\'s firewall lets the port in', url: `http://${a.address}:${port}/` });
+  for (const a of list || []) if (a.family === 'IPv4' && !a.internal) addresses.push({ who: 'the same network, if the firewall allows it', url: `http://${a.address}:${port}/` });
 }
 
+// the public address, while mise run share on has its tunnel up: the last one the tunnel printed
+let share = { on: false, url: null };
+try { const row = JSON.parse(run('docker', ['compose', '--profile', 'share', 'ps', '--format', 'json', 'tunnel']).trim().split('\n')[0] || 'null');
+  if (row && row.State === 'running') { const m = run('docker', ['compose', '--profile', 'share', 'logs', '--no-log-prefix', 'tunnel']).match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/g); share = { on: true, url: m ? m[m.length - 1] + '/' : null }; if (share.url) addresses.push({ who: 'ANYONE who has this link', url: share.url }); } } catch { }
+
 const out = { running: !!info, version: info ? info.version : null, protocol: info ? info.protocol : null, multiplayer: info ? info.multiplayer : null,
-  rooms: info ? info.rooms ?? 0 : 0, clients: info ? info.clients ?? 0 : 0, port, container, addresses: info ? addresses : [] };
+  rooms: info ? info.rooms ?? 0 : 0, clients: info ? info.clients ?? 0 : 0, port, container, share, addresses: info ? addresses : [] };
 
 if (json) console.log(JSON.stringify(out, null, 2));
 else if (!info) {
@@ -37,6 +42,7 @@ else if (!info) {
   console.log('\n  Give people one of these:');
   const w = Math.max(...addresses.map(a => a.url.length));
   for (const a of addresses) console.log(`    ${a.url.padEnd(w)}   ${a.who}`);
-  console.log('\n  stop it: mise run down · what it says: mise run logs · update it: git pull && mise run up');
+  console.log(share.on ? '\n  The public link is open: mise run share off closes it' : '\n  Someone outside your network: mise run share on');
+  console.log('  stop it: mise run down · what it says: mise run logs · update it: git pull && mise run up');
 }
 process.exit(info || !process.argv.includes('--require') ? 0 : 1);

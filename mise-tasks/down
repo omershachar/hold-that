@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
 #MISE description="Stop the game that mise run up started. Everyone in a battle is dropped"
 set -euo pipefail
-docker compose down --remove-orphans
+docker compose --profile share down --remove-orphans
 echo "stopped. mise run up starts it again"
