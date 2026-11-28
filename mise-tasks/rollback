@@ -7,4 +7,4 @@ v="${usage_version:-}"; tag="v${v#v}-backup"; [ -n "$v" ] || tag=$(printf '%s\n'
 printf '%s\n' "$kept" | grep -qx "$tag" || { printf 'no such image. Kept:\n%s\n' "$kept" >&2; exit 1; }
 docker tag "battleroom:$tag" battleroom:latest
 docker compose up -d --no-build --remove-orphans
-echo "live: battleroom:$tag"
+echo "live: battleroom:$tag"; node tools/host.mjs

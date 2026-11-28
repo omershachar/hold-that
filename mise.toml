@@ -6,16 +6,15 @@ min_version = "2026.1.0"
 [tools]
 node = "22"
 
+# the server's settings (PORT, MAX_CLIENTS, ...: see server/serve.mjs), if you keep any: the tasks and compose read the same file
+[env]
+_.file = ".env"
+
 [tasks.build]
 description = "Build the client into dist/, when something it reads changed"
 sources = ["src/**", "public/**", "index.html", "vite.config.js", "package.json"]
 outputs = ["dist/index.html"]
 run = "npm run build"
-
-[tasks.start]
-description = "Serve the built game on PORT (default 8790)"
-depends = ["build"]
-run = "npm start"
 
 [tasks.check]
 description = "What must pass before shipping, in about a minute: unit tests, then the short browser check"

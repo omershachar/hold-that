@@ -1,4 +1,4 @@
-# docker compose up -d --build     -> the game on http://localhost:8790/ (PORT=... to change)
+# mise run up (which is docker compose up -d --build) -> the game on http://localhost:8790/ (PORT=... to change)
 # Optional settings come from the environment or a .env file next to this one: see server/serve.mjs.
 services:
   battleroom:

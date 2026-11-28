@@ -5,6 +5,10 @@
 #USAGE flag "--smoke" help="Only the short check: the game loads, every battle starts, two browsers meet in a room"
 set -euo pipefail
 script=tools/e2e.cjs; [ "${usage_smoke:-false}" = true ] && script=tools/e2e-smoke.cjs
+# the browser, once: without it Playwright only says how to fetch it. CHROME set: that one is used and nothing is fetched
+if [ -z "${CHROME:-}" ] && ! node -e "require('playwright').chromium.launch().then(b => b.close(), () => process.exit(1))" 2>/dev/null; then
+  echo "fetching the browser the checks run in (once, about 280 MB)"; ./node_modules/.bin/playwright install chromium
+fi
 if [ -n "${usage_url:-}" ]; then exec node "$script" "$usage_url"; fi
 mise run build
 # by its own pid, never by name: the live game's server has the same command line

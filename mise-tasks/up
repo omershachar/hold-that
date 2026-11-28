@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+#MISE description="Start the game in the background, or update it to what is checked out. It stays up, reboots included, until mise run down"
+set -euo pipefail
+docker compose version >/dev/null 2>&1 || { echo "mise run up needs Docker with the compose plugin: https://docs.docker.com/engine/install/" >&2; exit 2; }
+port="${PORT:-8790}"; want=$(node -p "require('./package.json').version")
+live() { curl -sf -m 2 "http://localhost:$port/api/info" | node -pe "JSON.parse(require('fs').readFileSync(0)).version" 2>/dev/null || true; }
+# the image being replaced is kept, so mise run rollback has something to put back
+was=$(live)
+if [ -n "$was" ] && [ "$was" != "$want" ] && docker image inspect battleroom:latest >/dev/null 2>&1; then docker tag battleroom:latest "battleroom:v$was-backup"; echo "kept v$was: mise run rollback $was puts it back"; fi
+docker compose up -d --build --remove-orphans
+for _ in $(seq 60); do [ "$(live)" = "$want" ] && exec node tools/host.mjs; sleep 1; done
+echo "the server did not come up as v$want. mise run logs shows why" >&2; exit 1

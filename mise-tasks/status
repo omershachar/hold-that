@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="Is the game up, which version, how many are on it, and the addresses to give people"
+#USAGE flag "--json" help="One JSON object, for a script or an agent"
+set -euo pipefail
+if [ "${usage_json:-false}" = true ]; then exec node tools/host.mjs --json; fi
+exec node tools/host.mjs

@@ -30,17 +30,17 @@ A command is the only way a person, an agent or a bot touches the world (a bot's
 
 ```bash
 npm ci
-mise run start                    # http://localhost:8790/. Builds when a source changed, then serves
+npm run build && npm start        # http://localhost:8790/, in the foreground, for trying a change
 npm run dev                       # Vite on :5173 with hot reload; proxies /api, /ws, /log to a server on :8790
 ```
 
-[mise](https://mise.jdx.dev) is the front door: it installs the Node version this project expects and holds every task of more than one command. Nothing needs it to run, though. With Node.js 22+ and no mise, `npm run build && npm start` is what `mise run start` does, and the Docker image and the desktop app start the game that way.
+Those two are for working on the code. A game other people play on is `mise run up`, and [docs/HOSTING.md](docs/HOSTING.md) is its guide. [mise](https://mise.jdx.dev) is the front door: it installs the Node version this project expects and holds every task of more than one command. Nothing needs it to run, though: the Docker image and the desktop app start the server with `node server/serve.mjs`.
 
 ## Check
 
 ```bash
 npm test                                   # sim, arena modes and physics, multiplayer server, MCP: about 10 s
-./node_modules/.bin/playwright install chromium   # once; the repo's own Playwright (npx may fetch a newer one with a different browser build)
+./node_modules/.bin/playwright install chromium   # once; the repo's own Playwright (npx may fetch a newer one with a different browser build). mise run e2e and mise run check do this themselves
 npm run smoke -- http://localhost:8790/    # the short browser check, half a minute: is the game broken?
 npm run e2e -- http://localhost:8790/      # every browser check, twenty minutes, against a running server: every arena mode, the blade, two-browser
                                            # multiplayer, a phone in both orientations, offline play (CHROME=<path> to use another browser)
@@ -77,7 +77,7 @@ npm run dist                                           # installers for this OS 
 
 [mise](https://mise.jdx.dev) sets the Node version, exact in `mise.lock` (`mise lock --bump` moves it), and holds what takes more than one command; `mise tasks` lists them. A single command is an npm script and has no mise name: `npm test`, `npm run dev`, `npm run sim`, `npm run mcp`. `mise run check` runs the unit tests and the short browser check, in about a minute; `mise run check-full` runs every browser check, about twenty minutes. `mise run e2e` builds and uses a server of its own, and `--smoke` keeps it to the short check. Put `CHROME` in `mise.local.toml` if you need another browser binary. A new git worktree is already trusted through the main checkout; it needs its own `mise.local.toml`, which git ignores, and its own `node_modules`.
 
-Shipping, from a clean main: `mise run ship` bumps the patch version, lands it and deploys, with no CI. `mise run ship minor --release` also runs CI and tags, which builds the installers. `--check` runs `check` first. `mise run deploy` only rebuilds, and `mise run rollback` puts the last kept image back.
+Shipping, from a clean main: `mise run ship` bumps the patch version, lands it and puts it live with `mise run up`, with no CI. `mise run ship minor --release` also runs CI and tags, which builds the installers. `--check` runs `check` first. `mise run up` only rebuilds and restarts, keeping the image it replaces, and `mise run rollback` puts that one back.
 
 ## Debug hook
 

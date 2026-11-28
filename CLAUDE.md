@@ -10,7 +10,10 @@ Battle Room is a zero-gravity team-battle game: one deterministic simulation tha
 
 ```bash
 npm ci
-mise run start                        # the game on http://localhost:8790/; builds only when a source changed
+mise run up                           # the game in the background on http://localhost:8790/ (Docker); also how it is updated
+mise run status [--json]              # is it up, version, who is connected, the addresses to give people
+mise run logs [-f] · mise run down    # what the server printed · stop it
+npm run build && npm start            # the same server in the foreground, no Docker
 npm run dev                           # Vite on :5173; proxies /api, /ws, /log to a server on :8790
 
 npm test                              # node --test over test/*.test.mjs (314 tests, 10-25 s)
@@ -28,9 +31,9 @@ npm run sim -- 10 1                   # balance run: every drill x commander str
 npm run mcp                           # the MCP server on stdio; --http 8791 for Streamable HTTP
 ```
 
-Playwright's browser is installed once with `./node_modules/.bin/playwright install chromium` (the repo's own binary, not `npx`, which may fetch a different browser build). `CHROME=<path>` points the checks at another browser; machine settings like that go in `mise.local.toml`.
+`mise run e2e` and `mise run check` fetch Playwright's browser themselves when it is missing; by hand it is `./node_modules/.bin/playwright install chromium` (the repo's own binary, not `npx`, which may fetch a different browser build). `CHROME=<path>` points the checks at another browser; machine settings like that go in `mise.local.toml`.
 
-`mise run ship`, `deploy` and `rollback` push to GitHub, merge a PR and restart the live compose stack on this machine. Run them only when asked.
+`mise run up`, `down` and `rollback` start, replace and stop the live game on this machine, and `mise run ship` also pushes to GitHub and merges a PR. Run them only when asked. `docs/HOSTING.md` is the guide to hosting, and `mise run -q status --json` is how to read the live game's state.
 
 ## Architecture
 

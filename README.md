@@ -16,16 +16,18 @@ Zero-gravity team battles, in **the Sphere** (a glass ball in a geodesic lattice
 | macOS | `BattleRoom-<version>-mac-<arch>.dmg` | Open it and drag Battle Room to Applications. The first time: right-click the app → **Open** |
 | Linux | `BattleRoom-<version>-linux-x86_64.AppImage` or `-amd64.deb` | `chmod +x` the AppImage and run it, or `sudo apt install ./<file>.deb` |
 
-**Server** (single player in the browser, and multiplayer for everyone who can reach it). From a clone of this repository, with [mise](https://mise.jdx.dev) installed:
+**Server** (single player in the browser, and multiplayer for everyone who can reach it). From a clone of this repository, with [mise](https://mise.jdx.dev) and Docker installed:
 
 ```bash
 npm ci               # once
-mise run start       # builds when something changed, then serves
+mise run up          # start it, or update it. It stays up, reboots included
+mise run status      # is it up, who is on it, and the addresses to give people
+mise run down        # stop it
 ```
 
-To leave a server running, `docker compose up -d --build` (and `docker compose down` to stop it). Without mise: [CONTRIBUTING.md](CONTRIBUTING.md#develop).
+[Hosting a game](docs/HOSTING.md) says who can reach which address and what the settings are.
 
-The game is at `http://localhost:8790/`. Other players on your network join at `http://<your address>:8790/`, phones included (touch controls; turn the phone sideways), and the desktop app joins by that address on its Multiplayer screen. Over https or on localhost the screen stays on during a battle; browsers don't offer that to plain http pages, so there the phone sleeps on its own timer. Set `PORT` to use another port.
+The game is at `http://localhost:8790/`. Other players on your network join at the address `mise run status` prints, phones included (touch controls; turn the phone sideways), and the desktop app joins by that address on its Multiplayer screen. Over https or on localhost the screen stays on during a battle; browsers don't offer that to plain http pages, so there the phone sleeps on its own timer.
 
 On Windows, run it inside WSL, from a clone in the Linux home. `localhost` on the same PC always works; phones and other machines reach it only with WSL's mirrored networking (`networkingMode=mirrored` under `[wsl2]` in `%UserProfile%\.wslconfig`, then `wsl --shutdown`) and the port allowed through the Windows firewall.
 
@@ -37,4 +39,4 @@ claude mcp add battleroom -- node /path/to/battleroom/mcp/server.mjs
 
 ---
 
-[Contributing and development](CONTRIBUTING.md) · [The API](docs/API.md) · [Multiplayer](docs/MULTIPLAYER.md) · [Agents and MCP](docs/MCP.md) · MIT licensed
+[Contributing and development](CONTRIBUTING.md) · [Hosting a game](docs/HOSTING.md) · [The API](docs/API.md) · [Multiplayer](docs/MULTIPLAYER.md) · [Agents and MCP](docs/MCP.md) · MIT licensed

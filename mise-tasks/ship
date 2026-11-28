@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Bump the version, land it on main and deploy. With --release, also run CI and tag, which builds the installers"
+#MISE description="Bump the version, land it on main and put it live (mise run up). With --release, also run CI and tag, which builds the installers"
 #USAGE arg "[level]" help="Which part to bump" default="patch" {
 #USAGE   choices "patch" "minor" "major"
 #USAGE }
@@ -20,4 +20,4 @@ gh pr create --base main --title "v$v [skip ci]" --body "Version bump." >/dev/nu
 gh pr merge "$branch" --squash --delete-branch --subject "v$v$skip" --body ""
 git checkout -q main; git pull -q --ff-only origin main; git branch -qD "$branch" 2>/dev/null || true
 if [ "${usage_release:-false}" = true ]; then git tag "v$v"; git push -q origin "v$v"; echo "tagged v$v: CI and Release are running"; fi
-mise run deploy
+mise run up

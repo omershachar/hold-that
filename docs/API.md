@@ -9,7 +9,7 @@ Battle Room has four interfaces. All of them carry the same two things: a **comm
 | [The server over a WebSocket](#3-the-server-over-a-websocket) | The page, the desktop app, an agent in a room | `src/net/protocol.js`, `server/rooms.mjs` |
 | [MCP tools](#4-mcp-tools) | An AI agent | `mcp/server.mjs` |
 
-`mise run start`, `npm test` and the rest are how a developer runs the project, not an API of the game; they are in [CONTRIBUTING.md](../CONTRIBUTING.md). The page's `window.__battleroom` is a debug hook for the browser checks, described there too, and nothing should depend on it.
+`mise run up`, `npm test` and the rest are how a person runs the project, not an API of the game; they are in [HOSTING.md](HOSTING.md) and [CONTRIBUTING.md](../CONTRIBUTING.md). The page's `window.__battleroom` is a debug hook for the browser checks, described there too, and nothing should depend on it.
 
 ```
  person ─┐
