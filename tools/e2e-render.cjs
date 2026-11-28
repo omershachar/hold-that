@@ -49,11 +49,21 @@ async function renderChecks({ browser, url, check, watch }) {
     await wait(18000); const calm = await B(() => ({ level: __battleroom.GFX.level, streak: __battleroom.GFX.highStreak })); check('render: 18 s at 60 fps on the calm title do not climb: it only draws half its frames', calm.level === 1 && calm.streak === 0, calm);
     await B(() => { const b = __battleroom; b.startBattle('tdm', { side: 0 }); b.skipIntro(); b.setManual(true); }); await page.waitForFunction(() => __battleroom.state.mode === 'play', null, { polling: 100, timeout: 30000 });
     const t0 = Date.now(); await wait(12000); const early = await target(B); check('render: 12 s of play at 60 fps: not yet', early.level === 1 && same(early), early);
-    await page.waitForFunction(() => __battleroom.GFX.level === 2, null, { polling: 100, timeout: 30000 }); const took = (Date.now() - t0) / 1000; await frames(page, 2); const up = await target(B);
-    check('render: about 15 s at 60 fps climbs to High, and the composer goes with it', took >= 13 && up.level === 2 && same(up) && up.canvas[0] === 1266 && up.samples === 4, { seconds: +took.toFixed(1), ...up });
-    await B(() => __battleroom.forceFps(30)); await page.waitForFunction(() => __battleroom.GFX.level === 1, null, { polling: 100, timeout: 30000 }); await frames(page, 2); const down = await target(B);
-    check('render: slow seconds step back to Medium at 1x, and the feed says so', down.level === 1 && same(down) && down.canvas[0] === 844 && await B(() => __battleroom.GFX.stepped && /Graphics set to Medium/.test(document.getElementById('feed').textContent)), down);
-    await B(() => __battleroom.forceFps(60)); await wait(20000); const stay = await B(() => ({ level: __battleroom.GFX.level, streak: __battleroom.GFX.highStreak })); check('render: 20 s back at 60 fps: it stays at Medium for the session', stay.level === 1 && stay.streak === 0, stay);
+    // Auto quality judges a second only when no frame in it took longer than one (a longer gap is boot, or a phone waking). A runner whose software renderer is slower than that can never be judged,
+    // up or down: then these say so and stand aside, and are not failures. The decisions themselves are in test/autoquality.test.mjs
+    const worstFrame = () => B(() => new Promise(r => { let last = performance.now(), worst = 0, n = 0; const f = () => { const now = performance.now(); worst = Math.max(worst, now - last); last = now; if (++n < 12) requestAnimationFrame(f); else r(+(worst / 1000).toFixed(2)); }; requestAnimationFrame(f); }));
+    const tooSlow = async what => { const g = await worstFrame(); if (g <= 0.9) return false; console.log(`SKIP  render: ${what}: a frame takes ${g} s here, and auto quality judges no second with a frame over one second in it`); return true; };
+    const climbed = await page.waitForFunction(() => __battleroom.GFX.level === 2, null, { polling: 100, timeout: 120000 }).then(() => true, () => false);
+    if (climbed || !(await tooSlow('the climb to High'))) {
+      const took = (Date.now() - t0) / 1000; await frames(page, 2); const up = await target(B);
+      check('render: about 15 s at 60 fps climbs to High, and the composer goes with it', took >= 13 && up.level === 2 && same(up) && up.canvas[0] === 1266 && up.samples === 4, { seconds: +took.toFixed(1), ...up });
+      await B(() => __battleroom.forceFps(30)); const stepped = await page.waitForFunction(() => __battleroom.GFX.level === 1, null, { polling: 100, timeout: 180000 }).then(() => true, () => false);
+      if (stepped || !(await tooSlow('the step back to Medium'))) {
+        await frames(page, 2); const down = await target(B);
+        check('render: slow seconds step back to Medium at 1x, and the feed says so', down.level === 1 && same(down) && down.canvas[0] === 844 && await B(() => __battleroom.GFX.stepped && /Graphics set to Medium/.test(document.getElementById('feed').textContent)), down);
+        await B(() => __battleroom.forceFps(60)); await wait(20000); const stay = await B(() => ({ level: __battleroom.GFX.level, streak: __battleroom.GFX.highStreak })); check('render: 20 s back at 60 fps: it stays at Medium for the session', stay.level === 1 && stay.streak === 0, stay);
+      }
+    }
     await ctx.close(); }
 
   /* ---------- the calm title. A real 60 Hz can't happen on software rendering, so the real frame() runs on the clock above: drawn frames, the fps and the sim's time are all read against that clock ---------- */

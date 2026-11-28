@@ -1,9 +1,14 @@
 name: Browser checks, all of them
 # Every browser check, about forty minutes on a runner: what each control and rule does on a real page.
 # Run by hand (Actions, this workflow, Run workflow) before a release or after touching input, ropes or watching.
+# "suite" runs one file of them alone, in a few minutes: the one you touched.
 # Not on every push: CI runs the short check, tools/e2e-smoke.cjs.
 on:
   workflow_dispatch:
+    inputs:
+      suite:
+        description: "all, or one suite: pad, touch, line, grab, flow, watch, render, view, smoke"
+        default: all
 permissions: { contents: read }
 
 jobs:
@@ -19,11 +24,10 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - name: Browser checks against a real server
+        env: { SUITE: "${{ inputs.suite }}" }
         run: |
+          case "$SUITE" in all|pad|touch|line|grab|flow|watch|render|view|smoke) ;; *) echo "no such suite: $SUITE"; exit 2;; esac
           node server/serve.mjs 8790 & echo $! > server.pid
           for i in $(seq 30); do curl -sf http://localhost:8790/healthz && break; sleep 1; done
-          npm run e2e -- http://localhost:8790/ e2e-shots
+          if [ "$SUITE" = all ]; then npm run e2e -- http://localhost:8790/; else node "tools/e2e-$SUITE.cjs" http://localhost:8790/; fi
           kill "$(cat server.pid)"
-      - if: failure()
-        uses: actions/upload-artifact@v4
-        with: { name: e2e-screenshots, path: e2e-shots, if-no-files-found: ignore }

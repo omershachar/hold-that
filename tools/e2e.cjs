@@ -566,10 +566,11 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   const seen = await B(mpA, () => { const w = __battleroom.world, b = w.pilots.find(p => p.side === 1).soldier; return { speed: +b.vel.length().toFixed(1), z: +b.pos.z.toFixed(1) }; });
   check('a push in one browser shows up in the other', seen.speed > 5 || seen.z > -57, seen); // flying, or already landed somewhere else (a slow page may not have drawn the move yet)
   await shot(mpB, '10-mp-play');
-  await B(mpB, () => __battleroom.togglePause(true)); await mpB.click('#quitBtn');
+  // by the menu, as a person leaves; and when the menu is not to be had on a page this slow, by shutting the tab, which the server takes for the same thing
+  await B(mpB, () => __battleroom.togglePause(true)); await mpB.click('#quitBtn', { timeout: 8000 }).catch(() => mpB.close());
   await mpA.waitForFunction(() => { const w = __battleroom.world; return w && w.pilots[1] && !w.pilots[1].connected; }, null, { polling: 250, timeout: 5000 }).catch(() => { });
   check('a player who leaves hands their soldier back to the AI', await B(mpA, () => !__battleroom.world.pilots[1].connected && __battleroom.state.mode === 'play'));
-  await mpA.close(); await mpB.close();
+  await mpA.close(); await mpB.close().catch(() => { });
 
   /* ---------- an installable, self-contained game ---------- */
   const pw = await browser.newPage(); watch(pw); const foreign = [];

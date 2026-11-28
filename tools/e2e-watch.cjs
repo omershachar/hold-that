@@ -14,7 +14,7 @@ async function watchChecks({ browser, url, check, watch }) {
     const ctx = await browser.newContext({ viewport: { width: 800, height: 450 }, serviceWorkers: 'block', ...opts }), page = await ctx.newPage(); watch(page);
     if (opts.pad) await ctx.addInitScript(() => { window.__pads = [{ id: 'stub pad', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }]; Object.defineProperty(Navigator.prototype, 'getGamepads', { configurable: true, value: () => window.__pads }); });
     page.sent = []; page.on('websocket', ws => ws.on('framesent', f => { try { page.sent.push(JSON.parse(f.payload)); } catch { } }));
-    await page.goto(to); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode !== undefined, null, { polling: 250, timeout: 90000 });
+    await page.goto(to); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode !== undefined, null, { polling: 250, timeout: 240000 });
     await page.evaluate(() => { const b = __battleroom; b.QUALITY[0].scale = 0.3; b.applyQuality(0, 'watch checks'); });
     return page;
   };
@@ -33,8 +33,8 @@ async function watchChecks({ browser, url, check, watch }) {
   const rowOf = (page, code) => page.evaluate(code => { const tr = document.querySelector(`#mpRooms button[data-watch="${code}"]`).closest('tr'), td = [...tr.children].map(c => c.textContent); return { players: +td[3], watching: +td[4] }; }, code);
 
   /* ---------- the real Watch button by a room in the list, in its lobby and on into its battle ---------- */
-  const host = await open(), guest = await open(), eye = await open();
-  await toLobby(host, 'Hostess'); const code = await makeRoom(host);
+  let host = await open(), guest = await open(); const eye = await open();
+  await toLobby(host, 'Hostess'); let code = await makeRoom(host);
   await toLobby(guest, 'Guesty'); await guest.fill('#mpCode', code); await guest.click('#mpJoin'); await shows(guest, 'mpRoom');
   await toLobby(eye, 'Eyes');
   const listed = await listRow(eye, code); check('watch: a room in the list has a Watch button beside its Join', listed && await eye.locator(`#mpRooms button[data-code="${code}"]`).count() === 1, { listed });
@@ -127,8 +127,28 @@ async function watchChecks({ browser, url, check, watch }) {
   await nope.fill('#mpCode', 'abc'); await nope.click('#mpWatch'); check('watch: a code that is no code gets the plain answer', await until(nope, () => /four letters/.test(document.getElementById('mpStatus').textContent), 5000));
   await nope.context().close();
 
+  // A team deathmatch between bots is over in four or five minutes, by score, and there is no rematch. A fast machine is at the phone by then and a slow runner is not: its phone found no battle to watch.
+  // The phone and the pad only need a battle to look at, so when the room's own is past 100 s they get a spare: one player in a room of their own, started for them.
+  const ageOf = page => page.evaluate(() => { const b = __battleroom; return b.state.mode === 'play' && !b.world.result ? b.world.time : Infinity; }).catch(() => Infinity);
+  let spare = null, spareCode = null;
+  const battleToWatch = async () => {
+    if (await ageOf(host) < 100) return code; if (spare && await ageOf(spare) < 100) return spareCode;
+    if (spare) await spare.context().close().catch(() => { });
+    spare = await open(); await toLobby(spare, 'Spare'); spareCode = await makeRoom(spare); await spare.click('#mpStart'); await intoPlay(spare); return spareCode;
+  };
+  // The last part needs the room itself, with its two players and its two watchers. When its battle is old it is made again: a new room, the watchers brought to its lobby by its address,
+  // and only then started, so the battle is new when the checks begin however long the pages took to load
+  const renew = async () => {
+    if (spare) { await spare.context().close().catch(() => { }); spare = null; } if (await ageOf(host) < 100) return;
+    await host.context().close().catch(() => { }); await guest.context().close().catch(() => { });
+    host = await open(); guest = await open(); await toLobby(host, 'Hostess'); code = await makeRoom(host);
+    await toLobby(guest, 'Guesty'); await guest.fill('#mpCode', code); await guest.click('#mpJoin'); await shows(guest, 'mpRoom');
+    for (const p of [eye, late]) { await p.goto(`${url}?watch=${code}`); await p.waitForFunction(() => window.__battleroom && __battleroom.state.mode !== undefined, null, { polling: 250, timeout: 240000 }); await p.evaluate(() => { const b = __battleroom; b.QUALITY[0].scale = 0.3; b.applyQuality(0, 'watch checks'); }); await until(p, () => /You are watching/.test(document.getElementById('mpRoomNote').textContent), 60000); }
+    await host.click('#mpStart'); await Promise.all([intoPlay(host), intoPlay(guest)]); for (const p of [eye, late]) await watching(p);
+  };
+
   /* ---------- touch: a real tap cycles once, a real drag orbits ---------- */
-  const phone = await open(`${url}?watch=${code}`, { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }); await watching(phone);
+  const phone = await open(`${url}?watch=${await battleToWatch()}`, { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }); await watching(phone);
   const cdp = await phone.context().newCDPSession(phone), tap = async (x, y, ms = 60) => { const t = Date.now() / 1000; await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }], timestamp: t }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: t + ms / 1000 }); }; // the fingers' own times, as in e2e-touch.cjs: a slow page must not make a tap a long press
   const orderOf = () => phone.evaluate(() => { const b = __battleroom; return b.world.soldiers.filter(s => !s.dormant && !s.full && !s.disabled).length; });
   await phone.waitForFunction(() => { const b = __battleroom; return b.state.mode === 'play' && b.watch && b.watch.on !== undefined && document.getElementById('watchbar').getClientRects().length > 0; }, null, { polling: 100, timeout: 30000 }).catch(() => {}); for (let i = 0; i < 100 && await following(phone) < 0; i++) await wait(100);
@@ -144,13 +164,14 @@ async function watchChecks({ browser, url, check, watch }) {
   await phone.tap('#watchFree'); await phone.context().close();
 
   /* ---------- a pad: the shoulders cycle ---------- */
-  const pad = await open(`${url}?watch=${code}`, { pad: true }); await watching(pad);
+  const pad = await open(`${url}?watch=${await battleToWatch()}`, { pad: true }); await watching(pad);
   const shoulder = async i => { await pad.evaluate(i => { const b = window.__pads[0].buttons[i]; b.pressed = true; b.value = 1; }, i); await frames(pad, 3); await pad.evaluate(i => { const b = window.__pads[0].buttons[i]; b.pressed = false; b.value = 0; }, i); await frames(pad, 3); };
   for (let i = 0; i < 100 && await following(pad) < 0; i++) await wait(100); const pa0 = await following(pad); await shoulder(5); const pa1 = await moved(pad, pa0), pa2 = await following(pad); await shoulder(4); check('watch: on a pad RB and LB go through the soldiers', pa1 && await moved(pad, pa2), { pa0, pa2, now: await following(pad) });
   await pad.evaluate(() => { window.__pads[0].axes[2] = 1; }); await until(pad, () => Math.abs(__battleroom.watch.yaw) > 0.05, 8000); await pad.evaluate(() => { window.__pads[0].axes[2] = 0; }); check('watch: the right stick orbits', await pad.evaluate(() => Math.abs(__battleroom.watch.yaw) > 0.05));
   await pad.context().close();
 
   /* ---------- the players go: the room ends, the watcher is told ---------- */
+  await renew();
   const leaveBattle = async page => { await page.keyboard.press('Escape'); await until(page, () => __battleroom.state.mode === 'pause'); await page.click('#quitBtn'); return until(page, () => __battleroom.state.mode === 'title'); };
   await host.context().close().catch(() => { }); await guest.keyboard.press('Space'); await worldMoves(eye); check('watch: the host going leaves the room running for who is left', await until(guest, () => __battleroom.state.mode === 'play', 3000) && await worldMoves(guest));
   await leaveBattle(guest);

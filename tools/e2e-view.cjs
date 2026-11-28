@@ -12,14 +12,16 @@ async function viewChecks({ browser, url, check, watch }) {
   // a battle opens on a fov kick: the fitted value is what it decays to
   const settled = async page => { for (let i = 0; i < 80 && (await read(page)).kick > 0; i++) await wait(250); await frames(page); return read(page); };
   const rotate = async (page, vp) => { await page.setViewportSize(vp); await frames(page); return read(page); };
-  const open = async vp => { const ctx = await browser.newContext({ viewport: vp, ...(vp.touch ? { hasTouch: true, isMobile: true, deviceScaleFactor: 1 } : {}) }); const page = await ctx.newPage(); watch(page); await page.goto(url); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 }); await frames(page); return { ctx, page }; };
+  const open = async vp => { const ctx = await browser.newContext({ viewport: vp, ...(vp.touch ? { hasTouch: true, isMobile: true, deviceScaleFactor: 1 } : {}) }); const page = await ctx.newPage(); watch(page); await page.goto(url); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 }); await frames(page);
+    // each time the turn hint comes up, counted as it does: it is up for four and a half seconds, and a slow page can take longer than that to be asked
+    await page.evaluate(() => { const h = document.getElementById('turnhint'); window.__hints = 0; new MutationObserver(() => { if (!h.hidden) window.__hints++; }).observe(h, { attributes: true, attributeFilter: ['hidden'] }); }); return { ctx, page }; };
   const battle = (page, which) => page.evaluate(which => { const b = __battleroom; b.startBattle(which, { side: 0 }); b.skipIntro(); }, which);
 
   /* ---------- a phone ---------- */
   const { ctx, page } = await open({ ...UPRIGHT, touch: true });
   check('view: the attract camera widens upright too', near((await read(page)).fov, UPRIGHT_FOV));
   await battle(page, 'tdm'); await frames(page);
-  check('view: an upright battle opens with the turn hint', (await read(page)).hint);
+  check('view: an upright battle opens with the turn hint', await page.evaluate(() => window.__hints) >= 1);
   let r = await settled(page); check('view: 390x844 sees 70 degrees across', near(r.fov, UPRIGHT_FOV) && near(r.aspect, 390 / 844, 1e-6), { fov: r.fov, aspect: r.aspect });
   // the crosshair: the spread at real speed through the fitted fov, not the setting. A real tap on Push, the sim held still, so the sum can be redone here
   await page.evaluate(() => __battleroom.setManual(true)); await frames(page);
