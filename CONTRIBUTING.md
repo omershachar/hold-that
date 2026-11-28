@@ -24,15 +24,17 @@ tools/        e2e-smoke.cjs (the short browser check: ten checks, half a minute)
   agent)     sanitized)    test, agent)
 ```
 
-A command is the only way a person, an agent or a bot touches the world (a bot's brain, `ai.js`, fills in the same command a pilot sends, and `applyCommand` in `world.js` applies it, whoever sent it), and events are the only way the world reports back. Online, the server steps the world and clients keep a mirror of it (see [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md)).
+A command is the only way a person, an agent or a bot touches the world (a bot's brain, `ai.js`, fills in the same command a pilot sends, and `applyCommand` in `world.js` applies it, whoever sent it), and events are the only way the world reports back. Online, the server steps the world and clients keep a mirror of it (see [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md)). Every field of the command, every event, the server's messages and the agent's tools are listed in [docs/API.md](docs/API.md).
 
 ## Develop
 
 ```bash
 npm ci
-npm run build && npm start        # http://localhost:8790/
+mise run start                    # http://localhost:8790/. Builds when a source changed, then serves
 npm run dev                       # Vite on :5173 with hot reload; proxies /api, /ws, /log to a server on :8790
 ```
+
+[mise](https://mise.jdx.dev) is the front door: it installs the Node version this project expects and holds every task of more than one command. Nothing needs it to run, though. With Node.js 22+ and no mise, `npm run build && npm start` is what `mise run start` does, and the Docker image and the desktop app start the game that way.
 
 ## Check
 

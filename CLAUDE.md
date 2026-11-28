@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Battle Room is a zero-gravity team-battle game: one deterministic simulation that runs in the browser (single player), on a Node room server (multiplayer), in an Electron shell (desktop) and behind an MCP server (AI agents). Plain JavaScript ES modules, Node 22+, no TypeScript, no linter, no formatter.
 
-`CONTRIBUTING.md` is the long form of this file (layout, rooms, music, weapons, balance, the debug hook); `docs/MULTIPLAYER.md` and `docs/MCP.md` hold the protocol and agent details. Read those before changing the area they cover, and keep them true when behaviour changes.
+`CONTRIBUTING.md` is the long form of this file (layout, rooms, music, weapons, balance, the debug hook); `docs/API.md` lists the interfaces (the command, the events, the server's HTTP routes and WebSocket messages, the MCP tools); `docs/MULTIPLAYER.md` and `docs/MCP.md` hold the protocol and agent details. Read those before changing the area they cover, and keep them true when behaviour changes.
 
 ## Commands
 
@@ -18,7 +18,7 @@ node --test test/view.test.mjs        # one file
 node --test --test-name-pattern="wide cap" test/view.test.mjs   # one test
 
 npm run smoke -- http://localhost:8790/ # the short browser check against a running server: 10 checks, 30 s
-npm run e2e -- http://localhost:8790/ # every browser check: 620 checks, about 20 minutes
+npm run e2e -- http://localhost:8790/ # every browser check: 618 checks, about 20 minutes
 node tools/e2e-line.cjs <url>         # one browser suite on its own; each tools/e2e-*.cjs runs alone too
 mise run e2e [--smoke]                # the same, but builds and starts its own server on :8801
 mise run check                        # unit tests + the short browser check: about a minute. Run this before calling work done
@@ -49,7 +49,7 @@ Playwright's browser is installed once with `./node_modules/.bin/playwright inst
 - `index.js` is the public surface. Code outside `src/sim/` imports from it, not from the files behind it.
 - Tuning lives in data: `TUNE`, `BLADE`, `FLAG`, `MAPS`, `DEFAULT_MAP` in `constants.js`, `MODES` and the star layouts in `battles.js`, `WEAPONS` and `LOADOUTS` in `weapons.js`.
 
-**`src/net/protocol.js` is the wire.** The server is authoritative: a room steps its world at 60 Hz and sends a snapshot at 20 Hz. A client builds a mirror world from the same config and seed (so stars and soldier ids match) and copies snapshots into it instead of stepping it; between snapshots bodies are dead-reckoned, and only a push and your own ropes are predicted. Anything that changes what crosses the wire bumps `PROTOCOL` and gets a line in `docs/MULTIPLAYER.md`.
+**`src/net/protocol.js` is the wire.** The server is authoritative: a room steps its world at 60 Hz and sends a snapshot at 20 Hz. A client builds a mirror world from the same config and seed (so stars and soldier ids match) and copies snapshots into it instead of stepping it; between snapshots bodies are dead-reckoned, and only a push and your own ropes are predicted. Anything that changes what crosses the wire bumps `PROTOCOL` and gets a line in `docs/MULTIPLAYER.md`; a new command field, event, message or tool gets its row in `docs/API.md`.
 
 **`server/`** is `app.mjs` (static `dist/`, `/api/info`, `/healthz`, `/ws`, optional diagnostics log), `rooms.mjs` (rooms, seats, watchers, rate limits) and `serve.mjs` (the CLI; configuration is environment variables only). The Docker runtime image copies `server/`, `src/sim/` and `src/net/` and nothing else, so server code must not import from `src/client/` or `src/agent/`.
 
@@ -70,7 +70,7 @@ Playwright's browser is installed once with `./node_modules/.bin/playwright inst
 
 - `test/` runs in plain Node: sim rules against real worlds, the room server over real sockets on port 0, the MCP server over the protocol. No mocks of the sim. Shared helpers (`sleep`, `run`, `wsClient`) are in `test/helpers.mjs`.
 - `tools/e2e.cjs` runs every `tools/e2e-*.cjs` suite in one browser; `tools/e2e-lib.cjs` holds what they share. They drive a real page through `window.__battleroom` (see "Debug hook" in `CONTRIBUTING.md`). Headless Chromium renders in software at about 8 fps, so checks freeze real time with `setManual(true)` and advance with `step(n)` rather than waiting.
-- Keep checks short and to the point. A new browser check goes in the suite it belongs to, not in the smoke check, which only answers "is the game broken?". CI runs the smoke check on every push; the full suite is a manual workflow, and some of its rope and watching checks have failed on slow CI runners while passing locally.
+- Keep checks short and to the point. A new browser check goes in the suite it belongs to, not in the smoke check, which only answers "is the game broken?". CI runs the smoke check on every push; the full suite is the manual workflow "Browser checks, all of them", which takes a `suite` input to run one suite alone. GitHub's runners draw far slower than a desktop, so a check that reads something short-lived (a rope lasts 3.5 s, a hint 4.5 s) must record it as it happens, in the page, rather than poll for it.
 - The Docker build runs `npm test` in its build stage, so a failing test fails the image.
 
 ## Conventions

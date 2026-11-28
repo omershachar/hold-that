@@ -16,13 +16,14 @@ Zero-gravity team battles, in **the Sphere** (a glass ball in a geodesic lattice
 | macOS | `BattleRoom-<version>-mac-<arch>.dmg` | Open it and drag Battle Room to Applications. The first time: right-click the app → **Open** |
 | Linux | `BattleRoom-<version>-linux-x86_64.AppImage` or `-amd64.deb` | `chmod +x` the AppImage and run it, or `sudo apt install ./<file>.deb` |
 
-**Server** (single player in the browser, and multiplayer for everyone who can reach it). From a clone of this repository, one of:
+**Server** (single player in the browser, and multiplayer for everyone who can reach it). From a clone of this repository, with [mise](https://mise.jdx.dev) installed:
 
 ```bash
-npm ci && mise run start                 # with mise: builds when something changed, then serves. Later: just mise run start
-npm ci && npm run build && npm start     # with Node.js 22+ and no mise
-docker compose up -d --build             # with Docker, to leave it running (docker compose down stops it)
+npm ci               # once
+mise run start       # builds when something changed, then serves
 ```
+
+To leave a server running, `docker compose up -d --build` (and `docker compose down` to stop it). Without mise: [CONTRIBUTING.md](CONTRIBUTING.md#develop).
 
 The game is at `http://localhost:8790/`. Other players on your network join at `http://<your address>:8790/`, phones included (touch controls; turn the phone sideways), and the desktop app joins by that address on its Multiplayer screen. Over https or on localhost the screen stays on during a battle; browsers don't offer that to plain http pages, so there the phone sleeps on its own timer. Set `PORT` to use another port.
 
@@ -36,4 +37,4 @@ claude mcp add battleroom -- node /path/to/battleroom/mcp/server.mjs
 
 ---
 
-[Contributing and development](CONTRIBUTING.md) · [Multiplayer](docs/MULTIPLAYER.md) · [Agents and MCP](docs/MCP.md) · MIT licensed
+[Contributing and development](CONTRIBUTING.md) · [The API](docs/API.md) · [Multiplayer](docs/MULTIPLAYER.md) · [Agents and MCP](docs/MCP.md) · MIT licensed

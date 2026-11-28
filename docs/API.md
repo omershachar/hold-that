@@ -1,0 +1,188 @@
+# The API
+
+Battle Room has four interfaces. All of them carry the same two things: a **command** going in and **events** coming out.
+
+| Interface | Who uses it | Where it is |
+|---|---|---|
+| [The simulation](#1-the-simulation) | Anything in this repository: the page, the server, the tests, the agent | `src/sim/index.js` |
+| [The server over HTTP](#2-the-server-over-http) | Health checks, a page asking what a server offers | `server/app.mjs` |
+| [The server over a WebSocket](#3-the-server-over-a-websocket) | The page, the desktop app, an agent in a room | `src/net/protocol.js`, `server/rooms.mjs` |
+| [MCP tools](#4-mcp-tools) | An AI agent | `mcp/server.mjs` |
+
+`mise run start`, `npm test` and the rest are how a developer runs the project, not an API of the game; they are in [CONTRIBUTING.md](../CONTRIBUTING.md). The page's `window.__battleroom` is a debug hook for the browser checks, described there too, and nothing should depend on it.
+
+```
+ person ─┐
+ agent  ─┼─► command ──► step(world) ──► events ──► sound, HUD, an agent's report
+ bot    ─┘   (one a tick,  (60 Hz, seeded,
+              sanitized)    deterministic)
+```
+
+## The command
+
+The one way anything touches the world. A person's keys, an agent's tool call and a bot's brain all fill in this object, and `sanitizeCommand` coerces every field before it is used, so a malformed command does nothing rather than throwing. It is defined by `emptyCommand` in `src/sim/world.js`.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `q` | `[x, y, z, w]` | Body orientation, a unit quaternion (camera frame: -Z forward, +Y head) |
+| `aim` | `[x, y, z]` | Unit look direction, in the world |
+| `move` | `[right, forward]`, each -1..1 | On a surface: crawl hand over hand. In the air: the trim jets |
+| `grab` | boolean | Close the hand on the nearest point |
+| `fire` | boolean | Fire the weapon in hand |
+| `tuck` | boolean | Knees up in front of the chest |
+| `charge` | 0..1 | How far the legs are coiled, for everyone else to see |
+| `autoCatch` | boolean, default true | Catch any surface you arrive at |
+| `trim` | boolean, default true | Let `move` fire the trim jets in the air |
+| `line` | -1, 1, 2 or 0 | The ropes while held: left hand, right hand, both, none |
+| `push` | `{ dir: [x, y, z], power: 0..1, kick? }` or null | **Edge.** Push off, on the tick it is released |
+| `freezeLegs` | boolean | **Edge.** Freeze your own legs |
+| `takeover` | boolean | **Edge.** Jump into a toonmate once your suit is out |
+| `order` | `{ which: 0..4 or 'all', kind, star }` or null | **Edge.** Order a toon. `kind` is one of `follow`, `hold`, `gate`, `spread`, `lock`; `star` is an index or -1 |
+| `slash` | boolean | **Edge.** Cut with the blade where you look |
+| `throw` | boolean | **Edge.** Throw the blade, or the flag you carry |
+| `swap` | boolean | **Edge.** Put the next weapon in your hand |
+| `stow` | boolean | **Edge.** Put the weapon away, or take it back out |
+
+An **edge** field happens once. `setCommand` keeps an edge that no tick has consumed yet, so several commands arriving between two ticks cannot lose a push or a shot. The other fields are held state: they mean what they say for as long as they are sent.
+
+## Events
+
+The one way the world reports back. Every event is `{ type, t, ...fields }`, where `t` is the world's time in seconds. `drainEvents(w)` returns the ones since the last call. Ids are soldier ids unless a field says otherwise; `at` is a position `[x, y, z]`.
+
+| Area | Type | Fields |
+|---|---|---|
+| Movement | `push` | `id, speed`, and one of `kick`, `block`, `off` (a body pushed off) |
+| | `bump` | `id, speed`, and `caught` or `body` |
+| | `slip`, `swing`, `slam` | `id, speed` |
+| | `hold`, `release`, `breakaway` | `id, body` (`hold` also `live`) |
+| | `link`, `unlink` | `id`, and `lead` or `all` |
+| Gun | `shot` | `id, army, from, to, hit, part, absorbed, full` |
+| | `absorb`, `crack`, `freeze` | `id, part, at` (`crack` and `freeze` also `by`; `freeze` also `full`) |
+| | `out` | `id, by, full` |
+| | `thaw` | `id, part` |
+| Blade | `slash` | `id, hit, ropes, claw, whip, aim` |
+| | `cut` | `id, by, part, froze, claw, whip, at` |
+| | `throw` | `id, b` (the blade's id) |
+| | `bladehit` | `b, id, by, part, froze, at` |
+| | `stick` | `b, at, dir` |
+| | `pickup` | `id, at`, and `b` or `from` |
+| | `draw`, `stow` | `id` (`draw` also `weapon`) |
+| Ropes | `line` | `id, side, at, body` |
+| | `lineoff` | `id, side` |
+| | `whip` | `id, speed` |
+| | `ropecut` | `id, by, at` |
+| | `snag` | `b, id, at` |
+| Gates and orders | `corner` | `side, i, on, loud, at` |
+| | `armed` | `side, armed` |
+| | `order` | `pilot, side, which, kind` |
+| | `deny` | `pilot, why` |
+| Arena | `respawn` | `id, pilot` |
+| | `flag` | `side, what, by`; `what` is `taken`, `dropped`, `thrown`, `captured`, `returned` or `reset` |
+| | `flagbump` | `side, speed` |
+| | `wave` | `n, phase` (`start` with `count`, or `clear`) |
+| | `vent`, `shatter`, `revive` | `id`, and where or by whom |
+| | `orbdark` | `id` (training: a target ball goes dark again) |
+| Seats | `seat` | `pilot, connected, soldier` |
+| | `takeover` | `pilot, from, to` |
+| Battle | `end` | `winner, how, by, time`. `winner` is a side, or -1 for a draw |
+| | `log` | `text, cls, side, pilot`. A line for the HUD; `side` and `pilot` say who may see it |
+
+## 1. The simulation
+
+Code outside `src/sim/` imports from `src/sim/index.js` and nowhere behind it. A world replays bit for bit from its seed and its commands.
+
+| Function | What it does |
+|---|---|
+| `createWorld({ battle, diff, pilots, seats, seed, team, map, arms, lines })` | A new world. Every option has a default |
+| `setCommand(w, pilotId, cmd)` | Queue a pilot's command for the next tick |
+| `step(w)` | Advance one tick (1/60 s) |
+| `drainEvents(w)` | Take the events since the last call |
+| `addPilot(w, side)`, `setPilotConnected(w, pilotId, on)` | A seat joins; a seat drops or comes back |
+| `outcome(w, side)` | `win`, `loss`, `draw`, or null while the battle runs |
+| `stateHash(w)` | A fingerprint of the physical state, to prove two runs match |
+| `probe`, `pushSource`, `pickAnchor`, `takeoverCandidates`, `canTakeover` | Questions a HUD asks: what is under the crosshair, what a push would push off, what a rope would catch |
+
+`createWorld` options:
+
+| Option | Values | Default |
+|---|---|---|
+| `battle` | `0`, `1`, `2` (the drills), `'train'`, `'versus'`, `'duel'`, `'tdm'`, `'ctf'`, `'survival'` | `0` |
+| `diff` | `0`, `1`, `2` | `1` |
+| `map` | `'sphere'`, `'deep'`, `'steel'` | `'sphere'` |
+| `arms` | `'standard'` (gun and blade), `'guns'`, `'blades'` | `'standard'` |
+| `lines` | boolean: whether the battle has ropes | `true` |
+| `team` | `[n, n]`, either one null for Auto: soldiers a side in an arena | the mode's size |
+| `pilots` or `seats` | a count, or a side for each seat (`[0, 1]`) | one pilot on side 0 |
+| `seed` | a number | the battle's own |
+
+## 2. The server over HTTP
+
+| Request | Answer |
+|---|---|
+| `GET /` and static files | The built game from `dist/` |
+| `GET /healthz` | `200 ok` |
+| `GET /api/info` | `{ name, version, protocol, multiplayer, diagnostics, rooms, clients }`. `rooms` and `clients` are counts, present when multiplayer is on |
+| `POST /log` | The page's diagnostics log. Only with `DIAGNOSTICS=1` |
+| `GET /logs?n=300`, `GET /logs/stream` | The last lines of that log, or a live stream of it. Only with `DIAGNOSTICS=1`; with `LOGS_TOKEN` set they need `?token=` or `Authorization: Bearer` |
+
+The server is configured by environment variables only; they are listed in `server/serve.mjs`.
+
+## 3. The server over a WebSocket
+
+`ws://<host>/ws`, JSON messages, each with a type in `t`. The server steps the world at 60 Hz and sends a snapshot at 20 Hz; a client builds a mirror world from the config it is given and copies snapshots into it. `PROTOCOL` in `src/net/protocol.js` is the version, 8 today, and a client that reads a different one in `welcome` should stop. [MULTIPLAYER.md](MULTIPLAYER.md) has the behaviour: lobbies, drops, watching, what is predicted.
+
+To take back a seat after a dropped connection, connect to `/ws?token=<the token from welcome>`.
+
+**Client to server**
+
+| Message | Fields | Notes |
+|---|---|---|
+| `hello` | `name` | Sent after `welcome`. Names are cleaned and cut to 20 characters |
+| `list` | | Asks for the public rooms |
+| `create` | `battle, diff, map, arms, lines, team, public` | Makes a room and joins it. All optional; `public` defaults to true |
+| `join` | `code` | The room's four-letter code. Works on a battle in progress |
+| `watch` | `code` | In the room with no seat |
+| `side` | `side` (0 or 1) | In the lobby of a two-sided battle |
+| `config` | `battle, diff` | Host only, in the lobby |
+| `start` | | Host only |
+| `cmd` | `c` (a command, above) | While the battle is live. A seat that sends nothing for 750 ms stops moving |
+| `leave` | | |
+| `ping` | `t0` | Echoed back in `pong` |
+
+**Server to client**
+
+| Message | Fields |
+|---|---|
+| `welcome` | `id, token, v` (the protocol), `server` (its version) |
+| `rooms` | `list` of `{ code, battle, diff, state, players, watchers, host }` |
+| `room` | `code, state` (`lobby`, `live`, `over`), `config, host, watchers, players` (each `{ id, name, side, connected, pilot }`) |
+| `start` | `config` (what `createWorld` needs for the mirror), `pilot, side, snap`; `watch: true` for a watcher, `late: true` when the battle was already running |
+| `snap` | A snapshot, and `ev`: the events since the last one |
+| `end` | `result, outcome, stats` |
+| `error` | `msg`, for a person to read |
+| `gone` | `msg`: the room you were watching closed |
+| `left` | The answer to `leave` |
+| `pong` | `t0` |
+
+A snapshot is `{ tick, time, s, pilots, gates, orders, mop, blades, arena, result, called, lines? }`. `s` is every soldier as 15 numbers: position, velocity, orientation, a flags word, spin, and the body it holds. `encodeSnapshot` and `applySnapshot` in `src/net/protocol.js` are the definition of every field.
+
+**Limits.** A message is at most 16 KB. Each connection may send 120 messages a second, with a burst of 240; the rest are dropped unanswered. A connection may make one room every 2 seconds. Eight people a side (one in a duel) and sixteen watchers a room.
+
+## 4. MCP tools
+
+`node mcp/server.mjs` speaks MCP on stdio, or Streamable HTTP on `127.0.0.1:8791/mcp` with `--http 8791`. An agent gets a pilot's view and a pilot's controls, never the whole world. Each tool fills in the same command a person's keys do. [MCP.md](MCP.md) explains how to play with them.
+
+| Group | Tools |
+|---|---|
+| A seat | `battle_start` (a battle of its own, where time moves only when it acts), `server_join`, `server_start`, `leave` |
+| Seeing | `observe`, `tactical_map`, `wait` |
+| Looking | `look`, `look_at`, `set_down` |
+| Moving | `push`, `crawl`, `hold`, `auto_catch`, `tuck`, `line`, `stow` |
+| Fighting | `fire`, `slash`, `throw_blade`, `swap_weapon`, `freeze_legs` |
+| Commanding | `order`, `takeover` |
+
+## Changing any of this
+
+- A new input is a new field on the command, and a line in `sanitizeCommand`. Nothing reaches the world another way.
+- Anything that changes what crosses the WebSocket bumps `PROTOCOL` and gets a line in [MULTIPLAYER.md](MULTIPLAYER.md).
+- A new event or tool gets its row here.

@@ -1,6 +1,6 @@
 # Agents and MCP
 
-`mcp/server.mjs` is an MCP server that lets an agent play the way a person does: it gets a pilot's view (what is in the field of view with a clear line of sight, the crosshair, the HUD and the tactical map) and a pilot's controls (look, push, fire, crawl, hold, tuck, set down, freeze legs, take over, orders). It never sees the whole world state.
+`mcp/server.mjs` is an MCP server that lets an agent play the way a person does: it gets a pilot's view (what is in the field of view with a clear line of sight, the crosshair, the HUD and the tactical map) and a pilot's controls (look, push, fire, crawl, hold, tuck, set down, freeze legs, take over, orders). It never sees the whole world state. The tools are listed with the game's other interfaces in [API.md](API.md).
 
 ```bash
 npm ci

@@ -3,10 +3,11 @@
 // client keeps a "mirror" world built from the same config and seed (so stars, armies and soldier ids
 // match) and copies each snapshot into it instead of stepping it. No DOM, no renderer.
 //
-//   client → server   hello {name, token?, v} · list · create {battle, diff, public} · join {code} · side {side}
-//                     start · cmd {c} · leave · ping {t} · watch {code}: in a room with no seat, and it can only leave
-//   server → client   welcome {id, token, v} · rooms {list} · room {...} · start {config, pilot, watch?}
-//                     snap {...} · end {result, stats} · error {msg} · pong {t} · gone {msg}: the room you were watching closed
+//   client → server   hello {name} · list · create {battle, diff, map, arms, lines, team, public} · join {code} · side {side} · config {battle, diff}
+//                     start · cmd {c} · leave · ping {t0} · watch {code}: in a room with no seat, and it can only leave
+//   server → client   welcome {id, token, v, server} · rooms {list} · room {...} · start {config, pilot, side, snap, watch?, late?}
+//                     snap {...} · end {result, outcome, stats} · error {msg} · left · pong {t0} · gone {msg}: the room you were watching closed
+//   a seat is taken back after a dropped connection by connecting to /ws?token=<the token from welcome>. docs/API.md lists every field
 //   a snapshot's ropes, when anyone has one out: [soldierId, x, y, z, bodyId, side], one row a rope: the anchor, the body it is on or -1, and the hand
 import * as THREE from 'three';
 import { createWorld, bind, newStats, ropeOn, V3, ABSORB, LINE, WHIP, FLAG, STEP } from '../sim/index.js';
