@@ -4,7 +4,17 @@ Zero-gravity team battles. Push off walls and stars, freeze the enemy with your 
 
 It plays single player (fully offline), online multiplayer in a browser, a phone or the desktop app, and through an MCP server so AI agents can play too.
 
-<!-- A picture or a clip of a battle goes here. -->
+[![Thirty seconds of Battle Room: a shot freezes what it hits, a rope reels you to a star, a raised blade sends a shot back](docs/media/preview.webp)](docs/media/advert.mp4)
+
+**[Watch the 34-second video](docs/media/advert.mp4)** · silent, filmed in the game itself; some shots are staged between bots.
+
+| | |
+|---|---|
+| **No gravity, real mass** | Every push, grab, cut and collision trades momentum. Speed is earned kick by kick |
+| **Hands that work** | Grip the steel, swing round a star, hold a frozen body as a shield |
+| **Rope, blade, guard** | Reel in on a rope, whip out of it into a cut, raise the blade in time and a shot goes back |
+| **Forty against forty** | Or one against one. Bots fill every empty seat, online or off |
+| **Nothing to install** | It runs in a browser, on a phone, as a desktop app, and offline after one visit |
 
 ## The rooms
 
