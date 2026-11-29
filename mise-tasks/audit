@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+#MISE description="The screen audit: a picture of every screen in every state at each screen size, on a server of its own, as a page in clips/. --compare <before> <after>: two runs side by side, the pairs that differ first"
+#USAGE flag "--size <size>" help="desk (1280x720), port (phone upright), land (phone sideways) or all. A size takes about 6 minutes with no GPU" default="all"
+#USAGE flag "--screen <screens>" help="Only these, comma separated: title, help, settings, arena, brief, mp, watch, online, tutorial, practice, drill, arenas, lost" default="all"
+#USAGE flag "--out <folder>" help="Where the pictures and the page go; default clips/audit-<date>. A compare page: clips/audit-compare-<before>-<after>"
+#USAGE flag "--url <url>" help="A server already running, instead of its own. mp, watch, online and lost are left out: they open rooms on it. The live game on this machine (port 8790) is refused"
+#USAGE flag "--port <port>" help="Port for its own server; not 8790, the live game's" default="8806"
+#USAGE flag "--minutes <n>" help="Stop the walk after this long, keep what it has and exit 1. All three sizes take about 20" default="45"
+#USAGE flag "--compare" help="Shoot nothing: compare two folders of pictures, given after it"
+#USAGE flag "--tolerance <percent>" help="With --compare: a pair differs when more than this share of its pixels moved" default="0"
+#USAGE arg "[before]" help="With --compare: the folder of the run before the change"
+#USAGE arg "[after]" help="With --compare: the folder of the run after it"
+set -euo pipefail
+out=(); [ -n "${usage_out:-}" ] && out=(--out "$usage_out")
+args=(--size "${usage_size:-all}" --screen "${usage_screen:-all}" --minutes "${usage_minutes:-45}" "${out[@]}")
+port="${usage_port:-8806}"; where=(--port "$port"); [ -n "${usage_url:-}" ] && where=(--url "$usage_url")
+# the walker reads its flags and refuses the live game before a browser is started or anything is built
+[ "${usage_compare:-false}" = true ] || node tools/audit/shoot.cjs --check "${where[@]}" "${args[@]}"
+if [ -z "${CHROME:-}" ] && ! node -e "require('playwright').chromium.launch().then(b => b.close(), () => process.exit(1))" 2>/dev/null; then
+  echo "fetching the browser the pictures are taken in (once, about 280 MB)"; ./node_modules/.bin/playwright install chromium
+fi
+if [ "${usage_compare:-false}" = true ]; then
+  [ -n "${usage_before:-}" ] && [ -n "${usage_after:-}" ] || { echo "mise run audit --compare <before> <after>: two folders of pictures" >&2; exit 2; }
+  exec node tools/audit/compare.cjs "$usage_before" "$usage_after" --tolerance "${usage_tolerance:-0}" "${out[@]}"
+fi
+if [ -n "${usage_url:-}" ]; then exec node tools/audit/shoot.cjs "${where[@]}" "${args[@]}"; fi
+# read the whole list first: grep -q leaving early would end ss with a broken pipe, which pipefail reads as "the port is free"
+listening="$(ss -ltn 2>/dev/null || true)"
+if grep -q ":$port " <<<"$listening"; then echo "mise run audit: port $port is in use. Pick another with --port" >&2; exit 2; fi
+mise run -q build >/dev/null 2>&1
+# the walker starts the server inside itself and stops it when it ends
+exec node tools/audit/shoot.cjs "${where[@]}" "${args[@]}"
