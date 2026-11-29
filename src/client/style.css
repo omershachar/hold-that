@@ -6,10 +6,12 @@
   /* colours: the room */
   --hull:#101316;
   --line:#3d474f;
-  --seam:#2a3137;                      /* the dashed line under a row */
+  --edge:#72808a;                      /* a line that has to be seen: 3.4:1 on a plate, 4.6:1 on the hull. --line is 1.5:1 and only decorates */
+  --seam:var(--edge);                  /* the dashed line under a row */
   --panel:#0f1215;                     /* a box on a plate: chip, stat, toon, mode card */
   --well:#0d1012;                      /* sunk in: a key, a text field. Nearly --panel, not equal */
   --plate-lo:rgba(28,33,38,.98);       /* the bottom of a plate's gradient */
+  --plate-bar:rgb(28,33,38);           /* the pinned row of buttons: the same steel with nothing showing through */
   --steel-85:rgba(28,33,38,.85);       /* a small button on glass: touch, stepper, key to rebind */
   --glass:rgba(16,19,22,.72);          /* a HUD box: the hull, see-through */
   --glass-70:rgba(16,19,22,.7);        /* feed lines. Nearly --glass, not equal */
@@ -94,9 +96,12 @@ body[data-arms="guns"] .t-blade,body[data-arms="blades"] .t-gun,body:not([data-a
 /* ==================== 3. PARTS: what more than one screen is built from ==================== */
 /* ---------- overlay, plate, headings ---------- */
 .eyebrow{font-family:var(--mono);font-size:var(--fs-small);letter-spacing:.18em/* off-scale: .18em */;text-transform:uppercase;color:var(--dim)}
-.overlay{position:fixed;inset:0;display:flex;align-items:flex-start;justify-content:center;padding-block:calc(16px + env(safe-area-inset-top,0px)) calc(16px + env(safe-area-inset-bottom,0px));padding-left:var(--gutter-l);padding-right:var(--gutter-r);background:radial-gradient(ellipse at 50% 40%,rgba(16,19,22,.55),rgba(16,19,22,.9));overflow:auto;z-index:20}
+.overlay{position:fixed;inset:0;display:flex;align-items:flex-start;justify-content:center;--pad-end:calc(16px + env(safe-area-inset-bottom,0px));padding-block:calc(16px + env(safe-area-inset-top,0px)) var(--pad-end);padding-left:var(--gutter-l);padding-right:var(--gutter-r);background:radial-gradient(ellipse at 50% 40%,rgba(16,19,22,.55),rgba(16,19,22,.9));overflow:auto;z-index:20;
+  /* what the pinned row of buttons covers at the bottom (see .plate>.actions): its edge, its padding, one 50px button, and 8px so a focus ring shows whole.
+     A control that takes the focus (Tab, the game pad) is scrolled to rest above it, not under it. The row is in the page's flow, so the last content already ends above it */
+  --bar-h:calc(71px + max(24px,env(safe-area-inset-bottom,0px)));scroll-padding-bottom:var(--bar-h)}
 .overlay.clear{background:linear-gradient(180deg,rgba(16,19,22,.65),rgba(16,19,22,.25) 40%,var(--glass-80))}
-.plate{position:relative;margin:auto;width:min(100%,780px);background:linear-gradient(180deg,rgba(38,45,52,.96),var(--plate-lo));border:1px solid var(--line);box-shadow:0 0 0 1px #0a0c0e,0 30px 80px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.06);padding:28px clamp(16px,4vw,40px) 24px;min-width:0}
+.plate{position:relative;margin:auto;width:min(100%,780px);background:linear-gradient(180deg,rgba(38,45,52,.96),var(--plate-lo));border:1px solid var(--edge);box-shadow:0 0 0 1px #0a0c0e,0 30px 80px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.06);--pad-x:clamp(16px,4vw,40px);--pad-b:24px;padding:28px var(--pad-x) var(--pad-b);min-width:0}
 .plate::before,.plate::after{content:"";position:absolute;top:10px;width:8px;height:8px;border-radius:var(--r-round);background:#0b0d0f;box-shadow:inset 0 1px 1px rgba(255,255,255,.25)}
 .plate::before{left:10px}.plate::after{right:10px}
 .plate.wide{width:min(100%,920px)}
@@ -120,6 +125,25 @@ kbd{font-family:var(--mono);font-size:var(--fs-small);background:var(--well);bor
 .controls li>span:last-child{align-self:flex-start;display:inline-flex;flex-wrap:wrap;justify-content:flex-end;gap:2px;max-width:60%}
 /* ---------- buttons, chips, choices ---------- */
 .actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:18px}
+/* a screen's own row of buttons (the last thing on its plate) is pinned to the bottom of the screen, so the main button is never below the fold.
+   It is sticky, not fixed: scrolled to the end it rests in its place under everything else, so it covers nothing that cannot be scrolled into view.
+   The row reaches through the plate's padding to its edges, solid, with an edge on top: nothing shows through it.
+   A sticky box stops at the overlay's padding, not at the screen's edge, so the offset takes that padding back */
+.plate>.actions{position:sticky;bottom:calc(-1 * var(--pad-end));z-index:2;margin:var(--sp-2) calc(-1 * var(--pad-x)) calc(-1 * var(--pad-b));padding:var(--sp-3) var(--pad-x) max(var(--pad-b),env(safe-area-inset-bottom,0px));background:var(--plate-bar);border-top:1px solid var(--edge)}
+/* a narrow screen, where three buttons do not fit one row (Settings, the end of a battle): only the main one is pinned, as wide as the plate.
+   The others end the scrolling page above it. The row itself is dissolved into the plate, so the button can stick on its own;
+   its shadows are the bar behind it and that bar's top edge, cut off at the plate's own edges.
+   Under the button the bar is --bar-b deep, the plate's bottom padding or the phone's safe area if that is more. Pinned, the button rests that far above the bottom of the screen
+   (the offset takes the overlay's padding back, as the wide row's does), so the bar ends on the screen's edge and nothing scrolls into view under the button.
+   The third shadow is the same steel pushed down to that depth; the first alone ends 2 x --pad-x - 12px under the button, 20px on a phone */
+@media (max-width:640px){
+  #settings .plate,#end .plate{display:flex;flex-direction:column;--bar-b:max(var(--pad-b),env(safe-area-inset-bottom,0px));padding-bottom:var(--bar-b)}
+  #settings .plate>.actions,#end .plate>.actions{display:contents}
+  #settings .plate>.actions>.btn,#end .plate>.actions>.btn{align-self:flex-start;margin-top:10px}
+  #settings .plate>.actions>.btn:not(.ghost),#end .plate>.actions>.btn:not(.ghost){order:1;align-self:stretch;margin-top:var(--sp-5);position:sticky;bottom:calc(var(--bar-b) - var(--pad-end));z-index:2;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 calc(var(--pad-x) - 12px) 0 var(--pad-x) var(--plate-bar),0 calc(var(--pad-x) - 13px) 0 var(--pad-x) var(--edge),0 calc(var(--bar-b) - var(--pad-x)) 0 var(--pad-x) var(--plate-bar);
+    clip-path:inset(-13px calc(-1 * var(--pad-x)) calc(-1 * var(--bar-b)))}
+}
 .btn{font-family:var(--display);font-weight:700;text-transform:uppercase;letter-spacing:var(--ls-4);font-size:var(--fs-d4);padding:10px 22px;background:var(--ours);color:var(--ink);border:1px solid #7fc2ee;box-shadow:inset 0 1px 0 rgba(255,255,255,.3);transition:transform .08s,background .15s}
 .btn:hover{background:#6ab2e6}.btn:active{transform:translateY(1px)}
 .btn.ghost{background:transparent;color:var(--text);border-color:var(--line)}
@@ -127,7 +151,9 @@ kbd{font-family:var(--mono);font-size:var(--fs-small);background:var(--well);bor
 .chips{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
 .chip{font-family:var(--mono);font-size:var(--fs-small);letter-spacing:var(--ls-5);text-transform:uppercase;padding:6px 10px;border:1px solid var(--line);color:var(--dim);background:var(--panel)}
 .chip[aria-pressed="true"]{color:var(--text);border-color:var(--sel-line);box-shadow:var(--sel-ring)}
-.chip.locked{opacity:.45}
+/* locked says so with a dashed edge and a padlock, at full strength: faded type fell to 2.4:1 */
+.chip.locked{border-style:dashed;border-color:var(--edge)}
+.chip.locked::before{content:"";display:inline-block;box-sizing:content-box;width:4px;height:3px;margin-right:6px;vertical-align:-1px;border:2px solid currentColor;border-bottom-width:6px;border-radius:4px 4px 1px 1px}
 .chip .rank{color:var(--gold);margin-left:6px}
 .seg{display:inline-flex;border:1px solid var(--line)}
 .seg button{font-family:var(--mono);font-size:var(--fs-small);letter-spacing:var(--ls-4);text-transform:uppercase;padding:5px 10px;color:var(--dim)}
@@ -137,7 +163,7 @@ kbd{font-family:var(--mono);font-size:var(--fs-small);background:var(--well);bor
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:14px 0}
 .stat{border:1px solid var(--line);padding:10px var(--sp-3);min-width:0;background:var(--panel)}
 .stat .v{font-family:var(--display);font-weight:700;font-size:34px/* off-scale: 34px */;line-height:1;font-variant-numeric:tabular-nums}
-.stat .k{font-size:var(--fs-micro);letter-spacing:.16em/* off-scale: .16em */;text-transform:uppercase;color:var(--dim);margin-top:var(--sp-1)}
+.stat .k{font-size:var(--fs-micro);letter-spacing:.16em/* off-scale: .16em */;text-transform:uppercase;color:var(--dim);margin-top:var(--sp-1);overflow-wrap:anywhere}
 .enemy-tag{display:inline-block;width:10px;height:10px;vertical-align:-1px;margin-right:6px;border:1px solid rgba(255,255,255,.25)}
 .hint{font-size:var(--fs-small);color:var(--dim);letter-spacing:var(--ls-2)}
 .note-plain{margin:0 0 10px;padding:var(--sp-2) 10px;border-left:3px solid var(--enemy);background:var(--glass)}
@@ -197,7 +223,7 @@ body.touch .field:not(.code){font-size:var(--fs-d2)} /* under 16px, iOS zooms th
 #introcard .eyebrow{color:var(--freeze)}
 #introcard h2{font-family:var(--display);font-weight:900;font-size:clamp(44px,10vw,110px)/* off-scale: fluid */;line-height:.9;letter-spacing:.03em/* off-scale: .03em */;text-transform:uppercase;margin:6px 0;color:var(--text);text-shadow:0 0 40px rgba(0,0,0,.8)}
 #introcard p{font-family:var(--display);font-weight:700;font-size:clamp(18px,3vw,28px)/* off-scale: fluid */;letter-spacing:var(--ls-7);text-transform:uppercase;color:var(--ours);margin:0}
-#introcard .skip{position:absolute;bottom:calc(30px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);font-size:var(--fs-micro);letter-spacing:var(--ls-7);text-transform:uppercase;color:var(--dim)}
+#introcard .skip{position:absolute;bottom:calc(30px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);font-size:var(--fs-small);letter-spacing:var(--ls-7);text-transform:uppercase;color:var(--text);background:var(--glass-80);padding:3px 10px;white-space:nowrap}
 /* ---------- the end of a battle ---------- */
 .verdict{font-family:var(--display);font-weight:900;font-size:clamp(48px,12vw,110px)/* off-scale: fluid */;line-height:.9;text-transform:uppercase;margin:var(--sp-1) 0}
 .verdict.win{color:var(--freeze)}
@@ -209,11 +235,16 @@ body.touch .field:not(.code){font-size:var(--fs-d2)} /* under 16px, iOS zooms th
 .score small{display:block;font-family:var(--mono);font-weight:400;font-size:var(--fs-micro);letter-spacing:.16em/* off-scale: .16em */;text-transform:uppercase;color:var(--dim)}
 .medals{display:flex;flex-wrap:wrap;gap:6px}
 .medal{font-size:var(--fs-micro);letter-spacing:var(--ls-5);text-transform:uppercase;padding:var(--sp-1) var(--sp-2);border:1px solid var(--gold);color:var(--gold);background:rgba(230,194,90,.08)}
-.medal.off{border-color:var(--line);color:var(--dim);background:none;text-decoration:line-through;opacity:.6}
+/* not earned: struck through with a dashed edge, not faded (it was 2.6:1) */
+.medal.off{border-style:dashed;border-color:var(--edge);color:var(--dim);background:none;text-decoration:line-through}
 .verdict.draw{color:var(--warn)}
 /* ---------- multiplayer lobby ---------- */
 #mpStatus{position:sticky;top:0;z-index:1;background:var(--hull);padding:var(--sp-1) 0}
 #mpStatus:empty{display:none}
+/* an error: main.js colours the line red, which is 3.8:1 at 11px. Here it reads as the title's note does: plain type behind a red bar.
+   This rule depends on main.js: mpStatus() writes the inline style color:var(--enemy) for an error and clears it otherwise, and the selector matches that text in the style attribute.
+   !important is what beats the inline colour. If main.js marks an error another way (a class, another colour), this rule stops matching without any error: change the two together */
+#mpStatus[style*="--enemy"]{color:var(--text)!important;font-size:var(--fs-body);padding-left:10px;border-left:3px solid var(--enemy)}
 .rankbadge.code{width:auto;padding:0 var(--sp-3);font-size:56px/* off-scale: 56px */;letter-spacing:var(--ls-5)}
 .side-list{list-style:none;margin:6px 0 0;padding:0}
 .side-list li{padding:3px 0;border-bottom:1px dashed var(--seam);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -223,23 +254,26 @@ body.touch .field:not(.code){font-size:var(--fs-d2)} /* under 16px, iOS zooms th
 #mpRooms button:hover{border-color:var(--dim)}
 @media (max-width:960px){#mpRooms th:nth-child(3),#mpRooms td:nth-child(3){display:none}#mpRooms td:last-child button{display:block;width:100%;margin-block:2px}}
 #mpRooms td:nth-child(2){white-space:normal}#mpRooms td:last-child{white-space:nowrap}#mpRooms th,#mpRooms td{padding-inline:var(--sp-1)}#mpRooms button{padding-inline:5px;letter-spacing:var(--ls-2)}
+/* a long row of choices takes what the label leaves and wraps, where it used to take the whole row and print over the label */
+@media (min-width:421px){#mpLobby .setting{grid-template-columns:minmax(min-content,1fr) auto}}
 /* ---------- help ---------- */
 .flow{margin:var(--sp-2) 0 14px;padding-left:18px;max-width:70ch}.flow li{margin:6px 0}
 #help kbd,#hint kbd,#prompt kbd{white-space:nowrap}
 /* ---------- short screens (a phone on its side) ---------- */
 @media (max-height:500px){
-  .plate{padding:16px clamp(14px,3vw,28px) 14px}
+  .plate{--pad-x:clamp(14px,3vw,28px);--pad-b:14px;padding:16px var(--pad-x) var(--pad-b)}
+  .overlay{--bar-h:calc(69px + max(14px,env(safe-area-inset-bottom,0px)))}
   .plate h1{font-size:clamp(40px,9vh,64px)/* off-scale: fluid */}
   .plate h2{font-size:clamp(26px,7vh,40px)/* off-scale: fluid */;margin-bottom:6px}
   .mode-card{padding:var(--sp-2) 10px}.mode-card b{font-size:19px/* off-scale: 19px */}
   .actions{margin-top:10px}
+  .plate>.actions{margin-top:var(--sp-1);padding-top:10px}
 }
-/* a short screen (a phone on its side): every arena mode in one row, and the launch button never below the fold */
+/* a short screen (a phone on its side): every arena mode in one row. Its launch button is pinned as every screen's is (see .plate>.actions) */
 @media (max-height:500px){
   .modes{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:var(--sp-1) 0}
   .mode-card span:nth-of-type(2),#arenaTip{display:none}
   #arenaText{font-size:var(--fs-note);margin:var(--sp-1) 0}
-  #arena .actions{position:sticky;bottom:-14px;margin:var(--sp-2) -4px -14px;padding:var(--sp-2) var(--sp-1) 10px;background:linear-gradient(180deg,rgba(28,33,38,0),var(--plate-lo) 30%)}
 }
 
 /* ==================== 5. HUD ==================== */
@@ -257,7 +291,7 @@ body.touch .field:not(.code){font-size:var(--fs-d2)} /* under 16px, iOS zooms th
 .toon b{display:block;font-family:var(--display);font-size:var(--fs-d3);font-weight:700;color:var(--text);line-height:1}
 .toon.sel{border-color:var(--sel-line);box-shadow:var(--sel-ring)}
 .toon.dead b{color:var(--enemy)}
-.toon i{display:block;font-style:normal;font-size:8px/* off-scale: 8px */;letter-spacing:var(--ls-3);text-transform:uppercase;color:var(--ours);height:10px;overflow:hidden}
+.toon i{display:block;font-style:normal;font-size:var(--fs-micro);letter-spacing:var(--ls-3);text-transform:uppercase;color:var(--ours);height:13px;overflow:hidden}
 #objective{border-left:3px solid var(--freeze)}
 #objective .k{font-size:var(--fs-micro);letter-spacing:.16em/* off-scale: .16em */;text-transform:uppercase;color:var(--dim)}
 #objective .t{font-family:var(--display);font-weight:700;font-size:19px/* off-scale: 19px */;letter-spacing:var(--ls-1);text-transform:uppercase;line-height:1.1}
@@ -268,10 +302,12 @@ body.touch .field:not(.code){font-size:var(--fs-d2)} /* under 16px, iOS zooms th
 .toon.me.sel{box-shadow:var(--sel-ring),inset 0 -3px 0 var(--gold)}
 /* ---------- top middle: compass, clock, counts ---------- */
 #top{grid-area:1/2;justify-self:center;align-self:start;display:flex;flex-direction:column;align-items:center;gap:var(--sp-1);min-width:0}
-#compass{width:min(420px,60vw);height:22px;position:relative;overflow:hidden;background:var(--glass);border:1px solid var(--glass-line);border-bottom:0}
+#compass{width:min(420px,60vw);height:30px;position:relative;overflow:hidden;background:var(--glass);border:1px solid var(--glass-line);border-bottom:0}
 #compass .tick{position:absolute;top:0;width:1px;height:6px;background:var(--line)}
-#compass .mk{position:absolute;top:3px;transform:translateX(-50%);font-size:9px/* off-scale: 9px */;letter-spacing:var(--ls-5);text-transform:uppercase;white-space:nowrap}
-#compass .mk.gate{color:var(--freeze)}#compass .mk.own{color:var(--ours)}#compass .mk.enemy{color:var(--enemy)}#compass .mk.toon{color:var(--ours);opacity:.8}
+/* two rows, landmarks over toons, so a gate or a flag is never printed through a toon. Each label has a ground: two on one bearing cover, they do not mix */
+#compass .mk{position:absolute;top:2px;transform:translateX(-50%);font-size:var(--fs-micro);line-height:12px;padding:0 3px;background:var(--hull);letter-spacing:var(--ls-5);text-transform:uppercase;white-space:nowrap}
+#compass .mk.toon{top:16px}
+#compass .mk.gate{color:var(--freeze)}#compass .mk.own{color:var(--ours)}#compass .mk.enemy{color:var(--enemy)}#compass .mk.toon{color:var(--ours)}
 #compass::after{content:"";position:absolute;left:50%;top:0;height:100%;width:1px;background:var(--text);opacity:.7}
 #gatehud{display:flex;gap:var(--sp-3);align-items:center}
 #clock{font-family:var(--display);font-weight:700;font-size:28px/* off-scale: 28px */;line-height:1;letter-spacing:var(--ls-2)}
@@ -288,7 +324,7 @@ body.touch .field:not(.code){font-size:var(--fs-d2)} /* under 16px, iOS zooms th
 #ritual.armed .k{color:var(--freeze)}
 #mapbox{padding:var(--sp-1)}
 #map{display:block;width:150px;height:150px}
-#mapbox .k{font-size:9px/* off-scale: 9px */;letter-spacing:var(--ls-6);text-transform:uppercase;color:var(--dim);text-align:center;margin-top:2px}
+#mapbox .k{font-size:var(--fs-micro);letter-spacing:var(--ls-6);text-transform:uppercase;color:var(--dim);text-align:center;margin-top:2px}
 #killfeed{display:flex;flex-direction:column;align-items:flex-end;gap:2px;max-width:min(300px,45vw)}
 #killfeed div{font-size:var(--fs-micro);letter-spacing:var(--ls-2);background:var(--glass-70);padding:2px var(--sp-2);border-right:2px solid var(--line);opacity:.95;transition:opacity .6s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 #killfeed div.ours{border-color:var(--ours)}#killfeed div.enemy{border-color:var(--enemy)}
@@ -367,9 +403,11 @@ body.touch .field:not(.code){font-size:var(--fs-d2)} /* under 16px, iOS zooms th
 @keyframes waveIn{0%{opacity:0;transform:translate(-50%,-50%) scale(1.3)}12%{opacity:1;transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0}}
 #frozenbanner .meter{display:block;margin:10px auto 0;width:min(260px,60vw);height:6px;border:1px solid var(--freeze);background:rgba(15,18,21,.6)}
 #frozenbanner .meter i{display:block;height:100%;background:var(--freeze);width:0}
+/* the lines under the word have a ground, so a marker in the room behind them does not print through */
+#frozenbanner small,#frozenbanner .take{width:fit-content;margin-inline:auto;padding:1px var(--sp-2);background:var(--glass-80)}
 /* ---------- lock hint, mute, fade ---------- */
 #lockhint{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:9;pointer-events:none;font-size:var(--fs-small);letter-spacing:var(--ls-6);text-transform:uppercase;color:var(--text);background:var(--glass-80);padding:6px var(--sp-3);border:1px solid var(--line)}
-#mute{position:fixed;right:calc(var(--gutter-r) + 170px);top:calc(12px + env(safe-area-inset-top,0px));z-index:11;font-size:var(--fs-micro);letter-spacing:var(--ls-5);text-transform:uppercase;color:var(--dim);border:1px solid var(--line);padding:3px var(--sp-2);background:rgba(15,18,21,.8)}
+#mute{position:fixed;right:calc(var(--gutter-r) + 170px);top:calc(12px + env(safe-area-inset-top,0px));z-index:11;font-size:var(--fs-small);letter-spacing:var(--ls-5);text-transform:uppercase;color:var(--text);border:1px solid var(--edge);padding:3px var(--sp-2);background:rgba(15,18,21,.8)}
 #fade{position:fixed;inset:0;background:#000;pointer-events:none;z-index:30;opacity:0;transition:opacity .6s}
 #fade.on{opacity:1}
 /* ---------- arena ---------- */
@@ -421,7 +459,7 @@ body.watching #bottom{margin-bottom:44px}
 #tPause{right:var(--gutter-r);top:calc(150px + env(safe-area-inset-top,0px));width:44px;height:44px;border-radius:var(--r-soft);font-size:var(--fs-small)}
 #stick{position:absolute;pointer-events:auto;left:calc(var(--gutter-l) + 20px);bottom:calc(16px + env(safe-area-inset-bottom,0px));width:110px;height:110px;border-radius:var(--r-round);border:1px solid var(--line);background:rgba(28,33,38,.5);touch-action:none}
 #stick i{position:absolute;box-sizing:border-box;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:var(--r-round);background:rgba(79,159,216,.5);border:1px solid var(--ours)}
-#stick span{position:absolute;left:0;right:0;bottom:-16px;text-align:center;font-size:9px/* off-scale: 9px */;letter-spacing:var(--ls-6);text-transform:uppercase;color:var(--dim)}
+#stick span{position:absolute;left:0;right:0;bottom:-16px;text-align:center;font-size:var(--fs-small);letter-spacing:var(--ls-6);text-transform:uppercase;color:var(--dim)}
 /* phones: the pause button sits below the gate-rule box instead of on it */
 #tPause{top:calc(232px + env(safe-area-inset-top,0px))}
 /* the controls: sizes follow the shorter side of the screen */
@@ -446,17 +484,18 @@ body.watching #bottom{margin-bottom:44px}
 #tStow small{display:block;font-family:var(--mono);font-size:7px/* off-scale: 7px */;letter-spacing:var(--ls-1);opacity:.8;margin-top:2px}
 #tStow.free{background:rgba(127,214,242,.3);border-color:var(--freeze)}
 body.touch.orders-open #tLineL,body.touch.orders-open #tLineR,body.touch.orders-open #tStow{display:none}
-#touch #tPause{right:var(--sr);top:calc(8px + env(safe-area-inset-top,0px));bottom:auto;width:40px;height:40px;border-radius:var(--r-soft);font-size:var(--fs-small)}
+#touch #tPause{right:var(--sr);top:calc(8px + env(safe-area-inset-top,0px));bottom:auto;width:44px;height:44px;border-radius:var(--r-soft);font-size:var(--fs-small)}
 #touch button.off{opacity:.38}
 #tBlade.armed{background:rgba(127,214,242,.35);color:#fff !important}
 #tBlade small{display:block;font-family:var(--mono);font-size:8px/* off-scale: 8px */;letter-spacing:var(--ls-4);opacity:.8;margin-top:2px}
-#stick span{bottom:auto;top:-15px}
+#stick span{bottom:auto;top:-18px}
 /* ---------- the HUD on a touch screen ---------- */
 body.touch #orders{display:none}
 body.touch:not(.padmode) #orders button kbd{display:none}
 /* the panel keeps below the crosshair: between the thumbs on a phone on its side, above them standing up */
 body.touch.orders-open #orders{display:grid;grid-area:auto;grid-template-columns:repeat(5,minmax(0,1fr));justify-self:stretch;position:fixed;left:calc(var(--sl) + clamp(96px,28vmin,120px) + 10px + var(--b) + 8px);right:calc(var(--sr) + var(--f) + 10px + var(--b) + 8px);bottom:var(--sb);max-width:520px;margin-inline:auto;z-index:13;pointer-events:auto}
-body.touch #orders button{min-width:0;min-height:44px;padding:2px 3px;text-align:center;letter-spacing:.02em/* off-scale: .02em */;line-height:1.15}
+/* five buttons across 232px on the smallest phone: the words only fit at 10px, under the 11px the other small labels have here */
+body.touch #orders button{font-size:10px/* off-scale: under the floor */;min-width:0;min-height:44px;padding:2px 3px;text-align:center;letter-spacing:.02em/* off-scale: .02em */;line-height:1.15}
 #pickToons{grid-column:1/-1;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--sp-1)}
 body.touch #pickToons button{font-family:var(--display);font-weight:700;font-size:var(--fs-d2)}
 body.touch #suit{grid-area:2/1;align-self:start}
@@ -475,28 +514,61 @@ body.touch #objective .t{font-size:14px/* off-scale: 14px */}
 body.touch #roster .army{font-size:var(--fs-body)}
 /* the second rule on this line is not a touch rule: it sets the toon number to 15px on every screen, over the 18px in the HUD part */
 body.touch .toon{width:30px;font-size:8px/* off-scale: 8px */}.toon b{font-size:var(--fs-d1)}
+/* the card is 30px wide here: its order line stays at 8px until the roster is laid out again */
+body.touch .toon i{font-size:8px/* off-scale: 8px */;height:10px}
 body.touch #clock{font-size:var(--fs-d4)}
 body.touch #counts b{font-size:17px/* off-scale: 17px */}
-body.touch #counts{font-size:9px/* off-scale: 9px */;gap:6px}
+body.touch #counts{font-size:var(--fs-small);gap:6px}
 body.touch #gatehud{gap:var(--sp-2)}
 body.touch #feed div{font-size:var(--fs-micro);padding:1px 6px}
 body.touch #feed div:nth-last-child(n+3){display:none}
 body.touch #killfeed{max-width:min(240px,34vw)}
-body.touch #killfeed div{font-size:9px/* off-scale: 9px */;padding:1px 6px}
+body.touch #killfeed div{font-size:var(--fs-small);padding:1px 6px}
 body.touch #killfeed div:nth-last-child(n+4){display:none}
 body.touch #prompt .t{font-size:var(--fs-d1)}
 body.touch #frozenbanner{font-size:clamp(34px,8vw,64px)/* off-scale: fluid */;top:34%}
 body.touch #wavebanner b{font-size:clamp(32px,8vw,64px)/* off-scale: fluid */}
+/* the feed is under the top row here, where the wave banner was: the banner goes below it */
+body.touch #wavebanner{top:34%}
+/* on its side there are 390px: both banners shrink to sit between the top row and the crosshair */
+@media (orientation:landscape) and (max-height:500px){
+  body.touch #frozenbanner{font-size:clamp(30px,6vw,48px)/* off-scale: fluid */;line-height:1.05;top:31%}
+  body.touch #frozenbanner .take{margin-top:6px}
+  body.touch #wavebanner{top:38%}
+  body.touch #wavebanner b{font-size:clamp(28px,6vw,48px)/* off-scale: fluid */}
+}
+/* ---------- fingers: nothing to tap is under 44px, and the small label size is 11px ---------- */
+body.touch{--fs-micro:11px}
+body.touch .seg button,body.touch .chip,body.touch #mpRooms button,body.touch #watchbar button{min-width:44px;min-height:44px}
+body.touch .chip{display:inline-flex;align-items:center}
+body.touch #watchbar button{padding-inline:var(--sp-3)}
+body.touch .stepper button{width:44px;height:44px}
+body.touch .setting input[type=range]{height:44px}
+body.touch .field{min-height:44px}
 /* ---------- standing up ---------- */
 @media (orientation:portrait){
   body.touch #hud{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto 1fr}
   body.touch #top{grid-area:1/1/2/3}
   body.touch #left{grid-area:2/1;max-width:none}
   body.touch #right{grid-area:2/2;padding-right:0}
+  /* a kill-feed line is two lines at most: the feed takes its column's width (it was 34vw, 132px of a 390px phone), the type is 11px with no letter-spacing and 4px at the sides,
+     and a line that still does not fit ends in an ellipsis on its second line */
+  body.touch #killfeed{max-width:100%}
+  body.touch #killfeed div{white-space:normal;text-align:right;letter-spacing:0;padding:1px var(--sp-1);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}
+  /* the watch bar is two rows: who is followed at the left and the score at the right of one line (the name gives way, with an ellipsis), the three 44px buttons on the next.
+     The empty note between them is what breaks the line; when it has something to say it takes rows of its own. Two rows are 77px, and #bottom keeps clear of that */
+  body.touch #watchbar{width:calc(100vw - 32px);column-gap:var(--sp-2)}
+  body.touch #watchWho{flex:1 1 0;width:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  body.touch #watchScore{flex:none;white-space:nowrap}
+  body.touch #watchNote{flex-basis:100%;text-align:center}
+  body.touch #watchNote:empty{margin-top:calc(-1 * var(--sp-1))}
+  body.touch #watchbar button{padding-inline:var(--sp-2)}
+  body.touch.watching #bottom{margin-bottom:84px}
   body.touch #bottom{grid-area:3/1/4/3}
   body.touch #tPause{top:calc(8px + env(safe-area-inset-top,0px))}
   body.touch.orders-open #orders{left:var(--sl);right:var(--sr);bottom:calc(var(--sb) + clamp(96px,28vmin,120px) + 22px + var(--b) + 8px)}
-  #turnhint{top:calc(50% + 20px)}
+  /* over the crosshair and what is printed round it. Under it there is no room: the Orders panel and the rope buttons come up to 58px below the middle */
+  #turnhint{top:auto;bottom:calc(50% + 84px);width:max-content;max-width:calc(100vw - 32px);box-sizing:border-box;white-space:normal;text-align:center}
   #whipchip{top:calc(50% - 66px)}
   #tLineL{left:var(--sl);bottom:calc(var(--sb) + clamp(96px,28vmin,120px) + 22px + var(--b) + 8px)}
   #tLineR{right:var(--sr);bottom:calc(var(--sb) + clamp(96px,28vmin,120px) + 22px + var(--b) + 8px)}

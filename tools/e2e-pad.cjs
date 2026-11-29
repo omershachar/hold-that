@@ -91,9 +91,10 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   const help = await B(() => ({ open: !document.getElementById('help').hidden, text: document.getElementById('help').textContent, caps: [...document.querySelectorAll('#help kbd')].map(k => k.textContent) }));
   check('pad: Back opens quick help, and it names pad buttons', help.open && ['A', 'LB', 'RT', 'LT', 'RB', 'Start', 'Back', 'R3', 'D-pad ↑', 'R stick'].every(k => help.caps.includes(k)) && !/\bLMB\b|\bRMB\b|Shift|Space|\bEsc\b/.test(help.text), help.caps.join(' '));
   await shot('help');
-  const scrollBefore = await B(() => document.getElementById('help').scrollTop); await axis(RY, -1); await frames(page, 4); await axis(RY, 0);
-  const scrollAfter = await B(() => document.getElementById('help').scrollTop);
-  check('pad: the right stick scrolls a long screen', scrollAfter < scrollBefore, { scrollBefore, scrollAfter });
+  // Help opens at its top (its Back button is pinned, so focusing it no longer drags the page to the end): down first, then back up
+  const helpTop = () => B(() => document.getElementById('help').scrollTop), scrollBefore = await helpTop(); await axis(RY, 1); await frames(page, 4); await axis(RY, 0);
+  const scrollDown = await helpTop(); await axis(RY, -1); await frames(page, 4); await axis(RY, 0); const scrollAfter = await helpTop();
+  check('pad: the right stick scrolls a long screen', scrollDown > scrollBefore && scrollAfter < scrollDown, { scrollBefore, scrollDown, scrollAfter });
   await tap(BTN.BACK); check('pad: Back closes help and plays on', (await mode()) === 'play', await mode());
   await tap(BTN.BACK); await tap(BTN.B); check('pad: B closes help too', (await mode()) === 'play', await mode());
   await tap(BTN.BACK); await tap(BTN.START); check('pad: Start closes help too', (await mode()) === 'play', await mode());
