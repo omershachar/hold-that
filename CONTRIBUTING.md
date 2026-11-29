@@ -9,7 +9,7 @@
 | `src/sim/` | The rules. Seeded, fixed 60 Hz step, no DOM, no renderer, no Math.random |
 | `src/net/` | The multiplayer wire protocol: snapshots in, mirror worlds out |
 | `src/agent/` | What an agent sees and does: a pilot's view, HUD and inputs (no MCP code) |
-| `src/client/` | Three.js renderer, WebAudio, HUD, input, lobby. `rig.js` poses the legs, with no renderer, so tests can too. Words a player reads live in `words.js`: an entry that names a key carries its keyboard, pad and touch forms (`key`, `pad`, `touch`). Style values come from the token block at the top of `style.css` |
+| `src/client/` | Three.js renderer, WebAudio, HUD, input, lobby. `rig.js` poses the legs, with no renderer, so tests can too. Words a player reads live in `words.js`: an entry that names a key carries its keyboard, pad and touch forms (`key`, `pad`, `touch`). Style values come from the token block at the top of `style.css`. `news.js` is the one source of "What's new": the game shows its latest three versions behind the version on the title screen, and `tools/release-notes.mjs <version>` prints an entry as the notes of the GitHub release. A release adds its entry there before the bump; `npm test` fails when the list is behind the version |
 | `src/sandbox/` | The sandbox, a dev-only page (`sandbox.html`, `mise run sandbox`). A situation is one entry in `situations.js`: its `init`, `frame` and `tell` use only `b` (the debug hook) and `H` (the helper), because `tools/advert/film.cjs` sends their text into another page. A screen is one entry in `screens.js` (`go`, `shows`) |
 | `server/` | `app.mjs` (static files, `/api/info`, `/ws` rooms, optional diagnostics), `rooms.mjs`, `status.mjs` and `status.html` (the host's status page), `serve.mjs` (CLI) |
 | `mcp/` | The MCP server: `src/agent` exposed as tools, stdio or Streamable HTTP |
@@ -65,7 +65,7 @@
 |---|---|---|
 | `.github/workflows/ci.yml` | Every push | Unit tests, the short browser check, the Docker build, the desktop launch |
 | "Browser checks, all of them" | By hand, before a release | Every browser check; its `suite` input runs one suite alone |
-| A tag `v*` | On the tag | Builds installers for Windows, macOS and Linux, installs and launches each one on its own OS (Windows: a silent install, a check for the desktop shortcut, then launching the installed game), pushes the server image, creates the release. A tag with a hyphen (`v0.5.0-rc.1`) makes a pre-release |
+| A tag `v*` | On the tag | Builds installers for Windows, macOS and Linux, installs and launches each one on its own OS (Windows: a silent install, a check for the desktop shortcut, then launching the installed game), pushes the server image, creates the release with that version's entry of `src/client/news.js` above GitHub's generated notes (the generated notes alone when there is no entry). A tag with a hyphen (`v0.5.0-rc.1`) makes a pre-release |
 
 ## Shipping
 

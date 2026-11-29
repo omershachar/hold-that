@@ -69,7 +69,16 @@ jobs:
     runs-on: ubuntu-24.04
     permissions: { contents: write }
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
       - uses: actions/download-artifact@v4
         with: { path: dist, pattern: "installers-*", merge-multiple: true } # only the installers: the image job uploads a build record too
-      - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Battle Room $GITHUB_REF_NAME" --generate-notes $([[ "$GITHUB_REF_NAME" == *-* ]] && echo --prerelease)
+      # "What's new" is this version's entry of src/client/news.js, put above GitHub's generated list. A version with no
+      # entry still gets its release, with the generated list alone
+      - name: Release notes from src/client/news.js
+        id: notes
+        run: |
+          if node tools/release-notes.mjs "${GITHUB_REF_NAME#v}" > notes.md; then echo "file=--notes-file notes.md" >> "$GITHUB_OUTPUT"; else echo "No entry for $GITHUB_REF_NAME: generated notes only"; fi
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Battle Room $GITHUB_REF_NAME" --generate-notes ${{ steps.notes.outputs.file }} $([[ "$GITHUB_REF_NAME" == *-* ]] && echo --prerelease)
         env: { GH_TOKEN: "${{ github.token }}" }

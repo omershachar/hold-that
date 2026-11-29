@@ -126,7 +126,6 @@
 
 <div id="title" class="overlay clear">
   <div class="plate wide">
-    <div class="version" id="gameVersion"></div>
     <div class="eyebrow" data-w="title.eyebrow">Battle School · Training Deck · Room 7</div>
     <h1 data-w0="title.name">Battle Room<small data-w="title.motto">The enemy's gate is down</small></h1>
     <div class="title-grid">
@@ -192,6 +191,16 @@
       </div>
     </div>
     <p class="hint" style="margin-top:12px">Sound starts on click. The mouse locks to the room when you click it; press Esc to release. Phones get touch controls, with Sound on the pause screen. A gamepad works everywhere: d-pad and A in the menus, Start to pause.</p>
+    <button class="version" id="newsBtn"><span id="gameVersion"></span> · <b data-w="news.open">What's new</b></button>
+  </div>
+</div>
+
+<div id="news" class="overlay" hidden>
+  <div class="plate">
+    <div class="eyebrow" data-w="news.eyebrow">The latest versions</div>
+    <h2 data-w="news.heading">What's new</h2>
+    <div id="newsList"></div>
+    <div class="actions"><button class="btn" id="newsClose" data-w="news.back">Back</button></div>
   </div>
 </div>
 

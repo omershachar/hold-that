@@ -29,6 +29,7 @@ export const WORDS = {
   // index.html names the entry (data-w="pause.resume") and carries the same words, for the moment before main.js fills it in. One action has one name on every screen:
   // Start, Back, Main menu, Play again, Resume, Leave room. "Back to the room" and "Back to Multiplayer" say where they go, which is not where Play again goes
   title: { eyebrow: 'Battle School · Training Deck · Room 7', name: 'Battle Room', motto: 'The enemy\'s gate is down', start: 'Start', help: 'Help', settings: 'Settings' },
+  news: { open: 'What\'s new', eyebrow: 'The latest versions', heading: 'What\'s new', back: 'Back' },
   help: {
     eyebrow: 'How to move', heading: 'Help', back: 'Back',
     // the help screen: the list under the key map for the device in hand, and the paragraphs. a: arms, noRopes, min, whipWindow

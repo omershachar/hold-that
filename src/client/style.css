@@ -106,6 +106,13 @@ body[data-arms="guns"] .t-blade,body[data-arms="blades"] .t-gun,body:not([data-a
 .plate::before{left:10px}.plate::after{right:10px}
 .plate.wide{width:min(100%,920px)}
 .version{position:absolute;right:28px;top:7px;font-family:var(--mono);font-size:var(--fs-small);letter-spacing:var(--ls-5);color:var(--dim)}
+/* the version is a button: it opens What's new. A box on the plate with an edge that can be seen; on a phone it is tall enough for a finger */
+#newsBtn{top:6px;padding:3px var(--sp-2);background:var(--panel);border:1px solid var(--edge);cursor:pointer;text-transform:uppercase}
+#newsBtn b{color:var(--text);font-weight:600}
+#newsBtn:hover,#newsBtn:focus-visible{border-color:var(--freeze)}#newsBtn:hover b,#newsBtn:focus-visible b{color:var(--freeze)}
+body.touch #newsBtn{min-height:44px;right:var(--sp-3)}
+#news #newsList h3{color:var(--text)}
+#news #newsList li{color:var(--text)}
 .plate h1{font-family:var(--display);font-weight:900;font-size:clamp(52px,11vw,104px)/* off-scale: fluid */;line-height:.9;margin:6px 0 var(--sp-1);letter-spacing:.02em/* off-scale: .02em */;text-transform:uppercase;text-wrap:balance}
 .plate h1 small{display:block;font-size:.26em/* off-scale: .26em */;font-weight:700;letter-spacing:.22em/* off-scale: .22em */;color:var(--ours);margin-top:10px}
 .plate h2{font-family:var(--display);font-weight:700;font-size:clamp(30px,6vw,48px)/* off-scale: fluid */;line-height:1;margin:var(--sp-1) 0 var(--sp-3);text-transform:uppercase;letter-spacing:var(--ls-1);text-wrap:balance}

@@ -15,6 +15,7 @@ import { SET, store, saveSettings, resetSettings } from './settings.js';
 import { viewFov } from './view.js';
 import { ACTIONS, KEY, actionOf, rebind, resetKeys, held, keyName, kbd, padName, input, touchName } from './keys.js';
 import { WORDS, say, form, tipFor } from './words.js';
+import { NEWS } from './news.js';
 import { dlog, enableDiagnostics } from './diag.js';
 import { judgeFps, drawAttract } from './autoquality.js';
 import { NetClient, probeServer } from './net.js';
@@ -635,6 +636,7 @@ window.addEventListener('keydown', e => {
   // binding a key: the next one pressed is the answer (Esc leaves it as it was)
   if (bindingAction) { e.preventDefault(); finishBinding(e.code); return; }
   if (e.code === 'Escape' && state.mode === 'help') { closeHelp(); return; }
+  if (e.code === 'Escape' && state.mode === 'news') { closeNews(); return; }
   if (state.mode === 'intro') { skipIntro(); return; }
   if (e.code === 'Escape') { if (state.mode === 'play') togglePause(); else if (state.mode === 'settings') closeSettings(); else if (state.mode === 'pause' && state.watching) togglePause(false); return; }
   const act = actionOf(e.code);
@@ -828,7 +830,7 @@ function padPlay(b, hit, rel, dt) {
   if (hit(8)) openHelp('play'); else if (hit(9)) togglePause(true);
 }
 /* the menus on a pad: the d-pad or left stick walks the buttons of the screen on show, A presses the lit one, B goes back, the right stick scrolls */
-const PAD_BACK = { brief: ['briefBack'], arena: ['arenaBack'], settings: ['settingsClose'], help: ['helpClose'], pause: ['resumeBtn'], end: ['menuBtn'], mp: ['mpBack', 'mpDisconnect', 'mpLeave'] };
+const PAD_BACK = { brief: ['briefBack'], arena: ['arenaBack'], settings: ['settingsClose'], help: ['helpClose'], news: ['newsClose'], pause: ['resumeBtn'], end: ['menuBtn'], mp: ['mpBack', 'mpDisconnect', 'mpLeave'] };
 const padMenuAt = { screen: null, t: 0, i: -1, dir: '', next: 0 };
 const shown = e => e.getClientRects().length > 0 && !e.disabled && (e.tagName === 'SUMMARY' || !e.closest('details:not([open])'));
 function padItems(root) { return [...root.querySelectorAll('button,summary,input')].filter(shown); }
@@ -1274,7 +1276,7 @@ function fitView() {
 resize();
 
 /* ================= screens ================= */
-const screens = ['title', 'brief', 'pause', 'end', 'settings', 'mp', 'arena', 'help'];
+const screens = ['title', 'brief', 'pause', 'end', 'settings', 'mp', 'arena', 'help', 'news'];
 function showOnly(id) { for (const s of screens) $(s).hidden = s !== id; }
 function togglePause(force) {
   if (state.mode !== 'play' && state.mode !== 'pause') return;
@@ -1323,6 +1325,8 @@ $('practiceBtn').addEventListener('click', () => { Audio.init(); Audio.click(); 
 $('helpBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openHelp('title'); });
 $('pauseHelp').addEventListener('click', () => { Audio.click(); openHelp('pause'); });
 $('helpClose').addEventListener('click', () => { Audio.click(); closeHelp(); });
+$('newsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openNews(); });
+$('newsClose').addEventListener('click', () => { Audio.click(); closeNews(); });
 $('briefBack').addEventListener('click', () => { Audio.click(); state.mode = 'title'; renderChips(); renderStandings(); showOnly('title'); }); // may come from an end screen: standings changed
 $('launchBtn').addEventListener('click', () => { Audio.init(); Audio.click(); startBattle(chosen); lockMouse(); });
 $('resumeBtn').addEventListener('click', () => { togglePause(false); lockMouse(); });
@@ -1424,6 +1428,17 @@ function renderHelp() {
   $('helpFlow').innerHTML = say(WORDS.help.flow, { arms, noRopes: noLines, min: SWING.min, whipWindow: WHIP.window });
 }
 function openHelp(from) { helpReturn = from; if (from === 'play') togglePause(true); renderHelp(); state.mode = 'help'; showOnly('help'); }
+// What's new: the latest three versions of news.js, opened from the version on the title and closed the way Help is
+function openNews() {
+  const list = $('newsList'); list.textContent = '';
+  for (const n of NEWS.slice(0, 3)) {
+    const h = document.createElement('h3'), ul = document.createElement('ul'); h.textContent = `v${n.v} · ${n.date}`; ul.className = 'flow';
+    for (const t of n.items) { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); }
+    list.append(h, ul);
+  }
+  state.mode = 'news'; showOnly('news'); $('news').scrollTop = 0;
+}
+function closeNews() { state.mode = 'title'; showOnly('title'); }
 function closeHelp() { if (helpReturn === 'title') { state.mode = 'title'; showOnly('title'); } else if (helpReturn === 'play') { state.mode = 'pause'; togglePause(false); } else { state.mode = 'pause'; showOnly('pause'); } }
 
 // the words on the page that name a key: a phone reads its buttons, and a pad in a phone's hand its own
@@ -1587,7 +1602,7 @@ window.__battleroom = {
   THREE, state, P, FX, SET, GFX, QUALITY, applyQuality, BATTLES, TRAINING, tutorial, DIFF, store,
   get world() { return world; }, get player() { return mySoldier(); }, get pilot() { return me(); }, input, get fps() { return fps; },
   startBattle, endBattle, showEnd, skipIntro, look, togglePause, computeScore, renderStandings, tutorialNext, openSettings, closeSettings, toTitle,
-  pickAnchor, canLine, stowHands, pushDown, pushUp, swapWeapon, openHelp, closeHelp, playerFire, selfFreezeLegs, toggleTuck, setDown, orderFromPlayer, keys, bladeSlash, bladeThrow, openArena, MODES,
+  pickAnchor, canLine, stowHands, pushDown, pushUp, swapWeapon, openHelp, closeHelp, openNews, closeNews, playerFire, selfFreezeLegs, toggleTuck, setDown, orderFromPlayer, keys, bladeSlash, bladeThrow, openArena, MODES,
   get ribbons() { return ribbons; }, // how many ropes the last frame drew
   get watch() { return { ...V, following: V.id }; }, // a watcher's camera, to read back
   step(n = 1) { for (let i = 0; i < n; i++) simStep(); },
