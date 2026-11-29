@@ -47,6 +47,7 @@
 | `desktop-check.cjs` | The desktop app launches and plays |
 | `sim.mjs`, `icons.cjs`, `mcp-call.mjs` | Balance; the icons; MCP tools from a shell |
 | `host.mjs`, `netstats.mjs`, `clip.cjs` | What `mise run status` prints, what `mise run stats` measures, what `mise run clip` records |
+| `eyes.mjs` | What `mise run eyes` prints: the checkout, the live game, GitHub and sizes on one screen. It only reads |
 | `audit/` | `mise run audit`: `shoot.cjs` walks the screens, `page.cjs` writes the page, `compare.cjs` sets two runs side by side |
 | `sandbox-check.cjs`, `words-dump.cjs` | The sandbox shows what it says; every word on every screen, to compare before and after |
 | `advert/` | How the advert was made: `scout.cjs` logs a bot battle tick by tick without drawing it, `scenes.cjs` is the shots, `film.cjs` films one at true speed, `edit.sh` cuts them together with captions |

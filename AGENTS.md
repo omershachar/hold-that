@@ -21,7 +21,7 @@ Read the file before changing the area it covers, and keep it true when behaviou
 | Command | What it does |
 |---|---|
 | `npm ci` | Install. Once |
-| `npm test` | `node --test` over `test/*.test.mjs`: 345 tests, 20-30 s |
+| `npm test` | `node --test` over `test/*.test.mjs`: 349 tests, 20-30 s |
 | `node --test test/view.test.mjs` | One file |
 | `node --test --test-name-pattern="wide cap" test/view.test.mjs` | One test |
 | `npm run build && npm start` | The server in the foreground on `http://localhost:8790/`, no Docker |
@@ -44,6 +44,7 @@ Read the file before changing the area it covers, and keep it true when behaviou
 | `node tools/words-dump.cjs <url> [out.json]` | Every word the page shows on every screen one player can reach, with a keyboard, a phone and a pad, as one JSON file to `cmp` before and after a wording change. The URL is required, a server of your own: it refuses the live game's port (`:8790` on this machine) |
 | `mise run stats [--json]` | What hosting costs: network a player for each battle, CPU, page size. About a minute |
 | `mise run status [--json]` | Is the live game up, its version, who is connected, the addresses to give people |
+| `mise run eyes [--json]` | Everything on one screen, read-only: this checkout (version, protocol, commit, last tag), the live game and whether it is behind, GitHub (open pull requests and their checks, the last runs, the latest release, open issues), sizes |
 | `mise run logs [-f]` | What the live server printed, a line a room event |
 | `mise run console` | tmux session `battleroom`: status, log, load. With no terminal it only starts it |
 

@@ -7,7 +7,17 @@ live() { curl -sf -m 2 "http://localhost:$port/api/info" | node -pe "JSON.parse(
 # the image being replaced is kept, so mise run rollback has something to put back
 was=$(live)
 if [ -n "$was" ] && [ "$was" != "$want" ] && docker image inspect battleroom:latest >/dev/null 2>&1; then docker tag battleroom:latest "battleroom:v$was-backup"; echo "kept v$was: mise run rollback $was puts it back"; fi
+# the host's status page needs a key (STATUS_TOKEN). It is made once and kept in .env, which git and Docker ignore and compose and mise read;
+# it is never printed here: mise run status prints the link. A line "STATUS_TOKEN=" in .env keeps the page off
+if [ -z "${STATUS_TOKEN:-}" ] && ! grep -q '^STATUS_TOKEN=' .env 2>/dev/null; then
+  token=$(openssl rand -hex 24 2>/dev/null || node -e "console.log(require('crypto').randomBytes(24).toString('hex'))")
+  if [ -s .env ] && [ -n "$(tail -c1 .env)" ]; then echo >> .env; fi # a last line with no newline would swallow the new one
+  ( umask 077; echo "STATUS_TOKEN=$token" >> .env ); echo "made the key of your status page and kept it in .env"
+fi
+if [ -f .env ]; then chmod 600 .env; fi
+# mise read .env before this task wrote it, so the first run hands the key to the status lines below itself
+if [ -z "${STATUS_TOKEN:-}" ] && [ -f .env ]; then STATUS_TOKEN=$(sed -n 's/^STATUS_TOKEN=//p' .env | tail -n 1); export STATUS_TOKEN; fi
 GIT_COMMIT="$(git rev-parse HEAD 2>/dev/null || true)"; export GIT_COMMIT # the status page names the commit; empty where there is no git
 docker compose up -d --build --remove-orphans
-for _ in $(seq 60); do [ "$(live)" = "$want" ] && exec node tools/host.mjs; sleep 1; done
+for _ in $(seq 60); do [ "$(live)" = "$want" ] && exec node tools/host.mjs --no-key; sleep 1; done
 echo "the server did not come up as v$want. mise run logs shows why" >&2; exit 1

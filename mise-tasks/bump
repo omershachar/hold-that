@@ -1,10 +1,17 @@
 #!/usr/bin/env bash
-#MISE description="Bump the version in all four files"
+#MISE description="Bump the version in all four files. It refuses, and changes nothing, when What's new has no entry for the new version"
 #USAGE arg "[level]" help="Which part to bump" default="patch" {
 #USAGE   choices "patch" "minor" "major"
 #USAGE }
 set -euo pipefail
+# the four files as they are now, put back if anything below fails: a half-done bump is worse than none
+files="package.json package-lock.json desktop/package.json desktop/package-lock.json"
+keep=$(mktemp -d); mkdir "$keep/desktop"; for f in $files; do cp -p "$f" "$keep/$f"; done
+done_=0; trap 'if [ "$done_" = 0 ]; then for f in $files; do cp -p "$keep/$f" "$f"; done; fi; rm -rf "$keep"' EXIT
 npm version "${usage_level?}" --no-git-tag-version >/dev/null
 v=$(node -p "require('./package.json').version")
+# What's new is the game's list and the release notes, and a unit test fails without the entry: say so now, not late in the Docker build
+node --input-type=module -e "import { NEWS } from './src/client/news.js'; process.exit(NEWS.some(n => n.v === process.argv[1]) ? 0 : 1)" "$v" \
+  || { echo "mise run bump: src/client/news.js has no entry for $v. Add it to NEWS there first, then bump; nothing was changed." >&2; exit 1; }
 npm version "$v" --prefix desktop --no-git-tag-version --allow-same-version >/dev/null
-echo "$v"
+done_=1; echo "$v"

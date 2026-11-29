@@ -9,7 +9,8 @@ Every one runs without a prompt and can be run again safely.
 | Command | What it does |
 |---|---|
 | `mise run up` | Builds the game, runs every unit test, starts the server in the background and prints where it is, or replaces the running one with what is checked out. It stays up when you log out and comes back after a reboot. It exits 0 only once the new version answers |
-| `mise run status` | Is it up, which version, how many are connected, and the addresses to give people |
+| `mise run status` | Is it up, which version, how many are connected, the addresses to give people, and the link to your status page (the link is its key: it is printed whole only in a terminal, never with `--json`) |
+| `mise run eyes` | Everything on one screen: this checkout, the live game and whether it is behind it, GitHub (pull requests, workflow runs, the latest release, open issues), sizes. It only reads; `--json` for a script |
 | `mise run logs` | What the server has printed: one line when someone joins, a battle starts or ends, someone drops. `-f` keeps following, `-n 500` shows more. Times are UTC |
 | `mise run console` | The host's view in tmux: status across the top, the log and the containers' load under it. Run it again to come back; `Ctrl-b d` leaves it running. Run with no terminal, it starts the tmux session and says how to attach |
 | `mise run share on` / `off` | Open or close a public link for someone outside your network (below). `share on` prints the link on its first line |
@@ -72,7 +73,7 @@ Put them in a file named `.env` next to `compose.yaml` (git ignores it), then `m
 | `MULTIPLAYER` | `1` | `0` serves single player only |
 | `MAX_ROOMS`, `MAX_CLIENTS` | `32`, `256` | Caps for the whole server |
 | `ALLOWED_ORIGINS` | empty: any | Comma-separated page origins that may connect |
-| `STATUS_TOKEN` | empty: no page | The host's status page on `/status`. At least 16 characters, or the page stays off. Long and random: `openssl rand -hex 24` |
+| `STATUS_TOKEN` | made by `mise run up` | The key of the host's status page on `/status`. `mise run up` makes it once, keeps it in `.env` (mode 600) and never prints it; `mise run status` in a terminal prints the link with it. Your own must be at least 16 characters, or the page stays off. A line `STATUS_TOKEN=` with nothing after it keeps the page off |
 | `DIAGNOSTICS`, `LOGS_TOKEN` | `0`, empty | The page's own diagnostics log; see "Server settings" in [CONTRIBUTING.md](../CONTRIBUTING.md) |
 
 ## For a script or an AI agent

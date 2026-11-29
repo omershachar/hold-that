@@ -29,7 +29,8 @@ try { const row = JSON.parse(run('docker', ['compose', '--profile', 'share', 'ps
   if (row && row.State === 'running') { const m = run('docker', ['compose', '--profile', 'share', 'logs', '--no-log-prefix', 'tunnel']).match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/g); share = { on: true, url: m ? m[m.length - 1] + '/' : null }; if (share.url) addresses.push({ who: 'ANYONE who has this link', url: share.url }); } } catch { }
 
 // the host's status page, when the server was started with the STATUS_TOKEN this shell has too (mise reads .env for both). The token
-// is a key: it is printed for a person at a terminal, and never into --json or a pipe, where an agent's transcript would keep it
+// is a key: it is printed for a person at a terminal, and never into --json or a pipe, where an agent's transcript would keep it. --no-key keeps it out
+// at a terminal too: mise run up passes it, so an update's output can be pasted anywhere
 let statusPage = null;
 const token = process.env.STATUS_TOKEN || '';
 if (info && token) try { const r = await fetch(`http://127.0.0.1:${port}/api/status`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(2000) }); if (r.ok) statusPage = (addresses.find(a => a.who === 'anyone on your tailnet') || addresses[0]).url + 'status'; } catch { }
@@ -48,7 +49,7 @@ else if (!info) {
   console.log('\n  Give people one of these:');
   const w = Math.max(...addresses.map(a => a.url.length));
   for (const a of addresses) console.log(`    ${a.url.padEnd(w)}   ${a.who}`);
-  if (statusPage) console.log(`\n  Your status page (yours only: the link is the key):\n    ${statusPage}${process.stdout.isTTY ? `?token=${token}` : '?token=<STATUS_TOKEN from .env>'}`);
+  if (statusPage) console.log(`\n  Your status page (yours only: the link is the key):\n    ${statusPage}${process.stdout.isTTY && !process.argv.includes('--no-key') ? `?token=${token}` : '?token=<STATUS_TOKEN from .env>   (mise run status in a terminal prints it whole)'}`);
   console.log(share.on ? '\n  The public link is open: mise run share off closes it' : '\n  Someone outside your network: mise run share on');
   console.log('  stop it: mise run down · what it says: mise run logs · update it: git pull && mise run up');
 }

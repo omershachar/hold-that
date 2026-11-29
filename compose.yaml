@@ -14,7 +14,7 @@ services:
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
       DIAGNOSTICS: ${DIAGNOSTICS:-0}
       LOGS_TOKEN: ${LOGS_TOKEN:-}
-      STATUS_TOKEN: ${STATUS_TOKEN:-}   # the host's status page on /status; empty: there is none
+      STATUS_TOKEN: ${STATUS_TOKEN:-}   # the host's status page on /status; mise run up makes it once, in .env. Empty: there is none
       LOG_STDOUT: ${DIAGNOSTICS:-0}
       MAX_ROOMS: ${MAX_ROOMS:-32}
       MAX_CLIENTS: ${MAX_CLIENTS:-256}

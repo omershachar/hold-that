@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="The whole program on one screen: this checkout, the live game and whether it is behind, GitHub (pull requests, runs, release, issues), sizes. It only reads"
+#USAGE flag "--json" help="One JSON object, for a script or an agent"
+set -euo pipefail
+if [ "${usage_json:-false}" = true ]; then exec node tools/eyes.mjs --json; fi
+exec node tools/eyes.mjs
