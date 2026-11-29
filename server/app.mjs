@@ -4,6 +4,8 @@
 //   GET  /              the game (dist/; hashed assets are cached for a year)
 //   GET  /api/info      { name, version, protocol, multiplayer, diagnostics }: what this server offers
 //   GET  /healthz       200 "ok"
+//   GET  /status        the host's status page                    (only with a status token, and only to who has it)
+//   GET  /api/status    what that page shows, as JSON             (the same rule; see server/status.mjs)
 //   WS   /ws            multiplayer rooms (see src/net/protocol.js)
 //   POST /log           diagnostics batches from the page        (only with diagnostics on)
 //   GET  /logs?n=300    the last readable log lines               (only with diagnostics on; token if set)
@@ -14,6 +16,7 @@ import path from 'node:path';
 import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { createRooms } from './rooms.mjs';
+import { createStatus, MIN_TOKEN } from './status.mjs';
 import { PROTOCOL } from '../src/net/protocol.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -26,7 +29,7 @@ const SECURITY = {
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
   'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' http: https: ws: wss:; worker-src 'self'; manifest-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'",
 };
-const MAX_BODY = 256 * 1024, MAX_EVENTS = 500, MAX_STREAM_BACKLOG = 1024 * 1024;
+const MAX_BODY = 256 * 1024, MAX_EVENTS = 500, MAX_STREAM_BACKLOG = 1024 * 1024, RECENT = 50;
 
 // append-only log files with size-based rotation; writes are buffered streams, never blocking the loop
 function logFile(file, maxBytes) {
@@ -56,7 +59,7 @@ const stamp = () => new Date().toISOString();
 
 export function createGameServer({
   dist = path.join(ROOT, 'dist'), multiplayer = true, diagnostics = false, logDir = path.join(ROOT, 'logs'), logMaxMb = 20, logStdout = false, logsToken = '',
-  maxRooms, maxClients, allowedOrigins = [], events = false,
+  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '',
 } = {}) {
   dist = path.resolve(dist);
   const sseClients = new Set();
@@ -68,7 +71,14 @@ export function createGameServer({
   }
   function writeLine(line) { if (writeTxt) writeTxt.write(line); if (logStdout) console.log(line); for (const res of sseClients) { if (res.writableLength > MAX_STREAM_BACKLOG) { sseClients.delete(res); res.destroy(); } else res.write(`data: ${line}\n\n`); } } // a reader that stopped reading is dropped, not buffered for
   // what the host watches (mise run logs, mise run console): one short line a room event. With diagnostics on stdout the long line below already says it
-  const say = (ev, data) => { if (events && !logStdout) console.log(`${stamp().slice(11, 19)} ${clean(ev, 14)} ${Object.entries(data).map(([k, v]) => `${k}=${clean(typeof v === 'string' ? v : JSON.stringify(v), 200)}`).join(' ')}`); };
+  // the status page shows the last of the same lines, kept here: a line a room event, so nothing a tick does adds to it
+  const status = statusToken.length >= MIN_TOKEN ? createStatus({ token: statusToken, root: ROOT }) : null, recent = [], started = Date.now();
+  const say = (ev, data) => {
+    if (!status && !(events && !logStdout)) return;
+    const line = `${clean(ev, 14)} ${Object.entries(data).map(([k, v]) => `${k}=${clean(typeof v === 'string' ? v : JSON.stringify(v), 200)}`).join(' ')}`;
+    if (status) { recent.push(`${stamp()} ${line}`); if (recent.length > RECENT) recent.shift(); }
+    if (events && !logStdout) console.log(`${stamp().slice(11, 19)} ${line}`);
+  };
   const serverLog = (ev, data) => { say(ev, data); writeLine(`${stamp()} server   -        +      0s ${clean(ev, 14).padEnd(14)} ${JSON.stringify(data).slice(0, 2000)}`); };
   const rooms = multiplayer ? createRooms({ maxRooms, maxClients, allowedOrigins, version: PKG.version, log: serverLog }) : null;
 
@@ -86,6 +96,14 @@ export function createGameServer({
       pipeline(fs.createReadStream(file), res, () => { }); // closes both ends when the client hangs up or the file goes away
     });
   }
+  // a secret is shown as set or not set, never as its value
+  const statusBody = () => {
+    const a = server.address(), isSet = v => v ? 'set' : 'not set';
+    return JSON.stringify({ name: 'battleroom', version: PKG.version, protocol: PROTOCOL, commit: status.commit, node: process.version, at: stamp(), started: new Date(started).toISOString(), uptime: Math.round((Date.now() - started) / 1000),
+      memoryMb: Math.round(process.memoryUsage.rss() / 1048576),
+      settings: { port: a && a.port, host: a && a.address, multiplayer: !!rooms, diagnostics: !!diagnostics, logStdout: !!logStdout, logMaxMb, allowedOrigins, statusToken: isSet(statusToken), logsToken: isSet(logsToken) },
+      ...(rooms ? rooms.status() : { limits: null, now: null, counters: null, ring: null, rooms: [] }), recent });
+  };
   const authorized = (req, url) => !logsToken || url.searchParams.get('token') === logsToken || req.headers.authorization === `Bearer ${logsToken}`;
 
   function handle(req, res) {
@@ -118,6 +136,15 @@ export function createGameServer({
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
       res.write(`data: --- live tail from ${stamp()} ---\n\n`); for (const l of tail(TXT, 40).split('\n')) if (l) res.write(`data: ${l}\n\n`);
       sseClients.add(res); req.on('close', () => sseClients.delete(res)); return;
+    }
+    // with no status token (or one too short to keep), or to a request that does not carry it, these two are paths with no file behind them: the same 404
+    if (status && (url.pathname === '/status' || url.pathname === '/api/status')) {
+      const how = status.allowed(req, url);
+      if (how) {
+        const cookie = how === 'query' ? { 'set-cookie': status.cookie(req) } : {}, api = url.pathname === '/api/status';
+        if (how === 'query' && !api) { res.writeHead(302, { location: '/status', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', ...cookie }); res.end(); return; } // the token leaves the address bar
+        res.writeHead(200, { ...(api ? status.jsonHeaders : status.pageHeaders), ...cookie }); res.end(req.method === 'HEAD' ? undefined : api ? statusBody() : status.page); return;
+      }
     }
     serveStatic(req, res, url);
   }

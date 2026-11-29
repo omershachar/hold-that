@@ -18,7 +18,7 @@ const forNoSide = e => e.type === 'log' ? e.side == null && e.pilot == null : e.
 
 // a client that has stopped reading must not grow the server: a snapshot it has not taken yet is out of date anyway, and past a limit it is cut off
 const BUFFER = { skip: 1 << 20, drop: 8 << 20 };
-const send = (ws, msg) => { if (ws.readyState !== 1) return; if (ws.bufferedAmount > BUFFER.drop) { ws.terminate?.(); return; } if (ws.bufferedAmount > BUFFER.skip && (typeof msg === 'string' ? msg.startsWith('{"t":"snap"') : msg.t === 'snap')) return; ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg)); };
+const RING = 60, RING_MS = 60_000; // what the host's status page draws: the last hour, a minute a bucket
 const validBattle = b => b === 'versus' || (typeof b === 'string' && Object.hasOwn(MODES, b)) || (Number.isInteger(b) && b >= 0 && b < BATTLES.length);
 // battles with two sides of people: versus and every arena mode (Dead Orbit: survivors and the Drift)
 const twoSided = b => b === 'versus' || (typeof b === 'string' && Object.hasOwn(MODES, b));
@@ -30,6 +30,24 @@ const cleanTeam = t => Array.isArray(t) && t.length === 2 && t.every(n => n === 
 export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = [], version = '0.0.0', log = () => { } } = {}) {
   const rooms = new Map(), clients = new Set();
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE, perMessageDeflate: { threshold: 1024 } });
+  // what the host's status page reads (GET /api/status), counted since the server started and kept in memory only. On the
+  // paths that run every tick or every message these are additions to numbers that exist already: nothing is allocated
+  const S = { started: Date.now(), roomsOpened: 0, roomsPeak: 0, battlesStarted: 0, battlesFinished: 0, roomCrashes: 0, clientsTotal: 0, clientsPeak: 0, offPageTotal: 0, watchersPeak: 0,
+    msgsIn: 0, bytesIn: 0, msgsOut: 0, bytesOut: 0, snapshots: 0, snapshotsSkipped: 0, rateLimited: 0, refusedOrigin: 0, refusedFull: 0, steps: 0, busyMs: 0, busyMaxMs: 0 };
+  // the busiest moment of each minute for clients and rooms, and the bytes sent in it. ring.i is the minute being filled
+  const ring = { i: 0, filled: 1, next: S.started + RING_MS, clients: new Float64Array(RING), rooms: new Float64Array(RING), bytesOut: new Float64Array(RING) };
+  function turnRing(wall) { for (let k = 0; wall >= ring.next && k < RING; k++) { ring.i = (ring.i + 1) % RING; ring.filled = Math.min(RING, ring.filled + 1); ring.clients[ring.i] = clients.size; ring.rooms[ring.i] = rooms.size; ring.bytesOut[ring.i] = 0; ring.next += RING_MS; } if (wall >= ring.next) ring.next = wall + RING_MS; }
+  const inOrder = a => { const out = []; for (let k = ring.filled - 1; k >= 0; k--) out.push(a[(ring.i - k + RING) % RING]); return out; }; // oldest first, the minute being filled last
+
+  // bytes are counted as the message's length before compression: what the server made, not what the wire carried
+  const send = (ws, msg) => {
+    if (ws.readyState !== 1) return; if (ws.bufferedAmount > BUFFER.drop) { ws.terminate?.(); return; }
+    const snap = typeof msg === 'string' ? msg.startsWith('{"t":"snap"') : msg.t === 'snap';
+    if (snap && ws.bufferedAmount > BUFFER.skip) { S.snapshotsSkipped++; return; }
+    const m = typeof msg === 'string' ? msg : JSON.stringify(msg);
+    S.msgsOut++; S.bytesOut += m.length; ring.bytesOut[ring.i] += m.length; if (snap) S.snapshots++;
+    ws.send(m);
+  };
 
   function newCode() { for (;;) { let c = ''; for (const b of crypto.randomBytes(4)) c += CODE_CHARS[b % CODE_CHARS.length]; if (!rooms.has(c)) return c; } }
   const summary = r => ({ code: r.code, battle: r.config.battle, diff: r.config.diff, state: r.state, players: r.players.length, watchers: r.watchers.size, host: r.host ? r.host.name : '' });
@@ -76,7 +94,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
     r.world = createWorld({ battle: r.config.battle, diff: r.config.diff, pilots: 0, seed: crypto.randomBytes(4).readUInt32LE(0), team, map: r.config.map, arms: r.config.arms, lines: r.config.lines });
     for (const p of r.players) seat(r, p);
     drainEvents(r.world);
-    r.state = 'live'; r.t0 = performance.now(); r.ticks = 0;
+    r.state = 'live'; r.t0 = performance.now(); r.ticks = 0; S.battlesStarted++;
     const snap = encodeSnapshot(r.world); // so a client's mirror has every seat before the first tick arrives
     for (const p of r.players) if (p.client.ws) send(p.client.ws, { t: 'start', config: worldConfig(r.world), pilot: p.pilot, side: p.side, snap });
     for (const c of r.watchers) send(c.ws, { t: 'start', config: worldConfig(r.world), pilot: null, side: null, watch: true, snap });
@@ -90,7 +108,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
     let n = 0;
     while (r.ticks < due && n < 6) {
       for (const p of r.players) if (p.pilot != null && p.client.ws && now - p.lastCmd > IDLE_CMD_MS && !p.idled) { const q = w.pilots[p.pilot].cmd.q; const c = emptyCommand(); c.q = q; setCommand(w, p.pilot, c); p.idled = true; }
-      step(w); r.ticks++; n++;
+      step(w); r.ticks++; n++; S.steps++;
       r.pending.push(...drainEvents(w));
       if (r.ticks % SNAP_EVERY === 0) snapshot(r);
       if (w.result && r.state === 'live') { snapshot(r); end(r); return; }
@@ -109,8 +127,8 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
     if (r.watchers.size) { const m = JSON.stringify({ t: 'snap', ...base, ev: ev.filter(forNoSide) }); for (const c of r.watchers) send(c.ws, m); }
   }
 
-  function end(r) {
-    r.state = 'over'; r.overAt = Date.now();
+  function end(r, crashed = false) {
+    r.state = 'over'; r.overAt = Date.now(); if (!crashed) S.battlesFinished++; // a battle that crashed is counted once, as an error
     for (const p of r.players) if (present(r, p)) send(p.client.ws, { t: 'end', result: r.world.result, outcome: outcome(r.world, p.side), stats: p.pilot != null ? r.world.pilots[p.pilot].stats : null });
     for (const c of r.watchers) send(c.ws, { t: 'end', result: r.world.result, outcome: null, stats: null });
     broadcast(r, roomMsg(r));
@@ -120,13 +138,13 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
   // a sim bug: the battle ends as a draw the way any battle ends, since a client leaves its battle on the end event in a
   // snapshot. A world too broken to send gets the sockets closed, which a client treats as a lost connection
   function crash(r, e) {
-    log('error', { where: 'room ' + r.code, msg: String(e && e.stack || e) });
+    S.roomCrashes++; log('error', { where: 'room ' + r.code, msg: String(e && e.stack || e) });
     broadcast(r, { t: 'error', msg: 'The room hit an error and closed.' });
     r.state = 'over'; r.overAt = Date.now();
     try {
       r.world.result = { winner: -1, how: 'error', by: -1, time: r.world.time };
       r.pending = [{ type: 'end', t: r.world.time, ...r.world.result }];
-      snapshot(r); end(r);
+      snapshot(r); end(r, true);
     } catch { for (const p of r.players) if (present(r, p)) p.client.ws.close(1011); for (const c of r.watchers) c.ws.close(1011); }
   }
 
@@ -139,7 +157,8 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
       const battle = validBattle(m.battle) ? m.battle : 'versus', diff = [0, 1, 2].includes(m.diff) ? m.diff : 1;
       c.lastCreate = t; leave(c, 'switched');
       const r = { code: newCode(), config: { battle, diff, map: typeof m.map === 'string' && Object.hasOwn(MAPS, m.map) ? m.map : DEFAULT_MAP, arms: typeof m.arms === 'string' && Object.hasOwn(LOADOUTS, m.arms) ? m.arms : DEFAULT_ARMS, lines: m.lines !== false, team: cleanTeam(m.team) }, public: m.public !== false, state: 'lobby', host: c, players: [], watchers: new Set(), world: null, pending: [], emptySince: null };
-      rooms.set(r.code, r); handlers.join(c, { code: r.code });
+      rooms.set(r.code, r); S.roomsOpened++; if (rooms.size > S.roomsPeak) S.roomsPeak = rooms.size; if (rooms.size > ring.rooms[ring.i]) ring.rooms[ring.i] = rooms.size;
+      handlers.join(c, { code: r.code });
     },
     join(c, m) {
       const r = rooms.get(String(m.code || '').toUpperCase()); if (!r) return send(c.ws, { t: 'error', msg: 'No room with that code.' });
@@ -172,7 +191,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
       if (c.room === r && c.watching) return send(c.ws, roomMsg(r));
       if (r.watchers.size >= ROOM_WATCH_LIMIT) return send(c.ws, { t: 'error', msg: 'That room has as many watching as it can take.' });
       leave(c, 'switched'); if (!rooms.has(r.code)) return send(c.ws, { t: 'error', msg: 'No room with that code.' }); // it was yours, and it went when you left it
-      c.room = r; c.watching = true; r.watchers.add(c);
+      c.room = r; c.watching = true; r.watchers.add(c); { let n = 0; for (const x of rooms.values()) n += x.watchers.size; if (n > S.watchersPeak) S.watchersPeak = n; }
       if (r.state === 'live') send(c.ws, { t: 'start', config: worldConfig(r.world), pilot: null, side: null, watch: true, late: true, snap: encodeSnapshot(r.world) });
       log('room', { code: r.code, ev: 'watch', watchers: r.watchers.size });
       broadcast(r, roomMsg(r));
@@ -200,15 +219,16 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
   };
 
   wss.on('connection', (ws, req) => {
-    const c = { id: crypto.randomUUID().slice(0, 8), token: null, name: 'Launchie', ws, room: null, watching: false, tokens: RATE.burst, last: performance.now() };
+    const c = { id: crypto.randomUUID().slice(0, 8), token: null, name: 'Launchie', ws, room: null, watching: false, tokens: RATE.burst, last: performance.now(), page: !!req.headers.origin }; // a browser page always names its origin; an agent or a script has none to name
     // a client may bring back the token it was given before, to reclaim its seat after a dropped connection
     try { const t = new URL(req.url, 'http://x').searchParams.get('token'); if (t && /^[a-f0-9-]{36}$/.test(t)) c.token = t; } catch { }
     c.token ||= crypto.randomUUID();
-    clients.add(c);
+    clients.add(c); S.clientsTotal++; if (!c.page) S.offPageTotal++; if (clients.size > S.clientsPeak) S.clientsPeak = clients.size; if (clients.size > ring.clients[ring.i]) ring.clients[ring.i] = clients.size;
     send(ws, { t: 'welcome', id: c.id, token: c.token, v: PROTOCOL, server: version });
     ws.on('message', (data, binary) => {
       const now = performance.now(); c.tokens = Math.min(RATE.burst, c.tokens + (now - c.last) / 1000 * RATE.perSec); c.last = now;
-      if (c.tokens < 1) return; // over the rate: dropped, not answered, and no debt to pay off after
+      S.msgsIn++; S.bytesIn += data.length;
+      if (c.tokens < 1) { S.rateLimited++; return; } // over the rate: dropped, not answered, and no debt to pay off after
       c.tokens--;
       if (binary) return;
       let m; try { m = JSON.parse(data.toString()); } catch { return; }
@@ -221,12 +241,13 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
   });
 
   const timer = setInterval(() => {
-    const now = performance.now(), wall = Date.now();
+    const now = performance.now(), wall = Date.now(); if (wall >= ring.next) turnRing(wall);
     for (const r of rooms.values()) {
       if (r.state === 'live') { try { tickRoom(r, now); } catch (e) { crash(r, e); } }
       const empty = r.emptySince && wall - r.emptySince > EMPTY_ROOM_MS, stale = r.state === 'over' && wall - r.overAt > OVER_ROOM_MS;
       if (empty || stale) closeRoom(r, empty ? 'Everyone left, so the room has closed.' : 'That battle is over and the room has closed.');
     }
+    const busy = performance.now() - now; S.busyMs += busy; if (busy > S.busyMaxMs) S.busyMaxMs = busy;
   }, 1000 / 120);
   timer.unref();
 
@@ -234,11 +255,24 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
     // hand an HTTP upgrade to the room server, or refuse it
     upgrade(req, socket, head) {
       const origin = req.headers.origin;
-      if (allowedOrigins.length && origin && !allowedOrigins.includes(origin)) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); socket.destroy(); return; }
-      if (clients.size >= maxClients) { socket.write('HTTP/1.1 503 Service Unavailable\r\n\r\n'); socket.destroy(); return; }
+      if (allowedOrigins.length && origin && !allowedOrigins.includes(origin)) { S.refusedOrigin++; socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); socket.destroy(); return; }
+      if (clients.size >= maxClients) { S.refusedFull++; socket.write('HTTP/1.1 503 Service Unavailable\r\n\r\n'); socket.destroy(); return; }
       wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req));
     },
     stats: () => ({ rooms: rooms.size, clients: clients.size }),
+    // everything the host's status page shows about the rooms. Built when asked, never in the tick. No address and no token of any player is in it
+    status() {
+      let watchers = 0, offPage = 0, live = 0; for (const r of rooms.values()) { watchers += r.watchers.size; if (r.state === 'live') live++; } for (const c of clients) if (!c.page) offPage++;
+      return {
+        limits: { maxRooms, maxClients, messagesPerSecond: RATE.perSec, burst: RATE.burst },
+        now: { rooms: rooms.size, battles: live, clients: clients.size, watchers, offPage },
+        counters: { ...S, busyMs: Math.round(S.busyMs), busyMaxMs: +S.busyMaxMs.toFixed(2) },
+        ring: { bucketSeconds: RING_MS / 1000, clients: inOrder(ring.clients), rooms: inOrder(ring.rooms), bytesOut: inOrder(ring.bytesOut) },
+        rooms: [...rooms.values()].map(r => { const w = r.world, flying = w ? w.pilots.filter(p => p.connected).length : 0;
+          return { code: r.code, public: r.public, state: r.state, mode: r.config.battle, map: r.config.map, seats: r.players.length, connected: r.players.filter(p => present(r, p)).length, sides: [sideCount(r, 0), sideCount(r, 1)],
+            watchers: r.watchers.size, bots: w ? w.soldiers.length - flying : 0, score: w && w.score ? [...w.score] : null, seconds: w ? Math.round(w.time) : 0, result: w && w.result ? { winner: w.result.winner, how: w.result.how } : null }; }),
+      };
+    },
     world: code => rooms.get(code)?.world || null, // for tests in the same process; never reachable over the network
     close() { clearInterval(timer); for (const c of clients) try { c.ws && c.ws.close(1001, 'server shutting down'); } catch { } wss.close(); },
   };

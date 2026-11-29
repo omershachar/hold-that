@@ -3,6 +3,7 @@ dist
 logs
 .git
 *.log
+.env
 desktop/node_modules
 desktop/app
 desktop/release

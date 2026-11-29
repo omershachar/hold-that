@@ -8,7 +8,11 @@
 //   DIAGNOSTICS=0              1: accept the page's diagnostics log on POST /log and serve /logs
 //   LOGS_TOKEN=                if set, /logs and /logs/stream need ?token=<it> or "Authorization: Bearer <it>"
 //   LOG_DIR=./logs LOG_MAX_MB=20 LOG_STDOUT=0
+//   STATUS_TOKEN=              if set, the host's status page: /status?token=<it> once (it leaves a cookie), or "Authorization: Bearer <it>"
+//                              on /status and /api/status. Not set, or shorter than 16 characters: neither exists. Make it long and random: openssl rand -hex 24
+//   GIT_COMMIT=                the commit this build is of, for the status page, where there is no .git to read (the Docker image)
 import { createGameServer } from './app.mjs';
+import { MIN_TOKEN } from './status.mjs';
 
 const env = process.env, flag = (v, d) => (v === undefined || v === '' ? d : v === '1' || v === 'true');
 const app = createGameServer({
@@ -17,8 +21,11 @@ const app = createGameServer({
   logDir: env.LOG_DIR || undefined, logMaxMb: +env.LOG_MAX_MB || 20, logStdout: flag(env.LOG_STDOUT, false), logsToken: env.LOGS_TOKEN || '',
   maxRooms: +env.MAX_ROOMS || 32, maxClients: +env.MAX_CLIENTS || 256,
   allowedOrigins: (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean),
+  statusToken: env.STATUS_TOKEN || '',
 });
 const port = +(process.argv[2] || env.PORT || 8790), host = env.HOST || '0.0.0.0';
 const addr = await app.listen(port, host);
 console.log(`Battle Room on http://${host === '0.0.0.0' ? 'localhost' : host}:${addr.port}/`);
+if (env.STATUS_TOKEN) console.log(env.STATUS_TOKEN.length >= MIN_TOKEN ? "The host's status page is on /status, for who has STATUS_TOKEN"
+  : `The host's status page is OFF: STATUS_TOKEN is shorter than ${MIN_TOKEN} characters, which is short enough to guess. openssl rand -hex 24 makes a good one`);
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { app.close().then(() => process.exit(0)); setTimeout(() => process.exit(0), 2000).unref(); });

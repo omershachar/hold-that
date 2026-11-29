@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Battle Room: server status</title>
+<style>
+:root { color-scheme: dark; --bg: #0b0f14; --card: #141b24; --edge: #2a3645; --text: #eef3f8; --soft: #b4c2d1; --blue: #7cc7ff; --gold: #ffd479; --green: #8be9a8; --red: #ff9a8f; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 16px; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 980px; margin: 0 auto; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+h2 { font-size: 15px; margin: 0 0 10px; color: var(--soft); text-transform: uppercase; letter-spacing: .06em; }
+p { margin: 0; }
+.sub { color: var(--soft); font-size: 14px; }
+.flag { display: inline-block; padding: 1px 9px; border-radius: 10px; font-size: 13px; font-weight: 600; background: #173524; color: var(--green); margin-left: 8px; vertical-align: 3px; }
+.flag.bad { background: #47201c; color: var(--red); }
+section { background: var(--card); border: 1px solid var(--edge); border-radius: 10px; padding: 14px; margin-top: 14px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.tile b { display: block; font-size: 28px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.tile span { color: var(--soft); font-size: 14px; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.chart p { font-size: 14px; color: var(--soft); }
+.chart p b { color: var(--text); font-variant-numeric: tabular-nums; }
+svg { display: block; width: 100%; height: 64px; margin-top: 6px; background: #0e141b; border-radius: 6px; }
+dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 4px 22px; margin: 0; }
+dl div { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--edge); padding: 4px 0; }
+dt { color: var(--soft); }
+dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--edge); white-space: nowrap; }
+th { color: var(--soft); font-weight: 600; font-size: 13px; }
+pre { margin: 0; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 340px; overflow-y: auto; }
+footer { color: var(--soft); font-size: 14px; margin: 16px 0 30px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Battle Room server <span id="flag" class="flag">asking…</span></h1>
+<p class="sub" id="build">&nbsp;</p>
+
+<section><h2>Right now</h2><div class="tiles" id="now"></div></section>
+
+<section><h2>The last hour, a minute a point</h2>
+<div class="charts">
+<div class="chart"><p>People connected: <b id="c1v"></b></p><svg id="c1" viewBox="0 0 240 64" preserveAspectRatio="none" role="img" aria-label="People connected over the last hour"></svg></div>
+<div class="chart"><p>Rooms open: <b id="c2v"></b></p><svg id="c2" viewBox="0 0 240 64" preserveAspectRatio="none" role="img" aria-label="Rooms open over the last hour"></svg></div>
+<div class="chart"><p>Sent to players: <b id="c3v"></b></p><svg id="c3" viewBox="0 0 240 64" preserveAspectRatio="none" role="img" aria-label="Data sent a minute over the last hour"></svg></div>
+</div></section>
+
+<section><h2>Rooms</h2><div class="scroll"><table><thead><tr><th>Code</th><th>Battle</th><th>State</th><th>Score</th><th>Players</th><th>Watching</th><th>Bots</th><th>Clock</th></tr></thead><tbody id="rooms"></tbody></table></div><p class="sub" id="norooms">No room is open.</p></section>
+
+<section><h2>Since it started</h2><dl id="since"></dl></section>
+<section><h2>Started with</h2><dl id="settings"></dl></section>
+<section><h2>What the rooms did last</h2><pre id="log">Nothing yet.</pre></section>
+
+<footer>This page only shows. Closing a room, removing a player and draining the server before an update are not built yet. Numbers start again when the server restarts.</footer>
+</main>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var el = function (tag, text, cls) { var e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
+var num = function (n) { return Number(n || 0).toLocaleString('en'); };
+var bytes = function (n) { n = Number(n || 0); return n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(2) + ' GB'; };
+var span = function (s) { s = Math.max(0, Math.round(s)); var d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? d + ' d ' + h + ' h' : h ? h + ' h ' + m + ' min' : m ? m + ' min ' + s % 60 + ' s' : s + ' s'; };
+var clock = function (s) { return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+function fill(box, rows, make) { box.textContent = ''; rows.forEach(function (r) { box.appendChild(make(r)); }); }
+function pair(r) { var d = el('div'); d.appendChild(el('dt', r[0])); d.appendChild(el('dd', String(r[1]))); return d; }
+function tile(r) { var d = el('div', undefined, 'tile'); d.appendChild(el('b', String(r[1]))); d.appendChild(el('span', r[0])); return d; }
+// one line from the ring: the oldest minute on the left, this minute on the right, the bottom of the box is zero
+function line(svg, label, values, colour, show) {
+  var NS = 'http://www.w3.org/2000/svg', top = Math.max.apply(null, values.concat([1])), n = values.length; svg.textContent = '';
+  var pts = values.map(function (v, i) { return (n < 2 ? 240 : i * 240 / (n - 1)).toFixed(1) + ',' + (58 - v / top * 50).toFixed(1); });
+  if (n < 2) pts.unshift('0,' + pts[0].split(',')[1]);
+  var area = document.createElementNS(NS, 'polygon'); area.setAttribute('points', '0,64 ' + pts.join(' ') + ' 240,64'); area.setAttribute('fill', colour); area.setAttribute('fill-opacity', '0.16'); svg.appendChild(area);
+  var p = document.createElementNS(NS, 'polyline'); p.setAttribute('points', pts.join(' ')); p.setAttribute('fill', 'none'); p.setAttribute('stroke', colour); p.setAttribute('stroke-width', '2'); p.setAttribute('vector-effect', 'non-scaling-stroke'); svg.appendChild(p);
+  label.textContent = show(values[n - 1]) + ' now, ' + show(top === 1 && Math.max.apply(null, values) < 1 ? 0 : Math.max.apply(null, values)) + ' at most';
+}
+function show(s) {
+  $('flag').textContent = 'running'; $('flag').className = 'flag';
+  $('build').textContent = 'Version ' + s.version + ' · protocol ' + s.protocol + ' · commit ' + (s.commit || 'not known') + ' · Node ' + s.node + ' · up ' + span(s.uptime) + ' · ' + s.memoryMb + ' MB of memory';
+  var n = s.now, c = s.counters, set = s.settings, L = s.limits;
+  if (!n) { fill($('now'), [['Multiplayer is off: this server gives out the game and nothing else', '—']], tile); }
+  else {
+    fill($('now'), [['people connected, of ' + L.maxClients, n.clients], ['rooms open, of ' + L.maxRooms, n.rooms], ['battles being fought', n.battles], ['people watching', n.watchers], ['connections not from a web page (agents, scripts)', n.offPage]], tile);
+    line($('c1'), $('c1v'), s.ring.clients, '#7cc7ff', num); line($('c2'), $('c2v'), s.ring.rooms, '#ffd479', num); line($('c3'), $('c3v'), s.ring.bytesOut, '#8be9a8', function (v) { return bytes(v) + ' a minute'; });
+    var busy = c.steps ? (c.busyMs / (s.uptime * 1000 || 1) * 100) : 0;
+    fill($('since'), [['Rooms opened', num(c.roomsOpened)], ['Most rooms at once', num(c.roomsPeak)], ['Battles started', num(c.battlesStarted)], ['Battles finished', num(c.battlesFinished)], ['Rooms that hit an error', num(c.roomCrashes)],
+      ['Connections in all', num(c.clientsTotal)], ['Most people at once', num(c.clientsPeak)], ['Most watching at once', num(c.watchersPeak)], ['Connections not from a web page', num(c.offPageTotal)],
+      ['Messages received', num(c.msgsIn) + ' (' + bytes(c.bytesIn) + ')'], ['Messages sent', num(c.msgsOut) + ' (' + bytes(c.bytesOut) + ' before compression)'], ['Snapshots sent', num(c.snapshots)], ['Snapshots skipped for a slow reader', num(c.snapshotsSkipped)],
+      ['Messages dropped by the rate limit', num(c.rateLimited)], ['Connections refused: server full', num(c.refusedFull)], ['Connections refused: page not allowed', num(c.refusedOrigin)],
+      ['Time spent stepping battles', busy.toFixed(1) + '% of one processor'], ['Longest single pass', c.busyMaxMs + ' ms']], pair);
+  }
+  fill($('rooms'), s.rooms, function (r) {
+    var tr = el('tr'), words = { lobby: 'waiting to start', live: 'being fought', over: 'over' };
+    [r.code + (r.public ? '' : ' (private)'), String(r.mode) + ' · ' + r.map, words[r.state] || r.state, r.score ? r.score[0] + ' to ' + r.score[1] : '—', r.connected + ' here of ' + r.seats + ' (' + r.sides[0] + ' v ' + r.sides[1] + ')', r.watchers, r.state === 'lobby' ? '—' : r.bots, r.state === 'lobby' ? '—' : clock(r.seconds)].forEach(function (t) { tr.appendChild(el('td', String(t))); });
+    return tr; });
+  $('norooms').hidden = s.rooms.length > 0;
+  fill($('settings'), [['Port', set.port], ['Listening on', set.host], ['Multiplayer', set.multiplayer ? 'on' : 'off'], ['Diagnostics log', set.diagnostics ? 'on' : 'off'], ['Pages allowed to connect', set.allowedOrigins.length ? set.allowedOrigins.join(', ') : 'any'],
+    ['Status token', set.statusToken], ['Logs token', set.logsToken]].concat(L ? [['Messages a second, each player', L.messagesPerSecond + ' (' + L.burst + ' at once)']] : []), pair);
+  $('log').textContent = s.recent.length ? s.recent.slice().reverse().map(function (l) { return l.slice(11, 19) + '  ' + l.slice(25); }).join('\n') : 'Nothing yet.';
+}
+function ask() {
+  fetch('/api/status', { cache: 'no-store', credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error(r.status === 404 ? 'the token is no longer accepted' : 'answer ' + r.status); return r.json(); }).then(show)
+    .catch(function (e) { $('flag').textContent = 'no answer: ' + (e && e.message === 'the token is no longer accepted' ? e.message : 'the server did not reply'); $('flag').className = 'flag bad'; });
+}
+ask(); setInterval(ask, 3000);
+</script>
+</body>
+</html>

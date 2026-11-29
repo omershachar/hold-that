@@ -2,7 +2,10 @@
 # Optional settings come from the environment or a .env file next to this one: see server/serve.mjs.
 services:
   battleroom:
-    build: .
+    build:
+      context: .
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-}   # the commit the status page names; mise run up sets it
     image: battleroom:latest
     ports:
       - "${PORT:-8790}:8790"
@@ -11,6 +14,7 @@ services:
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
       DIAGNOSTICS: ${DIAGNOSTICS:-0}
       LOGS_TOKEN: ${LOGS_TOKEN:-}
+      STATUS_TOKEN: ${STATUS_TOKEN:-}   # the host's status page on /status; empty: there is none
       LOG_STDOUT: ${DIAGNOSTICS:-0}
       MAX_ROOMS: ${MAX_ROOMS:-32}
       MAX_CLIENTS: ${MAX_CLIENTS:-256}

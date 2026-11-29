@@ -21,5 +21,8 @@ COPY src/net ./src/net
 RUN mkdir -p /app/logs && chown node:node /app/logs
 USER node
 EXPOSE 8790
+# the commit this image is of, for the status page (there is no .git in here). Last, so a new commit rebuilds no layer above
+ARG GIT_COMMIT=
+ENV GIT_COMMIT=$GIT_COMMIT
 HEALTHCHECK --interval=30s --timeout=3s CMD wget -qO- "http://127.0.0.1:${PORT}/healthz" >/dev/null || exit 1
 CMD ["node", "server/serve.mjs"]
