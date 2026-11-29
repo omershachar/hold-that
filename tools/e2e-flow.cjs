@@ -186,8 +186,8 @@ async function flowChecks({ browser, check, watch }) {
     const { app, url } = await serve(), page = await open(url);
     await toLobby(page); await page.click('#mpDisconnect'); await wait(800);
     const status = await page.evaluate(() => document.getElementById('mpStatus').textContent);
-    check('flow: Disconnect is not reported as a lost connection', status === '' && await page.evaluate(() => !document.getElementById('mpConnect').hidden), status);
-    // Disconnect then Connect on a slow link: the old socket's close arrives after the new one is up
+    check('flow: Back out of the lobby is not reported as a lost connection', status === '' && await page.evaluate(() => !document.getElementById('mpConnect').hidden), status);
+    // Back out of the lobby, then Connect, on a slow link: the old socket's close arrives after the new one is up
     await page.evaluate(() => { __lag.close = 2500; }); await page.click('#mpConnectBtn'); await shows(page, 'mpLobby'); await page.click('#mpDisconnect'); await page.click('#mpConnectBtn'); const up = await shows(page, 'mpLobby'); await wait(3000);
     await page.click('#mpCreate', { timeout: 3000 }).catch(() => { });
     check('flow: an old socket closing late leaves the new connection working', up && await shows(page, 'mpRoom'), { up });

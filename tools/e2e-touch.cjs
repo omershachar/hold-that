@@ -189,7 +189,7 @@ async function touchChecks({ browser, url, check, watch }) {
   // Sound on the pause screen, by touch
   const sound = () => B(() => ({ muted: __battleroom.Audio.muted, words: document.getElementById('pauseSound').textContent, seen: !!document.getElementById('pauseSound').offsetParent }));
   const s1 = await sound(); await tap('#pauseSound'); await wait(100); const s2 = await sound(); await tap('#pauseSound'); await wait(100); const s3 = await sound();
-  check('touch: the pause screen has a Sound button that mutes and unmutes', s1.seen && !s1.muted && s1.words === 'Sound on' && s2.muted && s2.words === 'Sound off' && !s3.muted && s3.words === 'Sound on', { s1, s2, s3 });
+  check('touch: the pause screen has a Sound button that mutes and unmutes', s1.seen && !s1.muted && s1.words === 'Sound: on' && s2.muted && s2.words === 'Sound: off' && !s3.muted && s3.words === 'Sound: on', { s1, s2, s3 });
   // the menus scroll under a real finger, in spite of the body's touch-action. Input.synthesizeScrollGesture moves nothing in this browser, not even a bare scroller, so the finger is sent by hand
   await tap('#pauseSettings'); await wait(100);
   check('touch: the look speed for a stick is not offered without a pad', await B(() => !document.getElementById('sPadLook').offsetParent));

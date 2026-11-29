@@ -129,7 +129,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   await page.click('#pauseSettings'); await page.fill('#sFov', '100'); await page.dispatchEvent('#sFov', 'input'); const raised = await B(page, () => __battleroom.camera.fov); await page.click('#resetSettings'); await page.click('#resetSettings'); await frames(page, 3); // the camera behind the title menu has its own fixed view: in a battle is where this setting shows
   const paused = await B(page, () => ({ fov: __battleroom.camera.fov, set: __battleroom.SET.fov, world: __battleroom.world.map, picked: __battleroom.SET.map, mode: __battleroom.state.mode, attract: __battleroom.state.attract }));
   await page.click('#settingsClose');
-  check('reset from the pause menu: applied at once, the battle in progress is left alone, and Done goes back to pause', raised === 100 && paused.fov === 80 && paused.set === 80 && paused.world === 'steel' && paused.picked === undefined && !paused.attract && await B(page, () => __battleroom.state.mode === 'pause' && !document.getElementById('pause').hidden), paused);
+  check('reset from the pause menu: applied at once, the battle in progress is left alone, and Back goes back to pause', raised === 100 && paused.fov === 80 && paused.set === 80 && paused.world === 'steel' && paused.picked === undefined && !paused.attract && await B(page, () => __battleroom.state.mode === 'pause' && !document.getElementById('pause').hidden), paused);
   await B(page, () => __battleroom.toTitle()); await wait(500);
   // back to what the rest of these checks were written against
   await B(page, k => { const st = __battleroom.store; st.set('standings', k.standings); st.set('arenaStandings', k.arenaStandings); st.set('unlocked', k.unlocked); st.set('netName', k.netName); st.set('netServer', k.netServer); __battleroom.state.unlocked = k.live; }, seeded);
@@ -241,7 +241,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   })();
   check('four corners + a fifth through -> Gate screen', r.mode === 'end' && r.verdict === 'Gate', r);
   // the end-screen buttons
-  await page.click('#retryBtn'); check('Run it again -> brief', await B(page, () => __battleroom.state.mode === 'brief'));
+  await page.click('#retryBtn'); check('Play again -> brief', await B(page, () => __battleroom.state.mode === 'brief'));
   await page.click('#briefBack'); check('Back -> title', await B(page, () => __battleroom.state.mode === 'title'));
   check('standings table records the runs', await B(page, () => document.getElementById('standings').textContent.includes('gate rule') || document.getElementById('standings').textContent.includes('clean sweep')));
 
@@ -574,7 +574,8 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   check('a push in one browser shows up in the other', seen.speed > 5 || seen.z > -57, seen); // flying, or already landed somewhere else (a slow page may not have drawn the move yet)
   await shot(mpB, '10-mp-play');
   // by the menu, as a person leaves; and when the menu is not to be had on a page this slow, by shutting the tab, which the server takes for the same thing
-  await B(mpB, () => __battleroom.togglePause(true)); await mpB.click('#quitBtn', { timeout: 8000 }).catch(() => mpB.close());
+  await B(mpB, () => __battleroom.togglePause(true)); { const words = await B(mpB, () => document.getElementById('quitBtn').textContent); check('a seated player\'s pause menu says Leave room, which is what the button does', words === 'Leave room', words); }
+  await mpB.click('#quitBtn', { timeout: 8000 }).catch(() => mpB.close());
   await mpA.waitForFunction(() => { const w = __battleroom.world; return w && w.pilots[1] && !w.pilots[1].connected; }, null, { polling: 250, timeout: 5000 }).catch(() => { });
   check('a player who leaves hands their soldier back to the AI', await B(mpA, () => !__battleroom.world.pilots[1].connected && __battleroom.state.mode === 'play'));
   await mpA.close(); await mpB.close().catch(() => { });

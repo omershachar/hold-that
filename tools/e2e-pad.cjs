@@ -63,7 +63,7 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   const chip = await B(() => ({ on: document.querySelector('#battleChips .chip[aria-pressed="true"]')?.dataset.i, at: document.activeElement.dataset?.i, name: __battleroom.BATTLES[1].name }));
   check('pad: d-pad and A choose a drill, and the light survives the redraw', chip.on === '1' && chip.at === '1', chip);
   guard = 0; while ((await focus()) !== 'startBtn' && guard++ < 6) { await tap(BTN.UP); if ((await focus()) === 'startBtn') break; await tap(BTN.LEFT); }
-  check('pad: d-pad walks back up to Enter the room', (await focus()) === 'startBtn', await focus());
+  check('pad: d-pad walks back up to Start', (await focus()) === 'startBtn', await focus());
   await tap(BTN.A);
   check('pad: A opens the briefing of the chosen drill', await B(n => !document.getElementById('brief').hidden && document.getElementById('briefName').textContent === n, chip.name) && (await focus()) === 'launchBtn', await focus());
   await tap(BTN.B);
@@ -110,7 +110,7 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   check('pad: d-pad left and right move a slider', Math.abs((await B(() => __battleroom.SET.padLook)) - before - 0.1) < 1e-6 && await B(() => document.getElementById('sPadLookV').textContent === __battleroom.SET.padLook.toFixed(1)), await B(() => __battleroom.SET.padLook));
   await tap(BTN.LEFT);
   await tap(BTN.B); check('pad: B leaves Settings back to the pause screen', (await mode()) === 'pause', await mode());
-  await tap(BTN.RIGHT); await tap(BTN.RIGHT); check('pad: d-pad reaches Leave the room', (await focus()) === 'quitBtn', await focus());
+  await tap(BTN.RIGHT); await tap(BTN.RIGHT); check('pad: d-pad reaches Main menu', (await focus()) === 'quitBtn', await focus());
   await tap(BTN.A); check('pad: A leaves the battle for the title', (await mode()) === 'title', await mode());
 
   // held d-pad repeats, a stick walks too

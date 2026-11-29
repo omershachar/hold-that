@@ -109,7 +109,8 @@ async function watchChecks({ browser, url, check, watch }) {
   check('watch: a real Tab shows the players and the score', listUp && /Hostess/.test(listText) && /Guesty/.test(listText) && / \d+ – \d+ /.test(listText), listText);
   await eye.keyboard.press('Tab'); check('watch: and again hides them', await until(eye, () => document.getElementById('watchlist').hidden, 5000));
   await eye.keyboard.press('Escape'); await until(eye, () => __battleroom.state.mode === 'pause');
-  check('watch: Esc\'s menu is just Leave', JSON.stringify(await buttonsOn(eye, 'pause')) === JSON.stringify(['Leave the room']), await buttonsOn(eye, 'pause'));
+  check('watch: Esc\'s menu is just Leave', JSON.stringify(await buttonsOn(eye, 'pause')) === JSON.stringify(['Leave room']), await buttonsOn(eye, 'pause'));
+  { const heads = await eye.evaluate(() => [...document.querySelectorAll('#pause .eyebrow, #pause h2')].filter(e => !e.hidden).map(e => e.textContent)); check('watch: its heading says Watching, not Paused', JSON.stringify(heads) === JSON.stringify(['Watching']), heads); }
   await eye.keyboard.press('Escape'); check('watch: Esc goes back to the battle', await until(eye, () => __battleroom.state.mode === 'play' && document.getElementById('pause').hidden));
   await eye.click('#watchMenu'); await until(eye, () => __battleroom.state.mode === 'pause'); await eye.mouse.click(6, 6); check('watch: the bar\'s Menu opens it and a click outside closes it', await until(eye, () => __battleroom.state.mode === 'play'));
 

@@ -26,10 +26,11 @@ const gateSay = b => `Cross the room and go through the enemy gate. In a real ba
 
 export const WORDS = {
   // Headings and buttons: the small line above (eyebrow), the heading, and what each button is called on that screen.
-  // index.html names the entry (data-w="pause.resume") and carries the same words, for the moment before main.js fills it in. The same action has several names today
-  title: { eyebrow: 'Battle School · Training Deck · Room 7', name: 'Battle Room', motto: 'The enemy\'s gate is down', start: 'Enter the room', help: 'Help', settings: 'Settings' },
+  // index.html names the entry (data-w="pause.resume") and carries the same words, for the moment before main.js fills it in. One action has one name on every screen:
+  // Start, Back, Main menu, Play again, Resume, Leave room. "Back to the room" and "Back to Multiplayer" say where they go, which is not where Play again goes
+  title: { eyebrow: 'Battle School · Training Deck · Room 7', name: 'Battle Room', motto: 'The enemy\'s gate is down', start: 'Start', help: 'Help', settings: 'Settings' },
   help: {
-    eyebrow: 'Quick help', heading: 'How to move', back: 'Back',
+    eyebrow: 'How to move', heading: 'Help', back: 'Back',
     // the help screen: the list under the key map for the device in hand, and the paragraphs. a: arms, noRopes, min, whipWindow
     device: {
       key: () => `<h3>Mouse</h3><ul class="controls"><li><span>Look · Fire (with the blade out, cut)</span><span>${chip(FIXED.look)} ${chip(FIXED.fire)}</span></li><li><span>Blade: draws and cuts; once it is out, hold to guard</span><span>${chip(FIXED.blade)}</span></li><li><span>Pause</span><span>${chip(FIXED.pause)}</span></li></ul>`,
@@ -39,10 +40,11 @@ export const WORDS = {
     twoRopes: { key: 'hold one, turn, hold the other', pad: () => `with ${kbd('lineR')} held, ${kbd('line2')} fires the other hand's where you look, and again lets it go`, touch: 'hold one, turn, hold the other' },
     flow: all(a => `<li><b>Don't stop.</b> Press ${kbd('push')} as you land: you leave along your look, keeping your speed along it. A glancing landing kicked along your line gains speed; a head-on one, or a hard turn, loses it.</li><li><b>Grab.</b> Hold ${kbd('grab')} near anything: at ${a.min} m/s or under, it stops you dead.</li><li><b>Swing.</b> Faster, flying past, the hand closes on the nearest point and you go round it at arm's length. Let go and you fly off along the line shown. Hold on too long and you slam into it, tumbling, with no hands for a moment.</li><li><b>Hands.</b> ${kbd('stow')} puts your weapon on its clip. Free hands catch faster flights and crawl faster, and a full push from a hold is the hardest there is. Again, or the trigger, takes it back out with no shot.</li><li><b>Kick.</b> In the air ${kbd('push')} fires on the press: off a body, a ball or a star within reach. It goes the other way, and off-centre it spins.</li><li><b>Brake.</b> Hold ${kbd('grab')} as you land and you stop on it. With no key held the slide stays ready to kick.</li>${a.noRopes ? '' : `<li><b>Rope.</b> Hold ${kbd('lineL')} or ${kbd('lineR')}: a rope goes from that hand to your crosshair, lit when it would catch, and reels you in. Look off to the side of your flight: straight ahead only goes slack. You swing faster as it shortens; let go to fly off. Two a flight, and touching anything refills them.</li><li><b>Two ropes.</b> Each hand holds its own: ${say(WORDS.help.twoRopes)}. On one point they reel faster; on two you are pulled between them and can hang still.</li>`}${a.arms === 'guns' || a.noRopes ? '' : `<li><b>Whip.</b> Let go of a fast rope with a blade on you: for ${a.whipWindow} seconds your next cut goes through frozen limbs and plates, and being shot does not stop it. Everyone can see and hear it, your jets are off, and landing, kicking or cutting ends it.</li><li><b>Cut a rope.</b> A swing cuts any rope it passes close to, yours or anyone's, so look along a rope that is on you and cut. A stray blade that touches a rope catches on it, and the rope swings it into whoever it meets.</li>`}<li><b>Hold.</b> ${kbd('grab')} beside a frozen body is a shield; ${kbd('push')} throws it. On a live enemy it is a clinch, for three seconds.</li><li><b>Trim.</b> ${kbdMove()} in the air steer and brake, a little per flight. They stop a spin too.</li><li><b>Fly as one.</b> ${kbd('lock')} locks your toon on you. Your push launches the block, front rank first.</li>`),
   },
-  arena: { eyebrow: 'Arena · small teams, endless thaws', heading: 'Pick a fight', start: 'Through the gate', back: 'Back' },
-  mp: { eyebrow: 'Multiplayer', heading: 'Shared room', back: 'Back', disconnect: 'Disconnect', start: 'Start battle', leave: 'Leave room' },
-  end: { next: 'Next drill', firstDrill: 'Drill 1', again: 'Run it again', againArena: 'Play again', toRoom: 'Back to the room', toMp: 'Back to Multiplayer', menu: 'Title' },
-  sound: { on: 'Sound on', off: 'Sound off' },
+  arena: { eyebrow: 'Pick a fight · small teams, endless thaws', heading: 'Arena', start: 'Start', back: 'Back' },
+  mp: { eyebrow: 'Shared room', heading: 'Multiplayer', back: 'Back', disconnect: 'Back', start: 'Start', leave: 'Leave room' },
+  end: { next: 'Next drill', firstDrill: 'Drill 1', again: 'Play again', againArena: 'Play again', toRoom: 'Back to the room', toMp: 'Back to Multiplayer', menu: 'Main menu' },
+  // the button's name and, after the colon, how it stands now: a press changes it
+  sound: { on: 'Sound: on', off: 'Sound: off' },
   intro: {
     skip: { key: 'Click to skip', pad: () => `${padName('push')} to skip`, touch: 'Tap to skip' },
   },
@@ -50,7 +52,7 @@ export const WORDS = {
   // sim's own with the keys nobody has moved (the test holds the two together). A pad reads the keyboard's letters in the
   // three drills today: that is as it was, and is the next change to make
   brief: {
-    start: 'Through the gate', back: 'Back',
+    start: 'Start', back: 'Back',
     tips: {
       0: { key: () => `Press ${key('setdown')} so the enemy gate is down, tuck with ${key('tuck')} and come at them feet first. Order a toon to hold a star (${key('hold')}) and they will shoot from cover.`,
         pad: () => `Press ${key('setdown')} so the enemy gate is down, tuck with ${key('tuck')} and come at them feet first. Order a toon to hold a star (${key('hold')}) and they will shoot from cover.`,
@@ -74,13 +76,15 @@ export const WORDS = {
   },
   // the notes under three settings. A desktop reads the keyboard's whatever is in hand, as it always has
   settings: {
-    eyebrow: 'Settings', heading: 'Suit fitting', back: 'Done',
+    eyebrow: 'Suit fitting', heading: 'Settings', back: 'Back',
     autoCatch: { key: () => `Off: hold ${key('grab')} to catch, fast arrivals ricochet`, pad: () => `Off: hold ${padName('grab')} to catch, fast arrivals ricochet`, touch: () => `Off: hold ${touchName('grab')} to catch, fast arrivals ricochet` },
     trim: { key: () => `In the air ${wasd()} steers a little. Off: a flight is a straight line, by the book`, pad: 'In the air L stick steers a little. Off: a flight is a straight line, by the book', touch: 'In the air the Move stick steers a little. Off: a flight is a straight line, by the book' },
     hints: { key: 'What you can do right now, in your own keys', pad: 'What you can do right now, in your own keys', touch: 'What you can do right now, by the buttons on screen' },
   },
   pause: {
-    eyebrow: 'Paused', eyebrowWatching: 'Watching', heading: 'Hold position', resume: 'Resume', settings: 'Settings', help: 'Help', leave: 'Leave the room',
+    // a watcher pauses nothing, so their menu's heading says what they are doing and has no small line above it. Whoever is
+    // in a room on a server, seated or watching, reads Leave room on the button that takes them out of it; alone it is Main menu
+    eyebrow: 'Hold position', eyebrowWatching: '', heading: 'Paused', headingWatching: 'Watching', resume: 'Resume', settings: 'Settings', help: 'Help', leave: 'Main menu', leaveRoom: 'Leave room',
     watching: { key: `The battle goes on. ${FIXED.pause} or a click outside to go back to it.`, pad: `The battle goes on. ${FIXED.pause} or a click outside to go back to it.`, touch: 'The battle goes on. Tap outside to go back to it.' },
     online: 'The battle goes on without you: your soldier holds still until you are back.',
     alone: 'Your body keeps drifting. The battle does not.',
