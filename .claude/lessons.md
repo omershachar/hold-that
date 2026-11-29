@@ -1,0 +1,31 @@
+# Lessons
+
+What went wrong once, and what prevents it. Every agent reads this before it starts.
+
+- **Add**: after each task the orchestrator adds one row, newest last: the date, the area, `what went wrong -> what prevents it`. One row, one lesson, no story.
+- **Prune**: keep the file under 40 lines. When a lesson is built into a tool, a check or `AGENTS.md`, delete its row; merge two rows that say the same thing.
+
+| Date | Area | What went wrong -> what prevents it |
+|---|---|---|
+| 2026-11-29 | checks | `.rankline` with no scope found the first match in the page, and the check read the same wrong element and passed -> scope every selector to its screen, in the code and in the check. |
+| 2026-11-29 | checks | A check that polls for something short-lived (a rope lasts 3.5 s, a hint 4.5 s) misses it on a slow machine -> record it in the page as it happens, then read the record. |
+| 2026-11-29 | filming | Staged bots did their own thing -> `ai.think = 1e9` and write `ai.cmd`; park the others far away with `dormant = true`; a bot's brain lifts a staged rope key (`botLine` in `src/sim/ai.js`). |
+| 2026-11-29 | filming | A bot placed to face +Z faced the wrong way -> a command's `q` is a camera's (it looks along -Z), so facing +Z is `q = [0, 1, 0, 0]`; `H.place` (in `makeHelper`, `src/sandbox/situations.js`) does this. |
+| 2026-11-29 | filming | Dark things cannot be seen in this room -> nothing dark on dark; read the frames before calling a shot done. |
+| 2026-11-29 | servers | `:8790` is the owner's live game, and a test server has the same command line -> never test, film or kill there; your own port, your own pid, never `pkill` by name. |
+| 2026-11-29 | network | The network is a metered phone hotspot -> no `npm install`, no Playwright install, no downloads; link `node_modules` from the main checkout. |
+| 2026-11-29 | tests | Checks grew long and slow -> a new rule gets a short unit test; a new browser check goes in the suite it belongs to, never in the smoke check. |
+| 2026-11-29 | servers | Killing `npx vite` by the wrapper's pid left the server running; other agents' browsers run beside yours -> start `node node_modules/vite/bin/vite.js`, keep the real pid, check a process's parent before killing it, check the port after (`ss -ltn`). |
+| 2026-11-29 | servers | Editing a file under a running Vite reloaded the page in the middle of a check -> do not edit while a check runs against the dev server. |
+| 2026-11-29 | waiting | Commands that wait hung a session, and `read -t N < /dev/zero` as a delay spun a CPU -> every waiting command gets `timeout <seconds>`; a delay is `timeout N tail -f /dev/null`; never sit on CI, look once later. |
+| 2026-11-29 | reports | A report is not proof, and the handoff's "#83 is believed fixed" was wrong -> a claim names its command and the result, or it goes under "not verified"; the orchestrator checks the diff, and an inherited claim is run again before it is built on. |
+| 2026-11-29 | machine | Three rendering agents at once pushed the load past 40 and no suite could finish -> one browser job at a time on this machine; check `uptime` first. |
+| 2026-11-29 | orchestrating | Two browser agents overlapped although both were told to wait -> a brief cannot serialise agents; the orchestrator starts the next when the last has ended. |
+| 2026-11-29 | briefs | A verification set too big used up the task's time; "shorten" and "keep every fact" pulled against each other -> name the smallest set of checks in the brief, and give a docs task a word target. |
+| 2026-11-29 | checks | A suite that threw printed no totals, and that read as nothing wrong -> no "N of N" line means it did not finish; read the end of the log. |
+| 2026-11-29 | checks | A dump of every word was identical while a span stole clicks -> a text dump cannot see hit-testing; run a suite that clicks (flow) after moving markup. |
+| 2026-11-29 | checks | A proof read at the end of a scene lied, because arena suits thaw -> latch the thing as it happens, in the page, and read the latch. |
+| 2026-11-29 | audit | `mise run audit --compare` showed 15 of 28 pairs differing with no change, and `getComputedStyle` lists custom properties -> trust the compare on menus only (battle screens are noisy); skip `--*` when comparing styles. |
+| 2026-11-29 | css | A pinned row of buttons stopped short of the screen's edge -> `position: sticky` stops at the overlay's padding; look at the picture on a phone. |
+| 2026-11-29 | worktrees | A hook refused commands in an agent's worktree -> plain, separate git commands: no `git -C`, no compound command, no heredoc with `cd`, no `pkill -f`/`pgrep -f` on a pattern that matches itself. Add files by path, never `git add -A`. The scratchpad is shared between agents. |
+| 2026-11-29 | merging | `gh pr merge` was refused by the permission classifier -> agents cannot merge here; leave the PR open, verified, and list it for the owner. |

@@ -7,3 +7,4 @@ desktop/node_modules
 desktop/app
 desktop/release
 clips
+.claude/worktrees/

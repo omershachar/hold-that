@@ -1,4 +1,4 @@
-node_modules/
+node_modules
 dist/
 logs/
 *.log
@@ -9,3 +9,5 @@ desktop/release/
 desktop/build/
 mise.local.toml
 clips/
+.claude/settings.local.json
+.claude/worktrees/
