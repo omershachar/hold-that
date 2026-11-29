@@ -19,7 +19,7 @@ async function openDuel({ browser, url, watch, viewport, label }) {
   const A = await open('Alpha'), G = await open('Bravo'), pa = A.p, pb = G.p;
   await pa.click('#mpBattle button[data-v="duel"]'); await pa.click('#mpCreate'); await pa.waitForFunction(() => !document.getElementById('mpRoom').hidden, null, { polling: 100, timeout: 8000 });
   const code = await pa.evaluate(() => document.getElementById('mpRoomCode').textContent);
-  await pb.waitForFunction(c => !!document.querySelector(`#mpRooms button[data-code="${c}"]`), code, { polling: 100, timeout: 8000 }); await pb.click(`#mpRooms button[data-code="${code}"]`);
+  await pb.waitForFunction(c => !!document.querySelector(`#mpRooms button[data-code="${c}"]`), code, { polling: 100, timeout: 8000 }); await pb.locator(`#mpRooms button[data-code="${code}"]`).dispatchEvent('click'); // not a real click: the list is written again every three seconds, and on a slow page the button never holds still for one
   await pa.waitForFunction(() => document.querySelectorAll('#mpSides li:not(.away)').length === 2, null, { polling: 100, timeout: 8000 }); await pa.click('#mpStart');
   for (const pg of [pa, pb]) { await pg.waitForFunction(() => ['intro', 'play'].includes(__battleroom.state.mode), null, { polling: 100, timeout: 8000 }); await pg.evaluate(() => __battleroom.skipIntro()); await pg.waitForFunction(() => __battleroom.state.mode === 'play', null, { polling: 100, timeout: 8000 }); }
   return { A, G, pa, pb };

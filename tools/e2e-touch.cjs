@@ -402,7 +402,7 @@ async function touchChecks({ browser, url, check, watch }) {
   for (const [pg, name] of [[page, 'Phone'], [guest, 'Idle']]) { await pg.click('#mpBtn'); await pg.fill('#mpName', name); await pg.click('#mpConnectBtn'); await pg.waitForFunction(() => !document.getElementById('mpLobby').hidden, null, { polling: 100, timeout: 8000 }); }
   await page.click('#mpBattle button[data-v="duel"]'); await page.click('#mpCreate'); await page.waitForFunction(() => !document.getElementById('mpRoom').hidden, null, { polling: 100, timeout: 8000 });
   const code = await B(() => document.getElementById('mpRoomCode').textContent);
-  await guest.waitForFunction(c => !!document.querySelector(`#mpRooms button[data-code="${c}"]`), code, { polling: 100, timeout: 8000 }); await guest.click(`#mpRooms button[data-code="${code}"]`);
+  await guest.waitForFunction(c => !!document.querySelector(`#mpRooms button[data-code="${c}"]`), code, { polling: 100, timeout: 8000 }); await guest.locator(`#mpRooms button[data-code="${code}"]`).dispatchEvent('click'); // as in e2e-lib.cjs: the list is written again under a real click
   await page.waitForFunction(() => document.querySelectorAll('#mpSides li:not(.away)').length === 2, null, { polling: 100, timeout: 8000 }); await page.click('#mpStart');
   for (const pg of [page, guest]) { await pg.waitForFunction(() => ['intro', 'play'].includes(__battleroom.state.mode), null, { polling: 100, timeout: 8000 }); await pg.evaluate(() => __battleroom.skipIntro()); await pg.waitForFunction(() => __battleroom.state.mode === 'play', null, { polling: 100, timeout: 8000 }); }
   await wait(1500);

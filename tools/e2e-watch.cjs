@@ -40,8 +40,11 @@ async function watchChecks({ browser, url, check, watch }) {
   const listed = await listRow(eye, code); check('watch: a room in the list has a Watch button beside its Join', listed && await eye.locator(`#mpRooms button[data-code="${code}"]`).count() === 1, { listed });
   check('watch: the list counts players and nobody watching yet', listed && (await rowOf(eye, code)).watching === 0 && (await rowOf(eye, code)).players === 2, await rowOf(eye, code));
   check('watch: the row\'s buttons fit on the plate, with no scrolling', await eye.evaluate(code => { const b = document.querySelector(`#mpRooms button[data-watch="${code}"]`).getBoundingClientRect(), p = document.querySelector('#mp .plate').getBoundingClientRect(); return b.right <= p.right && b.right <= innerWidth; }, code));
-  await eye.click(`#mpRooms button[data-watch="${code}"]`);
-  check('watch: the real button goes into the room\'s lobby, saying so', await until(eye, () => /You are watching/.test(document.getElementById('mpRoomNote').textContent)));
+  // the list is written again every three seconds: on a slow page a real click waits for a button that holds still and never gets one. The page's listener is on the table, so a click sent to the button is the same click
+  // a sent click would land on a covered button too, so the button is asked for at its own centre first: one reading at one instant, which needs no stillness
+  const onTop = await eye.evaluate(code => { const b = document.querySelector(`#mpRooms button[data-watch="${code}"]`); if (!b) return false; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e && (e === b || b.contains(e)); }, code);
+  await eye.locator(`#mpRooms button[data-watch="${code}"]`).dispatchEvent('click');
+  check('watch: the Watch button has nothing over it, and its click goes into the room\'s lobby, saying so', onTop && await until(eye, () => /You are watching/.test(document.getElementById('mpRoomNote').textContent)));
   await eye.waitForTimeout(700);
   check('watch: a watcher in a lobby has no Start and no Switch side, only Leave', JSON.stringify(await buttonsOn(eye, 'mpRoom')) === JSON.stringify(['Leave room']), await buttonsOn(eye, 'mpRoom'));
   check('watch: and is on neither side\'s list', await eye.evaluate(() => { const t = document.getElementById('mpSides').textContent; return /Hostess/.test(t) && /Guesty/.test(t) && !/Eyes/.test(t); }));

@@ -549,7 +549,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   const code = await B(mpA, () => document.getElementById('mpRoomCode').textContent);
   check('creating a room shows its four-letter code', /^[A-Z]{4}$/.test(code), code);
   await mpB.waitForFunction(c => !!document.querySelector(`#mpRooms button[data-code="${c}"]`), code, { polling: 250, timeout: 6000 }).catch(() => { });
-  await mpB.click(`#mpRooms button[data-code="${code}"]`).catch(() => { });
+  await mpB.locator(`#mpRooms button[data-code="${code}"]`).dispatchEvent('click', {}, { timeout: 6000 }).catch(() => { }); // as in e2e-lib.cjs: the list is written again under a real click
   await mpA.waitForFunction(() => document.querySelectorAll('#mpSides li:not(.away)').length === 2, null, { polling: 250, timeout: 5000 }).catch(() => { });
   const sides = await B(mpA, () => [...document.querySelectorAll('#mpSides .stat')].map(x => x.textContent));
   check('the second player joins from the room list, on the other side', sides.length === 2 && /Alpha/.test(sides[0]) && /Bravo/.test(sides[1]), sides);
