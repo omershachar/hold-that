@@ -1,36 +1,86 @@
 // What the game calls an action: the keyboard's name on a desktop, the on-screen button on a phone, the pad's whenever a pad is in hand.
 import { test, beforeEach } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { input, kbd, kbdMove, forTouch, ACTIONS, settleKeys, padName } from '../src/client/keys.js';
-import { BATTLES, MODES } from '../src/sim/index.js';
+import { input, kbd, kbdMove, ACTIONS, KEY, settleKeys, padName } from '../src/client/keys.js';
+import { WORDS, say, tipFor, FIXED } from '../src/client/words.js';
+import { BATTLES, MODES, VERSUS } from '../src/sim/index.js';
 
-const KEYISH = /\bWASD\b|left click|right click|\bclick\b|\bmouse\b|\bSpace\b|\bShift\b|\bEsc\b|\bRMB\b|\bLMB\b/i, BARE = /<kbd>[A-Z0-9]<\/kbd>|\bPress [A-Z]\b|\bwith [A-Z]\b|\([A-Z]\)/;
-const TEXTS = [...BATTLES, ...Object.values(MODES)].flatMap(b => [b.text, b.tip]);
-beforeEach(() => { input.pad = false; input.ps = false; input.touch = false; });
+const FORMS = ['key', 'pad', 'touch'], DEFAULTS = { ...KEY };
+// what a sentence for a phone must not say, and what a key typed in place of the key map's looks like
+const KEYISH = /\bWASD\b|left click|right click|\bclick\b|\bmouse\b|\bSpace\b|\bShift\b|\bEsc\b|\bRMB\b|\bLMB\b/i, BARE = /<kbd>[A-Z0-9]<\/kbd>|\bPress [A-Z]\b|\bwith [A-Z]\b|\([A-Z]\)/, TYPED = /<kbd>[A-Z]<\/kbd>|\bPress [A-Z]\b|\bwith [A-Z]\b|\([A-Z]\)|\bWASD\b|\bSpace\b|\bshift\b/;
+// every entry of the table, by its path: a string, a function, or the three forms of those. A tutorial step's title and its words are two entries
+const entries = (o = WORDS, at = '') => Object.entries(o).flatMap(([k, v]) => v && typeof v === 'object' && !FORMS.some(f => f in v) ? entries(v, `${at}${k}.`) : [[at + k, v]]);
+const A = { min: 3, whipMin: 9, whipWindow: 2, round: true, who: 'Kestrel 1-2', pct: 50, kills: 1, kicks: 2, swings: 3, contact: false, bladeOut: false, blade: true, trim: true, rope: true, arms: 'standard' };
+// the states a hint is written for: the blade in hand, claws, a drill with no cutting, one with no ropes
+const STATES = [A, { ...A, bladeOut: true }, { ...A, claws: true }, { ...A, noCut: true }, { ...A, noRopes: true, rope: false, contact: true, trim: false }];
+const TIPS = { ...BATTLES, ...MODES }, tip = id => tipFor(isNaN(id) ? id : +id, TIPS[id]);
+beforeEach(() => { input.pad = false; input.ps = false; input.touch = false; Object.assign(KEY, DEFAULTS); });
 
-test('a desktop keeps its keys and every word of its briefings', () => {
+test('every entry is a string, a function, or all three forms of those, and says something in each', () => {
+  const all = entries(); assert.ok(all.length > 60, `${all.length} entries`);
+  for (const [path, e] of all) {
+    if (e && typeof e === 'object') assert.deepEqual(Object.keys(e).sort(), [...FORMS].sort(), `${path} carries a keyboard, a pad and a touch form`);
+    for (const f of FORMS) for (const a of STATES) { input.pad = f === 'pad'; input.touch = f === 'touch'; const out = say(e, a); assert.equal(typeof out, 'string', `${path} (${f})`); assert.ok(!/undefined|\[object|NaN/.test(out), `${path} (${f}): ${out}`); }
+  }
+});
+
+test('every entry index.html asks for is in the table, and the words in its markup are the table\'s, so the page reads right before the script loads', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8'), at = p => p.split('.').reduce((o, k) => o && o[k], WORDS);
+  const asked = [...html.matchAll(/<[a-z0-9]+\b[^<>]*?\bdata-w0?="([^"]+)"[^<>]*>([^<]*)/g)]; assert.equal(asked.length, html.match(/\bdata-w0?=/g).length, 'every data-w is read');
+  assert.ok(asked.length > 30, `${asked.length} entries`);
+  for (const [, path, typed] of asked) { assert.equal(typeof at(path), 'string', path); assert.equal(typed, at(path), `${path} reads differently in index.html`); }
+  for (const [, id] of html.matchAll(/data-words="([^"]+)"/g)) assert.ok(WORDS.settings[id] && WORDS.settings[id].touch, id);
+});
+
+test('an entry with one form for every device names no key and no control', () => {
+  for (const [path, e] of entries()) if (typeof e !== 'object') for (const a of STATES) { const out = say(e, a); assert.ok(!KEYISH.test(out) && !TYPED.test(out) && !out.includes('<kbd>'), `${path}: ${out}`); }
+});
+
+test('key names come from the live key map: with every key moved, no keyboard sentence still names an old one', () => {
+  let i = 0; for (const id in KEY) KEY[id] = `Moved${i++}`;
+  const fixed = new RegExp(`left click|right click|Move the mouse|${Object.values(FIXED).join('|')}`, 'gi'); // the mouse and Esc are on no key map
+  for (const [path, e] of entries()) for (const a of STATES) { const out = say(e, a, 'key').replace(fixed, ''); assert.ok(!TYPED.test(out) && !/\bShift\b/.test(out), `${path}: ${out}`); }
+  assert.ok(say(WORDS.hints.charge, A).includes('<kbd>Moved'), 'and the new one is there'); assert.ok(tip(0).includes('Press Moved'), tip(0));
+});
+
+test('a tip that names a key reads on a keyboard exactly as the sim wrote it, and every other tip is the sim\'s own', () => {
+  for (const id in TIPS) assert.equal(tip(id), TIPS[id].tip, id);
+  for (const id in TIPS) if (KEYISH.test(TIPS[id].tip) || BARE.test(TIPS[id].tip) || /blade key/.test(TIPS[id].tip)) assert.ok(WORDS.brief.tips[id], `${id} names a key and has no forms: ${TIPS[id].tip}`);
+  for (const b of [...Object.values(TIPS), VERSUS]) assert.ok(!KEYISH.test(b.text) && !BARE.test(b.text), `a briefing names no key: ${b.text}`);
+});
+
+test('a desktop keeps its keys', () => {
   assert.equal(kbd('push'), '<kbd>Space</kbd>'); assert.equal(kbd('grab'), '<kbd>Shift</kbd>'); assert.equal(kbd('freeze'), '<kbd>F</kbd>'); assert.equal(kbd('hold'), '<kbd>X</kbd>');
   assert.equal(kbdMove(), '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>');
-  for (const t of TEXTS) assert.equal(forTouch(t), t);
-  assert.equal(forTouch('Left click to fire. Hold right click. Esc to leave.'), 'Left click to fire. Hold right click. Esc to leave.');
+  assert.equal(say(WORDS.tutorial.practiceStart), 'Shoot the balls, kick off them, hold them. Esc to leave.'); assert.equal(say(WORDS.settings.trim), 'In the air WASD steers a little. Off: a flight is a straight line, by the book');
+});
+
+test('a hint names what cuts in the state it is shown in', () => {
+  const H = WORDS.hints, bladeOut = { ...A, bladeOut: true };
+  assert.ok(say(H.whip, A).includes('RMB cut')); assert.ok(say(H.whip, bladeOut).includes('LMB cut'));
+  input.touch = true;
+  assert.ok(say(H.whip, A).includes('<kbd>Blade</kbd> cut')); assert.ok(say(H.whip, bladeOut).includes('tap <kbd>Cut</kbd>')); assert.ok(say(H.clinch, { ...A, claws: true }).includes('tap <kbd>Claw</kbd>'));
+  assert.equal(say(H.whip, { ...A, noCut: true }), 'whip on · no jets'); assert.ok(say(H.hooked, bladeOut).includes('<kbd>Cut</kbd> cuts it'));
+  assert.ok(!say(WORDS.help.device, { ...A, noRopes: true }).includes('Rope'), 'a drill with no ropes lists none');
 });
 
 test('a phone names the buttons on screen', () => {
-  input.touch = true;
+  input.touch = true; const S = WORDS.tutorial.steps;
   assert.equal(kbd('push'), '<kbd>Push</kbd>'); assert.equal(kbd('setdown'), '<kbd>Set down</kbd>'); assert.equal(kbd('freeze'), '<kbd>Frz legs</kbd>'); assert.equal(kbd('swap'), '<kbd>Gun</kbd>'); assert.equal(kbdMove(), '<kbd>Move stick</kbd>');
-  assert.equal(forTouch('Move the mouse. Your head turns. Drag on a phone.'), 'Drag anywhere. Your head turns.');
-  assert.equal(forTouch('Left click to fire: a hit.'), 'Tap <kbd>Fire</kbd>: a hit.');
-  assert.equal(forTouch('Right click draws it and cuts; while it is out your trigger cuts too and the gun is away. <kbd>Gun</kbd> swaps back. <kbd>Blade + Set down</kbd> throws it.'), '<kbd>Blade</kbd> draws it and cuts; while it is out <kbd>Fire</kbd> reads <kbd>Cut</kbd> and the gun is away. <kbd>Gun</kbd> swaps back. <kbd>Blade + Set down</kbd> throws it.');
-  assert.equal(kbd('throw'), '<kbd>Blade + Set down</kbd>'); assert.equal(forTouch('Hold right click: the blade is up.'), 'Hold <kbd>Blade</kbd>: the blade is up.');
-  assert.equal(forTouch('Bring it to yours. Hold the blade key to throw it.'), 'Bring it to yours. Hold the Flag button to throw it.');
-  assert.ok(forTouch(MODES.ctf.tip).includes('(hold the Flag button while carrying)'), MODES.ctf.tip);
-  assert.equal(forTouch('Shoot the balls. Esc to leave.'), 'Shoot the balls. II to leave.');
+  assert.equal(say(S.look.s), 'Drag anywhere. Your head turns and your body follows.');
+  assert.ok(say(S.balls.s).includes('Tap <kbd>Fire</kbd>: a hit'));
+  assert.ok(say(S.blade.s).includes('<kbd>Blade</kbd> draws it and cuts; while it is out <kbd>Fire</kbd> reads <kbd>Cut</kbd> and the gun is away. <kbd>Gun</kbd> swaps back. <kbd>Blade + Set down</kbd> throws it'));
+  assert.equal(kbd('throw'), '<kbd>Blade + Set down</kbd>'); assert.ok(say(S.guard.s).includes('hold <kbd>Blade</kbd>: the blade is up'));
+  assert.equal(say(WORDS.hud.flagTaken), 'You have their flag. Bring it to yours. Hold the Flag button to throw it.');
+  assert.ok(tip('ctf').includes('(hold the Flag button while carrying)'));
+  assert.equal(say(WORDS.tutorial.practiceStart), 'Shoot the balls, kick off them, hold them. II to leave.');
 });
 
-test('no briefing or tip names a key on a phone, and none of them gets markup it cannot show', () => {
+test('no tip names a key on a phone, and none of them gets markup it cannot show', () => {
   input.touch = true;
-  for (const t of TEXTS) { const o = forTouch(t); assert.ok(!KEYISH.test(o) && !BARE.test(o), o); assert.ok(!o.includes('<'), o); }
-  assert.ok(forTouch(MODES.survival.tip).includes('Hold Grab next to a frozen teammate'), 'the sentence keeps its capital');
+  for (const id in TIPS) { const o = tip(id); assert.ok(!KEYISH.test(o) && !BARE.test(o), o); assert.ok(!o.includes('<'), o); }
+  assert.ok(tip('survival').includes('Hold Grab next to a frozen teammate'), 'the sentence keeps its capital');
 });
 
 test('every action a phone has a button for is named, and nothing else claims one', () => {
@@ -42,7 +92,7 @@ test('every action a phone has a button for is named, and nothing else claims on
 test('a pad wins over the phone it is plugged into', () => {
   input.touch = true; input.pad = true;
   assert.equal(kbd('push'), '<kbd>A</kbd>'); assert.equal(kbd('grab'), '<kbd>LB</kbd>'); assert.equal(kbdMove(), '<kbd>L stick</kbd>');
-  assert.equal(forTouch('Left click to fire. Hold Shift. Esc to leave.'), 'RT to fire. Hold LB. Start to leave.');
+  assert.equal(say(WORDS.tutorial.practiceStart), 'Shoot the balls, kick off them, hold them. Start to leave.'); assert.ok(say(WORDS.tutorial.steps.balls.s).includes('RT to fire')); assert.ok(tip('tdm').includes('hold LB,'));
   input.ps = true; assert.equal(kbd('push'), '<kbd>Cross</kbd>');
   input.pad = false; input.ps = false; assert.equal(kbd('push'), '<kbd>Push</kbd>');
 });

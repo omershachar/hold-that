@@ -33,7 +33,7 @@
 <div id="whipchip" hidden>Whip<b>0.0</b></div>
 <div id="turnhint" hidden>Turn your phone sideways for the whole room</div>
 <div id="lockhint" hidden>Click the room to take the controls</div>
-<button id="mute" hidden aria-label="Toggle sound">Sound on</button>
+<button id="mute" hidden aria-label="Toggle sound" data-w="sound.on">Sound on</button>
 <div id="fade"></div>
 
 <div id="hud" hidden>
@@ -127,20 +127,20 @@
 <div id="title" class="overlay clear">
   <div class="plate wide">
     <div class="version" id="gameVersion"></div>
-    <div class="eyebrow">Battle School · Training Deck · Room 7</div>
-    <h1>Battle Room<small>The enemy's gate is down</small></h1>
+    <div class="eyebrow" data-w="title.eyebrow">Battle School · Training Deck · Room 7</div>
+    <h1 data-w0="title.name">Battle Room<small data-w="title.motto">The enemy's gate is down</small></h1>
     <div class="title-grid">
       <div>
         <p class="note-plain" id="titleNote" role="status" hidden></p>
         <p>A zero-gravity room, two armies of forty, flash suits that lock where they are hit. Push off the walls and the stars; your suit's trim jets only correct a flight. Freeze every enemy, or put four helmets on the corners of their gate and send a fifth through. Your army will not win it for you.</p>
         <div class="actions">
-          <button class="btn" id="startBtn">Enter the room</button>
+          <button class="btn" id="startBtn" data-w="title.start">Enter the room</button>
           <button class="btn arena" id="arenaBtn">Arena</button>
           <button class="btn ghost" id="trainBtn">Tutorial</button>
           <button class="btn ghost" id="practiceBtn">Practice</button>
-          <button class="btn ghost" id="helpBtn">Help</button>
+          <button class="btn ghost" id="helpBtn" data-w="title.help">Help</button>
           <button class="btn ghost" id="mpBtn">Multiplayer</button>
-          <button class="btn ghost" id="settingsBtn">Settings</button>
+          <button class="btn ghost" id="settingsBtn" data-w="title.settings">Settings</button>
         </div>
         <div class="chips" id="battleChips" role="group" aria-label="Choose drill" style="margin-top:12px"></div>
         <div class="match" id="mapPick" style="margin-top:12px"></div>
@@ -197,25 +197,25 @@
 
 <div id="help" class="overlay" hidden>
   <div class="plate wide">
-    <div class="eyebrow">Quick help</div>
-    <h2>How to move</h2>
+    <div class="eyebrow" data-w="help.eyebrow">Quick help</div>
+    <h2 data-w="help.heading">How to move</h2>
     <ul id="helpFlow" class="flow"></ul>
     <div id="helpKeys"></div>
-    <div class="actions"><button class="btn" id="helpClose">Back</button></div>
+    <div class="actions"><button class="btn" id="helpClose" data-w="help.back">Back</button></div>
   </div>
 </div>
 
 <div id="arena" class="overlay" hidden>
   <div class="plate wide">
-    <div class="eyebrow">Arena · small teams, endless thaws</div>
-    <h2>Pick a fight</h2>
+    <div class="eyebrow" data-w="arena.eyebrow">Arena · small teams, endless thaws</div>
+    <h2 data-w="arena.heading">Pick a fight</h2>
     <div class="modes" id="modeCards" role="radiogroup" aria-label="Arena mode"></div>
     <p id="arenaText"></p>
     <p class="dim" id="arenaTip"></p>
     <div class="match"></div>
     <div class="setting"><label>Your side</label><div class="seg" id="arenaSide"><button data-v="0" aria-pressed="true">Kestrel</button><button data-v="1" aria-pressed="false">Condor</button></div></div>
     <p class="small-note" id="arenaNote"></p>
-    <div class="actions"><button class="btn" id="arenaLaunch">Through the gate</button><button class="btn ghost" id="arenaBack">Back</button></div>
+    <div class="actions"><button class="btn" id="arenaLaunch" data-w="arena.start">Through the gate</button><button class="btn ghost" id="arenaBack" data-w="arena.back">Back</button></div>
   </div>
 </div>
 
@@ -227,14 +227,14 @@
     <p id="briefText"></p>
     <p class="dim" id="briefTip"></p>
     <div class="match"></div>
-    <div class="actions"><button class="btn" id="launchBtn">Through the gate</button><button class="btn ghost" id="briefBack">Back</button></div>
+    <div class="actions"><button class="btn" id="launchBtn" data-w="brief.start">Through the gate</button><button class="btn ghost" id="briefBack" data-w="brief.back">Back</button></div>
   </div>
 </div>
 
 <div id="settings" class="overlay" hidden>
   <div class="plate">
-    <div class="eyebrow">Settings</div>
-    <h2>Suit fitting</h2>
+    <div class="eyebrow" data-w="settings.eyebrow">Settings</div>
+    <h2 data-w="settings.heading">Suit fitting</h2>
     <div class="setting"><label for="sSens">Look sensitivity <span class="val" id="sSensV">1.0</span></label><input type="range" id="sSens" min="0.3" max="2.5" step="0.1" value="1"></div>
     <div class="setting"><label for="sPadLook">Look speed on the stick <span class="val" id="sPadLookV">1.0</span></label><input type="range" id="sPadLook" min="0.3" max="2.5" step="0.1" value="1"></div>
     <div class="setting"><label for="sFov">Field of view <span class="val" id="sFovV">80</span></label><input type="range" id="sFov" min="60" max="110" step="1" value="80"></div>
@@ -242,9 +242,9 @@
     <div class="setting"><label>Difficulty</label><div class="seg" id="sDiff"><button data-v="0">Launchie</button><button data-v="1" aria-pressed="true">Soldier</button><button data-v="2">Commander</button></div></div>
     <div class="setting"><label>Graphics quality <span class="val" id="qualityNote" style="min-width:0;display:block;text-align:left"></span></label><div class="seg" id="sQuality"><button data-v="-1" aria-pressed="true">Auto</button><button data-v="0">Low</button><button data-v="1">Medium</button><button data-v="2">High</button></div></div>
     <div class="setting"><label>Camera motion (kick, shake)</label><div class="seg" id="sMotion"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
-    <div class="setting"><label>Catch surfaces you arrive at<span class="val" style="min-width:0;display:block;text-align:left" data-touch="Off: hold Grab to catch, fast arrivals ricochet">Off: hold Shift to catch, fast arrivals ricochet</span></label><div class="seg" id="sAutoCatch"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
-    <div class="setting"><label>Suit trim<span class="val" style="min-width:0;display:block;text-align:left" data-touch="In the air the Move stick steers a little. Off: a flight is a straight line, by the book">In the air WASD steers a little. Off: a flight is a straight line, by the book</span></label><div class="seg" id="sTrim"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
-    <div class="setting"><label>Hints on screen<span class="val" style="min-width:0;display:block;text-align:left" data-touch="What you can do right now, by the buttons on screen">What you can do right now, in your own keys</span></label><div class="seg" id="sHints"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
+    <div class="setting"><label>Catch surfaces you arrive at<span class="val" style="min-width:0;display:block;text-align:left" data-words="autoCatch"></span></label><div class="seg" id="sAutoCatch"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
+    <div class="setting"><label>Suit trim<span class="val" style="min-width:0;display:block;text-align:left" data-words="trim"></span></label><div class="seg" id="sTrim"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
+    <div class="setting"><label>Hints on screen<span class="val" style="min-width:0;display:block;text-align:left" data-words="hints"></span></label><div class="seg" id="sHints"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
     <div class="setting"><label>Crosshair lights when a rope would catch</label><div class="seg" id="sLineHint"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
     <div class="setting"><label>Landing preview (push and drift)</label><div class="seg" id="sPreview"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
     <div class="setting"><label>Music</label><div class="seg" id="sMusicOn"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
@@ -252,28 +252,28 @@
     <div class="setting"><label for="sSfx">Effects <span class="val" id="sSfxV">80</span></label><input type="range" id="sSfx" min="0" max="100" step="5" value="80"></div>
     <details class="keys desk-only"><summary>Keys</summary><div id="keymap"></div><div class="actions"><button class="btn ghost" id="keysReset">Default keys</button></div></details>
     <p class="small-note">Settings and standings are kept in this browser only.</p>
-    <div class="actions"><button class="btn" id="settingsClose">Done</button><button class="btn ghost" id="resetStandings">Clear standings</button><button class="btn ghost" id="resetSettings">Reset to defaults</button></div>
+    <div class="actions"><button class="btn" id="settingsClose" data-w="settings.back">Done</button><button class="btn ghost" id="resetStandings">Clear standings</button><button class="btn ghost" id="resetSettings">Reset to defaults</button></div>
   </div>
 </div>
 
 <div id="pause" class="overlay" hidden>
   <div class="plate">
-    <div class="eyebrow">Paused</div>
-    <h2>Hold position</h2>
+    <div class="eyebrow" data-w="pause.eyebrow">Paused</div>
+    <h2 data-w="pause.heading">Hold position</h2>
     <p class="dim" id="pauseLine">Your body keeps drifting. The battle does not.</p>
-    <div class="actions"><button class="btn" id="resumeBtn">Resume</button><button class="btn ghost" id="pauseSettings">Settings</button><button class="btn ghost" id="pauseSound">Sound on</button><button class="btn ghost" id="quitBtn">Leave the room</button><button class="btn ghost" id="pauseHelp">Help</button></div>
+    <div class="actions"><button class="btn" id="resumeBtn" data-w="pause.resume">Resume</button><button class="btn ghost" id="pauseSettings" data-w="pause.settings">Settings</button><button class="btn ghost" id="pauseSound" data-w="sound.on">Sound on</button><button class="btn ghost" id="quitBtn" data-w="pause.leave">Leave the room</button><button class="btn ghost" id="pauseHelp" data-w="pause.help">Help</button></div>
   </div>
 </div>
 
 <div id="mp" class="overlay" hidden>
   <div class="plate wide">
-    <div class="eyebrow">Multiplayer</div>
-    <h2>Shared room</h2>
+    <div class="eyebrow" data-w="mp.eyebrow">Multiplayer</div>
+    <h2 data-w="mp.heading">Shared room</h2>
     <p class="small-note" id="mpStatus" role="status"></p>
     <div id="mpConnect">
       <div class="setting"><label for="mpName">Your name</label><input class="field" id="mpName" maxlength="20" autocomplete="nickname" spellcheck="false"></div>
       <div class="setting"><label for="mpServer">Server<span class="val" id="mpServerNote" style="min-width:0;display:block;text-align:left">The address of a Battle Room server</span></label><input class="field" id="mpServer" placeholder="host:8790" autocomplete="url" spellcheck="false"></div>
-      <div class="actions"><button class="btn" id="mpConnectBtn">Connect</button><button class="btn ghost" id="mpBack">Back</button></div>
+      <div class="actions"><button class="btn" id="mpConnectBtn">Connect</button><button class="btn ghost" id="mpBack" data-w="mp.back">Back</button></div>
     </div>
     <div id="mpLobby" hidden>
       <div class="title-grid">
@@ -292,12 +292,12 @@
           <p class="small-note" id="mpServerLine"></p>
         </div>
       </div>
-      <div class="actions"><button class="btn ghost" id="mpDisconnect">Disconnect</button></div>
+      <div class="actions"><button class="btn ghost" id="mpDisconnect" data-w="mp.disconnect">Disconnect</button></div>
     </div>
     <div id="mpRoom" hidden>
       <div class="rankline"><div class="rankbadge code" id="mpRoomCode">----</div><div><div class="score" id="mpRoomMode">Versus</div><p class="small-note" id="mpRoomNote"></p></div></div>
       <div class="stats" id="mpSides"></div>
-      <div class="actions"><button class="btn" id="mpStart">Start battle</button><button class="btn ghost" id="mpSwitch">Switch side</button><button class="btn ghost" id="mpLeave">Leave room</button></div>
+      <div class="actions"><button class="btn" id="mpStart" data-w="mp.start">Start battle</button><button class="btn ghost" id="mpSwitch">Switch side</button><button class="btn ghost" id="mpLeave" data-w="mp.leave">Leave room</button></div>
     </div>
   </div>
 </div>
@@ -309,7 +309,7 @@
     <p id="endHow"></p>
     <div class="rankline"><div class="rankbadge" id="rankBadge">A</div><div class="score" id="scoreV">0<small>score</small></div><div class="medals" id="medals"></div></div>
     <div class="stats" id="endStats"></div>
-    <div class="actions"><button class="btn" id="nextBtn">Next drill</button><button class="btn ghost" id="retryBtn">Run it again</button><button class="btn ghost" id="menuBtn">Title</button></div>
+    <div class="actions"><button class="btn" id="nextBtn" data-w="end.next">Next drill</button><button class="btn ghost" id="retryBtn" data-w="end.again">Run it again</button><button class="btn ghost" id="menuBtn" data-w="end.menu">Title</button></div>
   </div>
 </div>
 
