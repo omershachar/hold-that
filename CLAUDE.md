@@ -15,6 +15,8 @@ mise run status [--json]              # is it up, version, who is connected, the
 mise run logs [-f] · mise run down    # what the server printed (a line a room event) · stop it
 mise run share [on|off]               # a public link through a Cloudflare quick tunnel. Opening one exposes this machine: only when asked
 mise run console                      # tmux session 'battleroom': status, log, load. With no terminal it only starts it
+mise run clip [--seconds 20] [--shots wide,chase,close,fp]   # a clip of a bot battle at true game speed, into clips/, with contact sheets (JPEGs) to read frame by frame. About a minute a second
+mise run clip --serve                 # serve clips/ on the tailnet address for six hours
 mise run stats [--json]               # what hosting costs: network a player for each battle, CPU, page size. About a minute
 npm run build && npm start            # the same server in the foreground, no Docker
 npm run dev                           # Vite on :5173; proxies /api, /ws, /log to a server on :8790
@@ -76,6 +78,7 @@ npm run mcp                           # the MCP server on stdio; --http 8791 for
 
 - `test/` runs in plain Node: sim rules against real worlds, the room server over real sockets on port 0, the MCP server over the protocol. No mocks of the sim. Shared helpers (`sleep`, `run`, `wsClient`) are in `test/helpers.mjs`.
 - `tools/e2e.cjs` runs every `tools/e2e-*.cjs` suite in one browser; `tools/e2e-lib.cjs` holds what they share. They drive a real page through `window.__battleroom` (see "Debug hook" in `CONTRIBUTING.md`). Headless Chromium renders in software at about 8 fps, so checks freeze real time with `setManual(true)` and advance with `step(n)` rather than waiting.
+- To judge how something looks or moves, record it: `mise run clip`, then read `clips/<name>-<shot>.jpg`. Software rendering is about one frame a second, so the clip fakes the page's clock and steps it a frame at a time; what you read is true game speed. The checks cannot tell you how the game looks.
 - Keep checks short and to the point. A new browser check goes in the suite it belongs to, not in the smoke check, which only answers "is the game broken?". CI runs the smoke check on every push; the full suite is the manual workflow "Browser checks, all of them", which takes a `suite` input to run one suite alone. GitHub's runners draw far slower than a desktop, so a check that reads something short-lived (a rope lasts 3.5 s, a hint 4.5 s) must record it as it happens, in the page, rather than poll for it.
 - The Docker build runs `npm test` in its build stage, so a failing test fails the image.
 

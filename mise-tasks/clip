@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+#MISE description="Record a clip of a bot battle at true game speed, with contact sheets to review it frame by frame. --serve: watch the clips from another machine"
+#USAGE flag "--mode <mode>" help="train, duel, tdm, ctf or survival" default="tdm"
+#USAGE flag "--seconds <seconds>" help="Length of the clip. Recording takes about a minute a second with no GPU" default="20"
+#USAGE flag "--shots <shots>" help="In order, an equal share each: wide, chase, close, fp" default="wide,chase,close,fp"
+#USAGE flag "--name <name>" help="File name; default: the mode and the time"
+#USAGE flag "--serve" help="Record nothing: serve the clips folder on the tailnet address (or localhost), for six hours"
+#USAGE flag "--port <port>" help="Port for its own game server" default="8803"
+set -euo pipefail
+if [ "${usage_serve:-false}" = true ]; then exec node tools/clip.cjs --serve; fi
+command -v ffmpeg >/dev/null || { echo "mise run clip needs ffmpeg (apt install ffmpeg)" >&2; exit 2; }
+if [ -z "${CHROME:-}" ] && ! node -e "require('playwright').chromium.launch().then(b => b.close(), () => process.exit(1))" 2>/dev/null; then
+  echo "fetching the browser the clip is drawn in (once, about 280 MB)"; ./node_modules/.bin/playwright install chromium
+fi
+mise run -q build >/dev/null 2>&1
+PORT="$usage_port" node server/serve.mjs >/dev/null & server=$!
+trap 'kill "$server" 2>/dev/null || true' EXIT
+for _ in $(seq 30); do curl -sf "http://localhost:$usage_port/healthz" >/dev/null && break; sleep 1; done
+args=(--mode "${usage_mode:-tdm}" --seconds "${usage_seconds:-20}" --shots "${usage_shots:-wide,chase,close,fp}"); [ -n "${usage_name:-}" ] && args+=(--name "$usage_name")
+node tools/clip.cjs "http://localhost:$usage_port/" "${args[@]}"
