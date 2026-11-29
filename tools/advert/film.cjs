@@ -8,7 +8,7 @@
 // drawn frame and sets the camera (H.cam(pos, look)) and any staged commands. H is the helper object below.
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const { chromium } = require('playwright');
-const { ARGS } = require('../e2e-lib.cjs');
+const { ARGS } = require('../e2e-lib.cjs'), { holdClock } = require('../clip.cjs');
 const argv = process.argv.slice(2), arg = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
 const scenes = require('./scenes.cjs'), name = argv[0], sc = scenes[name], preview = argv.includes('--preview'), url = arg('--url', 'http://127.0.0.1:8801/');
 if (!sc) { console.error('scenes: ' + Object.keys(scenes).join(', ')); process.exit(1); }
@@ -43,17 +43,11 @@ fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive:
     };
     window.__frame = new Function('b', 'H', 'i', 't', `return (${frame})(b, H, i, t)`);
     window.__init = () => { if (init) new Function('b', 'H', `return (${init})(b, H)`)(b, H); b.setManual(false); return b.world.tick; };
-    window.__drawn = 0; const count = () => { window.__drawn++; requestAnimationFrame(count); }; requestAnimationFrame(count);
     return { tick: b.world.tick, quality: b.GFX.level, n: b.world.soldiers.length, now: Date.now() };
   }, [sc.mode, sc.tick || 0, preview ? 1 : -1, sc.init ? sc.init.toString() : null, sc.frame.toString(), !!sc.fp]);
   console.log(name, JSON.stringify(info));
-  // the world is held (manual) until the clock is paused and the page is drawing a frame for every step of it:
-  // otherwise it runs on by itself while four browsers fight for the processor, and the scene starts late
-  await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 120000)); // far enough ahead that a busy machine cannot have passed it already
-  // after the jump the page may not draw for a while of its own clock: run that out in big steps (the world is held), then make sure small steps draw
-  const drawn = () => page.evaluate(() => window.__drawn);
-  for (let k = 0, d0 = await drawn(); ; k++) { await page.clock.runFor(1000); if (await drawn() > d0) break; if (k > 900) throw new Error('the page never drew'); }
-  for (let k = 0, d0 = await drawn(); ; k++) { await page.clock.runFor(1000 / FPS); if (await drawn() >= d0 + 3) break; if (k > 900) throw new Error('the page stopped drawing'); }
+  // the world is held (manual) until the clock is paused and the page is drawing a frame for every step of it (holdClock in tools/clip.cjs)
+  await holdClock(page, FPS);
   const tick0 = await page.evaluate(() => window.__init()); console.log(name, 'starts at tick', tick0);
   const t0 = Date.now(), notes = [];
   for (let i = 0; i < N; i++) {

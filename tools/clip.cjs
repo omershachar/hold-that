@@ -42,6 +42,18 @@ ${clips.map(({ f }, i) => `<h2>${f}</h2><video src="${f}" controls muted loop pl
 <p>Paused, the , and . keys step one frame (Chrome).</p>`);
 }
 
+// Pause the page's faked clock so that every step of it draws one frame. The caller holds the world first
+// (setManual(true)) and lets it go after: otherwise the battle runs on by itself while the browser fights a busy machine
+// for the processor, and the scene starts late. tools/advert/film.cjs uses this too.
+async function holdClock(page, fps = FPS) {
+  const drawn = () => page.evaluate(() => { if (window.__drawn === undefined) { window.__drawn = 0; const count = () => { window.__drawn++; requestAnimationFrame(count); }; requestAnimationFrame(count); } return window.__drawn; });
+  await drawn();
+  await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 120000)); // far enough ahead that a busy machine cannot have passed it already
+  // after the jump the page may not draw for a while of its own clock: run that out in big steps (the world is held), then make sure small steps draw
+  for (let k = 0, d0 = await drawn(); ; k++) { await page.clock.runFor(1000); if (await drawn() > d0) break; if (k > 900) throw new Error('the page never drew'); }
+  for (let k = 0, d0 = await drawn(); ; k++) { await page.clock.runFor(1000 / fps); if (await drawn() >= d0 + 3) break; if (k > 900) throw new Error('the page stopped drawing'); }
+}
+
 async function record() {
   const url = argv[0], mode = arg('--mode', 'tdm'), seconds = Math.max(2, +arg('--seconds', 20)), shots = arg('--shots', 'wide,chase,close,fp').split(',').filter(Boolean);
   const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, ''), name = arg('--name', `${mode}-${stamp}`), frames = path.join(OUT, `.${name}-frames`), N = Math.round(seconds * FPS);
@@ -56,7 +68,7 @@ async function record() {
   await page.goto(url); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 120000 });
   await page.addStyleTag({ content: 'html.clip-outside body > :not(#c) { visibility: hidden !important; }' });
   const info = await page.evaluate(mode => {
-    const b = __battleroom; b.GFX.auto = false; try { b.applyQuality(b.QUALITY.length - 1, 'clip'); } catch { } b.startBattle(mode, { side: 0 }); b.skipIntro();
+    const b = __battleroom; b.GFX.auto = false; try { b.applyQuality(b.QUALITY.length - 1, 'clip'); } catch { } b.startBattle(mode, { side: 0 }); b.skipIntro(); b.setManual(true);
     const V = b.THREE.Vector3, st = { id: -1, cam: null, since: 0, kind: '' };
     const alive = s => !s.full && !s.dormant && s !== b.player;
     // whoever is moving fastest, kept for six seconds or until they are out, so a shot follows one body through what it does
@@ -75,7 +87,8 @@ async function record() {
     };
     return { quality: b.GFX.level, soldiers: b.world.soldiers.length, version: document.title };
   }, mode);
-  await page.clock.pauseAt(new Date(Date.now() + 500));
+  await holdClock(page);
+  const tick0 = await page.evaluate(() => { __battleroom.setManual(false); return __battleroom.world.tick; }); console.log(`the clip starts at tick ${tick0} of the battle`);
   const per = Math.floor(N / shots.length), t0 = Date.now(); let k = 0; const cuts = [];
   for (const kind of shots) { cuts.push([kind, k]); for (let i = 0; i < per; i++, k++) {
     const note = await page.evaluate(([kind, t]) => window.__shot(kind, t), [kind, k / FPS]);
@@ -83,7 +96,8 @@ async function record() {
     await page.screenshot({ path: path.join(frames, `f${String(k).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 88 });
     if (k % 30 === 0) console.log(`${String(k).padStart(4)}/${per * shots.length}  ${note}  (${Math.round((Date.now() - t0) / 1000)} s)`);
   } }
-  const end = await page.evaluate(() => ({ time: +__battleroom.world.time.toFixed(1), score: __battleroom.world.score || null }));
+  const end = await page.evaluate(() => ({ tick: __battleroom.world.tick, time: +__battleroom.world.time.toFixed(1), score: __battleroom.world.score || null }));
+  console.log(`${end.tick - tick0} ticks in ${k} frames (true speed is ${k * 2})`);
   await browser.close();
   const ff = a => execFileSync('ffmpeg', ['-v', 'error', '-y', ...a]), src = path.join(frames, 'f%05d.jpg'), base = path.join(OUT, name);
   ff(['-framerate', String(FPS), '-i', src, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', '-movflags', '+faststart', `${base}.mp4`]);
@@ -96,6 +110,8 @@ async function record() {
   console.log(`\n${base}.mp4  (${k / FPS} s; the battle reached ${end.time} s${end.score ? `, score ${end.score.join('-')}` : ''})\nframes to read: ${base}-overview.jpg and ${shots.map(s => `${name}-${s}.jpg`).join(', ')}\nwatch from another machine: mise run clip --serve`);
 }
 
-if (argv.includes('--serve')) { fs.mkdirSync(OUT, { recursive: true }); index(); serve(); }
+module.exports = { holdClock };
+if (require.main !== module) { /* required for holdClock: record nothing */ }
+else if (argv.includes('--serve')) { fs.mkdirSync(OUT, { recursive: true }); index(); serve(); }
 else if (!argv[0] || argv[0].startsWith('--')) { console.error('usage: node tools/clip.cjs <url> [--mode tdm] [--seconds 20] [--shots wide,chase,close,fp] | --serve'); process.exit(1); }
 else record().catch(e => { console.error(e); process.exit(1); });
