@@ -56,9 +56,14 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   check('pad: the lit button has a visible outline', /solid/.test(ring) && !/^solid 0/.test(ring), ring);
 
   await shot('title');
+  // What's new, beside the version: reached, opened and closed with the pad alone
+  let guard = 0; while ((await focus()) !== 'newsBtn' && guard++ < 8) await tap(BTN.UP);
+  const newsAt = await focus(); await tap(BTN.A); const newsOpen = await B(() => ({ mode: __battleroom.state.mode, open: !document.getElementById('news').hidden, at: document.activeElement.id, items: document.querySelectorAll('#news #newsList li').length }));
+  await tap(BTN.B); const newsShut = await B(() => ({ mode: __battleroom.state.mode, shut: document.getElementById('news').hidden, onTitle: document.getElementById('title').contains(document.activeElement) && document.activeElement !== document.body }));
+  check("pad: the d-pad reaches What's new, A opens it, B closes it and the light is back on the title", newsAt === 'newsBtn' && newsOpen.mode === 'news' && newsOpen.open && newsOpen.at === 'newsClose' && newsOpen.items > 0 && newsShut.mode === 'title' && newsShut.shut && newsShut.onTitle, { newsAt, newsOpen, newsShut });
   // walk to the second drill's chip and pick it: the chips are redrawn by the click, the light must stay on it
   await B(() => document.getElementById('startBtn').focus());
-  let guard = 0; while (!(await B(() => document.activeElement.classList.contains('chip'))) && guard++ < 6) await tap(BTN.DOWN);
+  guard = 0; while (!(await B(() => document.activeElement.classList.contains('chip'))) && guard++ < 6) await tap(BTN.DOWN);
   const beside = await B(() => { const [a, c] = document.querySelectorAll('#battleChips .chip'); a.focus(); return c.getBoundingClientRect().left > a.getBoundingClientRect().right; }); await tap(beside ? BTN.RIGHT : BTN.DOWN); await tap(BTN.A); await frames(page);
   const chip = await B(() => ({ on: document.querySelector('#battleChips .chip[aria-pressed="true"]')?.dataset.i, at: document.activeElement.dataset?.i, name: __battleroom.BATTLES[1].name }));
   check('pad: d-pad and A choose a drill, and the light survives the redraw', chip.on === '1' && chip.at === '1', chip);

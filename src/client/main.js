@@ -216,9 +216,12 @@ function showEnd() {
   $('nextBtn').hidden = state.online ? true : state.training ? false : !(result === 'win' && state.battle + 1 < BATTLES.length);
   $('nextBtn').textContent = state.training ? WORDS.end.firstDrill : WORDS.end.next;
   $('retryBtn').textContent = state.online ? WORDS.end.toRoom : WORDS.end.again;
+  endMain(result);
   $('hud').hidden = true; $('frozenbanner').hidden = true;
   state.mode = 'end'; showOnly('end');
 }
+// a loss or a draw with nothing to go on to: Play again is the main button, filled and pinned where a win's Next is. A win keeps what it had
+function endMain(result) { $('retryBtn').classList.toggle('ghost', result === 'win' || !$('nextBtn').hidden); }
 function showArenaEnd(result, how, who) {
   const def = currentDef(), sc = state.score, st = me().stats, side = mySide(), sv = world.sv, [a, b] = [world.score[side], world.score[1 - side]];
   const drift = sv && side === 1;
@@ -246,6 +249,7 @@ function showArenaEnd(result, how, who) {
   $('endStats').innerHTML = rows.map(([v, k]) => `<div class="stat"><div class="v">${v}</div><div class="k">${k}</div></div>`).join('');
   $('nextBtn').hidden = true;
   $('retryBtn').textContent = state.online ? WORDS.end.toRoom : WORDS.end.againArena;
+  endMain(result);
   $('hud').hidden = true; $('frozenbanner').hidden = true;
   state.mode = 'end'; showOnly('end');
 }
@@ -258,6 +262,7 @@ function showWatchEnd() {
   $('end').querySelector('.rankline').hidden = true; $('medals').innerHTML = '';
   $('endStats').innerHTML = [[fmtTime(world.time), 'Battle time'], ...(sv ? [[sv.wave, 'Wave reached'], [sv.kills, 'Drifters shattered']] : world.arena ? [[world.score[0], name(0)], [world.score[1], name(1)]] : [[countActive(world, 0), `${name(0)} still in it`], [countActive(world, 1), `${name(1)} still in it`]])].map(([v, k]) => `<div class="stat"><div class="v">${esc(v)}</div><div class="k">${esc(k)}</div></div>`).join('');
   $('nextBtn').hidden = true; $('retryBtn').textContent = WORDS.end.toMp;
+  endMain('win');
   $('hud').hidden = true; $('frozenbanner').hidden = true;
   state.mode = 'end'; showOnly('end');
 }
