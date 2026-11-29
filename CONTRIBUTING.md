@@ -5,7 +5,7 @@
 ```
 src/sim/      the rules. No DOM, no renderer, no Math.random. Seeded, fixed 60 Hz step.
               world.js (commands, the tick), physics.js (mass, impulses, spin, folds, swings, grips, the one rule for legs), line.js (the line, the reel, the whip), formation.js (linked blocks), weapons.js (loadouts, the hand), combat.js (flash gun),
-              blade.js (cuts, throws, thrown blades, a blade in a suit, a catch), modes.js (arena rules: respawns, flags, waves), ai.js, battles.js
+              blade.js (cuts, throws, thrown blades, a blade in a suit, a catch, blade on blade; the guard itself is in combat.js), modes.js (arena rules: respawns, flags, waves), ai.js, battles.js
 src/net/      the multiplayer wire protocol: snapshots in, mirror worlds out
 src/agent/    what an agent sees and does: a pilot's view, HUD and inputs (no MCP code)
 src/client/   Three.js renderer, WebAudio, HUD, input, lobby. Reads the world, sends commands. rig.js poses the legs, with no renderer, so tests can too
@@ -89,4 +89,4 @@ Shipping, from a clean main: `mise run ship` bumps the patch version, lands it a
 
 ## Balance
 
-`TUNE` in `src/sim/constants.js` (`arenaAcc`/`arenaCd` for arena bots), `BLADE` and `FLAG` there too, the arena modes' scores, team sizes and respawn times in `MODES` (`src/sim/battles.js`), and the wave curve in `src/sim/modes.js`. The target: an army left to itself does not win the later drills; your shooting, movement and orders decide them. Check a change with `npm run sim` before and after.
+`TUNE` in `src/sim/constants.js` (`arenaAcc`/`arenaCd` for arena bots), `BLADE`, `GUARD` and `FLAG` there too, the arena modes' scores, team sizes and respawn times in `MODES` (`src/sim/battles.js`), and the wave curve in `src/sim/modes.js`. The target: an army left to itself does not win the later drills; your shooting, movement and orders decide them. Check a change with `npm run sim` before and after.

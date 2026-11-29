@@ -7,6 +7,6 @@ export { nearestSurface, overGate, holdAngular, grabBody, releaseBody, rayAABB, 
 export { cutTarget, armedBody, seatBlade } from './blade.js';
 export { cutRopes, releaseLine, pickAnchor, canLine, ropeOn } from './line.js';
 export { HORDE_POOL, REVIVE_TIME, REVIVE_REACH, WAVE_BREAK, LIMB_THAW } from './modes.js';
-export { zoneOf, freezePart, fireRay, pilotSpread } from './combat.js';
+export { zoneOf, freezePart, fireRay, pilotSpread, guards } from './combat.js';
 export { ORDER_NAMES } from './ai.js';
 export { bind } from './ctx.js';

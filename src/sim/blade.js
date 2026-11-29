@@ -5,12 +5,12 @@
 // Both trade momentum: a cut shoves the body it lands on and shoves the cutter back just as hard; a thrown
 // blade carries 2 kg at 26 m/s away from you, so you drift back the other way.
 import * as THREE from 'three';
-import { R, V3, BLADE, WHIP, LINE } from './constants.js';
+import { R, V3, BLADE, WHIP, LINE, GUARD } from './constants.js';
 import { setStrike, cutRopes, ropeNear, ropeOn, _share } from './line.js';
 import { afterLosing, carries } from './weapons.js';
 import { W, emit, rand } from './ctx.js';
 import { rayEnv, raySphere, nearestSurface, applyImpulse, anchored } from './physics.js';
-import { zoneOf, freezePart, eyeOf, pilotStats } from './combat.js';
+import { zoneOf, freezePart, eyeOf, pilotStats, guards, guardStops } from './combat.js';
 
 const _e = V3(), _d = V3(), _p = V3(), _J = V3(), _r = V3(), _n = V3(), _qi = new THREE.Quaternion();
 const MAX_STUCK = 30;
@@ -29,14 +29,31 @@ export function cutTarget(s, aim, whip = false) {
   return best;
 }
 
+// Blade on blade. Is `o` cutting back at `s` on this very tick? Its command says so before its turn comes, so who is stepped first does not decide a duel
+const cmdOf = o => o.pilot != null ? W.pilots[o.pilot].cmd : o.ai.cmd;
+function cutsBack(o, s, aim) {
+  if (o.full || o.fr.arms || o.carry || o.guard || o.slashCd > 0 || o.clashT === W.tick || (o.zombie ? s.zombie : !o.blade || o.hand !== 'blade')) return false;
+  const c = cmdOf(o); if (!c.slash && !c.fire) return false;
+  return c.aim[0] * aim.x + c.aim[1] * aim.y + c.aim[2] * aim.z < -GUARD.cone;
+}
+// the two are driven apart along the cut, as hard as a cut that lands drives them, and nobody freezes
+function partBlades(s, o, aim) { _J.copy(aim).multiplyScalar(BLADE.shove * s.mass); applyImpulse(o, _J, null); if (!anchored(s)) applyImpulse(s, _J.negate(), null); }
+
 // returns null when the cut could not be made at all, else { hit, part, froze }
 export function slash(s, aim) {
+  if (s.clashT === W.tick) { s.slashCd = s.zombie ? s.clawCd : BLADE.cd; emit('slash', { id: s.id, hit: -1, ropes: 0, claw: !!s.zombie, whip: false, aim: [aim.x, aim.y, aim.z] }); return { hit: null, clash: true }; } // this tick's cut already met the other's
   const whip = !!s.whip && s.blade && !s.zombie && !s.carry;
   if (!whip && (s.full || s.fr.arms || s.slashCd > 0 || s.carry || (!s.zombie && !s.blade))) return null;
   s.slashCd = s.zombie ? s.clawCd : BLADE.cd; s.whip = null;
   const ropes = s.zombie ? 0 : cutRopes(s, aim, whip ? WHIP.reach + R : BLADE.reach + R), o = cutTarget(s, aim, whip);
-  emit('slash', { id: s.id, hit: o ? o.id : -1, ropes, claw: !!s.zombie, whip, aim: [aim.x, aim.y, aim.z] });
+  const stopped = !!o && !whip && guards(o, aim), met = !!o && !whip && !stopped && cutsBack(o, s, aim); // a blade in the way: nothing lands
+  emit('slash', { id: s.id, hit: o && !stopped && !met ? o.id : -1, ropes, claw: !!s.zombie, whip, aim: [aim.x, aim.y, aim.z] });
   if (!o) return { hit: null };
+  if (stopped || met) {
+    eyeOf(s, _e); _p.copy(_e).add(o.pos).multiplyScalar(0.5); partBlades(s, o, aim);
+    if (stopped) { if (guardStops(o, s, 'cut', _p)) { s.staggerT = W.time + GUARD.stagger; s.slashCd = Math.max(s.slashCd, GUARD.stagger); } return { hit: null, guarded: true }; }
+    o.clashT = W.tick; emit('clash', { a: s.id, b: o.id, at: _p.toArray() }); return { hit: null, clash: true };
+  }
   // the edge lands where the swing passes closest to the body's centre, pulled onto the body
   eyeOf(s, _e); const t = Math.max(0, _p.subVectors(o.pos, _e).dot(aim)); _p.copy(_e).addScaledVector(aim, t);
   _d.subVectors(_p, o.pos); if (_d.length() > R * 0.9) _d.setLength(R * 0.9); _p.copy(o.pos).add(_d);
@@ -160,6 +177,10 @@ export function bladesStep(dt) {
       const keep = !hit.blade, ps = pilotStats(hit); if (ps) ps.catches++;
       emit('catch', { id: hit.id, b: b.id, by: b.owner, keep, at: b.pos.toArray() });
       if (keep) { hit.blade = true; W.blades.splice(i, 1); } else { b.vel.copy(hit.vel).addScaledVector(hit.up, 2); b.state = 'loose'; b.t = W.time; b.owner = hit.id; }
+    } else if (hit && hit.id !== b.owner && guards(hit, _d)) {
+      // a guard knocks it aside and takes its push; it drifts off for anyone to take
+      _J.subVectors(b.vel, hit.vel).multiplyScalar(BLADE.mass); applyImpulse(hit, _J, null); guardStops(hit, W.soldiers[b.owner], 'blade', b.pos);
+      b.vel.copy(hit.vel).addScaledVector(hit.up, 2); b.state = 'loose'; b.t = W.time; b.owner = hit.id;
     } else if (hit) {
       const owner = W.soldiers[b.owner], part = zoneOf(hit, b.pos), froze = freezePart(hit, part, owner);
       const ps = pilotStats(owner); if (ps) { ps.bladeHits++; if (froze) ps.parts[part]++; }

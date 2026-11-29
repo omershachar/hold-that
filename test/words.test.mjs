@@ -20,7 +20,8 @@ test('a phone names the buttons on screen', () => {
   assert.equal(kbd('push'), '<kbd>Push</kbd>'); assert.equal(kbd('setdown'), '<kbd>Set down</kbd>'); assert.equal(kbd('freeze'), '<kbd>Frz legs</kbd>'); assert.equal(kbd('swap'), '<kbd>Gun</kbd>'); assert.equal(kbdMove(), '<kbd>Move stick</kbd>');
   assert.equal(forTouch('Move the mouse. Your head turns. Drag on a phone.'), 'Drag anywhere. Your head turns.');
   assert.equal(forTouch('Left click to fire: a hit.'), 'Tap <kbd>Fire</kbd>: a hit.');
-  assert.equal(forTouch('Right click draws it and cuts; while it is out your trigger cuts too and the gun is away. <kbd>Gun</kbd> swaps back. Hold right click, or <kbd>hold Blade</kbd>, to throw it.'), '<kbd>Blade</kbd> draws it and cuts; while it is out <kbd>Fire</kbd> reads <kbd>Cut</kbd> and the gun is away. <kbd>Gun</kbd> swaps back. Hold the same button to throw it.');
+  assert.equal(forTouch('Right click draws it and cuts; while it is out your trigger cuts too and the gun is away. <kbd>Gun</kbd> swaps back. <kbd>Blade + Set down</kbd> throws it.'), '<kbd>Blade</kbd> draws it and cuts; while it is out <kbd>Fire</kbd> reads <kbd>Cut</kbd> and the gun is away. <kbd>Gun</kbd> swaps back. <kbd>Blade + Set down</kbd> throws it.');
+  assert.equal(kbd('throw'), '<kbd>Blade + Set down</kbd>'); assert.equal(forTouch('Hold right click: the blade is up.'), 'Hold <kbd>Blade</kbd>: the blade is up.');
   assert.equal(forTouch('Bring it to yours. Hold the blade key to throw it.'), 'Bring it to yours. Hold the Flag button to throw it.');
   assert.ok(forTouch(MODES.ctf.tip).includes('(hold the Flag button while carrying)'), MODES.ctf.tip);
   assert.equal(forTouch('Shoot the balls. Esc to leave.'), 'Shoot the balls. II to leave.');

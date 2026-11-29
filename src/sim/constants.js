@@ -59,6 +59,9 @@ export const MASS = 72;                   // a suited soldier (kg)
 export const INERTIA = 0.4 * R * R;       // moment of inertia per kg (a solid sphere of the body's radius): spin = torque / (m * INERTIA)
 // the ice blade: a cut freezes the part it lands on and shoves the body; thrown, it flies straight, and anyone without a blade can pick it up after
 export const BLADE = { pickup: 2.2, reach: 2.5, cone: 0.62, cd: 0.55, speed: 26, mass: 2, shove: 1.6, life: 6, catchCone: 0.25 }; // catchCone: how squarely free hands must face a throw to stop it (the cosine)
+// the guard: the blade held up in front. cone: how squarely you must face what comes (the cosine, about 50 deg). window: the first moment after it goes up, when a shot is sent back and a cut is parried.
+// drop: after a plain block the blade is knocked down this long, and a guard must have been down this long for its window to open. stagger: what a parried cutter loses
+export const GUARD = { cone: 0.64, window: 0.2, drop: 0.6, stagger: 0.75 };
 export const FLAG = { mass: 8, r: 0.7, throwSpeed: 14, touch: 1.7, returnAfter: 25 };
 
 // balance knobs, tuned with tools/sim.mjs: an army left to itself should not win the later drills without you

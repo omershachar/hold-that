@@ -64,7 +64,7 @@ export function buildServer() {
   const view = (brief = true) => observe(S.world, S.pilotId, S.view, { maxSoldiers: brief ? 12 : 30 });
   // every action: do it, let a reaction time pass, report what you heard and what you see now
   // tools that act in the battle; after it ends they refuse instead of pretending to work
-  const ACTIONS = new Set(['look', 'look_at', 'push', 'fire', 'crawl', 'hold', 'auto_catch', 'tuck', 'set_down', 'freeze_legs', 'takeover', 'order', 'wait', 'slash', 'swap_weapon', 'throw_blade', 'line', 'stow']);
+  const ACTIONS = new Set(['look', 'look_at', 'push', 'fire', 'crawl', 'hold', 'auto_catch', 'tuck', 'set_down', 'freeze_legs', 'takeover', 'order', 'wait', 'slash', 'swap_weapon', 'throw_blade', 'line', 'stow', 'guard']);
   const tool = (name, description, shape, fn) => mcp.registerTool(name, { description, inputSchema: shape }, async args => {
     try {
       if (!['battle_start', 'server_join', 'leave'].includes(name)) alive();
@@ -138,6 +138,10 @@ export function buildServer() {
   tool('slash', 'Cut with the ice blade where you look (the Drift: claw). It lands on whoever is within 2.5 m in front of you, freezes the part it hits, and shoves you both apart. 0.55 s between cuts.', {}, async () => {
     need(); S.view.edges.slash = true; await S.act(); return { did: 'cut' };
   });
+  tool('guard', 'Hold the ice blade up in front of you (on), or lower it (off). It draws the blade if it is on your back. While it is up it stops shots, cuts and thrown blades that come from within about 50 degrees of where you look, and nothing from behind; you cannot cut, shoot or throw (slash, fire and throw_blade lower it for themselves). Timing is the skill: in the first 0.2 s after it goes up, a shot is sent back along your look (so look at the shooter) and a cutter is staggered for 0.75 s. That first moment only opens if the guard was down for 0.6 s before. A block after it knocks the blade down for 0.6 s.', { on: z.boolean().default(true) }, async ({ on }) => {
+    need(); S.view.guard = on; await S.act(); const s = me(); return { did: !on ? 'guard lowered' : s.guard ? 'guard up' : `no guard: ${s.fr.arms ? 'arms frozen' : s.carry ? 'both hands on the flag' : !s.blade ? 'no blade' : 'the blade is not up yet, or was just knocked down'}` };
+  });
+
   tool('swap_weapon', 'Put the other weapon in your hand: the gun, or the blade from your back. With the blade out your gun does not fire and fire() cuts.', {}, async () => {
     need(); const was = me().hand; S.view.edges.swap = true; await S.act();
     for (let i = 0; S.remote && me().hand === was && i < 20 && !S.closed; i++) await S.advance(0.05); // a seat on a server hears the result in a snapshot

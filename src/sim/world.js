@@ -6,13 +6,13 @@
 //   setCommand(w, pilotId, cmd);  // any time; edge actions are kept until the next step consumes them
 //   step(w);                      // advances STEP seconds; w.events holds what happened
 import * as THREE from 'three';
-import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, MASS, MAPS, DEFAULT_MAP, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, SPIN, HOLD, H, V3, mulberry, quatFromUpFwd } from './constants.js';
+import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, MASS, MAPS, DEFAULT_MAP, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd } from './constants.js';
 import { battleDef, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, sphereLayout, deepLayout, MINOR_STAR, WAIST_GAPS } from './battles.js';
 import { LOADOUTS, DEFAULT_ARMS, WEAPONS, issueLoadout, draw, stow, nextWeapon, carries } from './weapons.js';
 import { launch, leaveBlock } from './formation.js';
 import { W, bind, rand, emit, log } from './ctx.js';
 import { physicsStep, nearestSurface, isKick, push, letGo, pushOffBody, kickThrough, surfaceInReach, bodyInReach, nearestStar, grabBody, releaseBody, pushShare, overGate, crawlAxes, FACE_ON } from './physics.js';
-import { isActive, freezePart, thawLegs, castShot, eyeOf } from './combat.js';
+import { isActive, freezePart, thawLegs, castShot, eyeOf, lowerGuard } from './combat.js';
 import { faceBody, soldierThink, commanderStep, initOrders, giveOrder, updateMopUp, coverPointForStar, botCommand, handBack, ORDER_NAMES } from './ai.js';
 import { slash, throwBlade, bladesStep } from './blade.js';
 import { fireLine, releaseLine, ropeOn, linesStep } from './line.js';
@@ -38,6 +38,7 @@ export const emptyCommand = () => ({
   swap: false,          // edge: put the next weapon you carry in your hand
   stow: false,          // edge: put the weapon away, both hands free; again, take it back out
   line: 0,              // the ropes, while held: -1 left hand, 1 right hand, 2 both, 0 none
+  guard: false,         // held: the blade up in front of you. It stops shots, cuts and throws from where you look; in its first moment it sends a shot back and parries a cut
 });
 const EDGES = ['push', 'freezeLegs', 'takeover', 'order', 'slash', 'throw', 'swap', 'stow'];
 
@@ -57,7 +58,7 @@ export function sanitizeCommand(raw) {
   if (Array.isArray(raw.move)) { const x = Math.max(-1, Math.min(1, num(raw.move[0]))), y = Math.max(-1, Math.min(1, num(raw.move[1]))); c.move = [x, y]; }
   c.grab = !!raw.grab; c.fire = !!raw.fire; c.tuck = !!raw.tuck; c.autoCatch = raw.autoCatch !== false; c.trim = raw.trim !== false; c.charge = Math.max(0, Math.min(1, num(raw.charge)));
   if (raw.push && typeof raw.push === 'object') c.push = { dir: unitVec(raw.push.dir, c.aim), power: Math.max(0, Math.min(1, num(raw.push.power))), kick: !!raw.push.kick };
-  c.freezeLegs = !!raw.freezeLegs; c.takeover = !!raw.takeover; c.slash = !!raw.slash; c.throw = !!raw.throw; c.swap = !!raw.swap; c.stow = !!raw.stow; c.line = raw.line === 1 || raw.line === -1 || raw.line === 2 ? raw.line : 0;
+  c.freezeLegs = !!raw.freezeLegs; c.takeover = !!raw.takeover; c.slash = !!raw.slash; c.throw = !!raw.throw; c.swap = !!raw.swap; c.stow = !!raw.stow; c.guard = !!raw.guard; c.line = raw.line === 1 || raw.line === -1 || raw.line === 2 ? raw.line : 0;
   const o = raw.order;
   if (o && typeof o === 'object' && typeof o.kind === 'string' && Object.hasOwn(ORDER_NAMES, o.kind) && (o.which === 'all' || (Number.isInteger(o.which) && o.which >= 0 && o.which < 5)))
     c.order = { which: o.which, kind: o.kind, star: Number.isInteger(o.star) ? o.star : -1 };
@@ -72,7 +73,7 @@ export function makeSoldier(w, army, toon, idx) {
     blade: true, slashCd: 0, clawCd: 1, zombie: false, brute: false, armor: 0, dormant: false, carry: null,
     shieldT: -99, respawnAt: null, shatterAt: null, reviveT: 0,
     fr: { head: false, torso: false, arms: false, legs: false }, full: false, disabled: false, outT: null, hitT: -99,
-    stowed: false, handWas: null, spiked: false, lives: 0, line: null, line2: null, hookedBy: null, whip: null, lines: LINE.budget, trim: TRIM.budget, trimming: false, orb: false, hand: null, I: SPIN.normal, tq: new THREE.Quaternion(), absorb: null, swing: null, block: null, holdS: null, staggerT: -99, kickBuf: null, unlinkT: -99, gripT: -99, swingT: -99, tucked: false, grab: false, wantGrab: false, autoCatch: false, crawl: null, contact: null, contactT: 0, pushCd: 0, driftT: 0, fireCd: 0,
+    stowed: false, handWas: null, spiked: false, lives: 0, line: null, line2: null, hookedBy: null, whip: null, lines: LINE.budget, trim: TRIM.budget, trimming: false, orb: false, hand: null, I: SPIN.normal, tq: new THREE.Quaternion(), absorb: null, swing: null, block: null, holdS: null, staggerT: -99, guard: false, guardT: -99, guardDownT: -99, guardCd: -99, wasGuard: false, clashT: -1, kickBuf: null, unlinkT: -99, gripT: -99, swingT: -99, tucked: false, grab: false, wantGrab: false, autoCatch: false, crawl: null, contact: null, contactT: 0, pushCd: 0, driftT: 0, fireCd: 0,
     wasGrab: false, wasLine: 0, crawlHeld: null, // what the last command held: an edge is a change from it
     lastSeen: -99, kills: 0, shots: 0, pushes: 0,
     // a bot's brain writes cmd, the same command a pilot sends, and has its own dice, so a person in the next seat changes nobody's luck
@@ -95,7 +96,7 @@ export function placeAtGateWall(s, z, i, spreadScale = 1) {
   s.vel.set(0, 0, 0); s.grab = true;
 }
 export const newStats = () => ({ snags: 0, ropeCuts: 0, slams: 0, lines: 0, whips: 0, whipCuts: 0, trimmed: 0, kicks: 0, swings: 0, draws: 0, pickups: 0, shots: 0, hits: 0, parts: { head: 0, torso: 0, arms: 0, legs: 0 }, kills: 0, absorbed: 0, orders: 0, pushes: 0, selfFreeze: false, friendly: 0, takeovers: 0, maxPush: 0,
-  cuts: 0, throws: 0, bladeHits: 0, catches: 0, carried: 0, captures: 0, returns: 0, revives: 0, drifters: 0 });
+  cuts: 0, throws: 0, bladeHits: 0, catches: 0, blocks: 0, parries: 0, carried: 0, captures: 0, returns: 0, revives: 0, drifters: 0 });
 
 // the army a side's humans command (the first human-commanded army on that side)
 export const humanArmy = (w, side) => w.armies.find(a => a.side === side && a.commander === 'human') || null;
@@ -239,7 +240,7 @@ function applyPilot(p) {
 const deny = (p, why) => { if (p) emit('deny', { pilot: p.id, why }); };
 // a command, applied to a soldier: the one way into the world, whoever is behind it. p is the pilot if there is one, for its stats and its messages; nothing else here may care
 function applyCommand(s, c, dt, p) {
-  if (s.full) { s.kickBuf = null; s.charge = 0; s.trimming = false; s.crawl = null; s.wantGrab = false; c.push = null; s.wasLine = 0; c.freezeLegs = false; c.fire = false; c.slash = c.throw = false; return; }
+  if (s.full) { lowerGuard(s); s.wasGuard = false; s.kickBuf = null; s.charge = 0; s.trimming = false; s.crawl = null; s.wantGrab = false; c.push = null; s.wasLine = 0; c.freezeLegs = false; c.fire = false; c.slash = c.throw = false; return; }
   // orientation: the soldier's model faces the way the pilot's body does
   s.q.fromArray(c.q).multiply(Y_FLIP);
   s.up.set(0, 1, 0).applyQuaternion(s.q); s.fwd.set(0, 0, 1).applyQuaternion(s.q); s.aim.fromArray(c.aim);
@@ -288,6 +289,12 @@ function applyCommand(s, c, dt, p) {
   if (c.stow) { c.stow = false; if (!s.fr.arms) stow(s); }
   if (s.stowed && c.fire && !s.fr.arms) { c.fire = false; if (stow(s)) s.fireCd = Math.max(s.fireCd, 0.25); } // the trigger finger takes it back out, and that is all it does this time
   if (c.swap) { c.swap = false; const nx = nextWeapon(s); if (nx && draw(s, nx) && nx !== 'gun' && p) p.stats.draws++; }
+  // the guard follows the button. Held with the blade on your back, it draws it. Its window opens only on a fresh press after the blade has been down a while: a button held, or hammered, is a plain guard
+  if (c.guard && !s.zombie && s.blade && s.hand !== 'blade' && !s.stowed && !s.fr.arms && !s.carry && draw(s, 'blade') && p) p.stats.draws++;
+  const up = !!c.guard && !s.zombie && s.blade && s.hand === 'blade' && !s.fr.arms && !s.carry && W.time >= s.guardCd;
+  if (up && !s.guard) { s.guard = true; s.guardT = !s.wasGuard && W.time - s.guardDownT >= GUARD.drop ? W.time : -99; } else if (!up) lowerGuard(s);
+  s.wasGuard = !!c.guard;
+  if (s.guard) c.fire = c.slash = c.throw = false; // the blade is busy
   if (s.zombie || s.hand === 'blade') { if (c.fire) c.slash = true; }
   else if (c.fire && !s.fr.arms && s.hand) WEAPONS[s.hand].trigger(s, _v2.fromArray(c.aim));
   c.fire = false; // a held trigger is re-sent with every command; a click is one shot

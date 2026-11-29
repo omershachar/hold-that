@@ -305,7 +305,7 @@ const vmBlade = new THREE.Group(); vmLeft.add(vmBlade); const vmLeftF = vmFinger
 const vmFlag = new THREE.Group(); vmLeft.add(vmFlag);
 { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.9, 6), hiltMat); p.position.y = 0.35; vmFlag.add(p);
   const c = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.32), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); c.position.set(0.25, 0.65, 0); vmFlag.add(c); vmFlag.userData.cloth = c; }
-// first-person arms, driven from the pilot's state: o = { blade, carry, flagColor, zombie, frozen, grab, crawl, hold, slashT, throwT, out }
+// first-person arms, driven from the pilot's state: o = { blade, carry, flagColor, zombie, frozen, grab, crawl, hold, guard, slashT, throwT, out }
 const VM_REST = { p: V3(-0.3, -0.31, -0.62), r: V3(0.12, 0.15, 0.35) };
 export function updateViewModel(o, dt) {
   const now = performance.now(), t = now / 1000, k = 1 - Math.exp(-dt * 14);
@@ -316,6 +316,7 @@ export function updateViewModel(o, dt) {
   else if (o.crawl) { p.set(-0.27, -0.4 + Math.max(0, Math.sin(t * 7)) * 0.06, -0.66 - Math.sin(t * 7) * 0.1); r.set(-0.3, 0, 0.3); }
   else if (o.grab) { p.set(-0.27, -0.4, -0.72); r.set(-0.35, 0.1, 0.3); }
   else if (o.carry) { p.set(-0.32, -0.28, -0.6); r.set(0.1, 0, 0.1); }
+  else if (o.guard) { p.set(-0.1, -0.34, -0.6); r.set(0.6, 0.3, 0.6); } // the blade stood up across the view
   if (!o.frozen) {
     if (us < 1) { const u = 1 - (1 - us) * (1 - us); p.set(-0.45 + u * 0.85, -0.06 - u * 0.36, -0.66 - Math.sin(u * Math.PI) * 0.15); r.set(0.15 - u * 0.4, 0.5 - u * 1.2, 1.1 - u * 2.2); snap = true; }
     else if (ut < 1) { if (ut < 0.4) { p.set(-0.36, -0.16, -0.42); r.set(0.6, 0.2, 0.4); } else { const u = (ut - 0.4) / 0.6; p.set(-0.32 + u * 0.12, -0.16 - u * 0.1, -0.42 - u * 0.45); r.set(0.6 - u * 0.9, 0.2, 0.4); } snap = true; }
@@ -361,6 +362,7 @@ const SHOULDER = [V3(-ARM.shoulder, ARM.shoulderY, 0.02), V3(ARM.shoulder, ARM.s
 const POLE = [V3(-0.6, -0.55, -0.45), V3(0.6, -0.55, -0.45)];
 const REST_OPEN = V3(-0.36, 0.2, 0.32), REST_GUN = V3(0.17, 0.36, 0.52), REST_SUPPORT = V3(0.04, 0.33, 0.56), REST_BLADE = V3(-0.3, 0.22, 0.42), REST_FLAG = V3(-0.36, 0.64, 0.2);
 const bez = (out, a, b, c, t) => out.set(0, 0, 0).addScaledVector(a, (1 - t) * (1 - t)).addScaledVector(b, 2 * t * (1 - t)).addScaledVector(c, t * t);
+const GUARD_HAND = V3(-0.06, 0.2, 0.6), GUARD_UP = V3(0.3, 0.95, 0.05).normalize();
 const SL0 = V3(-0.5, 0.78, 0.18), SL1 = V3(-0.02, 0.62, 0.82), SL2 = V3(0.38, -0.02, 0.6);   // a cut: high left to low right
 const TH0 = V3(-0.42, 0.66, -0.25), TH1 = V3(-0.12, 0.55, 0.85);                               // a throw: wind back, release
 const _qi = new THREE.Quaternion(), _ln = V3(), _t1 = V3(), _t2 = V3(), _p0 = V3(), _cd = V3(), _tl = V3(), _tr = V3();
@@ -396,6 +398,7 @@ function poseHands(s, now, dt, legs) {
       _tr.copy(_p0).addScaledVector(_t1, 0.27).addScaledVector(_cd, -a).addScaledVector(_ln, Math.max(0, -Math.cos(r.phase)) * 0.12);
     } else { _tl.copy(_p0).addScaledVector(_t1, -0.26).addScaledVector(_t2, 0.12); if (s.stowed) _tr.copy(_p0).addScaledVector(_t1, 0.26).addScaledVector(_t2, 0.12); } // one hand holds on, the other keeps the gun; with none to keep, both hold on
   }
+  if (s.guard && !s.zombie) { _tl.copy(GUARD_HAND); gL = 1; } r.gk = (r.gk || 0) + ((s.guard ? 1 : 0) - (r.gk || 0)) * k; // the hilt low in front of the chest, the blade standing up from it
   // a cut and a throw run on the client's clock from the moment their event arrived
   const us = s.fxSlash ? (now - s.fxSlash) / 260 : 9, ut = s.fxThrow ? (now - s.fxThrow) / 340 : 9;
   if (us < 1) { const u = 1 - (1 - us) * (1 - us); if (s.zombie) { bez(_tr, _v.set(0.5, 0.78, 0.18), _v2.set(0.02, 0.62, 0.82), _v3.set(-0.38, -0.02, 0.6), u); } else bez(_tl, SL0, SL1, SL2, u); snap = true; }
@@ -483,6 +486,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
         (s.handL || (s.handL = V3())).copy(_v2).multiplyScalar(sc).applyQuaternion(q).add(pos); // where a carried flag goes
         // the ice blade, gripped in the left glove and pointing on along the forearm
         if (s.blade && !s.zombie && !s.carry && s.hand === 'blade') {
+          if (rig.gk > 0.01) _sh.lerp(GUARD_UP, rig.gk).normalize(); // in guard it stands up across the body
           _v3.copy(_v2).addScaledVector(_sh, 0.08); _tip.copy(_v3).addScaledVector(_sh, 0.82);
           partMeshes.hilt.setMatrixAt(i, boneMatrix(pos, q, _v2, _v3, 0.05, 0.05, sc));
           partMeshes.edge.setMatrixAt(i, boneMatrix(pos, q, _v3, _tip, 0.03, 0.1, sc)); partMeshes.sheath.setMatrixAt(i, HIDE); if (s.whip && we < 32) whipEdge.setMatrixAt(we++, boneMatrix(pos, q, _v3, _tip, 0.09, 0.2, sc));

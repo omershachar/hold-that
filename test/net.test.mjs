@@ -135,6 +135,11 @@ test('a stowed weapon crosses as a flag: two free hands on the mirror, and back'
   send(w, 0, { fire: true }); step(w); assert.equal(a.stowed, false); wire(w, m); assert.equal(ma.stowed, false); assert.equal(ma.hand, a.hand); assert.ok(ma.hand);
 });
 
+test('a guard crosses as a flag: the mirror has the blade up, and down again', () => {
+  const { w, a, m } = lineRoom(), ma = m.soldiers[a.id]; send(w, 0, { guard: true }); step(w); step(w); assert.equal(a.guard, true); wire(w, m); assert.equal(ma.guard, true); assert.equal(ma.hand, 'blade');
+  send(w, 0, {}); step(w); wire(w, m); assert.equal(ma.guard, false);
+});
+
 test('a press is drawn at once and stands against snapshots from before it; the answer takes over; with no answer it goes', () => {
   const { w, a, m } = lineRoom(); const ma = m.soldiers[a.id]; wire(w, m, 0);
   pressLine(ma, 1, { at: V3(60, 0, 0), body: null }, 1); assert.ok(ma.line);

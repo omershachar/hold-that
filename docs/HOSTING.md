@@ -85,7 +85,7 @@ Every command above runs without a prompt and can be run again safely. `mise run
 {
   "running": true,
   "version": "0.11.4",
-  "protocol": 9,
+  "protocol": 10,
   "multiplayer": true,
   "rooms": 1,
   "clients": 2,

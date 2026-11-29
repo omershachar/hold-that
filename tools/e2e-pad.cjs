@@ -246,8 +246,10 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   check('pad: L3 swaps back to the gun', swapped.hand === 'gun' && swapped.on, swapped);
   await tap(BTN.L3); const swapped2 = await blade();
   check('pad: L3 swaps to the blade', swapped2.hand === 'blade', swapped2);
-  await down(BTN.LT); await wait(450); await frames(page, 6); await up(BTN.LT); const flew = await blade();
-  check('pad: a hold of LT throws the blade', !flew.on && flew.flying === 1, flew);
+  await down(BTN.LT); await frames(page, 4); const up1 = await B(() => { __battleroom.step(2); return __battleroom.player.guard; }); await up(BTN.LT); const stayed = await blade(), down1 = await B(() => __battleroom.player.guard);
+  check('pad: with the blade out LT is the guard while it is held, and throws nothing', up1 && !down1 && stayed.on && stayed.flying === 0, { up1, down1, stayed });
+  await down(BTN.LT); await frames(page, 2); await tap(BTN.Y); await up(BTN.LT); const flew = await blade();
+  check('pad: Y with LT held throws the blade', !flew.on && flew.flying === 1, flew);
   // a hold that spans a pause must not come out as a throw when the game resumes
   await enter(0); await down(BTN.LT); await down(BTN.START); await up(BTN.START); await up(BTN.LT); await wait(400); await tap(BTN.START); const kept = await blade();
   check('pad: LT let go during a pause throws nothing on resume', kept.on && kept.flying === 0 && (await mode()) === 'play', kept);

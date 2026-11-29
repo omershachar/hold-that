@@ -103,7 +103,7 @@ async function touchChecks({ browser, url, check, watch }) {
 
   /* ---------- going out with a finger down ---------- */
   // a battle with respawns: frozen with Blade held, back in a new suit, then the old finger lifts
-  await enter(); { const [x, y] = await mid('#tBlade'), t = Date.now() / 1000; at = t; await press(1, x, y); at = 0; const held = await B(() => __battleroom.P.bladeHold != null); await freezeMe(); await B(() => { const w = __battleroom.world; __battleroom.player.respawnAt = w.time + 1; });
+  await enter(); await B(() => { __battleroom.swapWeapon(); __battleroom.step(2); }); { const [x, y] = await mid('#tBlade'), t = Date.now() / 1000; at = t; await press(1, x, y); at = 0; const held = await B(() => __battleroom.P.bladeHold != null); await freezeMe(); await B(() => { const w = __battleroom.world; __battleroom.player.respawnAt = w.time + 1; });
     const back = await B(() => { const b = __battleroom; for (let i = 0; i < 1800; i++) { b.step(1); if (b.player && !b.player.full && !b.player.disabled) return i; } return -1; });
     at = t + 8; await lift(1); at = 0; await B(() => __battleroom.step(2));
     const r = await B(() => ({ blade: __battleroom.player.blade, loose: __battleroom.world.blades.length, hold: __battleroom.P.bladeHold }));
@@ -328,17 +328,19 @@ async function touchChecks({ browser, url, check, watch }) {
   await B(() => __battleroom.step(60)); await tap('#tBlade'); await B(() => __battleroom.step(2)); const h3 = await hand(), b3 = await buttons();
   check('touch: and Blade draws again, the round trip closed', h3.hand === 'blade' && b3.blade === 'Gun' && b3.fire === 'Cut', { h3, b3 });
   await B(() => __battleroom.step(60));
-  { const [x, y] = await mid('#tBlade'), t = Date.now() / 1000; at = t; await press(1, x, y); at = 0; await wait(450); await frames(page, 2); const armed = await label('#tBlade'); at = t + 0.45; await lift(1); at = 0; await B(() => __battleroom.step(2)); const h4 = await hand(), b4 = await buttons();
-    check('touch: holding Gun still throws: Throw while armed, then the gun in hand, the blade gone', armed === 'Throw' && !h4.blade && h4.hand === 'gun' && await B(() => __battleroom.world.blades.length) === 1 && b4.blade === 'Gone' && b4.fire === 'Fire', { armed, h4, b4 }); }
+  { const [x, y] = await mid('#tBlade'), t = Date.now() / 1000; at = t; await press(1, x, y); at = 0; await wait(450); await B(() => __battleroom.step(2)); await frames(page, 2); const armed = await label('#tBlade'); at = t + 0.45; await lift(1); at = 0; await B(() => __battleroom.step(2)); const h4 = await hand(), b4 = await buttons();
+    check('touch: holding Gun is the guard: Guard while it is up, and the blade still in hand after', armed === 'Guard' && h4.blade && h4.hand === 'blade' && await B(() => __battleroom.world.blades.length) === 0 && b4.blade === 'Gun', { armed, h4, b4 }); }
+  { const [x, y] = await mid('#tBlade'); await press(1, x, y); await frames(page, 2); { const [dx, dy] = await mid('#tDown'); await press(2, dx, dy); await lift(2); } await lift(1); await B(() => __battleroom.step(2)); const h5 = await hand(), b5 = await buttons();
+    check('touch: Set down with the guard held throws: the gun in hand, the blade gone', !h5.blade && h5.hand === 'gun' && await B(() => __battleroom.world.blades.length) === 1 && b5.blade === 'Gone' && b5.fire === 'Fire', { h5, b5 }); }
 
   // the other loadouts: reached by the battle's own arms, set before any weapon is issued
   const withArms = async arms => { await enter(); await B(a => { const b = __battleroom, w = b.world, s = b.player; w.arms = a; s.blade = a !== 'guns'; s.hand = a === 'guns' ? 'gun' : 'blade'; b.step(1); }, arms); };
   await withArms('blades'); const bl = await buttons();
   check('touch: blades only: Blade and Cut, with no gun to offer', bl.blade === 'Blade' && bl.fire === 'Cut' && !bl.off, bl);
   await tap('#tBlade'); await B(() => __battleroom.step(2));
-  check('touch: blades only: a tap on Blade cuts and the blade stays in hand', await cutting() && (await hand()).hand === 'blade', await hand());
+  check('touch: blades only: a tap on Blade is a guard, not a cut, and the blade stays in hand', !await cutting() && (await hand()).hand === 'blade', await hand());
   await B(() => __battleroom.step(60));
-  { const [x, y] = await mid('#tBlade'), t = Date.now() / 1000; at = t; await press(1, x, y); at = t + 0.45; await lift(1); at = 0; await B(() => __battleroom.step(2)); const after = await buttons();
+  { const [x, y] = await mid('#tBlade'); await press(1, x, y); await frames(page, 2); { const [dx, dy] = await mid('#tDown'); await press(2, dx, dy); await lift(2); } await lift(1); await B(() => __battleroom.step(2)); const after = await buttons();
     check('touch: blades only: after the throw Fire has nothing behind it and shows it', after.blade === 'Gone' && after.off && (await hand()).hand === null, { after, hand: await hand() }); }
   await withArms('guns'); const gn = await buttons();
   s0 = await shots(); await tap('#tFire'); await B(() => __battleroom.step(2));

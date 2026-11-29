@@ -232,3 +232,69 @@ test('rooms: a duel seats one per side and turns a third away; Dead Orbit lets y
   assert.ok(mirror.pilots[sc.pilot].soldier.zombie, 'seated in the Drift');
   for (const x of [a, b, c]) x.close();
 });
+
+// the blade duel: a (the pilot) and b (a bot whose command the test writes) face each other, blades out
+function duel(w, gap = 2.6) { const [a, b] = pair(w, gap); a.hand = b.hand = 'blade'; b.ai.cmd.q = [0, 0, 0, 1]; b.ai.cmd.aim = [0, 0, 1]; return [a, b]; }
+const face = { aim: [0, 0, -1], q: [0, 1, 0, 0] };
+const types = w => drainEvents(w).map(e => e.type);
+
+test('a guard stops a cut: nobody freezes, both are shoved apart, and the blade is knocked down for a while', () => {
+  const w = createWorld({ battle: 'duel', seats: [0] }); const [a, b] = duel(w);
+  b.ai.cmd.guard = true; run(w, 0.5); const p0 = momentum(a, b); drainEvents(w); // long past its first moment
+  cmd(w, 0, { ...face, slash: true }); step(w);
+  const g = drainEvents(w).find(e => e.type === 'guard');
+  assert.ok(g && g.id === b.id && g.kind === 'cut' && !g.keen); assert.ok(!b.fr.arms && !b.fr.torso && !b.fr.legs && !b.fr.head, 'nothing froze');
+  assert.ok(b.vel.z < -1 && a.vel.z > 1, 'shoved apart'); assert.ok(momentum(a, b).distanceTo(p0) < 1e-6, 'momentum conserved');
+  step(w); assert.equal(b.guard, false, 'the guard is down though the button is held'); run(w, 0.7); assert.equal(b.guard, true, 'and comes back');
+});
+
+test('a guard just raised parries: the cutter is staggered and cannot cut, and the guard stays up', () => {
+  const w = createWorld({ battle: 'duel', seats: [0] }); const [a, b] = duel(w);
+  b.ai.cmd.guard = true; step(w); cmd(w, 0, { ...face, slash: true }); step(w);
+  assert.ok(drainEvents(w).find(e => e.type === 'guard').keen); assert.ok(a.staggerT > w.time + 0.5 && a.slashCd > 0.7); step(w); assert.equal(b.guard, true);
+});
+
+test('a guard stops nothing from behind, and holding or hammering the button opens no window', () => {
+  let w = createWorld({ battle: 'duel', seats: [0] }), [a, b] = duel(w);
+  b.ai.cmd.aim = [0, 0, -1]; b.ai.cmd.guard = true; step(w); cmd(w, 0, { ...face, slash: true }); step(w);
+  assert.ok(types(w).includes('cut'), 'a guard facing away is cut');
+  w = createWorld({ battle: 'duel', seats: [0] }); [a, b] = duel(w);
+  for (let i = 0; i < 12; i++) { b.ai.cmd.guard = i % 2 === 0; run(w, 0.1); } b.ai.cmd.guard = true; step(w); // up, down, up... and up again
+  cmd(w, 0, { ...face, slash: true }); step(w); assert.equal(drainEvents(w).find(e => e.type === 'guard').keen, false);
+});
+
+test('a shot into a guard is stopped; into a guard just raised it goes back along the look and freezes the shooter', () => {
+  const w = createWorld({ battle: 'duel', seats: [0] }); const [a, b] = duel(w, 12); a.hand = 'gun';
+  b.ai.cmd.guard = true; step(w); cmd(w, 0, { ...face, fire: true }); step(w);
+  let ev = drainEvents(w); const shots = ev.filter(e => e.type === 'shot');
+  assert.ok(ev.find(e => e.type === 'guard' && e.kind === 'shot' && e.keen)); assert.equal(shots.length, 2); assert.ok(shots[0].guarded && shots[1].back && shots[1].id === b.id && shots[1].hit === a.id);
+  assert.ok(Object.values(a.fr).some(Boolean) || a.full, 'the shooter froze where it came back'); assert.ok(!Object.values(b.fr).some(Boolean));
+});
+
+test('a guard long up only stops a shot, is knocked down by it, and the next shot gets through', () => {
+  const w = createWorld({ battle: 'duel', seats: [0] }); const [a, b] = duel(w, 12); a.hand = 'gun';
+  b.ai.cmd.guard = true; run(w, 0.5); drainEvents(w); cmd(w, 0, { ...face, fire: true }); step(w);
+  assert.equal(drainEvents(w).filter(e => e.type === 'shot').length, 1, 'nothing comes back'); assert.ok(!Object.values(a.fr).some(Boolean) && !Object.values(b.fr).some(Boolean)); step(w); assert.equal(b.guard, false);
+  run(w, 0.25); cmd(w, 0, { ...face, fire: true }); step(w); assert.ok(Object.values(b.fr).some(Boolean) || b.full, 'and the next shot gets through');
+});
+
+test('guarding, you cannot cut, shoot or throw; and a guard needs the blade in a working hand', () => {
+  const w = createWorld({ battle: 'duel', seats: [0] }); const [a, b] = duel(w);
+  cmd(w, 0, { ...face, guard: true, slash: true, throw: true }); step(w); assert.equal(a.guard, true); assert.ok(!types(w).some(t => t === 'slash' || t === 'throw')); assert.ok(a.blade);
+  a.fr.arms = true; cmd(w, 0, { ...face, guard: true }); step(w); assert.equal(a.guard, false, 'not on frozen arms');
+  a.fr.arms = false; a.hand = 'gun'; cmd(w, 0, { ...face, guard: true }); step(w); assert.equal(a.hand, 'blade', 'the guard draws the blade'); assert.equal(a.guard, true);
+});
+
+test('two cuts on the same tick clash: nobody freezes, both drift apart, whoever is stepped first', () => {
+  const w = createWorld({ battle: 'duel', seats: [0] }); const [a, b] = duel(w); const p0 = momentum(a, b);
+  b.ai.cmd.slash = true; cmd(w, 0, { ...face, slash: true }); step(w); const ev = drainEvents(w);
+  assert.equal(ev.filter(e => e.type === 'clash').length, 1); assert.equal(ev.filter(e => e.type === 'slash').length, 2); assert.ok(!ev.some(e => e.type === 'cut'));
+  assert.ok(!Object.values(a.fr).some(Boolean) && !Object.values(b.fr).some(Boolean)); assert.ok(b.vel.z < -1 && a.vel.z > 1); assert.ok(momentum(a, b).distanceTo(p0) < 1e-6);
+  assert.ok(a.slashCd > 0 && b.slashCd > 0, 'both cuts are spent');
+});
+
+test('a thrown blade is knocked aside by a guard and pushes the one who stopped it', () => {
+  const w = createWorld({ battle: 'duel', seats: [0] }); const [a, b] = duel(w, 10);
+  b.ai.cmd.guard = true; cmd(w, 0, { ...face, throw: true }); let g = null; run(w, 1, () => { for (const e of drainEvents(w)) if (e.type === 'guard') g = e; });
+  assert.ok(g && g.kind === 'blade'); assert.ok(!Object.values(b.fr).some(Boolean)); assert.equal(w.blades[0].state, 'loose'); assert.ok(b.vel.z < -0.3, `pushed back: ${b.vel.z}`);
+});

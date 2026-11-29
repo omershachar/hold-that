@@ -25,6 +25,17 @@ test('swap_weapon changes what fire does, both ways', async () => {
   await client.close();
 });
 
+test('guard holds the blade up, drawing it, and a cut lowers it for itself', async () => {
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const server = buildServer(); await server.connect(a);
+  const client = new Client({ name: 'test', version: '1' }); await client.connect(b);
+  const call = async (name, args = {}) => JSON.parse((await client.callTool({ name, arguments: args })).content[0].text);
+  await call('battle_start', { battle: '1', seed: 7, map: 'steel' });
+  await call('guard'); const up = await call('guard'); assert.equal(up.did, 'guard up'); assert.equal(up.now.you.in_hand, 'blade'); assert.match(up.now.you.guard, /^up/);
+  assert.match((await call('slash')).heard.join('|'), /Your cut met nothing/); const off = await call('guard', { on: false }); assert.equal(off.did, 'guard lowered'); assert.equal(off.now.you.guard, null);
+  await client.close();
+});
+
 test('one swap is one swap, however long the reaction time', async () => {
   for (const reaction of [0.25, 0.3, 0.5]) { // an odd or an even number of steps: a swap repeated for each of them can land on the gun or the blade
     const s = new LocalSession({ battle: 1, seed: 7, map: 'steel', reaction }), body = s.world.pilots[0].soldier;

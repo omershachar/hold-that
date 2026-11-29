@@ -42,6 +42,7 @@ The one way anything touches the world. A person's keys, an agent's tool call an
 | `throw` | boolean | **Edge.** Throw the blade, or the flag you carry |
 | `swap` | boolean | **Edge.** Put the next weapon in your hand |
 | `stow` | boolean | **Edge.** Put the weapon away, or take it back out |
+| `guard` | boolean | Held: the blade up in front of you, drawn if it is on your back. It stops shots, cuts and throws from inside a cone round your look, and while it is up you cannot cut, shoot or throw. On a fresh press, after it has been down 0.6 s, its first 0.2 s send a shot back along your look and stagger a cutter. A plain block knocks it down for 0.6 s. The whip goes through it. Numbers: `GUARD` in `constants.js` |
 
 An **edge** field happens once. `setCommand` keeps an edge that no tick has consumed yet, so several commands arriving between two ticks cannot lose a push or a shot. The other fields are held state: they mean what they say for as long as they are sent.
 
@@ -56,7 +57,7 @@ The one way the world reports back. Every event is `{ type, t, ...fields }`, whe
 | | `slip`, `swing`, `slam` | `id, speed` |
 | | `hold`, `release`, `breakaway` | `id, body` (`hold` also `live`) |
 | | `link`, `unlink` | `id`, and `lead` or `all` |
-| Gun | `shot` | `id, army, from, to, hit, part, absorbed, full` |
+| Gun | `shot` | `id, army, from, to, hit, part, absorbed, full`. `guarded`: a blade stopped it (`part` is null); `back`: it is a shot a guard sent back, and `id` is the guard |
 | | `absorb`, `crack`, `freeze` | `id, part, at` (`crack` and `freeze` also `by`; `freeze` also `full`) |
 | | `out` | `id, by, full` |
 | | `thaw` | `id, part` |
@@ -65,6 +66,8 @@ The one way the world reports back. Every event is `{ type, t, ...fields }`, whe
 | | `throw` | `id, b` (the blade's id) |
 | | `bladehit` | `b, id, by, part, froze, stuck, at`. `stuck`: it stayed in the suit |
 | | `catch` | `id, b, by, keep, at`. Free hands stopped a throw; `keep`: the catcher had no blade and has this one now |
+| | `guard` | `id, by, kind, keen, at`. A blade held up stopped something: `kind` is `shot`, `cut` or `blade` (a throw); `keen`: in the guard's first moment, so the shot went back or the cutter is staggered |
+| | `clash` | `a, b, at`. Two cuts met on the same tick: nobody froze, both were shoved apart |
 | | `stick` | `b, at, dir` |
 | | `pickup` | `id, at`, and `b` (a loose blade) or `from` (a frozen body's own), or both with `stuck` (one that was in the body) |
 | | `draw`, `stow` | `id` (`draw` also `weapon`) |
@@ -179,7 +182,7 @@ A snapshot is `{ tick, time, s, pilots, gates, orders, mop, blades, arena, resul
 | Seeing | `observe`, `tactical_map`, `wait` |
 | Looking | `look`, `look_at`, `set_down` |
 | Moving | `push`, `crawl`, `hold`, `auto_catch`, `tuck`, `line`, `stow` |
-| Fighting | `fire`, `slash`, `throw_blade`, `swap_weapon`, `freeze_legs` |
+| Fighting | `fire`, `slash`, `guard`, `throw_blade`, `swap_weapon`, `freeze_legs` |
 | Commanding | `order`, `takeover` |
 
 ## Changing any of this

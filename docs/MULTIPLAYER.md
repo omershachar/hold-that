@@ -37,6 +37,10 @@ Server-authoritative rooms over one WebSocket (`/ws`), JSON messages. The protoc
 
 A thrown blade that bites stays in the body, as state `in` in `snap.blades`. Its row then carries the place and the direction in that body's own frame, and two more numbers: the soldier's id and the part (0 head, 1 torso, 2 arms, 3 legs). The mirror seats it on its own copy of the body every frame (`seatBlade`), so it rides a dead-reckoned or tumbling body with no lag of its own. Legs with a blade in them do not thaw; that is the server's rule, and the page reads it off the blade list for the HUD. `catch` is the event for free hands stopping a throw.
 
+## The guard (protocol 10)
+
+A blade held up is one bit in the soldier's flags word (bit 25), so every mirror can pose it. Nothing else about it crosses: whether a block was a parry, and whose shot came back, arrive as events. `guard` is a blade stopping a shot, a cut or a throw (`keen`: it was in the guard's first moment); `clash` is two cuts meeting; a `shot` stopped by a blade carries `guarded`, and the one sent back carries `back`. The page predicts nothing here: your own guard goes up when the server says so.
+
 ## Hands and swings
 
 Bit 24 of a soldier's flags is a weapon on its clip: the mirror sets `stowed` and an empty hand. A swing's pivot does not cross the wire: on a mirror `swing` stays a plain `true`, and the hand is drawn to the nearest surface. The exit line comes from the velocity, which does cross.

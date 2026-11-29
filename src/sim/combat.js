@@ -1,6 +1,6 @@
 // Flash guns: hit zones, per-part freezing, shots for pilots and the AI.
 import * as THREE from 'three';
-import { R, V3, EYE, TUNE, GATE_Z } from './constants.js';
+import { R, V3, EYE, TUNE, GATE_Z, GUARD } from './constants.js';
 import { W, emit, gauss } from './ctx.js';
 import { rayEnv, raySphere } from './physics.js';
 import { arenaOut } from './modes.js';
@@ -19,6 +19,16 @@ export function zoneOf(s, hitPoint) {
   return 'torso';
 }
 
+// The guard. `d` is the way the thing arriving travels: a guard stops what comes from inside the cone round its owner's look, nothing else
+export const guards = (o, d) => o.guard && !o.full && o.aim.dot(d) < -GUARD.cone;
+export function lowerGuard(s) { if (s.guard) { s.guard = false; s.guardDownT = W.time; } }
+// a guard stopped something (kind: 'shot', 'cut' or 'blade'). In its first moment that is a parry and the blade stays up; after that the blade is knocked down for a while. Returns whether it was a parry
+export function guardStops(o, by, kind, at) {
+  const keen = W.time - o.guardT <= GUARD.window, ps = pilotStats(o); if (ps) { ps.blocks++; if (keen) ps.parries++; }
+  if (!keen) { lowerGuard(o); o.guardCd = W.time + GUARD.drop; }
+  emit('guard', { id: o.id, by: by ? by.id : -1, kind, keen, at: at.toArray() }); return keen;
+}
+
 // nearest soldier along a ray before the environment (you shoot past a shield you are carrying; a live enemy in your grip can be hit)
 export function castShot(shooter, origin, d) {
   let t = rayEnv(origin, d), hit = null;
@@ -31,7 +41,7 @@ export const eyeOf = (s, out) => out.copy(s.pos).addScaledVector(s.up, EYE);
 export function pilotStats(s) { return s && s.pilot != null ? W.pilots[s.pilot].stats : null; }
 
 // resolve a shot along dir (unit). `cast` may be passed in when the caller already traced it
-export function fireRay(shooter, origin, dir, cast) {
+export function fireRay(shooter, origin, dir, cast, sentBack = false) {
   const d = _d.copy(dir).normalize();
   const c = cast || castShot(shooter, origin, d);
   const end = origin.clone().addScaledVector(d, Math.min(c.t, 400));
@@ -40,12 +50,19 @@ export function fireRay(shooter, origin, dir, cast) {
   const result = { hit: null, part: null, absorbed: false, full: false, end };
   // a flash beam gives the shooter away: whoever it hits, or passes close to, knows where it came from
   alert(shooter, c.hit, origin, d, c.t);
+  // a blade held up in the way stops it. In the guard's first moment it goes back out along the guard's own look, once: a shot already sent back is not sent back again
+  if (c.hit && !sentBack && guards(c.hit, d)) {
+    const g = c.hit; result.hit = g; result.absorbed = result.guarded = true; if (ps) ps.absorbed++;
+    emit('shot', { id: shooter.id, army: shooter.army.id, from: origin.toArray(), to: end.toArray(), hit: g.id, part: null, absorbed: true, full: false, guarded: true });
+    if (guardStops(g, shooter, 'shot', end)) result.back = fireRay(g, end, _aim.copy(g.aim), null, true);
+    return result;
+  }
   if (c.hit) {
     const part = zoneOf(c.hit, end); result.hit = c.hit; result.part = part;
     result.absorbed = !freezePart(c.hit, part, shooter); result.full = c.hit.full;
     if (ps) { ps.hits++; if (c.hit.army === shooter.army) ps.friendly++; if (!result.absorbed) ps.parts[part]++; else ps.absorbed++; }
   }
-  emit('shot', { id: shooter.id, army: shooter.army.id, from: origin.toArray(), to: end.toArray(), hit: c.hit ? c.hit.id : -1, part: result.part, absorbed: result.absorbed, full: result.full });
+  emit('shot', { id: shooter.id, army: shooter.army.id, from: origin.toArray(), to: end.toArray(), hit: c.hit ? c.hit.id : -1, part: result.part, absorbed: result.absorbed, full: result.full, ...(sentBack && { back: true }) });
   return result;
 }
 

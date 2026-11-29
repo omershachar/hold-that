@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { createWorld, bind, newStats, ropeOn, seatBlade, V3, ABSORB, LINE, WHIP, FLAG, STEP } from '../sim/index.js';
 
-export const PROTOCOL = 9;              // 9: a blade in a suit; 8: two ropes a soldier, a blade on a rope; 7: a battle can have no lines; 6: lines, the whip, lines left, a stowed weapon; 5: how far a soldier's legs are coiled; 4: a battle's arms and per-side teams, hands, folds, swings and blocks, loose blades; 3: rooms have a map, pilots report their trim; 2: arena modes, blades, flags, spin
+export const PROTOCOL = 10;             // 10: a blade held up in guard; 9: a blade in a suit; 8: two ropes a soldier, a blade on a rope; 7: a battle can have no lines; 6: lines, the whip, lines left, a stowed weapon; 5: how far a soldier's legs are coiled; 4: a battle's arms and per-side teams, hands, folds, swings and blocks, loose blades; 3: rooms have a map, pilots report their trim; 2: arena modes, blades, flags, spin
 export const SNAP_EVERY = 3;            // ticks between snapshots: 20 Hz at the 60 Hz sim
 export const MAX_MESSAGE = 16 * 1024;   // client → server; snapshots are bigger and flow the other way
 export const ROOM_SIDE_LIMIT = 8;       // humans per side
@@ -31,7 +31,7 @@ const r4 = v => Math.round(v * 10000) / 10000;
 function flagsOf(s) {
   let f = 0; PARTS.forEach((k, i) => { if (s.fr[k]) f |= 1 << i; });
   if (s.full) f |= 16; if (s.disabled) f |= 32; if (s.tucked) f |= 64; if (s.grab) f |= 128; if (s.crawl) f |= 256; if (s.contact) f |= 512;
-  if (s.dormant) f |= 1024; if (s.blade) f |= 2048; if (s.brute) f |= 4096; if (s.armor > 0) f |= 8192; if (s.carry) f |= 16384; if (s.hand === 'blade') f |= 32768; if (s.absorb) f |= 65536; if (s.swing) f |= 131072; if (s.block) f |= 262144; if (s.orb) f |= 524288; if (s.block && s.block.lead === s) f |= 1048576; f |= Math.ceil(s.charge * 3) << 21; /* two bits: how far the legs are coiled */ if (s.whip) f |= 1 << 23; if (s.stowed) f |= 1 << 24;
+  if (s.dormant) f |= 1024; if (s.blade) f |= 2048; if (s.brute) f |= 4096; if (s.armor > 0) f |= 8192; if (s.carry) f |= 16384; if (s.hand === 'blade') f |= 32768; if (s.absorb) f |= 65536; if (s.swing) f |= 131072; if (s.block) f |= 262144; if (s.orb) f |= 524288; if (s.block && s.block.lead === s) f |= 1048576; f |= Math.ceil(s.charge * 3) << 21; /* two bits: how far the legs are coiled */ if (s.whip) f |= 1 << 23; if (s.stowed) f |= 1 << 24; if (s.guard) f |= 1 << 25;
   return f;
 }
 
@@ -93,7 +93,7 @@ export function applySnapshot(w, snap, nowSec) {
     PARTS.forEach((k, j) => { m.fr[k] = !!(f & (1 << j)); });
     m.full = !!(f & 16); m.disabled = !!(f & 32); m.tucked = !!(f & 64); m.grab = !!(f & 128); m.crawl = (f & 256) ? (m.crawl || V3()) : null;
     if (!(f & 512)) m.contact = null; else if (!m.contact) m.contact = { n: V3(0, 0, 1), kind: 'wall', star: null };
-    m.dormant = !!(f & 1024); m.blade = !!(f & 2048); m.brute = !!(f & 4096); m.armor = (f & 8192) ? 1 : 0; m.carry = (f & 16384) ? (m.carry || true) : null; m.hand = m.zombie ? null : (f & 32768) ? 'blade' : m.blade && (w.arms === 'blades') ? null : w.arms === 'blades' ? null : 'gun'; m.absorb = (f & 65536) ? (m.absorb || true) : null; m.swing = (f & 131072) ? (m.swing || true) : null; m.block = (f & 262144) ? (m.block || true) : null; m.blockLead = !!(f & 1048576); m.charge = ((f >> 21) & 3) / 3; m.whip = (f & (1 << 23)) ? (m.whip || { until: snap.time + WHIP.window }) : null; m.stowed = !!(f & (1 << 24)); if (m.stowed) m.hand = null;
+    m.dormant = !!(f & 1024); m.blade = !!(f & 2048); m.brute = !!(f & 4096); m.armor = (f & 8192) ? 1 : 0; m.carry = (f & 16384) ? (m.carry || true) : null; m.hand = m.zombie ? null : (f & 32768) ? 'blade' : m.blade && (w.arms === 'blades') ? null : w.arms === 'blades' ? null : 'gun'; m.absorb = (f & 65536) ? (m.absorb || true) : null; m.swing = (f & 131072) ? (m.swing || true) : null; m.block = (f & 262144) ? (m.block || true) : null; m.blockLead = !!(f & 1048576); m.charge = ((f >> 21) & 3) / 3; m.whip = (f & (1 << 23)) ? (m.whip || { until: snap.time + WHIP.window }) : null; m.stowed = !!(f & (1 << 24)); if (m.stowed) m.hand = null; m.guard = !!(f & (1 << 25));
     m.load = m.carry ? FLAG.mass : 0; // the same legs as the sim: what a push promises online counts the flag
     m.spin.set(s[o + 11], s[o + 12], s[o + 13]); if (!m.tq) m.tq = new THREE.Quaternion(); m.netQ = (m.netQ || new THREE.Quaternion()).copy(m.q);
     const h = s[o + 14]; m.hold = h >= 0 ? w.soldiers[h] || null : null;

@@ -274,6 +274,10 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   await B(page, () => __battleroom.bladeSlash()); await B(page, () => __battleroom.step(2));
   const cut = await B(page, () => { const b = __battleroom, w = b.world, foe = w.soldiers.find(s => s !== b.player); return { cut: Object.values(foe.fr).some(Boolean), shoved: foe.vel.length() > 0.5, cuts: b.pilot.stats.cuts }; });
   check('a cut draws the blade and lands on the body in front: a part freezes and it is shoved away', cut.cut && cut.shoved && cut.cuts === 1, cut);
+  // the blade is out now: the same button is the guard, for as long as it is held
+  await B(page, () => { __battleroom.P.dragLook = true; __battleroom.step(40); }); await page.mouse.move(400, 225); await page.mouse.down({ button: 'right' }); const gUp = await B(page, () => { const b = __battleroom; b.step(2); return { guard: b.player.guard, cd: b.player.slashCd > 0 }; });
+  await page.mouse.up({ button: 'right' }); const gDown = await B(page, () => { const b = __battleroom; b.step(2); return b.player.guard; });
+  check('with the blade out a held right click is the guard, not a cut, and letting go lowers it', gUp.guard && !gUp.cd && !gDown, { gUp, gDown });
   await page.keyboard.press('KeyT'); await B(page, () => __battleroom.step(2));
   const thrown = await B(page, () => { const b = __battleroom; return { blade: b.player.blade, inFlight: b.world.blades.length, label: document.getElementById('bladeV').textContent, recoil: b.player.vel.z }; });
   check('T throws the blade: it flies, you recoil, and the suit shows it gone', !thrown.blade && thrown.inFlight === 1 && thrown.recoil > 0.3, thrown);
@@ -317,6 +321,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
         case "The enemy's gate is down": b.setDown(); break;
         case 'Knees up': b.toggleTuck(true); break;
         case 'Draw your blade': b.bladeSlash(); b.step(2); break;
+        case 'Guard': if (s().hand !== 'blade') { b.swapWeapon(); b.step(2); } b.P.bladeHold = 1; b.step(3); b.P.bladeHold = null; break;
         case 'Both hands free': window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyY' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyY' })); break;
         case 'Freeze your own legs': b.selfFreezeLegs(); break;
         case 'Give an order': b.orderFromPlayer('hold'); break;
@@ -429,9 +434,11 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   await touch('touchStart', bx, by, t0); await touch('touchEnd', 0, 0, t0 + 0.06); await B(phone, () => __battleroom.step(2));
   const tc = await B(phone, () => ({ cuts: __battleroom.pilot.stats.cuts, blade: __battleroom.player.blade }));
   check('phone: a tap on Blade cuts', tc.cuts === 1 && tc.blade, tc);
-  const t1 = Date.now() / 1000; await touch('touchStart', bx, by, t1); await wait(450); await touch('touchEnd', 0, 0, t1 + 0.45); await B(phone, () => __battleroom.step(2));
+  // the blade is out now: holding the button is the guard, and Set down with it held is the throw
+  await touch('touchStart', bx, by); const held = await B(phone, () => { __battleroom.step(2); return __battleroom.player.guard; });
+  const db = await phone.locator('#tDown').boundingBox(); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: bx, y: by, id: 1 }, { x: db.x + db.width / 2, y: db.y + db.height / 2, id: 2 }] }); await touch('touchEnd', 0, 0); await B(phone, () => __battleroom.step(2));
   const th = await B(phone, () => ({ blade: __battleroom.player.blade, flying: __battleroom.world.blades.filter(b => b.owner === __battleroom.player.id).length, label: document.getElementById('tBlade').firstChild.textContent }));
-  check('phone: holding Blade throws it, and the button says it is gone', !th.blade && th.flying === 1, th);
+  check('phone: holding Blade guards, Set down with it held throws, and the button says it is gone', held && !th.blade && th.flying === 1, { held, ...th });
   const fb = await phone.locator('#tFire').boundingBox(), fx = fb.x + fb.width / 2, fy = fb.y + fb.height / 2;
   const q0 = await B(phone, () => __battleroom.P.bodyQ.toArray());
   await touch('touchStart', fx, fy); for (let k = 1; k <= 6; k++) await touch('touchMove', fx - k * 12, fy); await touch('touchEnd');
@@ -451,7 +458,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   await words('every arena text and tip', arenas); check('phone words: the survival tip says Grab, in its own sentence', arenas.some(t => /Hold Grab next to/.test(t)), arenas[7]); await phone.tap('#arenaBack');
   await phone.tap('#trainBtn'); await wait(300); await B(phone, () => { const b = __battleroom; b.skipIntro(); b.setManual(true); });
   const steps = await B(phone, () => { const b = __battleroom, out = []; for (let i = 0; i < b.tutorial.steps.length; i++) { out.push(document.getElementById('promptS').innerHTML); if (i < b.tutorial.steps.length - 1) b.tutorialNext(); } return out; });
-  await words('every tutorial step', steps); check('phone words: tutorial steps name the buttons, and no roll', steps.length === 22 && /<kbd>Rope L<\/kbd>/.test(steps[8]) && /<kbd>Move stick<\/kbd>/.test(steps[3]) && !/roll\./.test(steps[3]) && /<kbd>Push<\/kbd>/.test(steps[1]) && /Tap <kbd>Fire<\/kbd>/.test(steps[11]) && /Press <kbd>Frz legs<\/kbd>\. Until they thaw you give up/.test(steps[19]) && /Fire<\/kbd> jumps you/.test(steps[21]), steps[3]);
+  await words('every tutorial step', steps); check('phone words: tutorial steps name the buttons, and no roll', steps.length === 23 && /<kbd>Rope L<\/kbd>/.test(steps[8]) && /<kbd>Move stick<\/kbd>/.test(steps[3]) && !/roll\./.test(steps[3]) && /<kbd>Push<\/kbd>/.test(steps[1]) && /Tap <kbd>Fire<\/kbd>/.test(steps[11]) && /Press <kbd>Frz legs<\/kbd>\. Until they thaw you give up/.test(steps[20]) && /Fire<\/kbd> jumps you/.test(steps[22]), steps[3]);
   await B(phone, () => __battleroom.setManual(false));
   await phone.tap('#tPause'); await wait(200); await phone.tap('#pauseHelp'); await wait(200); await words('the help screen', [await B(phone, () => document.getElementById('help').innerText), await said('helpKeys'), await said('helpFlow')]); await phone.tap('#helpClose'); await wait(100);
   await phone.tap('#pauseSettings'); await wait(200); await words('Settings', [await B(phone, () => document.getElementById('settings').innerText)]); check('phone: no key bindings in Settings', await B(phone, () => getComputedStyle(document.querySelector('details.keys')).display === 'none')); await phone.tap('#settingsClose'); await wait(100); await phone.tap('#resumeBtn'); await wait(300);
