@@ -1,14 +1,73 @@
 # Battle Room
 
-Zero-gravity team battles, in **the Sphere** (a glass ball in a geodesic lattice, hung with neon octahedra, with round gates in lit hubs), **the Deep**, nearly twice its size, walled and thick with cover, or a 120 m steel cube. Push off walls and stars, freeze the enemy with your flash gun, or put four helmets on the corners of their gate and send a fifth through. Single player (fully offline), online multiplayer, and an MCP server so AI agents can play too.
+Zero-gravity team battles. Push off walls and stars, freeze the enemy with your flash gun, or put four helmets on the corners of their gate and send a fifth through.
 
-**Modes.** Three campaign drills against forty-strong armies, plus the arena: **Duel** (one against one, first to five), **Team Deathmatch** (six against six, first to thirty), **Capture the Flag** (flags drift when dropped and can be thrown to a teammate) and **Dead Orbit** (survive ten waves of the Drift crawling out of the wall vents, or join the Drift and hunt the survivors). Bots fill every empty seat; every arena mode works in multiplayer with a free choice of side.
+It plays single player (fully offline), online multiplayer in a browser, a phone or the desktop app, and through an MCP server so AI agents can play too.
 
-**Hands and physics.** Every soldier has working arms: they grip the steel, crawl hand over hand, swing and throw. Each suit carries an **ice blade** on its back: drawing it puts the gun away, a cut freezes the part it lands on, held up it is a guard that stops shots, cuts and throws from the front (raise it just as a shot arrives and the shot goes back where you look; just as a cut arrives, and the cutter is staggered), two cuts that meet shove both duellists apart, and anyone with no blade can pick up a thrown one or take one off a frozen body. Choose gun and blade, guns only or blades only, the room, and each team's size for any battle. Contact keeps momentum, and one rule covers every push: you leave along your look, the legs pay for the turn first, and what they add fades as you go faster, so speed is built by chains of kicks at good angles and lost at bad ones, and the preview always shows exactly what a push will do. A grab closes your hand on one point: slowly it just stops you, faster you swing round that point, and hold on too long and you slam. Stow your weapon for both hands. Kick through a landing, swing round a star, kick off a body in flight, hold a frozen body as a shield or clinch a live enemy, lock your toon into one flying block. Bodies have mass, so collisions, cuts, throws and pushes all trade momentum. Suit trim jets correct a flight in the air (WASD, a few m/s, refilled by touching anything; Settings turns them off for pure ballistics). Look at something and hold Q or E, one rope a hand, both if you like (Ropes can be turned off for a battle, and the crosshair's hint in Settings): a **rope** goes to your crosshair and reels you in, faster as it shortens; let go of a fast one with a blade on you and the **whip** is on: your next cut goes through anything, and everyone can see and hear it coming. A blade's swing cuts any rope it passes, and a stray blade catches on one and swings with it. A thrown blade stays in the suit it bites: in the legs it keeps them frozen until that suit is out, and whoever touches the frozen body takes it. Put your weapon on its clip and your two free hands stop a throw you are facing, and keep the blade if you have none. Frozen suits tumble with the spin they were given, and you can grab a frozen body to carry as a shield.
+<!-- A picture or a clip of a battle goes here. -->
 
-## Play
+## The rooms
 
-**Desktop.** Nothing else needs to be installed. From [Releases](../../releases), download:
+| Room | What it is |
+|---|---|
+| **The Sphere** | A glass ball in a geodesic lattice, hung with neon octahedra, with round gates in lit hubs |
+| **The Deep** | Nearly twice its size, walled and thick with cover |
+| **The steel cube** | 120 m a side |
+
+## The battles
+
+Bots fill every empty seat. Every arena mode works in multiplayer with a free choice of side. For any battle you choose the room, each team's size, and the arms: gun and blade, guns only or blades only.
+
+| Battle | What it is |
+|---|---|
+| **Campaign** | Three drills against forty-strong armies |
+| **Duel** | One against one, first to five |
+| **Team Deathmatch** | Six against six, first to thirty |
+| **Capture the Flag** | Flags drift when dropped and can be thrown to a teammate |
+| **Dead Orbit** | Survive ten waves of the Drift crawling out of the wall vents, or join the Drift and hunt the survivors |
+
+## How it plays
+
+Every soldier has working arms: they grip the steel, crawl hand over hand, swing and throw. Bodies have mass, so collisions, cuts, throws and pushes all trade momentum.
+
+| | |
+|---|---|
+| **Pushing** | One rule covers every push: you leave along your look, the legs pay for the turn first, and what they add fades as you go faster. Speed is built by chains of kicks at good angles and lost at bad ones, and the preview always shows exactly what a push will do. Kick through a landing, or off a body in flight |
+| **Grabbing** | A grab closes your hand on one point. Slowly it just stops you; faster you swing round that point; hold on too long and you slam. Swing round a star, hold a frozen body as a shield, clinch a live enemy, or lock your toon into one flying block |
+| **Trim jets** | Correct a flight in the air: a few m/s, refilled by touching anything. Settings turns them off for pure ballistics |
+| **Ropes** | Look at something and hold a rope key, one rope a hand, both if you like. The rope goes to your crosshair and reels you in, faster as it shortens. Ropes can be turned off for a battle, and the crosshair's hint in Settings |
+| **The whip** | Let go of a fast rope with a blade on you and your next cut goes through anything. Everyone can see and hear it coming |
+| **The ice blade** | Each suit carries one on its back. Drawing it puts the gun away, and a cut freezes the part it lands on. A swing cuts any rope it passes, and a stray blade catches on a rope and swings with it. Anyone with no blade can pick up a thrown one or take one off a frozen body |
+| **The guard** | Held up, the blade stops shots, cuts and throws from the front. Raise it just as a shot arrives and the shot goes back where you look; just as a cut arrives, and the cutter is staggered. Two cuts that meet shove both duellists apart |
+| **A thrown blade** | It stays in the suit it bites: in the legs it keeps them frozen until that suit is out, and whoever touches the frozen body takes it |
+| **Free hands** | Put your weapon on its clip and you have both hands. They stop a throw you are facing, and keep the blade if you have none |
+| **Frozen suits** | They tumble with the spin they were given, and you can grab one to carry as a shield |
+
+## Controls
+
+Every key can be rebound in Settings, and the help screen (H) always shows the current ones.
+
+| Action | Keyboard and mouse |
+|---|---|
+| Look · fire | Mouse · left click |
+| Push off where you look (hold to charge); in the air, kick | Space |
+| Crawl along a surface; trim in the air | W A S D |
+| Grab: hold on, catch, swing, grip a body | Shift |
+| Tuck your knees · freeze your own legs | C · F |
+| Rope, left hand · right hand (hold) | Q · E |
+| Blade: draw it and cut; with the blade out, hold to guard | Right click |
+| Swap gun and blade · throw the blade | V · T |
+| Hands: weapon on its clip, both hands free | Y |
+| Set down: the enemy gate is under your feet · roll the view | R · [ ] |
+| Pick a toon · order it: follow, hold, gate, spread, lock | 1 to 6 · Z X G B L |
+| Frozen: jump into a toonmate | Space |
+| Help · pause · sound · tactical map | H · Esc · M · Tab |
+
+A gamepad works everywhere, menus included. Phones get touch controls; turn the phone sideways.
+
+## Get the desktop app
+
+Nothing else needs to be installed. From [Releases](../../releases), download:
 
 | System | File | Then |
 |---|---|---|
@@ -16,7 +75,9 @@ Zero-gravity team battles, in **the Sphere** (a glass ball in a geodesic lattice
 | macOS | `BattleRoom-<version>-mac-<arch>.dmg` | Open it and drag Battle Room to Applications. The first time: right-click the app → **Open** |
 | Linux | `BattleRoom-<version>-linux-x86_64.AppImage` or `-amd64.deb` | `chmod +x` the AppImage and run it, or `sudo apt install ./<file>.deb` |
 
-**Server** (single player in the browser, and multiplayer for everyone who can reach it). From a clone of this repository, with [mise](https://mise.jdx.dev) and Docker installed:
+## Host a game
+
+A server gives single player in the browser, and multiplayer for everyone who can reach it. From a clone of this repository, with [mise](https://mise.jdx.dev) and Docker installed:
 
 ```bash
 npm ci               # once
@@ -27,18 +88,22 @@ mise run console     # the host's view: status, the log and the load, in tmux
 mise run down        # stop it
 ```
 
-[Hosting a game](docs/HOSTING.md) says who can reach which address, what it costs in network, and what the settings are.
+The game is at `http://localhost:8790/`. Other players on your network join at the address `mise run status` prints, phones included, and the desktop app joins by that address on its Multiplayer screen.
 
-The game is at `http://localhost:8790/`. Other players on your network join at the address `mise run status` prints, phones included (touch controls; turn the phone sideways), and the desktop app joins by that address on its Multiplayer screen. Over https or on localhost the screen stays on during a battle; browsers don't offer that to plain http pages, so there the phone sleeps on its own timer.
+[Hosting a game](docs/HOSTING.md) says who can reach which address, what it costs in network, what the settings are, and how to run it on Windows.
 
-On Windows, run it inside WSL, from a clone in the Linux home. `localhost` on the same PC always works; phones and other machines reach it only with WSL's mirrored networking (`networkingMode=mirrored` under `[wsl2]` in `%UserProfile%\.wslconfig`, then `wsl --shutdown`) and the port allowed through the Windows firewall.
+## For AI agents
 
-**Agents** (MCP, from a clone of this repository after `npm ci`):
+To let an agent play, from a clone after `npm ci`:
 
 ```bash
 claude mcp add battleroom -- node /path/to/battleroom/mcp/server.mjs
 ```
 
----
+[Agents and MCP](docs/MCP.md) explains the tools. An agent working on the code reads [AGENTS.md](AGENTS.md).
 
-[Contributing and development](CONTRIBUTING.md) · [Hosting a game](docs/HOSTING.md) · [The API](docs/API.md) · [Multiplayer](docs/MULTIPLAYER.md) · [Agents and MCP](docs/MCP.md) · MIT licensed
+## For contributors
+
+[AGENTS.md](AGENTS.md) has the commands, the architecture and the rules; [CONTRIBUTING.md](CONTRIBUTING.md) has the detail. Reference: [the API](docs/API.md) · [multiplayer](docs/MULTIPLAYER.md).
+
+MIT licensed.

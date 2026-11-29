@@ -1,0 +1,103 @@
+# AGENTS.md
+
+The one file an agent reads before working in this repository. A person starts at [README.md](README.md).
+
+Battle Room is a zero-gravity team-battle game: one deterministic simulation that runs in the browser (single player), on a Node room server (multiplayer), in an Electron shell (desktop) and behind an MCP server (AI agents). Plain JavaScript ES modules, Node 22+, no TypeScript, no linter, no formatter.
+
+## Where the rest is
+
+Read the file before changing the area it covers, and keep it true when behaviour changes.
+
+| File | What it holds |
+|---|---|
+| [CONTRIBUTING.md](CONTRIBUTING.md) | The layout file by file, rooms, music, weapons, balance, the desktop build, shipping, clips, the debug hook, CI |
+| [docs/API.md](docs/API.md) | The interfaces: the command, the events, the sim's functions, the server's HTTP routes and WebSocket messages, the MCP tools |
+| [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md) | What crosses the wire and how the mirror uses it, protocol version by version |
+| [docs/MCP.md](docs/MCP.md) | How an agent plays through the MCP server |
+| [docs/HOSTING.md](docs/HOSTING.md) | Hosting a game: the tasks, who can reach it, what it costs, the settings |
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `npm ci` | Install. Once |
+| `npm test` | `node --test` over `test/*.test.mjs`: 338 tests, 20-30 s |
+| `node --test test/view.test.mjs` | One file |
+| `node --test --test-name-pattern="wide cap" test/view.test.mjs` | One test |
+| `npm run build && npm start` | The server in the foreground on `http://localhost:8790/`, no Docker |
+| `npm run dev` | Vite on `:5173` with hot reload; proxies `/api`, `/ws`, `/log` to a server on `:8790` |
+| `npm run smoke -- http://localhost:8790/` | The short browser check against a running server: 10 checks, 30 s |
+| `npm run e2e -- http://localhost:8790/` | Every browser check: 618 checks, about 20 minutes |
+| `node tools/e2e-line.cjs <url>` | One browser suite on its own; each `tools/e2e-*.cjs` runs alone too |
+| `mise run e2e [--smoke]` | The same, but builds and starts its own server on `:8801` |
+| `mise run check` | Unit tests + the short browser check: about a minute. Run this before calling work done |
+| `mise run check-full` | Unit tests + every browser check; after touching input, ropes, watching or the HUD |
+| `npm run sim -- 10 1` | Balance run: every drill x commander strategies x seeds (`MAP=sphere\|steel\|deep`) |
+| `npm run mcp` | The MCP server on stdio; `--http 8791` for Streamable HTTP |
+| `mise run clip [--seconds 20] [--shots wide,chase,close,fp]` | A clip of a bot battle at true game speed, into `clips/`, with contact sheets (JPEGs) to read frame by frame. About a minute a second |
+| `mise run clip --serve` | Serve `clips/` on the tailnet address for six hours |
+| `mise run page [folder] [--port 8897]` | Serve a folder of `clips/` (a report and its pictures; default `ui-audit`) on the tailnet address for six hours |
+| `mise run audit [--size desk\|port\|land\|all] [--screen title,help,...]` | The screen audit: a picture of every screen in every state at each size, on a server of its own (`:8806`), as a page in `clips/`. About 6 minutes a size. `--url <url>` uses a server already running instead: the screens that make rooms on it (`mp`, `watch`, `online`, `lost`) are left out, and the live game's port (`:8790`) is refused |
+| `mise run audit --compare <before> <after>` | Two audit folders side by side, the pairs that differ first. Menus compare exactly; battle screens (HUD, lobby, intro, tutorial, practice) differ with no change |
+| `mise run sandbox [--port 5174] [--hours 6] [--server <url>]` | The sandbox: any screen or staged moment of the game opened by a link, on the tailnet address; it stops itself. No game server is behind it (the multiplayer screens have nothing to connect to) unless `--server <url>` names one |
+| `node tools/sandbox-check.cjs [--only ids]` | Opens every situation and screen of the sandbox on a dev server of its own and reads the world to see the staged thing is there |
+| `node tools/words-dump.cjs <url> [out.json]` | Every word the page shows on every screen one player can reach, with a keyboard, a phone and a pad, as one JSON file to `cmp` before and after a wording change. The URL is required, a server of your own: it refuses the live game's port (`:8790` on this machine) |
+| `mise run stats [--json]` | What hosting costs: network a player for each battle, CPU, page size. About a minute |
+| `mise run status [--json]` | Is the live game up, its version, who is connected, the addresses to give people |
+| `mise run logs [-f]` | What the live server printed, a line a room event |
+| `mise run console` | tmux session `battleroom`: status, log, load. With no terminal it only starts it |
+
+**The live game.** `mise run up` (the game in the background on `:8790`, in Docker; also how it is updated), `mise run down`, `mise run rollback` and `mise run share [on|off]` (a public link through a Cloudflare quick tunnel, which exposes this machine) start, replace, stop and publish the live game, and `mise run ship` also pushes to GitHub and merges a PR. Run them only when asked. `mise run -q status --json` is how to read the live game's state.
+
+**The browser.** `mise run e2e` and `mise run check` fetch Playwright's browser themselves when it is missing; by hand it is `./node_modules/.bin/playwright install chromium` (the repo's own binary, not `npx`, which may fetch a different browser build). `CHROME=<path>` points the checks at another browser; machine settings like that go in `mise.local.toml`.
+
+## Architecture
+
+```
+ input ──► command ──► sim.step() ──► events ──► sound / particles / HUD
+ (client,   (per tick,   (browser, server,
+  agent,     sanitized)   test, agent)
+  bot)
+```
+
+**The one rule.** A command is the only way anything touches the world, and events are the only way the world reports back. A person, an MCP agent and a bot all produce the same command object; `applyCommand` in `src/sim/world.js` applies it whoever sent it. A feature that needs a new input adds a field to the command (and to `sanitizeCommand`), never a side door.
+
+| Part | What it is | Rules |
+|---|---|---|
+| `src/sim/` | The rules and nothing else. Fixed 60 Hz `STEP` | No DOM, no renderer, no `Math.random`. Randomness comes from the world's seeded stream (`rand`, `gauss` in `ctx.js`), so a world replays bit for bit from its seed and command log, and `stateHash()` proves it. It imports `three` for vector and quaternion maths only, which is why `three` is a runtime dependency of the server |
+| `src/sim/ctx.js` | Holds `W`, the world being stepped | Every public entry point calls `bind(w)` first and the internals read `W.*` instead of taking a parameter. A new exported function that reads world state must bind, or it reads whichever world was stepped last |
+| `src/sim/index.js` | The public surface | Code outside `src/sim/` imports from it, not from the files behind it |
+| Tuning | Data, not code | `TUNE`, `BLADE`, `FLAG`, `MAPS`, `DEFAULT_MAP` in `constants.js`; `MODES` and the star layouts in `battles.js`; `WEAPONS` and `LOADOUTS` in `weapons.js` |
+| `src/net/protocol.js` | The wire. The server is authoritative: a room steps its world at 60 Hz and sends a snapshot at 20 Hz | A client builds a mirror world from the same config and seed (so stars and soldier ids match) and copies snapshots into it instead of stepping it; between snapshots bodies are dead-reckoned, and only a push and your own ropes are predicted. Anything that changes what crosses the wire bumps `PROTOCOL` and gets a line in `docs/MULTIPLAYER.md`; a new command field, event, message or tool gets its row in `docs/API.md` |
+| `server/` | `app.mjs` (static `dist/`, `/api/info`, `/healthz`, `/ws`, optional diagnostics log), `rooms.mjs` (rooms, seats, watchers, rate limits, counters), `status.mjs` + `status.html` (the host's status page, only with `STATUS_TOKEN`), `serve.mjs` (the CLI; configuration is environment variables only) | The Docker runtime image copies `server/`, `src/sim/` and `src/net/` and nothing else, so server code must not import from `src/client/` or `src/agent/` |
+| `src/agent/` + `mcp/` | `agent.js` is what a pilot can see and do (view, HUD, tactical map, inputs) with no MCP in it. `session.js` is a seat: an in-process battle whose clock only moves when the agent acts, or a real-time seat on a room server. `mcp/server.mjs` exposes those as tools | The MCP SDK and `zod` are optional dependencies: the server image is built without them |
+| `src/client/` | Reads the world and sends commands. `main.js` is screens, battle flow, input and HUD; `render.js` and `sphere.js` are everything drawn, built from code with no image assets; `net.js` is the lobby and the mirror; `words.js` is every word the code builds; `style.css` starts with its tokens | The modules with no renderer in them (`rig.js`, `view.js`, `autoquality.js`, `score.js`, `keys.js`, `words.js`) are split out so `node --test` can run them. Keep it that way: logic worth testing goes in a file that does not touch the DOM or WebGL |
+| `src/sandbox/` + `sandbox.html` | A dev-only page that holds the real game in a frame and drives it through `window.__battleroom`: `situations.js`, `screens.js` | Never built: `dist/` and the precache list hold none of it. It changes nothing in `src/client/` |
+| Build | Vite bundles `index.html` + `src/client/` into `dist/` | A plugin in `vite.config.js` writes the build's file list and a version hash into `src/client/sw.js`, which is how the game works offline after one visit. `desktop/prepare.cjs` copies `dist/` into `desktop/app/` for Electron, which serves it over a private `app://` scheme |
+
+## Things that must stay in step
+
+- The version is in four files (both `package.json`s and both lockfiles). `mise run bump` moves all four; never edit one by hand.
+- The Content-Security-Policy is written twice, in `server/app.mjs` and `desktop/main.cjs`.
+- Node's version is named in `mise.toml`/`mise.lock`, the `Dockerfile` and the three workflows.
+- `.gitignore` and `.dockerignore` list the same build outputs.
+
+## Tests
+
+- `test/` runs in plain Node: sim rules against real worlds, the room server over real sockets on port 0, the MCP server over the protocol. No mocks of the sim. Shared helpers (`sleep`, `run`, `wsClient`) are in `test/helpers.mjs`.
+- `tools/e2e.cjs` runs every `tools/e2e-*.cjs` suite in one browser; `tools/e2e-lib.cjs` holds what they share. They drive a real page through `window.__battleroom` (see "Debug hook" in `CONTRIBUTING.md`). Headless Chromium renders in software at about 8 fps, so checks freeze real time with `setManual(true)` and advance with `step(n)` rather than waiting.
+- To judge how something looks or moves, record it: `mise run clip`, then read `clips/<name>-<shot>.jpg`. The checks cannot tell you how the game looks.
+- Keep checks short and to the point. A new browser check goes in the suite it belongs to, not in the smoke check, which only answers "is the game broken?".
+- CI's runners draw far slower than a desktop, so a check that reads something short-lived (a rope lasts 3.5 s, a hint 4.5 s) must record it as it happens, in the page, rather than poll for it.
+- One browser job at a time on a machine with no GPU, and `uptime` first: three at once starve each other and none finishes.
+- The Docker build runs `npm test` in its build stage, so a failing test fails the image. What CI runs is in `CONTRIBUTING.md`.
+
+## Conventions
+
+- Dense code: long lines, several statements a line, module-level scratch vectors (`_v`, `_q`) reused instead of allocating in the tick. Match the file you are in.
+- Comments say why, in plain sentences. Test names are full sentences describing the behaviour.
+- Commit subjects are plain sentences about what changed for the player or the contributor. `[skip ci]` is added by `mise run ship`, and a tagged release commit must not carry it.
+
+## Agents
+
+Work is handed to the agents in `.claude/agents/` (sim-rules, client-screens, browser-checks, filming, docs, reviewer); the `orchestrate` skill says how. Every agent reads `.claude/lessons.md` first; after each task the orchestrator adds a row to `.claude/record.md` and, if something went wrong, to the lessons. Workflows are skills in `.claude/skills/`.

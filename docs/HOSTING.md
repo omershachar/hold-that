@@ -1,23 +1,18 @@
 # Hosting a game
 
-One way to run Battle Room on a machine of yours so other people can play on it. It needs [mise](https://mise.jdx.dev) and [Docker](https://docs.docker.com/engine/install/), from a clone of this repository.
-
-```bash
-npm ci            # once
-mise run up       # start it, or update it to what is checked out
-```
-
-`up` builds the game, runs every unit test, starts the server in the background and prints where it is. It stays up when you log out and comes back after a reboot, until `mise run down`.
+Running Battle Room on a machine of yours so other people can play on it. It needs [mise](https://mise.jdx.dev) and [Docker](https://docs.docker.com/engine/install/), from a clone of this repository. `npm ci` once, then the commands below.
 
 ## The commands
 
+Every one runs without a prompt and can be run again safely.
+
 | Command | What it does |
 |---|---|
-| `mise run up` | Start the game, or replace the running one with what is checked out. Safe to run twice |
+| `mise run up` | Builds the game, runs every unit test, starts the server in the background and prints where it is, or replaces the running one with what is checked out. It stays up when you log out and comes back after a reboot. It exits 0 only once the new version answers |
 | `mise run status` | Is it up, which version, how many are connected, and the addresses to give people |
 | `mise run logs` | What the server has printed: one line when someone joins, a battle starts or ends, someone drops. `-f` keeps following, `-n 500` shows more. Times are UTC |
-| `mise run console` | The host's view in tmux: status across the top, the log and the containers' load under it. Run it again to come back; `Ctrl-b d` leaves it running |
-| `mise run share on` / `off` | Open or close a public link for someone outside your network (below) |
+| `mise run console` | The host's view in tmux: status across the top, the log and the containers' load under it. Run it again to come back; `Ctrl-b d` leaves it running. Run with no terminal, it starts the tmux session and says how to attach |
+| `mise run share on` / `off` | Open or close a public link for someone outside your network (below). `share on` prints the link on its first line |
 | `mise run stats` | Measure what a game costs to host (below) |
 | `mise run down` | Stop it, and close the public link. Everyone in a battle is dropped |
 | `mise run rollback` | Put the previous version back, when an update went wrong |
@@ -26,7 +21,7 @@ To update: `git pull && mise run up`. People in a battle are dropped for the few
 
 ## Who can reach it
 
-`mise run status` lists the addresses that exist on your machine. Which one to give depends on where the other person is:
+`mise run status` lists the addresses that exist on your machine.
 
 | The other person is | Give them | What it takes |
 |---|---|---|
@@ -37,14 +32,16 @@ To update: `git pull && mise run up`. People in a battle are dropped for the few
 
 They open the address in a browser, or type it on the Multiplayer screen of the desktop app. One of you makes a room and reads out its four-letter code.
 
-**Someone outside your network.** `mise run share on` starts a [Cloudflare quick tunnel](https://try.cloudflare.com/) beside the game and prints an `https://<four-words>.trycloudflare.com/` address. It is free and needs no account, no open port and no change to a firewall: the tunnel dials out. Know what it is:
+A page served over plain `http` cannot keep a phone's screen awake during a battle, so there the phone sleeps on its own timer; over `https` or on `localhost` it can.
+
+**Someone outside your network.** `mise run share on` starts a [Cloudflare quick tunnel](https://try.cloudflare.com/) beside the game and prints an `https://<four-words>.trycloudflare.com/` address. It is free and needs no account, no open port and no change to a firewall: the tunnel dials out.
 
 - Anyone who has the link can play on your machine until `mise run share off` or `mise run down`. There are no accounts; a private room is private by its code only.
 - The address is new every time, and the tunnel is not restarted after a reboot, so a link never comes back on its own.
 - Cloudflare offers quick tunnels for testing, with no promise of uptime. For friends on a game night it is right; for a server that is always public, use a named tunnel on a domain of your own.
 - Play goes host → Cloudflare → player, so it adds a little delay next to a direct address. People who can use a tailnet or LAN address should.
 
-A page served over plain `http` cannot keep a phone's screen awake during a battle; over `https` or on `localhost` it can.
+**On Windows**, run it inside WSL, from a clone in the Linux home. `localhost` on the same PC always works; phones and other machines reach it only with WSL's mirrored networking (`networkingMode=mirrored` under `[wsl2]` in `%UserProfile%\.wslconfig`, then `wsl --shutdown`) and the port allowed through the Windows firewall.
 
 ## What it costs
 
@@ -75,21 +72,16 @@ Put them in a file named `.env` next to `compose.yaml` (git ignores it), then `m
 | `MULTIPLAYER` | `1` | `0` serves single player only |
 | `MAX_ROOMS`, `MAX_CLIENTS` | `32`, `256` | Caps for the whole server |
 | `ALLOWED_ORIGINS` | empty: any | Comma-separated page origins that may connect |
-| `DIAGNOSTICS`, `LOGS_TOKEN` | `0`, empty | The page's own diagnostics log; see `server/serve.mjs` |
+| `STATUS_TOKEN` | empty: no page | The host's status page on `/status`. At least 16 characters, or the page stays off. Long and random: `openssl rand -hex 24` |
+| `DIAGNOSTICS`, `LOGS_TOKEN` | `0`, empty | The page's own diagnostics log; see "Server settings" in [CONTRIBUTING.md](../CONTRIBUTING.md) |
 
 ## For a script or an AI agent
 
-Every command above runs without a prompt and can be run again safely. `mise run -q status --json` prints one object and nothing else:
+`mise run -q status --json` prints one object and nothing else:
 
 ```json
 {
-  "running": true,
-  "version": "0.11.4",
-  "protocol": 10,
-  "multiplayer": true,
-  "rooms": 1,
-  "clients": 2,
-  "port": 8790,
+  "running": true, "version": "0.11.4", "protocol": 10, "multiplayer": true, "rooms": 1, "clients": 2, "port": 8790,
   "container": { "state": "running", "health": "healthy", "since": "Up 3 minutes" },
   "addresses": [
     { "who": "this machine", "url": "http://localhost:8790/" },
@@ -99,7 +91,12 @@ Every command above runs without a prompt and can be run again safely. `mise run
 }
 ```
 
-`running` is what the server itself answered on `GET /api/info`, so it is true however the server was started. `container` is null when Docker is not what runs it. `up` exits 0 only once the new version answers; `share on` prints the link on its first line; `mise run -q stats --json` gives the table above as numbers; `console` run with no terminal starts the tmux session and says how to attach; `node tools/host.mjs --require` exits 1 when the game is down.
+| | |
+|---|---|
+| `running` | What the server itself answered on `GET /api/info`, so it is true however the server was started |
+| `container` | Null when Docker is not what runs it |
+| `mise run -q stats --json` | The cost table above as numbers |
+| `node tools/host.mjs --require` | Exits 1 when the game is down |
 
 ## Without Docker
 

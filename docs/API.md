@@ -1,6 +1,6 @@
 # The API
 
-Battle Room has four interfaces. All of them carry the same two things: a **command** going in and **events** coming out.
+Four interfaces, all carrying the same two things: a **command** going in and **events** coming out.
 
 | Interface | Who uses it | Where it is |
 |---|---|---|
@@ -9,18 +9,13 @@ Battle Room has four interfaces. All of them carry the same two things: a **comm
 | [The server over a WebSocket](#3-the-server-over-a-websocket) | The page, the desktop app, an agent in a room | `src/net/protocol.js`, `server/rooms.mjs` |
 | [MCP tools](#4-mcp-tools) | An AI agent | `mcp/server.mjs` |
 
-`mise run up`, `npm test` and the rest are how a person runs the project, not an API of the game; they are in [HOSTING.md](HOSTING.md) and [CONTRIBUTING.md](../CONTRIBUTING.md). The page's `window.__battleroom` is a debug hook for the browser checks, described there too, and nothing should depend on it.
+`mise run up`, `npm test` and the rest run the project and are no API of the game: see [AGENTS.md](../AGENTS.md) and [HOSTING.md](HOSTING.md). The page's `window.__battleroom` is a debug hook for the browser checks ([CONTRIBUTING.md](../CONTRIBUTING.md)).
 
-```
- person ─┐
- agent  ─┼─► command ──► step(world) ──► events ──► sound, HUD, an agent's report
- bot    ─┘   (one a tick,  (60 Hz, seeded,
-              sanitized)    deterministic)
-```
+**Changing any of this.** A new input is a new field on the command and a line in `sanitizeCommand`; nothing reaches the world another way. Anything that changes what crosses the WebSocket bumps `PROTOCOL` and gets a line in [MULTIPLAYER.md](MULTIPLAYER.md). A new event or tool gets its row here.
 
 ## The command
 
-The one way anything touches the world. A person's keys, an agent's tool call and a bot's brain all fill in this object, and `sanitizeCommand` coerces every field before it is used, so a malformed command does nothing rather than throwing. It is defined by `emptyCommand` in `src/sim/world.js`.
+The one way anything touches the world, one a tick. A person's keys, an agent's tool call and a bot's brain all fill in this object. `sanitizeCommand` coerces every field before it is used, so a malformed command does nothing rather than throwing. It is defined by `emptyCommand` in `src/sim/world.js`.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -93,7 +88,7 @@ The one way the world reports back. Every event is `{ type, t, ...fields }`, whe
 
 ## 1. The simulation
 
-Code outside `src/sim/` imports from `src/sim/index.js` and nowhere behind it. A world replays bit for bit from its seed and its commands.
+Imported from `src/sim/index.js` and nowhere behind it. 60 Hz, seeded, deterministic: a world replays bit for bit from its seed and its commands.
 
 | Function | What it does |
 |---|---|
@@ -126,14 +121,15 @@ Code outside `src/sim/` imports from `src/sim/index.js` and nowhere behind it. A
 | `GET /` and static files | The built game from `dist/` |
 | `GET /healthz` | `200 ok` |
 | `GET /api/info` | `{ name, version, protocol, multiplayer, diagnostics, rooms, clients }`. `rooms` and `clients` are counts, present when multiplayer is on |
+| `GET /status`, `GET /api/status` | The host's status page and its JSON. Only with `STATUS_TOKEN` set, and only with `?token=`, its cookie, or `Authorization: Bearer`; otherwise 404 |
 | `POST /log` | The page's diagnostics log. Only with `DIAGNOSTICS=1` |
 | `GET /logs?n=300`, `GET /logs/stream` | The last lines of that log, or a live stream of it. Only with `DIAGNOSTICS=1`; with `LOGS_TOKEN` set they need `?token=` or `Authorization: Bearer` |
 
-The server is configured by environment variables only; they are listed in `server/serve.mjs`.
+The server is configured by environment variables only: `server/serve.mjs`, and "Server settings" in CONTRIBUTING.md.
 
 ## 3. The server over a WebSocket
 
-`ws://<host>/ws`, JSON messages, each with a type in `t`. The server steps the world at 60 Hz and sends a snapshot at 20 Hz; a client builds a mirror world from the config it is given and copies snapshots into it. `PROTOCOL` in `src/net/protocol.js` is the version, 9 today, and a client that reads a different one in `welcome` should stop. [MULTIPLAYER.md](MULTIPLAYER.md) has the behaviour: lobbies, drops, watching, what is predicted.
+`ws://<host>/ws`, JSON messages, each with a type in `t`. The server steps the world at 60 Hz and sends a snapshot at 20 Hz; a client builds a mirror world from the config it is given and copies snapshots into it. `PROTOCOL` in `src/net/protocol.js` is the version, 10 today, and a client that reads a different one in `welcome` should stop. [MULTIPLAYER.md](MULTIPLAYER.md) has the behaviour: lobbies, drops, watching, what is predicted.
 
 To take back a seat after a dropped connection, connect to `/ws?token=<the token from welcome>`.
 
@@ -184,9 +180,3 @@ A snapshot is `{ tick, time, s, pilots, gates, orders, mop, blades, arena, resul
 | Moving | `push`, `crawl`, `hold`, `auto_catch`, `tuck`, `line`, `stow` |
 | Fighting | `fire`, `slash`, `guard`, `throw_blade`, `swap_weapon`, `freeze_legs` |
 | Commanding | `order`, `takeover` |
-
-## Changing any of this
-
-- A new input is a new field on the command, and a line in `sanitizeCommand`. Nothing reaches the world another way.
-- Anything that changes what crosses the WebSocket bumps `PROTOCOL` and gets a line in [MULTIPLAYER.md](MULTIPLAYER.md).
-- A new event or tool gets its row here.

@@ -1,6 +1,6 @@
 # Multiplayer
 
-Server-authoritative rooms over one WebSocket (`/ws`), JSON messages. The protocol lives in `src/net/protocol.js`; the server side in `server/rooms.mjs`. Every message and its fields are listed in [API.md](API.md).
+Server-authoritative rooms over one WebSocket (`/ws`), JSON messages. The protocol is `src/net/protocol.js`, the server side `server/rooms.mjs`. Every message, its fields and the limits are in [API.md](API.md).
 
 ```
  client ──cmd{q, aim, move, buttons, edges}──► room: step(world) at 60 Hz, sanitizeCommand() on every command
@@ -11,7 +11,14 @@ Server-authoritative rooms over one WebSocket (`/ws`), JSON messages. The protoc
 
 ## What exists
 
-- **Modes.** Versus (two human-commanded armies, a mirrored star field, the gate rule for both sides), co-op (up to eight players leading toons of one army against a drill's AI), and the arena modes: Duel (one seat a side), Team Deathmatch, Capture the Flag and Dead Orbit (survivors against the Drift; newcomers join the survivors, Switch side joins the Drift). Arena teams grow to fit the room; bots fill the rest.
+| Mode | What it is |
+|---|---|
+| Versus | Two human-commanded armies, a mirrored star field, the gate rule for both sides |
+| Co-op | Up to eight players leading toons of one army against a drill's AI |
+| Duel | One seat a side |
+| Team Deathmatch, Capture the Flag | Arena teams grow to fit the room; bots fill the rest |
+| Dead Orbit | Survivors against the Drift; newcomers join the survivors, Switch side joins the Drift |
+
 - **What is replicated.** Every soldier as 15 numbers (position, velocity, orientation, flags, spin, the body it carries), the thrown blades, and the arena's state (score, flags, wave, respawn and thaw timers). The Drift is a fixed pool of 48 soldiers that waves wake and shattering puts back to sleep, so a mirror built from the config has the same soldier ids as the server. Clients turn tumbling frozen suits between snapshots at the spin they were sent with.
 - **Lobby.** Create a room (public, listed), join by its four-letter code, or watch (below). The host starts the battle. Players can join a battle in progress and take a free toon.
 - **Drops.** A dropped player's soldier goes back to the AI. The same browser tab (its seat token is per tab) gets the seat back on reconnect.
