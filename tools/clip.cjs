@@ -32,6 +32,8 @@ function serve() {
 
 // the page that lists every clip in the folder, newest first
 function index() {
+  // a folder that holds a page of its own (a report served with --out) keeps it: only a page this wrote is written again
+  try { if (!fs.readFileSync(path.join(OUT, 'index.html'), 'utf8').includes('<title>Battle Room clips</title>')) return; } catch { }
   const clips = fs.readdirSync(OUT).filter(f => f.endsWith('.mp4')).map(f => ({ f, t: fs.statSync(path.join(OUT, f)).mtimeMs })).sort((a, b) => b.t - a.t);
   const note = f => { try { return fs.readFileSync(path.join(OUT, f.replace(/\.mp4$/, '.txt')), 'utf8'); } catch { return ''; } };
   fs.writeFileSync(path.join(OUT, 'index.html'), `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Battle Room clips</title>

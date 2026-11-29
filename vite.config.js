@@ -30,5 +30,6 @@ export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(version) },
   plugins: [serviceWorker()],
   build: { target: 'es2022', outDir: 'dist', chunkSizeWarningLimit: 900 },
-  server: { port: 5173, proxy: { '/api': target, '/log': target, '/logs': target, '/ws': { target, ws: true } } },
+  // allowedHosts: the dev server answers by this machine's tailnet name too, not only by address
+  server: { port: 5173, allowedHosts: ['.ts.net'], proxy: { '/api': target, '/log': target, '/logs': target, '/ws': { target, ws: true } } },
 });

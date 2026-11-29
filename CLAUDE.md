@@ -17,6 +17,7 @@ mise run share [on|off]               # a public link through a Cloudflare quick
 mise run console                      # tmux session 'battleroom': status, log, load. With no terminal it only starts it
 mise run clip [--seconds 20] [--shots wide,chase,close,fp]   # a clip of a bot battle at true game speed, into clips/, with contact sheets (JPEGs) to read frame by frame. About a minute a second
 mise run clip --serve                 # serve clips/ on the tailnet address for six hours
+mise run page [folder] [--port 8897]  # serve a folder of clips/ (a report and its pictures; default ui-audit) on the tailnet address for six hours
 mise run stats [--json]               # what hosting costs: network a player for each battle, CPU, page size. About a minute
 npm run build && npm start            # the same server in the foreground, no Docker
 npm run dev                           # Vite on :5173; proxies /api, /ws, /log to a server on :8790

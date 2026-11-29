@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+#MISE description="Serve a folder of pages and pictures on the tailnet address (or localhost) for six hours, to read a report from another machine: mise run page ui-audit"
+#USAGE arg "[folder]" help="A folder inside clips/, or a path to any folder. It is served flat: index.html and the files beside it" default="ui-audit"
+#USAGE flag "--port <port>" help="Port to serve on" default="8897"
+#USAGE flag "--hours <hours>" help="How long before it stops by itself" default="6"
+set -euo pipefail
+dir="clips/${usage_folder:-ui-audit}"; [ -d "$dir" ] || dir="${usage_folder:-ui-audit}"
+[ -f "$dir/index.html" ] || { echo "mise run page: no index.html in $dir. Folders in clips/: $(find clips -mindepth 1 -maxdepth 1 -type d -printf '%f ' 2>/dev/null)" >&2; exit 2; }
+port="${usage_port:-8897}"
+if ss -ltn 2>/dev/null | grep -q ":$port "; then echo "mise run page: port $port is in use, perhaps by an earlier mise run page. Pick another with --port" >&2; exit 2; fi
+exec node tools/clip.cjs --serve --out "$dir" --port "$port" --hours "${usage_hours:-6}"
