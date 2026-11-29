@@ -198,7 +198,7 @@ function showEnd() {
   $('endEyebrow').textContent = state.training ? 'Training · result' : `${def.eyebrow.split('·')[0].trim()} · ${def.name} · ${state.online ? 'online' : DIFF[SET.diff].name}`;
   const v = $('verdict'); v.textContent = result === 'win' ? (how === 'gate' ? 'Gate' : how === 'training' ? 'Cleared' : 'Victory') : result === 'draw' ? 'Draw' : how === 'gate' ? 'Gate lost' : 'Frozen'; v.className = 'verdict ' + result;
   $('endHow').textContent = HOW[how];
-  document.querySelector('.rankline').hidden = state.training;
+  $('end').querySelector('.rankline').hidden = state.training;
   $('rankBadge').textContent = sc.rank; $('rankBadge').className = 'rankbadge' + (sc.rank === 'C' || sc.rank === 'D' ? ' low' : '');
   $('scoreV').innerHTML = `${sc.score.toLocaleString()}<small>score</small>`;
   $('medals').innerHTML = sc.medals.map(([n, on]) => `<span class="medal${on ? '' : ' off'}">${n}</span>`).join('');
@@ -228,7 +228,7 @@ function showArenaEnd(result, how, who) {
     overrun: drift ? `Every survivor frozen in wave ${sv && sv.wave}. The room belongs to the Drift.` : `Every survivor frozen in wave ${sv && sv.wave}. ${sv && sv.kills} Drifters shattered before the end.`,
   };
   $('endHow').textContent = HOW[how] || '';
-  document.querySelector('.rankline').hidden = false;
+  $('end').querySelector('.rankline').hidden = false;
   $('rankBadge').textContent = sc.rank; $('rankBadge').className = 'rankbadge' + (sc.rank === 'C' || sc.rank === 'D' ? ' low' : '');
   $('scoreV').innerHTML = `${sc.score.toLocaleString()}<small>score</small>`;
   $('medals').innerHTML = sc.medals.map(([n, on]) => `<span class="medal${on ? '' : ' off'}">${n}</span>`).join('');
@@ -248,7 +248,7 @@ function showWatchEnd() {
   $('endEyebrow').textContent = `${def.eyebrow.split('·')[0].trim()} · ${def.name} · watched`;
   const v = $('verdict'); v.textContent = won < 0 ? 'Draw' : `${name(won)} won`; v.className = 'verdict ' + (won < 0 ? 'draw' : 'win');
   $('endHow').textContent = won < 0 && how === 'error' ? 'The room hit an error and closed.' : { gate: `${who ? label(who) : 'A soldier'} went through the gate of ${name(other)} with four helmets on its corners.`, freeze: `Every soldier of ${name(other)} is frozen or disabled.`, called: 'The teachers called it.', score: `First to ${def.scoreTo}.`, capture: `The flag came home ${def.scoreTo} times.`, time: 'Time.', survived: 'The survivors held out through every wave.', overrun: `Every survivor frozen in wave ${world.sv && world.sv.wave}.` }[how] || '';
-  document.querySelector('.rankline').hidden = true; $('medals').innerHTML = '';
+  $('end').querySelector('.rankline').hidden = true; $('medals').innerHTML = '';
   $('endStats').innerHTML = [[fmtTime(world.time), 'Battle time'], ...(sv ? [[sv.wave, 'Wave reached'], [sv.kills, 'Drifters shattered']] : world.arena ? [[world.score[0], name(0)], [world.score[1], name(1)]] : [[countActive(world, 0), `${name(0)} still in it`], [countActive(world, 1), `${name(1)} still in it`]])].map(([v, k]) => `<div class="stat"><div class="v">${esc(v)}</div><div class="k">${esc(k)}</div></div>`).join('');
   $('nextBtn').hidden = true; $('retryBtn').textContent = 'Back to Multiplayer';
   $('hud').hidden = true; $('frozenbanner').hidden = true;
@@ -1427,7 +1427,11 @@ function settingWords() { if (!isTouch) return; $('sPadLook').closest('.setting'
 
 /* rebinding keys, in Settings */
 let bindingAction = null;
+// the title's own list of controls follows the keymap, a saved one from the first frame
+function renderTitleKeys() { for (const k of $('title').querySelectorAll('kbd[data-k]')) k.textContent = keyName(KEY[k.dataset.k]); }
+renderTitleKeys();
 function renderKeymap() {
+  renderTitleKeys();
   $('keymap').innerHTML = ACTIONS.map(([group, list]) => `<h3>${group}</h3>${list.map(([id, label]) => `<div class="setting"><label>${label}</label><button class="keybtn${bindingAction === id ? ' listening' : ''}" data-act="${id}">${bindingAction === id ? 'Press a key…' : keyName(KEY[id])}</button></div>`).join('')}`).join('');
 }
 function finishBinding(code) { if (code !== 'Escape') rebind(bindingAction, code); bindingAction = null; renderKeymap(); renderOrderKeys(); }
