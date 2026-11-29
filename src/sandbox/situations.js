@@ -92,6 +92,39 @@ export const SITUATIONS = [
       H.ease(base, p.clone().lerp(H.star.c, 0.2), 0.2);
       if (i % 30 === 0) return { i, line: !!B.line, v: +B.vel.length().toFixed(1), dist: +dist.toFixed(1) }; },
     tell: (b, H) => { const B = H.S(1); return { ok: !!H.roped, text: `${B.line ? 'The rope is out and holding.' : H.roped ? 'The rope has been let go.' : 'No rope yet.'} Speed ${B.vel.length().toFixed(1)} m/s, ${H.star.c.distanceTo(B.pos).toFixed(0)} m from the star.` }; } },
+  { id: 'whip-guard', title: 'A whip cut into a guard', watch: 'The right suit holds its blade up in guard. The other swings in on a rope, lets go at speed, which arms the whip, and cuts into the guard from the front. Watch whether the guard stops the cut, and what happens to each of them.',
+    mode: 'tdm', tick: 60, seconds: 2.8,
+    init: (b, H) => { H.park([1, 6]); const o = H.o = H.v(0, 14, 0), A = H.place(6, [o.x, o.y, o.z], [1, 0, 0], 'blade'), ROPE = 15, HELD = 27; H.ROPE = ROPE; H.HELD = HELD;
+      const pick = b.world.stars.filter(st => st.s > 4 && st.c.distanceTo(o) > 22 && st.c.distanceTo(o) < 34).sort((x, y) => Math.abs(x.c.y - o.y) - Math.abs(y.c.y - o.y))[0];
+      const to = pick.c.clone().sub(o).normalize(), side = H.v(0, 1, 0).cross(to).normalize(), hit = o.clone().addScaledVector(to, pick.c.distanceTo(o) - pick.s * 0.55);
+      // a bot only keeps a rope while it has someone to run down: give it one, far overhead, where it never flies at them
+      const far = b.world.soldiers[2]; far.dormant = false; far.pos.copy(o).add(H.v(0, 200, 0)); A.ai.target = far;
+      // the rope is set as the sim's fireLine sets it (a bot's own brain lifts the key before a staged press can land); letting go is the real key coming up
+      H.rope = () => { A.line = { side: 1, at: hit.clone(), body: null, r: hit.distanceTo(A.pos), u: 0, t: 0, v0: A.vel.length() }; A.lines--; A.wasLine = 1; A.ai.cmd.line = 1; A.ai.lineFor = 99; };
+      // a rehearsal nobody sees: the same swing, held as long, to learn where it lets go and which way it flies then. The guard is put on that line
+      A.vel.copy(side).multiplyScalar(10); H.rope(); for (let k = 0; k < HELD; k++) b.step(2);
+      const p = A.pos.clone(), sp = A.vel.length(), f = H.f = A.vel.clone().normalize(), g = p.clone().addScaledVector(f, sp * 0.55); A.line = null; A.lines++; A.wasLine = 0;
+      H.place(6, o.clone().addScaledVector(side, -10 * ROPE / 30).toArray(), side.toArray(), 'blade').vel.copy(side).multiplyScalar(10); A.ai.target = far;
+      H.place(1, g.toArray(), f.clone().negate().toArray(), 'blade');
+      // side-on: the camera stands level with the two, square to the flight
+      H.perp = H.v(0, 1, 0).cross(f).normalize(); if (H.perp.z < 0) H.perp.negate();
+      H.plan = { speed: +sp.toFixed(1), guardAt: g.toArray().map(x => +x.toFixed(1)), clear: +Math.min(...b.world.stars.map(st => st.c.distanceTo(g) - st.s)).toFixed(1) }; },
+    frame: (b, H, i, t) => { const A = H.S(6), G = H.S(1), ca = A.ai.cmd, cg = G.ai.cmd, now = b.world.time, d = A.pos.distanceTo(G.pos); let note;
+      // everything the page says is kept as it happens: a frozen suit is thawed and sent back in a few seconds later
+      if (A.whip && !H.armed) H.armed = { speed: A.vel.length() };
+      if (H.cut && !H.cut.after) note = H.cut.after = { whip: !!A.whip, guard: G.guard, g: H.ice(G), a: H.ice(A), gStag: G.staggerT > now, aStag: A.staggerT > now, gv: +G.vel.length().toFixed(1), av: +A.vel.length().toFixed(1) };
+      if (i === 8) cg.guard = true; if (i === H.ROPE) H.rope(); if (i === H.ROPE + H.HELD) ca.line = 0;
+      const go = !!H.armed && !H.cut && d <= 3.6;
+      if (!H.cut) { // it looks where it flies, and at the guard when it cuts; the guard looks at it all the way in
+        const look = go ? G.pos.clone().sub(A.pos).normalize() : A.vel.clone().normalize(); ca.aim = look.toArray(); ca.q = new b.THREE.Quaternion().setFromUnitVectors(H.v(0, 0, -1), look).toArray(); H.aim(1, H.at(A));
+        if (go) H.cut = { i, guard: G.guard, facing: +(-G.aim.dot(look)).toFixed(2), whip: !!A.whip, g: H.ice(G), speed: A.vel.length() }; }
+      ca.slash = go;
+      const pa = H.at(A), pg = H.at(G), mid = pa.clone().add(pg).multiplyScalar(0.5); H.ease(mid.clone().addScaledVector(H.perp, 4 + Math.min(d, 20) * 0.42).add(H.v(0, 0.6, 0)), mid, 0.25);
+      if (i === 0) return H.plan; if (note) return { i, cut: H.cut }; },
+    tell: (b, H) => { const c = H.cut, a = c && c.after, armed = !!H.armed, guarded = !!c && c.whip && c.guard && c.facing > 0.9, landed = !!a && c.g === 'not frozen' && a.g !== 'not frozen', yes = x => x ? 'was' : 'was not';
+      return { ok: guarded && !!a, armed, guarded, landed, text: !armed ? 'The right suit has its guard up. The other is swinging in on its rope; the whip is not armed yet.'
+        : !a ? `The rope was let go at ${H.armed.speed.toFixed(0)} m/s: the whip is armed, and the guard is ${H.S(1).guard ? 'up' : 'down'}.`
+        : `The whip was armed at ${H.armed.speed.toFixed(0)} m/s and cut into a guard that was ${c.guard ? 'up' : 'down'}, from the front. ${landed ? `The guard did not stop it: the guarding suit was ${a.g} and shoved away at ${a.gv} m/s` : `The guard stopped it: the guarding suit was ${a.g}`}, and its guard was ${a.guard ? 'still up' : 'down'} afterwards. The guarding suit ${yes(a.gStag)} staggered; the cutter ${yes(a.aStag)} staggered and was ${a.a}, flying on at ${a.av} m/s.` }; } },
   { id: 'frozen-suit', title: 'A frozen suit', watch: 'The far suit shoots the near one until the whole suit is ice. Watch how many shots it takes, and what happens to a frozen suit a few seconds later.',
     mode: 'tdm', tick: 60, seconds: 6,
     init: (b, H) => { H.park([1, 6]); const o = H.o = H.v(0, 14, 0); H.place(1, [o.x - 2.5, o.y, o.z], [1, 0, 0]); H.place(6, [o.x + 4.5, o.y, o.z], [-1, 0, 0]); H.shots = 0; },

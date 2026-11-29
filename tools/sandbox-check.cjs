@@ -43,6 +43,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
       let ok = !o.error && !o.errors.length && end && end.ok;
       if (s.id === 'clash') ok = ok && (v === 'window' || (end.clashed && !end.hurt));
       if (s.id === 'clash-late') ok = ok && (v === 'windup' ? end.clashed && !end.hurt : v === 'window' ? true : !end.clashed && end.hurt);
+      // the whip was earned by letting go of the rope, it was spent on a suit with its guard up and facing it, and the cut landed (today's rule, #108)
+      if (s.id === 'whip-guard') ok = ok && end.armed && end.guarded && end.landed;
       check(`situation ${name}: ${end ? end.text : o.error}`, !!ok, o.error || o.errors[0] || (mid && mid.text));
     }
     for (const id of lists.screens) {
