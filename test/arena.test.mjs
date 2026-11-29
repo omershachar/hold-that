@@ -48,7 +48,7 @@ test('guns only: nobody is told off for a blade they never had', () => {
   assert.ok(!drainEvents(w).some(e => e.type === 'deny'));
 });
 
-test('a thrown blade recoils the thrower, flies straight, freezes what it hits, and glances off for anyone to take', () => {
+test('a thrown blade recoils the thrower, flies straight, freezes what it hits, and stays in the suit', () => {
   const w = createWorld({ battle: 'duel', seats: [0] }); const [a, b] = pair(w, 14);
   cmd(w, 0, { aim: [0, 0, -1], q: [0, 1, 0, 0], throw: true }); step(w);
   assert.equal(a.blade, false); assert.equal(w.blades.length, 1);
@@ -56,9 +56,49 @@ test('a thrown blade recoils the thrower, flies straight, freezes what it hits, 
   assert.ok(Math.abs(a.mass * a.vel.z + BLADE.mass * bl.vel.z) < 1e-6, 'thrower + blade momentum is zero, as it was');
   let hit = null; run(w, 1, () => { for (const e of drainEvents(w)) if (e.type === 'bladehit') hit = e; });
   assert.ok(hit && hit.id === b.id, 'it hit the target 14 m away');
-  assert.ok(b.fr[hit.part] || b.full); assert.equal(w.blades.length, 1); assert.equal(w.blades[0].state, 'loose', 'it glanced off the suit');
+  assert.ok(b.fr[hit.part] || b.full); assert.equal(w.blades.length, 1); assert.equal(w.blades[0].state, 'in', 'it is in the suit'); assert.ok(hit.stuck);
+  run(w, 1); assert.ok(w.blades[0].pos.distanceTo(b.pos) < R, 'and goes where the suit goes');
   cmd(w, 0, { throw: true }); step(w); assert.ok(drainEvents(w).some(e => e.type === 'deny'), 'nothing left to throw');
   cmd(w, 0, { slash: true }); step(w); assert.ok(drainEvents(w).some(e => e.type === 'deny'), 'nothing to cut with either');
+});
+
+// a throw from 14 m at the height that lands on the legs: under the body's middle, inside its radius
+function legShot(w) { const [a, b] = pair(w, 14); b.pos.y = a.pos.y + 0.25 + 0.6; b.ai.cmd.q = [0, 0, 0, 1]; cmd(w, 0, { aim: [0, 0, -1], q: [0, 1, 0, 0], throw: true }); run(w, 1); return [a, b]; }
+
+test('a blade in the legs keeps them frozen until the suit is issued again, and is left where the old suit was', () => {
+  const w = createWorld({ battle: 'duel', seats: [0] }); const [, b] = legShot(w);
+  assert.equal(w.blades[0].state, 'in'); assert.equal(w.blades[0].part, 'legs'); assert.ok(b.fr.legs && !b.full);
+  run(w, LIMB_THAW + 2); assert.ok(b.fr.legs, 'no thaw with the blade in'); assert.ok(b.spiked);
+  bind(w); freezePart(b, 'torso', null); const was = b.pos.clone(); run(w, MODES.duel.respawn + 1);
+  assert.ok(!b.full && !b.fr.legs && !b.spiked, 'the new suit has its legs');
+  assert.equal(w.blades[0].state, 'loose'); assert.ok(w.blades[0].pos.distanceTo(was) < 3, 'the blade stayed behind');
+});
+
+test('a blade in a frozen suit is taken by touching the body, and not out of a living one', () => {
+  const w = createWorld({ battle: 'duel', seats: [0] }); const [a, b] = legShot(w); drainEvents(w);
+  a.pos.copy(b.pos).add(V3(0, 0, 1.5)); a.vel.set(0, 0, 0); run(w, 0.2); assert.equal(a.blade, false, 'the suit is alive: it keeps it');
+  bind(w); freezePart(b, 'torso', null); a.pos.copy(b.pos).add(V3(0, 0, 1.5)); step(w);
+  // (its own blade, on its back, goes first: one a tick)
+  step(w); assert.ok(a.blade); assert.ok(drainEvents(w).some(e => e.type === 'pickup' && e.from === b.id));
+});
+
+test('two free hands stop a throw from in front, keep it with no blade of their own, and do nothing for a back', () => {
+  for (const [facing, own, want] of [[1, false, 'kept'], [1, true, 'aside'], [-1, false, 'hit']]) {
+    const w = createWorld({ battle: 'duel', seats: [0] }); const [, b] = pair(w, 14);
+    b.stowed = true; b.hand = null; b.blade = own; b.ai.cmd.q = facing > 0 ? [0, 1, 0, 0] : [0, 0, 0, 1]; // (a camera's quaternion: turned half round, it looks along +Z, at the thrower) b.ai.cmd.stow = false; b.ai.cmd.fire = false;
+    cmd(w, 0, { aim: [0, 0, -1], q: [0, 1, 0, 0], throw: true }); const ev = []; run(w, 1, () => ev.push(...drainEvents(w)));
+    const caught = ev.some(e => e.type === 'catch');
+    if (want === 'hit') { assert.ok(!caught && b.full, 'in the back: it lands'); continue; }
+    assert.ok(caught && !b.full && !b.fr.torso, `${want}: nothing froze`);
+    if (want === 'kept') { assert.ok(b.blade); assert.equal(w.blades.length, 0); } else assert.equal(w.blades[0].state, 'loose');
+  }
+});
+
+test('a blade in a suit crosses the wire and rides the mirror\'s body', () => {
+  const w = createWorld({ battle: 'duel', seats: [0] }); const [, b] = legShot(w);
+  const m = createMirror(worldConfig(w)); applySnapshot(m, JSON.parse(JSON.stringify(encodeSnapshot(w))), 0);
+  const bl = m.blades[0]; assert.equal(bl.state, 'in'); assert.equal(bl.in.id, b.id); assert.equal(bl.part, 'legs');
+  assert.ok(bl.pos.distanceTo(w.blades[0].pos) < 0.05, `where the server has it: ${bl.pos.distanceTo(w.blades[0].pos)}`);
 });
 
 test('a thrown blade that misses sticks in the steel and stays there', () => {

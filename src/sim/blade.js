@@ -1,8 +1,10 @@
-// The ice blade: cut at arm's length, or throw it. A thrown blade glances off a suit or sticks in the steel, and whoever
-// has no blade picks it up by touching it, either side, or takes the one on a frozen body the same way. The Drift's claws cut the same way, without the throw.
+// The ice blade: cut at arm's length, or throw it. A thrown blade sticks in the suit it bites or in the steel, and whoever
+// has no blade picks it up by touching it, either side, or takes the one on a frozen body, or in it, the same way. The Drift's claws cut the same way, without the throw.
+// One in your legs stays there: they do not thaw until the suit is issued again. Two free hands stop a throw they can see coming.
 //
 // Both trade momentum: a cut shoves the body it lands on and shoves the cutter back just as hard; a thrown
 // blade carries 2 kg at 26 m/s away from you, so you drift back the other way.
+import * as THREE from 'three';
 import { R, V3, BLADE, WHIP, LINE } from './constants.js';
 import { setStrike, cutRopes, ropeNear, ropeOn, _share } from './line.js';
 import { afterLosing, carries } from './weapons.js';
@@ -10,7 +12,7 @@ import { W, emit, rand } from './ctx.js';
 import { rayEnv, raySphere, nearestSurface, applyImpulse, anchored } from './physics.js';
 import { zoneOf, freezePart, eyeOf, pilotStats } from './combat.js';
 
-const _e = V3(), _d = V3(), _p = V3(), _J = V3(), _r = V3(), _n = V3();
+const _e = V3(), _d = V3(), _p = V3(), _J = V3(), _r = V3(), _n = V3(), _qi = new THREE.Quaternion();
 const MAX_STUCK = 30;
 const clawPart = () => { const r = rand(); return r < 0.45 ? 'legs' : r < 0.75 ? 'arms' : r < 0.93 ? 'torso' : 'head'; };
 
@@ -114,10 +116,33 @@ function onRope(b, i, dt) {
   }
   if (pickUp(b)) W.blades.splice(i, 1);
 }
+// a blade in a suit rides with it: where it went in and how it lies are kept in the body's own frame. `seatBlade` is the mirror's too
+export function seatBlade(b) { const h = b.in; b.pos.copy(b.off).applyQuaternion(h.q).add(h.pos); b.dir.copy(b.ldir).applyQuaternion(h.q); b.vel.copy(h.vel); return b; }
+function stickIn(b, h, part) {
+  _qi.copy(h.q).invert(); _d.subVectors(b.pos, h.pos); if (_d.length() > R * 0.85) _d.setLength(R * 0.85);
+  b.state = 'in'; b.in = h; b.part = part; b.life = h.lives || 0; b.t = W.time; b.off = _d.clone().applyQuaternion(_qi); b.ldir = b.dir.clone().applyQuaternion(_qi); seatBlade(b);
+}
+// it leaves the suit where the suit was: a respawn issues a new suit somewhere else, and the Drift's shatter
+const dropOut = b => { b.in = null; b.state = 'loose'; b.vel.set(0, 0, 0); b.t = W.time; };
+// in a living suit it is that suit's problem; in a frozen one it is anyone's who has none, by touching the body
+function inBody(b, i) {
+  const h = b.in; if (h.dormant || (h.lives || 0) !== b.life) return dropOut(b);
+  seatBlade(b); if (b.part === 'legs' && !h.full) h.spiked = true;
+  if (!h.full) return;
+  for (const o of W.soldiers) {
+    if (o === h || !canTake(o) || o.pos.distanceToSquared(h.pos) > BLADE.pickup * BLADE.pickup) continue;
+    o.blade = true; if (!o.hand && !o.stowed) o.hand = 'blade'; const ps = pilotStats(o); if (ps) ps.pickups++;
+    emit('pickup', { id: o.id, b: b.id, from: h.id, stuck: true, at: b.pos.toArray() }); W.blades.splice(i, 1); return;
+  }
+}
+// two free hands and a throw coming from in front: it is stopped. With no blade of their own they keep it; with one, it is knocked aside
+const canCatch = (o, dir) => o.stowed && !o.full && !o.fr.arms && !o.zombie && !o.orb && !o.carry && !o.hold && o.fwd.dot(dir) < -BLADE.catchCone;
 export function bladesStep(dt) {
   lootBodies();
+  for (const s of W.soldiers) s.spiked = false;
   for (let i = W.blades.length - 1; i >= 0; i--) {
     const b = W.blades[i];
+    if (b.state === 'in') { inBody(b, i); continue; }
     if (b.state === 'rope') { onRope(b, i, dt); continue; }
     if (snag(b)) continue;
     if (b.state === 'loose') { b.pos.addScaledVector(b.vel, dt); if (nearestSurface(b.pos, _n, 0).d < 0.25) { b.state = 'stuck'; b.vel.set(0, 0, 0); b.dir.copy(_n).negate(); } }
@@ -131,13 +156,18 @@ export function bladesStep(dt) {
     }
     if (t > reach) { b.pos.addScaledVector(b.vel, dt); if (W.time - b.t > BLADE.life) W.blades.splice(i, 1); continue; }
     b.pos.addScaledVector(_d, t);
-    if (hit) {
+    if (hit && hit.id !== b.owner && canCatch(hit, _d)) {
+      const keep = !hit.blade, ps = pilotStats(hit); if (ps) ps.catches++;
+      emit('catch', { id: hit.id, b: b.id, by: b.owner, keep, at: b.pos.toArray() });
+      if (keep) { hit.blade = true; W.blades.splice(i, 1); } else { b.vel.copy(hit.vel).addScaledVector(hit.up, 2); b.state = 'loose'; b.t = W.time; b.owner = hit.id; }
+    } else if (hit) {
       const owner = W.soldiers[b.owner], part = zoneOf(hit, b.pos), froze = freezePart(hit, part, owner);
       const ps = pilotStats(owner); if (ps) { ps.bladeHits++; if (froze) ps.parts[part]++; }
       _J.subVectors(b.vel, hit.vel).multiplyScalar(BLADE.mass); applyImpulse(hit, _J, _r.subVectors(b.pos, hit.pos));
-      emit('bladehit', { b: b.id, id: hit.id, by: b.owner, part, froze, at: b.pos.toArray() });
-      // it glances off the suit and drifts, for anyone to take
-      _d.copy(b.vel).multiplyScalar(-0.08).add(hit.vel); b.vel.copy(_d); b.state = 'loose'; b.t = W.time;
+      emit('bladehit', { b: b.id, id: hit.id, by: b.owner, part, froze, stuck: froze || hit.full, at: b.pos.toArray() });
+      // where it bit, or in a suit already frozen through, it stays in. Off a plate, a frozen limb or a moment's grace it glances and drifts, for anyone to take
+      if (froze || hit.full) stickIn(b, hit, part);
+      else { _d.copy(b.vel).multiplyScalar(-0.08).add(hit.vel); b.vel.copy(_d); b.state = 'loose'; b.t = W.time; }
     } else {
       b.state = 'stuck'; b.vel.set(0, 0, 0); nearestSurface(b.pos, _n, 0); b.pos.addScaledVector(_d, 0.25); // driven in
       emit('stick', { b: b.id, at: b.pos.toArray(), dir: _d.toArray() });

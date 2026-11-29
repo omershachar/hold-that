@@ -90,8 +90,8 @@ export function freezePart(s, part, shooter) {
   return true;
 }
 
-// frozen legs come back on their own, counted from the last new freeze: more shots on the shield don't restart it. A locked suit keeps them until it thaws whole
-export function thawLegs(s, after) { if (s.fr.legs && !s.full && !s.dormant && W.time - s.hitT > after) { s.fr.legs = false; emit('thaw', { id: s.id, part: 'legs' }); } }
+// frozen legs come back on their own, counted from the last new freeze: more shots on the shield don't restart it. A locked suit keeps them until it thaws whole, and legs with a blade in them (spiked: blade.js) until the suit is issued again
+export function thawLegs(s, after) { if (s.fr.legs && !s.full && !s.dormant && !s.spiked && W.time - s.hitT > after) { s.fr.legs = false; emit('thaw', { id: s.id, part: 'legs' }); } }
 
 // a bot's eye: where it would put the shot, written into its command. Error grows with distance and target speed; the gun's own spread comes on top, as for anyone. Returns false if it held fire
 export function aiAim(s, target, cmd) {

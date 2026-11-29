@@ -178,6 +178,7 @@ export function narrate(w, pilotId, events) {
       case 'cut': if (w.soldiers[e.by] === me) lines.push(`Your ${e.claw ? 'claws' : 'blade'} cut ${who(e.id)} in the ${e.part}${e.froze ? '' : ': absorbed'}`); else if (w.soldiers[e.id] === me) lines.push(`${who(e.by)} cut you: ${e.part}${e.froze ? ' frozen' : ' (absorbed)'}`); break;
       case 'slash': if (w.soldiers[e.id] === me && e.hit < 0 && !e.ropes) lines.push(`Your cut met nothing: nobody within ${e.whip ? 4 : 2.5} m in front of you`); break;
       case 'throw': if (w.soldiers[e.id] === me) lines.push('You threw your blade. Anyone with no blade can pick it up by touching it, you included.'); break;
+      case 'catch': if (w.soldiers[e.id] === me) lines.push(e.keep ? 'You caught a thrown blade with your free hands: it is yours' : 'You knocked a thrown blade aside with your free hands'); else if (w.soldiers[e.by] === me) lines.push(`${who(e.id)} caught your thrown blade`); break;
       case 'bladehit': if (w.soldiers[e.by] === me) lines.push(`Your thrown blade hit ${who(e.id)} in the ${e.part}${e.froze ? '' : ': absorbed'}`); else if (w.soldiers[e.id] === me) lines.push(`A thrown blade hit you: ${e.part}`); break;
       case 'respawn': if (w.soldiers[e.id] === me) lines.push('You thawed back in at your gate'); break;
       case 'revive': if (w.soldiers[e.id] === me) lines.push(`${who(e.by)} thawed you`); else if (w.soldiers[e.by] === me) lines.push(`You thawed ${who(e.id)}`); break;

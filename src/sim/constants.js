@@ -58,7 +58,7 @@ export const TAKEOVER_DELAY = 1.2;        // seconds after your suit locks befor
 export const MASS = 72;                   // a suited soldier (kg)
 export const INERTIA = 0.4 * R * R;       // moment of inertia per kg (a solid sphere of the body's radius): spin = torque / (m * INERTIA)
 // the ice blade: a cut freezes the part it lands on and shoves the body; thrown, it flies straight, and anyone without a blade can pick it up after
-export const BLADE = { pickup: 2.2, reach: 2.5, cone: 0.62, cd: 0.55, speed: 26, mass: 2, shove: 1.6, life: 6 };
+export const BLADE = { pickup: 2.2, reach: 2.5, cone: 0.62, cd: 0.55, speed: 26, mass: 2, shove: 1.6, life: 6, catchCone: 0.25 }; // catchCone: how squarely free hands must face a throw to stop it (the cosine)
 export const FLAG = { mass: 8, r: 0.7, throwSpeed: 14, touch: 1.7, returnAfter: 25 };
 
 // balance knobs, tuned with tools/sim.mjs: an army left to itself should not win the later drills without you

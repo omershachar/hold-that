@@ -125,7 +125,7 @@ export function buildServer() {
     S.view.edges.push = { dir: S.view.aim(V3()).toArray(), power, kick }; await S.act(); return { did: `pushed at power ${power}` };
   });
 
-  tool('stow', 'Put your weapon on its clip, both hands free, or take it back out. Free hands catch faster flights, crawl half as fast again, close on the next thing almost at once, and a full push from a hold is the hardest there is. The trigger takes the weapon back out, and that is all it does that time.', {}, async () => { need(); S.view.edges.stow = true; await S.act(); return { did: me().stowed ? 'both hands free' : `${me().hand} in hand` }; });
+  tool('stow', 'Put your weapon on its clip, both hands free, or take it back out. Free hands stop a thrown blade you are facing (and keep it if you have none), catch faster flights, crawl half as fast again, close on the next thing almost at once, and a full push from a hold is the hardest there is. The trigger takes the weapon back out, and that is all it does that time.', {}, async () => { need(); S.view.edges.stow = true; await S.act(); return { did: me().stowed ? 'both hands free' : `${me().hand} in hand` }; });
 
   tool('line', 'Say which hands hold a rope now: left, right, both, or off. A hand newly on fires its rope where you look, a hand no longer on lets go, so left, then turn, then both puts a rope on each of two things. Two on one point reel faster; on two points you are pulled between them and can hang still. It catches what is under your crosshair (observe: you.line_would_catch), and reels you in, so look off to the side of your flight: your speed rises as the radius falls, until the turn pulls 6 g. Letting go flies you off along the tangent. Let go at 16 m/s or more with a blade and your next cut within a second is a whip: it reaches further and cannot be absorbed or stopped, but your line is fixed. Two lines a flight; touching anything refills them.', {
     side: z.enum(['left', 'right', 'both', 'off']),
@@ -143,7 +143,7 @@ export function buildServer() {
     for (let i = 0; S.remote && me().hand === was && i < 20 && !S.closed; i++) await S.advance(0.05); // a seat on a server hears the result in a snapshot
     return { did: me().hand === was ? `nothing to swap to: still ${was || 'empty-handed'}` : `now in hand: ${me().hand}` };
   });
-  tool('throw_blade', 'Throw the ice blade where you look: 26 m/s, dead straight, freezes the part it hits. It glances off or sticks, and anyone with no blade takes it by touching it. Carrying a flag, this throws the flag instead.', {}, async () => {
+  tool('throw_blade', 'Throw the ice blade where you look: 26 m/s, dead straight, freezes the part it hits. It stays in the suit it bites (in the legs it keeps them frozen until that suit is out) or sticks in the steel; two free hands facing it stop it; anyone with no blade takes a loose one, or one in a frozen body, by touching it. Carrying a flag, this throws the flag instead.', {}, async () => {
     need(); S.view.edges.throw = true; await S.act(); return { did: 'threw' };
   });
 

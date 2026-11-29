@@ -294,7 +294,7 @@ function tutorialSteps() {
     { t: 'Knees up', s: `Press ${kbd('tuck')}. Your legs tuck in front of your chest and take the hits meant for it. Tucked you spin fast; arms out (holding ${kbd('grab')}) you spin slowly.`, check: () => P.tucked },
     { t: 'Draw your blade', s: `The blade rides on your back. Right click draws it and cuts; while it is out your trigger cuts too and the gun is away. ${kbd('swap')} swaps back. Hold right click, or ${kbd('throw')}, to throw it: anyone with no blade can pick one up by touching it, or take one off a frozen body the same way.`, check: () => st().draws >= 1 },
     { t: 'Cut a rope', s: `Fire a rope and, still looking along it, right click: a swing cuts any rope it passes close to, yours or anyone's. That is how you get free of a rope someone has on you. A stray blade that touches a rope catches on it, and the rope swings it into whoever it meets.`, check: () => st().ropeCuts >= 1 },
-    { t: 'Both hands free', s: `Press ${kbd('stow')}: your weapon goes on its clip. Free hands catch faster flights, crawl faster, close on the next thing almost at once, and a full push from a hold is the hardest there is. Press it again, or pull the trigger, to take the weapon back out: that pull does not fire.`, check: () => s().stowed },
+    { t: 'Both hands free', s: `Press ${kbd('stow')}: your weapon goes on its clip. Free hands catch faster flights, crawl faster, close on the next thing almost at once, a full push from a hold is the hardest there is, and they stop a thrown blade you are facing: yours to keep if you have none. Press it again, or pull the trigger, to take the weapon back out: that pull does not fire.`, check: () => s().stowed },
     { t: 'Freeze your own legs', s: `Press ${kbd('freeze')}. Until they thaw you give up pushing, and gain a shield and a steady gun.`, check: () => st().selfFreeze },
     { t: 'Give an order', s: `Look at a star and press ${kbd('hold')}: your toon holds it. <kbd>1</kbd>–<kbd>5</kbd> picks a toon, <kbd>6</kbd> all. ${kbd('follow')} follow, ${kbd('gate')} gate, ${kbd('spread')} spread, ${kbd('lock')} lock on you and fly as one block, with you behind the front rank.`, check: () => st().orders >= 1,
       start: () => { const b = s(); b.fr.legs = false; b.disabled = false; b.outT = null; log('Instructor: suit thawed.', 'gold'); } },
@@ -542,7 +542,8 @@ function handleEvents() {
         else if (d && d === mine) log('Your blade was taken.', 'gold');
         break;
       }
-      case 'bladehit': { const at = V3().fromArray(e.at); frostBurst(at, 30); sfx(Audio.shatter, at, 1); if (world.soldiers[e.by] === mine) hitLabel(e.froze ? `Blade · ${e.part}` : 'Blade · absorbed', e.froze && world.soldiers[e.id].full); break; }
+      case 'bladehit': { const at = V3().fromArray(e.at); frostBurst(at, 30); sfx(Audio.shatter, at, 1); if (world.soldiers[e.by] === mine) hitLabel(e.froze ? `Blade · ${e.part}` : 'Blade · absorbed', e.froze && world.soldiers[e.id].full); else if (live && world.soldiers[e.id] === mine && e.stuck && e.part === 'legs' && !mine.full) log('A blade is in your legs: they stay frozen until this suit is out.', 'enemy'); break; }
+      case 'catch': { const at = V3().fromArray(e.at), s = world.soldiers[e.id]; sfx(Audio.clink, at, 1); emit(at, V3(), ICE, 0.25, 0.35, 10, 1.8); if (live && s === mine) log(e.keep ? 'Caught it: the blade is yours.' : 'You knocked the blade aside.', 'gold'); else if (live && world.soldiers[e.by] === mine) hitLabel('Blade · caught', false); break; }
       case 'stick': { const at = V3().fromArray(e.at); sfx(Audio.clink, at, 0.9); emit(at, V3(), ICE, 0.3, 0.4, 10, 2); break; }
       case 'respawn': {
         const s = world.soldiers[e.id]; frostBurst(s.pos.clone(), 24);
@@ -974,7 +975,7 @@ function updateHud(dt) {
   { const on = !!s.whip && state.mode === 'play', chip = $('whipchip'); chip.hidden = !on; if (on) chip.lastChild.textContent = Math.max(0, s.whip.until - world.time).toFixed(1); }
   updateLineMarks(s, dt);
   updateHint(s);
-  $('legsV').textContent = s.fr.legs ? 'Frozen shield' : P.tucked ? 'Tucked' : 'Free'; $('legsV').className = s.fr.legs ? 'f' : '';
+  $('legsV').textContent = s.fr.legs ? (world.blades.some(b => b.state === 'in' && b.in === s && b.part === 'legs') ? 'Blade in them' : 'Frozen shield') : P.tucked ? 'Tucked' : 'Free'; $('legsV').className = s.fr.legs ? 'f' : '';
   const down = V3(0, -1, 0).applyQuaternion(P.bodyQ); const toGate = V3().subVectors(ENEMY_GATE, s.pos).normalize(); const dd = down.dot(toGate);
   $('downV').textContent = dd > 0.85 ? 'Enemy gate' : dd < -0.85 ? 'Own gate (!)' : Math.abs(down.y) > 0.85 ? (down.y < 0 ? 'Floor' : 'Ceiling') : 'A wall'; $('downV').className = dd > 0.85 ? '' : 'w';
   if (isTouch) touchButtons(s);

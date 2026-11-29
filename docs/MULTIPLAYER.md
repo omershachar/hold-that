@@ -33,6 +33,10 @@ Server-authoritative rooms over one WebSocket (`/ws`), JSON messages. The protoc
 - **A swing** on one rope between snapshots is dead-reckoned round the anchor, the radius closing and the angle turned as angular momentum has it. On two ropes there is no one point to go round, and it flies straight until the next snapshot. At 27 m/s on an 11 m radius that is 0.004 m off against 0.014 m flying straight, and 0.007 m against 0.187 m when snapshots come 150 ms apart (`test/net.test.mjs`).
 - **A kick out of a fold.** The fold crosses as one bit, and `pushExit` wants how hard you landed and how far through you are. The mirror works those out when the bit rises: the arrival from its own last velocity and the contact normal, the moment from how far the last interval's flight took it. A pilot's row has the normal, so this is for pilots only; other soldiers' folds stay a plain `true`. Against the sim, over landings from 6 to 23 m/s, the preview and the predicted kick are 0.19 m/s off on average and 1.45 m/s at worst, in the last ticks of a fold, where the slide falls fastest. With no note of the landing it was 1.96 m/s on average.
 
+## A blade in a suit (protocol 9)
+
+A thrown blade that bites stays in the body, as state `in` in `snap.blades`. Its row then carries the place and the direction in that body's own frame, and two more numbers: the soldier's id and the part (0 head, 1 torso, 2 arms, 3 legs). The mirror seats it on its own copy of the body every frame (`seatBlade`), so it rides a dead-reckoned or tumbling body with no lag of its own. Legs with a blade in them do not thaw; that is the server's rule, and the page reads it off the blade list for the HUD. `catch` is the event for free hands stopping a throw.
+
 ## Hands and swings
 
 Bit 24 of a soldier's flags is a weapon on its clip: the mirror sets `stowed` and an empty hand. A swing's pivot does not cross the wire: on a mirror `swing` stays a plain `true`, and the hand is drawn to the nearest surface. The exit line comes from the velocity, which does cross.

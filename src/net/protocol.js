@@ -10,9 +10,9 @@
 //   a seat is taken back after a dropped connection by connecting to /ws?token=<the token from welcome>. docs/API.md lists every field
 //   a snapshot's ropes, when anyone has one out: [soldierId, x, y, z, bodyId, side], one row a rope: the anchor, the body it is on or -1, and the hand
 import * as THREE from 'three';
-import { createWorld, bind, newStats, ropeOn, V3, ABSORB, LINE, WHIP, FLAG, STEP } from '../sim/index.js';
+import { createWorld, bind, newStats, ropeOn, seatBlade, V3, ABSORB, LINE, WHIP, FLAG, STEP } from '../sim/index.js';
 
-export const PROTOCOL = 8;              // 8: two ropes a soldier, a blade on a rope; 7: a battle can have no lines; 6: lines, the whip, lines left, a stowed weapon; 5: how far a soldier's legs are coiled; 4: a battle's arms and per-side teams, hands, folds, swings and blocks, loose blades; 3: rooms have a map, pilots report their trim; 2: arena modes, blades, flags, spin
+export const PROTOCOL = 9;              // 9: a blade in a suit; 8: two ropes a soldier, a blade on a rope; 7: a battle can have no lines; 6: lines, the whip, lines left, a stowed weapon; 5: how far a soldier's legs are coiled; 4: a battle's arms and per-side teams, hands, folds, swings and blocks, loose blades; 3: rooms have a map, pilots report their trim; 2: arena modes, blades, flags, spin
 export const SNAP_EVERY = 3;            // ticks between snapshots: 20 Hz at the 60 Hz sim
 export const MAX_MESSAGE = 16 * 1024;   // client → server; snapshots are bigger and flow the other way
 export const ROOM_SIDE_LIMIT = 8;       // humans per side
@@ -23,7 +23,7 @@ export const cleanName = v => String(v ?? '').replace(/[^\p{L}\p{N} _.\-']/gu, '
 
 const PARTS = ['head', 'torso', 'arms', 'legs'];
 const KINDS = ['wall', 'star', 'gate'];
-const FLAG_STATES = ['home', 'carried', 'loose'], BLADE_STATES = ['fly', 'stuck', 'loose', 'rope'];
+const FLAG_STATES = ['home', 'carried', 'loose'], BLADE_STATES = ['fly', 'stuck', 'loose', 'rope', 'in'];
 export const STRIDE = 15;               // numbers per soldier in a snapshot
 const r3 = v => Math.round(v * 1000) / 1000;
 const r4 = v => Math.round(v * 10000) / 10000;
@@ -49,7 +49,8 @@ export function encodeSnapshot(w) {
   const gates = w.gates.map(g => [g.corners.map(Number), g.armed ? 1 : 0]);
   const orders = w.armies.map(a => a.orders ? a.orders.map(o => o.kind) : null);
   const mop = w.armies.map(a => a.mopUp ? a.mopUp.enemy.id : -1);
-  const blades = w.blades.map(b => { const d = b.state === 'stuck' ? b.dir : b.vel; return [b.id, BLADE_STATES.indexOf(b.state), r3(b.pos.x), r3(b.pos.y), r3(b.pos.z), r3(d.x), r3(d.y), r3(d.z), b.army]; });
+  // a blade in a suit is sent in that suit's frame, where it went in and how it lies, with whose suit and which part: the mirror seats it on its own copy of the body every frame
+  const blades = w.blades.map(b => { const p = b.state === 'in' ? b.off : b.pos, d = b.state === 'in' ? b.ldir : b.state === 'stuck' ? b.dir : b.vel, row = [b.id, BLADE_STATES.indexOf(b.state), r3(p.x), r3(p.y), r3(p.z), r3(d.x), r3(d.y), r3(d.z), b.army]; if (b.state === 'in') row.push(b.in.id, PARTS.indexOf(b.part)); return row; });
   let arena = null;
   if (w.arena) {
     const timers = []; for (const m of w.soldiers) if (m.respawnAt != null || m.reviveT > 0) timers.push([m.id, m.respawnAt != null ? r3(m.respawnAt) : -1, r3(m.reviveT)]);
@@ -101,8 +102,9 @@ export function applySnapshot(w, snap, nowSec) {
   for (const m of w.soldiers) m.heldBy = null; for (const m of w.soldiers) if (m.hold) m.hold.heldBy = m; // who has whom, for the hints
   // the thrown blades, kept as the same objects while they live so the renderer can follow them
   const prev = new Map(w.blades.map(b => [b.id, b]));
-  w.blades = (snap.blades || []).map(([id, st, x, y, z, dx, dy, dz, army]) => {
+  w.blades = (snap.blades || []).map(([id, st, x, y, z, dx, dy, dz, army, host, part]) => {
     const b = prev.get(id) || { id, pos: V3(), vel: V3(), dir: V3(), army, netT: nowSec };
+    if (st === 4) { const h = w.soldiers[host]; if (h) { b.state = 'in'; b.army = army; b.in = h; b.part = PARTS[part]; b.off = (b.off || V3()).set(x, y, z); b.ldir = (b.ldir || V3()).set(dx, dy, dz); b.netPos = null; seatBlade(b); return b; } } b.in = null;
     b.state = BLADE_STATES[st]; b.army = army; b.netPos = (b.netPos || V3()).set(x, y, z); b.netT = nowSec;
     if (st === 1) { b.vel.set(0, 0, 0); b.dir.set(dx, dy, dz); b.pos.set(x, y, z); } else { b.vel.set(dx, dy, dz); b.dir.copy(b.vel).normalize(); if (!prev.has(id)) b.pos.set(x, y, z); }
     return b;
@@ -173,7 +175,7 @@ function swung(m, age, out) {
 }
 export function advanceMirror(w, nowSec, smooth = 1) {
   // thrown blades and a loose flag fly straight: position + velocity x age
-  for (const b of w.blades) if (b.state !== 'stuck' && b.netPos) { _p.copy(b.netPos).addScaledVector(b.vel, Math.min(nowSec - b.netT, 0.2)); b.pos.lerp(_p, b.pos.distanceToSquared(_p) > 16 ? 1 : 0.5); }
+  for (const b of w.blades) if (b.state === 'in') { if (b.in) seatBlade(b); } else if (b.state !== 'stuck' && b.netPos) { _p.copy(b.netPos).addScaledVector(b.vel, Math.min(nowSec - b.netT, 0.2)); b.pos.lerp(_p, b.pos.distanceToSquared(_p) > 16 ? 1 : 0.5); }
   if (w.flags) for (const f of w.flags) if (f.state === 'loose' && f.netPos) { _p.copy(f.netPos).addScaledVector(f.vel, Math.min(nowSec - f.netT, 0.15)); f.pos.lerp(_p, 0.5); }
   for (const m of w.soldiers) {
     if (!m.netPos) continue;

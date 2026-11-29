@@ -5,7 +5,7 @@
 ```
 src/sim/      the rules. No DOM, no renderer, no Math.random. Seeded, fixed 60 Hz step.
               world.js (commands, the tick), physics.js (mass, impulses, spin, folds, swings, grips, the one rule for legs), line.js (the line, the reel, the whip), formation.js (linked blocks), weapons.js (loadouts, the hand), combat.js (flash gun),
-              blade.js (cuts, throws, thrown blades), modes.js (arena rules: respawns, flags, waves), ai.js, battles.js
+              blade.js (cuts, throws, thrown blades, a blade in a suit, a catch), modes.js (arena rules: respawns, flags, waves), ai.js, battles.js
 src/net/      the multiplayer wire protocol: snapshots in, mirror worlds out
 src/agent/    what an agent sees and does: a pilot's view, HUD and inputs (no MCP code)
 src/client/   Three.js renderer, WebAudio, HUD, input, lobby. Reads the world, sends commands. rig.js poses the legs, with no renderer, so tests can too

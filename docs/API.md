@@ -63,9 +63,10 @@ The one way the world reports back. Every event is `{ type, t, ...fields }`, whe
 | Blade | `slash` | `id, hit, ropes, claw, whip, aim` |
 | | `cut` | `id, by, part, froze, claw, whip, at` |
 | | `throw` | `id, b` (the blade's id) |
-| | `bladehit` | `b, id, by, part, froze, at` |
+| | `bladehit` | `b, id, by, part, froze, stuck, at`. `stuck`: it stayed in the suit |
+| | `catch` | `id, b, by, keep, at`. Free hands stopped a throw; `keep`: the catcher had no blade and has this one now |
 | | `stick` | `b, at, dir` |
-| | `pickup` | `id, at`, and `b` or `from` |
+| | `pickup` | `id, at`, and `b` (a loose blade) or `from` (a frozen body's own), or both with `stuck` (one that was in the body) |
 | | `draw`, `stow` | `id` (`draw` also `weapon`) |
 | Ropes | `line` | `id, side, at, body` |
 | | `lineoff` | `id, side` |
@@ -129,7 +130,7 @@ The server is configured by environment variables only; they are listed in `serv
 
 ## 3. The server over a WebSocket
 
-`ws://<host>/ws`, JSON messages, each with a type in `t`. The server steps the world at 60 Hz and sends a snapshot at 20 Hz; a client builds a mirror world from the config it is given and copies snapshots into it. `PROTOCOL` in `src/net/protocol.js` is the version, 8 today, and a client that reads a different one in `welcome` should stop. [MULTIPLAYER.md](MULTIPLAYER.md) has the behaviour: lobbies, drops, watching, what is predicted.
+`ws://<host>/ws`, JSON messages, each with a type in `t`. The server steps the world at 60 Hz and sends a snapshot at 20 Hz; a client builds a mirror world from the config it is given and copies snapshots into it. `PROTOCOL` in `src/net/protocol.js` is the version, 9 today, and a client that reads a different one in `welcome` should stop. [MULTIPLAYER.md](MULTIPLAYER.md) has the behaviour: lobbies, drops, watching, what is predicted.
 
 To take back a seat after a dropped connection, connect to `/ws?token=<the token from welcome>`.
 

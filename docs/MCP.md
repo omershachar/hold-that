@@ -19,7 +19,7 @@ node tools/mcp-call.mjs battle_start '{"battle":"training"}'
 
 Bots play by the same rules through the same command as any pilot, so nothing an agent does here is a special case.
 
-`battle_start` takes the arena modes too (`duel`, `tdm`, `ctf`, `survival`) with `side` to pick a team; side 1 in `survival` plays as the Drift, whose `fire` is its claws. `slash` cuts with the ice blade and `throw_blade` throws it (once; carrying a flag, it throws the flag). `swap_weapon` says what is now in hand, or that nothing changed. `observe` reports the weapon in hand (`you.in_hand`), the blade, a carried body, the arena score, both flags and the wave.
+`battle_start` takes the arena modes too (`duel`, `tdm`, `ctf`, `survival`) with `side` to pick a team; side 1 in `survival` plays as the Drift, whose `fire` is its claws. `slash` cuts with the ice blade and `throw_blade` throws it (once; carrying a flag, it throws the flag). A thrown blade stays in the suit it bites: in the legs it keeps them frozen until that suit is out, and it is taken by touching the frozen body. With `stow` on, your free hands stop a throw you are facing. `swap_weapon` says what is now in hand, or that nothing changed. `observe` reports the weapon in hand (`you.in_hand`), the blade, a carried body, the arena score, both flags and the wave.
 
 ## Fair play
 

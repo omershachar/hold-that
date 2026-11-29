@@ -120,7 +120,7 @@ const send = (w, line, extra = {}) => setCommand(w, 0, { ...emptyCommand(), trim
 const wire = (w, m, now = 0) => { const snap = JSON.parse(JSON.stringify(encodeSnapshot(w))); applySnapshot(m, snap, now); bind(w); return snap; };
 
 test('a quiet snapshot has no lines field; a line in one reaches the mirror, whose body and side are right, and lines left and the whip with it', () => {
-  const { w, a, m } = lineRoom(); assert.equal(PROTOCOL, 8);
+  const { w, a, m } = lineRoom(); assert.ok(PROTOCOL >= 8);
   assert.ok(!('lines' in encodeSnapshot(w)), 'a quiet snapshot pays nothing');
   send(w, 1); step(w); assert.ok(a.line); const snap = wire(w, m); const ma = m.soldiers[a.id];
   assert.equal(snap.lines.length, 1); assert.equal(snap.lines[0].length, 6); assert.equal(snap.lines[0][0], a.id); assert.equal(snap.lines[0][5], 1);
