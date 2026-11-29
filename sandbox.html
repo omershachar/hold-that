@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Battle Room sandbox</title>
+<link rel="stylesheet" href="src/sandbox/sandbox.css">
+</head>
+<body>
+<nav id="list">
+  <h1>Battle Room sandbox</h1>
+  <p class="lead">Pick anything on this list to see it in the real game, without playing to it. Every choice is a link you can send.</p>
+  <h2>Situations</h2>
+  <p class="sub">A moment of play, staged and played by the real rules.</p>
+  <div id="situations"></div>
+  <h2>Screens</h2>
+  <p class="sub">Every screen the game can show, opened directly.</p>
+  <div id="screens"></div>
+</nav>
+<main>
+  <header>
+    <div class="head"><h2 id="what"></h2><p id="watch"></p></div>
+    <div id="variants" hidden><b id="variantTitle"></b><div class="row" id="variantOptions"></div><p id="variantNote"></p></div>
+    <div class="bar">
+      <div class="group"><span class="cap">Screen</span><div class="row" id="sizes"></div></div>
+      <div class="group"><span class="cap">Controls</span><div class="row"><a class="btn" id="touch"></a><a class="btn" id="pad"></a></div></div>
+      <div class="group"><span class="cap">Time</span><div class="row"><button class="btn" id="restart" type="button">Restart</button><a class="btn" id="pause"></a><button class="btn" id="step" type="button">One frame</button><span class="row" id="speeds"></span></div></div>
+    </div>
+    <p id="touchNote" class="bad" hidden>This browser did not let the sandbox switch touch on or off, so the game is showing what this device really is.</p>
+    <p id="status" aria-live="polite"></p>
+  </header>
+  <div id="stage"><div id="device"></div></div>
+  <footer><span id="sizeNote"></span><input id="link" readonly aria-label="Link to this view"><button class="btn" id="copy" type="button">Copy link</button></footer>
+</main>
+<script type="module" src="src/sandbox/main.js"></script>
+</body>
+</html>

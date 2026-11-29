@@ -5,7 +5,7 @@
 // Both trade momentum: a cut shoves the body it lands on and shoves the cutter back just as hard; a thrown
 // blade carries 2 kg at 26 m/s away from you, so you drift back the other way.
 import * as THREE from 'three';
-import { R, V3, BLADE, WHIP, LINE, GUARD } from './constants.js';
+import { R, V3, BLADE, WHIP, LINE, GUARD, TUNE } from './constants.js';
 import { setStrike, cutRopes, ropeNear, ropeOn, _share } from './line.js';
 import { afterLosing, carries } from './weapons.js';
 import { W, emit, rand } from './ctx.js';
@@ -32,7 +32,11 @@ export function cutTarget(s, aim, whip = false) {
 // Blade on blade. Is `o` cutting back at `s` on this very tick? Its command says so before its turn comes, so who is stepped first does not decide a duel
 const cmdOf = o => o.pilot != null ? W.pilots[o.pilot].cmd : o.ai.cmd;
 function cutsBack(o, s, aim) {
-  if (o.full || o.fr.arms || o.carry || o.guard || o.slashCd > 0 || o.clashT === W.tick || (o.zombie ? s.zombie : !o.blade || o.hand !== 'blade')) return false;
+  if (o.full || o.fr.arms || o.carry || o.guard || o.clashT === W.tick || (o.zombie ? s.zombie : !o.blade || o.hand !== 'blade')) return false;
+  // the open decision (#108), both off unless TUNE says so: a cut on its way, or one made a moment ago, also counts as cutting back
+  if (TUNE.cutWindup > 0 && o.windT >= 0 && o.aim.dot(aim) < -GUARD.cone) return true;
+  if (TUNE.clashWindow > 0 && o.cutAim && W.tick - o.cutT <= TUNE.clashWindow && o.cutAim[0] * aim.x + o.cutAim[1] * aim.y + o.cutAim[2] * aim.z < -GUARD.cone) return true;
+  if (o.slashCd > 0) return false;
   const c = cmdOf(o); if (!c.slash && !c.fire) return false;
   return c.aim[0] * aim.x + c.aim[1] * aim.y + c.aim[2] * aim.z < -GUARD.cone;
 }
@@ -45,6 +49,7 @@ export function slash(s, aim) {
   const whip = !!s.whip && s.blade && !s.zombie && !s.carry;
   if (!whip && (s.full || s.fr.arms || s.slashCd > 0 || s.carry || (!s.zombie && !s.blade))) return null;
   s.slashCd = s.zombie ? s.clawCd : BLADE.cd; s.whip = null;
+  if (TUNE.clashWindow > 0) { s.cutT = W.tick; s.cutAim = [aim.x, aim.y, aim.z]; }
   const ropes = s.zombie ? 0 : cutRopes(s, aim, whip ? WHIP.reach + R : BLADE.reach + R), o = cutTarget(s, aim, whip);
   const stopped = !!o && !whip && guards(o, aim), met = !!o && !whip && !stopped && cutsBack(o, s, aim); // a blade in the way: nothing lands
   emit('slash', { id: s.id, hit: o && !stopped && !met ? o.id : -1, ropes, claw: !!s.zombie, whip, aim: [aim.x, aim.y, aim.z] });
@@ -52,6 +57,7 @@ export function slash(s, aim) {
   if (stopped || met) {
     eyeOf(s, _e); _p.copy(_e).add(o.pos).multiplyScalar(0.5); partBlades(s, o, aim);
     if (stopped) { if (guardStops(o, s, 'cut', _p)) { s.staggerT = W.time + GUARD.stagger; s.slashCd = Math.max(s.slashCd, GUARD.stagger); } return { hit: null, guarded: true }; }
+    if (TUNE.cutWindup > 0 && o.windT >= 0) { o.windT = -1; o.slashCd = BLADE.cd; emit('slash', { id: o.id, hit: -1, ropes: 0, claw: false, whip: false, aim: [-aim.x, -aim.y, -aim.z] }); } // its cut was on its way: it is spent here
     o.clashT = W.tick; emit('clash', { a: s.id, b: o.id, at: _p.toArray() }); return { hit: null, clash: true };
   }
   // the edge lands where the swing passes closest to the body's centre, pulled onto the body

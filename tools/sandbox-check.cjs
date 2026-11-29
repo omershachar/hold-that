@@ -1,0 +1,58 @@
+// Is the sandbox (sandbox.html) showing what it says? Starts its own dev server on a free port, opens every situation
+// and every screen, reads the game's world to see the staged thing is really there, and keeps one small picture each.
+//   node tools/sandbox-check.cjs [--out clips/sandbox-check] [--only guard-shot,title] [--minutes 15]
+// Not part of the smoke check: it is for whoever changes the sandbox or a situation.
+const fs = require('fs'), path = require('path'), net = require('net'), { spawn } = require('child_process');
+const { launch } = require('./e2e-lib.cjs');
+const argv = process.argv.slice(2), arg = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
+const OUT = path.resolve(arg('--out', 'clips/sandbox-check')), only = arg('--only', '') ? arg('--only').split(',') : null, ROOT = path.join(__dirname, '..');
+const freePort = () => new Promise((ok, no) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }).on('error', no); });
+const taken = port => new Promise(ok => { const c = net.connect(port, '127.0.0.1').on('connect', () => { c.destroy(); ok(true); }).on('error', () => ok(false)); });
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  const port = +arg('--port', 0) || await freePort();
+  // vite by its own file, never through npx: killing the wrapper would leave the server running. The proxy points nowhere, so no game server is touched
+  const vite = spawn(process.execPath, [path.join(ROOT, 'node_modules/vite/bin/vite.js'), '--port', String(port), '--strictPort', '--host', '127.0.0.1'], { cwd: ROOT, env: { ...process.env, API_TARGET: 'http://127.0.0.1:9' }, stdio: 'ignore' });
+  let browser = null, failed = 0, total = 0; const errors = [];
+  const stop = async code => { try { if (browser) await browser.close(); } catch { } vite.kill('SIGTERM'); for (let i = 0; i < 20 && await taken(port); i++) await wait(250); if (await taken(port)) { vite.kill('SIGKILL'); await wait(500); } console.log(`dev server stopped; port ${port} is ${await taken(port) ? 'STILL IN USE' : 'free'}`); process.exit(code); };
+  // stopped from outside (Ctrl-C, a timeout, a kill): the dev server goes with it, or it would keep its port
+  let stopping = false; for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143]]) process.on(sig, () => { if (stopping) return; stopping = true; console.log(`FAIL  stopped by ${sig}`); stop(code); });
+  const deadline = setTimeout(() => { console.log('FAIL  out of time'); stop(2); }, +arg('--minutes', 15) * 60e3);
+  const check = (name, ok, detail) => { total++; if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== undefined ? '  ' + JSON.stringify(detail) : ''}`); };
+  try {
+    for (let i = 0; !await taken(port); i++) { if (i > 80) throw new Error('the dev server did not start'); await wait(250); }
+    browser = await launch();
+    const page = await (await browser.newContext({ viewport: { width: 1500, height: 900 }, serviceWorkers: 'block' })).newPage(); page.setDefaultTimeout(120000);
+    page.on('pageerror', e => errors.push('PAGEERROR ' + e.message)); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_CONNECTION|WebSocket/.test(m.text())) errors.push(m.text()); });
+    const base = `http://127.0.0.1:${port}/sandbox.html`;
+    await page.goto(base + '#screen=none-yet&quality=low&paused=1'); await page.waitForFunction(() => window.__sandbox, null, { timeout: 60000 });
+    const lists = await page.evaluate(() => ({ situations: __sandbox.SITUATIONS.map(s => ({ id: s.id, n: Math.round(s.seconds * 30), variants: s.variants ? __sandbox.VARIANTS[s.variants].options.map(o => o.id) : [null] })), screens: __sandbox.SCREENS.map(s => s.id) }));
+    // open one view by its link, as a person would, and wait until the sandbox says it is up
+    const open = async hash => { const e0 = errors.length; await page.evaluate(h => { __sandbox.ready = false; location.hash = h; }, hash + '&quality=low&paused=1'); await page.waitForFunction(() => __sandbox.ready || __sandbox.error, null, { polling: 200, timeout: 120000 }); return { error: await page.evaluate(() => __sandbox.error), errors: errors.slice(e0) }; };
+    const shot = async name => { await page.evaluate(() => new Promise(r => { const w = document.getElementById('game').contentWindow; let n = 3; const f = () => (--n <= 0 ? r() : w.requestAnimationFrame(f)); w.requestAnimationFrame(f); })); await page.screenshot({ path: path.join(OUT, name + '.jpg'), type: 'jpeg', quality: 45 }); };
+    const sizeOf = { 'guard-shot-eyes': 'phone-wide', title: 'phone', 'hud-tdm': 'phone-wide', pause: 'phone' };
+    for (const s of lists.situations) for (const v of s.variants) {
+      if (only && !only.includes(s.id)) continue;
+      const name = s.id + (v && v !== s.variants[0] ? '-' + v : ''), size = sizeOf[s.id];
+      const o = await open(`situation=${s.id}${v ? '&variant=' + v : ''}${size ? '&size=' + size : ''}`);
+      // the picture two thirds of the way through, the verdict at the end
+      const mid = await page.evaluate(n => __sandbox.advance(n), Math.round(s.n * 0.66)); await shot('situation-' + name);
+      const end = await page.evaluate(n => __sandbox.advance(n), s.n + 45);
+      let ok = !o.error && !o.errors.length && end && end.ok;
+      if (s.id === 'clash') ok = ok && (v === 'window' || (end.clashed && !end.hurt));
+      if (s.id === 'clash-late') ok = ok && (v === 'windup' ? end.clashed && !end.hurt : v === 'window' ? true : !end.clashed && end.hurt);
+      check(`situation ${name}: ${end ? end.text : o.error}`, !!ok, o.error || o.errors[0] || (mid && mid.text));
+    }
+    for (const id of lists.screens) {
+      if (only && !only.includes(id)) continue;
+      const size = sizeOf[id], o = await open(`screen=${id}${size ? '&size=' + size : ''}`), shows = !o.error && await page.evaluate(() => __sandbox.shows());
+      await shot('screen-' + id + (size ? '-' + size : ''));
+      check(`screen ${id} is up${size ? ' at ' + size : ''}`, !o.error && !o.errors.length && shows, o.error || o.errors[0]);
+    }
+    check('no page errors', errors.length === 0, errors.slice(0, 5));
+  } catch (e) { console.error(e); failed++; }
+  clearTimeout(deadline); console.log(`\n${total - failed}/${total} passed; pictures in ${OUT}`);
+  await stop(failed ? 1 : 0);
+})();

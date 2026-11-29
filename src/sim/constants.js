@@ -66,6 +66,8 @@ export const FLAG = { mass: 8, r: 0.7, throwSpeed: 14, touch: 1.7, returnAfter: 
 
 // balance knobs, tuned with tools/sim.mjs: an army left to itself should not win the later drills without you
 export const TUNE = {
+  clashWindow: 0,        // an open decision (#108), off at 0: a cut that lands within this many ticks of the other's last cut clashes with it
+  cutWindup: 0,          // an open decision (#108), off at 0: a cut lands this many ticks after it is asked for, and two cuts on their way clash
   ourAcc: 0.34,          // our AI's base accuracy (x difficulty)
   ourCd: [2.4, 1.6],     // our AI's seconds between shots: base + random
   orbDark: 6,            // seconds a training orb stays lit

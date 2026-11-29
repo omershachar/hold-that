@@ -1,7 +1,7 @@
 // Arena modes, the ice blade, and the physics that trades momentum between bodies.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld as newWorld, step, setCommand, emptyCommand, drainEvents, stateHash, freezePart, bind, outcome, isActive, STEP, R, BLADE, FLAG, GATE_Z, MODES, HORDE_POOL, REVIVE_TIME, LIMB_THAW, V3 } from '../src/sim/index.js';
+import { createWorld as newWorld, step, setCommand, emptyCommand, drainEvents, stateHash, freezePart, bind, outcome, isActive, STEP, R, BLADE, FLAG, GATE_Z, MODES, HORDE_POOL, REVIVE_TIME, LIMB_THAW, TUNE, V3 } from '../src/sim/index.js';
 import { createMirror, applySnapshot, encodeSnapshot, worldConfig } from '../src/net/protocol.js';
 import { createGameServer } from '../server/app.mjs';
 import { run, wsClient } from './helpers.mjs';
@@ -297,4 +297,15 @@ test('a thrown blade is knocked aside by a guard and pushes the one who stopped 
   const w = createWorld({ battle: 'duel', seats: [0] }); const [a, b] = duel(w, 10);
   b.ai.cmd.guard = true; cmd(w, 0, { ...face, throw: true }); let g = null; run(w, 1, () => { for (const e of drainEvents(w)) if (e.type === 'guard') g = e; });
   assert.ok(g && g.kind === 'blade'); assert.ok(!Object.values(b.fr).some(Boolean)); assert.equal(w.blades[0].state, 'loose'); assert.ok(b.vel.z < -0.3, `pushed back: ${b.vel.z}`);
+});
+
+test('with a wind-up set, a cut that was on its way when the suit froze whole is not made when it thaws', () => {
+  const was = TUNE.cutWindup; TUNE.cutWindup = 12;
+  try {
+    const w = createWorld({ battle: 'duel', seats: [0] }); const [a] = duel(w, 30);
+    cmd(w, 0, { ...face, slash: true }); step(w); assert.ok(a.windT >= 0, 'the cut is on its way'); drainEvents(w);
+    bind(w); freezePart(a, 'torso', null); let cuts = 0; const count = () => { for (const e of drainEvents(w)) if (e.type === 'slash' && e.id === a.id) cuts++; };
+    run(w, MODES.duel.respawn + 1, count); count();
+    assert.equal(a.full, false, 'thawed back in'); assert.equal(cuts, 0, 'and it does not cut by itself');
+  } finally { TUNE.cutWindup = was; }
 });

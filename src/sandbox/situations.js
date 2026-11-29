@@ -1,0 +1,131 @@
+// The sandbox's situations: staged moments of play, one definition each. The sandbox page (sandbox.html) runs them in
+// the browser against the real game in a frame; the advert (tools/advert/film.cjs) films the ones that carry `advert`.
+// A situation is { id, title, watch, mode, tick, seconds, fp, init, frame, tell }:
+//   init(b, H) runs once after the battle has been stepped to world.tick === tick; frame(b, H, i, t) runs before each
+//   thirtieth of a second (two ticks) and sets the camera and any staged commands; tell(b, H) says in plain words what
+//   the world holds right now, and ok: whether the thing the situation is about has happened.
+// init, frame and tell may only use b (window.__battleroom of the game) and H (the helper below): film.cjs sends
+// their source text into another page, so nothing from this file's scope comes along.
+
+// The helper that places and commands bots. Self-contained for the same reason: only b comes in.
+export function makeHelper(b) {
+  const V = b.THREE.Vector3;
+  const H = { V, v: (x, y, z) => new V(x, y, z), S: id => b.world.soldiers[id], st: {},
+    // where a soldier will be when the frame is drawn (the sim moves two ticks between setting the camera and drawing)
+    at: s => s.pos.clone().addScaledVector(s.vel, 1 / 30),
+    cam(p, look) { b.freecam(p.toArray(), look.toArray()); },
+    // a camera that eases toward where it is asked to be
+    ease(p, look, k = 0.2) { const st = H.st; st.p = st.p ? st.p.lerp(p, k) : p.clone(); st.l = st.l ? st.l.lerp(look, Math.min(1, k * 2)) : look.clone(); H.cam(st.p, st.l); },
+    // park everyone but these ids far away, still and out of the fight
+    park(keep) { let n = 0; for (const m of b.world.soldiers) if (!keep.includes(m.id)) { m.pos.set(300 + 6 * n++, 300, 300); m.vel.set(0, 0, 0); m.dormant = true; if (m.ai) { m.ai.think = 1e9; m.ai.cmd.fire = false; m.ai.cmd.push = null; m.ai.cmd.move = [0, 0]; } } },
+    // a bot put somewhere, facing a direction, holding still, doing only what the scene tells it
+    place(id, pos, face, hand) { const m = b.world.soldiers[id], c = m.ai.cmd, d = new V(...face).normalize(); m.pos.set(...pos); m.vel.set(0, 0, 0); m.spin.set(0, 0, 0); m.grab = false; m.contact = null; m.crawl = null; m.swing = null; m.shieldT = -99; m.ai.think = 1e9;
+      // the command's q is a camera's, looking along -Z: the body faces where it looks
+      const q = new b.THREE.Quaternion().setFromUnitVectors(new V(0, 0, -1), d); if (d.z > 0.9999) q.set(0, 1, 0, 0);
+      c.q = q.toArray(); c.aim = d.toArray(); c.move = [0, 0]; c.push = null; c.fire = false; c.guard = false; c.slash = false; c.throw = false; c.line = 0; c.grab = false; c.autoCatch = false; c.tuck = false; if (hand) m.hand = hand; return m; },
+    aim(id, toward) { const m = b.world.soldiers[id]; m.ai.cmd.aim = toward.clone().sub(m.pos).normalize().toArray(); },
+    // which parts of a suit are frozen, in words
+    ice: s => { const parts = Object.keys(s.fr).filter(k => s.fr[k]).join(' and '); return s.full ? 'frozen whole' : parts ? 'frozen in the ' + parts : 'not frozen'; },
+  };
+  return H;
+}
+
+// Two blades meeting. late: how many thirtieths of a second the second cut comes after the first
+const clashInit = (b, H) => { H.park([1, 6]); const o = H.o = H.v(0, 14, 0); H.place(1, [o.x - 2.0, o.y, o.z], [1, 0, 0], 'blade').vel.set(0.8, 0, 0); H.place(6, [o.x + 2.0, o.y, o.z], [-1, 0, 0], 'blade').vel.set(-0.8, 0, 0); H.done = -1; H.seen = false; };
+const clashTell = (b, H) => { const A = H.S(6), B = H.S(1); if (A.clashT >= 0 || B.clashT >= 0) H.seen = true; if (!H.hurt && (A.full || B.full || Object.values(A.fr).some(Boolean) || Object.values(B.fr).some(Boolean))) H.hurt = `left suit ${H.ice(B)}, right suit ${H.ice(A)}`; const hurt = !!H.hurt; // kept: a frozen suit is thawed and sent back in after a few seconds
+  return { ok: H.done >= 0, clashed: H.seen, hurt, text: H.done < 0 ? 'The two are closing, blades out.' : H.seen ? `The blades met: both were shoved apart${hurt ? `, but one cut had already landed (${H.hurt}).` : ' and nobody froze.'}` : hurt ? `No clash: a cut landed (${H.hurt}).` : 'Both have cut; nothing has landed yet.' }; };
+
+export const SITUATIONS = [
+  // --- staged between two bots: A (6, the other army) and B (1) ---
+  { id: 'guard-shot', advert: 'ret', title: 'A guard against a shot', watch: 'The left suit raises its blade just as the shot arrives, and the shot goes back and freezes the shooter. The second time the guard goes up early, so it only blocks.',
+    mode: 'tdm', tick: 60, seconds: 4.7,
+    init: (b, H) => { H.park([1, 6]); const o = H.o = H.v(0, 14, 0); H.place(1, [o.x - 3, o.y, o.z], [1, 0, 0], 'blade'); H.place(6, [o.x + 3, o.y, o.z], [-1, 0, 0]); },
+    frame: (b, H, i, t) => { const A = H.S(6), B = H.S(1), ca = A.ai.cmd, cb = B.ai.cmd, o = H.o;
+      if (i === 12) cb.guard = true; ca.fire = i === 36 || i === 68; if (i === 38) cb.guard = false; if (i === 66) cb.guard = true; if (i === 105) cb.guard = false;
+      H.cam(H.v(o.x - 1.0 + t * 0.25, o.y + 0.5, o.z + 5.5 - t * 0.1), H.v(o.x, o.y - 0.1, o.z));
+      if ([37, 70, 139].includes(i)) return { i, A: Object.keys(A.fr).filter(k => A.fr[k]).join() + (A.full ? ' FULL' : ''), Bg: B.guard }; },
+    tell: (b, H) => { const A = H.S(6), B = H.S(1), hit = A.full || Object.values(A.fr).some(Boolean); return { ok: hit && H.ice(B) === 'not frozen', text: `Guard is ${B.guard ? 'up' : 'down'}. The shooter is ${H.ice(A)}; the guarding suit is ${H.ice(B)}.` }; } },
+  { id: 'guard-shot-eyes', advert: 'fp', title: 'The same guard, through your own eyes', watch: 'You are the one guarding, with the battle screen on. The blade comes out, goes up as the shot comes, and the shot is sent back.',
+    mode: 'tdm', tick: 60, seconds: 4.2, fp: true,
+    init: (b, H) => { H.park([0, 6]); const o = H.o = H.v(0, 14, 0), s = b.player; s.pos.copy(o); s.vel.set(0, 0, 0); s.spin.set(0, 0, 0); s.grab = false; s.contact = null; s.crawl = null; s.shieldT = -99; b.P.bodyQ.identity(); b.P.pitch = 0; b.freecam(null);
+      H.place(6, [o.x + 0.6, o.y + 0.1, o.z - 7], [0, 0, 1]); },
+    frame: (b, H, i, t) => { const A = H.S(6), s = b.player; s.vel.set(0, 0, 0); H.aim(6, s.pos.clone().addScaledVector(s.up, 0.3));
+      if (i === 14) b.swapWeapon(); if (i === 52) { b.P.bladeHold = 1; b.P.pendingGuard = true; } A.ai.cmd.fire = i === 54; if (i === 100) b.P.bladeHold = null;
+      if ([13, 30, 53, 56, 60, 110].includes(i)) return { i, hand: s.hand, guard: s.guard, A: Object.keys(A.fr).filter(k => A.fr[k]).join() + (A.full ? ' FULL' : ''), label: (document.getElementById('hitLabel') || {}).textContent }; },
+    tell: (b, H) => { const A = H.S(6), s = b.player, hit = A.full || Object.values(A.fr).some(Boolean); return { ok: hit && H.ice(s) === 'not frozen', text: `You hold the ${s.hand || 'nothing'}; guard is ${s.guard ? 'up' : 'down'}. The shooter is ${H.ice(A)}; you are ${H.ice(s)}.` }; } },
+  { id: 'parry', advert: 'parry', title: 'A guard against a cut, then a thrown blade', watch: 'The right suit cuts. The left one raises its guard in time, the cut is turned and the cutter is left off balance; then the left one throws its blade.',
+    mode: 'tdm', tick: 60, seconds: 3.9,
+    init: (b, H) => { H.park([1, 6]); const o = H.o = H.v(0, 14, 0); H.place(1, [o.x - 1.1, o.y, o.z], [1, 0, 0], 'blade'); H.place(6, [o.x + 1.1, o.y, o.z], [-1, 0, 0], 'blade'); },
+    frame: (b, H, i, t) => { const A = H.S(6), B = H.S(1), ca = A.ai.cmd, cb = B.ai.cmd, o = H.o, d = A.pos.distanceTo(B.pos), mid = A.pos.clone().add(B.pos).multiplyScalar(0.5);
+      if (i === 24) cb.guard = true; ca.slash = i === 26; if (i === 36) cb.guard = false; if (i > 28) H.aim(1, H.at(A)); cb.throw = i === 46;
+      H.ease(H.v(mid.x + 0.6, o.y + 0.6, o.z + 3.5 + d * 0.38), mid, 0.2);
+      if ([27, 54, 116].includes(i)) return { i, A: Object.keys(A.fr).filter(k => A.fr[k]).join() + (A.full ? ' FULL' : ''), Bg: B.guard, Bblade: B.blade, d: +d.toFixed(2) }; },
+    tell: (b, H) => { const A = H.S(6), B = H.S(1); return { ok: !B.blade && H.ice(B) === 'not frozen', text: `The guarding suit is ${H.ice(B)} and ${B.blade ? 'still holds its blade' : 'has thrown its blade'}. The cutter is ${H.ice(A)}.` }; } },
+  { id: 'clash', advert: 'clash', variants: 'clash', title: 'Two blades clashing', watch: 'Both suits cut at the very same instant. The blades meet, both are shoved apart and nobody freezes. This is the only way a clash happens today.',
+    mode: 'tdm', tick: 60, seconds: 3.7, init: clashInit,
+    frame: (b, H, i, t) => { const A = H.S(6), B = H.S(1), ca = A.ai.cmd, cb = B.ai.cmd, o = H.o, d = A.pos.distanceTo(B.pos);
+      const go = H.done < 0 && d <= 2.3 && i > 10; if (go) H.done = i; ca.slash = cb.slash = go;
+      H.cam(H.v(o.x + 0.4, o.y + 0.5, o.z + 3.9 + t * 0.4), H.v(o.x, o.y + 0.1, o.z));
+      if (go || i === 110) return { i, d: +d.toFixed(2), Av: +A.vel.x.toFixed(2), Bv: +B.vel.x.toFixed(2), clashT: A.clashT }; },
+    tell: clashTell },
+  { id: 'clash-late', variants: 'clash', title: 'Two blades, one a moment late', watch: 'The left suit cuts a tenth of a second after the right one. Today that is no clash: the first cut simply lands. Switch the option above to see what each other rule would do with the same moment.',
+    mode: 'tdm', tick: 60, seconds: 3.7, init: clashInit,
+    frame: (b, H, i, t) => { const A = H.S(6), B = H.S(1), ca = A.ai.cmd, cb = B.ai.cmd, o = H.o, d = A.pos.distanceTo(B.pos);
+      const go = H.done < 0 && d <= 2.3 && i > 10; if (go) H.done = i; ca.slash = go; cb.slash = H.done >= 0 && i === H.done + 3;
+      H.cam(H.v(o.x + 0.4, o.y + 0.5, o.z + 3.9 + t * 0.4), H.v(o.x, o.y + 0.1, o.z)); },
+    tell: clashTell },
+  { id: 'rope-swing', advert: 'rope', title: 'A rope swing', watch: 'A suit drifting sideways fires a rope into a far star. The rope goes tight and bends the flight into a swing around the star; then the rope is let go.',
+    mode: 'tdm', tick: 60, seconds: 3.5,
+    init: (b, H) => { H.park([1]); const o = H.o = H.v(0, 14, 0), m = H.place(1, [o.x, o.y, o.z], [1, 0, 0]);
+      // the big star 22 to 34 m away that is most nearly level with it
+      const pick = b.world.stars.filter(st => st.s > 4 && st.c.distanceTo(o) > 22 && st.c.distanceTo(o) < 34).sort((x, y) => Math.abs(x.c.y - o.y) - Math.abs(y.c.y - o.y))[0];
+      H.star = pick; const to = H.to = pick.c.clone().sub(o).normalize(), side = H.side = H.v(0, 1, 0).cross(to).normalize(); m.vel.copy(side).multiplyScalar(7);
+      // a bot only keeps a rope while it has someone to run down: give it one, far behind it
+      const far = b.world.soldiers[7]; far.dormant = false; far.pos.copy(o).addScaledVector(to, -200); m.ai.target = far; m.ai.lineFor = 99; },
+    frame: (b, H, i, t) => { const B = H.S(1), cb = B.ai.cmd, p = H.at(B), to = H.star.c.clone().sub(B.pos), dist = to.length(); to.normalize();
+      if (i <= 20) { cb.aim = to.toArray(); cb.q = new b.THREE.Quaternion().setFromUnitVectors(H.v(0, 0, -1), to).toArray(); }
+      // the rope itself is set as the sim's fireLine sets it: a bot's own brain lifts the key before a staged press can land
+      if (i === 20) { const hit = B.pos.clone().addScaledVector(to, dist - H.star.s * 0.55); B.line = { side: 1, at: hit, body: null, r: hit.distanceTo(B.pos), u: 0, t: 0, v0: B.vel.length() }; B.lines--; B.wasLine = 1; cb.line = 1; B.ai.lineFor = 99; H.roped = true; }
+      if (i === 92) cb.line = 0;
+      // the camera starts behind and to one side, and goes along at six tenths of the flight, so the rope and the star stay in the picture
+      const base = H.o.clone().addScaledVector(H.to, -6).addScaledVector(H.side, -3).add(H.v(0, 2, 0)).add(p.clone().sub(H.o).multiplyScalar(0.72));
+      H.ease(base, p.clone().lerp(H.star.c, 0.2), 0.2);
+      if (i % 30 === 0) return { i, line: !!B.line, v: +B.vel.length().toFixed(1), dist: +dist.toFixed(1) }; },
+    tell: (b, H) => { const B = H.S(1); return { ok: !!H.roped, text: `${B.line ? 'The rope is out and holding.' : H.roped ? 'The rope has been let go.' : 'No rope yet.'} Speed ${B.vel.length().toFixed(1)} m/s, ${H.star.c.distanceTo(B.pos).toFixed(0)} m from the star.` }; } },
+  { id: 'frozen-suit', title: 'A frozen suit', watch: 'The far suit shoots the near one until the whole suit is ice. Watch how many shots it takes, and what happens to a frozen suit a few seconds later.',
+    mode: 'tdm', tick: 60, seconds: 6,
+    init: (b, H) => { H.park([1, 6]); const o = H.o = H.v(0, 14, 0); H.place(1, [o.x - 2.5, o.y, o.z], [1, 0, 0]); H.place(6, [o.x + 4.5, o.y, o.z], [-1, 0, 0]); H.shots = 0; },
+    frame: (b, H, i, t) => { const A = H.S(6), B = H.S(1), o = H.o; B.vel.multiplyScalar(0.9);
+      // the first shot at the legs, then the chest until it is over
+      const at = B.pos.clone().addScaledVector(B.up, H.shots ? 0 : -0.55); H.aim(6, at); if (B.full) H.iced = true;
+      const fire = i > 20 && i % 24 === 0 && !B.full; A.ai.cmd.fire = fire; if (fire) H.shots++;
+      H.cam(H.v(o.x - 3.6, o.y + 0.7, o.z + 3.6), H.v(o.x - 2.2, o.y, o.z)); },
+    tell: (b, H) => { const B = H.S(1); if (B.full) H.iced = true; return { ok: !!H.iced, text: `${H.shots} shot${H.shots === 1 ? '' : 's'} fired. The near suit ${H.iced && !B.full ? 'was frozen whole, has been thawed, and is now' : 'is'} ${H.ice(B)}.` }; } },
+
+  // --- a bot battle as it happens (team deathmatch, seed fixed, so a tick is always the same moment) ---
+  { id: 'battle-opening', advert: 'open', title: 'A battle opens', watch: 'Three seconds into a team battle between bots, following one soldier as the armies leave their gates.',
+    mode: 'tdm', tick: 186, seconds: 4.4,
+    frame: (b, H, i, t) => { const s = H.S(2), p = H.at(s), d = s.vel.length() > 0.5 ? s.vel.clone().normalize() : s.fwd.clone(); H.ease(p.clone().addScaledVector(d, -5).add(H.v(0.8, 1.5, 0)), p.clone().addScaledVector(d, 2), 0.2); },
+    tell: (b, H) => ({ ok: b.world.tick >= 186 && b.state.mode === 'play', text: `${b.world.time.toFixed(1)} seconds into the battle.` }) },
+  { id: 'battle-blades', advert: 'melee', title: 'Bots fighting with blades', watch: 'Forty-six seconds into the same battle: a close fight with blades between bots, circled by the camera. It takes a moment to open, because the battle is played out up to here first.',
+    mode: 'tdm', tick: 2788, seconds: 4.4,
+    frame: (b, H, i, t) => { const s = H.S(1), p = H.at(s), a = 2.3 + t * 0.35; H.ease(p.clone().add(H.v(Math.cos(a) * 4.2, 1.1, Math.sin(a) * 4.2)), p, 0.3); },
+    tell: (b, H) => ({ ok: b.world.tick >= 2788 && b.state.mode === 'play', text: `${b.world.time.toFixed(1)} seconds into the battle. The followed soldier is ${H.ice(H.S(1))}.` }) },
+  { id: 'battle-gun', advert: 'gunfreeze', title: 'A bot is shot in a real battle', watch: 'Thirty-nine seconds into the same battle, following one soldier as shots come in. It takes a moment to open, because the battle is played out up to here first.',
+    mode: 'tdm', tick: 2338, seconds: 2.9,
+    frame: (b, H, i, t) => { const s = H.S(1), p = H.at(s), d = s.vel.length() > 0.5 ? s.vel.clone().normalize() : s.fwd.clone(); H.ease(p.clone().addScaledVector(d, -4.5).add(H.v(1.2, 1.3, 0)), p, 0.25); },
+    tell: (b, H) => ({ ok: b.world.tick >= 2338 && b.state.mode === 'play', text: `${b.world.time.toFixed(1)} seconds into the battle. The followed soldier is ${H.ice(H.S(1))}.` }) },
+];
+
+// Open decisions: a switch between the options inside the same situation. set(TUNE) changes the tuning of the game
+// in the frame only (the shipped values are untouched); the first option is always what ships today.
+export const VARIANTS = {
+  clash: { issue: 108, title: 'When do two cuts clash?', options: [
+    { id: 'today', label: 'Only at the same instant (today)', note: 'Two cuts clash only if both land on the same sixtieth of a second. Between two people that is a rare accident.', set: T => { T.clashWindow = 0; T.cutWindup = 0; } },
+    { id: 'windup', label: 'Every cut takes a moment to land', note: 'A cut lands a fifth of a second after it is asked for, and two cuts on their way at each other clash. Every cut in the game would feel slower.', set: T => { T.clashWindow = 0; T.cutWindup = 12; } },
+    { id: 'window', label: 'A cut just after the other’s cut', note: 'No delay on cuts. A cut that lands within a fifth of a second of the other’s cut becomes a clash; but the first cut has already landed, and when it freezes the suit, as it does here, there is no second cut to clash with.', set: T => { T.clashWindow = 12; T.cutWindup = 0; } },
+  ] },
+};
+
+// the advert's scenes, by the names tools/advert/film.cjs knows them by
+export const ADVERT = Object.fromEntries(SITUATIONS.filter(s => s.advert).map(s => [s.advert, s]));
