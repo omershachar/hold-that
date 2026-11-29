@@ -13,6 +13,7 @@ What went wrong once, and what prevents it. Every agent reads this before it sta
 | 2026-11-29 | filming | A bot placed to face +Z faced the wrong way -> a command's `q` is a camera's (it looks along -Z), so facing +Z is `q = [0, 1, 0, 0]`; `H.place` (in `makeHelper`, `src/sandbox/situations.js`) does this. |
 | 2026-11-29 | filming | Dark things cannot be seen in this room -> nothing dark on dark; read the frames before calling a shot done. |
 | 2026-11-29 | servers | `:8790` is the owner's live game, and a test server has the same command line -> never test, film or kill there; your own port, your own pid, never `pkill` by name. |
+| 2026-11-29 | servers | Three tools defaulted to the live game (the sandbox's Vite proxy, `tools/words-dump.cjs`, `mise run audit --url`) -> a new tool takes its server as a required argument or starts its own, and refuses port 8790. |
 | 2026-11-29 | network | The network is a metered phone hotspot -> no `npm install`, no Playwright install, no downloads; link `node_modules` from the main checkout. |
 | 2026-11-29 | tests | Checks grew long and slow -> a new rule gets a short unit test; a new browser check goes in the suite it belongs to, never in the smoke check. |
 | 2026-11-29 | servers | Killing `npx vite` by the wrapper's pid left the server running; other agents' browsers run beside yours -> start `node node_modules/vite/bin/vite.js`, keep the real pid, check a process's parent before killing it, check the port after (`ss -ltn`). |
@@ -28,4 +29,8 @@ What went wrong once, and what prevents it. Every agent reads this before it sta
 | 2026-11-29 | audit | `mise run audit --compare` showed 15 of 28 pairs differing with no change, and `getComputedStyle` lists custom properties -> trust the compare on menus only (battle screens are noisy); skip `--*` when comparing styles. |
 | 2026-11-29 | css | A pinned row of buttons stopped short of the screen's edge -> `position: sticky` stops at the overlay's padding; look at the picture on a phone. |
 | 2026-11-29 | worktrees | A hook refused commands in an agent's worktree -> plain, separate git commands: no `git -C`, no compound command, no heredoc with `cd`, no `pkill -f`/`pgrep -f` on a pattern that matches itself. Add files by path, never `git add -A`. The scratchpad is shared between agents. |
-| 2026-11-29 | merging | `gh pr merge` was refused by the permission classifier -> agents cannot merge here; leave the PR open, verified, and list it for the owner. |
+| 2026-11-29 | merging | `gh pr merge` was refused by the permission system until the owner asked for the merge in the conversation -> merge only on his own words; otherwise leave the PR open, verified, and list it for him. |
+| 2026-11-29 | css | `--sel-line: var(--ours)` on `:root` froze the selected colour to blue for a player on the other side -> a custom property that refers to another resolves where it is declared; a token over a value JS overrides lower down (`--ours` on `#hud`) is declared there too (`:root,#hud`). |
+| 2026-11-29 | checks | The computed-style dump missed that, because it never ran a battle -> a style dump that never runs a battle proves nothing about the HUD in a battle. |
+| 2026-11-29 | reviews | The builders' own proofs missed what an independent review found -> run the reviewer before merging, and before every release. |
+| 2026-11-29 | checks | The nine suites run one by one are 494 checks; the full `node tools/e2e.cjs` is 623 -> "every suite" means the full runner. |
