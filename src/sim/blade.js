@@ -152,13 +152,13 @@ function arcHit(s, dt) {
     const th = a.th0 + (a.th - a.th0) * k / N, ph = poseAt(s, th, _g, _bd); let best = null, bn = Infinity, bm = 0;
     for (const o of W.soldiers) {
       if (o === s || o.dormant || (o === s.hold && (o.full || o.orb || o.army.side === s.army.side))) continue;
-      _w.subVectors(o.pos, _g); const m = _w.dot(_bd), h2 = R * R - (_w.lengthSq() - m * m); if (h2 <= 0) continue;
+      _w.subVectors(o.pos, _g); const m = _w.dot(_bd), h2 = hitR(o) ** 2 - (_w.lengthSq() - m * m); if (h2 <= 0) continue;
       const h = Math.sqrt(h2), near = Math.max(0, m - h); if (m + h <= 0 || near >= BLADE.reach) continue;
       if (near < bn) { bn = near; best = o; bm = m; }
     }
     if (!best) continue;
-    _w.subVectors(best.pos, _g); _u.set(a.a[1] * a.d[2] - a.a[2] * a.d[1], a.a[2] * a.d[0] - a.a[0] * a.d[2], a.a[0] * a.d[1] - a.a[1] * a.d[0]); const off2 = Math.min(R * R, _u.dot(_w) ** 2); // how far the body is out of the arc's plane
-    const flat = Math.sqrt(Math.max(0, _w.lengthSq() - off2)), deep = Math.sqrt(R * R - off2), far = Math.min(BLADE.reach, flat + deep);
+    _w.subVectors(best.pos, _g); _u.set(a.a[1] * a.d[2] - a.a[2] * a.d[1], a.a[2] * a.d[0] - a.a[0] * a.d[2], a.a[0] * a.d[1] - a.a[1] * a.d[0]); const off2 = Math.min(hitR(best) ** 2, _u.dot(_w) ** 2); // how far the body is out of the arc's plane
+    const flat = Math.sqrt(Math.max(0, _w.lengthSq() - off2)), deep = Math.sqrt(hitR(best) ** 2 - off2), far = Math.min(BLADE.reach, flat + deep);
     const vr = bladeVel(s, ph, far, dt, best.vel, V3()), at = _g.clone().addScaledVector(_bd, clamp(bm, 0, BLADE.reach)); // the edge lands where the blade passes closest to the body's centre
     // the whip's band reads the flight of the two suits against each other and nothing of the arc: no style's quickness or weight makes a whip, and a swing made standing never is one
     const raw = _vo.subVectors(s.vel, best.vel).length(), sp = vr.length() * a.wt; vr.multiplyScalar(a.wt);

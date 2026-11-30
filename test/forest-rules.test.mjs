@@ -155,3 +155,14 @@ test('a bot holding Tuck in the forest rolls nowhere and stands unhurt for 60 s'
   for (let i = 0; i < 3600; i++) { step(w); ev.push(...drainEvents(w).filter(e => e.type === 'roll' || e.type === 'impact' || e.type === 'freeze')); }
   assert.deepEqual(ev, []); for (const s of w.soldiers) assert.ok(!s.full && !s.fr.legs && s.grab && s.gas === GRAV.gas && Math.abs(s.pos.y - FLOOR) < 0.05);
 });
+
+test('a roll on the ground that is jumped out of, or roped out of, is over: it stops nobody later', () => {
+  let m = pilotAt(0, FLOOR, 0); ticks(m.w, 30); ticks(m.w, 3, (c, i) => { c.tuck = i === 0; c.move = i === 0 ? [0, 1] : [0, 0]; }); assert.ok(m.s.roll && m.s.roll.kind === 'ground');
+  ticks(m.w, 1, c => { c.push = { dir: [0, 1, 0], power: 1 }; }); assert.equal(m.s.roll, null, 'jumped'); assert.ok(m.s.vel.y > 4, `up at ${m.s.vel.y}`);
+  m = pilotAt(0, FLOOR, 0); ticks(m.w, 30); ticks(m.w, 3, (c, i) => { c.tuck = i === 0; c.move = i === 0 ? [0, 1] : [0, 0]; }); assert.ok(m.s.roll);
+  const t = trunkOf(m.w); ticks(m.w, 1, c => { c.aim = V3(t.c.x - m.s.pos.x, 5, t.c.z - m.s.pos.z).normalize().toArray(); c.line = 1; }); assert.ok(m.s.line); assert.equal(m.s.roll, null, 'roped');
+});
+
+test('the hash sees a hand that is waiting and a stagger', () => {
+  const { w, s } = pilotAt(0, 10, 0), h = stateHash(w); s.handT[0] = 5; assert.notEqual(stateHash(w), h); s.handT[0] = 0; assert.equal(stateHash(w), h); s.stunT = 40; assert.notEqual(stateHash(w), h);
+});

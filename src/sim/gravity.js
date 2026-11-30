@@ -90,7 +90,7 @@ function settle(s, rolled) {
 // each tick, before a body moves: an impact whose moment for a late roll has passed is settled as it was, and a roll that has run its ticks ends (on the ground, standing)
 export function settleImpacts(s) {
   if (s.hit && W.tick - s.hit.tick >= GRAV.rollAfter) settle(s, false);
-  if (s.roll && W.tick >= s.roll.end) { if (s.roll.kind === 'ground' && s.contact && !s.full) { s.vel.set(0, 0, 0); s.grab = true; } s.roll = null; }
+  if (s.roll && W.tick >= s.roll.end) { if (s.roll.kind === 'ground' && s.contact && s.contact.n.y >= GRAV.footing && !s.full && !s.line && !s.line2) { s.vel.set(0, 0, 0); s.grab = true; } s.roll = null; }
 }
 
 /* The roll: Tuck's press (world.applyCommand sees the rising edge; held, it is the pose it always was). A press is first an attempt at a landing roll: an impact that
