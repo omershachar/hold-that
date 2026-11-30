@@ -30,7 +30,7 @@ The one way anything touches the world, one a tick. A person's keys, an agent's 
 | `trim` | boolean, default true | Let `move` fire the trim jets in the air |
 | `line` | -1, 1, 2 or 0 | The ropes while held: left hand, right hand, both, none |
 | `push` | `{ dir: [x, y, z], power: 0..1, kick? }` or null | **Edge.** Push off, on the tick it is released |
-| `takeover` | boolean | **Edge.** Jump into a toonmate once your suit is out |
+| `takeover` | boolean | **Edge.** Jump into a toonmate once your suit is out. In the dev room `course`: back to the pad the next ring's section starts from (the client sends it on the Rush-the-gate order key, G) |
 | `order` | `{ which: 0..4 or 'all', kind, star }` or null | **Edge.** Order a toon. `kind` is one of `follow`, `hold`, `gate`, `spread`, `lock`; `star` is an index or -1 |
 | `slash` | boolean | **Edge.** Cut with the blade where you look |
 | `throw` | boolean | **Edge.** Throw the blade, or the flag you carry |
@@ -76,6 +76,9 @@ The one way the world reports back. Every event is `{ type, t, ...fields }`, whe
 | | `roll` | `id, kind, speed`; `kind` is `land` (with the `speed` of the landing), `ground` or `air` |
 | | `giantHit` | `giant, by, weak, at`: a blade stopped by its body. A slow blade on the weak spot is `glance` with `id` -1 and `giant` |
 | | `giantDown`, `giantUp` | `giant`; `giantDown` also `by, speed, own, tick, at` |
+| Course | `ring` | `id, index, section, time, speed`: the next ring flown through, `time` seconds since leaving the start pad (the dev room `course`, `src/sim/course.js`) |
+| | `course` | `id, time, splits, impacts, resets`: the last ring; `splits` a time for each of the eight sections |
+| | `coursereset` | `id, pad, time`: back on pad `pad` by `takeover` |
 | | `whip` | `id, speed` |
 | | `ropecut` | `id, by, at` |
 | | `snag` | `b, id, at` |
@@ -120,7 +123,7 @@ Imported from `src/sim/index.js` and nowhere behind it. 60 Hz, seeded, determini
 | `arms` | `'standard'` (gun and blade), `'guns'`, `'blades'` | `'standard'` |
 | `lines` | boolean: whether the battle has ropes | `true` |
 | `swing` | boolean, an experiment: a cut is a blade swept through an arc over time | `false` |
-| `gravity` | m/s² downward along -Y on every free body, `0` to `GRAV.most`. Under it a held rope pulls (it burns the tank, `s.gas`), a press of `tuck` is a roll, a hard landing freezes, and the move keys walk on the ground (`GRAV`) | the room's: `0` in every room but the dev rooms `forest` and `wilds` |
+| `gravity` | m/s² downward along -Y on every free body, `0` to `GRAV.most`. Under it a held rope pulls (it burns the tank, `s.gas`), a press of `tuck` is a roll, a hard landing freezes, and the move keys walk on the ground (`GRAV`) | the room's: `0` in every room but the dev rooms `forest`, `wilds` and `course` |
 | `team` | `[n, n]`, either one null for Auto: soldiers a side in an arena | the mode's size |
 | `pilots` or `seats` | a count, or a side for each seat (`[0, 1]`) | one pilot on side 0 |
 | `seed` | a number | the battle's own |

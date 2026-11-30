@@ -7,7 +7,7 @@ import '@fontsource/big-shoulders-display/900';
 import '@fontsource/ibm-plex-mono/400';
 import '@fontsource/ibm-plex-mono/600';
 import {
-  createWorld, armedBody, setCommand, step, drainEvents, emptyCommand, canTakeover, takeoverCandidates, countActive, finishTraining, probe, stateHash, outcome, pushSource, canLetGo, pilotSpread, freezePart,
+  createWorld, COURSE, armedBody, setCommand, step, drainEvents, emptyCommand, canTakeover, takeoverCandidates, countActive, finishTraining, probe, stateHash, outcome, pushSource, canLetGo, pilotSpread, freezePart,
   nearestSurface, overGate, rayAABB, rayEnv, sweepEnv, pushExit, isKick, zoneOf, isActive, bind, enemyGateZ, battleDef, isArena, cutTarget, los, nextWeapon, carries, pickAnchor, canLine, ropeOn,
   LOADOUTS, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, HY, L, R, EYE, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEV_MAPS, DEFAULT_MAP, TRIM, GRAV, IMPACT_TIERS, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, ARC, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime,
 } from '../sim/index.js';
@@ -15,7 +15,7 @@ import { SET, store, saveSettings, resetSettings } from './settings.js';
 import { viewFov } from './view.js';
 import { speedFeel } from './forest.js';
 import { KEY, actionOf, actionsFor, ROLL_ACTIONS, nextStyle, styleCode, rebind, resetKeys, held, keyName, kbd, padName, input, touchName } from './keys.js';
-import { WORDS, say, form, tipFor, bladeWord, swordsWord, gravStatus, gravHint, gravImpact, gravSay, gravityOn, sayIn, tookDown, gravSurfaceKey } from './words.js';
+import { WORDS, say, form, tipFor, bladeWord, swordsWord, gravStatus, gravHint, gravImpact, gravSay, gravityOn, sayIn, tookDown, gravSurfaceKey, COURSE_WORDS } from './words.js';
 import { NEWS } from './news.js';
 import { makeTuner } from './tunepanel.js';
 import { dlog, enableDiagnostics } from './diag.js';
@@ -26,7 +26,7 @@ import { Audio, Music } from './audio.js';
 import {
   canvas, renderer, camera, composer, QUALITY, GFX, applyQuality, setRoom, setStars, setGateColor, setCornerLit, addBeam, beams, emit, ICE, frostBurst, addImpact, setHurtLook,
   updateFx, vmGun, vmLamp, kneeMat, knees, FROZEN_COLOR, renderSoldiers, showPreview, resize, render, clearFx,
-  renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, vmSleeveMat, viewModel, renderLines, WHIP_GLOW, setArcAlpha, speedFx,
+  renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, vmSleeveMat, viewModel, renderLines, WHIP_GLOW, setArcAlpha, speedFx, setCourse, updateCourse,
 } from './render.js';
 
 const $ = id => document.getElementById(id);
@@ -83,12 +83,12 @@ function startBattle(n, opts = {}) {
     myPilot = 0; if (net && !opts.attract) leaveOnline();
   }
   TP.battle(); // the tuning: this battle's numbers if it may be tuned, else the rules' own
-  clearFx(); armyColors.clear(); setRoom(world.map, world.training ? V3(6, 12, 30) : null); setHurtLook(world.gravity > 0); document.body.classList.toggle('grav', world.gravity > 0); setStars(world.stars, world.giants); setVents(world.vents);
+  clearFx(); armyColors.clear(); setRoom(world.map, world.training ? V3(6, 12, 30) : null); setHurtLook(world.gravity > 0); document.body.classList.toggle('grav', world.gravity > 0); setStars(world.stars, world.giants); setCourse(world.course || null); courseHud(null); setVents(world.vents);
   const def = currentDef(), side = mySide(); setSide(side);
   const foes = world.armies.filter(a => a.side !== side);
   setGateColor(1 - side, foes[0] ? foes[0].color : 0xc8431f); setGateColor(side, ourArmy().color); kneeMat.color.copy(suitColor(ourArmy())); vmSleeveMat.color.copy(suitColor(ourArmy()));
   setFlags(world, world.armies.slice(0, 2).map(a => a.color));
-  document.body.classList.toggle('arena', !!world.arena); document.body.classList.toggle('dojo', world.map === 'dojo'); document.body.classList.toggle('pale', world.map === 'dojo' || world.map === 'forest' || world.map === 'wilds'); // the dojo is white: style.css gives the loose words of the HUD a backing there
+  document.body.classList.toggle('arena', !!world.arena); document.body.classList.toggle('dojo', world.map === 'dojo'); document.body.classList.toggle('pale', world.map === 'dojo' || world.map === 'forest' || world.map === 'wilds' || world.map === 'course'); // the dojo is white: style.css gives the loose words of the HUD a backing there
   $('armyName').textContent = ourArmy().name;
   // the HUD's "ours" and "enemy" colours follow the armies this player is actually in and against
   const css = c => '#' + c.toString(16).padStart(6, '0'), hud = $('hud').style;
@@ -470,6 +470,7 @@ function tuckUp() { if (world && world.gravity) P.tucked = false; }
 function toggleTuck(v) { if (v === undefined && world && world.gravity) v = true; const s = mySoldier(); if (!s || s.full) return; P.tucked = v === undefined ? !P.tucked : v; Audio.click(); }
 function orderFromPlayer(kind) {
   if (!me()) return;
+  if (world.course) { if (kind === 'gate') P.pendingTakeover = true; return; } // the course: no toons to order, and the gate key is the way back to the last pad (the command's takeover: course.js)
   let star = -1;
   if (kind === 'hold') { const o = camera.getWorldPosition(V3()), d = cameraForward(V3()); let bt = Infinity;
     bind(world); for (const st of world.stars) { const t = rayAABB(o, d, st); if (t > 0 && t < bt) { bt = t; star = st.i; } } }
@@ -533,6 +534,9 @@ function handleEvents() {
       // a room with gravity (the forest): a landing that was too fast, a rope shot that caught nothing, a rope that broke. Yours get a flash and a word by the crosshair
       case 'impact': { const s = world.soldiers[e.id], hurt = IMPACT_TIERS.indexOf(e.tier); if (e.tier === 'full') { downedBy.set(s.id, world.tick); downedAt.set(s.id, s.contact ? gravSurfaceKey(s.contact.kind, s.contact.star, s.contact.n.y) : null); } sfx(Audio.slam, s.pos, s === mine ? 1 : 0.6); emit(s.pos, V3(), ICE, 0.25, 0.3, 6 + hurt * 4, 2.5);
         if (live && s === mine) { FX.shake = Math.max(FX.shake, 0.2 + hurt * 0.15); if (hurt > 0) FX.knock = clamp(e.speed / 28, 0.4, 1); hitFlash(hurt > 0 ? 0.45 + hurt * 0.18 : 0.25, 140 + hurt * 60); hitLabel(gravImpact(e), hurt === 3, hurt < 3, 900 + hurt * 200); } break; }
+      case 'ring': if (live && world.soldiers[e.id] === mine) courseRing(e); break;
+      case 'course': if (live && world.soldiers[e.id] === mine) courseDone(e); break;
+      case 'coursereset': if (live && world.soldiers[e.id] === mine) { Audio.click(); hitLabel(`Back to ${e.pad ? 'pad ' + e.pad : 'the start'}`, false, true, 900); } break;
       case 'linemiss': if (live && world.soldiers[e.id] === mine) hitLabel(WORDS.grav.miss, false, true, 600); break;
       case 'ropebreak': { const s = world.soldiers[e.id]; sfx(Audio.ropeCut, s.pos, s === mine ? 1 : 0.6); if (live && s === mine) { FX.shake = Math.max(FX.shake, 0.3); hitFlash(0.4, 120); hitLabel(WORDS.grav.broke, false, true, 900); } break; }
       case 'line': { const s = world.soldiers[e.id], at = _v.fromArray(e.at); if (s !== mine || !state.online) sfx(Audio.lineFire, s.pos, s === mine ? 1 : 0.6); emit(at, V3(), ICE, 0.2, 0.25, 6, 1.2); break; }
@@ -1047,11 +1051,46 @@ function arenaObjective() {
   }
   return [open ? 'No score to reach' : `First to ${def.scoreTo} freezes`, `${w.score[side]} – ${w.score[1 - side]}. Frozen suits thaw at their gate after ${def.respawn} s.`];
 }
+/* the course's HUD (a dev room, src/sim/course.js): the clock, this section's time against your best for it, the way to the next ring and how far, and the section's one-line tip.
+   Your best times live in this browser only (store, which never throws) */
+const courseBest = () => { const b = store.get('courseBest', null); return b && Array.isArray(b.splits) ? b : { splits: [], total: null }; };
+const fmtSec = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`, fmtGap = d => `${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(1)}`;
+let courseEl = null, courseFlash = '', courseFlashT = 0;
+function courseHud(s) {
+  if (!s || !world || !world.course || state.watching) { if (courseEl) courseEl.hidden = true; return; }
+  if (!courseEl) { courseEl = document.createElement('div'); courseEl.id = 'coursehud';
+    courseEl.style.cssText = 'position:fixed;top:104px;left:50%;transform:translateX(-50%);z-index:5;pointer-events:none;text-align:center;font:600 14px/1.35 system-ui,sans-serif;color:#fff8e8;background:rgba(30,24,14,.55);border-radius:10px;padding:6px 12px;max-width:min(560px,calc(100vw - 32px));text-shadow:0 1px 2px #000';
+    courseEl.innerHTML = '<div class="ct" style="font-size:20px;font-variant-numeric:tabular-nums"></div><div class="cs" style="font-variant-numeric:tabular-nums"></div><div class="cr"><span class="ca" style="display:inline-block;font-size:18px;color:#ffc35a">↑</span> <span class="cd"></span></div><div class="ctip" style="font-weight:400;font-size:13px;opacity:.9"></div>';
+    document.body.appendChild(courseEl); }
+  const small = innerHeight < 500; courseEl.style.top = small ? '112px' : '104px'; courseEl.style.fontSize = small ? '12px' : '14px'; // (under the scoreboard, and on a phone under the hint bar)
+  courseEl.hidden = false; const C = world.course, best = courseBest(), T = C.done ? C.done.time : C.t0 < 0 ? 0 : world.time - C.t0, k = C.done ? -1 : C.rings[C.next].section, q = el => courseEl.querySelector(el);
+  q('.ct').textContent = `${fmtSec(T)}${best.total != null ? ` · ${COURSE_WORDS.best} ${fmtSec(best.total)}` : ''}`;
+  if (courseFlashT > performance.now()) q('.cs').textContent = courseFlash;
+  else if (C.done) q('.cs').textContent = `${COURSE_WORDS.done}: ${C.done.impacts} hit${C.done.impacts === 1 ? '' : 's'} taken. Restart to run it again.`;
+  else { const sec = COURSE.sections[k], now = T - C.secT, b = best.splits[k]; q('.cs').textContent = `${k + 1}/8 ${sec.name} · ${now.toFixed(1)} s${b != null ? ` (${COURSE_WORDS.best} ${b.toFixed(1)})` : ''}`; }
+  if (C.done) { q('.cr').hidden = true; q('.ctip').textContent = ''; return; }
+  const g = C.rings[C.next]; _v.copy(g.c).sub(camera.position); const d = _v.length(); _v.applyQuaternion(_q.copy(camera.quaternion).invert());
+  q('.cr').hidden = false; q('.ca').style.transform = `rotate(${Math.atan2(_v.x, -_v.z)}rad)`; const dy = g.c.y - s.pos.y;
+  q('.cd').textContent = `${COURSE_WORDS.next} ${C.next + 1}/${C.rings.length} · ${d.toFixed(0)} m${Math.abs(dy) > 3 ? ` · ${dy > 0 ? '↑' : '↓'}${Math.abs(dy).toFixed(0)} m` : ''}`;
+  q('.ctip').textContent = small ? '' : `${COURSE_WORDS.tips[k]()} ${COURSE_WORDS.reset()}.`; // (a phone has no room for it, and no G key)
+}
+function courseRing(e) {
+  Audio.chime(Math.min(5, e.index % 6)); const C = world.course, last = C.next >= C.rings.length || C.rings[C.next].section !== e.section;
+  if (!last) { courseFlash = `Ring ${e.index + 1} · ${e.speed.toFixed(0)} m/s`; courseFlashT = performance.now() + 1500; return; }
+  const split = C.splits[C.splits.length - 1], b = courseBest().splits[e.section];
+  courseFlash = `${COURSE.sections[e.section].name}: ${split.toFixed(1)} s${b != null ? ` (${fmtGap(split - b)})` : ''}`; courseFlashT = performance.now() + 2500;
+}
+function courseDone(e) {
+  const b = courseBest(), splits = e.splits.map((t, i) => b.splits[i] == null ? t : Math.min(t, b.splits[i])), total = b.total == null ? e.time : Math.min(b.total, e.time);
+  const was = b.total; store.set('courseBest', { splits, total }); Audio.chime(5); hitLabel(`${COURSE_WORDS.done} · ${fmtSec(e.time)}`, true, false, 2500);
+  courseFlash = `${fmtSec(e.time)}${was != null ? ` (${fmtGap(e.time - was)} on your best)` : ''} · ${e.impacts} hit${e.impacts === 1 ? '' : 's'} taken`; courseFlashT = performance.now() + 6000;
+}
 let hudTick = 0, objTick = 0, trimT = 0;
 function updateHud(dt) {
   const s = mySoldier(); if (!s) return;
   if (state.practice) { setObjective(WORDS.tutorial.practice, say(WORDS.tutorial.practiceCount, me().stats)); }
   if (world.arena) updateArenaHud(s, dt);
+  if (world.course) courseHud(s);
   else { $('clock').textContent = fmtTime(Math.max(0, world.timeLimit - world.time)); $('cOurs').textContent = countActive(world, mySide()); $('cEnemy').textContent = countActive(world, 1 - mySide()); }
   const map = { sHead: 'head', sTorso: 'torso', sArmL: 'arms', sArmR: 'arms' };
   for (const id in map) $(id).classList.toggle('fz', s.fr[map[id]]);
@@ -1331,7 +1370,7 @@ function frame(now) {
   const s = mySoldier();
   bind(world); // the hands find the surfaces they hold with the sim's own geometry queries
   renderSoldiers(world, state.mode === 'play' || state.mode === 'intro' ? s : null, state.attract || state.watching ? null : mySide(), P.selected, dt);
-  renderBlades(world, dt); renderFlags(world); if (world.vents) pulseVents();
+  renderBlades(world, dt); renderFlags(world); if (world.vents) pulseVents(); if (world.course) updateCourse(world.course.next);
   viewModel.visible = !freecam && !state.watching; speedFx(null); FX.wind = FX.pull = 0; // updateCamera sets them again for your own view
   if (freecam) { camera.position.copy(freecam.p); camera.lookAt(freecam.t); camera.fov = 50; camera.updateProjectionMatrix(); }
   else if (state.mode === 'intro') introCamera(dt);

@@ -12,4 +12,5 @@ export { hasFooting } from './gravity.js';
 export { ORDER_NAMES, BOT_SWING } from './ai.js';
 export { bind } from './ctx.js';
 export { WILDS, wildsLayout } from './wilds.js';
+export { COURSE, courseLayout } from './course.js';
 export { gridOf } from './grid.js';

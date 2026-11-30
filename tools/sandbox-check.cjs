@@ -88,6 +88,20 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
         Object.assign(wi, await page.evaluate(() => { const b = __sandbox.game, p = b.player, R = window.__roof; b.step(2); const l = p.line || p.line2; if (!l) return { roped: false };
           const inR = l.at.x > R.min.x - 0.1 && l.at.x < R.max.x + 0.1 && l.at.y > R.min.y - 0.1 && l.at.y < R.max.y + 0.1 && l.at.z > R.min.z - 0.1 && l.at.z < R.max.z + 0.1; return { roped: true, onRoof: inR, at: l.at.toArray().map(v => +v.toFixed(1)) }; }));
         await page.keyboard.up('KeyE'); await frames(); }
+      // the course: the room is there with its ten rings and nine pads, and a rope fired by the real key from the start pad at the underside of the beam ahead catches the beam
+      let co = null; if (s.id === 'course') { await page.mouse.move(750, 450); await wait(100); await page.mouse.click(750, 450); await wait(400);
+        const frames = () => page.evaluate(() => new Promise(r => { const f = document.getElementById('game').contentWindow; let n = 3; const g = () => (--n <= 0 ? r() : f.requestAnimationFrame(g)); f.requestAnimationFrame(g); }));
+        const stage = () => page.evaluate(() => { const b = __sandbox.game, w = b.world, p = b.player, C = w.course, V = b.THREE.Vector3; if (b.state.paused) b.togglePause(); b.setManual(true); b.freecam(null);
+          if (!C) return { course: false }; const pad = C.pads[0]; p.pos.set(pad.c.x, pad.max.y + 1.07, pad.c.z); p.vel.set(0, 0, 0); p.line = p.line2 = null; b.step(2);
+          const beam = w.stars.filter(st => st.part === 'bridge').sort((a, c) => a.c.distanceTo(p.pos) - c.c.distanceTo(p.pos))[0]; window.__beam = beam;
+          const d = new V(beam.c.x, beam.min.y, beam.c.z + 0.5).sub(p.pos.clone().add(new V(0, 0.62, 0))), flat = Math.hypot(d.x, d.z);
+          b.P.bodyQ.setFromAxisAngle(new V(0, 1, 0), Math.atan2(-d.x, -d.z)); b.P.pitch = Math.atan2(d.y, flat); b.P.setDown = null;
+          return { course: true, map: w.map, gravity: w.gravity, rings: C.rings.length, pads: C.pads.length, onPad: !!(p.contact && p.contact.star === pad), far: +d.length().toFixed(1) }; });
+        await stage(); await frames(); await frames(); co = await stage();
+        await frames(); await page.keyboard.down('KeyE'); await frames();
+        Object.assign(co, await page.evaluate(() => { const b = __sandbox.game, p = b.player, B = window.__beam; b.step(2); const l = p.line || p.line2; if (!l) return { roped: false };
+          const on = l.at.x > B.min.x - 0.1 && l.at.x < B.max.x + 0.1 && l.at.y > B.min.y - 0.1 && l.at.y < B.max.y + 0.1 && l.at.z > B.min.z - 0.1 && l.at.z < B.max.z + 0.1; return { roped: true, onBeam: on, clock: b.world.course.t0 >= 0 }; }));
+        await page.keyboard.up('KeyE'); await frames(); }
       // the picture two thirds of the way through, the verdict at the end
       const mid = await page.evaluate(n => __sandbox.advance(n), Math.round(s.n * 0.66)); await shot('situation-' + name);
       const end = await page.evaluate(n => __sandbox.advance(n), s.n + 45);
@@ -102,8 +116,9 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
       if (s.id === 'whip-guard') ok = ok && end.armed && end.guarded && end.landed;
       if (fo) ok = ok && fo.trunks === 36 && fo.boughs === 6 && fo.gravity > 0 && fo.fell > 0.8 && fo.roped && fo.held && fo.rose > 2 && fo.readout && fo.readout.rope > 5 && fo.letGo && fo.fellAgain > 1;
       if (s.id === 'wilds') ok = ok && wi && wi.map === 'wilds' && wi.town && wi.houses > 0 && wi.gravity > 0 && wi.roped && wi.onRoof;
+      if (s.id === 'course') ok = ok && co && co.map === 'course' && co.gravity > 0 && co.rings === 10 && co.pads === 9 && co.onPad && co.roped && co.onBeam && co.clock;
       if (s.id === 'wilds-battle') ok = ok && end.houses > 0 && end.arms === 'twin' && /of the other side's 4/.test(end.text);
-      check(`situation ${name}: ${end ? end.text : o.error}`, !!ok, o.error || o.errors[0] || fo || wi || (sty ? { ...sw, fast: sty.fast.len, strong: sty.strong.len, chain: { second: sty.medium.second, gap: sty.medium.gap, n: sty.medium.n }, counts: sty.medium.told.counts, level: lvl } : sw) || (mid && mid.text));
+      check(`situation ${name}: ${end ? end.text : o.error}`, !!ok, o.error || o.errors[0] || fo || wi || co || (sty ? { ...sw, fast: sty.fast.len, strong: sty.strong.len, chain: { second: sty.medium.second, gap: sty.medium.gap, n: sty.medium.n }, counts: sty.medium.told.counts, level: lvl } : sw) || (mid && mid.text));
     }
     for (const id of lists.screens) {
       if (only && !only.includes(id)) continue;
