@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { R, V3, EYE, BLADE, WHIP, LINE, GUARD, GRAV, TUNE, ARC, STYLES, clamp } from './constants.js';
 import { dropGiant } from './giants.js';
 import { hitR } from './combat.js';
-import { setStrike, cutRopes, ropeNear, ropeOn, _share } from './line.js';
+import { setStrike, cutRopes, ropeNear, ropeAt, ropeOn, _share } from './line.js';
 import { afterLosing, carries } from './weapons.js';
 import { W, emit, rand } from './ctx.js';
 import { rayEnv, raySphere, nearestSurface, applyImpulse, anchored } from './physics.js';
@@ -24,7 +24,7 @@ export function cutTarget(s, aim, whip = false) {
   eyeOf(s, _e); let best = null, bs = Infinity; const reach = whip ? WHIP.reach : BLADE.reach, cone = whip ? WHIP.cone : BLADE.cone;
   for (const o of W.soldiers) {
     if (o === s || o.dormant || (o === s.hold && (o.full || o.orb || o.army.side === s.army.side)) || (s.zombie && o.army.side === s.army.side) || (whip && o.full)) continue;
-    _d.subVectors(o.pos, _e); const len = _d.length(), gap = len - hitR(o); if (gap > reach) continue;
+    _d.subVectors(o.pos, _e); const len = _d.length(), gap = len - hitR(W, o); if (gap > reach) continue;
     const cos = len > 1e-6 ? _d.dot(aim) / len : 1; if (cos < cone && gap > 0.2) continue;
     const score = gap * (2 - cos); if (score < bs) { bs = score; best = o; }
   }
@@ -152,13 +152,13 @@ function arcHit(s, dt) {
     const th = a.th0 + (a.th - a.th0) * k / N, ph = poseAt(s, th, _g, _bd); let best = null, bn = Infinity, bm = 0;
     for (const o of W.soldiers) {
       if (o === s || o.dormant || (o === s.hold && (o.full || o.orb || o.army.side === s.army.side))) continue;
-      _w.subVectors(o.pos, _g); const m = _w.dot(_bd), h2 = hitR(o) ** 2 - (_w.lengthSq() - m * m); if (h2 <= 0) continue;
+      _w.subVectors(o.pos, _g); const m = _w.dot(_bd), h2 = hitR(W, o) ** 2 - (_w.lengthSq() - m * m); if (h2 <= 0) continue;
       const h = Math.sqrt(h2), near = Math.max(0, m - h); if (m + h <= 0 || near >= BLADE.reach) continue;
       if (near < bn) { bn = near; best = o; bm = m; }
     }
     if (!best) continue;
-    _w.subVectors(best.pos, _g); _u.set(a.a[1] * a.d[2] - a.a[2] * a.d[1], a.a[2] * a.d[0] - a.a[0] * a.d[2], a.a[0] * a.d[1] - a.a[1] * a.d[0]); const off2 = Math.min(hitR(best) ** 2, _u.dot(_w) ** 2); // how far the body is out of the arc's plane
-    const flat = Math.sqrt(Math.max(0, _w.lengthSq() - off2)), deep = Math.sqrt(hitR(best) ** 2 - off2), far = Math.min(BLADE.reach, flat + deep);
+    _w.subVectors(best.pos, _g); _u.set(a.a[1] * a.d[2] - a.a[2] * a.d[1], a.a[2] * a.d[0] - a.a[0] * a.d[2], a.a[0] * a.d[1] - a.a[1] * a.d[0]); const off2 = Math.min(hitR(W, best) ** 2, _u.dot(_w) ** 2); // how far the body is out of the arc's plane
+    const flat = Math.sqrt(Math.max(0, _w.lengthSq() - off2)), deep = Math.sqrt(hitR(W, best) ** 2 - off2), far = Math.min(BLADE.reach, flat + deep);
     const vr = bladeVel(s, ph, far, dt, best.vel, V3()), at = _g.clone().addScaledVector(_bd, clamp(bm, 0, BLADE.reach)); // the edge lands where the blade passes closest to the body's centre
     // the whip's band reads the flight of the two suits against each other and nothing of the arc: no style's quickness or weight makes a whip, and a swing made standing never is one
     const raw = _vo.subVectors(s.vel, best.vel).length(), sp = vr.length() * a.wt; vr.multiplyScalar(a.wt);
@@ -277,14 +277,14 @@ function lootBodies() {
 function snag(b) {
   for (const o of W.soldiers) for (const l of [o.line, o.line2]) { if (!l || (o.id === b.owner && W.time - b.t < 0.5)) continue;
     if (ropeNear(b.pos, o, l) > LINE.snag) continue;
-    b.state = 'rope'; b.on = o; b.side = l.side; b.u = _share.u; b.owner = o.id; b.t = W.time; _p.subVectors(o.pos, l.body ? l.body.pos : l.at).multiplyScalar(b.u).add(l.body ? l.body.pos : l.at); b.pos.copy(_p); b.vel.set(0, 0, 0); const ps = pilotStats(o); if (ps) ps.snags++;
+    b.state = 'rope'; b.on = o; b.side = l.side; b.u = _share.u; b.owner = o.id; b.t = W.time; ropeAt(o, l, b.u, b.pos); b.vel.set(0, 0, 0); const ps = pilotStats(o); if (ps) ps.snags++;
     emit('snag', { b: b.id, id: o.id, at: b.pos.toArray() }); return true; }
   return false;
 }
 // a blade on a rope is swung by it. What it meets at the right speed and angle it cuts: the speed that counts is the closing speed, straight at them. Off the rope it flies on, or just drifts if it was hardly moving
 function onRope(b, i, dt) {
   const o = b.on, l = ropeOn(o, b.side); if (!l) { b.on = null; b.t = W.time; if (b.vel.length() >= LINE.flail) { b.state = 'fly'; b.dir.copy(b.vel).normalize(); } else b.state = 'loose'; return; }
-  const at = l.body ? l.body.pos : l.at; _p.subVectors(o.pos, at).multiplyScalar(b.u).add(at); b.vel.subVectors(_p, b.pos).divideScalar(dt); b.pos.copy(_p); let sp = b.vel.length(); if (sp > LINE.top) { b.vel.multiplyScalar(LINE.top / sp); sp = LINE.top; } if (sp > 1e-3) b.dir.copy(b.vel).divideScalar(sp); // (what the rope hangs from may have jumped: that is no speed either)
+  ropeAt(o, l, b.u, _p); b.vel.subVectors(_p, b.pos).divideScalar(dt); b.pos.copy(_p); let sp = b.vel.length(); if (sp > LINE.top) { b.vel.multiplyScalar(LINE.top / sp); sp = LINE.top; } if (sp > 1e-3) b.dir.copy(b.vel).divideScalar(sp); // (what the rope hangs from may have jumped: that is no speed either)
   for (const t of W.soldiers) {
     if (t === o || t.dormant || t === l.body) continue; _d.subVectors(t.pos, b.pos); const d = _d.length(); if (d > R || d < 1e-6) continue;
     _d.divideScalar(d); _J.subVectors(b.vel, t.vel); if (_J.dot(_d) < LINE.flail || t.full) continue;
@@ -331,7 +331,7 @@ export function bladesStep(dt) {
     let t = rayEnv(b.pos, _d), hit = null;
     for (const o of W.soldiers) {
       if (o.dormant || (o.id === b.owner && W.time - b.t < 0.25)) continue;
-      const ts = raySphere(b.pos, _d, o.pos, hitR(o)); if (ts >= 0 && ts < t) { t = ts; hit = o; }
+      const ts = raySphere(b.pos, _d, o.pos, hitR(W, o)); if (ts >= 0 && ts < t) { t = ts; hit = o; }
     }
     if (t > reach) { b.pos.addScaledVector(b.vel, dt); if (W.time - b.t > BLADE.life) W.blades.splice(i, 1); continue; }
     b.pos.addScaledVector(_d, t);

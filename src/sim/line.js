@@ -68,8 +68,23 @@ export function cutRopes(s, aim, reach) {
 // where on a rope a point lies: its distance from the rope, with the share of the way from the anchor to the hand in _share.u
 export const _share = { u: 0 };
 export function ropeNear(p, o, l) {
+  if (l.wraps && l.wraps.length) return bentNear(p, o, l);
   const at = l.body ? l.body.pos : l.at; _ab.subVectors(o.pos, at); const L2 = Math.max(_ab.lengthSq(), 1e-9), u = Math.max(0, Math.min(1, _pa.subVectors(p, at).dot(_ab) / L2)); _share.u = u;
   return _pa.copy(at).addScaledVector(_ab, u).distanceTo(p);
+}
+// a rope that bends round trunks is every straight run of it, from the anchor to the hand: the nearest of them counts, and the share is of the whole length along it
+function bentNear(p, o, l) {
+  const pts = ropePoints(o, l); let total = 0, gone = 0, best = Infinity, along = 0; for (let k = pts.length - 1; k > 0; k--) total += pts[k].distanceTo(pts[k - 1]);
+  for (let k = pts.length - 1; k > 0; k--) { const a = pts[k], len = a.distanceTo(pts[k - 1]); _ab.subVectors(pts[k - 1], a);
+    const u = Math.max(0, Math.min(1, _pa.subVectors(p, a).dot(_ab) / Math.max(len * len, 1e-9))), d = _pa.copy(a).addScaledVector(_ab, u).distanceTo(p); if (d < best) { best = d; along = gone + u * len; } gone += len; }
+  _share.u = total > 1e-9 ? along / total : 0; return best;
+}
+// the point a share u of the way along a rope from its anchor to the hand, into out
+export function ropeAt(o, l, u, out) {
+  const at = l.body ? l.body.pos : l.at; if (!l.wraps || !l.wraps.length) return out.subVectors(o.pos, at).multiplyScalar(u).add(at);
+  const pts = ropePoints(o, l); let total = 0; for (let k = pts.length - 1; k > 0; k--) total += pts[k].distanceTo(pts[k - 1]);
+  let left = u * total; for (let k = pts.length - 1; k > 0; k--) { const len = pts[k].distanceTo(pts[k - 1]); if (left <= len || k === 1) return out.lerpVectors(pts[k], pts[k - 1], len > 1e-9 ? Math.min(1, left / len) : 0); left -= len; }
+  return out.copy(at);
 }
 // how close a swing from p along unit d comes to the rope a to b, away from the hand: a rope starts at someone's body, and a swing the other way is not a cut. The point on the rope is left in _c1
 const _ab = V3(), _pa = V3(), _c1 = V3(), _tip = V3();

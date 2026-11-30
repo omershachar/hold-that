@@ -295,6 +295,7 @@ function applyCommand(s, c, dt, p) {
   if (s.contact && s.pushCd <= 0 && !s.swing && !gripped && !climbing && !s.roll) {
     const dir = crawlDirection(c.q, c.aim, c.move, s.contact.n, _v2);
     if (!dir) { if (s.crawl) { s.crawl = null; s.vel.set(0, 0, 0); if (!s.absorb) s.grab = true; } }
+    else if (W.gravity && s.contact.n.y < GRAV.footing && !(s.wantGrab && W.tick >= s.stunT)) s.crawl = null; // under gravity the move keys hold nobody to a trunk or a bough: climbing is Grab's, and letting Grab go lets go
     else {
       // under gravity the move keys walk on anything that can be stood on, and climb, slower, on anything steeper
       const pace = !W.gravity ? PILOT_CRAWL : s.contact.n.y >= GRAV.footing ? GRAV.walk : GRAV.climb, sp = s.fr.arms ? pace * 0.5 : (s.fr.legs ? pace * 0.8 : pace) * (s.stowed ? SWING.crawlFree : 1);

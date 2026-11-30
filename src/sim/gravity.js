@@ -120,7 +120,7 @@ export function landing(s, n, speed) {
     const tier = tierOf(speed); s.hit = { tick: W.tick, tier, speed, vt: V3().copy(s.vel).addScaledVector(n, speed) };
     if (s.roll && s.roll.kind === 'air') s.roll = null;
     if (W.tick - s.rollTry <= G.rollBefore) { settle(s, true); if (s.roll) return true; return false; }
-    if (tier > 1) s.pushCd = Math.max(s.pushCd, G.stagger * STEP); // too hard for hands: nothing is caught on the way off it
+    if (tier > 0) s.pushCd = Math.max(s.pushCd, (G.stagger + G.rollAfter) * STEP); // too hard for hands: nothing is caught on the way off it, until the stagger is over
   }
   if (s.roll && s.roll.kind !== 'air') { const vn = s.vel.dot(n); if (vn < 0) s.vel.addScaledVector(n, -vn); return true; }
   return false;

@@ -160,8 +160,8 @@ function bounce(s, n) {
     if (s.absorb) { s.vel.addScaledVector(n, -vn); return; } // already folding onto this surface: it just holds you off it
     // swung into it: gently you fold on, hard and it takes everything the swing had
     if (s.swing) { endSwing(s); if (speed > SWING.land) { slam(s, n, speed); return; } }
-    // under gravity nothing steep holds you by itself: only a hand that was closing on it (Grab), and only if the impact left it able to
-    const sticks = !W.gravity || n.y >= GRAV.footing || (s.wantGrab && !(s.hit && s.hit.tier > 1));
+    // under gravity nothing steep holds you by itself: only a hand that was closing on it (Grab), and only on a soft arrival. An impact that staggers or worse holds nobody, then or while the stagger lasts
+    const sticks = !W.gravity || n.y >= GRAV.footing || (s.wantGrab && !(s.hit && s.hit.tier > 0) && W.tick >= s.stunT);
     if (sticks && catches(s, speed)) {
       if (speed > 1.5) emit('bump', { id: s.id, speed, caught: true });
       stopSpin(s); s.swing = null;
