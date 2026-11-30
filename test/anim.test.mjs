@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createWorld, step, setCommand, emptyCommand, drainEvents, bind, freezePart, nearestSurface, sanitizeCommand, R, STEP, CHARGE_TIME, PUSH_MIN, PUSH_MAX, FORMATION, SPIN, V3 } from '../src/sim/index.js';
 import { createMirror, applySnapshot, encodeSnapshot, worldConfig } from '../src/net/protocol.js';
 import { leaveBlock, dissolve, join } from '../src/sim/formation.js';
-import { poseLegs, solveArm, HIP, LEG } from '../src/client/rig.js';
+import { poseLegs, solveArm, HIP, LEG, swordHands, TWIN } from '../src/client/rig.js';
 
 const look = { q: [0, 0, 0, 1], aim: [0, 1, 0] };
 const cmd = (w, extra, id = 0) => setCommand(w, id, { ...emptyCommand(), ...look, ...extra });
@@ -204,4 +204,22 @@ test('a mirror sees a block turn: it draws spin and rigid velocities from snapsh
   const { w, b, all } = block(5); launchAt(w, [0.4, 0.9, 0.17]); run(w, 0.5, () => cmd(w, {})); const m = createMirror(worldConfig(w)); applySnapshot(m, encodeSnapshot(w), 0);
   const a = all[1], ma = m.soldiers[a.id]; assert.ok(ma.spin.distanceTo(a.spin) < 2e-3 && a.spin.length() > 0.05, 'the turn'); assert.ok(ma.vel.distanceTo(a.vel) < 2e-3, 'the velocity at its point');
   assert.ok(all[1].vel.distanceTo(all[2].vel) > 0.01, 'members really do move at different velocities');
+});
+
+test('With two swords each arm holds its own, the swing is on the arm the rules name, and a throw leaves the right hand\'s', () => {
+  // arm 0 of the rig is the soldier's own right (the rules' hand 1, `blade`), arm 1 its left (hand 0, `blade2`)
+  const s = { blade: true, blade2: true, hand: 'blade', arc: null }, H = (o, twin = true) => ({ ...swordHands({ ...s, ...o }, twin) });
+  assert.deepEqual(H({}), { twin: true, s0: true, s1: true, arc: -1 });
+  assert.equal(H({ arc: { hand: 1 } }).arc, 0); assert.equal(H({ arc: { hand: 0 } }).arc, 1); assert.equal(H({ arc: {} }).arc, 0, 'a swing with no hand on it is the right one');
+  assert.deepEqual(H({ blade2: false }), { twin: true, s0: true, s1: false, arc: -1 }, 'the left one is thrown first');
+  assert.equal(H({ stowed: true, hand: null }).twin, false, 'put away, they are drawn as any blade is');
+  // any other room: one blade, on the arm it was always on, whatever a swing says of hands
+  assert.deepEqual(H({ arc: { hand: 0 } }, false), { twin: false, s0: true, s1: false, arc: 0 });
+});
+
+test('The guard of two swords is a cross: mirrored hands, and each blade ends on the other side of the body', () => {
+  for (const k of ['rest', 'guard', 'up']) { assert.equal(TWIN[k][0].x, -TWIN[k][1].x); assert.equal(TWIN[k][0].y, TWIN[k][1].y); }
+  const tip = i => TWIN.guard[i].x + TWIN.up[i].x * TWIN.len;
+  assert.ok(TWIN.guard[0].x < 0 && tip(0) > 0.1, 'the left blade crosses to the right'); assert.ok(TWIN.guard[1].x > 0 && tip(1) < -0.1, 'the right blade crosses to the left');
+  assert.ok(TWIN.rest[0].y < TWIN.guard[0].y && Math.abs(TWIN.rest[0].x) > Math.abs(TWIN.guard[0].x), 'carried lower and wider than they guard');
 });

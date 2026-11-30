@@ -14,7 +14,7 @@ import {
 import { SET, store, saveSettings, resetSettings } from './settings.js';
 import { viewFov } from './view.js';
 import { KEY, actionOf, actionsFor, nextStyle, styleCode, rebind, resetKeys, held, keyName, kbd, padName, input, touchName } from './keys.js';
-import { WORDS, say, form, tipFor, bladeWord, gravStatus, gravHint, gravImpact } from './words.js';
+import { WORDS, say, form, tipFor, bladeWord, swordsWord, gravStatus, gravHint, gravImpact } from './words.js';
 import { NEWS } from './news.js';
 import { dlog, enableDiagnostics } from './diag.js';
 import { judgeFps, drawAttract } from './autoquality.js';
@@ -548,6 +548,7 @@ function handleEvents() {
       case 'slash': {
         const s = world.soldiers[e.id];
         sfx(Audio.slash, s.pos, s === mine ? 1 : 0.75, e.claw, e.chain || 0); // a chained swing is pitched above the one before it
+        s.fxHand = e.hand; // with two swords, the hand that cut (1 the right, 0 the left)
         if (e.arc) { if (s === mine) { FX.shake = Math.max(FX.shake, 0.08); SWINGS.swings++; if (e.chain) SWINGS.chains++; } break; } // the real swing (an experiment): the blade is drawn where the rules sweep it, so no swipe is played over it, and nothing has landed or missed yet
         s.fxSlash = performance.now();
         if (s === mine) { P.slashT = s.fxSlash; FX.shake = Math.max(FX.shake, 0.12); if (e.hit < 0 && !e.ropes) hitLabel('Missed', false, true); }
@@ -1039,7 +1040,7 @@ function updateHud(dt) {
   const down = V3(0, -1, 0).applyQuaternion(P.bodyQ); const toGate = V3().subVectors(ENEMY_GATE, s.pos).normalize(); const dd = down.dot(toGate);
   $('downV').textContent = dd > 0.85 ? 'Enemy gate' : dd < -0.85 ? 'Own gate (!)' : Math.abs(down.y) > 0.85 ? (down.y < 0 ? 'Floor' : 'Ceiling') : 'A wall'; $('downV').className = dd > 0.85 ? '' : 'w';
   if (isTouch) touchButtons(s);
-  $('bladeV').textContent = s.zombie ? 'Claws' : s.stowed ? 'Hands free' : s.carry ? 'Flag in hand' : s.hold ? 'Carrying body' : s.blade ? (s.hand === 'blade' ? bladeWord('In hand', s.style, swingOn()) : 'On your back') : 'None'; $('bladeV').className = s.blade || s.zombie || s.carry || s.stowed ? 'f' : 'w';
+  $('bladeV').textContent = s.zombie ? 'Claws' : s.stowed ? 'Hands free' : s.carry ? 'Flag in hand' : s.hold ? 'Carrying body' : s.blade ? (s.hand === 'blade' ? bladeWord(world.twin ? swordsWord(s.blade2 ? 2 : 1) : 'In hand', s.style, swingOn()) : 'On your back') : 'None'; $('bladeV').className = s.blade || s.zombie || s.carry || s.stowed ? 'f' : 'w';
   const g = world.gates[mySide()];
   for (let i = 0; i < 4; i++) $('cn' + i).classList.toggle('on', g.corners[i]);
   const nOn = g.corners.filter(Boolean).length; $('ritualState').textContent = g.armed ? 'Go through' : `${nOn} / 4`; $('ritual').classList.toggle('armed', g.armed);
@@ -1143,7 +1144,7 @@ function updateCamera(dt) {
   vmGun.position.z += (-0.55 - vmGun.position.z) * Math.min(1, dt * 12);
   vmGun.position.x = 0.3 + Math.sin(performance.now() / 900) * 0.004 + (s.crawl ? Math.sin(performance.now() / 180) * 0.012 : 0);
   const flag = s.carry && world.flags ? world.flags.find(f => f.carrier === s) : null;
-  updateViewModel({ hand: s.hand, blade: s.blade, carry: !!s.carry, flagColor: flag ? world.armies[flag.side].color : null, zombie: s.zombie, frozen: s.fr.arms, out: s.full,
+  updateViewModel({ hand: s.hand, blade: s.blade, twin: !!world.twin, blade2: !!s.blade2, carry: !!s.carry, flagColor: flag ? world.armies[flag.side].color : null, zombie: s.zombie, frozen: s.fr.arms, out: s.full,
     grab: !!(s.grab && s.contact), crawl: !!(s.crawl && s.contact), hold: !!s.hold, stowed: !!s.stowed, guard: !!s.guard, slashT: P.slashT, throwT: P.throwT, arc: s.arc ? s : null }, dt);
 }
 function introCamera(dt) {
