@@ -5,7 +5,7 @@
 // Both trade momentum: a cut shoves the body it lands on and shoves the cutter back just as hard; a thrown
 // blade carries 2 kg at 26 m/s away from you, so you drift back the other way.
 import * as THREE from 'three';
-import { R, V3, BLADE, WHIP, LINE, GUARD, TUNE } from './constants.js';
+import { R, V3, EYE, BLADE, WHIP, LINE, GUARD, TUNE, ARC, clamp } from './constants.js';
 import { setStrike, cutRopes, ropeNear, ropeOn, _share } from './line.js';
 import { afterLosing, carries } from './weapons.js';
 import { W, emit, rand } from './ctx.js';
@@ -72,6 +72,110 @@ export function slash(s, aim) {
   applyImpulse(o, _J, _r); if (!anchored(s)) applyImpulse(s, _J.negate(), null);
   emit('cut', { id: o.id, by: s.id, part, froze, claw: !!s.zombie, whip, at: _p.toArray() });
   return { hit: o, part, froze };
+}
+
+/* ===== the real swing, an experiment: off unless TUNE.swing is set. A cut is a blade that sweeps an arc over time, and hits what it passes through as hard as it is moving against it ===== */
+// s.arc = { t0, a, d, th, th0 }: the tick of the press, the look at the press and the way the blade sweeps across it (two unit vectors at right angles, as arrays: they span the arc's plane and do not follow the view),
+// and how far round the blade is now and was a tick ago (radians from where it started). The grip rides with the body; the plane does not turn
+const _g = V3(), _bd = V3(), _g2 = V3(), _bd2 = V3(), _t = V3(), _u = V3(), _c = V3(), _vr = V3(), _vo = V3(), _w = V3(), _hits = [], _sw = [];
+const arcRad = () => ARC.angle * Math.PI / 180;
+function poseAt(s, th, grip, dir) { const a = s.arc, ph = th - arcRad() / 2, co = Math.cos(ph), si = Math.sin(ph);
+  grip.copy(s.pos).addScaledVector(s.up, EYE - ARC.drop); dir.set(co * a.a[0] + si * a.d[0], co * a.a[1] + si * a.d[1], co * a.a[2] + si * a.d[2]); return ph; }
+// where a swinging blade is: the hand and the point, or null when `s` is not swinging. With a tick (it may be a fraction) the pose at that tick, else the one the rules last used. It reads the soldier and nothing else, so a renderer and the rules cannot disagree
+export function bladePose(s, tick = null, out = { grip: V3(), tip: V3() }) {
+  const a = s.arc; if (!a) return null;
+  poseAt(s, tick == null ? a.th : arcRad() * clamp((tick - a.t0) / ARC.ticks, 0, 1), out.grip, _w); out.tip.copy(out.grip).addScaledVector(_w, BLADE.reach); return out;
+}
+// the press: refused as a cut is today. The blade starts at one end of the arc and sweeps the way the movement keys say, in the soldier's own right and up; with none, right to left
+export function startArc(s, aim, move) {
+  if (s.arc || s.full || s.fr.arms || s.slashCd > 0 || s.carry || !s.blade || s.hand !== 'blade') return null;
+  s.whip = null; // speed alone decides how hard it lands
+  _u.copy(s.up).addScaledVector(aim, -s.up.dot(aim)); if (_u.lengthSq() < 1e-6) _u.copy(s.fwd).addScaledVector(aim, -s.fwd.dot(aim)); _u.normalize(); _t.crossVectors(aim, _u);
+  let mx = move ? +move[0] || 0 : 0, my = move ? +move[1] || 0 : 0; if (mx * mx + my * my < ARC.dead * ARC.dead) { mx = -1; my = 0; }
+  _t.multiplyScalar(mx).addScaledVector(_u, my).normalize();
+  s.arc = { t0: W.tick, a: [aim.x, aim.y, aim.z], d: [_t.x, _t.y, _t.z], th: 0, th0: 0 };
+  const ropes = cutRopes(s, aim, BLADE.reach + R);
+  emit('slash', { id: s.id, hit: -1, ropes, claw: false, whip: false, aim: [aim.x, aim.y, aim.z], arc: true, sweep: [_t.x, _t.y, _t.z], ticks: ARC.ticks });
+  return s.arc;
+}
+const endArc = (s, cd = ARC.cd) => { s.arc = null; s.slashCd = Math.max(s.slashCd, cd); };
+// the way the blade's point `r` along it is moving, against a body moving at `vo`: the suit's own speed, plus the arc's
+function bladeVel(s, ph, r, om, vo, out) { const a = s.arc, k = om * r, si = -Math.sin(ph) * k, co = Math.cos(ph) * k; return out.set(si * a.a[0] + co * a.d[0], si * a.a[1] + co * a.d[1], si * a.a[2] + co * a.d[2]).add(s.vel).sub(vo); }
+// the nearest points of two segments (p + d1 * s, q + d2 * t, each `len` long, d1 and d2 unit): the gap, and how far along each in _near
+const _near = [0, 0];
+function bladeGap(p, d1, q, d2, len) {
+  _w.subVectors(p, q); const b = d1.dot(d2), c = d1.dot(_w), f = d2.dot(_w), den = 1 - b * b;
+  let s = den > 1e-9 ? clamp((b * f - c) / den, 0, len) : 0, t = clamp(b * s + f, 0, len); s = clamp(b * t - c, 0, len);
+  _near[0] = s; _near[1] = t; return _w.addScaledVector(d1, s).addScaledVector(d2, -t).length();
+}
+// blade on blade, no dice: the faster one where they met goes on, the other's swing is over and its owner staggered. Near enough even, both are spent and the two are driven apart.
+// A meeting is only noted here, with the speeds the blades had: arcsStep settles them all together
+function arcsMeet(s, o, om) {
+  const N = ARC.samples;
+  for (let k = 1; k <= N; k++) {
+    const ps = poseAt(s, s.arc.th0 + (s.arc.th - s.arc.th0) * k / N, _g, _bd), po = poseAt(o, o.arc.th0 + (o.arc.th - o.arc.th0) * k / N, _g2, _bd2);
+    if (bladeGap(_g, _bd, _g2, _bd2, BLADE.reach) > ARC.thick) continue;
+    const rs = _near[0], ro = _near[1], vs = bladeVel(s, ps, rs, om, o.vel, _vr).length(), vv = bladeVel(o, po, ro, om, s.vel, _vo).length();
+    return { s, o, won: Math.abs(vs - vv) <= ARC.even * Math.max(vs, vv) ? null : vs > vv ? s : o, at: _c.copy(_g).addScaledVector(_bd, rs).toArray() };
+  }
+  return null;
+}
+function arcsClash(m) {
+  const { s, o, won } = m;
+  if (!won) { endArc(s); endArc(o); _u.subVectors(o.pos, s.pos); if (_u.lengthSq() < 1e-9) _u.set(0, 1, 0); partBlades(s, o, _u.normalize()); }
+  else { const lost = won === s ? o : s; endArc(lost, GUARD.stagger); lost.staggerT = W.time + GUARD.stagger; }
+  emit('clash', { a: s.id, b: o.id, at: m.at, won: won ? won.id : -1 });
+}
+// what the blade went into between the last tick and this one: the first pose that is inside a body, and of those the body it enters nearest the hand.
+// How hard is read here, before anything this tick has landed, off the fastest part of the blade that goes through the body: the far end of the stretch that lies inside it when the blade is deepest in. (Where it first touches, that stretch is a point, and close in a slow one)
+function arcHit(s, om) {
+  const N = ARC.samples, a = s.arc;
+  for (let k = 1; k <= N; k++) {
+    const th = a.th0 + (a.th - a.th0) * k / N, ph = poseAt(s, th, _g, _bd); let best = null, bn = Infinity, bm = 0;
+    for (const o of W.soldiers) {
+      if (o === s || o.dormant || (o === s.hold && (o.full || o.orb || o.army.side === s.army.side))) continue;
+      _w.subVectors(o.pos, _g); const m = _w.dot(_bd), h2 = R * R - (_w.lengthSq() - m * m); if (h2 <= 0) continue;
+      const h = Math.sqrt(h2), near = Math.max(0, m - h); if (m + h <= 0 || near >= BLADE.reach) continue;
+      if (near < bn) { bn = near; best = o; bm = m; }
+    }
+    if (!best) continue;
+    _w.subVectors(best.pos, _g); _u.set(a.a[1] * a.d[2] - a.a[2] * a.d[1], a.a[2] * a.d[0] - a.a[0] * a.d[2], a.a[0] * a.d[1] - a.a[1] * a.d[0]); const off2 = Math.min(R * R, _u.dot(_w) ** 2); // how far the body is out of the arc's plane
+    const vr = bladeVel(s, ph, Math.min(BLADE.reach, Math.sqrt(Math.max(0, _w.lengthSq() - off2)) + Math.sqrt(R * R - off2)), om, best.vel, V3()), at = _g.clone().addScaledVector(_bd, clamp(bm, 0, BLADE.reach)); // the edge lands where the blade passes closest to the body's centre
+    return { s, o: best, vr, sp: vr.length(), at, dir: _bd.clone() };
+  }
+  return null;
+}
+function arcLands(h) {
+  const { s, o, vr, sp, at, dir } = h, strong = sp >= ARC.strong;
+  endArc(s);
+  _r.subVectors(at, o.pos); if (_r.length() > R * 0.9) _r.setLength(R * 0.9); at.copy(o.pos).add(_r);
+  // both are shoved by a share of the speed the blade had against the body: the body the way the blade was going, the cutter back, unless it is holding the room
+  _vr.copy(vr).multiplyScalar(ARC.shove * s.mass);
+  if (sp < ARC.weak) { applyImpulse(o, _vr, _r); if (!anchored(s)) applyImpulse(s, _vr.negate(), null); emit('glance', { id: o.id, by: s.id, speed: sp, at: at.toArray() }); return; } // too slow to bite, or to trouble a guard: a shove
+  // a raised guard stops it as it stops a cut today, whether the blade is travelling into the guard or lying across it; only the hardest goes through
+  if (!strong && (guards(o, _t.copy(vr).divideScalar(sp)) || guards(o, dir))) {
+    _u.subVectors(o.pos, s.pos); if (_u.lengthSq() < 1e-9) _u.copy(dir); partBlades(s, o, _u.normalize());
+    if (guardStops(o, s, 'cut', at)) { s.staggerT = W.time + GUARD.stagger; s.slashCd = Math.max(s.slashCd, GUARD.stagger); } return;
+  }
+  if (strong) o.armor = 0; // as a whip: nothing absorbs it
+  const part = strong ? 'torso' : zoneOf(o, at), froze = freezePart(o, part, s);
+  const ps = pilotStats(s); if (ps) { ps.cuts++; if (froze) ps.parts[part]++; if (strong) ps.whipCuts++; }
+  applyImpulse(o, _vr, _r); if (!anchored(s)) applyImpulse(s, _vr.negate(), null);
+  emit('cut', { id: o.id, by: s.id, part, froze, claw: false, whip: strong, speed: sp, at: at.toArray() });
+}
+// every blade in the air moves on a tick. Blades are moved first, then met against each other, then against bodies. Every meeting is found before any is settled, and every hit before any lands: who is stepped first decides nothing
+export function arcsStep(dt) {
+  _sw.length = 0; const A = arcRad();
+  for (const s of W.soldiers) { const a = s.arc; if (!a) continue;
+    if (!(TUNE.swing > 0) || s.full || s.fr.arms || !s.blade || s.hand !== 'blade' || s.carry || s.dormant) { s.arc = null; continue; } // the blade is out of the hand: frozen, thrown, taken, stowed, swapped for the gun or dropped for the flag
+    a.th0 = a.th; a.th = A * Math.min(1, (W.tick - a.t0) / ARC.ticks); if (a.th > a.th0) _sw.push(s); }
+  if (!_sw.length) return;
+  const om = A / (ARC.ticks * dt);
+  _hits.length = 0; for (let i = 0; i < _sw.length; i++) for (let j = i + 1; j < _sw.length; j++) { const m = arcsMeet(_sw[i], _sw[j], om); if (m) _hits.push(m); }
+  for (const m of _hits) arcsClash(m);
+  _hits.length = 0; for (const s of _sw) { const h = s.arc && arcHit(s, om); if (h) _hits.push(h); }
+  for (const h of _hits) arcLands(h);
+  for (const s of _sw) if (s.arc && s.arc.th >= A) endArc(s);
 }
 
 // a suit that was frozen on the way in still arrives, blade first

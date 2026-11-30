@@ -37,6 +37,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
       if (only && !only.includes(s.id)) continue;
       const name = s.id + (v && v !== s.variants[0] ? '-' + v : ''), size = sizeOf[s.id];
       const o = await open(`situation=${s.id}${v ? '&variant=' + v : ''}${size ? '&size=' + size : ''}`);
+      // the swing, latched tick by tick in the page: one press from the pilot, and whether a blade was on its arc and when it was done
+      const sw = s.id === 'duel-swing' ? await page.evaluate(() => { const b = __sandbox.game; b.setManual(true); b.bladeSlash(); let on = -1, off = -1; for (let k = 1; k <= 40; k++) { b.step(1); const a = !!b.player.arc; if (a && on < 0) on = k; if (!a && on >= 0 && off < 0) off = k; } return { on, off }; }) : null;
       // the picture two thirds of the way through, the verdict at the end
       const mid = await page.evaluate(n => __sandbox.advance(n), Math.round(s.n * 0.66)); await shot('situation-' + name);
       const end = await page.evaluate(n => __sandbox.advance(n), s.n + 45);
@@ -44,8 +46,10 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
       if (s.id === 'clash') ok = ok && (v === 'window' || (end.clashed && !end.hurt));
       if (s.id === 'clash-late') ok = ok && (v === 'windup' ? end.clashed && !end.hurt : v === 'window' ? true : !end.clashed && end.hurt);
       // the whip was earned by letting go of the rope, it was spent on a suit with its guard up and facing it, and the cut landed (today's rule, #108)
+      // today's cut starts no arc; a real swing starts one on the press and it is over within 30 ticks
+      if (sw) ok = ok && (v === 'today' ? sw.on < 0 : sw.on >= 1 && sw.off > sw.on && sw.off <= 30);
       if (s.id === 'whip-guard') ok = ok && end.armed && end.guarded && end.landed;
-      check(`situation ${name}: ${end ? end.text : o.error}`, !!ok, o.error || o.errors[0] || (mid && mid.text));
+      check(`situation ${name}: ${end ? end.text : o.error}`, !!ok, o.error || o.errors[0] || sw || (mid && mid.text));
     }
     for (const id of lists.screens) {
       if (only && !only.includes(id)) continue;

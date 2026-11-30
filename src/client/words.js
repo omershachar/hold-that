@@ -141,6 +141,8 @@ export const WORDS = {
     thaw: { t: a => `Thaw ${a.who}`, s: { key: a => `Hold ${chip(key('grab'))} beside them · ${a.pct}%`, pad: a => `Hold ${chip(padName('grab'))} beside them · ${a.pct}%`, touch: a => `Hold ${chip(touchName('grab'))} beside them · ${a.pct}%` } },
   },
   // the hint line: what the situation you are in lets you do. a: contact, bladeOut, blade, claws, noCut, trim, rope (a rope to spare)
+  // the word by the crosshair for what your blade just did (the real swing, an experiment)
+  hit: { glanced: 'Glanced off' },
   hints: {
     letGo: all(() => `${kbd('push')} let go and drift off`),
     shove: all(() => `${kbd('push')} shove free`),

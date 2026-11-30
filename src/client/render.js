@@ -7,7 +7,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { L, H, R, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize } from '../sim/constants.js';
+import { L, H, R, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize, ARC } from '../sim/constants.js';
+import { bladePose } from '../sim/blade.js';
 import { SET } from './settings.js';
 import { dlog } from './diag.js';
 import { buildSphereRoom, starGeometry, starMaterial, orbDarkMaps, orbLitMap, lightOf, tintAt, STAR_NEON } from './sphere.js';
@@ -320,6 +321,7 @@ export function updateViewModel(o, dt) {
   if (!o.frozen) {
     if (us < 1) { const u = 1 - (1 - us) * (1 - us); p.set(-0.45 + u * 0.85, -0.06 - u * 0.36, -0.66 - Math.sin(u * Math.PI) * 0.15); r.set(0.15 - u * 0.4, 0.5 - u * 1.2, 1.1 - u * 2.2); snap = true; }
     else if (ut < 1) { if (ut < 0.4) { p.set(-0.36, -0.16, -0.42); r.set(0.6, 0.2, 0.4); } else { const u = (ut - 0.4) / 0.6; p.set(-0.32 + u * 0.12, -0.16 - u * 0.1, -0.42 - u * 0.45); r.set(0.6 - u * 0.9, 0.2, 0.4); } snap = true; }
+    if (o.arc && arcPose(o.arc, o.arc.rpos || o.arc.pos)) { viewModel.worldToLocal(p.copy(_ag).addScaledVector(_ad, ARC_HAND)); vmLeft.position.copy(p); snap = true; } // the real swing: the glove rides the blade drawn in the room
     const kk = snap ? Math.min(1, dt * 40) : k;
     vmLeft.position.lerp(p, kk); vmLeft.rotation.set(vmLeft.rotation.x + (r.x - vmLeft.rotation.x) * kk, vmLeft.rotation.y + (r.y - vmLeft.rotation.y) * kk, vmLeft.rotation.z + (r.z - vmLeft.rotation.z) * kk);
   }
@@ -330,7 +332,7 @@ export function updateViewModel(o, dt) {
   const shutL = o.zombie ? 0.4 : (o.blade && o.hand === 'blade') || o.carry || o.grab || o.crawl || o.hold || us < 1 || ut < 0.4 ? 1 : ut < 1 ? 0 : o.stowed ? 0.1 : 0.7, shutR = o.grab || o.crawl || o.hold ? 1 : 0.1;
   vmLeftF.rotation.x += (shutL * CURL - vmLeftF.rotation.x) * k; vmRightF.rotation.x += (shutR * CURL - vmRightF.rotation.x) * k;
   vmLeft.visible = !o.out; vmRight.visible = !!o.stowed && !o.out;
-  vmBlade.visible = !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry; vmFlag.visible = !!o.carry && !o.zombie;
+  vmBlade.visible = !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry && !o.arc; vmFlag.visible = !!o.carry && !o.zombie;
   if (o.carry && o.flagColor != null) vmFlag.userData.cloth.material.color.setHex(o.flagColor);
   vmGloveMat.color.set(o.frozen ? FROZEN_COLOR_VM : o.zombie ? 0x6f9a3e : GLOVE_VM);
   vmGun.visible = !o.zombie && !o.out && !o.frozen && o.hand === 'gun';
@@ -403,6 +405,7 @@ function poseHands(s, now, dt, legs) {
   const us = s.fxSlash ? (now - s.fxSlash) / 260 : 9, ut = s.fxThrow ? (now - s.fxThrow) / 340 : 9;
   if (us < 1) { const u = 1 - (1 - us) * (1 - us); if (s.zombie) { bez(_tr, _v.set(0.5, 0.78, 0.18), _v2.set(0.02, 0.62, 0.82), _v3.set(-0.38, -0.02, 0.6), u); } else bez(_tl, SL0, SL1, SL2, u); snap = true; }
   else if (ut < 1) { if (ut < 0.4) _tl.lerpVectors(REST_BLADE, TH0, ut / 0.4); else _tl.lerpVectors(TH0, TH1, (ut - 0.4) / 0.6); snap = true; }
+  if (s.arc && arcPose(s, s.pos)) { _tl.copy(_ag).addScaledVector(_ad, ARC_HAND).sub(s.pos).applyQuaternion(_qi.copy(s.q).invert()); gL = 1; snap = true; } // the real swing: the hand is on the blade the rules sweep
   if (us < 1 || ut < 0.4) gL = 1; else if (ut < 1) gL = 0; // closed on the hilt through a cut and a wind-up, open as it leaves
   r.gL += (gL - r.gL) * k; r.gR += (gR - r.gR) * k;
   if (snap) { r.L.copy(_tl); if (s.zombie) r.R.copy(_tr); else r.R.lerp(_tr, k); }
@@ -419,15 +422,40 @@ function boneMatrix(pos, q, A, B, w, dz, scale) {
   _s.set(w * scale, len, dz * scale); return _m4.compose(_ctr, _bq, _s);
 }
 const HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
+/* the real swing (TUNE.swing, an experiment): while a soldier has s.arc, its blade is drawn where the rules say it is (bladePose), from the hand to the point */
+const ARC_HAND = 0.45, ARC_GHOSTS = 8, ARC_GAP = 0.07; // the hand, metres along the blade from the rules' grip; the trail: how many, and radians apart
+const arcTrail = instanced(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }), 16 * ARC_GHOSTS);
+const _pose = { grip: V3(), tip: V3() }, _ag = V3(), _ad = V3(), ORIGIN = V3(), NO_TURN = new THREE.Quaternion();
+let arcAlpha = 1; export const setArcAlpha = a => { arcAlpha = a; }; // how far the frame is between the last two ticks
+// the blade between the last two ticks, `back` radians behind where it is, riding with the body as drawn at `pos`: _ag the grip, _ad the way it points, _pose.tip the point. false when `s` is not swinging
+function arcPose(s, pos, back = 0) {
+  const a = s.arc; if (!a) return false; const th = a.th0 + (a.th - a.th0) * arcAlpha - back; if (th < 0 && back) return false;
+  if (!bladePose(s, a.t0 + ARC.ticks * th / (ARC.angle * Math.PI / 180), _pose)) return false;
+  _ad.subVectors(_pose.tip, _pose.grip).normalize(); _ag.copy(_pose.grip).sub(s.pos).add(pos); _pose.tip.sub(s.pos).add(pos); return true;
+}
 const _bp = V3(), _kn = V3(), _an = V3(), _toe = V3();
 const BACK_HILT = V3(0.16, 0.72, -0.2), BACK_GUARD = V3(0.1, 0.58, -0.2), BACK_TIP = V3(-0.14, -0.2, -0.2);
 const ALL = [...Object.keys(PARTS), ...RIG, 'gun', 'edge', 'hilt', 'sheath'];
+// the swept blade's trail: the last few places the rules had it, each fainter than the one after
+let ai = 0;
+function arcDraw(i, s, pos, sc) {
+  if (!arcPose(s, pos)) return false;
+  _v2.copy(_ag).addScaledVector(_ad, ARC_HAND - 0.1); _v3.copy(_ag).addScaledVector(_ad, ARC_HAND + 0.06); _tip.copy(_pose.tip);
+  partMeshes.hilt.setMatrixAt(i, boneMatrix(ORIGIN, NO_TURN, _v2, _v3, 0.05 * sc, 0.05 * sc, 1));
+  partMeshes.edge.setMatrixAt(i, boneMatrix(ORIGIN, NO_TURN, _v3, _tip, 0.03 * sc, 0.1 * sc, 1)); partMeshes.sheath.setMatrixAt(i, HIDE);
+  for (let k = 1; k <= ARC_GHOSTS && ai < arcTrail.instanceMatrix.count; k++) {
+    if (!arcPose(s, pos, k * ARC_GAP)) break;
+    _v3.copy(_ag).addScaledVector(_ad, ARC_HAND + 0.06); arcTrail.setMatrixAt(ai, boneMatrix(ORIGIN, NO_TURN, _v3, _pose.tip, 0.02, 0.07, 1));
+    arcTrail.setColorAt(ai++, _c.copy(ICE_EDGE).multiplyScalar(0.5 * (1 - k / (ARC_GHOSTS + 1))));
+  }
+  return true;
+}
 
 // hide: the soldier the camera is inside. allySide: whose allies get markers. selected: toon index or 'all'
 // s.rpos / s.rq are where the client draws a soldier this frame: the sim position interpolated between
 // ticks, and the orientation eased toward the sim's (the AI turns in steps, a body should not)
 export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
-  const list = world.soldiers, n = list.length, now = performance.now(), slate = world.round; let fi = 0, bi = 0, od = 0, ol = 0, wi = 0, we = 0;
+  const list = world.soldiers, n = list.length, now = performance.now(), slate = world.round; let fi = 0, bi = 0, od = 0, ol = 0, wi = 0, we = 0; ai = 0;
   for (const k of ALL) partMeshes[k].count = n;
   const spin = now / 700, ease = 1 - Math.exp(-dt * 14);
   const frost = (m) => { if (fi < frostMesh.instanceMatrix.count) { _m4.decompose(_v3, _bq, _s); _s.multiplyScalar(1.14); _m4.compose(_v3, _bq, _s); frostMesh.setMatrixAt(fi++, _m4); } };
@@ -435,7 +463,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
     const s = list[i]; let pos = s.rpos || s.pos;
     if (!s.rq) s.rq = s.q.clone(); else if (s.pilot != null || s.full || ease >= 1) s.rq.copy(s.q); else s.rq.slerp(s.q, ease);
     const q = s.tq && s.tq.w < 0.99999 ? _tilt.copy(s.rq).multiply(s.tq) : s.rq; // on top of where it faces, a body tumbles
-    if (s === hide || s.dormant) { for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE); continue; }
+    if (s === hide || s.dormant) { for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE); if (s === hide && s.arc && s.blade) arcDraw(i, s, pos, 1); continue; } // your own swing is drawn in the room, where it is: the hand on it is the view model's
     if (s.orb) { // a target: no body, one sphere that turns
       for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE);
       _bq.setFromAxisAngle(_ob, now / 1400 + s.id); _s.setScalar(R); _m4.compose(pos, _bq, _s);
@@ -485,7 +513,8 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
       if (side === 0) {
         (s.handL || (s.handL = V3())).copy(_v2).multiplyScalar(sc).applyQuaternion(q).add(pos); // where a carried flag goes
         // the ice blade, gripped in the left glove and pointing on along the forearm
-        if (s.blade && !s.zombie && !s.carry && s.hand === 'blade') {
+        if (s.arc && s.blade && !s.zombie && arcDraw(i, s, pos, sc)) { /* swinging: drawn along the rules' own pose */ }
+        else if (s.blade && !s.zombie && !s.carry && s.hand === 'blade') {
           if (rig.gk > 0.01) _sh.lerp(GUARD_UP, rig.gk).normalize(); // in guard it stands up across the body
           _v3.copy(_v2).addScaledVector(_sh, 0.08); _tip.copy(_v3).addScaledVector(_sh, 0.82);
           partMeshes.hilt.setMatrixAt(i, boneMatrix(pos, q, _v2, _v3, 0.05, 0.05, sc));
@@ -511,6 +540,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   }
   for (const k of ALL) { partMeshes[k].instanceMatrix.needsUpdate = true; if (partMeshes[k].instanceColor) partMeshes[k].instanceColor.needsUpdate = true; }
   frostMesh.count = fi; frostMesh.instanceMatrix.needsUpdate = true;
+  arcTrail.count = ai; arcTrail.instanceMatrix.needsUpdate = true; if (arcTrail.instanceColor) arcTrail.instanceColor.needsUpdate = true;
   whipShell.count = wi; whipEdge.count = we; whipShell.instanceMatrix.needsUpdate = whipEdge.instanceMatrix.needsUpdate = true;
   orbDark.count = od; orbLit.count = ol; orbDark.instanceMatrix.needsUpdate = orbLit.instanceMatrix.needsUpdate = true;
   beaconMesh.count = bi; beaconMesh.instanceMatrix.needsUpdate = true; if (beaconMesh.instanceColor) beaconMesh.instanceColor.needsUpdate = true;

@@ -10,17 +10,19 @@ const SPEEDS = [1, 0.5, 0.25, 0.1];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // --- the link: everything that decides what is shown lives in the address after the # ---
+// the option a link with no variant opens: the group's `open`, else its first
+const first = g => g.options.find(o => o.id === g.open) || g.options[0];
 function readLink() {
   const q = new URLSearchParams(location.hash.slice(1)), size = SIZES[q.get('size')] ? q.get('size') : 'desktop';
   const sit = SITUATIONS.find(s => s.id === q.get('situation')), scr = SCREENS.find(s => s.id === q.get('screen'));
   const item = sit || scr || SITUATIONS[0], kind = scr && !sit ? 'screen' : 'situation', group = kind === 'situation' && item.variants ? VARIANTS[item.variants] : null;
-  return { kind, item, size, group, variant: group ? (group.options.find(o => o.id === q.get('variant')) || group.options[0]) : null,
+  return { kind, item, size, group, variant: group ? (group.options.find(o => o.id === q.get('variant')) || first(group)) : null,
     touch: q.has('touch') ? q.get('touch') === '1' : size !== 'desktop', pad: q.get('pad') === '1', speed: SPEEDS.includes(+q.get('speed')) ? +q.get('speed') : 1, paused: q.get('paused') === '1', low: q.get('quality') === 'low' };
 }
 function link(change = {}) {
   const v = { ...view, ...change }, q = new URLSearchParams();
   q.set(v.kind, v.item.id); if (v.size !== 'desktop') q.set('size', v.size);
-  const group = v.kind === 'situation' && v.item.variants ? VARIANTS[v.item.variants] : null; if (group && v.variant && group.options.includes(v.variant) && v.variant !== group.options[0]) q.set('variant', v.variant.id);
+  const group = v.kind === 'situation' && v.item.variants ? VARIANTS[v.item.variants] : null; if (group && v.variant && group.options.includes(v.variant) && v.variant !== first(group)) q.set('variant', v.variant.id);
   if (v.touch !== (v.size !== 'desktop')) q.set('touch', v.touch ? '1' : '0'); if (v.pad) q.set('pad', '1'); if (v.speed !== 1) q.set('speed', v.speed); if (v.paused) q.set('paused', '1'); if (v.low) q.set('quality', 'low');
   return '#' + q.toString();
 }
@@ -53,12 +55,16 @@ function loadGame(touch) {
     const b = w && w.__battleroom; if (b && b.state.mode === 'title') { clearInterval(poll); ok(b); }
     else if (performance.now() - t0 > 120000) { clearInterval(poll); fail(new Error('The game did not load in two minutes.')); } }, 4); });
 }
+// Full screen: the stage alone fills the monitor. A desktop game is then drawn at the monitor's own size, not stretched from 1280 x 720; a phone keeps its shape and is scaled up to fit
+const full = () => document.fullscreenElement === $('stage');
 function fit() {
-  const s = SIZES[view.size], box = $('stage').getBoundingClientRect(), k = Math.min(1, (box.width - 28) / s.w, (box.height - 28) / s.h);
+  const f = full(), box = $('stage').getBoundingClientRect(), pad = f ? 0 : 28, s = f && view.size === 'desktop' ? { w: Math.round(box.width), h: Math.round(box.height) } : SIZES[view.size], k = Math.min(f ? Infinity : 1, (box.width - pad) / s.w, (box.height - pad) / s.h);
   const d = $('device'); d.style.width = s.w * k + 'px'; d.style.height = s.h * k + 'px'; d.dataset.size = view.size;
   if (frame) { frame.style.width = s.w + 'px'; frame.style.height = s.h + 'px'; frame.style.transform = `scale(${k})`; }
-  $('sizeNote').textContent = `${s.w} × ${s.h}${k < 0.995 ? `, shown at ${Math.round(k * 100)}%` : ''}`;
+  $('sizeNote').textContent = `${s.w} × ${s.h}${Math.abs(k - 1) > 0.005 ? `, shown at ${Math.round(k * 100)}%` : ''}`;
 }
+document.addEventListener('fullscreenchange', fit);
+$('full').addEventListener('click', () => { const st = $('stage'); if (!st.requestFullscreen) { $('full').textContent = 'No full screen in this browser'; return; } st.requestFullscreen().catch(() => { }); });
 window.addEventListener('resize', fit);
 
 const say = (text, bad) => { $('status').textContent = text; $('status').classList.toggle('bad', !!bad); };
@@ -74,14 +80,17 @@ async function show() {
     if (view.pad) pretendPad(w, true);
     const gotTouch = doc.body.classList.contains('touch'); $('touchNote').hidden = gotTouch === view.touch;
     // the game's own tuning, the one copy the game in the frame reads: an option of an open decision is set there and nowhere else
-    let tune = null; if (view.variant) { tune = (await new w.Function("return import('/src/sim/constants.js')")()).TUNE; if (my !== run) return; view.variant.set(tune); }
+    let tune = null; if (view.variant) { const C = await new w.Function("return import('/src/sim/constants.js')")(); tune = C.TUNE; if (my !== run) return; view.variant.set(tune, C); }
     if (view.kind === 'situation') {
       const sc = view.item, H = makeHelper(b);
       b.startBattle(sc.mode, { side: 0 }); b.skipIntro(); b.setManual(true);
       while (b.world.tick < sc.tick) b.step(1);
-      doc.documentElement.classList.add('sandbox-staged'); doc.documentElement.classList.toggle('sandbox-outside', !sc.fp);
+      doc.documentElement.classList.toggle('sandbox-staged', !sc.play); doc.documentElement.classList.toggle('sandbox-outside', !sc.fp);
       if (sc.init) sc.init(b, H);
-      live = { b, H, i: 0, acc: 0, end: Math.round((sc.seconds + 1.5) * 30), tune }; advance(1);
+      // a situation you play runs on the game's own clock, like a screen; a staged one is stepped from here, frame by frame
+      // and it waits for you: the clock is held until you have taken the controls, or the bot would be on you first
+      if (sc.play) { live = { b, H, i: 0, acc: 0, tune, battle: true, wait: !view.touch }; if (!live.wait) b.setManual(view.paused || view.speed !== 1); }
+      else { live = { b, H, i: 0, acc: 0, end: Math.round((sc.seconds + 1.5) * 30), tune, staged: true }; advance(1); }
     } else {
       const el = id => doc.getElementById(id), until = async (fn, ms = 40000) => { const t0 = performance.now(); while (!fn()) { if (my !== run) throw new Error('replaced'); if (performance.now() - t0 > ms) throw new Error('The game did not get there in time.'); await sleep(50); } };
       const u = { doc, win: w, el, until, click: sel => doc.querySelector(sel).click(),
@@ -99,11 +108,12 @@ async function show() {
 // one thirtieth of a second of a situation: the staged commands and the camera, then two ticks of the real rules
 function advance(n) {
   if (!live || !live.H) return; const { b, H } = live, sc = view.item;
+  if (!live.staged) { b.setManual(true); b.step(2 * n); return; }
   for (let k = 0; k < n && live.i < live.end; k++) { sc.frame(b, H, live.i, live.i / 30); b.step(2); live.i++; }
 }
 function tell() {
   if (!live) return; let t = '';
-  if (live.H) { const r = view.item.tell(live.b, live.H); t = r.text + (live.i >= live.end ? '  ·  The moment is over: press Restart to see it again.' : ''); window.__sandbox.told = r; }
+  if (live.H) { const r = view.item.tell(live.b, live.H); t = (live.wait ? 'The fight is waiting for you: click the room to take the controls.  ·  ' : '') + r.text + (live.staged && live.i >= live.end ? '  ·  The moment is over: press Restart to see it again.' : ''); window.__sandbox.told = r; }
   else t = 'This is the game itself: click in it and use it as a player would.';
   say(t);
 }
@@ -111,8 +121,9 @@ let last = performance.now();
 function loop(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now; requestAnimationFrame(loop);
   if (!live) return;
-  if (live.H) { if (!view.paused) { live.acc += dt * 30 * view.speed; const n = Math.min(4, Math.floor(live.acc)); if (n) { live.acc -= n; advance(n); tell(); } } }
-  else if (live.battle && !view.paused && view.speed !== 1 && live.b.state.mode === 'play') { live.acc += dt * 60 * view.speed; const n = Math.min(8, Math.floor(live.acc)); if (n) { live.acc -= n; live.b.step(n); } }
+  if (live.staged) { if (!view.paused) { live.acc += dt * 30 * view.speed; const n = Math.min(4, Math.floor(live.acc)); if (n) { live.acc -= n; advance(n); tell(); } } }
+  else { if (live.wait && frame.contentDocument.pointerLockElement) { live.wait = false; live.b.setManual(view.paused || view.speed !== 1); }
+    if (live.battle && !live.wait && !view.paused && view.speed !== 1 && live.b.state.mode === 'play') { live.acc += dt * 60 * view.speed; const n = Math.min(8, Math.floor(live.acc)); if (n) { live.acc -= n; live.b.step(n); } } if (live.H) tell(); }
 }
 requestAnimationFrame(loop);
 
@@ -128,7 +139,7 @@ function draw() {
   $('pause').textContent = view.paused ? 'Play' : 'Pause'; $('pause').href = link({ paused: !view.paused }); $('pause').className = 'btn' + (view.paused ? ' on' : '');
   $('speeds').innerHTML = SPEEDS.map(s => `<a class="btn${view.speed === s ? ' on' : ''}" href="${link({ speed: s })}">${s === 1 ? 'Full speed' : s === 0.5 ? 'Half' : s === 0.25 ? 'Quarter' : 'Tenth'}</a>`).join('');
   const g = view.group; $('variants').hidden = !g;
-  if (g) { $('variantTitle').textContent = `Open decision (issue #${g.issue}): ${g.title}`; $('variantOptions').innerHTML = g.options.map(o => `<a class="btn${view.variant === o ? ' on' : ''}" href="${link({ variant: o })}">${o.label}</a>`).join(''); $('variantNote').textContent = view.variant.note; }
+  if (g) { $('variantTitle').textContent = `${g.head || `Open decision (issue #${g.issue})`}: ${g.title}`; $('variantOptions').innerHTML = g.options.map(o => `<a class="btn${view.variant === o ? ' on' : ''}" href="${link({ variant: o })}">${o.label}</a>`).join(''); $('variantNote').textContent = view.variant.note; }
   $('link').value = location.origin + location.pathname + link(); document.title = `${view.item.title} · Battle Room sandbox`;
   const on = document.querySelector('.item.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
 }
@@ -138,10 +149,10 @@ window.addEventListener('hashchange', () => {
   const was = view, now = readLink();
   if (heavy(was) !== heavy(now)) return show();
   view = now; draw(); fit();
-  if (live && !live.H && live.battle) live.b.setManual(view.paused || view.speed !== 1);
+  if (live && !live.staged && live.battle && !live.wait) live.b.setManual(view.paused || view.speed !== 1);
 });
 $('restart').addEventListener('click', () => show());
-$('step').addEventListener('click', () => { if (!view.paused) location.hash = link({ paused: true }); if (!live) return; if (live.H) { advance(1); tell(); } else if (live.battle) { live.b.setManual(true); live.b.step(2); } });
+$('step').addEventListener('click', () => { if (!view.paused) location.hash = link({ paused: true }); if (!live) return; if (live.staged) { advance(1); tell(); } else if (live.battle) { live.b.setManual(true); live.b.step(2); } });
 $('copy').addEventListener('click', async () => { $('link').select(); try { await navigator.clipboard.writeText($('link').value); $('copy').textContent = 'Copied'; } catch { document.execCommand && document.execCommand('copy'); $('copy').textContent = 'Copied'; } setTimeout(() => { $('copy').textContent = 'Copy link'; }, 1500); });
 
 // for tools/sandbox-check.cjs and for an agent at the console: what is up, and a way to run a situation forward without waiting

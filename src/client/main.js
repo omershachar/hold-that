@@ -24,7 +24,7 @@ import { Audio, Music } from './audio.js';
 import {
   canvas, renderer, camera, composer, QUALITY, GFX, applyQuality, setRoom, setStars, setGateColor, setCornerLit, addBeam, beams, emit, ICE, frostBurst, addImpact,
   updateFx, vmGun, vmLamp, kneeMat, knees, FROZEN_COLOR, renderSoldiers, showPreview, resize, render, clearFx,
-  renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, vmSleeveMat, viewModel, renderLines, WHIP_GLOW,
+  renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, vmSleeveMat, viewModel, renderLines, WHIP_GLOW, setArcAlpha,
 } from './render.js';
 
 const $ = id => document.getElementById(id);
@@ -534,8 +534,10 @@ function handleEvents() {
       case 'deny': if (live && e.pilot === myPilot) flashStatus(e.why); break;
       case 'takeover': if (e.pilot === myPilot) onTakeover(world.soldiers[e.to]); break;
       case 'slash': {
-        const s = world.soldiers[e.id]; s.fxSlash = performance.now();
+        const s = world.soldiers[e.id];
         sfx(Audio.slash, s.pos, s === mine ? 1 : 0.75, e.claw);
+        if (e.arc) { if (s === mine) FX.shake = Math.max(FX.shake, 0.08); break; } // the real swing (an experiment): the blade is drawn where the rules sweep it, so no swipe is played over it, and nothing has landed or missed yet
+        s.fxSlash = performance.now();
         if (s === mine) { P.slashT = s.fxSlash; FX.shake = Math.max(FX.shake, 0.12); if (e.hit < 0 && !e.ropes) hitLabel('Missed', false, true); }
         break;
       }
@@ -545,6 +547,12 @@ function handleEvents() {
         if (e.whip) { sfx(Audio.whipLand, at, 1); emit(at, V3(), WHIP_GLOW, 0.5, 0.5, 26, 4); }
         if (by === mine) { hitLabel(e.whip ? 'Whip' : e.froze ? `Cut · ${e.part}` : 'Cut · absorbed', s.full && e.froze); if (isTouch) { try { navigator.vibrate && navigator.vibrate(e.froze ? 25 : 10); } catch (err) { } } }
         if (s === mine && !e.froze) FX.shake = Math.max(FX.shake, 0.5);
+        break;
+      }
+      // a hit too slow to bite: a dull spark and a knock, and it only shoves
+      case 'glance': {
+        const at = V3().fromArray(e.at); emit(at, V3(), DULL, 0.22, 0.25, 6, 1.2); sfx(Audio.bump, at, 0.45);
+        if (live && world.soldiers[e.by] === mine) hitLabel(WORDS.hit.glanced, false, true); else if (live && world.soldiers[e.id] === mine) FX.shake = Math.max(FX.shake, 0.15);
         break;
       }
       case 'throw': {
@@ -622,6 +630,7 @@ function waveBanner(t, sub, cls) { const b = $('wavebanner'); $('waveT').textCon
 let statusFlashT = 0, statusMsg = '';
 function flashStatus(m) { statusMsg = m; statusFlashT = 1.2; }
 let hitLabelT = null;
+const DULL = new THREE.Color(0.7, 0.78, 0.85); // a blade that glanced off: paler and smaller than a cut's ice
 const WHITE_HOT = new THREE.Color(2.2, 2.2, 1.9); // sparks off a blade that met a blade, or a shot
 function hitLabel(text, big, soft) { const el = $('hitlabel'); el.textContent = text; el.className = 'show' + (big ? ' full' : ''); el.style.color = soft ? 'var(--warn)' : ''; clearTimeout(hitLabelT); hitLabelT = setTimeout(() => el.className = '', big ? 700 : 400); }
 function damageDir(from) {
@@ -1108,7 +1117,7 @@ function updateCamera(dt) {
   vmGun.position.x = 0.3 + Math.sin(performance.now() / 900) * 0.004 + (s.crawl ? Math.sin(performance.now() / 180) * 0.012 : 0);
   const flag = s.carry && world.flags ? world.flags.find(f => f.carrier === s) : null;
   updateViewModel({ hand: s.hand, blade: s.blade, carry: !!s.carry, flagColor: flag ? world.armies[flag.side].color : null, zombie: s.zombie, frozen: s.fr.arms, out: s.full,
-    grab: !!(s.grab && s.contact), crawl: !!(s.crawl && s.contact), hold: !!s.hold, stowed: !!s.stowed, guard: !!s.guard, slashT: P.slashT, throwT: P.throwT }, dt);
+    grab: !!(s.grab && s.contact), crawl: !!(s.crawl && s.contact), hold: !!s.hold, stowed: !!s.stowed, guard: !!s.guard, slashT: P.slashT, throwT: P.throwT, arc: s.arc ? s : null }, dt);
 }
 function introCamera(dt) {
   const it = state.intro; it.t += dt; const u = clamp(it.t / it.dur, 0, 1); const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
@@ -1242,11 +1251,11 @@ function frame(now) {
   if (state.online) {
     // the server steps the world; we send input and draw the mirror it keeps in step
     if (net && net.world === world) { net.frame(me() && state.mode === 'play' ? buildCommand() : null); handleEvents(); if (net.stale()) flashStatus('Connection to the room is stalling'); }
-    for (const m of world.soldiers) m.rpos = null;
+    for (const m of world.soldiers) m.rpos = null; setArcAlpha(1);
   } else {
     if (simulating && !state.paused && !manual) { acc += dt * simRate; let n = 0; while (acc >= STEP && n < 6) { simStep(); acc -= STEP; n++; } if (n === 6) acc = 0; }
     // draw between the last two ticks, so motion is smooth on a display faster than the 60 Hz sim
-    const alpha = clamp(acc / STEP, 0, 1);
+    const alpha = clamp(acc / STEP, 0, 1); setArcAlpha(alpha);
     for (const m of world.soldiers) { if (!m.ppos || m.ppos.distanceToSquared(m.pos) > 9) { m.rpos = null; continue; } (m.rpos || (m.rpos = V3())).lerpVectors(m.ppos, m.pos, alpha); }
   }
   if (state.attract && (world.result || world.time > 400)) { const m = state.mode; startBattle(0, { attract: true }); state.mode = m; } // it runs behind every menu: the screen stays what it was

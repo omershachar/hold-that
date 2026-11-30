@@ -62,10 +62,15 @@ export const BLADE = { pickup: 2.2, reach: 2.5, cone: 0.62, cd: 0.55, speed: 26,
 // the guard: the blade held up in front. cone: how squarely you must face what comes (the cosine, about 50 deg). window: the first moment after it goes up, when a shot is sent back and a cut is parried.
 // drop: after a plain block the blade is knocked down this long, and a guard must have been down this long for its window to open. stagger: what a parried cutter loses
 export const GUARD = { cone: 0.64, window: 0.2, drop: 0.6, stagger: 0.75 };
+// the real swing, an experiment (TUNE.swing): a cut is a blade BLADE.reach long that sweeps `angle` degrees in `ticks` ticks, centred on the look at the press, and hits what it passes through as hard as it is moving against it.
+// drop: the grip, metres below the eye. samples: poses tested between two ticks. weak, strong: the speeds (m/s) of the blade against the body where a shove becomes a cut and a cut becomes a whip's (two suits at rest: 8.1 m/s for each metre from the grip).
+// shove: the share of that speed both bodies get. thick: how near two blades must pass to clash. even: the share by which the faster blade must lead to win the clash. cd: seconds after the swing before the next. dead: a move input smaller than this picks no sweep
+export const ARC = { ticks: 18, angle: 140, samples: 4, drop: 0.25, weak: 9, strong: 21, shove: 0.08, thick: 0.3, even: 0.2, cd: 0.3, dead: 0.3 };
 export const FLAG = { mass: 8, r: 0.7, throwSpeed: 14, touch: 1.7, returnAfter: 25 };
 
 // balance knobs, tuned with tools/sim.mjs: an army left to itself should not win the later drills without you
 export const TUNE = {
+  swing: 0,              // an experiment, off at 0: a cut is a blade that sweeps an arc over time (ARC) instead of landing at once
   clashWindow: 0,        // an open decision (#108), off at 0: a cut that lands within this many ticks of the other's last cut clashes with it
   cutWindup: 0,          // an open decision (#108), off at 0: a cut lands this many ticks after it is asked for, and two cuts on their way clash
   ourAcc: 0.34,          // our AI's base accuracy (x difficulty)

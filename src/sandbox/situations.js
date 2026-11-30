@@ -4,6 +4,8 @@
 //   init(b, H) runs once after the battle has been stepped to world.tick === tick; frame(b, H, i, t) runs before each
 //   thirtieth of a second (two ticks) and sets the camera and any staged commands; tell(b, H) says in plain words what
 //   the world holds right now, and ok: whether the thing the situation is about has happened.
+//   play: true is a situation you play yourself: init sets the scene, then the game runs on its own clock with the
+//   normal controls and no frame() is called; tell() is still read, every frame.
 // init, frame and tell may only use b (window.__battleroom of the game) and H (the helper below): film.cjs sends
 // their source text into another page, so nothing from this file's scope comes along.
 
@@ -36,6 +38,21 @@ const clashTell = (b, H) => { const A = H.S(6), B = H.S(1); if (A.clashT >= 0 ||
   return { ok: H.done >= 0, clashed: H.seen, hurt, text: H.done < 0 ? 'The two are closing, blades out.' : H.seen ? `The blades met: both were shoved apart${hurt ? `, but one cut had already landed (${H.hurt}).` : ' and nobody froze.'}` : hurt ? `No clash: a cut landed (${H.hurt}).` : 'Both have cut; nothing has landed yet.' }; };
 
 export const SITUATIONS = [
+  // --- played by you: the real swing, an experiment (PR #135) ---
+  { id: 'duel-swing', variants: 'swing', play: true, fp: true, title: 'You against one bot, with blades',
+    watch: 'You play this one: click the room and fight. Both of you hold a blade and nothing else, and the bot fights as it does in any duel. Try: a cut while standing still; a cut with a movement key held, which picks the way the blade sweeps; a cut at the end of a rope swing; a rope fired into the bot and a cut as it pulls you together; a cut at the same moment as the bot. A frozen suit thaws back at its own gate; Restart puts you face to face again.',
+    mode: 'duel', tick: 60, seconds: 3,
+    init: (b, H) => { const w = b.world, s = b.player, e = w.soldiers.find(m => m.army.side !== s.army.side); H.bot = e.id;
+      w.arms = 'blades'; w.def = { ...w.def, scoreTo: 99, timeLimit: 1e9 }; w.timeLimit = 1e9; // blades only, and no score or clock ends it
+      // the clearest spot near the middle that still has a star within a rope's reach: the two start six metres apart across it
+      const rad = st => st.s || (st.h ? Math.max(st.h.x, st.h.y, st.h.z) : 6), gap = p => Math.min(...w.stars.map(st => st.c.distanceTo(p) - rad(st)));
+      let o = H.v(0, 0, 0), best = Infinity; for (let x = -24; x <= 24; x += 4) for (let y = -24; y <= 24; y += 4) for (let z = -24; z <= 24; z += 4) { const p = H.v(x, y, z), g = gap(p), score = g + p.length() * 0.05; if (g >= 6 && score < best) { best = score; o = p; } }
+      H.o = o; H.near = +gap(o).toFixed(1);
+      for (const m of [s, e]) { m.pos.copy(o); m.vel.set(0, 0, 0); m.spin.set(0, 0, 0); m.grab = false; m.contact = null; m.crawl = null; m.swing = null; m.shieldT = -99; m.blade = true; m.stowed = false; m.hand = 'blade'; }
+      s.pos.z += 3; e.pos.z -= 3; b.P.bodyQ.identity(); b.P.pitch = 0; b.freecam(null);
+      e.q.set(0, 1, 0, 0); e.ai.cmd.q = [0, 1, 0, 0]; e.ai.cmd.aim = [0, 0, 1]; H.cuts0 = b.pilot.stats.cuts; H.swings = 0; H.was = false; },
+    tell: (b, H) => { const s = b.player, e = H.S(H.bot), on = !!(s && s.arc); if (on && !H.was) H.swings++; H.was = on;
+      return { ok: b.state.mode === 'play' && !!s && !!e, text: `You are ${s ? H.ice(s) : 'out'}; the bot is ${H.ice(e)}, ${s ? s.pos.distanceTo(e.pos).toFixed(0) : '?'} m away. Your cuts that bit: ${b.pilot.stats.cuts - H.cuts0}.${H.swings ? ` Swings: ${H.swings}.` : ''}` }; } },
   // --- staged between two bots: A (6, the other army) and B (1) ---
   { id: 'guard-shot', advert: 'ret', title: 'A guard against a shot', watch: 'The left suit raises its blade just as the shot arrives, and the shot goes back and freezes the shooter. The second time the guard goes up early, so it only blocks.',
     mode: 'tdm', tick: 60, seconds: 4.7,
@@ -151,8 +168,15 @@ export const SITUATIONS = [
 ];
 
 // Open decisions: a switch between the options inside the same situation. set(TUNE) changes the tuning of the game
-// in the frame only (the shipped values are untouched); the first option is always what ships today.
+// in the frame only (the shipped values are untouched); the first option is always what ships today. set also gets the
+// whole constants module (C), for a value that is not in TUNE. `open` names the option a link with no variant opens
+// (the first, when it is not given); `head` replaces the "Open decision (issue #n)" in front of the title.
 export const VARIANTS = {
+  swing: { head: 'Experiment (PR #135)', title: 'What is a cut?', open: 'swing', options: [
+    { id: 'today', label: 'Today: the cut lands at once', note: 'What ships: a cut lands the instant you press, on whoever is in front of you and in reach.', set: (T, C) => { T.swing = 0; C.ARC.weak = 9; } },
+    { id: 'swing', label: 'A real swing', note: 'The blade sweeps an arc for about a third of a second and hits what it passes through, as hard as it is moving against it: too slow and it only glances off and shoves, fast enough and it cuts like a whip. Two blades that meet clash, and the faster one wins.', set: (T, C) => { T.swing = 1; C.ARC.weak = 9; } },
+    { id: 'easy', label: 'A real swing that bites more easily', note: 'The same swing, but a blade moving at 5 m/s against the body already cuts (9 in the option before): fewer cuts glance off.', set: (T, C) => { T.swing = 1; C.ARC.weak = 5; } },
+  ] },
   clash: { issue: 108, title: 'When do two cuts clash?', options: [
     { id: 'today', label: 'Only at the same instant (today)', note: 'Two cuts clash only if both land on the same sixtieth of a second. Between two people that is a rare accident.', set: T => { T.clashWindow = 0; T.cutWindup = 0; } },
     { id: 'windup', label: 'Every cut takes a moment to land', note: 'A cut lands a fifth of a second after it is asked for, and two cuts on their way at each other clash. Every cut in the game would feel slower.', set: T => { T.clashWindow = 0; T.cutWindup = 12; } },
