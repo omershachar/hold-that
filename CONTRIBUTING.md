@@ -10,7 +10,7 @@
 | `src/net/` | The multiplayer wire protocol: snapshots in, mirror worlds out |
 | `src/agent/` | What an agent sees and does: a pilot's view, HUD and inputs (no MCP code) |
 | `src/client/` | Three.js renderer, WebAudio, HUD, input, lobby. `rig.js` poses the legs, with no renderer, so tests can too. Words a player reads live in `words.js`: an entry that names a key carries its keyboard, pad and touch forms (`key`, `pad`, `touch`). Style values come from the token block at the top of `style.css`. `news.js` is the one source of "What's new": the game shows its latest three versions behind the version on the title screen, and `tools/release-notes.mjs <version>` prints an entry as the notes of the GitHub release. A release adds its entry there before the bump; `npm test` fails when the list is behind the version |
-| `src/sandbox/` | The sandbox, a dev-only page (`sandbox.html`, `mise run sandbox`). A situation is one entry in `situations.js`: its `init`, `frame` and `tell` use only `b` (the debug hook) and `H` (the helper), because `tools/advert/film.cjs` sends their text into another page. A screen is one entry in `screens.js` (`go`, `shows`). `duel-swing` (in the dojo) and `duel-swing-big` try the swing: a switch between today's cut and the swing (`variant=`), rows for your style, the bot's and its level (`style=`, `bot=`, `level=`), a Full screen button; `tools/sandbox-check.cjs` checks them |
+| `src/sandbox/` | The sandbox, a dev-only page (`sandbox.html`, `mise run sandbox`). A situation is one entry in `situations.js`: its `init`, `frame` and `tell` use only `b` (the debug hook) and `H` (the helper), because `tools/advert/film.cjs` sends their text into another page. A screen is one entry in `screens.js` (`go`, `shows`). `duel-swing` (in the dojo) and `duel-swing-big` try the swing: a switch between today's cut and the swing (`variant=`), rows for your style, the bot's and its level (`style=`, `bot=`, `level=`), a Full screen button; `tools/sandbox-check.cjs` checks them. The page is the workbench (below): `main.js` the page, `record.js` the recorder, `bench.js` its end of the relay |
 | `server/` | `app.mjs` (static files, `/api/info`, `/ws` rooms, optional diagnostics), `rooms.mjs`, `status.mjs` and `status.html` (the host's status page), `serve.mjs` (CLI) |
 | `mcp/` | The MCP server: `src/agent` exposed as tools, stdio or Streamable HTTP |
 | `desktop/` | The Electron shell and installer config |
@@ -49,6 +49,7 @@
 | `host.mjs`, `netstats.mjs`, `clip.cjs` | What `mise run status` prints, what `mise run stats` measures, what `mise run clip` records |
 | `eyes.mjs` | What `mise run eyes` prints: the checkout, the live game, GitHub and sizes on one screen. It only reads |
 | `audit/` | `mise run audit`: `shoot.cjs` walks the screens, `page.cjs` writes the page, `compare.cjs` sets two runs side by side |
+| `bench.mjs`, `bench-relay.mjs`, `bench-replay.mjs` | The workbench: the command line that drives the sandbox page, the relay inside its dev server, and the replay of a recording |
 | `sandbox-check.cjs`, `words-dump.cjs` | The sandbox shows what it says; every word on every screen, to compare before and after |
 | `advert/` | How the advert was made: `scout.cjs` logs a bot battle tick by tick without drawing it, `scenes.cjs` is the shots, `film.cjs` films one at true speed, `edit.sh` cuts them together with captions |
 
@@ -163,3 +164,23 @@ A machine with no GPU draws about a frame a second, so the page's clock is faked
 | `swings` | What your own blade has done since the page loaded, counted as the events arrive: `swings`, `chains`, `bites`, `strong`, `glances`, `clashes`, `won`. The sandbox's duel reads it |
 | `freecam([x,y,z], [tx,ty,tz])` | Hold the camera somewhere to look at a body from outside; `freecam(null)` to return |
 | `forceFps(60)` | The frame rate auto quality judges, in the real frame loop; `tools/e2e-render.cjs` uses it, since software rendering can't reach 55 |
+| `tap(fn)` | For the workbench: `fn(world, 0)` just before every tick of this page's own world and `fn(world, 1)` just after it, before its events are drained; `tap(null)` takes it away |
+| `spectate(true)` | Watch a battle of your own with the game's watching camera: your suit gets no command while you do. `spectate(false)` takes the seat back |
+| `follow(id)`, `cycleFollow(1)`, `toggleFree()` | The watching camera's own moves: follow a soldier, the next or the previous one, fly free |
+
+## The workbench
+
+`mise run sandbox` serves `sandbox.html`: the game filling the window, and a drawer over it (the `` ` `` key, F2 or the corner button) with the situations, the switches, the viewer (play, free camera, follow, pause, one frame, slow motion, restart with the same seed) and Record. Beside the page, in the same dev server, runs a relay (`tools/bench-relay.mjs`, a plugin in `vite.config.js` that is on only with `BENCH=1`, which the task sets), so an agent on this machine drives the page the owner has open:
+
+| Command | What it does |
+|---|---|
+| `node tools/bench.mjs status` | The pages connected: what each shows, its size, its controls, its frame rate, whether it records |
+| `node tools/bench.mjs load <situation> [key=value ...]` | Every page loads it now; the parameters are the link's (`variant`, `style`, `bot`, `level`, `size`, `view`, `who`, ...) |
+| `node tools/bench.mjs say "<text>"` | A note on his screen until he dismisses it or the next one comes |
+| `node tools/bench.mjs view follow [n]\|free\|play\|next\|prev`, `speed 1\|0.5\|0.25\|0`, `step`, `restart` | The viewer |
+| `node tools/bench.mjs record start\|stop` | Start restarts the scenario and records it from its first tick; stop writes `clips/bench/<time>-<situation>.json` |
+| `node tools/bench.mjs shot` | One picture of the game's canvas as his graphics card drew it, at most 960 wide, into `clips/bench/` |
+| `node tools/bench.mjs watch [--seconds 30]` | His telemetry as it comes: tick, place, speed, what is in hand, the last events |
+| `node tools/bench-replay.mjs <file> [--events] [--json]` | Plays a recording back in plain Node, checks its hashes and prints what happened; exits 1 when it does not replay |
+
+A recording is data, not video (`src/sandbox/record.js`): the world's config and seed, the tuning, each pilot's command tick by tick, a `stateHash` every 60 ticks, and every edit a situation's staging made to the world, kept as `path -> value` (`soldiers.3.pos.x`). A world's random stream cannot be read or set, so a recording cannot start in the middle of a battle: it starts with the world. Whatever writes to the world from outside the rules must run inside the recorder's `outside()`, or the replay says where it diverged. The relay passes on only orders it understands (a load must name a situation or screen that exists), writes only under `clips/bench/`, refuses a request from another site's page, and neither it nor `bench.mjs` will use port 8790.

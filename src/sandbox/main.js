@@ -1,8 +1,12 @@
-// The sandbox page: the real game in a frame, driven from outside through its debug hook (window.__battleroom), so any
-// screen or staged moment can be opened by a link. Nothing here is part of the game: it is served by the dev server
-// only (mise run sandbox) and never built into dist/.
+// The workbench (the sandbox page): the real game in a frame that fills the window, driven from outside through its
+// debug hook (window.__battleroom), so any screen or staged moment can be opened by a link. Its controls are a drawer
+// over the game (the ` key, F2 or the corner button). From the drawer, or from an agent's shell through the relay
+// (tools/bench.mjs), a scenario is loaded, watched from outside, slowed, stepped, recorded as data and photographed.
+// Nothing here is part of the game: it is served by the dev server only (mise run sandbox) and never built into dist/.
 import { SITUATIONS, VARIANTS, STYLE_PICK, makeHelper } from './situations.js';
 import { SCREENS, MISSING } from './screens.js';
+import { makeRecorder } from './record.js';
+import { connectBench } from './bench.js';
 
 const $ = id => document.getElementById(id);
 const SIZES = { desktop: { w: 1280, h: 720, label: 'Desktop' }, phone: { w: 390, h: 844, label: 'Phone upright' }, 'phone-wide': { w: 844, h: 390, label: 'Phone sideways' } };
@@ -18,7 +22,9 @@ function readLink() {
   const item = sit || scr || SITUATIONS[0], kind = scr && !sit ? 'screen' : 'situation', group = kind === 'situation' && item.variants ? VARIANTS[item.variants] : null;
   const pick = p => p.options.includes(q.get(p.key)) ? q.get(p.key) : p.open;
   return { kind, item, size, group, style: pick(STYLE_PICK.you), bot: pick(STYLE_PICK.bot), level: ['0', '2'].includes(q.get('level')) ? +q.get('level') : STYLE_PICK.level.open, variant: group ? (group.options.find(o => o.id === q.get('variant')) || first(group)) : null,
-    touch: q.has('touch') ? q.get('touch') === '1' : size !== 'desktop', pad: q.get('pad') === '1', speed: SPEEDS.includes(+q.get('speed')) ? +q.get('speed') : 1, paused: q.get('paused') === '1', low: q.get('quality') === 'low' };
+    touch: q.has('touch') ? q.get('touch') === '1' : size !== 'desktop', pad: q.get('pad') === '1', speed: SPEEDS.includes(+q.get('speed')) ? +q.get('speed') : 1, paused: q.get('paused') === '1', low: q.get('quality') === 'low',
+    // the viewer: play it (or, for a staged moment, the camera the moment was staged for), fly free, or follow a soldier (who: its number; none: the first one in it)
+    cam: ['free', 'follow'].includes(q.get('view')) ? q.get('view') : 'play', who: /^\d{1,3}$/.test(q.get('who') || '') ? +q.get('who') : null };
 }
 function link(change = {}) {
   const v = { ...view, ...change }, q = new URLSearchParams();
@@ -27,12 +33,21 @@ function link(change = {}) {
   if (v.kind === 'situation' && v.item.styles) for (const k of ['you', 'bot']) { const p = STYLE_PICK[k], val = v[p.key]; if (val !== p.open) q.set(p.key, val); }
   if (v.kind === 'situation' && v.item.styles && v.level !== STYLE_PICK.level.open) q.set('level', v.level);
   if (v.touch !== (v.size !== 'desktop')) q.set('touch', v.touch ? '1' : '0'); if (v.pad) q.set('pad', '1'); if (v.speed !== 1) q.set('speed', v.speed); if (v.paused) q.set('paused', '1'); if (v.low) q.set('quality', 'low');
+  if (v.cam !== 'play') { q.set('view', v.cam); if (v.cam === 'follow' && v.who != null) q.set('who', v.who); }
   return '#' + q.toString();
 }
 let view = readLink();
 
 // --- the game in its frame ---
 let frame = null, run = 0, live = null; // live: { b, H, i, acc, tune } once the item is up
+let rec = null, wantRec = false; const recent = []; // the recorder while a recording runs; "record the next load"; the last events, for the telemetry
+// code that writes to the world from outside the rules (a situation's init, frame and tell) runs through here, so a recording keeps what it changed
+const out = fn => rec && rec.on ? rec.outside(fn) : fn();
+// round every tick of the game in the frame: the recorder's two halves, and the events as they happen
+function onTick(w, phase) {
+  if (rec) { if (phase) rec.after(w); else rec.before(w); if (phase && rec.ticks >= 36000) setTimeout(stopRecording, 0); } // ten minutes is the most one recording holds
+  if (phase) { for (const e of w.events) if (e.type !== 'log') recent.push(e.type + (e.id != null ? ':' + e.id : '') + (e.by != null && e.by >= 0 ? '<' + e.by : '')); if (recent.length > 24) recent.splice(0, recent.length - 24); }
+}
 const game = () => frame && frame.contentWindow && frame.contentWindow.__battleroom;
 // The game decides "is this a touch screen" once, as it loads, by asking the browser about the pointer. The sandbox
 // answers that question for it, in the frame only, before the game's code runs.
@@ -58,39 +73,47 @@ function loadGame(touch) {
     const b = w && w.__battleroom; if (b && b.state.mode === 'title') { clearInterval(poll); ok(b); }
     else if (performance.now() - t0 > 120000) { clearInterval(poll); fail(new Error('The game did not load in two minutes.')); } }, 4); });
 }
-// Full screen: the stage alone fills the monitor. A desktop game is then drawn at the monitor's own size, not stretched from 1280 x 720; a phone keeps its shape and is scaled up to fit
-const full = () => document.fullscreenElement === $('stage');
+// The game always fills the window. A desktop game is drawn at the window's own size, not stretched from 1280 x 720; a phone keeps its shape and is scaled to fit.
+// The Full screen button gives the whole page the monitor, so the drawer, a note and the recording light come along
 function fit() {
-  const f = full(), box = $('stage').getBoundingClientRect(), pad = f ? 0 : 28, s = f && view.size === 'desktop' ? { w: Math.round(box.width), h: Math.round(box.height) } : SIZES[view.size], k = Math.min(f ? Infinity : 1, (box.width - pad) / s.w, (box.height - pad) / s.h);
+  const box = $('stage').getBoundingClientRect(), s = view.size === 'desktop' ? { w: Math.max(320, Math.round(box.width)), h: Math.max(240, Math.round(box.height)) } : SIZES[view.size], k = Math.min(box.width / s.w, box.height / s.h);
   const d = $('device'); d.style.width = s.w * k + 'px'; d.style.height = s.h * k + 'px'; d.dataset.size = view.size;
   if (frame) { frame.style.width = s.w + 'px'; frame.style.height = s.h + 'px'; frame.style.transform = `scale(${k})`; }
   $('sizeNote').textContent = `${s.w} × ${s.h}${Math.abs(k - 1) > 0.005 ? `, shown at ${Math.round(k * 100)}%` : ''}`;
 }
 document.addEventListener('fullscreenchange', fit);
-$('full').addEventListener('click', () => { const st = $('stage'); if (!st.requestFullscreen) { $('full').textContent = 'No full screen in this browser'; return; } st.requestFullscreen().catch(() => { }); });
+$('full').addEventListener('click', () => { const st = document.documentElement; if (document.fullscreenElement) { document.exitFullscreen(); return; } if (!st.requestFullscreen) { $('full').textContent = 'No full screen in this browser'; return; } st.requestFullscreen().catch(() => { }); });
 window.addEventListener('resize', fit);
 
 const say = (text, bad) => { $('status').textContent = text; $('status').classList.toggle('bad', !!bad); };
 
 async function show() {
+  if (rec) stopRecording(); // a restart or another scenario ends a recording, and what it held is saved
+  const recording = wantRec && readLink().kind === 'situation'; wantRec = false;
   const my = ++run; live = null; view = readLink(); draw(); say('Opening…'); window.__sandbox.ready = false; window.__sandbox.error = null;
   try {
     const b = await loadGame(view.touch); if (my !== run) return;
     const w = frame.contentWindow, doc = w.document;
+    doc.addEventListener('keydown', drawerKey, true); doc.addEventListener('pointerdown', drawerShut, true); recent.length = 0; if (b.tap) b.tap(onTick);
     w.addEventListener('error', e => { window.__sandbox.error = String(e.message); say('The game reported an error: ' + e.message, true); });
     const style = doc.createElement('style'); style.textContent = 'html.sandbox-outside body > :not(#c) { visibility: hidden !important; } html.sandbox-staged #lockhint { display: none !important; }'; doc.head.appendChild(style);
     if (view.low) { b.GFX.auto = false; b.QUALITY[0].scale = 0.3; b.applyQuality(0, 'sandbox'); }
     if (view.pad) pretendPad(w, true);
     const gotTouch = doc.body.classList.contains('touch'); $('touchNote').hidden = gotTouch === view.touch;
     // the game's own tuning, the one copy the game in the frame reads: an option of an open decision is set there and nowhere else
-    let tune = null; if (view.variant) { const C = await new w.Function("return import('/src/sim/constants.js')")(); tune = C.TUNE; if (my !== run) return; view.variant.set(tune, C); }
+    let tune = null; if (view.variant || recording) { const C = await new w.Function("return import('/src/sim/constants.js')")(); tune = C.TUNE; if (my !== run) return; if (view.variant) view.variant.set(tune, C); }
     if (view.kind === 'situation') {
       const sc = view.item, H = makeHelper(b);
-      b.startBattle(sc.mode, { side: 0, map: sc.map }); b.skipIntro(); b.setManual(true);
+      b.startBattle(sc.mode, { side: 0, map: sc.map });
+      // a recording starts with the world, before its first tick: the tuning as this scenario has it, then every tick and every outside edit from here on
+      if (recording) rec = makeRecorder(b.world, { hash: () => b.stateHash(), tune: JSON.parse(JSON.stringify(tune)), meta: { situation: sc.id, params: link().slice(1), when: new Date().toISOString(), device: `${innerWidth}x${innerHeight} ${view.touch ? 'touch' : view.pad ? 'pad' : 'keyboard'}` } });
+      b.skipIntro(); b.setManual(true);
+      // watching from outside, the staged camera stands aside for the game's own watching camera
+      const cam0 = H.cam; H.cam = (p, look) => { if (view.cam === 'play') cam0(p, look); };
       while (b.world.tick < sc.tick) b.step(1);
       doc.documentElement.classList.toggle('sandbox-staged', !sc.play); doc.documentElement.classList.toggle('sandbox-outside', !sc.fp);
       if (sc.styles && !(view.variant && view.variant.id === 'today')) H.styles = { you: view.style, bot: view.bot, level: view.level };
-      if (sc.init) sc.init(b, H);
+      if (sc.init) out(() => sc.init(b, H));
       // a situation you play runs on the game's own clock, like a screen; a staged one is stepped from here, frame by frame
       // and it waits for you: the clock is held until you have taken the controls, or the bot would be on you first
       if (sc.play) { live = { b, H, i: 0, acc: 0, tune, battle: true, wait: !view.touch }; if (!live.wait) b.setManual(view.paused || view.speed !== 1); }
@@ -105,7 +128,7 @@ async function show() {
       live = { b, u, i: 0, acc: 0, tune, battle: b.state.mode === 'play' && !b.state.paused };
       if (live.battle) b.setManual(view.paused || view.speed !== 1);
     }
-    window.__sandbox.ready = true; tell();
+    applyCam(); window.__sandbox.ready = true; tell();
   } catch (e) { if (my !== run || e.message === 'replaced') return; window.__sandbox.error = String(e.message || e); say('Could not open this: ' + (e.message || e), true); console.error(e); }
 }
 
@@ -113,20 +136,21 @@ async function show() {
 function advance(n) {
   if (!live || !live.H) return; const { b, H } = live, sc = view.item;
   if (!live.staged) { b.setManual(true); b.step(2 * n); return; }
-  for (let k = 0; k < n && live.i < live.end; k++) { sc.frame(b, H, live.i, live.i / 30); b.step(2); live.i++; }
+  for (let k = 0; k < n && live.i < live.end; k++) { out(() => sc.frame(b, H, live.i, live.i / 30)); b.step(2); live.i++; }
 }
 function tell() {
   if (!live) return; let t = '';
-  if (live.H) { const r = view.item.tell(live.b, live.H); t = (live.wait ? 'The fight is waiting for you: click the room to take the controls.  ·  ' : '') + r.text + (live.staged && live.i >= live.end ? '  ·  The moment is over: press Restart to see it again.' : ''); window.__sandbox.told = r; }
+  if (live.H) { const r = out(() => view.item.tell(live.b, live.H)); t = (live.wait ? 'The fight is waiting for you: click the room to take the controls.  ·  ' : '') + r.text + (live.staged && live.i >= live.end ? '  ·  The moment is over: press Restart to see it again.' : ''); window.__sandbox.told = r; }
   else t = 'This is the game itself: click in it and use it as a player would.';
   say(t);
 }
 let last = performance.now();
 function loop(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now; requestAnimationFrame(loop);
+  $('rec').hidden = !rec; if (rec) $('rec').textContent = `Recording  ${Math.floor(rec.ticks / 3600)}:${String(Math.floor(rec.ticks / 60) % 60).padStart(2, '0')}`;
   if (!live) return;
   if (live.staged) { if (!view.paused) { live.acc += dt * 30 * view.speed; const n = Math.min(4, Math.floor(live.acc)); if (n) { live.acc -= n; advance(n); tell(); } } }
-  else { if (live.wait && frame.contentDocument.pointerLockElement) { live.wait = false; live.b.setManual(view.paused || view.speed !== 1); }
+  else { if (live.wait && (frame.contentDocument.pointerLockElement || view.cam !== 'play')) { live.wait = false; live.b.setManual(view.paused || view.speed !== 1); }
     if (live.battle && !live.wait && !view.paused && view.speed !== 1 && live.b.state.mode === 'play') { live.acc += dt * 60 * view.speed; const n = Math.min(8, Math.floor(live.acc)); if (n) { live.acc -= n; live.b.step(n); } } if (live.H) tell(); }
 }
 requestAnimationFrame(loop);
@@ -142,6 +166,9 @@ function draw() {
   $('pad').className = 'btn' + (view.pad ? ' on' : ''); $('pad').href = link({ pad: !view.pad }); $('pad').textContent = view.pad ? 'Game pad hints: on' : 'Game pad hints: off';
   $('pause').textContent = view.paused ? 'Play' : 'Pause'; $('pause').href = link({ paused: !view.paused }); $('pause').className = 'btn' + (view.paused ? ' on' : '');
   $('speeds').innerHTML = SPEEDS.map(s => `<a class="btn${view.speed === s ? ' on' : ''}" href="${link({ speed: s })}">${s === 1 ? 'Full speed' : s === 0.5 ? 'Half' : s === 0.25 ? 'Quarter' : 'Tenth'}</a>`).join('');
+  $('cams').innerHTML = [['play', view.kind === 'situation' && !view.item.play ? 'As staged' : 'Play'], ['free', 'Free camera'], ['follow', 'Follow']].map(([k, l]) => `<a class="btn${view.cam === k ? ' on' : ''}" href="${link({ cam: k })}">${l}</a>`).join('');
+  $('camNote').textContent = view.cam === 'free' ? 'Free camera: click the game, then W A S D fly and a drag looks around. V goes back to following.' : view.cam === 'follow' ? 'Following a soldier from behind: the arrow keys or Next and Previous change which, a drag looks around it. Your own suit gets no orders while you watch.' : '';
+  $('record').textContent = rec ? 'Stop and save' : 'Record'; $('record').classList.toggle('on', !!rec); $('record').disabled = view.kind !== 'situation';
   const g = view.group; $('variants').hidden = !g;
   if (g) { $('variantTitle').textContent = `${g.head || `Open decision (issue #${g.issue})`}: ${g.title}`; $('variantOptions').innerHTML = g.options.map(o => `<a class="btn${view.variant === o ? ' on' : ''}" href="${link({ variant: o })}">${o.label}</a>`).join(''); $('variantNote').textContent = view.variant.note; }
   // the fighting styles and the bot's level: three rows, shown with the real swing only (today's cut has no style)
@@ -150,23 +177,88 @@ function draw() {
     $('styleNote').textContent = `You: ${STYLE_PICK.note[view.style]} The bot: ${STYLE_PICK.note[view.bot]} A change takes hold at the next swing; nothing restarts.`;
     const lv = STYLE_PICK.level; $('styleLevel').innerHTML = lv.options.map(o => `<a class="btn${view.level === o.id ? ' on' : ''}" href="${link({ level: o.id })}">${o.label}</a>`).join('');
     $('levelNote').textContent = `The bot's level: ${lv.options.find(o => o.id === view.level).note} A change takes hold at once; nothing restarts.`; }
-  $('link').value = location.origin + location.pathname + link(); document.title = `${view.item.title} · Battle Room sandbox`;
+  $('link').value = location.origin + location.pathname + link(); document.title = `${view.item.title} · Battle Room workbench`;
   const on = document.querySelector('.item.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
 }
 // what must reload the game, and what only changes how it is shown or how fast it runs
 const heavy = v => [v.kind, v.item.id, v.variant && v.variant.id, v.touch, v.pad, v.low].join('|');
-window.addEventListener('hashchange', () => {
+function onLink() {
   const was = view, now = readLink();
   if (heavy(was) !== heavy(now)) return show();
-  view = now; draw(); fit();
+  view = now; draw(); fit(); applyCam();
   if (live && live.H && live.H.styles) { live.H.styles.you = view.style; live.H.styles.bot = view.bot; live.H.styles.level = view.level; tell(); } // a style or the bot's level changes on the duel that is running (tell puts it on the suits)
   if (live && !live.staged && live.battle && !live.wait) live.b.setManual(view.paused || view.speed !== 1);
+}
+window.addEventListener('hashchange', onLink);
+// a change to the link made by code (a button that is not a link, an order from the relay): in the address and in force at once
+function setView(change) { const h = link(change); if (h === location.hash) return; history.replaceState(null, '', h); onLink(); }
+
+// --- the viewer: the game's own watching camera, on a battle of your own ---
+function applyCam() {
+  const b = live && live.b; if (!b || !b.spectate || !b.world) return; const on = view.cam !== 'play';
+  if (on) b.freecam(null);
+  if (b.spectate(on) !== on || !on) return; // not in a battle (a menu screen): nothing to watch
+  if ((view.cam === 'free') !== b.watch.free) b.toggleFree();
+  if (view.cam === 'follow' && view.who != null && b.watch.following !== view.who) b.follow(view.who);
+}
+for (const [id, d] of [['next', 1], ['prev', -1]]) $(id).addEventListener('click', () => turnTo(d));
+function turnTo(d) { setView({ cam: 'follow', who: null }); const b = live && live.b; if (b && b.cycleFollow && b.watch && b.state.watching) b.cycleFollow(d); }
+
+// --- the drawer ---
+function setDrawer(on) { document.body.classList.toggle('drawer', on); if (on) { try { const d = frame && frame.contentDocument; if (d && d.pointerLockElement) d.exitPointerLock(); } catch { } $('close').focus({ preventScroll: true }); } else if (frame) { try { frame.contentWindow.focus(); } catch { } } }
+// the ` key or F2, in this page or in the game's frame (the frame has the keyboard while you play). Not while typing a name into the game
+function drawerKey(e) { if (e.code !== 'F2' && (e.code !== 'Backquote' || /^(INPUT|TEXTAREA)$/.test(e.target.tagName || ''))) return; e.preventDefault(); e.stopPropagation(); setDrawer(!document.body.classList.contains('drawer')); }
+window.addEventListener('keydown', drawerKey, true);
+$('open').addEventListener('click', () => setDrawer(true)); $('close').addEventListener('click', () => setDrawer(false));
+// a click on the game closes the drawer; a pick from the lists closes it too, so the thing picked is what you see
+$('stage').addEventListener('pointerdown', () => setDrawer(false)); const drawerShut = () => { if (document.body.classList.contains('drawer')) setDrawer(false); }; // the frame swallows its own clicks, so show() listens inside it too
+$('list').addEventListener('click', e => { if (e.target.closest('a.item')) setDrawer(false); });
+{ const q = new URLSearchParams(location.hash.slice(1)); setDrawer(!q.has('situation') && !q.has('screen')); }
+
+// --- a note from the agent ---
+function note(text) { $('noteText').textContent = text; $('note').hidden = !text; }
+$('noteOk').addEventListener('click', () => { note(''); try { frame.contentWindow.focus(); } catch { } });
+
+// --- recording: start restarts the scenario and records it from its first tick; stop hands it to the relay, which writes clips/bench/ ---
+function startRecording() { if (view.kind !== 'situation') { note('Only a situation can be recorded, not a screen. Pick one from the drawer.'); return; } wantRec = true; show(); }
+async function stopRecording() {
+  if (!rec) return; const r = rec; rec = null; draw();
+  const data = r.done({ told: window.__sandbox.told ? window.__sandbox.told.text : null }), secs = (data.ticks / 60).toFixed(0);
+  try { if (!relay.up) throw new Error('no relay'); const a = await relay.post('recording', { rec: data }); if (!a.ok) throw new Error(a.error || 'refused'); $('recNote').textContent = `Saved ${secs} s as ${a.file.split('/').slice(-3).join('/')}`; }
+  catch (e) { // no relay to take it: it becomes a download, so nothing recorded is lost
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' })), a = document.createElement('a'); a.href = url; a.download = `${data.situation}-${data.when.replace(/[:.]/g, '-')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+    $('recNote').textContent = `The relay did not take it (${e.message}), so ${secs} s were saved as a download.`; }
+}
+$('record').addEventListener('click', () => { if (rec) stopRecording(); else startRecording(); });
+
+// --- one picture of the game's canvas, as the owner's graphics card drew it: at most 960 wide ---
+// asked for from inside the frame's own animation frame, which runs after the game's and so reads the picture just drawn
+function takeShot() { return new Promise((ok, no) => { const w = frame && frame.contentWindow, c = w && w.document.getElementById('c'); if (!c) return no(new Error('no game is up'));
+  w.requestAnimationFrame(() => { try { const k = Math.min(1, 960 / c.width), o = document.createElement('canvas'); o.width = Math.round(c.width * k); o.height = Math.round(c.height * k); o.getContext('2d').drawImage(c, 0, 0, o.width, o.height); ok(o.toDataURL('image/jpeg', 0.82)); } catch (e) { no(e); } }); }); }
+
+// --- the relay: an agent on this machine drives this page (node tools/bench.mjs) ---
+const relay = connectBench({
+  info: () => { const b = game(); return { situation: view.item.id, kind: view.kind, params: link().slice(1), size: `${innerWidth}x${innerHeight}`, device: view.touch ? 'touch' : view.pad ? 'pad' : 'keyboard', fps: b && b.fps ? Math.round(b.fps) : null, view: view.cam === 'follow' && b && b.watch ? `follow ${b.watch.following}` : view.cam, speed: view.speed, paused: view.paused, recording: rec ? rec.ticks : 0, ready: window.__sandbox.ready, error: window.__sandbox.error }; },
+  tele: () => { const b = game(); if (!b || !b.world) return { mode: b ? b.state.mode : 'loading' };
+    const s = b.player || (b.state.watching && !b.watch.free ? b.world.soldiers[b.watch.following] : null), r3 = v => v.toArray().map(x => +x.toFixed(2));
+    return { tick: b.world.tick, mode: b.state.mode, pos: s ? r3(s.pos) : null, speed: s ? +s.vel.length().toFixed(2) : null, hand: s ? s.hand || 'nothing' : null, state: s ? (s.full ? 'frozen whole' : Object.keys(s.fr).filter(k => s.fr[k]).map(k => k + ' frozen').join(', ')) : '', view: view.cam === 'play' ? null : b.watch.free ? 'free' : 'follow ' + b.watch.following, events: recent.splice(0) }; },
+  order(m) {
+    if (m.t === 'load') { setDrawer(false); if ('#' + m.hash === location.hash) show(); else location.hash = m.hash; }
+    else if (m.t === 'say') note(m.text);
+    else if (m.t === 'view') { if (m.mode === 'next' || m.mode === 'prev') turnTo(m.mode === 'next' ? 1 : -1); else setView({ cam: m.mode, who: m.mode === 'follow' ? m.who : null }); }
+    else if (m.t === 'speed') setView(m.speed === 0 ? { paused: true } : { paused: false, speed: m.speed });
+    else if (m.t === 'step') $('step').click();
+    else if (m.t === 'restart') show();
+    else if (m.t === 'record') { if (m.what === 'start') startRecording(); else stopRecording(); }
+    else if (m.t === 'shot') takeShot().then(jpeg => relay.post('shot', { jpeg, situation: view.item.id })).catch(e => console.error(e));
+  },
+  state(up, why) { $('relay').textContent = up ? 'An agent on this machine can drive this page: the relay is connected.' : why === 'lost' ? 'The relay went away; the page tries again by itself.' : 'No relay here: this page was not started by mise run sandbox, so no agent can drive it. Everything else works.'; },
 });
 $('restart').addEventListener('click', () => show());
 $('step').addEventListener('click', () => { if (!view.paused) location.hash = link({ paused: true }); if (!live) return; if (live.staged) { advance(1); tell(); } else if (live.battle) { live.b.setManual(true); live.b.step(2); } });
 $('copy').addEventListener('click', async () => { $('link').select(); try { await navigator.clipboard.writeText($('link').value); $('copy').textContent = 'Copied'; } catch { document.execCommand && document.execCommand('copy'); $('copy').textContent = 'Copied'; } setTimeout(() => { $('copy').textContent = 'Copy link'; }, 1500); });
 
 // for tools/sandbox-check.cjs and for an agent at the console: what is up, and a way to run a situation forward without waiting
-window.__sandbox = { ready: false, error: null, told: null, SITUATIONS, SCREENS, VARIANTS, get view() { return view; }, get game() { return game(); }, get live() { return live; },
+window.__sandbox = { ready: false, error: null, told: null, SITUATIONS, SCREENS, VARIANTS, get view() { return view; }, get game() { return game(); }, get live() { return live; }, get rec() { return rec; }, get relay() { return relay; }, startRecording, stopRecording, takeShot, setView, setDrawer, note,
   advance(n) { advance(n); tell(); return window.__sandbox.told; }, shows() { return live && !live.H ? !!view.item.shows(live.b, live.u) : null; }, link };
 show();

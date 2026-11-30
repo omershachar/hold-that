@@ -3,36 +3,41 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Battle Room sandbox</title>
+<title>Battle Room workbench</title>
 <link rel="stylesheet" href="src/sandbox/sandbox.css">
 </head>
 <body>
-<nav id="list">
-  <h1>Battle Room sandbox</h1>
-  <p class="lead">Pick anything on this list to see it in the real game, without playing to it. Every choice is a link you can send.</p>
-  <h2>Situations</h2>
-  <p class="sub">A moment of play, staged and played by the real rules.</p>
-  <div id="situations"></div>
-  <h2>Screens</h2>
-  <p class="sub">Every screen the game can show, opened directly.</p>
-  <div id="screens"></div>
-</nav>
-<main>
-  <header>
-    <div class="head"><h2 id="what"></h2><p id="watch"></p></div>
-    <div id="variants" hidden><b id="variantTitle"></b><div class="row" id="variantOptions"></div><p id="variantNote"></p>
-      <div id="styles" hidden><div class="group"><span class="cap">Your style</span><div class="row" id="styleYou"></div></div><div class="group"><span class="cap">The bot's style</span><div class="row" id="styleBot"></div></div><div class="group"><span class="cap">The bot's level</span><div class="row" id="styleLevel"></div></div><p id="styleNote"></p><p id="levelNote"></p></div></div>
-    <div class="bar">
-      <div class="group"><span class="cap">Screen</span><div class="row" id="sizes"></div><button class="btn" id="full" type="button" title="Esc leaves full screen">Full screen</button></div>
-      <div class="group"><span class="cap">Controls</span><div class="row"><a class="btn" id="touch"></a><a class="btn" id="pad"></a></div></div>
-      <div class="group"><span class="cap">Time</span><div class="row"><button class="btn" id="restart" type="button">Restart</button><a class="btn" id="pause"></a><button class="btn" id="step" type="button">One frame</button><span class="row" id="speeds"></span></div></div>
-    </div>
-    <p id="touchNote" class="bad" hidden>This browser did not let the sandbox switch touch on or off, so the game is showing what this device really is.</p>
-    <p id="status" aria-live="polite"></p>
-  </header>
-  <div id="stage"><div id="device"></div></div>
-  <footer><span id="sizeNote"></span><input id="link" readonly aria-label="Link to this view"><button class="btn" id="copy" type="button">Copy link</button></footer>
-</main>
+<!-- the game fills the window; everything else is laid over it -->
+<div id="stage"><div id="device"></div></div>
+<button id="open" type="button" title="The workbench's drawer (the ` key, or F2)" aria-label="Open the workbench's drawer">&#8801;</button>
+<div id="rec" hidden></div>
+<div id="note" hidden role="status"><span class="cap">From your agent</span><p id="noteText"></p><button class="btn" id="noteOk" type="button">Got it</button></div>
+<aside id="drawer" aria-label="The workbench">
+  <div class="top"><h1>Battle Room workbench</h1><button class="btn" id="close" type="button">Close ( ` )</button></div>
+  <div class="head"><h2 id="what"></h2><p id="watch"></p></div>
+  <p id="status" aria-live="polite"></p>
+  <div id="variants" hidden><b id="variantTitle"></b><div class="row" id="variantOptions"></div><p id="variantNote"></p>
+    <div id="styles" hidden><div class="group"><span class="cap">Your style</span><div class="row" id="styleYou"></div></div><div class="group"><span class="cap">The bot's style</span><div class="row" id="styleBot"></div></div><div class="group"><span class="cap">The bot's level</span><div class="row" id="styleLevel"></div></div><p id="styleNote"></p><p id="levelNote"></p></div></div>
+  <div class="bar">
+    <div class="group"><span class="cap">View</span><div class="row"><span class="row" id="cams"></span><button class="btn" id="prev" type="button">&#9664; Previous</button><button class="btn" id="next" type="button">Next &#9654;</button></div><p class="sub" id="camNote"></p></div>
+    <div class="group"><span class="cap">Time</span><div class="row"><button class="btn" id="restart" type="button" title="The same scenario from its first tick, with the same seed">Restart</button><a class="btn" id="pause"></a><button class="btn" id="step" type="button">One frame</button><span class="row" id="speeds"></span></div></div>
+    <div class="group"><span class="cap">Record</span><div class="row"><button class="btn" id="record" type="button">Record</button></div><p class="sub" id="recNote">Recording restarts the scenario and keeps everything that goes into it, as data an agent can replay. Stop saves it.</p></div>
+    <div class="group"><span class="cap">Screen</span><div class="row" id="sizes"></div><button class="btn" id="full" type="button" title="Esc leaves full screen">Full screen</button></div>
+    <div class="group"><span class="cap">Controls</span><div class="row"><a class="btn" id="touch"></a><a class="btn" id="pad"></a></div></div>
+  </div>
+  <p id="touchNote" class="bad" hidden>This browser did not let the sandbox switch touch on or off, so the game is showing what this device really is.</p>
+  <p class="sub" id="relay"></p>
+  <div class="foot"><span id="sizeNote"></span><input id="link" readonly aria-label="Link to this view"><button class="btn" id="copy" type="button">Copy link</button></div>
+  <nav id="list">
+    <p class="lead">Pick anything on this list to see it in the real game, without playing to it. Every choice is a link you can send.</p>
+    <h2>Situations</h2>
+    <p class="sub">A moment of play, staged and played by the real rules.</p>
+    <div id="situations"></div>
+    <h2>Screens</h2>
+    <p class="sub">Every screen the game can show, opened directly.</p>
+    <div id="screens"></div>
+  </nav>
+</aside>
 <script type="module" src="src/sandbox/main.js"></script>
 </body>
 </html>
