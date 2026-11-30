@@ -3,6 +3,13 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.16.0', date: '2026-12-01', items: [
+    'Nobody freezes their own legs any more: the key and the button are gone.',
+    'The view-roll keys and Set down are off unless you turn them on in Settings. On a phone, throwing the blade has its own button.',
+    'Ctrl, Alt and the system key can no longer be bound: with a move key they were the browser\'s shortcuts, and Ctrl+W closed the tab.',
+    'Behind the scenes: a forest with gravity, ropes that pull, two long swords, bots that fly and fight there, and a big walled town to fly over. They are being tuned in the workbench and are not in the menus yet.',
+    'Players on an older version are asked to reload before they join a room.',
+  ] },
   { v: '0.15.1', date: '2026-11-30', items: [
     'Fixed: in a duel, a team battle or capture the flag, the win could go to the side that was behind when both passed the score in the same moment. The side ahead wins now.',
     'With the real swing on, the whip\'s hint and its paragraph in the help describe the swing, and a suit frozen during its whip no longer lands a cut.',
