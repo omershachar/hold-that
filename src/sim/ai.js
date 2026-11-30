@@ -2,7 +2,7 @@
 // enemy commander that assigns toon roles, chases what it sees and can be fooled.
 // A bot's brain does one thing to the world: it fills in a command, the same one a pilot sends, and world.js applies it the same way. It reads what it likes and touches nothing.
 import * as THREE from 'three';
-import { H, GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, EYE, PUSH_MIN, PUSH_MAX, CHARGE_TIME, PILOT_CRAWL, KICK_POWER, TRIM, TUNE, BLADE, ARC, STYLES, WHIP, LINE, STEP, SWING, HOLD, V3, clamp, quatFromUpFwd } from './constants.js';
+import { H, GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, EYE, PUSH_MIN, PUSH_MAX, CHARGE_TIME, PILOT_CRAWL, KICK_POWER, TRIM, TUNE, BLADE, swordOf, whipOf, ARC, STYLES, WHIP, LINE, STEP, SWING, HOLD, V3, clamp, quatFromUpFwd } from './constants.js';
 import { WAIST_GAPS } from './battles.js';
 import { W, rand, log } from './ctx.js';
 import { canLine } from './line.js';
@@ -215,11 +215,11 @@ function sweepKeys(s, aim, dir) {
 // the swing of the one it is fighting, on its way and going to reach `s`: within the blade's reach, and the arc was pointed this way. (It watches its target and nobody else: a bot with no target, staged or asleep, answers nothing)
 function swingComing(s) {
   const e = s.ai.target, a = e && e.arc; if (!a || e.full || e.dormant) return null;
-  _sd.subVectors(s.pos, e.pos); const d = _sd.length(); if (d > R + BLADE.reach + BOT_SWING.pad) return null;
+  _sd.subVectors(s.pos, e.pos); const d = _sd.length(); if (d > R + swordOf(W) + BOT_SWING.pad) return null;
   return _sd.x * a.a[0] + _sd.y * a.a[1] + _sd.z * a.a[2] >= BOT_SWING.facing * d ? e : null;
 }
 function swingFight(s) {
-  const c = s.ai.cmd, a = s.ai, k = swingLevel(s);
+  const c = s.ai.cmd, a = s.ai, k = swingLevel(s), sk = swordOf(W) / BLADE.reach; // sk: a longer sword (a room with gravity) is fought from further off, in proportion; 1 anywhere else
   if (!swingHand(s)) { if (a.guardUp) { a.guardUp = false; c.guard = false; } a.parry = null; a.holding = false; return; }
   _sg.copy(s.pos).addScaledVector(s.up, EYE - ARC.drop); // the hand
   // defence: one roll for each swing that comes, and nothing until the bot has had time to see it. A bot that is swinging has no blade to spare
@@ -228,7 +228,7 @@ function swingFight(s) {
   if (a.holding) { if (e) a.holdT = W.time + BOT_SWING.holdFor[k]; if (W.time < a.holdT && s.staggerT <= W.time) { c.guard = true; return; } a.holding = a.guardUp = false; c.guard = false; }
   // it goes up on one roll after each swing of its own (or chain of them, once the moment to go on from a landed one has passed), if the one it fights could cut it from where they are
   if (s.arc) a.swungT0 = s.arc.t0; else if (a.swungT0 != null && a.heldT0 !== a.swungT0 && !chainOpen(s)) { a.heldT0 = a.swungT0; const o = a.target;
-    if (BOT_SWING.hold[k] > 0 && s.staggerT <= W.time && o && isActive(o) && !o.dormant && o.blade && o.hand === 'blade' && o.staggerT <= W.time && o.pos.distanceToSquared(s.pos) < (R + BLADE.reach + BOT_SWING.pad) ** 2 && rand() < BOT_SWING.hold[k]) {
+    if (BOT_SWING.hold[k] > 0 && s.staggerT <= W.time && o && isActive(o) && !o.dormant && o.blade && o.hand === 'blade' && o.staggerT <= W.time && o.pos.distanceToSquared(s.pos) < (R + swordOf(W) + BOT_SWING.pad) ** 2 && rand() < BOT_SWING.hold[k]) {
       setAim(c, _sp.subVectors(o.pos, _sg).normalize()); c.guard = true; a.guardUp = a.holding = true; a.holdT = W.time + BOT_SWING.holdFor[k]; a.parry = null; return; } }
   if (!e) { a.parry = null; if (a.guardUp) { a.guardUp = false; c.guard = false; } }
   else {
@@ -247,19 +247,19 @@ function swingFight(s) {
   const g = s.hold ? s.holdS : s.heldBy ? s.heldBy.holdS : null;
   const ar = s.arc; if (ar && BOT_SWING.chain[k] > 0 && !ar.q && W.tick - ar.t0 >= ARC.chainFrom * ar.ticks) {
     if (a.chainT0 !== ar.t0) { a.chainT0 = ar.t0; a.chainGo = rand() < BOT_SWING.chain[k]; }
-    if (a.chainGo) { _sp.addScaledVector(_sd, BOT_SWING.lead * swingTicks(s) * STEP); const d = _sp.length(); if (d > 1e-6 && d < BOT_SWING.far[k] + BOT_SWING.pad) { a.chainGo = false; _sp.divideScalar(d); setAim(c, _sp); c.slash = true; } }
+    if (a.chainGo) { _sp.addScaledVector(_sd, BOT_SWING.lead * swingTicks(s) * STEP); const d = _sp.length(); if (d > 1e-6 && d < BOT_SWING.far[k] * sk + BOT_SWING.pad) { a.chainGo = false; _sp.divideScalar(d); setAim(c, _sp); c.slash = true; } }
     return;
   }
   // its swing landed before the late part: the moment after is as good, on a roll of its own
   if (!ar && BOT_SWING.follow[k] > 0 && chainOpen(s)) { const t0 = s.arcEnd.a.t0;
     if (a.followT0 !== t0) { a.followT0 = t0; a.followGo = rand() < BOT_SWING.follow[k]; }
-    if (a.followGo) { _sp.addScaledVector(_sd, BOT_SWING.lead * swingTicks(s) * STEP); const d = _sp.length(); if (d > 1e-6 && d < BOT_SWING.far[k] + BOT_SWING.pad) { a.followGo = false; _sp.divideScalar(d); setAim(c, _sp); c.slash = true; } return; }
+    if (a.followGo) { _sp.addScaledVector(_sd, BOT_SWING.lead * swingTicks(s) * STEP); const d = _sp.length(); if (d > 1e-6 && d < BOT_SWING.far[k] * sk + BOT_SWING.pad) { a.followGo = false; _sp.divideScalar(d); setAim(c, _sp); c.slash = true; } return; }
   }
   if (s.arc || s.slashCd > 0 || s.staggerT > W.time || a.guardUp || (g && !(s.hold || s.heldBy).full && W.time - g.t < 1.5)) return;
   _sp.addScaledVector(_sd, BOT_SWING.lead * swingTicks(s) * STEP); const d = _sp.length(); if (d < 1e-6) return;
-  if (a.reach == null) a.reach = BOT_SWING.far[k] + rand(-1, 1) * BOT_SWING.misjudge[k];
+  if (a.reach == null) a.reach = BOT_SWING.far[k] * sk + rand(-1, 1) * BOT_SWING.misjudge[k];
   if (d > a.reach) { a.crowdT = null; return; }
-  if (d < BOT_SWING.near[k]) { if (a.crowdT == null) a.crowdT = W.time + BOT_SWING.crowd[k] + rand(BOT_SWING.crowdVar); if (W.time < a.crowdT) return; }
+  if (d < BOT_SWING.near[k] * sk) { if (a.crowdT == null) a.crowdT = W.time + BOT_SWING.crowd[k] + rand(BOT_SWING.crowdVar); if (W.time < a.crowdT) return; }
   _sp.divideScalar(d); _sd.addScaledVector(_sp, -_sd.dot(_sp)); // what is left is their drift across the look
   setAim(c, _sp); sweepKeys(s, _sp, _sd.lengthSq() > BOT_SWING.drift * BOT_SWING.drift ? _sd : null); c.slash = true; a.reach = null; a.crowdT = null;
 }
@@ -273,7 +273,7 @@ function botLine(s) {
   // a rope on you: a blade cuts it, a moment after it bites
   const by = s.hookedBy; if (by && s.blade && !s.fr.arms && !s.carry) { if (s.ai.cutAt == null) s.ai.cutAt = W.time + BOT_LINE.cutIn + rand(BOT_LINE.cutIn); else if (W.time >= s.ai.cutAt) { s.ai.cutAt = null; _k.subVectors(by.pos, s.pos).normalize(); setAim(cmd, _k); cmd.slash = true; return; } } else s.ai.cutAt = null;
   if (!W.arena) return;
-  if (s.whip && t && isActive(t)) { _k.subVectors(t.pos, s.pos); if (_k.length() < WHIP.reach + R) { _k.normalize(); setAim(cmd, _k); cmd.slash = true; } return; }
+  if (s.whip && t && isActive(t)) { _k.subVectors(t.pos, s.pos); if (_k.length() < whipOf(W) + R) { _k.normalize(); setAim(cmd, _k); cmd.slash = true; } return; }
   const l = s.line;
   if (l) { const sp = s.vel.length(), far = t && isActive(t); s.ai.lineFor -= STEP; if (!far || s.ai.lineFor <= 0 || (l.t > WHIP.after && sp > WHIP.min && _k.subVectors(t.pos, s.pos).normalize().dot(s.vel) > BOT_LINE.onLine * sp)) cmd.line = 0; return; }
   if (!t || !isActive(t) || !s.blade || s.hand !== 'blade' || s.contact || s.hold || s.heldBy || !canLine(s) || W.time < (s.ai.lineT || 0)) return;
@@ -596,11 +596,11 @@ function bladeWork(s, t) {
   _e.copy(s.pos).addScaledVector(s.up, EYE); const d = t.pos.distanceTo(_e);
   // a bot draws when it is close, and goes back to the gun when the fight opens up again
   const c = s.ai.cmd;
-  if (!s.zombie && s.blade && carries(W, 'gun')) { if (d < R + BLADE.reach + 0.5 ? s.hand !== 'blade' : d > R + BLADE.reach + 2 && s.hand !== 'gun') c.swap = true; }
+  if (!s.zombie && s.blade && carries(W, 'gun')) { if (d < R + swordOf(W) + 0.5 ? s.hand !== 'blade' : d > R + swordOf(W) + 2 && s.hand !== 'gun') c.swap = true; }
   const real = (W.swing || TUNE.swing > 0) && !s.zombie; // the real swing: swingFight times the cut and the guard, every tick
-  if (!real && d < R + BLADE.reach - 0.2 && s.slashCd <= 0 && (s.blade || s.zombie) && !s.carry) { setAim(c, _a.subVectors(t.pos, _e).normalize()); c.slash = true; return true; }
+  if (!real && d < R + (s.zombie ? BLADE.reach : swordOf(W)) - 0.2 && s.slashCd <= 0 && (s.blade || s.zombie) && !s.carry) { setAim(c, _a.subVectors(t.pos, _e).normalize()); c.slash = true; return true; }
   // a bot with its blade out keeps it up at whoever is close enough to cut it: between its own cuts, and as someone with a blade or claws comes in
-  if (s.blade && !s.zombie && !s.carry && s.hand === 'blade' && d < R + BLADE.reach + 1.5 && (real ? t.zombie : s.slashCd > 0 || t.zombie || (t.blade && t.hand === 'blade'))) { setAim(c, _a.subVectors(t.pos, _e).normalize()); c.guard = true; return true; }
+  if (s.blade && !s.zombie && !s.carry && s.hand === 'blade' && d < R + swordOf(W) + 1.5 && (real ? t.zombie : s.slashCd > 0 || t.zombie || (t.blade && t.hand === 'blade'))) { setAim(c, _a.subVectors(t.pos, _e).normalize()); c.guard = true; return true; }
   if (s.blade && !s.zombie && !s.carry && d > 6 && d < 22 && rand() < (W.arena ? 0.05 : 0.006) && los(_e, t.pos)) {
     setAim(c, _a.copy(t.pos).addScaledVector(t.vel, d / BLADE.speed).sub(_e).normalize()); c.throw = true; s.ai.cd = Math.max(s.ai.cd, 0.6); return true;
   }

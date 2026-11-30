@@ -1,7 +1,7 @@
 // The real swing, an experiment behind TUNE.swing: a cut is a blade that sweeps an arc over time.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, drainEvents, stateHash, bind, bladePose, TUNE, ARC, STYLES, BLADE, GUARD } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, drainEvents, stateHash, bind, bladePose, swordOf, TUNE, ARC, STYLES, BLADE, GUARD } from '../src/sim/index.js';
 import { run } from './helpers.mjs';
 
 const face = { aim: [0, 0, -1], q: [0, 1, 0, 0] };
@@ -38,10 +38,11 @@ test('a body the arc of the blade never reaches is not hit', swinging(() => {
 
 test('the blade sweeps from the right of the look to the left with no keys, and the other way with the right key', swinging(() => {
   for (const [move, from] of [[[0, 0], 1], [[1, 0], -1]]) {
-    const { w, a } = duel([0, 30, 40]); cmd(w, { slash: true, move }); step(w); const p = bladePose(a), x0 = p.tip.x;
+    const { w, a } = duel([0, 30, 40]); cmd(w, { slash: true, move }); step(w); const L = swordOf(w), p = bladePose(a, L), x0 = p.tip.x;
     assert.ok(Math.abs(p.grip.distanceTo(p.tip) - BLADE.reach) < 1e-9); assert.ok(x0 * from > 1, `starts at x ${x0}`);
-    assert.ok(bladePose(a, w.tick).tip.distanceTo(p.tip) < 1e-9, 'the pose at a tick is the pose the rules had'); assert.ok(bladePose(a, w.tick + 0.5).tip.distanceTo(p.tip) > 0.1, 'and half a tick on it has moved');
-    for (let i = 0; i < ARC.ticks - 1; i++) step(w); assert.ok(bladePose(a).tip.x * from < -1, 'and ends on the other side'); step(w); assert.equal(bladePose(a), null);
+    assert.ok(bladePose(a, L, w.tick).tip.distanceTo(p.tip) < 1e-9, 'the pose at a tick is the pose the rules had'); assert.ok(bladePose(a, L, w.tick + 0.5).tip.distanceTo(p.tip) > 0.1, 'and half a tick on it has moved');
+    for (let i = 0; i < ARC.ticks - 1; i++) step(w); assert.ok(bladePose(a, L).tip.x * from < -1, 'and ends on the other side'); step(w); assert.equal(bladePose(a, L), null);
+    assert.throws(() => bladePose(a), /required/, 'with no length it says so, and does not borrow another world\'s');
   }
 }));
 

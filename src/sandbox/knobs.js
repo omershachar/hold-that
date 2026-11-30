@@ -47,6 +47,7 @@ export const KNOBS = [
   K('roll', 'rollSmall', 'The body is that small for', 'ticks', 0, 30, 1),
   K('roll', 'rollCd', 'Wait between two bursts', 's', 0, 6, 0.25),
   K('roll', 'rollGround', 'A ground roll goes', 'm', 1, 10, 0.5),
+  K('move', 'sword', 'Sword length, from the grip to the point (2.5 is a weightless room’s)', 'm', 2.5, 7.5, 0.25),
   K('move', 'giantCut', 'A giant drops to a blade through its neck at', 'm/s', 2, 30, 0.5),
   K('move', 'giantBack', 'A dropped giant stands again after', 's', 1, 30, 0.5),
   K('move', 'tapTicks', 'The guard key held shorter than this swings the left sword', 'ticks', 3, 30, 1),

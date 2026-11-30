@@ -1,7 +1,7 @@
 // The swing as a citizen of the rules and the wire: on for one world (createWorld's `swing`), a style chosen by the command, and a blade in the air carried in the snapshot.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, sanitizeCommand, emptyCommand, drainEvents, stateHash, bind, bladePose, TUNE, STYLES } from '../src/sim/index.js';
+import { createWorld, step, setCommand, sanitizeCommand, emptyCommand, drainEvents, stateHash, bind, bladePose, swordOf, TUNE, STYLES } from '../src/sim/index.js';
 import { createMirror, applySnapshot, encodeSnapshot, worldConfig, STRIDE } from '../src/net/protocol.js';
 
 // two suits with blades out in the middle of the cube: `a` is the seat, looking down -z at `b`, who has no mind of its own
@@ -47,7 +47,7 @@ test('a junk style in a command is sanitised to 0', () => {
 test('a snapshot of a soldier in the middle of a swing, unpacked into a mirror, gives the blade the pose it has in the world', () => {
   const { w, a } = duel({ swing: true }, 20); press(w, { style: 3, move: [0.6, 0.8] }); rest(w, 7);
   const { m } = mirrored(w), s = m.soldiers[a.id]; assert.equal(m.swing, true); assert.equal(m.tick, w.tick);
-  for (const tick of [null, w.tick, w.tick + 2.5, w.tick + 99]) { const here = bladePose(a, tick), there = bladePose(s, tick);
+  for (const tick of [null, w.tick, w.tick + 2.5, w.tick + 99]) { const here = bladePose(a, swordOf(w), tick), there = bladePose(s, swordOf(m), tick);
     assert.ok(here.grip.distanceTo(there.grip) < 0.01 && here.tip.distanceTo(there.tip) < 0.01, `at ${tick}: ${here.tip.toArray()} and ${there.tip.toArray()}`); }
   assert.equal(s.arc.st, 'strong'); assert.equal(s.arc.th0, a.arc.th0);
 });
@@ -55,7 +55,7 @@ test('a snapshot of a soldier in the middle of a swing, unpacked into a mirror, 
 test('a soldier who is not swinging adds nothing to the snapshot beyond its style, and the mirror has that style', () => {
   const { w, a, b } = duel({ swing: true }, 20); cmd(w, { style: 3 }); step(w);
   const { m, snap } = mirrored(w); assert.equal(snap.arcs, undefined); assert.equal(snap.s.length, w.soldiers.length * STRIDE);
-  assert.equal(m.soldiers[a.id].style, 'strong'); assert.equal(m.soldiers[b.id].style, 'medium'); assert.equal(bladePose(m.soldiers[a.id]), null);
+  assert.equal(m.soldiers[a.id].style, 'strong'); assert.equal(m.soldiers[b.id].style, 'medium'); assert.equal(bladePose(m.soldiers[a.id], swordOf(m)), null);
   press(w); assert.equal(encodeSnapshot(w).arcs.length, 1, 'one row for the one blade in the air');
   rest(w, 90); assert.equal(mirrored(w).m.soldiers[a.id].arc, null, 'and none when it is over');
 });

@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { L, H, HY, R, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize, ARC } from '../sim/constants.js';
-import { bladePose } from '../sim/index.js';
+import { bladePose, swordOf } from '../sim/index.js';
 import { SET } from './settings.js';
 import { dlog } from './diag.js';
 import { buildSphereRoom, starGeometry, starMaterial, orbDarkMaps, orbLitMap, lightOf, tintAt, STAR_NEON } from './sphere.js';
@@ -403,7 +403,9 @@ const vmSword = hand => { const g = new THREE.Group(); hand.add(g);
   const guard = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 0.03), hiltMat); guard.position.z = -0.16; g.add(guard);
   const edge = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.09, 0.72), edgeMat); edge.position.z = -0.53; g.add(edge);
   const tip = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.14, 4).rotateX(-Math.PI / 2), edgeMat); tip.scale.set(0.55, 1, 1); tip.position.z = -0.96; g.add(tip);
-  return g; };
+  g.userData.edge = edge; g.userData.tip = tip; return g; };
+// a view-model sword's edge, `u` of the glove's units long (0.72 as built; the glove is scaled 0.75, so a unit is 0.75 m)
+const vmEdge = (g, u) => { const { edge, tip } = g.userData; if (edge.scale.z === u / 0.72) return; edge.scale.z = u / 0.72; edge.position.z = -0.17 - u / 2; tip.position.z = -0.17 - u - 0.07; };
 {
   const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.3), vmSleeveMat); sleeve.position.set(0, 0, 0.2); vmLeft.add(sleeve);
   const glove = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.12, 0.13), vmGloveMat); vmLeft.add(glove);
@@ -418,7 +420,9 @@ const vmFlag = new THREE.Group(); vmLeft.add(vmFlag);
 // first-person arms, driven from the pilot's state: o = { blade, carry, flagColor, zombie, frozen, grab, crawl, hold, guard, slashT, throwT, out }
 const VM_REST = { p: V3(-0.3, -0.31, -0.62), r: V3(0.12, 0.15, 0.35) };
 // two swords, the left hand's (the right's is its mirror): carried low and wide with the points out, so the middle of the view is clear; in guard the hilts come in and the blades lean across each other. b: how the sword sits in the glove
-const VM_TWIN = { p: V3(-0.43, -0.4, -0.6), r: V3(0.05, 0.1, 0.25), b: V3(0.26, 0.3, 0), gp: V3(-0.27, -0.47, -0.62), gr: V3(0.85, 0, -1.2), gb: V3(0.5, 0, 0) };
+const VM_TWIN_SHORT = { p: V3(-0.43, -0.4, -0.6), r: V3(0.05, 0.1, 0.25), b: V3(0.26, 0.3, 0), gp: V3(-0.27, -0.47, -0.62), gr: V3(0.85, 0, -1.2), gb: V3(0.5, 0, 0) };
+// the same with long swords (a room with gravity, GRAV.sword): at rest each lies flat and turned out, so its far end stays in the low side of the view; in guard they lean flatter and cross under the crosshair, not on it
+const VM_LONG = { ...VM_TWIN_SHORT, b: V3(0, 0.6, 0), gp: V3(-0.27, -0.52, -0.62), gr: V3(0.5, 0, -1.4) };
 const _rp = V3(), _rr = V3();
 export function updateViewModel(o, dt) {
   const now = performance.now(), t = now / 1000, k = 1 - Math.exp(-dt * 14);
@@ -431,7 +435,7 @@ export function updateViewModel(o, dt) {
   else if (o.carry) { p.set(-0.32, -0.28, -0.6); r.set(0.1, 0, 0.1); }
   else if (o.guard) { p.set(-0.1, -0.34, -0.6); r.set(0.6, 0.3, 0.6); } // the blade stood up across the view
   // two swords: at least the right hand's is out. arcR: the swing in the air is the right hand's, so that glove rides it and the left keeps its place
-  const tw = !!o.twin && !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry, busy = !!o.hold, arcR = tw && !!o.arc && !!o.arc.arc && o.arc.arc.hand !== 0, tg = tw && o.guard && !busy;
+  const VM_TWIN = longSword ? VM_LONG : VM_TWIN_SHORT, tw = !!o.twin && !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry, busy = !!o.hold, arcR = tw && !!o.arc && !!o.arc.arc && o.arc.arc.hand !== 0, tg = tw && o.guard && !busy;
   if (tw && !busy) { o.grab = o.crawl = false; p.copy(tg && o.blade2 ? VM_TWIN.gp : VM_TWIN.p); r.copy(tg && o.blade2 ? VM_TWIN.gr : VM_TWIN.r); }
   if (tw) { _rp.copy(tg ? VM_TWIN.gp : VM_TWIN.p); _rp.x = -_rp.x; _rr.copy(tg ? VM_TWIN.gr : VM_TWIN.r); _rr.y = -_rr.y; _rr.z = -_rr.z; if (tg && !o.blade2) { _rp.x = 0.1; _rr.set(0.6, -0.3, -0.6); } } // one sword left guards as one blade does, from the right
   if (!o.frozen) {
@@ -453,6 +457,7 @@ export function updateViewModel(o, dt) {
   vmBlade.visible = !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry && (tw ? !!o.blade2 && (!o.arc || arcR) : !o.arc); vmFlag.visible = !!o.carry && !o.zombie;
   vmBlade2.visible = tw && !arcR; // a sword on its swing is drawn in the room, where the rules have it
   { const b = tw ? (tg ? VM_TWIN.gb : VM_TWIN.b) : VM_BLADE; vmBlade.rotation.set(b.x, b.y, b.z); if (tw) vmBlade2.rotation.set(b.x, -b.y, -b.z); }
+  { const u = longSword ? restEdge() / 0.75 : 0.72; vmEdge(vmBlade, u); vmEdge(vmBlade2, u); } // long swords are drawn their length in the hand, as in the room
   if (o.carry && o.flagColor != null) vmFlag.userData.cloth.material.color.setHex(o.flagColor);
   vmGloveMat.color.set(o.frozen ? FROZEN_COLOR_VM : o.zombie ? 0x6f9a3e : GLOVE_VM);
   vmGun.visible = !o.zombie && !o.out && !o.frozen && o.hand === 'gun';
@@ -551,6 +556,10 @@ const HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
 /* the real swing (TUNE.swing, an experiment): while a soldier has s.arc, its blade is drawn where the rules say it is (bladePose), from the hand to the point */
 const ARC_HAND = 0.45, ARC_GHOSTS = 8, ARC_GAP = 0.07, ARC_MOST = 14; // the hand, metres along the blade from the rules' grip; the trail: how many for a medium swing, radians apart, and the most any style gets
 const ARC_MED = ARC.angle * Math.PI / 180;
+// how long blades are in the world being drawn (swordOf), set by renderSoldiers each frame. With long swords (a room with gravity) a sword in the hand is drawn as long as a swinging one,
+// from the hand to the rules' point; elsewhere the one in hand is drawn as it always was
+let bladeLen = swordOf(null), longSword = false;
+const restEdge = () => longSword ? bladeLen - ARC_HAND - 0.06 : 0.82;
 // how long a swing's trail is: a short arc (the fast style) leaves a short one, a long arc (the strong style) a long one
 const ghostsOf = a => Math.max(3, Math.min(ARC_MOST, Math.round(ARC_GHOSTS * ((a.ang ?? ARC_MED) / ARC_MED) ** 1.5)));
 const arcTrail = instanced(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }), 16 * ARC_MOST);
@@ -559,7 +568,7 @@ let arcAlpha = 1; export const setArcAlpha = a => { arcAlpha = a; }; // how far 
 // the blade between the last two ticks, `back` radians behind where it is, riding with the body as drawn at `pos`: _ag the grip, _ad the way it points, _pose.tip the point. false when `s` is not swinging
 function arcPose(s, pos, back = 0) {
   const a = s.arc; if (!a) return false; const th = a.th0 + (a.th - a.th0) * arcAlpha - back; if (th < 0 && back) return false;
-  if (!bladePose(s, a.t0 + (a.ticks ?? ARC.ticks) * th / (a.ang ?? ARC_MED), _pose)) return false; // the swing's own length and arc: each style has its own, and one with none on it (a mirror's) is a medium one
+  if (!bladePose(s, bladeLen, a.t0 + (a.ticks ?? ARC.ticks) * th / (a.ang ?? ARC_MED), _pose)) return false; // the swing's own length and arc: each style has its own, and one with none on it (a mirror's) is a medium one
   _ad.subVectors(_pose.tip, _pose.grip).normalize(); _ag.copy(_pose.grip).sub(s.pos).add(pos); _pose.tip.sub(s.pos).add(pos); return true;
 }
 const _bp = V3(), _kn = V3(), _an = V3(), _toe = V3();
@@ -585,7 +594,7 @@ function arcDraw(i, s, pos, sc, hilt = partMeshes.hilt, edge = partMeshes.edge) 
 const TW_LIFT = V3(0, 0.55, 0.35);
 function handSword(i, hilt, edge, pos, q, sc, gk, up, whip, we) {
   _sh.add(TW_LIFT).normalize(); if (gk > 0.01) _sh.lerp(up, gk).normalize();
-  _v3.copy(_v2).addScaledVector(_sh, 0.08); _tip.copy(_v3).addScaledVector(_sh, 0.82);
+  _v3.copy(_v2).addScaledVector(_sh, 0.08); _tip.copy(_v3).addScaledVector(_sh, restEdge());
   hilt.setMatrixAt(i, boneMatrix(pos, q, _v2, _v3, 0.05, 0.05, sc));
   edge.setMatrixAt(i, boneMatrix(pos, q, _v3, _tip, 0.03, 0.1, sc)); if (whip && we < 32) whipEdge.setMatrixAt(we++, boneMatrix(pos, q, _v3, _tip, 0.09, 0.2, sc));
   return we;
@@ -595,6 +604,7 @@ function handSword(i, hilt, edge, pos, q, sc, gk, up, whip, we) {
 // ticks, and the orientation eased toward the sim's (the AI turns in steps, a body should not)
 export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   const list = world.soldiers, n = list.length, now = performance.now(), slate = world.round; let fi = 0, bi = 0, od = 0, ol = 0, wi = 0, we = 0; ai = 0;
+  bladeLen = swordOf(world); longSword = world.gravity > 0;
   for (const k of ALL) partMeshes[k].count = n;
   partMeshes.edge2.count = partMeshes.hilt2.count = world.twin ? n : 0;
   const spin = now / 700, ease = 1 - Math.exp(-dt * 14);
@@ -661,7 +671,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
         } else if (s.arc && s.blade && !s.zombie && arcDraw(i, s, pos, sc)) { /* swinging: drawn along the rules' own pose */ }
         else if (s.blade && !s.zombie && !s.carry && s.hand === 'blade') {
           if (rig.gk > 0.01) _sh.lerp(GUARD_UP, rig.gk).normalize(); // in guard it stands up across the body
-          _v3.copy(_v2).addScaledVector(_sh, 0.08); _tip.copy(_v3).addScaledVector(_sh, 0.82);
+          _v3.copy(_v2).addScaledVector(_sh, 0.08); _tip.copy(_v3).addScaledVector(_sh, restEdge());
           partMeshes.hilt.setMatrixAt(i, boneMatrix(pos, q, _v2, _v3, 0.05, 0.05, sc));
           partMeshes.edge.setMatrixAt(i, boneMatrix(pos, q, _v3, _tip, 0.03, 0.1, sc)); partMeshes.sheath.setMatrixAt(i, HIDE); if (s.whip && we < 32) whipEdge.setMatrixAt(we++, boneMatrix(pos, q, _v3, _tip, 0.09, 0.2, sc));
         } else if (s.blade && !s.zombie) { // on the back, hilt over the shoulder
@@ -701,15 +711,15 @@ const MAX_BLADES = 64;
 const flyEdge = instanced(edgeMat, MAX_BLADES), flyHilt = instanced(hiltMat, MAX_BLADES);
 const _ax = V3(), _tq = new THREE.Quaternion();
 export function renderBlades(world, dt) {
-  const now = performance.now(); let n = 0;
+  const now = performance.now(), long = world.gravity > 0, el = long ? swordOf(world) - ARC_HAND - 0.06 : 0.85; let n = 0; // a long sword (a room with gravity) flies and sticks at its length
   for (const b of world.blades) {
     if (n >= MAX_BLADES) break;
     _dir.copy(b.state === 'stuck' || b.state === 'in' ? b.dir : b.state === 'loose' || b.state === 'rope' ? _ax.set(0.3, 1, 0.2) : b.vel); // on a rope it hangs, turning a little if (_dir.lengthSq() < 1e-6) _dir.set(0, 0, 1); _dir.normalize();
     _bq.setFromUnitVectors(Y_AXIS, _dir);
     if (b.state !== 'stuck' && b.state !== 'in') { _ax.set(1, 0, 0); _tq.setFromAxisAngle(_ax, (now - (b.seen || (b.seen = now))) / 1000 * (b.state === 'fly' ? 26 : b.state === 'rope' ? 3.5 : 2)); _bq.multiply(_tq); _v.copy(b.pos); }
-    else _v.copy(b.pos).addScaledVector(_dir, b.state === 'in' ? -0.3 : -0.42); // the tip is in the wall, or in the suit
-    _s.set(0.035, 0.85, 0.11); _m4.compose(_v, _bq, _s); flyEdge.setMatrixAt(n, _m4);
-    _v2.set(0, -0.5, 0).applyQuaternion(_bq).add(_v); _s.set(0.06, 0.16, 0.06); _m4.compose(_v2, _bq, _s); flyHilt.setMatrixAt(n, _m4);
+    else _v.copy(b.pos).addScaledVector(_dir, b.state === 'in' ? (long ? 0.12 - el / 2 : -0.3) : long ? -el / 2 : -0.42); // the tip is in the wall, or in the suit
+    _s.set(0.035, el, 0.11); _m4.compose(_v, _bq, _s); flyEdge.setMatrixAt(n, _m4);
+    _v2.set(0, long ? -el / 2 - 0.08 : -0.5, 0).applyQuaternion(_bq).add(_v); _s.set(0.06, 0.16, 0.06); _m4.compose(_v2, _bq, _s); flyHilt.setMatrixAt(n, _m4);
     if (b.state === 'fly' && Math.random() < dt * 40) emit(b.pos, V3(), ICE, 0.18, 0.35, 1, 0.3); // a frost trail
     else if ((b.state === 'stuck' || b.state === 'rope') && Math.random() < dt * 1.5) emit(_v, V3(), ICE, 0.12, 0.8, 1, 0.15);
     n++;
