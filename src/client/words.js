@@ -87,6 +87,8 @@ export const WORDS = {
     // Set down and the roll keys: off unless asked for. The row's name, and the line under it
     rollLabel: 'Roll and Set down keys',
     rollKeys: { key: () => `On: ${key('setdown')} turns you so the enemy gate is under your feet, and ${key('rollL')} and ${key('rollR')} roll the view`, pad: () => `On: ${padName('setdown')} turns you so the enemy gate is under your feet`, touch: () => `On: a ${touchName('setdown')} button turns you so the enemy gate is under your feet` },
+    // a key refused while binding (keys.js BROWSER_KEYS): the browser's own, and the binding goes on listening
+    browserKey: 'Ctrl, Alt and the system key belong to the browser: with a move key they are its shortcuts (Ctrl+W closes the tab). Press another key.',
     hints: { key: 'What you can do right now, in your own keys', pad: 'What you can do right now, in your own keys', touch: 'What you can do right now, by the buttons on screen' },
   },
   pause: {

@@ -144,7 +144,7 @@ async function lineChecks({ browser, url, check, watch }) {
   await ctx.close();
 
   /* ---------- a keymap saved before the line existed ---------- */
-  const oldCtx = await browser.newContext({ viewport: { width: 800, height: 450 } }); await oldCtx.addInitScript(() => { try { localStorage.setItem('battleroom.keys', JSON.stringify({ rollL: 'KeyQ', rollR: 'KeyE', push: 'Space', freeze: 'KeyF' })); } catch { } });
+  const oldCtx = await browser.newContext({ viewport: { width: 800, height: 450 } }); await oldCtx.addInitScript(() => { try { localStorage.setItem('battleroom.keys', JSON.stringify({ rollL: 'KeyQ', rollR: 'KeyE', push: 'Space', freeze: 'KeyF', tuck: 'ControlLeft' })); } catch { } });
   const old = await oldCtx.newPage(); watch(old); await old.goto(url); await ready(old); await wait(300);
   await old.evaluate(() => { const b = __battleroom; b.startBattle('tdm', { side: 0 }); b.skipIntro(); b.setManual(true); }); await old.waitForFunction(() => __battleroom.state.mode === 'play', null, { polling: 50, timeout: 30000 }); await frames(old, 2);
   await old.evaluate(() => { const b = __battleroom, me = b.player; b.world.stars = []; b.world.cover = []; for (const s of b.world.soldiers) if (s !== me) s.dormant = true; me.pos.set(0, 0, -30); me.vel.set(0, 0, 0); me.contact = null; me.grab = false; b.step(1); me.pos.set(0, 0, -30); });
@@ -152,6 +152,10 @@ async function lineChecks({ browser, url, check, watch }) {
   check('keys: an old saved map with the roll on Q and E: E is a rope, and no roll comes with it', oldOn && apart(o0.up, o1.up) < 1e-6, { oldOn, up: o1.up });
   await old.evaluate(() => { const b = __battleroom; b.setManual(false); b.toTitle(); b.openSettings(); }); await frames(old, 2);
   const shown = await old.evaluate(() => [...document.querySelectorAll('#keymap .keybtn')].map(k => k.textContent)); check('keys: and Settings shows no key twice, and neither F (it froze your own legs) nor the roll', shown.length === 20 && new Set(shown).size === shown.length && !shown.includes('F') && !shown.includes('['), shown.join(' '));
+  // Ctrl, Alt and the system key are the browser's (Ctrl+W closes the tab): a saved Tuck on Ctrl loads as C, and Settings refuses Ctrl with a word and goes on listening for a key it can take
+  const tuckBtn = '#settings #keymap .keybtn[data-act="tuck"]', keyState = () => old.evaluate(() => ({ tuck: document.querySelector('#settings #keymap .keybtn[data-act="tuck"]').textContent, note: document.querySelector('#settings #keyNote').hidden ? '' : document.querySelector('#settings #keyNote').textContent }));
+  const kLoaded = await keyState(); await old.evaluate(() => { document.querySelector('#settings details.keys').open = true; }); await old.click(tuckBtn); await old.keyboard.press('ControlLeft'); const noCtrl = await keyState(); await old.keyboard.press('KeyK'); const kTaken = await keyState();
+  check('keys: Tuck saved on Ctrl loads on C, Settings refuses Ctrl with a word and keeps listening, and the next key is taken', kLoaded.tuck === 'C' && noCtrl.tuck === 'Press a key…' && /Ctrl\+W closes the tab/.test(noCtrl.note) && kTaken.tuck === 'K' && !kTaken.note, { kLoaded, noCtrl, kTaken });
   await oldCtx.close();
 
   /* ---------- online: a real room on the real server, and the other browser sees it ---------- */

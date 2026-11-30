@@ -2,7 +2,7 @@
 import { test, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { input, kbd, kbdMove, ACTIONS, KEY, settleKeys, padName, touchName, actionsFor, nextStyle, styleCode } from '../src/client/keys.js';
+import { input, kbd, kbdMove, ACTIONS, KEY, settleKeys, rebind, padName, touchName, actionsFor, nextStyle, styleCode } from '../src/client/keys.js';
 import { STYLE_NAMES } from '../src/sim/index.js';
 import { WORDS, say, tipFor, FIXED, bladeWord, swordsWord } from '../src/client/words.js';
 import { BATTLES, MODES, VERSUS } from '../src/sim/index.js';
@@ -123,6 +123,13 @@ test('a saved keymap leaves no two actions on one key', () => {
 test('a saved keymap with F on freezing your own legs loads clean, and F is free', () => {
   const defaults = Object.fromEntries(ACTIONS.flatMap(([, l]) => l.map(([id, , c]) => [id, c])));
   const a = settleKeys({ ...defaults, freeze: 'KeyF' }); assert.deepEqual(a, defaults); assert.ok(!Object.values(a).includes('KeyF'));
+});
+
+test('Ctrl, Alt and the system key cannot be an action\'s key, bound or saved: with a move key they are the browser\'s shortcuts (Ctrl+W closes the tab)', () => {
+  const was = KEY.tuck;
+  for (const code of ['ControlLeft', 'ControlRight', 'AltLeft', 'MetaLeft']) { assert.equal(rebind('tuck', code), false, code); assert.equal(KEY.tuck, was, code + ' left Tuck where it was'); }
+  assert.equal(settleKeys({ tuck: 'ControlLeft' }).tuck, 'KeyC', 'a saved map with Tuck on Ctrl gets C back');
+  assert.equal(settleKeys({ grab: 'AltLeft', push: 'MetaLeft' }).grab, 'ShiftLeft');
 });
 
 test('Set down and the roll are listed only with their setting on, and no sentence names them with it off', () => {

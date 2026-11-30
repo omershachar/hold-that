@@ -1399,7 +1399,7 @@ $('arenaBack').addEventListener('click', () => { Audio.click(); state.mode = 'ti
 $('arenaLaunch').addEventListener('click', () => { Audio.init(); Audio.click(); startBattle(state.arenaMode, { side: state.side }); lockMouse(); });
 
 let settingsReturn = 'title';
-function openSettings(from) { settingsReturn = from; state.mode = 'settings'; bindingAction = null; disarmReset(); renderKeymap(); syncSettingsUI(); showOnly('settings'); }
+function openSettings(from) { settingsReturn = from; state.mode = 'settings'; bindingAction = null; $('keyNote').hidden = true; disarmReset(); renderKeymap(); syncSettingsUI(); showOnly('settings'); }
 function closeSettings() { disarmReset(); saveSettings(); Audio.applyVolumes(); renderChips(); if (settingsReturn === 'pause') { state.mode = 'pause'; showOnly('pause'); } else { state.mode = 'title'; showOnly('title'); } }
 function syncSettingsUI() {
   document.body.classList.toggle('rollkeys', !!SET.rollKeys); // the title's line for Set down and the roll, and the phone's button
@@ -1495,9 +1495,10 @@ function renderKeymap() {
   renderTitleKeys(); settingWords();
   $('keymap').innerHTML = actionsFor(!!SET.swing || styleMine(), !!SET.rollKeys).map(([group, list]) => `<h3>${group}</h3>${list.map(([id, label]) => `<div class="setting"><label>${label}</label><button class="keybtn${bindingAction === id ? ' listening' : ''}" data-act="${id}">${bindingAction === id ? 'Press a key…' : keyName(KEY[id])}</button></div>`).join('')}`).join('');
 }
-function finishBinding(code) { if (code !== 'Escape') rebind(bindingAction, code); bindingAction = null; renderKeymap(); renderOrderKeys(); }
+// a browser's key (Ctrl, Alt, the system key) is refused with a word, and the button goes on listening for another
+function finishBinding(code) { const ok = code === 'Escape' || rebind(bindingAction, code); $('keyNote').hidden = ok; if (!ok) { $('keyNote').textContent = WORDS.settings.browserKey; return; } bindingAction = null; renderKeymap(); renderOrderKeys(); }
 function renderOrderKeys() { for (const b of $('orders').querySelectorAll('button[data-order]')) b.querySelector('kbd').textContent = input.pad ? padName(b.dataset.order).replace('D-pad ', '') : keyName(KEY[b.dataset.order]); }
-$('keymap').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (!b) return; bindingAction = b.dataset.act; renderKeymap(); Audio.click(); });
+$('keymap').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (!b) return; $('keyNote').hidden = true; bindingAction = b.dataset.act; renderKeymap(); Audio.click(); });
 $('keysReset').addEventListener('click', () => { resetKeys(); renderKeymap(); renderOrderKeys(); Audio.click(); });
 renderOrderKeys();
 

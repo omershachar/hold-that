@@ -24,8 +24,11 @@ const DEFAULTS = Object.fromEntries(ACTIONS.flatMap(([, list]) => list.map(([id,
 // a keymap saved before an action existed. Q and E were the roll's: on such a map they go to the ropes and the roll goes to its new keys. Anything else a person chose stays, and a new action it is in the way of takes a free key.
 // An action that is gone (freezing your own legs was on F) is dropped from a saved map, so its key is free again
 const SPARE = ['BracketLeft', 'BracketRight', 'Semicolon', 'Quote', 'Comma', 'Period', 'KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyP', 'KeyJ', 'KeyK', 'KeyN'];
+// Ctrl, Alt and the system key are the browser's: held with a move key they are its shortcuts, which a page cannot stop (Ctrl+W closes the tab,
+// Ctrl+S and Ctrl+D open a dialog that takes the mouse, Alt alone goes to the browser's menu). None of them can be an action's key, and a saved map that has one gets its default back
+export const BROWSER_KEYS = ['ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'OSLeft', 'OSRight'];
 export function settleKeys(saved) {
-  const kept = { ...saved }; for (const id in kept) if (!(id in DEFAULTS)) delete kept[id];
+  const kept = { ...saved }; for (const id in kept) if (!(id in DEFAULTS) || BROWSER_KEYS.includes(kept[id])) delete kept[id];
   if (!('lineL' in kept) && !('lineR' in kept)) for (const id of ['rollL', 'rollR']) if (kept[id] === 'KeyQ' || kept[id] === 'KeyE') delete kept[id];
   const out = { ...kept }, used = new Set(Object.values(kept));
   for (const id in DEFAULTS) if (!(id in kept)) { const code = !used.has(DEFAULTS[id]) ? DEFAULTS[id] : SPARE.find(c => !used.has(c)); out[id] = code; used.add(code); }
@@ -35,8 +38,8 @@ export const KEY = settleKeys(store.get('keys', {}));
 const save = () => store.set('keys', KEY);
 
 export const actionOf = code => { for (const id in KEY) if (KEY[id] === code) return id; return code === 'ShiftRight' && KEY.grab === 'ShiftLeft' ? 'grab' : null; };
-// bind a key. A key already in use swaps with the action it came from, so nothing is ever left with no key
-export function rebind(id, code) { const other = actionOf(code); if (other && other !== id) KEY[other] = KEY[id]; KEY[id] = code; save(); }
+// bind a key. A key already in use swaps with the action it came from, so nothing is ever left with no key. False: a browser's key (BROWSER_KEYS), refused
+export function rebind(id, code) { if (BROWSER_KEYS.includes(code)) return false; const other = actionOf(code); if (other && other !== id) KEY[other] = KEY[id]; KEY[id] = code; save(); return true; }
 export function resetKeys() { Object.assign(KEY, DEFAULTS); save(); }
 export const held = (keys, id) => keys.has(KEY[id]) || (id === 'grab' && KEY.grab === 'ShiftLeft' && keys.has('ShiftRight'));
 
