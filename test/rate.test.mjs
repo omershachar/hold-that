@@ -73,7 +73,7 @@ test('a fire press after a paused stretch counts as a new press', () => {
 });
 
 test('every other edge action still goes at once', () => {
-  for (const edge of [{ push: { dir: [0, 0, 1], power: 1 } }, { order: { which: 0, kind: 'hold', star: -1 } }, { takeover: true }, { freezeLegs: true }, { slash: true }, { throw: true }, { swap: true }]) {
+  for (const edge of [{ push: { dir: [0, 0, 1], power: 1 } }, { order: { which: 0, kind: 'hold', star: -1 } }, { takeover: true }, { slash: true }, { throw: true }, { swap: true }]) {
     const at = new Set(), make = i => cmd(i === 3 ? edge : {});
     make.onFrame = (i, went) => { if (went) at.add(i); };
     run(240, 0.1, make);

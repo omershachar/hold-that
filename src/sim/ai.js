@@ -21,7 +21,7 @@ const roomK = () => H / 60;
 /* ---- what a brain writes: one command per soldier, reused, so a tick allocates nothing for it ---- */
 // (s.q is the command's q times a half turn about Y: this is that half turn, the other way)
 const FLIP_BACK = new THREE.Quaternion(0, -1, 0, 0), _cq = new THREE.Quaternion();
-export const botCommand = () => ({ q: [0, 1, 0, 0], aim: [0, 0, -1], move: [0, 0], grab: false, fire: false, tuck: false, charge: 0, autoCatch: false, trim: true, push: null, freezeLegs: false, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, line: 0, guard: false });
+export const botCommand = () => ({ q: [0, 1, 0, 0], aim: [0, 0, -1], move: [0, 0], grab: false, fire: false, tuck: false, charge: 0, autoCatch: false, trim: true, push: null, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, line: 0, guard: false });
 const setAim = (c, v) => { c.aim[0] = v.x; c.aim[1] = v.y; c.aim[2] = v.z; };
 const setPose = (c, q) => { _cq.copy(q).multiply(FLIP_BACK); c.q[0] = _cq.x; c.q[1] = _cq.y; c.q[2] = _cq.z; c.q[3] = _cq.w; };
 const noMove = c => { c.move[0] = c.move[1] = 0; };
@@ -30,7 +30,7 @@ export function holdPose(s) { setPose(s.ai.cmd, s.q); }
 // a player gone: the brain takes the seat as they left it, looking where they looked, with no button down (a line lets go on the next tick, as it would for them)
 export function handBack(s, from) {
   const c = s.ai.cmd; c.q[0] = from.q[0]; c.q[1] = from.q[1]; c.q[2] = from.q[2]; c.q[3] = from.q[3]; c.aim[0] = from.aim[0]; c.aim[1] = from.aim[1]; c.aim[2] = from.aim[2];
-  noMove(c); c.grab = c.fire = c.slash = c.throw = c.swap = c.stow = c.guard = c.freezeLegs = false; c.push = null; c.line = 0; c.charge = 0; s.wasGrab = false; s.ai.coil = null;
+  noMove(c); c.grab = c.fire = c.slash = c.throw = c.swap = c.stow = c.guard = false; c.push = null; c.line = 0; c.charge = 0; s.wasGrab = false; s.ai.coil = null;
 }
 const powerOf = speed => clamp((speed - PUSH_MIN) / (PUSH_MAX - PUSH_MIN), 0, 1);
 function sendPush(s, dir, power, kick = false) { const c = s.ai.cmd; c.push = { dir: [dir.x, dir.y, dir.z], power, kick }; c.grab = false; noMove(c); return true; }

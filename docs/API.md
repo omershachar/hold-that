@@ -30,7 +30,6 @@ The one way anything touches the world, one a tick. A person's keys, an agent's 
 | `trim` | boolean, default true | Let `move` fire the trim jets in the air |
 | `line` | -1, 1, 2 or 0 | The ropes while held: left hand, right hand, both, none |
 | `push` | `{ dir: [x, y, z], power: 0..1, kick? }` or null | **Edge.** Push off, on the tick it is released |
-| `freezeLegs` | boolean | **Edge.** Freeze your own legs |
 | `takeover` | boolean | **Edge.** Jump into a toonmate once your suit is out |
 | `order` | `{ which: 0..4 or 'all', kind, star }` or null | **Edge.** Order a toon. `kind` is one of `follow`, `hold`, `gate`, `spread`, `lock`; `star` is an index or -1 |
 | `slash` | boolean | **Edge.** Cut with the blade where you look |
@@ -183,5 +182,5 @@ A snapshot is `{ tick, time, s, pilots, gates, orders, mop, blades, arena, resul
 | Seeing | `observe`, `tactical_map`, `wait` |
 | Looking | `look`, `look_at`, `set_down` |
 | Moving | `push`, `crawl`, `hold`, `auto_catch`, `tuck`, `line`, `stow` |
-| Fighting | `fire`, `slash`, `guard`, `throw_blade`, `swap_weapon`, `freeze_legs` |
+| Fighting | `fire`, `slash`, `guard`, `throw_blade`, `swap_weapon` |
 | Commanding | `order`, `takeover` |

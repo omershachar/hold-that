@@ -92,6 +92,8 @@ body.padmode .overlay :focus{outline:3px solid var(--freeze);outline-offset:3px}
 body.touch .touch-only{display:grid!important}
 body.touch .desk-only{display:none!important}
 body[data-arms="guns"] .t-blade,body[data-arms="blades"] .t-gun,body:not([data-arms="blades"]) .t-bladesonly{display:none}
+/* Set down and the roll: a setting, off unless asked for */
+body:not(.rollkeys) .roll-only{display:none!important}
 
 /* ==================== 3. PARTS: what more than one screen is built from ==================== */
 /* ---------- overlay, plate, headings ---------- */
@@ -428,7 +430,7 @@ body.dojo #frozenbanner,body.dojo #frozenbanner .take{color:#0b4f6c;text-shadow:
 #fade{position:fixed;inset:0;background:#000;pointer-events:none;z-index:30;opacity:0;transition:opacity .6s}
 #fade.on{opacity:1}
 /* ---------- arena ---------- */
-body.arena #roster,body.arena #orders,body.arena #ritual,body.arena #tOrders,body.arena #tFreeze{display:none}
+body.arena #roster,body.arena #orders,body.arena #ritual,body.arena #tOrders{display:none}
 body:not(.arena) #status div:nth-child(5){display:none}
 /* ---------- watching ---------- */
 /* watching: no suit, no orders, no aim. The clock, the score and the feeds stay */
@@ -469,7 +471,7 @@ body.watching #bottom{margin-bottom:44px}
 #tPush{right:calc(var(--gutter-r) + 100px);bottom:calc(150px + env(safe-area-inset-bottom,0px))}
 #tGrab{right:calc(var(--gutter-r) + 24px);bottom:calc(215px + env(safe-area-inset-bottom,0px))}
 #tTuck{left:calc(var(--gutter-l) + 8px);bottom:calc(140px + env(safe-area-inset-bottom,0px))}
-#tFreeze{left:calc(var(--gutter-l) + 80px);bottom:calc(140px + env(safe-area-inset-bottom,0px))}
+#tThrow{left:calc(var(--gutter-l) + 80px);bottom:calc(140px + env(safe-area-inset-bottom,0px));border-color:var(--ice);color:var(--freeze)}
 #tDown{left:calc(var(--gutter-l) + 8px);bottom:calc(215px + env(safe-area-inset-bottom,0px))}
 #tOrders{left:calc(var(--gutter-l) + 80px);bottom:calc(215px + env(safe-area-inset-bottom,0px))}
 #tBlade{right:calc(var(--gutter-r) + 108px);bottom:calc(230px + env(safe-area-inset-bottom,0px));border-color:var(--ice) !important;color:var(--freeze) !important}
@@ -490,7 +492,8 @@ body.watching #bottom{margin-bottom:44px}
 #stick{left:var(--sl);bottom:var(--sb);width:clamp(96px,28vmin,120px);height:clamp(96px,28vmin,120px)}
 #tTuck{left:calc(var(--sl) + clamp(96px,28vmin,120px) + 10px);bottom:var(--sb)}
 #tDown{left:calc(var(--sl) + clamp(96px,28vmin,120px) + 10px);bottom:calc(var(--sb) + var(--b) + 8px)}
-#tFreeze{left:calc(var(--sl) + clamp(96px,28vmin,120px) + 10px);bottom:calc(var(--sb) + 2 * (var(--b) + 8px))}
+/* the throw: there while the blade is in hand, over Set down's place (which is empty unless that setting is on) */
+#tThrow{left:calc(var(--sl) + clamp(96px,28vmin,120px) + 10px);bottom:calc(var(--sb) + 2 * (var(--b) + 8px))}
 #tOrders{left:var(--sl);bottom:calc(var(--sb) + clamp(96px,28vmin,120px) + 22px)}
 /* the lines: one to each thumb, on the inside of its cluster. They give way to the Orders panel, which is only up for a moment */
 #tLineL{left:calc(var(--sl) + clamp(96px,28vmin,120px) + 10px + var(--b) + 8px);bottom:var(--sb)}

@@ -42,7 +42,7 @@ test('key names come from the live key map: with every key moved, no keyboard se
   let i = 0; for (const id in KEY) KEY[id] = `Moved${i++}`;
   const fixed = new RegExp(`left click|right click|Move the mouse|${Object.values(FIXED).join('|')}`, 'gi'); // the mouse and Esc are on no key map
   for (const [path, e] of entries()) for (const a of STATES) { const out = say(e, a, 'key').replace(fixed, ''); assert.ok(!TYPED.test(out) && !/\bShift\b/.test(out), `${path}: ${out}`); }
-  assert.ok(say(WORDS.hints.charge, A).includes('<kbd>Moved'), 'and the new one is there'); assert.ok(tip(0).includes('Press Moved'), tip(0));
+  assert.ok(say(WORDS.hints.charge, A).includes('<kbd>Moved'), 'and the new one is there'); assert.ok(tip(0).includes('Tuck with Moved'), tip(0));
 });
 
 test('a tip that names a key reads on a keyboard exactly as the sim wrote it, and every other tip is the sim\'s own', () => {
@@ -52,7 +52,7 @@ test('a tip that names a key reads on a keyboard exactly as the sim wrote it, an
 });
 
 test('a desktop keeps its keys', () => {
-  assert.equal(kbd('push'), '<kbd>Space</kbd>'); assert.equal(kbd('grab'), '<kbd>Shift</kbd>'); assert.equal(kbd('freeze'), '<kbd>F</kbd>'); assert.equal(kbd('hold'), '<kbd>X</kbd>');
+  assert.equal(kbd('push'), '<kbd>Space</kbd>'); assert.equal(kbd('grab'), '<kbd>Shift</kbd>'); assert.equal(kbd('tuck'), '<kbd>C</kbd>'); assert.equal(kbd('hold'), '<kbd>X</kbd>');
   assert.equal(kbdMove(), '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>');
   assert.equal(say(WORDS.tutorial.practiceStart), 'Shoot the balls, kick off them, hold them. Esc to leave.'); assert.equal(say(WORDS.settings.trim), 'In the air WASD steers a little. Off: a flight is a straight line, by the book');
 });
@@ -68,11 +68,11 @@ test('a hint names what cuts in the state it is shown in', () => {
 
 test('a phone names the buttons on screen', () => {
   input.touch = true; const S = WORDS.tutorial.steps;
-  assert.equal(kbd('push'), '<kbd>Push</kbd>'); assert.equal(kbd('setdown'), '<kbd>Set down</kbd>'); assert.equal(kbd('freeze'), '<kbd>Frz legs</kbd>'); assert.equal(kbd('swap'), '<kbd>Gun</kbd>'); assert.equal(kbdMove(), '<kbd>Move stick</kbd>');
+  assert.equal(kbd('push'), '<kbd>Push</kbd>'); assert.equal(kbd('setdown'), '<kbd>Set down</kbd>'); assert.equal(kbd('swap'), '<kbd>Gun</kbd>'); assert.equal(kbdMove(), '<kbd>Move stick</kbd>');
   assert.equal(say(S.look.s), 'Drag anywhere. Your head turns and your body follows.');
   assert.ok(say(S.balls.s).includes('Tap <kbd>Fire</kbd>: a hit'));
-  assert.ok(say(S.blade.s).includes('<kbd>Blade</kbd> draws it and cuts; while it is out <kbd>Fire</kbd> reads <kbd>Cut</kbd> and the gun is away. <kbd>Gun</kbd> swaps back. <kbd>Blade + Set down</kbd> throws it'));
-  assert.equal(kbd('throw'), '<kbd>Blade + Set down</kbd>'); assert.ok(say(S.guard.s).includes('hold <kbd>Blade</kbd>: the blade is up'));
+  assert.ok(say(S.blade.s).includes('<kbd>Blade</kbd> draws it and cuts; while it is out <kbd>Fire</kbd> reads <kbd>Cut</kbd> and the gun is away. <kbd>Gun</kbd> swaps back. <kbd>Throw</kbd> throws it'));
+  assert.equal(kbd('throw'), '<kbd>Throw</kbd>', 'a button of its own: no hidden one is needed'); assert.ok(say(S.guard.s).includes('hold <kbd>Blade</kbd>: the blade is up'));
   assert.equal(say(WORDS.hud.flagTaken), 'You have their flag. Bring it to yours. Hold the Flag button to throw it.');
   assert.ok(tip('ctf').includes('(hold the Flag button while carrying)'));
   assert.equal(say(WORDS.tutorial.practiceStart), 'Shoot the balls, kick off them, hold them. II to leave.');
@@ -106,7 +106,7 @@ test('the ropes have their names, and the roll has none on a pad or a phone', ()
 });
 
 test('Hands has its names everywhere, on a key nothing else had', () => {
-  assert.equal(kbd('stow'), '<kbd>Y</kbd>'); input.touch = true; assert.equal(kbd('stow'), '<kbd>Hands</kbd>'); input.pad = true; assert.equal(kbd('stow'), '<kbd>hold L3</kbd>'); assert.equal(kbd('swap'), '<kbd>L3</kbd>'); assert.equal(kbd('freeze'), '<kbd>B</kbd>');
+  assert.equal(kbd('stow'), '<kbd>Y</kbd>'); input.touch = true; assert.equal(kbd('stow'), '<kbd>Hands</kbd>'); input.pad = true; assert.equal(kbd('stow'), '<kbd>hold L3</kbd>'); assert.equal(kbd('swap'), '<kbd>L3</kbd>');
   const taken = settleKeys({ follow: 'KeyY' }); assert.equal(taken.follow, 'KeyY'); assert.notEqual(taken.stow, 'KeyY', 'a saved map with Y in use gives Hands a free key');
 });
 
@@ -118,6 +118,19 @@ test('a saved keymap leaves no two actions on one key', () => {
   const taken = settleKeys({ ...old, follow: 'KeyQ', rollL: 'KeyP', rollR: 'BracketLeft' }); assert.deepEqual(dupes(taken), []); assert.equal(taken.follow, 'KeyQ', 'a key somebody chose stays theirs'); assert.ok(taken.lineL && taken.lineL !== 'KeyQ');
   const newer = settleKeys({ ...defaults, lineL: 'KeyP', rollL: 'KeyQ' }); assert.deepEqual(dupes(newer), []); assert.equal(newer.rollL, 'KeyQ', 'chosen after the line existed, it stands');
   assert.deepEqual(settleKeys({}), defaults);
+});
+
+test('a saved keymap with F on freezing your own legs loads clean, and F is free', () => {
+  const defaults = Object.fromEntries(ACTIONS.flatMap(([, l]) => l.map(([id, , c]) => [id, c])));
+  const a = settleKeys({ ...defaults, freeze: 'KeyF' }); assert.deepEqual(a, defaults); assert.ok(!Object.values(a).includes('KeyF'));
+});
+
+test('Set down and the roll are listed only with their setting on, and no sentence names them with it off', () => {
+  const ids = l => l.flatMap(([, x]) => x.map(([id]) => id)), roll = ['setdown', 'rollL', 'rollR'];
+  for (const id of roll) { assert.ok(!ids(actionsFor(false, false)).includes(id), id); assert.ok(!ids(actionsFor(true, false)).includes(id), id); assert.ok(ids(actionsFor(false, true)).includes(id), id); }
+  assert.ok(!ids(ACTIONS).includes('freeze'));
+  const S = WORDS.tutorial.steps; assert.ok(!/roll/i.test(say(S.crawl.s, { roll: false }, 'key'))); assert.ok(say(S.crawl.s, { roll: true }, 'key').includes('<kbd>[</kbd> <kbd>]</kbd> roll the view'));
+  for (const f of FORMS) for (const id in WORDS.brief.tips) assert.ok(!/set down|gate is down|own legs/i.test(say(WORDS.brief.tips[id], {}, f)), `${id} ${f}`);
 });
 
 test('the blade line names your style with the real swing on, and nothing with it off', () => {
@@ -132,7 +145,7 @@ test('the blade style goes fast, medium, strong and round again, and the command
 
 test('the blade style is an action with a key, a pad button and a touch button, listed only with the real swing on', () => {
   const ids = list => list.flatMap(([, l]) => l.map(([id]) => id));
-  assert.ok(ids(actionsFor(true)).includes('style')); assert.ok(!ids(actionsFor(false)).includes('style')); assert.equal(ids(actionsFor(false)).length, ids(ACTIONS).length - 1);
+  assert.ok(ids(actionsFor(true)).includes('style')); assert.ok(!ids(actionsFor(false)).includes('style')); assert.equal(ids(actionsFor(false, true)).length, ids(ACTIONS).length - 1);
   assert.equal(DEFAULTS.style, 'KeyN'); assert.equal(Object.values(DEFAULTS).filter(c => c === 'KeyN').length, 1, 'no other action has its key');
   assert.equal(padName('style'), 'LT + B'); assert.equal(touchName('style'), 'Style');
   assert.equal(settleKeys({ push: 'KeyN' }).style !== 'KeyN' && !!settleKeys({ push: 'KeyN' }).style, true, 'a saved map with N taken gives it a free key');

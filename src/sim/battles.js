@@ -17,7 +17,7 @@ export const BATTLES = [
     enemies: [{ name: 'Condor Army', color: 0xc8431f, accuracy: 0.6, reaction: 0.8, preset: 'gate', doctrine: 'line' }],
     stars: 'balanced', seed: 11,
     text: 'Condor Army comes through its gate the moment you come through yours. They fight the way the manual says: in a line, upright, with the far wall as their floor. Their torsos are wide open.',
-    tip: 'Press R so the enemy gate is down, tuck with C and come at them feet first. Order a toon to hold a star (X) and they will shoot from cover.',
+    tip: 'Tuck with C and come at them feet first: your legs take the hits. Order a toon to hold a star (X) and they will shoot from cover.',
   },
   {
     name: 'They Were Here First', eyebrow: 'Drill 2 of 3 · the enemy was let in early', intro: 'Hornet Army owns the stars',
@@ -31,7 +31,7 @@ export const BATTLES = [
     enemies: [{ name: 'Lynx Army', color: 0x8c66d6, accuracy: 0.38, reaction: 1.0, preset: 'setup', doctrine: 'cover' }, { name: 'Raptor Army', color: 0xd13a6c, accuracy: 0.36, reaction: 1.1, preset: 'gate', doctrine: 'line' }],
     stars: 'wall', seed: 37,
     text: 'Two armies at once, which the rules never forbade. Lynx holds the star wall in the centre; Raptor pours in behind them. You cannot freeze eighty soldiers. You do not have to. The battle is over when five of yours are at their gate.',
-    tip: 'Freeze your own legs (F) to become a drifting shield and gun platform. Spend a toon as a screen, send the rest straight to the gate and ignore everything else.',
+    tip: 'Spend a toon as a screen, send the rest straight to the gate and ignore everything else.',
   },
 ];
 

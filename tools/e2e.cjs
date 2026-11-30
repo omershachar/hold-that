@@ -175,16 +175,18 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   const crawl = await (async () => { const p0 = await B(page, () => __battleroom.player.pos.toArray()); await page.keyboard.down('KeyD'); await B(page, () => __battleroom.step(40)); await page.keyboard.up('KeyD'); await B(page, () => __battleroom.step(2));
     return B(page, p0 => { const s = __battleroom.player; return { moved: +Math.hypot(s.pos.x - p0[0], s.pos.y - p0[1], s.pos.z - p0[2]).toFixed(2), contact: !!s.contact }; }, p0); })();
   check('WASD crawls along the surface and stays on it', crawl.moved > 1 && crawl.contact, crawl);
-  // tuck, set down, toon select, orders via keys
+  // tuck, set down (a setting: off as it comes, where R does nothing), toon select, orders via keys
+  await page.keyboard.press('KeyR'); const rOff = await B(page, () => __battleroom.P.setDowns); await B(page, () => { __battleroom.SET.rollKeys = 1; });
   await page.keyboard.press('KeyC'); await page.keyboard.press('KeyR'); await page.keyboard.press('Digit3'); await page.keyboard.press('KeyG'); await B(page, () => __battleroom.step(50));
   const keysR = await B(page, () => { const b = __battleroom; return { tucked: b.player.tucked, setDowns: b.P.setDowns, selected: b.P.selected, order3: b.world.armies[0].orders[2].kind, orders: b.pilot.stats.orders }; });
-  check('C tucks, R sets down, 3 selects toon 3, G orders it to the gate', keysR.tucked && keysR.setDowns === 1 && keysR.selected === 2 && keysR.order3 === 'gate' && keysR.orders === 1, keysR);
+  await B(page, () => { __battleroom.SET.rollKeys = 0; });
+  check('C tucks, R sets down only with its setting on, 3 selects toon 3, G orders it to the gate', rOff === 0 && keysR.tucked && keysR.setDowns === 1 && keysR.selected === 2 && keysR.order3 === 'gate' && keysR.orders === 1, keysR);
   await page.keyboard.press('Digit6');
-  // F freezes own legs; on a star Space then only lets go, a slow drift off it
-  await page.keyboard.press('KeyF'); await B(page, () => __battleroom.step(2));
+  // F freezes nothing any more; with legs frozen by a hit, Space on a star only lets go, a slow drift off it
+  await page.keyboard.press('KeyF'); await B(page, () => __battleroom.step(2)); const ownF = await B(page, () => __battleroom.player.fr.legs); await B(page, () => { __battleroom.freezeLegs(); __battleroom.step(2); });
   await page.keyboard.down('Space'); await page.keyboard.up('Space'); await B(page, () => __battleroom.step(2)); await frames(page);
-  const legs = await B(page, () => ({ legs: __battleroom.player.fr.legs, self: __battleroom.pilot.stats.selfFreeze, v: +__battleroom.player.vel.length().toFixed(2) }));
-  check('F freezes your own legs, and Space on a star only drifts you off it', legs.legs && legs.self && legs.v > 1 && legs.v < 3, legs);
+  const legs = await B(page, () => ({ legs: __battleroom.player.fr.legs, v: +__battleroom.player.vel.length().toFixed(2) }));
+  check('F does not freeze your own legs; with legs frozen, Space on a star only drifts you off it', !ownF && legs.legs && legs.v > 1 && legs.v < 3, legs);
   // fire: aim at the nearest visible enemy and click
   const fire = await B(page, () => { const b = __battleroom, w = b.world, s = b.player, T = b.THREE;
     const e = w.armies[1].soldiers.filter(x => !x.full)[0]; s.pos.copy(e.pos).add(new T.Vector3(0, 0, 3)); s.vel.set(0, 0, 0); // close enough that nobody drifts between
@@ -318,12 +320,10 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
         case 'The flying balls': b.pilot.stats.kills = 5; break;
         case 'Kick off a ball': { air(); const o = w().armies[1].soldiers[0]; s().pos.copy(o.pos); s().pos.z += 2; s().vel.set(0, 0, 0); b.step(1); s().pos.copy(o.pos); s().pos.z += 2; b.pushDown(); b.step(2); break; }
         case 'Hold a body as a shield': { air(); const o = w().armies[1].soldiers[1]; s().vel.set(0, 0, 0); s().pos.copy(o.pos); s().pos.z += 2; s().vel.copy(o.vel); b.keys.add('ShiftLeft'); b.step(3); b.keys.delete('ShiftLeft'); break; }
-        case "The enemy's gate is down": b.setDown(); break;
         case 'Knees up': b.toggleTuck(true); break;
         case 'Draw your blade': b.bladeSlash(); b.step(2); break;
         case 'Guard': if (s().hand !== 'blade') { b.swapWeapon(); b.step(2); } b.P.bladeHold = 1; b.step(3); b.P.bladeHold = null; break;
         case 'Both hands free': window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyY' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyY' })); break;
-        case 'Freeze your own legs': b.selfFreezeLegs(); break;
         case 'Give an order': b.orderFromPlayer('hold'); break;
         case 'Through the far gate': air(); s().pos.set(0, 0, -62); s().vel.set(0, 0, -1); break;
       }
@@ -434,11 +434,11 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   await touch('touchStart', bx, by, t0); await touch('touchEnd', 0, 0, t0 + 0.06); await B(phone, () => __battleroom.step(2));
   const tc = await B(phone, () => ({ cuts: __battleroom.pilot.stats.cuts, blade: __battleroom.player.blade }));
   check('phone: a tap on Blade cuts', tc.cuts === 1 && tc.blade, tc);
-  // the blade is out now: holding the button is the guard, and Set down with it held is the throw
+  // the blade is out now: holding the button is the guard, and Throw is the throw
   await touch('touchStart', bx, by); const held = await B(phone, () => { __battleroom.step(2); return __battleroom.player.guard; });
-  const db = await phone.locator('#tDown').boundingBox(); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: bx, y: by, id: 1 }, { x: db.x + db.width / 2, y: db.y + db.height / 2, id: 2 }] }); await touch('touchEnd', 0, 0); await B(phone, () => __battleroom.step(2));
+  await frames(phone, 2); const db = await phone.locator('#tThrow').boundingBox(); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: bx, y: by, id: 1 }, { x: db.x + db.width / 2, y: db.y + db.height / 2, id: 2 }] }); await touch('touchEnd', 0, 0); await B(phone, () => __battleroom.step(2));
   const th = await B(phone, () => ({ blade: __battleroom.player.blade, flying: __battleroom.world.blades.filter(b => b.owner === __battleroom.player.id).length, label: document.getElementById('tBlade').firstChild.textContent }));
-  check('phone: holding Blade guards, Set down with it held throws, and the button says it is gone', held && !th.blade && th.flying === 1, { held, ...th });
+  check('phone: holding Blade guards, Throw throws, and the button says it is gone', held && !th.blade && th.flying === 1, { held, ...th });
   const fb = await phone.locator('#tFire').boundingBox(), fx = fb.x + fb.width / 2, fy = fb.y + fb.height / 2;
   const q0 = await B(phone, () => __battleroom.P.bodyQ.toArray());
   await touch('touchStart', fx, fy); for (let k = 1; k <= 6; k++) await touch('touchMove', fx - k * 12, fy); await touch('touchEnd');
@@ -453,12 +453,12 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   await phone.setViewportSize({ width: 390, height: 844 }); await B(phone, () => { const b = __battleroom; b.setManual(false); b.toTitle(); }); await wait(300);
   await words('the title screen', [await B(phone, () => document.getElementById('title').innerText)]);
   const briefs = []; for (let i = 0, n = await B(phone, () => __battleroom.BATTLES.length); i < n; i++) { await phone.tap(`#battleChips .chip[data-i="${i}"]`); await phone.tap('#startBtn'); briefs.push(await said('briefText'), await said('briefTip')); await phone.tap('#briefBack'); }
-  await words('every drill briefing and tip', briefs); check('phone words: a drill tip names its button', /Set down/.test(briefs[1]) && /\(Orders\)/.test(briefs[1]), briefs[1]);
+  await words('every drill briefing and tip', briefs); check('phone words: a drill tip names its button, and none of them Set down', /Tap Tuck/.test(briefs[1]) && /\(Orders\)/.test(briefs[1]) && !briefs.some(t => /Set down|own legs/i.test(t)), briefs[1]);
   await phone.tap('#arenaBtn'); const arenas = []; for (const m of await B(phone, () => Object.keys(__battleroom.MODES))) { await phone.tap(`#modeCards [data-m="${m}"]`); arenas.push(await said('arenaText'), await said('arenaTip')); }
   await words('every arena text and tip', arenas); check('phone words: the survival tip says Grab, in its own sentence', arenas.some(t => /Hold Grab next to/.test(t)), arenas[7]); await phone.tap('#arenaBack');
   await phone.tap('#trainBtn'); await wait(300); await B(phone, () => { const b = __battleroom; b.skipIntro(); b.setManual(true); });
   const steps = await B(phone, () => { const b = __battleroom, out = []; for (let i = 0; i < b.tutorial.steps.length; i++) { out.push(document.getElementById('promptS').innerHTML); if (i < b.tutorial.steps.length - 1) b.tutorialNext(); } return out; });
-  await words('every tutorial step', steps); check('phone words: tutorial steps name the buttons, and no roll', steps.length === 23 && /<kbd>Rope L<\/kbd>/.test(steps[8]) && /<kbd>Move stick<\/kbd>/.test(steps[3]) && !/roll\./.test(steps[3]) && /<kbd>Push<\/kbd>/.test(steps[1]) && /Tap <kbd>Fire<\/kbd>/.test(steps[11]) && /Press <kbd>Frz legs<\/kbd>\. Until they thaw you give up/.test(steps[20]) && /Fire<\/kbd> jumps you/.test(steps[22]), steps[3]);
+  await words('every tutorial step', steps); check('phone words: tutorial steps name the buttons, and no roll', steps.length === 21 && /<kbd>Rope L<\/kbd>/.test(steps[8]) && /<kbd>Move stick<\/kbd>/.test(steps[3]) && !/roll\./.test(steps[3]) && /<kbd>Push<\/kbd>/.test(steps[1]) && /Tap <kbd>Fire<\/kbd>/.test(steps[11]) && !steps.some(t => /Frz legs|Set down|own legs/i.test(t)) && /Fire<\/kbd> jumps you/.test(steps[20]), steps[3]);
   await B(phone, () => __battleroom.setManual(false));
   await phone.tap('#tPause'); await wait(200); await phone.tap('#pauseHelp'); await wait(200); await words('the help screen', [await B(phone, () => document.getElementById('help').innerText), await said('helpKeys'), await said('helpFlow')]); await phone.tap('#helpClose'); await wait(100);
   await phone.tap('#pauseSettings'); await wait(200); await words('Settings', [await B(phone, () => document.getElementById('settings').innerText)]); check('phone: no key bindings in Settings', await B(phone, () => getComputedStyle(document.querySelector('details.keys')).display === 'none')); await phone.tap('#settingsClose'); await wait(100); await phone.tap('#resumeBtn'); await wait(300);
@@ -482,7 +482,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
     await phone.tap('#tPush'); await B(phone, `(${clearRoom})(__battleroom)`); await B(phone, () => __battleroom.step(4)); await frames(phone, 2);
     const hint = await B(phone, () => { const h = document.getElementById('hint'), r = h.getBoundingClientRect(), hit = (e, x = r) => { const q = e.getBoundingClientRect(); return getComputedStyle(e).display !== 'none' && q.width && q.left < x.right && q.right > x.left && q.top < x.bottom && q.bottom > x.top; }, cross = document.getElementById('cross'), feed = document.getElementById('feed'); return { shown: !h.hidden, text: h.innerHTML, top: Math.round(r.top), bottom: Math.round(r.bottom), on: [...document.querySelectorAll('#touch button, #stick, #cross, #charge')].filter(e => hit(e)).map(e => e.id), feedOnCross: hit(feed, cross.getBoundingClientRect()) }; });
     check(`phone ${tag}: the long flight hint names the buttons, clear of the crosshair and every control`, hint.shown && /<kbd>Move stick<\/kbd> trim/.test(hint.text) && /<kbd>Push<\/kbd>/.test(hint.text) && !keyWord(hint.text) && !hint.on.length && !hint.feedOnCross, hint);
-    await phone.tap('#tFreeze'); await B(phone, () => __battleroom.step(2)); await frames(phone, 2);
+    await B(phone, () => { __battleroom.freezeLegs(); __battleroom.step(2); }); await frames(phone, 2);
     const legs = await B(phone, () => ({ legs: __battleroom.player.fr.legs, off: document.getElementById('tPush').classList.contains('off'), text: document.getElementById('hint').innerHTML })); check(`phone ${tag}: legs frozen, the hint stops offering Push`, legs.legs && legs.off && !/Push/.test(legs.text) && /<kbd>Grab<\/kbd>/.test(legs.text), legs);
   }
   // in a clinch with the blade in hand, the hint's button is the one that cuts: two real thumbs, Grab held and the button that reads Cut tapped

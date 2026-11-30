@@ -63,13 +63,13 @@ Every key can be rebound in Settings, and the help screen (H) always shows the c
 | Push off where you look (hold to charge); in the air, kick | Space |
 | Crawl along a surface; trim in the air | W A S D |
 | Grab: hold on, catch, swing, grip a body | Shift |
-| Tuck your knees · freeze your own legs | C · F |
+| Tuck your knees | C |
 | Rope, left hand · right hand (hold) | Q · E |
 | Blade: draw it and cut; with the blade out, hold to guard | Right click |
 | Swap gun and blade · throw the blade | V · T |
 | Blade style: fast, medium, strong (only with the real swing on) | N |
 | Hands: weapon on its clip, both hands free | Y |
-| Set down: the enemy gate is under your feet · roll the view | R · [ ] |
+| Set down: the enemy gate is under your feet · roll the view (only with "Roll and Set down keys" on in Settings) | R · [ ] |
 | Pick a toon · order it: follow, hold, gate, spread, lock | 1 to 6 · Z X G B L |
 | Frozen: jump into a toonmate | Space |
 | Help · pause · sound · tactical map | H · Esc · M · Tab |
