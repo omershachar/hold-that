@@ -309,7 +309,7 @@ function tutorialSteps() {
     step('balls', () => st().kills >= 5),
     step('kickBall', () => st().kicks > P.tutKicks, () => { P.tutKicks = st().kicks; }),
     step('shield', () => st().carried >= 1),
-    ...(tutorial.roll ? [step('setdown', () => P.setDowns >= 1)] : []),
+    ...(tutorial.roll ? [step('setdown', () => P.setDowns >= 1 || !SET.rollKeys)] : []),
     step('tuck', () => P.tucked),
     step('blade', () => st().draws >= 1),
     step('guard', () => s().guard),
