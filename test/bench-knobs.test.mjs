@@ -7,6 +7,7 @@ import { makeRecorder } from '../src/sandbox/record.js';
 import { KNOBS, GROUPS, readKnobs, knobValue, knobDefaults, setTable, knobText, knobLine } from '../src/sandbox/knobs.js';
 import { checkCommand } from '../tools/bench-relay.mjs';
 import { replay, report } from '../tools/bench-replay.mjs';
+import { stillBots } from './helpers.mjs';
 
 test('a link sets only the knobs it names, each kept inside its range; anything that is not a number is left out', () => {
   const q = new URLSearchParams('g=14&pull=900&walk=fast&rope=&other=3&reel=20');
@@ -43,6 +44,7 @@ test('a forest recording with gravity, the walk, and three of the new numbers (p
   const was = { ...GRAV };
   const w = createWorld({ battle: 'duel', map: 'forest', seats: [0] }), rec = makeRecorder(w, { hash: stateHash, meta: { situation: 'forest' } }), me = w.pilots[0].soldier;
   const tick = cmd => { setCommand(w, 0, cmd); rec.before(w); step(w); rec.after(w); };
+  rec.outside(() => stillBots(w)); // the bot stands still: this is the pilot's flight
   // as the page does it: gravity is the world's own number, the others are the rules' tables
   w.gravity = 14; rec.edit([['gravity', 14]]); GRAV.walk = 9; rec.table('GRAV.walk', 9);
   try {

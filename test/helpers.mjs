@@ -4,6 +4,8 @@ import { step, STEP } from '../src/sim/index.js';
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // step a world through that many seconds of battle; each(w, i) runs before every step
+// a world whose bots stand still: a rule's test that needs no opponent keeps the forest's bot from flying at the pilot (soldierThink skips an inert army)
+export const stillBots = w => { for (const a of w.armies) a.inert = true; return w; };
 export const run = (w, seconds, each) => { const n = Math.round(seconds / STEP); for (let i = 0; i < n; i++) { if (each) each(w, i); step(w); } return w; };
 
 // A player's socket to a room server on this machine. next(pred) is the next message that matches, whether it

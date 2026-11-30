@@ -2,8 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, setCommand, emptyCommand, stateHash, drainEvents, covers, bind, GRAV, GIANT, FOREST, GROUND_START, BLADE, ARC, STYLES, EYE, STEP, R, V3 } from '../src/sim/index.js';
+import { stillBots } from './helpers.mjs';
 
-const forest = (o = {}) => createWorld({ map: 'forest', battle: 'duel', seats: [0], seed: 7, ...o });
+const forest = (o = {}) => stillBots(createWorld({ map: 'forest', battle: 'duel', seats: [0], seed: 7, ...o }));
 const FLOOR = FOREST.floor + R, G = GRAV.g;
 const pilotAt = (x, y, z, o) => { const w = forest(o), s = w.pilots[0].soldier; s.pos.set(x, y, z); s.vel.set(0, 0, 0); s.grab = false; s.contact = null; return { w, s }; };
 const ticks = (w, n, cmd, each) => { const ev = []; for (let i = 0; i < n; i++) { const c = emptyCommand(); if (cmd) cmd(c, i); setCommand(w, 0, c); step(w); ev.push(...drainEvents(w)); if (each && each(i, ev)) break; } return ev; };

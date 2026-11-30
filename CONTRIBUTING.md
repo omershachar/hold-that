@@ -29,6 +29,7 @@
 | `blade.js` | Cuts, throws, thrown blades, a blade in a suit, a catch, blade on blade |
 | `modes.js` | Arena rules: respawns, flags, waves |
 | `ai.js` | A bot's brain: it fills in the same command a pilot sends |
+| `forestbot.js` | A bot's brain in a room with gravity: it flies on the two ropes, brakes and rolls, and fights a pass with two swords (`BOT_FOREST`) |
 | `battles.js` | The battles, `MODES` and the star layouts |
 
 | File in `tools/` | What it is |

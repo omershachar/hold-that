@@ -96,7 +96,7 @@ export const SITUATIONS = [
     watch: 'You play this one, alone: click the room and fly. The room is the forest: 160 m by 160 m and 90 m high, thirty-six trunks 50 to 80 m tall, a few boughs, a ground and an open sky. You start on the ground in the middle with a blade and both ropes; nobody else is here. ' + FOREST_HOW,
     mode: 'duel', tick: 60, seconds: 3, init: forestInit(true), tell: forestTell },
   { id: 'forest-duel', play: true, fp: true, map: 'forest', fly: true, knobs: true, title: 'The forest: you against one bot',
-    watch: 'The same room with one bot in it, on the ground 20 m in front of you. Bots do not know this room yet: under gravity it stands where it is put and does nothing, so today it is a target to swing at and cut, not a fight. A suit that is down gets back up on the ground at its own end. ' + FOREST_HOW,
+    watch: 'The same room with one bot in it, on the ground 20 m in front of you. The bot flies and fights: it swings on its ropes, comes at you, cuts as it passes and comes round again. A suit that is down gets back up on the ground at its own end. ' + FOREST_HOW,
     mode: 'duel', tick: 60, seconds: 3, init: forestInit(false), tell: forestTell },
   // --- staged between two bots: A (6, the other army) and B (1) ---
   { id: 'guard-shot', advert: 'ret', title: 'A guard against a shot', watch: 'The left suit raises its blade just as the shot arrives, and the shot goes back and freezes the shooter. The second time the guard goes up early, so it only blocks.',

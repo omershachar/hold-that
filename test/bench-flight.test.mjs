@@ -5,6 +5,7 @@ import { createWorld, step, setCommand, stateHash, emptyCommand, GRAV } from '..
 import { makeRecorder } from '../src/sandbox/record.js';
 import { makeFlight, flightNow, tierAt, TIER_WORD } from '../src/sandbox/flight.js';
 import { replay } from '../tools/bench-replay.mjs';
+import { stillBots } from './helpers.mjs';
 
 const UP = { aim: [0, 1, 0], q: [Math.SQRT1_2, 0, 0, Math.SQRT1_2] };
 
@@ -16,7 +17,7 @@ test('a speed is coloured by the tier it would be into a surface, and the steps 
 test('a flight on a rope, a fall and a landing: the readout shows the hand out then cooling, the tank burning, and the landing as the last hit; with pull, gas and hurt changed on the way it replays to the same hashes', () => {
   const was = { ...GRAV }, w = createWorld({ battle: 'duel', map: 'forest', seats: [0], seed: 7 }), rec = makeRecorder(w, { hash: stateHash, meta: { situation: 'forest' } }), me = w.pilots[0].soldier, F = makeFlight();
   const floor = me.pos.y, seen = { out: false, cooling: false, burn: false, top: 0 };
-  rec.outside(() => { me.pos.set(0, floor + 55, 0); me.vel.set(0, 0, 0); me.grab = false; me.contact = null; }); // staged in the air under the roof, as a situation's init stages
+  rec.outside(() => { stillBots(w); me.pos.set(0, floor + 55, 0); me.vel.set(0, 0, 0); me.grab = false; me.contact = null; }); // staged in the air under the roof, as a situation's init stages
   const set = (name, v) => { GRAV[name] = v; rec.table('GRAV.' + name, v); };
   try {
     for (let i = 0; i < 420; i++) {

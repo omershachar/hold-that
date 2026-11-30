@@ -5,9 +5,10 @@ import assert from 'node:assert/strict';
 import { createWorld, step, setCommand, emptyCommand, drainEvents, stateHash, bind, cutTarget, swordOf, whipOf, GRAV, GIANT, FOREST, ARC, EYE, R, V3 } from '../src/sim/index.js';
 import { makeRecorder } from '../src/sandbox/record.js';
 import { replay } from '../tools/bench-replay.mjs';
+import { stillBots } from './helpers.mjs';
 
 const SWORD = 4, BLADE_REACH = 2.5, WHIP_REACH = 4; // the forest's sword, a weightless blade, a weightless whip
-const forest = () => createWorld({ map: 'forest', battle: 'duel', seats: [0], seed: 7 });
+const forest = () => stillBots(createWorld({ map: 'forest', battle: 'duel', seats: [0], seed: 7 }));
 const weightless = () => createWorld({ map: 'dojo', battle: 'duel', seats: [0], seed: 7, swing: true });
 const yawQ = ([x, , z]) => { const y = Math.atan2(-x, -z); return [0, Math.sin(y / 2), 0, Math.cos(y / 2)]; };
 const ticks = (w, n, cmd) => { const ev = []; for (let i = 0; i < n; i++) { const c = emptyCommand(); if (cmd) cmd(c, i); setCommand(w, 0, c); step(w); ev.push(...drainEvents(w)); } return ev; };
@@ -57,9 +58,9 @@ test('the giant’s weak spot can be cut from further off than a weightless blad
 });
 
 test('a sword length set in the middle of a recorded forest fight is replayed on its tick: the swing that reached only with it reaches again, and without it the replay diverges', () => {
-  const w = forest(), rec = makeRecorder(w, { hash: stateHash }), was = GRAV.sword; let e;
+  const w = createWorld({ map: 'forest', battle: 'duel', seats: [0], seed: 7 }), rec = makeRecorder(w, { hash: stateHash }), was = GRAV.sword; let e;
   const tick = c => { setCommand(w, 0, c || emptyCommand()); rec.before(w); step(w); rec.after(w); };
-  rec.outside(() => { ({ e } = apart(w, 6)); }); // 6 m off: out of a 4 m sword's reach, inside a 6 m one's
+  rec.outside(() => { ({ e } = apart(w, 6)); stillBots(w); }); // 6 m off: out of a 4 m sword's reach, inside a 6 m one's
   try {
     for (let i = 0; i < 150; i++) {
       if (i === 30) { GRAV.sword = 6; rec.table('GRAV.sword', 6); } // what "bench set sword=6" does in the page

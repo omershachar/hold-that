@@ -2,8 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, setCommand, emptyCommand, stateHash, drainEvents, bind, cutRopes, BLADE, EYE, GRAV, FOREST, R, V3 } from '../src/sim/index.js';
+import { stillBots } from './helpers.mjs';
 
-const forest = () => createWorld({ map: 'forest', battle: 'duel', seats: [0], seed: 7 });
+const forest = () => stillBots(createWorld({ map: 'forest', battle: 'duel', seats: [0], seed: 7 }));
 const trunkOf = w => w.stars.filter(st => st.part === 'trunk').sort((a, b) => Math.hypot(a.c.x, a.c.z) - Math.hypot(b.c.x, b.c.z))[0];
 // a pilot beside a trunk with a rope on a point beyond it, flying across; the tank is empty unless gas is asked for, so that only the rope's length is at work
 const past = (o = {}) => { const w = forest(), s = w.pilots[0].soldier, t = trunkOf(w), half = FOREST.thick / 2, y = 0;

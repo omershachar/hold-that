@@ -12,6 +12,7 @@ import { armedBody, chainOpen } from './blade.js';
 import { carries } from './weapons.js';
 import { join, blockOf, dissolve } from './formation.js';
 import { REVIVE_REACH } from './modes.js';
+import { forestThink } from './forestbot.js';
 
 const _v = V3(), _v2 = V3(), _wp = V3(), _wd = V3(), _k = V3(), _kd = V3(), _kn = V3();
 const LOOT_SEEK = 14, LOOT_SEEK_DRILL = 5; // how far a bot with no blade will go out of its way for a frozen body's; in a drill it has orders to keep
@@ -195,7 +196,7 @@ function kickBody(s, sp, c) {
 export const BOT_SWING = { lead: 0.5, near: [1.5, 1.5, 0.5], far: [2, 2.3, 2.9], misjudge: [1.4, 0.5, 0.05], crowd: [0.35, 0.35, 0], crowdVar: 0.3, drift: 1, sweeps: 8, open: 4, pad: 0.5, facing: 0.3,
   react: [0.12, 0.05, 0.02], reactVar: [0.16, 0.09, 0.04], guard: [0.3, 0.5, 0.75], answer: [0.1, 0.2, 0.25], chain: [0.15, 0.4, 1], follow: [0.15, 0.4, 1], hold: [0.2, 0.4, 0.6], holdFor: [0.6, 0.6, 0.6], back: 10, approach: 3, slack: 0.5 };
 const _sg = V3(), _sp = V3(), _sd = V3(), _su = V3(), _st = V3(), _sq = new THREE.Quaternion();
-const swingLevel = s => BOT_SWING.react[s.ai.level] != null ? s.ai.level : W.diffIdx; // a bot's own level (ai.level: 0, 1 or 2) when it has one, or the world's difficulty
+export const swingLevel = s => BOT_SWING.react[s.ai.level] != null ? s.ai.level : W.diffIdx; // a bot's own level (ai.level: 0, 1 or 2) when it has one, or the world's difficulty
 const swingTicks = s => (STYLES[s.style] || STYLES.medium).ticks; // how long the swing it would start takes: its own style's
 const swingHand = s => !s.zombie && s.blade && !s.carry && !s.fr.arms; // (on its back or in its hand: a cut or a guard draws it)
 function backIn(s, t) {
@@ -218,7 +219,7 @@ function swingComing(s) {
   _sd.subVectors(s.pos, e.pos); const d = _sd.length(); if (d > R + swordOf(W) + BOT_SWING.pad) return null;
   return _sd.x * a.a[0] + _sd.y * a.a[1] + _sd.z * a.a[2] >= BOT_SWING.facing * d ? e : null;
 }
-function swingFight(s) {
+export function swingFight(s) {
   const c = s.ai.cmd, a = s.ai, k = swingLevel(s), sk = swordOf(W) / BLADE.reach; // sk: a longer sword (a room with gravity) is fought from further off, in proportion; 1 anywhere else
   if (!swingHand(s)) { if (a.guardUp) { a.guardUp = false; c.guard = false; } a.parry = null; a.holding = false; return; }
   _sg.copy(s.pos).addScaledVector(s.up, EYE - ARC.drop); // the hand
@@ -775,6 +776,6 @@ function think(s, dt) {
 export function soldierThink(s, dt) {
   if (s.pilot != null || s.army.inert) return;
   const c = s.ai.cmd;
-  if (s.full || W.gravity) { s.ai.coil = null; c.charge = 0; c.grab = false; c.line = 0; noMove(c); return; } // (no bot has been taught a room with gravity: there it stands where it was put)
-  const dice = W.rng; W.rng = s.ai.rng; think(s, dt); W.rng = dice;
+  if (s.full || (W.gravity && s.dormant)) { s.ai.coil = null; c.charge = 0; c.grab = false; c.line = 0; noMove(c); return; }
+  const dice = W.rng; W.rng = s.ai.rng; if (W.gravity) forestThink(s, dt); else think(s, dt); W.rng = dice; // a room with gravity has a brain of its own: forestbot.js
 }

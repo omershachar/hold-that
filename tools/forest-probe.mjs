@@ -4,7 +4,8 @@
 import { createWorld, step, setCommand, emptyCommand, drainEvents, bind, ropeOn, sweepEnv, GRAV, GIANT, FOREST, LINE, EYE, STEP, H, HX, HY, R, PUSH_MAX, V3 } from '../src/sim/index.js';
 
 const arg = process.argv.indexOf('--seed'), seed = arg > 0 ? Number(process.argv[arg + 1]) : undefined;
-const make = () => { const w = createWorld({ map: 'forest', battle: 'duel', seats: [0], ...(Number.isFinite(seed) ? { seed } : {}) }); return { w, s: w.pilots[0].soldier }; };
+// (the bot stands still: these lines are the pilot's alone; an inert army's brain does nothing)
+const make = () => { const w = createWorld({ map: 'forest', battle: 'duel', seats: [0], ...(Number.isFinite(seed) ? { seed } : {}) }); for (const a of w.armies) a.inert = true; return { w, s: w.pilots[0].soldier }; };
 const put = (s, x, y, z) => { s.pos.set(x, y, z); s.vel.set(0, 0, 0); s.grab = false; s.contact = null; s.crawl = null; s.absorb = null; };
 const floor = () => -HY + R;
 // every tick: the command (made by cmd from the tick's number), a step, and stop when until says so. Returns the seconds it took
@@ -69,6 +70,13 @@ m = make(); play(m.w, 1); bind(m.w);
   m.flight = { at10, path, empty, top, end, hits, gas: s.gas, fired, braked }; }
 const fl = m.flight;
 
+// two level-1 bots in a duel for 60 s (src/sim/forestbot.js): what each one did, a minute of it
+const duel = (() => { const d = createWorld({ map: 'forest', battle: 'duel', pilots: 0, ...(Number.isFinite(seed) ? { seed } : {}) }); d.soldiers.forEach(s => { s.ai.level = 1; });
+  const st = d.soldiers.map(() => ({ ropes: 0, air: 0, top: 0, swings: 0, hits: 0, imp: [] }));
+  for (let i = 0; i < 3600; i++) { step(d); for (const e of drainEvents(d)) { const x = st[e.id]; if (!x) continue; if (e.type === 'line') x.ropes++; if (e.type === 'slash') x.swings++; if (e.type === 'impact') x.imp.push(e.tier); if (e.type === 'freeze' && e.by >= 0 && e.by !== e.id) st[e.by].hits++; }
+    d.soldiers.forEach((s, k) => { if (!s.contact) st[k].air++; st[k].top = Math.max(st[k].top, s.vel.length()); }); }
+  return { st, score: d.score }; })();
+const each = fn => duel.st.map(fn).join('; ');
 const g = w.gravity;
 const rows = [
   ['seed', String(w.seed)],
@@ -91,6 +99,11 @@ const rows = [
   ['giants', `${w.giants.length}, ${GIANT.height} m tall, cut at ${GRAV.giantCut} m/s, back after ${GRAV.giantBack} s`],
   ['two-hand flight, 10 s', fl.at10 ? `${f(fl.at10[0])} m flown (${f(fl.at10[0] / 10)} m/s)` : `over after ${f(fl.end)} s and ${f(fl.path)} m`],
   ['two-hand flight, in all', `${fl.fired} ropes, ${f(fl.braked / 60)} s on the brake, ${fl.end == null ? 'whole after 30 s' : 'over at ' + f(fl.end) + ' s'}, ${f(fl.top)} m/s at most; ${fl.hits.join(', ') || 'no impact'}`],
+  ['bot duel, ropes a minute', each(x => String(x.ropes))],
+  ['bot duel, time airborne', each(x => `${f(x.air / 36, 0)}%`)],
+  ['bot duel, top speed', each(x => `${f(x.top)} m/s`)],
+  ['bot duel, swings and hits', each(x => `${x.swings} swings, ${x.hits} hit`) + `; score ${duel.score.join(':')}`],
+  ['bot duel, self-impacts', each(x => ['stagger', 'legs', 'full'].map(t => `${x.imp.filter(y => y === t).length} ${t}`).join(', '))],
   ['a full tank', `${GRAV.gas} s of one rope's pull; in that flight ${fl.empty == null ? 'never empty (' + f(fl.gas) + ' s left)' : 'empty after ' + f(fl.empty) + ' s'}`],
 ];
 const wide = Math.max(...rows.map(r => r[0].length));

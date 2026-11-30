@@ -2,9 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, setCommand, emptyCommand, stateHash, MAPS, DEV_MAPS, DEFAULT_MAP, GRAV, FOREST, PUSH_MAX, HOLD, STEP, R, H, HX, HY, V3 } from '../src/sim/index.js';
-import { run } from './helpers.mjs';
+import { run, stillBots } from './helpers.mjs';
 
-const forest = (o = {}) => createWorld({ map: 'forest', battle: 'duel', seats: [0], seed: 7, ...o });
+const forest = (o = {}) => stillBots(createWorld({ map: 'forest', battle: 'duel', seats: [0], seed: 7, ...o }));
 const FLOOR = FOREST.floor + R, G = GRAV.g;
 // one pilot, put somewhere at rest with nothing in its hands
 const pilotAt = (x, y, z, o) => { const w = forest(o), s = w.pilots[0].soldier; s.pos.set(x, y, z); s.vel.set(0, 0, 0); s.grab = false; s.contact = null; return { w, s }; };
