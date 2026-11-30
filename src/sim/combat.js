@@ -22,11 +22,12 @@ export function zoneOf(s, hitPoint) {
 }
 
 // The guard. `d` is the way the thing arriving travels: a guard stops what comes from inside the cone round its owner's look, nothing else
-export const guards = (o, d) => o.guard && !o.full && o.aim.dot(d) < -GUARD.cone;
+const guardCone = o => o.blade2 ? Math.cos(Math.acos(GUARD.cone) * GUARD.twin) : GUARD.cone; // (two swords cover a wider front)
+export const guards = (o, d) => o.guard && !o.full && o.aim.dot(d) < -guardCone(o);
 // With the real swing on (the world's `swing`, or TUNE.swing for every world) there is one rule for everything, a swing, a thrown blade and a shot: where it lands. A raised guard covers the part of the body within its cone round the way its owner looks,
 // and what lands at `at` inside that cover is stopped, whichever way it was travelling; what lands on the flank or the back is not. With the swing off it is the rule above
 const _gc = V3();
-export const covers = (o, at) => o.guard && !o.full && _gc.subVectors(at, o.pos).normalize().dot(o.aim) > GUARD.cone;
+export const covers = (o, at) => o.guard && !o.full && _gc.subVectors(at, o.pos).normalize().dot(o.aim) > guardCone(o);
 export const stops = (o, d, at) => (W.swing || TUNE.swing > 0) ? covers(o, at) : guards(o, d);
 export function lowerGuard(s) { if (s.guard) { s.guard = false; s.guardDownT = W.time; } }
 // a guard stopped something (kind: 'shot', 'cut' or 'blade'). In its first moment that is a parry and the blade stays up; after that the blade is knocked down for a while. Returns whether it was a parry.

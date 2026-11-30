@@ -1,7 +1,7 @@
 // The forest's numbers, measured in a real world with no browser: node tools/forest-probe.mjs [--seed n]
 // The room, its trees and the lanes between them, and what gravity does to one pilot: a fall, a swing, a jump, a walk,
 // and the powered rope: how fast it gets you moving, how far two hands take you, what a fall costs, how long a tank lasts.
-import { createWorld, step, setCommand, emptyCommand, drainEvents, bind, ropeOn, GRAV, FOREST, LINE, EYE, STEP, H, HX, HY, R, PUSH_MAX, V3 } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, drainEvents, bind, ropeOn, sweepEnv, GRAV, GIANT, FOREST, LINE, EYE, STEP, H, HX, HY, R, PUSH_MAX, V3 } from '../src/sim/index.js';
 
 const arg = process.argv.indexOf('--seed'), seed = arg > 0 ? Number(process.argv[arg + 1]) : undefined;
 const make = () => { const w = createWorld({ map: 'forest', battle: 'duel', seats: [0], ...(Number.isFinite(seed) ? { seed } : {}) }); return { w, s: w.pilots[0].soldier }; };
@@ -34,18 +34,29 @@ const eye0 = V3(0, floor() + EYE, 0), up30 = trunks.map(t => V3(t.c.x, floor() +
 let fastest = 0; const to35 = play(m.w, 6, c => { c.aim = aim35; c.line = 1; }, () => { fastest = Math.max(fastest, m.s.vel.length()); return fastest >= 35 || !m.s.line; });
 // a fall from rest: the speed into the ground and what it does
 const drop = h => { const d = make(); put(d.s, 0, floor() + h, 0); let hit = null; play(d.w, 8, null, () => { hit = hit || drainEvents(d.w).find(e => e.type === 'impact'); return !!hit; }); return hit ? `${f(hit.speed)} m/s, ${hit.tier}` : 'nothing'; };
-// two hands across the forest, flown by a short script: a hand with no rope takes the nearest trunk ahead on its own side, PASS.side m or more off the line and above the pilot,
-// and lets go when that trunk is PASS.near m off or no longer ahead. For as long as the pilot stays whole, up to 30 s
-const PASS = { side: 9, near: 20, from: 26, ahead: 14, above: 16 };
+// one rope straight to a trunk from 40 m off, standing in the open middle: the speed it meets the trunk at and what that does, without Grab and with it (held once clear of the ground)
+const straight = grab => { const d = make(); put(d.s, 0, floor(), 0); play(d.w, 1); const eye = V3(0, floor() + EYE, 0); let aim = null, hit = null, tier = 'nothing';
+  for (const t of [...trunks].sort((p, q) => Math.hypot(q.c.x, q.c.z) - Math.hypot(p.c.x, p.c.z))) { const dh = Math.hypot(t.c.x, t.c.z) - FOREST.thick / 2; if (dh > 38) continue; const y = eye.y + Math.sqrt(1600 - dh * dh); if (y < t.max.y - 2) { aim = V3(t.c.x, y, t.c.z).sub(eye).normalize().toArray(); break; } }
+  play(d.w, 8, (c, i) => { c.aim = aim; c.line = 1; c.grab = grab && i > 20; }, () => { if (d.s.hit && !hit) hit = d.s.hit.speed; const e = drainEvents(d.w).find(e => e.type === 'impact'); if (e) tier = e.tier; return hit != null && !d.s.hit; });
+  return hit == null ? 'never arrived' : `${f(hit)} m/s, ${tier}${d.s.grab ? ', holding the trunk' : ''}`; };
+// two hands round the forest for 10 s, flown by a short script: a ring round the middle of the room, each hand in turn on a trunk ahead and to its own side, above the pilot,
+// let go before the trunk is reached, once it is no longer ahead, or when the flight is faster than Grab could stop (PASS.top). No new rope while the flight is fast enough.
+// And what a careful pilot does: Grab, with a rope still in hand, when the flight is about to meet something, which brakes it to a speed that hurts nobody
+const PASS = { ring: 36, side: 5, near: 15, from: 20, ahead: 8, above: 14, fast: 28, top: 33, low: 22 };
 m = make(); play(m.w, 1); bind(m.w);
-{ const s = m.s, eye = V3(), to = V3(), keys = [false, false]; let path = 0, at10 = null, empty = null, top = 0, end = null, fired = 0; const hits = [], last = s.pos.clone(), start = s.pos.clone();
+{ const s = m.s, eye = V3(), to = V3(), fw = V3(), rt = V3(), keys = [false, false]; let path = 0, at10 = null, empty = null, top = 0, end = null, fired = 0, braked = 0; const hits = [], last = s.pos.clone(), start = s.pos.clone();
   play(m.w, 30, (c, i) => {
+    fw.set(-s.pos.z, 0, s.pos.x); if (fw.lengthSq() < 1) fw.set(1, 0, 0); fw.normalize(); rt.set(-fw.z, 0, fw.x); // round the middle, and the right of that
+    const sp = s.vel.length(), meets = sp > 1 ? sweepEnv(s.pos, to.copy(s.vel).divideScalar(sp), R) : Infinity, brake = sp > GRAV.hurt - 2 && meets < GRAV.landFrom + 2 && meets < (sp * sp - GRAV.landSpeed * GRAV.landSpeed) / (2 * GRAV.pull) + 5;
+    c.grab = brake; if (brake) braked++;
     for (const h of [0, 1]) { const l = ropeOn(s, h ? 1 : -1);
-      if (l) { if (l.at.distanceTo(s.pos) < PASS.near || l.at.z > s.pos.z - 3) keys[h] = false; continue; }
+      if (l) { to.subVectors(l.at, s.pos); if (!brake && (to.length() < PASS.near || to.dot(fw) < 2 || sp > PASS.top)) keys[h] = false; continue; }
       if (keys[h]) { keys[h] = false; continue; } // it came off, or caught nothing: the key comes up
-      if (i % 6 !== h * 3 || m.w.time < s.handT[h]) continue;
-      eye.copy(s.pos); eye.y += EYE; let bd = Infinity, best = null;
-      for (const t of trunks) { to.set(t.c.x, Math.min(t.max.y - 3, Math.max(floor() + 22, s.pos.y + PASS.above)), t.c.z).sub(eye); const d = to.length(); if (d < PASS.from || d > LINE.range - 2 || to.z > -PASS.ahead || (to.x > 0) !== (h === 1) || Math.abs(to.x) < PASS.side) continue; if (d < bd) { bd = d; best = to.clone().divideScalar(d).toArray(); } }
+      if (i % 6 !== h * 3 || m.w.time < s.handT[h] || (!brake && sp > PASS.fast && s.pos.y > floor() + PASS.low && !(s.vel.y < -8 && !s.line))) continue;
+      eye.copy(s.pos); eye.y += EYE; let bs = Infinity, best = null;
+      const any = s.vel.y < -8 && !s.line; // falling with nothing in hand: any trunk will do
+      for (const t of trunks) { to.set(t.c.x, Math.min(t.max.y - 3, Math.max(floor() + PASS.low + 6, s.pos.y + PASS.above)), t.c.z).sub(eye); const d = to.length(), side = to.dot(rt); if (d > LINE.range - 2 || (any ? d < 8 : d < PASS.from || to.dot(fw) < PASS.ahead || (side > 0) !== (h === 1) || Math.abs(side) < PASS.side)) continue;
+        const score = d + 1.5 * Math.abs(Math.hypot(t.c.x, t.c.z) - PASS.ring); if (score < bs) { bs = score; best = to.clone().divideScalar(d).toArray(); } }
       if (best) { c.aim = best; keys[h] = true; fired++; }
     }
     c.line = keys[0] && keys[1] ? 2 : keys[1] ? 1 : keys[0] ? -1 : 0;
@@ -55,7 +66,7 @@ m = make(); play(m.w, 1); bind(m.w);
     if (!at10 && t >= 10) at10 = [path, s.pos.distanceTo(start)]; if (empty == null && s.gas <= 0) empty = t;
     if (s.full || s.fr.legs) { end = t; return true; } return false;
   });
-  m.flight = { at10, path, empty, top, end, hits, gas: s.gas, fired }; }
+  m.flight = { at10, path, empty, top, end, hits, gas: s.gas, fired, braked }; }
 const fl = m.flight;
 
 const g = w.gravity;
@@ -75,8 +86,11 @@ const rows = [
   ['standing to 35 m/s, one rope', fastest >= 35 ? `${f(to35, 2)} s (on a trunk ${f(far)} m off)` : `never: ${f(fastest)} m/s at most in ${f(to35, 2)} s (on a trunk ${f(far)} m off)`],
   ['fall of 20 m', drop(20)],
   ['fall of 40 m', drop(40)],
-  ['two-hand flight, 10 s', fl.at10 ? `${f(fl.at10[0])} m flown, ${f(fl.at10[1])} m from the start` : `over after ${f(fl.end)} s and ${f(fl.path)} m`],
-  ['two-hand flight, in all', `${fl.fired} ropes, ${fl.end == null ? 'whole after 30 s' : 'over at ' + f(fl.end) + ' s'}, ${f(fl.top)} m/s at most; ${fl.hits.join(', ') || 'no impact'}`],
+  ['straight to a trunk from 40 m', straight(false)],
+  ['the same with Grab held', straight(true)],
+  ['giants', `${w.giants.length}, ${GIANT.height} m tall, cut at ${GRAV.giantCut} m/s, back after ${GRAV.giantBack} s`],
+  ['two-hand flight, 10 s', fl.at10 ? `${f(fl.at10[0])} m flown (${f(fl.at10[0] / 10)} m/s)` : `over after ${f(fl.end)} s and ${f(fl.path)} m`],
+  ['two-hand flight, in all', `${fl.fired} ropes, ${f(fl.braked / 60)} s on the brake, ${fl.end == null ? 'whole after 30 s' : 'over at ' + f(fl.end) + ' s'}, ${f(fl.top)} m/s at most; ${fl.hits.join(', ') || 'no impact'}`],
   ['a full tank', `${GRAV.gas} s of one rope's pull; in that flight ${fl.empty == null ? 'never empty (' + f(fl.gas) + ' s left)' : 'empty after ' + f(fl.empty) + ' s'}`],
 ];
 const wide = Math.max(...rows.map(r => r[0].length));
