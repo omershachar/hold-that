@@ -6,10 +6,11 @@
 //   setCommand(w, pilotId, cmd);  // any time; edge actions are kept until the next step consumes them
 //   step(w);                      // advances STEP seconds; w.events holds what happened
 import * as THREE from 'three';
-import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, STYLE_NAMES, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, DUEL_START, GROUND_START, GRAV, HY, mapGravity, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd } from './constants.js';
+import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, STYLE_NAMES, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, DUEL_START, GROUND_START, GRAV, HY, mapGravity, mapGates, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd } from './constants.js';
 import { battleDef, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, sphereLayout, deepLayout, dojoLayout, forestLayout, DOJO_BATTLES, MINOR_STAR, WAIST_GAPS } from './battles.js';
 import { LOADOUTS, DEV_LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, issueLoadout, draw, stow, nextWeapon, carries, isTwin } from './weapons.js';
-import { makeGiants, giantsStep } from './giants.js';
+import { makeGiants, placeGiants, giantsStep } from './giants.js';
+import { wildsLayout } from './wilds.js';
 import { launch, leaveBlock } from './formation.js';
 import { W, bind, rand, emit, log } from './ctx.js';
 import { physicsStep, nearestSurface, isKick, push, letGo, pushOffBody, kickThrough, surfaceInReach, bodyInReach, nearestStar, grabBody, releaseBody, pushShare, overGate, crawlAxes, FACE_ON } from './physics.js';
@@ -93,7 +94,8 @@ function spawnArmy(w, a, count) {
   for (let i = 0; i < count; i++) { const toon = Math.floor(i / 8), idx = i % 8; const s = makeSoldier(w, a, toon, idx); issueLoadout(s, w); a.soldiers.push(s); a.toons[toon].push(s); w.soldiers.push(s); }
 }
 export function placeAtGateWall(s, z, i, spreadScale = 1) {
-  const col = i % 8, row = Math.floor(i / 8); const ys = [-8.6, -11.4, 6.4, 9.2, 12.0], g = GROUND_START[W.map];
+  const col = i % 8, row = Math.floor(i / 8); const ys = [-8.6, -11.4, 6.4, 9.2, 12.0], g = GROUND_START[W.map], st = W.starts && W.starts[z > 0 ? 0 : 1];
+  if (st) { const sp = 2.8; s.pos.set(st[0] + (col - 3.5) * sp, st[1] + R + 0.02, st[2] + Math.sign(z) * row * sp); s.vel.set(0, 0, 0); s.grab = true; return; } // a map with starts of its own (the wilds): standing on the ground there, in rows of eight
   if (g) { s.pos.set((col - 3.5) * g[1], -HY + R + 0.02, Math.sign(z) * (g[0] + row * g[1])); s.vel.set(0, 0, 0); s.grab = true; return; } // a room with a ground: standing on it, in the clear strip at its own end
   s.pos.set((col - 3.5) * 2.8 * spreadScale, ys[row] * spreadScale, z - Math.sign(z) * (R + 0.05));
   s.vel.set(0, 0, 0); s.grab = true;
@@ -121,11 +123,13 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
     blades: [], bladeSeq: 0, score: null, flags: null, sv: null, vents: null, team: team ?? null,
   });
   w.rng = mulberry(w.seed);
+  const wl = map === 'wilds' ? wildsLayout(w.seed) : null; if (!mapGates(map)) w.noGates = true; // (the wilds: no opening in the room's walls)
+  if (wl) { w.starts = wl.starts; w.town = wl.town; Object.defineProperty(w, 'groundAt', { value: wl.ground, enumerable: false }); } // the wilds: made from the seed (wilds.js)
   w.stars = w.round
     ? (map === 'deep' ? deepLayout : sphereLayout)(def.stars, def.seed).map(([x, y, z, s], i) => { const c = V3(x, y, z), h = V3(s, s, s); return { i, c, h, min: c.clone().sub(h), max: c.clone().add(h), s, minor: s < MINOR_STAR }; })
-    : (map === 'forest' ? forestLayout(w.seed) : (map === 'dojo' ? dojoLayout : starLayout)(def.stars, def.seed)).map(([x, y, z, sx, sy, sz, part], i) => { const c = V3(x, y, z), h = V3(sx / 2, sy / 2, sz / 2), st = { i, c, h, min: c.clone().sub(h), max: c.clone().add(h) }; if (part) st.part = part; return st; });
+    : (wl ? wl.boxes : map === 'forest' ? forestLayout(w.seed) : (map === 'dojo' ? dojoLayout : starLayout)(def.stars, def.seed)).map(([x, y, z, sx, sy, sz, part], i) => { const c = V3(x, y, z), h = V3(sx / 2, sy / 2, sz / 2), st = { i, c, h, min: c.clone().sub(h), max: c.clone().add(h) }; if (part) st.part = part; if (part === 'ground' || part === 'bed') st.minor = true; return st; }); // (the ground is nothing an army holds)
   w.cover = w.stars.filter(st => !st.minor); // what an army can hold; the rest are handholds
-  w.twin = isTwin(w); if (map === 'forest') makeGiants(w); // (after the cover: a giant is nothing to hold)
+  w.twin = isTwin(w); if (map === 'forest') makeGiants(w); else if (wl) placeGiants(w, wl.giants); // (after the cover: a giant is nothing to hold)
   if (arena) {
     setupArena(w, def, seats, team);
     for (const side of seats) addPilot(w, side, { atGate: arena !== 'survival' });
@@ -186,7 +190,7 @@ export function addPilot(w, side, { atGate = false } = {}) {
   if (!s) return null;
   const p = { id: w.pilots.length, side, soldier: null, army, cmd: emptyCommand(), consumed: true, stats: newStats(), connected: true };
   w.pilots.push(p); attach(p, s);
-  if (atGate && k === 0 && !(w.arena === 'duel' && DUEL_START[w.map]) && !GROUND_START[w.map]) s.pos.set(0, w.round ? -7.2 : -5.6, GATE_Z[side] - Math.sign(GATE_Z[side]) * (R + 0.05)); // the first pilot starts just under its own gate
+  if (atGate && k === 0 && !(w.arena === 'duel' && DUEL_START[w.map]) && !GROUND_START[w.map] && !w.starts) s.pos.set(0, w.round ? -7.2 : -5.6, GATE_Z[side] - Math.sign(GATE_Z[side]) * (R + 0.05)); // the first pilot starts just under its own gate
   if (w.time > 0) emit('seat', { pilot: p.id, connected: true, soldier: s.id });
   return p;
 }

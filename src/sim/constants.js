@@ -12,8 +12,9 @@ export const DEFAULT_MAP = 'sphere';
 // rooms for development only: createWorld takes them, and no menu, room server or agent offers them (those read MAPS).
 // 'dojo' is a bare cube 28 m wall to wall for trying a fight in: the same gates, a few small stars, nothing far away
 // 'forest' is a wide box with gravity: a ground, tall square trunks and a few boughs, where the two ropes are how you move (GRAV, and battles.FOREST)
-export const DEV_MAPS = { dojo: 'The Dojo', forest: 'The Forest' };
-export const BOX_MAPS = ['steel', 'dojo', 'forest']; // the rooms with flat walls and box stars; the rest are glass balls
+// 'wilds' is the forest made big: a kilometre of blocky ground, rivers and forests, with a walled town in the middle (wilds.js, WILDS)
+export const DEV_MAPS = { dojo: 'The Dojo', forest: 'The Forest', wilds: 'The Wilds' };
+export const BOX_MAPS = ['steel', 'dojo', 'forest', 'wilds']; // the rooms with flat walls and box stars; the rest are glass balls
 // a duel in one of these rooms starts with each suit floating in the open instead of on its gate's wall: [metres from the centre, on the line between the gates; metres between two suits of a side]
 export const DUEL_START = { dojo: [6, 2.8] };
 // gravity: metres a second squared, downward along -Y, on every free body of a world (world.gravity). None anywhere but the forest, and a world with none is the game as it was.
@@ -50,7 +51,10 @@ export const GIANT = { height: 15, legs: [3, 9, 2.4], torso: [5, 3.2, 3], head: 
 export const IMPACT_TIERS = ['none', 'stagger', 'legs', 'full'];
 // a room: h, half the distance between the gates (z); r, a glass ball's radius; hx, hy: a box's half width and half height where they are not h; gravity, in units of GRAV.g
 // the forest is 160 x 90 x 160 m: six rows of six trunks 21 m apart with a clear strip 23 m deep at each end, and 90 m tall so the tallest trunk (80 m) has 10 m of sky over it and a rope from the ground (LINE.range, 45 m) reaches half way up
-const ROOM_SIZE = { steel: { h: 60, r: 66 }, sphere: { h: 60, r: 66 }, deep: { h: 110, r: 121 }, dojo: { h: 14, r: 15.4 }, forest: { h: 80, r: 88, hx: 80, hy: 45, gravity: 1 } };
+// the wilds are 1000 x 160 x 1000 m: the room's floor is under the ground's blocks everywhere, and its walls are the edge of the map (wilds.js)
+const ROOM_SIZE = { steel: { h: 60, r: 66 }, sphere: { h: 60, r: 66 }, deep: { h: 110, r: 121 }, dojo: { h: 14, r: 15.4 }, forest: { h: 80, r: 88, hx: 80, hy: 45, gravity: 1 }, wilds: { h: 500, r: 550, hx: 500, hy: 80, gravity: 1, gates: false } };
+// does a room have gates in its z walls? Every room but one whose size says `gates: false`
+export const mapGates = map => !(Object.hasOwn(ROOM_SIZE, map) && ROOM_SIZE[map].gates === false);
 export const mapGravity = map => (Object.hasOwn(ROOM_SIZE, map) && ROOM_SIZE[map].gravity || 0) * GRAV.g;
 // in a room with a ground every suit starts, and comes back, standing on it: [metres from the centre along the line between the gates; metres between two suits]
 export const GROUND_START = { forest: [66, 2.8] };
@@ -126,6 +130,9 @@ export const STYLES = {
   strong: { ticks: 28, angle: 200, weight: 1.6, cd: 0.5, chain: 1, break: 0.4 },
 };
 export const STYLE_NAMES = ['fast', 'medium', 'strong']; // a command's `style` 1, 2 and 3 (0 leaves the style as it is)
+// the grid the boxes of a world are found by (grid.js): metres a cell, square, over x and z. off: every question asks every star, as before there was a grid (for the test that compares the two).
+// least: a world with fewer stars than this asks them all, which is the same answer and quicker (the steel cube's two dozen, the dojo's six)
+export const GRID = { cell: 16, off: false, least: 32 };
 export const FLAG = { mass: 8, r: 0.7, throwSpeed: 14, touch: 1.7, returnAfter: 25 };
 
 // balance knobs, tuned with tools/sim.mjs: an army left to itself should not win the later drills without you

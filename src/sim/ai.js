@@ -13,6 +13,8 @@ import { carries } from './weapons.js';
 import { join, blockOf, dissolve } from './formation.js';
 import { REVIVE_REACH } from './modes.js';
 import { forestThink } from './forestbot.js';
+import { gridOf, near } from './grid.js';
+const _lineNear = [];
 
 const _v = V3(), _v2 = V3(), _wp = V3(), _wd = V3(), _k = V3(), _kd = V3(), _kn = V3();
 const LOOT_SEEK = 14, LOOT_SEEK_DRILL = 5; // how far a bot with no blade will go out of its way for a frozen body's; in a drill it has orders to keep
@@ -280,7 +282,9 @@ function botLine(s) {
   if (!t || !isActive(t) || !s.blade || s.hand !== 'blade' || s.contact || s.hold || s.heldBy || !canLine(s) || W.time < (s.ai.lineT || 0)) return;
   const d = s.pos.distanceTo(t.pos), sp = s.vel.length(); if (d > BOT_LINE.far || d < BOT_LINE.near || sp < BOT_LINE.least) return; s.ai.lineT = W.time + BOT_LINE.every;
   // the star nearest them that is off this flight: a line straight ahead would only go slack. It looks there and presses, as anyone has to
-  let best = null, bd = Infinity; for (const st of W.stars) { _k.subVectors(st.c, s.pos); const r = _k.length(); if (r > LINE.range || r < BOT_LINE.near || _k.dot(s.vel) > BOT_LINE.offLine * r * sp) continue; const m = st.c.distanceToSquared(t.pos); if (m < bd) { bd = m; best = st; } }
+  // (the stars whose middle is within a rope's range: those of the grid's square round it, in order, grid.js)
+  const list = near(gridOf(W), s.pos.x - LINE.range - 0.01, s.pos.z - LINE.range - 0.01, s.pos.x + LINE.range + 0.01, s.pos.z + LINE.range + 0.01, _lineNear);
+  let best = null, bd = Infinity; for (let j = 0; j < list.length; j++) { const st = W.stars[list[j]]; _k.subVectors(st.c, s.pos); const r = _k.length(); if (r > LINE.range || r < BOT_LINE.near || _k.dot(s.vel) > BOT_LINE.offLine * r * sp) continue; const m = st.c.distanceToSquared(t.pos); if (m < bd) { bd = m; best = st; } }
   if (best) { _k.subVectors(best.c, s.pos).normalize(); setAim(cmd, _k); cmd.line = rand() < 0.5 ? -1 : 1; s.ai.lineFor = BOT_LINE.most; }
 }
 

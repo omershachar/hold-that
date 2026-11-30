@@ -10,6 +10,7 @@ import { W, rand } from './ctx.js';
 import { rayEnv, sweepEnv } from './physics.js';
 import { isActive } from './combat.js';
 import { canLine, ropeOn } from './line.js';
+import { gridOf, near } from './grid.js';
 import { swingFight, faceBody, swingLevel } from './ai.js';
 
 /* Three numbers in a row are by level (ai.level, or the world's difficulty), easiest first, as BOT_SWING's.
@@ -24,10 +25,11 @@ import { swingFight, faceBody, swingLevel } from './ai.js';
    commit: the chance it steers the jets onto the crossing at all; feint: the chance, once a pass, that it lets go late and ties on elsewhere */
 export const BOT_FOREST = { pick: 8, retry: 6, sense: 3, cruise: [20, 24, 26], above: 6, least: 14, most: LINE.range - 3, release: [10, 15, 16], misjudge: [4, 1.5, 0.5], lead: 4, hold: 1.8, top: [32, 30, 30],
   brake: [-2, 2, 3], late: [0.4, 0.1, 0], lateFor: 0.25, tuck: [10, 6, 5], low: [1.2, 1.8, 2], full: [4, 5, 5.5], engage: 40, pass: 1.5, walk: 24, jump: 9, jumpUp: 0.25, lowFoe: 4, aside: 3,
-  fast: [46, 42, 40], slow: [34, 32, 30], lookAhead: 2, miss: 1.8, at: 0.45, early: [5, 2, 1], commit: [0.5, 0.9, 1], feint: [0, 0, 0.1] };
+  fast: [46, 42, 40], slow: [34, 32, 30], lookAhead: 2, miss: 1.8, at: 0.45, early: [5, 2, 1], commit: [0.5, 0.9, 1], feint: [0, 0, 0.1], wide: 6 };
 
 const _aim = [0, 0, 0], _fp = V3(), _m = V3(), _rv = V3(), _eye = V3(), _p = V3(), _d = V3(), _u = V3(), _g = V3(), _best = V3(), _v = V3();
-const floorY = () => -HY + R;
+// the ground under a body: the room's floor, or in the wilds the top of the ground's blocks there (wilds.js; not a roof)
+const floorY = (p = null) => (p && W.groundAt ? W.groundAt(p.x, p.z) : -HY) + R;
 const anchorOf = l => l.wraps && l.wraps.length ? l.wraps[l.wraps.length - 1].at : l.body ? l.body.pos : l.at;
 const onFooting = s => !!s.contact && s.contact.n.y >= GRAV.footing;
 
@@ -36,15 +38,21 @@ function foeOf(s) { let best = null, bd = Infinity; for (const e of W.soldiers) 
 // the best place for a rope, as a direction from the eye into `out`, or null. A point on the face of a trunk or bough that the eye can see, toward `goal`, about `wantY` high.
 // fight: the pull is to carry the body past `foe`. brake: any rope at all, the one that pulls most against the flight first.
 // Every box is scored by arithmetic alone, the best `pick` of them are kept, and only those are looked along (a ray each), best first: the cost of a look does not grow with the room
-const _cand = [], _cs = []; for (let i = 0; i < 16; i++) { _cand.push(V3()); _cs.push(0); }
+const _cand = [], _cs = [], _ci = [], _near = [], NO_ROPE = ['ground', 'bed', 'giant']; for (let i = 0; i < 16; i++) { _cand.push(V3()); _cs.push(0); }
 function pickRope(s, goal, wantY, k, foe, brake, out) {
   const B = BOT_FOREST, K = B.pick; _eye.copy(s.pos); _eye.y += EYE; _u.subVectors(goal, s.pos); _u.y = 0; const gl = _u.length(); if (gl > 1e-6) _u.divideScalar(gl);
   const sp = s.vel.length(); let n = 0; const lo = brake ? 6 : B.least;
-  for (const st of W.stars) { if (st.part !== 'trunk' && st.part !== 'bough') continue;
+  // (the boxes of the grid's square round the eye, in the order of the stars, so a tie keeps the same one: grid.js. Anything that stands up is a place for a rope: not the ground, a river's bed or a giant)
+  const list = near(gridOf(W), _eye.x - B.most - 0.01, _eye.z - B.most - 0.01, _eye.x + B.most + 0.01, _eye.z + B.most + 0.01, _near);
+  for (let j = 0; j < list.length; j++) { const st = W.stars[list[j]]; if (!st.part || NO_ROPE.includes(st.part)) continue;
     if (Math.abs(st.c.x - _eye.x) - st.h.x > B.most || Math.abs(st.c.z - _eye.z) - st.h.z > B.most) continue; // too far to be had: no more arithmetic
     const y = clamp(wantY, st.min.y + 0.5, st.max.y - 0.5);
-    _p.set(clamp(_eye.x, st.min.x, st.max.x), y, clamp(_eye.z, st.min.z, st.max.z)); _p.x += (st.c.x - _p.x) * 0.2; _p.z += (st.c.z - _p.z) * 0.2; // a little in from the face, so the look meets the face
-    _d.subVectors(_p, _eye); const d = _d.length(); if (d < lo || d > B.most) continue; _d.divideScalar(d);
+    _p.set(clamp(_eye.x, st.min.x, st.max.x), y, clamp(_eye.z, st.min.z, st.max.z)); const fx = _p.x, fz = _p.z; _p.x += (st.c.x - _p.x) * 0.2; _p.z += (st.c.z - _p.z) * 0.2; // a little in from the face, so the look meets the face
+    _d.subVectors(_p, _eye); let d = _d.length();
+    // a face as wide as a wall or a house (not a trunk, not a bough) out of reach at the height wanted: as high on it as a rope reaches
+    if (d > B.most && Math.min(st.h.x, st.h.z) * 2 >= B.wide && _d.y > 0) { const hz = Math.hypot(_d.x, _d.z); if (hz < B.most) { _p.y = Math.max(st.min.y + 0.5, _eye.y + Math.sqrt(B.most * B.most - hz * hz) * 0.98); _d.subVectors(_p, _eye); d = _d.length(); } }
+    if (d < lo || d > B.most) continue; _d.divideScalar(d);
+    const inset = Math.hypot(_p.x - fx, _p.z - fz);
     let score;
     if (brake) score = sp > 1 ? _d.dot(s.vel) / sp : 0;
     else {
@@ -58,9 +66,9 @@ function pickRope(s, goal, wantY, k, foe, brake, out) {
       if (sp > 4) score -= 4 * _d.dot(s.vel) / sp; // the way it is going already: the turn is cheap
     }
     // kept in order, best first, the best K only
-    if (n === K && score >= _cs[K - 1]) continue; let m = n < K ? n++ : K - 1; while (m > 0 && _cs[m - 1] > score) { _cs[m] = _cs[m - 1]; _cand[m].copy(_cand[m - 1]); m--; } _cs[m] = score; _cand[m].copy(_p);
+    if (n === K && score >= _cs[K - 1]) continue; let m = n < K ? n++ : K - 1; while (m > 0 && _cs[m - 1] > score) { _cs[m] = _cs[m - 1]; _ci[m] = _ci[m - 1]; _cand[m].copy(_cand[m - 1]); m--; } _cs[m] = score; _ci[m] = inset; _cand[m].copy(_p);
   }
-  for (let i = 0; i < n; i++) { _d.subVectors(_cand[i], _eye); const d = _d.length(); _d.divideScalar(d); const hit = rayEnv(_eye, _d); if (hit >= d - 1.5 && hit <= d + 0.5) return out.copy(_d); } // the first nothing stands in front of
+  for (let i = 0; i < n; i++) { _d.subVectors(_cand[i], _eye); const d = _d.length(); _d.divideScalar(d); const hit = rayEnv(_eye, _d); if (hit >= d - Math.max(1.5, _ci[i] + 0.25) && hit <= d + 0.5) return out.copy(_d); } // the first nothing stands in front of (the look meets the face as far short of the point as the point is in from it)
   return null;
 }
 
@@ -74,14 +82,14 @@ export function forestThink(s, dt) {
   for (let i = 0; i < 2; i++) if (F.keys[i] && !ropeOn(s, i ? 1 : -1) && W.time - F.at[i] > 2 * dt) F.keys[i] = false;
   const ropes = (s.line ? 1 : 0) + (s.line2 ? 1 : 0), fly = !s.contact;
   // where it is going: the one it fights, where they will be, or a point toward them
-  if (t) _g.copy(t.pos).addScaledVector(t.vel, 0.4); else _g.set(0, floorY() + B.cruise[k], 0);
+  if (t) _g.copy(t.pos).addScaledVector(t.vel, 0.4); else _g.set(0, floorY(s.pos) + B.cruise[k], 0);
   const dist = t ? t.pos.distanceTo(s.pos) : Infinity, close = dist < B.engage, landing = s.gas < B.low[k] || (F.down && s.gas < B.full[k]);
   F.down = landing && !onFooting(s);
   a.goal = F.goal.copy(_g); // (its own: a brain keeps nothing in a vector another bot writes)
   // what the flight is about to meet, along it, and the ground under it
   if (W.tick - F.senseT >= B.sense) { F.senseT = W.tick; F.meets = sp > 1e-3 ? sweepEnv(s.pos, _d.copy(s.vel).divideScalar(sp), R) : Infinity; } else F.meets -= sp * dt; // between looks, what it flew is taken off
   const meets = F.meets;
-  const h = Math.max(0, s.pos.y - floorY()), vy = s.vel.y, vg = Math.sqrt(vy * vy + 2 * W.gravity * h), tg = (vy + vg) / W.gravity; // the speed it would meet the ground at, and when, with nothing in hand
+  const h = Math.max(0, s.pos.y - floorY(s.pos)), vy = s.vel.y, vg = Math.sqrt(vy * vy + 2 * W.gravity * h), tg = (vy + vg) / W.gravity; // the speed it would meet the ground at, and when, with nothing in hand
   if (!stunned && fly) {
     // the brake: Grab with a rope out, when what is ahead is near and this is too fast for it. A weaker bot is sometimes late
     if (ropes && sp > GRAV.hurt - 3 && meets < GRAV.landFrom + B.brake[k]) { if (F.lateT < 0) F.lateT = W.time + (rand() < B.late[k] ? B.lateFor : 0); if (W.time >= F.lateT) c.grab = true; } else F.lateT = -1;
@@ -106,15 +114,15 @@ export function forestThink(s, dt) {
     // the next rope: none in hand, or the one in hand is nearly done
     if (!fired && !braking && !landing && s.gas > 0.3) {
       const l1 = s.line || s.line2, due = ropes === 0 || (ropes === 1 && anchorOf(l1).distanceTo(s.pos) < F.rel + B.lead);
-      if (due && !over && (sp < B.top[k] || ropes === 0)) { const y = t && close ? Math.max(t.pos.y + 4, floorY() + 8) : Math.max(s.pos.y + B.above, floorY() + B.cruise[k] + 8); fire(s, F, _g, y, k, t && close ? crossing(s, t) : null, false); }
+      if (due && !over && (sp < B.top[k] || ropes === 0)) { const y = t && close ? Math.max(t.pos.y + 4, floorY(s.pos) + 8) : Math.max(s.pos.y + B.above, floorY(s.pos) + B.cruise[k] + 8); fire(s, F, _g, y, k, t && close ? crossing(s, t) : null, false); }
     }
   } else if (!stunned) {
     // on something: stand (or hold on) until the tank is full enough, walk at them if they are here too, else go
     if (!onFooting(s)) c.grab = true; // a trunk: hold on to it
     // they are low and near: it goes on foot, and jumps at them from a few metres, which costs no gas
-    const both = t && onFooting(s) && t.pos.y - floorY() < B.lowFoe && dist < B.walk;
+    const both = t && onFooting(s) && t.pos.y - floorY(t.pos) < B.lowFoe && dist < B.walk;
     if (both) { c.move[1] = 1; if (dist < B.jump && s.pushCd <= 0 && !s.fr.legs) { _m.subVectors(crossing(s, t), s.pos); _m.y = Math.max(_m.y, 0) + dist * B.jumpUp; _m.normalize(); c.push = { dir: [_m.x, _m.y, _m.z], power: clamp(dist / B.jump, 0.2, 1) }; } }
-    else if (s.gas >= B.full[k] || (t && close && s.gas > B.low[k] + 1)) { const y = t && close ? Math.max(t.pos.y + 6, s.pos.y + 6) : Math.max(s.pos.y + 12, floorY() + B.cruise[k] + 8); fire(s, F, _g, y, k, t && close ? crossing(s, t) : null, false); }
+    else if (s.gas >= B.full[k] || (t && close && s.gas > B.low[k] + 1)) { const y = t && close ? Math.max(t.pos.y + 6, s.pos.y + 6) : Math.max(s.pos.y + 12, floorY(s.pos) + B.cruise[k] + 8); fire(s, F, _g, y, k, t && close ? crossing(s, t) : null, false); }
   }
   c.line = F.keys[0] && F.keys[1] ? 2 : F.keys[1] ? 1 : F.keys[0] ? -1 : 0;
   if (t && !stunned && dist < B.engage) pass(s, t, k, F, dt);

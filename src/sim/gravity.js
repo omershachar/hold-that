@@ -10,6 +10,7 @@ import { W, emit } from './ctx.js';
 import { tether, anchored, crawlAxes, sweepEnv } from './physics.js';
 import { freezePart } from './combat.js';
 import { releaseLine } from './line.js';
+import { gridOf, near } from './grid.js';
 
 const _e = V3(), _t = V3(), _acc = V3(), _w = V3(), _d = V3(), _q = new THREE.Quaternion();
 // where the free part of a rope starts: the last thing it bends round, or what it is on
@@ -53,11 +54,11 @@ export function ropePull(s, dt) {
 /* A rope meets a trunk by bending round it: a stack of points on box edges (l.wraps, the nearest to the owner last), each where the rope is the shortest it can be. The rope's length is
    one length, so a bend takes its straight run (span) out of the free part (l.r), and undoing the bend gives it back. Only + - * / and square roots and the signs of them, so it replays. */
 const WRAP = { most: 6, least: 0.5, shrink: 0.05, out: 0.02, off: 0.02 }; // shrink: a rope only touches a box this far inside its skin, or its own anchor would count. out: the bend is this far off the edge. off: metres past the edge's plane before a bend comes off
-const _m = V3(), _eu = V3();
+const _m = V3(), _eu = V3(), _through = [];
 // the box a segment a to b goes through, deepest first met: { st, inAx, inSg, outAx, outSg } or null
 function through(a, b) {
-  let best = null, bt = 1;
-  for (const st of W.stars) { if (st.s) continue;
+  let best = null, bt = 1; const list = near(gridOf(W), Math.min(a.x, b.x) - 0.01, Math.min(a.z, b.z) - 0.01, Math.max(a.x, b.x) + 0.01, Math.max(a.z, b.z) + 0.01, _through); // (the boxes that meet the segment's square over the ground, in order: grid.js)
+  for (let j = 0; j < list.length; j++) { const st = W.stars[list[j]]; if (st.s) continue;
     let t0 = 0, t1 = 1, inAx = -1, outAx = -1, inSg = 0, outSg = 0, hit = true;
     for (let k = 0; k < 3; k++) { const o = a.getComponent(k), d = b.getComponent(k) - o, lo = st.min.getComponent(k) + WRAP.shrink, hi = st.max.getComponent(k) - WRAP.shrink;
       if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) { hit = false; break; } continue; }

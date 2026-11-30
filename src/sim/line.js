@@ -8,8 +8,9 @@ import { V3, EYE, LINE, WHIP, GRAV, TUNE } from './constants.js';
 import { W, emit } from './ctx.js';
 import { rayAABB, rayEnv, los, anchored, pushShare, tether } from './physics.js';
 import { fixedRope, ropeKick, ropePoints } from './gravity.js';
+import { gridOf, near as nearStars } from './grid.js';
 
-const _e = V3(), _d = V3(), _t = V3(), _o = V3();
+const _e = V3(), _d = V3(), _t = V3(), _o = V3(), _near = [];
 const eye = (s, out) => out.copy(s.pos).addScaledVector(s.up, EYE);
 
 // where a line would go right now: where you look, the one mark on the screen, as with a shot or a cut. A body close to the crosshair, or the first thing under it, or a star just off it,
@@ -23,9 +24,12 @@ export function pickAnchor(s, w = W, grace = 0) {
     if (_t.dot(_d) / d >= LINE.bodyCone && los(_e, o.pos)) { near = d; best = { at: o.pos.clone(), body: o, star: null, dist: d }; }
   }
   if (best) return best;
-  if (under <= range && under > 2) { let on = null; for (const st of w.stars) { const hit = rayAABB(_e, _d, st); if (hit >= 0 && Math.abs(hit - under) < 0.01) { on = st; break; } } return { at: _e.clone().addScaledVector(_d, under), body: null, star: on, dist: under }; }
-  let bc = LINE.cone;
-  for (const st of w.stars) {
+  // (the stars are looked up in the grid, grid.js: those that meet the ray up to its end, then those within the range, each list in the order of the stars)
+  const g = gridOf(w);
+  if (under <= range && under > 2) { let on = null; const u = under + 0.01, ex = _e.x + _d.x * u, ez = _e.z + _d.z * u, list = nearStars(g, Math.min(_e.x, ex) - 0.01, Math.min(_e.z, ez) - 0.01, Math.max(_e.x, ex) + 0.01, Math.max(_e.z, ez) + 0.01, _near);
+    for (let j = 0; j < list.length; j++) { const st = w.stars[list[j]], hit = rayAABB(_e, _d, st); if (hit >= 0 && Math.abs(hit - under) < 0.01) { on = st; break; } } return { at: _e.clone().addScaledVector(_d, under), body: null, star: on, dist: under }; }
+  let bc = LINE.cone; const list = nearStars(g, _e.x - range - 0.01, _e.z - range - 0.01, _e.x + range + 0.01, _e.z + range + 0.01, _near);
+  for (let j = 0; j < list.length; j++) { const st = w.stars[list[j]];
     _t.subVectors(st.c, _e); const d = _t.length(), c = _t.dot(_d) / d; if (c < bc || d > range + st.s) continue;
     _t.divideScalar(d); const hit = rayAABB(_e, _t, st); if (hit < 2 || hit > range || rayEnv(_e, _t) < hit - 0.5) continue;
     bc = c; best = { at: _e.clone().addScaledVector(_t, hit), body: null, star: st, dist: hit };

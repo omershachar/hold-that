@@ -10,8 +10,8 @@ import { pilotStats } from './combat.js';
 
 const SUNK = 1000; // a giant that is down has its boxes this far under the ground: nothing in the room meets them there
 const box = (c, sx, sy, sz) => { const h = V3(sx / 2, sy / 2, sz / 2); return { c, h, min: c.clone().sub(h), max: c.clone().add(h) }; };
-function makeGiant(w, i, x, z, k) {
-  const G = GIANT, y0 = FOREST.floor, sg = k < 2 ? 1 : -1, alongX = k % 2 === 0, boxes = [];
+function makeGiant(w, i, x, z, k, y0 = FOREST.floor) {
+  const G = GIANT, sg = k < 2 ? 1 : -1, alongX = k % 2 === 0, boxes = [];
   // a part: across the shoulders, tall, front to back, with its foot `up` metres over the ground and its centre `fwd` metres toward the face
   const part = ([across, tall, deep], up, fwd = 0) => box(V3(x + (alongX ? sg * fwd : 0), y0 + up + tall / 2, z + (alongX ? 0 : sg * fwd)), alongX ? deep : across, tall, alongX ? across : deep);
   for (const [size, up] of [[G.legs, 0], [G.torso, G.legs[1]], [G.head, G.height - G.head[1]]]) { const st = part(size, up); st.i = w.stars.length; st.part = 'giant'; st.giant = i; w.stars.push(st); boxes.push(st); }
@@ -27,6 +27,8 @@ export function makeGiants(w) {
   for (let n = 0; n < Math.floor(F.giants / 2) && cells.length; n++) { const [x, z] = cells.splice(Math.floor(r() * cells.length), 1)[0], k = Math.floor(r() * 4); add(x, z, k); add(-x, -z, (k + 2) % 4); }
   if (F.giants % 2 && cells.length) { const [x, z] = cells.splice(Math.floor(r() * cells.length), 1)[0], sg = r() < 0.5 ? -1 : 1; add(sg * x, sg * z, Math.floor(r() * 4)); }
 }
+// giants where a map says: [x, y of the ground under it, z, the way it faces] each (the wilds)
+export function placeGiants(w, spots) { w.giants = []; for (const [x, y, z, k] of spots) w.giants.push(makeGiant(w, w.giants.length, x, z, k, y)); }
 const lift = (g, dy) => { for (const b of g.boxes) { b.c.y += dy; b.min.y += dy; b.max.y += dy; } };
 // the giant goes down, cut by s with a blade moving at `speed` against it. Ropes on it have nothing to hold
 export function dropGiant(g, s, speed, at) {
