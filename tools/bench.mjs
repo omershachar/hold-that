@@ -2,7 +2,7 @@
 // The workbench from a shell: drive the sandbox page the owner has open, and see what he does there.
 //   node tools/bench.mjs status                         the pages connected: what each shows, its size, controls, fps, recording
 //   node tools/bench.mjs load <situation> [key=value]   every page loads it now (the link's parameters: variant, style, bot, level, size, view, ...)
-//   node tools/bench.mjs set key=value ...              a tuning knob of a room with gravity, on the scenario that is running: g, reel, rope, jump, walk, air, airmax (a number, or "default")
+//   node tools/bench.mjs set key=value ...              a tuning knob of a room with gravity, on the scenario that is running: g, pull, kick, soft, hurt, hurtLegs, hurtFull, gas and the rest of src/sandbox/knobs.js (a number, or "default"); the drawer's "Copy these numbers" gives a line this takes
 //   node tools/bench.mjs say "<text>"                   a note on his screen, until he dismisses it or the next one
 //   node tools/bench.mjs view follow [n]|free|play|next|prev    the camera: follow soldier n, fly free, or back to playing
 //   node tools/bench.mjs speed 1|0.5|0.25|0             slow motion; 0 pauses

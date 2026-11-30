@@ -12,7 +12,18 @@
 <button id="open" type="button" title="The workbench's drawer (the ` key, or F2)" aria-label="Open the workbench's drawer">&#8801;</button>
 <div id="rec" hidden></div>
 <!-- the readout while flying in a room with gravity: the workbench's own, not the game's HUD -->
-<div id="fly" hidden aria-label="Flight readout"></div>
+<!-- speed is coloured by what that speed straight into a surface would do; on its bar the ticks are the three impact speeds and the tall mark is the top speed -->
+<div id="fly" hidden aria-label="Flight readout" data-tier="0">
+  <div class="big" id="flySpeedRow"><b id="flySpeed">0</b><span class="u">m/s</span><em id="flyTier"></em></div>
+  <div class="bar" id="flySpeedBar"><i id="flyBar"></i><u id="flyM1" data-tier="1"></u><u id="flyM2" data-tier="2"></u><u id="flyM3" data-tier="3"></u><s id="flySoft"></s></div>
+  <div class="big sm"><b id="flyHeight">0</b><span class="u">m up</span></div>
+  <div id="flyGasRow"><span class="k">Gas</span><div class="bar"><i id="flyGasBar"></i></div><b id="flyGas">0</b><span class="u">s</span></div>
+  <div class="hands"><span id="flyL" data-s="ready"><span class="k">L rope</span><b id="flyLv"></b></span><span id="flyR" data-s="ready"><span class="k">R rope</span><b id="flyRv"></b></span></div>
+  <div id="flyRoll" data-s="ready"><span class="k">Roll</span><b id="flyRollV"></b></div>
+  <div id="flyLast" class="more" data-tier="0"><span class="k">Last hit</span><b id="flyLastV"></b></div>
+  <div class="more"><span class="k">Best</span>top <b id="flyTop">0</b> m/s · air <b id="flyAir">0</b> s</div>
+  <div class="more"><span class="k">Hits</span><b id="flyHits">0 / 0 / 0</b> <span class="k2">stagger / legs / frozen</span> · rolled <b id="flySaved">0</b></div>
+</div>
 <div id="note" hidden role="status"><span class="cap">From your agent</span><p id="noteText"></p><button class="btn" id="noteOk" type="button">Got it</button></div>
 <aside id="drawer" aria-label="The workbench">
   <div class="top"><h1>Battle Room workbench</h1><button class="btn" id="close" type="button">Close ( ` )</button></div>
@@ -20,8 +31,9 @@
   <p id="status" aria-live="polite"></p>
   <div id="variants" hidden><b id="variantTitle"></b><div class="row" id="variantOptions"></div><p id="variantNote"></p>
     <div id="styles" hidden><div class="group"><span class="cap">Your style</span><div class="row" id="styleYou"></div></div><div class="group"><span class="cap">The bot's style</span><div class="row" id="styleBot"></div></div><div class="group"><span class="cap">The bot's level</span><div class="row" id="styleLevel"></div></div><p id="styleNote"></p><p id="levelNote"></p></div></div>
-  <div id="knobs" hidden><b>Tuning: this room's numbers, changed while it runs</b><div id="knobRows"></div><button class="btn" id="knobReset" type="button">Back to the rules' own numbers</button>
-    <p class="sub">Each change is in force at once, nothing restarts, and it is in the link below, so a set you like can be sent. A recording keeps every change on the tick it was made. The jump is scaled for you only; the other numbers are the rules' own tables, in this page only. From a shell: node tools/bench.mjs set g=14 reel=20</p></div>
+  <div id="knobs" hidden><b>Tuning: this room's numbers, changed while it runs</b><div id="knobRows"></div>
+    <div class="changed"><span class="cap">What you changed</span><code id="knobLine"></code><div class="row"><button class="btn" id="knobCopy" type="button">Copy these numbers</button><button class="btn" id="knobReset" type="button">Back to the rules' own numbers</button></div></div>
+    <p class="sub">Each change is in force at once, nothing restarts, and it is in the link below, so a set you like can be sent. A recording keeps every change on the tick it was made. The short name after each label is the one the link, the copied line and the shell use: node tools/bench.mjs set g=14 pull=55. The jump is scaled for you only; the other numbers are the rules' own tables, in this page only.</p></div>
   <div class="bar">
     <div class="group"><span class="cap">View</span><div class="row"><span class="row" id="cams"></span><button class="btn" id="prev" type="button">&#9664; Previous</button><button class="btn" id="next" type="button">Next &#9654;</button></div><p class="sub" id="camNote"></p></div>
     <div class="group"><span class="cap">Time</span><div class="row"><button class="btn" id="restart" type="button" title="The same scenario from its first tick, with the same seed">Restart</button><a class="btn" id="pause"></a><button class="btn" id="step" type="button">One frame</button><span class="row" id="speeds"></span></div></div>

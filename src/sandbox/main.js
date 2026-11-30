@@ -7,7 +7,8 @@ import { SITUATIONS, VARIANTS, STYLE_PICK, makeHelper } from './situations.js';
 import { SCREENS, MISSING } from './screens.js';
 import { makeRecorder } from './record.js';
 import { connectBench } from './bench.js';
-import { KNOBS, readKnobs, knobDefaults, setTable, knobText } from './knobs.js';
+import { KNOBS, GROUPS, readKnobs, knobDefaults, setTable, knobText, knobLine } from './knobs.js';
+import { makeFlight, flightNow, TIER_WORD } from './flight.js';
 
 const $ = id => document.getElementById(id);
 const SIZES = { desktop: { w: 1280, h: 720, label: 'Desktop' }, phone: { w: 390, h: 844, label: 'Phone upright' }, 'phone-wide': { w: 844, h: 390, label: 'Phone sideways' } };
@@ -55,13 +56,13 @@ function onTick(w, phase) {
     // the jump knob: the pilot's own push, scaled just after the rules made it (no table holds PUSH_MAX). After the recorder's hash of this tick, so a replay writes it where it was written here
     if (K.jump !== 1 && p.stats.pushes > K.n0) { s.vel.sub(K.v0).multiplyScalar(K.jump).add(K.v0); if (rec) rec.edit(['x', 'y', 'z'].map(a => [`soldiers.${s.id}.vel.${a}`, s.vel[a]])); }
     // the readout: the fastest and the longest off every surface since the last restart
-    const v = s.vel.length(); if (v > FLY.top) FLY.top = v; FLY.air = s.contact || s.full ? 0 : FLY.air + 1; if (FLY.air > FLY.longest) FLY.longest = FLY.air;
+    FLY.tick(s); for (const e of w.events) FLY.event(e, s.id); // (the events are read here, before the game drains them)
   }
   if (phase) { for (const e of w.events) if (e.type !== 'log') recent.push(e.type + (e.id != null ? ':' + e.id : '') + (e.by != null && e.by >= 0 ? '<' + e.by : '')); if (recent.length > 24) recent.splice(0, recent.length - 24); }
 }
 // --- tuning: the knobs of a room with gravity (knobs.js), on the world that is running ---
 // K: the page's hold on the game's own copy of the rules (C, its constants module), the rules' own numbers (def), what is in force (now), and the jump's scale. FLY: the readout's records
-let K = null; const FLY = { top: 0, air: 0, longest: 0 };
+let K = null; const FLY = makeFlight();
 function applyKnobs() {
   if (!K || !live && !K.fresh) return; const b = game(); if (!b || !b.world) return;
   for (const k of KNOBS) { const v = view.knobs[k.key] ?? K.def[k.key]; if (K.now[k.key] === v) continue; K.now[k.key] = v;
@@ -69,8 +70,23 @@ function applyKnobs() {
     else if (k.at === 'jump') K.jump = v / K.def.jump;
     else if (setTable(K.C, k.at, v) !== undefined && rec) rec.table(k.at, v); }
 }
-function flyNow() { const b = game(), s = b && b.world && b.player; if (!K || !s) return null; const l = s.line || s.line2;
-  return { height: +(s.pos.y - K.floor).toFixed(1), speed: +s.vel.length().toFixed(1), rope: l ? +l.at.distanceTo(s.pos).toFixed(1) : null, top: +FLY.top.toFixed(1), air: +(FLY.longest / 60).toFixed(1), standing: !!s.contact }; }
+// the flight readout's numbers (flight.js), read off the pilot's suit and the rules' GRAV as the knobs have it
+function flyNow() { const b = game(), s = b && b.world && b.player; return K && s ? flightNow(s, b.world, K.C.GRAV, K.floor, FLY) : null; }
+// the same for the telemetry and the checks, rounded
+function flyShort() { const f = flyNow(), r = v => v == null ? null : +v.toFixed(1); if (!f) return null;
+  return { height: r(f.height), speed: r(f.speed), tier: TIER_WORD[f.tier], rope: r(f.rope), gas: r(f.gas), tank: f.tank, hands: f.hands.map(h => h.state === 'cooling' ? 'cooling ' + h.left.toFixed(1) : h.state), roll: f.roll.state, stun: r(f.stun), last: f.last ? { speed: r(f.last.speed), tier: TIER_WORD[f.last.tier], rolled: f.last.rolled } : null, top: r(f.top), air: r(f.air), hits: f.hits, saved: f.saved, standing: f.standing }; }
+// the readout on the page: built once in sandbox.html, and only its numbers, widths and classes are written here
+const HAND_WORD = { ready: 'ready', out: 'out', cooling: '' }, ROLL_WORD = { ready: 'ready', rolling: 'rolling', locked: 'locked', cooling: 'landing only', none: 'no' };
+function drawFly(f) {
+  const el = $('fly'), t = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; }, top = Math.max(f.hard, f.marks[2]) * 1.05, pc = v => Math.min(100, v / top * 100).toFixed(1) + '%';
+  el.dataset.tier = f.tier; t('flySpeed', f.speed.toFixed(0)); t('flyTier', f.tier ? TIER_WORD[f.tier] + ' if you hit' : ''); t('flyHeight', f.height.toFixed(0));
+  $('flyBar').style.width = pc(f.speed); $('flySoft').style.left = pc(f.soft); f.marks.forEach((m, i) => { $('flyM' + (i + 1)).style.left = pc(m); });
+  $('flyGasBar').style.width = Math.min(100, f.gas / f.tank * 100).toFixed(1) + '%'; t('flyGas', f.gas.toFixed(1)); $('flyGasRow').classList.toggle('low', f.gas < 1); $('flyGasRow').classList.toggle('burn', f.pulling > 0);
+  f.hands.forEach((h, i) => { const e = $(i ? 'flyR' : 'flyL'); e.dataset.s = h.state; t(i ? 'flyRv' : 'flyLv', h.state === 'cooling' ? h.left.toFixed(1) + ' s' : h.state === 'out' ? h.len.toFixed(0) + ' m' : HAND_WORD[h.state]); });
+  $('flyRoll').dataset.s = f.stun > 0 ? 'none' : f.roll.state; t('flyRollV', f.stun > 0 ? 'staggered ' + f.stun.toFixed(1) + ' s' : ROLL_WORD[f.roll.state] + (f.roll.left > 0 && f.roll.state !== 'rolling' ? ' ' + f.roll.left.toFixed(1) + ' s' : ''));
+  const l = f.last; $('flyLast').dataset.tier = l ? l.tier : 0; t('flyLastV', l ? `${l.speed.toFixed(0)} m/s · ${l.tier ? TIER_WORD[l.tier] : 'unhurt'}${l.rolled ? ' · roll saved a tier' : ''}` : 'none yet');
+  t('flyTop', f.top.toFixed(0)); t('flyAir', f.air.toFixed(1)); t('flyHits', f.hits.join(' / ')); t('flySaved', String(f.saved));
+}
 const game = () => frame && frame.contentWindow && frame.contentWindow.__battleroom;
 // The game decides "is this a touch screen" once, as it loads, by asking the browser about the pointer. The sandbox
 // answers that question for it, in the frame only, before the game's code runs.
@@ -113,7 +129,7 @@ const say = (text, bad) => { $('status').textContent = text; $('status').classLi
 async function show() {
   if (rec) stopRecording(); // a restart or another scenario ends a recording, and what it held is saved
   const recording = wantRec && readLink().kind === 'situation'; wantRec = false;
-  const my = ++run; live = null; K = null; FLY.top = FLY.air = FLY.longest = 0; view = readLink(); draw(); say('Opening…'); window.__sandbox.ready = false; window.__sandbox.error = null;
+  const my = ++run; live = null; K = null; FLY.reset(); view = readLink(); draw(); say('Opening…'); window.__sandbox.ready = false; window.__sandbox.error = null;
   try {
     const b = await loadGame(view.touch); if (my !== run) return;
     const w = frame.contentWindow, doc = w.document;
@@ -174,7 +190,7 @@ function loop(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now; requestAnimationFrame(loop);
   $('rec').hidden = !rec; if (rec) $('rec').textContent = `Recording  ${Math.floor(rec.ticks / 3600)}:${String(Math.floor(rec.ticks / 60) % 60).padStart(2, '0')}`;
   const fl = live && view.kind === 'situation' && view.item.fly ? flyNow() : null; $('fly').hidden = !fl;
-  if (fl) $('fly').innerHTML = `<span><b>${fl.height.toFixed(1)}</b> m up</span><span><b>${fl.speed.toFixed(1)}</b> m/s</span><span>rope <b>${fl.rope == null ? 'none' : fl.rope.toFixed(1) + ' m'}</b></span><span>top<i> speed</i> <b>${fl.top.toFixed(1)}</b> m/s</span><span><i>longest in the </i>air <b>${fl.air.toFixed(1)}</b> s</span>`;
+  if (fl) drawFly(fl);
   if (!live) return;
   if (live.staged) { if (!view.paused) { live.acc += dt * 30 * view.speed; const n = Math.min(4, Math.floor(live.acc)); if (n) { live.acc -= n; advance(n); tell(); } } }
   else { if (live.wait && (frame.contentDocument.pointerLockElement || view.cam !== 'play')) { live.wait = false; live.b.setManual(view.paused || view.speed !== 1); }
@@ -206,10 +222,16 @@ function draw() {
     $('levelNote').textContent = `The bot's level: ${lv.options.find(o => o.id === view.level).note} A change takes hold at once; nothing restarts.`; }
   // the tuning knobs: built once (a slider being dragged must not be replaced under the finger), then only their numbers are written
   const kn = view.kind === 'situation' && !!view.item.knobs; $('knobs').hidden = !kn;
-  if (kn) { if (!$('knobRows').children.length) { $('knobRows').innerHTML = KNOBS.map(k => `<label class="knob" data-k="${k.key}"><span class="cap">${k.label}</span><input type="range" min="${k.min}" max="${k.max}" step="${k.step}" aria-label="${k.label}"><output></output></label>`).join('');
+  if (kn) { if (!$('knobRows').children.length) { const one = k => `<label class="knob" data-k="${k.key}"><span class="cap">${k.label} <code>${k.key}</code></span><input type="range" min="${k.min}" max="${k.max}" step="${k.step}" aria-label="${k.label}"><output></output></label>`;
+      // a group is a fold (the first is open); a knob with a sub-heading sits in a box with the others of the same sub-heading
+      $('knobRows').innerHTML = GROUPS.map(g => { let sub = null, h = ''; for (const k of KNOBS.filter(k => k.group === g.id)) { if ((k.sub || null) !== sub) { if (sub) h += '</div>'; sub = k.sub || null; if (sub) h += `<div class="subgroup"><span class="cap">${sub}</span>`; } h += one(k); } if (sub) h += '</div>';
+        return `<details class="kgroup" data-g="${g.id}"${g.open ? ' open' : ''}><summary>${g.title}<span class="n"></span></summary>${h}</details>`; }).join('');
       $('knobRows').addEventListener('input', e => { const row = e.target.closest('.knob'); if (!row || !K) return; const key = row.dataset.k, v = +e.target.value, knobs = { ...view.knobs }; if (v === K.def[key]) delete knobs[key]; else knobs[key] = v; setView({ knobs }); }); }
     for (const k of KNOBS) { const row = $('knobRows').querySelector(`.knob[data-k="${k.key}"]`), v = view.knobs[k.key] ?? (K ? K.def[k.key] : null), own = view.knobs[k.key] == null; if (v != null) row.querySelector('input').value = v;
-      row.querySelector('output').textContent = v == null ? '' : `${v} ${k.unit}${own ? '' : ` (the rules: ${K ? K.def[k.key] : '?'})`}`; row.classList.toggle('set', !own); } }
+      row.querySelector('output').textContent = v == null ? '' : `${v} ${k.unit}${own ? '' : ` (the rules: ${K ? K.def[k.key] : '?'})`}`; row.classList.toggle('set', !own); }
+    // how many of a folded group's numbers are changed, so a change is never out of sight; and the changed set as one line
+    for (const g of GROUPS) { const n = KNOBS.filter(k => k.group === g.id && view.knobs[k.key] != null).length; $('knobRows').querySelector(`.kgroup[data-g="${g.id}"] .n`).textContent = n ? ` · ${n} changed` : ''; }
+    const line = knobLine(view.knobs); $('knobLine').textContent = line || 'Nothing is changed: these are the rules\' own numbers.'; $('knobCopy').disabled = !line; }
   $('link').value = location.origin + location.pathname + link(); document.title = `${view.item.title} · Battle Room workbench`;
 }
 // what must reload the game, and what only changes how it is shown or how fast it runs
@@ -270,10 +292,10 @@ function takeShot() { return new Promise((ok, no) => { const w = frame && frame.
 
 // --- the relay: an agent on this machine drives this page (node tools/bench.mjs) ---
 const relay = connectBench({
-  info: () => { const b = game(); return { situation: view.item.id, kind: view.kind, params: link().slice(1), size: `${innerWidth}x${innerHeight}`, device: view.touch ? 'touch' : view.pad ? 'pad' : 'keyboard', fps: b && b.fps ? Math.round(b.fps) : null, view: view.cam === 'follow' && b && b.watch ? `follow ${b.watch.following}` : view.cam, speed: view.speed, paused: view.paused, recording: rec ? rec.ticks : 0, tuning: K ? knobText(K.now) : '', ready: window.__sandbox.ready, error: window.__sandbox.error }; },
+  info: () => { const b = game(); return { situation: view.item.id, kind: view.kind, params: link().slice(1), size: `${innerWidth}x${innerHeight}`, device: view.touch ? 'touch' : view.pad ? 'pad' : 'keyboard', fps: b && b.fps ? Math.round(b.fps) : null, view: view.cam === 'follow' && b && b.watch ? `follow ${b.watch.following}` : view.cam, speed: view.speed, paused: view.paused, recording: rec ? rec.ticks : 0, tuning: K ? knobText(view.knobs) : '', ready: window.__sandbox.ready, error: window.__sandbox.error }; },
   tele: () => { const b = game(); if (!b || !b.world) return { mode: b ? b.state.mode : 'loading' };
     const s = (b.state.watching && !b.watch.free ? b.world.soldiers[b.watch.following] : null) || b.player, r3 = v => v.toArray().map(x => +x.toFixed(2));
-    return { tick: b.world.tick, mode: b.state.mode, pos: s ? r3(s.pos) : null, speed: s ? +s.vel.length().toFixed(2) : null, hand: s ? s.hand || 'nothing' : null, fly: view.item.fly ? flyNow() : null, state: s ? (s.full ? 'frozen whole' : Object.keys(s.fr).filter(k => s.fr[k]).map(k => k + ' frozen').join(', ')) : '', view: view.cam === 'play' ? null : b.watch.free ? 'free' : 'follow ' + b.watch.following, events: recent.splice(0) }; },
+    return { tick: b.world.tick, mode: b.state.mode, pos: s ? r3(s.pos) : null, speed: s ? +s.vel.length().toFixed(2) : null, hand: s ? s.hand || 'nothing' : null, fly: view.item.fly ? flyShort() : null, state: s ? (s.full ? 'frozen whole' : Object.keys(s.fr).filter(k => s.fr[k]).map(k => k + ' frozen').join(', ')) : '', view: view.cam === 'play' ? null : b.watch.free ? 'free' : 'follow ' + b.watch.following, events: recent.splice(0) }; },
   order(m) {
     if (m.t === 'load') { setDrawer(false); if ('#' + m.hash === location.hash) show(); else location.hash = m.hash; }
     else if (m.t === 'say') note(m.text);
@@ -289,10 +311,12 @@ const relay = connectBench({
 });
 $('restart').addEventListener('click', () => show());
 $('knobReset').addEventListener('click', () => setView({ knobs: {} }));
+// the changed numbers as one line of name=value pairs, for the clipboard: what to paste to the agent, or after "node tools/bench.mjs set"
+$('knobCopy').addEventListener('click', async () => { const line = knobLine(view.knobs), b = $('knobCopy'); if (!line) return; try { await navigator.clipboard.writeText(line); } catch { const r = document.createRange(); r.selectNodeContents($('knobLine')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); document.execCommand && document.execCommand('copy'); } b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy these numbers'; }, 1500); });
 $('step').addEventListener('click', () => { if (!view.paused) location.hash = link({ paused: true }); if (!live) return; if (live.staged) { advance(1); tell(); } else if (live.battle) { live.b.setManual(true); live.b.step(2); } });
 $('copy').addEventListener('click', async () => { $('link').select(); try { await navigator.clipboard.writeText($('link').value); $('copy').textContent = 'Copied'; } catch { document.execCommand && document.execCommand('copy'); $('copy').textContent = 'Copied'; } setTimeout(() => { $('copy').textContent = 'Copy link'; }, 1500); });
 
 // for tools/sandbox-check.cjs and for an agent at the console: what is up, and a way to run a situation forward without waiting
-window.__sandbox = { ready: false, error: null, told: null, SITUATIONS, SCREENS, VARIANTS, get view() { return view; }, get game() { return game(); }, get live() { return live; }, get rec() { return rec; }, get relay() { return relay; }, get knobs() { return K ? { ...K.now } : null; }, get fly() { return flyNow(); }, startRecording, stopRecording, takeShot, restart: () => show(), setView, setDrawer, note,
+window.__sandbox = { ready: false, error: null, told: null, SITUATIONS, SCREENS, VARIANTS, get view() { return view; }, get game() { return game(); }, get live() { return live; }, get rec() { return rec; }, get relay() { return relay; }, get knobs() { return K ? { ...K.now } : null; }, get fly() { return flyShort(); }, get flight() { return FLY; }, startRecording, stopRecording, takeShot, restart: () => show(), setView, setDrawer, note,
   advance(n) { advance(n); tell(); return window.__sandbox.told; }, shows() { return live && !live.H ? !!view.item.shows(live.b, live.u) : null; }, link };
 show();

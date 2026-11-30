@@ -157,6 +157,25 @@ export const WORDS = {
   // the phone's style button: the style in hand, short enough for the button, and the small word under it; and the line the feed prints when you change it
   styleBtn: { fast: 'Fast', medium: 'Med', strong: 'Strong', note: 'style' },
   styleSet: a => `Blade style: ${WORDS.style[a.style] || WORDS.style.medium}`,
+  // A room with gravity (the forest, a development room). The word by the crosshair for what a landing did (by the impact event's tier) and for a rope that
+  // missed or broke; what the surfaces are called there; the status line's first words; and the hint line. a: gas (false: the tank is empty)
+  grav: {
+    impact: { none: 'Rolled clear', stagger: 'Staggered', legs: 'Legs frozen', full: 'Frozen' }, rolled: 'rolled', miss: 'Rope missed', broke: 'Rope broke',
+    surface: { ground: 'the ground', trunk: 'a trunk', bough: 'a bough', edge: 'the edge' },
+    status: { stand: 'Standing on', hold: 'Holding', climb: 'Climbing', lean: 'Against', rope: 'On a rope', air: 'In the air', stun: 'Staggered' }, gas: 'Gas',
+    hints: {
+      stun: 'staggered: no rope, no jump, no cut',
+      rope: a => a.gas ? 'hold the rope: it pulls · let go to fly on with your speed' : 'tank empty: the rope holds but does not pull · stand or hold on to refill',
+      air: { key: () => `hold ${kbd('lineL') + kbd('lineR')} rope · ${kbd('tuck')} just before you land rolls · ${kbd('tuck')} with ${kbdMove()} sidesteps`,
+        pad: () => `${kbd('lineR')} rope · ${kbd('tuck')} just before you land rolls · ${kbd('tuck')} with ${kbdMove()} sidesteps`,
+        touch: () => `hold ${kbd('lineL')} or ${kbd('lineR')} · ${kbd('tuck')} just before you land rolls · ${kbd('tuck')} with ${kbdMove()} sidesteps` },
+      hold: all(() => `${kbdMove()} climb · ${kbd('push')} jump off · let go of ${kbd('grab')} to drop`),
+      lean: all(() => `hold ${kbd('grab')} to hold on`),
+      ground: { key: () => `${kbdMove()} walk · ${kbd('push')} jump · hold ${kbd('lineL') + kbd('lineR')} rope · ${kbd('tuck')} with ${kbdMove()} rolls`,
+        pad: () => `${kbdMove()} walk · ${kbd('push')} jump · ${kbd('lineR')} rope · ${kbd('tuck')} with ${kbdMove()} rolls`,
+        touch: () => `${kbdMove()} walk · ${kbd('push')} jump · hold ${kbd('lineL')} or ${kbd('lineR')} · ${kbd('tuck')} with ${kbdMove()} rolls` },
+    },
+  },
   hints: {
     letGo: all(() => `${kbd('push')} let go and drift off`),
     shove: all(() => `${kbd('push')} shove free`),
@@ -182,6 +201,19 @@ export const WORDS = {
     charge: all(() => `hold ${kbd('push')} to charge · ${kbd('help')} for help`),
   },
 };
+/* A room with gravity: the HUD's words there. Nothing here is read in a room without gravity.
+   s is the pilot's soldier as the sim has it (contact, grab, crawl, line, line2, gas); stunned: a stagger is running */
+// what a surface is called: a star there is a trunk or a bough (its part), a face that points up is the ground, and anything else is the room's edge
+export const gravSurface = (kind, star, ny) => WORDS.grav.surface[kind === 'star' && star ? (star.part === 'bough' ? 'bough' : 'trunk') : ny >= 0.7 ? 'ground' : 'edge'];
+const gravWhere = s => gravSurface(s.contact.kind, s.contact.star, s.contact.n.y);
+// which of the situations the pilot is in: one word for the status line and for the hint line
+export const gravState = (s, stunned) => stunned ? 'stun' : s.contact ? (s.crawl ? 'climb' : s.contact.n.y >= 0.7 ? 'stand' : s.grab ? 'hold' : 'lean') : s.line || s.line2 ? 'rope' : 'air';
+// the status line's first words: 'Standing on the ground', 'Holding a trunk', 'On a rope', 'In the air'
+export const gravStatus = (s, stunned) => { const st = gravState(s, stunned), w = WORDS.grav.status[st]; return s.contact && st !== 'stun' ? `${w} ${gravWhere(s)}` : w; };
+// the hint line
+export const gravHint = (s, stunned) => { const st = gravState(s, stunned), H = WORDS.grav.hints; return say(st === 'stun' ? H.stun : st === 'rope' ? H.rope : st === 'air' ? H.air : st === 'stand' ? H.ground : st === 'lean' ? H.lean : H.hold, { gas: s.gas > 0 }); };
+// the word by the crosshair for an impact: its tier, and whether a roll took one off
+export const gravImpact = e => { const w = WORDS.grav.impact[e.tier] || ''; return e.rolled && e.tier !== 'none' ? `${w} · ${WORDS.grav.rolled}` : w; };
 // a battle's tip: the form here when it names a key, the sim's own words when it does not
 export const tipFor = (id, def) => WORDS.brief.tips[id] ? say(WORDS.brief.tips[id]) : def.tip;
 // the HUD's blade line: with the real swing on (an experiment), the fighting style of the swing follows it; with it off, nothing does

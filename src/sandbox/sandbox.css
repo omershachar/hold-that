@@ -50,10 +50,30 @@ body.drawer #drawer { transform: none; visibility: visible; transition: transfor
 #knobs { margin-top: 10px; padding: 9px 11px; border: 2px solid #2f7d4f; border-radius: 9px; background: #eef8f0; } #knobs[hidden], #fly[hidden] { display: none; }
 #knobs .knob { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; align-items: center; margin-top: 7px; } #knobs .knob .cap { grid-column: 1 / -1; margin: 0; color: #2c3440; }
 #knobs .knob input { width: 100%; min-height: 28px; accent-color: #2f7d4f; } #knobs .knob output { min-width: 9.5em; text-align: right; font-size: 13.5px; font-variant-numeric: tabular-nums; color: #14181f; }
-#knobs .knob.set output { font-weight: 700; color: #1c5a36; } #knobReset { margin: 8px 0 4px; }
-/* the flight readout: over the game, right edge, half way down (clear of the game's own corners); it takes no clicks */
-#fly { position: fixed; z-index: 4; right: 10px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 9px; background: rgba(20, 24, 31, .82); color: #e9eef5; font-size: 13.5px; font-variant-numeric: tabular-nums; pointer-events: none; text-align: right; }
-#fly b { color: #fff; font-size: 16px; }
-#fly span { white-space: nowrap; } #fly i { font-style: normal; }
-/* a phone on its side: one short line at the bottom, between the two thumbs' buttons, clear of the score at the top */
-@media (max-height: 480px) { #fly { top: auto; bottom: 4px; right: 50%; transform: translateX(50%); flex-direction: row; gap: 10px; padding: 3px 9px; font-size: 11.5px; } #fly b { font-size: 12.5px; } #fly i { display: none; } }
+#knobs .knob.set output { font-weight: 700; color: #1c5a36; } #knobs .knob code { font: 11.5px ui-monospace, monospace; text-transform: none; letter-spacing: 0; color: #1c5a36; background: #d9eedf; padding: 0 4px; border-radius: 4px; }
+/* the groups: a fold a heading, the first open; a folded group says how many of its numbers are changed */
+#knobs .kgroup { margin-top: 7px; border: 1px solid #b7d6c2; border-radius: 7px; background: #f8fcf9; padding: 0 9px; } #knobs .kgroup[open] { padding-bottom: 8px; }
+#knobs .kgroup summary { cursor: pointer; padding: 7px 0; font-weight: 700; font-size: 14px; color: #14181f; } #knobs .kgroup summary .n { font-weight: 700; color: #1c5a36; }
+#knobs .subgroup { margin-top: 8px; padding: 6px 8px 8px; border: 1px dashed #7fb394; border-radius: 6px; } #knobs .subgroup > .cap { margin: 0; font-weight: 700; color: #14181f; }
+#knobs .changed { margin-top: 10px; } #knobLine { display: block; padding: 6px 8px; border: 1.5px solid #9aa3b2; border-radius: 7px; background: #fff; color: #14181f; font: 12.5px ui-monospace, monospace; overflow-wrap: anywhere; user-select: all; } #knobs .changed .row { margin: 6px 0 4px; } #knobCopy:disabled { opacity: .5; cursor: default; }
+/* the flight readout: over the game, right edge, half way down (clear of the game's own corners); it takes no clicks. Pale words on its own dark plate, whatever room is behind it.
+   The speed takes the colour of what that speed straight into a surface would do: white nothing, yellow a stagger, orange legs frozen, red the whole suit */
+#fly { --t0: #fff; --t1: #ffd84a; --t2: #ff9a3c; --t3: #ff5a4d; --tier: var(--t0); position: fixed; z-index: 4; right: 10px; top: 50%; transform: translateY(-50%); width: 232px; display: flex; flex-direction: column; gap: 5px; padding: 9px 12px 10px; border-radius: 10px; background: rgba(14, 17, 23, .88); color: #dbe2ec; font-size: 13px; font-variant-numeric: tabular-nums; pointer-events: none; }
+#fly[data-tier="1"] { --tier: var(--t1); } #fly[data-tier="2"] { --tier: var(--t2); } #fly[data-tier="3"] { --tier: var(--t3); }
+#fly b { color: #fff; font-size: 15px; } #fly .k { display: inline-block; min-width: 52px; font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: #aab4c2; } #fly .k2 { font-size: 11px; color: #aab4c2; } #fly .u { margin-left: 4px; color: #aab4c2; }
+#fly .big { display: flex; align-items: baseline; line-height: 1; } #fly .big b { font-size: 44px; font-weight: 800; letter-spacing: -.01em; } #fly .big.sm b { font-size: 28px; } #flySpeedRow b { color: var(--tier); }
+#flyTier { margin-left: auto; font-style: normal; font-weight: 700; font-size: 12.5px; text-transform: uppercase; color: var(--tier); }
+#fly .bar { position: relative; height: 10px; border-radius: 5px; background: #39424f; } #fly .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; background: #fff; }
+#flySpeedBar { margin-bottom: 3px; } #flySpeedBar i { background: var(--tier); } #flySpeedBar u, #flySpeedBar s { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; }
+#flySpeedBar u[data-tier="1"] { background: var(--t1); } #flySpeedBar u[data-tier="2"] { background: var(--t2); } #flySpeedBar u[data-tier="3"] { background: var(--t3); } #flySpeedBar s { top: -5px; bottom: -5px; width: 3px; background: #7fd0ff; }
+#flyGasRow { display: flex; align-items: center; gap: 0; } #flyGasRow .bar { flex: 1; margin-right: 8px; } #flyGasRow .bar i { background: #7fd0ff; } #flyGasRow.burn .bar i { background: #fff; } #flyGasRow.low .bar i, #flyGasRow.low b { background: var(--t3); } #flyGasRow.low b { background: none; color: var(--t3); }
+#fly .hands { display: flex; gap: 10px; } #fly .hands > span { flex: 1; display: flex; flex-direction: column; padding: 3px 7px; border-radius: 6px; border: 1.5px solid #5d6877; } #fly .hands .k { min-width: 0; }
+#fly .hands [data-s="out"] { border-color: #7fd0ff; background: rgba(127, 208, 255, .16); } #fly .hands [data-s="cooling"] { border-color: var(--t2); } #fly .hands [data-s="cooling"] b { color: var(--t2); }
+#flyRoll[data-s="locked"] b, #flyRoll[data-s="none"] b { color: var(--t3); } #flyRoll[data-s="cooling"] b { color: var(--t1); } #flyRoll[data-s="rolling"] b { color: #7fd0ff; }
+#flyLast[data-tier="1"] b { color: var(--t1); } #flyLast[data-tier="2"] b { color: var(--t2); } #flyLast[data-tier="3"] b { color: var(--t3); }
+#fly .more { font-size: 12px; } #fly .more b { font-size: 13px; }
+/* a narrow window (a phone upright): the records go, the rest stays */
+@media (max-width: 520px) { #fly { width: 168px; padding: 7px 9px; } #fly .more { display: none; } #fly .big b { font-size: 34px; } #fly .big.sm b { font-size: 22px; } }
+/* a phone on its side: one short line at the bottom, between the two thumbs' buttons, clear of the score at the top: speed, height, gas, the two hands, the roll */
+@media (max-height: 480px) { #fly { top: auto; bottom: 4px; right: 50%; transform: translateX(50%); width: auto; flex-direction: row; align-items: center; gap: 10px; padding: 3px 10px; font-size: 11.5px; } #fly .more, #flySpeedBar, #flyTier { display: none; }
+  #fly .big b, #fly .big.sm b { font-size: 20px; } #fly b { font-size: 12.5px; } #fly .k { min-width: 0; margin-right: 4px; font-size: 10px; } #flyGasRow .bar { width: 46px; flex: none; margin-right: 5px; } #fly .hands { gap: 5px; } #fly .hands > span { flex-direction: row; align-items: baseline; padding: 1px 5px; white-space: nowrap; } #flyRoll { white-space: nowrap; } }

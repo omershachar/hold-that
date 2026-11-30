@@ -62,7 +62,9 @@ const duelTell = (b, H) => { const s = b.player, e = H.S(H.bot), st = H.styles, 
 // The forest: a room with gravity, flown on the two ropes. You stand on the ground at the middle of the room, in the open lane between the trunks (2 m off the room's centre lines, which are drawn on the ground), with a blade in hand.
 // alone: the bot is parked out of the room; else it stands on the ground 20 m in front of you. No score and no clock ends it
 const forestInit = alone => (b, H) => { const w = b.world, s = b.player, e = w.soldiers.find(m => m.army.side !== s.army.side); H.bot = e.id; H.alone = alone;
-  w.arms = 'blades'; w.def = { ...w.def, scoreTo: Infinity, timeLimit: Infinity }; w.timeLimit = Infinity;
+  // no gun in the forest: the blades-only loadout, and the real swing on for this world (a cut is the blade's arc, as hard as it is moving).
+  // A two-sword loadout is being added to the rules (LOADOUTS in src/sim/weapons.js): when it is there, its name goes here in place of 'blades', and the hands below take what it carries
+  w.arms = 'blades'; w.swing = true; w.def = { ...w.def, scoreTo: Infinity, timeLimit: Infinity }; w.timeLimit = Infinity;
   const y = s.pos.y; // it starts standing on the ground at its own end: that height is the ground's
   for (const m of [s, e]) { m.vel.set(0, 0, 0); m.spin.set(0, 0, 0); m.crawl = null; m.swing = null; m.shieldT = -99; m.blade = true; m.stowed = false; m.hand = 'blade'; }
   s.pos.set(2, y, 2); b.P.bodyQ.identity(); b.P.pitch = 0; b.freecam(null);
@@ -71,7 +73,16 @@ const forestInit = alone => (b, H) => { const w = b.world, s = b.player, e = w.s
 const forestTell = (b, H) => { const w = b.world, s = b.player, e = H.S(H.bot), l = s && (s.line || s.line2), up = s ? s.pos.y - H.y0 : 0;
   return { ok: b.state.mode === 'play' && !!s && w.map === 'forest' && w.gravity > 0 && H.trunks > 0, gravity: w.gravity, trunks: H.trunks, boughs: H.boughs,
     text: !s ? 'You are out.' : `Gravity ${w.gravity.toFixed(2)} m/s². You are ${s.contact ? (up < 0.5 ? 'on the ground' : `holding on, ${up.toFixed(0)} m up`) : l ? `on a rope ${l.at.distanceTo(s.pos).toFixed(0)} m long, ${up.toFixed(0)} m up` : `in the air, ${up.toFixed(0)} m up`}, moving at ${s.vel.length().toFixed(1)} m/s.${H.alone ? '' : ` The bot is ${H.ice(e)}, ${s.pos.distanceTo(e.pos).toFixed(0)} m away.`}` }; };
-const FOREST_HOW = 'How you move here: there is gravity, and the two ropes are how you get about. Fire a rope (left or right) into a trunk or a bough and it holds its length, so you swing under where it bit; let go at the top of a swing to fly on. Hold Tuck and the rope reels you in. A push is your jump, off the ground or off a trunk. Grab holds you to a trunk, and the move keys climb it slowly. On the ground the move keys walk. The pale rings on the trunks are 10 m apart, the ground has a faint line every 2 m and a strong one every 10, and the dark spot on the ground is straight under you. The numbers on the right edge are your height, speed and rope. The Tuning box in this drawer changes gravity, the ropes, the jump, walking and air control while you fly.';
+const FOREST_HOW = 'How you move here. There is gravity, and the two ropes are how you get about. '
+  + 'Ropes: hold a rope key (left or right hand) while looking at a trunk or a bough. The rope jolts you toward where it bit and then pulls you hard for as long as you hold it; let go and you keep all the speed it gave you. Two ropes pull together. A rope never gets longer, so it also swings you. A hand can fire again a moment after its rope comes off, and a shot at nothing costs that hand a second. '
+  + 'Gas: pulling burns the tank, about six seconds of pull. It refills only while you have footing: standing on the ground or a bough, or holding a trunk. With an empty tank a rope still holds and swings you, but does not pull. '
+  + 'Too fast: what counts is your speed into the surface as you meet it, trunk or ground. Under 12 m/s nothing happens; from 12 you are staggered for half a second (no rope, no jump, no cut, and your ropes come off); from 20 your legs freeze; from 28 the whole suit freezes. '
+  + 'Tuck is the roll: press it just before you land (or a blink after) and the landing counts one step lighter, and you keep most of your speed along the ground. A press that meets nothing locks the roll for a moment, so do not hammer it, and no roll saves a landing at 36 m/s or more. With a move key held, Tuck in the air is a short sidestep, and on the ground a roll 4 m that way. '
+  + 'Grab: a trunk does not hold you by itself any more. Hold Grab as you touch it to hold on; then the move keys climb it slowly and a push jumps off. On the ground the move keys walk and a push is your jump. '
+  + 'You carry a blade and no gun, and the blade swings in a real arc. '
+  + 'Reading the room: the pale rings on the trunks are 10 m apart, the ground has a faint line every 2 m and a strong one every 10, and the dark spot on the ground is straight under you. '
+  + 'The panel on the right edge is yours alone: speed (it turns yellow, orange and red at the three impact speeds; the blue mark on its bar is the top speed a pull gives), height, gas, each hand’s rope, the roll, your last hit and your records. '
+  + 'The Tuning box in this drawer changes every one of these numbers while you fly.';
 
 export const SITUATIONS = [
   // --- played by you: the real swing, an experiment ---
