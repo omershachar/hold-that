@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { trunkRadius, speedFeel, canopyMasses, SIDES, FEEL, DENT, CROWN } from '../src/client/forest.js';
+import { forestLayout } from '../src/sim/battles.js';
+import { mulberry } from '../src/sim/constants.js';
+
+const H = 1.5, box = a => H / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))); // the sim's square trunk, from its axis
+
+test('a drawn trunk stays within a few centimetres of its square box on the faces, above the roots', () => {
+  for (let i = 0; i < 720; i++) { const a = i / 720 * Math.PI * 2, d = Math.abs(trunkRadius(a, H, 10, 0.5) - box(a)), nearCorner = Math.abs(Math.abs(Math.cos(a)) - Math.abs(Math.sin(a))) < 0.25;
+    assert.ok(d <= (nearCorner ? 0.13 : 0.05), `${(a * 180 / Math.PI).toFixed(1)} deg: ${d.toFixed(3)} m off the box`); }
+});
+
+test('every point a trunk is built from is on the box within a few centimetres or is a rounded corner', () => {
+  for (let k = 0; k < SIDES; k++) { const a = k / SIDES * Math.PI * 2; assert.ok(Math.abs(trunkRadius(a, H, 20, 1) - box(a)) <= 0.13); }
+});
+
+test('the roots spread at the corners and hardly at the faces, and only near the ground', () => {
+  assert.ok(trunkRadius(Math.PI / 4, H, 0) - trunkRadius(Math.PI / 4, H, 10) > 0.8);
+  assert.ok(trunkRadius(0, H, 0) - trunkRadius(0, H, 10) <= 0.15);
+  assert.equal(trunkRadius(0, H, 3), trunkRadius(0, H, 30));
+});
+
+test('speed feels like nothing at a jog, grows to its top at the fastest pull, and the motion setting turns off the lines and the view change', () => {
+  assert.deepEqual(speedFeel(5), { k: 0, fov: 0, lines: 0, wind: 0 });
+  const top = speedFeel(FEEL.to + 10); assert.equal(top.fov, FEEL.fov); assert.equal(top.lines, 1); assert.equal(top.wind, 1);
+  const mid = speedFeel(26); assert.ok(mid.fov > 0 && mid.fov < FEEL.fov);
+  const off = speedFeel(40, false); assert.equal(off.fov, 0); assert.equal(off.lines, 0); assert.equal(off.wind, 1);
+});
+
+test('the canopy stays over what it grows on, within 6 m of a trunk, and covers no trunk or bough a rope can catch on, for five seeds', () => {
+  for (const seed of [1, 2, 3, 77, 12345]) {
+    const boxes = forestLayout(seed).map(([x, y, z, sx, sy, sz, part]) => ({ x, y, z, hx: sx / 2, hy: sy / 2, hz: sz / 2, part })), { big, small } = canopyMasses(boxes, mulberry(seed));
+    assert.ok(big.length >= boxes.filter(b => b.part === "trunk").length - 2 && small.length > 0);
+    for (const [x, y, z, rx, ry, rz, own] of [...big, ...small]) { const o = boxes[own], lo = [x - rx * DENT, y - ry * DENT, z - rz * DENT], hi = [x + rx * DENT, y + ry * DENT, z + rz * DENT];
+      assert.ok(lo[1] >= o.y + o.hy + 0.5 - 1e-9, `seed ${seed}: a mass hangs below the top of its ${o.part}`);
+      if (o.part === 'trunk') assert.ok(Math.hypot(x - o.x, z - o.z) + Math.max(rx, rz) * DENT <= CROWN + 1e-9, `seed ${seed}: a mass reaches past ${CROWN} m from its trunk`);
+      for (const b of boxes) { if (b.part !== 'trunk' && b.part !== 'bough') continue;
+        const meets = lo[0] < b.x + b.hx && hi[0] > b.x - b.hx && lo[1] < b.y + b.hy && hi[1] > b.y - b.hy && lo[2] < b.z + b.hz && hi[2] > b.z - b.hz;
+        assert.ok(!meets, `seed ${seed}: a mass covers a ${b.part}`); } }
+  }
+});

@@ -67,6 +67,20 @@ export const Audio = (() => {
   function fanfare(win) { if (!ok()) return; const t = ctx.currentTime, p = out(0, 0.9);
     const notes = win ? [220, 277, 330, 440, 554, 660] : [220, 207, 185, 165, 110];
     notes.forEach((f, i) => { const o = ctx.createOscillator(); o.type = win ? 'triangle' : 'sawtooth'; o.frequency.value = f; const g = ctx.createGain(); env(g, t + i * 0.12, 0.02, 0.12, win ? 1.4 : 1.8); const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800; o.connect(lp); lp.connect(g); g.connect(p); o.start(t + i * 0.12); o.stop(t + i * 0.12 + 2.2); }); }
+  // the wind of your own speed (the forest), and the hum of a rope that pulls: built the first time there is any, then only turned up and down.
+  // Quiet on purpose: at the top speed it sits under the effects. Called every frame, it only writes a new level when the level has moved
+  // on: in a battle with gravity. Off, the noise and the oscillators are stopped and let go, and made again the next time there is wind
+  let windG = null, windF = null, humR = null, windSrc = [], windAt = -1, humAt = -1;
+  function wind(level = 0, pull = 0, on = true) {
+    if (!ctx) return;
+    if (!on) { if (windG) { for (const n of windSrc) { try { n.stop(); } catch (e) { } n.disconnect(); } windG.disconnect(); humR.disconnect(); windG = windF = humR = null; windSrc = []; windAt = humAt = -1; } return; }
+    if (!ok()) level = pull = 0; if (!windG && level <= 0 && pull <= 0) return;
+    if (!windG) { const n = ctx.createBufferSource(); n.buffer = noise; n.loop = true; windF = ctx.createBiquadFilter(); windF.type = 'bandpass'; windF.frequency.value = 500; windF.Q.value = 0.6; windG = ctx.createGain(); windG.gain.value = 0; n.connect(windF); windF.connect(windG); windG.connect(sfxBus); n.start();
+      const o = ctx.createOscillator(), o2 = ctx.createOscillator(), lp = ctx.createBiquadFilter(); o.type = 'triangle'; o.frequency.value = 118; o2.type = 'sine'; o2.frequency.value = 236.7; lp.type = 'lowpass'; lp.frequency.value = 900; humR = ctx.createGain(); humR.gain.value = 0; o.connect(lp); o2.connect(lp); lp.connect(humR); humR.connect(sfxBus); o.start(); o2.start(); windSrc = [n, o, o2]; }
+    const t = ctx.currentTime;
+    if (Math.abs(level - windAt) > 0.02) { windAt = level; windG.gain.setTargetAtTime(0.09 * level * level, t, 0.25); windF.frequency.setTargetAtTime(380 + 1500 * level, t, 0.3); }
+    if (Math.abs(pull - humAt) > 0.02) { humAt = pull; humR.gain.setTargetAtTime(0.018 * pull, t, 0.06); }
+  }
   function whoosh(vol = 1) { if (!ok()) return; const t = ctx.currentTime, p = out(0, 0.5); const n = ctx.createBufferSource(); n.buffer = noise; n.loop = true; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.setValueAtTime(300, t); f.frequency.exponentialRampToValueAtTime(2400, t + 1.2); f.Q.value = 0.7; const g = ctx.createGain(); env(g, t, 0.6, 0.12 * vol, 1.2); n.connect(f); f.connect(g); g.connect(p); n.start(t); n.stop(t + 2.2); }
   // the ice blade through the air: a bright filtered swish; claws are lower and rougher
   // rise: how many swings came before this one in a chain; each lifts it three semitones, so a combo is heard climbing
@@ -146,6 +160,6 @@ export const Audio = (() => {
       render(seconds, plan, opts) { return renderScore(seconds, plan, opts); },
       get mode() { return mode; }, get tension() { return tension; }, get voices() { return score ? score.voices : 0; }, get skipped() { return score ? score.skipped : 0; }, get log() { return score ? score.log : []; } };
   })();
-  return { init, zap, freeze, hurt, thud, bump, crawlTick, click, chime, radio, fanfare, whoosh, slash, clink, shatter, growl, horn, lineFire, lineOff, ropeCut, snag, whip, whipLand, slam, handCatch, toggleMute, applyVolumes, pageShown, Music, sfxLevel: () => levelOf(sfxBus), get muted() { return muted; }, get ready() { return !!ctx; }, get state() { return ctx ? ctx.state : null; } };
+  return { init, wind, zap, freeze, hurt, thud, bump, crawlTick, click, chime, radio, fanfare, whoosh, slash, clink, shatter, growl, horn, lineFire, lineOff, ropeCut, snag, whip, whipLand, slam, handCatch, toggleMute, applyVolumes, pageShown, Music, sfxLevel: () => levelOf(sfxBus), get muted() { return muted; }, get ready() { return !!ctx; }, get state() { return ctx ? ctx.state : null; } };
 })();
 export const Music = Audio.Music;

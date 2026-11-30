@@ -14,6 +14,7 @@ import { dlog } from './diag.js';
 import { buildSphereRoom, starGeometry, starMaterial, orbDarkMaps, orbLitMap, lightOf, tintAt, STAR_NEON } from './sphere.js';
 import { solveArm, poseLegs, HIP, LEG, swordHands, TWIN } from './rig.js';
 import { nearestSurface } from '../sim/physics.js';
+import { trunkRadius, canopyMasses, SIDES, ROOTS, DENT } from './forest.js';
 
 const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 
@@ -46,7 +47,7 @@ export function applyQuality(level, why) {
   renderer.setPixelRatio(q.scale);
   for (const rt of [composer.renderTarget1, composer.renderTarget2]) { if (rt.samples !== q.msaa) { rt.samples = q.msaa; rt.dispose(); } }
   const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); composer.setPixelRatio(q.scale); composer.setSize(w, h); bloom.setSize(Math.max(256, w / 2), Math.max(256, h / 2));
-  dlog('quality', { level, name: q.name, why: why || 'set', scale: q.scale });
+  forestQuality(); dlog('quality', { level, name: q.name, why: why || 'set', scale: q.scale });
   return q;
 }
 const useBloom = () => QUALITY[GFX.level].bloom;
@@ -142,7 +143,7 @@ const ROOM_LOOK = {
   sphere: { bg: 0x03040e, ambient: [0x71869f, 1.15], sun: [0xffeeda, 1.7], sun2: [0xbcd4f2, 1.0], hemi: 0.55, exposure: 1.08, bloom: [0.34, 0.86] },
   // the dojo (a room for development): white light from everywhere, no colour from the gates and nothing that glows
   // the forest: daylight. Its sky is a mesh of its own (buildForest), so the background is only what shows before it is built
-  forest: { bg: 0xcfdde6, ambient: [0xffffff, 1.35], sun: [0xfff4e0, 2.0], sun2: [0xdfeaf5, 0.7], hemi: 0, exposure: 1.0, bloom: [0, 1] },
+  forest: { bg: 0xd3dfe4, ambient: [0xffffff, 1.35], sun: [0xfff4e0, 2.0], sun2: [0xdfeaf5, 0.7], hemi: 0, exposure: 1.0, bloom: [0, 1] },
   dojo: { bg: 0xe4e3de, ambient: [0xffffff, 1.25], sun: [0xffffff, 1.5], sun2: [0xffffff, 0.9], hemi: 0, exposure: 1.0, bloom: [0, 1] },
 };
 /* the dojo: a bare white box for trying a fight in, with a grey line every two metres to read speed, distance and which way is up by
@@ -172,57 +173,173 @@ function buildDojo() {
   for (const sg of [-1, 1]) for (const [sx, sy, px, py] of [[G * 2 + w * 2, w, 0, G + w / 2], [G * 2 + w * 2, w, 0, -G - w / 2], [w, G * 2, G + w / 2, 0], [w, G * 2, -G - w / 2, 0]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, 0.08), dark); m.position.set(px, py, sg * (H - 0.04)); g.add(m); }
   scene.add(g); return g;
 }
-/* the forest (a room for development, with gravity): a box 160 x 90 x 160 m drawn as a place with a ground and a sky. The ground carries a grid in metres
-   (a faint line every 2 m, a strong one every 10) to read height and speed against; a trunk is a bark-brown column with a pale ring at every 10 m of height,
-   and a bough carries the same rings, so a ring is a height wherever you see it; the top of anything you can stand on is green. The walls are a haze that
-   thins to nothing toward the top, and the ceiling is not drawn: over the room there is only sky. Fog the colour of the horizon makes what is far paler */
-const FOREST_HAZE = 0xcfdde6, FOREST_ZENITH = 0x8db4d6, FOREST_RING = 10, FOREST_SHADES = 64;
-const forestFog = new THREE.Fog(FOREST_HAZE, 50, 600); // a trunk 100 m off keeps nine tenths of its colour, the far corner two thirds
-let forestRoom = null, forestOn = false, forestTrees = null, forestShade = null, barkMat = null;
+/* the forest (a room for development, with gravity): a box 160 x 90 x 160 m drawn as a place with a ground and a sky, all made here from code.
+   The ground is a forest floor (moss, earth and litter in a canvas, a broader patchwork over the whole room, and the trees' shadows baked into it
+   from the sun) with a thin grid in metres drawn in its shader (a faint line every 2 m, a firmer one every 10) that fades out with distance, and
+   tufts of grass near the camera. A trunk is round to the eye but keeps to its square box (forest.js), with bark, roots at the corners, a pale
+   band at every 10 m of height and a green top; a bough is a branch with a mossy back; over every trunk is a canopy of leaf masses that sways.
+   The walls are a haze that thins to nothing toward the top, the ceiling is sky, and fog the colour of the horizon makes what is far paler.
+   Low quality drops the canopy's smaller masses, the grass and the shadows */
+const FOREST_HAZE = 0xd3dfe4, FOREST_ZENITH = 0x6f9fcf, FOREST_RING = 10, FOREST_SHADES = 64, FOREST_SUN = new THREE.Vector3(50, 110, -35).normalize(), SUN_STEEL = new THREE.Vector3(30, 80, 20);
+const forestFog = new THREE.Fog(FOREST_HAZE, 30, 420); // a trunk 100 m off is a sixth haze, the far corner most of the way
+let forestRoom = null, forestOn = false, forestTrees = null, forestCanopy = null, forestShade = null, barkMat = null, leafMat = null, forestTufts = null, forestDetail = 2, canopyFull = 0, canopyLow = 0;
+const forestU = { uShade: { value: null }, uTime: { value: 0 } }, shadeTex = [null, null]; // the ground's patchwork: [without shadows, with them]
+const SHADE_PX = 256;
+// the floor's patchwork over the whole room, lighter and darker, greener and browner: a multiplier the ground's shader reads by world position
+function shadeCanvas() {
+  const [c, x] = makeCanvas(SHADE_PX), r = mulberry(23); x.fillStyle = '#f0f0ea'; x.fillRect(0, 0, SHADE_PX, SHADE_PX);
+  for (let i = 0; i < 70; i++) { const px = r() * SHADE_PX, py = r() * SHADE_PX, rad = 8 + r() * 28, g = x.createRadialGradient(px, py, 0, px, py, rad), v = r();
+    g.addColorStop(0, v < 0.35 ? 'rgba(150,120,80,0.35)' : v < 0.7 ? 'rgba(90,120,60,0.3)' : 'rgba(255,255,220,0.35)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(px - rad, py - rad, rad * 2, rad * 2); }
+  return [c, x];
+}
+const groundPx = (x, z) => [(x / (2 * H) + 0.5) * SHADE_PX, (0.5 - z / (2 * H)) * SHADE_PX], groundAt = (p, y) => { const t = (y + HY) / FOREST_SUN.y; return groundPx(p.x - FOREST_SUN.x * t, p.z - FOREST_SUN.z * t); };
+function softSpot(x, px, py, rad, a) { const g = x.createRadialGradient(px, py, 0, px, py, rad); g.addColorStop(0, `rgba(40,52,70,${a})`); g.addColorStop(0.6, `rgba(40,52,70,${a * 0.6})`); g.addColorStop(1, 'rgba(40,52,70,0)'); x.fillStyle = g; x.fillRect(px - rad, py - rad, rad * 2, rad * 2); }
 function buildForest() {
-  const g = new THREE.Group(), T = 512, [c, x] = makeCanvas(T), m = T / FOREST_RING;
-  x.fillStyle = '#8f9f74'; x.fillRect(0, 0, T, T);
-  for (let i = 0; i < 2600; i++) { x.fillStyle = Math.random() < 0.5 ? 'rgba(70,84,52,0.16)' : 'rgba(222,230,196,0.16)'; x.fillRect(Math.random() * T, Math.random() * T, 2 + Math.random() * 5, 2 + Math.random() * 5); }
-  x.fillStyle = '#7f8d68'; for (let i = 1; i < FOREST_RING / 2; i++) { x.fillRect(i * 2 * m - 1.5, 0, 3, T); x.fillRect(0, i * 2 * m - 1.5, T, 3); }
-  x.fillStyle = '#4c5a3d'; x.fillRect(0, 0, T, 5); x.fillRect(0, T - 5, T, 5); x.fillRect(0, 0, 5, T); x.fillRect(T - 5, 0, 5, T);
-  const grid = tex(c); grid.wrapS = grid.wrapT = THREE.RepeatWrapping; grid.anisotropy = 8; grid.repeat.set(H * 2 / FOREST_RING, H * 2 / FOREST_RING);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(H * 2, H * 2), new THREE.MeshBasicMaterial({ map: grid })); ground.rotation.x = -Math.PI / 2; ground.position.y = -HY; g.add(ground);
-  // the walls: the haze at the ground, nothing at the top, with the 10 m lines of the ground carried up them
-  const [wc, wx] = makeCanvas(128); wx.fillStyle = '#fff'; wx.fillRect(0, 0, 128, 128); wx.fillStyle = '#93a3ab'; wx.fillRect(0, 0, 128, 3); wx.fillRect(0, 0, 3, 128);
+  const g = new THREE.Group(), T = 512, [c, x] = makeCanvas(T), r = mulberry(11), TILE = 16; // the floor: 16 m a tile
+  x.fillStyle = '#7a9358'; x.fillRect(0, 0, T, T);
+  const blob = (cx, cy, rad, col) => { for (const ox of [-T, 0, T]) for (const oy of [-T, 0, T]) { const gg = x.createRadialGradient(cx + ox, cy + oy, 0, cx + ox, cy + oy, rad); gg.addColorStop(0, col); gg.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gg; x.fillRect(cx + ox - rad, cy + oy - rad, rad * 2, rad * 2); } };
+  for (let i = 0; i < 40; i++) { const v = r(); blob(r() * T, r() * T, 30 + r() * 70, v < 0.4 ? 'rgba(54,80,38,0.4)' : v < 0.7 ? 'rgba(128,104,70,0.4)' : 'rgba(170,190,110,0.35)'); }
+  for (let i = 0; i < 4200; i++) { const v = r(), px = r() * T, py = r() * T; // blades of grass, bits of leaf and twig, a few pebbles
+    if (v < 0.62) { x.strokeStyle = r() < 0.5 ? 'rgba(52,78,34,0.5)' : 'rgba(170,196,112,0.45)'; x.lineWidth = 1 + r(); x.beginPath(); x.moveTo(px, py); x.lineTo(px + (r() - 0.5) * 6, py - 4 - r() * 8); x.stroke(); }
+    else if (v < 0.92) { x.fillStyle = r() < 0.5 ? 'rgba(150,112,60,0.55)' : 'rgba(110,84,52,0.5)'; x.fillRect(px, py, 2 + r() * 4, 1.5 + r() * 2.5); }
+    else { x.fillStyle = 'rgba(170,166,150,0.6)'; x.beginPath(); x.arc(px, py, 1 + r() * 2.2, 0, 6.3); x.fill(); } }
+  const floor = tex(c); floor.wrapS = floor.wrapT = THREE.RepeatWrapping; floor.anisotropy = 8; floor.repeat.set(H * 2 / TILE, H * 2 / TILE);
+  shadeTex[0] = tex(shadeCanvas()[0]); forestU.uShade.value = shadeTex[0];
+  const groundMat = new THREE.MeshBasicMaterial({ map: floor });
+  // the grid is drawn by the ground's shader in world metres, one pixel wide at any range (fwidth), and gone by 70 m, where it would only shimmer
+  groundMat.onBeforeCompile = sh => { sh.uniforms.uShade = forestU.uShade;
+    sh.vertexShader = 'varying vec3 vGW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vGW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'varying vec3 vGW;\nuniform sampler2D uShade;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  diffuseColor.rgb *= texture2D(uShade, vec2(vGW.x / ${(2 * H).toFixed(1)} + 0.5, 0.5 - vGW.z / ${(2 * H).toFixed(1)})).rgb;
+  { float fade = 1.0 - smoothstep(16.0, 70.0, distance(vGW, cameraPosition));
+    vec2 c2 = vGW.xz / 2.0, w2 = max(fwidth(c2), vec2(1e-4)), g2 = abs(fract(c2 - 0.5) - 0.5) / w2;
+    vec2 c10 = vGW.xz / 10.0, w10 = max(fwidth(c10), vec2(1e-4)), g10 = abs(fract(c10 - 0.5) - 0.5) / w10;
+    float l2 = (1.0 - min(min(g2.x, g2.y), 1.0)) * (1.0 - smoothstep(0.1, 0.35, max(w2.x, w2.y)));
+    float l10 = 1.0 - min(min(g10.x, g10.y) / 1.4, 1.0);
+    diffuseColor.rgb *= 1.0 - fade * max(0.1 * l2, 0.22 * l10); }`); };
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(H * 2, H * 2), groundMat); ground.rotation.x = -Math.PI / 2; ground.position.y = -HY; g.add(ground);
+  // the walls: the haze at the ground, nothing at the top, with the 10 m lines of the ground carried up them, faintly
+  const [wc, wx] = makeCanvas(128); wx.fillStyle = '#fff'; wx.fillRect(0, 0, 128, 128); wx.fillStyle = '#b3c1c8'; wx.fillRect(0, 0, 128, 2); wx.fillRect(0, 0, 2, 128);
   const lines = tex(wc); lines.wrapS = lines.wrapT = THREE.RepeatWrapping; lines.anisotropy = 8;
-  const pos = [], uv = [], col = [], idx = [], hz = new THREE.Color(0xb4c5c9);
+  const pos = [], uv = [], col = [], idx = [], hz = new THREE.Color(FOREST_HAZE);
   for (const a of [0, 2]) for (const sg of [-1, 1]) { const n = pos.length / 3;
-    for (const [u, v] of [[-H, -HY], [H, -HY], [-H, HY], [H, HY]]) { const p = [0, v, 0]; p[a] = sg * H; p[2 - a] = u; pos.push(...p); uv.push(u / FOREST_RING, (v + HY) / FOREST_RING); col.push(hz.r, hz.g, hz.b, v < 0 ? 0.9 : 0); }
+    for (const [u, v] of [[-H, -HY], [H, -HY], [-H, HY], [H, HY]]) { const p = [0, v, 0]; p[a] = sg * H; p[2 - a] = u; pos.push(...p); uv.push(u / FOREST_RING, (v + HY) / FOREST_RING); col.push(hz.r, hz.g, hz.b, v < 0 ? 0.75 : 0); }
     if (a === 0 ? sg > 0 : sg < 0) idx.push(n, n + 1, n + 2, n + 2, n + 1, n + 3); else idx.push(n, n + 2, n + 1, n + 2, n + 3, n + 1); } // seen from inside only: a camera outside the room looks straight in
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); geo.setIndex(idx);
   g.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: lines, vertexColors: true, transparent: true, depthWrite: false })));
-  // the sky: the haze at the horizon and below it, bluer overhead. A mesh and not the scene's background, so it goes through the same tone mapping as the fog that fades into it
-  const sky = new THREE.SphereGeometry(700, 24, 12), sp = sky.attributes.position, sc = [], lo = new THREE.Color(FOREST_HAZE), hi = new THREE.Color(FOREST_ZENITH), t = new THREE.Color();
-  for (let i = 0; i < sp.count; i++) { t.copy(lo).lerp(hi, clamp(sp.getY(i) / 700 * 1.4, 0, 1)); sc.push(t.r, t.g, t.b); } sky.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
+  // the sky: the haze at the horizon and below it, deeper blue overhead, and a warm glow round the sun. A mesh and not the scene's background, so it goes through the same tone mapping as the fog that fades into it
+  const sky = new THREE.SphereGeometry(700, 24, 12), sp = sky.attributes.position, sc = [], lo = new THREE.Color(FOREST_HAZE), hi = new THREE.Color(FOREST_ZENITH), warm = new THREE.Color(0xfff3da), t = new THREE.Color(), d = V3();
+  for (let i = 0; i < sp.count; i++) { d.fromBufferAttribute(sp, i).normalize(); const sd = Math.max(0, d.dot(FOREST_SUN)); t.copy(lo).lerp(hi, clamp(Math.pow(Math.max(0, d.y), 0.7) * 1.25, 0, 1)).lerp(warm, Math.min(1, Math.pow(sd, 6) * 0.6 + Math.pow(sd, 80) * 0.6)); sc.push(t.r, t.g, t.b); }
+  sky.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
   g.add(new THREE.Mesh(sky, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false })));
-  // bark: 3 m across and 10 m up, streaked, with the pale ring at the foot of every 10 m
-  const [bc, bx] = makeCanvas(256); bx.fillStyle = '#8b6a48'; bx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 90; i++) { bx.fillStyle = Math.random() < 0.55 ? 'rgba(52,34,20,0.3)' : 'rgba(196,160,118,0.25)'; bx.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 4, 30 + Math.random() * 120); }
-  bx.fillStyle = '#efe6cc'; bx.fillRect(0, 256 - 12, 256, 12); bx.fillStyle = '#3d2a1a'; bx.fillRect(0, 256 - 15, 256, 3); bx.fillRect(0, 0, 256, 2);
+  // bark: 3 m round and 10 m up. Furrows that wander up it, lighter ridges, a few knots, and a pale band of lichen at the foot of every 10 m
+  const BW = 256, BH = 512, bc = document.createElement('canvas'); bc.width = BW; bc.height = BH; const bx = bc.getContext('2d'), br = mulberry(31);
+  bx.fillStyle = '#7d5f43'; bx.fillRect(0, 0, BW, BH);
+  for (let i = 0; i < 46; i++) { let px = br() * BW; const w = 2 + br() * 5, dark = br() < 0.6; bx.strokeStyle = dark ? `rgba(44,30,20,${0.35 + br() * 0.3})` : `rgba(176,146,110,${0.2 + br() * 0.2})`; bx.lineWidth = w; bx.beginPath(); bx.moveTo(px, -10);
+    for (let y = 0; y <= BH + 10; y += 24) { px += (br() - 0.5) * 9; bx.lineTo(px, y); } bx.stroke();
+    if (px < w * 2 || px > BW - w * 2) { bx.save(); bx.translate(px < BW / 2 ? BW : -BW, 0); bx.stroke(); bx.restore(); } } // furrows that cross the seam carry on round it
+  for (let i = 0; i < 900; i++) { bx.fillStyle = br() < 0.5 ? 'rgba(40,28,18,0.25)' : 'rgba(200,176,140,0.18)'; bx.fillRect(br() * BW, br() * BH, 1 + br() * 3, 2 + br() * 6); }
+  for (let i = 0; i < 4; i++) { const px = 20 + br() * (BW - 40), py = 40 + br() * (BH - 100); bx.fillStyle = 'rgba(40,26,16,0.55)'; bx.beginPath(); bx.ellipse(px, py, 6 + br() * 5, 10 + br() * 8, 0, 0, 6.3); bx.fill(); bx.strokeStyle = 'rgba(170,140,104,0.4)'; bx.lineWidth = 2; bx.stroke(); }
+  bx.fillStyle = 'rgba(196,204,170,0.75)'; bx.fillRect(0, BH - 9, BW, 9); bx.fillStyle = 'rgba(196,204,170,0.3)'; bx.fillRect(0, BH - 14, BW, 5);
   const bark = tex(bc); bark.wrapS = bark.wrapT = THREE.RepeatWrapping; bark.anisotropy = 8; barkMat = new THREE.MeshLambertMaterial({ map: bark, vertexColors: true });
+  // leaves: faceted masses, darker underneath; they sway a little, as the whole mass and not leaf by leaf
+  leafMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  leafMat.onBeforeCompile = sh => { sh.uniforms.uTime = forestU.uTime; sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n float sw = sin(uTime * 0.8 + position.x * 0.05 + position.z * 0.04) * 0.22; transformed.x += sw * (1.0 + 0.4 * sin(position.y)); transformed.z += sw * 0.6;'); };
+  // grass: a tuft of five blades, dark at the root, drawn only near the camera (forestTick)
+  const tp = [], tc = [], tr = mulberry(5);
+  for (let i = 0; i < 5; i++) { const a = i / 5 * 6.283 + tr(), lean = 0.12 + tr() * 0.15, hgt = 0.28 + tr() * 0.3, w = 0.035, cx = Math.cos(a), cz = Math.sin(a), px = -cz * w, pz = cx * w;
+    tp.push(-px + cx * 0.04, 0, -pz + cz * 0.04, px + cx * 0.04, 0, pz + cz * 0.04, cx * lean, hgt, cz * lean); tc.push(0.2, 0.3, 0.13, 0.2, 0.3, 0.13, 0.42, 0.56, 0.25); }
+  const tuft = new THREE.BufferGeometry(); tuft.setAttribute('position', new THREE.Float32BufferAttribute(tp, 3)); tuft.setAttribute('color', new THREE.Float32BufferAttribute(tc, 3));
+  forestTufts = new THREE.InstancedMesh(tuft, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), TUFTS); forestTufts.count = 0; forestTufts.frustumCulled = false; g.add(forestTufts);
   // a round dark mark on the ground straight under every suit: how high you are, and where you would land
   const disc = new THREE.CircleGeometry(1, 20); disc.rotateX(-Math.PI / 2);
   forestShade = new THREE.InstancedMesh(disc, new THREE.MeshBasicMaterial({ color: 0x2c3524, transparent: true, opacity: 0.5, depthWrite: false }), FOREST_SHADES); forestShade.count = 0; forestShade.frustumCulled = false; g.add(forestShade);
   scene.add(g); return g;
 }
-// the trunks and boughs of this battle (they move with its seed), as one mesh whose bark is laid by the room's own metres
+// the trunks and boughs of this battle (they move with its seed) as one mesh, the canopy as another, and the shadows they cast baked into the ground
+const _bn = V3();
 function buildTrees(stars) {
-  if (forestTrees) { forestRoom.remove(forestTrees); forestTrees.geometry.dispose(); }
-  const pos = [], uv = [], col = [], nor = [], idx = [];
-  for (const st of stars) { if (st.part === 'giant') continue; const bough = st.part === 'bough';
-    for (let a = 0; a < 3; a++) for (const sg of [-1, 1]) { if (a === 1 && sg < 0 && !bough) continue; // a trunk's foot is in the ground
-      const b = (a + 1) % 3, d = (a + 2) % 3, n = pos.length / 3, hA = a === 1 ? 0 : 2 - a, top = a === 1 && sg > 0;
-      for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const p = st.c.toArray(); p[a] += sg * st.h.getComponent(a); p[b] += u * st.h.getComponent(b); p[d] += v * st.h.getComponent(d); pos.push(...p);
-        uv.push(p[hA] / 3, a === 1 ? 0.3 + p[2] / 40 : (p[1] + HY) / FOREST_RING); const no = [0, 0, 0]; no[a] = sg; nor.push(...no);
-        if (top) col.push(0.62, 1.05, 0.5); else if (bough) col.push(1.12, 1.04, 0.92); else col.push(1, 1, 1); }
-      if (sg > 0) idx.push(n, n + 1, n + 2, n + 2, n + 1, n + 3); else idx.push(n, n + 2, n + 1, n + 2, n + 3, n + 1); } }
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setIndex(idx);
+  for (const m of [forestTrees, forestCanopy]) if (m) { forestRoom.remove(m); m.geometry.dispose(); }
+  const r = mulberry(7 + stars.length), pos = [], nor = [], uv = [], col = [], idx = [], trunks = stars.filter(st => st.part === 'trunk');
+  const vert = (x, y, z, nx, ny, nz, u, v, cr, cg, cb) => { pos.push(x, y, z); _bn.set(nx, ny, nz).normalize(); nor.push(_bn.x, _bn.y, _bn.z); uv.push(u, v); col.push(cr, cg, cb); return pos.length / 3 - 1; };
+  const band = (base, rows, flip) => { for (let j = 0; j < rows - 1; j++) for (let k = 0; k < SIDES; k++) { const a = base + j * (SIDES + 1) + k, b = a + 1, c = a + SIDES + 1, d = c + 1; if (flip) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d); } };
+  for (const st of trunks) { const h = st.h.x, y0 = st.min.y, len = st.max.y - y0, tint = 0.86 + r() * 0.24, base = pos.length / 3, ups = [0, 0.35, 0.8, 1.4, 2.1, ROOTS, len]; // above the roots a trunk is straight: its taper is linear, so the top row is all it needs
+    for (const up of ups) { const ao = up < 2.5 ? 0.62 + up * 0.15 : 1, tilt = up < ROOTS ? 0.5 * (1 - up / ROOTS) : 0;
+      for (let k = 0; k <= SIDES; k++) { const a = k / SIDES * Math.PI * 2, rad = trunkRadius(a, h, up, up / len);
+        vert(st.c.x + Math.cos(a) * rad, y0 + up, st.c.z + Math.sin(a) * rad, Math.cos(a), tilt, Math.sin(a), k / SIDES * 4, (y0 + up + HY) / FOREST_RING, tint * ao, tint * ao, tint * ao); } }
+    band(base, ups.length);
+    const top = st.max.y, mid = vert(st.c.x, top, st.c.z, 0, 1, 0, 0.5, 0.5, 0.62, 1.05, 0.5), ring = pos.length / 3; // the top: green, as every top you can stand on
+    for (let k = 0; k <= SIDES; k++) { const a = k / SIDES * Math.PI * 2, rad = trunkRadius(a, h, len, 1); vert(st.c.x + Math.cos(a) * rad, top, st.c.z + Math.sin(a) * rad, 0, 1, 0, 0.5 + Math.cos(a) * 0.3, 0.5 + Math.sin(a) * 0.3, 0.62, 1.05, 0.5); }
+    for (let k = 0; k < SIDES; k++) idx.push(mid, ring + k + 1, ring + k); }
+  for (const st of stars) { if (st.part !== 'bough') continue; // a bough: a branch along z out of its trunk, a little thinner at its free end, mossy along its back
+    const tr = trunks.reduce((b, t) => Math.abs(t.c.x - st.c.x) < 0.5 && (!b || Math.abs(t.c.z - st.c.z) < Math.abs(b.c.z - st.c.z)) ? t : b, null), out = tr ? Math.sign(st.c.z - tr.c.z) || 1 : 1;
+    const z0 = out > 0 ? st.min.z : st.max.z, z1 = out > 0 ? st.max.z : st.min.z, h = st.h.x, base = pos.length / 3, rows = 2; // straight, with a linear taper: its two ends are all it needs
+    for (let j = 0; j < rows; j++) { const f = j / (rows - 1), z = z0 + (z1 - z0) * f;
+      for (let k = 0; k <= SIDES; k++) { const a = k / SIDES * Math.PI * 2 * out, rad = trunkRadius(a, h, 10, f), ny = Math.sin(a), moss = ny > 0.55 ? (ny - 0.55) / 0.45 : 0;
+        vert(st.c.x + Math.cos(a) * rad, st.c.y + Math.sin(a) * rad, z, Math.cos(a), Math.sin(a), 0, k / SIDES * 2.7, 0.15 + Math.abs(z - z0) / 12, 1.1 - moss * 0.45, 1.02 + moss * 0.03, 0.9 - moss * 0.35); } }
+    band(base, rows, true);
+    const mid = vert(st.c.x, st.c.y, z1, 0, 0, out, 0.5, 0.5, 1.1, 1.02, 0.9), ring = pos.length / 3;
+    for (let k = 0; k <= SIDES; k++) { const a = k / SIDES * Math.PI * 2 * out, rad = trunkRadius(a, h, 10, 1); vert(st.c.x + Math.cos(a) * rad, st.c.y + Math.sin(a) * rad, z1, 0, 0, out, 0.5 + Math.cos(a) * 0.3, 0.5 + Math.sin(a) * 0.3, 1.1, 1.02, 0.9); }
+    for (let k = 0; k < SIDES; k++) idx.push(mid, ring + k, ring + k + 1);
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx);
   forestTrees = new THREE.Mesh(geo, barkMat); forestRoom.add(forestTrees);
+  // the canopy's masses (forest.js): over the tops, clear of every face a rope can catch on
+  const { big, small } = canopyMasses(stars.map(st => ({ x: st.c.x, y: st.c.y, z: st.c.z, hx: st.h.x, hy: st.h.y, hz: st.h.z, part: st.part })), mulberry(8 + stars.length));
+  // the canopy: every mass a low-poly ball, dented, stretched, darker underneath; the broad ones first, so Low draws only them
+  const ico = new THREE.IcosahedronGeometry(1, 1), ip = ico.attributes.position, lp = [], lc = [], GREENS = [0x4d7a36, 0x5d8a3c, 0x3e6b32, 0x6a9443, 0x557f3a].map(h => new THREE.Color(h)), _lc = new THREE.Color();
+  const dent = (x, y, z, s) => 1 + (DENT - 1) * Math.sin(x * 3.1 + s) * Math.sin(y * 2.7 + s * 1.3) * Math.sin(z * 2.3 + s * 0.7);
+  for (const [cx, cy, cz, rx, ry, rz] of [...big, ...small]) { const s = r() * 10; _lc.copy(GREENS[Math.floor(r() * GREENS.length)]);
+    for (let i = 0; i < ip.count; i++) { const x = ip.getX(i), y = ip.getY(i), z = ip.getZ(i), k = dent(x, y, z, s), shade = 0.55 + 0.5 * (y + 1) / 2; lp.push(cx + x * rx * k, cy + y * ry * k, cz + z * rz * k); lc.push(_lc.r * shade, _lc.g * shade, _lc.b * shade); } }
+  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3)); lg.setAttribute('color', new THREE.Float32BufferAttribute(lc, 3)); lg.computeVertexNormals();
+  canopyFull = lp.length / 3; canopyLow = big.length * ip.count;
+  forestCanopy = new THREE.Mesh(lg, leafMat); forestRoom.add(forestCanopy);
+  // the shadows, baked: soft pools under the canopy and a long streak from every trunk, away from the sun, with a dark ring at every trunk's foot
+  const [c, x] = shadeCanvas(), px = SHADE_PX / (2 * H);
+  x.lineCap = 'round'; for (const st of trunks) { const [ax, ay] = groundPx(st.c.x, st.c.z), [bx, by] = groundAt(st.c, st.max.y);
+    for (const [w, a] of [[9, 0.1], [5, 0.16]]) { x.strokeStyle = `rgba(40,52,70,${a})`; x.lineWidth = w * px; x.beginPath(); x.moveTo(ax, ay); x.lineTo(bx, by); x.stroke(); }
+    softSpot(x, ax, ay, 4.5 * px, 0.35); }
+  for (const [cx, cy, cz, rx, , rz] of [...big, ...small]) { const [sx, sy] = groundAt(_bn.set(cx, cy, cz), cy); softSpot(x, sx, sy, Math.max(rx, rz) * 1.25 * px, 0.32); }
+  if (shadeTex[1]) shadeTex[1].dispose(); shadeTex[1] = tex(c); forestQuality();
+}
+// what the quality level draws in the forest: Low has the broad leaf masses only, no grass and no shadows
+function forestQuality() {
+  forestDetail = GFX.level; if (!forestRoom) return;
+  if (forestCanopy) forestCanopy.geometry.setDrawRange(0, forestDetail ? canopyFull : canopyLow);
+  forestU.uShade.value = forestDetail && shadeTex[1] ? shadeTex[1] : shadeTex[0]; tuftCell = null;
+}
+// every frame in the forest: the leaves' clock, and the grass round the camera, laid by a hash of the ground's cells so a tuft stays where it grew
+const TUFTS = 900, TUFT_CELL = 1.4, TUFT_R = 22, _tm = new THREE.Matrix4(), _tuq = new THREE.Quaternion(), _tv = V3(), _ts = V3(), _ty = V3(0, 1, 0);
+let tuftCell = null;
+const cellHash = (i, j, k) => { const v = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return v - Math.floor(v); };
+function forestTick() {
+  forestU.uTime.value = performance.now() / 1000;
+  const cx = camera.position.x, cz = camera.position.z, ci = Math.floor(cx / TUFT_CELL), cj = Math.floor(cz / TUFT_CELL), high = camera.position.y + HY > 30, key = forestDetail && !high ? ci * 100003 + cj : -1;
+  if (key === tuftCell) return; tuftCell = key; let n = 0;
+  if (key !== -1) { const R = Math.ceil(TUFT_R / TUFT_CELL);
+    for (let i = ci - R; i <= ci + R && n < TUFTS; i++) for (let j = cj - R; j <= cj + R && n < TUFTS; j++) { if (cellHash(i, j, 0) > 0.42) continue;
+      const x = (i + cellHash(i, j, 1)) * TUFT_CELL, z = (j + cellHash(i, j, 2)) * TUFT_CELL; if ((x - cx) ** 2 + (z - cz) ** 2 > TUFT_R * TUFT_R || Math.abs(x) > H - 0.5 || Math.abs(z) > H - 0.5) continue;
+      if (starsNow.some(st => st.part === 'trunk' && Math.abs(x - st.c.x) < st.h.x + 0.3 && Math.abs(z - st.c.z) < st.h.z + 0.3)) continue;
+      _tuq.setFromAxisAngle(_ty, cellHash(i, j, 3) * 6.283); const sc = 0.55 + cellHash(i, j, 4) * 0.6; _tm.compose(_tv.set(x, -HY, z), _tuq, _ts.set(sc, sc * (0.8 + cellHash(i, j, 5) * 0.6), sc)); forestTufts.setMatrixAt(n++, _tm); } }
+  forestTufts.count = n; forestTufts.instanceMatrix.needsUpdate = true;
+}
+/* speed: thin lines streaming past you when you are fast (the forest only). Each is a point fixed in the world inside a box round the camera,
+   wrapped as you move so there is always the same number, drawn as a short streak along your velocity and fading at its far end. None in
+   the middle of the view, where you are looking, and none closer than 2 m */
+const SPEED_N = 110, SPEED_B = 16, speedPos = new Float32Array(SPEED_N * 6), speedCol = new Float32Array(SPEED_N * 8), speedSeed = Float32Array.from({ length: SPEED_N * 3 }, () => Math.random() * SPEED_B * 2);
+const speedGeo = new THREE.BufferGeometry(); speedGeo.setAttribute('position', new THREE.BufferAttribute(speedPos, 3).setUsage(THREE.DynamicDrawUsage)); speedGeo.setAttribute('color', new THREE.BufferAttribute(speedCol, 4).setUsage(THREE.DynamicDrawUsage));
+const speedLines = new THREE.LineSegments(speedGeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false })); speedLines.frustumCulled = false; speedLines.visible = false; scene.add(speedLines);
+const _sp = V3(), _sf = V3(), _sd = V3(), _so = V3();
+// vel: your velocity, or null for none; k: how strong, 0 to 1 (forest.js speedFeel)
+export function speedFx(vel, k) {
+  if (!vel || !forestOn || k <= 0.01) { speedLines.visible = false; return; }
+  camera.getWorldPosition(_sp); camera.getWorldDirection(_sf); const v = vel.length(), tail = Math.min(5, v * 0.11); _sd.copy(vel).multiplyScalar(1 / v);
+  for (let i = 0; i < SPEED_N; i++) { const o = i * 6, q = i * 8;
+    for (let a = 0; a < 3; a++) { const w = 2 * SPEED_B, c = _sp.getComponent(a), m = ((speedSeed[i * 3 + a] - c) % w + w) % w; _so.setComponent(a, m - SPEED_B); }
+    const d = _so.length(), ahead = _so.dot(_sf) / Math.max(d, 1e-3), a = d < 2 || ahead > 0.93 || _sp.y + _so.y < -HY ? 0 : k * 0.7 * (1 - d / (SPEED_B * 1.4)) * Math.min(1, (0.93 - ahead) * 4);
+    speedPos[o] = _sp.x + _so.x; speedPos[o + 1] = _sp.y + _so.y; speedPos[o + 2] = _sp.z + _so.z; speedPos[o + 3] = speedPos[o] + _sd.x * tail; speedPos[o + 4] = speedPos[o + 1] + _sd.y * tail; speedPos[o + 5] = speedPos[o + 2] + _sd.z * tail;
+    speedCol[q] = speedCol[q + 1] = speedCol[q + 2] = 1; speedCol[q + 3] = Math.max(0, a); speedCol[q + 4] = speedCol[q + 5] = speedCol[q + 6] = 1; speedCol[q + 7] = 0; }
+  speedGeo.attributes.position.needsUpdate = speedGeo.attributes.color.needsUpdate = true; speedLines.visible = true;
 }
 const _shadeM = new THREE.Matrix4(), _shadeQ = new THREE.Quaternion(), _shadeP = V3(), _shadeS = V3();
 // practice giants: pale figures of three plain blocks with a lit box at the back of the neck, the one place a blade counts. A giant that is down has its blocks far under the ground, and is not drawn
@@ -248,6 +365,7 @@ export function setRoom(map, beads = null) {
   starMesh.material = dojoOn ? dojoStarMat : starMat; setInk(dojoOn || forestOn);
   scene.background.setHex(k.bg); ambient.color.setHex(k.ambient[0]); ambient.intensity = k.ambient[1]; sun.color.setHex(k.sun[0]); sun.intensity = k.sun[1]; sun2.color.setHex(k.sun2[0]); sun2.intensity = k.sun2[1]; hemi.intensity = k.hemi;
   renderer.toneMappingExposure = k.exposure; bloom.strength = k.bloom[0]; bloom.threshold = k.bloom[1];
+  sun.position.copy(forestOn ? _sp.copy(FOREST_SUN).multiplyScalar(100) : SUN_STEEL); if (forestOn) forestQuality(); else speedLines.visible = false;
   starMesh.visible = !on && !forestOn; for (const m of octaMesh) m.visible = on;
 }
 
@@ -747,7 +865,8 @@ const _pa2 = V3();
 function strip(a, b, s, n) {
   _pa2.copy(a); _la.copy(_pa2); _lb.copy(b);
   _ls.crossVectors(_dir.subVectors(_lb, _la), _ctr.subVectors(_la, _cw)); if (_ls.lengthSq() < 1e-10) return n; _ls.normalize();
-  const lw = ink ? LINE_WIDTH * 1.5 : LINE_WIDTH, wa = Math.max(_la.distanceTo(_cw) * lw, 0.0012), wb = _lb.distanceTo(_cw) * lw, o = n * 12;
+  // under gravity a rope that is pulling hums: its width shivers, fast, as a taut line does
+  const lw = (ink ? LINE_WIDTH * 1.5 : LINE_WIDTH) * (s.pulling ? 1.25 + 0.3 * Math.sin(performance.now() * 0.12 + n * 2.1) : 1), wa = Math.max(_la.distanceTo(_cw) * lw, 0.0012), wb = _lb.distanceTo(_cw) * lw, o = n * 12;
   _la.toArray(linePos, o); _la.toArray(linePos, o + 3); _lb.toArray(linePos, o + 6); _lb.toArray(linePos, o + 9);
   for (let i = 0; i < 3; i++) { const d = _ls.getComponent(i); linePos[o + i] += d * wa; linePos[o + 3 + i] -= d * wa; linePos[o + 6 + i] += d * wb; linePos[o + 9 + i] -= d * wb; }
   if (ink) _c.copy(colorOf(s.army)).multiplyScalar(0.4); else _c.copy(colorOf(s.army)).lerp(WHITE, 0.55).multiplyScalar(2.2); for (let i = 0; i < 4; i++) _c.toArray(lineCol, o + i * 3);
@@ -856,7 +975,7 @@ export function showPreview(from, to, normal, strength, warn) {
 export function resize() { GFX.lastDraw = 0; const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); composer.setSize(w, h); bloom.setSize(Math.max(256, w / 2), Math.max(256, h / 2)); camera.aspect = w / h; camera.updateProjectionMatrix();
   // a tall screen sees a narrow slice of the room: pull the gun and the blade arm in from the edges, and down out of the middle
   const narrow = clamp(camera.aspect / 1.3, 0.5, 1); viewModel.scale.set(narrow, 1, 1); viewModel.position.set(0, narrow < 1 ? -0.04 : 0, 0); }
-export function render() { if (useBloom()) composer.render(); else renderer.render(scene, camera); }
+export function render() { if (forestOn) forestTick(); if (useBloom()) composer.render(); else renderer.render(scene, camera); }
 
 // wipe transient effects between battles
 export function clearFx() { beams.length = 0; flyEdge.count = flyHilt.count = 0; for (let k = 0; k < MAX_P; k++) { pLife[k] = 0; pSize[k] = 0; } for (let g = 0; g < 2; g++) for (let i = 0; i < 4; i++) setCornerLit(g, i, false); showPreview(null); lineGeo.setDrawRange(0, 0); whipShell.count = whipEdge.count = 0; }
