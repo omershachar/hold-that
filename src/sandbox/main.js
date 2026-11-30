@@ -1,13 +1,14 @@
 // The workbench (the sandbox page): the real game in a frame that fills the window, driven from outside through its
 // debug hook (window.__battleroom), so any screen or staged moment can be opened by a link. Its controls are a drawer
-// over the game (the ` key, F2 or the corner button). From the drawer, or from an agent's shell through the relay
+// over the game (the ` key or the corner button); the tuning is the game's own panel (F2 in the game). From the drawer, or from an agent's shell through the relay
 // (tools/bench.mjs), a scenario is loaded, watched from outside, slowed, stepped, recorded as data and photographed.
-// Nothing here is part of the game: it is served by the dev server only (mise run sandbox) and never built into dist/.
+// Nothing here is part of the game: it is served by the dev server only (mise run sandbox) and never built into dist/. The tuning
+// panel it uses is the game's (src/client/tunepanel.js), which ships.
 import { SITUATIONS, VARIANTS, STYLE_PICK, makeHelper } from './situations.js';
 import { SCREENS, MISSING } from './screens.js';
 import { makeRecorder } from './record.js';
 import { connectBench } from './bench.js';
-import { KNOBS, GROUPS, readKnobs, knobDefaults, setTable, knobText, knobLine } from './knobs.js';
+import { KNOBS, readKnobs, knobText, knobLine } from './knobs.js';
 import { makeFlight, flightNow, TIER_WORD } from './flight.js';
 
 const $ = id => document.getElementById(id);
@@ -50,26 +51,18 @@ const out = fn => rec && rec.on ? rec.outside(fn) : fn();
 // round every tick of the game in the frame: the recorder's two halves, and the events as they happen
 function onTick(w, phase) {
   const b = game(), p = K && b && b.pilot, s = p && p.soldier;
-  if (s && !phase) { K.n0 = p.stats.pushes; K.v0.copy(s.vel); }
   if (rec) { if (phase) rec.after(w); else rec.before(w); if (phase && rec.ticks >= 36000) setTimeout(stopRecording, 0); } // ten minutes is the most one recording holds
   if (s && phase) {
-    // the jump knob: the pilot's own push, scaled just after the rules made it (no table holds PUSH_MAX). After the recorder's hash of this tick, so a replay writes it where it was written here
-    if (K.jump !== 1 && p.stats.pushes > K.n0) { s.vel.sub(K.v0).multiplyScalar(K.jump).add(K.v0); if (rec) rec.edit(['x', 'y', 'z'].map(a => [`soldiers.${s.id}.vel.${a}`, s.vel[a]])); }
     // the readout: the fastest and the longest off every surface since the last restart
     FLY.tick(s); for (const e of w.events) FLY.event(e, s.id); // (the events are read here, before the game drains them)
   }
   if (phase) { for (const e of w.events) if (e.type !== 'log') recent.push(e.type + (e.id != null ? ':' + e.id : '') + (e.by != null && e.by >= 0 ? '<' + e.by : '')); if (recent.length > 24) recent.splice(0, recent.length - 24); }
 }
-// --- tuning: the knobs of a room with gravity (knobs.js), on the world that is running ---
-// K: the page's hold on the game's own copy of the rules (C, its constants module), the rules' own numbers (def), what is in force (now), and the jump's scale. FLY: the readout's records
+// --- tuning: the game's own panel (src/client/tunepanel.js) does the writing; the link holds the set and the recorder hears every write ---
+// K: the page's hold on the game's own copy of the rules (C, its constants module, for the readout) and the ground's height. FLY: the readout's records
 let K = null; const FLY = makeFlight();
-function applyKnobs() {
-  if (!K || !live && !K.fresh) return; const b = game(); if (!b || !b.world) return;
-  for (const k of KNOBS) { const v = view.knobs[k.key] ?? K.def[k.key]; if (K.now[k.key] === v) continue; K.now[k.key] = v;
-    if (k.at === 'world.gravity') { b.world.gravity = v; if (rec) rec.edit([['gravity', v]]); }
-    else if (k.at === 'jump') K.jump = v / K.def.jump;
-    else if (setTable(K.C, k.at, v) !== undefined && rec) rec.table(k.at, v); }
-}
+// the link's set, on the game that is running (the panel writes only what differs from what is in force)
+function applyKnobs() { const b = game(); if (K && b && b.tune && b.world) b.tune.set(view.knobs); }
 // the flight readout's numbers (flight.js), read off the pilot's suit and the rules' GRAV as the knobs have it
 function flyNow() { const b = game(), s = b && b.world && b.player; return K && s ? flightNow(s, b.world, K.C.GRAV, K.floor, FLY) : null; }
 // the same for the telemetry and the checks, rounded
@@ -141,14 +134,16 @@ async function show() {
     const gotTouch = doc.body.classList.contains('touch'); $('touchNote').hidden = gotTouch === view.touch;
     // the game's own tuning, the one copy the game in the frame reads: an option of an open decision is set there and nowhere else
     let tune = null, knobs = view.kind === 'situation' && view.item.knobs; if (view.variant || recording || knobs) { const C = await new w.Function("return import('/src/sim/constants.js')")(); tune = C.TUNE; if (my !== run) return; if (view.variant) view.variant.set(tune, C);
-      if (knobs) { const def = knobDefaults(C); K = { C, def, now: { ...def }, jump: 1, n0: 0, v0: new b.THREE.Vector3(), floor: -C.HY + C.R, fresh: true }; } }
+      if (knobs) K = { C, floor: -C.HY + C.R }; }
+    // the panel's writes: a table or an edit of the world goes into a recording on its tick; a change made in the panel goes into the link
+    if (b.tune) b.tune.listen(ev => { if (my !== run) return; if (ev.t === 'change') setView({ knobs: ev.vals }); else if (rec && ev.t === 'table') rec.table(ev.path, ev.v); else if (rec && ev.t === 'edit') rec.edit(ev.pairs); });
     if (view.kind === 'situation') {
       const sc = view.item, H = makeHelper(b);
       b.startBattle(sc.mode, { side: 0, map: sc.map, ...(sc.team ? { team: sc.team } : {}), ...(sc.arms ? { arms: sc.arms } : {}) });
       // a recording starts with the world, before its first tick: the tuning as this scenario has it, then every tick and every outside edit from here on
       if (recording) rec = makeRecorder(b.world, { hash: () => b.stateHash(), tune: JSON.parse(JSON.stringify(tune)), meta: { situation: sc.id, params: link().slice(1), when: new Date().toISOString(), device: `${innerWidth}x${innerHeight} ${view.touch ? 'touch' : view.pad ? 'pad' : 'keyboard'}` } });
       b.skipIntro(); b.setManual(true);
-      if (K) { K.floor = (b.world.town ? b.world.town.ground : -K.C.HY) + K.C.R; /* (the wilds: height is read over the town's ground, the open ground's level too) */ applyKnobs(); K.fresh = false; } // the link's tuning, before the first tick: a recording holds it from its start
+      if (K) { K.floor = (b.world.town ? b.world.town.ground : -K.C.HY) + K.C.R; /* (the wilds: height is read over the town's ground, the open ground's level too) */ applyKnobs(); } // the link's tuning, before the first tick: a recording holds it from its start
       // watching from outside, the staged camera stands aside for the game's own watching camera
       const cam0 = H.cam; H.cam = (p, look) => { if (view.cam === 'play') cam0(p, look); };
       while (b.world.tick < sc.tick) b.step(1);
@@ -157,7 +152,7 @@ async function show() {
       if (sc.init) out(() => sc.init(b, H));
       // a situation you play runs on the game's own clock, like a screen; a staged one is stepped from here, frame by frame
       // and it waits for you: the clock is held until you have taken the controls, or the bot would be on you first
-      if (sc.play) { live = { b, H, i: 0, acc: 0, tune, battle: true, wait: !view.touch }; if (!live.wait) b.setManual(view.paused || view.speed !== 1); }
+      if (sc.play) { live = { b, H, i: 0, acc: 0, tune, battle: true, wait: !view.touch && !sc.watchOnly }; /* (a battle of bots only does not wait for anyone) */ if (!live.wait) b.setManual(view.paused || view.speed !== 1); }
       else { live = { b, H, i: 0, acc: 0, end: Math.round((sc.seconds + 1.5) * 30), tune, staged: true }; advance(1); }
     } else {
       const el = id => doc.getElementById(id), until = async (fn, ms = 40000) => { const t0 = performance.now(); while (!fn()) { if (my !== run) throw new Error('replaced'); if (performance.now() - t0 > ms) throw new Error('The game did not get there in time.'); await sleep(50); } };
@@ -220,18 +215,9 @@ function draw() {
     $('styleNote').textContent = `You: ${STYLE_PICK.note[view.style]} The bot: ${STYLE_PICK.note[view.bot]} A change takes hold at the next swing; nothing restarts.`;
     const lv = STYLE_PICK.level; $('styleLevel').innerHTML = lv.options.map(o => `<a class="btn${view.level === o.id ? ' on' : ''}" href="${link({ level: o.id })}">${o.label}</a>`).join('');
     $('levelNote').textContent = `The bot's level: ${lv.options.find(o => o.id === view.level).note} A change takes hold at once; nothing restarts.`; }
-  // the tuning knobs: built once (a slider being dragged must not be replaced under the finger), then only their numbers are written
+  // the tuning is the game's own panel: here only what is changed, as one line, and the way to open it
   const kn = view.kind === 'situation' && !!view.item.knobs; $('knobs').hidden = !kn;
-  if (kn) { if (!$('knobRows').children.length) { const one = k => `<label class="knob" data-k="${k.key}"><span class="cap">${k.label} <code>${k.key}</code></span><input type="range" min="${k.min}" max="${k.max}" step="${k.step}" aria-label="${k.label}"><output></output></label>`;
-      // a group is a fold (the first is open); a knob with a sub-heading sits in a box with the others of the same sub-heading
-      $('knobRows').innerHTML = GROUPS.map(g => { let sub = null, h = ''; for (const k of KNOBS.filter(k => k.group === g.id)) { if ((k.sub || null) !== sub) { if (sub) h += '</div>'; sub = k.sub || null; if (sub) h += `<div class="subgroup"><span class="cap">${sub}</span>`; } h += one(k); } if (sub) h += '</div>';
-        return `<details class="kgroup" data-g="${g.id}"${g.open ? ' open' : ''}><summary>${g.title}<span class="n"></span></summary>${h}</details>`; }).join('');
-      $('knobRows').addEventListener('input', e => { const row = e.target.closest('.knob'); if (!row || !K) return; const key = row.dataset.k, v = +e.target.value, knobs = { ...view.knobs }; if (v === K.def[key]) delete knobs[key]; else knobs[key] = v; setView({ knobs }); }); }
-    for (const k of KNOBS) { const row = $('knobRows').querySelector(`.knob[data-k="${k.key}"]`), v = view.knobs[k.key] ?? (K ? K.def[k.key] : null), own = view.knobs[k.key] == null; if (v != null) row.querySelector('input').value = v;
-      row.querySelector('output').textContent = v == null ? '' : `${v} ${k.unit}${own ? '' : ` (the rules: ${K ? K.def[k.key] : '?'})`}`; row.classList.toggle('set', !own); }
-    // how many of a folded group's numbers are changed, so a change is never out of sight; and the changed set as one line
-    for (const g of GROUPS) { const n = KNOBS.filter(k => k.group === g.id && view.knobs[k.key] != null).length; $('knobRows').querySelector(`.kgroup[data-g="${g.id}"] .n`).textContent = n ? ` · ${n} changed` : ''; }
-    const line = knobLine(view.knobs); $('knobLine').textContent = line || 'Nothing is changed: these are the rules\' own numbers.'; $('knobCopy').disabled = !line; }
+  if (kn) { const line = knobLine(view.knobs); $('knobLine').textContent = line || 'Nothing is changed: these are the rules\' own numbers.'; $('knobCopy').disabled = !line; }
   $('link').value = location.origin + location.pathname + link(); document.title = `${view.item.title} · Battle Room workbench`;
 }
 // what must reload the game, and what only changes how it is shown or how fast it runs
@@ -249,7 +235,7 @@ function setView(change) { const h = link(change); if (h === location.hash) retu
 
 // --- the viewer: the game's own watching camera, on a battle of your own ---
 function applyCam() {
-  const b = live && live.b; if (!b || !b.spectate || !b.world) return; const on = view.cam !== 'play';
+  const b = live && live.b; if (!b || !b.spectate || !b.world) return; const on = view.cam !== 'play' || (view.kind === 'situation' && !!view.item.watchOnly); // a battle of bots only is always watched
   if (on) b.freecam(null);
   if (b.spectate(on) !== on || !on) return; // not in a battle (a menu screen): nothing to watch
   if ((view.cam === 'free') !== b.watch.free) b.toggleFree();
@@ -260,8 +246,8 @@ function turnTo(d) { setView({ cam: 'follow', who: null }); const b = live && li
 
 // --- the drawer ---
 function setDrawer(on) { document.body.classList.toggle('drawer', on); if (on) { try { const d = frame && frame.contentDocument; if (d && d.pointerLockElement) d.exitPointerLock(); } catch { } $('close').focus({ preventScroll: true }); } else if (frame) { try { frame.contentWindow.focus(); } catch { } } }
-// the ` key or F2, in this page or in the game's frame (the frame has the keyboard while you play). Not while typing a name into the game
-function drawerKey(e) { if (e.code !== 'F2' && (e.code !== 'Backquote' || /^(INPUT|TEXTAREA)$/.test(e.target.tagName || ''))) return; e.preventDefault(); e.stopPropagation(); setDrawer(!document.body.classList.contains('drawer')); }
+// the ` key, in this page or in the game's frame (the frame has the keyboard while you play). Not while typing a name into the game
+function drawerKey(e) { if (e.code !== 'Backquote' || /^(INPUT|TEXTAREA)$/.test(e.target.tagName || '')) return; e.preventDefault(); e.stopPropagation(); setDrawer(!document.body.classList.contains('drawer')); }
 window.addEventListener('keydown', drawerKey, true);
 $('open').addEventListener('click', () => setDrawer(true)); $('close').addEventListener('click', () => setDrawer(false));
 // a click on the game closes the drawer; a pick from the lists closes it too, so the thing picked is what you see
@@ -299,7 +285,7 @@ const relay = connectBench({
   order(m) {
     if (m.t === 'load') { setDrawer(false); if ('#' + m.hash === location.hash) show(); else location.hash = m.hash; }
     else if (m.t === 'say') note(m.text);
-    else if (m.t === 'set') { if (view.kind !== 'situation' || !view.item.knobs) return; const knobs = { ...view.knobs }; for (const [k, v] of Object.entries(m.knobs || {})) { if (v === null || (K && v === K.def[k])) delete knobs[k]; else knobs[k] = v; } setView({ knobs }); }
+    else if (m.t === 'set') { if (view.kind !== 'situation' || !view.item.knobs) return; const knobs = { ...view.knobs }; for (const [k, v] of Object.entries(m.knobs || {})) { if (v === null || (game() && game().tune && v === game().tune.def[k])) delete knobs[k]; else knobs[k] = v; } setView({ knobs }); }
     else if (m.t === 'view') { if (m.mode === 'next' || m.mode === 'prev') turnTo(m.mode === 'next' ? 1 : -1); else setView({ cam: m.mode, who: m.mode === 'follow' ? m.who : null }); }
     else if (m.t === 'speed') setView(m.speed === 0 ? { paused: true } : { paused: false, speed: m.speed });
     else if (m.t === 'step') $('step').click();
@@ -311,12 +297,14 @@ const relay = connectBench({
 });
 $('restart').addEventListener('click', () => show());
 $('knobReset').addEventListener('click', () => setView({ knobs: {} }));
+// the game's own tuning panel, opened in the frame (F2 there does the same)
+$('knobOpen').addEventListener('click', () => { const b = game(); setDrawer(false); if (b && b.toggleTune && !(b.tune && b.tune.open)) b.toggleTune(); });
 // the changed numbers as one line of name=value pairs, for the clipboard: what to paste to the agent, or after "node tools/bench.mjs set"
 $('knobCopy').addEventListener('click', async () => { const line = knobLine(view.knobs), b = $('knobCopy'); if (!line) return; try { await navigator.clipboard.writeText(line); } catch { const r = document.createRange(); r.selectNodeContents($('knobLine')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); document.execCommand && document.execCommand('copy'); } b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy these numbers'; }, 1500); });
 $('step').addEventListener('click', () => { if (!view.paused) location.hash = link({ paused: true }); if (!live) return; if (live.staged) { advance(1); tell(); } else if (live.battle) { live.b.setManual(true); live.b.step(2); } });
 $('copy').addEventListener('click', async () => { $('link').select(); try { await navigator.clipboard.writeText($('link').value); $('copy').textContent = 'Copied'; } catch { document.execCommand && document.execCommand('copy'); $('copy').textContent = 'Copied'; } setTimeout(() => { $('copy').textContent = 'Copy link'; }, 1500); });
 
 // for tools/sandbox-check.cjs and for an agent at the console: what is up, and a way to run a situation forward without waiting
-window.__sandbox = { ready: false, error: null, told: null, SITUATIONS, SCREENS, VARIANTS, get view() { return view; }, get game() { return game(); }, get live() { return live; }, get rec() { return rec; }, get relay() { return relay; }, get knobs() { return K ? { ...K.now } : null; }, get fly() { return flyShort(); }, get flight() { return FLY; }, startRecording, stopRecording, takeShot, restart: () => show(), setView, setDrawer, note,
+window.__sandbox = { ready: false, error: null, told: null, SITUATIONS, SCREENS, VARIANTS, get view() { return view; }, get game() { return game(); }, get live() { return live; }, get rec() { return rec; }, get relay() { return relay; }, get knobs() { const b = game(); return K && b && b.tune ? b.tune.values() : null; }, get fly() { return flyShort(); }, get flight() { return FLY; }, startRecording, stopRecording, takeShot, restart: () => show(), setView, setDrawer, note,
   advance(n) { advance(n); tell(); return window.__sandbox.told; }, shows() { return live && !live.H ? !!view.item.shows(live.b, live.u) : null; }, link };
 show();

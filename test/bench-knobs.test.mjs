@@ -2,9 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, setCommand, stateHash, emptyCommand, LINE, GRAV, TRIM, PUSH_MAX } from '../src/sim/index.js';
-import * as C from '../src/sim/constants.js';
+import * as C0 from '../src/sim/constants.js';
+import { BOT_FOREST } from '../src/sim/forestbot.js';
+const C = { ...C0, BOT_FOREST };
 import { makeRecorder } from '../src/sandbox/record.js';
-import { KNOBS, GROUPS, readKnobs, knobValue, knobDefaults, setTable, knobText, knobLine } from '../src/sandbox/knobs.js';
+import { KNOBS, CARDS, readKnobs, knobValue, knobDefaults, setTable, knobText, knobLine } from '../src/sandbox/knobs.js';
 import { checkCommand } from '../tools/bench-relay.mjs';
 import { replay, report } from '../tools/bench-replay.mjs';
 import { stillBots } from './helpers.mjs';
@@ -20,11 +22,10 @@ test('a link sets only the knobs it names, each kept inside its range; anything 
 test('every knob starts at the rules\' own number, and a table is written only where a number already is', () => {
   const d = knobDefaults(C);
   assert.deepEqual({ g: d.g, rope: d.rope, jump: d.jump, air: d.air, airmax: d.airmax }, { g: GRAV.g, rope: LINE.range, jump: PUSH_MAX, air: TRIM.acc, airmax: TRIM.budget });
-  for (const k of KNOBS) { assert.ok(typeof d[k.key] === 'number' && d[k.key] >= k.min && d[k.key] <= k.max, `${k.key} is a number of the rules, inside its own range`); if (k.at.startsWith('GRAV.')) assert.equal(d[k.key], GRAV[k.key], `${k.key} is GRAV's own name`); assert.ok(GROUPS.some(g => g.id === k.group), `${k.key} is under a heading`); }
-  // every number the forest's movement has is a knob, and the six to try first are in the group that is open
+  for (const k of KNOBS) { assert.ok(typeof d[k.key] === 'number' && d[k.key] >= k.min && d[k.key] <= k.max, `${k.key} is a number of the rules, inside its own range`); if (k.at.startsWith('GRAV.')) assert.equal(d[k.key], GRAV[k.key], `${k.key} is GRAV's own name`); assert.ok(CARDS.some(c => c.id === k.card), `${k.key} is on a card`); }
+  // every number the forest's movement has is a knob
   for (const name of ['kick', 'pull', 'power', 'pullMost', 'soft', 'hard', 'breakG', 'refire', 'miss', 'gas', 'refill', 'hurt', 'hurtLegs', 'hurtFull', 'stagger', 'rollBefore', 'rollAfter', 'rollKeep', 'rollMost', 'rollLock', 'rollTicks', 'rollBurst', 'rollR', 'rollSmall', 'rollCd', 'rollGround']) assert.ok(KNOBS.some(k => k.at === 'GRAV.' + name), name);
-  assert.equal(new Set(KNOBS.map(k => k.key)).size, KNOBS.length); assert.equal(GROUPS[0].open, true);
-  assert.deepEqual(KNOBS.filter(k => k.group === GROUPS[0].id).map(k => k.key), ['g', 'pull', 'kick', 'soft', 'hurt', 'hurtLegs', 'hurtFull', 'gas']);
+  assert.equal(new Set(KNOBS.map(k => k.key)).size, KNOBS.length);
   const t = { LINE: { reel: 14 }, TUNE: { swing: 0 } };
   assert.equal(setTable(t, 'LINE.reel', 20), 14); assert.equal(t.LINE.reel, 20);
   assert.equal(setTable(t, 'LINE.nothing', 1), undefined); assert.equal(setTable(t, 'TUNE.swing', 1), undefined, 'not a table a knob may write'); assert.equal(setTable(t, 'LINE.reel', 'x'), undefined);

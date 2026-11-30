@@ -17,6 +17,7 @@ import { speedFeel } from './forest.js';
 import { KEY, actionOf, actionsFor, ROLL_ACTIONS, nextStyle, styleCode, rebind, resetKeys, held, keyName, kbd, padName, input, touchName } from './keys.js';
 import { WORDS, say, form, tipFor, bladeWord, swordsWord, gravStatus, gravHint, gravImpact, gravSay, gravityOn, sayIn, tookDown, gravSurfaceKey } from './words.js';
 import { NEWS } from './news.js';
+import { makeTuner } from './tunepanel.js';
 import { dlog, enableDiagnostics } from './diag.js';
 import { judgeFps, drawAttract } from './autoquality.js';
 import { NetClient, probeServer } from './net.js';
@@ -81,6 +82,7 @@ function startBattle(n, opts = {}) {
     else world = createWorld({ battle: n, diff: SET.diff, pilots: state.attract ? 0 : 1, ...matchSetup(), ...(n === 'train' && !opts.practice ? { arms: DEFAULT_ARMS, lines: true, swing: false } : {}) }); // the tutorial teaches the whole kit, whatever the menu has picked: it could not be finished without it
     myPilot = 0; if (net && !opts.attract) leaveOnline();
   }
+  TP.battle(); // the tuning: this battle's numbers if it may be tuned, else the rules' own
   clearFx(); armyColors.clear(); setRoom(world.map, world.training ? V3(6, 12, 30) : null); setHurtLook(world.gravity > 0); document.body.classList.toggle('grav', world.gravity > 0); setStars(world.stars, world.giants); setVents(world.vents);
   const def = currentDef(), side = mySide(); setSide(side);
   const foes = world.armies.filter(a => a.side !== side);
@@ -673,6 +675,8 @@ const typing = e => e.target && (e.target.tagName === 'INPUT' || e.target.tagNam
 window.addEventListener('keydown', e => {
   setPadMode(false);
   if (typing(e)) return; // the lobby's name and address fields
+  if (e.code === 'F2' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat) { e.preventDefault(); toggleTune(); return; } // the tuning panel
+  if (e.code === 'Escape' && TP.open && !e.repeat) { TP.close(); return; }
   if (e.repeat) { if (e.code === KEY.push || e.code === KEY.map) e.preventDefault(); return; }
   // binding a key: the next one pressed is the answer (Esc leaves it as it was)
   if (bindingAction) { e.preventDefault(); finishBinding(e.code); return; }
@@ -712,7 +716,7 @@ canvas.addEventListener('mousedown', e => {
   Audio.init();
   if (state.mode === 'intro') { skipIntro(); return; }
   if (state.watching) { if (state.mode === 'play' && performance.now() - V.touchT > 700) { mouseDown = true; lastMX = e.clientX; lastMY = e.clientY; V.press = { x: e.clientX, y: e.clientY, far: false }; } return; } // a tap's made-up mouse events are not a second click
-  if (state.mode !== 'play' || state.paused) return;
+  if (state.mode !== 'play' || state.paused || TP.open) return;
   if (!document.pointerLockElement && !P.dragLook && !isTouch) {
     try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { P.dragLook = true; $('lockhint').textContent = 'Drag to look · click to fire'; }); } catch (err) { P.dragLook = true; }
   }
@@ -728,7 +732,7 @@ window.addEventListener('mousemove', e => {
   if (document.pointerLockElement === canvas) look(e.movementX, e.movementY);
   else if (P.dragLook && mouseDown) { look((e.clientX - lastMX) * 2, (e.clientY - lastMY) * 2); lastMX = e.clientX; lastMY = e.clientY; }
 });
-document.addEventListener('pointerlockchange', () => { const locked = document.pointerLockElement === canvas; dlog('pointerlock', { locked }); $('lockhint').hidden = locked || state.mode !== 'play' || isTouch || P.dragLook || input.pad || state.watching; if (!locked && state.mode === 'play' && !state.paused && !P.dragLook && !isTouch && !state.watching) togglePause(true); });
+document.addEventListener('pointerlockchange', () => { const locked = document.pointerLockElement === canvas; dlog('pointerlock', { locked }); $('lockhint').hidden = locked || state.mode !== 'play' || isTouch || P.dragLook || input.pad || state.watching; if (!locked && state.mode === 'play' && !state.paused && !P.dragLook && !isTouch && !state.watching && !TP.open) togglePause(true); });
 document.addEventListener('pointerlockerror', () => { dlog('pointerlockerror', {}); P.dragLook = true; $('lockhint').textContent = 'Drag to look · click to fire'; });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -843,7 +847,7 @@ function pollGamepad(dt) {
   let any = !!(pad.lx || pad.ly || pad.rx || pad.ry); for (let i = 0; i < gp.buttons.length; i++) if (hit(i)) any = true;
   if (any) { input.ps = /054c|playstation|dualshock|dualsense/i.test(gp.id); setPadMode(true); }
   if (state.mode === 'intro') { if (hit(0) || hit(1) || hit(9)) skipIntro(); }
-  else if (state.mode === 'play') padPlay(b, hit, rel, dt);
+  else if (state.mode === 'play' && !TP.open) padPlay(b, hit, rel, dt);
   else if (input.pad) padMenu(b, hit, dt);
   for (let i = 0; i < gp.buttons.length; i++) padPrev[i] = b(i);
 }
@@ -872,7 +876,7 @@ function padPlay(b, hit, rel, dt) {
   if (hit(8)) openHelp('play'); else if (hit(9)) togglePause(true);
 }
 /* the menus on a pad: the d-pad or left stick walks the buttons of the screen on show, A presses the lit one, B goes back, the right stick scrolls */
-const PAD_BACK = { brief: ['briefBack'], arena: ['arenaBack'], settings: ['settingsClose'], help: ['helpClose'], news: ['newsClose'], pause: ['resumeBtn'], end: ['menuBtn'], mp: ['mpBack', 'mpDisconnect', 'mpLeave'] };
+const PAD_BACK = { tune: ['tuneClose'], brief: ['briefBack'], arena: ['arenaBack'], settings: ['settingsClose'], help: ['helpClose'], news: ['newsClose'], pause: ['resumeBtn'], end: ['menuBtn'], mp: ['mpBack', 'mpDisconnect', 'mpLeave'] };
 const padMenuAt = { screen: null, t: 0, i: -1, dir: '', next: 0 };
 const shown = e => e.getClientRects().length > 0 && !e.disabled && (e.tagName === 'SUMMARY' || !e.closest('details:not([open])'));
 function padItems(root) { return [...root.querySelectorAll('button,summary,input')].filter(shown); }
@@ -885,10 +889,10 @@ function padMove(cur, items, dx, dy) {
     const along = (r.left + r.width / 2 - ax) * dx + (r.top + r.height / 2 - ay) * dy, across = dx ? Math.max(0, r.top - a.bottom, a.top - r.bottom) : Math.max(0, r.left - a.right, a.left - r.right);
     if (along <= 0 || (dx && (dx > 0 ? r.left < a.right - 1 : r.right > a.left + 1)) || (dy && (dy > 0 ? r.top < a.bottom - 1 : r.bottom > a.top + 1))) continue;
     const sc = along + across * 2.5; if (sc < bs) { bs = sc; best = e; } }
-  if (best) best.focus(); else if (dy) cur.closest('.overlay').scrollBy(0, dy * 140);
+  if (best) best.focus(); else if (dy) cur.closest('.overlay,#tune').scrollBy(0, dy * 140);
 }
 function padMenu(b, hit, dt) {
-  const id = screens.find(n => !$(n).hidden), t = performance.now(); if (!id) return;
+  const id = TP.open ? 'tune' : screens.find(n => !$(n).hidden), t = performance.now(); if (!id) return;
   const view = id === 'mp' ? ['mpConnect', 'mpLobby', 'mpRoom'].find(n => !$(n).hidden) : id; // the lobby changes screens within one overlay
   if (view !== padMenuAt.screen) { padMenuAt.screen = view; padMenuAt.t = t; padMenuAt.i = -1; }
   const root = $(id), items = padItems(root); if (!items.length) return;
@@ -1284,7 +1288,8 @@ let tap = null, seatWas = null; // the debug hook's: a listener round every tick
 function simStep() {
   if (me()) setCommand(world, myPilot, buildCommand());
   for (const m of world.soldiers) (m.ppos || (m.ppos = V3())).copy(m.pos);
-  if (tap) tap(world, 0); step(world); if (tap) tap(world, 1);
+  const tp = world.pilots[seatWas ?? myPilot];
+  if (tap) tap(world, 0); TP.before(world, tp); step(world); if (tap) tap(world, 1); TP.after(world, tp); // (the tuning's jump and score after the workbench's tap: a replay writes its edit before the next tick)
   handleEvents();
   if (state.mode === 'play') tutorialStep(STEP);
 }
@@ -1317,7 +1322,7 @@ function frame(now) {
     if (net && net.world === world) { net.frame(me() && state.mode === 'play' ? buildCommand() : null); handleEvents(); if (net.stale()) flashStatus('Connection to the room is stalling'); }
     for (const m of world.soldiers) m.rpos = null; setArcAlpha(1);
   } else {
-    if (simulating && !state.paused && !manual) { acc += dt * simRate; let n = 0; while (acc >= STEP && n < 6) { simStep(); acc -= STEP; n++; } if (n === 6) acc = 0; }
+    if (simulating && !state.paused && !manual && !(TP.open && TP.held)) { acc += dt * simRate * (TP.open ? TP.rate : 1); let n = 0; while (acc >= STEP && n < 6) { simStep(); acc -= STEP; n++; } if (n === 6) acc = 0; }
     // draw between the last two ticks, so motion is smooth on a display faster than the 60 Hz sim
     const alpha = clamp(acc / STEP, 0, 1); setArcAlpha(alpha);
     for (const m of world.soldiers) { if (!m.ppos || m.ppos.distanceToSquared(m.pos) > 9) { m.rpos = null; continue; } (m.rpos || (m.rpos = V3())).lerpVectors(m.ppos, m.pos, alpha); }
@@ -1353,6 +1358,32 @@ function fitView() {
 }
 resize();
 
+/* ================= tuning (tunepanel.js) ================= */
+// watch a battle of your own with the game's watching camera, and take your seat back. While you watch, your suit gets no command: it is as a watcher has it, no pilot on this page
+function spectateOwn(on) {
+  on = !!on; if (!world || state.online || on === state.watching || (on && state.mode !== 'play')) return state.watching;
+  if (on) { const p = me(); if (p) setCommand(world, myPilot, { q: p.cmd.q, aim: p.cmd.aim }); seatWas = myPilot; myPilot = -1; if (document.pointerLockElement) document.exitPointerLock(); }
+  else { myPilot = seatWas ?? 0; seatWas = null; $('touch').hidden = !isTouch; }
+  state.watching = on; document.body.classList.toggle('watching', on); $('watchbar').hidden = !on; $('watchlist').hidden = true;
+  if (on) beginWatch(); return on;
+}
+// a battle of your own in a room with gravity: weightless rooms, a room on a server and the title's battle are never tuned
+function tuneOk() { return !!world && world.gravity > 0 && !state.online && !state.attract; }
+const TP = makeTuner({ world: () => world, ok: tuneOk, watching: () => state.watching, watch: spectateOwn, next: d => cycleFollow(d), free: () => toggleFree(), freeOn: () => !!V.free,
+  sideName: side => { const a = world && world.armies.find(a => a.side === side); return a ? a.short : ['Kestrel', 'Condor'][side]; },
+  closed: () => { if (state.mode === 'play' && !state.paused && !state.watching) { $('lockhint').hidden = isTouch || input.pad || !!document.pointerLockElement || P.dragLook; focusGame(); } } });
+// F2 or the pause menu's Tune: the panel at the side, the battle beside it, held until you let it run. Elsewhere one line says where it works
+function toggleTune() {
+  if (TP.open) { TP.close(); return; }
+  if (state.mode !== 'play' && state.mode !== 'pause') return;
+  if (!tuneOk()) { if (state.mode === 'play' && !state.watching) log(WORDS.tune.off, 'gold'); return; }
+  if (state.mode === 'pause') { state.paused = false; state.mode = 'play'; showOnly(null); }
+  TP.held = true; P.charge = null; P.bladeHold = null; keys.clear(); tuckUp(); $('lockhint').hidden = true;
+  if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) { } }
+  TP.openPanel(); Audio.click();
+}
+$('pauseTune').addEventListener('click', () => toggleTune());
+
 /* ================= screens ================= */
 const screens = ['title', 'brief', 'pause', 'end', 'settings', 'mp', 'arena', 'help', 'news'];
 function showOnly(id) { for (const s of screens) $(s).hidden = s !== id; }
@@ -1362,6 +1393,7 @@ function togglePause(force) {
   state.mode = state.paused ? 'pause' : 'play'; P.charge = null; P.bladeHold = null; keys.clear(); tuckUp();
   { const eye = document.querySelector('#pause .eyebrow'), w = state.watching; eye.textContent = w ? WORDS.pause.eyebrowWatching : WORDS.pause.eyebrow; eye.hidden = !eye.textContent; document.querySelector('#pause h2').textContent = w ? WORDS.pause.headingWatching : WORDS.pause.heading; }
   $('quitBtn').textContent = state.watching || state.online ? WORDS.pause.leaveRoom : WORDS.pause.leave;
+  $('pauseTune').disabled = !tuneOk(); $('pauseTuneNote').hidden = tuneOk() || state.watching || state.online; // greyed, with its one sentence, where tuning does not work
   $('pauseLine').textContent = state.watching ? say(WORDS.pause.watching, {}, isTouch ? 'touch' : 'key') : state.online ? WORDS.pause.online : WORDS.pause.alone;
   // a pause that did not come from Esc (gamepad Start, a lost tab) must still free the mouse, or Resume cannot be clicked
   if (state.paused && document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) { } }
@@ -1392,7 +1424,7 @@ function goFullscreen() {
 }
 function lockMouse() { if (input.pad) return; if (isTouch) { goFullscreen(); return; } if (!P.dragLook) { try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { }); } catch (e) { } } }
 function toTitle() {
-  state.paused = false; if (state.online || net) leaveOnline();
+  TP.close(); state.paused = false; if (state.online || net) leaveOnline();
   for (const id of ['hud', 'cross', 'gatemark', 'enemymark', 'touch', 'lockhint', 'frozenbanner', 'introcard', 'prompt', 'target', 'eta', 'wavebanner', 'whipchip']) $(id).hidden = true;
   renderChips(); renderStandings(); showOnly('title'); startBattle(0, { attract: true }); state.mode = 'title'; Music.setMode('title');
 }
@@ -1691,13 +1723,7 @@ window.__battleroom = {
   // for the workbench (the sandbox page). tap(fn): fn(world, 0) just before every tick of this page's own world and fn(world, 1) just after it, before its events are drained; null takes it away
   tap(fn) { tap = typeof fn === 'function' ? fn : null; },
   // watch a battle of your own with the game's watching camera, and take your seat back. While you watch, your suit gets no command: it is as a watcher has it, no pilot on this page
-  spectate(on) {
-    on = !!on; if (!world || state.online || on === state.watching || (on && state.mode !== 'play')) return state.watching;
-    if (on) { const p = me(); if (p) setCommand(world, myPilot, { q: p.cmd.q, aim: p.cmd.aim }); seatWas = myPilot; myPilot = -1; if (document.pointerLockElement) document.exitPointerLock(); }
-    else { myPilot = seatWas ?? 0; seatWas = null; $('touch').hidden = !isTouch; }
-    state.watching = on; document.body.classList.toggle('watching', on); $('watchbar').hidden = !on; $('watchlist').hidden = true;
-    if (on) beginWatch(); return on;
-  },
+  spectate: spectateOwn, tune: TP, toggleTune,
   follow(id) { const s = world && world.soldiers[id]; if (s) follow(s); }, cycleFollow, toggleFree, // the watching camera's own moves
   step(n = 1) { for (let i = 0; i < n; i++) simStep(); },
   freezeLegs() { bind(world); return freezePart(mySoldier(), 'legs', null); }, // your legs, frozen as a hit freezes them: for a check that needs them so

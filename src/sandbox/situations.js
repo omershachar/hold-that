@@ -116,6 +116,11 @@ export const SITUATIONS = [
   { id: 'forest-duel', play: true, fp: true, map: 'forest', fly: true, knobs: true, title: 'The forest: you against one bot',
     watch: 'The same room with one bot in it, on the ground 20 m in front of you. The bot flies and fights: it swings on its ropes, comes at you, cuts as it passes and comes round again. A suit that is down gets back up on the ground at its own end. ' + FOREST_HOW,
     mode: 'duel', tick: 60, seconds: 3, init: forestInit(false), tell: forestTell },
+  { id: 'forest-watch', play: true, fp: true, map: 'forest', knobs: true, watchOnly: true, title: 'The forest: watch four bots against four',
+    watch: 'Four bots a side fight in the forest and you watch with the game\'s own camera (the arrow keys change whom). Open the tuning panel (F2) and change the bots and the rules while they fight: its Bots card has a level a side, and the score while you watch.',
+    mode: 'tdm', tick: 60, seconds: 3, init: (b, H) => { const w = b.world, keep = [0, 1].flatMap(side => w.soldiers.filter(m => m !== b.player && m.ai && m.army.side === side).slice(0, 4).map(m => m.id));
+      w.arms = 'twin'; w.twin = true; w.swing = true; w.def = { ...w.def, scoreTo: Infinity, timeLimit: Infinity }; w.timeLimit = Infinity; for (const id of keep) Object.assign(w.soldiers[id], { blade: true, blade2: true, stowed: false, hand: 'blade' }); H.park(keep); },
+    tell: b => ({ ok: b.state.watching && b.world.soldiers.filter(m => m.ai && !m.dormant).length === 8, text: `Four bots a side, watched${b.tune ? `; score: ${b.tune.score.map((s, i) => `${['Kestrel', 'Condor'][i]} ${s.hits} hits, ${s.downs} downs, ${s.fell} fell`).join(' · ')}` : ''}.` }) },
   // --- played by you: the wilds, the forest made big, with the walled town Hollowgate ---
   { id: 'wilds', play: true, fp: true, map: 'wilds', fly: true, knobs: true, title: 'The wilds: Hollowgate and the forests, just fly',
     watch: 'You play this one, alone: click the room and fly. ' + WILDS_IS + 'You start standing in the town square with a sword in each hand and both ropes; nobody else is here. Fly up over the roofs to see the wall, go out through a gate and over the river to find the giants. ' + WILDS_HOW,

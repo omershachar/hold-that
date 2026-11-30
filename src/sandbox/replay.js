@@ -4,6 +4,7 @@
 // one the game draws. make(name) makes an object of a class an edit names (three's Vector3 and Quaternion).
 import { patch } from './record.js';
 import { setTable } from './knobs.js';
+import { BOT_FOREST } from '../sim/forestbot.js'; // the bots' numbers the tuning panel writes (not on the sim's public surface yet); the same module the page's game uses
 
 export function isRecording(rec) { return !!rec && rec.kind === 'battleroom-bench' && Array.isArray(rec.steps) && Array.isArray(rec.hashes) && !!rec.cfg; }
 
@@ -12,7 +13,7 @@ export function isRecording(rec) { return !!rec && rec.kind === 'battleroom-benc
 export function startReplay(rec, sim, make = () => ({})) {
   if (!isRecording(rec)) throw new Error('not a workbench recording');
   const { TUNE } = sim, was = { ...TUNE }; if (rec.tune) for (const k in rec.tune) if (k in TUNE && typeof rec.tune[k] === typeof TUNE[k] && rec.tune[k] !== null) TUNE[k] = rec.tune[k];
-  const tables = { LINE: sim.LINE, GRAV: sim.GRAV, TRIM: sim.TRIM }, undo = []; // a tuning knob turned while it was recorded: the same number, before the same tick, and the rules' own back at done()
+  const tables = { LINE: sim.LINE, GRAV: sim.GRAV, TRIM: sim.TRIM, BOT_FOREST: sim.BOT_FOREST || BOT_FOREST }, undo = []; // a tuning knob turned while it was recorded: the same number, before the same tick, and the rules' own back at done()
   const w = sim.createWorld(rec.cfg), want = new Map(rec.hashes);
   w.def = { ...w.def }; w.diff = { ...w.diff }; // its own copies: an edit to the battle's rules (a duel with no score to end it) must not reach the tables every world shares
   const r = {

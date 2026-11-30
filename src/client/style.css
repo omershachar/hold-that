@@ -609,3 +609,113 @@ body.touch .field{min-height:44px}
 @media (max-width:640px) and (orientation:landscape){body.touch #hint{font-size:var(--fs-small);letter-spacing:0/* off-scale: 0 */}}
 @media (max-height:375px) and (orientation:landscape){body.touch #hint:not([hidden])~#feed div:nth-last-child(n+2){display:none}}
 @media (max-height:340px) and (orientation:landscape){body.touch #hint:not([hidden])~#feed{display:none}}
+
+/* ==================== THE TUNING PANEL (tunepanel.js) ====================
+   The right side of the screen, the battle in view beside it: the plates' steel, the HUD's type. One card at a time, chosen by the tabs.
+   The four tiers of a landing: safe the blue of ours, then yellow, orange and red, three colours that cannot be taken for each other */
+#tune{--t0:var(--ours);--t1:#f2dc3c/* off-token: a plain yellow, so a stagger is never taken for legs hurt */;--t2:#ff8426/* off-token: a plain orange */;--t3:#ff4646/* off-token: a bright red, apart from the orange */;position:fixed;top:0;right:0;bottom:0;z-index:25;width:min(440px,44vw);overflow-y:auto;overscroll-behavior:contain;
+  padding:calc(12px + env(safe-area-inset-top,0px)) var(--gutter-r) calc(20px + env(safe-area-inset-bottom,0px)) var(--sp-4);background:linear-gradient(180deg,rgba(38,45,52,.97),var(--plate-lo));border-left:1px solid var(--edge);box-shadow:-20px 0 60px rgba(0,0,0,.55);color:var(--text);font-family:var(--mono);font-size:var(--fs-body)}
+#tune[hidden]{display:none}
+#tune .tune-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--sp-2)}
+#tune h2{font-family:var(--display);font-weight:700;font-size:34px/* off-scale: 34px */;line-height:1;margin:2px 0 0;text-transform:uppercase;letter-spacing:var(--ls-1)}
+#tune .btn{font-size:var(--fs-d2);padding:6px 16px}
+#tune .how{color:var(--dim);font-size:var(--fs-note);margin:var(--sp-2) 0}
+#tune .tl{display:block;font-size:var(--fs-micro);letter-spacing:var(--ls-5);text-transform:uppercase;color:var(--dim);margin:0 0 3px}
+#tune .seg button{color:var(--text);min-height:30px}
+#tune .seg button[aria-pressed="true"]{background:var(--sel-fill);box-shadow:var(--sel-ring)}
+#tune .ctl{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin:var(--sp-2) 0}
+#tune .tbtn{font-family:var(--mono);font-size:var(--fs-small);letter-spacing:var(--ls-3);text-transform:uppercase;padding:6px 10px;min-height:30px;color:var(--text);border:1px solid var(--edge);background:var(--panel)}
+#tune .tbtn:hover,#tune .seg button:hover{border-color:var(--dim)}
+#tune #tuneHold[aria-pressed="true"]{border-color:var(--gold);color:var(--gold)}
+#tune .whole{margin:var(--sp-2) 0}
+#tune button:focus-visible,#tune input:focus-visible,#tune summary:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
+/* the tabs: a card each, and My sets; a dot on one whose numbers are changed */
+#tune .tune-tabs{display:flex;flex-wrap:wrap;gap:4px;margin:var(--sp-3) 0 var(--sp-2);padding-top:var(--sp-2);border-top:1px solid var(--line)}
+#tune .tune-tabs button{position:relative;font-family:var(--display);font-weight:700;font-size:var(--fs-d1);letter-spacing:var(--ls-2);text-transform:uppercase;padding:5px 10px;color:var(--dim);border:1px solid var(--line);background:var(--panel)}
+#tune .tune-tabs button[aria-selected="true"]{color:var(--text);border-color:var(--sel-line);box-shadow:var(--sel-ring)}
+#tune .dot{display:none;width:7px;height:7px;border-radius:var(--r-round);background:var(--gold);vertical-align:middle;margin-right:6px}
+#tune .tune-tabs button.set .dot{display:inline-block;margin:0 0 0 6px}
+/* a card */
+#tune .tune-card{border:1px solid var(--edge);background:var(--panel);padding:var(--sp-3)}
+#tune .tune-card[hidden]{display:none}
+#tune .tune-card header{display:flex;align-items:baseline;justify-content:space-between;gap:var(--sp-2)}
+#tune h3{font-family:var(--display);font-weight:700;font-size:var(--fs-d4);letter-spacing:var(--ls-3);text-transform:uppercase;margin:0;color:var(--text)}
+#tune .tune-card .n{font-size:var(--fs-small);color:var(--gold)}
+#tune .what{color:var(--dim);font-size:var(--fs-note);margin:var(--sp-1) 0 var(--sp-2)}
+/* what the numbers come to: the line to read first, big and bright */
+#tune .say{font-family:var(--display);font-weight:500;font-size:var(--fs-d3);line-height:1.25;letter-spacing:.02em/* off-scale: .02em */;color:var(--ice-hi);margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);border-left:3px solid var(--ice);background:rgba(127,214,242,.07)}
+#tune .say[data-tier="1"]{border-color:var(--t1)}#tune .say[data-tier="2"]{border-color:var(--t2)}#tune .say[data-tier="3"]{border-color:var(--t3)}
+/* a slider: its words and its value on one line, the slider under them; a changed one has the dot and what it was */
+#tune .tk{display:grid;grid-template-columns:1fr auto;gap:0 var(--sp-2);align-items:baseline;margin:var(--sp-2) 0 var(--sp-3)}
+#tune .tk-l{font-size:var(--fs-body);color:var(--text)}
+#tune .tk output{font-family:var(--display);font-weight:700;font-size:var(--fs-d2);color:var(--text);white-space:nowrap}
+#tune .tk input{grid-column:1/-1;width:100%;min-height:26px;accent-color:var(--ours);margin:2px 0 0}
+#tune .tk .was{grid-column:1/-1;font-size:var(--fs-small);color:var(--dim)}
+#tune .tk.set .dot{display:inline-block}#tune .tk.set output{color:var(--gold)}
+#tune details.more{border-top:1px dashed var(--seam);margin-top:var(--sp-2);padding-top:var(--sp-2)}
+#tune details.more summary{cursor:pointer;font-size:var(--fs-small);letter-spacing:var(--ls-4);text-transform:uppercase;color:var(--dim);padding:4px 0}
+#tune .foot{border-top:1px solid var(--line);margin-top:var(--sp-3);padding-top:var(--sp-2)}
+/* the hurt bar: 0 to 50 m/s in four zones, three marks to drag, and where a fall of 10, 20 and 40 m lands */
+#tune .hbar{position:relative;height:56px;margin:22px 4px 0}
+#tune .hzones{position:absolute;left:0;right:0;top:18px;height:16px;background:var(--well);border:1px solid var(--edge)}
+#tune [data-z="0"]{--z:var(--t0)}#tune [data-z="1"]{--z:var(--t1)}#tune [data-z="2"]{--z:var(--t2)}#tune [data-z="3"]{--z:var(--t3)}
+#tune .hzones i{position:absolute;top:0;bottom:0;background:var(--z);opacity:.85}
+#tune .hfalls{position:absolute;left:0;right:0;top:-20px;height:16px}
+#tune .hfalls span{position:absolute;transform:translateX(-50%);font-size:var(--fs-small);color:var(--text);white-space:nowrap;padding:0 3px;background:var(--panel);border:1px solid var(--z)}
+#tune .hfalls span::after{content:"";position:absolute;left:50%;top:100%;width:2px;height:22px;margin-left:-1px;background:var(--text)}
+#tune .hm{position:absolute;left:-8px;right:-8px;width:calc(100% + 16px);top:12px;height:30px;margin:0;background:none;pointer-events:none;-webkit-appearance:none;appearance:none}
+#tune .hm::-webkit-slider-runnable-track{background:none;height:30px}
+#tune .hm::-moz-range-track{background:none}
+#tune .hm::-webkit-slider-thumb{-webkit-appearance:none;pointer-events:auto;width:16px;height:30px;background:var(--z);border:2px solid var(--text);cursor:ew-resize}
+#tune .hm::-moz-range-thumb{pointer-events:auto;width:12px;height:26px;border-radius:0;background:var(--z);border:2px solid var(--text);cursor:ew-resize}
+#tune .hscale{display:flex;justify-content:space-between;font-size:var(--fs-micro);color:var(--dim);margin:2px 0 var(--sp-2)}
+#tune .hlegend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:var(--fs-note);margin-bottom:var(--sp-2)}
+#tune .hlegend i{display:inline-block;width:10px;height:10px;background:var(--z);margin-right:5px;vertical-align:middle}
+#tune .hlegend b{color:var(--text)}
+/* the meters (ropes, gas) and the sword drawn to scale */
+#tune .meter{display:grid;grid-template-columns:9.5em 1fr 4em;gap:var(--sp-2);align-items:center;font-size:var(--fs-note);color:var(--dim);margin:4px 0}
+#tune .meter i{display:block;height:10px;width:var(--w);background:var(--ice)}#tune .meter i.gas{background:var(--gold)}#tune .meter i.bad{background:var(--enemy)}
+#tune .meter b{color:var(--text);text-align:right}
+#tune .meters{margin-bottom:var(--sp-2)}
+#tune svg.sword{display:block;width:100%;max-width:360px;height:auto;margin:0 0 var(--sp-2)}
+#tune svg .gr{stroke:var(--edge);stroke-width:1}#tune svg .bd,#tune svg .hd{fill:var(--ours)}
+#tune svg .sw{stroke:var(--ice-hi);stroke-width:3;stroke-linecap:round}#tune svg .was{stroke:var(--dim);stroke-width:1.5;stroke-dasharray:3 3}
+#tune svg text{fill:var(--text);font:10px var(--mono)}#tune svg text.sm{fill:var(--dim);font-size:8px}
+/* the bots: a column a side, the watching switch, the score while you watch */
+#tune .sides{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2);margin-bottom:var(--sp-2)}
+#tune .side{border:1px solid var(--line);padding:var(--sp-2)}#tune .side.set{border-color:var(--gold)}
+#tune .side .sname{display:block;font-family:var(--display);font-size:var(--fs-d2);text-transform:uppercase;letter-spacing:var(--ls-2);margin-bottom:4px}
+#tune .side[data-side="0"] .sname{color:var(--ours)}#tune .side[data-side="1"] .sname{color:var(--enemy)}
+#tune .watchbox{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin:var(--sp-2) 0}
+#tune .watchbox .row{display:inline-flex;flex-wrap:wrap;gap:4px}#tune .watchbox .row[hidden]{display:none}
+#tune .watchbox .row button{font-family:var(--mono);font-size:var(--fs-small);padding:6px 8px;border:1px solid var(--edge);color:var(--text);background:var(--panel)}
+#tune .watchbox .row button[aria-pressed="true"]{box-shadow:var(--sel-ring);border-color:var(--sel-line)}
+#tune #tuneWatch[aria-pressed="true"]{border-color:var(--ice);color:var(--ice-hi)}
+#tune .note{font-size:var(--fs-small);color:var(--dim);margin:var(--sp-1) 0}
+#tune .score{margin:var(--sp-2) 0;padding:var(--sp-2);border:1px solid var(--ice);background:var(--well)}#tune .score[hidden]{display:none}
+#tune .score table{width:100%;border-collapse:collapse;font-size:var(--fs-body)}
+#tune .score th,#tune .score td{text-align:right;padding:2px 6px}#tune .score th:first-child{text-align:left}
+#tune .score td{font-family:var(--display);font-weight:700;font-size:var(--fs-d3)}
+#tune .score tr[data-side="0"] th{color:var(--ours)}#tune .score tr[data-side="1"] th{color:var(--enemy)}
+/* My sets */
+#tune .saveRow{display:flex;gap:var(--sp-2)}
+#tune .saveRow input{flex:1;min-width:0;padding:6px 8px;background:var(--well);border:1px solid var(--edge);color:var(--text);font:var(--fs-body) var(--mono)}
+#tune .sets{list-style:none;margin:var(--sp-2) 0 var(--sp-3);padding:0}
+#tune .sets li{display:grid;grid-template-columns:1fr auto auto;gap:4px var(--sp-2);align-items:center;padding:6px 0;border-bottom:1px dashed var(--seam)}
+#tune .sets li b{font-family:var(--display);font-size:var(--fs-d2);text-transform:uppercase;letter-spacing:var(--ls-1)}
+#tune .sets li span{grid-column:1/-1;grid-row:2;font-size:var(--fs-small);color:var(--dim);overflow-wrap:anywhere}
+#tune .sets li.none{display:block;color:var(--dim)}
+#tune #tuneLine{display:block;padding:6px 8px;background:var(--well);border:1px solid var(--edge);font:var(--fs-note) var(--mono);color:var(--text);overflow-wrap:anywhere;user-select:all;margin-bottom:var(--sp-2)}
+#tune .row{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+#tune #tuneLink{display:block;margin-top:var(--sp-2);font-size:var(--fs-small);color:var(--ice);overflow-wrap:anywhere}
+#pauseTuneNote{font-size:var(--fs-note)}
+/* while the panel is open the watch bar keeps to the part of the screen the battle has: centred in it, never under the panel */
+body.tuning{--tune-w:min(440px,44vw)}
+body.tuning #watchbar{left:calc((100vw - var(--tune-w)) / 2);max-width:calc(100vw - var(--tune-w) - 24px)}
+@media (max-height:500px){body.tuning{--tune-w:min(400px,52vw)}}
+@media (max-width:640px) and (orientation:portrait){body.tuning{--tune-w:0px}body.tuning #watchbar{bottom:calc(62vh + 8px)}}
+#pauseTune:disabled{opacity:.4;cursor:not-allowed}#pauseTune:disabled:hover{border-color:var(--line)}
+/* a phone on its side keeps the left half for the battle; a phone upright gives the panel the lower part of the screen */
+@media (max-height:500px){#tune{width:min(400px,52vw);padding-top:calc(6px + env(safe-area-inset-top,0px))}#tune h2{font-size:24px/* off-scale: 24px */}#tune .how,#tune .tune-head .eyebrow,#tune .whole .tl{display:none}#tune .ctl,#tune .whole{margin:4px 0}#tune .tune-tabs{margin:6px 0 4px;padding-top:6px}#tune .seg button{min-height:26px;padding:3px 8px}#tune .say{font-size:var(--fs-d1)}#tune .tune-tabs button{font-size:var(--fs-note);padding:4px 7px}}
+@media (max-width:640px) and (orientation:portrait){#tune{top:auto;left:0;width:auto;height:62vh;border-left:0;border-top:1px solid var(--edge)}}
+body.touch #tune .tk input{min-height:40px}

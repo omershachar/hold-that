@@ -1,0 +1,63 @@
+// The tuning panel's numbers without its page: what a set of numbers comes to, the presets, the saved sets and the score while watching.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { GRAV, LINE, TRIM, PUSH_MAX } from '../src/sim/index.js';
+import { BOT_FOREST } from '../src/sim/forestbot.js';
+import { KNOBS, CARDS, PRESETS, CARD_PRESETS, knobDefaults, fullSet, onlyChanged, sayValue, fall, fallSay, ropeRun, ropeSay, gasSay, hurtFalls, rollSay, swordSay, botSay, tierAt,
+  applyPreset, presetOf, readSets, saveSet, dropSet, readLine, knobLine, benchLink, botRow, setTable, newScore, tally } from '../src/client/tune.js';
+
+const DEF = knobDefaults({ GRAV, LINE, TRIM, PUSH_MAX, BOT_FOREST }), now = (v = {}) => fullSet(v, DEF);
+
+test('every card has numbers, every number says itself in a player\'s words, and the bots start at the middle level', () => {
+  for (const c of CARDS) assert.ok(KNOBS.some(k => k.card === c.id), c.id);
+  assert.equal(sayValue('g', 9.81 * 1.5, DEF.g), '1.5x today'); assert.equal(sayValue('stagger', 30, DEF.stagger), '0.5 s'); assert.equal(sayValue('rollKeep', 0.85), '85%'); assert.equal(sayValue('botsK', 2), 'Harder'); assert.equal(sayValue('rope', 45), '45 m');
+  assert.equal(DEF.botsK, 1); assert.equal(DEF.cruise, BOT_FOREST.cruise[1]);
+  for (const k of KNOBS) assert.ok(!/ticks|m\/s²|GRAV|\b[a-z]+[A-Z]/.test(k.label), `${k.key}: "${k.label}" is in plain words`);
+});
+
+test('a fall: 20 m under the rules\' gravity takes 2.0 s and lands at 20 m/s, a stagger; a heavier world makes the same fall hurt more', () => {
+  const f = fall(20, 9.81); assert.equal(f.t.toFixed(1), '2.0'); assert.equal(f.v.toFixed(0), '20');
+  assert.match(fallSay(now()).text, /^A 20 m fall takes 2\.0 s and lands at 20 m\/s: Staggered\. A full jump rises 11\.5 m\.$/);
+  assert.equal(tierAt(19.8, now()), 1, 'just under the legs mark'); assert.equal(fallSay(now({ g: 20 })).tier, 3);
+  assert.equal(fall(1000, 9.81, 60).v, 60, 'no faster than the terminal speed');
+  assert.deepEqual(hurtFalls(now()).map(f => f.tier), [1, 1, 3]);
+});
+
+test('a rope: from standing to its top speed in a second or two, sooner with a harder pull, never with no power to get there', () => {
+  const r = ropeRun(now()), hard = ropeRun(now({ pull: 80, power: 3000, pullMost: 100 }));
+  assert.ok(r.reached && r.t > 0.5 && r.t < 4, r.t); assert.ok(hard.t < r.t);
+  assert.equal(ropeRun(now({ soft: 60, hard: 40 })).reached, false);
+  assert.match(ropeSay(now()).text, /^From standing to 45 m\/s in \d\.\d s; a rope reaches 45 m/);
+  assert.equal(gasSay(now()).text, 'A full tank pulls for 6 s; standing, it is full again after 2.0 s.');
+  assert.match(rollSay(now()).text, /window of 0\.25 s/); assert.match(swordSay(now()).text, /^The sword is 4 m, 1\.9 times your height/);
+  assert.match(botSay(now({ botsK: 2, botsC: 0 })).text, /^Kestrel: harder, Condor: easier, Kestrel stronger/);
+});
+
+test('the presets: As built is the rules\' own, the others stay inside every range, and a card\'s preset changes that card only', () => {
+  assert.deepEqual(applyPreset({ g: 14 }, 'built'), {}); assert.equal(presetOf({}), 'built');
+  for (const p of [...PRESETS, ...CARD_PRESETS.bots]) for (const [key, v] of Object.entries(p.vals)) { const k = KNOBS.find(k => k.key === key); assert.ok(k && v >= k.min && v <= k.max, `${p.id}.${key}`); }
+  const b = PRESETS.find(p => p.id === 'brutal').vals; assert.ok(b.hurt < b.hurtLegs && b.hurtLegs < b.hurtFull);
+  const v = applyPreset({ g: 14, pull: 60 }, 'floaty', 'ropes'); assert.equal(v.g, 14); assert.equal(v.pull, 30); assert.equal(presetOf(v, 'ropes'), 'floaty');
+  assert.deepEqual(applyPreset({ botsK: 2, cruise: 30 }, 'condor', 'bots'), { botsK: 0, botsC: 2 });
+  assert.deepEqual(onlyChanged(now({ g: 14 }), DEF), { g: 14 });
+});
+
+test('My sets: saved by name (a name used again is replaced), read back from storage inside the ranges, deleted; the copied line and link read back', () => {
+  let list = saveSet([], ' Heavy ', { g: 14 }); list = saveSet(list, 'Fast', { pull: 60 }); list = saveSet(list, 'Heavy', { g: 16 });
+  assert.deepEqual(list.map(s => s.name), ['Heavy', 'Fast']); assert.equal(list[0].vals.g, 16);
+  assert.deepEqual(readSets(JSON.stringify([...list, { name: '', vals: {} }, { name: 'x', vals: { g: 99, nope: 1 } }])), [...list, { name: 'x', vals: { g: 20 } }]);
+  assert.deepEqual(readSets('not json'), []); assert.deepEqual(dropSet(list, 'Heavy').map(s => s.name), ['Fast']);
+  assert.deepEqual(readLine(knobLine({ g: 14, hurtLegs: 25 })), { g: 14, hurtLegs: 25 });
+  assert.equal(benchLink('http://x:5174/index.html', { g: 14 }), 'http://x:5174/sandbox.html#situation=forest&g=14');
+});
+
+test('a bot number moves all three levels by the same step, inside its range, and is written where a number already is', () => {
+  const k = KNOBS.find(k => k.key === 'commit'); assert.deepEqual(botRow(k, 1, [0.5, 0.9, 1]), [0.6, 1, 1]);
+  const t = { BOT_FOREST: { cruise: [20, 24, 26] } }; assert.equal(setTable(t, 'BOT_FOREST.cruise.1', 30), 24); assert.equal(t.BOT_FOREST.cruise[1], 30); assert.equal(setTable(t, 'BOT_FOREST.cruise', 3), undefined);
+});
+
+test('the score while watching: a hit and a down count for the side that made them, a fall for the side that fell', () => {
+  const side = id => id < 4 ? 0 : 1, sc = newScore();
+  for (const e of [{ type: 'freeze', id: 5, by: 1 }, { type: 'out', id: 5, by: 1, full: true }, { type: 'out', id: 2, by: -1, full: true }, { type: 'freeze', id: 2, by: 2 }, { type: 'impact', id: 3 }]) tally(sc, e, side);
+  assert.deepEqual(sc, [{ hits: 1, downs: 1, fell: 1 }, { hits: 0, downs: 0, fell: 0 }]);
+});

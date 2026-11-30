@@ -274,9 +274,12 @@
     <div class="eyebrow" data-w="pause.eyebrow">Hold position</div>
     <h2 data-w="pause.heading">Paused</h2>
     <p class="dim" id="pauseLine">Your body keeps drifting. The battle does not.</p>
-    <div class="actions"><button class="btn" id="resumeBtn" data-w="pause.resume">Resume</button><button class="btn ghost" id="pauseSettings" data-w="pause.settings">Settings</button><button class="btn ghost" id="pauseSound" data-w="sound.on">Sound: on</button><button class="btn ghost" id="quitBtn" data-w="pause.leave">Main menu</button><button class="btn ghost" id="pauseHelp" data-w="pause.help">Help</button></div>
+    <p class="dim" id="pauseTuneNote" hidden data-w="tune.off">Tuning works in a battle of your own in a room with gravity.</p>
+    <div class="actions"><button class="btn" id="resumeBtn" data-w="pause.resume">Resume</button><button class="btn ghost" id="pauseSettings" data-w="pause.settings">Settings</button><button class="btn ghost" id="pauseSound" data-w="sound.on">Sound: on</button><button class="btn ghost" id="quitBtn" data-w="pause.leave">Main menu</button><button class="btn ghost" id="pauseHelp" data-w="pause.help">Help</button><button class="btn ghost" id="pauseTune" data-w="tune.open">Tune</button></div>
   </div>
 </div>
+<!-- the tuning panel (tunepanel.js builds what is inside): the right side of the screen, the battle beside it -->
+<aside id="tune" hidden aria-label="Tuning"></aside>
 
 <div id="mp" class="overlay" hidden>
   <div class="plate wide">
