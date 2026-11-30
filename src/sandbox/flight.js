@@ -2,9 +2,9 @@
 // impact tiers, height, the roll) and the records since the last restart. No DOM in here and nothing imported: the page and node --test both use it.
 // G is the rules' GRAV as it is in force (the tuning knobs write it), so a changed number shows at once.
 
-// what a speed straight into a surface would do: 0 nothing, 1 a stagger, 2 legs frozen, 3 the whole suit (the rules' own tiers, IMPACT_TIERS)
+// what a speed straight into a surface would do: 0 nothing, 1 a stagger, 2 legs hurt, 3 the whole suit down (the rules' own tiers, IMPACT_TIERS)
 export const tierAt = (v, G) => v >= G.hurtFull ? 3 : v >= G.hurtLegs ? 2 : v >= G.hurt ? 1 : 0;
-export const TIER_WORD = ['safe', 'stagger', 'legs', 'frozen'], TIER_OF = { none: 0, stagger: 1, legs: 2, full: 3 };
+export const TIER_WORD = ['safe', 'stagger', 'legs hurt', 'down'], TIER_OF = { none: 0, stagger: 1, legs: 2, full: 3 };
 
 // the records: fed every tick (tick) and every event of the world (event), from the page's tap
 export function makeFlight() {

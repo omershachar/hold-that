@@ -23,6 +23,6 @@ test('the hint line names the move the moment has: the pull on a rope, the roll 
 });
 
 test('a landing is named by its tier, and a roll that took one off is named with it', () => {
-  assert.equal(gravImpact({ tier: 'stagger', rolled: false }), 'Staggered'); assert.equal(gravImpact({ tier: 'legs', rolled: true }), 'Legs frozen · rolled');
-  assert.equal(gravImpact({ tier: 'full', rolled: false }), 'Frozen'); assert.equal(gravImpact({ tier: 'none', rolled: true }), 'Rolled clear'); assert.ok(WORDS.grav.miss && WORDS.grav.broke);
+  assert.equal(gravImpact({ tier: 'stagger', rolled: false }), 'Staggered'); assert.equal(gravImpact({ tier: 'legs', rolled: true }), 'Legs hurt · rolled');
+  assert.equal(gravImpact({ tier: 'full', rolled: false }), 'Down'); assert.equal(gravImpact({ tier: 'none', rolled: true }), 'Rolled clear'); assert.ok(WORDS.grav.miss && WORDS.grav.broke);
 });

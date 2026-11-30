@@ -46,6 +46,10 @@ export const Audio = (() => {
     burst(t, full ? 0.5 : 0.25, 'bandpass', 2600, 0.14 * vol, p, 2);
     for (let i = 0; i < (full ? 5 : 3); i++) { const o = ctx.createOscillator(); o.type = 'triangle'; const f0 = (full ? 900 : 1300) * (1 + i * 0.37); o.frequency.setValueAtTime(f0, t + i * 0.03); o.frequency.exponentialRampToValueAtTime(f0 * (full ? 0.12 : 0.32), t + i * 0.03 + (full ? 0.5 : 0.22));
       const g = ctx.createGain(); env(g, t + i * 0.03, 0.01, 0.08 * vol, full ? 0.55 : 0.25); o.connect(g); g.connect(p); o.start(t + i * 0.03); o.stop(t + 0.9); } }
+  // a hit in a room with gravity (the forest): no ice, a dull blow to a body. A whole suit down adds a second, lower one as it slumps
+  function hurt(vol = 1, pan = 0, full = false) { if (!ok() || vol < 0.02) return; const t = ctx.currentTime, p = out(pan, 0.3);
+    for (let i = 0; i < (full ? 2 : 1); i++) { const t0 = t + i * 0.16, o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(i ? 70 : 130, t0); o.frequency.exponentialRampToValueAtTime(i ? 30 : 45, t0 + 0.18);
+      const g = ctx.createGain(); env(g, t0, 0.004, (i ? 0.3 : 0.38) * vol, 0.22); o.connect(g); g.connect(p); o.start(t0); o.stop(t0 + 0.35); burst(t0, 0.09, 'lowpass', i ? 400 : 700, 0.16 * vol, p); } }
   function thud(vol = 1, pan = 0) { if (!ok() || vol < 0.02) return; const t = ctx.currentTime, p = out(pan, 0.4);
     const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.16);
     const g = ctx.createGain(); env(g, t, 0.005, 0.35 * vol, 0.2); o.connect(g); g.connect(p); o.start(t); o.stop(t + 0.3); burst(t, 0.08, 'lowpass', 900, 0.1 * vol, p); }
@@ -142,6 +146,6 @@ export const Audio = (() => {
       render(seconds, plan, opts) { return renderScore(seconds, plan, opts); },
       get mode() { return mode; }, get tension() { return tension; }, get voices() { return score ? score.voices : 0; }, get skipped() { return score ? score.skipped : 0; }, get log() { return score ? score.log : []; } };
   })();
-  return { init, zap, freeze, thud, bump, crawlTick, click, chime, radio, fanfare, whoosh, slash, clink, shatter, growl, horn, lineFire, lineOff, ropeCut, snag, whip, whipLand, slam, handCatch, toggleMute, applyVolumes, pageShown, Music, sfxLevel: () => levelOf(sfxBus), get muted() { return muted; }, get ready() { return !!ctx; }, get state() { return ctx ? ctx.state : null; } };
+  return { init, zap, freeze, hurt, thud, bump, crawlTick, click, chime, radio, fanfare, whoosh, slash, clink, shatter, growl, horn, lineFire, lineOff, ropeCut, snag, whip, whipLand, slam, handCatch, toggleMute, applyVolumes, pageShown, Music, sfxLevel: () => levelOf(sfxBus), get muted() { return muted; }, get ready() { return !!ctx; }, get state() { return ctx ? ctx.state : null; } };
 })();
 export const Music = Audio.Music;

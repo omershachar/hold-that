@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { input, kbd, kbdMove, ACTIONS, KEY, settleKeys, rebind, padName, touchName, actionsFor, nextStyle, styleCode } from '../src/client/keys.js';
 import { STYLE_NAMES } from '../src/sim/index.js';
-import { WORDS, say, tipFor, FIXED, bladeWord, swordsWord } from '../src/client/words.js';
-import { BATTLES, MODES, VERSUS } from '../src/sim/index.js';
+import { WORDS, say, tipFor, FIXED, bladeWord, swordsWord, gravSay, gravityOn, sayIn, tookDown, gravHint } from '../src/client/words.js';
+import { BATTLES, MODES, VERSUS, createWorld } from '../src/sim/index.js';
 
 const FORMS = ['key', 'pad', 'touch'], DEFAULTS = { ...KEY };
 // what a sentence for a phone must not say, and what a key typed in place of the key map's looks like
@@ -170,4 +170,63 @@ test('with the real swing off the whip\'s words are the instant cut\'s, as they 
   assert.equal(say(WORDS.hints.whip, { ...A, bladeOut: true }), 'whip on · LMB cut · no jets');
   assert.equal(say(WORDS.hints.whipSwing, { ...A, bladeOut: true }), 'whip on · no jets · LMB swing · speed is what cuts');
   input.touch = true; assert.equal(say(WORDS.hints.whipSwing, { ...A, noCut: true }), 'whip on · no jets · speed is what cuts');
+});
+
+// a room with gravity (the forest) is not space: a hit hurts there and a suit is down, so no word of ice may reach its page
+const ICY = /froz|freez|thaw|\bice\b/i;
+const room = map => createWorld({ battle: 'duel', seats: [0], ...(map ? { map } : {}) }), FOREST = room('forest'), SPACE = room(), DOJO = room('dojo');
+// what the page prints, as main.js writes it, and what each room shows: [line, weightless, forest]
+const LINES = [
+  ['FROZEN', 'FROZEN', 'DOWN'], ['ARMS FROZEN', 'ARMS FROZEN', 'ARMS HURT'], ['Frozen shield', 'Frozen shield', 'Hurt, a shield'],
+  ['Hit: legs frozen', 'Hit: legs frozen', 'Hit: legs hurt'], ['Frozen', 'Frozen', 'Down'], ['Friendly frozen', 'Friendly frozen', 'Friendly down'],
+  ['You are frozen.', 'You are frozen.', 'You are down.'], ['Your legs thaw.', 'Your legs thaw.', 'Back up: your legs work again.'],
+  ['Condor 1-1 frozen by you', 'Condor 1-1 frozen by you', 'Condor 1-1 downed by you'], ['thawing at your gate', 'thawing at your gate', 'getting up at your gate'],
+  ['Thawed. Back at your gate, a moment of grace.', 'Thawed. Back at your gate, a moment of grace.', 'Back up, at your gate: a moment of grace.'],
+  ['First to 5 freezes', 'First to 5 freezes', 'First to 5 downs'], ['Your freezes', 'Your freezes', 'Your downs'], ['Ten freezes', 'Ten freezes', 'Ten downs'],
+  ['Legs frozen: Push only lets go of a star', 'Legs frozen: Push only lets go of a star', 'Legs hurt: Push only lets go of a hold'],
+];
+test('the forest says hurt, down and back up; space and the dojo print every line exactly as written', () => {
+  assert.deepEqual([FOREST, SPACE, DOJO, null].map(gravityOn), [true, false, false, false]);
+  for (const [line, space, forest] of LINES) { assert.equal(sayIn(SPACE, line), space); assert.equal(sayIn(DOJO, line), space); assert.equal(sayIn(FOREST, line), forest); }
+  assert.deepEqual([WORDS.grav.impact.stagger, WORDS.grav.impact.legs, WORDS.grav.impact.full], ['Staggered', 'Legs hurt', 'Down']);
+});
+
+test('in the forest no line the page builds says frozen, freeze, thaw or ice', () => {
+  for (const [path, e] of entries()) for (const f of FORMS) for (const a of [...STATES, { ...A, swing: true, strong: 16 }]) {
+    input.pad = f === 'pad'; input.touch = f === 'touch'; const out = sayIn(FOREST, say(e, a)); assert.ok(!ICY.test(out), `${path} (${f}): ${out}`);
+  }
+  for (const id of Object.keys(MODES)) assert.ok(!ICY.test(sayIn(FOREST, MODES[id].intro || '')), `the intro line of ${id}`);
+});
+
+test('a name is never rewritten: a player called Frozen Fox or Ice stays so in the forest', () => {
+  assert.equal(sayIn(FOREST, 'Frozen Fox frozen by Ice', ['Frozen Fox', 'Ice']), 'Frozen Fox downed by Ice');
+  assert.equal(sayIn(FOREST, 'You thawed Ice.', ['Ice']), 'You helped up Ice.');
+  assert.equal(gravSay('Frozen Fox · frozen', true, ['Frozen Fox']), 'Frozen Fox · down');
+});
+
+// every literal of main.js with an icy word in it, and how it reaches the page: through gs() (or a function that calls it), or on a screen gs() rewrites whole
+test('every icy line in main.js reaches the page through the forest\'s words, and comes out with none', () => {
+  const src = readFileSync(new URL('../src/client/main.js', import.meta.url), 'utf8'), lines = src.split('\n'), body = n => (src.match(new RegExp(`\\nfunction ${n}\\([^]*?\\n}`)) || [''])[0];
+  const lit = l => [...l.matchAll(/'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)].map(m => (m[1] ?? m[2]).replace(/\$\{[^}]*\}/g, ' ')).filter(t => ICY.test(t) && /[A-Za-z] [a-z]|^[A-Z]+( [A-Z]+)?$|^[Ff]rozen$/.test(t));
+  // the routes: the printers that call gs(), and the functions whose words land on a screen rewritten whole (the end screen) or handed to one (the objective)
+  for (const f of ['log', 'killLog', 'hitLabel', 'flashStatus', 'setObjective', 'showPrompt', 'waveBanner']) assert.match(body(f), /\bgs\(/, `${f} goes through gs`);
+  for (const f of ['showEnd', 'showArenaEnd', 'showWatchEnd']) assert.match(body(f), /gravText\(\$\('end'\)\); state\.mode = 'end'/, `${f} rewrites the end screen`);
+  assert.equal([...src.matchAll(/sc\.medals/g)].length, [...body('showEnd').matchAll(/sc\.medals/g), ...body('showArenaEnd').matchAll(/sc\.medals/g), ...body('saveStanding').matchAll(/sc\.medals/g)].length, 'medals are shown on the end screen only (saveStanding keeps them, and nothing shows what it keeps)');
+  assert.ok(!/\.medals\b/.test(src.replace(/sc\.medals/g, '')), 'nothing reads a kept standing\'s medals');
+  assert.ok(!/(?<!function )arenaObjective\(\)/.test(src.replace(/setObjective\(\.\.\.arenaObjective\(\)\)/g, '')), 'the arena objective only goes to setObjective');
+  assert.match(body('gs'), /sayIn\(world,/); assert.match(body('gravOn'), /gravityOn\(world\)/);
+  const SCREENS = ['arenaScore', 'computeScore', 'showEnd', 'showArenaEnd', 'showWatchEnd', 'arenaObjective'], ROUTE = /\bgs\(|\blog\(|killLog\(|hitLabel\(|flashStatus\(|setObjective\(|showPrompt\(|waveBanner\(/;
+  let fn = '', n = 0;
+  lines.forEach((l, i) => { const m = l.match(/^function (\w+)/); if (m) fn = m[1]; const found = lit(l); if (!found.length) return; n += found.length;
+    assert.ok(ROUTE.test(l) || SCREENS.includes(fn) || ROUTE.test(lines[i + 1] || ''), `main.js:${i + 1} (${fn}) prints ${found[0]} with no route through gs`);
+    for (const t of found) assert.ok(!ICY.test(sayIn(FOREST, t)), `main.js:${i + 1}: ${t} -> ${sayIn(FOREST, t)}`); });
+  assert.ok(n > 20, `${n} lines`);
+});
+
+test('in the forest a landing that puts you down says what took you down, and hurt legs are offered no jump and no roll', () => {
+  assert.equal(tookDown('ground', 'you'), 'The ground took you down'); assert.equal(tookDown('trunk', 'Condor 1-1'), 'A trunk took Condor 1-1 down');
+  assert.equal(tookDown('edge', 'you'), 'A wall took you down'); assert.equal(tookDown(null, 'you'), 'You hit hard: down');
+  const s = { fr: { legs: true }, contact: { n: { y: 1 }, kind: 'wall' }, line: null, line2: null, gas: 1 }, air = { ...s, contact: null };
+  for (const f of FORMS) { input.pad = f === 'pad'; input.touch = f === 'touch'; for (const t of [gravHint(s, false), gravHint(air, false)]) assert.ok(/legs hurt/.test(t) && !/jump|rolls\b|just before you land/.test(t), `${f}: ${t}`); }
+  assert.match(gravHint(s, false), /walk, slower/);
 });

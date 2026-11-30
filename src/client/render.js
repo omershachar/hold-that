@@ -349,7 +349,8 @@ function updateParticles(dt) {
   pGeo.attributes.position.needsUpdate = true; pGeo.attributes.aLife.needsUpdate = true; pGeo.attributes.aSize.needsUpdate = true; pGeo.attributes.aColor.needsUpdate = true;
 }
 export const ICE = new THREE.Color(0.75, 1.3, 1.5);
-export function frostBurst(p, n = 18) { emit(p, V3(), ICE, 0.35, 0.6, n, 2.2); }
+let hurt = false; // a room with gravity: no ice (setHurtLook)
+export function frostBurst(p, n = 18) { emit(p, V3(), ICE, 0.35, hurt ? 0.3 : 0.6, n, hurt ? 3 : 2.2); } // under gravity a short spray of dust, flung wider
 export function addImpact(p) { frostBurst(p, 16); }
 
 export function updateFx(dt) {
@@ -488,9 +489,11 @@ const SL0 = V3(-0.5, 0.78, 0.18), SL1 = V3(-0.02, 0.62, 0.82), SL2 = V3(0.38, -0
 const TH0 = V3(-0.42, 0.66, -0.25), TH1 = V3(-0.12, 0.55, 0.85);                               // a throw: wind back, release
 const _qi = new THREE.Quaternion(), _ln = V3(), _t1 = V3(), _t2 = V3(), _p0 = V3(), _cd = V3(), _tl = V3(), _tr = V3();
 
+const HANG = [V3(-0.3, -0.36, 0.14), V3(0.3, -0.36, 0.14)]; // a suit that is down, in a room with gravity: the hands hang at its sides
 // where the hands want to be this frame, in the body's frame (X right, Y head, Z chest). Frozen arms stay put
-function poseHands(s, now, dt, legs, sw) {
+function poseHands(s, now, dt, legs, sw, limp = false) {
   const r = s.rig || (s.rig = { L: REST_BLADE.clone(), R: REST_GUN.clone(), phase: 0, init: false, gL: 1, gR: 1, into: V3(), on: false });
+  if (limp) { const k = r.init ? 1 - Math.exp(-dt * 6) : 1; r.L.lerp(HANG[0], k); r.R.lerp(HANG[1], k); r.gL = r.gR = 0.3; r.on = false; r.init = true; return r; } // down: the arms hang
   if ((s.fr.arms || s.full) && r.init) return r;
   const t = now / 1000, k = r.init ? 1 - Math.exp(-dt * 16) : 1; r.init = true;
   _tr.copy(REST_GUN); _tl.copy(s.carry ? REST_FLAG : s.blade && s.hand === 'blade' ? REST_BLADE : REST_SUPPORT);
@@ -599,7 +602,9 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   for (let i = 0; i < n; i++) {
     const s = list[i]; let pos = s.rpos || s.pos;
     if (!s.rq) s.rq = s.q.clone(); else if (s.pilot != null || s.full || ease >= 1) s.rq.copy(s.q); else s.rq.slerp(s.q, ease);
-    const q = s.tq && s.tq.w < 0.99999 ? _tilt.copy(s.rq).multiply(s.tq) : s.rq; // on top of where it faces, a body tumbles
+    const limp = hurt && s.full; // down, in a room with gravity: it slumps, leaning forward
+    let q = s.tq && s.tq.w < 0.99999 ? _tilt.copy(s.rq).multiply(s.tq) : s.rq; // on top of where it faces, a body tumbles
+    if (limp) q = _lean.copy(q).multiply(HURT_LEAN);
     if (s === hide || s.dormant) { for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE); if (s === hide && s.arc && s.blade) arcDraw(i, s, pos, 1); continue; } // your own swing is drawn in the room, where it is: the hand on it is the view model's
     if (s.orb) { // a target: no body, one sphere that turns
       for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE);
@@ -610,28 +615,29 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
     const armyCol = colorOf(s.army), sc = s.brute ? 1.2 : 1;
     // the sphere's suits are the same slate on both sides, tinted with the army; the visor is what you read a soldier by
     const col = slate && !s.zombie ? _suit.copy(SUIT_SLATE).lerp(armyCol, 0.32) : armyCol;
+    const fz = hurt ? _bruise.copy(col).lerp(BRUISE, 0.68).multiplyScalar(0.8) : FROZEN_COLOR; // a hurt limb under gravity: the suit's own colour gone dull and dark, so the side still shows
     // the legs first: a crouch sinks everything above them toward the surface they stand on
-    const legs = poseLegs(s, q, now, dt); if (legs.sink > 1e-3) pos = _bp.copy(pos).addScaledVector(legs.n, -legs.sink);
+    const legs = poseLegs(s, q, now, dt, limp); if (legs.sink > 1e-3) pos = _bp.copy(pos).addScaledVector(legs.n, -legs.sink);
     for (const k in PARTS) {
       const base = PARTS[k];
       _v.set(base.pos[0], base.pos[1], base.pos[2]).multiplyScalar(sc).applyQuaternion(q).add(pos); _s.set(base.size[0] * sc, base.size[1] * sc, base.size[2] * sc);
       _m4.compose(_v, q, _s); partMeshes[k].setMatrixAt(i, _m4);
       const frozen = s.fr[base.zone];
-      if (base.basic) partMeshes[k].setColorAt(i, frozen ? _c.set(1.2, 1.8, 2.0) : s.zombie ? ZOMBIE_EYES : _c.copy(armyCol).multiplyScalar(slate ? 2.6 : 1.9));
-      else partMeshes[k].setColorAt(i, frozen ? FROZEN_COLOR : (k === 'head' ? (slate ? SUIT_DARK : _c.copy(col).multiplyScalar(0.5)) : s.zombie && k === 'torso' ? _c.copy(col).multiplyScalar(s.armor ? 0.45 : 0.7) : col));
+      if (base.basic) partMeshes[k].setColorAt(i, frozen ? (hurt ? HURT_VISOR : _c.set(1.2, 1.8, 2.0)) : s.zombie ? ZOMBIE_EYES : _c.copy(armyCol).multiplyScalar(slate ? 2.6 : 1.9));
+      else partMeshes[k].setColorAt(i, frozen ? fz : (k === 'head' ? (slate ? SUIT_DARK : _c.copy(col).multiplyScalar(0.5)) : s.zombie && k === 'torso' ? _c.copy(col).multiplyScalar(s.armor ? 0.45 : 0.7) : col));
       if (frozen && !base.basic) frost();
     }
     // the arms
-    const legsCol = s.fr.legs ? FROZEN_COLOR : col;
+    const legsCol = s.fr.legs ? fz : col;
     for (let side = 0; side < 2; side++) {
       const L = side ? 'R' : 'L'; solveArm(HIP[side], legs.feet[side], legs.poles[side], LEG.thigh, LEG.shin, _kn, _an);
       partMeshes['thigh' + L].setMatrixAt(i, boneMatrix(pos, q, HIP[side], _kn, 0.21, 0.24, sc)); partMeshes['thigh' + L].setColorAt(i, legsCol); if (s.fr.legs) frost();
       partMeshes['shin' + L].setMatrixAt(i, boneMatrix(pos, q, _kn, _an, 0.16, 0.2, sc)); partMeshes['shin' + L].setColorAt(i, legsCol); if (s.fr.legs) frost();
       // the boot: along the shin, the toes turned up toward the chest
       _toe.subVectors(_an, _kn).normalize(); _toe.z += 0.8; _toe.normalize(); _v2.copy(_an).addScaledVector(_toe, -0.06); _v3.copy(_an).addScaledVector(_toe, LEG.sole + 0.16);
-      partMeshes['boot' + L].setMatrixAt(i, boneMatrix(pos, q, _v2, _v3, 0.2, 0.18, sc)); partMeshes['boot' + L].setColorAt(i, s.fr.legs ? FROZEN_COLOR : SUIT_DARK); if (s.fr.legs) frost();
+      partMeshes['boot' + L].setMatrixAt(i, boneMatrix(pos, q, _v2, _v3, 0.2, 0.18, sc)); partMeshes['boot' + L].setColorAt(i, s.fr.legs ? fz : SUIT_DARK); if (s.fr.legs) frost();
     }
-    const sw = swordHands(s, world.twin), rig = poseHands(s, now, dt, legs, sw), armsCol = s.fr.arms ? FROZEN_COLOR : col;
+    const sw = swordHands(s, world.twin), rig = poseHands(s, now, dt, legs, sw, limp), armsCol = s.fr.arms ? fz : col;
     for (let side = 0; side < 2; side++) {
       solveArm(SHOULDER[side], side ? rig.R : rig.L, POLE[side], ARM.upper, ARM.fore, _el, _hd);
       const L = side ? 'R' : 'L';
@@ -640,13 +646,13 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
       // the glove: a short box past the wrist, along the forearm
       _sh.subVectors(_hd, _el).normalize(); _v2.copy(_hd).addScaledVector(_sh, 0.1);
       partMeshes['hand' + L].setMatrixAt(i, boneMatrix(pos, q, _hd, _v2, s.zombie ? 0.15 : 0.12, 0.1, sc));
-      partMeshes['hand' + L].setColorAt(i, s.fr.arms ? FROZEN_COLOR : s.zombie ? _c.copy(col).multiplyScalar(1.3) : _c.setRGB(0.62, 0.6, 0.55));
+      partMeshes['hand' + L].setColorAt(i, s.fr.arms ? fz : s.zombie ? _c.copy(col).multiplyScalar(1.3) : _c.setRGB(0.62, 0.6, 0.55));
       // the fingers, one slab past the glove: straight on when the hand is open, folded over what it holds when it is closed. On the room they fold into the steel; on a grip, a hilt or a body, across the palm
       { const g = side ? rig.gR : rig.gL; if (rig.on && (side === 0 || g > 0.5)) _fb.copy(rig.into); else _fb.set(side ? -1 : 1, -0.55, 0.25);
         _fb.addScaledVector(_sh, -_fb.dot(_sh)); if (_fb.lengthSq() < 1e-4) _fb.set(0, -1, 0); _fb.normalize().multiplyScalar(g).addScaledVector(_sh, 1 - g).normalize();
         _fa.copy(_v2).addScaledVector(_sh, -0.02); _fb.multiplyScalar(0.13).add(_fa);
         partMeshes['fing' + L].setMatrixAt(i, boneMatrix(pos, q, _fa, _fb, s.zombie ? 0.15 : 0.12, 0.07, sc));
-        partMeshes['fing' + L].setColorAt(i, s.fr.arms ? FROZEN_COLOR : s.zombie ? _c.copy(col).multiplyScalar(1.3) : _c.setRGB(0.74, 0.72, 0.66)); }
+        partMeshes['fing' + L].setColorAt(i, s.fr.arms ? fz : s.zombie ? _c.copy(col).multiplyScalar(1.3) : _c.setRGB(0.74, 0.72, 0.66)); }
       if (side === 0) {
         (s.handL || (s.handL = V3())).copy(_v2).multiplyScalar(sc).applyQuaternion(q).add(pos); // where a carried flag goes
         // the ice blade, gripped in the left glove and pointing on along the forearm
@@ -760,6 +766,14 @@ function setInk(on) {
   if (on) { beamCore.material.color.setRGB(0.04, 0.06, 0.09); beamGlow.material.opacity = 0.7; frostMesh.material.color.setRGB(0.2, 0.5, 0.66); frostMesh.material.opacity = 0.3; whipShell.material.opacity = 0.2; }
   else { beamCore.material.color.setRGB(3, 3, 3); beamGlow.material.opacity = 0.4; frostMesh.material.color.setRGB(0.9, 1.5, 1.8); frostMesh.material.opacity = 0.35; whipShell.material.opacity = 0.09; }
   FROZEN_COLOR.setHex(on ? FROZEN_INK : FROZEN_PALE);
+}
+/* hurt: in a room with gravity (the forest) a hit is not ice. A hurt limb is its suit's colour gone dull and dark (a bruise) under a faint pale shell, the burst off a hit (and every spray
+   the game draws in ice) is a short spray of warm dust, and a suit that is down slumps: knees bent, arms hanging, leaning forward (poseLegs in rig.js,
+   poseHands, renderSoldiers). Called after setRoom, whose ink it overrides; with it off the room's ink stands as setRoom left it */
+const ICE_PALE = ICE.clone(), DUST = new THREE.Color(3.6, 2.3, 1.1), HURT_RED = 0x57524f, BRUISE = new THREE.Color(0x4e4a4c), _bruise = new THREE.Color(), HURT_VISOR = new THREE.Color(2.2, 0.45, 0.3), HURT_LEAN = new THREE.Quaternion().setFromAxisAngle(V3(1, 0, 0), 0.34), _lean = new THREE.Quaternion();
+export function setHurtLook(on) {
+  hurt = on; ICE.copy(on ? DUST : ICE_PALE); FROZEN_COLOR_VM.setHex(on ? HURT_RED : FROZEN_PALE);
+  if (on) { FROZEN_COLOR.setHex(HURT_RED); frostMesh.material.color.setRGB(0.97, 0.96, 0.92); frostMesh.material.opacity = 0.3; /* a faint pale shell: it reads on either army, on the ground and on a trunk */ }
 }
 
 /* capture-the-flag: a flag on a pole, a cloth that ripples, a ring where it lives */

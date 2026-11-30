@@ -26,8 +26,8 @@ export function makeHelper(b) {
       const q = new b.THREE.Quaternion().setFromUnitVectors(new V(0, 0, -1), d); if (d.z > 0.9999) q.set(0, 1, 0, 0);
       c.q = q.toArray(); c.aim = d.toArray(); c.move = [0, 0]; c.push = null; c.fire = false; c.guard = false; c.slash = false; c.throw = false; c.line = 0; c.grab = false; c.autoCatch = false; c.tuck = false; if (hand) m.hand = hand; return m; },
     aim(id, toward) { const m = b.world.soldiers[id]; m.ai.cmd.aim = toward.clone().sub(m.pos).normalize().toArray(); },
-    // which parts of a suit are frozen, in words
-    ice: s => { const parts = Object.keys(s.fr).filter(k => s.fr[k]).join(' and '); return s.full ? 'frozen whole' : parts ? 'frozen in the ' + parts : 'not frozen'; },
+    // which parts of a suit are frozen, in words; in a room with gravity (the forest) a hit hurts and a whole suit is down, as the game says there
+    ice: s => { const parts = Object.keys(s.fr).filter(k => s.fr[k]).join(' and '), g = b.world.gravity > 0; return s.full ? (g ? 'down' : 'frozen whole') : parts ? (g ? 'hurt in the ' : 'frozen in the ') + parts : g ? 'unhurt' : 'not frozen'; },
   };
   return H;
 }
@@ -75,7 +75,7 @@ const forestTell = (b, H) => { const w = b.world, s = b.player, e = H.S(H.bot), 
 const FOREST_HOW = 'How you move here. There is gravity, and the two ropes are how you get about. '
   + 'Ropes: hold a rope key (left or right hand) while looking at a trunk or a bough. The rope jolts you toward where it bit and then pulls you hard for as long as you hold it; let go and you keep all the speed it gave you. Two ropes pull together. A rope never gets longer, so it also swings you. A hand can fire again a moment after its rope comes off, and a shot at nothing costs that hand a second. '
   + 'Gas: pulling burns the tank, about six seconds of pull. It refills only while you have footing: standing on the ground or a bough, or holding a trunk. With an empty tank a rope still holds and swings you, but does not pull. '
-  + 'Too fast: what counts is your speed into the surface as you meet it, trunk or ground. Under 12 m/s nothing happens; from 12 you are staggered for half a second (no rope, no jump, no cut, and your ropes come off); from 20 your legs freeze; from 28 the whole suit freezes. '
+  + 'Too fast: what counts is your speed into the surface as you meet it, trunk or ground. Under 12 m/s nothing happens; from 12 you are staggered for half a second (no rope, no jump, no cut, and your ropes come off); from 20 your legs are hurt (you walk slower and cannot jump or roll; your ropes and swords still work); from 28 you are down: you fall limp and get up at your own end a few seconds later. '
   + 'Tuck is the roll: press it just before you land (or a blink after) and the landing counts one step lighter, and you keep most of your speed along the ground. A press that meets nothing locks the roll for a moment, so do not hammer it, and no roll saves a landing at 36 m/s or more. With a move key held, Tuck in the air is a short sidestep, and on the ground a roll 4 m that way. '
   + 'Grab: a trunk does not hold you by itself any more. Hold Grab as you touch it to hold on; then the move keys climb it slowly and a push jumps off. On the ground the move keys walk and a push is your jump. '
   + 'You carry a blade and no gun, and the blade swings in a real arc. '
@@ -96,7 +96,7 @@ export const SITUATIONS = [
     watch: 'You play this one, alone: click the room and fly. The room is the forest: 160 m by 160 m and 90 m high, thirty-six trunks 50 to 80 m tall, a few boughs, a ground and an open sky. You start on the ground in the middle with a blade and both ropes; nobody else is here. ' + FOREST_HOW,
     mode: 'duel', tick: 60, seconds: 3, init: forestInit(true), tell: forestTell },
   { id: 'forest-duel', play: true, fp: true, map: 'forest', fly: true, knobs: true, title: 'The forest: you against one bot',
-    watch: 'The same room with one bot in it, on the ground 20 m in front of you. Bots do not know this room yet: under gravity it stands where it is put and does nothing, so today it is a target to swing at and cut, not a fight. A frozen suit thaws back on the ground at its own end. ' + FOREST_HOW,
+    watch: 'The same room with one bot in it, on the ground 20 m in front of you. Bots do not know this room yet: under gravity it stands where it is put and does nothing, so today it is a target to swing at and cut, not a fight. A suit that is down gets back up on the ground at its own end. ' + FOREST_HOW,
     mode: 'duel', tick: 60, seconds: 3, init: forestInit(false), tell: forestTell },
   // --- staged between two bots: A (6, the other army) and B (1) ---
   { id: 'guard-shot', advert: 'ret', title: 'A guard against a shot', watch: 'The left suit raises its blade just as the shot arrives, and the shot goes back and freezes the shooter. The second time the guard goes up early, so it only blocks.',

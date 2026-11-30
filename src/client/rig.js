@@ -45,7 +45,9 @@ const ease = t => t * t * (3 - 2 * t);
 // a knee bends forward of the leg, wherever the leg points: turn the hip-to-foot line a quarter turn in the body's side-on plane
 function kneeForward(out, side, foot) { const dy = foot.y - HIP[side].y, dz = foot.z - HIP[side].z; return out.set(side ? 0.12 : -0.12, dz, -dy); }
 
-export function poseLegs(s, q, now, dt) {
+// limp: a suit that is down in a room with gravity (the forest). Its legs do not stay as they were: they ease into SLUMP, knees bent
+export const SLUMP = [V3(-0.17, -0.58, -0.12), V3(0.17, -0.6, -0.06)];
+export function poseLegs(s, q, now, dt, limp = false) {
   const r = s.legs || (s.legs = { feet: [RELAX[0].clone(), RELAX[1].clone()], poles: [V3(0, 0, 1), V3(0, 0, 1)], init: false, phase: 0, crouch: 0, sink: 0, n: V3(0, 1, 0), hasN: false, d: 0, vn: 0, landT: -1e9, landDepth: 0, arrT: -1e9, arrN: V3(), probeT: 0, handTo: null, kickAt: 0, kickDir: V3() });
   const k = r.init ? 1 - Math.exp(-dt * 14) : 1;
   // the surface in hand's reach (the arms read this too: one query a soldier a frame)
@@ -59,6 +61,7 @@ export function poseLegs(s, q, now, dt) {
   r.crouch += (want - r.crouch) * (want > r.crouch ? 1 - Math.exp(-dt * 30) : k);
   _nb.copy(r.n).applyQuaternion(_qi); const under = planted && _nb.y > -0.3; // a surface over the head is for the hands
   const sinkTo = under ? r.crouch * LEG.sinkMax : 0; r.sink += (sinkTo - r.sink) * (sinkTo > r.sink ? 1 - Math.exp(-dt * 40) : k);
+  if (limp) { const e = r.init ? 1 - Math.exp(-dt * 6) : 1; for (let i = 0; i < 2; i++) { r.feet[i].lerp(SLUMP[i], e); kneeForward(r.poles[i], i, r.feet[i]); } r.init = true; return r; }
   if ((s.fr.legs || s.full) && r.init) return r; // frozen legs stay as they were
   r.init = true;
   _vb.copy(s.vel).applyQuaternion(_qi); const sp = _vb.length(); if (sp > 1e-3) _vb.divideScalar(sp);

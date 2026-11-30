@@ -14,7 +14,7 @@ import {
 import { SET, store, saveSettings, resetSettings } from './settings.js';
 import { viewFov } from './view.js';
 import { KEY, actionOf, actionsFor, ROLL_ACTIONS, nextStyle, styleCode, rebind, resetKeys, held, keyName, kbd, padName, input, touchName } from './keys.js';
-import { WORDS, say, form, tipFor, bladeWord, swordsWord, gravStatus, gravHint, gravImpact } from './words.js';
+import { WORDS, say, form, tipFor, bladeWord, swordsWord, gravStatus, gravHint, gravImpact, gravSay, gravityOn, sayIn, tookDown, gravSurfaceKey } from './words.js';
 import { NEWS } from './news.js';
 import { dlog, enableDiagnostics } from './diag.js';
 import { judgeFps, drawAttract } from './autoquality.js';
@@ -22,7 +22,7 @@ import { NetClient, probeServer } from './net.js';
 import { pressLine, letGoLine } from '../net/protocol.js';
 import { Audio, Music } from './audio.js';
 import {
-  canvas, renderer, camera, composer, QUALITY, GFX, applyQuality, setRoom, setStars, setGateColor, setCornerLit, addBeam, beams, emit, ICE, frostBurst, addImpact,
+  canvas, renderer, camera, composer, QUALITY, GFX, applyQuality, setRoom, setStars, setGateColor, setCornerLit, addBeam, beams, emit, ICE, frostBurst, addImpact, setHurtLook,
   updateFx, vmGun, vmLamp, kneeMat, knees, FROZEN_COLOR, renderSoldiers, showPreview, resize, render, clearFx,
   renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, vmSleeveMat, viewModel, renderLines, WHIP_GLOW, setArcAlpha,
 } from './render.js';
@@ -79,7 +79,7 @@ function startBattle(n, opts = {}) {
     else world = createWorld({ battle: n, diff: SET.diff, pilots: state.attract ? 0 : 1, ...matchSetup(), ...(n === 'train' && !opts.practice ? { arms: DEFAULT_ARMS, lines: true, swing: false } : {}) }); // the tutorial teaches the whole kit, whatever the menu has picked: it could not be finished without it
     myPilot = 0; if (net && !opts.attract) leaveOnline();
   }
-  clearFx(); armyColors.clear(); setRoom(world.map, world.training ? V3(6, 12, 30) : null); setStars(world.stars, world.giants); setVents(world.vents);
+  clearFx(); armyColors.clear(); setRoom(world.map, world.training ? V3(6, 12, 30) : null); setHurtLook(world.gravity > 0); document.body.classList.toggle('grav', world.gravity > 0); setStars(world.stars, world.giants); setVents(world.vents);
   const def = currentDef(), side = mySide(); setSide(side);
   const foes = world.armies.filter(a => a.side !== side);
   setGateColor(1 - side, foes[0] ? foes[0].color : 0xc8431f); setGateColor(side, ourArmy().color); kneeMat.color.copy(suitColor(ourArmy())); vmSleeveMat.color.copy(suitColor(ourArmy()));
@@ -98,7 +98,7 @@ function startBattle(n, opts = {}) {
   renderToons(); updateOrdersUI();
   if (state.attract) { state.mode = 'attract'; Music.setMode('title'); return; }
   state.mode = 'intro'; state.intro = { t: 0, dur: state.training ? 2.4 : 3.4 };
-  $('introEyebrow').textContent = state.training ? 'Battle School · Training' : world.arena ? `${def.eyebrow} · ${ourArmy().name}${state.online ? ' · online' : ''}` : `Battle School · ${def.eyebrow.split('·')[0].trim()}${state.online ? ' · online' : ''}`; $('introName').textContent = def.name; $('introLine').textContent = def.intro;
+  $('introEyebrow').textContent = state.training ? 'Battle School · Training' : world.arena ? `${def.eyebrow} · ${ourArmy().name}${state.online ? ' · online' : ''}` : `Battle School · ${def.eyebrow.split('·')[0].trim()}${state.online ? ' · online' : ''}`; $('introName').textContent = def.name; $('introLine').textContent = gs(def.intro);
   $('introcard').hidden = false; $('hud').hidden = false; $('hud').classList.add('dim');
   for (const id of ['cross', 'gatemark', 'frozenbanner', 'prompt', 'lockhint', 'target', 'eta', 'whipchip']) $(id).hidden = true;
   $('mute').hidden = false;
@@ -222,7 +222,7 @@ function showEnd() {
   $('retryBtn').textContent = state.online ? WORDS.end.toRoom : WORDS.end.again;
   endMain(result);
   $('hud').hidden = true; $('frozenbanner').hidden = true;
-  state.mode = 'end'; showOnly('end');
+  gravText($('end')); state.mode = 'end'; showOnly('end');
 }
 // a loss or a draw with nothing to go on to: Play again is the main button, filled and pinned where a win's Next is. A win keeps what it had
 function endMain(result) { $('retryBtn').classList.toggle('ghost', result === 'win' || !$('nextBtn').hidden); }
@@ -255,7 +255,7 @@ function showArenaEnd(result, how, who) {
   $('retryBtn').textContent = state.online ? WORDS.end.toRoom : WORDS.end.againArena;
   endMain(result);
   $('hud').hidden = true; $('frozenbanner').hidden = true;
-  state.mode = 'end'; showOnly('end');
+  gravText($('end')); state.mode = 'end'; showOnly('end');
 }
 // a watcher's end screen: who won and how it stood, and nothing about a pilot
 function showWatchEnd() {
@@ -268,7 +268,7 @@ function showWatchEnd() {
   $('nextBtn').hidden = true; $('retryBtn').textContent = WORDS.end.toMp;
   endMain('win');
   $('hud').hidden = true; $('frozenbanner').hidden = true;
-  state.mode = 'end'; showOnly('end');
+  gravText($('end')); state.mode = 'end'; showOnly('end');
 }
 function saveStanding(b, sc, result, how) {
   const all = store.get('standings', {}); const prev = all[b];
@@ -285,8 +285,8 @@ function renderStandings() {
 
 /* ================= training script ================= */
 const tutorial = { step: -1, steps: [], done: false, t: 0 };
-function setObjective(t, s, done = false) { $('objT').textContent = t; $('objS').textContent = s; $('objective').classList.toggle('done', done); }
-function showPrompt(t, s) { const p = $('prompt'); if (!t) { p.hidden = true; return; } p.hidden = false; $('promptT').textContent = t; $('promptS').innerHTML = s; }
+function setObjective(t, s, done = false) { $('objT').textContent = gs(t); $('objS').textContent = gs(s); $('objective').classList.toggle('done', done); }
+function showPrompt(t, s) { const p = $('prompt'); if (!t) { p.hidden = true; return; } p.hidden = false; $('promptT').textContent = gs(t); $('promptS').innerHTML = gs(s); }
 // Set down has a step only where its key is on (a setting), as it stood when the tutorial began: the list does not change length under a step
 function tutorialStart() { tutorial.step = -1; tutorial.done = false; tutorial.t = 0; tutorial.roll = !!SET.rollKeys; tutorial.steps = tutorialSteps(); tutorialNext(); }
 // rebuilt when the last device used changes, so its words follow your hands
@@ -510,14 +510,16 @@ function handleEvents() {
       case 'freeze': {
         const s = world.soldiers[e.id], at = V3().fromArray(e.at);
         frostBurst(at.addScaledVector(s.up, e.part === 'head' ? 0.8 : e.part === 'legs' ? -0.5 : 0.25), e.full ? 40 : 14);
-        sfx(Audio.freeze, s.pos, 1, e.full);
+        sfx(gravOn() ? Audio.hurt : Audio.freeze, s.pos, 1, e.full); // under gravity a hit is a blow, not ice
         if (s === mine && live) onPlayerHit(e.part, e.full, e.by >= 0 ? world.soldiers[e.by] : null);
         break;
       }
       case 'absorb': { const s = world.soldiers[e.id]; emit(s.pos.clone().addScaledVector(s.up, e.part === 'legs' ? -0.5 : 0.3), V3(), ICE, 0.2, 0.3, 5, 1.5); if (s === mine) { FX.shake = Math.max(FX.shake, 0.2); hitLabel(e.spawn ? 'Spawn grace' : 'Shield', false, true); } break; }
       case 'out': {
         const s = world.soldiers[e.id], by = e.by >= 0 ? world.soldiers[e.by] : null;
-        if (live) killLog(`${s === mine ? 'You' : label(s)} ${e.full ? 'frozen' : 'disabled'} by ${by === mine ? 'you' : by === s ? 'themself' : label(by)}`, s.army.side === mySide() ? 'enemy' : 'ours');
+        const fell = gravOn() && !by && e.full && downedBy.get(s.id) === world.tick; // a landing put it down, in the forest: say what it hit
+        if (live && fell) killLog(tookDown(downedAt.get(s.id), s === mine ? 'you' : label(s)), s.army.side === mySide() ? 'enemy' : 'ours');
+        else if (live) killLog(`${s === mine ? 'You' : label(s)} ${e.full ? 'frozen' : 'disabled'} by ${by === mine ? 'you' : by === s ? 'themself' : label(by)}`, s.army.side === mySide() ? 'enemy' : 'ours');
         renderToons(); break;
       }
       case 'swing': { const s = world.soldiers[e.id]; sfx(Audio.handCatch, s.pos, s === mine ? 0.9 : 0.5); if (s === mine) { FX.fovKick = Math.max(FX.fovKick, 0.5); log('Hand on: going round it. Let go to fly off.', 'ours'); } break; }
@@ -525,7 +527,7 @@ function handleEvents() {
       case 'slam': { const s = world.soldiers[e.id]; sfx(Audio.slam, s.pos, s === mine ? 1 : 0.7); emit(s.pos, V3(), ICE, 0.25, 0.3, 10, 2.5); if (s === mine) { FX.knock = clamp(e.speed / 14, 0.4, 1); const h = $('hitflash'); h.style.opacity = 0.5; setTimeout(() => { h.style.opacity = 0; }, 80); log('You held on too long and slammed into it.', 'enemy'); if (isTouch) { try { navigator.vibrate && navigator.vibrate(35); } catch (err) { } } } break; }
       case 'slip': { if (world.soldiers[e.id] === mine) flashStatus('Too fast: your grip failed'); break; }
       // a room with gravity (the forest): a landing that was too fast, a rope shot that caught nothing, a rope that broke. Yours get a flash and a word by the crosshair
-      case 'impact': { const s = world.soldiers[e.id], hurt = IMPACT_TIERS.indexOf(e.tier); sfx(Audio.slam, s.pos, s === mine ? 1 : 0.6); emit(s.pos, V3(), ICE, 0.25, 0.3, 6 + hurt * 4, 2.5);
+      case 'impact': { const s = world.soldiers[e.id], hurt = IMPACT_TIERS.indexOf(e.tier); if (e.tier === 'full') { downedBy.set(s.id, world.tick); downedAt.set(s.id, s.contact ? gravSurfaceKey(s.contact.kind, s.contact.star, s.contact.n.y) : null); } sfx(Audio.slam, s.pos, s === mine ? 1 : 0.6); emit(s.pos, V3(), ICE, 0.25, 0.3, 6 + hurt * 4, 2.5);
         if (live && s === mine) { FX.shake = Math.max(FX.shake, 0.2 + hurt * 0.15); if (hurt > 0) FX.knock = clamp(e.speed / 28, 0.4, 1); hitFlash(hurt > 0 ? 0.45 + hurt * 0.18 : 0.25, 140 + hurt * 60); hitLabel(gravImpact(e), hurt === 3, hurt < 3, 900 + hurt * 200); } break; }
       case 'linemiss': if (live && world.soldiers[e.id] === mine) hitLabel(WORDS.grav.miss, false, true, 600); break;
       case 'ropebreak': { const s = world.soldiers[e.id]; sfx(Audio.ropeCut, s.pos, s === mine ? 1 : 0.6); if (live && s === mine) { FX.shake = Math.max(FX.shake, 0.3); hitFlash(0.4, 120); hitLabel(WORDS.grav.broke, false, true, 900); } break; }
@@ -580,7 +582,7 @@ function handleEvents() {
         else if (d && d === mine) log('Your blade was taken.', 'gold');
         break;
       }
-      case 'bladehit': { const at = V3().fromArray(e.at); frostBurst(at, 30); sfx(Audio.shatter, at, 1); if (world.soldiers[e.by] === mine) hitLabel(e.froze ? `Blade · ${e.part}` : 'Blade · absorbed', e.froze && world.soldiers[e.id].full); else if (live && world.soldiers[e.id] === mine && e.stuck && e.part === 'legs' && !mine.full) log('A blade is in your legs: they stay frozen until this suit is out.', 'enemy'); break; }
+      case 'bladehit': { const at = V3().fromArray(e.at); frostBurst(at, 30); sfx(gravOn() ? Audio.hurt : Audio.shatter, at, 1); if (world.soldiers[e.by] === mine) hitLabel(e.froze ? `Blade · ${e.part}` : 'Blade · absorbed', e.froze && world.soldiers[e.id].full); else if (live && world.soldiers[e.id] === mine && e.stuck && e.part === 'legs' && !mine.full) log('A blade is in your legs: they stay frozen until this suit is out.', 'enemy'); break; }
       // a blade in the way: sparks where it met, and a ring. In the guard's first moment it is brighter and louder, and both of them are told
       case 'guard': { const at = V3().fromArray(e.at), s = world.soldiers[e.id], by = world.soldiers[e.by]; sfx(Audio.clink, at, e.keen ? 1.4 : 0.9); emit(at, V3(), e.keen ? WHITE_HOT : ICE, e.keen ? 0.5 : 0.3, 0.4, e.keen ? 26 : 12, e.keen ? 4 : 2.4); if (e.keen) addImpact(at);
         if (live && s === mine) { FX.shake = Math.max(FX.shake, e.keen ? 0.3 : 0.18); hitLabel(!e.keen ? 'Blocked' : e.kind === 'shot' ? 'Sent back' : e.kind === 'cut' ? 'Parried' : 'Blocked', e.keen); if (!e.keen) log('Your blade is knocked down for a moment.', 'enemy'); }
@@ -640,15 +642,20 @@ function onTakeover(s) {
   renderToons(); dlog('takeover', { to: s.id, toon: s.toon });
 }
 let waveT = null;
-function waveBanner(t, sub, cls) { const b = $('wavebanner'); $('waveT').textContent = t; $('waveS').textContent = sub; b.className = cls || ''; b.hidden = true; void b.offsetWidth; b.hidden = false; clearTimeout(waveT); waveT = setTimeout(() => { b.hidden = true; }, 2700); }
+function waveBanner(t, sub, cls) { const b = $('wavebanner'); $('waveT').textContent = gs(t); $('waveS').textContent = gs(sub); b.className = cls || ''; b.hidden = true; void b.offsetWidth; b.hidden = false; clearTimeout(waveT); waveT = setTimeout(() => { b.hidden = true; }, 2700); }
 let statusFlashT = 0, statusMsg = '';
-function flashStatus(m) { statusMsg = m; statusFlashT = 1.2; }
+// a room with gravity (the forest) says hurt, down and back up where a weightless one says frozen and thawed (words.js, GRAV_SAY): every line the battle prints passes through here
+function gravOn() { return gravityOn(world); }
+const downedBy = new Map(), downedAt = new Map(); // a soldier a landing put down: the tick, and what it hit (its surface's key)
+function gs(t) { return sayIn(world, t, net && net.room ? net.room.players.map(p => p.name) : []); } // the names in a line stay as they are
+function gravText(el) { if (!gravOn()) return; const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { const t = gs(n.nodeValue); if (t !== n.nodeValue) n.nodeValue = t; } }
+function flashStatus(m) { statusMsg = gs(m); statusFlashT = 1.2; }
 let hitLabelT = null;
 // what your own blade has done since the page loaded, counted as the events arrive: read through the debug hook (the sandbox's duel says it under the picture)
 const SWINGS = { swings: 0, chains: 0, bites: 0, strong: 0, glances: 0, clashes: 0, won: 0 };
 const DULL = new THREE.Color(0.7, 0.78, 0.85); // a blade that glanced off: paler and smaller than a cut's ice
 const WHITE_HOT = new THREE.Color(2.2, 2.2, 1.9); // sparks off a blade that met a blade, or a shot
-function hitLabel(text, big, soft, ms) { const el = $('hitlabel'); el.textContent = text; el.className = 'show' + (big ? ' full' : ''); el.style.color = soft ? 'var(--warn)' : ''; clearTimeout(hitLabelT); hitLabelT = setTimeout(() => el.className = '', ms || (big ? 700 : 400)); }
+function hitLabel(text, big, soft, ms) { const el = $('hitlabel'); el.textContent = gs(text); el.className = 'show' + (big ? ' full' : ''); el.style.color = soft ? 'var(--warn)' : ''; clearTimeout(hitLabelT); hitLabelT = setTimeout(() => el.className = '', ms || (big ? 700 : 400)); }
 // the screen's edge flashes once: how strongly, and for how long
 function hitFlash(opacity, ms) { const h = $('hitflash'); h.style.opacity = opacity; setTimeout(() => { h.style.opacity = 0; }, ms); }
 function damageDir(from) {
@@ -902,8 +909,8 @@ function padMenu(b, hit, dt) {
 
 /* ================= HUD ================= */
 const feed = $('feed');
-function log(text, cls = '') { const d = document.createElement('div'); d.textContent = text; d.className = cls; feed.appendChild(d); while (feed.children.length > 4) feed.firstChild.remove(); setTimeout(() => d.classList.add('fade'), 5000); setTimeout(() => d.remove(), 5800); }
-function killLog(text, cls = '') { const kf = $('killfeed'); const d = document.createElement('div'); d.textContent = text; d.className = cls; kf.appendChild(d); while (kf.children.length > 5) kf.firstChild.remove(); setTimeout(() => d.classList.add('fade'), 4500); setTimeout(() => d.remove(), 5200); }
+function log(text, cls = '') { const d = document.createElement('div'); d.textContent = gs(text); d.className = cls; feed.appendChild(d); while (feed.children.length > 4) feed.firstChild.remove(); setTimeout(() => d.classList.add('fade'), 5000); setTimeout(() => d.remove(), 5800); }
+function killLog(text, cls = '') { const kf = $('killfeed'); const d = document.createElement('div'); d.textContent = gs(text); d.className = cls; kf.appendChild(d); while (kf.children.length > 5) kf.firstChild.remove(); setTimeout(() => d.classList.add('fade'), 4500); setTimeout(() => d.remove(), 5200); }
 function renderToons() {
   if (!world) return;
   const a = ourArmy(); let html = '';
@@ -948,7 +955,7 @@ function updateMap() {
   const hex = c => '#' + c.toString(16).padStart(6, '0'), foe = world.armies.find(a => a.side !== mySide());
   g.fillStyle = hex(foe ? foe.color : 0xc8431f); g.fillRect(S / 2 - 12, 0, 24, 5); g.fillStyle = hex(ourArmy().color); g.fillRect(S / 2 - 12, S - 5, 24, 5);
   for (const m of world.soldiers) { if (m.full) continue; const depth = clamp((m.pos.y + (sphere ? half : HY)) / (sphere ? span : HY * 2), 0, 1); const rad = 2 + depth * 3; g.globalAlpha = m.disabled ? 0.4 : 0.9;
-    g.fillStyle = m === s ? '#ffffff' : m.army.side === mySide() && m.fr.legs ? '#8fc6ea' : hex(m.army.color); g.beginPath(); g.arc(sx(m.pos.x), sz(m.pos.z), rad, 0, 6.3); g.fill(); }
+    g.fillStyle = m === s ? '#ffffff' : m.army.side === mySide() && m.fr.legs ? (gravOn() ? '#f08a7c' : '#8fc6ea') : hex(m.army.color); g.beginPath(); g.arc(sx(m.pos.x), sz(m.pos.z), rad, 0, 6.3); g.fill(); }
   g.globalAlpha = 1;
   const fw = cameraForward(V3()); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(sx(s.pos.x), sz(s.pos.z)); g.lineTo(sx(s.pos.x + fw.x * 12), sz(s.pos.z + fw.z * 12)); g.stroke();
   const mop = ourArmy().mopUp; if (mop && isActive(mop.enemy)) { const e = mop.enemy; g.strokeStyle = '#c8431f'; g.beginPath(); g.arc(sx(e.pos.x), sz(e.pos.z), 8, 0, 6.3); g.stroke(); }
@@ -966,7 +973,7 @@ function updateAim() {
   if (c.hit && c.t < 90) {
     const friend = c.hit.army === s.army; _hitP.copy(_eye).addScaledVector(_aim, c.t);
     const zone = zoneOf(c.hit, _hitP), state_ = c.hit.orb ? (c.hit.full ? 'lit' : 'dark') : c.hit.full ? 'frozen' : zone + (c.hit.fr[zone] ? ' · shielded' : '');
-    tg.className = friend ? 'friend' : 'enemy'; tg.innerHTML = `<b>${c.hit.orb ? 'Target' : label(c.hit)}</b> · ${c.t.toFixed(0)} m · ${friend ? 'friendly' : state_}`; tg.hidden = false;
+    tg.className = friend ? 'friend' : 'enemy'; tg.innerHTML = `<b>${c.hit.orb ? 'Target' : label(c.hit)}</b> · ${c.t.toFixed(0)} m · ${friend ? 'friendly' : gs(state_)}`; tg.hidden = false;
     cross.classList.toggle('enemy', !friend && !c.hit.full); cross.classList.toggle('friend', friend);
   } else { tg.hidden = true; cross.classList.remove('enemy', 'friend'); }
   if (!out) { const px = Math.tan(pilotSpread(s) * 2 * Math.PI / 180) / Math.tan(camera.fov * Math.PI / 360) * innerHeight / 2; cross.style.setProperty('--spread', `${Math.round(px * 2)}px`); }
@@ -1033,7 +1040,7 @@ function updateHud(dt) {
   { const on = !!s.whip && state.mode === 'play', chip = $('whipchip'); chip.hidden = !on; if (on) chip.lastChild.textContent = Math.max(0, s.whip.until - world.time).toFixed(1); }
   updateLineMarks(s, dt);
   updateHint(s);
-  $('legsV').textContent = s.fr.legs ? (world.blades.some(b => b.state === 'in' && b.in === s && b.part === 'legs') ? 'Blade in them' : 'Frozen shield') : P.tucked ? 'Tucked' : 'Free'; $('legsV').className = s.fr.legs ? 'f' : '';
+  $('legsV').textContent = s.fr.legs ? (world.blades.some(b => b.state === 'in' && b.in === s && b.part === 'legs') ? 'Blade in them' : gs('Frozen shield')) : P.tucked ? 'Tucked' : 'Free'; $('legsV').className = s.fr.legs ? 'f' : '';
   const down = V3(0, -1, 0).applyQuaternion(P.bodyQ); const toGate = V3().subVectors(ENEMY_GATE, s.pos).normalize(); const dd = down.dot(toGate);
   $('downV').textContent = dd > 0.85 ? 'Enemy gate' : dd < -0.85 ? 'Own gate (!)' : Math.abs(down.y) > 0.85 ? (down.y < 0 ? 'Floor' : 'Ceiling') : 'A wall'; $('downV').className = dd > 0.85 ? '' : 'w';
   if (isTouch) touchButtons(s);
@@ -1051,11 +1058,11 @@ function updateHud(dt) {
   const out = !isActive(s); const fb = $('frozenbanner');
   fb.hidden = !out; $('cross').hidden = out;
   if (out) {
-    fb.firstChild.textContent = s.full ? 'FROZEN' : 'ARMS FROZEN';
+    fb.firstChild.textContent = gs(s.full ? 'FROZEN' : 'ARMS FROZEN');
     if (world.arena) {
       $('takeHint').hidden = true; const meter = $('frzMeter');
-      if (s.respawnAt != null) { $('frzSmall').textContent = `${s.zombie ? 're-forming in a vent' : 'thawing at your gate'} in ${Math.max(0, s.respawnAt - world.time).toFixed(1)} s`; meter.hidden = true; }
-      else if (world.sv && !s.zombie) { $('frzSmall').textContent = s.reviveT > 0 ? 'a teammate is thawing you' : 'a teammate can thaw you · everyone thaws when the wave is cleared'; meter.hidden = !(s.reviveT > 0); meter.firstChild.style.width = `${clamp(s.reviveT / REVIVE_TIME, 0, 1) * 100}%`; }
+      if (s.respawnAt != null) { $('frzSmall').textContent = gs(`${s.zombie ? 're-forming in a vent' : 'thawing at your gate'}`) + ` in ${Math.max(0, s.respawnAt - world.time).toFixed(1)} s`; meter.hidden = true; }
+      else if (world.sv && !s.zombie) { $('frzSmall').textContent = gs(s.reviveT > 0 ? 'a teammate is thawing you' : 'a teammate can thaw you · everyone thaws when the wave is cleared'); meter.hidden = !(s.reviveT > 0); meter.firstChild.style.width = `${clamp(s.reviveT / REVIVE_TIME, 0, 1) * 100}%`; }
       else { $('frzSmall').textContent = ''; meter.hidden = true; }
     } else {
       const ready = canTakeover(world, myPilot), next = ready && takeoverCandidates(world, myPilot)[0];
@@ -1236,7 +1243,7 @@ function watchHud(dt) {
 }
 function renderWatchList() {
   const r = net && net.room, sides = world.versus || world.arena ? [0, 1] : [0], names = sideNames(world.battle);
-  const row = p => { const m = world.pilots[p.pilot] && world.pilots[p.pilot].soldier; return `<li><span>${esc(p.name)}${p.connected ? '' : ' (away)'}</span><i>${m ? `${esc(label(m))} · ${isActive(m) ? `${m.vel.length().toFixed(0)} m/s` : 'frozen'}` : ''}</i></li>`; };
+  const row = p => { const m = world.pilots[p.pilot] && world.pilots[p.pilot].soldier; return `<li><span>${esc(p.name)}${p.connected ? '' : ' (away)'}</span><i>${m ? `${esc(label(m))} · ${isActive(m) ? `${m.vel.length().toFixed(0)} m/s` : gs('frozen')}` : ''}</i></li>`; };
   $('watchlist').innerHTML = `<div class="k">${esc($('watchScore').textContent)} · ${esc($('clock').textContent)}${r && r.watchers ? ` · ${+r.watchers} watching` : ''}</div>` + sides.map(i => `<h3>${esc(world.arena ? names[i] : (world.armies.find(a => a.side === i) || { short: names[i] }).short)}</h3><ul>${(r ? r.players.filter(p => p.side === i) : []).map(row).join('') || '<li><i>bots only</i></li>'}</ul>`).join('');
 }
 
@@ -1466,8 +1473,8 @@ function renderHelp() {
   // a phone lists what it has a button for, in the loadout of this battle, or from the title the one picked on the menu
   const arms = helpReturn === 'title' ? SET.arms : world.arms, noLines = helpReturn === 'title' ? SET.lines === 'off' : world.lines === false, hasButton = id => touchName(id) && !(noLines && (id === 'lineL' || id === 'lineR')) && !(id === 'swap' && arms !== 'standard') && !((id === 'throw' || id === 'style') && arms === 'guns');
   $('helpKeys').innerHTML = actionsFor(helpReturn === 'title' ? !!SET.swing : styleMine(), !!SET.rollKeys).map(([group, list]) => [group, list.filter(([id]) => input.pad ? padName(id) : !isTouch || hasButton(id))]).filter(([, list]) => list.length).map(([group, list]) => `<h3>${group}</h3><ul class="controls">${list.map(([id, label]) => `<li><span>${label}</span><span>${kbd(id)}</span></li>`).join('')}</ul>`).join('')
-    + say(WORDS.help.device, { arms, noRopes: noLines });
-  $('helpFlow').innerHTML = say(WORDS.help.flow, { arms, noRopes: noLines, min: SWING.min, whipWindow: WHIP.window, swing: helpReturn === 'title' ? !!SET.swing : swingOn(), strong: ARC.strong }); // the whip's paragraph is the swing's when the swing is on: the setting from the title, the battle's own inside one
+    + say(WORDS.help.device, { arms, noRopes: noLines }); if (helpReturn !== 'title') $('helpKeys').innerHTML = gs($('helpKeys').innerHTML);
+  $('helpFlow').innerHTML = (t => helpReturn === 'title' ? t : gs(t))(say(WORDS.help.flow, { arms, noRopes: noLines, min: SWING.min, whipWindow: WHIP.window, swing: helpReturn === 'title' ? !!SET.swing : swingOn(), strong: ARC.strong })); // the whip's paragraph is the swing's when the swing is on: the setting from the title, the battle's own inside one
 }
 function openHelp(from) { helpReturn = from; if (from === 'play') togglePause(true); renderHelp(); state.mode = 'help'; showOnly('help'); }
 // What's new: the latest three versions of news.js, opened from the version on the title and closed the way Help is
@@ -1529,7 +1536,7 @@ function updateHint(s) {
     else if (s.contact && !P.charge && s.pos.distanceToSquared(OWN_GATE) < 900 && world.time < 12) t = h(H.charge);
     if (isTouch && !input.pad && s.fr.legs && !drift) t = t.split(' · ').filter(c => !c.includes(kbd('push'))).join(' · '); // the button is dimmed and refuses, off a star: don't send a thumb to it
   }
-  if (h.dataset.t !== t) { h.dataset.t = t; h.innerHTML = t; h.hidden = !t; }
+  t = gs(t); if (h.dataset.t !== t) { h.dataset.t = t; h.innerHTML = t; h.hidden = !t; }
 }
 
 /* ================= multiplayer lobby ================= */

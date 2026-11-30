@@ -160,8 +160,10 @@ export const WORDS = {
   // A room with gravity (the forest, a development room). The word by the crosshair for what a landing did (by the impact event's tier) and for a rope that
   // missed or broke; what the surfaces are called there; the status line's first words; and the hint line. a: gas (false: the tank is empty)
   grav: {
-    impact: { none: 'Rolled clear', stagger: 'Staggered', legs: 'Legs frozen', full: 'Frozen' }, rolled: 'rolled', miss: 'Rope missed', broke: 'Rope broke',
+    impact: { none: 'Rolled clear', stagger: 'Staggered', legs: 'Legs hurt', full: 'Down' }, rolled: 'rolled', miss: 'Rope missed', broke: 'Rope broke',
     surface: { ground: 'the ground', trunk: 'a trunk', bough: 'a bough', giant: 'a giant', edge: 'the edge' },
+    // the feed's line when a landing puts a suit down: what it hit, when the page knew (a: who, 'you' or a label), and when it did not
+    tookDown: { ground: 'The ground', trunk: 'A trunk', bough: 'A bough', giant: 'A giant', edge: 'A wall' }, hitHard: a => `${!a.who || a.who === 'you' ? 'You' : a.who} hit hard: down`,
     status: { stand: 'Standing on', hold: 'Holding', climb: 'Climbing', lean: 'Against', rope: 'On a rope', air: 'In the air', stun: 'Staggered' }, gas: 'Gas',
     hints: {
       stun: 'staggered: no rope, no jump, no cut',
@@ -171,6 +173,9 @@ export const WORDS = {
         touch: () => `hold ${kbd('lineL')} or ${kbd('lineR')} · ${kbd('tuck')} just before you land rolls · ${kbd('tuck')} with ${kbdMove()} sidesteps` },
       hold: all(() => `${kbdMove()} climb · ${kbd('push')} jump off · let go of ${kbd('grab')} to drop`),
       lean: all(() => `hold ${kbd('grab')} to hold on`),
+      // legs hurt: no jump and no roll, a slower walk; the ropes still work
+      hurtGround: { key: () => `legs hurt · ${kbdMove()} walk, slower · hold ${kbd('lineL') + kbd('lineR')} rope`, pad: () => `legs hurt · ${kbdMove()} walk, slower · ${kbd('lineR')} rope`, touch: () => `legs hurt · ${kbdMove()} walk, slower · hold ${kbd('lineL')} or ${kbd('lineR')}` },
+      hurtAir: { key: () => `legs hurt: no roll · hold ${kbd('lineL') + kbd('lineR')} rope`, pad: () => `legs hurt: no roll · ${kbd('lineR')} rope`, touch: () => `legs hurt: no roll · hold ${kbd('lineL')} or ${kbd('lineR')}` },
       ground: { key: () => `${kbdMove()} walk · ${kbd('push')} jump · hold ${kbd('lineL') + kbd('lineR')} rope · ${kbd('tuck')} with ${kbdMove()} rolls`,
         pad: () => `${kbdMove()} walk · ${kbd('push')} jump · ${kbd('lineR')} rope · ${kbd('tuck')} with ${kbdMove()} rolls`,
         touch: () => `${kbdMove()} walk · ${kbd('push')} jump · hold ${kbd('lineL')} or ${kbd('lineR')} · ${kbd('tuck')} with ${kbdMove()} rolls` },
@@ -204,6 +209,7 @@ export const WORDS = {
 /* A room with gravity: the HUD's words there. Nothing here is read in a room without gravity.
    s is the pilot's soldier as the sim has it (contact, grab, crawl, line, line2, gas); stunned: a stagger is running */
 // what a surface is called: a star there is a trunk or a bough (its part), a face that points up is the ground, and anything else is the room's edge
+export const gravSurfaceKey = (kind, star, ny) => kind === 'star' && star ? (star.part === 'bough' || star.part === 'giant' ? star.part : 'trunk') : ny >= 0.7 ? 'ground' : 'edge';
 export const gravSurface = (kind, star, ny) => WORDS.grav.surface[kind === 'star' && star ? (star.part === 'bough' || star.part === 'giant' ? star.part : 'trunk') : ny >= 0.7 ? 'ground' : 'edge'];
 const gravWhere = s => gravSurface(s.contact.kind, s.contact.star, s.contact.n.y);
 // which of the situations the pilot is in: one word for the status line and for the hint line
@@ -211,9 +217,53 @@ export const gravState = (s, stunned) => stunned ? 'stun' : s.contact ? (s.crawl
 // the status line's first words: 'Standing on the ground', 'Holding a trunk', 'On a rope', 'In the air'
 export const gravStatus = (s, stunned) => { const st = gravState(s, stunned), w = WORDS.grav.status[st]; return s.contact && st !== 'stun' ? `${w} ${gravWhere(s)}` : w; };
 // the hint line
-export const gravHint = (s, stunned) => { const st = gravState(s, stunned), H = WORDS.grav.hints; return say(st === 'stun' ? H.stun : st === 'rope' ? H.rope : st === 'air' ? H.air : st === 'stand' ? H.ground : st === 'lean' ? H.lean : H.hold, { gas: s.gas > 0 }); };
+export const gravHint = (s, stunned) => { const st = gravState(s, stunned), H = WORDS.grav.hints; return say(st === 'stun' ? H.stun : s.fr && s.fr.legs && st !== 'rope' ? (st === 'air' ? H.hurtAir : H.hurtGround) : st === 'rope' ? H.rope : st === 'air' ? H.air : st === 'stand' ? H.ground : st === 'lean' ? H.lean : H.hold, { gas: s.gas > 0 }); };
+// the feed's line for a landing that put a suit down: where: the surface it hit (gravSurface's key), or null
+export const tookDown = (where, who) => where && WORDS.grav.tookDown[where] ? `${WORDS.grav.tookDown[where]} took ${who} down` : WORDS.grav.hitHard({ who });
 // the word by the crosshair for an impact: its tier, and whether a roll took one off
 export const gravImpact = e => { const w = WORDS.grav.impact[e.tier] || ''; return e.rolled && e.tier !== 'none' ? `${w} · ${WORDS.grav.rolled}` : w; };
+/* What a hit does, in a room with gravity (the forest). The rules are the same in every room (a limb's suit locks, a whole suit is out until it is
+   back at its gate), but a forest is not space: there a hit hurts a limb, a suit that is out is down, and it gets back up. Every line the page shows
+   in a room with gravity goes through gravSay, which rewrites the frozen words by this table, the most particular phrase first; a room with no
+   gravity is never rewritten, so its words are the ones written above and in main.js. The sim's own names (fr.legs, full, freeze, thaw) do not change */
+export const GRAV_SAY = [
+  ['Legs frozen: Push only lets go of a star', 'Legs hurt: Push only lets go of a hold'],
+  ['they stay frozen until this suit is out', 'they stay hurt until you are down'],
+  ['freezes the whole suit', 'puts the whole suit down'],
+  ['through frozen limbs', 'through hurt limbs'],
+  ['Frozen shield', 'Hurt, a shield'],
+  ['You are frozen. A teammate can thaw you.', 'You are down. A teammate can help you up.'],
+  ['You are frozen. Your toons still take orders.', 'You are down. Your toons still take orders.'],
+  ['You are frozen.', 'You are down.'],
+  ['Thawed. Back at your gate, a moment of grace.', 'Back up, at your gate: a moment of grace.'],
+  ['Your legs thaw.', 'Back up: your legs work again.'],
+  ['thawing at your gate', 'getting up at your gate'],
+  ['Frozen suits thaw at their gate after', 'A suit that is down gets up at its gate after'],
+  ['ARMS FROZEN', 'ARMS HURT'], ['FROZEN', 'DOWN'],
+  [/\b(legs|arms) frozen\b/g, '$1 hurt'], [/\bLegs frozen\b/g, 'Legs hurt'], [/\bArms frozen\b/g, 'Arms hurt'],
+  [/\b(head|torso) frozen\b/g, '$1 hurt'],
+  [/\bfrozen (body|teammate|enemy|suit|soldier)/g, 'downed $1'], [/\bFrozen (body|teammate|enemy|suit|soldier)/g, 'Downed $1'],
+  [/ frozen by /g, ' downed by '], [/\bfull freezes\b/g, 'downs'],
+  [/\bfreezes\b/g, 'downs'], [/\bFreezes\b/g, 'Downs'], [/\bfreeze\b/g, 'down'], [/\bFreeze\b/g, 'Down'],
+  [/\bfrozen\b/g, 'down'], [/\bFrozen\b/g, 'Down'],
+  [/\bthawed you\b/g, 'helped you up'], [/\bthawed\b/g, 'helped up'], [/\bthawing you\b/g, 'helping you up'], [/\bthaw you\b/g, 'help you up'],
+  [/\bthaw them\b/g, 'help them up'], [/\bthaws them\b/g, 'helps them up'], [/\bthaw a teammate\b/g, 'help a teammate up'],
+  [/\beveryone thaws\b/g, 'everyone gets up'], [/\bthaws\b/g, 'gets up'], [/\bthaw\b/g, 'help up'], [/\bThaw\b/g, 'Help up'],
+  [/\bice\b/g, 'steel'], [/\bIce\b/g, 'Steel'],
+];
+// a line as a room with gravity says it (grav: world.gravity > 0); with none, the line exactly as it came.
+// names: the players' and armies' names the line may hold. A name is a name ("Frozen Fox" stays "Frozen Fox"): each is set aside before the rewrite and put back after it
+// is this a room with gravity (the forest): the one question every forest word asks
+export const gravityOn = w => !!w && w.gravity > 0;
+// a line as the page prints it in world w: its armies' names (and any player names given) kept as they are
+export const sayIn = (w, t, names = []) => gravityOn(w) ? gravSay(t, true, [...names, ...w.armies.flatMap(a => [a.name, a.short])]) : t;
+export const gravSay = (t, grav, names = []) => {
+  if (!grav || typeof t !== 'string') return t;
+  const kept = []; let s = t;
+  for (const n of [...new Set(names)].filter(n => n && s.includes(n)).sort((a, b) => b.length - a.length)) s = s.replaceAll(n, () => `\u0001${kept.push(n) - 1}\u0002`);
+  s = GRAV_SAY.reduce((s, [from, to]) => s.replaceAll(from, to), s);
+  return s.replace(/\u0001(\d+)\u0002/g, (_, i) => kept[+i]);
+};
 // a battle's tip: the form here when it names a key, the sim's own words when it does not
 export const tipFor = (id, def) => WORDS.brief.tips[id] ? say(WORDS.brief.tips[id]) : def.tip;
 // the HUD's blade line: with the real swing on (an experiment), the fighting style of the swing follows it; with it off, nothing does

@@ -9,7 +9,7 @@ import { replay } from '../tools/bench-replay.mjs';
 const UP = { aim: [0, 1, 0], q: [Math.SQRT1_2, 0, 0, Math.SQRT1_2] };
 
 test('a speed is coloured by the tier it would be into a surface, and the steps move with the numbers', () => {
-  assert.deepEqual([0, 11.9, 12, 19.9, 20, 27.9, 28, 60].map(v => TIER_WORD[tierAt(v, GRAV)]), ['safe', 'safe', 'stagger', 'stagger', 'legs', 'legs', 'frozen', 'frozen']);
+  assert.deepEqual([0, 11.9, 12, 19.9, 20, 27.9, 28, 60].map(v => TIER_WORD[tierAt(v, GRAV)]), ['safe', 'safe', 'stagger', 'stagger', 'legs hurt', 'legs hurt', 'down', 'down']);
   assert.equal(tierAt(15, { ...GRAV, hurt: 16 }), 0);
 });
 

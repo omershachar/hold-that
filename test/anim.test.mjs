@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createWorld, step, setCommand, emptyCommand, drainEvents, bind, freezePart, nearestSurface, sanitizeCommand, R, STEP, CHARGE_TIME, PUSH_MIN, PUSH_MAX, FORMATION, SPIN, V3 } from '../src/sim/index.js';
 import { createMirror, applySnapshot, encodeSnapshot, worldConfig } from '../src/net/protocol.js';
 import { leaveBlock, dissolve, join } from '../src/sim/formation.js';
-import { poseLegs, solveArm, HIP, LEG, swordHands, TWIN } from '../src/client/rig.js';
+import { poseLegs, solveArm, HIP, LEG, swordHands, TWIN, SLUMP } from '../src/client/rig.js';
 
 const look = { q: [0, 0, 0, 1], aim: [0, 1, 0] };
 const cmd = (w, extra, id = 0) => setCommand(w, id, { ...emptyCommand(), ...look, ...extra });
@@ -222,4 +222,12 @@ test('The guard of two swords is a cross: mirrored hands, and each blade ends on
   const tip = i => TWIN.guard[i].x + TWIN.up[i].x * TWIN.len;
   assert.ok(TWIN.guard[0].x < 0 && tip(0) > 0.1, 'the left blade crosses to the right'); assert.ok(TWIN.guard[1].x > 0 && tip(1) < -0.1, 'the right blade crosses to the left');
   assert.ok(TWIN.rest[0].y < TWIN.guard[0].y && Math.abs(TWIN.rest[0].x) > Math.abs(TWIN.guard[0].x), 'carried lower and wider than they guard');
+});
+
+test('a suit that is down in a room with gravity slumps, knees bent, where a frozen one in space keeps the pose it was hit in', () => {
+  const { a } = clear(); freezePart(a, 'torso', null); assert.ok(a.full, 'down');
+  const q = a.q.clone(); poseLegs(a, q, 1000, STEP); const was = a.legs.feet.map(f => f.clone());
+  for (let i = 0; i < 120; i++) poseLegs(a, q, 1000 + i * 16, STEP); assert.ok(a.legs.feet.every((f, i) => f.equals(was[i])), 'frozen legs stay as they were');
+  for (let i = 0; i < 120; i++) poseLegs(a, q, 3000 + i * 16, STEP, true); assert.ok(a.legs.poles.every(p => p.z > 0.1), 'the knees go forward');
+  for (let i = 0; i < 2; i++) { assert.ok(a.legs.feet[i].distanceTo(SLUMP[i]) < 0.01, 'the feet are at the slump'); assert.ok(reach(a.legs, i) < L * 0.8, 'the knee is bent'); }
 });
