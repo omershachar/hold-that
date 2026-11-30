@@ -40,7 +40,7 @@ export const DUEL_START = { dojo: [6, 2.8] };
 // giantCut: the speed (m/s) a blade must have against a giant's weak spot to drop it. giantBack: seconds until it stands again (giants.js)
 // sword: how long a sword is here, in metres from the rules' grip (0.25 m under the eye) to the point; it stands in for BLADE.reach everywhere a blade reaches (swordOf). The hand is drawn 0.45 m along it, so the blade a player sees is 0.5 m shorter
 export const GRAV = { g: 9.81, most: 50, terminal: 60, footing: 0.7, walk: 4, climb: 2, rest: 1.5, friction: 0.8, roll: 6, ropeLife: Infinity,
-  kick: 8, pull: 40, power: 1200, pullMost: 50, soft: 45, hard: 60, breakG: 120, refire: 0.35, miss: 1, gas: 6, refill: 3,
+  kick: 8, pull: 40, power: 1200, pullMost: 50, soft: 45, hard: 60, breakG: 600, refire: 0.35, miss: 1, gas: 6, refill: 3,
   hurt: 12, hurtLegs: 20, hurtFull: 28, stagger: 30,
   rollBefore: 12, rollAfter: 3, rollKeep: 0.85, rollMost: 36, rollLock: 36, rollTicks: 18, rollBurst: 6, rollR: 0.7, rollSmall: 12, rollCd: 2, rollGround: 4,
   near: 5, landFrom: 15, landSpeed: 9, tapTicks: 9, giantCut: 12, giantBack: 6, sword: 4 };

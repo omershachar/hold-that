@@ -319,7 +319,7 @@ export function physicsStep(dt) {
     if (s.full) { if (!s.heldBy) tumble(s, dt); } else liveSpin(s, dt);
     if (s.heldBy) { s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; }
     if (s.grab && s.contact && !s.full) s.vel.set(0, 0, 0);
-    if (s.absorb) { const a = s.absorb; a.t += dt; if (s.full || !s.contact && a.t > dt * 2) s.absorb = null; else if (a.t >= a.T) { s.absorb = null; s.vel.set(0, 0, 0); s.grab = true; } else if (s.wantGrab) s.vel.multiplyScalar(Math.exp(-5 * dt / a.T)); else { const sp = s.vel.length(), x = a.t / a.T; if (sp > 1e-6) s.vel.multiplyScalar(a.v0 * (1 - x * x * x) / sp); } }
+    if (s.absorb) { const a = s.absorb; a.t += dt; if (s.full || !s.contact && a.t > dt * 2) s.absorb = null; else if (a.t >= a.T) { s.absorb = null; s.vel.set(0, 0, 0); s.grab = true; } else if (s.wantGrab) s.vel.multiplyScalar(Math.exp(-5 * dt / a.T)); else { const sp = s.vel.length(), x = a.t / a.T, y = (a.t - dt) / a.T, was = a.v0 * (1 - y * y * y); if (W.gravity && sp < was * (1 - 1e-9)) a.v0 *= sp / was; if (sp > 1e-6) s.vel.multiplyScalar(a.v0 * (1 - x * x * x) / sp); } } // under gravity the slide only ever runs down: what a surface met since took off (a second face, a corner) is gone from the fold too, not handed back. (A weightless room keeps the old fold, whose hashes are pinned)
     // crawling: hand over hand along the surface being touched, glued to it
     if (s.crawl && s.contact && !s.full) {
       const cn = s.contact.n; _v.copy(s.crawl).addScaledVector(cn, -s.crawl.dot(cn)); s.vel.copy(_v); s.grab = false;

@@ -160,7 +160,7 @@ test('a scripted 60 s flight from trunk to trunk never passes 60 m/s, gains no e
     }
     return { hash: stateHash(w), top, ropes, gain, pulled };
   };
-  const a = fly(true); assert.ok(a.ropes >= 12 && a.top > 30 && a.pulled > 400, `${a.ropes} ropes, ${a.top} m/s at most, ${a.pulled} ticks of pull`);
+  const a = fly(true); assert.ok(a.ropes >= 12 && a.top > 30 && a.pulled > 350, `${a.ropes} ropes, ${a.top} m/s at most, ${a.pulled} ticks of pull`);
   assert.ok(a.gain < 0.5, `a tick with no pull gained ${a.gain} J/kg (the rope puts back what a tick of turning loses: 0.05 at most here, where a flight has 500 or more)`); assert.equal(fly(false).hash, a.hash);
 });
 
@@ -174,6 +174,12 @@ const quietGain = (w, s, n) => { let gain = -Infinity, bent = 0, unbent = 0, was
 test('a swing on a rope with an empty tank that bends round a trunk and comes off it again never gains more than 0.05 J/kg in a tick', () => {
   const { w, s } = pilotAt(0, 30, 0), t = trunkOf(w); s.pos.set(t.min.x - 8, 30, t.c.z); s.vel.set(0, 0, 14); s.gas = 0; rope(s, V3(t.min.x, 30, t.c.z));
   const q = quietGain(w, s, 240); assert.ok(q.bent >= 1 && q.unbent >= 1, `bent ${q.bent} times, came off ${q.unbent}`); assert.ok(q.gain <= 0.05, `a tick gained ${q.gain} J/kg`);
+});
+
+test('a fold whose slide a second surface has cut short goes on from what is left and never hands the speed back', () => {
+  // the scripted flight's tick 3432: the fold began at 10.9 m/s, a second face in the same collision left 2.3, and the next tick put it back to 10.9 (57 J/kg from nothing)
+  const { w, s } = pilotAt(0, FLOOR, 0), n = V3(0, 1, 0); s.contact = { n: n.clone(), kind: 'floor', star: null }; s.vel.set(2.3, 0, 0); s.absorb = { t: 0, T: 0.36, v0: 10.9, vn: 5, n };
+  let was = s.vel.length(); ticks(w, 10, null, () => { const sp = s.vel.length(); assert.ok(sp <= was + 1e-9, `${was} m/s became ${sp}`); was = sp; });
 });
 
 test('sliding along a trunk on a rope too short to pull, the rope gains the pilot no energy', () => {

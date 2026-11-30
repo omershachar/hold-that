@@ -121,8 +121,8 @@ test('a minute of falling and swinging in the wilds replays to the same hash, an
 });
 
 test('the forest replays to the hashes it had before the grid', () => {
-  // the hashes all three have at 7f643a7, main without the grid: one pilot on the course with the bot asleep, 40 s, then two forest bots for a minute
-  for (const [seed, hash] of [[7, '725d631d'], [11, '9123253d']]) { const w = createWorld({ map: 'forest', battle: 'duel', seats: [0], seed }); for (const s of w.soldiers) if (s.pilot == null) s.dormant = true; run(w, 40, course); assert.equal(stateHash(w), hash, `seed ${seed}`); }
+  // the hashes all three have at 7f643a7, main without the grid: one pilot on the course with the bot asleep, 40 s, then two forest bots for a minute (seed 7's pilot hash retaken when GRAV.breakG went from 120 to 600: its course broke a rope at 120)
+  for (const [seed, hash] of [[7, '176f10bf'], [11, '9123253d']]) { const w = createWorld({ map: 'forest', battle: 'duel', seats: [0], seed }); for (const s of w.soldiers) if (s.pilot == null) s.dormant = true; run(w, 40, course); assert.equal(stateHash(w), hash, `seed ${seed}`); }
   // (a change to the bots' rules changes the last one, and so it should)
   assert.equal(stateHash(run(createWorld({ map: 'forest', battle: 'duel', pilots: 0, seed: 7 }), 60)), '049cb90a');
 });
