@@ -71,6 +71,12 @@ The one way the world reports back. Every event is `{ type, t, ...fields }`, whe
 | | `draw`, `stow` | `id` (`draw` also `weapon`) |
 | Ropes | `line` | `id, side, at, body` |
 | | `lineoff` | `id, side` |
+| | `linemiss` | `id, side` (a room with gravity: a rope that caught nothing) |
+| | `ropebreak` | `id, side, g`: a rope that broke in a turn of `g` m/s² |
+| Gravity | `impact` | `id, speed, tier, rolled, at`; `tier` is `none`, `stagger`, `legs` or `full` |
+| | `roll` | `id, kind, speed`; `kind` is `land` (with the `speed` of the landing), `ground` or `air` |
+| | `giantHit` | `giant, by, weak, at`: a blade stopped by its body. A slow blade on the weak spot is `glance` with `id` -1 and `giant` |
+| | `giantDown`, `giantUp` | `giant`; `giantDown` also `by, speed, own, tick, at` |
 | | `whip` | `id, speed` |
 | | `ropecut` | `id, by, at` |
 | | `snag` | `b, id, at` |
@@ -115,7 +121,7 @@ Imported from `src/sim/index.js` and nowhere behind it. 60 Hz, seeded, determini
 | `arms` | `'standard'` (gun and blade), `'guns'`, `'blades'` | `'standard'` |
 | `lines` | boolean: whether the battle has ropes | `true` |
 | `swing` | boolean, an experiment: a cut is a blade swept through an arc over time | `false` |
-| `gravity` | m/s² downward along -Y on every free body, `0` to `GRAV.most`. Under it a rope keeps its length and winds in only while `tuck` is held, and the move keys walk on the ground (`GRAV`) | the room's: `0` in every room but the dev room `forest` |
+| `gravity` | m/s² downward along -Y on every free body, `0` to `GRAV.most`. Under it a held rope pulls (it burns the tank, `s.gas`), a press of `tuck` is a roll, a hard landing freezes, and the move keys walk on the ground (`GRAV`) | the room's: `0` in every room but the dev room `forest` |
 | `team` | `[n, n]`, either one null for Auto: soldiers a side in an arena | the mode's size |
 | `pilots` or `seats` | a count, or a side for each seat (`[0, 1]`) | one pilot on side 0 |
 | `seed` | a number | the battle's own |
