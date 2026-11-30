@@ -7,7 +7,7 @@
 //              POST /bench/recording    a finished recording   -> <dir>/<time>-<situation>.json
 //              POST /bench/shot         one picture, a JPEG    -> <dir>/<time>-<situation>.jpg
 //   the agent: GET  /bench/status       the pages connected
-//              POST /bench/cmd          { cmd: load | say | view | speed | record | shot, ... }
+//              POST /bench/cmd          { cmd: load | set | say | view | speed | record | shot, ... }
 //              GET  /bench/watch        a stream of the pages' telemetry
 //
 // It only passes on what it understands: a load must name a situation or a screen that exists, with parameters from a
@@ -15,8 +15,9 @@
 // (an Origin that is not this server) is refused, so a web page the owner visits cannot drive his game.
 import fs from 'node:fs';
 import path from 'node:path';
+import { KNOB_KEYS, knobValue } from '../src/sandbox/knobs.js';
 
-const PARAMS = ['variant', 'style', 'bot', 'level', 'size', 'touch', 'pad', 'speed', 'paused', 'quality', 'view', 'who'], WORD = /^[A-Za-z0-9._-]{1,24}$/;
+const PARAMS = ['variant', 'style', 'bot', 'level', 'size', 'touch', 'pad', 'speed', 'paused', 'quality', 'view', 'who', ...KNOB_KEYS], WORD = /^[A-Za-z0-9._-]{1,24}$/;
 const SPEEDS = [1, 0.5, 0.25, 0], VIEWS = ['play', 'free', 'follow', 'next', 'prev'];
 const stamp = (d = new Date()) => d.toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
 const safe = s => String(s || 'none').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40) || 'none';
@@ -31,6 +32,10 @@ export function checkCommand(m, items) {
     for (const [k, v] of Object.entries(m.params || {})) { if (!PARAMS.includes(k)) return { error: `"${k}" is not a parameter. They are: ${PARAMS.join(', ')}` }; if (!WORD.test(String(v))) return { error: `"${k}" has a value that is not a plain word` }; q.set(k, String(v)); }
     return { order: { t: 'load', hash: q.toString() } };
   }
+  // a tuning knob, on the scenario that is running: a number inside the knob's range, or "default" for the rules' own
+  if (m.cmd === 'set') { const knobs = {}, e = Object.entries(m.params || {}); if (!e.length) return { error: `set what? The knobs: ${KNOB_KEYS.join(', ')}` };
+    for (const [k, v] of e) { if (!KNOB_KEYS.includes(k)) return { error: `"${k}" is not a knob. They are: ${KNOB_KEYS.join(', ')}` }; if (v === 'default') { knobs[k] = null; continue; } const n = knobValue(k, v); if (n === null) return { error: `"${k}" takes a number, or "default"` }; knobs[k] = n; }
+    return { order: { t: 'set', knobs } }; }
   if (m.cmd === 'say') { const text = typeof m.text === 'string' ? m.text.trim().slice(0, 400) : ''; return text ? { order: { t: 'say', text } } : { error: 'say what?' }; }
   if (m.cmd === 'view') { if (!VIEWS.includes(m.mode)) return { error: `view is one of: ${VIEWS.join(', ')}` }; const who = m.who == null ? null : Number(m.who); if (who !== null && !(Number.isInteger(who) && who >= 0 && who < 200)) return { error: 'follow takes a soldier number' }; return { order: { t: 'view', mode: m.mode, who } }; }
   if (m.cmd === 'speed') { const s = Number(m.speed); return SPEEDS.includes(s) ? { order: { t: 'speed', speed: s } } : { error: `speed is one of: ${SPEEDS.join(', ')} (0 pauses)` }; }

@@ -9,7 +9,7 @@ import '@fontsource/ibm-plex-mono/600';
 import {
   createWorld, armedBody, setCommand, step, drainEvents, emptyCommand, canTakeover, takeoverCandidates, countActive, finishTraining, probe, stateHash, outcome, pushSource, canLetGo, pilotSpread,
   nearestSurface, overGate, rayAABB, rayEnv, sweepEnv, pushExit, isKick, zoneOf, isActive, bind, enemyGateZ, battleDef, isArena, cutTarget, los, nextWeapon, carries, pickAnchor, canLine, ropeOn,
-  LOADOUTS, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, L, R, EYE, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEV_MAPS, DEFAULT_MAP, TRIM, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, ARC, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime,
+  LOADOUTS, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, HY, L, R, EYE, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEV_MAPS, DEFAULT_MAP, TRIM, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, ARC, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime,
 } from '../sim/index.js';
 import { SET, store, saveSettings, resetSettings } from './settings.js';
 import { viewFov } from './view.js';
@@ -84,7 +84,7 @@ function startBattle(n, opts = {}) {
   const foes = world.armies.filter(a => a.side !== side);
   setGateColor(1 - side, foes[0] ? foes[0].color : 0xc8431f); setGateColor(side, ourArmy().color); kneeMat.color.copy(suitColor(ourArmy())); vmSleeveMat.color.copy(suitColor(ourArmy()));
   setFlags(world, world.armies.slice(0, 2).map(a => a.color));
-  document.body.classList.toggle('arena', !!world.arena); document.body.classList.toggle('dojo', world.map === 'dojo'); // the dojo is white: style.css gives the loose words of the HUD a backing there
+  document.body.classList.toggle('arena', !!world.arena); document.body.classList.toggle('dojo', world.map === 'dojo'); document.body.classList.toggle('pale', world.map === 'dojo' || world.map === 'forest'); // the dojo is white: style.css gives the loose words of the HUD a backing there
   $('armyName').textContent = ourArmy().name;
   // the HUD's "ours" and "enemy" colours follow the armies this player is actually in and against
   const css = c => '#' + c.toString(16).padStart(6, '0'), hud = $('hud').style;
@@ -940,7 +940,7 @@ function updateMap() {
   }
   const hex = c => '#' + c.toString(16).padStart(6, '0'), foe = world.armies.find(a => a.side !== mySide());
   g.fillStyle = hex(foe ? foe.color : 0xc8431f); g.fillRect(S / 2 - 12, 0, 24, 5); g.fillStyle = hex(ourArmy().color); g.fillRect(S / 2 - 12, S - 5, 24, 5);
-  for (const m of world.soldiers) { if (m.full) continue; const depth = clamp((m.pos.y + half) / span, 0, 1); const rad = 2 + depth * 3; g.globalAlpha = m.disabled ? 0.4 : 0.9;
+  for (const m of world.soldiers) { if (m.full) continue; const depth = clamp((m.pos.y + (sphere ? half : HY)) / (sphere ? span : HY * 2), 0, 1); const rad = 2 + depth * 3; g.globalAlpha = m.disabled ? 0.4 : 0.9;
     g.fillStyle = m === s ? '#ffffff' : m.army.side === mySide() && m.fr.legs ? '#8fc6ea' : hex(m.army.color); g.beginPath(); g.arc(sx(m.pos.x), sz(m.pos.z), rad, 0, 6.3); g.fill(); }
   g.globalAlpha = 1;
   const fw = cameraForward(V3()); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(sx(s.pos.x), sz(s.pos.z)); g.lineTo(sx(s.pos.x + fw.x * 12), sz(s.pos.z + fw.z * 12)); g.stroke();

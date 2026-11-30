@@ -8,8 +8,9 @@
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import * as THREE from 'three';
-import { createWorld, step, drainEvents, stateHash, TUNE, STEP } from '../src/sim/index.js';
+import { createWorld, step, drainEvents, stateHash, TUNE, STEP, LINE, GRAV, TRIM } from '../src/sim/index.js';
 import { patch } from '../src/sandbox/record.js';
+import { setTable } from '../src/sandbox/knobs.js';
 
 const make = name => name === 'Vector3' ? new THREE.Vector3() : name === 'Quaternion' ? new THREE.Quaternion() : {};
 
@@ -17,6 +18,7 @@ const make = name => name === 'Vector3' ? new THREE.Vector3() : name === 'Quater
 export function replay(rec) {
   if (!rec || rec.kind !== 'battleroom-bench' || !Array.isArray(rec.steps) || !Array.isArray(rec.hashes)) throw new Error('not a workbench recording');
   const was = { ...TUNE }; if (rec.tune) for (const k in rec.tune) if (k in TUNE && typeof rec.tune[k] === typeof TUNE[k] && rec.tune[k] !== null) TUNE[k] = rec.tune[k];
+  const tables = { LINE, GRAV, TRIM }, undo = []; // a tuning knob turned while it was recorded: the same number, before the same tick, and the rules' own back afterwards
   try {
     const w = createWorld(rec.cfg), want = new Map(rec.hashes), events = [], counts = {};
     w.def = { ...w.def }; w.diff = { ...w.diff }; // its own copies: an edit to the battle's rules (a duel with no score to end it) must not reach the tables every world shares
@@ -26,6 +28,7 @@ export function replay(rec) {
     check();
     for (const s of rec.steps) {
       if (s) {
+        if (s.t) for (const [path, v] of s.t) { const old = setTable(tables, path, v); if (old !== undefined) undo.push([path, old]); }
         if (s.p) patch(w, s.p, make);
         if (s.c) for (const i in s.c) if (w.pilots[i]) w.pilots[i].cmd = structuredClone(s.c[i]);
         if (s.k) for (const i in s.k) if (w.pilots[i]) w.pilots[i].consumed = s.k[i];
@@ -45,8 +48,8 @@ export function replay(rec) {
       swings: n(e => e.type === 'slash' && e.id === me), shots: n(e => e.type === 'shot' && e.id === me), pushes: n(e => e.type === 'push' && e.id === me), ropes: n(e => e.type === 'line' && e.id === me),
       freezesByMe: n(e => e.type === 'freeze' && e.by === me), freezesOnMe: n(e => e.type === 'freeze' && e.id === me), frozenWhole: n(e => e.type === 'freeze' && e.id === me && e.full),
     };
-    return { ok: diverged === null, diverged, lastGood, ticks: w.tick, seconds: +(w.tick * STEP).toFixed(2), checks: rec.hashes.length, events, counts, tally, topSpeed: +topSpeed.toFixed(2), me, result: w.result ? { winner: w.result.winner, how: w.result.how } : null };
-  } finally { Object.assign(TUNE, was); }
+    return { ok: diverged === null, diverged, lastGood, gravity: w.gravity, tuned: rec.steps.flatMap(s => s && s.t ? s.t.map(([path, v]) => `${path} ${v}`) : []), ticks: w.tick, seconds: +(w.tick * STEP).toFixed(2), checks: rec.hashes.length, events, counts, tally, topSpeed: +topSpeed.toFixed(2), me, result: w.result ? { winner: w.result.winner, how: w.result.how } : null };
+  } finally { Object.assign(TUNE, was); for (const [path, old] of undo.reverse()) setTable(tables, path, old); }
 }
 
 const short = v => typeof v === 'number' ? +v.toFixed(2) : Array.isArray(v) ? '[' + v.map(short).join(' ') + ']' : v;
@@ -55,6 +58,7 @@ export function report(rec, r, { events = false } = {}) {
     ['Situation', `${rec.situation || '?'}${rec.params ? '  ' + rec.params : ''}`], ['Recorded', `${rec.when || '?'}${rec.device ? '  on ' + rec.device : ''}`],
     ['World', `battle ${rec.cfg.battle}, room ${rec.cfg.map}, arms ${rec.cfg.arms}, swing ${rec.cfg.swing ? 'on' : 'off'}, seed ${rec.cfg.seed}`],
     ['Length', `${r.ticks} ticks, ${r.seconds} s`],
+    ...(r.gravity || r.tuned.length ? [['Tuning', `gravity ${r.gravity} m/s2 at the end${r.tuned.length ? '; tables written: ' + r.tuned.join(', ') : ''}`]] : []),
     ['Replay', r.ok ? `the same battle: ${r.checks} of ${r.checks} hashes equal` : `DIVERGED at tick ${r.diverged} (last equal hash at tick ${r.lastGood}): nothing after that tick is what was played`],
     ['Your suit', r.me < 0 ? 'no pilot in this world' : `soldier ${r.me}, top speed ${r.topSpeed} m/s`],
     ['Blade', `${r.tally.swings} swings: ${r.tally.cuts} cut, ${r.tally.glances} glanced off; ${r.tally.clashes} clashes (${r.tally.clashesWon} won)`],

@@ -9,7 +9,7 @@
 // A recording therefore begins at tick 0 of a fresh world, and "record start" restarts the scenario.
 //
 // An outside edit is found by describing the world before and after the outside code ran (flat) and keeping what
-// differs (diff); the replay writes those values into its own world (patch). A world is described as path -> value:
+// differs (diff); a change to one of the rules' data tables while the battle runs (a tuning knob) is kept beside it, on its tick; the replay writes those values into its own world (patch). A world is described as path -> value:
 // 'soldiers.3.pos.x' -> 1.5. An object reached a second time is a pointer to the first path it was found at.
 
 // not described: what is drained or rebuilt every tick, what never changes after the world is made, and the pilot's
@@ -70,14 +70,19 @@ export const configOf = w => ({ battle: w.battle, diff: w.diffIdx, seats: w.pilo
 //   done(extra) is the recording.
 export function makeRecorder(world, { hash, tune = null, every = 60, meta = {} }) {
   const cfg = configOf(world), steps = [], hashes = [[world.tick, hash(world)]], last = world.pilots.map(() => ({ c: '', k: null }));
-  let pending = [], on = true;
+  let pending = [], tabs = [], on = true;
   return {
     get ticks() { return steps.length; }, get on() { return on; },
+    // an edit whose paths are known, without describing the whole world twice: [['gravity', 14], ['soldiers.0.vel.y', 3.2]]
+    edit(pairs) { if (on) for (const [k, v] of pairs) pending.push([k, enc(v)]); },
+    // a number of the rules' data tables changed while it runs (the workbench's tuning knobs): ['LINE.reel', 20]. The replay writes it before the same tick
+    table(path, v) { if (on) tabs.push([path, v]); },
     outside(fn) { if (!on) return fn(); const a = flat(world), r = fn(), d = diff(a, flat(world)); if (d.length) pending.push(...d); return r; },
     before(w) {
       if (!on || w !== world) return; let s = 0;
       w.pilots.forEach((p, i) => { const l = last[i] || (last[i] = { c: '', k: null }), c = JSON.stringify(p.cmd); if (c !== l.c) { l.c = c; ((s || (s = {})).c || (s.c = {}))[i] = JSON.parse(c); } if (p.consumed !== l.k) { l.k = p.consumed; ((s || (s = {})).k || (s.k = {}))[i] = p.consumed; } });
       if (pending.length) { (s || (s = {})).p = pending; pending = []; }
+      if (tabs.length) { (s || (s = {})).t = tabs; tabs = []; }
       steps.push(s);
     },
     after(w) { if (on && w === world && w.tick % every === 0) hashes.push([w.tick, hash(w)]); },

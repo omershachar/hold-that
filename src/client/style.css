@@ -379,16 +379,16 @@ body.touch .field:not(.code){font-size:var(--fs-d2)} /* under 16px, iOS zooms th
 #charge.on{opacity:1}
 #charge.full{background:conic-gradient(#fff 1turn,#fff 0)}
 #cross.enemy::before,#cross.enemy::after{background:var(--enemy)}
-/* the dojo (a development room) is white: pale marks and loose words over the battle would be white on white there, so the marks are dark and the words get a backing */
-body.dojo #cross{box-shadow:0 0 0 1px rgba(16,19,22,.45)}
-body.dojo #cross:not(.enemy):not(.friend)::before,body.dojo #cross:not(.enemy):not(.friend)::after{background:#101316;opacity:1}
-body.dojo #cross.hit:not(.enemy):not(.friend)::before,body.dojo #cross.hit:not(.enemy):not(.friend)::after{background:#0b6a8f}
-body.dojo #cross.line:not(.enemy):not(.friend)::before,body.dojo #cross.line:not(.enemy):not(.friend)::after{background:#9a5b00}
-body.dojo #hitlabel,body.dojo #target,body.dojo #eta,body.dojo #hint{background:var(--glass-80);padding:1px var(--sp-2);text-shadow:none}
-body.dojo #hint{opacity:1}
-body.dojo #vignette{display:none}
-body.dojo #hitflash{background:radial-gradient(ellipse at center,rgba(11,79,108,0) 40%,rgba(11,79,108,.5) 100%)}
-body.dojo #frozenbanner,body.dojo #frozenbanner .take{color:#0b4f6c;text-shadow:none}
+/* the dojo is white and the forest is daylight (both development rooms; main.js marks them `pale`): pale marks and loose words over the battle would be white on white there, so the marks are dark and the words get a backing */
+body.pale #cross{box-shadow:0 0 0 1px rgba(16,19,22,.45)}
+body.pale #cross:not(.enemy):not(.friend)::before,body.pale #cross:not(.enemy):not(.friend)::after{background:#101316;opacity:1}
+body.pale #cross.hit:not(.enemy):not(.friend)::before,body.pale #cross.hit:not(.enemy):not(.friend)::after{background:#0b6a8f}
+body.pale #cross.line:not(.enemy):not(.friend)::before,body.pale #cross.line:not(.enemy):not(.friend)::after{background:#9a5b00}
+body.pale #hitlabel,body.pale #target,body.pale #eta,body.pale #hint{background:var(--glass-80);padding:1px var(--sp-2);text-shadow:none}
+body.pale #hint{opacity:1}
+body.pale #vignette{display:none}
+body.pale #hitflash{background:radial-gradient(ellipse at center,rgba(11,79,108,0) 40%,rgba(11,79,108,.5) 100%)}
+body.pale #frozenbanner,body.pale #frozenbanner .take{color:#0b4f6c;text-shadow:none}
 #cross.friend::before,#cross.friend::after{background:var(--ours)}
 #target{position:fixed;left:50%;top:calc(50% - 38px);transform:translateX(-50%);pointer-events:none;z-index:9;font-size:var(--fs-micro);letter-spacing:var(--ls-6);text-transform:uppercase;white-space:nowrap;text-shadow:0 0 6px #000;opacity:.95}
 #target.enemy{color:var(--enemy)}#target.friend{color:var(--ours)}

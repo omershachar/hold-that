@@ -7,7 +7,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { L, H, R, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize, ARC } from '../sim/constants.js';
+import { L, H, HY, R, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize, ARC } from '../sim/constants.js';
 import { bladePose } from '../sim/index.js';
 import { SET } from './settings.js';
 import { dlog } from './diag.js';
@@ -141,6 +141,8 @@ const ROOM_LOOK = {
   steel: { bg: 0x0b0d10, ambient: [0x8e9aa6, 1.0], sun: [0xfff3e2, 2.4], sun2: [0xcfe0f5, 1.3], hemi: 0.5, exposure: 1.1, bloom: [0.42, 0.88] },
   sphere: { bg: 0x03040e, ambient: [0x71869f, 1.15], sun: [0xffeeda, 1.7], sun2: [0xbcd4f2, 1.0], hemi: 0.55, exposure: 1.08, bloom: [0.34, 0.86] },
   // the dojo (a room for development): white light from everywhere, no colour from the gates and nothing that glows
+  // the forest: daylight. Its sky is a mesh of its own (buildForest), so the background is only what shows before it is built
+  forest: { bg: 0xcfdde6, ambient: [0xffffff, 1.35], sun: [0xfff4e0, 2.0], sun2: [0xdfeaf5, 0.7], hemi: 0, exposure: 1.0, bloom: [0, 1] },
   dojo: { bg: 0xe4e3de, ambient: [0xffffff, 1.25], sun: [0xffffff, 1.5], sun2: [0xffffff, 0.9], hemi: 0, exposure: 1.0, bloom: [0, 1] },
 };
 /* the dojo: a bare white box for trying a fight in, with a grey line every two metres to read speed, distance and which way is up by
@@ -170,15 +172,73 @@ function buildDojo() {
   for (const sg of [-1, 1]) for (const [sx, sy, px, py] of [[G * 2 + w * 2, w, 0, G + w / 2], [G * 2 + w * 2, w, 0, -G - w / 2], [w, G * 2, G + w / 2, 0], [w, G * 2, -G - w / 2, 0]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, 0.08), dark); m.position.set(px, py, sg * (H - 0.04)); g.add(m); }
   scene.add(g); return g;
 }
+/* the forest (a room for development, with gravity): a box 160 x 90 x 160 m drawn as a place with a ground and a sky. The ground carries a grid in metres
+   (a faint line every 2 m, a strong one every 10) to read height and speed against; a trunk is a bark-brown column with a pale ring at every 10 m of height,
+   and a bough carries the same rings, so a ring is a height wherever you see it; the top of anything you can stand on is green. The walls are a haze that
+   thins to nothing toward the top, and the ceiling is not drawn: over the room there is only sky. Fog the colour of the horizon makes what is far paler */
+const FOREST_HAZE = 0xcfdde6, FOREST_ZENITH = 0x8db4d6, FOREST_RING = 10, FOREST_SHADES = 64;
+const forestFog = new THREE.Fog(FOREST_HAZE, 50, 600); // a trunk 100 m off keeps nine tenths of its colour, the far corner two thirds
+let forestRoom = null, forestOn = false, forestTrees = null, forestShade = null, barkMat = null;
+function buildForest() {
+  const g = new THREE.Group(), T = 512, [c, x] = makeCanvas(T), m = T / FOREST_RING;
+  x.fillStyle = '#8f9f74'; x.fillRect(0, 0, T, T);
+  for (let i = 0; i < 2600; i++) { x.fillStyle = Math.random() < 0.5 ? 'rgba(70,84,52,0.16)' : 'rgba(222,230,196,0.16)'; x.fillRect(Math.random() * T, Math.random() * T, 2 + Math.random() * 5, 2 + Math.random() * 5); }
+  x.fillStyle = '#7f8d68'; for (let i = 1; i < FOREST_RING / 2; i++) { x.fillRect(i * 2 * m - 1.5, 0, 3, T); x.fillRect(0, i * 2 * m - 1.5, T, 3); }
+  x.fillStyle = '#4c5a3d'; x.fillRect(0, 0, T, 5); x.fillRect(0, T - 5, T, 5); x.fillRect(0, 0, 5, T); x.fillRect(T - 5, 0, 5, T);
+  const grid = tex(c); grid.wrapS = grid.wrapT = THREE.RepeatWrapping; grid.anisotropy = 8; grid.repeat.set(H * 2 / FOREST_RING, H * 2 / FOREST_RING);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(H * 2, H * 2), new THREE.MeshBasicMaterial({ map: grid })); ground.rotation.x = -Math.PI / 2; ground.position.y = -HY; g.add(ground);
+  // the walls: the haze at the ground, nothing at the top, with the 10 m lines of the ground carried up them
+  const [wc, wx] = makeCanvas(128); wx.fillStyle = '#fff'; wx.fillRect(0, 0, 128, 128); wx.fillStyle = '#93a3ab'; wx.fillRect(0, 0, 128, 3); wx.fillRect(0, 0, 3, 128);
+  const lines = tex(wc); lines.wrapS = lines.wrapT = THREE.RepeatWrapping; lines.anisotropy = 8;
+  const pos = [], uv = [], col = [], idx = [], hz = new THREE.Color(0xb4c5c9);
+  for (const a of [0, 2]) for (const sg of [-1, 1]) { const n = pos.length / 3;
+    for (const [u, v] of [[-H, -HY], [H, -HY], [-H, HY], [H, HY]]) { const p = [0, v, 0]; p[a] = sg * H; p[2 - a] = u; pos.push(...p); uv.push(u / FOREST_RING, (v + HY) / FOREST_RING); col.push(hz.r, hz.g, hz.b, v < 0 ? 0.9 : 0); }
+    if (a === 0 ? sg > 0 : sg < 0) idx.push(n, n + 1, n + 2, n + 2, n + 1, n + 3); else idx.push(n, n + 2, n + 1, n + 2, n + 3, n + 1); } // seen from inside only: a camera outside the room looks straight in
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); geo.setIndex(idx);
+  g.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: lines, vertexColors: true, transparent: true, depthWrite: false })));
+  // the sky: the haze at the horizon and below it, bluer overhead. A mesh and not the scene's background, so it goes through the same tone mapping as the fog that fades into it
+  const sky = new THREE.SphereGeometry(700, 24, 12), sp = sky.attributes.position, sc = [], lo = new THREE.Color(FOREST_HAZE), hi = new THREE.Color(FOREST_ZENITH), t = new THREE.Color();
+  for (let i = 0; i < sp.count; i++) { t.copy(lo).lerp(hi, clamp(sp.getY(i) / 700 * 1.4, 0, 1)); sc.push(t.r, t.g, t.b); } sky.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
+  g.add(new THREE.Mesh(sky, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false })));
+  // bark: 3 m across and 10 m up, streaked, with the pale ring at the foot of every 10 m
+  const [bc, bx] = makeCanvas(256); bx.fillStyle = '#8b6a48'; bx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 90; i++) { bx.fillStyle = Math.random() < 0.55 ? 'rgba(52,34,20,0.3)' : 'rgba(196,160,118,0.25)'; bx.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 4, 30 + Math.random() * 120); }
+  bx.fillStyle = '#efe6cc'; bx.fillRect(0, 256 - 12, 256, 12); bx.fillStyle = '#3d2a1a'; bx.fillRect(0, 256 - 15, 256, 3); bx.fillRect(0, 0, 256, 2);
+  const bark = tex(bc); bark.wrapS = bark.wrapT = THREE.RepeatWrapping; bark.anisotropy = 8; barkMat = new THREE.MeshLambertMaterial({ map: bark, vertexColors: true });
+  // a round dark mark on the ground straight under every suit: how high you are, and where you would land
+  const disc = new THREE.CircleGeometry(1, 20); disc.rotateX(-Math.PI / 2);
+  forestShade = new THREE.InstancedMesh(disc, new THREE.MeshBasicMaterial({ color: 0x2c3524, transparent: true, opacity: 0.5, depthWrite: false }), FOREST_SHADES); forestShade.count = 0; forestShade.frustumCulled = false; g.add(forestShade);
+  scene.add(g); return g;
+}
+// the trunks and boughs of this battle (they move with its seed), as one mesh whose bark is laid by the room's own metres
+function buildTrees(stars) {
+  if (forestTrees) { forestRoom.remove(forestTrees); forestTrees.geometry.dispose(); }
+  const pos = [], uv = [], col = [], nor = [], idx = [];
+  for (const st of stars) { const bough = st.part === 'bough';
+    for (let a = 0; a < 3; a++) for (const sg of [-1, 1]) { if (a === 1 && sg < 0 && !bough) continue; // a trunk's foot is in the ground
+      const b = (a + 1) % 3, d = (a + 2) % 3, n = pos.length / 3, hA = a === 1 ? 0 : 2 - a, top = a === 1 && sg > 0;
+      for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const p = st.c.toArray(); p[a] += sg * st.h.getComponent(a); p[b] += u * st.h.getComponent(b); p[d] += v * st.h.getComponent(d); pos.push(...p);
+        uv.push(p[hA] / 3, a === 1 ? 0.3 + p[2] / 40 : (p[1] + HY) / FOREST_RING); const no = [0, 0, 0]; no[a] = sg; nor.push(...no);
+        if (top) col.push(0.62, 1.05, 0.5); else if (bough) col.push(1.12, 1.04, 0.92); else col.push(1, 1, 1); }
+      if (sg > 0) idx.push(n, n + 1, n + 2, n + 2, n + 1, n + 3); else idx.push(n, n + 2, n + 1, n + 2, n + 3, n + 1); } }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setIndex(idx);
+  forestTrees = new THREE.Mesh(geo, barkMat); forestRoom.add(forestTrees);
+}
+const _shadeM = new THREE.Matrix4(), _shadeQ = new THREE.Quaternion(), _shadeP = V3(), _shadeS = V3();
+function forestShades(list) {
+  let n = 0; for (const s of list) { if (s.dormant || n >= FOREST_SHADES) continue; const p = s.rpos || s.pos, k = 0.45 + clamp((p.y + HY) / 60, 0, 1) * 0.9; _shadeM.compose(_shadeP.set(p.x, -HY + 0.04, p.z), _shadeQ, _shadeS.set(k, 1, k)); forestShade.setMatrixAt(n++, _shadeM); }
+  forestShade.count = n; forestShade.instanceMatrix.needsUpdate = true;
+}
 export function setRoom(map, beads = null) {
-  const on = map !== 'steel' && map !== 'dojo', k = ROOM_LOOK[on ? 'sphere' : map]; setRoomSize(map); dojoOn = map === 'dojo';
+  const on = map !== 'steel' && map !== 'dojo' && map !== 'forest', k = ROOM_LOOK[on ? 'sphere' : map]; setRoomSize(map); dojoOn = map === 'dojo'; forestOn = map === 'forest';
+  if (forestOn && !forestRoom) forestRoom = buildForest(); if (forestRoom) forestRoom.visible = forestOn; scene.fog = forestOn ? forestFog : null;
   for (const r of Object.values(roundRooms)) r.group.visible = false;
   round = null; if (on) { round = roundRooms[map] || (roundRooms[map] = buildSphereRoom(scene)); round.group.visible = true; round.setBeads(beads); }
   steelRoom.visible = map === 'steel'; if (dojoOn && !dojoRoom) dojoRoom = buildDojo(); if (dojoRoom) dojoRoom.visible = dojoOn;
-  starMesh.material = dojoOn ? dojoStarMat : starMat; setInk(dojoOn);
+  starMesh.material = dojoOn ? dojoStarMat : starMat; setInk(dojoOn || forestOn);
   scene.background.setHex(k.bg); ambient.color.setHex(k.ambient[0]); ambient.intensity = k.ambient[1]; sun.color.setHex(k.sun[0]); sun.intensity = k.sun[1]; sun2.color.setHex(k.sun2[0]); sun2.intensity = k.sun2[1]; hemi.intensity = k.hemi;
   renderer.toneMappingExposure = k.exposure; bloom.strength = k.bloom[0]; bloom.threshold = k.bloom[1];
-  starMesh.visible = !on; for (const m of octaMesh) m.visible = on;
+  starMesh.visible = !on && !forestOn; for (const m of octaMesh) m.visible = on;
 }
 
 /* stars */
@@ -199,7 +259,7 @@ function tintStars() {
   octaMesh.forEach((m, i) => m.material.emissive.copy(STAR_NEON).lerp(_tint.copy(gateLight[i]).multiplyScalar(1.5), 0.45));
 }
 export function setStars(stars) {
-  const m = new THREE.Matrix4(), { octa, parts, of } = starHalves(stars), n = [0, 0]; starsNow = stars;
+  const m = new THREE.Matrix4(), { octa, parts, of } = starHalves(stars), n = [0, 0]; starsNow = stars; if (forestOn) buildTrees(stars);
   for (const s of stars) { const k = of(s); m.compose(s.c, new THREE.Quaternion(), octa ? V3(s.s, s.s, s.s) : s.h.clone().multiplyScalar(2)); parts[k].setMatrixAt(n[k]++, m); }
   parts.forEach((p, k) => { p.count = n[k]; p.instanceMatrix.needsUpdate = true; }); tintStars();
 }
@@ -579,6 +639,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   whipShell.count = wi; whipEdge.count = we; whipShell.instanceMatrix.needsUpdate = whipEdge.instanceMatrix.needsUpdate = true;
   orbDark.count = od; orbLit.count = ol; orbDark.instanceMatrix.needsUpdate = orbLit.instanceMatrix.needsUpdate = true;
   beaconMesh.count = bi; beaconMesh.instanceMatrix.needsUpdate = true; if (beaconMesh.instanceColor) beaconMesh.instanceColor.needsUpdate = true;
+  if (forestOn) forestShades(list);
 }
 
 /* thrown blades: tumbling end over end in flight, half buried in the steel where they stopped */

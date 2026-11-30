@@ -45,3 +45,15 @@ body.drawer #drawer { transform: none; visibility: visible; transition: transfor
 /* recording: a red light, top right */
 #rec { position: fixed; z-index: 4; top: 10px; right: 10px; padding: 4px 10px 4px 26px; border-radius: 999px; background: rgba(20, 24, 31, .8); color: #fff; font-size: 13px; font-variant-numeric: tabular-nums; }
 #rec::before { content: ""; position: absolute; left: 9px; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: #ff3b30; }
+
+/* the tuning knobs of a room with gravity: a slider a number, its value beside it; one that is not the rules' own is marked */
+#knobs { margin-top: 10px; padding: 9px 11px; border: 2px solid #2f7d4f; border-radius: 9px; background: #eef8f0; } #knobs[hidden], #fly[hidden] { display: none; }
+#knobs .knob { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; align-items: center; margin-top: 7px; } #knobs .knob .cap { grid-column: 1 / -1; margin: 0; color: #2c3440; }
+#knobs .knob input { width: 100%; min-height: 28px; accent-color: #2f7d4f; } #knobs .knob output { min-width: 9.5em; text-align: right; font-size: 13.5px; font-variant-numeric: tabular-nums; color: #14181f; }
+#knobs .knob.set output { font-weight: 700; color: #1c5a36; } #knobReset { margin: 8px 0 4px; }
+/* the flight readout: over the game, right edge, half way down (clear of the game's own corners); it takes no clicks */
+#fly { position: fixed; z-index: 4; right: 10px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 9px; background: rgba(20, 24, 31, .82); color: #e9eef5; font-size: 13.5px; font-variant-numeric: tabular-nums; pointer-events: none; text-align: right; }
+#fly b { color: #fff; font-size: 16px; }
+#fly span { white-space: nowrap; } #fly i { font-style: normal; }
+/* a phone on its side: one short line at the bottom, between the two thumbs' buttons, clear of the score at the top */
+@media (max-height: 480px) { #fly { top: auto; bottom: 4px; right: 50%; transform: translateX(50%); flex-direction: row; gap: 10px; padding: 3px 9px; font-size: 11.5px; } #fly b { font-size: 12.5px; } #fly i { display: none; } }
