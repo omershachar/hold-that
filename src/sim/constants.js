@@ -20,8 +20,25 @@ export const DUEL_START = { dojo: [6, 2.8] };
 // g: the forest's. most: the most a world may be given. terminal: the fastest anything falls (m/s). footing: how nearly up a surface's normal must point (its y) to be stood on: the ground, the top of a bough or of a trunk.
 // walk: the move keys on footing (m/s). climb: the move keys, hand over hand, on anything steeper. rest: a body that cannot catch (frozen, or its arms are) meeting footing slower than this (m/s) stays down instead of bouncing.
 // friction: what footing takes from such a body's slide, as a share of its weight. roll: how fast its tumble dies there (1/s). ropeLife: seconds a rope on the room lasts (LINE.life has no place where a rope is what holds you up).
-// Under gravity a rope keeps its length, and winds in (LINE.reel) only while Tuck is held. Air control is the suit's trim as it is (TRIM): 6 m/s2 out of a budget of 5 m/s holds nobody up
-export const GRAV = { g: 9.81, most: 50, terminal: 60, footing: 0.7, walk: 4, climb: 2, rest: 1.5, friction: 0.8, roll: 6, ropeLife: Infinity };
+// Air control is the suit's trim as it is (TRIM): 6 m/s2 out of a budget of 5 m/s holds nobody up
+// The rope under gravity (gravity.js) is a length that only ever shortens, and a powered pull along it for as long as the hand holds it and the tank has gas:
+// kick: m/s toward the anchor the moment it catches (it costs kick / pull seconds of gas). pull: m/s2 toward the anchor. power: W/kg, so the pull is no more than power / the speed along the rope.
+// pullMost: the most two ropes pull together (m/s2). soft, hard: a pull that would add speed fades to nothing between these speeds (m/s), and nothing flies faster than hard.
+// breakG: the turn (m/s2, as LINE.maxG, which still stalls the pull) past which a taut rope breaks.
+// refire: seconds before a hand can fire again after its rope comes off. miss: seconds a shot that caught nothing costs that hand.
+// gas: the tank, in seconds of one rope's pull (two burn double). refill: seconds of pull that come back each second with footing: standing, or holding or climbing something. With none a rope holds its length and does not pull.
+// The impact: one rule for every surface, read from the speed into it at contact (m/s). Under hurt nothing; from hurt a stagger of `stagger` ticks (no rope, no push, no cut, and the ropes come off);
+// from hurtLegs the legs freeze as well; from hurtFull the whole suit.
+// The roll, on Tuck's press. Landing: a press rollBefore ticks or fewer before the contact, or rollAfter after it, makes the result one tier less and keeps rollKeep of the speed along the surface for rollTicks ticks;
+// at rollMost m/s or more into the surface it does nothing. A press that meets nothing in its window is the only one for rollLock ticks.
+// In the air, with a move key down: rollBurst m/s that way, the body rollR m round to anything aimed at it for rollSmall ticks, and no other for rollCd seconds after its rollTicks.
+// On footing: rollBurst m/s along the ground for rollGround metres, then standing, and the same wait
+export const GRAV = { g: 9.81, most: 50, terminal: 60, footing: 0.7, walk: 4, climb: 2, rest: 1.5, friction: 0.8, roll: 6, ropeLife: Infinity,
+  kick: 8, pull: 40, power: 1200, pullMost: 50, soft: 45, hard: 60, breakG: 120, refire: 0.35, miss: 1, gas: 6, refill: 3,
+  hurt: 12, hurtLegs: 20, hurtFull: 28, stagger: 30,
+  rollBefore: 12, rollAfter: 3, rollKeep: 0.85, rollMost: 36, rollLock: 36, rollTicks: 18, rollBurst: 6, rollR: 0.7, rollSmall: 12, rollCd: 2, rollGround: 4 };
+// what an impact did, as its event names it (the index is the tier)
+export const IMPACT_TIERS = ['none', 'stagger', 'legs', 'full'];
 // a room: h, half the distance between the gates (z); r, a glass ball's radius; hx, hy: a box's half width and half height where they are not h; gravity, in units of GRAV.g
 // the forest is 160 x 90 x 160 m: six rows of six trunks 21 m apart with a clear strip 23 m deep at each end, and 90 m tall so the tallest trunk (80 m) has 10 m of sky over it and a rope from the ground (LINE.range, 45 m) reaches half way up
 const ROOM_SIZE = { steel: { h: 60, r: 66 }, sphere: { h: 60, r: 66 }, deep: { h: 110, r: 121 }, dojo: { h: 14, r: 15.4 }, forest: { h: 80, r: 88, hx: 80, hy: 45, gravity: 1 } };

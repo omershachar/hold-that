@@ -55,26 +55,26 @@ test('a live pilot who falls to the ground stands there, and one sliding along i
   play(w, 6); assert.ok(Math.abs(s.pos.y - FLOOR) < 0.05 && s.vel.length() === 0 && s.grab, `at ${s.pos.y}, moving ${s.vel.length()}`);
 });
 
-test('a pilot on one rope under a bough hangs still, and swinging there for 20 s stays up and gains no energy', () => {
+test('a pilot with an empty tank on one rope under a bough hangs still, and swinging there for 20 s stays up and gains no energy', () => {
   const b = forest().stars.find(st => st.part === 'bough'), at = V3(b.c.x, b.min.y, b.c.z), L = 20;
-  let m = pilotAt(at.x, at.y - L, at.z); rope(m.s, at, L); const y0 = m.s.pos.y;
+  let m = pilotAt(at.x, at.y - L, at.z); m.s.gas = 0; rope(m.s, at, L); const y0 = m.s.pos.y;
   play(m.w, 5, held); assert.ok(Math.abs(m.s.pos.y - y0) < 0.01 && m.s.vel.length() < 0.01, 'it hangs');
-  m = pilotAt(at.x + L * 0.5, at.y - L * Math.cos(Math.PI / 6), at.z); rope(m.s, at, L);
+  m = pilotAt(at.x + L * 0.5, at.y - L * Math.cos(Math.PI / 6), at.z); m.s.gas = 0; rope(m.s, at, L);
   const E = () => m.s.vel.lengthSq() / 2 + G * m.s.pos.y, E0 = E(), swing = G * L * (1 - Math.cos(Math.PI / 6)); let most = -Infinity, low = Infinity, fast = 0;
   play(m.w, 20, held, () => { most = Math.max(most, E()); low = Math.min(low, m.s.pos.y); fast = Math.max(fast, m.s.vel.length()); });
-  assert.ok(m.s.line && m.s.line.r === L, 'still on the rope, and it is as long as it was');
+  assert.ok(m.s.line && Math.abs(m.s.line.r - L) < 0.01, 'still on the rope, and it is as long as it was');
   assert.ok(most - E0 < 0.01 * swing, `energy grew by ${most - E0} of a swing's ${swing}`); assert.ok(E() - E0 > -0.05 * swing, `energy fell by ${E0 - E()}`);
   assert.ok(low > at.y - L - 0.1 && fast > 0.95 * Math.sqrt(2 * swing), `lowest ${low}, fastest ${fast}`);
 });
 
-test('a rope under gravity winds in only while the pilot tucks', () => {
-  const { w, s } = pilotAt(0, -20, 0); rope(s, V3(0, 0, 0), 20);
-  play(w, 1, held); assert.equal(s.line.r, 20);
-  play(w, 1, c => { c.line = 1; c.tuck = true; }); assert.ok(s.line.r < 12 && s.pos.y > -12, `rope ${s.line.r} m, at ${s.pos.y}`);
+test('a rope under gravity only ever shortens, and Tuck winds nothing', () => {
+  const { w, s } = pilotAt(0, -20, 0); s.gas = 0; rope(s, V3(0, 0, 0), 20);
+  play(w, 1, c => { c.line = 1; c.tuck = true; }); assert.ok(Math.abs(s.line.r - 20) < 0.01 && Math.abs(s.pos.y + 20) < 0.01, `rope ${s.line.r} m, at ${s.pos.y}`);
+  s.vel.set(0, 12, 0); play(w, 3, held); assert.ok(s.line.r < 14 && Math.abs(s.pos.y + s.line.r) < 0.05, `thrown up 7 m and caught there: rope ${s.line.r} m, at ${s.pos.y}`);
 });
 
-test('a 30 m swing let go at the bottom of its arc leaves at the speed energy says, and flies on', () => {
-  const { w, s } = pilotAt(0, 0, 30); rope(s, V3(0, 0, 0), 30);
+test('a 30 m swing on an empty tank let go at the bottom of its arc leaves at the speed energy says, and flies on', () => {
+  const { w, s } = pilotAt(0, 0, 30); s.gas = 0; rope(s, V3(0, 0, 0), 30);
   let i = 0; while (s.pos.z > 0 && i++ < 600) { const c = emptyCommand(); c.line = 1; setCommand(w, 0, c); step(w); }
   const want = Math.sqrt(2 * G * 30), sp = s.vel.length(); assert.ok(Math.abs(sp - want) < 0.02 * want, `${sp} m/s, energy says ${want}`);
   play(w, 0.5); assert.equal(s.line, null); assert.ok(s.pos.z < -10 && Math.abs(s.vel.z) > 0.95 * want, `at z ${s.pos.z}, ${s.vel.z} m/s along`);

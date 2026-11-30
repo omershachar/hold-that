@@ -6,6 +6,7 @@
 // blade carries 2 kg at 26 m/s away from you, so you drift back the other way.
 import * as THREE from 'three';
 import { R, V3, EYE, BLADE, WHIP, LINE, GUARD, TUNE, ARC, STYLES, clamp } from './constants.js';
+import { hitR } from './combat.js';
 import { setStrike, cutRopes, ropeNear, ropeOn, _share } from './line.js';
 import { afterLosing, carries } from './weapons.js';
 import { W, emit, rand } from './ctx.js';
@@ -22,7 +23,7 @@ export function cutTarget(s, aim, whip = false) {
   eyeOf(s, _e); let best = null, bs = Infinity; const reach = whip ? WHIP.reach : BLADE.reach, cone = whip ? WHIP.cone : BLADE.cone;
   for (const o of W.soldiers) {
     if (o === s || o.dormant || (o === s.hold && (o.full || o.orb || o.army.side === s.army.side)) || (s.zombie && o.army.side === s.army.side) || (whip && o.full)) continue;
-    _d.subVectors(o.pos, _e); const len = _d.length(), gap = len - R; if (gap > reach) continue;
+    _d.subVectors(o.pos, _e); const len = _d.length(), gap = len - hitR(o); if (gap > reach) continue;
     const cos = len > 1e-6 ? _d.dot(aim) / len : 1; if (cos < cone && gap > 0.2) continue;
     const score = gap * (2 - cos); if (score < bs) { bs = score; best = o; }
   }
@@ -303,7 +304,7 @@ export function bladesStep(dt) {
     let t = rayEnv(b.pos, _d), hit = null;
     for (const o of W.soldiers) {
       if (o.dormant || (o.id === b.owner && W.time - b.t < 0.25)) continue;
-      const ts = raySphere(b.pos, _d, o.pos, R); if (ts >= 0 && ts < t) { t = ts; hit = o; }
+      const ts = raySphere(b.pos, _d, o.pos, hitR(o)); if (ts >= 0 && ts < t) { t = ts; hit = o; }
     }
     if (t > reach) { b.pos.addScaledVector(b.vel, dt); if (W.time - b.t > BLADE.life) W.blades.splice(i, 1); continue; }
     b.pos.addScaledVector(_d, t);

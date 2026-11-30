@@ -1,12 +1,14 @@
 // Flash guns: hit zones, per-part freezing, shots for pilots and the AI.
 import * as THREE from 'three';
-import { R, V3, EYE, TUNE, GATE_Z, GUARD } from './constants.js';
+import { R, V3, EYE, TUNE, GATE_Z, GUARD, GRAV } from './constants.js';
 import { W, emit, gauss } from './ctx.js';
 import { rayEnv, raySphere } from './physics.js';
 import { arenaOut } from './modes.js';
 
 const _v = V3(), _l = V3(), _q = new THREE.Quaternion(), _d = V3(), _o = V3(), _aim = V3();
 
+// how big a body is to what is aimed at it: smaller for a moment in an air roll (GRAV.rollR), and R everywhere else
+export const hitR = s => W.tick < s.smallT ? GRAV.rollR : R;
 export const isActive = s => !s.full && !s.disabled; // can still fight; also what the win check counts
 
 // which body part does a world hit point correspond to
@@ -38,7 +40,7 @@ export function guardStops(o, by, kind, at, holds = false) {
 // nearest soldier along a ray before the environment (you shoot past a shield you are carrying; a live enemy in your grip can be hit)
 export function castShot(shooter, origin, d) {
   let t = rayEnv(origin, d), hit = null;
-  for (const s of W.soldiers) { if (s === shooter || s.dormant || (shooter && s === shooter.hold && (s.full || s.orb || s.army.side === shooter.army.side))) continue; const ts = raySphere(origin, d, s.pos, R); if (ts > 0 && ts < t) { t = ts; hit = s; } }
+  for (const s of W.soldiers) { if (s === shooter || s.dormant || (shooter && s === shooter.hold && (s.full || s.orb || s.army.side === shooter.army.side))) continue; const ts = raySphere(origin, d, s.pos, hitR(s)); if (ts > 0 && ts < t) { t = ts; hit = s; } }
   return { hit, t };
 }
 
