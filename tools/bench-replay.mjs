@@ -9,35 +9,24 @@ import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import * as THREE from 'three';
 import { createWorld, step, drainEvents, stateHash, TUNE, STEP, LINE, GRAV, TRIM } from '../src/sim/index.js';
-import { patch } from '../src/sandbox/record.js';
-import { setTable } from '../src/sandbox/knobs.js';
+import { startReplay } from '../src/sandbox/replay.js';
 
 const make = name => name === 'Vector3' ? new THREE.Vector3() : name === 'Quaternion' ? new THREE.Quaternion() : {};
 
 // rec: a parsed recording. Returns { ok, diverged: tick | null, lastGood, ticks, seconds, events, counts, mine, topSpeed, me }
 export function replay(rec) {
-  if (!rec || rec.kind !== 'battleroom-bench' || !Array.isArray(rec.steps) || !Array.isArray(rec.hashes)) throw new Error('not a workbench recording');
-  const was = { ...TUNE }; if (rec.tune) for (const k in rec.tune) if (k in TUNE && typeof rec.tune[k] === typeof TUNE[k] && rec.tune[k] !== null) TUNE[k] = rec.tune[k];
-  const tables = { LINE, GRAV, TRIM }, undo = []; // a tuning knob turned while it was recorded: the same number, before the same tick, and the rules' own back afterwards
+  const r0 = startReplay(rec, { createWorld, stateHash, TUNE, LINE, GRAV, TRIM }, make); // the same feeding the film does in the page (src/sandbox/replay.js)
   try {
-    const w = createWorld(rec.cfg), want = new Map(rec.hashes), events = [], counts = {};
-    w.def = { ...w.def }; w.diff = { ...w.diff }; // its own copies: an edit to the battle's rules (a duel with no score to end it) must not reach the tables every world shares
-    let diverged = null, lastGood = -1, topSpeed = 0;
-    const check = () => { if (diverged !== null || !want.has(w.tick)) return; if (want.get(w.tick) === stateHash(w)) lastGood = w.tick; else diverged = w.tick; };
+    const w = r0.w, events = [], counts = {};
+    let topSpeed = 0;
     const mine = () => w.pilots[0] ? w.pilots[0].soldier : null;
-    check();
-    for (const s of rec.steps) {
-      if (s) {
-        if (s.t) for (const [path, v] of s.t) { const old = setTable(tables, path, v); if (old !== undefined) undo.push([path, old]); }
-        if (s.p) patch(w, s.p, make);
-        if (s.c) for (const i in s.c) if (w.pilots[i]) w.pilots[i].cmd = structuredClone(s.c[i]);
-        if (s.k) for (const i in s.k) if (w.pilots[i]) w.pilots[i].consumed = s.k[i];
-      }
-      step(w);
+    while (!r0.ended) {
+      r0.feed(); step(w);
       for (const e of drainEvents(w)) { if (e.type === 'log') continue; counts[e.type] = (counts[e.type] || 0) + 1; events.push({ tick: w.tick, ...e }); }
       const m = mine(); if (m) topSpeed = Math.max(topSpeed, m.vel.length());
-      check();
+      r0.check();
     }
+    const { diverged, lastGood } = r0;
     const me = mine() ? mine().id : -1, n = f => events.filter(f).length;
     // the owner's own fight, by what his suit did and what was done to it
     const tally = {
@@ -49,7 +38,7 @@ export function replay(rec) {
       freezesByMe: n(e => e.type === 'freeze' && e.by === me), freezesOnMe: n(e => e.type === 'freeze' && e.id === me), frozenWhole: n(e => e.type === 'freeze' && e.id === me && e.full),
     };
     return { ok: diverged === null, diverged, lastGood, gravity: w.gravity, tuned: rec.steps.flatMap(s => s && s.t ? s.t.map(([path, v]) => `${path} ${v}`) : []), ticks: w.tick, seconds: +(w.tick * STEP).toFixed(2), checks: rec.hashes.length, events, counts, tally, topSpeed: +topSpeed.toFixed(2), me, result: w.result ? { winner: w.result.winner, how: w.result.how } : null };
-  } finally { Object.assign(TUNE, was); for (const [path, old] of undo.reverse()) setTable(tables, path, old); }
+  } finally { r0.done(); }
 }
 
 const short = v => typeof v === 'number' ? +v.toFixed(2) : Array.isArray(v) ? '[' + v.map(short).join(' ') + ']' : v;
