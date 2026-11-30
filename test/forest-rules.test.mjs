@@ -1,7 +1,7 @@
 // The rules of a room with gravity (src/sim/gravity.js): the rope that pulls, its tank, the hands' waits, the impact, the roll, sticking, and whose blade cuts whose rope.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, stateHash, drainEvents, probe, cutRopes, hitR, bind, GRAV, FOREST, BLADE, LINE, EYE, STEP, R, V3 } from '../src/sim/index.js';
+import { canLine as canLineOf, createWorld, step, setCommand, emptyCommand, stateHash, drainEvents, probe, cutRopes, hitR, bind, GRAV, FOREST, BLADE, LINE, EYE, STEP, R, V3 } from '../src/sim/index.js';
 
 const forest = (o = {}) => createWorld({ map: 'forest', battle: 'duel', seats: [0], seed: 7, ...o });
 const FLOOR = FOREST.floor + R, G = GRAV.g;
@@ -163,6 +163,23 @@ test('a scripted 60 s flight from trunk to trunk never passes 60 m/s, gains no e
   assert.ok(a.gain < 0.5, `a tick with no pull gained ${a.gain} J/kg (the rope puts back what a tick of turning loses: 0.05 at most here, where a flight has 500 or more)`); assert.equal(fly(false).hash, a.hash);
 });
 
+// a rope's swing, held for n ticks: the most a tick gained with no pull and no event, and how often the rope bent round a trunk and came off it again
+const quietGain = (w, s, n) => { let gain = -Infinity, bent = 0, unbent = 0, was = 0, touched = 0, pulled = 0;
+  for (let i = 0; i < n; i++) { const E0 = s.vel.lengthSq() / 2 + G * s.pos.y, ev = ticks(w, 1, c => { c.line = 1; }).filter(e => e.id === s.id); assert.ok(s.line, `the rope held to tick ${i}`);
+    const k = s.line.wraps ? s.line.wraps.length : 0; if (k > was) bent++; if (k < was) unbent++; was = k; if (s.contact && s.contact.kind === 'star') touched++; if (s.pulling) pulled++;
+    if (!ev.length && !s.pulling) gain = Math.max(gain, s.vel.lengthSq() / 2 + G * s.pos.y - E0); }
+  return { gain, bent, unbent, touched, pulled }; };
+
+test('a swing on a rope with an empty tank that bends round a trunk and comes off it again never gains more than 0.05 J/kg in a tick', () => {
+  const { w, s } = pilotAt(0, 30, 0), t = trunkOf(w); s.pos.set(t.min.x - 8, 30, t.c.z); s.vel.set(0, 0, 14); s.gas = 0; rope(s, V3(t.min.x, 30, t.c.z));
+  const q = quietGain(w, s, 240); assert.ok(q.bent >= 1 && q.unbent >= 1, `bent ${q.bent} times, came off ${q.unbent}`); assert.ok(q.gain <= 0.05, `a tick gained ${q.gain} J/kg`);
+});
+
+test('sliding along a trunk on a rope too short to pull, the rope gains the pilot no energy', () => {
+  const { w, s } = pilotAt(0, 30, 0), t = trunkOf(w); s.pos.set(t.min.x - R - 0.01, 30, t.c.z - 4.5); s.vel.set(0.5, 0, 9); s.gas = 4.5; rope(s, V3(t.min.x, 30, t.c.z));
+  const q = quietGain(w, s, 90); assert.ok(q.touched > 30 && q.pulled === 0, `touching ${q.touched} ticks, pulled ${q.pulled}`); assert.ok(q.gain <= 1e-9, `a tick gained ${q.gain} J/kg`);
+});
+
 test('a bot holding Tuck in the forest rolls nowhere and stands unhurt for 60 s', () => {
   const w = forest({ seats: undefined, pilots: 0 }); for (const s of w.soldiers) s.ai.cmd.tuck = true; const ev = [];
   for (let i = 0; i < 3600; i++) { step(w); ev.push(...drainEvents(w).filter(e => e.type === 'roll' || e.type === 'impact' || e.type === 'freeze')); }
@@ -178,4 +195,11 @@ test('a roll on the ground that is jumped out of, or roped out of, is over: it s
 
 test('the hash sees a hand that is waiting and a stagger', () => {
   const { w, s } = pilotAt(0, 10, 0), h = stateHash(w); s.handT[0] = 5; assert.notEqual(stateHash(w), h); s.handT[0] = 0; assert.equal(stateHash(w), h); s.stunT = 40; assert.notEqual(stateHash(w), h);
+});
+
+test('under gravity a pilot with frozen legs still fires a rope and is pulled by it; frozen arms fire none, and in a weightless room frozen legs still fire none', () => {
+  const t = trunkOf(forest()), fire = (w, s) => { const at = V3(t.c.x, 30, t.c.z); s.pos.set(t.c.x + 20, 30, t.c.z); s.vel.set(0, 0, 0); const d = at.clone().sub(V3(s.pos.x, s.pos.y + EYE, s.pos.z)).normalize(); ticks(w, 3, c => { c.aim = d.toArray(); c.line = 1; }); return s.line; };
+  let { w, s } = pilotAt(0, 30, 0); s.fr.legs = true; const l = fire(w, s); assert.ok(l, 'legs frozen: the rope is out'); assert.ok(s.vel.x < -1, `and it pulls toward the trunk: ${s.vel.x}`);
+  ({ w, s } = pilotAt(0, 30, 0)); s.fr.arms = true; assert.equal(fire(w, s), null, 'arms frozen: no rope');
+  const z = createWorld({ battle: 'duel', seats: [0], seed: 7 }), p = z.pilots[0].soldier; p.fr.legs = true; bind(z); assert.equal(canLineOf(p), false, 'weightless: frozen legs still keep the rope in');
 });

@@ -95,9 +95,9 @@ function wrapRope(s, l) {
   return true;
 }
 // the length, after the move. Closer than the rope is long, the rope is that much shorter from now on; at its end the body is held, as an arm holds it (physics.tether).
-// hit: the room has just put this body back where it may be, so only its speed is the rope's to change this time
+// hit: the room has just put this body back where it may be, so only its speed is the rope's to change this time. most: the energy the body may leave with (physics.tether)
 const SLACK = 1e-4;
-export function ropeLength(s, hit) {
+export function ropeLength(s, hit, most = Infinity) {
   const two = !!s.line2;
   for (const l of [s.line, s.line2]) { if (!l || !fixedRope(l) || !wrapRope(s, l)) continue;
     const at = anchorOf(l); _e.subVectors(s.pos, at); const r = _e.length(); if (r < 1e-6) continue;
@@ -106,7 +106,7 @@ export function ropeLength(s, hit) {
     if (r <= l.r) continue;
     _e.divideScalar(r); const vr = s.vel.dot(_e); _t.copy(s.vel).addScaledVector(_e, -vr); const g = _t.lengthSq() / l.r;
     if (g > GRAV.breakG) { const side = l.side; releaseLine(s, false, l); emit('ropebreak', { id: s.id, side, g }); continue; }
-    if (hit) { if (vr > 0) s.vel.addScaledVector(_e, -vr); } else tether(s, at, l.r, 0, two);
+    if (hit) { if (vr > 0) s.vel.addScaledVector(_e, -vr); } else tether(s, at, l.r, 0, two, most);
   }
 }
 

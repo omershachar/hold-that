@@ -266,14 +266,18 @@ function slam(s, n, speed) {
   emit('slam', { id: s.id, speed });
 }
 /* a body held at most r from a point by something that only pulls: an arm, or a line. It pulls along itself and nothing else, so the angular momentum about the point stays what it was, exactly: shortening r speeds
-   you up as 1/r, the radial correction is put back into the tangent, and whatever was going outwards is gone. reel: the speed the far end is being wound in. held: another tether holds you too, so there is no one point for the momentum to be about */
+   you up as 1/r, the radial correction is put back into the tangent, and whatever was going outwards is gone. reel: the speed the far end is being wound in. held: another tether holds you too, so there is no one point for the momentum to be about.
+   most: under gravity, the energy (J/kg, speed and height) the body may leave with: a rope that winds nothing does no work, so the put-back never lifts it past what the tick began with */
 const TETHER_MOST = 1.1;
-export function tether(s, at, r, reel, held = false) {
+export function tether(s, at, r, reel, held = false, most = Infinity) {
   _a.subVectors(s.pos, at); const len = _a.length(); if (len < 1e-6) return; _a.divideScalar(len);
   if (len > r) {
-    const vr = s.vel.dot(_a); _t.copy(s.vel).addScaledVector(_a, -vr); let k = held ? 1 : Math.min(TETHER_MOST, len / r); if (_t.length() * k > LINE.top * 1.1) k = 1; // (only ever a tick's worth: an anchor that jumped, or a body knocked off the end, is no reason to gain speed)
+    const vr = s.vel.dot(_a); _t.copy(s.vel).addScaledVector(_a, -vr); const out = Math.min(vr, -reel), t2 = _t.lengthSq();
     s.pos.copy(at).addScaledVector(_a, r);
-    s.vel.copy(_t).multiplyScalar(k).addScaledVector(_a, Math.min(vr, -reel));
+    // under gravity the momentum about the point is not kept (gravity turns it) but the energy is: the put-back is what the tick began with, less what lifting the body back to the length cost
+    let k = most < Infinity ? (t2 > 1e-12 ? Math.sqrt(Math.max(0, 2 * (most - W.gravity * s.pos.y) - out * out) / t2) : 1) : len / r;
+    k = Math.min(k, held ? 1 : TETHER_MOST); if (Math.sqrt(t2) * k > LINE.top * 1.1) k = Math.min(k, 1); // (only ever a tick's worth: an anchor that jumped, or a body knocked off the end, is no reason to gain speed)
+    s.vel.copy(_t).multiplyScalar(k).addScaledVector(_a, out);
   }
 }
 
@@ -294,14 +298,16 @@ export function physicsStep(dt) {
       const cn = s.contact.n; _v.copy(s.crawl).addScaledVector(cn, -s.crawl.dot(cn)); s.vel.copy(_v); s.grab = false;
     } else if (s.crawl && !s.contact) s.crawl = null;
     // gravity, on every body nothing holds: not one whose hands hold or crawl a surface or are folding onto it, and not a block's. The speed first and then the place, so that a swing neither gains nor loses
+    // e: the energy the tick began with, and what the pull paid for: all a rope may leave this body with
+    let e = W.gravity ? s.vel.lengthSq() / 2 + W.gravity * s.pos.y : Infinity;
     if (W.gravity && !s.block && !s.absorb && !((s.grab || s.crawl) && s.contact && !s.full)) { s.vel.y -= W.gravity * dt; if (s.vel.y < -GRAV.terminal) s.vel.y = -GRAV.terminal; }
     // under gravity the rope comes before the room: its pull with gravity, its length after the move, and once more after the collision, where it may no longer move a body the room has just put back
-    if (W.gravity) { if (s.line) ropePull(s, dt); else s.pulling = 0; capSpeed(s); }
+    if (W.gravity) { const v2 = s.vel.lengthSq(); if (s.line) ropePull(s, dt); else s.pulling = 0; capSpeed(s); e += (s.vel.lengthSq() - v2) / 2; }
     s.pos.addScaledVector(s.vel, dt);
     if (s.swing) swingStep(s);
-    if (W.gravity && s.line) ropeLength(s, false);
+    if (W.gravity && s.line) ropeLength(s, false, e);
     _c.copy(s.pos); collide(s);
-    if (W.gravity) { if (s.line) ropeLength(s, _c.distanceToSquared(s.pos) > 1e-12); capSpeed(s); }
+    if (W.gravity) { if (s.line) ropeLength(s, _c.distanceToSquared(s.pos) > 1e-12, e); capSpeed(s); }
     noteHit(s);
     const res = nearestSurface(s.pos, tmpN, R);
     // a hand that is holding or crawling keeps hold over an edge: it wraps round a star's corner or onto a gate rim
