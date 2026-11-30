@@ -56,9 +56,9 @@ The start config carries `swing`, the command `style`. Bits 26-27 of a soldier's
 
 Bit 24 of a soldier's flags is a weapon on its clip: the mirror sets `stowed` and an empty hand. A swing's pivot does not cross the wire: on a mirror `swing` stays a plain `true`, and the hand is drawn to the nearest surface. The exit line comes from the velocity, which does cross.
 
-## Freezing your own legs is gone (no new protocol)
+## Freezing your own legs is gone (protocol 12)
 
-The command's `freezeLegs` field was removed, still at protocol 11. A command is read field by field (`sanitizeCommand`), so a page from before the change that still sends it is simply not heard, and nothing in a snapshot ever carried it. Legs frozen by a hit cross the wire as before.
+The command's `freezeLegs` field was removed, and the stats a room sends when a battle ends no longer carry `selfFreeze`. Both cross the wire, so the protocol is 12: a page from before the change is told to reload instead of showing a medal for a count that is no longer sent. Nothing in a snapshot ever carried either. Legs frozen by a hit are as they were.
 
 ## Known limits (tracked as issues)
 
