@@ -102,7 +102,7 @@ test('a swing ends when the blade leaves the hand', swinging(() => {
 test('a world with the swing on replays to the same state from the same seed and commands', swinging(() => {
   const once = () => { const w = createWorld({ map: 'steel', battle: 'duel', pilots: 0, seed: 1 }); let arcs = 0, hits = 0;
     run(w, 45, w => { for (const e of drainEvents(w)) { if (e.type === 'slash' && e.arc) arcs++; if (e.type === 'cut' || e.type === 'glance') hits++; } }); return [stateHash(w), arcs, hits]; };
-  const [h1, n1, k1] = once(), [h2, n2, k2] = once(); assert.ok(n1 >= 5, `${n1} swings`); assert.ok(k1 > 0, 'at least one blade landed'); assert.equal(h1, h2); assert.equal(n1, n2); assert.equal(k1, k2);
+  const [h1, n1, k1] = once(), [h2, n2, k2] = once(); assert.ok(n1 >= 3, `${n1} swings`); assert.ok(k1 > 0, 'at least one blade landed'); assert.equal(h1, h2); assert.equal(n1, n2); assert.equal(k1, k2);
 }));
 
 /* the fighting styles, and swings that chain */
@@ -135,7 +135,7 @@ test('a press late in a swing starts a second swing the moment the first ends, s
   assert.equal(a.arc, null); assert.ok(Math.abs(a.slashCd - (STYLES.medium.cd + ARC.chainRec)) < 1e-9, 'and the wait after a chain is longer'); assert.equal(drainEvents(w).filter(e => e.type === 'slash').length, 0);
 }));
 
-test('a press early in a swing is forgotten', swinging(() => {
+test('a press early in a swing that misses is forgotten', swinging(() => {
   const d = duel([0, 30, 40]), { ev } = swing(d, 'medium', 4); assert.equal(ev.filter(e => e.type === 'slash').length, 1); assert.equal(d.a.arc, null); assert.ok(d.a.slashCd > 0);
 }));
 
@@ -145,10 +145,27 @@ test('a fast swing chains three and a strong swing does not chain', swinging(() 
   assert.equal(n, 3); assert.equal(f.a.arc, null);
 }));
 
-test('a swing that lands chains, and a parried or a blocked swing does not', swinging(() => {
+test('a swing that lands or is stopped by a plain guard chains, and a parried swing does not', swinging(() => {
   const land = duel([-1.6, 30, -1.8]), l = swing(land, 'medium', 8); assert.ok(l.ev.some(e => e.type === 'cut')); assert.ok(l.ticks < 18 && land.a.arc && land.a.arc.n === 1, 'the hit ended the first and the second began');
   for (const early of [0.5, 0]) { const d = duel([-1.6, 30, -1.8]); d.b.ai.cmd.guard = true; run(d.w, early); const { ev } = swing(d, 'medium', 8);
-    assert.ok(ev.some(e => e.type === 'guard' && e.keen === !early), 'the guard met it'); assert.equal(ev.filter(e => e.type === 'slash').length, 1); assert.equal(d.a.arc, null); }
+    assert.ok(ev.some(e => e.type === 'guard' && e.keen === !early), 'the guard met it'); assert.equal(ev.filter(e => e.type === 'slash').length, early ? 2 : 1); assert.equal(!!d.a.arc, !!early); }
+}));
+
+test('a press early in a swing that then lands starts a second swing', swinging(() => {
+  const d = duel([-1.6, 30, -1.8]), { ev, ticks } = swing(d, 'medium', 2); assert.ok(2 < ARC.chainFrom * ARC.ticks, 'the press was early'); assert.ok(ev.some(e => e.type === 'cut') && ticks < 18);
+  assert.equal(ev.filter(e => e.type === 'slash').length, 2); assert.ok(d.a.arc && d.a.arc.n === 1 && d.a.arc.t0 === d.w.tick, 'with no wait');
+}));
+
+test('a press just after a swing lands starts the next within the grace, and not after it', swinging(() => {
+  const grace = Math.round(ARC.grace * 60); assert.ok(ARC.grace < STYLES.medium.cd, 'the wait outlasts the grace');
+  for (const [wait, chains] of [[grace - 3, true], [grace + 3, false]]) { const d = duel([-1.6, 30, -1.8]), { w, a } = d; assert.ok(swing(d, 'medium').ev.some(e => e.type === 'cut')); assert.equal(a.arc, null);
+    for (let i = 0; i < wait; i++) step(w); drainEvents(w); cmd(w, { slash: true }); step(w); const e = drainEvents(w).find(x => x.type === 'slash');
+    assert.equal(!!a.arc, chains, `${wait} ticks after`); if (chains) { assert.equal(e.chain, 1); assert.equal(a.arc.n, 1); } }
+}));
+
+test('a strong swing that lands still does not chain, pressed early or just after', swinging(() => {
+  const d = duel(), { w, a } = d, { ev } = swing(d, 'strong', 2); assert.ok(ev.some(e => e.type === 'cut')); assert.equal(ev.filter(e => e.type === 'slash').length, 1); assert.equal(a.arc, null);
+  step(w); cmd(w, { slash: true }); step(w); assert.equal(a.arc, null);
 }));
 
 test('a standing strong swing freezes a limb and not the whole suit', swinging(() => {

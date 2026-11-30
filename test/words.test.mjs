@@ -2,7 +2,8 @@
 import { test, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { input, kbd, kbdMove, ACTIONS, KEY, settleKeys, padName } from '../src/client/keys.js';
+import { input, kbd, kbdMove, ACTIONS, KEY, settleKeys, padName, touchName, actionsFor, nextStyle, styleCode } from '../src/client/keys.js';
+import { STYLE_NAMES } from '../src/sim/index.js';
 import { WORDS, say, tipFor, FIXED, bladeWord } from '../src/client/words.js';
 import { BATTLES, MODES, VERSUS } from '../src/sim/index.js';
 
@@ -122,4 +123,17 @@ test('a saved keymap leaves no two actions on one key', () => {
 test('the blade line names your style with the real swing on, and nothing with it off', () => {
   assert.equal(bladeWord('In hand', 'strong', true), 'In hand · strong'); assert.equal(bladeWord('In hand', 'fast', true), 'In hand · fast');
   assert.equal(bladeWord('In hand', 'strong', false), 'In hand'); assert.equal(bladeWord('In hand', undefined, true), 'In hand');
+});
+
+test('the blade style goes fast, medium, strong and round again, and the command carries it as the rules number it', () => {
+  assert.deepEqual(['fast', 'medium', 'strong'].map(nextStyle), ['medium', 'strong', 'fast']); assert.equal(nextStyle(undefined), 'fast');
+  for (const name of STYLE_NAMES) assert.equal(STYLE_NAMES[styleCode(name) - 1], name); assert.equal(styleCode('nonsense'), 2, 'a style nobody chose is the medium one');
+});
+
+test('the blade style is an action with a key, a pad button and a touch button, listed only with the real swing on', () => {
+  const ids = list => list.flatMap(([, l]) => l.map(([id]) => id));
+  assert.ok(ids(actionsFor(true)).includes('style')); assert.ok(!ids(actionsFor(false)).includes('style')); assert.equal(ids(actionsFor(false)).length, ids(ACTIONS).length - 1);
+  assert.equal(DEFAULTS.style, 'KeyN'); assert.equal(Object.values(DEFAULTS).filter(c => c === 'KeyN').length, 1, 'no other action has its key');
+  assert.equal(padName('style'), 'LT + B'); assert.equal(touchName('style'), 'Style');
+  assert.equal(settleKeys({ push: 'KeyN' }).style !== 'KeyN' && !!settleKeys({ push: 'KeyN' }).style, true, 'a saved map with N taken gives it a free key');
 });

@@ -1,0 +1,25 @@
+// A room with the experimental swing: the host asks for it when the room is made, and nothing else turns it on. A real server, real sockets.
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createGameServer } from '../server/app.mjs';
+import { wsClient } from './helpers.mjs';
+
+const app = createGameServer({ multiplayer: true, diagnostics: false });
+const { port } = await app.listen(0, '127.0.0.1');
+after(() => app.close());
+
+async function room(extra) {
+  const a = wsClient(port); await a.open; await a.next(m => m.t === 'welcome');
+  a.send({ t: 'create', battle: 'duel', ...extra }); const made = await a.next(m => m.t === 'room');
+  a.send({ t: 'start' }); const started = await a.next(m => m.t === 'start'); a.ws.close();
+  return { made, started };
+}
+
+test('a room made with the swing asked for starts a battle that has it', async () => {
+  const { made, started } = await room({ swing: true });
+  assert.equal(made.config.swing, true); assert.equal(started.config.swing, true);
+});
+
+test('a room made without it, or with anything but true, starts a battle that cuts at once', async () => {
+  for (const extra of [{}, { swing: 1 }, { swing: 'yes' }]) { const { made, started } = await room(extra); assert.equal(made.config.swing, false); assert.ok(!started.config.swing); }
+});

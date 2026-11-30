@@ -4,7 +4,7 @@ Server-authoritative rooms over one WebSocket (`/ws`), JSON messages. The protoc
 
 ```
  client ──cmd{q, aim, move, buttons, edges}──► room: step(world) at 60 Hz, sanitizeCommand() on every command
-        ◄──snap{tick, soldiers[15 numbers each], seats, gates, orders, blades, arena, lines?, events}── 20 Hz, permessage-deflate
+        ◄──snap{tick, soldiers[15 numbers each], seats, gates, orders, blades, arena, lines?, arcs?, events}── 20 Hz, permessage-deflate
  client: a mirror world (same config and seed, so the same stars and soldier ids), each soldier
          dead-reckoned from its last snapshot; corrections ease in. A push and your own ropes are predicted locally.
 ```
@@ -47,6 +47,10 @@ A thrown blade that bites stays in the body, as state `in` in `snap.blades`. Its
 ## The guard (protocol 10)
 
 A blade held up is one bit in the soldier's flags word (bit 25), so every mirror can pose it. Nothing else about it crosses: whether a block was a parry, and whose shot came back, arrive as events. `guard` is a blade stopping a shot, a cut or a throw (`keen`: it was in the guard's first moment); `clash` is two cuts meeting; a `shot` stopped by a blade carries `guarded`, and the one sent back carries `back`. The page predicts nothing here: your own guard goes up when the server says so.
+
+## The swing (protocol 11)
+
+The start config carries `swing`, the command `style`. Bits 26-27 of a soldier's flags are its style (0 medium, 1 fast, 2 strong). `snap.arcs` is there only while a blade is in the air, one row a swing, `[soldierId, t0, ax, ay, az, dx, dy, dz, style]`: the tick of the press, the look, the sweep, and the style the swing started with. The mirror rebuilds `soldier.arc` from it (its ticks and angle from `STYLES`), so `bladePose(s, tick)` draws it without stepping.
 
 ## Hands and swings
 

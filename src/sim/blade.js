@@ -77,7 +77,8 @@ export function slash(s, aim) {
 /* ===== the real swing, an experiment: off unless TUNE.swing is set. A cut is a blade that sweeps an arc over time, and hits what it passes through as hard as it is moving against it ===== */
 // s.arc = { t0, a, d, th, th0 }: the tick of the press, the look at the press and the way the blade sweeps across it (two unit vectors at right angles, as arrays: they span the arc's plane and do not follow the view),
 // and how far round the blade is now and was a tick ago (radians from where it started). The grip rides with the body; the plane does not turn.
-// The swing keeps the style it started with: st (its name in STYLES), ticks, ang (the whole arc, radians) and wt (the weight). n: how many swings of this chain came before it. q: a press is remembered for the next
+// The swing keeps the style it started with: st (its name in STYLES), ticks, ang (the whole arc, radians) and wt (the weight). n: how many swings of this chain came before it. q: a press is remembered for the next. p: a press came early, and is good only if this swing lands.
+// s.arcEnd = { t, a }: when the last swing landed with no press remembered, and that swing: for ARC.grace a press goes on from it (set by the first swing that lands: no suit starts with one)
 const _g = V3(), _bd = V3(), _g2 = V3(), _bd2 = V3(), _t = V3(), _u = V3(), _c = V3(), _vr = V3(), _vo = V3(), _w = V3(), _hits = [], _sw = [], _next = [];
 // an arc with no style on it (one a mirror built) is a medium one
 const styleOf = a => STYLES[a.st] || STYLES.medium, angOf = a => a.ang ?? STYLES.medium.angle * Math.PI / 180, ticksOf = a => a.ticks ?? STYLES.medium.ticks;
@@ -89,24 +90,29 @@ export function bladePose(s, tick = null, out = { grip: V3(), tip: V3() }) {
   poseAt(s, tick == null ? a.th : angOf(a) * clamp((tick - a.t0) / ticksOf(a), 0, 1), out.grip, _w); out.tip.copy(out.grip).addScaledVector(_w, BLADE.reach); return out;
 }
 // the press: refused as a cut is today. The blade starts at one end of the arc and sweeps the way the movement keys say, in the soldier's own right and up; with none, right to left.
-// A press while a blade is in the air starts nothing, but in the last part of the swing it is remembered (one press, not a queue) if the style has a swing left to chain.
+// A press while a blade is in the air starts nothing, but it is remembered (one press, not a queue) if the style has a swing left to chain: in the last part of the swing whatever comes of it, earlier only if the swing lands.
+// A press in the moment after a swing has landed (ARC.grace) goes on from that swing as a remembered one would.
 // `prev` is the swing that just ended with a press remembered: this one follows it with no wait, and with no keys it comes back the way that one went
 export function startArc(s, aim, move, prev = null) {
-  if (s.arc) { const a = s.arc; if (W.tick - a.t0 >= ARC.chainFrom * ticksOf(a) && a.n + 1 < styleOf(a).chain) a.q = true; return null; }
+  if (s.arc) { const a = s.arc; if (a.n + 1 < styleOf(a).chain) { if (W.tick - a.t0 >= ARC.chainFrom * ticksOf(a)) a.q = true; else a.p = true; } return null; }
+  if (!prev && chainOpen(s)) prev = s.arcEnd.a;
   if (s.full || s.fr.arms || (!prev && s.slashCd > 0) || W.time < s.staggerT || s.carry || !s.blade || s.hand !== 'blade') return null;
   s.whip = null; // speed alone decides how hard it lands
   _u.copy(s.up).addScaledVector(aim, -s.up.dot(aim)); if (_u.lengthSq() < 1e-6) _u.copy(s.fwd).addScaledVector(aim, -s.fwd.dot(aim)); _u.normalize(); _t.crossVectors(aim, _u);
   let mx = move ? +move[0] || 0 : 0, my = move ? +move[1] || 0 : 0; if (mx * mx + my * my < ARC.dead * ARC.dead) { mx = -1; my = 0; if (prev) { _w.set(-prev.d[0], -prev.d[1], -prev.d[2]).addScaledVector(aim, prev.d[0] * aim.x + prev.d[1] * aim.y + prev.d[2] * aim.z); if (_w.lengthSq() > 1e-6) { mx = _w.dot(_t); my = _w.dot(_u); } } } // the backswing, flattened onto the look of now
   _t.multiplyScalar(mx).addScaledVector(_u, my).normalize();
-  const name = STYLES[s.style] ? s.style : 'medium', st = STYLES[name], n = prev ? prev.n + 1 : 0;
-  s.arc = { t0: W.tick, a: [aim.x, aim.y, aim.z], d: [_t.x, _t.y, _t.z], th: 0, th0: 0, st: name, ticks: st.ticks, ang: st.angle * Math.PI / 180, wt: st.weight, n, q: false };
+  const name = STYLES[s.style] ? s.style : 'medium', st = STYLES[name], n = prev ? prev.n + 1 : 0; s.arcEnd = null;
+  s.arc = { t0: W.tick, a: [aim.x, aim.y, aim.z], d: [_t.x, _t.y, _t.z], th: 0, th0: 0, st: name, ticks: st.ticks, ang: st.angle * Math.PI / 180, wt: st.weight, n, q: false, p: false };
   const ropes = cutRopes(s, aim, BLADE.reach + R);
   emit('slash', { id: s.id, hit: -1, ropes, claw: false, whip: false, aim: [aim.x, aim.y, aim.z], arc: true, sweep: [_t.x, _t.y, _t.z], ticks: st.ticks, angle: st.angle, style: name, chain: n });
   return s.arc;
 }
-// the swing is over. `go`: it ran its arc or landed, so a remembered press starts the next (arcsStep does, when everything this tick has landed) and there is no wait.
-// Otherwise the wait is the style's, longer for each swing chained before this one, or `cd` for a swing that was beaten
-function endArc(s, cd = null, go = false) { const a = s.arc; if (!a) return; s.arc = null; /* a blade that met two others this tick is ended once */ if (go && a.q) { _next.push(s, a); return; } s.slashCd = Math.max(s.slashCd, cd ?? styleOf(a).cd + ARC.chainRec * a.n); }
+// whether a press now would go on from the swing that just landed (a bot asks before it presses)
+export const chainOpen = s => !!s.arcEnd && !s.arc && W.time - s.arcEnd.t <= ARC.grace + 1e-9;
+// the swing is over. `go`: it ran its arc or landed, so a remembered press starts the next (arcsStep does, when everything this tick has landed) and there is no wait. `hit`: it landed, so an early press counts too,
+// and with none the grace opens if the style has a swing left. Otherwise the wait is the style's, longer for each swing chained before this one, or `cd` for a swing that was beaten
+function endArc(s, cd = null, go = false, hit = false) { const a = s.arc; if (!a) return; s.arc = null; /* a blade that met two others this tick is ended once */ if (go && (a.q || (hit && a.p))) { _next.push(s, a); return; }
+  if (go && hit && a.n + 1 < styleOf(a).chain) s.arcEnd = { t: W.time, a }; s.slashCd = Math.max(s.slashCd, cd ?? styleOf(a).cd + ARC.chainRec * a.n); }
 // the way the blade's point `r` along it is moving, against a body moving at `vo`: the suit's own speed, plus the arc's
 function bladeVel(s, ph, r, dt, vo, out) { const a = s.arc, k = a.ang / (a.ticks * dt) * r, si = -Math.sin(ph) * k, co = Math.cos(ph) * k; return out.set(si * a.a[0] + co * a.d[0], si * a.a[1] + co * a.d[1], si * a.a[2] + co * a.d[2]).add(s.vel).sub(vo); }
 // the nearest points of two segments (p + d1 * s, q + d2 * t, each `len` long, d1 and d2 unit): the gap, and how far along each in _near
@@ -161,7 +167,7 @@ function arcHit(s, dt) {
 }
 function arcLands(h) {
   const { s, o, vr, sp, at, dir } = h, strong = h.raw >= ARC.strong;
-  endArc(s, null, sp < ARC.weak || strong || !h.stop); // a swing a guard stops chains nothing
+  endArc(s, null, sp < ARC.weak || strong || !h.stop || (!h.keen && !(h.brk > 0)), true); // a parry chains nothing, and a guard broken neither; a plain block is a blade that landed
   _r.subVectors(at, o.pos); if (_r.length() > R * 0.9) _r.setLength(R * 0.9); at.copy(o.pos).add(_r);
   // both are shoved by a share of the speed the blade had against the body: the body the way the blade was going, the cutter back, unless it is holding the room
   _vr.copy(vr).multiplyScalar(ARC.shove * s.mass);
@@ -183,7 +189,7 @@ function arcLands(h) {
 export function arcsStep(dt) {
   _sw.length = 0; _next.length = 0;
   for (const s of W.soldiers) { const a = s.arc; if (!a) continue;
-    if (!(TUNE.swing > 0) || s.full || s.fr.arms || !s.blade || s.hand !== 'blade' || s.carry || s.dormant) { s.arc = null; continue; } // the blade is out of the hand: frozen, thrown, taken, stowed, swapped for the gun or dropped for the flag
+    if (!(W.swing || TUNE.swing > 0) || s.full || s.fr.arms || !s.blade || s.hand !== 'blade' || s.carry || s.dormant) { s.arc = null; continue; } // the blade is out of the hand: frozen, thrown, taken, stowed, swapped for the gun or dropped for the flag
     a.th0 = a.th; a.th = a.ang * Math.min(1, (W.tick - a.t0) / a.ticks); if (a.th > a.th0) _sw.push(s); }
   if (!_sw.length) return;
   _hits.length = 0; for (let i = 0; i < _sw.length; i++) for (let j = i + 1; j < _sw.length; j++) { const m = arcsMeet(_sw[i], _sw[j], dt); if (m) _hits.push(m); }

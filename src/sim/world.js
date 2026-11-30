@@ -6,7 +6,7 @@
 //   setCommand(w, pilotId, cmd);  // any time; edge actions are kept until the next step consumes them
 //   step(w);                      // advances STEP seconds; w.events holds what happened
 import * as THREE from 'three';
-import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, DUEL_START, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd } from './constants.js';
+import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, STYLE_NAMES, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, DUEL_START, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd } from './constants.js';
 import { battleDef, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, sphereLayout, deepLayout, dojoLayout, DOJO_BATTLES, MINOR_STAR, WAIST_GAPS } from './battles.js';
 import { LOADOUTS, DEFAULT_ARMS, WEAPONS, issueLoadout, draw, stow, nextWeapon, carries } from './weapons.js';
 import { launch, leaveBlock } from './formation.js';
@@ -39,6 +39,7 @@ export const emptyCommand = () => ({
   stow: false,          // edge: put the weapon away, both hands free; again, take it back out
   line: 0,              // the ropes, while held: -1 left hand, 1 right hand, 2 both, 0 none
   guard: false,         // held: the blade up in front of you. It stops shots, cuts and throws from where you look; in its first moment it sends a shot back and parries a cut
+  style: 0,             // the fighting style of the swing: 1 fast, 2 medium, 3 strong; 0 leaves the soldier's style as it is. The next swing to start takes it
 });
 const EDGES = ['push', 'freezeLegs', 'takeover', 'order', 'slash', 'throw', 'swap', 'stow'];
 
@@ -58,7 +59,7 @@ export function sanitizeCommand(raw) {
   if (Array.isArray(raw.move)) { const x = Math.max(-1, Math.min(1, num(raw.move[0]))), y = Math.max(-1, Math.min(1, num(raw.move[1]))); c.move = [x, y]; }
   c.grab = !!raw.grab; c.fire = !!raw.fire; c.tuck = !!raw.tuck; c.autoCatch = raw.autoCatch !== false; c.trim = raw.trim !== false; c.charge = Math.max(0, Math.min(1, num(raw.charge)));
   if (raw.push && typeof raw.push === 'object') c.push = { dir: unitVec(raw.push.dir, c.aim), power: Math.max(0, Math.min(1, num(raw.push.power))), kick: !!raw.push.kick };
-  c.freezeLegs = !!raw.freezeLegs; c.takeover = !!raw.takeover; c.slash = !!raw.slash; c.throw = !!raw.throw; c.swap = !!raw.swap; c.stow = !!raw.stow; c.guard = !!raw.guard; c.line = raw.line === 1 || raw.line === -1 || raw.line === 2 ? raw.line : 0;
+  c.freezeLegs = !!raw.freezeLegs; c.takeover = !!raw.takeover; c.slash = !!raw.slash; c.throw = !!raw.throw; c.swap = !!raw.swap; c.stow = !!raw.stow; c.guard = !!raw.guard; c.line = raw.line === 1 || raw.line === -1 || raw.line === 2 ? raw.line : 0; c.style = raw.style === 1 || raw.style === 2 || raw.style === 3 ? raw.style : 0;
   const o = raw.order;
   if (o && typeof o === 'object' && typeof o.kind === 'string' && Object.hasOwn(ORDER_NAMES, o.kind) && (o.which === 'all' || (Number.isInteger(o.which) && o.which >= 0 && o.which < 5)))
     c.order = { which: o.which, kind: o.kind, star: Number.isInteger(o.star) ? o.star : -1 };
@@ -104,13 +105,13 @@ export const humanArmy = (w, side) => w.armies.find(a => a.side === side && a.co
 // battle: 0..2, 'train', 'versus', or an arena mode ('duel', 'tdm', 'ctf', 'survival'). seats: one entry per
 // human pilot, the side it plays (0 or 1). `pilots: n` is shorthand for n seats on side 0; 0 pilots is an all-AI
 // battle (attract mode, balance runs). team: arena modes only, the size of each side (default: the mode's)
-export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms = DEFAULT_ARMS, lines = true } = {}) {
+export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms = DEFAULT_ARMS, lines = true, swing = false } = {}) {
   const def = battleDef(battle); if (typeof map !== 'string' || !(Object.hasOwn(MAPS, map) || Object.hasOwn(DEV_MAPS, map) && DOJO_BATTLES.includes(battle))) map = DEFAULT_MAP;
   if (typeof arms !== 'string' || !Object.hasOwn(LOADOUTS, arms)) arms = DEFAULT_ARMS;
   const training = battle === 'train', versus = !!def.versus, arena = def.arena || null;
   seats = Array.isArray(seats) ? seats.map(x => (x === 1 && (versus || arena) ? 1 : 0)) : Array(Math.max(0, pilots | 0)).fill(0);
   const w = bind({
-    battle, map, round: !BOX_MAPS.includes(map), arms, lines: lines !== false, blocks: [], timeLimit: TUNE.timeLimit * (map === 'deep' ? 1.5 : 1), training, versus, arena, def, diff: DIFF[diff] || DIFF[1], diffIdx: DIFF[diff] ? diff : 1,
+    battle, map, round: !BOX_MAPS.includes(map), arms, lines: lines !== false, swing: swing === true, /* the real swing, for this world: a cut is a blade on an arc */ blocks: [], timeLimit: TUNE.timeLimit * (map === 'deep' ? 1.5 : 1), training, versus, arena, def, diff: DIFF[diff] || DIFF[1], diffIdx: DIFF[diff] ? diff : 1,
     time: 0, tick: 0, seed: seed ?? def.seed * 7919 + 1, events: [],
     soldiers: [], armies: [], stars: [], enemyCache: new Map(), pilots: [],
     gates: [newGate(), newGate()], lastFreezeT: 0, lastWinCheck: 0, result: null, called: null,
@@ -240,6 +241,7 @@ function applyPilot(p) {
 const deny = (p, why) => { if (p) emit('deny', { pilot: p.id, why }); };
 // a command, applied to a soldier: the one way into the world, whoever is behind it. p is the pilot if there is one, for its stats and its messages; nothing else here may care
 function applyCommand(s, c, dt, p) {
+  if (c.style && (W.swing || TUNE.swing > 0)) s.style = STYLE_NAMES[c.style - 1]; // a swing in the air keeps the style it started with. With no swing a style is nothing: a world without it must not differ by who once chose one
   if (s.full) { lowerGuard(s); s.wasGuard = false; s.windT = -1; s.arc = null; s.cutT = -1; s.cutAim = null; s.kickBuf = null; s.charge = 0; s.trimming = false; s.crawl = null; s.wantGrab = false; c.push = null; s.wasLine = 0; c.freezeLegs = false; c.fire = false; c.slash = c.throw = false; return; }
   // orientation: the soldier's model faces the way the pilot's body does
   s.q.fromArray(c.q).multiply(Y_FLIP);
@@ -302,8 +304,8 @@ function applyCommand(s, c, dt, p) {
   // the ice blade: cut, or throw it (carrying a flag, the throw sends the flag)
   // the open decision (#108), off unless TUNE.cutWindup is set: the cut is asked for now and lands that many ticks later
   if (TUNE.cutWindup > 0 && !s.zombie) { if (c.slash && s.windT < 0 && s.slashCd <= 0 && s.blade && !s.fr.arms && !s.carry && !s.whip) { s.windT = W.tick + TUNE.cutWindup; c.slash = false; } else if (s.windT >= 0) c.slash = W.tick >= s.windT; if (c.slash) s.windT = -1; }
-  // the real swing, off unless TUNE.swing is set: the press starts a blade on its arc, and the sweep picks its way from the movement keys. A press during a swing is startArc's too: late enough, it is remembered
-  if (TUNE.swing > 0 && !s.zombie && c.slash) { c.slash = false; if (!startArc(s, s.aim, c.move) && !s.arc && s.slashCd <= 0 && (s.carry || s.fr.arms || carries(W, 'blade'))) deny(p, s.carry ? 'Both hands on the flag' : s.fr.arms ? 'Arms frozen' : 'No blade: you threw it'); }
+  // the real swing, off unless the world has it (or TUNE.swing is set): the press starts a blade on its arc, and the sweep picks its way from the movement keys. A press during a swing is startArc's too: late enough, it is remembered
+  if ((W.swing || TUNE.swing > 0) && !s.zombie && c.slash) { c.slash = false; if (!startArc(s, s.aim, c.move) && !s.arc && s.slashCd <= 0 && (s.carry || s.fr.arms || carries(W, 'blade'))) deny(p, s.carry ? 'Both hands on the flag' : s.fr.arms ? 'Arms frozen' : 'No blade: you threw it'); }
   if (c.slash) { c.slash = false; if (!slash(s, s.aim) && !s.zombie && s.slashCd <= 0 && (s.carry || s.fr.arms || carries(W, 'blade'))) deny(p, s.carry ? 'Both hands on the flag' : s.fr.arms ? 'Arms frozen' : 'No blade: you threw it'); }
   if (c.throw) { c.throw = false;
     if (s.carry) throwFlag(s, s.aim);
@@ -451,9 +453,11 @@ export function pushSource(w, pilotId) {
 export function stateHash(w) {
   let h = 2166136261 >>> 0;
   const mix = x => { const v = Math.round(x * 1000) | 0; h = Math.imul(h ^ v, 16777619) >>> 0; };
-  for (const s of w.soldiers) { mix(s.pos.x); mix(s.pos.y); mix(s.pos.z); mix(s.vel.x); mix(s.vel.y); mix(s.vel.z); mix((s.full ? 1 : 0) + (s.fr.legs ? 2 : 0) + (s.fr.arms ? 4 : 0)); mix(s.spin.x); mix(s.spin.y); mix(s.spin.z); mix(s.charge); }
+  for (const s of w.soldiers) { mix(s.pos.x); mix(s.pos.y); mix(s.pos.z); mix(s.vel.x); mix(s.vel.y); mix(s.vel.z); mix((s.full ? 1 : 0) + (s.fr.legs ? 2 : 0) + (s.fr.arms ? 4 : 0)); mix(s.spin.x); mix(s.spin.y); mix(s.spin.z); mix(s.charge);
+    // the swing: folded in only where it is not as a world without it has it (the medium style, no blade in the air), so a hash recorded before the swing still holds
+    const a = s.arc; if (s.style !== 'medium' || a) { mix(1 + STYLE_NAMES.indexOf(s.style)); if (a) { mix(a.t0); mix(1 + STYLE_NAMES.indexOf(a.st)); mix(a.th); mix(a.n); mix(a.q ? 1 : 0); for (let i = 0; i < 3; i++) { mix(a.a[i]); mix(a.d[i]); } } } }
   for (const b of w.blocks) { mix(b.L.x); mix(b.L.y); mix(b.L.z); }
-  mix(w.time);
+  mix(w.time); if (w.swing) mix(1);
   return h.toString(16).padStart(8, '0');
 }
 

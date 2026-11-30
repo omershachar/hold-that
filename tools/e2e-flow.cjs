@@ -208,6 +208,38 @@ async function flowChecks({ browser, check, watch }) {
     check('flow: a double click on Connect opens one connection, not two', up && clients === 1, { up, clients });
     await page.context().close(); await app.close();
   }
+
+  /* ---------- the real swing, behind its setting ---------- */
+  {
+    const { app, url } = await serve(), host = await open(url), guest = await open(url);
+    // a duel alone: is the swing on, does a press of the blade put it on an arc (seen on any of the ticks after it), does the style key change the style
+    const duel = async page => {
+      await page.evaluate(() => { const b = __battleroom; b.startBattle('duel'); b.skipIntro(); }); await until(page, () => __battleroom.state.mode === 'play');
+      await page.evaluate(() => { const b = __battleroom; b.setManual(true); b.swapWeapon(); b.step(30); b.bladeSlash(); window.__arc = false; for (let i = 0; i < 12; i++) { b.step(1); if (b.player.arc) window.__arc = true; } b.step(90); });
+      await page.keyboard.press('KeyN'); await page.evaluate(() => __battleroom.step(2)); await frames(page, 3); // the HUD is written by a frame, not by a step
+      const r = await page.evaluate(() => { const b = __battleroom; return { swing: b.world.swing, hand: b.player.hand, arc: window.__arc, style: b.player.style, set: b.SET.style, line: document.querySelector('#hud #bladeV').textContent }; });
+      await page.evaluate(() => { const b = __battleroom; b.setManual(false); b.toTitle(); }); return r;
+    };
+    const keyRow = page => page.evaluate(() => !!document.querySelector('#settings #keymap [data-act="style"]'));
+    await host.click('#settingsBtn'); await shows(host, 'settings'); const rowOff = await keyRow(host); await host.click('#settingsClose');
+    const off = await duel(host);
+    check('flow: with the real swing off a duel has no swing, a cut starts no arc and the style key does nothing', off.swing === false && off.hand === 'blade' && !off.arc && off.style === 'medium' && off.set === 'medium' && off.line === 'In hand' && !rowOff, { ...off, rowOff });
+    await host.click('#settingsBtn'); await shows(host, 'settings'); await host.click('#settings #sSwing button[data-v="1"]'); const rowOn = await keyRow(host); await host.click('#settingsClose');
+    const on = await duel(host);
+    check('flow: with the real swing on a duel has it, a cut puts the blade on an arc, and the style key changes the style', on.swing === true && on.arc && on.style === 'strong' && on.set === 'strong' && on.line === 'In hand · strong' && rowOn, { ...on, rowOn });
+    // a room made by a host with the setting on: everyone reads it in the room, and a guest whose own setting is off gets a mirror with the swing
+    await toLobby(host); const code = await makeRoom(host); await toLobby(guest, 'Bravo'); await guest.fill('#mpCode', code); await guest.click('#mpJoin'); await shows(guest, 'mpRoom');
+    const mode = pg => pg.evaluate(() => document.querySelector('#mpRoom #mpRoomMode').textContent), said = [await mode(host), await mode(guest)];
+    await until(host, () => document.querySelectorAll('#mpSides li:not(.away)').length === 2); await host.click('#mpStart');
+    for (const pg of [host, guest]) { await until(pg, () => ['intro', 'play'].includes(__battleroom.state.mode)); await pg.evaluate(() => __battleroom.skipIntro()); await until(pg, () => __battleroom.state.mode === 'play'); }
+    const mirror = await guest.evaluate(() => ({ swing: __battleroom.world.swing, mine: __battleroom.SET.swing }));
+    check('flow: a room whose host has the real swing on says so to everyone, and a guest with it off gets it', said.every(t => /Real swing: on/.test(t)) && mirror.swing === true && !mirror.mine, { said, mirror });
+    // the host's own swing online: nothing is predicted, so the arc is there when a snapshot says so. Recorded in the page as it happens
+    await host.evaluate(() => { const b = __battleroom; b.swapWeapon(); window.__sw = { t0: 0, ms: null }; setTimeout(() => { b.bladeSlash(); window.__sw.t0 = performance.now(); const look = () => { if (b.player && b.player.arc) window.__sw.ms = performance.now() - window.__sw.t0; else if (performance.now() - window.__sw.t0 < 4000) setTimeout(look, 4); }; look(); }, 900); });
+    await until(host, () => window.__sw.ms != null, 6000); const sw = await host.evaluate(() => window.__sw);
+    check('flow: your own swing online is drawn from the server\'s snapshot', sw.ms != null, { ms: sw.ms && Math.round(sw.ms), ticks: sw.ms && Math.round(sw.ms * 0.06) });
+    await host.context().close(); await guest.context().close(); await app.close();
+  }
 }
 
 module.exports = { flowChecks };

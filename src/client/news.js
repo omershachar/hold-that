@@ -3,6 +3,14 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.15.0', date: '2026-11-30', items: [
+    'New in Settings, off until you turn it on: "Experimental: real swing". The blade sweeps through the air and takes a moment to land, and hits as hard as it is moving.',
+    'Three ways to swing: fast, medium and strong. One key changes between them (N on a keyboard).',
+    'Press again as a swing lands and the next one follows it, back the other way.',
+    'A raised blade stops whatever lands on the front it covers. A strong swing breaks a guard; a well-timed guard still staggers the cutter.',
+    'With the setting on, bots swing, guard and chain too. The host of a room chooses it for the room.',
+    'It is an experiment: it may change, and the training still teaches the old cut.',
+  ] },
   { v: '0.14.2', date: '2026-11-30', items: [
     'Nothing you can see yet: this version carries the next blade under the hood, switched off.',
     'In the works: a blade that really sweeps, three ways to swing it, swings that follow one another, and a guard that stops what lands on it.',

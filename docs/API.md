@@ -38,6 +38,7 @@ The one way anything touches the world, one a tick. A person's keys, an agent's 
 | `swap` | boolean | **Edge.** Put the next weapon in your hand |
 | `stow` | boolean | **Edge.** Put the weapon away, or take it back out |
 | `guard` | boolean | Held: the blade up in front of you, drawn if it is on your back. It stops shots, cuts and throws from inside a cone round your look, and while it is up you cannot cut, shoot or throw. On a fresh press, after it has been down 0.6 s, its first 0.2 s send a shot back along your look and stagger a cutter. A plain block knocks it down for 0.6 s. The whip goes through it. Numbers: `GUARD` in `constants.js` |
+| `style` | 0..3 | The swing's style: 1 fast, 2 medium, 3 strong (`STYLE_NAMES`, `STYLES`); anything else leaves it. A swing keeps the style it started with |
 
 An **edge** field happens once. `setCommand` keeps an edge that no tick has consumed yet, so several commands arriving between two ticks cannot lose a push or a shot. The other fields are held state: they mean what they say for as long as they are sent.
 
@@ -56,13 +57,15 @@ The one way the world reports back. Every event is `{ type, t, ...fields }`, whe
 | | `absorb`, `crack`, `freeze` | `id, part, at` (`crack` and `freeze` also `by`; `freeze` also `full`) |
 | | `out` | `id, by, full` |
 | | `thaw` | `id, part` |
-| Blade | `slash` | `id, hit, ropes, claw, whip, aim` |
-| | `cut` | `id, by, part, froze, claw, whip, at` |
+| Blade | `slash` | `id, hit, ropes, claw, whip, aim`. With the swing also `arc: true, sweep, ticks, angle, style, chain` |
+| | `cut` | `id, by, part, froze, claw, whip, at`. With the swing also `speed`; `whip` is the strong band |
+| | `glance` | `id, by, speed, at`. A swing too slow to bite: a shove |
+| | `stagger` | `id, by, t`. A strong swing broke a plain guard: its holder cannot cut for `t` seconds |
 | | `throw` | `id, b` (the blade's id) |
 | | `bladehit` | `b, id, by, part, froze, stuck, at`. `stuck`: it stayed in the suit |
 | | `catch` | `id, b, by, keep, at`. Free hands stopped a throw; `keep`: the catcher had no blade and has this one now |
 | | `guard` | `id, by, kind, keen, at`. A blade held up stopped something: `kind` is `shot`, `cut` or `blade` (a throw); `keen`: in the guard's first moment, so the shot went back or the cutter is staggered |
-| | `clash` | `a, b, at`. Two cuts met on the same tick: nobody froze, both were shoved apart |
+| | `clash` | `a, b, at`. Two cuts met on the same tick: nobody froze, both were shoved apart. With the swing also `won`: whose blade went on, or -1 |
 | | `stick` | `b, at, dir` |
 | | `pickup` | `id, at`, and `b` (a loose blade) or `from` (a frozen body's own), or both with `stuck` (one that was in the body) |
 | | `draw`, `stow` | `id` (`draw` also `weapon`) |
@@ -92,13 +95,14 @@ Imported from `src/sim/index.js` and nowhere behind it. 60 Hz, seeded, determini
 
 | Function | What it does |
 |---|---|
-| `createWorld({ battle, diff, pilots, seats, seed, team, map, arms, lines })` | A new world. Every option has a default |
+| `createWorld({ battle, diff, pilots, seats, seed, team, map, arms, lines, swing })` | A new world. Every option has a default |
 | `setCommand(w, pilotId, cmd)` | Queue a pilot's command for the next tick |
 | `step(w)` | Advance one tick (1/60 s) |
 | `drainEvents(w)` | Take the events since the last call |
 | `addPilot(w, side)`, `setPilotConnected(w, pilotId, on)` | A seat joins; a seat drops or comes back |
 | `outcome(w, side)` | `win`, `loss`, `draw`, or null while the battle runs |
 | `stateHash(w)` | A fingerprint of the physical state, to prove two runs match |
+| `bladePose(s, tick?, out?)` | `{ grip, tip }` of a swinging blade, or null. It reads the soldier only: no `bind`, and it works on a mirror |
 | `probe`, `pushSource`, `pickAnchor`, `takeoverCandidates`, `canTakeover` | Questions a HUD asks: what is under the crosshair, what a push would push off, what a rope would catch |
 
 `createWorld` options:
@@ -110,6 +114,7 @@ Imported from `src/sim/index.js` and nowhere behind it. 60 Hz, seeded, determini
 | `map` | `'sphere'`, `'deep'`, `'steel'` | `'sphere'` |
 | `arms` | `'standard'` (gun and blade), `'guns'`, `'blades'` | `'standard'` |
 | `lines` | boolean: whether the battle has ropes | `true` |
+| `swing` | boolean, an experiment: a cut is a blade swept through an arc over time | `false` |
 | `team` | `[n, n]`, either one null for Auto: soldiers a side in an arena | the mode's size |
 | `pilots` or `seats` | a count, or a side for each seat (`[0, 1]`) | one pilot on side 0 |
 | `seed` | a number | the battle's own |
@@ -129,7 +134,7 @@ The server is configured by environment variables only: `server/serve.mjs`, and 
 
 ## 3. The server over a WebSocket
 
-`ws://<host>/ws`, JSON messages, each with a type in `t`. The server steps the world at 60 Hz and sends a snapshot at 20 Hz; a client builds a mirror world from the config it is given and copies snapshots into it. `PROTOCOL` in `src/net/protocol.js` is the version, 10 today, and a client that reads a different one in `welcome` should stop. [MULTIPLAYER.md](MULTIPLAYER.md) has the behaviour: lobbies, drops, watching, what is predicted.
+`ws://<host>/ws`, JSON messages, each with a type in `t`. The server steps the world at 60 Hz and sends a snapshot at 20 Hz; a client builds a mirror world from the config it is given and copies snapshots into it. `PROTOCOL` in `src/net/protocol.js` is the version, 11 today, and a client that reads a different one in `welcome` should stop. [MULTIPLAYER.md](MULTIPLAYER.md) has the behaviour: lobbies, drops, watching, what is predicted.
 
 To take back a seat after a dropped connection, connect to `/ws?token=<the token from welcome>`.
 
@@ -139,7 +144,7 @@ To take back a seat after a dropped connection, connect to `/ws?token=<the token
 |---|---|---|
 | `hello` | `name` | Sent after `welcome`. Names are cleaned and cut to 20 characters |
 | `list` | | Asks for the public rooms |
-| `create` | `battle, diff, map, arms, lines, team, public` | Makes a room and joins it. All optional; `public` defaults to true |
+| `create` | `battle, diff, map, arms, lines, swing, team, public` | Makes a room and joins it. All optional; `public` defaults to true |
 | `join` | `code` | The room's four-letter code. Works on a battle in progress |
 | `watch` | `code` | In the room with no seat |
 | `side` | `side` (0 or 1) | In the lobby of a two-sided battle |
@@ -164,7 +169,7 @@ To take back a seat after a dropped connection, connect to `/ws?token=<the token
 | `left` | The answer to `leave` |
 | `pong` | `t0` |
 
-A snapshot is `{ tick, time, s, pilots, gates, orders, mop, blades, arena, result, called, lines? }`. `s` is every soldier as 15 numbers: position, velocity, orientation, a flags word, spin, and the body it holds. `encodeSnapshot` and `applySnapshot` in `src/net/protocol.js` are the definition of every field.
+A snapshot is `{ tick, time, s, pilots, gates, orders, mop, blades, arena, result, called, lines?, arcs? }`. `s` is every soldier as 15 numbers: position, velocity, orientation, a flags word, spin, and the body it holds. `encodeSnapshot` and `applySnapshot` in `src/net/protocol.js` are the definition of every field.
 
 **Limits.** A message is at most 16 KB. Each connection may send 120 messages a second, with a burst of 240; the rest are dropped unanswered. A connection may make one room every 2 seconds. Eight people a side (one in a duel) and sixteen watchers a room.
 

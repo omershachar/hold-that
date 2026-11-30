@@ -71,21 +71,22 @@ export const GUARD = { cone: 0.64, window: 0.2, drop: 0.6, stagger: 0.75 };
 // the real swing, an experiment (TUNE.swing): a cut is a blade BLADE.reach long that sweeps `angle` degrees in `ticks` ticks, centred on the look at the press, and hits what it passes through as hard as it is moving against it.
 // ticks, angle and cd are the medium style's (STYLES). drop: the grip, metres below the eye. samples: poses tested between two ticks. weak: the speed (m/s) of the blade against the body where a shove becomes a cut (two suits at rest: 8.1 m/s for each metre from the grip). strong: the speed of the two suits against each other where a cut becomes a whip's (as WHIP.min: the arc's own speed does not count, or every swing made while closing went through a guard).
 // shove: the share of that speed both bodies get. thick: how near two blades must pass to clash. even: the share by which the faster blade must lead to win the clash. cd: seconds after the swing before the next. dead: a move input smaller than this picks no sweep
-export const ARC = { ticks: 18, angle: 140, samples: 4, drop: 0.25, weak: 5, strong: 16, shove: 0.08, thick: 0.3, even: 0.2, cd: 0.3, dead: 0.3, chainFrom: 0.4, chainRec: 0.05 };
+export const ARC = { ticks: 18, angle: 140, samples: 4, drop: 0.25, weak: 5, strong: 16, shove: 0.08, thick: 0.3, even: 0.2, cd: 0.3, dead: 0.3, chainFrom: 0.4, chainRec: 0.05, grace: 0.15 };
 // break: seconds the holder of a plain guard is staggered when a swing of this style that would have bitten knocks the guard down (0: the guard is knocked down and no more)
 // the fighting styles of the swing: how long the sweep takes (ticks), how far round it goes (degrees), how heavy the blade is, the wait after it (s) and how many swings can follow one another (1: no follow-up).
 // weight multiplies the blade's speed where the bite (ARC.weak) or a clash is decided, and the shove: a heavy slow blade bites and wins like a faster light one. The whip's band (ARC.strong) does not read the blade at all: only flight makes a cut that freezes a suit whole. medium is the swing ARC describes.
-// A swing takes the style its soldier has (soldier.style) when it starts. ARC.chainFrom: a press from this share of a swing on is remembered and starts the next the moment this one ends. ARC.chainRec: seconds added to the wait after a chain, for each swing chained
+// A swing takes the style its soldier has (soldier.style) when it starts. ARC.chainFrom: a press from this share of a swing on is remembered and starts the next the moment this one ends; an earlier press is remembered only if the swing goes on to land. ARC.grace: seconds after a swing lands in which a press still starts the next of the chain with no wait. ARC.chainRec: seconds added to the wait after a chain, for each swing chained
 export const STYLES = {
   fast: { ticks: 10, angle: 100, weight: 0.7, cd: 0.15, chain: 3, break: 0 },
   medium: { ticks: ARC.ticks, angle: ARC.angle, weight: 1, cd: ARC.cd, chain: 2, break: 0 },
   strong: { ticks: 28, angle: 200, weight: 1.6, cd: 0.5, chain: 1, break: 0.4 },
 };
+export const STYLE_NAMES = ['fast', 'medium', 'strong']; // a command's `style` 1, 2 and 3 (0 leaves the style as it is)
 export const FLAG = { mass: 8, r: 0.7, throwSpeed: 14, touch: 1.7, returnAfter: 25 };
 
 // balance knobs, tuned with tools/sim.mjs: an army left to itself should not win the later drills without you
 export const TUNE = {
-  swing: 0,              // an experiment, off at 0: a cut is a blade that sweeps an arc over time (ARC) instead of landing at once
+  swing: 0,              // the swing for every world, whatever it was made with: for development (the sandbox and the tests set it). A world turns its own on with createWorld({ swing: true }). The swing: a cut is a blade that sweeps an arc over time (ARC) instead of landing at once
   clashWindow: 0,        // an open decision (#108), off at 0: a cut that lands within this many ticks of the other's last cut clashes with it
   cutWindup: 0,          // an open decision (#108), off at 0: a cut lands this many ticks after it is asked for, and two cuts on their way clash
   ourAcc: 0.34,          // our AI's base accuracy (x difficulty)

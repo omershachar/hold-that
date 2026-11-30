@@ -9,10 +9,11 @@
 //                     snap {...} · end {result, outcome, stats} · error {msg} · left · pong {t0} · gone {msg}: the room you were watching closed
 //   a seat is taken back after a dropped connection by connecting to /ws?token=<the token from welcome>. docs/API.md lists every field
 //   a snapshot's ropes, when anyone has one out: [soldierId, x, y, z, bodyId, side], one row a rope: the anchor, the body it is on or -1, and the hand
+//   a snapshot's swings, when a blade is in the air: [soldierId, t0, ax, ay, az, dx, dy, dz, style], one row a swing: the tick of the press, the look and the sweep, and the style the swing started with
 import * as THREE from 'three';
-import { createWorld, bind, newStats, ropeOn, seatBlade, V3, ABSORB, LINE, WHIP, FLAG, STEP } from '../sim/index.js';
+import { createWorld, bind, newStats, ropeOn, seatBlade, V3, ABSORB, LINE, WHIP, FLAG, STYLES, STEP } from '../sim/index.js';
 
-export const PROTOCOL = 10;             // 10: a blade held up in guard; 9: a blade in a suit; 8: two ropes a soldier, a blade on a rope; 7: a battle can have no lines; 6: lines, the whip, lines left, a stowed weapon; 5: how far a soldier's legs are coiled; 4: a battle's arms and per-side teams, hands, folds, swings and blocks, loose blades; 3: rooms have a map, pilots report their trim; 2: arena modes, blades, flags, spin
+export const PROTOCOL = 11;             // 11: the swing: a world's `swing`, a command's `style`, each soldier's style and the blades in the air; 10: a blade held up in guard; 9: a blade in a suit; 8: two ropes a soldier, a blade on a rope; 7: a battle can have no lines; 6: lines, the whip, lines left, a stowed weapon; 5: how far a soldier's legs are coiled; 4: a battle's arms and per-side teams, hands, folds, swings and blocks, loose blades; 3: rooms have a map, pilots report their trim; 2: arena modes, blades, flags, spin
 export const SNAP_EVERY = 3;            // ticks between snapshots: 20 Hz at the 60 Hz sim
 export const MAX_MESSAGE = 16 * 1024;   // client → server; snapshots are bigger and flow the other way
 export const ROOM_SIDE_LIMIT = 8;       // humans per side
@@ -25,13 +26,15 @@ const PARTS = ['head', 'torso', 'arms', 'legs'];
 const KINDS = ['wall', 'star', 'gate'];
 const FLAG_STATES = ['home', 'carried', 'loose'], BLADE_STATES = ['fly', 'stuck', 'loose', 'rope', 'in'];
 export const STRIDE = 15;               // numbers per soldier in a snapshot
+const STYLE_WIRE = ['medium', 'fast', 'strong']; // a style on the wire. medium is 0: the style everyone starts with costs nothing
+const styleBits = name => Math.max(0, STYLE_WIRE.indexOf(name));
 const r3 = v => Math.round(v * 1000) / 1000;
 const r4 = v => Math.round(v * 10000) / 10000;
 
 function flagsOf(s) {
   let f = 0; PARTS.forEach((k, i) => { if (s.fr[k]) f |= 1 << i; });
   if (s.full) f |= 16; if (s.disabled) f |= 32; if (s.tucked) f |= 64; if (s.grab) f |= 128; if (s.crawl) f |= 256; if (s.contact) f |= 512;
-  if (s.dormant) f |= 1024; if (s.blade) f |= 2048; if (s.brute) f |= 4096; if (s.armor > 0) f |= 8192; if (s.carry) f |= 16384; if (s.hand === 'blade') f |= 32768; if (s.absorb) f |= 65536; if (s.swing) f |= 131072; if (s.block) f |= 262144; if (s.orb) f |= 524288; if (s.block && s.block.lead === s) f |= 1048576; f |= Math.ceil(s.charge * 3) << 21; /* two bits: how far the legs are coiled */ if (s.whip) f |= 1 << 23; if (s.stowed) f |= 1 << 24; if (s.guard) f |= 1 << 25;
+  if (s.dormant) f |= 1024; if (s.blade) f |= 2048; if (s.brute) f |= 4096; if (s.armor > 0) f |= 8192; if (s.carry) f |= 16384; if (s.hand === 'blade') f |= 32768; if (s.absorb) f |= 65536; if (s.swing) f |= 131072; if (s.block) f |= 262144; if (s.orb) f |= 524288; if (s.block && s.block.lead === s) f |= 1048576; f |= Math.ceil(s.charge * 3) << 21; /* two bits: how far the legs are coiled */ if (s.whip) f |= 1 << 23; if (s.stowed) f |= 1 << 24; if (s.guard) f |= 1 << 25; f |= styleBits(s.style) << 26; /* two bits: the style its next swing takes */
   return f;
 }
 
@@ -62,13 +65,16 @@ export function encodeSnapshot(w) {
   // who has a rope out, from which hand and on what. Nobody has, no field: a quiet snapshot pays nothing
   let lines = null; for (const m of w.soldiers) for (const l of [m.line, m.line2]) if (l) (lines || (lines = [])).push([m.id, r3(l.at.x), r3(l.at.y), r3(l.at.z), l.body ? l.body.id : -1, l.side]);
   if (lines) snap.lines = lines;
+  // the blades in the air: what bladePose reads that the soldier's own row does not hold. The arc's length and angle are its style's, which both ends have in STYLES
+  let arcs = null; for (const m of w.soldiers) { const a = m.arc; if (a) (arcs || (arcs = [])).push([m.id, a.t0, r4(a.a[0]), r4(a.a[1]), r4(a.a[2]), r4(a.d[0]), r4(a.d[1]), r4(a.d[2]), styleBits(a.st)]); }
+  if (arcs) snap.arcs = arcs;
   return snap;
 }
 
 // the config a client needs to build an identical mirror world (an arena's team size decides its soldier ids)
-export const worldConfig = w => ({ battle: w.battle, diff: w.diffIdx, seed: w.seed, versus: w.versus, team: w.team, map: w.map, arms: w.arms, lines: w.lines });
+export const worldConfig = w => ({ battle: w.battle, diff: w.diffIdx, seed: w.seed, versus: w.versus, team: w.team, map: w.map, arms: w.arms, lines: w.lines, swing: w.swing });
 export function createMirror(config) {
-  const w = createWorld({ battle: config.battle, diff: config.diff, seed: config.seed, pilots: 0, team: config.team ?? undefined, map: config.map, arms: config.arms, lines: config.lines });
+  const w = createWorld({ battle: config.battle, diff: config.diff, seed: config.seed, pilots: 0, team: config.team ?? undefined, map: config.map, arms: config.arms, lines: config.lines, swing: config.swing === true });
   w.mirror = true; return w;
 }
 
@@ -93,7 +99,7 @@ export function applySnapshot(w, snap, nowSec) {
     PARTS.forEach((k, j) => { m.fr[k] = !!(f & (1 << j)); });
     m.full = !!(f & 16); m.disabled = !!(f & 32); m.tucked = !!(f & 64); m.grab = !!(f & 128); m.crawl = (f & 256) ? (m.crawl || V3()) : null;
     if (!(f & 512)) m.contact = null; else if (!m.contact) m.contact = { n: V3(0, 0, 1), kind: 'wall', star: null };
-    m.dormant = !!(f & 1024); m.blade = !!(f & 2048); m.brute = !!(f & 4096); m.armor = (f & 8192) ? 1 : 0; m.carry = (f & 16384) ? (m.carry || true) : null; m.hand = m.zombie ? null : (f & 32768) ? 'blade' : m.blade && (w.arms === 'blades') ? null : w.arms === 'blades' ? null : 'gun'; m.absorb = (f & 65536) ? (m.absorb || true) : null; m.swing = (f & 131072) ? (m.swing || true) : null; m.block = (f & 262144) ? (m.block || true) : null; m.blockLead = !!(f & 1048576); m.charge = ((f >> 21) & 3) / 3; m.whip = (f & (1 << 23)) ? (m.whip || { until: snap.time + WHIP.window }) : null; m.stowed = !!(f & (1 << 24)); if (m.stowed) m.hand = null; m.guard = !!(f & (1 << 25));
+    m.dormant = !!(f & 1024); m.blade = !!(f & 2048); m.brute = !!(f & 4096); m.armor = (f & 8192) ? 1 : 0; m.carry = (f & 16384) ? (m.carry || true) : null; m.hand = m.zombie ? null : (f & 32768) ? 'blade' : m.blade && (w.arms === 'blades') ? null : w.arms === 'blades' ? null : 'gun'; m.absorb = (f & 65536) ? (m.absorb || true) : null; m.swing = (f & 131072) ? (m.swing || true) : null; m.block = (f & 262144) ? (m.block || true) : null; m.blockLead = !!(f & 1048576); m.charge = ((f >> 21) & 3) / 3; m.whip = (f & (1 << 23)) ? (m.whip || { until: snap.time + WHIP.window }) : null; m.stowed = !!(f & (1 << 24)); if (m.stowed) m.hand = null; m.guard = !!(f & (1 << 25)); m.style = STYLE_WIRE[(f >> 26) & 3] || 'medium'; m.arc = null;
     m.load = m.carry ? FLAG.mass : 0; // the same legs as the sim: what a push promises online counts the flag
     m.spin.set(s[o + 11], s[o + 12], s[o + 13]); if (!m.tq) m.tq = new THREE.Quaternion(); m.netQ = (m.netQ || new THREE.Quaternion()).copy(m.q);
     const h = s[o + 14]; m.hold = h >= 0 ? w.soldiers[h] || null : null;
@@ -126,6 +132,9 @@ export function applySnapshot(w, snap, nowSec) {
     if (m.absorb === true && m.landing && m.landing.due && kind >= 0) noteFold(m, snap.time - w.time, nowSec);
   });
   applyLines(w, snap, nowSec);
+  // a blade in the air, as the sim holds it, so bladePose(s, tick) draws it with no stepping: where it is at any tick follows from the tick of the press
+  for (const [id, t0, ax, ay, az, dx, dy, dz, st] of snap.arcs || []) { const m = w.soldiers[id], name = STYLE_WIRE[st] || 'medium', y = STYLES[name], ang = y.angle * Math.PI / 180, at = k => ang * Math.min(1, Math.max(0, (snap.tick - k - t0) / y.ticks));
+    if (m) m.arc = { t0, a: [ax, ay, az], d: [dx, dy, dz], th: at(0), th0: at(1), st: name, ticks: y.ticks, ang, wt: y.weight, n: 0, q: false }; }
   w.pilots.length = snap.pilots.length;
   snap.gates.forEach(([corners, armed], i) => { const g = w.gates[i]; g.corners = corners.map(Boolean); g.armed = !!armed; });
   snap.orders.forEach((kinds, i) => { const a = w.armies[i]; if (kinds && a.orders) kinds.forEach((k, t) => { a.orders[t].kind = k; }); });
@@ -179,6 +188,8 @@ export function advanceMirror(w, nowSec, smooth = 1) {
   if (w.flags) for (const f of w.flags) if (f.state === 'loose' && f.netPos) { _p.copy(f.netPos).addScaledVector(f.vel, Math.min(nowSec - f.netT, 0.15)); f.pos.lerp(_p, 0.5); }
   for (const m of w.soldiers) {
     if (!m.netPos) continue;
+    // a blade in the air keeps sweeping between snapshots: where its arc would be by now, from the tick it was sent at and the time since
+    if (m.arc) { const a = m.arc; a.th0 = a.th = a.ang * Math.min(1, Math.max(0, (w.tick + Math.min(Math.max(nowSec - m.netT, 0), 0.15) / STEP - a.t0) / a.ticks)); }
     // a tumbling frozen suit keeps turning between snapshots at the spin it was sent with
     // a live body's tumble is the suit's only, drawn on top of its facing: worked out here from its spin
     if (!m.full) { const wl = m.spin.length(), adt = m.advT ? Math.min(Math.max(nowSec - m.advT, 0), 0.1) : 0; if (wl > 1e-3) { _dq.setFromAxisAngle(_ax.copy(m.spin).divideScalar(wl), wl * adt); m.tq.premultiply(_dq).normalize(); } else if (m.tq.w < 0.9999) m.tq.slerp(_dq.identity(), Math.min(1, adt * 8)); }

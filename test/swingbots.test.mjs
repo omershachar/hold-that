@@ -1,7 +1,7 @@
 // Bots and the real swing (TUNE.swing, an experiment): with it on a bot times its swing, picks its sweep, and may guard or cut back. With it off nothing changes.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, drainEvents, stateHash, bind, TUNE, ARC, BLADE, BOT_SWING, R, V3 } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, drainEvents, stateHash, bind, TUNE, ARC, STYLES, BLADE, BOT_SWING, R, V3 } from '../src/sim/index.js';
 import { run } from './helpers.mjs';
 
 const dojo = (o = {}) => createWorld({ map: 'dojo', battle: 'duel', pilots: 0, arms: 'blades', seed: 7, ...o });
@@ -78,6 +78,29 @@ test('a bot late in its swing presses again for the next when its target is stil
   const first = until(w, 'slash', 60); assert.ok(first && first.chain === 0, 'it swung');
   b.pos.copy(a.pos).add(V3().fromArray(first.aim).cross(V3().fromArray(first.sweep)).multiplyScalar(2.5)); // the target steps out of the blade's plane: the swing misses, and it is still close
   const next = until(w, 'slash', ARC.ticks + 2); assert.ok(next && next.id === a.id && next.chain === 1, 'a second swing followed the first with no wait');
+}));
+
+test('a bot whose swing is over, with an armed enemy in reach, raises its guard on some seeds, holds it and then lowers it', swinging(() => {
+  let held = 0; const n = 40, hold = Math.round(BOT_SWING.holdFor[1] * 60);
+  for (let seed = 1; seed <= n; seed++) {
+    const { w, a, b } = pair({ seed }, 2.2); a.ai.level = 1; a.ai.target = b; a.ai.think = 1e9; a.ai.swungT0 = 1; a.slashCd = 5; b.hand = 'blade'; // staged: its own swing has just ended, and its blade has a long wait
+    step(w); step(w); if (!a.guard) continue; held++;
+    for (let i = 0; i < hold - 6; i++) step(w); assert.ok(a.guard, 'still up near the end of its hold');
+    for (let i = 0; i < 12; i++) step(w); assert.equal(a.guard, false, 'and down after it'); assert.equal(a.ai.cmd.guard, false);
+  }
+  assert.ok(held >= 6 && held <= 28, `${held} held of ${n}`); // (the level's chance is 0.4)
+}));
+
+test('over six dojo duels fast-style bots chain many swings, some of them up to the style\'s limit', swinging(() => {
+  let chained = 0, most = 0;
+  for (let seed = 1; seed <= 6; seed++) { const w = dojo({ seed }); for (const s of w.soldiers) { s.ai.level = 2; s.style = 'fast'; }
+    run(w, 60, () => { for (const e of drainEvents(w)) if (e.type === 'slash' && e.chain > 0) { chained++; most = Math.max(most, e.chain); } }); }
+  assert.ok(chained >= 20, `${chained} chained swings`); assert.equal(most, STYLES.fast.chain - 1);
+}));
+
+test('over six dojo duels bots at the middle level chain at least a few swings', swinging(() => {
+  let chained = 0; for (let seed = 1; seed <= 6; seed++) { const w = dojo({ seed }); run(w, 60, () => { for (const e of drainEvents(w)) if (e.type === 'slash' && e.chain > 0) chained++; }); }
+  assert.ok(chained >= 10, `${chained} chained swings`);
 }));
 
 test('a bot holding a surface swings without its sweep keys starting a crawl', swinging(() => {

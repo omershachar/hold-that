@@ -500,7 +500,10 @@ body.watching #bottom{margin-bottom:44px}
 #tStow{right:calc(var(--sr) + var(--f) + 10px + var(--b) + 8px);bottom:calc(var(--sb) + var(--b) + 8px)}
 #tStow small{display:block;font-family:var(--mono);font-size:7px/* off-scale: 7px */;letter-spacing:var(--ls-1);opacity:.8;margin-top:2px}
 #tStow.free{background:rgba(127,214,242,.3);border-color:var(--freeze)}
-body.touch.orders-open #tLineL,body.touch.orders-open #tLineR,body.touch.orders-open #tStow{display:none}
+/* the real swing (an experiment): the blade's style, over the blade button. Only there with the swing on and the blade in hand */
+#tStyle{right:calc(var(--sr) + var(--f) + 10px);bottom:calc(var(--sb) + 2 * var(--b) + 20px);border-color:var(--ice);color:var(--freeze)}
+#tStyle small{display:block;font-family:var(--mono);font-size:8px/* off-scale: 8px */;letter-spacing:var(--ls-4);opacity:.8;margin-top:2px}
+body.touch.orders-open #tLineL,body.touch.orders-open #tLineR,body.touch.orders-open #tStow,body.touch.orders-open #tStyle{display:none}
 #touch #tPause{right:var(--sr);top:calc(8px + env(safe-area-inset-top,0px));bottom:auto;width:44px;height:44px;border-radius:var(--r-soft);font-size:var(--fs-small)}
 #touch button.off{opacity:.38}
 #tBlade.armed{background:rgba(127,214,242,.35);color:#fff !important}

@@ -42,7 +42,7 @@ export const WORDS = {
     flow: all(a => `<li><b>Don't stop.</b> Press ${kbd('push')} as you land: you leave along your look, keeping your speed along it. A glancing landing kicked along your line gains speed; a head-on one, or a hard turn, loses it.</li><li><b>Grab.</b> Hold ${kbd('grab')} near anything: at ${a.min} m/s or under, it stops you dead.</li><li><b>Swing.</b> Faster, flying past, the hand closes on the nearest point and you go round it at arm's length. Let go and you fly off along the line shown. Hold on too long and you slam into it, tumbling, with no hands for a moment.</li><li><b>Hands.</b> ${kbd('stow')} puts your weapon on its clip. Free hands catch faster flights and crawl faster, and a full push from a hold is the hardest there is. Again, or the trigger, takes it back out with no shot.</li><li><b>Kick.</b> In the air ${kbd('push')} fires on the press: off a body, a ball or a star within reach. It goes the other way, and off-centre it spins.</li><li><b>Brake.</b> Hold ${kbd('grab')} as you land and you stop on it. With no key held the slide stays ready to kick.</li>${a.noRopes ? '' : `<li><b>Rope.</b> Hold ${kbd('lineL')} or ${kbd('lineR')}: a rope goes from that hand to your crosshair, lit when it would catch, and reels you in. Look off to the side of your flight: straight ahead only goes slack. You swing faster as it shortens; let go to fly off. Two a flight, and touching anything refills them.</li><li><b>Two ropes.</b> Each hand holds its own: ${say(WORDS.help.twoRopes)}. On one point they reel faster; on two you are pulled between them and can hang still.</li>`}${a.arms === 'guns' || a.noRopes ? '' : `<li><b>Whip.</b> Let go of a fast rope with a blade on you: for ${a.whipWindow} seconds your next cut goes through frozen limbs and plates, and being shot does not stop it. Everyone can see and hear it, your jets are off, and landing, kicking or cutting ends it.</li><li><b>Cut a rope.</b> A swing cuts any rope it passes close to, yours or anyone's, so look along a rope that is on you and cut. A stray blade that touches a rope catches on it, and the rope swings it into whoever it meets.</li>`}<li><b>Hold.</b> ${kbd('grab')} beside a frozen body is a shield; ${kbd('push')} throws it. On a live enemy it is a clinch, for three seconds.</li><li><b>Trim.</b> ${kbdMove()} in the air steer and brake, a little per flight. They stop a spin too.</li><li><b>Fly as one.</b> ${kbd('lock')} locks your toon on you. Your push launches the block, front rank first.</li>`),
   },
   arena: { eyebrow: 'Pick a fight · small teams, endless thaws', heading: 'Arena', start: 'Start', back: 'Back' },
-  mp: { eyebrow: 'Shared room', heading: 'Multiplayer', back: 'Back', disconnect: 'Back', start: 'Start', leave: 'Leave room' },
+  mp: { eyebrow: 'Shared room', heading: 'Multiplayer', back: 'Back', disconnect: 'Back', start: 'Start', leave: 'Leave room', swingOn: 'Real swing: on' },
   end: { next: 'Next drill', firstDrill: 'Drill 1', again: 'Play again', againArena: 'Play again', toRoom: 'Back to the room', toMp: 'Back to Multiplayer', menu: 'Main menu' },
   // the button's name and, after the colon, how it stands now: a press changes it
   sound: { on: 'Sound: on', off: 'Sound: off' },
@@ -80,6 +80,11 @@ export const WORDS = {
     eyebrow: 'Suit fitting', heading: 'Settings', back: 'Back',
     autoCatch: { key: () => `Off: hold ${key('grab')} to catch, fast arrivals ricochet`, pad: () => `Off: hold ${padName('grab')} to catch, fast arrivals ricochet`, touch: () => `Off: hold ${touchName('grab')} to catch, fast arrivals ricochet` },
     trim: { key: () => `In the air ${wasd()} steers a little. Off: a flight is a straight line, by the book`, pad: 'In the air L stick steers a little. Off: a flight is a straight line, by the book', touch: 'In the air the Move stick steers a little. Off: a flight is a straight line, by the book' },
+    // the real swing, an experiment: the row's name, and the line under it. a: the key or button that changes the style
+    swingLabel: 'Experimental: real swing',
+    swing: { key: () => `The blade sweeps and takes a moment to land. Three styles, fast, medium and strong: ${key('style')} changes yours. Press again as a swing ends to chain the next. An experiment: it may change or go away`,
+      pad: () => `The blade sweeps and takes a moment to land. Three styles, fast, medium and strong: ${padName('style')} changes yours. Press again as a swing ends to chain the next. An experiment: it may change or go away`,
+      touch: () => `The blade sweeps and takes a moment to land. Three styles, fast, medium and strong: the ${touchName('style')} button by the blade changes yours. Tap again as a swing ends to chain the next. An experiment: it may change or go away` },
     hints: { key: 'What you can do right now, in your own keys', pad: 'What you can do right now, in your own keys', touch: 'What you can do right now, by the buttons on screen' },
   },
   pause: {
@@ -145,6 +150,9 @@ export const WORDS = {
   hit: { glanced: 'Glanced off' },
   // the fighting style of your swing, after the blade's line on the HUD (the real swing, an experiment)
   style: { fast: 'fast', medium: 'medium', strong: 'strong' },
+  // the phone's style button: the style in hand, short enough for the button, and the small word under it; and the line the feed prints when you change it
+  styleBtn: { fast: 'Fast', medium: 'Med', strong: 'Strong', note: 'style' },
+  styleSet: a => `Blade style: ${WORDS.style[a.style] || WORDS.style.medium}`,
   hints: {
     letGo: all(() => `${kbd('push')} let go and drift off`),
     shove: all(() => `${kbd('push')} shove free`),

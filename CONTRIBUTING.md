@@ -10,7 +10,7 @@
 | `src/net/` | The multiplayer wire protocol: snapshots in, mirror worlds out |
 | `src/agent/` | What an agent sees and does: a pilot's view, HUD and inputs (no MCP code) |
 | `src/client/` | Three.js renderer, WebAudio, HUD, input, lobby. `rig.js` poses the legs, with no renderer, so tests can too. Words a player reads live in `words.js`: an entry that names a key carries its keyboard, pad and touch forms (`key`, `pad`, `touch`). Style values come from the token block at the top of `style.css`. `news.js` is the one source of "What's new": the game shows its latest three versions behind the version on the title screen, and `tools/release-notes.mjs <version>` prints an entry as the notes of the GitHub release. A release adds its entry there before the bump; `npm test` fails when the list is behind the version |
-| `src/sandbox/` | The sandbox, a dev-only page (`sandbox.html`, `mise run sandbox`). A situation is one entry in `situations.js`: its `init`, `frame` and `tell` use only `b` (the debug hook) and `H` (the helper), because `tools/advert/film.cjs` sends their text into another page. A screen is one entry in `screens.js` (`go`, `shows`) |
+| `src/sandbox/` | The sandbox, a dev-only page (`sandbox.html`, `mise run sandbox`). A situation is one entry in `situations.js`: its `init`, `frame` and `tell` use only `b` (the debug hook) and `H` (the helper), because `tools/advert/film.cjs` sends their text into another page. A screen is one entry in `screens.js` (`go`, `shows`). `duel-swing` (in the dojo) and `duel-swing-big` try the swing: a switch between today's cut and the swing (`variant=`), rows for your style, the bot's and its level (`style=`, `bot=`, `level=`), a Full screen button; `tools/sandbox-check.cjs` checks them |
 | `server/` | `app.mjs` (static files, `/api/info`, `/ws` rooms, optional diagnostics), `rooms.mjs`, `status.mjs` and `status.html` (the host's status page), `serve.mjs` (CLI) |
 | `mcp/` | The MCP server: `src/agent` exposed as tools, stdio or Streamable HTTP |
 | `desktop/` | The Electron shell and installer config |
@@ -89,7 +89,7 @@ npm run dist                                           # installers for this OS 
 
 ## Rooms
 
-`MAPS` and `DEFAULT_MAP` in `src/sim/constants.js` list the rooms; changing `DEFAULT_MAP` is all it takes to change what a new player gets. A map is orthogonal to the battle: `createWorld({ battle, map })`, `?map=sphere` in the address, a room's `config.map` online.
+`MAPS` and `DEFAULT_MAP` in `src/sim/constants.js` list the rooms; changing `DEFAULT_MAP` is all it takes to change what a new player gets. A map is orthogonal to the battle: `createWorld({ battle, map })`, `?map=sphere` in the address, a room's `config.map` online. `DEV_MAPS` holds the dojo, a 28 m white cube for the duel and the team battle only (`DOJO_BATTLES`). It is not in `MAPS`, so no menu, room server or MCP client can ask for it; the debug hook can (`startBattle(mode, { map: 'dojo' })`).
 
 | Room | Where it is |
 |---|---|
@@ -108,6 +108,8 @@ npm run dist                                           # installers for this OS 
 
 `src/sim/weapons.js`: a weapon is an entry in `WEAPONS`, a loadout names the weapons it carries, and `s.hand` is the one drawn. The arms a battle uses are `createWorld({ arms })`.
 
+**The swing** (an experiment, `createWorld({ swing: true })`). A press starts a blade that sweeps its style's arc and hits the first body it passes through, as hard as its speed against the body times the style's weight: under `ARC.weak` it glances, and with the two suits moving at `ARC.strong` or more against each other it freezes the suit whole, through a guard. Two blades that meet clash and the faster wins. A raised guard stops what lands on the front it covers, swing, thrown blade or shot (`covers`, `stops` in `combat.js`); held, it stays up against fast and medium swings, and a strong one breaks it. A press during a swing that lands, or just after, chains a backswing, up to the style's limit.
+
 ## Balance
 
 | What | Where |
@@ -115,6 +117,9 @@ npm run dist                                           # installers for this OS 
 | The drills; `arenaAcc`/`arenaCd` for arena bots | `TUNE` in `src/sim/constants.js` |
 | The blade, the guard, the flag | `BLADE`, `GUARD` and `FLAG` there too |
 | `TUNE.clashWindow`, `TUNE.cutWindup` | Experiments for #108, off at 0: the sandbox switches between them |
+| `TUNE.swing` | Above 0, the swing in every world: development only |
+| The swing | `ARC` (the weak and strong bands, the chain window `chainFrom`, `grace` after a landed swing, recovery `chainRec`) and `STYLES` (per style `ticks, angle, weight, cd, chain, break`) there too |
+| Bots with the swing | `BOT_SWING` in `src/sim/ai.js`: how they time, aim, guard, hold a guard and chain, by level. `soldier.ai.level` (0, 1, 2) is a bot's own; null takes the world's difficulty |
 | The arena modes' scores, team sizes and respawn times | `MODES` in `src/sim/battles.js` |
 | The wave curve | `src/sim/modes.js` |
 
