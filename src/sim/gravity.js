@@ -12,7 +12,10 @@ import { freezePart } from './combat.js';
 import { releaseLine } from './line.js';
 
 const _e = V3(), _t = V3(), _acc = V3(), _w = V3(), _d = V3(), _q = new THREE.Quaternion();
-const anchorOf = l => l.body ? l.body.pos : l.at;
+// where the free part of a rope starts: the last thing it bends round, or what it is on
+const anchorOf = l => l.body ? l.body.pos : l.wraps && l.wraps.length ? l.wraps[l.wraps.length - 1].at : l.at;
+// every point of a rope from its owner's end to its anchor, for what must see the whole of it (a blade, the renderer)
+export const ropePoints = (o, l) => { const p = [o.pos]; if (l.wraps) for (let i = l.wraps.length - 1; i >= 0; i--) p.push(l.wraps[i].at); p.push(l.body ? l.body.pos : l.at); return p; };
 export const fixedRope = l => { const b = l.body; return !b || anchored(b) || !!b.block || !!b.heldBy || !!b.hold; };
 const held = s => (s.grab || s.crawl) && !!s.contact && !s.full;
 // footing: standing on something, or holding or climbing it. It is what fills the tank
@@ -47,15 +50,59 @@ export function ropePull(s, dt) {
   if (_acc.dot(s.vel) > 0) { const sp = s.vel.length(); if (sp > G.soft) _acc.multiplyScalar(Math.max(0, (G.hard - sp) / (G.hard - G.soft))); } // a pull that would add speed fades out toward the top
   s.vel.addScaledVector(_acc, dt); s.gas = Math.max(0, s.gas - n * dt); s.pulling = n;
 }
+/* A rope meets a trunk by bending round it: a stack of points on box edges (l.wraps, the nearest to the owner last), each where the rope is the shortest it can be. The rope's length is
+   one length, so a bend takes its straight run (span) out of the free part (l.r), and undoing the bend gives it back. Only + - * / and square roots and the signs of them, so it replays. */
+const WRAP = { most: 6, least: 0.5, shrink: 0.05, out: 0.02, off: 0.02 }; // shrink: a rope only touches a box this far inside its skin, or its own anchor would count. out: the bend is this far off the edge. off: metres past the edge's plane before a bend comes off
+const _m = V3(), _eu = V3();
+// the box a segment a to b goes through, deepest first met: { st, inAx, inSg, outAx, outSg } or null
+function through(a, b) {
+  let best = null, bt = 1;
+  for (const st of W.stars) { if (st.s) continue;
+    let t0 = 0, t1 = 1, inAx = -1, outAx = -1, inSg = 0, outSg = 0, hit = true;
+    for (let k = 0; k < 3; k++) { const o = a.getComponent(k), d = b.getComponent(k) - o, lo = st.min.getComponent(k) + WRAP.shrink, hi = st.max.getComponent(k) - WRAP.shrink;
+      if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) { hit = false; break; } continue; }
+      let ta = (lo - o) / d, tb = (hi - o) / d, sa = -1, sb = 1; if (ta > tb) { const q = ta; ta = tb; tb = q; sa = 1; sb = -1; }
+      if (ta > t0) { t0 = ta; inAx = k; inSg = sa; } if (tb < t1) { t1 = tb; outAx = k; outSg = sb; } if (t0 >= t1) { hit = false; break; } }
+    if (hit && inAx >= 0 && outAx >= 0 && t0 < bt) { bt = t0; best = { st, inAx, inSg, outAx, outSg }; }
+  }
+  return best;
+}
+// the point on box st's edge (faces inAx/inSg and outAx/outSg) where a rope from a to p is shortest, into out
+function edgePoint(st, f, a, p, out) {
+  const c = 3 - f.inAx - f.outAx, e1 = (f.inSg > 0 ? st.max : st.min).getComponent(f.inAx) + f.inSg * WRAP.out, e2 = (f.outSg > 0 ? st.max : st.min).getComponent(f.outAx) + f.outSg * WRAP.out;
+  const da = Math.sqrt((a.getComponent(f.inAx) - e1) ** 2 + (a.getComponent(f.outAx) - e2) ** 2), dp = Math.sqrt((p.getComponent(f.inAx) - e1) ** 2 + (p.getComponent(f.outAx) - e2) ** 2);
+  const za = a.getComponent(c), z = za + (p.getComponent(c) - za) * (da + dp > 1e-9 ? da / (da + dp) : 0);
+  out.setComponent(f.inAx, e1); out.setComponent(f.outAx, e2); out.setComponent(c, Math.max(st.min.getComponent(c), Math.min(st.max.getComponent(c), z))); return out;
+}
+// false: the rope is gone
+function wrapRope(s, l) {
+  if (l.body) return true; const ws = l.wraps || (l.wraps = []);
+  for (let n = 0; n < WRAP.most && ws.length; n++) { // undo first
+    const w = ws[ws.length - 1], q = ws.length > 1 ? ws[ws.length - 2].at : l.at;
+    _m.set(0, 0, 0).setComponent(3 - w.f.inAx - w.f.outAx, 1); _e.subVectors(w.at, q); _m.cross(_e); const len = _m.length();
+    if (len > 1e-6 && _m.dot(_eu.subVectors(s.pos, w.at)) * w.sg / len < -WRAP.off) { ws.pop(); l.r += w.span; continue; }
+    edgePoint(w.st, w.f, q, s.pos, _t); const span = _t.distanceTo(q); l.r = Math.max(WRAP.least, l.r + w.span - span); w.at.copy(_t); w.span = span; break; // the rope slides along the edge
+  }
+  for (let n = 0; n < 4; n++) {
+    const a = anchorOf(l), h = through(a, s.pos); if (!h) break;
+    if (h.inAx === h.outAx || ws.length >= WRAP.most) { const side = l.side; releaseLine(s, false, l); emit('ropebreak', { id: s.id, side, g: 0 }); return false; }
+    // the edge is where the rope goes in on its way from the anchor and where it comes out
+    const w = { st: h.st, f: { inAx: h.inAx, inSg: h.inSg, outAx: h.outAx, outSg: h.outSg }, at: V3(), sg: 1, span: 0 }; edgePoint(h.st, w.f, a, s.pos, w.at); w.span = w.at.distanceTo(a);
+    if (w.span < 1e-4) break;
+    _m.set(0, 0, 0).setComponent(3 - h.inAx - h.outAx, 1); _e.subVectors(w.at, a); _m.cross(_e); w.sg = _m.dot(_eu.subVectors(h.st.c, w.at)) < 0 ? -1 : 1; // the box is on one side of the plane through the anchor and the edge: the rope bends while its owner is on that side
+    ws.push(w); l.r = Math.max(WRAP.least, l.r - w.span);
+  }
+  return true;
+}
 // the length, after the move. Closer than the rope is long, the rope is that much shorter from now on; at its end the body is held, as an arm holds it (physics.tether).
 // hit: the room has just put this body back where it may be, so only its speed is the rope's to change this time
 const SLACK = 1e-4;
 export function ropeLength(s, hit) {
   const two = !!s.line2;
-  for (const l of [s.line, s.line2]) { if (!l || !fixedRope(l)) continue;
+  for (const l of [s.line, s.line2]) { if (!l || !fixedRope(l) || !wrapRope(s, l)) continue;
     const at = anchorOf(l); _e.subVectors(s.pos, at); const r = _e.length(); if (r < 1e-6) continue;
     if (r > l.r + LINE.snap) { releaseLine(s, false, l); continue; } // what it was on jumped, or you did
-    if (r < l.r - SLACK) { l.r = Math.max(LINE.min, r); continue; }
+    if (r < l.r - SLACK) { l.r = Math.min(l.r, Math.max(LINE.min, r)); continue; }
     if (r <= l.r) continue;
     _e.divideScalar(r); const vr = s.vel.dot(_e); _t.copy(s.vel).addScaledVector(_e, -vr); const g = _t.lengthSq() / l.r;
     if (g > GRAV.breakG) { const side = l.side; releaseLine(s, false, l); emit('ropebreak', { id: s.id, side, g }); continue; }

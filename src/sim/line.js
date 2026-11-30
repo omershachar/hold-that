@@ -7,7 +7,7 @@
 import { V3, EYE, LINE, WHIP, GRAV, TUNE } from './constants.js';
 import { W, emit } from './ctx.js';
 import { rayAABB, rayEnv, los, anchored, pushShare, tether } from './physics.js';
-import { fixedRope, ropeKick } from './gravity.js';
+import { fixedRope, ropeKick, ropePoints } from './gravity.js';
 
 const _e = V3(), _d = V3(), _t = V3(), _o = V3();
 const eye = (s, out) => out.copy(s.pos).addScaledVector(s.up, EYE);
@@ -60,7 +60,7 @@ export function releaseLine(s, letGo = false, l = s.line) {
 export function cutRopes(s, aim, reach) {
   eye(s, _e); let n = 0; const ps = s.pilot != null ? W.pilots[s.pilot] : null;
   for (const o of W.soldiers) for (const l of [o.line, o.line2]) { if (!l || (W.gravity && o === s)) continue; // (where a rope is what holds you up, your own blade passes through your own)
-    const at = l.body ? l.body.pos : l.at; if (segDist(_e, aim, reach, o.pos, at) > LINE.cut) continue;
+    const pts = ropePoints(o, l); let cut = false; for (let k = 0; k < pts.length - 1 && !cut; k++) cut = segDist(_e, aim, reach, pts[k], pts[k + 1]) <= LINE.cut; if (!cut) continue;
     releaseLine(o, false, l); n++; if (ps) ps.stats.ropeCuts++; emit('ropecut', { id: o.id, by: s.id, at: [_c1.x, _c1.y, _c1.z] });
   }
   return n;

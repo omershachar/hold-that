@@ -672,9 +672,16 @@ lineGeo.setAttribute('position', new THREE.BufferAttribute(linePos, 3).setUsage(
 const lineRibbons = new THREE.Mesh(lineGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); lineRibbons.frustumCulled = false; scene.add(lineRibbons);
 const _la = V3(), _lb = V3(), _cw = V3(), _ls = V3();
 function ribbon(s, l, own, n) {
+  const from = n; if (l.wraps && l.wraps.length && !l.body) { // a rope bent round something: its straight runs, one ribbon each
+    for (let i = 0; i < l.wraps.length && n < MAX_LINES; i++) n = strip(i ? l.wraps[i - 1].at : l.at, l.wraps[i].at, s, n);
+    if (n >= MAX_LINES) return from; }
   if (s === own) _la.set(l.side * 0.3, -0.26, -0.5).applyQuaternion(camera.quaternion).add(_cw);
   else _la.set(-l.side * ARM.shoulder, ARM.shoulderY, 0.02).applyQuaternion(s.rq || s.q).add(s.rpos || s.pos);
-  _lb.copy(l.body ? l.body.rpos || l.body.pos : l.at);
+  return strip(_la, l.body ? l.body.rpos || l.body.pos : l.wraps && l.wraps.length ? l.wraps[l.wraps.length - 1].at : l.at, s, n);
+}
+const _pa2 = V3();
+function strip(a, b, s, n) {
+  _pa2.copy(a); _la.copy(_pa2); _lb.copy(b);
   _ls.crossVectors(_dir.subVectors(_lb, _la), _ctr.subVectors(_la, _cw)); if (_ls.lengthSq() < 1e-10) return n; _ls.normalize();
   const lw = ink ? LINE_WIDTH * 1.5 : LINE_WIDTH, wa = Math.max(_la.distanceTo(_cw) * lw, 0.0012), wb = _lb.distanceTo(_cw) * lw, o = n * 12;
   _la.toArray(linePos, o); _la.toArray(linePos, o + 3); _lb.toArray(linePos, o + 6); _lb.toArray(linePos, o + 9);

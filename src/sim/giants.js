@@ -31,7 +31,7 @@ const lift = (g, dy) => { for (const b of g.boxes) { b.c.y += dy; b.min.y += dy;
 // the giant goes down, cut by s with a blade moving at `speed` against it. Ropes on it have nothing to hold
 export function dropGiant(g, s, speed, at) {
   if (g.down) return;
-  for (const o of W.soldiers) for (const l of [o.line, o.line2]) { if (!l || l.body) continue; if (g.boxes.some(b => Math.max(b.min.x - l.at.x, l.at.x - b.max.x, b.min.y - l.at.y, l.at.y - b.max.y, b.min.z - l.at.z, l.at.z - b.max.z) < 0.2)) releaseLine(o, false, l); }
+  for (const o of W.soldiers) for (const l of [o.line, o.line2]) { if (!l || l.body) continue; if (l.wraps && l.wraps.some(w => g.boxes.includes(w.st))) { releaseLine(o, false, l); continue; } if (g.boxes.some(b => Math.max(b.min.x - l.at.x, l.at.x - b.max.x, b.min.y - l.at.y, l.at.y - b.max.y, b.min.z - l.at.z, l.at.z - b.max.z) < 0.2)) releaseLine(o, false, l); }
   g.down = true; g.upAt = W.time + GRAV.giantBack; g.drops++; lift(g, -SUNK); const ps = pilotStats(s); if (ps) ps.giants++;
   emit('giantDown', { giant: g.i, by: s.id, speed, own: s.vel.length(), tick: W.tick, at: at.toArray() });
 }
