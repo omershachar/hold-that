@@ -9,7 +9,7 @@ import '@fontsource/ibm-plex-mono/600';
 import {
   createWorld, armedBody, setCommand, step, drainEvents, emptyCommand, canTakeover, takeoverCandidates, countActive, finishTraining, probe, stateHash, outcome, pushSource, canLetGo, pilotSpread,
   nearestSurface, overGate, rayAABB, rayEnv, sweepEnv, pushExit, isKick, zoneOf, isActive, bind, enemyGateZ, battleDef, isArena, cutTarget, los, nextWeapon, carries, pickAnchor, canLine, ropeOn,
-  LOADOUTS, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, L, R, EYE, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEV_MAPS, DEFAULT_MAP, TRIM, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime,
+  LOADOUTS, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, L, R, EYE, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEV_MAPS, DEFAULT_MAP, TRIM, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, ARC, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime,
 } from '../sim/index.js';
 import { SET, store, saveSettings, resetSettings } from './settings.js';
 import { viewFov } from './view.js';
@@ -235,7 +235,7 @@ function showArenaEnd(result, how, who) {
   if (drift) v.textContent = result === 'win' ? 'Overrun' : 'Repelled';
   v.className = 'verdict ' + result;
   const HOW = {
-    score: `${result === 'win' ? 'You' : 'They'} reached ${def.scoreTo} first: ${a} to ${b}.`,
+    score: Math.min(a, b) >= def.scoreTo ? `Both sides reached ${def.scoreTo} in the same moment: ${a} to ${b}, and the lead was ${result === 'win' ? 'yours' : 'theirs'}.` : `${result === 'win' ? 'You' : 'They'} reached ${def.scoreTo} first: ${a} to ${b}.`, // the score is counted twice a second, so both can be there at one count: the side ahead has it
     capture: `${result === 'win' ? 'Your side' : 'They'} brought the flag home ${def.scoreTo} times: ${a} to ${b}.`,
     time: `Time. ${a} to ${b}${result === 'draw' ? ': nobody led.' : result === 'win' ? ', and the lead was yours.' : ', and the lead was theirs.'}`,
     survived: drift ? `They held out through ${sv && sv.waves} waves. The Drift goes back into the vents, for now.` : `Ten waves. The vents have gone quiet. ${sv && sv.kills} Drifters shattered.`,
@@ -529,7 +529,7 @@ function handleEvents() {
       case 'ropecut': { const s = world.soldiers[e.id], by = world.soldiers[e.by], at = V3().fromArray(e.at); sfx(Audio.ropeCut, at, s === mine || by === mine ? 1 : 0.6); emit(at, V3(), ICE, 0.3, 0.35, 12, 3.5); if (live) { if (by === mine) log(s === mine ? 'You cut your own rope.' : `You cut ${label(s)}'s rope.`, 'gold'); else if (s === mine) log(`${label(by)} cut your rope.`, 'enemy'); } break; }
       case 'snag': { const s = world.soldiers[e.id], at = V3().fromArray(e.at); sfx(Audio.snag, at, s === mine ? 1 : 0.6); emit(at, V3(), ICE, 0.2, 0.25, 5, 1.2); if (live && s === mine) log('A blade caught on your rope: swing it into someone.', 'gold'); break; }
       // the whip is a tell: loud, and heard by everyone near, as far as a shot
-      case 'whip': { const s = world.soldiers[e.id]; sfx(Audio.whip, s.pos, 1); emit(s.pos, V3(), WHIP_GLOW, 0.4, 0.5, 18, 3); if (s === mine) { FX.fovKick = Math.max(FX.fovKick, 0.6); log('The whip is on: the next cut goes through anything. No jets.', 'gold'); } break; }
+      case 'whip': { const s = world.soldiers[e.id]; sfx(Audio.whip, s.pos, 1); emit(s.pos, V3(), WHIP_GLOW, 0.4, 0.5, 18, 3); if (s === mine) { FX.fovKick = Math.max(FX.fovKick, 0.6); log(say(WORDS.feed.whip, { swing: swingOn(), strong: ARC.strong }), 'gold'); } break; }
       case 'push': { const s = world.soldiers[e.id]; if (e.kick || e.off != null) { s.fxKick = performance.now(); s.fxKickO = e.off != null ? world.soldiers[e.off] : null; } else s.fxPush = performance.now(); sfx(Audio.thud, s.pos, s === mine ? 0.9 * (0.7 + e.speed / PUSH_MAX * 0.5) : 0.5); if (s === mine) FX.fovKick = 0.5 + e.speed / PUSH_MAX; break; }
       case 'bump': { const s = world.soldiers[e.id]; sfx(Audio.bump, s.pos, Math.min(1, e.speed / 8)); if (s === mine) FX.shake = Math.max(FX.shake, Math.min(0.6, e.speed / 12)); break; }
       case 'corner': setCornerLit(1 - e.side, e.i, e.on); if (e.loud && live && e.side === mySide()) { Audio.chime(e.i); frostBurst(V3().fromArray(e.at).setZ(e.at[2] - Math.sign(e.at[2]) * 0.5), 20); } break;
@@ -1452,7 +1452,7 @@ function renderHelp() {
   const arms = helpReturn === 'title' ? SET.arms : world.arms, noLines = helpReturn === 'title' ? SET.lines === 'off' : world.lines === false, hasButton = id => touchName(id) && !(noLines && (id === 'lineL' || id === 'lineR')) && !(id === 'swap' && arms !== 'standard') && !((id === 'throw' || id === 'style') && arms === 'guns');
   $('helpKeys').innerHTML = actionsFor(helpReturn === 'title' ? !!SET.swing : styleMine()).map(([group, list]) => [group, list.filter(([id]) => input.pad ? padName(id) : !isTouch || hasButton(id))]).filter(([, list]) => list.length).map(([group, list]) => `<h3>${group}</h3><ul class="controls">${list.map(([id, label]) => `<li><span>${label}</span><span>${kbd(id)}</span></li>`).join('')}</ul>`).join('')
     + say(WORDS.help.device, { arms, noRopes: noLines });
-  $('helpFlow').innerHTML = say(WORDS.help.flow, { arms, noRopes: noLines, min: SWING.min, whipWindow: WHIP.window });
+  $('helpFlow').innerHTML = say(WORDS.help.flow, { arms, noRopes: noLines, min: SWING.min, whipWindow: WHIP.window, swing: helpReturn === 'title' ? !!SET.swing : swingOn(), strong: ARC.strong }); // the whip's paragraph is the swing's when the swing is on: the setting from the title, the battle's own inside one
 }
 function openHelp(from) { helpReturn = from; if (from === 'play') togglePause(true); renderHelp(); state.mode = 'help'; showOnly('help'); }
 // What's new: the latest three versions of news.js, opened from the version on the title and closed the way Help is
@@ -1501,7 +1501,7 @@ function updateHint(s) {
     else if (s.absorb) t = h(H.landing);
     else if (s.guard) t = h(H.guard);
     else if (guardHeld() && s.blade && s.hand === 'blade' && !s.fr.arms) t = h(H.knocked);
-    else if (s.whip && !swingOn()) t = h(H.whip); // with the real swing a cut is as hard as it is moving: the whip promises nothing
+    else if (s.whip) t = h(swingOn() ? H.whipSwing : H.whip); // with the real swing a cut is as hard as it is moving: the whip promises nothing, and its hint says so
     else if (hooked(s) && s.blade && !s.zombie && !s.fr.arms && !s.carry) t = h(H.hooked);
     else if (s.line) t = h(H.onRope);
     else if (s.hold) t = h(s.hold.full || s.hold.orb ? H.holdBody : H.clinch);

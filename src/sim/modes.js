@@ -234,6 +234,7 @@ export function arenaCheckWin() {
   const def = W.def;
   if (W.arena === 'survival') { if (!W.armies[0].soldiers.some(isActive)) finish(1, 'overrun'); return; }
   const [a, b] = W.score;
-  if (a >= def.scoreTo || b >= def.scoreTo) return finish(a >= def.scoreTo ? 0 : 1, W.arena === 'ctf' ? 'capture' : 'score');
+  // the score is read twice a second, so both sides can be past it by then: the side ahead wins, and level they play on, the next point taking it
+  if ((a >= def.scoreTo || b >= def.scoreTo) && a !== b) return finish(a > b ? 0 : 1, W.arena === 'ctf' ? 'capture' : 'score');
   if (W.time > def.timeLimit) finish(a > b ? 0 : b > a ? 1 : -1, 'time');
 }

@@ -137,3 +137,16 @@ test('the blade style is an action with a key, a pad button and a touch button, 
   assert.equal(padName('style'), 'LT + B'); assert.equal(touchName('style'), 'Style');
   assert.equal(settleKeys({ push: 'KeyN' }).style !== 'KeyN' && !!settleKeys({ push: 'KeyN' }).style, true, 'a saved map with N taken gives it a free key');
 });
+
+test('with the real swing off the whip\'s words are the instant cut\'s, as they were; with it on they are the swing\'s', () => {
+  const OLD = 'your next cut goes through frozen limbs and plates', off = say(WORDS.help.flow, A), on = say(WORDS.help.flow, { ...A, swing: true, strong: 16 }), whipLi = /<li><b>Whip\.<\/b>.*?<\/li>/;
+  assert.equal(say(WORDS.help.flow, { ...A, swing: false, strong: 16 }), off);
+  assert.ok(off.includes(`<li><b>Whip.</b> Let go of a fast rope with a blade on you: for 2 seconds ${OLD}, and being shot does not stop it. Everyone can see and hear it, your jets are off, and landing, kicking or cutting ends it.</li>`));
+  assert.ok(!on.includes(OLD) && on.includes('Close on them at 16 m/s or more and a swing that lands freezes the whole suit, through a plate or a guard. A slow touch only shoves.'), on);
+  assert.equal(on.replace(whipLi, ''), off.replace(whipLi, ''), 'nothing but the whip\'s paragraph changes');
+  assert.equal(say(WORDS.feed.whip, { swing: false, strong: 16 }), 'The whip is on: the next cut goes through anything. No jets.');
+  assert.equal(say(WORDS.feed.whip, { swing: true, strong: 16 }), 'The whip is on: no jets. Meet them at 16 m/s or more and a swing that lands freezes the whole suit.');
+  assert.equal(say(WORDS.hints.whip, { ...A, bladeOut: true }), 'whip on · LMB cut · no jets');
+  assert.equal(say(WORDS.hints.whipSwing, { ...A, bladeOut: true }), 'whip on · no jets · LMB swing · speed is what cuts');
+  input.touch = true; assert.equal(say(WORDS.hints.whipSwing, { ...A, noCut: true }), 'whip on · no jets · speed is what cuts');
+});
