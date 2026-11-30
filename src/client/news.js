@@ -3,6 +3,11 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.14.1', date: '2026-11-30', items: [
+    'After a loss or a draw, Play again is the main button on the end screen.',
+    'For hosts: starting the game makes the status page\'s key by itself, and the status command prints its link.',
+    'Under the hood: the first parts of a new way to swing the blade, switched off for now.',
+  ] },
   { v: '0.14.0', date: '2026-11-29', items: [
     'Menus say what they are: the heading names the screen, and every action has one name (Start, Back, Main menu, Play again, Leave room).',
     'Locked drills, medals you have not earned and the lines between rows can now be seen.',

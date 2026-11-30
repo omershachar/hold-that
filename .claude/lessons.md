@@ -34,3 +34,5 @@ What went wrong once, and what prevents it. Every agent reads this before it sta
 | 2026-11-29 | checks | The computed-style dump missed that, because it never ran a battle -> a style dump that never runs a battle proves nothing about the HUD in a battle. |
 | 2026-11-29 | reviews | The builders' own proofs missed what an independent review found -> run the reviewer before merging, and before every release. |
 | 2026-11-29 | checks | The nine suites run one by one are 494 checks; the full `node tools/e2e.cjs` is 623 -> "every suite" means the full runner. |
+| 2026-11-30 | rules | Hits were collected first and applied after, but each hit's speed was read at apply time, off velocities an earlier hit had changed -> collect-then-apply is only order-free if the values are collected too. |
+| 2026-11-30 | checks | An edit made after the check had passed broke the sandbox -> rerun the check after the last edit, not before it. |
