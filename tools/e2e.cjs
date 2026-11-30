@@ -517,7 +517,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   const frozenOk = t => t.replace(/Frozen: jump into a toonmate\s+Fire/g, ''); // out of action the button does read Fire
   await arm('blades'); const bt = await titleList(), bh = await helpText(); check('phone blades only: title controls and help offer no gun, and name Cut for Fire', !/\bGun\b|\bFire\b/.test(frozenOk(bt)) && /\bCut\b/.test(bt) && !/Swap gun|tap again for the gun|\bGun\n|\bFire\b/.test(frozenOk(bh)), { bt: bt.slice(0, 120), bh: (frozenOk(bh).match(/.*\b(gun|fire)\b.*/gi) || []).slice(0, 6) });
   await startIn('tdm', 'blades'); const bladesClinch = await inClinch().then(hintNow); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); check('phone blades only: the clinch hint names Cut', bladesClinch.held && /tap <kbd>Cut<\/kbd>/.test(bladesClinch.text), bladesClinch);
-  await arm('standard'); const st = await titleList(); check('phone with both: the title list names Fire, Cut, Blade and Gun', /Fire/.test(st) && /Cut/.test(st) && /Blade · Gun/.test(st), st.slice(0, 100));
+  await arm('standard'); const st = await titleList(); check('phone with both: the title list names Fire, Cut, Blade and Gun', /Fire/.test(st) && /Cut/.test(st) && /Blade · Throw · Gun/.test(st), st.slice(0, 100));
   }
   await B(phone, () => __battleroom.setManual(false));
   await ctx.close();
