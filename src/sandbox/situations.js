@@ -62,11 +62,10 @@ const duelTell = (b, H) => { const s = b.player, e = H.S(H.bot), st = H.styles, 
 // The forest: a room with gravity, flown on the two ropes. You stand on the ground at the middle of the room, in the open lane between the trunks (2 m off the room's centre lines, which are drawn on the ground), with a blade in hand.
 // alone: the bot is parked out of the room; else it stands on the ground 20 m in front of you. No score and no clock ends it
 const forestInit = alone => (b, H) => { const w = b.world, s = b.player, e = w.soldiers.find(m => m.army.side !== s.army.side); H.bot = e.id; H.alone = alone;
-  // no gun in the forest: the blades-only loadout, and the real swing on for this world (a cut is the blade's arc, as hard as it is moving).
-  // A two-sword loadout is being added to the rules (LOADOUTS in src/sim/weapons.js): when it is there, its name goes here in place of 'blades', and the hands below take what it carries
-  w.arms = 'blades'; w.swing = true; w.def = { ...w.def, scoreTo: Infinity, timeLimit: Infinity }; w.timeLimit = Infinity;
+  // no gun in the forest: a sword in each hand, as its room issues, and the real swing on for this world (a cut is the blade's arc, as hard as it is moving).
+  w.arms = 'twin'; w.twin = true; w.swing = true; w.def = { ...w.def, scoreTo: Infinity, timeLimit: Infinity }; w.timeLimit = Infinity;
   const y = s.pos.y; // it starts standing on the ground at its own end: that height is the ground's
-  for (const m of [s, e]) { m.vel.set(0, 0, 0); m.spin.set(0, 0, 0); m.crawl = null; m.swing = null; m.shieldT = -99; m.blade = true; m.stowed = false; m.hand = 'blade'; }
+  for (const m of [s, e]) { m.vel.set(0, 0, 0); m.spin.set(0, 0, 0); m.crawl = null; m.swing = null; m.shieldT = -99; m.blade = m.blade2 = true; m.stowed = false; m.hand = 'blade'; }
   s.pos.set(2, y, 2); b.P.bodyQ.identity(); b.P.pitch = 0; b.freecam(null);
   if (alone) H.park([s.id]); else { e.pos.set(2, y, -18); e.q.set(0, 1, 0, 0); e.ai.cmd.q = [0, 1, 0, 0]; e.ai.cmd.aim = [0, 0, 1]; }
   H.y0 = y; H.trunks = w.stars.filter(st => st.part === 'trunk').length; H.boughs = w.stars.filter(st => st.part === 'bough').length; };
