@@ -67,6 +67,7 @@ Every key can be rebound in Settings, and the help screen (H) always shows the c
 | Rope, left hand · right hand (hold) | Q · E |
 | Blade: draw it and cut; with the blade out, hold to guard | Right click |
 | Swap gun and blade · throw the blade | V · T |
+| Blade style: fast, medium, strong (only with the real swing on) | N |
 | Hands: weapon on its clip, both hands free | Y |
 | Set down: the enemy gate is under your feet · roll the view | R · [ ] |
 | Pick a toon · order it: follow, hold, gate, spread, lock | 1 to 6 · Z X G B L |
@@ -74,6 +75,8 @@ Every key can be rebound in Settings, and the help screen (H) always shows the c
 | Help · pause · sound · tactical map | H · Esc · M · Tab |
 
 A gamepad works everywhere, menus included. Phones get touch controls; turn the phone sideways.
+
+**The real swing** is an experiment, off unless you turn on "Experimental: real swing" in Settings: the blade sweeps and takes a moment to land. In a multiplayer room the setting of whoever made the room decides for everyone, and the lobby then shows "Real swing: on". With it on, the Blade style action steps through fast, medium and strong: N on a keyboard, LT + B on a gamepad, the Style button on a phone (there while the blade is in your hand). With the blade in hand, the blade line on the battle screen shows your style.
 
 ## Get the desktop app
 

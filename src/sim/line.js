@@ -4,7 +4,7 @@
 //
 // Let go of a fast line with a blade on you and the next second is the whip: the cut goes through whatever would have stopped it, and being shot no longer stops it.
 // Everything has its price: you are on a straight line anyone can read, with no jets to change it, and it is over at the first landing, kick or cut.
-import { V3, EYE, LINE, WHIP, GRAV } from './constants.js';
+import { V3, EYE, LINE, WHIP, GRAV, TUNE } from './constants.js';
 import { W, emit } from './ctx.js';
 import { rayAABB, rayEnv, los, anchored, pushShare, tether } from './physics.js';
 
@@ -101,7 +101,7 @@ export function linesStep(dt) {
   for (const s of W.soldiers) {
     if (s.whip) {
       if (W.time > s.whip.until || s.absorb || s.swing || s.grab) s.whip = null;
-      else if (s.full || s.fr.arms) whipStrike(s); // shot on the way in: the blade still arrives
+      else if (s.full || s.fr.arms) { if (W.swing || TUNE.swing > 0) s.whip = null; else whipStrike(s); } // shot on the way in: the blade still arrives. With the swing it does not: a cut there is a blade's speed, and a frozen arm swings nothing
     }
     for (const l of [s.line, s.line2]) { if (!l) continue;
       const o = l.body; l.t += dt;

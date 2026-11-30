@@ -21,7 +21,7 @@ Read the file before changing the area it covers, and keep it true when behaviou
 | Command | What it does |
 |---|---|
 | `npm ci` | Install. Once |
-| `npm test` | `node --test` over `test/*.test.mjs`: 419 tests, about 40 s |
+| `npm test` | `node --test` over `test/*.test.mjs`: 445 tests, about 40 s |
 | `node --test test/view.test.mjs` | One file |
 | `node --test --test-name-pattern="wide cap" test/view.test.mjs` | One test |
 | `npm run build && npm start` | The server in the foreground on `http://localhost:8790/`, no Docker |
@@ -33,6 +33,7 @@ Read the file before changing the area it covers, and keep it true when behaviou
 | `mise run check` | Unit tests + the short browser check: about a minute. Run this before calling work done |
 | `mise run check-full` | Unit tests + every browser check; after touching input, ropes, watching or the HUD |
 | `npm run sim -- 10 1` | Balance run: every drill x commander strategies x seeds (`MAP=sphere\|steel\|deep`) |
+| `node tools/forest-probe.mjs [--seed n]` | The forest's numbers, no browser: room size, trees, lanes, a fall, a swing, a jump, walking speed |
 | `npm run mcp` | The MCP server on stdio; `--http 8791` for Streamable HTTP |
 | `mise run clip [--seconds 20] [--shots wide,chase,close,fp]` | A clip of a bot battle at true game speed, into `clips/`, with contact sheets (JPEGs) to read frame by frame. About a minute a second |
 | `mise run clip --serve` | Serve `clips/` on the tailnet address for six hours |
@@ -68,7 +69,7 @@ Read the file before changing the area it covers, and keep it true when behaviou
 | `src/sim/` | The rules and nothing else. Fixed 60 Hz `STEP` | No DOM, no renderer, no `Math.random`. Randomness comes from the world's seeded stream (`rand`, `gauss` in `ctx.js`), so a world replays bit for bit from its seed and command log, and `stateHash()` proves it. It imports `three` for vector and quaternion maths only, which is why `three` is a runtime dependency of the server |
 | `src/sim/ctx.js` | Holds `W`, the world being stepped | Every public entry point calls `bind(w)` first and the internals read `W.*` instead of taking a parameter. A new exported function that reads world state must bind, or it reads whichever world was stepped last |
 | `src/sim/index.js` | The public surface | Code outside `src/sim/` imports from it, not from the files behind it |
-| Tuning | Data, not code | `TUNE`, `BLADE`, `ARC`, `STYLES`, `FLAG`, `MAPS`, `DEV_MAPS`, `DEFAULT_MAP` in `constants.js`; `MODES` and the star layouts in `battles.js`; `WEAPONS` and `LOADOUTS` in `weapons.js` |
+| Tuning | Data, not code | `TUNE`, `BLADE`, `ARC`, `STYLES`, `FLAG`, `GRAV`, `MAPS`, `DEV_MAPS`, `DEFAULT_MAP` in `constants.js`; `MODES` and the star layouts in `battles.js`; `WEAPONS` and `LOADOUTS` in `weapons.js` |
 | `src/net/protocol.js` | The wire. The server is authoritative: a room steps its world at 60 Hz and sends a snapshot at 20 Hz | A client builds a mirror world from the same config and seed (so stars and soldier ids match) and copies snapshots into it instead of stepping it; between snapshots bodies are dead-reckoned, and only a push and your own ropes are predicted. Anything that changes what crosses the wire bumps `PROTOCOL` and gets a line in `docs/MULTIPLAYER.md`; a new command field, event, message or tool gets its row in `docs/API.md` |
 | `server/` | `app.mjs` (static `dist/`, `/api/info`, `/healthz`, `/ws`, optional diagnostics log), `rooms.mjs` (rooms, seats, watchers, rate limits, counters), `status.mjs` + `status.html` (the host's status page, only with `STATUS_TOKEN`), `serve.mjs` (the CLI; configuration is environment variables only) | The Docker runtime image copies `server/`, `src/sim/` and `src/net/` and nothing else, so server code must not import from `src/client/` or `src/agent/` |
 | `src/agent/` + `mcp/` | `agent.js` is what a pilot can see and do (view, HUD, tactical map, inputs) with no MCP in it. `session.js` is a seat: an in-process battle whose clock only moves when the agent acts, or a real-time seat on a room server. `mcp/server.mjs` exposes those as tools | The MCP SDK and `zod` are optional dependencies: the server image is built without them |

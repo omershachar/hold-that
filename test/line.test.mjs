@@ -213,6 +213,14 @@ test('a whip cannot be stopped: shot on the way in, frozen arms or a frozen suit
   }
 });
 
+test('with the real swing on, a suit shot frozen during its whip lands no cut: the whip just ends', () => {
+  for (const part of ['arms', 'torso']) {
+    const { w, a, b } = whipUp(), d = a.vel.clone().normalize(); w.swing = true; b.pos.copy(a.pos).addScaledVector(d, 3); b.vel.copy(a.vel); freezePart(a, part, null); drainEvents(w);
+    const ev = []; for (let i = 0; i < 30; i++) { cmd(w, 0, {}); step(w); ev.push(...drainEvents(w)); }
+    assert.equal(a.whip, null, `${part}: the whip is gone`); assert.ok(!ev.some(e => e.type === 'cut' || e.type === 'slash'), `${part}: ${ev.map(e => e.type)}`); assert.equal(b.full, false); assert.ok(!Object.values(b.fr).some(Boolean), 'not a part of the enemy frozen');
+  }
+});
+
 test('a whip can be dodged: it is a fixed line, with no jets, and a miss spends it', () => {
   const { w, a, b } = whipUp(); const v = a.vel.clone(); hold(w, null, 0.1, { move: [1, 1], trim: true }); assert.ok(a.vel.distanceTo(v) < 1e-9, 'no jets on a whip'); b.pos.set(30, 30, 30);
   cmd(w, 0, { slash: true }); step(w); assert.equal(a.whip, null, 'the swing was the whip'); assert.equal(b.full, false);

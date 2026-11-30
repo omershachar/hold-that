@@ -29,6 +29,14 @@ test('every arena mode builds, plays out all-AI to a result, and replays identic
   }
 });
 
+test('when both sides are past the score at the half-second count, the side ahead wins, and level they play on to the next point', () => {
+  for (const [map, battle] of [['sphere', 'tdm'], ['steel', 'duel'], ['dojo', 'tdm']]) {
+    const to = MODES[battle].scoreTo, w = newWorld({ map, battle, pilots: 0, seed: 4 }); for (const s of w.soldiers) s.dormant = true; // nobody to score while we count
+    w.score = [to, to]; run(w, 1.2); assert.equal(w.result, null, `${map}: level, so nobody has won`);
+    w.score = [to, to + 1]; run(w, 0.6); assert.equal(w.result.winner, 1, `${map}: ${w.score.join('-')}`); assert.equal(outcome(w, 0), 'loss');
+  }
+});
+
 test('a cut freezes the part it lands on, shoves the body, and conserves momentum', () => {
   const w = createWorld({ battle: 'duel', seats: [0] }); const [a, b] = pair(w);
   const p0 = momentum(a, b);

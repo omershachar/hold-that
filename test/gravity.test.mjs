@@ -1,7 +1,7 @@
 // Gravity as an option of a world, and the forest: a dev room with a ground, trunks and boughs, where the ropes are how you move.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, stateHash, MAPS, DEV_MAPS, DEFAULT_MAP, GRAV, FOREST, PUSH_MAX, STEP, R, H, HX, HY, V3 } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, stateHash, MAPS, DEV_MAPS, DEFAULT_MAP, GRAV, FOREST, PUSH_MAX, HOLD, STEP, R, H, HX, HY, V3 } from '../src/sim/index.js';
 import { run } from './helpers.mjs';
 
 const forest = (o = {}) => createWorld({ map: 'forest', battle: 'duel', seats: [0], seed: 7, ...o });
@@ -111,3 +111,17 @@ test('a forest duel between two bots runs 60 s with every number finite and nobo
   assert.equal(stateHash(w), stateHash(duel()));
   const team = run(forest({ battle: 'tdm', seats: undefined, pilots: 0 }), 20); for (const s of team.soldiers) assert.ok(s.pos.toArray().every(Number.isFinite) && s.pos.y >= FLOOR - 1e-6);
 });
+
+// a rope and a held body do not go together, with gravity or without (line.js: a hold lets the rope go), so a pilot who takes a body on a rope falls with it
+const finite = s => [s.pos, s.vel, s.spin].every(v => v.toArray().every(Number.isFinite));
+const pairFalls = (freeze, name) => test(name, () => {
+  const { w, s } = pilotAt(0, FLOOR + 30, 0), o = w.soldiers.find(x => x !== s); o.pos.set(0, FLOOR + 30, -1.2); o.vel.set(0, 0, 0); o.grab = false; o.contact = null; if (freeze) o.full = true;
+  rope(s, V3(0, FLOOR + 50, 0), 20); const grab = c => { c.grab = true; c.line = 1; };
+  play(w, 1, grab); assert.equal(s.hold, o, 'held'); assert.equal(s.line, null, 'a hold lets the rope go');
+  for (const b of [s, o]) assert.ok(Math.abs(b.vel.y + G * 1) < 0.5 && Math.hypot(b.vel.x, b.vel.z) < 0.5, `falling at ${b.vel.toArray()}: g for a second, and nothing gained`);
+  assert.ok(Math.abs(s.pos.distanceTo(o.pos) - HOLD.grip) < 0.01, `${s.pos.distanceTo(o.pos)} m apart`);
+  let low = Infinity; play(w, 5, grab, () => { low = Math.min(low, s.pos.y, o.pos.y); assert.ok(finite(s) && finite(o)); });
+  assert.ok(low >= FLOOR - 1e-6, `lowest ${low - FLOOR} m over the ground`); assert.ok(s.vel.length() < 0.01 && o.pos.y < FLOOR + 3 && s.pos.y < FLOOR + 3, 'both are down and still');
+});
+pairFalls(true, 'a pilot on a rope who takes hold of a frozen body lets the rope go, and the pair falls together at g and lands on the ground');
+pairFalls(false, 'two suits in a clinch fall together at g and land on the ground, with every number finite');

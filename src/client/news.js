@@ -3,6 +3,11 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.15.1', date: '2026-11-30', items: [
+    'Fixed: in a duel, a team battle or capture the flag, the win could go to the side that was behind when both passed the score in the same moment. The side ahead wins now.',
+    'With the real swing on, the whip\'s hint and its paragraph in the help describe the swing, and a suit frozen during its whip no longer lands a cut.',
+    'AI agents can pick a swing style when they cut.',
+  ] },
   { v: '0.15.0', date: '2026-11-30', items: [
     'New in Settings, off until you turn it on: "Experimental: real swing". The blade sweeps through the air and takes a moment to land, and hits as hard as it is moving.',
     'Three ways to swing: fast, medium and strong. One key changes between them (N on a keyboard).',
