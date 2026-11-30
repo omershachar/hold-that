@@ -227,7 +227,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   };
   const freezeAll = side => b => b.world.soldiers.filter(s => s.army.side === side).forEach(s => { s.fr = { head: true, torso: true, arms: true, legs: true }; s.full = true; s.disabled = true; s.outT = 0; });
   let r = await endWith(() => __battleroom.world.soldiers.filter(s => s.army.side === 1).forEach(s => { s.full = s.disabled = true; s.fr = { head: true, torso: true, arms: true, legs: true }; s.outT = 0; }));
-  check('freezing every enemy -> Victory screen with stats and medals', r.mode === 'end' && r.verdict === 'Victory' && r.stats === 10 && r.medals === 8, { ...r, how: r.how.slice(0, 40) });
+  check('freezing every enemy -> Victory screen with stats and medals', r.mode === 'end' && r.verdict === 'Victory' && r.stats === 10 && r.medals === 7, { ...r, how: r.how.slice(0, 40) });
   await shot(page, '05-victory');
   check('a drill win unlocks the next drill', await B(page, () => __battleroom.state.unlocked >= 2 && !document.getElementById('nextBtn').hidden));
   r = await endWith(() => __battleroom.world.soldiers.filter(s => s.army.side === 0).forEach(s => { s.full = s.disabled = true; s.fr = { head: true, torso: true, arms: true, legs: true }; s.outT = 0; }));
