@@ -217,4 +217,6 @@ export const gravImpact = e => { const w = WORDS.grav.impact[e.tier] || ''; retu
 // a battle's tip: the form here when it names a key, the sim's own words when it does not
 export const tipFor = (id, def) => WORDS.brief.tips[id] ? say(WORDS.brief.tips[id]) : def.tip;
 // the HUD's blade line: with the real swing on (an experiment), the fighting style of the swing follows it; with it off, nothing does
+// with two swords (a room with gravity), the line's first words: how many are still in hand
+export const swordsWord = n => n > 1 ? 'Two swords' : 'One sword';
 export const bladeWord = (base, style, swingOn) => swingOn && WORDS.style[style] ? `${base} · ${WORDS.style[style]}` : base;
