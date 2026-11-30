@@ -3,6 +3,10 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.14.2', date: '2026-11-30', items: [
+    'Nothing you can see yet: this version carries the next blade under the hood, switched off.',
+    'In the works: a blade that really sweeps, three ways to swing it, swings that follow one another, and a guard that stops what lands on it.',
+  ] },
   { v: '0.14.1', date: '2026-11-30', items: [
     'After a loss or a draw, Play again is the main button on the end screen.',
     'For hosts: starting the game makes the status page\'s key by itself, and the status command prints its link.',
