@@ -54,7 +54,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
         await page.evaluate(h => { location.hash = h; }, await page.evaluate(() => __sandbox.link({ level: 0 }))); await page.waitForFunction(() => window.__foe.e.ai.level === 0, null, { polling: 100, timeout: 20000 }).catch(() => { });
         lvl.live = await page.evaluate(() => window.__foe.e.ai.level); lvl.told = ((await page.evaluate(() => __sandbox.advance(0))).text.match(/level: [a-z ]+/) || [])[0]; lvl.link = await page.evaluate(() => __sandbox.link());
         await style('medium'); await page.evaluate(() => { const f = window.__foe, e = f.e; e.pos.copy(f.pos); e.vel.copy(f.vel); e.dormant = false; e.ai.think = f.think; }); }
-      // the forest: its trunks are there and gravity is on; let go under a bough the pilot falls; a rope fired by the real key into the bough holds him up for four seconds; let go again, he falls again.
+      // the forest: its trunks are there and gravity is on; let go under a bough the pilot falls; a rope fired by the real key into the bough pulls him up while it is held; let go, he falls again.
       // Each is read in the page as it is stepped. The mouse is moved before the click, or taking the pointer would turn the look
       let fo = null; if (s.forest) { await page.mouse.move(750, 450); await wait(100); await page.mouse.click(750, 450); await wait(400);
         const frames = () => page.evaluate(() => new Promise(r => { const f = document.getElementById('game').contentWindow; let n = 3; const g = () => (--n <= 0 ? r() : f.requestAnimationFrame(g)); f.requestAnimationFrame(g); }));
@@ -66,9 +66,9 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
           if (p.line || p.line2) return null; const y0 = p.pos.y; b.step(30); return { trunks: w.stars.filter(st => st.part === 'trunk').length, boughs: w.stars.filter(st => st.part === 'bough').length, gravity: w.gravity, fell: +(y0 - p.pos.y).toFixed(2), under: +(bough.min.y - p.pos.y).toFixed(1) }; });
         await stage(); await frames(); await frames(); fo = await stage(); if (!fo) throw new Error('the forest check could not stage the pilot under a bough');
         await frames(); await page.keyboard.down('KeyE'); await frames();
-        Object.assign(fo, await page.evaluate(() => { const b = __sandbox.game, p = b.player; b.step(2); const roped = !!(p.line || p.line2), y1 = p.pos.y; let low = y1, kept = roped; for (let k = 0; k < 240; k++) { b.step(1); low = Math.min(low, p.pos.y); kept = kept && !!(p.line || p.line2) && !p.contact; } return { roped, hung: kept, sank: +(y1 - low).toFixed(2), readout: __sandbox.fly }; }));
+        Object.assign(fo, await page.evaluate(() => { const b = __sandbox.game, p = b.player; b.step(2); const roped = !!(p.line || p.line2), y1 = p.pos.y; let kept = roped; for (let k = 0; k < 18; k++) { b.step(1); kept = kept && !!(p.line || p.line2); } return { roped, held: kept, rose: +(p.pos.y - y1).toFixed(2) }; })); await frames(); fo.readout = await page.evaluate(() => __sandbox.fly);
         await page.keyboard.up('KeyE'); await frames();
-        Object.assign(fo, await page.evaluate(() => { const b = __sandbox.game, p = b.player, y = p.pos.y; b.step(45); return { letGo: !(p.line || p.line2), fellAgain: +(y - p.pos.y).toFixed(2), told: __sandbox.advance(0).text }; })); }
+        Object.assign(fo, await page.evaluate(() => { const b = __sandbox.game, p = b.player; b.step(2); const letGo = !(p.line || p.line2); let top = p.pos.y; for (let k = 0; k < 150; k++) { b.step(1); top = Math.max(top, p.pos.y); } return { letGo, fellAgain: +(top - p.pos.y).toFixed(2), told: __sandbox.advance(0).text }; })); }
       // the picture two thirds of the way through, the verdict at the end
       const mid = await page.evaluate(n => __sandbox.advance(n), Math.round(s.n * 0.66)); await shot('situation-' + name);
       const end = await page.evaluate(n => __sandbox.advance(n), s.n + 45);
@@ -81,7 +81,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
       if (sty) ok = ok && sty.fast.st === 'fast' && sty.strong.st === 'strong' && sty.strong.len > sty.fast.len && sty.medium.second && sty.medium.gap === 0 && sty.medium.n === 1 && sty.medium.told.counts.chains >= 1;
       if (lvl) ok = ok && lvl.start === 2 && lvl.live === 0 && lvl.told === 'level: easier' && /level=0/.test(lvl.link);
       if (s.id === 'whip-guard') ok = ok && end.armed && end.guarded && end.landed;
-      if (fo) ok = ok && fo.trunks === 36 && fo.boughs === 6 && fo.gravity > 0 && fo.fell > 0.8 && fo.roped && fo.hung && fo.sank < 3 && fo.readout && fo.readout.rope > 5 && fo.letGo && fo.fellAgain > 1;
+      if (fo) ok = ok && fo.trunks === 36 && fo.boughs === 6 && fo.gravity > 0 && fo.fell > 0.8 && fo.roped && fo.held && fo.rose > 2 && fo.readout && fo.readout.rope > 5 && fo.letGo && fo.fellAgain > 1;
       check(`situation ${name}: ${end ? end.text : o.error}`, !!ok, o.error || o.errors[0] || fo || (sty ? { ...sw, fast: sty.fast.len, strong: sty.strong.len, chain: { second: sty.medium.second, gap: sty.medium.gap, n: sty.medium.n }, counts: sty.medium.told.counts, level: lvl } : sw) || (mid && mid.text));
     }
     for (const id of lists.screens) {

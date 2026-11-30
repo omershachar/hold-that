@@ -11,7 +11,7 @@ export const TABLES = ['LINE', 'GRAV', 'TRIM'];
 export const GROUPS = [
   { id: 'first', title: 'Start here', open: true },
   { id: 'pull', title: 'Rope pull' }, { id: 'speed', title: 'Speed limits' }, { id: 'gas', title: 'Gas' }, { id: 'refire', title: 'Re-fire' },
-  { id: 'impact', title: 'Impact' }, { id: 'roll', title: 'Roll' }, { id: 'move', title: 'Jump, walking and air control' },
+  { id: 'impact', title: 'Impact' }, { id: 'roll', title: 'Roll' }, { id: 'move', title: 'Jump, walking, air control, swords and giants' },
 ];
 const K = (group, key, label, unit, min, max, step, at = 'GRAV.' + key, sub) => ({ key, label, unit, min, max, step, at, group, ...(sub ? { sub } : {}) });
 const HIT = 'How fast into a surface is too fast';
@@ -28,6 +28,9 @@ export const KNOBS = [
   K('pull', 'pullMost', 'The most two ropes pull together', 'm/s²', 20, 100, 1),
   K('pull', 'breakG', 'A taut rope breaks at this turn', 'm/s²', 60, 1200, 10),
   K('pull', 'rope', 'Rope length (how far one reaches)', 'm', 15, 120, 5, 'LINE.range'),
+  K('pull', 'near', 'Nearer its anchor than this a rope holds and does not pull', 'm', 0, 15, 0.5),
+  K('pull', 'landFrom', 'Grab held on a rope brakes from this far', 'm', 0, 40, 1),
+  K('pull', 'landSpeed', 'Grab held on a rope brakes down to', 'm/s', 2, 12, 0.5),
   K('speed', 'hard', 'Hard cap (no pull adds speed at it; keep it above the top speed)', 'm/s', 40, 90, 1),
   K('gas', 'refill', 'Refill with footing (seconds of pull a second)', 's/s', 0.5, 12, 0.5),
   K('refire', 'refire', 'A hand fires again after its rope comes off', 's', 0, 2, 0.05),
@@ -44,6 +47,9 @@ export const KNOBS = [
   K('roll', 'rollSmall', 'The body is that small for', 'ticks', 0, 30, 1),
   K('roll', 'rollCd', 'Wait between two bursts', 's', 0, 6, 0.25),
   K('roll', 'rollGround', 'A ground roll goes', 'm', 1, 10, 0.5),
+  K('move', 'giantCut', 'A giant drops to a blade through its neck at', 'm/s', 2, 30, 0.5),
+  K('move', 'giantBack', 'A dropped giant stands again after', 's', 1, 30, 0.5),
+  K('move', 'tapTicks', 'The guard key held shorter than this swings the left sword', 'ticks', 3, 30, 1),
   K('move', 'jump', 'Jump (a full push; yours only)', 'm/s', 5, 40, 1, 'jump'),
   K('move', 'walk', 'Walking speed', 'm/s', 1, 15, 0.5),
   K('move', 'air', 'Air control (how hard the suit steers in flight)', 'm/s²', 0, 30, 1, 'TRIM.acc'),
