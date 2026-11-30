@@ -57,7 +57,7 @@ export class NetClient {
   frame(cmd) {
     if (!this.world) return;
     advanceMirror(this.world, now(), 0.35);
-    const t = performance.now(), urgent = cmd && (cmd.push || (cmd.fire && !this.lastFire) || cmd.order || cmd.takeover || cmd.freezeLegs || cmd.slash || cmd.throw || cmd.swap || cmd.stow || (cmd.line || 0) !== (this.lastLine || 0));
+    const t = performance.now(), urgent = cmd && (cmd.push || (cmd.fire && !this.lastFire) || cmd.order || cmd.takeover || cmd.slash || cmd.throw || cmd.swap || cmd.stow || (cmd.line || 0) !== (this.lastLine || 0));
     this.lastFire = !!cmd && cmd.fire;
     // no commands go while a menu is open, and a line must not stay out behind it: this says let go, over a few frames, since a command the server has not stepped yet can still hold a press
     if (!cmd && this.lastLine) this.linesOff = 4;

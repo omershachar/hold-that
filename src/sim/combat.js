@@ -86,7 +86,7 @@ function alert(shooter, hit, origin, d, t) {
 }
 
 // a pilot's gun is not a laser: shots spread a little, more while flying fast, less when braced (holding a
-// surface, or on frozen legs: the steady gun platform the self-freeze is for). Returns the degrees of spread
+// surface, or on frozen legs). Returns the degrees of spread
 export function pilotSpread(s) {
   const braced = (s.grab && s.contact) || s.fr.legs || !!s.hold;
   return (braced ? 0.06 : 0.15) + 0.03 * s.vel.length() + 0.075 * s.spin.length() + (s.staggerT > W.time ? 0.75 : 0); // and a body turning, or just kicked, shoots worse

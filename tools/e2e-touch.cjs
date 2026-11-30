@@ -53,7 +53,8 @@ async function touchChecks({ browser, url, check, watch }) {
   check('touch: the first finger lifts: the second, still down, takes over the view', await moved(2, c[0] + 40, c[1] + 20)); await lift(2);
 
   /* ---------- on a star with frozen legs, Push lets go ---------- */
-  await enter(0, {}); await tap('#tFreeze'); await B(() => __battleroom.step(2));
+  await enter(0, {}); check('touch: no button freezes your own legs, and Set down is off as it comes', await B(() => !document.getElementById('tFreeze') && !/frz|legs/i.test(document.getElementById('touch').textContent) && getComputedStyle(document.getElementById('tDown')).display === 'none'));
+  await B(() => { __battleroom.freezeLegs(); __battleroom.step(2); });
   check('touch: legs frozen in flight, Push is dimmed', await B(() => { const b = __battleroom; b.step(1); return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(b.player.fr.legs && document.getElementById('tPush').classList.contains('off'))))); }));
   await B(() => { const b = __battleroom, me = b.player, st = b.world.stars[0]; b.world.stars = [st]; me.shieldT = -99; me.pos.copy(st.c); me.pos.y += (st.s || st.h.y) + 1.1; me.vel.set(0, 0, 0); me.grab = true; b.step(2); }); await frames(page, 2);
   const onStar = await B(() => { const b = __battleroom, me = b.player; return { legs: me.fr.legs, contact: me.contact && me.contact.kind, grab: me.grab, off: document.getElementById('tPush').classList.contains('off'), hint: document.getElementById('hint').innerHTML }; });
@@ -158,7 +159,7 @@ async function touchChecks({ browser, url, check, watch }) {
   await B(() => { const P = BaseAudioContext.prototype, native = Object.getOwnPropertyDescriptor(P, 'state'), res = AudioContext.prototype.resume; window.__told = null; window.__resumes = 0; Object.defineProperty(P, 'state', { configurable: true, get() { return window.__told || native.get.call(this); } }); AudioContext.prototype.resume = function () { window.__resumes++; return res.call(this); }; window.__unstub = () => { Object.defineProperty(P, 'state', native); AudioContext.prototype.resume = res; }; });
   for (const told of ['interrupted', 'suspended']) {
     await B(t => { window.__told = t; window.__resumes = 0; }, told);
-    const [x, y] = await mid('#tFreeze'); await press(1, x, y); const onPress = await B(() => window.__resumes); await lift(1); const onLift = await B(() => window.__resumes);
+    const [x, y] = await mid('#tTuck'); await press(1, x, y); const onPress = await B(() => window.__resumes); await lift(1); const onLift = await B(() => window.__resumes);
     check(`touch: audio ${told}: a battle button's lift resumes it`, onPress === 0 && onLift > 0, { onPress, onLift });
   }
   await B(() => { window.__told = null; });
@@ -330,8 +331,9 @@ async function touchChecks({ browser, url, check, watch }) {
   await B(() => __battleroom.step(60));
   { const [x, y] = await mid('#tBlade'), t = Date.now() / 1000; at = t; await press(1, x, y); at = 0; await wait(450); await B(() => __battleroom.step(2)); await frames(page, 2); const armed = await label('#tBlade'); at = t + 0.45; await lift(1); at = 0; await B(() => __battleroom.step(2)); const h4 = await hand(), b4 = await buttons();
     check('touch: holding Gun is the guard: Guard while it is up, and the blade still in hand after', armed === 'Guard' && h4.blade && h4.hand === 'blade' && await B(() => __battleroom.world.blades.length) === 0 && b4.blade === 'Gun', { armed, h4, b4 }); }
-  { const [x, y] = await mid('#tBlade'); await press(1, x, y); await frames(page, 2); { const [dx, dy] = await mid('#tDown'); await press(2, dx, dy); await lift(2); } await lift(1); await B(() => __battleroom.step(2)); const h5 = await hand(), b5 = await buttons();
-    check('touch: Set down with the guard held throws: the gun in hand, the blade gone', !h5.blade && h5.hand === 'gun' && await B(() => __battleroom.world.blades.length) === 1 && b5.blade === 'Gone' && b5.fire === 'Fire', { h5, b5 }); }
+  { await frames(page, 2); const shown = await page.locator('#tThrow').isVisible(); await tap('#tThrow'); await B(() => __battleroom.step(2)); await frames(page, 2); const h5 = await hand(), b5 = await buttons(), hid = !await page.locator('#tThrow').isVisible();
+    check('touch: Throw is there with the blade in hand and gone with it', shown && hid, { shown, hid });
+    check('touch: Throw throws: the gun in hand, the blade gone', !h5.blade && h5.hand === 'gun' && await B(() => __battleroom.world.blades.length) === 1 && b5.blade === 'Gone' && b5.fire === 'Fire', { h5, b5 }); }
 
   // the other loadouts: reached by the battle's own arms, set before any weapon is issued
   const withArms = async arms => { await enter(); await B(a => { const b = __battleroom, w = b.world, s = b.player; w.arms = a; s.blade = a !== 'guns'; s.hand = a === 'guns' ? 'gun' : 'blade'; b.step(1); }, arms); };
@@ -340,7 +342,7 @@ async function touchChecks({ browser, url, check, watch }) {
   await tap('#tBlade'); await B(() => __battleroom.step(2));
   check('touch: blades only: a tap on Blade is a guard, not a cut, and the blade stays in hand', !await cutting() && (await hand()).hand === 'blade', await hand());
   await B(() => __battleroom.step(60));
-  { const [x, y] = await mid('#tBlade'); await press(1, x, y); await frames(page, 2); { const [dx, dy] = await mid('#tDown'); await press(2, dx, dy); await lift(2); } await lift(1); await B(() => __battleroom.step(2)); const after = await buttons();
+  { await frames(page, 2); await tap('#tThrow'); await B(() => __battleroom.step(2)); const after = await buttons();
     check('touch: blades only: after the throw Fire has nothing behind it and shows it', after.blade === 'Gone' && after.off && (await hand()).hand === null, { after, hand: await hand() }); }
   await withArms('guns'); const gn = await buttons();
   s0 = await shots(); await tap('#tFire'); await B(() => __battleroom.step(2));

@@ -21,7 +21,7 @@ Read the file before changing the area it covers, and keep it true when behaviou
 | Command | What it does |
 |---|---|
 | `npm ci` | Install. Once |
-| `npm test` | `node --test` over `test/*.test.mjs`: 493 tests, about 40 s |
+| `npm test` | `node --test` over `test/*.test.mjs`: 502 tests, about 40 s |
 | `node --test test/view.test.mjs` | One file |
 | `node --test --test-name-pattern="wide cap" test/view.test.mjs` | One test |
 | `npm run build && npm start` | The server in the foreground on `http://localhost:8790/`, no Docker |

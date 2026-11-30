@@ -11,9 +11,15 @@ function onStar(w, me) { const st = w.stars[0]; w.stars = [st]; me.pos.copy(st.c
 const send = (w, raw) => setCommand(w, 0, sanitizeCommand({ ...emptyCommand(), ...raw }));
 const gap = (w, me) => nearestSurface(me.pos, V3(), R).d - R;
 
-test('legs thaw on the timer, shots or self-freeze alike, and only once', () => {
+test('nobody freezes their own legs: a command that asks for it is not applied, and the field is gone', () => {
+  const { w, me } = quiet(); send(w, { freezeLegs: true }); step(w); assert.ok(!me.fr.legs);
+  setCommand(w, 0, { ...emptyCommand(), freezeLegs: true }); step(w); assert.ok(!me.fr.legs, 'not past the sanitizer either');
+  assert.ok(!('freezeLegs' in sanitizeCommand({ freezeLegs: true })) && !('freezeLegs' in emptyCommand()));
+});
+
+test('legs thaw on the timer, and only once', () => {
   const { w, me } = quiet(), foe = w.armies[1].soldiers[0];
-  freezePart(foe, 'legs', me); send(w, { freezeLegs: true }); step(w); assert.ok(me.fr.legs);
+  freezePart(foe, 'legs', me); freezePart(me, 'legs', foe); step(w); assert.ok(me.fr.legs);
   run(w, LEGS_THAW - 1); assert.ok(foe.fr.legs && me.fr.legs, 'not early');
   drainEvents(w); run(w, 1.2); assert.ok(!foe.fr.legs && !me.fr.legs, 'thawed');
   const ev = drainEvents(w).filter(e => e.type === 'thaw'); assert.equal(ev.length, 2); assert.ok(ev.every(e => e.part === 'legs'));
