@@ -11,13 +11,26 @@ export const MAPS = { steel: 'Steel Cube', sphere: 'The Sphere', deep: 'The Deep
 export const DEFAULT_MAP = 'sphere';
 // rooms for development only: createWorld takes them, and no menu, room server or agent offers them (those read MAPS).
 // 'dojo' is a bare cube 28 m wall to wall for trying a fight in: the same gates, a few small stars, nothing far away
-export const DEV_MAPS = { dojo: 'The Dojo' };
-export const BOX_MAPS = ['steel', 'dojo']; // the rooms with flat walls and box stars; the rest are glass balls
+// 'forest' is a wide box with gravity: a ground, tall square trunks and a few boughs, where the two ropes are how you move (GRAV, and battles.FOREST)
+export const DEV_MAPS = { dojo: 'The Dojo', forest: 'The Forest' };
+export const BOX_MAPS = ['steel', 'dojo', 'forest']; // the rooms with flat walls and box stars; the rest are glass balls
 // a duel in one of these rooms starts with each suit floating in the open instead of on its gate's wall: [metres from the centre, on the line between the gates; metres between two suits of a side]
 export const DUEL_START = { dojo: [6, 2.8] };
-const ROOM_SIZE = { steel: [60, 66], sphere: [60, 66], deep: [110, 121], dojo: [14, 15.4] };
+// gravity: metres a second squared, downward along -Y, on every free body of a world (world.gravity). None anywhere but the forest, and a world with none is the game as it was.
+// g: the forest's. most: the most a world may be given. terminal: the fastest anything falls (m/s). footing: how nearly up a surface's normal must point (its y) to be stood on: the ground, the top of a bough or of a trunk.
+// walk: the move keys on footing (m/s). climb: the move keys, hand over hand, on anything steeper. rest: a body that cannot catch (frozen, or its arms are) meeting footing slower than this (m/s) stays down instead of bouncing.
+// friction: what footing takes from such a body's slide, as a share of its weight. roll: how fast its tumble dies there (1/s). ropeLife: seconds a rope on the room lasts (LINE.life has no place where a rope is what holds you up).
+// Under gravity a rope keeps its length, and winds in (LINE.reel) only while Tuck is held. Air control is the suit's trim as it is (TRIM): 6 m/s2 out of a budget of 5 m/s holds nobody up
+export const GRAV = { g: 9.81, most: 50, terminal: 60, footing: 0.7, walk: 4, climb: 2, rest: 1.5, friction: 0.8, roll: 6, ropeLife: Infinity };
+// a room: h, half the distance between the gates (z); r, a glass ball's radius; hx, hy: a box's half width and half height where they are not h; gravity, in units of GRAV.g
+// the forest is 160 x 90 x 160 m: six rows of six trunks 21 m apart with a clear strip 23 m deep at each end, and 90 m tall so the tallest trunk (80 m) has 10 m of sky over it and a rope from the ground (LINE.range, 45 m) reaches half way up
+const ROOM_SIZE = { steel: { h: 60, r: 66 }, sphere: { h: 60, r: 66 }, deep: { h: 110, r: 121 }, dojo: { h: 14, r: 15.4 }, forest: { h: 80, r: 88, hx: 80, hy: 45, gravity: 1 } };
+export const mapGravity = map => (Object.hasOwn(ROOM_SIZE, map) && ROOM_SIZE[map].gravity || 0) * GRAV.g;
+// in a room with a ground every suit starts, and comes back, standing on it: [metres from the centre along the line between the gates; metres between two suits]
+export const GROUND_START = { forest: [66, 2.8] };
 export let SPHERE_R = 66, HUB_R = Math.sqrt(SPHERE_R * SPHERE_R - H * H);
-export function setRoomSize(map) { const [h, r] = ROOM_SIZE[map] || ROOM_SIZE.steel; if (h === H && r === SPHERE_R) return; H = h; L = h * 2; SPHERE_R = r; HUB_R = Math.sqrt(r * r - h * h); GATE_Z[0] = h; GATE_Z[1] = -h; }
+export let HX = H, HY = H;                 // a box room's half width (x) and half height (y): H in every room but the forest
+export function setRoomSize(map) { const { h, r, hx = h, hy = h } = ROOM_SIZE[map] || ROOM_SIZE.steel; if (h === H && r === SPHERE_R && hx === HX && hy === HY) return; H = h; L = h * 2; HX = hx; HY = hy; SPHERE_R = r; HUB_R = Math.sqrt(r * r - h * h); GATE_Z[0] = h; GATE_Z[1] = -h; }
 export const GATE_R = GATE_HALF * Math.SQRT2; // a sphere's gate is round, with the four corners on its rim
 export const R = 1.05;                    // soldier radius against the room, and for hit tests
 export const BODY_R = 0.55;               // soldier radius against another soldier: bodies get close enough to grapple

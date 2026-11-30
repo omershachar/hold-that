@@ -295,6 +295,7 @@ export function bladesStep(dt) {
     if (b.state === 'in') { inBody(b, i); continue; }
     if (b.state === 'rope') { onRope(b, i, dt); continue; }
     if (snag(b)) continue;
+    if (W.gravity && (b.state === 'loose' || b.state === 'fly')) b.vel.y -= W.gravity * dt; // a blade in the air falls as a body does
     if (b.state === 'loose') { b.pos.addScaledVector(b.vel, dt); if (nearestSurface(b.pos, _n, 0).d < 0.25) { b.state = 'stuck'; b.vel.set(0, 0, 0); b.dir.copy(_n).negate(); } }
     if (b.state !== 'fly') { if (pickUp(b)) W.blades.splice(i, 1); continue; }
     const sp = b.vel.length(); if (sp < 1e-3) { b.state = 'stuck'; continue; }

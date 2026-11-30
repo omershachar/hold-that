@@ -90,7 +90,7 @@ npm run dist                                           # installers for this OS 
 
 ## Rooms
 
-`MAPS` and `DEFAULT_MAP` in `src/sim/constants.js` list the rooms; changing `DEFAULT_MAP` is all it takes to change what a new player gets. A map is orthogonal to the battle: `createWorld({ battle, map })`, `?map=sphere` in the address, a room's `config.map` online. `DEV_MAPS` holds the dojo, a 28 m white cube for the duel and the team battle only (`DOJO_BATTLES`). It is not in `MAPS`, so no menu, room server or MCP client can ask for it; the debug hook can (`startBattle(mode, { map: 'dojo' })`).
+`MAPS` and `DEFAULT_MAP` in `src/sim/constants.js` list the rooms; changing `DEFAULT_MAP` is all it takes to change what a new player gets. A map is orthogonal to the battle: `createWorld({ battle, map })`, `?map=sphere` in the address, a room's `config.map` online. `DEV_MAPS` holds the dojo, a 28 m white cube for the duel and the team battle only (`DOJO_BATTLES`). It is not in `MAPS`, so no menu, room server or MCP client can ask for it; the debug hook can (`startBattle(mode, { map: 'dojo' })`). The forest is the other dev room, and the only one with gravity: 160 x 90 x 160 m with a ground, tall trunks and a few boughs, the same two battles, opened the same way (`{ map: 'forest' }`). Its trees are `FOREST` and `forestLayout(seed)` in `src/sim/battles.js`, and everything gravity does is tuned in `GRAV` in `src/sim/constants.js`; `node tools/forest-probe.mjs [--seed n]` prints what those numbers come to (lanes, a fall, a swing, a jump, a walk).
 
 | Room | Where it is |
 |---|---|

@@ -131,8 +131,26 @@ export function deepLayout(kind, seed) {
 // the gates left open. One to each side at the waist, and one over and one under each duellist's start (constants.DUEL_START). Each entry is
 // [x, y, z, size]; the same field whatever the battle
 export const DOJO_STARS = [[9, 0, 0, 3], [-9, 0, 0, 3], [0, 9, 6, 3], [0, -9, 6, 3], [0, 9, -6, 3], [0, -9, -6, 3]];
-export const DOJO_BATTLES = ['duel', 'tdm']; // what the dojo holds; anything else asked for there is played in the default room
+export const DOJO_BATTLES = ['duel', 'tdm']; // what the dojo holds, and the forest; anything else asked for there is played in the default room
 export const dojoLayout = () => DOJO_STARS.map(([x, y, z, s]) => [x, y, z, s, s, s]);
+
+/* The forest: trunks on a grid with every one moved a little by the seed, the same from either end (mirrored through the room's middle), and a few boughs.
+   n: trunks a row, and rows. pitch: metres between grid points. jitter: the most a trunk is moved, each way. thick, tall: a trunk's side and its height, least to most.
+   boughs: how many on each half. bough: [length out from its trunk's middle, thickness]. boughAt: its height over the ground, least to most (under the shortest trunk's top). floor: the ground's y.
+   With 21 m and 3 m the trunks of a row stand 15 to 27 m apart, 12 to 24 m of air between them, and the lines x = 0 and z = 0 have at least 6 m clear each side. Boughs run along z, so x = 0 is open to the sky */
+export const FOREST = { n: 6, pitch: 21, jitter: 3, thick: 3, tall: [50, 80], boughs: 3, bough: [10, 2], boughAt: [35, 45], floor: -45 };
+// each entry is [x, y, z, size x, size y, size z, 'trunk' | 'bough']
+export function forestLayout(seed) {
+  const F = FOREST, r = mulberry(seed), half = [], out = [], at = i => (i - (F.n - 1) / 2) * F.pitch, jit = () => (r() * 2 - 1) * F.jitter;
+  for (let j = 0; j < F.n / 2; j++) for (let i = 0; i < F.n; i++) half.push([at(i) + jit(), at(j) + jit(), F.tall[0] + r() * (F.tall[1] - F.tall[0])]);
+  const trunk = (x, z, t) => out.push([x, F.floor + t / 2, z, F.thick, t, F.thick, 'trunk']);
+  for (const [x, z, t] of half) { trunk(x, z, t); trunk(-x, -z, t); }
+  for (let k = 0; k < F.boughs; k++) {
+    const [x, z] = half[Math.floor(r() * half.length)], sg = r() < 0.5 ? -1 : 1, y = F.floor + F.boughAt[0] + r() * (F.boughAt[1] - F.boughAt[0]), [len, th] = F.bough;
+    out.push([x, y, z + sg * len / 2, th, th, len, 'bough']); out.push([-x, y, -z - sg * len / 2, th, th, len, 'bough']);
+  }
+  return out;
+}
 
 export function starLayout(kind, seed) {
   const r = mulberry(seed); const out = []; const add = (x, y, z, s, sy, sz) => out.push([x, y, z, s, sy || s, sz || s]);

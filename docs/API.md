@@ -95,7 +95,7 @@ Imported from `src/sim/index.js` and nowhere behind it. 60 Hz, seeded, determini
 
 | Function | What it does |
 |---|---|
-| `createWorld({ battle, diff, pilots, seats, seed, team, map, arms, lines, swing })` | A new world. Every option has a default |
+| `createWorld({ battle, diff, pilots, seats, seed, team, map, arms, lines, swing, gravity })` | A new world. Every option has a default |
 | `setCommand(w, pilotId, cmd)` | Queue a pilot's command for the next tick |
 | `step(w)` | Advance one tick (1/60 s) |
 | `drainEvents(w)` | Take the events since the last call |
@@ -115,6 +115,7 @@ Imported from `src/sim/index.js` and nowhere behind it. 60 Hz, seeded, determini
 | `arms` | `'standard'` (gun and blade), `'guns'`, `'blades'` | `'standard'` |
 | `lines` | boolean: whether the battle has ropes | `true` |
 | `swing` | boolean, an experiment: a cut is a blade swept through an arc over time | `false` |
+| `gravity` | m/s² downward along -Y on every free body, `0` to `GRAV.most`. Under it a rope keeps its length and winds in only while `tuck` is held, and the move keys walk on the ground (`GRAV`) | the room's: `0` in every room but the dev room `forest` |
 | `team` | `[n, n]`, either one null for Auto: soldiers a side in an arena | the mode's size |
 | `pilots` or `seats` | a count, or a side for each seat (`[0, 1]`) | one pilot on side 0 |
 | `seed` | a number | the battle's own |
