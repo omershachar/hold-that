@@ -290,6 +290,7 @@ export function faceBody(s) {
   if (a.commander === 'human') _fu.set(0, 0, -Math.sign(enemyGateZ(a.side)));
   // (the 120 m rooms are balanced on a cover army standing head first, where a frontal hit is a head hit)
   else { _fu.set(0, 1, 0); if (a.doctrine === 'cover') _fu.set(0, 0, (H > 60 ? -1 : 1) * Math.sign(enemyGateZ(a.side))); }
+  if (W.gravity) _fu.set(0, 1, 0); // where there is a ground, heads are up
   const t = s.ai.target;
   if (t) _v.subVectors(t.pos, s.pos); else if (s.vel.lengthSq() > 0.5) _v.copy(s.vel); else _v.set(0, 0, Math.sign(enemyGateZ(a.side)));
   const l = _v.length(); if (l > 1e-6) { _v.divideScalar(l); setAim(c, _v); } // it looks the way it faces
@@ -774,6 +775,6 @@ function think(s, dt) {
 export function soldierThink(s, dt) {
   if (s.pilot != null || s.army.inert) return;
   const c = s.ai.cmd;
-  if (s.full) { s.ai.coil = null; c.charge = 0; c.grab = false; c.line = 0; noMove(c); return; }
+  if (s.full || W.gravity) { s.ai.coil = null; c.charge = 0; c.grab = false; c.line = 0; noMove(c); return; } // (no bot has been taught a room with gravity: there it stands where it was put)
   const dice = W.rng; W.rng = s.ai.rng; think(s, dt); W.rng = dice;
 }

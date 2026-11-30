@@ -4,7 +4,7 @@
 //
 // Let go of a fast line with a blade on you and the next second is the whip: the cut goes through whatever would have stopped it, and being shot no longer stops it.
 // Everything has its price: you are on a straight line anyone can read, with no jets to change it, and it is over at the first landing, kick or cut.
-import { V3, EYE, LINE, WHIP } from './constants.js';
+import { V3, EYE, LINE, WHIP, GRAV } from './constants.js';
 import { W, emit } from './ctx.js';
 import { rayAABB, rayEnv, los, anchored, pushShare, tether } from './physics.js';
 
@@ -87,7 +87,8 @@ function pull(s, l, dt, other) {
   // two reels on one point wind faster. On two points they work against each other as much as with: taut against the other rope, this one has nothing to wind, and you hang between them
   // and at an angle each winds only its share, so that together they are no faster than one
   const c = other ? lineDir(other, s).dot(_e) : 1, twin = other && c > 0.9, fought = other && !twin && r > l.r + 0.2;
-  const want = fought || ac >= LINE.maxG || _o.length() >= LINE.top ? 0 : Math.min(twin ? LINE.reel * LINE.twin : other ? LINE.reel * Math.sqrt(Math.max(0, (1 + c) / 2)) : LINE.reel, LINE.power * (twin ? 2 : 1) / Math.max(ac, 1));
+  // (under gravity a rope is what holds you up: it keeps its length, and winds only while you tuck)
+  const want = fought || (W.gravity && !s.tucked) || ac >= LINE.maxG || _o.length() >= LINE.top ? 0 : Math.min(twin ? LINE.reel * LINE.twin : other ? LINE.reel * Math.sqrt(Math.max(0, (1 + c) / 2)) : LINE.reel, LINE.power * (twin ? 2 : 1) / Math.max(ac, 1));
   l.u += Math.max(-LINE.accel * dt, Math.min(LINE.accel * dt, want - l.u)); l.r = Math.max(LINE.min, l.r - l.u * dt);
   l.r = Math.max(l.r, vt * vt / (LINE.maxG * 1.25)); // come on too fast for this radius: it pays out rather than breaking you
   if (r <= l.r) return;
@@ -106,7 +107,7 @@ export function linesStep(dt) {
       const o = l.body; l.t += dt;
       // a held rope stays until you land, are stopped, it is cut, or its time is up, which counts as letting go. Nothing else takes it: not even a star swinging across it
       if (s.dormant || !canHold(s) || s.absorb || s.swing || s.hold || (o && o.dormant)) { releaseLine(s, false, l); continue; }
-      if (l.t > (o ? LINE.bodyLife : LINE.life)) { releaseLine(s, true, l); continue; }
+      if (l.t > (o ? LINE.bodyLife : W.gravity ? GRAV.ropeLife : LINE.life)) { releaseLine(s, true, l); continue; }
       pull(s, l, dt, l === s.line ? s.line2 : s.line);
     }
   }
