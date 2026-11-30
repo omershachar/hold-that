@@ -394,7 +394,7 @@ body.pale #frozenbanner,body.pale #frozenbanner .take{color:#0b4f6c;text-shadow:
 /* a room with gravity (the forest): a hit hurts, it does not freeze, so what the HUD drew in ice is red there. Light red on the HUD's dark glass;
    the banner is over the room, a pale ground or a brown trunk, so it is a light red with a dark edge that reads on either */
 body.grav #suit .part.fz{fill:#c8402e;stroke:#ffd9d2}
-body.grav #status .f,body.grav #hitlabel{color:#ff9d8f}
+body.grav #status #legsV.f,body.grav #hitlabel{color:#ff9d8f}
 body.grav #hitlabel.full{color:#fff}
 body.grav #frozenbanner,body.grav #frozenbanner .take{color:#ff9d8f;text-shadow:0 0 2px #101316,0 0 3px #101316,0 0 14px rgba(16,19,22,.7)}
 body.grav #frozenbanner .meter{border-color:#ff9d8f}body.grav #frozenbanner .meter i{background:#ff9d8f}
