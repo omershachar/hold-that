@@ -1230,10 +1230,11 @@ function renderWatchList() {
 /* ================= main loop ================= */
 let freecam = null; // debug only: hold the camera somewhere to look at the world from outside a body
 let last = performance.now(), acc = 0, manual = false, fpsN = 0, fpsT = 0, fps = 0, fpsLog = 0, fpsForced = null; renderer.info.autoReset = false;
+let tap = null, seatWas = null; // the debug hook's: a listener round every tick, and the seat a pilot left to watch his own battle
 function simStep() {
   if (me()) setCommand(world, myPilot, buildCommand());
   for (const m of world.soldiers) (m.ppos || (m.ppos = V3())).copy(m.pos);
-  step(world);
+  if (tap) tap(world, 0); step(world); if (tap) tap(world, 1);
   handleEvents();
   if (state.mode === 'play') tutorialStep(STEP);
 }
@@ -1633,6 +1634,17 @@ window.__battleroom = {
   get swings() { return SWINGS; }, // what your own blade has done: swings, chains, bites, strong, glances, clashes, won
   get ribbons() { return ribbons; }, // how many ropes the last frame drew
   get watch() { return { ...V, following: V.id }; }, // a watcher's camera, to read back
+  // for the workbench (the sandbox page). tap(fn): fn(world, 0) just before every tick of this page's own world and fn(world, 1) just after it, before its events are drained; null takes it away
+  tap(fn) { tap = typeof fn === 'function' ? fn : null; },
+  // watch a battle of your own with the game's watching camera, and take your seat back. While you watch, your suit gets no command: it is as a watcher has it, no pilot on this page
+  spectate(on) {
+    on = !!on; if (!world || state.online || on === state.watching || (on && state.mode !== 'play')) return state.watching;
+    if (on) { const p = me(); if (p) setCommand(world, myPilot, { q: p.cmd.q, aim: p.cmd.aim }); seatWas = myPilot; myPilot = -1; if (document.pointerLockElement) document.exitPointerLock(); }
+    else { myPilot = seatWas ?? 0; seatWas = null; $('touch').hidden = !isTouch; }
+    state.watching = on; document.body.classList.toggle('watching', on); $('watchbar').hidden = !on; $('watchlist').hidden = true;
+    if (on) beginWatch(); return on;
+  },
+  follow(id) { const s = world && world.soldiers[id]; if (s) follow(s); }, cycleFollow, toggleFree, // the watching camera's own moves
   step(n = 1) { for (let i = 0; i < n; i++) simStep(); },
   setManual(v) { manual = !!v; },
   forceFps(v) { fpsForced = v; }, // the frame rate auto quality judges, for a check on a machine that can't reach it
