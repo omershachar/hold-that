@@ -1,0 +1,107 @@
+// Bots and the real swing (TUNE.swing, an experiment): with it on a bot times its swing, picks its sweep, and may guard or cut back. With it off nothing changes.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createWorld, step, setCommand, emptyCommand, drainEvents, stateHash, bind, TUNE, ARC, BLADE, BOT_SWING, R, V3 } from '../src/sim/index.js';
+import { run } from './helpers.mjs';
+
+const dojo = (o = {}) => createWorld({ map: 'dojo', battle: 'duel', pilots: 0, arms: 'blades', seed: 7, ...o });
+const swinging = fn => () => { const was = TUNE.swing; TUNE.swing = 1; try { fn(); } finally { TUNE.swing = was; } };
+// two bots in the open in the middle of the dojo, `gap` metres apart on z, at rest, out of their moment of grace; `still` has no mind of its own
+function pair(o, gap, still = true) {
+  const w = dojo(o); bind(w); const [a, b] = w.soldiers;
+  a.pos.set(0, 0, 0); b.pos.set(0, 0, -gap); for (const s of [a, b]) { s.vel.set(0, 0, 0); s.shieldT = -1; s.ai.think = 0; } if (still) b.ai.think = 1e9; return { w, a, b };
+}
+// step until an event of this type (or the ticks run out)
+function until(w, type, ticks) { for (let i = 0; i < ticks; i++) { step(w); const e = drainEvents(w).find(x => x.type === type); if (e) return e; } return null; }
+
+test('with the swing off, a bot duel in the dojo replays to the state it reached before bots learned the swing', () => {
+  assert.equal(TUNE.swing, 0); assert.equal(stateHash(run(dojo(), 40)), 'ab3570b9'); // recorded on dojo-look (902d3ba)
+});
+
+test('a bot closing on its target starts its swing before the target is in reach, and the blade lands', swinging(() => {
+  const { w, a, b } = pair({}, 8.5); a.vel.set(0, 0, -14);
+  const press = until(w, 'slash', 90); assert.ok(press && press.arc && press.id === a.id, 'it swung');
+  const gap = a.pos.distanceTo(b.pos) - R; assert.ok(gap > BLADE.reach, `pressed ${gap.toFixed(2)} m from the body`);
+  const cut = until(w, 'cut', ARC.ticks); assert.ok(cut && cut.id === b.id, 'and cut it');
+}));
+
+test('a bot does not swing at a target that is out of reach and not closing', swinging(() => {
+  const { w } = pair({}, 6); let swung = false; for (let i = 0; i < 20; i++) { step(w); if (drainEvents(w).some(e => e.type === 'slash')) swung = true; }
+  assert.equal(swung, false);
+}));
+
+test('a bot sweeps its blade the way its target is drifting, and more than one way at a target that is still', swinging(() => {
+  for (const x of [-3, 3]) { const { w, b } = pair({}, 1.6); b.vel.set(x, 0, 0); const e = until(w, 'slash', 30); assert.ok(e && e.sweep[0] * x > 0.5, `drifting ${x}: swept ${e && e.sweep}`); }
+  const ways = new Set(); for (let seed = 1; seed <= 6; seed++) { const e = until(pair({ seed }, 1.7).w, 'slash', 30); ways.add(e.sweep.map(v => Math.round(v * 10)).join()); }
+  assert.ok(ways.size > 1, `${ways.size} sweeps in six`);
+}));
+
+test('a bot sometimes parries a swing coming at it, and at the default difficulty well over half of clean cuts still land', swinging(() => {
+  let cuts = 0, guards = 0; const n = 30;
+  for (let seed = 1; seed <= n; seed++) {
+    const w = dojo({ pilots: undefined, seats: [0], seed }); bind(w); const a = w.pilots[0].soldier, b = w.soldiers.find(s => s !== a);
+    a.pos.set(0, 0, 0); b.pos.set(0, 0, -2.3); for (const s of [a, b]) { s.vel.set(0, 0, 0); s.shieldT = -1; } b.slashCd = 0.45; b.ai.target = a; b.ai.think = 0.2; // its own blade is between swings
+    const c = emptyCommand(); c.aim = [0, 0, -1]; c.q = [0, 1, 0, 0]; c.slash = true; setCommand(w, 0, c);
+    for (let i = 0; i < ARC.ticks + 2; i++) { step(w); for (const e of drainEvents(w)) { if (e.type === 'cut' && e.id === b.id) cuts++; if (e.type === 'guard' && e.id === b.id) guards++; } }
+    assert.equal(b.ai.cmd.guard, false, 'the guard is down once the swing is over');
+  }
+  assert.ok(guards > 0 && guards < n / 2, `${guards} guarded of ${n}`); assert.ok(cuts > n * 0.6, `${cuts} landed of ${n}`);
+}));
+
+test('a bot sometimes cuts back into a swing coming at it, sweeping the way that blade sweeps, and not every time', swinging(() => {
+  let answers = 0; const n = 30;
+  for (let seed = 1; seed <= n; seed++) {
+    const w = dojo({ pilots: undefined, seats: [0], seed }); bind(w); const a = w.pilots[0].soldier, b = w.soldiers.find(s => s !== a);
+    a.pos.set(0, 0, 0); b.pos.set(0, 0, -2.6); for (const s of [a, b]) { s.vel.set(0, 0, 0); s.shieldT = -1; } b.ai.target = a; b.ai.think = 1e9; b.ai.reach = 0; // it judges them too far off to start a swing of its own: all it can do is answer
+    const c = emptyCommand(); c.aim = [0, 0, -1]; c.q = [0, 1, 0, 0]; c.slash = true; setCommand(w, 0, c); let mine = null;
+    for (let i = 0; i < ARC.ticks; i++) { step(w); for (const e of drainEvents(w)) if (e.type === 'slash' && e.arc) { if (e.id === a.id) mine = e.sweep; else { answers++; assert.ok(e.sweep[0] * mine[0] > 0.9, `swept ${e.sweep} into ${mine}`); } } }
+  }
+  assert.ok(answers > 0 && answers < n / 2, `${answers} answered of ${n}`);
+}));
+
+// the distance a bot judged its reach to be, the first time it looked at a target too far to cut: its level's `far`, off by at most its level's `misjudge`
+const judged = (o, level) => { const { w, a } = pair(o, 6); a.ai.level = level; step(w); return a.ai.reach; };
+const inBand = (reach, k) => Math.abs(reach - BOT_SWING.far[k]) <= BOT_SWING.misjudge[k] + 1e-9;
+
+test('a bot whose own level is set judges its reach by that level\'s numbers, whatever the world\'s difficulty', swinging(() => {
+  assert.ok(BOT_SWING.far[2] - BOT_SWING.misjudge[2] > BOT_SWING.far[1] + BOT_SWING.misjudge[1], 'the two bands do not meet');
+  for (let seed = 1; seed <= 5; seed++) { const r = judged({ seed, diff: 1 }, 2); assert.ok(inBand(r, 2), `judged ${r}`); }
+}));
+
+test('a bot with no level of its own takes the world\'s difficulty', swinging(() => {
+  assert.equal(dojo().soldiers[0].ai.level, null);
+  for (let seed = 1; seed <= 5; seed++) { assert.ok(inBand(judged({ seed, diff: 2 }, null), 2)); assert.ok(!inBand(judged({ seed, diff: 1 }, null), 2)); }
+}));
+
+test('a bot late in its swing presses again for the next when its target is still in reach', swinging(() => {
+  const { w, a, b } = pair({}, 3.2); a.ai.level = 2; assert.equal(BOT_SWING.chain[2], 1); // (level 2 chains every time)
+  const first = until(w, 'slash', 60); assert.ok(first && first.chain === 0, 'it swung');
+  b.pos.copy(a.pos).add(V3().fromArray(first.aim).cross(V3().fromArray(first.sweep)).multiplyScalar(2.5)); // the target steps out of the blade's plane: the swing misses, and it is still close
+  const next = until(w, 'slash', ARC.ticks + 2); assert.ok(next && next.id === a.id && next.chain === 1, 'a second swing followed the first with no wait');
+}));
+
+test('a bot holding a surface swings without its sweep keys starting a crawl', swinging(() => {
+  const { w, a, b } = pair({}, 2); a.pos.set(6, 6, 14 - R - 0.1); a.vel.set(0, 0, 1); a.grab = true; a.ai.think = 1e9; a.ai.target = b; b.pos.set(6, 6, 50); let swung = false, crawled = false;
+  for (let i = 0; i < 30; i++) step(w); assert.ok(a.contact, 'it holds the wall'); b.pos.set(6, 6, 14 - R - 1.9); drainEvents(w);
+  for (let i = 0; i < 90; i++) { step(w); if (drainEvents(w).some(e => e.type === 'slash' && e.id === a.id)) swung = !!a.contact; if (a.crawl) crawled = true; }
+  assert.ok(swung, 'it swung with a hand on the wall'); assert.equal(crawled, false);
+}));
+
+test('over six dojo duels a level-2 bot freezes a level-0 bot more often than it is frozen', swinging(() => {
+  const score = [0, 0];
+  for (let seed = 1; seed <= 6; seed++) {
+    const w = dojo({ seed }), hard = seed % 2; for (const s of w.soldiers) s.ai.level = s.army.side === hard ? 2 : 0;
+    run(w, 120, () => drainEvents(w)); score[0] += w.score[hard]; score[1] += w.score[1 - hard];
+  }
+  assert.ok(score[0] > score[1] * 1.5, `level 2 scored ${score[0]}, level 0 scored ${score[1]}`);
+}));
+
+// (about four bot duels in ten have a clash in them, so a handful of seeds can have none: twelve cannot, short of the bots no longer crossing blades)
+test('over twelve dojo duels two bots clash blades in at least two, and most of the duels end by score', swinging(() => {
+  let withClash = 0, byScore = 0; const n = 12;
+  for (let seed = 1; seed <= n; seed++) {
+    const w = dojo({ seed }); let clashed = false; run(w, 300, () => { if (!w.result) for (const e of drainEvents(w)) if (e.type === 'clash') clashed = true; });
+    if (clashed) withClash++; if (w.result && w.result.how === 'score') byScore++;
+  }
+  assert.ok(withClash >= 2, `a clash in ${withClash} of ${n}`); assert.ok(byScore >= 8, `${byScore} of ${n} ended by score`);
+}));

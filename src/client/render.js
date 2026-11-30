@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { L, H, R, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize, ARC } from '../sim/constants.js';
-import { bladePose } from '../sim/blade.js';
+import { bladePose } from '../sim/index.js';
 import { SET } from './settings.js';
 import { dlog } from './diag.js';
 import { buildSphereRoom, starGeometry, starMaterial, orbDarkMaps, orbLitMap, lightOf, tintAt, STAR_NEON } from './sphere.js';
@@ -140,12 +140,42 @@ export function setCornerLit(gate, i, on) { for (const gv of gatesOf(gate)) gv.c
 const ROOM_LOOK = {
   steel: { bg: 0x0b0d10, ambient: [0x8e9aa6, 1.0], sun: [0xfff3e2, 2.4], sun2: [0xcfe0f5, 1.3], hemi: 0.5, exposure: 1.1, bloom: [0.42, 0.88] },
   sphere: { bg: 0x03040e, ambient: [0x71869f, 1.15], sun: [0xffeeda, 1.7], sun2: [0xbcd4f2, 1.0], hemi: 0.55, exposure: 1.08, bloom: [0.34, 0.86] },
+  // the dojo (a room for development): white light from everywhere, no colour from the gates and nothing that glows
+  dojo: { bg: 0xe4e3de, ambient: [0xffffff, 1.25], sun: [0xffffff, 1.5], sun2: [0xffffff, 0.9], hemi: 0, exposure: 1.0, bloom: [0, 1] },
 };
+/* the dojo: a bare white box for trying a fight in, with a grey line every two metres to read speed, distance and which way is up by
+   (the floor is the darkest face and the ceiling the lightest). Unlit, so it is the same white in every corner. The z walls have
+   their gates cut out, and the tunnel behind each is drawn, because a body can go in there */
+const DOJO_GRID = 2, DOJO_WALL = new THREE.Color(0xf3f1ea);
+let dojoRoom = null, dojoOn = false;
+function buildDojo() {
+  const [c, x] = makeCanvas(256); x.fillStyle = '#fff'; x.fillRect(0, 0, 256, 256); x.fillStyle = '#7f858c'; x.fillRect(0, 0, 256, 3); x.fillRect(0, 253, 256, 3); x.fillRect(0, 0, 3, 256); x.fillRect(253, 0, 3, 256);
+  const grid = tex(c); grid.wrapS = grid.wrapT = THREE.RepeatWrapping; grid.anisotropy = 8;
+  const pos = [], uv = [], col = [], idx = [];
+  // a flat rectangle on the plane where axis a is k; its other two axes run lo to hi, and the grid is laid by the room's own metres
+  const rect = (a, k, u0, u1, v0, v1, shade) => { const b = (a + 1) % 3, d = (a + 2) % 3, n = pos.length / 3;
+    for (const [u, v] of [[u0, v0], [u1, v0], [u0, v1], [u1, v1]]) { const p = [0, 0, 0]; p[a] = k; p[b] = u; p[d] = v; pos.push(...p); uv.push(u / DOJO_GRID, v / DOJO_GRID); col.push(shade, shade, shade); }
+    idx.push(n, n + 1, n + 2, n + 2, n + 1, n + 3); };
+  const G = GATE_HALF, E = H + CORRIDOR;
+  for (const sg of [-1, 1]) {
+    rect(0, sg * H, -H, H, -H, H, 0.95); rect(1, sg * H, -H, H, -H, H, sg < 0 ? 0.84 : 1); // the side walls; the floor and the ceiling
+    rect(2, sg * H, -H, -G, -H, H, 0.91); rect(2, sg * H, G, H, -H, H, 0.91); rect(2, sg * H, -G, G, G, H, 0.91); rect(2, sg * H, -G, G, -H, -G, 0.91); // a gate wall, round its opening (the axes after z: x, y)
+    const z0 = Math.min(sg * H, sg * E), z1 = Math.max(sg * H, sg * E);
+    for (const t of [-1, 1]) { rect(0, t * G, -G, G, z0, z1, 0.8); rect(1, t * G, z0, z1, -G, G, t < 0 ? 0.72 : 0.86); } rect(2, sg * E, -G, G, -G, G, 0.76); // the tunnel and its end
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx);
+  const g = new THREE.Group(); g.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: grid, color: DOJO_WALL, vertexColors: true, side: THREE.DoubleSide })));
+  // a gate is a dark outline round its opening, and nothing else
+  const dark = new THREE.MeshBasicMaterial({ color: 0x23282d }), w = 0.22;
+  for (const sg of [-1, 1]) for (const [sx, sy, px, py] of [[G * 2 + w * 2, w, 0, G + w / 2], [G * 2 + w * 2, w, 0, -G - w / 2], [w, G * 2, G + w / 2, 0], [w, G * 2, -G - w / 2, 0]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, 0.08), dark); m.position.set(px, py, sg * (H - 0.04)); g.add(m); }
+  scene.add(g); return g;
+}
 export function setRoom(map, beads = null) {
-  const on = map !== 'steel', k = ROOM_LOOK[on ? 'sphere' : 'steel']; setRoomSize(map);
+  const on = map !== 'steel' && map !== 'dojo', k = ROOM_LOOK[on ? 'sphere' : map]; setRoomSize(map); dojoOn = map === 'dojo';
   for (const r of Object.values(roundRooms)) r.group.visible = false;
   round = null; if (on) { round = roundRooms[map] || (roundRooms[map] = buildSphereRoom(scene)); round.group.visible = true; round.setBeads(beads); }
-  steelRoom.visible = !on;
+  steelRoom.visible = map === 'steel'; if (dojoOn && !dojoRoom) dojoRoom = buildDojo(); if (dojoRoom) dojoRoom.visible = dojoOn;
+  starMesh.material = dojoOn ? dojoStarMat : starMat; setInk(dojoOn);
   scene.background.setHex(k.bg); ambient.color.setHex(k.ambient[0]); ambient.intensity = k.ambient[1]; sun.color.setHex(k.sun[0]); sun.intensity = k.sun[1]; sun2.color.setHex(k.sun2[0]); sun2.intensity = k.sun2[1]; hemi.intensity = k.hemi;
   renderer.toneMappingExposure = k.exposure; bloom.strength = k.bloom[0]; bloom.threshold = k.bloom[1];
   starMesh.visible = !on; for (const m of octaMesh) m.visible = on;
@@ -153,7 +183,8 @@ export function setRoom(map, beads = null) {
 
 /* stars */
 const MAX_STARS = 240;
-const starMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ map: starTex, emissiveMap: starEmis, emissive: 0xffffff, emissiveIntensity: 0.9, roughness: 0.65, metalness: 0.35, color: 0xdde3e8 }), MAX_STARS);
+const starMat = new THREE.MeshStandardMaterial({ map: starTex, emissiveMap: starEmis, emissive: 0xffffff, emissiveIntensity: 0.9, roughness: 0.65, metalness: 0.35, color: 0xdde3e8 }), dojoStarMat = new THREE.MeshStandardMaterial({ color: 0x70767d, roughness: 0.95, metalness: 0 }); // the dojo's stars are plain grey blocks
+const starMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), starMat, MAX_STARS);
 starMesh.count = 0; scene.add(starMesh);
 // one mesh per half of the room: a star's neon is emissive, which instance colour does not reach, and this lets each half's neon carry its gate's colour with no shader change
 const octaGeo = starGeometry(), octaMat = starMaterial();
@@ -163,7 +194,7 @@ const starHalves = stars => { const octa = !!(stars[0] && stars[0].s), parts = o
 // a star leans to the colour of the half it is in, and the big ones lean further
 function tintStars() {
   const { octa, parts, of } = starHalves(starsNow), half = octa ? H : 60, n = [0, 0];
-  for (const s of starsNow) { const k = of(s), size = octa ? s.s : s.h.x; parts[k].setColorAt(n[k]++, tintAt(_tint, s.c.z, half, gateLight[0], gateLight[1], Math.min(0.95, 0.5 + size * 0.07)).multiplyScalar(1 + Math.min(0.5, size * 0.05))); }
+  for (const s of starsNow) { const k = of(s), size = octa ? s.s : s.h.x; if (dojoOn) { parts[k].setColorAt(n[k]++, WHITE); continue; } parts[k].setColorAt(n[k]++, tintAt(_tint, s.c.z, half, gateLight[0], gateLight[1], Math.min(0.95, 0.5 + size * 0.07)).multiplyScalar(1 + Math.min(0.5, size * 0.05))); }
   for (const m of parts) if (m.instanceColor) m.instanceColor.needsUpdate = true;
   octaMesh.forEach((m, i) => m.material.emissive.copy(STAR_NEON).lerp(_tint.copy(gateLight[i]).multiplyScalar(1.5), 0.45));
 }
@@ -230,9 +261,9 @@ const pGeo = new THREE.BufferGeometry();
 const pPos = new Float32Array(MAX_P * 3), pCol = new Float32Array(MAX_P * 3), pSize = new Float32Array(MAX_P), pLife = new Float32Array(MAX_P);
 const pVel = new Float32Array(MAX_P * 3), pAge = new Float32Array(MAX_P), pMax = new Float32Array(MAX_P); let pHead = 0;
 pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3)); pGeo.setAttribute('aColor', new THREE.BufferAttribute(pCol, 3)); pGeo.setAttribute('aSize', new THREE.BufferAttribute(pSize, 1)); pGeo.setAttribute('aLife', new THREE.BufferAttribute(pLife, 1));
-const pMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+const pMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uInk: { value: 0 } }, // uInk: in a white room a spark is drawn dark, over the wall and not added to it
   vertexShader: `attribute float aSize; attribute float aLife; attribute vec3 aColor; varying float vA; varying vec3 vC; void main(){ vC=aColor; vA=aLife; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=aSize*(420.0/max(1.0,-mv.z)); gl_Position=projectionMatrix*mv; }`,
-  fragmentShader: `varying float vA; varying vec3 vC; void main(){ vec2 d=gl_PointCoord-0.5; float r=length(d); if(r>0.5) discard; float a=(1.0-r*2.0)*vA; gl_FragColor=vec4(vC*a*1.8,a); }` });
+  fragmentShader: `uniform float uInk; varying float vA; varying vec3 vC; void main(){ vec2 d=gl_PointCoord-0.5; float r=length(d); if(r>0.5) discard; float a=(1.0-r*2.0)*vA; gl_FragColor=vec4(mix(vC*a*1.8,vC*0.22,uInk),mix(a,min(1.0,a*1.7),uInk)); }` });
 const points = new THREE.Points(pGeo, pMat); points.frustumCulled = false; scene.add(points);
 export function emit(p, v, color, size, life, n = 1, spread = 1) {
   for (let i = 0; i < n; i++) { const k = pHead; pHead = (pHead + 1) % MAX_P;
@@ -255,7 +286,7 @@ export function updateFx(dt) {
     const f = 1 - b.t / 0.14; _v.subVectors(b.b, b.a); const len = _v.length() || 0.001; _v2.copy(_v).multiplyScalar(0.5).add(b.a);
     _q.setFromUnitVectors(Z_AXIS, _v.normalize());
     _s.set(0.05 * f + 0.01, 0.05 * f + 0.01, len); _m4.compose(_v2, _q, _s); beamCore.setMatrixAt(i, _m4);
-    _s.set(0.22 * f + 0.03, 0.22 * f + 0.03, len); _m4.compose(_v2, _q, _s); beamGlow.setMatrixAt(i, _m4); beamGlow.setColorAt(i, b.color);
+    _s.set(0.22 * f + 0.03, 0.22 * f + 0.03, len); _m4.compose(_v2, _q, _s); beamGlow.setMatrixAt(i, _m4); beamGlow.setColorAt(i, ink ? _inkC.copy(b.color).multiplyScalar(0.42) : b.color);
   });
   beamCore.count = beamGlow.count = beams.length; beamCore.instanceMatrix.needsUpdate = beamGlow.instanceMatrix.needsUpdate = true; if (beamGlow.instanceColor) beamGlow.instanceColor.needsUpdate = true;
   updateParticles(dt);
@@ -423,14 +454,17 @@ function boneMatrix(pos, q, A, B, w, dz, scale) {
 }
 const HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
 /* the real swing (TUNE.swing, an experiment): while a soldier has s.arc, its blade is drawn where the rules say it is (bladePose), from the hand to the point */
-const ARC_HAND = 0.45, ARC_GHOSTS = 8, ARC_GAP = 0.07; // the hand, metres along the blade from the rules' grip; the trail: how many, and radians apart
-const arcTrail = instanced(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }), 16 * ARC_GHOSTS);
+const ARC_HAND = 0.45, ARC_GHOSTS = 8, ARC_GAP = 0.07, ARC_MOST = 14; // the hand, metres along the blade from the rules' grip; the trail: how many for a medium swing, radians apart, and the most any style gets
+const ARC_MED = ARC.angle * Math.PI / 180;
+// how long a swing's trail is: a short arc (the fast style) leaves a short one, a long arc (the strong style) a long one
+const ghostsOf = a => Math.max(3, Math.min(ARC_MOST, Math.round(ARC_GHOSTS * ((a.ang ?? ARC_MED) / ARC_MED) ** 1.5)));
+const arcTrail = instanced(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }), 16 * ARC_MOST);
 const _pose = { grip: V3(), tip: V3() }, _ag = V3(), _ad = V3(), ORIGIN = V3(), NO_TURN = new THREE.Quaternion();
 let arcAlpha = 1; export const setArcAlpha = a => { arcAlpha = a; }; // how far the frame is between the last two ticks
 // the blade between the last two ticks, `back` radians behind where it is, riding with the body as drawn at `pos`: _ag the grip, _ad the way it points, _pose.tip the point. false when `s` is not swinging
 function arcPose(s, pos, back = 0) {
   const a = s.arc; if (!a) return false; const th = a.th0 + (a.th - a.th0) * arcAlpha - back; if (th < 0 && back) return false;
-  if (!bladePose(s, a.t0 + ARC.ticks * th / (ARC.angle * Math.PI / 180), _pose)) return false;
+  if (!bladePose(s, a.t0 + (a.ticks ?? ARC.ticks) * th / (a.ang ?? ARC_MED), _pose)) return false; // the swing's own length and arc: each style has its own, and one with none on it (a mirror's) is a medium one
   _ad.subVectors(_pose.tip, _pose.grip).normalize(); _ag.copy(_pose.grip).sub(s.pos).add(pos); _pose.tip.sub(s.pos).add(pos); return true;
 }
 const _bp = V3(), _kn = V3(), _an = V3(), _toe = V3();
@@ -443,10 +477,11 @@ function arcDraw(i, s, pos, sc) {
   _v2.copy(_ag).addScaledVector(_ad, ARC_HAND - 0.1); _v3.copy(_ag).addScaledVector(_ad, ARC_HAND + 0.06); _tip.copy(_pose.tip);
   partMeshes.hilt.setMatrixAt(i, boneMatrix(ORIGIN, NO_TURN, _v2, _v3, 0.05 * sc, 0.05 * sc, 1));
   partMeshes.edge.setMatrixAt(i, boneMatrix(ORIGIN, NO_TURN, _v3, _tip, 0.03 * sc, 0.1 * sc, 1)); partMeshes.sheath.setMatrixAt(i, HIDE);
-  for (let k = 1; k <= ARC_GHOSTS && ai < arcTrail.instanceMatrix.count; k++) {
+  const G = ghostsOf(s.arc);
+  for (let k = 1; k <= G && ai < arcTrail.instanceMatrix.count; k++) {
     if (!arcPose(s, pos, k * ARC_GAP)) break;
     _v3.copy(_ag).addScaledVector(_ad, ARC_HAND + 0.06); arcTrail.setMatrixAt(ai, boneMatrix(ORIGIN, NO_TURN, _v3, _pose.tip, 0.02, 0.07, 1));
-    arcTrail.setColorAt(ai++, _c.copy(ICE_EDGE).multiplyScalar(0.5 * (1 - k / (ARC_GHOSTS + 1))));
+    if (ink) arcTrail.setColorAt(ai++, _c.copy(INK_TRAIL).lerp(DOJO_WALL, k / (G + 1))); else arcTrail.setColorAt(ai++, _c.copy(ICE_EDGE).multiplyScalar(0.5 * (1 - k / (G + 1))));
   }
   return true;
 }
@@ -535,7 +570,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
       const sel = selected === 'all' || selected === s.toon;
       _v.copy(pos).addScaledVector(s.up, 1.55); _bq.setFromAxisAngle(s.up, spin + s.idx); _s.setScalar(sel ? 1.25 : 0.8);
       _m4.compose(_v, _bq, _s); beaconMesh.setMatrixAt(bi, _m4);
-      beaconMesh.setColorAt(bi, s.pilot != null ? _c.setRGB(2.4, 2.4, 2.4) : sel ? _c.copy(col).multiplyScalar(2.2) : _c.copy(col).multiplyScalar(0.9)); bi++;
+      beaconMesh.setColorAt(bi, ink ? (s.pilot != null ? _c.setRGB(0.08, 0.09, 0.1) : _c.copy(col).multiplyScalar(sel ? 0.75 : 0.5)) : s.pilot != null ? _c.setRGB(2.4, 2.4, 2.4) : sel ? _c.copy(col).multiplyScalar(2.2) : _c.copy(col).multiplyScalar(0.9)); bi++;
     }
   }
   for (const k of ALL) { partMeshes[k].instanceMatrix.needsUpdate = true; if (partMeshes[k].instanceColor) partMeshes[k].instanceColor.needsUpdate = true; }
@@ -580,10 +615,10 @@ function ribbon(s, l, own, n) {
   else _la.set(-l.side * ARM.shoulder, ARM.shoulderY, 0.02).applyQuaternion(s.rq || s.q).add(s.rpos || s.pos);
   _lb.copy(l.body ? l.body.rpos || l.body.pos : l.at);
   _ls.crossVectors(_dir.subVectors(_lb, _la), _ctr.subVectors(_la, _cw)); if (_ls.lengthSq() < 1e-10) return n; _ls.normalize();
-  const wa = Math.max(_la.distanceTo(_cw) * LINE_WIDTH, 0.0012), wb = _lb.distanceTo(_cw) * LINE_WIDTH, o = n * 12;
+  const lw = ink ? LINE_WIDTH * 1.5 : LINE_WIDTH, wa = Math.max(_la.distanceTo(_cw) * lw, 0.0012), wb = _lb.distanceTo(_cw) * lw, o = n * 12;
   _la.toArray(linePos, o); _la.toArray(linePos, o + 3); _lb.toArray(linePos, o + 6); _lb.toArray(linePos, o + 9);
   for (let i = 0; i < 3; i++) { const d = _ls.getComponent(i); linePos[o + i] += d * wa; linePos[o + 3 + i] -= d * wa; linePos[o + 6 + i] += d * wb; linePos[o + 9 + i] -= d * wb; }
-  _c.copy(colorOf(s.army)).lerp(WHITE, 0.55).multiplyScalar(2.2); for (let i = 0; i < 4; i++) _c.toArray(lineCol, o + i * 3);
+  if (ink) _c.copy(colorOf(s.army)).multiplyScalar(0.4); else _c.copy(colorOf(s.army)).lerp(WHITE, 0.55).multiplyScalar(2.2); for (let i = 0; i < 4; i++) _c.toArray(lineCol, o + i * 3);
   return n + 1;
 }
 export function renderLines(world, own) {
@@ -597,6 +632,19 @@ export function renderLines(world, own) {
   return n;
 }
 const WHITE = new THREE.Color(1, 1, 1);
+
+/* ink: in a white room (the dojo) light that is added to the picture adds nothing, and a pale blade is white on white. So there the
+   blade, its trail, shots, ropes, sparks, frost and the push preview are drawn in darker tones over the wall. Every other room is as it was */
+let ink = false; const _inkC = new THREE.Color(), INK_EDGE = new THREE.Color(0x0e2f4c), INK_TRAIL = new THREE.Color(0x2a6f9e), INK_AIM = new THREE.Color(0.05, 0.3, 0.45), FROZEN_PALE = 0xd2f3fb, FROZEN_INK = 0x9fd3e6;
+function setInk(on) {
+  ink = on; const blend = on ? THREE.NormalBlending : THREE.AdditiveBlending;
+  for (const m of [beamCore, beamGlow, points, frostMesh, arcTrail, lineRibbons, whipShell, whipEdge]) m.material.blending = blend;
+  pMat.uniforms.uInk.value = on ? 1 : 0;
+  edgeMat.color.copy(on ? INK_EDGE : ICE_EDGE); arcTrail.material.opacity = on ? 0.85 : 0.8;
+  if (on) { beamCore.material.color.setRGB(0.04, 0.06, 0.09); beamGlow.material.opacity = 0.7; frostMesh.material.color.setRGB(0.2, 0.5, 0.66); frostMesh.material.opacity = 0.3; whipShell.material.opacity = 0.2; }
+  else { beamCore.material.color.setRGB(3, 3, 3); beamGlow.material.opacity = 0.4; frostMesh.material.color.setRGB(0.9, 1.5, 1.8); frostMesh.material.opacity = 0.35; whipShell.material.opacity = 0.09; }
+  FROZEN_COLOR.setHex(on ? FROZEN_INK : FROZEN_PALE);
+}
 
 /* capture-the-flag: a flag on a pole, a cloth that ripples, a ring where it lives */
 const flagVis = [0, 1].map(side => {
@@ -657,7 +705,7 @@ export function showPreview(from, to, normal, strength, warn) {
   if (!from) { previewLine.visible = ring.visible = false; return; }
   const a = previewGeo.attributes.position.array; a[0] = from.x; a[1] = from.y; a[2] = from.z; a[3] = to.x; a[4] = to.y; a[5] = to.z;
   previewGeo.attributes.position.needsUpdate = true; previewLine.computeLineDistances();
-  const col = warn ? _c.setRGB(1.6, 1.0, 0.25) : _c.setRGB(0.75, 1.3, 1.5);
+  const col = warn ? (ink ? _c.setRGB(0.75, 0.35, 0) : _c.setRGB(1.6, 1.0, 0.25)) : ink ? _c.copy(INK_AIM) : _c.setRGB(0.75, 1.3, 1.5);
   previewMat.color.copy(col); ringMat.color.copy(col);
   previewMat.opacity = 0.25 + 0.6 * strength; ringMat.opacity = 0.35 + 0.6 * strength;
   previewLine.visible = strength > 0.6; ring.visible = true;

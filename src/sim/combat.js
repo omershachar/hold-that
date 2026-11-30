@@ -21,11 +21,17 @@ export function zoneOf(s, hitPoint) {
 
 // The guard. `d` is the way the thing arriving travels: a guard stops what comes from inside the cone round its owner's look, nothing else
 export const guards = (o, d) => o.guard && !o.full && o.aim.dot(d) < -GUARD.cone;
+// With the real swing on (TUNE.swing) there is one rule for everything, a swing, a thrown blade and a shot: where it lands. A raised guard covers the part of the body within its cone round the way its owner looks,
+// and what lands at `at` inside that cover is stopped, whichever way it was travelling; what lands on the flank or the back is not. With the swing off it is the rule above
+const _gc = V3();
+export const covers = (o, at) => o.guard && !o.full && _gc.subVectors(at, o.pos).normalize().dot(o.aim) > GUARD.cone;
+export const stops = (o, d, at) => TUNE.swing > 0 ? covers(o, at) : guards(o, d);
 export function lowerGuard(s) { if (s.guard) { s.guard = false; s.guardDownT = W.time; } }
-// a guard stopped something (kind: 'shot', 'cut' or 'blade'). In its first moment that is a parry and the blade stays up; after that the blade is knocked down for a while. Returns whether it was a parry
-export function guardStops(o, by, kind, at) {
+// a guard stopped something (kind: 'shot', 'cut' or 'blade'). In its first moment that is a parry and the blade stays up; after that the blade is knocked down for a while. Returns whether it was a parry.
+// `holds`: a plain block that does not knock the guard down (a light swing, with the real swing on: a held guard goes on working against a chain)
+export function guardStops(o, by, kind, at, holds = false) {
   const keen = W.time - o.guardT <= GUARD.window, ps = pilotStats(o); if (ps) { ps.blocks++; if (keen) ps.parries++; }
-  if (!keen) { lowerGuard(o); o.guardCd = W.time + GUARD.drop; }
+  if (!keen && !holds) { lowerGuard(o); o.guardCd = W.time + GUARD.drop; }
   emit('guard', { id: o.id, by: by ? by.id : -1, kind, keen, at: at.toArray() }); return keen;
 }
 
@@ -51,7 +57,7 @@ export function fireRay(shooter, origin, dir, cast, sentBack = false) {
   // a flash beam gives the shooter away: whoever it hits, or passes close to, knows where it came from
   alert(shooter, c.hit, origin, d, c.t);
   // a blade held up in the way stops it. In the guard's first moment it goes back out along the guard's own look, once: a shot already sent back is not sent back again
-  if (c.hit && !sentBack && guards(c.hit, d)) {
+  if (c.hit && !sentBack && stops(c.hit, d, end)) {
     const g = c.hit; result.hit = g; result.absorbed = result.guarded = true; if (ps) ps.absorbed++;
     emit('shot', { id: shooter.id, army: shooter.army.id, from: origin.toArray(), to: end.toArray(), hit: g.id, part: null, absorbed: true, full: false, guarded: true });
     if (guardStops(g, shooter, 'shot', end)) result.back = fireRay(g, end, _aim.copy(g.aim), null, true);

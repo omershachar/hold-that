@@ -1,6 +1,6 @@
 // The sandbox's situations: staged moments of play, one definition each. The sandbox page (sandbox.html) runs them in
 // the browser against the real game in a frame; the advert (tools/advert/film.cjs) films the ones that carry `advert`.
-// A situation is { id, title, watch, mode, tick, seconds, fp, init, frame, tell }:
+// A situation is { id, title, watch, mode, map, tick, seconds, fp, init, frame, tell } (map: a development room to hold it in; the game's chosen room when it is not given):
 //   init(b, H) runs once after the battle has been stepped to world.tick === tick; frame(b, H, i, t) runs before each
 //   thirtieth of a second (two ticks) and sets the camera and any staged commands; tell(b, H) says in plain words what
 //   the world holds right now, and ok: whether the thing the situation is about has happened.
@@ -37,22 +37,36 @@ const clashInit = (b, H) => { H.park([1, 6]); const o = H.o = H.v(0, 14, 0); H.p
 const clashTell = (b, H) => { const A = H.S(6), B = H.S(1); if (A.clashT >= 0 || B.clashT >= 0) H.seen = true; if (!H.hurt && (A.full || B.full || Object.values(A.fr).some(Boolean) || Object.values(B.fr).some(Boolean))) H.hurt = `left suit ${H.ice(B)}, right suit ${H.ice(A)}`; const hurt = !!H.hurt; // kept: a frozen suit is thawed and sent back in after a few seconds
   return { ok: H.done >= 0, clashed: H.seen, hurt, text: H.done < 0 ? 'The two are closing, blades out.' : H.seen ? `The blades met: both were shoved apart${hurt ? `, but one cut had already landed (${H.hurt}).` : ' and nobody froze.'}` : hurt ? `No clash: a cut landed (${H.hurt}).` : 'Both have cut; nothing has landed yet.' }; };
 
+// The duel you play yourself, with blades only and no score or clock to end it. In the dojo the two start where its rules put a duel,
+// 12 m apart across the middle; in a big room, 6 m apart at the clearest spot near the middle that still has a star within a rope's reach
+const duelInit = (b, H) => { const w = b.world, s = b.player, e = w.soldiers.find(m => m.army.side !== s.army.side), dojo = w.map === 'dojo'; H.bot = e.id;
+  w.arms = 'blades'; w.def = { ...w.def, scoreTo: Infinity, timeLimit: Infinity }; w.timeLimit = Infinity;
+  const rad = st => st.s || (st.h ? Math.max(st.h.x, st.h.y, st.h.z) : 6), gap = p => Math.min(...w.stars.map(st => st.c.distanceTo(p) - rad(st)));
+  let o = H.v(0, 0, 0), best = Infinity; if (!dojo) for (let x = -24; x <= 24; x += 4) for (let y = -24; y <= 24; y += 4) for (let z = -24; z <= 24; z += 4) { const p = H.v(x, y, z), g = gap(p), score = g + p.length() * 0.05; if (g >= 6 && score < best) { best = score; o = p; } }
+  H.o = o; H.near = +gap(o).toFixed(1);
+  for (const m of [s, e]) { m.pos.copy(o); m.vel.set(0, 0, 0); m.spin.set(0, 0, 0); m.grab = false; m.contact = null; m.crawl = null; m.swing = null; m.shieldT = -99; m.blade = true; m.stowed = false; m.hand = 'blade'; }
+  const half = dojo ? 6 : 3; s.pos.z += half; e.pos.z -= half; b.P.bodyQ.identity(); b.P.pitch = 0; b.freecam(null);
+  e.q.set(0, 1, 0, 0); e.ai.cmd.q = [0, 1, 0, 0]; e.ai.cmd.aim = [0, 0, 1];
+  // the fighting styles (H.styles, from the link; the page changes it while the duel runs) and where the game's own count of your swings stood as the duel opened
+  H.styles = H.styles || null; H.seed = 61; H.botT0 = -2; H.botStyle = 'medium'; H.cuts0 = b.pilot.stats.cuts; H.n0 = { ...b.swings }; if (H.styles) { s.style = H.styles.you; if (H.styles.bot !== 'varies') e.style = H.styles.bot; if (e.ai) e.ai.level = H.styles.level ?? 1; } };
+// Every frame: the styles are put on the two suits again (a swing reads its soldier's style as it starts, so a change takes hold at the next swing, and a thaw cannot lose it),
+// and the bot's level on its brain (ai.level: 0 easier, 1 the owner's own, 2 harder; the rules read it), so a click changes it at once and a thawed or replaced bot keeps it.
+// A bot whose style varies gets its next one after each swing it starts, from dice of the duel's own (seeded, so a restart repeats them)
+const duelTell = (b, H) => { const s = b.player, e = H.S(H.bot), st = H.styles, n = b.swings, n0 = H.n0, d = k => n[k] - n0[k], base = `You are ${s ? H.ice(s) : 'out'}; the bot is ${H.ice(e)}, ${s ? s.pos.distanceTo(e.pos).toFixed(0) : '?'} m away. Your cuts that bit: ${b.pilot.stats.cuts - H.cuts0}`;
+  if (!st) return { ok: b.state.mode === 'play' && !!s && !!e, text: base + '.' }; // today's cut: no swing, no style
+  if (s) s.style = st.you; const lv = st.level ?? 1; if (e.ai) e.ai.level = lv;
+  if (st.bot !== 'varies') H.botStyle = e.style = st.bot; else { if (H.botT0 === -2 || (e.arc && e.arc.t0 !== H.botT0)) { H.botT0 = e.arc ? e.arc.t0 : -1; H.seed = (Math.imul(H.seed, 1664525) + 1013904223) >>> 0; H.botStyle = ['fast', 'medium', 'strong'][(H.seed >>> 16) % 3]; } e.style = H.botStyle; }
+  return { ok: b.state.mode === 'play' && !!s && !!e, style: s ? s.style : null, bot: e.style, level: e.ai ? e.ai.level : null, counts: { swings: d('swings'), chains: d('chains'), bites: d('bites'), strong: d('strong'), glances: d('glances'), clashes: d('clashes'), won: d('won') },
+    text: `${base}${d('strong') ? ` (${d('strong')} of them as hard as a whip)` : ''}. Your style: ${st.you}; the bot's: ${e.arc && e.arc.st ? e.arc.st : e.style}${st.bot === 'varies' ? ' (it varies)' : ''}. The bot's level: ${['easier', 'your level', 'harder'][lv]}. Swings: ${d('swings')}, ${d('chains')} of them chained. Glanced off: ${d('glances')}. Clashes: ${d('clashes')}${d('clashes') ? `, ${d('won')} won` : ''}.` }; };
+
 export const SITUATIONS = [
-  // --- played by you: the real swing, an experiment (PR #135) ---
-  { id: 'duel-swing', variants: 'swing', play: true, fp: true, title: 'You against one bot, with blades',
-    watch: 'You play this one: click the room and fight. Both of you hold a blade and nothing else, and the bot fights as it does in any duel. Try: a cut while standing still; a cut with a movement key held, which picks the way the blade sweeps; a cut at the end of a rope swing; a rope fired into the bot and a cut as it pulls you together; a cut at the same moment as the bot. A frozen suit thaws back at its own gate; Restart puts you face to face again.',
-    mode: 'duel', tick: 60, seconds: 3,
-    init: (b, H) => { const w = b.world, s = b.player, e = w.soldiers.find(m => m.army.side !== s.army.side); H.bot = e.id;
-      w.arms = 'blades'; w.def = { ...w.def, scoreTo: 99, timeLimit: 1e9 }; w.timeLimit = 1e9; // blades only, and no score or clock ends it
-      // the clearest spot near the middle that still has a star within a rope's reach: the two start six metres apart across it
-      const rad = st => st.s || (st.h ? Math.max(st.h.x, st.h.y, st.h.z) : 6), gap = p => Math.min(...w.stars.map(st => st.c.distanceTo(p) - rad(st)));
-      let o = H.v(0, 0, 0), best = Infinity; for (let x = -24; x <= 24; x += 4) for (let y = -24; y <= 24; y += 4) for (let z = -24; z <= 24; z += 4) { const p = H.v(x, y, z), g = gap(p), score = g + p.length() * 0.05; if (g >= 6 && score < best) { best = score; o = p; } }
-      H.o = o; H.near = +gap(o).toFixed(1);
-      for (const m of [s, e]) { m.pos.copy(o); m.vel.set(0, 0, 0); m.spin.set(0, 0, 0); m.grab = false; m.contact = null; m.crawl = null; m.swing = null; m.shieldT = -99; m.blade = true; m.stowed = false; m.hand = 'blade'; }
-      s.pos.z += 3; e.pos.z -= 3; b.P.bodyQ.identity(); b.P.pitch = 0; b.freecam(null);
-      e.q.set(0, 1, 0, 0); e.ai.cmd.q = [0, 1, 0, 0]; e.ai.cmd.aim = [0, 0, 1]; H.cuts0 = b.pilot.stats.cuts; H.swings = 0; H.was = false; },
-    tell: (b, H) => { const s = b.player, e = H.S(H.bot), on = !!(s && s.arc); if (on && !H.was) H.swings++; H.was = on;
-      return { ok: b.state.mode === 'play' && !!s && !!e, text: `You are ${s ? H.ice(s) : 'out'}; the bot is ${H.ice(e)}, ${s ? s.pos.distanceTo(e.pos).toFixed(0) : '?'} m away. Your cuts that bit: ${b.pilot.stats.cuts - H.cuts0}.${H.swings ? ` Swings: ${H.swings}.` : ''}` }; } },
+  // --- played by you: the real swing, an experiment ---
+  { id: 'duel-swing', variants: 'swing', styles: true, play: true, fp: true, map: 'dojo', title: 'You against one bot, with blades, in the dojo',
+    watch: 'You play this one: click the room and fight. The room is the dojo, made for trying a fight: white, 28 m wall to wall, a grey line every 2 m, six grey blocks to rope to. You start 12 m apart. Both of you hold a blade and nothing else, and the bot fights as it does in any duel. Try: a cut while standing still; a cut with a movement key held, which picks the way the blade sweeps; a cut at the end of a rope swing; a rope fired into the bot and a cut as it pulls you together; a cut at the same moment as the bot. Press again late in a swing and the next follows it at once, back the other way. The style buttons below change how you and the bot swing, without restarting. A frozen suit thaws back at its own end; Restart puts you face to face again.',
+    mode: 'duel', tick: 60, seconds: 3, init: duelInit, tell: duelTell },
+  { id: 'duel-swing-big', variants: 'swing', styles: true, play: true, fp: true, title: 'The same duel in the big room',
+    watch: 'The same fight in the room the game is played in, to compare: you start 6 m apart near the middle, with a star within a rope\u2019s reach. A frozen suit thaws back at its own gate, a long way off; Restart puts you face to face again.',
+    mode: 'duel', tick: 60, seconds: 3, init: duelInit, tell: duelTell },
   // --- staged between two bots: A (6, the other army) and B (1) ---
   { id: 'guard-shot', advert: 'ret', title: 'A guard against a shot', watch: 'The left suit raises its blade just as the shot arrives, and the shot goes back and freezes the shooter. The second time the guard goes up early, so it only blocks.',
     mode: 'tdm', tick: 60, seconds: 4.7,
@@ -172,16 +186,27 @@ export const SITUATIONS = [
 // whole constants module (C), for a value that is not in TUNE. `open` names the option a link with no variant opens
 // (the first, when it is not given); `head` replaces the "Open decision (issue #n)" in front of the title.
 export const VARIANTS = {
-  swing: { head: 'Experiment (PR #135)', title: 'What is a cut?', open: 'swing', options: [
-    { id: 'today', label: 'Today: the cut lands at once', note: 'What ships: a cut lands the instant you press, on whoever is in front of you and in reach.', set: (T, C) => { T.swing = 0; C.ARC.weak = 9; } },
-    { id: 'swing', label: 'A real swing', note: 'The blade sweeps an arc for about a third of a second and hits what it passes through, as hard as it is moving against it: too slow and it only glances off and shoves, fast enough and it cuts like a whip. Two blades that meet clash, and the faster one wins.', set: (T, C) => { T.swing = 1; C.ARC.weak = 9; } },
-    { id: 'easy', label: 'A real swing that bites more easily', note: 'The same swing, but a blade moving at 5 m/s against the body already cuts (9 in the option before): fewer cuts glance off.', set: (T, C) => { T.swing = 1; C.ARC.weak = 5; } },
+  swing: { head: 'Experiment', title: 'the real swing', open: 'swing', options: [
+    { id: 'today', label: 'Today: the cut lands at once', note: 'What ships: a cut lands the instant you press, on whoever is in front of you and in reach.', set: T => { T.swing = 0; } },
+    { id: 'swing', label: 'A real swing', note: 'The blade sweeps an arc and hits what it passes through, as hard as it is moving against it: too slow and it only glances off and shoves, fast enough and it cuts like a whip. Two blades that meet clash, and the faster one wins. How long the sweep takes, how far round it goes and how many can follow one another is the style, chosen below.', set: T => { T.swing = 1; } },
   ] },
   clash: { issue: 108, title: 'When do two cuts clash?', options: [
     { id: 'today', label: 'Only at the same instant (today)', note: 'Two cuts clash only if both land on the same sixtieth of a second. Between two people that is a rare accident.', set: T => { T.clashWindow = 0; T.cutWindup = 0; } },
     { id: 'windup', label: 'Every cut takes a moment to land', note: 'A cut lands a fifth of a second after it is asked for, and two cuts on their way at each other clash. Every cut in the game would feel slower.', set: T => { T.clashWindow = 0; T.cutWindup = 12; } },
     { id: 'window', label: 'A cut just after the other’s cut', note: 'No delay on cuts. A cut that lands within a fifth of a second of the other’s cut becomes a clash; but the first cut has already landed, and when it freezes the suit, as it does here, there is no second cut to clash with.', set: T => { T.clashWindow = 12; T.cutWindup = 0; } },
   ] },
+};
+
+// The fighting styles of the real swing, for a situation with `styles: true`: yours and the bot's, each its own row of buttons, carried in the link
+// as style= and bot=; and the bot's level, a third row, as level=0 or level=2 (nothing for 1). `open` is what a link that does not say gets. A bot that varies takes a new one after each swing. What each style is, is in the rules (STYLES)
+export const STYLE_PICK = {
+  you: { key: 'style', label: 'Your style', open: 'medium', options: ['fast', 'medium', 'strong'] },
+  bot: { key: 'bot', label: 'The bot\u2019s style', open: 'varies', options: ['fast', 'medium', 'strong', 'varies'] },
+  level: { key: 'level', label: 'The bot’s level', open: 1, options: [
+    { id: 0, label: 'Easier', note: 'Easier: it misjudges its distance more, reacts later, and guards and cuts back less often.' },
+    { id: 1, label: 'Your level', note: 'Your level: the bot you called an even fight. The other two are scaled around it.' },
+    { id: 2, label: 'Harder', note: 'Harder: it judges its distance better, reacts sooner, and guards and cuts back more often.' }] },
+  note: { fast: 'Fast: a short quick sweep, light, up to three in a row.', medium: 'Medium: the swing as it was, up to two in a row.', strong: 'Strong: a long slow sweep past the half turn, heavy, one at a time.', varies: 'Varies: another style after each swing.' },
 };
 
 // the advert's scenes, by the names tools/advert/film.cjs knows them by

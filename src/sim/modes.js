@@ -1,7 +1,7 @@
 // Arena rules: Duel, Team Deathmatch, Capture the Flag and Dead Orbit (survival against the Drift).
 // Respawns at your own gate, scores, flags that drift, bounce and can be thrown, and waves that crawl out of the
 // walls. Everything here runs inside step(), like the rest of the sim: seeded, no DOM.
-import { GATE_Z, H, SPHERE_R, R, V3, FLAG, LINE, clamp, quatFromUpFwd } from './constants.js';
+import { GATE_Z, H, SPHERE_R, R, V3, FLAG, LINE, DUEL_START, clamp, quatFromUpFwd } from './constants.js';
 import { OUR_ARMY, RIVAL_ARMY, HORDE_ARMY } from './battles.js';
 import { W, emit, log, rand } from './ctx.js';
 import { nearestSurface, anchored, releaseBody } from './physics.js';
@@ -25,8 +25,10 @@ export function setupArena(w, def, seats, team) {
   w.score = [0, 0];
   if (def.arena === 'survival') return setupSurvival(w, def, n(0));
   const sides = [makeArmy(w, OUR_ARMY, 0, 0, 'human'), makeArmy(w, RIVAL_ARMY, 1, 1, 'human')];
+  const open = def.arena === 'duel' && DUEL_START[w.map]; // a room for trying a fight in starts the duel close, in the open; a thawed suit still comes back at its gate
   sides.forEach((a, side) => {
-    for (let i = 0, k = n(side); i < k; i++) { const s = makeSoldier(w, a, 0, i); issueLoadout(s, w); a.soldiers.push(s); a.toons[0].push(s); w.soldiers.push(s); placeAtGateWall(s, GATE_Z[side], spawnSlot(s, 0)); }
+    for (let i = 0, k = n(side); i < k; i++) { const s = makeSoldier(w, a, 0, i); issueLoadout(s, w); a.soldiers.push(s); a.toons[0].push(s); w.soldiers.push(s); placeAtGateWall(s, GATE_Z[side], spawnSlot(s, 0));
+      if (open) { s.pos.set((i - (k - 1) / 2) * open[1], 0, Math.sign(GATE_Z[side]) * open[0]); s.grab = false; } }
     initOrders(a); a.soldiers.forEach(s => { s.ai.think = 0.8 + rand(1.2); s.ai.cd = 1 + rand(1.5); faceBody(s); });
   });
   if (def.arena === 'ctf') w.flags = [0, 1].map(side => { const home = V3(0, 0, GATE_Z[side] - Math.sign(GATE_Z[side]) * 3.2);

@@ -28,7 +28,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     page.on('pageerror', e => errors.push('PAGEERROR ' + e.message)); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_CONNECTION|WebSocket/.test(m.text())) errors.push(m.text()); });
     const base = `http://127.0.0.1:${port}/sandbox.html`;
     await page.goto(base + '#screen=none-yet&quality=low&paused=1'); await page.waitForFunction(() => window.__sandbox, null, { timeout: 60000 });
-    const lists = await page.evaluate(() => ({ situations: __sandbox.SITUATIONS.map(s => ({ id: s.id, n: Math.round(s.seconds * 30), variants: s.variants ? __sandbox.VARIANTS[s.variants].options.map(o => o.id) : [null] })), screens: __sandbox.SCREENS.map(s => s.id) }));
+    const lists = await page.evaluate(() => ({ situations: __sandbox.SITUATIONS.map(s => ({ id: s.id, map: s.map || null, duel: s.id.startsWith('duel-swing'), n: Math.round(s.seconds * 30), variants: s.variants ? __sandbox.VARIANTS[s.variants].options.map(o => o.id) : [null] })), screens: __sandbox.SCREENS.map(s => s.id) }));
     // open one view by its link, as a person would, and wait until the sandbox says it is up
     const open = async hash => { const e0 = errors.length; await page.evaluate(h => { __sandbox.ready = false; location.hash = h; }, hash + '&quality=low&paused=1'); await page.waitForFunction(() => __sandbox.ready || __sandbox.error, null, { polling: 200, timeout: 120000 }); return { error: await page.evaluate(() => __sandbox.error), errors: errors.slice(e0) }; };
     const shot = async name => { await page.evaluate(() => new Promise(r => { const w = document.getElementById('game').contentWindow; let n = 3; const f = () => (--n <= 0 ? r() : w.requestAnimationFrame(f)); w.requestAnimationFrame(f); })); await page.screenshot({ path: path.join(OUT, name + '.jpg'), type: 'jpeg', quality: 45 }); };
@@ -36,9 +36,24 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     for (const s of lists.situations) for (const v of s.variants) {
       if (only && !only.includes(s.id)) continue;
       const name = s.id + (v && v !== s.variants[0] ? '-' + v : ''), size = sizeOf[s.id];
-      const o = await open(`situation=${s.id}${v ? '&variant=' + v : ''}${size ? '&size=' + size : ''}`);
+      const o = await open(`situation=${s.id}${v ? '&variant=' + v : ''}${size ? '&size=' + size : ''}${s.duel && v === 'swing' ? '&level=2' : ''}`);
       // the swing, latched tick by tick in the page: one press from the pilot, and whether a blade was on its arc and when it was done
-      const sw = s.id === 'duel-swing' ? await page.evaluate(() => { const b = __sandbox.game; b.setManual(true); b.bladeSlash(); let on = -1, off = -1; for (let k = 1; k <= 40; k++) { b.step(1); const a = !!b.player.arc; if (a && on < 0) on = k; if (!a && on >= 0 && off < 0) off = k; } return { on, off }; }) : null;
+      // and the room the duel is held in, and how far apart the two are as it opens: a duel in the dojo is in the dojo, and its two suits are in sight of each other
+      const sw = s.duel ? await page.evaluate(() => { const b = __sandbox.game, w = b.world, foe = w.soldiers.find(m => m.army.side !== b.player.army.side), map = w.map, apart = +b.player.pos.distanceTo(foe.pos).toFixed(1); b.setManual(true); b.bladeSlash(); let on = -1, off = -1; for (let k = 1; k <= 40; k++) { b.step(1); const a = !!b.player.arc; if (a && on < 0) on = k; if (!a && on >= 0 && off < 0) off = k; } return { on, off, map, apart, label: (d => d.querySelector('#hitlabel.show') ? d.querySelector('#hitlabel').textContent : '')(document.getElementById('game').contentDocument) }; }) : null;
+      // the styles, changed by the link on the duel that is running: a strong swing lasts longer than a fast one, and a second press late in a medium swing starts a second swing the tick the first ends.
+      // Each is latched tick by tick in the page: `len` the ticks a blade was on its arc, `gap` the ticks with no blade between the two swings of a chain, `n` the second swing's place in it.
+      // The bot is put out of the fight while they are measured (it would cut a swing short, or freeze the pilot), and back where it was after
+      // The bot's level: the duel was opened with level=2 in its link, so the bot's brain holds 2 as it starts; then, with the bot parked, the link changes it to 0 on the running duel
+      let sty = null, lvl = null; if (sw && v === 'swing') { sty = {}; lvl = { start: await page.evaluate(() => { const b = __sandbox.game; return b.world.soldiers.find(m => m.army.side !== b.player.army.side).ai.level; }) };
+        await page.evaluate(() => { const b = __sandbox.game, e = b.world.soldiers.find(m => m.army.side !== b.player.army.side); window.__foe = { e, pos: e.pos.clone(), vel: e.vel.clone(), think: e.ai.think }; e.pos.set(300, 300, 300); e.vel.set(0, 0, 0); e.dormant = true; e.ai.think = 1e9; });
+        const style = async name => { await page.evaluate(h => { location.hash = h; }, await page.evaluate(n => __sandbox.link({ style: n }), name)); await page.waitForFunction(n => __sandbox.game.player.style === n && __sandbox.view.style === n, name, { polling: 100, timeout: 20000 }); };
+        for (const name of ['fast', 'strong', 'medium']) { await style(name);
+          sty[name] = await page.evaluate(chain => { const b = __sandbox.game, p = b.player; b.setManual(true); b.step(45); b.bladeSlash(); let on = -1, off = -1, t0 = -1, second = -1, gap = 0, n = -1, st = '';
+            for (let k = 1; k <= 90 && off < 0; k++) { b.step(1); const a = p.arc; if (a && on < 0) { on = k; t0 = a.t0; st = a.st; } if (a && on >= 0 && a.t0 !== t0 && second < 0) { second = k; n = a.n; } if (!a && on >= 0) { if (chain && second < 0 && k - on < 30) gap++; else off = k; } if (chain && a && second < 0 && k - on === 12) b.bladeSlash(); }
+            return { st, len: second > 0 ? second - on : off - on, second: second > 0, gap, n, told: __sandbox.advance(0) }; }, name === 'medium'); }
+        await page.evaluate(h => { location.hash = h; }, await page.evaluate(() => __sandbox.link({ level: 0 }))); await page.waitForFunction(() => window.__foe.e.ai.level === 0, null, { polling: 100, timeout: 20000 }).catch(() => { });
+        lvl.live = await page.evaluate(() => window.__foe.e.ai.level); lvl.told = ((await page.evaluate(() => __sandbox.advance(0))).text.match(/level: [a-z ]+/) || [])[0]; lvl.link = await page.evaluate(() => __sandbox.link());
+        await style('medium'); await page.evaluate(() => { const f = window.__foe, e = f.e; e.pos.copy(f.pos); e.vel.copy(f.vel); e.dormant = false; e.ai.think = f.think; }); }
       // the picture two thirds of the way through, the verdict at the end
       const mid = await page.evaluate(n => __sandbox.advance(n), Math.round(s.n * 0.66)); await shot('situation-' + name);
       const end = await page.evaluate(n => __sandbox.advance(n), s.n + 45);
@@ -47,9 +62,11 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
       if (s.id === 'clash-late') ok = ok && (v === 'windup' ? end.clashed && !end.hurt : v === 'window' ? true : !end.clashed && end.hurt);
       // the whip was earned by letting go of the rope, it was spent on a suit with its guard up and facing it, and the cut landed (today's rule, #108)
       // today's cut starts no arc; a real swing starts one on the press and it is over within 30 ticks
-      if (sw) ok = ok && (v === 'today' ? sw.on < 0 : sw.on >= 1 && sw.off > sw.on && sw.off <= 30);
+      if (sw) ok = ok && (v === 'today' ? sw.on < 0 : sw.on >= 1 && sw.off > sw.on && sw.off <= 30) && (s.map ? sw.map === s.map : sw.map !== 'dojo') && sw.apart < 20;
+      if (sty) ok = ok && sty.fast.st === 'fast' && sty.strong.st === 'strong' && sty.strong.len > sty.fast.len && sty.medium.second && sty.medium.gap === 0 && sty.medium.n === 1 && sty.medium.told.counts.chains >= 1;
+      if (lvl) ok = ok && lvl.start === 2 && lvl.live === 0 && lvl.told === 'level: easier' && /level=0/.test(lvl.link);
       if (s.id === 'whip-guard') ok = ok && end.armed && end.guarded && end.landed;
-      check(`situation ${name}: ${end ? end.text : o.error}`, !!ok, o.error || o.errors[0] || sw || (mid && mid.text));
+      check(`situation ${name}: ${end ? end.text : o.error}`, !!ok, o.error || o.errors[0] || (sty ? { ...sw, fast: sty.fast.len, strong: sty.strong.len, chain: { second: sty.medium.second, gap: sty.medium.gap, n: sty.medium.n }, counts: sty.medium.told.counts, level: lvl } : sw) || (mid && mid.text));
     }
     for (const id of lists.screens) {
       if (only && !only.includes(id)) continue;

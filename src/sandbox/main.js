@@ -1,7 +1,7 @@
 // The sandbox page: the real game in a frame, driven from outside through its debug hook (window.__battleroom), so any
 // screen or staged moment can be opened by a link. Nothing here is part of the game: it is served by the dev server
 // only (mise run sandbox) and never built into dist/.
-import { SITUATIONS, VARIANTS, makeHelper } from './situations.js';
+import { SITUATIONS, VARIANTS, STYLE_PICK, makeHelper } from './situations.js';
 import { SCREENS, MISSING } from './screens.js';
 
 const $ = id => document.getElementById(id);
@@ -16,13 +16,16 @@ function readLink() {
   const q = new URLSearchParams(location.hash.slice(1)), size = SIZES[q.get('size')] ? q.get('size') : 'desktop';
   const sit = SITUATIONS.find(s => s.id === q.get('situation')), scr = SCREENS.find(s => s.id === q.get('screen'));
   const item = sit || scr || SITUATIONS[0], kind = scr && !sit ? 'screen' : 'situation', group = kind === 'situation' && item.variants ? VARIANTS[item.variants] : null;
-  return { kind, item, size, group, variant: group ? (group.options.find(o => o.id === q.get('variant')) || first(group)) : null,
+  const pick = p => p.options.includes(q.get(p.key)) ? q.get(p.key) : p.open;
+  return { kind, item, size, group, style: pick(STYLE_PICK.you), bot: pick(STYLE_PICK.bot), level: ['0', '2'].includes(q.get('level')) ? +q.get('level') : STYLE_PICK.level.open, variant: group ? (group.options.find(o => o.id === q.get('variant')) || first(group)) : null,
     touch: q.has('touch') ? q.get('touch') === '1' : size !== 'desktop', pad: q.get('pad') === '1', speed: SPEEDS.includes(+q.get('speed')) ? +q.get('speed') : 1, paused: q.get('paused') === '1', low: q.get('quality') === 'low' };
 }
 function link(change = {}) {
   const v = { ...view, ...change }, q = new URLSearchParams();
   q.set(v.kind, v.item.id); if (v.size !== 'desktop') q.set('size', v.size);
   const group = v.kind === 'situation' && v.item.variants ? VARIANTS[v.item.variants] : null; if (group && v.variant && group.options.includes(v.variant) && v.variant !== first(group)) q.set('variant', v.variant.id);
+  if (v.kind === 'situation' && v.item.styles) for (const k of ['you', 'bot']) { const p = STYLE_PICK[k], val = v[p.key]; if (val !== p.open) q.set(p.key, val); }
+  if (v.kind === 'situation' && v.item.styles && v.level !== STYLE_PICK.level.open) q.set('level', v.level);
   if (v.touch !== (v.size !== 'desktop')) q.set('touch', v.touch ? '1' : '0'); if (v.pad) q.set('pad', '1'); if (v.speed !== 1) q.set('speed', v.speed); if (v.paused) q.set('paused', '1'); if (v.low) q.set('quality', 'low');
   return '#' + q.toString();
 }
@@ -83,9 +86,10 @@ async function show() {
     let tune = null; if (view.variant) { const C = await new w.Function("return import('/src/sim/constants.js')")(); tune = C.TUNE; if (my !== run) return; view.variant.set(tune, C); }
     if (view.kind === 'situation') {
       const sc = view.item, H = makeHelper(b);
-      b.startBattle(sc.mode, { side: 0 }); b.skipIntro(); b.setManual(true);
+      b.startBattle(sc.mode, { side: 0, map: sc.map }); b.skipIntro(); b.setManual(true);
       while (b.world.tick < sc.tick) b.step(1);
       doc.documentElement.classList.toggle('sandbox-staged', !sc.play); doc.documentElement.classList.toggle('sandbox-outside', !sc.fp);
+      if (sc.styles && !(view.variant && view.variant.id === 'today')) H.styles = { you: view.style, bot: view.bot, level: view.level };
       if (sc.init) sc.init(b, H);
       // a situation you play runs on the game's own clock, like a screen; a staged one is stepped from here, frame by frame
       // and it waits for you: the clock is held until you have taken the controls, or the bot would be on you first
@@ -140,6 +144,12 @@ function draw() {
   $('speeds').innerHTML = SPEEDS.map(s => `<a class="btn${view.speed === s ? ' on' : ''}" href="${link({ speed: s })}">${s === 1 ? 'Full speed' : s === 0.5 ? 'Half' : s === 0.25 ? 'Quarter' : 'Tenth'}</a>`).join('');
   const g = view.group; $('variants').hidden = !g;
   if (g) { $('variantTitle').textContent = `${g.head || `Open decision (issue #${g.issue})`}: ${g.title}`; $('variantOptions').innerHTML = g.options.map(o => `<a class="btn${view.variant === o ? ' on' : ''}" href="${link({ variant: o })}">${o.label}</a>`).join(''); $('variantNote').textContent = view.variant.note; }
+  // the fighting styles and the bot's level: three rows, shown with the real swing only (today's cut has no style)
+  const st = view.kind === 'situation' && view.item.styles && !(view.variant && view.variant.id === 'today'); $('styles').hidden = !st;
+  if (st) { for (const k of ['you', 'bot']) { const p = STYLE_PICK[k]; $(k === 'you' ? 'styleYou' : 'styleBot').innerHTML = p.options.map(o => `<a class="btn${view[p.key] === o ? ' on' : ''}" href="${link({ [p.key]: o })}">${o[0].toUpperCase() + o.slice(1)}</a>`).join(''); }
+    $('styleNote').textContent = `You: ${STYLE_PICK.note[view.style]} The bot: ${STYLE_PICK.note[view.bot]} A change takes hold at the next swing; nothing restarts.`;
+    const lv = STYLE_PICK.level; $('styleLevel').innerHTML = lv.options.map(o => `<a class="btn${view.level === o.id ? ' on' : ''}" href="${link({ level: o.id })}">${o.label}</a>`).join('');
+    $('levelNote').textContent = `The bot's level: ${lv.options.find(o => o.id === view.level).note} A change takes hold at once; nothing restarts.`; }
   $('link').value = location.origin + location.pathname + link(); document.title = `${view.item.title} · Battle Room sandbox`;
   const on = document.querySelector('.item.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
 }
@@ -149,6 +159,7 @@ window.addEventListener('hashchange', () => {
   const was = view, now = readLink();
   if (heavy(was) !== heavy(now)) return show();
   view = now; draw(); fit();
+  if (live && live.H && live.H.styles) { live.H.styles.you = view.style; live.H.styles.bot = view.bot; live.H.styles.level = view.level; tell(); } // a style or the bot's level changes on the duel that is running (tell puts it on the suits)
   if (live && !live.staged && live.battle && !live.wait) live.b.setManual(view.paused || view.speed !== 1);
 });
 $('restart').addEventListener('click', () => show());

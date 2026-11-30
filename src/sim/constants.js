@@ -9,7 +9,13 @@ export const CORRIDOR = 7;                // tunnel depth behind each gate
 // 'deep' is the same ball nearly twice the size, with star fields built to be fought over
 export const MAPS = { steel: 'Steel Cube', sphere: 'The Sphere', deep: 'The Deep' };
 export const DEFAULT_MAP = 'sphere';
-const ROOM_SIZE = { steel: [60, 66], sphere: [60, 66], deep: [110, 121] };
+// rooms for development only: createWorld takes them, and no menu, room server or agent offers them (those read MAPS).
+// 'dojo' is a bare cube 28 m wall to wall for trying a fight in: the same gates, a few small stars, nothing far away
+export const DEV_MAPS = { dojo: 'The Dojo' };
+export const BOX_MAPS = ['steel', 'dojo']; // the rooms with flat walls and box stars; the rest are glass balls
+// a duel in one of these rooms starts with each suit floating in the open instead of on its gate's wall: [metres from the centre, on the line between the gates; metres between two suits of a side]
+export const DUEL_START = { dojo: [6, 2.8] };
+const ROOM_SIZE = { steel: [60, 66], sphere: [60, 66], deep: [110, 121], dojo: [14, 15.4] };
 export let SPHERE_R = 66, HUB_R = Math.sqrt(SPHERE_R * SPHERE_R - H * H);
 export function setRoomSize(map) { const [h, r] = ROOM_SIZE[map] || ROOM_SIZE.steel; if (h === H && r === SPHERE_R) return; H = h; L = h * 2; SPHERE_R = r; HUB_R = Math.sqrt(r * r - h * h); GATE_Z[0] = h; GATE_Z[1] = -h; }
 export const GATE_R = GATE_HALF * Math.SQRT2; // a sphere's gate is round, with the four corners on its rim
@@ -63,9 +69,18 @@ export const BLADE = { pickup: 2.2, reach: 2.5, cone: 0.62, cd: 0.55, speed: 26,
 // drop: after a plain block the blade is knocked down this long, and a guard must have been down this long for its window to open. stagger: what a parried cutter loses
 export const GUARD = { cone: 0.64, window: 0.2, drop: 0.6, stagger: 0.75 };
 // the real swing, an experiment (TUNE.swing): a cut is a blade BLADE.reach long that sweeps `angle` degrees in `ticks` ticks, centred on the look at the press, and hits what it passes through as hard as it is moving against it.
-// drop: the grip, metres below the eye. samples: poses tested between two ticks. weak, strong: the speeds (m/s) of the blade against the body where a shove becomes a cut and a cut becomes a whip's (two suits at rest: 8.1 m/s for each metre from the grip).
+// ticks, angle and cd are the medium style's (STYLES). drop: the grip, metres below the eye. samples: poses tested between two ticks. weak: the speed (m/s) of the blade against the body where a shove becomes a cut (two suits at rest: 8.1 m/s for each metre from the grip). strong: the speed of the two suits against each other where a cut becomes a whip's (as WHIP.min: the arc's own speed does not count, or every swing made while closing went through a guard).
 // shove: the share of that speed both bodies get. thick: how near two blades must pass to clash. even: the share by which the faster blade must lead to win the clash. cd: seconds after the swing before the next. dead: a move input smaller than this picks no sweep
-export const ARC = { ticks: 18, angle: 140, samples: 4, drop: 0.25, weak: 9, strong: 21, shove: 0.08, thick: 0.3, even: 0.2, cd: 0.3, dead: 0.3 };
+export const ARC = { ticks: 18, angle: 140, samples: 4, drop: 0.25, weak: 5, strong: 16, shove: 0.08, thick: 0.3, even: 0.2, cd: 0.3, dead: 0.3, chainFrom: 0.4, chainRec: 0.05 };
+// break: seconds the holder of a plain guard is staggered when a swing of this style that would have bitten knocks the guard down (0: the guard is knocked down and no more)
+// the fighting styles of the swing: how long the sweep takes (ticks), how far round it goes (degrees), how heavy the blade is, the wait after it (s) and how many swings can follow one another (1: no follow-up).
+// weight multiplies the blade's speed where the bite (ARC.weak) or a clash is decided, and the shove: a heavy slow blade bites and wins like a faster light one. The whip's band (ARC.strong) does not read the blade at all: only flight makes a cut that freezes a suit whole. medium is the swing ARC describes.
+// A swing takes the style its soldier has (soldier.style) when it starts. ARC.chainFrom: a press from this share of a swing on is remembered and starts the next the moment this one ends. ARC.chainRec: seconds added to the wait after a chain, for each swing chained
+export const STYLES = {
+  fast: { ticks: 10, angle: 100, weight: 0.7, cd: 0.15, chain: 3, break: 0 },
+  medium: { ticks: ARC.ticks, angle: ARC.angle, weight: 1, cd: ARC.cd, chain: 2, break: 0 },
+  strong: { ticks: 28, angle: 200, weight: 1.6, cd: 0.5, chain: 1, break: 0.4 },
+};
 export const FLAG = { mass: 8, r: 0.7, throwSpeed: 14, touch: 1.7, returnAfter: 25 };
 
 // balance knobs, tuned with tools/sim.mjs: an army left to itself should not win the later drills without you

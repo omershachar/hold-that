@@ -127,6 +127,13 @@ export function deepLayout(kind, seed) {
   return [...all, ...wall];
 }
 
+// The dojo: six small box stars, the same from either gate and mirrored through the centre, with the middle of the room and the line between
+// the gates left open. One to each side at the waist, and one over and one under each duellist's start (constants.DUEL_START). Each entry is
+// [x, y, z, size]; the same field whatever the battle
+export const DOJO_STARS = [[9, 0, 0, 3], [-9, 0, 0, 3], [0, 9, 6, 3], [0, -9, 6, 3], [0, 9, -6, 3], [0, -9, -6, 3]];
+export const DOJO_BATTLES = ['duel', 'tdm']; // what the dojo holds; anything else asked for there is played in the default room
+export const dojoLayout = () => DOJO_STARS.map(([x, y, z, s]) => [x, y, z, s, s, s]);
+
 export function starLayout(kind, seed) {
   const r = mulberry(seed); const out = []; const add = (x, y, z, s, sy, sz) => out.push([x, y, z, s, sy || s, sz || s]);
   if (kind === 'balanced') {

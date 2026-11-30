@@ -3,7 +3,7 @@ import { test, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { input, kbd, kbdMove, ACTIONS, KEY, settleKeys, padName } from '../src/client/keys.js';
-import { WORDS, say, tipFor, FIXED } from '../src/client/words.js';
+import { WORDS, say, tipFor, FIXED, bladeWord } from '../src/client/words.js';
 import { BATTLES, MODES, VERSUS } from '../src/sim/index.js';
 
 const FORMS = ['key', 'pad', 'touch'], DEFAULTS = { ...KEY };
@@ -117,4 +117,9 @@ test('a saved keymap leaves no two actions on one key', () => {
   const taken = settleKeys({ ...old, follow: 'KeyQ', rollL: 'KeyP', rollR: 'BracketLeft' }); assert.deepEqual(dupes(taken), []); assert.equal(taken.follow, 'KeyQ', 'a key somebody chose stays theirs'); assert.ok(taken.lineL && taken.lineL !== 'KeyQ');
   const newer = settleKeys({ ...defaults, lineL: 'KeyP', rollL: 'KeyQ' }); assert.deepEqual(dupes(newer), []); assert.equal(newer.rollL, 'KeyQ', 'chosen after the line existed, it stands');
   assert.deepEqual(settleKeys({}), defaults);
+});
+
+test('the blade line names your style with the real swing on, and nothing with it off', () => {
+  assert.equal(bladeWord('In hand', 'strong', true), 'In hand · strong'); assert.equal(bladeWord('In hand', 'fast', true), 'In hand · fast');
+  assert.equal(bladeWord('In hand', 'strong', false), 'In hand'); assert.equal(bladeWord('In hand', undefined, true), 'In hand');
 });

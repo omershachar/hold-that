@@ -65,11 +65,12 @@ export const Audio = (() => {
     notes.forEach((f, i) => { const o = ctx.createOscillator(); o.type = win ? 'triangle' : 'sawtooth'; o.frequency.value = f; const g = ctx.createGain(); env(g, t + i * 0.12, 0.02, 0.12, win ? 1.4 : 1.8); const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800; o.connect(lp); lp.connect(g); g.connect(p); o.start(t + i * 0.12); o.stop(t + i * 0.12 + 2.2); }); }
   function whoosh(vol = 1) { if (!ok()) return; const t = ctx.currentTime, p = out(0, 0.5); const n = ctx.createBufferSource(); n.buffer = noise; n.loop = true; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.setValueAtTime(300, t); f.frequency.exponentialRampToValueAtTime(2400, t + 1.2); f.Q.value = 0.7; const g = ctx.createGain(); env(g, t, 0.6, 0.12 * vol, 1.2); n.connect(f); f.connect(g); g.connect(p); n.start(t); n.stop(t + 2.2); }
   // the ice blade through the air: a bright filtered swish; claws are lower and rougher
-  function slash(vol = 1, pan = 0, claw = false) { if (!ok() || vol < 0.02) return; const t = ctx.currentTime, p = out(pan, 0.35);
+  // rise: how many swings came before this one in a chain; each lifts it three semitones, so a combo is heard climbing
+  function slash(vol = 1, pan = 0, claw = false, rise = 0) { if (!ok() || vol < 0.02) return; const t = ctx.currentTime, p = out(pan, 0.35), up = 2 ** (Math.min(4, rise || 0) / 4);
     const n = ctx.createBufferSource(); n.buffer = noise; n.loop = true; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = claw ? 1.5 : 4;
-    f.frequency.setValueAtTime(claw ? 500 : 1800, t); f.frequency.exponentialRampToValueAtTime(claw ? 1400 : 7000, t + 0.16);
+    f.frequency.setValueAtTime((claw ? 500 : 1800) * up, t); f.frequency.exponentialRampToValueAtTime((claw ? 1400 : 7000) * up, t + 0.16);
     const g = ctx.createGain(); env(g, t, 0.03, (claw ? 0.22 : 0.18) * vol, 0.16); n.connect(f); f.connect(g); g.connect(p); n.start(t); n.stop(t + 0.3);
-    if (!claw) { const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(3200, t + 0.05); o.frequency.exponentialRampToValueAtTime(5200, t + 0.2); const g2 = ctx.createGain(); env(g2, t + 0.05, 0.01, 0.03 * vol, 0.25); o.connect(g2); g2.connect(p); o.start(t + 0.05); o.stop(t + 0.4); }
+    if (!claw) { const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(3200 * up, t + 0.05); o.frequency.exponentialRampToValueAtTime(5200 * up, t + 0.2); const g2 = ctx.createGain(); env(g2, t + 0.05, 0.01, 0.03 * vol, 0.25); o.connect(g2); g2.connect(p); o.start(t + 0.05); o.stop(t + 0.4); }
     else { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(90, t); o.frequency.linearRampToValueAtTime(60, t + 0.25); const g2 = ctx.createGain(); env(g2, t, 0.02, 0.08 * vol, 0.25); o.connect(g2); g2.connect(p); o.start(t); o.stop(t + 0.35); } }
   // a blade driven into the steel: a ringing metallic clink
   function clink(vol = 1, pan = 0) { if (!ok() || vol < 0.02) return; const t = ctx.currentTime, p = out(pan, 0.9);

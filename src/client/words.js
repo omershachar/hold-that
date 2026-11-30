@@ -143,6 +143,8 @@ export const WORDS = {
   // the hint line: what the situation you are in lets you do. a: contact, bladeOut, blade, claws, noCut, trim, rope (a rope to spare)
   // the word by the crosshair for what your blade just did (the real swing, an experiment)
   hit: { glanced: 'Glanced off' },
+  // the fighting style of your swing, after the blade's line on the HUD (the real swing, an experiment)
+  style: { fast: 'fast', medium: 'medium', strong: 'strong' },
   hints: {
     letGo: all(() => `${kbd('push')} let go and drift off`),
     shove: all(() => `${kbd('push')} shove free`),
@@ -168,3 +170,5 @@ export const WORDS = {
 };
 // a battle's tip: the form here when it names a key, the sim's own words when it does not
 export const tipFor = (id, def) => WORDS.brief.tips[id] ? say(WORDS.brief.tips[id]) : def.tip;
+// the HUD's blade line: with the real swing on (an experiment), the fighting style of the swing follows it; with it off, nothing does
+export const bladeWord = (base, style, swingOn) => swingOn && WORDS.style[style] ? `${base} · ${WORDS.style[style]}` : base;

@@ -155,5 +155,6 @@ A machine with no GPU draws about a frame a second, so the page's clock is faked
 | `step(n)`, `setManual(true)` | Advance by ticks; freeze real-time stepping |
 | `startBattle(mode, { side })`, `openArena` | Start things |
 | `pushDown/pushUp`, `playerFire`, `bladeSlash/bladeThrow` | Act as the player |
+| `swings` | What your own blade has done since the page loaded, counted as the events arrive: `swings`, `chains`, `bites`, `strong`, `glances`, `clashes`, `won`. The sandbox's duel reads it |
 | `freecam([x,y,z], [tx,ty,tz])` | Hold the camera somewhere to look at a body from outside; `freecam(null)` to return |
 | `forceFps(60)` | The frame rate auto quality judges, in the real frame loop; `tools/e2e-render.cjs` uses it, since software rendering can't reach 55 |

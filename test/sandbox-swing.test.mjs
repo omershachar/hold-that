@@ -1,17 +1,23 @@
-// The sandbox's switch between today's cut and the real swing (an experiment): what each option sets in the game's tuning.
+// The sandbox's switch between today's cut and the real swing (an experiment), and its choice of fighting styles: what each sets.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from '../src/sim/constants.js';
-import { SITUATIONS, VARIANTS } from '../src/sandbox/situations.js';
+import { SITUATIONS, VARIANTS, STYLE_PICK } from '../src/sandbox/situations.js';
 
-test('the duel with blades is the first situation, and each option of its switch sets the swing and how easily it bites', () => {
+test('the duel with blades is the first situation, and its switch turns the swing on and off and leaves the bite as the rules have it', () => {
   const was = { swing: C.TUNE.swing, weak: C.ARC.weak }, opt = id => VARIANTS.swing.options.find(o => o.id === id);
   try {
     assert.equal(SITUATIONS[0].id, 'duel-swing'); assert.equal(SITUATIONS[0].variants, 'swing');
-    assert.equal(VARIANTS.swing.options[0].id, 'today'); assert.equal(VARIANTS.swing.open, 'swing');
-    opt('easy').set(C.TUNE, C); assert.ok(C.TUNE.swing > 0); assert.equal(C.ARC.weak, 5);
-    // ARC is one shared object: the other options put back what "easy" lowered
+    assert.deepEqual(VARIANTS.swing.options.map(o => o.id), ['today', 'swing']); assert.equal(VARIANTS.swing.open, 'swing');
     opt('swing').set(C.TUNE, C); assert.ok(C.TUNE.swing > 0); assert.equal(C.ARC.weak, was.weak);
-    opt('easy').set(C.TUNE, C); opt('today').set(C.TUNE, C); assert.equal(C.TUNE.swing, 0); assert.equal(C.ARC.weak, was.weak);
+    opt('today').set(C.TUNE, C); assert.equal(C.TUNE.swing, 0); assert.equal(C.ARC.weak, was.weak);
   } finally { C.TUNE.swing = was.swing; C.ARC.weak = was.weak; }
+});
+
+test('both duels offer every style the rules have, for you and for the bot, and a link that names none opens medium against a bot that varies', () => {
+  const names = Object.keys(C.STYLES);
+  assert.deepEqual(SITUATIONS.filter(s => s.styles).map(s => s.id), ['duel-swing', 'duel-swing-big']);
+  assert.deepEqual(STYLE_PICK.you.options, names); assert.deepEqual(STYLE_PICK.bot.options, [...names, 'varies']);
+  assert.equal(STYLE_PICK.you.open, 'medium'); assert.equal(STYLE_PICK.bot.open, 'varies'); assert.equal(STYLE_PICK.you.key, 'style'); assert.equal(STYLE_PICK.bot.key, 'bot');
+  for (const o of STYLE_PICK.bot.options) assert.ok(STYLE_PICK.note[o], o);
 });
