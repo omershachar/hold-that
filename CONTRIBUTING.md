@@ -30,6 +30,8 @@
 | `modes.js` | Arena rules: respawns, flags, waves |
 | `ai.js` | A bot's brain: it fills in the same command a pilot sends |
 | `forestbot.js` | A bot's brain in a room with gravity: it flies on the two ropes, brakes and rolls, and fights a pass with two swords (`BOT_FOREST`) |
+| `grid.js` | A 16 m grid over a room's boxes, built once a world: collision, rays, sweeps, anchors and the bots ask only the cells they touch. Rooms with fewer than 32 boxes skip it. It answers exactly as the full loop does (`test/wilds.test.mjs`) |
+| `wilds.js` | The dev room `wilds`: a 1000 m generated, blocky world from the seed (terrain on a 4 m grid, forest, rivers, the walled town Hollowgate, giants), `WILDS`, `wildsLayout` |
 | `battles.js` | The battles, `MODES` and the star layouts |
 
 | File in `tools/` | What it is |
