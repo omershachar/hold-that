@@ -30,7 +30,6 @@ The one way anything touches the world, one a tick. A person's keys, an agent's 
 | `trim` | boolean, default true | Let `move` fire the trim jets in the air |
 | `line` | -1, 1, 2 or 0 | The ropes while held: left hand, right hand, both, none |
 | `push` | `{ dir: [x, y, z], power: 0..1, kick? }` or null | **Edge.** Push off, on the tick it is released |
-| `freezeLegs` | boolean | **Edge.** Freeze your own legs |
 | `takeover` | boolean | **Edge.** Jump into a toonmate once your suit is out |
 | `order` | `{ which: 0..4 or 'all', kind, star }` or null | **Edge.** Order a toon. `kind` is one of `follow`, `hold`, `gate`, `spread`, `lock`; `star` is an index or -1 |
 | `slash` | boolean | **Edge.** Cut with the blade where you look |
@@ -71,6 +70,12 @@ The one way the world reports back. Every event is `{ type, t, ...fields }`, whe
 | | `draw`, `stow` | `id` (`draw` also `weapon`) |
 | Ropes | `line` | `id, side, at, body` |
 | | `lineoff` | `id, side` |
+| | `linemiss` | `id, side` (a room with gravity: a rope that caught nothing) |
+| | `ropebreak` | `id, side, g`: a rope that broke in a turn of `g` m/s² |
+| Gravity | `impact` | `id, speed, tier, rolled, at`; `tier` is `none`, `stagger`, `legs` or `full` |
+| | `roll` | `id, kind, speed`; `kind` is `land` (with the `speed` of the landing), `ground` or `air` |
+| | `giantHit` | `giant, by, weak, at`: a blade stopped by its body. A slow blade on the weak spot is `glance` with `id` -1 and `giant` |
+| | `giantDown`, `giantUp` | `giant`; `giantDown` also `by, speed, own, tick, at` |
 | | `whip` | `id, speed` |
 | | `ropecut` | `id, by, at` |
 | | `snag` | `b, id, at` |
@@ -95,7 +100,7 @@ Imported from `src/sim/index.js` and nowhere behind it. 60 Hz, seeded, determini
 
 | Function | What it does |
 |---|---|
-| `createWorld({ battle, diff, pilots, seats, seed, team, map, arms, lines, swing })` | A new world. Every option has a default |
+| `createWorld({ battle, diff, pilots, seats, seed, team, map, arms, lines, swing, gravity })` | A new world. Every option has a default |
 | `setCommand(w, pilotId, cmd)` | Queue a pilot's command for the next tick |
 | `step(w)` | Advance one tick (1/60 s) |
 | `drainEvents(w)` | Take the events since the last call |
@@ -115,6 +120,7 @@ Imported from `src/sim/index.js` and nowhere behind it. 60 Hz, seeded, determini
 | `arms` | `'standard'` (gun and blade), `'guns'`, `'blades'` | `'standard'` |
 | `lines` | boolean: whether the battle has ropes | `true` |
 | `swing` | boolean, an experiment: a cut is a blade swept through an arc over time | `false` |
+| `gravity` | m/s² downward along -Y on every free body, `0` to `GRAV.most`. Under it a held rope pulls (it burns the tank, `s.gas`), a press of `tuck` is a roll, a hard landing freezes, and the move keys walk on the ground (`GRAV`) | the room's: `0` in every room but the dev room `forest` |
 | `team` | `[n, n]`, either one null for Auto: soldiers a side in an arena | the mode's size |
 | `pilots` or `seats` | a count, or a side for each seat (`[0, 1]`) | one pilot on side 0 |
 | `seed` | a number | the battle's own |
@@ -183,5 +189,5 @@ A snapshot is `{ tick, time, s, pilots, gates, orders, mop, blades, arena, resul
 | Seeing | `observe`, `tactical_map`, `wait` |
 | Looking | `look`, `look_at`, `set_down` |
 | Moving | `push`, `crawl`, `hold`, `auto_catch`, `tuck`, `line`, `stow` |
-| Fighting | `fire`, `slash`, `guard`, `throw_blade`, `swap_weapon`, `freeze_legs` |
+| Fighting | `fire`, `slash`, `guard`, `throw_blade`, `swap_weapon` |
 | Commanding | `order`, `takeover` |

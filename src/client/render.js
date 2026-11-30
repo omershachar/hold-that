@@ -7,12 +7,12 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { L, H, R, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize, ARC } from '../sim/constants.js';
+import { L, H, HY, R, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize, ARC } from '../sim/constants.js';
 import { bladePose } from '../sim/index.js';
 import { SET } from './settings.js';
 import { dlog } from './diag.js';
 import { buildSphereRoom, starGeometry, starMaterial, orbDarkMaps, orbLitMap, lightOf, tintAt, STAR_NEON } from './sphere.js';
-import { solveArm, poseLegs, HIP, LEG } from './rig.js';
+import { solveArm, poseLegs, HIP, LEG, swordHands, TWIN } from './rig.js';
 import { nearestSurface } from '../sim/physics.js';
 
 const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
@@ -141,6 +141,8 @@ const ROOM_LOOK = {
   steel: { bg: 0x0b0d10, ambient: [0x8e9aa6, 1.0], sun: [0xfff3e2, 2.4], sun2: [0xcfe0f5, 1.3], hemi: 0.5, exposure: 1.1, bloom: [0.42, 0.88] },
   sphere: { bg: 0x03040e, ambient: [0x71869f, 1.15], sun: [0xffeeda, 1.7], sun2: [0xbcd4f2, 1.0], hemi: 0.55, exposure: 1.08, bloom: [0.34, 0.86] },
   // the dojo (a room for development): white light from everywhere, no colour from the gates and nothing that glows
+  // the forest: daylight. Its sky is a mesh of its own (buildForest), so the background is only what shows before it is built
+  forest: { bg: 0xcfdde6, ambient: [0xffffff, 1.35], sun: [0xfff4e0, 2.0], sun2: [0xdfeaf5, 0.7], hemi: 0, exposure: 1.0, bloom: [0, 1] },
   dojo: { bg: 0xe4e3de, ambient: [0xffffff, 1.25], sun: [0xffffff, 1.5], sun2: [0xffffff, 0.9], hemi: 0, exposure: 1.0, bloom: [0, 1] },
 };
 /* the dojo: a bare white box for trying a fight in, with a grey line every two metres to read speed, distance and which way is up by
@@ -170,15 +172,83 @@ function buildDojo() {
   for (const sg of [-1, 1]) for (const [sx, sy, px, py] of [[G * 2 + w * 2, w, 0, G + w / 2], [G * 2 + w * 2, w, 0, -G - w / 2], [w, G * 2, G + w / 2, 0], [w, G * 2, -G - w / 2, 0]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, 0.08), dark); m.position.set(px, py, sg * (H - 0.04)); g.add(m); }
   scene.add(g); return g;
 }
+/* the forest (a room for development, with gravity): a box 160 x 90 x 160 m drawn as a place with a ground and a sky. The ground carries a grid in metres
+   (a faint line every 2 m, a strong one every 10) to read height and speed against; a trunk is a bark-brown column with a pale ring at every 10 m of height,
+   and a bough carries the same rings, so a ring is a height wherever you see it; the top of anything you can stand on is green. The walls are a haze that
+   thins to nothing toward the top, and the ceiling is not drawn: over the room there is only sky. Fog the colour of the horizon makes what is far paler */
+const FOREST_HAZE = 0xcfdde6, FOREST_ZENITH = 0x8db4d6, FOREST_RING = 10, FOREST_SHADES = 64;
+const forestFog = new THREE.Fog(FOREST_HAZE, 50, 600); // a trunk 100 m off keeps nine tenths of its colour, the far corner two thirds
+let forestRoom = null, forestOn = false, forestTrees = null, forestShade = null, barkMat = null;
+function buildForest() {
+  const g = new THREE.Group(), T = 512, [c, x] = makeCanvas(T), m = T / FOREST_RING;
+  x.fillStyle = '#8f9f74'; x.fillRect(0, 0, T, T);
+  for (let i = 0; i < 2600; i++) { x.fillStyle = Math.random() < 0.5 ? 'rgba(70,84,52,0.16)' : 'rgba(222,230,196,0.16)'; x.fillRect(Math.random() * T, Math.random() * T, 2 + Math.random() * 5, 2 + Math.random() * 5); }
+  x.fillStyle = '#7f8d68'; for (let i = 1; i < FOREST_RING / 2; i++) { x.fillRect(i * 2 * m - 1.5, 0, 3, T); x.fillRect(0, i * 2 * m - 1.5, T, 3); }
+  x.fillStyle = '#4c5a3d'; x.fillRect(0, 0, T, 5); x.fillRect(0, T - 5, T, 5); x.fillRect(0, 0, 5, T); x.fillRect(T - 5, 0, 5, T);
+  const grid = tex(c); grid.wrapS = grid.wrapT = THREE.RepeatWrapping; grid.anisotropy = 8; grid.repeat.set(H * 2 / FOREST_RING, H * 2 / FOREST_RING);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(H * 2, H * 2), new THREE.MeshBasicMaterial({ map: grid })); ground.rotation.x = -Math.PI / 2; ground.position.y = -HY; g.add(ground);
+  // the walls: the haze at the ground, nothing at the top, with the 10 m lines of the ground carried up them
+  const [wc, wx] = makeCanvas(128); wx.fillStyle = '#fff'; wx.fillRect(0, 0, 128, 128); wx.fillStyle = '#93a3ab'; wx.fillRect(0, 0, 128, 3); wx.fillRect(0, 0, 3, 128);
+  const lines = tex(wc); lines.wrapS = lines.wrapT = THREE.RepeatWrapping; lines.anisotropy = 8;
+  const pos = [], uv = [], col = [], idx = [], hz = new THREE.Color(0xb4c5c9);
+  for (const a of [0, 2]) for (const sg of [-1, 1]) { const n = pos.length / 3;
+    for (const [u, v] of [[-H, -HY], [H, -HY], [-H, HY], [H, HY]]) { const p = [0, v, 0]; p[a] = sg * H; p[2 - a] = u; pos.push(...p); uv.push(u / FOREST_RING, (v + HY) / FOREST_RING); col.push(hz.r, hz.g, hz.b, v < 0 ? 0.9 : 0); }
+    if (a === 0 ? sg > 0 : sg < 0) idx.push(n, n + 1, n + 2, n + 2, n + 1, n + 3); else idx.push(n, n + 2, n + 1, n + 2, n + 3, n + 1); } // seen from inside only: a camera outside the room looks straight in
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); geo.setIndex(idx);
+  g.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: lines, vertexColors: true, transparent: true, depthWrite: false })));
+  // the sky: the haze at the horizon and below it, bluer overhead. A mesh and not the scene's background, so it goes through the same tone mapping as the fog that fades into it
+  const sky = new THREE.SphereGeometry(700, 24, 12), sp = sky.attributes.position, sc = [], lo = new THREE.Color(FOREST_HAZE), hi = new THREE.Color(FOREST_ZENITH), t = new THREE.Color();
+  for (let i = 0; i < sp.count; i++) { t.copy(lo).lerp(hi, clamp(sp.getY(i) / 700 * 1.4, 0, 1)); sc.push(t.r, t.g, t.b); } sky.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
+  g.add(new THREE.Mesh(sky, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false })));
+  // bark: 3 m across and 10 m up, streaked, with the pale ring at the foot of every 10 m
+  const [bc, bx] = makeCanvas(256); bx.fillStyle = '#8b6a48'; bx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 90; i++) { bx.fillStyle = Math.random() < 0.55 ? 'rgba(52,34,20,0.3)' : 'rgba(196,160,118,0.25)'; bx.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 4, 30 + Math.random() * 120); }
+  bx.fillStyle = '#efe6cc'; bx.fillRect(0, 256 - 12, 256, 12); bx.fillStyle = '#3d2a1a'; bx.fillRect(0, 256 - 15, 256, 3); bx.fillRect(0, 0, 256, 2);
+  const bark = tex(bc); bark.wrapS = bark.wrapT = THREE.RepeatWrapping; bark.anisotropy = 8; barkMat = new THREE.MeshLambertMaterial({ map: bark, vertexColors: true });
+  // a round dark mark on the ground straight under every suit: how high you are, and where you would land
+  const disc = new THREE.CircleGeometry(1, 20); disc.rotateX(-Math.PI / 2);
+  forestShade = new THREE.InstancedMesh(disc, new THREE.MeshBasicMaterial({ color: 0x2c3524, transparent: true, opacity: 0.5, depthWrite: false }), FOREST_SHADES); forestShade.count = 0; forestShade.frustumCulled = false; g.add(forestShade);
+  scene.add(g); return g;
+}
+// the trunks and boughs of this battle (they move with its seed), as one mesh whose bark is laid by the room's own metres
+function buildTrees(stars) {
+  if (forestTrees) { forestRoom.remove(forestTrees); forestTrees.geometry.dispose(); }
+  const pos = [], uv = [], col = [], nor = [], idx = [];
+  for (const st of stars) { if (st.part === 'giant') continue; const bough = st.part === 'bough';
+    for (let a = 0; a < 3; a++) for (const sg of [-1, 1]) { if (a === 1 && sg < 0 && !bough) continue; // a trunk's foot is in the ground
+      const b = (a + 1) % 3, d = (a + 2) % 3, n = pos.length / 3, hA = a === 1 ? 0 : 2 - a, top = a === 1 && sg > 0;
+      for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const p = st.c.toArray(); p[a] += sg * st.h.getComponent(a); p[b] += u * st.h.getComponent(b); p[d] += v * st.h.getComponent(d); pos.push(...p);
+        uv.push(p[hA] / 3, a === 1 ? 0.3 + p[2] / 40 : (p[1] + HY) / FOREST_RING); const no = [0, 0, 0]; no[a] = sg; nor.push(...no);
+        if (top) col.push(0.62, 1.05, 0.5); else if (bough) col.push(1.12, 1.04, 0.92); else col.push(1, 1, 1); }
+      if (sg > 0) idx.push(n, n + 1, n + 2, n + 2, n + 1, n + 3); else idx.push(n, n + 2, n + 1, n + 2, n + 3, n + 1); } }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setIndex(idx);
+  forestTrees = new THREE.Mesh(geo, barkMat); forestRoom.add(forestTrees);
+}
+const _shadeM = new THREE.Matrix4(), _shadeQ = new THREE.Quaternion(), _shadeP = V3(), _shadeS = V3();
+// practice giants: pale figures of three plain blocks with a lit box at the back of the neck, the one place a blade counts. A giant that is down has its blocks far under the ground, and is not drawn
+let giantSet = null, giantMats = null;
+function buildGiants(giants) {
+  if (giantSet) { for (const m of giantSet.meshes) { forestRoom.remove(m); m.geometry.dispose(); } giantSet = null; } if (!giants || !giants.length) return;
+  giantMats = giantMats || [new THREE.MeshLambertMaterial({ color: 0xb9c4cc }), new THREE.MeshLambertMaterial({ color: 0x8e9ba6 }), new THREE.MeshBasicMaterial({ color: 0xff7a2a })];
+  giantSet = { giants, meshes: [] };
+  for (const g of giants) { const block = (b, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(b.h.x * 2, b.h.y * 2, b.h.z * 2), mat); m.position.copy(b.c); if (g.down && b !== g.weak) m.position.y += 1000; m.userData.giant = g; forestRoom.add(m); giantSet.meshes.push(m); };
+    g.boxes.forEach((b, i) => block(b, giantMats[i === 1 ? 1 : 0])); block(g.weak, giantMats[2]); }
+}
+function showGiants() { if (giantSet) for (const m of giantSet.meshes) m.visible = !m.userData.giant.down; }
+function forestShades(list) {
+  let n = 0; for (const s of list) { if (s.dormant || n >= FOREST_SHADES) continue; const p = s.rpos || s.pos, k = 0.45 + clamp((p.y + HY) / 60, 0, 1) * 0.9; _shadeM.compose(_shadeP.set(p.x, -HY + 0.04, p.z), _shadeQ, _shadeS.set(k, 1, k)); forestShade.setMatrixAt(n++, _shadeM); }
+  forestShade.count = n; forestShade.instanceMatrix.needsUpdate = true;
+}
 export function setRoom(map, beads = null) {
-  const on = map !== 'steel' && map !== 'dojo', k = ROOM_LOOK[on ? 'sphere' : map]; setRoomSize(map); dojoOn = map === 'dojo';
+  const on = map !== 'steel' && map !== 'dojo' && map !== 'forest', k = ROOM_LOOK[on ? 'sphere' : map]; setRoomSize(map); dojoOn = map === 'dojo'; forestOn = map === 'forest';
+  if (forestOn && !forestRoom) forestRoom = buildForest(); if (forestRoom) forestRoom.visible = forestOn; scene.fog = forestOn ? forestFog : null;
   for (const r of Object.values(roundRooms)) r.group.visible = false;
   round = null; if (on) { round = roundRooms[map] || (roundRooms[map] = buildSphereRoom(scene)); round.group.visible = true; round.setBeads(beads); }
   steelRoom.visible = map === 'steel'; if (dojoOn && !dojoRoom) dojoRoom = buildDojo(); if (dojoRoom) dojoRoom.visible = dojoOn;
-  starMesh.material = dojoOn ? dojoStarMat : starMat; setInk(dojoOn);
+  starMesh.material = dojoOn ? dojoStarMat : starMat; setInk(dojoOn || forestOn);
   scene.background.setHex(k.bg); ambient.color.setHex(k.ambient[0]); ambient.intensity = k.ambient[1]; sun.color.setHex(k.sun[0]); sun.intensity = k.sun[1]; sun2.color.setHex(k.sun2[0]); sun2.intensity = k.sun2[1]; hemi.intensity = k.hemi;
   renderer.toneMappingExposure = k.exposure; bloom.strength = k.bloom[0]; bloom.threshold = k.bloom[1];
-  starMesh.visible = !on; for (const m of octaMesh) m.visible = on;
+  starMesh.visible = !on && !forestOn; for (const m of octaMesh) m.visible = on;
 }
 
 /* stars */
@@ -198,8 +268,8 @@ function tintStars() {
   for (const m of parts) if (m.instanceColor) m.instanceColor.needsUpdate = true;
   octaMesh.forEach((m, i) => m.material.emissive.copy(STAR_NEON).lerp(_tint.copy(gateLight[i]).multiplyScalar(1.5), 0.45));
 }
-export function setStars(stars) {
-  const m = new THREE.Matrix4(), { octa, parts, of } = starHalves(stars), n = [0, 0]; starsNow = stars;
+export function setStars(stars, giants = null) {
+  const m = new THREE.Matrix4(), { octa, parts, of } = starHalves(stars), n = [0, 0]; starsNow = stars; if (forestOn) { buildTrees(stars); buildGiants(giants); }
   for (const s of stars) { const k = of(s); m.compose(s.c, new THREE.Quaternion(), octa ? V3(s.s, s.s, s.s) : s.h.clone().multiplyScalar(2)); parts[k].setMatrixAt(n[k]++, m); }
   parts.forEach((p, k) => { p.count = n[k]; p.instanceMatrix.needsUpdate = true; }); tintStars();
 }
@@ -234,6 +304,8 @@ const GLOVE = k => k.startsWith('hand') || k.startsWith('fing');
 for (const k of RIG) partMeshes[k] = instanced(GLOVE(k) ? gloveMat : soldierMat, MAX_SOLDIERS, GLOVE(k) || k.startsWith('boot') ? GEO.box : GEO.limb);
 partMeshes.gun = instanced(gunMat, MAX_SOLDIERS);
 partMeshes.edge = instanced(edgeMat, MAX_SOLDIERS); partMeshes.hilt = instanced(hiltMat, MAX_SOLDIERS);
+// the second sword, the left hand's, where a soldier carries two (a room with gravity): nothing of it is drawn anywhere else
+partMeshes.edge2 = instanced(edgeMat, MAX_SOLDIERS); partMeshes.hilt2 = instanced(hiltMat, MAX_SOLDIERS);
 // a blade on the back is sheathed: its edge does not glow
 partMeshes.sheath = instanced(new THREE.MeshStandardMaterial({ color: 0x3f5563, roughness: 0.4, metalness: 0.7 }), MAX_SOLDIERS);
 const frostMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.62, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 1.5, 1.8), transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }), MAX_SOLDIERS * 14);
@@ -324,21 +396,29 @@ const vmRight = new THREE.Group(); vmRight.scale.setScalar(0.75); vmRight.positi
 const vmRightF = vmFingers(vmRight);
 { const g = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.12, 0.13), vmGloveMat); vmRight.add(g); const sl = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.3), vmSleeveMat); sl.position.set(0, 0, 0.2); vmRight.add(sl); }
 const vmLeft = new THREE.Group(); vmLeft.scale.setScalar(0.75); viewModel.add(vmLeft);
-const vmBlade = new THREE.Group(); vmLeft.add(vmBlade); const vmLeftF = vmFingers(vmLeft);
+const vmLeftF = vmFingers(vmLeft);
+const vmSword = hand => { const g = new THREE.Group(); hand.add(g);
+  const hilt = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.16), hiltMat); hilt.position.z = -0.08; g.add(hilt);
+  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 0.03), hiltMat); guard.position.z = -0.16; g.add(guard);
+  const edge = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.09, 0.72), edgeMat); edge.position.z = -0.53; g.add(edge);
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.14, 4).rotateX(-Math.PI / 2), edgeMat); tip.scale.set(0.55, 1, 1); tip.position.z = -0.96; g.add(tip);
+  return g; };
 {
   const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.3), vmSleeveMat); sleeve.position.set(0, 0, 0.2); vmLeft.add(sleeve);
   const glove = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.12, 0.13), vmGloveMat); vmLeft.add(glove);
-  const hilt = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.16), hiltMat); hilt.position.z = -0.08; vmBlade.add(hilt);
-  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 0.03), hiltMat); guard.position.z = -0.16; vmBlade.add(guard);
-  const edge = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.09, 0.72), edgeMat); edge.position.z = -0.53; vmBlade.add(edge);
-  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.14, 4).rotateX(-Math.PI / 2), edgeMat); tip.scale.set(0.55, 1, 1); tip.position.z = -0.96; vmBlade.add(tip);
-  vmBlade.rotation.set(0.75, -0.15, 0); // held point up and forward, so it reads as a blade and not a sliver
 }
+const VM_BLADE = V3(0.75, -0.15, 0); // held point up and forward, so it reads as a blade and not a sliver
+const vmBlade = vmSword(vmLeft); vmBlade.rotation.set(VM_BLADE.x, VM_BLADE.y, VM_BLADE.z);
+// the right hand's sword, where a soldier carries two (a room with gravity): hidden everywhere else
+const vmBlade2 = vmSword(vmRight); vmBlade2.visible = false;
 const vmFlag = new THREE.Group(); vmLeft.add(vmFlag);
 { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.9, 6), hiltMat); p.position.y = 0.35; vmFlag.add(p);
   const c = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.32), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); c.position.set(0.25, 0.65, 0); vmFlag.add(c); vmFlag.userData.cloth = c; }
 // first-person arms, driven from the pilot's state: o = { blade, carry, flagColor, zombie, frozen, grab, crawl, hold, guard, slashT, throwT, out }
 const VM_REST = { p: V3(-0.3, -0.31, -0.62), r: V3(0.12, 0.15, 0.35) };
+// two swords, the left hand's (the right's is its mirror): carried low and wide with the points out, so the middle of the view is clear; in guard the hilts come in and the blades lean across each other. b: how the sword sits in the glove
+const VM_TWIN = { p: V3(-0.43, -0.4, -0.6), r: V3(0.05, 0.1, 0.25), b: V3(0.26, 0.3, 0), gp: V3(-0.27, -0.47, -0.62), gr: V3(0.85, 0, -1.2), gb: V3(0.5, 0, 0) };
+const _rp = V3(), _rr = V3();
 export function updateViewModel(o, dt) {
   const now = performance.now(), t = now / 1000, k = 1 - Math.exp(-dt * 14);
   const p = _v.copy(VM_REST.p), r = _v2.copy(VM_REST.r); let snap = false;
@@ -349,21 +429,29 @@ export function updateViewModel(o, dt) {
   else if (o.grab) { p.set(-0.27, -0.4, -0.72); r.set(-0.35, 0.1, 0.3); }
   else if (o.carry) { p.set(-0.32, -0.28, -0.6); r.set(0.1, 0, 0.1); }
   else if (o.guard) { p.set(-0.1, -0.34, -0.6); r.set(0.6, 0.3, 0.6); } // the blade stood up across the view
+  // two swords: at least the right hand's is out. arcR: the swing in the air is the right hand's, so that glove rides it and the left keeps its place
+  const tw = !!o.twin && !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry, busy = !!o.hold, arcR = tw && !!o.arc && !!o.arc.arc && o.arc.arc.hand !== 0, tg = tw && o.guard && !busy;
+  if (tw && !busy) { o.grab = o.crawl = false; p.copy(tg && o.blade2 ? VM_TWIN.gp : VM_TWIN.p); r.copy(tg && o.blade2 ? VM_TWIN.gr : VM_TWIN.r); }
+  if (tw) { _rp.copy(tg ? VM_TWIN.gp : VM_TWIN.p); _rp.x = -_rp.x; _rr.copy(tg ? VM_TWIN.gr : VM_TWIN.r); _rr.y = -_rr.y; _rr.z = -_rr.z; if (tg && !o.blade2) { _rp.x = 0.1; _rr.set(0.6, -0.3, -0.6); } } // one sword left guards as one blade does, from the right
   if (!o.frozen) {
     if (us < 1) { const u = 1 - (1 - us) * (1 - us); p.set(-0.45 + u * 0.85, -0.06 - u * 0.36, -0.66 - Math.sin(u * Math.PI) * 0.15); r.set(0.15 - u * 0.4, 0.5 - u * 1.2, 1.1 - u * 2.2); snap = true; }
     else if (ut < 1) { if (ut < 0.4) { p.set(-0.36, -0.16, -0.42); r.set(0.6, 0.2, 0.4); } else { const u = (ut - 0.4) / 0.6; p.set(-0.32 + u * 0.12, -0.16 - u * 0.1, -0.42 - u * 0.45); r.set(0.6 - u * 0.9, 0.2, 0.4); } snap = true; }
-    if (o.arc && arcPose(o.arc, o.arc.rpos || o.arc.pos)) { viewModel.worldToLocal(p.copy(_ag).addScaledVector(_ad, ARC_HAND)); vmLeft.position.copy(p); snap = true; } // the real swing: the glove rides the blade drawn in the room
+    if (arcR) { if (arcPose(o.arc, o.arc.rpos || o.arc.pos)) { viewModel.worldToLocal(_rp.copy(_ag).addScaledVector(_ad, ARC_HAND)); vmRight.position.copy(_rp); } }
+    else if (o.arc && arcPose(o.arc, o.arc.rpos || o.arc.pos)) { viewModel.worldToLocal(p.copy(_ag).addScaledVector(_ad, ARC_HAND)); vmLeft.position.copy(p); snap = true; } // the real swing: the glove rides the blade drawn in the room
     const kk = snap ? Math.min(1, dt * 40) : k;
     vmLeft.position.lerp(p, kk); vmLeft.rotation.set(vmLeft.rotation.x + (r.x - vmLeft.rotation.x) * kk, vmLeft.rotation.y + (r.y - vmLeft.rotation.y) * kk, vmLeft.rotation.z + (r.z - vmLeft.rotation.z) * kk);
   }
   // both hands free: the right one does what the left does, mirrored, so two hands go to the wall, the crawl and the body
-  if (o.stowed && (o.grab || o.crawl || o.hold)) { p.set(-vmLeft.position.x, vmLeft.position.y, vmLeft.position.z + (o.crawl ? Math.sin(t * 7) * 0.2 : 0)); vmRight.position.lerp(p, k); vmRight.rotation.set(vmLeft.rotation.x, -vmLeft.rotation.y, -vmLeft.rotation.z); }
+  if (tw) { if (!o.frozen) { vmRight.position.lerp(_rp, k); const R = vmRight.rotation; R.set(R.x + (_rr.x - R.x) * k, R.y + (_rr.y - R.y) * k, R.z + (_rr.z - R.z) * k); } }
+  else if (o.stowed && (o.grab || o.crawl || o.hold)) { p.set(-vmLeft.position.x, vmLeft.position.y, vmLeft.position.z + (o.crawl ? Math.sin(t * 7) * 0.2 : 0)); vmRight.position.lerp(p, k); vmRight.rotation.set(vmLeft.rotation.x, -vmLeft.rotation.y, -vmLeft.rotation.z); }
   else { vmRight.position.lerp(p.set(0.3, -0.31, -0.62), k); vmRight.rotation.set(0.12, -0.15, -0.35); }
   // the fingers close on a hilt, a flag, the steel or a body, and lie open when the hand has nothing in it
   const shutL = o.zombie ? 0.4 : (o.blade && o.hand === 'blade') || o.carry || o.grab || o.crawl || o.hold || us < 1 || ut < 0.4 ? 1 : ut < 1 ? 0 : o.stowed ? 0.1 : 0.7, shutR = o.grab || o.crawl || o.hold ? 1 : 0.1;
-  vmLeftF.rotation.x += (shutL * CURL - vmLeftF.rotation.x) * k; vmRightF.rotation.x += (shutR * CURL - vmRightF.rotation.x) * k;
-  vmLeft.visible = !o.out; vmRight.visible = !!o.stowed && !o.out;
-  vmBlade.visible = !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry && !o.arc; vmFlag.visible = !!o.carry && !o.zombie;
+  vmLeftF.rotation.x += ((tw && !o.blade2 && !busy ? 0.5 : shutL) * CURL - vmLeftF.rotation.x) * k; vmRightF.rotation.x += ((tw ? 1 : shutR) * CURL - vmRightF.rotation.x) * k;
+  vmLeft.visible = !o.out; vmRight.visible = (!!o.stowed || tw) && !o.out;
+  vmBlade.visible = !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry && (tw ? !!o.blade2 && (!o.arc || arcR) : !o.arc); vmFlag.visible = !!o.carry && !o.zombie;
+  vmBlade2.visible = tw && !arcR; // a sword on its swing is drawn in the room, where the rules have it
+  { const b = tw ? (tg ? VM_TWIN.gb : VM_TWIN.b) : VM_BLADE; vmBlade.rotation.set(b.x, b.y, b.z); if (tw) vmBlade2.rotation.set(b.x, -b.y, -b.z); }
   if (o.carry && o.flagColor != null) vmFlag.userData.cloth.material.color.setHex(o.flagColor);
   vmGloveMat.color.set(o.frozen ? FROZEN_COLOR_VM : o.zombie ? 0x6f9a3e : GLOVE_VM);
   vmGun.visible = !o.zombie && !o.out && !o.frozen && o.hand === 'gun';
@@ -401,14 +489,15 @@ const TH0 = V3(-0.42, 0.66, -0.25), TH1 = V3(-0.12, 0.55, 0.85);                
 const _qi = new THREE.Quaternion(), _ln = V3(), _t1 = V3(), _t2 = V3(), _p0 = V3(), _cd = V3(), _tl = V3(), _tr = V3();
 
 // where the hands want to be this frame, in the body's frame (X right, Y head, Z chest). Frozen arms stay put
-function poseHands(s, now, dt, legs) {
+function poseHands(s, now, dt, legs, sw) {
   const r = s.rig || (s.rig = { L: REST_BLADE.clone(), R: REST_GUN.clone(), phase: 0, init: false, gL: 1, gR: 1, into: V3(), on: false });
   if ((s.fr.arms || s.full) && r.init) return r;
   const t = now / 1000, k = r.init ? 1 - Math.exp(-dt * 16) : 1; r.init = true;
   _tr.copy(REST_GUN); _tl.copy(s.carry ? REST_FLAG : s.blade && s.hand === 'blade' ? REST_BLADE : REST_SUPPORT);
   if (s.stowed) { _tl.copy(REST_OPEN); _tr.copy(REST_OPEN); _tr.x = -_tr.x; } // two open hands
+  if (sw.twin) { _tl.copy(TWIN.rest[0]); if (sw.s1) _tr.copy(TWIN.rest[1]); else { _tr.copy(REST_OPEN); _tr.x = -_tr.x; } } // two swords, low at the sides; the hand that threw its sword hangs open
   // the fingers: how far each hand is closed (0 open, 1 round something), and, when what it holds is the room, which way the room is
-  let snap = false, gL = s.carry || (s.blade && s.hand === 'blade') ? 1 : 0.15, gR = s.hand === 'gun' ? 1 : 0.15; r.on = false;
+  let snap = false, snapR = false, gL = s.carry || (s.blade && s.hand === 'blade') ? 1 : 0.15, gR = s.hand === 'gun' || sw.s1 ? 1 : 0.15; r.on = false;
   if (s.zombie) { // reaching, clawing at the air
     gL = gR = 0.45;
     _tl.set(-0.22, 0.52 + Math.sin(t * 7 + s.id) * 0.12, 0.6 + Math.cos(t * 5.3 + s.id) * 0.1);
@@ -416,7 +505,8 @@ function poseHands(s, now, dt, legs) {
   } else if (s.hold) { _tl.set(-0.21, 0.26, 0.6); _tr.set(0.21, 0.26, 0.6); gL = gR = 1; } // both hands on the body you carry
   else if (s.swing) { // the hand on the point you go round. A mirror is not told the point: the nearest surface is close enough to draw
     _qi.copy(s.q).invert(); if (s.swing.at) _ln.copy(s.swing.at).sub(s.pos); else { nearestSurface(s.pos, _ln, R); _ln.negate(); } _ln.normalize().applyQuaternion(_qi); _tl.copy(SHOULDER[0]).addScaledVector(_ln, 0.6); gL = 1; r.on = true; r.into.copy(_ln);
-  } else if (!s.contact && s.wantGrab) { _tl.set(-0.62, 0.62, 0.12); _tr.set(0.62, 0.62, 0.12); gL = 0; if (s.hand !== 'gun') gR = 0; } // arms out, reaching, hands wide open
+  } else if (sw.twin) { /* a sword in the hand: it does not reach for the room, or hold the ground it stands on */ }
+  else if (!s.contact && s.wantGrab) { _tl.set(-0.62, 0.62, 0.12); _tr.set(0.62, 0.62, 0.12); gL = 0; if (s.hand !== 'gun') gR = 0; } // arms out, reaching, hands wide open
   else if (legs.handTo) { _tl.copy(SHOULDER[0]).addScaledVector(legs.handTo, 0.6); if (!s.hand || s.hand !== 'gun') _tr.copy(SHOULDER[1]).addScaledVector(legs.handTo, 0.6); } // head first at a surface: a hand goes out ahead of it
   else if (s.contact && (s.grab || s.crawl || s.absorb || s.swing)) {
     // hands on the steel: the surface plane under the body, hand over hand along the crawl
@@ -431,16 +521,18 @@ function poseHands(s, now, dt, legs) {
       _tr.copy(_p0).addScaledVector(_t1, 0.27).addScaledVector(_cd, -a).addScaledVector(_ln, Math.max(0, -Math.cos(r.phase)) * 0.12);
     } else { _tl.copy(_p0).addScaledVector(_t1, -0.26).addScaledVector(_t2, 0.12); if (s.stowed) _tr.copy(_p0).addScaledVector(_t1, 0.26).addScaledVector(_t2, 0.12); } // one hand holds on, the other keeps the gun; with none to keep, both hold on
   }
-  if (s.guard && !s.zombie) { _tl.copy(GUARD_HAND); gL = 1; } r.gk = (r.gk || 0) + ((s.guard ? 1 : 0) - (r.gk || 0)) * k; // the hilt low in front of the chest, the blade standing up from it
+  if (s.guard && !s.zombie) { if (sw.s1) { _tl.copy(TWIN.guard[0]); _tr.copy(TWIN.guard[1]); } else { _tl.copy(GUARD_HAND); gL = 1; } } r.gk = (r.gk || 0) + ((s.guard ? 1 : 0) - (r.gk || 0)) * k; // the hilt low in front of the chest, the blade standing up from it
   // a cut and a throw run on the client's clock from the moment their event arrived
   const us = s.fxSlash ? (now - s.fxSlash) / 260 : 9, ut = s.fxThrow ? (now - s.fxThrow) / 340 : 9;
-  if (us < 1) { const u = 1 - (1 - us) * (1 - us); if (s.zombie) { bez(_tr, _v.set(0.5, 0.78, 0.18), _v2.set(0.02, 0.62, 0.82), _v3.set(-0.38, -0.02, 0.6), u); } else bez(_tl, SL0, SL1, SL2, u); snap = true; }
+  if (us < 1) { const u = 1 - (1 - us) * (1 - us); if (s.zombie || (sw.s1 && s.fxHand === 0)) { bez(_tr, _v.set(0.5, 0.78, 0.18), _v2.set(0.02, 0.62, 0.82), _v3.set(-0.38, -0.02, 0.6), u); snapR = true; snap = !!s.zombie; } else { bez(_tl, SL0, SL1, SL2, u); snap = true; } }
+  else if (ut < 1 && sw.twin) { if (ut < 0.4) _tr.lerpVectors(REST_BLADE, TH0, ut / 0.4); else _tr.lerpVectors(TH0, TH1, (ut - 0.4) / 0.6); _tr.x = -_tr.x; snapR = true; } // of two swords it is the left hand's that is thrown
   else if (ut < 1) { if (ut < 0.4) _tl.lerpVectors(REST_BLADE, TH0, ut / 0.4); else _tl.lerpVectors(TH0, TH1, (ut - 0.4) / 0.6); snap = true; }
-  if (s.arc && arcPose(s, s.pos)) { _tl.copy(_ag).addScaledVector(_ad, ARC_HAND).sub(s.pos).applyQuaternion(_qi.copy(s.q).invert()); gL = 1; snap = true; } // the real swing: the hand is on the blade the rules sweep
-  if (us < 1 || ut < 0.4) gL = 1; else if (ut < 1) gL = 0; // closed on the hilt through a cut and a wind-up, open as it leaves
+  if (sw.arc === 1) { if (arcPose(s, s.pos)) { _tr.copy(_ag).addScaledVector(_ad, ARC_HAND).sub(s.pos).applyQuaternion(_qi.copy(s.q).invert()); snapR = true; } } // two swords: the left hand's swing
+  else if (s.arc && arcPose(s, s.pos)) { _tl.copy(_ag).addScaledVector(_ad, ARC_HAND).sub(s.pos).applyQuaternion(_qi.copy(s.q).invert()); gL = 1; snap = true; } // the real swing: the hand is on the blade the rules sweep
+  if (sw.twin) { /* the hand that threw is already open */ } else if (us < 1 || ut < 0.4) gL = 1; else if (ut < 1) gL = 0; // closed on the hilt through a cut and a wind-up, open as it leaves
   r.gL += (gL - r.gL) * k; r.gR += (gR - r.gR) * k;
-  if (snap) { r.L.copy(_tl); if (s.zombie) r.R.copy(_tr); else r.R.lerp(_tr, k); }
-  else { r.L.lerp(_tl, k); r.R.lerp(_tr, k); }
+  if (snap) r.L.copy(_tl); else r.L.lerp(_tl, k);
+  if (snapR) r.R.copy(_tr); else r.R.lerp(_tr, k);
   return r;
 }
 
@@ -469,14 +561,14 @@ function arcPose(s, pos, back = 0) {
 }
 const _bp = V3(), _kn = V3(), _an = V3(), _toe = V3();
 const BACK_HILT = V3(0.16, 0.72, -0.2), BACK_GUARD = V3(0.1, 0.58, -0.2), BACK_TIP = V3(-0.14, -0.2, -0.2);
-const ALL = [...Object.keys(PARTS), ...RIG, 'gun', 'edge', 'hilt', 'sheath'];
+const ALL = [...Object.keys(PARTS), ...RIG, 'gun', 'edge', 'hilt', 'sheath', 'edge2', 'hilt2'];
 // the swept blade's trail: the last few places the rules had it, each fainter than the one after
 let ai = 0;
-function arcDraw(i, s, pos, sc) {
+function arcDraw(i, s, pos, sc, hilt = partMeshes.hilt, edge = partMeshes.edge) {
   if (!arcPose(s, pos)) return false;
   _v2.copy(_ag).addScaledVector(_ad, ARC_HAND - 0.1); _v3.copy(_ag).addScaledVector(_ad, ARC_HAND + 0.06); _tip.copy(_pose.tip);
-  partMeshes.hilt.setMatrixAt(i, boneMatrix(ORIGIN, NO_TURN, _v2, _v3, 0.05 * sc, 0.05 * sc, 1));
-  partMeshes.edge.setMatrixAt(i, boneMatrix(ORIGIN, NO_TURN, _v3, _tip, 0.03 * sc, 0.1 * sc, 1)); partMeshes.sheath.setMatrixAt(i, HIDE);
+  hilt.setMatrixAt(i, boneMatrix(ORIGIN, NO_TURN, _v2, _v3, 0.05 * sc, 0.05 * sc, 1));
+  edge.setMatrixAt(i, boneMatrix(ORIGIN, NO_TURN, _v3, _tip, 0.03 * sc, 0.1 * sc, 1)); partMeshes.sheath.setMatrixAt(i, HIDE);
   const G = ghostsOf(s.arc);
   for (let k = 1; k <= G && ai < arcTrail.instanceMatrix.count; k++) {
     if (!arcPose(s, pos, k * ARC_GAP)) break;
@@ -486,12 +578,22 @@ function arcDraw(i, s, pos, sc) {
   return true;
 }
 
+// a sword in the glove just posed (_v2 the end of the glove, _sh the way the forearm points), of a soldier with two: on along the forearm, lifted a little so it does not hang at the ground; in guard it leans across the other
+const TW_LIFT = V3(0, 0.55, 0.35);
+function handSword(i, hilt, edge, pos, q, sc, gk, up, whip, we) {
+  _sh.add(TW_LIFT).normalize(); if (gk > 0.01) _sh.lerp(up, gk).normalize();
+  _v3.copy(_v2).addScaledVector(_sh, 0.08); _tip.copy(_v3).addScaledVector(_sh, 0.82);
+  hilt.setMatrixAt(i, boneMatrix(pos, q, _v2, _v3, 0.05, 0.05, sc));
+  edge.setMatrixAt(i, boneMatrix(pos, q, _v3, _tip, 0.03, 0.1, sc)); if (whip && we < 32) whipEdge.setMatrixAt(we++, boneMatrix(pos, q, _v3, _tip, 0.09, 0.2, sc));
+  return we;
+}
 // hide: the soldier the camera is inside. allySide: whose allies get markers. selected: toon index or 'all'
 // s.rpos / s.rq are where the client draws a soldier this frame: the sim position interpolated between
 // ticks, and the orientation eased toward the sim's (the AI turns in steps, a body should not)
 export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   const list = world.soldiers, n = list.length, now = performance.now(), slate = world.round; let fi = 0, bi = 0, od = 0, ol = 0, wi = 0, we = 0; ai = 0;
   for (const k of ALL) partMeshes[k].count = n;
+  partMeshes.edge2.count = partMeshes.hilt2.count = world.twin ? n : 0;
   const spin = now / 700, ease = 1 - Math.exp(-dt * 14);
   const frost = (m) => { if (fi < frostMesh.instanceMatrix.count) { _m4.decompose(_v3, _bq, _s); _s.multiplyScalar(1.14); _m4.compose(_v3, _bq, _s); frostMesh.setMatrixAt(fi++, _m4); } };
   for (let i = 0; i < n; i++) {
@@ -529,7 +631,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
       _toe.subVectors(_an, _kn).normalize(); _toe.z += 0.8; _toe.normalize(); _v2.copy(_an).addScaledVector(_toe, -0.06); _v3.copy(_an).addScaledVector(_toe, LEG.sole + 0.16);
       partMeshes['boot' + L].setMatrixAt(i, boneMatrix(pos, q, _v2, _v3, 0.2, 0.18, sc)); partMeshes['boot' + L].setColorAt(i, s.fr.legs ? FROZEN_COLOR : SUIT_DARK); if (s.fr.legs) frost();
     }
-    const rig = poseHands(s, now, dt, legs), armsCol = s.fr.arms ? FROZEN_COLOR : col;
+    const sw = swordHands(s, world.twin), rig = poseHands(s, now, dt, legs, sw), armsCol = s.fr.arms ? FROZEN_COLOR : col;
     for (let side = 0; side < 2; side++) {
       solveArm(SHOULDER[side], side ? rig.R : rig.L, POLE[side], ARM.upper, ARM.fore, _el, _hd);
       const L = side ? 'R' : 'L';
@@ -548,7 +650,9 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
       if (side === 0) {
         (s.handL || (s.handL = V3())).copy(_v2).multiplyScalar(sc).applyQuaternion(q).add(pos); // where a carried flag goes
         // the ice blade, gripped in the left glove and pointing on along the forearm
-        if (s.arc && s.blade && !s.zombie && arcDraw(i, s, pos, sc)) { /* swinging: drawn along the rules' own pose */ }
+        if (sw.twin) { partMeshes.sheath.setMatrixAt(i, HIDE); // two swords: this arm's is the right hand's (the other is drawn with the other arm, below), and none is on the back
+          if (!(sw.arc === 0 && arcDraw(i, s, pos, sc))) we = handSword(i, partMeshes.hilt, partMeshes.edge, pos, q, sc, rig.gk, sw.s1 ? TWIN.up[0] : GUARD_UP, s.whip, we);
+        } else if (s.arc && s.blade && !s.zombie && arcDraw(i, s, pos, sc)) { /* swinging: drawn along the rules' own pose */ }
         else if (s.blade && !s.zombie && !s.carry && s.hand === 'blade') {
           if (rig.gk > 0.01) _sh.lerp(GUARD_UP, rig.gk).normalize(); // in guard it stands up across the body
           _v3.copy(_v2).addScaledVector(_sh, 0.08); _tip.copy(_v3).addScaledVector(_sh, 0.82);
@@ -561,6 +665,10 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
       } else if (!s.zombie && s.hand === 'gun') { // the gun in the right glove, pointing where the body faces
         _v3.set(0, 0.03, 0.2).add(_hd).multiplyScalar(sc).applyQuaternion(q).add(pos); _s.set(0.08, 0.1, 0.5); _m4.compose(_v3, q, _s); partMeshes.gun.setMatrixAt(i, _m4);
       } else partMeshes.gun.setMatrixAt(i, HIDE);
+      if (side === 1) { // the second sword, the left hand's
+        if (!sw.s1) { partMeshes.hilt2.setMatrixAt(i, HIDE); partMeshes.edge2.setMatrixAt(i, HIDE); }
+        else if (!(sw.arc === 1 && arcDraw(i, s, pos, sc, partMeshes.hilt2, partMeshes.edge2))) we = handSword(i, partMeshes.hilt2, partMeshes.edge2, pos, q, sc, rig.gk, TWIN.up[1], s.whip, we);
+      }
     }
     if (s.whip) { // a tell at any range: the shell, and a short trail along the line it is on
       if (wi < 32) { _v.copy(pos).addScaledVector(s.up, 0.25); _s.setScalar((0.95 + Math.sin(now / 45) * 0.07) * sc); _m4.compose(_v, q, _s); whipShell.setMatrixAt(wi++, _m4); }
@@ -579,6 +687,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   whipShell.count = wi; whipEdge.count = we; whipShell.instanceMatrix.needsUpdate = whipEdge.instanceMatrix.needsUpdate = true;
   orbDark.count = od; orbLit.count = ol; orbDark.instanceMatrix.needsUpdate = orbLit.instanceMatrix.needsUpdate = true;
   beaconMesh.count = bi; beaconMesh.instanceMatrix.needsUpdate = true; if (beaconMesh.instanceColor) beaconMesh.instanceColor.needsUpdate = true;
+  if (forestOn) { forestShades(list); showGiants(); }
 }
 
 /* thrown blades: tumbling end over end in flight, half buried in the steel where they stopped */
@@ -611,9 +720,16 @@ lineGeo.setAttribute('position', new THREE.BufferAttribute(linePos, 3).setUsage(
 const lineRibbons = new THREE.Mesh(lineGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); lineRibbons.frustumCulled = false; scene.add(lineRibbons);
 const _la = V3(), _lb = V3(), _cw = V3(), _ls = V3();
 function ribbon(s, l, own, n) {
+  const from = n; if (l.wraps && l.wraps.length && !l.body) { // a rope bent round something: its straight runs, one ribbon each
+    for (let i = 0; i < l.wraps.length && n < MAX_LINES; i++) n = strip(i ? l.wraps[i - 1].at : l.at, l.wraps[i].at, s, n);
+    if (n >= MAX_LINES) return from; }
   if (s === own) _la.set(l.side * 0.3, -0.26, -0.5).applyQuaternion(camera.quaternion).add(_cw);
   else _la.set(-l.side * ARM.shoulder, ARM.shoulderY, 0.02).applyQuaternion(s.rq || s.q).add(s.rpos || s.pos);
-  _lb.copy(l.body ? l.body.rpos || l.body.pos : l.at);
+  return strip(_la, l.body ? l.body.rpos || l.body.pos : l.wraps && l.wraps.length ? l.wraps[l.wraps.length - 1].at : l.at, s, n);
+}
+const _pa2 = V3();
+function strip(a, b, s, n) {
+  _pa2.copy(a); _la.copy(_pa2); _lb.copy(b);
   _ls.crossVectors(_dir.subVectors(_lb, _la), _ctr.subVectors(_la, _cw)); if (_ls.lengthSq() < 1e-10) return n; _ls.normalize();
   const lw = ink ? LINE_WIDTH * 1.5 : LINE_WIDTH, wa = Math.max(_la.distanceTo(_cw) * lw, 0.0012), wb = _lb.distanceTo(_cw) * lw, o = n * 12;
   _la.toArray(linePos, o); _la.toArray(linePos, o + 3); _lb.toArray(linePos, o + 6); _lb.toArray(linePos, o + 9);

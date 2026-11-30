@@ -59,6 +59,30 @@ const duelTell = (b, H) => { const s = b.player, e = H.S(H.bot), st = H.styles, 
   return { ok: b.state.mode === 'play' && !!s && !!e, style: s ? s.style : null, bot: e.style, level: e.ai ? e.ai.level : null, counts: { swings: d('swings'), chains: d('chains'), bites: d('bites'), strong: d('strong'), glances: d('glances'), clashes: d('clashes'), won: d('won') },
     text: `${base}${d('strong') ? ` (${d('strong')} of them as hard as a whip)` : ''}. Your style: ${st.you}; the bot's: ${e.arc && e.arc.st ? e.arc.st : e.style}${st.bot === 'varies' ? ' (it varies)' : ''}. The bot's level: ${['easier', 'your level', 'harder'][lv]}. Swings: ${d('swings')}, ${d('chains')} of them chained. Glanced off: ${d('glances')}. Clashes: ${d('clashes')}${d('clashes') ? `, ${d('won')} won` : ''}.` }; };
 
+// The forest: a room with gravity, flown on the two ropes. You stand on the ground at the middle of the room, in the open lane between the trunks (2 m off the room's centre lines, which are drawn on the ground), with a blade in hand.
+// alone: the bot is parked out of the room; else it stands on the ground 20 m in front of you. No score and no clock ends it
+const forestInit = alone => (b, H) => { const w = b.world, s = b.player, e = w.soldiers.find(m => m.army.side !== s.army.side); H.bot = e.id; H.alone = alone;
+  // no gun in the forest: a sword in each hand, as its room issues, and the real swing on for this world (a cut is the blade's arc, as hard as it is moving).
+  w.arms = 'twin'; w.twin = true; w.swing = true; w.def = { ...w.def, scoreTo: Infinity, timeLimit: Infinity }; w.timeLimit = Infinity;
+  const y = s.pos.y; // it starts standing on the ground at its own end: that height is the ground's
+  for (const m of [s, e]) { m.vel.set(0, 0, 0); m.spin.set(0, 0, 0); m.crawl = null; m.swing = null; m.shieldT = -99; m.blade = m.blade2 = true; m.stowed = false; m.hand = 'blade'; }
+  s.pos.set(2, y, 2); b.P.bodyQ.identity(); b.P.pitch = 0; b.freecam(null);
+  if (alone) H.park([s.id]); else { e.pos.set(2, y, -18); e.q.set(0, 1, 0, 0); e.ai.cmd.q = [0, 1, 0, 0]; e.ai.cmd.aim = [0, 0, 1]; }
+  H.y0 = y; H.trunks = w.stars.filter(st => st.part === 'trunk').length; H.boughs = w.stars.filter(st => st.part === 'bough').length; };
+const forestTell = (b, H) => { const w = b.world, s = b.player, e = H.S(H.bot), l = s && (s.line || s.line2), up = s ? s.pos.y - H.y0 : 0;
+  return { ok: b.state.mode === 'play' && !!s && w.map === 'forest' && w.gravity > 0 && H.trunks > 0, gravity: w.gravity, trunks: H.trunks, boughs: H.boughs,
+    text: !s ? 'You are out.' : `Gravity ${w.gravity.toFixed(2)} m/s². You are ${s.contact ? (up < 0.5 ? 'on the ground' : `holding on, ${up.toFixed(0)} m up`) : l ? `on a rope ${l.at.distanceTo(s.pos).toFixed(0)} m long, ${up.toFixed(0)} m up` : `in the air, ${up.toFixed(0)} m up`}, moving at ${s.vel.length().toFixed(1)} m/s.${H.alone ? '' : ` The bot is ${H.ice(e)}, ${s.pos.distanceTo(e.pos).toFixed(0)} m away.`}` }; };
+const FOREST_HOW = 'How you move here. There is gravity, and the two ropes are how you get about. '
+  + 'Ropes: hold a rope key (left or right hand) while looking at a trunk or a bough. The rope jolts you toward where it bit and then pulls you hard for as long as you hold it; let go and you keep all the speed it gave you. Two ropes pull together. A rope never gets longer, so it also swings you. A hand can fire again a moment after its rope comes off, and a shot at nothing costs that hand a second. '
+  + 'Gas: pulling burns the tank, about six seconds of pull. It refills only while you have footing: standing on the ground or a bough, or holding a trunk. With an empty tank a rope still holds and swings you, but does not pull. '
+  + 'Too fast: what counts is your speed into the surface as you meet it, trunk or ground. Under 12 m/s nothing happens; from 12 you are staggered for half a second (no rope, no jump, no cut, and your ropes come off); from 20 your legs freeze; from 28 the whole suit freezes. '
+  + 'Tuck is the roll: press it just before you land (or a blink after) and the landing counts one step lighter, and you keep most of your speed along the ground. A press that meets nothing locks the roll for a moment, so do not hammer it, and no roll saves a landing at 36 m/s or more. With a move key held, Tuck in the air is a short sidestep, and on the ground a roll 4 m that way. '
+  + 'Grab: a trunk does not hold you by itself any more. Hold Grab as you touch it to hold on; then the move keys climb it slowly and a push jumps off. On the ground the move keys walk and a push is your jump. '
+  + 'You carry a blade and no gun, and the blade swings in a real arc. '
+  + 'Reading the room: the pale rings on the trunks are 10 m apart, the ground has a faint line every 2 m and a strong one every 10, and the dark spot on the ground is straight under you. '
+  + 'The panel on the right edge is yours alone: speed (it turns yellow, orange and red at the three impact speeds; the blue mark on its bar is the top speed a pull gives), height, gas, each hand’s rope, the roll, your last hit and your records. '
+  + 'The Tuning box in this drawer changes every one of these numbers while you fly.';
+
 export const SITUATIONS = [
   // --- played by you: the real swing, an experiment ---
   { id: 'duel-swing', variants: 'swing', styles: true, play: true, fp: true, map: 'dojo', title: 'You against one bot, with blades, in the dojo',
@@ -67,6 +91,13 @@ export const SITUATIONS = [
   { id: 'duel-swing-big', variants: 'swing', styles: true, play: true, fp: true, title: 'The same duel in the big room',
     watch: 'The same fight in the room the game is played in, to compare: you start 6 m apart near the middle, with a star within a rope\u2019s reach. A frozen suit thaws back at its own gate, a long way off; Restart puts you face to face again.',
     mode: 'duel', tick: 60, seconds: 3, init: duelInit, tell: duelTell },
+  // --- played by you: the forest, a room with gravity (a second module of the game, in development) ---
+  { id: 'forest', play: true, fp: true, map: 'forest', fly: true, knobs: true, title: 'The forest: just fly',
+    watch: 'You play this one, alone: click the room and fly. The room is the forest: 160 m by 160 m and 90 m high, thirty-six trunks 50 to 80 m tall, a few boughs, a ground and an open sky. You start on the ground in the middle with a blade and both ropes; nobody else is here. ' + FOREST_HOW,
+    mode: 'duel', tick: 60, seconds: 3, init: forestInit(true), tell: forestTell },
+  { id: 'forest-duel', play: true, fp: true, map: 'forest', fly: true, knobs: true, title: 'The forest: you against one bot',
+    watch: 'The same room with one bot in it, on the ground 20 m in front of you. Bots do not know this room yet: under gravity it stands where it is put and does nothing, so today it is a target to swing at and cut, not a fight. A frozen suit thaws back on the ground at its own end. ' + FOREST_HOW,
+    mode: 'duel', tick: 60, seconds: 3, init: forestInit(false), tell: forestTell },
   // --- staged between two bots: A (6, the other army) and B (1) ---
   { id: 'guard-shot', advert: 'ret', title: 'A guard against a shot', watch: 'The left suit raises its blade just as the shot arrives, and the shot goes back and freezes the shooter. The second time the guard goes up early, so it only blocks.',
     mode: 'tdm', tick: 60, seconds: 4.7,

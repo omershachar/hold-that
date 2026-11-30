@@ -2,10 +2,13 @@
 // pushing off, body-body collisions that trade momentum (and spin a frozen suit), carrying a frozen body,
 // and the ray queries the flash gun and the AI use.
 import * as THREE from 'three';
-import { H, GATE_HALF, GATE_R, SPHERE_R, CORRIDOR, R, BODY_R, REACH, V3, INERTIA, ABSORB, LEGS, LINE, SWING, SPIN, HOLD, LEGS_DRIFT } from './constants.js';
+import { H, HX, HY, GRAV, GATE_HALF, GATE_R, SPHERE_R, CORRIDOR, R, BODY_R, REACH, V3, INERTIA, ABSORB, LEGS, LINE, SWING, SPIN, HOLD, LEGS_DRIFT } from './constants.js';
 import { W, emit } from './ctx.js';
 import { blockStep, noteHit, noteBump, contactInvMass } from './formation.js';
+import { landing, settleImpacts, ropePull, ropeLength, hasFooting } from './gravity.js';
 
+const half = a => a === 0 ? HX : a === 1 ? HY : H; // a box room's half size along an axis: the same on all three everywhere but the forest
+let tickDt = 0; // the tick being stepped, for what a surface takes from a body lying on it
 const tmpN = V3(), _v = V3(), _v2 = V3(), _t = V3(), _j = V3(), _r = V3(), _w = V3(), _c = V3(), _a = V3(), _dq = new THREE.Quaternion();
 
 // a body holding a surface is anchored to the room: it takes any impulse and does not move
@@ -112,7 +115,7 @@ export function nearestSurface(p, outN, radius) {
   for (let a = 0; a < 3; a++) {
     const v = a === 0 ? p.x : a === 1 ? p.y : p.z;
     if (a === 2 && inOpening) continue; // the gate openings are holes in the z walls
-    const d1 = H - v, d2 = v + H;
+    const h = half(a), d1 = h - v, d2 = v + h;
     if (d1 < best) { best = d1; outN.set(0, 0, 0); outN.setComponent(a, -1); kind = 'wall'; }
     if (d2 < best) { best = d2; outN.set(0, 0, 0); outN.setComponent(a, 1); kind = 'wall'; }
   }
@@ -148,10 +151,18 @@ function startAbsorb(s, n, speed) {
 function bounce(s, n) {
   const vn = s.vel.dot(n); if (vn < 0) {
     const speed = Math.abs(vn);
+    if (W.gravity && landing(s, n, speed)) return; // the impact is read here; a body in a roll goes on along the surface
+    // under gravity a body with no hands for it that meets footing slowly stays down: the ground takes what was going into it, a share of its weight from the slide, and its tumble
+    if (W.gravity && n.y >= GRAV.footing && speed < GRAV.rest && !s.absorb && !s.swing && !s.orb && !catches(s, speed)) {
+      s.vel.addScaledVector(n, -vn); const sl = s.vel.length(), cut = GRAV.friction * W.gravity * tickDt; if (sl <= cut) s.vel.set(0, 0, 0); else s.vel.multiplyScalar(1 - cut / sl);
+      s.spin.multiplyScalar(Math.exp(-GRAV.roll * tickDt)); return;
+    }
     if (s.absorb) { s.vel.addScaledVector(n, -vn); return; } // already folding onto this surface: it just holds you off it
     // swung into it: gently you fold on, hard and it takes everything the swing had
     if (s.swing) { endSwing(s); if (speed > SWING.land) { slam(s, n, speed); return; } }
-    if (catches(s, speed)) {
+    // under gravity nothing steep holds you by itself: only a hand that was closing on it (Grab), and only on a soft arrival. An impact that staggers or worse holds nobody, then or while the stagger lasts
+    const sticks = !W.gravity || n.y >= GRAV.footing || (s.wantGrab && !(s.hit && s.hit.tier > 0) && W.tick >= s.stunT);
+    if (sticks && catches(s, speed)) {
       if (speed > 1.5) emit('bump', { id: s.id, speed, caught: true });
       stopSpin(s); s.swing = null;
       _t.copy(s.vel).addScaledVector(n, -vn);
@@ -199,8 +210,9 @@ function collide(s) {
     for (let a = 0; a < 3; a++) {
       const v = p.getComponent(a);
       if (a === 2 && inOpening) continue;
-      if (v > H - R) { p.setComponent(a, H - R); tmpN.set(0, 0, 0); tmpN.setComponent(a, -1); bounce(s, tmpN); }
-      else if (v < -H + R) { p.setComponent(a, -H + R); tmpN.set(0, 0, 0); tmpN.setComponent(a, 1); bounce(s, tmpN); }
+      const h = half(a);
+      if (v > h - R) { p.setComponent(a, h - R); tmpN.set(0, 0, 0); tmpN.setComponent(a, -1); bounce(s, tmpN); }
+      else if (v < -h + R) { p.setComponent(a, -h + R); tmpN.set(0, 0, 0); tmpN.setComponent(a, 1); bounce(s, tmpN); }
     }
     if (Math.abs(p.z) > H - R && !inOpening) p.z = Math.sign(p.z) * (H - R); // squeezed at the rim of an opening: clamp onto the frame plane
   }
@@ -265,12 +277,14 @@ export function tether(s, at, r, reel, held = false) {
   }
 }
 
+const capSpeed = s => { const v2 = s.vel.lengthSq(); if (v2 > GRAV.hard * GRAV.hard) s.vel.multiplyScalar(GRAV.hard / Math.sqrt(v2)); };
 export function physicsStep(dt) {
-  const list = W.soldiers, n = list.length;
+  const list = W.soldiers, n = list.length; tickDt = dt;
   blockStep(dt);
   for (let i = 0; i < n; i++) {
     const s = list[i];
     if (s.dormant) continue;
+    if (W.gravity) settleImpacts(s);
     if (s.full) { if (!s.heldBy) tumble(s, dt); } else liveSpin(s, dt);
     if (s.heldBy) { s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; }
     if (s.grab && s.contact && !s.full) s.vel.set(0, 0, 0);
@@ -279,9 +293,15 @@ export function physicsStep(dt) {
     if (s.crawl && s.contact && !s.full) {
       const cn = s.contact.n; _v.copy(s.crawl).addScaledVector(cn, -s.crawl.dot(cn)); s.vel.copy(_v); s.grab = false;
     } else if (s.crawl && !s.contact) s.crawl = null;
+    // gravity, on every body nothing holds: not one whose hands hold or crawl a surface or are folding onto it, and not a block's. The speed first and then the place, so that a swing neither gains nor loses
+    if (W.gravity && !s.block && !s.absorb && !((s.grab || s.crawl) && s.contact && !s.full)) { s.vel.y -= W.gravity * dt; if (s.vel.y < -GRAV.terminal) s.vel.y = -GRAV.terminal; }
+    // under gravity the rope comes before the room: its pull with gravity, its length after the move, and once more after the collision, where it may no longer move a body the room has just put back
+    if (W.gravity) { if (s.line) ropePull(s, dt); else s.pulling = 0; capSpeed(s); }
     s.pos.addScaledVector(s.vel, dt);
     if (s.swing) swingStep(s);
-    collide(s);
+    if (W.gravity && s.line) ropeLength(s, false);
+    _c.copy(s.pos); collide(s);
+    if (W.gravity) { if (s.line) ropeLength(s, _c.distanceToSquared(s.pos) > 1e-12); capSpeed(s); }
     noteHit(s);
     const res = nearestSurface(s.pos, tmpN, R);
     // a hand that is holding or crawling keeps hold over an edge: it wraps round a star's corner or onto a gate rim
@@ -295,6 +315,7 @@ export function physicsStep(dt) {
       if (s.wantGrab && !s.full && !s.fr.arms && !s.crawl && s.pushCd <= 0 && !s.absorb && !s.swing && !s.block) reachFor(s, tmpN, res.d);
     } else { s.contact = null; s.contactT = 0; if (s.grab) s.grab = false; }
     if (s.pushCd > 0) s.pushCd -= dt;
+    if (W.gravity && s.gas < GRAV.gas && hasFooting(s)) s.gas = Math.min(GRAV.gas, s.gas + GRAV.refill * dt);
     // a grabbed or crawling soldier is glued to the surface it holds
     // (a long reach pulls you in over a moment instead of snapping)
     if ((s.grab || s.crawl) && s.contact) { const want = R + 0.02; if (res.d > want) s.pos.addScaledVector(tmpN, -Math.min(res.d - want, s.crawl ? Infinity : Math.max(0.35, 9 * dt))); }
@@ -506,7 +527,7 @@ export function rayEnv(o, d) {
   if (W.round) { let t = rayRoomSphere(o, d, 0); for (const s of W.stars) { const th = rayOcta(o, d, s, s.s); if (th >= 0 && th < t) t = th; } return t; }
   let t = Infinity;
   for (let a = 0; a < 3; a++) { const da = d.getComponent(a); if (Math.abs(da) < 1e-9) continue; const oa = o.getComponent(a);
-    for (const w of [H, -H]) { const tt = (w - oa) / da; if (tt > 0 && tt < t) {
+    for (const w of [half(a), -half(a)]) { const tt = (w - oa) / da; if (tt > 0 && tt < t) {
       if (a === 2) { const hx = o.x + d.x * tt, hy = o.y + d.y * tt; if (Math.abs(hx) < GATE_HALF && Math.abs(hy) < GATE_HALF) { t = Math.min(t, tt + CORRIDOR); continue; } } t = tt; } } }
   for (const s of W.stars) { const th = rayAABB(o, d, s); if (th >= 0 && th < t) t = th; }
   return t;
@@ -525,7 +546,7 @@ export function sweepEnv(o, d, r) {
   }
   let t = Infinity;
   for (let a = 0; a < 3; a++) { const da = d.getComponent(a); if (Math.abs(da) < 1e-9) continue; const oa = o.getComponent(a);
-    for (const w of [H - r, -(H - r)]) { const tt = (w - oa) / da; if (tt > 0 && tt < t) {
+    for (const w of [half(a) - r, -(half(a) - r)]) { const tt = (w - oa) / da; if (tt > 0 && tt < t) {
       if (a === 2) { const hx = o.x + d.x * tt, hy = o.y + d.y * tt; if (Math.abs(hx) < GATE_HALF - r && Math.abs(hy) < GATE_HALF - r) { t = Math.min(t, tt + CORRIDOR); continue; } } t = tt; } } }
   for (const s of W.stars) {
     _grown.min.copy(s.min).subScalar(r + 0.05); _grown.max.copy(s.max).addScalar(r + 0.05);

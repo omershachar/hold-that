@@ -11,13 +11,51 @@ export const MAPS = { steel: 'Steel Cube', sphere: 'The Sphere', deep: 'The Deep
 export const DEFAULT_MAP = 'sphere';
 // rooms for development only: createWorld takes them, and no menu, room server or agent offers them (those read MAPS).
 // 'dojo' is a bare cube 28 m wall to wall for trying a fight in: the same gates, a few small stars, nothing far away
-export const DEV_MAPS = { dojo: 'The Dojo' };
-export const BOX_MAPS = ['steel', 'dojo']; // the rooms with flat walls and box stars; the rest are glass balls
+// 'forest' is a wide box with gravity: a ground, tall square trunks and a few boughs, where the two ropes are how you move (GRAV, and battles.FOREST)
+export const DEV_MAPS = { dojo: 'The Dojo', forest: 'The Forest' };
+export const BOX_MAPS = ['steel', 'dojo', 'forest']; // the rooms with flat walls and box stars; the rest are glass balls
 // a duel in one of these rooms starts with each suit floating in the open instead of on its gate's wall: [metres from the centre, on the line between the gates; metres between two suits of a side]
 export const DUEL_START = { dojo: [6, 2.8] };
-const ROOM_SIZE = { steel: [60, 66], sphere: [60, 66], deep: [110, 121], dojo: [14, 15.4] };
+// gravity: metres a second squared, downward along -Y, on every free body of a world (world.gravity). None anywhere but the forest, and a world with none is the game as it was.
+// g: the forest's. most: the most a world may be given. terminal: the fastest anything falls (m/s). footing: how nearly up a surface's normal must point (its y) to be stood on: the ground, the top of a bough or of a trunk.
+// walk: the move keys on footing (m/s). climb: the move keys, hand over hand, on anything steeper. rest: a body that cannot catch (frozen, or its arms are) meeting footing slower than this (m/s) stays down instead of bouncing.
+// friction: what footing takes from such a body's slide, as a share of its weight. roll: how fast its tumble dies there (1/s). ropeLife: seconds a rope on the room lasts (LINE.life has no place where a rope is what holds you up).
+// Air control is the suit's trim as it is (TRIM): 6 m/s2 out of a budget of 5 m/s holds nobody up
+// The rope under gravity (gravity.js) is a length that only ever shortens, and a powered pull along it for as long as the hand holds it and the tank has gas:
+// kick: m/s toward the anchor the moment it catches (it costs kick / pull seconds of gas). pull: m/s2 toward the anchor. power: W/kg, so the pull is no more than power / the speed along the rope.
+// pullMost: the most two ropes pull together (m/s2). soft, hard: a pull that would add speed fades to nothing between these speeds (m/s), and nothing flies faster than hard.
+// breakG: the turn (m/s2, as LINE.maxG, which still stalls the pull) past which a taut rope breaks.
+// refire: seconds before a hand can fire again after its rope comes off. miss: seconds a shot that caught nothing costs that hand.
+// gas: the tank, in seconds of one rope's pull (two burn double). refill: seconds of pull that come back each second with footing: standing, or holding or climbing something. With none a rope holds its length and does not pull.
+// The impact: one rule for every surface, read from the speed into it at contact (m/s). Under hurt nothing; from hurt a stagger of `stagger` ticks (no rope, no push, no cut, and the ropes come off);
+// from hurtLegs the legs freeze as well; from hurtFull the whole suit.
+// The roll, on Tuck's press. Landing: a press rollBefore ticks or fewer before the contact, or rollAfter after it, makes the result one tier less and keeps rollKeep of the speed along the surface for rollTicks ticks;
+// at rollMost m/s or more into the surface it does nothing. A press that meets nothing in its window is the only one for rollLock ticks.
+// In the air, with a move key down: rollBurst m/s that way, the body rollR m round to anything aimed at it for rollSmall ticks, and no other for rollCd seconds after its rollTicks.
+// On footing: rollBurst m/s along the ground for rollGround metres, then standing, and the same wait
+// Arriving: nearer the anchor than `near` (m) a rope no longer pulls, it only holds. With Grab held a rope is a way in to land: within landFrom (m) of the anchor it brakes the speed toward the anchor
+// down to landSpeed (m/s, under the first impact) at up to `pull`, and further out it does not wind you up faster than that brake can take off again.
+// tapTicks: with two swords, a guard key down this many ticks or fewer is the left hand's swing, and longer is the guard.
+// giantCut: the speed (m/s) a blade must have against a giant's weak spot to drop it. giantBack: seconds until it stands again (giants.js)
+export const GRAV = { g: 9.81, most: 50, terminal: 60, footing: 0.7, walk: 4, climb: 2, rest: 1.5, friction: 0.8, roll: 6, ropeLife: Infinity,
+  kick: 8, pull: 40, power: 1200, pullMost: 50, soft: 45, hard: 60, breakG: 120, refire: 0.35, miss: 1, gas: 6, refill: 3,
+  hurt: 12, hurtLegs: 20, hurtFull: 28, stagger: 30,
+  rollBefore: 12, rollAfter: 3, rollKeep: 0.85, rollMost: 36, rollLock: 36, rollTicks: 18, rollBurst: 6, rollR: 0.7, rollSmall: 12, rollCd: 2, rollGround: 4,
+  near: 5, landFrom: 15, landSpeed: 9, tapTicks: 9, giantCut: 12, giantBack: 6 };
+// a practice giant, in metres. height: the top of its head. legs, torso, head: each a box [across the shoulders, tall, front to back], standing one on the other with the head's top at `height`:
+// between the torso and the head is the neck, with nothing in it but the weak spot. weak: that box, at the back of the neck, its middle weakUp over the ground. clear: no giant stands nearer a start than this
+export const GIANT = { height: 15, legs: [3, 9, 2.4], torso: [5, 3.2, 3], head: [2, 2.2, 2.2], weak: [1, 0.6, 0.5], weakUp: 12.5, clear: 20 };
+// what an impact did, as its event names it (the index is the tier)
+export const IMPACT_TIERS = ['none', 'stagger', 'legs', 'full'];
+// a room: h, half the distance between the gates (z); r, a glass ball's radius; hx, hy: a box's half width and half height where they are not h; gravity, in units of GRAV.g
+// the forest is 160 x 90 x 160 m: six rows of six trunks 21 m apart with a clear strip 23 m deep at each end, and 90 m tall so the tallest trunk (80 m) has 10 m of sky over it and a rope from the ground (LINE.range, 45 m) reaches half way up
+const ROOM_SIZE = { steel: { h: 60, r: 66 }, sphere: { h: 60, r: 66 }, deep: { h: 110, r: 121 }, dojo: { h: 14, r: 15.4 }, forest: { h: 80, r: 88, hx: 80, hy: 45, gravity: 1 } };
+export const mapGravity = map => (Object.hasOwn(ROOM_SIZE, map) && ROOM_SIZE[map].gravity || 0) * GRAV.g;
+// in a room with a ground every suit starts, and comes back, standing on it: [metres from the centre along the line between the gates; metres between two suits]
+export const GROUND_START = { forest: [66, 2.8] };
 export let SPHERE_R = 66, HUB_R = Math.sqrt(SPHERE_R * SPHERE_R - H * H);
-export function setRoomSize(map) { const [h, r] = ROOM_SIZE[map] || ROOM_SIZE.steel; if (h === H && r === SPHERE_R) return; H = h; L = h * 2; SPHERE_R = r; HUB_R = Math.sqrt(r * r - h * h); GATE_Z[0] = h; GATE_Z[1] = -h; }
+export let HX = H, HY = H;                 // a box room's half width (x) and half height (y): H in every room but the forest
+export function setRoomSize(map) { const { h, r, hx = h, hy = h } = ROOM_SIZE[map] || ROOM_SIZE.steel; if (h === H && r === SPHERE_R && hx === HX && hy === HY) return; H = h; L = h * 2; HX = hx; HY = hy; SPHERE_R = r; HUB_R = Math.sqrt(r * r - h * h); GATE_Z[0] = h; GATE_Z[1] = -h; }
 export const GATE_R = GATE_HALF * Math.SQRT2; // a sphere's gate is round, with the four corners on its rim
 export const R = 1.05;                    // soldier radius against the room, and for hit tests
 export const BODY_R = 0.55;               // soldier radius against another soldier: bodies get close enough to grapple
@@ -67,7 +105,8 @@ export const INERTIA = 0.4 * R * R;       // moment of inertia per kg (a solid s
 export const BLADE = { pickup: 2.2, reach: 2.5, cone: 0.62, cd: 0.55, speed: 26, mass: 2, shove: 1.6, life: 6, catchCone: 0.25 }; // catchCone: how squarely free hands must face a throw to stop it (the cosine)
 // the guard: the blade held up in front. cone: how squarely you must face what comes (the cosine, about 50 deg). window: the first moment after it goes up, when a shot is sent back and a cut is parried.
 // drop: after a plain block the blade is knocked down this long, and a guard must have been down this long for its window to open. stagger: what a parried cutter loses
-export const GUARD = { cone: 0.64, window: 0.2, drop: 0.6, stagger: 0.75 };
+// twin: with two swords in hand the guard's cone is this many times as wide (the angle, not the cosine)
+export const GUARD = { cone: 0.64, window: 0.2, drop: 0.6, stagger: 0.75, twin: 1.3 };
 // the real swing, an experiment (TUNE.swing): a cut is a blade BLADE.reach long that sweeps `angle` degrees in `ticks` ticks, centred on the look at the press, and hits what it passes through as hard as it is moving against it.
 // ticks, angle and cd are the medium style's (STYLES). drop: the grip, metres below the eye. samples: poses tested between two ticks. weak: the speed (m/s) of the blade against the body where a shove becomes a cut (two suits at rest: 8.1 m/s for each metre from the grip). strong: the speed of the two suits against each other where a cut becomes a whip's (as WHIP.min: the arc's own speed does not count, or every swing made while closing went through a guard).
 // shove: the share of that speed both bodies get. thick: how near two blades must pass to clash. even: the share by which the faster blade must lead to win the clash. cd: seconds after the swing before the next. dead: a move input smaller than this picks no sweep

@@ -21,7 +21,7 @@ Read the file before changing the area it covers, and keep it true when behaviou
 | Command | What it does |
 |---|---|
 | `npm ci` | Install. Once |
-| `npm test` | `node --test` over `test/*.test.mjs`: 430 tests, about 40 s |
+| `npm test` | `node --test` over `test/*.test.mjs`: 502 tests, about 40 s |
 | `node --test test/view.test.mjs` | One file |
 | `node --test --test-name-pattern="wide cap" test/view.test.mjs` | One test |
 | `npm run build && npm start` | The server in the foreground on `http://localhost:8790/`, no Docker |
@@ -33,6 +33,7 @@ Read the file before changing the area it covers, and keep it true when behaviou
 | `mise run check` | Unit tests + the short browser check: about a minute. Run this before calling work done |
 | `mise run check-full` | Unit tests + every browser check; after touching input, ropes, watching or the HUD |
 | `npm run sim -- 10 1` | Balance run: every drill x commander strategies x seeds (`MAP=sphere\|steel\|deep`) |
+| `node tools/forest-probe.mjs [--seed n]` | The forest's numbers, no browser: room size, trees, lanes, a fall, a swing, a jump, walking speed |
 | `npm run mcp` | The MCP server on stdio; `--http 8791` for Streamable HTTP |
 | `mise run clip [--seconds 20] [--shots wide,chase,close,fp]` | A clip of a bot battle at true game speed, into `clips/`, with contact sheets (JPEGs) to read frame by frame. About a minute a second |
 | `mise run clip --serve` | Serve `clips/` on the tailnet address for six hours |
@@ -40,6 +41,9 @@ Read the file before changing the area it covers, and keep it true when behaviou
 | `mise run audit [--size desk\|port\|land\|all] [--screen title,help,...]` | The screen audit: a picture of every screen in every state at each size, on a server of its own (`:8806`), as a page in `clips/`. About 6 minutes a size. `--url <url>` uses a server already running instead: the screens that make rooms on it (`mp`, `watch`, `online`, `lost`) are left out, and the live game's port (`:8790`) is refused |
 | `mise run audit --compare <before> <after>` | Two audit folders side by side, the pairs that differ first. Menus compare exactly; battle screens (HUD, lobby, intro, tutorial, practice) differ with no change |
 | `mise run sandbox [--port 5174] [--hours 6] [--server <url>]` | The sandbox: any screen or staged moment of the game opened by a link, on the tailnet address; it stops itself. No game server is behind it (the multiplayer screens have nothing to connect to) unless `--server <url>` names one |
+| `node tools/bench.mjs status\|load\|say\|view\|speed\|record\|shot\|watch` | The workbench: drive the sandbox page the owner has open, through the relay `mise run sandbox` starts, and get back what he does (see "The workbench" in `CONTRIBUTING.md`) |
+| `node tools/bench-replay.mjs <file> [--events]` | Play a workbench recording back in Node, check its hashes, print what happened in it |
+| `node tools/bench-check.cjs [--port 5180]` | The workbench in a real page, on a dev server of its own: the layout and drawer, a recording made by real input that replays to the same hashes, the viewer, the relay's orders by the real command line. 21 checks, about 4 minutes |
 | `node tools/sandbox-check.cjs [--only ids]` | Opens every situation and screen of the sandbox on a dev server of its own and reads the world to see the staged thing is there |
 | `node tools/words-dump.cjs <url> [out.json]` | Every word the page shows on every screen one player can reach, with a keyboard, a phone and a pad, as one JSON file to `cmp` before and after a wording change. The URL is required, a server of your own: it refuses the live game's port (`:8790` on this machine) |
 | `mise run stats [--json]` | What hosting costs: network a player for each battle, CPU, page size. About a minute |
@@ -68,12 +72,12 @@ Read the file before changing the area it covers, and keep it true when behaviou
 | `src/sim/` | The rules and nothing else. Fixed 60 Hz `STEP` | No DOM, no renderer, no `Math.random`. Randomness comes from the world's seeded stream (`rand`, `gauss` in `ctx.js`), so a world replays bit for bit from its seed and command log, and `stateHash()` proves it. It imports `three` for vector and quaternion maths only, which is why `three` is a runtime dependency of the server |
 | `src/sim/ctx.js` | Holds `W`, the world being stepped | Every public entry point calls `bind(w)` first and the internals read `W.*` instead of taking a parameter. A new exported function that reads world state must bind, or it reads whichever world was stepped last |
 | `src/sim/index.js` | The public surface | Code outside `src/sim/` imports from it, not from the files behind it |
-| Tuning | Data, not code | `TUNE`, `BLADE`, `ARC`, `STYLES`, `FLAG`, `MAPS`, `DEV_MAPS`, `DEFAULT_MAP` in `constants.js`; `MODES` and the star layouts in `battles.js`; `WEAPONS` and `LOADOUTS` in `weapons.js` |
+| Tuning | Data, not code | `TUNE`, `BLADE`, `ARC`, `STYLES`, `FLAG`, `GRAV`, `MAPS`, `DEV_MAPS`, `DEFAULT_MAP` in `constants.js`; `MODES` and the star layouts in `battles.js`; `WEAPONS` and `LOADOUTS` in `weapons.js` |
 | `src/net/protocol.js` | The wire. The server is authoritative: a room steps its world at 60 Hz and sends a snapshot at 20 Hz | A client builds a mirror world from the same config and seed (so stars and soldier ids match) and copies snapshots into it instead of stepping it; between snapshots bodies are dead-reckoned, and only a push and your own ropes are predicted. Anything that changes what crosses the wire bumps `PROTOCOL` and gets a line in `docs/MULTIPLAYER.md`; a new command field, event, message or tool gets its row in `docs/API.md` |
 | `server/` | `app.mjs` (static `dist/`, `/api/info`, `/healthz`, `/ws`, optional diagnostics log), `rooms.mjs` (rooms, seats, watchers, rate limits, counters), `status.mjs` + `status.html` (the host's status page, only with `STATUS_TOKEN`), `serve.mjs` (the CLI; configuration is environment variables only) | The Docker runtime image copies `server/`, `src/sim/` and `src/net/` and nothing else, so server code must not import from `src/client/` or `src/agent/` |
 | `src/agent/` + `mcp/` | `agent.js` is what a pilot can see and do (view, HUD, tactical map, inputs) with no MCP in it. `session.js` is a seat: an in-process battle whose clock only moves when the agent acts, or a real-time seat on a room server. `mcp/server.mjs` exposes those as tools | The MCP SDK and `zod` are optional dependencies: the server image is built without them |
 | `src/client/` | Reads the world and sends commands. `main.js` is screens, battle flow, input and HUD; `render.js` and `sphere.js` are everything drawn, built from code with no image assets; `net.js` is the lobby and the mirror; `words.js` is every word the code builds; `news.js` is "What's new", for the game and for the release notes (a release adds its entry before the bump); `style.css` starts with its tokens | The modules with no renderer in them (`rig.js`, `view.js`, `autoquality.js`, `score.js`, `keys.js`, `words.js`) are split out so `node --test` can run them. Keep it that way: logic worth testing goes in a file that does not touch the DOM or WebGL |
-| `src/sandbox/` + `sandbox.html` | A dev-only page that holds the real game in a frame and drives it through `window.__battleroom`: `situations.js`, `screens.js` | Never built: `dist/` and the precache list hold none of it. It changes nothing in `src/client/` |
+| `src/sandbox/` + `sandbox.html` | A dev-only page, the workbench, that holds the real game in a frame and drives it through `window.__battleroom`: `situations.js`, `screens.js`, `record.js` (a battle kept as data), `bench.js` (its end of the relay) | Never built: `dist/` and the precache list hold none of it. It changes nothing in `src/client/` |
 | Build | Vite bundles `index.html` + `src/client/` into `dist/` | A plugin in `vite.config.js` writes the build's file list and a version hash into `src/client/sw.js`, which is how the game works offline after one visit. `desktop/prepare.cjs` copies `dist/` into `desktop/app/` for Electron, which serves it over a private `app://` scheme |
 
 ## Things that must stay in step

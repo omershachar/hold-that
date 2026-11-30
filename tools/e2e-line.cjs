@@ -77,8 +77,10 @@ async function lineChecks({ browser, url, check, watch }) {
   check('line: losing focus lets go', b1 && !b2.on, { b1, b2 });
 
   /* ---------- the roll is on its own keys ---------- */
-  await enter(); const r0 = await view(page); await page.keyboard.down('BracketRight'); await wait(300); await frames(page, 3); await page.keyboard.up('BracketRight'); await frames(page, 2); const r1 = await view(page);
-  check('roll: ] rolls the view and fires no line', apart(r0.up, r1.up) > 0.1 && apart(r0.fwd, r1.fwd) < 1e-3 && (await B(() => __battleroom.pilot.stats.lines)) === 0, r1.up);
+  await enter(); const rOff0 = await view(page); await page.keyboard.down('BracketRight'); await wait(300); await frames(page, 3); await page.keyboard.up('BracketRight'); await page.keyboard.press('KeyR'); await frames(page, 2); const rOff1 = await view(page);
+  check('roll: with the setting off, as it comes, ] and R do nothing', apart(rOff0.up, rOff1.up) < 1e-6 && apart(rOff0.fwd, rOff1.fwd) < 1e-6 && (await B(() => __battleroom.P.setDowns)) === 0, rOff1.up);
+  await B(() => { __battleroom.SET.rollKeys = 1; }); const r0 = await view(page); await page.keyboard.down('BracketRight'); await wait(300); await frames(page, 3); await page.keyboard.up('BracketRight'); await frames(page, 2); const r1 = await view(page);
+  check('roll: ] rolls the view and fires no line', apart(r0.up, r1.up) > 0.1 && apart(r0.fwd, r1.fwd) < 1e-3 && (await B(() => __battleroom.pilot.stats.lines)) === 0, r1.up); await B(() => { __battleroom.SET.rollKeys = 0; });
 
   /* ---------- the two options, by the real controls ---------- */
   await B(() => { __battleroom.SET.lineHint = 0; }); await enter(); await B(() => __battleroom.player.pos.set(0, 0, -30)); await step(1); await wait(250); await frames(page, 3);
@@ -92,7 +94,7 @@ async function lineChecks({ browser, url, check, watch }) {
   const mark = await B(() => { const P = __battleroom.P; return { body: P.lineAim && P.lineAim.body ? P.lineAim.body.id : -1 }; });
   check('crosshair: a person under it is what it would catch', mark.body === id, mark);
   await page.keyboard.down('KeyE'); await step(1); const onBody = await line(); await page.keyboard.up('KeyE'); check('line: and that is what the line catches', onBody.body === id, onBody);
-  await enter(); await page.keyboard.press('KeyF'); await step(1); await wait(150); await frames(page, 3); const gone = await B(() => ({ aim: !!__battleroom.P.lineAim, lit: document.getElementById('cross').classList.contains('line') }));
+  await enter(); await page.keyboard.press('KeyF'); await step(2); const ownLegs = await B(() => __battleroom.player.fr.legs); check('keys: F no longer freezes your own legs', !ownLegs); await B(() => __battleroom.freezeLegs()); await step(1); await wait(150); await frames(page, 3); const gone = await B(() => ({ aim: !!__battleroom.P.lineAim, lit: document.getElementById('cross').classList.contains('line') }));
   await page.keyboard.down('KeyE'); await step(1); const refused = await line(); await page.keyboard.up('KeyE'); await step(1);
   check('crosshair: frozen legs cannot fire one: it stays dark, and E does nothing', !gone.aim && !gone.lit && !refused.on && refused.stats === 0, { gone, refused });
 
@@ -132,7 +134,9 @@ async function lineChecks({ browser, url, check, watch }) {
   check('tutorial: the cut step waits for a real cut of a real rope, and takes it', cutWaits === 'Cut a rope' && n3 !== 'Cut a rope', { cutWaits, n3 });
   await B(() => { const b = __battleroom; b.setManual(false); b.toTitle(); }); await frames(page, 2);
   await B(() => __battleroom.openHelp('title')); const help = await B(() => document.getElementById('help').textContent); await B(() => __battleroom.closeHelp());
-  check('words: Help has the rope, two ropes, the whip, a cut and the brake, and the roll\'s new keys', /Rope\./.test(help) && /Two ropes\./.test(help) && /Whip\./.test(help) && /Cut a rope\./.test(help) && /caught|catches/.test(help) && /Brake\./.test(help) && /Roll the view/.test(help) && /Rope, left hand \(hold\)/.test(help), help.slice(0, 200));
+  check('words: Help has the rope, two ropes, the whip, a cut and the brake, and neither the roll nor Set down nor freezing your own legs', /Rope\./.test(help) && /Two ropes\./.test(help) && /Whip\./.test(help) && /Cut a rope\./.test(help) && /caught|catches/.test(help) && /Brake\./.test(help) && !/Roll the view|Set down|own legs/i.test(help) && /Rope, left hand \(hold\)/.test(help), help.slice(0, 200));
+  await B(() => { __battleroom.SET.rollKeys = 1; __battleroom.openHelp('title'); }); const rollHelp = await B(() => document.getElementById('help').textContent); await B(() => { __battleroom.closeHelp(); __battleroom.SET.rollKeys = 0; });
+  check('words: with the Roll and Set down keys on, Help lists them', /Roll the view left/.test(rollHelp) && /Set down: the enemy gate is under your feet/.test(rollHelp));
   await B(() => { __battleroom.SET.arms = 'guns'; __battleroom.openHelp('title'); }); const gunsHelp = await B(() => document.getElementById('help').textContent); await B(() => { __battleroom.closeHelp(); __battleroom.SET.arms = 'standard'; });
   check('words: guns only keeps the ropes and drops the cut and the catch', /Rope\./.test(gunsHelp) && !/Cut a rope|catches on it/.test(gunsHelp), gunsHelp.slice(0, 200));
   await B(() => { __battleroom.SET.lines = 'off'; __battleroom.openHelp('title'); }); const offHelp = await B(() => document.getElementById('helpFlow').textContent); await B(() => { __battleroom.closeHelp(); __battleroom.SET.lines = 'on'; });
@@ -147,7 +151,7 @@ async function lineChecks({ browser, url, check, watch }) {
   const o0 = await view(old); await old.keyboard.down('KeyE'); await old.evaluate(() => __battleroom.step(1)); await wait(200); await frames(old, 3); const oldOn = await old.evaluate(() => !!__battleroom.player.line), o1 = await view(old); await old.keyboard.up('KeyE');
   check('keys: an old saved map with the roll on Q and E: E is a rope, and no roll comes with it', oldOn && apart(o0.up, o1.up) < 1e-6, { oldOn, up: o1.up });
   await old.evaluate(() => { const b = __battleroom; b.setManual(false); b.toTitle(); b.openSettings(); }); await frames(old, 2);
-  const shown = await old.evaluate(() => [...document.querySelectorAll('#keymap .keybtn')].map(k => k.textContent)); check('keys: and Settings shows no key twice', shown.length > 20 && new Set(shown).size === shown.length, shown.join(' '));
+  const shown = await old.evaluate(() => [...document.querySelectorAll('#keymap .keybtn')].map(k => k.textContent)); check('keys: and Settings shows no key twice, and neither F (it froze your own legs) nor the roll', shown.length === 20 && new Set(shown).size === shown.length && !shown.includes('F') && !shown.includes('['), shown.join(' '));
   await oldCtx.close();
 
   /* ---------- online: a real room on the real server, and the other browser sees it ---------- */

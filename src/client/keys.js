@@ -6,23 +6,27 @@ export const ACTIONS = [
   ['Move', [['forward', 'Forward: crawl, or trim in the air', 'KeyW'], ['back', 'Back: crawl, or brake in the air', 'KeyS'], ['left', 'Left', 'KeyA'], ['right', 'Right', 'KeyD'],
     ['push', 'Push off where you look (hold to charge). In the air: kick', 'Space'], ['grab', 'Grab: hold on, catch, swing, grip a body', 'ShiftLeft'], ['tuck', 'Tuck your knees', 'KeyC'],
     ['lineL', 'Rope, left hand (hold)', 'KeyQ'], ['lineR', 'Rope, right hand (hold)', 'KeyE'],
-    ['setdown', 'Set down: the enemy gate is under your feet', 'KeyR'], ['rollL', 'Roll the view left', 'BracketLeft'], ['rollR', 'Roll the view right', 'BracketRight'], ['freeze', 'Freeze your own legs', 'KeyF'], ['stow', 'Hands: weapon on its clip, both hands free. Again, or the trigger, takes it out', 'KeyY']]],
-  ['Weapons', [['swap', 'Swap gun and blade', 'KeyV'], ['throw', 'Throw the blade (or Set down with the guard held)', 'KeyT'], ['style', 'Blade style: fast, medium, strong (experimental: real swing)', 'KeyN']]],
+    ['setdown', 'Set down: the enemy gate is under your feet (with the guard held: throw the blade)', 'KeyR'], ['rollL', 'Roll the view left', 'BracketLeft'], ['rollR', 'Roll the view right', 'BracketRight'], ['stow', 'Hands: weapon on its clip, both hands free. Again, or the trigger, takes it out', 'KeyY']]],
+  ['Weapons', [['swap', 'Swap gun and blade', 'KeyV'], ['throw', 'Throw the blade', 'KeyT'], ['style', 'Blade style: fast, medium, strong (experimental: real swing)', 'KeyN']]],
   ['Orders', [['follow', 'Follow me', 'KeyZ'], ['hold', 'Hold that star', 'KeyX'], ['gate', 'Rush the gate', 'KeyG'], ['spread', 'Spread out', 'KeyB'], ['lock', 'Lock on me: fly as one block', 'KeyL']]],
   ['View', [['help', 'Quick help', 'KeyH'], ['map', 'Tactical map', 'Tab'], ['mute', 'Sound on or off', 'KeyM']]],
 ];
 // what the real swing adds (an experiment): listed and bindable only where the swing is on
 export const SWING_ACTIONS = ['style'];
-export const actionsFor = swingOn => swingOn ? ACTIONS : ACTIONS.map(([group, list]) => [group, list.filter(([id]) => !SWING_ACTIONS.includes(id))]);
+// Set down and the two roll keys: a setting, off unless asked for. Off, they are listed nowhere, cannot be bound and their keys do nothing
+export const ROLL_ACTIONS = ['setdown', 'rollL', 'rollR'];
+export const actionsFor = (swingOn, rollOn) => { const off = [...(swingOn ? [] : SWING_ACTIONS), ...(rollOn ? [] : ROLL_ACTIONS)]; return off.length ? ACTIONS.map(([group, list]) => [group, list.filter(([id]) => !off.includes(id))]) : ACTIONS; };
 // the fighting styles of the swing, in the order the Blade style action goes through them, and as the command carries one (1 fast, 2 medium, 3 strong)
 export const STYLE_ORDER = ['fast', 'medium', 'strong'];
 export const nextStyle = style => STYLE_ORDER[(STYLE_ORDER.indexOf(style) + 1) % STYLE_ORDER.length];
 export const styleCode = style => STYLE_ORDER.indexOf(style) + 1 || 2;
 const DEFAULTS = Object.fromEntries(ACTIONS.flatMap(([, list]) => list.map(([id, , code]) => [id, code])));
-// a keymap saved before an action existed. Q and E were the roll's: on such a map they go to the ropes and the roll goes to its new keys. Anything else a person chose stays, and a new action it is in the way of takes a free key
+// a keymap saved before an action existed. Q and E were the roll's: on such a map they go to the ropes and the roll goes to its new keys. Anything else a person chose stays, and a new action it is in the way of takes a free key.
+// An action that is gone (freezing your own legs was on F) is dropped from a saved map, so its key is free again
 const SPARE = ['BracketLeft', 'BracketRight', 'Semicolon', 'Quote', 'Comma', 'Period', 'KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyP', 'KeyJ', 'KeyK', 'KeyN'];
 export function settleKeys(saved) {
-  const kept = { ...saved }; if (!('lineL' in kept) && !('lineR' in kept)) for (const id of ['rollL', 'rollR']) if (kept[id] === 'KeyQ' || kept[id] === 'KeyE') delete kept[id];
+  const kept = { ...saved }; for (const id in kept) if (!(id in DEFAULTS)) delete kept[id];
+  if (!('lineL' in kept) && !('lineR' in kept)) for (const id of ['rollL', 'rollR']) if (kept[id] === 'KeyQ' || kept[id] === 'KeyE') delete kept[id];
   const out = { ...kept }, used = new Set(Object.values(kept));
   for (const id in DEFAULTS) if (!(id in kept)) { const code = !used.has(DEFAULTS[id]) ? DEFAULTS[id] : SPARE.find(c => !used.has(c)); out[id] = code; used.add(code); }
   return out;
@@ -44,13 +48,13 @@ export function keyName(code) {
 }
 // the pad's buttons, and whether a pad was the last thing touched: while it was, the same words name those instead
 export const input = { pad: false, ps: false, touch: false };
-const PAD = { forward: 'L stick ↑', back: 'L stick ↓', left: 'L stick ←', right: 'L stick →', push: 'A', grab: 'LB', tuck: 'X', setdown: 'Y', lineL: 'hold RB, R stick ←', lineR: 'hold RB', line2: 'R3', freeze: 'B',
+const PAD = { forward: 'L stick ↑', back: 'L stick ↓', left: 'L stick ←', right: 'L stick →', push: 'A', grab: 'LB', tuck: 'X', setdown: 'Y', lineL: 'hold RB, R stick ←', lineR: 'hold RB', line2: 'R3',
   swap: 'L3', stow: 'hold L3', throw: 'LT + Y', style: 'LT + B', follow: 'D-pad ↑', hold: 'D-pad ↓', spread: 'D-pad ←', gate: 'D-pad →', lock: 'R3', help: 'Back', fire: 'RT', blade: 'LT', look: 'R stick', pause: 'Start', toons: 'RB' };
 const PS = { A: 'Cross', B: 'Circle', X: 'Square', Y: 'Triangle', LB: 'L1', RB: 'R1', LT: 'L2', RT: 'R2', Back: 'Share', Start: 'Options' };
 export const padName = id => !PAD[id] ? '' : input.ps ? PAD[id].replace(/\b(LB|RB|LT|RT|Back|Start|[ABXY])\b/, m => PS[m]) : PAD[id];
 // the buttons on a touch screen, by the names they carry. No roll, no map, no mute there: those have no name
-const TOUCH = { forward: 'Move stick ↑', back: 'Move stick ↓', left: 'Move stick ←', right: 'Move stick →', push: 'Push', grab: 'Grab', tuck: 'Tuck', setdown: 'Set down', freeze: 'Frz legs', lineL: 'Rope L', lineR: 'Rope R',
-  swap: 'Gun', stow: 'Hands', throw: 'Blade + Set down', style: 'Style', follow: 'Orders: Follow me', hold: 'Orders: Hold that star', spread: 'Orders: Spread out', gate: 'Orders: Rush the gate', lock: 'Orders: Lock on me', help: 'II, then Help', fire: 'Fire', blade: 'Blade', look: 'Drag', pause: 'II', toons: 'Tap a toon' };
+const TOUCH = { forward: 'Move stick ↑', back: 'Move stick ↓', left: 'Move stick ←', right: 'Move stick →', push: 'Push', grab: 'Grab', tuck: 'Tuck', setdown: 'Set down', lineL: 'Rope L', lineR: 'Rope R',
+  swap: 'Gun', stow: 'Hands', throw: 'Throw', style: 'Style', follow: 'Orders: Follow me', hold: 'Orders: Hold that star', spread: 'Orders: Spread out', gate: 'Orders: Rush the gate', lock: 'Orders: Lock on me', help: 'II, then Help', fire: 'Fire', blade: 'Blade', look: 'Drag', pause: 'II', toons: 'Tap a toon' };
 export const touchName = id => TOUCH[id];
 export const kbd = id => `<kbd>${input.pad && PAD[id] ? padName(id) : input.touch && TOUCH[id] ? TOUCH[id] : keyName(KEY[id])}</kbd>`;
 // the four move keys together

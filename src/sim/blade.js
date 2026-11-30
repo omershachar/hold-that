@@ -5,8 +5,10 @@
 // Both trade momentum: a cut shoves the body it lands on and shoves the cutter back just as hard; a thrown
 // blade carries 2 kg at 26 m/s away from you, so you drift back the other way.
 import * as THREE from 'three';
-import { R, V3, EYE, BLADE, WHIP, LINE, GUARD, TUNE, ARC, STYLES, clamp } from './constants.js';
-import { setStrike, cutRopes, ropeNear, ropeOn, _share } from './line.js';
+import { R, V3, EYE, BLADE, WHIP, LINE, GUARD, GRAV, TUNE, ARC, STYLES, clamp } from './constants.js';
+import { dropGiant } from './giants.js';
+import { hitR } from './combat.js';
+import { setStrike, cutRopes, ropeNear, ropeAt, ropeOn, _share } from './line.js';
 import { afterLosing, carries } from './weapons.js';
 import { W, emit, rand } from './ctx.js';
 import { rayEnv, raySphere, nearestSurface, applyImpulse, anchored } from './physics.js';
@@ -22,7 +24,7 @@ export function cutTarget(s, aim, whip = false) {
   eyeOf(s, _e); let best = null, bs = Infinity; const reach = whip ? WHIP.reach : BLADE.reach, cone = whip ? WHIP.cone : BLADE.cone;
   for (const o of W.soldiers) {
     if (o === s || o.dormant || (o === s.hold && (o.full || o.orb || o.army.side === s.army.side)) || (s.zombie && o.army.side === s.army.side) || (whip && o.full)) continue;
-    _d.subVectors(o.pos, _e); const len = _d.length(), gap = len - R; if (gap > reach) continue;
+    _d.subVectors(o.pos, _e); const len = _d.length(), gap = len - hitR(W, o); if (gap > reach) continue;
     const cos = len > 1e-6 ? _d.dot(aim) / len : 1; if (cos < cone && gap > 0.2) continue;
     const score = gap * (2 - cos); if (score < bs) { bs = score; best = o; }
   }
@@ -93,18 +95,20 @@ export function bladePose(s, tick = null, out = { grip: V3(), tip: V3() }) {
 // A press while a blade is in the air starts nothing, but it is remembered (one press, not a queue) if the style has a swing left to chain: in the last part of the swing whatever comes of it, earlier only if the swing lands.
 // A press in the moment after a swing has landed (ARC.grace) goes on from that swing as a remembered one would.
 // `prev` is the swing that just ended with a press remembered: this one follows it with no wait, and with no keys it comes back the way that one went
-export function startArc(s, aim, move, prev = null) {
-  if (s.arc) { const a = s.arc; if (a.n + 1 < styleOf(a).chain) { if (W.tick - a.t0 >= ARC.chainFrom * ticksOf(a)) a.q = true; else a.p = true; } return null; }
+// hand: with two swords, the one that swings: 1 the right (`blade`), 0 the left (`blade2`), whose sweep with no keys is the mirror of the right's. A remembered press remembers its hand
+export function startArc(s, aim, move, prev = null, hand = prev && prev.qh != null ? prev.qh : 1) {
+  if (hand === 0 && !s.blade2) return null;
+  if (s.arc) { const a = s.arc; if (a.n + 1 < styleOf(a).chain) { a.qh = hand; if (W.tick - a.t0 >= ARC.chainFrom * ticksOf(a)) a.q = true; else a.p = true; } return null; }
   if (!prev && chainOpen(s)) prev = s.arcEnd.a;
   if (s.full || s.fr.arms || (!prev && s.slashCd > 0) || W.time < s.staggerT || s.carry || !s.blade || s.hand !== 'blade') return null;
   s.whip = null; // speed alone decides how hard it lands
   _u.copy(s.up).addScaledVector(aim, -s.up.dot(aim)); if (_u.lengthSq() < 1e-6) _u.copy(s.fwd).addScaledVector(aim, -s.fwd.dot(aim)); _u.normalize(); _t.crossVectors(aim, _u);
-  let mx = move ? +move[0] || 0 : 0, my = move ? +move[1] || 0 : 0; if (mx * mx + my * my < ARC.dead * ARC.dead) { mx = -1; my = 0; if (prev) { _w.set(-prev.d[0], -prev.d[1], -prev.d[2]).addScaledVector(aim, prev.d[0] * aim.x + prev.d[1] * aim.y + prev.d[2] * aim.z); if (_w.lengthSq() > 1e-6) { mx = _w.dot(_t); my = _w.dot(_u); } } } // the backswing, flattened onto the look of now
+  let mx = move ? +move[0] || 0 : 0, my = move ? +move[1] || 0 : 0; if (mx * mx + my * my < ARC.dead * ARC.dead) { mx = hand === 0 ? 1 : -1; my = 0; if (prev) { _w.set(-prev.d[0], -prev.d[1], -prev.d[2]).addScaledVector(aim, prev.d[0] * aim.x + prev.d[1] * aim.y + prev.d[2] * aim.z); if (_w.lengthSq() > 1e-6) { mx = _w.dot(_t); my = _w.dot(_u); } } } // the backswing, flattened onto the look of now
   _t.multiplyScalar(mx).addScaledVector(_u, my).normalize();
   const name = STYLES[s.style] ? s.style : 'medium', st = STYLES[name], n = prev ? prev.n + 1 : 0; s.arcEnd = null;
-  s.arc = { t0: W.tick, a: [aim.x, aim.y, aim.z], d: [_t.x, _t.y, _t.z], th: 0, th0: 0, st: name, ticks: st.ticks, ang: st.angle * Math.PI / 180, wt: st.weight, n, q: false, p: false };
+  s.arc = { t0: W.tick, a: [aim.x, aim.y, aim.z], d: [_t.x, _t.y, _t.z], th: 0, th0: 0, st: name, ticks: st.ticks, ang: st.angle * Math.PI / 180, wt: st.weight, n, q: false, p: false, hand };
   const ropes = cutRopes(s, aim, BLADE.reach + R);
-  emit('slash', { id: s.id, hit: -1, ropes, claw: false, whip: false, aim: [aim.x, aim.y, aim.z], arc: true, sweep: [_t.x, _t.y, _t.z], ticks: st.ticks, angle: st.angle, style: name, chain: n });
+  emit('slash', { id: s.id, hit: -1, ropes, claw: false, whip: false, aim: [aim.x, aim.y, aim.z], arc: true, sweep: [_t.x, _t.y, _t.z], ticks: st.ticks, angle: st.angle, style: name, chain: n, ...(W.twin && { hand }) });
   return s.arc;
 }
 // whether a press now would go on from the swing that just landed (a bot asks before it presses)
@@ -148,13 +152,13 @@ function arcHit(s, dt) {
     const th = a.th0 + (a.th - a.th0) * k / N, ph = poseAt(s, th, _g, _bd); let best = null, bn = Infinity, bm = 0;
     for (const o of W.soldiers) {
       if (o === s || o.dormant || (o === s.hold && (o.full || o.orb || o.army.side === s.army.side))) continue;
-      _w.subVectors(o.pos, _g); const m = _w.dot(_bd), h2 = R * R - (_w.lengthSq() - m * m); if (h2 <= 0) continue;
+      _w.subVectors(o.pos, _g); const m = _w.dot(_bd), h2 = hitR(W, o) ** 2 - (_w.lengthSq() - m * m); if (h2 <= 0) continue;
       const h = Math.sqrt(h2), near = Math.max(0, m - h); if (m + h <= 0 || near >= BLADE.reach) continue;
       if (near < bn) { bn = near; best = o; bm = m; }
     }
     if (!best) continue;
-    _w.subVectors(best.pos, _g); _u.set(a.a[1] * a.d[2] - a.a[2] * a.d[1], a.a[2] * a.d[0] - a.a[0] * a.d[2], a.a[0] * a.d[1] - a.a[1] * a.d[0]); const off2 = Math.min(R * R, _u.dot(_w) ** 2); // how far the body is out of the arc's plane
-    const flat = Math.sqrt(Math.max(0, _w.lengthSq() - off2)), deep = Math.sqrt(R * R - off2), far = Math.min(BLADE.reach, flat + deep);
+    _w.subVectors(best.pos, _g); _u.set(a.a[1] * a.d[2] - a.a[2] * a.d[1], a.a[2] * a.d[0] - a.a[0] * a.d[2], a.a[0] * a.d[1] - a.a[1] * a.d[0]); const off2 = Math.min(hitR(W, best) ** 2, _u.dot(_w) ** 2); // how far the body is out of the arc's plane
+    const flat = Math.sqrt(Math.max(0, _w.lengthSq() - off2)), deep = Math.sqrt(hitR(W, best) ** 2 - off2), far = Math.min(BLADE.reach, flat + deep);
     const vr = bladeVel(s, ph, far, dt, best.vel, V3()), at = _g.clone().addScaledVector(_bd, clamp(bm, 0, BLADE.reach)); // the edge lands where the blade passes closest to the body's centre
     // the whip's band reads the flight of the two suits against each other and nothing of the arc: no style's quickness or weight makes a whip, and a swing made standing never is one
     const raw = _vo.subVectors(s.vel, best.vel).length(), sp = vr.length() * a.wt; vr.multiplyScalar(a.wt);
@@ -185,17 +189,38 @@ function arcLands(h) {
   applyImpulse(o, _vr, _r); if (!anchored(s)) applyImpulse(s, _vr.negate(), null);
   emit('cut', { id: o.id, by: s.id, part, froze, claw: false, whip: strong, speed: sp, at: at.toArray() });
 }
+// a blade and a box: the stretch of the ray from o along unit d that lies inside it, in _in, or false
+const _in = [0, 0];
+function inBox(o, d, b) { let t0 = 0, t1 = Infinity; for (let k = 0; k < 3; k++) { const dk = d.getComponent(k), ok = o.getComponent(k), mn = b.min.getComponent(k), mx = b.max.getComponent(k); if (Math.abs(dk) < 1e-9) { if (ok < mn || ok > mx) return false; continue; } let ta = (mn - ok) / dk, tb = (mx - ok) / dk; if (ta > tb) { const q = ta; ta = tb; tb = q; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) return false; } _in[0] = t0; _in[1] = t1; return t0 <= BLADE.reach; }
+// a blade and a giant (giants.js), between the last tick and this one. Through the weak spot at the back of its neck it is a cut if the blade is fast enough against it (the fastest part of the blade inside the spot, the suit's own
+// speed and the arc's, no style's weight) and a glance if not; anywhere else the giant stops it as a plain block does, and nothing chains. The weak spot is asked first: a blade that reaches it this tick has reached it
+const _still = V3();
+function arcGiant(s, dt) {
+  const N = ARC.samples, a = s.arc;
+  for (const weak of [true, false]) for (let k = 1; k <= N; k++) {
+    const ph = poseAt(s, a.th0 + (a.th - a.th0) * k / N, _g, _bd);
+    for (const g of W.giants) { if (g.down || Math.abs(g.pos.x - _g.x) > 8 || Math.abs(g.pos.z - _g.z) > 8) continue;
+      if (weak) { if (!inBox(_g, _bd, g.weak)) continue;
+        const far = Math.min(BLADE.reach, _in[1]), sp = bladeVel(s, ph, far, dt, _still, _vr).length(), at = _g.clone().addScaledVector(_bd, (_in[0] + far) / 2);
+        endArc(s, null, true, true);
+        if (sp >= GRAV.giantCut) dropGiant(g, s, sp, at); else emit('glance', { id: -1, giant: g.i, by: s.id, speed: sp, at: at.toArray() });
+        return; }
+      for (const b of g.boxes) if (inBox(_g, _bd, b)) { emit('giantHit', { giant: g.i, by: s.id, weak: false, at: _g.clone().addScaledVector(_bd, _in[0]).toArray() }); endArc(s); return; }
+    }
+  }
+}
 // every blade in the air moves on a tick. Blades are moved first, then met against each other, then against bodies. Every meeting is found before any is settled, and every hit before any lands: who is stepped first decides nothing
 export function arcsStep(dt) {
   _sw.length = 0; _next.length = 0;
   for (const s of W.soldiers) { const a = s.arc; if (!a) continue;
-    if (!(W.swing || TUNE.swing > 0) || s.full || s.fr.arms || !s.blade || s.hand !== 'blade' || s.carry || s.dormant) { s.arc = null; continue; } // the blade is out of the hand: frozen, thrown, taken, stowed, swapped for the gun or dropped for the flag
+    if (!(W.swing || TUNE.swing > 0) || s.full || s.fr.arms || !s.blade || s.hand !== 'blade' || s.carry || s.dormant || (a.hand === 0 && !s.blade2)) { s.arc = null; continue; } // the blade is out of the hand: frozen, thrown, taken, stowed, swapped for the gun or dropped for the flag
     a.th0 = a.th; a.th = a.ang * Math.min(1, (W.tick - a.t0) / a.ticks); if (a.th > a.th0) _sw.push(s); }
   if (!_sw.length) return;
   _hits.length = 0; for (let i = 0; i < _sw.length; i++) for (let j = i + 1; j < _sw.length; j++) { const m = arcsMeet(_sw[i], _sw[j], dt); if (m) _hits.push(m); }
   for (const m of _hits) arcsClash(m);
   _hits.length = 0; for (const s of _sw) { const h = s.arc && arcHit(s, dt); if (h) _hits.push(h); }
   for (const h of _hits) arcLands(h);
+  if (W.giants) for (const s of _sw) if (s.arc) arcGiant(s, dt);
   for (const s of _sw) if (s.arc && s.arc.th >= s.arc.ang) endArc(s, null, true);
   // the chained swings start last, off the look and the keys of now: one that cannot start (its arms froze this tick) leaves the wait a swing leaves
   for (let i = 0; i < _next.length; i += 2) { const s = _next[i], a = _next[i + 1]; if (!startArc(s, s.aim, cmdOf(s).move, a)) s.slashCd = Math.max(s.slashCd, styleOf(a).cd + ARC.chainRec * a.n); }
@@ -207,7 +232,8 @@ setStrike(s => { if (!s.blade || s.carry) return; _s.copy(s.vel).normalize(); co
 
 export function throwBlade(s, aim) {
   if (s.full || s.fr.arms || !s.blade || s.zombie || s.carry) return null;
-  s.blade = false; s.slashCd = 0.4; afterLosing(s);
+  // with two swords it is the left hand's that goes, and the fight goes on with the other
+  if (s.blade2) { s.blade2 = false; if (s.arc && s.arc.hand === 0) s.arc = null; s.slashCd = Math.max(s.slashCd, 0.2); } else { s.blade = false; s.slashCd = 0.4; afterLosing(s); }
   eyeOf(s, _e);
   const b = { id: W.bladeSeq++, owner: s.id, army: s.army.id, state: 'fly', t: W.time,
     pos: _e.clone().addScaledVector(aim, 0.6).addScaledVector(s.up, -0.25), vel: s.vel.clone().addScaledVector(aim, BLADE.speed), dir: aim.clone() };
@@ -220,12 +246,14 @@ export function throwBlade(s, aim) {
 
 // thrown blades fly dead straight (nothing pulls in here) until a suit or the steel stops them
 // anyone who can use a blade and has none takes one by touching it (the one who just threw it gets a moment's grace)
-const canTake = o => !(o.orb || o.blade || o.zombie || o.full || o.dormant || o.fr.arms || o.carry);
+// (where suits carry two swords, a suit with one can take another)
+const armed = o => o.blade && (!W.twin || o.blade2), give = o => { if (o.blade) o.blade2 = true; else { o.blade = true; if (!o.hand && !o.stowed) o.hand = 'blade'; } }, lose = d => { if (d.blade2) d.blade2 = false; else { d.blade = false; afterLosing(d); } };
+const canTake = o => !(o.orb || armed(o) || o.zombie || o.full || o.dormant || o.fr.arms || o.carry);
 function pickUp(b) {
   for (const o of W.soldiers) {
     if (!canTake(o) || (o.id === b.owner && W.time - b.t < 0.5)) continue;
     if (o.pos.distanceToSquared(b.pos) > BLADE.pickup * BLADE.pickup) continue;
-    o.blade = true; if (!o.hand && !o.stowed) o.hand = 'blade'; const ps = pilotStats(o); if (ps) ps.pickups++;
+    give(o); const ps = pilotStats(o); if (ps) ps.pickups++;
     emit('pickup', { id: o.id, b: b.id, at: b.pos.toArray() }); return true;
   }
   return false;
@@ -241,7 +269,7 @@ export function armedBody(s, range, w = W) {
 function lootBodies() {
   for (const o of W.soldiers) {
     const d = armedBody(o, BLADE.pickup); if (!d) continue;
-    d.blade = false; afterLosing(d); o.blade = true; if (!o.hand && !o.stowed) o.hand = 'blade'; const ps = pilotStats(o); if (ps) ps.pickups++;
+    lose(d); give(o); const ps = pilotStats(o); if (ps) ps.pickups++;
     emit('pickup', { id: o.id, from: d.id, at: d.pos.toArray() });
   }
 }
@@ -249,14 +277,14 @@ function lootBodies() {
 function snag(b) {
   for (const o of W.soldiers) for (const l of [o.line, o.line2]) { if (!l || (o.id === b.owner && W.time - b.t < 0.5)) continue;
     if (ropeNear(b.pos, o, l) > LINE.snag) continue;
-    b.state = 'rope'; b.on = o; b.side = l.side; b.u = _share.u; b.owner = o.id; b.t = W.time; _p.subVectors(o.pos, l.body ? l.body.pos : l.at).multiplyScalar(b.u).add(l.body ? l.body.pos : l.at); b.pos.copy(_p); b.vel.set(0, 0, 0); const ps = pilotStats(o); if (ps) ps.snags++;
+    b.state = 'rope'; b.on = o; b.side = l.side; b.u = _share.u; b.owner = o.id; b.t = W.time; ropeAt(o, l, b.u, b.pos); b.vel.set(0, 0, 0); const ps = pilotStats(o); if (ps) ps.snags++;
     emit('snag', { b: b.id, id: o.id, at: b.pos.toArray() }); return true; }
   return false;
 }
 // a blade on a rope is swung by it. What it meets at the right speed and angle it cuts: the speed that counts is the closing speed, straight at them. Off the rope it flies on, or just drifts if it was hardly moving
 function onRope(b, i, dt) {
   const o = b.on, l = ropeOn(o, b.side); if (!l) { b.on = null; b.t = W.time; if (b.vel.length() >= LINE.flail) { b.state = 'fly'; b.dir.copy(b.vel).normalize(); } else b.state = 'loose'; return; }
-  const at = l.body ? l.body.pos : l.at; _p.subVectors(o.pos, at).multiplyScalar(b.u).add(at); b.vel.subVectors(_p, b.pos).divideScalar(dt); b.pos.copy(_p); let sp = b.vel.length(); if (sp > LINE.top) { b.vel.multiplyScalar(LINE.top / sp); sp = LINE.top; } if (sp > 1e-3) b.dir.copy(b.vel).divideScalar(sp); // (what the rope hangs from may have jumped: that is no speed either)
+  ropeAt(o, l, b.u, _p); b.vel.subVectors(_p, b.pos).divideScalar(dt); b.pos.copy(_p); let sp = b.vel.length(); if (sp > LINE.top) { b.vel.multiplyScalar(LINE.top / sp); sp = LINE.top; } if (sp > 1e-3) b.dir.copy(b.vel).divideScalar(sp); // (what the rope hangs from may have jumped: that is no speed either)
   for (const t of W.soldiers) {
     if (t === o || t.dormant || t === l.body) continue; _d.subVectors(t.pos, b.pos); const d = _d.length(); if (d > R || d < 1e-6) continue;
     _d.divideScalar(d); _J.subVectors(b.vel, t.vel); if (_J.dot(_d) < LINE.flail || t.full) continue;
@@ -281,7 +309,7 @@ function inBody(b, i) {
   if (!h.full) return;
   for (const o of W.soldiers) {
     if (o === h || !canTake(o) || o.pos.distanceToSquared(h.pos) > BLADE.pickup * BLADE.pickup) continue;
-    o.blade = true; if (!o.hand && !o.stowed) o.hand = 'blade'; const ps = pilotStats(o); if (ps) ps.pickups++;
+    give(o); const ps = pilotStats(o); if (ps) ps.pickups++;
     emit('pickup', { id: o.id, b: b.id, from: h.id, stuck: true, at: b.pos.toArray() }); W.blades.splice(i, 1); return;
   }
 }
@@ -295,6 +323,7 @@ export function bladesStep(dt) {
     if (b.state === 'in') { inBody(b, i); continue; }
     if (b.state === 'rope') { onRope(b, i, dt); continue; }
     if (snag(b)) continue;
+    if (W.gravity && (b.state === 'loose' || b.state === 'fly')) b.vel.y -= W.gravity * dt; // a blade in the air falls as a body does
     if (b.state === 'loose') { b.pos.addScaledVector(b.vel, dt); if (nearestSurface(b.pos, _n, 0).d < 0.25) { b.state = 'stuck'; b.vel.set(0, 0, 0); b.dir.copy(_n).negate(); } }
     if (b.state !== 'fly') { if (pickUp(b)) W.blades.splice(i, 1); continue; }
     const sp = b.vel.length(); if (sp < 1e-3) { b.state = 'stuck'; continue; }
@@ -302,14 +331,14 @@ export function bladesStep(dt) {
     let t = rayEnv(b.pos, _d), hit = null;
     for (const o of W.soldiers) {
       if (o.dormant || (o.id === b.owner && W.time - b.t < 0.25)) continue;
-      const ts = raySphere(b.pos, _d, o.pos, R); if (ts >= 0 && ts < t) { t = ts; hit = o; }
+      const ts = raySphere(b.pos, _d, o.pos, hitR(W, o)); if (ts >= 0 && ts < t) { t = ts; hit = o; }
     }
     if (t > reach) { b.pos.addScaledVector(b.vel, dt); if (W.time - b.t > BLADE.life) W.blades.splice(i, 1); continue; }
     b.pos.addScaledVector(_d, t);
     if (hit && hit.id !== b.owner && canCatch(hit, _d)) {
-      const keep = !hit.blade, ps = pilotStats(hit); if (ps) ps.catches++;
+      const keep = !armed(hit), ps = pilotStats(hit); if (ps) ps.catches++;
       emit('catch', { id: hit.id, b: b.id, by: b.owner, keep, at: b.pos.toArray() });
-      if (keep) { hit.blade = true; W.blades.splice(i, 1); } else { b.vel.copy(hit.vel).addScaledVector(hit.up, 2); b.state = 'loose'; b.t = W.time; b.owner = hit.id; }
+      if (keep) { if (hit.blade) hit.blade2 = true; else hit.blade = true; W.blades.splice(i, 1); } else { b.vel.copy(hit.vel).addScaledVector(hit.up, 2); b.state = 'loose'; b.t = W.time; b.owner = hit.id; }
     } else if (hit && hit.id !== b.owner && stops(hit, _d, b.pos)) {
       // a guard knocks it aside and takes its push; it drifts off for anyone to take
       _J.subVectors(b.vel, hit.vel).multiplyScalar(BLADE.mass); applyImpulse(hit, _J, null); guardStops(hit, W.soldiers[b.owner], 'blade', b.pos);

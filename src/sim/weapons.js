@@ -13,7 +13,12 @@ export const LOADOUTS = {
   blades: { name: 'Blades only', carries: ['blade'], hand: 'blade' },
 };
 export const DEFAULT_ARMS = 'standard';
-const loadoutOf = w => LOADOUTS[w.arms] || LOADOUTS[DEFAULT_ARMS];
+// loadouts no menu offers (those read LOADOUTS). 'twin' is what a room with gravity issues: a sword in each hand and no gun. The right hand's is `blade`, as everywhere; the left's is `blade2`,
+// and it is the one that is thrown, lost or taken first, so a suit with one sword is a suit with a blade as the rest of the rules know it
+export const DEV_LOADOUTS = { twin: { name: 'Two swords', carries: ['blade'], hand: 'blade', twin: true } };
+export const GRAVITY_ARMS = 'twin';
+const loadoutOf = w => LOADOUTS[w.arms] || DEV_LOADOUTS[w.arms] || LOADOUTS[DEFAULT_ARMS];
+export const isTwin = w => !!loadoutOf(w).twin;
 export const carries = (w, weapon) => loadoutOf(w).carries.includes(weapon);
 
 export const WEAPONS = {
@@ -31,7 +36,7 @@ export const WEAPONS = {
 // a fresh suit: what the battle's loadout issues, with its main weapon in hand and the blade, if any, on the back
 export function issueLoadout(s, w = W) {
   const L = loadoutOf(w);
-  s.blade = !s.zombie && L.carries.includes('blade');
+  s.blade = !s.zombie && L.carries.includes('blade'); s.blade2 = s.blade && !!L.twin;
   s.hand = s.zombie ? null : L.hand === 'blade' && !s.blade ? null : L.hand; s.stowed = false;
 }
 export function draw(s, weapon) {

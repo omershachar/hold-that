@@ -1,12 +1,14 @@
 // Flash guns: hit zones, per-part freezing, shots for pilots and the AI.
 import * as THREE from 'three';
-import { R, V3, EYE, TUNE, GATE_Z, GUARD } from './constants.js';
+import { R, V3, EYE, TUNE, GATE_Z, GUARD, GRAV } from './constants.js';
 import { W, emit, gauss } from './ctx.js';
 import { rayEnv, raySphere } from './physics.js';
 import { arenaOut } from './modes.js';
 
 const _v = V3(), _l = V3(), _q = new THREE.Quaternion(), _d = V3(), _o = V3(), _aim = V3();
 
+// how big a body is to what is aimed at it: smaller for a moment in an air roll (GRAV.rollR), and R everywhere else
+export const hitR = (w, s) => w.tick < s.smallT ? GRAV.rollR : R; // (the world is a parameter: it reads no other)
 export const isActive = s => !s.full && !s.disabled; // can still fight; also what the win check counts
 
 // which body part does a world hit point correspond to
@@ -20,11 +22,12 @@ export function zoneOf(s, hitPoint) {
 }
 
 // The guard. `d` is the way the thing arriving travels: a guard stops what comes from inside the cone round its owner's look, nothing else
-export const guards = (o, d) => o.guard && !o.full && o.aim.dot(d) < -GUARD.cone;
+const guardCone = o => o.blade2 ? Math.cos(Math.acos(GUARD.cone) * GUARD.twin) : GUARD.cone; // (two swords cover a wider front)
+export const guards = (o, d) => o.guard && !o.full && o.aim.dot(d) < -guardCone(o);
 // With the real swing on (the world's `swing`, or TUNE.swing for every world) there is one rule for everything, a swing, a thrown blade and a shot: where it lands. A raised guard covers the part of the body within its cone round the way its owner looks,
 // and what lands at `at` inside that cover is stopped, whichever way it was travelling; what lands on the flank or the back is not. With the swing off it is the rule above
 const _gc = V3();
-export const covers = (o, at) => o.guard && !o.full && _gc.subVectors(at, o.pos).normalize().dot(o.aim) > GUARD.cone;
+export const covers = (o, at) => o.guard && !o.full && _gc.subVectors(at, o.pos).normalize().dot(o.aim) > guardCone(o);
 export const stops = (o, d, at) => (W.swing || TUNE.swing > 0) ? covers(o, at) : guards(o, d);
 export function lowerGuard(s) { if (s.guard) { s.guard = false; s.guardDownT = W.time; } }
 // a guard stopped something (kind: 'shot', 'cut' or 'blade'). In its first moment that is a parry and the blade stays up; after that the blade is knocked down for a while. Returns whether it was a parry.
@@ -38,7 +41,7 @@ export function guardStops(o, by, kind, at, holds = false) {
 // nearest soldier along a ray before the environment (you shoot past a shield you are carrying; a live enemy in your grip can be hit)
 export function castShot(shooter, origin, d) {
   let t = rayEnv(origin, d), hit = null;
-  for (const s of W.soldiers) { if (s === shooter || s.dormant || (shooter && s === shooter.hold && (s.full || s.orb || s.army.side === shooter.army.side))) continue; const ts = raySphere(origin, d, s.pos, R); if (ts > 0 && ts < t) { t = ts; hit = s; } }
+  for (const s of W.soldiers) { if (s === shooter || s.dormant || (shooter && s === shooter.hold && (s.full || s.orb || s.army.side === shooter.army.side))) continue; const ts = raySphere(origin, d, s.pos, hitR(W, s)); if (ts > 0 && ts < t) { t = ts; hit = s; } }
   return { hit, t };
 }
 
@@ -83,7 +86,7 @@ function alert(shooter, hit, origin, d, t) {
 }
 
 // a pilot's gun is not a laser: shots spread a little, more while flying fast, less when braced (holding a
-// surface, or on frozen legs: the steady gun platform the self-freeze is for). Returns the degrees of spread
+// surface, or on frozen legs). Returns the degrees of spread
 export function pilotSpread(s) {
   const braced = (s.grab && s.contact) || s.fr.legs || !!s.hold;
   return (braced ? 0.06 : 0.15) + 0.03 * s.vel.length() + 0.075 * s.spin.length() + (s.staggerT > W.time ? 0.75 : 0); // and a body turning, or just kicked, shoots worse

@@ -57,15 +57,12 @@ export const WORDS = {
   brief: {
     start: 'Start', back: 'Back',
     tips: {
-      0: { key: () => `Press ${key('setdown')} so the enemy gate is down, tuck with ${key('tuck')} and come at them feet first. Order a toon to hold a star (${key('hold')}) and they will shoot from cover.`,
-        pad: () => `Press ${key('setdown')} so the enemy gate is down, tuck with ${key('tuck')} and come at them feet first. Order a toon to hold a star (${key('hold')}) and they will shoot from cover.`,
-        touch: () => `Press ${touchName('setdown')} so the enemy gate is down, tap ${touchName('tuck')} and come at them feet first. Order a toon to hold a star (Orders) and they will shoot from cover.` },
+      0: { key: () => `Tuck with ${key('tuck')} and come at them feet first: your legs take the hits. Order a toon to hold a star (${key('hold')}) and they will shoot from cover.`,
+        pad: () => `Tuck with ${key('tuck')} and come at them feet first: your legs take the hits. Order a toon to hold a star (${key('hold')}) and they will shoot from cover.`,
+        touch: () => `Tap ${touchName('tuck')} and come at them feet first: your legs take the hits. Order a toon to hold a star (Orders) and they will shoot from cover.` },
       1: { key: () => `Their commander chases what it sees. Send one toon loud around a flank (${key('spread')}), and when their guards leave the gate, rush it with another (${key('gate')}). Four corners, then one through.`,
         pad: () => `Their commander chases what it sees. Send one toon loud around a flank (${key('spread')}), and when their guards leave the gate, rush it with another (${key('gate')}). Four corners, then one through.`,
         touch: 'Their commander chases what it sees. Send one toon loud around a flank (Orders), and when their guards leave the gate, rush it with another (Orders). Four corners, then one through.' },
-      2: { key: () => `Freeze your own legs (${key('freeze')}) to become a drifting shield and gun platform. Spend a toon as a screen, send the rest straight to the gate and ignore everything else.`,
-        pad: () => `Freeze your own legs (${key('freeze')}) to become a drifting shield and gun platform. Spend a toon as a screen, send the rest straight to the gate and ignore everything else.`,
-        touch: () => `Freeze your own legs (${touchName('freeze')}) to become a drifting shield and gun platform. Spend a toon as a screen, send the rest straight to the gate and ignore everything else.` },
       tdm: { key: () => `A frozen body is cover you can carry: drift into one, hold ${key('grab')}, and it drifts with you. Push off it to send it one way and yourself the other.`,
         pad: () => `A frozen body is cover you can carry: drift into one, hold ${padName('grab')}, and it drifts with you. Push off it to send it one way and yourself the other.`,
         touch: () => `A frozen body is cover you can carry: drift into one, hold ${touchName('grab')}, and it drifts with you. Push off it to send it one way and yourself the other.` },
@@ -87,6 +84,9 @@ export const WORDS = {
     swing: { key: () => `The blade sweeps and takes a moment to land. Three styles, fast, medium and strong: ${key('style')} changes yours. Press again as a swing ends to chain the next. An experiment: it may change or go away`,
       pad: () => `The blade sweeps and takes a moment to land. Three styles, fast, medium and strong: ${padName('style')} changes yours. Press again as a swing ends to chain the next. An experiment: it may change or go away`,
       touch: () => `The blade sweeps and takes a moment to land. Three styles, fast, medium and strong: the ${touchName('style')} button by the blade changes yours. Tap again as a swing ends to chain the next. An experiment: it may change or go away` },
+    // Set down and the roll keys: off unless asked for. The row's name, and the line under it
+    rollLabel: 'Roll and Set down keys',
+    rollKeys: { key: () => `On: ${key('setdown')} turns you so the enemy gate is under your feet, and ${key('rollL')} and ${key('rollR')} roll the view`, pad: () => `On: ${padName('setdown')} turns you so the enemy gate is under your feet`, touch: () => `On: a ${touchName('setdown')} button turns you so the enemy gate is under your feet` },
     hints: { key: 'What you can do right now, in your own keys', pad: 'What you can do right now, in your own keys', touch: 'What you can do right now, by the buttons on screen' },
   },
   pause: {
@@ -103,7 +103,7 @@ export const WORDS = {
       look: { t: 'Look around', s: { key: 'Move the mouse. Your head turns and your body follows. Drag on a phone.', pad: () => `Move the ${padName('look')}. Your head turns and your body follows.`, touch: 'Drag anywhere. Your head turns and your body follows.' } },
       push: { t: 'Push off the wall', s: all(() => `Tap ${kbd('push')} to push toward where you look. The ring shows where you will land. You keep that speed until something stops you.`) },
       catch: { t: 'Catch a star', s: all(a => `Drift into a star and your hands catch it, folding to take the speed. Near anything at ${a.min} m/s or under, holding ${kbd('grab')} stops you dead. ${a.round ? 'The lit diamonds' : 'The grey cubes'} are the only cover in the room. (Turn off auto-catch in Settings to ricochet off fast arrivals.)`) },
-      crawl: { t: 'Crawl along it', s: { key: () => `Hold ${kbdMove()} to move hand over hand across the surface, round its edges too. ${kbd('rollL')} ${kbd('rollR')} roll the view.`, pad: () => `Hold ${kbdMove()} to move hand over hand across the surface, round its edges too. `, touch: () => `Hold ${kbdMove()} to move hand over hand across the surface, round its edges too. ` } },
+      crawl: { t: 'Crawl along it', s: { key: a => `Hold ${kbdMove()} to move hand over hand across the surface, round its edges too. ${a.roll ? `${kbd('rollL')} ${kbd('rollR')} roll the view.` : ''}`, pad: () => `Hold ${kbdMove()} to move hand over hand across the surface, round its edges too. `, touch: () => `Hold ${kbdMove()} to move hand over hand across the surface, round its edges too. ` } },
       longPush: { t: 'A long push', s: all(() => `Hold ${kbd('push')} to coil your legs, and release at full charge. That is as fast as legs will send you.`) },
       trim: { t: 'Trim your flight', s: all(() => `While you fly, ${kbdMove()} fire the suit's trim jets: steer onto a star you would miss, or brake. There is only a little per flight (Trim, on your suit panel), and touching anything refills it.`) },
       kick: { t: 'Kick through', s: all(() => `Don't stop at a star: press ${kbd('push')} just as you land and you leave where you look, with most of your speed: a kick along your line adds to it, a kick across it pays for the turn. String stars together this way and you never stop. Hold ${kbd('grab')} through the landing instead and you brake.`) },
@@ -126,13 +126,11 @@ export const WORDS = {
       guard: { t: 'Guard', s: { key: () => guardSay('right click'), pad: () => guardSay(padName('blade')), touch: () => guardSay(chip(touchName('blade'))) } },
       cutRope: { t: 'Cut a rope', s: { key: () => cutRopeSay('right click'), pad: () => cutRopeSay(padName('blade')), touch: () => cutRopeSay(chip(touchName('blade'))) } },
       hands: { t: 'Both hands free', s: all(() => `Press ${kbd('stow')}: your weapon goes on its clip. Free hands catch faster flights, crawl faster, close on the next thing almost at once, a full push from a hold is the hardest there is, and they stop a thrown blade you are facing: yours to keep if you have none. Press it again, or pull the trigger, to take the weapon back out: that pull does not fire.`) },
-      freeze: { t: 'Freeze your own legs', s: all(() => `Press ${kbd('freeze')}. Until they thaw you give up pushing, and gain a shield and a steady gun.`) },
       order: { t: 'Give an order', s: { key: () => `Look at a star and press ${kbd('hold')}: your toon holds it. <kbd>1</kbd>–<kbd>5</kbd> picks a toon, <kbd>6</kbd> all. ${kbd('follow')} follow, ${kbd('gate')} gate, ${kbd('spread')} spread, ${kbd('lock')} lock on you and fly as one block, with you behind the front rank.`,
         pad: () => `Look at a star and press ${kbd('hold')}: your toon holds it. ${chip(padName('toons'))} steps through the toons. ${kbd('follow')} follow, ${kbd('gate')} gate, ${kbd('spread')} spread, ${kbd('lock')} lock on you and fly as one block, with you behind the front rank.`,
         touch: 'Look at a star and press <kbd>Orders</kbd>, then Hold that star: your toon holds it. The row on the panel picks a toon, or All for the whole army. Follow, gate, spread and lock are there too: lock on you and fly as one block, with you behind the front rank.' } },
       gate: { t: 'Through the far gate', s: { key: () => gateSay(kbd('push')), pad: () => gateSay(kbd('push')), touch: () => gateSay(chip(touchName('fire'))) } },
     },
-    thawed: 'Instructor: suit thawed.',
     cleared: 'Launch Room cleared',
     practice: 'Free practice',
     practiceStart: { key: `Shoot the balls, kick off them, hold them. ${FIXED.pause} to leave.`, pad: () => `Shoot the balls, kick off them, hold them. ${padName('pause')} to leave.`, touch: () => `Shoot the balls, kick off them, hold them. ${touchName('pause')} to leave.` },
@@ -157,6 +155,25 @@ export const WORDS = {
   // the phone's style button: the style in hand, short enough for the button, and the small word under it; and the line the feed prints when you change it
   styleBtn: { fast: 'Fast', medium: 'Med', strong: 'Strong', note: 'style' },
   styleSet: a => `Blade style: ${WORDS.style[a.style] || WORDS.style.medium}`,
+  // A room with gravity (the forest, a development room). The word by the crosshair for what a landing did (by the impact event's tier) and for a rope that
+  // missed or broke; what the surfaces are called there; the status line's first words; and the hint line. a: gas (false: the tank is empty)
+  grav: {
+    impact: { none: 'Rolled clear', stagger: 'Staggered', legs: 'Legs frozen', full: 'Frozen' }, rolled: 'rolled', miss: 'Rope missed', broke: 'Rope broke',
+    surface: { ground: 'the ground', trunk: 'a trunk', bough: 'a bough', giant: 'a giant', edge: 'the edge' },
+    status: { stand: 'Standing on', hold: 'Holding', climb: 'Climbing', lean: 'Against', rope: 'On a rope', air: 'In the air', stun: 'Staggered' }, gas: 'Gas',
+    hints: {
+      stun: 'staggered: no rope, no jump, no cut',
+      rope: a => a.gas ? 'hold the rope: it pulls · let go to fly on with your speed' : 'tank empty: the rope holds but does not pull · stand or hold on to refill',
+      air: { key: () => `hold ${kbd('lineL') + kbd('lineR')} rope · ${kbd('tuck')} just before you land rolls · ${kbd('tuck')} with ${kbdMove()} sidesteps`,
+        pad: () => `${kbd('lineR')} rope · ${kbd('tuck')} just before you land rolls · ${kbd('tuck')} with ${kbdMove()} sidesteps`,
+        touch: () => `hold ${kbd('lineL')} or ${kbd('lineR')} · ${kbd('tuck')} just before you land rolls · ${kbd('tuck')} with ${kbdMove()} sidesteps` },
+      hold: all(() => `${kbdMove()} climb · ${kbd('push')} jump off · let go of ${kbd('grab')} to drop`),
+      lean: all(() => `hold ${kbd('grab')} to hold on`),
+      ground: { key: () => `${kbdMove()} walk · ${kbd('push')} jump · hold ${kbd('lineL') + kbd('lineR')} rope · ${kbd('tuck')} with ${kbdMove()} rolls`,
+        pad: () => `${kbdMove()} walk · ${kbd('push')} jump · ${kbd('lineR')} rope · ${kbd('tuck')} with ${kbdMove()} rolls`,
+        touch: () => `${kbdMove()} walk · ${kbd('push')} jump · hold ${kbd('lineL')} or ${kbd('lineR')} · ${kbd('tuck')} with ${kbdMove()} rolls` },
+    },
+  },
   hints: {
     letGo: all(() => `${kbd('push')} let go and drift off`),
     shove: all(() => `${kbd('push')} shove free`),
@@ -182,7 +199,22 @@ export const WORDS = {
     charge: all(() => `hold ${kbd('push')} to charge · ${kbd('help')} for help`),
   },
 };
+/* A room with gravity: the HUD's words there. Nothing here is read in a room without gravity.
+   s is the pilot's soldier as the sim has it (contact, grab, crawl, line, line2, gas); stunned: a stagger is running */
+// what a surface is called: a star there is a trunk or a bough (its part), a face that points up is the ground, and anything else is the room's edge
+export const gravSurface = (kind, star, ny) => WORDS.grav.surface[kind === 'star' && star ? (star.part === 'bough' || star.part === 'giant' ? star.part : 'trunk') : ny >= 0.7 ? 'ground' : 'edge'];
+const gravWhere = s => gravSurface(s.contact.kind, s.contact.star, s.contact.n.y);
+// which of the situations the pilot is in: one word for the status line and for the hint line
+export const gravState = (s, stunned) => stunned ? 'stun' : s.contact ? (s.crawl ? 'climb' : s.contact.n.y >= 0.7 ? 'stand' : s.grab ? 'hold' : 'lean') : s.line || s.line2 ? 'rope' : 'air';
+// the status line's first words: 'Standing on the ground', 'Holding a trunk', 'On a rope', 'In the air'
+export const gravStatus = (s, stunned) => { const st = gravState(s, stunned), w = WORDS.grav.status[st]; return s.contact && st !== 'stun' ? `${w} ${gravWhere(s)}` : w; };
+// the hint line
+export const gravHint = (s, stunned) => { const st = gravState(s, stunned), H = WORDS.grav.hints; return say(st === 'stun' ? H.stun : st === 'rope' ? H.rope : st === 'air' ? H.air : st === 'stand' ? H.ground : st === 'lean' ? H.lean : H.hold, { gas: s.gas > 0 }); };
+// the word by the crosshair for an impact: its tier, and whether a roll took one off
+export const gravImpact = e => { const w = WORDS.grav.impact[e.tier] || ''; return e.rolled && e.tier !== 'none' ? `${w} · ${WORDS.grav.rolled}` : w; };
 // a battle's tip: the form here when it names a key, the sim's own words when it does not
 export const tipFor = (id, def) => WORDS.brief.tips[id] ? say(WORDS.brief.tips[id]) : def.tip;
 // the HUD's blade line: with the real swing on (an experiment), the fighting style of the swing follows it; with it off, nothing does
+// with two swords (a room with gravity), the line's first words: how many are still in hand
+export const swordsWord = n => n > 1 ? 'Two swords' : 'One sword';
 export const bladeWord = (base, style, swingOn) => swingOn && WORDS.style[style] ? `${base} · ${WORDS.style[style]}` : base;

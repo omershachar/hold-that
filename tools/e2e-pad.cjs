@@ -233,14 +233,14 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   await B(() => { const b = __battleroom, s = b.player; s.pos.copy(__ball.pos); s.pos.z += 2; s.vel.copy(__ball.vel); s.gripT = 0; b.step(1); }); await down(BTN.LB);
   check('pad: LB pressed again holds again', await B(() => { __battleroom.step(3); return !!__battleroom.player.hold; })); await up(BTN.LB);
 
-  /* ---------- tuck, set down, freeze legs ---------- */
+  /* ---------- tuck; Y and B alone do nothing; set down with its setting on ---------- */
   await enter(0);
   await tap(BTN.X); check('pad: X tucks', await B(() => { __battleroom.step(1); return __battleroom.P.tucked && __battleroom.player.tucked; }));
   await tap(BTN.X); check('pad: X again untucks', await B(() => { __battleroom.step(1); return !__battleroom.P.tucked && !__battleroom.player.tucked; }));
-  const sd0 = await B(() => __battleroom.P.setDowns); await tap(BTN.Y);
-  check('pad: Y sets down', await B(n => __battleroom.P.setDowns === n + 1 && !!__battleroom.P.setDown, sd0));
-  await tap(BTN.B);
-  check('pad: B freezes your own legs', await B(() => { const b = __battleroom; b.step(2); return b.player.fr.legs && b.pilot.stats.selfFreeze; }));
+  const sd0 = await B(() => __battleroom.P.setDowns); await tap(BTN.Y); await tap(BTN.B);
+  check('pad: with the settings as they come, Y sets nothing down and B freezes nothing', await B(n => { const b = __battleroom; b.step(2); return b.P.setDowns === n && !b.P.setDown && !b.player.fr.legs; }, sd0));
+  await B(() => { __battleroom.SET.rollKeys = 1; }); await tap(BTN.Y);
+  check('pad: with the Roll and Set down keys on, Y sets down', await B(n => __battleroom.P.setDowns === n + 1 && !!__battleroom.P.setDown, sd0)); await B(() => { __battleroom.SET.rollKeys = 0; });
 
   /* ---------- blade and swap ---------- */
   await enter(0);
@@ -311,14 +311,14 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   check('pad: in a drill, where orders count: R3 with RB held is the rope and no order, and with no rope out still the lock order', noOrder.sides.length === 2 && noOrder.lockOrders === o0 && lockStill.lockOrders === o0 + 1 && !lockStill.sides.length, { o0, noOrder, lockStill });
   await B(v => { __battleroom.SET.padLook = v; }, lookSpeed);
 
-  /* ---------- Hands on a hold of L3: a tap stays the swap, B stays freeze ---------- */
+  /* ---------- Hands on a hold of L3: a tap stays the swap, B alone stays nothing ---------- */
   const hands = () => B(() => { const b = __battleroom, s = b.player; b.step(1); return { hand: s.hand, stowed: !!s.stowed, shots: b.pilot.stats.shots, legs: s.fr.legs }; });
   await wall(); const hz = await hands(); await tap(BTN.L3); const tapL3 = await hands(); await tap(BTN.L3); await hands();
   check('pad: a tap of L3 swaps, and does not stow', hz.hand === 'gun' && tapL3.hand === 'blade' && !tapL3.stowed, tapL3);
   await wall(); await down(BTN.L3); const heldL3 = await until(() => { const b = __battleroom; b.step(1); return b.player.stowed; }, 6000); await up(BTN.L3); const afterL3 = await hands();
   check('pad: L3 held stows, both hands free, and the release swaps nothing', heldL3 && afterL3.stowed && afterL3.hand === null, afterL3);
   await down(BTN.RT); const drawn = await hands(); await up(BTN.RT); await B(() => __battleroom.step(1)); check('pad: RT takes it back out with no shot', !drawn.stowed && drawn.hand === 'gun' && drawn.shots === 0, drawn);
-  await B(() => { __battleroom.player.shieldT = -9; }); await tap(BTN.B); const legsB = await hands(); check('pad: B stays freeze', legsB.legs && !legsB.stowed, legsB);
+  await B(() => { __battleroom.player.shieldT = -9; }); await tap(BTN.B); const legsB = await hands(); check('pad: B alone does nothing: no frozen legs, nothing stowed', !legsB.legs && !legsB.stowed, legsB);
 
   /* ---------- pad names against the keyboard's, and the last device used ---------- */
   await enter(0); await tap(BTN.X); await tap(BTN.X);

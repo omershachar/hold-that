@@ -107,7 +107,7 @@
   <button id="tGrab">Grab</button>
   <button id="tBlade">Blade<small>tap: cut</small></button>
   <button id="tTuck">Tuck</button>
-  <button id="tFreeze">Frz<br>legs</button>
+  <button id="tThrow" hidden>Throw</button>
   <button id="tDown">Set<br>down</button>
   <button id="tOrders">Orders</button>
   <button id="tLineL">Rope<small>L · 2</small></button>
@@ -157,12 +157,13 @@
           <li class="t-gun t-blade"><span>With the blade out Fire reads Cut, and cuts</span><span>Cut</span></li>
           <li class="t-bladesonly"><span>Cut · hold to keep cutting</span><span>Cut</span></li>
           <li><span>Push off where you look (hold to charge)</span><span>Push</span></li>
-          <li class="t-gun t-blade"><span>Blade: tap draws and cuts, hold throws · swap back</span><span>Blade · Gun</span></li>
-          <li class="t-bladesonly"><span>Blade: tap cuts, hold throws</span><span>Blade</span></li>
+          <li class="t-gun t-blade"><span>Blade: tap draws and cuts, hold guards · throw · swap back</span><span>Blade · Throw · Gun</span></li>
+          <li class="t-bladesonly"><span>Blade: hold guards · throw</span><span>Blade · Throw</span></li>
           <li class="t-blade"><span>No blade: take a loose one or a frozen body's</span><span>touch it</span></li>
           <li><span>Crawl along a surface · trim in the air</span><span>Move stick</span></li>
           <li><span>Hold on · carry a frozen body · thaw a teammate</span><span>Grab</span></li>
-          <li><span>Tuck · Set down · Freeze own legs</span><span>Tuck · Set down · Frz legs</span></li>
+          <li><span>Tuck</span><span>Tuck</span></li>
+          <li class="roll-only"><span>Set down: the enemy gate is under your feet</span><span>Set down</span></li>
           <li><span>A rope from each hand to the crosshair (hold), let go to fly off</span><span>Rope L · Rope R</span></li>
           <li class="t-blade"><span>Cut any rope, yours or anyone's: swing along it</span><span>Blade</span></li>
           <li><span>Both hands free, again or the trigger takes the weapon out</span><span>Hands</span></li>
@@ -174,7 +175,7 @@
           <li><span>Look · Fire</span><span><kbd>Mouse</kbd> <kbd>LMB</kbd></span></li>
           <li><span>Push off where you look (hold to charge) · in the air: kick</span><span><kbd data-k="push">Space</kbd></span></li>
           <li><span>Crawl along a surface · trim in the air</span><span><kbd data-k="forward">W</kbd><kbd data-k="left">A</kbd><kbd data-k="back">S</kbd><kbd data-k="right">D</kbd></span></li>
-          <li><span>Hold on · Tuck · Freeze own legs</span><span><kbd data-k="grab">Shift</kbd> <kbd data-k="tuck">C</kbd> <kbd data-k="freeze">F</kbd></span></li>
+          <li><span>Hold on · Tuck</span><span><kbd data-k="grab">Shift</kbd> <kbd data-k="tuck">C</kbd></span></li>
           <li><span>Blade: cut (draws it) · swap to gun · throw</span><span><kbd>RMB</kbd> <kbd data-k="swap">V</kbd> <kbd data-k="throw">T</kbd></span></li>
           <li class="t-blade"><span>Blade out: cut · guard (hold)</span><span><kbd>LMB</kbd> <kbd>RMB</kbd></span></li>
           <li class="t-blade"><span>Guard just as it arrives: a shot goes back, a cutter is staggered</span><span><kbd>RMB</kbd></span></li>
@@ -183,7 +184,7 @@
           <li><span>Hands: both free, again or the trigger takes the weapon out</span><span><kbd data-k="stow">Y</kbd></span></li>
           <li><span>A rope from each hand to the crosshair (hold), let go to fly off</span><span><kbd data-k="lineL">Q</kbd><kbd data-k="lineR">E</kbd></span></li>
           <li class="t-blade"><span>Cut any rope, yours or anyone's: swing along it</span><span><kbd>RMB</kbd></span></li>
-          <li><span>Set down · Roll the view (hold)</span><span><kbd data-k="setdown">R</kbd> <kbd data-k="rollL">[</kbd><kbd data-k="rollR">]</kbd></span></li>
+          <li class="roll-only"><span>Set down · Roll the view (hold)</span><span><kbd data-k="setdown">R</kbd> <kbd data-k="rollL">[</kbd><kbd data-k="rollR">]</kbd></span></li>
           <li><span>Toons · Orders</span><span><kbd>1</kbd>–<kbd>6</kbd> <kbd data-k="follow">Z</kbd><kbd data-k="hold">X</kbd><kbd data-k="gate">G</kbd><kbd data-k="spread">B</kbd><kbd data-k="lock">L</kbd></span></li>
           <li><span>Frozen: jump into a toonmate</span><span><kbd data-k="push">Space</kbd></span></li>
           <li><span>Help · Pause · Sound · Map</span><span><kbd data-k="help">H</kbd> <kbd>Esc</kbd> <kbd data-k="mute">M</kbd> <kbd data-k="map">Tab</kbd></span></li>
@@ -257,6 +258,7 @@
     <div class="setting"><label>Hints on screen<span class="val" style="min-width:0;display:block;text-align:left" data-words="hints"></span></label><div class="seg" id="sHints"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
     <div class="setting"><label>Crosshair lights when a rope would catch</label><div class="seg" id="sLineHint"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
     <div class="setting"><label>Landing preview (push and drift)</label><div class="seg" id="sPreview"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
+    <div class="setting"><label><span data-w="settings.rollLabel">Roll and Set down keys</span><span class="val" style="min-width:0;display:block;text-align:left" data-words="rollKeys"></span></label><div class="seg" id="sRollKeys"><button data-v="1" aria-pressed="false">On</button><button data-v="0" aria-pressed="true">Off</button></div></div>
     <div class="setting"><label><span data-w="settings.swingLabel">Experimental: real swing</span><span class="val" style="min-width:0;display:block;text-align:left" data-words="swing"></span></label><div class="seg" id="sSwing"><button data-v="1" aria-pressed="false">On</button><button data-v="0" aria-pressed="true">Off</button></div></div>
     <div class="setting"><label>Music</label><div class="seg" id="sMusicOn"><button data-v="1" aria-pressed="true">On</button><button data-v="0">Off</button></div></div>
     <div class="setting"><label for="sMusic">Music volume <span class="val" id="sMusicV">70</span></label><input type="range" id="sMusic" min="0" max="100" step="5" value="70"></div>

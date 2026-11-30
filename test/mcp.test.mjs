@@ -19,7 +19,8 @@ test('the server explains the game and lists a pilot\'s controls', async () => {
   const { client, close } = await connect();
   assert.match(client.getInstructions(), /gate rule/);
   const names = (await client.listTools()).tools.map(t => t.name);
-  for (const n of ['battle_start', 'server_join', 'observe', 'look', 'look_at', 'push', 'fire', 'crawl', 'hold', 'tuck', 'set_down', 'freeze_legs', 'takeover', 'order', 'wait', 'tactical_map']) assert.ok(names.includes(n), n);
+  for (const n of ['battle_start', 'server_join', 'observe', 'look', 'look_at', 'push', 'fire', 'crawl', 'hold', 'tuck', 'set_down', 'takeover', 'order', 'wait', 'tactical_map']) assert.ok(names.includes(n), n);
+  assert.ok(!names.includes('freeze_legs'), 'nobody freezes their own legs');
   await close();
 });
 

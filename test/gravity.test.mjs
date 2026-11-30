@@ -1,0 +1,127 @@
+// Gravity as an option of a world, and the forest: a dev room with a ground, trunks and boughs, where the ropes are how you move.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createWorld, step, setCommand, emptyCommand, stateHash, MAPS, DEV_MAPS, DEFAULT_MAP, GRAV, FOREST, PUSH_MAX, HOLD, STEP, R, H, HX, HY, V3 } from '../src/sim/index.js';
+import { run } from './helpers.mjs';
+
+const forest = (o = {}) => createWorld({ map: 'forest', battle: 'duel', seats: [0], seed: 7, ...o });
+const FLOOR = FOREST.floor + R, G = GRAV.g;
+// one pilot, put somewhere at rest with nothing in its hands
+const pilotAt = (x, y, z, o) => { const w = forest(o), s = w.pilots[0].soldier; s.pos.set(x, y, z); s.vel.set(0, 0, 0); s.grab = false; s.contact = null; return { w, s }; };
+// every tick: the command cmd writes, then a step, then each
+const play = (w, seconds, cmd, each) => run(w, seconds, (w, i) => { const c = emptyCommand(); if (cmd) cmd(c, i); setCommand(w, 0, c); if (each) each(i); });
+const rope = (s, at, r) => { s.line = { side: 1, at, body: null, r, u: 0, t: 0, v0: 0 }; s.wasLine = 1; };
+const held = c => { c.line = 1; };
+
+test('a world with no gravity hashes exactly as it did before gravity existed, in every room and whether or not it is told gravity is 0', () => {
+  const battle = o => { const w = createWorld({ seats: [0], seed: 7, ...o }); return stateHash(run(w, 12, (w, i) => { const c = emptyCommand(); c.fire = i % 40 === 0; c.move = [0.3, 1]; c.line = i > 200 && i < 320 ? 1 : 0; c.tuck = i % 90 < 30; if (i === 30 || i === 400) c.push = { dir: [0, 0.2, -1], power: 0.8 }; setCommand(w, 0, c); })); };
+  // the hashes of these four battles at 8abe845, the commit before gravity
+  const rooms = [{ map: 'sphere', battle: 'duel' }, { map: 'steel', battle: 'tdm' }, { map: 'dojo', battle: 'duel' }, { map: 'deep', battle: 0, team: 8 }], before = ['db313ff2', '4a189a52', '75439fb5', 'c49b1a26'];
+  rooms.forEach((o, i) => assert.equal(battle(o), before[i], o.map));
+  assert.equal(battle({ ...rooms[1], gravity: 0 }), before[1]);
+  for (const map of [...Object.keys(MAPS), 'dojo']) assert.equal(createWorld({ map, battle: 'duel' }).gravity, 0, map);
+  assert.notEqual(battle({ ...rooms[1], gravity: 3 }), before[1], 'a world given gravity is another world');
+});
+
+test('the forest is a dev room with gravity that holds a duel and a team battle and nothing else', () => {
+  assert.equal(Object.hasOwn(MAPS, 'forest'), false); assert.ok(DEV_MAPS.forest);
+  for (const battle of ['duel', 'tdm']) { const w = forest({ battle }); assert.equal(w.map, 'forest'); assert.equal(w.gravity, G); assert.deepEqual([HX, HY, H], [80, 45, 80]); }
+  for (const battle of [0, 'train', 'versus', 'ctf', 'survival']) { const w = createWorld({ map: 'forest', battle, pilots: 0 }); assert.equal(w.map, DEFAULT_MAP); assert.equal(w.gravity, 0); }
+});
+
+test('the forest has 25 to 40 trunks 50 to 80 m tall standing on the ground inside the walls, 12 to 25 m from the nearest other, and a few boughs under their tops', () => {
+  for (const seed of [1, 7, 99]) {
+    const w = forest({ seed }), trunks = w.stars.filter(st => st.part === 'trunk'), boughs = w.stars.filter(st => st.part === 'bough');
+    assert.ok(trunks.length >= 25 && trunks.length <= 40, `${trunks.length} trunks`); assert.ok(boughs.length >= 3 && boughs.length <= 8);
+    for (const t of trunks) {
+      assert.equal(t.min.y, FOREST.floor); assert.ok(t.h.y * 2 >= 50 && t.h.y * 2 <= 80 && t.max.y < HY); assert.ok(Math.abs(t.c.x) < HX - 10 && Math.abs(t.c.z) < H - 10);
+      const gap = Math.min(...trunks.filter(o => o !== t).map(o => Math.hypot(o.c.x - t.c.x, o.c.z - t.c.z))) - FOREST.thick; assert.ok(gap >= 12 && gap <= 25, `a lane of ${gap} m`);
+      assert.ok(Math.abs(t.c.x) - FOREST.thick / 2 >= 6, 'the line between the gates is open');
+    }
+    for (const b of boughs) assert.ok(b.min.y - FOREST.floor > 30 && b.max.y < FOREST.floor + 50);
+    for (const s of w.soldiers) assert.ok(Math.abs(s.pos.y - FLOOR) < 0.1 && s.contact, 'everyone starts standing on the ground');
+  }
+  assert.notEqual(forest({ seed: 1 }).stars[0].c.x, forest({ seed: 2 }).stars[0].c.x);
+});
+
+test('a frozen body let go 50 m up in the forest falls at g and comes to rest on the ground', () => {
+  const { w, s } = pilotAt(0, FLOOR + 50, 0); s.full = true; s.spin.set(1, 0, 2);
+  play(w, 2); assert.ok(Math.abs(FLOOR + 50 - s.pos.y - G * 2 * 2 / 2) < 0.4, `fell ${FLOOR + 50 - s.pos.y} m in 2 s`);
+  play(w, 12); assert.ok(Math.abs(s.pos.y - FLOOR) < 1e-6 && s.vel.length() < 1e-6 && s.spin.length() < 0.01, `at ${s.pos.y}, moving ${s.vel.length()}`);
+});
+
+test('a live pilot who falls to the ground stands there, and one sliding along it stops', () => {
+  const { w, s } = pilotAt(0, FLOOR + 20, 0); s.vel.set(6, 0, 0);
+  play(w, 6); assert.ok(Math.abs(s.pos.y - FLOOR) < 0.05 && s.vel.length() === 0 && s.grab, `at ${s.pos.y}, moving ${s.vel.length()}`);
+});
+
+test('a pilot with an empty tank on one rope under a bough hangs still, and swinging there for 20 s stays up and gains no energy', () => {
+  const b = forest().stars.find(st => st.part === 'bough'), at = V3(b.c.x, b.min.y, b.c.z), L = 20;
+  let m = pilotAt(at.x, at.y - L, at.z); m.s.gas = 0; rope(m.s, at, L); const y0 = m.s.pos.y;
+  play(m.w, 5, held); assert.ok(Math.abs(m.s.pos.y - y0) < 0.01 && m.s.vel.length() < 0.01, 'it hangs');
+  m = pilotAt(at.x + L * 0.5, at.y - L * Math.cos(Math.PI / 6), at.z); m.s.gas = 0; rope(m.s, at, L);
+  const E = () => m.s.vel.lengthSq() / 2 + G * m.s.pos.y, E0 = E(), swing = G * L * (1 - Math.cos(Math.PI / 6)); let most = -Infinity, low = Infinity, fast = 0;
+  play(m.w, 20, held, () => { most = Math.max(most, E()); low = Math.min(low, m.s.pos.y); fast = Math.max(fast, m.s.vel.length()); });
+  assert.ok(m.s.line && Math.abs(m.s.line.r - L) < 0.01, 'still on the rope, and it is as long as it was');
+  assert.ok(most - E0 < 0.01 * swing, `energy grew by ${most - E0} of a swing's ${swing}`); assert.ok(E() - E0 > -0.05 * swing, `energy fell by ${E0 - E()}`);
+  assert.ok(low > at.y - L - 0.1 && fast > 0.95 * Math.sqrt(2 * swing), `lowest ${low}, fastest ${fast}`);
+});
+
+test('a rope under gravity only ever shortens, and Tuck winds nothing', () => {
+  const { w, s } = pilotAt(0, -20, 0); s.gas = 0; rope(s, V3(0, 0, 0), 20);
+  play(w, 1, c => { c.line = 1; c.tuck = true; }); assert.ok(Math.abs(s.line.r - 20) < 0.01 && Math.abs(s.pos.y + 20) < 0.01, `rope ${s.line.r} m, at ${s.pos.y}`);
+  s.vel.set(0, 12, 0); play(w, 3, held); assert.ok(s.line.r < 14 && Math.abs(s.pos.y + s.line.r) < 0.05, `thrown up 7 m and caught there: rope ${s.line.r} m, at ${s.pos.y}`);
+});
+
+test('a 30 m swing on an empty tank let go at the bottom of its arc leaves at the speed energy says, and flies on', () => {
+  const { w, s } = pilotAt(0, 0, 30); s.gas = 0; rope(s, V3(0, 0, 0), 30);
+  let i = 0; while (s.pos.z > 0 && i++ < 600) { const c = emptyCommand(); c.line = 1; setCommand(w, 0, c); step(w); }
+  const want = Math.sqrt(2 * G * 30), sp = s.vel.length(); assert.ok(Math.abs(sp - want) < 0.02 * want, `${sp} m/s, energy says ${want}`);
+  play(w, 0.5); assert.equal(s.line, null); assert.ok(s.pos.z < -10 && Math.abs(s.vel.z) > 0.95 * want, `at z ${s.pos.z}, ${s.vel.z} m/s along`);
+});
+
+test('a full push straight up off the ground jumps as high as its speed says, and lands standing', () => {
+  const { w, s } = pilotAt(0, FLOOR, 0); play(w, 0.5); assert.ok(s.contact && s.grab, 'standing');
+  let top = -Infinity; play(w, 4, (c, i) => { if (i === 0) c.push = { dir: [0, 1, 0], power: 1 }; }, () => { top = Math.max(top, s.pos.y); });
+  const want = PUSH_MAX * PUSH_MAX / (2 * G); assert.ok(Math.abs(top - FLOOR - want) < 0.05 * want, `jumped ${top - FLOOR} m, the numbers say ${want}`);
+  assert.ok(Math.abs(s.pos.y - FLOOR) < 0.05 && s.vel.length() === 0);
+});
+
+test('the move keys walk on the ground at GRAV.walk, and letting them go stops at once', () => {
+  const { w, s } = pilotAt(0, FLOOR, 0); play(w, 0.5); const from = s.pos.clone();
+  play(w, 3, c => { c.move = [0, 1]; }); assert.ok(Math.abs(s.pos.distanceTo(from) / 3 - GRAV.walk) < 0.1, `${s.pos.distanceTo(from) / 3} m/s`); assert.ok(Math.abs(s.pos.y - FLOOR) < 0.05);
+  play(w, 0.1); assert.equal(s.vel.length(), 0);
+});
+
+test('holding grab beside a trunk holds a pilot on it against gravity, and letting go drops them', () => {
+  const t = forest().stars.find(st => st.part === 'trunk'), { w, s } = pilotAt(t.max.x + R + 0.3, FLOOR + 30, t.c.z);
+  play(w, 5, c => { c.grab = true; }); assert.ok(s.grab && Math.abs(s.pos.y - (FLOOR + 30)) < 0.2, `at ${s.pos.y - FLOOR} m up`);
+  play(w, 2); assert.ok(s.pos.y < FLOOR + 20, `still ${s.pos.y - FLOOR} m up`);
+});
+
+test('the trim jets steer a fall and cannot hold a pilot up', () => {
+  const { w, s } = pilotAt(0, FLOOR + 40, 0);
+  play(w, 2, c => { c.aim = [0, 1, 0]; c.q = [Math.SQRT1_2, 0, 0, Math.SQRT1_2]; c.move = [0, 1]; });
+  assert.ok(s.trim === 0 && s.vel.y < -10 && s.vel.y > -G * 2, `falling at ${s.vel.y} m/s with ${s.trim} of the trim left`);
+});
+
+test('a forest duel between two bots runs 60 s with every number finite and nobody under the ground, and replays to the same hash', () => {
+  const duel = () => run(forest({ seats: undefined, pilots: 0 }), 60), w = duel();
+  for (const s of w.soldiers) { for (const v of [s.pos, s.vel, s.spin]) assert.ok(v.toArray().every(Number.isFinite), `soldier ${s.id}`); assert.ok(s.pos.y >= FLOOR - 1e-6 && Math.abs(s.pos.x) <= HX && Math.abs(s.pos.z) <= H); }
+  assert.equal(stateHash(w), stateHash(duel()));
+  const team = run(forest({ battle: 'tdm', seats: undefined, pilots: 0 }), 20); for (const s of team.soldiers) assert.ok(s.pos.toArray().every(Number.isFinite) && s.pos.y >= FLOOR - 1e-6);
+});
+
+// a rope and a held body do not go together, with gravity or without (line.js: a hold lets the rope go), so a pilot who takes a body on a rope falls with it
+const finite = s => [s.pos, s.vel, s.spin].every(v => v.toArray().every(Number.isFinite));
+const pairFalls = (freeze, name) => test(name, () => {
+  const { w, s } = pilotAt(0, FLOOR + 30, 0), o = w.soldiers.find(x => x !== s); o.pos.set(0, FLOOR + 30, -1.2); o.vel.set(0, 0, 0); o.grab = false; o.contact = null; if (freeze) o.full = true;
+  rope(s, V3(0, FLOOR + 50, 0), 20); const grab = c => { c.grab = true; c.line = 1; };
+  play(w, 1, grab); assert.equal(s.hold, o, 'held'); assert.equal(s.line, null, 'a hold lets the rope go');
+  for (const b of [s, o]) assert.ok(Math.abs(b.vel.y + G * 1) < 0.5 && Math.hypot(b.vel.x, b.vel.z) < 0.5, `falling at ${b.vel.toArray()}: g for a second, and nothing gained`);
+  assert.ok(Math.abs(s.pos.distanceTo(o.pos) - HOLD.grip) < 0.01, `${s.pos.distanceTo(o.pos)} m apart`);
+  let low = Infinity; play(w, 5, grab, () => { low = Math.min(low, s.pos.y, o.pos.y); assert.ok(finite(s) && finite(o)); });
+  assert.ok(low >= FLOOR - 1e-6, `lowest ${low - FLOOR} m over the ground`); assert.ok(s.vel.length() < 0.01 && o.pos.y < FLOOR + 3 && s.pos.y < FLOOR + 3, 'both are down and still');
+});
+pairFalls(true, 'a pilot on a rope who takes hold of a frozen body lets the rope go, and the pair falls together at g and lands on the ground');
+pairFalls(false, 'two suits in a clinch fall together at g and land on the ground, with every number finite');
