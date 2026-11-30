@@ -49,7 +49,7 @@
 | `host.mjs`, `netstats.mjs`, `clip.cjs` | What `mise run status` prints, what `mise run stats` measures, what `mise run clip` records |
 | `eyes.mjs` | What `mise run eyes` prints: the checkout, the live game, GitHub and sizes on one screen. It only reads |
 | `audit/` | `mise run audit`: `shoot.cjs` walks the screens, `page.cjs` writes the page, `compare.cjs` sets two runs side by side |
-| `bench.mjs`, `bench-relay.mjs`, `bench-replay.mjs` | The workbench: the command line that drives the sandbox page, the relay inside its dev server, and the replay of a recording |
+| `bench.mjs`, `bench-relay.mjs`, `bench-replay.mjs` | The workbench: the command line that drives the sandbox page, the relay inside its dev server, and the replay of a recording. `bench-check.cjs` checks all of it in a real page |
 | `sandbox-check.cjs`, `words-dump.cjs` | The sandbox shows what it says; every word on every screen, to compare before and after |
 | `advert/` | How the advert was made: `scout.cjs` logs a bot battle tick by tick without drawing it, `scenes.cjs` is the shots, `film.cjs` films one at true speed, `edit.sh` cuts them together with captions |
 
@@ -169,6 +169,8 @@ A machine with no GPU draws about a frame a second, so the page's clock is faked
 | `follow(id)`, `cycleFollow(1)`, `toggleFree()` | The watching camera's own moves: follow a soldier, the next or the previous one, fly free |
 
 ## The workbench
+
+The owner opens it with `mise run sandbox` and the link it prints; an agent then drives that page with `node tools/bench.mjs`; recordings and pictures land in `clips/bench/`. Opening the drawer frees the mouse, so the game shows its pause menu until you resume. While you watch your own battle (`view=follow` or `free`), the hook's `player` and `pilot` are still yours.
 
 `mise run sandbox` serves `sandbox.html`: the game filling the window, and a drawer over it (the `` ` `` key, F2 or the corner button) with the situations, the switches, the viewer (play, free camera, follow, pause, one frame, slow motion, restart with the same seed) and Record. Beside the page, in the same dev server, runs a relay (`tools/bench-relay.mjs`, a plugin in `vite.config.js` that is on only with `BENCH=1`, which the task sets), so an agent on this machine drives the page the owner has open:
 

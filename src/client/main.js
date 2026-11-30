@@ -1628,7 +1628,7 @@ window.addEventListener('visibilitychange', () => { Audio.pageShown(); if (docum
 /* ================= debug hook (used by the headless browser tests) ================= */
 window.__battleroom = {
   THREE, state, P, FX, SET, GFX, QUALITY, applyQuality, BATTLES, TRAINING, tutorial, DIFF, store,
-  get world() { return world; }, get player() { return mySoldier(); }, get pilot() { return me(); }, input, get fps() { return fps; },
+  get world() { return world; }, get player() { const p = this.pilot; return p ? p.soldier : null; }, get pilot() { return world && world.pilots[seatWas ?? myPilot]; }, // seatWas: yours still, while you watch your own battle (spectate) input, get fps() { return fps; },
   startBattle, endBattle, showEnd, skipIntro, look, togglePause, computeScore, renderStandings, tutorialNext, openSettings, closeSettings, toTitle,
   pickAnchor, canLine, stowHands, pushDown, pushUp, swapWeapon, openHelp, closeHelp, openNews, closeNews, playerFire, selfFreezeLegs, toggleTuck, setDown, orderFromPlayer, keys, bladeSlash, bladeThrow, openArena, MODES,
   get swings() { return SWINGS; }, // what your own blade has done: swings, chains, bites, strong, glances, clashes, won

@@ -178,7 +178,6 @@ function draw() {
     const lv = STYLE_PICK.level; $('styleLevel').innerHTML = lv.options.map(o => `<a class="btn${view.level === o.id ? ' on' : ''}" href="${link({ level: o.id })}">${o.label}</a>`).join('');
     $('levelNote').textContent = `The bot's level: ${lv.options.find(o => o.id === view.level).note} A change takes hold at once; nothing restarts.`; }
   $('link').value = location.origin + location.pathname + link(); document.title = `${view.item.title} · Battle Room workbench`;
-  const on = document.querySelector('.item.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
 }
 // what must reload the game, and what only changes how it is shown or how fast it runs
 const heavy = v => [v.kind, v.item.id, v.variant && v.variant.id, v.touch, v.pad, v.low].join('|');
@@ -240,7 +239,7 @@ function takeShot() { return new Promise((ok, no) => { const w = frame && frame.
 const relay = connectBench({
   info: () => { const b = game(); return { situation: view.item.id, kind: view.kind, params: link().slice(1), size: `${innerWidth}x${innerHeight}`, device: view.touch ? 'touch' : view.pad ? 'pad' : 'keyboard', fps: b && b.fps ? Math.round(b.fps) : null, view: view.cam === 'follow' && b && b.watch ? `follow ${b.watch.following}` : view.cam, speed: view.speed, paused: view.paused, recording: rec ? rec.ticks : 0, ready: window.__sandbox.ready, error: window.__sandbox.error }; },
   tele: () => { const b = game(); if (!b || !b.world) return { mode: b ? b.state.mode : 'loading' };
-    const s = b.player || (b.state.watching && !b.watch.free ? b.world.soldiers[b.watch.following] : null), r3 = v => v.toArray().map(x => +x.toFixed(2));
+    const s = (b.state.watching && !b.watch.free ? b.world.soldiers[b.watch.following] : null) || b.player, r3 = v => v.toArray().map(x => +x.toFixed(2));
     return { tick: b.world.tick, mode: b.state.mode, pos: s ? r3(s.pos) : null, speed: s ? +s.vel.length().toFixed(2) : null, hand: s ? s.hand || 'nothing' : null, state: s ? (s.full ? 'frozen whole' : Object.keys(s.fr).filter(k => s.fr[k]).map(k => k + ' frozen').join(', ')) : '', view: view.cam === 'play' ? null : b.watch.free ? 'free' : 'follow ' + b.watch.following, events: recent.splice(0) }; },
   order(m) {
     if (m.t === 'load') { setDrawer(false); if ('#' + m.hash === location.hash) show(); else location.hash = m.hash; }
