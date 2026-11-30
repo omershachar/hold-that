@@ -40,3 +40,10 @@ test('the canopy stays over what it grows on, within 6 m of a trunk, and covers 
         assert.ok(!meets, `seed ${seed}: a mass covers a ${b.part}`); } }
   }
 });
+
+test('a bough that runs along x, as in the wilds, gets its leaves toward its free end along x and over its back, as one along z does along z', () => {
+  const trunk = { x: 0, y: 20, z: 0, hx: 1, hy: 20, hz: 1, part: 'trunk' }, alongX = { x: 7, y: 30, z: 0, hx: 6, hy: 1, hz: 1, part: 'bough' }, alongZ = { x: 0, y: 30, z: -7, hx: 1, hy: 1, hz: 6, part: 'bough' };
+  for (const [b, A, S, end] of [[alongX, 0, 2, 13], [alongZ, 2, 0, -13]]) { const { small } = canopyMasses([trunk, b], mulberry(5)), mine = small.filter(m => m[6] === 1);
+    assert.equal(mine.length, 2);
+    for (const m of mine) { assert.ok(Math.abs(m[A] - end) <= 4.5 && Math.abs(m[A]) > 7, `the mass is near the free end (${m[A]})`); assert.ok(Math.abs(m[S]) <= 0.5, 'the mass is over the bough, not beside it'); assert.ok(m[1] - m[4] * DENT >= b.y + b.hy + 0.5 - 1e-9); } }
+});

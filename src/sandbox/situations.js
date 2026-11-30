@@ -72,16 +72,34 @@ const forestInit = alone => (b, H) => { const w = b.world, s = b.player, e = w.s
 const forestTell = (b, H) => { const w = b.world, s = b.player, e = H.S(H.bot), l = s && (s.line || s.line2), up = s ? s.pos.y - H.y0 : 0;
   return { ok: b.state.mode === 'play' && !!s && w.map === 'forest' && w.gravity > 0 && H.trunks > 0, gravity: w.gravity, trunks: H.trunks, boughs: H.boughs,
     text: !s ? 'You are out.' : `Gravity ${w.gravity.toFixed(2)} m/s². You are ${s.contact ? (up < 0.5 ? 'on the ground' : `holding on, ${up.toFixed(0)} m up`) : l ? `on a rope ${l.at.distanceTo(s.pos).toFixed(0)} m long, ${up.toFixed(0)} m up` : `in the air, ${up.toFixed(0)} m up`}, moving at ${s.vel.length().toFixed(1)} m/s.${H.alone ? '' : ` The bot is ${H.ice(e)}, ${s.pos.distanceTo(e.pos).toFixed(0)} m away.`}` }; };
-const FOREST_HOW = 'How you move here. There is gravity, and the two ropes are how you get about. '
+const HOW_MOVE = 'How you move here. There is gravity, and the two ropes are how you get about. '
   + 'Ropes: hold a rope key (left or right hand) while looking at a trunk or a bough. The rope jolts you toward where it bit and then pulls you hard for as long as you hold it; let go and you keep all the speed it gave you. Two ropes pull together. A rope never gets longer, so it also swings you. A hand can fire again a moment after its rope comes off, and a shot at nothing costs that hand a second. '
   + 'Gas: pulling burns the tank, about six seconds of pull. It refills only while you have footing: standing on the ground or a bough, or holding a trunk. With an empty tank a rope still holds and swings you, but does not pull. '
   + 'Too fast: what counts is your speed into the surface as you meet it, trunk or ground. Under 12 m/s nothing happens; from 12 you are staggered for half a second (no rope, no jump, no cut, and your ropes come off); from 20 your legs are hurt (you walk slower and cannot jump or roll; your ropes and swords still work); from 28 you are down: you fall limp and get up at your own end a few seconds later. '
   + 'Tuck is the roll: press it just before you land (or a blink after) and the landing counts one step lighter, and you keep most of your speed along the ground. A press that meets nothing locks the roll for a moment, so do not hammer it, and no roll saves a landing at 36 m/s or more. With a move key held, Tuck in the air is a short sidestep, and on the ground a roll 4 m that way. '
   + 'Grab: a trunk does not hold you by itself any more. Hold Grab as you touch it to hold on; then the move keys climb it slowly and a push jumps off. On the ground the move keys walk and a push is your jump. '
-  + 'You carry a blade and no gun, and the blade swings in a real arc. '
-  + 'Reading the room: the pale rings on the trunks are 10 m apart, the ground has a faint line every 2 m and a strong one every 10, and the dark spot on the ground is straight under you. '
-  + 'The panel on the right edge is yours alone: speed (it turns yellow, orange and red at the three impact speeds; the blue mark on its bar is the top speed a pull gives), height, gas, each hand’s rope, the roll, your last hit and your records. '
+  + 'You carry a blade and no gun, and the blade swings in a real arc. ';
+const HOW_PANEL = 'The panel on the right edge is yours alone: speed (it turns yellow, orange and red at the three impact speeds; the blue mark on its bar is the top speed a pull gives), height, gas, each hand’s rope, the roll, your last hit and your records. '
   + 'The Tuning box in this drawer changes every one of these numbers while you fly.';
+const FOREST_HOW = HOW_MOVE + 'Reading the room: the pale rings on the trunks are 10 m apart, the ground has a faint line every 2 m and a strong one every 10, and the dark spot on the ground is straight under you. ' + HOW_PANEL;
+const WILDS_HOW = HOW_MOVE + 'Reading the place: the ground is in blocks 4 m wide and 4 m high, a storey of a house is 4 m, the pale rings on the trunks are 10 m apart, and the dark spot on the ground is straight under you. '
+  + 'A rope bites on a trunk or a bough, and in the town on a house, a roof, a tower, a bridge or the wall. The tactical map (Tab) shows 500 m round you: the town, its wall, the trees and the giants (orange). ' + HOW_PANEL;
+
+// The wilds: the forest made big. A kilometre square of blocky ground with hills, two rivers and forests of tall trees, and in the middle the walled town, Hollowgate.
+// You start standing in the town's square, where your side starts. alone: everyone else is parked out of the room; else it is a battle of four against four,
+// your side round you in the square and the other side outside the south gate. No score and no clock ends it
+const wildsInit = alone => (b, H) => { const w = b.world, s = b.player; H.alone = alone; H.y0 = w.town ? w.town.ground : s.pos.y;
+  if (alone) { w.arms = 'twin'; w.twin = true; w.swing = true; for (const m of [s]) { m.vel.set(0, 0, 0); m.blade = m.blade2 = true; m.stowed = false; m.hand = 'blade'; } H.park([s.id]); }
+  w.def = { ...w.def, scoreTo: Infinity, timeLimit: Infinity }; w.timeLimit = Infinity; b.P.bodyQ.identity(); b.P.pitch = 0; b.freecam(null);
+  const t = w.town; H.houses = t ? t.houses : 0; H.roofs = w.stars.filter(st => st.part === 'roof').length; H.trunks = w.stars.filter(st => st.part === 'trunk').length; };
+const wildsTell = (b, H) => { const w = b.world, s = b.player, t = w.town, l = s && (s.line || s.line2), gy = s && w.groundAt ? w.groundAt(s.pos.x, s.pos.z) : H.y0, up = s ? s.pos.y - 0.5 - gy : 0;
+  const far = s && t ? Math.hypot(s.pos.x - t.x, s.pos.z - t.z) : 0, where = !t ? '' : far < 26 ? 'in the town square' : far < t.r - 8 ? `in Hollowgate, ${far.toFixed(0)} m from the square` : far < t.r ? 'on the town wall' : `outside the wall, ${(far - t.r).toFixed(0)} m from it`;
+  const foes = w.soldiers.filter(m => s && m.army.side !== s.army.side && !m.dormant), up_ = foes.filter(m => !m.full).length;
+  return { ok: b.state.mode === 'play' && !!s && w.map === 'wilds' && w.gravity > 0 && !!t && H.houses > 0, gravity: w.gravity, houses: H.houses, roofs: H.roofs, trunks: H.trunks, arms: w.arms,
+    text: !s ? 'You are out.' : `Gravity ${w.gravity.toFixed(2)} m/s². You are ${where}, ${s.contact ? (up < 0.6 ? 'standing' : `holding on, ${up.toFixed(0)} m up`) : l ? `on a rope ${l.at.distanceTo(s.pos).toFixed(0)} m long, ${up.toFixed(0)} m up` : `in the air, ${up.toFixed(0)} m up`}, moving at ${s.vel.length().toFixed(1)} m/s.${H.alone ? '' : ` ${up_} of the other side's ${foes.length} ${up_ === 1 ? 'is' : 'are'} up.`}` }; };
+const WILDS_IS = 'The place is the wilds: a kilometre square of ground made of blocks 4 m wide, with hills, two rivers, and forests of trees 30 to 80 m tall; the edge of the map is lost in the haze. '
+  + 'In the middle is Hollowgate, a walled town 300 m across: a ring wall 50 m high with a gate in the north and one in the south, two main streets that cross at the square, alleys, houses of two to six storeys with flat or stepped roofs, plank bridges between some of them, and two stone towers. '
+  + 'Out in the forests are eight practice giants, each in a clearing of its own: they stand still, and a fast cut through the orange box at the back of the neck drops one. ';
 
 export const SITUATIONS = [
   // --- played by you: the real swing, an experiment ---
@@ -98,6 +116,13 @@ export const SITUATIONS = [
   { id: 'forest-duel', play: true, fp: true, map: 'forest', fly: true, knobs: true, title: 'The forest: you against one bot',
     watch: 'The same room with one bot in it, on the ground 20 m in front of you. The bot flies and fights: it swings on its ropes, comes at you, cuts as it passes and comes round again. A suit that is down gets back up on the ground at its own end. ' + FOREST_HOW,
     mode: 'duel', tick: 60, seconds: 3, init: forestInit(false), tell: forestTell },
+  // --- played by you: the wilds, the forest made big, with the walled town Hollowgate ---
+  { id: 'wilds', play: true, fp: true, map: 'wilds', fly: true, knobs: true, title: 'The wilds: Hollowgate and the forests, just fly',
+    watch: 'You play this one, alone: click the room and fly. ' + WILDS_IS + 'You start standing in the town square with a sword in each hand and both ropes; nobody else is here. Fly up over the roofs to see the wall, go out through a gate and over the river to find the giants. ' + WILDS_HOW,
+    mode: 'duel', tick: 60, seconds: 3, init: wildsInit(true), tell: wildsTell },
+  { id: 'wilds-battle', play: true, fp: true, map: 'wilds', fly: true, knobs: true, team: 4, arms: 'twin', title: 'The wilds: four against four, bots',
+    watch: 'You play this one: click the room and fight. ' + WILDS_IS + 'Everyone carries a sword in each hand and no gun. You and three bots of your side start in the town square; the four of the other side start outside the south gate and come for you. A suit that is down gets back up where its side started. ' + WILDS_HOW,
+    mode: 'tdm', tick: 60, seconds: 3, init: wildsInit(false), tell: wildsTell },
   // --- staged between two bots: A (6, the other army) and B (1) ---
   { id: 'guard-shot', advert: 'ret', title: 'A guard against a shot', watch: 'The left suit raises its blade just as the shot arrives, and the shot goes back and freezes the shooter. The second time the guard goes up early, so it only blocks.',
     mode: 'tdm', tick: 60, seconds: 4.7,

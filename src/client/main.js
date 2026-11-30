@@ -77,7 +77,7 @@ function startBattle(n, opts = {}) {
   else {
     // an arena seats you on the side you picked; the drills always put you in Kestrel
     // opts.map names a development room (the dojo). No menu passes it: only the debug hook does, for the sandbox
-    if (isArena(n)) { state.side = opts.side ?? state.side ?? 0; world = createWorld({ battle: n, diff: SET.diff, seats: state.attract ? [] : [state.side], ...matchSetup(), ...(Object.hasOwn(DEV_MAPS, opts.map) ? { map: opts.map } : {}) }); }
+    if (isArena(n)) { state.side = opts.side ?? state.side ?? 0; world = createWorld({ battle: n, diff: SET.diff, seats: state.attract ? [] : [state.side], ...matchSetup(), ...(Object.hasOwn(DEV_MAPS, opts.map) ? { map: opts.map } : {}), ...(Number.isInteger(opts.team) ? { team: opts.team } : {}), ...(typeof opts.arms === 'string' ? { arms: opts.arms } : {}) }); } // (opts.team: a side's size; opts.arms: what every suit carries. From the debug hook only)
     else world = createWorld({ battle: n, diff: SET.diff, pilots: state.attract ? 0 : 1, ...matchSetup(), ...(n === 'train' && !opts.practice ? { arms: DEFAULT_ARMS, lines: true, swing: false } : {}) }); // the tutorial teaches the whole kit, whatever the menu has picked: it could not be finished without it
     myPilot = 0; if (net && !opts.attract) leaveOnline();
   }
@@ -86,7 +86,7 @@ function startBattle(n, opts = {}) {
   const foes = world.armies.filter(a => a.side !== side);
   setGateColor(1 - side, foes[0] ? foes[0].color : 0xc8431f); setGateColor(side, ourArmy().color); kneeMat.color.copy(suitColor(ourArmy())); vmSleeveMat.color.copy(suitColor(ourArmy()));
   setFlags(world, world.armies.slice(0, 2).map(a => a.color));
-  document.body.classList.toggle('arena', !!world.arena); document.body.classList.toggle('dojo', world.map === 'dojo'); document.body.classList.toggle('pale', world.map === 'dojo' || world.map === 'forest'); // the dojo is white: style.css gives the loose words of the HUD a backing there
+  document.body.classList.toggle('arena', !!world.arena); document.body.classList.toggle('dojo', world.map === 'dojo'); document.body.classList.toggle('pale', world.map === 'dojo' || world.map === 'forest' || world.map === 'wilds'); // the dojo is white: style.css gives the loose words of the HUD a backing there
   $('armyName').textContent = ourArmy().name;
   // the HUD's "ours" and "enemy" colours follow the armies this player is actually in and against
   const css = c => '#' + c.toString(16).padStart(6, '0'), hud = $('hud').style;
@@ -946,6 +946,7 @@ const mapC = $('map'), mapG = mapC.getContext('2d');
 function updateMap() {
   if ($('mapbox').hidden) return;
   const g = mapG, S = 300, s = mySoldier(); g.clearRect(0, 0, S, S); g.fillStyle = 'rgba(15,18,21,0.9)'; g.fillRect(0, 0, S, S);
+  if (world.map === 'wilds' && s) return wildsMap(g, S, s);
   const sphere = world.round, half = sphere ? SPHERE_R : H, span = half * 2;
   const f = mySide() === 1 ? -1 : 1, sx = x => (x * f + half) / span * S, sz = z => (z * f + half) / span * S; // x across, z vertical with the enemy gate at the top
   g.strokeStyle = '#3d474f'; g.lineWidth = 2; if (sphere) { g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 1, 0, 6.3); g.stroke(); } else g.strokeRect(1, 1, S - 2, S - 2);
@@ -962,6 +963,29 @@ function updateMap() {
   const fw = cameraForward(V3()); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(sx(s.pos.x), sz(s.pos.z)); g.lineTo(sx(s.pos.x + fw.x * 12), sz(s.pos.z + fw.z * 12)); g.stroke();
   const mop = ourArmy().mopUp; if (mop && isActive(mop.enemy)) { const e = mop.enemy; g.strokeStyle = '#c8431f'; g.beginPath(); g.arc(sx(e.pos.x), sz(e.pos.z), 8, 0, 6.3); g.stroke(); }
   if (world.flags) for (const f of world.flags) { g.fillStyle = hex(world.armies[f.side].color); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.fillRect(sx(f.pos.x) - 5, sz(f.pos.z) - 5, 10, 10); g.strokeRect(sx(f.pos.x) - 5, sz(f.pos.z) - 5, 10, 10); }
+}
+
+/* the wilds are a kilometre across: the map shows WILDS_SPAN metres round you, turned as the other rooms' (the other side's start up), over a picture of the
+   town, its wall, the trees and the giants, drawn once a world. The ground and the rivers' beds are left out: they are everywhere */
+const WILDS_SPAN = 500, WILDS_PX = 1600, wildsLayer = { stars: null, c: null };
+function wildsPicture() {
+  if (wildsLayer.stars === world.stars) return wildsLayer.c;
+  const c = wildsLayer.c || document.createElement('canvas'), half = H, k = WILDS_PX / (2 * half); c.width = c.height = WILDS_PX; const g = c.getContext('2d'); g.clearRect(0, 0, WILDS_PX, WILDS_PX);
+  const box = (st, col) => { g.fillStyle = col; g.fillRect((st.min.x + half) * k, (st.min.z + half) * k, (st.max.x - st.min.x) * k, (st.max.z - st.min.z) * k); };
+  g.fillStyle = '#5e8f4c'; for (const st of world.stars) if (st.part === 'trunk') { g.beginPath(); g.arc((st.c.x + half) * k, (st.c.z + half) * k, 4 * k, 0, 6.3); g.fill(); } // a tree: its crown, about 8 m across
+  for (const [part, col] of [['bridge', '#a58358'], ['building', '#9a8c78'], ['roof', '#c98466'], ['tower', '#dcd6c8'], ['wall', '#cfc8b6']]) for (const st of world.stars) if (st.part === part) box(st, col);
+  for (const gi of world.giants || []) { g.fillStyle = '#ff7a2a'; g.fillRect((gi.pos.x + half) * k - 5, (gi.pos.z + half) * k - 5, 10, 10); }
+  wildsLayer.stars = world.stars; wildsLayer.c = c; return c;
+}
+function wildsMap(g, S, s) {
+  const f = mySide() === 1 ? -1 : 1, k = S / WILDS_SPAN, cx = s.pos.x, cz = s.pos.z, sx = x => (x - cx) * f * k + S / 2, sz = z => (z - cz) * f * k + S / 2, half = H;
+  g.save(); g.setTransform(k * f, 0, 0, k * f, S / 2 - cx * k * f, S / 2 - cz * k * f); g.imageSmoothingEnabled = true; g.drawImage(wildsPicture(), -half, -half, 2 * half, 2 * half);
+  g.strokeStyle = '#7d8a94'; g.lineWidth = 2 / k; g.strokeRect(-half, -half, 2 * half, 2 * half); g.restore(); // the map's edge
+  const hex = c => '#' + c.toString(16).padStart(6, '0'), ground = world.groundAt;
+  for (const m of world.soldiers) { if (m.full || m.dormant) continue; const up = ground ? m.pos.y - ground(m.pos.x, m.pos.z) : 0, rad = 2.5 + clamp(up / 40, 0, 1) * 3; g.globalAlpha = m.disabled ? 0.4 : 0.95; // higher up, a bigger dot
+    g.fillStyle = m === s ? '#ffffff' : m.army.side === mySide() && m.fr.legs ? '#f08a7c' : hex(m.army.color); g.beginPath(); g.arc(sx(m.pos.x), sz(m.pos.z), rad, 0, 6.3); g.fill(); }
+  g.globalAlpha = 1;
+  const fw = cameraForward(V3()); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(sx(s.pos.x), sz(s.pos.z)); g.lineTo(sx(s.pos.x + fw.x * 20), sz(s.pos.z + fw.z * 20)); g.stroke();
 }
 
 // aiming aids: who is under the crosshair and which part you would hit; where a push or a drift ends

@@ -32,9 +32,11 @@ export function canopyMasses(boxes, r) {
     const n = 3 + Math.floor(r() * 2), a0 = r() * 6.283;
     for (let k = 0; k < n; k++) { const a = a0 + k / n * 6.283 + r() * 0.5, d = 1 + r() * 1.5, sx = 2 + r() * 0.8, sz = 2 + r() * 0.8, sy = 1.6 + r() * 0.8;
       small.push([b.x + Math.cos(a) * d, top + 0.5 + sy * DENT + r() * 2.5, b.z + Math.sin(a) * d, sx, sy, sz, i]); } });
-  boxes.forEach((b, i) => { if (b.part !== 'bough') return; // two small masses on the back of the bough, toward its free end
-    const t = boxes.reduce((best, o) => o.part === 'trunk' && Math.abs(o.x - b.x) < 0.5 && (!best || Math.abs(o.z - b.z) < Math.abs(best.z - b.z)) ? o : best, null), out = t ? Math.sign(b.z - t.z) || 1 : 1, end = b.z + out * b.hz;
-    for (let k = 0; k < 2; k++) { const sy = 1.4 + r() * 0.5; small.push([b.x + (r() - 0.5), b.y + b.hy + 0.5 + sy * DENT + r() * 0.8, end - out * (1.5 + k * 2.5), 2.2 + r() * 0.6, sy, 2.2 + r() * 0.6, i]); } });
+  boxes.forEach((b, i) => { if (b.part !== 'bough') return; // two small masses on the back of the bough, toward its free end. A bough runs along z (the forest's) or x (the wilds' too)
+    const ax = b.hx > b.hz, A = ax ? 'x' : 'z', S = ax ? 'z' : 'x', hA = ax ? b.hx : b.hz;
+    const t = boxes.reduce((best, o) => o.part === 'trunk' && Math.abs(o[S] - b[S]) < 0.5 && (!best || Math.abs(o[A] - b[A]) < Math.abs(best[A] - b[A])) ? o : best, null), out = t ? Math.sign(b[A] - t[A]) || 1 : 1, end = b[A] + out * hA;
+    for (let k = 0; k < 2; k++) { const sy = 1.4 + r() * 0.5, side = b[S] + (r() - 0.5), y = b.y + b.hy + 0.5 + sy * DENT + r() * 0.8, along = end - out * (1.5 + k * 2.5), rx = 2.2 + r() * 0.6, rz = 2.2 + r() * 0.6;
+      small.push(ax ? [along, y, side, rx, sy, rz, i] : [side, y, along, rx, sy, rz, i]); } });
   // two boughs can share a trunk: a mass that would reach into any trunk or bough is left out
   const clear = ([x, y, z, rx, ry, rz]) => !boxes.some(b => (b.part === 'trunk' || b.part === 'bough') && Math.abs(x - b.x) < rx * DENT + b.hx && Math.abs(y - b.y) < ry * DENT + b.hy && Math.abs(z - b.z) < rz * DENT + b.hz);
   return { big: big.filter(clear), small: small.filter(clear) };

@@ -70,6 +70,24 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
         Object.assign(fo, await page.evaluate(() => { const b = __sandbox.game, p = b.player; b.step(2); const roped = !!(p.line || p.line2), y1 = p.pos.y; let kept = roped; for (let k = 0; k < 18; k++) { b.step(1); kept = kept && !!(p.line || p.line2); } return { roped, held: kept, rose: +(p.pos.y - y1).toFixed(2) }; })); await frames(); fo.readout = await page.evaluate(() => __sandbox.fly);
         await page.keyboard.up('KeyE'); await frames();
         Object.assign(fo, await page.evaluate(() => { const b = __sandbox.game, p = b.player; b.step(2); const letGo = !(p.line || p.line2); let top = p.pos.y; for (let k = 0; k < 150; k++) { b.step(1); top = Math.max(top, p.pos.y); } return { letGo, fellAgain: +(top - p.pos.y).toFixed(2), told: __sandbox.advance(0).text }; })); }
+      // the wilds: the map is there with its town, and a rope fired by the real key from the town square catches a roof. The pilot stands in the square looking at the
+      // middle of the near edge of the nearest flat roof in a rope's reach (a flat roof stands half a metre out past its house's walls, so nothing is in front of it)
+      let wi = null; if (s.id === 'wilds') { await page.mouse.move(750, 450); await wait(100); await page.mouse.click(750, 450); await wait(400);
+        const frames = () => page.evaluate(() => new Promise(r => { const f = document.getElementById('game').contentWindow; let n = 3; const g = () => (--n <= 0 ? r() : f.requestAnimationFrame(g)); f.requestAnimationFrame(g); }));
+        const stage = () => page.evaluate(() => { const b = __sandbox.game, w = b.world, p = b.player, t = w.town, V = b.THREE.Vector3; if (b.state.paused) b.togglePause(); b.setManual(true); b.freecam(null);
+          for (const o of w.soldiers) if (o !== p) o.dormant = true;
+          if (!t) return { town: false };
+          const sx = (t.square[0] + t.square[2]) / 2, sz = (t.square[1] + t.square[3]) / 2; p.pos.set(sx, t.ground + 0.52, sz); p.vel.set(0, 0, 0); p.line = p.line2 = null; b.step(2);
+          const eye = p.pos.clone().add(new V(0, 0.6, 0)), edge = st => { const dx = sx - st.c.x, dz = sz - st.c.z, ax = Math.abs(dx) / st.h.x > Math.abs(dz) / st.h.z; return ax ? new V(st.c.x + Math.sign(dx) * (st.h.x + 0.02), st.c.y, st.c.z) : new V(st.c.x, st.c.y, st.c.z + Math.sign(dz) * (st.h.z + 0.02)); };
+          const roof = w.stars.filter(st => st.part === 'roof' && Math.abs(st.h.y - 0.5) < 0.01).map(st => ({ st, at: edge(st) })).filter(o => o.at.distanceTo(eye) < 40).sort((a, c) => a.at.distanceTo(eye) - c.at.distanceTo(eye))[0];
+          if (!roof) return { town: true, roof: false }; const d = roof.at.clone().sub(eye), flat = Math.hypot(d.x, d.z);
+          b.P.bodyQ.setFromAxisAngle(new V(0, 1, 0), Math.atan2(-d.x, -d.z)); b.P.pitch = Math.atan2(d.y, flat); b.P.setDown = null; window.__roof = roof.st;
+          return { town: true, houses: t.houses, roofs: w.stars.filter(st => st.part === 'roof').length, map: w.map, gravity: w.gravity, roof: true, far: +roof.at.distanceTo(eye).toFixed(1) }; });
+        await stage(); await frames(); await frames(); wi = await stage(); if (!wi.roof) throw new Error('the wilds check found no flat roof within a rope of the square: ' + JSON.stringify(wi));
+        await frames(); await page.keyboard.down('KeyE'); await frames();
+        Object.assign(wi, await page.evaluate(() => { const b = __sandbox.game, p = b.player, R = window.__roof; b.step(2); const l = p.line || p.line2; if (!l) return { roped: false };
+          const inR = l.at.x > R.min.x - 0.1 && l.at.x < R.max.x + 0.1 && l.at.y > R.min.y - 0.1 && l.at.y < R.max.y + 0.1 && l.at.z > R.min.z - 0.1 && l.at.z < R.max.z + 0.1; return { roped: true, onRoof: inR, at: l.at.toArray().map(v => +v.toFixed(1)) }; }));
+        await page.keyboard.up('KeyE'); await frames(); }
       // the picture two thirds of the way through, the verdict at the end
       const mid = await page.evaluate(n => __sandbox.advance(n), Math.round(s.n * 0.66)); await shot('situation-' + name);
       const end = await page.evaluate(n => __sandbox.advance(n), s.n + 45);
@@ -83,7 +101,9 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
       if (lvl) ok = ok && lvl.start === 2 && lvl.live === 0 && lvl.told === 'level: easier' && /level=0/.test(lvl.link);
       if (s.id === 'whip-guard') ok = ok && end.armed && end.guarded && end.landed;
       if (fo) ok = ok && fo.trunks === 36 && fo.boughs === 6 && fo.gravity > 0 && fo.fell > 0.8 && fo.roped && fo.held && fo.rose > 2 && fo.readout && fo.readout.rope > 5 && fo.letGo && fo.fellAgain > 1;
-      check(`situation ${name}: ${end ? end.text : o.error}`, !!ok, o.error || o.errors[0] || fo || (sty ? { ...sw, fast: sty.fast.len, strong: sty.strong.len, chain: { second: sty.medium.second, gap: sty.medium.gap, n: sty.medium.n }, counts: sty.medium.told.counts, level: lvl } : sw) || (mid && mid.text));
+      if (s.id === 'wilds') ok = ok && wi && wi.map === 'wilds' && wi.town && wi.houses > 0 && wi.gravity > 0 && wi.roped && wi.onRoof;
+      if (s.id === 'wilds-battle') ok = ok && end.houses > 0 && end.arms === 'twin' && /of the other side's 4/.test(end.text);
+      check(`situation ${name}: ${end ? end.text : o.error}`, !!ok, o.error || o.errors[0] || fo || wi || (sty ? { ...sw, fast: sty.fast.len, strong: sty.strong.len, chain: { second: sty.medium.second, gap: sty.medium.gap, n: sty.medium.n }, counts: sty.medium.told.counts, level: lvl } : sw) || (mid && mid.text));
     }
     for (const id of lists.screens) {
       if (only && !only.includes(id)) continue;

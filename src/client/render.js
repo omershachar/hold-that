@@ -232,6 +232,21 @@ function buildForest() {
   for (let i = 0; i < sp.count; i++) { d.fromBufferAttribute(sp, i).normalize(); const sd = Math.max(0, d.dot(FOREST_SUN)); t.copy(lo).lerp(hi, clamp(Math.pow(Math.max(0, d.y), 0.7) * 1.25, 0, 1)).lerp(warm, Math.min(1, Math.pow(sd, 6) * 0.6 + Math.pow(sd, 80) * 0.6)); sc.push(t.r, t.g, t.b); }
   sky.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
   g.add(new THREE.Mesh(sky, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false })));
+  treeMats();
+  // grass: a tuft of five blades, dark at the root, drawn only near the camera (forestTick)
+  const tp = [], tc = [], tr = mulberry(5);
+  for (let i = 0; i < 5; i++) { const a = i / 5 * 6.283 + tr(), lean = 0.12 + tr() * 0.15, hgt = 0.28 + tr() * 0.3, w = 0.035, cx = Math.cos(a), cz = Math.sin(a), px = -cz * w, pz = cx * w;
+    tp.push(-px + cx * 0.04, 0, -pz + cz * 0.04, px + cx * 0.04, 0, pz + cz * 0.04, cx * lean, hgt, cz * lean); tc.push(0.2, 0.3, 0.13, 0.2, 0.3, 0.13, 0.42, 0.56, 0.25); }
+  const tuft = new THREE.BufferGeometry(); tuft.setAttribute('position', new THREE.Float32BufferAttribute(tp, 3)); tuft.setAttribute('color', new THREE.Float32BufferAttribute(tc, 3));
+  forestTufts = new THREE.InstancedMesh(tuft, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), TUFTS); forestTufts.count = 0; forestTufts.frustumCulled = false; g.add(forestTufts);
+  forestShade = shadeDiscs(); g.add(forestShade);
+  scene.add(g); return g;
+}
+// a round dark mark on the ground straight under every suit: how high you are, and where you would land
+function shadeDiscs() { const disc = new THREE.CircleGeometry(1, 20); disc.rotateX(-Math.PI / 2); const m = new THREE.InstancedMesh(disc, new THREE.MeshBasicMaterial({ color: 0x2c3524, transparent: true, opacity: 0.5, depthWrite: false }), FOREST_SHADES); m.count = 0; m.frustumCulled = false; return m; }
+// bark and leaves, made once and shared by the forest and the wilds
+function treeMats() {
+  if (barkMat) return;
   // bark: 3 m round and 10 m up. Furrows that wander up it, lighter ridges, a few knots, and a pale band of lichen at the foot of every 10 m
   const BW = 256, BH = 512, bc = document.createElement('canvas'); bc.width = BW; bc.height = BH; const bx = bc.getContext('2d'), br = mulberry(31);
   bx.fillStyle = '#7d5f43'; bx.fillRect(0, 0, BW, BH);
@@ -245,22 +260,38 @@ function buildForest() {
   // leaves: faceted masses, darker underneath; they sway a little, as the whole mass and not leaf by leaf
   leafMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   leafMat.onBeforeCompile = sh => { sh.uniforms.uTime = forestU.uTime; sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n float sw = sin(uTime * 0.8 + position.x * 0.05 + position.z * 0.04) * 0.22; transformed.x += sw * (1.0 + 0.4 * sin(position.y)); transformed.z += sw * 0.6;'); };
-  // grass: a tuft of five blades, dark at the root, drawn only near the camera (forestTick)
-  const tp = [], tc = [], tr = mulberry(5);
-  for (let i = 0; i < 5; i++) { const a = i / 5 * 6.283 + tr(), lean = 0.12 + tr() * 0.15, hgt = 0.28 + tr() * 0.3, w = 0.035, cx = Math.cos(a), cz = Math.sin(a), px = -cz * w, pz = cx * w;
-    tp.push(-px + cx * 0.04, 0, -pz + cz * 0.04, px + cx * 0.04, 0, pz + cz * 0.04, cx * lean, hgt, cz * lean); tc.push(0.2, 0.3, 0.13, 0.2, 0.3, 0.13, 0.42, 0.56, 0.25); }
-  const tuft = new THREE.BufferGeometry(); tuft.setAttribute('position', new THREE.Float32BufferAttribute(tp, 3)); tuft.setAttribute('color', new THREE.Float32BufferAttribute(tc, 3));
-  forestTufts = new THREE.InstancedMesh(tuft, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), TUFTS); forestTufts.count = 0; forestTufts.frustumCulled = false; g.add(forestTufts);
-  // a round dark mark on the ground straight under every suit: how high you are, and where you would land
-  const disc = new THREE.CircleGeometry(1, 20); disc.rotateX(-Math.PI / 2);
-  forestShade = new THREE.InstancedMesh(disc, new THREE.MeshBasicMaterial({ color: 0x2c3524, transparent: true, opacity: 0.5, depthWrite: false }), FOREST_SHADES); forestShade.count = 0; forestShade.frustumCulled = false; g.add(forestShade);
-  scene.add(g); return g;
 }
 // the trunks and boughs of this battle (they move with its seed) as one mesh, the canopy as another, and the shadows they cast baked into the ground
 const _bn = V3();
 function buildTrees(stars) {
   for (const m of [forestTrees, forestCanopy]) if (m) { forestRoom.remove(m); m.geometry.dispose(); }
-  const r = mulberry(7 + stars.length), pos = [], nor = [], uv = [], col = [], idx = [], trunks = stars.filter(st => st.part === 'trunk');
+  const r = mulberry(7 + stars.length), trunks = stars.filter(st => st.part === 'trunk');
+  forestTrees = new THREE.Mesh(barkGeometry(trunks, stars.filter(st => st.part === 'bough'), r), barkMat); forestRoom.add(forestTrees);
+  // the canopy's masses (forest.js): over the tops, clear of every face a rope can catch on
+  const { big, small } = canopyMasses(stars.map(st => ({ x: st.c.x, y: st.c.y, z: st.c.z, hx: st.h.x, hy: st.h.y, hz: st.h.z, part: st.part })), mulberry(8 + stars.length));
+  const lg = canopyGeometry([...big, ...small], r);
+  canopyFull = lg.attributes.position.count; canopyLow = big.length * ICO_N;
+  forestCanopy = new THREE.Mesh(lg, leafMat); forestRoom.add(forestCanopy);
+  // the shadows, baked: soft pools under the canopy and a long streak from every trunk, away from the sun, with a dark ring at every trunk's foot
+  const [c, x] = shadeCanvas(), px = SHADE_PX / (2 * H);
+  x.lineCap = 'round'; for (const st of trunks) { const [ax, ay] = groundPx(st.c.x, st.c.z), [bx, by] = groundAt(st.c, st.max.y);
+    for (const [w, a] of [[9, 0.1], [5, 0.16]]) { x.strokeStyle = `rgba(40,52,70,${a})`; x.lineWidth = w * px; x.beginPath(); x.moveTo(ax, ay); x.lineTo(bx, by); x.stroke(); }
+    softSpot(x, ax, ay, 4.5 * px, 0.35); }
+  for (const [cx, cy, cz, rx, , rz] of [...big, ...small]) { const [sx, sy] = groundAt(_bn.set(cx, cy, cz), cy); softSpot(x, sx, sy, Math.max(rx, rz) * 1.25 * px, 0.32); }
+  if (shadeTex[1]) shadeTex[1].dispose(); shadeTex[1] = tex(c); forestQuality();
+}
+// the canopy: every mass a low-poly ball, dented, stretched, darker underneath, in the order given (the broad ones first, so Low can draw only them). r: the trees' random, carried on from barkGeometry
+const ICO = new THREE.IcosahedronGeometry(1, 1), ICO_N = ICO.attributes.position.count, GREENS = [0x4d7a36, 0x5d8a3c, 0x3e6b32, 0x6a9443, 0x557f3a].map(h => new THREE.Color(h)), _lc = new THREE.Color();
+function canopyGeometry(masses, r) {
+  const ip = ICO.attributes.position, lp = [], lc = [];
+  const dent = (x, y, z, s) => 1 + (DENT - 1) * Math.sin(x * 3.1 + s) * Math.sin(y * 2.7 + s * 1.3) * Math.sin(z * 2.3 + s * 0.7);
+  for (const [cx, cy, cz, rx, ry, rz] of masses) { const s = r() * 10; _lc.copy(GREENS[Math.floor(r() * GREENS.length)]);
+    for (let i = 0; i < ip.count; i++) { const x = ip.getX(i), y = ip.getY(i), z = ip.getZ(i), k = dent(x, y, z, s), shade = 0.55 + 0.5 * (y + 1) / 2; lp.push(cx + x * rx * k, cy + y * ry * k, cz + z * rz * k); lc.push(_lc.r * shade, _lc.g * shade, _lc.b * shade); } }
+  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3)); lg.setAttribute('color', new THREE.Float32BufferAttribute(lc, 3)); lg.computeVertexNormals(); return lg;
+}
+// trunks, round to the eye on their square boxes, and boughs out of them, as one geometry. A bough runs along z (the forest's) or along x (the wilds' too); its trunk is looked for in `all`
+function barkGeometry(trunks, boughs, r, all = trunks) {
+  const pos = [], nor = [], uv = [], col = [], idx = [];
   const vert = (x, y, z, nx, ny, nz, u, v, cr, cg, cb) => { pos.push(x, y, z); _bn.set(nx, ny, nz).normalize(); nor.push(_bn.x, _bn.y, _bn.z); uv.push(u, v); col.push(cr, cg, cb); return pos.length / 3 - 1; };
   const band = (base, rows, flip) => { for (let j = 0; j < rows - 1; j++) for (let k = 0; k < SIDES; k++) { const a = base + j * (SIDES + 1) + k, b = a + 1, c = a + SIDES + 1, d = c + 1; if (flip) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d); } };
   for (const st of trunks) { const h = st.h.x, y0 = st.min.y, len = st.max.y - y0, tint = 0.86 + r() * 0.24, base = pos.length / 3, ups = [0, 0.35, 0.8, 1.4, 2.1, ROOTS, len]; // above the roots a trunk is straight: its taper is linear, so the top row is all it needs
@@ -271,36 +302,22 @@ function buildTrees(stars) {
     const top = st.max.y, mid = vert(st.c.x, top, st.c.z, 0, 1, 0, 0.5, 0.5, 0.62, 1.05, 0.5), ring = pos.length / 3; // the top: green, as every top you can stand on
     for (let k = 0; k <= SIDES; k++) { const a = k / SIDES * Math.PI * 2, rad = trunkRadius(a, h, len, 1); vert(st.c.x + Math.cos(a) * rad, top, st.c.z + Math.sin(a) * rad, 0, 1, 0, 0.5 + Math.cos(a) * 0.3, 0.5 + Math.sin(a) * 0.3, 0.62, 1.05, 0.5); }
     for (let k = 0; k < SIDES; k++) idx.push(mid, ring + k + 1, ring + k); }
-  for (const st of stars) { if (st.part !== 'bough') continue; // a bough: a branch along z out of its trunk, a little thinner at its free end, mossy along its back
-    const tr = trunks.reduce((b, t) => Math.abs(t.c.x - st.c.x) < 0.5 && (!b || Math.abs(t.c.z - st.c.z) < Math.abs(b.c.z - st.c.z)) ? t : b, null), out = tr ? Math.sign(st.c.z - tr.c.z) || 1 : 1;
-    const z0 = out > 0 ? st.min.z : st.max.z, z1 = out > 0 ? st.max.z : st.min.z, h = st.h.x, base = pos.length / 3, rows = 2; // straight, with a linear taper: its two ends are all it needs
+  for (const st of boughs) { // a bough: a branch out of its trunk, a little thinner at its free end, mossy along its back. Built as if along z; one along x is the same turned a quarter round y
+    const alongX = st.h.x > st.h.z, A = alongX ? 'x' : 'z', S = alongX ? 'z' : 'x';
+    const tr = all.reduce((b, t) => Math.abs(t.c[S] - st.c[S]) < 0.5 && (!b || Math.abs(t.c[A] - st.c[A]) < Math.abs(b.c[A] - st.c[A])) ? t : b, null), out = tr ? Math.sign(st.c[A] - tr.c[A]) || 1 : 1;
+    const z0 = out > 0 ? st.min[A] : st.max[A], z1 = out > 0 ? st.max[A] : st.min[A], h = st.h[S], base = pos.length / 3, rows = 2; // straight, with a linear taper: its two ends are all it needs
+    // (lat, y, along) to the world, and a normal the same way: (x, y, z) -> (z, y, -x) is a turn, so the faces keep their winding
+    const bv = alongX ? (lat, y, al, nl, ny, na, u, v, cr, cg, cb) => vert(al, y, st.c.z - lat, na, ny, -nl, u, v, cr, cg, cb) : (lat, y, al, nl, ny, na, u, v, cr, cg, cb) => vert(st.c.x + lat, y, al, nl, ny, na, u, v, cr, cg, cb);
     for (let j = 0; j < rows; j++) { const f = j / (rows - 1), z = z0 + (z1 - z0) * f;
       for (let k = 0; k <= SIDES; k++) { const a = k / SIDES * Math.PI * 2 * out, rad = trunkRadius(a, h, 10, f), ny = Math.sin(a), moss = ny > 0.55 ? (ny - 0.55) / 0.45 : 0;
-        vert(st.c.x + Math.cos(a) * rad, st.c.y + Math.sin(a) * rad, z, Math.cos(a), Math.sin(a), 0, k / SIDES * 2.7, 0.15 + Math.abs(z - z0) / 12, 1.1 - moss * 0.45, 1.02 + moss * 0.03, 0.9 - moss * 0.35); } }
+        bv(Math.cos(a) * rad, st.c.y + Math.sin(a) * rad, z, Math.cos(a), Math.sin(a), 0, k / SIDES * 2.7, 0.15 + Math.abs(z - z0) / 12, 1.1 - moss * 0.45, 1.02 + moss * 0.03, 0.9 - moss * 0.35); } }
     band(base, rows, true);
-    const mid = vert(st.c.x, st.c.y, z1, 0, 0, out, 0.5, 0.5, 1.1, 1.02, 0.9), ring = pos.length / 3;
-    for (let k = 0; k <= SIDES; k++) { const a = k / SIDES * Math.PI * 2 * out, rad = trunkRadius(a, h, 10, 1); vert(st.c.x + Math.cos(a) * rad, st.c.y + Math.sin(a) * rad, z1, 0, 0, out, 0.5 + Math.cos(a) * 0.3, 0.5 + Math.sin(a) * 0.3, 1.1, 1.02, 0.9); }
+    const mid = bv(0, st.c.y, z1, 0, 0, out, 0.5, 0.5, 1.1, 1.02, 0.9), ring = pos.length / 3;
+    for (let k = 0; k <= SIDES; k++) { const a = k / SIDES * Math.PI * 2 * out, rad = trunkRadius(a, h, 10, 1); bv(Math.cos(a) * rad, st.c.y + Math.sin(a) * rad, z1, 0, 0, out, 0.5 + Math.cos(a) * 0.3, 0.5 + Math.sin(a) * 0.3, 1.1, 1.02, 0.9); }
     for (let k = 0; k < SIDES; k++) idx.push(mid, ring + k, ring + k + 1);
   }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx);
-  forestTrees = new THREE.Mesh(geo, barkMat); forestRoom.add(forestTrees);
-  // the canopy's masses (forest.js): over the tops, clear of every face a rope can catch on
-  const { big, small } = canopyMasses(stars.map(st => ({ x: st.c.x, y: st.c.y, z: st.c.z, hx: st.h.x, hy: st.h.y, hz: st.h.z, part: st.part })), mulberry(8 + stars.length));
-  // the canopy: every mass a low-poly ball, dented, stretched, darker underneath; the broad ones first, so Low draws only them
-  const ico = new THREE.IcosahedronGeometry(1, 1), ip = ico.attributes.position, lp = [], lc = [], GREENS = [0x4d7a36, 0x5d8a3c, 0x3e6b32, 0x6a9443, 0x557f3a].map(h => new THREE.Color(h)), _lc = new THREE.Color();
-  const dent = (x, y, z, s) => 1 + (DENT - 1) * Math.sin(x * 3.1 + s) * Math.sin(y * 2.7 + s * 1.3) * Math.sin(z * 2.3 + s * 0.7);
-  for (const [cx, cy, cz, rx, ry, rz] of [...big, ...small]) { const s = r() * 10; _lc.copy(GREENS[Math.floor(r() * GREENS.length)]);
-    for (let i = 0; i < ip.count; i++) { const x = ip.getX(i), y = ip.getY(i), z = ip.getZ(i), k = dent(x, y, z, s), shade = 0.55 + 0.5 * (y + 1) / 2; lp.push(cx + x * rx * k, cy + y * ry * k, cz + z * rz * k); lc.push(_lc.r * shade, _lc.g * shade, _lc.b * shade); } }
-  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3)); lg.setAttribute('color', new THREE.Float32BufferAttribute(lc, 3)); lg.computeVertexNormals();
-  canopyFull = lp.length / 3; canopyLow = big.length * ip.count;
-  forestCanopy = new THREE.Mesh(lg, leafMat); forestRoom.add(forestCanopy);
-  // the shadows, baked: soft pools under the canopy and a long streak from every trunk, away from the sun, with a dark ring at every trunk's foot
-  const [c, x] = shadeCanvas(), px = SHADE_PX / (2 * H);
-  x.lineCap = 'round'; for (const st of trunks) { const [ax, ay] = groundPx(st.c.x, st.c.z), [bx, by] = groundAt(st.c, st.max.y);
-    for (const [w, a] of [[9, 0.1], [5, 0.16]]) { x.strokeStyle = `rgba(40,52,70,${a})`; x.lineWidth = w * px; x.beginPath(); x.moveTo(ax, ay); x.lineTo(bx, by); x.stroke(); }
-    softSpot(x, ax, ay, 4.5 * px, 0.35); }
-  for (const [cx, cy, cz, rx, , rz] of [...big, ...small]) { const [sx, sy] = groundAt(_bn.set(cx, cy, cz), cy); softSpot(x, sx, sy, Math.max(rx, rz) * 1.25 * px, 0.32); }
-  if (shadeTex[1]) shadeTex[1].dispose(); shadeTex[1] = tex(c); forestQuality();
+  return geo;
 }
 // what the quality level draws in the forest: Low has the broad leaf masses only, no grass and no shadows
 function forestQuality() {
@@ -332,7 +349,7 @@ const speedLines = new THREE.LineSegments(speedGeo, new THREE.LineBasicMaterial(
 const _sp = V3(), _sf = V3(), _sd = V3(), _so = V3();
 // vel: your velocity, or null for none; k: how strong, 0 to 1 (forest.js speedFeel)
 export function speedFx(vel, k) {
-  if (!vel || !forestOn || k <= 0.01) { speedLines.visible = false; return; }
+  if (!vel || !(forestOn || wildsOn) || k <= 0.01) { speedLines.visible = false; return; }
   camera.getWorldPosition(_sp); camera.getWorldDirection(_sf); const v = vel.length(), tail = Math.min(5, v * 0.11); _sd.copy(vel).multiplyScalar(1 / v);
   for (let i = 0; i < SPEED_N; i++) { const o = i * 6, q = i * 8;
     for (let a = 0; a < 3; a++) { const w = 2 * SPEED_B, c = _sp.getComponent(a), m = ((speedSeed[i * 3 + a] - c) % w + w) % w; _so.setComponent(a, m - SPEED_B); }
@@ -344,11 +361,11 @@ export function speedFx(vel, k) {
 const _shadeM = new THREE.Matrix4(), _shadeQ = new THREE.Quaternion(), _shadeP = V3(), _shadeS = V3();
 // practice giants: pale figures of three plain blocks with a lit box at the back of the neck, the one place a blade counts. A giant that is down has its blocks far under the ground, and is not drawn
 let giantSet = null, giantMats = null;
-function buildGiants(giants) {
-  if (giantSet) { for (const m of giantSet.meshes) { forestRoom.remove(m); m.geometry.dispose(); } giantSet = null; } if (!giants || !giants.length) return;
+function buildGiants(giants, room = forestRoom) {
+  if (giantSet) { for (const m of giantSet.meshes) { m.parent.remove(m); m.geometry.dispose(); } giantSet = null; } if (!giants || !giants.length) return;
   giantMats = giantMats || [new THREE.MeshLambertMaterial({ color: 0xb9c4cc }), new THREE.MeshLambertMaterial({ color: 0x8e9ba6 }), new THREE.MeshBasicMaterial({ color: 0xff7a2a })];
   giantSet = { giants, meshes: [] };
-  for (const g of giants) { const block = (b, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(b.h.x * 2, b.h.y * 2, b.h.z * 2), mat); m.position.copy(b.c); if (g.down && b !== g.weak) m.position.y += 1000; m.userData.giant = g; forestRoom.add(m); giantSet.meshes.push(m); };
+  for (const g of giants) { const block = (b, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(b.h.x * 2, b.h.y * 2, b.h.z * 2), mat); m.position.copy(b.c); if (g.down && b !== g.weak) m.position.y += 1000; m.userData.giant = g; room.add(m); giantSet.meshes.push(m); };
     g.boxes.forEach((b, i) => block(b, giantMats[i === 1 ? 1 : 0])); block(g.weak, giantMats[2]); }
 }
 function showGiants() { if (giantSet) for (const m of giantSet.meshes) m.visible = !m.userData.giant.down; }
@@ -356,17 +373,173 @@ function forestShades(list) {
   let n = 0; for (const s of list) { if (s.dormant || n >= FOREST_SHADES) continue; const p = s.rpos || s.pos, k = 0.45 + clamp((p.y + HY) / 60, 0, 1) * 0.9; _shadeM.compose(_shadeP.set(p.x, -HY + 0.04, p.z), _shadeQ, _shadeS.set(k, 1, k)); forestShade.setMatrixAt(n++, _shadeM); }
   forestShade.count = n; forestShade.instanceMatrix.needsUpdate = true;
 }
+/* the wilds (a room for development, with gravity, src/sim/wilds.js): a kilometre of blocks, drawn blocky on purpose. Every box but the trees and the giants is
+   faces cut from one small atlas of 16-pixel tiles, one tile to a 4 m block, sharp up close (nearest) and smooth far off (mipmaps, read with textureGrad so a
+   tile that repeats has no seam), with each face's light baked into its colour: grass and dirt for the ground, gravel under clear water in the rivers, stone and a
+   flagstone walk on the town wall, plaster or timber houses with windows and doors, tiled roofs in a few colours, plank bridges, stone towers. The trees are the
+   forest's, round trunks and leaf masses. All of it is cut into chunks 125 m square (a mesh each for blocks, bark and leaves), and a chunk past the fog is not
+   drawn; the fog is nearer at Low. The sky and the fog are the forest's, the sky following the camera */
+const WILDS_CHUNK = 125, WILDS_N = 8, WILDS_FOG = [340, 450, 450], ATLAS = [8, 2], CELL = 32, TPX = 16, WATER_Y = 5.5; // WATER_Y: the water's surface over a river's bed
+const wildsFog = new THREE.Fog(FOREST_HAZE, 60, 450);
+let wildsRoom = null, wildsOn = false, wildsSky = null, wildsChunks = [], wildsShade = null, wildsBlockMat = null, wildsWaterMat = null, wildsFar = 0;
+const TILE = { grass: 0, grassSide: 1, dirt: 2, bed: 3, stone: 4, walk: 5, plasterWin: 6, plaster: 7, plasterDoor: 8, timberWin: 9, timber: 10, timberDoor: 11, roof: 12, plank: 13, tower: 14, towerSlit: 15 };
+// the atlas: each 16-pixel tile in a 32-pixel cell, repeated round itself so the mipmaps of one tile never take colour from the next
+function wildsAtlas() {
+  const c = document.createElement('canvas'); c.width = ATLAS[0] * CELL; c.height = ATLAS[1] * CELL; const x = c.getContext('2d'), r = mulberry(41);
+  const tc = document.createElement('canvas'); tc.width = tc.height = TPX; const t = tc.getContext('2d');
+  const px = (i, j, [cr, cg, cb], k = 0) => { const v = 1 + (r() - 0.5) * k; t.fillStyle = `rgb(${Math.min(255, cr * v) | 0},${Math.min(255, cg * v) | 0},${Math.min(255, cb * v) | 0})`; t.fillRect(i, j, 1, 1); };
+  const fill = (rgb, k) => { for (let j = 0; j < TPX; j++) for (let i = 0; i < TPX; i++) px(i, j, rgb, k); }, rect = (i0, j0, i1, j1, rgb, k = 0) => { for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) px(i, j, rgb, k); };
+  const GRASS = [104, 152, 62], DIRT = [134, 96, 62], PLASTER = [238, 232, 216], BEAM = [96, 64, 40], STONE = [156, 152, 142], MORTAR = [96, 94, 88];
+  const dirt = () => { fill(DIRT, 0.2); for (let k = 0; k < 14; k++) px(r() * TPX | 0, r() * TPX | 0, r() < 0.5 ? [104, 72, 46] : [168, 130, 92]); };
+  const bricks = (base, mortar, h = 4, w = 8) => { fill(mortar, 0.1); for (let j = 0; j < TPX; j += h) { const off = (j / h) % 2 ? w / 2 : 0; for (let i = -w; i < TPX; i += w) { const v = 0.85 + r() * 0.3; rect(Math.max(0, i + off), j, Math.min(TPX - 1, i + off + w - 2), j + h - 2, base.map(q => q * v), 0.08); } } };
+  const windowAt = () => { rect(5, 3, 10, 11, [88, 60, 40]); rect(6, 4, 9, 10, [72, 104, 132], 0.12); rect(6, 7, 9, 7, [88, 60, 40]); rect(7, 4, 7, 10, [88, 60, 40]); px(7, 5, [150, 186, 210]); px(6, 4, [150, 186, 210]); rect(4, 12, 11, 12, [124, 92, 62]); };
+  const doorAt = () => { rect(5, 5, 10, 15, [92, 60, 36]); rect(6, 6, 9, 15, [128, 86, 50], 0.1); rect(7, 6, 7, 15, [100, 66, 40]); px(9, 11, [210, 180, 90]); rect(5, 4, 10, 4, [76, 52, 34]); };
+  const timber = () => { fill(PLASTER, 0.05); rect(0, 0, 15, 0, BEAM, 0.1); rect(0, 15, 15, 15, BEAM, 0.1); rect(0, 0, 0, 15, BEAM, 0.1); rect(15, 0, 15, 15, BEAM, 0.1); };
+  const paint = [
+    () => { fill(GRASS, 0.22); for (let k = 0; k < 22; k++) px(r() * TPX | 0, r() * TPX | 0, r() < 0.6 ? [78, 122, 46] : [150, 190, 86]); }, // grass
+    () => { dirt(); for (let i = 0; i < TPX; i++) { const d = 2 + (r() < 0.5 ? 1 : 0) + (r() < 0.25 ? 1 : 0); for (let j = 0; j < d; j++) px(i, j, j === d - 1 ? [86, 128, 50] : GRASS, 0.2); } }, // grass over dirt
+    dirt,
+    () => { fill([126, 120, 104], 0.3); for (let k = 0; k < 24; k++) px(r() * TPX | 0, r() * TPX | 0, r() < 0.5 ? [92, 90, 80] : [176, 170, 150]); }, // a river's gravel
+    () => bricks(STONE, MORTAR), // the wall's stone
+    () => { fill([110, 106, 98], 0.05); for (const [i0, j0, i1, j1] of [[0, 0, 6, 6], [8, 0, 15, 4], [8, 6, 15, 15], [0, 8, 6, 15]]) rect(i0, j0, i1, j1, [176, 170, 156].map(q => q * (0.9 + r() * 0.15)), 0.1); }, // flagstones, the walk on top of the wall
+    () => { fill(PLASTER, 0.05); windowAt(); }, () => { fill(PLASTER, 0.05); for (let k = 0; k < 6; k++) px(r() * TPX | 0, r() * TPX | 0, [214, 206, 188]); }, () => { fill(PLASTER, 0.05); doorAt(); },
+    () => { timber(); windowAt(); }, () => { timber(); for (let k = 0; k < 15; k++) { px(k, k, BEAM); px(k + 1, k, BEAM); } }, () => { timber(); doorAt(); },
+    () => { fill([204, 112, 76], 0.1); for (let j = 0; j < TPX; j += 4) { rect(0, j + 3, 15, j + 3, [146, 70, 48], 0.1); for (let i = (j / 4) % 2 ? 2 : 0; i < TPX; i += 4) rect(i, j, i, j + 2, [170, 88, 60]); } }, // roof tiles
+    () => { for (let j = 0; j < TPX; j += 4) { const v = 0.85 + r() * 0.3; rect(0, j, 15, j + 2, [156, 116, 72].map(q => q * v), 0.12); rect(0, j + 3, 15, j + 3, [92, 64, 40]); px((j * 3) % 13 + 1, j + 1, [70, 60, 50]); } }, // planks
+    () => bricks([132, 128, 120], [80, 78, 74]), () => { bricks([132, 128, 120], [80, 78, 74]); rect(7, 2, 8, 12, [30, 30, 34]); }, // a tower's stone, and with an arrow slit
+  ];
+  paint.forEach((p, k) => { t.clearRect(0, 0, TPX, TPX); p(); const cx = (k % ATLAS[0]) * CELL, cy = Math.floor(k / ATLAS[0]) * CELL; x.save(); x.beginPath(); x.rect(cx, cy, CELL, CELL); x.clip();
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) x.drawImage(tc, cx + 8 + dx * TPX, cy + 8 + dy * TPX); x.restore(); });
+  const a = tex(c); a.flipY = false; a.magFilter = THREE.NearestFilter; a.minFilter = THREE.LinearMipmapLinearFilter; a.anisotropy = 4; return a;
+}
+// the room: the materials, the sky, the marks under the suits. The boxes come with each battle (buildWilds)
+function buildWildsRoom() {
+  const g = new THREE.Group(); treeMats();
+  wildsBlockMat = new THREE.MeshBasicMaterial({ map: wildsAtlas(), vertexColors: true });
+  const AW = (ATLAS[0] * CELL).toFixed(1), AH = (ATLAS[1] * CELL).toFixed(1);
+  wildsBlockMat.onBeforeCompile = sh => {
+    sh.vertexShader = 'attribute vec2 cell;\nvarying vec2 vCell;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vCell = cell;');
+    sh.fragmentShader = 'varying vec2 vCell;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+  { vec2 at = vec2(${AW}, ${AH}), sz = vec2(${TPX}.0) / at, auv = (vCell * ${CELL}.0 + 8.0) / at + fract(vMapUv) * sz;
+    vec2 gx = dFdx(vMapUv) * sz, gy = dFdy(vMapUv) * sz; float L = max(length(gx * at), length(gy * at)); if (L > 8.0) { gx *= 8.0 / L; gy *= 8.0 / L; } // (past the eighth mip a tile's border is used up)
+    diffuseColor *= textureGrad(map, auv, gx, gy); }`); };
+  wildsWaterMat = new THREE.MeshBasicMaterial({ color: 0x5b97b8, transparent: true, opacity: 0.72, depthWrite: false });
+  // the sky: as the forest's, round the camera wherever it is, behind everything
+  const sky = new THREE.SphereGeometry(300, 24, 12), sp = sky.attributes.position, sc = [], lo = new THREE.Color(FOREST_HAZE), hi = new THREE.Color(FOREST_ZENITH), warm = new THREE.Color(0xfff3da), tc = new THREE.Color(), d = V3();
+  for (let i = 0; i < sp.count; i++) { d.fromBufferAttribute(sp, i).normalize(); const sd = Math.max(0, d.dot(FOREST_SUN)); tc.copy(lo).lerp(hi, clamp(Math.pow(Math.max(0, d.y), 0.7) * 1.25, 0, 1)).lerp(warm, Math.min(1, Math.pow(sd, 6) * 0.6 + Math.pow(sd, 80) * 0.6)); sc.push(tc.r, tc.g, tc.b); }
+  sky.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
+  wildsSky = new THREE.Mesh(sky, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false, depthTest: false })); wildsSky.renderOrder = -10; wildsSky.frustumCulled = false; g.add(wildsSky);
+  wildsShade = shadeDiscs(); g.add(wildsShade);
+  scene.add(g); return g;
+}
+const hash3 = (x, z, k) => { const v = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); };
+const PLASTERS = [[1, 0.97, 0.9], [1, 0.88, 0.68], [1, 0.86, 0.8], [0.88, 0.92, 0.96], [1, 1, 1]], ROOFS = [[1, 0.96, 0.95], [0.8, 0.66, 0.58], [0.56, 0.62, 0.72], [0.9, 0.72, 0.68]];
+// the light on a face, by the way it faces (the sun is high, to +x and -z): baked into its colour
+const FACE = { py: 1, px: 0.86, nx: 0.62, pz: 0.7, nz: 0.8, ny: 0.5 }, UT = [[0, 0.999], [0.999, 0.999], [0.999, 0], [0, 0]]; // UT: one whole tile on a quad (short of 1, where fract would wrap)
+// this battle's boxes, cut into chunks: blocks, bark and leaves a mesh each per chunk, the water one mesh, the giants
+function buildWilds(stars, giants) {
+  for (const ch of wildsChunks) for (const m of ch.meshes) { wildsRoom.remove(m); m.geometry.dispose(); } wildsChunks = [];
+  for (const m of [...wildsRoom.children]) if (m.userData.water) { wildsRoom.remove(m); m.geometry.dispose(); }
+  const half = WILDS_N * WILDS_CHUNK / 2, ci = v => clamp(Math.floor((v + half) / WILDS_CHUNK), 0, WILDS_N - 1);
+  const chunks = Array.from({ length: WILDS_N * WILDS_N }, (_, k) => ({ i: k % WILDS_N, j: Math.floor(k / WILDS_N), b: { pos: [], uv: [], cell: [], col: [], idx: [] }, trunks: [], boughs: [], big: [], small: [] }));
+  const at = (x, z) => chunks[ci(z) * WILDS_N + ci(x)];
+  const ground = (x, z) => Math.abs(x) > half || Math.abs(z) > half ? -HY : groundOf(x, z);
+  let groundOf = () => -HY; { const gs = stars.filter(s => s.part === 'ground' || s.part === 'bed'), cells = new Map(); // the top of the ground at a point, from the boxes (a column per 4 m)
+    for (const s of gs) for (let x = s.min.x + 2; x < s.max.x; x += 4) for (let z = s.min.z + 2; z < s.max.z; z += 4) cells.set(Math.floor(x / 4) * 4096 + Math.floor(z / 4), s.max.y);
+    groundOf = (x, z) => cells.get(Math.floor(x / 4) * 4096 + Math.floor(z / 4)) ?? -HY; }
+  // a quad: four corners counter-clockwise seen from outside, their uv (in tiles), the tile, the colour
+  const quad = (B, ps, uvs, tile, cr, cg, cb) => { const n = B.pos.length / 3; for (let k = 0; k < 4; k++) { B.pos.push(...ps[k]); B.uv.push(...uvs[k]); B.cell.push(tile % ATLAS[0], Math.floor(tile / ATLAS[0])); B.col.push(cr, cg, cb); } B.idx.push(n, n + 1, n + 2, n, n + 2, n + 3); };
+  // one face of a box, world-anchored tiles (a block is 4 m): f is py, ny, px, nx, pz or nz; the rectangle is x0..x1, y0..y1, z0..z1; tile and tint
+  const face = (B, f, x0, x1, y0, y1, z0, z1, tile, tint) => { const s = FACE[f], cr = tint[0] * s, cg = tint[1] * s, cb = tint[2] * s, q = v => v / 4;
+    if (f === 'py') quad(B, [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], [[q(x0), q(z1)], [q(x1), q(z1)], [q(x1), q(z0)], [q(x0), q(z0)]], tile, cr, cg, cb);
+    else if (f === 'ny') quad(B, [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [[q(x0), q(z0)], [q(x1), q(z0)], [q(x1), q(z1)], [q(x0), q(z1)]], tile, cr, cg, cb);
+    else if (f === 'px') quad(B, [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], [[q(-z1), q(-y0)], [q(-z0), q(-y0)], [q(-z0), q(-y1)], [q(-z1), q(-y1)]], tile, cr, cg, cb);
+    else if (f === 'nx') quad(B, [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [[q(z0), q(-y0)], [q(z1), q(-y0)], [q(z1), q(-y1)], [q(z0), q(-y1)]], tile, cr, cg, cb);
+    else if (f === 'pz') quad(B, [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [[q(x0), q(-y0)], [q(x1), q(-y0)], [q(x1), q(-y1)], [q(x0), q(-y1)]], tile, cr, cg, cb);
+    else quad(B, [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], [[q(-x1), q(-y0)], [q(-x0), q(-y0)], [q(-x0), q(-y1)], [q(-x1), q(-y1)]], tile, cr, cg, cb); };
+  const sides = ['px', 'nx', 'pz', 'nz'], WHITE3 = [1, 1, 1];
+  const box = (B, s, tile, tint, top = tile, bottom = true) => { const { x: x0, y: y0, z: z0 } = s.min, { x: x1, y: y1, z: z1 } = s.max; face(B, 'py', x0, x1, y0, y1, z0, z1, top, tint); if (bottom) face(B, 'ny', x0, x1, y0, y1, z0, z1, tile, tint); for (const f of sides) face(B, f, x0, x1, y0, y1, z0, z1, tile, tint); };
+  const towerAt = new Set(stars.filter(s => s.part === 'tower').map(s => `${s.c.x},${s.c.z}`)), water = [];
+  for (const s of stars) {
+    const p = s.part, { x: x0, y: y0, z: z0 } = s.min, { x: x1, y: y1, z: z1 } = s.max;
+    if (p === 'ground' || p === 'bed') { // cut at the chunks' edges; a side is drawn only where the ground beside it is lower, from there up: the top block's side grassed, the rest dirt
+      for (let j = ci(z0); j <= ci(z1 - 1e-6); j++) for (let i = ci(x0); i <= ci(x1 - 1e-6); i++) { const B = chunks[j * WILDS_N + i].b, cx0 = Math.max(x0, -half + i * WILDS_CHUNK), cx1 = Math.min(x1, -half + (i + 1) * WILDS_CHUNK), cz0 = Math.max(z0, -half + j * WILDS_CHUNK), cz1 = Math.min(z1, -half + (j + 1) * WILDS_CHUNK);
+        face(B, 'py', cx0, cx1, y0, y1, cz0, cz1, p === 'bed' ? TILE.bed : TILE.grass, WHITE3);
+        if (p === 'bed') { if (i === ci(x0 + 1e-6) && j === ci(z0 + 1e-6)) water.push([x0, x1, z0, z1, y1 + WATER_Y]); continue; }
+        for (const f of sides) { const onX = f === 'px' || f === 'nx', at0 = f === 'px' ? x1 : f === 'nx' ? x0 : f === 'pz' ? z1 : z0;
+          if (onX ? ci(at0 - (f === 'px' ? 1e-6 : -1e-6)) !== i : ci(at0 - (f === 'pz' ? 1e-6 : -1e-6)) !== j) continue; // the side is drawn by the chunk it stands in
+          const a0 = onX ? cz0 : cx0, a1 = onX ? cz1 : cx1, out = f[0] === 'p' ? 2 : -2; let low = y1;
+          for (let a = a0 + 2; a < a1; a += 4) low = Math.min(low, onX ? ground(at0 + out, a) : ground(a, at0 + out));
+          if (low >= y1 - 0.01) continue; const g0 = Math.max(low, y1 - 4);
+          if (onX) { face(B, f, x0, x1, g0, y1, cz0, cz1, TILE.grassSide, WHITE3); if (low < g0) face(B, f, x0, x1, low, g0, cz0, cz1, TILE.dirt, WHITE3); }
+          else { face(B, f, cx0, cx1, g0, y1, z0, z1, TILE.grassSide, WHITE3); if (low < g0) face(B, f, cx0, cx1, low, g0, z0, z1, TILE.dirt, WHITE3); } } }
+      continue; }
+    const C = at(s.c.x, s.c.z);
+    if (p === 'trunk') { C.trunks.push(s); continue; } if (p === 'bough') { C.boughs.push(s); continue; } if (p === 'giant') continue;
+    const B = C.b, hx = hash3(s.c.x, s.c.z, 1), tint = PLASTERS[Math.floor(hash3(s.c.x, s.c.z, 2) * PLASTERS.length)];
+    if (p === 'wall') box(B, s, TILE.stone, WHITE3, TILE.walk);
+    else if (p === 'tower') { box(B, s, TILE.tower, WHITE3, TILE.tower, false); const cx = s.c.x, cz = s.c.z, e = 0.04; // a slit near the top of each side, drawn just off the face
+      for (const ya of [y1 - 8, y1 - 20]) { const yb = ya + 4, S = TILE.towerSlit;
+        quad(B, [[x1 + e, ya, cz + 2], [x1 + e, ya, cz - 2], [x1 + e, yb, cz - 2], [x1 + e, yb, cz + 2]], UT, S, FACE.px, FACE.px, FACE.px); quad(B, [[x0 - e, ya, cz - 2], [x0 - e, ya, cz + 2], [x0 - e, yb, cz + 2], [x0 - e, yb, cz - 2]], UT, S, FACE.nx, FACE.nx, FACE.nx);
+        quad(B, [[cx - 2, ya, z1 + e], [cx + 2, ya, z1 + e], [cx + 2, yb, z1 + e], [cx - 2, yb, z1 + e]], UT, S, FACE.pz, FACE.pz, FACE.pz); quad(B, [[cx + 2, ya, z0 - e], [cx - 2, ya, z0 - e], [cx - 2, yb, z0 - e], [cx + 2, yb, z0 - e]], UT, S, FACE.nz, FACE.nz, FACE.nz); } }
+    else if (p === 'roof') box(B, s, TILE.roof, towerAt.has(`${s.c.x},${s.c.z}`) ? ROOFS[2] : ROOFS[Math.floor(hash3(s.c.x, s.c.z, 3) * ROOFS.length)]);
+    else if (p === 'bridge') box(B, s, TILE.plank, WHITE3);
+    else if (p === 'building') { // walls in whole tiles, a window or blank wall a tile and a door or two on the ground floor; the top under the roof
+      const tim = hx < 0.45, T = tim ? [TILE.timberWin, TILE.timber, TILE.timberDoor] : [TILE.plasterWin, TILE.plaster, TILE.plasterDoor], col = tim ? [1, 1, 1] : tint, rows = Math.max(1, Math.round((y1 - y0) / 4)), rh = (y1 - y0) / rows;
+      face(B, 'py', x0, x1, y0, y1, z0, z1, TILE.plaster, col);
+      for (const f of sides) { const onX = f === 'px' || f === 'nx', a0 = onX ? z0 : x0, a1 = onX ? z1 : x1, n = Math.max(1, Math.round((a1 - a0) / 4)), w = (a1 - a0) / n;
+        for (let rI = 0; rI < rows; rI++) for (let k = 0; k < n; k++) { const h = hash3(s.c.x + k * 3.1 + (onX ? 0.5 : 0), s.c.z + rI * 1.7, f.length + (f[0] === 'p' ? 5 : 9)), tile = rI === 0 ? (h < 0.22 ? T[2] : h < 0.8 ? T[0] : T[1]) : h < 0.75 ? T[0] : T[1];
+          const ya = y0 + rI * rh, yb = ya + rh, b0 = a0 + k * w, b1 = b0 + w, sB = FACE[f], cr = col[0] * sB, cg = col[1] * sB, cb = col[2] * sB, U = UT;
+          if (f === 'px') quad(B, [[x1, ya, b1], [x1, ya, b0], [x1, yb, b0], [x1, yb, b1]], U, tile, cr, cg, cb);
+          else if (f === 'nx') quad(B, [[x0, ya, b0], [x0, ya, b1], [x0, yb, b1], [x0, yb, b0]], U, tile, cr, cg, cb);
+          else if (f === 'pz') quad(B, [[b0, ya, z1], [b1, ya, z1], [b1, yb, z1], [b0, yb, z1]], U, tile, cr, cg, cb);
+          else quad(B, [[b1, ya, z0], [b0, ya, z0], [b0, yb, z0], [b1, yb, z0]], U, tile, cr, cg, cb); } } }
+    else box(B, s, TILE.stone, WHITE3);
+  }
+  // the trees: the canopy is laid over all of them at once (forest.js), then each mass goes to the chunk its middle is in
+  const trees = stars.filter(s => s.part === 'trunk' || s.part === 'bough'), allTrunks = trees.filter(s => s.part === 'trunk');
+  const { big, small } = canopyMasses(trees.map(st => ({ x: st.c.x, y: st.c.y, z: st.c.z, hx: st.h.x, hy: st.h.y, hz: st.h.z, part: st.part })), mulberry(8 + stars.length));
+  for (const m of big) at(m[0], m[2]).big.push(m); for (const m of small) at(m[0], m[2]).small.push(m);
+  const r = mulberry(7 + stars.length);
+  for (const C of chunks) {
+    const ch = { x0: -half + C.i * WILDS_CHUNK, z0: -half + C.j * WILDS_CHUNK, meshes: [], leaf: null, low: 0, full: 0 }, B = C.b;
+    if (B.pos.length) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(B.pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(B.uv, 2)); geo.setAttribute('cell', new THREE.Float32BufferAttribute(B.cell, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(B.col, 3)); geo.setIndex(B.idx); ch.meshes.push(new THREE.Mesh(geo, wildsBlockMat)); }
+    if (C.trunks.length || C.boughs.length) ch.meshes.push(new THREE.Mesh(barkGeometry(C.trunks, C.boughs, r, allTrunks), barkMat));
+    if (C.big.length || C.small.length) { const lg = canopyGeometry([...C.big, ...C.small], r); ch.leaf = new THREE.Mesh(lg, leafMat); ch.full = lg.attributes.position.count; ch.low = C.big.length * ICO_N; ch.meshes.push(ch.leaf); }
+    for (const m of ch.meshes) wildsRoom.add(m); wildsChunks.push(ch);
+  }
+  // the rivers' water: a flat sheet over each bed, under the banks
+  if (water.length) { const wp = [], wi = []; for (const [x0, x1, z0, z1, y] of water) { const n = wp.length / 3; wp.push(x0, y, z1, x1, y, z1, x1, y, z0, x0, y, z0); wi.push(n, n + 1, n + 2, n, n + 2, n + 3); }
+    const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3)); wg.setIndex(wi); const wm = new THREE.Mesh(wg, wildsWaterMat); wm.userData.water = true; wm.renderOrder = 2; wildsRoom.add(wm); }
+  buildGiants(giants, wildsRoom); wildsFar = 0;
+}
+// every frame in the wilds: the fog and the far plane for the quality, the chunks past the fog hidden, the sky round the camera, the leaves' clock
+const _wc = V3();
+function wildsTick() {
+  const far = WILDS_FOG[GFX.level]; camera.getWorldPosition(_wc);
+  if (far !== wildsFar) { wildsFar = far; wildsFog.far = far; wildsFog.near = far * 0.3; /* (the town from its wall, 150 to 250 m, stays clear) */ camera.far = far + 30; camera.updateProjectionMatrix(); }
+  forestU.uTime.value = performance.now() / 1000; wildsSky.position.copy(_wc);
+  for (const ch of wildsChunks) { const dx = Math.max(ch.x0 - _wc.x, 0, _wc.x - ch.x0 - WILDS_CHUNK), dz = Math.max(ch.z0 - _wc.z, 0, _wc.z - ch.z0 - WILDS_CHUNK), on = Math.hypot(dx, dz) < far;
+    for (const m of ch.meshes) m.visible = on; if (ch.leaf) ch.leaf.geometry.setDrawRange(0, GFX.level ? ch.full : ch.low); }
+  if (giantSet) for (const m of giantSet.meshes) m.visible = !m.userData.giant.down && Math.hypot(m.position.x - _wc.x, m.position.z - _wc.z) < far;
+}
+function wildsShades(list, ground) {
+  let n = 0; for (const s of list) { if (s.dormant || n >= FOREST_SHADES) continue; const p = s.rpos || s.pos, gy = ground ? ground(p.x, p.z) : -HY, k = 0.45 + clamp((p.y - gy) / 60, 0, 1) * 0.9; _shadeM.compose(_shadeP.set(p.x, gy + 0.04, p.z), _shadeQ, _shadeS.set(k, 1, k)); wildsShade.setMatrixAt(n++, _shadeM); }
+  wildsShade.count = n; wildsShade.instanceMatrix.needsUpdate = true;
+}
 export function setRoom(map, beads = null) {
-  const on = map !== 'steel' && map !== 'dojo' && map !== 'forest', k = ROOM_LOOK[on ? 'sphere' : map]; setRoomSize(map); dojoOn = map === 'dojo'; forestOn = map === 'forest';
-  if (forestOn && !forestRoom) forestRoom = buildForest(); if (forestRoom) forestRoom.visible = forestOn; scene.fog = forestOn ? forestFog : null;
+  const on = map !== 'steel' && map !== 'dojo' && map !== 'forest' && map !== 'wilds', k = ROOM_LOOK[on ? 'sphere' : map === 'wilds' ? 'forest' : map]; setRoomSize(map); dojoOn = map === 'dojo'; forestOn = map === 'forest'; wildsOn = map === 'wilds';
+  if (forestOn && !forestRoom) forestRoom = buildForest(); if (forestRoom) forestRoom.visible = forestOn; scene.fog = forestOn ? forestFog : wildsOn ? wildsFog : null;
+  if (wildsOn && !wildsRoom) wildsRoom = buildWildsRoom(); if (wildsRoom) wildsRoom.visible = wildsOn;
+  if (!wildsOn && camera.far !== 900) { camera.far = 900; camera.updateProjectionMatrix(); } // (the wilds move it with their fog: wildsTick)
   for (const r of Object.values(roundRooms)) r.group.visible = false;
   round = null; if (on) { round = roundRooms[map] || (roundRooms[map] = buildSphereRoom(scene)); round.group.visible = true; round.setBeads(beads); }
   steelRoom.visible = map === 'steel'; if (dojoOn && !dojoRoom) dojoRoom = buildDojo(); if (dojoRoom) dojoRoom.visible = dojoOn;
-  starMesh.material = dojoOn ? dojoStarMat : starMat; setInk(dojoOn || forestOn);
+  starMesh.material = dojoOn ? dojoStarMat : starMat; setInk(dojoOn || forestOn || wildsOn);
   scene.background.setHex(k.bg); ambient.color.setHex(k.ambient[0]); ambient.intensity = k.ambient[1]; sun.color.setHex(k.sun[0]); sun.intensity = k.sun[1]; sun2.color.setHex(k.sun2[0]); sun2.intensity = k.sun2[1]; hemi.intensity = k.hemi;
   renderer.toneMappingExposure = k.exposure; bloom.strength = k.bloom[0]; bloom.threshold = k.bloom[1];
-  sun.position.copy(forestOn ? _sp.copy(FOREST_SUN).multiplyScalar(100) : SUN_STEEL); if (forestOn) forestQuality(); else speedLines.visible = false;
-  starMesh.visible = !on && !forestOn; for (const m of octaMesh) m.visible = on;
+  sun.position.copy(forestOn || wildsOn ? _sp.copy(FOREST_SUN).multiplyScalar(100) : SUN_STEEL); if (forestOn) forestQuality(); else if (!wildsOn) speedLines.visible = false;
+  starMesh.visible = !on && !forestOn && !wildsOn; for (const m of octaMesh) m.visible = on;
 }
 
 /* stars */
@@ -381,6 +554,7 @@ let starsNow = [];
 const starHalves = stars => { const octa = !!(stars[0] && stars[0].s), parts = octa ? octaMesh : [starMesh]; return { octa, parts, of: s => octa && (s.c.z === 0 ? s.i % 2 : s.c.z < 0) ? 1 : 0 }; };
 // a star leans to the colour of the half it is in, and the big ones lean further
 function tintStars() {
+  if (wildsOn) return; // (the wilds draw their boxes themselves)
   const { octa, parts, of } = starHalves(starsNow), half = octa ? H : 60, n = [0, 0];
   for (const s of starsNow) { const k = of(s), size = octa ? s.s : s.h.x; if (dojoOn) { parts[k].setColorAt(n[k]++, WHITE); continue; } parts[k].setColorAt(n[k]++, tintAt(_tint, s.c.z, half, gateLight[0], gateLight[1], Math.min(0.95, 0.5 + size * 0.07)).multiplyScalar(1 + Math.min(0.5, size * 0.05))); }
   for (const m of parts) if (m.instanceColor) m.instanceColor.needsUpdate = true;
@@ -388,6 +562,7 @@ function tintStars() {
 }
 export function setStars(stars, giants = null) {
   const m = new THREE.Matrix4(), { octa, parts, of } = starHalves(stars), n = [0, 0]; starsNow = stars; if (forestOn) { buildTrees(stars); buildGiants(giants); }
+  if (wildsOn) { buildWilds(stars, giants); starMesh.count = 0; return; } // a few thousand boxes, drawn as blocks, trees and a town (buildWilds), not as stars
   for (const s of stars) { const k = of(s); m.compose(s.c, new THREE.Quaternion(), octa ? V3(s.s, s.s, s.s) : s.h.clone().multiplyScalar(2)); parts[k].setMatrixAt(n[k]++, m); }
   parts.forEach((p, k) => { p.count = n[k]; p.instanceMatrix.needsUpdate = true; }); tintStars();
 }
@@ -821,7 +996,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   whipShell.count = wi; whipEdge.count = we; whipShell.instanceMatrix.needsUpdate = whipEdge.instanceMatrix.needsUpdate = true;
   orbDark.count = od; orbLit.count = ol; orbDark.instanceMatrix.needsUpdate = orbLit.instanceMatrix.needsUpdate = true;
   beaconMesh.count = bi; beaconMesh.instanceMatrix.needsUpdate = true; if (beaconMesh.instanceColor) beaconMesh.instanceColor.needsUpdate = true;
-  if (forestOn) { forestShades(list); showGiants(); }
+  if (forestOn) { forestShades(list); showGiants(); } else if (wildsOn) wildsShades(list, world.groundAt);
 }
 
 /* thrown blades: tumbling end over end in flight, half buried in the steel where they stopped */
@@ -975,7 +1150,7 @@ export function showPreview(from, to, normal, strength, warn) {
 export function resize() { GFX.lastDraw = 0; const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); composer.setSize(w, h); bloom.setSize(Math.max(256, w / 2), Math.max(256, h / 2)); camera.aspect = w / h; camera.updateProjectionMatrix();
   // a tall screen sees a narrow slice of the room: pull the gun and the blade arm in from the edges, and down out of the middle
   const narrow = clamp(camera.aspect / 1.3, 0.5, 1); viewModel.scale.set(narrow, 1, 1); viewModel.position.set(0, narrow < 1 ? -0.04 : 0, 0); }
-export function render() { if (forestOn) forestTick(); if (useBloom()) composer.render(); else renderer.render(scene, camera); }
+export function render() { if (forestOn) forestTick(); else if (wildsOn) wildsTick(); if (useBloom()) composer.render(); else renderer.render(scene, camera); }
 
 // wipe transient effects between battles
 export function clearFx() { beams.length = 0; flyEdge.count = flyHilt.count = 0; for (let k = 0; k < MAX_P; k++) { pLife[k] = 0; pSize[k] = 0; } for (let g = 0; g < 2; g++) for (let i = 0; i < 4; i++) setCornerLit(g, i, false); showPreview(null); lineGeo.setDrawRange(0, 0); whipShell.count = whipEdge.count = 0; }

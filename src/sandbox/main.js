@@ -144,11 +144,11 @@ async function show() {
       if (knobs) { const def = knobDefaults(C); K = { C, def, now: { ...def }, jump: 1, n0: 0, v0: new b.THREE.Vector3(), floor: -C.HY + C.R, fresh: true }; } }
     if (view.kind === 'situation') {
       const sc = view.item, H = makeHelper(b);
-      b.startBattle(sc.mode, { side: 0, map: sc.map });
+      b.startBattle(sc.mode, { side: 0, map: sc.map, ...(sc.team ? { team: sc.team } : {}), ...(sc.arms ? { arms: sc.arms } : {}) });
       // a recording starts with the world, before its first tick: the tuning as this scenario has it, then every tick and every outside edit from here on
       if (recording) rec = makeRecorder(b.world, { hash: () => b.stateHash(), tune: JSON.parse(JSON.stringify(tune)), meta: { situation: sc.id, params: link().slice(1), when: new Date().toISOString(), device: `${innerWidth}x${innerHeight} ${view.touch ? 'touch' : view.pad ? 'pad' : 'keyboard'}` } });
       b.skipIntro(); b.setManual(true);
-      if (K) { K.floor = -K.C.HY + K.C.R; applyKnobs(); K.fresh = false; } // the link's tuning, before the first tick: a recording holds it from its start
+      if (K) { K.floor = (b.world.town ? b.world.town.ground : -K.C.HY) + K.C.R; /* (the wilds: height is read over the town's ground, the open ground's level too) */ applyKnobs(); K.fresh = false; } // the link's tuning, before the first tick: a recording holds it from its start
       // watching from outside, the staged camera stands aside for the game's own watching camera
       const cam0 = H.cam; H.cam = (p, look) => { if (view.cam === 'play') cam0(p, look); };
       while (b.world.tick < sc.tick) b.step(1);
