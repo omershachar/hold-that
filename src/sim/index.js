@@ -2,12 +2,12 @@
 export * from './constants.js';
 export { BATTLES, TRAINING, VERSUS, MODES, ARENA_SIDES, OUR_ARMY, RIVAL_ARMY, HORDE_ARMY, DIFF, starLayout, deepLayout, dojoLayout, forestLayout, FOREST, DOJO_STARS, DOJO_BATTLES, battleDef, isArena } from './battles.js';
 export { createWorld, setCommand, sanitizeCommand, setPilotConnected, addPilot, step, drainEvents, emptyCommand, takeoverCandidates, canTakeover, countActive, outcome, humanArmy, finishTraining, newStats, probe, pushSource, crawlDirection, stateHash, isActive } from './world.js';
-export { LOADOUTS, DEFAULT_ARMS, WEAPONS, nextWeapon, carries, stow } from './weapons.js';
+export { LOADOUTS, DEV_LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, nextWeapon, carries, stow, isTwin } from './weapons.js';
 export { nearestSurface, overGate, holdAngular, grabBody, releaseBody, rayAABB, rayEnv, sweepEnv, tether, pushDir, pushExit, isKick, legsExit, nearestStar, los, bodyInReach, canLetGo, pushShare, anchored, BODY_REACH, CATCH_SPEED } from './physics.js';
 export { cutTarget, armedBody, seatBlade, bladePose } from './blade.js';
 export { cutRopes, releaseLine, pickAnchor, canLine, ropeOn } from './line.js';
 export { HORDE_POOL, REVIVE_TIME, REVIVE_REACH, WAVE_BREAK, LIMB_THAW } from './modes.js';
-export { zoneOf, freezePart, fireRay, pilotSpread, guards, hitR } from './combat.js';
+export { zoneOf, freezePart, fireRay, pilotSpread, guards, covers, hitR } from './combat.js';
 export { hasFooting } from './gravity.js';
 export { ORDER_NAMES, BOT_SWING } from './ai.js';
 export { bind } from './ctx.js';

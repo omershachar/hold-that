@@ -138,7 +138,7 @@ export const dojoLayout = () => DOJO_STARS.map(([x, y, z, s]) => [x, y, z, s, s,
    n: trunks a row, and rows. pitch: metres between grid points. jitter: the most a trunk is moved, each way. thick, tall: a trunk's side and its height, least to most.
    boughs: how many on each half. bough: [length out from its trunk's middle, thickness]. boughAt: its height over the ground, least to most (under the shortest trunk's top). floor: the ground's y.
    With 21 m and 3 m the trunks of a row stand 15 to 27 m apart, 12 to 24 m of air between them, and the lines x = 0 and z = 0 have at least 6 m clear each side. Boughs run along z, so x = 0 is open to the sky */
-export const FOREST = { n: 6, pitch: 21, jitter: 3, thick: 3, tall: [50, 80], boughs: 3, bough: [10, 2], boughAt: [35, 45], floor: -45 };
+export const FOREST = { n: 6, pitch: 21, jitter: 3, thick: 3, tall: [50, 80], boughs: 3, bough: [10, 2], boughAt: [35, 45], floor: -45, giants: 5 };
 // each entry is [x, y, z, size x, size y, size z, 'trunk' | 'bough']
 export function forestLayout(seed) {
   const F = FOREST, r = mulberry(seed), half = [], out = [], at = i => (i - (F.n - 1) / 2) * F.pitch, jit = () => (r() * 2 - 1) * F.jitter;

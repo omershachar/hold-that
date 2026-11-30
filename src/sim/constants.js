@@ -33,10 +33,18 @@ export const DUEL_START = { dojo: [6, 2.8] };
 // at rollMost m/s or more into the surface it does nothing. A press that meets nothing in its window is the only one for rollLock ticks.
 // In the air, with a move key down: rollBurst m/s that way, the body rollR m round to anything aimed at it for rollSmall ticks, and no other for rollCd seconds after its rollTicks.
 // On footing: rollBurst m/s along the ground for rollGround metres, then standing, and the same wait
+// Arriving: nearer the anchor than `near` (m) a rope no longer pulls, it only holds. With Grab held a rope is a way in to land: within landFrom (m) of the anchor it brakes the speed toward the anchor
+// down to landSpeed (m/s, under the first impact) at up to `pull`, and further out it does not wind you up faster than that brake can take off again.
+// tapTicks: with two swords, a guard key down this many ticks or fewer is the left hand's swing, and longer is the guard.
+// giantCut: the speed (m/s) a blade must have against a giant's weak spot to drop it. giantBack: seconds until it stands again (giants.js)
 export const GRAV = { g: 9.81, most: 50, terminal: 60, footing: 0.7, walk: 4, climb: 2, rest: 1.5, friction: 0.8, roll: 6, ropeLife: Infinity,
   kick: 8, pull: 40, power: 1200, pullMost: 50, soft: 45, hard: 60, breakG: 120, refire: 0.35, miss: 1, gas: 6, refill: 3,
   hurt: 12, hurtLegs: 20, hurtFull: 28, stagger: 30,
-  rollBefore: 12, rollAfter: 3, rollKeep: 0.85, rollMost: 36, rollLock: 36, rollTicks: 18, rollBurst: 6, rollR: 0.7, rollSmall: 12, rollCd: 2, rollGround: 4 };
+  rollBefore: 12, rollAfter: 3, rollKeep: 0.85, rollMost: 36, rollLock: 36, rollTicks: 18, rollBurst: 6, rollR: 0.7, rollSmall: 12, rollCd: 2, rollGround: 4,
+  near: 5, landFrom: 15, landSpeed: 9, tapTicks: 9, giantCut: 12, giantBack: 6 };
+// a practice giant, in metres. height: the top of its head. legs, torso, head: each a box [across the shoulders, tall, front to back], standing one on the other with the head's top at `height`:
+// between the torso and the head is the neck, with nothing in it but the weak spot. weak: that box, at the back of the neck, its middle weakUp over the ground. clear: no giant stands nearer a start than this
+export const GIANT = { height: 15, legs: [3, 9, 2.4], torso: [5, 3.2, 3], head: [2, 2.2, 2.2], weak: [1, 0.6, 0.5], weakUp: 12.5, clear: 20 };
 // what an impact did, as its event names it (the index is the tier)
 export const IMPACT_TIERS = ['none', 'stagger', 'legs', 'full'];
 // a room: h, half the distance between the gates (z); r, a glass ball's radius; hx, hy: a box's half width and half height where they are not h; gravity, in units of GRAV.g
@@ -97,7 +105,8 @@ export const INERTIA = 0.4 * R * R;       // moment of inertia per kg (a solid s
 export const BLADE = { pickup: 2.2, reach: 2.5, cone: 0.62, cd: 0.55, speed: 26, mass: 2, shove: 1.6, life: 6, catchCone: 0.25 }; // catchCone: how squarely free hands must face a throw to stop it (the cosine)
 // the guard: the blade held up in front. cone: how squarely you must face what comes (the cosine, about 50 deg). window: the first moment after it goes up, when a shot is sent back and a cut is parried.
 // drop: after a plain block the blade is knocked down this long, and a guard must have been down this long for its window to open. stagger: what a parried cutter loses
-export const GUARD = { cone: 0.64, window: 0.2, drop: 0.6, stagger: 0.75 };
+// twin: with two swords in hand the guard's cone is this many times as wide (the angle, not the cosine)
+export const GUARD = { cone: 0.64, window: 0.2, drop: 0.6, stagger: 0.75, twin: 1.3 };
 // the real swing, an experiment (TUNE.swing): a cut is a blade BLADE.reach long that sweeps `angle` degrees in `ticks` ticks, centred on the look at the press, and hits what it passes through as hard as it is moving against it.
 // ticks, angle and cd are the medium style's (STYLES). drop: the grip, metres below the eye. samples: poses tested between two ticks. weak: the speed (m/s) of the blade against the body where a shove becomes a cut (two suits at rest: 8.1 m/s for each metre from the grip). strong: the speed of the two suits against each other where a cut becomes a whip's (as WHIP.min: the arc's own speed does not count, or every swing made while closing went through a guard).
 // shove: the share of that speed both bodies get. thick: how near two blades must pass to clash. even: the share by which the faster blade must lead to win the clash. cd: seconds after the swing before the next. dead: a move input smaller than this picks no sweep

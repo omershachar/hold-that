@@ -5,9 +5,9 @@
 // no more than GRAV.power over the speed along the rope. Two ropes add. The pull stalls where the turn is LINE.maxG, as the reel always has, and a taut rope breaks at GRAV.breakG.
 // Letting go changes nothing: you leave with the speed you have. Pulling burns the tank, and only footing fills it.
 import * as THREE from 'three';
-import { V3, GRAV, LINE, STEP, IMPACT_TIERS } from './constants.js';
+import { V3, GRAV, LINE, STEP, R, IMPACT_TIERS } from './constants.js';
 import { W, emit } from './ctx.js';
-import { tether, anchored, crawlAxes } from './physics.js';
+import { tether, anchored, crawlAxes, sweepEnv } from './physics.js';
 import { freezePart } from './combat.js';
 import { releaseLine } from './line.js';
 
@@ -21,16 +21,25 @@ export const hasFooting = s => !!s.contact && !s.full && (!!s.grab || !!s.crawl 
 // the kick as a rope catches: toward the anchor, at once. It is the pull's first fifth of a second and is paid for as that; an empty tank kicks nobody
 export function ropeKick(s, l) {
   if (!fixedRope(l) || s.gas <= 0) return;
-  _e.subVectors(anchorOf(l), s.pos); const r = _e.length(); if (r <= LINE.min) return;
+  _e.subVectors(anchorOf(l), s.pos); const r = _e.length(); if (r <= GRAV.near) return;
   s.vel.addScaledVector(_e, GRAV.kick / r); s.gas = Math.max(0, s.gas - GRAV.kick / GRAV.pull);
 }
 // the pull of every rope in hand, for this tick, before the move. s.pulling: how many pulled
 export function ropePull(s, dt) {
   const G = GRAV; s.pulling = 0; if (s.gas <= 0 || held(s) || dt <= 0) return;
   let n = 0; _acc.set(0, 0, 0);
+  // coming in to land: Grab held on a rope. Within GRAV.landFrom of the anchor, or of whatever the flight is about to meet, the suit takes its speed down to one a hand can catch (landSpeed) at up to the pull,
+  // and further out the rope does not wind it past what that brake could take off again. Without Grab it arrives as fast as it is going, and the impact decides
+  if (s.wantGrab) { const sp = s.vel.length(); let zone = false, fixed = false;
+    for (const l of [s.line, s.line2]) if (l && fixedRope(l)) { fixed = true; if (anchorOf(l).distanceToSquared(s.pos) < G.landFrom * G.landFrom) zone = true; }
+    if (fixed) {
+      if (!zone && sp > G.landSpeed) zone = sweepEnv(s.pos, _d.copy(s.vel).divideScalar(sp), R) < G.landFrom;
+      if (zone && sp > G.landSpeed) { s.vel.multiplyScalar((sp - Math.min(G.pull * dt, sp - G.landSpeed)) / sp); s.gas = Math.max(0, s.gas - dt); s.pulling = 1; return; }
+      if (zone ? sp > G.landSpeed - G.pull * dt : sp * sp >= G.landSpeed * G.landSpeed + 2 * G.pull * G.landFrom) return; } }
   for (const l of [s.line, s.line2]) { if (!l || !fixedRope(l)) continue;
     _e.subVectors(anchorOf(l), s.pos); const r = _e.length(); if (r <= LINE.min) continue; _e.divideScalar(r);
     const vr = s.vel.dot(_e); _t.copy(s.vel).addScaledVector(_e, -vr); if (_t.lengthSq() / r >= LINE.maxG) continue; // the turn is all the body can take: it holds, and winds nothing
+    if (r < G.near) continue; // this near, a rope only holds
     _acc.addScaledVector(_e, vr > 0 ? Math.min(G.pull, G.power / vr) : G.pull); n++;
   }
   if (!n) return;
@@ -81,7 +90,7 @@ function settle(s, rolled) {
 // each tick, before a body moves: an impact whose moment for a late roll has passed is settled as it was, and a roll that has run its ticks ends (on the ground, standing)
 export function settleImpacts(s) {
   if (s.hit && W.tick - s.hit.tick >= GRAV.rollAfter) settle(s, false);
-  if (s.roll && W.tick >= s.roll.end) { if (s.roll.kind === 'ground' && s.contact && !s.full) { s.vel.set(0, 0, 0); s.grab = true; } s.roll = null; }
+  if (s.roll && W.tick >= s.roll.end) { if (s.roll.kind === 'ground' && s.contact && s.contact.n.y >= GRAV.footing && !s.full && !s.line && !s.line2) { s.vel.set(0, 0, 0); s.grab = true; } s.roll = null; }
 }
 
 /* The roll: Tuck's press (world.applyCommand sees the rising edge; held, it is the pose it always was). A press is first an attempt at a landing roll: an impact that
