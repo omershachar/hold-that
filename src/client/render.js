@@ -214,7 +214,7 @@ function buildForest() {
 function buildTrees(stars) {
   if (forestTrees) { forestRoom.remove(forestTrees); forestTrees.geometry.dispose(); }
   const pos = [], uv = [], col = [], nor = [], idx = [];
-  for (const st of stars) { const bough = st.part === 'bough';
+  for (const st of stars) { if (st.part === 'giant') continue; const bough = st.part === 'bough';
     for (let a = 0; a < 3; a++) for (const sg of [-1, 1]) { if (a === 1 && sg < 0 && !bough) continue; // a trunk's foot is in the ground
       const b = (a + 1) % 3, d = (a + 2) % 3, n = pos.length / 3, hA = a === 1 ? 0 : 2 - a, top = a === 1 && sg > 0;
       for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const p = st.c.toArray(); p[a] += sg * st.h.getComponent(a); p[b] += u * st.h.getComponent(b); p[d] += v * st.h.getComponent(d); pos.push(...p);
@@ -225,6 +225,16 @@ function buildTrees(stars) {
   forestTrees = new THREE.Mesh(geo, barkMat); forestRoom.add(forestTrees);
 }
 const _shadeM = new THREE.Matrix4(), _shadeQ = new THREE.Quaternion(), _shadeP = V3(), _shadeS = V3();
+// practice giants: pale figures of three plain blocks with a lit box at the back of the neck, the one place a blade counts. A giant that is down has its blocks far under the ground, and is not drawn
+let giantSet = null, giantMats = null;
+function buildGiants(giants) {
+  if (giantSet) { for (const m of giantSet.meshes) { forestRoom.remove(m); m.geometry.dispose(); } giantSet = null; } if (!giants || !giants.length) return;
+  giantMats = giantMats || [new THREE.MeshLambertMaterial({ color: 0xb9c4cc }), new THREE.MeshLambertMaterial({ color: 0x8e9ba6 }), new THREE.MeshBasicMaterial({ color: 0xff7a2a })];
+  giantSet = { giants, meshes: [] };
+  for (const g of giants) { const block = (b, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(b.h.x * 2, b.h.y * 2, b.h.z * 2), mat); m.position.copy(b.c); if (g.down && b !== g.weak) m.position.y += 1000; m.userData.giant = g; forestRoom.add(m); giantSet.meshes.push(m); };
+    g.boxes.forEach((b, i) => block(b, giantMats[i === 1 ? 1 : 0])); block(g.weak, giantMats[2]); }
+}
+function showGiants() { if (giantSet) for (const m of giantSet.meshes) m.visible = !m.userData.giant.down; }
 function forestShades(list) {
   let n = 0; for (const s of list) { if (s.dormant || n >= FOREST_SHADES) continue; const p = s.rpos || s.pos, k = 0.45 + clamp((p.y + HY) / 60, 0, 1) * 0.9; _shadeM.compose(_shadeP.set(p.x, -HY + 0.04, p.z), _shadeQ, _shadeS.set(k, 1, k)); forestShade.setMatrixAt(n++, _shadeM); }
   forestShade.count = n; forestShade.instanceMatrix.needsUpdate = true;
@@ -258,8 +268,8 @@ function tintStars() {
   for (const m of parts) if (m.instanceColor) m.instanceColor.needsUpdate = true;
   octaMesh.forEach((m, i) => m.material.emissive.copy(STAR_NEON).lerp(_tint.copy(gateLight[i]).multiplyScalar(1.5), 0.45));
 }
-export function setStars(stars) {
-  const m = new THREE.Matrix4(), { octa, parts, of } = starHalves(stars), n = [0, 0]; starsNow = stars; if (forestOn) buildTrees(stars);
+export function setStars(stars, giants = null) {
+  const m = new THREE.Matrix4(), { octa, parts, of } = starHalves(stars), n = [0, 0]; starsNow = stars; if (forestOn) { buildTrees(stars); buildGiants(giants); }
   for (const s of stars) { const k = of(s); m.compose(s.c, new THREE.Quaternion(), octa ? V3(s.s, s.s, s.s) : s.h.clone().multiplyScalar(2)); parts[k].setMatrixAt(n[k]++, m); }
   parts.forEach((p, k) => { p.count = n[k]; p.instanceMatrix.needsUpdate = true; }); tintStars();
 }
@@ -639,7 +649,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   whipShell.count = wi; whipEdge.count = we; whipShell.instanceMatrix.needsUpdate = whipEdge.instanceMatrix.needsUpdate = true;
   orbDark.count = od; orbLit.count = ol; orbDark.instanceMatrix.needsUpdate = orbLit.instanceMatrix.needsUpdate = true;
   beaconMesh.count = bi; beaconMesh.instanceMatrix.needsUpdate = true; if (beaconMesh.instanceColor) beaconMesh.instanceColor.needsUpdate = true;
-  if (forestOn) forestShades(list);
+  if (forestOn) { forestShades(list); showGiants(); }
 }
 
 /* thrown blades: tumbling end over end in flight, half buried in the steel where they stopped */

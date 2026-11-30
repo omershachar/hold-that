@@ -161,7 +161,7 @@ export const WORDS = {
   // missed or broke; what the surfaces are called there; the status line's first words; and the hint line. a: gas (false: the tank is empty)
   grav: {
     impact: { none: 'Rolled clear', stagger: 'Staggered', legs: 'Legs frozen', full: 'Frozen' }, rolled: 'rolled', miss: 'Rope missed', broke: 'Rope broke',
-    surface: { ground: 'the ground', trunk: 'a trunk', bough: 'a bough', edge: 'the edge' },
+    surface: { ground: 'the ground', trunk: 'a trunk', bough: 'a bough', giant: 'a giant', edge: 'the edge' },
     status: { stand: 'Standing on', hold: 'Holding', climb: 'Climbing', lean: 'Against', rope: 'On a rope', air: 'In the air', stun: 'Staggered' }, gas: 'Gas',
     hints: {
       stun: 'staggered: no rope, no jump, no cut',
@@ -204,7 +204,7 @@ export const WORDS = {
 /* A room with gravity: the HUD's words there. Nothing here is read in a room without gravity.
    s is the pilot's soldier as the sim has it (contact, grab, crawl, line, line2, gas); stunned: a stagger is running */
 // what a surface is called: a star there is a trunk or a bough (its part), a face that points up is the ground, and anything else is the room's edge
-export const gravSurface = (kind, star, ny) => WORDS.grav.surface[kind === 'star' && star ? (star.part === 'bough' ? 'bough' : 'trunk') : ny >= 0.7 ? 'ground' : 'edge'];
+export const gravSurface = (kind, star, ny) => WORDS.grav.surface[kind === 'star' && star ? (star.part === 'bough' || star.part === 'giant' ? star.part : 'trunk') : ny >= 0.7 ? 'ground' : 'edge'];
 const gravWhere = s => gravSurface(s.contact.kind, s.contact.star, s.contact.n.y);
 // which of the situations the pilot is in: one word for the status line and for the hint line
 export const gravState = (s, stunned) => stunned ? 'stun' : s.contact ? (s.crawl ? 'climb' : s.contact.n.y >= 0.7 ? 'stand' : s.grab ? 'hold' : 'lean') : s.line || s.line2 ? 'rope' : 'air';
