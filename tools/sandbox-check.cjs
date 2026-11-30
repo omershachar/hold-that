@@ -60,6 +60,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
         const frames = () => page.evaluate(() => new Promise(r => { const f = document.getElementById('game').contentWindow; let n = 3; const g = () => (--n <= 0 ? r() : f.requestAnimationFrame(g)); f.requestAnimationFrame(g); }));
         // (staged twice with frames between: in a headless browser the first event after the pointer is taken turns the look once, whatever it was set to)
         const stage = () => page.evaluate(() => { const b = __sandbox.game, w = b.world, p = b.player; if (b.state.paused) b.togglePause(); b.setManual(true);
+          for (const o of w.soldiers) if (o !== p) o.dormant = true; // since bots fly in the forest (#176) a duel's bot comes at you and staggers the rope test: this check is about your rope, so it sleeps
           const bough = w.stars.filter(st => st.part === 'bough').sort((a, c) => Math.hypot(a.c.x, a.c.z) - Math.hypot(c.c.x, c.c.z))[0];
           const trunk = w.stars.filter(st => st.part === 'trunk').sort((a, c) => Math.hypot(a.c.x - bough.c.x, a.c.z - bough.c.z) - Math.hypot(c.c.x - bough.c.x, c.c.z - bough.c.z))[0], away = Math.sign(bough.c.z - trunk.c.z); // under the half of the bough away from its trunk: the small swing the rope gives must not reach the trunk
           p.pos.set(bough.c.x, bough.min.y - 14, bough.c.z + away * 2.5); p.vel.set(0, 0, 0); p.grab = false; p.contact = null; b.P.setDown = null; b.P.bodyQ.identity(); b.P.pitch = 1.5;
