@@ -16,7 +16,8 @@ import { solveArm, poseLegs, HIP, LEG, swordHands, TWIN } from './rig.js';
 import { nearestSurface } from '../sim/physics.js';
 import { trunkRadius, canopyMasses, SIDES, ROOTS, DENT } from './forest.js';
 import { springTo, springVec, leanOf, LEAN, rollPose, ROLL, stumble, collapse, COLLAPSE, swingTwist, followBlade, kick, spring } from './motion.js';
-import { makeFigures, dropFigures, poseFigures } from './giantfig.js';
+import { makeFigures, dropFigures, poseFigures, figureEvent, mouthOf, setFigureGore, setFigureBleed, setFigureDetail } from './giantfig.js';
+import { makeBlood, setCap, spray, stepBlood, stainScale } from './blood.js';
 
 const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 
@@ -49,7 +50,7 @@ export function applyQuality(level, why) {
   renderer.setPixelRatio(q.scale);
   for (const rt of [composer.renderTarget1, composer.renderTarget2]) { if (rt.samples !== q.msaa) { rt.samples = q.msaa; rt.dispose(); } }
   const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); composer.setPixelRatio(q.scale); composer.setSize(w, h); bloom.setSize(Math.max(256, w / 2), Math.max(256, h / 2));
-  forestQuality(); dlog('quality', { level, name: q.name, why: why || 'set', scale: q.scale });
+  forestQuality(); setFigureDetail(giantFigs, level); dlog('quality', { level, name: q.name, why: why || 'set', scale: q.scale });
   return q;
 }
 const useBloom = () => QUALITY[GFX.level].bloom;
@@ -363,7 +364,8 @@ export function speedFx(vel, k) {
 const _shadeM = new THREE.Matrix4(), _shadeQ = new THREE.Quaternion(), _shadeP = V3(), _shadeS = V3();
 // the giants: figures built from code that walk, turn, reach and fall as the rules say (giantfig.js). Made when a battle's boxes are, posed every frame (renderGiants)
 let giantFigs = null, giantRoom = null;
-function buildGiants(giants, room = forestRoom) { dropFigures(giantFigs); giantFigs = null; giantRoom = room; if (giants && giants.length) giantFigs = makeFigures(giants, room); }
+function buildGiants(giants, room = forestRoom) { dropFigures(giantFigs); giantFigs = null; giantRoom = room; if (giants && giants.length) { giantFigs = makeFigures(giants, room); setFigureDetail(giantFigs, GFX.level); } }
+export const giantEvent = e => figureEvent(giantFigs, e); // a wind-up, a scream, a lunge, a leap: a moment the giant's figure plays
 export function renderGiants(world, me, dt) { if (giantFigs && giantFigs[0] && world.giants && giantFigs[0].g === world.giants[0]) poseFigures(giantFigs, world, camera, me, dt, wildsOn ? wildsFar || WILDS_FOG[GFX.level] : Infinity); }
 function forestShades(list) {
   let n = 0; for (const s of list) { if (s.dormant || n >= FOREST_SHADES) continue; const p = s.rpos || s.pos, k = 0.45 + clamp((p.y + HY) / 60, 0, 1) * 0.9; _shadeM.compose(_shadeP.set(p.x, -HY + 0.04, p.z), _shadeQ, _shadeS.set(k, 1, k)); forestShade.setMatrixAt(n++, _shadeM); }
@@ -920,7 +922,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   for (let i = 0; i < n; i++) {
     const s = list[i]; let pos = s.rpos || s.pos;
     if (!s.rq) s.rq = s.q.clone(); else if (s.pilot != null || s.full || ease >= 1) s.rq.copy(s.q); else s.rq.slerp(s.q, ease);
-    const limp = hurt && s.full; // down, in a room with gravity: it falls forward onto its knees
+    const limp = hurt && (s.full || (goreOn && !!s.inHand && !!s.torn)); // down, in a room with gravity: it falls forward onto its knees (and one being eaten hangs limp in the fist)
     let q = s.tq && s.tq.w < 0.99999 ? _tilt.copy(s.rq).multiply(s.tq) : s.rq; // on top of where it faces, a body tumbles
     const A = s.anim || (s.anim = makeAnim(s)); let tuck = 0;
     if (limp) { if (A.downT < 0) A.downT = now; const c = collapse((now - A.downT) / 1000); q = _lean.copy(q).multiply(_lq.setFromAxisAngle(X_AXIS, 0.34 + c * (COLLAPSE.lean - 0.34))); if (g > 0) pos = _la2.copy(pos).addScaledVector(Y_AXIS, -c * COLLAPSE.drop); }
@@ -1020,6 +1022,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
         else { if (rig.rope[1]) _sh.copy(ROPE_BLADE[1]); we = handSword(i, partMeshes.hilt2, partMeshes.edge2, pos, q, sc, rig.gk, TWIN.up[1], s.whip, we, A.ftArm === 1 ? ft : 0, A.ftDir); }
       }
     }
+    if (s.torn && goreOn) tearDraw(s, A, i, pos, q, sc, col);
     if (s.whip) { // a tell at any range: the shell, and a short trail along the line it is on
       if (wi < 32) { _v.copy(pos).addScaledVector(s.up, 0.25); _s.setScalar((0.95 + Math.sin(now / 45) * 0.07) * sc); _m4.compose(_v, q, _s); whipShell.setMatrixAt(wi++, _m4); }
       if (Math.random() < dt * 70) emit(_v.copy(pos).addScaledVector(s.up, 0.25), V3(), WHIP_GLOW, 0.3, 0.4, 2, 0.4);
@@ -1041,6 +1044,68 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
 }
 
 /* thrown blades: tumbling end over end in flight, half buried in the steel where they stopped */
+/* gore (the Gore setting, on unless turned off): blood out of two capped pools (blood.js) drawn as one cloud of drops and one set of stains, and torn limbs, pooled too.
+   With it off the same sprays are dust, nothing stains and every body stays whole. Low uses a third of the pools */
+let goreOn = SET.gore !== 0;
+const blood = makeBlood();
+const bloodGeo = new THREE.BufferGeometry(); bloodGeo.setAttribute('position', new THREE.BufferAttribute(blood.pos, 3).setUsage(THREE.DynamicDrawUsage));
+const bloodSize = new Float32Array(blood.nd); bloodGeo.setAttribute('aSize', new THREE.BufferAttribute(bloodSize, 1).setUsage(THREE.DynamicDrawUsage)); bloodGeo.setAttribute('aDark', new THREE.BufferAttribute(blood.dark, 1).setUsage(THREE.DynamicDrawUsage)); bloodGeo.setAttribute('aMist', new THREE.BufferAttribute(blood.mist, 1).setUsage(THREE.DynamicDrawUsage));
+const bloodMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uRed: { value: new THREE.Color(0.3, 0.01, 0.015) }, uDark: { value: new THREE.Color(0.16, 0.02, 0.03) } },
+  vertexShader: 'attribute float aSize; attribute float aDark; attribute float aMist; varying float vD; varying float vM; void main(){ vD=aDark; vM=aMist; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=aSize*(420.0/max(1.0,-mv.z)); gl_Position=projectionMatrix*mv; }',
+  fragmentShader: 'uniform vec3 uRed; uniform vec3 uDark; varying float vD; varying float vM; void main(){ vec2 d=gl_PointCoord-0.5; float r=length(d); if(r>0.5) discard; gl_FragColor=vec4(mix(uRed,uDark,vD),mix(0.97,0.32*(1.0-r*2.0),vM)); }' });
+const bloodPts = new THREE.Points(bloodGeo, bloodMat); bloodPts.frustumCulled = false; scene.add(bloodPts);
+const stainGeo = new THREE.CircleGeometry(1, 12); stainGeo.rotateX(-Math.PI / 2);
+const stains = new THREE.InstancedMesh(stainGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), blood.ns);
+stains.count = 0; stains.frustumCulled = false; stains.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(stains);
+const STAIN_RED = new THREE.Color(0.11, 0.004, 0.008), STAIN_DARK = new THREE.Color(0.05, 0.006, 0.01), GORE_DUST = new THREE.Color(0.5, 0.45, 0.36);
+// the Gore setting: off, a spray is dust and nothing stains or tears
+export function setGore(on) { goreOn = !!on; blood.stainsOn = goreOn; bloodMat.uniforms.uRed.value.copy(goreOn ? new THREE.Color(0.3, 0.01, 0.015) : GORE_DUST); bloodMat.uniforms.uDark.value.copy(goreOn ? STAIN_DARK : GORE_DUST); setFigureGore(goreOn); if (!goreOn) stains.count = 0; }
+setFigureGore(goreOn);
+const _bd = V3(), _bu = V3(0, 1, 0), X_AXIS3 = V3(1, 0, 0), WHITE_C = new THREE.Color(1, 1, 1), _eul = new THREE.Euler();
+// a spray of blood (dust with gore off): n drops out of `at` along `dir`. dark: a giant's
+export function bleed(at, dir, n, speed = 4, spread = 2, dark = 0, big = 1, mist = 0) { spray(blood, at, dir || _bu, goreOn ? n : Math.ceil(n / 3), speed, spread, dark, Math.random, big, mist); }
+// a bite or a wound at its worst: a burst of large fast drops, a thick stream pouring down, and a mist round it
+export function gush(at, dir, k = 1, dark = 0) { bleed(at, dir, 36 * k, 9, 4, dark, 1.4); bleed(at, _gdn, 24 * k, 2.5, 0.5, dark, 1.6); if (goreOn) bleed(at, dir, 10 * k, 1.5, 1.5, dark, 1, 1); }
+const _gdn = V3(0, -1, 0);
+setFigureBleed(bleed);
+// torn limbs, loose: the bit of s.torn each one is, the soldier's colour, held in a giant's mouth (chewed, then swallowed) or thrown and lying on the ground
+const MAX_LOOSE = 10, loose = Array.from({ length: MAX_LOOSE }, () => ({ on: false, bit: 0, pos: V3(), vel: V3(), q: new THREE.Quaternion(), spin: V3(), giant: -1, until: 0, t: 0, col: new THREE.Color() }));
+const looseMesh = new THREE.InstancedMesh(GEO.limb, soldierMat, MAX_LOOSE); looseMesh.count = MAX_LOOSE; looseMesh.frustumCulled = false; looseMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(looseMesh);
+for (let k = 0; k < MAX_LOOSE; k++) { looseMesh.setMatrixAt(k, HIDE); looseMesh.setColorAt(k, WHITE_C); }
+let looseHead = 0; const isOn = L => L.on, anyLoose = () => loose.some(isOn);
+function throwLimb(bit, at, col, giant) { const L = loose[looseHead]; looseHead = (looseHead + 1) % MAX_LOOSE; L.on = true; L.bit = bit; L.pos.copy(at); L.vel.set((Math.random() - 0.5) * 4, 3 + Math.random() * 3, (Math.random() - 0.5) * 4);
+  L.spin.set(Math.random() * 8 - 4, Math.random() * 8 - 4, Math.random() * 8 - 4); L.giant = giant; L.until = performance.now() + 1400 + Math.random() * 800; L.t = 0; L.col.copy(col); }
+// a giant lets go of what it held (giantDrop): whatever of it is in its mouth is flung out
+export function flingFrom(giant) { for (const L of loose) if (L.on && L.giant === giant) { L.giant = -1; L.vel.set((Math.random() - 0.5) * 10, 4, (Math.random() - 0.5) * 10); } }
+// what a torn soldier is drawn without, and the tear itself the frame it happens: bits are its left arm, right arm, left leg, right leg, head (s.torn from the rules)
+const TORN_PARTS = [['upperR', 'foreR', 'handR', 'fingR'], ['upperL', 'foreL', 'handL', 'fingL'], ['thighR', 'shinR', 'bootR'], ['thighL', 'shinL', 'bootL'], ['head', 'visor', 'torso']]; // (the last: the head and the body)
+const TORN_AT = [V3(0.33, 0.35, 0.05), V3(-0.33, 0.35, 0.05), V3(0.13, -0.5, 0), V3(-0.13, -0.5, 0), V3(0, 0.8, 0)];
+function tearDraw(s, A, i, pos, q, sc, col) {
+  const was = A.torn | 0; A.torn = s.torn;
+  for (let b = 0; b < 5; b++) { if (!(s.torn & (1 << b))) continue; for (const k of TORN_PARTS[b]) partMeshes[k].setMatrixAt(i, HIDE);
+    _bd.copy(TORN_AT[b]).multiplyScalar(sc).applyQuaternion(q).add(pos);
+    if (!(was & (1 << b))) { gush(_bd, _bu, 1.2); throwLimb(b, _bd, col, s.inHand ? s.inHand.giant : -1); } // the tear: a burst, and the limb comes away
+    else if (Math.random() < 0.3) bleed(_bd, _gdn, 3, 1.5, 0.4, 0, 1.3); } // a stump pours
+}
+const _lp = V3(), _lq3 = new THREE.Quaternion(), _ls3 = V3();
+// every frame: the drops fall and stain, the stains are laid, the loose limbs ride a mouth or fall and lie
+export function renderBlood(world, dt) {
+  setCap(blood, GFX.level); const floor = world.groundAt ? (x, z) => world.groundAt(x, z) : world.gravity > 0 ? () => -HY : () => -1e9;
+  stepBlood(blood, dt, floor);
+  let drops = 0; for (let k = 0; k < blood.nd; k++) { bloodSize[k] = blood.life[k] > 0 ? blood.size[k] * (1 - 0.5 * blood.age[k] / blood.life[k]) : 0; if (bloodSize[k] > 0) drops++; } bloodPts.visible = drops > 0; // none: no draw call
+  bloodGeo.attributes.position.needsUpdate = bloodGeo.attributes.aSize.needsUpdate = bloodGeo.attributes.aDark.needsUpdate = bloodGeo.attributes.aMist.needsUpdate = true;
+  let n = 0; if (goreOn) for (let k = 0; k < blood.ns; k++) { const r = stainScale(blood.sage[k], blood.ssize[k]); if (r <= 0) continue; _ls3.set(r, 1, r * (0.8 + (k % 5) * 0.08)); _lq3.setFromAxisAngle(Y_AXIS, k * 2.4);
+    _m4.compose(_lp.set(blood.spos[k * 3], blood.spos[k * 3 + 1] + (k % 7) * 0.002, blood.spos[k * 3 + 2]), _lq3, _ls3); stains.setMatrixAt(n, _m4); stains.setColorAt(n++, blood.sdark[k] ? STAIN_DARK : STAIN_RED); }
+  stains.count = n; stains.visible = n > 0; stains.instanceMatrix.needsUpdate = true; if (stains.instanceColor) stains.instanceColor.needsUpdate = true;
+  const now = performance.now(); looseMesh.visible = goreOn && anyLoose();
+  for (let k = 0; k < MAX_LOOSE; k++) { const L = loose[k]; if (!L.on || !goreOn) { looseMesh.setMatrixAt(k, HIDE); continue; } L.t += dt;
+    if (L.giant >= 0 && mouthOf(giantFigs, L.giant, _lp)) { if (now > L.until) { L.on = false; looseMesh.setMatrixAt(k, HIDE); continue; } // swallowed
+      L.pos.copy(_lp); L.q.setFromAxisAngle(X_AXIS3, Math.PI / 2 + Math.sin(now / 90) * 0.4); if (Math.random() < dt * 6) bleed(L.pos, _bu, 2, 1, 0.8); }
+    else { L.giant = -1; const gy = floor(L.pos.x, L.pos.z) + 0.1; if (L.pos.y > gy) { L.vel.y -= 9.81 * dt; L.pos.addScaledVector(L.vel, dt); _lq3.setFromEuler(_eul.set(L.spin.x * dt, L.spin.y * dt, L.spin.z * dt)); L.q.multiply(_lq3); if (L.pos.y <= gy) { L.pos.y = gy; L.q.setFromAxisAngle(Z_AXIS, Math.PI / 2); bleed(L.pos, _bu, 6, 1.5, 1); } }
+      if (L.t > 40) { L.on = false; looseMesh.setMatrixAt(k, HIDE); continue; } }
+    const head = L.bit === 4; _ls3.set(head ? 0.3 : 0.16, head ? 0.32 : 0.62, head ? 0.32 : 0.18); _m4.compose(L.pos, L.q, _ls3); looseMesh.setMatrixAt(k, _m4); looseMesh.setColorAt(k, L.col); }
+  looseMesh.instanceMatrix.needsUpdate = true; if (looseMesh.instanceColor) looseMesh.instanceColor.needsUpdate = true;
+}
 const MAX_BLADES = 64;
 const flyEdge = instanced(edgeMat, MAX_BLADES), flyHilt = instanced(hiltMat, MAX_BLADES);
 const _ax = V3(), _tq = new THREE.Quaternion();
@@ -1048,7 +1113,7 @@ export function renderBlades(world, dt) {
   const now = performance.now(), long = world.gravity > 0, el = long ? swordOf(world) - ARC_HAND - 0.06 : 0.85; let n = 0; // a long sword (a room with gravity) flies and sticks at its length
   for (const b of world.blades) {
     if (n >= MAX_BLADES) break;
-    _dir.copy(b.state === 'stuck' || b.state === 'in' ? b.dir : b.state === 'loose' || b.state === 'rope' ? _ax.set(0.3, 1, 0.2) : b.vel); // on a rope it hangs, turning a little if (_dir.lengthSq() < 1e-6) _dir.set(0, 0, 1); _dir.normalize();
+    _dir.copy(b.state === 'stuck' || b.state === 'in' ? b.dir : b.state === 'loose' || b.state === 'rope' ? _ax.set(0.3, 1, 0.2) : b.vel); /* on a rope it hangs, turning a little */ if (_dir.lengthSq() < 1e-6) _dir.set(0, 0, 1); _dir.normalize();
     _bq.setFromUnitVectors(Y_AXIS, _dir);
     if (b.state !== 'stuck' && b.state !== 'in') { _ax.set(1, 0, 0); _tq.setFromAxisAngle(_ax, (now - (b.seen || (b.seen = now))) / 1000 * (b.state === 'fly' ? 26 : b.state === 'rope' ? 3.5 : 2)); _bq.multiply(_tq); _v.copy(b.pos); }
     else _v.copy(b.pos).addScaledVector(_dir, b.state === 'in' ? (long ? 0.12 - el / 2 : -0.3) : long ? -el / 2 : -0.42); // the tip is in the wall, or in the suit
@@ -1195,4 +1260,4 @@ export function resize() { GFX.lastDraw = 0; const w = window.innerWidth, h = wi
 export function render() { if (forestOn) forestTick(); else if (wildsOn) wildsTick(); if (useBloom()) composer.render(); else renderer.render(scene, camera); }
 
 // wipe transient effects between battles
-export function clearFx() { beams.length = 0; flyEdge.count = flyHilt.count = 0; for (let k = 0; k < MAX_P; k++) { pLife[k] = 0; pSize[k] = 0; } for (let g = 0; g < 2; g++) for (let i = 0; i < 4; i++) setCornerLit(g, i, false); showPreview(null); lineGeo.setDrawRange(0, 0); whipShell.count = whipEdge.count = 0; }
+export function clearFx() { for (let k = 0; k < blood.nd; k++) blood.life[k] = 0; for (let k = 0; k < blood.ns; k++) blood.sage[k] = 1e9; for (const L of loose) L.on = false; beams.length = 0; flyEdge.count = flyHilt.count = 0; for (let k = 0; k < MAX_P; k++) { pLife[k] = 0; pSize[k] = 0; } for (let g = 0; g < 2; g++) for (let i = 0; i < 4; i++) setCornerLit(g, i, false); showPreview(null); lineGeo.setDrawRange(0, 0); whipShell.count = whipEdge.count = 0; }

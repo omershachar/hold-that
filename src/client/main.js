@@ -27,7 +27,7 @@ import { Audio, Music } from './audio.js';
 import {
   canvas, renderer, camera, composer, QUALITY, GFX, applyQuality, setRoom, setStars, setGateColor, setCornerLit, addBeam, beams, emit, ICE, frostBurst, addImpact, setHurtLook,
   updateFx, vmGun, vmLamp, kneeMat, knees, FROZEN_COLOR, renderSoldiers, showPreview, resize, render, clearFx,
-  renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, swayViewModel, vmSleeveMat, viewModel, renderLines, WHIP_GLOW, setArcAlpha, speedFx, renderGiants,
+  renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, swayViewModel, vmSleeveMat, viewModel, renderLines, WHIP_GLOW, setArcAlpha, speedFx, renderGiants, giantEvent, renderBlood, bleed, gush, setGore, flingFrom,
 } from './render.js';
 import { nearestGiant } from './giantfig.js';
 
@@ -496,6 +496,8 @@ const colorOfArmy = id => { let c = armyColors.get(id); if (!c) { c = new THREE.
 function handleEvents() {
   const live = state.mode === 'play' || state.mode === 'outro'; const mine = mySoldier() || NOBODY;
   for (const e of drainEvents(world)) {
+    if (e.giant != null && e.type.startsWith('giant')) giantEvent(e);
+    if (e.type.startsWith('giant')) goreEvent(e, mine);
     switch (e.type) {
       // the giants (src/sim/giants.js): a footfall you feel from far off, a stomp that throws up the ground, the sting the first time one sees you, a hand closing on you
       case 'giantStep': case 'giantStomp': { if (e.type === 'giantStomp' && e.phase !== 'down') break; const at = V3().fromArray(e.at), stomp = e.type === 'giantStomp', k = 1 + e.size * 0.5;
@@ -1224,6 +1226,27 @@ function viewWeight(s, dt) {
   const hit = mo ? kick((now - FX.vmKickT) / 1000, 0.22) : 0, pull = mo ? kick((now - FX.vmPullT) / 1000, 0.3) : 0;
   swayViewModel(CAM.sway.x + _bob.x, CAM.sway.y + _bob.y - pull * 0.015, hit * 0.05 + pull * 0.045, CAM.sway.y * 1.6 + hit * 0.12, -CAM.sway.x * 1.4, CAM.sway.x * 1.2);
 }
+/* gore (the Gore setting, on unless turned off; off, the sprays are dust and bodies stay whole): blood for every bite, cut and blow of a giant's, and in first person,
+   held in a fist: the view reddens and shakes, and the last bite cuts to black. The rules say what happens (giantEat, giantDrop, s.torn); this only shows it */
+const GORE = { blackT: -1e9 }; let veilDiv = null;
+const veilEl = () => veilDiv || (veilDiv = Object.assign(document.body.appendChild(document.createElement('div')), { id: 'goreveil' }));
+const _gv = V3(), _gd = V3();
+function goreEvent(e, mine) {
+  const g = world.giants && world.giants[e.giant], at = e.at ? _gv.fromArray(e.at) : null;
+  switch (e.type) {
+    case 'giantEat': { const v = world.soldiers[e.victim]; if (!v) break; gush(v.rpos || v.pos, _gd.set(Math.random() - 0.5, 0.8, Math.random() - 0.5).normalize(), 1.6);
+      if (v === mine && state.mode === 'play') { FX.shake = Math.max(FX.shake, 1); if (e.part === 'body' || e.part === 'head' || e.last || v.full) GORE.blackT = performance.now(); } break; }
+    case 'giantDrop': flingFrom(e.giant); break;
+    case 'giantDown': if (at) gush(at, _gd.set(0, 1, 0), 2, 1); break; // the nape cut: a giant bleeds too, darker
+    case 'giantArm': if (at) gush(at, _gd.set(0, 0.5, 0), 1.2, 1); break;
+    case 'giantSwat': case 'giantCrush': if (at) gush(at, _gd.set(0, 1, 0), e.type === 'giantCrush' ? 1.6 : 0.8); break;
+  }
+}
+function goreVeil(s, dt) {
+  const el = veilDiv || (s && s.inHand ? veilEl() : null); if (!el) return; const now = performance.now(), black = now - GORE.blackT < 1800 && s && (s.full || s.inHand);
+  const held = state.mode === 'play' && !!s && !!s.inHand; P.heldT = held ? (P.heldT || 0) + dt : 0; if (held) FX.shake = Math.max(FX.shake, 0.35);
+  el.classList.toggle('gore', !!SET.gore); el.classList.toggle('black', !!black); el.style.opacity = black ? 1 : held ? Math.min(0.85, 0.25 + P.heldT * 0.22).toFixed(3) : 0;
+}
 function introCamera(dt) {
   const it = state.intro; it.t += dt; const u = clamp(it.t / it.dur, 0, 1); const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
   const start = V3(0, 0, GATE_Z[mySide()] - Math.sign(GATE_Z[mySide()]) * -(CORRIDOR - 1.2)); const end = mySoldier().pos.clone().addScaledVector(Y_AXIS, EYE);
@@ -1379,6 +1402,7 @@ function frame(now) {
   renderSoldiers(world, state.mode === 'play' || state.mode === 'intro' ? s : null, state.attract || state.watching ? null : mySide(), P.selected, dt);
   ANIM.ms += performance.now() - animT; ANIM.n++;
   renderBlades(world, dt); renderFlags(world); if (world.vents) pulseVents();
+  renderBlood(world, dt); goreVeil(s, dt);
   if (world.giants) { renderGiants(world, s, dt); const n = s && (state.mode === 'play' || state.mode === 'outro') && !state.paused ? nearestGiant(world, s.pos).near : 0; Audio.giantBreath(n * n); dreadEl().style.opacity = (n * n * 0.85).toFixed(3); }
   else if (dreadDiv) { dreadDiv.style.opacity = 0; Audio.giantBreath(0); }
   viewModel.visible = !freecam && !state.watching; speedFx(null); FX.wind = FX.pull = 0; // updateCamera sets them again for your own view
@@ -1418,7 +1442,7 @@ function spectateOwn(on) {
 }
 // a battle of your own in a room with gravity: weightless rooms, a room on a server and the title's battle are never tuned
 function tuneOk() { return !!world && world.gravity > 0 && !state.online && !state.attract; }
-const TP = makeTuner({ world: () => world, ok: tuneOk, watching: () => state.watching, watch: spectateOwn, next: d => cycleFollow(d), free: () => toggleFree(), freeOn: () => !!V.free,
+const TP = makeTuner({ world: () => world, gore: () => { setGore(SET.gore); syncSettingsUI(); }, ok: tuneOk, watching: () => state.watching, watch: spectateOwn, next: d => cycleFollow(d), free: () => toggleFree(), freeOn: () => !!V.free,
   sideName: side => { const a = world && world.armies.find(a => a.side === side); return a ? a.short : ['Kestrel', 'Condor'][side]; },
   closed: () => { if (state.mode === 'play' && !state.paused && !state.watching) { $('lockhint').hidden = isTouch || input.pad || !!document.pointerLockElement || P.dragLook; focusGame(); } } });
 // F2 or the pause menu's Tune: the panel at the side, the battle beside it, held until you let it run. Elsewhere one line says where it works
@@ -1526,13 +1550,13 @@ function syncSettingsUI() {
   $('qualityNote').textContent = `Now rendering ${QUALITY[GFX.level].name} at ${QUALITY[GFX.level].scale.toFixed(2)}x scale${GFX.auto ? ' (auto)' : ''}.`;
 }
 function applyChosenQuality() { GFX.auto = SET.quality < 0; GFX.lowStreak = GFX.highStreak = 0; applyQuality(SET.quality < 0 ? AUTO_START : SET.quality, 'settings'); }
-const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sPreview', 'preview'], ['sLineHint', 'lineHint'], ['sAutoCatch', 'autoCatch'], ['sTrim', 'trim'], ['sHints', 'hints'], ['sRollKeys', 'rollKeys'], ['sSwing', 'swing'], ['sMusicOn', 'musicOn']];
+const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sGore', 'gore'], ['sPreview', 'preview'], ['sLineHint', 'lineHint'], ['sAutoCatch', 'autoCatch'], ['sTrim', 'trim'], ['sHints', 'hints'], ['sRollKeys', 'rollKeys'], ['sSwing', 'swing'], ['sMusicOn', 'musicOn']];
 $('sSens').addEventListener('input', e => { SET.sens = +e.target.value; $('sSensV').textContent = SET.sens.toFixed(1); });
 $('sPadLook').addEventListener('input', e => { SET.padLook = +e.target.value; $('sPadLookV').textContent = SET.padLook.toFixed(1); });
 $('sFov').addEventListener('input', e => { SET.fov = +e.target.value; $('sFovV').textContent = SET.fov; camera.fov = fitFov(); camera.updateProjectionMatrix(); });
 $('sMusic').addEventListener('input', e => { SET.music = +e.target.value; $('sMusicV').textContent = SET.music; Audio.applyVolumes(); });
 $('sSfx').addEventListener('input', e => { SET.sfx = +e.target.value; $('sSfxV').textContent = SET.sfx; Audio.applyVolumes(); Audio.click(); });
-for (const [id, key] of SEGS) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SET[key] = +b.dataset.v; if (key === 'musicOn') Audio.applyVolumes(); if (key === 'quality') applyChosenQuality(); if (key === 'swing' || key === 'rollKeys') renderKeymap(); syncSettingsUI(); Audio.click(); });
+for (const [id, key] of SEGS) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SET[key] = +b.dataset.v; if (key === 'musicOn') Audio.applyVolumes(); if (key === 'quality') applyChosenQuality(); if (key === 'gore') setGore(SET.gore); if (key === 'swing' || key === 'rollKeys') renderKeymap(); syncSettingsUI(); Audio.click(); });
 $('settingsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openSettings('title'); });
 $('pauseSettings').addEventListener('click', () => { Audio.click(); openSettings('pause'); });
 $('settingsClose').addEventListener('click', () => { Audio.click(); closeSettings(); });

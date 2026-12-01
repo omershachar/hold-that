@@ -6,7 +6,7 @@
 // listeners (the workbench records them on their tick). A battle it may not tune (weightless, online, the title's) gets the rules' own numbers.
 import { GRAV, LINE, TRIM, PUSH_MAX } from '../sim/index.js';
 import { BOT_FOREST } from '../sim/forestbot.js'; // not on the sim's public surface yet: index.js would need to export it
-import { store } from './settings.js';
+import { store, SET, saveSettings } from './settings.js';
 import { WORDS } from './words.js';
 import { KNOBS, CARDS, CARD_PRESETS, PRESETS, knob, knobDefaults, setTable, sayValue, fullSet, onlyChanged, applyPreset, presetOf, SAY, hurtFalls, HURT_TOP, TIER_WORD, BODY, LEVEL_WORD,
   readSets, saveSet, dropSet, knobLine, benchLink, botRow, newScore, tally, ropeRun } from './tune.js';
@@ -75,7 +75,7 @@ export function makeTuner(host) {
     if (T.built) return; T.built = true; const r = root();
     r.innerHTML = `<div class="tune-head"><div><div class="eyebrow">${W.eyebrow}</div><h2>${W.heading}</h2></div><button type="button" class="btn" id="tuneClose">${W.done}</button></div>
       <p class="how">${esc(W.how)}</p>
-      <div class="ctl"><button type="button" class="tbtn" id="tuneHold"></button>${seg('spd', SPEEDS.map((s, i) => ({ id: String(s), label: W.speed.split('|')[i] })))}</div>
+      <div class="ctl"><button type="button" class="tbtn" id="tuneHold"></button>${seg('spd', SPEEDS.map((s, i) => ({ id: String(s), label: W.speed.split('|')[i] })))}${seg('gore', W.gore.split('|').map((label, i) => ({ id: String(1 - i), label })))}</div>
       <div class="whole"><span class="tl">${W.whole}</span>${seg('wp', PRESETS)}</div>
       <div class="score" id="tuneScore" hidden></div>
       <div class="tune-tabs" role="tablist">${[...CARDS, { id: 'mine', title: W.mine }].map(c => `<button type="button" role="tab" data-c="${c.id}">${esc(c.title)}<i class="dot" aria-hidden="true"></i></button>`).join('')}</div>
@@ -95,6 +95,7 @@ export function makeTuner(host) {
       if (b.dataset.c) { T.card = b.dataset.c; return render(); }
       const s = b.closest('.seg');
       if (s && s.classList.contains('spd')) { T.rate = +b.dataset.p; return render(); }
+      if (s && s.classList.contains('gore')) { SET.gore = +b.dataset.p; saveSettings(); if (host.gore) host.gore(); return render(); } // the same setting as in Settings
       if (s && s.classList.contains('wp')) return T.set(applyPreset(T.vals, b.dataset.p), 'ui');
       if (s && s.classList.contains('cp')) return T.set(applyPreset(T.vals, b.dataset.p, b.closest('.tune-card').dataset.card), 'ui');
       if (s && s.classList.contains('lv')) { const side = +b.closest('.side').dataset.side; return T.set({ ...T.vals, [side ? 'botsC' : 'botsK']: +b.dataset.p }, 'ui'); }
@@ -127,6 +128,7 @@ export function makeTuner(host) {
     for (const c of r.querySelectorAll('.tune-card')) c.hidden = c.dataset.card !== T.card;
     const hold = $('tuneHold'); hold.textContent = T.held ? W.held : W.run; hold.setAttribute('aria-pressed', String(T.held));
     for (const b of r.querySelectorAll('.spd button')) b.setAttribute('aria-pressed', String(+b.dataset.p === T.rate));
+    for (const b of r.querySelectorAll('.gore button')) b.setAttribute('aria-pressed', String(+b.dataset.p === (SET.gore ? 1 : 0)));
     const whole = presetOf(T.vals); for (const b of r.querySelectorAll('.wp button')) b.setAttribute('aria-pressed', String(b.dataset.p === whole));
     for (const el of r.querySelectorAll('label.tk')) { const k = knob(el.dataset.k), v = cur[k.key], set = T.vals[k.key] != null, inp = el.querySelector('input');
       if (document.activeElement !== inp || +inp.value !== v) inp.value = v; el.querySelector('output').textContent = sayValue(k, v, DEF[k.key]); el.querySelector('.was').textContent = set ? W.was({ v: sayValue(k, DEF[k.key], DEF[k.key]) }) : ''; el.classList.toggle('set', set); }

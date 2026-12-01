@@ -720,3 +720,6 @@ body.tuning #watchbar{left:calc((100vw - var(--tune-w)) / 2);max-width:calc(100v
 @media (max-width:640px) and (orientation:portrait){#tune{top:auto;left:0;width:auto;height:62vh;border-left:0;border-top:1px solid var(--edge)}}
 body.touch #tune .tk input{min-height:40px}
 #dread{position:fixed;inset:0;pointer-events:none;z-index:7;opacity:0;background:radial-gradient(ellipse at center,rgba(4,2,3,0) 35%,rgba(4,2,3,.6) 75%,rgba(4,2,3,.95) 100%)} /* a giant near: the edge of the screen darkens (main.js) */
+#goreveil{position:fixed;inset:0;pointer-events:none;z-index:8;opacity:0;transition:opacity .25s;background:radial-gradient(ellipse at center,rgba(20,18,16,.25) 30%,rgba(20,18,16,.9) 100%)} /* held in a giant's fist (main.js goreVeil): the view closes in; with gore, red */
+#goreveil.gore{background:radial-gradient(ellipse at center,rgba(110,4,8,.3) 25%,rgba(70,0,4,.92) 100%)}
+#goreveil.black{background:#000;transition:opacity .08s}

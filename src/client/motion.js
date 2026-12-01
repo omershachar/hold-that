@@ -100,3 +100,14 @@ export const SWAY = { per: 0.014, most: 0.05, omega: 11, zeta: 0.6 };
 export const swayOf = rate => clamp(-rate * SWAY.per, -SWAY.most, SWAY.most);
 // the walk's bob in first person: sideways and up (m) at a phase of the stride
 export function bob(phase, k, out = { x: 0, y: 0 }) { out.x = Math.sin(phase) * 0.012 * k; out.y = -Math.abs(Math.cos(phase)) * 0.016 * k; return out; }
+
+/* ---------- giants ---------- */
+// a giant going down: it tips over its feet like a tree, slowly and then fast, lands at 1 with a jolt, gives a little and lies still. t: seconds since. 0 standing, 1 flat
+export const GFALL = { T: 1.25 };
+export function giantFall(t) {
+  if (!(t > 0)) return 0; const T = GFALL.T; if (t < T) { const u = t / T; return u * u * u; }
+  const a = t - T; return 1 - 0.05 * Math.exp(-a * 6) * Math.abs(Math.sin(a * 14));
+}
+// a twitch: a small snap of the head, [roll-ish, pitch] radians, as big as `amount` (0 to 1) says; `seed` picks it (the client's own: never the rules' random)
+export function twitchAt(seed, amount, out) { const r1 = Math.sin(seed * 12.9898) * 43758.5453, r2 = Math.sin(seed * 78.233) * 12543.1, a = r1 - Math.floor(r1) - 0.5, b = r2 - Math.floor(r2) - 0.5;
+  out[0] = a * 0.7 * amount; out[1] = b * 0.4 * amount; return out; }

@@ -1,7 +1,7 @@
 // How bodies, swords and the camera move with weight (src/client/motion.js): drawing only, so each curve is checked on its own.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spring, springTo, springVec, leanOf, LEAN, flightSpread, rollPose, landDepth, landTime, stumble, STUMBLE, collapse, COLLAPSE, strideStep, strideAmp, STRIDE, swingTwist, SWING, followBlade, kick, bankOf, BANK, swayOf, SWAY } from '../src/client/motion.js';
+import { spring, springTo, springVec, leanOf, LEAN, flightSpread, rollPose, landDepth, landTime, stumble, STUMBLE, collapse, COLLAPSE, strideStep, strideAmp, STRIDE, swingTwist, SWING, followBlade, kick, bankOf, BANK, swayOf, SWAY, giantFall, GFALL, twitchAt } from '../src/client/motion.js';
 import { V3 } from '../src/sim/constants.js';
 
 test('a critically damped spring arrives without passing its target, and a slow frame does not throw it', () => {
@@ -57,4 +57,11 @@ test('a swing winds the shoulders back first, through and past the end, then set
 test('the camera banks a little into a hard turn and never far; the hands lag the way away from a turn, a little', () => {
   assert.ok(bankOf(20) > 0 && bankOf(-20) < 0); assert.equal(bankOf(1e4), BANK.most); assert.ok(BANK.most < 0.07, 'under four degrees');
   assert.ok(swayOf(3) < 0 && swayOf(-3) > 0); assert.equal(swayOf(1e3), -SWAY.most);
+});
+
+test('a giant falls like a tree: slow, then fast, lands with a give, lies still; its twitches stay small and grow with how mad it is', () => {
+  assert.equal(giantFall(0), 0); assert.ok(giantFall(GFALL.T / 2) < 0.2, 'slow at first'); assert.ok(giantFall(GFALL.T * 0.999) > 0.99);
+  let low = 1; for (let t = GFALL.T; t < GFALL.T + 1; t += 0.01) low = Math.min(low, giantFall(t)); assert.ok(low > 0.93 && low < 1, 'a give'); assert.ok(Math.abs(giantFall(6) - 1) < 1e-3);
+  const o = [0, 0]; let most = 0, calm = 0; for (let i = 1; i < 200; i++) { twitchAt(i * 1.7, 1, o); most = Math.max(most, Math.abs(o[0]), Math.abs(o[1])); twitchAt(i * 1.7, 0.2, o); calm = Math.max(calm, Math.abs(o[0])); }
+  assert.ok(most <= 0.35 && most > 0.2, `at most ${most}`); assert.ok(calm < most / 3);
 });

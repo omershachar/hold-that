@@ -211,7 +211,7 @@ export const WORDS = {
     how: 'Move a slider and the battle changes at once. A dot marks a number you changed, and what it was is written under it. A reload puts the rules\' own back; My sets keeps what you like.',
     off: 'Tuning works in a battle of your own in a room with gravity.',
     whole: 'Whole set', thisCard: 'This card', reset: 'Reset', more: a => `More${a && a.n ? ` (${a.n})` : ''}`, changed: a => a && a.n ? `${a.n} changed` : '', was: a => `was ${a && a.v != null ? a.v : 'as built'}`,
-    run: 'Running', held: 'Paused', speed: 'Full speed|Half|Quarter', watch: 'Watch the bots', watching: 'Watching', prev: 'Previous', next: 'Next', free: 'Free camera',
+    run: 'Running', held: 'Paused', speed: 'Full speed|Half|Quarter', gore: 'Gore on|Gore off', watch: 'Watch the bots', watching: 'Watching', prev: 'Previous', next: 'Next', free: 'Free camera',
     score: 'Score while you watch', scoreRow: 'Hits|Downs|Fell', level: 'Level',
     botsBoth: 'Both sides: the rules keep one table of what a bot can do, so these move every bot (each level keeps its own step from the middle one).',
     mine: 'My sets', mineWhat: 'Keep numbers you like under a name. They stay in this browser.', name: 'A name for these numbers', save: 'Save', load: 'Load', del: 'Delete', sure: 'Sure?', none: 'Nothing saved yet.',
