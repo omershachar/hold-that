@@ -14,6 +14,7 @@ import {
 import { SET, store, saveSettings, resetSettings } from './settings.js';
 import { viewFov } from './view.js';
 import { speedFeel } from './forest.js';
+import { springTo, springVec, spring, bankOf, BANK, swayOf, SWAY, bob, kick, strideStep, HITPAUSE } from './motion.js';
 import { KEY, actionOf, actionsFor, ROLL_ACTIONS, nextStyle, styleCode, rebind, resetKeys, held, keyName, kbd, padName, input, touchName } from './keys.js';
 import { WORDS, say, form, tipFor, bladeWord, swordsWord, gravStatus, gravHint, gravImpact, gravSay, gravityOn, sayIn, tookDown, gravSurfaceKey } from './words.js';
 import { NEWS } from './news.js';
@@ -26,7 +27,7 @@ import { Audio, Music } from './audio.js';
 import {
   canvas, renderer, camera, composer, QUALITY, GFX, applyQuality, setRoom, setStars, setGateColor, setCornerLit, addBeam, beams, emit, ICE, frostBurst, addImpact, setHurtLook,
   updateFx, vmGun, vmLamp, kneeMat, knees, FROZEN_COLOR, renderSoldiers, showPreview, resize, render, clearFx,
-  renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, vmSleeveMat, viewModel, renderLines, WHIP_GLOW, setArcAlpha, speedFx, renderGiants,
+  renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, swayViewModel, vmSleeveMat, viewModel, renderLines, WHIP_GLOW, setArcAlpha, speedFx, renderGiants,
 } from './render.js';
 import { nearestGiant } from './giantfig.js';
 
@@ -47,7 +48,7 @@ const state = { mode: 'title', battle: 0, training: false, paused: false, online
 const P = { dip: 0, bodyQ: new THREE.Quaternion(), pitch: 0, setDown: null, tucked: false, selected: 'all', dragLook: false, lookAcc: 0, crawled: 0, setDowns: 0,
   charge: null, pendingFire: false, pendingPush: null, pendingOrder: null, pendingTakeover: false, crawlTick: 0,
   lineAim: null, bladeHold: null, pendingGuard: false, pendingSlash: false, pendingThrow: false, slashT: 0, throwT: 0, pendingStow: false, pendingLine: 0, lineSide: 0, lineOffT: -9, markT: 0 };
-const FX = { fovKick: 0, shake: 0, shakeSeed: 0, knock: 0, speed: 0, wind: 0, pull: 0, pulled: false }; // speed: degrees the view has widened with speed (the forest); wind, pull: what the wind and a rope's hum are at this frame
+const FX = { fovKick: 0, shake: 0, shakeSeed: 0, knock: 0, speed: 0, wind: 0, pull: 0, pulled: false, pauseUntil: 0, vmKickT: -1e9, vmPullT: -1e9 }; // pauseUntil: a hit-pause holds the camera still till then (performance.now); vmKickT, vmPullT: when your hands last kicked on a hit and pulled in for a rope // speed: degrees the view has widened with speed (the forest); wind, pull: what the wind and a rope's hum are at this frame
 const me = () => world && world.pilots[myPilot];
 const mySoldier = () => { const p = me(); return p ? p.soldier : null; };
 const ourArmy = () => (me() ? me().army : world.armies[0]);
@@ -543,11 +544,12 @@ function handleEvents() {
       case 'slam': { const s = world.soldiers[e.id]; sfx(Audio.slam, s.pos, s === mine ? 1 : 0.7); emit(s.pos, V3(), ICE, 0.25, 0.3, 10, 2.5); if (s === mine) { FX.knock = clamp(e.speed / 14, 0.4, 1); const h = $('hitflash'); h.style.opacity = 0.5; setTimeout(() => { h.style.opacity = 0; }, 80); log('You held on too long and slammed into it.', 'enemy'); if (isTouch) { try { navigator.vibrate && navigator.vibrate(35); } catch (err) { } } } break; }
       case 'slip': { if (world.soldiers[e.id] === mine) flashStatus('Too fast: your grip failed'); break; }
       // a room with gravity (the forest): a landing that was too fast, a rope shot that caught nothing, a rope that broke. Yours get a flash and a word by the crosshair
-      case 'impact': { const s = world.soldiers[e.id], hurt = IMPACT_TIERS.indexOf(e.tier); if (e.tier === 'full') { downedBy.set(s.id, world.tick); downedAt.set(s.id, s.contact ? gravSurfaceKey(s.contact.kind, s.contact.star, s.contact.n.y) : null); } sfx(Audio.slam, s.pos, s === mine ? 1 : 0.6); emit(s.pos, V3(), ICE, 0.25, 0.3, 6 + hurt * 4, 2.5);
+      case 'impact': { const s = world.soldiers[e.id], hurt = IMPACT_TIERS.indexOf(e.tier); if (hurt > 0) s.fxStagger = performance.now(); /* a stumble, drawn */ if (e.tier === 'full') { downedBy.set(s.id, world.tick); downedAt.set(s.id, s.contact ? gravSurfaceKey(s.contact.kind, s.contact.star, s.contact.n.y) : null); } sfx(Audio.slam, s.pos, s === mine ? 1 : 0.6); emit(s.pos, V3(), ICE, 0.25, 0.3, 6 + hurt * 4, 2.5);
         if (live && s === mine) { FX.shake = Math.max(FX.shake, 0.2 + hurt * 0.15); if (hurt > 0) FX.knock = clamp(e.speed / 28, 0.4, 1); hitFlash(hurt > 0 ? 0.45 + hurt * 0.18 : 0.25, 140 + hurt * 60); hitLabel(gravImpact(e), hurt === 3, hurt < 3, 900 + hurt * 200); } break; }
       case 'linemiss': if (live && world.soldiers[e.id] === mine) hitLabel(WORDS.grav.miss, false, true, 600); break;
       case 'ropebreak': { const s = world.soldiers[e.id]; sfx(Audio.ropeCut, s.pos, s === mine ? 1 : 0.6); if (live && s === mine) { FX.shake = Math.max(FX.shake, 0.3); hitFlash(0.4, 120); hitLabel(WORDS.grav.broke, false, true, 900); } break; }
-      case 'line': { const s = world.soldiers[e.id], at = _v.fromArray(e.at); if (s !== mine || !state.online) sfx(Audio.lineFire, s.pos, s === mine ? 1 : 0.6); emit(at, V3(), ICE, 0.2, 0.25, 6, 1.2); break; }
+      case 'roll': { const s = world.soldiers[e.id]; if (s) s.fxRoll = { t: performance.now(), kind: e.kind }; break; } // drawn as a tuck and a turn (render.js)
+      case 'line': { const s = world.soldiers[e.id], at = _v.fromArray(e.at); (s.fxLine || (s.fxLine = [-1e9, -1e9]))[e.side > 0 ? 0 : 1] = performance.now(); if (s === mine) FX.vmPullT = performance.now(); if (s !== mine || !state.online) sfx(Audio.lineFire, s.pos, s === mine ? 1 : 0.6); emit(at, V3(), ICE, 0.2, 0.25, 6, 1.2); break; }
       case 'lineoff': { const s = world.soldiers[e.id]; if (s !== mine || !state.online || performance.now() / 1000 - P.lineOffT > 1) sfx(Audio.lineOff, s.pos, s === mine ? 0.8 : 0.5); break; }
       case 'ropecut': { const s = world.soldiers[e.id], by = world.soldiers[e.by], at = V3().fromArray(e.at); sfx(Audio.ropeCut, at, s === mine || by === mine ? 1 : 0.6); emit(at, V3(), ICE, 0.3, 0.35, 12, 3.5); if (live) { if (by === mine) log(s === mine ? 'You cut your own rope.' : `You cut ${label(s)}'s rope.`, 'gold'); else if (s === mine) log(`${label(by)} cut your rope.`, 'enemy'); } break; }
       case 'snag': { const s = world.soldiers[e.id], at = V3().fromArray(e.at); sfx(Audio.snag, at, s === mine ? 1 : 0.6); emit(at, V3(), ICE, 0.2, 0.25, 5, 1.2); if (live && s === mine) log('A blade caught on your rope: swing it into someone.', 'gold'); break; }
@@ -572,7 +574,8 @@ function handleEvents() {
       }
       case 'cut': {
         const at = V3().fromArray(e.at), by = world.soldiers[e.by], s = world.soldiers[e.id];
-        emit(at, V3(), e.claw ? new THREE.Color(0.9, 1.8, 0.4) : ICE, 0.45, 0.45, 22, 3.2);
+        emit(at, V3(), e.claw ? new THREE.Color(0.9, 1.8, 0.4) : ICE, 0.45, 0.45, 22, 3.2); emit(at, V3(), WHITE_HOT, 0.3, 0.12, 6, 6); // and a short hot spark where it bit
+        if (by === mine || s === mine || (state.watching && (e.by === V.id || e.id === V.id))) FX.pauseUntil = performance.now() + HITPAUSE; if (by === mine) FX.vmKickT = performance.now(); // the camera holds for a couple of frames (the sim does not)
         if (e.whip) { sfx(Audio.whipLand, at, 1); emit(at, V3(), WHIP_GLOW, 0.5, 0.5, 26, 4); }
         if (by === mine) { hitLabel(e.whip ? 'Whip' : e.froze ? `Cut · ${e.part}` : 'Cut · absorbed', s.full && e.froze); if (isTouch) { try { navigator.vibrate && navigator.vibrate(e.froze ? 25 : 10); } catch (err) { } } }
         if (s === mine && !e.froze) FX.shake = Math.max(FX.shake, 0.5);
@@ -605,7 +608,7 @@ function handleEvents() {
         else if (live && by === mine && e.kind === 'shot') { if (e.keen) hitLabel('Sent back at you', false, true); } // (a plain block was named when the shot was drawn)
         else if (live && by === mine && e.kind !== 'shot') { hitLabel(e.keen && e.kind === 'cut' ? 'Parried: staggered' : 'Blocked', false, true); if (e.keen && e.kind === 'cut') FX.shake = Math.max(FX.shake, 0.35); }
         break; }
-      case 'clash': { const at = V3().fromArray(e.at); sfx(Audio.clink, at, 1.2); emit(at, V3(), WHITE_HOT, 0.45, 0.4, 20, 3.6); if (mine && (e.a === mine.id || e.b === mine.id)) { SWINGS.clashes++; if (e.won === mine.id) SWINGS.won++; } if (live && (world.soldiers[e.a] === mine || world.soldiers[e.b] === mine)) { FX.shake = Math.max(FX.shake, 0.3); hitLabel('Clash', false, true); } break; }
+      case 'clash': { const at = V3().fromArray(e.at), now = performance.now(); for (const id of [e.a, e.b]) if (world.soldiers[id]) world.soldiers[id].fxClash = now; if (world.soldiers[e.a] === mine || world.soldiers[e.b] === mine) FX.vmKickT = now; sfx(Audio.clink, at, 1.2); emit(at, V3(), WHITE_HOT, 0.45, 0.4, 20, 3.6); if (mine && (e.a === mine.id || e.b === mine.id)) { SWINGS.clashes++; if (e.won === mine.id) SWINGS.won++; } if (live && (world.soldiers[e.a] === mine || world.soldiers[e.b] === mine)) { FX.shake = Math.max(FX.shake, 0.3); hitLabel('Clash', false, true); } break; }
       case 'catch': { const at = V3().fromArray(e.at), s = world.soldiers[e.id]; sfx(Audio.clink, at, 1); emit(at, V3(), ICE, 0.25, 0.35, 10, 1.8); if (live && s === mine) log(e.keep ? 'Caught it: the blade is yours.' : 'You knocked the blade aside.', 'gold'); else if (live && world.soldiers[e.by] === mine) hitLabel('Blade · caught', false); break; }
       case 'stick': { const at = V3().fromArray(e.at); sfx(Audio.clink, at, 0.9); emit(at, V3(), ICE, 0.3, 0.4, 10, 2); break; }
       case 'respawn': {
@@ -1193,6 +1196,7 @@ function updateCamera(dt) {
     const sh = FX.shake * FX.shake * 0.02; if (sh > 0) { FX.shakeSeed += dt * 40; camera.quaternion.multiply(_q.setFromAxisAngle(X_AXIS, Math.sin(FX.shakeSeed * 1.3) * sh)).multiply(_q.setFromAxisAngle(Y_AXIS, Math.cos(FX.shakeSeed * 1.7) * sh)); }
     const fov = fitFov() + FX.fovKick * 7 + FX.speed - (P.charge ? chargeLevel() * 4 : 0); if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
   } else { FX.fovKick = 0; FX.shake = 0; if (camera.fov !== fitFov()) { camera.fov = fitFov(); camera.updateProjectionMatrix(); } }
+  viewWeight(s, dt);
   knees.forEach(k => { k.visible = P.tucked || s.fr.legs || !!P.charge; const ty = P.tucked || P.charge ? -0.44 : -0.8; k.position.y += (ty - k.position.y) * Math.min(1, dt * 10); });
   kneeMat.color.copy(s.fr.legs ? FROZEN_COLOR : suitColor(s.army));
   vmGun.position.z += (-0.55 - vmGun.position.z) * Math.min(1, dt * 12);
@@ -1200,6 +1204,25 @@ function updateCamera(dt) {
   const flag = s.carry && world.flags ? world.flags.find(f => f.carrier === s) : null;
   updateViewModel({ hand: s.hand, blade: s.blade, twin: !!world.twin, blade2: !!s.blade2, carry: !!s.carry, flagColor: flag ? world.armies[flag.side].color : null, zombie: s.zombie, frozen: s.fr.arms, out: s.full,
     grab: !!(s.grab && s.contact), crawl: !!(s.crawl && s.contact), hold: !!s.hold, stowed: !!s.stowed, guard: !!s.guard, slashT: P.slashT, throwT: P.throwT, arc: s.arc ? s : null }, dt);
+}
+/* weight in your own view (the motion setting off leaves none of it): a slight bank into a hard turn under gravity, a hit-pause of a couple of frames
+   when a blade bites, and hands that lag a fast turn, bob with the walk, kick on a hit and pull in as a rope fires. None of it moves the aim, which is P's */
+const CAM = { pv: V3(), acc: V3(), bank: spring(), aq: new THREE.Quaternion(), p: V3(), q: new THREE.Quaternion(), sway: V3(), swayV: V3(), phase: 0, bob: spring(), wbank: spring(), wpv: V3(), wid: -1 };
+const _sw = V3(), _dq = new THREE.Quaternion(), _bob = { x: 0, y: 0 };
+// the sideways force a soldier feels, seen along `right`, from its velocity frame to frame (pv: the last velocity, kept by the caller)
+function sideForce(s, pv, right, dt) { if (!(dt > 0)) return 0; _sw.subVectors(s.vel, pv).divideScalar(Math.max(dt, 1 / 240)); pv.copy(s.vel); if (_sw.lengthSq() > 3600) _sw.setLength(60); return _sw.dot(right); }
+function viewWeight(s, dt) {
+  const mo = !!SET.motion && state.mode === 'play' && !state.paused, now = performance.now();
+  _cr.set(1, 0, 0).applyQuaternion(camera.quaternion); const lat = sideForce(s, CAM.pv, _cr, dt);
+  springTo(CAM.bank, mo && gravOn() && !s.contact && isActive(s) ? bankOf(lat) : 0, BANK.omega, dt); if (Math.abs(CAM.bank.x) > 1e-4) camera.quaternion.multiply(_q.setFromAxisAngle(Z_AXIS, -CAM.bank.x));
+  if (mo && now < FX.pauseUntil) { camera.position.copy(CAM.p); camera.quaternion.copy(CAM.q); } else { CAM.p.copy(camera.position); CAM.q.copy(camera.quaternion); }
+  // how fast the view turns, from the aim's own turn this frame, in the view's frame
+  aimQ.copy(P.bodyQ).multiply(_q.setFromAxisAngle(X_AXIS, P.pitch)); _dq.copy(CAM.aq).invert().multiply(aimQ); if (_dq.w < 0) { _dq.x = -_dq.x; _dq.y = -_dq.y; _dq.z = -_dq.z; _dq.w = -_dq.w; } CAM.aq.copy(aimQ);
+  const yr = dt > 0 ? 2 * _dq.y / dt : 0, pr = dt > 0 ? 2 * _dq.x / dt : 0;
+  _sw.set(mo ? -swayOf(yr) : 0, mo ? swayOf(pr) : 0, 0); springVec(CAM.sway, CAM.swayV, _sw, SWAY.omega, dt, SWAY.zeta);
+  const walking = mo && gravOn() && !!s.contact && !!s.crawl && s.vel.length() > 0.3; if (walking) CAM.phase = strideStep(CAM.phase, s.vel.length(), dt); springTo(CAM.bob, walking ? 1 : 0, 8, dt); bob(CAM.phase, CAM.bob.x, _bob);
+  const hit = mo ? kick((now - FX.vmKickT) / 1000, 0.22) : 0, pull = mo ? kick((now - FX.vmPullT) / 1000, 0.3) : 0;
+  swayViewModel(CAM.sway.x + _bob.x, CAM.sway.y + _bob.y - pull * 0.015, hit * 0.05 + pull * 0.045, CAM.sway.y * 1.6 + hit * 0.12, -CAM.sway.x * 1.4, CAM.sway.x * 1.2);
 }
 function introCamera(dt) {
   const it = state.intro; it.t += dt; const u = clamp(it.t / it.dur, 0, 1); const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
@@ -1270,12 +1293,18 @@ function watchCamera(dt) {
   if (!s) return;
   // their heading, eased, and a tumble is not theirs to pass on: a frozen suit's turning does not reach the view
   if (isActive(s)) { V.dir.lerp(s.fwd, 1 - Math.exp(-dt * 3)); if (V.dir.lengthSq() < 0.01) V.dir.copy(s.fwd); V.dir.normalize(); }
-  const p = s.rpos || s.pos; if (V.fresh || V.at.distanceToSquared(p) > 900) V.at.copy(p); else V.at.lerp(p, 1 - Math.exp(-dt * 12));
+  // the point followed is carried on at the soldier's own velocity and pulled onto it, so a fast flight is followed with no lag and no jitter
+  const p = s.rpos || s.pos; if (V.fresh || V.at.distanceToSquared(p) > 900) V.at.copy(p); else V.at.addScaledVector(s.vel, dt).lerp(p, 1 - Math.exp(-dt * 9));
   _wa.copy(V.dir).applyAxisAngle(V.up, V.yaw); _wb.crossVectors(_wa, V.up).normalize(); _wa.applyAxisAngle(_wb, V.pitch);
   // behind and above them, or as far out as the room lets it: in at once, back out slowly
   _wc.copy(_wa).multiplyScalar(-W_BEHIND).addScaledVector(V.up, W_ABOVE); const far = _wc.length(); _wc.divideScalar(far);
   const room = Math.max(0.8, Math.min(far, sweepEnv(V.at, _wc, 0.3) - 0.2)); V.dist = V.fresh || room < V.dist ? room : V.dist + (room - V.dist) * Math.min(1, dt * 3); V.fresh = false;
   camera.position.copy(V.at).addScaledVector(_wc, V.dist); lookFrom(camera.position, _wb.copy(V.at).addScaledVector(_wa, W_AHEAD));
+  // a slight bank into their hard turns (under gravity, the motion setting on), and the hit-pause
+  if (CAM.wid !== s.id) { CAM.wid = s.id; CAM.wpv.copy(s.vel); CAM.wbank.x = CAM.wbank.v = 0; }
+  _cr.set(1, 0, 0).applyQuaternion(camera.quaternion); const lat = sideForce(s, CAM.wpv, _cr, dt);
+  springTo(CAM.wbank, SET.motion && gravOn() && !s.contact && isActive(s) ? bankOf(lat) : 0, BANK.omega, dt); if (Math.abs(CAM.wbank.x) > 1e-4) camera.quaternion.multiply(_q.setFromAxisAngle(Z_AXIS, -CAM.wbank.x));
+  const now = performance.now(); if (SET.motion && now < FX.pauseUntil) { camera.position.copy(CAM.p); camera.quaternion.copy(CAM.q); } else { CAM.p.copy(camera.position); CAM.q.copy(camera.quaternion); }
 }
 const pilotName = s => { const p = s.pilot != null && net && net.room && net.room.players.find(x => x.pilot === s.pilot); return p ? `${p.name} · ${label(s)}` : label(s); };
 function watchHud(dt) {
@@ -1297,6 +1326,7 @@ function renderWatchList() {
 }
 
 /* ================= main loop ================= */
+const ANIM = { ms: 0, n: 0 }; // what drawing the bodies and moving the camera and the hands costs: milliseconds over n frames, read by a check
 let freecam = null; // debug only: hold the camera somewhere to look at the world from outside a body
 let last = performance.now(), acc = 0, manual = false, fpsN = 0, fpsT = 0, fps = 0, fpsLog = 0, fpsForced = null; renderer.info.autoReset = false;
 let tap = null, seatWas = null; // the debug hook's: a listener round every tick, and the seat a pilot left to watch his own battle
@@ -1345,7 +1375,9 @@ function frame(now) {
   if (state.attract && (world.result || world.time > 400)) { const m = state.mode; startBattle(0, { attract: true }); state.mode = m; } // it runs behind every menu: the screen stays what it was
   const s = mySoldier();
   bind(world); // the hands find the surfaces they hold with the sim's own geometry queries
+  let animT = performance.now();
   renderSoldiers(world, state.mode === 'play' || state.mode === 'intro' ? s : null, state.attract || state.watching ? null : mySide(), P.selected, dt);
+  ANIM.ms += performance.now() - animT; ANIM.n++;
   renderBlades(world, dt); renderFlags(world); if (world.vents) pulseVents();
   if (world.giants) { renderGiants(world, s, dt); const n = s && (state.mode === 'play' || state.mode === 'outro') && !state.paused ? nearestGiant(world, s.pos).near : 0; Audio.giantBreath(n * n); dreadEl().style.opacity = (n * n * 0.85).toFixed(3); }
   else if (dreadDiv) { dreadDiv.style.opacity = 0; Audio.giantBreath(0); }
@@ -1355,7 +1387,7 @@ function frame(now) {
   else if (state.mode === 'outro') outroCamera(dt);
   else if (state.watching) { watchCamera(dt); if (state.mode === 'play') watchHud(dt); }
   else if (state.attract || !s) attractCamera(now);
-  else { updateCamera(dt); if (state.mode === 'play') updateHud(dt); }
+  else { animT = performance.now(); updateCamera(dt); ANIM.ms += performance.now() - animT; if (state.mode === 'play') updateHud(dt); }
   if (state.mode !== 'play') showPreview(null);
   ribbons = renderLines(world, state.mode === 'play' && !freecam ? s : null); Audio.wind(FX.wind, FX.pull, gravOn() && (state.mode === 'play' || state.mode === 'outro'));
   updateFx(dt);
@@ -1734,6 +1766,7 @@ window.__battleroom = {
   input, get fps() { return fps; },
   startBattle, endBattle, showEnd, skipIntro, look, togglePause, computeScore, renderStandings, tutorialNext, openSettings, closeSettings, toTitle,
   pickAnchor, canLine, stowHands, pushDown, pushUp, swapWeapon, openHelp, closeHelp, openNews, closeNews, playerFire, toggleTuck, setDown, orderFromPlayer, keys, bladeSlash, bladeThrow, openArena, MODES,
+  anim: ANIM,
   get swings() { return SWINGS; }, // what your own blade has done: swings, chains, bites, strong, glances, clashes, won
   get ribbons() { return ribbons; }, // how many ropes the last frame drew
   get watch() { return { ...V, following: V.id }; }, // a watcher's camera, to read back

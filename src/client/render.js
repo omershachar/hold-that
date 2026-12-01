@@ -15,6 +15,7 @@ import { buildSphereRoom, starGeometry, starMaterial, orbDarkMaps, orbLitMap, li
 import { solveArm, poseLegs, HIP, LEG, swordHands, TWIN } from './rig.js';
 import { nearestSurface } from '../sim/physics.js';
 import { trunkRadius, canopyMasses, SIDES, ROOTS, DENT } from './forest.js';
+import { springTo, springVec, leanOf, LEAN, rollPose, ROLL, stumble, collapse, COLLAPSE, swingTwist, followBlade, kick, spring } from './motion.js';
 import { makeFigures, dropFigures, poseFigures } from './giantfig.js';
 
 const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
@@ -658,6 +659,9 @@ export function updateFx(dt) {
 
 /* player view model: gun and knees */
 export const viewModel = new THREE.Group(); camera.add(viewModel);
+// the hands and what they hold, on a group of their own inside the view model: it lags a fast turn, bobs with the walk and kicks on a hit (swayViewModel), and a resize leaves it alone
+const vmRig = new THREE.Group(); viewModel.add(vmRig);
+export function swayViewModel(x, y, z, rx, ry, rz) { vmRig.position.set(x, y, z); vmRig.rotation.set(rx, ry, rz); }
 export const vmGun = new THREE.Group();
 export const vmLamp = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.02), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 1.4, 2.0) }));
 {
@@ -668,7 +672,7 @@ export const vmLamp = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.02), ne
   const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.4), dark); barrel.position.set(0, 0.05, -0.4); vmGun.add(barrel);
   const grip = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.18, 0.1), dark); grip.position.set(0, -0.14, 0.12); grip.rotation.x = 0.3; vmGun.add(grip);
   vmLamp.position.set(0, 0.09, -0.58); vmGun.add(vmLamp);
-  vmGun.position.set(0.3, -0.27, -0.55); vmGun.rotation.set(0.05, -0.08, 0); vmGun.scale.setScalar(0.75); viewModel.add(vmGun);
+  vmGun.position.set(0.3, -0.27, -0.55); vmGun.rotation.set(0.05, -0.08, 0); vmGun.scale.setScalar(0.75); vmRig.add(vmGun);
 }
 // gloves: the right one on the grip; the left arm carries the ice blade (or a flag, or holds on)
 // pale, so a hand reads against a dark room: a black glove on a black wall was no hand at all
@@ -680,10 +684,10 @@ const CURL = -1.45; // radians at the knuckles when closed
 { const g = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.13), vmGloveMat); g.position.set(0, -0.12, 0.1); vmGun.add(g); vmFingers(g, 0.1).rotation.x = CURL; // round the grip, always
   const sl = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.34), vmSleeveMat); sl.position.set(0.02, -0.15, 0.34); vmGun.add(sl); }
 // the right hand with no gun in it: only seen with the weapon on its clip
-const vmRight = new THREE.Group(); vmRight.scale.setScalar(0.75); vmRight.position.set(0.3, -0.31, -0.62); vmRight.rotation.set(0.12, -0.15, -0.35); vmRight.visible = false; viewModel.add(vmRight);
+const vmRight = new THREE.Group(); vmRight.scale.setScalar(0.75); vmRight.position.set(0.3, -0.31, -0.62); vmRight.rotation.set(0.12, -0.15, -0.35); vmRight.visible = false; vmRig.add(vmRight);
 const vmRightF = vmFingers(vmRight);
 { const g = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.12, 0.13), vmGloveMat); vmRight.add(g); const sl = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.3), vmSleeveMat); sl.position.set(0, 0, 0.2); vmRight.add(sl); }
-const vmLeft = new THREE.Group(); vmLeft.scale.setScalar(0.75); viewModel.add(vmLeft);
+const vmLeft = new THREE.Group(); vmLeft.scale.setScalar(0.75); vmRig.add(vmLeft);
 const vmLeftF = vmFingers(vmLeft);
 const vmSword = hand => { const g = new THREE.Group(); hand.add(g);
   const hilt = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.16), hiltMat); hilt.position.z = -0.08; g.add(hilt);
@@ -728,8 +732,9 @@ export function updateViewModel(o, dt) {
   if (!o.frozen) {
     if (us < 1) { const u = 1 - (1 - us) * (1 - us); p.set(-0.45 + u * 0.85, -0.06 - u * 0.36, -0.66 - Math.sin(u * Math.PI) * 0.15); r.set(0.15 - u * 0.4, 0.5 - u * 1.2, 1.1 - u * 2.2); snap = true; }
     else if (ut < 1) { if (ut < 0.4) { p.set(-0.36, -0.16, -0.42); r.set(0.6, 0.2, 0.4); } else { const u = (ut - 0.4) / 0.6; p.set(-0.32 + u * 0.12, -0.16 - u * 0.1, -0.42 - u * 0.45); r.set(0.6 - u * 0.9, 0.2, 0.4); } snap = true; }
-    if (arcR) { if (arcPose(o.arc, o.arc.rpos || o.arc.pos)) { viewModel.worldToLocal(_rp.copy(_ag).addScaledVector(_ad, ARC_HAND)); vmRight.position.copy(_rp); } }
-    else if (o.arc && arcPose(o.arc, o.arc.rpos || o.arc.pos)) { viewModel.worldToLocal(p.copy(_ag).addScaledVector(_ad, ARC_HAND)); vmLeft.position.copy(p); snap = true; } // the real swing: the glove rides the blade drawn in the room
+    vmRig.updateWorldMatrix(true, false);
+    if (arcR) { if (arcPose(o.arc, o.arc.rpos || o.arc.pos)) { vmRig.worldToLocal(_rp.copy(_ag).addScaledVector(_ad, ARC_HAND)); vmRight.position.copy(_rp); } }
+    else if (o.arc && arcPose(o.arc, o.arc.rpos || o.arc.pos)) { vmRig.worldToLocal(p.copy(_ag).addScaledVector(_ad, ARC_HAND)); vmLeft.position.copy(p); snap = true; } // the real swing: the glove rides the blade drawn in the room
     const kk = snap ? Math.min(1, dt * 40) : k;
     vmLeft.position.lerp(p, kk); vmLeft.rotation.set(vmLeft.rotation.x + (r.x - vmLeft.rotation.x) * kk, vmLeft.rotation.y + (r.y - vmLeft.rotation.y) * kk, vmLeft.rotation.z + (r.z - vmLeft.rotation.z) * kk);
   }
@@ -783,8 +788,9 @@ const _qi = new THREE.Quaternion(), _ln = V3(), _t1 = V3(), _t2 = V3(), _p0 = V3
 
 const HANG = [V3(-0.3, -0.36, 0.14), V3(0.3, -0.36, 0.14)]; // a suit that is down, in a room with gravity: the hands hang at its sides
 // where the hands want to be this frame, in the body's frame (X right, Y head, Z chest). Frozen arms stay put
-function poseHands(s, now, dt, legs, sw, limp = false) {
-  const r = s.rig || (s.rig = { L: REST_BLADE.clone(), R: REST_GUN.clone(), phase: 0, init: false, gL: 1, gR: 1, into: V3(), on: false });
+// qd: the orientation the upper body is drawn at (every world point a hand goes to is taken into its frame)
+function poseHands(s, now, dt, legs, sw, limp = false, qd = s.q) {
+  const r = s.rig || (s.rig = { L: REST_BLADE.clone(), R: REST_GUN.clone(), phase: 0, init: false, gL: 1, gR: 1, into: V3(), on: false, rope: [false, false] });
   if (limp) { const k = r.init ? 1 - Math.exp(-dt * 6) : 1; r.L.lerp(HANG[0], k); r.R.lerp(HANG[1], k); r.gL = r.gR = 0.3; r.on = false; r.init = true; return r; } // down: the arms hang
   if ((s.fr.arms || s.full) && r.init) return r;
   const t = now / 1000, k = r.init ? 1 - Math.exp(-dt * 16) : 1; r.init = true;
@@ -799,13 +805,13 @@ function poseHands(s, now, dt, legs, sw, limp = false) {
     _tr.set(0.22, 0.52 + Math.sin(t * 7 + s.id + 2.1) * 0.12, 0.6 + Math.cos(t * 4.7 + s.id) * 0.1);
   } else if (s.hold) { _tl.set(-0.21, 0.26, 0.6); _tr.set(0.21, 0.26, 0.6); gL = gR = 1; } // both hands on the body you carry
   else if (s.swing) { // the hand on the point you go round. A mirror is not told the point: the nearest surface is close enough to draw
-    _qi.copy(s.q).invert(); if (s.swing.at) _ln.copy(s.swing.at).sub(s.pos); else { nearestSurface(s.pos, _ln, R); _ln.negate(); } _ln.normalize().applyQuaternion(_qi); _tl.copy(SHOULDER[0]).addScaledVector(_ln, 0.6); gL = 1; r.on = true; r.into.copy(_ln);
+    _qi.copy(qd).invert(); if (s.swing.at) _ln.copy(s.swing.at).sub(s.pos); else { nearestSurface(s.pos, _ln, R); _ln.negate(); } _ln.normalize().applyQuaternion(_qi); _tl.copy(SHOULDER[0]).addScaledVector(_ln, 0.6); gL = 1; r.on = true; r.into.copy(_ln);
   } else if (sw.twin) { /* a sword in the hand: it does not reach for the room, or hold the ground it stands on */ }
   else if (!s.contact && s.wantGrab) { _tl.set(-0.62, 0.62, 0.12); _tr.set(0.62, 0.62, 0.12); gL = 0; if (s.hand !== 'gun') gR = 0; } // arms out, reaching, hands wide open
   else if (legs.handTo) { _tl.copy(SHOULDER[0]).addScaledVector(legs.handTo, 0.6); if (!s.hand || s.hand !== 'gun') _tr.copy(SHOULDER[1]).addScaledVector(legs.handTo, 0.6); } // head first at a surface: a hand goes out ahead of it
   else if (s.contact && (s.grab || s.crawl || s.absorb || s.swing)) {
     // hands on the steel: the surface plane under the body, hand over hand along the crawl
-    _ln.copy(legs.n); _qi.copy(s.q).invert(); _ln.applyQuaternion(_qi);
+    _ln.copy(legs.n); _qi.copy(qd).invert(); _ln.applyQuaternion(_qi);
     _p0.copy(_ln).multiplyScalar(legs.sink - R * 0.98); // (a crouch brings the torso nearer the steel the hand is on)
     r.on = true; r.into.copy(_ln).negate(); gL = 1; if (s.crawl || s.stowed) gR = 1;
     _t1.set(1, 0, 0).addScaledVector(_ln, -_ln.x); if (_t1.lengthSq() < 0.05) _t1.set(0, 1, 0).addScaledVector(_ln, -_ln.y); _t1.normalize(); _t2.crossVectors(_ln, _t1);
@@ -816,14 +822,22 @@ function poseHands(s, now, dt, legs, sw, limp = false) {
       _tr.copy(_p0).addScaledVector(_t1, 0.27).addScaledVector(_cd, -a).addScaledVector(_ln, Math.max(0, -Math.cos(r.phase)) * 0.12);
     } else { _tl.copy(_p0).addScaledVector(_t1, -0.26).addScaledVector(_t2, 0.12); if (s.stowed) _tr.copy(_p0).addScaledVector(_t1, 0.26).addScaledVector(_t2, 0.12); } // one hand holds on, the other keeps the gun; with none to keep, both hold on
   }
+  // a rope in hand: that arm reaches along the rope's line, out hard as it fires and then holding it (the ribbon leaves from this hand). A hand on a swing keeps to its blade
+  r.rope[0] = r.rope[1] = false;
+  for (let k = 0; k < 2; k++) { const l = k ? s.line2 : s.line; if (!l || s.zombie || s.hold) continue; const arm = l.side > 0 ? 0 : 1; r.rope[arm] = true;
+    const to = l.body ? l.body.rpos || l.body.pos : l.wraps && l.wraps.length ? l.wraps[l.wraps.length - 1].at : l.at; _ln.subVectors(to, s.pos).applyQuaternion(_qi.copy(qd).invert()); if (_ln.lengthSq() < 1e-4) continue; _ln.normalize();
+    const fired = now - ((s.fxLine && s.fxLine[arm]) || -1e9), reach = fired < 160 ? 0.6 : 0.5; (arm ? _tr : _tl).copy(SHOULDER[arm]).addScaledVector(_ln, reach); if (arm) gR = 1; else gL = 1; }
   if (s.guard && !s.zombie) { if (sw.s1) { _tl.copy(TWIN.guard[0]); _tr.copy(TWIN.guard[1]); } else { _tl.copy(GUARD_HAND); gL = 1; } } r.gk = (r.gk || 0) + ((s.guard ? 1 : 0) - (r.gk || 0)) * k; // the hilt low in front of the chest, the blade standing up from it
   // a cut and a throw run on the client's clock from the moment their event arrived
   const us = s.fxSlash ? (now - s.fxSlash) / 260 : 9, ut = s.fxThrow ? (now - s.fxThrow) / 340 : 9;
   if (us < 1) { const u = 1 - (1 - us) * (1 - us); if (s.zombie || (sw.s1 && s.fxHand === 0)) { bez(_tr, _v.set(0.5, 0.78, 0.18), _v2.set(0.02, 0.62, 0.82), _v3.set(-0.38, -0.02, 0.6), u); snapR = true; snap = !!s.zombie; } else { bez(_tl, SL0, SL1, SL2, u); snap = true; } }
   else if (ut < 1 && sw.twin) { if (ut < 0.4) _tr.lerpVectors(REST_BLADE, TH0, ut / 0.4); else _tr.lerpVectors(TH0, TH1, (ut - 0.4) / 0.6); _tr.x = -_tr.x; snapR = true; } // of two swords it is the left hand's that is thrown
   else if (ut < 1) { if (ut < 0.4) _tl.lerpVectors(REST_BLADE, TH0, ut / 0.4); else _tl.lerpVectors(TH0, TH1, (ut - 0.4) / 0.6); snap = true; }
-  if (sw.arc === 1) { if (arcPose(s, s.pos)) { _tr.copy(_ag).addScaledVector(_ad, ARC_HAND).sub(s.pos).applyQuaternion(_qi.copy(s.q).invert()); snapR = true; } } // two swords: the left hand's swing
-  else if (s.arc && arcPose(s, s.pos)) { _tl.copy(_ag).addScaledVector(_ad, ARC_HAND).sub(s.pos).applyQuaternion(_qi.copy(s.q).invert()); gL = 1; snap = true; } // the real swing: the hand is on the blade the rules sweep
+  if (sw.arc === 1) { if (arcPose(s, s.pos)) { _tr.copy(_ag).addScaledVector(_ad, ARC_HAND).sub(s.pos).applyQuaternion(_qi.copy(qd).invert()); snapR = true; } } // two swords: the left hand's swing
+  else if (s.arc && arcPose(s, s.pos)) { _tl.copy(_ag).addScaledVector(_ad, ARC_HAND).sub(s.pos).applyQuaternion(_qi.copy(qd).invert()); gL = 1; snap = true; } // the real swing: the hand is on the blade the rules sweep
+  // the other hand counter-moves through a swing: drawn back toward the chest and away from the sweep, most in the middle of the arc
+  if (s.arc && sw.arc !== -1 && !s.zombie) { const a = s.arc, u = clamp(a.th / (a.ang ?? ARC_MED), 0, 1), e = Math.sin(Math.PI * u); _cd.fromArray(a.d).applyQuaternion(_qi.copy(qd).invert());
+    (sw.arc === 1 ? _tl : _tr).add(_v.set(-_cd.x * 0.14 * e, -0.05 * e, -0.16 * e)); }
   if (sw.twin) { /* the hand that threw is already open */ } else if (us < 1 || ut < 0.4) gL = 1; else if (ut < 1) gL = 0; // closed on the hilt through a cut and a wind-up, open as it leaves
   r.gL += (gL - r.gL) * k; r.gR += (gR - r.gR) * k;
   if (snap) r.L.copy(_tl); else r.L.lerp(_tl, k);
@@ -878,14 +892,21 @@ function arcDraw(i, s, pos, sc, hilt = partMeshes.hilt, edge = partMeshes.edge) 
 }
 
 // a sword in the glove just posed (_v2 the end of the glove, _sh the way the forearm points), of a soldier with two: on along the forearm, lifted a little so it does not hang at the ground; in guard it leans across the other
-const TW_LIFT = V3(0, 0.55, 0.35);
-function handSword(i, hilt, edge, pos, q, sc, gk, up, whip, we) {
-  _sh.add(TW_LIFT).normalize(); if (gk > 0.01) _sh.lerp(up, gk).normalize();
+const TW_LIFT = V3(0, 0.55, 0.35), ROPE_BLADE = [V3(-0.35, -0.55, 0.75), V3(0.35, -0.55, 0.75)]; // a sword in a hand on a rope points out ahead and away, never along the rope it would hide in
+// the swing's blade as last drawn (_ad, just set by arcDraw), in the frame of the body as drawn: where its follow-through starts from
+function keepFollow(A, arm, q) { A.ftDir.copy(_ad).applyQuaternion(_qi.copy(q).invert()); A.ftArm = arm; }
+function handSword(i, hilt, edge, pos, q, sc, gk, up, whip, we, ft = 0, ftDir = null) {
+  _sh.add(TW_LIFT).normalize(); if (gk > 0.01) _sh.lerp(up, gk).normalize(); if (ft > 0.001) _sh.lerp(ftDir, Math.min(ft, 1.2)).normalize(); // the follow-through
   _v3.copy(_v2).addScaledVector(_sh, 0.08); _tip.copy(_v3).addScaledVector(_sh, restEdge());
   hilt.setMatrixAt(i, boneMatrix(pos, q, _v2, _v3, 0.05, 0.05, sc));
   edge.setMatrixAt(i, boneMatrix(pos, q, _v3, _tip, 0.03, 0.1, sc)); if (whip && we < 32) whipEdge.setMatrixAt(we++, boneMatrix(pos, q, _v3, _tip, 0.09, 0.2, sc));
   return we;
 }
+/* weight: what a body's drawing keeps from frame to frame (s.anim, made once a soldier): the force it feels and the lean that follows it on a spring, the swing's twist of the
+   shoulders, the blade's direction at a swing's end, when it went down, and where its hands are (a rope leaves from the hand). Events set s.fxRoll, s.fxStagger, s.fxClash, s.fxLine (main.js) */
+const makeAnim = s => ({ pv: s.vel.clone(), felt: V3(), lean: V3(), leanV: V3(), tw: spring(), sweep: 1, hadArc: false, arcEnd: -1e9, ftDir: V3(0, 1, 0), ftArm: -1, downT: -1, gw: false, braceT: -1e9, hand: [V3(), V3()], handF: -1 });
+const _lq = new THREE.Quaternion(), _lq2 = new THREE.Quaternion(), _lt = V3(), _la2 = V3(), _qUp = new THREE.Quaternion(), _rp2 = { spin: 0, tuck: 0 }, _st = { pitch: 0, sway: 0, k: 0 }, _hk = V3(), X_AXIS = V3(1, 0, 0), Z_AX = V3(0, 0, 1);
+let drawFrame = 0;
 // hide: the soldier the camera is inside. allySide: whose allies get markers. selected: toon index or 'all'
 // s.rpos / s.rq are where the client draws a soldier this frame: the sim position interpolated between
 // ticks, and the orientation eased toward the sim's (the AI turns in steps, a body should not)
@@ -894,14 +915,16 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   bladeLen = swordOf(world); longSword = world.gravity > 0;
   for (const k of ALL) partMeshes[k].count = n;
   partMeshes.edge2.count = partMeshes.hilt2.count = world.twin ? n : 0;
-  const spin = now / 700, ease = 1 - Math.exp(-dt * 14);
+  const spin = now / 700, ease = 1 - Math.exp(-dt * 14), g = world.gravity || 0; drawFrame++;
   const frost = (m) => { if (fi < frostMesh.instanceMatrix.count) { _m4.decompose(_v3, _bq, _s); _s.multiplyScalar(1.14); _m4.compose(_v3, _bq, _s); frostMesh.setMatrixAt(fi++, _m4); } };
   for (let i = 0; i < n; i++) {
     const s = list[i]; let pos = s.rpos || s.pos;
     if (!s.rq) s.rq = s.q.clone(); else if (s.pilot != null || s.full || ease >= 1) s.rq.copy(s.q); else s.rq.slerp(s.q, ease);
-    const limp = hurt && s.full; // down, in a room with gravity: it slumps, leaning forward
+    const limp = hurt && s.full; // down, in a room with gravity: it falls forward onto its knees
     let q = s.tq && s.tq.w < 0.99999 ? _tilt.copy(s.rq).multiply(s.tq) : s.rq; // on top of where it faces, a body tumbles
-    if (limp) q = _lean.copy(q).multiply(HURT_LEAN);
+    const A = s.anim || (s.anim = makeAnim(s)); let tuck = 0;
+    if (limp) { if (A.downT < 0) A.downT = now; const c = collapse((now - A.downT) / 1000); q = _lean.copy(q).multiply(_lq.setFromAxisAngle(X_AXIS, 0.34 + c * (COLLAPSE.lean - 0.34))); if (g > 0) pos = _la2.copy(pos).addScaledVector(Y_AXIS, -c * COLLAPSE.drop); }
+    else A.downT = -1;
     if (s === hide || s.dormant) { for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE); if (s === hide && s.arc && s.blade) arcDraw(i, s, pos, 1); continue; } // your own swing is drawn in the room, where it is: the hand on it is the view model's
     if (s.orb) { // a target: no body, one sphere that turns
       for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE);
@@ -913,12 +936,29 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
     // the sphere's suits are the same slate on both sides, tinted with the army; the visor is what you read a soldier by
     const col = slate && !s.zombie ? _suit.copy(SUIT_SLATE).lerp(armyCol, 0.32) : armyCol;
     const fz = hurt ? _bruise.copy(col).lerp(BRUISE, 0.68).multiplyScalar(0.8) : FROZEN_COLOR; // a hurt limb under gravity: the suit's own colour gone dull and dark, so the side still shows
+    // weight. In the air the body leans toward the force it feels (a rope's pull, the turn of a swing), on a spring, so it never snaps
+    if (dt > 0) { _lt.subVectors(s.vel, A.pv).divideScalar(Math.max(dt, 1 / 240)); if (_lt.lengthSq() > 3600) _lt.setLength(60); A.felt.copy(_lt); A.felt.y += g; A.pv.copy(s.vel);
+      const flying = !s.contact && !s.full && !s.block && !s.orb && !s.heldBy && (g > 0 || !!s.line || !!s.line2); if (flying) leanOf(_lt, A.felt, s.up); else _lt.set(0, 0, 0);
+      springVec(A.lean, A.leanV, _lt, LEAN.omega, dt); }
+    { const a = A.lean.length(); if (a > 1e-3) { _la.crossVectors(s.up, A.lean); if (_la.lengthSq() > 1e-8) { _la.normalize(); q = _lq.setFromAxisAngle(_la, a).multiply(q); } } }
+    // a roll (from its event): a landing or ground roll is a tuck and a turn heels over head, an air roll a twist round the line of flight
+    if (s.fxRoll && !s.full) { const R0 = s.fxRoll, u = (now - R0.t) / (ROLL[R0.kind] * 1000); if (u < 1) { rollPose(u, _rp2); tuck = _rp2.tuck;
+      if (R0.kind === 'air') { _la.copy(s.vel); if (_la.lengthSq() > 0.01) q = _lq2.setFromAxisAngle(_la.normalize(), _rp2.spin).multiply(q); else q = _lq2.copy(q).multiply(_tq.setFromAxisAngle(Y_AXIS, _rp2.spin)); }
+      else q = _lq2.copy(q).multiply(_tq.setFromAxisAngle(X_AXIS, _rp2.spin)); } }
+    // the upper body: a stagger's stumble, and the shoulders' twist through a swing (wound back, through, past, settled)
+    stumble(s.fxStagger ? (now - s.fxStagger) / 1000 : -1, _st);
+    if (s.arc && !s.zombie) { const a = s.arc; if (!A.hadArc) { _la.fromArray(a.d); _lt.set(1, 0, 0).applyQuaternion(q); A.sweep = _la.dot(_lt) >= 0 ? 1 : -1; } A.hadArc = true; springTo(A.tw, A.sweep * swingTwist(a.th / (a.ang ?? ARC_MED)), 30, dt); }
+    else { if (A.hadArc) { A.hadArc = false; A.arcEnd = now; } springTo(A.tw, A.sweep * swingTwist(1, (now - A.arcEnd) / 1000), 30, dt); }
+    let qUp = q; if (Math.abs(A.tw.x) > 1e-4 || _st.k > 1e-3) { qUp = _qUp.copy(q).multiply(_tq.setFromAxisAngle(Y_AXIS, A.tw.x)); if (_st.k > 1e-3) qUp.multiply(_tq.setFromAxisAngle(X_AXIS, _st.pitch)).multiply(_tq.setFromAxisAngle(Z_AX, _st.sway)); }
+    // a guard taken braces: a small dip, as both blades come across
+    if (s.guard && !A.gw) A.braceT = now; A.gw = !!s.guard; const brace = kick((now - A.braceT) / 1000, 0.28);
+    if (brace > 0 && g > 0) pos = _la2.copy(pos).addScaledVector(s.up, -0.05 * brace);
     // the legs first: a crouch sinks everything above them toward the surface they stand on
-    const legs = poseLegs(s, q, now, dt, limp); if (legs.sink > 1e-3) pos = _bp.copy(pos).addScaledVector(legs.n, -legs.sink);
+    const legs = poseLegs(s, q, now, dt, limp, tuck); if (legs.sink > 1e-3) pos = _bp.copy(pos).addScaledVector(legs.n, -legs.sink);
     for (const k in PARTS) {
       const base = PARTS[k];
-      _v.set(base.pos[0], base.pos[1], base.pos[2]).multiplyScalar(sc).applyQuaternion(q).add(pos); _s.set(base.size[0] * sc, base.size[1] * sc, base.size[2] * sc);
-      _m4.compose(_v, q, _s); partMeshes[k].setMatrixAt(i, _m4);
+      _v.set(base.pos[0], base.pos[1], base.pos[2]).multiplyScalar(sc).applyQuaternion(qUp).add(pos); _s.set(base.size[0] * sc, base.size[1] * sc, base.size[2] * sc);
+      _m4.compose(_v, qUp, _s); partMeshes[k].setMatrixAt(i, _m4);
       const frozen = s.fr[base.zone];
       if (base.basic) partMeshes[k].setColorAt(i, frozen ? (hurt ? HURT_VISOR : _c.set(1.2, 1.8, 2.0)) : s.zombie ? ZOMBIE_EYES : _c.copy(armyCol).multiplyScalar(slate ? 2.6 : 1.9));
       else partMeshes[k].setColorAt(i, frozen ? fz : (k === 'head' ? (slate ? SUIT_DARK : _c.copy(col).multiplyScalar(0.5)) : s.zombie && k === 'torso' ? _c.copy(col).multiplyScalar(s.armor ? 0.45 : 0.7) : col));
@@ -934,9 +974,13 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
       _toe.subVectors(_an, _kn).normalize(); _toe.z += 0.8; _toe.normalize(); _v2.copy(_an).addScaledVector(_toe, -0.06); _v3.copy(_an).addScaledVector(_toe, LEG.sole + 0.16);
       partMeshes['boot' + L].setMatrixAt(i, boneMatrix(pos, q, _v2, _v3, 0.2, 0.18, sc)); partMeshes['boot' + L].setColorAt(i, s.fr.legs ? fz : SUIT_DARK); if (s.fr.legs) frost();
     }
-    const sw = swordHands(s, world.twin), rig = poseHands(s, now, dt, legs, sw, limp), armsCol = s.fr.arms ? fz : col;
+    const sw = swordHands(s, world.twin), rig = poseHands(s, now, dt, legs, sw, limp, qUp), armsCol = s.fr.arms ? fz : col;
+    const recoil = kick(s.fxClash ? (now - s.fxClash) / 1000 : -1, 0.24), ft = followBlade((now - A.arcEnd) / 1000); q = qUp;
     for (let side = 0; side < 2; side++) {
-      solveArm(SHOULDER[side], side ? rig.R : rig.L, POLE[side], ARM.upper, ARM.fore, _el, _hd);
+      // a clash throws both blades back toward the chest; a guard taken pushes them out a little and settles; a stumble flings the arms out
+      _hk.copy(side ? rig.R : rig.L); if (!limp && !(s.fr.arms || s.full)) { if (recoil > 0) _hk.add(_v.set(0, 0.07 * recoil, -0.17 * recoil)); if (brace > 0) _hk.add(_v.set(0, -0.03 * brace, 0.07 * brace)); if (_st.k > 1e-3) _hk.add(_v.set((side ? 0.22 : -0.22) * _st.k, 0.14 * _st.k, 0)); }
+      solveArm(SHOULDER[side], _hk, POLE[side], ARM.upper, ARM.fore, _el, _hd);
+      A.hand[side].copy(_hd).multiplyScalar(sc).applyQuaternion(q).add(pos); A.handF = drawFrame;
       const L = side ? 'R' : 'L';
       partMeshes['upper' + L].setMatrixAt(i, boneMatrix(pos, q, SHOULDER[side], _el, 0.15, 0.15, sc)); partMeshes['upper' + L].setColorAt(i, armsCol); if (s.fr.arms) frost();
       partMeshes['fore' + L].setMatrixAt(i, boneMatrix(pos, q, _el, _hd, 0.13, 0.13, sc)); partMeshes['fore' + L].setColorAt(i, armsCol); if (s.fr.arms) frost();
@@ -954,10 +998,12 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
         (s.handL || (s.handL = V3())).copy(_v2).multiplyScalar(sc).applyQuaternion(q).add(pos); // where a carried flag goes
         // the ice blade, gripped in the left glove and pointing on along the forearm
         if (sw.twin) { partMeshes.sheath.setMatrixAt(i, HIDE); // two swords: this arm's is the right hand's (the other is drawn with the other arm, below), and none is on the back
-          if (!(sw.arc === 0 && arcDraw(i, s, pos, sc))) we = handSword(i, partMeshes.hilt, partMeshes.edge, pos, q, sc, rig.gk, sw.s1 ? TWIN.up[0] : GUARD_UP, s.whip, we);
-        } else if (s.arc && s.blade && !s.zombie && arcDraw(i, s, pos, sc)) { /* swinging: drawn along the rules' own pose */ }
+          if (sw.arc === 0 && arcDraw(i, s, pos, sc)) keepFollow(A, 0, q); else { if (rig.rope[0]) _sh.copy(ROPE_BLADE[0]); we = handSword(i, partMeshes.hilt, partMeshes.edge, pos, q, sc, rig.gk, sw.s1 ? TWIN.up[0] : GUARD_UP, s.whip, we, A.ftArm === 0 ? ft : 0, A.ftDir); }
+        } else if (s.arc && s.blade && !s.zombie && arcDraw(i, s, pos, sc)) keepFollow(A, 0, q); // swinging: drawn along the rules' own pose
         else if (s.blade && !s.zombie && !s.carry && s.hand === 'blade') {
+          if (rig.rope[0]) _sh.copy(ROPE_BLADE[0]).add(TW_LIFT).normalize(); // on a rope: out ahead, not along the rope
           if (rig.gk > 0.01) _sh.lerp(GUARD_UP, rig.gk).normalize(); // in guard it stands up across the body
+          if (A.ftArm === 0 && ft > 0.001) _sh.lerp(A.ftDir, Math.min(ft, 1.2)).normalize(); // the follow-through
           _v3.copy(_v2).addScaledVector(_sh, 0.08); _tip.copy(_v3).addScaledVector(_sh, restEdge());
           partMeshes.hilt.setMatrixAt(i, boneMatrix(pos, q, _v2, _v3, 0.05, 0.05, sc));
           partMeshes.edge.setMatrixAt(i, boneMatrix(pos, q, _v3, _tip, 0.03, 0.1, sc)); partMeshes.sheath.setMatrixAt(i, HIDE); if (s.whip && we < 32) whipEdge.setMatrixAt(we++, boneMatrix(pos, q, _v3, _tip, 0.09, 0.2, sc));
@@ -970,7 +1016,8 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
       } else partMeshes.gun.setMatrixAt(i, HIDE);
       if (side === 1) { // the second sword, the left hand's
         if (!sw.s1) { partMeshes.hilt2.setMatrixAt(i, HIDE); partMeshes.edge2.setMatrixAt(i, HIDE); }
-        else if (!(sw.arc === 1 && arcDraw(i, s, pos, sc, partMeshes.hilt2, partMeshes.edge2))) we = handSword(i, partMeshes.hilt2, partMeshes.edge2, pos, q, sc, rig.gk, TWIN.up[1], s.whip, we);
+        else if (sw.arc === 1 && arcDraw(i, s, pos, sc, partMeshes.hilt2, partMeshes.edge2)) keepFollow(A, 1, q);
+        else { if (rig.rope[1]) _sh.copy(ROPE_BLADE[1]); we = handSword(i, partMeshes.hilt2, partMeshes.edge2, pos, q, sc, rig.gk, TWIN.up[1], s.whip, we, A.ftArm === 1 ? ft : 0, A.ftDir); }
       }
     }
     if (s.whip) { // a tell at any range: the shell, and a short trail along the line it is on
@@ -1027,6 +1074,7 @@ function ribbon(s, l, own, n) {
     for (let i = 0; i < l.wraps.length && n < MAX_LINES; i++) n = strip(i ? l.wraps[i - 1].at : l.at, l.wraps[i].at, s, n);
     if (n >= MAX_LINES) return from; }
   if (s === own) _la.set(l.side * 0.3, -0.26, -0.5).applyQuaternion(camera.quaternion).add(_cw);
+  else if (s.anim && s.anim.handF === drawFrame) _la.copy(s.anim.hand[l.side > 0 ? 0 : 1]); // from the hand that holds it, as drawn this frame
   else _la.set(-l.side * ARM.shoulder, ARM.shoulderY, 0.02).applyQuaternion(s.rq || s.q).add(s.rpos || s.pos);
   return strip(_la, l.body ? l.body.rpos || l.body.pos : l.wraps && l.wraps.length ? l.wraps[l.wraps.length - 1].at : l.at, s, n);
 }

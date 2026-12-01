@@ -8,6 +8,7 @@
 import { R, V3, clamp } from '../sim/constants.js';
 import { nearestSurface, sweepEnv } from '../sim/physics.js';
 import * as THREE from 'three';
+import { flightSpread, landDepth, landTime, strideStep, strideAmp, STRIDE } from './motion.js';
 
 // two-bone IK in the body's own frame: joint S reaching for target T, the middle joint bent toward `pole`
 const _u = V3(), _pp = V3(), _dd = V3();
@@ -47,15 +48,16 @@ function kneeForward(out, side, foot) { const dy = foot.y - HIP[side].y, dz = fo
 
 // limp: a suit that is down in a room with gravity (the forest). Its legs do not stay as they were: they ease into SLUMP, knees bent
 export const SLUMP = [V3(-0.17, -0.58, -0.12), V3(0.17, -0.6, -0.06)];
-export function poseLegs(s, q, now, dt, limp = false) {
-  const r = s.legs || (s.legs = { feet: [RELAX[0].clone(), RELAX[1].clone()], poles: [V3(0, 0, 1), V3(0, 0, 1)], init: false, phase: 0, crouch: 0, sink: 0, n: V3(0, 1, 0), hasN: false, d: 0, vn: 0, landT: -1e9, landDepth: 0, arrT: -1e9, arrN: V3(), probeT: 0, handTo: null, kickAt: 0, kickDir: V3() });
+// tuck: how far a roll has the knees up, 0 to 1 (render.js, from the roll's event)
+export function poseLegs(s, q, now, dt, limp = false, tuck = 0) {
+  const r = s.legs || (s.legs = { feet: [RELAX[0].clone(), RELAX[1].clone()], poles: [V3(0, 0, 1), V3(0, 0, 1)], init: false, phase: 0, crouch: 0, sink: 0, n: V3(0, 1, 0), hasN: false, d: 0, vn: 0, landT: -1e9, landDepth: 0, landDur: LEG.land, arrT: -1e9, arrN: V3(), probeT: 0, handTo: null, kickAt: 0, kickDir: V3() });
   const k = r.init ? 1 - Math.exp(-dt * 14) : 1;
   // the surface in hand's reach (the arms read this too: one query a soldier a frame)
   r.hasN = !!s.contact; if (r.hasN) r.d = nearestSurface(s.pos, r.n, R).d;
   _qi.copy(q).invert(); r.handTo = null;
   // a stop against a surface: from here the torso folds on down toward legs that have already arrived
-  const vn = r.hasN ? -s.vel.dot(r.n) : 0; if (r.hasN && r.vn > 1.5 && r.vn - vn > 1.5) { r.landT = now; r.landDepth = 0.5 + 0.5 * Math.min(r.vn / 10, 1); } r.vn = r.hasN ? vn : s.vel.length();
-  const lu = (now - r.landT) / LEG.land, land = lu >= 1 ? 0 : r.landDepth * (lu < LEG.landPeak ? Math.sin(lu / LEG.landPeak * Math.PI / 2) : ease((1 - lu) / (1 - LEG.landPeak)));
+  const vn = r.hasN ? -s.vel.dot(r.n) : 0; if (r.hasN && r.vn > 1.5 && r.vn - vn > 1.5) { r.landT = now; r.landDepth = landDepth(r.vn); r.landDur = landTime(r.vn); } // the harder it lands, the deeper the knees fold and the longer they take to come back r.vn = r.hasN ? vn : s.vel.length();
+  const lu = (now - r.landT) / r.landDur, land = lu >= 1 ? 0 : r.landDepth * (lu < LEG.landPeak ? Math.sin(lu / LEG.landPeak * Math.PI / 2) : ease((1 - lu) / (1 - LEG.landPeak)));
   const pushed = now - (s.fxPush || -1e9), kicked = now - (s.fxKick || -1e9), planted = r.hasN && pushed > LEG.pushHold && kicked > LEG.kick && (s.grab || s.crawl || s.absorb || s.charge > 0 || land > 0);
   const want = planted ? Math.max(s.charge, s.absorb ? 0.75 : 0, land) : s.charge;
   r.crouch += (want - r.crouch) * (want > r.crouch ? 1 - Math.exp(-dt * 30) : k);
@@ -74,16 +76,19 @@ export function poseLegs(s, q, now, dt, limp = false) {
     _t1.set(1, 0, 0).addScaledVector(_nb, -_nb.x); if (_t1.lengthSq() < 0.05) _t1.set(0, 0, 1).addScaledVector(_nb, -_nb.z); _t1.normalize();
     const w = 0.16 + r.crouch * 0.08; _f[0].copy(_a).addScaledVector(_t1, -w); _f[1].copy(_a).addScaledVector(_t1, w);
     if (s.crawl) { // the legs follow the hands along the surface
-      _t2.copy(_vb).addScaledVector(_nb, -_vb.dot(_nb)); r.phase += dt * 7; const a = Math.sin(r.phase) * 0.16;
-      _f[0].addScaledVector(_t2, -a - 0.12).addScaledVector(_nb, Math.max(0, Math.cos(r.phase)) * 0.1); _f[1].addScaledVector(_t2, a - 0.12).addScaledVector(_nb, Math.max(0, -Math.cos(r.phase)) * 0.1);
+      // a stride that moves with the ground covered, so a foot on the ground stays where it is put: the longer the step the faster the walk, the foot lifted as it swings through
+      _t2.copy(_vb).addScaledVector(_nb, -_vb.dot(_nb)); const ws = sp * _t2.length(); r.phase = strideStep(r.phase, Math.max(ws, 0.8), dt); const am = strideAmp(ws), a = Math.sin(r.phase) * am; if (_t2.lengthSq() > 1e-6) _t2.normalize();
+      _f[0].addScaledVector(_t2, -a - 0.06).addScaledVector(_nb, Math.max(0, Math.cos(r.phase)) * STRIDE.lift); _f[1].addScaledVector(_t2, a - 0.06).addScaledVector(_nb, Math.max(0, -Math.cos(r.phase)) * STRIDE.lift);
     }
   } else {
     // in the air: relaxed, trailing the line of flight. Nothing moves a block's limbs: it flies as one thing
-    const tr = s.block ? 0 : Math.min(sp / 10, 1) * 0.3, t = now / 1000;
+    // fast, they trail further and spread, and scissor slowly against the air
+    const fs = s.block ? 0 : flightSpread(sp), tr = s.block ? 0 : Math.min(sp / 10, 1) * 0.3 + fs * 0.12, t = now / 1000;
     for (let i = 0; i < 2; i++) {
       _f[i].copy(RELAX[i]).lerp(COILED[i], s.block ? 0 : r.crouch);
       _f[i].x -= _vb.x * tr * 0.5; _f[i].z -= _vb.z * tr; _f[i].y = Math.min(_f[i].y - _vb.y * tr * 0.5, -0.3);
-      if (!s.block) { _f[i].y += Math.sin(t * 1.3 + s.id + i * 2.1) * 0.025; _f[i].z += Math.cos(t * 1.1 + s.id + i) * 0.025; }
+      if (!s.block) { _f[i].y += Math.sin(t * 1.3 + s.id + i * 2.1) * 0.025; _f[i].z += Math.cos(t * 1.1 + s.id + i) * 0.025 + (i ? 1 : -1) * Math.sin(t * 2.3 + s.id) * 0.07 * fs; _f[i].x += (i ? 1 : -1) * 0.17 * fs; }
+      if (tuck > 0) _f[i].lerp(TUCK[i], tuck); // a roll: the knees come up
     }
     // arriving: every so often look along the line of flight for what it runs into. The limb nearest it goes first
     if (!r.hasN && !s.block && sp > 2 && now >= r.probeT) {
