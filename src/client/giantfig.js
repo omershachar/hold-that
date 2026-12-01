@@ -72,12 +72,12 @@ function figure(g) {
   F.smear = mesh(BALL, GORE_MAT, face, 0, 0.22, 0.52, 0.74, 0.62, 0.4); F.smear.visible = false; F.mouthAt = new THREE.Object3D(); F.mouthAt.position.set(0, 0.35, 0.85); face.add(F.mouthAt);
   // the eyes: set unevenly, dark pits with pale pupils that turn
   const ew = 0.2 + 0.12 * V.eyes, ed = 0.04 + 0.16 * V.eyes; // the eyes: set unevenly, some much more than others
-  F.eyes = [[-ew, 1.17 + ed / 2], [ew + 0.06, 1.17 - ed / 2]].map(([x, y]) => { mesh(PIT, DARK, face, x, y, 0.72, 0.13, 0.065, 0.1); const p = mesh(PIT, PUPIL, face, x, y, 0.79, 0.026, 0.026, 0.03); /* narrow slits with pinpoint pupils, set too close under a flat brow */ p.userData.at = [x, y]; return p; });
+  F.fine = [F.mouth, F.teeth]; F.eyes = [[-ew, 1.17 + ed / 2], [ew + 0.06, 1.17 - ed / 2]].map(([x, y]) => { F.fine.push(mesh(PIT, DARK, face, x, y, 0.72, 0.13, 0.065, 0.1)); const p = mesh(PIT, PUPIL, face, x, y, 0.79, 0.026, 0.026, 0.03); F.fine.push(p); /* narrow slits with pinpoint pupils, set too close under a flat brow */ p.userData.at = [x, y]; return p; });
   // the nape: at the back of the neck, under the head, where the rules put the weak spot (GIANT.weakUp, behind the look), on the hump of the back of the neck
   mesh(BALL, SKIN, head, 0, -0.5, -1.1, 0.66, 0.62, 0.7);
   F.nape = mesh(BOX1, NAPE, head, 0, GIANT.weakUp - 13.25, -0.5 - (GIANT.torso[2] - GIANT.weak[2]) / 2 - 0.1, 0.95, 0.55, 0.12);
   for (let j = 0; j < 2; j++) { F.legs.push({ thigh: mesh(LIMB, SHADE, body), shin: mesh(LIMB, SHADE, body), foot: mesh(BALL, SHADE, body) });
-    F.arms.push({ up: mesh(LIMB, SKIN, body), fore: mesh(LIMB, SKIN, body), hand: mesh(BALL, F.HAND, body), fingers: [0, 1, 2, 3].map(() => mesh(LIMB, F.HAND, body)), lag: V3(), lagV: V3(), init: false }); }
+    F.arms.push({ up: mesh(LIMB, SKIN, body), fore: mesh(LIMB, SKIN, body), hand: mesh(BALL, F.HAND, body), fingers: [0, 1, 2, 3].map(() => mesh(LIMB, F.HAND, body)), lag: V3(), lagV: V3(), init: false }); F.fine.push(...F.arms[j].fingers); }
   return F;
 }
 const BLOODY = new THREE.Color(0x5e0a0c), BOX1 = new THREE.BoxGeometry(1, 1, 1), HAIR = new THREE.MeshLambertMaterial({ color: 0x3b3431 }), GORE_MAT = new THREE.MeshLambertMaterial({ color: 0x5a0a0c });
@@ -88,7 +88,9 @@ export const setFigureGore = on => { gore = !!on; }, setFigureBleed = f => { ble
 export function mouthOf(figs, i, out) { const F = figs && figs[i]; if (!F) return false; F.mouthAt.updateWorldMatrix(true, false); out.setFromMatrixPosition(F.mouthAt.matrixWorld); return true; }
 
 // the figures of a world's giants, in `room`
-export function makeFigures(giants, room) { return giants.map(g => { const F = figure(g); F.g = g; room.add(F.root); return F; }); }
+// a figure that is not drawn (past the fog) is not posed, so the renderer need not walk its thirty-odd parts every frame either: poseFigures brings it up to date when it is drawn again
+const hiddenSkips = function (force) { if (this.visible) THREE.Object3D.prototype.updateMatrixWorld.call(this, force); };
+export function makeFigures(giants, room) { return giants.map(g => { const F = figure(g); F.g = g; F.root.updateMatrixWorld = hiddenSkips; room.add(F.root); return F; }); }
 export function dropFigures(figs) { for (const F of figs || []) { F.root.parent && F.root.parent.remove(F.root); for (const m of [F.SKIN, F.SHADE, F.HAND, F.torso.material]) m.dispose(); } } // (each figure's own materials; the shapes are shared)
 // an event about a giant, for its figure: a wind-up, a scream, a lunge, a leap (the rules may send these or not: each is only a moment the figure plays)
 export function figureEvent(figs, e) {
@@ -99,10 +101,13 @@ export function figureEvent(figs, e) {
 const S = j => j ? -1 : 1; // a side's x in the figure: the rules' right hand (1) is the figure's -x
 const _sh = V3(), _el = V3(), _hd = V3(), _hip = V3(), _knee = V3(), _foot = V3(), _bend = V3(), _f1 = V3(), _f2 = V3(), _inv = new THREE.Matrix4();
 // every frame: place and pose each figure. cam: the camera; me: the soldier it is ours to be looked at as (or null); far: no figure drawn further than this
+// past FINE metres a figure leaves out what is too small to see there (its fingers, eyes, mouth, teeth and the blood on it): half its draw calls, and nothing that shows within it
+export const FINE = 160;
 export function poseFigures(figs, world, cam, me, dt, far = Infinity) {
   cam.getWorldPosition(_cam); const now = performance.now(), t = now / 1000;
   for (const F of figs || []) { const g = F.g, k = g.sc, mode = typeof g.mode === 'string' ? g.mode : '';
-    const vis = Math.hypot(g.pos.x - _cam.x, g.pos.z - _cam.z) < far + g.h; F.root.visible = vis; if (!vis) continue;
+    const dist = Math.hypot(g.pos.x - _cam.x, g.pos.z - _cam.z), vis = dist < far + g.h, fine = dist < FINE + g.h; F.root.visible = vis; if (!vis) continue;
+    if (fine !== F.near) { F.near = fine; for (const m of F.fine) m.visible = fine; }
     F.root.position.copy(g.pos); F.root.rotation.y = Math.PI / 2 - g.yaw; const kw = g.kw || k, low = typeof g.low === 'number' ? clamp(g.low, 0.3, 1) : 1; F.root.scale.set(kw, k * low, kw); F.head.scale.set(k / kw, 1 / low, k / kw); // as wide and as low as the rules have it, so the nape is where the weak spot is
     // falling: like a tree, slow and then fast over its feet, landing with a jolt and a give; up again slowly when it stands
     if (g.down) { if (F.downT < 0) F.downT = now; F.fall = giantFall((now - F.downT) / 1000); } else { F.downT = -1; F.fall = Math.max(0, F.fall - dt / 2.5); }
@@ -139,7 +144,7 @@ export function poseFigures(figs, world, cam, me, dt, far = Infinity) {
       if (gore && bleedFn && a && a.kind === 'hold' && a.arm === j && now - F.bloodT < 20000 && Math.random() < dt * 10) { A.hand.updateWorldMatrix(true, false); _b.setFromMatrixPosition(A.hand.matrixWorld); bleedFn(_b, _down, 2, 0.5, 0.4, 0, 1.3); } /* its fist drips */ A.hand.position.copy(_hd); A.hand.quaternion.copy(A.fore.quaternion); A.hand.scale.set(0.5, 0.7, 0.24);
       const mine = a && a.arm === j, want = mine && (a.kind === 'grab' && at > 0.6 || a.kind === 'hold') ? 1.35 : mine && (a.kind === 'swipe' || a.kind === 'grab') ? -0.3 : lame ? 0.1 : 0.45, curl = springTo(F.curl[j], want, 14, dt);
       _f1.set(0, 1, 0).applyQuaternion(A.fore.quaternion); _f2.set(1, 0, 0).applyQuaternion(A.fore.quaternion);
-      A.fingers.forEach((f, n) => { const off = (n - 1.5) * 0.24; _a.copy(_hd).addScaledVector(_f1, 0.5).addScaledVector(_f2, off); _q.setFromAxisAngle(_f2, curl * (1 + n * 0.08)); _b.copy(_f1).applyQuaternion(_q);
+      if (fine) A.fingers.forEach((f, n) => { const off = (n - 1.5) * 0.24; _a.copy(_hd).addScaledVector(_f1, 0.5).addScaledVector(_f2, off); _q.setFromAxisAngle(_f2, curl * (1 + n * 0.08)); _b.copy(_f1).applyQuaternion(_q);
         _m.copy(_a).addScaledVector(_b, 1.35); limb(f, _a, _m, 0.19); });
       A.fore.material = lame ? F.SHADE : F.SKIN; }
     // the head turns ahead of the body to what it hunts and tips toward it, snapping in small twitches (more when the rules say it twitches); the jaw drops for a blow, a reach or a scream
@@ -154,12 +159,12 @@ export function poseFigures(figs, world, cam, me, dt, far = Infinity) {
     const chew = eat ? (et < 0.3 ? 1.45 * et / 0.3 : et < 0.42 ? 1.45 * (1 - (et - 0.3) / 0.12) : 0.12 + 0.32 * Math.abs(Math.sin(et * 11))) : 0, jerk = eat && et > 0.3 ? 0.16 * Math.sin(et * 23) * (1 - et / 2.4) : 0;
     F.head.rotation.set(F.pitch.x + jerk + (climb ? -0.3 : 0), F.yaw.x, F.tw[0] * 0.9 + scream * 0.12 * Math.sin(t * 40) + jerk * 0.5);
     springTo(F.jaw, g.down ? 0.25 : Math.max(0.18 * wind + (a && a.kind === 'hold' ? 0.3 : 0), 1.2 * scream, chew), eat ? 40 : 18, dt);
-    const bloody = gore && now - F.bloodT < 90000; F.smear.visible = F.chest.visible = bloody; F.HAND.color.copy(F.SKIN.color); if (bloody) F.HAND.color.lerp(BLOODY, 0.85 * (1 - (now - F.bloodT) / 90000)); // its mouth, chin, chest and hands red with it
+    const bloody = gore && now - F.bloodT < 90000; F.smear.visible = F.chest.visible = bloody && fine; F.HAND.color.copy(F.SKIN.color); if (bloody) F.HAND.color.lerp(BLOODY, 0.85 * (1 - (now - F.bloodT) / 90000)); // its mouth, chin, chest and hands red with it
     if (gore && bleedFn && now - F.bloodT < 20000 && Math.random() < dt * (eat ? 45 : 4)) { mouthOf(figs, figs.indexOf(F), _b); if (eat) { bleedFn(_b, _d.set(Math.random() - 0.5, 0.3, 1), 3, 3, 1.5, 0, 1.3); bleedFn(_b, _down, 3, 1, 0.25, 0, 1.6); } else bleedFn(_b, _down, 1, 0.5, 0.2, 0, 1.2); } // it eats messily, a stream pouring off its chin to pool under it, and drips after
     if (gore && bleedFn && g.down && F.fall > 0.95 && now - F.downT < 40000 && Math.random() < dt * 4) { F.nape.updateWorldMatrix(true, false); _b.setFromMatrixPosition(F.nape.matrixWorld); bleedFn(_b, _down, 2, 0.6, 0.6, 1); } // a dead giant's nape bleeds into a pool
     F.jaw.rotation.x = F.jaw.x; F.mouth.scale.y = 0.06 + F.jaw.x * 0.5; F.teeth.position.z = F.jaw.x > 0.12 ? 0.68 : 0.6;
-    F.head.updateMatrixWorld(true); _inv.copy(F.head.matrixWorld).invert(); _a.copy(_cam).applyMatrix4(_inv);
-    for (const p of F.eyes) { const [x, y] = p.userData.at; _b.set(_a.x - x, _a.y - y, _a.z - 0.8); const n = _b.length() || 1, tx = x + clamp(_b.x / n, -0.6, 0.6) * 0.1, ty = y + clamp(_b.y / n, -0.6, 0.6) * 0.08;
+    if (fine) { F.head.updateMatrixWorld(true); _inv.copy(F.head.matrixWorld).invert(); _a.copy(_cam).applyMatrix4(_inv); }
+    if (fine) for (const p of F.eyes) { const [x, y] = p.userData.at; _b.set(_a.x - x, _a.y - y, _a.z - 0.8); const n = _b.length() || 1, tx = x + clamp(_b.x / n, -0.6, 0.6) * 0.1, ty = y + clamp(_b.y / n, -0.6, 0.6) * 0.08;
       p.position.x += (tx - p.position.x) * Math.min(1, dt * 0.8); p.position.y += (ty - p.position.y) * Math.min(1, dt * 0.8); }
     F.nape.visible = !g.down;
     poseOdd(F, g); // (the odd things it does when it hunts nobody: giantpose.js)

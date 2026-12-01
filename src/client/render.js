@@ -20,6 +20,10 @@ import { springTo, springVec, leanOf, LEAN, rollPose, ROLL, stumble, collapse, C
 import { makeFigures, dropFigures, poseFigures, figureEvent, mouthOf, setFigureGore, setFigureBleed, setFigureDetail } from './giantfig.js';
 import { makeBlood, setCap, spray, stepBlood, stainScale } from './blood.js';
 
+// fog is mixed in before tone mapping, in linear light, in every built-in material: three mixes it after, in the screen's colours, so a picture drawn straight to the
+// canvas (Low, and every room with no bloom: render()) would be hazed less than the same picture through the composer, which tones only at its end
+for (const s of Object.values(THREE.ShaderLib)) if (s.fragmentShader.includes('#include <fog_fragment>') && s.fragmentShader.includes('#include <tonemapping_fragment>'))
+  s.fragmentShader = s.fragmentShader.replace('#include <fog_fragment>', '').replace('#include <tonemapping_fragment>', '#include <fog_fragment>\n\t#include <tonemapping_fragment>');
 const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 
 export const canvas = document.getElementById('c');
@@ -537,7 +541,7 @@ function buildWilds(stars, giants) {
     if (B.pos.length) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(B.pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(B.uv, 2)); geo.setAttribute('cell', new THREE.Float32BufferAttribute(B.cell, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(B.col, 3)); geo.setIndex(B.idx); ch.meshes.push(new THREE.Mesh(geo, wildsBlockMat)); }
     if (C.trunks.length || C.boughs.length) { ch.bark = new THREE.Mesh(barkGeometry(C.trunks, C.boughs, r, allTrunks), barkMat); ch.meshes.push(ch.bark); }
     if (C.big.length || C.small.length) { const lg = canopyGeometry([...C.big, ...C.small], r); ch.leaf = new THREE.Mesh(lg, leafMat); ch.full = lg.attributes.position.count; ch.low = C.big.length * ICO_N; ch.meshes.push(ch.leaf); }
-    for (const m of ch.meshes) wildsRoom.add(m); wildsChunks.push(ch);
+    for (const m of ch.meshes) { m.matrixAutoUpdate = false; wildsRoom.add(m); } wildsChunks.push(ch); // (they never move: their matrices are made once)
   }
   // the rivers' water: a flat sheet over each bed, under the banks
   if (water.length) { const wp = [], wi = []; for (const [x0, x1, z0, z1, y] of water) { const n = wp.length / 3; wp.push(x0, y, z1, x1, y, z1, x1, y, z0, x0, y, z0); wi.push(n, n + 1, n + 2, n, n + 2, n + 3); }
@@ -1345,7 +1349,9 @@ export function showPreview(from, to, normal, strength, warn) {
 export function resize() { GFX.lastDraw = 0; const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); composer.setSize(w, h); bloom.setSize(Math.max(256, w / 2), Math.max(256, h / 2)); camera.aspect = w / h; camera.updateProjectionMatrix();
   // a tall screen sees a narrow slice of the room: pull the gun and the blade arm in from the edges, and down out of the middle
   const narrow = clamp(camera.aspect / 1.3, 0.5, 1); viewModel.scale.set(narrow, 1, 1); viewModel.position.set(0, narrow < 1 ? -0.04 : 0, 0); }
-export function render() { if (forestOn) forestTick(); else if (wildsOn) wildsTick(); if (useBloom()) composer.render(); else renderer.render(scene, camera); }
+// a room with no bloom (the forest, the wilds, the deepwood, the dojo) draws straight to the canvas: the composer would only copy the picture through a half-float
+// target and a dozen blur passes that add nothing at strength 0. The canvas has its own multisampling, and the renderer tones and encodes it as the output pass would
+export function render() { if (forestOn) forestTick(); else if (wildsOn) wildsTick(); if (useBloom() && bloom.strength > 0) composer.render(); else renderer.render(scene, camera); }
 
 // wipe transient effects between battles
 export function clearFx() { for (let k = 0; k < blood.nd; k++) blood.life[k] = 0; for (let k = 0; k < blood.ns; k++) blood.sage[k] = 1e9; for (const L of loose) L.on = false; beams.length = 0; flyEdge.count = flyHilt.count = 0; for (let k = 0; k < MAX_P; k++) { pLife[k] = 0; pSize[k] = 0; } for (let g = 0; g < 2; g++) for (let i = 0; i < 4; i++) setCornerLit(g, i, false); showPreview(null); lineGeo.setDrawRange(0, 0); whipShell.count = whipEdge.count = 0; }
