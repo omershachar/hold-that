@@ -536,9 +536,9 @@ function handleEvents() {
     switch (e.type) {
       // the giants (src/sim/giants.js): a footfall you feel from far off, a stomp that throws up the ground, the sting the first time one sees you, a hand closing on you
       case 'giantStep': case 'giantStomp': { if (e.type === 'giantStomp' && e.phase !== 'down') break; const at = V3().fromArray(e.at), stomp = e.type === 'giantStomp', k = 1 + e.size * 0.5;
-        sfx(stomp ? Audio.giantStomp : Audio.giantStep, at, stomp ? 1.2 : 0.55 * k, e.size); camera.getWorldPosition(_cp); const near = clamp(1 - _cp.distanceTo(at) / (45 + 25 * e.size), 0, 1);
+        sfx(stomp ? Audio.giantStomp : Audio.giantStep, at, stomp ? 1.2 : 0.55 * k, e.size); camera.getWorldPosition(_cp); const near = clamp(1 - _cp.distanceTo(at) / (45 + 25 * e.size), 0, 1); // (and its dust only within 160 m: thirty giants far off would churn the particles near you)
         if (live && near > 0) FX.shake = Math.max(FX.shake, (stomp ? 1.1 : 0.32 * k) * near);
-        emit(at.setY(at.y + 0.3), V3(0, 1.5, 0), GIANT_DUST, stomp ? 1.4 : 0.7 * k, stomp ? 1.6 : 1.1, stomp ? 40 : 10 + 4 * e.size, stomp ? 7 : 3 * k); break; }
+        if (_cp.distanceTo(at) < 160) emit(at.setY(at.y + 0.3), V3(0, 1.5, 0), GIANT_DUST, stomp ? 1.4 : 0.7 * k, stomp ? 1.6 : 1.1, stomp ? 40 : 10 + 4 * e.size, stomp ? 7 : 3 * k); break; }
       case 'giantSee': if (live && e.id === mine.id) { Audio.giantSting(1); FX.shake = Math.max(FX.shake, 0.2); } break;
       case 'giantGrab': { const s = world.soldiers[e.id]; sfx(Audio.giantGrip, s.pos, 1); if (live && s === mine) { FX.shake = Math.max(FX.shake, 0.8); hitFlash(0.6, 260); } break; }
       case 'giantSwat': case 'giantCrush': { const s = world.soldiers[e.id]; sfx(Audio.slam, s.pos, 1); if (live && s === mine) FX.shake = Math.max(FX.shake, 1); break; }

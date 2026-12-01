@@ -47,3 +47,10 @@ test('a bough that runs along x, as in the wilds, gets its leaves toward its fre
     assert.equal(mine.length, 2);
     for (const m of mine) { assert.ok(Math.abs(m[A] - end) <= 4.5 && Math.abs(m[A]) > 7, `the mass is near the free end (${m[A]})`); assert.ok(Math.abs(m[S]) <= 0.5, 'the mass is over the bough, not beside it'); assert.ok(m[1] - m[4] * DENT >= b.y + b.hy + 0.5 - 1e-9); } }
 });
+
+test('felling one tree leaves every other tree\'s crown as it was: each tree draws from a random of its own', () => {
+  const trees = [0, 1, 2, 3].map(i => ({ x: i * 20, y: 30, z: 0, hx: 1.5, hy: 30, hz: 1.5, part: 'trunk', seed: i + 10 }));
+  const all = canopyMasses(trees, mulberry(1)), less = canopyMasses(trees.filter((t, i) => i !== 1), mulberry(1));
+  const of = (m, x) => [...m.big, ...m.small].filter(a => Math.abs(a[0] - x) < 8).map(a => a.slice(0, 6).concat(a[7]));
+  for (const x of [0, 40, 60]) assert.deepEqual(of(less, x), of(all, x), `the tree at x ${x}`);
+});

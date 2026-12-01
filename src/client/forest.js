@@ -23,20 +23,24 @@ export function speedFeel(speed, motion = true) {
 /* the canopy: leaf masses, each [x, y, z, rx, ry, rz, owner] (owner: the index in boxes of the trunk or bough it grows on). A mass is a ball
    stretched by rx, ry, rz and dented by up to DENT (render.js). Every mass is wholly over the top of what it grows on (its bottom at least
    0.5 m above it), a trunk's within 6 m of its axis, so leaves never cover a face a rope can catch on, a trunk's green top or a bough's back.
-   boxes: { x, y, z, hx, hy, hz, part }; r: a seeded random. big: one broad mass a trunk, drawn at every quality; small: the rest */
+   boxes: { x, y, z, hx, hy, hz, part, seed }; r: a seeded random. big: one broad mass a trunk, drawn at every quality; small: the rest.
+   A box with a seed (its star's number) draws its masses from a random of its own, so taking a felled tree out of the list leaves every other tree's crown as it was;
+   each mass carries a seed of its own at [7], for its dents and its green */
 export const DENT = 1.16, CROWN = 6;
-export function canopyMasses(boxes, r) {
-  const big = [], small = [];
-  boxes.forEach((b, i) => { if (b.part !== 'trunk') return; const top = b.y + b.hy;
-    const rx = 4 + r(), rz = 4 + r(), ry = 2.4 + r() * 0.8; big.push([b.x, top + 0.5 + ry * DENT + r(), b.z, rx, ry, rz, i]);
+// a small seeded random (mulberry32), one a tree
+export function treeRand(seed) { let a = (Math.imul(seed | 0, 2654435761) + 0x9e3779b9) >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+export function canopyMasses(boxes, r0) {
+  const big = [], small = [], own = b => b.seed != null ? treeRand(b.seed) : r0, tag = (m, r) => { m.push(Math.floor(r() * 1e9)); return m; };
+  boxes.forEach((b, i) => { if (b.part !== 'trunk') return; const top = b.y + b.hy, r = own(b);
+    const rx = 4 + r(), rz = 4 + r(), ry = 2.4 + r() * 0.8; big.push(tag([b.x, top + 0.5 + ry * DENT + r(), b.z, rx, ry, rz, i], r));
     const n = 3 + Math.floor(r() * 2), a0 = r() * 6.283;
     for (let k = 0; k < n; k++) { const a = a0 + k / n * 6.283 + r() * 0.5, d = 1 + r() * 1.5, sx = 2 + r() * 0.8, sz = 2 + r() * 0.8, sy = 1.6 + r() * 0.8;
-      small.push([b.x + Math.cos(a) * d, top + 0.5 + sy * DENT + r() * 2.5, b.z + Math.sin(a) * d, sx, sy, sz, i]); } });
-  boxes.forEach((b, i) => { if (b.part !== 'bough') return; // two small masses on the back of the bough, toward its free end. A bough runs along z (the forest's) or x (the wilds' too)
+      small.push(tag([b.x + Math.cos(a) * d, top + 0.5 + sy * DENT + r() * 2.5, b.z + Math.sin(a) * d, sx, sy, sz, i], r)); } });
+  boxes.forEach((b, i) => { if (b.part !== 'bough') return; const r = own(b); // two small masses on the back of the bough, toward its free end. A bough runs along z (the forest's) or x (the wilds' too)
     const ax = b.hx > b.hz, A = ax ? 'x' : 'z', S = ax ? 'z' : 'x', hA = ax ? b.hx : b.hz;
     const t = boxes.reduce((best, o) => o.part === 'trunk' && Math.abs(o[S] - b[S]) < 0.5 && (!best || Math.abs(o[A] - b[A]) < Math.abs(best[A] - b[A])) ? o : best, null), out = t ? Math.sign(b[A] - t[A]) || 1 : 1, end = b[A] + out * hA;
     for (let k = 0; k < 2; k++) { const sy = 1.4 + r() * 0.5, side = b[S] + (r() - 0.5), y = b.y + b.hy + 0.5 + sy * DENT + r() * 0.8, along = end - out * (1.5 + k * 2.5), rx = 2.2 + r() * 0.6, rz = 2.2 + r() * 0.6;
-      small.push(ax ? [along, y, side, rx, sy, rz, i] : [side, y, along, rx, sy, rz, i]); } });
+      small.push(tag(ax ? [along, y, side, rx, sy, rz, i] : [side, y, along, rx, sy, rz, i], r)); } });
   // two boughs can share a trunk: a mass that would reach into any trunk or bough is left out
   const clear = ([x, y, z, rx, ry, rz]) => !boxes.some(b => (b.part === 'trunk' || b.part === 'bough') && Math.abs(x - b.x) < rx * DENT + b.hx && Math.abs(y - b.y) < ry * DENT + b.hy && Math.abs(z - b.z) < rz * DENT + b.hz);
   return { big: big.filter(clear), small: small.filter(clear) };

@@ -20,9 +20,9 @@ test('every part of a pilot carries the attributes the shared materials read, so
   assert.ok(tail > 0 && lit > 0 && acc > 0, `the torso holds a scarf (${tail}), a window (${lit}) and the army's colour (${acc})`);
 });
 
-test('the scarf hangs down when a pilot is still and streams back from the way it flies when it is fast', () => {
+test('the scarf lies back from the neck, never down between the legs, when a pilot is still, and streams back from the way it flies when it is fast', () => {
   const down = new THREE.Vector3(0, -1, 0), out = [0, 0, 0, 0];
-  scarfWind(new THREE.Vector3(0, 0, 0), down, out); assert.ok(out[1] < -0.85 && out[2] < 0 && out[3] === 0, `still, it hangs down the back: ${out}`);
+  scarfWind(new THREE.Vector3(0, 0, 0), down, out); assert.ok(out[1] < -0.6 && out[2] < -0.6 && out[3] === 0, `still, it lies down and back: ${out}`);
   scarfWind(new THREE.Vector3(0, 0, 32), down, out); assert.ok(out[2] < -0.95 && out[3] === 1, `at 32 m/s it streams back: ${out}`);
 });
 

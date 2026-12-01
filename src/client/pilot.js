@@ -1,4 +1,4 @@
-/* The pilots of a room with gravity, as shapes: our own design, built from code like the giants (giantfig.js). A lean figure in a fitted slate flight suit: a helmet with goggles,
+/* The pilots of a room with gravity, as shapes: our own design, built from code like the giants (giantfig.js). A lean figure in a fitted charcoal flight suit with panel seams: a helmet with a dark glass visor over a neck guard,
    a harness of leather straps over the chest and down the back, a belt, a gas canister on the back with a window that shows what is left in it, a rope launcher on each hip,
    gloves and boots of leather, and the army's colour where it reads from far off: the shoulders, a sash across the chest, the band round the canister, the stripe on the helmet
    and a long scarf from the neck that hangs at rest and streams and flutters behind at speed.
@@ -8,12 +8,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-// colours: the suit is a mid slate, so it reads on the pale haze and on the dark bark both; the army's colour comes from the instance
+// colours: the suit is a dark olive charcoal (it reads against the pale haze); the army's colour, from the instance, is only trim: shoulders, sash, canister band, helmet stripe, guard stripes, scarf
 const lin = hex => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; }; // (a vertex colour is linear, as a THREE.Color holds it)
-export const SUIT = new THREE.Color(0x6b7682), LEATHER = lin(0x4a3424), GLOVE = lin(0x5e4330), BOOT = lin(0x2e241c), METAL = lin(0xc3c9cf), GUNMETAL = lin(0x34393f);
-const CLOTH = [SUIT.r, SUIT.g, SUIT.b], SEAM = CLOTH.map(c => c * 0.72), HELM = lin(0x4d5762);
+export const SUIT = new THREE.Color(0x3d433e), LEATHER = lin(0x4a3424), GLOVE = lin(0x5e4330), BOOT = lin(0x2e241c), METAL = lin(0xc3c9cf), GUNMETAL = lin(0x34393f);
+const CLOTH = [SUIT.r, SUIT.g, SUIT.b], SEAM = CLOTH.map(c => c * 0.55), HELM = lin(0x2e3439), GLASS = lin(0x0a0f13), GLINT = lin(0x9fb2c0);
 // where things are on the body (its frame: X right, Y head, Z chest; metres, at scale 1): a rope launcher's muzzle on each hip (index as the arms: 0 is the left, at -X), the canister's nozzle
-export const PILOT = { launch: [new THREE.Vector3(-0.215, 0.0, 0.1), new THREE.Vector3(0.215, 0.0, 0.1)], nozzle: new THREE.Vector3(0, 0.08, -0.2), knot: [0.13, 0.585, -0.1], scarf: 1.05, tint: 0.4, streakFrom: 30 };
+export const PILOT = { launch: [new THREE.Vector3(-0.215, 0.0, 0.1), new THREE.Vector3(0.215, 0.0, 0.1)], nozzle: new THREE.Vector3(0, 0.08, -0.2), knot: [0.11, 0.6, -0.1], scarf: 1.0, streakFrom: 30 };
 
 // a shape swept along y through rings: each ring { y, rx, rz, c (colour), a (accent 0..1), g (window height or -1) }, `sides` round it from the front (+z), centred on cx, cz.
 // A ring of zero radius closes an end. Every shape carries the same attributes, so they merge: colour, accent, the scarf's place along it (aTail) and the window (aGauge)
@@ -55,24 +55,29 @@ const ball = (rx, ry, rz, at, c, a, sides, rows, top = false) => { const R = top
 
 // the scarf: a strip of rows, two faces (the shader bends it; here it only has to exist). x across it, aTail along it from the knot (0) to its end (1)
 function scarfGeo(rows) { const P = [], C = [], A = [], G = [], T = [], I = [], c = [0.12, 0.12, 0.12], [kx, ky, kz] = PILOT.knot;
-  for (const f of [1, -1]) { const o = P.length / 3; for (let i = 0; i <= rows; i++) { const t = i / rows; for (const u of [-1, 1]) { P.push(kx + u * 0.095, ky - t * 0.1, kz + f * 0.001); C.push(...c); A.push(0.82); G.push(-1); T.push(0.002 + t); } }
+  for (const f of [1, -1]) { const o = P.length / 3; for (let i = 0; i <= rows; i++) { const t = i / rows; for (const u of [-1, 1]) { P.push(kx + u * 0.11, ky - t * 0.1, kz + f * 0.001); C.push(...c); A.push(0.82); G.push(-1); T.push(0.002 + t); } }
     for (let i = 0; i < rows; i++) { const k = o + i * 2; if (f > 0) I.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); else I.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); } }
   return finish(P, C, A, G, I, T); }
 
 // the torso: everything a pilot wears on its body, in one shape. lo: fewer triangles (the Low setting)
 function torsoGeo(lo) {
   const S = lo ? 12 : 22, rows = lo ? 9 : 20, R = [];
-  for (let i = 0; i <= rows; i++) { const y = -0.09 + 0.79 * i / rows, [rx, rz] = bodyAt(y); R.push({ y, rx, rz, c: Math.abs(y - 0.13) < 0.012 ? SEAM : CLOTH, a: PILOT.tint }); } // (the suit itself leans to the army's colour, so a side reads from far off)
+  for (let i = 0; i <= rows; i++) { const y = -0.09 + 0.79 * i / rows, [rx, rz] = bodyAt(y); R.push({ y, rx, rz, c: Math.abs(y - 0.13) < 0.012 ? SEAM : CLOTH }); }
   const parts = [sweep(R, S)];
+  // the suit's panels: seams down the front and the back, and a yoke across the chest
+  for (const x of [-0.125, 0.125]) parts.push(strap(line([x * 0.9, 0.47], [x * 1.05, 0.07], lo ? 3 : 6), 1, 0.009, SEAM, 0, 0.004), strap(line([x * 1.2, 0.5], [x * 1.1, 0.07], lo ? 3 : 6), -1, 0.009, SEAM, 0, 0.004));
+  parts.push(strap(line([-0.2, 0.43], [0.2, 0.43], lo ? 4 : 8), 1, 0.009, SEAM, 0, 0.004));
+  // the neck guard: a skirt of the suit under the helmet's rim, flared at the back
+  parts.push(sweep([{ y: 0.59, rx: 0.085, rz: 0.08, c: SEAM }, { y: 0.68, rx: 0.13, rz: 0.135, c: CLOTH }, { y: 0.755, rx: 0.158, rz: 0.17, c: CLOTH }], S, 0, -0.018));
   // the harness: two straps from the shoulders down the front to the belt and down the back to it, a strap across the chest, the belt with its buckle, a loop round each thigh's top
   const L = lo ? 5 : 9;
   for (const x of [-0.105, 0.105]) { parts.push(strap(line([x * 0.85, 0.56], [x * 1.15, 0.06], L), 1, 0.038, LEATHER), strap(line([x * 0.85, 0.56], [x * 0.95, 0.06], L), -1, 0.038, LEATHER)); }
   parts.push(strap(line([-0.15, 0.33], [0.15, 0.33], lo ? 3 : 6), 1, 0.032, LEATHER, 0, 0.014));
   parts.push(band(0.04, 0.05, LEATHER, 0, S), ball(0.03, 0.026, 0.012, [0, 0.04, bodyAt(0.04)[1] + 0.02], METAL, 0, 6, 3));
   // the sash: the army's colour, from the left shoulder across the chest to the right hip, and on across the back
-  parts.push(strap(line([-0.19, 0.5], [0.17, 0.0], L + 1), 1, 0.07, CLOTH, 1, 0.011), strap(line([-0.19, 0.5], [0.17, 0.0], L + 1), -1, 0.07, CLOTH, 1, 0.011));
+  parts.push(strap(line([-0.19, 0.5], [0.17, 0.0], L + 1), 1, 0.085, CLOTH, 1, 0.011), strap(line([-0.19, 0.5], [0.17, 0.0], L + 1), -1, 0.085, CLOTH, 1, 0.011));
   // the shoulders: caps in the army's colour, and a collar the scarf is wound round
-  for (const s of [-1, 1]) parts.push(ball(0.095, 0.075, 0.1, [s * 0.255, 0.475, 0], CLOTH, 1, lo ? 8 : 12, lo ? 3 : 5, true));
+  for (const s of [-1, 1]) parts.push(ball(0.105, 0.085, 0.11, [s * 0.255, 0.47, 0], CLOTH, 1, lo ? 8 : 12, lo ? 3 : 5, true));
   parts.push(sweep([{ y: 0.55, rx: 0.1, rz: 0.088, c: CLOTH, a: 0.82 }, { y: 0.585, rx: 0.115, rz: 0.1, c: CLOTH, a: 0.82 }, { y: 0.63, rx: 0.085, rz: 0.075, c: CLOTH, a: 0.82 }], S));
   // the canister on the back: metal, rounded at both ends, held by two straps, a band of the army's colour, a window up its back that is lit as high as the gas left, and a nozzle under it
   const cr = 0.075, cz = -0.205, cy0 = 0.12, cy1 = 0.48, cs = lo ? 10 : 16, cap = lo ? 2 : 4, CR = [];
@@ -91,36 +96,35 @@ function torsoGeo(lo) {
 
 // a limb: a smooth taper along y from -0.5 (the joint it hangs from) to +0.5, as the unit capsule it replaces (as wide as it was), with bands drawn on it: [from, to, colour, how far proud]
 function limbGeo(prof, bands, lo) {
-  const S = lo ? 8 : 12, rows = lo ? 8 : 14, R = [];
-  for (let i = 0; i <= rows; i++) { const y = -0.5 + i / rows; let [r] = smooth(prof, y), c = CLOTH; for (const [a, b, col, up] of bands) if (y >= a - 1e-6 && y <= b + 1e-6) { r += up; c = col; } R.push({ y, rx: r, rz: r, c }); }
-  for (const [a, b] of bands) for (const yy of [a, b]) if (!R.some(r => Math.abs(r.y - yy) < 0.02)) { let [r] = smooth(prof, yy), c = CLOTH; for (const [a2, b2, col, up] of bands) if (yy >= a2 - 1e-6 && yy <= b2 + 1e-6) { r += up; c = col; } R.push({ y: yy, rx: r, rz: r, c }); }
-  R.sort((p, q) => p.y - q.y); const g = sweep(R, S), c = g.attributes.color;
-  for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) / CLOTH[0], c.getY(i) / CLOTH[1], c.getZ(i) / CLOTH[2]); // (a limb's colours are times the instance's: the suit's slate, or a hurt limb's bruise)
-  return g;
+  const S = lo ? 8 : 12, rows = lo ? 8 : 14, R = [], at = y => { let [r] = smooth(prof, y), c = CLOTH, a = 0; for (const [p, q, col, up, acc] of bands) if (y >= p - 1e-6 && y <= q + 1e-6) { r += up; c = col; a = acc || 0; } return { y, rx: r, rz: r, c, a }; };
+  for (let i = 0; i <= rows; i++) R.push(at(-0.5 + i / rows));
+  for (const [p, q] of bands) for (const yy of [p, q]) if (!R.some(r => Math.abs(r.y - yy) < 0.015)) R.push(at(yy));
+  R.sort((p, q) => p.y - q.y); return sweep(R, S); // (the band's own colours: the instance's is the army's, for the stripes, or a hurt limb's bruise all over)
 }
-const MUSCLE = [[-0.5, 0], [-0.47, 0.25], [-0.36, 0.38], [-0.15, 0.4], [0.2, 0.34], [0.4, 0.29], [0.47, 0.2], [0.5, 0]]; // fullest near the joint it hangs from
-const CALF = [[-0.5, 0], [-0.46, 0.27], [-0.3, 0.37], [-0.1, 0.4], [0.2, 0.31], [0.42, 0.25], [0.48, 0.17], [0.5, 0]];
+const MUSCLE = [[-0.5, 0], [-0.48, 0.17], [-0.4, 0.22], [-0.3, 0.31], [-0.1, 0.32], [0.25, 0.27], [0.4, 0.22], [0.47, 0.15], [0.5, 0]]; // slim, fullest near the joint it hangs from, narrow at both joints
+const CALF = [[-0.5, 0], [-0.48, 0.18], [-0.38, 0.24], [-0.2, 0.32], [0.0, 0.33], [0.3, 0.25], [0.45, 0.19], [0.5, 0]];
 // a glove: a mitt from the cuff at the wrist (-0.5) to the knuckles; fingers a flat rounded slab; a boot from the heel to the toe, a dark sole at the toe's end
 const GLOVE_P = [[-0.5, 0], [-0.47, 0.42], [-0.3, 0.44], [-0.25, 0.4], [0.1, 0.45], [0.38, 0.4], [0.5, 0]];
 const FING_P = [[-0.5, 0], [-0.45, 0.4], [0.3, 0.42], [0.47, 0.25], [0.5, 0]];
 const BOOT_P = [[-0.5, 0], [-0.45, 0.44], [-0.2, 0.47], [0.2, 0.45], [0.42, 0.38], [0.5, 0]];
 const shade = (geo, f) => { const c = geo.attributes.color; for (let i = 0; i < c.count; i++) { const y = geo.attributes.position.getY(i), k = f(y); c.setXYZ(i, k[0], k[1], k[2]); } return geo; };
-// the shapes of every part, keyed by render.js's mesh names. inst: the per-soldier attributes of the torso and the head ({ torso: { iWind, iFx }, head: { ... } })
-export function pilotParts(lo, inst) {
+// the shapes of every part, by kind (a limb's serves both sides); render.js gives each mesh its own copy carrying that mesh's per-soldier attributes (iWind, iFx)
+export function pilotParts(lo) {
   const torso = torsoGeo(lo), S = lo ? 8 : 12;
   // the helmet: a smooth shell a little long to the back, a stripe of the army's colour over the crown, a darker rim at the neck
-  const head = sweep(Array.from({ length: (lo ? 7 : 12) + 1 }, (_, i) => { const n = lo ? 7 : 12, th = Math.PI * i / n, y = -Math.cos(th) * 0.5; return { y, rx: Math.sin(th) * 0.5, rz: Math.sin(th) * 0.52, c: y < -0.3 ? SEAM : HELM, a: 0.25 }; }), lo ? 12 : 18, 0, -0.02);
+  const head = sweep(Array.from({ length: (lo ? 7 : 12) + 1 }, (_, i) => { const n = lo ? 7 : 12, th = Math.PI * i / n, y = -Math.cos(th) * 0.5; return { y, rx: Math.sin(th) * 0.5, rz: Math.sin(th) * 0.52, c: y < -0.3 ? SEAM : HELM }; }), lo ? 12 : 18, 0, -0.02);
   { const p = head.attributes.position, a = head.attributes.aAcc; for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) < 0.09 && p.getY(i) > 0.12 && p.getZ(i) < 0.42) a.setX(i, 1); }
-  // the goggles: a band round the front of the face, lit in the army's colour (the visor's own material)
-  const visor = sweep([{ y: -0.32, rx: 0.47, rz: 0.5, c: CLOTH }, { y: 0.0, rx: 0.5, rz: 0.53, c: CLOTH }, { y: 0.3, rx: 0.48, rz: 0.5, c: CLOTH }], lo ? 8 : 14, 0, -0.04, -1.2, 1.2);
+  // the visor: a curved shield of dark glass across the face, with a glint along its upper left (render.js draws it glossy)
+  const visor = sweep([[-0.5, 0.42], [-0.2, 0.5], [0.08, 0.52], [0.13, 0.52], [0.3, 0.5], [0.36, 0.49], [0.5, 0.42]].map(([y, r]) => ({ y, rx: r, rz: r * 1.06, c: GLASS })), lo ? 8 : 14, 0, -0.03, -1.15, 1.15);
+  { const p = visor.attributes.position, c = visor.attributes.color; for (let i = 0; i < p.count; i++) { const y = p.getY(i), x = p.getX(i); if (y > 0.1 && y < 0.34 && x < -0.04 && x > -0.4) c.setXYZ(i, ...GLINT); } }
   const limb = (bands, prof = MUSCLE) => limbGeo(prof, bands, lo);
   const parts = { torso, head, visor,
-    upper: limb([[-0.1, -0.02, SEAM, 0.0]]), fore: limb([[-0.44, -0.3, LEATHER, 0.04], [0.36, 0.5, LEATHER, 0.03]]),
-    thigh: limb([[-0.36, -0.26, LEATHER, 0.03]]), shin: limb([[-0.48, -0.3, GUNMETAL, 0.05]], CALF),
+    // the arms: a dark ring at the elbow; the forearm in a hard guard with a stripe of the army's colour and the elbow capped. The legs: a thigh strap, a round knee guard, a shin guard striped like the forearm's
+    upper: limb([[-0.06, 0.0, SEAM, 0.0], [0.4, 0.5, SEAM, 0.0]]), fore: limb([[-0.5, -0.36, GUNMETAL, 0.08], [-0.22, 0.3, GUNMETAL, 0.06], [-0.02, 0.06, GUNMETAL, 0.065, 1], [0.38, 0.5, LEATHER, 0.03]]),
+    thigh: limb([[-0.36, -0.27, LEATHER, 0.03], [0.4, 0.5, SEAM, 0.0]]), shin: limb([[-0.5, -0.32, GUNMETAL, 0.1], [-0.22, 0.32, GUNMETAL, 0.06], [-0.04, 0.04, GUNMETAL, 0.065, 1]], CALF),
     hand: shade(sweep(GLOVE_P.map(([y, r]) => ({ y, rx: r, rz: r, c: GLOVE })), S), y => y < -0.25 ? LEATHER : GLOVE),
     fing: shade(sweep(FING_P.map(([y, r]) => ({ y, rx: r, rz: r, c: GLOVE })), lo ? 6 : 8), () => GLOVE),
     boot: shade(sweep(BOOT_P.map(([y, r]) => ({ y, rx: r, rz: r, c: BOOT })), S), y => y > 0.3 ? [0.07, 0.06, 0.05] : y < -0.32 ? LEATHER : BOOT) };
-  for (const k of ['torso', 'head']) if (inst && inst[k]) { parts[k].setAttribute('iWind', inst[k].iWind); parts[k].setAttribute('iFx', inst[k].iFx); }
   return parts;
 }
 export const triangles = g => (g.index ? g.index.count : g.attributes.position.count) / 3;
@@ -128,14 +132,15 @@ export const triangles = g => (g.index ? g.index.count : g.attributes.position.c
 // the two materials: plain (vertex colours times the instance's, as any instanced part), and the accent one (the torso and the helmet): a vertex's colour goes to the
 // instance's (the army's) as far as its accent says; a hurt part (iFx.y) is the instance's colour all over; the scarf is bent by iWind; the window lit up to iFx.x
 export function pilotMaterials() {
-  const plain = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.08 });
+  const plain = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.08 }), glass = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, metalness: 0.55 });
   const accent = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.12 }), uTime = { value: 0 };
   accent.onBeforeCompile = sh => { sh.uniforms.uTime = uTime;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-uniform float uTime; attribute float aAcc; attribute float aTail; attribute float aGauge; attribute vec4 iWind; attribute vec3 iFx; varying float vGauge; varying float vGas;
+uniform float uTime; attribute float aAcc; attribute float aTail; attribute float aGauge; attribute vec4 iWind; attribute vec3 iFx; varying float vGauge; varying float vGas; varying vec3 vGlow;
 vec3 scarfAt(vec3 p, float t, inout vec3 n) {
   vec3 K = vec3(${PILOT.knot.map(v => v.toFixed(3)).join(', ')}), D = normalize(iWind.xyz + vec3(0.0, -0.0001, 0.0)), R = normalize(vec3(0.0, -1.0, -0.6));
   float w = iWind.w, ph = iFx.z; vec3 d = normalize(mix(R, D, smoothstep(0.0, 0.75, t)));
+  d.z = min(d.z, -0.35); d = normalize(d);
   vec3 W = vec3(1.0, 0.0, 0.0) - d * d.x; W = dot(W, W) > 1e-4 ? normalize(W) : vec3(0.0, 0.0, 1.0); vec3 N = normalize(cross(W, d));
   float tw = sin(t * 5.0 - uTime * (3.0 + 11.0 * w) + ph * 1.7) * (0.15 + 0.7 * w) * t; vec3 Wt = W * cos(tw) + N * sin(tw), Nt = normalize(cross(Wt, d));
   float wave = sin(t * 7.5 - uTime * (4.0 + 17.0 * w) + ph) * (0.015 + 0.12 * w) * t;
@@ -145,20 +150,20 @@ vec3 scarfAt(vec3 p, float t, inout vec3 n) {
   vec3 scarfP = position; if (aTail > 0.0) scarfP = scarfAt(position, aTail - 0.002, objectNormal);`)
       .replace('#include <begin_vertex>', 'vec3 transformed = scarfP;')
       .replace('#include <color_vertex>', `#include <color_vertex>
-  vColor = mix(mix(color, instanceColor, aAcc), instanceColor, iFx.y); vGauge = aGauge; vGas = iFx.x;`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGauge; varying float vGas;')
+  vColor = mix(mix(color, instanceColor, aAcc), instanceColor, iFx.y); vGauge = aGauge; vGas = iFx.x; vGlow = instanceColor * aAcc * (1.0 - iFx.y) * 0.4;`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGauge; varying float vGas; varying vec3 vGlow;')
       .replace('#include <color_fragment>', `#include <color_fragment>
   float gLit = vGauge > -0.5 ? step(vGauge, vGas) : 0.0; if (vGauge > -0.5) diffuseColor.rgb = mix(vec3(0.03, 0.035, 0.04), vec3(1.0, 0.72, 0.28), gLit);`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += gLit * vec3(1.1, 0.62, 0.18);');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += gLit * vec3(1.1, 0.62, 0.18) + vGlow;');
   };
   accent.customProgramCacheKey = () => 'pilot-accent';
-  return { plain, accent, uTime };
+  return { plain, accent, glass, uTime };
 }
 
 // where the scarf streams, in the body's frame: down when it is still, back along the way it moves as it goes faster. v: the velocity, down: the way down, both in the body's frame. Into out: [x, y, z, how fast 0..1]
 export function scarfWind(v, down, out) {
   const sp = Math.hypot(v.x, v.y, v.z), k = sp / 8; let x = down.x - v.x / Math.max(sp, 1e-6) * k, y = down.y - v.y / Math.max(sp, 1e-6) * k, z = down.z - v.z / Math.max(sp, 1e-6) * k;
-  z -= 0.5 * Math.max(0, 1 - sp / 12); // (slow, it lies back over the canister rather than hanging between the legs)
+  z -= 1.0 * Math.max(0, 1 - sp / 12); // (slow, it lies back from the neck, never down between the legs)
   const n = Math.hypot(x, y, z) || 1; out[0] = x / n; out[1] = y / n; out[2] = z / n; out[3] = Math.min(1, sp / 30); return out;
 }
 // how strong the streak behind a pilot is: none up to 30 m/s, full by 45

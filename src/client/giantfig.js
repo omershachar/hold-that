@@ -89,7 +89,7 @@ export function mouthOf(figs, i, out) { const F = figs && figs[i]; if (!F) retur
 
 // the figures of a world's giants, in `room`
 export function makeFigures(giants, room) { return giants.map(g => { const F = figure(g); F.g = g; room.add(F.root); return F; }); }
-export function dropFigures(figs) { for (const F of figs || []) F.root.parent && F.root.parent.remove(F.root); }
+export function dropFigures(figs) { for (const F of figs || []) { F.root.parent && F.root.parent.remove(F.root); for (const m of [F.SKIN, F.SHADE, F.HAND, F.torso.material]) m.dispose(); } } // (each figure's own materials; the shapes are shared)
 // an event about a giant, for its figure: a wind-up, a scream, a lunge, a leap (the rules may send these or not: each is only a moment the figure plays)
 export function figureEvent(figs, e) {
   const F = figs && figs[e.giant]; if (!F) return; const now = performance.now();

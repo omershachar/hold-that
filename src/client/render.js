@@ -15,7 +15,7 @@ import { dlog } from './diag.js';
 import { buildSphereRoom, starGeometry, starMaterial, orbDarkMaps, orbLitMap, lightOf, tintAt, STAR_NEON } from './sphere.js';
 import { solveArm, poseLegs, HIP, LEG, swordHands, TWIN } from './rig.js';
 import { nearestSurface } from '../sim/physics.js';
-import { trunkRadius, canopyMasses, SIDES, ROOTS, DENT } from './forest.js';
+import { trunkRadius, canopyMasses, treeRand, SIDES, ROOTS, DENT } from './forest.js';
 import { springTo, springVec, leanOf, LEAN, rollPose, ROLL, stumble, collapse, COLLAPSE, swingTwist, followBlade, kick, spring } from './motion.js';
 import { makeFigures, dropFigures, poseFigures, figureEvent, mouthOf, setFigureGore, setFigureBleed, setFigureDetail } from './giantfig.js';
 import { makeBlood, setCap, spray, stepBlood, stainScale } from './blood.js';
@@ -272,7 +272,7 @@ function buildTrees(stars) {
   const r = mulberry(7 + stars.length), trunks = stars.filter(st => st.part === 'trunk');
   forestTrees = new THREE.Mesh(barkGeometry(trunks, stars.filter(st => st.part === 'bough' || st.part === 'log' || st.part === 'root'), r), barkMat); forestRoom.add(forestTrees);
   // the canopy's masses (forest.js): over the tops, clear of every face a rope can catch on (none over a felled trunk's stump)
-  const { big, small } = canopyMasses(stars.filter(st => !st.felled).map(st => ({ x: st.c.x, y: st.c.y, z: st.c.z, hx: st.h.x, hy: st.h.y, hz: st.h.z, part: st.part })), mulberry(8 + stars.length));
+  const { big, small } = canopyMasses(stars.filter(st => !st.felled).map(st => ({ x: st.c.x, y: st.c.y, z: st.c.z, hx: st.h.x, hy: st.h.y, hz: st.h.z, part: st.part, seed: st.i })), mulberry(8 + stars.length));
   const lg = canopyGeometry([...big, ...small], r);
   canopyFull = lg.attributes.position.count; canopyLow = big.length * ICO_N;
   forestCanopy = new THREE.Mesh(lg, leafMat); forestRoom.add(forestCanopy);
@@ -289,7 +289,7 @@ const ICO = new THREE.IcosahedronGeometry(1, 1), ICO_N = ICO.attributes.position
 function canopyGeometry(masses, r) {
   const ip = ICO.attributes.position, lp = [], lc = [];
   const dent = (x, y, z, s) => 1 + (DENT - 1) * Math.sin(x * 3.1 + s) * Math.sin(y * 2.7 + s * 1.3) * Math.sin(z * 2.3 + s * 0.7);
-  for (const [cx, cy, cz, rx, ry, rz] of masses) { const s = r() * 10; _lc.copy(GREENS[Math.floor(r() * GREENS.length)]);
+  for (const [cx, cy, cz, rx, ry, rz, , seed] of masses) { const rr = seed != null ? treeRand(seed) : r, s = rr() * 10; _lc.copy(GREENS[Math.floor(rr() * GREENS.length)]); // (a mass's own seed: felling one tree leaves the rest as they were)
     for (let i = 0; i < ip.count; i++) { const x = ip.getX(i), y = ip.getY(i), z = ip.getZ(i), k = dent(x, y, z, s), shade = 0.55 + 0.5 * (y + 1) / 2; lp.push(cx + x * rx * k, cy + y * ry * k, cz + z * rz * k); lc.push(_lc.r * shade, _lc.g * shade, _lc.b * shade); } }
   const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3)); lg.setAttribute('color', new THREE.Float32BufferAttribute(lc, 3)); lg.computeVertexNormals(); return lg;
 }
@@ -299,7 +299,7 @@ function barkGeometry(trunks, boughs, r, all = trunks) {
   const vert = (x, y, z, nx, ny, nz, u, v, cr, cg, cb) => { pos.push(x, y, z); _bn.set(nx, ny, nz).normalize(); nor.push(_bn.x, _bn.y, _bn.z); uv.push(u, v); col.push(cr, cg, cb); return pos.length / 3 - 1; };
   const byS = new Map(); for (const t of all) for (const k of ['x', 'z']) { const key = k + Math.round(t.c[k]); if (!byS.has(key)) byS.set(key, []); byS.get(key).push(t); } // (a bough's trunk, found by the line it is on)
   const band = (base, rows, flip) => { for (let j = 0; j < rows - 1; j++) for (let k = 0; k < SIDES; k++) { const a = base + j * (SIDES + 1) + k, b = a + 1, c = a + SIDES + 1, d = c + 1; if (flip) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d); } };
-  for (const st of trunks) { const h = st.h.x, y0 = st.min.y, len = st.max.y - y0, tint = 0.86 + r() * 0.24, base = pos.length / 3, ups = [0, 0.35, 0.8, 1.4, 2.1, ROOTS, len]; // above the roots a trunk is straight: its taper is linear, so the top row is all it needs
+  for (const st of trunks) { const h = st.h.x, y0 = st.min.y, len = st.max.y - y0, tint = 0.86 + (st.i != null ? treeRand(st.i + 7919)() : r()) * 0.24, base = pos.length / 3, ups = [0, 0.35, 0.8, 1.4, 2.1, ROOTS, len]; // above the roots a trunk is straight: its taper is linear, so the top row is all it needs
     for (const up of ups) { const ao = up < 2.5 ? 0.62 + up * 0.15 : 1, tilt = up < ROOTS ? 0.5 * (1 - up / ROOTS) : 0;
       for (let k = 0; k <= SIDES; k++) { const a = k / SIDES * Math.PI * 2, rad = trunkRadius(a, h, up, up / len);
         vert(st.c.x + Math.cos(a) * rad, y0 + up, st.c.z + Math.sin(a) * rad, Math.cos(a), tilt, Math.sin(a), k / SIDES * 4, (y0 + up + HY) / FOREST_RING, tint * ao, tint * ao, tint * ao); } }
@@ -370,7 +370,7 @@ function buildGiants(giants, room = forestRoom) { dropFigures(giantFigs); giantF
 export const giantEvent = e => figureEvent(giantFigs, e); // a wind-up, a scream, a lunge, a leap: a moment the giant's figure plays
 /* trees the giants fell (src/sim/giants.js fellTree, world.felled): the trees round the trunk built again (a stump, then the log it lands as, its boughs gone), and the trunk drawn
    falling, over its foot, slowly and then fast, until it lands */
-let fellWorld = null, fellSeen = 0, landSeen = 0; const fallers = [];
+let fellWorld = null, fellSeen = 0, landSeen = 0; const fallers = [], landDrawn = new WeakSet();
 function rebuildTreesAt(world, x, z) {
   if (forestOn) { buildTrees(world.stars); return; }
   if (!wildsOn) return; const ch = wildsChunks.find(c => x >= c.x0 && x < c.x0 + WILDS_CHUNK && z >= c.z0 && z < c.z0 + WILDS_CHUNK); if (!ch) return;
@@ -379,7 +379,7 @@ function rebuildTreesAt(world, x, z) {
   const trunks = world.stars.filter(s => s.part === 'trunk' && inC(s)), boughs = world.stars.filter(s => (s.part === 'bough' || s.part === 'log' || s.part === 'root') && inC(s)), r = mulberry(7 + world.stars.length);
   if (trunks.length || boughs.length) { ch.bark = new THREE.Mesh(barkGeometry(trunks, boughs, r, all), barkMat); ch.meshes.push(ch.bark); wildsRoom.add(ch.bark); }
   const trees = world.stars.filter(s => (s.part === 'trunk' || s.part === 'bough') && !s.felled && Math.abs(s.c.x - x) < WILDS_CHUNK * 1.5 && Math.abs(s.c.z - z) < WILDS_CHUNK * 1.5);
-  const { big, small } = canopyMasses(trees.map(st => ({ x: st.c.x, y: st.c.y, z: st.c.z, hx: st.h.x, hy: st.h.y, hz: st.h.z, part: st.part })), mulberry(8 + world.stars.length)), inM = m => inC({ c: { x: m[0], z: m[2] } });
+  const { big, small } = canopyMasses(trees.map(st => ({ x: st.c.x, y: st.c.y, z: st.c.z, hx: st.h.x, hy: st.h.y, hz: st.h.z, part: st.part, seed: st.i })), mulberry(8 + world.stars.length)), inM = m => inC({ c: { x: m[0], z: m[2] } });
   const B = big.filter(inM), S = small.filter(inM); if (B.length || S.length) { const lg = canopyGeometry([...B, ...S], r); ch.leaf = new THREE.Mesh(lg, leafMat); ch.full = lg.attributes.position.count; ch.low = B.length * ICO_N; ch.meshes.push(ch.leaf); wildsRoom.add(ch.leaf); }
 }
 function fellTick(world) {
@@ -389,7 +389,9 @@ function fellTick(world) {
   if (f.length !== fellSeen || landed !== landSeen) {
     for (let i = fellSeen; i < f.length; i++) { const rec = f[i], h = rec.th / 2, st = { c: V3(0, rec.h / 2, 0), h: V3(h, rec.h / 2, h), min: V3(-h, 0, -h), max: V3(h, rec.h, h) }; // (the trunk as it stood, round its own foot)
       const mesh = new THREE.Mesh(barkGeometry([st], [], mulberry(rec.star)), barkMat); mesh.position.set(rec.x, rec.y0, rec.z); room.add(mesh); fallers.push({ rec, mesh }); }
-    for (const rec of f.slice(landSeen === landed ? fellSeen : 0)) rebuildTreesAt(world, rec.x, rec.z);
+    // only the trees that changed: one that started to fall, or one that has just landed. The forest is one mesh, built once for all of them; the wilds a chunk each, once
+    const changed = f.filter((rec, i) => i >= fellSeen || (rec.landed && !landDrawn.has(rec))); for (const rec of f) if (rec.landed) landDrawn.add(rec); // (kept here, not written on the rules' records)
+    if (forestOn) { if (changed.length) rebuildTreesAt(world, changed[0].x, changed[0].z); } else { const seen = new Set(); for (const rec of changed) { const key = Math.floor(rec.x / WILDS_CHUNK) + ',' + Math.floor(rec.z / WILDS_CHUNK); if (!seen.has(key)) { seen.add(key); rebuildTreesAt(world, rec.x, rec.z); } } }
     fellSeen = f.length; landSeen = landed;
   }
   for (let i = fallers.length - 1; i >= 0; i--) { const { rec, mesh } = fallers[i];
@@ -527,7 +529,7 @@ function buildWilds(stars, giants) {
   }
   // the trees: the canopy is laid over all of them at once (forest.js), then each mass goes to the chunk its middle is in
   const trees = stars.filter(s => (s.part === 'trunk' || s.part === 'bough') && !s.felled), allTrunks = stars.filter(s => s.part === 'trunk');
-  const { big, small } = canopyMasses(trees.map(st => ({ x: st.c.x, y: st.c.y, z: st.c.z, hx: st.h.x, hy: st.h.y, hz: st.h.z, part: st.part })), mulberry(8 + stars.length));
+  const { big, small } = canopyMasses(trees.map(st => ({ x: st.c.x, y: st.c.y, z: st.c.z, hx: st.h.x, hy: st.h.y, hz: st.h.z, part: st.part, seed: st.i })), mulberry(8 + stars.length));
   for (const m of big) at(m[0], m[2]).big.push(m); for (const m of small) at(m[0], m[2]).small.push(m);
   const r = mulberry(7 + stars.length);
   for (const C of chunks) {
@@ -632,14 +634,16 @@ partMeshes.sheath = instanced(new THREE.MeshStandardMaterial({ color: 0x3f5563, 
 /* the pilots of a room with gravity (pilot.js): the same meshes with their shapes and materials swapped, so a pilot costs the draw calls a suit does. The torso's and the helmet's
    shader read two numbers a soldier: iWind (where the scarf streams, how fast) and iFx (the gas left, hurt, the scarf's phase). Low draws coarser shapes */
 const instAttr = n => new THREE.InstancedBufferAttribute(new Float32Array(MAX_SOLDIERS * n), n).setUsage(THREE.DynamicDrawUsage);
-const pilotInst = { torso: { iWind: instAttr(4), iFx: instAttr(3) }, head: { iWind: instAttr(4), iFx: instAttr(3) } };
-const PILOT_SHAPES = [pilotParts(true, pilotInst), pilotParts(false, pilotInst)], PM = pilotMaterials(), SUIT_LOOK = {};
+const PILOT_ACCENT = ['torso', 'head', 'upperL', 'upperR', 'foreL', 'foreR', 'thighL', 'thighR', 'shinL', 'shinR'], pilotInst = Object.fromEntries(PILOT_ACCENT.map(k => [k, { iWind: instAttr(4), iFx: instAttr(3) }]));
 const PILOT_OF = k => k === 'torso' || k === 'head' || k === 'visor' ? k : k.replace(/[LR]$/, '');
+// a mesh's own shape: the kind's, copied for a mesh with per-soldier attributes of its own (the two sides of a limb share a shape but not those)
+const pilotShapes = lo => { const P = pilotParts(lo), out = {}; for (const k of [...Object.keys(PARTS), ...RIG]) { const I = pilotInst[k]; out[k] = I ? (k === 'torso' || k === 'head' ? P[k] : P[PILOT_OF(k)].clone()) : P[PILOT_OF(k)]; if (I) { out[k].setAttribute('iWind', I.iWind); out[k].setAttribute('iFx', I.iFx); } } return out; };
+const PILOT_SHAPES = [pilotShapes(true), pilotShapes(false)], PM = pilotMaterials(), SUIT_LOOK = {};
 let pilotOn = false, pilotLo = null;
 function pilotLook(on, lo) {
   if (on === pilotOn && (!on || lo === pilotLo)) return; pilotOn = on; pilotLo = lo; const P = PILOT_SHAPES[lo ? 0 : 1];
   for (const k of [...Object.keys(PARTS), ...RIG]) { const m = partMeshes[k]; if (!SUIT_LOOK[k]) SUIT_LOOK[k] = { geo: m.geometry, mat: m.material };
-    m.geometry = on ? P[PILOT_OF(k)] : SUIT_LOOK[k].geo; m.material = on ? (k === 'visor' ? visorMat : k === 'torso' || k === 'head' ? PM.accent : PM.plain) : SUIT_LOOK[k].mat; }
+    m.geometry = on ? P[k] : SUIT_LOOK[k].geo; m.material = on ? (k === 'visor' ? PM.glass : pilotInst[k] ? PM.accent : PM.plain) : SUIT_LOOK[k].mat; }
   vmPilot(on);
 }
 const frostMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.62, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 1.5, 1.8), transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }), MAX_SOLDIERS * 14);
@@ -880,7 +884,9 @@ function poseHands(s, now, dt, legs, sw, limp = false, qd = s.q) {
   r.rope[0] = r.rope[1] = false;
   for (let k = 0; k < 2; k++) { const l = k ? s.line2 : s.line; if (!l || s.zombie || s.hold) continue; const arm = l.side > 0 ? 0 : 1; r.rope[arm] = true;
     const to = l.body ? l.body.rpos || l.body.pos : l.wraps && l.wraps.length ? l.wraps[l.wraps.length - 1].at : l.at; _ln.subVectors(to, s.pos).applyQuaternion(_qi.copy(qd).invert()); if (_ln.lengthSq() < 1e-4) continue; _ln.normalize();
-    const fired = now - ((s.fxLine && s.fxLine[arm]) || -1e9), reach = fired < 160 ? 0.6 : 0.5; (arm ? _tr : _tl).copy(SHOULDER[arm]).addScaledVector(_ln, reach); if (arm) gR = 1; else gL = 1; }
+    const fired = now - ((s.fxLine && s.fxLine[arm]) || -1e9), reach = fired < 160 ? 0.6 : 0.5, T = arm ? _tr : _tl;
+    if (pilotOn) { const out = fired < 250 ? 1 - fired / 500 : 0.5; _p0.copy(T); T.copy(SHOULDER[arm]).addScaledVector(_ln, 0.55 * out + 0.12).add(_v.set(0, -0.12, 0.12)); T.lerp(_p0, 0.5 * (1 - out)); } // a pilot's rope leaves from the hip: the arm points the shot out and then eases back to a held pose, bent, leaning the rope's way
+    else T.copy(SHOULDER[arm]).addScaledVector(_ln, reach); if (arm) gR = 1; else gL = 1; }
   if (s.guard && !s.zombie) { if (sw.s1) { _tl.copy(TWIN.guard[0]); _tr.copy(TWIN.guard[1]); } else { _tl.copy(GUARD_HAND); gL = 1; } } r.gk = (r.gk || 0) + ((s.guard ? 1 : 0) - (r.gk || 0)) * k; // the hilt low in front of the chest, the blade standing up from it
   // a cut and a throw run on the client's clock from the moment their event arrived
   const us = s.fxSlash ? (now - s.fxSlash) / 260 : 9, ut = s.fxThrow ? (now - s.fxThrow) / 340 : 9;
@@ -960,7 +966,8 @@ function handSword(i, hilt, edge, pos, q, sc, gk, up, whip, we, ft = 0, ftDir = 
    shoulders, the blade's direction at a swing's end, when it went down, and where its hands are (a rope leaves from the hand). Events set s.fxRoll, s.fxStagger, s.fxClash, s.fxLine (main.js) */
 const makeAnim = s => ({ pv: s.vel.clone(), felt: V3(), lean: V3(), leanV: V3(), tw: spring(), sweep: 1, hadArc: false, arcEnd: -1e9, ftDir: V3(0, 1, 0), ftArm: -1, downT: -1, gw: false, braceT: -1e9, hand: [V3(), V3()], handF: -1, hip: [V3(), V3()], hipF: -1 });
 // a pilot's flight (a room with gravity): the scarf's wind in the body's frame, a puff of gas, the streak behind one going fast
-const _wind = [0, 0, 0, 0], _wv = V3(), _wd = V3(), _pm4 = new THREE.Matrix4(), _cloth = new THREE.Color(), PUFF = new THREE.Color(0.95, 1.0, 1.05), STREAK = [V3(0, 0.45, -0.05), V3(-0.2, 0.05, 0), V3(0.2, 0.05, 0)];
+const limbFx = (pl, k, i, bad) => { if (pl) pilotInst[k].iFx.setXYZ(i, 0, bad ? 1 : 0, 0); };
+const _wind = [0, 0, 0, 0], _wv = V3(), _wd = V3(), _pm4 = new THREE.Matrix4(), PUFF = new THREE.Color(0.95, 1.0, 1.05), STREAK = [V3(0, 0.45, -0.05), V3(-0.2, 0.05, 0), V3(0.2, 0.05, 0)];
 const _lq = new THREE.Quaternion(), _lq2 = new THREE.Quaternion(), _lt = V3(), _la2 = V3(), _qUp = new THREE.Quaternion(), _rp2 = { spin: 0, tuck: 0 }, _st = { pitch: 0, sway: 0, k: 0 }, _hk = V3(), X_AXIS = V3(1, 0, 0), Z_AX = V3(0, 0, 1);
 let drawFrame = 0;
 // hide: the soldier the camera is inside. allySide: whose allies get markers. selected: toon index or 'all'
@@ -1024,17 +1031,18 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
         if (k === 'torso') { _qi.copy(qUp).invert(); _wv.copy(s.vel).applyQuaternion(_qi); _wd.set(0, -1, 0).applyQuaternion(_qi); scarfWind(_wv, _wd, _wind); I.iWind.setXYZW(i, _wind[0], _wind[1], _wind[2], _wind[3]); }
         if (frozen) frost(); continue; }
       partMeshes[k].setMatrixAt(i, _m4);
-      if (base.basic) partMeshes[k].setColorAt(i, frozen ? (hurt ? HURT_VISOR : _c.set(1.2, 1.8, 2.0)) : s.zombie ? ZOMBIE_EYES : _c.copy(armyCol).multiplyScalar(slate ? 2.6 : 1.9));
+      if (base.basic && pl) partMeshes[k].setColorAt(i, frozen ? _c.setRGB(1, 0.45, 0.4) : s.zombie ? ZOMBIE_EYES : WHITE); // a pilot's visor is dark glass
+      else if (base.basic) partMeshes[k].setColorAt(i, frozen ? (hurt ? HURT_VISOR : _c.set(1.2, 1.8, 2.0)) : s.zombie ? ZOMBIE_EYES : _c.copy(armyCol).multiplyScalar(slate ? 2.6 : 1.9));
       else partMeshes[k].setColorAt(i, frozen ? fz : (k === 'head' ? (slate ? SUIT_DARK : _c.copy(col).multiplyScalar(0.5)) : s.zombie && k === 'torso' ? _c.copy(col).multiplyScalar(s.armor ? 0.45 : 0.7) : col));
       if (frozen && !base.basic) frost();
     }
     if (pl) { for (let k = 0; k < 2; k++) A.hip[k].copy(PILOT.launch[k]).multiplyScalar(sc).applyQuaternion(qUp).add(pos); A.hipF = drawFrame; } // the launchers' muzzles: where its ropes leave from
     // the arms. A pilot's limbs are the suit's slate, and a hurt one the army's colour bruised, so the side still shows
-    const cloth = pl && !s.zombie ? _cloth.copy(PILOT_SUIT).lerp(armyCol, PILOT.tint) : col, legsCol = s.fr.legs ? fz : cloth;
+    const cloth = pl && !s.zombie ? armyCol : col, legsCol = s.fr.legs ? fz : cloth; // (a pilot's limb: its own colours, and the instance's, the army's, on its stripes; hurt, the bruise all over)
     for (let side = 0; side < 2; side++) {
       const L = side ? 'R' : 'L'; solveArm(HIP[side], legs.feet[side], legs.poles[side], LEG.thigh, LEG.shin, _kn, _an);
-      partMeshes['thigh' + L].setMatrixAt(i, boneMatrix(pos, q, HIP[side], _kn, 0.21, 0.24, sc)); partMeshes['thigh' + L].setColorAt(i, legsCol); if (s.fr.legs) frost();
-      partMeshes['shin' + L].setMatrixAt(i, boneMatrix(pos, q, _kn, _an, 0.16, 0.2, sc)); partMeshes['shin' + L].setColorAt(i, legsCol); if (s.fr.legs) frost();
+      partMeshes['thigh' + L].setMatrixAt(i, boneMatrix(pos, q, HIP[side], _kn, 0.21, 0.24, sc)); partMeshes['thigh' + L].setColorAt(i, legsCol); limbFx(pl, 'thigh' + L, i, s.fr.legs || s.zombie); if (s.fr.legs) frost();
+      partMeshes['shin' + L].setMatrixAt(i, boneMatrix(pos, q, _kn, _an, 0.16, 0.2, sc)); partMeshes['shin' + L].setColorAt(i, legsCol); limbFx(pl, 'shin' + L, i, s.fr.legs || s.zombie); if (s.fr.legs) frost();
       // the boot: along the shin, the toes turned up toward the chest
       _toe.subVectors(_an, _kn).normalize(); _toe.z += 0.8; _toe.normalize(); _v2.copy(_an).addScaledVector(_toe, -0.06); _v3.copy(_an).addScaledVector(_toe, LEG.sole + 0.16);
       partMeshes['boot' + L].setMatrixAt(i, boneMatrix(pos, q, _v2, _v3, 0.2, 0.18, sc)); partMeshes['boot' + L].setColorAt(i, s.fr.legs ? fz : pl ? WHITE : SUIT_DARK); if (s.fr.legs) frost();
@@ -1047,8 +1055,8 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
       solveArm(SHOULDER[side], _hk, POLE[side], ARM.upper, ARM.fore, _el, _hd);
       A.hand[side].copy(_hd).multiplyScalar(sc).applyQuaternion(q).add(pos); A.handF = drawFrame;
       const L = side ? 'R' : 'L';
-      partMeshes['upper' + L].setMatrixAt(i, boneMatrix(pos, q, SHOULDER[side], _el, 0.15, 0.15, sc)); partMeshes['upper' + L].setColorAt(i, armsCol); if (s.fr.arms) frost();
-      partMeshes['fore' + L].setMatrixAt(i, boneMatrix(pos, q, _el, _hd, 0.13, 0.13, sc)); partMeshes['fore' + L].setColorAt(i, armsCol); if (s.fr.arms) frost();
+      partMeshes['upper' + L].setMatrixAt(i, boneMatrix(pos, q, SHOULDER[side], _el, 0.15, 0.15, sc)); partMeshes['upper' + L].setColorAt(i, armsCol); limbFx(pl, 'upper' + L, i, s.fr.arms || s.zombie); if (s.fr.arms) frost();
+      partMeshes['fore' + L].setMatrixAt(i, boneMatrix(pos, q, _el, _hd, 0.13, 0.13, sc)); partMeshes['fore' + L].setColorAt(i, armsCol); limbFx(pl, 'fore' + L, i, s.fr.arms || s.zombie); if (s.fr.arms) frost();
       // the glove: a short box past the wrist, along the forearm
       _sh.subVectors(_hd, _el).normalize(); _v2.copy(_hd).addScaledVector(_sh, 0.1);
       partMeshes['hand' + L].setMatrixAt(i, boneMatrix(pos, q, _hd, _v2, s.zombie ? 0.15 : 0.12, 0.1, sc));
@@ -1091,7 +1099,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
       const k = streakOf(s.vel.length()); if (k > 0 && ai + STREAK.length <= arcTrail.instanceMatrix.count) { _wd.copy(s.vel).normalize(); const len = 1.2 + 2.6 * k;
         for (const o of STREAK) { _v.copy(o).multiplyScalar(sc).applyQuaternion(q).add(pos); _v2.copy(_v).addScaledVector(_wd, -0.35); _v3.copy(_v).addScaledVector(_wd, -0.35 - len);
           arcTrail.setMatrixAt(ai, boneMatrix(ORIGIN, NO_TURN, _v2, _v3, 0.035, 0.035, 1)); arcTrail.setColorAt(ai++, _c.copy(armyCol).lerp(WHITE, 0.55).multiplyScalar(ink ? 0.5 : 0.75 * k)); } } }
-    if (s.torn && goreOn) tearDraw(s, A, i, pos, q, sc, cloth);
+    if (s.torn && goreOn) tearDraw(s, A, i, pos, q, sc, pl ? PILOT_SUIT : col);
     if (s.whip) { // a tell at any range: the shell, and a short trail along the line it is on
       if (wi < 32) { _v.copy(pos).addScaledVector(s.up, 0.25); _s.setScalar((0.95 + Math.sin(now / 45) * 0.07) * sc); _m4.compose(_v, q, _s); whipShell.setMatrixAt(wi++, _m4); }
       if (Math.random() < dt * 70) emit(_v.copy(pos).addScaledVector(s.up, 0.25), V3(), WHIP_GLOW, 0.3, 0.4, 2, 0.4);
