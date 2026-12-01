@@ -68,6 +68,13 @@ export const GRAVITY_MODES = {
     tip: 'A giant turns to keep its neck from you, and its head turns faster than its body: come in from behind and above, on a rope, at speed. Caught in a hand? Swing your sword.' },
 };
 
+/* The big rooms (the wilds, the deepwood), where a fight laid out over the whole map never happens: it is brought to the players (bigmaps.js, giants.js).
+   ring: metres from the hunters' start, least to most, that a hunt's first giants stand at; first: how many of the room's giants stand there; the rest wait out at `from` m and come in waves,
+   one every `every` s (least, most), `count` of them a wave (least, most), walking in at `pace` times a hunting walk. quiet: seconds a giant hears nothing before it goes to where the hunters
+   were last heard (a loud pilot: giants.js loud). near: metres apart at most that the two sides of a duel or a team fight start; clear: metres round a spot with nothing standing in it, and step: no step of the ground in it higher (m).
+   edge: metres off the room's walls inside which a bot's goal never lies */
+export const BIG = { maps: ['wilds', 'deepwood'], ring: [150, 300], first: { wilds: 6, deepwood: 8 }, from: [420, 560], every: [60, 90], count: [2, 3], pace: 2, quiet: 20, near: 200, clear: 8, step: 4.5, edge: 80 };
+
 export const battleDef = b => b === 'train' ? TRAINING : b === 'versus' ? VERSUS : MODES[b] || (Object.hasOwn(GRAVITY_MODES, b) ? GRAVITY_MODES[b] : null) || BATTLES[b] || BATTLES[0];
 export const isArena = b => !!MODES[b] || Object.hasOwn(GRAVITY_MODES, b);
 

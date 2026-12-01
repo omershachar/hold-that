@@ -22,7 +22,7 @@
    and for the page: mode ('walk' | 'run' | 'crawl' | 'leap' | 'grab' | 'climb' | 'down', and the odd ones: 'sniff' | 'stare' | 'sit' | 'rock' | 'turn' | 'laugh'),
    pose ({ name: the odd one or null, k: 0..1 how far into it, bow: the body bent forward, nod: the head down (up below 0), rock: a sway (rad), sit: 0..1 }), twitch (-1..1, a head snap dying away), spin (rad/s, 0 or the mad spin), low (1 standing, less crouched or on all fours), meal (eating a body) } */
 import { V3, GRAV, GIANT, GROUND_START, HX, R, STEP, mulberry, dsin, dcos } from './constants.js';
-import { FOREST } from './battles.js';
+import { FOREST, BIG } from './battles.js';
 import { W, emit } from './ctx.js';
 import { releaseLine } from './line.js';
 import { pilotStats, freezePart } from './combat.js';
@@ -220,12 +220,14 @@ function walk(g, dt) {
   if (m && W.time < g.spinT) { g.spin = G.spinRate * g.spinDir; g.yaw = wrap(g.yaw + g.spin * dt); g.look = g.yaw; return; } g.spin = 0;
   if (g.climb) { climbStep(g, dt); return; }
   if (m && g.odd) { oddStep(g, dt); return; }
-  if (m && g.hunt !== 2 && !busy && !g.meal && g.held < 0 && W.time >= g.oddAt) { startOdd(g); if (g.odd) { oddStep(g, dt); return; } }
+  if (m && g.hunt !== 2 && !busy && !g.meal && g.held < 0 && !g.march && W.time >= g.oddAt) { startOdd(g); if (g.odd) { oddStep(g, dt); return; } }
   if (g.hunt === 2) { const at = t && live(t) && W.time - g.seenT < 1 ? t.pos : g.lastAt; gx = at.x; gz = at.z; if (Math.hypot(gx - g.pos.x, gz - g.pos.z) > g.L * 0.55) pace = 1; }
   else if (W.time >= g.waitT) {
-    if (g.hunt !== 1 || Math.hypot(g.goal.x - g.pos.x, g.goal.z - g.pos.z) < 4) { const r = W.giantRng, a = r() * 2 * Math.PI, d = r() * G.roam;
-      if (g.hunt === 1) { g.hunt = 0; g.waitT = W.time + 2 + r() * 5; } else { g.hunt = 1; g.goal.set(g.home.x + dcos(a) * d, 0, g.home.z + dsin(a) * d); } }
-    gx = g.goal.x; gz = g.goal.z; pace = g.hunt === 1 ? G.wander : 0;
+    if (g.hunt !== 1 || Math.hypot(g.goal.x - g.pos.x, g.goal.z - g.pos.z) < 4) {
+      if (g.march && g.hunt === 1 && Math.hypot(g.home.x - g.pos.x, g.home.z - g.pos.z) > G.roam) g.goal.copy(g.home); // (sent somewhere (bigStep), past a turn off its way: on to where it was sent)
+      else { if (g.march) g.march = false; const r = W.giantRng, a = r() * 2 * Math.PI, d = r() * G.roam;
+        if (g.hunt === 1) { g.hunt = 0; g.waitT = W.time + 2 + r() * 5; } else { g.hunt = 1; g.goal.set(g.home.x + dcos(a) * d, 0, g.home.z + dsin(a) * d); } } }
+    gx = g.goal.x; gz = g.goal.z; pace = g.hunt === 1 ? (g.march ? BIG.pace : G.wander) : 0;
   }
   // the body turns toward where it goes (or what it hunts), the head toward what it hunts, as far as the neck lets it
   const want = Math.atan2(gz - g.pos.z, gx - g.pos.x), dist = Math.hypot(gx - g.pos.x, gz - g.pos.z), turn = (m ? fz(g, 'turn') : G.turn[g.size]) * dt;
@@ -240,6 +242,7 @@ function walk(g, dt) {
   const c = dcos(g.yaw), s = dsin(g.yaw); let nx = g.pos.x + c * stepLen, nz = g.pos.z + s * stepLen;
   if (!free(g, nx, nz)) { const blk = _blk; if (free(g, nx, g.pos.z)) nz = g.pos.z; else if (free(g, g.pos.x, nz)) nx = g.pos.x; else {
     if (m && g.hunt === 2 && W.time >= g.fellAt && startFell(g, blk, g.target)) return; // (mad: a trunk in the way of the hunt is torn down)
+    if (g.march && g.hunt === 1) { if (!(m && W.time >= g.fellAt && startFell(g, blk, -1))) { const o = g.steps % 2 ? 1 : -1; g.goal.set(g.pos.x - s * o * 25 + c * 8, 0, g.pos.z + c * o * 25 + s * 8); } return; } // (sent somewhere: round what is in its way, or (mad) through it)
     if (g.hunt === 1) { g.hunt = 0; g.waitT = W.time + 1; } return; } }
   g.pos.set(nx, groundY(nx, nz), nz);
   // heavy steps: one each stride, an event (the sound, the dust, the shake) under the foot that lands
@@ -590,6 +593,16 @@ function poseStep(g, dt) {
   p.rock = p.name === 'rock' ? 0.22 * dsin(el * 3.4) : p.name === 'laugh' ? 0.06 * dsin(el * 26) : p.name === 'sniff' ? 0.05 * dsin(el * 9) : 0;
 }
 
+/* ---- the hunt in the big rooms (bigmaps.js) ---- */
+// where the hunters were last heard (a loud pilot), the waves walking in from further out when their time comes, and a giant that has heard nothing for BIG.quiet s sent to where the hunters were
+// last heard. Only a world bigmaps.startHunt made has W.bh: everywhere else nothing of this runs
+function bigStep() {
+  const B = W.bh; for (const s of W.soldiers) if (live(s) && !s.inHand && s.army.side === 0 && loud(s)) { B.x = s.pos.x; B.z = s.pos.z; B.t = W.time; }
+  if (W.time >= B.next) { B.wave++; B.next = W.time + BIG.every[0] + B.rng() * (BIG.every[1] - BIG.every[0]); for (const g of W.giants) if (g.wave === B.wave && !g.down && g.hunt !== 2) send(g); }
+  for (const g of W.giants) if (!g.down && !g.still && g.wave <= B.wave && g.hunt !== 2 && !g.act && g.held < 0 && !g.meal && !g.climb && W.time - Math.max(g.seenT, g.noteT, g.callT) > BIG.quiet) send(g);
+}
+function send(g) { const B = W.bh, a = B.rng() * 2 * Math.PI, d = B.rng() * GIANT.rough; if (g.odd) endOdd(g); g.callT = W.time; g.home.set(B.x, 0, B.z); g.goal.set(B.x + dcos(a) * d, 0, B.z + dsin(a) * d); g.hunt = 1; g.march = true; g.waitT = W.time; }
+
 /* ---- the tick ---- */
 // ropes on a giant go with it: an anchor on one of its boxes, and a bend round one, move as the box moves
 function carry(g) {
@@ -610,6 +623,7 @@ export function giantsStep(dt = STEP) {
   // (a pilot Down has the grace while Down and for `grace` s after; one back up whole again, every limb working, has its limbs back: a pilot dropped after a bite stays torn until then)
   if (m) for (const s of W.soldiers) { if (s.full || s.dormant) s.gGrace = W.time + GIANT.grace; if (s.torn === undefined) s.torn = 0; if (!s.full && !s.inHand && !s.fr.arms && !s.fr.legs && (s.torn || s.eaten)) { s.torn = 0; s.eaten = false; } }
   if (m) { scentStep(); if (W.felled) treesStep(); }
+  if (W.bh) bigStep();
   for (const g of W.giants) {
     if (g.down) continue; // (dead: a body until the round ends)
     if (g.still) continue; // (a giant told to stand: it senses nothing and does nothing, and can still be cut. The tests and the sandbox)

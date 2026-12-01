@@ -12,6 +12,7 @@ import { isActive } from './combat.js';
 import { canLine, ropeOn } from './line.js';
 import { gridOf, near } from './grid.js';
 import { swingFight, faceBody, swingLevel } from './ai.js';
+import { isBig, keepIn } from './bigmaps.js';
 
 /* Three numbers in a row are by level (ai.level, or the world's difficulty), easiest first, as BOT_SWING's.
    cruise: metres over the ground it flies at. above: metres over itself it ties a rope, at least. least, most: metres from the eye a rope may go. release: metres from the anchor it lets go (and misjudge: by up to this much).
@@ -57,14 +58,14 @@ function foeOf(s) { let best = null, bd = Infinity; for (const e of W.soldiers) 
 const _cand = [], _cs = [], _ci = [], _near = [], NO_ROPE = ['ground', 'bed', 'giant']; for (let i = 0; i < 16; i++) { _cand.push(V3()); _cs.push(0); }
 function pickRope(s, goal, wantY, k, foe, brake, out) {
   const B = T, K = B.pick; _eye.copy(s.pos); _eye.y += EYE; _u.subVectors(goal, s.pos); _u.y = 0; const gl = _u.length(); if (gl > 1e-6) _u.divideScalar(gl);
-  const sp = s.vel.length(); let n = 0; const lo = brake ? 6 : B.least;
+  const sp = s.vel.length(), big0 = isBig(W); let n = 0; const lo = brake ? 6 : B.least;
   // (the boxes of the grid's square round the eye, in the order of the stars, so a tie keeps the same one: grid.js. Anything that stands up is a place for a rope: not the ground, a river's bed or a giant)
   const list = near(gridOf(W), _eye.x - B.most - 0.01, _eye.z - B.most - 0.01, _eye.x + B.most + 0.01, _eye.z + B.most + 0.01, _near);
   for (let j = 0; j < list.length; j++) { const st = W.stars[list[j]]; if (!st.part || NO_ROPE.includes(st.part)) continue;
     if (Math.abs(st.c.x - _eye.x) - st.h.x > B.most || Math.abs(st.c.z - _eye.z) - st.h.z > B.most) continue; // too far to be had: no more arithmetic
     if (s.ai.f && s.ai.f.gp && s.ai.f.gp.mode && shaky(null, st)) continue; // (a tree a giant shakes or fells: not that one)
     const y = clamp(wantY, st.min.y + 0.5, st.max.y - 0.5);
-    _p.set(clamp(_eye.x, st.min.x, st.max.x), y, clamp(_eye.z, st.min.z, st.max.z)); const fx = _p.x, fz = _p.z; _p.x += (st.c.x - _p.x) * 0.2; _p.z += (st.c.z - _p.z) * 0.2; // a little in from the face, so the look meets the face
+    _p.set(clamp(_eye.x, st.min.x, st.max.x), y, clamp(_eye.z, st.min.z, st.max.z)); const fx = _p.x, fz = _p.z; if (!(big0 && s.contact && s.contact.star === st)) { _p.x += (st.c.x - _p.x) * 0.2; _p.z += (st.c.z - _p.z) * 0.2; } // a little in from the face, so the look meets the face (the big rooms: the face it hangs on, higher up, is on the face itself, where a look along it meets it)
     _d.subVectors(_p, _eye); let d = _d.length();
     // a face as wide as a wall or a house (not a trunk, not a bough) out of reach at the height wanted: as high on it as a rope reaches
     if (d > B.most && Math.min(st.h.x, st.h.z) * 2 >= B.wide && _d.y > 0) { const hz = Math.hypot(_d.x, _d.z); if (hz < B.most) { _p.y = Math.max(st.min.y + 0.5, _eye.y + Math.sqrt(B.most * B.most - hz * hz) * 0.98); _d.subVectors(_p, _eye); d = _d.length(); } }
@@ -99,7 +100,9 @@ export function forestThink(s, dt) {
   for (let i = 0; i < 2; i++) if (F.keys[i] && !ropeOn(s, i ? 1 : -1) && W.time - F.at[i] > 2 * dt) F.keys[i] = false;
   const ropes = (s.line ? 1 : 0) + (s.line2 ? 1 : 0), fly = !s.contact;
   // where it is going: the one it fights, where they will be, or a point toward them
-  if (t) _g.copy(t.pos).addScaledVector(t.vel, 0.4); else _g.set(0, floorY(s.pos) + B.cruise[k], 0);
+  // (in the big rooms with nobody to fight, the nearest giant standing: the middle of a room a kilometre or two across is nowhere. And never out by its walls)
+  const big = isBig(W), gi = big && !t ? nearGiant(s) : null;
+  if (t) _g.copy(t.pos).addScaledVector(t.vel, 0.4); else if (gi) _g.set(gi.pos.x, floorY(gi.pos) + B.cruise[k], gi.pos.z); else _g.set(0, floorY(s.pos) + B.cruise[k], 0); if (big) keepIn(_g);
   // the giants: with no pilot to fight (the hunt), mad ones are hunted from above and behind (giantPlan); else, and calm ones, kept clear of (giantGoal). The careless bot (wary 0) flies as it always did
   const P = W.giants && !t && GIANT.fury > 0 && B.wary[k] ? giantPlan(s, k, F, _g) : null, nape = P ? null : giantGoal(s, k, _g);
   const striking = !!P && P.mode === 'strike', still = !!P && P.mode === 'wait', keep = !!P && P.keep; // keep: a giant near, so the rope in hand is ridden to its trunk and held, never let go of to come down
@@ -145,7 +148,7 @@ export function forestThink(s, dt) {
     // a giant near: on a trunk it holds on and keeps still (the tank fills), and from there it dives
     if (!onFooting(s)) c.grab = true;
     if (striking && !F.strike.rope) strikeRope(s, F, P.g); else if (P.mode !== 'wait' && s.gas >= B.full[k]) fire(s, F, _g, P.y, k, null, false);
-  } else if (!stunned && P) { if (!onFooting(s)) c.grab = true; if (s.gas > 0.6) fire(s, F, _g, P.y, k, null, false); } // (a giant near and nothing to wait for: up and off, at once)
+  } else if (!stunned && P) { if (!onFooting(s)) c.grab = true; if (s.gas > 0.6) fire(s, F, _g, P.y, k, null, false); if (big) walkOn(s, F, _g); } // (a giant near and nothing to wait for: up and off, at once)
   else if (!stunned) {
     // on something: stand (or hold on) until the tank is full enough, walk at them if they are here too, else go
     if (!onFooting(s)) c.grab = true; // a trunk: hold on to it
@@ -153,6 +156,7 @@ export function forestThink(s, dt) {
     const both = t && onFooting(s) && t.pos.y - floorY(t.pos) < B.lowFoe && dist < B.walk;
     if (both) { c.move[1] = 1; if (dist < B.jump && s.pushCd <= 0 && !s.fr.legs) { _m.subVectors(crossing(s, t), s.pos); _m.y = Math.max(_m.y, 0) + dist * B.jumpUp; _m.normalize(); c.push = { dir: [_m.x, _m.y, _m.z], power: clamp(dist / B.jump, 0.2, 1) }; } }
     else if (s.gas >= B.full[k] || (t && close && s.gas > B.low[k] + 1)) { const y = t && close ? Math.max(t.pos.y + 6, s.pos.y + 6) : Math.max(s.pos.y + 12, floorY(s.pos) + B.cruise[k] + 8); fire(s, F, _g, y, k, t && close ? crossing(s, t) : null, false); }
+    if (big && !both) walkOn(s, F, _g);
   }
   c.line = F.keys[0] && F.keys[1] ? 2 : F.keys[1] ? 1 : F.keys[0] ? -1 : 0;
   if (t && !stunned && dist < B.engage) pass(s, t, k, F, dt);
@@ -167,6 +171,13 @@ export function forestThink(s, dt) {
   else if (nape && !stunned && s.slashCd <= 0 && !s.arc) { _m.copy(s.pos); _m.y += EYE; _m.subVectors(nape.weak.c, _m); const d = _m.length();
     if (d < swordOf(W) + 1) { _m.divideScalar(d); c.aim[0] = _m.x; c.aim[1] = _m.y; c.aim[2] = _m.z; c.fire = true; c.slash = false; c.guard = false; F.tap = 0; } } // at the back of its neck: the cut
 }
+// the big rooms: on its feet with no rope going out (nothing in reach to tie to, or the tank filling), it walks on toward the goal, out of a clearing to the trees, along a street to the next house;
+// on the town's wall it climbs
+function walkOn(s, F, goal) { if (!s.contact || F.firedNow) return; const c = s.ai.cmd;
+  if (!onFooting(s)) { if (s.contact.star.part === 'wall') { c.aim[0] = 0; c.aim[1] = 1; c.aim[2] = 0; c.move[1] = 1; c.grab = true; } return; } // (on the town's wall with no rope to be had: it climbs. Not a house, whose roof juts out over the climb)
+  _m.set(goal.x - s.pos.x, 0, goal.z - s.pos.z); const l = _m.length(); if (l < 3) return; _m.divideScalar(l); c.aim[0] = _m.x; c.aim[1] = 0; c.aim[2] = _m.z; c.move[1] = 1; }
+// the nearest giant standing, over the ground
+function nearGiant(s) { let best = null, bd = Infinity; for (const g of W.giants || []) { if (g.down) continue; const d = Math.hypot(g.pos.x - s.pos.x, g.pos.z - s.pos.z); if (d < bd) { bd = d; best = g; } } return best; }
 /* Giants (giants.js). One that hunts this bot, or is striking, and is near: the goal is away from its front and up, round toward its back. A bot of the top level (in the hunt, any above the first)
    near a giant's back goes for the back of its neck: the goal a few metres behind and over it, and from there the cut (forestThink's last lines). Returns the giant whose neck it goes for, or null */
 function giantGoal(s, k, goal) {
