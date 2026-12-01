@@ -31,12 +31,15 @@ const torsoGeo = (rows, sides) => {
 };
 const TORSO = torsoGeo(44, 18), TORSO_LO = torsoGeo(16, 10);
 // Low draws the same figures with fewer triangles: every smooth part swapped for a coarser one
-const LO = new Map([[BALL, BALL_LO], [LIMB, LIMB_LO], [TORSO, TORSO_LO]]), HI = new Map([...LO].map(([a, b]) => [b, a]));
-export function setFigureDetail(figs, level) { const m = level === 0 ? LO : HI; for (const F of figs || []) F.root.traverse(o => { if (o.isMesh && m.has(o.geometry)) o.geometry = m.get(o.geometry); }); }
+const LO = new Map([[BALL, BALL_LO], [LIMB, LIMB_LO], [TORSO, TORSO_LO]]);
+export function setFigureDetail(figs, level) { for (const F of figs || []) for (const K of F.skins) { const lo = level === 0; if (lo === K.isLo) continue; K.isLo = lo; K.mesh.geometry = lo ? K.geoLo : K.geoHi; paint(K, true); } } // (only the level drawn is kept painted: the other is painted when it is switched to)
 // teeth: a row of small even ones along the upper lip, one mesh
 const TEETH_GEO = mergeGeometries(Array.from({ length: 11 }, (_, i) => { const b = new THREE.BoxGeometry(0.085, 0.13, 0.06), a = (i - 5) / 5; b.translate(a * 0.55, 0, 0.1 - a * a * 0.22); return b; }));
 const _a = V3(), _b = V3(), _m = V3(), _d = V3(), _up = V3(0, 1, 0), _q = new THREE.Quaternion(), _cam = V3();
-const mesh = (geo, mat, parent, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); parent.add(m); return m; };
+/* A figure is drawn in three calls, not thirty-odd (its body, its pupils, its nape): each of its parts is only a place (an Object3D holding the shape and colour it stands for), posed as a mesh would be, and the parts
+   are drawn together as one skinned mesh whose every part is a bone of its own (skinFigure). A hidden part's bone is all zeros, so it draws nothing. The colours are per vertex,
+   written again when a part's colour changes (a bloody hand, a lamed forearm) */
+const mesh = (geo, mat, parent, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Object3D(); m.geometry = geo; m.material = mat; m.position.set(x, y, z); m.scale.set(sx, sy, sz); parent.add(m); return m; };
 // a limb from local point a to b, `w` thick (deep: d), in the parent's frame
 function limb(m, a, b, w, d = w) { _d.subVectors(b, a); const len = _d.length() || 1e-3; m.position.addVectors(a, b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(_up, _d.divideScalar(len)); m.scale.set(w, len, d); }
 // two bones of lengths l1, l2 from a to c, the joint pushed toward `bend` (a direction): the joint, into out
@@ -64,7 +67,7 @@ function figure(g) {
   // the head: its own pivot at the top of the neck, turned by the look
   const head = new THREE.Group(); head.position.set(0, 13.25, 0.5); head.rotation.order = 'YXZ'; body.add(head); F.head = head; const face = new THREE.Group(); face.scale.setScalar(hs); face.position.y = 0.5 * (1 - hs); head.add(face);
   mesh(BALL, SKIN, face, 0, 0.98, 0.05, 0.68 * (0.9 + 0.2 * V.build), 1.06, 0.8); // smooth, too long from crown to chin
-  if (V.hair > 0.55) mesh(BALL, HAIR, face, 0, 1.2, -0.32, 0.72, 0.55 + 0.25 * V.hair, 0.62); // some have hair: thin and lank, off the back of the skull
+  mesh(BALL, HAIR, face, 0, 1.2, -0.32, 0.72, 0.55 + 0.25 * V.hair, 0.62).visible = V.hair > 0.55; // some have hair: thin and lank, off the back of the skull (every figure has the part, so all share one shape)
   // the mouth: a wide dark slot whose jaw drops on its hinge, much further than it should
   F.mouth = mesh(BALL, DARK, face, 0, 0.42, 0.62, 0.62, 0.06, 0.22); F.teeth = mesh(TEETH_GEO, TEETH, face, 0, 0.47, 0.62); // behind the lips until the mouth opens
   const jaw = new THREE.Group(); jaw.position.set(0, 0.5, 0.05); face.add(jaw); F.jaw = jaw; mesh(BALL, SKIN, jaw, 0, -0.22, 0.38, 0.6, 0.26, 0.5);
@@ -75,10 +78,50 @@ function figure(g) {
   F.fine = [F.mouth, F.teeth]; F.eyes = [[-ew, 1.17 + ed / 2], [ew + 0.06, 1.17 - ed / 2]].map(([x, y]) => { F.fine.push(mesh(PIT, DARK, face, x, y, 0.72, 0.13, 0.065, 0.1)); const p = mesh(PIT, PUPIL, face, x, y, 0.79, 0.026, 0.026, 0.03); F.fine.push(p); /* narrow slits with pinpoint pupils, set too close under a flat brow */ p.userData.at = [x, y]; return p; });
   // the nape: at the back of the neck, under the head, where the rules put the weak spot (GIANT.weakUp, behind the look), on the hump of the back of the neck
   mesh(BALL, SKIN, head, 0, -0.5, -1.1, 0.66, 0.62, 0.7);
-  F.nape = mesh(BOX1, NAPE, head, 0, GIANT.weakUp - 13.25, -0.5 - (GIANT.torso[2] - GIANT.weak[2]) / 2 - 0.1, 0.95, 0.55, 0.12);
+  F.nape = new THREE.Mesh(BOX1, NAPE); head.add(F.nape); F.nape.position.set( 0, GIANT.weakUp - 13.25, -0.5 - (GIANT.torso[2] - GIANT.weak[2]) / 2 - 0.1); F.nape.scale.set(0.95, 0.55, 0.12); // (a mesh of its own: it alone glows)
   for (let j = 0; j < 2; j++) { F.legs.push({ thigh: mesh(LIMB, SHADE, body), shin: mesh(LIMB, SHADE, body), foot: mesh(BALL, SHADE, body) });
     F.arms.push({ up: mesh(LIMB, SKIN, body), fore: mesh(LIMB, SKIN, body), hand: mesh(BALL, F.HAND, body), fingers: [0, 1, 2, 3].map(() => mesh(LIMB, F.HAND, body)), lag: V3(), lagV: V3(), init: false }); F.fine.push(...F.arms[j].fingers); }
-  return F;
+  skinFigure(F); return F;
+}
+// the shapes of a figure's parts merged into one, a bone per part: the same for every figure, so made once (per level of detail) and shared; only the colours are a figure's own
+const SHARED = new Map(), SPHERE = new THREE.Sphere(V3(0, 8, 4), 24); // (every pose a figure takes, a fall and a long reach included, in its own frame)
+function sharedGeo(parts, lo) {
+  const key = (lo ? 'lo:' : 'hi:') + parts.map(p => p.geometry.uuid).join(); let S = SHARED.get(key); if (S) return S;
+  const src = parts.map(p => lo && LO.get(p.geometry) || p.geometry), start = [];
+  let n = 0; const gs = src.map((g, i) => { const b = new THREE.BufferGeometry(), c = g.attributes.position.count; start.push(n); n += c; b.setIndex(g.index); b.setAttribute('position', g.attributes.position); b.setAttribute('normal', g.attributes.normal);
+    b.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(c * 4).map((_, k) => k % 4 ? 0 : i), 4)); b.setAttribute('skinWeight', new THREE.Float32BufferAttribute(new Float32Array(c * 4).map((_, k) => k % 4 ? 0 : 1), 4)); return b; });
+  S = { geo: mergeGeometries(gs), src, start, n }; SHARED.set(key, S); return S;
+}
+// a skinned part's normal turned by the inverse transpose of its bone, as a mesh's is by its normal matrix: the parts are squashed spheres, and the bone alone would tip their normals.
+// A hidden part's bone is all zeros (its corner too, where a real bone has 1): it collapses to a point, so its normals are left alone and the inverse is not worked out
+const SKIN_NORMAL = THREE.ShaderChunk.skinnormal_vertex.replace('objectNormal = vec4( skinMatrix * vec4( objectNormal, 0.0 ) ).xyz;', 'if ( boneMatX[ 3 ][ 3 ] != 0.0 ) objectNormal = transpose( inverse( mat3( skinMatrix ) ) ) * objectNormal;');
+export const SKIN_NORMAL_PATCHED = SKIN_NORMAL !== THREE.ShaderChunk.skinnormal_vertex; // (a test checks the line was found: a newer three may word it differently)
+const skinNormals = sh => { sh.vertexShader = sh.vertexShader.replace('#include <skinnormal_vertex>', SKIN_NORMAL); };
+const BODY = new THREE.MeshLambertMaterial({ vertexColors: true }), EYES = new THREE.MeshBasicMaterial({ vertexColors: true }); BODY.onBeforeCompile = skinNormals;
+const _id = new THREE.Matrix4(), _c = new THREE.Color();
+function skinFigure(F) {
+  const parts = []; F.root.traverse(o => { if (o.geometry && !o.isMesh) parts.push(o); });
+  F.skins = [];
+  for (const [mat, list] of [[BODY, parts.filter(p => p.material !== PUPIL)], [EYES, parts.filter(p => p.material === PUPIL)]]) {
+    const hi = sharedGeo(list, false), lo = sharedGeo(list, true), geo = S => { const g = new THREE.BufferGeometry(); g.setIndex(S.geo.index); for (const k of ['position', 'normal', 'skinIndex', 'skinWeight']) g.setAttribute(k, S.geo.attributes[k]); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(S.n * 3), 3)); return g; };
+    const K = { parts: list, root: F.root, hi, lo, isLo: false, geoHi: geo(hi), geoLo: geo(lo), seen: new Float64Array(list.length * 4).fill(-1), mesh: null, sk: null };
+    const m = K.mesh = new THREE.SkinnedMesh(K.geoHi, mat), sk = new THREE.Skeleton(list, list.map(() => _id)); m.boundingSphere = SPHERE; m.bind(sk, _id); K.sk = sk; F.root.add(m);
+    sk.update = function () { const bm = this.boneMatrices; for (let i = 0; i < list.length; i++) if (shown(list[i], F.root)) list[i].matrixWorld.toArray(bm, i * 16); else bm.fill(0, i * 16, i * 16 + 16); if (this.boneTexture) this.boneTexture.needsUpdate = true; };
+    F.skins.push(K); paint(K, true);
+  }
+}
+const shown = (p, root) => { for (; p && p !== root; p = p.parent) if (!p.visible) return false; return true; };
+// write a part's colour into the level of detail drawn when it has changed (the ribcage's own furrows times its colour); and draw a skin only while a part of it shows.
+// all: every part (a new figure, or the other level switched to), as one range
+function paint(K, all) {
+  let any = false; const S = K.isLo ? K.lo : K.hi, col = (K.isLo ? K.geoLo : K.geoHi).attributes.color, a = col.array, e = K.seen;
+  for (let i = 0; i < K.parts.length; i++) { const p = K.parts[i], c = p.material.color, j = i * 4; if (!any && shown(p, K.root)) any = true;
+    if (!all && e[j] === c.r && e[j + 1] === c.g && e[j + 2] === c.b && e[j + 3] === p.material.id) continue; e[j] = c.r; e[j + 1] = c.g; e[j + 2] = c.b; e[j + 3] = p.material.id;
+    const own = p.material.vertexColors && S.src[i].attributes.color, s = S.start[i], n = S.src[i].attributes.position.count;
+    for (let v = 0; v < n; v++) { _c.copy(c); if (own) _c.r *= own.getX(v), _c.g *= own.getY(v), _c.b *= own.getZ(v); a[(s + v) * 3] = _c.r; a[(s + v) * 3 + 1] = _c.g; a[(s + v) * 3 + 2] = _c.b; }
+    if (!all) col.addUpdateRange(s * 3, n * 3); col.needsUpdate = true; }
+  if (all) { col.clearUpdateRanges(); col.addUpdateRange(0, a.length); }
+  K.mesh.visible = any;
 }
 const BLOODY = new THREE.Color(0x5e0a0c), BOX1 = new THREE.BoxGeometry(1, 1, 1), HAIR = new THREE.MeshLambertMaterial({ color: 0x3b3431 }), GORE_MAT = new THREE.MeshLambertMaterial({ color: 0x5a0a0c });
 // gore (the setting): blood on its face, drips from its mouth and hands, a pool from a dead giant's nape. bleed(at, dir, n, speed, spread, dark) is render.js's spray
@@ -91,7 +134,7 @@ export function mouthOf(figs, i, out) { const F = figs && figs[i]; if (!F) retur
 // a figure that is not drawn (past the fog) is not posed, so the renderer need not walk its thirty-odd parts every frame either: poseFigures brings it up to date when it is drawn again
 const hiddenSkips = function (force) { if (this.visible) THREE.Object3D.prototype.updateMatrixWorld.call(this, force); };
 export function makeFigures(giants, room) { return giants.map(g => { const F = figure(g); F.g = g; F.root.updateMatrixWorld = hiddenSkips; room.add(F.root); return F; }); }
-export function dropFigures(figs) { for (const F of figs || []) { F.root.parent && F.root.parent.remove(F.root); for (const m of [F.SKIN, F.SHADE, F.HAND, F.torso.material]) m.dispose(); } } // (each figure's own materials; the shapes are shared)
+export function dropFigures(figs) { for (const F of figs || []) { F.root.parent && F.root.parent.remove(F.root); for (const m of [F.SKIN, F.SHADE, F.HAND, F.torso.material]) m.dispose(); for (const K of F.skins) { K.geoHi.dispose(); K.geoLo.dispose(); K.sk.dispose(); } } } // (each figure's own materials; the shapes are shared)
 // an event about a giant, for its figure: a wind-up, a scream, a lunge, a leap (the rules may send these or not: each is only a moment the figure plays)
 export function figureEvent(figs, e) {
   const F = figs && figs[e.giant]; if (!F) return; const now = performance.now();
@@ -159,7 +202,7 @@ export function poseFigures(figs, world, cam, me, dt, far = Infinity) {
     const chew = eat ? (et < 0.3 ? 1.45 * et / 0.3 : et < 0.42 ? 1.45 * (1 - (et - 0.3) / 0.12) : 0.12 + 0.32 * Math.abs(Math.sin(et * 11))) : 0, jerk = eat && et > 0.3 ? 0.16 * Math.sin(et * 23) * (1 - et / 2.4) : 0;
     F.head.rotation.set(F.pitch.x + jerk + (climb ? -0.3 : 0), F.yaw.x, F.tw[0] * 0.9 + scream * 0.12 * Math.sin(t * 40) + jerk * 0.5);
     springTo(F.jaw, g.down ? 0.25 : Math.max(0.18 * wind + (a && a.kind === 'hold' ? 0.3 : 0), 1.2 * scream, chew), eat ? 40 : 18, dt);
-    const bloody = gore && now - F.bloodT < 90000; F.smear.visible = F.chest.visible = bloody && fine; F.HAND.color.copy(F.SKIN.color); if (bloody) F.HAND.color.lerp(BLOODY, 0.85 * (1 - (now - F.bloodT) / 90000)); // its mouth, chin, chest and hands red with it
+    const bloody = gore && now - F.bloodT < 90000; F.smear.visible = F.chest.visible = bloody && fine; F.HAND.color.copy(F.SKIN.color); if (bloody) F.HAND.color.lerp(BLOODY, 0.85 * Math.ceil(8 * (1 - (now - F.bloodT) / 90000)) / 8); /* (the fade in eight steps, so the hands are painted again eight times, not every frame) */ // its mouth, chin, chest and hands red with it
     if (gore && bleedFn && now - F.bloodT < 20000 && Math.random() < dt * (eat ? 45 : 4)) { mouthOf(figs, figs.indexOf(F), _b); if (eat) { bleedFn(_b, _d.set(Math.random() - 0.5, 0.3, 1), 3, 3, 1.5, 0, 1.3); bleedFn(_b, _down, 3, 1, 0.25, 0, 1.6); } else bleedFn(_b, _down, 1, 0.5, 0.2, 0, 1.2); } // it eats messily, a stream pouring off its chin to pool under it, and drips after
     if (gore && bleedFn && g.down && F.fall > 0.95 && now - F.downT < 40000 && Math.random() < dt * 4) { F.nape.updateWorldMatrix(true, false); _b.setFromMatrixPosition(F.nape.matrixWorld); bleedFn(_b, _down, 2, 0.6, 0.6, 1); } // a dead giant's nape bleeds into a pool
     F.jaw.rotation.x = F.jaw.x; F.mouth.scale.y = 0.06 + F.jaw.x * 0.5; F.teeth.position.z = F.jaw.x > 0.12 ? 0.68 : 0.6;
@@ -168,6 +211,7 @@ export function poseFigures(figs, world, cam, me, dt, far = Infinity) {
       p.position.x += (tx - p.position.x) * Math.min(1, dt * 0.8); p.position.y += (ty - p.position.y) * Math.min(1, dt * 0.8); }
     F.nape.visible = !g.down;
     poseOdd(F, g); // (the odd things it does when it hunts nobody: giantpose.js)
+    for (const K of F.skins) paint(K, false); // (colours that changed, and the eyes not drawn at all past FINE)
   }
 }
 // how near the nearest standing giant is to p, 0 (far) to 1 (on you), and that giant

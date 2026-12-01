@@ -21,7 +21,7 @@ Read the file before changing the area it covers, and keep it true when behaviou
 | Command | What it does |
 |---|---|
 | `npm ci` | Install. Once |
-| `npm test` | `node --test` over `test/*.test.mjs`: 502 tests, about 40 s |
+| `npm test` | `node --test` over `test/*.test.mjs`: 682 tests, about 40 s |
 | `node --test test/view.test.mjs` | One file |
 | `node tools/check-comments.mjs [dirs]` | Code swallowed by a comment: a statement after `//` on the same line never runs. Default `src/`; `npm test` runs it over `src/`, `tools/`, `test/`. Code meant as text goes in backticks; a deliberate line ends with `comments: ok` |
 | `node --test --test-name-pattern="wide cap" test/view.test.mjs` | One test |
@@ -35,6 +35,7 @@ Read the file before changing the area it covers, and keep it true when behaviou
 | `mise run check-full` | Unit tests + every browser check; after touching input, ropes, watching or the HUD |
 | `npm run sim -- 10 1` | Balance run: every drill x commander strategies x seeds (`MAP=sphere\|steel\|deep`) |
 | `node tools/forest-probe.mjs [--seed n]` | The forest's numbers, no browser: room size, trees, lanes, a fall, a swing, a jump, walking speed |
+| `node tools/render-probe.cjs --port <port> [--maps forest-watch,deepwood@0,2] [--repo <checkout>] [--json f]` | What a frame costs to draw, on a Vite of its own: draw calls, triangles, JS ms and frame ms per sandbox situation and graphics level, auto quality off. `--repo` measures another checkout (main) the same way. About 6 minutes for the default four rooms; the ms only compare runs on one quiet machine |
 | `node tools/duel-probe.mjs [--a 2] [--b 1] [--seeds 10] [--root <checkout>]` | The forest 1v1 duel between two bots, no browser: wins, length, cuts by outcome (glance, limb, decisive), closing speeds, and how many suits were put Out by the other duellist against the room. `--root` runs another checkout's rules, for a before |
 | `npm run mcp` | The MCP server on stdio; `--http 8791` for Streamable HTTP |
 | `mise run clip [--seconds 20] [--shots wide,chase,close,fp]` | A clip of a bot battle at true game speed, into `clips/`, with contact sheets (JPEGs) to read frame by frame. About a minute a second |
