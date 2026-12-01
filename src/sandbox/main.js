@@ -186,12 +186,21 @@ function tell() {
   else t = 'This is the game itself: click in it and use it as a player would.';
   say(t);
 }
+// the game's tuning panel opens on the frame's right edge, under the readout: while it is open there, the readout stands at its left (--fly-right), or, on a short
+// screen where the readout is a strip along the bottom, is centred in what the panel leaves (--fly-half). The frame is drawn scaled, so the panel's own pixels are
+// scaled into the page's. An upright phone's panel is a sheet along the bottom (left 0): the readout stays where it is
+function flyClear() {
+  let right = 10, half = 0; const b = game();
+  if (b && b.tune && b.tune.open) try { const r = frame.contentDocument.getElementById('tune').getBoundingClientRect(), f = frame.getBoundingClientRect(), k = f.width / frame.offsetWidth;
+    if (r.width && r.left > 0) { const left = f.left + r.left * k; right = Math.max(10, Math.round(innerWidth - left + 10)); half = Math.max(0, Math.round((innerWidth - left) / 2)); } } catch { }
+  const el = $('fly'), set = (n, v) => { if (el.style.getPropertyValue(n) !== v) el.style.setProperty(n, v); }; set('--fly-right', right + 'px'); set('--fly-half', half + 'px');
+}
 let last = performance.now();
 function loop(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now; requestAnimationFrame(loop);
   $('rec').hidden = !rec; if (rec) $('rec').textContent = `Recording  ${Math.floor(rec.ticks / 3600)}:${String(Math.floor(rec.ticks / 60) % 60).padStart(2, '0')}`;
   const fl = live && view.kind === 'situation' && view.item.fly ? flyNow() : null; $('fly').hidden = !fl;
-  if (fl) drawFly(fl);
+  if (fl) { drawFly(fl); flyClear(); }
   if (!live) return;
   if (live.staged) { if (!view.paused) { live.acc += dt * 30 * view.speed; const n = Math.min(4, Math.floor(live.acc)); if (n) { live.acc -= n; advance(n); tell(); } } }
   else { if (live.wait && (frame.contentDocument.pointerLockElement || view.cam !== 'play')) { live.wait = false; live.b.setManual(view.paused || view.speed !== 1); }
