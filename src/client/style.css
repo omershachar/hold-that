@@ -235,6 +235,7 @@ body.touch .field:not(.code){font-size:var(--fs-d2)} /* under 16px, iOS zooms th
 #giants .field-card b{font-family:var(--display);font-weight:700;font-size:24px/* off-scale: 24px, as a mode card */;letter-spacing:.05em/* off-scale: .05em */;text-transform:uppercase;line-height:1}
 #giants .field-card span{font-size:var(--fs-note);color:var(--dim);line-height:1.35}
 #giants .field-card[aria-checked="true"]{border-color:var(--warn);box-shadow:inset 0 0 0 1px var(--warn);background:linear-gradient(180deg,rgba(224,162,27,.14),var(--panel))}
+#giants #giantsFury button:disabled{text-decoration:line-through;cursor:not-allowed}
 #giants .field-pic{width:100%;max-width:150px;height:auto;aspect-ratio:96/56;display:block;margin-bottom:var(--sp-1)}
 #giants .field-pic path,#giants .field-pic circle{fill:none;stroke-linecap:round;stroke-linejoin:round}
 #giants .field-pic .gr{stroke:var(--edge);stroke-width:1.5}

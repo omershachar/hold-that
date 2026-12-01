@@ -63,6 +63,13 @@ async function flowChecks({ browser, check, watch }) {
     await page.evaluate(() => { const w = __battleroom.world; w.time = w.def.timeLimit + 1; }); const ended = await shows(page, 'end', 30000);
     await page.click('#end #retryBtn'); const again = await intoPlay() && await read(); await leave(); const after2 = await read();
     check('giants: a duel in the deepwood has gravity, giants and one against one; Play again builds the deepwood duel again, and Leave is the weightless title', played2 && duel.map === 'deepwood' && duel.arena === 'duel' && duel.g > 0 && duel.giants >= 20 && duel.sides.join() === '1,1' && duel.arms === 'twin' && ended && again && again.map === 'deepwood' && again.arena === 'duel' && after2.title && after2.g === 0 && after2.giants === 0, { duel, ended, again, after2 });
+    // No giants: disabled with the hunt picked; picked for a duel in the forest, the started world has no giants in it
+    await page.click('#title #giantsBtn'); await page.click('#giants .field-card[data-map="forest"]'); await page.click('#giantsMode button[data-v="hunt"]');
+    const huntNone = await page.evaluate(() => { const b = document.querySelector('#giants #giantsFury button[data-v="none"]'); return { there: !!b, disabled: !!(b && b.disabled), line: document.querySelector('#giants #giantsFuryLine').textContent }; });
+    await page.click('#giantsMode button[data-v="duel"]'); await page.click('#giantsFury button[data-v="none"]');
+    const pressed = await page.evaluate(() => document.querySelector('#giants #giantsFury button[data-v="none"]').getAttribute('aria-pressed') === 'true');
+    await page.click('#giants #giantsLaunch'); const played3 = await intoPlay(); const bare = await read(); await leave();
+    check('giants: No giants is disabled with the hunt picked and says why; picked for a duel in the forest, the duel starts with no giants', huntNone.there && huntNone.disabled && /hunt is the giants/.test(huntNone.line) && pressed && played3 && bare.map === 'forest' && bare.arena === 'duel' && bare.g > 0 && bare.giants === 0 && bare.sides.join() === '1,1', { huntNone, pressed, bare });
     await page.context().close(); await app.close();
   }
 

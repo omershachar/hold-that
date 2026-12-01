@@ -23,7 +23,7 @@ import { NEWS } from './news.js';
 import { makeCoach, coachBattle, coachLearn, coachOffer, coachHurt, coachTrack, coachNow, ropeRush, ropeToTrunk, hangingOnTrunk } from './coach.js';
 import { makeTuner } from './tunepanel.js';
 import { FURY_SAY } from './tune.js';
-import { FIELD_MAPS, FIELD_MODES, FURY, LEVELS, fieldGiants, fieldPick, fieldPlan, fieldBestKey, mapIcon } from './field.js';
+import { FIELD_MAPS, FIELD_MODES, FURY, LEVELS, fieldGiants, fieldHasGiants, fieldPick, fieldPlan, fieldBestKey, mapIcon } from './field.js';
 import { dlog, enableDiagnostics } from './diag.js';
 import { judgeFps, drawAttract } from './autoquality.js';
 import { NetClient, probeServer } from './net.js';
@@ -89,8 +89,8 @@ function startBattle(n, opts = {}) {
     // opts.map names a development room (the dojo). No menu passes it: only the debug hook does, for the sandbox
     // opts.map names a development room; the Giants screen passes the rooms with gravity, with a side's size, the arms and the ropes (field.js fieldPlan)
     TP.prepare(); // how many giants, when the tuning has changed it
-    state.field = isArena(n) && !state.attract && Object.hasOwn(DEV_MAPS, opts.map) ? { map: opts.map, ...(Number.isInteger(opts.team) ? { team: opts.team } : {}), ...(typeof opts.arms === 'string' ? { arms: opts.arms } : {}), ...(typeof opts.lines === 'boolean' ? { lines: opts.lines } : {}) } : null; // what Play again builds the same room with
-    if (isArena(n)) { state.side = opts.side ?? state.side ?? 0; world = createWorld({ battle: n, diff: SET.diff, seats: state.attract ? [] : [state.side], ...matchSetup(), ...(Object.hasOwn(DEV_MAPS, opts.map) ? { map: opts.map } : {}), ...(Number.isInteger(opts.team) ? { team: opts.team } : {}), ...(typeof opts.arms === 'string' ? { arms: opts.arms } : {}), ...(typeof opts.lines === 'boolean' ? { lines: opts.lines } : {}) }); } // (opts.team: a side's size; opts.arms: what every suit carries; opts.lines: the ropes, whatever the menus say)
+    state.field = isArena(n) && !state.attract && Object.hasOwn(DEV_MAPS, opts.map) ? { map: opts.map, ...(Number.isInteger(opts.team) ? { team: opts.team } : {}), ...(typeof opts.arms === 'string' ? { arms: opts.arms } : {}), ...(typeof opts.lines === 'boolean' ? { lines: opts.lines } : {}), ...(opts.giants === false ? { giants: false } : {}) } : null; // what Play again builds the same room with
+    if (isArena(n)) { state.side = opts.side ?? state.side ?? 0; world = createWorld({ battle: n, diff: SET.diff, seats: state.attract ? [] : [state.side], ...matchSetup(), ...(Object.hasOwn(DEV_MAPS, opts.map) ? { map: opts.map } : {}), ...(Number.isInteger(opts.team) ? { team: opts.team } : {}), ...(typeof opts.arms === 'string' ? { arms: opts.arms } : {}), ...(typeof opts.lines === 'boolean' ? { lines: opts.lines } : {}), ...(opts.giants === false ? { giants: false } : {}) }); } // (opts.giants: false, the Giants screen's No giants; opts.team: a side's size; opts.arms: what every suit carries; opts.lines: the ropes, whatever the menus say)
     else world = createWorld({ battle: n, diff: SET.diff, pilots: state.attract ? 0 : 1, ...matchSetup(), ...(n === 'train' && !opts.practice ? { arms: DEFAULT_ARMS, lines: true, swing: false } : {}) }); // the tutorial teaches the whole kit, whatever the menu has picked: it could not be finished without it
     myPilot = 0; if (net && !opts.attract) leaveOnline();
   }
@@ -162,7 +162,7 @@ function endBattle(how, byId) {
   releaseTouch();
   state.score = state.watching ? null : world.arena ? arenaScore(result, how) : computeScore(result, how);
   if (campaign) saveStanding(state.battle, state.score, result, how);
-  if (world.arena && !state.online) saveArenaStanding(gravOn() ? fieldBestKey(state.battle, world.map) : state.battle, state.score, result); // a fight in a room with gravity keeps its own best, apart from the weightless arena's
+  if (world.arena && !state.online) saveArenaStanding(gravOn() ? fieldBestKey(state.battle, world.map, world.cfgGiants !== false) : state.battle, state.score, result); // a fight in a room with gravity keeps its own best, apart from the weightless arena's
   if (state.watching) Music.setMode('title'); else { Music.sting(result === 'win'); Music.setMode(result === 'win' ? 'title' : 'off'); }
   state.mode = 'outro'; state.outro = { t: 0, dur: 2.2, focus: (who || mySoldier() || world.soldiers[V.id] || world.soldiers[0]).pos.clone() };
   $('hud').classList.add('dim'); $('charge').classList.remove('on');
@@ -1622,19 +1622,21 @@ $('arenaLaunch').addEventListener('click', () => { Audio.init(); Audio.click(); 
 let fieldSel = fieldPick(store.get('fieldPick', null));
 function renderGiantsMenu() {
   const G = WORDS.giants, p = fieldSel, root = $('giants'), seg = (list, cur, name) => list.map(v => `<button data-v="${v}" aria-pressed="${v === cur}">${esc(name(v))}</button>`).join('');
-  $('giantsMaps').innerHTML = FIELD_MAPS.map(m => `<button class="field-card" role="radio" data-map="${m}" aria-checked="${m === p.map}">${mapIcon(m)}<b>${esc(G.maps[m].name)}</b><span>${esc(G.maps[m].line({ n: fieldGiants(m) }))}</span></button>`).join('');
+  const has = fieldHasGiants(p), hunt = p.mode === 'hunt'; // (No giants is the fury row's fourth button, `data-v="none"`; a hunt is the giants, so there it is disabled and the line says why)
+  $('giantsMaps').innerHTML = FIELD_MAPS.map(m => `<button class="field-card" role="radio" data-map="${m}" aria-checked="${m === p.map}">${mapIcon(m, has)}<b>${esc(G.maps[m].name)}</b><span>${esc(G.maps[m].line({ n: has ? fieldGiants(m) : 0 }))}</span></button>`).join('');
   $('giantsMode').innerHTML = seg(Object.keys(FIELD_MODES), p.mode, m => G.modes[m].name);
-  const def = battleDef(p.mode); $('giantsModeLine').textContent = G.modes[p.mode].line({ team: FIELD_MODES[p.mode].team, scoreTo: def.scoreTo, minutes: Math.round(def.timeLimit / 60) });
-  $('giantsFury').innerHTML = seg(FURY, p.fury, f => G.furies[f]); $('giantsFuryLine').textContent = FURY_SAY[p.fury];
+  const def = battleDef(p.mode); $('giantsModeLine').textContent = G.modes[p.mode].line({ team: FIELD_MODES[p.mode].team, scoreTo: def.scoreTo, minutes: Math.round(def.timeLimit / 60), giants: has });
+  $('giantsFury').innerHTML = seg(FURY, has ? p.fury : null, f => G.furies[f]) + `<button data-v="none" aria-pressed="${!has}"${hunt ? ' disabled' : ''}>${esc(G.none)}</button>`;
+  $('giantsFuryLine').textContent = !has ? G.noneLine : hunt ? `${FURY_SAY[p.fury]} ${G.noneHunt}` : FURY_SAY[p.fury];
   $('giantsBots').innerHTML = seg(LEVELS, p.bots, l => G.levels[l]);
-  const best = store.get('arenaStandings', {})[fieldBestKey(p.mode, p.map)], b = root.querySelector('#giantsBest'); b.hidden = !best; if (best) b.textContent = G.best({ rank: best.rank, score: (+best.score).toLocaleString() });
+  const best = store.get('arenaStandings', {})[fieldBestKey(p.mode, p.map, has)], b = root.querySelector('#giantsBest'); b.hidden = !best; if (best) b.textContent = G.best({ rank: best.rank, score: (+best.score).toLocaleString() });
 }
 function openGiants() { state.mode = 'giants'; renderGiantsMenu(); showOnly('giants'); $('giants').scrollTop = 0; }
 function closeGiants() { state.mode = 'title'; showOnly('title'); }
 $('giantsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openGiants(); });
 $('giants').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !$('giants').contains(b)) return;
   const card = b.closest('.field-card'), row = b.parentElement && b.parentElement.id;
-  if (card) fieldSel.map = card.dataset.map; else if (row === 'giantsMode') fieldSel.mode = b.dataset.v; else if (row === 'giantsFury') fieldSel.fury = +b.dataset.v; else if (row === 'giantsBots') fieldSel.bots = +b.dataset.v; else return;
+  if (card) fieldSel.map = card.dataset.map; else if (row === 'giantsMode') fieldSel.mode = b.dataset.v; else if (row === 'giantsFury') { if (b.dataset.v === 'none') fieldSel.giants = false; else { fieldSel.fury = +b.dataset.v; fieldSel.giants = true; } } else if (row === 'giantsBots') fieldSel.bots = +b.dataset.v; else return;
   fieldSel = fieldPick(fieldSel); store.set('fieldPick', fieldSel); renderGiantsMenu(); Audio.click(); });
 $('giantsBack').addEventListener('click', () => { Audio.click(); closeGiants(); });
 // Start: the fury and the bots' level go into the tuning panel (F2 shows them, and can change them while it runs), then the battle is built as the workbench builds it

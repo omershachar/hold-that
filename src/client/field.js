@@ -10,21 +10,26 @@ export const fieldGiants = map => map === 'wilds' ? WILDS.giants : map === 'deep
 export const FIELD_MODES = { hunt: { team: 4 }, duel: { team: 1 }, tdm: { team: 4 } };
 // the giants' fury (GIANT.fury, the tuning panel's slider): calm, hungry (the game's), nightmare. The bots' level: easier, the same, harder
 export const FURY = [0, 1, 2], LEVELS = [0, 1, 2];
-export const FIELD_DEFAULT = { map: 'forest', mode: 'hunt', fury: 1, bots: 1 };
+// giants: false is the fury row's fourth choice, No giants: a duel or a team fight in an empty room (createWorld's giants: false). The
+// fury is kept beside it, so picking a fury again brings back the one that was picked. A hunt is the giants: it always has them
+export const FIELD_DEFAULT = { map: 'forest', mode: 'hunt', fury: 1, giants: true, bots: 1 };
+// whether a pick's battle has giants: every hunt does, whatever was picked
+export const fieldHasGiants = p => p.mode === 'hunt' || p.giants !== false;
 
 // a pick as saved (or anything else): every field one the screen offers, else its default
 export function fieldPick(p) {
   const o = p && typeof p === 'object' ? p : {}, one = (v, list, d) => list.includes(v) ? v : d;
-  return { map: one(o.map, FIELD_MAPS, FIELD_DEFAULT.map), mode: one(o.mode, Object.keys(FIELD_MODES), FIELD_DEFAULT.mode), fury: one(o.fury, FURY, FIELD_DEFAULT.fury), bots: one(o.bots, LEVELS, FIELD_DEFAULT.bots) };
+  return { map: one(o.map, FIELD_MAPS, FIELD_DEFAULT.map), mode: one(o.mode, Object.keys(FIELD_MODES), FIELD_DEFAULT.mode), fury: one(o.fury, FURY, FIELD_DEFAULT.fury), giants: o.giants !== false, bots: one(o.bots, LEVELS, FIELD_DEFAULT.bots) };
 }
 // what a pick starts: the battle (an arena mode), startBattle's options (the room, a side's size, two swords and the ropes on whatever
-// the weightless menus have set) and the tuning panel's values (the fury, and one level for the bots of both sides)
+// the weightless menus have set, and giants: false for No giants) and the tuning panel's values (the fury, and one level for the bots of both sides)
 export function fieldPlan(pick) {
   const p = fieldPick(pick);
-  return { battle: p.mode, opts: { side: 0, map: p.map, team: FIELD_MODES[p.mode].team, arms: GRAVITY_ARMS, lines: true }, tune: { fury: p.fury, botsK: p.bots, botsC: p.bots } };
+  return { battle: p.mode, opts: { side: 0, map: p.map, team: FIELD_MODES[p.mode].team, arms: GRAVITY_ARMS, lines: true, ...(fieldHasGiants(p) ? {} : { giants: false }) }, tune: { fury: p.fury, botsK: p.bots, botsC: p.bots } };
 }
-// the key a best score is kept under: a fight in a room with gravity is not the weightless arena's fight of the same name
-export const fieldBestKey = (mode, map) => `${mode}:${map}`;
+// the key a best score is kept under: a fight in a room with gravity is not the weightless arena's fight of the same name, and a fight
+// with no giants (giants false; never a hunt) is not the same fight with them
+export const fieldBestKey = (mode, map, giants = true) => `${mode}:${map}${giants === false && mode !== 'hunt' ? ':nogiants' : ''}`;
 
 /* each room's small picture, drawn from code as an SVG (96 x 56): pale lines on the screen's dark panel, a giant among the trees in orange.
    The forest is a square wood of straight trunks with boughs; the wilds, hills round a walled town; the deepwood, two huge trunks on spread roots */
@@ -48,4 +53,5 @@ function deepIcon() {
   return s + giant(46, 50, 16);
 }
 const ICONS = { forest: forestIcon, wilds: wildsIcon, deepwood: deepIcon };
-export const mapIcon = map => `<svg class="field-pic" viewBox="0 0 96 56" aria-hidden="true">${(ICONS[map] || forestIcon)()}</svg>`;
+// giants === false (No giants picked): the room as it is drawn, but with no giant in it
+export const mapIcon = (map, giants = true) => { const s = (ICONS[map] || forestIcon)(); return `<svg class="field-pic" viewBox="0 0 96 56" aria-hidden="true">${giants !== false ? s : s.replace(/<g class="gi">.*?<\/g>/g, '')}</svg>`; };
