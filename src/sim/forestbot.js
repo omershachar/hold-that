@@ -19,7 +19,7 @@ import { giantTop } from './giants.js';
 /* Three numbers in a row are by level (ai.level, or the world's difficulty), easiest first, as BOT_SWING's.
    cruise: metres over the ground it flies at. above: metres over itself it ties a rope, at least. least, most: metres from the eye a rope may go. release: metres from the anchor it lets go (and misjudge: by up to this much).
    lead: metres before letting go that the other hand goes out to the next anchor. hold: seconds a rope is held at most. top: m/s past which it fires no rope to go faster.
-   brake: metres past GRAV.landFrom that it holds Grab on a rope before meeting something; late: the chance a brake is a moment late (lateFor seconds). tuck: ticks before a contact it presses Tuck, with no rope to brake on.
+   brake: metres past GRAV.landFrom that it holds Grab on a rope before meeting something; late: the chance a brake is a moment late (lateFor seconds). tuck: ticks after a hard contact it presses Tuck (the late roll).
    low: seconds of gas at which it comes down to refill; full: what it waits for. engage: metres inside which the one it fights is where it goes. pass: metres off the one it fights it wants a rope's pull to carry it.
    walk: metres inside which, on footing with them no more than lowFoe metres off the ground, it walks at them; jump: inside this it jumps at them, jumpUp metres up a metre away. aside: metres a trunk must be off the way it flies.
    most speed: fast, m/s past which it lets go of what pulls it on and ties a rope behind to brake; slow, what it brakes down to.
@@ -36,9 +36,9 @@ import { giantTop } from './giants.js';
    and a perch `side` m off that path is the best (one on the path is under its feet, one far off out of a dive). `trip`: how much a metre the bot must fly to it counts against one, a share of a metre off the best side;
    `repick`: seconds a perch is kept before it looks again, and `stay`: metres off the best side the one it is on is let off, so it is not left for one a little better. On a perch over its reach, not being shaken, it does not flee a giant that hunts it: it keeps still there for a teammate's dive, or its own */
 export const BOT_FOREST = { pick: 8, retry: 6, sense: 3, cruise: [20, 24, 26], above: 6, least: 14, most: LINE.range - 3, release: [10, 15, 16], misjudge: [4, 1.5, 0.5], lead: 4, hold: 1.8, top: [32, 30, 30],
-  brake: [-2, 2, 3], late: [0.4, 0.1, 0], lateFor: 0.25, tuck: [10, 6, 5], low: [2, 3, 3.5], full: [7, 8.5, 9], engage: 40, pass: 1.5, walk: 24, jump: 9, jumpUp: 0.25, lowFoe: 4, aside: 3,
+  brake: [2, 3, 4], late: [0.15, 0.05, 0], lateFor: 0.25, tuck: [6, 3, 1], low: [2, 3, 3.5], full: [7, 8.5, 9], engage: 40, pass: 1.5, walk: 24, jump: 9, jumpUp: 0.25, lowFoe: 4, aside: 3,
   fast: [46, 42, 40], slow: [34, 32, 30], lookAhead: 2, miss: 1.8, at: 0.45, early: [5, 2, 1], commit: [0.5, 0.9, 1], feint: [0, 0, 0.1], wide: 6,
-  wary: [0, 1, 1], mind: 90, perch: [0, 5, 7], back: 10, strike: [0, 24, 28], behind: [1, 0.3, 0.1], rescue: [0, 0.5, 1], flee: 14, seen: 1, cross: [14, 11, 10], cut: 1.6, sag: 0.12, strikeFor: 2.5, inside: 0.1, legsUnder: 25, legsAt: 0.5,
+  wary: [0, 1, 1], mind: 90, perch: [0, 5, 7], back: 10, strike: [0, 24, 28], behind: [1, 0.3, 0.1], rescue: [0, 0.5, 1], flee: 14, seen: 1, cross: [14, 11, 10], cut: 1.6, sag: 0.12, strikeFor: 2.5, inside: 0.1, legsUnder: 25, legsAt: 0.5, keepUnder: 2, keepFor: [0.6, 1, 1.2], safe: [34, 33, 32], react: 0.2, free: [32, 31, 30], lame: 12,
   turn: [400, 500, 600], wantFor: 0.6, roost: [0, 1, 1], over: 1.5, ahead: 24, side: 11, trip: 0.15, repick: 1, stay: 12, front: 5, ropeOff: 3 };
 
 /* Each side's bots may have numbers of their own: world.botTune[side] = { cruise: 30, early: [6, 3, 1], ... }, any of BOT_FOREST's, a number for every level or one a level. tuneOf(s) is the table a bot reads:
@@ -129,10 +129,14 @@ export function forestThink(s, dt) {
     // the brake: Grab with a rope out, when what is ahead is near and this is too fast for it. A weaker bot is sometimes late
     if (ropes && !striking && sp > GRAV.hurt - 3 && meets < GRAV.landFrom + B.brake[k]) { if (F.lateT < 0) F.lateT = W.time + (rand() < B.late[k] ? B.lateFor : 0); if (W.time >= F.lateT) c.grab = true; } else F.lateT = -1;
     // too fast: let go of what pulls it on, and a rope behind it brakes it (it holds, and the flight away from it stops)
-    const over = sp > B.fast[k]; if (sp < B.slow[k]) F.brk[0] = F.brk[1] = false;
+    // too fast for what is ahead: past `safe` m/s a landing's brake (Grab within GRAV.landFrom) cannot take the speed off in time, so further out it brakes on a rope behind, down to `safe`, before it gets there (`react`: seconds it may be late)
+    const inbound = sp > B.safe[k] && meets < (sp * sp - B.safe[k] * B.safe[k]) / (2 * GRAV.pull) + GRAV.landFrom + sp * B.react;
+    const over = sp > B.fast[k] || inbound; if (sp < B.slow[k]) F.brk[0] = F.brk[1] = false;
     if (over && !c.grab) c.grab = ropes > 0; // and Grab on a rope winds nobody past what it could stop
     const braking = c.grab && !over;
     // letting go: near the anchor, or it is behind, or held long enough, or coming down to land. Not while it brakes
+    // the last rope in hand is not let go of past `free` m/s (a roll saves nobody much faster; `lame` m/s less with frozen legs, which cannot roll), nor while the flight would meet the ground or a trunk too fast to land: kept, it is the brake (a weaker bot looks less far ahead)
+    const hold1 = ropes === 1 && ((s.fr.legs && sp > B.free[k] - B.lame) || (vg > GRAV.hurtLegs - B.keepUnder && tg < B.keepFor[k]) || (sp > GRAV.hurtLegs - B.keepUnder && meets < sp * B.keepFor[k]));
     if (striking) { const l = ropeOn(s, F.strike.hand ? 1 : -1), stop = (sp * sp - B.cross[k] * B.cross[k]) / (2 * GRAV.pull) + 1.5, over = s.pos.y + EYE - ARC.drop - P.g.weak.c.y; // diving: only the rope on its back, and Grab held from where it brakes the fall past the nape to `cross` m/s
       if (l && (anchorOf(l).distanceTo(s.pos) < stop + 0.5 || (s.vel.y < -1 && over > -0.3 && over * sp / -s.vel.y < stop))) c.grab = true; for (let i = 0; i < 2; i++) if (F.keys[i] && i !== F.strike.hand) F.keys[i] = false; }
     else if (!braking) for (let n = 0; n < 2; n++) { const l = n ? s.line2 : s.line; if (!l) continue; const i = l.side < 0 ? 0 : 1, at = anchorOf(l); _v.subVectors(at, s.pos); const r = _v.length();
@@ -140,7 +144,7 @@ export function forestThink(s, dt) {
       if (P && shaky(l)) { F.keys[i] = false; continue; } // a tree a giant shakes or tears down: off it
       if (keep && P.perch && !ropeAt(l, F.perch.at) && ropeAt(n ? s.line : s.line2, F.perch.at)) { F.keys[i] = false; continue; } // (the other is on the perch: this one would only pull it off its way)
       if (keep && l.t < 4) continue; // (riding it in to the trunk, to hold on there)
-      if (r < F.rel || (sp > 4 && _v.dot(s.vel) < 0.1 * r * sp && l.t > 0.3) || l.t > B.hold || (landing && vy < 0 && meets > GRAV.landFrom + 4) || (over && _v.dot(s.vel) > 0)) F.keys[i] = false; }
+      if (r < F.rel || (sp > 4 && _v.dot(s.vel) < 0.1 * r * sp && l.t > 0.3) || l.t > B.hold || (landing && vy < 0 && meets > GRAV.landFrom + 4 && vg < GRAV.hurt - 2) || (over && _v.dot(s.vel) > 0)) { F.keys[i] = hold1 && !(over && F.brk[1 - i]); if (F.keys[i]) c.grab = true; } } // (kept, it is ridden in to a landing on the brake)
     // trouble with nothing in hand: a rope out for the brake, or else the roll
     const danger = (vg > GRAV.hurt - 1 && tg < 1.2) || (sp > GRAV.hurt && meets / sp < 0.7);
     let fired = false;
@@ -148,10 +152,6 @@ export function forestThink(s, dt) {
     if (brake) { fired = fire(s, F, _g, s.pos.y + 5, k, null, true); if (fired && over) F.brk[F.hand2 ? 1 : 0] = true; }
     // a feint: close in, it lets go and ties on again where they will not expect
     if (t && dist < 18 && F.feintT !== F.passT) { F.feintT = F.passT; if (rand() < B.feint[k]) { F.keys[0] = F.keys[1] = false; } }
-    if (!ropes && !fired && W.tick - F.tuckT > GRAV.rollLock) {
-      const ticks = Math.min(vg > GRAV.hurt ? tg * 60 : Infinity, sp > GRAV.hurt ? meets / sp * 60 : Infinity);
-      if (ticks <= B.tuck[k]) { c.tuck = true; F.tuckT = W.tick; }
-    }
     // the next rope: none in hand, or the one in hand is nearly done (a dive waits while the look still turns to a brake)
     if (striking) { if (!fired && !brake && !F.strike.rope) strikeRope(s, F, P.g); }
     else if (!fired && !braking && !landing && s.gas > 0.3) {
@@ -169,7 +169,9 @@ export function forestThink(s, dt) {
     // they are low and near: it goes on foot, and jumps at them from a few metres, which costs no gas
     const both = t && onFooting(s) && t.pos.y - floorY(t.pos) < B.lowFoe && dist < B.walk;
     if (both) { c.move[1] = 1; if (dist < B.jump && s.pushCd <= 0 && !s.fr.legs) { _m.subVectors(crossing(s, t), s.pos); _m.y = Math.max(_m.y, 0) + dist * B.jumpUp; _m.normalize(); c.push = { dir: [_m.x, _m.y, _m.z], power: clamp(dist / B.jump, 0.2, 1), kick: false }; } }
-    else if (s.gas >= B.full[k] || (t && close && s.gas > B.low[k] + 1)) { const y = t && close ? Math.max(t.pos.y + 6, s.pos.y + 6) : Math.max(s.pos.y + 12, floorY(s.pos) + B.cruise[k] + 8); fire(s, F, _g, y, k, t && close ? crossing(s, t) : null, false); }
+    else if (s.gas >= B.full[k] || (t && close && s.gas > B.low[k] + 1)) { const y = t && close ? Math.max(t.pos.y + 6, s.pos.y + 6) : Math.max(s.pos.y + 12, floorY(s.pos) + B.cruise[k] + 8); fire(s, F, _g, y, k, t && close ? crossing(s, t) : null, false);
+      // ready to go and both hands still on ropes it rode in on: let go, and the next tick a rope goes out. No rope to be had from here (a face that hides every other): it pushes off, out and up
+      if (s.line && s.line2) F.keys[0] = F.keys[1] = false; else if (F.tryT > W.tick && s.pushCd <= 0 && !s.fr.legs) { const n = s.contact.n; _m.set(n.x, 0, n.z); if (_m.lengthSq() < 0.01) _m.set(_g.x - s.pos.x, 0, _g.z - s.pos.z); _m.normalize(); _m.y = 1; _m.normalize(); c.push = { dir: [_m.x, _m.y, _m.z], power: 1, kick: false }; } }
     if (big && !both) walkOn(s, F, _g);
   }
   c.line = F.keys[0] && F.keys[1] ? 2 : F.keys[1] ? 1 : F.keys[0] ? -1 : 0;
@@ -184,6 +186,8 @@ export function forestThink(s, dt) {
   else if (striking && !stunned) strikeCut(s, P.g, k, F, dt);
   else if (nape && !stunned && s.slashCd <= 0 && !s.arc) { _m.copy(s.pos); _m.y += EYE; _m.subVectors(nape.weak.c, _m); const d = _m.length();
     if (d < swordOf(W) + 1) { _m.divideScalar(d); c.aim[0] = _m.x; c.aim[1] = _m.y; c.aim[2] = _m.z; c.fire = true; c.slash = false; c.guard = false; F.tap = 0; } } // at the back of its neck: the cut
+  // the roll, pressed late: `tuck` ticks after it met something hard (inside GRAV.rollAfter, so it always counts, and after the swing's own Tuck is settled; a press before the contact that comes too early is wasted and locks the key)
+  if (s.hit && s.hit.tier > 0 && W.tick - s.hit.tick >= B.tuck[k] && W.tick - F.tuckT > GRAV.rollLock) { c.tuck = true; F.tuckT = W.tick; }
   turnLook(F, c.aim);
 }
 /* The look turns at a pilot's rate: everything above wrote the look it wants into the command's aim, and what goes out is the last tick's look turned toward it by F.turn at most.
@@ -211,7 +215,8 @@ function giantGoal(s, k, goal) {
   if (!W.giants) return null; let best = null, bd = Infinity;
   for (const g of W.giants) { if (g.down) continue; const d = Math.hypot(g.pos.x - s.pos.x, g.pos.z - s.pos.z); if (d < g.L + 40 && d < bd) { best = g; bd = d; } }
   if (!best) return null; const g = best, fx = g.face[0], fz = g.face[1], front = (s.pos.x - g.pos.x) * fx + (s.pos.z - g.pos.z) * fz;
-  const bold = k >= 2 || (W.arena === 'hunt' && k >= 1), danger = (g.target === s.id || !!g.act) && bd < g.L + 14;
+  // (in a duel a giant cut down is no point, and the one it fights is the fight: no bot goes for a neck there)
+  const bold = W.arena !== 'duel' && (k >= 2 || (W.arena === 'hunt' && k >= 1)), danger = (g.target === s.id || !!g.act) && bd < g.L + 14;
   if (bold && front < -2) { goal.set(g.weak.c.x - fx * 4, g.weak.c.y + 2, g.weak.c.z - fz * 4); return g; } // behind it: in to the neck
   if (danger || bold) { const sg = (s.pos.x - g.pos.x) * -fz + (s.pos.z - g.pos.z) * fx >= 0 ? 1 : -1; // round its side, wide of its hands, to its back
     goal.set(g.pos.x - fx * (g.L + 6) - fz * sg * (g.L + 10), g.pos.y + g.h + 6, g.pos.z - fz * (g.L + 6) + fx * sg * (g.L + 10)); }

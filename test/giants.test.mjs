@@ -167,7 +167,7 @@ test('a hunt of bots replays to the same hash, and the giants in it walk, see an
 const huntRun = (map, seed, n, each) => { const w = createWorld({ map, battle: 'hunt', pilots: 0, seed }); for (let i = 0; i < n; i++) { step(w); const ev = drainEvents(w); if (each) each(w, ev); } return w; };
 
 test('at fury 0 the giants are as they always were: a forest and a wilds hunt hash as they did before the madness', () => withG('fury', 0, () => {
-  assert.equal(stateHash(huntRun('forest', 3, 1800)), 'f8c1ccd2'); assert.equal(stateHash(huntRun('wilds', 5, 1800)), '409e95df'); // (the wilds' hunt: its giants round the hunters since bigmaps.js, so a hash of its own; both retaken when the tank grew to 10 s and perches filled it fast, when the bots' look began to turn at a pilot's rate, and for the softer landings and the jump that rises; the forest's again when the hunt got a forest of its own, battles.js huntWoodLayout)
+  assert.equal(stateHash(huntRun('forest', 3, 1800)), '51ae15e9'); assert.equal(stateHash(huntRun('wilds', 5, 1800)), 'ce1601e4'); // (the wilds' hunt: its giants round the hunters since bigmaps.js, so a hash of its own; both retaken when the tank grew to 10 s; both again when the bots began to land on the brake and roll late and perches filled it fast, when the bots' look began to turn at a pilot's rate, and for the softer landings and the jump that rises; the forest's again when the hunt got a forest of its own, battles.js huntWoodLayout)
   assert.ok(Math.abs(forest().giants[0].L - 0.62 * 15) < 1e-9, 'and the arm of old');
 }));
 

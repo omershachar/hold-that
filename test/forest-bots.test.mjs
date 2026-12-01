@@ -123,3 +123,23 @@ test('a level-2 hunt bot waits for a giant only on a trunk or a bough, over the 
         assert.ok(['trunk', 'bough'].includes(s.contact.star.part) && s.pos.y > giantTop(P.g), `seed ${seed} tick ${i}: waiting at ${s.pos.y.toFixed(1)} on a ${s.contact.star.part}, the giant reaches ${giantTop(P.g).toFixed(1)}`); } } }
   assert.ok(waits > 20 * 60, `${waits} bot-ticks waiting`);
 });
+
+/* ---- landing (the duel's bots fly fast and land on the brake or the roll) ---- */
+test('a forest bot that meets the ground at 30 m/s beside the one it fights, with no rope in hand, presses Tuck in time and rolls, so the fall freezes nothing', () => {
+  let rolled = 0;
+  for (const level of [0, 1, 2]) {
+    const w = createWorld({ map: 'forest', battle: 'duel', pilots: 0, seed: 5, giants: false }), [b, o] = w.soldiers; b.ai.level = level;
+    // the foe awake, standing where b comes down, and doing nothing (its brain asleep): near it the swing's own timing (ai.swingFight) is in play, as in a fight
+    o.pos.set(2.5, -45 + 1, 0); o.vel.set(0, 0, 0); o.ai.think = 1e9; b.ai.target = o;
+    b.pos.set(0, -45 + 8, 0); b.vel.set(0, -30, 0); b.gas = 0; b.contact = null; let imp = null; // (no gas: no rope to brake on, only the roll)
+    for (let i = 0; i < 120 && !imp; i++) { step(w); imp = drainEvents(w).find(e => e.type === 'impact' && e.id === b.id) || null; }
+    assert.ok(imp && imp.rolled, `level ${level}: ${JSON.stringify(imp)}`); assert.equal(b.fr.legs || b.full, false, `level ${level}`); rolled++;
+  }
+  assert.equal(rolled, 3);
+});
+
+test('a forest bot holding on to a trunk with both ropes still in hand and a full tank lets go of them and flies on', () => {
+  const w = stillGiants(createWorld({ map: 'forest', battle: 'duel', pilots: 0, seed: 3 })); w.soldiers.forEach(s => { s.ai.level = 1; });
+  let stuck = 0; for (let i = 0; i < 3600; i++) { step(w); drainEvents(w); for (const s of w.soldiers) if (s.contact && s.line && s.line2 && s.gas >= GRAV.gas - 0.01) stuck++; }
+  assert.ok(stuck < 120, `${stuck} bot-ticks on a trunk with both ropes and a full tank`);
+});
