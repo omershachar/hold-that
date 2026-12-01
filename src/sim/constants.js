@@ -43,7 +43,7 @@ export const DUEL_START = { dojo: [6, 2.8] };
 // giantCut: the speed (m/s) a blade must have against a giant's weak spot to drop it. giantBack: no longer read (a giant cut down stays dead for the round, giants.js); kept while the tuning panel lists it
 // sword: how long a sword is here, in metres from the rules' grip (0.25 m under the eye) to the point (swordOf). A sword of normal length, BLADE.reach's 2.5 m, as in every room: what a strike does here is decided by how it comes in (STRIKE), not by reach. Kept so the tuning panel can still try a longer one
 export const GRAV = { g: 9.81, most: 50, terminal: 60, footing: 0.7, walk: 4, climb: 2, rest: 1.5, friction: 0.8, roll: 6, ropeLife: Infinity,
-  kick: 8, pull: 40, power: 1200, pullMost: 50, soft: 45, hard: 60, breakG: 600, refire: 0.35, miss: 1, gas: 10, refill: 3, perch: 9, perchOn: ['trunk', 'bough', 'roof', 'tower', 'wall'],
+  kick: 8, pull: 40, power: 1200, pullMost: 50, soft: 45, hard: 60, breakG: 600, refire: 0.35, miss: 0.3, gas: 10, refill: 3, perch: 9, perchOn: ['trunk', 'bough', 'roof', 'tower', 'wall'],
   hurt: 16, hurtLegs: 24, hurtFull: 32, stagger: 30, jumpUp: 0.72,
   rollBefore: 12, rollAfter: 8, rollKeep: 0.85, rollMost: 36, rollLock: 36, rollTicks: 18, rollBurst: 6, rollR: 0.7, rollSmall: 12, rollCd: 2, rollGround: 4,
   near: 5, landFrom: 15, landSpeed: 9, tapTicks: 9, giantCut: 12, giantBack: 30, sword: 2.5 };

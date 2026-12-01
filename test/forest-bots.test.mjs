@@ -107,9 +107,9 @@ test('a level-2 hunt bot over and behind a giant holding its teammate dives at o
   try { for (let seed = 1; seed <= 8; seed++) {
     const w = createWorld({ map: 'forest', battle: 'hunt', pilots: 0, seed }); bind(w); const g = w.giants[0], [s, o, ...rest] = w.soldiers;
     for (const h of w.giants) h.still = h !== g; for (const x of rest) { x.dormant = true; x.pos.set(0, -500, 0); } s.ai.level = 2; s.ai.think = 1e9; s.ai.cmd.line = 0; o.ai.level = 0;
-    // the teammate hangs in front of the giant until it is caught; the rescuer is parked far off meanwhile
+    // the teammate hangs in front of the giant until it is caught; the rescuer is parked far off meanwhile, and starts the dive with both hands ready (a rope missed while parked would still lock one)
     for (let i = 0; i < 600 && !o.inHand; i++) { o.pos.set(g.pos.x + g.face[0] * 6, g.pos.y + 10, g.pos.z + g.face[1] * 6); o.vel.set(4, 0, 0); o.contact = null; s.pos.set(0, -500, 0); s.vel.set(0, 0, 0); step(w); }
-    if (!o.inHand) continue; s.ai.think = 0; const [fx, fz] = g.face; s.pos.set(g.weak.c.x - fx * 12, g.weak.c.y + 10, g.weak.c.z - fz * 12); s.vel.set(0, 0, 0); s.contact = null; s.grab = false; s.gas = 6;
+    if (!o.inHand) continue; s.ai.think = 0; const [fx, fz] = g.face; s.pos.set(g.weak.c.x - fx * 12, g.weak.c.y + 10, g.weak.c.z - fz * 12); s.vel.set(0, 0, 0); s.contact = null; s.grab = false; s.gas = 6; s.handT.fill(0);
     for (let i = 0; i < 240 && o.inHand; i++) { step(w); for (const e of drainEvents(w)) if (e.type === 'giantFree' && e.id === o.id && e.how === 'nape') freed++; }
   } } finally { GIANT.grabShare = share; }
   assert.ok(freed >= 2, `${freed} of 8`);

@@ -57,14 +57,14 @@ test('a pilot holding a trunk or standing on a bough fills the tank three times 
   m = pilotAt(0, FLOOR, 0); ticks(m.w, 30); m.s.gas = 0; ticks(m.w, 30); near(m.s.gas, GRAV.refill / 2, 0.06, 'half a second on the ground');
 });
 
-test('a hand fires again 0.35 s after its rope comes off, with no count of ropes a flight, and a shot that catches nothing costs that hand a second', () => {
+test('a hand fires again 0.35 s after its rope comes off, with no count of ropes a flight, and a shot that catches nothing costs that hand GRAV.miss', () => {
   const { w, s } = pilotAt(0, 20, 0); let off = -1, on = -1;
   ticks(w, 40, (c, i) => { UP(c); c.line = i === 1 ? 0 : 1; }, i => { if (i === 1) { assert.equal(s.line, null); off = w.time; } if (i > 1 && s.line && on < 0) on = w.time; });
   near(on - off, GRAV.refire, STEP * 1.01, 'the key held from the next tick: the rope went');
   const m4 = pilotAt(0, 0, 0), n = ticks(m4.w, 120, (c, i) => { UP(c); c.line = i % 30 < 4 ? 1 : 0; }).filter(e => e.type === 'line').length; assert.equal(n, 4, 'ropes in one flight, with nothing touched');
   const m = pilotAt(0, FLOOR, 0); ticks(m.w, 30); const t = trunkOf(m.w), to = V3(t.c.x, m.s.pos.y + EYE + 12, t.c.z).sub(V3(0, m.s.pos.y + EYE, 0)).normalize().toArray(); let miss = -1, hit = -1;
   const ev = ticks(m.w, 90, (c, i) => { if (i < 10) UP(c); else c.aim = to; c.line = i === 5 ? 0 : 1; }, i => { if (i === 0) { assert.equal(m.s.line, null); miss = m.w.time; } if (m.s.line && hit < 0) hit = m.w.time; });
-  assert.ok(ev.some(e => e.type === 'linemiss' && e.side === 1)); near(hit - miss, GRAV.miss, STEP * 1.01, 'pressed again at once: it went a second after the miss');
+  assert.ok(ev.some(e => e.type === 'linemiss' && e.side === 1)); near(hit - miss, GRAV.miss, STEP * 1.01, 'pressed again at once: it went GRAV.miss after the miss');
 });
 
 // a body one tick from a surface, moving into it at v: onto the ground, or into the side of a trunk
