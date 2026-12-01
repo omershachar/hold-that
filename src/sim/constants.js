@@ -74,8 +74,9 @@ export const GIANT = { height: 15, legs: [3, 9, 2.4], torso: [5, 3.2, 3], head: 
   windMin: 0.25, grace: 1.5, gang: 40, rough: 12, burst: [1.5, 3, 0.4, 1], stop: [0.3, 0.7], lungeFast: 1.6, lungeFor: 0.4, crawlLow: 0.5, crawlFast: 1.2,
   leapT: [0.7, 0.9, 1.1], leapUp: 0.8, leapOver: 3, leapHit: [20, 26, 32], shakeT: 0.8, shakeOff: 3, spinRate: 10, snap: 0.6, twitchFade: 4, screamGap: 1.5,
   // eating (fury above 0): a pilot held `hold` s is eaten, `bites` bites `bite` s apart (limbs, then the body); a body on the ground is picked up and eaten once lifted. What draws it: a pilot's score is its distance (m)
-  // less draw[0] m for each m/s it moves, draw[1] for a rope fired in the last second, draw[2] for a sword swinging, draw[3] for being in sight. A living pilot holds its attention (over a body) when seen, or moving faster than `quiet` m/s, or roping or swinging
-  bites: 3, bite: 0.7, draw: [1.5, 25, 25, 20], quiet: 3,
+  // less draw[0] m for each m/s it moves, draw[1] for a rope fired in the last second, draw[2] for a sword swinging, draw[3] for being in sight. A living pilot holds its attention (over a body) when seen, or moving faster than `quiet` m/s, or roping or swinging.
+  // mealWait: seconds after a pilot draws it off a body before it goes back to one (so a pilot loud now and then does not flip it between the two at every sense)
+  bites: 3, bite: 0.7, draw: [1.5, 25, 25, 20], quiet: 3, mealWait: 4,
   // mad, each giant its own (from its seed): vary.height (a share either way of its size's height), arm (the arm's share of the height, least to most), build (its width, thin to heavy),
   // pace (a share either way of its speed), temper (a share either way of the fury). Its favourite blow (swipe, grab, leap, stomp) comes more often: favShare of its blows in reach, a stomp's
   // reach favStomp m more, a leap favLeap times as far and as often. climb (in mad): m/s up a trunk, the climber's (one a room).

@@ -26,7 +26,7 @@ import { FOREST } from './battles.js';
 import { W, emit } from './ctx.js';
 import { releaseLine } from './line.js';
 import { pilotStats, freezePart } from './combat.js';
-import { los } from './physics.js';
+import { los, releaseBody } from './physics.js';
 import { landing } from './gravity.js';
 import { gridOf, near, setBox, changeBox } from './grid.js';
 
@@ -68,7 +68,7 @@ function makeGiant(w, i, x, z, k, y0, size) {
     rng, kind, mode: 'walk', twitch: 0, spin: 0, low: 1, meal: false, run: false, crawl: false, climb: null,
     runT: 0, stopT: -1, lungeT: -1, spinT: -1, spinDir: 1, leapAt: 0, shakeAt: 0, screamT: -1, roughT: -1, noteT: -1e9, vy: 0,
     // the odd things it does when it hunts nobody (mad only: calm, nothing is drawn from its stream and it never starts), the trunk it shook last, and when it may fell one
-    orng: m ? mulberry(Math.imul((w.seed >>> 0) ^ (0x0dd5 + i * 0x2c1b), 0x165667B1)) : null, odd: null, oddAt: Infinity, pose: { name: null, k: 0, bow: 0, nod: 0, rock: 0, sit: 0 }, shook: -1, fellAt: 0 };
+    orng: m ? mulberry(Math.imul((w.seed >>> 0) ^ (0x0dd5 + i * 0x2c1b), 0x165667B1)) : null, odd: null, oddAt: Infinity, pose: { name: null, k: 0, bow: 0, nod: 0, rock: 0, sit: 0 }, shook: -1, fellAt: 0, mealAt: 0 };
   if (m) g.oddAt = GIANT.odd.gap[0] + g.orng() * (GIANT.odd.gap[1] - GIANT.odd.gap[0]); // (its own stream: the odd things draw nothing from the one its blows are chosen by)
   place(g, w.stars); for (let j = 0; j < 2; j++) restHand(g, j, g.arms[j].hand, 0);
   return g;
@@ -175,8 +175,8 @@ function sensesMad(g) {
     const seen = giantSees(g, s); if (!seen && !loud(s)) continue; let sc = d - noise(s) - (seen ? G.draw[3] : 0); for (const h of W.giants) if (h !== g && !h.down && h.target === s.id && !h.meal) sc -= G.gang;
     if (sc < bs) { bs = sc; best = s; bSeen = seen; } }
   const hooked = best && (bSeen || loud(best));
-  if (g.meal && hooked) { const was = g.target; if (g.held >= 0) letGo(g, 'drop', null); else if (g.act && g.act.kind === 'grab') { g.act = null; g.cd = fz(g, 'cd'); } g.meal = false; emit('giantDrop', { giant: g.i, victim: was, id: best.id }); }
-  if (!hooked && !g.meal) { let food = null, fd = Infinity; for (const s of W.soldiers) { if (!body(s)) continue; const d = Math.hypot(s.pos.x - g.pos.x, s.pos.z - g.pos.z); if (d < R2 && d < fd) { fd = d; food = s; } }
+  if (g.meal && hooked) { const was = g.target; if (g.held >= 0) letGo(g, 'drop', null); else if (g.act && g.act.kind === 'grab') { g.act = null; g.cd = fz(g, 'cd'); } g.meal = false; g.mealAt = W.time + G.mealWait; emit('giantDrop', { giant: g.i, victim: was, id: best.id }); }
+  if (!hooked && !g.meal && W.time >= g.mealAt) { let food = null, fd = Infinity; for (const s of W.soldiers) { if (!body(s)) continue; const d = Math.hypot(s.pos.x - g.pos.x, s.pos.z - g.pos.z); if (d < R2 && d < fd) { fd = d; food = s; } }
     if (food) { g.meal = true; g.target = food.id; g.hunt = 2; } }
   if (g.meal) { const t = soldier(g.target); if (g.held < 0 && !(t && body(t)) && !(g.act && g.act.kind === 'grab')) { g.meal = false; g.target = -1; } else if (t) g.lastAt.copy(t.pos); return; }
   if (!best) { if (g.hunt === 2 && W.time - g.seenT > G.forget) { g.hunt = 0; g.target = -1; g.waitT = W.time + 2; } return; }
@@ -293,6 +293,7 @@ function startClimb(g, st) {
 function unclimb(g) { if (!g.climb) return; const st = g.climb.st; g.climb = null; emit('giantClimb', { giant: g.i, on: false, trunk: st.i, size: g.size }); } // (and it falls: settle)
 // up or down the face, to where the one it hunts is in reach (never past the top); it lets go when they are gone a while
 function climbStep(g, dt) {
+  if (g.climb.st.felled || g.climb.st.part === 'gone') { unclimb(g); return; } // (the trunk torn down under it: nothing to hold, and it falls (settle))
   const c = g.climb, G = GIANT, t = soldier(g.target), gy = groundY(c.x, c.z); g.pos.x = c.x; g.pos.z = c.z; g.yaw = c.yaw;
   const there = t && live(t) && !t.inHand; c.lost = there ? 0 : c.lost + dt; if (c.lost > 2 || g.meal) { unclimb(g); return; }
   const want = there ? Math.max(gy, Math.min(c.st.max.y - 0.3 * g.h, t.pos.y - G.shoulder * g.h + 0.2 * g.L)) : g.pos.y, v = fz(g, 'climb') * g.kind.pace * dt;
@@ -340,9 +341,10 @@ function leap(g, t, arm, ux, uz, hz) {
 }
 // a point on a swipe's arc, u from 0 (drawn back) to 1 (through and past), round the shoulder
 const arcAt = (g, a, u, out) => { shoulder(g, a.arm, out); const ph = a.phi + a.dir * 1.4 * (1 - 2 * u); return out.set(out.x + dcos(ph) * a.rh, out.y + a.dy, out.z + dsin(ph) * a.rh); };
-// a pilot (or a body) in the fist
+// a pilot (or a body) in the fist. A fist beats a pilot's grip: whoever carries them drops them, and they drop whatever they carry
 function seize(g, t, arm, meal) {
   for (const l of [t.line, t.line2]) if (l) releaseLine(t, false, l);
+  if (t.heldBy) releaseBody(t.heldBy); if (t.hold) releaseBody(t);
   t.inHand = { giant: g.i, arm }; t.grab = false; t.crawl = null; t.contact = null; t.absorb = null; t.swing = null; t.roll = null; t.hit = null; t.gHitT = W.tick; g.held = t.id;
   g.act = { kind: 'hold', arm, t0: W.time, T: GIANT.hold, from: g.arms[arm].hand.clone(), id: t.id, meal: !!meal, bit: 0 }; emit('giantGrab', { giant: g.i, arm, id: t.id, size: g.size, meal: !!meal });
 }
@@ -367,7 +369,8 @@ function arms(g, dt) {
     if (u > 0.5 && (a.meal ? ok : open(t)) && t.pos.distanceTo(A.hand) < g.hr + R) seize(g, t, a.arm, a.meal); // caught
     else if (u >= 1.2) { g.act = null; g.cd = m ? fz(g, 'cd') : G.cd; }
   } else if (a.kind === 'hold') {
-    const t = soldier(a.id); if (!t || t.dormant || (a.meal && !t.full)) { if (m && t && t.inHand) letGo(g, 'drop', null); g.held = -1; g.act = null; g.cd = G.cd; g.meal = false; return; } // (gone, or a body come back to life)
+    // gone, a body come back to life, or no longer in this hand (thawed, put to sleep): it lets go, and of one still in its fist only (a thawed pilot is nobody's to fling)
+    const t = soldier(a.id), mine = !!t && !!t.inHand && t.inHand.giant === g.i; if (!mine || t.dormant || (a.meal && !t.full)) { if (mine) letGo(g, 'drop', null); g.held = -1; g.act = null; g.cd = G.cd; g.meal = false; return; }
     // up to the face, held out in front of it, shaken a little
     eyeOf(g, _p); _p.x += g.face[0] * (0.2 * g.h); _p.z += g.face[1] * (0.2 * g.h); _p.y -= 0.06 * g.h;
     // (mad giants turn every way, and turned off an axis their boxes are wider: held far enough out that the pilot is never in one)
@@ -448,9 +451,14 @@ function letGo(g, how, by) {
   const t = soldier(g.held); g.held = -1; if (g.act && g.act.kind === 'hold') { g.act = null; g.cd = GIANT.cd * 2; } if (!t) return;
   t.inHand = null; t.vel.set(g.face[0] * 3, -1, g.face[1] * 3); if (mad()) t.gGrace = W.time + GIANT.grace; emit('giantFree', { giant: g.i, id: t.id, how, by: by ? by.id : -1 });
 }
-// an arm cut at speed: it hangs useless for GIANT.armOff seconds, and lets go of what it held. Mad: it screams and comes on at once
+// a soldier thawed or put to sleep (modes.js) while in a fist: out of it, and the giant's grip ends with it, so the next tick does not pull them back into the hand
+export function outOfHand(s) {
+  const h = s.inHand; s.inHand = null; const g = h && W.giants ? W.giants[h.giant] : null; if (!g || g.held !== s.id) return;
+  g.held = -1; g.meal = false; if (g.act && g.act.kind === 'hold') { g.act = null; g.cd = GIANT.cd; }
+}
+// an arm cut at speed: it hangs useless for GIANT.armOff seconds, and lets go of what it held. Mad: it screams and comes on at once. (A stomp's `arm` is the foot's side: a cut arm does not stop it)
 export function cutArm(g, j, s, speed, how = 'arm') {
-  g.arms[j].off = W.time + GIANT.armOff; if (g.act && g.act.arm === j) { if (g.act.kind === 'hold') letGo(g, how === 'hand' ? 'cut' : 'arm', s); g.act = null; g.cd = GIANT.cd; }
+  g.arms[j].off = W.time + GIANT.armOff; if (g.act && g.act.arm === j && g.act.kind !== 'stomp') { if (g.act.kind === 'hold') letGo(g, how === 'hand' ? 'cut' : 'arm', s); g.act = null; g.cd = GIANT.cd; }
   if (mad()) { g.cd = Math.min(g.cd, fz(g, 'cd')); g.meal = false; scream(g, 'arm'); unclimb(g); } // (a hand cut on a trunk: it falls)
   const ps = pilotStats(s); if (ps) ps.cuts++; emit('giantArm', { giant: g.i, arm: j, by: s.id, speed, at: g.arms[j].hand.toArray() });
 }
@@ -495,7 +503,7 @@ function fellTree(g, st, dir) {
     if (b.max[o] <= st.min[o] || b.min[o] >= st.max[o]) continue; const face = sg > 0 ? b.min[ax] - c : c - b.max[ax]; if (face > th / 2 && face < len) len = face; }
   len = Math.max(th, len); const T = G.fallK * Math.sqrt(tall / GRAV.g);
   const rec = { star: st.i, dir: dir.slice(), by: g.i, t0: W.time, T, h: tall, th, len, x: st.c.x, z: st.c.z, y0, boughs: gone.map(b => b.i), landed: false };
-  st.felled = rec; (W.felled || (W.felled = [])).push(rec);
+  st.felled = rec; (W.felled || (W.felled = [])).push(rec); for (const h of W.giants) if (h.climb && (h.climb.st === st || gone.includes(h.climb.st))) unclimb(h); // (a giant on it lets go this tick)
   changeBox(W.stars, st, st.c.x, y0 + G.stump / 2, st.c.z, st.h.x, G.stump / 2, st.h.z); // the stump
   emit('treeFall', { star: st.i, dir: dir.slice(), by: g.i, at: [st.c.x, y0, st.c.z], h: tall, len, T, size: g.size });
 }
@@ -599,8 +607,8 @@ function settle(g, dt) {
 }
 export function giantsStep(dt = STEP) {
   const m = mad();
-  // (a pilot Down has the grace while Down and for `grace` s after; one back up whole again)
-  if (m) for (const s of W.soldiers) { if (s.full || s.dormant) s.gGrace = W.time + GIANT.grace; if (s.torn === undefined) s.torn = 0; if (!s.full && !s.inHand && (s.torn || s.eaten)) { s.torn = 0; s.eaten = false; } }
+  // (a pilot Down has the grace while Down and for `grace` s after; one back up whole again, every limb working, has its limbs back: a pilot dropped after a bite stays torn until then)
+  if (m) for (const s of W.soldiers) { if (s.full || s.dormant) s.gGrace = W.time + GIANT.grace; if (s.torn === undefined) s.torn = 0; if (!s.full && !s.inHand && !s.fr.arms && !s.fr.legs && (s.torn || s.eaten)) { s.torn = 0; s.eaten = false; } }
   if (m) { scentStep(); if (W.felled) treesStep(); }
   for (const g of W.giants) {
     if (g.down) continue; // (dead: a body until the round ends)

@@ -1,7 +1,8 @@
 // A room with gravity, stage 1b: coming in to land on a rope, the two swords, and the practice giants.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, stateHash, drainEvents, covers, bind, giantSees, napeNeed, giantTop, TORN, GRAV, GIANT, FOREST, GROUND_START, BLADE, ARC, STYLES, EYE, STEP, R, V3 } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, stateHash, drainEvents, covers, bind, giantSees, napeNeed, giantTop, grabBody, dropGiant, TORN, GRAV, GIANT, FOREST, GROUND_START, BLADE, ARC, STYLES, EYE, STEP, R, V3 } from '../src/sim/index.js';
+import { cutArm } from '../src/sim/giants.js';
 import { stillBots } from './helpers.mjs';
 
 const forest = (o = {}) => stillBots(createWorld({ map: 'forest', battle: 'duel', seats: [0], seed: 7, ...o }));
@@ -292,4 +293,49 @@ test('a still pilot hanging in front of a mad giant over the most its hand reach
   const stay = up => { const { w, s, g } = awake(); bind(w); const at = ahead(g, 14, 0); at.y = giantTop(g) + up; const ev = hover(w, s, at, 5 * 60);
     return ev.some(e => (e.type === 'giantWindup' && e.kind === 'leap' && e.id === s.id) || ((e.type === 'giantSwat' || e.type === 'giantGrab') && e.id === s.id)); };
   assert.equal(stay(3), false, 'over its reach'); assert.equal(stay(-10), true, 'under it');
+});
+
+/* ---- fixes from the night's review ---- */
+const grabbed = (o = {}) => withG('grabShare', 1, () => { const m = awake(o); m.s.shieldT = -1; hover(m.w, m.s, ahead(m.g, 6, 10), 300, ev => ev.some(e => e.type === 'giantGrab')); return m; });
+
+test('a held pilot who is thawed stays at their gate and the giant’s hold ends; one let out of the hand any other way is never pulled back into it', () => {
+  let { w, s, g } = grabbed(); assert.ok(s.inHand && g.held === s.id); s.respawnAt = w.time; ticks(w, 1); const gate = s.pos.clone(); ticks(w, 10);
+  assert.ok(!s.inHand && g.held === -1 && !(g.act && g.act.kind === 'hold'), 'let go'); assert.ok(s.pos.distanceTo(gate) < 3 && s.pos.distanceTo(g.arms[0].hand) > 10 && s.pos.distanceTo(g.arms[1].hand) > 10, 'at the gate');
+  ({ w, s, g } = grabbed()); const hand = g.arms[s.inHand.arm].hand; s.inHand = null; s.pos.copy(ahead(g, -30, 5)); ticks(w, 1);
+  assert.equal(g.held, -1); assert.ok(s.pos.distanceTo(hand) > 10, 'not pulled back');
+});
+
+test('a hunt tuned to no giants is won by the hunters at once', () => { const was = FOREST.giants; FOREST.giants = 0;
+  try { const w = createWorld({ map: 'forest', battle: 'hunt', pilots: 0, seed: 3 }); assert.equal(w.giants.length, 0); for (let i = 0; i < 60; i++) step(w); assert.equal(w.result && w.result.winner, 0); } finally { FOREST.giants = was; }
+});
+
+test('a climbing giant lets go of a trunk felled under it and falls to the ground at once', () => {
+  const { w, s, g, run } = onTrunk(40, 6, 46); g.kind.climber = true; run(20 * 60, 'giantWindup'); assert.ok(g.climb && g.pos.y > FOREST.floor + 5, 'up the trunk');
+  const st = g.climb.st; st.felled = { star: st.i }; s.line = null; s.pos.copy(ahead(g, -60, 0)); ticks(w, 1); assert.equal(g.climb, null, 'off it');
+  ticks(w, 180); assert.ok(g.pos.y - FOREST.floor < 0.5, `on the ground, ${(g.pos.y - FOREST.floor).toFixed(1)} m up`);
+});
+
+test('nobody can take hold of a pilot in a giant’s fist, and a giant that grabs a pilot someone holds takes them from the holder', () => {
+  let { w, s, g } = grabbed(); const o = w.soldiers.find(x => x !== s); bind(w); o.pos.copy(s.pos).add(V3(0, 0, 1)); assert.equal(grabBody(o, s), false); assert.ok(!o.hold && !s.heldBy);
+  ({ w, s, g } = awake()); const b = w.soldiers.find(x => x !== s), at = ahead(g, 6, 10); bind(w); s.pos.copy(at); b.pos.copy(at).add(V3(0, 1, 0)); b.vel.set(0, 0, 0); assert.ok(grabBody(b, s));
+  const ev = withG('grabShare', 1, () => ticks(w, 300, null, (i, e) => { if (e.some(x => x.type === 'giantGrab')) return true; s.pos.copy(at); s.vel.set(0, 0, 0); s.contact = null; b.pos.copy(at).add(V3(0, 1, 0)); return false; }));
+  assert.ok(ev.some(e => e.type === 'giantGrab' && e.id === s.id) && s.inHand, 'caught'); assert.ok(!b.hold && !s.heldBy, 'and the holder has let go');
+});
+
+test('a pilot let go after a bite stays torn and keeps the limb frozen until they are thawed', () => {
+  const { w, s, g } = grabbed(); const ev = ticks(w, EATEN, null, (i, e) => e.some(x => x.type === 'giantEat')); assert.ok(ev.some(e => e.type === 'giantEat' && e.victim === s.id));
+  bind(w); dropGiant(g, s, 20, s.pos); assert.ok(!s.inHand && !s.full && s.torn); const torn = s.torn; ticks(w, 30); assert.equal(s.torn, torn);
+});
+
+test('cutting the arm on the side of the foot a giant stomps with does not stop the stomp', () => {
+  const { w, s, g } = awake(); bind(w); g.act = { kind: 'stomp', arm: 1, t0: w.time, T: 0.5 }; cutArm(g, 1, s, 20); assert.equal(g.act && g.act.kind, 'stomp');
+  assert.ok(ticks(w, 40).some(e => e.type === 'giantStomp' && e.phase === 'down'), 'the foot comes down');
+});
+
+test('a giant drawn off a body by a pilot hidden behind a trunk and loud now and then does not flip back and forth between the two', () => {
+  const { w, s, g, b } = feast(); hover(w, s, s.pos.clone(), 4 * 60, e => e.some(x => x.type === 'giantGrab')); assert.ok(g.meal && g.held === b.id, 'it has the body');
+  const t = w.stars.filter(st => st.part === 'trunk').sort((a, c) => Math.hypot(a.c.x - g.pos.x, a.c.z - g.pos.z) - Math.hypot(c.c.x - g.pos.x, c.c.z - g.pos.z))[0], d = V3(t.c.x - g.pos.x, 0, t.c.z - g.pos.z).normalize();
+  const p = V3(t.c.x + d.x * (FOREST.thick / 2 + 1.5), FOREST.floor + 0.8 * g.h, t.c.z + d.z * (FOREST.thick / 2 + 1.5)), side = V3(-d.z, 0, d.x);
+  const ev = ticks(w, 150, null, i => { s.pos.copy(p); s.vel.copy(side).multiplyScalar(Math.floor(i / 15) % 2 ? 0 : 24); s.contact = null; return false; });
+  assert.equal(ev.filter(e => e.type === 'giantDrop').length, 1, 'one drop'); assert.ok(!g.meal, 'and it does not go back for the body');
 });

@@ -9,6 +9,7 @@ import { isActive, pilotStats, thawLegs } from './combat.js';
 import { makeArmy, makeSoldier, placeAtGateWall, finish } from './world.js';
 import { initOrders, faceBody, onOcta, holdPose } from './ai.js';
 import { issueLoadout } from './weapons.js';
+import { outOfHand } from './giants.js';
 
 const _n = V3();
 export const HORDE_POOL = 48;      // Drifters that exist at once (player Drifters included); waves wake them, shattered ones go back to sleep
@@ -68,12 +69,12 @@ function placeOnFort(s, st, i) {
 function sleep(s) {
   s.dormant = true; s.full = true; s.outT = null; s.respawnAt = null; s.shatterAt = null; s.ai.target = null; s.ai.goal = null;
   s.pos.set(0, 0, 0); s.vel.set(0, 0, 0); s.spin.set(0, 0, 0); s.grab = false; s.contact = null; s.crawl = null;
-  if (s.heldBy) releaseBody(s.heldBy);
+  if (s.heldBy) releaseBody(s.heldBy); if (s.inHand) outOfHand(s);
 }
 function thaw(s) {
   s.lives = (s.lives || 0) + 1; // thawed whole, at the gate or where it floats: a blade that was in the ice comes out of it and stays where it was
   s.fr.head = s.fr.torso = s.fr.arms = s.fr.legs = false; s.full = s.disabled = false; s.outT = null; s.respawnAt = null; s.shatterAt = null;
-  s.spin.set(0, 0, 0); s.tq.identity(); s.absorb = null; s.swing = null; s.kickBuf = null; s.line = null; s.line2 = null; s.hookedBy = null; s.whip = null; s.windT = -1; s.arc = null; s.cutT = -1; s.cutAim = null; s.lines = LINE.budget; s.gas = GRAV.gas; s.handT[0] = s.handT[1] = 0; s.stunT = -1; s.hit = null; s.roll = null; s.rollTry = -1e9; s.rollCd = 0; s.smallT = -1; s.reviveT = 0; s.byGiant = false; s.inHand = null; s.shieldT = W.time + 1.5; s.ai.goal = null; s.ai.target = null; s.ai.think = rand(0.3);
+  s.spin.set(0, 0, 0); s.tq.identity(); s.absorb = null; s.swing = null; s.kickBuf = null; s.line = null; s.line2 = null; s.hookedBy = null; s.whip = null; s.windT = -1; s.arc = null; s.cutT = -1; s.cutAim = null; s.lines = LINE.budget; s.gas = GRAV.gas; s.handT[0] = s.handT[1] = 0; s.stunT = -1; s.hit = null; s.roll = null; s.rollTry = -1e9; s.rollCd = 0; s.smallT = -1; s.reviveT = 0; s.byGiant = false; outOfHand(s); s.shieldT = W.time + 1.5; s.ai.goal = null; s.ai.target = null; s.ai.think = rand(0.3);
   if (s.heldBy) releaseBody(s.heldBy);
 }
 function wakeAtVent(s, brute = false) {
@@ -233,8 +234,8 @@ function survivalStep(dt) {
 export function arenaCheckWin() {
   const def = W.def;
   if (W.arena === 'survival') { if (!W.armies[0].soldiers.some(isActive)) finish(1, 'overrun'); return; }
-  // the hunt: every giant dead (they stay dead) wins it for the hunters, and the time running out for the giants
-  if (W.arena === 'hunt') { if (W.giants && W.giants.length && W.giants.every(g => g.dead)) finish(0, 'score'); else if (W.time > def.timeLimit) finish(1, 'time'); return; }
+  // the hunt: every giant dead (they stay dead) wins it for the hunters, and the time running out for the giants. A hunt tuned to no giants has none left standing: won at once
+  if (W.arena === 'hunt') { if ((W.giants || []).every(g => g.dead)) finish(0, 'score'); else if (W.time > def.timeLimit) finish(1, 'time'); return; }
   const [a, b] = W.score;
   // the score is read twice a second, so both sides can be past it by then: the side ahead wins, and level they play on, the next point taking it
   if ((a >= def.scoreTo || b >= def.scoreTo) && a !== b) return finish(a > b ? 0 : 1, W.arena === 'ctf' ? 'capture' : 'score');

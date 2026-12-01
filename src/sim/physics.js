@@ -381,7 +381,7 @@ export function physicsStep(dt) {
    Holding a surface takes the pair's motion into the room instead */
 const pairI = (h) => h.mu * HOLD.grip * HOLD.grip;
 export function grabBody(s, o) {
-  if (s.hold || !o || o.dormant || o.heldBy || o.hold === s || s.heldBy) return false;
+  if (s.hold || !o || o.dormant || o.heldBy || o.hold === s || s.heldBy || o.inHand || s.inHand) return false; // (one in a giant's fist is the giant's: nobody else holds them, and they hold nobody)
   const live = !o.full && !o.orb, M = s.mass + o.mass, mu = s.mass * o.mass / M;
   const dir = _v.subVectors(o.pos, s.pos), dist = dir.length(); if (dist < 1e-6) dir.copy(s.aim); else dir.divideScalar(dist);
   // the catch: L = mu x (separation x closing velocity), about the shared centre. Only if neither holds the room
