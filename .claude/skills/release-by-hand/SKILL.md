@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 **A release happens only when the owner asks for one.** An agent's brief, a handoff file or a green CI is not him asking. `mise run ship` does all of this in one go and then replaces the live game; these are the same steps taken singly, so each can be checked and the live game is left alone. This skill cannot be loaded by a model on its own: the owner types `/release-by-hand`, or the orchestrator reads this file after he asks.
 
-Decide with him first: the level (`patch`, `minor` or `major`), and whether the live game on `:8790` is to be updated afterwards (step 7 is his to ask for).
+Decide the level (`patch`, `minor` or `major`). The live game on `:8790` is always the latest release (the owner, 2026-12-01: "always update the live game from now on"): step 7 is part of every release, not asked for each time.
 
 ## Steps
 
@@ -21,7 +21,7 @@ Decide with him first: the level (`patch`, `minor` or `major`), and whether the 
 | 4 | Branch and PR | `git checkout -b release/vX.Y.Z`, `git add` those four files by name, `git commit -m "vX.Y.Z [skip ci]"`, `timeout 60 git push -u origin release/vX.Y.Z`, `gh pr create --base main --title "vX.Y.Z [skip ci]" --body "Version bump."` | The PR holds four files and nothing else |
 | 5 | Squash-merge, **without** `[skip ci]` in the subject | `gh pr merge release/vX.Y.Z --squash --delete-branch --subject "vX.Y.Z" --body ""` | `git checkout main`, `timeout 60 git pull --ff-only origin main`; `git log -1 --format=%s` is `vX.Y.Z` |
 | 6 | Tag | `git tag vX.Y.Z`, `timeout 60 git push origin vX.Y.Z` | The tag starts CI and the release workflow: installers on three systems, and the image |
-| 7 | The live game, only if he asked | `mise run up` | `mise run -q status --json` shows the new version |
+| 7 | The live game, every release | `mise run up` from `main` at the tag, after the gates passed | `mise run -q status --json` shows the new version. If it does not come up, `mise run rollback <old>` and tell him |
 
 ## What must be true
 

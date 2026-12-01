@@ -56,7 +56,7 @@ Read the file before changing the area it covers, and keep it true when behaviou
 | `mise run logs [-f]` | What the live server printed, a line a room event |
 | `mise run console` | tmux session `battleroom`: status, log, load. With no terminal it only starts it |
 
-**The live game.** `mise run up` (the game in the background on `:8790`, in Docker; also how it is updated), `mise run down`, `mise run rollback` and `mise run share [on|off]` (a public link through a Cloudflare quick tunnel, which exposes this machine) start, replace, stop and publish the live game, and `mise run ship` also pushes to GitHub and merges a PR. Run them only when asked. `mise run -q status --json` is how to read the live game's state.
+**The live game.** `mise run up` (the game in the background on `:8790`, in Docker; also how it is updated), `mise run down`, `mise run rollback` and `mise run share [on|off]` (a public link through a Cloudflare quick tunnel, which exposes this machine) start, replace, stop and publish the live game, and `mise run ship` also pushes to GitHub and merges a PR. Run them only when asked, with one exception: after every release `mise run up` updates the live game, because it is always the latest release. `mise run -q status --json` is how to read the live game's state.
 
 **The browser.** `mise run e2e` and `mise run check` fetch Playwright's browser themselves when it is missing; by hand it is `./node_modules/.bin/playwright install chromium` (the repo's own binary, not `npx`, which may fetch a different browser build). `CHROME=<path>` points the checks at another browser; machine settings like that go in `mise.local.toml`.
 
