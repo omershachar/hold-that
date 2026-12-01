@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { trunkRadius, speedFeel, canopyMasses, SIDES, FEEL, DENT, CROWN } from '../src/client/forest.js';
-import { forestLayout } from '../src/sim/battles.js';
+import { forestLayout, huntWoodLayout } from '../src/sim/battles.js';
 import { mulberry } from '../src/sim/constants.js';
 
 const H = 1.5, box = a => H / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))); // the sim's square trunk, from its axis
@@ -53,4 +53,16 @@ test('felling one tree leaves every other tree\'s crown as it was: each tree dra
   const all = canopyMasses(trees, mulberry(1)), less = canopyMasses(trees.filter((t, i) => i !== 1), mulberry(1));
   const of = (m, x) => [...m.big, ...m.small].filter(a => Math.abs(a[0] - x) < 8).map(a => a.slice(0, 6).concat(a[7]));
   for (const x of [0, 40, 60]) assert.deepEqual(of(less, x), of(all, x), `the tree at x ${x}`);
+});
+
+test('a crown grows with its trunk: the forest\'s 3 m trunks keep theirs, the hunt\'s 5 m lone trees get one wider, and a felled tree left out gets none', () => {
+  const boxes = L => L.map(([x, y, z, sx, sy, sz, part], i) => ({ x, y, z, hx: sx / 2, hy: sy / 2, hz: sz / 2, part, seed: i }));
+  const crown = (bs, i) => canopyMasses(bs, mulberry(1)).big.find(m => m[6] === i);
+  const grove = boxes(forestLayout(3)), gi = grove.findIndex(b => b.part === 'trunk'), g = crown(grove, gi);
+  assert.ok(g[3] >= 4 && g[3] <= 5 && g[5] >= 4 && g[5] <= 5, `a grove trunk's crown is 4 to 5 m across its half (${g[3]}, ${g[5]})`);
+  const hunt = boxes(huntWoodLayout(83)), li = hunt.findIndex(b => b.part === 'trunk' && b.hx > 2), l = crown(hunt, li);
+  assert.ok(l && l[3] >= 6.5 && l[5] >= 6.5, `a lone tree has a crown wider than the grove's (${l && l[3]})`);
+  assert.ok(l[1] - l[4] * DENT >= hunt[li].y + hunt[li].hy + 0.5 - 1e-9, 'it sits over the trunk\'s top');
+  const felled = hunt.filter((b, i) => i !== li), at = m => Math.abs(m[0] - hunt[li].x) < 1e-9 && Math.abs(m[2] - hunt[li].z) < 1e-9;
+  assert.ok(!canopyMasses(felled, mulberry(1)).big.some(at), 'a felled lone tree has no crown');
 });

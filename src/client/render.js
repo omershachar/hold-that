@@ -138,6 +138,7 @@ export function setGateColor(gate, hex) { for (const gv of gatesOf(gate)) { gv.c
 const gateLight = [lightOf(0x4f9fd8), lightOf(0xc8431f)], _tint = new THREE.Color();
 function tintRooms() {
   const [c0, c1] = gateLight; hemi.color.setRGB(1, 1, 1).lerp(c0, 0.75); hemi.groundColor.setRGB(1, 1, 1).lerp(c1, 0.75);
+  if (forestOn || wildsOn) { hemi.color.copy(SKY_LIGHT); hemi.groundColor.copy(FLOOR_LIGHT); } // (a room with gravity takes no colour from the gates: its sky is above and its floor below)
   const p = room.geometry.attributes.position, col = room.geometry.attributes.color;
   for (let i = 0; i < p.count; i++) { tintAt(_tint, p.getZ(i), 60, c0, c1, 0.42); col.setXYZ(i, _tint.r, _tint.g, _tint.b); } col.needsUpdate = true;
   for (const r of Object.values(roundRooms)) r.setTint(c0, c1);
@@ -150,8 +151,9 @@ const ROOM_LOOK = {
   steel: { bg: 0x0b0d10, ambient: [0x8e9aa6, 1.0], sun: [0xfff3e2, 2.4], sun2: [0xcfe0f5, 1.3], hemi: 0.5, exposure: 1.1, bloom: [0.42, 0.88] },
   sphere: { bg: 0x03040e, ambient: [0x71869f, 1.15], sun: [0xffeeda, 1.7], sun2: [0xbcd4f2, 1.0], hemi: 0.55, exposure: 1.08, bloom: [0.34, 0.86] },
   // the dojo (a room for development): white light from everywhere, no colour from the gates and nothing that glows
-  // the forest: daylight. Its sky is a mesh of its own (buildForest), so the background is only what shows before it is built
-  forest: { bg: 0xd3dfe4, ambient: [0xffffff, 1.35], sun: [0xfff4e0, 2.0], sun2: [0xdfeaf5, 0.7], hemi: 0, exposure: 1.0, bloom: [0, 1] },
+  // the forest: daylight. Its sky is a mesh of its own (buildForest), so the background is only what shows before it is built. A warm low sun and a cool shade: the
+  // ambient is the sky's blue and weaker, the sky light (hemi, turned to point up in setRoom) is blue above and the floor's green below, so an underside reads as shade in the wood
+  forest: { bg: 0xcad9e2, ambient: [0xd6e1ec, 1.15], sun: [0xffe1b4, 2.6], sun2: [0xa9c4de, 0.45], hemi: 0.7, exposure: 1.0, bloom: [0, 1] },
   dojo: { bg: 0xe4e3de, ambient: [0xffffff, 1.25], sun: [0xffffff, 1.5], sun2: [0xffffff, 0.9], hemi: 0, exposure: 1.0, bloom: [0, 1] },
 };
 /* the dojo: a bare white box for trying a fight in, with a grey line every two metres to read speed, distance and which way is up by
@@ -188,8 +190,8 @@ function buildDojo() {
    band at every 10 m of height and a green top; a bough is a branch with a mossy back; over every trunk is a canopy of leaf masses that sways.
    The walls are a haze that thins to nothing toward the top, the ceiling is sky, and fog the colour of the horizon makes what is far paler.
    Low quality drops the canopy's smaller masses, the grass and the shadows */
-const FOREST_HAZE = 0xd3dfe4, FOREST_ZENITH = 0x6f9fcf, FOREST_RING = 10, FOREST_SHADES = 64, FOREST_SUN = new THREE.Vector3(50, 110, -35).normalize(), SUN_STEEL = new THREE.Vector3(30, 80, 20);
-const forestFog = new THREE.Fog(FOREST_HAZE, 30, 420); // a trunk 100 m off is a sixth haze, the far corner most of the way
+const FOREST_HAZE = 0xcad9e2, FOREST_ZENITH = 0x5f93c9, SKY_LIGHT = new THREE.Color(0xc4daf0), FLOOR_LIGHT = new THREE.Color(0x56643a), FOREST_RING = 10, FOREST_SHADES = 64, FOREST_SUN = new THREE.Vector3(50, 110, -35).normalize(), SUN_STEEL = new THREE.Vector3(30, 80, 20);
+const forestFog = new THREE.Fog(FOREST_HAZE, 22, 380); // a trunk 100 m off is a fifth haze, the far corner most of the way: depth, row after row
 let forestRoom = null, forestOn = false, forestTrees = null, forestCanopy = null, forestShade = null, barkMat = null, leafMat = null, forestTufts = null, forestDetail = 2, canopyFull = 0, canopyLow = 0;
 const forestU = { uShade: { value: null }, uTime: { value: 0 } }, shadeTex = [null, null]; // the ground's patchwork: [without shadows, with them]
 const SHADE_PX = 256;
@@ -201,6 +203,13 @@ function shadeCanvas() {
   return [c, x];
 }
 const groundPx = (x, z) => [(x / (2 * H) + 0.5) * SHADE_PX, (0.5 - z / (2 * H)) * SHADE_PX], groundAt = (p, y) => { const t = (y + HY) / FOREST_SUN.y; return groundPx(p.x - FOREST_SUN.x * t, p.z - FOREST_SUN.z * t); };
+// round a trunk's foot on the floor: a ring of deep moss, darker roots running out from it, and leaf litter in drifts beyond (all multipliers of the floor)
+function trunkFloor(x, ax, ay, h, px, r) {
+  const spot = (cx, cy, rad, rgb, a) => { const g = x.createRadialGradient(cx, cy, 0, cx, cy, rad); g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(1, `rgba(${rgb},0)`); x.fillStyle = g; x.fillRect(cx - rad, cy - rad, rad * 2, rad * 2); };
+  spot(ax, ay, (h + 3.2) * px, '70,112,46', 0.55); // moss
+  x.lineCap = 'round'; for (let k = 0; k < 5; k++) { const a = r() * 6.283, l = (h + 2 + r() * 4) * px; x.strokeStyle = 'rgba(92,70,48,0.5)'; x.lineWidth = Math.max(1, 0.7 * px); x.beginPath(); x.moveTo(ax, ay); x.lineTo(ax + Math.cos(a) * l, ay + Math.sin(a) * l); x.stroke(); } // roots
+  for (let k = 0; k < 4; k++) { const a = r() * 6.283, d = (h + 3 + r() * 6) * px; spot(ax + Math.cos(a) * d, ay + Math.sin(a) * d, (1.5 + r() * 2.5) * px, r() < 0.6 ? '176,128,72' : '140,104,64', 0.5); } // litter
+}
 function softSpot(x, px, py, rad, a) { const g = x.createRadialGradient(px, py, 0, px, py, rad); g.addColorStop(0, `rgba(40,52,70,${a})`); g.addColorStop(0.6, `rgba(40,52,70,${a * 0.6})`); g.addColorStop(1, 'rgba(40,52,70,0)'); x.fillStyle = g; x.fillRect(px - rad, py - rad, rad * 2, rad * 2); }
 function buildForest() {
   const g = new THREE.Group(), T = 512, [c, x] = makeCanvas(T), r = mulberry(11), TILE = 16; // the floor: 16 m a tile
@@ -229,10 +238,11 @@ function buildForest() {
   // the walls: the haze at the ground, nothing at the top, with the 10 m lines of the ground carried up them, faintly
   const [wc, wx] = makeCanvas(128); wx.fillStyle = '#fff'; wx.fillRect(0, 0, 128, 128); wx.fillStyle = '#b3c1c8'; wx.fillRect(0, 0, 128, 2); wx.fillRect(0, 0, 2, 128);
   const lines = tex(wc); lines.wrapS = lines.wrapT = THREE.RepeatWrapping; lines.anisotropy = 8;
-  const pos = [], uv = [], col = [], idx = [], hz = new THREE.Color(FOREST_HAZE);
+  // (three rows: at the foot a band of far-off wood, the haze darkened toward blue-green, which gives the room a depth beyond its walls; the haze over it; nothing at the top)
+  const pos = [], uv = [], col = [], idx = [], hz = new THREE.Color(FOREST_HAZE), wood = new THREE.Color(0x6f8c88), ROWS = [[-HY, wood, 0.95], [-HY + 34, hz, 0.7], [HY, hz, 0]];
   for (const a of [0, 2]) for (const sg of [-1, 1]) { const n = pos.length / 3;
-    for (const [u, v] of [[-H, -HY], [H, -HY], [-H, HY], [H, HY]]) { const p = [0, v, 0]; p[a] = sg * H; p[2 - a] = u; pos.push(...p); uv.push(u / FOREST_RING, (v + HY) / FOREST_RING); col.push(hz.r, hz.g, hz.b, v < 0 ? 0.75 : 0); }
-    if (a === 0 ? sg > 0 : sg < 0) idx.push(n, n + 1, n + 2, n + 2, n + 1, n + 3); else idx.push(n, n + 2, n + 1, n + 2, n + 3, n + 1); } // seen from inside only: a camera outside the room looks straight in
+    for (const [v, c, al] of ROWS) for (const u of [-H, H]) { const p = [0, v, 0]; p[a] = sg * H; p[2 - a] = u; pos.push(...p); uv.push(u / FOREST_RING, (v + HY) / FOREST_RING); col.push(c.r, c.g, c.b, al); }
+    for (let j = 0; j < 2; j++) { const m = n + j * 2; if (a === 0 ? sg > 0 : sg < 0) idx.push(m, m + 1, m + 2, m + 2, m + 1, m + 3); else idx.push(m, m + 2, m + 1, m + 2, m + 3, m + 1); } } // seen from inside only: a camera outside the room looks straight in
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); geo.setIndex(idx);
   g.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: lines, vertexColors: true, transparent: true, depthWrite: false })));
   // the sky: the haze at the horizon and below it, deeper blue overhead, and a warm glow round the sun. A mesh and not the scene's background, so it goes through the same tone mapping as the fog that fades into it
@@ -256,15 +266,20 @@ function shadeDiscs() { const disc = new THREE.CircleGeometry(1, 20); disc.rotat
 function treeMats() {
   if (barkMat) return;
   // bark: 3 m round and 10 m up. Furrows that wander up it, lighter ridges, a few knots, and a pale band of lichen at the foot of every 10 m
-  const BW = 256, BH = 512, bc = document.createElement('canvas'); bc.width = BW; bc.height = BH; const bx = bc.getContext('2d'), br = mulberry(31);
-  bx.fillStyle = '#7d5f43'; bx.fillRect(0, 0, BW, BH);
-  for (let i = 0; i < 46; i++) { let px = br() * BW; const w = 2 + br() * 5, dark = br() < 0.6; bx.strokeStyle = dark ? `rgba(44,30,20,${0.35 + br() * 0.3})` : `rgba(176,146,110,${0.2 + br() * 0.2})`; bx.lineWidth = w; bx.beginPath(); bx.moveTo(px, -10);
-    for (let y = 0; y <= BH + 10; y += 24) { px += (br() - 0.5) * 9; bx.lineTo(px, y); } bx.stroke();
-    if (px < w * 2 || px > BW - w * 2) { bx.save(); bx.translate(px < BW / 2 ? BW : -BW, 0); bx.stroke(); bx.restore(); } } // furrows that cross the seam carry on round it
+  // the furrows are painted with depth (dark in the cut, a lit lip on one side, a soft shadow on the other), and drawn again into a height map (hc) that Medium and High light as bumps
+  const BW = 256, BH = 512, bc = document.createElement('canvas'); bc.width = BW; bc.height = BH; const bx = bc.getContext('2d'), br = mulberry(31), [hc, hx] = (() => { const c = document.createElement('canvas'); c.width = BW; c.height = BH; return [c, c.getContext('2d')]; })();
+  bx.fillStyle = '#7a5c42'; bx.fillRect(0, 0, BW, BH); hx.fillStyle = '#9a9a9a'; hx.fillRect(0, 0, BW, BH); hx.lineCap = bx.lineCap = 'round';
+  for (let i = 0; i < 46; i++) { let px = br() * BW; const w = 2 + br() * 5, dark = br() < 0.6, pts = [[px, -10]];
+    for (let y = 0; y <= BH + 10; y += 24) { px += (br() - 0.5) * 9; pts.push([px, y]); }
+    const line = (x, dx, style, lw) => { x.strokeStyle = style; x.lineWidth = lw; x.beginPath(); pts.forEach(([a, b], k) => k ? x.lineTo(a + dx, b) : x.moveTo(a + dx, b)); x.stroke();
+      const e = pts[pts.length - 1][0]; if (e < w * 3 || e > BW - w * 3 || pts[0][0] < w * 3 || pts[0][0] > BW - w * 3) for (const o of [-BW, BW]) { x.beginPath(); pts.forEach(([a, b], k) => k ? x.lineTo(a + dx + o, b) : x.moveTo(a + dx + o, b)); x.stroke(); } }; // (furrows that cross the seam carry on round it)
+    if (dark) { line(bx, -w * 0.55, 'rgba(30,20,14,0.18)', w * 1.6); line(bx, 0, `rgba(36,24,16,${0.45 + br() * 0.3})`, w); line(bx, w * 0.6, 'rgba(196,164,122,0.32)', Math.max(1, w * 0.35)); line(hx, 0, 'rgba(20,20,20,0.85)', w * 1.2); line(hx, w * 0.7, 'rgba(230,230,230,0.5)', w * 0.5); }
+    else { line(bx, 0, `rgba(176,146,110,${0.2 + br() * 0.2})`, w); line(hx, 0, 'rgba(210,210,210,0.6)', w); } }
   for (let i = 0; i < 900; i++) { bx.fillStyle = br() < 0.5 ? 'rgba(40,28,18,0.25)' : 'rgba(200,176,140,0.18)'; bx.fillRect(br() * BW, br() * BH, 1 + br() * 3, 2 + br() * 6); }
   for (let i = 0; i < 4; i++) { const px = 20 + br() * (BW - 40), py = 40 + br() * (BH - 100); bx.fillStyle = 'rgba(40,26,16,0.55)'; bx.beginPath(); bx.ellipse(px, py, 6 + br() * 5, 10 + br() * 8, 0, 0, 6.3); bx.fill(); bx.strokeStyle = 'rgba(170,140,104,0.4)'; bx.lineWidth = 2; bx.stroke(); }
   bx.fillStyle = 'rgba(196,204,170,0.75)'; bx.fillRect(0, BH - 9, BW, 9); bx.fillStyle = 'rgba(196,204,170,0.3)'; bx.fillRect(0, BH - 14, BW, 5);
   const bark = tex(bc); bark.wrapS = bark.wrapT = THREE.RepeatWrapping; bark.anisotropy = 8; barkMat = new THREE.MeshLambertMaterial({ map: bark, vertexColors: true });
+  barkBump = new THREE.CanvasTexture(hc); barkBump.wrapS = barkBump.wrapT = THREE.RepeatWrapping; barkQuality();
   // leaves: faceted masses, darker underneath; they sway a little, as the whole mass and not leaf by leaf
   leafMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   leafMat.onBeforeCompile = sh => { sh.uniforms.uTime = forestU.uTime; sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n float sw = sin(uTime * 0.8 + position.x * 0.05 + position.z * 0.04) * 0.22; transformed.x += sw * (1.0 + 0.4 * sin(position.y)); transformed.z += sw * 0.6;'); };
@@ -284,7 +299,7 @@ function buildTrees(stars) {
   const [c, x] = shadeCanvas(), px = SHADE_PX / (2 * H);
   x.lineCap = 'round'; for (const st of trunks) { const [ax, ay] = groundPx(st.c.x, st.c.z), [bx, by] = groundAt(st.c, st.max.y);
     for (const [w, a] of [[9, 0.1], [5, 0.16]]) { x.strokeStyle = `rgba(40,52,70,${a})`; x.lineWidth = w * px; x.beginPath(); x.moveTo(ax, ay); x.lineTo(bx, by); x.stroke(); }
-    softSpot(x, ax, ay, 4.5 * px, 0.35); }
+    softSpot(x, ax, ay, 4.5 * px, 0.35); trunkFloor(x, ax, ay, st.h.x, px, treeRand((st.i || 0) + 104729)); }
   for (const [cx, cy, cz, rx, , rz] of [...big, ...small]) { const [sx, sy] = groundAt(_bn.set(cx, cy, cz), cy); softSpot(x, sx, sy, Math.max(rx, rz) * 1.25 * px, 0.32); }
   if (shadeTex[1]) shadeTex[1].dispose(); shadeTex[1] = tex(c); forestQuality();
 }
@@ -294,7 +309,12 @@ function canopyGeometry(masses, r) {
   const ip = ICO.attributes.position, lp = [], lc = [];
   const dent = (x, y, z, s) => 1 + (DENT - 1) * Math.sin(x * 3.1 + s) * Math.sin(y * 2.7 + s * 1.3) * Math.sin(z * 2.3 + s * 0.7);
   for (const [cx, cy, cz, rx, ry, rz, , seed] of masses) { const rr = seed != null ? treeRand(seed) : r, s = rr() * 10; _lc.copy(GREENS[Math.floor(rr() * GREENS.length)]); // (a mass's own seed: felling one tree leaves the rest as they were)
-    for (let i = 0; i < ip.count; i++) { const x = ip.getX(i), y = ip.getY(i), z = ip.getZ(i), k = dent(x, y, z, s), shade = 0.55 + 0.5 * (y + 1) / 2; lp.push(cx + x * rx * k, cy + y * ry * k, cz + z * rz * k); lc.push(_lc.r * shade, _lc.g * shade, _lc.b * shade); } }
+    let f = 1, sun = 0, under = 0;
+    for (let i = 0; i < ip.count; i++) { const x = ip.getX(i), y = ip.getY(i), z = ip.getZ(i), k = dent(x, y, z, s);
+      if (i % 3 === 0) { const mx = (x + ip.getX(i + 1) + ip.getX(i + 2)) / 3, my = (y + ip.getY(i + 1) + ip.getY(i + 2)) / 3, mz = (z + ip.getZ(i + 1) + ip.getZ(i + 2)) / 3; // a facet at a time: its light and its own shade
+        f = 0.86 + rr() * 0.26; sun = Math.max(0, mx * FOREST_SUN.x + my * FOREST_SUN.y + mz * FOREST_SUN.z); under = clamp(-my * 1.4, 0, 1); }
+      const shade = (0.5 + 0.55 * clamp((y + 1) / 1.6, 0, 1)) * f; lp.push(cx + x * rx * k, cy + y * ry * k, cz + z * rz * k);
+      lc.push(_lc.r * shade * (1 - 0.12 * under) + 0.1 * sun, _lc.g * shade + 0.07 * sun, _lc.b * shade * (1 + 0.25 * under)); } }
   const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3)); lg.setAttribute('color', new THREE.Float32BufferAttribute(lc, 3)); lg.computeVertexNormals(); return lg;
 }
 // trunks, round to the eye on their square boxes, and boughs out of them, as one geometry. A bough runs along z (the forest's) or along x (the wilds' too); its trunk is looked for in `all`
@@ -328,9 +348,12 @@ function barkGeometry(trunks, boughs, r, all = trunks) {
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx);
   return geo;
 }
+// the bark's relief is lit at Medium and High; Low draws the painted bark alone (one texture read, as before)
+let barkBump = null;
+function barkQuality() { if (!barkMat) return; const want = GFX.level ? barkBump : null; if (barkMat.bumpMap !== want) { barkMat.bumpMap = want; barkMat.bumpScale = 2.5; barkMat.needsUpdate = true; } }
 // what the quality level draws in the forest: Low has the broad leaf masses only, no grass and no shadows
 function forestQuality() {
-  forestDetail = GFX.level; if (!forestRoom) return;
+  barkQuality(); forestDetail = GFX.level; if (!forestRoom) return;
   if (forestCanopy) forestCanopy.geometry.setDrawRange(0, forestDetail ? canopyFull : canopyLow);
   forestU.uShade.value = forestDetail && shadeTex[1] ? shadeTex[1] : shadeTex[0]; tuftCell = null;
 }
@@ -571,6 +594,7 @@ export function setRoom(map, beads = null) {
   steelRoom.visible = map === 'steel'; if (dojoOn && !dojoRoom) dojoRoom = buildDojo(); if (dojoRoom) dojoRoom.visible = dojoOn;
   starMesh.material = dojoOn ? dojoStarMat : starMat; setInk(dojoOn || forestOn || wildsOn);
   scene.background.setHex(k.bg); ambient.color.setHex(k.ambient[0]); ambient.intensity = k.ambient[1]; sun.color.setHex(k.sun[0]); sun.intensity = k.sun[1]; sun2.color.setHex(k.sun2[0]); sun2.intensity = k.sun2[1]; hemi.intensity = k.hemi;
+  hemi.position.set(0, forestOn || wildsOn ? 1 : 0, forestOn || wildsOn ? 0 : 1); tintRooms(); // (a room with gravity is lit from its sky; the others along their axis, gate to gate)
   renderer.toneMappingExposure = k.exposure; bloom.strength = k.bloom[0]; bloom.threshold = k.bloom[1];
   sun.position.copy(forestOn || wildsOn ? _sp.copy(FOREST_SUN).multiplyScalar(100) : SUN_STEEL); if (forestOn) forestQuality(); else if (!wildsOn) speedLines.visible = false;
   starMesh.visible = !on && !forestOn && !wildsOn; for (const m of octaMesh) m.visible = on;

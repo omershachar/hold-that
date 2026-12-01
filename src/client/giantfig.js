@@ -30,8 +30,23 @@ const torsoGeo = (rows, sides) => {
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.scale(1, 1, 0.62); return g;
 };
 const TORSO = torsoGeo(44, 18), TORSO_LO = torsoGeo(16, 10);
+/* the blood down its chest after it eats: a shell over the ribcage's front, lifted a few centimetres off it along its normals, so it is a part of the torso (posed, leaned and breathing with it)
+   and never meets it. Its colour is the skin's where there is no blood and dark red where there is, blended per vertex, so the edge is soft: from the collarbones down to an edge
+   that runs further down in streaks, darker where it has run */
+const BLOOD_K = [0.14, 0.009, 0.01]; // (blood, as a multiplier of the skin's colour)
+const goreGeo = T => { const g = T.clone(), p = g.attributes.position, nm = g.attributes.normal, col = [], keep = [];
+  const edge = x => 0.45 - 1.6 * Math.max(0, Math.sin(x * 2.3 + 0.6)) ** 3 - 1.0 * Math.max(0, Math.sin(x * 4.1 - 1.2)) ** 6; // (how far down the blood has run at x: two long streaks and a few short ones)
+  const sm = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), front = z / Math.max(0.01, Math.hypot(x, z)), e = edge(x);
+    keep.push(front > -0.05 && y > -1.9 && y < 2.0); p.setXYZ(i, x + nm.getX(i) * 0.06, y + nm.getY(i) * 0.06, z + nm.getZ(i) * 0.06);
+    const b = sm(e - 0.3, e + 0.05, y) * sm(0.05, 0.4, front) * (1 - sm(1.85, 2.0, y)), dk = 0.8 + 0.35 * sm(e, e + 1.2, y);
+    col.push(1 + (BLOOD_K[0] * dk - 1) * b, 1 + (BLOOD_K[1] * dk - 1) * b, 1 + (BLOOD_K[2] * dk - 1) * b); }
+  const ix = g.index.array, idx = []; for (let k = 0; k < ix.length; k += 3) if (keep[ix[k]] && keep[ix[k + 1]] && keep[ix[k + 2]]) idx.push(ix[k], ix[k + 1], ix[k + 2]);
+  g.setIndex(idx); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return g; };
+const GORE_CHEST = goreGeo(torsoGeo(22, 18)), GORE_CHEST_LO = new THREE.BufferGeometry(); // (Low draws no blood on the chest: no triangles at all, so it costs Low nothing, hidden or shown)
+GORE_CHEST_LO.setAttribute('position', new THREE.Float32BufferAttribute([], 3)); GORE_CHEST_LO.setAttribute('normal', new THREE.Float32BufferAttribute([], 3)); GORE_CHEST_LO.setIndex([]); // (half the ribcage's rows: the shell stands clear of its ribs, so it needs no more)
 // Low draws the same figures with fewer triangles: every smooth part swapped for a coarser one
-const LO = new Map([[BALL, BALL_LO], [LIMB, LIMB_LO], [TORSO, TORSO_LO]]);
+const LO = new Map([[BALL, BALL_LO], [LIMB, LIMB_LO], [TORSO, TORSO_LO], [GORE_CHEST, GORE_CHEST_LO]]);
 export function setFigureDetail(figs, level) { for (const F of figs || []) for (const K of F.skins) { const lo = level === 0; if (lo === K.isLo) continue; K.isLo = lo; K.mesh.geometry = lo ? K.geoLo : K.geoHi; paint(K, true); } } // (only the level drawn is kept painted: the other is painted when it is switched to)
 // teeth: a row of small even ones along the upper lip, one mesh
 const TEETH_GEO = mergeGeometries(Array.from({ length: 11 }, (_, i) => { const b = new THREE.BoxGeometry(0.085, 0.13, 0.06), a = (i - 5) / 5; b.translate(a * 0.55, 0, 0.1 - a * a * 0.22); return b; }));
@@ -60,9 +75,10 @@ function figure(g) {
   const bw = 1, lw = 0.85 + 0.3 * V.limbs, hs = 0.85 + 0.35 * V.head; // (its width is the rules' own: the figure is drawn as wide as its build, kw)
   const F = { root, body, legs: [], arms: [], V, SKIN, SHADE, bw, lw, eatT: -1e9, bloodT: -1e9, fall: 0, downT: -1, upT: -1, head: null, curl: [spring(0.45), spring(0.45)], yaw: spring(), pitch: spring(), jaw: spring(), lean: spring(), twist: spring(),
     windT: -1e9, screamT: -1e9, lungeT: -1e9, leapT: -1e9, twitchT: 0, tw: [0, 0], seed: Math.random() * 100 };
-  F.HAND = SKIN.clone(); F.chest = mesh(BALL, GORE_MAT, body, 0, 11.0, 1.62, 1.7, 1.6, 0.3); F.chest.rotation.x = 0.28; F.chest.visible = false; // blood down its chest after it eats
+  F.HAND = SKIN.clone();
   F.pelvis = mesh(BALL, SHADE, body, 0, 8.5, 0, 1.65 * bw, 0.95, 1.1 * bw);
   F.torso = mesh(TORSO, RIBS, body, 0, 10.55, 0.15, bw, 1, bw); F.torso.rotation.x = 0.28; F.tsx = bw; // hunched forward
+  F.chest = mesh(GORE_CHEST, new THREE.MeshLambertMaterial({ color: tone.clone().multiplyScalar(1.13 * 0.85 * 0.93), vertexColors: true }), F.torso); F.chest.visible = false; // blood down its chest after it eats
   F.neck = mesh(LIMB, SHADE, body, 0, 12.75, 0.35, 0.75, 1.6, 0.75); F.neck.rotation.x = 0.4;
   // the head: its own pivot at the top of the neck, turned by the look
   const head = new THREE.Group(); head.position.set(0, 13.25, 0.5); head.rotation.order = 'YXZ'; body.add(head); F.head = head; const face = new THREE.Group(); face.scale.setScalar(hs); face.position.y = 0.5 * (1 - hs); head.add(face);
@@ -134,7 +150,7 @@ export function mouthOf(figs, i, out) { const F = figs && figs[i]; if (!F) retur
 // a figure that is not drawn (past the fog) is not posed, so the renderer need not walk its thirty-odd parts every frame either: poseFigures brings it up to date when it is drawn again
 const hiddenSkips = function (force) { if (this.visible) THREE.Object3D.prototype.updateMatrixWorld.call(this, force); };
 export function makeFigures(giants, room) { return giants.map(g => { const F = figure(g); F.g = g; F.root.updateMatrixWorld = hiddenSkips; room.add(F.root); return F; }); }
-export function dropFigures(figs) { for (const F of figs || []) { F.root.parent && F.root.parent.remove(F.root); for (const m of [F.SKIN, F.SHADE, F.HAND, F.torso.material]) m.dispose(); for (const K of F.skins) { K.geoHi.dispose(); K.geoLo.dispose(); K.sk.dispose(); } } } // (each figure's own materials; the shapes are shared)
+export function dropFigures(figs) { for (const F of figs || []) { F.root.parent && F.root.parent.remove(F.root); for (const m of [F.SKIN, F.SHADE, F.HAND, F.torso.material, F.chest.material]) m.dispose(); for (const K of F.skins) { K.geoHi.dispose(); K.geoLo.dispose(); K.sk.dispose(); } } } // (each figure's own materials; the shapes are shared)
 // an event about a giant, for its figure: a wind-up, a scream, a lunge, a leap (the rules may send these or not: each is only a moment the figure plays)
 export function figureEvent(figs, e) {
   const F = figs && figs[e.giant]; if (!F) return; const now = performance.now();

@@ -17,6 +17,8 @@ test('Low swaps every giant to the coarse shapes and back, with fewer vertices',
   const [F] = makeFigures([{ i: 1 }], new THREE.Group()), K = F.skins[0], hi = K.mesh.geometry;
   setFigureDetail([F], 0); assert.equal(K.mesh.geometry, K.geoLo); assert.ok(K.geoLo.attributes.position.count < hi.attributes.position.count);
   setFigureDetail([F], 2); assert.equal(K.mesh.geometry, hi);
+  const c = K.parts.indexOf(F.chest); assert.ok(c >= 0 && F.chest.parent === F.torso, 'the blood on its chest is a part of its torso');
+  assert.equal(K.lo.src[c].index.count, 0, 'Low draws no triangles for the blood on its chest'); assert.ok(K.hi.src[c].index.count > 0);
 });
 
 test('two giants share their shapes and keep their colours apart', () => {
