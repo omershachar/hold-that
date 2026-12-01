@@ -7,6 +7,7 @@
 // Fighting: near the one it fights, it picks ropes whose pull carries it past them within a sword's reach, and the real swing's timing (ai.swingFight) cuts, guards and chains, the left hand's sword after the right's.
 import { V3, GRAV, GIANT, LINE, EYE, R, HY, STEP, TRIM, ARC, STYLES, swordOf, clamp } from './constants.js';
 import { W, rand } from './ctx.js';
+import { dcos, dsin, dacos } from './dmath.js';
 import { rayEnv, sweepEnv } from './physics.js';
 import { isActive } from './combat.js';
 import { canLine, ropeOn } from './line.js';
@@ -27,11 +28,13 @@ import { isBig, keepIn } from './bigmaps.js';
    Against mad giants (giantPlan; wary 0 is the careless bot, which flies as if they were trunks): mind, metres over the ground inside which a giant is minded; perch: metres over a giant's head it keeps near one;
    back: metres behind a giant's look it waits; strike: metres off the nape inside which it dives; behind: how far behind the look it must be to dive (the cosine off it, 1 straight behind);
    rescue: the chance it goes for the giant holding a teammate, when it is the nearest; flee: metres past a giant's arm inside which one that has seen it is fled; seen: seconds a giant's sight of it counts;
-   cross: m/s it brakes the dive to as it passes the nape (slower is surer: the blade must pass between its shoulders and its head); cut: metres behind the nape the swing's hand passes; sag: how much nearer the giant the dive is aimed, a share of how far off it is; strikeFor: seconds a dive is given before it is given up */
+   cross: m/s it brakes the dive to as it passes the nape (slower is surer: the blade must pass between its shoulders and its head); cut: metres behind the nape the swing's hand passes; sag: how much nearer the giant the dive is aimed, a share of how far off it is; strikeFor: seconds a dive is given before it is given up
+   The look: turn, degrees a second it turns at most, as a pilot's does; a rope goes out only where it looks, so a key is pressed once the look is on the rope's point. wantFor: seconds a point it turns to is kept */
 export const BOT_FOREST = { pick: 8, retry: 6, sense: 3, cruise: [20, 24, 26], above: 6, least: 14, most: LINE.range - 3, release: [10, 15, 16], misjudge: [4, 1.5, 0.5], lead: 4, hold: 1.8, top: [32, 30, 30],
   brake: [-2, 2, 3], late: [0.4, 0.1, 0], lateFor: 0.25, tuck: [10, 6, 5], low: [1.2, 1.8, 2], full: [4, 5, 5.5], engage: 40, pass: 1.5, walk: 24, jump: 9, jumpUp: 0.25, lowFoe: 4, aside: 3,
   fast: [46, 42, 40], slow: [34, 32, 30], lookAhead: 2, miss: 1.8, at: 0.45, early: [5, 2, 1], commit: [0.5, 0.9, 1], feint: [0, 0, 0.1], wide: 6,
-  wary: [0, 1, 1], mind: 90, perch: [0, 5, 7], back: 10, strike: [0, 24, 28], behind: [1, 0.3, 0.1], rescue: [0, 0.5, 1], flee: 14, seen: 1, cross: [14, 11, 10], cut: 2.2, sag: 0.12, strikeFor: 2.5 };
+  wary: [0, 1, 1], mind: 90, perch: [0, 5, 7], back: 10, strike: [0, 24, 28], behind: [1, 0.3, 0.1], rescue: [0, 0.5, 1], flee: 14, seen: 1, cross: [14, 11, 10], cut: 2.2, sag: 0.12, strikeFor: 2.5,
+  turn: [400, 500, 600], wantFor: 0.6 };
 
 /* Each side's bots may have numbers of their own: world.botTune[side] = { cruise: 30, early: [6, 3, 1], ... }, any of BOT_FOREST's, a number for every level or one a level. tuneOf(s) is the table a bot reads:
    BOT_FOREST itself when its side has none, else BOT_FOREST with its side's numbers over it (a table a side, filled afresh each look, so a number turned in either is read at once) */
@@ -44,7 +47,7 @@ export function tuneOf(s, w = W) {
 }
 let T = BOT_FOREST; // the table of the bot thinking now (forestThink sets it)
 
-const _aim = [0, 0, 0], _fp = V3(), _m = V3(), _rv = V3(), _eye = V3(), _p = V3(), _d = V3(), _u = V3(), _g = V3(), _best = V3(), _v = V3();
+const _aim = [0, 0, 0], _at = V3(), _fp = V3(), _m = V3(), _rv = V3(), _eye = V3(), _p = V3(), _d = V3(), _u = V3(), _g = V3(), _best = V3(), _v = V3();
 // the ground under a body: the room's floor, or in the wilds the top of the ground's blocks there (wilds.js; not a roof)
 const floorY = (p = null) => (p && W.groundAt ? W.groundAt(p.x, p.z) : -HY) + R;
 const anchorOf = l => l.wraps && l.wraps.length ? l.wraps[l.wraps.length - 1].at : l.body ? l.body.pos : l.at;
@@ -86,13 +89,14 @@ function pickRope(s, goal, wantY, k, foe, brake, out) {
     // kept in order, best first, the best K only
     if (n === K && score >= _cs[K - 1]) continue; let m = n < K ? n++ : K - 1; while (m > 0 && _cs[m - 1] > score) { _cs[m] = _cs[m - 1]; _ci[m] = _ci[m - 1]; _cand[m].copy(_cand[m - 1]); m--; } _cs[m] = score; _ci[m] = inset; _cand[m].copy(_p);
   }
-  for (let i = 0; i < n; i++) { _d.subVectors(_cand[i], _eye); const d = _d.length(); _d.divideScalar(d); const hit = rayEnv(_eye, _d); if (hit >= d - Math.max(1.5, _ci[i] + 0.25) && hit <= d + 0.5) return out.copy(_d); } // the first nothing stands in front of (the look meets the face as far short of the point as the point is in from it)
+  for (let i = 0; i < n; i++) { _d.subVectors(_cand[i], _eye); const d = _d.length(); _d.divideScalar(d); const hit = rayEnv(_eye, _d); if (hit >= d - Math.max(1.5, _ci[i] + 0.25) && hit <= d + 0.5) { _at.copy(_cand[i]); return out.copy(_d); } } // the first nothing stands in front of (the look meets the face as far short of the point as the point is in from it)
   return null;
 }
 
 // a tick of a forest bot's mind
 export function forestThink(s, dt) {
-  const c = s.ai.cmd, a = s.ai, B = (T = tuneOf(s)), k = swingLevel(s), F = a.f || (a.f = { keys: [false, false], at: [0, 0], brk: [false, false], tuckT: -1e9, tap: 0, hand: 0, rel: 0, lateT: -1, passT: 0, feintT: -1, slashT: -1, tryT: 0, meets: Infinity, senseT: -1e9, gN: 0, goal: V3() });
+  const c = s.ai.cmd, a = s.ai, B = (T = tuneOf(s)), k = swingLevel(s), F = a.f || (a.f = { keys: [false, false], at: [0, 0], brk: [false, false], tuckT: -1e9, tap: 0, hand: 0, rel: 0, lateT: -1, passT: 0, feintT: -1, slashT: -1, tryT: 0, meets: Infinity, senseT: -1e9, gN: 0, goal: V3(), look: [s.aim.x, s.aim.y, s.aim.z], want: V3(), wantT: -1, wantB: false });
+  F.turn = B.turn[k] * dt * Math.PI / 180; F.cosTurn = dcos(F.turn); F.look[0] = s.aim.x; F.look[1] = s.aim.y; F.look[2] = s.aim.z; // (how far the look may turn this tick, from where the body looks now: a body put back in play looks where the rules put it)
   a.keysOut = false; c.move[0] = c.move[1] = 0; c.grab = false; c.tuck = false; c.push = null; c.trim = false; c.autoCatch = false; c.guard = false; c.fire = false;
   a.think -= dt; if (a.think <= 0 || !a.target || !isActive(a.target)) { a.think = 0.28 + rand(0.14); a.target = foeOf(s); faceBody(s); F.rel = B.release[k] + rand(-1, 1) * B.misjudge[k]; }
   const t = a.target, sp = s.vel.length(), stunned = W.tick < s.stunT;
@@ -108,6 +112,9 @@ export function forestThink(s, dt) {
   const striking = !!P && P.mode === 'strike', still = !!P && P.mode === 'wait', keep = !!P && P.keep; // keep: a giant near, so the rope in hand is ridden to its trunk and held, never let go of to come down
   const dist = t ? t.pos.distanceTo(s.pos) : Infinity, close = dist < B.engage, landing = !keep && (s.gas < B.low[k] || (F.down && s.gas < B.full[k]));
   F.down = landing && !onFooting(s);
+  // where it looks when nothing below wants the look: the one it fights, near, or the back of the neck it dives for or waits behind (level, once the rope is out: the cut's line). A cut or a dive then starts from a look already on it
+  const lk = t && dist < B.engage ? t.pos : P && P.mode !== 'flee' && P.mode !== 'go' ? P.g.weak.c : nape ? nape.weak.c : null;
+  if (lk) { _m.copy(lk); _m.x -= s.pos.x; _m.y -= s.pos.y + EYE; _m.z -= s.pos.z; if (striking && F.strike.rope) _m.y = 0; const l = _m.length(); if (l > 1e-3) { c.aim[0] = _m.x / l; c.aim[1] = _m.y / l; c.aim[2] = _m.z / l; } }
   a.goal = F.goal.copy(_g); // (its own: a brain keeps nothing in a vector another bot writes)
   // what the flight is about to meet, along it, and the ground under it
   if (W.tick - F.senseT >= B.sense) { F.senseT = W.tick; F.meets = sp > 1e-3 ? sweepEnv(s.pos, _d.copy(s.vel).divideScalar(sp), R) : Infinity; } else F.meets -= sp * dt; // between looks, what it flew is taken off
@@ -131,15 +138,16 @@ export function forestThink(s, dt) {
     // trouble with nothing in hand: a rope out for the brake, or else the roll
     const danger = (vg > GRAV.hurt - 1 && tg < 1.2) || (sp > GRAV.hurt && meets / sp < 0.7);
     let fired = false;
-    if ((danger && !ropes) || (over && !F.brk[0] && !F.brk[1])) { fired = fire(s, F, _g, s.pos.y + 5, k, null, true); if (fired && over) F.brk[F.hand2 ? 1 : 0] = true; }
+    const brake = (danger && !ropes) || (over && !F.brk[0] && !F.brk[1]);
+    if (brake) { fired = fire(s, F, _g, s.pos.y + 5, k, null, true); if (fired && over) F.brk[F.hand2 ? 1 : 0] = true; }
     // a feint: close in, it lets go and ties on again where they will not expect
     if (t && dist < 18 && F.feintT !== F.passT) { F.feintT = F.passT; if (rand() < B.feint[k]) { F.keys[0] = F.keys[1] = false; } }
     if (!ropes && !fired && W.tick - F.tuckT > GRAV.rollLock) {
       const ticks = Math.min(vg > GRAV.hurt ? tg * 60 : Infinity, sp > GRAV.hurt ? meets / sp * 60 : Infinity);
       if (ticks <= B.tuck[k]) { c.tuck = true; F.tuckT = W.tick; }
     }
-    // the next rope: none in hand, or the one in hand is nearly done
-    if (striking) { if (!fired && !F.strike.rope) strikeRope(s, F, P.g); }
+    // the next rope: none in hand, or the one in hand is nearly done (a dive waits while the look still turns to a brake)
+    if (striking) { if (!fired && !brake && !F.strike.rope) strikeRope(s, F, P.g); }
     else if (!fired && !braking && !landing && s.gas > 0.3) {
       const l1 = s.line || s.line2, due = ropes === 0 || (!keep && ropes === 1 && anchorOf(l1).distanceTo(s.pos) < F.rel + B.lead);
       if (due && !over && (sp < B.top[k] || ropes === 0)) { const y = P ? P.y : t && close ? Math.max(t.pos.y + 4, floorY(s.pos) + 8) : Math.max(s.pos.y + B.above, floorY(s.pos) + B.cruise[k] + 8); fire(s, F, _g, y, k, t && close ? crossing(s, t) : null, false); }
@@ -170,7 +178,20 @@ export function forestThink(s, dt) {
   else if (striking && !stunned) strikeCut(s, P.g, k, F, dt);
   else if (nape && !stunned && s.slashCd <= 0 && !s.arc) { _m.copy(s.pos); _m.y += EYE; _m.subVectors(nape.weak.c, _m); const d = _m.length();
     if (d < swordOf(W) + 1) { _m.divideScalar(d); c.aim[0] = _m.x; c.aim[1] = _m.y; c.aim[2] = _m.z; c.fire = true; c.slash = false; c.guard = false; F.tap = 0; } } // at the back of its neck: the cut
+  turnLook(F, c.aim);
 }
+/* The look turns at a pilot's rate: everything above wrote the look it wants into the command's aim, and what goes out is the last tick's look turned toward it by F.turn at most.
+   So a rope (which goes where the look is) is never fired behind its back the tick after it looked ahead: fire and strikeRope press the key only once the look is on the point (onLook) */
+function turnLook(F, a) {
+  const L = F.look, d = clamp(L[0] * a[0] + L[1] * a[1] + L[2] * a[2], -1, 1), ang = dacos(d);
+  if (ang <= F.turn) { L[0] = a[0]; L[1] = a[1]; L[2] = a[2]; return; }
+  let px = a[0] - d * L[0], py = a[1] - d * L[1], pz = a[2] - d * L[2], pl = Math.hypot(px, py, pz);
+  if (pl < 1e-6) { px = -L[2]; py = 0; pz = L[0]; pl = Math.hypot(px, pz); if (pl < 1e-6) { px = 1; pz = 0; pl = 1; } } // straight behind: round over the side
+  const cs = dcos(F.turn), sn = dsin(F.turn) / pl; let x = L[0] * cs + px * sn, y = L[1] * cs + py * sn, z = L[2] * cs + pz * sn; const l = Math.hypot(x, y, z); x /= l; y /= l; z /= l;
+  L[0] = a[0] = x; L[1] = a[1] = y; L[2] = a[2] = z;
+}
+// the look of the last tick is within this tick's turn of the direction d: a key pressed now fires along d
+const onLook = (F, d) => F.look[0] * d.x + F.look[1] * d.y + F.look[2] * d.z >= F.cosTurn - 1e-9;
 // the big rooms: on its feet with no rope going out (nothing in reach to tie to, or the tank filling), it walks on toward the goal, out of a clearing to the trees, along a street to the next house;
 // on the town's wall it climbs
 function walkOn(s, F, goal) { if (!s.contact || F.firedNow) return; const c = s.ai.cmd;
@@ -245,7 +266,8 @@ function strikeRope(s, F, g) {
   strikeAt(g, _p); _p.y += EYE; _eye.copy(s.pos); _eye.y += EYE; const far = Math.hypot(_p.x - _eye.x, _p.z - _eye.z) * T.sag; _p.x += g.face[0] * far; _p.z += g.face[1] * far; // (the flight sags under the rope: aimed that much nearer the giant)
   _d.subVectors(_p, _eye); const L0 = _d.length(); _d.divideScalar(L0);
   const hit = rayEnv(_eye, _d); if (hit < L0 + 0.5 || hit > Math.min(LINE.range, L0 + 8) || _d.y > -0.2) { F.strike.done = true; return false; } // (in the way, its back not there to tie to, or not a dive: given up)
-  const c = s.ai.cmd; c.aim[0] = _d.x; c.aim[1] = _d.y; c.aim[2] = _d.z; F.keys[i] = true; F.at[i] = W.time; F.hand2 = i === 1; F.firedNow = true; F.strike.rope = true; F.strike.hand = i; return true;
+  const c = s.ai.cmd; c.aim[0] = _d.x; c.aim[1] = _d.y; c.aim[2] = _d.z; F.firedNow = true; if (!onLook(F, _d)) return false; // (the look turns down onto its back first)
+  F.keys[i] = true; F.at[i] = W.time; F.hand2 = i === 1; F.strike.rope = true; F.strike.hand = i; return true;
 }
 function strikeCut(s, g, k, F, dt) {
   const B = T, c = s.ai.cmd, n = g.weak.c, st = F.strike; if (s.arc || s.slashCd > 0) return;
@@ -261,14 +283,17 @@ function strikeCut(s, g, k, F, dt) {
   if (hd > swordOf(W) - 0.3 || hd < 0.8 || at < 0) return;
   if ((vy < -0.5 && hy <= n.y + 0.07 && hy > n.y - 0.6) || (Math.abs(gy - n.y) < 0.15 && Math.abs(vy) < 2)) { _m.divideScalar(hd); c.aim[0] = _m.x; c.aim[1] = 0; c.aim[2] = _m.z; c.trim = false; c.move[0] = c.move[1] = 0; c.fire = true; c.slash = false; c.guard = false; F.tap = 0; st.swung = true; }
 }
-// a rope from the free hand, the one not used last if both are; true if a key went down
+// a rope from the free hand, the one not used last if both are; true if a key went down. The point picked is kept for wantFor while the look turns to it (the aim this tick is the look's)
 function fire(s, F, goal, wantY, k, foe, brake) {
-  if (!canLine(s)) return false;
+  if (!canLine(s) || F.firedNow) return false;
   let i = -1; for (let n = 0; n < 2; n++) { const j = F.hand2 ? n : 1 - n; if (!F.keys[j] && !ropeOn(s, j ? 1 : -1) && W.time >= s.handT[j]) { i = j; break; } }
   if (i < 0 || (s.line && s.line2)) return false;
   if (W.tick < F.tryT) return false;
-  if (!pickRope(s, goal, wantY, k, foe, brake, _v)) { F.tryT = W.tick + T.retry; return false; }
-  const c = s.ai.cmd; c.aim[0] = _v.x; c.aim[1] = _v.y; c.aim[2] = _v.z; F.keys[i] = true; F.at[i] = W.time; F.hand2 = i === 1; F.firedNow = true; return true;
+  let kept = W.tick <= F.wantT && F.wantB === brake;
+  if (kept) { _eye.copy(s.pos); _eye.y += EYE; _v.subVectors(F.want, _eye); const d = _v.length(); _v.divideScalar(d); const hit = rayEnv(_eye, _v); if (d < 2 || d > LINE.range || hit < d - 2.5 || hit > d + 0.5) kept = false; } // (out of reach now, or something in the way: a new one)
+  if (!kept) { if (!pickRope(s, goal, wantY, k, foe, brake, _v)) { F.wantT = -1; F.tryT = W.tick + T.retry; return false; } F.want.copy(_at); F.wantB = brake; F.wantT = W.tick + Math.round(T.wantFor / STEP); }
+  const c = s.ai.cmd; c.aim[0] = _v.x; c.aim[1] = _v.y; c.aim[2] = _v.z; F.firedNow = true; if (!onLook(F, _v)) return false; // (turning to it: the key waits)
+  F.keys[i] = true; F.at[i] = W.time; F.hand2 = i === 1; F.wantT = -1; return true;
 }
 // where the one it fights will be when it gets there: what a rope's pull is to carry it past
 function crossing(s, t) { const tau = Math.min(T.lookAhead, t.pos.distanceTo(s.pos) / Math.max(15, s.vel.length())); return _fp.copy(t.pos).addScaledVector(t.vel, tau); }

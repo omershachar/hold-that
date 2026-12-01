@@ -80,6 +80,16 @@ test('in six 90 s forest hunts level-2 bots kill more giants than level-0 bots, 
   assert.equal(hunt(4, 2, 30).hash, hunt(4, 2, 30).hash);
 });
 
+test('a forest bot fires a rope only along a look within 15 degrees of its look the tick before, in duels and hunts, so it never ropes behind its back', () => {
+  let fires = 0, worst = 0;
+  for (const battle of ['duel', 'hunt']) for (let seed = 1; seed <= 2; seed++) {
+    const w = createWorld({ map: 'forest', battle, pilots: 0, seed }); w.soldiers.forEach((s, i) => { s.ai.level = i % 3; });
+    for (let i = 0; i < 1200; i++) { const was = w.soldiers.map(s => s.aim.clone()); step(w);
+      for (const e of drainEvents(w)) if (e.type === 'line') { fires++; worst = Math.max(worst, Math.acos(Math.min(1, w.soldiers[e.id].aim.dot(was[e.id]))) * 180 / Math.PI); } }
+  }
+  assert.ok(fires > 200 && worst <= 15, `${fires} ropes, the worst ${worst.toFixed(1)} degrees off the last look`);
+});
+
 test('a side\'s own bot numbers are read by that side\'s bots only, and a world with none hashes as it did', () => {
   const w = createWorld({ map: 'forest', battle: 'duel', pilots: 0, seed: 2 }), [a, b] = w.soldiers; bind(w);
   w.botTune = { 1: { cruise: 40, early: [9, 8, 7] } };
