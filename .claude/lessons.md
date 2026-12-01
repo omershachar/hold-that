@@ -45,3 +45,5 @@ What went wrong once, and what prevents it. Every agent reads this before it sta
 | 2026-12-01 | orchestrating | A brief told agents to wait while any other browser ran; one waited an hour -> the orchestrator queues browser jobs; agents run theirs with a timeout and never wait on others. |
 | 2026-12-01 | rules | Chrome and Node differ in the last bits of Math.sin/cos/pow, so a page recording drifted from its Node replay -> src/sim uses dmath.js only; test/determinism.test.mjs guards it. |
 | 2026-12-01 | checks | Bots that fly and giants that hunt broke the forest rope check twice -> a check about the pilot's own rope sleeps the bots and lays the giants down. |
+| 2026-12-01 | briefs | Two rules changes were merged one after the other, and each re-took the same bot hash pins, so every merge conflicted -> run rule changes that touch bots one after another, or merge them into one branch before re-taking pins. |
+| 2026-12-01 | checks | Auto quality lowered the graphics in the middle of a frame-time measurement, and bench-check reads exact slider text -> set `GFX.auto = false` before measuring; read a check's text assertions before changing the words they read. |
