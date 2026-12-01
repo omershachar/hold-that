@@ -227,6 +227,26 @@ body.touch .field:not(.code){font-size:var(--fs-d2)} /* under 16px, iOS zooms th
 /* the odd selected look: ice (and green for the horde), with a wash, where every other one is army blue */
 .mode-card[aria-checked="true"]{border-color:var(--freeze);box-shadow:inset 0 0 0 1px var(--freeze);background:linear-gradient(180deg,rgba(127,214,242,.12),var(--panel))}
 .mode-card.horde[aria-checked="true"]{border-color:var(--horde);box-shadow:inset 0 0 0 1px var(--horde);background:linear-gradient(180deg,rgba(143,209,79,.12),var(--panel))}
+/* ---------- the giants' screen (the rooms with gravity): amber, the giants' colour on the tactical map ---------- */
+.btn.giants{background:linear-gradient(180deg,var(--gold),var(--warn));border-color:var(--gold);color:var(--ink)}
+.btn.giants:hover{background:var(--gold)}
+#giants .field-maps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:var(--sp-2) 0 var(--sp-3)}
+#giants .field-card{text-align:left;padding:var(--sp-2) var(--sp-3) var(--sp-3);border:1px solid var(--line);background:var(--panel);min-width:0;display:flex;flex-direction:column;gap:var(--sp-1);color:var(--text)}
+#giants .field-card b{font-family:var(--display);font-weight:700;font-size:24px/* off-scale: 24px, as a mode card */;letter-spacing:.05em/* off-scale: .05em */;text-transform:uppercase;line-height:1}
+#giants .field-card span{font-size:var(--fs-note);color:var(--dim);line-height:1.35}
+#giants .field-card[aria-checked="true"]{border-color:var(--warn);box-shadow:inset 0 0 0 1px var(--warn);background:linear-gradient(180deg,rgba(224,162,27,.14),var(--panel))}
+#giants .field-pic{width:100%;max-width:150px;height:auto;aspect-ratio:96/56;display:block;margin-bottom:var(--sp-1)}
+#giants .field-pic path,#giants .field-pic circle{fill:none;stroke-linecap:round;stroke-linejoin:round}
+#giants .field-pic .gr{stroke:var(--edge);stroke-width:1.5}
+#giants .field-pic .tr{stroke:var(--text);stroke-width:2}
+#giants .field-pic .tr.thin{stroke:var(--dim);stroke-width:1.5}
+#giants .field-pic .bo,#giants .field-pic .lf{stroke:var(--dim);stroke-width:1.5}
+#giants .field-pic .gi path,#giants .field-pic .gi circle{stroke:var(--warn);stroke-width:2.2}
+#giants .field-card[aria-checked="true"] .field-pic .tr{stroke:var(--ice-hi)}
+#giants .field-line{margin:2px 0 var(--sp-2);font-size:var(--fs-note)}
+#giants .field-how{font-size:var(--fs-note);color:var(--text);border-left:2px solid var(--warn);padding-left:var(--sp-2);margin:var(--sp-3) 0 var(--sp-2)}
+@media (max-width:560px){#giants .field-maps{grid-template-columns:minmax(0,1fr)}#giants .field-card{display:grid;grid-template-columns:96px minmax(0,1fr);column-gap:var(--sp-3);align-items:center}#giants .field-card .field-pic{grid-row:span 2;margin:0}}
+@media (max-height:500px){#giants .field-maps{gap:6px;margin:var(--sp-1) 0}#giants .field-card{display:grid;grid-template-columns:64px minmax(0,1fr);column-gap:var(--sp-2);row-gap:2px;align-items:center;padding:6px var(--sp-2)}#giants .field-card .field-pic{grid-row:span 2;margin:0;max-width:64px}#giants .field-card span{font-size:var(--fs-small);line-height:1.3}#giants .field-card b{font-size:19px/* off-scale: 19px, as a mode card */}#giants .field-line{margin:0 0 var(--sp-1)}#giants .field-how{margin:var(--sp-2) 0 var(--sp-1)}}
 /* ---------- the card before a battle ---------- */
 #introcard{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:15;text-align:center}
 #introcard .eyebrow{color:var(--freeze)}

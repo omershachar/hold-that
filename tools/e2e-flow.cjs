@@ -41,6 +41,31 @@ async function flowChecks({ browser, check, watch }) {
     settings: async page => { await overMenus.pause(page); await page.click('#pauseSettings'); await until(page, () => __battleroom.state.mode === 'settings'); },
   };
 
+  /* ---------- the title's Giants: a room with gravity picked and started from the menus, left by Esc and Leave, and the title as it was ---------- */
+  {
+    const { app, url } = await serve(), page = await open(url);
+    const intoPlay = async () => { await until(page, () => ['intro', 'play'].includes(__battleroom.state.mode), 60000); await page.evaluate(() => __battleroom.skipIntro()); return until(page, () => __battleroom.state.mode === 'play', 30000); };
+    const read = () => page.evaluate(() => { const b = __battleroom, w = b.world, side = s => w.soldiers.filter(m => m.army.side === s && !m.dormant).length;
+      return { mode: b.state.mode, map: w.map, arena: w.arena || null, g: w.gravity, giants: (w.giants || []).length, arms: w.arms, lines: w.lines, swing: w.swing, sides: [side(0), side(1)], tune: b.tune.values(), grav: document.body.classList.contains('grav'), title: !document.getElementById('title').hidden }; });
+    const leave = async () => { await page.keyboard.press('Escape'); await until(page, () => __battleroom.state.mode === 'pause'); const tune = await page.evaluate(() => !document.getElementById('pauseTune').disabled); await page.click('#pause #quitBtn'); await until(page, () => __battleroom.state.mode === 'title'); return tune; };
+    await page.click('#title #giantsBtn'); const shown = await until(page, () => __battleroom.state.mode === 'giants' && !document.getElementById('giants').hidden && document.getElementById('title').hidden);
+    const cards = await page.evaluate(() => [...document.querySelectorAll('#giants .field-card')].map(c => c.dataset.map + (c.querySelector('svg') ? ':pic' : '')));
+    await page.keyboard.press('Escape'); const escBack = await until(page, () => __battleroom.state.mode === 'title' && !document.getElementById('title').hidden);
+    check('giants: the title opens the Giants screen with its three rooms, each with a picture, and Esc goes back to the title', shown && cards.join() === 'forest:pic,wilds:pic,deepwood:pic' && escBack, { shown, cards, escBack });
+    // a hunt in the forest, the giants at their worst and the bots harder: the world is the workbench's (gravity, two swords, the real swing, ropes) and the panel holds the choice
+    await page.click('#title #giantsBtn'); await page.click('#giants .field-card[data-map="forest"]'); await page.click('#giantsMode button[data-v="hunt"]'); await page.click('#giantsFury button[data-v="2"]'); await page.click('#giantsBots button[data-v="2"]');
+    await page.click('#giants #giantsLaunch'); const played = await intoPlay(); const hunt = await read(); const tuned = await leave(); const after = await read();
+    check('giants: a hunt in the forest started from the menus has gravity, giants, two swords, the real swing and ropes, the fury and the bots as picked, and Tune in its pause menu', played && hunt.map === 'forest' && hunt.arena === 'hunt' && hunt.g > 0 && hunt.giants > 0 && hunt.arms === 'twin' && hunt.swing && hunt.lines && hunt.grav && hunt.sides.join() === '4,0' && hunt.tune.fury === 2 && hunt.tune.botsK === 2 && tuned, { played, hunt, tuned });
+    check('giants: Leave from a hunt is the title again, weightless and with no giant left in it', after.title && after.g === 0 && after.giants === 0 && !after.grav && !after.arena, after);
+    // a duel in the deepwood: the clock runs out, Play again builds the same room, and Leave is the title again
+    await page.click('#title #giantsBtn'); await page.click('#giants .field-card[data-map="deepwood"]'); await page.click('#giantsMode button[data-v="duel"]');
+    await page.click('#giants #giantsLaunch'); const played2 = await intoPlay(); const duel = await read();
+    await page.evaluate(() => { const w = __battleroom.world; w.time = w.def.timeLimit + 1; }); const ended = await shows(page, 'end', 30000);
+    await page.click('#end #retryBtn'); const again = await intoPlay() && await read(); await leave(); const after2 = await read();
+    check('giants: a duel in the deepwood has gravity, giants and one against one; Play again builds the deepwood duel again, and Leave is the weightless title', played2 && duel.map === 'deepwood' && duel.arena === 'duel' && duel.g > 0 && duel.giants >= 20 && duel.sides.join() === '1,1' && duel.arms === 'twin' && ended && again && again.map === 'deepwood' && again.arena === 'duel' && after2.title && after2.g === 0 && after2.giants === 0, { duel, ended, again, after2 });
+    await page.context().close(); await app.close();
+  }
+
   /* ---------- the tuning panel: a forest battle of your own is tuned from the pause menu; a weightless one is not ---------- */
   {
     const { app, url } = await serve(), page = await open(url), panel = () => page.evaluate(() => !document.getElementById('tune').hidden);

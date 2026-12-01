@@ -136,6 +136,7 @@
         <div class="actions">
           <button class="btn" id="startBtn" data-w="title.start">Start</button>
           <button class="btn arena" id="arenaBtn">Arena</button>
+          <button class="btn giants" id="giantsBtn" data-w="giants.button">Giants</button>
           <button class="btn ghost" id="trainBtn">Tutorial</button>
           <button class="btn ghost" id="practiceBtn">Practice</button>
           <button class="btn ghost" id="helpBtn" data-w="title.help">Help</button>
@@ -227,6 +228,23 @@
     <div class="setting"><label>Your side</label><div class="seg" id="arenaSide"><button data-v="0" aria-pressed="true">Kestrel</button><button data-v="1" aria-pressed="false">Condor</button></div></div>
     <p class="small-note" id="arenaNote"></p>
     <div class="actions"><button class="btn" id="arenaLaunch" data-w="arena.start">Start</button><button class="btn ghost" id="arenaBack" data-w="arena.back">Back</button></div>
+  </div>
+</div>
+
+<div id="giants" class="overlay" hidden>
+  <div class="plate wide">
+    <div class="eyebrow" data-w="giants.eyebrow">Single player · gravity, ropes and two swords</div>
+    <h2 data-w="giants.heading">Giants</h2>
+    <div class="field-maps" id="giantsMaps" role="radiogroup" aria-label="Where"></div>
+    <div class="setting"><label data-w="giants.what">Fight</label><div class="seg wrap" id="giantsMode"></div></div>
+    <p class="field-line" id="giantsModeLine"></p>
+    <div class="setting"><label data-w="giants.fury">The giants</label><div class="seg wrap" id="giantsFury"></div></div>
+    <p class="field-line dim" id="giantsFuryLine"></p>
+    <div class="setting" id="giantsBotsRow"><label data-w="giants.bots">The bots</label><div class="seg wrap" id="giantsBots"></div></div>
+    <p class="field-how" id="giantsHow" data-w="giants.how">How it plays: a rope pulls you for as long as its key is held, and you keep the speed when you let go. Tuck just before you land is a roll. Hold Grab against a trunk to hang on and climb. Get behind a giant and cut the back of its neck, fast. Once a hungry giant has you in its hand, only its death frees you: a teammate has to cut its neck.</p>
+    <p class="small-note" id="giantsOnline" data-w="giants.online">Single player only: online rooms do not have these places yet.</p>
+    <p class="small-note" id="giantsBest" hidden></p>
+    <div class="actions"><button class="btn" id="giantsLaunch" data-w="giants.start">Start</button><button class="btn ghost" id="giantsBack" data-w="giants.back">Back</button></div>
   </div>
 </div>
 

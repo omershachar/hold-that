@@ -186,7 +186,7 @@ export function botSay(vals, names = ['Kestrel', 'Condor']) { const lv = [vals.b
 // the giants' fury in a word, and what each means
 export const FURY_WORD = ['calm', 'hungry', 'nightmare'];
 export const furyWord = v => FURY_WORD[v < 0.5 ? 0 : v < 1.5 ? 1 : 2];
-const FURY_SAY = ['Calm: they walk, swat and grab, and never sprint, eat or tear down a tree.', 'Hungry: they sprint, smell you, eat whoever they hold and tear down the trees you hide in.', 'Nightmare: faster still, quicker blows, keener noses, and they hold you a shorter while.'];
+export const FURY_SAY = ['Calm: they walk, swat and grab, and never sprint, eat or tear down a tree.', 'Hungry: they sprint, smell you, eat whoever they hold and tear down the trees you hide in.', 'Nightmare: faster still, quicker blows, keener noses, and they hold you a shorter while.'];
 // a number of the giants' at a fury: in a straight line from calm (0) to hungry (1) to nightmare (2), as the rules read them
 const atFury = (f, c0, c1, c2) => { f = Math.max(0, Math.min(2, f)); return f <= 1 ? c0 + (c1 - c0) * f : c1 + (c2 - c1) * (f - 1); };
 // what the giants' card comes to for a 15 m giant. b: giantBase (the rules' own numbers)

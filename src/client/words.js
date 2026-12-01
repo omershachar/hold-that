@@ -49,6 +49,25 @@ export const WORDS = {
     flow: all(a => `<li><b>Don't stop.</b> Press ${kbd('push')} as you land: you leave along your look, keeping your speed along it. A glancing landing kicked along your line gains speed; a head-on one, or a hard turn, loses it.</li><li><b>Grab.</b> Hold ${kbd('grab')} near anything: at ${a.min} m/s or under, it stops you dead.</li><li><b>Swing.</b> Faster, flying past, the hand closes on the nearest point and you go round it at arm's length. Let go and you fly off along the line shown. Hold on too long and you slam into it, tumbling, with no hands for a moment.</li><li><b>Hands.</b> ${kbd('stow')} puts your weapon on its clip. Free hands catch faster flights and crawl faster, and a full push from a hold is the hardest there is. Again, or the trigger, takes it back out with no shot.</li><li><b>Kick.</b> In the air ${kbd('push')} fires on the press: off a body, a ball or a star within reach. It goes the other way, and off-centre it spins.</li><li><b>Brake.</b> Hold ${kbd('grab')} as you land and you stop on it. With no key held the slide stays ready to kick.</li>${a.noRopes ? '' : `<li><b>Rope.</b> Hold ${kbd('lineL')} or ${kbd('lineR')}: a rope goes from that hand to your crosshair, lit when it would catch, and reels you in. Look off to the side of your flight: straight ahead only goes slack. You swing faster as it shortens; let go to fly off. Two a flight, and touching anything refills them.</li><li><b>Two ropes.</b> Each hand holds its own: ${say(WORDS.help.twoRopes)}. On one point they reel faster; on two you are pulled between them and can hang still.</li>`}${a.arms === 'guns' || a.noRopes ? '' : `${a.swing ? whipSwingSay(a) : `<li><b>Whip.</b> Let go of a fast rope with a blade on you: for ${a.whipWindow} seconds your next cut goes through frozen limbs and plates, and being shot does not stop it. Everyone can see and hear it, your jets are off, and landing, kicking or cutting ends it.</li>`}<li><b>Cut a rope.</b> A swing cuts any rope it passes close to, yours or anyone's, so look along a rope that is on you and cut. A stray blade that touches a rope catches on it, and the rope swings it into whoever it meets.</li>`}<li><b>Hold.</b> ${kbd('grab')} beside a frozen body is a shield; ${kbd('push')} throws it. On a live enemy it is a clinch, for three seconds.</li><li><b>Trim.</b> ${kbdMove()} in the air steer and brake, a little per flight. They stop a spin too.</li><li><b>Fly as one.</b> ${kbd('lock')} locks your toon on you. Your push launches the block, front rank first.</li>`),
   },
   arena: { eyebrow: 'Pick a fight · small teams, endless thaws', heading: 'Arena', start: 'Start', back: 'Back' },
+  // the giants' screen (the title's Giants, field.js): the rooms with gravity, single player. a for a room: n (giants); for a fight: team, scoreTo, minutes
+  giants: {
+    button: 'Giants', eyebrow: 'Single player · gravity, ropes and two swords', heading: 'Giants', start: 'Start', back: 'Back',
+    where: 'Where', what: 'Fight', fury: 'The giants', bots: 'The bots',
+    maps: {
+      forest: { name: 'Forest', line: a => `A square wood of tall trunks and boughs, close and quick. ${a.n ?? 5} giants.` },
+      wilds: { name: 'Wilds', line: a => `A kilometre of hills, rivers and woods round a walled town. ${a.n ?? 16} giants outside the wall.` },
+      deepwood: { name: 'Deepwood', line: a => `Two kilometres of old forest, trees 150 m tall and no town. ${a.n ?? 30} giants.` },
+    },
+    modes: {
+      hunt: { name: 'Hunt the giants', line: a => `You and ${(a.team ?? 4) - 1} bots against every giant in the room. Kill them all inside ${a.minutes ?? 8} minutes.` },
+      duel: { name: 'Duel', line: a => `You against one bot, first to ${a.scoreTo ?? 5} downs. The giants are in the trees too.` },
+      tdm: { name: 'Team fight', line: a => `${a.team ?? 4} against ${a.team ?? 4}, first to ${a.scoreTo ?? 30} downs. The giants are in the trees too.` },
+    },
+    furies: ['Calm', 'Hungry', 'Nightmare'], levels: ['Easier', 'Your level', 'Harder'],
+    how: 'How it plays: a rope pulls you for as long as its key is held, and you keep the speed when you let go. Tuck just before you land is a roll. Hold Grab against a trunk to hang on and climb. Get behind a giant and cut the back of its neck, fast. Once a hungry giant has you in its hand, only its death frees you: a teammate has to cut its neck.',
+    online: 'Single player only: online rooms do not have these places yet.',
+    best: a => `Best here: ${a.rank ?? ''} · ${a.score ?? 0}`,
+  },
   mp: { eyebrow: 'Shared room', heading: 'Multiplayer', back: 'Back', disconnect: 'Back', start: 'Start', leave: 'Leave room', swingOn: 'Real swing: on' },
   end: { next: 'Next drill', firstDrill: 'Drill 1', again: 'Play again', againArena: 'Play again', toRoom: 'Back to the room', toMp: 'Back to Multiplayer', menu: 'Main menu' },
   // the button's name and, after the colon, how it stands now: a press changes it

@@ -19,6 +19,8 @@ import { KEY, actionOf, actionsFor, ROLL_ACTIONS, nextStyle, styleCode, rebind, 
 import { WORDS, say, form, tipFor, bladeWord, swordsWord, gravStatus, gravHint, gravImpact, gravSay, gravityOn, sayIn, tookDown, gravSurfaceKey } from './words.js';
 import { NEWS } from './news.js';
 import { makeTuner } from './tunepanel.js';
+import { FURY_SAY } from './tune.js';
+import { FIELD_MAPS, FIELD_MODES, FURY, LEVELS, fieldGiants, fieldPick, fieldPlan, fieldBestKey, mapIcon } from './field.js';
 import { dlog, enableDiagnostics } from './diag.js';
 import { judgeFps, drawAttract } from './autoquality.js';
 import { NetClient, probeServer } from './net.js';
@@ -81,8 +83,10 @@ function startBattle(n, opts = {}) {
   else {
     // an arena seats you on the side you picked; the drills always put you in Kestrel
     // opts.map names a development room (the dojo). No menu passes it: only the debug hook does, for the sandbox
+    // opts.map names a development room; the Giants screen passes the rooms with gravity, with a side's size, the arms and the ropes (field.js fieldPlan)
     TP.prepare(); // how many giants, when the tuning has changed it
-    if (isArena(n)) { state.side = opts.side ?? state.side ?? 0; world = createWorld({ battle: n, diff: SET.diff, seats: state.attract ? [] : [state.side], ...matchSetup(), ...(Object.hasOwn(DEV_MAPS, opts.map) ? { map: opts.map } : {}), ...(Number.isInteger(opts.team) ? { team: opts.team } : {}), ...(typeof opts.arms === 'string' ? { arms: opts.arms } : {}) }); } // (opts.team: a side's size; opts.arms: what every suit carries. From the debug hook only)
+    state.field = isArena(n) && !state.attract && Object.hasOwn(DEV_MAPS, opts.map) ? { map: opts.map, ...(Number.isInteger(opts.team) ? { team: opts.team } : {}), ...(typeof opts.arms === 'string' ? { arms: opts.arms } : {}), ...(typeof opts.lines === 'boolean' ? { lines: opts.lines } : {}) } : null; // what Play again builds the same room with
+    if (isArena(n)) { state.side = opts.side ?? state.side ?? 0; world = createWorld({ battle: n, diff: SET.diff, seats: state.attract ? [] : [state.side], ...matchSetup(), ...(Object.hasOwn(DEV_MAPS, opts.map) ? { map: opts.map } : {}), ...(Number.isInteger(opts.team) ? { team: opts.team } : {}), ...(typeof opts.arms === 'string' ? { arms: opts.arms } : {}), ...(typeof opts.lines === 'boolean' ? { lines: opts.lines } : {}) }); } // (opts.team: a side's size; opts.arms: what every suit carries; opts.lines: the ropes, whatever the menus say)
     else world = createWorld({ battle: n, diff: SET.diff, pilots: state.attract ? 0 : 1, ...matchSetup(), ...(n === 'train' && !opts.practice ? { arms: DEFAULT_ARMS, lines: true, swing: false } : {}) }); // the tutorial teaches the whole kit, whatever the menu has picked: it could not be finished without it
     myPilot = 0; if (net && !opts.attract) leaveOnline();
   }
@@ -154,7 +158,7 @@ function endBattle(how, byId) {
   releaseTouch();
   state.score = state.watching ? null : world.arena ? arenaScore(result, how) : computeScore(result, how);
   if (campaign) saveStanding(state.battle, state.score, result, how);
-  if (world.arena && !state.online) saveArenaStanding(state.battle, state.score, result);
+  if (world.arena && !state.online) saveArenaStanding(gravOn() ? fieldBestKey(state.battle, world.map) : state.battle, state.score, result); // a fight in a room with gravity keeps its own best, apart from the weightless arena's
   if (state.watching) Music.setMode('title'); else { Music.sting(result === 'win'); Music.setMode(result === 'win' ? 'title' : 'off'); }
   state.mode = 'outro'; state.outro = { t: 0, dur: 2.2, focus: (who || mySoldier() || world.soldiers[V.id] || world.soldiers[0]).pos.clone() };
   $('hud').classList.add('dim'); $('charge').classList.remove('on');
@@ -732,6 +736,7 @@ window.addEventListener('keydown', e => {
   if (bindingAction) { e.preventDefault(); finishBinding(e.code); return; }
   if (e.code === 'Escape' && state.mode === 'help') { closeHelp(); return; }
   if (e.code === 'Escape' && state.mode === 'news') { closeNews(); return; }
+  if (e.code === 'Escape' && state.mode === 'giants') { closeGiants(); return; }
   if (state.mode === 'intro') { skipIntro(); return; }
   if (e.code === 'Escape') { if (state.mode === 'play') togglePause(); else if (state.mode === 'settings') closeSettings(); else if (state.mode === 'pause' && state.watching) togglePause(false); return; }
   let act = actionOf(e.code); if (!SET.rollKeys && ROLL_ACTIONS.includes(act)) act = null; // Set down and the roll: nothing, unless the setting is on
@@ -926,7 +931,7 @@ function padPlay(b, hit, rel, dt) {
   if (hit(8)) openHelp('play'); else if (hit(9)) togglePause(true);
 }
 /* the menus on a pad: the d-pad or left stick walks the buttons of the screen on show, A presses the lit one, B goes back, the right stick scrolls */
-const PAD_BACK = { tune: ['tuneClose'], brief: ['briefBack'], arena: ['arenaBack'], settings: ['settingsClose'], help: ['helpClose'], news: ['newsClose'], pause: ['resumeBtn'], end: ['menuBtn'], mp: ['mpBack', 'mpDisconnect', 'mpLeave'] };
+const PAD_BACK = { tune: ['tuneClose'], brief: ['briefBack'], arena: ['arenaBack'], giants: ['giantsBack'], settings: ['settingsClose'], help: ['helpClose'], news: ['newsClose'], pause: ['resumeBtn'], end: ['menuBtn'], mp: ['mpBack', 'mpDisconnect', 'mpLeave'] };
 const padMenuAt = { screen: null, t: 0, i: -1, dir: '', next: 0 };
 const shown = e => e.getClientRects().length > 0 && !e.disabled && (e.tagName === 'SUMMARY' || !e.closest('details:not([open])'));
 function padItems(root) { return [...root.querySelectorAll('button,summary,input')].filter(shown); }
@@ -1501,7 +1506,7 @@ function toggleTune() {
 $('pauseTune').addEventListener('click', () => toggleTune());
 
 /* ================= screens ================= */
-const screens = ['title', 'brief', 'pause', 'end', 'settings', 'mp', 'arena', 'help', 'news'];
+const screens = ['title', 'brief', 'pause', 'end', 'settings', 'mp', 'arena', 'giants', 'help', 'news'];
 function showOnly(id) { for (const s of screens) $(s).hidden = s !== id; }
 function togglePause(force) {
   if (state.mode !== 'play' && state.mode !== 'pause') return;
@@ -1563,7 +1568,7 @@ $('watchFree').addEventListener('click', e => { toggleFree(); e.target.blur(); }
 $('watchPlayers').addEventListener('click', e => { toggleWatchList(); e.target.blur(); });
 $('watchMenu').addEventListener('click', e => { togglePause(true); e.target.blur(); });
 $('nextBtn').addEventListener('click', () => { Audio.click(); showBrief(state.training ? 0 : Math.min(state.battle + 1, BATTLES.length - 1)); });
-$('retryBtn').addEventListener('click', () => { Audio.click(); if (state.online) { backToLobby(); return; } if (state.training) { startBattle('train', { practice: state.practice }); lockMouse(); } else if (isArena(state.battle)) { startBattle(state.battle, { side: state.side }); lockMouse(); } else showBrief(state.battle); });
+$('retryBtn').addEventListener('click', () => { Audio.click(); if (state.online) { backToLobby(); return; } if (state.training) { startBattle('train', { practice: state.practice }); lockMouse(); } else if (isArena(state.battle)) { startBattle(state.battle, { side: state.side, ...(state.field || {}) }); lockMouse(); } else showBrief(state.battle); });
 $('menuBtn').addEventListener('click', () => { Audio.click(); toTitle(); });
 /* ================= arena menu ================= */
 const MODE_KEYS = Object.keys(MODES);
@@ -1583,6 +1588,27 @@ $('modeCards').addEventListener('click', e => { const b = e.target.closest('[dat
 $('arenaSide').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.side = +b.dataset.v; renderArena(); Audio.click(); });
 $('arenaBack').addEventListener('click', () => { Audio.click(); state.mode = 'title'; showOnly('title'); });
 $('arenaLaunch').addEventListener('click', () => { Audio.init(); Audio.click(); startBattle(state.arenaMode, { side: state.side }); lockMouse(); });
+/* ================= the giants' screen: the rooms with gravity, single player (field.js) ================= */
+let fieldSel = fieldPick(store.get('fieldPick', null));
+function renderGiantsMenu() {
+  const G = WORDS.giants, p = fieldSel, root = $('giants'), seg = (list, cur, name) => list.map(v => `<button data-v="${v}" aria-pressed="${v === cur}">${esc(name(v))}</button>`).join('');
+  $('giantsMaps').innerHTML = FIELD_MAPS.map(m => `<button class="field-card" role="radio" data-map="${m}" aria-checked="${m === p.map}">${mapIcon(m)}<b>${esc(G.maps[m].name)}</b><span>${esc(G.maps[m].line({ n: fieldGiants(m) }))}</span></button>`).join('');
+  $('giantsMode').innerHTML = seg(Object.keys(FIELD_MODES), p.mode, m => G.modes[m].name);
+  const def = battleDef(p.mode); $('giantsModeLine').textContent = G.modes[p.mode].line({ team: FIELD_MODES[p.mode].team, scoreTo: def.scoreTo, minutes: Math.round(def.timeLimit / 60) });
+  $('giantsFury').innerHTML = seg(FURY, p.fury, f => G.furies[f]); $('giantsFuryLine').textContent = FURY_SAY[p.fury];
+  $('giantsBots').innerHTML = seg(LEVELS, p.bots, l => G.levels[l]);
+  const best = store.get('arenaStandings', {})[fieldBestKey(p.mode, p.map)], b = root.querySelector('#giantsBest'); b.hidden = !best; if (best) b.textContent = G.best({ rank: best.rank, score: (+best.score).toLocaleString() });
+}
+function openGiants() { state.mode = 'giants'; renderGiantsMenu(); showOnly('giants'); $('giants').scrollTop = 0; }
+function closeGiants() { state.mode = 'title'; showOnly('title'); }
+$('giantsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openGiants(); });
+$('giants').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !$('giants').contains(b)) return;
+  const card = b.closest('.field-card'), row = b.parentElement && b.parentElement.id;
+  if (card) fieldSel.map = card.dataset.map; else if (row === 'giantsMode') fieldSel.mode = b.dataset.v; else if (row === 'giantsFury') fieldSel.fury = +b.dataset.v; else if (row === 'giantsBots') fieldSel.bots = +b.dataset.v; else return;
+  fieldSel = fieldPick(fieldSel); store.set('fieldPick', fieldSel); renderGiantsMenu(); Audio.click(); });
+$('giantsBack').addEventListener('click', () => { Audio.click(); closeGiants(); });
+// Start: the fury and the bots' level go into the tuning panel (F2 shows them, and can change them while it runs), then the battle is built as the workbench builds it
+$('giantsLaunch').addEventListener('click', () => { Audio.init(); Audio.click(); const plan = fieldPlan(fieldSel); TP.set({ ...TP.vals, ...plan.tune }); startBattle(plan.battle, plan.opts); lockMouse(); });
 
 let settingsReturn = 'title';
 function openSettings(from) { settingsReturn = from; state.mode = 'settings'; bindingAction = null; $('keyNote').hidden = true; disarmReset(); renderKeymap(); syncSettingsUI(); showOnly('settings'); }
