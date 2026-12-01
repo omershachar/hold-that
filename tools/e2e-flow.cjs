@@ -18,6 +18,8 @@ function slowLink() {
 
 async function flowChecks({ browser, check, watch }) {
   const { GRAV } = await import('../src/sim/constants.js'); // the rules' own numbers, read here, so a change to them (#210's tank, #211's tiers) does not leave a check behind
+  const { FIELD_MODES, fieldGiants } = await import('../src/client/field.js'); // what the Giants screen starts: a side's size, a room's giants
+  const BRUTAL = (await import('../src/client/tune.js')).PRESETS.find(p => p.id === 'brutal').vals; // the Brutal preset's own numbers
   const { createGameServer } = await import('../server/app.mjs');
   const serve = async () => { const app = createGameServer({ multiplayer: true, diagnostics: false }), { port } = await app.listen(0, '127.0.0.1'); return { app, url: `http://127.0.0.1:${port}/` }; };
   const open = async url => {
@@ -56,14 +58,13 @@ async function flowChecks({ browser, check, watch }) {
     // a hunt in the forest, the giants at their worst and the bots harder: the world is the workbench's (gravity, two swords, the real swing, ropes) and the panel holds the choice
     await page.click('#title #giantsBtn'); await page.click('#giants .field-card[data-map="forest"]'); await page.click('#giantsMode button[data-v="hunt"]'); await page.click('#giantsFury button[data-v="2"]'); await page.click('#giantsBots button[data-v="2"]');
     await page.click('#giants #giantsLaunch'); const played = await intoPlay(); const hunt = await read(); const tuned = await leave(); const after = await read();
-    check('giants: a hunt in the forest started from the menus has gravity, giants, two swords, the real swing and ropes, the fury and the bots as picked, and Tune in its pause menu', played && hunt.map === 'forest' && hunt.arena === 'hunt' && hunt.g > 0 && hunt.giants > 0 && hunt.arms === 'twin' && hunt.swing && hunt.lines && hunt.grav && hunt.sides.join() === '4,0' && hunt.tune.fury === 2 && hunt.tune.botsK === 2 && tuned, { played, hunt, tuned });
-    check('giants: Leave from a hunt is the title again, weightless and with no giant left in it', after.title && after.g === 0 && after.giants === 0 && !after.grav && !after.arena, after);
+    check('giants: a hunt in the forest started from the menus has gravity, giants, two swords, the real swing and ropes, the fury and the bots as picked, and Tune in its pause menu; Leave is the title again, weightless with no giant left', played && hunt.map === 'forest' && hunt.arena === 'hunt' && hunt.g > 0 && hunt.giants > 0 && hunt.arms === 'twin' && hunt.swing && hunt.lines && hunt.grav && hunt.sides.join() === `${FIELD_MODES.hunt.team},0` && hunt.tune.fury === 2 && hunt.tune.botsK === 2 && tuned && after.title && after.g === 0 && after.giants === 0 && !after.grav && !after.arena, { played, hunt, tuned, after });
     // a duel in the deepwood: the clock runs out, Play again builds the same room, and Leave is the title again
     await page.click('#title #giantsBtn'); await page.click('#giants .field-card[data-map="deepwood"]'); await page.click('#giantsMode button[data-v="duel"]');
     await page.click('#giants #giantsLaunch'); const played2 = await intoPlay(); const duel = await read();
     await page.evaluate(() => { const w = __battleroom.world; w.time = w.def.timeLimit + 1; }); const ended = await shows(page, 'end', 30000);
     await page.click('#end #retryBtn'); const again = await intoPlay() && await read(); await leave(); const after2 = await read();
-    check('giants: a duel in the deepwood has gravity, giants and one against one; Play again builds the deepwood duel again, and Leave is the weightless title', played2 && duel.map === 'deepwood' && duel.arena === 'duel' && duel.g > 0 && duel.giants >= 20 && duel.sides.join() === '1,1' && duel.arms === 'twin' && ended && again && again.map === 'deepwood' && again.arena === 'duel' && after2.title && after2.g === 0 && after2.giants === 0, { duel, ended, again, after2 });
+    check('giants: a duel in the deepwood has gravity, giants and one against one; Play again builds the deepwood duel again, and Leave is the weightless title', played2 && duel.map === 'deepwood' && duel.arena === 'duel' && duel.g > 0 && duel.giants === fieldGiants('deepwood') && duel.sides.join() === '1,1' && duel.arms === 'twin' && ended && again && again.map === 'deepwood' && again.arena === 'duel' && after2.title && after2.g === 0 && after2.giants === 0, { duel, ended, again, after2 });
     // No giants: disabled with the hunt picked; picked for a duel in the forest, the started world has no giants in it
     await page.click('#title #giantsBtn'); await page.click('#giants .field-card[data-map="forest"]'); await page.click('#giantsMode button[data-v="hunt"]');
     const huntNone = await page.evaluate(() => { const b = document.querySelector('#giants #giantsFury button[data-v="none"]'); return { there: !!b, disabled: !!(b && b.disabled), line: document.querySelector('#giants #giantsFuryLine').textContent }; });
@@ -86,13 +87,13 @@ async function flowChecks({ browser, check, watch }) {
     const moved = await page.evaluate(() => ({ g: __battleroom.world.gravity, out: document.querySelector('#tune label[data-k="g"] output').textContent, set: document.querySelector('#tune label[data-k="g"]').classList.contains('set'), say: document.querySelector('#tune .tune-card[data-card="fall"] .say').textContent }));
     check('tune: a forest battle offers Tune in the pause menu; the panel opens beside the battle, and gravity\'s slider changes the running world at once and says it in words', offered.on && offered.note && opened && moved.g === 14 && /x today/.test(moved.out) && moved.set && /^A 20 m fall takes/.test(moved.say), { offered, moved });
     await page.click('#tune .wp button[data-p="brutal"]'); const brutal = await page.evaluate(() => ({ v: __battleroom.tune.values(), g: __battleroom.world.gravity }));
-    check('tune: the Brutal preset puts its numbers in force (gravity 14, staggered from 9 m/s, a 4 s tank)', brutal.g === 14 && brutal.v.hurt === 9 && brutal.v.gas === 4 && brutal.v.botsC === 2, brutal.v);
+    check('tune: the Brutal preset puts its own gravity, stagger speed, tank and bot level in force', brutal.g === BRUTAL.g && brutal.v.hurt === BRUTAL.hurt && brutal.v.gas === BRUTAL.gas && brutal.v.botsC === BRUTAL.botsC, { v: brutal.v, g: brutal.g, BRUTAL });
     await page.click('#tune .tune-tabs button[data-c="mine"]'); await page.fill('#tuneName', 'Heavy check'); await page.click('#tuneSave');
     await page.reload(); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 });
     const fresh = await page.evaluate(() => __battleroom.tune.values().hurt); await forest(); await page.keyboard.press('F2'); await until(page, () => !document.getElementById('tune').hidden);
     await page.click('#tune .tune-tabs button[data-c="mine"]'); const listed = await page.evaluate(() => document.getElementById('tuneSets').textContent);
     await page.click('#tuneSets button[data-load="0"]'); const back = await page.evaluate(() => ({ g: __battleroom.world.gravity, gas: __battleroom.tune.values().gas }));
-    check('tune: a reload puts the rules\' own numbers back, and a set saved under a name comes back and loads (F2 opens the panel)', fresh === GRAV.hurt && /Heavy check/.test(listed) && back.g === 14 && back.gas === 4, { fresh, listed: listed.slice(0, 80), back });
+    check('tune: a reload puts the rules\' own numbers back, and a set saved under a name comes back and loads (F2 opens the panel)', fresh === GRAV.hurt && /Heavy check/.test(listed) && back.g === BRUTAL.g && back.gas === BRUTAL.gas, { fresh, listed: listed.slice(0, 80), back });
     await page.keyboard.press('F2'); const shut = !(await panel());
     // a weightless battle: no panel, the rules' own numbers, the button greyed with its one sentence
     await page.evaluate(() => { const b = __battleroom; b.startBattle('duel', { side: 0 }); b.skipIntro(); b.setManual(true); }); await until(page, () => __battleroom.state.mode === 'play');
@@ -106,16 +107,18 @@ async function flowChecks({ browser, check, watch }) {
   /* ---------- an online battle ends, whatever the player has open ---------- */
   {
     const { app, url } = await serve(), page = await open(url);
+    const endedDuring = {};
     for (const over of ['pause', 'help', 'settings', 'intro']) {
       await toLobby(page); const code = await makeRoom(page); await startRoom(page); await overMenus[over](page);
       const before = await page.evaluate(() => __battleroom.state.mode);
       runOut(app, code);
       const ended = await shows(page, 'end', 20000);
       const seen = await page.evaluate(() => { const s = __battleroom.state; return { mode: s.mode, paused: s.paused, verdict: document.getElementById('verdict').textContent, how: document.getElementById('endHow').textContent, retry: document.getElementById('retryBtn').textContent }; });
-      check(`flow: a battle that ends during ${over} reaches the end screen`, before === over && ended && seen.mode === 'end' && !seen.paused && seen.verdict === 'Draw' && /^Time\./.test(seen.how) && seen.retry === 'Back to the room', { before, ended, seen });
+      endedDuring[over] = { ok: before === over && ended && seen.mode === 'end' && !seen.paused && seen.verdict === 'Draw' && /^Time\./.test(seen.how) && seen.retry === 'Back to the room', before, ended, seen };
       if (!ended) await page.evaluate(() => __battleroom.toTitle()); else await page.click('#menuBtn');
       await until(page, () => __battleroom.state.mode === 'title');
     }
+    check('flow: an online battle that ends on time during the pause menu, help, settings or the intro reaches the end screen as a draw', Object.values(endedDuring).every(r => r.ok), endedDuring);
 
     /* ---------- an arena's end screen scores it as an arena, when the server's totals come late ---------- */
     await toLobby(page); const code = await makeRoom(page); await startRoom(page); await intoPlay(page);
@@ -132,23 +135,20 @@ async function flowChecks({ browser, check, watch }) {
     const rollOver = async page => { await page.evaluate(() => { const b = __battleroom; window.__old = b.world; b.world.time = 401; }); return until(page, () => __battleroom.world !== window.__old); };
     await toLobby(page); const code = await makeRoom(page);
     const rolled = await rollOver(page), mode = await page.evaluate(() => __battleroom.state.mode);
-    check('flow: the attract battle rolls over behind a room, and the screen is still the room', rolled && mode === 'mp', { rolled, mode });
     await toLobby(guest, 'Bravo'); await guest.fill('#mpCode', code); await guest.click('#mpJoin');
-    check('flow: after the rollover a player who joins appears in the room', await until(page, () => /Bravo/.test(document.getElementById('mpSides').textContent)));
-    await page.click('#mpLeave');
-    check('flow: after the rollover Leave room goes back to the lobby', await shows(page, 'mpLobby'));
+    const joined = await until(page, () => /Bravo/.test(document.getElementById('mpSides').textContent));
+    await page.click('#mpLeave'); const lobby = await shows(page, 'mpLobby');
     await rollOver(page);
     await guest.click('#mpLeave'); await shows(guest, 'mpLobby'); const code2 = await makeRoom(guest);
-    check('flow: after the rollover the room list keeps updating', await until(page, code2 => !!document.querySelector(`#mpRooms button[data-code="${code2}"]`), 10000, code2), code2);
+    const listed = await until(page, code2 => !!document.querySelector(`#mpRooms button[data-code="${code2}"]`), 10000, code2);
+    check('flow: the attract battle rolls over behind a room and the screen stays the room; after it a player who joins appears, Leave room goes back to the lobby, and the room list keeps updating', rolled && mode === 'mp' && joined && lobby && listed, { rolled, mode, joined, lobby, listed, code2 });
     await guest.context().close(); await page.context().close();
     const alone = await open(url), onTitle = () => until(alone, () => __battleroom.state.mode === 'title' && !document.getElementById('title').hidden);
-    await rollOver(alone);
-    check('flow: the title itself stays the title through a rollover', await alone.evaluate(() => __battleroom.state.mode === 'title'));
-    await alone.click('#settingsBtn'); await rollOver(alone); await alone.keyboard.press('Escape');
-    check('flow: after the rollover Esc still closes settings', await onTitle());
+    await rollOver(alone); const title = await alone.evaluate(() => __battleroom.state.mode === 'title');
+    await alone.click('#settingsBtn'); await rollOver(alone); await alone.keyboard.press('Escape'); const settings = await onTitle();
     await alone.reload(); await alone.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 });
-    await alone.click('#helpBtn'); await rollOver(alone); await alone.keyboard.press('Escape');
-    check('flow: after the rollover Esc still closes help', await onTitle());
+    await alone.click('#helpBtn'); await rollOver(alone); await alone.keyboard.press('Escape'); const help = await onTitle();
+    check('flow: the title stays the title through a rollover, and after one Esc still closes settings and help', title && settings && help, { title, settings, help });
     // What's new: the version on the title is a button; its panel names this version, and Back closes it
     await alone.click('#title #newsBtn');
     const news = await alone.evaluate(() => ({ mode: __battleroom.state.mode, open: !document.getElementById('news').hidden, button: document.querySelector('#title #newsBtn').textContent, heads: [...document.querySelectorAll('#news #newsList h3')].map(e => e.textContent), items: document.querySelectorAll('#news #newsList li').length }));
@@ -165,17 +165,15 @@ async function flowChecks({ browser, check, watch }) {
     const held = async () => { await page.keyboard.down('Space'); await frames(page, 4); await wait(400); const r = await ring(); await page.keyboard.up('Space'); return r; };
     const shown = r => r.on && r.display !== 'none' && r.opacity > 0;
     await page.evaluate(() => __battleroom.startBattle(0)); await intoPlay(page);
-    const first = await held();
-    check('flow: holding push shows the charge ring in a first battle', shown(first), first);
+    const first = await held(); // read here, so a ring missing in the next battle is told from a ring missing everywhere
     // the battle ends with a charge still held: the ring goes with the crosshair
     await page.keyboard.down('Space'); await frames(page, 4);
     await page.evaluate(() => { const w = __battleroom.world; w.time = w.timeLimit + 1; }); const ended = await shows(page, 'end', 20000), atEnd = await ring(); await page.keyboard.up('Space');
     check('flow: no ring is left on the screen after a battle ends mid-charge', ended && (atEnd.display === 'none' || !atEnd.on), atEnd);
     await page.click('#retryBtn'); await shows(page, 'brief'); await page.click('#launchBtn'); await until(page, () => __battleroom.state.mode === 'intro'); const again = await intoPlay(page);
     await frames(page, 3); const idle = await ring();
-    check('flow: nothing held, no ring in the next battle', again && !idle.on && idle.opacity === 0, { again, idle });
     const second = await held();
-    check('flow: holding push shows the charge ring in the next battle', shown(second), second);
+    check('flow: holding push shows the charge ring in a first battle and in the next, and in the next nothing held shows none', shown(first) && again && !idle.on && idle.opacity === 0 && shown(second), { first, again, idle, second });
     await page.context().close(); await app.close();
   }
 
@@ -190,16 +188,17 @@ async function flowChecks({ browser, check, watch }) {
     });
     await page.evaluate(() => __battleroom.setManual(true));
     const attract = await beamsOf();
-    check('flow: the attract battle fires in its own colours (and so has seen army 1)', attract.count[1] > 0 && attract.stray === 0, attract);
+    const drills = {};
     for (const n of [1, 2]) {
       await page.evaluate(n => { const b = __battleroom; b.startBattle(n); b.skipIntro(); }, n); await until(page, () => __battleroom.state.mode === 'play');
-      const seen = await beamsOf();
-      check(`flow: drill ${n + 1}'s enemy fires in its own colour, not the last battle's`, seen.count.slice(1).some(Boolean) && seen.stray === 0, seen);
+      drills[n + 1] = await beamsOf();
     }
+    check("flow: the attract battle fires in its own colours (and so has seen army 1), and the enemies of drills 2 and 3 fire in their own colour, not the last battle's", attract.count[1] > 0 && attract.stray === 0 && Object.values(drills).every(seen => seen.count.slice(1).some(Boolean) && seen.stray === 0), { attract, drills });
     await page.context().close(); await app.close();
   }
 
   /* ---------- the connection is lost, whatever the player has open ---------- */
+  const lostDuring = {};
   for (const over of ['intro', 'play', 'pause', 'help', 'settings']) {
     const { app, url } = await serve(), page = await open(url);
     await toLobby(page); await makeRoom(page); await startRoom(page); await overMenus[over](page);
@@ -208,11 +207,12 @@ async function flowChecks({ browser, check, watch }) {
     await app.close();
     const back = await until(page, () => __battleroom.state.mode === 'title' && !document.getElementById('title').hidden, 8000);
     const seen = await page.evaluate(() => { const n = document.getElementById('titleNote'); return { mode: __battleroom.state.mode, online: __battleroom.state.online, note: n ? n.textContent : null, noteShown: !!n && !n.hidden && n.getBoundingClientRect().height > 0, intro: document.getElementById('introcard').hidden }; });
-    check(`flow: connection lost during ${over}: back on the title, with the reason on it`, before === over && back && !seen.online && seen.intro && seen.noteShown && /lost the connection/i.test(seen.note), { before, back, seen });
+    lostDuring[over] = { ok: before === over && back && !seen.online && seen.intro && seen.noteShown && /lost the connection/i.test(seen.note), before, back, seen };
     if (over === 'play') check('flow: the connection lost with the mouse locked lets go of the mouse', locked && await until(page, () => !document.pointerLockElement, 3000), { locked });
     if (over === 'play' && seen.noteShown) { await page.click('#title .eyebrow'); check('flow: a click on the title clears the reason', await page.evaluate(() => document.getElementById('titleNote').hidden)); }
     await page.context().close();
   }
+  check('flow: the connection lost during the intro, play, the pause menu, help or settings puts the player back on the title, with the reason on it', Object.values(lostDuring).every(r => r.ok), lostDuring);
   {
     const { app, url } = await serve(), page = await open(url);
     await toLobby(page); const code = await makeRoom(page); await startRoom(page); await intoPlay(page); runOut(app, code);
