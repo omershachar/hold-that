@@ -5,7 +5,9 @@ export const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // step a world through that many seconds of battle; each(w, i) runs before every step
 // a world whose bots stand still: a rule's test that needs no opponent keeps the forest's bot from flying at the pilot (soldierThink skips an inert army)
-export const stillBots = w => { for (const a of w.armies) a.inert = true; return w; };
+export const stillBots = w => { for (const a of w.armies) a.inert = true; stillGiants(w); return w; };
+// the giants of a room with gravity stand where they are and do nothing (giants.js): for a test of something else
+export const stillGiants = w => { for (const g of w.giants || []) g.still = true; return w; };
 export const run = (w, seconds, each) => { const n = Math.round(seconds / STEP); for (let i = 0; i < n; i++) { if (each) each(w, i); step(w); } return w; };
 
 // A player's socket to a room server on this machine. next(pred) is the next message that matches, whether it

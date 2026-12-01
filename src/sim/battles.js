@@ -59,10 +59,17 @@ export const MODES = {
     text: 'Something has been living in the room\'s ventilation. It wears old suits, it has no gun, and it does not stop. Every wave more crawl out of the walls. Hold the middle, keep each other thawed, and last ten waves. Or join the Drift and pull them apart.',
     tip: 'A head or torso hit shatters a Drifter. Brutes take two. Hold Shift next to a frozen teammate for a second and a half to thaw them; everyone thaws between waves.' },
 };
-export const ARENA_SIDES = { survival: ['Survivors', 'The Drift'] };
+export const ARENA_SIDES = { survival: ['Survivors', 'The Drift'], hunt: ['Hunters', 'The Giants'] };
+// modes only a room with gravity holds (the forest, the wilds), kept out of MODES so no weightless menu, room server or agent offers them. hunt: one side's pilots and their bots
+// against the giants (giants.js). A giant dropped is a point (score[0]); a pilot a giant puts Down is out for `respawn` seconds and a point to the giants (score[1]). scoreTo giants wins it; the clock running out loses it
+export const GRAVITY_MODES = {
+  hunt: { name: 'Hunt', eyebrow: 'Gravity · the pilots against the giants', intro: 'Something is walking in the trees', arena: 'hunt', team: 4, scoreTo: 6, respawn: 5, timeLimit: 480, stars: 'arena', seed: 83,
+    text: 'The giants are awake. They see you from far off, they walk to you, they swat you out of the air and close their hands on you. Get behind one and cut the back of its neck, fast: it falls, and stays down half a minute. Six down wins it.',
+    tip: 'A giant turns to keep its neck from you, and its head turns faster than its body: come in from behind and above, on a rope, at speed. Caught in a hand? Swing your sword.' },
+};
 
-export const battleDef = b => b === 'train' ? TRAINING : b === 'versus' ? VERSUS : MODES[b] || BATTLES[b] || BATTLES[0];
-export const isArena = b => !!MODES[b];
+export const battleDef = b => b === 'train' ? TRAINING : b === 'versus' ? VERSUS : MODES[b] || (Object.hasOwn(GRAVITY_MODES, b) ? GRAVITY_MODES[b] : null) || BATTLES[b] || BATTLES[0];
+export const isArena = b => !!MODES[b] || Object.hasOwn(GRAVITY_MODES, b);
 
 // The sphere's star field: octahedra of every size set in rings around the gate-to-gate axis, mirrored through the
 // centre, and often in touching clusters. Each entry is [x, y, z, half-diagonal]. Half-diagonals under MINOR_STAR are

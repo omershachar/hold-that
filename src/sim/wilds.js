@@ -8,7 +8,7 @@ import { mulberry } from './constants.js';
    base: the ground's height in blocks; hills: how many, each `layers` steps of one block, `hill` the outer side (m), each step in by `inset` a side. dips: as hills, downward.
    rivers: [count, width least, most (m)]; a river's bed is `bed` blocks, so its banks stand base - bed blocks over it; it meanders in steps of `reach` metres and stays `clear` metres off the town's middle.
    forest: blobs of trees (`r` their radius), trees on a grid `pitch` apart moved up to `jitter`; a trunk `thick` metres square (2 to 4) and `tall` metres over the ground; up to `boughs` boughs, each `bough` long
-   and `boughTh` thick, `boughAt` the share of the trunk's height. clearings: how many, their radius. giants: how many, each in a clearing of its own. start: how far outside a gate the second side starts.
+   and `boughTh` thick, `boughAt` the share of the trunk's height. clearings: how many, their radius. giants: how many, one in each clearing and the rest on open ground outside the wall (giantRing: metres past the wall, least to most), each of the three sizes by `giantSizes` (shares). start: how far outside a gate the second side starts.
    town: r, its wall's outer radius; wall: thickness and height; gate: the opening's width and height; square: its side; street: the two main streets' width; ring: the street inside the wall;
    plot: a house's side, least to most; alley: the gap between two, least to most; storey: metres a storey, storeys least to most; pitched: the share of stepped roofs; towers: [count, side, least, most tall];
    bridges: the share of neighbouring houses joined by one, its thickness and width */
@@ -17,7 +17,7 @@ export const WILDS = {
   hills: 60, hill: [48, 180], layers: [1, 4], inset: [8, 24], dips: 18, dip: [32, 100],
   rivers: [2, 12, 20], bed: 1, reach: [40, 120], clear: 220,
   forest: { blobs: 14, r: [70, 160], pitch: 22, jitter: 6, thick: [2, 4], tall: [30, 80], boughs: 2, bough: [6, 12], boughTh: 2, boughAt: [0.5, 0.85] },
-  clearings: [11, 22, 34], giants: 8, start: 30,
+  clearings: [11, 22, 34], giants: 16, giantRing: [60, 320], giantSizes: [0.4, 0.4, 0.2], start: 30,
   town: { r: 150, wall: [8, 50], gate: [16, 22], square: 52, street: 12, ring: 12, plot: [14, 26], alley: [4, 6], storey: 4, storeys: [2, 6], pitched: 0.4, towers: [2, 10, 40, 60], bridges: [0.25, 2, 3] },
   parts: ['ground', 'bed', 'trunk', 'bough', 'wall', 'building', 'roof', 'tower', 'bridge'],
 };
@@ -134,18 +134,27 @@ export function wildsLayout(seed) {
 
   // the forests: trees on a jittered grid inside the blobs, none in a river, a clearing, the town, a yard or near a start
   const inBlob = (x, z) => blobs.some(([bx, bz, br]) => Math.hypot(x - bx, z - bz) < br), yard = (x, z) => gates.some(([gx, gz]) => Math.abs(x - gx) < 30 && Math.abs(z - gz) < 80);
+  const trees = [];
   for (let gzv = -half + F.pitch / 2; gzv < half; gzv += F.pitch) for (let gxv = -half + F.pitch / 2; gxv < half; gxv += F.pitch) {
     const th = ri(F.thick[0], F.thick[1]), x = Math.round(gxv + rr(-F.jitter, F.jitter)), z = Math.round(gzv + rr(-F.jitter, F.jitter)), tall = rr(F.tall[0], F.tall[1]), nb = ri(0, F.boughs);
     if (!inBlob(x, z) || Math.abs(x) > half - 10 || Math.abs(z) > half - 10 || !farFromTown(x, z, townR + 30) || yard(x, z)) continue;
     if (clearings.some(([px, pz, pr]) => Math.hypot(x - px, z - pz) < pr + 4) || Math.hypot(x - start1[0], z - start1[1]) < 30) continue;
     let dry = true, low = Infinity; rect(x - th / 2 - 2, z - th / 2 - 2, x + th / 2 + 2, z + th / 2 + 2, k => { if (wet[k]) dry = false; low = Math.min(low, hgt[k]); }); if (!dry) continue;
-    const y0 = Wd.floor + low * B; boxes.push([x, y0 + tall / 2, z, th, tall, th, 'trunk']);
+    const y0 = Wd.floor + low * B; boxes.push([x, y0 + tall / 2, z, th, tall, th, 'trunk']); trees.push([x, z]);
     for (let b = 0; b < nb; b++) { const len = rr(F.bough[0], F.bough[1]), y = y0 + tall * rr(F.boughAt[0], F.boughAt[1]), dir = ri(0, 3), sg = dir < 2 ? 1 : -1, off = th / 2 + len / 2;
       if (Math.abs((dir % 2 === 0 ? x : z) + sg * (th / 2 + len)) > half) continue; // (never through the room's wall)
       boxes.push(dir % 2 === 0 ? [x + sg * off, y, z, len, F.boughTh, F.boughTh, 'bough'] : [x, y, z + sg * off, F.boughTh, F.boughTh, len, 'bough']); }
   }
-  // the giants: one in the middle of each of the first clearings, facing where the seed says
-  const giants = clearings.slice(0, Wd.giants).map(([x, z]) => [x, top(x, z), z, ri(0, 3)]);
+  // the giants: one in the middle of each of the first clearings, facing where the seed says, and the rest out in the open round the town, on dry ground with no tree near and
+  // nowhere near the second side's start. Each of the three sizes as the seed says
+  const sizeOf = () => { const u = r(); return u < Wd.giantSizes[0] ? 0 : u < Wd.giantSizes[0] + Wd.giantSizes[1] ? 1 : 2; };
+  const giants = clearings.slice(0, Wd.giants).map(([x, z]) => [x, top(x, z), z, ri(0, 3), sizeOf()]);
+  for (let tries = 0; giants.length < Wd.giants && tries < 600; tries++) {
+    const a = r() * 6.283, d = townR + rr(Wd.giantRing[0], Wd.giantRing[1]), x = snap(tx + Math.cos(a) * d), z = snap(tz + Math.sin(a) * d);
+    if (Math.abs(x) > half - 40 || Math.abs(z) > half - 40 || Math.hypot(x - start1[0], z - start1[1]) < 90 || yard(x, z)) continue;
+    let dry = true; rect(x - 12, z - 12, x + 12, z + 12, k => { if (wet[k]) dry = false; }); if (!dry || trees.some(([px, pz]) => Math.hypot(px - x, pz - z) < 20) || giants.some(([px, , pz]) => Math.hypot(px - x, pz - z) < 40)) continue;
+    giants.push([x, top(x, z), z, ri(0, 3), sizeOf()]);
+  }
   return { boxes, starts: [[tx, gy, tz], [start1[0], top(start1[0], start1[1]), start1[1]]], giants, clearings,
     town: { x: tx, z: tz, r: townR, ground: gy, gates, square: [tx - sq, tz - sq, tx + sq, tz + sq], towers, houses: lots.size - towers.length }, ground: top };
 }

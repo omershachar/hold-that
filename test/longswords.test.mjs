@@ -50,7 +50,7 @@ test('two forest swords meet at the new length: swung at each other from just un
 });
 
 test('the giant’s weak spot can be cut from further off than a weightless blade reaches, and not from past the sword’s point', () => {
-  const cut = back => { const w = forest(), s = w.pilots[0].soldier, g = w.giants[0], [fx, fz] = g.face, far = GIANT.torso[2] / 2 + back;
+  const cut = back => { const w = forest(), s = w.pilots[0].soldier, g = w.giants[0], [fx, fz] = g.face, far = GIANT.torso[2] / 2 + back; for (const h of w.giants) h.still = true;
     s.pos.set(g.pos.x - fx * far, FOREST.floor + GIANT.weakUp - (EYE - ARC.drop) + 0.1, g.pos.z - fz * far); s.vel.set(0, 0, 0); s.grab = false; s.contact = null;
     const ev = ticks(w, 30, (c, i) => { c.aim = [fx, 0, fz]; c.q = yawQ([fx, 0, fz]); c.fire = i === 0; }); return ev.find(x => x.type === 'giantDown' || (x.type === 'glance' && x.giant === 0)); };
   const near = cut(BLADE_REACH + 0.7); assert.ok(near && near.type === 'giantDown' && near.speed >= GRAV.giantCut, JSON.stringify(near));

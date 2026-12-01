@@ -43,10 +43,20 @@ export const GRAV = { g: 9.81, most: 50, terminal: 60, footing: 0.7, walk: 4, cl
   kick: 8, pull: 40, power: 1200, pullMost: 50, soft: 45, hard: 60, breakG: 600, refire: 0.35, miss: 1, gas: 6, refill: 3,
   hurt: 12, hurtLegs: 20, hurtFull: 28, stagger: 30,
   rollBefore: 12, rollAfter: 3, rollKeep: 0.85, rollMost: 36, rollLock: 36, rollTicks: 18, rollBurst: 6, rollR: 0.7, rollSmall: 12, rollCd: 2, rollGround: 4,
-  near: 5, landFrom: 15, landSpeed: 9, tapTicks: 9, giantCut: 12, giantBack: 6, sword: 4 };
-// a practice giant, in metres. height: the top of its head. legs, torso, head: each a box [across the shoulders, tall, front to back], standing one on the other with the head's top at `height`:
-// between the torso and the head is the neck, with nothing in it but the weak spot. weak: that box, at the back of the neck, its middle weakUp over the ground. clear: no giant stands nearer a start than this
-export const GIANT = { height: 15, legs: [3, 9, 2.4], torso: [5, 3.2, 3], head: [2, 2.2, 2.2], weak: [1, 0.6, 0.5], weakUp: 12.5, clear: 20 };
+  near: 5, landFrom: 15, landSpeed: 9, tapTicks: 9, giantCut: 12, giantBack: 30, sword: 4 };
+// a giant (giants.js), in metres, as the middle size is built; the others are the same figure scaled to their height. height: the top of its head. legs, torso, head: each a box [across the shoulders, tall, front to back],
+// standing one on the other with the head's top at `height`: between the torso and the head is the neck, with nothing in it but the weak spot. weak: that box, at the back of the neck (behind where the head looks),
+// its middle weakUp over the ground. clear: no giant stands nearer a start than this.
+// sizes: the three heights. walk: m/s hunting, by size; wander: the share of it when it has nobody to hunt; turn: rad/s the body turns, by size; look: rad/s the head turns, and neck: the most it turns off the body.
+// sight: metres it notices a pilot at (in line of sight, within fov: the cosine off its look, over the ground; nearer than `feel` it notices one behind it too); forget: seconds before a pilot it lost is given up.
+// roam: metres from where it first stood that it wanders. reach: the arm, as a share of the height (from the shoulder at `shoulder` of the height); hand: its radius, [m, + share of the height]; arm: the arm's thickness the same way.
+// swipe: seconds a swipe takes, by size (the first `windup` of it drawing back); grab: seconds the hand takes to reach; hold: seconds a pilot is held before it is Down; lift: seconds to bring it up to the face.
+// grabShare: how many of its attacks are grabs. stomp: seconds the foot is up, by size; stompR: the reach of the stomp round the foot, as a share of the height; stompSpeed: the impact it makes (m/s), by size.
+// armOff: seconds an arm cut at speed hangs useless. cd: seconds between attacks. stride: a step, as a share of the height
+export const GIANT = { height: 15, legs: [3, 9, 2.4], torso: [5, 3.2, 3], head: [2, 2.2, 2.2], weak: [1, 0.6, 0.5], weakUp: 12.5, clear: 20,
+  sizes: [8, 15, 25], walk: [6, 4.5, 3], wander: 0.4, turn: [1.5, 1, 0.7], look: 2.5, neck: 1.2, sight: 120, fov: -0.2, feel: 8, forget: 6, roam: 50,
+  reach: 0.62, shoulder: 0.8, hand: [0.5, 0.07], arm: [0.3, 0.03], swipe: [0.9, 1.1, 1.4], windup: 0.4, grab: [0.6, 0.8, 1], hold: 4, lift: 1.2, grabShare: 0.4,
+  stomp: [0.6, 0.8, 1], stompR: 0.3, stompSpeed: [16, 22, 30], armOff: 15, cd: 1.2, stride: 0.42 };
 // what an impact did, as its event names it (the index is the tier)
 export const IMPACT_TIERS = ['none', 'stagger', 'legs', 'full'];
 // a room: h, half the distance between the gates (z); r, a glass ball's radius; hx, hy: a box's half width and half height where they are not h; gravity, in units of GRAV.g
@@ -162,6 +172,19 @@ export const CORNERS = [[-GATE_HALF, -GATE_HALF], [GATE_HALF, -GATE_HALF], [-GAT
 export const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export const fmtTime = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+/* sin and cos the same to the last bit in every JavaScript engine. Math.sin, Math.cos and Math.pow are not: Chrome 141 and Node 22 differ in the last bit
+   for some inputs (tools/math-agree.cjs), and a world stepped in the page then parts from the same world stepped on a server or in a replay. These use only
+   + - * / and Math.round, which every engine does exactly: the argument brought into [-pi/4, pi/4] (pi/2 in two parts, so the reduction loses nothing for |x| up to
+   about 1e6) and fdlibm's polynomials. Within a unit in the last place of Math.sin. New rules use these, never Math.sin or Math.cos (test/giants.test.mjs holds giants.js to it) */
+const PIO2_HI = 1.57079632673412561417, PIO2_LO = 6.07710050650619224932e-11, S1 = -1.66666666666666324348e-01, S2 = 8.33333333332248946124e-03, S3 = -1.98412698298579493134e-04,
+  S4 = 2.75573137070700676789e-06, S5 = -2.50507602534068634195e-08, S6 = 1.58969099521155010221e-10, C1 = 4.16666666666666019037e-02, C2 = -1.38888888888741095749e-03,
+  C3 = 2.48015872894767294178e-05, C4 = -2.75573143513906633035e-07, C5 = 2.08757232129817482790e-09, C6 = -1.13596475577881948265e-11;
+const ksin = x => { const z = x * x; return x + z * x * (S1 + z * (S2 + z * (S3 + z * (S4 + z * (S5 + z * S6))))); };
+const kcos = x => { const z = x * x, hz = 0.5 * z, w = 1 - hz; return w + (((1 - w) - hz) + z * z * (C1 + z * (C2 + z * (C3 + z * (C4 + z * (C5 + z * C6)))))); };
+function quad(x) { const k = Math.round(x / (PIO2_HI + PIO2_LO)); return [(x - k * PIO2_HI) - k * PIO2_LO, ((k % 4) + 4) % 4]; }
+export const dsin = x => { const [r, n] = quad(x); return n === 0 ? ksin(r) : n === 1 ? kcos(r) : n === 2 ? -ksin(r) : -kcos(r); };
+export const dcos = x => { const [r, n] = quad(x); return n === 0 ? kcos(r) : n === 1 ? -ksin(r) : n === 2 ? -kcos(r) : ksin(r); };
 
 export function mulberry(seed) { let t = seed >>> 0; return () => { t += 0x6D2B79F5; let r = Math.imul(t ^ t >>> 15, 1 | t); r ^= r + Math.imul(r ^ r >>> 7, 61 | r); return ((r ^ r >>> 14) >>> 0) / 4294967296; }; }
 

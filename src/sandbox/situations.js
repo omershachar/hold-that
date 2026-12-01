@@ -99,7 +99,7 @@ const wildsTell = (b, H) => { const w = b.world, s = b.player, t = w.town, l = s
     text: !s ? 'You are out.' : `Gravity ${w.gravity.toFixed(2)} m/s². You are ${where}, ${s.contact ? (up < 0.6 ? 'standing' : `holding on, ${up.toFixed(0)} m up`) : l ? `on a rope ${l.at.distanceTo(s.pos).toFixed(0)} m long, ${up.toFixed(0)} m up` : `in the air, ${up.toFixed(0)} m up`}, moving at ${s.vel.length().toFixed(1)} m/s.${H.alone ? '' : ` ${up_} of the other side's ${foes.length} ${up_ === 1 ? 'is' : 'are'} up.`}` }; };
 const WILDS_IS = 'The place is the wilds: a kilometre square of ground made of blocks 4 m wide, with hills, two rivers, and forests of trees 30 to 80 m tall; the edge of the map is lost in the haze. '
   + 'In the middle is Hollowgate, a walled town 300 m across: a ring wall 50 m high with a gate in the north and one in the south, two main streets that cross at the square, alleys, houses of two to six storeys with flat or stepped roofs, plank bridges between some of them, and two stone towers. '
-  + 'Out in the forests are eight practice giants, each in a clearing of its own: they stand still, and a fast cut through the orange box at the back of the neck drops one. ';
+  + 'Outside the wall are sixteen giants of three sizes (8, 15 and 25 m), in the clearings and on the open ground. They hunt you: they see you from 120 m, walk to you, swat you out of the air, close a hand on you (swing your sword to cut free) and stomp. They never come into the town. A fast cut through the flushed patch at the back of the neck drops one for half a minute. ';
 
 export const SITUATIONS = [
   // --- played by you: the real swing, an experiment ---

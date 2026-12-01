@@ -26,8 +26,9 @@ import { Audio, Music } from './audio.js';
 import {
   canvas, renderer, camera, composer, QUALITY, GFX, applyQuality, setRoom, setStars, setGateColor, setCornerLit, addBeam, beams, emit, ICE, frostBurst, addImpact, setHurtLook,
   updateFx, vmGun, vmLamp, kneeMat, knees, FROZEN_COLOR, renderSoldiers, showPreview, resize, render, clearFx,
-  renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, vmSleeveMat, viewModel, renderLines, WHIP_GLOW, setArcAlpha, speedFx,
+  renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, vmSleeveMat, viewModel, renderLines, WHIP_GLOW, setArcAlpha, speedFx, renderGiants,
 } from './render.js';
+import { nearestGiant } from './giantfig.js';
 
 const $ = id => document.getElementById(id);
 // your side decides which gate is whose: side 0 comes in at +z and attacks -z, side 1 the reverse
@@ -37,7 +38,7 @@ function setSide(side) { ENEMY_GATE.set(0, 0, enemyGateZ(side)); OWN_GATE.set(0,
 setSide(0);
 const Y_AXIS = V3(0, 1, 0), X_AXIS = V3(1, 0, 0), Z_AXIS = V3(0, 0, 1);
 const Y_FLIP = new THREE.Quaternion().setFromAxisAngle(Y_AXIS, Math.PI);
-const _q = new THREE.Quaternion(), _v = V3(), _v2 = V3(), _v3 = V3(), _cp = V3(), _cr = V3(), _n = V3();
+const _q2 = new THREE.Quaternion(), _q = new THREE.Quaternion(), _v = V3(), _v2 = V3(), _v3 = V3(), _cp = V3(), _cr = V3(), _n = V3();
 
 /* ================= state ================= */
 let world = null, net = null, myPilot = 0; // net: the room server connection while a multiplayer battle runs
@@ -488,12 +489,23 @@ function sfx(fn, pos, vol = 1, ...extra) {
   _cr.set(1, 0, 0).applyQuaternion(camera.quaternion); _v2.subVectors(pos, _cp); const len = _v2.length() || 1; const pan = len > 1.5 ? _v2.dot(_cr) / len : 0;
   fn(v, pan, ...extra);
 }
+const GIANT_DUST = new THREE.Color(0x8c8270);
 let ribbons = 0; const muzzle = V3(), armyColors = new Map(); let lastShot = null; // the pilot's last shot event, for the debug hook
 const colorOfArmy = id => { let c = armyColors.get(id); if (!c) { c = new THREE.Color(world.armies[id].color); armyColors.set(id, c); } return c; };
 function handleEvents() {
   const live = state.mode === 'play' || state.mode === 'outro'; const mine = mySoldier() || NOBODY;
   for (const e of drainEvents(world)) {
     switch (e.type) {
+      // the giants (src/sim/giants.js): a footfall you feel from far off, a stomp that throws up the ground, the sting the first time one sees you, a hand closing on you
+      case 'giantStep': case 'giantStomp': { if (e.type === 'giantStomp' && e.phase !== 'down') break; const at = V3().fromArray(e.at), stomp = e.type === 'giantStomp', k = 1 + e.size * 0.5;
+        sfx(stomp ? Audio.giantStomp : Audio.giantStep, at, stomp ? 1.2 : 0.55 * k, e.size); camera.getWorldPosition(_cp); const near = clamp(1 - _cp.distanceTo(at) / (45 + 25 * e.size), 0, 1);
+        if (live && near > 0) FX.shake = Math.max(FX.shake, (stomp ? 1.1 : 0.32 * k) * near);
+        emit(at.setY(at.y + 0.3), V3(0, 1.5, 0), GIANT_DUST, stomp ? 1.4 : 0.7 * k, stomp ? 1.6 : 1.1, stomp ? 40 : 10 + 4 * e.size, stomp ? 7 : 3 * k); break; }
+      case 'giantSee': if (live && e.id === mine.id) { Audio.giantSting(1); FX.shake = Math.max(FX.shake, 0.2); } break;
+      case 'giantGrab': { const s = world.soldiers[e.id]; sfx(Audio.giantGrip, s.pos, 1); if (live && s === mine) { FX.shake = Math.max(FX.shake, 0.8); hitFlash(0.6, 260); } break; }
+      case 'giantSwat': case 'giantCrush': { const s = world.soldiers[e.id]; sfx(Audio.slam, s.pos, 1); if (live && s === mine) FX.shake = Math.max(FX.shake, 1); break; }
+      case 'giantArm': case 'giantFree': { const g = world.giants[e.giant], s = world.soldiers[e.by >= 0 ? e.by : e.id]; if (s) sfx(Audio.whipLand, s.pos, 0.9); if (live && s === mine) hitLabel(e.type === 'giantFree' ? 'Cut free' : 'Its arm hangs', true); if (g) addImpact(V3().fromArray(e.at || s.pos.toArray())); break; }
+      case 'giantDown': { const at = V3().fromArray(e.at); sfx(Audio.giantStomp, at, 1.3, e.size); camera.getWorldPosition(_cp); const near = clamp(1 - _cp.distanceTo(at) / 80, 0, 1); if (live) FX.shake = Math.max(FX.shake, 0.9 * near); break; }
       case 'shot': {
         const shooter = world.soldiers[e.id], from = V3().fromArray(e.from), to = V3().fromArray(e.to), col = colorOfArmy(e.army);
         const own = shooter === mine && state.mode === 'play';
@@ -661,6 +673,8 @@ const DULL = new THREE.Color(0.7, 0.78, 0.85); // a blade that glanced off: pale
 const WHITE_HOT = new THREE.Color(2.2, 2.2, 1.9); // sparks off a blade that met a blade, or a shot
 function hitLabel(text, big, soft, ms) { const el = $('hitlabel'); el.textContent = gs(text); el.className = 'show' + (big ? ' full' : ''); el.style.color = soft ? 'var(--warn)' : ''; clearTimeout(hitLabelT); hitLabelT = setTimeout(() => el.className = '', ms || (big ? 700 : 400)); }
 // the screen's edge flashes once: how strongly, and for how long
+// the edge of the screen darkens as a giant comes near (its own layer, under the hit flash)
+let dreadDiv = null; const dreadEl = () => dreadDiv || (dreadDiv = Object.assign(document.body.appendChild(document.createElement('div')), { id: 'dread' }));
 function hitFlash(opacity, ms) { const h = $('hitflash'); h.style.opacity = opacity; setTimeout(() => { h.style.opacity = 0; }, ms); }
 function damageDir(from) {
   // which of 8 arcs around the crosshair lights: angle of the shooter in camera space
@@ -1169,6 +1183,7 @@ function updateCamera(dt) {
   // the fold you feel on landing: the view dips toward the surface and comes back
   P.dip += ((s.absorb ? 0.32 : 0) - P.dip) * Math.min(1, dt * 12); if (P.dip > 0.005 && s.contact && SET.motion) camera.position.addScaledVector(s.contact.n, -P.dip);
   camera.quaternion.copy(P.bodyQ).multiply(_q.setFromAxisAngle(X_AXIS, P.pitch));
+  if (s.inHand && world.giants && SET.motion) { const g = world.giants[s.inHand.giant]; if (g) { _v2.set(g.pos.x, g.pos.y + 13.9 * g.sc, g.pos.z); _m4.lookAt(camera.position, _v2, Y_AXIS); _q2.setFromRotationMatrix(_m4); camera.quaternion.slerp(_q2, 0.85); } } // in a giant's fist: you are made to look at it
   // speed under gravity (the forest): the view widens, thin lines stream past and the wind rises; a rope that starts to pull jolts the view. The motion setting off keeps only the wind
   const fast = gravOn() && state.mode === 'play' && !state.paused, feel = speedFeel(fast ? s.vel.length() : 0, !!SET.motion);
   FX.speed += (feel.fov - FX.speed) * Math.min(1, dt * 3); speedFx(s.vel, feel.lines); FX.wind = feel.wind; FX.pull = fast && s.pulling ? 1 : 0;
@@ -1332,6 +1347,8 @@ function frame(now) {
   bind(world); // the hands find the surfaces they hold with the sim's own geometry queries
   renderSoldiers(world, state.mode === 'play' || state.mode === 'intro' ? s : null, state.attract || state.watching ? null : mySide(), P.selected, dt);
   renderBlades(world, dt); renderFlags(world); if (world.vents) pulseVents();
+  if (world.giants) { renderGiants(world, s, dt); const n = s && (state.mode === 'play' || state.mode === 'outro') && !state.paused ? nearestGiant(world, s.pos).near : 0; Audio.giantBreath(n * n); dreadEl().style.opacity = (n * n * 0.85).toFixed(3); }
+  else if (dreadDiv) { dreadDiv.style.opacity = 0; Audio.giantBreath(0); }
   viewModel.visible = !freecam && !state.watching; speedFx(null); FX.wind = FX.pull = 0; // updateCamera sets them again for your own view
   if (freecam) { camera.position.copy(freecam.p); camera.lookAt(freecam.t); camera.fov = 50; camera.updateProjectionMatrix(); }
   else if (state.mode === 'intro') introCamera(dt);

@@ -7,7 +7,7 @@
 //   step(w);                      // advances STEP seconds; w.events holds what happened
 import * as THREE from 'three';
 import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, STYLE_NAMES, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, DUEL_START, GROUND_START, GRAV, HY, mapGravity, mapGates, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd } from './constants.js';
-import { battleDef, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, sphereLayout, deepLayout, dojoLayout, forestLayout, DOJO_BATTLES, MINOR_STAR, WAIST_GAPS } from './battles.js';
+import { battleDef, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, sphereLayout, deepLayout, dojoLayout, forestLayout, DOJO_BATTLES, GRAVITY_MODES, MINOR_STAR, WAIST_GAPS } from './battles.js';
 import { LOADOUTS, DEV_LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, issueLoadout, draw, stow, nextWeapon, carries, isTwin } from './weapons.js';
 import { makeGiants, placeGiants, giantsStep } from './giants.js';
 import { wildsLayout } from './wilds.js';
@@ -110,7 +110,8 @@ export const humanArmy = (w, side) => w.armies.find(a => a.side === side && a.co
 // human pilot, the side it plays (0 or 1). `pilots: n` is shorthand for n seats on side 0; 0 pilots is an all-AI
 // battle (attract mode, balance runs). team: arena modes only, the size of each side (default: the mode's)
 export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, swing = false, gravity } = {}) {
-  const def = battleDef(battle); if (typeof map !== 'string' || !(Object.hasOwn(MAPS, map) || Object.hasOwn(DEV_MAPS, map) && DOJO_BATTLES.includes(battle))) map = DEFAULT_MAP;
+  const def = battleDef(battle), grav = Object.hasOwn(GRAVITY_MODES, battle); if (typeof map !== 'string' || !(Object.hasOwn(MAPS, map) || Object.hasOwn(DEV_MAPS, map) && (DOJO_BATTLES.includes(battle) || grav && mapGravity(map) > 0))) map = DEFAULT_MAP;
+  if (grav && !(mapGravity(map) > 0)) map = 'forest'; // a mode of the giants is played where there are giants
   // a room with gravity issues two swords and fights with the real swing, unless it is told its arms; nowhere else are two swords to be had
   const heavy = mapGravity(map) > 0; if (typeof arms !== 'string' || !(Object.hasOwn(LOADOUTS, arms) || heavy && Object.hasOwn(DEV_LOADOUTS, arms))) arms = heavy ? GRAVITY_ARMS : DEFAULT_ARMS;
   const training = battle === 'train', versus = !!def.versus, arena = def.arena || null;
@@ -446,7 +447,7 @@ export function step(w, dt = STEP) {
   linesStep(dt);
   bladesStep(dt);
   arcsStep(dt);
-  if (w.giants) giantsStep();
+  if (w.giants) giantsStep(dt);
   for (const s of w.soldiers) soldierThink(s, dt);
   for (const a of w.armies) if (a.commander === 'ai' && !a.inert) commanderStep(a, dt);
   if (w.result) return w;
@@ -480,7 +481,7 @@ export function stateHash(w) {
     // the swing: folded in only where it is not as a world without it has it (the medium style, no blade in the air), so a hash recorded before the swing still holds
     const a = s.arc; if (s.style !== 'medium' || a) { mix(1 + STYLE_NAMES.indexOf(s.style)); if (a) { if (w.gravity) mix(a.hand); mix(a.t0); mix(1 + STYLE_NAMES.indexOf(a.st)); mix(a.th); mix(a.n); mix(a.q ? 1 : 0); for (let i = 0; i < 3; i++) { mix(a.a[i]); mix(a.d[i]); } } } }
   for (const b of w.blocks) { mix(b.L.x); mix(b.L.y); mix(b.L.z); }
-  if (w.gravity && w.giants) for (const g of w.giants) { mix(g.down ? 1 : 0); mix(g.upAt); mix(g.drops); }
+  if (w.gravity && w.giants) for (const g of w.giants) { mix(g.down ? 1 : 0); mix(g.upAt); mix(g.drops); mix(g.pos.x); mix(g.pos.y); mix(g.pos.z); mix(g.yaw); mix(g.look); mix(g.held); mix(g.act ? 1 + ['swipe', 'grab', 'hold', 'stomp'].indexOf(g.act.kind) : 0); for (const A of g.arms) { mix(A.hand.x); mix(A.hand.y); mix(A.hand.z); mix(A.off); } }
   mix(w.time); if (w.swing) mix(1); if (w.gravity) mix(w.gravity); // (folded in only where there is some: a world without gravity hashes as it always did)
   return h.toString(16).padStart(8, '0');
 }

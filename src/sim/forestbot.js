@@ -83,6 +83,7 @@ export function forestThink(s, dt) {
   const ropes = (s.line ? 1 : 0) + (s.line2 ? 1 : 0), fly = !s.contact;
   // where it is going: the one it fights, where they will be, or a point toward them
   if (t) _g.copy(t.pos).addScaledVector(t.vel, 0.4); else _g.set(0, floorY(s.pos) + B.cruise[k], 0);
+  const nape = giantGoal(s, k, _g); // (a giant near: kept clear of, or gone round to the back of its neck)
   const dist = t ? t.pos.distanceTo(s.pos) : Infinity, close = dist < B.engage, landing = s.gas < B.low[k] || (F.down && s.gas < B.full[k]);
   F.down = landing && !onFooting(s);
   a.goal = F.goal.copy(_g); // (its own: a brain keeps nothing in a vector another bot writes)
@@ -133,6 +134,20 @@ export function forestThink(s, dt) {
   // a guard once raised (a tap it meets included) stays up past what would be a tap: with two swords a shorter press is the left hand's swing (world.guardKey), and a parry must not turn into one
   else { F.tap = 0; if (c.guard || (F.gN > 0 && F.gN <= GRAV.tapTicks)) { c.guard = true; c.slash = false; F.gN++; } else F.gN = 0; }
   if (F.firedNow) { F.firedNow = false; c.slash = false; c.aim[0] = _aim[0]; c.aim[1] = _aim[1]; c.aim[2] = _aim[2]; } // one look a tick: a rope going out has it, and the cut waits
+  else if (nape && !stunned && s.slashCd <= 0 && !s.arc) { _m.copy(s.pos); _m.y += EYE; _m.subVectors(nape.weak.c, _m); const d = _m.length();
+    if (d < swordOf(W) + 1) { _m.divideScalar(d); c.aim[0] = _m.x; c.aim[1] = _m.y; c.aim[2] = _m.z; c.fire = true; c.slash = false; c.guard = false; F.tap = 0; } } // at the back of its neck: the cut
+}
+/* Giants (giants.js). One that hunts this bot, or is striking, and is near: the goal is away from its front and up, round toward its back. A bot of the top level (in the hunt, any above the first)
+   near a giant's back goes for the back of its neck: the goal a few metres behind and over it, and from there the cut (forestThink's last lines). Returns the giant whose neck it goes for, or null */
+function giantGoal(s, k, goal) {
+  if (!W.giants) return null; let best = null, bd = Infinity;
+  for (const g of W.giants) { if (g.down) continue; const d = Math.hypot(g.pos.x - s.pos.x, g.pos.z - s.pos.z); if (d < g.L + 40 && d < bd) { best = g; bd = d; } }
+  if (!best) return null; const g = best, fx = g.face[0], fz = g.face[1], front = (s.pos.x - g.pos.x) * fx + (s.pos.z - g.pos.z) * fz;
+  const bold = k >= 2 || (W.arena === 'hunt' && k >= 1), danger = (g.target === s.id || !!g.act) && bd < g.L + 14;
+  if (bold && front < -2) { goal.set(g.weak.c.x - fx * 4, g.weak.c.y + 2, g.weak.c.z - fz * 4); return g; } // behind it: in to the neck
+  if (danger || bold) { const sg = (s.pos.x - g.pos.x) * -fz + (s.pos.z - g.pos.z) * fx >= 0 ? 1 : -1; // round its side, wide of its hands, to its back
+    goal.set(g.pos.x - fx * (g.L + 6) - fz * sg * (g.L + 10), g.pos.y + g.h + 6, g.pos.z - fz * (g.L + 6) + fx * sg * (g.L + 10)); }
+  return null;
 }
 // a rope from the free hand, the one not used last if both are; true if a key went down
 function fire(s, F, goal, wantY, k, foe, brake) {

@@ -315,6 +315,7 @@ export function physicsStep(dt) {
   for (let i = 0; i < n; i++) {
     const s = list[i];
     if (s.dormant) continue;
+    if (s.inHand) { s.contact = null; continue; } // in a giant's hand (giants.js): the hand moves it
     if (W.gravity) settleImpacts(s);
     if (s.full) { if (!s.heldBy) tumble(s, dt); } else liveSpin(s, dt);
     if (s.heldBy) { s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; }

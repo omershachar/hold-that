@@ -27,7 +27,7 @@ export function setupArena(w, def, seats, team) {
   const sides = [makeArmy(w, OUR_ARMY, 0, 0, 'human'), makeArmy(w, RIVAL_ARMY, 1, 1, 'human')];
   const open = def.arena === 'duel' && DUEL_START[w.map]; // a room for trying a fight in starts the duel close, in the open; a thawed suit still comes back at its gate
   sides.forEach((a, side) => {
-    for (let i = 0, k = n(side); i < k; i++) { const s = makeSoldier(w, a, 0, i); issueLoadout(s, w); a.soldiers.push(s); a.toons[0].push(s); w.soldiers.push(s); placeAtGateWall(s, GATE_Z[side], spawnSlot(s, 0));
+    for (let i = 0, k = def.arena === 'hunt' && side === 1 ? 0 : n(side); i < k; i++) { /* (the hunt's other side is the giants: nobody) */ const s = makeSoldier(w, a, 0, i); issueLoadout(s, w); a.soldiers.push(s); a.toons[0].push(s); w.soldiers.push(s); placeAtGateWall(s, GATE_Z[side], spawnSlot(s, 0));
       if (open) { s.pos.set((i - (k - 1) / 2) * open[1], 0, Math.sign(GATE_Z[side]) * open[0]); s.grab = false; } }
     initOrders(a); a.soldiers.forEach(s => { s.ai.think = 0.8 + rand(1.2); s.ai.cd = 1 + rand(1.5); faceBody(s); });
   });
@@ -73,7 +73,7 @@ function sleep(s) {
 function thaw(s) {
   s.lives = (s.lives || 0) + 1; // thawed whole, at the gate or where it floats: a blade that was in the ice comes out of it and stays where it was
   s.fr.head = s.fr.torso = s.fr.arms = s.fr.legs = false; s.full = s.disabled = false; s.outT = null; s.respawnAt = null; s.shatterAt = null;
-  s.spin.set(0, 0, 0); s.tq.identity(); s.absorb = null; s.swing = null; s.kickBuf = null; s.line = null; s.line2 = null; s.hookedBy = null; s.whip = null; s.windT = -1; s.arc = null; s.cutT = -1; s.cutAim = null; s.lines = LINE.budget; s.gas = GRAV.gas; s.handT[0] = s.handT[1] = 0; s.stunT = -1; s.hit = null; s.roll = null; s.rollTry = -1e9; s.rollCd = 0; s.smallT = -1; s.reviveT = 0; s.shieldT = W.time + 1.5; s.ai.goal = null; s.ai.target = null; s.ai.think = rand(0.3);
+  s.spin.set(0, 0, 0); s.tq.identity(); s.absorb = null; s.swing = null; s.kickBuf = null; s.line = null; s.line2 = null; s.hookedBy = null; s.whip = null; s.windT = -1; s.arc = null; s.cutT = -1; s.cutAim = null; s.lines = LINE.budget; s.gas = GRAV.gas; s.handT[0] = s.handT[1] = 0; s.stunT = -1; s.hit = null; s.roll = null; s.rollTry = -1e9; s.rollCd = 0; s.smallT = -1; s.reviveT = 0; s.byGiant = false; s.inHand = null; s.shieldT = W.time + 1.5; s.ai.goal = null; s.ai.target = null; s.ai.think = rand(0.3);
   if (s.heldBy) releaseBody(s.heldBy);
 }
 function wakeAtVent(s, brute = false) {
@@ -111,7 +111,7 @@ export function arenaOut(s, by) {
     return; // survivors stay frozen until a teammate thaws them or the wave ends
   }
   s.respawnAt = W.time + def.respawn;
-  if (W.arena !== 'ctf') W.score[1 - side]++;
+  if (W.arena !== 'ctf' && !(s.byGiant && W.arena !== 'hunt')) W.score[1 - side]++; // a giant is nobody's in a duel or a team fight: what it puts Down scores for no side
 }
 
 /* ================= the tick ================= */
@@ -233,6 +233,7 @@ function survivalStep(dt) {
 export function arenaCheckWin() {
   const def = W.def;
   if (W.arena === 'survival') { if (!W.armies[0].soldiers.some(isActive)) finish(1, 'overrun'); return; }
+  if (W.arena === 'hunt') { if (W.score[0] >= def.scoreTo) finish(0, 'score'); else if (W.time > def.timeLimit) finish(1, 'time'); return; }
   const [a, b] = W.score;
   // the score is read twice a second, so both sides can be past it by then: the side ahead wins, and level they play on, the next point taking it
   if ((a >= def.scoreTo || b >= def.scoreTo) && a !== b) return finish(a > b ? 0 : 1, W.arena === 'ctf' ? 'capture' : 'score');

@@ -2,10 +2,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, setCommand, emptyCommand, sanitizeCommand, drainEvents, stateHash, GRAV } from '../src/sim/index.js';
+import { stillGiants } from './helpers.mjs';
 
 // a forest duel between two bots of the given levels, for `seconds`: what each did, the score and the hash. each(w) runs after every tick
 function botDuel(seed, levels = [1, 1], seconds = 60, each = null) {
-  const w = createWorld({ map: 'forest', battle: 'duel', pilots: 0, seed }); w.soldiers.forEach((s, i) => { s.ai.level = levels[i]; });
+  const w = stillGiants(createWorld({ map: 'forest', battle: 'duel', pilots: 0, seed })); w.soldiers.forEach((s, i) => { s.ai.level = levels[i]; });
   const st = w.soldiers.map(() => ({ ropes: 0, air: 0, top: 0, hits: 0, swings: 0, downs: 0, nan: false }));
   for (let i = 0; i < seconds * 60; i++) { step(w); if (each) each(w);
     for (const e of drainEvents(w)) { if (e.type === 'line') st[e.id].ropes++; if (e.type === 'slash') st[e.id].swings++; if (e.type === 'impact' && e.tier === 'full') st[e.id].downs++; if (e.type === 'freeze' && e.by >= 0 && e.by !== e.id) st[e.by].hits++; }
@@ -38,7 +39,7 @@ test('every command a forest bot writes is one a pilot could send: sanitizeComma
 test('a forest bot that raises its guard against a swing keeps it up past a tap, so a parry never swings its left sword', () => {
   let guards = 0, lefts = 0;
   for (let seed = 1; seed <= 12; seed++) {
-    const w = createWorld({ map: 'forest', battle: 'duel', seats: [0], seed }), me = w.pilots[0].soldier, b = w.soldiers.find(x => x !== me); b.ai.level = seed % 3;
+    const w = stillGiants(createWorld({ map: 'forest', battle: 'duel', seats: [0], seed })), me = w.pilots[0].soldier, b = w.soldiers.find(x => x !== me); b.ai.level = seed % 3;
     me.pos.set(0, me.pos.y, 0); b.pos.set(0, me.pos.y, -3.5); b.ai.target = me;
     let run = 0;
     for (let i = 0; i < 900; i++) {

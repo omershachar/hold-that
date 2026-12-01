@@ -6,7 +6,7 @@
 // blade carries 2 kg at 26 m/s away from you, so you drift back the other way.
 import * as THREE from 'three';
 import { R, V3, EYE, BLADE, WHIP, LINE, GUARD, GRAV, TUNE, ARC, STYLES, clamp, swordOf, whipOf } from './constants.js';
-import { dropGiant } from './giants.js';
+import { dropGiant, cutArm, armOf } from './giants.js';
 import { hitR } from './combat.js';
 import { setStrike, cutRopes, ropeNear, ropeAt, ropeOn, _share } from './line.js';
 import { afterLosing, carries } from './weapons.js';
@@ -196,12 +196,19 @@ const _in = [0, 0];
 function inBox(o, d, b) { let t0 = 0, t1 = Infinity; for (let k = 0; k < 3; k++) { const dk = d.getComponent(k), ok = o.getComponent(k), mn = b.min.getComponent(k), mx = b.max.getComponent(k); if (Math.abs(dk) < 1e-9) { if (ok < mn || ok > mx) return false; continue; } let ta = (mn - ok) / dk, tb = (mx - ok) / dk; if (ta > tb) { const q = ta; ta = tb; tb = q; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) return false; } _in[0] = t0; _in[1] = t1; return t0 <= swordOf(W); }
 // a blade and a giant (giants.js), between the last tick and this one. Through the weak spot at the back of its neck it is a cut if the blade is fast enough against it (the fastest part of the blade inside the spot, the suit's own
 // speed and the arc's, no style's weight) and a glance if not; anywhere else the giant stops it as a plain block does, and nothing chains. The weak spot is asked first: a blade that reaches it this tick has reached it
-const _still = V3();
+// A pilot in a giant's fist who swings a sword cuts its fingers and falls free. An arm (the shoulder to the hand) met by the blade at GRAV.giantCut is laid useless for a while; slower, a glance
+const _still = V3(), _s0 = V3(), _s1 = V3(), _bp = V3();
 function arcGiant(s, dt) {
   const N = ARC.samples, a = s.arc;
+  if (s.inHand) { const g = W.giants[s.inHand.giant]; endArc(s); cutArm(g, s.inHand.arm, s, 0, 'hand'); return; }
   for (const weak of [true, false]) for (let k = 1; k <= N; k++) {
     const ph = poseAt(s, a.th0 + (a.th - a.th0) * k / N, _g, _bd);
-    for (const g of W.giants) { if (g.down || Math.abs(g.pos.x - _g.x) > 8 || Math.abs(g.pos.z - _g.z) > 8) continue;
+    for (const g of W.giants) { const far = g.h * 0.7 + 4; if (g.down || Math.abs(g.pos.x - _g.x) > far || Math.abs(g.pos.z - _g.z) > far) continue;
+      if (!weak) for (let j = 0; j < 2; j++) { if (g.arms[j].off > W.time) continue; const th = armOf(g, j, _s0, _s1), sw = swordOf(W);
+        for (let m = 1; m <= 4; m++) { const r = sw * m / 4; _bp.copy(_g).addScaledVector(_bd, r); if (segDist3(_bp, _s0, _s1) > th + 0.15) continue;
+          const sp = bladeVel(s, ph, r, dt, g.arms[j].vel, _vr).length(); endArc(s, null, true, true);
+          if (sp >= GRAV.giantCut) cutArm(g, j, s, sp); else emit('glance', { id: -1, giant: g.i, arm: j, by: s.id, speed: sp, at: _bp.toArray() });
+          return; } }
       if (weak) { if (!inBox(_g, _bd, g.weak)) continue;
         const far = Math.min(swordOf(W), _in[1]), sp = bladeVel(s, ph, far, dt, _still, _vr).length(), at = _g.clone().addScaledVector(_bd, (_in[0] + far) / 2);
         endArc(s, null, true, true);
@@ -211,6 +218,8 @@ function arcGiant(s, dt) {
     }
   }
 }
+const _sd = V3(), _sq = V3();
+function segDist3(p, a, b) { _sd.subVectors(b, a); const l2 = _sd.lengthSq(); let u = l2 > 1e-9 ? _sq.subVectors(p, a).dot(_sd) / l2 : 0; u = u < 0 ? 0 : u > 1 ? 1 : u; return _sq.copy(a).addScaledVector(_sd, u).distanceTo(p); }
 // every blade in the air moves on a tick. Blades are moved first, then met against each other, then against bodies. Every meeting is found before any is settled, and every hit before any lands: who is stepped first decides nothing
 export function arcsStep(dt) {
   _sw.length = 0; _next.length = 0;

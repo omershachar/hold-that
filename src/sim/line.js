@@ -37,7 +37,7 @@ export function pickAnchor(s, w = W, grace = 0) {
   return best;
 }
 // under gravity frozen legs do not stop a rope: the hands fire it, and only frozen arms (or the whole suit) leave you hanging where you are
-export const canLine = s => W.lines !== false && !s.full && !s.fr.arms && (W.gravity > 0 || !s.fr.legs) && !s.carry && !s.block && !s.heldBy && !s.hold && !s.zombie && (W.gravity ? W.tick >= s.stunT : s.lines > 0); // (under gravity there is no count: a hand's wait and the tank are the limits, world.js and gravity.js)
+export const canLine = s => W.lines !== false && !s.inHand && !s.full && !s.fr.arms && (W.gravity > 0 || !s.fr.legs) && !s.carry && !s.block && !s.heldBy && !s.hold && !s.zombie && (W.gravity ? W.tick >= s.stunT : s.lines > 0); // (under gravity there is no count: a hand's wait and the tank are the limits, world.js and gravity.js)
 export function fireLine(s, side) {
   if (!canLine(s)) return false;
   const a = pickAnchor(s, W, LINE.grace); if (!a) return false;

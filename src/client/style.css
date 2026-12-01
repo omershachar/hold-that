@@ -719,3 +719,4 @@ body.tuning #watchbar{left:calc((100vw - var(--tune-w)) / 2);max-width:calc(100v
 @media (max-height:500px){#tune{width:min(400px,52vw);padding-top:calc(6px + env(safe-area-inset-top,0px))}#tune h2{font-size:24px/* off-scale: 24px */}#tune .how,#tune .tune-head .eyebrow,#tune .whole .tl{display:none}#tune .ctl,#tune .whole{margin:4px 0}#tune .tune-tabs{margin:6px 0 4px;padding-top:6px}#tune .seg button{min-height:26px;padding:3px 8px}#tune .say{font-size:var(--fs-d1)}#tune .tune-tabs button{font-size:var(--fs-note);padding:4px 7px}}
 @media (max-width:640px) and (orientation:portrait){#tune{top:auto;left:0;width:auto;height:62vh;border-left:0;border-top:1px solid var(--edge)}}
 body.touch #tune .tk input{min-height:40px}
+#dread{position:fixed;inset:0;pointer-events:none;z-index:7;opacity:0;background:radial-gradient(ellipse at center,rgba(4,2,3,0) 35%,rgba(4,2,3,.6) 75%,rgba(4,2,3,.95) 100%)} /* a giant near: the edge of the screen darkens (main.js) */

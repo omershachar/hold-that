@@ -75,7 +75,14 @@ The one way the world reports back. Every event is `{ type, t, ...fields }`, whe
 | Gravity | `impact` | `id, speed, tier, rolled, at`; `tier` is `none`, `stagger`, `legs` or `full` |
 | | `roll` | `id, kind, speed`; `kind` is `land` (with the `speed` of the landing), `ground` or `air` |
 | | `giantHit` | `giant, by, weak, at`: a blade stopped by its body. A slow blade on the weak spot is `glance` with `id` -1 and `giant` |
-| | `giantDown`, `giantUp` | `giant`; `giantDown` also `by, speed, own, tick, at` |
+| | `giantDown`, `giantUp` | `giant`; `giantDown` also `by, speed, own, tick, at, fall` (the axis it lies along), `size` (0, 1, 2: 8, 15, 25 m) |
+| | `giantSee` | `giant, id`: it has noticed soldier `id` (once in 20 s for each) |
+| | `giantStep`, `giantStomp` | `giant, size, at` (the foot); `giantStomp` also `phase`: `up` as the foot lifts (no `at`), `down` as it lands |
+| | `giantSwipe`, `giantReach` | `giant, arm, id`: a swipe, or a grab, starts at soldier `id`. `arm`: 0 left, 1 right |
+| | `giantSwat` | `giant, id, speed, at`: a hand or a stomp met soldier `id`, an impact at `speed` |
+| | `giantGrab`, `giantCrush` | `giant, id` (`giantGrab` also `arm, size`; `giantCrush` also `at`): caught; held too long and Down |
+| | `giantFree` | `giant, id, how, by`: let go of `id`, `how` `cut` (the pilot's sword), `arm`, `nape` (dropped) or `crush` |
+| | `giantArm` | `giant, arm, by, speed, at`: an arm cut at speed (or the fist a held pilot swung in), useless for `GIANT.armOff` s. A slow cut on it is `glance` with `giant` and `arm` |
 | | `whip` | `id, speed` |
 | | `ropecut` | `id, by, at` |
 | | `snag` | `b, id, at` |

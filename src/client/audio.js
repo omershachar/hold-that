@@ -140,6 +140,28 @@ export const Audio = (() => {
   // a hand closing on a swing: a short gloved slap
   function handCatch(vol = 1, pan = 0) { if (!ok() || vol < 0.02) return; const t = ctx.currentTime, p = out(pan, 0.4);
     burst(t, 0.05, 'bandpass', 950, 0.28 * vol, p, 1.2); const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(240, t); o.frequency.exponentialRampToValueAtTime(110, t + 0.07); const g = ctx.createGain(); env(g, t, 0.002, 0.16 * vol, 0.08); o.connect(g); g.connect(p); o.start(t); o.stop(t + 0.14); }
+  /* giants (src/sim/giants.js). size: 0, 1, 2 (8, 15, 25 m): the bigger, the lower and the longer. A footfall is a weight you feel more than hear, a stomp the same with the ground cracking,
+     the sting the first time one sees you a low swell under a thin rising whine that does not resolve, a grip wet and close. The breath is held: one loop, its level set every frame by how near the nearest is */
+  function giantStep(vol = 1, pan = 0, size = 1) { if (!ok() || vol < 0.02) return; const t = ctx.currentTime, p = out(pan, 0.7), k = 1 + size * 0.5, f0 = 62 / k;
+    const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(f0 * 1.6, t); o.frequency.exponentialRampToValueAtTime(f0 * 0.45, t + 0.35 * k); const g = ctx.createGain(); env(g, t, 0.01, 0.9 * vol, 0.5 * k); o.connect(g); g.connect(p); o.start(t); o.stop(t + 0.7 * k);
+    burst(t, 0.25 * k, 'lowpass', 220 / k, 0.45 * vol, p); burst(t + 0.02, 0.08, 'bandpass', 600, 0.08 * vol, p, 0.8); }
+  function giantStomp(vol = 1, pan = 0, size = 1) { if (!ok() || vol < 0.02) return; const t = ctx.currentTime; giantStep(vol, pan, size); const p = out(pan, 1);
+    const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.setValueAtTime(48, t); o.frequency.exponentialRampToValueAtTime(19, t + 0.9); const g = ctx.createGain(); env(g, t, 0.005, 0.8 * vol, 1.1); o.connect(g); g.connect(p); o.start(t); o.stop(t + 1.3);
+    burst(t, 0.5, 'lowpass', 400, 0.6 * vol, p); burst(t + 0.03, 0.3, 'bandpass', 1400, 0.12 * vol, p, 0.6); }
+  function giantSting(vol = 1) { if (!ok() || vol < 0.02) return; const t = ctx.currentTime, p = out(0, 1.2);
+    for (const [f, d] of [[41, 0], [43.7, 0.04], [61.5, 0.1]]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(90, t); lp.frequency.linearRampToValueAtTime(420, t + 1.6);
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t + d); g.gain.linearRampToValueAtTime(0.22 * vol, t + 0.9); g.gain.exponentialRampToValueAtTime(0.0001, t + 3); o.connect(lp); lp.connect(g); g.connect(p); o.start(t + d); o.stop(t + 3.1); }
+    const w = ctx.createOscillator(); w.type = 'sine'; w.frequency.setValueAtTime(1180, t); w.frequency.linearRampToValueAtTime(1240, t + 2.4); const wg = ctx.createGain(); wg.gain.setValueAtTime(0.0001, t); wg.gain.linearRampToValueAtTime(0.035 * vol, t + 1.2); wg.gain.exponentialRampToValueAtTime(0.0001, t + 2.8); w.connect(wg); wg.connect(p); w.start(t); w.stop(t + 2.9); }
+  function giantGrip(vol = 1, pan = 0) { if (!ok() || vol < 0.02) return; const t = ctx.currentTime, p = out(pan, 0.3); burst(t, 0.18, 'lowpass', 500, 0.5 * vol, p); burst(t + 0.05, 0.25, 'bandpass', 260, 0.35 * vol, p, 2);
+    const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.3); const g = ctx.createGain(); env(g, t, 0.01, 0.5 * vol, 0.35); o.connect(g); g.connect(p); o.start(t); o.stop(t + 0.5); }
+  let breathG = null, breathSrc = null;
+  function giantBreath(level = 0) {
+    if (!ctx) return; if (!ok()) level = 0; if (!breathG && level <= 0.01) return;
+    if (!breathG) { breathSrc = ctx.createBufferSource(); breathSrc.buffer = noise; breathSrc.loop = true; const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 260; f.Q.value = 3;
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 0.22; const lg = ctx.createGain(); lg.gain.value = 0.5; const g = ctx.createGain(); g.gain.value = 0.5; lfo.connect(lg); lg.connect(g.gain); // in, out, slowly
+      breathG = ctx.createGain(); breathG.gain.value = 0; breathSrc.connect(f); f.connect(g); g.connect(breathG); breathG.connect(out(0, 0.5)); breathSrc.start(); lfo.start(); }
+    glide(breathG.gain, clamp(level, 0, 1) * 0.6);
+  }
   // a volume change glides for a moment and lands exactly on the value: writing the gain directly clicks
   function glide(p, v) { const t = ctx.currentTime; p.cancelScheduledValues(t); p.setValueAtTime(p.value, t); p.linearRampToValueAtTime(v, t + 0.05); }
   function toggleMute() { muted = !muted; if (master) glide(master.gain, muted ? 0 : 0.8); return muted; }
@@ -160,6 +182,6 @@ export const Audio = (() => {
       render(seconds, plan, opts) { return renderScore(seconds, plan, opts); },
       get mode() { return mode; }, get tension() { return tension; }, get voices() { return score ? score.voices : 0; }, get skipped() { return score ? score.skipped : 0; }, get log() { return score ? score.log : []; } };
   })();
-  return { init, wind, zap, freeze, hurt, thud, bump, crawlTick, click, chime, radio, fanfare, whoosh, slash, clink, shatter, growl, horn, lineFire, lineOff, ropeCut, snag, whip, whipLand, slam, handCatch, toggleMute, applyVolumes, pageShown, Music, sfxLevel: () => levelOf(sfxBus), get muted() { return muted; }, get ready() { return !!ctx; }, get state() { return ctx ? ctx.state : null; } };
+  return { init, giantStep, giantStomp, giantSting, giantGrip, giantBreath, wind, zap, freeze, hurt, thud, bump, crawlTick, click, chime, radio, fanfare, whoosh, slash, clink, shatter, growl, horn, lineFire, lineOff, ropeCut, snag, whip, whipLand, slam, handCatch, toggleMute, applyVolumes, pageShown, Music, sfxLevel: () => levelOf(sfxBus), get muted() { return muted; }, get ready() { return !!ctx; }, get state() { return ctx ? ctx.state : null; } };
 })();
 export const Music = Audio.Music;

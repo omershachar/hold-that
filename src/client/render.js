@@ -15,6 +15,7 @@ import { buildSphereRoom, starGeometry, starMaterial, orbDarkMaps, orbLitMap, li
 import { solveArm, poseLegs, HIP, LEG, swordHands, TWIN } from './rig.js';
 import { nearestSurface } from '../sim/physics.js';
 import { trunkRadius, canopyMasses, SIDES, ROOTS, DENT } from './forest.js';
+import { makeFigures, dropFigures, poseFigures } from './giantfig.js';
 
 const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 
@@ -359,16 +360,10 @@ export function speedFx(vel, k) {
   speedGeo.attributes.position.needsUpdate = speedGeo.attributes.color.needsUpdate = true; speedLines.visible = true;
 }
 const _shadeM = new THREE.Matrix4(), _shadeQ = new THREE.Quaternion(), _shadeP = V3(), _shadeS = V3();
-// practice giants: pale figures of three plain blocks with a lit box at the back of the neck, the one place a blade counts. A giant that is down has its blocks far under the ground, and is not drawn
-let giantSet = null, giantMats = null;
-function buildGiants(giants, room = forestRoom) {
-  if (giantSet) { for (const m of giantSet.meshes) { m.parent.remove(m); m.geometry.dispose(); } giantSet = null; } if (!giants || !giants.length) return;
-  giantMats = giantMats || [new THREE.MeshLambertMaterial({ color: 0xb9c4cc }), new THREE.MeshLambertMaterial({ color: 0x8e9ba6 }), new THREE.MeshBasicMaterial({ color: 0xff7a2a })];
-  giantSet = { giants, meshes: [] };
-  for (const g of giants) { const block = (b, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(b.h.x * 2, b.h.y * 2, b.h.z * 2), mat); m.position.copy(b.c); if (g.down && b !== g.weak) m.position.y += 1000; m.userData.giant = g; room.add(m); giantSet.meshes.push(m); };
-    g.boxes.forEach((b, i) => block(b, giantMats[i === 1 ? 1 : 0])); block(g.weak, giantMats[2]); }
-}
-function showGiants() { if (giantSet) for (const m of giantSet.meshes) m.visible = !m.userData.giant.down; }
+// the giants: figures built from code that walk, turn, reach and fall as the rules say (giantfig.js). Made when a battle's boxes are, posed every frame (renderGiants)
+let giantFigs = null, giantRoom = null;
+function buildGiants(giants, room = forestRoom) { dropFigures(giantFigs); giantFigs = null; giantRoom = room; if (giants && giants.length) giantFigs = makeFigures(giants, room); }
+export function renderGiants(world, me, dt) { if (giantFigs && giantFigs[0] && world.giants && giantFigs[0].g === world.giants[0]) poseFigures(giantFigs, world, camera, me, dt, wildsOn ? wildsFar || WILDS_FOG[GFX.level] : Infinity); }
 function forestShades(list) {
   let n = 0; for (const s of list) { if (s.dormant || n >= FOREST_SHADES) continue; const p = s.rpos || s.pos, k = 0.45 + clamp((p.y + HY) / 60, 0, 1) * 0.9; _shadeM.compose(_shadeP.set(p.x, -HY + 0.04, p.z), _shadeQ, _shadeS.set(k, 1, k)); forestShade.setMatrixAt(n++, _shadeM); }
   forestShade.count = n; forestShade.instanceMatrix.needsUpdate = true;
@@ -521,7 +516,6 @@ function wildsTick() {
   forestU.uTime.value = performance.now() / 1000; wildsSky.position.copy(_wc);
   for (const ch of wildsChunks) { const dx = Math.max(ch.x0 - _wc.x, 0, _wc.x - ch.x0 - WILDS_CHUNK), dz = Math.max(ch.z0 - _wc.z, 0, _wc.z - ch.z0 - WILDS_CHUNK), on = Math.hypot(dx, dz) < far;
     for (const m of ch.meshes) m.visible = on; if (ch.leaf) ch.leaf.geometry.setDrawRange(0, GFX.level ? ch.full : ch.low); }
-  if (giantSet) for (const m of giantSet.meshes) m.visible = !m.userData.giant.down && Math.hypot(m.position.x - _wc.x, m.position.z - _wc.z) < far;
 }
 function wildsShades(list, ground) {
   let n = 0; for (const s of list) { if (s.dormant || n >= FOREST_SHADES) continue; const p = s.rpos || s.pos, gy = ground ? ground(p.x, p.z) : -HY, k = 0.45 + clamp((p.y - gy) / 60, 0, 1) * 0.9; _shadeM.compose(_shadeP.set(p.x, gy + 0.04, p.z), _shadeQ, _shadeS.set(k, 1, k)); wildsShade.setMatrixAt(n++, _shadeM); }
@@ -996,7 +990,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   whipShell.count = wi; whipEdge.count = we; whipShell.instanceMatrix.needsUpdate = whipEdge.instanceMatrix.needsUpdate = true;
   orbDark.count = od; orbLit.count = ol; orbDark.instanceMatrix.needsUpdate = orbLit.instanceMatrix.needsUpdate = true;
   beaconMesh.count = bi; beaconMesh.instanceMatrix.needsUpdate = true; if (beaconMesh.instanceColor) beaconMesh.instanceColor.needsUpdate = true;
-  if (forestOn) { forestShades(list); showGiants(); } else if (wildsOn) wildsShades(list, world.groundAt);
+  if (forestOn) forestShades(list); else if (wildsOn) wildsShades(list, world.groundAt);
 }
 
 /* thrown blades: tumbling end over end in flight, half buried in the steel where they stopped */

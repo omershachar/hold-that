@@ -61,12 +61,12 @@ test('the town is walled: its gate is open from the start outside it to the squa
   for (const st of w.stars.filter(st => st.part === 'building')) assert.ok(st.max.y - t.ground >= 8 && st.max.y - t.ground <= 24);
 });
 
-test('eight practice giants stand on the ground outside the wall, each in a clearing with no tree near it', () => {
+test('sixteen giants of three sizes stand on the ground outside the wall, in the clearings and out in the open, with no tree near any', () => {
   const w = wilds(), t = w.town, trunks = w.stars.filter(st => st.part === 'trunk');
-  assert.equal(w.giants.length, 8);
+  assert.equal(w.giants.length, 16); assert.deepEqual([0, 1, 2].map(k => w.giants.some(g => g.size === k)), [true, true, true]);
   for (const g of w.giants) {
     assert.ok(Math.hypot(g.pos.x - t.x, g.pos.z - t.z) > t.r + 20, 'outside the wall');
-    assert.equal(g.boxes[0].min.y, g.pos.y); assert.ok(rayEnv(V3(g.pos.x + GIANT.legs[0], g.pos.y + 1, g.pos.z + GIANT.legs[0]), V3(0, -1, 0)) <= 1 + 1e-9, 'its feet are on the ground');
+    assert.ok(Math.abs(g.boxes[0].min.y - g.pos.y) < 1e-9); assert.ok(rayEnv(V3(g.pos.x + GIANT.legs[0] * g.sc, g.pos.y + 1, g.pos.z + GIANT.legs[0] * g.sc), V3(0, -1, 0)) <= 1 + 1e-9, 'its feet are on the ground');
     assert.ok(trunks.every(st => flat(st, g.pos.x, g.pos.z) > 15), 'no tree within 15 m');
     for (const p of w.starts) assert.ok(Math.hypot(p[0] - g.pos.x, p[2] - g.pos.z) > GIANT.clear);
   }
@@ -120,11 +120,15 @@ test('a minute of falling and swinging in the wilds replays to the same hash, an
   assert.equal(stateHash(a.w), stateHash(b.w)); assert.equal(stateHash(a.w), stateHash(c.w));
 });
 
-test('the forest replays to the hashes it had before the grid', () => {
-  // the hashes all three have at 7f643a7, main without the grid: one pilot on the course with the bot asleep, 40 s, then two forest bots for a minute (seed 7's pilot hash retaken when GRAV.breakG went from 120 to 600: its course broke a rope at 120)
-  for (const [seed, hash] of [[7, '176f10bf'], [11, '9123253d']]) { const w = createWorld({ map: 'forest', battle: 'duel', seats: [0], seed }); for (const s of w.soldiers) if (s.pilot == null) s.dormant = true; run(w, 40, course); assert.equal(stateHash(w), hash, `seed ${seed}`); }
+test('the forest replays to the hashes it had before the grid, with its giants standing still, and to the same hash with the grid off while they walk', () => {
+  // the hashes at 7f643a7, main without the grid: one pilot on the course with the bot asleep, 40 s, then two forest bots for a minute (seed 7's pilot hash retaken when GRAV.breakG went from 120 to 600: its course broke a rope at 120;
+  // all three retaken when the giants began to hunt, and the hash took in where they are)
+  const got = [];
+  for (const seed of [7, 11]) { const w = createWorld({ map: 'forest', battle: 'duel', seats: [0], seed }); for (const s of w.soldiers) if (s.pilot == null) s.dormant = true; for (const g of w.giants) g.still = true; run(w, 40, course); got.push(stateHash(w)); }
   // (a change to the bots' rules changes the last one, and so it should)
-  assert.equal(stateHash(run(createWorld({ map: 'forest', battle: 'duel', pilots: 0, seed: 7 }), 60)), '049cb90a');
+  got.push(stateHash(run(createWorld({ map: 'forest', battle: 'duel', pilots: 0, seed: 7 }), 60)));
+  assert.deepEqual(got, ['f0b29bdd', 'c6555e79', '1e935807']);
+  const walking = off => withGrid(off, () => stateHash(run(createWorld({ map: 'forest', battle: 'hunt', pilots: 0, seed: 7 }), 30))); assert.equal(walking(false), walking(true));
 });
 
 test('a 4 v 4 of bots in the wilds flies on its ropes for a minute with every number finite and nobody inside a box, and replays to the same hash', () => {
