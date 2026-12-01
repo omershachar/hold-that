@@ -393,6 +393,11 @@ body.touch .field:not(.code){font-size:var(--fs-d2)} /* under 16px, iOS zooms th
 #cross.hit::before,#cross.hit::after{background:var(--freeze)}
 #cross.line::before,#cross.line::after{background:#ffd27a;opacity:1}
 #cross.contact::before{transform:scaleY(.6)}#cross.contact::after{transform:scaleX(.6)}
+/* a swing now could decide (main.js updateStrikeCue, a room with gravity): the cross turns to a thicker X in a bright ring, a shape the rope's gold and the hit's ice never take, and a word beside it */
+#cross.strike{box-shadow:0 0 0 2px var(--text),0 0 10px 2px rgba(221,228,232,.55)}
+#cross.strike::before{left:calc(50% - 1.5px);width:3px;opacity:1;transform:rotate(45deg)}
+#cross.strike::after{top:calc(50% - 1.5px);height:3px;opacity:1;transform:rotate(45deg)}
+#strikecue{position:fixed;left:calc(50% + max(9px, var(--spread,18px) / 2) + 10px);top:50%;transform:translateY(-50%);pointer-events:none;z-index:9;font-family:var(--display);font-weight:700;font-size:var(--fs-body);letter-spacing:var(--ls-3);text-transform:uppercase;color:var(--text);text-shadow:0 0 6px #000}
 #hitlabel{position:fixed;left:50%;top:calc(50% + 22px);transform:translateX(-50%);pointer-events:none;z-index:9;font-family:var(--display);font-weight:700;font-size:var(--fs-d3);letter-spacing:var(--ls-6);text-transform:uppercase;color:var(--freeze);text-shadow:0 0 10px rgba(191,238,252,.7);opacity:0;transition:opacity .3s}
 #hitlabel.show{opacity:1;transition:none}
 #hitlabel.full{color:#fff;font-size:var(--fs-d5)}
@@ -406,7 +411,8 @@ body.pale #cross{box-shadow:0 0 0 1px rgba(16,19,22,.45)}
 body.pale #cross:not(.enemy):not(.friend)::before,body.pale #cross:not(.enemy):not(.friend)::after{background:#101316;opacity:1}
 body.pale #cross.hit:not(.enemy):not(.friend)::before,body.pale #cross.hit:not(.enemy):not(.friend)::after{background:#0b6a8f}
 body.pale #cross.line:not(.enemy):not(.friend)::before,body.pale #cross.line:not(.enemy):not(.friend)::after{background:#9a5b00}
-body.pale #hitlabel,body.pale #target,body.pale #eta,body.pale #hint{background:var(--glass-80);padding:1px var(--sp-2);text-shadow:none}
+body.pale #cross.strike{box-shadow:0 0 0 2px #101316,0 0 8px 2px rgba(255,255,255,.75)}
+body.pale #hitlabel,body.pale #target,body.pale #eta,body.pale #hint,body.pale #strikecue{background:var(--glass-80);padding:1px var(--sp-2);text-shadow:none}
 body.pale #hint{opacity:1}
 body.pale #vignette{display:none}
 body.pale #hitflash{background:radial-gradient(ellipse at center,rgba(11,79,108,0) 40%,rgba(11,79,108,.5) 100%)}

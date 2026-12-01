@@ -175,6 +175,8 @@ export const WORDS = {
   // the hint line: what the situation you are in lets you do. a: contact, bladeOut, blade, claws, noCut, trim, rope (a rope to spare)
   // the word by the crosshair for what your blade just did (the real swing, an experiment)
   hit: { glanced: 'Glanced off' },
+  // the word beside the crosshair while a swing started now could decide (a room with gravity): on a foe, and on a giant's nape
+  cue: { foe: 'Strike', nape: 'Nape' },
   // the feed's line as the whip comes on. a: swing (the real swing is on), strong (the speed two suits must meet at, m/s)
   feed: { whip: a => a.swing ? `The whip is on: no jets. Meet them at ${a.strong} m/s or more and a swing that lands freezes the whole suit.` : 'The whip is on: the next cut goes through anything. No jets.' },
   // the fighting style of your swing, after the blade's line on the HUD (the real swing, an experiment)

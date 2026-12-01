@@ -2,20 +2,20 @@
 // cards and what the numbers come to; this is the page and the writing). It takes the right side of the screen and the battle
 // stays in view and keeps running; it can hold the battle, slow it, and watch the bots with the game's watching camera.
 // What it writes: the running world's gravity, the bots' levels and, for the jump, the pilot's own push (edits of the world), and
-// numbers of the rules' data tables (GRAV, LINE, TRIM, BOT_FOREST, GIANT, and the giants' counts in FOREST, WILDS, DEEPWOOD) in this page's copy of the rules,
+// numbers of the rules' data tables (GRAV, LINE, TRIM, BOT_FOREST, GIANT, STRIKE, and the giants' counts in FOREST, WILDS, DEEPWOOD) in this page's copy of the rules,
 // and the running world's giants' arms (the reach). Every write is told to the
 // listeners (the workbench records them on their tick). A battle it may not tune (weightless, online, the title's) gets the rules' own numbers.
-import { GRAV, LINE, TRIM, PUSH_MAX, GIANT, FOREST, WILDS, DEEPWOOD } from '../sim/index.js';
+import { GRAV, LINE, TRIM, PUSH_MAX, GIANT, FOREST, WILDS, DEEPWOOD, STRIKE } from '../sim/index.js';
 import { BOT_FOREST } from '../sim/forestbot.js'; // not on the sim's public surface yet: index.js would need to export it
 import { store, SET, saveSettings } from './settings.js';
 import { WORDS } from './words.js';
 import { KNOBS, CARDS, CARD_PRESETS, PRESETS, knob, knobDefaults, setTable, sayValue, fullSet, onlyChanged, applyPreset, presetOf, SAY, hurtFalls, HURT_TOP, TIER_WORD, BODY, LEVEL_WORD,
   readSets, saveSet, dropSet, knobLine, benchLink, botRow, newScore, tally, ropeRun, giantBase, giantWrites, DOES, UNIT, knobPct, knobMarks, knobTicks, dropFor, FURY_CARDS, perchRate } from './tune.js';
 
-const TABLES = { GRAV, LINE, TRIM, BOT_FOREST, GIANT, FOREST, WILDS, DEEPWOOD };
+const TABLES = { GRAV, LINE, TRIM, BOT_FOREST, GIANT, FOREST, WILDS, DEEPWOOD, STRIKE };
 const GIANT_DEF = giantBase(GIANT, { FOREST: FOREST.giants, WILDS: WILDS.giants, DEEPWOOD: DEEPWOOD.giants }); // the rules' own, copied before any knob writes them
 const BOT_DEF = Object.fromEntries(Object.entries(BOT_FOREST).filter(([, v]) => Array.isArray(v)).map(([k, v]) => [k, [...v]]));
-export const DEF = knobDefaults({ GRAV, LINE, TRIM, PUSH_MAX, BOT_FOREST, GIANT });
+export const DEF = knobDefaults({ GRAV, LINE, TRIM, PUSH_MAX, BOT_FOREST, GIANT, STRIKE });
 const W = WORDS.tune, $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const SPEEDS = [1, 0.5, 0.25], trim2 = v => String(+v.toFixed(2));
 // each card's mark: a small line drawing (24 x 24, stroked in the card's colour; the colours are style.css's, by data-card)

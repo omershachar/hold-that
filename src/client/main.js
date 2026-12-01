@@ -14,6 +14,7 @@ import {
 import { SET, store, saveSettings, resetSettings } from './settings.js';
 import { viewFov } from './view.js';
 import { markSize, markShown, aimMoved, keepAim } from './aimmark.js';
+import { strikeCue } from './strikecue.js';
 import { speedFeel } from './forest.js';
 import { springTo, springVec, spring, bankOf, BANK, swayOf, SWAY, bob, kick, strideStep, HITPAUSE } from './motion.js';
 import { KEY, actionOf, actionsFor, ROLL_ACTIONS, nextStyle, styleCode, rebind, resetKeys, held, keyName, kbd, padName, input, touchName } from './keys.js';
@@ -115,7 +116,7 @@ function startBattle(n, opts = {}) {
   state.mode = 'intro'; state.intro = { t: 0, dur: state.training ? 2.4 : 3.4 };
   $('introEyebrow').textContent = state.training ? 'Battle School · Training' : world.arena ? `${def.eyebrow} · ${ourArmy().name}${state.online ? ' · online' : ''}` : `Battle School · ${def.eyebrow.split('·')[0].trim()}${state.online ? ' · online' : ''}`; $('introName').textContent = def.name; $('introLine').textContent = gs(def.intro);
   $('introcard').hidden = false; $('hud').hidden = false; $('hud').classList.add('dim');
-  for (const id of ['cross', 'gatemark', 'frozenbanner', 'prompt', 'lockhint', 'target', 'eta', 'whipchip']) $(id).hidden = true;
+  for (const id of ['cross', 'strikecue', 'gatemark', 'frozenbanner', 'prompt', 'lockhint', 'target', 'eta', 'whipchip']) $(id).hidden = true;
   $('mute').hidden = false;
   if (state.watching) { beginWatch(); return; }
   showOnly(null); Audio.whoosh(1); Music.setMode('battle'); Music.setTension(0.15);
@@ -165,7 +166,7 @@ function endBattle(how, byId) {
   if (state.watching) Music.setMode('title'); else { Music.sting(result === 'win'); Music.setMode(result === 'win' ? 'title' : 'off'); }
   state.mode = 'outro'; state.outro = { t: 0, dur: 2.2, focus: (who || mySoldier() || world.soldiers[V.id] || world.soldiers[0]).pos.clone() };
   $('hud').classList.add('dim'); $('charge').classList.remove('on');
-  for (const id of ['cross', 'gatemark', 'enemymark', 'touch', 'lockhint', 'prompt', 'target', 'eta', 'charge', 'turnhint', 'whipchip', 'watchbar', 'watchlist']) $(id).hidden = true;
+  for (const id of ['cross', 'strikecue', 'gatemark', 'enemymark', 'touch', 'lockhint', 'prompt', 'target', 'eta', 'charge', 'turnhint', 'whipchip', 'watchbar', 'watchlist']) $(id).hidden = true;
   showPreview(null);
 }
 const RANKS = [['S', 10000], ['A', 8000], ['B', 6000], ['C', 4000], ['D', 0]];
@@ -1079,7 +1080,7 @@ function updateAim() {
     tg.className = friend ? 'friend' : 'enemy'; tg.innerHTML = `<b>${c.hit.orb ? 'Target' : label(c.hit)}</b> · ${c.t.toFixed(0)} m · ${friend ? 'friendly' : gs(state_)}`; tg.hidden = false;
     cross.classList.toggle('enemy', !friend && !c.hit.full); cross.classList.toggle('friend', friend);
   } else { tg.hidden = true; cross.classList.remove('enemy', 'friend'); }
-  if (!out) { const px = Math.tan(pilotSpread(s) * 2 * Math.PI / 180) / Math.tan(camera.fov * Math.PI / 360) * innerHeight / 2; cross.style.setProperty('--spread', `${Math.round(px * 2)}px`); }
+  if (!out) { const px = Math.tan(pilotSpread(s) * 2 * Math.PI / 180) / Math.tan(camera.fov * Math.PI / 360) * innerHeight / 2; cross.style.setProperty('--spread', `${Math.round(px * 2)}px`); $('strikecue').style.setProperty('--spread', `${Math.round(px * 2)}px`); }
   // push / drift preview
   const ch = $('charge'), eta = $('eta'); const lvl = chargeLevel();
   ch.classList.toggle('on', !!P.charge); ch.classList.toggle('full', lvl >= 1); ch.style.setProperty('--c', lvl.toFixed(3));
@@ -1149,6 +1150,7 @@ function updateHud(dt) {
   $('downV').parentElement.hidden = grav; // down is down there
   { const on = !!s.whip && state.mode === 'play', chip = $('whipchip'); chip.hidden = !on; if (on) chip.lastChild.textContent = Math.max(0, s.whip.until - world.time).toFixed(1); }
   updateLineMarks(s, dt);
+  updateStrikeCue(s);
   updateHint(s);
   $('legsV').textContent = s.fr.legs ? (world.blades.some(b => b.state === 'in' && b.in === s && b.part === 'legs') ? 'Blade in them' : gs('Frozen shield')) : P.tucked ? 'Tucked' : 'Free'; $('legsV').className = s.fr.legs ? 'f' : '';
   const down = V3(0, -1, 0).applyQuaternion(P.bodyQ); const toGate = V3().subVectors(ENEMY_GATE, s.pos).normalize(); const dd = down.dot(toGate);
@@ -1166,7 +1168,7 @@ function updateHud(dt) {
   }
   // out of the fight: the banner, and the way back in
   const out = !isActive(s); const fb = $('frozenbanner');
-  fb.hidden = !out; $('cross').hidden = out;
+  fb.hidden = !out; $('cross').hidden = out; if (out) $('strikecue').hidden = true;
   if (out) {
     fb.firstChild.textContent = gs(s.full ? 'FROZEN' : 'ARMS FROZEN');
     if (world.arena) {
@@ -1194,6 +1196,13 @@ function updateLineMarks(s, dt) {
   else { P.markT -= dt; if (P.markT <= 0 || P.markS !== s || aimMoved(markLast, s.pos, s.aim)) { P.markT = 0.1; P.markS = s; bind(world); P.lineAim = pickAnchor(s, world); keepAim(markLast, s.pos, s.aim); } }
   if (P.lineAim && P.lineAim.body === s) P.lineAim = null; // (never on your own body)
   $('cross').classList.toggle('line', !!P.lineAim && !!SET.lineHint);
+}
+/* in a room with gravity, whether a swing started now could decide (strikecue.js): the crosshair turns to a ringed X, with a word beside it, while a foe in reach is closed on
+   fast enough (or a giant's nape is passed fast enough). Read every frame: a handful of bodies and giants, no geometry */
+function updateStrikeCue(s) {
+  const c = isActive(s) && state.mode === 'play' && !state.watching ? strikeCue(world, s) : null, on = !!(c && c.on), el = $('strikecue');
+  $('cross').classList.toggle('strike', on); el.hidden = !on;
+  if (on) { const t = WORDS.cue[c.kind]; if (el.textContent !== t) el.textContent = t; }
 }
 // on a phone the suit panel is gone: what it said lives on the buttons it is about
 function touchButtons(s) {
@@ -1568,7 +1577,7 @@ function goFullscreen() {
 function lockMouse() { if (input.pad) return; if (isTouch) { goFullscreen(); return; } if (!P.dragLook) { try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { }); } catch (e) { } } }
 function toTitle() {
   TP.close(); state.paused = false; if (state.online || net) leaveOnline();
-  for (const id of ['hud', 'cross', 'gatemark', 'enemymark', 'touch', 'lockhint', 'frozenbanner', 'introcard', 'prompt', 'target', 'eta', 'wavebanner', 'whipchip']) $(id).hidden = true;
+  for (const id of ['hud', 'cross', 'strikecue', 'gatemark', 'enemymark', 'touch', 'lockhint', 'frozenbanner', 'introcard', 'prompt', 'target', 'eta', 'wavebanner', 'whipchip']) $(id).hidden = true;
   renderChips(); renderStandings(); showOnly('title'); startBattle(0, { attract: true }); state.mode = 'title'; Music.setMode('title');
 }
 $('title').addEventListener('click', () => { $('titleNote').hidden = true; });

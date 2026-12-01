@@ -774,7 +774,8 @@ const vmFlag = new THREE.Group(); vmLeft.add(vmFlag);
 const VM_REST = { p: V3(-0.3, -0.31, -0.62), r: V3(0.12, 0.15, 0.35) };
 // two swords, the left hand's (the right's is its mirror): carried low and wide with the points out, so the middle of the view is clear; in guard the hilts come in and the blades lean across each other. b: how the sword sits in the glove
 const VM_TWIN_SHORT = { p: V3(-0.43, -0.4, -0.6), r: V3(0.05, 0.1, 0.25), b: V3(0.26, 0.3, 0), gp: V3(-0.27, -0.47, -0.62), gr: V3(0.85, 0, -1.2), gb: V3(0.5, 0, 0) };
-// the same with long swords (a room with gravity, GRAV.sword): at rest each lies flat and turned out, so its far end stays in the low side of the view; in guard they lean flatter and cross under the crosshair, not on it
+// the same in a room with gravity, where a sword in hand is drawn at the rules' length (GRAV.sword: a normal one, BLADE.reach, unless the tuning panel makes it longer), so `longSword` names the drawing, not the blade:
+// at rest each lies flat and turned out, so its far end stays in the low side of the view; in guard they lean flatter and cross under the crosshair, not on it
 const VM_LONG = { ...VM_TWIN_SHORT, b: V3(0, 0.6, 0), gp: V3(-0.27, -0.52, -0.62), gr: V3(0.5, 0, -1.4) };
 const _rp = V3(), _rr = V3();
 export function updateViewModel(o, dt) {
@@ -811,7 +812,7 @@ export function updateViewModel(o, dt) {
   vmBlade.visible = !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry && (tw ? !!o.blade2 && (!o.arc || arcR) : !o.arc); vmFlag.visible = !!o.carry && !o.zombie;
   vmBlade2.visible = tw && !arcR; // a sword on its swing is drawn in the room, where the rules have it
   { const b = tw ? (tg ? VM_TWIN.gb : VM_TWIN.b) : VM_BLADE; vmBlade.rotation.set(b.x, b.y, b.z); if (tw) vmBlade2.rotation.set(b.x, -b.y, -b.z); }
-  { const u = longSword ? restEdge() / 0.75 : 0.72; vmEdge(vmBlade, u); vmEdge(vmBlade2, u); } // long swords are drawn their length in the hand, as in the room
+  { const u = longSword ? restEdge() / 0.75 : 0.72; vmEdge(vmBlade, u); vmEdge(vmBlade2, u); } // with gravity a sword in the hand is drawn at the rules' length (GRAV.sword), as in the room
   if (o.carry && o.flagColor != null) vmFlag.userData.cloth.material.color.setHex(o.flagColor);
   vmGloveMat.color.set(o.frozen ? FROZEN_COLOR_VM : o.zombie ? 0x6f9a3e : pilotOn ? GLOVE_PILOT : GLOVE_VM);
   vmGun.visible = !o.zombie && !o.out && !o.frozen && o.hand === 'gun';
@@ -926,7 +927,7 @@ const HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
 /* the real swing (TUNE.swing, an experiment): while a soldier has s.arc, its blade is drawn where the rules say it is (bladePose), from the hand to the point */
 const ARC_HAND = 0.45, ARC_GHOSTS = 8, ARC_GAP = 0.07, ARC_MOST = 14; // the hand, metres along the blade from the rules' grip; the trail: how many for a medium swing, radians apart, and the most any style gets
 const ARC_MED = ARC.angle * Math.PI / 180;
-// how long blades are in the world being drawn (swordOf), set by renderSoldiers each frame. With long swords (a room with gravity) a sword in the hand is drawn as long as a swinging one,
+// how long blades are in the world being drawn (swordOf), set by renderSoldiers each frame. In a room with gravity (`longSword`: a normal length unless tuned longer) a sword in the hand is drawn as long as a swinging one,
 // from the hand to the rules' point; elsewhere the one in hand is drawn as it always was
 let bladeLen = swordOf(null), longSword = false;
 const restEdge = () => longSword ? bladeLen - ARC_HAND - 0.06 : 0.82;
@@ -1201,7 +1202,7 @@ const MAX_BLADES = 64;
 const flyEdge = instanced(edgeMat, MAX_BLADES), flyHilt = instanced(hiltMat, MAX_BLADES);
 const _ax = V3(), _tq = new THREE.Quaternion();
 export function renderBlades(world, dt) {
-  const now = performance.now(), long = world.gravity > 0, el = long ? swordOf(world) - ARC_HAND - 0.06 : 0.85; let n = 0; // a long sword (a room with gravity) flies and sticks at its length
+  const now = performance.now(), long = world.gravity > 0, el = long ? swordOf(world) - ARC_HAND - 0.06 : 0.85; let n = 0; // with gravity a thrown sword flies and sticks at the rules' length (GRAV.sword: normal unless tuned)
   for (const b of world.blades) {
     if (n >= MAX_BLADES) break;
     _dir.copy(b.state === 'stuck' || b.state === 'in' ? b.dir : b.state === 'loose' || b.state === 'rope' ? _ax.set(0.3, 1, 0.2) : b.vel); /* on a rope it hangs, turning a little */ if (_dir.lengthSq() < 1e-6) _dir.set(0, 0, 1); _dir.normalize();

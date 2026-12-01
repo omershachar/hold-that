@@ -1,13 +1,13 @@
 // The tuning panel's numbers without its page: what a set of numbers comes to, the presets, the saved sets and the score while watching.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GRAV, LINE, TRIM, PUSH_MAX, GIANT, FOREST, WILDS, DEEPWOOD, createWorld } from '../src/sim/index.js';
+import { GRAV, LINE, TRIM, PUSH_MAX, GIANT, FOREST, WILDS, DEEPWOOD, STRIKE, createWorld } from '../src/sim/index.js';
 import { BOT_FOREST } from '../src/sim/forestbot.js';
 import { KNOBS, CARDS, PRESETS, CARD_PRESETS, knobDefaults, fullSet, onlyChanged, sayValue, fall, fallSay, ropeRun, ropeSay, gasSay, hurtFalls, rollSay, swordSay, botSay, tierAt,
   applyPreset, presetOf, readSets, saveSet, dropSet, readLine, knobLine, benchLink, botRow, setTable, newScore, tally, giantBase, giantWrites, giantSay, furyWord,
   DOES, knobPct, knobMarks, knobTicks, dropFor, perchRate } from '../src/client/tune.js';
 
-const DEF = knobDefaults({ GRAV, LINE, TRIM, PUSH_MAX, BOT_FOREST, GIANT }), now = (v = {}) => fullSet(v, DEF);
+const DEF = knobDefaults({ GRAV, LINE, TRIM, PUSH_MAX, BOT_FOREST, GIANT, STRIKE }), now = (v = {}) => fullSet(v, DEF);
 
 test('every card has numbers, every number says itself in a player\'s words, and the bots start at the middle level', () => {
   for (const c of CARDS) assert.ok(KNOBS.some(k => k.card === c.id), c.id);
@@ -30,7 +30,7 @@ test('a rope: from standing to its top speed in a second or two, sooner with a h
   assert.equal(ropeRun(now({ soft: 60, hard: 40 })).reached, false);
   assert.match(ropeSay(now()).text, /^From standing to 45 m\/s in \d\.\d s; a rope reaches 45 m/);
   assert.match(gasSay(now()).text, /^A full tank pulls for 10 s\. On the ground it is full again after 3\.3 s; on a perch \(a trunk, a bough, a roof\) about 3x faster, 1\.1 s/);
-  assert.match(rollSay(now()).text, /window of 0\.33 s/); assert.match(swordSay(now()).text, /^The sword is 2\.5 m, 1\.2 times your height/);
+  assert.match(rollSay(now()).text, /window of 0\.33 s/); assert.match(swordSay(now()).text, /^The sword is 2\.5 m, 1\.2 times your height\. A cut bites from 10 m\/s and puts a foe down from 32 m\/s, coming in at 12 m\/s or more\./);
   assert.match(botSay(now({ botsK: 2, botsC: 0 })).text, /^Kestrel: harder, Condor: easier, Kestrel stronger/);
 });
 

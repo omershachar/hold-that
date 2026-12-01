@@ -14,14 +14,14 @@
 //   the running world's giants' arms (g.L), as a share of what the rules built them with.
 //   more: a number rarely wanted, folded under "More" in its card.
 // A knob a set does not name is at the rules' own value.
-export const TABLES = ['LINE', 'GRAV', 'TRIM', 'BOT_FOREST', 'GIANT', 'FOREST', 'WILDS', 'DEEPWOOD'];
+export const TABLES = ['LINE', 'GRAV', 'TRIM', 'BOT_FOREST', 'GIANT', 'FOREST', 'WILDS', 'DEEPWOOD', 'STRIKE'];
 export const CARDS = [
   { id: 'fall', title: 'Falling and jumping', what: 'How heavy the world is, and how you move on your feet and through the air.' },
   { id: 'ropes', title: 'Ropes', what: 'How hard the two ropes pull you, how far they reach and how soon a hand fires again.' },
   { id: 'gas', title: 'Gas', what: 'The tank a rope\'s pull burns, and how fast it fills again while you stand.' },
   { id: 'hurt', title: 'Getting hurt', what: 'How fast you may hit the ground or a trunk before it hurts: drag the three marks.' },
   { id: 'roll', title: 'Rolling', what: 'Tuck just before you land and you roll: how wide that moment is, and what the roll saves.' },
-  { id: 'swords', title: 'Swords', what: 'How long a sword is here, and how fast a cut must be to drop a giant.' },
+  { id: 'swords', title: 'Swords', what: 'How long a sword is here, what makes a cut bite or decide, and how fast a cut must be to drop a giant.' },
   { id: 'giants', title: 'Giants', what: 'How mad the giants are, and the numbers that change a fight with one most. All but how many act at once; how many is from the next battle.' },
   { id: 'bots', title: 'Bots', what: 'How well each side\'s bots fight, and what a bot can do. Watch them to see a change play out.' },
 ];
@@ -64,6 +64,10 @@ export const KNOBS = [
   M('roll', 'rollCd', 'Wait between two bursts', 0, 6, 0.25, 's'),
   M('roll', 'rollGround', 'A ground roll goes', 1, 10, 0.5, 'm'),
   K('swords', 'sword', 'Sword length, grip to point', 2.5, 7.5, 0.25, 'm'),
+  K('swords', 'limb', 'A cut this hard bites instead of glancing', 2, 30, 0.5, 'm/s', 'STRIKE.limb'),
+  K('swords', 'decide', 'A cut this hard puts a foe down', 15, 60, 1, 'm/s', 'STRIKE.decide'),
+  K('swords', 'fly', 'Coming in this fast lets a cut put a foe down', 4, 30, 0.5, 'm/s', 'STRIKE.fly'),
+  K('swords', 'reelFor', 'A foe bitten short of that reels this long', 0, 1.5, 0.05, 's', 'STRIKE.stagger'),
   K('swords', 'giantCut', 'A cut this fast through a giant\'s neck drops it', 2, 30, 0.5, 'm/s'),
   M('swords', 'tapTicks', 'The guard key held shorter than this cuts with the left sword', 3, 30, 1, 's60'),
   // the giants (GIANT, giants.js): fury is the one the rules call by that name; the rest are said for a 15 m giant at the fury the game has (hungry)
@@ -95,9 +99,9 @@ export function knobValue(key, text) { const k = knob(key), v = Number(text); re
 export function readKnobs(get) { const out = {}; for (const k of KNOBS) { const v = knobValue(k.key, get(k.key)); if (v !== null) out[k.key] = v; } return out; }
 // the rules' own values, read off a constants module (C: GRAV, LINE, TRIM, PUSH_MAX); the bots' own level is the middle one
 // (and BOT_FOREST off C.BOT_FOREST: a knob of it is the middle level's number). A bot's level is the middle one
-// (and GIANT off C.GIANT: a knob spread over several of its numbers starts at the one it is said as)
+// (and GIANT off C.GIANT: a knob spread over several of its numbers starts at the one it is said as; STRIKE off C.STRIKE)
 export function knobDefaults(C) { const out = {}; for (const k of KNOBS) { const [t, f] = k.at.split('.'); out[k.key] = k.at === 'jump' ? C.PUSH_MAX : t === 'bots' ? 1 : t === 'world' ? C.GRAV.g : t === 'BOT_FOREST' ? (C.BOT_FOREST ? C.BOT_FOREST[f][1] : null)
-  : t === 'giant' ? (f === 'run' ? (C.GIANT ? C.GIANT.mad.run[1][1] : null) : f === 'hold' ? (C.GIANT ? C.GIANT.mad.hold[1] : null) : 1) : t === 'GIANT' ? (C.GIANT ? C.GIANT[f] : null) : C[t][f]; } return out; }
+  : t === 'giant' ? (f === 'run' ? (C.GIANT ? C.GIANT.mad.run[1][1] : null) : f === 'hold' ? (C.GIANT ? C.GIANT.mad.hold[1] : null) : 1) : t === 'GIANT' ? (C.GIANT ? C.GIANT[f] : null) : t === 'STRIKE' ? (C.STRIKE ? C.STRIKE[f] : null) : C[t][f]; } return out; }
 // the giants' own numbers the card starts from, copied before anything is written (G: GIANT; counts: how many giants each map has, { FOREST, WILDS, DEEPWOOD })
 export const giantBase = (G, counts) => ({ walk: G.walk[1], hold: G.hold, sight: G.sight, reach: G.reach, arm: G.vary.arm.slice(), run: G.mad.run.map(c => c && c.slice()), madHold: G.mad.hold.slice(), counts: { ...counts } });
 // one giant knob at v -> the table numbers it stands for, as [path, value]: the sprint scales every size's at hungry and nightmare (the 15 m giant's at hungry is v);
@@ -184,7 +188,7 @@ export function rollSay(vals) { const win = (vals.rollBefore + vals.rollAfter) /
 // a soldier stands about 2.1 m tall (twice the rules' radius R, 1.05 m); the drawing puts the sword beside it to scale
 export const BODY = 2.1;
 export function swordSay(vals) { const k = vals.sword / BODY;
-  return { k, text: `The sword is ${trim(vals.sword, 2)} m, ${k.toFixed(1)} times your height. A giant drops to a cut of ${trim(vals.giantCut, 1)} m/s through its neck.` }; }
+  return { k, text: `The sword is ${trim(vals.sword, 2)} m, ${k.toFixed(1)} times your height. A cut bites from ${trim(vals.limb, 1)} m/s and puts a foe down from ${trim(vals.decide, 1)} m/s, coming in at ${trim(vals.fly, 1)} m/s or more. A giant drops to a cut of ${trim(vals.giantCut, 1)} m/s through its neck.` }; }
 export function botSay(vals, names = ['Kestrel', 'Condor']) { const lv = [vals.botsK, vals.botsC];
   return { text: `${names[0]}: ${LEVEL_WORD[lv[0]].toLowerCase()}, ${names[1]}: ${LEVEL_WORD[lv[1]].toLowerCase()}${lv[0] === lv[1] ? ', an even fight' : `, ${names[lv[0] > lv[1] ? 0 : 1]} stronger`}. At the middle level a bot's swing is off by up to ${trim(vals.early / 60, 2)} s and it commits to ${Math.round(vals.commit * 100)}% of its passes.` }; }
 // the giants' fury in a word, and what each means
@@ -214,7 +218,9 @@ export const DOES = {
   rollBefore: 'Tuck this soon before landing and you still roll.', rollAfter: 'Tuck this late after landing and you still roll.', rollKeep: 'The speed along the ground you keep out of a roll.',
   rollMost: 'From this speed a landing is too hard to roll out of.', rollLock: 'A Tuck that rolled nothing waits this long before the next.', rollTicks: 'How long a roll lasts.',
   rollBurst: 'The push a roll gives in the air or on the ground.', rollR: 'How small you curl in an air roll.', rollSmall: 'How long you stay curled up.', rollCd: 'The wait between two roll bursts.', rollGround: 'How far a roll carries you along the ground.',
-  sword: 'From grip to point. Longer reaches further.', giantCut: 'A slower cut through the neck does not drop a giant.', tapTicks: 'A tap of guard shorter than this cuts with the left sword.',
+  sword: 'From grip to point. Longer reaches further.',
+  limb: 'Slower than this a blade glances off and only shoves.', decide: 'A cut this hard freezes the whole suit and goes through a guard.',
+  fly: 'A cut puts a foe down only when you close on them this fast.', reelFor: 'After a cut that bites but does not decide, the foe cannot cut back this long.', giantCut: 'A slower cut through the neck does not drop a giant.', tapTicks: 'A tap of guard shorter than this cuts with the left sword.',
   fury: 'Calm giants wander; hungry ones hunt; nightmares hunt hard.', sight: 'Further than this a giant does not notice you.', sprint: 'A 15 m giant at a run, when hungry.',
   reach: 'How far its hands get, against how it was built.', hold: 'How long you have to cut free once a giant has you.', fell: 'The least time between two trees it tears down.', count: 'More or fewer giants in each wood, from the next battle.',
   early: 'How badly a bot times its cut.', misjudge: 'How far off a bot lets go of a rope.', commit: 'How often a bot goes through with a pass.', feint: 'How often a bot fakes a pass.',
