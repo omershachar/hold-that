@@ -7,7 +7,7 @@
 //   step(w);                      // advances STEP seconds; w.events holds what happened
 import * as THREE from 'three';
 import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, STYLE_NAMES, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, DUEL_START, GROUND_START, GRAV, HY, mapGravity, mapGates, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd, dsin, dcos, dexp, sq, qAxisAngle } from './constants.js';
-import { battleDef, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, sphereLayout, deepLayout, dojoLayout, forestLayout, DOJO_BATTLES, GRAVITY_MODES, MINOR_STAR, WAIST_GAPS } from './battles.js';
+import { battleDef, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, sphereLayout, deepLayout, dojoLayout, forestLayout, huntWoodLayout, DOJO_BATTLES, GRAVITY_MODES, MINOR_STAR, WAIST_GAPS } from './battles.js';
 import { LOADOUTS, DEV_LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, issueLoadout, draw, stow, nextWeapon, carries, isTwin } from './weapons.js';
 import { makeGiants, placeGiants, giantsStep } from './giants.js';
 import { wildsLayout } from './wilds.js';
@@ -132,7 +132,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
   if (wl) { w.starts = wl.starts; w.town = wl.town; Object.defineProperty(w, 'groundAt', { value: wl.ground, enumerable: false }); } // the wilds: made from the seed (wilds.js)
   w.stars = w.round
     ? (map === 'deep' ? deepLayout : sphereLayout)(def.stars, def.seed).map(([x, y, z, s], i) => { const c = V3(x, y, z), h = V3(s, s, s); return { i, c, h, min: c.clone().sub(h), max: c.clone().add(h), s, minor: s < MINOR_STAR }; })
-    : (wl ? wl.boxes : map === 'forest' ? forestLayout(w.seed) : (map === 'dojo' ? dojoLayout : starLayout)(def.stars, def.seed)).map(([x, y, z, sx, sy, sz, part], i) => { const c = V3(x, y, z), h = V3(sx / 2, sy / 2, sz / 2), st = { i, c, h, min: c.clone().sub(h), max: c.clone().add(h) }; if (part) st.part = part; if (part === 'ground' || part === 'bed') st.minor = true; return st; }); // (the ground is nothing an army holds)
+    : (wl ? wl.boxes : map === 'forest' ? (battle === 'hunt' ? huntWoodLayout : forestLayout)(w.seed) : (map === 'dojo' ? dojoLayout : starLayout)(def.stars, def.seed)).map(([x, y, z, sx, sy, sz, part], i) => { const c = V3(x, y, z), h = V3(sx / 2, sy / 2, sz / 2), st = { i, c, h, min: c.clone().sub(h), max: c.clone().add(h) }; if (part) st.part = part; if (part === 'ground' || part === 'bed') st.minor = true; return st; }); // (the ground is nothing an army holds)
   w.cover = w.stars.filter(st => !st.minor); // what an army can hold; the rest are handholds
   w.twin = isTwin(w); const hs = wl && arena === 'hunt' ? huntSpots(w, wl) : null; if (map === 'forest') makeGiants(w); else if (wl) placeGiants(w, hs ? hs.spots : wl.giants); // (after the cover: a giant is nothing to hold)
   if (hs) startHunt(w, hs); else if (wl && arena) nearStarts(w); // the big rooms bring the fight to the players (bigmaps.js): a hunt's giants round the hunters, a fight's two sides near each other

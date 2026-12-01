@@ -166,6 +166,29 @@ export function forestLayout(seed) {
   return out;
 }
 
+/* The hunt's forest (the forest's `hunt` battle only; the duel and the team fight keep forestLayout): open meadows the giants cross in plain sight, with cover round them to strike from.
+   The room is the forest's (160 m square), the hunters start in its clear strip at z = +GROUND_START, and the giants keep to the middle (giants.js free). Every place is a spot moved up to `jitter` m by the seed.
+   groves: tight rings of `grove[0]` trunks `grove[1]` m round a hollow middle (gaps a pilot slips through and a giant does not), each trunk moved `grove[2]` m, `tall` m high: to hide in and perch on, over a giant's reach.
+   lone: big trees standing alone in the meadows, `lone[0]` thick and `lone[1]` tall, each with `lone[2]` boughs (0 to 2) `bough` [long, thick] at `boughAt` m over the ground (least, most), the first along z and the second along x: perches over the giants' paths, over a giant's reach (giants.js giantTop).
+   logs: deadfall lying on the ground, each two logs in an L [long along x, long along z], `logTh` m thick, low enough for a giant to step over (under a quarter of its height) and high enough to hide a pilot on the ground.
+   meadows: where the giants first stand, in pairs through the room's middle as the forest's do (giants.js makeGiants), moved up to `jitter` m; middle: where the odd one stands.
+   Spots are half the room: each is used as given and turned through the middle, so neither end has more.
+   The anchors are kept in a rope's reach (LINE.range, 45 m): nearly every point of the giants' ground is under 30 m from a trunk or bough 6 m over it (the far corners of the hunters' strip are the most, about 45).
+   The same number of boxes as the forest's 36 trunks and 6 boughs: 34 trunks (30 in groves, 4 alone), 4 boughs, 4 logs */
+export const HUNT_WOOD = { jitter: 3, grove: [5, 6.5, 1], tall: [64, 80], groves: [[-46, 26], [46, 30], [0, 36]], lone: [5, 80, 1], lones: [[-20, 4], [-60, -12]], bough: [10, 2], boughAt: [30, 36],
+  logTh: 3, logs: [[-34, -6, 14, 9]], meadows: [[-26, 18], [-64, 4], [28, -40]], middle: [0, 0] };
+export function huntWoodLayout(seed) {
+  const T = HUNT_WOOD, r = mulberry(Math.imul((seed >>> 0) ^ 0x4a7e5, 0x9E3779B1)), out = [], jit = (k = T.jitter) => (r() * 2 - 1) * k, both = b => { out.push(b); out.push([-b[0], b[1], -b[2], b[3], b[4], b[5], b[6]]); }, F = FOREST;
+  const mirror = list => list.map(([x, z]) => [x + jit(), z + jit()]);
+  for (const [cx, cz] of mirror(T.groves)) { const [n, rad, j] = T.grove, a0 = r() * 2 * Math.PI;
+    for (let i = 0; i < n; i++) { const a = a0 + i / n * 2 * Math.PI, t = T.tall[0] + r() * (T.tall[1] - T.tall[0]); both([cx + dcos(a) * rad + jit(j), F.floor + t / 2, cz + dsin(a) * rad + jit(j), F.thick, t, F.thick, 'trunk']); } }
+  for (const [x, z] of mirror(T.lones)) { const [th, t] = T.lone, [len, bt] = T.bough, sg = r() < 0.5 ? -1 : 1, ys = [0, 1].map(() => F.floor + T.boughAt[0] + r() * (T.boughAt[1] - T.boughAt[0]));
+    both([x, F.floor + t / 2, z, th, t, th, 'trunk']); if (T.lone[2] > 0) both([x, ys[0], z + sg * (th + len) / 2, bt, bt, len, 'bough']); if (T.lone[2] > 1) both([x - sg * (th + len) / 2, ys[1], z, len, bt, bt, 'bough']); }
+  for (const [x0, z0, lx, lz] of T.logs) { const x = x0 + jit(), z = z0 + jit(), y = F.floor + T.logTh / 2, sx = r() < 0.5 ? -1 : 1, sz = r() < 0.5 ? -1 : 1;
+    both([x + sx * lx / 2, y, z, lx, T.logTh, T.logTh, 'log']); both([x, y, z + sz * (lz / 2 + T.logTh / 2), T.logTh, T.logTh, lz, 'log']); }
+  return out;
+}
+
 export function starLayout(kind, seed) {
   const r = mulberry(seed); const out = []; const add = (x, y, z, s, sy, sz) => out.push([x, y, z, s, sy || s, sz || s]);
   if (kind === 'balanced') {

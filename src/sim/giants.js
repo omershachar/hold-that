@@ -22,7 +22,7 @@
    and for the page: mode ('walk' | 'run' | 'crawl' | 'leap' | 'grab' | 'climb' | 'down', and the odd ones: 'sniff' | 'stare' | 'sit' | 'rock' | 'turn' | 'laugh'),
    pose ({ name: the odd one or null, k: 0..1 how far into it, bow: the body bent forward, nod: the head down (up below 0), rock: a sway (rad), sit: 0..1 }), twitch (-1..1, a head snap dying away), spin (rad/s, 0 or the mad spin), low (1 standing, less crouched or on all fours), meal (eating a body) } */
 import { V3, GRAV, GIANT, GROUND_START, HX, R, STEP, mulberry, dsin, dcos } from './constants.js';
-import { FOREST, BIG } from './battles.js';
+import { FOREST, BIG, HUNT_WOOD } from './battles.js';
 import { W, emit } from './ctx.js';
 import { releaseLine } from './line.js';
 import { pilotStats, freezePart } from './combat.js';
@@ -75,16 +75,19 @@ function makeGiant(w, i, x, z, k, y0, size) {
 }
 // mad: one giant in each room, where the seed says, climbs
 function climbers(w) { if (!mad() || !w.giants.length) return; const g = w.giants[Math.floor(mulberry(Math.imul((w.seed >>> 0) ^ 0xc11b, 0x9E3779B1))() * w.giants.length)]; g.kind.climber = true; }
-// FOREST.giants of them, from the world's seed: in the middle of lanes (the squares between four trunks), never within GIANT.clear of where a suit starts,
+// FOREST.giants of them, from the world's seed: in the hunt in its meadows (HUNT_WOOD), elsewhere in the middle of lanes (the squares between four trunks), never within GIANT.clear of where a suit starts,
 // and never on the open line between the gates. They come in pairs through the centre of the room, so neither side has more of them near it, and the odd one goes where the seed says.
 // All of the middle size: a lane is 18 m wide (the wilds have all three)
 export function makeGiants(w) {
   const F = FOREST, r = mulberry(Math.imul((w.seed >>> 0) ^ 0x61a17, 0x9E3779B1)), cells = [], lane = i => (i - (F.n - 2) / 2) * F.pitch, start = (GROUND_START[w.map] || [Infinity])[0];
   w.giantRng = mulberry(Math.imul((w.seed >>> 0) ^ 0x9147d, 0x85EBCA6B));
-  for (let j = 0; j < F.n - 1; j++) for (let i = 0; i < F.n - 1; i++) { const x = lane(i), z = lane(j); if (x !== 0 && (z > 0 || (z === 0 && x > 0)) && Math.abs(z) <= start - GIANT.clear) cells.push([x, z]); }
+  const hunt = w.battle === 'hunt', T = HUNT_WOOD; // (the hunt's own forest (battles.js huntWoodLayout): its meadows, and the odd one in the middle)
+  if (hunt) for (const [x, z] of T.meadows) cells.push([Math.round(x + (r() * 2 - 1) * T.jitter), Math.round(z + (r() * 2 - 1) * T.jitter)]);
+  else for (let j = 0; j < F.n - 1; j++) for (let i = 0; i < F.n - 1; i++) { const x = lane(i), z = lane(j); if (x !== 0 && (z > 0 || (z === 0 && x > 0)) && Math.abs(z) <= start - GIANT.clear) cells.push([x, z]); }
   const spots = []; const add = (x, z, k, size) => spots.push([x, z, k, size]);
   for (let n = 0; n < Math.floor(F.giants / 2) && cells.length; n++) { const [x, z] = cells.splice(Math.floor(r() * cells.length), 1)[0], k = Math.floor(r() * 4), size = 1; add(x, z, k, size); add(-x, -z, (k + 2) % 4, size); }
-  if (F.giants % 2 && cells.length) { const [x, z] = cells.splice(Math.floor(r() * cells.length), 1)[0], sg = r() < 0.5 ? -1 : 1; add(sg * x, sg * z, Math.floor(r() * 4), 1); }
+  if (F.giants % 2 && hunt) add(T.middle[0], T.middle[1], Math.floor(r() * 4), 1);
+  else if (F.giants % 2 && cells.length) { const [x, z] = cells.splice(Math.floor(r() * cells.length), 1)[0], sg = r() < 0.5 ? -1 : 1; add(sg * x, sg * z, Math.floor(r() * 4), 1); }
   w.giants = spots.map(([x, z, k, size], i) => makeGiant(w, i, x, z, k, FOREST.floor, size)); climbers(w);
 }
 // giants where a map says: [x, y of the ground under it, z, the way it faces, size] each (the wilds)

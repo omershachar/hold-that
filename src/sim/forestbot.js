@@ -14,6 +14,7 @@ import { canLine, ropeOn } from './line.js';
 import { gridOf, near } from './grid.js';
 import { swingFight, faceBody, swingLevel } from './ai.js';
 import { isBig, keepIn } from './bigmaps.js';
+import { giantTop } from './giants.js';
 
 /* Three numbers in a row are by level (ai.level, or the world's difficulty), easiest first, as BOT_SWING's.
    cruise: metres over the ground it flies at. above: metres over itself it ties a rope, at least. least, most: metres from the eye a rope may go. release: metres from the anchor it lets go (and misjudge: by up to this much).
@@ -29,12 +30,15 @@ import { isBig, keepIn } from './bigmaps.js';
    back: metres behind a giant's look it waits; strike: metres off the nape inside which it dives; behind: how far behind the look it must be to dive (the cosine off it, 1 straight behind);
    rescue: the chance it goes for the giant holding a teammate, when it is the nearest; flee: metres past a giant's arm inside which one that has seen it is fled; seen: seconds a giant's sight of it counts;
    cross: m/s it brakes the dive to as it passes the nape (slower is surer: the blade must pass between its shoulders and its head); cut: metres behind the nape the swing's hand passes; sag: how much nearer the giant the dive is aimed, a share of how far off it is; strikeFor: seconds a dive is given before it is given up
-   The look: turn, degrees a second it turns at most, as a pilot's does; a rope goes out only where it looks, so a key is pressed once the look is on the rope's point. wantFor: seconds a point it turns to is kept */
+   The look: turn, degrees a second it turns at most, as a pilot's does; a rope goes out only where it looks, so a key is pressed once the look is on the rope's point. wantFor: seconds a point it turns to is kept
+   The perch (roost 1: it picks one; the hunt only, not in the big rooms): a trunk's side or a bough over a giant's reach (giantTop, `over` m higher), off the giant's way ahead: its path is `ahead` m along its body's heading,
+   and a perch `side` m off that path is the best (one on the path is under its feet, one far off out of a dive). `trip`: how much a metre the bot must fly to it counts against one, a share of a metre off the best side;
+   `repick`: seconds a perch is kept before it looks again, and `stay`: metres off the best side the one it is on is let off, so it is not left for one a little better. On a perch over its reach, not being shaken, it does not flee a giant that hunts it: it keeps still there for a teammate's dive, or its own */
 export const BOT_FOREST = { pick: 8, retry: 6, sense: 3, cruise: [20, 24, 26], above: 6, least: 14, most: LINE.range - 3, release: [10, 15, 16], misjudge: [4, 1.5, 0.5], lead: 4, hold: 1.8, top: [32, 30, 30],
   brake: [-2, 2, 3], late: [0.4, 0.1, 0], lateFor: 0.25, tuck: [10, 6, 5], low: [2, 3, 3.5], full: [7, 8.5, 9], engage: 40, pass: 1.5, walk: 24, jump: 9, jumpUp: 0.25, lowFoe: 4, aside: 3,
   fast: [46, 42, 40], slow: [34, 32, 30], lookAhead: 2, miss: 1.8, at: 0.45, early: [5, 2, 1], commit: [0.5, 0.9, 1], feint: [0, 0, 0.1], wide: 6,
   wary: [0, 1, 1], mind: 90, perch: [0, 5, 7], back: 10, strike: [0, 24, 28], behind: [1, 0.3, 0.1], rescue: [0, 0.5, 1], flee: 14, seen: 1, cross: [14, 11, 10], cut: 2.2, sag: 0.12, strikeFor: 2.5,
-  turn: [400, 500, 600], wantFor: 0.6 };
+  turn: [400, 500, 600], wantFor: 0.6, roost: [0, 1, 1], over: 1.5, ahead: 24, side: 11, trip: 0.15, repick: 1, stay: 12, front: 5, ropeOff: 3 };
 
 /* Each side's bots may have numbers of their own: world.botTune[side] = { cruise: 30, early: [6, 3, 1], ... }, any of BOT_FOREST's, a number for every level or one a level. tuneOf(s) is the table a bot reads:
    BOT_FOREST itself when its side has none, else BOT_FOREST with its side's numbers over it (a table a side, filled afresh each look, so a number turned in either is read at once) */
@@ -133,6 +137,7 @@ export function forestThink(s, dt) {
     else if (!braking) for (let n = 0; n < 2; n++) { const l = n ? s.line2 : s.line; if (!l) continue; const i = l.side < 0 ? 0 : 1, at = anchorOf(l); _v.subVectors(at, s.pos); const r = _v.length();
       if (F.brk[i]) { if (!over && (sp < B.slow[k] || l.t > 0.6)) F.keys[i] = false; continue; }
       if (P && shaky(l)) { F.keys[i] = false; continue; } // a tree a giant shakes or tears down: off it
+      if (keep && P.perch && !ropeAt(l, F.perch.at) && ropeAt(n ? s.line : s.line2, F.perch.at)) { F.keys[i] = false; continue; } // (the other is on the perch: this one would only pull it off its way)
       if (keep && l.t < 4) continue; // (riding it in to the trunk, to hold on there)
       if (r < F.rel || (sp > 4 && _v.dot(s.vel) < 0.1 * r * sp && l.t > 0.3) || l.t > B.hold || (landing && vy < 0 && meets > GRAV.landFrom + 4) || (over && _v.dot(s.vel) > 0)) F.keys[i] = false; }
     // trouble with nothing in hand: a rope out for the brake, or else the roll
@@ -149,7 +154,7 @@ export function forestThink(s, dt) {
     // the next rope: none in hand, or the one in hand is nearly done (a dive waits while the look still turns to a brake)
     if (striking) { if (!fired && !brake && !F.strike.rope) strikeRope(s, F, P.g); }
     else if (!fired && !braking && !landing && s.gas > 0.3) {
-      const l1 = s.line || s.line2, due = ropes === 0 || (!keep && ropes === 1 && anchorOf(l1).distanceTo(s.pos) < F.rel + B.lead);
+      const l1 = s.line || s.line2, due = ropes === 0 || (!keep && ropes === 1 && (anchorOf(l1).distanceTo(s.pos) < F.rel + B.lead || (P && P.reach)));
       if (due && !over && (sp < B.top[k] || ropes === 0)) { const y = P ? P.y : t && close ? Math.max(t.pos.y + 4, floorY(s.pos) + 8) : Math.max(s.pos.y + B.above, floorY(s.pos) + B.cruise[k] + 8); fire(s, F, _g, y, k, t && close ? crossing(s, t) : null, false); }
     }
   } else if (!stunned && P && (striking || still || (keep && !onFooting(s)))) {
@@ -219,7 +224,7 @@ function giantGoal(s, k, goal) {
      holds on to a trunk there and keeps still while the giant faces it, and from within `strike` m of the nape, `behind` its look and over it, dives (strikeRope, strikeCut).
    Writes where it goes into `goal` and returns F.gp: { mode: 'flee' | 'go' | 'wait' | 'strike', g, y (the height to tie ropes at), keep (ride the rope in to its trunk and hold on there) }, or null with no giant near */
 function giantPlan(s, k, F, goal) {
-  const B = T, side = s.army.side, P = F.gp || (F.gp = { mode: null, g: null, y: 0, keep: false }); let near = null, threat = null, td = Infinity, best = null, bs = Infinity, help = null;
+  const B = T, side = s.army.side, P = F.gp || (F.gp = { mode: null, g: null, y: 0, keep: false, perch: null, reach: false }); let near = null, threat = null, td = Infinity, best = null, bs = Infinity, help = null;
   if (F.strike && (F.strike.g.down || W.time > F.strike.t0 + B.strikeFor || F.strike.done)) { F.strike = null; F.strikeAt = W.time + 0.5; }
   for (const g of W.giants) { if (g.down) continue;
     const dx = s.pos.x - g.pos.x, dz = s.pos.z - g.pos.z, d = Math.hypot(dx, dz); if (d > B.mind) continue; near = g;
@@ -229,15 +234,31 @@ function giantPlan(s, k, F, goal) {
       const key = g.held * 64 + g.i + (g.act ? g.act.t0 : 0); if (F.rk !== key) { F.rk = key; F.rgo = rand() < B.rescue[k]; }
       if (F.rgo && nearestOf(s, g)) help = g; }
     const front = d > 1e-6 ? (dx * g.face[0] + dz * g.face[1]) / d : 0, busy = g.held >= 0 || g.meal || !!g.odd || (g.target >= 0 && g.target !== s.id);
-    const sc = d + 30 * (front + 1) - (busy ? 25 : 0); if (sc < bs) { bs = sc; best = g; } }
+    const sc = d + 30 * (front + 1) - (busy ? 25 : 0) - (B.roost[k] && W.arena === 'hunt' && F.perch && F.perch.g === g ? 15 : 0); if (sc < bs) { bs = sc; best = g; } } // (the giant it has a perch for keeps it, a little)
+  P.perch = null; P.reach = false;
   if (!near) { F.strike = null; P.mode = null; return null; }
   if (F.strike) { P.mode = 'strike'; P.g = F.strike.g; P.keep = false; P.y = s.pos.y; goal.copy(P.g.weak.c); return P; }
   const g = help || best, n = g.weak.c, top = g.pos.y + g.h * g.low, fx = g.face[0], fz = g.face[1], dx = s.pos.x - g.pos.x, dz = s.pos.z - g.pos.z, d = Math.hypot(dx, dz) || 1e-6;
   const front = (dx * fx + dz * fz) / d, dn = Math.hypot(s.pos.x - n.x, s.pos.z - n.z), up = s.pos.y - n.y;
   P.g = g; P.keep = false;
   if ((!threat || threat === help) && dn < B.strike[k] && up > Math.max(5, 0.45 * dn) && front < (help ? 0.3 : -B.behind[k]) && -(dx * fx + dz * fz) > B.cut + 3 && canLine(s) && s.gas > 0.5 && !(W.time < F.strikeAt) && headed(s, strikeAt(g, _best))) { F.strike = { g, t0: W.time, rope: false, hand: -1, done: false, swung: false, off: rand(-1, 1) * B.early[k] * STEP }; P.mode = 'strike'; P.y = s.pos.y; goal.copy(n); return P; }
-  if (threat && threat !== help) { const h = threat, ax = s.pos.x - h.pos.x, az = s.pos.z - h.pos.z, al = Math.hypot(ax, az) || 1; // away from it, and up over its head
+  // (perches are the hunt's, in the rooms that are not big: the duel's and team fight's bots, and the wilds', fly as they did.) On a perch over the reach of the one after it, not a climber, and nobody shaking it: it keeps still there, out of its hands and its leaps
+  const roost = B.roost[k] && W.arena === 'hunt' && !isBig(W), safe = threat && roost && !threat.kind.climber && !!s.contact && !!s.contact.star && PERCH.includes(s.contact.star.part) && !shaky(null, s.contact.star) && !threat.climb && s.pos.y > giantTop(threat);
+  if (threat && threat !== help && !safe) { const h = threat, ax = s.pos.x - h.pos.x, az = s.pos.z - h.pos.z, al = Math.hypot(ax, az) || 1; // away from it, and up over its head
     P.mode = 'flee'; P.y = h.pos.y + h.h * h.low + B.perch[k] + 8; goal.set(s.pos.x + ax / al * 40, P.y, s.pos.z + az / al * 40); return P; }
+  // a perch over its reach and off its way (roost): a rope to it, ridden in and held, and there still until the nape passes within a dive
+  const pp = roost ? perchOf(s, g, F) : null;
+  if (pp) { const st = pp.st; P.y = pp.y; P.perch = st;
+    // the face toward its way (on the far side the perch's own trunk stands between the bot and the dive): a rope to it, from out in front of it
+    const nx = pp.nx, nz = pp.nz; _p.set(nx ? (nx > 0 ? st.max.x : st.min.x) - nx * 0.2 : st.c.x, clamp(pp.y, st.min.y + 0.5, st.max.y - 0.5), nz ? (nz > 0 ? st.max.z : st.min.z) - nz * 0.2 : st.c.z);
+    pp.at.copy(_p); goal.set(_p.x + nx * B.front, _p.y, _p.z + nz * B.front);
+    _eye.copy(s.pos); _eye.y += EYE; const pd = _eye.distanceTo(_p), cn = s.contact && s.contact.star === st ? s.contact.n : null, high = s.pos.y > giantTop(g);
+    // on it, high, on a face the nape is seen from (or not yet within a dive): it waits there
+    const ox = n.x - s.pos.x, oz = n.z - s.pos.z, ol = Math.hypot(ox, oz) || 1, on = !!cn && high && (cn.x * nx + cn.z * nz > 0.5 || (cn.x * ox + cn.z * oz) / ol > -0.2 || ol > B.strike[k]);
+    const roped = ropeAt(s.line, _p) || ropeAt(s.line2, _p);
+    P.mode = on && !help ? 'wait' : 'go'; P.keep = !help && (on || roped || s.gas < B.low[k] + 1);
+    if (!on && !roped && !help && pd > 4 && pd < LINE.range - 2) { _d.subVectors(_p, _eye).divideScalar(pd); const hit = rayEnv(_eye, _d); if (hit >= pd - 1.5 && hit <= pd + 0.5 && !(F.wantB && W.tick <= F.wantT)) { F.want.copy(_p); F.wantT = W.tick; F.wantB = false; P.reach = true; } } // (the point to tie to is the perch itself, seen: fire turns the look to it)
+    return P; }
   // round to its back, over its head; and there (or anywhere high on a trunk while it faces this way) still
   P.y = top + B.perch[k]; goal.set(g.pos.x - fx * B.back, P.y, g.pos.z - fz * B.back);
   const high = s.pos.y > top + B.perch[k] - 6, onTrunk = !!s.contact && !onFooting(s) && !shaky(null, s.contact.star);
@@ -245,6 +266,24 @@ function giantPlan(s, k, F, goal) {
   P.keep = !help && (s.gas < B.low[k] + 1 || (high && Math.hypot(s.pos.x - goal.x, s.pos.z - goal.z) < 12)); // (low on gas, or there: ride the rope to its trunk and hold on)
   return P;
 }
+/* The perch for giant g: the trunk or bough whose side, over its reach, is nearest `side` m off its way ahead (from where it stands, `ahead` m along its body's heading), less what the flight there costs.
+   The one it is on is kept a little (so it does not hop between two alike), and a choice is kept `repick` s. Returns F.perch: { st, g, y (the height to tie at) }, or null when no box in the room is over its reach */
+const PERCH = ['trunk', 'bough'];
+function perchOf(s, g, F) {
+  const B = T, p = F.perch || (F.perch = { st: null, g: null, t: -1e9, y: 0, nx: 1, nz: 0, at: V3() });
+  if (p.st && p.g === g && W.time < p.t + B.repick && PERCH.includes(p.st.part) && !p.st.felled && !shaky(null, p.st)) return p;
+  const top = giantTop(g) + B.over, hx = dcos(g.yaw), hz = dsin(g.yaw); let best = null, bs = Infinity, by = 0;
+  for (const st of W.stars) { if (!PERCH.includes(st.part) || st.felled || shaky(null, st)) continue;
+    const y = st.part === 'bough' ? st.c.y : top; if (st.part === 'bough' ? y < top - B.over + 0.5 : st.max.y - 1 < top) continue; // (a bough is hung from where it is; a trunk at the height wanted)
+    const ux = st.c.x - g.pos.x, uz = st.c.z - g.pos.z, along = clamp(ux * hx + uz * hz, 0, B.ahead), off = Math.hypot(ux - hx * along, uz - hz * along);
+    const sc = Math.abs(off - B.side) + B.trip * Math.hypot(st.c.x - s.pos.x, st.c.z - s.pos.z) - (s.contact && s.contact.star === st ? B.stay : 0);
+    if (sc < bs) { bs = sc; best = st; by = y; } }
+  p.g = g; p.t = W.time; p.st = best; p.y = by; if (!best) return null;
+  const qa = clamp((best.c.x - g.pos.x) * hx + (best.c.z - g.pos.z) * hz, 0, B.ahead), qx = g.pos.x + hx * qa - best.c.x, qz = g.pos.z + hz * qa - best.c.z; // (the face that looks at the nearest of its way)
+  if (Math.abs(qx) >= Math.abs(qz)) { p.nx = qx >= 0 ? 1 : -1; p.nz = 0; } else { p.nx = 0; p.nz = qz >= 0 ? 1 : -1; } return p;
+}
+// a rope whose anchor is within `ropeOff` m of the point p
+const ropeAt = (l, p) => !!l && !l.body && anchorOf(l).distanceTo(p) < T.ropeOff;
 // still enough, or already flying at p, for a rope's pull to carry it there and not round it
 const headed = (s, p) => { const sp = s.vel.length(); return sp < 8 || _v.subVectors(p, s.pos).dot(s.vel) > 0.8 * _v.length() * sp; };
 // is s the nearest to giant g of its side's free pilots?

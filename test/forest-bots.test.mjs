@@ -1,7 +1,7 @@
 // Bots in the forest (src/sim/forestbot.js): they fly on the two ropes and fight with two swords, through the command a pilot sends.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, sanitizeCommand, drainEvents, stateHash, bind, tuneOf, BOT_FOREST, GRAV, GIANT } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, sanitizeCommand, drainEvents, stateHash, bind, tuneOf, BOT_FOREST, GRAV, GIANT, giantTop } from '../src/sim/index.js';
 import { stillGiants } from './helpers.mjs';
 
 // a forest duel between two bots of the given levels, for `seconds`: what each did, the score and the hash. each(w) runs after every tick
@@ -62,10 +62,10 @@ function hunt(seed, level, seconds = 90, tune = null) {
   return { killed, eaten, rescues, hash: stateHash(w), w };
 }
 
-test('a level-2 forest bot at rest over and behind a giant that stands still dives past the back of its neck and kills it, in at least 6 of 8 rooms', () => {
+test('a level-2 forest bot at rest over and behind a giant that stands still in the open dives past the back of its neck and kills it, in at least 6 of 8 rooms', () => {
   let kills = 0;
   for (let seed = 1; seed <= 8; seed++) {
-    const w = createWorld({ map: 'forest', battle: 'hunt', pilots: 0, seed }); bind(w); const g = w.giants[0], [s, ...rest] = w.soldiers, [fx, fz] = g.face;
+    const w = createWorld({ map: 'forest', battle: 'hunt', pilots: 0, seed }); bind(w); const g = w.giants[w.giants.length - 1], [s, ...rest] = w.soldiers, [fx, fz] = g.face; // (the odd giant, in the open middle of the hunt's forest: HUNT_WOOD.middle)
     for (const h of w.giants) h.still = true; for (const o of rest) { o.dormant = true; o.pos.set(0, -500, 0); }
     s.ai.level = 2; s.pos.set(g.weak.c.x - fx * 12, g.weak.c.y + 10, g.weak.c.z - fz * 12); s.vel.set(0, 0, 0); s.contact = null; s.grab = false;
     for (let i = 0; i < 240 && !g.down; i++) step(w); if (g.down) kills++;
@@ -81,13 +81,14 @@ test('in six 90 s forest hunts level-2 bots kill more giants than level-0 bots, 
 });
 
 test('a forest bot fires a rope only along a look within 15 degrees of its look the tick before, in duels and hunts, so it never ropes behind its back', () => {
-  let fires = 0, worst = 0;
+  const fires = { duel: 0, hunt: 0 }; let worst = 0;
   for (const battle of ['duel', 'hunt']) for (let seed = 1; seed <= 2; seed++) {
     const w = createWorld({ map: 'forest', battle, pilots: 0, seed }); w.soldiers.forEach((s, i) => { s.ai.level = i % 3; });
     for (let i = 0; i < 1200; i++) { const was = w.soldiers.map(s => s.aim.clone()); step(w);
-      for (const e of drainEvents(w)) if (e.type === 'line') { fires++; worst = Math.max(worst, Math.acos(Math.min(1, w.soldiers[e.id].aim.dot(was[e.id]))) * 180 / Math.PI); } }
+      for (const e of drainEvents(w)) if (e.type === 'line') { fires[battle]++; worst = Math.max(worst, Math.acos(Math.min(1, w.soldiers[e.id].aim.dot(was[e.id]))) * 180 / Math.PI); } }
   }
-  assert.ok(fires > 200 && worst <= 15, `${fires} ropes, the worst ${worst.toFixed(1)} degrees off the last look`);
+  // a floor for each, so neither half passes on the other's ropes: the duel's forest gave 96 when both shared a floor of 200 (85 is its share of that); the hunt's own forest (huntWoodLayout) has fewer trunks to rope, and gave 141
+  assert.ok(fires.duel > 85 && fires.hunt > 110 && worst <= 15, `${JSON.stringify(fires)} ropes, the worst ${worst.toFixed(1)} degrees off the last look`);
 });
 
 test('a side\'s own bot numbers are read by that side\'s bots only, and a world with none hashes as it did', () => {
@@ -112,4 +113,13 @@ test('a level-2 hunt bot over and behind a giant holding its teammate dives at o
     for (let i = 0; i < 240 && o.inHand; i++) { step(w); for (const e of drainEvents(w)) if (e.type === 'giantFree' && e.id === o.id && e.how === 'nape') freed++; }
   } } finally { GIANT.grabShare = share; }
   assert.ok(freed >= 2, `${freed} of 8`);
+});
+
+test('a level-2 hunt bot waits for a giant only on a trunk or a bough, over the reach of that giant, and in four 30 s hunts its four bots wait there over 20 s in all', () => {
+  let waits = 0;
+  for (let seed = 1; seed <= 4; seed++) { const w = createWorld({ map: 'forest', battle: 'hunt', pilots: 0, seed }); bind(w); w.soldiers.forEach(s => { s.ai.level = 2; });
+    for (let i = 0; i < 1800; i++) { step(w); drainEvents(w);
+      for (const s of w.soldiers) { const P = s.ai.f && s.ai.f.gp; if (!P || P.mode !== 'wait' || !P.perch) continue; waits++;
+        assert.ok(['trunk', 'bough'].includes(s.contact.star.part) && s.pos.y > giantTop(P.g), `seed ${seed} tick ${i}: waiting at ${s.pos.y.toFixed(1)} on a ${s.contact.star.part}, the giant reaches ${giantTop(P.g).toFixed(1)}`); } } }
+  assert.ok(waits > 20 * 60, `${waits} bot-ticks waiting`);
 });
