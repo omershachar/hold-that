@@ -11,7 +11,7 @@ const DEF = knobDefaults({ GRAV, LINE, TRIM, PUSH_MAX, BOT_FOREST, GIANT, STRIKE
 
 test('every card has numbers, every number says itself in a player\'s words, and the bots start at the middle level', () => {
   for (const c of CARDS) assert.ok(KNOBS.some(k => k.card === c.id), c.id);
-  assert.equal(sayValue('g', 9.81 * 1.5, DEF.g), '1.5x today'); assert.equal(sayValue('stagger', 30, DEF.stagger), '0.5 s'); assert.equal(sayValue('rollKeep', 0.85), '85%'); assert.equal(sayValue('botsK', 2), 'Harder'); assert.equal(sayValue('rope', 45), '45 m');
+  assert.equal(sayValue('g', 9.81 * 1.5, DEF.g), '1.5x as built'); assert.equal(sayValue('stagger', 30, DEF.stagger), '0.5 s'); assert.equal(sayValue('rollKeep', 0.85), '85%'); assert.equal(sayValue('botsK', 2), 'Harder'); assert.equal(sayValue('rope', 45), '45 m');
   assert.equal(DEF.botsK, 1); assert.equal(DEF.cruise, BOT_FOREST.cruise[1]);
   for (const k of KNOBS) assert.ok(!/ticks|m\/s²|GRAV|\b[a-z]+[A-Z]/.test(k.label), `${k.key}: "${k.label}" is in plain words`);
 });

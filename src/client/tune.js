@@ -8,7 +8,7 @@
 //   at 'world.gravity': the running world's own gravity; at 'jump': no table holds it (PUSH_MAX is a constant), so the
 //   page scales its own pilot's push just after the rules made it (bots are not scaled); at 'bots': every bot's level
 //   (ai.level, which the rules read; at its default nothing is written and the world's difficulty decides, as before).
-//   show: how the number is said: 'x' as so many times the rules' own ("1.4x today"), 's60' ticks said as seconds,
+//   show: how the number is said: 'x' as so many times the rules' own ("1.4x as built"), 's60' ticks said as seconds,
 //   '%' a share said in hundredths, 'level' a bot's level said in words, 'fury' the giants' fury with its word, or a unit ('m', 'm/s', 's').
 //   at 'giant.run', 'giant.hold', 'giant.count': one number the page spreads over several of the giants' (giantWrites); at 'giant.reach':
 //   the running world's giants' arms (g.L), as a share of what the rules built them with.
@@ -141,7 +141,7 @@ export const fullSet = (vals, def) => Object.fromEntries(KNOBS.map(k => [k.key, 
 const trim = (v, dp) => { const s = v.toFixed(dp); return dp ? s.replace(/\.?0+$/, '') : s; };
 export function sayValue(k, v, def) {
   if (typeof k === 'string') k = knob(k); if (v == null || !k) return '';
-  if (k.show === 'x') return `${trim(v / def, 2)}x today`;
+  if (k.show === 'x') return `${trim(v / def, 2)}x as built`;
   if (k.show === 's60') return `${trim(v / 60, 2)} s`;
   if (k.show === '%') return `${Math.round(v * 100)}%`;
   if (k.show === 'level') return LEVEL_WORD[v] || String(v);
@@ -226,7 +226,7 @@ export const DOES = {
   early: 'How badly a bot times its cut.', misjudge: 'How far off a bot lets go of a rope.', commit: 'How often a bot goes through with a pass.', feint: 'How often a bot fakes a pass.',
   cruise: 'How high bots fly while they look for you.', low: 'Gas a bot keeps before it lands to fill up.',
 };
-// a raw unit beside an 'x' number, so "1.4x today" also says what it is
+// a raw unit beside an 'x' number, so "1.4x as built" also says what it is
 export const UNIT = { g: 'm/s²', pull: 'm/s²', air: 'm/s²', pullMost: 'm/s²', breakG: 'm/s²' };
 // where a value sits on its knob's slider, 0 to 100
 export const knobPct = (k, v) => Math.max(0, Math.min(100, (v - k.min) / (k.max - k.min) * 100));
