@@ -3,7 +3,7 @@
 //
 // Flying: a rope on a trunk ahead and above, toward where it is going; let go before the anchor, with the other hand already on the next one, so there is nearly always a rope in hand.
 // A rope in hand is also the brake: Grab held with a rope out, when the flight is about to meet something, takes the speed down to one that hurts nobody (gravity.ropePull). With no rope to brake on, a Tuck press
-// just before the ground or a trunk is the roll. When the tank runs low it comes down, lands on the brake and stands until it is full again.
+// just before the ground or a trunk is the roll. When the tank runs low it comes down, lands on the brake and stands until it is full again; in the duel it rides a rope in to a trunk near the one it fights instead, and fills there (a perch fills three times as fast).
 // Fighting: near the one it fights, it picks ropes whose pull carries it past them within a sword's reach, and the real swing's timing (ai.swingFight) cuts, guards and chains, the left hand's sword after the right's.
 import { V3, GRAV, GIANT, LINE, EYE, R, HY, STEP, TRIM, ARC, STYLES, swordOf, clamp } from './constants.js';
 import { W, rand } from './ctx.js';
@@ -23,7 +23,7 @@ import { giantTop } from './giants.js';
    low: seconds of gas at which it comes down to refill; full: what it waits for. engage: metres inside which the one it fights is where it goes. pass: metres off the one it fights it wants a rope's pull to carry it.
    walk: metres inside which, on footing with them no more than lowFoe metres off the ground, it walks at them; jump: inside this it jumps at them, jumpUp metres up a metre away. aside: metres a trunk must be off the way it flies.
    most speed: fast, m/s past which it lets go of what pulls it on and ties a rope behind to brake; slow, what it brakes down to.
-   The pass: lookAhead, seconds ahead it plans the crossing for; miss: metres off them it steers the crossing to, on the jets; at: the share of its swing's time before the crossing that it presses; early: ticks its timing is off by, at most;
+   The pass: lookAhead, seconds ahead it plans the crossing for; miss: metres off them it steers the crossing to, on the jets; passAt: the share of its swing's time before the crossing that it presses, in a pass at a pilot (earlier is the better bot's: its blade is out first); at: the same against a giant's nape; early: ticks its timing is off by, at most;
    pick: the boxes looked along for a rope, at most; retry: ticks it waits after finding none; sense: ticks between looks along its flight for what it will meet.
    legsUnder: m/s of closing under which a pass is too slow to decide (STRIKE) and goes for the legs, legsAt metres under their middle, since only the legs freeze short of deciding.
    commit: the chance it steers the jets onto the crossing at all; feint: the chance, once a pass, that it lets go late and ties on elsewhere.
@@ -34,12 +34,14 @@ import { giantTop } from './giants.js';
    The look: turn, degrees a second it turns at most, as a pilot's does; a rope goes out only where it looks, so a key is pressed once the look is on the rope's point. wantFor: seconds a point it turns to is kept
    The perch (roost 1: it picks one; the hunt only, not in the big rooms): a trunk's side or a bough over a giant's reach (giantTop, `over` m higher), off the giant's way ahead: its path is `ahead` m along its body's heading,
    and a perch `side` m off that path is the best (one on the path is under its feet, one far off out of a dive). `trip`: how much a metre the bot must fly to it counts against one, a share of a metre off the best side;
-   `repick`: seconds a perch is kept before it looks again, and `stay`: metres off the best side the one it is on is let off, so it is not left for one a little better. On a perch over its reach, not being shaken, it does not flee a giant that hunts it: it keeps still there for a teammate's dive, or its own */
+   `repick`: seconds a perch is kept before it looks again, and `stay`: metres off the best side the one it is on is let off, so it is not left for one a little better. On a perch over its reach, not being shaken, it does not flee a giant that hunts it: it keeps still there for a teammate's dive, or its own
+   The duel's refill (upRefill 1): under `upLow` s of gas (more than `low`: the ride in burns some), it does not come down to the ground (GRAV.refill) but ties a rope toward the one it fights, `upOver` m over them, rides it in to the trunk and holds on there (a perch: GRAV.perch, three times as fast),
+   and leaves at `full` as on the ground; within `jetIn` m past GRAV.near of the anchor (where a rope only holds) the jets push it in to the trunk. Under `dry` s of gas it is too low to ride a rope in, and comes down as before; on the ground it stands and fills until it has `rideOff` s, enough to reach a perch */
 export const BOT_FOREST = { pick: 8, retry: 6, sense: 3, cruise: [20, 24, 26], above: 6, least: 14, most: LINE.range - 3, release: [10, 15, 16], misjudge: [4, 1.5, 0.5], lead: 4, hold: 1.8, top: [32, 30, 30],
   brake: [2, 3, 4], late: [0.15, 0.05, 0], lateFor: 0.25, tuck: [6, 3, 1], low: [2, 3, 3.5], full: [7, 8.5, 9], engage: 40, pass: 1.5, walk: 24, jump: 9, jumpUp: 0.25, lowFoe: 4, aside: 3,
-  fast: [46, 42, 40], slow: [34, 32, 30], lookAhead: 2, miss: 1.8, at: 0.45, early: [5, 2, 1], commit: [0.5, 0.9, 1], feint: [0, 0, 0.1], wide: 6,
+  fast: [46, 42, 40], slow: [34, 32, 30], lookAhead: 2, miss: [1.8, 0.9, 0.6], at: 0.45, passAt: [0.45, 0.6, 0.7], early: [5, 2, 1], commit: [0.5, 0.9, 1], feint: [0, 0, 0.1], wide: 6,
   wary: [0, 1, 1], mind: 90, perch: [0, 5, 7], back: 10, strike: [0, 24, 28], behind: [1, 0.3, 0.1], rescue: [0, 0.5, 1], flee: 14, seen: 1, cross: [14, 11, 10], cut: 1.6, sag: 0.12, strikeFor: 2.5, inside: 0.1, legsUnder: 25, legsAt: 0.5, keepUnder: 2, keepFor: [0.6, 1, 1.2], safe: [34, 33, 32], react: 0.2, free: [32, 31, 30], lame: 12,
-  turn: [400, 500, 600], wantFor: 0.6, roost: [0, 1, 1], over: 1.5, ahead: 24, side: 11, trip: 0.15, repick: 1, stay: 12, front: 5, ropeOff: 3 };
+  turn: [400, 500, 600], wantFor: 0.6, upRefill: [1, 1, 1], upLow: 5, upOver: 4, dry: 0.5, rideOff: 2.5, jetIn: 1.5, roost: [0, 1, 1], over: 1.5, ahead: 24, side: 11, trip: 0.15, repick: 1, stay: 12, front: 5, ropeOff: 3 };
 
 /* Each side's bots may have numbers of their own: world.botTune[side] = { cruise: 30, early: [6, 3, 1], ... }, any of BOT_FOREST's, a number for every level or one a level. tuneOf(s) is the table a bot reads:
    BOT_FOREST itself when its side has none, else BOT_FOREST with its side's numbers over it (a table a side, filled afresh each look, so a number turned in either is read at once) */
@@ -57,6 +59,8 @@ const _aim = [0, 0, 0], _at = V3(), _fp = V3(), _m = V3(), _rv = V3(), _eye = V3
 const floorY = (p = null) => (p && W.groundAt ? W.groundAt(p.x, p.z) : -HY) + R;
 const anchorOf = l => l.wraps && l.wraps.length ? l.wraps[l.wraps.length - 1].at : l.body ? l.body.pos : l.at;
 const onFooting = s => !!s.contact && s.contact.n.y >= GRAV.footing;
+// on a perch's star (GRAV.perchOn), held or not yet: one still sliding along a bough it has just reached is there, though it fills nothing until it holds on or stops (gravity.perched)
+const onPerch = s => !!s.contact && s.contact.kind === 'star' && !!s.contact.star && GRAV.perchOn.includes(s.contact.star.part);
 
 function foeOf(s) { let best = null, bd = Infinity; for (const e of W.soldiers) { if (e.army.side === s.army.side || e.dormant || !isActive(e)) continue; const d = e.pos.distanceToSquared(s.pos); if (d < bd) { bd = d; best = e; } } return best; }
 
@@ -115,8 +119,11 @@ export function forestThink(s, dt) {
   // the giants: with no pilot to fight (the hunt), mad ones are hunted from above and behind (giantPlan); else, and calm ones, kept clear of (giantGoal). The careless bot (wary 0) flies as it always did
   const P = W.giants && !t && GIANT.fury > 0 && B.wary[k] ? giantPlan(s, k, F, _g) : null, nape = P ? null : giantGoal(s, k, _g);
   const striking = !!P && P.mode === 'strike', still = !!P && P.mode === 'wait', keep = !!P && P.keep; // keep: a giant near, so the rope in hand is ridden to its trunk and held, never let go of to come down
-  const dist = t ? t.pos.distanceTo(s.pos) : Infinity, close = dist < B.engage, landing = !keep && (s.gas < B.low[k] || (F.down && s.gas < B.full[k]));
-  F.down = landing && !onFooting(s);
+  const dist = t ? t.pos.distanceTo(s.pos) : Infinity, close = dist < B.engage;
+  // the duel, low on gas: up to a perch near the one it fights (upRefill), not down to the ground, unless it is too low to ride a rope in
+  const perchy = !!t && W.arena === 'duel' && !!B.upRefill[k], lowAt = perchy ? B.upLow : B.low[k]; // (lowAt: under it, a near foe does not call it off its footing: it would only go straight back up)
+  const up = perchy && !keep && s.gas > B.dry && (s.gas < B.upLow || (F.up && s.gas < B.full[k])), landing = !keep && !up && (s.gas < B.low[k] || (F.down && s.gas < B.full[k]));
+  F.down = landing && !onFooting(s); F.up = up && fly;
   // where it looks when nothing below wants the look: the one it fights, near, or the back of the neck it dives for or waits behind (level, once the rope is out: the cut's line). A cut or a dive then starts from a look already on it
   const lk = t && dist < B.engage ? t.pos : P && P.mode !== 'flee' && P.mode !== 'go' ? P.g.weak.c : nape ? nape.weak.c : null;
   if (lk) { _m.copy(lk); _m.x -= s.pos.x; _m.y -= s.pos.y + EYE; _m.z -= s.pos.z; if (striking && F.strike.rope) _m.y = 0; const l = _m.length(); if (l > 1e-3) { c.aim[0] = _m.x / l; c.aim[1] = _m.y / l; c.aim[2] = _m.z / l; } }
@@ -143,7 +150,8 @@ export function forestThink(s, dt) {
       if (F.brk[i]) { if (!over && (sp < B.slow[k] || l.t > 0.6)) F.keys[i] = false; continue; }
       if (P && shaky(l)) { F.keys[i] = false; continue; } // a tree a giant shakes or tears down: off it
       if (keep && P.perch && !ropeAt(l, F.perch.at) && ropeAt(n ? s.line : s.line2, F.perch.at)) { F.keys[i] = false; continue; } // (the other is on the perch: this one would only pull it off its way)
-      if (keep && l.t < 4) continue; // (riding it in to the trunk, to hold on there)
+      if (up && ropes === 2 && r > anchorOf(n ? s.line : s.line2).distanceTo(s.pos)) { F.keys[i] = false; continue; } // (going up to a perch: the nearer rope is the one ridden in; the other would only pull against it)
+      if ((keep || up) && l.t < 4) continue; // (riding it in to the trunk, to hold on there)
       if (r < F.rel || (sp > 4 && _v.dot(s.vel) < 0.1 * r * sp && l.t > 0.3) || l.t > B.hold || (landing && vy < 0 && meets > GRAV.landFrom + 4 && vg < GRAV.hurt - 2) || (over && _v.dot(s.vel) > 0)) { F.keys[i] = hold1 && !(over && F.brk[1 - i]); if (F.keys[i]) c.grab = true; } } // (kept, it is ridden in to a landing on the brake)
     // trouble with nothing in hand: a rope out for the brake, or else the roll
     const danger = (vg > GRAV.hurt - 1 && tg < 1.2) || (sp > GRAV.hurt && meets / sp < 0.7);
@@ -155,8 +163,8 @@ export function forestThink(s, dt) {
     // the next rope: none in hand, or the one in hand is nearly done (a dive waits while the look still turns to a brake)
     if (striking) { if (!fired && !brake && !F.strike.rope) strikeRope(s, F, P.g); }
     else if (!fired && !braking && !landing && s.gas > 0.3) {
-      const l1 = s.line || s.line2, due = ropes === 0 || (!keep && ropes === 1 && (anchorOf(l1).distanceTo(s.pos) < F.rel + B.lead || (P && P.reach)));
-      if (due && !over && (sp < B.top[k] || ropes === 0)) { const y = P ? P.y : t && close ? Math.max(t.pos.y + 4, floorY(s.pos) + 8) : Math.max(s.pos.y + B.above, floorY(s.pos) + B.cruise[k] + 8); fire(s, F, _g, y, k, t && close ? crossing(s, t) : null, false); }
+      const l1 = s.line || s.line2, due = ropes === 0 || (!keep && !up && ropes === 1 && (anchorOf(l1).distanceTo(s.pos) < F.rel + B.lead || (P && P.reach)));
+      if (due && !over && (sp < B.top[k] || ropes === 0)) { const y = P ? P.y : up ? Math.max(t.pos.y + B.upOver, floorY(s.pos) + 8) : t && close ? Math.max(t.pos.y + 4, floorY(s.pos) + 8) : Math.max(s.pos.y + B.above, floorY(s.pos) + B.cruise[k] + 8); fire(s, F, _g, y, k, t && close && !up ? crossing(s, t) : null, false); }
     }
   } else if (!stunned && P && (striking || still || (keep && !onFooting(s)))) {
     // a giant near: on a trunk it holds on and keeps still (the tank fills), and from there it dives
@@ -167,15 +175,19 @@ export function forestThink(s, dt) {
     // on something: stand (or hold on) until the tank is full enough, walk at them if they are here too, else go
     if (!onFooting(s)) c.grab = true; // a trunk: hold on to it
     // they are low and near: it goes on foot, and jumps at them from a few metres, which costs no gas
-    const both = t && onFooting(s) && t.pos.y - floorY(t.pos) < B.lowFoe && dist < B.walk;
+    const both = t && onFooting(s) && t.pos.y - floorY(t.pos) < B.lowFoe && dist < B.walk, lowDown = perchy && onFooting(s) && !onPerch(s) && s.gas >= B.rideOff && s.gas < B.full[k];
     if (both) { c.move[1] = 1; if (dist < B.jump && s.pushCd <= 0 && !s.fr.legs) { _m.subVectors(crossing(s, t), s.pos); _m.y = Math.max(_m.y, 0) + dist * B.jumpUp; _m.normalize(); c.push = { dir: [_m.x, _m.y, _m.z], power: clamp(dist / B.jump, 0.2, 1), kick: false }; } }
-    else if (s.gas >= B.full[k] || (t && close && s.gas > B.low[k] + 1)) { const y = t && close ? Math.max(t.pos.y + 6, s.pos.y + 6) : Math.max(s.pos.y + 12, floorY(s.pos) + B.cruise[k] + 8); fire(s, F, _g, y, k, t && close ? crossing(s, t) : null, false);
+    // (the duel: on the ground short of a full tank, and with enough to ride a rope in, it goes up to a perch to fill, not stands here)
+    else if (s.gas >= B.full[k] || (t && close && s.gas > lowAt + 1) || (lowDown && (F.up = true))) { const y = lowDown ? Math.max(t.pos.y + B.upOver, floorY(s.pos) + 8) : t && close ? Math.max(t.pos.y + 6, s.pos.y + 6) : Math.max(s.pos.y + 12, floorY(s.pos) + B.cruise[k] + 8); fire(s, F, _g, y, k, t && close && !lowDown ? crossing(s, t) : null, false);
       // ready to go and both hands still on ropes it rode in on: let go, and the next tick a rope goes out. No rope to be had from here (a face that hides every other): it pushes off, out and up
       if (s.line && s.line2) F.keys[0] = F.keys[1] = false; else if (F.tryT > W.tick && s.pushCd <= 0 && !s.fr.legs) { const n = s.contact.n; _m.set(n.x, 0, n.z); if (_m.lengthSq() < 0.01) _m.set(_g.x - s.pos.x, 0, _g.z - s.pos.z); _m.normalize(); _m.y = 1; _m.normalize(); c.push = { dir: [_m.x, _m.y, _m.z], power: 1, kick: false }; } }
     if (big && !both) walkOn(s, F, _g);
   }
   c.line = F.keys[0] && F.keys[1] ? 2 : F.keys[1] ? 1 : F.keys[0] ? -1 : 0;
   if (t && !stunned && dist < B.engage) pass(s, t, k, F, dt);
+  // going up to a perch, within GRAV.near of the rope's anchor, where a rope only holds: the jets push it in to the trunk to hold on, or it would swing round it on the rope
+  if (up && fly && !stunned && s.trim > 0 && !F.firedNow) { const l = s.line && s.line2 ? (anchorOf(s.line).distanceToSquared(s.pos) < anchorOf(s.line2).distanceToSquared(s.pos) ? s.line : s.line2) : s.line || s.line2;
+    if (l) { _m.subVectors(anchorOf(l), s.pos); _m.y = 0; const r = _m.length(); if (r > 0.1 && anchorOf(l).distanceTo(s.pos) < GRAV.near + B.jetIn) { _m.divideScalar(r); c.aim[0] = _m.x; c.aim[1] = 0; c.aim[2] = _m.z; c.trim = true; c.move[0] = 0; c.move[1] = 1; c.grab = true; } } }
   // the fight: the real swing's timing, guard and chain. The left hand's sword follows the right's: a tap of the guard key
   _aim[0] = c.aim[0]; _aim[1] = c.aim[1]; _aim[2] = c.aim[2]; swingFight(s); if (s.arc) F.hand = s.arc.hand;
   if (c.slash && W.twin && s.blade2 && F.hand === 1 && !c.guard && !F.gN) { c.slash = false; if (!F.tap) F.tap = 3; }
@@ -349,11 +361,11 @@ function pass(s, t, k, F, dt) {
   if (ts > B.lookAhead) return;
   _m.addScaledVector(_rv, ts); const miss = _m.length(); // (from s to them, at the closest)
   if (F.commitT !== F.passT) { F.commitT = F.passT; F.go = rand() < B.commit[k]; }
-  if (!s.contact && s.trim > 0 && !F.firedNow && !s.arc && F.go && miss > B.miss + 0.3) {
-    _m.multiplyScalar(1 - B.miss / miss); const need = _m.length() / Math.max(ts, 0.15); _m.normalize();
+  if (!s.contact && s.trim > 0 && !F.firedNow && !s.arc && F.go && miss > B.miss[k] + 0.3) {
+    _m.multiplyScalar(1 - B.miss[k] / miss); const need = _m.length() / Math.max(ts, 0.15); _m.normalize();
     c.trim = true; c.aim[0] = _m.x; c.aim[1] = _m.y; c.aim[2] = _m.z; c.move[0] = 0; c.move[1] = Math.min(1, need / (TRIM.acc * dt));
   }
-  const ticks = (STYLES[s.style] || STYLES.medium).ticks, at = ticks * B.at * STEP;
+  const ticks = (STYLES[s.style] || STYLES.medium).ticks, at = ticks * B.passAt[k] * STEP;
   if (s.arc || s.slashCd > 0 || W.time < s.staggerT || W.tick < s.stunT || s.guard || F.firedNow || miss > swordOf(W) + 2 * R) return;
   if (F.slashT !== F.passT) { F.slashT = F.passT; F.off = rand(-1, 1) * B.early[k] * STEP; }
   if (Math.abs(ts - at - F.off) > dt) return;

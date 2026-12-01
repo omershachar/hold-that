@@ -143,3 +143,20 @@ test('a forest bot holding on to a trunk with both ropes still in hand and a ful
   let stuck = 0; for (let i = 0; i < 3600; i++) { step(w); drainEvents(w); for (const s of w.soldiers) if (s.contact && s.line && s.line2 && s.gas >= GRAV.gas - 0.01) stuck++; }
   assert.ok(stuck < 120, `${stuck} bot-ticks on a trunk with both ropes and a full tank`);
 });
+
+/* ---- the duel's refill (a perch fills the tank three times as fast as the ground) ---- */
+test('a duel bot that runs low on gas in the air goes up and refills holding on to a trunk, not on the ground, and one whose side is tuned off comes down instead', () => {
+  const where = upRefill => { const w = createWorld({ map: 'forest', battle: 'duel', pilots: 0, seed: 5, giants: false }), b = w.soldiers[0]; w.soldiers.forEach(s => { s.ai.level = 1; }); if (upRefill != null) w.botTune = [{ upRefill }, null];
+    for (let i = 0; i < 600; i++) { step(w); drainEvents(w); } // (a few seconds in, flying)
+    for (let i = 0; i < 1200 && b.contact; i++) { step(w); drainEvents(w); } assert.equal(b.contact, null, 'in the air'); b.gas = BOT_FOREST.upLow - 1; // low, in the air
+    let up = false, down = false; for (let i = 0, g = b.gas; i < 900; i++) { step(w); drainEvents(w); up ||= !!b.ai.f.up; down ||= !!b.ai.f.down; if (b.gas > g + 0.01 && b.contact) return { at: b.contact.kind === 'star' && GRAV.perchOn.includes(b.contact.star.part) ? 'perch' : 'ground', up, down }; g = b.gas; } return null; };
+  assert.deepEqual(where(null), { at: 'perch', up: true, down: false }, 'up, and the first refill on a perch'); const off = where(0); assert.ok(off && off.down && !off.up, `tuned off: ${JSON.stringify(off)}`);
+});
+
+test('a duel bot on the ground with gas just over dry stands and refills there until it has enough to reach a perch, rather than firing a rope it cannot finish', () => {
+  const w = createWorld({ map: 'forest', battle: 'duel', pilots: 0, seed: 5, giants: false }), [b, o] = w.soldiers; w.soldiers.forEach(s => { s.ai.level = 1; });
+  o.pos.set(0, -44, 60); o.vel.set(0, 0, 0); o.ai.think = 1e9; b.ai.target = o; b.pos.set(0, -44, 0); b.vel.set(0, 0, 0); // (the foe far off and asleep: nothing calls b off the ground)
+  for (let i = 0; i < 30; i++) { step(w); drainEvents(w); b.gas = BOT_FOREST.dry + 0.2; } // (settled on its feet)
+  let ropes = 0; const g0 = b.gas; for (let i = 0; i < 30; i++) { step(w); ropes += drainEvents(w).filter(e => e.type === 'line' && e.id === b.id).length; }
+  assert.equal(ropes, 0, 'no rope'); assert.ok(b.gas > g0 + 0.5 * GRAV.refill * 0.5 && b.gas < BOT_FOREST.rideOff, `gas ${g0.toFixed(2)} -> ${b.gas.toFixed(2)}`);
+});
