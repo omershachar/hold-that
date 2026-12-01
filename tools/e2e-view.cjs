@@ -1,14 +1,18 @@
 #!/usr/bin/env node
 // The view on odd screens, end to end: real viewport changes mid-battle on an emulated phone and on a desktop, real touches on Push; the debug hook only starts battles, steps the sim and reads back. No real phone has run this.
 //   node tools/e2e-view.cjs [url]        CHROME=<binary> uses another Chromium. tools/e2e.cjs runs it too
-const { wait, frames } = require('./e2e-lib.cjs');
+const { wait, frames } = require('./e2e-lib.cjs'), { pathToFileURL } = require('node:url'), path = require('node:path');
 
-const tanHalf = deg => Math.tan(deg * Math.PI / 360), fromTan = t => Math.atan(t) * 360 / Math.PI, near = (a, b, d = 0.02) => Math.abs(a - b) < d;
-const UPRIGHT = { width: 390, height: 844 }, SIDEWAYS = { width: 844, height: 390 }, UPRIGHT_FOV = fromTan(tanHalf(70) * 844 / 390), SIDEWAYS_FOV = fromTan(tanHalf(80) * (16 / 9) * 390 / 844);
+const tanHalf = deg => Math.tan(deg * Math.PI / 360), near = (a, b, d = 0.02) => Math.abs(a - b) < d;
+const UPRIGHT = { width: 390, height: 844 }, SIDEWAYS = { width: 844, height: 390 };
+// the title's slow orbit asks for 70 degrees (main.js, `fitFov(70)`); a battle asks for the setting, read from the page
+const ATTRACT = 70;
 
 async function viewChecks({ browser, url, check, watch }) {
+  // the fitted fov is the game's own sum: a phone caps past 16:9, a desktop does not (main.js, `viewFov(fov, aspect, isTouch)`)
+  const { viewFov } = await import(pathToFileURL(path.join(__dirname, '../src/client/view.js')).href), fit = (fov, vp, touch) => viewFov(fov, vp.width / vp.height, touch);
   const read = page => page.evaluate(() => { const b = __battleroom, h = document.getElementById('turnhint'), m = document.getElementById('gatemark'), t = /translate\((-?\d+)px, ?(-?\d+)px\)/.exec(m.style.transform);
-    return { fov: b.camera.fov, aspect: b.camera.aspect, kick: b.FX.fovKick, hint: !h.hidden, opacity: h.style.opacity, mode: b.state.mode, W: innerWidth, H: innerHeight, mark: m.hidden || !t ? null : { x: +t[1], y: +t[2], edge: m.classList.contains('edge') } }; });
+    return { fov: b.camera.fov, aspect: b.camera.aspect, kick: b.FX.fovKick, set: b.SET.fov, hint: !h.hidden, opacity: h.style.opacity, mode: b.state.mode, W: innerWidth, H: innerHeight, mark: m.hidden || !t ? null : { x: +t[1], y: +t[2], edge: m.classList.contains('edge') } }; });
   // a battle opens on a fov kick: the fitted value is what it decays to
   const settled = async page => { for (let i = 0; i < 80 && (await read(page)).kick > 0; i++) await wait(250); await frames(page); return read(page); };
   const rotate = async (page, vp) => { await page.setViewportSize(vp); await frames(page); return read(page); };
@@ -19,29 +23,30 @@ async function viewChecks({ browser, url, check, watch }) {
 
   /* ---------- a phone ---------- */
   const { ctx, page } = await open({ ...UPRIGHT, touch: true });
-  check('view: the attract camera widens upright too', near((await read(page)).fov, UPRIGHT_FOV));
+  let r = await read(page); check('view: the attract camera widens upright too', near(r.fov, fit(ATTRACT, UPRIGHT, true)), { fov: r.fov, want: fit(ATTRACT, UPRIGHT, true) });
   await battle(page, 'tdm'); await frames(page);
   check('view: an upright battle opens with the turn hint', await page.evaluate(() => window.__hints) >= 1);
-  let r = await settled(page); check('view: 390x844 sees 70 degrees across', near(r.fov, UPRIGHT_FOV) && near(r.aspect, 390 / 844, 1e-6), { fov: r.fov, aspect: r.aspect });
+  r = await settled(page); check('view: 390x844 widens until it sees 70 degrees across', near(r.fov, fit(r.set, UPRIGHT, true)) && near(r.aspect, 390 / 844, 1e-6), { fov: r.fov, want: fit(r.set, UPRIGHT, true), aspect: r.aspect });
   // the crosshair: the spread at real speed through the fitted fov, not the setting. A real tap on Push, the sim held still, so the sum can be redone here
   await page.evaluate(() => __battleroom.setManual(true)); await frames(page);
   const box = await page.locator('#tPush').boundingBox(); await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2); await page.evaluate(() => __battleroom.step(3)); await frames(page);
   const ring = () => page.evaluate(() => { const b = __battleroom, s = b.player, deg = (s.grab && s.contact || s.fr.legs || s.hold ? 0.06 : 0.15) + 0.03 * s.vel.length() + 0.075 * s.spin.length() + (s.staggerT > b.world.time ? 0.75 : 0), at = fov => 2 * Math.tan(deg * Math.PI / 90) / Math.tan(fov * Math.PI / 360) * innerHeight / 2; return { v: s.vel.length(), px: parseFloat(getComputedStyle(document.getElementById('cross')).getPropertyValue('--spread')), want: at(b.camera.fov), atSetting: at(b.SET.fov) }; });
-  let c = await ring(); check('view: upright at speed, the crosshair is the spread through the fitted fov', c.v > 5 && near(c.px, c.want, 1) && !near(c.want, c.atSetting, 5), c);
-  await page.setViewportSize(SIDEWAYS); await frames(page); c = await ring(); check('view: on its side at speed, the same', near(c.px, c.want, 1), c);
+  const c = await ring(); await page.setViewportSize(SIDEWAYS); await frames(page); const c2 = await ring();
+  check('view: at speed the crosshair is the spread through the fitted fov, upright and on its side', c.v > 5 && near(c.px, c.want, 1) && !near(c.want, c.atSetting, 5) && near(c2.px, c2.want, 1), { upright: c, sideways: c2 });
   await page.evaluate(() => __battleroom.setManual(false));
-  r = await settled(page); check('view: turning sideways mid-battle fits the view and hides the hint', near(r.fov, SIDEWAYS_FOV) && near(r.aspect, 844 / 390, 1e-6) && !r.hint && r.mode === 'play', { fov: r.fov, aspect: r.aspect, hint: r.hint });
-  r = await rotate(page, UPRIGHT); check('view: turning upright mid-battle shows the hint again and fits the view', r.hint && r.opacity === '1' && near(r.aspect, 390 / 844, 1e-6) && near(r.fov, UPRIGHT_FOV, 0.02 + r.kick * 7), { fov: r.fov, aspect: r.aspect, hint: r.hint });
+  r = await settled(page); check('view: turning sideways mid-battle fits the view and hides the hint', near(r.fov, fit(r.set, SIDEWAYS, true)) && near(r.aspect, 844 / 390, 1e-6) && !r.hint && r.mode === 'play', { fov: r.fov, want: fit(r.set, SIDEWAYS, true), aspect: r.aspect, hint: r.hint });
+  r = await rotate(page, UPRIGHT); check('view: turning upright mid-battle shows the hint again and fits the view', r.hint && r.opacity === '1' && near(r.aspect, 390 / 844, 1e-6) && near(r.fov, fit(r.set, UPRIGHT, true), 0.02 + r.kick * 7), { fov: r.fov, want: fit(r.set, UPRIGHT, true), kick: r.kick, aspect: r.aspect, hint: r.hint });
   // the old fade timer must not hide a hint that came back while it ran
   await page.waitForFunction(() => document.getElementById('turnhint').style.opacity === '0', null, { polling: 50, timeout: 20000 });
-  await rotate(page, SIDEWAYS); await rotate(page, UPRIGHT); await wait(1500); r = await read(page); check('view: turning away and back during the fade leaves the hint up', r.hint && r.opacity === '1', { hint: r.hint, opacity: r.opacity });
-  await wait(5500); r = await read(page); check('view: the hint still fades on its own', !r.hint);
-  r = await rotate(page, { width: 390, height: 780 }); check('view: a browser bar going away follows the fov and does not bring the hint back', !r.hint && near(r.fov, fromTan(tanHalf(70) * 2)), { hint: r.hint, fov: r.fov });
-  await rotate(page, SIDEWAYS); await page.evaluate(() => __battleroom.togglePause(true)); await frames(page, 1); r = await rotate(page, UPRIGHT); check('view: turning upright on the pause menu fits the view, with no hint over the menu', !r.hint && r.mode === 'pause' && near(r.fov, UPRIGHT_FOV), { hint: r.hint, mode: r.mode, fov: r.fov });
+  await rotate(page, SIDEWAYS); await rotate(page, UPRIGHT); await wait(1500); const back = await read(page); await wait(5500); r = await read(page);
+  check('view: turning away and back during the fade leaves the hint up, and it still fades on its own', back.hint && back.opacity === '1' && !r.hint, { back: { hint: back.hint, opacity: back.opacity }, later: { hint: r.hint } });
+  const bar = { width: 390, height: 780 }; r = await rotate(page, bar); check('view: a browser bar going away follows the fov and does not bring the hint back', !r.hint && near(r.fov, fit(r.set, bar, true)), { hint: r.hint, fov: r.fov, want: fit(r.set, bar, true) });
+  await rotate(page, SIDEWAYS); await page.evaluate(() => __battleroom.togglePause(true)); await frames(page, 1); r = await rotate(page, UPRIGHT); check('view: turning upright on the pause menu fits the view, with no hint over the menu', !r.hint && r.mode === 'pause' && near(r.fov, fit(r.set, UPRIGHT, true)), { hint: r.hint, mode: r.mode, fov: r.fov, want: fit(r.set, UPRIGHT, true) });
   await page.evaluate(() => __battleroom.togglePause(false)); await frames(page, 1);
   r = await read(page); check('view: a flip made on the pause menu is answered on the way back', r.hint && r.opacity === '1' && r.mode === 'play', { hint: r.hint, opacity: r.opacity });
-  await page.evaluate(() => __battleroom.togglePause(true)); await frames(page, 1); r = await read(page); check('view: pausing with the hint up puts it away', !r.hint && r.mode === 'pause', { hint: r.hint, mode: r.mode });
-  await page.evaluate(() => __battleroom.togglePause(false)); await frames(page, 1); r = await read(page); check('view: a resume with no flip does not bring the hint back', !r.hint && r.mode === 'play', { hint: r.hint, mode: r.mode });
+  await page.evaluate(() => __battleroom.togglePause(true)); await frames(page, 1); const paused = await read(page);
+  await page.evaluate(() => __battleroom.togglePause(false)); await frames(page, 1); r = await read(page);
+  check('view: pausing with the hint up puts it away, and a resume with no flip does not bring it back', !paused.hint && paused.mode === 'pause' && !r.hint && r.mode === 'play', { paused: { hint: paused.hint, mode: paused.mode }, resumed: { hint: r.hint, mode: r.mode } });
   // a real hold on Push: the charge still pulls the view in, off the fitted value. Bodies are placed as the touch checks place them; the coil is the real press
   await battle(page, 0); await frames(page);
   await page.evaluate(() => { const b = __battleroom, st = b.world.cover[0]; b.setManual(true); b.player.contact = { kind: 'star', n: new b.THREE.Vector3(0, 1, 0), star: st }; b.player.grab = true; }); await frames(page);
@@ -56,16 +61,19 @@ async function viewChecks({ browser, url, check, watch }) {
   await ctx.close();
   // a phone that opens on its side
   const side = await open({ ...SIDEWAYS, touch: true }); await battle(side.page, 'tdm'); await frames(side.page);
-  check('view: a battle opening on its side has no hint', !(await read(side.page)).hint);
-  r = await rotate(side.page, UPRIGHT); check('view: and turning it upright shows it', r.hint); await side.ctx.close();
+  const opened = await read(side.page); r = await rotate(side.page, UPRIGHT);
+  check('view: a battle opening on its side has no hint, and turning it upright shows it', !opened.hint && r.hint, { opened: opened.hint, upright: r.hint }); await side.ctx.close();
 
   /* ---------- a desktop ---------- */
   const d = await open({ width: 1280, height: 720 });
-  check('view: 1280x720, the attract camera stays at 70', (await read(d.page)).fov === 70);
-  await battle(d.page, 'tdm'); r = await settled(d.page); check('view: 1280x720 is exactly the setting', r.fov === 80 && near(r.aspect, 16 / 9, 1e-6) && !r.hint, { fov: r.fov, aspect: r.aspect });
-  for (const [w, h, name] of [[1920, 950, 'a maximized browser'], [1440, 900, '16:10']]) { await d.page.setViewportSize({ width: w, height: h }); await frames(d.page); r = await settled(d.page); check(`view: ${name} (${w}x${h}) is exactly the setting, and the aspect follows`, r.fov === 80 && near(r.aspect, w / h, 1e-6), { fov: r.fov, aspect: r.aspect }); }
-  r = await rotate(d.page, { width: 600, height: 900 }); check('view: a tall desktop window widens and never gets the phone hint', r.fov > 80 && !r.hint, { fov: r.fov, hint: r.hint });
-  r = await rotate(d.page, { width: 1280, height: 720 }); r = await settled(d.page); check('view: back at 1280x720, exactly the setting', r.fov === 80 && !r.hint, { fov: r.fov, hint: r.hint });
+  // 1280x720 (16:9), a maximized browser wider than its monitor (1920x950) and 16:10 (1440x900): each is exactly the setting, as view.js fits it, with the aspect following the window
+  const title = await read(d.page); await battle(d.page, 'tdm'); const sizes = [{ ...(await settled(d.page)), w: 1280, h: 720 }];
+  for (const [w, h] of [[1920, 950], [1440, 900]]) { await d.page.setViewportSize({ width: w, height: h }); await frames(d.page); sizes.push({ ...(await settled(d.page)), w, h }); }
+  check('view: on a desktop the attract camera stays at 70, and 1280x720, 1920x950 and 1440x900 are each exactly the setting with the aspect following the window and no hint',
+    title.fov === ATTRACT && title.fov === fit(ATTRACT, { width: 1280, height: 720 }, false) && sizes.every(s => s.fov === s.set && s.fov === fit(s.set, { width: s.w, height: s.h }, false) && near(s.aspect, s.w / s.h, 1e-6)) && !sizes[0].hint,
+    { title: title.fov, sizes: sizes.map(s => ({ w: s.w, h: s.h, fov: s.fov, set: s.set, aspect: s.aspect, hint: s.hint })) });
+  const tall = await rotate(d.page, { width: 600, height: 900 }); await rotate(d.page, { width: 1280, height: 720 }); r = await settled(d.page);
+  check('view: a tall desktop window widens with no phone hint, and back at 1280x720 it is exactly the setting again', tall.fov > tall.set && !tall.hint && r.fov === r.set && r.fov === fit(r.set, { width: 1280, height: 720 }, false) && !r.hint, { tall: { fov: tall.fov, set: tall.set, hint: tall.hint }, back: { fov: r.fov, set: r.set, hint: r.hint } });
   await d.ctx.close();
 }
 
