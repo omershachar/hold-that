@@ -27,8 +27,8 @@ Read the file before changing the area it covers, and keep it true when behaviou
 | `node --test --test-name-pattern="wide cap" test/view.test.mjs` | One test |
 | `npm run build && npm start` | The server in the foreground on `http://localhost:8790/`, no Docker |
 | `npm run dev` | Vite on `:5173` with hot reload; proxies `/api`, `/ws`, `/log` to a server on `:8790` |
-| `npm run smoke -- http://localhost:8790/` | The short browser check against a running server: 10 checks, 30 s |
-| `npm run e2e -- http://localhost:8790/` | Every browser check: 623 checks, about 20 minutes |
+| `npm run smoke -- http://127.0.0.1:<port>/` | The short browser check against a server of your own (the address is required, and `:8790`, the live game, is refused): 10 checks, 30 s |
+| `npm run e2e -- http://127.0.0.1:<port>/` | Every browser check, the same way: 623 checks, about 20 minutes |
 | `node tools/e2e-line.cjs <url>` | One browser suite on its own; each `tools/e2e-*.cjs` runs alone too |
 | `mise run e2e [--smoke]` | The same, but builds and starts its own server on `:8801` |
 | `mise run check` | Unit tests + the short browser check: about a minute. Run this before calling work done |

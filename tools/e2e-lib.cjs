@@ -25,10 +25,13 @@ async function openDuel({ browser, url, watch, viewport, label }) {
   return { A, G, pa, pb };
 }
 
-// One file's checks on a browser of their own: `node tools/e2e-<name>.cjs [url]`. settings: what every page starts
+// One file's checks on a browser of their own: `node tools/e2e-<name>.cjs <url>`. settings: what every page starts
 // with (null: whatever a new player gets).
 async function standalone(name, checks, settings = null) {
-  const url = process.argv[2] || 'http://localhost:8790/';
+  const url = process.argv[2];
+  // the address is required, and :8790 is the owner's live game on this machine: checks there would play in it
+  if (!url) { console.error(`usage: node tools/e2e-${name}.cjs <url>   a server of your own, e.g. http://127.0.0.1:8801/`); process.exit(2); }
+  if (new URL(url).port === '8790') { console.error(`refusing ${url}: port 8790 is the live game; start a server of your own`); process.exit(2); }
   const browser = await launch();
   if (settings) { const _ctx = browser.newContext.bind(browser); browser.newContext = async o => { const c = await _ctx(o); await c.addInitScript(seedSettings, settings); return c; }; }
   let failed = 0, total = 0; const errors = [];

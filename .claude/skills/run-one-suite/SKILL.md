@@ -31,7 +31,7 @@ timeout 600 node tools/e2e-<suite>.cjs http://127.0.0.1:<port>/
 kill <pid>; ss -ltn | grep :<port>                          # stopped by its pid, and the port is free
 ```
 
-- Always give the address: with none, a suite runs against `http://localhost:8790/`, the owner's live game.
+- Always give the address: with none a suite stops and prints its usage, and `:8790`, the owner's live game, is refused.
 - The smoke check is `timeout 240 npm run smoke -- http://127.0.0.1:<port>/`.
 - Rebuild after every change to `src/` or `index.html`, or you test the old page.
 - One suite is about 5 minutes. A deadline that fires is a result: report it, do not raise it and wait.

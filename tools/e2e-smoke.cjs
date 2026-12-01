@@ -2,7 +2,7 @@
 // The short browser check, a few minutes: the page loads, every kind of battle starts and runs, two browsers
 // meet in one room on a real server, and a phone gets the game. It says the game is not broken; what each
 // control and rule does is in the full suite, tools/e2e.cjs.
-//   node tools/e2e-smoke.cjs [url]        CHROME=<binary> uses another Chromium
+//   node tools/e2e-smoke.cjs <url>        CHROME=<binary> uses another Chromium
 const { wait, openDuel } = require('./e2e-lib.cjs');
 
 const title = page => page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 });
