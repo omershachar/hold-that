@@ -1509,6 +1509,7 @@ function togglePause(force) {
   state.mode = state.paused ? 'pause' : 'play'; P.charge = null; P.bladeHold = null; keys.clear(); tuckUp();
   { const eye = document.querySelector('#pause .eyebrow'), w = state.watching; eye.textContent = w ? WORDS.pause.eyebrowWatching : WORDS.pause.eyebrow; eye.hidden = !eye.textContent; document.querySelector('#pause h2').textContent = w ? WORDS.pause.headingWatching : WORDS.pause.heading; }
   $('quitBtn').textContent = state.watching || state.online ? WORDS.pause.leaveRoom : WORDS.pause.leave;
+  $('pauseTune').hidden = !!state.online; // an online room is never tuned, and a watcher's menu is just Leave
   $('pauseTune').disabled = !tuneOk(); $('pauseTuneNote').hidden = tuneOk() || state.watching || state.online; // greyed, with its one sentence, where tuning does not work
   $('pauseLine').textContent = state.watching ? say(WORDS.pause.watching, {}, isTouch ? 'touch' : 'key') : state.online ? WORDS.pause.online : WORDS.pause.alone;
   // a pause that did not come from Esc (gamepad Start, a lost tab) must still free the mouse, or Resume cannot be clicked
