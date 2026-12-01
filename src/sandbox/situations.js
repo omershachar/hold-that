@@ -128,6 +128,16 @@ export const SITUATIONS = [
   { id: 'wilds-battle', play: true, fp: true, map: 'wilds', fly: true, knobs: true, team: 4, arms: 'twin', title: 'The wilds: four against four, bots',
     watch: 'You play this one: click the room and fight. ' + WILDS_IS + 'Everyone carries a sword in each hand and no gun. You and three bots of your side start in the town square; the four of the other side start outside the south gate and come for you. A suit that is down gets back up where its side started. ' + WILDS_HOW,
     mode: 'tdm', tick: 60, seconds: 3, init: wildsInit(false), tell: wildsTell },
+  // --- played by you: the deepwood, an old forest of giant trees two kilometres across ---
+  { id: 'deepwood', play: true, fp: true, map: 'deepwood', fly: true, knobs: true, title: 'The deepwood: the old forest and its giants, just fly',
+    watch: 'You play this one, alone: click the room and fly. The place is the deepwood: two kilometres square of old forest and no town. Among ordinary trees stand giant ones, 100 to 150 m tall and 6 to 10 m thick, with roots spread round their feet and long boughs to swing from; '
+      + 'old logs lie on the ground, piles of rock stand in the open, a deep gorge with a river in its bottom crosses the whole map, and a shallow river crosses it the other way. You start standing in a clearing; there are a dozen clearings. '
+      + 'Thirty giants of three sizes live here, one in each clearing and the rest among the trees. When they hunt nobody they do odd things: sniff the ground, follow the scent you leave where you touch anything, stare at nothing, sit, rock, turn their head right round, laugh. '
+      + 'Hide on a trunk and a giant shakes it, then tears it down: the tree falls and lies as a log, and anything under it is hit. ' + WILDS_HOW,
+    mode: 'duel', tick: 60, seconds: 3, init: (b, H) => { const w = b.world, s = b.player; wildsInit(true)(b, H); H.y0 = w.groundAt ? w.groundAt(s.pos.x, s.pos.z) : s.pos.y; H.big = w.stars.filter(st => st.part === 'trunk' && st.max.y - st.min.y >= 100).length; },
+    tell: (b, H) => { const w = b.world, s = b.player, gy = s && w.groundAt ? w.groundAt(s.pos.x, s.pos.z) : H.y0, up = s ? s.pos.y - 0.5 - gy : 0, near = s ? w.giants.filter(g => !g.down && Math.hypot(g.pos.x - s.pos.x, g.pos.z - s.pos.z) < 150) : [];
+      return { ok: b.state.mode === 'play' && !!s && w.map === 'deepwood' && w.gravity > 0 && H.big > 100 && w.giants.length >= 20, gravity: w.gravity, giants: w.giants.length, big: H.big, trunks: H.trunks, felled: (w.felled || []).length,
+        text: !s ? 'You are out.' : `${H.big} giant trees, ${w.giants.length} giants, ${(w.felled || []).length} trees felled. You are ${s.contact ? (up < 0.6 ? 'standing' : `holding on, ${up.toFixed(0)} m up`) : `in the air, ${up.toFixed(0)} m up`}; ${near.length ? `${near.length} giant${near.length === 1 ? '' : 's'} within 150 m (${near.map(g => g.mode).join(', ')})` : 'no giant within 150 m'}.` }; } },
   // --- staged between two bots: A (6, the other army) and B (1) ---
   { id: 'guard-shot', advert: 'ret', title: 'A guard against a shot', watch: 'The left suit raises its blade just as the shot arrives, and the shot goes back and freezes the shooter. The second time the guard goes up early, so it only blocks.',
     mode: 'tdm', tick: 60, seconds: 4.7,

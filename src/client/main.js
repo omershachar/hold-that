@@ -90,7 +90,7 @@ function startBattle(n, opts = {}) {
   const foes = world.armies.filter(a => a.side !== side);
   setGateColor(1 - side, foes[0] ? foes[0].color : 0xc8431f); setGateColor(side, ourArmy().color); kneeMat.color.copy(suitColor(ourArmy())); vmSleeveMat.color.copy(suitColor(ourArmy()));
   setFlags(world, world.armies.slice(0, 2).map(a => a.color));
-  document.body.classList.toggle('arena', !!world.arena); document.body.classList.toggle('dojo', world.map === 'dojo'); document.body.classList.toggle('pale', world.map === 'dojo' || world.map === 'forest' || world.map === 'wilds'); // the dojo is white: style.css gives the loose words of the HUD a backing there
+  document.body.classList.toggle('arena', !!world.arena); document.body.classList.toggle('dojo', world.map === 'dojo'); document.body.classList.toggle('pale', world.map === 'dojo' || world.map === 'forest' || world.map === 'wilds' || world.map === 'deepwood'); // the dojo is white: style.css gives the loose words of the HUD a backing there
   $('armyName').textContent = ourArmy().name;
   // the HUD's "ours" and "enemy" colours follow the armies this player is actually in and against
   const css = c => '#' + c.toString(16).padStart(6, '0'), hud = $('hud').style;
@@ -969,7 +969,7 @@ const mapC = $('map'), mapG = mapC.getContext('2d');
 function updateMap() {
   if ($('mapbox').hidden) return;
   const g = mapG, S = 300, s = mySoldier(); g.clearRect(0, 0, S, S); g.fillStyle = 'rgba(15,18,21,0.9)'; g.fillRect(0, 0, S, S);
-  if (world.map === 'wilds' && s) return wildsMap(g, S, s);
+  if ((world.map === 'wilds' || world.map === 'deepwood') && s) return wildsMap(g, S, s);
   const sphere = world.round, half = sphere ? SPHERE_R : H, span = half * 2;
   const f = mySide() === 1 ? -1 : 1, sx = x => (x * f + half) / span * S, sz = z => (z * f + half) / span * S; // x across, z vertical with the enemy gate at the top
   g.strokeStyle = '#3d474f'; g.lineWidth = 2; if (sphere) { g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 1, 0, 6.3); g.stroke(); } else g.strokeRect(1, 1, S - 2, S - 2);

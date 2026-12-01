@@ -12,12 +12,15 @@
    - it sprints in bursts, stops dead and lunges, snaps its head, the smallest run on all fours; it leaps at a pilot up a trunk or in the air, shakes the trunk a pilot hangs from (their ropes slip),
      swipes fast and chains swipes, and a glance at its nape sends it into a mad spin. A lamed arm only dangles: it comes on all the same;
    - every blow is wound up first (giantWindup, at least windMin s before it can land), one pilot takes one blow a tick, and a pilot Down or let go has `grace` s before it strikes them again;
+   - it tears down a trunk a pilot hides on or behind, or one in its way (treeFall; it lands as a log, treeLand); it follows the scent pilots leave where they touch anything;
+   - when it hunts nobody it does odd things out of nowhere: sniffs the ground (giantSniff), stares at nothing or turns its head right round (giantStare), sits, rocks, laughs (giantLaugh);
    - it eats: a pilot held `hold` s is bitten, limb by limb (giantEat, soldier.torn), and a body lying on the ground is picked up and eaten, unless a living pilot draws it off (giantDrop).
    Its mind has a random stream of its own, from the world's seed (never Math.random), so a world replays to the same hash; and its trigonometry is dsin and dcos (constants.js), never Math's, so it is the same in every engine.
    world.giants[i] = { i, size, sc (its scale, from the 15 m figure), h, L (arm), hr (hand), pos (the ground under it), yaw (the body faces [cos, sin] over x, z), look (the head), face (the look, [x, z]),
    boxes, weak, down, upAt, drops, fall, hunt (0 stands, 1 wanders, 2 hunts), target (a soldier's id or -1), act ({ kind, arm, t0, T, ... } or null; t0 later than now: winding up), arms [{ hand, vel, off }],
    held (an id or -1), phase, steps,
-   and for the page: mode ('walk' | 'run' | 'crawl' | 'leap' | 'grab' | 'down'), twitch (-1..1, a head snap dying away), spin (rad/s, 0 or the mad spin), low (1 standing, less crouched or on all fours), meal (eating a body) } */
+   and for the page: mode ('walk' | 'run' | 'crawl' | 'leap' | 'grab' | 'climb' | 'down', and the odd ones: 'sniff' | 'stare' | 'sit' | 'rock' | 'turn' | 'laugh'),
+   pose ({ name: the odd one or null, k: 0..1 how far into it, bow: the body bent forward, nod: the head down (up below 0), rock: a sway (rad), sit: 0..1 }), twitch (-1..1, a head snap dying away), spin (rad/s, 0 or the mad spin), low (1 standing, less crouched or on all fours), meal (eating a body) } */
 import { V3, GRAV, GIANT, GROUND_START, HX, R, STEP, mulberry, dsin, dcos } from './constants.js';
 import { FOREST } from './battles.js';
 import { W, emit } from './ctx.js';
@@ -25,7 +28,7 @@ import { releaseLine } from './line.js';
 import { pilotStats, freezePart } from './combat.js';
 import { los } from './physics.js';
 import { landing } from './gravity.js';
-import { gridOf, near, setBox } from './grid.js';
+import { gridOf, near, setBox, changeBox } from './grid.js';
 
 const DEEP = -1000; // a weak spot that is down is this far under the ground: no blade meets it there
 const _a = V3(), _b = V3(), _e = V3(), _p = V3(), _sh = V3(), _old = [V3(), V3(), V3()], _near = [];
@@ -63,7 +66,10 @@ function makeGiant(w, i, x, z, k, y0, size) {
     arms: [0, 1].map(() => ({ hand: V3(), vel: V3(), off: 0 })),
     // the madness: its own stream (so a calm world draws nothing more from the giants' one), and what the page draws
     rng, kind, mode: 'walk', twitch: 0, spin: 0, low: 1, meal: false, run: false, crawl: false, climb: null,
-    runT: 0, stopT: -1, lungeT: -1, spinT: -1, spinDir: 1, leapAt: 0, shakeAt: 0, screamT: -1, roughT: -1, noteT: -1e9, vy: 0 };
+    runT: 0, stopT: -1, lungeT: -1, spinT: -1, spinDir: 1, leapAt: 0, shakeAt: 0, screamT: -1, roughT: -1, noteT: -1e9, vy: 0,
+    // the odd things it does when it hunts nobody (mad only: calm, nothing is drawn from its stream and it never starts), the trunk it shook last, and when it may fell one
+    orng: m ? mulberry(Math.imul((w.seed >>> 0) ^ (0x0dd5 + i * 0x2c1b), 0x165667B1)) : null, odd: null, oddAt: Infinity, pose: { name: null, k: 0, bow: 0, nod: 0, rock: 0, sit: 0 }, shook: -1, fellAt: 0 };
+  if (m) g.oddAt = GIANT.odd.gap[0] + g.orng() * (GIANT.odd.gap[1] - GIANT.odd.gap[0]); // (its own stream: the odd things draw nothing from the one its blows are chosen by)
   place(g, w.stars); for (let j = 0; j < 2; j++) restHand(g, j, g.arms[j].hand, 0);
   return g;
 }
@@ -91,7 +97,7 @@ function place(g, list = W.stars) {
   const G = GIANT, k = g.kw, v = g.sc * g.low, c = snap(Math.abs(dcos(g.yaw))), s = snap(Math.abs(dsin(g.yaw)));
   [[G.legs, 0], [G.torso, G.legs[1]], [G.head, G.height - G.head[1]]].forEach(([[a, t, d], up], j) => setBox(list, g.boxes[j], g.pos.x, g.pos.y + (up + t / 2) * v, g.pos.z, (s * a + c * d) / 2 * k, t / 2 * v, (c * a + s * d) / 2 * k));
   const lc = snap(dcos(g.look)), ls = snap(dsin(g.look)), back = (G.torso[2] - G.weak[2]) / 2 * k, [a, t, d] = G.weak, wc = Math.abs(lc), ws = Math.abs(ls);
-  g.face[0] = lc; g.face[1] = ls; box(g.weak, g.pos.x - lc * back, g.pos.y + G.weakUp * v, g.pos.z - ls * back, (ws * a + wc * d) / 2 * k, t / 2 * g.sc, (wc * a + ws * d) / 2 * k);
+  g.face[0] = lc; g.face[1] = ls; box(g.weak, g.pos.x - lc * back, g.pos.y + (g.odd && g.odd.kind === 'sniff' ? 0.15 * G.height * g.sc : G.weakUp * v), /* (sniffing, nose to the dirt: the nape is down by the ground, as the page draws it) */ g.pos.z - ls * back, (ws * a + wc * d) / 2 * k, t / 2 * g.sc, (wc * a + ws * d) / 2 * k);
 }
 const snap = v => Math.abs(v) < 1e-12 ? 0 : Math.abs(Math.abs(v) - 1) < 1e-12 ? Math.sign(v) : v; // (a giant facing along an axis has the boxes it always had, to the last bit)
 const box = (b, x, y, z, hx, hy, hz) => { b.c.set(x, y, z); b.h.set(hx, hy, hz); b.min.set(x - hx, y - hy, z - hz); b.max.set(x + hx, y + hy, z + hz); };
@@ -184,14 +190,15 @@ function sensesMad(g) {
 /* ---- walking ---- */
 // can the giant stand at x, z? Nothing upright (a trunk, a bough, a wall, a house, another giant) in the square of its torso over the ground between its knees and its head,
 // a step up no higher than its knee, inside the room, never in the forest's start strips and never inside the wilds' town wall
+let _blk = null; // the box free() last found in the way
 function free(g, x, z) {
-  const fr = GIANT.torso[0] / 2 * g.kw, y = groundY(x, z);
+  const fr = GIANT.torso[0] / 2 * g.kw, y = groundY(x, z); _blk = null;
   if (y - g.pos.y > 0.3 * g.h) return false;
   if (Math.abs(x) > HX - fr - 2 || Math.abs(z) > (W.groundAt ? HX : (GROUND_START[W.map] || [HX])[0] - 14) - fr) return false;
   if (W.town && Math.hypot(x - W.town.x, z - W.town.z) < W.town.r + fr + 6) return false;
   const list = near(gridOf(W), x - fr, z - fr, x + fr, z + fr, _near);
   for (let j = 0; j < list.length; j++) { const st = W.stars[list[j]]; if (st.giant === g.i && st.part === 'giant' || st.part === 'ground' || st.part === 'bed') continue;
-    if (st.max.x > x - fr && st.min.x < x + fr && st.max.z > z - fr && st.min.z < z + fr && st.max.y > y + 0.25 * g.h && st.min.y < y + g.h) return false; }
+    if (st.max.x > x - fr && st.min.x < x + fr && st.max.z > z - fr && st.min.z < z + fr && st.max.y > y + 0.25 * g.h && st.min.y < y + g.h) { _blk = st; return false; } }
   return true;
 }
 function setRun(g, run, crawl) { if (g.crawl !== crawl) emit('giantCrawl', { giant: g.i, on: crawl, size: g.size }); g.run = run; g.crawl = crawl; }
@@ -212,6 +219,8 @@ function walk(g, dt) {
   const G = GIANT, m = mad(), t = soldier(g.target), busy = !!g.act; let gx = g.pos.x, gz = g.pos.z, pace = 0;
   if (m && W.time < g.spinT) { g.spin = G.spinRate * g.spinDir; g.yaw = wrap(g.yaw + g.spin * dt); g.look = g.yaw; return; } g.spin = 0;
   if (g.climb) { climbStep(g, dt); return; }
+  if (m && g.odd) { oddStep(g, dt); return; }
+  if (m && g.hunt !== 2 && !busy && !g.meal && g.held < 0 && W.time >= g.oddAt) { startOdd(g); if (g.odd) { oddStep(g, dt); return; } }
   if (g.hunt === 2) { const at = t && live(t) && W.time - g.seenT < 1 ? t.pos : g.lastAt; gx = at.x; gz = at.z; if (Math.hypot(gx - g.pos.x, gz - g.pos.z) > g.L * 0.55) pace = 1; }
   else if (W.time >= g.waitT) {
     if (g.hunt !== 1 || Math.hypot(g.goal.x - g.pos.x, g.goal.z - g.pos.z) < 4) { const r = W.giantRng, a = r() * 2 * Math.PI, d = r() * G.roam;
@@ -229,7 +238,9 @@ function walk(g, dt) {
   if (m && g.hunt === 2) { if (W.time < g.stopT) return; if (g.run) sp0 = fz(g, 'run') * (g.crawl ? G.crawlFast : 1); if (W.time < g.lungeT) sp0 *= G.lungeFast; sp0 *= g.kind.pace; }
   const sp = sp0 * pace * Math.max(0, dcos(wrap(want - g.yaw))), stepLen = Math.min(sp * dt, Math.max(0, dist - (g.hunt === 2 ? g.L * 0.5 : 0))); if (stepLen <= 1e-6) return;
   const c = dcos(g.yaw), s = dsin(g.yaw); let nx = g.pos.x + c * stepLen, nz = g.pos.z + s * stepLen;
-  if (!free(g, nx, nz)) { if (free(g, nx, g.pos.z)) nz = g.pos.z; else if (free(g, g.pos.x, nz)) nx = g.pos.x; else { if (g.hunt === 1) { g.hunt = 0; g.waitT = W.time + 1; } return; } }
+  if (!free(g, nx, nz)) { const blk = _blk; if (free(g, nx, g.pos.z)) nz = g.pos.z; else if (free(g, g.pos.x, nz)) nx = g.pos.x; else {
+    if (m && g.hunt === 2 && W.time >= g.fellAt && startFell(g, blk, g.target)) return; // (mad: a trunk in the way of the hunt is torn down)
+    if (g.hunt === 1) { g.hunt = 0; g.waitT = W.time + 1; } return; } }
   g.pos.set(nx, groundY(nx, nz), nz);
   // heavy steps: one each stride, an event (the sound, the dust, the shake) under the foot that lands
   const was = Math.floor(g.phase); g.phase += stepLen / (G.stride * g.h);
@@ -309,8 +320,12 @@ function attackMad(g) {
   if (hi && t.pos.y - (g.pos.y + G.shoulder * g.h) > 0.9 * g.L && offBox(g, hi) < g.L) { startClimb(g, hi); return; }
   const st = trunkOf(t), lr = fz(g, 'leap') * (fav === 'leap' ? G.favLeap : 1);
   if (seen && lr > 0 && W.time >= g.leapAt && (up > 3 || st) && hz > 0.5 * g.L && hz < lr && t.pos.y - g.pos.y < g.h * (G.shoulder + G.leapUp) + g.L && leap(g, t, arm, dx / hz, dz / hz, hz)) return;
-  if (st && !g.climb && W.time >= g.shakeAt && offBox(g, st) < g.L * 0.8) {
-    const w = windup(g, 'shake', 0, t.id); g.act = { kind: 'shake', arm: arm < 0 ? 0 : arm, w0: W.time, t0: W.time + w, T: G.shakeT, st, done: false }; }
+  // under them on their trunk: shaken, and a trunk it has shaken already, with them still on it, torn down
+  if (st && !g.climb && offBox(g, st) < g.L * 0.8) {
+    if (g.shook === st.i && W.time >= g.fellAt && startFell(g, st, t.id)) return;
+    if (W.time >= g.shakeAt) { const w = windup(g, 'shake', 0, t.id); g.act = { kind: 'shake', arm: arm < 0 ? 0 : arm, w0: W.time, t0: W.time + w, T: G.shakeT, st, done: false }; } return; }
+  // heard and not seen, hiding behind a trunk within fellNear of it: the trunk torn down
+  if (!seen && !st && !g.climb && W.time >= g.fellAt) { const tr = cover(g, t); if (tr && offBox(g, tr) < g.L * 0.8) startFell(g, tr, t.id); }
 }
 // a leap at t: from here to a little short of under them, as high as puts its shoulders near their height (to leapUp of its height), if it can land there
 function leap(g, t, arm, ux, uz, hz) {
@@ -356,7 +371,7 @@ function arms(g, dt) {
     // (mad giants turn every way, and turned off an axis their boxes are wider: held far enough out that the pilot is never in one)
     if (m) { const out = ((G.torso[0] + G.torso[2]) / 2 * g.kw + R + 0.3) * 1.42; _p.x = g.pos.x + g.face[0] * out; _p.z = g.pos.z + g.face[1] * out; }
     const lift = smooth((W.time - a.t0) / G.lift), sh = dsin(W.time * 9) * 0.04 * g.h * lift; A.hand.lerpVectors(a.from, _p, lift); A.hand.y += sh;
-    A.vel.subVectors(A.hand, _old[a.arm]).divideScalar(dt); t.pos.copy(A.hand); t.vel.copy(A.vel);
+    A.vel.subVectors(A.hand, _old[a.arm]).divideScalar(dt); t.pos.copy(A.hand); t.vel.copy(A.vel); if (m) { const gy = groundY(t.pos.x, t.pos.z) + R; if (t.pos.y < gy) t.pos.y = gy; } // (mad: lifted off the ground, never through it)
     if (t.arc && !m) { cutArm(g, a.arm, t, 0, 'hand'); return; } // a swing of a sword in its fist: it lets go (calm. Mad, the grip is final: only its death frees them)
     if (m) { // eaten: `bites` bites through the hold (a body: once it is up), limbs first, the last at its end. Its nape cut before then, they drop, hurt but alive
       const from = a.meal ? G.lift : 0, T = fz(g, 'hold'); if (W.time - a.t0 >= from + T * (a.bit + 1) / G.bites) bite(g, t, a); return; }
@@ -369,6 +384,7 @@ function arms(g, dt) {
     }
   } else if (a.kind === 'leap') {
     const t = soldier(a.id);
+    if (!a.flew && t && t.inHand) { g.act = null; g.cd = fz(g, 'cd'); g.low = 1; return; } // (caught by another giant before it was off the ground: it lets them be)
     if (W.time < a.t0) { g.low = 1 - 0.25 * smooth((W.time - a.w0) / (a.t0 - a.w0)); if (a.arm >= 0) { restHand(g, a.arm, _a, 0); A.hand.lerp(_a, Math.min(1, dt * 10)); A.vel.subVectors(A.hand, _old[a.arm]).divideScalar(dt); } return; }
     if (!a.flew) { a.flew = true; g.low = 1; emit('giantLeap', { giant: g.i, size: g.size, phase: 'up', id: a.id, at: a.from.toArray(), to: a.to.toArray() }); }
     const v = Math.min(1, u); g.pos.set(a.from.x + (a.to.x - a.from.x) * v, a.from.y + (a.to.y - a.from.y) * v + 4 * a.top * v * (1 - v), a.from.z + (a.to.z - a.from.z) * v);
@@ -380,8 +396,15 @@ function arms(g, dt) {
     const st = a.st; _p.set(Math.max(st.min.x, Math.min(st.max.x, g.pos.x)), g.pos.y + G.shoulder * g.h * g.low, Math.max(st.min.z, Math.min(st.max.z, g.pos.z)));
     if (W.time >= a.t0) { _p.x += dsin(W.time * 40) * 0.3; _p.z += dcos(W.time * 40) * 0.3; }
     A.hand.lerp(_p, Math.min(1, dt * 10)); A.vel.subVectors(A.hand, _old[a.arm]).divideScalar(dt);
-    if (!a.done && W.time >= a.t0) { a.done = true; shakeTrunk(g, st); }
+    if (!a.done && W.time >= a.t0) { a.done = true; shakeTrunk(g, st); g.shook = st.i; }
     if (W.time >= a.t0 + a.T) { g.act = null; g.cd = fz(g, 'cd'); g.shakeAt = W.time + fz(g, 'shakeCd'); }
+  } else if (a.kind === 'fell') { // both hands on the trunk, tearing at it harder and harder, then it goes
+    const st = a.st, u = Math.max(0, Math.min(1, (W.time - a.w0) / Math.max(1e-6, a.t0 - a.w0))), o = side(a.arm) * 0.25 * GIANT.torso[0] * g.kw;
+    _p.set(Math.max(st.min.x, Math.min(st.max.x, g.pos.x - dsin(g.yaw) * o)), g.pos.y + GIANT.shoulder * g.h * g.low * (0.7 + 0.2 * dsin(W.time * 6)), Math.max(st.min.z, Math.min(st.max.z, g.pos.z + dcos(g.yaw) * o)));
+    _p.x += dsin(W.time * 31) * 0.5 * u; _p.z += dcos(W.time * 27) * 0.5 * u;
+    A.hand.lerp(_p, Math.min(1, dt * 10)); A.vel.subVectors(A.hand, _old[a.arm]).divideScalar(dt);
+    if (!a.done && W.time >= a.t0) { a.done = true; if (!st.felled) fellTree(g, st, a.dir); }
+    if (W.time >= a.t0 + a.T) { g.act = null; g.cd = fz(g, 'cd'); }
   }
 }
 // the ground shakes round a foot (a stomp, a leap's landing): an impact on everyone near it on the ground
@@ -432,6 +455,131 @@ export function cutArm(g, j, s, speed, how = 'arm') {
 // the arm as a segment, for a blade (blade.js): the forearm, from a third of the way down to the hand (above that a blade meets the shoulder, in the body), and how thick it is
 export function armOf(g, j, a, b) { shoulder(g, j, a); b.copy(g.arms[j].hand); a.lerp(b, 0.35); return GIANT.arm[0] + GIANT.arm[1] * g.h; }
 
+/* ---- felling (mad) ---- */
+// a trunk that can be torn down: standing, not one already falling or fallen
+const fellable = st => !!st && st.part === 'trunk' && !st.felled;
+// the trunk a pilot hides behind: within fellNear of them, nearer the giant than they are (so it stands between), the nearest to them
+function cover(g, t) {
+  const R0 = GIANT.fellNear, list = near(gridOf(W), t.pos.x - R0, t.pos.z - R0, t.pos.x + R0, t.pos.z + R0, _near), dt = Math.hypot(t.pos.x - g.pos.x, t.pos.z - g.pos.z); let best = null, bd = Infinity;
+  for (let j = 0; j < list.length; j++) { const st = W.stars[list[j]]; if (!fellable(st)) continue; const d = Math.hypot(Math.max(st.min.x - t.pos.x, 0, t.pos.x - st.max.x), Math.max(st.min.z - t.pos.z, 0, t.pos.z - st.max.z));
+    if (d < R0 && d < bd && Math.hypot(st.c.x - g.pos.x, st.c.z - g.pos.z) < dt) { bd = d; best = st; } }
+  return best;
+}
+// both hands on it, a wind-up as long as the trunk is thick, then it falls away from the giant (along x or z, the nearer to the line from it to the trunk). id: whom it is after
+function startFell(g, st, id) {
+  if (!fellable(st) || g.act) return false; const G = GIANT, th = Math.max(st.max.x - st.min.x, st.max.z - st.min.z), w = Math.max(G.windMin, G.fell[0] + G.fell[1] * th);
+  const dx = st.c.x - g.pos.x, dz = st.c.z - g.pos.z, dir = Math.abs(dx) >= Math.abs(dz) ? [dx < 0 ? -1 : 1, 0] : [0, dz < 0 ? -1 : 1];
+  let arm = g.arms[0].off > W.time ? 1 : 0; if (g.arms[arm].off > W.time) arm = 0;
+  emit('giantWindup', { giant: g.i, kind: 'fell', arm, id, T: w, size: g.size, trunk: st.i });
+  g.act = { kind: 'fell', arm, w0: W.time, t0: W.time + w, T: 0.5, st, dir, done: false }; g.fellAt = W.time + w + G.fellCd; return true;
+}
+// the boxes that go with a trunk: its boughs (touching it)
+function boughsOf(st) { const out = [], list = near(gridOf(W), st.min.x - 1, st.min.z - 1, st.max.x + 1, st.max.z + 1, _near);
+  for (let j = 0; j < list.length; j++) { const b = W.stars[list[j]]; if (b.part === 'bough' && b.min.x <= st.max.x + 0.5 && b.max.x >= st.min.x - 0.5 && b.min.z <= st.max.z + 0.5 && b.max.z >= st.min.z - 0.5) out.push(b); } return out; }
+// every rope on box b, or bent round it, breaks; whoever stands on it or holds it lets go
+function letFall(b) {
+  for (const o of W.soldiers) { for (const l of [o.line, o.line2]) { if (!l || l.body) continue; if ((l.wraps && l.wraps.some(w => w.st === b)) || inside(b, l.at, 0.3)) { const side = l.side; releaseLine(o, false, l); emit('ropebreak', { id: o.id, side, g: 0, tree: b.i }); } }
+    if (o.contact && o.contact.star === b) { o.contact = null; o.grab = false; o.crawl = null; o.absorb = null; o.swing = null; } }
+}
+// the trunk breaks: a stump where it stood, its boughs gone, and the rest falling (it lands as a log: landTree). W.felled: every tree felled this round, in order
+const NOT_IN_WAY = { ground: 1, bed: 1, giant: 1, gone: 1, bough: 1 };
+function fellTree(g, st, dir) {
+  const G = GIANT, y0 = st.min.y, tall = st.max.y - y0, th = Math.max(st.max.x - st.min.x, st.max.z - st.min.z), ax = dir[0] ? 'x' : 'z', o = ax === 'x' ? 'z' : 'x', sg = dir[0] || dir[1], c = st.c[ax];
+  letFall(st); const gone = boughsOf(st); for (const b of gone) { letFall(b); b.part = 'gone'; changeBox(W.stars, b, b.c.x, DEEP, b.c.z, 0.05, 0.05, 0.05); }
+  // as long as the trunk was, short of the room's wall and of the first thing in its way (another trunk, a wall, a house: it lies against it)
+  let len = Math.min(tall, sg > 0 ? HX - 1 - c : c + HX - 1); const a0 = c + sg * th / 2, a1 = c + sg * len;
+  const list = near(gridOf(W), ax === 'x' ? Math.min(a0, a1) : st.min.x, ax === 'x' ? st.min.z : Math.min(a0, a1), ax === 'x' ? Math.max(a0, a1) : st.max.x, ax === 'x' ? st.max.z : Math.max(a0, a1), _near);
+  for (let j = 0; j < list.length; j++) { const b = W.stars[list[j]]; if (b === st || NOT_IN_WAY[b.part] || b.max.y <= y0 + 0.5 || b.min.y >= y0 + th) continue;
+    if (b.max[o] <= st.min[o] || b.min[o] >= st.max[o]) continue; const face = sg > 0 ? b.min[ax] - c : c - b.max[ax]; if (face > th / 2 && face < len) len = face; }
+  len = Math.max(th, len); const T = G.fallK * Math.sqrt(tall / GRAV.g);
+  const rec = { star: st.i, dir: dir.slice(), by: g.i, t0: W.time, T, h: tall, th, len, x: st.c.x, z: st.c.z, y0, boughs: gone.map(b => b.i), landed: false };
+  st.felled = rec; (W.felled || (W.felled = [])).push(rec);
+  changeBox(W.stars, st, st.c.x, y0 + G.stump / 2, st.c.z, st.h.x, G.stump / 2, st.h.z); // the stump
+  emit('treeFall', { star: st.i, dir: dir.slice(), by: g.i, at: [st.c.x, y0, st.c.z], h: tall, len, T, size: g.size });
+}
+// it lands: the stump is a log along the ground the way it fell, solid and anchorable. Whoever is under it takes an impact at the speed of the log there, and is put on top of it
+const _up = V3(0, 1, 0);
+function landTree(rec) {
+  const st = W.stars[rec.star], sg = rec.dir[0] || rec.dir[1], h2 = rec.th / 2, hl = (rec.len + h2) / 2, mid = sg * (rec.len - h2) / 2, cy = rec.y0 + h2;
+  st.part = 'log'; rec.landed = true;
+  if (rec.dir[0]) changeBox(W.stars, st, rec.x + mid, cy, rec.z, hl, h2, h2); else changeBox(W.stars, st, rec.x, cy, rec.z + mid, h2, h2, hl);
+  const vTop = Math.sqrt(3 * GRAV.g * rec.h), hits = [];
+  for (const s of W.soldiers) { if (s.dormant || s.inHand) continue; const p = s.pos;
+    if (p.x < st.min.x - R || p.x > st.max.x + R || p.z < st.min.z - R || p.z > st.max.z + R || p.y > st.max.y + R || p.y < st.min.y - R) continue;
+    const d = Math.abs(rec.dir[0] ? p.x - rec.x : p.z - rec.z), speed = vTop * Math.max(0, Math.min(1, d / rec.h));
+    for (const l of [s.line, s.line2]) if (l) releaseLine(s, false, l);
+    p.y = st.max.y + R + 0.02; s.vel.set(0, 0, 0); s.contact = null; s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; s.roll = null;
+    if (!s.full && speed >= GRAV.rest) { s.hit = null; landing(s, _up, speed); if (s.hit) s.hit.vt.set(0, 0, 0); s.byTree = true; }
+    hits.push(s.id); emit('treeHit', { star: st.i, id: s.id, speed, at: p.toArray() }); }
+  emit('treeLand', { star: st.i, dir: rec.dir.slice(), at: [st.c.x, rec.y0, st.c.z], len: rec.len, th: rec.th, hits });
+}
+// mad: a body lying where a giant has just come down or stepped (a leap, a crouch) is pushed out of its boxes, to the nearest side, so nobody is ever inside one
+function shove(g) {
+  // one held by another giant that this one has come into is knocked out of that hand
+  for (const h of W.giants) { if (h === g || h.held < 0) continue; const t = soldier(h.held); if (t && g.boxes.some(b => inside(b, t.pos, R))) { letGo(h, 'drop', null); h.meal = false; } }
+  for (const s of W.soldiers) { if (!s.full || s.dormant || s.inHand) continue; const p = s.pos; if (Math.abs(p.x - g.pos.x) > g.h || Math.abs(p.z - g.pos.z) > g.h) continue;
+    for (const b of g.boxes) { if (!inside(b, p, R)) continue; const o = [b.min.x - R - 0.01 - p.x, b.max.x + R + 0.01 - p.x, b.min.z - R - 0.01 - p.z, b.max.z + R + 0.01 - p.z], order = [0, 1, 2, 3].sort((i, j) => Math.abs(o[i]) - Math.abs(o[j]) || i - j);
+      let done = false; for (const k of order) { _b.copy(p); if (k < 2) _b.x += o[k]; else _b.z += o[k]; if (clear(_b)) { p.copy(_b); done = true; break; } } // (to the nearest side clear of every box: never into a bank of the ground)
+      if (!done) p.y = b.max.y + R + 0.01; s.vel.set(0, s.vel.y, 0); s.contact = null; } }
+}
+// is a body at p clear of every box (none within R)?
+function clear(p) { const list = near(gridOf(W), p.x - R, p.z - R, p.x + R, p.z + R, _near); for (let j = 0; j < list.length; j++) if (inside(W.stars[list[j]], p, R)) return false; return true; }
+function treesStep() { for (const rec of W.felled) if (!rec.landed && W.time >= rec.t0 + rec.T) landTree(rec); }
+
+/* ---- the scent, and the odd things a mad giant does when it hunts nobody ---- */
+// a pilot touching anything leaves a drop of scent every trailGap s; a drop lasts `trail` s. W.scent: the drops, oldest first
+function scentStep() {
+  const G = GIANT, sc = W.scent || (W.scent = []); let n = 0; while (n < sc.length && sc[n].t < W.time - G.trail) n++; if (n) sc.splice(0, n);
+  for (const s of W.soldiers) if (live(s) && s.contact && !s.inHand && W.time - (s.scentT ?? -1e9) >= G.trailGap) { s.scentT = W.time; sc.push({ x: s.pos.x, y: s.pos.y, z: s.pos.z, t: W.time, id: s.id }); }
+}
+// the drop to go to: the nearest within r of x, z (anyone's), or along a trail the oldest of that pilot's newer than `after` within r
+function scentAt(x, z, r, id, after) { let best = null, bk = Infinity; for (const d of W.scent || []) { if (id >= 0 && (d.id !== id || d.t <= after)) continue; const dd = Math.hypot(d.x - x, d.z - z); if (dd > r) continue;
+  const k = id >= 0 ? d.t : dd; if (k < bk) { bk = k; best = d; } } return best; }
+const ODD = ['sniff', 'stare', 'sit', 'rock', 'turn', 'laugh'];
+// out of nowhere (its own stream says when, and what)
+function startOdd(g) {
+  const O = GIANT.odd, r = g.orng; let u = r() * ODD.reduce((a, k) => a + O.odds[k], 0), kind = ODD[ODD.length - 1];
+  for (const k of ODD) { if (u < O.odds[k]) { kind = k; break; } u -= O.odds[k]; }
+  const [lo, hi] = O[kind], o = g.odd = { kind, t0: W.time, T: lo + r() * (hi - lo), low: O.low[kind] ?? 1, look: g.look, dir: r() < 0.5 ? -1 : 1, trail: -1, gx: 0, gz: 0, gt: 0, yaw: g.yaw };
+  g.hunt = 0; if (g.run || g.crawl) setRun(g, false, false); const at = [g.pos.x, g.pos.y, g.pos.z];
+  if (kind === 'sniff') { const d = scentAt(g.pos.x, g.pos.z, GIANT.trailFind, -1, 0); if (d) { o.trail = d.id; o.gx = d.x; o.gz = d.z; o.gt = d.t; o.T = 90; } emit('giantSniff', { giant: g.i, size: g.size, phase: 'down', trail: o.trail >= 0, at }); }
+  else if (kind === 'stare' || kind === 'turn') { o.look = wrap(g.yaw + (r() * 2 - 1) * GIANT.neck); emit('giantStare', { giant: g.i, size: g.size, turn: kind === 'turn', T: o.T, at }); }
+  else if (kind === 'laugh') emit('giantLaugh', { giant: g.i, size: g.size, at });
+}
+function endOdd(g) { const O = GIANT.odd; g.odd = null; g.oddAt = W.time + O.gap[0] + g.orng() * (O.gap[1] - O.gap[0]); g.waitT = W.time + 1; }
+// the head snaps toward a pilot (the one whose trail it followed, or the nearest), and it goes that way, slowly: it knows about where they are
+function snapTo(g, id) {
+  let t = id >= 0 ? soldier(id) : null; if (!live(t)) { t = null; let bd = GIANT.snapFar; for (const s of W.soldiers) { if (!live(s) || s.inHand) continue; const d = Math.hypot(s.pos.x - g.pos.x, s.pos.z - g.pos.z); if (d < bd) { bd = d; t = s; } } }
+  if (!t) { emit('giantSniff', { giant: g.i, size: g.size, phase: 'snap', id: -1 }); return; }
+  const want = Math.atan2(t.pos.z - g.pos.z, t.pos.x - g.pos.x), rel = Math.max(-GIANT.neck, Math.min(GIANT.neck, wrap(want - g.yaw))); g.look = wrap(g.yaw + rel); g.twitch = rel < 0 ? -1 : 1;
+  const a = g.orng() * 2 * Math.PI, d = g.orng() * GIANT.rough; g.hunt = 1; g.goal.set(t.pos.x + dcos(a) * d, 0, t.pos.z + dsin(a) * d); g.waitT = W.time;
+  emit('giantSniff', { giant: g.i, size: g.size, phase: 'snap', id: t.id, dir: [dcos(want), dsin(want)] });
+}
+// a tick of it. Sniffing a trail it moves along it bent low, drop by drop; everything else stands where it is
+function oddStep(g, dt) {
+  const o = g.odd, el = W.time - o.t0, G = GIANT; g.spin = 0;
+  if (o.kind === 'sniff') {
+    if (o.trail >= 0) { const dx = o.gx - g.pos.x, dz = o.gz - g.pos.z, dist = Math.hypot(dx, dz);
+      if (dist < 1.5 + 0.1 * g.h) { const nx = scentAt(o.gx, o.gz, G.trailStep, o.trail, o.gt); if (nx) { o.gx = nx.x; o.gz = nx.z; o.gt = nx.t; } else { snapTo(g, o.trail); endOdd(g); return; } }
+      else { const want = Math.atan2(dz, dx), turn = fz(g, 'turn') * 0.5 * dt; g.yaw = wrap(g.yaw + Math.max(-turn, Math.min(turn, wrap(want - g.yaw)))); g.look = g.yaw;
+        const step = Math.min(dist, G.trailSpeed * g.kind.pace * dt) * Math.max(0, dcos(wrap(want - g.yaw))); if (step > 1e-6) { const nx = g.pos.x + dcos(g.yaw) * step, nz = g.pos.z + dsin(g.yaw) * step;
+          if (free(g, nx, nz)) { g.pos.set(nx, groundY(nx, nz), nz); g.phase += step / (G.stride * g.h); } else { snapTo(g, o.trail); endOdd(g); return; } } }
+      if (el >= o.T) { snapTo(g, o.trail); endOdd(g); } return; }
+    g.look = g.yaw; if (el >= o.T) { snapTo(g, -1); endOdd(g); } return;
+  }
+  const lt = 0.6 * dt; // (slow: a stare finds its nothing, a turn goes right round)
+  const lw = o.kind === 'turn' ? wrap(o.yaw + o.dir * G.odd.turnBy * smooth(Math.min(1, el / (0.7 * o.T)))) : o.kind === 'stare' ? o.look : g.yaw;
+  g.look = o.kind === 'turn' ? lw : wrap(g.look + Math.max(-lt, Math.min(lt, wrap(lw - g.look))));
+  if (el >= o.T) endOdd(g);
+}
+// for the page (giantpose.js): what the body does, as a pose name and its amounts, eased in and out. [bow, nod, -, sit]
+const POSES = { sniff: [1, 0.9, 0, 0], stare: [0, -0.15, 0, 0], sit: [0.25, 0.2, 0, 1], rock: [0.3, 0.3, 0, 0.8], turn: [0.05, 0, 0, 0], laugh: [-0.35, -0.7, 0, 0] };
+function poseStep(g, dt) {
+  const p = g.pose, o = g.odd; if (o) { if (p.name !== o.kind) { p.name = o.kind; p.k = Math.min(p.k, 0.3); } p.k = Math.min(1, p.k + 2.5 * dt); } else { p.k = Math.max(0, p.k - 2 * dt); if (!p.k) p.name = null; }
+  const v = p.name ? POSES[p.name] : null, el = o ? W.time - o.t0 : 0; p.bow = v ? v[0] : 0; p.nod = v ? v[1] : 0; p.sit = v ? v[3] : 0;
+  p.rock = p.name === 'rock' ? 0.22 * dsin(el * 3.4) : p.name === 'laugh' ? 0.06 * dsin(el * 26) : p.name === 'sniff' ? 0.05 * dsin(el * 9) : 0;
+}
+
 /* ---- the tick ---- */
 // ropes on a giant go with it: an anchor on one of its boxes, and a bend round one, move as the box moves
 function carry(g) {
@@ -445,21 +593,25 @@ function settle(g, dt) {
   if (!(a && a.kind === 'leap') && !g.climb) { const gy = groundY(g.pos.x, g.pos.z); if (g.pos.y > gy) { g.vy -= GRAV.g * dt; g.pos.y = Math.max(gy, g.pos.y + g.vy * dt); if (g.pos.y === gy) g.vy = 0; } } // (a fall is no blow: it lands on nobody)
   if (a && a.kind === 'leap' && W.time < a.t0) return;
   const t = g.hunt === 2 ? soldier(g.target) : null, stoop = t && g.held < 0 && !g.climb && (g.meal || t.pos.y - g.pos.y < g.h / 3) && Math.hypot(t.pos.x - g.pos.x, t.pos.z - g.pos.z) < g.L * 1.2; // (down to a body, or one low near it)
-  const want = g.held >= 0 ? 1 : g.crawl || stoop ? G.crawlLow : 1, k = 3 * dt; if (g.low !== want) g.low = g.low < want ? Math.min(want, g.low + k) : Math.max(want, g.low - k);
+  const want = g.held >= 0 ? 1 : g.odd ? g.odd.low : g.crawl || stoop ? G.crawlLow : 1, k = 3 * dt; if (g.low !== want) g.low = g.low < want ? Math.min(want, g.low + k) : Math.max(want, g.low - k);
 }
 export function giantsStep(dt = STEP) {
   const m = mad();
   // (a pilot Down has the grace while Down and for `grace` s after; one back up whole again)
   if (m) for (const s of W.soldiers) { if (s.full || s.dormant) s.gGrace = W.time + GIANT.grace; if (s.torn === undefined) s.torn = 0; if (!s.full && !s.inHand && (s.torn || s.eaten)) { s.torn = 0; s.eaten = false; } }
+  if (m) { scentStep(); if (W.felled) treesStep(); }
   for (const g of W.giants) {
     if (g.down) continue; // (dead: a body until the round ends)
     if (g.still) continue; // (a giant told to stand: it senses nothing and does nothing, and can still be cut. The tests and the sandbox)
     if (g.cd > 0) g.cd -= dt;
     if ((W.tick + g.i * 3) % (m ? Math.max(1, Math.round(fz(g, 'sense'))) : 12) === 0) (m ? sensesMad : senses)(g);
     const px = g.pos.x, pz = g.pos.z, py = g.pos.y, yaw = g.yaw, look = g.look, low = g.low;
+    if (g.odd && (g.hunt === 2 || g.act || g.held >= 0 || g.meal || g.climb)) endOdd(g); // (whatever it was doing, the hunt comes first)
     walk(g, dt); (m ? attackMad : attack)(g); arms(g, dt); if (g.down) continue;
     if (m) settle(g, dt);
     if (g.pos.x !== px || g.pos.z !== pz || g.pos.y !== py || g.yaw !== yaw || g.look !== look || g.low !== low) { for (let j = 0; j < 3; j++) _old[j].copy(g.boxes[j].c); place(g); carry(g); }
-    const k = g.act && g.act.kind; g.mode = k === 'grab' || k === 'hold' ? 'grab' : k === 'leap' ? 'leap' : g.climb ? 'climb' : g.crawl ? 'crawl' : g.run ? 'run' : 'walk';
+    if (m) shove(g);
+    const k = g.act && g.act.kind; g.mode = k === 'grab' || k === 'hold' ? 'grab' : k === 'leap' ? 'leap' : g.climb ? 'climb' : g.odd ? g.odd.kind : g.crawl ? 'crawl' : g.run ? 'run' : 'walk';
+    if (m) poseStep(g, dt);
   }
 }

@@ -4,15 +4,15 @@
 import { createWorld, step, setCommand, emptyCommand, bind, stateHash, WILDS, GRID, H, HX, HY, STEP } from '../src/sim/index.js';
 
 const arg = k => { const i = process.argv.indexOf(k); return i > 0 ? Number(process.argv[i + 1]) : undefined; };
-const seed = arg('--seed') ?? 7, seconds = arg('--seconds') ?? 20;
-const w = createWorld({ map: 'wilds', battle: 'duel', seats: [0], seed }); bind(w);
+const seed = arg('--seed') ?? 7, seconds = arg('--seconds') ?? 20, MAP = process.argv.includes('--map') ? process.argv[process.argv.indexOf('--map') + 1] : 'wilds'; // --map deepwood: the deepwood (deepwood.js) instead
+const w = createWorld({ map: MAP, battle: 'duel', seats: [0], seed }); bind(w);
 const by = {}; for (const st of w.stars) by[st.part] = (by[st.part] || 0) + 1;
-const top = Math.max(...w.stars.map(st => st.max.y)) - WILDS.floor, t = w.town;
+const top = Math.max(...w.stars.map(st => st.max.y)) - (MAP === 'deepwood' ? -HY : WILDS.floor), t = w.town;
 const rows = [
   ['room', `${HX * 2} x ${HY * 2} x ${H * 2} m (x, y up, z)`],
   ['boxes', `${w.stars.length}: ${Object.entries(by).map(([k, v]) => `${k} ${v}`).join(', ')}`],
   ['highest', `${top.toFixed(0)} m over the room's floor`],
-  ['town', `middle (${t.x}, ${t.z}), wall ${t.r * 2} m across, ${t.houses} houses, towers ${t.towers.map(([, , h]) => h.toFixed(0) + ' m').join(' and ')}, square ${t.square[2] - t.square[0]} m`],
+  t && ['town', `middle (${t.x}, ${t.z}), wall ${t.r * 2} m across, ${t.houses} houses, towers ${t.towers.map(([, , h]) => h.toFixed(0) + ' m').join(' and ')}, square ${t.square[2] - t.square[0]} m`],
   ['starts', w.starts.map(p => `(${p.map(v => v.toFixed(0)).join(', ')})`).join(' and ')],
   ['giants', w.giants.map(g => `(${g.pos.x}, ${g.pos.z})`).join(' ')],
 ];
@@ -26,9 +26,9 @@ function time(map, kind, off) {
   const t0 = process.hrtime.bigint(); for (let i = 60; i < n; i++) { each(i); step(v); } const ms = Number(process.hrtime.bigint() - t0) / 1e6 / (n - 60);
   GRID.off = false; return { ms, hash: stateHash(v) };
 }
-for (const map of ['wilds', 'forest']) for (const kind of Object.keys(KINDS)) {
+for (const map of [MAP, 'forest']) for (const kind of Object.keys(KINDS)) {
   time(map, kind, false); time(map, kind, true); // (warm)
   const b = time(map, kind, true), a = time(map, kind, false);
   rows.push([`${map}, ${KINDS[kind]}`, `${a.ms.toFixed(3)} ms a tick with the grid, ${b.ms.toFixed(3)} without (${seconds} s; hashes ${a.hash === b.hash ? 'the same' : 'DIFFER'})`]);
 }
-for (const [k, v] of rows) console.log(k.padEnd(28), v);
+for (const [k, v] of rows.filter(Boolean)) console.log(k.padEnd(28), v);

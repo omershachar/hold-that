@@ -82,6 +82,10 @@ The one way the world reports back. Every event is `{ type, t, ...fields }`, whe
 | | `giantSwat` | `giant, id, speed, at`: a hand or a stomp met soldier `id`, an impact at `speed` |
 | | `giantGrab`, `giantCrush` | `giant, id` (`giantGrab` also `arm, size`; `giantCrush` also `at`): caught; held too long and Down |
 | | `giantFree` | `giant, id, how, by`: let go of `id`, `how` `cut` (the pilot's sword), `arm`, `nape` (dropped) or `crush` |
+| | `giantSniff` | `giant, size, phase`: `down` as it puts its nose to the ground (`at`; `trail`: it found a scent trail and follows it), `snap` as its head snaps toward soldier `id` (-1: nobody near; `dir` [x, z]) |
+| | `giantStare`, `giantLaugh` | `giant, size, at`: it stands staring at nothing (`giantStare`, `T` s; `turn`: its head turns slowly right round), or laughs. Mad giants only, when they hunt nobody |
+| | `treeFall`, `treeLand` | `star, dir` ([x, z], the way it falls), `at` (its foot); `treeFall` also `by` (the giant), `h` (m tall), `len` (m it will lie), `T` (s it falls for), `size`; `treeLand` also `th`, `hits` (the ids it landed on). The star is a stump while it falls and a `log` after |
+| | `treeHit` | `star, id, speed, at`: a falling trunk landed on soldier `id`, an impact at the log's `speed` there |
 | | `giantArm` | `giant, arm, by, speed, at`: an arm cut at speed (or the fist a held pilot swung in), useless for `GIANT.armOff` s. A slow cut on it is `glance` with `giant` and `arm` |
 | | `whip` | `id, speed` |
 | | `ropecut` | `id, by, at` |

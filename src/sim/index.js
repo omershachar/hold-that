@@ -12,5 +12,6 @@ export { hasFooting } from './gravity.js';
 export { ORDER_NAMES, BOT_SWING } from './ai.js';
 export { bind } from './ctx.js';
 export { WILDS, wildsLayout } from './wilds.js';
+export { DEEPWOOD, deepwoodLayout } from './deepwood.js';
 export { gridOf } from './grid.js';
 export { giantSees, dropGiant, fury, napeNeed, TORN } from './giants.js';

@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GIANT, V3, clamp } from '../sim/constants.js';
+import { poseOdd } from './giantpose.js';
 import { springTo, spring, giantFall, twitchAt, kick } from './motion.js';
 
 const SKIN = new THREE.MeshLambertMaterial({ color: 0xd8d1c3 }), SHADE = new THREE.MeshLambertMaterial({ color: 0xb3a998 }), DARK = new THREE.MeshLambertMaterial({ color: 0x1b1214 });
@@ -160,6 +161,7 @@ export function poseFigures(figs, world, cam, me, dt, far = Infinity) {
     for (const p of F.eyes) { const [x, y] = p.userData.at; _b.set(_a.x - x, _a.y - y, _a.z - 0.8); const n = _b.length() || 1, tx = x + clamp(_b.x / n, -0.6, 0.6) * 0.1, ty = y + clamp(_b.y / n, -0.6, 0.6) * 0.08;
       p.position.x += (tx - p.position.x) * Math.min(1, dt * 0.8); p.position.y += (ty - p.position.y) * Math.min(1, dt * 0.8); }
     F.nape.visible = !g.down;
+    poseOdd(F, g); // (the odd things it does when it hunts nobody: giantpose.js)
   }
 }
 // how near the nearest standing giant is to p, 0 (far) to 1 (on you), and that giant

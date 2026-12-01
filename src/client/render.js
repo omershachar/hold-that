@@ -7,7 +7,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { L, H, HY, R, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize, ARC } from '../sim/constants.js';
+import { L, H, HX, HY, R, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize, ARC } from '../sim/constants.js';
 import { bladePose, swordOf } from '../sim/index.js';
 import { SET } from './settings.js';
 import { dlog } from './diag.js';
@@ -269,9 +269,9 @@ const _bn = V3();
 function buildTrees(stars) {
   for (const m of [forestTrees, forestCanopy]) if (m) { forestRoom.remove(m); m.geometry.dispose(); }
   const r = mulberry(7 + stars.length), trunks = stars.filter(st => st.part === 'trunk');
-  forestTrees = new THREE.Mesh(barkGeometry(trunks, stars.filter(st => st.part === 'bough'), r), barkMat); forestRoom.add(forestTrees);
-  // the canopy's masses (forest.js): over the tops, clear of every face a rope can catch on
-  const { big, small } = canopyMasses(stars.map(st => ({ x: st.c.x, y: st.c.y, z: st.c.z, hx: st.h.x, hy: st.h.y, hz: st.h.z, part: st.part })), mulberry(8 + stars.length));
+  forestTrees = new THREE.Mesh(barkGeometry(trunks, stars.filter(st => st.part === 'bough' || st.part === 'log' || st.part === 'root'), r), barkMat); forestRoom.add(forestTrees);
+  // the canopy's masses (forest.js): over the tops, clear of every face a rope can catch on (none over a felled trunk's stump)
+  const { big, small } = canopyMasses(stars.filter(st => !st.felled).map(st => ({ x: st.c.x, y: st.c.y, z: st.c.z, hx: st.h.x, hy: st.h.y, hz: st.h.z, part: st.part })), mulberry(8 + stars.length));
   const lg = canopyGeometry([...big, ...small], r);
   canopyFull = lg.attributes.position.count; canopyLow = big.length * ICO_N;
   forestCanopy = new THREE.Mesh(lg, leafMat); forestRoom.add(forestCanopy);
@@ -296,6 +296,7 @@ function canopyGeometry(masses, r) {
 function barkGeometry(trunks, boughs, r, all = trunks) {
   const pos = [], nor = [], uv = [], col = [], idx = [];
   const vert = (x, y, z, nx, ny, nz, u, v, cr, cg, cb) => { pos.push(x, y, z); _bn.set(nx, ny, nz).normalize(); nor.push(_bn.x, _bn.y, _bn.z); uv.push(u, v); col.push(cr, cg, cb); return pos.length / 3 - 1; };
+  const byS = new Map(); for (const t of all) for (const k of ['x', 'z']) { const key = k + Math.round(t.c[k]); if (!byS.has(key)) byS.set(key, []); byS.get(key).push(t); } // (a bough's trunk, found by the line it is on)
   const band = (base, rows, flip) => { for (let j = 0; j < rows - 1; j++) for (let k = 0; k < SIDES; k++) { const a = base + j * (SIDES + 1) + k, b = a + 1, c = a + SIDES + 1, d = c + 1; if (flip) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d); } };
   for (const st of trunks) { const h = st.h.x, y0 = st.min.y, len = st.max.y - y0, tint = 0.86 + r() * 0.24, base = pos.length / 3, ups = [0, 0.35, 0.8, 1.4, 2.1, ROOTS, len]; // above the roots a trunk is straight: its taper is linear, so the top row is all it needs
     for (const up of ups) { const ao = up < 2.5 ? 0.62 + up * 0.15 : 1, tilt = up < ROOTS ? 0.5 * (1 - up / ROOTS) : 0;
@@ -307,7 +308,7 @@ function barkGeometry(trunks, boughs, r, all = trunks) {
     for (let k = 0; k < SIDES; k++) idx.push(mid, ring + k + 1, ring + k); }
   for (const st of boughs) { // a bough: a branch out of its trunk, a little thinner at its free end, mossy along its back. Built as if along z; one along x is the same turned a quarter round y
     const alongX = st.h.x > st.h.z, A = alongX ? 'x' : 'z', S = alongX ? 'z' : 'x';
-    const tr = all.reduce((b, t) => Math.abs(t.c[S] - st.c[S]) < 0.5 && (!b || Math.abs(t.c[A] - st.c[A]) < Math.abs(b.c[A] - st.c[A])) ? t : b, null), out = tr ? Math.sign(st.c[A] - tr.c[A]) || 1 : 1;
+    const near = [-1, 0, 1].flatMap(d => byS.get(S + (Math.round(st.c[S]) + d)) || []), tr = st.part !== 'bough' ? null : near.reduce((b, t) => Math.abs(t.c[S] - st.c[S]) < 0.5 && (!b || Math.abs(t.c[A] - st.c[A]) < Math.abs(b.c[A] - st.c[A])) ? t : b, null), out = tr ? Math.sign(st.c[A] - tr.c[A]) || 1 : 1;
     const z0 = out > 0 ? st.min[A] : st.max[A], z1 = out > 0 ? st.max[A] : st.min[A], h = st.h[S], base = pos.length / 3, rows = 2; // straight, with a linear taper: its two ends are all it needs
     // (lat, y, along) to the world, and a normal the same way: (x, y, z) -> (z, y, -x) is a turn, so the faces keep their winding
     const bv = alongX ? (lat, y, al, nl, ny, na, u, v, cr, cg, cb) => vert(al, y, st.c.z - lat, na, ny, -nl, u, v, cr, cg, cb) : (lat, y, al, nl, ny, na, u, v, cr, cg, cb) => vert(st.c.x + lat, y, al, nl, ny, na, u, v, cr, cg, cb);
@@ -366,7 +367,35 @@ const _shadeM = new THREE.Matrix4(), _shadeQ = new THREE.Quaternion(), _shadeP =
 let giantFigs = null, giantRoom = null;
 function buildGiants(giants, room = forestRoom) { dropFigures(giantFigs); giantFigs = null; giantRoom = room; if (giants && giants.length) { giantFigs = makeFigures(giants, room); setFigureDetail(giantFigs, GFX.level); } }
 export const giantEvent = e => figureEvent(giantFigs, e); // a wind-up, a scream, a lunge, a leap: a moment the giant's figure plays
-export function renderGiants(world, me, dt) { if (giantFigs && giantFigs[0] && world.giants && giantFigs[0].g === world.giants[0]) poseFigures(giantFigs, world, camera, me, dt, wildsOn ? wildsFar || WILDS_FOG[GFX.level] : Infinity); }
+/* trees the giants fell (src/sim/giants.js fellTree, world.felled): the trees round the trunk built again (a stump, then the log it lands as, its boughs gone), and the trunk drawn
+   falling, over its foot, slowly and then fast, until it lands */
+let fellWorld = null, fellSeen = 0, landSeen = 0; const fallers = [];
+function rebuildTreesAt(world, x, z) {
+  if (forestOn) { buildTrees(world.stars); return; }
+  if (!wildsOn) return; const ch = wildsChunks.find(c => x >= c.x0 && x < c.x0 + WILDS_CHUNK && z >= c.z0 && z < c.z0 + WILDS_CHUNK); if (!ch) return;
+  for (const m of [ch.bark, ch.leaf]) if (m) { wildsRoom.remove(m); m.geometry.dispose(); ch.meshes.splice(ch.meshes.indexOf(m), 1); } ch.bark = ch.leaf = null;
+  const inC = s => s.c.x >= ch.x0 && s.c.x < ch.x0 + WILDS_CHUNK && s.c.z >= ch.z0 && s.c.z < ch.z0 + WILDS_CHUNK, all = world.stars.filter(s => s.part === 'trunk');
+  const trunks = world.stars.filter(s => s.part === 'trunk' && inC(s)), boughs = world.stars.filter(s => (s.part === 'bough' || s.part === 'log' || s.part === 'root') && inC(s)), r = mulberry(7 + world.stars.length);
+  if (trunks.length || boughs.length) { ch.bark = new THREE.Mesh(barkGeometry(trunks, boughs, r, all), barkMat); ch.meshes.push(ch.bark); wildsRoom.add(ch.bark); }
+  const trees = world.stars.filter(s => (s.part === 'trunk' || s.part === 'bough') && !s.felled && Math.abs(s.c.x - x) < WILDS_CHUNK * 1.5 && Math.abs(s.c.z - z) < WILDS_CHUNK * 1.5);
+  const { big, small } = canopyMasses(trees.map(st => ({ x: st.c.x, y: st.c.y, z: st.c.z, hx: st.h.x, hy: st.h.y, hz: st.h.z, part: st.part })), mulberry(8 + world.stars.length)), inM = m => inC({ c: { x: m[0], z: m[2] } });
+  const B = big.filter(inM), S = small.filter(inM); if (B.length || S.length) { const lg = canopyGeometry([...B, ...S], r); ch.leaf = new THREE.Mesh(lg, leafMat); ch.full = lg.attributes.position.count; ch.low = B.length * ICO_N; ch.meshes.push(ch.leaf); wildsRoom.add(ch.leaf); }
+}
+function fellTick(world) {
+  const f = world.felled || [], room = forestOn ? forestRoom : wildsOn ? wildsRoom : null;
+  if (fellWorld !== world || !room) { for (const F of fallers.splice(0)) { F.mesh.parent && F.mesh.parent.remove(F.mesh); F.mesh.geometry.dispose(); } fellWorld = world; fellSeen = 0; landSeen = 0; if (!room) return; }
+  const landed = f.reduce((n, r) => n + (r.landed ? 1 : 0), 0);
+  if (f.length !== fellSeen || landed !== landSeen) {
+    for (let i = fellSeen; i < f.length; i++) { const rec = f[i], h = rec.th / 2, st = { c: V3(0, rec.h / 2, 0), h: V3(h, rec.h / 2, h), min: V3(-h, 0, -h), max: V3(h, rec.h, h) }; // (the trunk as it stood, round its own foot)
+      const mesh = new THREE.Mesh(barkGeometry([st], [], mulberry(rec.star)), barkMat); mesh.position.set(rec.x, rec.y0, rec.z); room.add(mesh); fallers.push({ rec, mesh }); }
+    for (const rec of f.slice(landSeen === landed ? fellSeen : 0)) rebuildTreesAt(world, rec.x, rec.z);
+    fellSeen = f.length; landSeen = landed;
+  }
+  for (let i = fallers.length - 1; i >= 0; i--) { const { rec, mesh } = fallers[i];
+    if (rec.landed) { room.remove(mesh); mesh.geometry.dispose(); fallers.splice(i, 1); continue; }
+    const u = clamp((world.time - rec.t0) / rec.T, 0, 1), th = Math.PI / 2 * u * u; mesh.rotation.set(rec.dir[1] * th, 0, -rec.dir[0] * th); }
+}
+export function renderGiants(world, me, dt) { fellTick(world); if (giantFigs && giantFigs[0] && world.giants && giantFigs[0].g === world.giants[0]) poseFigures(giantFigs, world, camera, me, dt, wildsOn ? wildsFar || WILDS_FOG[GFX.level] : Infinity); }
 function forestShades(list) {
   let n = 0; for (const s of list) { if (s.dormant || n >= FOREST_SHADES) continue; const p = s.rpos || s.pos, k = 0.45 + clamp((p.y + HY) / 60, 0, 1) * 0.9; _shadeM.compose(_shadeP.set(p.x, -HY + 0.04, p.z), _shadeQ, _shadeS.set(k, 1, k)); forestShade.setMatrixAt(n++, _shadeM); }
   forestShade.count = n; forestShade.instanceMatrix.needsUpdate = true;
@@ -377,7 +406,7 @@ function forestShades(list) {
    flagstone walk on the town wall, plaster or timber houses with windows and doors, tiled roofs in a few colours, plank bridges, stone towers. The trees are the
    forest's, round trunks and leaf masses. All of it is cut into chunks 125 m square (a mesh each for blocks, bark and leaves), and a chunk past the fog is not
    drawn; the fog is nearer at Low. The sky and the fog are the forest's, the sky following the camera */
-const WILDS_CHUNK = 125, WILDS_N = 8, WILDS_FOG = [340, 450, 450], ATLAS = [8, 2], CELL = 32, TPX = 16, WATER_Y = 5.5; // WATER_Y: the water's surface over a river's bed
+let WILDS_CHUNK = 125; const WILDS_N = 8, WILDS_FOG = [340, 450, 450], ATLAS = [8, 2], CELL = 32, TPX = 16, WATER_Y = 5.5; // WATER_Y: the water's surface over a river's bed
 const wildsFog = new THREE.Fog(FOREST_HAZE, 60, 450);
 let wildsRoom = null, wildsOn = false, wildsSky = null, wildsChunks = [], wildsShade = null, wildsBlockMat = null, wildsWaterMat = null, wildsFar = 0;
 const TILE = { grass: 0, grassSide: 1, dirt: 2, bed: 3, stone: 4, walk: 5, plasterWin: 6, plaster: 7, plasterDoor: 8, timberWin: 9, timber: 10, timberDoor: 11, roof: 12, plank: 13, tower: 14, towerSlit: 15 };
@@ -438,6 +467,7 @@ const FACE = { py: 1, px: 0.86, nx: 0.62, pz: 0.7, nz: 0.8, ny: 0.5 }, UT = [[0,
 function buildWilds(stars, giants) {
   for (const ch of wildsChunks) for (const m of ch.meshes) { wildsRoom.remove(m); m.geometry.dispose(); } wildsChunks = [];
   for (const m of [...wildsRoom.children]) if (m.userData.water) { wildsRoom.remove(m); m.geometry.dispose(); }
+  WILDS_CHUNK = 2 * HX / WILDS_N; // (an eighth of the room a side: 125 m in the wilds, 250 m in the deepwood)
   const half = WILDS_N * WILDS_CHUNK / 2, ci = v => clamp(Math.floor((v + half) / WILDS_CHUNK), 0, WILDS_N - 1);
   const chunks = Array.from({ length: WILDS_N * WILDS_N }, (_, k) => ({ i: k % WILDS_N, j: Math.floor(k / WILDS_N), b: { pos: [], uv: [], cell: [], col: [], idx: [] }, trunks: [], boughs: [], big: [], small: [] }));
   const at = (x, z) => chunks[ci(z) * WILDS_N + ci(x)];
@@ -473,7 +503,7 @@ function buildWilds(stars, giants) {
           else { face(B, f, cx0, cx1, g0, y1, z0, z1, TILE.grassSide, WHITE3); if (low < g0) face(B, f, cx0, cx1, low, g0, z0, z1, TILE.dirt, WHITE3); } } }
       continue; }
     const C = at(s.c.x, s.c.z);
-    if (p === 'trunk') { C.trunks.push(s); continue; } if (p === 'bough') { C.boughs.push(s); continue; } if (p === 'giant') continue;
+    if (p === 'trunk') { C.trunks.push(s); continue; } if (p === 'bough' || p === 'log' || p === 'root') { C.boughs.push(s); continue; } if (p === 'giant' || p === 'gone') continue;
     const B = C.b, hx = hash3(s.c.x, s.c.z, 1), tint = PLASTERS[Math.floor(hash3(s.c.x, s.c.z, 2) * PLASTERS.length)];
     if (p === 'wall') box(B, s, TILE.stone, WHITE3, TILE.walk);
     else if (p === 'tower') { box(B, s, TILE.tower, WHITE3, TILE.tower, false); const cx = s.c.x, cz = s.c.z, e = 0.04; // a slit near the top of each side, drawn just off the face
@@ -495,14 +525,14 @@ function buildWilds(stars, giants) {
     else box(B, s, TILE.stone, WHITE3);
   }
   // the trees: the canopy is laid over all of them at once (forest.js), then each mass goes to the chunk its middle is in
-  const trees = stars.filter(s => s.part === 'trunk' || s.part === 'bough'), allTrunks = trees.filter(s => s.part === 'trunk');
+  const trees = stars.filter(s => (s.part === 'trunk' || s.part === 'bough') && !s.felled), allTrunks = stars.filter(s => s.part === 'trunk');
   const { big, small } = canopyMasses(trees.map(st => ({ x: st.c.x, y: st.c.y, z: st.c.z, hx: st.h.x, hy: st.h.y, hz: st.h.z, part: st.part })), mulberry(8 + stars.length));
   for (const m of big) at(m[0], m[2]).big.push(m); for (const m of small) at(m[0], m[2]).small.push(m);
   const r = mulberry(7 + stars.length);
   for (const C of chunks) {
     const ch = { x0: -half + C.i * WILDS_CHUNK, z0: -half + C.j * WILDS_CHUNK, meshes: [], leaf: null, low: 0, full: 0 }, B = C.b;
     if (B.pos.length) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(B.pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(B.uv, 2)); geo.setAttribute('cell', new THREE.Float32BufferAttribute(B.cell, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(B.col, 3)); geo.setIndex(B.idx); ch.meshes.push(new THREE.Mesh(geo, wildsBlockMat)); }
-    if (C.trunks.length || C.boughs.length) ch.meshes.push(new THREE.Mesh(barkGeometry(C.trunks, C.boughs, r, allTrunks), barkMat));
+    if (C.trunks.length || C.boughs.length) { ch.bark = new THREE.Mesh(barkGeometry(C.trunks, C.boughs, r, allTrunks), barkMat); ch.meshes.push(ch.bark); }
     if (C.big.length || C.small.length) { const lg = canopyGeometry([...C.big, ...C.small], r); ch.leaf = new THREE.Mesh(lg, leafMat); ch.full = lg.attributes.position.count; ch.low = C.big.length * ICO_N; ch.meshes.push(ch.leaf); }
     for (const m of ch.meshes) wildsRoom.add(m); wildsChunks.push(ch);
   }
@@ -525,7 +555,7 @@ function wildsShades(list, ground) {
   wildsShade.count = n; wildsShade.instanceMatrix.needsUpdate = true;
 }
 export function setRoom(map, beads = null) {
-  const on = map !== 'steel' && map !== 'dojo' && map !== 'forest' && map !== 'wilds', k = ROOM_LOOK[on ? 'sphere' : map === 'wilds' ? 'forest' : map]; setRoomSize(map); dojoOn = map === 'dojo'; forestOn = map === 'forest'; wildsOn = map === 'wilds';
+  const blocky = map === 'wilds' || map === 'deepwood', on = map !== 'steel' && map !== 'dojo' && map !== 'forest' && !blocky, k = ROOM_LOOK[on ? 'sphere' : blocky ? 'forest' : map]; setRoomSize(map); dojoOn = map === 'dojo'; forestOn = map === 'forest'; wildsOn = blocky; // (the deepwood is drawn as the wilds are)
   if (forestOn && !forestRoom) forestRoom = buildForest(); if (forestRoom) forestRoom.visible = forestOn; scene.fog = forestOn ? forestFog : wildsOn ? wildsFog : null;
   if (wildsOn && !wildsRoom) wildsRoom = buildWildsRoom(); if (wildsRoom) wildsRoom.visible = wildsOn;
   if (!wildsOn && camera.far !== 900) { camera.far = 900; camera.updateProjectionMatrix(); } // (the wilds move it with their fog: wildsTick)

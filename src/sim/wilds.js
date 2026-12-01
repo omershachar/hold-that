@@ -23,7 +23,7 @@ export const WILDS = {
 };
 
 // greedy rectangles over an nx x nz grid of keys (0: nothing): each run along x grown along z while the whole row matches, so a field of equal columns is one box. emit(i0, j0, i1, j1, key)
-function merge(nx, nz, key, emit) {
+export function merge(nx, nz, key, emit) {
   const done = new Uint8Array(nx * nz);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const k = key[j * nx + i]; if (!k || done[j * nx + i]) continue;

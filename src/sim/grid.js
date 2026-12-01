@@ -38,6 +38,17 @@ export function setBox(list, st, x, y, z, hx, hy, hz) {
   for (let c = k0; c <= k1; c++) for (let i = i0; i <= i1; i++) if (c < b0 || c > b1 || i < a0 || i > a1) { const cell = g.cells[c * g.nx + i]; let j = cell.length; while (j > 0 && cell[j - 1] > k) j--; if (cell[j - 1] !== k) cell.splice(j, 0, k); }
   if (Math.max(hx, hy, hz) > g.maxH) g.maxH = Math.max(hx, hy, hz);
 }
+// a box that changes for good (a trunk felled to a stump, then a log; a bough gone with it): taken out of every cell it was in and put in every cell it is in now, each at its place in
+// the order of the list, so the grid answers as the full loop would after the change as before it (test/giants-world.test.mjs). The same as setBox, for any box, without its shortcut
+export function changeBox(list, st, x, y, z, hx, hy, hz) {
+  const g = grids.get(list), on = g && g.n === list.length && !g.small, k = st.i;
+  if (on && list[k] === st) { const i0 = ix(g, st.min.x), i1 = ix(g, st.max.x), k0 = iz(g, st.min.z), k1 = iz(g, st.max.z); for (let c = k0; c <= k1; c++) for (let i = i0; i <= i1; i++) { const cell = g.cells[c * g.nx + i], j = cell.indexOf(k); if (j >= 0) cell.splice(j, 1); } }
+  st.c.set(x, y, z); st.h.set(hx, hy, hz); st.min.set(x - hx, y - hy, z - hz); st.max.set(x + hx, y + hy, z + hz);
+  if (!on || list[k] !== st) return;
+  const i0 = ix(g, st.min.x), i1 = ix(g, st.max.x), k0 = iz(g, st.min.z), k1 = iz(g, st.max.z);
+  for (let c = k0; c <= k1; c++) for (let i = i0; i <= i1; i++) { const cell = g.cells[c * g.nx + i]; let j = cell.length; while (j > 0 && cell[j - 1] > k) j--; cell.splice(j, 0, k); }
+  if (Math.max(hx, hy, hz) > g.maxH) g.maxH = Math.max(hx, hy, hz);
+}
 // every star whose footprint meets the rectangle [ax, bx] x [az, bz], each once and in the order of the list. Returns a cell's own list or `out`: read it, never change it
 export function near(g, ax, az, bx, bz, out) {
   if (GRID.off || g.small) return g.all;

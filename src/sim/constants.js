@@ -13,8 +13,9 @@ export const DEFAULT_MAP = 'sphere';
 // 'dojo' is a bare cube 28 m wall to wall for trying a fight in: the same gates, a few small stars, nothing far away
 // 'forest' is a wide box with gravity: a ground, tall square trunks and a few boughs, where the two ropes are how you move (GRAV, and battles.FOREST)
 // 'wilds' is the forest made big: a kilometre of blocky ground, rivers and forests, with a walled town in the middle (wilds.js, WILDS)
-export const DEV_MAPS = { dojo: 'The Dojo', forest: 'The Forest', wilds: 'The Wilds' };
-export const BOX_MAPS = ['steel', 'dojo', 'forest', 'wilds']; // the rooms with flat walls and box stars; the rest are glass balls
+// 'deepwood' is two kilometres of old forest with giant trees, a gorge and more giants, and no town (deepwood.js, DEEPWOOD)
+export const DEV_MAPS = { dojo: 'The Dojo', forest: 'The Forest', wilds: 'The Wilds', deepwood: 'The Deepwood' };
+export const BOX_MAPS = ['steel', 'dojo', 'forest', 'wilds', 'deepwood']; // the rooms with flat walls and box stars; the rest are glass balls
 // a duel in one of these rooms starts with each suit floating in the open instead of on its gate's wall: [metres from the centre, on the line between the gates; metres between two suits of a side]
 export const DUEL_START = { dojo: [6, 2.8] };
 // gravity: metres a second squared, downward along -Y, on every free body of a world (world.gravity). None anywhere but the forest, and a world with none is the game as it was.
@@ -82,13 +83,24 @@ export const GIANT = { height: 15, legs: [3, 9, 2.4], torso: [5, 3.2, 3], head: 
   // mad senses: a pilot above its head is seen at a shorter range (upBlind: the share of `sight` lost looking straight up, less as the look comes down), and one keeping still at stillSee of it;
   // nothing above its head is felt behind it. Smell is for movement: an unseen pilot is noticed within smell only when loud. The nape: a blade moving across it needs up to sidePass more
   // than giantCut (a dive straight down needs giantCut). The grab is final (no cut free from inside the fist); a bite of a limb freezes it
-  upBlind: 0.85, stillSee: 0.5, sidePass: 0.4 };
+  upBlind: 0.85, stillSee: 0.5, sidePass: 0.4,
+  // felling (mad): a trunk a pilot hides on (after it has shaken it once), hides behind within fellNear m, or that blocks its way, is torn down. fell: the wind-up, [s, + s a metre of the trunk's side];
+  // fellCd: seconds before it fells another. It breaks to a stump stump m tall; the trunk falls in fallK * sqrt(height / g) s and lies as a log along the ground, and a pilot it lands on takes an impact
+  // at the speed of the log there (a falling rod's: sqrt(3 g h), less toward the stump)
+  fell: [1.2, 0.15], fellCd: 15, fellNear: 6, stump: 1.5, fallK: 1.1,
+  // the scent: a pilot touching anything (the ground, a trunk) leaves a drop every trailGap s, which lasts trail s. A sniffing giant finds a drop within trailFind m and follows the trail
+  // drop by drop (each the next newer within trailStep m) at trailSpeed m/s, bent low; at its end, or after a sniff with no trail, its head snaps toward the nearest pilot (within snapFar m)
+  trail: 30, trailGap: 0.5, trailFind: 25, trailStep: 20, trailSpeed: 2.5, snapFar: 400,
+  // odd (mad, not hunting): now and then, every gap s [least, most] from its own stream, it does something unsettling for [least, most] s each: sniff the ground, stare at nothing,
+  // sit, rock, turn its head slowly right round (turn, by up to turnBy rad), laugh. odds: how often each, in shares. low: how low it is for each (a share of its height)
+  odd: { gap: [5, 16], sniff: [2.5, 4.5], stare: [3, 7], sit: [5, 10], rock: [4, 8], turn: [3.5, 5.5], laugh: [1.4, 2.2],
+    odds: { sniff: 0.34, stare: 0.18, sit: 0.12, rock: 0.12, turn: 0.14, laugh: 0.1 }, low: { sniff: 0.5, sit: 0.55, rock: 0.6 }, turnBy: 3.1 } };
 // what an impact did, as its event names it (the index is the tier)
 export const IMPACT_TIERS = ['none', 'stagger', 'legs', 'full'];
 // a room: h, half the distance between the gates (z); r, a glass ball's radius; hx, hy: a box's half width and half height where they are not h; gravity, in units of GRAV.g
 // the forest is 160 x 90 x 160 m: six rows of six trunks 21 m apart with a clear strip 23 m deep at each end, and 90 m tall so the tallest trunk (80 m) has 10 m of sky over it and a rope from the ground (LINE.range, 45 m) reaches half way up
 // the wilds are 1000 x 160 x 1000 m: the room's floor is under the ground's blocks everywhere, and its walls are the edge of the map (wilds.js)
-const ROOM_SIZE = { steel: { h: 60, r: 66 }, sphere: { h: 60, r: 66 }, deep: { h: 110, r: 121 }, dojo: { h: 14, r: 15.4 }, forest: { h: 80, r: 88, hx: 80, hy: 45, gravity: 1 }, wilds: { h: 500, r: 550, hx: 500, hy: 80, gravity: 1, gates: false } };
+const ROOM_SIZE = { steel: { h: 60, r: 66 }, sphere: { h: 60, r: 66 }, deep: { h: 110, r: 121 }, dojo: { h: 14, r: 15.4 }, forest: { h: 80, r: 88, hx: 80, hy: 45, gravity: 1 }, wilds: { h: 500, r: 550, hx: 500, hy: 80, gravity: 1, gates: false }, deepwood: { h: 1000, r: 1100, hx: 1000, hy: 110, gravity: 1, gates: false } };
 // does a room have gates in its z walls? Every room but one whose size says `gates: false`
 export const mapGates = map => !(Object.hasOwn(ROOM_SIZE, map) && ROOM_SIZE[map].gates === false);
 export const mapGravity = map => (Object.hasOwn(ROOM_SIZE, map) && ROOM_SIZE[map].gravity || 0) * GRAV.g;
