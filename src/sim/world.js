@@ -112,8 +112,9 @@ export const humanArmy = (w, side) => w.armies.find(a => a.side === side && a.co
 
 // battle: 0..2, 'train', 'versus', or an arena mode ('duel', 'tdm', 'ctf', 'survival'). seats: one entry per
 // human pilot, the side it plays (0 or 1). `pilots: n` is shorthand for n seats on side 0; 0 pilots is an all-AI
-// battle (attract mode, balance runs). team: arena modes only, the size of each side (default: the mode's)
-export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, swing = false, gravity } = {}) {
+// battle (attract mode, balance runs). team: arena modes only, the size of each side (default: the mode's).
+// giants: false empties a gravity room of giants (w.giants is []); the hunt ignores it, since a hunt is the giants
+export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, swing = false, gravity, giants = true } = {}) {
   const def = battleDef(battle), grav = Object.hasOwn(GRAVITY_MODES, battle); if (typeof map !== 'string' || !(Object.hasOwn(MAPS, map) || Object.hasOwn(DEV_MAPS, map) && (DOJO_BATTLES.includes(battle) || grav && mapGravity(map) > 0))) map = DEFAULT_MAP;
   if (grav && !(mapGravity(map) > 0)) map = 'forest'; // a mode of the giants is played where there are giants
   // a room with gravity issues two swords and fights with the real swing, unless it is told its arms; nowhere else are two swords to be had
@@ -134,7 +135,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
     ? (map === 'deep' ? deepLayout : sphereLayout)(def.stars, def.seed).map(([x, y, z, s], i) => { const c = V3(x, y, z), h = V3(s, s, s); return { i, c, h, min: c.clone().sub(h), max: c.clone().add(h), s, minor: s < MINOR_STAR }; })
     : (wl ? wl.boxes : map === 'forest' ? (battle === 'hunt' ? huntWoodLayout : forestLayout)(w.seed) : (map === 'dojo' ? dojoLayout : starLayout)(def.stars, def.seed)).map(([x, y, z, sx, sy, sz, part], i) => { const c = V3(x, y, z), h = V3(sx / 2, sy / 2, sz / 2), st = { i, c, h, min: c.clone().sub(h), max: c.clone().add(h) }; if (part) st.part = part; if (part === 'ground' || part === 'bed') st.minor = true; return st; }); // (the ground is nothing an army holds)
   w.cover = w.stars.filter(st => !st.minor); // what an army can hold; the rest are handholds
-  w.twin = isTwin(w); const hs = wl && arena === 'hunt' ? huntSpots(w, wl) : null; if (map === 'forest') makeGiants(w); else if (wl) placeGiants(w, hs ? hs.spots : wl.giants); // (after the cover: a giant is nothing to hold)
+  w.twin = isTwin(w); const hs = wl && arena === 'hunt' ? huntSpots(w, wl) : null; if (giants === false && arena !== 'hunt' && (map === 'forest' || wl)) { w.giants = []; w.cfgGiants = false; } /* (cfgGiants: kept only when it took effect, so a recording can rebuild the world) */ else if (map === 'forest') makeGiants(w); else if (wl) placeGiants(w, hs ? hs.spots : wl.giants); // (after the cover: a giant is nothing to hold)
   if (hs) startHunt(w, hs); else if (wl && arena) nearStarts(w); // the big rooms bring the fight to the players (bigmaps.js): a hunt's giants round the hunters, a fight's two sides near each other
   if (arena) {
     setupArena(w, def, seats, team);
@@ -452,7 +453,7 @@ export function step(w, dt = STEP) {
   linesStep(dt);
   bladesStep(dt);
   arcsStep(dt);
-  if (w.giants) giantsStep(dt);
+  if (w.giants && w.giants.length) giantsStep(dt); // (none: a room emptied of them, createWorld's giants: false)
   for (const s of w.soldiers) soldierThink(s, dt);
   for (const a of w.armies) if (a.commander === 'ai' && !a.inert) commanderStep(a, dt);
   if (w.result) return w;
