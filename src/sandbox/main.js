@@ -4,8 +4,9 @@
 // (tools/bench.mjs), a scenario is loaded, watched from outside, slowed, stepped, recorded as data and photographed.
 // Nothing here is part of the game: it is served by the dev server only (mise run sandbox) and never built into dist/. The tuning
 // panel it uses is the game's (src/client/tunepanel.js), which ships.
-import { SITUATIONS, VARIANTS, STYLE_PICK, makeHelper } from './situations.js';
-import { SCREENS, MISSING } from './screens.js';
+import { SITUATIONS, VARIANTS, STYLE_PICK, HOME, makeHelper } from './situations.js';
+import { SCREENS } from './screens.js';
+import { catalog, matches } from './catalog.js';
 import { makeRecorder } from './record.js';
 import { connectBench } from './bench.js';
 import { KNOBS, readKnobs, knobText, knobLine } from './knobs.js';
@@ -22,7 +23,7 @@ const first = g => g.options.find(o => o.id === g.open) || g.options[0];
 function readLink() {
   const q = new URLSearchParams(location.hash.slice(1)), size = SIZES[q.get('size')] ? q.get('size') : 'desktop';
   const sit = SITUATIONS.find(s => s.id === q.get('situation')), scr = SCREENS.find(s => s.id === q.get('screen'));
-  const item = sit || scr || SITUATIONS[0], kind = scr && !sit ? 'screen' : 'situation', group = kind === 'situation' && item.variants ? VARIANTS[item.variants] : null;
+  const item = sit || scr || HOME, kind = scr && !sit ? 'screen' : 'situation', group = kind === 'situation' && item.variants ? VARIANTS[item.variants] : null;
   const pick = p => p.options.includes(q.get(p.key)) ? q.get(p.key) : p.open;
   return { kind, item, size, group, style: pick(STYLE_PICK.you), bot: pick(STYLE_PICK.bot), level: ['0', '2'].includes(q.get('level')) ? +q.get('level') : STYLE_PICK.level.open, variant: group ? (group.options.find(o => o.id === q.get('variant')) || first(group)) : null,
     touch: q.has('touch') ? q.get('touch') === '1' : size !== 'desktop', pad: q.get('pad') === '1', speed: SPEEDS.includes(+q.get('speed')) ? +q.get('speed') : 1, paused: q.get('paused') === '1', low: q.get('quality') === 'low',
@@ -62,7 +63,8 @@ function onTick(w, phase) {
 // K: the page's hold on the game's own copy of the rules (C, its constants module, for the readout) and the ground's height. FLY: the readout's records
 let K = null; const FLY = makeFlight();
 // the link's set, on the game that is running (the panel writes only what differs from what is in force)
-function applyKnobs() { const b = game(); if (K && b && b.tune && b.world) b.tune.set(view.knobs); }
+// (an option of a variant may carry knobs of its own, the hunt's fury: under the link's, which win)
+function applyKnobs() { const b = game(); if (K && b && b.tune && b.world) b.tune.set({ ...(view.variant && view.variant.knobs), ...view.knobs }); }
 // the flight readout's numbers (flight.js), read off the pilot's suit and the rules' GRAV as the knobs have it
 function flyNow() { const b = game(), s = b && b.world && b.player; return K && s ? flightNow(s, b.world, K.C.GRAV, K.floor, FLY) : null; }
 // the same for the telemetry and the checks, rounded
@@ -133,13 +135,17 @@ async function show() {
     if (view.pad) pretendPad(w, true);
     const gotTouch = doc.body.classList.contains('touch'); $('touchNote').hidden = gotTouch === view.touch;
     // the game's own tuning, the one copy the game in the frame reads: an option of an open decision is set there and nowhere else
-    let tune = null, knobs = view.kind === 'situation' && view.item.knobs; if (view.variant || recording || knobs) { const C = await new w.Function("return import('/src/sim/constants.js')")(); tune = C.TUNE; if (my !== run) return; if (view.variant) view.variant.set(tune, C);
+    let tune = null, knobs = view.kind === 'situation' && view.item.knobs; if (view.variant || recording || knobs) { const C = await new w.Function("return import('/src/sim/constants.js')")(); tune = C.TUNE; if (my !== run) return; if (view.variant && view.variant.set) view.variant.set(tune, C);
       if (knobs) K = { C, floor: -C.HY + C.R }; }
     // the panel's writes: a table or an edit of the world goes into a recording on its tick; a change made in the panel goes into the link
-    if (b.tune) b.tune.listen(ev => { if (my !== run) return; if (ev.t === 'change') setView({ knobs: ev.vals }); else if (rec && ev.t === 'table') rec.table(ev.path, ev.v); else if (rec && ev.t === 'edit') rec.edit(ev.pairs); });
+    // (a number the variant set, the hunt's fury, stays the variant's and out of the link, so the variant's buttons still change it)
+    if (b.tune) b.tune.listen(ev => { if (my !== run) return; if (ev.t === 'change') { const own = (view.variant && view.variant.knobs) || {}, k = { ...ev.vals }; for (const key in own) if (k[key] === own[key]) delete k[key]; setView({ knobs: k }); } else if (rec && ev.t === 'table') rec.table(ev.path, ev.v); else if (rec && ev.t === 'edit') rec.edit(ev.pairs); });
     if (view.kind === 'situation') {
       const sc = view.item, H = makeHelper(b);
-      b.startBattle(sc.mode, { side: 0, map: sc.map, ...(sc.team ? { team: sc.team } : {}), ...(sc.arms ? { arms: sc.arms } : {}) });
+      // a variant's knobs that only count while a world is built (how many giants) go into the panel before it is; build() marks the world after
+      if (K && view.variant && view.variant.knobs && b.tune) b.tune.set({ ...view.variant.knobs, ...view.knobs });
+      b.startBattle(sc.mode, { side: 0, map: sc.map, ...(sc.team ? { team: sc.team } : {}), ...(sc.arms ? { arms: sc.arms } : {}), ...(typeof sc.lines === 'boolean' ? { lines: sc.lines } : {}) });
+      if (view.variant && view.variant.build) view.variant.build(b.world);
       // a recording starts with the world, before its first tick: the tuning as this scenario has it, then every tick and every outside edit from here on
       if (recording) rec = makeRecorder(b.world, { hash: () => b.stateHash(), tune: JSON.parse(JSON.stringify(tune)), meta: { situation: sc.id, params: link().slice(1), when: new Date().toISOString(), device: `${innerWidth}x${innerHeight} ${view.touch ? 'touch' : view.pad ? 'pad' : 'keyboard'}` } });
       b.skipIntro(); b.setManual(true);
@@ -195,9 +201,13 @@ requestAnimationFrame(loop);
 
 // --- the page around it ---
 function draw() {
-  const row = (kind, it) => `<a class="item${view.kind === kind && view.item === it ? ' on' : ''}" href="${link({ kind, item: it, variant: null, paused: false })}"><b>${it.title}</b><span>${kind === 'situation' ? it.watch : it.note}</span></a>`;
-  $('situations').innerHTML = SITUATIONS.map(s => row('situation', s)).join('');
-  $('screens').innerHTML = SCREENS.map(s => row('screen', s)).join('') + MISSING.map(m => `<div class="item off"><b>${m.title}</b><span>Not here yet. ${m.why}</span></div>`).join('');
+  // the one list: a section heading, a group heading, its entries in their order, the screens not here yet greyed at the end of their group; the current one marked
+  let sec = '', html = '';
+  for (const g of catalog()) { if (g.section !== sec) { sec = g.section; html += `<h2 class="sec" data-sec="${sec}">${sec}</h2>`; }
+    html += `<section class="grp" data-g="${g.id}"><h3>${g.title}</h3>` + g.rows.map(r => { const it = r.item, on = view.kind === r.kind && view.item === it, short = r.kind === 'situation' ? it.watch : r.kind === 'screen' ? it.note : 'Not here yet. ' + it.why;
+      return r.kind === 'missing' ? `<div class="item off" data-f="${g.id}"><b>${it.title}</b><span>${short}</span></div>`
+        : `<a class="item${on ? ' on' : ''}"${on ? ' aria-current="true"' : ''} data-f="${g.id}" href="${link({ kind: r.kind, item: it, variant: null, paused: false })}"><b>${it.title}</b><span>${short}</span></a>`; }).join('') + '</section>'; }
+  $('catalog').innerHTML = html; filterList();
   $('what').textContent = view.item.title; $('watch').textContent = view.kind === 'situation' ? view.item.watch : view.item.note;
   $('sizes').innerHTML = Object.entries(SIZES).map(([k, s]) => `<a class="btn${view.size === k ? ' on' : ''}" href="${link({ size: k, touch: k !== 'desktop' })}">${s.label}</a>`).join('');
   $('touch').className = 'btn' + (view.touch ? ' on' : ''); $('touch').href = link({ touch: !view.touch }); $('touch').textContent = view.touch ? 'Touch: on' : 'Touch: off';
@@ -220,6 +230,16 @@ function draw() {
   if (kn) { const line = knobLine(view.knobs); $('knobLine').textContent = line || 'Nothing is changed: these are the rules\' own numbers.'; $('knobCopy').disabled = !line; }
   $('link').value = location.origin + location.pathname + link(); document.title = `${view.item.title} · Battle Room workbench`;
 }
+// the filter at the top of the list: every word typed must be in an entry's title, id, room or group; a heading with nothing left under it goes too
+function filterList() {
+  const text = $('filter').value, rows = catalog(); let shown = 0; const secs = {};
+  for (const g of rows) { const el = $('catalog').querySelector(`section[data-g="${g.id}"]`); if (!el) continue; const items = el.querySelectorAll('.item'); let n = 0;
+    g.rows.forEach((r, i) => { const ok = matches(r, g, text); items[i].hidden = !ok; if (ok) n++; }); el.hidden = !n; shown += n; secs[g.section] = (secs[g.section] || 0) + n; }
+  for (const h of $('catalog').querySelectorAll('h2.sec')) h.hidden = !secs[h.dataset.sec];
+  $('none').hidden = shown > 0;
+}
+$('filter').addEventListener('input', filterList);
+$('filter').addEventListener('keydown', e => { if (e.key === 'Escape' && $('filter').value) { e.stopPropagation(); $('filter').value = ''; filterList(); } });
 // what must reload the game, and what only changes how it is shown or how fast it runs
 const heavy = v => [v.kind, v.item.id, v.variant && v.variant.id, v.touch, v.pad, v.low].join('|');
 function onLink() {

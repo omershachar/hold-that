@@ -101,35 +101,50 @@ const WILDS_IS = 'The place is the wilds: a kilometre square of ground made of b
   + 'In the middle is Hollowgate, a walled town 300 m across: a ring wall 50 m high with a gate in the north and one in the south, two main streets that cross at the square, alleys, houses of two to six storeys with flat or stepped roofs, plank bridges between some of them, and two stone towers. '
   + 'Outside the wall are sixteen giants of three sizes (8, 15 and 25 m), in the clearings and on the open ground. They hunt you: they see you from 120 m, walk to you, swat you out of the air, close a hand on you (swing your sword to cut free) and stomp. They never come into the town. A fast cut through the flushed patch at the back of the neck drops one for half a minute. ';
 
+// A fight in a room with gravity built as the game's Giants screen builds it (src/client/field.js fieldPlan): the arena mode, the room, a side's size,
+// a sword in each hand and the ropes, and the real rules of that fight (its score, its clock, its giants). The fury is the hunt's variant, written into the tuning panel
+const fieldInit = (b, H) => { const w = b.world, s = b.player; H.map = w.map; H.y0 = s && w.groundAt ? w.groundAt(s.pos.x, s.pos.z) : s ? s.pos.y : 0; b.P.bodyQ.identity(); b.P.pitch = 0; b.freecam(null); };
+const fieldTell = (b, H) => { const w = b.world, s = b.player, hunt = w.arena === 'hunt', gy = s && w.groundAt ? w.groundAt(s.pos.x, s.pos.z) : H.y0, up = s ? s.pos.y - 0.5 - gy : 0;
+  const fury = b.tune ? b.tune.values().fury : null, giants = w.giants || [], dropped = giants.filter(g => g.down || g.dead).length;
+  const foes = w.soldiers.filter(m => s && m.army.side !== s.army.side && !m.dormant), standing = foes.filter(m => !m.full).length, near = s && giants.length ? Math.min(...giants.filter(g => !g.dead).map(g => Math.hypot(g.pos.x - s.pos.x, g.pos.z - s.pos.z))) : null;
+  return { ok: b.state.mode === 'play' && !!s && w.map === H.map && w.gravity > 0 && (!hunt || giants.length > 0), map: w.map, arena: w.arena, gravity: w.gravity, giants: giants.length, dropped, fury, foes: foes.length, arms: w.arms,
+    text: !s ? 'You are out.' : `You are ${s.contact ? (up < 0.6 ? 'standing' : `holding on, ${up.toFixed(0)} m up`) : `in the air, ${up.toFixed(0)} m up`}, moving at ${s.vel.length().toFixed(1)} m/s. `
+      + (hunt ? `${giants.length} giants, ${dropped} of them down; ${near != null && isFinite(near) ? `the nearest ${near.toFixed(0)} m away` : 'none in sight'}. Fury ${fury == null ? '?' : fury}.` : `${standing} of the other side's ${foes.length} ${standing === 1 ? 'is' : 'are'} up.`) }; };
+// what the Giants screen sets for each fight; the text a hunt's description shares
+const FIELD = { duel: { mode: 'duel', team: 1 }, tdm: { mode: 'tdm', team: 4 }, hunt: { mode: 'hunt', team: 4 } };
+const field = (id, map, kind, rank, title, watch) => ({ id, group: map, rank, play: true, fp: true, map, fly: true, knobs: true, ...FIELD[kind], arms: 'twin', lines: true, ...(kind === 'hunt' ? { variants: 'fury' } : {}),
+  title, watch, tick: 60, seconds: 3, init: fieldInit, tell: fieldTell });
+const HUNT_IS = 'The hunt, as the Giants screen starts it: you and three bots against the room’s giants. Get behind one and cut the back of its neck, fast: it falls. Six down wins it; the clock running out loses it. The switch above sets how mad the giants are. ';
+
 export const SITUATIONS = [
   // --- played by you: the real swing, an experiment ---
-  { id: 'duel-swing', variants: 'swing', styles: true, play: true, fp: true, map: 'dojo', title: 'You against one bot, with blades, in the dojo',
+  { id: 'duel-swing', group: 'dojo', rank: 1, variants: 'swing', styles: true, play: true, fp: true, map: 'dojo', title: 'You against one bot, with blades, in the dojo',
     watch: 'You play this one: click the room and fight. The room is the dojo, made for trying a fight: white, 28 m wall to wall, a grey line every 2 m, six grey blocks to rope to. You start 12 m apart. Both of you hold a blade and nothing else, and the bot fights as it does in any duel. Try: a cut while standing still; a cut with a movement key held, which picks the way the blade sweeps; a cut at the end of a rope swing; a rope fired into the bot and a cut as it pulls you together; a cut at the same moment as the bot. Press again late in a swing and the next follows it at once, back the other way. The style buttons below change how you and the bot swing, without restarting. A frozen suit thaws back at its own end; Restart puts you face to face again.',
     mode: 'duel', tick: 60, seconds: 3, init: duelInit, tell: duelTell },
-  { id: 'duel-swing-big', variants: 'swing', styles: true, play: true, fp: true, title: 'The same duel in the big room',
+  { id: 'duel-swing-big', group: 'dojo', rank: 2, variants: 'swing', styles: true, play: true, fp: true, title: 'The same duel in the big room',
     watch: 'The same fight in the room the game is played in, to compare: you start 6 m apart near the middle, with a star within a rope\u2019s reach. A frozen suit thaws back at its own gate, a long way off; Restart puts you face to face again.',
     mode: 'duel', tick: 60, seconds: 3, init: duelInit, tell: duelTell },
   // --- played by you: the forest, a room with gravity (a second module of the game, in development) ---
-  { id: 'forest', play: true, fp: true, map: 'forest', fly: true, knobs: true, title: 'The forest: just fly',
+  { id: 'forest', group: 'forest', rank: 1, play: true, fp: true, map: 'forest', fly: true, knobs: true, title: 'The forest: just fly',
     watch: 'You play this one, alone: click the room and fly. The room is the forest: 160 m by 160 m and 90 m high, thirty-six trunks 50 to 80 m tall, a few boughs, a ground and an open sky. You start on the ground in the middle with a blade and both ropes; nobody else is here. ' + FOREST_HOW,
     mode: 'duel', tick: 60, seconds: 3, init: forestInit(true), tell: forestTell },
-  { id: 'forest-duel', play: true, fp: true, map: 'forest', fly: true, knobs: true, title: 'The forest: you against one bot',
+  { id: 'forest-duel', group: 'forest', rank: 2, home: true, variants: 'giants', play: true, fp: true, map: 'forest', fly: true, knobs: true, title: 'The forest: you against one bot',
     watch: 'The same room with one bot in it, on the ground 20 m in front of you. The bot flies and fights: it swings on its ropes, comes at you, cuts as it passes and comes round again. A suit that is down gets back up on the ground at its own end. ' + FOREST_HOW,
     mode: 'duel', tick: 60, seconds: 3, init: forestInit(false), tell: forestTell },
-  { id: 'forest-watch', play: true, fp: true, map: 'forest', knobs: true, watchOnly: true, title: 'The forest: watch four bots against four',
+  { id: 'forest-watch', group: 'forest', rank: 4, play: true, fp: true, map: 'forest', knobs: true, watchOnly: true, title: 'The forest: watch four bots against four',
     watch: 'Four bots a side fight in the forest and you watch with the game\'s own camera (the arrow keys change whom). Open the tuning panel (F2) and change the bots and the rules while they fight: its Bots card has a level a side, and the score while you watch.',
     mode: 'tdm', tick: 60, seconds: 3, init: (b, H) => { const w = b.world, keep = [0, 1].flatMap(side => w.soldiers.filter(m => m !== b.player && m.ai && m.army.side === side).slice(0, 4).map(m => m.id));
       w.arms = 'twin'; w.twin = true; w.swing = true; w.def = { ...w.def, scoreTo: Infinity, timeLimit: Infinity }; w.timeLimit = Infinity; for (const id of keep) Object.assign(w.soldiers[id], { blade: true, blade2: true, stowed: false, hand: 'blade' }); H.park(keep); },
     tell: b => ({ ok: b.state.watching && b.world.soldiers.filter(m => m.ai && !m.dormant).length === 8, text: `Four bots a side, watched${b.tune ? `; score: ${b.tune.score.map((s, i) => `${['Kestrel', 'Condor'][i]} ${s.hits} hits, ${s.downs} downs, ${s.fell} fell`).join(' · ')}` : ''}.` }) },
   // --- played by you: the wilds, the forest made big, with the walled town Hollowgate ---
-  { id: 'wilds', play: true, fp: true, map: 'wilds', fly: true, knobs: true, title: 'The wilds: Hollowgate and the forests, just fly',
+  { id: 'wilds', group: 'wilds', rank: 1, play: true, fp: true, map: 'wilds', fly: true, knobs: true, title: 'The wilds: Hollowgate and the forests, just fly',
     watch: 'You play this one, alone: click the room and fly. ' + WILDS_IS + 'You start standing in the town square with a sword in each hand and both ropes; nobody else is here. Fly up over the roofs to see the wall, go out through a gate and over the river to find the giants. ' + WILDS_HOW,
     mode: 'duel', tick: 60, seconds: 3, init: wildsInit(true), tell: wildsTell },
-  { id: 'wilds-battle', play: true, fp: true, map: 'wilds', fly: true, knobs: true, team: 4, arms: 'twin', title: 'The wilds: four against four, bots',
+  { id: 'wilds-battle', group: 'wilds', rank: 3, play: true, fp: true, map: 'wilds', fly: true, knobs: true, team: 4, arms: 'twin', title: 'The wilds: four against four, bots',
     watch: 'You play this one: click the room and fight. ' + WILDS_IS + 'Everyone carries a sword in each hand and no gun. You and three bots of your side start in the town square; the four of the other side start outside the south gate and come for you. A suit that is down gets back up where its side started. ' + WILDS_HOW,
     mode: 'tdm', tick: 60, seconds: 3, init: wildsInit(false), tell: wildsTell },
   // --- played by you: the deepwood, an old forest of giant trees two kilometres across ---
-  { id: 'deepwood', play: true, fp: true, map: 'deepwood', fly: true, knobs: true, title: 'The deepwood: the old forest and its giants, just fly',
+  { id: 'deepwood', group: 'deepwood', rank: 1, play: true, fp: true, map: 'deepwood', fly: true, knobs: true, title: 'The deepwood: the old forest and its giants, just fly',
     watch: 'You play this one, alone: click the room and fly. The place is the deepwood: two kilometres square of old forest and no town. Among ordinary trees stand giant ones, 100 to 150 m tall and 6 to 10 m thick, with roots spread round their feet and long boughs to swing from; '
       + 'old logs lie on the ground, piles of rock stand in the open, a deep gorge with a river in its bottom crosses the whole map, and a shallow river crosses it the other way. You start standing in a clearing; there are a dozen clearings. '
       + 'Thirty giants of three sizes live here, one in each clearing and the rest among the trees. When they hunt nobody they do odd things: sniff the ground, follow the scent you leave where you touch anything, stare at nothing, sit, rock, turn their head right round, laugh. '
@@ -138,8 +153,16 @@ export const SITUATIONS = [
     tell: (b, H) => { const w = b.world, s = b.player, gy = s && w.groundAt ? w.groundAt(s.pos.x, s.pos.z) : H.y0, up = s ? s.pos.y - 0.5 - gy : 0, near = s ? w.giants.filter(g => !g.down && Math.hypot(g.pos.x - s.pos.x, g.pos.z - s.pos.z) < 150) : [];
       return { ok: b.state.mode === 'play' && !!s && w.map === 'deepwood' && w.gravity > 0 && H.big > 100 && w.giants.length >= 20, gravity: w.gravity, giants: w.giants.length, big: H.big, trunks: H.trunks, felled: (w.felled || []).length,
         text: !s ? 'You are out.' : `${H.big} giant trees, ${w.giants.length} giants, ${(w.felled || []).length} trees felled. You are ${s.contact ? (up < 0.6 ? 'standing' : `holding on, ${up.toFixed(0)} m up`) : `in the air, ${up.toFixed(0)} m up`}; ${near.length ? `${near.length} giant${near.length === 1 ? '' : 's'} within 150 m (${near.map(g => g.mode).join(', ')})` : 'no giant within 150 m'}.` }; } },
+  // --- played by you: the fights the Giants screen offers that the entries above do not, each built as that screen builds it ---
+  field('forest-tdm', 'forest', 'tdm', 3, 'The forest: team fight, you and three bots against four', 'You play this one: click the room and fight. The forest’s team fight as the Giants screen starts it: four a side, a sword in each hand and both ropes, by its own score and clock. ' + FOREST_HOW),
+  field('forest-hunt', 'forest', 'hunt', 5, 'The forest: the hunt', 'You play this one: click the room and hunt. The forest has a layout of its own for the hunt: open meadows the giants cross in plain sight, groves, lone trees and deadfall to strike from. ' + HUNT_IS + FOREST_HOW),
+  field('wilds-duel', 'wilds', 'duel', 2, 'The wilds: you against one bot', 'You play this one: click the room and fight. The wilds’ duel as the Giants screen starts it: you and one bot, a sword in each hand and both ropes, started near each other, by its own score and clock. ' + WILDS_IS + WILDS_HOW),
+  field('wilds-hunt', 'wilds', 'hunt', 4, 'The wilds: the hunt', 'You play this one: click the room and hunt. ' + HUNT_IS + WILDS_IS + WILDS_HOW),
+  field('deepwood-duel', 'deepwood', 'duel', 2, 'The deepwood: you against one bot', 'You play this one: click the room and fight. The deepwood’s duel as the Giants screen starts it: you and one bot, a sword in each hand and both ropes, started near each other, by its own score and clock. ' + WILDS_HOW),
+  field('deepwood-tdm', 'deepwood', 'tdm', 3, 'The deepwood: team fight, you and three bots against four', 'You play this one: click the room and fight. The deepwood’s team fight as the Giants screen starts it: four a side, a sword in each hand and both ropes, by its own score and clock. ' + WILDS_HOW),
+  field('deepwood-hunt', 'deepwood', 'hunt', 4, 'The deepwood: the hunt', 'You play this one: click the room and hunt, among the giant trees. ' + HUNT_IS + WILDS_HOW),
   // --- staged between two bots: A (6, the other army) and B (1) ---
-  { id: 'guard-shot', advert: 'ret', title: 'A guard against a shot', watch: 'The left suit raises its blade just as the shot arrives, and the shot goes back and freezes the shooter. The second time the guard goes up early, so it only blocks.',
+  { id: 'guard-shot', group: 'guards', rank: 1, advert: 'ret', title: 'A guard against a shot', watch: 'The left suit raises its blade just as the shot arrives, and the shot goes back and freezes the shooter. The second time the guard goes up early, so it only blocks.',
     mode: 'tdm', tick: 60, seconds: 4.7,
     init: (b, H) => { H.park([1, 6]); const o = H.o = H.v(0, 14, 0); H.place(1, [o.x - 3, o.y, o.z], [1, 0, 0], 'blade'); H.place(6, [o.x + 3, o.y, o.z], [-1, 0, 0]); },
     frame: (b, H, i, t) => { const A = H.S(6), B = H.S(1), ca = A.ai.cmd, cb = B.ai.cmd, o = H.o;
@@ -147,7 +170,7 @@ export const SITUATIONS = [
       H.cam(H.v(o.x - 1.0 + t * 0.25, o.y + 0.5, o.z + 5.5 - t * 0.1), H.v(o.x, o.y - 0.1, o.z));
       if ([37, 70, 139].includes(i)) return { i, A: Object.keys(A.fr).filter(k => A.fr[k]).join() + (A.full ? ' FULL' : ''), Bg: B.guard }; },
     tell: (b, H) => { const A = H.S(6), B = H.S(1), hit = A.full || Object.values(A.fr).some(Boolean); return { ok: hit && H.ice(B) === 'not frozen', text: `Guard is ${B.guard ? 'up' : 'down'}. The shooter is ${H.ice(A)}; the guarding suit is ${H.ice(B)}.` }; } },
-  { id: 'guard-shot-eyes', advert: 'fp', title: 'The same guard, through your own eyes', watch: 'You are the one guarding, with the battle screen on. The blade comes out, goes up as the shot comes, and the shot is sent back.',
+  { id: 'guard-shot-eyes', group: 'guards', rank: 2, advert: 'fp', title: 'The same guard, through your own eyes', watch: 'You are the one guarding, with the battle screen on. The blade comes out, goes up as the shot comes, and the shot is sent back.',
     mode: 'tdm', tick: 60, seconds: 4.2, fp: true,
     init: (b, H) => { H.park([0, 6]); const o = H.o = H.v(0, 14, 0), s = b.player; s.pos.copy(o); s.vel.set(0, 0, 0); s.spin.set(0, 0, 0); s.grab = false; s.contact = null; s.crawl = null; s.shieldT = -99; b.P.bodyQ.identity(); b.P.pitch = 0; b.freecam(null);
       H.place(6, [o.x + 0.6, o.y + 0.1, o.z - 7], [0, 0, 1]); },
@@ -155,7 +178,7 @@ export const SITUATIONS = [
       if (i === 14) b.swapWeapon(); if (i === 52) { b.P.bladeHold = 1; b.P.pendingGuard = true; } A.ai.cmd.fire = i === 54; if (i === 100) b.P.bladeHold = null;
       if ([13, 30, 53, 56, 60, 110].includes(i)) return { i, hand: s.hand, guard: s.guard, A: Object.keys(A.fr).filter(k => A.fr[k]).join() + (A.full ? ' FULL' : ''), label: (document.getElementById('hitLabel') || {}).textContent }; },
     tell: (b, H) => { const A = H.S(6), s = b.player, hit = A.full || Object.values(A.fr).some(Boolean); return { ok: hit && H.ice(s) === 'not frozen', text: `You hold the ${s.hand || 'nothing'}; guard is ${s.guard ? 'up' : 'down'}. The shooter is ${H.ice(A)}; you are ${H.ice(s)}.` }; } },
-  { id: 'parry', advert: 'parry', title: 'A guard against a cut, then a thrown blade', watch: 'The right suit cuts. The left one raises its guard in time, the cut is turned and the cutter is left off balance; then the left one throws its blade.',
+  { id: 'parry', group: 'guards', rank: 3, advert: 'parry', title: 'A guard against a cut, then a thrown blade', watch: 'The right suit cuts. The left one raises its guard in time, the cut is turned and the cutter is left off balance; then the left one throws its blade.',
     mode: 'tdm', tick: 60, seconds: 3.9,
     init: (b, H) => { H.park([1, 6]); const o = H.o = H.v(0, 14, 0); H.place(1, [o.x - 1.1, o.y, o.z], [1, 0, 0], 'blade'); H.place(6, [o.x + 1.1, o.y, o.z], [-1, 0, 0], 'blade'); },
     frame: (b, H, i, t) => { const A = H.S(6), B = H.S(1), ca = A.ai.cmd, cb = B.ai.cmd, o = H.o, d = A.pos.distanceTo(B.pos), mid = A.pos.clone().add(B.pos).multiplyScalar(0.5);
@@ -163,20 +186,20 @@ export const SITUATIONS = [
       H.ease(H.v(mid.x + 0.6, o.y + 0.6, o.z + 3.5 + d * 0.38), mid, 0.2);
       if ([27, 54, 116].includes(i)) return { i, A: Object.keys(A.fr).filter(k => A.fr[k]).join() + (A.full ? ' FULL' : ''), Bg: B.guard, Bblade: B.blade, d: +d.toFixed(2) }; },
     tell: (b, H) => { const A = H.S(6), B = H.S(1); return { ok: !B.blade && H.ice(B) === 'not frozen', text: `The guarding suit is ${H.ice(B)} and ${B.blade ? 'still holds its blade' : 'has thrown its blade'}. The cutter is ${H.ice(A)}.` }; } },
-  { id: 'clash', advert: 'clash', variants: 'clash', title: 'Two blades clashing', watch: 'Both suits cut at the very same instant. The blades meet, both are shoved apart and nobody freezes. This is the only way a clash happens today.',
+  { id: 'clash', group: 'clashes', rank: 1, advert: 'clash', variants: 'clash', title: 'Two blades clashing', watch: 'Both suits cut at the very same instant. The blades meet, both are shoved apart and nobody freezes. This is the only way a clash happens today.',
     mode: 'tdm', tick: 60, seconds: 3.7, init: clashInit,
     frame: (b, H, i, t) => { const A = H.S(6), B = H.S(1), ca = A.ai.cmd, cb = B.ai.cmd, o = H.o, d = A.pos.distanceTo(B.pos);
       const go = H.done < 0 && d <= 2.3 && i > 10; if (go) H.done = i; ca.slash = cb.slash = go;
       H.cam(H.v(o.x + 0.4, o.y + 0.5, o.z + 3.9 + t * 0.4), H.v(o.x, o.y + 0.1, o.z));
       if (go || i === 110) return { i, d: +d.toFixed(2), Av: +A.vel.x.toFixed(2), Bv: +B.vel.x.toFixed(2), clashT: A.clashT }; },
     tell: clashTell },
-  { id: 'clash-late', variants: 'clash', title: 'Two blades, one a moment late', watch: 'The left suit cuts a tenth of a second after the right one. Today that is no clash: the first cut simply lands. Switch the option above to see what each other rule would do with the same moment.',
+  { id: 'clash-late', group: 'clashes', rank: 2, variants: 'clash', title: 'Two blades, one a moment late', watch: 'The left suit cuts a tenth of a second after the right one. Today that is no clash: the first cut simply lands. Switch the option above to see what each other rule would do with the same moment.',
     mode: 'tdm', tick: 60, seconds: 3.7, init: clashInit,
     frame: (b, H, i, t) => { const A = H.S(6), B = H.S(1), ca = A.ai.cmd, cb = B.ai.cmd, o = H.o, d = A.pos.distanceTo(B.pos);
       const go = H.done < 0 && d <= 2.3 && i > 10; if (go) H.done = i; ca.slash = go; cb.slash = H.done >= 0 && i === H.done + 3;
       H.cam(H.v(o.x + 0.4, o.y + 0.5, o.z + 3.9 + t * 0.4), H.v(o.x, o.y + 0.1, o.z)); },
     tell: clashTell },
-  { id: 'rope-swing', advert: 'rope', title: 'A rope swing', watch: 'A suit drifting sideways fires a rope into a far star. The rope goes tight and bends the flight into a swing around the star; then the rope is let go.',
+  { id: 'rope-swing', group: 'ropes', rank: 1, advert: 'rope', title: 'A rope swing', watch: 'A suit drifting sideways fires a rope into a far star. The rope goes tight and bends the flight into a swing around the star; then the rope is let go.',
     mode: 'tdm', tick: 60, seconds: 3.5,
     init: (b, H) => { H.park([1]); const o = H.o = H.v(0, 14, 0), m = H.place(1, [o.x, o.y, o.z], [1, 0, 0]);
       // the big star 22 to 34 m away that is most nearly level with it
@@ -194,7 +217,7 @@ export const SITUATIONS = [
       H.ease(base, p.clone().lerp(H.star.c, 0.2), 0.2);
       if (i % 30 === 0) return { i, line: !!B.line, v: +B.vel.length().toFixed(1), dist: +dist.toFixed(1) }; },
     tell: (b, H) => { const B = H.S(1); return { ok: !!H.roped, text: `${B.line ? 'The rope is out and holding.' : H.roped ? 'The rope has been let go.' : 'No rope yet.'} Speed ${B.vel.length().toFixed(1)} m/s, ${H.star.c.distanceTo(B.pos).toFixed(0)} m from the star.` }; } },
-  { id: 'whip-guard', title: 'A whip cut into a guard', watch: 'The right suit holds its blade up in guard. The other swings in on a rope, lets go at speed, which arms the whip, and cuts into the guard from the front. Watch whether the guard stops the cut, and what happens to each of them.',
+  { id: 'whip-guard', group: 'ropes', rank: 2, title: 'A whip cut into a guard', watch: 'The right suit holds its blade up in guard. The other swings in on a rope, lets go at speed, which arms the whip, and cuts into the guard from the front. Watch whether the guard stops the cut, and what happens to each of them.',
     mode: 'tdm', tick: 60, seconds: 2.8,
     init: (b, H) => { H.park([1, 6]); const o = H.o = H.v(0, 14, 0), A = H.place(6, [o.x, o.y, o.z], [1, 0, 0], 'blade'), ROPE = 15, HELD = 27; H.ROPE = ROPE; H.HELD = HELD;
       const pick = b.world.stars.filter(st => st.s > 4 && st.c.distanceTo(o) > 22 && st.c.distanceTo(o) < 34).sort((x, y) => Math.abs(x.c.y - o.y) - Math.abs(y.c.y - o.y))[0];
@@ -227,7 +250,7 @@ export const SITUATIONS = [
       return { ok: guarded && !!a, armed, guarded, landed, text: !armed ? 'The right suit has its guard up. The other is swinging in on its rope; the whip is not armed yet.'
         : !a ? `The rope was let go at ${H.armed.speed.toFixed(0)} m/s: the whip is armed, and the guard is ${H.S(1).guard ? 'up' : 'down'}.`
         : `The whip was armed at ${H.armed.speed.toFixed(0)} m/s and cut into a guard that was ${c.guard ? 'up' : 'down'}, from the front. ${landed ? `The guard did not stop it: the guarding suit was ${a.g} and shoved away at ${a.gv} m/s` : `The guard stopped it: the guarding suit was ${a.g}`}, and its guard was ${a.guard ? 'still up' : 'down'} afterwards. The guarding suit ${yes(a.gStag)} staggered; the cutter ${yes(a.aStag)} staggered and was ${a.a}, flying on at ${a.av} m/s.` }; } },
-  { id: 'frozen-suit', title: 'A frozen suit', watch: 'The far suit shoots the near one until the whole suit is ice. Watch how many shots it takes, and what happens to a frozen suit a few seconds later.',
+  { id: 'frozen-suit', group: 'freezes', rank: 1, title: 'A frozen suit', watch: 'The far suit shoots the near one until the whole suit is ice. Watch how many shots it takes, and what happens to a frozen suit a few seconds later.',
     mode: 'tdm', tick: 60, seconds: 6,
     init: (b, H) => { H.park([1, 6]); const o = H.o = H.v(0, 14, 0); H.place(1, [o.x - 2.5, o.y, o.z], [1, 0, 0]); H.place(6, [o.x + 4.5, o.y, o.z], [-1, 0, 0]); H.shots = 0; },
     frame: (b, H, i, t) => { const A = H.S(6), B = H.S(1), o = H.o; B.vel.multiplyScalar(0.9);
@@ -238,15 +261,15 @@ export const SITUATIONS = [
     tell: (b, H) => { const B = H.S(1); if (B.full) H.iced = true; return { ok: !!H.iced, text: `${H.shots} shot${H.shots === 1 ? '' : 's'} fired. The near suit ${H.iced && !B.full ? 'was frozen whole, has been thawed, and is now' : 'is'} ${H.ice(B)}.` }; } },
 
   // --- a bot battle as it happens (team deathmatch, seed fixed, so a tick is always the same moment) ---
-  { id: 'battle-opening', advert: 'open', title: 'A battle opens', watch: 'Three seconds into a team battle between bots, following one soldier as the armies leave their gates.',
+  { id: 'battle-opening', group: 'battles', rank: 1, advert: 'open', title: 'A battle opens', watch: 'Three seconds into a team battle between bots, following one soldier as the armies leave their gates.',
     mode: 'tdm', tick: 186, seconds: 4.4,
     frame: (b, H, i, t) => { const s = H.S(2), p = H.at(s), d = s.vel.length() > 0.5 ? s.vel.clone().normalize() : s.fwd.clone(); H.ease(p.clone().addScaledVector(d, -5).add(H.v(0.8, 1.5, 0)), p.clone().addScaledVector(d, 2), 0.2); },
     tell: (b, H) => ({ ok: b.world.tick >= 186 && b.state.mode === 'play', text: `${b.world.time.toFixed(1)} seconds into the battle.` }) },
-  { id: 'battle-blades', advert: 'melee', title: 'Bots fighting with blades', watch: 'Forty-six seconds into the same battle: a close fight with blades between bots, circled by the camera. It takes a moment to open, because the battle is played out up to here first.',
+  { id: 'battle-blades', group: 'battles', rank: 3, advert: 'melee', title: 'Bots fighting with blades', watch: 'Forty-six seconds into the same battle: a close fight with blades between bots, circled by the camera. It takes a moment to open, because the battle is played out up to here first.',
     mode: 'tdm', tick: 2788, seconds: 4.4,
     frame: (b, H, i, t) => { const s = H.S(1), p = H.at(s), a = 2.3 + t * 0.35; H.ease(p.clone().add(H.v(Math.cos(a) * 4.2, 1.1, Math.sin(a) * 4.2)), p, 0.3); },
     tell: (b, H) => ({ ok: b.world.tick >= 2788 && b.state.mode === 'play', text: `${b.world.time.toFixed(1)} seconds into the battle. The followed soldier is ${H.ice(H.S(1))}.` }) },
-  { id: 'battle-gun', advert: 'gunfreeze', title: 'A bot is shot in a real battle', watch: 'Thirty-nine seconds into the same battle, following one soldier as shots come in. It takes a moment to open, because the battle is played out up to here first.',
+  { id: 'battle-gun', group: 'battles', rank: 2, advert: 'gunfreeze', title: 'A bot is shot in a real battle', watch: 'Thirty-nine seconds into the same battle, following one soldier as shots come in. It takes a moment to open, because the battle is played out up to here first.',
     mode: 'tdm', tick: 2338, seconds: 2.9,
     frame: (b, H, i, t) => { const s = H.S(1), p = H.at(s), d = s.vel.length() > 0.5 ? s.vel.clone().normalize() : s.fwd.clone(); H.ease(p.clone().addScaledVector(d, -4.5).add(H.v(1.2, 1.3, 0)), p, 0.25); },
     tell: (b, H) => ({ ok: b.world.tick >= 2338 && b.state.mode === 'play', text: `${b.world.time.toFixed(1)} seconds into the battle. The followed soldier is ${H.ice(H.S(1))}.` }) },
@@ -260,6 +283,19 @@ export const VARIANTS = {
   swing: { head: 'Experiment', title: 'the real swing', open: 'swing', options: [
     { id: 'today', label: 'Today: the cut lands at once', note: 'What ships: a cut lands the instant you press, on whoever is in front of you and in reach.', set: T => { T.swing = 0; } },
     { id: 'swing', label: 'A real swing', note: 'The blade sweeps an arc and hits what it passes through, as hard as it is moving against it: too slow and it only glances off and shoves, fast enough and it cuts like a whip. Two blades that meet clash, and the faster one wins. How long the sweep takes, how far round it goes and how many can follow one another is the style, chosen below.', set: T => { T.swing = 1; } },
+  ] },
+  // the giants' fury, as the Giants screen offers it: not a table of the rules but a knob of the game's own tuning panel, so an option carries `knobs`
+  // (written through the panel as the battle opens, so the panel shows it; a fury the link carries as fury= is the panel's, and wins)
+  fury: { head: 'The giants', title: 'how mad they are', open: 'hungry', options: [
+    { id: 'calm', label: 'Calm', note: 'Calm (fury 0): the giants wander, as they always were.', knobs: { fury: 0 } },
+    { id: 'hungry', label: 'Hungry', note: 'Hungry (fury 1): the game’s own. They hunt you.', knobs: {} },
+    { id: 'nightmare', label: 'Nightmare', note: 'Nightmare (fury 2): they hunt hard.', knobs: { fury: 2 } },
+  ] },
+  // giants in a duel's room or none. The page's game cannot be asked for createWorld's giants: false, so none is the tuning panel's count at 0 before the
+  // world is built (the same world, tick for tick: test/bench-strike.test.mjs), and build() marks it as one made with none, before a recording takes its config
+  giants: { head: 'The giants', title: 'in the room or not', open: 'with', options: [
+    { id: 'with', label: 'Giants in the room', note: 'The room’s giants walk among the trees, as the game has them.', knobs: {} },
+    { id: 'none', label: 'No giants', note: 'Nobody in the room but the two of you: a duel with no giants.', knobs: { count: 0 }, build: w => { w.cfgGiants = false; } },
   ] },
   clash: { issue: 108, title: 'When do two cuts clash?', options: [
     { id: 'today', label: 'Only at the same instant (today)', note: 'Two cuts clash only if both land on the same sixtieth of a second. Between two people that is a rare accident.', set: T => { T.clashWindow = 0; T.cutWindup = 0; } },
@@ -279,6 +315,21 @@ export const STYLE_PICK = {
     { id: 2, label: 'Harder', note: 'Harder: it judges its distance better, reacts sooner, and guards and cuts back more often.' }] },
   note: { fast: 'Fast: a short quick sweep, light, up to three in a row.', medium: 'Medium: the swing as it was, up to two in a row.', strong: 'Strong: a long slow sweep past the half turn, heavy, one at a time.', varies: 'Varies: another style after each swing.' },
 };
+
+// The drawer's groups of situations, in the order it shows them, under the section each belongs to. Each situation names its group (`group`)
+// and its place in it (`rank`, simple to complex). The one with `home: true` is what a link that names nothing opens: the forest duel
+export const SITUATION_GROUPS = [
+  { id: 'forest', section: 'Gravity rooms', title: 'The forest' },
+  { id: 'wilds', section: 'Gravity rooms', title: 'The wilds' },
+  { id: 'deepwood', section: 'Gravity rooms', title: 'The deepwood' },
+  { id: 'dojo', section: 'Weightless rooms', title: 'The duel with blades' },
+  { id: 'guards', section: 'Weightless rooms', title: 'Guards' },
+  { id: 'clashes', section: 'Weightless rooms', title: 'Clashes' },
+  { id: 'ropes', section: 'Weightless rooms', title: 'Ropes and whips' },
+  { id: 'freezes', section: 'Weightless rooms', title: 'Freezes' },
+  { id: 'battles', section: 'Battles', title: 'A real battle between bots' },
+];
+export const HOME = SITUATIONS.find(s => s.home);
 
 // the advert's scenes, by the names tools/advert/film.cjs knows them by
 export const ADVERT = Object.fromEntries(SITUATIONS.filter(s => s.advert).map(s => [s.advert, s]));

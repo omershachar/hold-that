@@ -47,12 +47,9 @@
   <div class="foot"><span id="sizeNote"></span><input id="link" readonly aria-label="Link to this view"><button class="btn" id="copy" type="button">Copy link</button></div>
   <nav id="list">
     <p class="lead">Pick anything on this list to see it in the real game, without playing to it. Every choice is a link you can send.</p>
-    <h2>Situations</h2>
-    <p class="sub">A moment of play, staged and played by the real rules.</p>
-    <div id="situations"></div>
-    <h2>Screens</h2>
-    <p class="sub">Every screen the game can show, opened directly.</p>
-    <div id="screens"></div>
+    <input id="filter" type="search" placeholder="Filter: a title, an id or a room (forest, hunt, clash…)" aria-label="Filter the list" autocomplete="off" spellcheck="false">
+    <p class="sub" id="none" hidden>Nothing on the list matches that.</p>
+    <div id="catalog"></div>
   </nav>
 </aside>
 <script type="module" src="src/sandbox/main.js"></script>

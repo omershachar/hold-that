@@ -28,8 +28,10 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     page.on('pageerror', e => errors.push('PAGEERROR ' + e.message)); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_CONNECTION|WebSocket/.test(m.text())) errors.push(m.text()); });
     const base = `http://127.0.0.1:${port}/sandbox.html`;
     await page.goto(base + '#screen=none-yet&quality=low&paused=1'); await page.waitForFunction(() => window.__sandbox, null, { timeout: 60000 });
-    const lists = await page.evaluate(() => ({ situations: __sandbox.SITUATIONS.map(s => ({ id: s.id, map: s.map || null, duel: s.id.startsWith('duel-swing'), forest: s.map === 'forest' && !s.watchOnly, /* (a battle of bots only has no pilot to fly: its own tell says it is watched) */ n: Math.round(s.seconds * 30), variants: s.variants ? __sandbox.VARIANTS[s.variants].options.map(o => o.id) : [null] })), screens: __sandbox.SCREENS.map(s => s.id) }));
+    const lists = await page.evaluate(() => ({ situations: __sandbox.SITUATIONS.map(s => ({ id: s.id, map: s.map || null, duel: s.id.startsWith('duel-swing'), forest: ['forest', 'forest-duel'].includes(s.id), /* (the rope check's own rooms: the forest's layout of 36 trunks and 6 boughs; a battle of bots only has no pilot to fly, and the hunt has a layout of its own) */ mode: s.mode, n: Math.round(s.seconds * 30), variants: s.variants ? __sandbox.VARIANTS[s.variants].options.map(o => o.id) : [null] })), screens: __sandbox.SCREENS.map(s => s.id) }));
     // open one view by its link, as a person would, and wait until the sandbox says it is up
+    // a link that names nothing the sandbox knows opens its home, the forest duel (situations.js: home)
+    check('a link that names nothing known opens the forest duel', await page.evaluate(() => __sandbox.view.item.id === 'forest-duel'), await page.evaluate(() => __sandbox.view.item.id));
     const open = async hash => { const e0 = errors.length; await page.evaluate(h => { __sandbox.ready = false; location.hash = h; }, hash + '&quality=low&paused=1'); await page.waitForFunction(() => __sandbox.ready || __sandbox.error, null, { polling: 200, timeout: 120000 }); return { error: await page.evaluate(() => __sandbox.error), errors: errors.slice(e0) }; };
     const shot = async name => { await page.evaluate(() => new Promise(r => { const w = document.getElementById('game').contentWindow; let n = 3; const f = () => (--n <= 0 ? r() : w.requestAnimationFrame(f)); w.requestAnimationFrame(f); })); await page.screenshot({ path: path.join(OUT, name + '.jpg'), type: 'jpeg', quality: 45 }); };
     const sizeOf = { 'guard-shot-eyes': 'phone-wide', title: 'phone', 'hud-tdm': 'phone-wide', pause: 'phone' };
@@ -102,6 +104,12 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
       if (s.id === 'whip-guard') ok = ok && end.armed && end.guarded && end.landed;
       if (fo) ok = ok && fo.trunks === 36 && fo.boughs === 6 && fo.gravity > 0 && fo.fell > 0.8 && fo.roped && fo.held && fo.rose > 2 && fo.readout && fo.readout.rope > 5 && fo.letGo && fo.fellAgain > 1;
       if (s.id === 'wilds') ok = ok && wi && wi.map === 'wilds' && wi.town && wi.houses > 0 && wi.gravity > 0 && wi.roped && wi.onRoof;
+      // the forest duel with no giants: none in the room, and the world says it was made with none (so a recording of it rebuilds it so); with them, it says nothing
+      if (s.id === 'forest-duel') { const ng = await page.evaluate(() => ({ n: __sandbox.game.world.giants.length, cfg: __sandbox.game.world.cfgGiants }));
+        ok = ok && (v === 'none' ? ng.n === 0 && ng.cfg === false : ng.n > 0 && ng.cfg === undefined); if (!ok) console.log('giants', JSON.stringify(ng)); }
+      // a fight built as the Giants screen builds it: the arena it is, in its room; a hunt has giants and the fury its variant chose, in the tuning panel
+      if (s.mode === 'hunt') ok = ok && end.arena === 'hunt' && end.giants > 0 && end.fury === ({ calm: 0, hungry: 1, nightmare: 2 })[v];
+      if (['forest-tdm', 'wilds-duel', 'deepwood-duel', 'deepwood-tdm'].includes(s.id)) ok = ok && end.map === s.map && end.arms === 'twin' && end.foes === (s.mode === 'duel' ? 1 : 4);
       if (s.id === 'wilds-battle') ok = ok && end.houses > 0 && end.arms === 'twin' && /of the other side's 4/.test(end.text);
       check(`situation ${name}: ${end ? end.text : o.error}`, !!ok, o.error || o.errors[0] || fo || wi || (sty ? { ...sw, fast: sty.fast.len, strong: sty.strong.len, chain: { second: sty.medium.second, gap: sty.medium.gap, n: sty.medium.n }, counts: sty.medium.told.counts, level: lvl } : sw) || (mid && mid.text));
     }

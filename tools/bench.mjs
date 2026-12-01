@@ -38,7 +38,7 @@ if (cmd === 'status') {
   const r = await call('cmd', { cmd: 'load', id: rest[0], params }); console.log(`${r.pages} page${r.pages === 1 ? '' : 's'} loading #${r.order.hash}`);
 } else if (cmd === 'set') {
   const params = {}; for (const kv of rest) { const i = kv.indexOf('='); if (i < 1) die(`"${kv}" is not key=value`); params[kv.slice(0, i)] = kv.slice(i + 1); }
-  const r = await call('cmd', { cmd: 'set', params }); console.log(`${Object.entries(r.order.knobs).map(([k, v]) => `${k} ${v === null ? 'back to the rules\' own' : v}`).join(', ')} on ${r.pages} page${r.pages === 1 ? '' : 's'} (only a situation with knobs takes it: forest, forest-duel, wilds, wilds-battle)`);
+  const r = await call('cmd', { cmd: 'set', params }); console.log(`${Object.entries(r.order.knobs).map(([k, v]) => `${k} ${v === null ? 'back to the rules\' own' : v}`).join(', ')} on ${r.pages} page${r.pages === 1 ? '' : 's'} (only a situation with knobs takes it: the rooms with gravity)`);
 } else if (cmd === 'say') { const r = await call('cmd', { cmd: 'say', text: rest.join(' ') }); console.log(`shown on ${r.pages} page${r.pages === 1 ? '' : 's'}`);
 } else if (cmd === 'view') { const r = await call('cmd', { cmd: 'view', mode: rest[0], who: rest[1] }); console.log(`view ${r.order.mode}${r.order.who != null ? ' ' + r.order.who : ''} on ${r.pages} page${r.pages === 1 ? '' : 's'}`);
 } else if (cmd === 'speed') { const r = await call('cmd', { cmd: 'speed', speed: rest[0] }); console.log(r.order.speed ? `speed ${r.order.speed}` : 'paused');
