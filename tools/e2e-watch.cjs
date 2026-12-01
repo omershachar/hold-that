@@ -2,7 +2,7 @@
 // Watching a battle with no seat, by real input: real clicks, real keys, real touches through the page, in rooms on a real server with real players in other browsers. The debug hook only reads back, aims the
 // player whose rope is being watched, and in two checks stands in for a moment the server cannot be asked for (a suit frozen, a soldier dormant). A battle's end is on a server of its own here, as in e2e-flow.cjs,
 // since the check runs its clock out. The pad is a stub, as in e2e-pad.cjs. One check waits out the minute an empty room lives.
-//   node tools/e2e-watch.cjs [url]        CHROME=<binary> uses another Chromium. tools/e2e.cjs runs it too
+//   node tools/e2e-watch.cjs <url>        CHROME=<binary> uses another Chromium. tools/e2e.cjs runs it too
 const { wait, frames } = require('./e2e-lib.cjs');
 
 const until = (page, fn, ms = 15000, arg) => page.waitForFunction(fn, arg, { polling: 100, timeout: ms }).then(() => true, () => false);

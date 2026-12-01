@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The ropes and the whip by real input: real key presses and a real mouse through the page, and online a real room on a real server, seen from a second browser. The debug hook only places bodies,
 // steps the sim and reads back the effect; nothing here calls a line in or bumps a stat. The pad's are in tools/e2e-pad.cjs and the touches in tools/e2e-touch.cjs. No GPU or real device has run this.
-//   node tools/e2e-line.cjs [url]        CHROME=<binary> uses another Chromium. tools/e2e.cjs runs it too
+//   node tools/e2e-line.cjs <url>        CHROME=<binary> uses another Chromium. tools/e2e.cjs runs it too
 const { wait, frames, openDuel } = require('./e2e-lib.cjs');
 
 const ready = page => page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 });

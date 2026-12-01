@@ -2,7 +2,7 @@
 // The gamepad, end to end, with no hardware: navigator.getGamepads is stubbed with a standard-mapping pad and the checks
 // change its buttons and axes frame by frame, so the game's own poll reads them. Nothing here calls pushDown, togglePause or
 // the like: the debug hook only places bodies, steps the sim and reads back the effect. No physical pad has run this.
-//   node tools/e2e-pad.cjs [url]        CHROME=<binary> uses another Chromium. tools/e2e.cjs runs it too
+//   node tools/e2e-pad.cjs <url>        CHROME=<binary> uses another Chromium. tools/e2e.cjs runs it too
 const { wait } = require('./e2e-lib.cjs');
 
 const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };

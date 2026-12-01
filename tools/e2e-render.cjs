@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // How a phone draws, on an emulated phone at dpr 3: the real composer target at each quality, picked by real CDP touches; Dead Orbit's GPU memory over restarts; auto quality climbing and stopping;
 // the title's calm 30 fps. Software rendering can't reach 55 fps, so the climb is judged on forceFps through the real frame loop. No real phone has run this, and a phone's GPU frame times can't be measured here.
-//   node tools/e2e-render.cjs [url]        CHROME=<binary> uses another Chromium. tools/e2e.cjs runs it too
+//   node tools/e2e-render.cjs <url>        CHROME=<binary> uses another Chromium. tools/e2e.cjs runs it too
 const { wait, frames } = require('./e2e-lib.cjs');
 
 

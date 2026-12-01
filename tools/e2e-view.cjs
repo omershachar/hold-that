@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The view on odd screens, end to end: real viewport changes mid-battle on an emulated phone and on a desktop, real touches on Push; the debug hook only starts battles, steps the sim and reads back. No real phone has run this.
-//   node tools/e2e-view.cjs [url]        CHROME=<binary> uses another Chromium. tools/e2e.cjs runs it too
+//   node tools/e2e-view.cjs <url>        CHROME=<binary> uses another Chromium. tools/e2e.cjs runs it too
 const { wait, frames } = require('./e2e-lib.cjs'), { pathToFileURL } = require('node:url'), path = require('node:path');
 
 const tanHalf = deg => Math.tan(deg * Math.PI / 360), near = (a, b, d = 0.02) => Math.abs(a - b) < d;
