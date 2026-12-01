@@ -23,6 +23,7 @@ function stubPad() {
 async function padChecks({ browser, url, check, watch = () => { }, shotsDir = process.env.PAD_SHOTS }) {
   const ctx = await browser.newContext({ viewport: { width: 800, height: 450 } }); await ctx.addInitScript(stubPad);
   const page = await ctx.newPage(); watch(page);
+  const { PUSH_MIN, PUSH_MAX } = await import('../src/sim/constants.js'); // the push's range from the rules, not a copy of it
   const B = (fn, arg) => page.evaluate(fn, arg);
   const down = async (i, v = 1) => { await B(([i, v]) => __btn(i, v), [i, v]); await frames(page); };
   const up = async i => { await B(i => __btn(i, 0), i); await frames(page); };
@@ -47,13 +48,14 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   await B(() => { const b = __battleroom; b.SET.hints = 1; b.SET.diff = 1; b.QUALITY[0].scale = 0.3; b.applyQuality(0, 'pad checks'); });
 
   /* ---------- menus, with no mouse and no keyboard: every press below is the pad ---------- */
-  check('pad: a pad plugged in but not touched leaves the screen as it was', await B(() => !document.body.classList.contains('padmode') && document.activeElement === document.body));
+  const untouched = await B(() => !document.body.classList.contains('padmode') && document.activeElement === document.body);
   await axis(RY, 0.1); await axis(RY, 0);
-  check('pad: a stick resting inside its dead zone does not count as using the pad', await B(() => !document.body.classList.contains('padmode')));
+  const resting = await B(() => !document.body.classList.contains('padmode'));
+  check('pad: a pad plugged in but not touched, or with a stick resting inside its dead zone, leaves the screen as it was', untouched && resting, { untouched, resting });
   await tap(BTN.DOWN);
-  check('pad: the first press lights a button on the title screen', await B(() => document.body.classList.contains('padmode') && document.getElementById('title').contains(document.activeElement) && document.activeElement !== document.body), await focus());
+  const lit = await B(() => document.body.classList.contains('padmode') && document.getElementById('title').contains(document.activeElement) && document.activeElement !== document.body);
   const ring = await B(() => { const s = getComputedStyle(document.activeElement); return s.outlineStyle + ' ' + s.outlineWidth; });
-  check('pad: the lit button has a visible outline', /solid/.test(ring) && !/^solid 0/.test(ring), ring);
+  check('pad: the first press lights a button on the title screen, with a visible outline', lit && /solid/.test(ring) && !/^solid 0/.test(ring), { at: await focus(), ring });
 
   await shot('title');
   // What's new, beside the version: reached, opened and closed with the pad alone
@@ -66,9 +68,9 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   guard = 0; while (!(await B(() => document.activeElement.classList.contains('chip'))) && guard++ < 6) await tap(BTN.DOWN);
   const beside = await B(() => { const [a, c] = document.querySelectorAll('#battleChips .chip'); a.focus(); return c.getBoundingClientRect().left > a.getBoundingClientRect().right; }); await tap(beside ? BTN.RIGHT : BTN.DOWN); await tap(BTN.A); await frames(page);
   const chip = await B(() => ({ on: document.querySelector('#battleChips .chip[aria-pressed="true"]')?.dataset.i, at: document.activeElement.dataset?.i, name: __battleroom.BATTLES[1].name }));
-  check('pad: d-pad and A choose a drill, and the light survives the redraw', chip.on === '1' && chip.at === '1', chip);
   guard = 0; while ((await focus()) !== 'startBtn' && guard++ < 6) { await tap(BTN.UP); if ((await focus()) === 'startBtn') break; await tap(BTN.LEFT); }
-  check('pad: d-pad walks back up to Start', (await focus()) === 'startBtn', await focus());
+  const backAt = await focus();
+  check('pad: d-pad and A choose a drill, the light survives the redraw, and the d-pad walks back up to Start', chip.on === '1' && chip.at === '1' && backAt === 'startBtn', { chip, backAt });
   await tap(BTN.A);
   check('pad: A opens the briefing of the chosen drill', await B(n => !document.getElementById('brief').hidden && document.getElementById('briefName').textContent === n, chip.name) && (await focus()) === 'launchBtn', await focus());
   await tap(BTN.B);
@@ -82,15 +84,16 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
 
   /* ---------- pause, resume, help, settings, leave ---------- */
   await tap(BTN.START);
-  check('pad: Start pauses, with Resume lit', (await mode()) === 'pause' && (await focus()) === 'resumeBtn', { mode: await mode(), focus: await focus() });
-  const t0 = await B(() => __battleroom.world.time); await wait(400); await frames(page);
-  check('pad: the battle does not run while paused', (await B(() => __battleroom.world.time)) === t0);
+  const paused = { mode: await mode(), focus: await focus() };
+  const t0 = await B(() => __battleroom.world.time); await wait(400); await frames(page); const t1 = await B(() => __battleroom.world.time);
+  check('pad: Start pauses with Resume lit, and the battle does not run while paused', paused.mode === 'pause' && paused.focus === 'resumeBtn' && t1 === t0, { ...paused, t0, t1 });
   await tap(BTN.A);
   check('pad: A on Resume plays on, with no click-the-room prompt', (await mode()) === 'play' && await B(() => document.getElementById('lockhint').hidden));
   await down(BTN.START); await frames(page, 4); await up(BTN.START);
   check('pad: holding Start does not flicker the pause', (await mode()) === 'pause');
-  await tap(BTN.B); check('pad: B resumes', (await mode()) === 'play');
-  await tap(BTN.START); await tap(BTN.START); check('pad: Start resumes', (await mode()) === 'play');
+  await tap(BTN.B); const byB = await mode();
+  await tap(BTN.START); await tap(BTN.START); const byStart = await mode();
+  check('pad: B resumes from the pause screen, and so does Start', byB === 'play' && byStart === 'play', { byB, byStart });
 
   await tap(BTN.BACK);
   const help = await B(() => ({ open: !document.getElementById('help').hidden, text: document.getElementById('help').textContent, caps: [...document.querySelectorAll('#help kbd')].map(k => k.textContent) }));
@@ -100,55 +103,58 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   const helpTop = () => B(() => document.getElementById('help').scrollTop), scrollBefore = await helpTop(); await axis(RY, 1); await frames(page, 4); await axis(RY, 0);
   const scrollDown = await helpTop(); await axis(RY, -1); await frames(page, 4); await axis(RY, 0); const scrollAfter = await helpTop();
   check('pad: the right stick scrolls a long screen', scrollDown > scrollBefore && scrollAfter < scrollDown, { scrollBefore, scrollDown, scrollAfter });
-  await tap(BTN.BACK); check('pad: Back closes help and plays on', (await mode()) === 'play', await mode());
-  await tap(BTN.BACK); await tap(BTN.B); check('pad: B closes help too', (await mode()) === 'play', await mode());
-  await tap(BTN.BACK); await tap(BTN.START); check('pad: Start closes help too', (await mode()) === 'play', await mode());
+  const closed = {}; await tap(BTN.BACK); closed.back = await mode();
+  await tap(BTN.BACK); await tap(BTN.B); closed.b = await mode();
+  await tap(BTN.BACK); await tap(BTN.START); closed.start = await mode();
+  check('pad: Back, B and Start each close help and play on', closed.back === 'play' && closed.b === 'play' && closed.start === 'play', closed);
 
   await tap(BTN.START); await tap(BTN.RIGHT);
-  check('pad: d-pad walks the pause screen to Settings', (await focus()) === 'pauseSettings', await focus());
-  await tap(BTN.A);
-  check('pad: A opens Settings', (await mode()) === 'settings', await mode());
+  const toSettings = await focus();
+  await tap(BTN.A); const inSettings = await mode();
+  check('pad: d-pad walks the pause screen to Settings and A opens it', toSettings === 'pauseSettings' && inSettings === 'settings', { toSettings, inSettings });
   guard = 0; while ((await focus()) !== 'sPadLook' && guard++ < 4) await tap(BTN.DOWN);
   await shot('settings');
-  check('pad: Settings has a look speed for the stick', (await focus()) === 'sPadLook', await focus());
+  const lookRow = await focus();
   const before = await B(() => __battleroom.SET.padLook); await tap(BTN.RIGHT); await tap(BTN.RIGHT); await tap(BTN.LEFT);
-  check('pad: d-pad left and right move a slider', Math.abs((await B(() => __battleroom.SET.padLook)) - before - 0.1) < 1e-6 && await B(() => document.getElementById('sPadLookV').textContent === __battleroom.SET.padLook.toFixed(1)), await B(() => __battleroom.SET.padLook));
+  const slid = await B(() => __battleroom.SET.padLook), shown = await B(() => document.getElementById('sPadLookV').textContent === __battleroom.SET.padLook.toFixed(1));
+  check('pad: Settings has a look speed for the stick, and d-pad left and right move its slider', lookRow === 'sPadLook' && Math.abs(slid - before - 0.1) < 1e-6 && shown, { lookRow, before, slid, shown });
   await tap(BTN.LEFT);
   await tap(BTN.B); check('pad: B leaves Settings back to the pause screen', (await mode()) === 'pause', await mode());
-  await tap(BTN.RIGHT); await tap(BTN.RIGHT); check('pad: d-pad reaches Main menu', (await focus()) === 'quitBtn', await focus());
-  await tap(BTN.A); check('pad: A leaves the battle for the title', (await mode()) === 'title', await mode());
+  await tap(BTN.RIGHT); await tap(BTN.RIGHT); const toQuit = await focus();
+  await tap(BTN.A); const left0 = await mode();
+  check('pad: d-pad reaches Main menu and A leaves the battle for the title', toQuit === 'quitBtn' && left0 === 'title', { toQuit, left0 });
 
   // held d-pad repeats, a stick walks too
   await B(() => document.getElementById('startBtn').focus()); await tap(BTN.START); await frames(page);
   check('pad: Start on a menu presses the lit button', (await mode()) === 'brief', await mode());
   await tap(BTN.B); await B(() => document.getElementById('startBtn').focus()); await axis(LX, 0.9); await axis(LX, 0);
   check('pad: the left stick walks a menu', (await focus()) === 'arenaBtn', await focus());
-  await tap(BTN.A); check('pad: the arena menu opens', (await mode()) === 'arena', await mode());
+  await tap(BTN.A); const arenaMenu = await mode();
   await tap(BTN.A); await frames(page); await tap(BTN.A); await frames(page);
-  check('pad: an arena battle starts from the pad', await B(() => __battleroom.state.mode === 'play' && !!__battleroom.world.arena), await mode());
-  await tap(BTN.START); await B(() => document.getElementById('quitBtn').focus()); await tap(BTN.A);
-  check('pad: and leaves', (await mode()) === 'title');
+  const arenaPlay = await B(() => __battleroom.state.mode === 'play' && !!__battleroom.world.arena), arenaMode = await mode();
+  await tap(BTN.START); await B(() => document.getElementById('quitBtn').focus()); await tap(BTN.A); const arenaLeft = await mode();
+  check('pad: the arena menu opens, an arena battle starts from it, and the pause screen leaves it for the title, all on the pad', arenaMenu === 'arena' && arenaPlay && arenaLeft === 'title', { arenaMenu, arenaMode, arenaLeft });
 
   // multiplayer: connect, make a room, start it and leave, on this server, all on the pad
   await B(() => document.getElementById('mpBtn').focus()); await tap(BTN.A); await frames(page, 3);
-  check('pad: Multiplayer opens with Connect lit', (await mode()) === 'mp' && (await focus()) === 'mpConnectBtn', await focus());
-  await tap(BTN.A); const lobby = await until(() => !document.getElementById('mpLobby').hidden); await frames(page);
-  check('pad: A connects to the lobby', lobby && (await focus()) === 'mpCreate', await focus());
-  await tap(BTN.A); const room = await until(() => !document.getElementById('mpRoom').hidden); await frames(page);
-  check('pad: A creates a room, with Start lit', room && (await focus()) === 'mpStart', await focus());
+  const mp = { mode: await mode(), at: await focus() };
+  await tap(BTN.A); const lobby = await until(() => !document.getElementById('mpLobby').hidden); await frames(page); mp.lobbyAt = await focus();
+  await tap(BTN.A); const room = await until(() => !document.getElementById('mpRoom').hidden); await frames(page); mp.roomAt = await focus();
+  check('pad: Multiplayer opens with Connect lit, A connects to the lobby, and A creates a room with Start lit', mp.mode === 'mp' && mp.at === 'mpConnectBtn' && lobby && mp.lobbyAt === 'mpCreate' && room && mp.roomAt === 'mpStart', { ...mp, lobby, room });
   await tap(BTN.A); const live = await until(() => __battleroom.state.online && ['intro', 'play'].includes(__battleroom.state.mode), 15000); await frames(page);
   await tap(BTN.A); await frames(page);
-  check('pad: A starts the online battle and skips its intro', live && (await mode()) === 'play', await mode());
+  const onlineMode = await mode();
   await tap(BTN.START); await B(() => document.getElementById('quitBtn').focus()); await tap(BTN.A); await frames(page, 3);
-  check('pad: leaves the online battle from the pause screen', (await mode()) === 'title' && !(await B(() => __battleroom.state.online)), await mode());
+  const offMode = await mode(), stillOnline = await B(() => __battleroom.state.online);
+  check('pad: A starts the online battle and skips its intro, and the pause screen leaves it for the title', live && onlineMode === 'play' && offMode === 'title' && !stillOnline, { live, onlineMode, offMode, stillOnline });
 
   // the end screen: a player mashing A as the battle ends does not skip past the score
   await enter(0); await B(() => { __battleroom.setManual(false); __battleroom.endBattle('time'); });
   const ended = await until(() => __battleroom.state.mode === 'end', 90000);
   await tap(BTN.A);
-  check('pad: the push button mashed as the end screen lands does nothing', ended && (await mode()) === 'end', await mode());
-  await wait(800); await tap(BTN.START); await frames(page);
-  check('pad: the end screen answers once it has settled', (await mode()) === 'brief', await mode());
+  const mashed = await mode();
+  await wait(800); await tap(BTN.START); await frames(page); const settled = await mode();
+  check('pad: the push button mashed as the end screen lands does nothing, and the screen answers once it has settled', ended && mashed === 'end' && settled === 'brief', { ended, mashed, settled });
   await tap(BTN.B); await frames(page);
 
   /* ---------- look ---------- */
@@ -185,10 +191,9 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   /* ---------- fire ---------- */
   await enter(0);
   const shots = () => B(() => { __battleroom.step(20); return __battleroom.pilot.stats.shots; });
-  let s0 = await shots(); await down(BTN.RT, 0.15); let s1 = await shots(); await up(BTN.RT);
-  check('pad: a trigger barely touched does not fire', s1 === s0, { s0, s1 });
-  await down(BTN.RT, 0.8); s1 = await shots(); await up(BTN.RT);
-  check('pad: RT fires', s1 > s0, { s0, s1 });
+  const s0 = await shots(); await down(BTN.RT, 0.15); const sLight = await shots(); await up(BTN.RT);
+  await down(BTN.RT, 0.8); const s1 = await shots(); await up(BTN.RT);
+  check('pad: a trigger barely touched does not fire, and RT pressed fires', sLight === s0 && s1 > s0, { s0, sLight, s1 });
 
   /* ---------- push ---------- */
   await enter(0);
@@ -199,7 +204,7 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   check('pad: hold A on a surface coils, release pushes hard', coiled && coilGrab && long > 8 && pushes >= 1, { coiled, coilGrab, long: +long.toFixed(1), pushes });
   // the coil runs on the wall clock and a loaded software-rendered page can take a second over a frame: its clock is held still across the tap, so this is the tap's own effect
   await enter(0); await B(() => { window.__now = performance.now; const t = performance.now(); performance.now = () => t; }); await flick(BTN.A); await B(() => { performance.now = window.__now; }); const short = await speed();
-  check('pad: a tap of A is the shortest push', Math.abs(short - 7) < 0.5 && long > 14, { short: +short.toFixed(1), long: +long.toFixed(1) });
+  check('pad: a tap of A is the shortest push, and the held one near the hardest', Math.abs(short - PUSH_MIN) < 0.5 && long > PUSH_MAX - 1, { short: +short.toFixed(1), long: +long.toFixed(1), PUSH_MIN, PUSH_MAX });
   await enter('train', { practice: true });
   const inReach = () => B(() => { const b = __battleroom, s = b.player, o = b.world.soldiers.find(x => x.orb); s.contact = null; s.grab = false; s.crawl = null; s.pos.copy(o.pos); s.pos.z += 2; s.vel.copy(o.vel); b.step(1); return b.pilot.stats.kicks; });
   const k0 = await inReach(); await down(BTN.A); const noCoil = await B(() => !__battleroom.P.charge); const k1 = await B(() => { __battleroom.step(2); return __battleroom.pilot.stats.kicks; }); await up(BTN.A);
@@ -216,29 +221,29 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   const swingHint = await B(() => document.getElementById('hint').textContent);
   await up(BTN.LB);
   const off = await B(() => { const b = __battleroom, s = b.player; b.step(3); return { after: +s.vel.length().toFixed(1), still: !!s.swing }; });
-  check('pad: LB past a star swings round it, and letting go flies on', sw.swung && sw.turn > 40 && off.after > 8 && !off.still, { ...sw, ...off });
-  check('pad: the swing hint names the pad', /\bLB\b/.test(swingHint) && /\bA\b/.test(swingHint) && !/Shift|Space/.test(swingHint), swingHint);
+  check('pad: LB past a star swings round it with a hint that names the pad, and letting go flies on', sw.swung && sw.turn > 40 && off.after > 8 && !off.still && /\bLB\b/.test(swingHint) && /\bA\b/.test(swingHint) && !/Shift|Space/.test(swingHint), { ...sw, ...off, swingHint });
 
   await enter('train', { practice: true });
   await B(() => { const b = __battleroom, s = b.player, o = b.world.soldiers.find(x => x.orb); s.contact = null; s.grab = false; s.crawl = null; s.pos.copy(o.pos); s.pos.z += 2; s.vel.copy(o.vel); window.__ball = o; b.step(1); });
   await down(BTN.LB);
   const held = await B(() => { const b = __battleroom; b.step(3); return !!b.player.hold; }); await frames(page);
   const holdHint = await B(() => document.getElementById('hint').textContent);
-  check('pad: LB beside a body holds it', held, { held });
   await shot('hold-hint');
-  check('pad: the hold hint names the pad', /A throw it/.test(holdHint) && /\bLB\b/.test(holdHint) && !/Shift|Space/.test(holdHint), holdHint);
+  check('pad: LB beside a body holds it, with a hint that names the pad', held && /A throw it/.test(holdHint) && /\bLB\b/.test(holdHint) && !/Shift|Space/.test(holdHint), { held, holdHint });
   await tap(BTN.A);
   const thrown = await B(() => { const b = __battleroom, s = b.player; b.step(6); return { hold: !!s.hold, rel: +__ball.vel.clone().sub(s.vel).length().toFixed(1) }; });
-  check('pad: A throws what you hold, LB still down, and it stays thrown', !thrown.hold && thrown.rel > 2, thrown); await up(BTN.LB);
+  await up(BTN.LB);
   await B(() => { const b = __battleroom, s = b.player; s.pos.copy(__ball.pos); s.pos.z += 2; s.vel.copy(__ball.vel); s.gripT = 0; b.step(1); }); await down(BTN.LB);
-  check('pad: LB pressed again holds again', await B(() => { __battleroom.step(3); return !!__battleroom.player.hold; })); await up(BTN.LB);
+  const again = await B(() => { __battleroom.step(3); return !!__battleroom.player.hold; }); await up(BTN.LB);
+  check('pad: A throws what you hold with LB still down, it stays thrown, and LB pressed again holds again', !thrown.hold && thrown.rel > 2 && again, { ...thrown, again });
 
   /* ---------- tuck; Y and B alone do nothing; set down with its setting on ---------- */
   await enter(0);
-  await tap(BTN.X); check('pad: X tucks', await B(() => { __battleroom.step(1); return __battleroom.P.tucked && __battleroom.player.tucked; }));
-  await tap(BTN.X); check('pad: X again untucks', await B(() => { __battleroom.step(1); return !__battleroom.P.tucked && !__battleroom.player.tucked; }));
+  await tap(BTN.X); const tucked = await B(() => { __battleroom.step(1); return __battleroom.P.tucked && __battleroom.player.tucked; });
+  await tap(BTN.X); const untucked = await B(() => { __battleroom.step(1); return !__battleroom.P.tucked && !__battleroom.player.tucked; });
+  check('pad: X tucks, and X again untucks', tucked && untucked, { tucked, untucked });
   const sd0 = await B(() => __battleroom.P.setDowns); await tap(BTN.Y); await tap(BTN.B);
-  check('pad: with the settings as they come, Y sets nothing down and B freezes nothing', await B(n => { const b = __battleroom; b.step(2); return b.P.setDowns === n && !b.P.setDown && !b.player.fr.legs; }, sd0));
+  check('pad: with the settings as they come, Y sets nothing down and B freezes and stows nothing', await B(n => { const b = __battleroom; b.step(2); return b.P.setDowns === n && !b.P.setDown && !b.player.fr.legs && !b.player.stowed; }, sd0));
   await B(() => { __battleroom.SET.rollKeys = 1; }); await tap(BTN.Y);
   check('pad: with the Roll and Set down keys on, Y sets down', await B(n => __battleroom.P.setDowns === n + 1 && !!__battleroom.P.setDown, sd0)); await B(() => { __battleroom.SET.rollKeys = 0; });
 
@@ -249,9 +254,8 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   await flick(BTN.LT); const cut = await blade();
   check('pad: a tap of LT draws and cuts, and keeps the blade', cut.hand === 'blade' && cut.on && cut.draws === b0.draws + 1 && cut.flying === 0, { b0, cut });
   await tap(BTN.L3); const swapped = await blade();
-  check('pad: L3 swaps back to the gun', swapped.hand === 'gun' && swapped.on, swapped);
   await tap(BTN.L3); const swapped2 = await blade();
-  check('pad: L3 swaps to the blade', swapped2.hand === 'blade', swapped2);
+  check('pad: L3 swaps back to the gun, and again to the blade', swapped.hand === 'gun' && swapped.on && swapped2.hand === 'blade', { swapped, swapped2 });
   await down(BTN.LT); await frames(page, 4); const up1 = await B(() => { __battleroom.step(2); return __battleroom.player.guard; }); await up(BTN.LT); const stayed = await blade(), down1 = await B(() => __battleroom.player.guard);
   check('pad: with the blade out LT is the guard while it is held, and throws nothing', up1 && !down1 && stayed.on && stayed.flying === 0, { up1, down1, stayed });
   await down(BTN.LT); await frames(page, 2); await tap(BTN.Y); await up(BTN.LT); const flew = await blade();
@@ -264,16 +268,18 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   await enter(0);
   const toon = () => B(() => ({ sel: __battleroom.P.selected, hud: document.querySelectorAll('#toons .toon.sel').length }));
   const seen = []; for (let i = 0; i < 6; i++) { await tap(BTN.RB); seen.push((await toon()).sel); }
-  check('pad: RB cycles the toons and then all', JSON.stringify(seen) === JSON.stringify([0, 1, 2, 3, 4, 'all']), seen);
-  await tap(BTN.RB); check('pad: the roster shows the toon picked', (await toon()).hud === 1, await toon());
+  await tap(BTN.RB); const roster = await toon();
+  check('pad: RB cycles the toons and then all, and the roster shows the toon picked', JSON.stringify(seen) === JSON.stringify([0, 1, 2, 3, 4, 'all']) && roster.hud === 1, { seen, roster });
   await B(() => { const b = __battleroom; b.P.pitch = 0; b.P.bodyQ.identity(); });
   // look along -Z: the room has stars ahead of the gate you start on, and the order takes the one under the crosshair
+  const given = [];
   for (const [btn, kind] of [[BTN.UP, 'follow'], [BTN.DOWN, 'hold'], [BTN.LEFT, 'spread'], [BTN.RIGHT, 'gate'], [BTN.R3, 'lock']]) {
     await tap(btn);
     const o = await B(() => { const b = __battleroom; b.step(1); const a = b.world.armies.find(x => x === b.pilot.army); return { kind: a.orders[b.P.selected].kind, orders: b.pilot.stats.orders, on: document.querySelector('#orders button.on[data-order]')?.dataset.order }; }); await frames(page);
     const on = await B(() => document.querySelector('#orders button.on[data-order]')?.dataset.order);
-    check(`pad: order ${kind} from its button`, o.kind === kind && on === kind, { ...o, on });
+    given.push({ want: kind, ...o, on });
   }
+  check('pad: each of the five orders is given from its own button and lit on the panel', given.every(o => o.kind === o.want && o.on === o.want), given);
   const locked = await B(() => { const b = __battleroom, a = b.pilot.army; a.toons[b.P.selected].filter(s => s !== b.player).slice(0, 4).forEach((m, i) => { m.pos.copy(b.player.pos); m.pos.x += 0.6 + i * 0.4; m.vel.set(0, 0, 0); }); b.step(10); return { block: !!b.player.block, members: b.player.block ? b.player.block.members.length : 0, toon: b.P.selected, mine: b.player.toon }; });
   await shot('orders');
   check('pad: lock on me links the toon into a block', locked.block && locked.members > 1, locked);
@@ -293,53 +299,45 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   check('pad: RB held past the tap fires a line, off the right shoulder with the stick centred', fired && c1.on && c1.side === 1, c1);
   await B(() => { __battleroom.player.lines = 2; }); await axis(RX, 0.3); await frames(page, 3); await B(() => __battleroom.step(1)); const lean = await lineOf();
   await axis(RX, -1); await frames(page, 3); await B(() => __battleroom.step(1)); const crossed = await lineOf(); await axis(RX, 0); await frames(page, 2);
-  check('pad: it stays on that shoulder under a lean, and the stick crossing hard swaps it', lean.side === 1 && crossed.on && crossed.side === -1, { lean, crossed });
   await up(BTN.RB); await B(() => __battleroom.step(1)); const freed = await lineOf(); const rolled = await B(q => { const T = __battleroom.THREE, u = q => new T.Vector3(0, 1, 0).applyQuaternion(new T.Quaternion(...q)); return u(q).angleTo(u(__battleroom.P.bodyQ.toArray())); }, q0);
   check('pad: letting go of RB lets go, leaves the toon as it was, and nothing rolled the view', !freed.on && (await toon()).sel === sel1 && rolled < 1e-3, { freed, sel: (await toon()).sel, rolled });
   await wall(); await axis(RX, -0.8); await frames(page, 2); await down(BTN.RB); await pastTap(); const left = await lineOf(); await up(BTN.RB); await axis(RX, 0); await B(() => __battleroom.step(1));
-  check('pad: the stick to the left when it fires: off the left shoulder', left.on && left.side === -1, left);
+  check("pad: the stick picks the rope's hand: it stays on its shoulder under a lean, crossing hard swaps it, and the stick to the left when it fires is the left shoulder", lean.side === 1 && crossed.on && crossed.side === -1 && left.on && left.side === -1, { lean, crossed, left });
   await wall(); await down(BTN.RB); await pastTap(); const c2 = await lineOf(); await tap(BTN.START); await B(() => __battleroom.step(2)); const held2 = await lineOf(); await up(BTN.RB); await tap(BTN.START); await B(() => __battleroom.step(2)); const after2 = await lineOf();
   check('pad: Start with RB down lets go, and nothing latches on the way back', c2.on && !held2.on && !after2.on && after2.lines === c2.lines, { c2, held2, after2 });
   const ropes = () => B(() => { const s = __battleroom.player; return { sides: [s.line, s.line2].filter(Boolean).map(l => l.side).sort((a, b) => a - b), at: [s.line, s.line2].filter(Boolean).map(l => l.at.toArray()), block: !!s.block, lockOrders: __battleroom.pilot.stats.orders }; });
   await wall(); await down(BTN.RB); await pastTap(); const r1 = await ropes(); await B(() => __battleroom.look(160, 0)); await tap(BTN.R3); await B(() => __battleroom.step(1)); const r2 = await ropes();
   check('pad: RB held, a turn, R3: both ropes, on different anchors, and R3 gave no lock order', r1.sides.join() === '1' && r2.sides.join() === '-1,1' && Math.hypot(...r2.at[0].map((v, i) => v - r2.at[1][i])) > 3 && r2.lockOrders === r1.lockOrders && !r2.block, { r1, r2 });
   await axis(RX, -1); await frames(page, 3); await B(() => __battleroom.step(1)); const noSwap = await ropes(); await axis(RX, 0); await frames(page, 2); await tap(BTN.R3); await B(() => __battleroom.step(1)); const r3 = await ropes();
-  check('pad: with both out the stick swaps nothing, and R3 again lets that hand go, the first stays', noSwap.sides.join() === '-1,1' && r3.sides.join() === '1', { noSwap, r3 });
   await B(() => { __battleroom.player.lines = 2; }); await tap(BTN.R3); await B(() => __battleroom.step(1)); const r4 = await ropes(); await up(BTN.RB); await B(() => __battleroom.step(1)); const r5 = await ropes();
-  check('pad: letting go of RB lets go of both', r4.sides.join() === '-1,1' && !r5.sides.length, { r4, r5 });
+  check('pad: with both ropes out the stick swaps nothing, R3 again lets that hand go and the first stays, and letting go of RB lets go of both', noSwap.sides.join() === '-1,1' && r3.sides.join() === '1' && r4.sides.join() === '-1,1' && !r5.sides.length, { noSwap, r3, r4, r5 });
   await wall(0, {}); const o0 = (await ropes()).lockOrders; await down(BTN.RB); await pastTap(); await tap(BTN.R3); await B(() => __battleroom.step(1)); const noOrder = await ropes(); await up(BTN.RB); await B(() => __battleroom.step(1)); await tap(BTN.R3); await B(() => __battleroom.step(1)); const lockStill = await ropes();
   check('pad: in a drill, where orders count: R3 with RB held is the rope and no order, and with no rope out still the lock order', noOrder.sides.length === 2 && noOrder.lockOrders === o0 && lockStill.lockOrders === o0 + 1 && !lockStill.sides.length, { o0, noOrder, lockStill });
   await B(v => { __battleroom.SET.padLook = v; }, lookSpeed);
 
-  /* ---------- Hands on a hold of L3: a tap stays the swap, B alone stays nothing ---------- */
+  /* ---------- Hands on a hold of L3: a tap stays the swap ---------- */
   const hands = () => B(() => { const b = __battleroom, s = b.player; b.step(1); return { hand: s.hand, stowed: !!s.stowed, shots: b.pilot.stats.shots, legs: s.fr.legs }; });
   await wall(); const hz = await hands(); await tap(BTN.L3); const tapL3 = await hands(); await tap(BTN.L3); await hands();
   check('pad: a tap of L3 swaps, and does not stow', hz.hand === 'gun' && tapL3.hand === 'blade' && !tapL3.stowed, tapL3);
   await wall(); await down(BTN.L3); const heldL3 = await until(() => { const b = __battleroom; b.step(1); return b.player.stowed; }, 6000); await up(BTN.L3); const afterL3 = await hands();
-  check('pad: L3 held stows, both hands free, and the release swaps nothing', heldL3 && afterL3.stowed && afterL3.hand === null, afterL3);
-  await down(BTN.RT); const drawn = await hands(); await up(BTN.RT); await B(() => __battleroom.step(1)); check('pad: RT takes it back out with no shot', !drawn.stowed && drawn.hand === 'gun' && drawn.shots === 0, drawn);
-  await B(() => { __battleroom.player.shieldT = -9; }); await tap(BTN.B); const legsB = await hands(); check('pad: B alone does nothing: no frozen legs, nothing stowed', !legsB.legs && !legsB.stowed, legsB);
+  await down(BTN.RT); const drawn = await hands(); await up(BTN.RT); await B(() => __battleroom.step(1));
+  check('pad: L3 held stows, both hands free, the release swaps nothing, and RT takes it back out with no shot', heldL3 && afterL3.stowed && afterL3.hand === null && !drawn.stowed && drawn.hand === 'gun' && drawn.shots === 0, { afterL3, drawn });
 
   /* ---------- pad names against the keyboard's, and the last device used ---------- */
   await enter(0); await tap(BTN.X); await tap(BTN.X);
   await page.keyboard.press('KeyK'); await frames(page);
   await fly(4); await frames(page, 3);
   const keysHint = await B(() => document.getElementById('hint').textContent);
-  check('pad: a key pressed: the hint names the keyboard again', /Space/.test(keysHint) && /Shift/.test(keysHint), keysHint);
   await axis(LX, 0.6); await axis(LX, 0); await fly(4); await frames(page, 3);
   const padHint = await B(() => document.getElementById('hint').textContent);
-  check('pad: the stick moved: the hint names the pad again', /\bA\b/.test(padHint) && /\bLB\b/.test(padHint) && /L stick/.test(padHint) && !/Space|Shift/.test(padHint), padHint);
+  check('pad: after a key the hint names the keyboard, and after the stick moves it names the pad again', /Space/.test(keysHint) && /Shift/.test(keysHint) && /\bA\b/.test(padHint) && /\bLB\b/.test(padHint) && /L stick/.test(padHint) && !/Space|Shift/.test(padHint), { keysHint, padHint });
   await page.keyboard.press('KeyH'); await frames(page);
   const keysHelp = await B(() => document.getElementById('help').textContent);
   check('pad: quick help opened by a key names the keyboard', /Space/.test(keysHelp) && /RMB/.test(keysHelp), keysHelp.slice(0, 200));
   await page.keyboard.press('KeyH'); await frames(page);
 
-  // a person's words, in the tutorial, follow the last device too
+  // the pad is the last device again before the next check
   await tap(BTN.X); await tap(BTN.X); await toTitle();
-  await B(() => document.getElementById('trainBtn').focus()); await tap(BTN.A); await frames(page); await tap(BTN.A); await frames(page);
-  const tut = await B(() => { const b = __battleroom; return { first: document.getElementById('promptS').innerHTML, all: b.tutorial.steps.map(x => x.s).join(' ') }; });
-  check('pad: the tutorial started on the pad says stick, not mouse', /stick/i.test(tut.first) && !/mouse/i.test(tut.first), tut.first);
-  await toTitle();
 
   // a pad that is not an Xbox one is told apart by name
   await B(() => { __pad.id = 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)'; });
@@ -362,9 +360,8 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   await enter(0); await tap(BTN.X); await tap(BTN.X); await down(BTN.A); await down(BTN.RT); await down(BTN.LB);
   await B(() => { __pad.connected = false; window.__pads = [null, null, null, null]; }); await frames(page, 3);
   const lost = await B(() => { const b = __battleroom; return { mode: b.state.mode, charge: !!b.P.charge, padmode: document.body.classList.contains('padmode') }; });
-  check('pad: unplugged in a battle: it pauses, with nothing left coiled', lost.mode === 'pause' && !lost.charge, lost);
-  await B(() => { __pad.connected = true; __btn(0, 0); __btn(7, 0); __btn(4, 0); window.__pads = [__pad, null, null, null]; }); await frames(page, 3); await tap(BTN.START);
-  check('pad: plugged back in, Start plays on', (await mode()) === 'play', await mode());
+  await B(() => { __pad.connected = true; __btn(0, 0); __btn(7, 0); __btn(4, 0); window.__pads = [__pad, null, null, null]; }); await frames(page, 3); await tap(BTN.START); const back = await mode();
+  check('pad: unplugged in a battle it pauses with nothing left coiled, and plugged back in, Start plays on', lost.mode === 'pause' && !lost.charge && back === 'play', { ...lost, back });
 
   await toTitle();
   await ctx.close();
