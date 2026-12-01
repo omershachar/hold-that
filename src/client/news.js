@@ -3,6 +3,16 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.17.0', date: '2026-12-01', items: [
+    'The giants\' forest is on the title: fly it on ropes and a gas tank, alone with a bot in a sword duel, in a team fight, or hunting giants that run, grab and eat. A bigger forest, the deepwood, has giants that fell trees.',
+    'The Giants screen picks how mad they are, calm, hungry or nightmare, or none at all for a duel or a team fight.',
+    'In the forest, swords are their normal length, and a strike is decided by how you come in: your speed, your angle and your swing. The crosshair says when a swing now could put the foe down.',
+    'Before you fire a rope, a ring marks the point it would catch. A rope at nothing costs that hand 0.3 s, not a whole second.',
+    'Landings are more forgiving, a jump rises and keeps your walk, the tank holds 10 s, and a perch up a tree or on a roof fills it three times as fast as the ground.',
+    'The hunt has an open forest of its own, with groves, lone trees and deadfall to attack from.',
+    'The hint line teaches Grab, Tuck and hanging on, once each, when it matters.',
+    'The forest rooms draw faster, are lit as a wood, and the bots fly and land better.',
+  ] },
   { v: '0.16.0', date: '2026-12-01', items: [
     'Nobody freezes their own legs any more: the key and the button are gone.',
     'The view-roll keys and Set down are off unless you turn them on in Settings. On a phone, throwing the blade has its own button.',
