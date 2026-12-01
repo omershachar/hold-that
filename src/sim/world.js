@@ -11,7 +11,6 @@ import { battleDef, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, sphereLayout, deepLa
 import { LOADOUTS, DEV_LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, issueLoadout, draw, stow, nextWeapon, carries, isTwin } from './weapons.js';
 import { makeGiants, placeGiants, giantsStep } from './giants.js';
 import { wildsLayout } from './wilds.js';
-import { courseLayout, makeCourse, courseStep, courseReset, coursePlace, COURSE } from './course.js';
 import { launch, leaveBlock } from './formation.js';
 import { W, bind, rand, emit, log } from './ctx.js';
 import { physicsStep, nearestSurface, isKick, push, letGo, pushOffBody, kickThrough, surfaceInReach, bodyInReach, nearestStar, grabBody, releaseBody, pushShare, overGate, crawlAxes, FACE_ON } from './physics.js';
@@ -95,7 +94,6 @@ function spawnArmy(w, a, count) {
   for (let i = 0; i < count; i++) { const toon = Math.floor(i / 8), idx = i % 8; const s = makeSoldier(w, a, toon, idx); issueLoadout(s, w); a.soldiers.push(s); a.toons[toon].push(s); w.soldiers.push(s); }
 }
 export function placeAtGateWall(s, z, i, spreadScale = 1) {
-  if (W.course) { coursePlace(s); return; } // the course: on the pad the runner has got to (course.js)
   const col = i % 8, row = Math.floor(i / 8); const ys = [-8.6, -11.4, 6.4, 9.2, 12.0], g = GROUND_START[W.map], st = W.starts && W.starts[z > 0 ? 0 : 1];
   if (st) { const sp = 2.8; s.pos.set(st[0] + (col - 3.5) * sp, st[1] + R + 0.02, st[2] + Math.sign(z) * row * sp); s.vel.set(0, 0, 0); s.grab = true; return; } // a map with starts of its own (the wilds): standing on the ground there, in rows of eight
   if (g) { s.pos.set((col - 3.5) * g[1], -HY + R + 0.02, Math.sign(z) * (g[0] + row * g[1])); s.vel.set(0, 0, 0); s.grab = true; return; } // a room with a ground: standing on it, in the clear strip at its own end
@@ -126,18 +124,14 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
   });
   w.rng = mulberry(w.seed);
   const wl = map === 'wilds' ? wildsLayout(w.seed) : null; if (!mapGates(map)) w.noGates = true; // (the wilds: no opening in the room's walls)
-  const cl = map === 'course' ? courseLayout() : null; if (cl) Object.defineProperty(w, 'groundAt', { value: () => COURSE.gy, enumerable: false }); // the course: fixed, no seed (course.js)
   if (wl) { w.starts = wl.starts; w.town = wl.town; Object.defineProperty(w, 'groundAt', { value: wl.ground, enumerable: false }); } // the wilds: made from the seed (wilds.js)
   w.stars = w.round
     ? (map === 'deep' ? deepLayout : sphereLayout)(def.stars, def.seed).map(([x, y, z, s], i) => { const c = V3(x, y, z), h = V3(s, s, s); return { i, c, h, min: c.clone().sub(h), max: c.clone().add(h), s, minor: s < MINOR_STAR }; })
-    : (wl ? wl.boxes : cl ? cl.boxes : map === 'forest' ? forestLayout(w.seed) : (map === 'dojo' ? dojoLayout : starLayout)(def.stars, def.seed)).map(([x, y, z, sx, sy, sz, part], i) => { const c = V3(x, y, z), h = V3(sx / 2, sy / 2, sz / 2), st = { i, c, h, min: c.clone().sub(h), max: c.clone().add(h) }; if (part) st.part = part; if (part === 'ground' || part === 'bed') st.minor = true; return st; }); // (the ground is nothing an army holds)
+    : (wl ? wl.boxes : map === 'forest' ? forestLayout(w.seed) : (map === 'dojo' ? dojoLayout : starLayout)(def.stars, def.seed)).map(([x, y, z, sx, sy, sz, part], i) => { const c = V3(x, y, z), h = V3(sx / 2, sy / 2, sz / 2), st = { i, c, h, min: c.clone().sub(h), max: c.clone().add(h) }; if (part) st.part = part; if (part === 'ground' || part === 'bed') st.minor = true; return st; }); // (the ground is nothing an army holds)
   w.cover = w.stars.filter(st => !st.minor); // what an army can hold; the rest are handholds
   w.twin = isTwin(w); if (map === 'forest') makeGiants(w); else if (wl) placeGiants(w, wl.giants); // (after the cover: a giant is nothing to hold)
-  if (cl) makeCourse(w, cl); // (before anyone is placed: a suit starts on the course's pad)
   if (arena) {
     setupArena(w, def, seats, team);
-    // the course is run alone: the other side sleeps in a corner of the room, nothing scores and no clock ends it
-    if (cl) { w.def = { ...def, scoreTo: Infinity, timeLimit: Infinity }; w.timeLimit = Infinity; for (const s of w.soldiers) if (s.army.side !== 0) { s.dormant = true; s.pos.set(90, COURSE.gy + 10, 215); s.vel.set(0, 0, 0); s.ai.think = 1e9; } }
     for (const side of seats) addPilot(w, side, { atGate: arena !== 'survival' });
     physicsStep(0);
     return w;
@@ -196,7 +190,7 @@ export function addPilot(w, side, { atGate = false } = {}) {
   if (!s) return null;
   const p = { id: w.pilots.length, side, soldier: null, army, cmd: emptyCommand(), consumed: true, stats: newStats(), connected: true };
   w.pilots.push(p); attach(p, s);
-  if (atGate && k === 0 && !(w.arena === 'duel' && DUEL_START[w.map]) && !GROUND_START[w.map] && !w.starts && !w.course) s.pos.set(0, w.round ? -7.2 : -5.6, GATE_Z[side] - Math.sign(GATE_Z[side]) * (R + 0.05)); // the first pilot starts just under its own gate
+  if (atGate && k === 0 && !(w.arena === 'duel' && DUEL_START[w.map]) && !GROUND_START[w.map] && !w.starts) s.pos.set(0, w.round ? -7.2 : -5.6, GATE_Z[side] - Math.sign(GATE_Z[side]) * (R + 0.05)); // the first pilot starts just under its own gate
   if (w.time > 0) emit('seat', { pilot: p.id, connected: true, soldier: s.id });
   return p;
 }
@@ -248,7 +242,6 @@ function crawlCarry(s, c, dir) {
 function applyPilot(p) {
   if (!p.connected) return;
   const c = p.cmd; p.consumed = true;
-  if (W.course && c.takeover) courseReset(p.soldier); // the course: takeover is the way back to the last pad (course.js)
   if (W.arena) { c.order = null; c.takeover = false; } // no toons to order, and you respawn instead of jumping bodies
   if (c.order) { const o = c.order; giveOrder(p.army, o.which, o.kind, o.star >= 0 ? W.stars[o.star] : null, p); p.stats.orders++; emit('order', { pilot: p.id, side: p.side, which: o.which, kind: o.kind }); c.order = null; }
   if (c.takeover) { c.takeover = false; tryTakeover(p); }
@@ -454,7 +447,6 @@ export function step(w, dt = STEP) {
   bladesStep(dt);
   arcsStep(dt);
   if (w.giants) giantsStep();
-  if (w.course) courseStep();
   for (const s of w.soldiers) soldierThink(s, dt);
   for (const a of w.armies) if (a.commander === 'ai' && !a.inert) commanderStep(a, dt);
   if (w.result) return w;
@@ -489,7 +481,6 @@ export function stateHash(w) {
     const a = s.arc; if (s.style !== 'medium' || a) { mix(1 + STYLE_NAMES.indexOf(s.style)); if (a) { if (w.gravity) mix(a.hand); mix(a.t0); mix(1 + STYLE_NAMES.indexOf(a.st)); mix(a.th); mix(a.n); mix(a.q ? 1 : 0); for (let i = 0; i < 3; i++) { mix(a.a[i]); mix(a.d[i]); } } } }
   for (const b of w.blocks) { mix(b.L.x); mix(b.L.y); mix(b.L.z); }
   if (w.gravity && w.giants) for (const g of w.giants) { mix(g.down ? 1 : 0); mix(g.upAt); mix(g.drops); }
-  if (w.course) { const C = w.course; mix(C.next); mix(C.impacts); mix(C.t0); mix(C.resets); } // (only the course has one)
   mix(w.time); if (w.swing) mix(1); if (w.gravity) mix(w.gravity); // (folded in only where there is some: a world without gravity hashes as it always did)
   return h.toString(16).padStart(8, '0');
 }

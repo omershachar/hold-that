@@ -433,7 +433,6 @@ function buildWildsRoom() {
   scene.add(g); return g;
 }
 const hash3 = (x, z, k) => { const v = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); };
-const PAD_TINT = [1.15, 0.92, 0.6];
 const PLASTERS = [[1, 0.97, 0.9], [1, 0.88, 0.68], [1, 0.86, 0.8], [0.88, 0.92, 0.96], [1, 1, 1]], ROOFS = [[1, 0.96, 0.95], [0.8, 0.66, 0.58], [0.56, 0.62, 0.72], [0.9, 0.72, 0.68]];
 // the light on a face, by the way it faces (the sun is high, to +x and -z): baked into its colour
 const FACE = { py: 1, px: 0.86, nx: 0.62, pz: 0.7, nz: 0.8, ny: 0.5 }, UT = [[0, 0.999], [0.999, 0.999], [0.999, 0], [0, 0]]; // UT: one whole tile on a quad (short of 1, where fract would wrap)
@@ -485,7 +484,6 @@ function buildWilds(stars, giants) {
         quad(B, [[cx - 2, ya, z1 + e], [cx + 2, ya, z1 + e], [cx + 2, yb, z1 + e], [cx - 2, yb, z1 + e]], UT, S, FACE.pz, FACE.pz, FACE.pz); quad(B, [[cx + 2, ya, z0 - e], [cx - 2, ya, z0 - e], [cx - 2, yb, z0 - e], [cx + 2, yb, z0 - e]], UT, S, FACE.nz, FACE.nz, FACE.nz); } }
     else if (p === 'roof') box(B, s, TILE.roof, towerAt.has(`${s.c.x},${s.c.z}`) ? ROOFS[2] : ROOFS[Math.floor(hash3(s.c.x, s.c.z, 3) * ROOFS.length)]);
     else if (p === 'bridge') box(B, s, TILE.plank, WHITE3);
-    else if (p === 'pad') { box(B, s, TILE.plank, WHITE3); face(B, 'py', x0, x1, y0, y1 + 0.01, z0, z1, TILE.walk, PAD_TINT); } // the course's landing pad: planks, a warm flagstone top (its marks are setCourse's)
     else if (p === 'building') { // walls in whole tiles, a window or blank wall a tile and a door or two on the ground floor; the top under the roof
       const tim = hx < 0.45, T = tim ? [TILE.timberWin, TILE.timber, TILE.timberDoor] : [TILE.plasterWin, TILE.plaster, TILE.plasterDoor], col = tim ? [1, 1, 1] : tint, rows = Math.max(1, Math.round((y1 - y0) / 4)), rh = (y1 - y0) / rows;
       face(B, 'py', x0, x1, y0, y1, z0, z1, TILE.plaster, col);
@@ -529,48 +527,8 @@ function wildsShades(list, ground) {
   let n = 0; for (const s of list) { if (s.dormant || n >= FOREST_SHADES) continue; const p = s.rpos || s.pos, gy = ground ? ground(p.x, p.z) : -HY, k = 0.45 + clamp((p.y - gy) / 60, 0, 1) * 0.9; _shadeM.compose(_shadeP.set(p.x, gy + 0.04, p.z), _shadeQ, _shadeS.set(k, 1, k)); wildsShade.setMatrixAt(n++, _shadeM); }
   wildsShade.count = n; wildsShade.instanceMatrix.needsUpdate = true;
 }
-/* the course (src/sim/course.js): its rings, hoops of light in the air, each numbered, and a mark on every landing pad. The next ring is bright and pulses, the ones still
-   to come are pale, the ones passed are dim. None of it is fogged: the next ring has to be found from a long way off */
-let courseGroup = null, courseHoops = [];
-const RING_NEXT = new THREE.Color(1.0, 0.55, 0.08), RING_AHEAD = new THREE.Color(0.9, 0.94, 1), RING_DONE = new THREE.Color(0.45, 0.62, 0.5), PAD_MARK = new THREE.Color(1.3, 0.8, 0.3);
-function labelSprite(text, size, color = '#fff8e8') {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d'); x.font = 'bold 84px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.lineWidth = 12; x.strokeStyle = 'rgba(40,28,10,0.85)'; x.strokeText(text, 128, 66); x.fillStyle = color; x.fillText(text, 128, 66);
-  const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex(c), transparent: true, depthWrite: false, fog: false })); m.scale.set(size * 2, size, 1); return m;
-}
-export function setCourse(course) {
-  if (courseGroup) { scene.remove(courseGroup); courseGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); }
-  courseGroup = null; courseHoops = []; if (!course) return;
-  const g = courseGroup = new THREE.Group(), z = V3(0, 0, 1), up = V3(0, 1, 0);
-  course.rings.forEach((r, i) => {
-    const q = new THREE.Quaternion().setFromUnitVectors(z, r.n), th = 0.18 + r.r * 0.025;
-    const hoop = new THREE.Mesh(new THREE.TorusGeometry(r.r, th, 10, 72), new THREE.MeshBasicMaterial({ color: RING_AHEAD.clone(), fog: false, toneMapped: false }));
-    const glow = new THREE.Mesh(new THREE.TorusGeometry(r.r, th * 4, 8, 72), new THREE.MeshBasicMaterial({ color: RING_AHEAD.clone(), fog: false, transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
-    for (const m of [hoop, glow]) { m.position.copy(r.c); m.quaternion.copy(q); g.add(m); }
-    // its number over its top, the way up as the ring stands (a ring that lies flat has it beside it)
-    const side = Math.abs(r.n.y) > 0.9 ? V3(1, 0, 0) : up.clone().addScaledVector(r.n, -r.n.y).normalize(), lab = labelSprite(String(i + 1), 1.6);
-    lab.position.copy(r.c).addScaledVector(side, r.r + 1.6); g.add(lab);
-    courseHoops.push({ hoop, glow, lab });
-  });
-  // the pads: a bright frame laid on the top, and over it Start, the pad's number, or Finish
-  course.pads.forEach((st, k) => {
-    const w = st.max.x - st.min.x, d = st.max.z - st.min.z, y = st.max.y + 0.04, band = 0.45, mat = new THREE.MeshBasicMaterial({ color: PAD_MARK, toneMapped: false });
-    for (const [cx, cz, sx, sz] of [[0, -d / 2 + band / 2, w, band], [0, d / 2 - band / 2, w, band], [-w / 2 + band / 2, 0, band, d], [w / 2 - band / 2, 0, band, d]]) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(sx, sz), mat); m.rotation.x = -Math.PI / 2; m.position.set(st.c.x + cx, y, st.c.z + cz); g.add(m); }
-    const lab = labelSprite(k === 0 ? 'Start' : k === course.pads.length - 1 ? 'Finish' : `Pad ${k}`, 1.1, '#ffd9a0'); lab.position.set(st.c.x, y + 2.2, st.c.z); g.add(lab);
-  });
-  scene.add(g);
-}
-// every frame in the course: which ring is next (course.next), the ones before it passed
-export function updateCourse(next) {
-  const t = performance.now() / 1000, pulse = 0.75 + 0.25 * Math.sin(t * 5);
-  courseHoops.forEach(({ hoop, glow, lab }, i) => { const c = i < next ? RING_DONE : i === next ? RING_NEXT : RING_AHEAD;
-    hoop.material.color.copy(c); glow.material.color.copy(c); glow.material.opacity = i === next ? 0.22 * pulse + 0.06 : i < next ? 0.04 : 0.08; lab.material.opacity = i < next ? 0.35 : 1; hoop.material.transparent = i < next; hoop.material.opacity = i < next ? 0.45 : 1;
-    if (i === next) { const k = 1 + 0.04 * Math.sin(t * 5); glow.scale.set(k, k, 1); } else glow.scale.set(1, 1, 1); });
-}
 export function setRoom(map, beads = null) {
-  const blocky = map === 'wilds' || map === 'course'; // the course is drawn as the wilds are: its boxes are blocks, trunks and roofs of the same kinds
-  const on = map !== 'steel' && map !== 'dojo' && map !== 'forest' && !blocky, k = ROOM_LOOK[on ? 'sphere' : blocky ? 'forest' : map]; setRoomSize(map); dojoOn = map === 'dojo'; forestOn = map === 'forest'; wildsOn = blocky;
+  const on = map !== 'steel' && map !== 'dojo' && map !== 'forest' && map !== 'wilds', k = ROOM_LOOK[on ? 'sphere' : map === 'wilds' ? 'forest' : map]; setRoomSize(map); dojoOn = map === 'dojo'; forestOn = map === 'forest'; wildsOn = map === 'wilds';
   if (forestOn && !forestRoom) forestRoom = buildForest(); if (forestRoom) forestRoom.visible = forestOn; scene.fog = forestOn ? forestFog : wildsOn ? wildsFog : null;
   if (wildsOn && !wildsRoom) wildsRoom = buildWildsRoom(); if (wildsRoom) wildsRoom.visible = wildsOn;
   if (!wildsOn && camera.far !== 900) { camera.far = 900; camera.updateProjectionMatrix(); } // (the wilds move it with their fog: wildsTick)

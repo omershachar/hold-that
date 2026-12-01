@@ -101,14 +101,6 @@ const WILDS_IS = 'The place is the wilds: a kilometre square of ground made of b
   + 'In the middle is Hollowgate, a walled town 300 m across: a ring wall 50 m high with a gate in the north and one in the south, two main streets that cross at the square, alleys, houses of two to six storeys with flat or stepped roofs, plank bridges between some of them, and two stone towers. '
   + 'Out in the forests are eight practice giants, each in a clearing of its own: they stand still, and a fast cut through the orange box at the back of the neck drops one. ';
 
-// The course: a parkour course for practising the forest's movement against the clock (src/sim/course.js). You start on the start pad, alone, facing down the course
-const courseInit = (b, H) => { const w = b.world, s = b.player; w.arms = 'twin'; w.twin = true; w.swing = true; s.blade = s.blade2 = true; s.stowed = false; s.hand = 'blade';
-  b.P.bodyQ.identity(); b.P.pitch = 0; b.freecam(null); H.rings = w.course ? w.course.rings.length : 0; H.pads = w.course ? w.course.pads.length : 0; };
-const courseTell = (b, H) => { const w = b.world, s = b.player, C = w.course; if (!C || !s) return { ok: false, text: 'No course here.' };
-  const T = C.done ? C.done.time : C.t0 < 0 ? 0 : w.time - C.t0, g = C.rings[C.next], l = s.line || s.line2, up = s.pos.y - 0.5 - (w.groundAt ? w.groundAt(s.pos.x, s.pos.z) : 0);
-  return { ok: b.state.mode === 'play' && w.map === 'course' && w.gravity > 0 && H.rings === 10, rings: H.rings, pads: H.pads, next: C.next, gravity: w.gravity,
-    text: `${C.done ? `Finished in ${T.toFixed(1)} s, ${C.done.impacts} hits taken.` : C.t0 < 0 ? 'The clock starts when you leave the start pad.' : `${T.toFixed(1)} s on the clock; ring ${C.next + 1} of ${C.rings.length} is next, ${g.c.distanceTo(s.pos).toFixed(0)} m away.`} You are ${s.contact ? (s.contact.star && s.contact.star.part === 'pad' ? 'on a pad' : up < 0.6 ? 'on the ground' : `holding on, ${up.toFixed(0)} m up`) : l ? `on a rope, ${up.toFixed(0)} m up` : `in the air, ${up.toFixed(0)} m up`}, moving at ${s.vel.length().toFixed(1)} m/s.` }; };
-
 export const SITUATIONS = [
   // --- played by you: the real swing, an experiment ---
   { id: 'duel-swing', variants: 'swing', styles: true, play: true, fp: true, map: 'dojo', title: 'You against one bot, with blades, in the dojo',
@@ -136,14 +128,6 @@ export const SITUATIONS = [
   { id: 'wilds-battle', play: true, fp: true, map: 'wilds', fly: true, knobs: true, team: 4, arms: 'twin', title: 'The wilds: four against four, bots',
     watch: 'You play this one: click the room and fight. ' + WILDS_IS + 'Everyone carries a sword in each hand and no gun. You and three bots of your side start in the town square; the four of the other side start outside the south gate and come for you. A suit that is down gets back up where its side started. ' + WILDS_HOW,
     mode: 'tdm', tick: 60, seconds: 3, init: wildsInit(false), tell: wildsTell },
-  // --- played by you: the course, a place to practise the movement ---
-  { id: 'course', play: true, fp: true, map: 'course', fly: true, knobs: true, title: 'The course: practise the movement against the clock',
-    watch: 'You play this one, alone: click the room and run it. The course is about 400 m from the start pad to the finish, in eight sections, and each teaches one thing: a first swing on a rope from one pad to the next; '
-      + 'the chain, a rope from each hand in turn down a lane of trunks; the release, letting go to fly up through a high ring; landing with Grab on a thick trunk; the roll, a drop to the ground that only a well-timed roll takes without harm; '
-      + 'a slalom between trunks at speed; a climb up boughs and roofs to the top of a tower; and a dive from it through three rings to the finish. Fly through each glowing ring in order: the bright one is next, the pale ones are to come, the dim ones are done. '
-      + 'A ring you miss stays the next one: fly back to it. The clock starts when you leave the start pad. Landing pads have a bright frame and fill your tank. Fall, and nothing puts you back: fly on, or press G (the “Rush the gate” order key, which has no other use here) to go back to the last pad. '
-      + 'The box at the top says your time, this section against your best for it, which way the next ring is and how far, and one line on how to fly the section. Your best times are kept in this browser. ' + HOW_MOVE + HOW_PANEL,
-    mode: 'duel', tick: 60, seconds: 3, init: courseInit, tell: courseTell },
   // --- staged between two bots: A (6, the other army) and B (1) ---
   { id: 'guard-shot', advert: 'ret', title: 'A guard against a shot', watch: 'The left suit raises its blade just as the shot arrives, and the shot goes back and freezes the shooter. The second time the guard goes up early, so it only blocks.',
     mode: 'tdm', tick: 60, seconds: 4.7,

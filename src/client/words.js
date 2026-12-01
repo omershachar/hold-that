@@ -282,20 +282,3 @@ export const tipFor = (id, def) => WORDS.brief.tips[id] ? say(WORDS.brief.tips[i
 // with two swords (a room with gravity), the line's first words: how many are still in hand
 export const swordsWord = n => n > 1 ? 'Two swords' : 'One sword';
 export const bladeWord = (base, style, swingOn) => swingOn && WORDS.style[style] ? `${base} · ${WORDS.style[style]}` : base;
-
-// the course (a dev room, src/sim/course.js): one line a section, in the order of COURSE.sections, and what its HUD says. k: a key's name by action (keyName(KEY[id]))
-const kn = id => keyName(KEY[id]);
-export const COURSE_WORDS = {
-  tips: [
-    () => `Look at the beam and hold ${kn('lineR')}: the rope pulls. Let go before the beam and fly through the ring to the next pad.`,
-    () => `Left trunk, ${kn('lineL')}; right trunk, ${kn('lineR')}. Fire the next before you let go of the last, and keep down the lane.`,
-    () => `Rope the beam, let go short of it: you fly on up. The ring is high, past the beam.`,
-    () => `Rope the thick trunk and hold ${kn('grab')} coming in: Grab brakes you to a speed a hand can take. Then onto the ledge.`,
-    () => `Step off the ledge and through the ring below. Press ${kn('tuck')} just as you touch the ground: the roll saves the landing.`,
-    () => `Fast, left and right of the trunks. Short pulls: a long one is too fast to steer.`,
-    () => `Up: the bough, the roof, the higher bough, the higher roof, the tower. Grab holds you; ${kn('push')} jumps.`,
-    () => `Off the tower and through the three rings, each one smaller. Trim with the move keys on the way down.`,
-  ],
-  reset: () => `${kn('gate')}: back to the last pad`,
-  done: 'Finished', best: 'best', next: 'Ring', ahead: 'to go',
-};

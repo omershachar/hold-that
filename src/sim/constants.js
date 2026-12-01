@@ -13,9 +13,8 @@ export const DEFAULT_MAP = 'sphere';
 // 'dojo' is a bare cube 28 m wall to wall for trying a fight in: the same gates, a few small stars, nothing far away
 // 'forest' is a wide box with gravity: a ground, tall square trunks and a few boughs, where the two ropes are how you move (GRAV, and battles.FOREST)
 // 'wilds' is the forest made big: a kilometre of blocky ground, rivers and forests, with a walled town in the middle (wilds.js, WILDS)
-// 'course' is a parkour course for practising the forest's movement against the clock: eight sections, rings to fly through, pads to land on (course.js, COURSE)
-export const DEV_MAPS = { dojo: 'The Dojo', forest: 'The Forest', wilds: 'The Wilds', course: 'The Course' };
-export const BOX_MAPS = ['steel', 'dojo', 'forest', 'wilds', 'course']; // the rooms with flat walls and box stars; the rest are glass balls
+export const DEV_MAPS = { dojo: 'The Dojo', forest: 'The Forest', wilds: 'The Wilds' };
+export const BOX_MAPS = ['steel', 'dojo', 'forest', 'wilds']; // the rooms with flat walls and box stars; the rest are glass balls
 // a duel in one of these rooms starts with each suit floating in the open instead of on its gate's wall: [metres from the centre, on the line between the gates; metres between two suits of a side]
 export const DUEL_START = { dojo: [6, 2.8] };
 // gravity: metres a second squared, downward along -Y, on every free body of a world (world.gravity). None anywhere but the forest, and a world with none is the game as it was.
@@ -53,9 +52,7 @@ export const IMPACT_TIERS = ['none', 'stagger', 'legs', 'full'];
 // a room: h, half the distance between the gates (z); r, a glass ball's radius; hx, hy: a box's half width and half height where they are not h; gravity, in units of GRAV.g
 // the forest is 160 x 90 x 160 m: six rows of six trunks 21 m apart with a clear strip 23 m deep at each end, and 90 m tall so the tallest trunk (80 m) has 10 m of sky over it and a rope from the ground (LINE.range, 45 m) reaches half way up
 // the wilds are 1000 x 160 x 1000 m: the room's floor is under the ground's blocks everywhere, and its walls are the edge of the map (wilds.js)
-// the course is 200 x 160 x 440 m, its floor under one block of ground, the course itself down the middle from z = +200 to z = -206 (course.js)
-const ROOM_SIZE = { steel: { h: 60, r: 66 }, sphere: { h: 60, r: 66 }, deep: { h: 110, r: 121 }, dojo: { h: 14, r: 15.4 }, forest: { h: 80, r: 88, hx: 80, hy: 45, gravity: 1 }, wilds: { h: 500, r: 550, hx: 500, hy: 80, gravity: 1, gates: false },
-  course: { h: 220, r: 242, hx: 100, hy: 80, gravity: 1, gates: false } };
+const ROOM_SIZE = { steel: { h: 60, r: 66 }, sphere: { h: 60, r: 66 }, deep: { h: 110, r: 121 }, dojo: { h: 14, r: 15.4 }, forest: { h: 80, r: 88, hx: 80, hy: 45, gravity: 1 }, wilds: { h: 500, r: 550, hx: 500, hy: 80, gravity: 1, gates: false } };
 // does a room have gates in its z walls? Every room but one whose size says `gates: false`
 export const mapGates = map => !(Object.hasOwn(ROOM_SIZE, map) && ROOM_SIZE[map].gates === false);
 export const mapGravity = map => (Object.hasOwn(ROOM_SIZE, map) && ROOM_SIZE[map].gravity || 0) * GRAV.g;
