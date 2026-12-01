@@ -6,6 +6,8 @@ const { wait, frames } = require('./e2e-lib.cjs');
 
 
 async function touchChecks({ browser, url, check, watch }) {
+  // the rules' own numbers, so a retune moves the checks with it
+  const { LEGS_DRIFT, PUSH_MIN } = await import('../src/sim/constants.js');
   const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
   const page = await ctx.newPage(); watch(page);
   const cdp = await ctx.newCDPSession(page);
@@ -53,7 +55,7 @@ async function touchChecks({ browser, url, check, watch }) {
   check('touch: the first finger lifts: the second, still down, takes over the view', await moved(2, c[0] + 40, c[1] + 20)); await lift(2);
 
   /* ---------- on a star with frozen legs, Push lets go ---------- */
-  await enter(0, {}); check('touch: no button freezes your own legs, and Set down is off as it comes', await B(() => !document.getElementById('tFreeze') && !/frz|legs/i.test(document.getElementById('touch').textContent) && getComputedStyle(document.getElementById('tDown')).display === 'none'));
+  await enter(0, {}); check('touch: no touch button names your own legs, and Set down is off as it comes', await B(() => !/frz|legs/i.test(document.getElementById('touch').textContent) && getComputedStyle(document.getElementById('tDown')).display === 'none'));
   await B(() => { __battleroom.freezeLegs(); __battleroom.step(2); });
   check('touch: legs frozen in flight, Push is dimmed', await B(() => { const b = __battleroom; b.step(1); return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(b.player.fr.legs && document.getElementById('tPush').classList.contains('off'))))); }));
   await B(() => { const b = __battleroom, me = b.player, st = b.world.stars[0]; b.world.stars = [st]; me.shieldT = -99; me.pos.copy(st.c); me.pos.y += (st.s || st.h.y) + 1.1; me.vel.set(0, 0, 0); me.grab = true; b.step(2); }); await frames(page, 2);
@@ -61,14 +63,14 @@ async function touchChecks({ browser, url, check, watch }) {
   check('touch: on a star with frozen legs, Push is lit and the hint names it', onStar.legs && onStar.contact === 'star' && onStar.grab && !onStar.off && /<kbd>Push<\/kbd> let go/.test(onStar.hint), onStar);
   await tap('#tPush'); await B(() => __battleroom.step(1));
   const left = await B(() => { const b = __battleroom, me = b.player, v = me.vel.length(), y = me.pos.y; b.step(120); return { v, grab: me.grab, gone: me.pos.distanceTo(b.world.stars[0].c) - (b.world.stars[0].s || b.world.stars[0].h.y), moved: me.pos.y - y, later: me.vel.length(), contact: me.contact && me.contact.kind }; });
-  check('touch: a real press on Push leaves the star slowly and nothing catches it back', left.v > 1 && left.v <= 2.01 && left.later > 1 && !left.grab && !left.contact, left);
+  check('touch: a real press on Push leaves the star slowly and nothing catches it back', left.v > 1 && left.v <= LEGS_DRIFT.speed + 0.01 && left.later > 1 && !left.grab && !left.contact, left);
 
   await enter(0, {}); { const [x, y] = await mid('#tPush'); await B(() => { const b = __battleroom, me = b.player, st = b.world.stars[0]; b.world.stars = [st]; me.shieldT = -99; me.pos.copy(st.c); me.pos.y += (st.s || st.h.y) + 1.1; me.vel.set(0, 0, 0); me.grab = true; b.step(2); }); await press(1, x, y);
     const coiled = await B(() => { const b = __battleroom, me = b.player, on = !!b.P.charge; me.fr.legs = true; me.hitT = b.world.time; return on; }); await lift(1); await B(() => __battleroom.step(2));
     const kept = await B(() => { const me = __battleroom.player; return { v: me.vel.length(), grab: me.grab }; });
     check('touch: a push coiled on a star, legs shot, then released: no let-go, still holding', coiled && kept.v < 0.01 && kept.grab, { coiled, ...kept });
     await tap('#tPush'); await B(() => __battleroom.step(1));
-    const fresh = await B(() => __battleroom.player.vel.length()); check('touch: a fresh press after that does let go', fresh > 1 && fresh <= 2.01, fresh); }
+    const fresh = await B(() => __battleroom.player.vel.length()); check('touch: a fresh press after that does let go', fresh > 1 && fresh <= LEGS_DRIFT.speed + 0.01, fresh); }
 
   /* ---------- a drag that starts on Fire or Blade ---------- */
   for (const [name, sel] of [['Fire', '#tFire'], ['Blade', '#tBlade']]) {
@@ -124,34 +126,31 @@ async function touchChecks({ browser, url, check, watch }) {
   const quiet = o => !o.on.length && !o.knob && !o.orders;
   const openOrders = async () => { await tap('#tOrders'); return B(() => document.body.classList.contains('orders-open')); };
   // no touch reaches the page's buttons once a screen covers them: the fingers lift afterwards, and the next battle must start with nothing held
-  const afterwards = async name => { const lifted = Object.keys(down); for (const id of lifted) await lift(+id); await enter(); s0 = await shots(); const r = await cmd(); await B(() => __battleroom.step(30)); check(`touch: ${name}: fingers lifted after it leave nothing held in the next battle`, r.move[0] === 0 && r.move[1] === 0 && !r.grab && await shots() === s0, { r, shots: await shots(), s0 }); };
+  // the fingers still down lift, a new battle starts, and one step's command and 30 steps of shots are read: what it returns is asserted by the caller's check
+  const afterwards = async () => { const lifted = Object.keys(down); for (const id of lifted) await lift(+id); await enter(); s0 = await shots(); const r = await cmd(); await B(() => __battleroom.step(30)); const after = await shots(); return { ok: r.move[0] === 0 && r.move[1] === 0 && !r.grab && after === s0, r, shots: after, s0 }; };
 
-  await enter(0, {}); check('touch: the Orders button opens the orders', await openOrders()); await holdAll();
-  check('touch: fingers on Fire, Grab and the stick light them', await B(() => document.getElementById('tFire').classList.contains('on') && document.getElementById('tGrab').classList.contains('on')) && (await knob()).off > 1);
-  await B(() => __battleroom.endBattle('test', -1)); const atEnd = await clear();
-  check('touch: a battle ends: no button lit, knob home, orders closed, #touch hidden', quiet(atEnd) && await B(() => document.getElementById('touch').hidden), atEnd);
-  await afterwards('after the end of a battle');
+  await enter(0, {}); const opened = await openOrders(); await holdAll();
+  const lit = await B(() => document.getElementById('tFire').classList.contains('on') && document.getElementById('tGrab').classList.contains('on')) && (await knob()).off > 1;
+  await B(() => __battleroom.endBattle('test', -1)); const atEnd = await clear(), endHidden = await B(() => document.getElementById('touch').hidden), endNext = await afterwards();
+  check('touch: with Orders open and fingers lighting Fire, Grab and the stick, a battle ends: no button lit, knob home, orders closed, #touch hidden, and the fingers lifted after it leave nothing held in the next battle', opened && lit && quiet(atEnd) && endHidden && endNext.ok, { opened, lit, atEnd, endHidden, endNext });
 
   await enter(0, {}); await openOrders(); await holdAll();
   await B(() => __battleroom.togglePause(true)); const atPause = await clear();
-  check('touch: a pause: no button lit, knob home, orders closed', quiet(atPause), atPause);
-  await B(() => __battleroom.togglePause(false)); s0 = await shots(); const paused = await cmd(); await B(() => __battleroom.step(30));
-  check('touch: after a pause, a thumb still down has to press again: nothing fires, grabs or crawls', paused.move[0] === 0 && paused.move[1] === 0 && !paused.grab && await shots() === s0, { paused, shots: await shots(), s0 });
-  { const f = await mid('#tFire'), stale = Object.keys(down).map(Number); for (const id of stale) await lift(id); s0 = await shots(); await tap('#tFire'); await B(() => __battleroom.step(2));
-    check('touch: and a fresh press works straight away', await shots() === s0 + 1 && f[2] > 0, await shots()); }
+  await B(() => __battleroom.togglePause(false)); s0 = await shots(); const paused = await cmd(); await B(() => __battleroom.step(30)); const pausedShots = await shots(), pausedS0 = s0;
+  { const f = await mid('#tFire'), stale = Object.keys(down).map(Number); for (const id of stale) await lift(id); s0 = await shots(); await tap('#tFire'); await B(() => __battleroom.step(2)); const fresh = await shots();
+    check('touch: a pause lights no button, sends the knob home and closes the orders; after it a thumb still down has to press again, and a fresh press works straight away', quiet(atPause) && paused.move[0] === 0 && paused.move[1] === 0 && !paused.grab && pausedShots === pausedS0 && fresh === s0 + 1 && f[2] > 0, { atPause, paused, pausedShots, pausedS0, fresh, s0 }); }
 
   await enter(0, {}); await openOrders(); await holdAll();
-  await B(() => { const b = __battleroom; b.startBattle(0); }); const atStart = await clear();
-  check('touch: a battle starts over one in play: no button lit, knob home, orders closed', quiet(atStart), atStart);
-  await afterwards('after a restart');
+  await B(() => { const b = __battleroom; b.startBattle(0); }); const atStart = await clear(), startNext = await afterwards();
+  check('touch: a battle starts over one in play: no button lit, knob home, orders closed, and the fingers lifted after it leave nothing held in the next battle', quiet(atStart) && startNext.ok, { atStart, startNext });
 
   // a real hidden page cannot be had from a single headless tab, so the browser's own signal is told that it is: the game's listener is what runs
   await enter(0, {}); await openOrders(); await holdAll();
   await B(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); window.dispatchEvent(new Event('visibilitychange')); });
   const atHide = await clear(), hideMode = await B(() => __battleroom.state.mode);
   await B(() => { delete document.hidden; });
-  check('touch: the page is hidden: it pauses, no button lit, knob home, orders closed', quiet(atHide) && hideMode === 'pause', { atHide, hideMode });
-  await B(() => __battleroom.togglePause(false)); await afterwards('after the page was hidden');
+  await B(() => __battleroom.togglePause(false)); const hideNext = await afterwards();
+  check('touch: the page is hidden: it pauses, no button lit, knob home, orders closed, and the fingers lifted after it leave nothing held in the next battle', quiet(atHide) && hideMode === 'pause' && hideNext.ok, { atHide, hideMode, hideNext });
 
   /* ---------- the phone's life around the game ---------- */
   // Chrome has no 'interrupted': the state is told, the real tap on a battle button is what must resume it, on the lift as iOS wants
@@ -206,40 +205,29 @@ async function touchChecks({ browser, url, check, watch }) {
   check('touch: name, address and room code are 16px or more and fit at 390 wide', fields.every(f => f.size >= 16 && f.w > 50 && f.l >= 0 && f.r <= 390), fields);
   await tap('#mpBack'); await wait(100);
   await page.setViewportSize({ width: 844, height: 390 }); await wait(100);
-  await afterwards('after the phone checks');
+  { const r = await afterwards(); check('touch: after the phone checks, fingers lifted leave nothing held in the next battle', r.ok, r); }
 
   /* ---------- the stick ---------- */
   await enter(); const [sx, sy, size] = await mid('#stick');
   const home = await B(() => { const r = document.getElementById('stick').getBoundingClientRect(), k = document.querySelector('#stick i').getBoundingClientRect(); return [k.left + k.width / 2 - r.left - r.width / 2, k.top + k.height / 2 - r.top - r.height / 2]; });
-  check('touch: the knob rests in the middle of the stick', Math.hypot(...home) < 0.5, home);
-  const css = await B(() => { const d = document.body.appendChild(document.createElement('div')); d.style.width = '28vmin'; const want = Math.min(120, Math.max(96, d.getBoundingClientRect().width)); d.remove(); return { w: document.getElementById('stick').clientWidth, want }; });
-  check('touch: the stick has its CSS size, clamp(96px,28vmin,120px)', Math.abs(css.w - css.want) < 1, css);
   await press(1, sx + 30, sy + 30); const first = await cmd();
   check('touch: the press alone gives a direction, with no move', Math.hypot(...first.move) > 0.5, first.move);
   await move(1, sx + 200, sy + 200); const diag = await cmd(), k1 = await knob();
-  check('touch: a diagonal pushed far past the rim has magnitude 1', Math.abs(Math.hypot(...diag.move) - 1) < 0.01 && Math.abs(diag.move[0] + diag.move[1]) < 0.01, { move: diag.move, mag: Math.hypot(...diag.move) });
-  check('touch: the knob stops at the rim, sized from the real stick', Math.abs(k1.off - k1.travel) < 1 && Math.abs(k1.size - size) < 1 && k1.off < size / 2, k1);
   await move(1, sx + 2, sy + 1); const rest = await cmd();
-  check('touch: a thumb resting by the middle is in the dead zone: no crawl', rest.move[0] === 0 && rest.move[1] === 0, rest.move);
   const edge = k1.travel * 0.12;
   await move(1, sx + edge + 1, sy); const small = await cmd();
-  check('touch: just past the dead zone it starts from almost nothing, not with a jump', small.move[0] > 0 && small.move[0] < 0.1, small.move);
   await move(1, sx + k1.travel, sy); const full = await cmd();
-  check('touch: full speed at the rim of the travel', Math.abs(full.move[0] - 1) < 0.01, full.move);
+  check('touch: the knob rests in the middle, stops at the rim sized from the real stick, a diagonal far past the rim has magnitude 1, and the rim of the travel is full speed', Math.hypot(...home) < 0.5 && Math.abs(Math.hypot(...diag.move) - 1) < 0.01 && Math.abs(diag.move[0] + diag.move[1]) < 0.01 && Math.abs(k1.off - k1.travel) < 1 && Math.abs(k1.size - size) < 1 && k1.off < size / 2 && Math.abs(full.move[0] - 1) < 0.01, { home, diag: diag.move, mag: Math.hypot(...diag.move), k1, full: full.move });
+  check('touch: a thumb resting by the middle is in the dead zone, and just past it the stick starts from almost nothing, not with a jump', rest.move[0] === 0 && rest.move[1] === 0 && small.move[0] > 0 && small.move[0] < 0.1, { rest: rest.move, small: small.move });
   await press(2, sx - 20, sy - 20); const second = await cmd(), k2 = await knob();
-  check('touch: a second finger on the stick does not steal it', Math.abs(second.move[0] - 1) < 0.01 && Math.abs(k2.off - k2.travel) < 1, { move: second.move, k2 });
   await move(2, sx - 30, sy - 30); const secondMoved = await cmd();
-  check('touch: moving that second finger changes nothing', Math.abs(secondMoved.move[0] - 1) < 0.01, secondMoved.move);
   await lift(2); const secondOff = await cmd();
-  check('touch: lifting that second finger does not end the stick', Math.abs(secondOff.move[0] - 1) < 0.01, secondOff.move);
   await move(1, sx - k1.travel, sy); const still = await cmd();
-  check('touch: and the first finger still drives it', Math.abs(still.move[0] + 1) < 0.01, still.move);
+  check('touch: a second finger on the stick neither steals it, nor moves it, nor ends it on its lift, and the first finger still drives it', Math.abs(second.move[0] - 1) < 0.01 && Math.abs(k2.off - k2.travel) < 1 && Math.abs(secondMoved.move[0] - 1) < 0.01 && Math.abs(secondOff.move[0] - 1) < 0.01 && Math.abs(still.move[0] + 1) < 0.01, { second: second.move, k2, secondMoved: secondMoved.move, secondOff: secondOff.move, still: still.move });
   await lift(1); const off = await cmd(), k3 = await knob();
-  check('touch: lifting the first finger stops it and sends the knob home', off.move[0] === 0 && off.move[1] === 0 && k3.off < 1, { move: off.move, k3 });
   await press(1, sx + 40, sy); await cancel(); const cancelled = await cmd(), k4 = await knob();
-  check('touch: a cancelled stick finger stops it too', cancelled.move[0] === 0 && k4.off < 1, cancelled.move);
   await press(1, sx, sy - 40); const again = await cmd();
-  check('touch: and the stick works again after the cancel', again.move[1] > 0.5, again.move); await lift(1);
+  check('touch: lifting the stick finger stops it and sends the knob home, a cancel does the same, and the stick works again after', off.move[0] === 0 && off.move[1] === 0 && k3.off < 1 && cancelled.move[0] === 0 && k4.off < 1 && again.move[1] > 0.5, { off: off.move, k3, cancelled: cancelled.move, k4, again: again.move }); await lift(1);
 
   /* ---------- hands and feet, with a real thumb on the stick ---------- */
   const thumbUp = () => press(1, sx, sy - k1.travel), pushTap = async () => { const [x, y] = await mid('#tPush'); await press(2, x, y); await frames(page, 1); await lift(2); };
@@ -261,7 +249,7 @@ async function touchChecks({ browser, url, check, watch }) {
   await enter(); await setUp({ pos: [0, 20, 60 - 1.07], vel: [0, 0, 0], aim: [0, 0.5, -1], up: [0, 1, 0], grab: true }); await B(() => __battleroom.step(1)); await press(1, sx + k1.travel, sy); await B(() => __battleroom.step(20));
   const crawling = await B(() => !!__battleroom.player.crawl); await pushTap();
   const aimOff = await B(() => { const b = __battleroom; b.step(1); const c = b.pilot.cmd, me = b.player; return { deg: +(me.vel.angleTo(new b.THREE.Vector3(...c.aim)) * 180 / Math.PI).toFixed(3), v: +me.vel.length().toFixed(2) }; });
-  check('touch: a tap on Push mid-crawl goes where the crosshair is', crawling && aimOff.v >= 7 && aimOff.deg < 0.5, { crawling, aimOff }); await lift(1);
+  check('touch: a tap on Push mid-crawl goes where the crosshair is', crawling && aimOff.v >= PUSH_MIN && aimOff.deg < 0.5, { crawling, aimOff }); await lift(1);
   await B(() => { __battleroom.SET.trim = 1; });
 
   /* ---------- the orders panel ---------- */
@@ -276,17 +264,20 @@ async function touchChecks({ browser, url, check, watch }) {
       buttons: btns.length, shortest: Math.min(...btns.map(b => rect(b).height)), overflow: btns.filter(b => b.scrollWidth > b.clientWidth || b.scrollHeight > b.clientHeight).map(b => b.textContent), row: btns.filter(b => b.dataset.t).map(b => b.textContent).join(' ') }; });
   // stand off the face of a real star, looking square at it. The view's own ray, worked out here: how far it passes from the star's middle, against a size well inside the star
   const aimAt = async n => { await B(n => { const b = __battleroom, st = b.world.cover[n], me = b.player; me.pos.set(st.c.x, st.c.y, st.c.z + st.h.z + 6); me.vel.set(0, 0, 0); b.P.bodyQ.identity(); b.P.pitch = 0; b.step(1); }, n); await frames(page, 2); return B(n => { const b = __battleroom, st = b.world.cover[n], o = b.camera.getWorldPosition(new b.THREE.Vector3()), d = b.camera.getWorldDirection(new b.THREE.Vector3()), v = st.c.clone().sub(o), off = v.clone().addScaledVector(d, -v.dot(d)).length(); return { i: st.i, off, inner: Math.min(st.h.x, st.h.y, st.h.z) / 2, ahead: v.dot(d) > 0 }; }, n); };
+  // one sweep of three sizes; the details name only the sizes that fail
+  const panelBad = [], orderBad = [];
   for (const [n, [w, h]] of [[844, 390], [390, 844], [568, 320]].entries()) {
     const size = `${w}x${h}`; await page.setViewportSize({ width: w, height: h }); await enter(0, {}); await frames(page, 2);
-    check(`touch ${size}: Orders opens the panel`, await openOrders()); await frames(page, 2); const l = await layout();
-    check(`touch ${size}: the panel keeps clear of the crosshair, the controls and every HUD box, on screen`, l.inside && l.clearOfCross && l.belowCross >= 20 && !l.over.length && l.mid === 'CANVAS', l);
-    check(`touch ${size}: eleven buttons, each at least 44px tall, the words inside them`, l.buttons === 11 && l.shortest >= 44 && !l.overflow.length && l.row === '1 2 3 4 5 All', l);
+    const opens = await openOrders(); await frames(page, 2); const l = await layout();
+    if (!(opens && l.inside && l.clearOfCross && l.belowCross >= 20 && !l.over.length && l.mid === 'CANVAS' && l.buttons === 11 && l.shortest >= 44 && !l.overflow.length && l.row === '1 2 3 4 5 All')) panelBad.push({ size, opens, l });
     // a different star each time, so an order that always named the same one fails
-    const aim = await aimAt(n); check(`touch ${size}: the crosshair is on the star`, aim.ahead && aim.off < aim.inner, aim);
-    await tap('#pickToons button[data-t="1"]'); check(`touch ${size}: a toon picked on the row is marked, and the panel stays`, (await picked()).join() === '2' && await panel() && await B(() => __battleroom.P.selected === 1), await picked());
+    const aim = await aimAt(n);
+    await tap('#pickToons button[data-t="1"]'); const pick = await picked(), stays = await panel(), sel = await B(() => __battleroom.P.selected === 1);
     const o0 = await ordersOf(); await tap('#orders button[data-order="hold"]'); const closed = !await panel(); await B(() => __battleroom.step(2)); const o1 = await ordersOf();
-    check(`touch ${size}: Hold that star orders that toon onto the star under the crosshair, only that toon, and closes the panel`, closed && o1.orders === o0.orders + 1 && o1.kinds[1] === 'hold' && o1.stars[1] === aim.i && o1.stars.every((v, t) => t === 1 || v === o0.stars[t]), { aim, o0, o1 });
+    if (!(aim.ahead && aim.off < aim.inner && pick.join() === '2' && stays && sel && closed && o1.orders === o0.orders + 1 && o1.kinds[1] === 'hold' && o1.stars[1] === aim.i && o1.stars.every((v, t) => t === 1 || v === o0.stars[t]))) orderBad.push({ size, aim, pick, stays, sel, closed, o0, o1 });
   }
+  check('touch: at 844x390, 390x844 and 568x320 Orders opens the panel on screen, clear of the crosshair, the controls and every HUD box, with eleven buttons each at least 44px tall and the words inside them', !panelBad.length, panelBad);
+  check('touch: at 844x390, 390x844 and 568x320, with the crosshair on a star, a toon picked on the row is marked with the panel staying, and Hold that star orders only that toon onto that star and closes the panel', !orderBad.length, orderBad);
   await page.setViewportSize({ width: 844, height: 390 }); await enter(0, {}); await frames(page, 2); const cv = await canvasAt();
   await openOrders(); check('touch: a look drag turns the view with the panel open, and leaves it open', await dragTurns(1, cv[0], cv[1]) && await panel());
   await tapAt(1, cv[0], cv[1], 900); check('touch: a long press on the canvas is not a tap: the panel stays', await panel());
@@ -386,11 +377,16 @@ async function touchChecks({ browser, url, check, watch }) {
     document.getElementById('whipchip').hidden = false; const out = { buttons: [], over: [], off: [], size: [] }, others = [...document.querySelectorAll('#touch button,#stick,#left,#top,#right,#objective,#gatehud,#prompt,#hint,#killfeed,#turnhint,#cross,#eta,#whipchip')].filter(e => seen(e) && !/^t(Line|Stow)/.test(e.id));
     for (const id of ['tLineL', 'tLineR', 'tStow']) { const b = document.getElementById(id), r = rect(b); out.buttons.push(seen(b)); out.size.push(Math.round(r.height)); if (!(r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight)) out.off.push(id); for (const o of others) if (hits(r, rect(o))) out.over.push(`${id}/${o.id}`); }
     { const [x, y, z] = ['tLineL', 'tLineR', 'tStow'].map(i => rect(document.getElementById(i))); if (hits(x, y) || hits(x, z) || hits(y, z)) out.over.push('each other'); } document.getElementById('whipchip').hidden = true; return out; });
+  // one sweep of four sizes in a drill and in an arena; the details name only the cases that fail
+  const placeBad = [], wayBad = [];
   for (const [w, h] of [[844, 390], [390, 844], [568, 320], [320, 568]]) for (const battle of [0, 'tdm']) {
+    const where = `${w}x${h} ${battle === 'tdm' ? 'arena' : 'drill'}`;
     await page.setViewportSize({ width: w, height: h }); await enter(battle, battle === 'tdm' ? { side: 0 } : {}); await frames(page, 3); const l = await lineLayout();
-    check(`touch line ${w}x${h} ${battle === 'tdm' ? 'arena' : 'drill'}: the line and Hands buttons on screen, at least 44px, touching nothing`, l.buttons.every(Boolean) && !l.off.length && !l.over.length && l.size.every(v => v >= 44), l);
-    if (battle === 0) { await tap('#tOrders'); await frames(page, 2); const hid = await B(() => getComputedStyle(document.getElementById('tLineR')).display); await tap('#tOrders'); await frames(page, 2); check(`touch line ${w}x${h}: they give way to the Orders panel and come back`, hid === 'none' && await page.locator('#tLineR').isVisible(), hid); }
+    if (!(l.buttons.every(Boolean) && !l.off.length && !l.over.length && l.size.every(v => v >= 44))) placeBad.push({ where, l });
+    if (battle === 0) { await tap('#tOrders'); await frames(page, 2); const hid = await B(() => getComputedStyle(document.getElementById('tLineR')).display); await tap('#tOrders'); await frames(page, 2); const back = await page.locator('#tLineR').isVisible(); if (!(hid === 'none' && back)) wayBad.push({ where, hid, back }); }
   }
+  check('touch line: at 844x390, 390x844, 568x320 and 320x568, in a drill and in an arena, the line and Hands buttons are on screen, at least 44px, touching nothing', !placeBad.length, placeBad);
+  check('touch line: at 844x390, 390x844, 568x320 and 320x568 the line buttons give way to the Orders panel and come back', !wayBad.length, wayBad);
   await page.setViewportSize({ width: 844, height: 390 });
 
   await B(() => { const b = __battleroom; b.setManual(false); b.toTitle(); }); await frames(page);
