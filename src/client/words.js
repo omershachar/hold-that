@@ -252,7 +252,8 @@ export const WORDS = {
   // the tuning panel (tunepanel.js): a battle of your own in a room with gravity. The cards' and the numbers' own words are in tune.js
   tune: {
     open: 'Tune', eyebrow: 'Tuning · this battle', heading: 'Tune', done: 'Done',
-    how: 'Move a slider and the battle changes at once. A dot marks a number you changed, and what it was is written under it. A reload puts the rules\' own back; My sets keeps what you like.',
+    how: 'Open a card and move a slider: the battle changes at once. The white notch on each scale is the rules\' own number; a dot marks one you changed. A reload puts the rules\' own back; My sets keeps what you like.',
+    under: a => a && a.v != null ? `under ${a.v} m/s (a drop under ${a.h} m)` : 'under the first mark', from: a => a && a.v != null ? `from ${a.v} m/s (a ${a.h} m drop)` : 'from its mark',
     off: 'Tuning works in a battle of your own in a room with gravity.',
     whole: 'Whole set', thisCard: 'This card', reset: 'Reset', more: a => `More${a && a.n ? ` (${a.n})` : ''}`, changed: a => a && a.n ? `${a.n} changed` : '', was: a => `was ${a && a.v != null ? a.v : 'as built'}`,
     run: 'Running', held: 'Paused', speed: 'Full speed|Half|Quarter', gore: 'Gore on|Gore off', watch: 'Watch the bots', watching: 'Watching', prev: 'Previous', next: 'Next', free: 'Free camera',

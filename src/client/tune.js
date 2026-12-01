@@ -168,8 +168,12 @@ export function ropeRun(vals, dt = 1 / 60) {
 }
 export function ropeSay(vals) { const r = ropeRun(vals);
   return { ...r, text: `${r.reached ? `From standing to ${vals.soft} m/s in ${r.t.toFixed(1)} s` : `A rope never gets you to ${vals.soft} m/s`}; a rope reaches ${vals.rope} m and a hand fires again after ${vals.refire.toFixed(2).replace(/0$/, '')} s.` }; }
-export function gasSay(vals) { const full = vals.gas / vals.refill;
-  return { full, text: `A full tank pulls for ${trim(vals.gas, 1)} s; standing, it is full again after ${full.toFixed(1)} s.` }; }
+// perch: the refill on a perch (a trunk, a bough, a roof: GRAV.perch where the rules have it). Rules without one are taken as
+// filling there three times as fast as on the ground, the ratio the perch refill was built with (GRAV.perch 9 over refill 3)
+export const PERCH_X = 3;
+export const perchRate = (vals, perch) => perch != null && Number.isFinite(perch) ? perch : vals.refill * PERCH_X;
+export function gasSay(vals, perch) { const full = vals.gas / vals.refill, p = perchRate(vals, perch), up = vals.gas / p, x = p / vals.refill;
+  return { full, up, x, text: `A full tank pulls for ${trim(vals.gas, 1)} s. On the ground it is full again after ${full.toFixed(1)} s; on a perch (a trunk, a bough, a roof) about ${trim(x, 1)}x faster, ${up.toFixed(1)} s.` }; }
 // where the falls land on the hurt bar (0 to `top` m/s): each fall's speed and tier
 export const HURT_TOP = 50;
 export function hurtFalls(vals, terminal = 60) { return FALLS.map(h => { const f = fall(h, vals.g, terminal); return { h, v: f.v, tier: tierAt(f.v, vals) }; }); }
@@ -195,6 +199,47 @@ export function giantSay(vals, b) {
   const reach = 15 * (f > 0 ? (b.arm[0] + b.arm[1]) / 2 : b.reach) * vals.reach, n = Object.fromEntries(Object.entries(b.counts).map(([t, c]) => [t, Math.round(c * vals.count)]));
   return { run, hold, reach, text: `${FURY_SAY[f < 0.5 ? 0 : f < 1.5 ? 1 : 2]} A 15 m giant ${f > 0 ? 'runs' : 'walks'} 40 m in ${(40 / run).toFixed(1)} s, sees you from ${trim(vals.sight, 0)} m, reaches ${reach.toFixed(0)} m and ${f > 0 ? `eats you after ${hold.toFixed(1)} s in its hand` : `puts you down after ${hold.toFixed(1)} s in its hand`}${f > 0 ? `; it tears down a tree every ${trim(vals.fell, 0)} s at most` : ''}. Next battle: ${n.FOREST} in the forest, ${n.WILDS} in the wilds, ${n.DEEPWOOD} in the deepwood.` };
 }
+// --- the pictures: what a slider's scale shows. No DOM: the panel draws these ---
+// one line under each slider: what the number does, in plain words
+export const DOES = {
+  g: 'Pulls you down. Heavier: falls are faster and jumps lower.', jump: 'Your speed off the ground at a full jump.', walk: 'How fast your feet carry you on the ground.',
+  air: 'How hard you can steer while flying, with no rope.', airmax: 'The steering one flight has, until you touch something again.',
+  pull: 'How hard a rope reels you in.', kick: 'The jolt of speed the moment a rope catches.', soft: 'Ropes stop adding speed past this.', rope: 'How far a rope flies before it gives up.',
+  refire: 'The pause before a hand can shoot again.', miss: 'The extra pause after a shot that hit nothing.', power: 'Higher keeps the pull strong at speed.', pullMost: 'The cap on two ropes pulling at once.',
+  hard: 'Nobody flies faster than this.', breakG: 'Swing round a corner too sharply and the rope snaps.', near: 'This close to the anchor a rope stops pulling and only holds.',
+  landFrom: 'Grab on a rope starts braking this far from the anchor.', landSpeed: 'The speed Grab brakes you to before you land.',
+  gas: 'How long the ropes can pull before the tank is empty.', refill: 'How fast gas comes back while you stand on something.',
+  hurt: 'Land faster than this and you stagger.', hurtLegs: 'Land faster than this and your legs are hurt.', hurtFull: 'Land faster than this and you are down.',
+  stagger: 'A hard landing leaves you unable to rope, push or cut this long.',
+  rollBefore: 'Tuck this soon before landing and you still roll.', rollAfter: 'Tuck this late after landing and you still roll.', rollKeep: 'The speed along the ground you keep out of a roll.',
+  rollMost: 'From this speed a landing is too hard to roll out of.', rollLock: 'A Tuck that rolled nothing waits this long before the next.', rollTicks: 'How long a roll lasts.',
+  rollBurst: 'The push a roll gives in the air or on the ground.', rollR: 'How small you curl in an air roll.', rollSmall: 'How long you stay curled up.', rollCd: 'The wait between two roll bursts.', rollGround: 'How far a roll carries you along the ground.',
+  sword: 'From grip to point. Longer reaches further.', giantCut: 'A slower cut through the neck does not drop a giant.', tapTicks: 'A tap of guard shorter than this cuts with the left sword.',
+  fury: 'Calm giants wander; hungry ones hunt; nightmares hunt hard.', sight: 'Further than this a giant does not notice you.', sprint: 'A 15 m giant at a run, when hungry.',
+  reach: 'How far its hands get, against how it was built.', hold: 'How long you have to cut free once a giant has you.', fell: 'The least time between two trees it tears down.', count: 'More or fewer giants in each wood, from the next battle.',
+  early: 'How badly a bot times its cut.', misjudge: 'How far off a bot lets go of a rope.', commit: 'How often a bot goes through with a pass.', feint: 'How often a bot fakes a pass.',
+  cruise: 'How high bots fly while they look for you.', low: 'Gas a bot keeps before it lands to fill up.',
+};
+// a raw unit beside an 'x' number, so "1.4x today" also says what it is
+export const UNIT = { g: 'm/s²', pull: 'm/s²', air: 'm/s²', pullMost: 'm/s²', breakG: 'm/s²' };
+// where a value sits on its knob's slider, 0 to 100
+export const knobPct = (k, v) => Math.max(0, Math.min(100, (v - k.min) / (k.max - k.min) * 100));
+// speeds to measure a speed against: each knob's own number in force, said by name
+export const SPEED_REFS = [['walk', 'walk'], ['sprint', 'giant'], ['soft', 'rope top']];
+// the marks on a speed's scale: the known speeds inside its range (not itself), as { at, v, label }
+export function knobMarks(k, vals) {
+  if (k.show !== 'm/s' || k.card === 'hurt') return [];
+  return SPEED_REFS.filter(([key]) => key !== k.key && vals[key] != null && vals[key] >= k.min && vals[key] <= k.max).map(([key, label]) => ({ at: knobPct(k, vals[key]), v: vals[key], label: `${label} ${trim(vals[key], 1)}` }));
+}
+// the numbered ticks of the scales that are a measure (the tank in seconds, a length in metres): a round step, a dozen at most
+const NICE = [0.5, 1, 2, 5, 10, 20, 25, 50, 100];
+export const TICKED = ['gas', 'rope', 'sight', 'cruise', 'sword'];
+export function knobTicks(k) { if (!TICKED.includes(k.key)) return [];
+  const step = NICE.find(s => (k.max - k.min) / s <= 12) || 100, out = []; for (let v = Math.ceil(k.min / step - 1e-9) * step; v <= k.max + 1e-9; v += step) out.push({ v: +v.toFixed(3), at: knobPct(k, v) }); return out; }
+// the drop that lands at a speed, from rest: v² / 2g (none lands faster than the terminal speed)
+export const dropFor = (v, g, terminal = 60) => v >= terminal ? Infinity : v * v / (2 * g);
+// the giants' three furies as cards
+export const FURY_CARDS = [{ v: 0, word: 'Calm', line: 'Walk, swat, grab' }, { v: 1, word: 'Hungry', line: 'Sprint, eat, fell trees' }, { v: 2, word: 'Nightmare', line: 'Faster, keener, crueller' }];
 export const SAY = { fall: fallSay, ropes: ropeSay, gas: gasSay, hurt: hurtSay, roll: rollSay, swords: swordSay, giants: giantSay, bots: botSay };
 
 // --- whole sets: the rules' own and three to start from. A preset names only what it changes ---

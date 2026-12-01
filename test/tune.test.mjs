@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { GRAV, LINE, TRIM, PUSH_MAX, GIANT, FOREST, WILDS, DEEPWOOD, createWorld } from '../src/sim/index.js';
 import { BOT_FOREST } from '../src/sim/forestbot.js';
 import { KNOBS, CARDS, PRESETS, CARD_PRESETS, knobDefaults, fullSet, onlyChanged, sayValue, fall, fallSay, ropeRun, ropeSay, gasSay, hurtFalls, rollSay, swordSay, botSay, tierAt,
-  applyPreset, presetOf, readSets, saveSet, dropSet, readLine, knobLine, benchLink, botRow, setTable, newScore, tally, giantBase, giantWrites, giantSay, furyWord } from '../src/client/tune.js';
+  applyPreset, presetOf, readSets, saveSet, dropSet, readLine, knobLine, benchLink, botRow, setTable, newScore, tally, giantBase, giantWrites, giantSay, furyWord,
+  DOES, knobPct, knobMarks, knobTicks, dropFor, perchRate } from '../src/client/tune.js';
 
 const DEF = knobDefaults({ GRAV, LINE, TRIM, PUSH_MAX, BOT_FOREST, GIANT }), now = (v = {}) => fullSet(v, DEF);
 
@@ -28,7 +29,7 @@ test('a rope: from standing to its top speed in a second or two, sooner with a h
   assert.ok(r.reached && r.t > 0.5 && r.t < 4, r.t); assert.ok(hard.t < r.t);
   assert.equal(ropeRun(now({ soft: 60, hard: 40 })).reached, false);
   assert.match(ropeSay(now()).text, /^From standing to 45 m\/s in \d\.\d s; a rope reaches 45 m/);
-  assert.equal(gasSay(now()).text, 'A full tank pulls for 10 s; standing, it is full again after 3.3 s.');
+  assert.match(gasSay(now()).text, /^A full tank pulls for 10 s\. On the ground it is full again after 3\.3 s; on a perch \(a trunk, a bough, a roof\) about 3x faster, 1\.1 s/);
   assert.match(rollSay(now()).text, /window of 0\.25 s/); assert.match(swordSay(now()).text, /^The sword is 4 m, 1\.9 times your height/);
   assert.match(botSay(now({ botsK: 2, botsC: 0 })).text, /^Kestrel: harder, Condor: easier, Kestrel stronger/);
 });
@@ -80,4 +81,20 @@ test('a giant knob spreads over the numbers it stands for, and a world built wit
   for (const [p, v] of giantWrites('count', 2, b)) setTable(T, p, v);
   try { assert.equal(createWorld({ battle: 'duel', seats: [0], map: 'forest' }).giants.length, 2 * before); } finally { for (const [p, v] of giantWrites('count', 1, b)) setTable(T, p, v); }
   assert.equal(FOREST.giants, b.counts.FOREST, 'put back');
+});
+
+test('the tank\'s words: a perch fills it about three times as fast as the ground, by GRAV.perch where the rules have one, else by the ratio it was built with', () => {
+  const v = now({ gas: 9, refill: 3 });
+  assert.equal(gasSay(v, 9).text, 'A full tank pulls for 9 s. On the ground it is full again after 3.0 s; on a perch (a trunk, a bough, a roof) about 3x faster, 1.0 s.');
+  assert.equal(gasSay(v).up, 1); assert.equal(perchRate(v, 6), 6); assert.match(gasSay(v, 6).text, /about 2x faster, 1\.5 s\.$/);
+});
+
+test('the pictures: every knob says what it does, sits on its scale, and a speed is measured against walking, a giant and a rope\'s top speed', () => {
+  for (const k of KNOBS) if (!k.at.startsWith('bots.')) assert.ok(DOES[k.key], k.key);
+  const walk = KNOBS.find(k => k.key === 'walk'), soft = KNOBS.find(k => k.key === 'soft');
+  assert.equal(knobPct(walk, walk.min), 0); assert.equal(knobPct(walk, walk.max), 100); assert.equal(knobPct(walk, 99), 100);
+  assert.deepEqual(knobMarks(walk, now()).map(m => m.label.split(' ')[0]), ['giant'].filter(() => DEF.sprint <= walk.max));
+  assert.ok(!knobMarks(soft, now()).some(m => m.label.startsWith('rope top')), 'not itself');
+  const gas = knobTicks(KNOBS.find(k => k.key === 'gas')); assert.ok(gas.length >= 5 && gas.length <= 12 && gas.every(t => t.at >= 0 && t.at <= 100));
+  assert.ok(Math.abs(dropFor(DEF.hurt, 9.81) - DEF.hurt ** 2 / 19.62) < 1e-9); assert.equal(dropFor(60, 9.81), Infinity);
 });
