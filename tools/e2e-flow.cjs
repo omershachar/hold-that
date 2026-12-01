@@ -17,6 +17,7 @@ function slowLink() {
 }
 
 async function flowChecks({ browser, check, watch }) {
+  const { GRAV } = await import('../src/sim/constants.js'); // the rules' own numbers, read here, so a change to them (#210's tank, #211's tiers) does not leave a check behind
   const { createGameServer } = await import('../server/app.mjs');
   const serve = async () => { const app = createGameServer({ multiplayer: true, diagnostics: false }), { port } = await app.listen(0, '127.0.0.1'); return { app, url: `http://127.0.0.1:${port}/` }; };
   const open = async url => {
@@ -91,14 +92,14 @@ async function flowChecks({ browser, check, watch }) {
     const fresh = await page.evaluate(() => __battleroom.tune.values().hurt); await forest(); await page.keyboard.press('F2'); await until(page, () => !document.getElementById('tune').hidden);
     await page.click('#tune .tune-tabs button[data-c="mine"]'); const listed = await page.evaluate(() => document.getElementById('tuneSets').textContent);
     await page.click('#tuneSets button[data-load="0"]'); const back = await page.evaluate(() => ({ g: __battleroom.world.gravity, gas: __battleroom.tune.values().gas }));
-    check('tune: a reload puts the rules\' own numbers back, and a set saved under a name comes back and loads (F2 opens the panel)', fresh === 12 && /Heavy check/.test(listed) && back.g === 14 && back.gas === 4, { fresh, listed: listed.slice(0, 80), back });
+    check('tune: a reload puts the rules\' own numbers back, and a set saved under a name comes back and loads (F2 opens the panel)', fresh === GRAV.hurt && /Heavy check/.test(listed) && back.g === 14 && back.gas === 4, { fresh, listed: listed.slice(0, 80), back });
     await page.keyboard.press('F2'); const shut = !(await panel());
     // a weightless battle: no panel, the rules' own numbers, the button greyed with its one sentence
     await page.evaluate(() => { const b = __battleroom; b.startBattle('duel', { side: 0 }); b.skipIntro(); b.setManual(true); }); await until(page, () => __battleroom.state.mode === 'play');
     const plain = await page.evaluate(() => ({ g: __battleroom.world.gravity, hurt: __battleroom.tune.values().hurt, gas: __battleroom.tune.values().gas })); await page.keyboard.press('F2'); const noPanel = !(await panel());
     await page.keyboard.press('Escape'); await until(page, () => __battleroom.state.mode === 'pause');
     const greyed = await page.evaluate(() => ({ off: document.getElementById('pauseTune').disabled, note: !document.getElementById('pauseTuneNote').hidden && document.getElementById('pauseTuneNote').textContent }));
-    check('tune: in a weightless battle the panel does not open, the rules\' own numbers are in force, and Tune is greyed with one sentence', shut && plain.g === 0 && plain.hurt === 12 && plain.gas === 6 && noPanel && greyed.off && /room with gravity/.test(greyed.note), { shut, plain, noPanel, greyed });
+    check('tune: in a weightless battle the panel does not open, the rules\' own numbers are in force, and Tune is greyed with one sentence', shut && plain.g === 0 && plain.hurt === GRAV.hurt && plain.gas === GRAV.gas && noPanel && greyed.off && /room with gravity/.test(greyed.note), { shut, plain, noPanel, greyed });
     await page.context().close(); await app.close();
   }
   if (process.env.ONLY === 'tune') return;
