@@ -6,6 +6,7 @@
 // Not here: the briefings in src/sim/battles.js (the MCP server reads them too; only the tips that name a key have their
 // forms here), the action labels in keys.js, and the static markup of index.html.
 import { KEY, keyName, kbd, kbdMove, padName, touchName, input } from './keys.js';
+import { GRAV } from '../sim/index.js';
 
 export const form = () => input.pad ? 'pad' : input.touch ? 'touch' : 'key';
 // say(entry, a, as): the entry in the form in hand, or in the form named
@@ -205,6 +206,14 @@ export const WORDS = {
       ground: { key: () => `${kbdMove()} walk · ${kbd('push')} jump · hold ${kbd('lineL') + kbd('lineR')} rope · ${kbd('tuck')} with ${kbdMove()} rolls`,
         pad: () => `${kbdMove()} walk · ${kbd('push')} jump · ${kbd('lineR')} rope · ${kbd('tuck')} with ${kbdMove()} rolls`,
         touch: () => `${kbdMove()} walk · ${kbd('push')} jump · hold ${kbd('lineL')} or ${kbd('lineR')} · ${kbd('tuck')} with ${kbdMove()} rolls` },
+    },
+    // the lessons (coach.js): the hint line's words the first time a moment needs one, until the player has done it
+    // rush: Grab held within GRAV.landFrom of a rope's anchor brakes the flight to GRAV.landSpeed, under the first impact, and a hand catches that (gravity.js ropePull);
+    // shown only when that holds now (coach.js ropeRush: gas, arms free, no stagger, under brakeMost). hard: shown after a stagger only (legs whole, so Tuck works). Tuck pressed GRAV.rollBefore ticks before the contact or rollAfter after takes one tier off, under rollMost (gravity.js settle). hang: the hold hint, and a perch fills the tank at GRAV.perch
+    lessons: {
+      rush: all(() => `hold ${kbd('grab')} before the trunk: the rope brakes you and you hang on`),
+      hard: all(() => `next time, ${kbd('tuck')} just before you land rolls it a step softer (under ${GRAV.rollMost} m/s)`),
+      hang: all(() => `hanging on: ${kbdMove()} climb · ${kbd('push')} jump off · let go of ${kbd('grab')} to drop · up a tree the tank fills fast`),
     },
   },
   // the fights of a room with gravity, where there is no gate to take: the objective box, the scoreboard, the markers and the end screen.

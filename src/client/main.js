@@ -19,6 +19,7 @@ import { springTo, springVec, spring, bankOf, BANK, swayOf, SWAY, bob, kick, str
 import { KEY, actionOf, actionsFor, ROLL_ACTIONS, nextStyle, styleCode, rebind, resetKeys, held, keyName, kbd, padName, input, touchName } from './keys.js';
 import { WORDS, say, form, tipFor, bladeWord, swordsWord, gravStatus, gravHint, gravImpact, gravSay, gravityOn, sayIn, tookDown, gravSurfaceKey } from './words.js';
 import { NEWS } from './news.js';
+import { makeCoach, coachBattle, coachLearn, coachOffer, coachHurt, coachTrack, coachNow, ropeRush, ropeToTrunk, hangingOnTrunk } from './coach.js';
 import { makeTuner } from './tunepanel.js';
 import { FURY_SAY } from './tune.js';
 import { FIELD_MAPS, FIELD_MODES, FURY, LEVELS, fieldGiants, fieldPick, fieldPlan, fieldBestKey, mapIcon } from './field.js';
@@ -596,10 +597,10 @@ function handleEvents() {
       case 'slip': { if (world.soldiers[e.id] === mine) flashStatus('Too fast: your grip failed'); break; }
       // a room with gravity (the forest): a landing that was too fast, a rope shot that caught nothing, a rope that broke. Yours get a flash and a word by the crosshair
       case 'impact': { const s = world.soldiers[e.id], hurt = IMPACT_TIERS.indexOf(e.tier); if (hurt > 0) s.fxStagger = performance.now(); /* a stumble, drawn */ if (e.tier === 'full') { downedBy.set(s.id, world.tick); downedAt.set(s.id, s.contact ? gravSurfaceKey(s.contact.kind, s.contact.star, s.contact.n.y) : null); } sfx(Audio.slam, s.pos, s === mine ? 1 : 0.6); emit(s.pos, V3(), ICE, 0.25, 0.3, 6 + hurt * 4, 2.5);
-        if (live && s === mine) { FX.shake = Math.max(FX.shake, 0.2 + hurt * 0.15); if (hurt > 0) FX.knock = clamp(e.speed / 28, 0.4, 1); hitFlash(hurt > 0 ? 0.45 + hurt * 0.18 : 0.25, 140 + hurt * 60); hitLabel(gravImpact(e), hurt === 3, hurt < 3, 900 + hurt * 200); } break; }
+        if (live && s === mine && hurt > 0) { coachHurt(COACH); if (e.tier === 'stagger' && !e.rolled && e.speed < GRAV.rollMost && SET.hints) coachOffer(COACH, 'hard'); } /* the roll's lesson (coach.js), only where Tuck works: legs still whole and under rollMost */ if (live && s === mine) { FX.shake = Math.max(FX.shake, 0.2 + hurt * 0.15); if (hurt > 0) FX.knock = clamp(e.speed / 28, 0.4, 1); hitFlash(hurt > 0 ? 0.45 + hurt * 0.18 : 0.25, 140 + hurt * 60); hitLabel(gravImpact(e), hurt === 3, hurt < 3, 900 + hurt * 200); } break; }
       case 'linemiss': if (live && world.soldiers[e.id] === mine) hitLabel(WORDS.grav.miss, false, true, 600); break;
       case 'ropebreak': { const s = world.soldiers[e.id]; sfx(Audio.ropeCut, s.pos, s === mine ? 1 : 0.6); if (live && s === mine) { FX.shake = Math.max(FX.shake, 0.3); hitFlash(0.4, 120); hitLabel(WORDS.grav.broke, false, true, 900); } break; }
-      case 'roll': { const s = world.soldiers[e.id]; if (s) s.fxRoll = { t: performance.now(), kind: e.kind }; break; } // drawn as a tuck and a turn (render.js)
+      case 'roll': { const s = world.soldiers[e.id]; if (s) s.fxRoll = { t: performance.now(), kind: e.kind }; if (live && s === mine && e.kind === 'land' && e.speed < GRAV.rollMost) learn('hard'); break; } // drawn as a tuck and a turn (render.js); a landing roll that works is the roll's lesson learned (coach.js)
       case 'line': { const s = world.soldiers[e.id], at = _v.fromArray(e.at); (s.fxLine || (s.fxLine = [-1e9, -1e9]))[e.side > 0 ? 0 : 1] = performance.now(); if (s === mine) FX.vmPullT = performance.now(); if (s !== mine || !state.online) sfx(Audio.lineFire, s.pos, s === mine ? 1 : 0.6); emit(at, V3(), ICE, 0.2, 0.25, 6, 1.2); break; }
       case 'lineoff': { const s = world.soldiers[e.id]; if (s !== mine || !state.online || performance.now() / 1000 - P.lineOffT > 1) sfx(Audio.lineOff, s.pos, s === mine ? 0.8 : 0.5); break; }
       case 'ropecut': { const s = world.soldiers[e.id], by = world.soldiers[e.by], at = V3().fromArray(e.at); sfx(Audio.ropeCut, at, s === mine || by === mine ? 1 : 0.6); emit(at, V3(), ICE, 0.3, 0.35, 12, 3.5); if (live) { if (by === mine) log(s === mine ? 'You cut your own rope.' : `You cut ${label(s)}'s rope.`, 'gold'); else if (s === mine) log(`${label(by)} cut your rope.`, 'enemy'); } break; }
@@ -1735,6 +1736,16 @@ $('keysReset').addEventListener('click', () => { resetKeys(); renderKeymap(); re
 renderOrderKeys();
 
 /* the hint line: what the situation you are in right now lets you do */
+// and in a room with gravity, the first time in a battle a moment needs it, a lesson in its place (coach.js); what the player has done is kept, and never taught again
+const COACH = makeCoach(store.get('learned', {})), ropeTrunks = new WeakMap(); let coachWorld = null;
+const learn = (k, keepOn) => { if (coachLearn(COACH, k, keepOn)) store.set('learned', COACH.learned); };
+function lesson(s, stunned) {
+  if (coachWorld !== world) { coachWorld = world; coachBattle(COACH); }
+  const got = coachTrack(COACH, { rush: ropeRush(s, world.stars, ropeTrunks, stunned), grab: !!s.wantGrab, rope: ropeToTrunk(s, world.stars, ropeTrunks), hang: hangingOnTrunk(s) }); if (got) learn(got);
+  // a stagger, hurt legs or a giant's hand have hints of their own, and those come first: a lesson waits (its clock with it)
+  const k = coachNow(COACH, performance.now(), !stunned && !s.fr.legs && !s.inHand); if (k === 'hang') learn('hang', true); // read once is learned: it stays on for its time all the same
+  return k && say(WORDS.grav.lessons[k]);
+}
 const hooked = s => world.soldiers.some(o => o !== s && ((o.line && o.line.body === s) || (o.line2 && o.line2.body === s))); // the mirror has no hookedBy: it asks the ropes
 function updateHint(s) {
   const h = $('hint'); let t = '';
@@ -1742,7 +1753,7 @@ function updateHint(s) {
     const reach = !s.contact && world.soldiers.some(o => o !== s && !o.dormant && o.pos.distanceToSquared(s.pos) < BODY_REACH * BODY_REACH);
     const drift = canLetGo(s);
     const a = { contact: !!s.contact, bladeOut: s.hand === 'blade', blade: !!s.blade, claws: !!s.zombie, noCut: !!(s.fr.arms || s.carry), trim: !!SET.trim, rope: s.lines > 0 && world.lines !== false && !s.block && !input.touch }, H = WORDS.hints, h = e => say(e, a);
-    if (world.gravity > 0 && !s.heldBy && !s.block && !s.hold && !s.guard) t = gravHint(s, world.tick < s.stunT); // a room with gravity has its own few moves
+    if (world.gravity > 0 && !s.heldBy && !s.block && !s.hold && !s.guard) t = lesson(s, world.tick < s.stunT) || gravHint(s, world.tick < s.stunT); // a room with gravity has its own few moves
     else if (drift) t = h(H.letGo);
     else if (s.heldBy) t = h(H.shove);
     else if (s.block) t = h((s.block.lead ? s.block.lead === s : s.blockLead) ? H.blockLead : H.blockRank);
