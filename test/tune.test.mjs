@@ -19,9 +19,9 @@ test('every card has numbers, every number says itself in a player\'s words, and
 test('a fall: 20 m under the rules\' gravity takes 2.0 s and lands at 20 m/s, a stagger; a heavier world makes the same fall hurt more', () => {
   const f = fall(20, 9.81); assert.equal(f.t.toFixed(1), '2.0'); assert.equal(f.v.toFixed(0), '20');
   assert.match(fallSay(now()).text, /^A 20 m fall takes 2\.0 s and lands at 20 m\/s: Staggered\. A full jump rises 11\.5 m\.$/);
-  assert.equal(tierAt(19.8, now()), 1, 'just under the legs mark'); assert.equal(fallSay(now({ g: 20 })).tier, 3);
+  assert.equal(tierAt(23.8, now()), 1, 'just under the legs mark'); assert.equal(fallSay(now({ g: 20 })).tier, 2);
   assert.equal(fall(1000, 9.81, 60).v, 60, 'no faster than the terminal speed');
-  assert.deepEqual(hurtFalls(now()).map(f => f.tier), [1, 1, 3]);
+  assert.deepEqual(hurtFalls(now()).map(f => f.tier), [0, 1, 2]);
 });
 
 test('a rope: from standing to its top speed in a second or two, sooner with a harder pull, never with no power to get there', () => {
@@ -30,7 +30,7 @@ test('a rope: from standing to its top speed in a second or two, sooner with a h
   assert.equal(ropeRun(now({ soft: 60, hard: 40 })).reached, false);
   assert.match(ropeSay(now()).text, /^From standing to 45 m\/s in \d\.\d s; a rope reaches 45 m/);
   assert.match(gasSay(now()).text, /^A full tank pulls for 10 s\. On the ground it is full again after 3\.3 s; on a perch \(a trunk, a bough, a roof\) about 3x faster, 1\.1 s/);
-  assert.match(rollSay(now()).text, /window of 0\.25 s/); assert.match(swordSay(now()).text, /^The sword is 4 m, 1\.9 times your height/);
+  assert.match(rollSay(now()).text, /window of 0\.33 s/); assert.match(swordSay(now()).text, /^The sword is 4 m, 1\.9 times your height/);
   assert.match(botSay(now({ botsK: 2, botsC: 0 })).text, /^Kestrel: harder, Condor: easier, Kestrel stronger/);
 });
 

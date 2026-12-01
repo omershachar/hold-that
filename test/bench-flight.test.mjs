@@ -10,8 +10,8 @@ import { stillBots } from './helpers.mjs';
 const UP = { aim: [0, 1, 0], q: [Math.SQRT1_2, 0, 0, Math.SQRT1_2] };
 
 test('a speed is coloured by the tier it would be into a surface, and the steps move with the numbers', () => {
-  assert.deepEqual([0, 11.9, 12, 19.9, 20, 27.9, 28, 60].map(v => TIER_WORD[tierAt(v, GRAV)]), ['safe', 'safe', 'stagger', 'stagger', 'legs hurt', 'legs hurt', 'down', 'down']);
-  assert.equal(tierAt(15, { ...GRAV, hurt: 16 }), 0);
+  assert.deepEqual([0, 15.9, 16, 23.9, 24, 31.9, 32, 60].map(v => TIER_WORD[tierAt(v, GRAV)]), ['safe', 'safe', 'stagger', 'stagger', 'legs hurt', 'legs hurt', 'down', 'down']);
+  assert.equal(tierAt(17, { ...GRAV, hurt: 18 }), 0);
 });
 
 test('a flight on a rope, a fall and a landing: the readout shows the hand out then cooling, the tank burning, and the landing as the last hit; with pull, gas and hurt changed on the way it replays to the same hashes', () => {

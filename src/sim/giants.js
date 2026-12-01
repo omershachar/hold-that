@@ -379,7 +379,7 @@ function arms(g, dt) {
     // (mad giants turn every way, and turned off an axis their boxes are wider: held far enough out that the pilot is never in one)
     if (m) { const out = ((G.torso[0] + G.torso[2]) / 2 * g.kw + R + 0.3) * 1.42; _p.x = g.pos.x + g.face[0] * out; _p.z = g.pos.z + g.face[1] * out; }
     const lift = smooth((W.time - a.t0) / G.lift), sh = dsin(W.time * 9) * 0.04 * g.h * lift; A.hand.lerpVectors(a.from, _p, lift); A.hand.y += sh;
-    A.vel.subVectors(A.hand, _old[a.arm]).divideScalar(dt); t.pos.copy(A.hand); t.vel.copy(A.vel); if (m) { const gy = groundY(t.pos.x, t.pos.z) + R; if (t.pos.y < gy) t.pos.y = gy; } // (mad: lifted off the ground, never through it)
+    A.vel.subVectors(A.hand, _old[a.arm]).divideScalar(dt); t.pos.copy(A.hand); t.vel.copy(A.vel); keepOut(g, t); if (m) { const gy = groundY(t.pos.x, t.pos.z) + R; if (t.pos.y < gy) t.pos.y = gy; } // (mad: lifted off the ground, never through it)
     if (t.arc && !m) { cutArm(g, a.arm, t, 0, 'hand'); return; } // a swing of a sword in its fist: it lets go (calm. Mad, the grip is final: only its death frees them)
     if (m) { // eaten: `bites` bites through the hold (a body: once it is up), limbs first, the last at its end. Its nape cut before then, they drop, hurt but alive
       const from = a.meal ? G.lift : 0, T = fz(g, 'hold'); if (W.time - a.t0 >= from + T * (a.bit + 1) / G.bites) bite(g, t, a); return; }
@@ -449,6 +449,17 @@ function swat(g, s, v, speed) {
   _a.copy(v).normalize(); s.vel.copy(v).multiplyScalar(0.85); s.hit = null; landing(s, _a, speed); if (s.hit) s.hit.vt.copy(s.vel);
   emit('giantSwat', { giant: g.i, id: s.id, speed, at: s.pos.toArray() });
 }
+// a body in a fist is put where the hand is, and a hand reaches through a house's wall: the body is put back outside every solid box it overlaps (not its own giant's), twice for a corner.
+// It stays in the fist; the hand is drawn a little off it for a moment
+function keepOut(g, t) { const p = t.pos;
+  for (let pass = 0; pass < 2; pass++) { const list = near(gridOf(W), p.x - R, p.z - R, p.x + R, p.z + R, _near); let moved = false;
+    for (let j = 0; j < list.length; j++) { const st = W.stars[list[j]]; if (st.giant === g.i) continue;
+      const cx = Math.min(Math.max(p.x, st.min.x), st.max.x), cy = Math.min(Math.max(p.y, st.min.y), st.max.y), cz = Math.min(Math.max(p.z, st.min.z), st.max.z), dx = p.x - cx, dy = p.y - cy, dz = p.z - cz, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (d >= R) continue; moved = true;
+      if (d > 1e-9) { const k = (R - d) / d; p.x += dx * k; p.y += dy * k; p.z += dz * k; continue; }
+      const ox = st.h.x - Math.abs(p.x - st.c.x), oy = st.h.y - Math.abs(p.y - st.c.y), oz = st.h.z - Math.abs(p.z - st.c.z); // inside: out through the nearest face
+      if (ox <= oy && ox <= oz) p.x += (p.x < st.c.x ? -1 : 1) * (ox + R); else if (oy <= oz) p.y += (p.y < st.c.y ? -1 : 1) * (oy + R); else p.z += (p.z < st.c.z ? -1 : 1) * (oz + R); }
+    if (!moved) return; } }
 // let go of whoever is in the hand: how ('cut', 'nape', 'crush', 'hand', 'drop', 'eaten')
 function letGo(g, how, by) {
   const t = soldier(g.held); g.held = -1; if (g.act && g.act.kind === 'hold') { g.act = null; g.cd = GIANT.cd * 2; } if (!t) return;

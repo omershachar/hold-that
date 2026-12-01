@@ -71,10 +71,10 @@ test('a hand fires again 0.35 s after its rope comes off, with no count of ropes
 const into = (where, v, o = {}) => {
   const w = forest(), s = w.pilots[0].soldier, t = trunkOf(w); s.grab = false; s.contact = null;
   if (where === 'ground') { s.pos.set(0, FLOOR + v * STEP * 0.5, 0); s.vel.set(o.along || 0, -(v - G * STEP), 0); } else { s.pos.set(t.max.x + R + v * STEP * 0.5, FLOOR + 30, t.c.z); s.vel.set(-v, o.along || 0, 0); }
-  const ev = ticks(w, o.ticks || 8, (c, i) => { c.grab = !!o.grab; if (o.move) { UP(c); c.move = o.move; } c.tuck = o.press != null && [].concat(o.press).includes(i); }, o.each && (i => o.each(s, i)));
+  const ev = ticks(w, o.ticks || 12, (c, i) => { c.grab = !!o.grab; if (o.move) { UP(c); c.move = o.move; } c.tuck = o.press != null && [].concat(o.press).includes(i); }, o.each && (i => o.each(s, i)));
   return { w, s, ev, impact: ev.find(e => e.type === 'impact'), rolls: ev.filter(e => e.type === 'roll') };
 };
-for (const where of ['ground', 'trunk']) test(`into the ${where}: under 12 m/s nothing, from 12 a stagger, from 20 the legs freeze, from 28 the whole suit`, () => {
+for (const where of ['ground', 'trunk']) test(`into the ${where}: under 16 m/s nothing, from 16 a stagger, from 24 the legs freeze, from 32 the whole suit`, () => {
   const d = 0.05; let m = into(where, GRAV.hurt - d); assert.equal(m.impact, undefined); assert.ok(m.s.stunT < 0 && !m.s.fr.legs);
   m = into(where, GRAV.hurt + d); assert.equal(m.impact.tier, 'stagger'); near(m.impact.speed, GRAV.hurt + d, 1e-6); assert.ok(m.s.stunT > m.w.tick && !m.s.fr.legs);
   m = into(where, GRAV.hurtLegs - d); assert.equal(m.impact.tier, 'stagger'); assert.ok(!m.s.fr.legs);
@@ -84,26 +84,26 @@ for (const where of ['ground', 'trunk']) test(`into the ${where}: under 12 m/s n
 });
 
 test('a stagger lasts 30 ticks: no rope, no push and no cut in it, and the ropes in hand come off', () => {
-  const { w, s } = pilotAt(0, FLOOR + 12 * STEP * 0.5 + 0.05, 0); s.vel.set(0, -14, 0); rope(s, V3(0, FLOOR + 30, 0)); s.line.r = 40;
-  let ev = ticks(w, 5, c => { c.line = 1; }); assert.ok(ev.some(e => e.type === 'impact' && e.tier === 'stagger')); assert.equal(s.line, null); const until = s.stunT;
+  const { w, s } = pilotAt(0, FLOOR + 18 * STEP * 0.5 + 0.05, 0); s.vel.set(0, -18, 0); rope(s, V3(0, FLOOR + 30, 0)); s.line.r = 40;
+  let ev = ticks(w, 10, c => { c.line = 1; }); assert.ok(ev.some(e => e.type === 'impact' && e.tier === 'stagger')); assert.equal(s.line, null); const until = s.stunT;
   ev = ticks(w, until - w.tick - 1, (c, i) => { UP(c); c.line = i % 2 ? 1 : 0; c.slash = true; c.push = { dir: [0, 1, 0], power: 1 }; });
   assert.ok(!ev.some(e => e.type === 'line' || e.type === 'slash' || e.type === 'push'), 'nothing in the stagger'); assert.equal(until - (w.tick - ev.length - 0) > 0, true);
   ev = ticks(w, 3, c => { c.push = { dir: [0, 1, 0], power: 1 }; }); assert.ok(ev.some(e => e.type === 'push'), 'and after it the legs work');
 });
 
-test('a Tuck press up to 12 ticks before a landing, or 3 after, makes it one tier less and keeps 85% of the speed along the ground; a press outside that does neither, and locks the roll', () => {
+test('a Tuck press up to 12 ticks before a landing, or 8 after, makes it one tier less and keeps 85% of the speed along the ground; a press outside that does neither, and locks the roll', () => {
   const fall = press => into('ground', 26, { along: 10, press, ticks: 24, each: (s, i) => { if (i === fall.at) fall.vx = s.vel.x; } }); fall.at = 99;
   let m = fall(null); assert.equal(m.impact.tier, 'legs'); assert.ok(m.s.fr.legs); assert.equal(m.rolls.length, 0);
   // the landing is on the first tick, so presses before it are staged by starting higher: a fall of k ticks more
   const high = (k, press) => { const w = forest(), s = w.pilots[0].soldier; s.grab = false; s.contact = null; let y = FLOOR + 26 * STEP * 0.5, vy = -(26 - G * STEP); for (let i = 0; i < k; i++) { y -= vy * STEP; vy += G * STEP; } s.pos.set(0, y, 0); s.vel.set(10, vy, 0); let vx = 0;
-    const ev = ticks(w, k + 12, (c, i) => { c.tuck = [].concat(press).includes(i); }, i => { if (i === k + 4) vx = s.vel.x; }); return { s, vx, impact: ev.find(e => e.type === 'impact'), rolls: ev.filter(e => e.type === 'roll') }; };
+    const ev = ticks(w, k + 16, (c, i) => { c.tuck = [].concat(press).includes(i); }, i => { if (i === k + 10) vx = s.vel.x; }); return { s, vx, impact: ev.find(e => e.type === 'impact'), rolls: ev.filter(e => e.type === 'roll') }; };
   for (const before of [12, 1]) { m = high(20, 20 - before); assert.equal(m.impact.tier, 'stagger', `${before} ticks before`); assert.ok(m.impact.rolled && !m.s.fr.legs); assert.equal(m.rolls[0].kind, 'land'); near(m.vx, 10 * GRAV.rollKeep, 1e-6, 'along the ground'); }
-  m = high(20, 23); assert.equal(m.impact.tier, 'stagger', '3 ticks after'); assert.ok(!m.s.fr.legs); near(m.vx, 10 * GRAV.rollKeep, 1e-6);
-  m = high(20, 24); assert.equal(m.impact.tier, 'legs', '4 ticks after is too late'); assert.ok(m.s.fr.legs);
+  m = high(20, 28); assert.equal(m.impact.tier, 'stagger', '8 ticks after'); assert.ok(!m.s.fr.legs); near(m.vx, 10 * GRAV.rollKeep, 1e-6);
+  m = high(20, 29); assert.equal(m.impact.tier, 'legs', '9 ticks after is too late'); assert.ok(m.s.fr.legs);
   m = high(20, 7); assert.equal(m.impact.tier, 'legs', '13 ticks before is too early'); assert.equal(m.rolls.length, 0);
   m = high(20, [7, 15]); assert.equal(m.impact.tier, 'legs', 'and the press after it, inside the window, is locked out'); assert.ok(m.s.fr.legs);
   m = into('trunk', GRAV.rollMost + 1, { press: 1, ticks: 8 }); assert.equal(m.impact.tier, 'full', 'at 36 m/s a roll does nothing'); assert.ok(m.s.full && !m.impact.rolled);
-  m = into('trunk', 22, { along: -10, press: 2, ticks: 6 }); assert.equal(m.impact.tier, 'stagger'); near(m.s.vel.x, 0, 1e-6, 'off a trunk it leaves along it'); assert.ok(m.s.vel.y < -8 && !m.s.grab);
+  m = into('trunk', 26, { along: -10, press: 2, ticks: 6 }); assert.equal(m.impact.tier, 'stagger'); near(m.s.vel.x, 0, 1e-6, 'off a trunk it leaves along it'); assert.ok(m.s.vel.y < -8 && !m.s.grab);
 });
 
 test('an air roll is a 6 m/s burst along the move keys with a 0.7 m body for 12 ticks, once every 2 s, and with no move key the press moves nobody', () => {
@@ -122,11 +122,11 @@ test('a roll on the ground goes 4 m along the move keys and ends standing', () =
   near(from.z - s.pos.z, GRAV.rollGround, 0.25, 'metres along the look'); assert.ok(s.grab && s.vel.length() === 0 && Math.abs(s.pos.y - FLOOR) < 0.05);
 });
 
-test('touching a trunk holds nobody by itself: Grab held holds an arrival under 12 m/s, and from 12 m/s the impact is taken and Grab holds nobody', () => {
+test('touching a trunk holds nobody by itself: Grab held holds an arrival under 16 m/s, and from 16 m/s the impact is taken and Grab holds nobody', () => {
   let m = into('trunk', 1, { ticks: 120 }); assert.ok(!m.s.grab && m.s.pos.y < FLOOR + 20, `a slow touch with no Grab falls: ${m.s.pos.y - FLOOR} m up`);
   m = into('trunk', 8, { ticks: 120 }); assert.ok(!m.s.grab && m.s.pos.y < FLOOR + 20);
-  for (const v of [8, 11]) { m = into('trunk', v, { grab: true, ticks: 120 }); assert.ok(m.s.grab && m.s.pos.y > FLOOR + 29 && !m.impact && m.s.stunT < 0, `Grab holds at ${v} m/s, unhurt`); }
-  for (const [v, tier] of [[13, 'stagger'], [19, 'stagger'], [21, 'legs'], [29, 'full']]) for (const grab of [true, false]) {
+  for (const v of [8, 15]) { m = into('trunk', v, { grab: true, ticks: 120 }); assert.ok(m.s.grab && m.s.pos.y > FLOOR + 29 && !m.impact && m.s.stunT < 0, `Grab holds at ${v} m/s, unhurt`); }
+  for (const [v, tier] of [[17, 'stagger'], [23, 'stagger'], [25, 'legs'], [33, 'full']]) for (const grab of [true, false]) {
     m = into('trunk', v, { grab, ticks: 120 }); assert.equal(m.impact.tier, tier, `${v} m/s`); assert.ok(!m.s.grab && m.s.pos.y < FLOOR + 20, `at ${v} m/s ${grab ? 'Grab holds nobody' : 'nobody holds'}: ${m.s.pos.y - FLOOR} m up`);
     assert.equal(!!m.s.fr.legs, v > GRAV.hurtLegs); assert.equal(m.s.full, v > GRAV.hurtFull); }
 });

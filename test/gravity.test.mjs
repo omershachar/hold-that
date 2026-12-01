@@ -1,7 +1,7 @@
 // Gravity as an option of a world, and the forest: a dev room with a ground, trunks and boughs, where the ropes are how you move.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, stateHash, MAPS, DEV_MAPS, DEFAULT_MAP, GRAV, FOREST, PUSH_MAX, HOLD, STEP, R, H, HX, HY, V3 } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, drainEvents, stateHash, PUSH_MIN, MAPS, DEV_MAPS, DEFAULT_MAP, GRAV, FOREST, PUSH_MAX, HOLD, STEP, R, H, HX, HY, V3 } from '../src/sim/index.js';
 import { run, stillBots } from './helpers.mjs';
 
 const forest = (o = {}) => stillBots(createWorld({ map: 'forest', battle: 'duel', seats: [0], seed: 7, ...o }));
@@ -91,6 +91,20 @@ test('the move keys walk on the ground at GRAV.walk, and letting them go stops a
   const { w, s } = pilotAt(0, FLOOR, 0); play(w, 0.5); const from = s.pos.clone();
   play(w, 3, c => { c.move = [0, 1]; }); assert.ok(Math.abs(s.pos.distanceTo(from) / 3 - GRAV.walk) < 0.1, `${s.pos.distanceTo(from) / 3} m/s`); assert.ok(Math.abs(s.pos.y - FLOOR) < 0.05);
   play(w, 0.1); assert.equal(s.vel.length(), 0);
+});
+
+test('a 25 m drop onto the forest floor lands at 22 m/s, a stagger, and the legs still work', () => {
+  const { w, s } = pilotAt(0, FLOOR + 25, 0), ev = []; play(w, 3, null, () => ev.push(...drainEvents(w)));
+  const hit = ev.find(e => e.type === 'impact'); assert.ok(Math.abs(hit.speed - Math.sqrt(2 * G * 25)) < 0.3, `${hit.speed} m/s`); assert.equal(hit.tier, 'stagger'); assert.ok(!s.fr.legs);
+});
+
+test('a tap jump looking level off the forest floor rises more than a metre, and one from a walk keeps the walk', () => {
+  const lift = PUSH_MIN * GRAV.jumpUp, side = PUSH_MIN * Math.sqrt(1 - GRAV.jumpUp * GRAV.jumpUp);
+  let { w, s } = pilotAt(0, FLOOR, 0); play(w, 0.5); let top = -Infinity;
+  play(w, 3, (c, i) => { if (i === 0) c.push = { dir: [0, 0, -1], power: 0 }; }, () => { top = Math.max(top, s.pos.y); }); assert.ok(top - FLOOR > 1, `rose ${top - FLOOR} m`);
+  ({ w, s } = pilotAt(0, FLOOR, 0)); play(w, 0.5); play(w, 1, c => { c.move = [0, 1]; }); const walk = s.vel.clone(); assert.ok(Math.abs(walk.length() - GRAV.walk) < 1e-6 && walk.z < 0, 'walking along the look');
+  play(w, 1 / 60, c => { c.move = [0, 1]; c.push = { dir: [0, 0, -1], power: 0 }; });
+  assert.ok(Math.abs(s.vel.z - (walk.z - side)) < 1e-6, `along the ground ${s.vel.z} m/s`); assert.ok(Math.abs(s.vel.y - (lift - G * STEP)) < 1e-6, `up ${s.vel.y} m/s`);
 });
 
 test('holding grab beside a trunk holds a pilot on it against gravity, and letting go drops them', () => {

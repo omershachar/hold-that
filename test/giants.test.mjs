@@ -95,7 +95,7 @@ test('a blade through the weak spot at 10 m/s only glances, and a blade into its
 test('flying into a giant at 25 m/s freezes the legs, as a trunk would, and a rope catches on one', () => {
   const w = forest(), s = w.pilots[0].soldier, g = w.giants[0], legs = g.boxes[0]; for (const h of w.giants) h.still = true; s.grab = false; s.contact = null;
   s.pos.set(legs.max.x + R + 25 * STEP * 0.5, FOREST.floor + 5, g.pos.z); s.vel.set(-25, 0, 0);
-  const ev = ticks(w, 8); assert.equal(ev.find(e => e.type === 'impact').tier, 'legs'); assert.ok(s.fr.legs);
+  const ev = ticks(w, 12); assert.equal(ev.find(e => e.type === 'impact').tier, 'legs'); assert.ok(s.fr.legs);
   const m = forest(), p = m.pilots[0].soldier, h = m.giants[0]; for (const x of m.giants) x.still = true; p.grab = false; p.contact = null; p.pos.set(h.pos.x + 20, FOREST.floor + 10, h.pos.z); p.vel.set(0, 0, 0);
   ticks(m, 1, c => { c.aim = [-1, 0, 0]; c.q = [0, Math.SQRT1_2, 0, Math.SQRT1_2]; c.line = 1; }); assert.ok(p.line && Math.abs(p.line.at.x - h.boxes[1].max.x) < 0.01, 'on its chest');
 });
@@ -167,7 +167,7 @@ test('a hunt of bots replays to the same hash, and the giants in it walk, see an
 const huntRun = (map, seed, n, each) => { const w = createWorld({ map, battle: 'hunt', pilots: 0, seed }); for (let i = 0; i < n; i++) { step(w); const ev = drainEvents(w); if (each) each(w, ev); } return w; };
 
 test('at fury 0 the giants are as they always were: a forest and a wilds hunt hash as they did before the madness', () => withG('fury', 0, () => {
-  assert.equal(stateHash(huntRun('forest', 3, 1800)), 'db7d223e'); assert.equal(stateHash(huntRun('wilds', 5, 1800)), '1daa4d6d'); // (the wilds' hunt: its giants round the hunters since bigmaps.js, so a hash of its own; both retaken when the tank grew to 10 s and perches filled it fast, and when the bots' look began to turn at a pilot's rate)
+  assert.equal(stateHash(huntRun('forest', 3, 1800)), 'eedbf9f8'); assert.equal(stateHash(huntRun('wilds', 5, 1800)), '409e95df'); // (the wilds' hunt: its giants round the hunters since bigmaps.js, so a hash of its own; both retaken when the tank grew to 10 s and perches filled it fast, when the bots' look began to turn at a pilot's rate, and for the softer landings and the jump that rises)
   assert.ok(Math.abs(forest().giants[0].L - 0.62 * 15) < 1e-9, 'and the arm of old');
 }));
 

@@ -457,11 +457,14 @@ const _lp = V3(), _lv = V3(), _ld = V3(), _lx = V3();
 export function pushExit(s, dir, legs, n, other, out) {
   legs *= s.mass / (s.mass + s.load); // the same legs drive whatever you carry: a flag in hand slows the push
   pushDir(n, dir, _ld);
+  const jump = !other && W.gravity && n.y >= GRAV.footing; // under gravity a push off footing is a jump: at least GRAV.jumpUp of it goes up, and the rest where you look
+  if (jump && _ld.y < GRAV.jumpUp) { const h = Math.hypot(_ld.x, _ld.z); if (h < 1e-9) _ld.set(0, 1, 0); else { const k = Math.sqrt(1 - GRAV.jumpUp * GRAV.jumpUp) / h; _ld.set(_ld.x * k, GRAV.jumpUp, _ld.z * k); } }
   if (other) { // both bodies move: the push works on how they are moving relative to each other, and each takes its share of what it changes
     const share = pushShare(s, other); _lv.subVectors(s.vel, anchored(other) ? _lx.set(0, 0, 0) : other.vel);
     legsExit(_lv, _ld, legs, out).sub(_lv); return out.multiplyScalar(share).add(s.vel);
   }
   // a hand holding or crawling takes its own motion with it; a body in flight or in the fold keeps its slide, and what was going into the surface is the surface's
+  if (jump && s.crawl && !s.absorb) return out.copy(_ld).multiplyScalar(legs).add(_lx.set(s.vel.x, 0, s.vel.z)); // a jump from a walk keeps the walk: the legs push from it, not from rest
   if (s.grab || s.crawl && !s.absorb) _lv.set(0, 0, 0); else { _lv.copy(s.vel); const vn = _lv.dot(n); if (vn < 0) _lv.addScaledVector(n, -vn * (1 + ABSORB.spring)); } // (a foot put down early meets the surface as the fold would, spring and all)
   if (s.grab && s.stowed) legs *= SWING.pushFree; // both hands pulling on what they hold, as well as the legs: the hardest push there is, from rest
   if (s.absorb && s.absorb.vn) _lv.addScaledVector(n, s.absorb.vn * ABSORB.spring * (1 - s.absorb.t / s.absorb.T));

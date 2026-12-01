@@ -47,7 +47,7 @@ test('a trunk that lands on a pilot is an impact at the speed of the log there, 
   const ev = hide(6 * 60, 'treeFall');
   const fall = ev.find(e => e.type === 'treeFall'); assert.ok(fall); const tall = fall.h, d = Math.min(fall.len - 2, 0.7 * tall);
   o.pos.set(t.c.x + fall.dir[0] * d, FOREST.floor + R + 0.02, t.c.z + fall.dir[1] * d); o.vel.set(0, 0, 0); o.grab = true; o.dormant = false; o.full = false;
-  const land = ticks(w, Math.ceil(fall.T / STEP) + 6, null, () => { o.vel.set(0, 0, 0); return false; }), hit = land.find(e => e.type === 'treeHit' && e.id === o.id), imp = land.find(e => e.type === 'impact' && e.id === o.id);
+  const land = ticks(w, Math.ceil(fall.T / STEP) + 6 + GRAV.rollAfter, null, () => { o.vel.set(0, 0, 0); return false; }), hit = land.find(e => e.type === 'treeHit' && e.id === o.id), imp = land.find(e => e.type === 'impact' && e.id === o.id);
   const want = Math.sqrt(3 * GRAV.g * tall) * d / tall;
   assert.ok(hit && Math.abs(hit.speed - want) < 1e-6, `${hit && hit.speed} m/s, the log's speed ${d.toFixed(1)} m out is ${want.toFixed(1)}`); assert.ok(imp && imp.speed === hit.speed && imp.tier !== 'none');
   assert.ok(o.pos.y > t.max.y, 'on top of it, not in it');
