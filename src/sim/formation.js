@@ -4,7 +4,7 @@
 // In the air it is a rigid body: b.vel is its centre of mass's velocity, b.L its angular momentum about that centre (the state, constant
 // with nothing touching it), and b.w follows from b.L and the inertia, parallel axis over every member.
 import * as THREE from 'three';
-import { V3, FORMATION, INERTIA, R } from './constants.js';
+import { V3, FORMATION, INERTIA, R, qAxisAngle, qTurnTowards } from './constants.js';
 import { W, emit } from './ctx.js';
 
 const _q = new THREE.Quaternion(), _dq = new THREE.Quaternion(), _v = V3(), _f = V3(), _r = V3(), _a = V3(), Z = V3(0, 0, 1);
@@ -123,7 +123,7 @@ export function blockStep(dt) {
     if (fixed) {
       b.vel.set(0, 0, 0);
       // standing on something the block can still be pointed: slowly, where the leader looks
-      _q.setFromUnitVectors(Z, _f.copy(b.lead.aim).normalize()); b.q.rotateTowards(_q, FORMATION.turn * dt); b.L.set(0, 0, 0);
+      _q.setFromUnitVectors(Z, _f.copy(b.lead.aim).normalize()); qTurnTowards(b.q, _q, FORMATION.turn * dt); b.L.set(0, 0, 0);
     }
     // a body arrives where it arrives, then is drawn into its place. That is inside the block: the centre stays put, and a spin quickens as the block closes up
     for (const m of b.members) { _v.subVectors(m.slot, m.off); const d = _v.length(); if (d > 1e-4) m.off.addScaledVector(_v, Math.min(1, FORMATION.closeRate * dt / d)); }
@@ -132,7 +132,7 @@ export function blockStep(dt) {
     for (const m of b.members) { place(m.s, m.off.x - b.c.x, m.off.y - b.c.y, m.off.z - b.c.z, b); m.s.grab = false; m.s.crawl = null; }
     // the frame moves on for the next tick, in step with the bodies, which physicsStep moves now
     b.com.addScaledVector(b.vel, dt);
-    const wl = b.w.length(); if (wl > 1e-6) { _dq.setFromAxisAngle(_a.copy(b.w).divideScalar(wl), wl * dt); b.q.premultiply(_dq).normalize(); }
+    const wl = b.w.length(); if (wl > 1e-6) { qAxisAngle(_dq, _a.copy(b.w).divideScalar(wl), wl * dt); b.q.premultiply(_dq).normalize(); }
   }
 }
 // a body on its place in the block's frame (x, y, z from the centre of mass), moving as that point of the block does

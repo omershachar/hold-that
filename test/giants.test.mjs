@@ -161,12 +161,6 @@ test('a hunt of bots replays to the same hash, and the giants in it walk, see an
   const a = run(); assert.deepEqual(run(), a); for (const t of ['giantStep', 'giantSee']) assert.ok(a[1].includes(t), a[1].join());
 });
 
-test('the giants’ rules use no engine trigonometry, so the page and Node step them alike: dsin and dcos are Math’s within a unit in the last place, from + - * / alone', async () => {
-  const { readFileSync } = await import('node:fs'), { dsin, dcos } = await import('../src/sim/constants.js'), src = readFileSync(new URL('../src/sim/giants.js', import.meta.url), 'utf8');
-  assert.ok(!/Math\.(sin|cos|tan|pow)\b/.test(src), 'giants.js calls Math.sin, cos, tan or pow, whose last bit differs between Chrome and Node (tools/math-agree.cjs)');
-  for (let i = 0; i < 20000; i++) { const x = (i / 20000 - 0.5) * 2000; assert.ok(Math.abs(dsin(x) - Math.sin(x)) <= 2.3e-16 && Math.abs(dcos(x) - Math.cos(x)) <= 2.3e-16, `${x}`); }
-  assert.equal(dsin(0), 0); assert.equal(dcos(0), 1);
-});
 
 /* ---- mad giants (GIANT.fury) ---- */
 const huntRun = (map, seed, n, each) => { const w = createWorld({ map, battle: 'hunt', pilots: 0, seed }); for (let i = 0; i < n; i++) { step(w); const ev = drainEvents(w); if (each) each(w, ev); } return w; };

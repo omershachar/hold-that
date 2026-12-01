@@ -5,7 +5,7 @@
 // no more than GRAV.power over the speed along the rope. Two ropes add. The pull stalls where the turn is LINE.maxG, as the reel always has, and a taut rope breaks at GRAV.breakG.
 // Letting go changes nothing: you leave with the speed you have. Pulling burns the tank, and only footing fills it.
 import * as THREE from 'three';
-import { V3, GRAV, LINE, STEP, R, IMPACT_TIERS } from './constants.js';
+import { V3, GRAV, LINE, STEP, R, IMPACT_TIERS, sq } from './constants.js';
 import { W, emit } from './ctx.js';
 import { tether, anchored, crawlAxes, sweepEnv } from './physics.js';
 import { freezePart } from './combat.js';
@@ -71,7 +71,7 @@ function through(a, b) {
 // the point on box st's edge (faces inAx/inSg and outAx/outSg) where a rope from a to p is shortest, into out
 function edgePoint(st, f, a, p, out) {
   const c = 3 - f.inAx - f.outAx, e1 = (f.inSg > 0 ? st.max : st.min).getComponent(f.inAx) + f.inSg * WRAP.out, e2 = (f.outSg > 0 ? st.max : st.min).getComponent(f.outAx) + f.outSg * WRAP.out;
-  const da = Math.sqrt((a.getComponent(f.inAx) - e1) ** 2 + (a.getComponent(f.outAx) - e2) ** 2), dp = Math.sqrt((p.getComponent(f.inAx) - e1) ** 2 + (p.getComponent(f.outAx) - e2) ** 2);
+  const da = Math.sqrt(sq(a.getComponent(f.inAx) - e1) + sq(a.getComponent(f.outAx) - e2)), dp = Math.sqrt(sq(p.getComponent(f.inAx) - e1) + sq(p.getComponent(f.outAx) - e2));
   const za = a.getComponent(c), z = za + (p.getComponent(c) - za) * (da + dp > 1e-9 ? da / (da + dp) : 0);
   out.setComponent(f.inAx, e1); out.setComponent(f.outAx, e2); out.setComponent(c, Math.max(st.min.getComponent(c), Math.min(st.max.getComponent(c), z))); return out;
 }

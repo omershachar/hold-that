@@ -528,8 +528,8 @@ test('in the room the ranges were tuned for, an army that set up first stays on 
   const k = zAt('deep', 150); assert.ok(k > -20, `on The Deep they have come forward to z ${k.toFixed(0)}`);
 });
 
-// a todo: its two asserts were swallowed by a comment until tools/check-comments.mjs found them, and the second fails (the legs take the shot, and the suit is out all the same): a rule to look at in src/sim/
-test.todo('on The Deep a cover army fights feet first: a shot from the front lands on its legs and does not take it out', () => {
+// (its asserts were swallowed by a comment until tools/check-comments.mjs found them, and failed: since the pose became a command (c5426a9) a new world's bots stood upright until the first tick)
+test('on The Deep a cover army fights feet first: a shot from the front lands on its legs and does not take it out', () => {
   const w = createWorld({ battle: 1, seats: [0], seed: 7, map: 'deep' }); bind(w); const s = w.armies[1].toons[1][0], from = s.pos.clone().add(V3(0, 0, 8));
   w.stars = []; fireRay(w.pilots[0].soldier, from, V3(0, 0, -1)); // (from where the star it hides behind would have stopped the shot)
   assert.ok(s.fr.legs, 'the legs took it'); assert.ok(!s.full && !s.disabled, 'still in the fight');

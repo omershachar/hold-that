@@ -1,6 +1,6 @@
 // Flash guns: hit zones, per-part freezing, shots for pilots and the AI.
 import * as THREE from 'three';
-import { R, V3, EYE, TUNE, GATE_Z, GUARD, GRAV } from './constants.js';
+import { R, V3, EYE, TUNE, GATE_Z, GUARD, GRAV, dcos, dacos } from './constants.js';
 import { W, emit, gauss } from './ctx.js';
 import { rayEnv, raySphere } from './physics.js';
 import { arenaOut } from './modes.js';
@@ -22,7 +22,7 @@ export function zoneOf(s, hitPoint) {
 }
 
 // The guard. `d` is the way the thing arriving travels: a guard stops what comes from inside the cone round its owner's look, nothing else
-const guardCone = o => o.blade2 ? Math.cos(Math.acos(GUARD.cone) * GUARD.twin) : GUARD.cone; // (two swords cover a wider front)
+const guardCone = o => o.blade2 ? dcos(dacos(GUARD.cone) * GUARD.twin) : GUARD.cone; // (two swords cover a wider front)
 export const guards = (o, d) => o.guard && !o.full && o.aim.dot(d) < -guardCone(o);
 // With the real swing on (the world's `swing`, or TUNE.swing for every world) there is one rule for everything, a swing, a thrown blade and a shot: where it lands. A raised guard covers the part of the body within its cone round the way its owner looks,
 // and what lands at `at` inside that cover is stopped, whichever way it was travelling; what lands on the flank or the back is not. With the swing off it is the rule above

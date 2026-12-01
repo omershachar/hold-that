@@ -2,7 +2,7 @@
 // pushing off, body-body collisions that trade momentum (and spin a frozen suit), carrying a frozen body,
 // and the ray queries the flash gun and the AI use.
 import * as THREE from 'three';
-import { H, HX, HY, GRAV, GATE_HALF, GATE_R, SPHERE_R, CORRIDOR, R, BODY_R, REACH, V3, INERTIA, ABSORB, LEGS, LINE, SWING, SPIN, HOLD, LEGS_DRIFT, GRID } from './constants.js';
+import { H, HX, HY, GRAV, GATE_HALF, GATE_R, SPHERE_R, CORRIDOR, R, BODY_R, REACH, V3, INERTIA, ABSORB, LEGS, LINE, SWING, SPIN, HOLD, LEGS_DRIFT, GRID, dexp, sq, qAxisAngle, qSlerp } from './constants.js';
 import { W, emit } from './ctx.js';
 import { gridOf, gridOfList, near, alongRay, coversAll } from './grid.js';
 import { blockStep, noteHit, noteBump, contactInvMass } from './formation.js';
@@ -31,7 +31,7 @@ function addSpin(s, r, J) {
 // a frozen suit keeps whatever spin it was given: nothing in the room damps it but what it hits
 function tumble(s, dt) {
   const w = s.spin.length(); if (w < 1e-4) return;
-  _dq.setFromAxisAngle(_v.copy(s.spin).divideScalar(w), w * dt); s.q.premultiply(_dq).normalize();
+  qAxisAngle(_dq, _v.copy(s.spin).divideScalar(w), w * dt); s.q.premultiply(_dq).normalize();
   s.up.set(0, 1, 0).applyQuaternion(s.q); s.fwd.set(0, 0, 1).applyQuaternion(s.q);
 }
 // a live body's angular momentum is constant in the air: tucking speeds it up, arms out slows it. The look does not turn with it:
@@ -40,15 +40,15 @@ export const poseInertia = s => s.tucked ? SPIN.tuck : s.wantGrab && !s.contact 
 function liveSpin(s, dt) {
   const I = poseInertia(s); if (I !== s.I) { s.spin.multiplyScalar(s.I / I); s.I = I; }
   const w = s.spin.length();
-  if (w < 1e-4) { if (s.tq.w < 0.9999) s.tq.slerp(_dq.identity(), Math.min(1, 8 * dt)); return; }
-  _dq.setFromAxisAngle(_v.copy(s.spin).divideScalar(w), w * dt); s.tq.premultiply(_dq).normalize();
+  if (w < 1e-4) { if (s.tq.w < 0.9999) qSlerp(s.tq, _dq.identity(), Math.min(1, 8 * dt)); return; }
+  qAxisAngle(_dq, _v.copy(s.spin).divideScalar(w), w * dt); s.tq.premultiply(_dq).normalize();
 }
 const stopSpin = s => { s.spin.set(0, 0, 0); };
 
 // half the side of a box room's gate opening: none at all in a room without gates (the wilds: its walls are the edge of the map), so nothing is ever over one
 const gateHalf = () => W.noGates ? -Infinity : GATE_HALF;
 // is a point over the gate opening (in x, y)? Square in the steel room, round in the sphere
-export const overGate = (x, y, margin = 0) => W.round ? x * x + y * y < (GATE_R - margin) ** 2 : Math.abs(x) < gateHalf() - margin && Math.abs(y) < gateHalf() - margin;
+export const overGate = (x, y, margin = 0) => W.round ? x * x + y * y < sq(GATE_R - margin) : Math.abs(x) < gateHalf() - margin && Math.abs(y) < gateHalf() - margin;
 
 /* an octahedral star: |x| + |y| + |z| <= s about its centre. Signed distance from p (negative inside), with the outward
    normal at the nearest point written to outN. By the regions of the shape's faces and edges; the vertices come with the edges */
@@ -173,7 +173,7 @@ function bounce(s, n) {
     // under gravity a body with no hands for it that meets footing slowly stays down: the ground takes what was going into it, a share of its weight from the slide, and its tumble
     if (W.gravity && n.y >= GRAV.footing && speed < GRAV.rest && !s.absorb && !s.swing && !s.orb && !catches(s, speed)) {
       s.vel.addScaledVector(n, -vn); const sl = s.vel.length(), cut = GRAV.friction * W.gravity * tickDt; if (sl <= cut) s.vel.set(0, 0, 0); else s.vel.multiplyScalar(1 - cut / sl);
-      s.spin.multiplyScalar(Math.exp(-GRAV.roll * tickDt)); return;
+      s.spin.multiplyScalar(dexp(-GRAV.roll * tickDt)); return;
     }
     if (s.absorb) { s.vel.addScaledVector(n, -vn); return; } // already folding onto this surface: it just holds you off it
     // swung into it: gently you fold on, hard and it takes everything the swing had
@@ -320,7 +320,7 @@ export function physicsStep(dt) {
     if (s.full) { if (!s.heldBy) tumble(s, dt); } else liveSpin(s, dt);
     if (s.heldBy) { s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; }
     if (s.grab && s.contact && !s.full) s.vel.set(0, 0, 0);
-    if (s.absorb) { const a = s.absorb; a.t += dt; if (s.full || !s.contact && a.t > dt * 2) s.absorb = null; else if (a.t >= a.T) { s.absorb = null; s.vel.set(0, 0, 0); s.grab = true; } else if (s.wantGrab) s.vel.multiplyScalar(Math.exp(-5 * dt / a.T)); else { const sp = s.vel.length(), x = a.t / a.T, y = (a.t - dt) / a.T, was = a.v0 * (1 - y * y * y); if (W.gravity && sp < was * (1 - 1e-9)) a.v0 *= sp / was; if (sp > 1e-6) s.vel.multiplyScalar(a.v0 * (1 - x * x * x) / sp); } } // under gravity the slide only ever runs down: what a surface met since took off (a second face, a corner) is gone from the fold too, not handed back. (A weightless room keeps the old fold, whose hashes are pinned)
+    if (s.absorb) { const a = s.absorb; a.t += dt; if (s.full || !s.contact && a.t > dt * 2) s.absorb = null; else if (a.t >= a.T) { s.absorb = null; s.vel.set(0, 0, 0); s.grab = true; } else if (s.wantGrab) s.vel.multiplyScalar(dexp(-5 * dt / a.T)); else { const sp = s.vel.length(), x = a.t / a.T, y = (a.t - dt) / a.T, was = a.v0 * (1 - y * y * y); if (W.gravity && sp < was * (1 - 1e-9)) a.v0 *= sp / was; if (sp > 1e-6) s.vel.multiplyScalar(a.v0 * (1 - x * x * x) / sp); } } // under gravity the slide only ever runs down: what a surface met since took off (a second face, a corner) is gone from the fold too, not handed back. (A weightless room keeps the old fold, whose hashes are pinned)
     // crawling: hand over hand along the surface being touched, glued to it
     if (s.crawl && s.contact && !s.full) {
       const cn = s.contact.n; _v.copy(s.crawl).addScaledVector(cn, -s.crawl.dot(cn)); s.vel.copy(_v); s.grab = false;
@@ -424,7 +424,7 @@ function holdStep(dt) {
       const Ib = 2 * SPIN.normal, Ip = pairI(h); h.w.copy(h.L0).divideScalar(Ip + Ib).add(_c); h.wb.copy(h.L0).addScaledVector(h.w, -Ip).divideScalar(Ib);
     }
     const w = h.w.length();
-    if (w > 1e-5) { _dq.setFromAxisAngle(_a.copy(h.w).divideScalar(w), w * dt); h.dir.applyQuaternion(_dq).normalize(); if (o.full) { o.q.premultiply(_dq).normalize(); o.up.set(0, 1, 0).applyQuaternion(o.q); o.fwd.set(0, 0, 1).applyQuaternion(o.q); } }
+    if (w > 1e-5) { qAxisAngle(_dq, _a.copy(h.w).divideScalar(w), w * dt); h.dir.applyQuaternion(_dq).normalize(); if (o.full) { o.q.premultiply(_dq).normalize(); o.up.set(0, 1, 0).applyQuaternion(o.q); o.fwd.set(0, 0, 1).applyQuaternion(o.q); } }
     if (fixedS) o.pos.copy(s.pos).addScaledVector(h.dir, HOLD.grip);
     else if (fixedO) s.pos.copy(o.pos).addScaledVector(h.dir, -HOLD.grip);
     else { _c.copy(s.pos).multiplyScalar(s.mass).addScaledVector(o.pos, o.mass).divideScalar(M); s.pos.copy(_c).addScaledVector(h.dir, -HOLD.grip * o.mass / M); o.pos.copy(_c).addScaledVector(h.dir, HOLD.grip * s.mass / M); }

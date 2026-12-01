@@ -1,7 +1,7 @@
 // Arena rules: Duel, Team Deathmatch, Capture the Flag and Dead Orbit (survival against the Drift).
 // Respawns at your own gate, scores, flags that drift, bounce and can be thrown, and waves that crawl out of the
 // walls. Everything here runs inside step(), like the rest of the sim: seeded, no DOM.
-import { GATE_Z, H, SPHERE_R, R, V3, FLAG, LINE, GRAV, DUEL_START, clamp, quatFromUpFwd } from './constants.js';
+import { GATE_Z, H, SPHERE_R, R, V3, FLAG, LINE, GRAV, DUEL_START, clamp, quatFromUpFwd, dsin, dcos, sq } from './constants.js';
 import { OUR_ARMY, RIVAL_ARMY, HORDE_ARMY } from './battles.js';
 import { W, emit, log, rand } from './ctx.js';
 import { nearestSurface, anchored, releaseBody } from './physics.js';
@@ -48,7 +48,7 @@ function setupSurvival(w, def, survivors) {
   // vents: hatches in the walls the Drift crawls out of (never in a gate)
   const r = w.rng; w.vents = [];
   if (w.round) { // through the glass, anywhere clear of the hubs
-    for (let i = 0; i < 10; i++) { const a = i * 2.399963 + r(), z = (r() - 0.5) * 1.3, c = Math.sqrt(1 - z * z), n = V3(-Math.cos(a) * c, -Math.sin(a) * c, -z); w.vents.push({ pos: n.clone().multiplyScalar(-SPHERE_R), n }); }
+    for (let i = 0; i < 10; i++) { const a = i * 2.399963 + r(), z = (r() - 0.5) * 1.3, c = Math.sqrt(1 - z * z), n = V3(-dcos(a) * c, -dsin(a) * c, -z); w.vents.push({ pos: n.clone().multiplyScalar(-SPHERE_R), n }); }
   } else for (let i = 0; i < 10; i++) {
     const axis = i % 3, sg = (i >> 1) % 2 ? 1 : -1, n = V3(); n.setComponent(axis, -sg);
     const p = V3((r() - 0.5) * 90, (r() - 0.5) * 90, (r() - 0.5) * 90); p.setComponent(axis, sg * H);
@@ -59,7 +59,7 @@ function setupSurvival(w, def, survivors) {
 }
 // the six faces of the fort, a few soldiers to a face
 function placeOnFort(s, st, i) {
-  if (st.s) { const a = i * 2.399963, y = 1 - 2 * ((i % 6) + 0.5) / 6, c = Math.sqrt(1 - y * y); s.pos.copy(onOcta(st, Math.cos(a) * c, y, Math.sin(a) * c)); s.vel.set(0, 0, 0); s.grab = true; return; }
+  if (st.s) { const a = i * 2.399963, y = 1 - 2 * ((i % 6) + 0.5) / 6, c = Math.sqrt(1 - y * y); s.pos.copy(onOcta(st, dcos(a) * c, y, dsin(a) * c)); s.vel.set(0, 0, 0); s.grab = true; return; }
   const face = i % 6, axis = face >> 1, sg = face % 2 ? 1 : -1, row = Math.floor(i / 6);
   s.pos.copy(st.c); s.pos.setComponent(axis, st.c.getComponent(axis) + sg * (st.h.getComponent(axis) + R + 0.05));
   const a2 = (axis + 1) % 3; s.pos.setComponent(a2, st.c.getComponent(a2) + (row % 2 ? 1 : -1) * Math.min(2 + row, st.h.getComponent(a2) - 0.5));
@@ -185,7 +185,7 @@ function ctfStep(dt) {
     }
     // touch: the owners send a loose flag home; anyone else picks it up
     for (const s of W.soldiers) {
-      if (!isActive(s) || s.carry || s.pos.distanceToSquared(f.pos) > (FLAG.touch + 0.3) ** 2) continue;
+      if (!isActive(s) || s.carry || s.pos.distanceToSquared(f.pos) > sq(FLAG.touch + 0.3)) continue;
       if (s.army.side === f.side) { if (f.state === 'loose') { homeFlag(f, 'returned', s); const ps = pilotStats(s); if (ps) ps.returns++; } break; }
       if (s.id === f.noCatch && W.time < f.noCatchT) continue;
       takeFlag(f, s); break;
@@ -199,7 +199,7 @@ function survivalStep(dt) {
   // reviving: a teammate holding on beside a frozen survivor thaws it
   for (const s of survivors) {
     if (s.outT == null) continue;
-    let helper = null; for (const m of survivors) if (m !== s && isActive(m) && m.wantGrab && m.pos.distanceToSquared(s.pos) < REVIVE_REACH ** 2) { helper = m; break; }
+    let helper = null; for (const m of survivors) if (m !== s && isActive(m) && m.wantGrab && m.pos.distanceToSquared(s.pos) < sq(REVIVE_REACH)) { helper = m; break; }
     s.reviveT = helper ? s.reviveT + dt : Math.max(0, s.reviveT - dt * 0.5);
     if (s.reviveT >= REVIVE_TIME) { thaw(s); emit('revive', { id: s.id, by: helper.id }); const ps = pilotStats(helper); if (ps) ps.revives++; }
   }

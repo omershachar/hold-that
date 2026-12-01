@@ -2,7 +2,7 @@
 // enemy commander that assigns toon roles, chases what it sees and can be fooled.
 // A bot's brain does one thing to the world: it fills in a command, the same one a pilot sends, and world.js applies it the same way. It reads what it likes and touches nothing.
 import * as THREE from 'three';
-import { H, GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, EYE, PUSH_MIN, PUSH_MAX, CHARGE_TIME, PILOT_CRAWL, KICK_POWER, TRIM, TUNE, BLADE, swordOf, whipOf, ARC, STYLES, WHIP, LINE, STEP, SWING, HOLD, V3, clamp, quatFromUpFwd } from './constants.js';
+import { H, GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, EYE, PUSH_MIN, PUSH_MAX, CHARGE_TIME, PILOT_CRAWL, KICK_POWER, TRIM, TUNE, BLADE, swordOf, whipOf, ARC, STYLES, WHIP, LINE, STEP, SWING, HOLD, V3, clamp, quatFromUpFwd, dsin, dcos, sq } from './constants.js';
 import { WAIST_GAPS } from './battles.js';
 import { W, rand, log } from './ctx.js';
 import { canLine } from './line.js';
@@ -58,13 +58,13 @@ function enemyList(army) {
 function acquireTarget(s) {
   // someone shooting at this toon from beyond the usual range gets an answer, as long as they can be seen
   const th = s.ai.threat;
-  if (th && isActive(th) && W.time - s.ai.threatT < 8 && th.pos.distanceToSquared(s.pos) < (120 * roomK()) ** 2 && los(s.pos, th.pos)) return th;
+  if (th && isActive(th) && W.time - s.ai.threatT < 8 && th.pos.distanceToSquared(s.pos) < sq(120 * roomK()) && los(s.pos, th.pos)) return th;
   const list = enemyList(s.army); let best = null; const cands = [];
   // an AI army defends its own gate before anything else: an enemy on it is the one to shoot
-  if (s.army.commander === 'ai') { const gz = GATE_Z[s.army.side]; for (const e of list) if (isActive(e) && Math.abs(e.pos.z - gz) < 12 && Math.abs(e.pos.x) < 14 && Math.abs(e.pos.y) < 14 && e.pos.distanceToSquared(s.pos) < (80 * roomK()) ** 2 && los(s.pos, e.pos)) return e; }
+  if (s.army.commander === 'ai') { const gz = GATE_Z[s.army.side]; for (const e of list) if (isActive(e) && Math.abs(e.pos.z - gz) < 12 && Math.abs(e.pos.x) < 14 && Math.abs(e.pos.y) < 14 && e.pos.distanceToSquared(s.pos) < sq(80 * roomK()) && los(s.pos, e.pos)) return e; }
   // normal engagement range is 60 m; in the mop-up, when few enemies remain, they are hunted anywhere in the room
   let alive = 0; for (const e of list) if (isActive(e)) alive++;
-  const maxD2 = alive <= 8 ? (200 * roomK()) ** 2 : 60 * 60;
+  const maxD2 = alive <= 8 ? sq(200 * roomK()) : 60 * 60;
   for (const e of list) { if (e.full) continue; const d2 = e.pos.distanceToSquared(s.pos); if (d2 < maxD2) cands.push([d2 + (e.disabled ? 900 : 0), e]); }
   cands.sort((a, b) => a[0] - b[0]);
   let checks = 0;
@@ -211,7 +211,7 @@ function sweepKeys(s, aim, dir) {
   const c = s.ai.cmd, a = s.ai; if (s.contact && s.pushCd <= 0 && (s.crawl || s.vel.lengthSq() <= PILOT_CRAWL * PILOT_CRAWL)) return; // hands on a surface would read these keys as a crawl: the blade goes its plain way
   _sq.fromArray(c.q); _su.set(0, 1, 0).applyQuaternion(_sq); _su.addScaledVector(aim, -_su.dot(aim));
   if (_su.lengthSq() < 1e-6) { _su.set(0, 0, -1).applyQuaternion(_sq); _su.addScaledVector(aim, -_su.dot(aim)); } _su.normalize(); _st.crossVectors(aim, _su);
-  let x, y; if (dir) { x = dir.dot(_st); y = dir.dot(_su); } else { const g = Math.floor(rand(BOT_SWING.sweeps)) * 2 * Math.PI / BOT_SWING.sweeps; x = Math.cos(g); y = Math.sin(g); }
+  let x, y; if (dir) { x = dir.dot(_st); y = dir.dot(_su); } else { const g = Math.floor(rand(BOT_SWING.sweeps)) * 2 * Math.PI / BOT_SWING.sweeps; x = dcos(g); y = dsin(g); }
   const l = Math.hypot(x, y); if (l < 1e-3) { x = -1; y = 0; } else { x /= l; y /= l; }
   (a.keys || (a.keys = [0, 0]))[0] = c.move[0]; a.keys[1] = c.move[1]; a.keysOut = true; c.move[0] = x; c.move[1] = y;
 }
@@ -231,7 +231,7 @@ export function swingFight(s) {
   if (a.holding) { if (e) a.holdT = W.time + BOT_SWING.holdFor[k]; if (W.time < a.holdT && s.staggerT <= W.time) { c.guard = true; return; } a.holding = a.guardUp = false; c.guard = false; }
   // it goes up on one roll after each swing of its own (or chain of them, once the moment to go on from a landed one has passed), if the one it fights could cut it from where they are
   if (s.arc) a.swungT0 = s.arc.t0; else if (a.swungT0 != null && a.heldT0 !== a.swungT0 && !chainOpen(s)) { a.heldT0 = a.swungT0; const o = a.target;
-    if (BOT_SWING.hold[k] > 0 && s.staggerT <= W.time && o && isActive(o) && !o.dormant && o.blade && o.hand === 'blade' && o.staggerT <= W.time && o.pos.distanceToSquared(s.pos) < (R + swordOf(W) + BOT_SWING.pad) ** 2 && rand() < BOT_SWING.hold[k]) {
+    if (BOT_SWING.hold[k] > 0 && s.staggerT <= W.time && o && isActive(o) && !o.dormant && o.blade && o.hand === 'blade' && o.staggerT <= W.time && o.pos.distanceToSquared(s.pos) < sq(R + swordOf(W) + BOT_SWING.pad) && rand() < BOT_SWING.hold[k]) {
       setAim(c, _sp.subVectors(o.pos, _sg).normalize()); c.guard = true; a.guardUp = a.holding = true; a.holdT = W.time + BOT_SWING.holdFor[k]; a.parry = null; return; } }
   if (!e) { a.parry = null; if (a.guardUp) { a.guardUp = false; c.guard = false; } }
   else {
@@ -335,7 +335,7 @@ function seek(s, goal, arrive = 2.4) {
 const PEEK_AFTER = 5;
 const peeking = s => !s.ai.target && W.time - (s.ai.sawT ?? 0) > PEEK_AFTER;
 function rimOf(star, i) {
-  const a = i * 2.399963, x = Math.cos(a), y = Math.sin(a), ax = Math.abs(x), ay = Math.abs(y);
+  const a = i * 2.399963, x = dcos(a), y = dsin(a), ax = Math.abs(x), ay = Math.abs(y);
   if (star.s) { const k = (star.s + (R + 0.05) * Math.sqrt(3)) / (ax + ay); return V3(star.c.x + x * k, star.c.y + y * k, star.c.z); }
   const k = Math.min((star.h.x + R + 0.05) / (ax || 1e-6), (star.h.y + R + 0.05) / (ay || 1e-6)); return V3(star.c.x + x * k, star.c.y + y * k, star.c.z);
 }
@@ -387,12 +387,12 @@ function toonGoal(s) {
     case 'follow': {
       if (!lead) break;
       // ring around the leader, in the leader's frame
-      const ang = (s.idx / 8) * Math.PI * 2; const off = V3(Math.cos(ang) * 4.6, Math.sin(ang) * 4.6, 2.5 + (s.idx % 3) * 1.2);
+      const ang = (s.idx / 8) * Math.PI * 2; const off = V3(dcos(ang) * 4.6, dsin(ang) * 4.6, 2.5 + (s.idx % 3) * 1.2);
       off.applyQuaternion(lead.q); s.ai.cmd.tuck = true; return { goal: lead.pos.clone().add(off), arrive: 3.5 };
     }
     case 'lock': {
       // fly to the leader and grip on: the block gathers them when they are close (formation.js)
-      if (!lead) break; s.ai.cmd.tuck = true; const ang = (s.idx / 8) * Math.PI * 2; return { goal: lead.pos.clone().add(V3(Math.cos(ang) * 2.4, Math.sin(ang) * 2.4, 0)), arrive: 3 };
+      if (!lead) break; s.ai.cmd.tuck = true; const ang = (s.idx / 8) * Math.PI * 2; return { goal: lead.pos.clone().add(V3(dcos(ang) * 2.4, dsin(ang) * 2.4, 0)), arrive: 3 };
     }
     case 'gate': {
       // four able soldiers take the corners (inside the gate's throat, helmets on the corner), the rest go through
@@ -444,7 +444,7 @@ function assaultCrew(toon) {
 // the line to the aim that a whole block can fly furthest down: straight at it, or a little to either side
 function clearLine(lead, aim, out) {
   _wd.subVectors(aim, lead.pos).normalize(); _wp.set(_wd.z, 0, -_wd.x).normalize(); _v2.crossVectors(_wd, _wp); let best = -1;
-  for (let i = 0; i < 9; i++) { const a = i === 0 ? 0 : (i - 1) / 8 * Math.PI * 2 + 0.4, k = i === 0 ? 0 : 0.2 + (i % 2) * 0.2; _e.copy(_wd).addScaledVector(_wp, Math.cos(a) * k).addScaledVector(_v2, Math.sin(a) * k).normalize();
+  for (let i = 0; i < 9; i++) { const a = i === 0 ? 0 : (i - 1) / 8 * Math.PI * 2 + 0.4, k = i === 0 ? 0 : 0.2 + (i % 2) * 0.2; _e.copy(_wd).addScaledVector(_wp, dcos(a) * k).addScaledVector(_v2, dsin(a) * k).normalize();
     const t = sweepEnv(lead.pos, _e, 3) * (1 - k * 0.5); if (t > best) { best = t; out.copy(_e); } }
   return out;
 }
@@ -654,7 +654,7 @@ function ctfGoal(s) {
 }
 // the six faces of the fort, a slot each; a frozen teammate close by and no Drifter on top of them: go thaw them
 function fortPoint(st, i) {
-  if (st.s) { const a = i * 2.399963, y = 1 - 2 * ((i % 8) + 0.5) / 8; return onOcta(st, Math.cos(a) * Math.sqrt(1 - y * y), y, Math.sin(a) * Math.sqrt(1 - y * y)); } // a point on the fort, round it by the golden angle
+  if (st.s) { const a = i * 2.399963, y = 1 - 2 * ((i % 8) + 0.5) / 8; return onOcta(st, dcos(a) * Math.sqrt(1 - y * y), y, dsin(a) * Math.sqrt(1 - y * y)); } // a point on the fort, round it by the golden angle
   const face = (i + 1) % 6, axis = face >> 1, sg = face % 2 ? 1 : -1, p = st.c.clone();
   p.setComponent(axis, st.c.getComponent(axis) + sg * (st.h.getComponent(axis) + R + 0.05)); return p;
 }

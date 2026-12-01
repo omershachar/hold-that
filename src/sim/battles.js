@@ -1,5 +1,5 @@
 // Drill definitions and star layouts. Pure data plus a seeded layout generator.
-import { mulberry } from './constants.js';
+import { mulberry, dsin, dcos } from './constants.js';
 
 export const OUR_ARMY = { name: 'Kestrel Army', short: 'Kestrel', color: 0x4f9fd8 };
 // the side-1 army when it is commanded by people (versus)
@@ -78,7 +78,7 @@ export const MINOR_STAR = 3;
 export function sphereLayout(kind, seed) {
   const r = mulberry(seed), out = [];
   const add = (x, y, z, s) => out.push([x, y, z, s]);
-  const ring = (z, rad, n, s, phase = 0) => { for (let i = 0; i < n; i++) { const a = phase + i / n * Math.PI * 2; add(Math.cos(a) * rad, Math.sin(a) * rad, z, s); } };
+  const ring = (z, rad, n, s, phase = 0) => { for (let i = 0; i < n; i++) { const a = phase + i / n * Math.PI * 2; add(dcos(a) * rad, dsin(a) * rad, z, s); } };
   const both = (z, rad, n, s, phase = 0) => { ring(z, rad, n, s, phase); ring(-z, rad, n, s, phase + Math.PI / n); };
   // a big star with smaller ones touching its faces, the way the room's clusters sit
   const cluster = (x, y, z, s, n = 2) => { add(x, y, z, s); const d = [[1, 1, 1], [-1, 1, -1], [1, -1, -1], [-1, -1, 1]]; for (let i = 0; i < n; i++) { const k = d[(i + Math.floor(r() * 4)) % 4], t = s * 0.5, g = (s + t) / 3; add(x + k[0] * g, y + k[1] * g, z + k[2] * g, t); } };
@@ -98,10 +98,10 @@ export function sphereLayout(kind, seed) {
     // a disc of stars across the waist of the room, with a gap or two to find
     gates(); ring(-4, 14, 6, 6, 0); ring(-4, 30, 10, 6, 0.3); ring(-4, 46, 12, 5, 0.1); add(0, 0, -4, 6); both(34, 30, 4, 4.5, 0.4); ring(-32, 16, 3, 5, 0.2);
   } else if (kind === 'arena') {
-    gates(); add(0, 0, 0, 7); ring(0, 22, 3, 4, 0.5); both(18, 28, 6, 5, 0.2); both(32, 34, 5, 4, 0.7); both(8, 44, 5, 2.4, 0.1); for (let i = 0; i < 4; i++) { const a = r() * 6.28, rad = 20 + r() * 16, z = 10 + r() * 24; cluster(Math.cos(a) * rad, Math.sin(a) * rad, z, 3.2, 1); cluster(-Math.cos(a) * rad, -Math.sin(a) * rad, -z, 3.2, 1); }
+    gates(); add(0, 0, 0, 7); ring(0, 22, 3, 4, 0.5); both(18, 28, 6, 5, 0.2); both(32, 34, 5, 4, 0.7); both(8, 44, 5, 2.4, 0.1); for (let i = 0; i < 4; i++) { const a = r() * 6.28, rad = 20 + r() * 16, z = 10 + r() * 24; cluster(dcos(a) * rad, dsin(a) * rad, z, 3.2, 1); cluster(-dcos(a) * rad, -dsin(a) * rad, -z, 3.2, 1); }
   } else { // balanced
     gates(); add(0, 0, 0, 6); both(14, 22, 6, 5.5, 0.15); both(30, 34, 8, 5, 0.4); both(6, 46, 8, 3.2, 0.2); both(40, 20, 4, 2.2, 0.6);
-    for (let i = 0; i < 3; i++) { const a = r() * 6.28, rad = 16 + r() * 18, z = 16 + r() * 20; cluster(Math.cos(a) * rad, Math.sin(a) * rad, z, 3.4, 2); cluster(-Math.cos(a) * rad, -Math.sin(a) * rad, -z, 3.4, 2); }
+    for (let i = 0; i < 3; i++) { const a = r() * 6.28, rad = 16 + r() * 18, z = 16 + r() * 20; cluster(dcos(a) * rad, dsin(a) * rad, z, 3.4, 2); cluster(-dcos(a) * rad, -dsin(a) * rad, -z, 3.4, 2); }
   }
   return out;
 }
@@ -110,24 +110,24 @@ export function sphereLayout(kind, seed) {
    lanes either side of the axis, a bastion in front of each gate, and thickets to work through. Point-symmetric, so neither side
    has the better room. The waist decides the battle: whoever holds the gaps sees both ways */
 const GAP_ANGLES = [0.6, 2.7, 4.8];
-export const WAIST_GAPS = GAP_ANGLES.map(g => [Math.cos(g) * 58, Math.sin(g) * 58]); // the middle of each gap, on the wall's plane
+export const WAIST_GAPS = GAP_ANGLES.map(g => [dcos(g) * 58, dsin(g) * 58]); // the middle of each gap, on the wall's plane
 export function deepLayout(kind, seed) {
   const r = mulberry(seed), half = [], all = [];
   const add = (x, y, z, s) => half.push([x, y, z, s]);
-  const ring = (z, rad, n, s, ph = 0, gap = 0) => { for (let i = 0; i < n; i++) { if (gap && i % gap === 0) continue; const a = ph + i / n * Math.PI * 2; add(Math.cos(a) * rad, Math.sin(a) * rad, z, s); } };
+  const ring = (z, rad, n, s, ph = 0, gap = 0) => { for (let i = 0; i < n; i++) { if (gap && i % gap === 0) continue; const a = ph + i / n * Math.PI * 2; add(dcos(a) * rad, dsin(a) * rad, z, s); } };
   // the bastion: two big stars flanking the door, a screen ahead of them, handholds all round
   add(-20, 0, 94, 9); add(20, 0, 94, 9); add(0, -20, 92, 7); add(0, 20, 92, 7); ring(78, 16, 6, 5, 0.3); ring(96, 34, 10, 2, 0.1);
   // the lanes: a wall of big stars each side, leaving a corridor along the axis and flanks beyond
   for (const z of [62, 46, 30]) for (const sx of [-1, 1]) { add(sx * 18, -10, z, 8); add(sx * 18, 10, z, 8); add(sx * 42, (r() - 0.5) * 30, z + 6, 7); }
   // thickets in the flanks: dense, slow, and hard to see through
-  for (let i = 0; i < 26; i++) { const a = r() * 6.283, rad = 50 + r() * 34, z = 14 + r() * 64, s = 2 + r() * 3.5; if (Math.hypot(rad, z) + s < 108) add(Math.cos(a) * rad, Math.sin(a) * rad, z, s); }
+  for (let i = 0; i < 26; i++) { const a = r() * 6.283, rad = 50 + r() * 34, z = 14 + r() * 64, s = 2 + r() * 3.5; if (Math.hypot(rad, z) + s < 108) add(dcos(a) * rad, dsin(a) * rad, z, s); }
   // cover in the open centre of each half
-  for (let i = 0; i < 8; i++) { const a = r() * 6.283, rad = 6 + r() * 28, z = 12 + r() * 12; add(Math.cos(a) * rad, Math.sin(a) * rad, z, 3.5 + r() * 2); }
+  for (let i = 0; i < 8; i++) { const a = r() * 6.283, rad = 6 + r() * 28, z = 12 + r() * 12; add(dcos(a) * rad, dsin(a) * rad, z, 3.5 + r() * 2); }
   for (const [x, y, z, s] of half) { all.push([x, y, z, s]); all.push([-x, -y, -z, s]); }
   // the waist: one wall, three gaps in it, belonging to neither side
   const wall = []; for (const [rad, n, s] of [[0, 1, 8], [18, 8, 7.5], [36, 13, 7.5], [54, 19, 7.5], [72, 24, 7.5], [90, 30, 7]]) for (let i = 0; i < n; i++) {
-    const a = i / n * Math.PI * 2 + rad * 0.01, x = Math.cos(a) * rad, y = Math.sin(a) * rad;
-    if (GAP_ANGLES.some(g => Math.abs(Math.atan2(Math.sin(a - g), Math.cos(a - g))) < 0.3) && rad > 20 && rad < 80) continue;
+    const a = i / n * Math.PI * 2 + rad * 0.01, x = dcos(a) * rad, y = dsin(a) * rad;
+    if (GAP_ANGLES.some(g => Math.abs(Math.atan2(dsin(a - g), dcos(a - g))) < 0.3) && rad > 20 && rad < 80) continue;
     wall.push([x, y, 0, s]);
   }
   if (kind === 'hive') return [[0, 0, 0, 16], ...all, ...wall.filter(w => Math.hypot(w[0], w[1]) > 20)]; // Dead Orbit's fort, always first
@@ -178,7 +178,7 @@ export function starLayout(kind, seed) {
   } else if (kind === 'hive') {
     // a fort in the middle the survivors can hold, and scattered rocks the Drift hops between
     add(0, 0, 0, 12, 12, 12); add(0, 0, 13, 8, 4, 6); add(0, 0, -13, 8, 4, 6); add(13, 0, 0, 6, 4, 8); add(-13, 0, 0, 6, 4, 8);
-    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + r() * 0.4, rr = 30 + r() * 14, s = 4 + r() * 4; add(Math.cos(a) * rr, (r() - 0.5) * 70, Math.sin(a) * rr, s, s, s); }
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + r() * 0.4, rr = 30 + r() * 14, s = 4 + r() * 4; add(dcos(a) * rr, (r() - 0.5) * 70, dsin(a) * rr, s, s, s); }
   } else if (kind === 'training') {
     add(0, -8, 40, 8, 6, 8); add(14, 6, 26, 7, 7, 7); add(-12, 10, 8, 8, 8, 8); add(0, -4, -20, 10, 8, 8); add(18, -16, -40, 7, 7, 7); add(-20, 14, -44, 7, 7, 7);
   } else {

@@ -211,18 +211,8 @@ export const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export const fmtTime = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-/* sin and cos the same to the last bit in every JavaScript engine. Math.sin, Math.cos and Math.pow are not: Chrome 141 and Node 22 differ in the last bit
-   for some inputs (tools/math-agree.cjs), and a world stepped in the page then parts from the same world stepped on a server or in a replay. These use only
-   + - * / and Math.round, which every engine does exactly: the argument brought into [-pi/4, pi/4] (pi/2 in two parts, so the reduction loses nothing for |x| up to
-   about 1e6) and fdlibm's polynomials. Within a unit in the last place of Math.sin. New rules use these, never Math.sin or Math.cos (test/giants.test.mjs holds giants.js to it) */
-const PIO2_HI = 1.57079632673412561417, PIO2_LO = 6.07710050650619224932e-11, S1 = -1.66666666666666324348e-01, S2 = 8.33333333332248946124e-03, S3 = -1.98412698298579493134e-04,
-  S4 = 2.75573137070700676789e-06, S5 = -2.50507602534068634195e-08, S6 = 1.58969099521155010221e-10, C1 = 4.16666666666666019037e-02, C2 = -1.38888888888741095749e-03,
-  C3 = 2.48015872894767294178e-05, C4 = -2.75573143513906633035e-07, C5 = 2.08757232129817482790e-09, C6 = -1.13596475577881948265e-11;
-const ksin = x => { const z = x * x; return x + z * x * (S1 + z * (S2 + z * (S3 + z * (S4 + z * (S5 + z * S6))))); };
-const kcos = x => { const z = x * x, hz = 0.5 * z, w = 1 - hz; return w + (((1 - w) - hz) + z * z * (C1 + z * (C2 + z * (C3 + z * (C4 + z * (C5 + z * C6)))))); };
-function quad(x) { const k = Math.round(x / (PIO2_HI + PIO2_LO)); return [(x - k * PIO2_HI) - k * PIO2_LO, ((k % 4) + 4) % 4]; }
-export const dsin = x => { const [r, n] = quad(x); return n === 0 ? ksin(r) : n === 1 ? kcos(r) : n === 2 ? -ksin(r) : -kcos(r); };
-export const dcos = x => { const [r, n] = quad(x); return n === 0 ? kcos(r) : n === 1 ? -ksin(r) : n === 2 ? -kcos(r) : ksin(r); };
+// sin, cos, exp, log and the quaternion turns the same to the last bit in every engine (dmath.js); the rules use these, never Math's
+export * from './dmath.js';
 
 export function mulberry(seed) { let t = seed >>> 0; return () => { t += 0x6D2B79F5; let r = Math.imul(t ^ t >>> 15, 1 | t); r ^= r + Math.imul(r ^ r >>> 7, 61 | r); return ((r ^ r >>> 14) >>> 0) / 4294967296; }; }
 

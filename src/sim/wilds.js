@@ -2,7 +2,7 @@
    and in the middle a walled town, Hollowgate: a ring wall with two gates, streets, alleys, houses of two to six storeys with flat or stepped roofs, a square, two towers
    and bridges between houses. Everything is a box, among the world's stars, with a `part` that says what it is (WILDS.parts).
    Made from the world's seed by a random stream of its own (never the world's, never Math.random), so a seed is a map: the same on the room server and in every mirror. */
-import { mulberry } from './constants.js';
+import { mulberry, dsin, dcos } from './constants.js';
 
 /* size: the room, metres across x and z. tall: its height; floor: the room's floor (y), under the ground. block: a ground column's side and a ground block's height (m).
    base: the ground's height in blocks; hills: how many, each `layers` steps of one block, `hill` the outer side (m), each step in by `inset` a side. dips: as hills, downward.
@@ -79,7 +79,7 @@ export function wildsLayout(seed) {
   const blobs = []; for (let k = 0; k < F.blobs; k++) { let x, z; do { x = rr(-half + 60, half - 60); z = rr(-half + 60, half - 60); } while (!farFromTown(x, z, townR + 40)); blobs.push([x, z, rr(F.r[0], F.r[1])]); }
   const clearings = [];
   for (let tries = 0; clearings.length < Wd.clearings[0] && tries < 400; tries++) {
-    const [bx, bz, br] = blobs[tries % blobs.length], a = r() * 6.283, d = r() * br * 0.7, x = snap(bx + Math.cos(a) * d), z = snap(bz + Math.sin(a) * d), cr = rr(Wd.clearings[1], Wd.clearings[2]);
+    const [bx, bz, br] = blobs[tries % blobs.length], a = r() * 6.283, d = r() * br * 0.7, x = snap(bx + dcos(a) * d), z = snap(bz + dsin(a) * d), cr = rr(Wd.clearings[1], Wd.clearings[2]);
     if (Math.abs(x) > half - cr - 10 || Math.abs(z) > half - cr - 10 || !farFromTown(x, z, townR + 50 + cr) || Math.hypot(x - start1[0], z - start1[1]) < cr + 40) continue;
     if (clearings.some(([px, pz, pr]) => Math.hypot(px - x, pz - z) < pr + cr + 20)) continue;
     let dry = true; rect(x - cr - 8, z - cr - 8, x + cr + 8, z + cr + 8, k => { if (wet[k]) dry = false; }); if (!dry) continue;
@@ -108,7 +108,7 @@ export function wildsLayout(seed) {
   // two towers: one on the lot nearest a corner of the square, one on a lot out toward the wall
   const lotList = [...lots.values()], nearest = (x, z) => lotList.reduce((p, q) => Math.hypot((q.x0 + q.x1) / 2 - x, (q.z0 + q.z1) / 2 - z) < Math.hypot((p.x0 + p.x1) / 2 - x, (p.z0 + p.z1) / 2 - z) ? q : p);
   const [nTow, tSide, tLo, tHi] = T.towers, towerAt = [nearest(tx + sq + 10, tz - sq - 10)], towers = [], ta = r() * 6.283;
-  for (let k = 1; k < nTow; k++) { const a = ta + k * 2.4; towerAt.push(nearest(tx + Math.cos(a) * inner * 0.7, tz + Math.sin(a) * inner * 0.7)); }
+  for (let k = 1; k < nTow; k++) { const a = ta + k * 2.4; towerAt.push(nearest(tx + dcos(a) * inner * 0.7, tz + dsin(a) * inner * 0.7)); }
   for (const L of lots.values()) {
     const cxl = (L.x0 + L.x1) / 2, czl = (L.z0 + L.z1) / 2;
     if (towerAt.includes(L)) { // a tower: a square shaft, a cap of two steps
@@ -150,7 +150,7 @@ export function wildsLayout(seed) {
   const sizeOf = () => { const u = r(); return u < Wd.giantSizes[0] ? 0 : u < Wd.giantSizes[0] + Wd.giantSizes[1] ? 1 : 2; };
   const giants = clearings.slice(0, Wd.giants).map(([x, z]) => [x, top(x, z), z, ri(0, 3), sizeOf()]);
   for (let tries = 0; giants.length < Wd.giants && tries < 600; tries++) {
-    const a = r() * 6.283, d = townR + rr(Wd.giantRing[0], Wd.giantRing[1]), x = snap(tx + Math.cos(a) * d), z = snap(tz + Math.sin(a) * d);
+    const a = r() * 6.283, d = townR + rr(Wd.giantRing[0], Wd.giantRing[1]), x = snap(tx + dcos(a) * d), z = snap(tz + dsin(a) * d);
     if (Math.abs(x) > half - 40 || Math.abs(z) > half - 40 || Math.hypot(x - start1[0], z - start1[1]) < 90 || yard(x, z)) continue;
     let dry = true; rect(x - 12, z - 12, x + 12, z + 12, k => { if (wet[k]) dry = false; }); if (!dry || trees.some(([px, pz]) => Math.hypot(px - x, pz - z) < 20) || giants.some(([px, , pz]) => Math.hypot(px - x, pz - z) < 40)) continue;
     giants.push([x, top(x, z), z, ri(0, 3), sizeOf()]);

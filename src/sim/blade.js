@@ -5,7 +5,7 @@
 // Both trade momentum: a cut shoves the body it lands on and shoves the cutter back just as hard; a thrown
 // blade carries 2 kg at 26 m/s away from you, so you drift back the other way.
 import * as THREE from 'three';
-import { R, V3, EYE, BLADE, WHIP, LINE, GUARD, GRAV, TUNE, ARC, STYLES, clamp, swordOf, whipOf } from './constants.js';
+import { R, V3, EYE, BLADE, WHIP, LINE, GUARD, GRAV, TUNE, ARC, STYLES, clamp, swordOf, whipOf, dsin, dcos, sq } from './constants.js';
 import { dropGiant, cutArm, armOf, hurtGiant, napeNeed, fistSwing } from './giants.js';
 import { hitR } from './combat.js';
 import { setStrike, cutRopes, ropeNear, ropeAt, ropeOn, _share } from './line.js';
@@ -84,7 +84,7 @@ export function slash(s, aim) {
 const _g = V3(), _bd = V3(), _g2 = V3(), _bd2 = V3(), _t = V3(), _u = V3(), _c = V3(), _vr = V3(), _vo = V3(), _w = V3(), _hits = [], _sw = [], _next = [];
 // an arc with no style on it (one a mirror built) is a medium one
 const styleOf = a => STYLES[a.st] || STYLES.medium, angOf = a => a.ang ?? STYLES.medium.angle * Math.PI / 180, ticksOf = a => a.ticks ?? STYLES.medium.ticks;
-function poseAt(s, th, grip, dir) { const a = s.arc, ph = th - angOf(a) / 2, co = Math.cos(ph), si = Math.sin(ph);
+function poseAt(s, th, grip, dir) { const a = s.arc, ph = th - angOf(a) / 2, co = dcos(ph), si = dsin(ph);
   grip.copy(s.pos).addScaledVector(s.up, EYE - ARC.drop); dir.set(co * a.a[0] + si * a.d[0], co * a.a[1] + si * a.d[1], co * a.a[2] + si * a.d[2]); return ph; }
 // where a swinging blade is: the hand and the point, or null when `s` is not swinging. With a tick (it may be a fraction) the pose at that tick, else the one the rules last used. It reads the soldier and nothing else, so a renderer and the rules cannot disagree
 // len: the blade's length, swordOf(the soldier's world), required: a soldier does not know its world, and the world last bound may be another
@@ -120,7 +120,7 @@ export const chainOpen = s => !!s.arcEnd && !s.arc && W.time - s.arcEnd.t <= ARC
 function endArc(s, cd = null, go = false, hit = false) { const a = s.arc; if (!a) return; s.arc = null; /* a blade that met two others this tick is ended once */ if (go && (a.q || (hit && a.p))) { _next.push(s, a); return; }
   if (go && hit && a.n + 1 < styleOf(a).chain) s.arcEnd = { t: W.time, a }; s.slashCd = Math.max(s.slashCd, cd ?? styleOf(a).cd + ARC.chainRec * a.n); }
 // the way the blade's point `r` along it is moving, against a body moving at `vo`: the suit's own speed, plus the arc's
-function bladeVel(s, ph, r, dt, vo, out) { const a = s.arc, k = a.ang / (a.ticks * dt) * r, si = -Math.sin(ph) * k, co = Math.cos(ph) * k; return out.set(si * a.a[0] + co * a.d[0], si * a.a[1] + co * a.d[1], si * a.a[2] + co * a.d[2]).add(s.vel).sub(vo); }
+function bladeVel(s, ph, r, dt, vo, out) { const a = s.arc, k = a.ang / (a.ticks * dt) * r, si = -dsin(ph) * k, co = dcos(ph) * k; return out.set(si * a.a[0] + co * a.d[0], si * a.a[1] + co * a.d[1], si * a.a[2] + co * a.d[2]).add(s.vel).sub(vo); }
 // the nearest points of two segments (p + d1 * s, q + d2 * t, each `len` long, d1 and d2 unit): the gap, and how far along each in _near
 const _near = [0, 0];
 function bladeGap(p, d1, q, d2, len) {
@@ -154,13 +154,13 @@ function arcHit(s, dt) {
     const th = a.th0 + (a.th - a.th0) * k / N, ph = poseAt(s, th, _g, _bd); let best = null, bn = Infinity, bm = 0;
     for (const o of W.soldiers) {
       if (o === s || o.dormant || (o === s.hold && (o.full || o.orb || o.army.side === s.army.side))) continue;
-      _w.subVectors(o.pos, _g); const m = _w.dot(_bd), h2 = hitR(W, o) ** 2 - (_w.lengthSq() - m * m); if (h2 <= 0) continue;
+      _w.subVectors(o.pos, _g); const m = _w.dot(_bd), h2 = sq(hitR(W, o)) - (_w.lengthSq() - m * m); if (h2 <= 0) continue;
       const h = Math.sqrt(h2), near = Math.max(0, m - h); if (m + h <= 0 || near >= len) continue;
       if (near < bn) { bn = near; best = o; bm = m; }
     }
     if (!best) continue;
-    _w.subVectors(best.pos, _g); _u.set(a.a[1] * a.d[2] - a.a[2] * a.d[1], a.a[2] * a.d[0] - a.a[0] * a.d[2], a.a[0] * a.d[1] - a.a[1] * a.d[0]); const off2 = Math.min(hitR(W, best) ** 2, _u.dot(_w) ** 2); // how far the body is out of the arc's plane
-    const flat = Math.sqrt(Math.max(0, _w.lengthSq() - off2)), deep = Math.sqrt(hitR(W, best) ** 2 - off2), far = Math.min(len, flat + deep);
+    _w.subVectors(best.pos, _g); _u.set(a.a[1] * a.d[2] - a.a[2] * a.d[1], a.a[2] * a.d[0] - a.a[0] * a.d[2], a.a[0] * a.d[1] - a.a[1] * a.d[0]); const off2 = Math.min(sq(hitR(W, best)), sq(_u.dot(_w))); // how far the body is out of the arc's plane
+    const flat = Math.sqrt(Math.max(0, _w.lengthSq() - off2)), deep = Math.sqrt(sq(hitR(W, best)) - off2), far = Math.min(len, flat + deep);
     const vr = bladeVel(s, ph, far, dt, best.vel, V3()), at = _g.clone().addScaledVector(_bd, clamp(bm, 0, len)); // the edge lands where the blade passes closest to the body's centre
     // the whip's band reads the flight of the two suits against each other and nothing of the arc: no style's quickness or weight makes a whip, and a swing made standing never is one
     const raw = _vo.subVectors(s.vel, best.vel).length(), sp = vr.length() * a.wt; vr.multiplyScalar(a.wt);

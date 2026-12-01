@@ -6,7 +6,7 @@
 //   setCommand(w, pilotId, cmd);  // any time; edge actions are kept until the next step consumes them
 //   step(w);                      // advances STEP seconds; w.events holds what happened
 import * as THREE from 'three';
-import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, STYLE_NAMES, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, DUEL_START, GROUND_START, GRAV, HY, mapGravity, mapGates, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd } from './constants.js';
+import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, STYLE_NAMES, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, DUEL_START, GROUND_START, GRAV, HY, mapGravity, mapGates, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd, dsin, dcos, dexp, sq, qAxisAngle } from './constants.js';
 import { battleDef, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, sphereLayout, deepLayout, dojoLayout, forestLayout, DOJO_BATTLES, GRAVITY_MODES, MINOR_STAR, WAIST_GAPS } from './battles.js';
 import { LOADOUTS, DEV_LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, issueLoadout, draw, stow, nextWeapon, carries, isTwin } from './weapons.js';
 import { makeGiants, placeGiants, giantsStep } from './giants.js';
@@ -23,7 +23,9 @@ import { rollPress } from './gravity.js';
 import { setupArena, arenaStep, arenaCheckWin, wakeForPilot, throwFlag } from './modes.js';
 
 const _v = V3(), _v2 = V3(), _v3 = V3(), _f = V3(), _r = V3(), _u = V3(), _n = V3(), _q = new THREE.Quaternion();
-const Y_FLIP = new THREE.Quaternion().setFromAxisAngle(V3(0, 1, 0), Math.PI);
+const Y_FLIP = qAxisAngle(new THREE.Quaternion(), V3(0, 1, 0), Math.PI);
+// a new world's bots stand as they will fight from the first tick (a cover army on The Deep feet first): faceBody only writes the command, which no tick has applied yet
+const faceNow = s => { faceBody(s); const c = s.ai.cmd; s.q.fromArray(c.q).multiply(Y_FLIP); s.up.set(0, 1, 0).applyQuaternion(s.q); s.fwd.set(0, 0, 1).applyQuaternion(s.q); s.aim.fromArray(c.aim); };
 
 export const emptyCommand = () => ({
   q: [0, 0, 0, 1],      // body orientation (camera frame: -Z forward, +Y head)
@@ -147,7 +149,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
     const rival = makeArmy(w, RIVAL_ARMY, 1, 1, 'human'); spawnArmy(w, rival, sizeOf(1, 40));
     rival.soldiers.forEach((s, i) => placeAtGateWall(s, GATE_Z[1], i));
     initOrders(rival);
-    rival.soldiers.forEach(s => { s.ai.think = 1.2 + rand(1.5); faceBody(s); });
+    rival.soldiers.forEach(s => { s.ai.think = 1.2 + rand(1.5); faceNow(s); });
   }
   const n = typeof battle === 'number' ? battle : 0;
   const enemies = versus ? [] : def.enemies.map((e, i) => { const a = makeArmy(w, e, i + 1, 1, 'ai'); spawnArmy(w, a, e.preset === 'dummy' ? 5 : sizeOf(1, 40)); return a; });
@@ -159,7 +161,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
     } else if (a.preset === 'dummy') {
       // the targets are orbs flying about the room: dark with red seams, lit by a hit, dark again soon after. You can shoot them, kick off them, or hold one as a shield
       const spots = [[-9, 6, 40], [10, -3, 34], [-3, -13, 28], [14, 12, 20], [-16, 2, 12]], k = H / 60;
-      a.soldiers.forEach((s, i) => { s.orb = true; s.blade = false; s.hand = null; s.pos.set(spots[i][0] * k, spots[i][1] * k, spots[i][2] * k); const u = i * 2.4 + 0.7, c = 1.2 + i * 0.2; s.vel.set(Math.cos(u) * c, Math.sin(u) * c, Math.cos(u * 1.7) * c); });
+      a.soldiers.forEach((s, i) => { s.orb = true; s.blade = false; s.hand = null; s.pos.set(spots[i][0] * k, spots[i][1] * k, spots[i][2] * k); const u = i * 2.4 + 0.7, c = 1.2 + i * 0.2; s.vel.set(dcos(u) * c, dsin(u) * c, dcos(u * 1.7) * c); });
     } else {
       // (an army that set up first holds what its guns reach from the middle: all of a 120 m room, the forward half of a bigger one)
       const owned = w.cover.filter(st => st.c.z > -60).sort((x, y) => x.c.z - y.c.z);
@@ -171,9 +173,9 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
         a.cmd.toons[t] = { star: st, assignedT: 0, settledT: 0 };
       });
     }
-    if (!a.inert) a.soldiers.forEach(s => { s.ai.cd = 1.5 + rand(2.5); s.ai.think = rand(1.5); faceBody(s); });
+    if (!a.inert) a.soldiers.forEach(s => { s.ai.cd = 1.5 + rand(2.5); s.ai.think = rand(1.5); faceNow(s); });
   });
-  ours.soldiers.forEach(s => { s.ai.think = 1.2 + rand(1.5); faceBody(s); });
+  ours.soldiers.forEach(s => { s.ai.think = 1.2 + rand(1.5); faceNow(s); });
   for (const side of seats) addPilot(w, side, { atGate: true });
   physicsStep(0); // settle contacts now, so a push on the very first tick has a wall to push off
   return w;
@@ -365,7 +367,7 @@ function trimFlight(p, s, c, dt) {
   _v.copy(_f).multiplyScalar(my).addScaledVector(_r, mx).normalize();
   const dv = Math.min(s.trim, TRIM.acc * len * dt * s.mass / (s.mass + s.load));
   s.vel.addScaledVector(_v, dv); s.trim -= dv; s.trimming = true; if (p) p.stats.trimmed += dv;
-  s.spin.multiplyScalar(Math.exp(-SPIN.trimStop * dt)); // the jets also take out a spin
+  s.spin.multiplyScalar(dexp(-SPIN.trimStop * dt)); // the jets also take out a spin
 }
 
 // candidates a pilot can jump into: active, unpiloted soldiers of the same army, own toon first, then nearest
@@ -406,7 +408,7 @@ function gateStep(side, dt) {
   if (!armed) return;
   for (const s of army.soldiers) {
     if (s.full || (s.pos.z - cz) * sg < 0.6 || !overGate(s.pos.x, s.pos.y)) continue;
-    const isCorner = CORNERS.some(([cx, cy]) => (s.pos.x - cx) ** 2 + (s.pos.y - cy) ** 2 + (s.pos.z - cz) ** 2 < 2.6 * 2.6);
+    const isCorner = CORNERS.some(([cx, cy]) => sq(s.pos.x - cx) + sq(s.pos.y - cy) + sq(s.pos.z - cz) < 2.6 * 2.6);
     if (!isCorner) { finish(side, 'gate', s); return; }
   }
 }
