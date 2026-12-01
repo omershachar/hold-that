@@ -6,7 +6,7 @@
 // blade carries 2 kg at 26 m/s away from you, so you drift back the other way.
 import * as THREE from 'three';
 import { R, V3, EYE, BLADE, WHIP, LINE, GUARD, GRAV, TUNE, ARC, STYLES, clamp, swordOf, whipOf } from './constants.js';
-import { dropGiant, cutArm, armOf } from './giants.js';
+import { dropGiant, cutArm, armOf, hurtGiant, napeNeed, fistSwing } from './giants.js';
 import { hitR } from './combat.js';
 import { setStrike, cutRopes, ropeNear, ropeAt, ropeOn, _share } from './line.js';
 import { afterLosing, carries } from './weapons.js';
@@ -200,21 +200,21 @@ function inBox(o, d, b) { let t0 = 0, t1 = Infinity; for (let k = 0; k < 3; k++)
 const _still = V3(), _s0 = V3(), _s1 = V3(), _bp = V3();
 function arcGiant(s, dt) {
   const N = ARC.samples, a = s.arc;
-  if (s.inHand) { const g = W.giants[s.inHand.giant]; endArc(s); cutArm(g, s.inHand.arm, s, 0, 'hand'); return; }
+  if (s.inHand) { const g = W.giants[s.inHand.giant]; endArc(s); fistSwing(g, s); return; }
   for (const weak of [true, false]) for (let k = 1; k <= N; k++) {
     const ph = poseAt(s, a.th0 + (a.th - a.th0) * k / N, _g, _bd);
     for (const g of W.giants) { const far = g.h * 0.7 + 4; if (g.down || Math.abs(g.pos.x - _g.x) > far || Math.abs(g.pos.z - _g.z) > far) continue;
       if (!weak) for (let j = 0; j < 2; j++) { if (g.arms[j].off > W.time) continue; const th = armOf(g, j, _s0, _s1), sw = swordOf(W);
         for (let m = 1; m <= 4; m++) { const r = sw * m / 4; _bp.copy(_g).addScaledVector(_bd, r); if (segDist3(_bp, _s0, _s1) > th + 0.15) continue;
           const sp = bladeVel(s, ph, r, dt, g.arms[j].vel, _vr).length(); endArc(s, null, true, true);
-          if (sp >= GRAV.giantCut) cutArm(g, j, s, sp); else emit('glance', { id: -1, giant: g.i, arm: j, by: s.id, speed: sp, at: _bp.toArray() });
+          if (sp >= GRAV.giantCut) cutArm(g, j, s, sp); else { emit('glance', { id: -1, giant: g.i, arm: j, by: s.id, speed: sp, at: _bp.toArray() }); hurtGiant(g, s, 'arm'); }
           return; } }
       if (weak) { if (!inBox(_g, _bd, g.weak)) continue;
         const far = Math.min(swordOf(W), _in[1]), sp = bladeVel(s, ph, far, dt, _still, _vr).length(), at = _g.clone().addScaledVector(_bd, (_in[0] + far) / 2);
         endArc(s, null, true, true);
-        if (sp >= GRAV.giantCut) dropGiant(g, s, sp, at); else emit('glance', { id: -1, giant: g.i, by: s.id, speed: sp, at: at.toArray() });
+        if (sp >= napeNeed(g, s)) dropGiant(g, s, sp, at); else { emit('glance', { id: -1, giant: g.i, by: s.id, speed: sp, at: at.toArray() }); hurtGiant(g, s, 'nape'); } // (mad: a glance at the nape is a mad spin)
         return; }
-      for (const b of g.boxes) if (inBox(_g, _bd, b)) { emit('giantHit', { giant: g.i, by: s.id, weak: false, at: _g.clone().addScaledVector(_bd, _in[0]).toArray() }); endArc(s); return; }
+      for (const b of g.boxes) if (inBox(_g, _bd, b)) { emit('giantHit', { giant: g.i, by: s.id, weak: false, at: _g.clone().addScaledVector(_bd, _in[0]).toArray() }); hurtGiant(g, s, 'body'); endArc(s); return; }
     }
   }
 }

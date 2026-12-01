@@ -60,7 +60,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
         const frames = () => page.evaluate(() => new Promise(r => { const f = document.getElementById('game').contentWindow; let n = 3; const g = () => (--n <= 0 ? r() : f.requestAnimationFrame(g)); f.requestAnimationFrame(g); }));
         // (staged twice with frames between: in a headless browser the first event after the pointer is taken turns the look once, whatever it was set to)
         const stage = () => page.evaluate(() => { const b = __sandbox.game, w = b.world, p = b.player; if (b.state.paused) b.togglePause(); b.setManual(true);
-          for (const o of w.soldiers) if (o !== p) o.dormant = true; // since bots fly in the forest (#176) a duel's bot comes at you and staggers the rope test: this check is about your rope, so it sleeps
+          for (const o of w.soldiers) if (o !== p) o.dormant = true; for (const g of w.giants || []) { g.down = true; g.dead = true; g.upAt = Infinity; g.act = null; g.hunt = 0; g.target = -1; g.mode = 'down'; } // since bots fly in the forest (#176) a duel's bot comes at you and staggers the rope test: this check is about your rope, so it sleeps
           const bough = w.stars.filter(st => st.part === 'bough').sort((a, c) => Math.hypot(a.c.x, a.c.z) - Math.hypot(c.c.x, c.c.z))[0];
           const trunk = w.stars.filter(st => st.part === 'trunk').sort((a, c) => Math.hypot(a.c.x - bough.c.x, a.c.z - bough.c.z) - Math.hypot(c.c.x - bough.c.x, c.c.z - bough.c.z))[0], away = Math.sign(bough.c.z - trunk.c.z); // under the half of the bough away from its trunk: the small swing the rope gives must not reach the trunk
           p.pos.set(bough.c.x, bough.min.y - 14, bough.c.z + away * 2.5); p.vel.set(0, 0, 0); p.grab = false; p.contact = null; b.P.setDown = null; b.P.bodyQ.identity(); b.P.pitch = 1.5;
@@ -75,7 +75,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
       let wi = null; if (s.id === 'wilds') { await page.mouse.move(750, 450); await wait(100); await page.mouse.click(750, 450); await wait(400);
         const frames = () => page.evaluate(() => new Promise(r => { const f = document.getElementById('game').contentWindow; let n = 3; const g = () => (--n <= 0 ? r() : f.requestAnimationFrame(g)); f.requestAnimationFrame(g); }));
         const stage = () => page.evaluate(() => { const b = __sandbox.game, w = b.world, p = b.player, t = w.town, V = b.THREE.Vector3; if (b.state.paused) b.togglePause(); b.setManual(true); b.freecam(null);
-          for (const o of w.soldiers) if (o !== p) o.dormant = true;
+          for (const o of w.soldiers) if (o !== p) o.dormant = true; for (const g of w.giants || []) { g.down = true; g.dead = true; g.upAt = Infinity; g.act = null; g.hunt = 0; g.target = -1; g.mode = 'down'; }
           if (!t) return { town: false };
           const sx = (t.square[0] + t.square[2]) / 2, sz = (t.square[1] + t.square[3]) / 2; p.pos.set(sx, t.ground + 0.52, sz); p.vel.set(0, 0, 0); p.line = p.line2 = null; b.step(2);
           const eye = p.pos.clone().add(new V(0, 0.6, 0)), edge = st => { const dx = sx - st.c.x, dz = sz - st.c.z, ax = Math.abs(dx) / st.h.x > Math.abs(dz) / st.h.z; return ax ? new V(st.c.x + Math.sign(dx) * (st.h.x + 0.02), st.c.y, st.c.z) : new V(st.c.x, st.c.y, st.c.z + Math.sign(dz) * (st.h.z + 0.02)); };

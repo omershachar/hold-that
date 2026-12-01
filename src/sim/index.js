@@ -13,4 +13,4 @@ export { ORDER_NAMES, BOT_SWING } from './ai.js';
 export { bind } from './ctx.js';
 export { WILDS, wildsLayout } from './wilds.js';
 export { gridOf } from './grid.js';
-export { giantSees, dropGiant } from './giants.js';
+export { giantSees, dropGiant, fury, napeNeed, TORN } from './giants.js';

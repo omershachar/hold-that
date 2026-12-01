@@ -37,7 +37,7 @@ export const DUEL_START = { dojo: [6, 2.8] };
 // Arriving: nearer the anchor than `near` (m) a rope no longer pulls, it only holds. With Grab held a rope is a way in to land: within landFrom (m) of the anchor it brakes the speed toward the anchor
 // down to landSpeed (m/s, under the first impact) at up to `pull`, and further out it does not wind you up faster than that brake can take off again.
 // tapTicks: with two swords, a guard key down this many ticks or fewer is the left hand's swing, and longer is the guard.
-// giantCut: the speed (m/s) a blade must have against a giant's weak spot to drop it. giantBack: seconds until it stands again (giants.js)
+// giantCut: the speed (m/s) a blade must have against a giant's weak spot to drop it. giantBack: no longer read (a giant cut down stays dead for the round, giants.js); kept while the tuning panel lists it
 // sword: how long a sword is here, in metres from the rules' grip (0.25 m under the eye) to the point; it stands in for BLADE.reach everywhere a blade reaches (swordOf). The hand is drawn 0.45 m along it, so the blade a player sees is 0.5 m shorter
 export const GRAV = { g: 9.81, most: 50, terminal: 60, footing: 0.7, walk: 4, climb: 2, rest: 1.5, friction: 0.8, roll: 6, ropeLife: Infinity,
   kick: 8, pull: 40, power: 1200, pullMost: 50, soft: 45, hard: 60, breakG: 600, refire: 0.35, miss: 1, gas: 6, refill: 3,
@@ -56,7 +56,33 @@ export const GRAV = { g: 9.81, most: 50, terminal: 60, footing: 0.7, walk: 4, cl
 export const GIANT = { height: 15, legs: [3, 9, 2.4], torso: [5, 3.2, 3], head: [2, 2.2, 2.2], weak: [1, 0.6, 0.5], weakUp: 12.5, clear: 20,
   sizes: [8, 15, 25], walk: [6, 4.5, 3], wander: 0.4, turn: [1.5, 1, 0.7], look: 2.5, neck: 1.2, sight: 120, fov: -0.2, feel: 8, forget: 6, roam: 50,
   reach: 0.62, shoulder: 0.8, hand: [0.5, 0.07], arm: [0.3, 0.03], swipe: [0.9, 1.1, 1.4], windup: 0.4, grab: [0.6, 0.8, 1], hold: 4, lift: 1.2, grabShare: 0.4,
-  stomp: [0.6, 0.8, 1], stompR: 0.3, stompSpeed: [16, 22, 30], armOff: 15, cd: 1.2, stride: 0.42 };
+  stomp: [0.6, 0.8, 1], stompR: 0.3, stompSpeed: [16, 22, 30], armOff: 15, cd: 1.2, stride: 0.42,
+  // fury: how mad the giants are, 0 (calm: every number above, as they always were) to 2 (nightmare); 1 is the game's. Each of `mad` is [calm, mad, nightmare], read in a straight line between
+  // them at the fury (giants.js fury()); null in the calm column is the number above of the same name (run's is walk). The tuning panel's slider is GIANT.fury.
+  // run: m/s of a sprint, by size. sense: ticks between looks round. smell: metres it knows roughly where the nearest pilot is, seen or not. chain: the share of swipes followed at once by the other hand.
+  // wind: seconds of wind-up before any blow lands (never under windMin). leap: metres it jumps at a pilot up a trunk or in the air (0: never); leapCd, shakeCd: seconds between leaps, shakes.
+  // twitch: head snaps a second. lunge: stops or lunges a second while it runs. crawl: the share of sprints the smallest run on all fours. spin: seconds of the mad spin when a cut at its nape glances
+  fury: 1,
+  mad: { run: [null, [18, 15, 12], [22, 19, 15]], reach: [null, 0.75, 0.8], swipe: [null, [0.4, 0.55, 0.7], [0.3, 0.4, 0.5]], grab: [null, [0.35, 0.45, 0.6], [0.3, 0.35, 0.45]],
+    stomp: [null, [0.45, 0.55, 0.7], [0.35, 0.45, 0.55]], cd: [null, 0.35, 0.15], turn: [null, [4, 3, 2.2], [6, 4.5, 3.2]], look: [null, 7, 10], sense: [12, 6, 3], smell: [0, 250, 400],
+    chain: [0, 0.6, 0.85], wind: [0.4, 0.35, 0.25], leap: [0, 30, 38], leapCd: [99, 3, 1.5], shakeCd: [99, 2.5, 1.2], twitch: [0, 0.8, 2], lunge: [0, 0.35, 0.7], crawl: [0, 0.5, 0.8], spin: [0, 0.9, 1.4], climb: [0, 4, 6], hold: [null, 3, 2.5] },
+  // windMin: the least wind-up (s). grace: seconds after a pilot is Down or let go before a giant may strike them again. gang: metres taken off a pilot's distance for each other giant hunting them (so they converge).
+  // rough: how far off (m) its guess of an unseen pilot is. burst: a sprint's seconds [least, most] then a walk's [least, most]. stop: a sudden stop's seconds [least, most]. lungeFast, lungeFor: a lunge's share of the sprint and its seconds.
+  // crawlLow: how low it goes on all fours (a share of its height); crawlFast: a crawl's share of the sprint. leapT: seconds a leap is in the air, by size; leapUp: its highest, a share of the height; leapHit: the impact (m/s) of a hand in a leap, by size.
+  // shakeT: seconds a trunk is shaken; shakeOff: m/s it throws those holding it off. spinRate: rad/s of the spin. snap: rad of a head snap; twitchFade: how fast a twitch dies (a second). screamGap: seconds between screams when it is hurt
+  windMin: 0.25, grace: 1.5, gang: 40, rough: 12, burst: [1.5, 3, 0.4, 1], stop: [0.3, 0.7], lungeFast: 1.6, lungeFor: 0.4, crawlLow: 0.5, crawlFast: 1.2,
+  leapT: [0.7, 0.9, 1.1], leapUp: 0.8, leapHit: [20, 26, 32], shakeT: 0.8, shakeOff: 3, spinRate: 10, snap: 0.6, twitchFade: 4, screamGap: 1.5,
+  // eating (fury above 0): a pilot held `hold` s is eaten, `bites` bites `bite` s apart (limbs, then the body); a body on the ground is picked up and eaten once lifted. What draws it: a pilot's score is its distance (m)
+  // less draw[0] m for each m/s it moves, draw[1] for a rope fired in the last second, draw[2] for a sword swinging, draw[3] for being in sight. A living pilot holds its attention (over a body) when seen, or moving faster than `quiet` m/s, or roping or swinging
+  bites: 3, bite: 0.7, draw: [1.5, 25, 25, 20], quiet: 3,
+  // mad, each giant its own (from its seed): vary.height (a share either way of its size's height), arm (the arm's share of the height, least to most), build (its width, thin to heavy),
+  // pace (a share either way of its speed), temper (a share either way of the fury). Its favourite blow (swipe, grab, leap, stomp) comes more often: favShare of its blows in reach, a stomp's
+  // reach favStomp m more, a leap favLeap times as far and as often. climb (in mad): m/s up a trunk, the climber's (one a room).
+  vary: { height: 0.1, arm: [0.55, 0.8], build: [0.8, 1.25], pace: 0.2, temper: 0.3 }, favShare: 0.8, favStomp: 4, favLeap: 1.25,
+  // mad senses: a pilot above its head is seen at a shorter range (upBlind: the share of `sight` lost looking straight up, less as the look comes down), and one keeping still at stillSee of it;
+  // nothing above its head is felt behind it. Smell is for movement: an unseen pilot is noticed within smell only when loud. The nape: a blade moving across it needs up to sidePass more
+  // than giantCut (a dive straight down needs giantCut). The grab is final (no cut free from inside the fist); a bite of a limb freezes it
+  upBlind: 0.85, stillSee: 0.5, sidePass: 0.4 };
 // what an impact did, as its event names it (the index is the tier)
 export const IMPACT_TIERS = ['none', 'stagger', 'legs', 'full'];
 // a room: h, half the distance between the gates (z); r, a glass ball's radius; hx, hy: a box's half width and half height where they are not h; gravity, in units of GRAV.g

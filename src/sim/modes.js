@@ -233,7 +233,8 @@ function survivalStep(dt) {
 export function arenaCheckWin() {
   const def = W.def;
   if (W.arena === 'survival') { if (!W.armies[0].soldiers.some(isActive)) finish(1, 'overrun'); return; }
-  if (W.arena === 'hunt') { if (W.score[0] >= def.scoreTo) finish(0, 'score'); else if (W.time > def.timeLimit) finish(1, 'time'); return; }
+  // the hunt: every giant dead (they stay dead) wins it for the hunters, and the time running out for the giants
+  if (W.arena === 'hunt') { if (W.giants && W.giants.length && W.giants.every(g => g.dead)) finish(0, 'score'); else if (W.time > def.timeLimit) finish(1, 'time'); return; }
   const [a, b] = W.score;
   // the score is read twice a second, so both sides can be past it by then: the side ahead wins, and level they play on, the next point taking it
   if ((a >= def.scoreTo || b >= def.scoreTo) && a !== b) return finish(a > b ? 0 : 1, W.arena === 'ctf' ? 'capture' : 'score');

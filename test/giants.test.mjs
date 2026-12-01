@@ -1,7 +1,7 @@
 // A room with gravity, stage 1b: coming in to land on a rope, the two swords, and the practice giants.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, stateHash, drainEvents, covers, bind, giantSees, GRAV, GIANT, FOREST, GROUND_START, BLADE, ARC, STYLES, EYE, STEP, R, V3 } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, stateHash, drainEvents, covers, bind, giantSees, napeNeed, TORN, GRAV, GIANT, FOREST, GROUND_START, BLADE, ARC, STYLES, EYE, STEP, R, V3 } from '../src/sim/index.js';
 import { stillBots } from './helpers.mjs';
 
 const forest = (o = {}) => stillBots(createWorld({ map: 'forest', battle: 'duel', seats: [0], seed: 7, ...o }));
@@ -61,14 +61,15 @@ test('two swords guard a wider front than one, and a thrown sword leaves one to 
 });
 
 /* ---- giants ---- */
-// a pilot hanging in the air behind giant g's neck, `back` metres from the weak spot's outer face, looking at it; own: its speed, sideways
-const behind = (back, o = {}) => { const w = forest(o.w), s = w.pilots[0].soldier, g = w.giants[0], [fx, fz] = g.face, far = GIANT.torso[2] / 2 + back; for (const h of w.giants) h.still = true;
+// a pilot hanging in the air behind giant g's neck, `back` metres from the weak spot's outer face, looking at it; own: its speed, sideways. Calm giants (GIANT.fury 0): all of one build, the cut at giantCut
+const withG = (k, v, fn) => { const was = GIANT[k]; GIANT[k] = v; try { return fn(); } finally { GIANT[k] = was; } };
+const behind = (back, o = {}) => withG('fury', 0, () => { const w = forest(o.w), s = w.pilots[0].soldier, g = w.giants[0], [fx, fz] = g.face, far = GIANT.torso[2] / 2 + back; for (const h of w.giants) h.still = true;
   s.pos.set(g.pos.x - fx * far, FOREST.floor + GIANT.weakUp - (EYE - ARC.drop) + 0.1, g.pos.z - fz * far); s.vel.set(0, 0, 0); if (o.own) s.vel.set(-fz * o.own, 0, fx * o.own); s.grab = false; s.contact = null;
   const aim = o.aim || [fx, 0, fz], yaw = Math.atan2(-aim[0], -aim[2]), q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)];
-  return { w, s, g, ev: ticks(w, o.ticks || 20, (c, i) => { c.aim = aim; c.q = q; c.fire = i === 0; }) }; };
+  return { w, s, g, ev: ticks(w, o.ticks || 20, (c, i) => { c.aim = aim; c.q = q; c.fire = i === 0; }) }; });
 
-test('the forest has 5 giants of 15 m standing in the lanes, clear of the trunks, the starts and the line between the gates, and the same ones for the same seed', () => {
-  for (const seed of [1, 7, 99]) { const w = forest({ seed }), trunks = w.stars.filter(st => st.part === 'trunk'); assert.equal(w.giants.length, FOREST.giants); assert.deepEqual(w.giants.map(g => g.h), [15, 15, 15, 15, 15]);
+test('the forest has 5 giants of about 15 m (13.5 to 16.5, each its own) standing in the lanes, clear of the trunks, the starts and the line between the gates, and the same ones for the same seed', () => {
+  for (const seed of [1, 7, 99]) { const w = forest({ seed }), trunks = w.stars.filter(st => st.part === 'trunk'); assert.equal(w.giants.length, FOREST.giants); for (const g of w.giants) assert.ok(g.h >= 15 * (1 - GIANT.vary.height) && g.h <= 15 * (1 + GIANT.vary.height), `${g.h} m`);
     for (const g of w.giants) { assert.equal(g.boxes.length, 3); assert.ok(Math.abs(Math.max(...g.boxes.map(b => b.max.y)) - FOREST.floor - g.h) < 1e-9); assert.ok(Math.abs(Math.min(...g.boxes.map(b => b.min.y)) - FOREST.floor) < 1e-9);
       assert.ok(Math.abs(g.pos.x) > 6 && Math.abs(Math.abs(g.pos.z) - GROUND_START.forest[0]) >= 20); for (const t of trunks) assert.ok(Math.hypot(t.c.x - g.pos.x, t.c.z - g.pos.z) > 8);
       assert.ok(Math.abs(g.weak.c.y - FOREST.floor - GIANT.weakUp * g.sc) < 1e-9 && (g.weak.c.x - g.pos.x) * g.face[0] + (g.weak.c.z - g.pos.z) * g.face[1] < -0.5 * g.sc, 'the weak spot is behind its neck'); }
@@ -76,20 +77,19 @@ test('the forest has 5 giants of 15 m standing in the lanes, clear of the trunks
   assert.equal(createWorld({ battle: 'duel' }).giants, null);
 });
 
-test('a blade through the weak spot at 13 m/s drops the giant, which lies on the ground where it fell for 30 s and then stands again in the same place', () => {
+test('a blade through the weak spot at 13 m/s kills the giant, which lies on the ground where it fell for the rest of the round', () => {
   const m = behind(1.5), down = m.ev.find(e => e.type === 'giantDown'); assert.ok(down, JSON.stringify(m.ev.map(e => e.type)));
   assert.ok(down.speed > 12 && down.speed < 14.5, `${down.speed} m/s`); assert.equal(down.by, m.s.id); assert.equal(down.giant, 0); assert.ok(down.tick > 0 && down.own < 3); assert.equal(m.w.pilots[0].stats.giants, 1);
   assert.ok(m.g.down && m.g.boxes.every(b => b.min.y >= FOREST.floor - 1e-9 && b.max.y <= FOREST.floor + GIANT.torso[2] + 1e-9), 'it lies on the ground, a body to stand on'); assert.ok(m.g.weak.c.y < FOREST.floor - 100, 'and its neck cannot be cut again');
-  assert.equal(GRAV.giantBack, 30); ticks(m.w, GRAV.giantBack * 60 - 30); assert.ok(m.g.down); const ev = ticks(m.w, 40); assert.ok(!m.g.down && ev.some(e => e.type === 'giantUp' && e.giant === 0));
-  assert.ok(Math.abs(Math.max(...m.g.boxes.map(b => b.max.y)) - FOREST.floor - GIANT.height) < 1e-9);
+  const ev = ticks(m.w, 40 * 60); assert.ok(m.g.down && m.g.dead && !ev.some(e => e.type === 'giantUp'), 'still dead 40 s on');
 });
 
-test('a blade through the weak spot at 10 m/s only glances, and a blade into its chest is stopped and does nothing', () => {
+test('a blade through the weak spot at 10 m/s only glances, and a blade into its chest is stopped and does nothing', () => withG('fury', 0, () => {
   let m = behind(1.1); const gl = m.ev.find(e => e.type === 'glance'); assert.ok(gl && gl.giant === 0, JSON.stringify(m.ev.map(e => e.type))); assert.ok(gl.speed > 9 && gl.speed < GRAV.giantCut, `${gl.speed} m/s`); assert.ok(!m.g.down);
   const c = forest(), s = c.pilots[0].soldier, g = c.giants[0], [fx, fz] = g.face; for (const h of c.giants) h.still = true; s.pos.set(g.pos.x - fx * (GIANT.torso[2] / 2 + 1.3), FOREST.floor + 10.5, g.pos.z - fz * (GIANT.torso[2] / 2 + 1.3)); s.vel.set(0, 0, 0); s.grab = false; s.contact = null;
   const yaw = Math.atan2(-fx, -fz), ev = ticks(c, 20, (cm, i) => { cm.aim = [fx, 0, fz]; cm.q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]; cm.fire = i === 0; });
   assert.ok(ev.some(e => e.type === 'giantHit' && e.weak === false && e.giant === 0)); assert.ok(!g.down && !ev.some(e => e.type === 'giantDown' || e.type === 'glance')); assert.ok(s.slashCd > 0 && !s.arc, 'the swing is over, with its wait');
-});
+}));
 
 test('flying into a giant at 25 m/s freezes the legs, as a trunk would, and a rope catches on one', () => {
   const w = forest(), s = w.pilots[0].soldier, g = w.giants[0], legs = g.boxes[0]; for (const h of w.giants) h.still = true; s.grab = false; s.contact = null;
@@ -109,7 +109,8 @@ test('a forest fight with a giant dropped in it replays to the same hash', () =>
 const awake = (o = {}) => { const w = forest(o), s = w.pilots[0].soldier, g = w.giants[0]; for (const h of w.giants) h.still = h !== g; s.grab = false; s.contact = null; return { w, s, g }; };
 const ahead = (g, d, up) => V3(g.pos.x + g.face[0] * d, FOREST.floor + up, g.pos.z + g.face[1] * d);
 const hover = (w, s, p, n, free = () => false) => ticks(w, n, null, (i, ev) => { if (free(ev)) return true; s.pos.copy(p); s.vel.set(0, 0, 0); s.contact = null; return false; });
-const withG = (k, v, fn) => { const was = GIANT[k]; GIANT[k] = v; try { return fn(); } finally { GIANT[k] = was; } };
+// ticks from a grab until the pilot is Down: held `hold` s calm, eaten in less mad
+const EATEN = GIANT.hold * 60 + 10;
 
 test('a giant sees a pilot in front of it in the open, and not through a trunk, nor one far behind it', () => {
   const { w, s, g } = awake(); bind(w); s.pos.copy(ahead(g, 30, 10)); assert.ok(giantSees(g, s), 'in the open, 30 m in front');
@@ -135,23 +136,23 @@ test('a swipe that meets a pilot is an impact at the hand’s speed, and the pil
   const imp = ev.find(e => e.type === 'impact' && e.id === s.id); assert.ok(imp && Math.abs(imp.speed - swat.speed) < 1e-9 && imp.speed > GRAV.hurt, `an impact at ${swat.speed.toFixed(1)} m/s`);
 }));
 
-test('a grab holds the pilot in the giant’s hand, a swing of the sword cuts it free and lames that arm, and held too long the pilot is Down', () => withG('grabShare', 1, () => {
+test('a calm giant’s grab holds the pilot in its hand, a swing of the sword cuts it free and lames that arm, and held too long the pilot is Down', () => withG('fury', 0, () => withG('grabShare', 1, () => {
   let { w, s, g } = awake(), ev = hover(w, s, ahead(g, 6, 10), 300, ev => ev.some(e => e.type === 'giantGrab'));
   const grab = ev.find(e => e.type === 'giantGrab'); assert.ok(grab && grab.id === s.id && s.inHand && g.held === s.id, 'caught');
   ticks(w, 30); assert.ok(s.inHand && s.pos.distanceTo(g.arms[grab.arm].hand) < 1e-9, 'it moves with the hand'); assert.ok(!s.line && !s.line2);
   ev = ticks(w, 6, (c, i) => { c.fire = i === 0; }); const free = ev.find(e => e.type === 'giantFree');
   assert.ok(free && free.how === 'cut' && !s.inHand && g.held === -1, JSON.stringify(ev.map(e => e.type))); assert.ok(g.arms[grab.arm].off > w.time + GIANT.armOff - 1, 'that arm hangs useless'); assert.ok(!s.full);
   ({ w, s, g } = awake()); ev = hover(w, s, ahead(g, 6, 10), 300, ev => ev.some(e => e.type === 'giantGrab')); assert.ok(s.inHand);
-  ev = ticks(w, GIANT.hold * 60 + 10); assert.ok(ev.some(e => e.type === 'giantCrush' && e.id === s.id) && s.full && !s.inHand, 'crushed, and Down');
-}));
+  ev = ticks(w, EATEN); assert.ok(ev.some(e => e.type === 'giantCrush' && e.id === s.id) && s.full && !s.inHand, 'crushed, and Down');
+})));
 
-test('in the hunt a giant dropped is a point, and six of them win it; a pilot a giant puts Down is a point to the giants and back in five seconds', () => {
+test('in the hunt a giant killed is a point, and every giant dead wins it; a pilot a giant puts Down is a point to the giants and back in five seconds', () => {
   const m = behind(1.5, { w: { battle: 'hunt' } }); assert.equal(m.w.arena, 'hunt'); assert.ok(m.g.down); assert.deepEqual(m.w.score, [1, 0]);
   assert.equal(m.w.armies[1].soldiers.length, 0, 'nobody on the giants’ side'); assert.ok(m.w.giants.length === FOREST.giants);
-  m.w.score[0] = 5; m.g.down = false; m.g.drops = 0; ticks(m.w, 40); assert.equal(m.w.result, null);
-  m.w.score[0] = 6; ticks(m.w, 40); assert.equal(m.w.result && m.w.result.winner, 0, 'six down wins it');
+  for (const g of m.w.giants.slice(0, -1)) g.dead = true; ticks(m.w, 40); assert.equal(m.w.result, null, 'one still alive');
+  m.w.giants.at(-1).dead = true; ticks(m.w, 40); assert.equal(m.w.result && m.w.result.winner, 0, 'all dead wins it');
   withG('grabShare', 1, () => { const { w, s, g } = awake({ battle: 'hunt' }); s.shieldT = -1; hover(w, s, ahead(g, 6, 10), 300, ev => ev.some(e => e.type === 'giantGrab')); assert.ok(s.inHand);
-    ticks(w, GIANT.hold * 60 + 10); assert.ok(s.full); assert.deepEqual(w.score, [0, 1]); ticks(w, 5 * 60 + 10); assert.ok(!s.full, 'back after five seconds'); });
+    ticks(w, EATEN); assert.ok(s.full); assert.deepEqual(w.score, [0, 1]); ticks(w, 5 * 60 + 10); assert.ok(!s.full, 'back after five seconds'); });
   assert.equal(createWorld({ map: 'sphere', battle: 'hunt' }).map, 'forest', 'the hunt is played where there are giants');
 });
 
@@ -165,4 +166,130 @@ test('the giants’ rules use no engine trigonometry, so the page and Node step 
   assert.ok(!/Math\.(sin|cos|tan|pow)\b/.test(src), 'giants.js calls Math.sin, cos, tan or pow, whose last bit differs between Chrome and Node (tools/math-agree.cjs)');
   for (let i = 0; i < 20000; i++) { const x = (i / 20000 - 0.5) * 2000; assert.ok(Math.abs(dsin(x) - Math.sin(x)) <= 2.3e-16 && Math.abs(dcos(x) - Math.cos(x)) <= 2.3e-16, `${x}`); }
   assert.equal(dsin(0), 0); assert.equal(dcos(0), 1);
+});
+
+/* ---- mad giants (GIANT.fury) ---- */
+const huntRun = (map, seed, n, each) => { const w = createWorld({ map, battle: 'hunt', pilots: 0, seed }); for (let i = 0; i < n; i++) { step(w); const ev = drainEvents(w); if (each) each(w, ev); } return w; };
+
+test('at fury 0 the giants are as they always were: a forest and a wilds hunt hash as they did before the madness', () => withG('fury', 0, () => {
+  assert.equal(stateHash(huntRun('forest', 3, 1800)), '154bee4b'); assert.equal(stateHash(huntRun('wilds', 5, 1800)), 'ba17770d');
+  assert.ok(Math.abs(forest().giants[0].L - 0.62 * 15) < 1e-9, 'and the arm of old');
+}));
+
+test('a mad giant hears a pilot on the move 200 m away and out of its sight, and goes there', () => {
+  const w = stillBots(createWorld({ map: 'wilds', battle: 'duel', seats: [0], seed: 7 })), s = w.pilots[0].soldier, g = w.giants[0]; g.still = false; s.grab = false;
+  const p = V3(g.pos.x - g.face[0] * 200, g.pos.y + 30, g.pos.z - g.face[1] * 200); bind(w); s.pos.copy(p); assert.ok(!giantSees(g, s), 'behind it, far off');
+  const from = Math.hypot(p.x - g.pos.x, p.z - g.pos.z); ticks(w, 8 * 60, null, () => { s.pos.copy(p); s.vel.set(6, 0, 0); s.contact = null; return false; });
+  assert.ok(Math.hypot(p.x - g.pos.x, p.z - g.pos.z) < from - 20, `${from.toFixed(0)} m, then ${Math.hypot(p.x - g.pos.x, p.z - g.pos.z).toFixed(0)} m`);
+});
+
+test('a mad giant sprints at a pilot at well over twice the walk it had', () => {
+  const { w, s, g } = awake(); let top = 0, last = g.pos.clone();
+  hover(w, s, ahead(g, 70, 12), 5 * 60, () => { top = Math.max(top, Math.hypot(g.pos.x - last.x, g.pos.z - last.z) * 60); last.copy(g.pos); return false; });
+  assert.ok(top > 2 * GIANT.walk[1] && top <= GIANT.mad.run[1][1] * GIANT.lungeFast + 1e-6, `${top.toFixed(1)} m/s`);
+});
+
+// giant 0 awake and the pilot hanging `up` m up the trunk nearest it, on its side, on a rope in the trunk; near: the giant moved to stand that far off the trunk, facing it
+// (the pilot moves about a little where it hangs, so the giant hears it)
+const onTrunk = (up, near, tall = 0) => { const { w, s, g } = awake(), t = w.stars.filter(st => st.part === 'trunk' && st.max.y > FOREST.floor + tall).map(st => [st, Math.hypot(st.c.x - g.pos.x, st.c.z - g.pos.z)]).sort((a, b) => a[1] - b[1])[0][0];
+  const d = V3(g.pos.x - t.c.x, 0, g.pos.z - t.c.z).normalize(), p = V3(t.c.x + d.x * (FOREST.thick / 2 + 1), FOREST.floor + up, t.c.z + d.z * (FOREST.thick / 2 + 1));
+  if (near) { g.pos.set(t.c.x + d.x * (FOREST.thick / 2 + near), FOREST.floor, t.c.z + d.z * (FOREST.thick / 2 + near)); g.yaw = g.look = Math.atan2(-d.z, -d.x); }
+  s.line = { side: 1, at: V3(t.c.x + d.x * FOREST.thick / 2, FOREST.floor + up + 2, t.c.z + d.z * FOREST.thick / 2), body: null, r: 2, u: 0, t: 5, v0: 0 }; s.wasLine = 1;
+  return { w, s, g, p, run: (n, stop) => ticks(w, n, c => { c.line = 1; }, (i, e) => { s.pos.copy(p); s.vel.set(0, 4, 0); s.contact = null; return e.some(x => x.type === stop); }) }; };
+test('a mad giant shakes the trunk a pilot hangs from out of its reach, after a wind-up, and the rope slips', () => {
+  const { s, run } = onTrunk(45, 6), ev = run(4 * 60, 'giantShake'), sh = ev.find(e => e.type === 'giantShake');
+  assert.ok(sh && sh.ids.includes(s.id) && ev.some(e => e.type === 'giantWindup' && e.kind === 'shake'), JSON.stringify([...new Set(ev.map(e => e.type))])); assert.ok(!s.line, 'the rope is off');
+});
+
+test('a mad giant leaps at a pilot on a rope in a trunk within 30 m, after a wind-up', () => {
+  const { s, run } = onTrunk(25), ev = run(4 * 60, 'giantLeap');
+  const leap = ev.find(e => e.type === 'giantLeap'), wind = ev.find(e => e.type === 'giantWindup' && e.kind === 'leap');
+  assert.ok(leap && leap.phase === 'up' && leap.id === s.id && wind, JSON.stringify([...new Set(ev.map(e => e.type))]));
+});
+
+test('every mad swipe and grab is wound up at least 15 ticks before it can land, and one pilot takes one blow a tick', () => {
+  const last = {}, hits = {}; let n = 0;
+  for (const seed of [1, 4]) huntRun('forest', seed, 40 * 60, (w, ev) => { for (const e of ev) {
+    if (e.type === 'giantWindup') last[e.giant] = w.tick;
+    if (e.type === 'giantSwat' || (e.type === 'giantGrab' && !e.meal)) { n++; assert.ok(last[e.giant] != null && w.tick - last[e.giant] >= 15, `${e.type} ${w.tick - last[e.giant]} ticks after its wind-up`);
+      const k = `${seed}:${w.tick}:${e.id}`; assert.ok(!hits[k], 'two blows in one tick'); hits[k] = true; } } });
+  assert.ok(n >= 5, `${n} blows`);
+});
+
+test('the smallest giants run on all fours now and then, and only they do', () => {
+  const on = new Set(); let w; w = huntRun('wilds', 5, 30 * 60, (x, ev) => { for (const e of ev) if (e.type === 'giantCrawl' && e.on) on.add(e.giant); });
+  assert.ok(on.size > 0); for (const i of on) assert.equal(w.giants[i].size, 0);
+});
+
+test('a grab not cut free ends in the giant eating the pilot: two limbs, then the body, and the pilot is Down', () => withG('grabShare', 1, () => {
+  const { w, s, g } = awake(); hover(w, s, ahead(g, 6, 10), 300, ev => ev.some(e => e.type === 'giantGrab')); assert.ok(s.inHand);
+  const eat = ticks(w, EATEN).filter(e => e.type === 'giantEat'); assert.deepEqual(eat.map(e => e.victim), [s.id, s.id, s.id]); assert.equal(eat[2].part, 'body');
+  assert.ok(s.full && !s.inHand && s.torn & TORN.body && [TORN.armL, TORN.armR, TORN.legL, TORN.legR].filter(b => s.torn & b).length === 2, `torn ${s.torn}`);
+}));
+
+// giant 0 awake with the other side's bot Down at its feet in front of it, and the pilot far behind it and still
+const feast = () => { const { w, s, g } = awake(), b = w.soldiers.find(o => o !== s); bind(w); b.pos.copy(ahead(g, 7, 0.5)); b.vel.set(0, 0, 0); b.full = true; s.pos.copy(ahead(g, -120, 20)); return { w, s, g, b }; };
+test('a giant with nobody to hunt picks up a body and eats it, and drops it for a pilot who flies past fast', () => {
+  let { w, s, g, b } = feast(), ev = hover(w, s, s.pos.clone(), 6 * 60, e => e.some(x => x.type === 'giantEat'));
+  assert.ok(ev.some(e => e.type === 'giantGrab' && e.meal && e.id === b.id) && ev.some(e => e.type === 'giantEat' && e.victim === b.id), JSON.stringify([...new Set(ev.map(e => e.type))]));
+  ({ w, s, g, b } = feast()); hover(w, s, s.pos.clone(), 4 * 60, e => e.some(x => x.type === 'giantGrab')); assert.ok(g.meal && g.held === b.id, 'it has the body');
+  const p = ahead(g, -40, 15); ev = ticks(w, 60, null, (i, e) => { s.pos.copy(p).addScaledVector(V3(-g.face[1], 0, g.face[0]), (i - 30) * 0.4); s.vel.set(-g.face[1] * 24, 0, g.face[0] * 24); s.contact = null; return e.some(x => x.type === 'giantDrop'); });
+  assert.ok(ev.some(e => e.type === 'giantDrop' && e.victim === b.id && e.id === s.id) && g.target === s.id && !g.meal && !b.inHand);
+});
+
+test('a mad giant goes for a pilot on the move before a still one a little nearer', () => {
+  const { w, s, g } = awake(), o = w.soldiers.find(x => x !== s), still = ahead(g, -60, 10), moving = ahead(g, -70, 10); moving.x += g.face[1] * 20; moving.z -= g.face[0] * 20;
+  ticks(w, 30, null, () => { s.pos.copy(still); s.vel.set(0, 0, 0); o.pos.copy(moving); o.vel.set(15, 0, 0); s.contact = o.contact = null; return false; });
+  assert.equal(g.target, o.id); assert.ok(Math.hypot(moving.x - g.pos.x, moving.z - g.pos.z) > Math.hypot(still.x - g.pos.x, still.z - g.pos.z));
+});
+
+/* ---- dead giants, every giant its own, the climber ---- */
+test('a giant killed in the hunt is a body on the ground until the round ends: a rope ties to it a tick before the end', () => {
+  const m = behind(1.5, { w: { battle: 'hunt' } }), { w, s, g } = m; assert.ok(g.dead); w.time = 480 - 30 * STEP; ticks(w, 28); assert.equal(w.result, null); assert.ok(g.down && g.dead);
+  const b = g.boxes[1]; s.pos.set(b.c.x, b.c.y + 12, b.c.z); s.vel.set(0, 0, 0); s.contact = null; ticks(w, 1, c => { c.aim = [0, -1, 0]; c.q = [-Math.SQRT1_2, 0, 0, Math.SQRT1_2]; c.line = 1; });
+  assert.ok(s.line && g.boxes.some(x => x.min.x - 0.01 <= s.line.at.x && s.line.at.x <= x.max.x + 0.01 && x.min.y - 0.01 <= s.line.at.y && s.line.at.y <= x.max.y + 0.01 && x.min.z - 0.01 <= s.line.at.z && s.line.at.z <= x.max.z + 0.01), 'tied to the body');
+  ticks(w, 40); assert.ok(w.result && w.result.reason === 'time' || w.result, 'and then the round is over');
+});
+
+test('two mad giants of one size differ in height, arms, build, pace, temper and face, from the seed', () => {
+  const [a, b] = forest().giants, k = g => [g.h, g.L / g.h, g.kw / g.sc, g.kind.pace, g.kind.temper, g.kind.face];
+  k(a).forEach((v, i) => assert.notEqual(v, k(b)[i], `${i}`)); assert.ok(a.L / a.h >= GIANT.vary.arm[0] && a.L / a.h <= GIANT.vary.arm[1]); assert.ok(['swipe', 'grab', 'leap', 'stomp'].includes(a.kind.fav));
+  assert.deepEqual(forest().giants.map(k), forest().giants.map(k), 'the same for the same seed'); assert.equal(forest().giants.filter(g => g.kind.climber).length, 1, 'and one of them climbs');
+});
+
+test('the climber goes up a trunk to a pilot hanging 40 m up it within 20 s, and comes in reach of them', () => {
+  const { w, s, g, run } = onTrunk(40, 6, 46); g.kind.climber = true; let up = -1;
+  const ev = run(20 * 60, 'giantWindup'), on = ev.find(e => e.type === 'giantClimb' && e.on), wind = ev.find(e => e.type === 'giantWindup' && e.id === s.id && (e.kind === 'swipe' || e.kind === 'grab'));
+  assert.ok(on && wind, JSON.stringify([...new Set(ev.map(e => e.type))])); assert.ok(g.pos.y > FOREST.floor + 15 && g.climb, `up ${(g.pos.y - FOREST.floor).toFixed(1)} m`);
+});
+
+/* ---- hiding and death from above ---- */
+test('a mad giant does not notice a still pilot 30 m above its head and behind it for 2 s', () => {
+  const { w, s, g } = awake(), ev = hover(w, s, V3(g.pos.x - g.face[0] * 6, FOREST.floor + g.h + 30, g.pos.z - g.face[1] * 6), 150);
+  assert.ok(!ev.some(e => e.type === 'giantSee') && g.target !== s.id, `target ${g.target}`);
+});
+
+test('a pilot walking on the ground 40 m from a 15 m giant is caught within 8 s', () => {
+  const { w, s, g } = awake(); s.pos.copy(ahead(g, 40, 0)); s.pos.y = FLOOR; let caught = null;
+  ticks(w, 8 * 60, c => { c.move = [0, 1]; }, (i, ev) => !!(caught = ev.find(e => (e.type === 'giantSwat' || e.type === 'giantGrab') && e.id === s.id)));
+  assert.ok(caught, `${Math.hypot(s.pos.x - g.pos.x, s.pos.z - g.pos.z).toFixed(1)} m off at the end`);
+});
+
+test('a mad giant’s grab is final: the pilot’s own sword swung in its fist frees nobody, and they are eaten', () => withG('grabShare', 1, () => {
+  const { w, s, g } = awake(); hover(w, s, ahead(g, 6, 10), 300, ev => ev.some(e => e.type === 'giantGrab')); assert.ok(s.inHand);
+  let ev = ticks(w, 40, (c, i) => { c.fire = i % 20 === 0; }); assert.ok(!ev.some(e => e.type === 'giantFree' || e.type === 'giantArm') && s.inHand, 'still held');
+  ev = ticks(w, EATEN); assert.ok(ev.some(e => e.type === 'giantCrush' && e.id === s.id) && s.full);
+}));
+
+test('another pilot cutting the nape of a giant while it eats frees the one in its fist, hurt but alive', () => withG('grabShare', 1, () => withG('sidePass', 0, () => {
+  const { w, s, g } = awake(), o = w.soldiers.find(x => x !== s); s.pos.copy(ahead(g, -150, 5));
+  ticks(w, 300, null, (i, ev) => { o.pos.copy(ahead(g, 6, 10)); o.vel.set(4, 0, 0); o.contact = null; s.vel.set(0, 0, 0); return ev.some(e => e.type === 'giantGrab'); }); assert.ok(o.inHand && g.held === o.id);
+  g.still = true; bind(w); const [fx, fz] = g.face, far = GIANT.torso[2] / 2 * g.kw + 1.5; s.pos.set(g.pos.x - fx * far, g.weak.c.y - (EYE - ARC.drop) + 0.1, g.pos.z - fz * far); s.vel.set(0, 0, 0); s.grab = false; s.contact = null;
+  const yaw = Math.atan2(-fx, -fz), ev = ticks(w, 20, (c, i) => { c.aim = [fx, 0, fz]; c.q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]; c.fire = i === 0; });
+  assert.ok(ev.some(e => e.type === 'giantDown') && ev.some(e => e.type === 'giantFree' && e.id === o.id && e.how === 'nape'), JSON.stringify([...new Set(ev.map(e => e.type))])); assert.ok(!o.full && !o.inHand);
+})));
+
+test('a dive onto the nape cuts at giantCut, and a level pass needs more', () => {
+  const { w, s, g } = awake(); bind(w); s.vel.set(0, -20, 0); assert.equal(napeNeed(g, s), GRAV.giantCut); s.vel.set(20, 0, 0); assert.ok(Math.abs(napeNeed(g, s) - GRAV.giantCut * (1 + GIANT.sidePass)) < 1e-9);
+  withG('fury', 0, () => assert.equal(napeNeed(g, s), GRAV.giantCut, 'calm: any way at all'));
 });
