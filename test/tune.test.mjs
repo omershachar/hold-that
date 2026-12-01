@@ -1,12 +1,12 @@
 // The tuning panel's numbers without its page: what a set of numbers comes to, the presets, the saved sets and the score while watching.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GRAV, LINE, TRIM, PUSH_MAX } from '../src/sim/index.js';
+import { GRAV, LINE, TRIM, PUSH_MAX, GIANT, FOREST, WILDS, DEEPWOOD, createWorld } from '../src/sim/index.js';
 import { BOT_FOREST } from '../src/sim/forestbot.js';
 import { KNOBS, CARDS, PRESETS, CARD_PRESETS, knobDefaults, fullSet, onlyChanged, sayValue, fall, fallSay, ropeRun, ropeSay, gasSay, hurtFalls, rollSay, swordSay, botSay, tierAt,
-  applyPreset, presetOf, readSets, saveSet, dropSet, readLine, knobLine, benchLink, botRow, setTable, newScore, tally } from '../src/client/tune.js';
+  applyPreset, presetOf, readSets, saveSet, dropSet, readLine, knobLine, benchLink, botRow, setTable, newScore, tally, giantBase, giantWrites, giantSay, furyWord } from '../src/client/tune.js';
 
-const DEF = knobDefaults({ GRAV, LINE, TRIM, PUSH_MAX, BOT_FOREST }), now = (v = {}) => fullSet(v, DEF);
+const DEF = knobDefaults({ GRAV, LINE, TRIM, PUSH_MAX, BOT_FOREST, GIANT }), now = (v = {}) => fullSet(v, DEF);
 
 test('every card has numbers, every number says itself in a player\'s words, and the bots start at the middle level', () => {
   for (const c of CARDS) assert.ok(KNOBS.some(k => k.card === c.id), c.id);
@@ -60,4 +60,24 @@ test('the score while watching: a hit and a down count for the side that made th
   const side = id => id < 4 ? 0 : 1, sc = newScore();
   for (const e of [{ type: 'freeze', id: 5, by: 1 }, { type: 'out', id: 5, by: 1, full: true }, { type: 'out', id: 2, by: -1, full: true }, { type: 'freeze', id: 2, by: 2 }, { type: 'impact', id: 3 }]) tally(sc, e, side);
   assert.deepEqual(sc, [{ hits: 1, downs: 1, fell: 1 }, { hits: 0, downs: 0, fell: 0 }]);
+});
+
+test('the giants\' card: fury in a word, a 15 m giant\'s run, reach and hold for a player, and the stand-again slider gone', () => {
+  const b = giantBase(GIANT, { FOREST: FOREST.giants, WILDS: WILDS.giants, DEEPWOOD: DEEPWOOD.giants });
+  assert.deepEqual({ fury: DEF.fury, sprint: DEF.sprint, hold: DEF.hold, reach: DEF.reach, count: DEF.count }, { fury: GIANT.fury, sprint: GIANT.mad.run[1][1], hold: GIANT.mad.hold[1], reach: 1, count: 1 });
+  assert.deepEqual([0, 1, 2].map(furyWord), ['calm', 'hungry', 'nightmare']); assert.equal(sayValue('fury', 2), '2 · nightmare');
+  assert.match(giantSay(now(), b).text, /^Hungry: .* A 15 m giant runs 40 m in 2\.7 s, sees you from 120 m, reaches 10 m and eats you after 3\.0 s in its hand; it tears down a tree every 15 s at most\. Next battle: 5 in the forest, 16 in the wilds, 30 in the deepwood\.$/);
+  assert.match(giantSay(now({ fury: 0 }), b).text, /^Calm: .* walks 40 m in 8\.9 s, .* puts you down after 4\.0 s in its hand\. Next/);
+  assert.ok(giantSay(now({ fury: 2 }), b).run > giantSay(now(), b).run, 'a nightmare runs faster');
+  assert.ok(!KNOBS.some(k => k.key === 'giantBack'), 'giants no longer stand again');
+});
+
+test('a giant knob spreads over the numbers it stands for, and a world built with the counts doubled has twice the giants', () => {
+  const b = giantBase(GIANT, { FOREST: FOREST.giants, WILDS: WILDS.giants, DEEPWOOD: DEEPWOOD.giants }), w = Object.fromEntries(giantWrites('sprint', 30, b));
+  assert.equal(w['GIANT.mad.run.1.1'], 30); assert.equal(w['GIANT.mad.run.1.0'], 36); assert.equal(w['GIANT.mad.run.2.1'], 38);
+  assert.deepEqual(giantWrites('hold', 1.5, b), [['GIANT.hold', 2], ['GIANT.mad.hold.1', 1.5], ['GIANT.mad.hold.2', 1.25]]);
+  const T = { GIANT, FOREST, WILDS, DEEPWOOD }, before = createWorld({ battle: 'duel', seats: [0], map: 'forest' }).giants.length;
+  for (const [p, v] of giantWrites('count', 2, b)) setTable(T, p, v);
+  try { assert.equal(createWorld({ battle: 'duel', seats: [0], map: 'forest' }).giants.length, 2 * before); } finally { for (const [p, v] of giantWrites('count', 1, b)) setTable(T, p, v); }
+  assert.equal(FOREST.giants, b.counts.FOREST, 'put back');
 });

@@ -23,6 +23,7 @@ Read the file before changing the area it covers, and keep it true when behaviou
 | `npm ci` | Install. Once |
 | `npm test` | `node --test` over `test/*.test.mjs`: 502 tests, about 40 s |
 | `node --test test/view.test.mjs` | One file |
+| `node tools/check-comments.mjs [dirs]` | Code swallowed by a comment: a statement after `//` on the same line never runs. Default `src/`; `npm test` runs it over `src/`, `tools/`, `test/`. Code meant as text goes in backticks; a deliberate line ends with `comments: ok` |
 | `node --test --test-name-pattern="wide cap" test/view.test.mjs` | One test |
 | `npm run build && npm start` | The server in the foreground on `http://localhost:8790/`, no Docker |
 | `npm run dev` | Vite on `:5173` with hot reload; proxies `/api`, `/ws`, `/log` to a server on `:8790` |

@@ -1,7 +1,7 @@
 // What the HUD says in a room with gravity (the forest): the status line, the hint line and the word for a landing.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { WORDS, gravSurface, gravState, gravStatus, gravHint, gravImpact } from '../src/client/words.js';
+import { WORDS, gravSurface, gravState, gravStatus, gravHint, gravImpact, tookDown } from '../src/client/words.js';
 
 const up = { y: 1 }, side = { y: 0 }, trunk = { part: 'trunk' }, bough = { part: 'bough' };
 const S = o => ({ contact: null, grab: false, crawl: null, line: null, line2: null, gas: 6, ...o });
@@ -14,6 +14,16 @@ test('in the forest nothing is called a wall or a star: the ground, a trunk, a b
   assert.equal(gravStatus(S({ contact: { kind: 'star', star: trunk, n: side }, crawl: {} })), 'Climbing a trunk');
   assert.equal(gravStatus(S({ contact: { kind: 'star', star: trunk, n: side } })), 'Against a trunk');
   assert.equal(gravStatus(S({ line2: {} })), 'On a rope'); assert.equal(gravStatus(S()), 'In the air'); assert.equal(gravStatus(S({ contact: { kind: 'wall', star: null, n: up } }), true), 'Staggered');
+});
+
+test('in the wilds and the deepwood a box is named by its part: grass, a roof, a log are not a trunk', () => {
+  const on = part => gravStatus(S({ contact: { kind: 'star', star: { part }, n: up } }));
+  assert.equal(on('ground'), 'Standing on the ground'); assert.equal(on('roof'), 'Standing on a roof'); assert.equal(on('log'), 'Standing on a log');
+  assert.equal(on('rock'), 'Standing on a rock'); assert.equal(on('root'), 'Standing on a root'); assert.equal(on('giant'), 'Standing on a giant'); assert.equal(on('bed'), 'Standing on a riverbed');
+  assert.equal(gravStatus(S({ contact: { kind: 'star', star: { part: 'wall' }, n: side }, grab: true })), 'Holding the town wall');
+  assert.equal(gravSurface('star', { part: 'trunk', felled: {} }, 1), 'a stump', 'a trunk a giant tore down');
+  assert.equal(gravSurface('star', {}, 1), 'a block', 'a box with no part'); assert.equal(gravSurface('star', { part: 'gone' }, 1), 'a block');
+  assert.equal(tookDown('roof', 'you'), 'A roof took you down'); assert.equal(tookDown('wall', 'you'), 'The town wall took you down');
 });
 
 test('the hint line names the move the moment has: the pull on a rope, the roll in the air, Grab at a trunk, and an empty tank', () => {

@@ -9,10 +9,12 @@
 //   page scales its own pilot's push just after the rules made it (bots are not scaled); at 'bots': every bot's level
 //   (ai.level, which the rules read; at its default nothing is written and the world's difficulty decides, as before).
 //   show: how the number is said: 'x' as so many times the rules' own ("1.4x today"), 's60' ticks said as seconds,
-//   '%' a share said in hundredths, 'level' a bot's level said in words, or a unit ('m', 'm/s', 's').
+//   '%' a share said in hundredths, 'level' a bot's level said in words, 'fury' the giants' fury with its word, or a unit ('m', 'm/s', 's').
+//   at 'giant.run', 'giant.hold', 'giant.count': one number the page spreads over several of the giants' (giantWrites); at 'giant.reach':
+//   the running world's giants' arms (g.L), as a share of what the rules built them with.
 //   more: a number rarely wanted, folded under "More" in its card.
 // A knob a set does not name is at the rules' own value.
-export const TABLES = ['LINE', 'GRAV', 'TRIM', 'BOT_FOREST'];
+export const TABLES = ['LINE', 'GRAV', 'TRIM', 'BOT_FOREST', 'GIANT', 'FOREST', 'WILDS', 'DEEPWOOD'];
 export const CARDS = [
   { id: 'fall', title: 'Falling and jumping', what: 'How heavy the world is, and how you move on your feet and through the air.' },
   { id: 'ropes', title: 'Ropes', what: 'How hard the two ropes pull you, how far they reach and how soon a hand fires again.' },
@@ -20,6 +22,7 @@ export const CARDS = [
   { id: 'hurt', title: 'Getting hurt', what: 'How fast you may hit the ground or a trunk before it hurts: drag the three marks.' },
   { id: 'roll', title: 'Rolling', what: 'Tuck just before you land and you roll: how wide that moment is, and what the roll saves.' },
   { id: 'swords', title: 'Swords', what: 'How long a sword is here, and how fast a cut must be to drop a giant.' },
+  { id: 'giants', title: 'Giants', what: 'How mad the giants are, and the numbers that change a fight with one most. All but how many act at once; how many is from the next battle.' },
   { id: 'bots', title: 'Bots', what: 'How well each side\'s bots fight, and what a bot can do. Watch them to see a change play out.' },
 ];
 const K = (card, key, label, min, max, step, show, at = 'GRAV.' + key, more = false) => ({ key, card, label, tip: at === 'GRAV.' + key ? `GRAV.${key}` : at, min, max, step, show, at, more });
@@ -62,8 +65,15 @@ export const KNOBS = [
   M('roll', 'rollGround', 'A ground roll goes', 1, 10, 0.5, 'm'),
   K('swords', 'sword', 'Sword length, grip to point', 2.5, 7.5, 0.25, 'm'),
   K('swords', 'giantCut', 'A cut this fast through a giant\'s neck drops it', 2, 30, 0.5, 'm/s'),
-  M('swords', 'giantBack', 'A dropped giant stands again after', 1, 30, 0.5, 's'),
   M('swords', 'tapTicks', 'The guard key held shorter than this cuts with the left sword', 3, 30, 1, 's60'),
+  // the giants (GIANT, giants.js): fury is the one the rules call by that name; the rest are said for a 15 m giant at the fury the game has (hungry)
+  K('giants', 'fury', 'How mad they are', 0, 2, 0.1, 'fury', 'GIANT.fury'),
+  K('giants', 'sight', 'How far off one sees you', 30, 300, 5, 'm', 'GIANT.sight'),
+  K('giants', 'sprint', 'How fast a 15 m giant sprints', 5, 35, 0.5, 'm/s', 'giant.run'),
+  K('giants', 'reach', 'How far its arms reach', 0.5, 2, 0.05, 'x', 'giant.reach'),
+  K('giants', 'hold', 'In its hand this long before it eats you', 0.5, 10, 0.25, 's', 'giant.hold'),
+  K('giants', 'fell', 'Wait before it tears down another tree', 2, 60, 1, 's', 'GIANT.fellCd'),
+  K('giants', 'count', 'How many giants, from the next battle', 0, 3, 0.25, 'x', 'giant.count'),
   // the bots: a level each side (ai.level on every bot of that side), and what a forest bot can do (BOT_FOREST, one table for every bot:
   // the knob is the middle level's number and the other two levels keep their own step from it)
   K('bots', 'botsK', 'Level', 0, 2, 1, 'level', 'bots.0'),
@@ -85,7 +95,20 @@ export function knobValue(key, text) { const k = knob(key), v = Number(text); re
 export function readKnobs(get) { const out = {}; for (const k of KNOBS) { const v = knobValue(k.key, get(k.key)); if (v !== null) out[k.key] = v; } return out; }
 // the rules' own values, read off a constants module (C: GRAV, LINE, TRIM, PUSH_MAX); the bots' own level is the middle one
 // (and BOT_FOREST off C.BOT_FOREST: a knob of it is the middle level's number). A bot's level is the middle one
-export function knobDefaults(C) { const out = {}; for (const k of KNOBS) { const [t, f] = k.at.split('.'); out[k.key] = k.at === 'jump' ? C.PUSH_MAX : t === 'bots' ? 1 : t === 'world' ? C.GRAV.g : t === 'BOT_FOREST' ? (C.BOT_FOREST ? C.BOT_FOREST[f][1] : null) : C[t][f]; } return out; }
+// (and GIANT off C.GIANT: a knob spread over several of its numbers starts at the one it is said as)
+export function knobDefaults(C) { const out = {}; for (const k of KNOBS) { const [t, f] = k.at.split('.'); out[k.key] = k.at === 'jump' ? C.PUSH_MAX : t === 'bots' ? 1 : t === 'world' ? C.GRAV.g : t === 'BOT_FOREST' ? (C.BOT_FOREST ? C.BOT_FOREST[f][1] : null)
+  : t === 'giant' ? (f === 'run' ? (C.GIANT ? C.GIANT.mad.run[1][1] : null) : f === 'hold' ? (C.GIANT ? C.GIANT.mad.hold[1] : null) : 1) : t === 'GIANT' ? (C.GIANT ? C.GIANT[f] : null) : C[t][f]; } return out; }
+// the giants' own numbers the card starts from, copied before anything is written (G: GIANT; counts: how many giants each map has, { FOREST, WILDS, DEEPWOOD })
+export const giantBase = (G, counts) => ({ walk: G.walk[1], hold: G.hold, sight: G.sight, reach: G.reach, arm: G.vary.arm.slice(), run: G.mad.run.map(c => c && c.slice()), madHold: G.mad.hold.slice(), counts: { ...counts } });
+// one giant knob at v -> the table numbers it stands for, as [path, value]: the sprint scales every size's at hungry and nightmare (the 15 m giant's at hungry is v);
+// the hold scales calm, hungry and nightmare (hungry's is v); how many scales each map's count. b: giantBase
+export function giantWrites(key, v, b) {
+  const r = x => +x.toFixed(3);
+  if (key === 'sprint') { const k = v / b.run[1][1]; return [1, 2].flatMap(c => b.run[c].map((x, s) => [`GIANT.mad.run.${c}.${s}`, r(x * k)])); }
+  if (key === 'hold') { const k = v / b.madHold[1]; return [['GIANT.hold', r(b.hold * k)], ['GIANT.mad.hold.1', r(v)], ['GIANT.mad.hold.2', r(b.madHold[2] * k)]]; }
+  if (key === 'count') return Object.entries(b.counts).map(([t, n]) => [`${t}.giants`, Math.round(n * v)]);
+  return [];
+}
 // a table's number set by its path ('GRAV.pull', or 'BOT_FOREST.cruise.1' for one level's), only where a number already is. Returns what was there, or undefined when nothing was written
 export function setTable(tables, path, v) { const p = String(path).split('.'); let o = TABLES.includes(p[0]) ? tables[p[0]] : null; for (let i = 1; o && i < p.length - 1; i++) o = o[p[i]]; const f = p[p.length - 1];
   if (!o || p.length < 2 || typeof o !== 'object' || typeof o[f] !== 'number' || typeof v !== 'number' || !Number.isFinite(v)) return undefined; const was = o[f]; o[f] = v; return was; }
@@ -118,6 +141,7 @@ export function sayValue(k, v, def) {
   if (k.show === 's60') return `${trim(v / 60, 2)} s`;
   if (k.show === '%') return `${Math.round(v * 100)}%`;
   if (k.show === 'level') return LEVEL_WORD[v] || String(v);
+  if (k.show === 'fury') return `${trim(v, 1)} · ${furyWord(v)}`;
   return `${trim(v, 2)} ${k.show}`;
 }
 
@@ -159,7 +183,19 @@ export function swordSay(vals) { const k = vals.sword / BODY;
   return { k, text: `The sword is ${trim(vals.sword, 2)} m, ${k.toFixed(1)} times your height. A giant drops to a cut of ${trim(vals.giantCut, 1)} m/s through its neck.` }; }
 export function botSay(vals, names = ['Kestrel', 'Condor']) { const lv = [vals.botsK, vals.botsC];
   return { text: `${names[0]}: ${LEVEL_WORD[lv[0]].toLowerCase()}, ${names[1]}: ${LEVEL_WORD[lv[1]].toLowerCase()}${lv[0] === lv[1] ? ', an even fight' : `, ${names[lv[0] > lv[1] ? 0 : 1]} stronger`}. At the middle level a bot's swing is off by up to ${trim(vals.early / 60, 2)} s and it commits to ${Math.round(vals.commit * 100)}% of its passes.` }; }
-export const SAY = { fall: fallSay, ropes: ropeSay, gas: gasSay, hurt: hurtSay, roll: rollSay, swords: swordSay, bots: botSay };
+// the giants' fury in a word, and what each means
+export const FURY_WORD = ['calm', 'hungry', 'nightmare'];
+export const furyWord = v => FURY_WORD[v < 0.5 ? 0 : v < 1.5 ? 1 : 2];
+const FURY_SAY = ['Calm: they walk, swat and grab, and never sprint, eat or tear down a tree.', 'Hungry: they sprint, smell you, eat whoever they hold and tear down the trees you hide in.', 'Nightmare: faster still, quicker blows, keener noses, and they hold you a shorter while.'];
+// a number of the giants' at a fury: in a straight line from calm (0) to hungry (1) to nightmare (2), as the rules read them
+const atFury = (f, c0, c1, c2) => { f = Math.max(0, Math.min(2, f)); return f <= 1 ? c0 + (c1 - c0) * f : c1 + (c2 - c1) * (f - 1); };
+// what the giants' card comes to for a 15 m giant. b: giantBase (the rules' own numbers)
+export function giantSay(vals, b) {
+  const f = vals.fury, k = vals.sprint / b.run[1][1], run = atFury(f, b.walk, vals.sprint, b.run[2][1] * k), hk = vals.hold / b.madHold[1], hold = atFury(f, b.hold * hk, vals.hold, b.madHold[2] * hk);
+  const reach = 15 * (f > 0 ? (b.arm[0] + b.arm[1]) / 2 : b.reach) * vals.reach, n = Object.fromEntries(Object.entries(b.counts).map(([t, c]) => [t, Math.round(c * vals.count)]));
+  return { run, hold, reach, text: `${FURY_SAY[f < 0.5 ? 0 : f < 1.5 ? 1 : 2]} A 15 m giant ${f > 0 ? 'runs' : 'walks'} 40 m in ${(40 / run).toFixed(1)} s, sees you from ${trim(vals.sight, 0)} m, reaches ${reach.toFixed(0)} m and ${f > 0 ? `eats you after ${hold.toFixed(1)} s in its hand` : `puts you down after ${hold.toFixed(1)} s in its hand`}${f > 0 ? `; it tears down a tree every ${trim(vals.fell, 0)} s at most` : ''}. Next battle: ${n.FOREST} in the forest, ${n.WILDS} in the wilds, ${n.DEEPWOOD} in the deepwood.` };
+}
+export const SAY = { fall: fallSay, ropes: ropeSay, gas: gasSay, hurt: hurtSay, roll: rollSay, swords: swordSay, giants: giantSay, bots: botSay };
 
 // --- whole sets: the rules' own and three to start from. A preset names only what it changes ---
 // a card's own presets where the whole set's mean nothing to it (the bots: which side is stronger)

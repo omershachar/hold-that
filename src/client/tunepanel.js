@@ -2,18 +2,20 @@
 // cards and what the numbers come to; this is the page and the writing). It takes the right side of the screen and the battle
 // stays in view and keeps running; it can hold the battle, slow it, and watch the bots with the game's watching camera.
 // What it writes: the running world's gravity, the bots' levels and, for the jump, the pilot's own push (edits of the world), and
-// numbers of the rules' data tables (GRAV, LINE, TRIM, BOT_FOREST) in this page's copy of the rules. Every write is told to the
+// numbers of the rules' data tables (GRAV, LINE, TRIM, BOT_FOREST, GIANT, and the giants' counts in FOREST, WILDS, DEEPWOOD) in this page's copy of the rules,
+// and the running world's giants' arms (the reach). Every write is told to the
 // listeners (the workbench records them on their tick). A battle it may not tune (weightless, online, the title's) gets the rules' own numbers.
-import { GRAV, LINE, TRIM, PUSH_MAX } from '../sim/index.js';
+import { GRAV, LINE, TRIM, PUSH_MAX, GIANT, FOREST, WILDS, DEEPWOOD } from '../sim/index.js';
 import { BOT_FOREST } from '../sim/forestbot.js'; // not on the sim's public surface yet: index.js would need to export it
 import { store, SET, saveSettings } from './settings.js';
 import { WORDS } from './words.js';
 import { KNOBS, CARDS, CARD_PRESETS, PRESETS, knob, knobDefaults, setTable, sayValue, fullSet, onlyChanged, applyPreset, presetOf, SAY, hurtFalls, HURT_TOP, TIER_WORD, BODY, LEVEL_WORD,
-  readSets, saveSet, dropSet, knobLine, benchLink, botRow, newScore, tally, ropeRun } from './tune.js';
+  readSets, saveSet, dropSet, knobLine, benchLink, botRow, newScore, tally, ropeRun, giantBase, giantWrites } from './tune.js';
 
-const TABLES = { GRAV, LINE, TRIM, BOT_FOREST };
+const TABLES = { GRAV, LINE, TRIM, BOT_FOREST, GIANT, FOREST, WILDS, DEEPWOOD };
+const GIANT_DEF = giantBase(GIANT, { FOREST: FOREST.giants, WILDS: WILDS.giants, DEEPWOOD: DEEPWOOD.giants }); // the rules' own, copied before any knob writes them
 const BOT_DEF = Object.fromEntries(Object.entries(BOT_FOREST).filter(([, v]) => Array.isArray(v)).map(([k, v]) => [k, [...v]]));
-export const DEF = knobDefaults({ GRAV, LINE, TRIM, PUSH_MAX, BOT_FOREST });
+export const DEF = knobDefaults({ GRAV, LINE, TRIM, PUSH_MAX, BOT_FOREST, GIANT });
 const W = WORDS.tune, $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const SPEEDS = [1, 0.5, 0.25];
 
@@ -29,12 +31,19 @@ export function makeTuner(host) {
       if (t === 'world') { if (ok && w) { w.gravity = v; tell({ t: 'edit', pairs: [['gravity', v]] }); } else continue; }
       else if (t === 'jump') T.jump = v / DEF.jump;
       else if (t === 'bots') { if (!ok || !w) continue; const pairs = []; for (const m of bots(w, +f)) { m.ai.level = v === DEF[k.key] ? undefined : v; pairs.push([`soldiers.${m.id}.ai.level`, m.ai.level]); } if (pairs.length) tell({ t: 'edit', pairs }); }
+      else if (k.at === 'giant.reach') { if (!ok || !w) continue; const pairs = []; for (const g of w.giants || []) { g.L = g.kind.arm * g.h * v; pairs.push([`giants.${g.i}.L`, g.L]); } if (pairs.length) tell({ t: 'edit', pairs }); } // each giant's arms, from what it was built with
+      else if (k.at === 'giant.count') { /* written only while a world of your own is built: prepare() */ }
+      else if (t === 'giant') { for (const [path, x] of giantWrites(k.key, v, GIANT_DEF)) if (setTable(TABLES, path, x) !== undefined) tell({ t: 'table', path, v: x }); }
       else if (t === 'BOT_FOREST') botRow(k, v, BOT_DEF[f]).forEach((x, i) => { if (setTable(TABLES, `${k.at}.${i}`, x) !== undefined) tell({ t: 'table', path: `${k.at}.${i}`, v: x }); });
       else if (setTable(TABLES, k.at, v) !== undefined) tell({ t: 'table', path: k.at, v });
       T.now[k.key] = v; }
   }
+  // just before a battle of your own is built: how many giants it gets (the maps' counts), put back to the rules' own once it is built (battle()),
+  // so a world built from anything else (a room on a server, whose mirror must match it box for box) never sees them
+  const counts = v => { for (const [path, x] of giantWrites('count', v, GIANT_DEF)) setTable(TABLES, path, x); };
+  T.prepare = () => counts(T.vals.count ?? 1);
   // a new battle: tuned with the set in force if it may be, else the rules' own (only rewritten when something was changed)
-  T.battle = () => { T.score = newScore(); T.held = false; T.rate = 1; for (const k of KNOBS) if (k.at === 'world.gravity' || k.at.startsWith('bots.')) T.now[k.key] = DEF[k.key]; // a new world has its own gravity and bots
+  T.battle = () => { counts(1); T.score = newScore(); T.held = false; T.rate = 1; for (const k of KNOBS) if (k.at === 'world.gravity' || k.at.startsWith('bots.') || k.at === 'giant.reach') T.now[k.key] = DEF[k.key]; // a new world has its own gravity, bots and giants
     const w = host.world(); if (w && host.ok() && w.gravity !== DEF.g) T.now.g = w.gravity;
     apply(); if (!host.ok() && T.open) T.close(); render(); };
   // the whole changed set, from code (the workbench, a preset, a saved set) or from the panel
@@ -133,7 +142,7 @@ export function makeTuner(host) {
     for (const el of r.querySelectorAll('label.tk')) { const k = knob(el.dataset.k), v = cur[k.key], set = T.vals[k.key] != null, inp = el.querySelector('input');
       if (document.activeElement !== inp || +inp.value !== v) inp.value = v; el.querySelector('output').textContent = sayValue(k, v, DEF[k.key]); el.querySelector('.was').textContent = set ? W.was({ v: sayValue(k, DEF[k.key], DEF[k.key]) }) : ''; el.classList.toggle('set', set); }
     for (const card of CARDS) { const sec = r.querySelector(`.tune-card[data-card="${card.id}"]`), n = KNOBS.filter(k => k.card === card.id && T.vals[k.key] != null).length; sec.querySelector('.n').textContent = W.changed({ n });
-      const say = card.id === 'bots' ? SAY.bots(cur, [host.sideName(0), host.sideName(1)]) : SAY[card.id](cur, GRAV.terminal); sec.querySelector('.say').textContent = say.text;
+      const say = card.id === 'bots' ? SAY.bots(cur, [host.sideName(0), host.sideName(1)]) : card.id === 'giants' ? SAY.giants(cur, GIANT_DEF) : SAY[card.id](cur, GRAV.terminal); sec.querySelector('.say').textContent = say.text;
       if (card.id === 'fall') sec.querySelector('.say').dataset.tier = say.tier;
       const cp = presetOf(T.vals, card.id); for (const b of sec.querySelectorAll('.cp button')) b.setAttribute('aria-pressed', String(b.dataset.p === cp)); }
     // the hurt bar: four zones, the three marks, and the falls where they land

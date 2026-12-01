@@ -210,12 +210,12 @@ test('every icy line in main.js reaches the page through the forest\'s words, an
   const lit = l => [...l.matchAll(/'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)].map(m => (m[1] ?? m[2]).replace(/\$\{[^}]*\}/g, ' ')).filter(t => ICY.test(t) && /[A-Za-z] [a-z]|^[A-Z]+( [A-Z]+)?$|^[Ff]rozen$/.test(t));
   // the routes: the printers that call gs(), and the functions whose words land on a screen rewritten whole (the end screen) or handed to one (the objective)
   for (const f of ['log', 'killLog', 'hitLabel', 'flashStatus', 'setObjective', 'showPrompt', 'waveBanner']) assert.match(body(f), /\bgs\(/, `${f} goes through gs`);
-  for (const f of ['showEnd', 'showArenaEnd', 'showWatchEnd']) assert.match(body(f), /gravText\(\$\('end'\)\); state\.mode = 'end'/, `${f} rewrites the end screen`);
-  assert.equal([...src.matchAll(/sc\.medals/g)].length, [...body('showEnd').matchAll(/sc\.medals/g), ...body('showArenaEnd').matchAll(/sc\.medals/g), ...body('saveStanding').matchAll(/sc\.medals/g)].length, 'medals are shown on the end screen only (saveStanding keeps them, and nothing shows what it keeps)');
+  for (const f of ['showEnd', 'showArenaEnd', 'showHuntEnd', 'showWatchEnd']) assert.match(body(f), /gravText\(\$\('end'\)\); state\.mode = 'end'/, `${f} rewrites the end screen`);
+  assert.equal([...src.matchAll(/sc\.medals/g)].length, [...body('showEnd').matchAll(/sc\.medals/g), ...body('showArenaEnd').matchAll(/sc\.medals/g), ...body('showHuntEnd').matchAll(/sc\.medals/g), ...body('saveStanding').matchAll(/sc\.medals/g)].length, 'medals are shown on the end screen only (saveStanding keeps them, and nothing shows what it keeps)');
   assert.ok(!/\.medals\b/.test(src.replace(/sc\.medals/g, '')), 'nothing reads a kept standing\'s medals');
   assert.ok(!/(?<!function )arenaObjective\(\)/.test(src.replace(/setObjective\(\.\.\.arenaObjective\(\)\)/g, '')), 'the arena objective only goes to setObjective');
   assert.match(body('gs'), /sayIn\(world,/); assert.match(body('gravOn'), /gravityOn\(world\)/);
-  const SCREENS = ['arenaScore', 'computeScore', 'showEnd', 'showArenaEnd', 'showWatchEnd', 'arenaObjective'], ROUTE = /\bgs\(|\blog\(|killLog\(|hitLabel\(|flashStatus\(|setObjective\(|showPrompt\(|waveBanner\(/;
+  const SCREENS = ['arenaScore', 'huntScore', 'computeScore', 'showEnd', 'showArenaEnd', 'showHuntEnd', 'showWatchEnd', 'arenaObjective'], ROUTE = /\bgs\(|\blog\(|killLog\(|hitLabel\(|flashStatus\(|setObjective\(|showPrompt\(|waveBanner\(/;
   let fn = '', n = 0;
   lines.forEach((l, i) => { const m = l.match(/^function (\w+)/); if (m) fn = m[1]; const found = lit(l); if (!found.length) return; n += found.length;
     assert.ok(ROUTE.test(l) || SCREENS.includes(fn) || ROUTE.test(lines[i + 1] || ''), `main.js:${i + 1} (${fn}) prints ${found[0]} with no route through gs`);

@@ -93,7 +93,7 @@ test('a blade in a frozen suit is taken by touching the body, and not out of a l
 test('two free hands stop a throw from in front, keep it with no blade of their own, and do nothing for a back', () => {
   for (const [facing, own, want] of [[1, false, 'kept'], [1, true, 'aside'], [-1, false, 'hit']]) {
     const w = createWorld({ battle: 'duel', seats: [0] }); const [, b] = pair(w, 14);
-    b.stowed = true; b.hand = null; b.blade = own; b.ai.cmd.q = facing > 0 ? [0, 1, 0, 0] : [0, 0, 0, 1]; // (a camera's quaternion: turned half round, it looks along +Z, at the thrower) b.ai.cmd.stow = false; b.ai.cmd.fire = false;
+    b.stowed = true; b.hand = null; b.blade = own; b.ai.cmd.q = facing > 0 ? [0, 1, 0, 0] : [0, 0, 0, 1]; b.ai.cmd.stow = false; b.ai.cmd.fire = false; // (a camera's quaternion: turned half round, it looks along +Z, at the thrower)
     cmd(w, 0, { aim: [0, 0, -1], q: [0, 1, 0, 0], throw: true }); const ev = []; run(w, 1, () => ev.push(...drainEvents(w)));
     const caught = ev.some(e => e.type === 'catch');
     if (want === 'hit') { assert.ok(!caught && b.full, 'in the back: it lands'); continue; }

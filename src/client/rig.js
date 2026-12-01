@@ -56,7 +56,8 @@ export function poseLegs(s, q, now, dt, limp = false, tuck = 0) {
   r.hasN = !!s.contact; if (r.hasN) r.d = nearestSurface(s.pos, r.n, R).d;
   _qi.copy(q).invert(); r.handTo = null;
   // a stop against a surface: from here the torso folds on down toward legs that have already arrived
-  const vn = r.hasN ? -s.vel.dot(r.n) : 0; if (r.hasN && r.vn > 1.5 && r.vn - vn > 1.5) { r.landT = now; r.landDepth = landDepth(r.vn); r.landDur = landTime(r.vn); } // the harder it lands, the deeper the knees fold and the longer they take to come back r.vn = r.hasN ? vn : s.vel.length();
+  const vn = r.hasN ? -s.vel.dot(r.n) : 0; if (r.hasN && r.vn > 1.5 && r.vn - vn > 1.5) { r.landT = now; r.landDepth = landDepth(r.vn); r.landDur = landTime(r.vn); } // the harder it lands, the deeper the knees fold and the longer they take to come back
+  r.vn = r.hasN ? vn : s.vel.length();
   const lu = (now - r.landT) / r.landDur, land = lu >= 1 ? 0 : r.landDepth * (lu < LEG.landPeak ? Math.sin(lu / LEG.landPeak * Math.PI / 2) : ease((1 - lu) / (1 - LEG.landPeak)));
   const pushed = now - (s.fxPush || -1e9), kicked = now - (s.fxKick || -1e9), planted = r.hasN && pushed > LEG.pushHold && kicked > LEG.kick && (s.grab || s.crawl || s.absorb || s.charge > 0 || land > 0);
   const want = planted ? Math.max(s.charge, s.absorb ? 0.75 : 0, land) : s.charge;

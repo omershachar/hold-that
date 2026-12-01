@@ -134,7 +134,7 @@ export function poseFigures(figs, world, cam, me, dt, far = Infinity) {
       if (!A.init) { A.lag.copy(_hd); A.init = true; }
       if (lame) { A.lagV.y -= 30 * dt; A.lag.addScaledVector(A.lagV, dt); _b.subVectors(A.lag, _sh); const L0 = GIANT.reach * GIANT.height * 0.95; if (_b.length() > L0) { _b.setLength(L0); A.lag.copy(_sh).add(_b); A.lagV.multiplyScalar(0.9); } _hd.copy(A.lag); }
       else { A.lag.copy(_hd); A.lagV.set(0, 0, 0); }
-      const half = (g.L && g.sc ? g.L / g.sc : GIANT.reach * GIANT.height) * 0.51; // its own arms, as long as the rules make them joint(_sh, _hd, half, half, _bend.set(s * 0.8, -0.2, -0.6), _el);
+      const half = (g.L && g.sc ? g.L / g.sc : GIANT.reach * GIANT.height) * 0.51; joint(_sh, _hd, half, half, _bend.set(s * 0.8, -0.2, -0.6), _el); // its own arms, as long as the rules make them
       limb(A.up, _sh, _el, 0.72 * F.lw); limb(A.fore, _el, _hd, 0.56 * F.lw);
       if (gore && bleedFn && a && a.kind === 'hold' && a.arm === j && now - F.bloodT < 20000 && Math.random() < dt * 10) { A.hand.updateWorldMatrix(true, false); _b.setFromMatrixPosition(A.hand.matrixWorld); bleedFn(_b, _down, 2, 0.5, 0.4, 0, 1.3); } /* its fist drips */ A.hand.position.copy(_hd); A.hand.quaternion.copy(A.fore.quaternion); A.hand.scale.set(0.5, 0.7, 0.24);
       const mine = a && a.arm === j, want = mine && (a.kind === 'grab' && at > 0.6 || a.kind === 'hold') ? 1.35 : mine && (a.kind === 'swipe' || a.kind === 'grab') ? -0.3 : lame ? 0.1 : 0.45, curl = springTo(F.curl[j], want, 14, dt);
@@ -156,7 +156,8 @@ export function poseFigures(figs, world, cam, me, dt, far = Infinity) {
     springTo(F.jaw, g.down ? 0.25 : Math.max(0.18 * wind + (a && a.kind === 'hold' ? 0.3 : 0), 1.2 * scream, chew), eat ? 40 : 18, dt);
     const bloody = gore && now - F.bloodT < 90000; F.smear.visible = F.chest.visible = bloody; F.HAND.color.copy(F.SKIN.color); if (bloody) F.HAND.color.lerp(BLOODY, 0.85 * (1 - (now - F.bloodT) / 90000)); // its mouth, chin, chest and hands red with it
     if (gore && bleedFn && now - F.bloodT < 20000 && Math.random() < dt * (eat ? 45 : 4)) { mouthOf(figs, figs.indexOf(F), _b); if (eat) { bleedFn(_b, _d.set(Math.random() - 0.5, 0.3, 1), 3, 3, 1.5, 0, 1.3); bleedFn(_b, _down, 3, 1, 0.25, 0, 1.6); } else bleedFn(_b, _down, 1, 0.5, 0.2, 0, 1.2); } // it eats messily, a stream pouring off its chin to pool under it, and drips after
-    if (gore && bleedFn && g.down && F.fall > 0.95 && now - F.downT < 40000 && Math.random() < dt * 4) { F.nape.updateWorldMatrix(true, false); _b.setFromMatrixPosition(F.nape.matrixWorld); bleedFn(_b, _down, 2, 0.6, 0.6, 1); } // a dead giant's nape bleeds into a pool F.jaw.rotation.x = F.jaw.x; F.mouth.scale.y = 0.06 + F.jaw.x * 0.5; F.teeth.position.z = F.jaw.x > 0.12 ? 0.68 : 0.6;
+    if (gore && bleedFn && g.down && F.fall > 0.95 && now - F.downT < 40000 && Math.random() < dt * 4) { F.nape.updateWorldMatrix(true, false); _b.setFromMatrixPosition(F.nape.matrixWorld); bleedFn(_b, _down, 2, 0.6, 0.6, 1); } // a dead giant's nape bleeds into a pool
+    F.jaw.rotation.x = F.jaw.x; F.mouth.scale.y = 0.06 + F.jaw.x * 0.5; F.teeth.position.z = F.jaw.x > 0.12 ? 0.68 : 0.6;
     F.head.updateMatrixWorld(true); _inv.copy(F.head.matrixWorld).invert(); _a.copy(_cam).applyMatrix4(_inv);
     for (const p of F.eyes) { const [x, y] = p.userData.at; _b.set(_a.x - x, _a.y - y, _a.z - 0.8); const n = _b.length() || 1, tx = x + clamp(_b.x / n, -0.6, 0.6) * 0.1, ty = y + clamp(_b.y / n, -0.6, 0.6) * 0.08;
       p.position.x += (tx - p.position.x) * Math.min(1, dt * 0.8); p.position.y += (ty - p.position.y) * Math.min(1, dt * 0.8); }

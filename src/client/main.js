@@ -9,7 +9,7 @@ import '@fontsource/ibm-plex-mono/600';
 import {
   createWorld, armedBody, setCommand, step, drainEvents, emptyCommand, canTakeover, takeoverCandidates, countActive, finishTraining, probe, stateHash, outcome, pushSource, canLetGo, pilotSpread, freezePart,
   nearestSurface, overGate, rayAABB, rayEnv, sweepEnv, pushExit, isKick, zoneOf, isActive, bind, enemyGateZ, battleDef, isArena, cutTarget, los, nextWeapon, carries, pickAnchor, canLine, ropeOn,
-  LOADOUTS, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, HY, L, R, EYE, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEV_MAPS, DEFAULT_MAP, TRIM, GRAV, IMPACT_TIERS, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, ARC, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime,
+  LOADOUTS, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, HY, L, R, EYE, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEV_MAPS, DEFAULT_MAP, TRIM, GRAV, IMPACT_TIERS, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, ARC, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime, mapGates,
 } from '../sim/index.js';
 import { SET, store, saveSettings, resetSettings } from './settings.js';
 import { viewFov } from './view.js';
@@ -69,17 +69,19 @@ const label = s => s ? `${s.army.short} ${s.toon + 1}-${s.idx + 1}` : 'a wall';
 const NOBODY = Object.freeze({}); // who `mine` is with no pilot: equal to no soldier, and to no missing one either
 
 /* ================= battle lifecycle ================= */
+const HUNT = { eaten: 0, mine: 0 }; // the hunt: hunters eaten this battle, and of them you (giantEat's last bite)
 const currentDef = () => battleDef(state.training ? 'train' : state.battle);
 // opts.online: { world, pilot } from the room server instead of a world of our own
 function startBattle(n, opts = {}) {
   FX.speed = 0; FX.wind = FX.pull = 0; FX.pulled = false; // a battle never starts with the last one's speed in the view
   state.practice = !!opts.practice; state.attract = !!opts.attract; state.training = n === 'train'; state.battle = state.training ? 0 : n; state.online = !!opts.online;
-  state.result = null; state.paused = false; state.intro = null; state.outro = null; state.score = null; releaseTouch();
+  state.result = null; state.paused = false; state.intro = null; state.outro = null; state.score = null; HUNT.eaten = HUNT.mine = 0; releaseTouch();
   state.watching = !!(opts.online && opts.online.watch); document.body.classList.toggle('watching', state.watching); $('watchbar').hidden = !state.watching; $('watchlist').hidden = true;
   if (opts.online) { world = opts.online.world; myPilot = opts.online.pilot; }
   else {
     // an arena seats you on the side you picked; the drills always put you in Kestrel
     // opts.map names a development room (the dojo). No menu passes it: only the debug hook does, for the sandbox
+    TP.prepare(); // how many giants, when the tuning has changed it
     if (isArena(n)) { state.side = opts.side ?? state.side ?? 0; world = createWorld({ battle: n, diff: SET.diff, seats: state.attract ? [] : [state.side], ...matchSetup(), ...(Object.hasOwn(DEV_MAPS, opts.map) ? { map: opts.map } : {}), ...(Number.isInteger(opts.team) ? { team: opts.team } : {}), ...(typeof opts.arms === 'string' ? { arms: opts.arms } : {}) }); } // (opts.team: a side's size; opts.arms: what every suit carries. From the debug hook only)
     else world = createWorld({ battle: n, diff: SET.diff, pilots: state.attract ? 0 : 1, ...matchSetup(), ...(n === 'train' && !opts.practice ? { arms: DEFAULT_ARMS, lines: true, swing: false } : {}) }); // the tutorial teaches the whole kit, whatever the menu has picked: it could not be finished without it
     myPilot = 0; if (net && !opts.attract) leaveOnline();
@@ -111,7 +113,8 @@ function startBattle(n, opts = {}) {
   if (state.watching) { beginWatch(); return; }
   showOnly(null); Audio.whoosh(1); Music.setMode('battle'); Music.setTension(0.15);
   if (state.practice) practiceStart(); else if (state.training) tutorialStart(); else if (world.arena) setObjective(...arenaObjective()); else setObjective('Freeze them or take the gate', 'Four helmets on the corners of the enemy gate, then a fifth through.');
-  log(`${def.name}. ${foes.map(e => e.name).join(' and ')} in the room.`, 'enemy');
+  log(world.arena === 'hunt' ? WORDS.hunt.inRoom({ name: def.name, n: (world.giants || []).length }) : `${def.name}. ${foes.map(e => e.name).join(' and ')} in the room.`, 'enemy'); // (the hunt's other side is the giants, no army)
+  $('mapK').textContent = world.arena === 'hunt' ? WORDS.hunt.map : mapGates(world.map) ? WORDS.downs.mapGates : WORDS.downs.map; // the tactical map's line: no gate is up where there is none
 }
 // look into the room from your own gate wall (a Drifter looks out of its vent, off the wall it came out of)
 // which room single player and new multiplayer rooms use: this browser's choice, or ?map= in the address
@@ -162,6 +165,7 @@ const RANKS = [['S', 10000], ['A', 8000], ['B', 6000], ['C', 4000], ['D', 0]];
 // arena scoring: what you did with your hands as much as the gun
 function arenaScore(result, how) {
   const st = me().stats, acc = st.shots ? st.hits / st.shots : 0, side = mySide(), [a, b] = [world.score[side], world.score[1 - side]], sv = world.sv;
+  if (world.arena === 'hunt') return huntScore(result, st);
   let score = result === 'win' ? 5000 : result === 'draw' ? 2500 : 1000;
   score += st.kills * 220 + st.cuts * 180 + st.bladeHits * 400 + st.captures * 1500 + st.returns * 300 + st.revives * 450 + st.drifters * 90 + st.carried * 150 + Math.round(acc * 1200);
   if (sv) score += sv.wave * 700;
@@ -175,6 +179,14 @@ function arenaScore(result, how) {
   const rank = RANKS.find(([, min]) => score >= min)[0];
   const foes = world.soldiers.filter(s => s.army.side !== side && !s.dormant), ours = ourArmy().soldiers;
   return { score, rank, medals, enemyFrozen: st.kills, enemyTotal: foes.length, oursOut: ours.filter(s => !isActive(s)).length, acc };
+}
+// the hunt's score: the giants that fell, yours most, how fast, and how few of you were eaten
+function huntScore(result, st) {
+  const h = huntCount(), M = WORDS.hunt.awards, ours = ourArmy().soldiers;
+  let score = (result === 'win' ? 5000 : 1000) + h.dead * 400 + st.giants * 900 + st.cuts * 60 - h.eaten * 300 - h.mine * 400 + (result === 'win' ? Math.max(0, Math.round(2400 - world.time * 5)) : 0);
+  if (SET.diff === 2) score = Math.round(score * 1.25); if (SET.diff === 0) score = Math.round(score * 0.8); score = Math.max(0, score);
+  const medals = [[M.first, st.giants >= 1], [M.three, st.giants >= 3], [M.whole, result === 'win'], [M.uneaten, h.mine === 0], [M.fast, result === 'win' && world.time < 300], [M.clean, result === 'win' && h.eaten === 0]];
+  return { score, rank: RANKS.find(([, min]) => score >= min)[0], medals, enemyFrozen: h.dead, enemyTotal: h.total, oursOut: ours.filter(s => !isActive(s)).length, acc: st.shots ? st.hits / st.shots : 0 };
 }
 function saveArenaStanding(mode, sc, result) {
   const all = store.get('arenaStandings', {}); const prev = all[mode];
@@ -235,6 +247,7 @@ function endMain(result) { $('retryBtn').classList.toggle('ghost', result === 'w
 function showArenaEnd(result, how, who) {
   const def = currentDef(), sc = state.score, st = me().stats, side = mySide(), sv = world.sv, [a, b] = [world.score[side], world.score[1 - side]];
   const drift = sv && side === 1;
+  if (world.arena === 'hunt') return showHuntEnd(result, def, sc, st);
   $('endEyebrow').textContent = `${def.eyebrow} · ${def.name} · ${ourArmy().name} · ${state.online ? 'online' : DIFF[SET.diff].name}`;
   const v = $('verdict');
   v.textContent = sv ? ((result === 'win') === !drift ? 'Survived' : 'Overrun') : result === 'win' ? (how === 'capture' ? 'Captured' : 'Victory') : result === 'draw' ? 'Draw' : 'Defeated';
@@ -259,6 +272,23 @@ function showArenaEnd(result, how, who) {
   $('endStats').innerHTML = rows.map(([v, k]) => `<div class="stat"><div class="v">${v}</div><div class="k">${k}</div></div>`).join('');
   $('nextBtn').hidden = true;
   $('retryBtn').textContent = state.online ? WORDS.end.toRoom : WORDS.end.againArena;
+  endMain(result);
+  $('hud').hidden = true; $('frozenbanner').hidden = true;
+  gravText($('end')); state.mode = 'end'; showOnly('end');
+}
+// the end of a hunt: every giant dead in so long, or the time run out with so many left; how often you were eaten, and medals for necks cut
+function showHuntEnd(result, def, sc, st) {
+  const h = huntCount(), H = WORDS.hunt, R_ = H.rows;
+  $('endEyebrow').textContent = `${def.eyebrow} · ${def.name} · ${ourArmy().name} · ${DIFF[SET.diff].name}`;
+  const v = $('verdict'); v.textContent = result === 'win' ? H.verdict.win : H.verdict.loss; v.className = 'verdict ' + result;
+  $('endHow').textContent = result === 'win' ? H.won(h) : H.lost(h);
+  $('end').querySelector('.rankline').hidden = false;
+  $('rankBadge').textContent = sc.rank; $('rankBadge').className = 'rankbadge' + (sc.rank === 'C' || sc.rank === 'D' ? ' low' : '');
+  $('scoreV').innerHTML = `${sc.score.toLocaleString()}<small>score</small>`;
+  $('medals').innerHTML = sc.medals.map(([n, on]) => `<span class="medal${on ? '' : ' off'}">${esc(n)}</span>`).join('');
+  const rows = [[fmtTime(world.time), R_.time], [`${h.dead}/${h.total}`, R_.dead], [`${st.giants}`, R_.mine], [`${h.eaten}`, R_.eaten], [`${h.mine}`, R_.meEaten], [`${st.cuts}`, R_.cuts], [`${st.pushes}`, `${R_.pushes} ${st.maxPush.toFixed(0)} m/s`]];
+  $('endStats').innerHTML = rows.map(([v, k]) => `<div class="stat"><div class="v">${esc(v)}</div><div class="k">${esc(k)}</div></div>`).join('');
+  $('nextBtn').hidden = true; $('retryBtn').textContent = WORDS.end.againArena;
   endMain(result);
   $('hud').hidden = true; $('frozenbanner').hidden = true;
   gravText($('end')); state.mode = 'end'; showOnly('end');
@@ -498,6 +528,7 @@ function handleEvents() {
   for (const e of drainEvents(world)) {
     if (e.giant != null && e.type.startsWith('giant')) giantEvent(e);
     if (e.type.startsWith('giant')) goreEvent(e, mine);
+    if (e.type === 'giantEat' && e.part === 'body') { const v = world.soldiers[e.victim]; if (v && v.army.side === mySide()) { HUNT.eaten++; if (v === mine) HUNT.mine++; } } // the last bite: a hunter eaten, for the hunt's objective and end
     switch (e.type) {
       // the giants (src/sim/giants.js): a footfall you feel from far off, a stomp that throws up the ground, the sting the first time one sees you, a hand closing on you
       case 'giantStep': case 'giantStomp': { if (e.type === 'giantStomp' && e.phase !== 'down') break; const at = V3().fromArray(e.at), stomp = e.type === 'giantStomp', k = 1 + e.size * 0.5;
@@ -956,7 +987,8 @@ function placeMarker(el, worldPos, distEl, text) {
 const compassEl = $('compass');
 function updateCompass() {
   const s = mySoldier(), f = cameraForward(V3()), r = V3(1, 0, 0).applyQuaternion(camera.quaternion); const W = compassEl.clientWidth || 400;
-  const items = world.flags || world.sv ? [] : [['Enemy gate', ENEMY_GATE, 'gate'], ['Own gate', OWN_GATE, 'own']]; // flags and the fort replace the gates as landmarks
+  const items = world.flags || world.sv || (world.arena && gravOn()) ? [] : [['Enemy gate', ENEMY_GATE, 'gate'], ['Own gate', OWN_GATE, 'own']]; // flags and the fort replace the gates as landmarks; a fight in a room with gravity takes no gate
+  if (world.arena === 'hunt') { const near = (world.giants || []).filter(g => !g.dead).map(g => [g, g.pos.distanceToSquared(s.pos)]).sort((a, b) => a[1] - b[1]).slice(0, 3); for (const [g] of near) items.push([WORDS.hunt.marker, g.pos, 'enemy']); } // the three nearest giants
   for (let t = 0; t < 5; t++) { const alive = ourArmy().toons[t].filter(m => !m.full && m !== s && (!world.arena || m.army.side === mySide())); if (alive.length) { const c = V3(); alive.forEach(m => c.add(m.pos)); c.divideScalar(alive.length); items.push([world.arena ? 'Team' : `T${t + 1}`, c, 'toon']); } }
   if (world.flags) { items.push(['Their flag', world.flags[1 - mySide()].pos, 'gate'], [world.flags[mySide()].state === 'home' ? 'Our flag' : 'Our flag (gone)', world.flags[mySide()].pos, world.flags[mySide()].state === 'home' ? 'own' : 'enemy']); }
   if (world.sv && mySide() === 0) items.push(['Fort', world.stars[0].c, 'own']);
@@ -979,7 +1011,8 @@ function updateMap() {
     const x0 = sx(f > 0 ? st.min.x : st.max.x), z0 = sz(f > 0 ? st.min.z : st.max.z); g.fillRect(x0, z0, (st.max.x - st.min.x) / span * S, (st.max.z - st.min.z) / span * S);
   }
   const hex = c => '#' + c.toString(16).padStart(6, '0'), foe = world.armies.find(a => a.side !== mySide());
-  g.fillStyle = hex(foe ? foe.color : 0xc8431f); g.fillRect(S / 2 - 12, 0, 24, 5); g.fillStyle = hex(ourArmy().color); g.fillRect(S / 2 - 12, S - 5, 24, 5);
+  if (!(world.arena && gravOn())) { g.fillStyle = hex(foe ? foe.color : 0xc8431f); g.fillRect(S / 2 - 12, 0, 24, 5); g.fillStyle = hex(ourArmy().color); g.fillRect(S / 2 - 12, S - 5, 24, 5); } // the gates: none to take in a fight of a room with gravity
+  mapGiants(g, sx, sz, 1);
   for (const m of world.soldiers) { if (m.full) continue; const depth = clamp((m.pos.y + (sphere ? half : HY)) / (sphere ? span : HY * 2), 0, 1); const rad = 2 + depth * 3; g.globalAlpha = m.disabled ? 0.4 : 0.9;
     g.fillStyle = m === s ? '#ffffff' : m.army.side === mySide() && m.fr.legs ? (gravOn() ? '#f08a7c' : '#8fc6ea') : hex(m.army.color); g.beginPath(); g.arc(sx(m.pos.x), sz(m.pos.z), rad, 0, 6.3); g.fill(); }
   g.globalAlpha = 1;
@@ -997,7 +1030,6 @@ function wildsPicture() {
   const box = (st, col) => { g.fillStyle = col; g.fillRect((st.min.x + half) * k, (st.min.z + half) * k, (st.max.x - st.min.x) * k, (st.max.z - st.min.z) * k); };
   g.fillStyle = '#5e8f4c'; for (const st of world.stars) if (st.part === 'trunk') { g.beginPath(); g.arc((st.c.x + half) * k, (st.c.z + half) * k, 4 * k, 0, 6.3); g.fill(); } // a tree: its crown, about 8 m across
   for (const [part, col] of [['bridge', '#a58358'], ['building', '#9a8c78'], ['roof', '#c98466'], ['tower', '#dcd6c8'], ['wall', '#cfc8b6']]) for (const st of world.stars) if (st.part === part) box(st, col);
-  for (const gi of world.giants || []) { g.fillStyle = '#ff7a2a'; g.fillRect((gi.pos.x + half) * k - 5, (gi.pos.z + half) * k - 5, 10, 10); }
   wildsLayer.stars = world.stars; wildsLayer.c = c; return c;
 }
 function wildsMap(g, S, s) {
@@ -1007,9 +1039,11 @@ function wildsMap(g, S, s) {
   const hex = c => '#' + c.toString(16).padStart(6, '0'), ground = world.groundAt;
   for (const m of world.soldiers) { if (m.full || m.dormant) continue; const up = ground ? m.pos.y - ground(m.pos.x, m.pos.z) : 0, rad = 2.5 + clamp(up / 40, 0, 1) * 3; g.globalAlpha = m.disabled ? 0.4 : 0.95; // higher up, a bigger dot
     g.fillStyle = m === s ? '#ffffff' : m.army.side === mySide() && m.fr.legs ? '#f08a7c' : hex(m.army.color); g.beginPath(); g.arc(sx(m.pos.x), sz(m.pos.z), rad, 0, 6.3); g.fill(); }
-  g.globalAlpha = 1;
+  g.globalAlpha = 1; mapGiants(g, sx, sz, 1);
   const fw = cameraForward(V3()); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(sx(s.pos.x), sz(s.pos.z)); g.lineTo(sx(s.pos.x + fw.x * 20), sz(s.pos.z + fw.z * 20)); g.stroke();
 }
+// the giants on the map where they are now: a square, orange while it lives, dim grey once dead
+function mapGiants(g, sx, sz) { for (const gi of world.giants || []) { const r = 3 + gi.size * 1.5; g.fillStyle = gi.dead ? '#77808a' : '#ff7a2a'; g.globalAlpha = gi.dead ? 0.6 : 1; g.fillRect(sx(gi.pos.x) - r, sz(gi.pos.z) - r, 2 * r, 2 * r); } g.globalAlpha = 1; }
 
 // aiming aids: who is under the crosshair and which part you would hit; where a push or a drift ends
 const _eye = V3(), _aim = V3(), _hitP = V3(), _pv = V3();
@@ -1064,8 +1098,15 @@ function arenaObjective() {
     const f = w.flags, st = x => x.state === 'home' ? 'home' : x.state === 'carried' ? `with ${x.carrier === mySoldier() ? 'you' : label(x.carrier)}` : 'drifting';
     return [`Captures ${w.score[side]} – ${w.score[1 - side]} · to ${def.scoreTo}`, `Their flag: ${st(f[1 - side])}. Yours: ${st(f[side])}.`];
   }
+  if (w.arena === 'hunt') { const h = huntCount(); return [say(WORDS.hunt.t, h), say(WORDS.hunt.s, h)]; }
+  if (gravOn()) { const a = { a: w.score[side], b: w.score[1 - side], to: open ? 0 : def.scoreTo, respawn: def.respawn, gates: mapGates(w.map) }; return [say(WORDS.downs.t, a), say(WORDS.downs.s, a)]; } // a room with gravity: no gate is taken there, and the score is in downs
   return [open ? 'No score to reach' : `First to ${def.scoreTo} freezes`, `${w.score[side]} – ${w.score[1 - side]}. Frozen suits thaw at their gate after ${def.respawn} s.`];
 }
+// the hunt as it stands: giants left and dead, hunters eaten (counted off the giantEat events, HUNT), the cut a nape needs, the time
+function huntCount() { const gs_ = world.giants || [], dead = gs_.filter(g => g.dead).length; return { left: gs_.length - dead, dead, total: gs_.length, eaten: HUNT.eaten, mine: HUNT.mine, cut: GRAV.giantCut, time: fmtTime(world.time) }; }
+// the nearest giant still alive to p, and how far (m); the marker sits at its chest, 0.6 of its height up
+const _gm = V3();
+function huntTarget(p) { let best = null, bd = Infinity; for (const g of world.giants || []) { if (g.dead) continue; const d = g.pos.distanceToSquared(p); if (d < bd) { bd = d; best = g; } } return best ? { g: best, at: _gm.copy(best.pos).setY(best.pos.y + best.h * 0.6), d: Math.sqrt(bd) } : null; }
 let hudTick = 0, objTick = 0, trimT = 0;
 function updateHud(dt) {
   const s = mySoldier(); if (!s) return;
@@ -1151,7 +1192,8 @@ function updateArenaHud(s, dt) {
     $('cOurs').textContent = sv.wave; $('cOursName').textContent = 'Wave'; $('cEnemy').textContent = sv.phase === 'break' ? 0 : sv.left ?? 0; $('cEnemyName').textContent = 'Drift';
   } else {
     $('clock').textContent = w.def.timeLimit === Infinity ? fmtTime(w.time) : fmtTime(Math.max(0, def.timeLimit - w.time)); // no time limit: the clock counts up
-    $('cOurs').textContent = w.score[side]; $('cEnemy').textContent = w.score[1 - side];
+    if (w.arena === 'hunt') { const h = huntCount(); $('cOurs').textContent = h.dead; $('cOursName').textContent = WORDS.hunt.ours; $('cEnemy').textContent = h.left; $('cEnemyName').textContent = WORDS.hunt.theirs; } // the giants dead and left: the hunt's score
+    else { $('cOurs').textContent = w.score[side]; $('cEnemy').textContent = w.score[1 - side]; }
   }
   objTick -= dt; if (objTick <= 0) { objTick = 0.25; setObjective(...arenaObjective()); }
   // Dead Orbit: beside a frozen teammate, say how to thaw them
@@ -1174,7 +1216,8 @@ function arenaMarkers(s) {
   if (world.sv) {
     let best = null, bd = Infinity; for (const m of world.soldiers) if (m.army.side !== side && isActive(m) && !m.dormant) { const d = m.pos.distanceToSquared(s.pos); if (d < bd) { bd = d; best = m; } }
     em.hidden = !best || bd < 15 * 15; if (!em.hidden) placeMarker(em, best.pos, $('enemydist'), side === 0 ? 'Drift' : 'Prey');
-  } else em.hidden = true;
+  } else if (world.arena === 'hunt') { const n = huntTarget(s.pos); em.hidden = !n; if (n) placeMarker(em, n.at, $('enemydist'), WORDS.hunt.marker); } // the hunt: where the nearest giant is, and how far
+  else em.hidden = true;
 }
 
 /* ================= camera ================= */

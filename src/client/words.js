@@ -15,6 +15,11 @@ export const FIXED = { fire: 'LMB', blade: 'RMB', look: 'Mouse', pause: 'Esc' };
 const key = id => keyName(KEY[id]), chip = t => `<kbd>${t}</kbd>`, wasd = () => ['forward', 'left', 'back', 'right'].map(key).join('');
 // one sentence for all three, whose chips (kbd, kbdMove) already name the device in hand
 const all = f => ({ key: f, pad: f, touch: f });
+// counting in words: once, twice, 3 times; one giant, two giants
+export const times = n => n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`;
+const giants = n => n === 1 ? 'giant' : 'giants';
+// what the hunt's and the downs' lines read when they are not told (a test reads every entry with nothing in hand)
+const hunt0 = a => ({ left: 0, dead: 0, eaten: 0, cut: 12, time: '0:00', ...a }), downs0 = a => ({ a: 0, b: 0, to: 0, respawn: 5, gates: true, ...a });
 // what cuts: the trigger with the blade in hand, the blade's own button otherwise
 const cutKey = a => a.bladeOut ? FIXED.fire : FIXED.blade, cutPad = a => kbd(a.bladeOut ? 'fire' : 'blade');
 const cutTouch = a => a.noCut ? '' : a.claws ? ` · tap ${chip('Claw')}` : a.bladeOut ? ` · tap ${chip('Cut')}` : a.blade ? ` · ${chip(touchName('blade'))} cut` : '';
@@ -161,9 +166,11 @@ export const WORDS = {
   // missed or broke; what the surfaces are called there; the status line's first words; and the hint line. a: gas (false: the tank is empty)
   grav: {
     impact: { none: 'Rolled clear', stagger: 'Staggered', legs: 'Legs hurt', full: 'Down' }, rolled: 'rolled', miss: 'Rope missed', broke: 'Rope broke',
-    surface: { ground: 'the ground', trunk: 'a trunk', bough: 'a bough', giant: 'a giant', edge: 'the edge' },
-    // the feed's line when a landing puts a suit down: what it hit, when the page knew (a: who, 'you' or a label), and when it did not
-    tookDown: { ground: 'The ground', trunk: 'A trunk', bough: 'A bough', giant: 'A giant', edge: 'A wall' }, hitHard: a => `${!a.who || a.who === 'you' ? 'You' : a.who} hit hard: down`,
+    // by the box's part (the sim's star.part: forest, wilds, deepwood), and for what has none: the room's floor (ground), its walls (edge), a block (a box with no part: the dojo)
+    surface: { ground: 'the ground', bed: 'a riverbed', trunk: 'a trunk', stump: 'a stump', bough: 'a bough', root: 'a root', log: 'a log', rock: 'a rock', wall: 'the town wall', building: 'a house',
+      roof: 'a roof', tower: 'a tower', bridge: 'a bridge', giant: 'a giant', edge: 'the edge', block: 'a block' },
+    // the feed's line when a landing puts a suit down: what it hit, when the page knew (a: who, 'you' or a label), and when it did not. A surface not named here is the one above, capitalised
+    tookDown: { edge: 'A wall' }, hitHard: a => `${!a.who || a.who === 'you' ? 'You' : a.who} hit hard: down`,
     status: { stand: 'Standing on', hold: 'Holding', climb: 'Climbing', lean: 'Against', rope: 'On a rope', air: 'In the air', stun: 'Staggered' }, gas: 'Gas',
     hints: {
       stun: 'staggered: no rope, no jump, no cut',
@@ -180,6 +187,24 @@ export const WORDS = {
         pad: () => `${kbdMove()} walk · ${kbd('push')} jump · ${kbd('lineR')} rope · ${kbd('tuck')} with ${kbdMove()} rolls`,
         touch: () => `${kbdMove()} walk · ${kbd('push')} jump · hold ${kbd('lineL')} or ${kbd('lineR')} · ${kbd('tuck')} with ${kbdMove()} rolls` },
     },
+  },
+  // the fights of a room with gravity, where there is no gate to take: the objective box, the scoreboard, the markers and the end screen.
+  // hunt: the pilots against the giants. a: left, dead (giants), eaten (hunters eaten, the whole side), cut (m/s at the nape), time ('3:42')
+  hunt: {
+    t: a => (a = hunt0(a), `${a.left} ${giants(a.left)} left · ${a.dead} dead`),
+    s: a => (a = hunt0(a), `Cut the back of a neck at ${a.cut} m/s or faster. ${a.eaten ? `Eaten ${times(a.eaten)}` : 'Nobody eaten yet'}.`),
+    ours: 'Dead', theirs: 'Left', marker: 'Giant', map: 'Tactical · giants in orange', inRoom: a => `${a.name ?? 'Hunt'}. ${a.n ?? 0} giants in the trees.`,
+    verdict: { win: 'All dead', loss: 'Time' },
+    won: a => (a = hunt0(a), `All giants dead in ${a.time}${a.eaten ? `, eaten ${times(a.eaten)}` : ', and nobody eaten'}.`),
+    lost: a => (a = hunt0(a), `${a.eaten ? `Eaten ${times(a.eaten)}` : 'Nobody eaten'}, and the time ran out with ${a.left} ${giants(a.left)} left.`),
+    awards: { first: 'First neck', three: 'Three necks', whole: 'Every giant', uneaten: 'Never eaten', fast: 'Under five minutes', clean: 'No hunter eaten' },
+    rows: { time: 'Hunt time', dead: 'Giants dead', mine: 'Necks you cut', eaten: 'Hunters eaten', meEaten: 'Times you were eaten', cuts: 'Blade cuts landed', pushes: 'Jumps · best' },
+  },
+  // a duel or a team fight there: what the score is, and where a suit that is down gets up. a: a, b (the score, yours first), to (the score that wins, or none), respawn (s), gates (the room has them)
+  downs: {
+    map: 'Tactical · their side up', mapGates: 'Tactical · enemy gate up',
+    t: a => (a = downs0(a), `Downs ${a.a} – ${a.b}${a.to ? ` · first to ${a.to}` : ''}`),
+    s: a => (a = downs0(a), `${a.to ? '' : 'No score ends it. '}A suit that is down gets up ${a.gates ? 'at its gate' : 'where its side started'} after ${a.respawn} s.`),
   },
   hints: {
     letGo: all(() => `${kbd('push')} let go and drift off`),
@@ -220,9 +245,10 @@ export const WORDS = {
 };
 /* A room with gravity: the HUD's words there. Nothing here is read in a room without gravity.
    s is the pilot's soldier as the sim has it (contact, grab, crawl, line, line2, gas); stunned: a stagger is running */
-// what a surface is called: a star there is a trunk or a bough (its part), a face that points up is the ground, and anything else is the room's edge
-export const gravSurfaceKey = (kind, star, ny) => kind === 'star' && star ? (star.part === 'bough' || star.part === 'giant' ? star.part : 'trunk') : ny >= 0.7 ? 'ground' : 'edge';
-export const gravSurface = (kind, star, ny) => WORDS.grav.surface[kind === 'star' && star ? (star.part === 'bough' || star.part === 'giant' ? star.part : 'trunk') : ny >= 0.7 ? 'ground' : 'edge'];
+// what a surface is called: a box by its part (a trunk a giant tore down is a stump; a box with no part, or one this table does not know, is a block); the room's own
+// floor, a face that points up, is the ground, and anything else of the room is its edge
+export const gravSurfaceKey = (kind, star, ny) => kind === 'star' && star ? (star.part === 'trunk' && star.felled ? 'stump' : Object.hasOwn(WORDS.grav.surface, star.part) && star.part !== 'edge' ? star.part : 'block') : ny >= 0.7 ? 'ground' : 'edge';
+export const gravSurface = (kind, star, ny) => WORDS.grav.surface[gravSurfaceKey(kind, star, ny)];
 const gravWhere = s => gravSurface(s.contact.kind, s.contact.star, s.contact.n.y);
 // which of the situations the pilot is in: one word for the status line and for the hint line
 export const gravState = (s, stunned) => stunned ? 'stun' : s.contact ? (s.crawl ? 'climb' : s.contact.n.y >= 0.7 ? 'stand' : s.grab ? 'hold' : 'lean') : s.line || s.line2 ? 'rope' : 'air';
@@ -231,7 +257,8 @@ export const gravStatus = (s, stunned) => { const st = gravState(s, stunned), w 
 // the hint line
 export const gravHint = (s, stunned) => { const st = gravState(s, stunned), H = WORDS.grav.hints; return say(st === 'stun' ? H.stun : s.fr && s.fr.legs && st !== 'rope' ? (st === 'air' ? H.hurtAir : H.hurtGround) : st === 'rope' ? H.rope : st === 'air' ? H.air : st === 'stand' ? H.ground : st === 'lean' ? H.lean : H.hold, { gas: s.gas > 0 }); };
 // the feed's line for a landing that put a suit down: where: the surface it hit (gravSurface's key), or null
-export const tookDown = (where, who) => where && WORDS.grav.tookDown[where] ? `${WORDS.grav.tookDown[where]} took ${who} down` : WORDS.grav.hitHard({ who });
+const capital = t => t && t[0].toUpperCase() + t.slice(1);
+export const tookDown = (where, who) => { const w = where && (WORDS.grav.tookDown[where] || capital(WORDS.grav.surface[where])); return w ? `${w} took ${who} down` : WORDS.grav.hitHard({ who }); };
 // the word by the crosshair for an impact: its tier, and whether a roll took one off
 export const gravImpact = e => { const w = WORDS.grav.impact[e.tier] || ''; return e.rolled && e.tier !== 'none' ? `${w} · ${WORDS.grav.rolled}` : w; };
 /* What a hit does, in a room with gravity (the forest). The rules are the same in every room (a limb's suit locks, a whole suit is out until it is
