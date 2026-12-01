@@ -21,6 +21,10 @@ export const fixedRope = l => { const b = l.body; return !b || anchored(b) || !!
 const held = s => (s.grab || s.crawl) && !!s.contact && !s.full;
 // footing: standing on something, or holding or climbing it. It is what fills the tank
 export const hasFooting = s => !!s.contact && !s.full && (!!s.grab || !!s.crawl || (s.contact.n.y >= GRAV.footing && s.vel.lengthSq() < GRAV.rest * GRAV.rest));
+// perched: footing up a tree or on a roof (GRAV.perchOn), where the tank fills at GRAV.perch, so a pilot can drop on a giant and be back up again; the ground fills it at GRAV.refill
+export const perched = s => !!s.contact && s.contact.kind === 'star' && !!s.contact.star && GRAV.perchOn.includes(s.contact.star.part) && hasFooting(s);
+// seconds of pull a second the tank gets back now (0 with no footing)
+export const refillRate = s => !hasFooting(s) ? 0 : perched(s) ? GRAV.perch : GRAV.refill;
 
 // the kick as a rope catches: toward the anchor, at once. It is the pull's first fifth of a second and is paid for as that; an empty tank kicks nobody
 export function ropeKick(s, l) {

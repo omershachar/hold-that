@@ -31,7 +31,7 @@ import { isBig, keepIn } from './bigmaps.js';
    cross: m/s it brakes the dive to as it passes the nape (slower is surer: the blade must pass between its shoulders and its head); cut: metres behind the nape the swing's hand passes; sag: how much nearer the giant the dive is aimed, a share of how far off it is; strikeFor: seconds a dive is given before it is given up
    The look: turn, degrees a second it turns at most, as a pilot's does; a rope goes out only where it looks, so a key is pressed once the look is on the rope's point. wantFor: seconds a point it turns to is kept */
 export const BOT_FOREST = { pick: 8, retry: 6, sense: 3, cruise: [20, 24, 26], above: 6, least: 14, most: LINE.range - 3, release: [10, 15, 16], misjudge: [4, 1.5, 0.5], lead: 4, hold: 1.8, top: [32, 30, 30],
-  brake: [-2, 2, 3], late: [0.4, 0.1, 0], lateFor: 0.25, tuck: [10, 6, 5], low: [1.2, 1.8, 2], full: [4, 5, 5.5], engage: 40, pass: 1.5, walk: 24, jump: 9, jumpUp: 0.25, lowFoe: 4, aside: 3,
+  brake: [-2, 2, 3], late: [0.4, 0.1, 0], lateFor: 0.25, tuck: [10, 6, 5], low: [2, 3, 3.5], full: [7, 8.5, 9], engage: 40, pass: 1.5, walk: 24, jump: 9, jumpUp: 0.25, lowFoe: 4, aside: 3,
   fast: [46, 42, 40], slow: [34, 32, 30], lookAhead: 2, miss: 1.8, at: 0.45, early: [5, 2, 1], commit: [0.5, 0.9, 1], feint: [0, 0, 0.1], wide: 6,
   wary: [0, 1, 1], mind: 90, perch: [0, 5, 7], back: 10, strike: [0, 24, 28], behind: [1, 0.3, 0.1], rescue: [0, 0.5, 1], flee: 14, seen: 1, cross: [14, 11, 10], cut: 2.2, sag: 0.12, strikeFor: 2.5,
   turn: [400, 500, 600], wantFor: 0.6 };
@@ -162,7 +162,7 @@ export function forestThink(s, dt) {
     if (!onFooting(s)) c.grab = true; // a trunk: hold on to it
     // they are low and near: it goes on foot, and jumps at them from a few metres, which costs no gas
     const both = t && onFooting(s) && t.pos.y - floorY(t.pos) < B.lowFoe && dist < B.walk;
-    if (both) { c.move[1] = 1; if (dist < B.jump && s.pushCd <= 0 && !s.fr.legs) { _m.subVectors(crossing(s, t), s.pos); _m.y = Math.max(_m.y, 0) + dist * B.jumpUp; _m.normalize(); c.push = { dir: [_m.x, _m.y, _m.z], power: clamp(dist / B.jump, 0.2, 1) }; } }
+    if (both) { c.move[1] = 1; if (dist < B.jump && s.pushCd <= 0 && !s.fr.legs) { _m.subVectors(crossing(s, t), s.pos); _m.y = Math.max(_m.y, 0) + dist * B.jumpUp; _m.normalize(); c.push = { dir: [_m.x, _m.y, _m.z], power: clamp(dist / B.jump, 0.2, 1), kick: false }; } }
     else if (s.gas >= B.full[k] || (t && close && s.gas > B.low[k] + 1)) { const y = t && close ? Math.max(t.pos.y + 6, s.pos.y + 6) : Math.max(s.pos.y + 12, floorY(s.pos) + B.cruise[k] + 8); fire(s, F, _g, y, k, t && close ? crossing(s, t) : null, false); }
     if (big && !both) walkOn(s, F, _g);
   }

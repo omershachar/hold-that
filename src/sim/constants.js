@@ -29,6 +29,7 @@ export const DUEL_START = { dojo: [6, 2.8] };
 // breakG: the turn (m/s2, as LINE.maxG, which still stalls the pull) past which a taut rope breaks.
 // refire: seconds before a hand can fire again after its rope comes off. miss: seconds a shot that caught nothing costs that hand.
 // gas: the tank, in seconds of one rope's pull (two burn double). refill: seconds of pull that come back each second with footing: standing, or holding or climbing something. With none a rope holds its length and does not pull.
+// perch: the refill instead, with footing on a star whose part is in perchOn (up a tree, on a roof): fast, so a pilot can leave a perch, dive on a giant's nape and get back up with gas to spare
 // The impact: one rule for every surface, read from the speed into it at contact (m/s). Under hurt nothing; from hurt a stagger of `stagger` ticks (no rope, no push, no cut, and the ropes come off);
 // from hurtLegs the legs freeze as well; from hurtFull the whole suit.
 // The roll, on Tuck's press. Landing: a press rollBefore ticks or fewer before the contact, or rollAfter after it, makes the result one tier less and keeps rollKeep of the speed along the surface for rollTicks ticks;
@@ -41,7 +42,7 @@ export const DUEL_START = { dojo: [6, 2.8] };
 // giantCut: the speed (m/s) a blade must have against a giant's weak spot to drop it. giantBack: no longer read (a giant cut down stays dead for the round, giants.js); kept while the tuning panel lists it
 // sword: how long a sword is here, in metres from the rules' grip (0.25 m under the eye) to the point; it stands in for BLADE.reach everywhere a blade reaches (swordOf). The hand is drawn 0.45 m along it, so the blade a player sees is 0.5 m shorter
 export const GRAV = { g: 9.81, most: 50, terminal: 60, footing: 0.7, walk: 4, climb: 2, rest: 1.5, friction: 0.8, roll: 6, ropeLife: Infinity,
-  kick: 8, pull: 40, power: 1200, pullMost: 50, soft: 45, hard: 60, breakG: 600, refire: 0.35, miss: 1, gas: 6, refill: 3,
+  kick: 8, pull: 40, power: 1200, pullMost: 50, soft: 45, hard: 60, breakG: 600, refire: 0.35, miss: 1, gas: 10, refill: 3, perch: 9, perchOn: ['trunk', 'bough', 'roof', 'tower', 'wall'],
   hurt: 12, hurtLegs: 20, hurtFull: 28, stagger: 30,
   rollBefore: 12, rollAfter: 3, rollKeep: 0.85, rollMost: 36, rollLock: 36, rollTicks: 18, rollBurst: 6, rollR: 0.7, rollSmall: 12, rollCd: 2, rollGround: 4,
   near: 5, landFrom: 15, landSpeed: 9, tapTicks: 9, giantCut: 12, giantBack: 30, sword: 4 };

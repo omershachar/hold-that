@@ -43,8 +43,18 @@ test('with an empty tank a rope holds its length and does not pull, and the tank
   let m = pilotAt(0, 0, 0); m.s.gas = 0; rope(m.s, V3(0, 20, 0)); ticks(m.w, 120, c => { c.line = 1; }); near(m.s.pos.y, 0, 0.01, 'hanging'); assert.equal(m.s.gas, 0); assert.ok(m.s.line);
   m = pilotAt(0, 20, 0); m.s.gas = 1; ticks(m.w, 60); assert.equal(m.s.gas, 1, 'falling fills nothing');
   m = pilotAt(0, FLOOR, 0); ticks(m.w, 30); m.s.gas = 0; ticks(m.w, 60); near(m.s.gas, GRAV.refill, 0.06, 'a second standing');
-  ticks(m.w, 120); assert.equal(m.s.gas, GRAV.gas, 'and no more than a tank');
+  ticks(m.w, 300); assert.equal(m.s.gas, GRAV.gas, 'and no more than a tank');
   const t = trunkOf(m.w); m = pilotAt(t.max.x + R + 0.3, FLOOR + 30, t.c.z); m.s.gas = 0; ticks(m.w, 90, c => { c.grab = true; }); assert.ok(m.s.grab && m.s.gas > 2, `holding a trunk: ${m.s.gas}`);
+});
+
+test('a pilot holding a trunk or standing on a bough fills the tank three times as fast as one standing on the ground, and a full tank is 10 s of pull', () => {
+  assert.equal(GRAV.gas, 10); assert.equal(GRAV.perch, 3 * GRAV.refill);
+  const t = trunkOf(forest()); let m = pilotAt(t.max.x + R + 0.3, FLOOR + 30, t.c.z); ticks(m.w, 30, c => { c.grab = true; }); assert.ok(m.s.grab, 'holding the trunk');
+  m.s.gas = 0; ticks(m.w, 30, c => { c.grab = true; }); near(m.s.gas, GRAV.perch / 2, 0.2, 'half a second holding a trunk');
+  const w = forest(), b = w.stars.filter(st => st.part === 'bough' && st.max.y - st.min.y < 3).sort((p, q) => Math.hypot(p.c.x, p.c.z) - Math.hypot(q.c.x, q.c.z))[0], s = w.pilots[0].soldier;
+  s.pos.set(b.c.x, b.max.y + R, b.c.z); s.vel.set(0, 0, 0); s.grab = false; s.contact = null; ticks(w, 30);
+  assert.equal(s.contact && s.contact.star && s.contact.star.part, 'bough', 'standing on the bough'); s.gas = 0; ticks(w, 30); near(s.gas, GRAV.perch / 2, 0.2, 'half a second on a bough');
+  m = pilotAt(0, FLOOR, 0); ticks(m.w, 30); m.s.gas = 0; ticks(m.w, 30); near(m.s.gas, GRAV.refill / 2, 0.06, 'half a second on the ground');
 });
 
 test('a hand fires again 0.35 s after its rope comes off, with no count of ropes a flight, and a shot that catches nothing costs that hand a second', () => {

@@ -28,7 +28,7 @@ test('a rope: from standing to its top speed in a second or two, sooner with a h
   assert.ok(r.reached && r.t > 0.5 && r.t < 4, r.t); assert.ok(hard.t < r.t);
   assert.equal(ropeRun(now({ soft: 60, hard: 40 })).reached, false);
   assert.match(ropeSay(now()).text, /^From standing to 45 m\/s in \d\.\d s; a rope reaches 45 m/);
-  assert.equal(gasSay(now()).text, 'A full tank pulls for 6 s; standing, it is full again after 2.0 s.');
+  assert.equal(gasSay(now()).text, 'A full tank pulls for 10 s; standing, it is full again after 3.3 s.');
   assert.match(rollSay(now()).text, /window of 0\.25 s/); assert.match(swordSay(now()).text, /^The sword is 4 m, 1\.9 times your height/);
   assert.match(botSay(now({ botsK: 2, botsC: 0 })).text, /^Kestrel: harder, Condor: easier, Kestrel stronger/);
 });

@@ -39,7 +39,7 @@ test('every command a forest bot writes is one a pilot could send: sanitizeComma
 
 test('a forest bot that raises its guard against a swing keeps it up past a tap, so a parry never swings its left sword', () => {
   let guards = 0, lefts = 0;
-  for (let seed = 1; seed <= 12; seed++) {
+  for (let seed = 1; seed <= 24; seed++) {
     const w = stillGiants(createWorld({ map: 'forest', battle: 'duel', seats: [0], seed })), me = w.pilots[0].soldier, b = w.soldiers.find(x => x !== me); b.ai.level = seed % 3;
     me.pos.set(0, me.pos.y, 0); b.pos.set(0, me.pos.y, -3.5); b.ai.target = me;
     let run = 0;
