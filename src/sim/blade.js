@@ -5,7 +5,8 @@
 // Both trade momentum: a cut shoves the body it lands on and shoves the cutter back just as hard; a thrown
 // blade carries 2 kg at 26 m/s away from you, so you drift back the other way.
 import * as THREE from 'three';
-import { R, V3, EYE, BLADE, WHIP, LINE, GUARD, GRAV, TUNE, ARC, STYLES, clamp, swordOf, whipOf, dsin, dcos, sq } from './constants.js';
+import { R, V3, EYE, BLADE, WHIP, LINE, GUARD, GRAV, TUNE, ARC, STYLES, STRIKE, clamp, swordOf, whipOf, dsin, dcos, sq } from './constants.js';
+import { dacos } from './dmath.js';
 import { dropGiant, cutArm, armOf, hurtGiant, napeNeed, fistSwing } from './giants.js';
 import { hitR } from './combat.js';
 import { setStrike, cutRopes, ropeNear, ropeAt, ropeOn, _share } from './line.js';
@@ -19,7 +20,7 @@ const MAX_STUCK = 30;
 const clawPart = () => { const r = rand(); return r < 0.45 ? 'legs' : r < 0.75 ? 'arms' : r < 0.93 ? 'torso' : 'head'; };
 
 // who a cut along `aim` would land on: the body nearest the line of the swing, within reach and inside the cone
-// a whip goes further and wider, and through anyone already frozen in the way, to the one it was meant for. Claws reach as a weightless blade does, in any room: only a sword is long
+// a whip goes further and wider, and through anyone already frozen in the way, to the one it was meant for. Claws reach as a weightless blade does, in any room: only a sword takes the room's length (swordOf), which can be tuned longer where there is gravity
 export function cutTarget(s, aim, whip = false) {
   eyeOf(s, _e); let best = null, bs = Infinity; const reach = whip ? whipOf(W) : s.zombie ? BLADE.reach : swordOf(W), cone = whip ? WHIP.cone : BLADE.cone;
   for (const o of W.soldiers) {
@@ -163,21 +164,29 @@ function arcHit(s, dt) {
     const flat = Math.sqrt(Math.max(0, _w.lengthSq() - off2)), deep = Math.sqrt(sq(hitR(W, best)) - off2), far = Math.min(len, flat + deep);
     const vr = bladeVel(s, ph, far, dt, best.vel, V3()), at = _g.clone().addScaledVector(_bd, clamp(bm, 0, len)); // the edge lands where the blade passes closest to the body's centre
     // the whip's band reads the flight of the two suits against each other and nothing of the arc: no style's quickness or weight makes a whip, and a swing made standing never is one
-    const raw = _vo.subVectors(s.vel, best.vel).length(), sp = vr.length() * a.wt; vr.multiplyScalar(a.wt);
+    const raw = _vo.subVectors(s.vel, best.vel).length(), sp = vr.length() * a.wt;
+    // how the cutter comes in (STRIKE.fly, gravity only), in m/s: the cutter's velocity against the body's with the part that draws the two apart (along the line between their centres) taken out. Closing and passing count; leaving does not.
+    // Read here, before anything this tick has landed
+    _w.subVectors(best.pos, s.pos); const wl = _w.length(), along = wl > 1e-9 ? _vo.dot(_w) / wl : 0, close = Math.sqrt(Math.max(0, raw * raw - (along < 0 ? along * along : 0))); _w.subVectors(best.pos, _g);
+    // how squarely the edge leads: the cosine of the angle between the way the blade moves against the body and the way its edge faces, across the blade in the swing's plane (1 edge on; 0 sliding along its length or slapping flat)
+    const ex = -dsin(ph), ey = dcos(ph), vl = vr.length(), edge = vl > 1e-9 ? Math.min(1, Math.abs(vr.x * (ex * a.a[0] + ey * a.d[0]) + vr.y * (ex * a.a[1] + ey * a.d[1]) + vr.z * (ex * a.a[2] + ey * a.d[2])) / vl) : 1; vr.multiplyScalar(a.wt);
     // where the guard is asked: the point where the blade goes into the body when it is deepest in, which is on the side of the body the hand is on, however the blade swept there.
     // The guard is read as it stands now, before anything lands: two blades on one guard in a tick both meet it
     _c.copy(_w).addScaledVector(_u, -_u.dot(_w)); if (flat > 1e-6) _c.multiplyScalar(Math.max(0, flat - deep) / flat); _c.add(_g); const stop = covers(best, _c);
-    return { s, o: best, vr, sp, raw, brk: styleOf(a).break, stop, keen: stop && W.time - best.guardT <= GUARD.window, at, dir: _bd.clone() }; // vr and sp carry the blade's weight, for the bite and the shove
+    return { s, o: best, vr, sp, raw, close, edge, brk: styleOf(a).break, stop, keen: stop && W.time - best.guardT <= GUARD.window, at, dir: _bd.clone() }; // vr and sp carry the blade's weight, for the bite and the shove
   }
   return null;
 }
 function arcLands(h) {
-  const { s, o, vr, sp, at, dir } = h, strong = h.raw >= ARC.strong;
-  endArc(s, null, sp < ARC.weak || strong || !h.stop || (!h.keen && !(h.brk > 0)), true); // a parry chains nothing, and a guard broken neither; a plain block is a blade that landed
+  const { s, o, vr, sp, at, dir } = h, angle = dacos(h.edge) * 180 / Math.PI;
+  // with gravity the strike is graded (STRIKE): the bite is the blade's speed times how squarely its edge leads, and only a bite with a flight behind it decides. Weightless, the blade's speed bites and the flight of the two suits makes the whip's band
+  const grav = W.gravity > 0, bite = grav ? sp * h.edge : sp, weak = bite < (grav ? STRIKE.limb : ARC.weak), strong = grav ? bite >= STRIKE.decide && h.close >= STRIKE.fly : h.raw >= ARC.strong;
   _r.subVectors(at, o.pos); if (_r.length() > R * 0.9) _r.setLength(R * 0.9); at.copy(o.pos).add(_r);
+  const zone = zoneOf(o, at), reel = grav && !weak && !strong && !h.stop && zone !== 'legs'; // (with gravity, a bite short of deciding that lands above the legs: the body reels, below)
+  endArc(s, null, weak || strong || !h.stop || (!h.keen && !(h.brk > 0)), true); // a parry chains nothing, and a guard broken neither; a plain block is a blade that landed
   // both are shoved by a share of the speed the blade had against the body: the body the way the blade was going, the cutter back, unless it is holding the room
   _vr.copy(vr).multiplyScalar(ARC.shove * s.mass);
-  if (sp < ARC.weak) { applyImpulse(o, _vr, _r); if (!anchored(s)) applyImpulse(s, _vr.negate(), null); emit('glance', { id: o.id, by: s.id, speed: sp, at: at.toArray() }); return; } // too slow to bite, or to trouble a guard: a shove
+  if (weak) { applyImpulse(o, _vr, _r); if (!anchored(s)) applyImpulse(s, _vr.negate(), null); emit('glance', { id: o.id, by: s.id, speed: sp, angle, at: at.toArray() }); return; } // too slow to bite, or to trouble a guard: a shove
   // a raised guard stops it as it stops a cut today, whether the blade is travelling into the guard or lying across it; only the hardest goes through
   if (!strong && h.stop) {
     _u.subVectors(o.pos, s.pos); if (_u.lengthSq() < 1e-9) _u.copy(dir); partBlades(s, o, _u.normalize());
@@ -186,10 +195,16 @@ function arcLands(h) {
     return;
   }
   if (strong) o.armor = 0; // as a whip: nothing absorbs it
-  const part = strong ? 'torso' : zoneOf(o, at), froze = freezePart(o, part, s);
+  // with gravity a bite short of deciding never puts a suit Out (frozen arms would: combat.freezePart). On the legs they freeze, which slows a suit and thaws on its own; anywhere else it reels, shoved, and its blade waits STRIKE.stagger
+  if (reel) {
+    // a suit already reeling is not reeled again, only shoved: quick swings one after another would keep it reeling for good
+    applyImpulse(o, _vr, _r); if (!anchored(s)) applyImpulse(s, _vr.negate(), null); const again = o.staggerT > W.time; emit('glance', { id: o.id, by: s.id, speed: sp, angle, at: at.toArray() }); if (again) return;
+    o.staggerT = W.time + STRIKE.stagger; o.slashCd = Math.max(o.slashCd, STRIKE.stagger); emit('stagger', { id: o.id, by: s.id, t: STRIKE.stagger }); return;
+  }
+  const part = strong ? 'torso' : zone, froze = freezePart(o, part, s);
   const ps = pilotStats(s); if (ps) { ps.cuts++; if (froze) ps.parts[part]++; if (strong) ps.whipCuts++; }
   applyImpulse(o, _vr, _r); if (!anchored(s)) applyImpulse(s, _vr.negate(), null);
-  emit('cut', { id: o.id, by: s.id, part, froze, claw: false, whip: strong, speed: sp, at: at.toArray() });
+  emit('cut', { id: o.id, by: s.id, part, froze, claw: false, whip: strong, speed: sp, angle, at: at.toArray() });
 }
 // a blade and a box: the stretch of the ray from o along unit d that lies inside it, in _in, or false
 const _in = [0, 0];

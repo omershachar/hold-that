@@ -57,9 +57,9 @@ The one way the world reports back. Every event is `{ type, t, ...fields }`, whe
 | | `out` | `id, by, full` |
 | | `thaw` | `id, part` |
 | Blade | `slash` | `id, hit, ropes, claw, whip, aim`. With the swing also `arc: true, sweep, ticks, angle, style, chain` |
-| | `cut` | `id, by, part, froze, claw, whip, at`. With the swing also `speed`; `whip` is the strong band |
-| | `glance` | `id, by, speed, at`. A swing too slow to bite: a shove |
-| | `stagger` | `id, by, t`. A strong swing broke a plain guard: its holder cannot cut for `t` seconds |
+| | `cut` | `id, by, part, froze, claw, whip, at`. With the swing also `speed` and `angle` (degrees between the blade's motion against the body and its edge; 0 is edge on); `whip` is the strong band. With gravity the bite is `speed` times how squarely the edge leads: from `STRIKE.limb` it freezes the legs it lands on (a bite elsewhere is a `glance` and a `stagger`), and `whip` (the whole suit, through a guard) takes a bite of `STRIKE.decide` with the cutter coming in at `STRIKE.fly` or more |
+| | `glance` | `id, by, speed, angle, at`. A swing too slow to bite: a shove. With gravity also a bite under `STRIKE.limb`, or one short of deciding that lands above the legs (then a `stagger` follows) |
+| | `stagger` | `id, by, t`. A strong swing broke a plain guard, or (with gravity) a bite short of deciding landed above the legs of a suit not already reeling: it cannot cut for `t` seconds |
 | | `throw` | `id, b` (the blade's id) |
 | | `bladehit` | `b, id, by, part, froze, stuck, at`. `stuck`: it stayed in the suit |
 | | `catch` | `id, b, by, keep, at`. Free hands stopped a throw; `keep`: the catcher had no blade and has this one now |

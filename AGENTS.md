@@ -35,6 +35,7 @@ Read the file before changing the area it covers, and keep it true when behaviou
 | `mise run check-full` | Unit tests + every browser check; after touching input, ropes, watching or the HUD |
 | `npm run sim -- 10 1` | Balance run: every drill x commander strategies x seeds (`MAP=sphere\|steel\|deep`) |
 | `node tools/forest-probe.mjs [--seed n]` | The forest's numbers, no browser: room size, trees, lanes, a fall, a swing, a jump, walking speed |
+| `node tools/duel-probe.mjs [--a 2] [--b 1] [--seeds 10] [--root <checkout>]` | The forest 1v1 duel between two bots, no browser: wins, length, cuts by outcome (glance, limb, decisive), closing speeds, and how many suits were put Out by the other duellist against the room. `--root` runs another checkout's rules, for a before |
 | `npm run mcp` | The MCP server on stdio; `--http 8791` for Streamable HTTP |
 | `mise run clip [--seconds 20] [--shots wide,chase,close,fp]` | A clip of a bot battle at true game speed, into `clips/`, with contact sheets (JPEGs) to read frame by frame. About a minute a second |
 | `mise run clip --serve` | Serve `clips/` on the tailnet address for six hours |

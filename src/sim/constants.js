@@ -41,12 +41,12 @@ export const DUEL_START = { dojo: [6, 2.8] };
 // down to landSpeed (m/s, under the first impact) at up to `pull`, and further out it does not wind you up faster than that brake can take off again.
 // tapTicks: with two swords, a guard key down this many ticks or fewer is the left hand's swing, and longer is the guard.
 // giantCut: the speed (m/s) a blade must have against a giant's weak spot to drop it. giantBack: no longer read (a giant cut down stays dead for the round, giants.js); kept while the tuning panel lists it
-// sword: how long a sword is here, in metres from the rules' grip (0.25 m under the eye) to the point; it stands in for BLADE.reach everywhere a blade reaches (swordOf). The hand is drawn 0.45 m along it, so the blade a player sees is 0.5 m shorter
+// sword: how long a sword is here, in metres from the rules' grip (0.25 m under the eye) to the point (swordOf). A sword of normal length, BLADE.reach's 2.5 m, as in every room: what a strike does here is decided by how it comes in (STRIKE), not by reach. Kept so the tuning panel can still try a longer one
 export const GRAV = { g: 9.81, most: 50, terminal: 60, footing: 0.7, walk: 4, climb: 2, rest: 1.5, friction: 0.8, roll: 6, ropeLife: Infinity,
   kick: 8, pull: 40, power: 1200, pullMost: 50, soft: 45, hard: 60, breakG: 600, refire: 0.35, miss: 1, gas: 10, refill: 3, perch: 9, perchOn: ['trunk', 'bough', 'roof', 'tower', 'wall'],
   hurt: 16, hurtLegs: 24, hurtFull: 32, stagger: 30, jumpUp: 0.72,
   rollBefore: 12, rollAfter: 8, rollKeep: 0.85, rollMost: 36, rollLock: 36, rollTicks: 18, rollBurst: 6, rollR: 0.7, rollSmall: 12, rollCd: 2, rollGround: 4,
-  near: 5, landFrom: 15, landSpeed: 9, tapTicks: 9, giantCut: 12, giantBack: 30, sword: 4 };
+  near: 5, landFrom: 15, landSpeed: 9, tapTicks: 9, giantCut: 12, giantBack: 30, sword: 2.5 };
 // a giant (giants.js), in metres, as the middle size is built; the others are the same figure scaled to their height. height: the top of its head. legs, torso, head: each a box [across the shoulders, tall, front to back],
 // standing one on the other with the head's top at `height`: between the torso and the head is the neck, with nothing in it but the weak spot. weak: that box, at the back of the neck (behind where the head looks),
 // its middle weakUp over the ground. clear: no giant stands nearer a start than this.
@@ -159,18 +159,25 @@ export const MASS = 72;                   // a suited soldier (kg)
 export const INERTIA = 0.4 * R * R;       // moment of inertia per kg (a solid sphere of the body's radius): spin = torque / (m * INERTIA)
 // the ice blade: a cut freezes the part it lands on and shoves the body; thrown, it flies straight, and anyone without a blade can pick it up after
 export const BLADE = { pickup: 2.2, reach: 2.5, cone: 0.62, cd: 0.55, speed: 26, mass: 2, shove: 1.6, life: 6, catchCone: 0.25 }; // catchCone: how squarely free hands must face a throw to stop it (the cosine)
-// how far a blade reaches in world `w`, from the grip to the point: a room with gravity has its own long swords (GRAV.sword); everywhere else it is BLADE.reach, the very same number as before
+// how far a blade reaches in world `w`, from the grip to the point: GRAV.sword in a room with gravity (the same 2.5 m unless it is tuned); everywhere else BLADE.reach
 export const swordOf = w => w && w.gravity > 0 ? GRAV.sword : BLADE.reach;
-// how far a whip reaches in world `w`: as far past the sword as it reaches past a weightless blade, so it still outreaches a plain cut there; everywhere else WHIP.reach, as before
+// how far a whip reaches in world `w`: as far past the sword as WHIP.reach is past BLADE.reach, so it still outreaches a plain cut when the sword is tuned longer; WHIP.reach itself at the sword's own length
 export const whipOf = w => w && w.gravity > 0 ? GRAV.sword + (WHIP.reach - BLADE.reach) : WHIP.reach;
 // the guard: the blade held up in front. cone: how squarely you must face what comes (the cosine, about 50 deg). window: the first moment after it goes up, when a shot is sent back and a cut is parried.
 // drop: after a plain block the blade is knocked down this long, and a guard must have been down this long for its window to open. stagger: what a parried cutter loses
 // twin: with two swords in hand the guard's cone is this many times as wide (the angle, not the cosine)
 export const GUARD = { cone: 0.64, window: 0.2, drop: 0.6, stagger: 0.75, twin: 1.3 };
-// the real swing, an experiment (TUNE.swing): a cut is a blade swordOf(world) long (BLADE.reach; GRAV.sword where there is gravity) that sweeps `angle` degrees in `ticks` ticks, centred on the look at the press, and hits what it passes through as hard as it is moving against it.
+// the real swing, an experiment (TUNE.swing): a cut is a blade swordOf(world) long (BLADE.reach; GRAV.sword where there is gravity, the same length unless tuned) that sweeps `angle` degrees in `ticks` ticks, centred on the look at the press, and hits what it passes through as hard as it is moving against it.
 // ticks, angle and cd are the medium style's (STYLES). drop: the grip, metres below the eye. samples: poses tested between two ticks. weak: the speed (m/s) of the blade against the body where a shove becomes a cut (two suits at rest: 8.1 m/s for each metre from the grip). strong: the speed of the two suits against each other where a cut becomes a whip's (as WHIP.min: the arc's own speed does not count, or every swing made while closing went through a guard).
 // shove: the share of that speed both bodies get. thick: how near two blades must pass to clash. even: the share by which the faster blade must lead to win the clash. cd: seconds after the swing before the next. dead: a move input smaller than this picks no sweep
 export const ARC = { ticks: 18, angle: 140, samples: 4, drop: 0.25, weak: 5, strong: 16, shove: 0.08, thick: 0.3, even: 0.2, cd: 0.3, dead: 0.3, chainFrom: 0.4, chainRec: 0.05, grace: 0.15 };
+// the graded strike, in a room with gravity only (arcLands): how a swing comes in decides what it does. bite: the blade's speed against the body where it goes in (the suit's own flight and the swing, times the style's weight)
+// times how squarely the edge leads: the cosine of the angle between the way the blade moves against the body and the way its edge faces (across the blade, in the swing's plane). A blade sliding along its length or slapping flat bites nothing.
+// limb: the bite (m/s) under which the blade only glances and shoves. From it, short of deciding, it never puts a suit Out: on the legs they freeze (and thaw on their own); on the arms, the torso or the head the suit reels, shoved,
+// and its blade waits `stagger` seconds; a suit already reeling is only shoved. decide: the bite (m/s) that freezes the whole suit wherever it lands and goes through a guard, as the whip does, and only when the cutter comes in at `fly` m/s or more:
+// its velocity against the body's, less any part that draws the two apart along the line between them (closing and passing count, leaving does not). Flying is what decides: on the ground the fastest coming-in is a roll (GRAV.rollBurst, 6 m/s) into a foe walking at it
+// (GRAV.walk, 4 m/s), 10 m/s, under `fly`. A swing made standing tops out near 8 m/s of bite for each metre from the grip (12 m/s a metre with the strong style's weight, 30 m/s at the point), so walking into a strong one would reach decide without `fly`. Weightless rooms keep ARC.weak and ARC.strong
+export const STRIKE = { limb: 10, decide: 32, fly: 12, stagger: 0.3 };
 // break: seconds the holder of a plain guard is staggered when a swing of this style that would have bitten knocks the guard down (0: the guard is knocked down and no more)
 // the fighting styles of the swing: how long the sweep takes (ticks), how far round it goes (degrees), how heavy the blade is, the wait after it (s) and how many swings can follow one another (1: no follow-up).
 // weight multiplies the blade's speed where the bite (ARC.weak) or a clash is decided, and the shove: a heavy slow blade bites and wins like a faster light one. The whip's band (ARC.strong) does not read the blade at all: only flight makes a cut that freezes a suit whole. medium is the swing ARC describes.
