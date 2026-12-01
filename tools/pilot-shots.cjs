@@ -1,6 +1,6 @@
 // Pictures of the pilots in a room with gravity (the forest), staged through the debug hook on a dev server you name, and what drawing them costs:
 //   node tools/pilot-shots.cjs <url> [--out clips/pilot-look/after] [--only 1,3]
-// a pilot from behind on a rope, the same pilot from the side, one from the front close, first person, the two sides at 80 m, a pilot in a giant's hand.
+// a pilot from behind on a rope, the same pilot from the side, one from the front close, first person, the two sides at 80 m, a pilot in a giant's hand, the two sides at 20, 80 and 120 m (8).
 // Then a forest duel framed at Low and at High: triangles, draw calls, and the milliseconds of JavaScript a frame and in drawing the bodies, printed and written to cost.json. Refuses the live game's port (8790)
 const path = require('path'), fs = require('fs'), { chromium } = require('playwright');
 const argv = process.argv.slice(2), url = argv.find(a => /^https?:/.test(a)), arg = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
@@ -61,6 +61,14 @@ const OUT = path.resolve(arg('--out', 'clips/pilot-look')), only = arg('--only',
       b.freecam([1.2, y + 2, 80], [1.2, y, 0]); });
     await shot('5-two-sides-at-80m', 1400);
     await B(() => { const b = window.__battleroom, y = -45 + 14; b.freecam([1.2, y + 1, 20], [1.2, y, 0]); }); await shot('5b-two-sides-at-20m', 1000);
+  }
+  if (want(8)) { // the two sides at range: 20, 80 and 120 m against the sky between the trunks, and 80 m from above against the ground
+    await start('tdm', 'forest');
+    await B(() => { const b = window.__battleroom, w = b.world, me = b.player, p = w.soldiers.find(m => m.army.side === 0 && m !== me), e = w.soldiers.find(m => m.army.side === 1), y = -45 + 14;
+      w.soldiers.forEach((m, i) => { if (m !== p && m !== e) { m.pos.set(300 + 6 * i, 300, 300); m.dormant = true; } });
+      window.__put(p, [0, y, 0], [1, 0, 0.3]); window.__put(e, [3, y, 0], [-1, 0, 0.3]); p.vel.set(14, 0, 0); e.vel.set(-14, 0, 0); });
+    for (const d of [20, 80, 120]) { await B(d => { const b = window.__battleroom, y = -45 + 14; b.freecam([1.5, y + 1.5, d], [1.5, y, 0]); }, d); await shot(`8-range-${d}m`, 1200); }
+    await B(() => { const b = window.__battleroom, y = -45 + 14; b.freecam([1.5, y + 45, 68], [1.5, y, 0]); }); await shot('8-range-80m-above', 1200);
   }
   if (want(6)) { // a pilot in a giant's hand
     await start('hunt', 'forest');

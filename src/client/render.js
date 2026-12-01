@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { L, H, HX, HY, R, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize, ARC, GRAV } from '../sim/constants.js';
-import { pilotParts, pilotMaterials, scarfWind, streakOf, gasLeft, PILOT, SUIT as PILOT_SUIT } from './pilot.js';
+import { pilotParts, pilotMaterials, scarfWind, streakOf, gasLeft, rangeMark, PILOT, SUIT as PILOT_SUIT } from './pilot.js';
 import { bladePose, swordOf } from '../sim/index.js';
 import { SET } from './settings.js';
 import { dlog } from './diag.js';
@@ -821,6 +821,11 @@ knees[0].position.set(-0.17, -0.5, -0.72); knees[1].position.set(0.17, -0.5, -0.
 /* ally markers: a small lit diamond above every able soldier of your army, brighter for the selected toon */
 const beaconMesh = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.16), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false }), MAX_SOLDIERS);
 beaconMesh.count = 0; beaconMesh.frustumCulled = false; beaconMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(beaconMesh);
+/* side marks (a room with gravity, pilot.js rangeMark): past 40 m a small downward triangle of the army's colour, edged dark so it reads on the pale sky as on the ground, drawn after the haze (transparent, last), over
+   every able pilot of every side, facing the camera. Unlit and out of the fog, so its colour is the same at 120 m as at 40; trees still hide it */
+const markShape = (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.6, 0.35, 0, 0.6, 0.35, 0, 0, -0.55, 0], 3)); g.setIndex([0, 2, 1]); return g; })();
+const markMesh = (color, order) => { const m = new THREE.InstancedMesh(markShape, new THREE.MeshBasicMaterial({ color, fog: false, toneMapped: false, transparent: true, depthWrite: false, side: THREE.DoubleSide }), MAX_SOLDIERS); m.count = 0; m.frustumCulled = false; m.renderOrder = order; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m; };
+const markEdge = markMesh(0x101418, 5), markFill = markMesh(0xffffff, 6), _mk = {}, _camW = V3(), _camQ = new THREE.Quaternion();
 
 /* training targets: dark orbs with red seams, lit electric blue by a hit. In the sim they are soldiers (see s.orb) */
 const MAX_ORBS = 8, orbGeo = new THREE.SphereGeometry(1, 28, 20), [orbMap, orbGlow] = orbDarkMaps();
@@ -974,9 +979,9 @@ let drawFrame = 0;
 // s.rpos / s.rq are where the client draws a soldier this frame: the sim position interpolated between
 // ticks, and the orientation eased toward the sim's (the AI turns in steps, a body should not)
 export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
-  const list = world.soldiers, n = list.length, now = performance.now(), slate = world.round; let fi = 0, bi = 0, od = 0, ol = 0, wi = 0, we = 0; ai = 0;
+  const list = world.soldiers, n = list.length, now = performance.now(), slate = world.round; let fi = 0, bi = 0, od = 0, ol = 0, wi = 0, we = 0, mi = 0; ai = 0;
   bladeLen = swordOf(world); longSword = world.gravity > 0;
-  const pl = world.gravity > 0 && !slate; pilotLook(pl, GFX.level === 0); if (pl) PM.uTime.value = now / 1000; // a room with gravity: the pilots (pilot.js)
+  const pl = world.gravity > 0 && !slate; pilotLook(pl, GFX.level === 0); if (pl) { PM.uTime.value = now / 1000; camera.getWorldPosition(_camW); camera.getWorldQuaternion(_camQ); } // a room with gravity: the pilots (pilot.js)
   for (const k of ALL) partMeshes[k].count = n;
   partMeshes.edge2.count = partMeshes.hilt2.count = world.twin ? n : 0;
   const spin = now / 700, ease = 1 - Math.exp(-dt * 14), g = world.gravity || 0; drawFrame++;
@@ -1104,6 +1109,9 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
       if (wi < 32) { _v.copy(pos).addScaledVector(s.up, 0.25); _s.setScalar((0.95 + Math.sin(now / 45) * 0.07) * sc); _m4.compose(_v, q, _s); whipShell.setMatrixAt(wi++, _m4); }
       if (Math.random() < dt * 70) emit(_v.copy(pos).addScaledVector(s.up, 0.25), V3(), WHIP_GLOW, 0.3, 0.4, 2, 0.4);
     }
+    if (pl && !s.full && !s.disabled && !s.zombie && rangeMark(pos.distanceTo(_camW), _mk).k > 0) { // the side's mark over a pilot past 40 m
+      _v.copy(pos).addScaledVector(s.up, _mk.lift); _s.setScalar(_mk.size); markFill.setMatrixAt(mi, _m4.compose(_v, _camQ, _s)); markFill.setColorAt(mi, _c.copy(armyCol).multiplyScalar(1.15));
+      _s.multiplyScalar(1.5); markEdge.setMatrixAt(mi++, _m4.compose(_v, _camQ, _s)); }
     if (allySide != null && s.army.side === allySide && !s.full && !s.disabled) {
       const sel = selected === 'all' || selected === s.toon;
       _v.copy(pos).addScaledVector(s.up, 1.55); _bq.setFromAxisAngle(s.up, spin + s.idx); _s.setScalar(sel ? 1.25 : 0.8);
@@ -1117,6 +1125,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   arcTrail.count = ai; arcTrail.instanceMatrix.needsUpdate = true; if (arcTrail.instanceColor) arcTrail.instanceColor.needsUpdate = true;
   whipShell.count = wi; whipEdge.count = we; whipShell.instanceMatrix.needsUpdate = whipEdge.instanceMatrix.needsUpdate = true;
   orbDark.count = od; orbLit.count = ol; orbDark.instanceMatrix.needsUpdate = orbLit.instanceMatrix.needsUpdate = true;
+  markFill.count = markEdge.count = mi; markFill.instanceMatrix.needsUpdate = markEdge.instanceMatrix.needsUpdate = true; if (markFill.instanceColor) markFill.instanceColor.needsUpdate = true;
   beaconMesh.count = bi; beaconMesh.instanceMatrix.needsUpdate = true; if (beaconMesh.instanceColor) beaconMesh.instanceColor.needsUpdate = true;
   if (forestOn) forestShades(list); else if (wildsOn) wildsShades(list, world.groundAt);
 }

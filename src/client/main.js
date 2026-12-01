@@ -32,6 +32,7 @@ import {
   renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, swayViewModel, vmSleeveMat, viewModel, renderLines, WHIP_GLOW, setArcAlpha, speedFx, renderGiants, giantEvent, renderBlood, bleed, gush, setGore, flingFrom,
 } from './render.js';
 import { nearestGiant } from './giantfig.js';
+import { giantFalloff } from './giantsound.js';
 
 const $ = id => document.getElementById(id);
 // your side decides which gate is whose: side 0 comes in at +z and attacks -z, side 1 the reverse
@@ -524,6 +525,11 @@ function sfx(fn, pos, vol = 1, ...extra) {
   _cr.set(1, 0, 0).applyQuaternion(camera.quaternion); _v2.subVectors(pos, _cp); const len = _v2.length() || 1; const pan = len > 1.5 ? _v2.dot(_cr) / len : 0;
   fn(v, pan, ...extra);
 }
+// where p is, left to right, from the camera (-1 .. 1)
+function panOf(p) { camera.getWorldPosition(_cp); _cr.set(1, 0, 0).applyQuaternion(camera.quaternion); _v2.subVectors(p, _cp); const len = _v2.length() || 1; return len > 1.5 ? _v2.dot(_cr) / len : 0; }
+// a giant's sound (giantsound.js): it carries further than a pilot's, the biggest furthest
+function gsfx(name, pos, vol, size, o) { camera.getWorldPosition(_cp); const v = vol * giantFalloff(_cp.distanceTo(pos), size); if (v >= 0.015) Audio.giant(name, v, panOf(pos), size, o); }
+const _gh = V3(), giantHead = g => _gh.set(g.pos.x, g.pos.y + g.h * 0.9, g.pos.z);
 const GIANT_DUST = new THREE.Color(0x8c8270);
 let ribbons = 0; const muzzle = V3(), armyColors = new Map(); let lastShot = null; // the pilot's last shot event, for the debug hook
 const colorOfArmy = id => { let c = armyColors.get(id); if (!c) { c = new THREE.Color(world.armies[id].color); armyColors.set(id, c); } return c; };
@@ -536,14 +542,21 @@ function handleEvents() {
     switch (e.type) {
       // the giants (src/sim/giants.js): a footfall you feel from far off, a stomp that throws up the ground, the sting the first time one sees you, a hand closing on you
       case 'giantStep': case 'giantStomp': { if (e.type === 'giantStomp' && e.phase !== 'down') break; const at = V3().fromArray(e.at), stomp = e.type === 'giantStomp', k = 1 + e.size * 0.5;
-        sfx(stomp ? Audio.giantStomp : Audio.giantStep, at, stomp ? 1.2 : 0.55 * k, e.size); camera.getWorldPosition(_cp); const near = clamp(1 - _cp.distanceTo(at) / (45 + 25 * e.size), 0, 1); // (and its dust only within 160 m: thirty giants far off would churn the particles near you)
+        gsfx(stomp ? 'stomp' : 'step', at, stomp ? 1.2 : 0.55 * k, e.size); camera.getWorldPosition(_cp); const near = clamp(1 - _cp.distanceTo(at) / (45 + 25 * e.size), 0, 1); // (and its dust only within 160 m: thirty giants far off would churn the particles near you)
         if (live && near > 0) FX.shake = Math.max(FX.shake, (stomp ? 1.1 : 0.32 * k) * near);
         if (_cp.distanceTo(at) < 160) emit(at.setY(at.y + 0.3), V3(0, 1.5, 0), GIANT_DUST, stomp ? 1.4 : 0.7 * k, stomp ? 1.6 : 1.1, stomp ? 40 : 10 + 4 * e.size, stomp ? 7 : 3 * k); break; }
       case 'giantSee': if (live && e.id === mine.id) { Audio.giantSting(1); FX.shake = Math.max(FX.shake, 0.2); } break;
       case 'giantGrab': { const s = world.soldiers[e.id]; sfx(Audio.giantGrip, s.pos, 1); if (live && s === mine) { FX.shake = Math.max(FX.shake, 0.8); hitFlash(0.6, 260); } break; }
       case 'giantSwat': case 'giantCrush': { const s = world.soldiers[e.id]; sfx(Audio.slam, s.pos, 1); if (live && s === mine) FX.shake = Math.max(FX.shake, 1); break; }
       case 'giantArm': case 'giantFree': { const g = world.giants[e.giant], s = world.soldiers[e.by >= 0 ? e.by : e.id]; if (s) sfx(Audio.whipLand, s.pos, 0.9); if (live && s === mine) hitLabel(e.type === 'giantFree' ? 'Cut free' : 'Its arm hangs', true); if (g) addImpact(V3().fromArray(e.at || s.pos.toArray())); break; }
-      case 'giantDown': { const at = V3().fromArray(e.at); sfx(Audio.giantStomp, at, 1.3, e.size); camera.getWorldPosition(_cp); const near = clamp(1 - _cp.distanceTo(at) / 80, 0, 1); if (live) FX.shake = Math.max(FX.shake, 0.9 * near); break; }
+      // its voice: a scream, a bite (gore off: only the jaw), sniffing and the snort after, a laugh; and a trunk it tears down creaking, then crashing as it lands
+      case 'giantScream': { const g = world.giants[e.giant]; if (g) gsfx('scream', giantHead(g), 1, e.size); break; }
+      case 'giantEat': { const g = world.giants[e.giant]; gsfx('eat', V3().fromArray(e.at), 1, g ? g.size : 1); break; }
+      case 'giantSniff': { const g = world.giants[e.giant]; if (g) gsfx(e.phase === 'snap' ? 'snort' : 'sniff', giantHead(g), 0.9, e.size); break; }
+      case 'giantLaugh': { const g = world.giants[e.giant]; if (g) gsfx('laugh', giantHead(g), 1, e.size); break; }
+      case 'treeFall': gsfx('treeFall', V3().fromArray(e.at).setY(e.at[1] + e.h * 0.4), 1, e.size, { T: e.T }); break;
+      case 'treeLand': gsfx('treeLand', V3(e.at[0] + e.dir[0] * e.len / 2, e.at[1], e.at[2] + e.dir[1] * e.len / 2), 1.1, 2); break;
+      case 'giantDown': { const at = V3().fromArray(e.at); gsfx('stomp', at, 1.3, e.size); camera.getWorldPosition(_cp); const near = clamp(1 - _cp.distanceTo(at) / 80, 0, 1); if (live) FX.shake = Math.max(FX.shake, 0.9 * near); break; }
       case 'shot': {
         const shooter = world.soldiers[e.id], from = V3().fromArray(e.from), to = V3().fromArray(e.to), col = colorOfArmy(e.army);
         const own = shooter === mine && state.mode === 'play';
@@ -1451,7 +1464,7 @@ function frame(now) {
   ANIM.ms += performance.now() - animT; ANIM.n++;
   renderBlades(world, dt); renderFlags(world); if (world.vents) pulseVents();
   renderBlood(world, dt); goreVeil(s, dt);
-  if (world.giants) { renderGiants(world, s, dt); const n = s && (state.mode === 'play' || state.mode === 'outro') && !state.paused ? nearestGiant(world, s.pos).near : 0; Audio.giantBreath(n * n); dreadEl().style.opacity = (n * n * 0.85).toFixed(3); }
+  if (world.giants) { renderGiants(world, s, dt); const ng = s && (state.mode === 'play' || state.mode === 'outro') && !state.paused ? nearestGiant(world, s.pos) : null, n = ng ? ng.near : 0; Audio.giantBreath(n * n, ng && ng.g ? panOf(giantHead(ng.g)) : 0, ng && ng.g ? ng.g.size : 1); dreadEl().style.opacity = (n * n * 0.85).toFixed(3); }
   else if (dreadDiv) { dreadDiv.style.opacity = 0; Audio.giantBreath(0); }
   viewModel.visible = !freecam && !state.watching; speedFx(null); FX.wind = FX.pull = 0; // updateCamera sets them again for your own view
   if (freecam) { camera.position.copy(freecam.p); camera.lookAt(freecam.t); camera.fov = 50; camera.updateProjectionMatrix(); }
