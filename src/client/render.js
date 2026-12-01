@@ -1258,6 +1258,23 @@ export function renderLines(world, own) {
 }
 const WHITE = new THREE.Color(1, 1, 1);
 
+/* the rope's mark: where a rope fired now would catch, a pale ring and dot each laid on a darker, wider one, so it reads on dark bark and on a bright sky alike.
+   Made once and moved; it faces the camera and keeps about its size on screen (aimmark.js). It is drawn on the line to the spot but MARK_NEAR from the eye, shrunk to look the same:
+   nearer than any spot a rope catches (2 m at least, line.js), so nothing it marks hides half of it, and farther than your own hands and blade, which stay in front of it.
+   The pale is kept under the bloom's threshold, so it does not glow in the rooms that have bloom */
+const markMat = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, fog: false, toneMapped: false, side: THREE.DoubleSide });
+const MARK_DARK = new THREE.Color(0x0a1016), MARK_PALE = new THREE.Color(0.78, 0.82, 0.84);
+const aimMark = new THREE.Group(); aimMark.visible = false; aimMark.renderOrder = -1; scene.add(aimMark); // (before the other see-through things: a glass blade in your hand is drawn over it)
+for (const [geo, c, o, z] of [[new THREE.RingGeometry(0.62, 1.16, 40), MARK_DARK, 0.7, 0], [new THREE.CircleGeometry(0.26, 20), MARK_DARK, 0.7, 0], [new THREE.RingGeometry(0.74, 1.02, 40), MARK_PALE, 0.95, 1], [new THREE.CircleGeometry(0.14, 20), MARK_PALE, 0.95, 1]]) {
+  const m = new THREE.Mesh(geo, markMat(c, o)); m.renderOrder = z; m.frustumCulled = false; aimMark.add(m); }
+const _mq = new THREE.Quaternion(), _mc = V3(), MARK_NEAR = 1.9;
+// at: the point, or null to hide it. size: its radius in metres, at the point
+export function renderAimMark(at, size) {
+  aimMark.visible = !!at; if (!at) return;
+  camera.getWorldPosition(_mc); const d = _mc.distanceTo(at), k = Math.min(MARK_NEAR, d * 0.95) / d;
+  aimMark.position.copy(_mc).lerp(at, k); aimMark.scale.setScalar(size * k); camera.getWorldQuaternion(_mq); aimMark.quaternion.copy(_mq);
+}
+
 /* ink: in a white room (the dojo) light that is added to the picture adds nothing, and a pale blade is white on white. So there the
    blade, its trail, shots, ropes, sparks, frost and the push preview are drawn in darker tones over the wall. Every other room is as it was */
 let ink = false; const _inkC = new THREE.Color(), INK_EDGE = new THREE.Color(0x0e2f4c), INK_TRAIL = new THREE.Color(0x2a6f9e), INK_AIM = new THREE.Color(0.05, 0.3, 0.45), FROZEN_PALE = 0xd2f3fb, FROZEN_INK = 0x9fd3e6;
