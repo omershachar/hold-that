@@ -1,7 +1,7 @@
 // A room with gravity, stage 1b: coming in to land on a rope, the two swords, and the practice giants.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, stateHash, drainEvents, covers, bind, giantSees, napeNeed, TORN, GRAV, GIANT, FOREST, GROUND_START, BLADE, ARC, STYLES, EYE, STEP, R, V3 } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, stateHash, drainEvents, covers, bind, giantSees, napeNeed, giantTop, TORN, GRAV, GIANT, FOREST, GROUND_START, BLADE, ARC, STYLES, EYE, STEP, R, V3 } from '../src/sim/index.js';
 import { stillBots } from './helpers.mjs';
 
 const forest = (o = {}) => stillBots(createWorld({ map: 'forest', battle: 'duel', seats: [0], seed: 7, ...o }));
@@ -202,7 +202,7 @@ test('a mad giant shakes the trunk a pilot hangs from out of its reach, after a 
 });
 
 test('a mad giant leaps at a pilot on a rope in a trunk within 30 m, after a wind-up', () => {
-  const { s, run } = onTrunk(25), ev = run(4 * 60, 'giantLeap');
+  const { s, run } = onTrunk(18), ev = run(4 * 60, 'giantLeap');
   const leap = ev.find(e => e.type === 'giantLeap'), wind = ev.find(e => e.type === 'giantWindup' && e.kind === 'leap');
   assert.ok(leap && leap.phase === 'up' && leap.id === s.id && wind, JSON.stringify([...new Set(ev.map(e => e.type))]));
 });
@@ -292,4 +292,10 @@ test('another pilot cutting the nape of a giant while it eats frees the one in i
 test('a dive onto the nape cuts at giantCut, and a level pass needs more', () => {
   const { w, s, g } = awake(); bind(w); s.vel.set(0, -20, 0); assert.equal(napeNeed(g, s), GRAV.giantCut); s.vel.set(20, 0, 0); assert.ok(Math.abs(napeNeed(g, s) - GRAV.giantCut * (1 + GIANT.sidePass)) < 1e-9);
   withG('fury', 0, () => assert.equal(napeNeed(g, s), GRAV.giantCut, 'calm: any way at all'));
+});
+
+test('a still pilot hanging in front of a mad giant over the most its hand reaches, a leap included, is never leapt at or struck, and one under it is', () => {
+  const stay = up => { const { w, s, g } = awake(); bind(w); const at = ahead(g, 14, 0); at.y = giantTop(g) + up; const ev = hover(w, s, at, 5 * 60);
+    return ev.some(e => (e.type === 'giantWindup' && e.kind === 'leap' && e.id === s.id) || ((e.type === 'giantSwat' || e.type === 'giantGrab') && e.id === s.id)); };
+  assert.equal(stay(3), false, 'over its reach'); assert.equal(stay(-10), true, 'under it');
 });

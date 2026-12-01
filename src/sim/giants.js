@@ -319,7 +319,7 @@ function attackMad(g) {
   const hi = g.kind.climber && !g.climb ? trunkOf(t, climbable) : null;
   if (hi && t.pos.y - (g.pos.y + G.shoulder * g.h) > 0.9 * g.L && offBox(g, hi) < g.L) { startClimb(g, hi); return; }
   const st = trunkOf(t), lr = fz(g, 'leap') * (fav === 'leap' ? G.favLeap : 1);
-  if (seen && lr > 0 && W.time >= g.leapAt && (up > 3 || st) && hz > 0.5 * g.L && hz < lr && t.pos.y - g.pos.y < g.h * (G.shoulder + G.leapUp) + g.L && leap(g, t, arm, dx / hz, dz / hz, hz)) return;
+  if (seen && lr > 0 && W.time >= g.leapAt && (up > 3 || st) && hz > 0.5 * g.L && hz < lr && t.pos.y < giantTop(g) && leap(g, t, arm, dx / hz, dz / hz, hz)) return;
   // under them on their trunk: shaken, and a trunk it has shaken already, with them still on it, torn down
   if (st && !g.climb && offBox(g, st) < g.L * 0.8) {
     if (g.shook === st.i && W.time >= g.fellAt && startFell(g, st, t.id)) return;
@@ -327,13 +327,15 @@ function attackMad(g) {
   // heard and not seen, hiding behind a trunk within fellNear of it: the trunk torn down
   if (!seen && !st && !g.climb && W.time >= g.fellAt) { const tr = cover(g, t); if (tr && offBox(g, tr) < g.L * 0.8) startFell(g, tr, t.id); }
 }
+// the highest its hand reaches, a leap's lift included: its shoulder, its arm straight up, and leapOver. A pilot over this is out of its reach (the bots perch there)
+export const giantTop = g => g.pos.y + GIANT.shoulder * g.h + g.L + GIANT.leapOver;
 // a leap at t: from here to a little short of under them, as high as puts its shoulders near their height (to leapUp of its height), if it can land there
 function leap(g, t, arm, ux, uz, hz) {
   const G = GIANT; let to = null;
   for (const k of [1, 0.75, 0.5]) { const d = Math.max(0, hz - 0.2 * g.L) * k, x = g.pos.x + ux * d, z = g.pos.z + uz * d; if (free(g, x, z) && free(g, g.pos.x + ux * d / 2, g.pos.z + uz * d / 2)) { to = V3(x, groundY(x, z), z); break; } }
   if (!to) { g.leapAt = W.time + 1; return false; }
   unclimb(g); // (off the trunk: the leap holds it there through the wind-up)
-  const top = Math.max(0.1 * g.h, Math.min(G.leapUp * g.h, t.pos.y - g.pos.y - G.shoulder * g.h + 0.3 * g.L)), w = windup(g, 'leap', arm, t.id);
+  const top = Math.max(0.1 * g.h, Math.min(G.leapUp * g.h, G.leapOver, t.pos.y - g.pos.y - G.shoulder * g.h + 0.3 * g.L)), w = windup(g, 'leap', arm, t.id);
   g.act = { kind: 'leap', arm, w0: W.time, t0: W.time + w, T: G.leapT[g.size], from: g.pos.clone(), to, top, id: t.id, hit: false, flew: false }; return true;
 }
 // a point on a swipe's arc, u from 0 (drawn back) to 1 (through and past), round the shoulder

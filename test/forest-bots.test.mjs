@@ -1,7 +1,7 @@
 // Bots in the forest (src/sim/forestbot.js): they fly on the two ropes and fight with two swords, through the command a pilot sends.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, sanitizeCommand, drainEvents, stateHash, GRAV, GIANT } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, sanitizeCommand, drainEvents, stateHash, bind, tuneOf, BOT_FOREST, GRAV, GIANT } from '../src/sim/index.js';
 import { stillGiants } from './helpers.mjs';
 
 // a forest duel between two bots of the given levels, for `seconds`: what each did, the score and the hash. each(w) runs after every tick
@@ -51,4 +51,55 @@ test('a forest bot that raises its guard against a swing keeps it up past a tap,
     }
   }
   assert.ok(guards > 0 && lefts > 0, `${guards} guards held, ${lefts} left swings meant`);
+});
+
+/* ---- against the giants (mad, the game's own fury) ---- */
+// a forest hunt of 4 bots of one level for `seconds`: giants killed, bots eaten, rescues, and the hash. tune: the world's botTune
+function hunt(seed, level, seconds = 90, tune = null) {
+  const w = createWorld({ map: 'forest', battle: 'hunt', pilots: 0, seed }); w.soldiers.forEach(s => { s.ai.level = level; }); if (tune) w.botTune = tune;
+  let killed = 0, eaten = 0, rescues = 0;
+  for (let i = 0; i < seconds * 60 && !w.result; i++) { step(w); for (const e of drainEvents(w)) { if (e.type === 'giantDown') killed++; if (e.type === 'giantCrush') eaten++; if (e.type === 'giantFree' && e.how === 'nape') rescues++; } }
+  return { killed, eaten, rescues, hash: stateHash(w), w };
+}
+
+test('a level-2 forest bot at rest over and behind a giant that stands still dives past the back of its neck and kills it, in at least 6 of 8 rooms', () => {
+  let kills = 0;
+  for (let seed = 1; seed <= 8; seed++) {
+    const w = createWorld({ map: 'forest', battle: 'hunt', pilots: 0, seed }); bind(w); const g = w.giants[0], [s, ...rest] = w.soldiers, [fx, fz] = g.face;
+    for (const h of w.giants) h.still = true; for (const o of rest) { o.dormant = true; o.pos.set(0, -500, 0); }
+    s.ai.level = 2; s.pos.set(g.weak.c.x - fx * 12, g.weak.c.y + 10, g.weak.c.z - fz * 12); s.vel.set(0, 0, 0); s.contact = null; s.grab = false;
+    for (let i = 0; i < 240 && !g.down; i++) step(w); if (g.down) kills++;
+  }
+  assert.ok(kills >= 6, `${kills} of 8`);
+});
+
+test('in six 90 s forest hunts level-2 bots kill more giants than level-0 bots, which fly as if the giants were trees, and a hunt replays to the same hash', () => {
+  let two = 0, zero = 0;
+  for (let seed = 1; seed <= 6; seed++) { two += hunt(seed, 2).killed; zero += hunt(seed, 0).killed; }
+  assert.ok(two > zero, `level 2 killed ${two}, level 0 ${zero}`);
+  assert.equal(hunt(4, 2, 30).hash, hunt(4, 2, 30).hash);
+});
+
+test('a side\'s own bot numbers are read by that side\'s bots only, and a world with none hashes as it did', () => {
+  const w = createWorld({ map: 'forest', battle: 'duel', pilots: 0, seed: 2 }), [a, b] = w.soldiers; bind(w);
+  w.botTune = { 1: { cruise: 40, early: [9, 8, 7] } };
+  assert.equal(tuneOf(a, w), BOT_FOREST); const t = tuneOf(b, w); assert.deepEqual(t.cruise, [40, 40, 40]); assert.deepEqual(t.early, [9, 8, 7]); assert.equal(t.pick, BOT_FOREST.pick); assert.deepEqual(BOT_FOREST.cruise, [20, 24, 26], 'the rules\' own table is untouched');
+  // in the hunt the other side is the giants: numbers for it change nothing the hunters do, numbers for the hunters do, and a world without any hashes as one never given them
+  const none = hunt(3, 2, 20), other = hunt(3, 2, 20, { 1: { wary: 0 } }), own = hunt(3, 2, 20, { 0: { wary: 0 } });
+  const where = h => h.w.soldiers.map(s => s.pos.toArray().map(x => x.toFixed(6)).join()).join(';');
+  assert.equal(where(other), where(none)); assert.notEqual(where(own), where(none)); assert.notEqual(other.hash, none.hash, 'numbers set are in the hash');
+  w.botTune = null; const h0 = stateHash(w); w.botTune = {}; assert.equal(stateHash(w), h0);
+});
+
+test('a level-2 hunt bot over and behind a giant holding its teammate dives at once and frees them, in at least 2 of 8 rooms', () => {
+  let freed = 0; const share = GIANT.grabShare; GIANT.grabShare = 1;
+  try { for (let seed = 1; seed <= 8; seed++) {
+    const w = createWorld({ map: 'forest', battle: 'hunt', pilots: 0, seed }); bind(w); const g = w.giants[0], [s, o, ...rest] = w.soldiers;
+    for (const h of w.giants) h.still = h !== g; for (const x of rest) { x.dormant = true; x.pos.set(0, -500, 0); } s.ai.level = 2; s.ai.think = 1e9; s.ai.cmd.line = 0; o.ai.level = 0;
+    // the teammate hangs in front of the giant until it is caught; the rescuer is parked far off meanwhile
+    for (let i = 0; i < 600 && !o.inHand; i++) { o.pos.set(g.pos.x + g.face[0] * 6, g.pos.y + 10, g.pos.z + g.face[1] * 6); o.vel.set(4, 0, 0); o.contact = null; s.pos.set(0, -500, 0); s.vel.set(0, 0, 0); step(w); }
+    if (!o.inHand) continue; s.ai.think = 0; const [fx, fz] = g.face; s.pos.set(g.weak.c.x - fx * 12, g.weak.c.y + 10, g.weak.c.z - fz * 12); s.vel.set(0, 0, 0); s.contact = null; s.grab = false; s.gas = 6;
+    for (let i = 0; i < 240 && o.inHand; i++) { step(w); for (const e of drainEvents(w)) if (e.type === 'giantFree' && e.id === o.id && e.how === 'nape') freed++; }
+  } } finally { GIANT.grabShare = share; }
+  assert.ok(freed >= 2, `${freed} of 8`);
 });

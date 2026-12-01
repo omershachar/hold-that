@@ -10,8 +10,9 @@ export { HORDE_POOL, REVIVE_TIME, REVIVE_REACH, WAVE_BREAK, LIMB_THAW } from './
 export { zoneOf, freezePart, fireRay, pilotSpread, guards, covers, hitR } from './combat.js';
 export { hasFooting } from './gravity.js';
 export { ORDER_NAMES, BOT_SWING } from './ai.js';
+export { BOT_FOREST, tuneOf } from './forestbot.js';
 export { bind } from './ctx.js';
 export { WILDS, wildsLayout } from './wilds.js';
 export { DEEPWOOD, deepwoodLayout } from './deepwood.js';
 export { gridOf } from './grid.js';
-export { giantSees, dropGiant, fury, napeNeed, TORN } from './giants.js';
+export { giantSees, dropGiant, fury, napeNeed, giantTop, TORN } from './giants.js';

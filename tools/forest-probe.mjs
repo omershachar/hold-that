@@ -77,6 +77,10 @@ const duel = (() => { const d = createWorld({ map: 'forest', battle: 'duel', pil
     d.soldiers.forEach((s, k) => { if (!s.contact) st[k].air++; st[k].top = Math.max(st[k].top, s.vel.length()); }); }
   return { st, score: d.score }; })();
 const each = fn => duel.st.map(fn).join('; ');
+// four bots of each level in a 90 s forest hunt against the giants: giants killed, bots eaten, rescues (a teammate freed by a cut at the nape of the giant holding them)
+const hunt = level => { const h = createWorld({ map: 'forest', battle: 'hunt', pilots: 0, ...(Number.isFinite(seed) ? { seed } : {}) }); h.soldiers.forEach(s => { s.ai.level = level; }); let k = 0, e = 0, r = 0;
+  for (let i = 0; i < 90 * 60 && !h.result; i++) { step(h); for (const ev of drainEvents(h)) { if (ev.type === 'giantDown') k++; if (ev.type === 'giantCrush') e++; if (ev.type === 'giantFree' && ev.how === 'nape') r++; } }
+  return `${k} giants killed, ${e} bots eaten, ${r} rescues`; };
 const g = w.gravity;
 const rows = [
   ['seed', String(w.seed)],
@@ -104,6 +108,9 @@ const rows = [
   ['bot duel, top speed', each(x => `${f(x.top)} m/s`)],
   ['bot duel, swings and hits', each(x => `${x.swings} swings, ${x.hits} hit`) + `; score ${duel.score.join(':')}`],
   ['bot duel, self-impacts', each(x => ['stagger', 'legs', 'full'].map(t => `${x.imp.filter(y => y === t).length} ${t}`).join(', '))],
+  ['hunt, level 0, 90 s', hunt(0)],
+  ['hunt, level 1, 90 s', hunt(1)],
+  ['hunt, level 2, 90 s', hunt(2)],
   ['a full tank', `${GRAV.gas} s of one rope's pull; in that flight ${fl.empty == null ? 'never empty (' + f(fl.gas) + ' s left)' : 'empty after ' + f(fl.empty) + ' s'}`],
 ];
 const wide = Math.max(...rows.map(r => r[0].length));

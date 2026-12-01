@@ -120,6 +120,10 @@ Imported from `src/sim/index.js` and nowhere behind it. 60 Hz, seeded, determini
 | `stateHash(w)` | A fingerprint of the physical state, to prove two runs match |
 | `bladePose(s, tick?, out?)` | `{ grip, tip }` of a swinging blade, or null. It reads the soldier only: no `bind`, and it works on a mirror |
 | `probe`, `pushSource`, `pickAnchor`, `takeoverCandidates`, `canTakeover` | Questions a HUD asks: what is under the crosshair, what a push would push off, what a rope would catch |
+| `BOT_FOREST` | The forest bots' numbers (`src/sim/forestbot.js`): one number, or three, one for each bot level. The tuning panel writes into it |
+| `w.botTune` | `{ 0: {...}, 1: {...} }`: numbers from `BOT_FOREST` that one side's bots use instead of the shared ones. A number stands for every level; an array gives one per level. It goes into `stateHash` only when set. Not sent over the wire |
+| `tuneOf(s, w?)` | The table a forest bot reads: `BOT_FOREST`, or `BOT_FOREST` with its side's `w.botTune` on top |
+| `giantTop(g)` | The highest a giant's hand reaches, a leap included. A pilot above it can only be shaken or felled out of the tree |
 
 `createWorld` options:
 

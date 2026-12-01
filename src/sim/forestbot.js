@@ -5,7 +5,7 @@
 // A rope in hand is also the brake: Grab held with a rope out, when the flight is about to meet something, takes the speed down to one that hurts nobody (gravity.ropePull). With no rope to brake on, a Tuck press
 // just before the ground or a trunk is the roll. When the tank runs low it comes down, lands on the brake and stands until it is full again.
 // Fighting: near the one it fights, it picks ropes whose pull carries it past them within a sword's reach, and the real swing's timing (ai.swingFight) cuts, guards and chains, the left hand's sword after the right's.
-import { V3, GRAV, LINE, EYE, R, HY, STEP, TRIM, ARC, STYLES, swordOf, clamp } from './constants.js';
+import { V3, GRAV, GIANT, LINE, EYE, R, HY, STEP, TRIM, ARC, STYLES, swordOf, clamp } from './constants.js';
 import { W, rand } from './ctx.js';
 import { rayEnv, sweepEnv } from './physics.js';
 import { isActive } from './combat.js';
@@ -22,10 +22,26 @@ import { swingFight, faceBody, swingLevel } from './ai.js';
    most speed: fast, m/s past which it lets go of what pulls it on and ties a rope behind to brake; slow, what it brakes down to.
    The pass: lookAhead, seconds ahead it plans the crossing for; miss: metres off them it steers the crossing to, on the jets; at: the share of its swing's time before the crossing that it presses; early: ticks its timing is off by, at most;
    pick: the boxes looked along for a rope, at most; retry: ticks it waits after finding none; sense: ticks between looks along its flight for what it will meet.
-   commit: the chance it steers the jets onto the crossing at all; feint: the chance, once a pass, that it lets go late and ties on elsewhere */
+   commit: the chance it steers the jets onto the crossing at all; feint: the chance, once a pass, that it lets go late and ties on elsewhere.
+   Against mad giants (giantPlan; wary 0 is the careless bot, which flies as if they were trunks): mind, metres over the ground inside which a giant is minded; perch: metres over a giant's head it keeps near one;
+   back: metres behind a giant's look it waits; strike: metres off the nape inside which it dives; behind: how far behind the look it must be to dive (the cosine off it, 1 straight behind);
+   rescue: the chance it goes for the giant holding a teammate, when it is the nearest; flee: metres past a giant's arm inside which one that has seen it is fled; seen: seconds a giant's sight of it counts;
+   cross: m/s it brakes the dive to as it passes the nape (slower is surer: the blade must pass between its shoulders and its head); cut: metres behind the nape the swing's hand passes; sag: how much nearer the giant the dive is aimed, a share of how far off it is; strikeFor: seconds a dive is given before it is given up */
 export const BOT_FOREST = { pick: 8, retry: 6, sense: 3, cruise: [20, 24, 26], above: 6, least: 14, most: LINE.range - 3, release: [10, 15, 16], misjudge: [4, 1.5, 0.5], lead: 4, hold: 1.8, top: [32, 30, 30],
   brake: [-2, 2, 3], late: [0.4, 0.1, 0], lateFor: 0.25, tuck: [10, 6, 5], low: [1.2, 1.8, 2], full: [4, 5, 5.5], engage: 40, pass: 1.5, walk: 24, jump: 9, jumpUp: 0.25, lowFoe: 4, aside: 3,
-  fast: [46, 42, 40], slow: [34, 32, 30], lookAhead: 2, miss: 1.8, at: 0.45, early: [5, 2, 1], commit: [0.5, 0.9, 1], feint: [0, 0, 0.1], wide: 6 };
+  fast: [46, 42, 40], slow: [34, 32, 30], lookAhead: 2, miss: 1.8, at: 0.45, early: [5, 2, 1], commit: [0.5, 0.9, 1], feint: [0, 0, 0.1], wide: 6,
+  wary: [0, 1, 1], mind: 90, perch: [0, 5, 7], back: 10, strike: [0, 24, 28], behind: [1, 0.3, 0.1], rescue: [0, 0.5, 1], flee: 14, seen: 1, cross: [14, 11, 10], cut: 2.2, sag: 0.12, strikeFor: 2.5 };
+
+/* Each side's bots may have numbers of their own: world.botTune[side] = { cruise: 30, early: [6, 3, 1], ... }, any of BOT_FOREST's, a number for every level or one a level. tuneOf(s) is the table a bot reads:
+   BOT_FOREST itself when its side has none, else BOT_FOREST with its side's numbers over it (a table a side, filled afresh each look, so a number turned in either is read at once) */
+const _tabs = [{}, {}], _rows = [{}, {}];
+export function tuneOf(s, w = W) {
+  const o = w.botTune && w.botTune[s.army.side]; if (!o) return BOT_FOREST;
+  const i = s.army.side ? 1 : 0, t = Object.assign(_tabs[i], BOT_FOREST);
+  for (const key in o) { const v = o[key], d = BOT_FOREST[key]; if (typeof v === 'number' && Array.isArray(d)) { const r = _rows[i][key] || (_rows[i][key] = []); r.length = d.length; r.fill(v); t[key] = r; } else if (v != null) t[key] = v; }
+  return t;
+}
+let T = BOT_FOREST; // the table of the bot thinking now (forestThink sets it)
 
 const _aim = [0, 0, 0], _fp = V3(), _m = V3(), _rv = V3(), _eye = V3(), _p = V3(), _d = V3(), _u = V3(), _g = V3(), _best = V3(), _v = V3();
 // the ground under a body: the room's floor, or in the wilds the top of the ground's blocks there (wilds.js; not a roof)
@@ -40,12 +56,13 @@ function foeOf(s) { let best = null, bd = Infinity; for (const e of W.soldiers) 
 // Every box is scored by arithmetic alone, the best `pick` of them are kept, and only those are looked along (a ray each), best first: the cost of a look does not grow with the room
 const _cand = [], _cs = [], _ci = [], _near = [], NO_ROPE = ['ground', 'bed', 'giant']; for (let i = 0; i < 16; i++) { _cand.push(V3()); _cs.push(0); }
 function pickRope(s, goal, wantY, k, foe, brake, out) {
-  const B = BOT_FOREST, K = B.pick; _eye.copy(s.pos); _eye.y += EYE; _u.subVectors(goal, s.pos); _u.y = 0; const gl = _u.length(); if (gl > 1e-6) _u.divideScalar(gl);
+  const B = T, K = B.pick; _eye.copy(s.pos); _eye.y += EYE; _u.subVectors(goal, s.pos); _u.y = 0; const gl = _u.length(); if (gl > 1e-6) _u.divideScalar(gl);
   const sp = s.vel.length(); let n = 0; const lo = brake ? 6 : B.least;
   // (the boxes of the grid's square round the eye, in the order of the stars, so a tie keeps the same one: grid.js. Anything that stands up is a place for a rope: not the ground, a river's bed or a giant)
   const list = near(gridOf(W), _eye.x - B.most - 0.01, _eye.z - B.most - 0.01, _eye.x + B.most + 0.01, _eye.z + B.most + 0.01, _near);
   for (let j = 0; j < list.length; j++) { const st = W.stars[list[j]]; if (!st.part || NO_ROPE.includes(st.part)) continue;
     if (Math.abs(st.c.x - _eye.x) - st.h.x > B.most || Math.abs(st.c.z - _eye.z) - st.h.z > B.most) continue; // too far to be had: no more arithmetic
+    if (s.ai.f && s.ai.f.gp && s.ai.f.gp.mode && shaky(null, st)) continue; // (a tree a giant shakes or fells: not that one)
     const y = clamp(wantY, st.min.y + 0.5, st.max.y - 0.5);
     _p.set(clamp(_eye.x, st.min.x, st.max.x), y, clamp(_eye.z, st.min.z, st.max.z)); const fx = _p.x, fz = _p.z; _p.x += (st.c.x - _p.x) * 0.2; _p.z += (st.c.z - _p.z) * 0.2; // a little in from the face, so the look meets the face
     _d.subVectors(_p, _eye); let d = _d.length();
@@ -74,7 +91,7 @@ function pickRope(s, goal, wantY, k, foe, brake, out) {
 
 // a tick of a forest bot's mind
 export function forestThink(s, dt) {
-  const c = s.ai.cmd, a = s.ai, B = BOT_FOREST, k = swingLevel(s), F = a.f || (a.f = { keys: [false, false], at: [0, 0], brk: [false, false], tuckT: -1e9, tap: 0, hand: 0, rel: 0, lateT: -1, passT: 0, feintT: -1, slashT: -1, tryT: 0, meets: Infinity, senseT: -1e9, gN: 0, goal: V3() });
+  const c = s.ai.cmd, a = s.ai, B = (T = tuneOf(s)), k = swingLevel(s), F = a.f || (a.f = { keys: [false, false], at: [0, 0], brk: [false, false], tuckT: -1e9, tap: 0, hand: 0, rel: 0, lateT: -1, passT: 0, feintT: -1, slashT: -1, tryT: 0, meets: Infinity, senseT: -1e9, gN: 0, goal: V3() });
   a.keysOut = false; c.move[0] = c.move[1] = 0; c.grab = false; c.tuck = false; c.push = null; c.trim = false; c.autoCatch = false; c.guard = false; c.fire = false;
   a.think -= dt; if (a.think <= 0 || !a.target || !isActive(a.target)) { a.think = 0.28 + rand(0.14); a.target = foeOf(s); faceBody(s); F.rel = B.release[k] + rand(-1, 1) * B.misjudge[k]; }
   const t = a.target, sp = s.vel.length(), stunned = W.tick < s.stunT;
@@ -83,8 +100,10 @@ export function forestThink(s, dt) {
   const ropes = (s.line ? 1 : 0) + (s.line2 ? 1 : 0), fly = !s.contact;
   // where it is going: the one it fights, where they will be, or a point toward them
   if (t) _g.copy(t.pos).addScaledVector(t.vel, 0.4); else _g.set(0, floorY(s.pos) + B.cruise[k], 0);
-  const nape = giantGoal(s, k, _g); // (a giant near: kept clear of, or gone round to the back of its neck)
-  const dist = t ? t.pos.distanceTo(s.pos) : Infinity, close = dist < B.engage, landing = s.gas < B.low[k] || (F.down && s.gas < B.full[k]);
+  // the giants: with no pilot to fight (the hunt), mad ones are hunted from above and behind (giantPlan); else, and calm ones, kept clear of (giantGoal). The careless bot (wary 0) flies as it always did
+  const P = W.giants && !t && GIANT.fury > 0 && B.wary[k] ? giantPlan(s, k, F, _g) : null, nape = P ? null : giantGoal(s, k, _g);
+  const striking = !!P && P.mode === 'strike', still = !!P && P.mode === 'wait', keep = !!P && P.keep; // keep: a giant near, so the rope in hand is ridden to its trunk and held, never let go of to come down
+  const dist = t ? t.pos.distanceTo(s.pos) : Infinity, close = dist < B.engage, landing = !keep && (s.gas < B.low[k] || (F.down && s.gas < B.full[k]));
   F.down = landing && !onFooting(s);
   a.goal = F.goal.copy(_g); // (its own: a brain keeps nothing in a vector another bot writes)
   // what the flight is about to meet, along it, and the ground under it
@@ -93,14 +112,18 @@ export function forestThink(s, dt) {
   const h = Math.max(0, s.pos.y - floorY(s.pos)), vy = s.vel.y, vg = Math.sqrt(vy * vy + 2 * W.gravity * h), tg = (vy + vg) / W.gravity; // the speed it would meet the ground at, and when, with nothing in hand
   if (!stunned && fly) {
     // the brake: Grab with a rope out, when what is ahead is near and this is too fast for it. A weaker bot is sometimes late
-    if (ropes && sp > GRAV.hurt - 3 && meets < GRAV.landFrom + B.brake[k]) { if (F.lateT < 0) F.lateT = W.time + (rand() < B.late[k] ? B.lateFor : 0); if (W.time >= F.lateT) c.grab = true; } else F.lateT = -1;
+    if (ropes && !striking && sp > GRAV.hurt - 3 && meets < GRAV.landFrom + B.brake[k]) { if (F.lateT < 0) F.lateT = W.time + (rand() < B.late[k] ? B.lateFor : 0); if (W.time >= F.lateT) c.grab = true; } else F.lateT = -1;
     // too fast: let go of what pulls it on, and a rope behind it brakes it (it holds, and the flight away from it stops)
     const over = sp > B.fast[k]; if (sp < B.slow[k]) F.brk[0] = F.brk[1] = false;
     if (over && !c.grab) c.grab = ropes > 0; // and Grab on a rope winds nobody past what it could stop
     const braking = c.grab && !over;
     // letting go: near the anchor, or it is behind, or held long enough, or coming down to land. Not while it brakes
-    if (!braking) for (let n = 0; n < 2; n++) { const l = n ? s.line2 : s.line; if (!l) continue; const i = l.side < 0 ? 0 : 1, at = anchorOf(l); _v.subVectors(at, s.pos); const r = _v.length();
+    if (striking) { const l = ropeOn(s, F.strike.hand ? 1 : -1), stop = (sp * sp - B.cross[k] * B.cross[k]) / (2 * GRAV.pull) + 1.5, over = s.pos.y + EYE - ARC.drop - P.g.weak.c.y; // diving: only the rope on its back, and Grab held from where it brakes the fall past the nape to `cross` m/s
+      if (l && (anchorOf(l).distanceTo(s.pos) < stop + 0.5 || (s.vel.y < -1 && over > -0.3 && over * sp / -s.vel.y < stop))) c.grab = true; for (let i = 0; i < 2; i++) if (F.keys[i] && i !== F.strike.hand) F.keys[i] = false; }
+    else if (!braking) for (let n = 0; n < 2; n++) { const l = n ? s.line2 : s.line; if (!l) continue; const i = l.side < 0 ? 0 : 1, at = anchorOf(l); _v.subVectors(at, s.pos); const r = _v.length();
       if (F.brk[i]) { if (!over && (sp < B.slow[k] || l.t > 0.6)) F.keys[i] = false; continue; }
+      if (P && shaky(l)) { F.keys[i] = false; continue; } // a tree a giant shakes or tears down: off it
+      if (keep && l.t < 4) continue; // (riding it in to the trunk, to hold on there)
       if (r < F.rel || (sp > 4 && _v.dot(s.vel) < 0.1 * r * sp && l.t > 0.3) || l.t > B.hold || (landing && vy < 0 && meets > GRAV.landFrom + 4) || (over && _v.dot(s.vel) > 0)) F.keys[i] = false; }
     // trouble with nothing in hand: a rope out for the brake, or else the roll
     const danger = (vg > GRAV.hurt - 1 && tg < 1.2) || (sp > GRAV.hurt && meets / sp < 0.7);
@@ -113,11 +136,17 @@ export function forestThink(s, dt) {
       if (ticks <= B.tuck[k]) { c.tuck = true; F.tuckT = W.tick; }
     }
     // the next rope: none in hand, or the one in hand is nearly done
-    if (!fired && !braking && !landing && s.gas > 0.3) {
-      const l1 = s.line || s.line2, due = ropes === 0 || (ropes === 1 && anchorOf(l1).distanceTo(s.pos) < F.rel + B.lead);
-      if (due && !over && (sp < B.top[k] || ropes === 0)) { const y = t && close ? Math.max(t.pos.y + 4, floorY(s.pos) + 8) : Math.max(s.pos.y + B.above, floorY(s.pos) + B.cruise[k] + 8); fire(s, F, _g, y, k, t && close ? crossing(s, t) : null, false); }
+    if (striking) { if (!fired && !F.strike.rope) strikeRope(s, F, P.g); }
+    else if (!fired && !braking && !landing && s.gas > 0.3) {
+      const l1 = s.line || s.line2, due = ropes === 0 || (!keep && ropes === 1 && anchorOf(l1).distanceTo(s.pos) < F.rel + B.lead);
+      if (due && !over && (sp < B.top[k] || ropes === 0)) { const y = P ? P.y : t && close ? Math.max(t.pos.y + 4, floorY(s.pos) + 8) : Math.max(s.pos.y + B.above, floorY(s.pos) + B.cruise[k] + 8); fire(s, F, _g, y, k, t && close ? crossing(s, t) : null, false); }
     }
-  } else if (!stunned) {
+  } else if (!stunned && P && (striking || still || (keep && !onFooting(s)))) {
+    // a giant near: on a trunk it holds on and keeps still (the tank fills), and from there it dives
+    if (!onFooting(s)) c.grab = true;
+    if (striking && !F.strike.rope) strikeRope(s, F, P.g); else if (P.mode !== 'wait' && s.gas >= B.full[k]) fire(s, F, _g, P.y, k, null, false);
+  } else if (!stunned && P) { if (!onFooting(s)) c.grab = true; if (s.gas > 0.6) fire(s, F, _g, P.y, k, null, false); } // (a giant near and nothing to wait for: up and off, at once)
+  else if (!stunned) {
     // on something: stand (or hold on) until the tank is full enough, walk at them if they are here too, else go
     if (!onFooting(s)) c.grab = true; // a trunk: hold on to it
     // they are low and near: it goes on foot, and jumps at them from a few metres, which costs no gas
@@ -134,6 +163,7 @@ export function forestThink(s, dt) {
   // a guard once raised (a tap it meets included) stays up past what would be a tap: with two swords a shorter press is the left hand's swing (world.guardKey), and a parry must not turn into one
   else { F.tap = 0; if (c.guard || (F.gN > 0 && F.gN <= GRAV.tapTicks)) { c.guard = true; c.slash = false; F.gN++; } else F.gN = 0; }
   if (F.firedNow) { F.firedNow = false; c.slash = false; c.aim[0] = _aim[0]; c.aim[1] = _aim[1]; c.aim[2] = _aim[2]; } // one look a tick: a rope going out has it, and the cut waits
+  else if (striking && !stunned) strikeCut(s, P.g, k, F, dt);
   else if (nape && !stunned && s.slashCd <= 0 && !s.arc) { _m.copy(s.pos); _m.y += EYE; _m.subVectors(nape.weak.c, _m); const d = _m.length();
     if (d < swordOf(W) + 1) { _m.divideScalar(d); c.aim[0] = _m.x; c.aim[1] = _m.y; c.aim[2] = _m.z; c.fire = true; c.slash = false; c.guard = false; F.tap = 0; } } // at the back of its neck: the cut
 }
@@ -149,20 +179,91 @@ function giantGoal(s, k, goal) {
     goal.set(g.pos.x - fx * (g.L + 6) - fz * sg * (g.L + 10), g.pos.y + g.h + 6, g.pos.z - fz * (g.L + 6) + fx * sg * (g.L + 10)); }
   return null;
 }
+/* Mad giants (giants.js), for a bot that minds them (wary). They look ahead and down, see less above their heads, and feel nothing above and behind them; a pilot keeping still is seen late;
+   the nape is behind the look; a dive onto it needs the least speed; and a grab is final unless a teammate kills the giant first. So, of the giants within `mind`:
+   - one that has seen it, near (its arm and `flee` m), or one it is low beside: fled, away and up over its head;
+   - a teammate in a giant's fist: the nearest free one of the side goes for that giant's nape at once (the chance `rescue`), from wherever it is behind it;
+   - else the best to go for: busy (holding, eating, after someone else, off in its odd ways) and turned away, near. It goes round to `back` m behind its look and `perch` m over its head,
+     holds on to a trunk there and keeps still while the giant faces it, and from within `strike` m of the nape, `behind` its look and over it, dives (strikeRope, strikeCut).
+   Writes where it goes into `goal` and returns F.gp: { mode: 'flee' | 'go' | 'wait' | 'strike', g, y (the height to tie ropes at), keep (ride the rope in to its trunk and hold on there) }, or null with no giant near */
+function giantPlan(s, k, F, goal) {
+  const B = T, side = s.army.side, P = F.gp || (F.gp = { mode: null, g: null, y: 0, keep: false }); let near = null, threat = null, td = Infinity, best = null, bs = Infinity, help = null;
+  if (F.strike && (F.strike.g.down || W.time > F.strike.t0 + B.strikeFor || F.strike.done)) { F.strike = null; F.strikeAt = W.time + 0.5; }
+  for (const g of W.giants) { if (g.down) continue;
+    const dx = s.pos.x - g.pos.x, dz = s.pos.z - g.pos.z, d = Math.hypot(dx, dz); if (d > B.mind) continue; near = g;
+    const top = g.pos.y + g.h * g.low, onMe = !g.meal && ((g.target === s.id && W.time - g.seenT < B.seen) || (!!g.act && g.act.id === s.id));
+    if (((onMe && d < g.L + B.flee) || (d < g.L + 4 && s.pos.y < top + 2)) && d < td && !(F.strike && F.strike.g === g)) { td = d; threat = g; }
+    if (g.held >= 0 && !g.meal && W.soldiers[g.held].army.side === side) { // a teammate in its fist
+      const key = g.held * 64 + g.i + (g.act ? g.act.t0 : 0); if (F.rk !== key) { F.rk = key; F.rgo = rand() < B.rescue[k]; }
+      if (F.rgo && nearestOf(s, g)) help = g; }
+    const front = d > 1e-6 ? (dx * g.face[0] + dz * g.face[1]) / d : 0, busy = g.held >= 0 || g.meal || !!g.odd || (g.target >= 0 && g.target !== s.id);
+    const sc = d + 30 * (front + 1) - (busy ? 25 : 0); if (sc < bs) { bs = sc; best = g; } }
+  if (!near) { F.strike = null; P.mode = null; return null; }
+  if (F.strike) { P.mode = 'strike'; P.g = F.strike.g; P.keep = false; P.y = s.pos.y; goal.copy(P.g.weak.c); return P; }
+  const g = help || best, n = g.weak.c, top = g.pos.y + g.h * g.low, fx = g.face[0], fz = g.face[1], dx = s.pos.x - g.pos.x, dz = s.pos.z - g.pos.z, d = Math.hypot(dx, dz) || 1e-6;
+  const front = (dx * fx + dz * fz) / d, dn = Math.hypot(s.pos.x - n.x, s.pos.z - n.z), up = s.pos.y - n.y;
+  P.g = g; P.keep = false;
+  if ((!threat || threat === help) && dn < B.strike[k] && up > Math.max(5, 0.45 * dn) && front < (help ? 0.3 : -B.behind[k]) && -(dx * fx + dz * fz) > B.cut + 3 && canLine(s) && s.gas > 0.5 && !(W.time < F.strikeAt) && headed(s, strikeAt(g, _best))) { F.strike = { g, t0: W.time, rope: false, hand: -1, done: false, swung: false, off: rand(-1, 1) * B.early[k] * STEP }; P.mode = 'strike'; P.y = s.pos.y; goal.copy(n); return P; }
+  if (threat && threat !== help) { const h = threat, ax = s.pos.x - h.pos.x, az = s.pos.z - h.pos.z, al = Math.hypot(ax, az) || 1; // away from it, and up over its head
+    P.mode = 'flee'; P.y = h.pos.y + h.h * h.low + B.perch[k] + 8; goal.set(s.pos.x + ax / al * 40, P.y, s.pos.z + az / al * 40); return P; }
+  // round to its back, over its head; and there (or anywhere high on a trunk while it faces this way) still
+  P.y = top + B.perch[k]; goal.set(g.pos.x - fx * B.back, P.y, g.pos.z - fz * B.back);
+  const high = s.pos.y > top + B.perch[k] - 6, onTrunk = !!s.contact && !onFooting(s) && !shaky(null, s.contact.star);
+  P.mode = !help && onTrunk && high && (front > -B.behind[k] || dn > B.strike[k]) && dn < B.strike[k] + 30 ? 'wait' : 'go';
+  P.keep = !help && (s.gas < B.low[k] + 1 || (high && Math.hypot(s.pos.x - goal.x, s.pos.z - goal.z) < 12)); // (low on gas, or there: ride the rope to its trunk and hold on)
+  return P;
+}
+// still enough, or already flying at p, for a rope's pull to carry it there and not round it
+const headed = (s, p) => { const sp = s.vel.length(); return sp < 8 || _v.subVectors(p, s.pos).dot(s.vel) > 0.8 * _v.length() * sp; };
+// is s the nearest to giant g of its side's free pilots?
+function nearestOf(s, g) { const d = Math.hypot(s.pos.x - g.pos.x, s.pos.z - g.pos.z); for (const o of W.soldiers) { if (o === s || o.army.side !== s.army.side || !isActive(o) || o.inHand || o.dormant) continue; if (Math.hypot(o.pos.x - g.pos.x, o.pos.z - g.pos.z) < d) return false; } return true; }
+// a tree a giant is shaking or tearing down (or a bough of one): a rope in it slips, and whoever holds it falls. l: a rope (its anchor), or st: a box
+function shaky(l, st = null) {
+  for (const g of W.giants) { const a = g.act; if (g.down || !a || (a.kind !== 'shake' && a.kind !== 'fell')) continue; const b = a.st;
+    if (st) { if (st === b || (st.part === 'bough' && st.min.x <= b.max.x + 0.5 && st.max.x >= b.min.x - 0.5 && st.min.z <= b.max.z + 0.5 && st.max.z >= b.min.z - 0.5)) return true; continue; }
+    if (l && !l.body && l.at.x > b.min.x - 4 && l.at.x < b.max.x + 4 && l.at.z > b.min.z - 4 && l.at.z < b.max.z + 4) return true; }
+  return false;
+}
+/* The dive: from over and behind it, a rope down onto its back, through the point where the hand is level with the nape and `cut` m behind it. The pull carries the body down past
+   the back of its neck (a dive: the least speed cuts it), Grab held as late as brakes it to a speed that hurts nobody where the rope meets its back, and the swing goes across, level,
+   through the gap between its shoulders and its head, timed to cross the nape's height mid-swing (strikeCut) */
+const strikeAt = (g, out) => out.set(g.weak.c.x - g.face[0] * T.cut, g.weak.c.y - (EYE - ARC.drop), g.weak.c.z - g.face[1] * T.cut); // (where the body is as its hand passes)
+function strikeRope(s, F, g) {
+  if (!canLine(s)) return false; let i = -1; for (let n = 0; n < 2; n++) if (!F.keys[n] && !ropeOn(s, n ? 1 : -1) && W.time >= s.handT[n]) { i = n; break; }
+  if (i < 0) { F.keys[0] = F.keys[1] = false; return false; } // (both hands busy: let go, and the next tick it goes)
+  strikeAt(g, _p); _p.y += EYE; _eye.copy(s.pos); _eye.y += EYE; const far = Math.hypot(_p.x - _eye.x, _p.z - _eye.z) * T.sag; _p.x += g.face[0] * far; _p.z += g.face[1] * far; // (the flight sags under the rope: aimed that much nearer the giant)
+  _d.subVectors(_p, _eye); const L0 = _d.length(); _d.divideScalar(L0);
+  const hit = rayEnv(_eye, _d); if (hit < L0 + 0.5 || hit > Math.min(LINE.range, L0 + 8) || _d.y > -0.2) { F.strike.done = true; return false; } // (in the way, its back not there to tie to, or not a dive: given up)
+  const c = s.ai.cmd; c.aim[0] = _d.x; c.aim[1] = _d.y; c.aim[2] = _d.z; F.keys[i] = true; F.at[i] = W.time; F.hand2 = i === 1; F.firedNow = true; F.strike.rope = true; F.strike.hand = i; return true;
+}
+function strikeCut(s, g, k, F, dt) {
+  const B = T, c = s.ai.cmd, n = g.weak.c, st = F.strike; if (s.arc || s.slashCd > 0) return;
+  const gy = s.pos.y + EYE - ARC.drop, vy = s.vel.y, at = (STYLES[s.style] || STYLES.medium).ticks * B.at * STEP; // (the hand's height, and when in the swing the blade is across the nape)
+  if (gy < n.y - 0.6) { if (st.rope) st.done = true; return; } // under it: missed
+  const ts = vy < -0.5 ? (gy - n.y) / -vy : Infinity;
+  // the jets steer where it will be when the hand is level with the nape onto the point it is to pass there
+  if (!s.contact && s.trim > 0 && ts > 0.1 && ts < 1.5) { strikeAt(g, _p); _rv.set(_p.x - s.pos.x - s.vel.x * ts, 0, _p.z - s.pos.z - s.vel.z * ts); const e = _rv.length();
+    if (e > 0.3) { _rv.divideScalar(e); c.trim = true; c.aim[0] = _rv.x; c.aim[1] = 0; c.aim[2] = _rv.z; c.move[0] = 0; c.move[1] = Math.min(1, 2 * e / (ts * ts * TRIM.acc)); } }
+  // the blade is across the nape mid-swing: pressed the first tick the hand will be level with it then (falling, braked or not: the speed's change since the last tick goes on)
+  const mid = (STYLES[s.style] || STYLES.medium).ticks * 0.5 * STEP, ay = st.vy0 != null ? (vy - st.vy0) / dt : 0, hy = gy + vy * mid + 0.5 * ay * mid * mid - st.off * vy; st.vy0 = vy;
+  _m.set(n.x - s.pos.x - s.vel.x * mid, 0, n.z - s.pos.z - s.vel.z * mid); const hd = _m.length();
+  if (hd > swordOf(W) - 0.3 || hd < 0.8 || at < 0) return;
+  if ((vy < -0.5 && hy <= n.y + 0.07 && hy > n.y - 0.6) || (Math.abs(gy - n.y) < 0.15 && Math.abs(vy) < 2)) { _m.divideScalar(hd); c.aim[0] = _m.x; c.aim[1] = 0; c.aim[2] = _m.z; c.trim = false; c.move[0] = c.move[1] = 0; c.fire = true; c.slash = false; c.guard = false; F.tap = 0; st.swung = true; }
+}
 // a rope from the free hand, the one not used last if both are; true if a key went down
 function fire(s, F, goal, wantY, k, foe, brake) {
   if (!canLine(s)) return false;
   let i = -1; for (let n = 0; n < 2; n++) { const j = F.hand2 ? n : 1 - n; if (!F.keys[j] && !ropeOn(s, j ? 1 : -1) && W.time >= s.handT[j]) { i = j; break; } }
   if (i < 0 || (s.line && s.line2)) return false;
   if (W.tick < F.tryT) return false;
-  if (!pickRope(s, goal, wantY, k, foe, brake, _v)) { F.tryT = W.tick + BOT_FOREST.retry; return false; }
+  if (!pickRope(s, goal, wantY, k, foe, brake, _v)) { F.tryT = W.tick + T.retry; return false; }
   const c = s.ai.cmd; c.aim[0] = _v.x; c.aim[1] = _v.y; c.aim[2] = _v.z; F.keys[i] = true; F.at[i] = W.time; F.hand2 = i === 1; F.firedNow = true; return true;
 }
 // where the one it fights will be when it gets there: what a rope's pull is to carry it past
-function crossing(s, t) { const tau = Math.min(BOT_FOREST.lookAhead, t.pos.distanceTo(s.pos) / Math.max(15, s.vel.length())); return _fp.copy(t.pos).addScaledVector(t.vel, tau); }
+function crossing(s, t) { const tau = Math.min(T.lookAhead, t.pos.distanceTo(s.pos) / Math.max(15, s.vel.length())); return _fp.copy(t.pos).addScaledVector(t.vel, tau); }
 // the pass: where the two flights come closest, and when. The jets steer that point to a sword's reach off them, and the swing is pressed to meet it
 function pass(s, t, k, F, dt) {
-  const B = BOT_FOREST, c = s.ai.cmd; _m.subVectors(t.pos, s.pos); _rv.subVectors(t.vel, s.vel); const vv = _rv.lengthSq(); if (vv < 1) return;
+  const B = T, c = s.ai.cmd; _m.subVectors(t.pos, s.pos); _rv.subVectors(t.vel, s.vel); const vv = _rv.lengthSq(); if (vv < 1) return;
   const ts = -_m.dot(_rv) / vv; if (ts <= 0) { F.passT = W.time; return; } // they are going apart: the next pass is a new one
   if (ts > B.lookAhead) return;
   _m.addScaledVector(_rv, ts); const miss = _m.length(); // (from s to them, at the closest)
