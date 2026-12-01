@@ -27,7 +27,7 @@ jobs:
         env: { SUITE: "${{ inputs.suite }}" }
         run: |
           case "$SUITE" in all|pad|touch|line|grab|flow|watch|render|view|smoke) ;; *) echo "no such suite: $SUITE"; exit 2;; esac
-          node server/serve.mjs 8790 & echo $! > server.pid
-          for i in $(seq 30); do curl -sf http://localhost:8790/healthz && break; sleep 1; done
-          if [ "$SUITE" = all ]; then npm run e2e -- http://localhost:8790/; else node "tools/e2e-$SUITE.cjs" http://localhost:8790/; fi
+          node server/serve.mjs 8801 & echo $! > server.pid
+          for i in $(seq 30); do curl -sf http://localhost:8801/healthz && break; sleep 1; done
+          if [ "$SUITE" = all ]; then npm run e2e -- http://localhost:8801/; else node "tools/e2e-$SUITE.cjs" http://localhost:8801/; fi
           kill "$(cat server.pid)"

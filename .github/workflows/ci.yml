@@ -21,9 +21,9 @@ jobs:
       # the short check only: every browser check is the "Browser checks, all of them" workflow, run by hand
       - name: The game loads, every battle starts, two browsers meet in a room
         run: |
-          node server/serve.mjs 8790 & echo $! > server.pid
-          for i in $(seq 30); do curl -sf http://localhost:8790/healthz && break; sleep 1; done
-          npm run smoke -- http://localhost:8790/
+          node server/serve.mjs 8801 & echo $! > server.pid
+          for i in $(seq 30); do curl -sf http://localhost:8801/healthz && break; sleep 1; done
+          npm run smoke -- http://localhost:8801/
           kill "$(cat server.pid)"
 
   docker:
