@@ -24,13 +24,18 @@
   <div class="more"><span class="k">Best</span>top <b id="flyTop">0</b> m/s · air <b id="flyAir">0</b> s</div>
   <div class="more"><span class="k">Hits</span><b id="flyHits">0 / 0 / 0</b> <span class="k2">stagger / legs hurt / down</span> · rolled <b id="flySaved">0</b></div>
 </div>
+<!-- the sword lab's readout: how far the drawn blade is from the rules' blade, and what each swing did, as the events say -->
+<div id="labOut" hidden aria-label="Sword lab readout"></div>
 <div id="note" hidden role="status"><span class="cap">From your agent</span><p id="noteText"></p><button class="btn" id="noteOk" type="button">Got it</button></div>
 <aside id="drawer" aria-label="The workbench">
-  <div class="top"><h1>Battle Room workbench</h1><button class="btn" id="close" type="button">Close ( ` )</button></div>
+  <div class="top"><h1>Battle Room sandbox</h1><a class="btn" id="toGame" href="index.html">Back to the game</a><button class="btn" id="close" type="button">Close ( ` )</button></div>
   <div class="head"><h2 id="what"></h2><p id="watch"></p></div>
   <p id="status" aria-live="polite"></p>
   <div id="variants" hidden><b id="variantTitle"></b><div class="row" id="variantOptions"></div><p id="variantNote"></p>
     <div id="styles" hidden><div class="group"><span class="cap">Your style</span><div class="row" id="styleYou"></div></div><div class="group"><span class="cap">The bot's style</span><div class="row" id="styleBot"></div></div><div class="group"><span class="cap">The bot's level</span><div class="row" id="styleLevel"></div></div><p id="styleNote"></p><p id="levelNote"></p></div></div>
+  <div id="lab" hidden><b>Sword lab</b><p class="sub">The sword's length is the tuning panel's own knob; these buttons set it. The styles are the rows above, one sword or two the switch above.</p>
+    <div class="group"><span class="cap">Sword length, grip to point</span><div class="row" id="labLen"></div></div>
+    <div class="row"><a class="btn" id="labTruth"></a><button class="btn" id="labSwing" type="button">The dummy swings</button></div></div>
   <div id="knobs" hidden><b>Tuning: the game's own panel</b><p class="sub">F2 in the game, or this button, opens it at the side of the game: cards in plain words, what the numbers come to, presets and saved sets. Each change is in force at once, nothing restarts, it is in the link below and a recording keeps it on its tick.</p>
     <div class="row"><button class="btn" id="knobOpen" type="button">Open the tuning panel (F2)</button></div>
     <div class="changed"><span class="cap">What you changed</span><code id="knobLine"></code><div class="row"><button class="btn" id="knobCopy" type="button">Copy these numbers</button><button class="btn" id="knobReset" type="button">Back to the rules' own numbers</button></div></div>

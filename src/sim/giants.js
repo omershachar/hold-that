@@ -21,7 +21,7 @@
    held (an id or -1), phase, steps,
    and for the page: mode ('walk' | 'run' | 'crawl' | 'leap' | 'grab' | 'climb' | 'down', and the odd ones: 'sniff' | 'stare' | 'sit' | 'rock' | 'turn' | 'laugh'),
    pose ({ name: the odd one or null, k: 0..1 how far into it, bow: the body bent forward, nod: the head down (up below 0), rock: a sway (rad), sit: 0..1 }), twitch (-1..1, a head snap dying away), spin (rad/s, 0 or the mad spin), low (1 standing, less crouched or on all fours), meal (eating a body) } */
-import { V3, GRAV, GIANT, GROUND_START, HX, R, STEP, mulberry, dsin, dcos } from './constants.js';
+import { V3, GRAV, GIANT, GROUND_START, HX, HY, R, STEP, mulberry, dsin, dcos } from './constants.js';
 import { FOREST, BIG, HUNT_WOOD } from './battles.js';
 import { W, emit, bind } from './ctx.js';
 import { releaseLine } from './line.js';
@@ -34,7 +34,7 @@ const DEEP = -1000; // a weak spot that is down is this far under the ground: no
 const _a = V3(), _b = V3(), _e = V3(), _p = V3(), _sh = V3(), _old = [V3(), V3(), V3()], _near = [];
 const smooth = u => u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u);
 const wrap = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
-const groundY = (x, z) => W.groundAt ? W.groundAt(x, z) : FOREST.floor;
+const groundY = (x, z) => W.groundAt ? W.groundAt(x, z) : -HY; // (the room's floor: the forest's is FOREST.floor, the lab's its own)
 const soldier = id => id >= 0 ? W.soldiers[id] : null;
 const live = s => s && !s.full && !s.dormant;
 // one that may be struck now: alive, not in a hand, and (mad) not struck already this tick nor in their grace
@@ -71,7 +71,9 @@ function makeGiant(w, i, x, z, k, y0, size) {
     rng, kind, mode: 'walk', twitch: 0, spin: 0, low: 1, meal: false, run: false, crawl: false, climb: null,
     runT: 0, stopT: -1, lungeT: -1, spinT: -1, spinDir: 1, leapAt: 0, shakeAt: 0, screamT: -1, roughT: -1, noteT: -1e9, vy: 0,
     // the odd things it does when it hunts nobody (mad only: calm, nothing is drawn from its stream and it never starts), the trunk it shook last, and when it may fell one
-    orng: m ? mulberry(Math.imul((w.seed >>> 0) ^ (0x0dd5 + i * 0x2c1b), 0x165667B1)) : null, odd: null, oddAt: Infinity, pose: { name: null, k: 0, bow: 0, nod: 0, rock: 0, sit: 0 }, shook: -1, fellAt: 0, mealAt: 0 };
+    orng: m ? mulberry(Math.imul((w.seed >>> 0) ^ (0x0dd5 + i * 0x2c1b), 0x165667B1)) : null, odd: null, oddAt: Infinity, pose: { name: null, k: 0, bow: 0, nod: 0, rock: 0, sit: 0 }, shook: -1, fellAt: 0, mealAt: 0,
+    // the wounds (any fury): the knees lamed [left, right], on its knees ({ t0, T } or null; knelt: low still coming back up), the eyes put out [left, right], blind (both)
+    knees: [false, false], kneel: null, knelt: false, eyes: [false, false], blind: false };
   if (m) g.oddAt = GIANT.odd.gap[0] + g.orng() * (GIANT.odd.gap[1] - GIANT.odd.gap[0]); // (its own stream: the odd things draw nothing from the one its blows are chosen by)
   place(g, w.stars); for (let j = 0; j < 2; j++) restHand(g, j, g.arms[j].hand, 0);
   return g;
@@ -160,7 +162,8 @@ export function hurtGiant(g, s, how) {
 const eyeOf = (g, out) => { const f = GIANT.torso[2] / 2 * g.kw + 0.5; return out.set(g.pos.x + g.face[0] * f, g.pos.y + (GIANT.height - GIANT.head[1] / 2) * g.sc * g.low, g.pos.z + g.face[1] * f); }; // (in front of its own torso, so it never sees itself)
 // Mad, it looks ahead and down: above its head it sees less far the higher the look, a pilot keeping still is seen at stillSee of the range, and nothing above its head is felt behind it
 export function giantSees(g, s) {
-  if (!live(s) || s.inHand) return false; eyeOf(g, _e); _a.subVectors(s.pos, _e); const d = _a.length(); let far = GIANT.sight, feel = GIANT.feel;
+  if (!live(s) || s.inHand || g.blind) return false; eyeOf(g, _e); _a.subVectors(s.pos, _e); const d = _a.length(); let far = GIANT.sight, feel = GIANT.feel;
+  if (g.eyes[0] !== g.eyes[1] && (_a.z * g.face[0] - _a.x * g.face[1]) * (g.eyes[0] ? -1 : 1) > 0) far *= GIANT.eye.half; // (one eye out: on its side it sees half as far. Its right is +, its left -)
   if (mad()) { if (_a.y > 0) { far *= 1 - GIANT.upBlind * _a.y / Math.max(d, 1e-6); feel = 0; } if (!loud(s)) far *= GIANT.stillSee; } if (d > far) return false;
   const hz = Math.hypot(_a.x, _a.z); if (d > feel && hz > 1e-6 && (_a.x * g.face[0] + _a.z * g.face[1]) / hz < GIANT.fov) return false;
   return los(_e, s.pos);
@@ -174,7 +177,7 @@ function senses(g) {
   let best = null, bd = Infinity;
   for (const s of W.soldiers) { if (!live(s)) continue; const d = s.pos.distanceToSquared(g.pos); if (d < bd && giantSees(g, s)) { best = s; bd = d; } }
   if (best) sight(g, best);
-  else if (g.hunt === 2 && W.time - g.seenT > GIANT.forget) { g.hunt = 0; g.target = -1; g.waitT = W.time + 2; }
+  else if (g.hunt === 2 && W.time - (g.blind ? Math.max(g.seenT, g.noteT) : g.seenT) > GIANT.forget) { g.hunt = 0; g.target = -1; g.waitT = W.time + 2; } // (blind: it hunts what it last heard)
 }
 // how loud a pilot is: its speed, a rope just fired, a sword swinging. Loud enough, or seen, and it holds a mad giant's attention over a body
 const ropeFresh = s => (s.line && s.line.t < 1) || (s.line2 && s.line2.t < 1);
@@ -193,7 +196,7 @@ function sensesMad(g) {
   if (!hooked && !g.meal && W.time >= g.mealAt) { let food = null, fd = Infinity; for (const s of W.soldiers) { if (!body(s)) continue; const d = Math.hypot(s.pos.x - g.pos.x, s.pos.z - g.pos.z); if (d < R2 && d < fd) { fd = d; food = s; } }
     if (food) { g.meal = true; g.target = food.id; g.hunt = 2; } }
   if (g.meal) { const t = soldier(g.target); if (g.held < 0 && !(t && body(t)) && !(g.act && g.act.kind === 'grab')) { g.meal = false; g.target = -1; } else if (t) g.lastAt.copy(t.pos); return; }
-  if (!best) { if (g.hunt === 2 && W.time - g.seenT > G.forget) { g.hunt = 0; g.target = -1; g.waitT = W.time + 2; } return; }
+  if (!best) { if (g.hunt === 2 && W.time - (g.blind ? Math.max(g.seenT, g.noteT) : g.seenT) > G.forget) { g.hunt = 0; g.target = -1; g.waitT = W.time + 2; } return; }
   if (bSeen) { sight(g, best); g.roughT = W.time + 4; g.noteT = W.time; return; }
   // out of sight: to the last place it saw them, and when it gets there (or after a while) to a guess at where they are
   if (g.target !== best.id || g.hunt !== 2 || W.time > g.roughT || Math.hypot(g.lastAt.x - g.pos.x, g.lastAt.z - g.pos.z) < 8) {
@@ -234,7 +237,7 @@ function walk(g, dt) {
   if (m && W.time < g.spinT) { g.spin = G.spinRate * g.spinDir; g.yaw = wrap(g.yaw + g.spin * dt); g.look = g.yaw; return; } g.spin = 0;
   if (g.climb) { climbStep(g, dt); return; }
   if (m && g.odd) { oddStep(g, dt); return; }
-  if (m && g.hunt !== 2 && !busy && !g.meal && g.held < 0 && !g.march && W.time >= g.oddAt) { startOdd(g); if (g.odd) { oddStep(g, dt); return; } }
+  if (m && g.hunt !== 2 && !busy && !g.meal && g.held < 0 && !g.march && !g.kneel && W.time >= g.oddAt) { startOdd(g); if (g.odd) { oddStep(g, dt); return; } }
   if (g.hunt === 2) { const at = t && live(t) && W.time - g.seenT < 1 ? t.pos : g.lastAt; gx = at.x; gz = at.z; if (Math.hypot(gx - g.pos.x, gz - g.pos.z) > g.L * 0.55) pace = 1; }
   else if (W.time >= g.waitT) {
     if (g.hunt !== 1 || Math.hypot(g.goal.x - g.pos.x, g.goal.z - g.pos.z) < 4) {
@@ -243,8 +246,9 @@ function walk(g, dt) {
         if (g.hunt === 1) { g.hunt = 0; g.waitT = W.time + 2 + r() * 5; } else { g.hunt = 1; g.goal.set(g.home.x + dcos(a) * d, 0, g.home.z + dsin(a) * d); } } }
     gx = g.goal.x; gz = g.goal.z; pace = g.hunt === 1 ? (g.march ? BIG.pace : G.wander) : 0;
   }
+  if (g.kneel) pace = 0; // (on its knees: it turns, it does not walk)
   // the body turns toward where it goes (or what it hunts), the head toward what it hunts, as far as the neck lets it
-  const want = Math.atan2(gz - g.pos.z, gx - g.pos.x), dist = Math.hypot(gx - g.pos.x, gz - g.pos.z), turn = (m ? fz(g, 'turn') : G.turn[g.size]) * dt;
+  const want = Math.atan2(gz - g.pos.z, gx - g.pos.x), dist = Math.hypot(gx - g.pos.x, gz - g.pos.z), turn = (m ? fz(g, 'turn') : G.turn[g.size]) * dt * (g.kneel ? G.knee.turn : 1);
   if (dist > 0.5) g.yaw = wrap(g.yaw + Math.max(-turn, Math.min(turn, wrap(want - g.yaw))));
   const lookAt = g.hunt === 2 && dist > 0.5 ? want : g.yaw, lw = wrap(Math.max(-G.neck, Math.min(G.neck, wrap(lookAt - g.yaw))) + g.yaw), lt = (m ? fz(g, 'look') : G.look) * dt;
   g.look = wrap(g.look + Math.max(-lt, Math.min(lt, wrap(lw - g.look))));
@@ -252,6 +256,7 @@ function walk(g, dt) {
   if (busy || !pace) return;
   let sp0 = G.walk[g.size];
   if (m && g.hunt === 2) { if (W.time < g.stopT) return; if (g.run) sp0 = fz(g, 'run') * (g.crawl ? G.crawlFast : 1); if (W.time < g.lungeT) sp0 *= G.lungeFast; sp0 *= g.kind.pace; }
+  if (g.knees[0] || g.knees[1]) sp0 *= G.knee.limp[g.knees[0] + g.knees[1]]; // (a lamed knee: it limps)
   const sp = sp0 * pace * Math.max(0, dcos(wrap(want - g.yaw))), stepLen = Math.min(sp * dt, Math.max(0, dist - (g.hunt === 2 ? g.L * 0.5 : 0))); if (stepLen <= 1e-6) return;
   const c = dcos(g.yaw), s = dsin(g.yaw); let nx = g.pos.x + c * stepLen, nz = g.pos.z + s * stepLen;
   if (!free(g, nx, nz)) { const blk = _blk; if (free(g, nx, g.pos.z)) nz = g.pos.z; else if (free(g, g.pos.x, nz)) nx = g.pos.x; else {
@@ -270,7 +275,7 @@ function attack(g) {
   const G = GIANT, r = W.giantRng, c = dcos(g.yaw), s = dsin(g.yaw), dx = t.pos.x - g.pos.x, dz = t.pos.z - g.pos.z, hz = Math.hypot(dx, dz), low = t.pos.y - groundY(t.pos.x, t.pos.z) < 2.5;
   if (dx * c + dz * s < -0.2 * hz) return; // not in front yet: it turns first
   let j = -dx * s + dz * c >= 0 ? 1 : 0; if (g.arms[j].off > W.time) j = 1 - j; const arm = g.arms[j].off > W.time ? -1 : j;
-  const inReach = arm >= 0 && shoulder(g, arm, _sh).distanceTo(t.pos) < g.L * 0.95, stompable = low && hz < G.stompR * g.h + 2.5;
+  const inReach = arm >= 0 && shoulder(g, arm, _sh).distanceTo(t.pos) < g.L * 0.95, stompable = low && !g.kneel && hz < G.stompR * g.h + 2.5;
   if (stompable && (!inReach || r() < 0.5)) { g.act = { kind: 'stomp', arm: dx * -s + dz * c >= 0 ? 1 : 0, t0: W.time, T: G.stomp[g.size] }; emit('giantStomp', { giant: g.i, size: g.size, phase: 'up' }); return; }
   if (!inReach) return;
   const from = g.arms[arm].hand.clone();
@@ -328,16 +333,16 @@ function attackMad(g) {
   const c = dcos(g.yaw), s = dsin(g.yaw), dx = t.pos.x - g.pos.x, dz = t.pos.z - g.pos.z, hz = Math.hypot(dx, dz), up = t.pos.y - groundY(t.pos.x, t.pos.z);
   if (dx * c + dz * s < -0.2 * hz) return;
   let j = -dx * s + dz * c >= 0 ? 1 : 0; if (g.arms[j].off > W.time) j = 1 - j; const arm = g.arms[j].off > W.time ? -1 : j;
-  const fav = g.kind.fav, inReach = arm >= 0 && shoulder(g, arm, _sh).distanceTo(t.pos) < g.L * 0.95, stompable = up < 2.5 && hz < G.stompR * g.h + 2.5 + (fav === 'stomp' ? G.favStomp : 0);
+  const fav = g.kind.fav, inReach = arm >= 0 && shoulder(g, arm, _sh).distanceTo(t.pos) < g.L * 0.95, stompable = !g.kneel && up < 2.5 && hz < G.stompR * g.h + 2.5 + (fav === 'stomp' ? G.favStomp : 0);
   if (seen && stompable && (!inReach || r() < (fav === 'stomp' ? G.favShare : 0.5))) { windup(g, 'stomp', -1, t.id); g.act = { kind: 'stomp', arm: dx * -s + dz * c >= 0 ? 1 : 0, t0: W.time, T: Math.max(G.windMin, fz(g, 'stomp')) }; emit('giantStomp', { giant: g.i, size: g.size, phase: 'up' }); return; }
   if (seen && inReach) {
     if (r() < (fav === 'grab' ? G.favShare : fav === 'swipe' ? 1 - G.favShare : G.grabShare)) { const w = windup(g, 'grab', arm, t.id); g.act = { kind: 'grab', arm, w0: W.time, t0: W.time + w, T: fz(g, 'grab'), from: g.arms[arm].hand.clone(), to: t.pos.clone(), id: t.id }; emit('giantReach', { giant: g.i, arm, id: t.id }); return; }
     swipe(g, t, arm, windup(g, 'swipe', arm, t.id)); return; }
   // the climber goes up after one high on a trunk (a wall, a house), from beside it
-  const hi = g.kind.climber && !g.climb ? trunkOf(t, climbable) : null;
+  const hi = g.kind.climber && !g.climb && !g.kneel ? trunkOf(t, climbable) : null;
   if (hi && t.pos.y - (g.pos.y + G.shoulder * g.h) > 0.9 * g.L && offBox(g, hi) < g.L) { startClimb(g, hi); return; }
   const st = trunkOf(t), lr = fz(g, 'leap') * (fav === 'leap' ? G.favLeap : 1);
-  if (seen && lr > 0 && W.time >= g.leapAt && (up > 3 || st) && hz > 0.5 * g.L && hz < lr && t.pos.y < giantTop(g) && leap(g, t, arm, dx / hz, dz / hz, hz)) return;
+  if (seen && lr > 0 && !g.kneel && W.time >= g.leapAt && (up > 3 || st) && hz > 0.5 * g.L && hz < lr && t.pos.y < giantTop(g) && leap(g, t, arm, dx / hz, dz / hz, hz)) return;
   // under them on their trunk: shaken, and a trunk it has shaken already, with them still on it, torn down
   if (st && !g.climb && offBox(g, st) < g.L * 0.8) {
     if (g.shook === st.i && W.time >= g.fellAt && startFell(g, st, t.id)) return;
@@ -379,7 +384,7 @@ function arms(g, dt) {
       if (segDist(s.pos, _old[a.arm], A.hand) > g.hr + R) continue; a.hit.push(s.id); swat(g, s, A.vel, sp); } }
     if (u >= 1) { g.act = null; g.cd = G.cd;
       if (a.mad) { g.cd = fz(g, 'cd'); const t = soldier(g.target), o = 1 - a.arm; // the other hand follows at once, now and then
-        if (open(t) && g.arms[o].off <= W.time && shoulder(g, o, _sh).distanceTo(t.pos) < g.L && g.rng() < fz(g, 'chain')) { g.cd = 0; swipe(g, t, o, windup(g, 'swipe', o, t.id)); } } }
+        if (!g.blind && open(t) && g.arms[o].off <= W.time && shoulder(g, o, _sh).distanceTo(t.pos) < g.L && g.rng() < fz(g, 'chain')) { g.cd = 0; swipe(g, t, o, windup(g, 'swipe', o, t.id)); } } }
   } else if (a.kind === 'grab') {
     const t = soldier(a.id), ok = a.meal ? body(t) : live(t) && !t.inHand; if (ok) a.to.copy(t.pos); shoulder(g, a.arm, _sh); _p.subVectors(a.to, _sh); if (_p.length() > g.L) _p.setLength(g.L); _p.add(_sh);
     A.hand.lerpVectors(a.from, _p, smooth(Math.min(1, u))); A.vel.subVectors(A.hand, _old[a.arm]).divideScalar(dt);
@@ -394,7 +399,7 @@ function arms(g, dt) {
     if (m) { const out = ((G.torso[0] + G.torso[2]) / 2 * g.kw + R + 0.3) * 1.42; _p.x = g.pos.x + g.face[0] * out; _p.z = g.pos.z + g.face[1] * out; }
     const lift = smooth((W.time - a.t0) / G.lift), sh = dsin(W.time * 9) * 0.04 * g.h * lift; A.hand.lerpVectors(a.from, _p, lift); A.hand.y += sh;
     // the body has the hand's speed, but no more than anything flies (GRAV.hard): a hand that jumps metres in a tick, in a leap, handed it 150 m/s and more
-    A.vel.subVectors(A.hand, _old[a.arm]).divideScalar(dt); t.pos.copy(A.hand); t.vel.copy(A.vel); if (t.vel.lengthSq() > GRAV.hard * GRAV.hard) t.vel.setLength(GRAV.hard); keepOut(g, t); if (m) { const gy = groundY(t.pos.x, t.pos.z) + R; if (t.pos.y < gy) t.pos.y = gy; } // (mad: lifted off the ground, never through it)
+    A.vel.subVectors(A.hand, _old[a.arm]).divideScalar(dt); t.pos.copy(A.hand); t.vel.copy(A.vel); if (t.vel.lengthSq() > GRAV.hard * GRAV.hard) t.vel.setLength(GRAV.hard); keepOut(g, t); if (m) { const gy = groundY(t.pos.x, t.pos.z) + R; if (t.pos.y < gy) t.pos.y = gy; } /* (mad: lifted off the ground, never through it) */ clearHeld(t.pos); // (and never left in a box: a gap narrower than a body, or a box over the ground)
     if (t.arc && !m) { cutArm(g, a.arm, t, 0, 'hand'); return; } // a swing of a sword in its fist: it lets go (calm. Mad, the grip is final: only its death frees them)
     if (m) { // eaten: `bites` bites through the hold (a body: once it is up), limbs first, the last at its end. Its nape cut before then, they drop, hurt but alive
       const from = a.meal ? G.lift : 0, T = fz(g, 'hold'); if (W.time - a.t0 >= from + T * (a.bit + 1) / G.bites) bite(g, t, a); return; }
@@ -475,6 +480,11 @@ function keepOut(g, t) { const p = t.pos;
       const ox = st.h.x - Math.abs(p.x - st.c.x), oy = st.h.y - Math.abs(p.y - st.c.y), oz = st.h.z - Math.abs(p.z - st.c.z); // inside: out through the nearest face
       if (ox <= oy && ox <= oz) p.x += (p.x < st.c.x ? -1 : 1) * (ox + R); else if (oy <= oz) p.y += (p.y < st.c.y ? -1 : 1) * (oy + R); else p.z += (p.z < st.c.z ? -1 : 1) * (oz + R); }
     if (!moved) return; } }
+// a body in a fist still in a box after keepOut (pushed out of one into another, or out of one into the ground and back up into it): moved to the nearest place clear of every box and over the ground,
+// up or along x or z, GIANT.heldClear[0] m a step, as far as heldClear[1] m
+const HELD_DIRS = [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]];
+function clearHeld(p) { if (room(p)) return; const [st, far] = GIANT.heldClear;
+  for (let d = st; d <= far + 1e-9; d += st) for (const [x, y, z] of HELD_DIRS) { _b.set(p.x + x * d, p.y + y * d, p.z + z * d); if (room(_b)) { p.copy(_b); return; } } }
 // let go of whoever is in the hand: how ('cut', 'nape', 'crush', 'hand', 'drop', 'eaten')
 function letGo(g, how, by) {
   const t = soldier(g.held); g.held = -1; if (g.act && g.act.kind === 'hold') { g.act = null; g.cd = GIANT.cd * 2; } if (!t) return;
@@ -493,6 +503,90 @@ export function cutArm(g, j, s, speed, how = 'arm') {
 }
 // the arm as a segment, for a blade (blade.js): the forearm, from a third of the way down to the hand (above that a blade meets the shoulder, in the body), and how thick it is
 export function armOf(g, j, a, b) { shoulder(g, j, a); b.copy(g.arms[j].hand); a.lerp(b, 0.35); return GIANT.arm[0] + GIANT.arm[1] * g.h; }
+
+/* ---- wounds: the knees, the eyes, and the blades left in it ---- */
+// a giant's box j (0 the legs, 1 the torso, 2 the head) as the drawing has it, a box turned with the body: its middle, its three axes (forward, up, its right) and how far each reaches.
+// Standing, forward is where the body faces; lying dead on its face, forward is down and up is the way it fell
+const _fc = V3(), _ff = V3(), _fu = V3(), _fn = V3(), _fh = [0, 0, 0], DIMS = () => [GIANT.legs, GIANT.torso, GIANT.head];
+function frameOf(g, j) {
+  const [a, t, d] = DIMS()[j]; _fc.copy(g.boxes[j].c);
+  if (g.down) { const [fx, fz] = g.fall; _ff.set(0, -1, 0); _fu.set(fx, 0, fz); _fn.set(-fz, 0, fx); _fh[1] = t / 2 * g.sc; }
+  else { const c = dcos(g.yaw), sn = dsin(g.yaw); _ff.set(c, 0, sn); _fu.set(0, 1, 0); _fn.set(-sn, 0, c); _fh[1] = t / 2 * g.sc * g.low; }
+  _fh[0] = d / 2 * g.kw; _fh[2] = a / 2 * g.kw;
+}
+// the box of a giant (standing or lying) that point p is on or in, as { g, j }, or null
+export function giantBoxAt(p) {
+  for (const g of W.giants || []) { if (Math.abs(p.x - g.pos.x) > g.h + 2 || Math.abs(p.z - g.pos.z) > g.h + 2) continue; for (let j = 0; j < 3; j++) if (inside(g.boxes[j], p, 1e-3)) return { g, j }; }
+  return null;
+}
+// a thrown blade that bit box j of giant g stays in it where it went in (put back onto the turned box if the box round it caught it), driven in, and rides with it from then on, alive or dead:
+// out of play for the rest of the round (nobody pulls it out: the sword is the giant's now, the fight's mark on it)
+export function stickInGiant(b, g, j) {
+  frameOf(g, j); _a.subVectors(b.pos, _fc); const k = [_ff, _fu, _fn].map((ax, i) => Math.max(-1, Math.min(1, _a.dot(ax) / Math.max(1e-6, _fh[i]))));
+  b.state = 'stuck'; b.vel.set(0, 0, 0); b.giant = g.i; b.gj = j; b.gu = k; b.gd = [b.dir.dot(_ff), b.dir.dot(_fu), b.dir.dot(_fn)]; b.gt = W.tick; b.rest = false; seatInGiant(b);
+  // GIANT.stuck: past a giant's share or the room's, the blade stuck longest (in this giant, then in any) is gone from play, so a long hunt does not carry an ever longer list
+  const [one, all] = GIANT.stuck, oldest = mine => { let o = -1; for (let i = 0; i < W.blades.length; i++) { const x = W.blades[i]; if (x.giant != null && (!mine || x.giant === g.i) && (o < 0 || x.gt < W.blades[o].gt)) o = i; } return o; };
+  const count = mine => W.blades.reduce((n, x) => n + (x.giant != null && (!mine || x.giant === g.i) ? 1 : 0), 0);
+  while (count(true) > one) W.blades.splice(oldest(true), 1);
+  while (count(false) > all) W.blades.splice(oldest(false), 1);
+}
+// where a blade in a giant is now, and how it lies (the giant's walk, its turn, its knees, its fall)
+export function seatInGiant(b) {
+  const g = W.giants[b.giant]; frameOf(g, b.gj); const [u, v, n] = b.gu, [p, q, r] = b.gd;
+  b.dir.set(0, 0, 0).addScaledVector(_ff, p).addScaledVector(_fu, q).addScaledVector(_fn, r);
+  b.pos.copy(_fc).addScaledVector(_ff, u * _fh[0]).addScaledVector(_fu, v * _fh[1]).addScaledVector(_fn, n * _fh[2]).addScaledVector(b.dir, 0.25); return b;
+}
+// the knee a point on the legs is at: 0 the left, 1 the right, -1 none (not at knee height). The legs' box is both legs; the side is which side of the middle
+export function kneeOf(g, p) {
+  if (g.down) return -1; const K = GIANT.knee, hl = GIANT.legs[1] * g.sc * g.low, y = p.y - g.pos.y;
+  if (Math.abs(y - K.at * hl) > K.band * hl / 2) return -1;
+  return (p.z - g.pos.z) * dcos(g.yaw) - (p.x - g.pos.x) * dsin(g.yaw) >= 0 ? 1 : 0;
+}
+// where eye j is (0 the left, 1 the right): on the front of the head, where it looks
+export function eyeAt(g, j, out) {
+  const E = GIANT.eye, v = g.sc * g.low, f = GIANT.head[2] / 2 * g.kw, o = side(j) * E.apart * g.sc;
+  return out.set(g.pos.x + g.face[0] * f - g.face[1] * o, g.pos.y + (GIANT.height - GIANT.head[1] / 2 + E.up * GIANT.head[1]) * v, g.pos.z + g.face[1] * f + g.face[0] * o);
+}
+// the eye a blade passing from a to b goes into (not one already out), or -1
+const _ey = V3();
+export function eyeHit(g, a, b) {
+  if (g.down) return -1; const r = GIANT.eye.r * g.sc;
+  for (let j = 0; j < 2; j++) if (!g.eyes[j] && segDist(eyeAt(g, j, _ey), a, b) < r) return j;
+  return -1;
+}
+// a blade struck it from where s is: a blind giant turns to it and goes there (it heard it)
+export function heardBlow(g, s) { if (!g.blind || g.down || !s) return; g.lastAt.copy(s.pos); g.target = s.id; g.hunt = 2; g.noteT = W.time; g.roughT = W.time + 4; }
+// knee j cut at speed by s: lamed. Both: down on its knees. A knee lamed already is no new wound, unless both are and it has risen: then it goes down again. Returns whether it was a wound
+export function cutKnee(g, j, s, speed, at) {
+  if (g.down || g.kneel || (g.knees[j] && !g.knees[1 - j])) return false;
+  g.knees[j] = true; emit('giantKnee', { giant: g.i, by: s.id, side: j, speed, at: at.toArray() }); scream(g, 'knee'); heardBlow(g, s);
+  if (g.knees[1 - j]) kneel(g, s); return true;
+}
+function kneel(g, s) {
+  g.kneel = { t0: W.time, T: GIANT.knee.down }; g.knelt = true; unclimb(g); setRun(g, false, false); if (g.odd) endOdd(g);
+  if (g.act && (g.act.kind === 'leap' || g.act.kind === 'stomp')) { g.act = null; g.cd = mad() ? fz(g, 'cd') : GIANT.cd; } // (a leap or a stomp is legs: it ends; what the hands do goes on)
+  emit('giantKneel', { giant: g.i, by: s.id, size: g.size, T: GIANT.knee.down, at: g.pos.toArray() });
+}
+// eye j put out by s (a thrown blade, a swing's point). Both: blind
+export function blindEye(g, j, s, at) {
+  if (g.down || g.eyes[j]) return false; g.eyes[j] = true; g.blind = g.eyes[0] && g.eyes[1];
+  if (g.blind && g.act && g.act.kind !== 'hold' && g.act.id >= 0) { g.act = null; g.cd = 0; } // (a blow it aimed at someone: it no longer knows where they are)
+  emit('giantBlind', { giant: g.i, by: s.id, eye: j, blind: g.blind, at: at.toArray() }); scream(g, 'eye'); heardBlow(g, s); return true;
+}
+// blind: a swipe at nothing, round a shoulder, somewhere in front, at any height (its own stream, so a blind giant does not shift what the bots draw). It hits whoever is there; like a swipe, never past its arm
+function flail(g) {
+  const r = g.rng; let arm = r() < 0.5 ? 0 : 1; if (g.arms[arm].off > W.time) arm = 1 - arm; if (g.arms[arm].off > W.time) return;
+  const phi = g.yaw + (r() * 2 - 1) * 1.2, dy = (r() * 1.4 - 0.9) * g.L, rh = Math.max(0.35 * g.L, Math.min((0.55 + 0.4 * r()) * g.L, Math.sqrt(Math.max(0, g.L * g.L - dy * dy)))), from = g.arms[arm].hand.clone();
+  if (mad()) { const w = windup(g, 'swipe', arm, -1); g.act = { kind: 'swipe', arm, w0: W.time, t0: W.time + w, T: fz(g, 'swipe'), from, phi, dy, rh, dir: side(arm), hit: [], mad: true }; }
+  else g.act = { kind: 'swipe', arm, t0: W.time, T: GIANT.swipe[g.size], from, phi, dy, rh, dir: side(arm), hit: [] };
+  emit('giantSwipe', { giant: g.i, arm, id: -1, size: g.size, blind: true });
+}
+// the knees, a tick: it rises when its time on them is up; a calm giant (and one told to stand) eases down to them and back up here, a mad one in settle. Returns whether it moved
+function kneesStep(g, dt, ease) {
+  if (g.kneel && W.time >= g.kneel.t0 + g.kneel.T) { g.kneel = null; emit('giantRise', { giant: g.i, size: g.size }); }
+  if (!g.knelt) return false; if (!g.kneel && g.low >= 1) { g.knelt = false; return false; } if (!ease) return false;
+  const want = g.kneel ? GIANT.knee.low : 1, k = 3 * dt, was = g.low; g.low = g.low < want ? Math.min(want, g.low + k) : Math.max(want, g.low - k); return g.low !== was;
+}
 
 /* ---- felling (mad) ---- */
 // a trunk that can be torn down: standing, not one already falling or fallen
@@ -645,7 +739,7 @@ const _u = V3(), _n = V3();
 // the giant has moved (its place, yaw, look or crouch): its boxes follow, and what is on them or in their way
 function moved(g, dt) { for (let j = 0; j < 3; j++) _old[j].copy(g.boxes[j].c); place(g); carry(g); clearBodies(g, dt); }
 // a giant set down at x, y, z over one tick, as its walk, a crouch or a leap would (the tests)
-export function moveGiant(w, g, x, z, dt = STEP, y = g.pos.y) { bind(w); g.pos.x = x; g.pos.y = y; g.pos.z = z; moved(g, dt); }
+export function moveGiant(w, g, x, z, dt = STEP, y = g.pos.y) { bind(w); for (const b of W.blades) if (b.giant === g.i) b.rest = false; g.pos.x = x; g.pos.y = y; g.pos.z = z; moved(g, dt); }
 // how much madder than the room's fury giant `g` of world `w` is now, from the kills it heard (GIANT.rage)
 export function giantRage(w, g) { bind(w); return rageOf(g); }
 function clearBodies(g, dt) {
@@ -674,7 +768,7 @@ function settle(g, dt) {
   if (!(a && a.kind === 'leap') && !g.climb) { const gy = groundY(g.pos.x, g.pos.z); if (g.pos.y > gy) { g.vy -= GRAV.g * dt; g.pos.y = Math.max(gy, g.pos.y + g.vy * dt); if (g.pos.y === gy) g.vy = 0; } } // (a fall is no blow: it lands on nobody)
   if (a && a.kind === 'leap' && W.time < a.t0) return;
   const t = g.hunt === 2 ? soldier(g.target) : null, stoop = t && g.held < 0 && !g.climb && (g.meal || t.pos.y - g.pos.y < g.h / 3) && Math.hypot(t.pos.x - g.pos.x, t.pos.z - g.pos.z) < g.L * 1.2; // (down to a body, or one low near it)
-  const want = g.held >= 0 ? 1 : g.odd ? g.odd.low : g.crawl || stoop ? G.crawlLow : 1, k = 3 * dt; if (g.low !== want) g.low = g.low < want ? Math.min(want, g.low + k) : Math.max(want, g.low - k);
+  const want = Math.min(g.kneel ? G.knee.low : 1, g.held >= 0 ? 1 : g.odd ? g.odd.low : g.crawl || stoop ? G.crawlLow : 1), k = 3 * dt; if (g.low !== want) g.low = g.low < want ? Math.min(want, g.low + k) : Math.max(want, g.low - k);
 }
 export function giantsStep(dt = STEP) {
   const m = mad();
@@ -684,16 +778,19 @@ export function giantsStep(dt = STEP) {
   if (W.bh) bigStep();
   for (const g of W.giants) {
     if (g.down) continue; // (dead: a body until the round ends)
-    if (g.still) continue; // (a giant told to stand: it senses nothing and does nothing, and can still be cut. The tests and the sandbox)
+    if (g.still) { if (kneesStep(g, dt, true)) moved(g, dt); continue; } // (a giant told to stand: it senses nothing and does nothing, and can still be cut, and go down on its knees. The tests and the sandbox)
+    kneesStep(g, dt, false);
     if (g.cd > 0) g.cd -= dt;
     if ((W.tick + g.i * 3) % (m ? Math.max(1, Math.round(fz(g, 'sense'))) : 12) === 0) (m ? sensesMad : senses)(g);
     const px = g.pos.x, pz = g.pos.z, py = g.pos.y, yaw = g.yaw, look = g.look, low = g.low;
     if (g.odd && (g.hunt === 2 || g.act || g.held >= 0 || g.meal || g.climb)) endOdd(g); // (whatever it was doing, the hunt comes first)
-    walk(g, dt); (m ? attackMad : attack)(g); arms(g, dt); if (g.down) continue;
-    if (m) settle(g, dt);
+    walk(g, dt); (m ? attackMad : attack)(g); if (g.blind && !g.act && g.cd <= 0 && g.held < 0 && !g.meal && g.rng() < GIANT.eye.flail * dt) flail(g); arms(g, dt); if (g.down) continue;
+    if (m) settle(g, dt); else kneesStep(g, dt, true);
     if (g.pos.x !== px || g.pos.z !== pz || g.pos.y !== py || g.yaw !== yaw || g.look !== look || g.low !== low) moved(g, dt);
     if (m) shove(g);
-    const k = g.act && g.act.kind; g.mode = k === 'grab' || k === 'hold' ? 'grab' : k === 'leap' ? 'leap' : g.climb ? 'climb' : g.odd ? g.odd.kind : g.crawl ? 'crawl' : g.run ? 'run' : 'walk';
+    const k = g.act && g.act.kind; g.mode = k === 'grab' || k === 'hold' ? 'grab' : g.kneel ? 'kneel' : k === 'leap' ? 'leap' : g.climb ? 'climb' : g.odd ? g.odd.kind : g.crawl ? 'crawl' : g.run ? 'run' : 'walk';
     if (m) poseStep(g, dt);
   }
+  // the blades left in giants go with them, this tick's move included (a dead giant lies still: a blade seated in it once it lay down stays where it is)
+  for (const b of W.blades) if (b.giant != null && !(b.rest && W.giants[b.giant].down)) { seatInGiant(b); b.rest = W.giants[b.giant].down; }
 }

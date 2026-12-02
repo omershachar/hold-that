@@ -14,8 +14,9 @@ export const DEFAULT_MAP = 'sphere';
 // 'forest' is a wide box with gravity: a ground, tall square trunks and a few boughs, where the two ropes are how you move (GRAV, and battles.FOREST)
 // 'wilds' is the forest made big: a kilometre of blocky ground, rivers and forests, with a walled town in the middle (wilds.js, WILDS)
 // 'deepwood' is two kilometres of old forest with giant trees, a gorge and more giants, and no town (deepwood.js, DEEPWOOD)
-export const DEV_MAPS = { dojo: 'The Dojo', forest: 'The Forest', wilds: 'The Wilds', deepwood: 'The Deepwood' };
-export const BOX_MAPS = ['steel', 'dojo', 'forest', 'wilds', 'deepwood']; // the rooms with flat walls and box stars; the rest are glass balls
+// 'lab' is a small white room with gravity and nothing in it, for trying swords: a floor, four walls and a ceiling, one duel, and one giant unless told none (battles.LAB)
+export const DEV_MAPS = { dojo: 'The Dojo', forest: 'The Forest', wilds: 'The Wilds', deepwood: 'The Deepwood', lab: 'The Lab' };
+export const BOX_MAPS = ['steel', 'dojo', 'forest', 'wilds', 'deepwood', 'lab']; // the rooms with flat walls and box stars; the rest are glass balls
 // a duel in one of these rooms starts with each suit floating in the open instead of on its gate's wall: [metres from the centre, on the line between the gates; metres between two suits of a side]
 export const DUEL_START = { dojo: [6, 2.8] };
 // gravity: metres a second squared, downward along -Y, on every free body of a world (world.gravity). None anywhere but the forest, and a world with none is the game as it was.
@@ -107,18 +108,27 @@ export const GIANT = { height: 15, legs: [3, 9, 2.4], torso: [5, 3.2, 3], head: 
   // odd (mad, not hunting): now and then, every gap s [least, most] from its own stream, it does something unsettling for [least, most] s each: sniff the ground, stare at nothing,
   // sit, rock, turn its head slowly right round (turn, by up to turnBy rad), laugh. odds: how often each, in shares. low: how low it is for each (a share of its height)
   odd: { gap: [5, 16], sniff: [2.5, 4.5], stare: [3, 7], sit: [5, 10], rock: [4, 8], turn: [3.5, 5.5], laugh: [1.4, 2.2],
-    odds: { sniff: 0.34, stare: 0.18, sit: 0.12, rock: 0.12, turn: 0.14, laugh: 0.1 }, low: { sniff: 0.5, sit: 0.55, rock: 0.6 }, turnBy: 3.1 } };
+    odds: { sniff: 0.34, stare: 0.18, sit: 0.12, rock: 0.12, turn: 0.14, laugh: 0.1 }, low: { sniff: 0.5, sit: 0.55, rock: 0.6 }, turnBy: 3.1 },
+  // wounds (any fury). knee: a blade at GRAV.giantCut or more into a leg at knee height lames that knee: `at` is the knee's height and `band` the height of the part that counts, both shares of the legs' height;
+  // it limps at limp[n] of its pace with n knees lamed. Both lamed: it drops to its knees (a share `low` of its height) for `down` s, turning on them at `turn` of its turn, walking, leaping, climbing and
+  // stomping not at all; then it rises and limps on both. The knees never heal: either cut again at speed and it is down on them again.
+  // eye: two on the head's front, `apart` m either side of the middle and `up` of the head's height over its middle, each a ball `r` m across (all for the 15 m figure, scaled). A thrown blade, or a swing's
+  // point at GRAV.giantCut, into one puts it out: on that side it sees `half` as far; both out, it is blind, sees nobody, turns to where a blade last struck it, and flails a swipe at random `flail` times a second
+  heldClear: [0.2, 6], // a body in a fist left in a box (keepOut could not clear it): moved to the nearest clear place, [m a step, the most m]
+  knee: { at: 0.5, band: 0.25, limp: [1, 0.6, 0.4], low: 0.7, down: 12, turn: 0.5 }, eye: { up: 0.12, apart: 0.45, r: 0.4, half: 0.5, flail: 0.7 },
+  stuck: [6, 32] }; // the thrown blades a giant keeps in it, and the room keeps in all its giants: past either, the one stuck longest is gone from play
 // what an impact did, as its event names it (the index is the tier)
 export const IMPACT_TIERS = ['none', 'stagger', 'legs', 'full'];
 // a room: h, half the distance between the gates (z); r, a glass ball's radius; hx, hy: a box's half width and half height where they are not h; gravity, in units of GRAV.g
 // the forest is 160 x 90 x 160 m: six rows of six trunks 21 m apart with a clear strip 23 m deep at each end, and 90 m tall so the tallest trunk (80 m) has 10 m of sky over it and a rope from the ground (GRAV.rope, 60 m) reaches most of the way up
+// the lab is 60 x 30 x 60 m: a 15 m giant stands in it with 15 m over its head, and a 12 m sword swung from its nape (12.5 m up) clears the ceiling and the walls. No gates: its walls are whole
 // the wilds are 1000 x 160 x 1000 m: the room's floor is under the ground's blocks everywhere, and its walls are the edge of the map (wilds.js)
-const ROOM_SIZE = { steel: { h: 60, r: 66 }, sphere: { h: 60, r: 66 }, deep: { h: 110, r: 121 }, dojo: { h: 14, r: 15.4 }, forest: { h: 80, r: 88, hx: 80, hy: 45, gravity: 1 }, wilds: { h: 500, r: 550, hx: 500, hy: 80, gravity: 1, gates: false }, deepwood: { h: 1000, r: 1100, hx: 1000, hy: 110, gravity: 1, gates: false } };
+const ROOM_SIZE = { steel: { h: 60, r: 66 }, sphere: { h: 60, r: 66 }, deep: { h: 110, r: 121 }, dojo: { h: 14, r: 15.4 }, forest: { h: 80, r: 88, hx: 80, hy: 45, gravity: 1 }, wilds: { h: 500, r: 550, hx: 500, hy: 80, gravity: 1, gates: false }, deepwood: { h: 1000, r: 1100, hx: 1000, hy: 110, gravity: 1, gates: false }, lab: { h: 30, r: 33, hx: 30, hy: 15, gravity: 1, gates: false } };
 // does a room have gates in its z walls? Every room but one whose size says `gates: false`
 export const mapGates = map => !(Object.hasOwn(ROOM_SIZE, map) && ROOM_SIZE[map].gates === false);
 export const mapGravity = map => (Object.hasOwn(ROOM_SIZE, map) && ROOM_SIZE[map].gravity || 0) * GRAV.g;
 // in a room with a ground every suit starts, and comes back, standing on it: [metres from the centre along the line between the gates; metres between two suits]
-export const GROUND_START = { forest: [66, 2.8] };
+export const GROUND_START = { forest: [66, 2.8], lab: [20, 2.8] };
 export let SPHERE_R = 66, HUB_R = Math.sqrt(SPHERE_R * SPHERE_R - H * H);
 export let HX = H, HY = H;                 // a box room's half width (x) and half height (y): H in every room but the forest
 export function setRoomSize(map) { const { h, r, hx = h, hy = h } = ROOM_SIZE[map] || ROOM_SIZE.steel; if (h === H && r === SPHERE_R && hx === HX && hy === HY) return; H = h; L = h * 2; HX = hx; HY = hy; SPHERE_R = r; HUB_R = Math.sqrt(r * r - h * h); GATE_Z[0] = h; GATE_Z[1] = -h; }

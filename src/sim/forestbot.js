@@ -5,6 +5,7 @@
 // A rope in hand is also the brake: Grab held with a rope out, when the flight is about to meet something, takes the speed down to one that hurts nobody (gravity.ropePull). With no rope to brake on, a Tuck press
 // just before the ground or a trunk is the roll. When the tank runs low it comes down, lands on the brake and stands until it is full again; in the duel it rides a rope in to a trunk near the one it fights instead, and fills there (a perch fills three times as fast).
 // Fighting: near the one it fights, it picks ropes whose pull carries it past them within a sword's reach, and the real swing's timing (ai.swingFight) cuts, guards and chains, the left hand's sword after the right's.
+import * as THREE from 'three';
 import { V3, GRAV, GIANT, EYE, R, HY, STEP, ARC, STYLE_NAMES, stylesOf, swordOf, clamp } from './constants.js';
 import { W, rand } from './ctx.js';
 import { dcos, dsin, dacos } from './dmath.js';
@@ -12,8 +13,8 @@ import { rayEnv, sweepEnv } from './physics.js';
 import { isActive } from './combat.js';
 import { canLine, ropeOn } from './line.js';
 import { gridOf, near } from './grid.js';
-import { swingFight, faceBody, swingLevel, sweepKeys } from './ai.js';
-import { lookTicks } from './blade.js';
+import { swingFight, faceBody, swingLevel, sweepKeys, BOT_SWING } from './ai.js';
+import { lookTicks, chainOpen } from './blade.js';
 import { isBig, keepIn } from './bigmaps.js';
 import { giantTop } from './giants.js';
 
@@ -37,12 +38,20 @@ import { giantTop } from './giants.js';
    and a perch `side` m off that path is the best (one on the path is under its feet, one far off out of a dive). `trip`: how much a metre the bot must fly to it counts against one, a share of a metre off the best side;
    `repick`: seconds a perch is kept before it looks again, and `stay`: metres off the best side the one it is on is let off, so it is not left for one a little better. On a perch over its reach, not being shaken, it does not flee a giant that hunts it: it keeps still there for a teammate's dive, or its own
    The duel's refill (upRefill 1): under `upLow` s of gas (more than `low`: the ride in burns some), it does not come down to the ground (GRAV.refill) but ties a rope toward the one it fights, `upOver` m over them, rides it in to the trunk and holds on there (a perch: GRAV.perch, three times as fast),
-   and leaves at `full` as on the ground; within `jetIn` m past GRAV.near of the anchor (where a rope only holds) the jets push it in to the trunk. Under `dry` s of gas it is too low to ride a rope in, and comes down as before; on the ground it stands and fills until it has `rideOff` s, enough to reach a perch */
+   and leaves at `full` as on the ground; within `jetIn` m past GRAV.near of the anchor (where a rope only holds) the jets push it in to the trunk. Under `dry` s of gas it is too low to ride a rope in, and comes down as before; on the ground it stands and fills until it has `rideOff` s, enough to reach a perch
+   The moves of a skilled pilot, in the duel (not the team battles, nor the hunt). The reel (gravity.ropePull): `reel`, the chance a look uses it; W on a rope that pulls toward the one it fights (within `reelCone`, a cosine) when they are more than `reelFar` m off;
+   S on one whose straight pull passes them wider than the sword, when they are about as far from its anchor as it is (within `round` m) and its swing round the anchor carries it their way: the rope holds its length and it swings onto them.
+   Neither under `reelGas` s of gas. The dash (gravity.rollPress: Tuck with a move key in the air): `dash`, the chance a pass that the jets cannot bring within `miss` (more off than half GRAV.air by the time squared, and `dashOver` m) is dashed onto,
+   from `dashFrom` s before the crossing; `dodge`, the chance a swing of theirs that comes at it, answered with neither a cut nor a guard, is dashed out of (off the plane its blade sweeps) while it still draws back. Never under `dashKeep` s of gas, nor with ground or a trunk
+   within `dashSafe` s (the press locks the landing's roll for GRAV.rollLock ticks). The swing's shape (blade.startArc): `shape`, the chance a cut is pressed with the keys whose shape fits how it comes in: more than `chopOver` m over them at the
+   middle of the swing the chop (forward), as far under them the rising cut (back), else level, the way it flies past them; squared only when its sweep already went that way by `shapeWith` of the keys (shapeKeys).
+   The chain: `chain`, the chance that after a swing that landed it presses the next within ARC.grace, if they are still within the sword's reach `chainLead` s on (ai.swingFight's own follow-up rolls first) */
 export const BOT_FOREST = { pick: 8, retry: 6, sense: 3, cruise: [20, 24, 26], above: 6, least: 14, most: GRAV.rope - 3, release: [10, 15, 16], misjudge: [4, 1.5, 0.5], lead: 4, hold: 1.8, top: [32, 30, 30],
   brake: [2, 3, 4], late: [0.15, 0.05, 0], lateFor: 0.25, tuck: [6, 3, 1], low: [2, 3, 3.5], full: [7, 8.5, 9], engage: 40, pass: 1.5, walk: 24, jump: 9, jumpUp: 0.25, lowFoe: 4, aside: 3,
   fast: [46, 42, 40], slow: [34, 32, 30], lookAhead: 2, miss: [1.8, 0.9, 0.6], at: 0.45, passAt: [0.45, 0.6, 0.7], early: [5, 2, 1], commit: [0.5, 0.9, 1], feint: [0.1, 0.1, 0.1], wide: 6,
   wary: [0, 1, 1], mind: 90, perch: [0, 5, 7], back: 10, strike: [0, 24, 28], behind: [1, 0.3, 0.1], rescue: [0, 0.5, 1], flee: 14, seen: 1, cross: [14, 11, 10], cut: 4.8, sag: 0.12, strikeFor: 2.5, inside: 0.1, legsUnder: 25, legsAt: 0.5, keepUnder: 2, keepFor: [0.6, 1, 1.2], safe: [34, 33, 32], react: 0.2, free: [32, 31, 30], lame: 12,
-  turn: [400, 500, 600], wantFor: 0.6, upRefill: [1, 1, 1], upLow: 5, upOver: 4, dry: 0.5, rideOff: 2.5, jetIn: 1.5, roost: [0, 1, 1], over: 1.5, ahead: 24, side: 11, trip: 0.15, repick: 1, stay: 12, front: 5, ropeOff: 3 };
+  turn: [400, 500, 600], wantFor: 0.6, upRefill: [1, 1, 1], upLow: 5, upOver: 4, dry: 0.5, rideOff: 2.5, jetIn: 1.5, roost: [0, 1, 1], over: 1.5, ahead: 24, side: 11, trip: 0.15, repick: 1, stay: 12, front: 5, ropeOff: 3,
+  reel: [0.15, 0.3, 1], reelFar: 22, reelCone: 0.8, round: 6, reelGas: 3, dash: [0, 0.2, 1], dodge: [0, 0.5, 0.5], dashOver: 1, dashFrom: 0.3, dashKeep: 2.5, dashSafe: 1, shape: [0, 0.6, 1], chopOver: 1.5, shapeWith: 0.3, chain: [0, 0.5, 1], chainLead: 0.1 };
 
 /* Each side's bots may have numbers of their own: world.botTune[side] = { cruise: 30, early: [6, 3, 1], ... }, any of BOT_FOREST's, a number for every level or one a level. tuneOf(s) is the table a bot reads:
    BOT_FOREST itself when its side has none, else BOT_FOREST with its side's numbers over it (a table a side, filled afresh each look, so a number turned in either is read at once) */
@@ -55,7 +64,7 @@ export function tuneOf(s, w = W) {
 }
 let T = BOT_FOREST; // the table of the bot thinking now (forestThink sets it)
 
-const _aim = [0, 0, 0], _at = V3(), _fp = V3(), _m = V3(), _rv = V3(), _eye = V3(), _p = V3(), _d = V3(), _u = V3(), _g = V3(), _best = V3(), _v = V3();
+const _aim = [0, 0, 0], _at = V3(), _fp = V3(), _m = V3(), _rv = V3(), _eye = V3(), _p = V3(), _d = V3(), _u = V3(), _g = V3(), _best = V3(), _v = V3(), _q = new THREE.Quaternion();
 // the ground under a body: the room's floor, or in the wilds the top of the ground's blocks there (wilds.js; not a roof)
 const floorY = (p = null) => (p && W.groundAt ? W.groundAt(p.x, p.z) : -HY) + R;
 const anchorOf = l => l.wraps && l.wraps.length ? l.wraps[l.wraps.length - 1].at : l.body ? l.body.pos : l.at;
@@ -109,7 +118,7 @@ export function forestThink(s, dt) {
   F.turn = B.turn[k] * dt * Math.PI / 180; F.cosTurn = dcos(F.turn); F.look[0] = s.aim.x; F.look[1] = s.aim.y; F.look[2] = s.aim.z; // (how far the look may turn this tick, from where the body looks now: a body put back in play looks where the rules put it)
   c.style = F.styleBack || 0; F.styleBack = 0; // (a nape dive is swung fast for one press, then the bot's own style is back: the swing in the air keeps the one it started with)
   a.keysOut = false; c.move[0] = c.move[1] = 0; c.grab = false; c.tuck = false; c.push = null; c.trim = false; c.autoCatch = false; c.guard = false; c.fire = false;
-  a.think -= dt; if (a.think <= 0 || !a.target || !isActive(a.target)) { a.think = 0.28 + rand(0.14); a.target = foeOf(s); faceBody(s); F.rel = B.release[k] + rand(-1, 1) * B.misjudge[k]; }
+  a.think -= dt; if (a.think <= 0 || !a.target || !isActive(a.target)) { a.think = 0.28 + rand(0.14); a.target = foeOf(s); faceBody(s); F.rel = B.release[k] + rand(-1, 1) * B.misjudge[k]; if (a.target && W.arena === 'duel') F.reelGo = rand() < B.reel[k]; }
   const t = a.target, sp = s.vel.length(), stunned = W.tick < s.stunT;
   // a key whose rope has gone, or never caught, comes up
   for (let i = 0; i < 2; i++) if (F.keys[i] && !ropeOn(s, i ? 1 : -1) && W.time - F.at[i] > 2 * dt) F.keys[i] = false;
@@ -192,6 +201,10 @@ export function forestThink(s, dt) {
     if (l) { _m.subVectors(anchorOf(l), s.pos); _m.y = 0; const r = _m.length(); if (r > 0.1 && anchorOf(l).distanceTo(s.pos) < GRAV.near + B.jetIn) { _m.divideScalar(r); c.aim[0] = _m.x; c.aim[1] = 0; c.aim[2] = _m.z; c.trim = true; c.move[0] = 0; c.move[1] = 1; c.grab = true; } } }
   // the fight: the real swing's timing, guard and chain. The left hand's sword follows the right's: a tap of the guard key
   _aim[0] = c.aim[0]; _aim[1] = c.aim[1]; _aim[2] = c.aim[2]; swingFight(s); if (s.arc) F.hand = s.arc.hand;
+  // a swing that landed: on a roll of its own (`chain`), the next of the chain goes within ARC.grace if they are still in reach (with no keys it comes back the way that one went)
+  if (t && !stunned && W.arena === 'duel' && chainOpen(s)) { const t0 = s.arcEnd.a.t0; if (F.chainT0 !== t0) { F.chainT0 = t0; F.chainGo = rand() < B.chain[k]; }
+    if (F.chainGo && !c.slash && !c.guard) { _m.copy(t.pos).addScaledVector(t.vel, B.chainLead).addScaledVector(s.vel, -B.chainLead); _m.x -= s.pos.x; _m.y -= s.pos.y + EYE - ARC.drop; _m.z -= s.pos.z; const d = _m.length();
+      if (d > 1e-3 && d < swordOf(W) + R) { F.chainGo = false; _m.divideScalar(d); c.aim[0] = _m.x; c.aim[1] = _m.y; c.aim[2] = _m.z; c.move[0] = c.move[1] = 0; c.slash = true; } } }
   if (c.slash && W.twin && s.blade2 && F.hand === 1 && !c.guard && !F.gN) { c.slash = false; if (!F.tap) F.tap = 3; }
   if (F.tap > 0 && !c.guard) { c.guard = F.tap > 1; F.tap--; F.gN = 0; } // two ticks down, and one up before the next
   // a guard once raised (a tap it meets included) stays up past what would be a tap: with two swords a shorter press is the left hand's swing (world.guardKey), and a parry must not turn into one
@@ -202,11 +215,35 @@ export function forestThink(s, dt) {
     if (d < swordOf(W) + 1) { _m.divideScalar(d); c.aim[0] = _m.x; c.aim[1] = _m.y; c.aim[2] = _m.z; c.fire = true; c.slash = false; c.guard = false; F.tap = 0; } } // at the back of its neck: the cut
   // the roll, pressed late: `tuck` ticks after it met something hard (inside GRAV.rollAfter, so it always counts, and after the swing's own Tuck is settled; a press before the contact that comes too early is wasted and locks the key)
   if (s.hit && s.hit.tier > 0 && W.tick - s.hit.tick >= B.tuck[k] && W.tick - F.tuckT > GRAV.rollLock) { c.tuck = true; F.tuckT = W.tick; }
-  // the move keys on a rope with Grab up are also the reel (gravity.ropePull), and a bot never means that: its keys are a walk, a sweep's way or the jets, whose aim does not count on a harder pull or none.
-  // So W or S past GRAV.reelDead is cut to it, the way kept: a sweep picks the same side, and jets on a rope fire at that share. Not in a dive on a giant: its rope is on the giant's back, and a harder pull onto the nape is what it means
-  if ((s.line || s.line2) && !c.grab && !(striking && c.trim)) { const my = Math.abs(c.move[1]); if (my > GRAV.reelDead) { const k = GRAV.reelDead / my; c.move[0] *= k; c.move[1] *= k; } }
+  if (t && !stunned && W.arena === 'duel') { if (c.slash && fly && !s.arc && !t.arc && !chainOpen(s) && rand() < B.shape[k]) shapeKeys(s, t, k, c); dodge(s, t, k, F, B, fly); }
+  // the move keys on a rope with Grab up are also the reel (gravity.ropePull). W or S past GRAV.reelDead that the bot does not mean (a sweep's way, the jets) is cut to it, the way kept: a sweep picks the same side, and jets on a rope fire at that share.
+  // What it means (reelOf): with the keys free, W or S pressed; with the jets on W, as they are. Not in a dive on a giant: its rope is on the giant's back, and a harder pull onto the nape is what it means
+  const want = t && fly && !stunned && !c.grab && !up && !landing && !striking && F.reelGo ? reelOf(s, t, B) : 0;
+  if ((s.line || s.line2) && !c.grab && !(striking && c.trim)) { const free = !c.trim && !c.slash && Math.hypot(c.move[0], c.move[1]) < 0.05;
+    if (want && free) c.move[1] = want; else if (!(want > 0 && c.move[1] > 0)) { const my = Math.abs(c.move[1]); if (my > GRAV.reelDead) { const k = GRAV.reelDead / my; c.move[0] *= k; c.move[1] *= k; } } }
   turnLook(F, c.aim);
+  // a dash planned this tick (the pass, or a dodge): Tuck with the move keys that send the burst that way along the look it has now (gravity.rollPress), if they can send it near enough that way
+  if (F.dashDir && F.dashT !== W.tick) F.dashDir = null; else if (F.dashDir) { _rv.set(1, 0, 0).applyQuaternion(_q.fromArray(c.q)); _u.fromArray(c.aim); const mx = F.dashDir.dot(_rv), my = F.dashDir.dot(_u), l = Math.hypot(mx, my);
+    if (l > 0.6 && !c.tuck && !s.wasTuck) { const q = (s.line || s.line2) && !c.grab && !(want > 0 && my > 0) ? Math.min(1, GRAV.reelDead * l / Math.max(1e-6, Math.abs(my))) : 1; c.move[0] = q * mx / l; c.move[1] = q * my / l; c.tuck = true; F.tuckT = W.tick; } F.dashDir = null; } // (on a rope, the dash's keys are cut as any are: the burst goes the same way, and the reel is not touched by accident)
 }
+// a dash may go: in the air, gas to spare, nothing hard within dashSafe seconds of the flight or the fall (a dash locks the landing's roll a moment), and the Tuck key free
+function dashable(s, F, B) { const sp = s.vel.length(), h = Math.max(0, s.pos.y - floorY(s.pos)), vg = Math.sqrt(s.vel.y * s.vel.y + 2 * W.gravity * h), tg = (s.vel.y + vg) / W.gravity;
+  if (s.contact || s.gas < B.dashKeep || W.tick < s.rollTry + GRAV.rollLock || W.tick < s.stunT || s.fr.legs || (sp > 1 && F.meets / sp < B.dashSafe) || tg < B.dashSafe) return false; F.dashT = W.tick; return true; }
+// a swing of theirs coming at it, while it still draws back, that its own blade does not answer: on a roll a swing, a dash out of its way
+function dodge(s, t, k, F, B, fly) { const e = t.arc, c = s.ai.cmd; if (!e || !fly || c.slash || c.guard || s.arc || F.dodgeT0 === e.t0) return;
+  if (W.tick - e.t0 > (e.w || 0) || t.pos.distanceTo(s.pos) > R + swordOf(W) + 1) return; F.dodgeT0 = e.t0;
+  if (rand() < B.dodge[k] && dashable(s, F, B)) { const d = F.dashDir || (F.dashDir = V3()); d.set(e.a[1] * e.d[2] - e.a[2] * e.d[1], e.a[2] * e.d[0] - e.a[0] * e.d[2], e.a[0] * e.d[1] - e.a[1] * e.d[0]); if (_v.subVectors(s.pos, t.pos).dot(d) < 0) d.negate(); d.normalize(); } } // (out of the plane its blade sweeps, on the side it is on already: away from the foe would only meet the blade's fast point)
+// the reel it means on the rope in hand: W (1) toward them from far off; S (-1) to swing round the anchor onto them when the straight pull would pass them wide; else 0
+function reelOf(s, t, B) { if (s.gas < B.reelGas) return 0; const l = s.line && s.line2 ? (anchorOf(s.line).distanceToSquared(s.pos) < anchorOf(s.line2).distanceToSquared(s.pos) ? s.line : s.line2) : s.line || s.line2; if (!l) return 0;
+  const at = anchorOf(l); _v.subVectors(at, s.pos); const r = _v.length(); if (r < GRAV.near + 1) return 0; _v.divideScalar(r); _p.subVectors(t.pos, s.pos); const d = _p.length(), along = _p.dot(_v);
+  if (d > B.reelFar && along > B.reelCone * d) return 1;
+  const wide = _p.addScaledVector(_v, -along).length(); if (wide < swordOf(W) || Math.abs(t.pos.distanceTo(at) - r) > B.round) return 0;
+  _u.copy(s.vel).addScaledVector(_v, -s.vel.dot(_v)); return _u.dot(_p) > 0 && _u.lengthSq() > 25 ? -1 : 0; } // (moving round toward them at 5 m/s or more: the swing gets there)
+// the keys for a cut shaped to how it comes in, at the middle of the swing (blade.startArc reads them): over them by `chopOver` m the chop (W), under them the rising cut (S), else a level slash. The sweep it had (sweepKeys:
+// the edge leads its flight past them, so the two speeds add) is only squared to the shape whose way it already went, by `shapeWith` of the keys at least: a chop across its flight would add nothing. Drifting together, the shape alone
+function shapeKeys(s, t, k, c) { const at = swingTicks(s) * T.passAt[k] * STEP, dy = s.pos.y + s.vel.y * at - t.pos.y - t.vel.y * at, still = _v.subVectors(t.vel, s.vel).lengthSq() < BOT_SWING.drift * BOT_SWING.drift, x = c.move[0], y = c.move[1];
+  if (dy > T.chopOver) { if (still || y > T.shapeWith) { c.move[0] = 0; c.move[1] = 1; } } else if (dy < -T.chopOver) { if (still || y < -T.shapeWith) { c.move[0] = 0; c.move[1] = -1; } }
+  else if (Math.abs(y) < Math.abs(x)) { c.move[0] = x < 0 ? -1 : 1; c.move[1] = 0; } }
 /* The look turns at a pilot's rate: everything above wrote the look it wants into the command's aim, and what goes out is the last tick's look turned toward it by F.turn at most.
    So a rope (which goes where the look is) is never fired behind its back the tick after it looked ahead: fire and strikeRope press the key only once the look is on the point (onLook) */
 function turnLook(F, a) {
@@ -368,7 +405,9 @@ function pass(s, t, k, F, dt) {
   const ts = -_m.dot(_rv) / vv; if (ts <= 0) { F.passT = W.time; return; } // they are going apart: the next pass is a new one
   if (ts > B.lookAhead) return;
   _m.addScaledVector(_rv, ts); const miss = _m.length(); // (from s to them, at the closest)
-  if (F.commitT !== F.passT) { F.commitT = F.passT; F.go = rand() < B.commit[k]; }
+  if (F.commitT !== F.passT) { F.commitT = F.passT; F.go = rand() < B.commit[k]; F.dashGo = W.arena === 'duel' && rand() < B.dash[k]; }
+  // a crossing the jets cannot bring in to `miss` in the time left: a dash onto it (forestThink presses it once the look has turned)
+  if (F.dashGo && !s.arc && ts > B.dashFrom && miss - B.miss[k] > 0.5 * (s.trim > 0 ? GRAV.air : 0) * ts * ts + B.dashOver && dashable(s, F, B)) { F.dashGo = false; F.dashDir = (F.dashDir || V3()).copy(_m).multiplyScalar(1 - B.miss[k] / miss).normalize(); }
   if (!s.contact && s.trim > 0 && !F.firedNow && !s.arc && F.go && miss > B.miss[k] + 0.3) {
     _m.multiplyScalar(1 - B.miss[k] / miss); const need = _m.length() / Math.max(ts, 0.15); _m.normalize();
     c.trim = true; c.aim[0] = _m.x; c.aim[1] = _m.y; c.aim[2] = _m.z; c.move[0] = 0; c.move[1] = Math.min(1, need / (GRAV.air * dt));

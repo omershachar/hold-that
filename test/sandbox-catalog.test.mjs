@@ -16,13 +16,14 @@ test('every situation, screen and missing screen is on the list exactly once, an
   assert.equal(new Set(SITUATIONS.map(s => s.id)).size, SITUATIONS.length);
 });
 
-test('the list runs gravity rooms, weightless rooms, battles, screens; each group by rank; a screen not here yet comes after the rest of its group', () => {
+test('the list runs the sword lab first, then gravity rooms, weightless rooms, battles, screens; each group by rank; a screen not here yet comes after the rest of its group', () => {
   const groups = catalog(), secs = [...new Set(groups.map(g => g.section))];
-  assert.deepEqual(secs, ['Gravity rooms', 'Weightless rooms', 'Battles', 'Screens']);
-  assert.deepEqual(groups.slice(0, 3).map(g => g.id), ['forest', 'wilds', 'deepwood']);
+  assert.deepEqual(secs, ['Sword lab', 'Gravity rooms', 'Weightless rooms', 'Battles', 'Screens']);
+  assert.deepEqual(groups.slice(0, 4).map(g => g.id), ['lab', 'forest', 'wilds', 'deepwood']);
+  assert.deepEqual(groups[0].rows.map(r => r.item.id), ['lab', 'lab-giant']);
   for (const g of groups) { assert.ok(g.rows.length, g.id); const live = g.rows.filter(r => r.kind !== 'missing'), off = g.rows.filter(r => r.kind === 'missing');
     assert.deepEqual(g.rows, [...live, ...off], g.id); for (const part of [live, off]) part.forEach((r, i) => { if (i) assert.ok(r.item.rank > part[i - 1].item.rank, `${g.id}: ${r.item.title}`); }); }
-  assert.deepEqual(groups[0].rows.map(r => r.item.id), ['forest', 'forest-duel', 'forest-tdm', 'forest-watch', 'forest-hunt']);
+  assert.deepEqual(groups[1].rows.map(r => r.item.id), ['forest', 'forest-duel', 'forest-tdm', 'forest-watch', 'forest-hunt']);
 });
 
 test('each room with gravity has just fly, a duel, a team fight and a hunt, and a hunt chooses its fury as a variant', () => {

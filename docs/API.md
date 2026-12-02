@@ -65,7 +65,7 @@ The one way the world reports back. Every event is `{ type, t, ...fields }`, whe
 | | `catch` | `id, b, by, keep, at`. Free hands stopped a throw; `keep`: the catcher had no blade and has this one now |
 | | `guard` | `id, by, kind, keen, at`. A blade held up stopped something: `kind` is `shot`, `cut` or `blade` (a throw); `keen`: in the guard's first moment, so the shot went back or the cutter is staggered |
 | | `clash` | `a, b, at`. Two cuts met on the same tick: nobody froze, both were shoved apart. With the swing also `won`: whose blade went on, or -1 |
-| | `stick` | `b, at, dir` |
+| | `stick` | `b, at, dir`; `giant` when it went into a giant: it stays in it, moving with it and after it dies, and nobody can take it |
 | | `pickup` | `id, at`, and `b` (a loose blade) or `from` (a frozen body's own), or both with `stuck` (one that was in the body) |
 | | `draw`, `stow` | `id` (`draw` also `weapon`) |
 | Ropes | `line` | `id, side, at, body` |
@@ -74,12 +74,12 @@ The one way the world reports back. Every event is `{ type, t, ...fields }`, whe
 | | `ropebreak` | `id, side, g`: a rope that broke in a turn of `g` m/s² |
 | Gravity | `impact` | `id, speed, tier, rolled, at`; `tier` is `none`, `stagger`, `legs` or `full` |
 | | `roll` | `id, kind, speed`; `kind` is `land` (with the `speed` of the landing), `ground`, `air` or `dash` (the air sidestep bought with `GRAV.dashGas` while the roll waits) |
-| | `giantHit` | `giant, by, weak, at`: a blade that met its head, torso or legs (once a swing; the swing goes on and can still reach the nape). A slow blade on the weak spot is `glance` with `id` -1 and `giant` |
+| | `giantHit` | `giant, by, weak, at`: a blade that met its head, torso or legs (once a swing; the swing goes on and can still reach the nape); `thrown` when it was a thrown blade, which stays in it (`stick` with `giant`). A slow blade on the weak spot is `glance` with `id` -1 and `giant` |
 | | `giantDown`, `giantUp` | `giant`; `giantDown` also `by, speed, own, tick, at, fall` (the axis it lies along), `size` (0, 1, 2: 8, 15, 25 m) |
 | | `giantSee` | `giant, id`: it has noticed soldier `id` (once in 20 s for each) |
 | | `giantRage` | `giant, by, cause, rage`: a giant near one cut down turns on `by` (the cutter); `rage` is its added fury, fading over `GIANT.rage.fade` seconds; calm giants only turn |
 | | `giantStep`, `giantStomp` | `giant, size, at` (the foot); `giantStomp` also `phase`: `up` as the foot lifts (no `at`), `down` as it lands |
-| | `giantSwipe`, `giantReach` | `giant, arm, id`: a swipe, or a grab, starts at soldier `id`. `arm`: 0 left, 1 right |
+| | `giantSwipe`, `giantReach` | `giant, arm, id`: a swipe, or a grab, starts at soldier `id`. `arm`: 0 left, 1 right. A blind giant's swipe at nothing has `id` -1 and `blind` |
 | | `giantSwat` | `giant, id, speed, at`: a hand or a stomp met soldier `id`, an impact at `speed` |
 | | `giantGrab`, `giantCrush` | `giant, id` (`giantGrab` also `arm, size`; `giantCrush` also `at`): caught; held too long and Down |
 | | `giantFree` | `giant, id, how, by`: let go of `id`, `how` `cut` (the pilot's sword), `arm`, `nape` (dropped) or `crush` |
@@ -87,6 +87,10 @@ The one way the world reports back. Every event is `{ type, t, ...fields }`, whe
 | | `giantStare`, `giantLaugh` | `giant, size, at`: it stands staring at nothing (`giantStare`, `T` s; `turn`: its head turns slowly right round), or laughs. Mad giants only, when they hunt nobody |
 | | `treeFall`, `treeLand` | `star, dir` ([x, z], the way it falls), `at` (its foot); `treeFall` also `by` (the giant), `h` (m tall), `len` (m it will lie), `T` (s it falls for), `size`; `treeLand` also `th`, `hits` (the ids it landed on). The star is a stump while it falls and a `log` after |
 | | `treeHit` | `star, id, speed, at`: a falling trunk landed on soldier `id`, an impact at the log's `speed` there |
+| | `giantKnee` | `giant, by, side, speed, at`: a blade at `GRAV.giantCut` or faster through a knee (`side` 0 left, 1 right) lamed it: it limps, slower with both |
+| | `giantKneel`, `giantRise` | `giant, size`; `giantKneel` also `by, T, at`: both knees lamed, it drops to its knees for `T` s (no walking, leaping, climbing or stomping), then rises and limps |
+| | `giantBlind` | `giant, by, eye, blind, at`: a thrown blade, or a swing's point at speed, put out `eye` (0 left, 1 right); on that side it sees half as far. `blind`: both are out, it sees nobody, turns to blows it hears and flails |
+| | `giantScream` | `giant, size, why`: a mad giant screams: `see`, `hit`, `arm`, `nape`, `knee`, `eye` |
 | | `giantArm` | `giant, arm, by, speed, at`: an arm cut at speed (or the fist a held pilot swung in), useless for `GIANT.armOff` s. A slow cut on it is `glance` with `giant` and `arm` |
 | | `whip` | `id, speed` |
 | | `ropecut` | `id, by, at` |

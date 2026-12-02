@@ -2,8 +2,8 @@
 // debug hook (window.__battleroom), so any screen or staged moment can be opened by a link. Its controls are a drawer
 // over the game (the ` key or the corner button); the tuning is the game's own panel (F2 in the game). From the drawer, or from an agent's shell through the relay
 // (tools/bench.mjs), a scenario is loaded, watched from outside, slowed, stepped, recorded as data and photographed.
-// Nothing here is part of the game: it is served by the dev server only (mise run sandbox) and never built into dist/. The tuning
-// panel it uses is the game's (src/client/tunepanel.js), which ships.
+// It ships with the game (sandbox.html is the build's second page, opened by the title's Sandbox button); the relay that lets an agent
+// drive it is the dev server's alone (mise run sandbox), and without it the page works as it always did. The tuning panel it uses is the game's (src/client/tunepanel.js).
 import { SITUATIONS, VARIANTS, STYLE_PICK, HOME, makeHelper } from './situations.js';
 import { SCREENS } from './screens.js';
 import { catalog, matches } from './catalog.js';
@@ -11,6 +11,7 @@ import { makeRecorder } from './record.js';
 import { connectBench } from './bench.js';
 import { KNOBS, readKnobs, knobText, knobLine } from './knobs.js';
 import { makeFlight, flightNow, TIER_WORD } from './flight.js';
+import { makeLab, labRow } from './lab.js';
 
 const $ = id => document.getElementById(id);
 const SIZES = { desktop: { w: 1280, h: 720, label: 'Desktop' }, phone: { w: 390, h: 844, label: 'Phone upright' }, 'phone-wide': { w: 844, h: 390, label: 'Phone sideways' } };
@@ -29,6 +30,7 @@ function readLink() {
     touch: q.has('touch') ? q.get('touch') === '1' : size !== 'desktop', pad: q.get('pad') === '1', speed: SPEEDS.includes(+q.get('speed')) ? +q.get('speed') : 1, paused: q.get('paused') === '1', low: q.get('quality') === 'low',
     // the viewer: play it (or, for a staged moment, the camera the moment was staged for), fly free, or follow a soldier (who: its number; none: the first one in it)
     knobs: readKnobs(k => q.get(k)), // the tuning of a room with gravity: only what differs from the rules' own is in the link
+    truth: q.get('truth') !== '0', // the sword lab's truth overlay: on unless the link says truth=0
     cam: ['free', 'follow'].includes(q.get('view')) ? q.get('view') : 'play', who: /^\d{1,3}$/.test(q.get('who') || '') ? +q.get('who') : null };
 }
 function link(change = {}) {
@@ -39,6 +41,7 @@ function link(change = {}) {
   if (v.kind === 'situation' && v.item.styles && v.level !== STYLE_PICK.level.open) q.set('level', v.level);
   if (v.kind === 'situation' && v.item.knobs) for (const k of KNOBS) if (v.knobs[k.key] != null) q.set(k.key, v.knobs[k.key]);
   if (v.touch !== (v.size !== 'desktop')) q.set('touch', v.touch ? '1' : '0'); if (v.pad) q.set('pad', '1'); if (v.speed !== 1) q.set('speed', v.speed); if (v.paused) q.set('paused', '1'); if (v.low) q.set('quality', 'low');
+  if (v.kind === 'situation' && v.item.lab && !v.truth) q.set('truth', '0');
   if (v.cam !== 'play') { q.set('view', v.cam); if (v.cam === 'follow' && v.who != null) q.set('who', v.who); }
   return '#' + q.toString();
 }
@@ -52,6 +55,7 @@ const out = fn => rec && rec.on ? rec.outside(fn) : fn();
 // round every tick of the game in the frame: the recorder's two halves, and the events as they happen
 function onTick(w, phase) {
   const b = game(), p = K && b && b.pilot, s = p && p.soldier;
+  if (LAB) LAB.tick(w, phase); // the sword lab's readout: the swings and what the events say came of them
   if (rec) { if (phase) rec.after(w); else rec.before(w); if (phase && rec.ticks >= 36000) setTimeout(stopRecording, 0); } // ten minutes is the most one recording holds
   if (s && phase) {
     // the readout: the fastest and the longest off every surface since the last restart
@@ -62,6 +66,7 @@ function onTick(w, phase) {
 // --- tuning: the game's own panel (src/client/tunepanel.js) does the writing; the link holds the set and the recorder hears every write ---
 // K: the page's hold on the game's own copy of the rules (C, its constants module, for the readout) and the ground's height. FLY: the readout's records
 let K = null; const FLY = makeFlight();
+let LAB = null; // the sword lab (lab.js) while a lab situation is up: its overlay in the game's scene and its readout
 // the link's set, on the game that is running (the panel writes only what differs from what is in force)
 // (an option of a variant may carry knobs of its own, the hunt's fury: under the link's, which win)
 function applyKnobs() { const b = game(); if (K && b && b.tune && b.world) b.tune.set({ ...(view.variant && view.variant.knobs), ...view.knobs }); }
@@ -124,7 +129,7 @@ const say = (text, bad) => { $('status').textContent = text; $('status').classLi
 async function show() {
   if (rec) stopRecording(); // a restart or another scenario ends a recording, and what it held is saved
   const recording = wantRec && readLink().kind === 'situation'; wantRec = false;
-  const my = ++run; live = null; K = null; FLY.reset(); view = readLink(); draw(); say('Opening…'); window.__sandbox.ready = false; window.__sandbox.error = null;
+  const my = ++run; live = null; K = null; LAB = null; FLY.reset(); view = readLink(); draw(); say('Opening…'); window.__sandbox.ready = false; window.__sandbox.error = null;
   try {
     const b = await loadGame(view.touch); if (my !== run) return;
     const w = frame.contentWindow, doc = w.document;
@@ -135,7 +140,7 @@ async function show() {
     if (view.pad) pretendPad(w, true);
     const gotTouch = doc.body.classList.contains('touch'); $('touchNote').hidden = gotTouch === view.touch;
     // the game's own tuning, the one copy the game in the frame reads: an option of an open decision is set there and nowhere else
-    let tune = null, knobs = view.kind === 'situation' && view.item.knobs; if (view.variant || recording || knobs) { const C = await new w.Function("return import('/src/sim/constants.js')")(); tune = C.TUNE; if (my !== run) return; if (view.variant && view.variant.set) view.variant.set(tune, C);
+    let tune = null, knobs = view.kind === 'situation' && view.item.knobs; if (view.variant || recording || knobs) { const C = b.C; tune = C.TUNE; /* (the game's own copy of the rules' constants, from its hook: a built page has no /src/ to import) */ if (view.variant && view.variant.set) view.variant.set(tune, C);
       if (knobs) K = { C, floor: -C.HY + C.R }; }
     // the panel's writes: a table or an edit of the world goes into a recording on its tick; a change made in the panel goes into the link
     // (a number the variant set, the hunt's fury, stays the variant's and out of the link, so the variant's buttons still change it)
@@ -156,6 +161,7 @@ async function show() {
       doc.documentElement.classList.toggle('sandbox-staged', !sc.play); doc.documentElement.classList.toggle('sandbox-outside', !sc.fp);
       if (sc.styles && !(view.variant && view.variant.id === 'today')) H.styles = { you: view.style, bot: view.bot, level: view.level };
       if (sc.init) out(() => sc.init(b, H));
+      if (sc.lab) { LAB = makeLab(b); LAB.on = view.truth; }
       // a situation you play runs on the game's own clock, like a screen; a staged one is stepped from here, frame by frame
       // and it waits for you: the clock is held until you have taken the controls, or the bot would be on you first
       if (sc.play) { live = { b, H, i: 0, acc: 0, tune, battle: true, wait: !view.touch && !sc.watchOnly }; /* (a battle of bots only does not wait for anyone) */ if (!live.wait) b.setManual(view.paused || view.speed !== 1); }
@@ -201,6 +207,7 @@ function loop(now) {
   $('rec').hidden = !rec; if (rec) $('rec').textContent = `Recording  ${Math.floor(rec.ticks / 3600)}:${String(Math.floor(rec.ticks / 60) % 60).padStart(2, '0')}`;
   const fl = live && view.kind === 'situation' && view.item.fly ? flyNow() : null; $('fly').hidden = !fl;
   if (fl) { drawFly(fl); flyClear(); }
+  $('labOut').hidden = !LAB; if (LAB) drawLab();
   if (!live) return;
   if (live.staged) { if (!view.paused) { live.acc += dt * 30 * view.speed; const n = Math.min(4, Math.floor(live.acc)); if (n) { live.acc -= n; advance(n); tell(); } } }
   else { if (live.wait && (frame.contentDocument.pointerLockElement || view.cam !== 'play')) { live.wait = false; live.b.setManual(view.paused || view.speed !== 1); }
@@ -208,6 +215,15 @@ function loop(now) {
 }
 requestAnimationFrame(loop);
 
+// the sword lab's readout over the game: the gap between the drawn blade and the rules' for you and the dummy, then the last swings, newest first
+function drawLab() {
+  const b = game(), me = b && b.player ? b.player.id : 0, gap = (id, who) => { const g = LAB.gaps[id]; if (!g) return '';
+    return g.swinging ? `${who} swinging: drawn point ${g.tick.toFixed(2)} m from the rules' point this tick (${g.ahead >= 0 ? g.ahead.toFixed(2) + ' m ahead of it, on the way to the next tick' : (-g.ahead).toFixed(2) + ' m behind it'}), ${g.between.toFixed(2)} m from the nearest pose between the last two ticks (body drawn ${g.body.toFixed(2)} m off); drawn reach ${g.drawnReach} m, rules' ${g.rulesReach} m`
+      : g.drawn === false ? `${who} holding: no blade drawn in the room (yours is the view model)` : `${who} holding: the rules have no blade, only the grip; the drawn point is ${g.drawnReach} m from it, the rules' reach is ${g.rulesReach} m`; };
+  const dummy = live && live.H && !live.H.alone ? live.H.bot : null, lines = [gap(me, 'You'), dummy != null ? gap(dummy, 'Dummy') : ''].filter(Boolean);
+  const html = lines.map(l => `<p class="gap">${l}</p>`).join('') + (LAB.log.length ? '<ol>' + LAB.log.slice(0, 6).map(r => `<li>${labRow(r, me)}</li>`).join('') + '</ol>' : '<p class="sub">No swing yet: click the room and swing, or open the drawer and press The dummy swings.</p>');
+  if ($('labOut').dataset.html !== html) { $('labOut').innerHTML = html; $('labOut').dataset.html = html; }
+}
 // --- the page around it ---
 function draw() {
   // the one list: a section heading, a group heading, its entries in their order, the screens not here yet greyed at the end of their group; the current one marked
@@ -235,6 +251,12 @@ function draw() {
     const lv = STYLE_PICK.level; $('styleLevel').innerHTML = lv.options.map(o => `<a class="btn${view.level === o.id ? ' on' : ''}" href="${link({ level: o.id })}">${o.label}</a>`).join('');
     $('levelNote').textContent = `The bot's level: ${lv.options.find(o => o.id === view.level).note} A change takes hold at once; nothing restarts.`; }
   // the tuning is the game's own panel: here only what is changed, as one line, and the way to open it
+  // the sword lab's own row: the sword's length (the tuning panel's knob, in the link like any other), the truth overlay, the dummy's swing
+  const lb = view.kind === 'situation' && !!view.item.lab; $('lab').hidden = !lb;
+  if (lb) { const b = game(), def = b && b.tune && b.tune.def ? b.tune.def.sword : 7.5, cur = view.knobs.sword ?? def;
+    $('labLen').innerHTML = [2.5, 5, def, 10, 12].filter((v, i, a) => a.indexOf(v) === i).sort((x, y) => x - y).map(v => { const k = { ...view.knobs }; if (v === def) delete k.sword; else k.sword = v; return `<a class="btn${cur === v ? ' on' : ''}" href="${link({ knobs: k })}">${v} m${v === def ? ' (the rules\' own)' : ''}</a>`; }).join('');
+    $('labTruth').className = 'btn' + (view.truth ? ' on' : ''); $('labTruth').href = link({ truth: !view.truth }); $('labTruth').textContent = view.truth ? 'Truth overlay: on' : 'Truth overlay: off';
+    $('labSwing').disabled = view.item.id !== 'lab'; }
   const kn = view.kind === 'situation' && !!view.item.knobs; $('knobs').hidden = !kn;
   if (kn) { const line = knobLine(view.knobs); $('knobLine').textContent = line || 'Nothing is changed: these are the rules\' own numbers.'; $('knobCopy').disabled = !line; }
   $('link').value = location.origin + location.pathname + link(); document.title = `${view.item.title} · Battle Room workbench`;
@@ -254,7 +276,7 @@ const heavy = v => [v.kind, v.item.id, v.variant && v.variant.id, v.touch, v.pad
 function onLink() {
   const was = view, now = readLink();
   if (heavy(was) !== heavy(now)) return show();
-  view = now; draw(); fit(); applyCam(); applyKnobs();
+  view = now; draw(); fit(); applyCam(); applyKnobs(); if (LAB) LAB.on = view.truth;
   if (live && live.H && live.H.styles) { live.H.styles.you = view.style; live.H.styles.bot = view.bot; live.H.styles.level = view.level; tell(); } // a style or the bot's level changes on the duel that is running (tell puts it on the suits)
   if (live && !live.staged && live.battle && !live.wait) live.b.setManual(view.paused || view.speed !== 1);
 }
@@ -325,6 +347,8 @@ const relay = connectBench({
   state(up, why) { $('relay').textContent = up ? 'An agent on this machine can drive this page: the relay is connected.' : why === 'lost' ? 'The relay went away; the page tries again by itself.' : 'No relay here: this page was not started by mise run sandbox, so no agent can drive it. Everything else works.'; },
 });
 $('restart').addEventListener('click', () => show());
+// the dummy swings once, in its style: the lab presses for it on the next tick (lab.js)
+$('labSwing').addEventListener('click', () => { if (LAB && live && live.H && !live.H.alone) LAB.press = live.H.bot; setDrawer(false); });
 $('knobReset').addEventListener('click', () => setView({ knobs: {} }));
 // the game's own tuning panel, opened in the frame (F2 there does the same)
 $('knobOpen').addEventListener('click', () => { const b = game(); setDrawer(false); if (b && b.toggleTune && !(b.tune && b.tune.open)) b.toggleTune(); });
@@ -334,6 +358,6 @@ $('step').addEventListener('click', () => { if (!view.paused) location.hash = li
 $('copy').addEventListener('click', async () => { $('link').select(); try { await navigator.clipboard.writeText($('link').value); $('copy').textContent = 'Copied'; } catch { document.execCommand && document.execCommand('copy'); $('copy').textContent = 'Copied'; } setTimeout(() => { $('copy').textContent = 'Copy link'; }, 1500); });
 
 // for tools/sandbox-check.cjs and for an agent at the console: what is up, and a way to run a situation forward without waiting
-window.__sandbox = { ready: false, error: null, told: null, SITUATIONS, SCREENS, VARIANTS, get view() { return view; }, get game() { return game(); }, get live() { return live; }, get rec() { return rec; }, get relay() { return relay; }, get knobs() { const b = game(); return K && b && b.tune ? b.tune.values() : null; }, get fly() { return flyShort(); }, get flight() { return FLY; }, startRecording, stopRecording, takeShot, restart: () => show(), setView, setDrawer, note,
+window.__sandbox = { ready: false, error: null, told: null, SITUATIONS, SCREENS, VARIANTS, get view() { return view; }, get game() { return game(); }, get live() { return live; }, get rec() { return rec; }, get relay() { return relay; }, get knobs() { const b = game(); return K && b && b.tune ? b.tune.values() : null; }, get fly() { return flyShort(); }, get flight() { return FLY; }, get lab() { return LAB; }, startRecording, stopRecording, takeShot, restart: () => show(), setView, setDrawer, note,
   advance(n) { advance(n); tell(); return window.__sandbox.told; }, shows() { return live && !live.H ? !!view.item.shows(live.b, live.u) : null; }, link };
 show();

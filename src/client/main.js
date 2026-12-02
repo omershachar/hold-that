@@ -11,6 +11,8 @@ import {
   nearestSurface, overGate, rayAABB, rayEnv, sweepEnv, pushExit, isKick, zoneOf, isActive, bind, enemyGateZ, battleDef, isArena, cutTarget, los, nextWeapon, carries, pickAnchor, canLine, ropeOn,
   LOADOUTS, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, HY, L, R, EYE, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEV_MAPS, DEFAULT_MAP, TRIM, GRAV, stylesOf, IMPACT_TIERS, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, ARC, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime, mapGates,
 } from '../sim/index.js';
+import * as SIM_C from '../sim/index.js'; // (the rules' constants, for the debug hook's C, through the sim's public surface)
+import { bladePose, bladePoseAt, swordOf, hitR } from '../sim/index.js';
 import { SET, store, saveSettings, resetSettings } from './settings.js';
 import { viewFov } from './view.js';
 import { markSize, markShown, aimMoved, keepAim } from './aimmark.js';
@@ -32,7 +34,7 @@ import { Audio, Music } from './audio.js';
 import {
   canvas, renderer, camera, composer, QUALITY, GFX, applyQuality, setRoom, setStars, setGateColor, setCornerLit, addBeam, beams, emit, ICE, frostBurst, addImpact, setHurtLook,
   updateFx, vmGun, vmLamp, kneeMat, knees, FROZEN_COLOR, renderSoldiers, showPreview, resize, render, clearFx,
-  renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, swayViewModel, vmSleeveMat, viewModel, renderLines, renderAimMark, WHIP_GLOW, setArcAlpha, slashFlash, speedFx, renderGiants, giantEvent, renderBlood, bleed, gush, setGore, flingFrom,
+  drawnBlade, scene, renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, swayViewModel, vmSleeveMat, viewModel, renderLines, renderAimMark, WHIP_GLOW, setArcAlpha, slashFlash, speedFx, renderGiants, giantEvent, renderBlood, bleed, gush, setGore, flingFrom,
 } from './render.js';
 import { nearestGiant, setFigureLand } from './giantfig.js';
 import { giantFalloff } from './giantsound.js';
@@ -552,15 +554,23 @@ function handleEvents() {
     switch (e.type) {
       // the giants (src/sim/giants.js): a footfall you feel from far off, a stomp that throws up the ground, the sting the first time one sees you, a hand closing on you
       case 'giantStep': case 'giantStomp': { if (e.type === 'giantStomp' && e.phase !== 'down') break; const at = V3().fromArray(e.at), stomp = e.type === 'giantStomp', k = 1 + e.size * 0.5;
-        gsfx(stomp ? 'stomp' : 'step', at, stomp ? 1.2 : 0.55 * k, e.size); camera.getWorldPosition(_cp); const near = clamp(1 - _cp.distanceTo(at) / (45 + 25 * e.size), 0, 1); // (and its dust only within 160 m: thirty giants far off would churn the particles near you)
+        gsfx(stomp ? 'stomp' : 'step', at, stomp ? 1.2 : 0.55 * k, e.size); camera.getWorldPosition(_cp); const near = clamp(1 - _cp.distanceTo(at) / (45 + 25 * e.size), 0, 1); // (and its dust only within 160 m: thirty giants far off would churn the particles; none in the sword lab, whose clean white air its grey puffs only blotted near you)
         if (live && near > 0) FX.shake = Math.max(FX.shake, (stomp ? 1.1 : 0.32 * k) * near);
-        if (_cp.distanceTo(at) < 160) emit(at.setY(at.y + 0.3), V3(0, 1.5, 0), GIANT_DUST, stomp ? 1.4 : 0.7 * k, stomp ? 1.6 : 1.1, stomp ? 40 : 10 + 4 * e.size, stomp ? 7 : 3 * k); break; }
+        if (_cp.distanceTo(at) < 160 && world.map !== 'lab') emit(at.setY(at.y + 0.3), V3(0, 1.5, 0), GIANT_DUST, stomp ? 1.4 : 0.7 * k, stomp ? 1.6 : 1.1, stomp ? 40 : 10 + 4 * e.size, stomp ? 7 : 3 * k); break; }
       case 'giantSee': if (live && e.id === mine.id) { Audio.giantSting(1); FX.shake = Math.max(FX.shake, 0.2); } break;
       case 'giantGrab': { const s = world.soldiers[e.id]; sfx(Audio.giantGrip, s.pos, 1); if (live && s === mine) { FX.shake = Math.max(FX.shake, 0.8); hitFlash(0.6, 260); } break; }
       case 'giantSwat': case 'giantCrush': { const s = world.soldiers[e.id]; sfx(Audio.slam, s.pos, 1); if (live && s === mine) FX.shake = Math.max(FX.shake, 1); break; }
       case 'giantArm': case 'giantFree': { const g = world.giants[e.giant], s = world.soldiers[e.by >= 0 ? e.by : e.id]; if (s) sfx(Audio.whipLand, s.pos, 0.9); if (live && s === mine) hitLabel(e.type === 'giantFree' ? 'Cut free' : 'Its arm hangs', true); if (g) addImpact(V3().fromArray(e.at || s.pos.toArray())); break; }
       // its voice: a scream, a bite (gore off: only the jaw), sniffing and the snort after, a laugh; and a trunk it tears down creaking, then crashing as it lands
-      case 'giantScream': { const g = world.giants[e.giant]; if (g) gsfx('scream', giantHead(g), 1, e.size); break; }
+      case 'giantScream': { const g = world.giants[e.giant]; if (g && e.why !== 'knee' && e.why !== 'eye') gsfx('scream', giantHead(g), 1, e.size); break; } // (a wound's scream is its howl, below)
+      // its wounds: a knee cut through, an eye put out. It howls, deep and broken; the one who did it hears what it did; both knees or both eyes go in the feed
+      case 'giantKnee': case 'giantBlind': { const g = world.giants[e.giant], by = world.soldiers[e.by]; if (!g) break; const at = giantHead(g); camera.getWorldPosition(_cp); const v = 1.3 * giantFalloff(_cp.distanceTo(at), g.size); if (v >= 0.015) Audio.howl(Math.min(1, v), panOf(at), g.size);
+        if (e.at) { sfx(Audio.cleave, _gv.fromArray(e.at), by === mine ? 1 : 0.7); addImpact(V3().fromArray(e.at)); }
+        if (live && by && by === mine) { hitLabel(e.type === 'giantKnee' ? WORDS.wound.knee : e.blind ? WORDS.wound.blind : WORDS.wound.eye, true); FX.shake = Math.max(FX.shake, 0.4); }
+        if (live && by && e.type === 'giantBlind' && e.blind) killLog(WORDS.kill.blind({ who: by === mine ? 'you' : label(by) }), by.army.side === mySide() ? 'ours' : 'enemy'); break; }
+      case 'giantKneel': { const g = world.giants[e.giant], at = V3().fromArray(e.at), by = world.soldiers[e.by]; gsfx('stomp', at, 1.2, e.size); camera.getWorldPosition(_cp); const near = clamp(1 - _cp.distanceTo(at) / 70, 0, 1); if (live) FX.shake = Math.max(FX.shake, 0.8 * near); // its knees hit the ground
+        if (_cp.distanceTo(at) < 160) emit(at.setY(at.y + 0.3), V3(0, 2, 0), GIANT_DUST, 1.4, 1.6, 30, 5); if (live && by) killLog(WORDS.kill.kneel({ who: by === mine ? 'you' : label(by) }), by.army.side === mySide() ? 'ours' : 'enemy'); break; }
+      case 'giantRise': { const g = world.giants[e.giant]; if (g) gsfx('breath', giantHead(g), 1, e.size); break; } // it heaves itself up again
       // a giant enraged by a kill near it: it roars at the one who cut (its eyes and its head are giantfig.js's), the nearer the louder; several at once roar one after another
       case 'giantRage': { const g = world.giants[e.giant]; if (!g) break; const at = giantHead(g); camera.getWorldPosition(_cp); const v = 1.2 * giantFalloff(_cp.distanceTo(at), g.size); if (v >= 0.015) Audio.roar(Math.min(1, v), panOf(at), g.size, 0.25 + 0.3 * (rageN++ % 4)); break; }
       case 'giantEat': { const g = world.giants[e.giant]; gsfx('eat', V3().fromArray(e.at), 1, g ? g.size : 1); break; }
@@ -1320,7 +1330,7 @@ function updateCamera(dt) {
   vmGun.position.x = 0.3 + Math.sin(performance.now() / 900) * 0.004 + (s.crawl ? Math.sin(performance.now() / 180) * 0.012 : 0);
   const flag = s.carry && world.flags ? world.flags.find(f => f.carrier === s) : null;
   updateViewModel({ hand: s.hand, blade: s.blade, twin: !!world.twin, blade2: !!s.blade2, carry: !!s.carry, flagColor: flag ? world.armies[flag.side].color : null, zombie: s.zombie, frozen: s.fr.arms, out: s.full,
-    grab: !!(s.grab && s.contact), crawl: !!(s.crawl && s.contact), hold: !!s.hold, stowed: !!s.stowed, guard: !!s.guard, slashT: P.slashT, throwT: P.throwT, arc: s.arc ? s : null }, dt);
+    grab: !!(s.grab && s.contact), crawl: !!(s.crawl && s.contact), hold: !!s.hold, stowed: !!s.stowed, guard: !!s.guard, slashT: P.slashT, throwT: P.throwT, arc: s.arc ? s : null, me: s }, dt);
 }
 /* weight in your own view (the motion setting off leaves none of it): a slight bank into a hard turn under gravity, a hit-pause of a couple of frames
    when a blade bites, and hands that lag a fast turn, bob with the walk, kick on a hit and pull in as a rope fires. None of it moves the aim, which is P's */
@@ -1354,6 +1364,7 @@ function goreEvent(e, mine) {
     case 'giantDrop': flingFrom(e.giant); break;
     case 'giantDown': if (at) gush(at, _gd.set(0, 1, 0), 2, 1); break; // the nape cut: a giant bleeds too, darker
     case 'giantArm': if (at) gush(at, _gd.set(0, 0.5, 0), 1.2, 1); break;
+    case 'giantKnee': case 'giantBlind': if (at) gush(at, _gd.set(0, e.type === 'giantBlind' ? 0.2 : 0.5, 0), e.type === 'giantBlind' ? 0.8 : 1.2, 1); break; // a wound bleeds as an arm does
     case 'giantSwat': case 'giantCrush': if (at) gush(at, _gd.set(0, 1, 0), e.type === 'giantCrush' ? 1.6 : 0.8); break;
   }
 }
@@ -1467,7 +1478,7 @@ function renderWatchList() {
 const ANIM = { ms: 0, n: 0 }; // what drawing the bodies and moving the camera and the hands costs: milliseconds over n frames, read by a check
 let freecam = null; // debug only: hold the camera somewhere to look at the world from outside a body
 let last = performance.now(), acc = 0, manual = false, fpsN = 0, fpsT = 0, fps = 0, fpsLog = 0, fpsForced = null; renderer.info.autoReset = false;
-let tap = null, seatWas = null; // the debug hook's: a listener round every tick, and the seat a pilot left to watch his own battle
+let tap = null, drawHook = null, seatWas = null; // the debug hook's: a listener round every tick, and the seat a pilot left to watch his own battle
 function simStep() {
   if (me()) setCommand(world, myPilot, buildCommand());
   for (const m of world.soldiers) (m.ppos || (m.ppos = V3())).copy(m.pos);
@@ -1516,10 +1527,10 @@ function frame(now) {
   let animT = performance.now();
   renderSoldiers(world, state.mode === 'play' || state.mode === 'intro' ? s : null, state.attract || state.watching ? null : mySide(), P.selected, dt);
   ANIM.ms += performance.now() - animT; ANIM.n++;
+  if (world.giants) { renderGiants(world, s, dt); const ng = s && (state.mode === 'play' || state.mode === 'outro') && !state.paused ? nearestGiant(world, s.pos) : null, n = ng ? ng.near : 0; Audio.giantBreath(n * n, ng && ng.g ? panOf(giantHead(ng.g)) : 0, ng && ng.g ? ng.g.size : 1); dreadEl().style.opacity = (n * n * 0.85).toFixed(3); }
+  else if (dreadDiv) { dreadDiv.style.opacity = 0; Audio.giantBreath(0); } // (the figures first: a blade in a giant is drawn on its figure)
   renderBlades(world, dt); renderFlags(world); if (world.vents) pulseVents();
   renderBlood(world, dt); goreVeil(s, dt);
-  if (world.giants) { renderGiants(world, s, dt); const ng = s && (state.mode === 'play' || state.mode === 'outro') && !state.paused ? nearestGiant(world, s.pos) : null, n = ng ? ng.near : 0; Audio.giantBreath(n * n, ng && ng.g ? panOf(giantHead(ng.g)) : 0, ng && ng.g ? ng.g.size : 1); dreadEl().style.opacity = (n * n * 0.85).toFixed(3); }
-  else if (dreadDiv) { dreadDiv.style.opacity = 0; Audio.giantBreath(0); }
   viewModel.visible = !freecam && !state.watching; speedFx(null); FX.wind = FX.pull = 0; // updateCamera sets them again for your own view
   if (freecam) { camera.position.copy(freecam.p); camera.lookAt(freecam.t); camera.fov = 50; camera.updateProjectionMatrix(); }
   else if (state.mode === 'intro') introCamera(dt);
@@ -1533,6 +1544,7 @@ function frame(now) {
   bladeAir(now);
   ribbons = renderLines(world, state.mode === 'play' && !freecam ? s : null); Audio.wind(FX.wind, FX.pull, gravOn() && (state.mode === 'play' || state.mode === 'outro'));
   updateFx(dt);
+  if (drawHook && world && !skip) drawHook(world); // the workbench's sword lab: its overlay, laid on just before the picture is drawn
   if (!skip && !(performance.now() < FX.holdUntil)) render(); // a hold (a giant cut down): the last picture stays up while everything else runs on
 }
 const AUTO_START = isTouch ? 1 : 2; // a phone starts at Medium; auto quality climbs or steps down from there
@@ -1625,6 +1637,8 @@ $('startBtn').addEventListener('click', () => { Audio.init(); Audio.click(); sho
 $('trainBtn').addEventListener('click', () => { Audio.init(); Audio.click(); startBattle('train'); lockMouse(); });
 $('practiceBtn').addEventListener('click', () => { Audio.init(); Audio.click(); startBattle('train', { practice: true }); lockMouse(); });
 $('helpBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openHelp('title'); });
+// the Sandbox (sandbox.html, its own page, in this tab): every situation and screen, the sword lab first, and a way back here. The game inside the sandbox's frame has no use for it
+$('sandboxBtn').addEventListener('click', () => { Audio.click(); location.href = 'sandbox.html'; }); if (window.self !== window.top) $('sandboxBtn').hidden = true;
 $('pauseHelp').addEventListener('click', () => { Audio.click(); openHelp('pause'); });
 $('helpClose').addEventListener('click', () => { Audio.click(); closeHelp(); });
 $('newsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openNews(); });
@@ -1948,12 +1962,16 @@ window.__battleroom = {
   get watch() { return { ...V, following: V.id }; }, // a watcher's camera, to read back
   // for the workbench (the sandbox page). tap(fn): fn(world, 0) just before every tick of this page's own world and fn(world, 1) just after it, before its events are drained; null takes it away
   tap(fn) { tap = typeof fn === 'function' ? fn : null; },
+  // the sword lab: onDraw(fn) calls fn(world) each frame after the soldiers are posed and before the picture is drawn (null takes it away); drawnBlade(i, hand) is the blade soldier i was drawn with;
+  // C is this page's copy of the rules' constants and sim the rules' own blade helpers, so the lab asks the rules and never copies them. A built page has no /src/ to import, so the workbench reads them here
+  onDraw(fn) { drawHook = typeof fn === 'function' ? fn : null; }, drawnBlade, scene, viewModel, C: SIM_C, sim: { bladePose, bladePoseAt, swordOf, hitR },
   // watch a battle of your own with the game's watching camera, and take your seat back. While you watch, your suit gets no command: it is as a watcher has it, no pilot on this page
   spectate: spectateOwn, tune: TP, toggleTune,
   follow(id) { const s = world && world.soldiers[id]; if (s) follow(s); }, cycleFollow, toggleFree, // the watching camera's own moves
   step(n = 1) { for (let i = 0; i < n; i++) simStep(); },
   freezeLegs() { bind(world); return freezePart(mySoldier(), 'legs', null); }, // your legs, frozen as a hit freezes them: for a check that needs them so
   setManual(v) { manual = !!v; },
+  subTick(u) { acc = clamp(+u || 0, 0, 0.999) * STEP; }, // with the clock held: draw the next frames `u` of a tick past the last one, as a real frame between two ticks is drawn (the sword lab measures there)
   forceFps(v) { fpsForced = v; }, // the frame rate auto quality judges, for a check on a machine that can't reach it
   freecam(p, t) { freecam = p ? { p: V3(...p), t: V3(...t) } : null; },
   get wakeLock() { return wakeLock; }, camera, renderer, composer, beams, Music, Audio, stateHash: () => stateHash(world), get lastShot() { return lastShot; },

@@ -116,7 +116,37 @@ const field = (id, map, kind, rank, title, watch) => ({ id, group: map, rank, pl
   title, watch, tick: 60, seconds: 3, init: fieldInit, tell: fieldTell });
 const HUNT_IS = 'The hunt, as the Giants screen starts it: you and three bots against the room’s giants. Get behind one and cut the back of its neck, fast: it falls. Six down wins it; the clock running out loses it. The switch above sets how mad the giants are. ';
 
+
+// The sword lab: the lab, a small white room with gravity and nothing in it (battles.LAB), to try swords in. You stand on the ground with a dummy suit (the bot, asleep: it does only what the lab tells it)
+// 8 m in front of you, side-on, and one giant standing calm 20 m away (lab), or start 6 m behind that giant's back (lab-giant). Every giant stands where it is and sees nobody
+// (sight and feel 0 in this page's rules, and its wandering held), so nothing comes for you. The sword's length is the tuning panel's; the styles are the rows below; one sword or two is the switch.
+// The overlay and the readout are the page's (lab.js): they need the page, not only b and H, so they are not in here
+const labInit = behind => (b, H) => { const w = b.world, s = b.player, e = w.soldiers.find(m => m.army.side !== s.army.side), V = H.V; H.bot = e.id; H.alone = behind;
+  w.arms = 'twin'; w.twin = w.labTwin !== false; w.swing = true; w.def = { ...w.def, scoreTo: Infinity, timeLimit: Infinity }; w.timeLimit = Infinity;
+  const C = b.C; C.GIANT.sight = 0; C.GIANT.feel = 0; C.GIANT.fury = 0; // (this page's copy of the rules only: the frame is loaded again for every situation)
+  const y = s.pos.y, gs = w.giants || [], g = gs.slice().sort((p, q) => Math.hypot(p.pos.x, p.pos.z) - Math.hypot(q.pos.x, q.pos.z))[0]; H.giant = g ? g.i : -1;
+  for (const gi of gs) { gi.hunt = 0; gi.target = -1; gi.waitT = w.time + 1e6; gi.oddAt = 1e9; }
+  for (const m of [s, e]) { m.vel.set(0, 0, 0); m.spin.set(0, 0, 0); m.crawl = null; m.swing = null; m.shieldT = -99; m.blade = true; m.blade2 = w.twin; m.stowed = false; m.hand = 'blade'; }
+  const face = g ? new V(g.face[0], 0, g.face[1]) : new V(0, 0, 1), at = g ? new V(g.pos.x, y, g.pos.z) : new V(2, y, -18);
+  const me = behind ? at.clone().addScaledVector(face, -6) : at.clone().addScaledVector(face, 20), toG = at.clone().sub(me).setY(0).normalize();
+  s.pos.copy(me); b.P.bodyQ.setFromUnitVectors(new V(0, 0, -1), toG); b.P.pitch = 0; b.freecam(null);
+  if (behind) H.park([s.id]); else { const side = new V(toG.z, 0, -toG.x); e.army.inert = true; /* (asleep: its brain does nothing, and its command is only what the lab writes. Side-on, its sweep starting on the side away from you) */ H.place(e.id, me.clone().addScaledVector(toG, 8).toArray(), side.toArray(), 'blade'); e.blade = true; e.blade2 = w.twin; }
+  H.y0 = y; H.styles = H.styles || null; };
+const labTell = (b, H) => { const w = b.world, s = b.player, e = H.S(H.bot), g = H.giant >= 0 ? w.giants[H.giant] : null, st = H.styles;
+  for (const gi of w.giants || []) if (!gi.down && (gi.hunt || gi.target >= 0)) { gi.hunt = 0; gi.target = -1; gi.waitT = w.time + 1e6; } // a giant that was struck forgets it: the lab's giants stand
+  if (st && s) s.style = st.you; if (st && e && st.bot !== 'varies') e.style = st.bot;
+  const len = b.sim.swordOf(w), dg = g && s ? Math.hypot(g.pos.x - s.pos.x, g.pos.z - s.pos.z) : null;
+  return { ok: b.state.mode === 'play' && !!s && w.gravity > 0 && w.swing && (!g || g.hunt === 0), sword: len, twin: w.twin, giant: g ? g.i : null, giantDist: dg, dummy: !H.alone && e && !e.dormant ? e.id : null,
+    text: !s ? 'You are out.' : `Sword ${len.toFixed(2)} m, ${w.twin ? 'one in each hand' : 'one'}; your style ${s.style}. ${!H.alone && e && !e.dormant ? `The dummy is ${H.ice(e)}, ${s.pos.distanceTo(e.pos).toFixed(1)} m away. ` : ''}${g ? `The giant stands ${dg.toFixed(0)} m away${g.down ? ', down' : ''}.` : 'No giant here.'}` }; };
+const LAB_IS = 'The sword lab, under gravity: try a sword and see what the rules see. The magenta capsule is the blade as the rules test it (from the grip to the point, as thick as two blades must come to clash), the faint ones the poses the rules test between the last tick and this one; the magenta wire ball round a suit is what a blade must reach to hit it; on a giant the amber wire boxes are its body and the red one the back of its neck. A sword only held is nothing to the rules: only its grip is marked. The readout at the top left says what each swing did, as the events tell it, and how far the drawn point is from the rules’ point. ';
 export const SITUATIONS = [
+  // --- the sword lab: first in the list ---
+  { id: 'lab', group: 'lab', rank: 1, play: true, fp: true, map: 'lab', knobs: true, styles: true, lab: true, variants: 'labSwords', title: 'Sword lab: a dummy and a giant',
+    watch: 'You play this one: click the room and swing. ' + LAB_IS + 'The dummy stands 8 m in front of you, side-on (your sword is 7.5 m from the grip, so a step closer reaches it); the button The dummy swings makes it swing once in its style, so you can watch a blade from outside. The giant stands calm 20 m beyond it.',
+    mode: 'duel', tick: 60, seconds: 3, init: labInit(false), tell: labTell },
+  { id: 'lab-giant', group: 'lab', rank: 2, play: true, fp: true, map: 'lab', knobs: true, styles: true, lab: true, variants: 'labSwords', title: 'Sword lab: behind a giant',
+    watch: 'You play this one: click the room and swing. ' + LAB_IS + 'You start 6 m behind a giant that stands calm, looking away: fly up to the back of its neck and cut, and the readout says what the rules made of it.',
+    mode: 'duel', tick: 60, seconds: 3, init: labInit(true), tell: labTell },
   // --- played by you: the real swing, an experiment ---
   { id: 'duel-swing', group: 'dojo', rank: 1, variants: 'swing', styles: true, play: true, fp: true, map: 'dojo', title: 'You against one bot, with blades, in the dojo',
     watch: 'You play this one: click the room and fight. The room is the dojo, made for trying a fight: white, 28 m wall to wall, a grey line every 2 m, six grey blocks to rope to. You start 12 m apart. Both of you hold a blade and nothing else, and the bot fights as it does in any duel. Try: a cut while standing still; a cut with a movement key held, which picks the way the blade sweeps; a cut at the end of a rope swing; a rope fired into the bot and a cut as it pulls you together; a cut at the same moment as the bot. Press again late in a swing and the next follows it at once, back the other way. The style buttons below change how you and the bot swing, without restarting. A frozen suit thaws back at its own end; Restart puts you face to face again.',
@@ -280,6 +310,11 @@ export const SITUATIONS = [
 // whole constants module (C), for a value that is not in TUNE. `open` names the option a link with no variant opens
 // (the first, when it is not given); `head` replaces the "Open decision (issue #n)" in front of the title.
 export const VARIANTS = {
+  // the sword lab: one sword or one in each hand (marked on the world before the lab's init reads it)
+  labSwords: { head: 'Swords', title: 'one or two', open: 'two', options: [
+    { id: 'one', label: 'One sword', note: 'One sword, in the right hand.', build: w => { w.labTwin = false; } },
+    { id: 'two', label: 'Two swords', note: 'A sword in each hand, as the rooms with gravity issue them.', build: w => { w.labTwin = true; } },
+  ] },
   swing: { head: 'Experiment', title: 'the real swing', open: 'swing', options: [
     { id: 'today', label: 'Today: the cut lands at once', note: 'What ships: a cut lands the instant you press, on whoever is in front of you and in reach.', set: T => { T.swing = 0; } },
     { id: 'swing', label: 'A real swing', note: 'The blade sweeps an arc and hits what it passes through, as hard as it is moving against it: too slow and it only glances off and shoves, fast enough and it cuts like a whip. Two blades that meet clash, and the faster one wins. How long the sweep takes, how far round it goes and how many can follow one another is the style, chosen below.', set: T => { T.swing = 1; } },
@@ -319,6 +354,7 @@ export const STYLE_PICK = {
 // The drawer's groups of situations, in the order it shows them, under the section each belongs to. Each situation names its group (`group`)
 // and its place in it (`rank`, simple to complex). The one with `home: true` is what a link that names nothing opens: the forest duel
 export const SITUATION_GROUPS = [
+  { id: 'lab', section: 'Sword lab', title: 'Swords and their reach, as the rules see them' },
   { id: 'forest', section: 'Gravity rooms', title: 'The forest' },
   { id: 'wilds', section: 'Gravity rooms', title: 'The wilds' },
   { id: 'deepwood', section: 'Gravity rooms', title: 'The deepwood' },

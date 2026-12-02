@@ -5,13 +5,14 @@ import { GIANT, GRAV_STYLES, clamp } from '../sim/constants.js';
 // how long apart two of your giants may fall and still count as one run (DOUBLE, TRIPLE), and how soon after your dash a down is a DASH STRIKE (world seconds)
 export const CALLOUT = { chain: 6, dash: 1, ms: 1200 };
 // the callouts from the strongest down: when one tick earns several, the first of these is the one shown
-export const CALLOUT_ORDER = ['triple', 'double', 'dash', 'air', 'clean', 'giant'];
+export const CALLOUT_ORDER = ['triple', 'double', 'dash', 'air', 'clean', 'giant', 'blind', 'kneel'];
 
 /* createCallouts(): one a battle. take(events, ctx) reads one batch of events (one drain of the world) and returns the key of the callout it earns
    (a key of WORDS.callout), or null. ctx: { me (your soldier's id, -1 for none), time (world seconds), air (you are off the ground now), foe (id => a soldier on the other side),
    grav (a room with gravity: the callouts are the forest's, and nothing is called anywhere else) }.
    GIANT DOWN: a giant your cut dropped. DOUBLE, TRIPLE: the second, the third (or more) within CALLOUT.chain s of the one before. AIR KILL: a foe put Out by you while you are off the ground.
-   DASH STRIKE: a giant or a foe down by you within CALLOUT.dash s of your dash. CLEAN CUT: a cut of yours that decided (decisive: it froze the whole suit) */
+   DASH STRIKE: a giant or a foe down by you within CALLOUT.dash s of your dash. CLEAN CUT: a cut of yours that decided (decisive: it froze the whole suit).
+   KNEECAPPED: your cut lamed a giant's second knee and dropped it to its knees (giantKneel). BLINDED: your blade put out a giant's last eye (giantBlind with blind) */
 export function createCallouts() {
   let lastGiant = -1e9, run = 0, dashT = -1e9;
   return {
@@ -23,6 +24,8 @@ export function createCallouts() {
         else if (e.type === 'giantDown' && e.by === ctx.me) { run = ctx.time - lastGiant <= CALLOUT.chain ? run + 1 : 1; lastGiant = ctx.time; pick(run >= 3 ? 'triple' : run === 2 ? 'double' : 'giant'); if (ctx.time - dashT <= CALLOUT.dash) pick('dash'); }
         else if (e.type === 'out' && e.by === ctx.me && e.id !== ctx.me && ctx.foe && ctx.foe(e.id)) { if (ctx.time - dashT <= CALLOUT.dash) pick('dash'); if (ctx.air) pick('air'); }
         else if (e.type === 'cut' && e.by === ctx.me && e.speed != null && decisive(e)) pick('clean');
+        else if (e.type === 'giantKneel' && e.by === ctx.me) pick('kneel');
+        else if (e.type === 'giantBlind' && e.blind && e.by === ctx.me) pick('blind');
       }
       return best < 0 ? null : CALLOUT_ORDER[best];
     },

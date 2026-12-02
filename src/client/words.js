@@ -36,7 +36,7 @@ export const WORDS = {
   // Headings and buttons: the small line above (eyebrow), the heading, and what each button is called on that screen.
   // index.html names the entry (data-w="pause.resume") and carries the same words, for the moment before main.js fills it in. One action has one name on every screen:
   // Start, Back, Main menu, Play again, Resume, Leave room. "Back to the room" and "Back to Multiplayer" say where they go, which is not where Play again goes
-  title: { eyebrow: 'Battle School · Training Deck · Room 7', name: 'Battle Room', motto: 'The enemy\'s gate is down', start: 'Start', help: 'Help', settings: 'Settings' },
+  title: { eyebrow: 'Battle School · Training Deck · Room 7', name: 'Battle Room', motto: 'The enemy\'s gate is down', start: 'Start', help: 'Help', settings: 'Settings', sandbox: 'Sandbox' },
   news: { open: 'What\'s new', eyebrow: 'The latest versions', heading: 'What\'s new', back: 'Back' },
   help: {
     eyebrow: 'How to move', heading: 'Help', back: 'Back',
@@ -182,13 +182,17 @@ export const WORDS = {
   // the feed's line as the whip comes on. a: swing (the real swing is on), strong (the speed two suits must meet at, m/s)
   feed: { whip: a => a.swing ? `The whip is on: no jets. Meet them at ${a.strong} m/s or more and a swing that lands freezes the whole suit.` : 'The whip is on: the next cut goes through anything. No jets.' },
   // the callouts: one big word high over the crosshair for a great moment of yours in a room with gravity (juice.js decides which). Shown in capitals by style.css
-  callout: { giant: 'Giant down', double: 'Double', triple: 'Triple', air: 'Air kill', dash: 'Dash strike', clean: 'Clean cut' },
+  callout: { giant: 'Giant down', double: 'Double', triple: 'Triple', air: 'Air kill', dash: 'Dash strike', clean: 'Clean cut', kneel: 'Kneecapped', blind: 'Blinded' },
+  // the word by the crosshair when your blade wounds a giant: a knee cut through, an eye put out, its last eye
+  wound: { knee: 'Its knee gives', eye: 'An eye out', blind: 'It is blind' },
   // the kill feed's lines in a room with gravity. a: who (the one it happened to: 'you' or the HUD's label), by (the one who did it: 'you' or a label)
   kill: {
     giant: a => `${capital(a.who ?? 'you')} cut down a giant`,
     ate: a => `A giant ate ${a.who ?? 'you'}`,
     crushed: a => `A giant crushed ${a.who ?? 'you'}`,
     swatted: a => `A giant swatted ${a.who ?? 'you'} down`,
+    kneel: a => `${capital(a.who ?? 'you')} brought a giant to its knees`,
+    blind: a => `${capital(a.who ?? 'you')} blinded a giant`,
     put: a => `${capital(a.by ?? 'a foe')} put ${a.who ?? 'you'} down`,
   },
   // the fighting style of your swing, after the blade's line on the HUD (the real swing, an experiment)

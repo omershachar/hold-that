@@ -7,9 +7,12 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { L, H, HX, HY, R, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize, ARC, GRAV } from '../sim/constants.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { L, H, HX, HY, R, EYE, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize, ARC, GRAV } from '../sim/constants.js';
 import { pilotParts, pilotMaterials, scarfWind, streakOf, gasLeft, rangeMark, PILOT, SUIT as PILOT_SUIT } from './pilot.js';
-import { bladePoseAt, swordOf } from '../sim/index.js';
+import { bladePoseAt, swordOf, LAB } from '../sim/index.js';
+import { drawAngle, reachAlong } from './bladedraw.js';
+import { bladeShape, hiltBoxes } from './swordshape.js';
 import { SET } from './settings.js';
 import { dlog } from './diag.js';
 import { buildSphereRoom, starGeometry, starMaterial, orbDarkMaps, orbLitMap, lightOf, tintAt, STAR_NEON } from './sphere.js';
@@ -18,6 +21,7 @@ import { nearestSurface } from '../sim/physics.js';
 import { trunkRadius, canopyMasses, treeRand, SIDES, ROOTS, DENT } from './forest.js';
 import { springTo, springVec, leanOf, LEAN, rollPose, ROLL, stumble, collapse, COLLAPSE, swingTwist, followBlade, kick, spring } from './motion.js';
 import { makeFigures, dropFigures, poseFigures, figureEvent, mouthOf, setFigureGore, setFigureBleed, setFigureDetail } from './giantfig.js';
+import { bladesToDraw } from './bladelist.js';
 import { makeBlood, setCap, spray, stepBlood, stainScale } from './blood.js';
 
 // fog is mixed in before tone mapping, in linear light, in every built-in material: three mixes it after, in the screen's colours, so a picture drawn straight to the
@@ -138,7 +142,7 @@ export function setGateColor(gate, hex) { for (const gv of gatesOf(gate)) { gv.c
 const gateLight = [lightOf(0x4f9fd8), lightOf(0xc8431f)], _tint = new THREE.Color();
 function tintRooms() {
   const [c0, c1] = gateLight; hemi.color.setRGB(1, 1, 1).lerp(c0, 0.75); hemi.groundColor.setRGB(1, 1, 1).lerp(c1, 0.75);
-  if (forestOn || wildsOn) { hemi.color.copy(SKY_LIGHT); hemi.groundColor.copy(FLOOR_LIGHT); } // (a room with gravity takes no colour from the gates: its sky is above and its floor below)
+  if (forestOn || wildsOn) { hemi.color.copy(SKY_LIGHT); hemi.groundColor.copy(FLOOR_LIGHT); } else if (labOn) { hemi.color.copy(LAB_SKY); hemi.groundColor.copy(LAB_FLOOR); } // (a room with gravity takes no colour from the gates: its sky is above and its floor below)
   const p = room.geometry.attributes.position, col = room.geometry.attributes.color;
   for (let i = 0; i < p.count; i++) { tintAt(_tint, p.getZ(i), 60, c0, c1, 0.42); col.setXYZ(i, _tint.r, _tint.g, _tint.b); } col.needsUpdate = true;
   for (const r of Object.values(roundRooms)) r.setTint(c0, c1);
@@ -154,6 +158,8 @@ const ROOM_LOOK = {
   // the forest: daylight. Its sky is a mesh of its own (buildForest), so the background is only what shows before it is built. A warm low sun and a cool shade: the
   // ambient is the sky's blue and weaker, the sky light (hemi, turned to point up in setRoom) is blue above and the floor's green below, so an underside reads as shade in the wood
   forest: { bg: 0xcad9e2, ambient: [0xd6e1ec, 1.15], sun: [0xffe1b4, 2.6], sun2: [0xa9c4de, 0.45], hemi: 0.7, exposure: 1.0, bloom: [0, 1] },
+  // the lab: a white room lit from above, as the forest is: a white sky light and a grey one off the floor, so a body's underside reads as shade against the white
+  lab: { bg: 0xe9e9e4, ambient: [0xffffff, 0.9], sun: [0xffffff, 2.0], sun2: [0xe6ecf2, 0.4], hemi: 0.9, exposure: 1.0, bloom: [0, 1] },
   dojo: { bg: 0xe4e3de, ambient: [0xffffff, 1.25], sun: [0xffffff, 1.5], sun2: [0xffffff, 0.9], hemi: 0, exposure: 1.0, bloom: [0, 1] },
 };
 /* the dojo: a bare white box for trying a fight in, with a grey line every two metres to read speed, distance and which way is up by
@@ -181,6 +187,36 @@ function buildDojo() {
   // a gate is a dark outline round its opening, and nothing else
   const dark = new THREE.MeshBasicMaterial({ color: 0x23282d }), w = 0.22;
   for (const sg of [-1, 1]) for (const [sx, sy, px, py] of [[G * 2 + w * 2, w, 0, G + w / 2], [G * 2 + w * 2, w, 0, -G - w / 2], [w, G * 2, G + w / 2, 0], [w, G * 2, -G - w / 2, 0]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, 0.08), dark); m.position.set(px, py, sg * (H - 0.04)); g.add(m); }
+  scene.add(g); return g;
+}
+/* the lab (a room for development, with gravity): a clean white box 60 x 30 x 60 m for trying swords. The floor has a grid in metres drawn in its shader
+   (a faint line every metre, a firmer one every 5), one pixel wide at any range, to judge distance and speed by; the walls a faint line every 5 m, the
+   ceiling nothing. Unlit, so it is the same white in every corner, the floor a shade darker than the walls and the two pairs of walls a shade apart, so
+   the corners read. The bodies are lit from above as the forest's are, and a soft grey mark under each suit says how high it is. No sky, no fog.
+   A saber's white core is lost on the white, so here its glow is a deeper army colour (renderSoldiers) and carries the blade; dust is a grey haze (pMat's uSoft) */
+const LAB_SKY = new THREE.Color(0xffffff), LAB_FLOOR = new THREE.Color(0x8d8f93);
+let labRoom = null, labOn = false, labShade = null;
+function buildLab() {
+  const pos = [], gr = [], col = [], kind = [], idx = [];
+  // a flat rectangle on the plane where axis a is k, its other two axes lo to hi; its grid is laid by the room's metres, from the floor up on a wall
+  const rect = (a, k, b0, b1, d0, d1, shade, kd) => { const b = (a + 1) % 3, d = (a + 2) % 3, n = pos.length / 3;
+    for (const [u, v] of [[b0, d0], [b1, d0], [b0, d1], [b1, d1]]) { const p = [0, 0, 0]; p[a] = k; p[b] = u; p[d] = v; pos.push(...p); gr.push(b === 1 ? u + HY : u, d === 1 ? v + HY : v); col.push(shade, shade, shade); kind.push(kd); }
+    idx.push(n, n + 1, n + 2, n + 2, n + 1, n + 3); };
+  rect(1, -HY, -H, H, -HX, HX, 0.88, 0); rect(1, HY, -H, H, -HX, HX, 1, 2); // the floor (its plane's axes: z, x) and the ceiling
+  for (const sg of [-1, 1]) { rect(0, sg * HX, -HY, HY, -H, H, 0.97, 1); rect(2, sg * H, -HX, HX, -HY, HY, 0.93, 1); } // the walls (x: y, z; z: x, y)
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('grid', new THREE.Float32BufferAttribute(gr, 2)); geo.setAttribute('kind', new THREE.Float32BufferAttribute(kind, 1)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx);
+  const mat = new THREE.MeshBasicMaterial({ color: LAB.color, vertexColors: true, side: THREE.DoubleSide });
+  mat.onBeforeCompile = sh => {
+    sh.vertexShader = 'attribute vec2 grid;\nattribute float kind;\nvarying vec2 vGrid;\nvarying float vKind;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vGrid = grid; vKind = kind;');
+    sh.fragmentShader = 'varying vec2 vGrid;\nvarying float vKind;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  { vec2 w1 = max(fwidth(vGrid), vec2(1e-4)), g1 = abs(fract(vGrid - 0.5) - 0.5) / w1;
+    vec2 c5 = vGrid / 5.0, w5 = max(fwidth(c5), vec2(1e-4)), g5 = abs(fract(c5 - 0.5) - 0.5) / w5;
+    float l1 = (1.0 - min(min(g1.x, g1.y), 1.0)) * (1.0 - smoothstep(0.12, 0.4, max(w1.x, w1.y)));
+    float l5 = 1.0 - min(min(g5.x, g5.y) / 1.5, 1.0);
+    float d = vKind < 0.5 ? max(0.2 * l1, 0.42 * l5) : vKind < 1.5 ? 0.14 * l5 : 0.0;
+    diffuseColor.rgb *= 1.0 - d; }`); };
+  const g = new THREE.Group(); g.add(new THREE.Mesh(geo, mat));
+  labShade = shadeDiscs(); labShade.material.color.setHex(0x55585e); labShade.material.opacity = 0.3; g.add(labShade);
   scene.add(g); return g;
 }
 /* the forest (a room for development, with gravity): a box 160 x 90 x 160 m drawn as a place with a ground and a sky, all made here from code.
@@ -426,9 +462,9 @@ function fellTick(world) {
     const u = clamp((world.time - rec.t0) / rec.T, 0, 1), th = Math.PI / 2 * u * u; mesh.rotation.set(rec.dir[1] * th, 0, -rec.dir[0] * th); }
 }
 export function renderGiants(world, me, dt) { fellTick(world); if (giantFigs && giantFigs[0] && world.giants && giantFigs[0].g === world.giants[0]) poseFigures(giantFigs, world, camera, me, dt, wildsOn ? wildsFar || WILDS_FOG[GFX.level] : Infinity); }
-function forestShades(list) {
-  let n = 0; for (const s of list) { if (s.dormant || n >= FOREST_SHADES) continue; const p = s.rpos || s.pos, k = 0.45 + clamp((p.y + HY) / 60, 0, 1) * 0.9; _shadeM.compose(_shadeP.set(p.x, -HY + 0.04, p.z), _shadeQ, _shadeS.set(k, 1, k)); forestShade.setMatrixAt(n++, _shadeM); }
-  forestShade.count = n; forestShade.instanceMatrix.needsUpdate = true;
+function forestShades(list, mesh = forestShade) {
+  let n = 0; for (const s of list) { if (s.dormant || n >= FOREST_SHADES) continue; const p = s.rpos || s.pos, k = 0.45 + clamp((p.y + HY) / 60, 0, 1) * 0.9; _shadeM.compose(_shadeP.set(p.x, -HY + 0.04, p.z), _shadeQ, _shadeS.set(k, 1, k)); mesh.setMatrixAt(n++, _shadeM); }
+  mesh.count = n; mesh.instanceMatrix.needsUpdate = true;
 }
 /* the wilds (a room for development, with gravity, src/sim/wilds.js): a kilometre of blocks, drawn blocky on purpose. Every box but the trees and the giants is
    faces cut from one small atlas of 16-pixel tiles, one tile to a 4 m block, sharp up close (nearest) and smooth far off (mipmaps, read with textureGrad so a
@@ -585,19 +621,19 @@ function wildsShades(list, ground) {
   wildsShade.count = n; wildsShade.instanceMatrix.needsUpdate = true;
 }
 export function setRoom(map, beads = null) {
-  const blocky = map === 'wilds' || map === 'deepwood', on = map !== 'steel' && map !== 'dojo' && map !== 'forest' && !blocky, k = ROOM_LOOK[on ? 'sphere' : blocky ? 'forest' : map]; setRoomSize(map); dojoOn = map === 'dojo'; forestOn = map === 'forest'; wildsOn = blocky; // (the deepwood is drawn as the wilds are)
+  const blocky = map === 'wilds' || map === 'deepwood', on = map !== 'steel' && map !== 'dojo' && map !== 'forest' && map !== 'lab' && !blocky, k = ROOM_LOOK[on ? 'sphere' : blocky ? 'forest' : map]; setRoomSize(map); dojoOn = map === 'dojo'; forestOn = map === 'forest'; wildsOn = blocky; labOn = map === 'lab'; const grav = forestOn || wildsOn || labOn; // (the deepwood is drawn as the wilds are)
   if (forestOn && !forestRoom) forestRoom = buildForest(); if (forestRoom) forestRoom.visible = forestOn; scene.fog = forestOn ? forestFog : wildsOn ? wildsFog : null;
-  if (wildsOn && !wildsRoom) wildsRoom = buildWildsRoom(); if (wildsRoom) wildsRoom.visible = wildsOn;
+  if (wildsOn && !wildsRoom) wildsRoom = buildWildsRoom(); if (wildsRoom) wildsRoom.visible = wildsOn; if (labOn && !labRoom) labRoom = buildLab(); if (labRoom) labRoom.visible = labOn;
   if (!wildsOn && camera.far !== 900) { camera.far = 900; camera.updateProjectionMatrix(); } // (the wilds move it with their fog: wildsTick)
   for (const r of Object.values(roundRooms)) r.group.visible = false;
   round = null; if (on) { round = roundRooms[map] || (roundRooms[map] = buildSphereRoom(scene)); round.group.visible = true; round.setBeads(beads); }
   steelRoom.visible = map === 'steel'; if (dojoOn && !dojoRoom) dojoRoom = buildDojo(); if (dojoRoom) dojoRoom.visible = dojoOn;
-  starMesh.material = dojoOn ? dojoStarMat : starMat; setInk(dojoOn || forestOn || wildsOn);
+  starMesh.material = dojoOn ? dojoStarMat : starMat; setInk(dojoOn || grav); pMat.uniforms.uSoft.value = labOn ? 1 : 0;
   scene.background.setHex(k.bg); ambient.color.setHex(k.ambient[0]); ambient.intensity = k.ambient[1]; sun.color.setHex(k.sun[0]); sun.intensity = k.sun[1]; sun2.color.setHex(k.sun2[0]); sun2.intensity = k.sun2[1]; hemi.intensity = k.hemi;
-  hemi.position.set(0, forestOn || wildsOn ? 1 : 0, forestOn || wildsOn ? 0 : 1); tintRooms(); // (a room with gravity is lit from its sky; the others along their axis, gate to gate)
+  hemi.position.set(0, grav ? 1 : 0, grav ? 0 : 1); tintRooms(); // (a room with gravity is lit from its sky; the others along their axis, gate to gate)
   renderer.toneMappingExposure = k.exposure; bloom.strength = k.bloom[0]; bloom.threshold = k.bloom[1];
-  sun.position.copy(forestOn || wildsOn ? _sp.copy(FOREST_SUN).multiplyScalar(100) : SUN_STEEL); if (forestOn) forestQuality(); else if (!wildsOn) speedLines.visible = false;
-  starMesh.visible = !on && !forestOn && !wildsOn; for (const m of octaMesh) m.visible = on;
+  sun.position.copy(grav ? _sp.copy(FOREST_SUN).multiplyScalar(100) : SUN_STEEL); if (forestOn) forestQuality(); else if (!wildsOn) speedLines.visible = false;
+  starMesh.visible = !on && !grav; for (const m of octaMesh) m.visible = on;
 }
 
 /* stars */
@@ -619,7 +655,7 @@ function tintStars() {
   octaMesh.forEach((m, i) => m.material.emissive.copy(STAR_NEON).lerp(_tint.copy(gateLight[i]).multiplyScalar(1.5), 0.45));
 }
 export function setStars(stars, giants = null) {
-  const m = new THREE.Matrix4(), { octa, parts, of } = starHalves(stars), n = [0, 0]; starsNow = stars; if (forestOn) { buildTrees(stars); buildGiants(giants); }
+  const m = new THREE.Matrix4(), { octa, parts, of } = starHalves(stars), n = [0, 0]; starsNow = stars; if (forestOn) { buildTrees(stars); buildGiants(giants); } else if (labOn) buildGiants(giants, labRoom);
   if (wildsOn) { buildWilds(stars, giants); starMesh.count = 0; return; } // a few thousand boxes, drawn as blocks, trees and a town (buildWilds), not as stars
   for (const s of stars) { const k = of(s); m.compose(s.c, new THREE.Quaternion(), octa ? V3(s.s, s.s, s.s) : s.h.clone().multiplyScalar(2)); parts[k].setMatrixAt(n[k]++, m); }
   parts.forEach((p, k) => { p.count = n[k]; p.instanceMatrix.needsUpdate = true; }); tintStars();
@@ -649,6 +685,10 @@ const gunMat = new THREE.MeshStandardMaterial({ color: 0x14181b, roughness: 0.4,
 const ICE_EDGE = new THREE.Color(1.1, 2.4, 3.0);
 const edgeMat = new THREE.MeshBasicMaterial({ color: ICE_EDGE, transparent: true, opacity: 0.92 });
 const hiltMat = new THREE.MeshStandardMaterial({ color: 0x2b3d48, roughness: 0.3, metalness: 0.8 });
+// a sword's shape (swordshape.js), one unit long along +Y: a slim blade with a ridge and two edges, and a hilt with a guard and a pommel. In a room with gravity every sword is
+// drawn with them (saberLook); a drawing stretches them along the sword only, so a blade the rules' length is as slim as a short one
+const BLADE_GEO = (() => { const b = bladeShape(), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3)); g.setIndex(b.idx); g.computeVertexNormals(); return g; })();
+const HILT_GEO = mergeGeometries(hiltBoxes().map(([c, d]) => new THREE.BoxGeometry(...d).translate(...c))), BOX_GEO = new THREE.BoxGeometry(1, 1, 1);
 const instanced = (mat, n, geo = new THREE.BoxGeometry(1, 1, 1)) => { const im = new THREE.InstancedMesh(geo, mat, n); im.count = 0; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; scene.add(im); return im; };
 for (const k in PARTS) partMeshes[k] = instanced(PARTS[k].basic ? visorMat : soldierMat, MAX_SOLDIERS, PART_GEO[k]);
 const GLOVE = k => k.startsWith('hand') || k.startsWith('fing');
@@ -663,7 +703,7 @@ partMeshes.sheath = instanced(new THREE.MeshStandardMaterial({ color: 0x3f5563, 
    soft glow in the army's colour: a tapered tube whose faces fade toward its outline, drawn over the room (not added to it: the forest is pale, and light added to a pale sky is lost).
    Far off both are kept a few pixels wide, so a blade 60 m away is still a stroke and not a flicker. One instanced mesh holds every glow (both hands', thrown ones too): one draw call.
    A held glow hums (uHum, a slow uneven pulse; steady with the motion setting off) and a swinging one burns brighter. Weightless rooms keep their ice blades */
-const SABER_CORE = new THREE.Color(1.7, 1.7, 1.6), coreMat = new THREE.MeshBasicMaterial({ color: SABER_CORE, fog: false });
+const SABER_CORE = new THREE.Color(1.7, 1.7, 1.6), coreMat = new THREE.MeshBasicMaterial({ color: SABER_CORE, fog: false, vertexColors: true }); // (the blade's colours: its ridges full, its edges a shade under)
 const GLOW_GEO = new THREE.CylinderGeometry(0.55, 1, 1, 12, 1, true), GLOW = { uHum: { value: 1 }, uOp: { value: 0.9 } };
 const saberMat = () => new THREE.ShaderMaterial({ uniforms: { uHum: GLOW.uHum, uOp: GLOW.uOp, uColor: { value: new THREE.Color(1, 1, 1) } }, transparent: true, depthWrite: false,
   vertexShader: `uniform vec3 uColor; varying vec3 vC, vN, vV; varying float vY;
@@ -685,14 +725,15 @@ const saberMat = () => new THREE.ShaderMaterial({ uniforms: { uHum: GLOW.uHum, u
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }` });
-const GLOW_R = 0.12, GLOW_PX = 4, CORE_PX = 1.2, saberGlow = instanced(saberMat(), MAX_SOLDIERS * 2 + 64, GLOW_GEO), vmGlowMat = saberMat();
+const GLOW_R = 0.12, GLOW_NEAR = 0.03, GLOW_PX = 4, CORE_PX = 1.2, saberGlow = instanced(saberMat(), MAX_SOLDIERS * 2 + 64, GLOW_GEO), vmGlowMat = saberMat();
 let saberOn = false, gn = 0, pxM = 0.002; const _gm = new THREE.Matrix4(), _gp = V3(), _gq = new THREE.Quaternion(), _gs = V3(), _gcam = V3(), _gc = new THREE.Color();
 // the glow round the edge drawn at instance i of `src` (k: how bright), and that edge widened to a pixel or so where it is far
 function saberAt(src, i, col, k) {
   src.getMatrixAt(i, _gm); _gm.decompose(_gp, _gq, _gs); if (_gs.y < 1e-4) return;
   const d = _gp.distanceTo(_gcam), w = d * pxM * CORE_PX; if (_gs.x < w || _gs.z < w) { _gs.x = Math.max(_gs.x, w); _gs.z = Math.max(_gs.z, w); src.setMatrixAt(i, _gm.compose(_gp, _gq, _gs)); }
   if (gn >= saberGlow.instanceMatrix.count) return;
-  const r = Math.max(GLOW_R, d * pxM * GLOW_PX); _gs.set(r, _gs.y * 1.04, r); saberGlow.setMatrixAt(gn, _gm.compose(_gp, _gq, _gs)); saberGlow.setColorAt(gn++, _gc.copy(col).multiplyScalar(k));
+  // near, slim round a slim blade; from 22 m as wide as it always was
+  const r = Math.max(Math.min(GLOW_R, GLOW_NEAR + d * 0.004), d * pxM * GLOW_PX); _gs.set(r, _gs.y * 1.04, r); saberGlow.setMatrixAt(gn, _gm.compose(_gp, _gq, _gs)); saberGlow.setColorAt(gn++, _gc.copy(col).multiplyScalar(k));
 }
 /* the pilots of a room with gravity (pilot.js): the same meshes with their shapes and materials swapped, so a pilot costs the draw calls a suit does. The torso's and the helmet's
    shader read two numbers a soldier: iWind (where the scarf streams, how fast) and iFx (the gas left, hurt, the scarf's phase). Low draws coarser shapes */
@@ -734,9 +775,9 @@ const pGeo = new THREE.BufferGeometry();
 const pPos = new Float32Array(MAX_P * 3), pCol = new Float32Array(MAX_P * 3), pSize = new Float32Array(MAX_P), pLife = new Float32Array(MAX_P);
 const pVel = new Float32Array(MAX_P * 3), pAge = new Float32Array(MAX_P), pMax = new Float32Array(MAX_P); let pHead = 0;
 pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3)); pGeo.setAttribute('aColor', new THREE.BufferAttribute(pCol, 3)); pGeo.setAttribute('aSize', new THREE.BufferAttribute(pSize, 1)); pGeo.setAttribute('aLife', new THREE.BufferAttribute(pLife, 1));
-const pMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uInk: { value: 0 } }, // uInk: in a white room a spark is drawn dark, over the wall and not added to it
+const pMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uInk: { value: 0 }, uSoft: { value: 0 } }, // uInk: in a white room a spark is drawn dark, over the wall and not added to it. uSoft (the lab): its hue at one middle tone and half as solid, so dust is a grey haze on the white floor and not a black blot
   vertexShader: `attribute float aSize; attribute float aLife; attribute vec3 aColor; varying float vA; varying vec3 vC; void main(){ vC=aColor; vA=aLife; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=aSize*(420.0/max(1.0,-mv.z)); gl_Position=projectionMatrix*mv; }`,
-  fragmentShader: `uniform float uInk; varying float vA; varying vec3 vC; void main(){ vec2 d=gl_PointCoord-0.5; float r=length(d); if(r>0.5) discard; float a=(1.0-r*2.0)*vA; gl_FragColor=vec4(mix(vC*a*1.8,vC*0.22,uInk),mix(a,min(1.0,a*1.7),uInk)); }` });
+  fragmentShader: `uniform float uInk, uSoft; varying float vA; varying vec3 vC; void main(){ vec2 d=gl_PointCoord-0.5; float r=length(d); if(r>0.5) discard; float a=(1.0-r*2.0)*vA; vec3 ink=mix(vC*0.22,vC/max(max(vC.r,max(vC.g,vC.b)),1e-3)*0.4,uSoft); gl_FragColor=vec4(mix(vC*a*1.8,ink,uInk),mix(a,min(1.0,a*mix(1.7,0.9,uSoft)),uInk)); }` });
 const points = new THREE.Points(pGeo, pMat); points.frustumCulled = false; scene.add(points);
 export function emit(p, v, color, size, life, n = 1, spread = 1) {
   for (let i = 0; i < n; i++) { const k = pHead; pHead = (pHead + 1) % MAX_P;
@@ -810,21 +851,40 @@ const vmRightF = vmFingers(vmRight);
 { vmRight.add(vmGlove(0.11, 0.12, 0.13)); vmSleeve(vmRight, 0.11, 0.3, 0, 0, 0.2); }
 const vmLeft = new THREE.Group(); vmLeft.scale.setScalar(0.75); vmRig.add(vmLeft);
 const vmLeftF = vmFingers(vmLeft);
+// a first-person sword, in the glove's units (the glove is scaled 0.75, so a unit is 0.75 m), its length along -Z from the glove. Two looks: the ice blade of a weightless room (a box and a
+// cone), and the sword of a room with gravity (saberLook): the hilt in the glove with its guard, and the slim blade (swordshape.js) with the saber's glow along it. A sword's length
+// only ever stretches its blade along -Z, never across, so a blade the rules' length is still a blade a few centimetres wide and not a cone out of the fist
+const VM_GRIP = 0.17, VM_BW = 0.075, VM_BT = 0.03, VM_GLOW = 0.035; // where the blade starts (the guard), the blade's width and thickness across (BLADE's fractions of these), the glow's radius
+const VM_BLADE_GEO = BLADE_GEO.clone().translate(0, 0.5, 0).rotateX(-Math.PI / 2), VM_HILT_GEO = HILT_GEO.clone().rotateX(-Math.PI / 2); // (the blade from 0 to -1 on Z, its flat up the glove's Y)
 const vmSword = hand => { const g = new THREE.Group(); hand.add(g);
-  const hilt = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.16), hiltMat); hilt.position.z = -0.08; g.add(hilt);
-  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 0.03), hiltMat); guard.position.z = -0.16; g.add(guard);
-  const edge = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.09, 0.72), edgeMat); edge.position.z = -0.53; g.add(edge);
-  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.14, 4).rotateX(-Math.PI / 2), edgeMat); tip.scale.set(0.55, 1, 1); tip.position.z = -0.96; g.add(tip);
-  // the saber's glow (a room with gravity), along the edge: the tube's length is its Y, turned to the edge's -Z, so it grows with the edge
-  const glow = new THREE.Mesh(GLOW_GEO, vmGlowMat); glow.rotation.x = -Math.PI / 2; glow.scale.set(0.1, 0.72 * 1.06, 0.1); glow.visible = false; edge.add(glow);
-  g.userData.edge = edge; g.userData.tip = tip; g.userData.glow = glow; return g; };
-// a view-model sword's edge, `u` of the glove's units long (0.72 as built; the glove is scaled 0.75, so a unit is 0.75 m)
-const vmEdge = (g, u) => { const { edge, tip } = g.userData; if (edge.scale.z === u / 0.72) return; edge.scale.z = u / 0.72; edge.position.z = -0.17 - u / 2; tip.position.z = -0.17 - u - 0.07; };
+  const ice = new THREE.Group(); g.add(ice);
+  const hilt = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.16), hiltMat); hilt.position.z = -0.08; ice.add(hilt);
+  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 0.03), hiltMat); guard.position.z = -0.16; ice.add(guard);
+  const edge = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.09, 0.72), edgeMat); edge.position.z = -0.53; ice.add(edge);
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.14, 4).rotateX(-Math.PI / 2), edgeMat); tip.scale.set(0.55, 1, 1); tip.position.z = -0.96; ice.add(tip);
+  const sab = new THREE.Group(); sab.visible = false; g.add(sab);
+  const grip = new THREE.Mesh(VM_HILT_GEO, hiltMat); grip.scale.set(0.05, 0.045, VM_GRIP + 0.04); grip.position.z = 0.02 - (VM_GRIP + 0.04) / 2; sab.add(grip); // (its back end in the glove's palm)
+  const blade = new THREE.Mesh(VM_BLADE_GEO, coreMat); blade.position.z = -VM_GRIP; blade.scale.set(VM_BT, VM_BW, 1); sab.add(blade);
+  // the saber's glow along the blade: the tube's length is its Y, turned to -Z, and only its length follows the blade's
+  const glow = new THREE.Mesh(GLOW_GEO, vmGlowMat); glow.rotation.x = -Math.PI / 2; glow.scale.set(VM_GLOW, 1, VM_GLOW); sab.add(glow);
+  g.userData = { edge, tip, glow, ice, sab, blade, u: -1 }; return g; };
+// a view-model sword held, with gravity: it keeps its place in the view and its angle, and its blade is as long as puts its point the sword's length (swordOf) from the rules' grip
+// (EYE - ARC.drop under your eye), worked out in the room through the view model's own transform (the sway, the glove's scale, a narrow screen's squeeze): the point you see is as far off as the rules reach
+const _vs = V3(), _vq = V3(), _vg = V3();
+function vmReach(g, me) {
+  if (!g.visible) return; g.updateWorldMatrix(true, false); g.localToWorld(_vs.set(0, 0, -VM_GRIP)); g.localToWorld(_vq.set(0, 0, -VM_GRIP - 1)); const f = _vq.sub(_vs).length(); if (f < 1e-6) return; _vq.divideScalar(f);
+  _vg.copy(me.rpos || me.pos).addScaledVector(me.up, EYE - ARC.drop); const t = reachAlong(_vs, _vq, _vg, bladeLen); if (t != null) vmEdge(g, Math.max(0.1, t / f));
+}
+// a view-model sword's blade, `u` of the glove's units long from the guard to the point: the ice blade's edge and cone, or the sword's blade and its glow, stretched along -Z only
+const vmEdge = (g, u) => { const d = g.userData; if (d.u === u) return; d.u = u;
+  d.edge.scale.z = Math.max(0.01, u - 0.14) / 0.72; d.edge.position.z = -VM_GRIP - (u - 0.14) / 2; d.tip.position.z = -VM_GRIP - u + 0.07;
+  d.blade.scale.z = u; d.glow.scale.y = u * 1.04; d.glow.position.z = -VM_GRIP - u / 2; };
 {
   vmSleeve(vmLeft, 0.11, 0.3, 0, 0, 0.2);
   vmLeft.add(vmGlove(0.11, 0.12, 0.13));
 }
 const VM_BLADE = V3(0.75, -0.15, 0); // held point up and forward, so it reads as a blade and not a sliver
+const VM_BLADE_LONG = V3(0.55, 0.35, 0.5); // the same with gravity, where it is the sword's whole length: turned out and its flat a little to you, so it rises up the left of the view and never over the crosshair
 const vmBlade = vmSword(vmLeft); vmBlade.rotation.set(VM_BLADE.x, VM_BLADE.y, VM_BLADE.z);
 // the right hand's sword, where a soldier carries two (a room with gravity): hidden everywhere else
 const vmBlade2 = vmSword(vmRight); vmBlade2.visible = false;
@@ -836,8 +896,8 @@ const VM_REST = { p: V3(-0.3, -0.31, -0.62), r: V3(0.12, 0.15, 0.35) };
 // two swords, the left hand's (the right's is its mirror): carried low and wide with the points out, so the middle of the view is clear; in guard the hilts come in and the blades lean across each other. b: how the sword sits in the glove
 const VM_TWIN_SHORT = { p: V3(-0.43, -0.4, -0.6), r: V3(0.05, 0.1, 0.25), b: V3(0.26, 0.3, 0), gp: V3(-0.27, -0.47, -0.62), gr: V3(0.85, 0, -1.2), gb: V3(0.5, 0, 0) };
 // the same in a room with gravity, where a sword in hand is drawn at the rules' length (GRAV.sword: a normal one, BLADE.reach, unless the tuning panel makes it longer), so `longSword` names the drawing, not the blade:
-// at rest each lies flat and turned out, so its far end stays in the low side of the view; in guard they lean flatter and cross under the crosshair, not on it
-const VM_LONG = { ...VM_TWIN_SHORT, b: V3(0, 0.6, 0), gp: V3(-0.27, -0.52, -0.62), gr: V3(0.5, 0, -1.4) };
+// at rest each stands up and a little out on its own side of the view, its flat turned a little to you, so the two rise either side of the crosshair and never over it; in guard they lean flatter and cross under the crosshair, not on it
+const VM_LONG = { ...VM_TWIN_SHORT, p: V3(-0.36, -0.42, -0.58), r: V3(0.1, 0.12, 0.2), b: V3(0.45, 0.3, 0.6), gp: V3(-0.27, -0.52, -0.62), gr: V3(0.5, 0, -1.4) };
 const _rp = V3(), _rr = V3();
 export function updateViewModel(o, dt) {
   const now = performance.now(), t = now / 1000, k = 1 - Math.exp(-dt * 14);
@@ -872,8 +932,9 @@ export function updateViewModel(o, dt) {
   vmLeft.visible = !o.out; vmRight.visible = (!!o.stowed || tw) && !o.out;
   vmBlade.visible = !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry && (tw ? !!o.blade2 && (!o.arc || arcR) : !o.arc); vmFlag.visible = !!o.carry && !o.zombie;
   vmBlade2.visible = tw && !arcR; // a sword on its swing is drawn in the room, where the rules have it
-  { const b = tw ? (tg ? VM_TWIN.gb : VM_TWIN.b) : VM_BLADE; vmBlade.rotation.set(b.x, b.y, b.z); if (tw) vmBlade2.rotation.set(b.x, -b.y, -b.z); }
-  { const u = longSword ? restEdge() / 0.75 : 0.72; vmEdge(vmBlade, u); vmEdge(vmBlade2, u); } // with gravity a sword in the hand is drawn at the rules' length (GRAV.sword), as in the room
+  { const b = tw ? (tg ? VM_TWIN.gb : VM_TWIN.b) : longSword ? VM_BLADE_LONG : VM_BLADE; vmBlade.rotation.set(b.x, b.y, b.z); if (tw) vmBlade2.rotation.set(b.x, -b.y, -b.z); }
+  { const u = longSword ? restEdge() / 0.75 : 0.86; vmEdge(vmBlade, u); vmEdge(vmBlade2, u); } // with gravity a sword in the hand is drawn at the rules' length (GRAV.sword), as in the room
+  if (longSword && o.me) { vmReach(vmBlade, o.me); vmReach(vmBlade2, o.me); }
   if (o.carry && o.flagColor != null) vmFlag.userData.cloth.material.color.setHex(o.flagColor);
   vmGloveMat.color.set(o.frozen ? FROZEN_COLOR_VM : o.zombie ? 0x6f9a3e : pilotOn ? GLOVE_PILOT : GLOVE_VM);
   vmGun.visible = !o.zombie && !o.out && !o.frozen && o.hand === 'gun';
@@ -996,14 +1057,22 @@ const restEdge = () => longSword ? bladeLen - ARC_HAND - 0.06 : 0.82;
 // a pilot's speed streaks (three a pilot going fast)
 const arcTrail = instanced(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }), 224);
 const _pose = { grip: V3(), tip: V3() }, _ag = V3(), _ad = V3(), ORIGIN = V3(), NO_TURN = new THREE.Quaternion();
-let arcAlpha = 1; export const setArcAlpha = a => { arcAlpha = a; }; // how far the frame is between the last two ticks
-// the blade between the last two ticks, `back` radians behind where it is, riding with the body as drawn at `pos`: _ag the grip, _ad the way it points, _pose.tip the point. false when `s` is not swinging.
-// th0 and th are the angles the rules turned the blade to on the last two ticks (under gravity it first draws back, below 0), so the frame between them is an angle between them
+let arcAlpha = 1, drawTick = 0; export const setArcAlpha = a => { arcAlpha = a; }; // how far the frame is past the last tick (toward the next), and that tick (renderSoldiers sets it)
+// the blade this frame, `back` radians behind where it is, riding with the body as drawn at `pos`: _ag the grip, _ad the way it points, _pose.tip the point. false when `s` is not swinging.
+// A frame after a tick is drawn on the way from that tick's angle to the next one's (drawAngle), never between the last two: the blade on screen is where the rules have tested it or about to
 function arcPose(s, pos, back = 0) {
-  const a = s.arc; if (!a) return false; const th = a.th0 + (a.th - a.th0) * arcAlpha - back; if (th < -(a.bk || 0) && back) return false;
+  const a = s.arc; if (!a) return false; const th = drawAngle(a, drawTick, arcAlpha) - back; if (th < -(a.bk || 0) && back) return false;
   if (!bladePoseAt(s, bladeLen, th, _pose)) return false;
   _ad.subVectors(_pose.tip, _pose.grip).normalize(); _ag.copy(_pose.grip).sub(s.pos).add(pos); _pose.tip.sub(s.pos).add(pos); return true;
 }
+// For the workbench's sword lab: the blade soldier i was last drawn with (hand 1 the right sword, 0 the left), read back from its edge's matrix: where the drawn edge starts and where
+// its point is, in the world, or null when it was not drawn. It reads the picture, never the rules, so the lab can measure the gap between the two
+const _dm = new THREE.Matrix4(), _dq = new THREE.Quaternion(), _dc = V3(), _ds = V3();
+export function drawnBlade(i, hand = 1, out = { from: V3(), tip: V3() }) {
+  const m = hand ? partMeshes.edge : partMeshes.edge2; if (i >= m.count) return null; m.getMatrixAt(i, _dm); _dm.decompose(_dc, _dq, _ds); if (_ds.y < 1e-6) return null;
+  _dir.set(0, 1, 0).applyQuaternion(_dq); out.from.copy(_dc).addScaledVector(_dir, -_ds.y / 2); out.tip.copy(_dc).addScaledVector(_dir, _ds.y / 2); return out;
+}
+export { scene };
 const _bp = V3(), _kn = V3(), _an = V3(), _toe = V3();
 const BACK_HILT = V3(0.16, 0.72, -0.2), BACK_GUARD = V3(0.1, 0.58, -0.2), BACK_TIP = V3(-0.14, -0.2, -0.2);
 const ALL = [...Object.keys(PARTS), ...RIG, 'gun', 'edge', 'hilt', 'sheath', 'edge2', 'hilt2'];
@@ -1045,7 +1114,7 @@ function swStrip(off, pos, col, trail, f, hot = false) {
 function swingFx(s, pos, A, now) {
   const a = s.arc;
   if (a && s.blade && !s.zombie) {
-    const ang = a.ang ?? ARC_MED, lo = -(a.bk || 0), th = clamp(a.th0 + (a.th - a.th0) * arcAlpha, lo, ang), from = Math.max(lo, th - ang * (a.st === 'strong' ? 0.45 : 0.34));
+    const ang = a.ang ?? ARC_MED, lo = -(a.bk || 0), th = clamp(drawAngle(a, drawTick, arcAlpha), lo, ang), from = Math.max(lo, th - ang * (a.st === 'strong' ? 0.45 : 0.34));
     // live: the blade has turned the sweep's way from the lowest angle it reached this swing (read off the angles drawn, so a mirror, whose th0 is th between snapshots, reads it too)
     if (A.swArc !== a) { A.swArc = a; A.swLow = th; } if (th < A.swLow) A.swLow = th; const live = th > A.swLow + 1e-4 || (!a.bk && th > 0);
     let ok = true; for (let j = 0; j <= SW_SEG && ok; j++) ok = swingAt(s, lo + (ang - lo) * j / SW_SEG, A.path, j, SW_IN);
@@ -1075,11 +1144,18 @@ function renderFlashes(now) {
 
 // a sword in the glove just posed (_v2 the end of the glove, _sh the way the forearm points), of a soldier with two: on along the forearm, lifted a little so it does not hang at the ground; in guard it leans across the other
 const TW_LIFT = V3(0, 0.55, 0.35), ROPE_BLADE = [V3(-0.35, -0.55, 0.75), V3(0.35, -0.55, 0.75)]; // a sword in a hand on a rope points out ahead and away, never along the rope it would hide in
+// a held sword's point (_tip, in the body's frame), from the hilt's end (_v3) along the arm (_sh). With gravity it is where the rules would have it: the sword's length (swordOf) from their grip
+// (EYE - ARC.drop up the body's axis, as a swing's), so a sword in the hand reaches exactly as far as the same sword swung; the hilt stays in the glove
+const _hw = V3(), _hdw = V3(), _hg = V3();
+function heldTip(s, pos, q, sc) {
+  let t = null; if (longSword) { _hw.copy(_v3).multiplyScalar(sc).applyQuaternion(q).add(pos); _hdw.copy(_sh).applyQuaternion(q); _hg.copy(pos).addScaledVector(s.up, EYE - ARC.drop); t = reachAlong(_hw, _hdw, _hg, bladeLen); }
+  _tip.copy(_v3).addScaledVector(_sh, t != null ? t / sc : restEdge());
+}
 // the swing's blade as last drawn (_ad, just set by arcDraw), in the frame of the body as drawn: where its follow-through starts from
 function keepFollow(A, arm, q) { A.ftDir.copy(_ad).applyQuaternion(_qi.copy(q).invert()); A.ftArm = arm; }
-function handSword(i, hilt, edge, pos, q, sc, gk, up, whip, we, ft = 0, ftDir = null) {
+function handSword(s, i, hilt, edge, pos, q, sc, gk, up, whip, we, ft = 0, ftDir = null) {
   _sh.add(TW_LIFT).normalize(); if (gk > 0.01) _sh.lerp(up, gk).normalize(); if (ft > 0.001) _sh.lerp(ftDir, Math.min(ft, 1.2)).normalize(); // the follow-through
-  _v3.copy(_v2).addScaledVector(_sh, 0.08); _tip.copy(_v3).addScaledVector(_sh, restEdge());
+  _v3.copy(_v2).addScaledVector(_sh, 0.08); heldTip(s, pos, q, sc);
   hilt.setMatrixAt(i, boneMatrix(pos, q, _v2, _v3, 0.05, 0.05, sc));
   edge.setMatrixAt(i, boneMatrix(pos, q, _v3, _tip, 0.03, 0.1, sc)); if (whip && we < 32) whipEdge.setMatrixAt(we++, boneMatrix(pos, q, _v3, _tip, 0.09, 0.2, sc));
   return we;
@@ -1097,7 +1173,7 @@ let drawFrame = 0;
 // ticks, and the orientation eased toward the sim's (the AI turns in steps, a body should not)
 export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   const list = world.soldiers, n = list.length, now = performance.now(), slate = world.round; let fi = 0, bi = 0, od = 0, ol = 0, wi = 0, we = 0, mi = 0; ai = 0; sn = 0;
-  bladeLen = swordOf(world); longSword = world.gravity > 0; saberLook(longSword);
+  bladeLen = swordOf(world); longSword = world.gravity > 0; drawTick = world.tick; saberLook(longSword);
   const pl = world.gravity > 0 && !slate; pilotLook(pl, GFX.level === 0); if (pl) { PM.uTime.value = now / 1000; camera.getWorldPosition(_camW); camera.getWorldQuaternion(_camQ); } // a room with gravity: the pilots (pilot.js)
   for (const k of ALL) partMeshes[k].count = n;
   partMeshes.edge2.count = partMeshes.hilt2.count = world.twin ? n : 0;
@@ -1193,13 +1269,13 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
         (s.handL || (s.handL = V3())).copy(_v2).multiplyScalar(sc).applyQuaternion(q).add(pos); // where a carried flag goes
         // the ice blade, gripped in the left glove and pointing on along the forearm
         if (sw.twin) { partMeshes.sheath.setMatrixAt(i, HIDE); // two swords: this arm's is the right hand's (the other is drawn with the other arm, below), and none is on the back
-          if (sw.arc === 0 && arcDraw(i, s, pos, sc)) keepFollow(A, 0, q); else { if (rig.rope[0]) _sh.copy(ROPE_BLADE[0]); we = handSword(i, partMeshes.hilt, partMeshes.edge, pos, q, sc, rig.gk, sw.s1 ? TWIN.up[0] : GUARD_UP, s.whip, we, A.ftArm === 0 ? ft : 0, A.ftDir); }
+          if (sw.arc === 0 && arcDraw(i, s, pos, sc)) keepFollow(A, 0, q); else { if (rig.rope[0]) _sh.copy(ROPE_BLADE[0]); we = handSword(s, i, partMeshes.hilt, partMeshes.edge, pos, q, sc, rig.gk, sw.s1 ? TWIN.up[0] : GUARD_UP, s.whip, we, A.ftArm === 0 ? ft : 0, A.ftDir); }
         } else if (s.arc && s.blade && !s.zombie && arcDraw(i, s, pos, sc)) keepFollow(A, 0, q); // swinging: drawn along the rules' own pose
         else if (s.blade && !s.zombie && !s.carry && s.hand === 'blade') {
           if (rig.rope[0]) _sh.copy(ROPE_BLADE[0]).add(TW_LIFT).normalize(); // on a rope: out ahead, not along the rope
           if (rig.gk > 0.01) _sh.lerp(GUARD_UP, rig.gk).normalize(); // in guard it stands up across the body
           if (A.ftArm === 0 && ft > 0.001) _sh.lerp(A.ftDir, Math.min(ft, 1.2)).normalize(); // the follow-through
-          _v3.copy(_v2).addScaledVector(_sh, 0.08); _tip.copy(_v3).addScaledVector(_sh, restEdge());
+          _v3.copy(_v2).addScaledVector(_sh, 0.08); heldTip(s, pos, q, sc);
           partMeshes.hilt.setMatrixAt(i, boneMatrix(pos, q, _v2, _v3, 0.05, 0.05, sc));
           partMeshes.edge.setMatrixAt(i, boneMatrix(pos, q, _v3, _tip, 0.03, 0.1, sc)); partMeshes.sheath.setMatrixAt(i, HIDE); if (s.whip && we < 32) whipEdge.setMatrixAt(we++, boneMatrix(pos, q, _v3, _tip, 0.09, 0.2, sc));
         } else if (s.blade && !s.zombie) { // on the back, hilt over the shoulder
@@ -1212,7 +1288,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
       if (side === 1) { // the second sword, the left hand's
         if (!sw.s1) { partMeshes.hilt2.setMatrixAt(i, HIDE); partMeshes.edge2.setMatrixAt(i, HIDE); }
         else if (sw.arc === 1 && arcDraw(i, s, pos, sc, partMeshes.hilt2, partMeshes.edge2)) keepFollow(A, 1, q);
-        else { if (rig.rope[1]) _sh.copy(ROPE_BLADE[1]); we = handSword(i, partMeshes.hilt2, partMeshes.edge2, pos, q, sc, rig.gk, TWIN.up[1], s.whip, we, A.ftArm === 1 ? ft : 0, A.ftDir); }
+        else { if (rig.rope[1]) _sh.copy(ROPE_BLADE[1]); we = handSword(s, i, partMeshes.hilt2, partMeshes.edge2, pos, q, sc, rig.gk, TWIN.up[1], s.whip, we, A.ftArm === 1 ? ft : 0, A.ftDir); }
       }
     }
     swingFx(s, pos, A, now); // the swing's path and trail
@@ -1241,8 +1317,8 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   if (saberOn) { // the sabers: a glow round every edge drawn this frame, brighter on a swing; your own held one is the view model's
     camera.getWorldPosition(_gcam); pxM = 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(200, window.innerHeight);
     const t = now / 1000; GLOW.uHum.value = SET.motion ? 0.86 + 0.09 * Math.sin(t * 9.1) + 0.05 * Math.sin(t * 23.7) : 1;
-    for (let i = 0; i < n; i++) { const s = list[i], col = colorOf(s.army), k = s.arc ? 2 : 1.5; saberAt(partMeshes.edge, i, col, k); if (world.twin) saberAt(partMeshes.edge2, i, col, k); }
-    if (hide) vmGlowMat.uniforms.uColor.value.copy(colorOf(hide.army)).multiplyScalar(1.5);
+    for (let i = 0; i < n; i++) { const s = list[i], col = colorOf(s.army), k = (s.arc ? 2 : 1.5) * (labOn ? 0.6 : 1); saberAt(partMeshes.edge, i, col, k); if (world.twin) saberAt(partMeshes.edge2, i, col, k); }
+    if (hide) vmGlowMat.uniforms.uColor.value.copy(colorOf(hide.army)).multiplyScalar(labOn ? 0.9 : 1.5);
   }
   saberGlow.count = gn; saberGlow.visible = gn > 0; saberGlow.instanceMatrix.needsUpdate = true; if (saberGlow.instanceColor) saberGlow.instanceColor.needsUpdate = true;
   for (const k of ALL) { partMeshes[k].instanceMatrix.needsUpdate = true; if (partMeshes[k].instanceColor) partMeshes[k].instanceColor.needsUpdate = true; }
@@ -1254,7 +1330,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   orbDark.count = od; orbLit.count = ol; orbDark.instanceMatrix.needsUpdate = orbLit.instanceMatrix.needsUpdate = true;
   markFill.count = markEdge.count = mi; markFill.instanceMatrix.needsUpdate = markEdge.instanceMatrix.needsUpdate = true; if (markFill.instanceColor) markFill.instanceColor.needsUpdate = true;
   beaconMesh.count = bi; beaconMesh.instanceMatrix.needsUpdate = true; if (beaconMesh.instanceColor) beaconMesh.instanceColor.needsUpdate = true;
-  if (forestOn) forestShades(list); else if (wildsOn) wildsShades(list, world.groundAt);
+  if (forestOn) forestShades(list); else if (labOn) forestShades(list, labShade); else if (wildsOn) wildsShades(list, world.groundAt);
 }
 
 /* thrown blades: tumbling end over end in flight, half buried in the steel where they stopped */
@@ -1321,15 +1397,25 @@ export function renderBlood(world, dt) {
   looseMesh.instanceMatrix.needsUpdate = true; if (looseMesh.instanceColor) looseMesh.instanceColor.needsUpdate = true;
 }
 const MAX_BLADES = 64;
-const flyEdge = instanced(edgeMat, MAX_BLADES), flyHilt = instanced(hiltMat, MAX_BLADES);
-const _ax = V3(), _tq = new THREE.Quaternion();
+const _drawList = [], flyEdge = instanced(edgeMat, MAX_BLADES), flyHilt = instanced(hiltMat, MAX_BLADES);
+const _ax = V3(), _tq = new THREE.Quaternion(), _gi = new THREE.Matrix4(), _gt = V3();
+/* a thrown blade in a giant (b.giant: the rules seat it in the giant's boxes each tick) is drawn on the figure: where it went in, kept in the figure's body frame from the first frame it is seen there,
+   so it rides the walk, the limp, the knees and the fall as the figure plays them (the rules lay a dead giant's boxes down at once; the figure topples over seconds). Into _v (where its tip is) and _dir.
+   False: draw it where the rules have it (no figure, a figure not drawn, or a giant still toppling when the blade first went in) */
+function inGiant(b) {
+  const F = giantFigs && giantFigs[b.giant]; if (!F || !F.root.visible || F.g !== (b.gw || F.g)) return false;
+  F.body.updateWorldMatrix(true, false);
+  if (!b.gl) { if (F.g.down && F.fall < 0.97) return false; _gi.copy(F.body.matrixWorld).invert(); b.gw = F.g; b.gl = [b.pos.clone().applyMatrix4(_gi), b.pos.clone().add(b.dir).applyMatrix4(_gi)]; } // (once a blade: its tip and a point along it, in the body's frame)
+  _v.copy(b.gl[0]).applyMatrix4(F.body.matrixWorld); _gt.copy(b.gl[1]).applyMatrix4(F.body.matrixWorld); _dir.subVectors(_gt, _v); if (_dir.lengthSq() < 1e-9) return false; _dir.normalize(); return true;
+}
 export function renderBlades(world, dt) {
   const now = performance.now(), long = world.gravity > 0, el = long ? swordOf(world) - ARC_HAND - 0.06 : 0.85; let n = 0; // with gravity a thrown sword flies and sticks at the rules' length (GRAV.sword: normal unless tuned)
-  for (const b of world.blades) {
-    if (n >= MAX_BLADES) break;
-    _dir.copy(b.state === 'stuck' || b.state === 'in' ? b.dir : b.state === 'loose' || b.state === 'rope' ? _ax.set(0.3, 1, 0.2) : b.vel); /* on a rope it hangs, turning a little */ if (_dir.lengthSq() < 1e-6) _dir.set(0, 0, 1); _dir.normalize();
+  for (const b of bladesToDraw(world.blades, MAX_BLADES, _drawList)) { // (live ones first: a cap full of stuck blades never hides a thrown one, bladelist.js)
+    const gb = b.giant != null && b.state === 'stuck' && inGiant(b); // (in a giant: _v and _dir from its figure)
+    if (!gb) { _dir.copy(b.state === 'stuck' || b.state === 'in' ? b.dir : b.state === 'loose' || b.state === 'rope' ? _ax.set(0.3, 1, 0.2) : b.vel); /* on a rope it hangs, turning a little */ if (_dir.lengthSq() < 1e-6) _dir.set(0, 0, 1); _dir.normalize(); }
     _bq.setFromUnitVectors(Y_AXIS, _dir);
-    if (b.state !== 'stuck' && b.state !== 'in') { _ax.set(1, 0, 0); _tq.setFromAxisAngle(_ax, (now - (b.seen || (b.seen = now))) / 1000 * (b.state === 'fly' ? 26 : b.state === 'rope' ? 3.5 : 2)); _bq.multiply(_tq); _v.copy(b.pos); }
+    if (gb) _v.addScaledVector(_dir, long ? 0.15 - el / 2 : -0.3); // the tip a little deeper in its flesh
+    else if (b.state !== 'stuck' && b.state !== 'in') { _ax.set(1, 0, 0); _tq.setFromAxisAngle(_ax, (now - (b.seen || (b.seen = now))) / 1000 * (b.state === 'fly' ? 26 : b.state === 'rope' ? 3.5 : 2)); _bq.multiply(_tq); _v.copy(b.pos); }
     else _v.copy(b.pos).addScaledVector(_dir, b.state === 'in' ? (long ? 0.12 - el / 2 : -0.3) : long ? -el / 2 : -0.42); // the tip is in the wall, or in the suit
     _s.set(0.035, el, 0.11); _m4.compose(_v, _bq, _s); flyEdge.setMatrixAt(n, _m4);
     _v2.set(0, long ? -el / 2 - 0.08 : -0.5, 0).applyQuaternion(_bq).add(_v); _s.set(0.06, 0.16, 0.06); _m4.compose(_v2, _bq, _s); flyHilt.setMatrixAt(n, _m4);
@@ -1344,7 +1430,10 @@ export function renderBlades(world, dt) {
 function saberLook(on) {
   if (on === saberOn) return; saberOn = on; const m = on ? coreMat : edgeMat;
   partMeshes.edge.material = partMeshes.edge2.material = flyEdge.material = m;
-  for (const g of [vmBlade, vmBlade2]) { g.userData.edge.material = g.userData.tip.material = m; g.userData.glow.visible = on; }
+  // the shapes: a sword (swordshape.js) with gravity, the ice blade's plain boxes without
+  for (const k of [partMeshes.edge, partMeshes.edge2, flyEdge]) k.geometry = on ? BLADE_GEO : BOX_GEO;
+  for (const k of [partMeshes.hilt, partMeshes.hilt2, flyHilt]) k.geometry = on ? HILT_GEO : BOX_GEO;
+  for (const g of [vmBlade, vmBlade2]) { g.userData.ice.visible = !on; g.userData.sab.visible = on; }
 }
 
 /* ropes: from the shoulder to the anchor, one ribbon each, two for a soldier with two, out of a pool, facing the camera and the same width on screen along its whole length, so it stays a line at any range, your own included.

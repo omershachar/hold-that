@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { R, V3, EYE, BLADE, WHIP, LINE, GUARD, GRAV, GIANT, TUNE, ARC, MAGNET, STEP, STYLES, stylesOf, STRIKE, clamp, swordOf, whipOf, dsin, dcos, sq } from './constants.js';
 import { dacos, dasin } from './dmath.js';
-import { dropGiant, cutArm, armOf, hurtGiant, napeNeed, fistSwing } from './giants.js';
+import { dropGiant, cutArm, armOf, hurtGiant, napeNeed, fistSwing, giantBoxAt, stickInGiant, kneeOf, eyeHit, cutKnee, blindEye, heardBlow } from './giants.js';
 import { hitR } from './combat.js';
 import { setStrike, cutRopes, ropeNear, ropeAt, ropeOn, _share } from './line.js';
 import { afterLosing, carries } from './weapons.js';
@@ -282,17 +282,23 @@ function arcGiant(s, dt) {
   for (const weak of [true, false]) for (let k = 1; k <= N; k++) {
     const ph = poseAt(s, a.th0 + (a.th - a.th0) * k / N, _g, _bd);
     for (const g of W.giants) { const far = g.h * 0.7 + 4; if (g.down || Math.abs(g.pos.x - _g.x) > far || Math.abs(g.pos.z - _g.z) > far) continue;
+      // the point into an eye, from in front of it, at giantCut: put out, and the blade stops there
+      if (!weak && (_g.x - g.pos.x) * g.face[0] + (_g.z - g.pos.z) * g.face[1] > 0) { const sw = swordOf(W); _s0.copy(_g).addScaledVector(_bd, sw * 0.8); _s1.copy(_g).addScaledVector(_bd, sw); const e = eyeHit(g, _s0, _s1);
+        if (e >= 0) { const sp = bladeVel(s, ph, sw, dt, _still, _vr).length(); if (sp >= GRAV.giantCut) { endArc(s, null, true, true); blindEye(g, e, s, _s1); return; } } }
       if (!weak) for (let j = 0; j < 2; j++) { if (g.arms[j].off > W.time) continue; const th = armOf(g, j, _s0, _s1), sw = swordOf(W);
         for (let m = 1; m <= 4; m++) { const r = sw * m / 4; _bp.copy(_g).addScaledVector(_bd, r); if (segDist3(_bp, _s0, _s1) > th + 0.15) continue;
           const sp = bladeVel(s, ph, r, dt, g.arms[j].vel, _vr).length(); endArc(s, null, true, true);
           if (sp >= GRAV.giantCut) cutArm(g, j, s, sp); else { emit('glance', { id: -1, giant: g.i, arm: j, by: s.id, speed: sp, at: _bp.toArray() }); hurtGiant(g, s, 'arm'); }
-          return; } }
+          heardBlow(g, s); return; } }
       if (weak) { if ((_g.x - g.pos.x) * g.face[0] + (_g.z - g.pos.z) * g.face[1] > -GIANT.napeFrom * g.sc || !inBox(_g, _bd, g.weak)) continue;
         const far = Math.min(swordOf(W), _in[1]), sp = bladeVel(s, ph, far, dt, _still, _vr).length(), at = _g.clone().addScaledVector(_bd, (_in[0] + far) / 2);
         endArc(s, null, true, true);
         if (sp >= napeNeed(g, s)) dropGiant(g, s, sp, at); else { emit('glance', { id: -1, giant: g.i, by: s.id, speed: sp, at: at.toArray() }); hurtGiant(g, s, 'nape'); } // (mad: a glance at the nape is a mad spin)
         return; }
-      if (a.gh !== g.i) for (const b of g.boxes) if (inBox(_g, _bd, b)) { a.gh = g.i; emit('giantHit', { giant: g.i, by: s.id, weak: false, at: _g.clone().addScaledVector(_bd, _in[0]).toArray() }); hurtGiant(g, s, 'body'); break; } // (a.gh: the giant this swing has already struck)
+      if (a.gh !== g.i) for (const b of g.boxes) if (inBox(_g, _bd, b)) {
+        if (b === g.boxes[0]) { const far = Math.min(swordOf(W), _in[1]); _bp.copy(_g).addScaledVector(_bd, (_in[0] + far) / 2); const kn = kneeOf(g, _bp); // (through a knee at giantCut: lamed, and the blade stops in it)
+          if (kn >= 0) { const sp = bladeVel(s, ph, far, dt, _still, _vr).length(); if (sp >= GRAV.giantCut && cutKnee(g, kn, s, sp, _bp)) { endArc(s, null, true, true); return; } } }
+        a.gh = g.i; emit('giantHit', { giant: g.i, by: s.id, weak: false, at: _g.clone().addScaledVector(_bd, _in[0]).toArray() }); hurtGiant(g, s, 'body'); heardBlow(g, s); break; } // (a.gh: the giant this swing has already struck)
     }
   }
 }
@@ -411,6 +417,7 @@ export function bladesStep(dt) {
   for (const s of W.soldiers) s.spiked = false;
   for (let i = W.blades.length - 1; i >= 0; i--) {
     const b = W.blades[i];
+    if (b.giant != null) continue; // (in a giant: it goes with it, giants.js seatInGiant, and is nobody's)
     if (b.state === 'in') { inBody(b, i); continue; }
     if (b.state === 'rope') { onRope(b, i, dt); continue; }
     if (snag(b)) continue;
@@ -442,11 +449,20 @@ export function bladesStep(dt) {
       // where it bit, or in a suit already frozen through, it stays in. Off a plate, a frozen limb or a moment's grace it glances and drifts, for anyone to take
       if (froze || hit.full) stickIn(b, hit, part);
       else { _d.copy(b.vel).multiplyScalar(-0.08).add(hit.vel); b.vel.copy(_d); b.state = 'loose'; b.t = W.time; }
-    } else {
+    } else if (W.giants && W.giants.length && (_gb = giantBoxAt(b.pos))) biteGiant(b, _gb.g, _gb.j, sp, t);
+    else {
       b.state = 'stuck'; b.vel.set(0, 0, 0); nearestSurface(b.pos, _n, 0); b.pos.addScaledVector(_d, 0.25); // driven in
       emit('stick', { b: b.id, at: b.pos.toArray(), dir: _d.toArray() });
     }
   }
-  // the oldest blades stuck in the walls melt away so the room does not fill with ice
-  let stuck = 0; for (let i = W.blades.length - 1; i >= 0; i--) if (W.blades[i].state === 'stuck' && ++stuck > MAX_STUCK) W.blades.splice(i, 1);
+  // the oldest blades stuck in the walls melt away so the room does not fill with ice (the ones in giants stay)
+  let stuck = 0; for (let i = W.blades.length - 1; i >= 0; i--) if (W.blades[i].state === 'stuck' && W.blades[i].giant == null && ++stuck > MAX_STUCK) W.blades.splice(i, 1);
+}
+// a thrown blade bites a giant (b.pos is where it met box j, having come t m this tick at sp m/s): into an eye it puts it out; through a knee at giantCut it lames it; anywhere else it is a blow.
+// Whatever it did, it stays in the giant (giants.js stickInGiant), alive or dead
+let _gb = null;
+function biteGiant(b, g, j, sp, t) {
+  const by = W.soldiers[b.owner]; _p.copy(b.pos).addScaledVector(b.dir, -Math.max(t, 0.5)); const e = eyeHit(g, _p, b.pos), kn = j === 0 && sp >= GRAV.giantCut ? kneeOf(g, b.pos) : -1;
+  if (!g.down && !(e >= 0 && blindEye(g, e, by, b.pos)) && !(kn >= 0 && cutKnee(g, kn, by, sp, b.pos))) { emit('giantHit', { giant: g.i, by: by.id, weak: false, thrown: true, at: b.pos.toArray() }); hurtGiant(g, by, 'body'); heardBlow(g, by); }
+  emit('stick', { b: b.id, at: b.pos.toArray(), dir: b.dir.toArray(), giant: g.i }); stickInGiant(b, g, j);
 }

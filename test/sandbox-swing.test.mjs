@@ -14,9 +14,9 @@ test('the duel with blades has the swing switch, and its switch turns the swing 
   } finally { C.TUNE.swing = was.swing; C.ARC.weak = was.weak; }
 });
 
-test('both duels offer every style the rules have, for you and for the bot, and a link that names none opens medium against a bot that varies', () => {
+test('both duels and the sword lab offer every style the rules have, for you and for the bot, and a link that names none opens medium against a bot that varies', () => {
   const names = Object.keys(C.STYLES);
-  assert.deepEqual(SITUATIONS.filter(s => s.styles).map(s => s.id), ['duel-swing', 'duel-swing-big']);
+  assert.deepEqual(SITUATIONS.filter(s => s.styles).map(s => s.id), ['lab', 'lab-giant', 'duel-swing', 'duel-swing-big']);
   assert.deepEqual(STYLE_PICK.you.options, names); assert.deepEqual(STYLE_PICK.bot.options, [...names, 'varies']);
   assert.equal(STYLE_PICK.you.open, 'medium'); assert.equal(STYLE_PICK.bot.open, 'varies'); assert.equal(STYLE_PICK.you.key, 'style'); assert.equal(STYLE_PICK.bot.key, 'bot');
   for (const o of STYLE_PICK.bot.options) assert.ok(STYLE_PICK.note[o], o);

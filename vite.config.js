@@ -19,7 +19,8 @@ function serviceWorker() {
     apply: 'build',
     generateBundle(_, bundle) {
       const icons = fs.readdirSync(new URL('./public/icons', import.meta.url)).filter(f => /\.(svg|png)$/.test(f)).map(f => `icons/${f}`);
-      const files = [...Object.keys(bundle).filter(f => f !== 'index.html'), ...icons, 'manifest.webmanifest'].sort();
+      // (the pages are written after this hook: the game's is './', below in sw.js, and the sandbox's is named here)
+      const files = [...Object.keys(bundle).filter(f => !f.endsWith('.html')), 'sandbox.html', ...icons, 'manifest.webmanifest'].sort();
       const version = crypto.createHash('sha256').update(files.join('\n')).digest('hex').slice(0, 12);
       const src = fs.readFileSync(new URL('./src/client/sw.js', import.meta.url), 'utf8').replace("'__VERSION__'", JSON.stringify(version)).replace('__PRECACHE__', JSON.stringify(files));
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: src });
@@ -28,7 +29,7 @@ function serviceWorker() {
 }
 
 // The workbench's relay (tools/bench-relay.mjs), inside the dev server and only when `mise run sandbox` asks for it
-// (BENCH=1): an agent's commands reach the sandbox page through it. Never in a build, and never on the live game's port.
+// (BENCH=1): an agent's commands reach the sandbox page through it. Never in a build (the built sandbox works without it), and never on the live game's port.
 function bench() {
   return {
     name: 'battleroom-bench',
@@ -54,7 +55,8 @@ export default defineConfig({
   base: './',
   define: { __APP_VERSION__: JSON.stringify(version) },
   plugins: [serviceWorker(), bench()],
-  build: { target: 'es2022', outDir: 'dist', chunkSizeWarningLimit: 900 },
+  // two pages: the game, and the sandbox (sandbox.html), which the title's Sandbox button opens. The service worker precaches both
+  build: { target: 'es2022', outDir: 'dist', chunkSizeWarningLimit: 900, rollupOptions: { input: { main: fileURLToPath(new URL('./index.html', import.meta.url)), sandbox: fileURLToPath(new URL('./sandbox.html', import.meta.url)) } } },
   // allowedHosts: the dev server answers by this machine's tailnet name too, not only by address
   server: { port: 5173, allowedHosts: ['.ts.net'], proxy: { '/api': target, '/log': target, '/logs': target, '/ws': { target, ws: true } } },
 });

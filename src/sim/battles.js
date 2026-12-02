@@ -148,6 +148,11 @@ export const DOJO_STARS = [[9, 0, 0, 3], [-9, 0, 0, 3], [0, 9, 6, 3], [0, -9, 6,
 export const DOJO_BATTLES = ['duel', 'tdm']; // what the dojo holds, and the forest; anything else asked for there is played in the default room
 export const dojoLayout = () => DOJO_STARS.map(([x, y, z, s]) => [x, y, z, s, s, s]);
 
+/* The lab (constants: ROOM_SIZE.lab, GROUND_START.lab): a bare white room with gravity, for trying swords. No boxes at all: its floor, walls and ceiling are the room's own, footing and anchors as the forest's are.
+   battles: what it holds; anything else asked for there is played in the default room. giant: the one giant [x, z, facing (quarter turns from +x), size], standing on the floor in the middle and looking at side 0's end.
+   color: the room's surfaces, for the page to draw (the rules see no colour) */
+export const LAB = { battles: ['duel'], giant: [0, 0, 1, 1], color: 0xf2f2ee };
+
 /* The forest: trunks on a grid with every one moved a little by the seed, the same from either end (mirrored through the room's middle), and a few boughs.
    n: trunks a row, and rows. pitch: metres between grid points. jitter: the most a trunk is moved, each way. thick, tall: a trunk's side and its height, least to most.
    boughs: how many on each half. bough: [length out from its trunk's middle, thickness]. boughAt: its height over the ground, least to most (under the shortest trunk's top). floor: the ground's y.

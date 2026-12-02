@@ -15,6 +15,7 @@ import { eyeGlow } from './juice.js';
 
 const SKIN = new THREE.MeshLambertMaterial({ color: 0xd8d1c3 }), SHADE = new THREE.MeshLambertMaterial({ color: 0xb3a998 }), DARK = new THREE.MeshLambertMaterial({ color: 0x1b1214 });
 const RIBS = new THREE.MeshLambertMaterial({ vertexColors: true }), TEETH = new THREE.MeshLambertMaterial({ color: 0xece6d2 });
+const WOUND = new THREE.MeshLambertMaterial({ color: 0x3d0508 }); // a wound: a knee cut through, an eye put out
 const PUPIL = new THREE.MeshBasicMaterial({ color: 0xe9e4d4 }), EMBER = new THREE.Color(2.4, 0.2, 0.025), RAW = new THREE.Color(0xc4826e); // the nape's skin: the figure's own tone, a little raw
 // a limb is a capsule one unit long (caps included), so limb() lays it from point to point as it laid a box
 const LIMB = new THREE.CapsuleGeometry(0.5, 0.7, 4, 10); LIMB.scale(1, 1 / 1.7, 1); const LIMB_LO = new THREE.CapsuleGeometry(0.5, 0.7, 1, 6); LIMB_LO.scale(1, 1 / 1.7, 1);
@@ -99,7 +100,9 @@ function figure(g) {
   // no glow and no marker: a patch of skin a shade rawer than the rest, and a dark seam across it, that a player who knows looks for and finds close up. Sized and placed from the rules' box each frame (napeFit)
   F.nape = new THREE.Mesh(BALL, new THREE.MeshLambertMaterial({ color: tone.clone().lerp(RAW, 0.3), emissive: 0x080201 })); head.add(F.nape);
   F.seam = mesh(BALL, new THREE.MeshLambertMaterial({ color: tone.clone().lerp(RAW, 0.5).multiplyScalar(0.5) }), head); napeFit(F, null); // (the seam is a part of the skin, no draw of its own)
-  for (let j = 0; j < 2; j++) { F.legs.push({ thigh: mesh(LIMB, SHADE, body), shin: mesh(LIMB, SHADE, body), foot: mesh(BALL, SHADE, body) });
+  // the wounds, hidden until the rules give them (g.knees, g.eyes): a dark gash at each knee, and a put-out eye's socket full of blood (F.eyes[i] is the rules' eye 1 - i: the figure's +x is its left)
+  F.eyeW = F.eyes.map(p => { const [x, y] = p.userData.at, m = mesh(PIT, WOUND, face, x, y - 0.01, 0.76, 0.17, 0.1, 0.1); m.visible = false; return m; });
+  for (let j = 0; j < 2; j++) { F.legs.push({ thigh: mesh(LIMB, SHADE, body), shin: mesh(LIMB, SHADE, body), foot: mesh(BALL, SHADE, body), cut: mesh(BALL, WOUND, body) }); F.legs[j].cut.visible = false;
     F.arms.push({ up: mesh(LIMB, SKIN, body), fore: mesh(LIMB, SKIN, body), hand: mesh(BALL, F.HAND, body), fingers: [0, 1, 2, 3].map(() => mesh(LIMB, F.HAND, body)), lag: V3(), lagV: V3(), init: false }); F.fine.push(...F.arms[j].fingers); }
   skinFigure(F); return F;
 }
@@ -175,7 +178,8 @@ export function dropFigures(figs) { for (const F of figs || []) { F.root.parent 
 export function figureEvent(figs, e) {
   const F = figs && figs[e.giant]; if (!F) return; const now = performance.now();
   switch (e.type) { case 'giantEat': F.eatT = now; F.bloodT = now; break; case 'giantWindup': F.windT = now; F.windDur = (e.T || 0.4) + 0.2; break; case 'giantReach': case 'giantSwipe': F.windT = now; break; case 'giantScream': F.screamT = now; break; case 'giantLunge': F.lungeT = now; break; case 'giantLeap': F.leapT = now; break;
-    case 'giantRage': F.rage = e.rage || 0; F.rageT = now; F.snapT = now; F.screamT = now; break; } // enraged by a kill: its head snaps round to the cutter, its jaw drops in a roar, and its eyes burn as long as its fury lasts
+    case 'giantRage': F.rage = e.rage || 0; F.rageT = now; F.snapT = now; F.screamT = now; break;
+    case 'giantKnee': case 'giantBlind': F.hurtT = now; F.screamT = now; break; } // a wound: it rears back with its jaw wide // enraged by a kill: its head snaps round to the cutter, its jaw drops in a roar, and its eyes burn as long as its fury lasts
 }
 
 const S = j => j ? -1 : 1; // a side's x in the figure: the rules' right hand (1) is the figure's -x
@@ -188,7 +192,10 @@ export function poseFigures(figs, world, cam, me, dt, far = Infinity) {
   for (const F of figs || []) { const g = F.g, k = g.sc, mode = typeof g.mode === 'string' ? g.mode : '';
     const dist = Math.hypot(g.pos.x - _cam.x, g.pos.z - _cam.z), vis = dist < far + g.h, fine = dist < FINE + g.h; F.root.visible = vis; if (!vis) continue;
     if (fine !== F.near) { F.near = fine; for (const m of F.fine) m.visible = fine; }
-    F.root.position.copy(g.pos); F.root.rotation.y = Math.PI / 2 - g.yaw; const kw = g.kw || k, low = typeof g.low === 'number' ? clamp(g.low, 0.3, 1) : 1; F.root.scale.set(kw, k * low, kw); F.head.scale.set(k / kw, 1 / low, k / kw); // as wide and as low as the rules have it, so the nape is where the weak spot is
+    F.root.position.copy(g.pos); F.root.rotation.y = Math.PI / 2 - g.yaw; const kw = g.kw || k, low = typeof g.low === 'number' ? clamp(g.low, 0.3, 1) : 1;
+    // on its knees (both lamed: g.kneel, and g.knelt while it rises again): not squashed but sunk, the legs folded under it, its head as low as the rules have it (kn: 0 standing, 1 down on them)
+    const kn = g.knelt || g.kneel || mode === 'kneel' ? clamp((1 - low) / (1 - GIANT.knee.low), 0, 1) : 0, ys = kn > 0 ? Math.min(1, low / GIANT.knee.low) : low, drop = GIANT.height * (ys - low);
+    F.root.scale.set(kw, k * ys, kw); F.head.scale.set(k / kw, 1 / ys, k / kw); // as wide and as low as the rules have it, so the nape is where the weak spot is
     // falling: like a tree, slow and then fast over its feet, landing with a jolt and a give; up again slowly when it stands
     if (g.down) { if (F.downT < 0) F.downT = now; F.fall = giantFall((now - F.downT) / 1000); } else { F.downT = -1; F.fall = Math.max(0, F.fall - dt / 2.5); }
     const u = g.phase % 2, sw = Math.sin(Math.PI * u), a = g.act, stride = GIANT.stride * GIANT.height * 0.5, at = a ? (world.time - a.t0) / a.T : 0;
@@ -199,10 +206,12 @@ export function poseFigures(figs, world, cam, me, dt, far = Infinity) {
     // the body: pitched over when it falls, runs, crawls or lunges; its weight rolling over the foot it stands on and sinking at every step
     springTo(F.lean, 0.38 * run + 1.15 * crawl + 0.4 * lunge - 0.25 * leap, 6, dt);
     F.body.rotation.x = F.fall * Math.PI / 2 * 0.98; // (only a fall tips the whole body: anything else would carry the nape off the rules' weak spot)
-    F.body.position.y = -0.45 * Math.abs(sw) * (1 + run) ; F.body.position.x = 0.2 * Math.cos(Math.PI * u); F.body.rotation.z = 0.07 * sw;
+    // a lamed knee: the body lurches down and over onto it each time it bears the weight (leg 0 bears it while leg 1 is lifted, sw > 0)
+    const lame0 = !!(g.knees && g.knees[0]), lame1 = !!(g.knees && g.knees[1]), on0 = lame0 ? Math.max(0, sw) : 0, on1 = lame1 ? Math.max(0, -sw) : 0, hurt = kick((now - (F.hurtT || -1e9)) / 1000, 0.9);
+    F.body.position.y = (-0.45 * Math.abs(sw) * (1 + run) - 0.9 * (on0 + on1)) * (1 - kn) - drop; F.body.position.x = 0.2 * Math.cos(Math.PI * u); F.body.rotation.z = 0.07 * sw + 0.1 * (on1 - on0) * (1 - kn);
     // the shoulders: wound back for a blow, then through it; the chest heaving slowly
     springTo(F.twist, a && a.kind === 'swipe' ? S(a.arm) * (at < GIANT.windup ? -0.45 * wind : 0.35 * Math.sin(Math.PI * clamp((at - GIANT.windup) / (1 - GIANT.windup), 0, 1))) : a && a.kind === 'grab' ? -S(a.arm) * 0.25 * wind : 0, 9, dt);
-    F.torso.rotation.set(0.28 + 0.6 * F.lean.x + 0.3 * climb + (a && a.kind === 'swipe' ? 0.25 * Math.sin(Math.PI * clamp(at, 0, 1)) : 0) + (a && a.kind === 'hold' ? -0.15 : 0) - 0.12 * wind, F.twist.x, 0);
+    F.torso.rotation.set(0.28 + 0.6 * F.lean.x + 0.3 * climb + (a && a.kind === 'swipe' ? 0.25 * Math.sin(Math.PI * clamp(at, 0, 1)) : 0) + (a && a.kind === 'hold' ? -0.15 : 0) - 0.12 * wind + 0.08 * kn - 0.3 * hurt, F.twist.x, 0);
     F.torso.scale.set(F.tsx * (1 + 0.015 * Math.sin(t * 1.3 + F.seed)), 1, F.tsx * (1 + 0.025 * Math.sin(t * 1.3 + F.seed)));
     for (let j = 0; j < 2; j++) { const L = F.legs[j], s = S(j), ph = Math.cos(Math.PI * u) * (j ? -1 : 1), lift = Math.max(0, Math.sin(Math.PI * u) * (j ? 1 : -1));
       _hip.set(s * 0.95, 8.1, 0); let fy = lift * (1.1 + 0.8 * run), fz = ph * stride * (1 + 0.3 * run);
@@ -210,7 +219,12 @@ export function poseFigures(figs, world, cam, me, dt, far = Infinity) {
       if (crawl) { fy = 0.4 + lift * 0.8; fz = -1.5 + ph * stride * 0.5; } // on all fours: the knees under the body
       if (leap > 0) { fy += 3.2 * leap; fz += (j ? 1.5 : -1) * leap; } // in a leap the legs are flung, one forward, one back
       if (climb) { fy = 3.4 + lift * 1.2; fz = 1.6; } // clinging: knees splayed out like an insect's, the feet against the trunk
-      _foot.set(s * (1.15 + 0.6 * leap + 1.9 * climb), 0.45 + fy, fz); joint(_hip, _foot, 4.1, 4.1, _bend.set(0, 0, 1), _knee);
+      const lame = !!(g.knees && g.knees[j]); if (lame) { fy *= 0.3; fz *= 0.6; } // a lamed leg is dragged: barely lifted, a short stiff step
+      _foot.set(s * (1.15 + 0.6 * leap + 1.9 * climb + (lame ? 0.3 : 0)), 0.45 + fy, fz); joint(_hip, _foot, 4.1, 4.1, _bend.set(0, 0, 1), _knee);
+      if (kn > 0) { const dy = Math.max(0, _hip.y - drop - 0.75), kz = Math.sqrt(Math.max(0, 16.81 - dy * dy)); // on its knees: each knee on the ground in front of the hip, the shin laid back flat behind it (the ground is at drop in the body's frame)
+        _knee.lerp(_f1.set(s * 1.3, drop + 0.75, kz), kn); _foot.lerp(_f2.set(s * 1.25, drop + 0.45, kz - 3.9), kn); }
+      L.cut.visible = lame; if (lame) { L.cut.position.set(_knee.x, _knee.y, _knee.z + 0.62 * F.lw); L.cut.scale.set(0.6 * F.lw, 0.42, 0.3); // the gash across the front of the knee, and it bleeds
+        if (gore && bleedFn && fine && Math.random() < dt * 1.5) { L.cut.updateWorldMatrix(true, false); _b.setFromMatrixPosition(L.cut.matrixWorld); bleedFn(_b, _down, 1, 0.5, 0.2, 1, 1.3); } }
       limb(L.thigh, _hip, _knee, 1.35 * F.lw, 1.45 * F.lw); limb(L.shin, _knee, _foot, 1.05 * F.lw, 1.1 * F.lw); L.foot.position.set(_foot.x, _foot.y - 0.15, _foot.z + 0.55); L.foot.scale.set(0.6, 0.32, 1.15); L.foot.quaternion.identity(); }
     // the arms: from the shoulder to where the rules have the hand, the elbow out and back; the fingers spread in a swipe and close round what it holds. A lamed arm hangs and swings loose
     F.root.updateMatrixWorld(true); _inv.copy(F.body.matrixWorld).invert();
@@ -237,8 +251,10 @@ export function poseFigures(figs, world, cam, me, dt, far = Infinity) {
     springTo(F.yaw, yaw + F.tw[0] * 0.15, now - F.snapT < 700 ? 38 : 10, dt); springTo(F.pitch, pitch + F.tw[1], 6, dt); // (enraged, the head comes round to the cutter at once, as the rules' look does: never anywhere else, or the nape would leave its weak spot)
     // eating: the jaw drops wide, snaps shut on the bite, then chews with the head jerking; its eyes stay on you all the while
     const chew = eat ? (et < 0.3 ? 1.45 * et / 0.3 : et < 0.42 ? 1.45 * (1 - (et - 0.3) / 0.12) : 0.12 + 0.32 * Math.abs(Math.sin(et * 11))) : 0, jerk = eat && et > 0.3 ? 0.16 * Math.sin(et * 23) * (1 - et / 2.4) : 0;
-    F.head.rotation.set(F.pitch.x + jerk + (climb ? -0.3 : 0), F.yaw.x, F.tw[0] * 0.9 + scream * 0.12 * Math.sin(t * 40) + jerk * 0.5);
-    springTo(F.jaw, g.down ? 0.25 : Math.max(0.18 * wind + (a && a.kind === 'hold' ? 0.3 : 0), 1.2 * scream, chew), eat ? 40 : 18, dt);
+    F.head.rotation.set(F.pitch.x + jerk + (climb ? -0.3 : 0) - 0.45 * hurt, F.yaw.x, F.tw[0] * 0.9 + scream * 0.12 * Math.sin(t * 40) + jerk * 0.5);
+    // blind: the head jerks this way and that, listening, never still (round its look: the nape stays where the rules have it)
+    const blind = !!g.blind && !g.down; if (blind) { F.head.rotation.x += 0.22 * Math.sin(t * 8.3 + F.seed) * Math.sin(t * 2.9); F.head.rotation.z += 0.26 * Math.sin(t * 6.1 + 2 * F.seed) * Math.sin(t * 1.7 + F.seed); F.head.rotation.y += 0.12 * Math.sin(t * 11.3 + F.seed) * Math.max(0, Math.sin(t * 1.3)); }
+    springTo(F.jaw, g.down ? 0.25 : Math.max(0.18 * wind + (a && a.kind === 'hold' ? 0.3 : 0), 1.2 * scream, chew, blind ? 0.3 + 0.2 * Math.sin(t * 3.1 + F.seed) : 0), eat ? 40 : 18, dt);
     const bloody = gore && now - F.bloodT < 90000; F.smear.visible = F.chest.visible = bloody && fine; F.HAND.color.copy(F.SKIN.color); if (bloody) F.HAND.color.lerp(BLOODY, 0.85 * Math.ceil(8 * (1 - (now - F.bloodT) / 90000)) / 8); /* (the fade in eight steps, so the hands are painted again eight times, not every frame) */ // its mouth, chin, chest and hands red with it
     if (gore && bleedFn && now - F.bloodT < 20000 && Math.random() < dt * (eat ? 45 : 4)) { mouthOf(figs, figs.indexOf(F), _b); if (eat) { bleedFn(_b, _d.set(Math.random() - 0.5, 0.3, 1), 3, 3, 1.5, 0, 1.3); bleedFn(_b, _down, 3, 1, 0.25, 0, 1.6); } else bleedFn(_b, _down, 1, 0.5, 0.2, 0, 1.2); } // it eats messily, a stream pouring off its chin to pool under it, and drips after
     if (gore && bleedFn && g.down && F.fall > 0.95 && now - F.downT < 40000 && Math.random() < dt * 4) { F.nape.updateWorldMatrix(true, false); _b.setFromMatrixPosition(F.nape.matrixWorld); bleedFn(_b, _down, 2, 0.6, 0.6, 1); } // a dead giant's nape bleeds into a pool
@@ -246,6 +262,9 @@ export function poseFigures(figs, world, cam, me, dt, far = Infinity) {
     if (fine) { F.head.updateMatrixWorld(true); _inv.copy(F.head.matrixWorld).invert(); _a.copy(_cam).applyMatrix4(_inv); }
     // the eyes burning: the pupils fill the slits and glow red-orange while its rage lasts, fading with it, in sixteen steps (so they are painted again sixteen times, not every frame)
     const glow = g.down ? 0 : Math.ceil(16 * eyeGlow(F.rage, (now - F.rageT) / 1000)) / 16; if (glow !== F.glow) { F.glow = glow; F.EYE.color.copy(PUPIL.color).lerp(EMBER, Math.min(1, glow * 1.5)); const sx = 0.026 + 0.11 * glow, sy = 0.026 + 0.045 * glow; for (const p of F.eyes) { p.scale.set(sx, sy, 0.03); p.position.z = 0.79 + 0.035 * glow; } } // (in front of the pit as it grows, or the pit's dark tip shows through it)
+    // an eye put out: no pupil, a socket of blood that runs down the face; the rage burns only in an eye it still has
+    for (let i = 0; i < 2; i++) { const out = !!(g.eyes && g.eyes[1 - i]); F.eyes[i].visible = fine && !out; F.eyeW[i].visible = fine && out;
+      if (out && fine && gore && bleedFn && !g.down && Math.random() < dt * 2) { F.eyeW[i].updateWorldMatrix(true, false); _b.setFromMatrixPosition(F.eyeW[i].matrixWorld); bleedFn(_b, _down, 1, 0.4, 0.15, 1, 1.1); } }
     if (fine) for (const p of F.eyes) { const [x, y] = p.userData.at; _b.set(_a.x - x, _a.y - y, _a.z - 0.8); const n = _b.length() || 1, tx = x + clamp(_b.x / n, -0.6, 0.6) * 0.1, ty = y + clamp(_b.y / n, -0.6, 0.6) * 0.08;
       p.position.x += (tx - p.position.x) * Math.min(1, dt * 0.8); p.position.y += (ty - p.position.y) * Math.min(1, dt * 0.8); }
     F.nape.visible = F.seam.visible = !g.down; if (!g.down && fine) napeFit(F, g);

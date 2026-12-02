@@ -116,3 +116,12 @@ test('each Out gets one cause: eaten, crushed, swatted, fell, cut, self, or othe
   O.take([out(8)], 42); assert.equal(O.causeOf(8), 'other');
   assert.equal(O.causeOf(6), 'other', 'only the last batch\'s Outs are kept');
 });
+
+test('your cut that drops a giant to its knees is KNEECAPPED, your blade in its last eye is BLINDED, and a giant down outranks both', () => {
+  const C = createCallouts();
+  assert.equal(C.take([{ type: 'giantKneel', giant: 0, by: ME }], ctx(1)), 'kneel');
+  assert.equal(C.take([{ type: 'giantKneel', giant: 0, by: MATE }], ctx(2)), null);
+  assert.equal(C.take([{ type: 'giantBlind', giant: 0, by: ME, eye: 0, blind: false }], ctx(3)), null, 'one eye is no callout');
+  assert.equal(C.take([{ type: 'giantBlind', giant: 0, by: ME, eye: 1, blind: true }], ctx(4)), 'blind');
+  assert.equal(C.take([{ type: 'giantBlind', giant: 0, by: ME, eye: 1, blind: true }, { type: 'giantDown', by: ME }], ctx(5)), 'giant');
+});

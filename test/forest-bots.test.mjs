@@ -173,3 +173,29 @@ test('a bot dives at a giant\'s nape with the fast style and fights on in its ow
   }
   assert.ok(dives >= 3, `${dives} dives`);
 });
+
+/* ---- the moves of a skilled pilot: the reel, the dash, the swing's shape ---- */
+// a duel bot b of `level` in the air, still, its hands waiting (no rope), with the foe o asleep at `at` flying at `vel`; steps until b's swing starts or a dash goes, or `ticks` run out
+function staged(level, at, vel, ticks = 90) {
+  const w = createWorld({ map: 'forest', battle: 'duel', pilots: 0, seed: 5, giants: false }), [b, o] = w.soldiers; bind(w); b.ai.level = level;
+  o.ai.think = 1e9; b.ai.target = o; b.pos.set(0, 0, 0); b.vel.set(0, 0, 0); b.contact = null; b.handT[0] = b.handT[1] = w.time + 10; o.pos.set(...at); o.vel.set(...vel); o.contact = null; o.handT[0] = o.handT[1] = w.time + 10;
+  for (let i = 0; i < ticks; i++) { const v0 = b.vel.clone(); step(w); const evs = drainEvents(w), roll = evs.find(e => e.type === 'roll' && e.id === b.id), cut = evs.find(e => e.type === 'slash' && e.id === b.id);
+    if (roll || cut) return { w, b, o, roll, cut, dv: b.vel.clone().sub(v0) }; }
+  return { w, b, o };
+}
+test('a level-2 bot above its foe presses its cut with the chop\'s key, and one below it with the rising cut\'s', () => {
+  const over = staged(2, [3, -4, 0], [0, 0, 0]), under = staged(2, [3, 4, 0], [0, 0, 0]);
+  assert.ok(over.cut && over.cut.sweep[1] < -0.9, `over: ${JSON.stringify(over.cut)}`); // (the chop sweeps down)
+  assert.ok(under.cut && under.cut.sweep[1] > 0.9, `under: ${JSON.stringify(under.cut)}`); // (the rising cut sweeps up)
+});
+test('a level-2 bot whose pass would cross its foe wide of the sword\'s reach dashes toward the crossing', () => {
+  const { roll, dv } = staged(2, [-14, 0, 6], [24, 0, 0]);
+  assert.ok(roll && (roll.kind === 'dash' || roll.kind === 'air'), `no dash: ${JSON.stringify(roll)}`); assert.ok(dv && dv.z > GRAV.rollBurst / 2, `the burst toward the crossing: ${dv && dv.toArray()}`);
+});
+test('in forest duels a level-0 bot never dashes and seldom reels, and a level-2 bot dashes and reels both ways', () => {
+  const n = [{ dash: 0, w: 0, s: 0 }, { dash: 0, w: 0, s: 0 }];
+  for (let seed = 1; seed <= 3; seed++) { const w = createWorld({ map: 'forest', battle: 'duel', pilots: 0, seed, giants: false }); w.soldiers.forEach((s, i) => { s.ai.level = i ? 0 : 2; });
+    for (let i = 0; i < 60 * 60 && !w.result; i++) { step(w); for (const e of drainEvents(w)) if (e.type === 'roll' && (e.kind === 'dash' || e.kind === 'air')) n[e.id].dash++;
+      w.soldiers.forEach((s, j) => { if ((s.line || s.line2) && !s.contact && !s.wantGrab) { if (s.reel > 0) n[j].w++; else if (s.reel < 0) n[j].s++; } }); } }
+  const say = JSON.stringify(n); assert.equal(n[1].dash, 0, say); assert.ok(n[0].dash >= 3 && n[0].w > 60 && n[0].s > 20, say); assert.ok(n[1].w + n[1].s < (n[0].w + n[0].s) / 2, say);
+});
