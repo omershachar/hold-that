@@ -1,5 +1,5 @@
-// The forest's swords: one number, GRAV.sword, is how far a blade reaches in a room with gravity, a normal 2.5 m as in a weightless room (BLADE.reach) unless it is tuned.
-// The lengths are written here as numbers (2.5 m, 4 m), so changing either constant fails a test and has to be meant.
+// The forest's swords: one number, GRAV.sword, is how far a blade reaches in a room with gravity, 7.5 m, three times a weightless room's (BLADE.reach, 2.5 m).
+// The lengths are written here as numbers (7.5 m, 2.5 m, 4 m), so changing either constant fails a test and has to be meant.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, setCommand, emptyCommand, drainEvents, stateHash, bind, cutTarget, swordOf, whipOf, GRAV, GIANT, FOREST, ARC, EYE, R, V3 } from '../src/sim/index.js';
@@ -7,7 +7,7 @@ import { makeRecorder } from '../src/sandbox/record.js';
 import { replay } from '../tools/bench-replay.mjs';
 import { stillBots } from './helpers.mjs';
 
-const SWORD = 2.5, BLADE_REACH = 2.5, WHIP_REACH = 4; // the forest's sword, a weightless blade, a weightless whip
+const SWORD = 7.5, BLADE_REACH = 2.5, WHIP_REACH = 4; // the forest's sword, a weightless blade, a weightless whip
 const forest = () => stillBots(createWorld({ map: 'forest', battle: 'duel', seats: [0], seed: 7 }));
 const weightless = () => createWorld({ map: 'dojo', battle: 'duel', seats: [0], seed: 7, swing: true });
 const yawQ = ([x, , z]) => { const y = Math.atan2(-x, -z); return [0, Math.sin(y / 2), 0, Math.cos(y / 2)]; };
@@ -22,23 +22,23 @@ function apart(w, d) {
 }
 const lands = (w, e) => ticks(w, 30, (c, i) => { c.aim = [0, 0, -1]; c.q = yawQ([0, 0, -1]); c.slash = i === 0; }).some(x => (x.type === 'cut' || x.type === 'glance') && x.id === e.id);
 
-test('a forest sword is 2.5 m long, as a weightless one is, and a forest whip reaches as far as a weightless one', () => {
+test('a forest sword is 7.5 m long, three times a weightless one, and a forest whip reaches as far past it as a weightless whip reaches past a weightless blade', () => {
   assert.equal(swordOf(forest()), SWORD); assert.equal(swordOf(weightless()), BLADE_REACH);
   assert.equal(whipOf(weightless()), WHIP_REACH); assert.equal(whipOf(forest()), SWORD + WHIP_REACH - BLADE_REACH);
 });
 
-test('a forest swing and a weightless one both reach a body at 2.5 m and not beyond it', () => {
+test('a forest swing reaches a body at 7.5 m and a weightless one at 2.5 m, and neither beyond', () => {
   for (const [mk, len] of [[forest, SWORD], [weightless, BLADE_REACH]]) {
     let w = mk(), { e } = apart(w, len + R - 0.3); assert.ok(lands(w, e), `${w.map}: just inside ${len} m`);
     w = mk(); ({ e } = apart(w, len + R + 0.3)); assert.ok(!lands(w, e), `${w.map}: just past ${len} m`);
   }
 });
 
-test('in the forest a sword reaches 2.5 m and no further, claws keep a weightless blade’s reach when the sword is tuned longer, and the whip reaches past the sword', () => {
+test('in the forest a sword reaches 7.5 m and no further, claws keep a weightless blade’s reach, and the whip reaches past the sword', () => {
   const w = forest(), { s, e } = apart(w, 0), aim = V3(0, 0, -1), at = gap => e.pos.copy(s.pos).addScaledVector(s.up, EYE).addScaledVector(aim, gap + R); bind(w);
-  at(2); assert.equal(cutTarget(s, aim), e, 'a sword 2 m off');
-  const was = GRAV.sword; GRAV.sword = 4; try { at(3); assert.equal(cutTarget(s, aim), e, 'a sword tuned to 4 m, 3 m off'); s.zombie = true; assert.equal(cutTarget(s, aim), null, 'claws do not: they keep a weightless blade’s reach'); s.zombie = false; } finally { GRAV.sword = was; }
-  at(3.5); assert.equal(cutTarget(s, aim), null, 'a sword not 3.5 m off'); assert.equal(cutTarget(s, aim, true), e, 'a whip does');
+  at(SWORD - 0.5); assert.equal(cutTarget(s, aim), e, 'a sword 7 m off');
+  at(3); assert.equal(cutTarget(s, aim), e, 'a sword 3 m off'); s.zombie = true; assert.equal(cutTarget(s, aim), null, 'claws do not: they keep a weightless blade’s reach'); s.zombie = false;
+  at(SWORD + 0.5); assert.equal(cutTarget(s, aim), null, 'a sword not 8 m off'); assert.equal(cutTarget(s, aim, true), e, 'a whip does');
 });
 
 test('two forest swords meet at their length: swung at each other from just under two blades apart they clash, from just over they do not', () => {
@@ -62,15 +62,15 @@ test('the giant’s weak spot can be cut from within the sword’s reach, and no
 test('a sword length set in the middle of a recorded forest fight is replayed on its tick: the swing that reached only with it reaches again, and without it the replay diverges', () => {
   const w = createWorld({ map: 'forest', battle: 'duel', seats: [0], seed: 7 }), rec = makeRecorder(w, { hash: stateHash }), was = GRAV.sword; let e;
   const tick = c => { setCommand(w, 0, c || emptyCommand()); rec.before(w); step(w); rec.after(w); };
-  rec.outside(() => { ({ e } = apart(w, 6)); stillBots(w); }); // 6 m off: out of a 2.5 m sword's reach, inside a 6 m one's
+  rec.outside(() => { ({ e } = apart(w, 9.5)); stillBots(w); }); // 9.5 m off: out of a 7.5 m sword's reach, inside a 9.5 m one's
   try {
     for (let i = 0; i < 150; i++) {
-      if (i === 30) { GRAV.sword = 6; rec.table('GRAV.sword', 6); } // what "bench set sword=6" does in the page
+      if (i === 30) { GRAV.sword = 9.5; rec.table('GRAV.sword', 9.5); } // what "bench set sword=9.5" does in the page
       tick({ ...emptyCommand(), aim: [0, 0, -1], q: yawQ([0, 0, -1]), slash: i === 40 });
     }
   } finally { GRAV.sword = was; }
   const data = JSON.parse(JSON.stringify(rec.done())), r = replay(data);
-  assert.ok(Object.values(e.fr).some(Boolean) || e.staggerT > 0, 'it reached in the recording (a standing swing on the chest makes it reel: STRIKE)'); assert.equal(r.ok, true, `diverged at ${r.diverged}`); assert.ok(r.tuned.includes('GRAV.sword 6'));
+  assert.ok(Object.values(e.fr).some(Boolean) || e.staggerT > 0, 'it reached in the recording (a standing swing on the chest makes it reel: STRIKE)'); assert.equal(r.ok, true, `diverged at ${r.diverged}`); assert.ok(r.tuned.includes('GRAV.sword 9.5'));
   assert.ok(r.events.some(x => (x.type === 'cut' || x.type === 'glance') && x.id === e.id && x.tick > 40), 'and in the replay'); assert.equal(GRAV.sword, SWORD, 'the rules’ own length is back after it');
   for (const s of data.steps) if (s) delete s.t; assert.equal(replay(data).ok, false, 'without the set it is another fight');
 });

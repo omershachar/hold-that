@@ -2,7 +2,7 @@
 // pushing off, body-body collisions that trade momentum (and spin a frozen suit), carrying a frozen body,
 // and the ray queries the flash gun and the AI use.
 import * as THREE from 'three';
-import { H, HX, HY, GRAV, GATE_HALF, GATE_R, SPHERE_R, CORRIDOR, R, BODY_R, REACH, V3, INERTIA, ABSORB, LEGS, LINE, SWING, SPIN, HOLD, LEGS_DRIFT, GRID, dexp, sq, qAxisAngle, qSlerp } from './constants.js';
+import { H, HX, HY, GRAV, pushOf, GATE_HALF, GATE_R, SPHERE_R, CORRIDOR, R, BODY_R, REACH, V3, INERTIA, ABSORB, LEGS, LINE, SWING, SPIN, HOLD, LEGS_DRIFT, GRID, dexp, sq, qAxisAngle, qSlerp } from './constants.js';
 import { W, emit } from './ctx.js';
 import { gridOf, gridOfList, near, alongRay, coversAll } from './grid.js';
 import { blockStep, noteHit, noteBump, contactInvMass } from './formation.js';
@@ -455,7 +455,7 @@ export function legsExit(v, d, legs, out) {
 const _lp = V3(), _lv = V3(), _ld = V3(), _lx = V3();
 // the velocity a push right now would leave you with, along dir with these legs (m/s): off the surface of normal n, or off the body other. The sim and every preview of it ask this
 export function pushExit(s, dir, legs, n, other, out) {
-  legs *= s.mass / (s.mass + s.load); // the same legs drive whatever you carry: a flag in hand slows the push
+  legs *= s.mass / (s.mass + s.load) * pushOf(W); // the same legs drive whatever you carry: a flag in hand slows the push. Under gravity every push is GRAV.jump / PUSH_MAX of itself (pushOf)
   pushDir(n, dir, _ld);
   const jump = !other && W.gravity && n.y >= GRAV.footing; // under gravity a push off footing is a jump: at least GRAV.jumpUp of it goes up, and the rest where you look
   if (jump && _ld.y < GRAV.jumpUp) { const h = Math.hypot(_ld.x, _ld.z); if (h < 1e-9) _ld.set(0, 1, 0); else { const k = Math.sqrt(1 - GRAV.jumpUp * GRAV.jumpUp) / h; _ld.set(_ld.x * k, GRAV.jumpUp, _ld.z * k); } }

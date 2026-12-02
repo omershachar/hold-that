@@ -382,7 +382,8 @@ function arms(g, dt) {
     // (mad giants turn every way, and turned off an axis their boxes are wider: held far enough out that the pilot is never in one)
     if (m) { const out = ((G.torso[0] + G.torso[2]) / 2 * g.kw + R + 0.3) * 1.42; _p.x = g.pos.x + g.face[0] * out; _p.z = g.pos.z + g.face[1] * out; }
     const lift = smooth((W.time - a.t0) / G.lift), sh = dsin(W.time * 9) * 0.04 * g.h * lift; A.hand.lerpVectors(a.from, _p, lift); A.hand.y += sh;
-    A.vel.subVectors(A.hand, _old[a.arm]).divideScalar(dt); t.pos.copy(A.hand); t.vel.copy(A.vel); keepOut(g, t); if (m) { const gy = groundY(t.pos.x, t.pos.z) + R; if (t.pos.y < gy) t.pos.y = gy; } // (mad: lifted off the ground, never through it)
+    // the body has the hand's speed, but no more than anything flies (GRAV.hard): a hand that jumps metres in a tick, in a leap, handed it 150 m/s and more
+    A.vel.subVectors(A.hand, _old[a.arm]).divideScalar(dt); t.pos.copy(A.hand); t.vel.copy(A.vel); if (t.vel.lengthSq() > GRAV.hard * GRAV.hard) t.vel.setLength(GRAV.hard); keepOut(g, t); if (m) { const gy = groundY(t.pos.x, t.pos.z) + R; if (t.pos.y < gy) t.pos.y = gy; } // (mad: lifted off the ground, never through it)
     if (t.arc && !m) { cutArm(g, a.arm, t, 0, 'hand'); return; } // a swing of a sword in its fist: it lets go (calm. Mad, the grip is final: only its death frees them)
     if (m) { // eaten: `bites` bites through the hold (a body: once it is up), limbs first, the last at its end. Its nape cut before then, they drop, hurt but alive
       const from = a.meal ? G.lift : 0, T = fz(g, 'hold'); if (W.time - a.t0 >= from + T * (a.bit + 1) / G.bites) bite(g, t, a); return; }
@@ -452,11 +453,11 @@ function swat(g, s, v, speed) {
   _a.copy(v).normalize(); s.vel.copy(v).multiplyScalar(0.85); s.hit = null; landing(s, _a, speed); if (s.hit) s.hit.vt.copy(s.vel);
   emit('giantSwat', { giant: g.i, id: s.id, speed, at: s.pos.toArray() });
 }
-// a body in a fist is put where the hand is, and a hand reaches through a house's wall: the body is put back outside every solid box it overlaps (not its own giant's), twice for a corner.
+// a body in a fist is put where the hand is, and a hand reaches through a house's wall: the body is put back outside every solid box it overlaps, twice for a corner: its own giant's too, since a fist that closed on a pilot against its legs lifts them through its own body.
 // It stays in the fist; the hand is drawn a little off it for a moment
 function keepOut(g, t) { const p = t.pos;
   for (let pass = 0; pass < 2; pass++) { const list = near(gridOf(W), p.x - R, p.z - R, p.x + R, p.z + R, _near); let moved = false;
-    for (let j = 0; j < list.length; j++) { const st = W.stars[list[j]]; if (st.giant === g.i) continue;
+    for (let j = 0; j < list.length; j++) { const st = W.stars[list[j]];
       const cx = Math.min(Math.max(p.x, st.min.x), st.max.x), cy = Math.min(Math.max(p.y, st.min.y), st.max.y), cz = Math.min(Math.max(p.z, st.min.z), st.max.z), dx = p.x - cx, dy = p.y - cy, dz = p.z - cz, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
       if (d >= R) continue; moved = true;
       if (d > 1e-9) { const k = (R - d) / d; p.x += dx * k; p.y += dy * k; p.z += dz * k; continue; }

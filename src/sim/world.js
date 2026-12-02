@@ -6,7 +6,7 @@
 //   setCommand(w, pilotId, cmd);  // any time; edge actions are kept until the next step consumes them
 //   step(w);                      // advances STEP seconds; w.events holds what happened
 import * as THREE from 'three';
-import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, STYLE_NAMES, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, DUEL_START, GROUND_START, GRAV, HY, mapGravity, mapGates, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd, dsin, dcos, dexp, sq, qAxisAngle } from './constants.js';
+import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, STYLE_NAMES, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, DUEL_START, GROUND_START, GRAV, HY, mapGravity, trimAccOf, mapGates, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd, dsin, dcos, dexp, sq, qAxisAngle } from './constants.js';
 import { battleDef, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, sphereLayout, deepLayout, dojoLayout, forestLayout, huntWoodLayout, DOJO_BATTLES, GRAVITY_MODES, MINOR_STAR, WAIST_GAPS } from './battles.js';
 import { LOADOUTS, DEV_LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, issueLoadout, draw, stow, nextWeapon, carries, isTwin } from './weapons.js';
 import { makeGiants, placeGiants, giantsStep } from './giants.js';
@@ -20,7 +20,7 @@ import { isActive, freezePart, thawLegs, castShot, eyeOf, lowerGuard } from './c
 import { faceBody, soldierThink, commanderStep, initOrders, giveOrder, updateMopUp, coverPointForStar, botCommand, handBack, ORDER_NAMES } from './ai.js';
 import { slash, throwBlade, bladesStep, startArc, arcsStep } from './blade.js';
 import { fireLine, releaseLine, ropeOn, linesStep, canLine } from './line.js';
-import { rollPress } from './gravity.js';
+import { rollPress, landing } from './gravity.js';
 import { setupArena, arenaStep, arenaCheckWin, wakeForPilot, throwFlag } from './modes.js';
 
 const _v = V3(), _v2 = V3(), _v3 = V3(), _f = V3(), _r = V3(), _u = V3(), _n = V3(), _q = new THREE.Quaternion();
@@ -351,6 +351,9 @@ function applyCommand(s, c, dt, p) {
 function guardKey(s, c) { if (!W.twin) return !!c.guard; if (c.guard) return ++s.guardN > GRAV.tapTicks; s.tapped = s.guardN > 0 && s.guardN <= GRAV.tapTicks; s.guardN = 0; return false; }
 // a push by whatever is there to push on. Returns false if nothing is: nothing happens, and the caller decides whether to say so
 function firePush(p, s, pw) {
+  // under gravity a foot that has touched footing it is still falling into has landed: the landing is taken first (gravity.landing), so a push pressed on that tick
+  // cannot leave the surface before the fall counts. A landing that hurts sets the wait (pushCd) that refuses the push
+  if (W.gravity && s.contact && !s.full) { const vn = s.vel.dot(s.contact.n); if (vn < -GRAV.rest) landing(s, s.contact.n, -vn); }
   if (s.pushCd > 0) return !pw.kick; // legs that have just straightened have nothing to push with yet: a kick may wait for them, anything else is lost
   const speed = PUSH_MIN + (PUSH_MAX - PUSH_MIN) * (pw.kick || isKick(s) ? Math.min(pw.power, KICK_POWER) : pw.power); let ok = false; _v.fromArray(pw.dir); // a kick has no time to coil, whatever the command calls itself: no command can make it more
   if (s.block) {
@@ -376,7 +379,7 @@ function trimFlight(p, s, c, dt) {
   const [mx, my] = c.move, len = Math.min(1, Math.hypot(mx, my)); if (len < 0.05 || s.trim <= 0) return;
   _f.fromArray(c.aim); _q.fromArray(c.q); _r.set(1, 0, 0).applyQuaternion(_q);
   _v.copy(_f).multiplyScalar(my).addScaledVector(_r, mx).normalize();
-  const dv = Math.min(s.trim, TRIM.acc * len * dt * s.mass / (s.mass + s.load));
+  const dv = Math.min(s.trim, trimAccOf(W) * len * dt * s.mass / (s.mass + s.load));
   s.vel.addScaledVector(_v, dv); s.trim -= dv; s.trimming = true; if (p) p.stats.trimmed += dv;
   s.spin.multiplyScalar(dexp(-SPIN.trimStop * dt)); // the jets also take out a spin
 }

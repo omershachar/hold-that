@@ -1,17 +1,17 @@
 // The graded strike in a room with gravity: what a swing does is decided by how it comes in, the blade's speed against the body and how squarely its edge leads (STRIKE in constants.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, drainEvents, STRIKE, GRAV, EYE, ARC } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, drainEvents, STRIKE, GRAV, FOREST, EYE, ARC, R } from '../src/sim/index.js';
 import { stillBots } from './helpers.mjs';
 
 const forest = () => stillBots(createWorld({ map: 'forest', battle: 'duel', seats: [0], seed: 7 }));
 const yawQ = ([x, , z]) => { const y = Math.atan2(-x, -z); return [0, Math.sin(y / 2), 0, Math.cos(y / 2)]; };
 // the pilot hangs in the air looking down -Z, flying at `vel`; the other hangs still at [x, z] off the pilot's grip (gravity pulls both alike). One swing, with no keys: it sweeps from the right to the left
-// the other faces `yaw` radians round from the pilot's look, moving at out.foe if given; out.mash: Slash pressed every tick from the second, for out.ticks ticks. out.score is the duel's score after, out.was before, out.events all that happened
+// the other faces `yaw` radians round from the pilot's look, moving at out.foe if given; out.ground: both stand on the forest floor instead, the other's grip as high as the pilot's ('foe': only the other, the pilot half a metre over it); out.mash: Slash pressed every tick from the second, for out.ticks ticks. out.score is the duel's score after, out.was before, out.events all that happened
 function strike(vel, [x, z], style = 2, yaw = 0, out = {}) {
   const w = forest(), s = w.pilots[0].soldier, e = w.soldiers.find(m => m.army.side !== s.army.side);
   for (const m of [s, e]) { m.vel.set(0, 0, 0); m.spin.set(0, 0, 0); m.grab = false; m.contact = null; m.dormant = false; m.blade = true; m.hand = 'blade'; m.guard = false; }
-  e.ai.think = 1e9; s.pos.set(0, 40, 0); e.pos.set(x, 40 + EYE - ARC.drop, z); s.vel.set(...vel); if (out.foe) e.vel.set(...out.foe); e.q.set(0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2));
+  e.ai.think = 1e9; const y = out.ground ? FOREST.floor + R : 40; s.pos.set(0, out.ground === 'foe' ? y + 0.5 : y, 0); e.pos.set(x, out.ground ? y : y + EYE - ARC.drop, z); s.vel.set(...vel); if (out.foe) e.vel.set(...out.foe); e.q.set(0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2));
   const ev = []; out.was = [...w.score];
   for (let i = 0; i < (out.ticks || 30); i++) { const c = emptyCommand(); c.aim = [0, 0, -1]; c.q = yawQ([0, 0, -1]); c.slash = out.mash ? i >= 1 : i === 1; c.style = style; setCommand(w, 0, c); step(w); ev.push(...drainEvents(w)); }
   out.score = [...w.score]; out.events = ev;
@@ -55,8 +55,13 @@ test('in a forest duel walking into a strong swing, edge on or straight in, does
     assert.ok(h && !decisive(h), JSON.stringify(h)); assert.deepEqual(o.score, o.was); }
 });
 
-test('in a forest duel a roll on the ground into a foe walking at you, with a strong swing, does not change the score', () => {
-  const o = { foe: [0, 0, GRAV.walk] }, h = strike([0, 0, -GRAV.rollBurst], [0, -3.2], 3, 0, o); assert.ok(h && !decisive(h), JSON.stringify(h)); assert.deepEqual(o.score, o.was);
+test('in a forest duel a roll on the ground into a foe walking at you, with a strong swing, does not change the score: two suits on their feet never decide', () => {
+  const o = { foe: [0, 0, GRAV.walk], ground: true }, h = strike([0, 0, -GRAV.rollBurst], [0, -3.2], 3, 0, o); assert.ok(h && !decisive(h), JSON.stringify(h)); assert.deepEqual(o.score, o.was);
+});
+
+test('in a forest duel a fast pass along the ground decides only from the air: two suits on their feet do not, and a flier over a standing foe does', () => {
+  let h = strike([-20, 0, 0], [-2, -1.5], 2, 0, { ground: true }); assert.ok(h && !decisive(h), JSON.stringify(h));
+  h = strike([-20, 0, 0], [-2, -1.5], 2, 0, { ground: 'foe' }); assert.ok(decisive(h), JSON.stringify(h));
 });
 
 test('in a forest duel a suit already reeling is not reeled again: quick swings pressed on and on reel it only once it has recovered', () => {

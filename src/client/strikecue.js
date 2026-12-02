@@ -1,11 +1,12 @@
 // The strike cue: whether a swing started now could decide, in a room with gravity, so the crosshair can say so before you swing. No DOM and no renderer, so tests can run it.
 // It reads the world as blade.js would when the blade goes in (arcHit, arcLands), at the best the swing could do: the edge square on, the sweep the way you fly, the point the part that goes in.
 //   A foe: the closing speed (your velocity against theirs, less any part that draws the two apart along the line between you) must be STRIKE.fly or more, and the best bite
-//   (the style's swing at the point plus that relative flight, times the style's weight) STRIKE.decide or more.
+//   (the style's swing at the point plus that relative flight, times the style's weight) STRIKE.decide or more, and the two of you not both on your feet (blade.js: two on footing never decide).
 //   A giant's nape (only its weak spot: an arm or the body never drops one): the blade's best speed against it (the swing at the point plus your own flight, no weight) against napeNeed.
 // In reach: the body (or the nape's box) within the blade's length of the grip now, or within what the closing speed covers in the first half of the swing, which is about when the point gets there.
 // In front: within half the style's sweep of the look (no more than square to it), since a swing sweeps round the aim.
-import { STRIKE, STYLES, STEP, ARC, EYE, TUNE, swordOf, hitR, napeNeed, bind } from '../sim/index.js';
+import { STRIKE, STYLES, STEP, ARC, EYE, TUNE, GRAV, swordOf, hitR, napeNeed, bind } from '../sim/index.js';
+const onFeet = b => !!b.contact && b.contact.n.y >= GRAV.footing; // as blade.js reads it
 
 // cue.on: a swing now could decide; kind 'foe' or 'nape' (null: nothing in reach); close, bite: m/s as above (for a nape, bite is the blade's speed); need: the bite it needs; d: metres to it
 const cue = { on: false, kind: null, close: 0, bite: 0, need: 0, d: 0, who: null };
@@ -34,7 +35,7 @@ export function strikeCue(w, s) {
     if (gap > len + Math.max(0, along) * lead || gap >= bd) continue;
     best = o; bd = gap; bc = close; braw = raw;
   }
-  if (best) { const bite = (tip + braw) * st.weight; cue.kind = 'foe'; cue.who = best; cue.close = bc; cue.bite = bite; cue.need = STRIKE.decide; cue.d = Math.max(0, bd); cue.on = bc >= STRIKE.fly && bite >= STRIKE.decide; return cue; }
+  if (best) { const bite = (tip + braw) * st.weight; cue.kind = 'foe'; cue.who = best; cue.close = bc; cue.bite = bite; cue.need = STRIKE.decide; cue.d = Math.max(0, bd); cue.on = bc >= STRIKE.fly && bite >= STRIKE.decide && !(onFeet(s) && onFeet(best)); return cue; }
   // no foe: a giant's nape. Its box's nearest point to the grip, and the flight towards it
   const sp = Math.hypot(s.vel.x, s.vel.y, s.vel.z);
   for (const g of w.giants || []) {

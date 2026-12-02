@@ -70,7 +70,7 @@ test('a pilot with an empty tank on one rope under a bough hangs still, and swin
 test('a rope under gravity only ever shortens, and Tuck winds nothing', () => {
   const { w, s } = pilotAt(0, -20, 0); s.gas = 0; rope(s, V3(0, 0, 0), 20);
   play(w, 1, c => { c.line = 1; c.tuck = true; }); assert.ok(Math.abs(s.line.r - 20) < 0.01 && Math.abs(s.pos.y + 20) < 0.01, `rope ${s.line.r} m, at ${s.pos.y}`);
-  s.vel.set(0, 12, 0); play(w, 3, held); assert.ok(s.line.r < 14 && Math.abs(s.pos.y + s.line.r) < 0.05, `thrown up 7 m and caught there: rope ${s.line.r} m, at ${s.pos.y}`);
+  s.vel.set(0, Math.sqrt(2 * G * 7), 0); play(w, 3, held); assert.ok(s.line.r < 14 && Math.abs(s.pos.y + s.line.r) < 0.05, `thrown up 7 m and caught there: rope ${s.line.r} m, at ${s.pos.y}`);
 });
 
 test('a 30 m swing on an empty tank let go at the bottom of its arc leaves at the speed energy says, and flies on', () => {
@@ -80,19 +80,19 @@ test('a 30 m swing on an empty tank let go at the bottom of its arc leaves at th
   play(w, 0.5); assert.equal(s.line, null); assert.ok(s.pos.z < -10 && Math.abs(s.vel.z) > 0.95 * want, `at z ${s.pos.z}, ${s.vel.z} m/s along`);
 });
 
-test('a full push straight up off the ground jumps as high as its speed says, and lands standing', () => {
+test('a full push straight up off the ground jumps as high as GRAV.jump, its speed under gravity, says, and lands standing', () => {
   const { w, s } = pilotAt(0, FLOOR, 0); play(w, 0.5); assert.ok(s.contact && s.grab, 'standing');
   let top = -Infinity; play(w, 4, (c, i) => { if (i === 0) c.push = { dir: [0, 1, 0], power: 1 }; }, () => { top = Math.max(top, s.pos.y); });
-  const want = PUSH_MAX * PUSH_MAX / (2 * G); assert.ok(Math.abs(top - FLOOR - want) < 0.05 * want, `jumped ${top - FLOOR} m, the numbers say ${want}`);
+  const want = GRAV.jump * GRAV.jump / (2 * G); assert.ok(Math.abs(top - FLOOR - want) < 0.05 * want, `jumped ${top - FLOOR} m, the numbers say ${want}`);
   assert.ok(Math.abs(s.pos.y - FLOOR) < 0.05 && s.vel.length() === 0);
 });
 
-test('walking on the ground gathers speed and reaches 6 m/s after about a quarter of a second, and letting the keys go stops it within a fifth of one', () => {
+test('walking on the ground gathers speed and reaches 12.5 m/s after half a second, and letting the keys go stops it within a third of one', () => {
   const { w, s } = pilotAt(0, FLOOR, 0); play(w, 0.5); const W_ = c => { c.move = [0, 1]; };
-  assert.equal(GRAV.walk, 6); play(w, 0.1, W_); assert.ok(Math.abs(s.vel.length() - GRAV.walkAcc * 0.1) < 1e-6, `${s.vel.length()} m/s after 0.1 s`);
-  play(w, 0.15, W_); assert.ok(Math.abs(s.vel.length() - GRAV.walk) < 1e-6 && s.vel.z < 0, `${s.vel.length()} m/s after 0.25 s`);
+  assert.equal(GRAV.walk, 12.5); play(w, 0.1, W_); assert.ok(Math.abs(s.vel.length() - GRAV.walkAcc * 0.1) < 1e-6, `${s.vel.length()} m/s after 0.1 s`);
+  play(w, 0.4, W_); assert.ok(Math.abs(s.vel.length() - GRAV.walk) < 1e-6 && s.vel.z < 0, `${s.vel.length()} m/s after 0.5 s`);
   play(w, 2, W_); assert.ok(Math.abs(s.vel.length() - GRAV.walk) < 1e-6 && Math.abs(s.pos.y - FLOOR) < 0.05, 'and holds it');
-  play(w, 0.05); assert.ok(s.vel.length() > 0 && s.vel.length() < GRAV.walk, 'slowing'); play(w, 0.15); assert.equal(s.vel.length(), 0);
+  play(w, 0.05); assert.ok(s.vel.length() > 0 && s.vel.length() < GRAV.walk, 'slowing'); play(w, 0.3); assert.equal(s.vel.length(), 0);
 });
 
 test('half a stick walks at half the pace, gathered within a second, and turning round at full pace takes 2 x GRAV.walk / GRAV.walkAcc', () => {
@@ -101,8 +101,8 @@ test('half a stick walks at half the pace, gathered within a second, and turning
   play(w, 1, c => { c.move = [0, -1]; }, () => { if (s.vel.z < GRAV.walk - 1e-6) n++; }); const want = 2 * GRAV.walk / GRAV.walkAcc / STEP; assert.ok(Math.abs(n - want) <= 1 && Math.abs(s.vel.z - GRAV.walk) < 1e-6, `${n} ticks to turn round, wanted ${want}`);
 });
 
-test('a 4 s walk across the forest floor covers 6 m/s less the start, with the swords out and with them stowed', () => {
-  const want = GRAV.walk * 4 - GRAV.walk * GRAV.walk / (2 * GRAV.walkAcc); // (the start costs v²/2a metres)
+test('a 4 s walk across the forest floor covers GRAV.walk a second less the start, with the swords out and with them stowed', () => {
+  const want = GRAV.walk * 4 - GRAV.walk * GRAV.walk / (2 * GRAV.walkAcc) + GRAV.walk * STEP / 2; // (the start costs v²/2a metres, less half a tick at v: the speed is gathered before each tick's move)
   for (const stowed of [false, true]) { const { w, s } = pilotAt(0, FLOOR, 0); play(w, 0.5, (c, i) => { c.stow = stowed && i === 0; }); assert.equal(s.stowed, stowed); const from = s.pos.clone();
     play(w, 4, c => { c.move = [0, 1]; }); const d = s.pos.distanceTo(from); assert.ok(Math.abs(d - want) < 0.1 && !!s.contact, `${stowed ? 'stowed' : 'out'}: ${d} m, wanted ${want}`); }
 });
@@ -112,10 +112,10 @@ test('a 25 m drop onto the forest floor lands at 22 m/s, a stagger, and the legs
   const hit = ev.find(e => e.type === 'impact'); assert.ok(Math.abs(hit.speed - Math.sqrt(2 * G * 25)) < 0.3, `${hit.speed} m/s`); assert.equal(hit.tier, 'stagger'); assert.ok(!s.fr.legs);
 });
 
-test('a tap jump looking level off the forest floor rises more than a metre, and one from a walk keeps the walk', () => {
-  const lift = PUSH_MIN * GRAV.jumpUp, side = PUSH_MIN * Math.sqrt(1 - GRAV.jumpUp * GRAV.jumpUp);
+test('a tap jump looking level off the forest floor leaves the ground as high as GRAV.jumpUp of its push says, and one from a walk keeps the walk', () => {
+  const tap = PUSH_MIN * GRAV.jump / PUSH_MAX, lift = tap * GRAV.jumpUp, side = tap * Math.sqrt(1 - GRAV.jumpUp * GRAV.jumpUp);
   let { w, s } = pilotAt(0, FLOOR, 0); play(w, 0.5); let top = -Infinity;
-  play(w, 3, (c, i) => { if (i === 0) c.push = { dir: [0, 0, -1], power: 0 }; }, () => { top = Math.max(top, s.pos.y); }); assert.ok(top - FLOOR > 1, `rose ${top - FLOOR} m`);
+  play(w, 3, (c, i) => { if (i === 0) c.push = { dir: [0, 0, -1], power: 0 }; }, () => { top = Math.max(top, s.pos.y); }); assert.ok(Math.abs(top - FLOOR - lift * lift / (2 * G)) < 0.1 * lift * lift / (2 * G), `rose ${top - FLOOR} m`);
   ({ w, s } = pilotAt(0, FLOOR, 0)); play(w, 0.5); play(w, 1, c => { c.move = [0, 1]; }); const walk = s.vel.clone(); assert.ok(Math.abs(walk.length() - GRAV.walk) < 1e-6 && walk.z < 0, 'walking along the look');
   play(w, 1 / 60, c => { c.move = [0, 1]; c.push = { dir: [0, 0, -1], power: 0 }; });
   assert.ok(Math.abs(s.vel.z - (walk.z - side)) < 1e-6, `along the ground ${s.vel.z} m/s`); assert.ok(Math.abs(s.vel.y - (lift - G * STEP)) < 1e-6, `up ${s.vel.y} m/s`);
@@ -146,10 +146,19 @@ const pairFalls = (freeze, name) => test(name, () => {
   const { w, s } = pilotAt(0, FLOOR + 30, 0), o = w.soldiers.find(x => x !== s); o.pos.set(0, FLOOR + 30, -1.2); o.vel.set(0, 0, 0); o.grab = false; o.contact = null; if (freeze) o.full = true;
   rope(s, V3(0, FLOOR + 50, 0), 20); const grab = c => { c.grab = true; c.line = 1; };
   play(w, 1, grab); assert.equal(s.hold, o, 'held'); assert.equal(s.line, null, 'a hold lets the rope go');
-  for (const b of [s, o]) assert.ok(Math.abs(b.vel.y + G * 1) < 0.5 && Math.hypot(b.vel.x, b.vel.z) < 0.5, `falling at ${b.vel.toArray()}: g for a second, and nothing gained`);
+  for (const b of [s, o]) assert.ok(Math.abs(b.vel.y + G * 1) < 0.05 * G && Math.hypot(b.vel.x, b.vel.z) < 0.5, `falling at ${b.vel.toArray()}: g for a second, and nothing gained`);
   assert.ok(Math.abs(s.pos.distanceTo(o.pos) - HOLD.grip) < 0.01, `${s.pos.distanceTo(o.pos)} m apart`);
   let low = Infinity; play(w, 5, grab, () => { low = Math.min(low, s.pos.y, o.pos.y); assert.ok(finite(s) && finite(o)); });
   assert.ok(low >= FLOOR - 1e-6, `lowest ${low - FLOOR} m over the ground`); assert.ok(s.vel.length() < 0.01 && o.pos.y < FLOOR + 3 && s.pos.y < FLOOR + 3, 'both are down and still');
 });
 pairFalls(true, 'a pilot on a rope who takes hold of a frozen body lets the rope go, and the pair falls together at g and lands on the ground');
 pairFalls(false, 'two suits in a clinch fall together at g and land on the ground, with every number finite');
+
+test('a pilot falling at 43 m/s who presses Push on the tick the feet first touch the ground still lands: the legs freeze and no push leaves the ground', () => {
+  const V = (GRAV.hurtLegs + GRAV.hurtFull) / 2; // (a landing that freezes the legs)
+  for (const k of [0, 1]) { const { w, s } = pilotAt(0, FLOOR + 6, 0); s.vel.set(0, -V, 0); let at = -1, i = 0; const ev = [];
+    // the tick the feet touch: found by a fall with no keys, then pressed on it (k 0) and on the one after (k 1)
+    const probe = pilotAt(0, FLOOR + 6, 0); probe.s.vel.set(0, -V, 0); while (!probe.s.contact && i < 60) { play(probe.w, STEP); i++; } at = i + k;
+    for (let t = 0; t < 40; t++) { play(w, STEP, c => { if (t === at) c.push = { dir: [0, 1, 0], power: 1 }; }); ev.push(...drainEvents(w)); }
+    assert.ok(ev.some(e => e.type === 'impact' && e.tier === 'legs'), `push ${k} ticks after the touch: ${ev.map(e => e.type).join(' ')}`); assert.ok(s.fr.legs && !ev.some(e => e.type === 'push')); }
+});

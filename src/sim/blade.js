@@ -177,10 +177,12 @@ function arcHit(s, dt) {
   }
   return null;
 }
+// on their feet: touching something that can be stood on (GRAV.footing), walking, rolling or still. Two suits on their feet never decide a fight, however fast they close (a walk is 12.5 m/s)
+const onFeet = b => !!b.contact && b.contact.n.y >= GRAV.footing;
 function arcLands(h) {
   const { s, o, vr, sp, at, dir } = h, angle = dacos(h.edge) * 180 / Math.PI;
-  // with gravity the strike is graded (STRIKE): the bite is the blade's speed times how squarely its edge leads, and only a bite with a flight behind it decides. Weightless, the blade's speed bites and the flight of the two suits makes the whip's band
-  const grav = W.gravity > 0, bite = grav ? sp * h.edge : sp, weak = bite < (grav ? STRIKE.limb : ARC.weak), strong = grav ? bite >= STRIKE.decide && h.close >= STRIKE.fly : h.raw >= ARC.strong;
+  // with gravity the strike is graded (STRIKE): the bite is the blade's speed times how squarely its edge leads, and only a bite with a flight behind it decides, and never between two suits both on their feet. Weightless, the blade's speed bites and the flight of the two suits makes the whip's band
+  const grav = W.gravity > 0, bite = grav ? sp * h.edge : sp, weak = bite < (grav ? STRIKE.limb : ARC.weak), strong = grav ? bite >= STRIKE.decide && h.close >= STRIKE.fly && !(onFeet(s) && onFeet(o)) : h.raw >= ARC.strong;
   _r.subVectors(at, o.pos); if (_r.length() > R * 0.9) _r.setLength(R * 0.9); at.copy(o.pos).add(_r);
   const zone = zoneOf(o, at), reel = grav && !weak && !strong && !h.stop && zone !== 'legs'; // (with gravity, a bite short of deciding that lands above the legs: the body reels, below)
   endArc(s, null, weak || strong || !h.stop || (!h.keen && !(h.brk > 0)), true); // a parry chains nothing, and a guard broken neither; a plain block is a blade that landed

@@ -1,7 +1,7 @@
 // The tuning panel: a battle of your own in a room with gravity, its numbers changed while it runs (tune.js holds the knobs, the
 // cards and what the numbers come to; this is the page and the writing). It takes the right side of the screen and the battle
 // stays in view and keeps running; it can hold the battle, slow it, and watch the bots with the game's watching camera.
-// What it writes: the running world's gravity, the bots' levels and, for the jump, the pilot's own push (edits of the world), and
+// What it writes: the running world's gravity and the bots' levels (edits of the world), and
 // numbers of the rules' data tables (GRAV, LINE, TRIM, BOT_FOREST, GIANT, STRIKE, and the giants' counts in FOREST, WILDS, DEEPWOOD) in this page's copy of the rules,
 // and the running world's giants' arms (the reach). Every write is told to the
 // listeners (the workbench records them on their tick). A battle it may not tune (weightless, online, the title's) gets the rules' own numbers.
@@ -34,7 +34,7 @@ const icon = id => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${IC
 
 // host: what the game gives the panel. world(), ok() (may this battle be tuned), sideName(side), and the viewer: watching(), watch(on), next(d), free(), freeOn()
 export function makeTuner(host) {
-  const T = { vals: {}, now: { ...DEF }, open: false, card: 'fall', held: false, rate: 1, score: newScore(), jump: 1, n0: 0, v0: null, listeners: [], built: false, def: DEF };
+  const T = { vals: {}, now: { ...DEF }, open: false, card: 'fall', held: false, rate: 1, score: newScore(), listeners: [], built: false, def: DEF };
   const tell = ev => { for (const f of T.listeners) try { f(ev); } catch (e) { console.error(e); } };
   const bots = (w, side) => { const mine = new Set(w.pilots.map(p => p.soldier)); return w.soldiers.filter(m => m.ai && !mine.has(m) && m.army.side === side); };
   // write what differs from what is in force: all of it into tables, the world and the bots when this battle may be tuned, else the rules' own
@@ -42,7 +42,6 @@ export function makeTuner(host) {
     const w = host.world(), ok = host.ok(), want = ok ? fullSet(T.vals, DEF) : DEF;
     for (const k of KNOBS) { const v = want[k.key], [t, f] = k.at.split('.'); if (!force && T.now[k.key] === v) continue;
       if (t === 'world') { if (ok && w) { w.gravity = v; tell({ t: 'edit', pairs: [['gravity', v]] }); } else continue; }
-      else if (t === 'jump') T.jump = v / DEF.jump;
       else if (t === 'bots') { if (!ok || !w) continue; const pairs = []; for (const m of bots(w, +f)) { m.ai.level = v === DEF[k.key] ? undefined : v; pairs.push([`soldiers.${m.id}.ai.level`, m.ai.level]); } if (pairs.length) tell({ t: 'edit', pairs }); }
       else if (k.at === 'giant.reach') { if (!ok || !w) continue; const pairs = []; for (const g of w.giants || []) { g.L = g.kind.arm * g.h * v; pairs.push([`giants.${g.i}.L`, g.L]); } if (pairs.length) tell({ t: 'edit', pairs }); } // each giant's arms, from what it was built with
       else if (k.at === 'giant.count') { /* written only while a world of your own is built: prepare() */ }
@@ -63,10 +62,9 @@ export function makeTuner(host) {
   T.set = (vals, from = 'code') => { const next = onlyChanged(fullSet(vals, DEF), DEF); if (JSON.stringify(next) === JSON.stringify(T.vals)) return; T.vals = next; apply(); render(); if (from === 'ui') tell({ t: 'change', vals: { ...T.vals } }); };
   T.values = () => ({ ...T.now });
   T.listen = fn => { T.listeners.push(fn); return () => { T.listeners = T.listeners.filter(f => f !== fn); }; };
-  // round every tick of this page's own world: the jump scaled just after the rules made it (yours only), and while you watch, the score
-  T.before = (w, pilot) => { const s = pilot && pilot.soldier; if (!s || T.jump === 1) return; T.n0 = pilot.stats.pushes; (T.v0 || (T.v0 = s.vel.clone())).copy(s.vel); };
-  T.after = (w, pilot) => { const s = pilot && pilot.soldier;
-    if (s && T.jump !== 1 && T.v0 && pilot.stats.pushes > T.n0) { s.vel.sub(T.v0).multiplyScalar(T.jump).add(T.v0); tell({ t: 'edit', pairs: ['x', 'y', 'z'].map(a => [`soldiers.${s.id}.vel.${a}`, s.vel[a]]) }); }
+  // round every tick of this page's own world: while you watch, the score (the jump is GRAV.jump now, a rule like the rest)
+  T.before = () => {};
+  T.after = (w, pilot) => {
     if (host.ok()) { const side = id => w.soldiers[id] ? w.soldiers[id].army.side : -1; let n = 0; for (const e of w.events) if (e.type === 'freeze' || e.type === 'out') { tally(T.score, e, side); n++; } if (n && T.open) drawScore(); } };
 
   // --- the page ---

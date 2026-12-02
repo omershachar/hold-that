@@ -5,8 +5,7 @@
 // A knob is { key, card, label, tip, min, max, step, at, show, more }.
 //   key: its name in a link, a copied line and "bench set"; a number of GRAV keeps GRAV's own name.
 //   at 'GRAV.pull': a number of one of the sim's data tables (TABLES), written in this page's copy of the rules only;
-//   at 'world.gravity': the running world's own gravity; at 'jump': no table holds it (PUSH_MAX is a constant), so the
-//   page scales its own pilot's push just after the rules made it (bots are not scaled); at 'bots': every bot's level
+//   at 'world.gravity': the running world's own gravity; at 'bots': every bot's level
 //   (ai.level, which the rules read; at its default nothing is written and the world's difficulty decides, as before).
 //   show: how the number is said: 'x' as so many times the rules' own ("1.4x as built"), 's60' ticks said as seconds,
 //   '%' a share said in hundredths, 'level' a bot's level said in words, 'fury' the giants' fury with its word, or a unit ('m', 'm/s', 's').
@@ -29,14 +28,14 @@ const K = (card, key, label, min, max, step, show, at = 'GRAV.' + key, more = fa
 const M = (card, key, label, min, max, step, show, at) => K(card, key, label, min, max, step, show, at, true);
 export const KNOBS = [
   K('fall', 'g', 'How strong gravity is', 2, 20, 0.5, 'x', 'world.gravity'),
-  K('fall', 'jump', 'How hard a full jump pushes', 5, 40, 1, 'm/s', 'jump'),
+  K('fall', 'jump', 'How hard a full jump pushes', 5, 40, 1, 'm/s'),
   K('fall', 'walk', 'Walking speed', 1, 15, 0.5, 'm/s'),
-  K('fall', 'air', 'Steering in the air', 0, 30, 1, 'x', 'TRIM.acc'),
+  K('fall', 'air', 'Steering in the air', 0, 30, 1, 'x'),
   M('fall', 'airmax', 'How much steering one flight has', 0, 40, 1, 'm/s', 'TRIM.budget'),
   K('ropes', 'pull', 'How hard a rope pulls', 10, 80, 1, 'x'),
   K('ropes', 'kick', 'The kick when a rope catches', 0, 15, 0.5, 'm/s'),
   K('ropes', 'soft', 'Top speed on ropes', 25, 60, 1, 'm/s'),
-  K('ropes', 'rope', 'How far a rope reaches', 15, 120, 5, 'm', 'LINE.range'),
+  K('ropes', 'rope', 'How far a rope reaches', 15, 120, 5, 'm'),
   K('ropes', 'refire', 'Wait before a hand fires again', 0, 2, 0.05, 's'),
   M('ropes', 'miss', 'A rope that catches nothing costs the hand', 0, 3, 0.05, 's'),
   M('ropes', 'power', 'How much the pull weakens as you speed up (higher: less)', 300, 3000, 50, 'x'),
@@ -48,9 +47,9 @@ export const KNOBS = [
   M('ropes', 'landSpeed', 'Holding Grab brakes you down to', 2, 12, 0.5, 'm/s'),
   K('gas', 'gas', 'Tank: seconds of pull', 1, 20, 0.5, 's'),
   K('gas', 'refill', 'How fast the tank fills while you stand', 0.5, 12, 0.5, 'x'),
-  K('hurt', 'hurt', 'Staggered from', 6, 25, 0.5, 'm/s'),
-  K('hurt', 'hurtLegs', 'Legs hurt from', 12, 40, 0.5, 'm/s'),
-  K('hurt', 'hurtFull', 'Down from', 20, 50, 0.5, 'm/s'),
+  K('hurt', 'hurt', 'Staggered from', 6, 40, 0.5, 'm/s'),
+  K('hurt', 'hurtLegs', 'Legs hurt from', 12, 60, 0.5, 'm/s'),
+  K('hurt', 'hurtFull', 'Down from', 20, 80, 0.5, 'm/s'),
   K('hurt', 'stagger', 'A stagger lasts', 0, 90, 1, 's60'),
   K('roll', 'rollBefore', 'Tuck this early before landing still rolls', 3, 30, 1, 's60'),
   K('roll', 'rollAfter', 'Tuck this late after landing still rolls', 0, 10, 1, 's60'),
@@ -63,7 +62,7 @@ export const KNOBS = [
   M('roll', 'rollSmall', 'The body stays that small for', 0, 30, 1, 's60'),
   M('roll', 'rollCd', 'Wait between two bursts', 0, 6, 0.25, 's'),
   M('roll', 'rollGround', 'A ground roll goes', 1, 10, 0.5, 'm'),
-  K('swords', 'sword', 'Sword length, grip to point', 2.5, 7.5, 0.25, 'm'),
+  K('swords', 'sword', 'Sword length, grip to point', 2.5, 12, 0.25, 'm'),
   K('swords', 'limb', 'A cut this hard bites instead of glancing', 2, 30, 0.5, 'm/s', 'STRIKE.limb'),
   K('swords', 'decide', 'A cut this hard puts a foe down', 15, 60, 1, 'm/s', 'STRIKE.decide'),
   K('swords', 'fly', 'Coming in this fast lets a cut put a foe down', 4, 30, 0.5, 'm/s', 'STRIKE.fly'),
@@ -100,7 +99,7 @@ export function readKnobs(get) { const out = {}; for (const k of KNOBS) { const 
 // the rules' own values, read off a constants module (C: GRAV, LINE, TRIM, PUSH_MAX); the bots' own level is the middle one
 // (and BOT_FOREST off C.BOT_FOREST: a knob of it is the middle level's number). A bot's level is the middle one
 // (and GIANT off C.GIANT: a knob spread over several of its numbers starts at the one it is said as; STRIKE off C.STRIKE)
-export function knobDefaults(C) { const out = {}; for (const k of KNOBS) { const [t, f] = k.at.split('.'); out[k.key] = k.at === 'jump' ? C.PUSH_MAX : t === 'bots' ? 1 : t === 'world' ? C.GRAV.g : t === 'BOT_FOREST' ? (C.BOT_FOREST ? C.BOT_FOREST[f][1] : null)
+export function knobDefaults(C) { const out = {}; for (const k of KNOBS) { const [t, f] = k.at.split('.'); out[k.key] = t === 'bots' ? 1 : t === 'world' ? C.GRAV.g : t === 'BOT_FOREST' ? (C.BOT_FOREST ? C.BOT_FOREST[f][1] : null)
   : t === 'giant' ? (f === 'run' ? (C.GIANT ? C.GIANT.mad.run[1][1] : null) : f === 'hold' ? (C.GIANT ? C.GIANT.mad.hold[1] : null) : 1) : t === 'GIANT' ? (C.GIANT ? C.GIANT[f] : null) : t === 'STRIKE' ? (C.STRIKE ? C.STRIKE[f] : null) : C[t][f]; } return out; }
 // the giants' own numbers the card starts from, copied before anything is written (G: GIANT; counts: how many giants each map has, { FOREST, WILDS, DEEPWOOD })
 export const giantBase = (G, counts) => ({ walk: G.walk[1], hold: G.hold, sight: G.sight, reach: G.reach, arm: G.vary.arm.slice(), run: G.mad.run.map(c => c && c.slice()), madHold: G.mad.hold.slice(), counts: { ...counts } });
@@ -159,7 +158,7 @@ export function fall(h, g, terminal = 60) { const free = Math.sqrt(2 * g * h); i
 // how high a jump straight up rises
 export const jumpRise = (v, g) => v * v / (2 * g);
 // the fall the card speaks of, and the three on the hurt bar
-export const FALLS = [10, 20, 40];
+export const FALLS = [20, 40, 60]; // (under the rules' g 14 and hurt marks: safe, staggered, legs)
 export function fallSay(vals, terminal = 60) { const f = fall(20, vals.g, terminal);
   return { t: f.t, v: f.v, tier: tierAt(f.v, vals), rise: jumpRise(vals.jump, vals.g), text: `A 20 m fall takes ${f.t.toFixed(1)} s and lands at ${f.v.toFixed(0)} m/s: ${TIER_WORD[tierAt(f.v, vals)]}. A full jump rises ${jumpRise(vals.jump, vals.g).toFixed(1)} m.` }; }
 // from standing, a rope that catches and keeps pulling straight along itself (gravity aside), as the rules have it: the kick,
@@ -258,11 +257,11 @@ export const CARD_PRESETS = { bots: [
 export const PRESETS = [
   { id: 'built', label: 'As built', note: 'The rules\' own numbers.', vals: {} },
   { id: 'floaty', label: 'Floaty', note: 'Half the gravity, softer ropes, a bigger tank, and you may land harder.',
-    vals: { g: 5, air: 10, airmax: 10, pull: 30, kick: 6, soft: 40, gas: 9, hurt: 14, hurtLegs: 24, hurtFull: 34, rollBefore: 18 } },
-  { id: 'fast', label: 'Fast', note: 'Ropes that pull harder and reach further, a higher top speed, quicker hands, faster walking.',
-    vals: { walk: 7, pull: 60, kick: 12, soft: 55, hard: 75, power: 2000, pullMost: 70, rope: 60, refire: 0.2, gas: 8, refill: 5 } },
+    vals: { g: 7, air: 12, pull: 45, kick: 9, soft: 45, gas: 15, hurt: 32, hurtLegs: 46, hurtFull: 62, rollBefore: 18 } },
+  { id: 'classic', label: 'Classic', note: 'The rules before 2 December: Earth\'s gravity, a 4 m/s walk, gentler ropes that reach 45 m, a 2.5 m sword.',
+    vals: { g: 9.81, jump: 15, walk: 4, air: 6, pull: 40, kick: 8, soft: 45, rope: 45, refire: 0.35, power: 1200, pullMost: 50, hard: 60, gas: 10, refill: 3, hurt: 16, hurtLegs: 24, hurtFull: 32, sword: 2.5, giantCut: 12 } },
   { id: 'brutal', label: 'Brutal', note: 'Heavier gravity, landings hurt sooner and longer, a small tank, a tight roll and harder bots.',
-    vals: { g: 14, hurt: 9, hurtLegs: 15, hurtFull: 22, stagger: 45, rollBefore: 8, rollKeep: 0.7, gas: 4, refill: 2, botsC: 2 } },
+    vals: { g: 18, hurt: 14, hurtLegs: 22, hurtFull: 32, stagger: 45, rollBefore: 8, rollKeep: 0.7, gas: 5, refill: 3, botsC: 2 } },
 ];
 // a preset put on the set `vals`: the whole set, or one card only (its numbers become the preset's, the rest stay as they were)
 export function applyPreset(vals, id, card = null) {

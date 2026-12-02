@@ -173,7 +173,7 @@ export function forestLayout(seed) {
    logs: deadfall lying on the ground, each two logs in an L [long along x, long along z], `logTh` m thick, low enough for a giant to step over (under a quarter of its height) and high enough to hide a pilot on the ground.
    meadows: where the giants first stand, in pairs through the room's middle as the forest's do (giants.js makeGiants), moved up to `jitter` m; middle: where the odd one stands.
    Spots are half the room: each is used as given and turned through the middle, so neither end has more.
-   The anchors are kept in a rope's reach (LINE.range, 45 m): nearly every point of the giants' ground is under 30 m from a trunk or bough 6 m over it (the far corners of the hunters' strip are the most, about 45).
+   The anchors are kept in a rope's reach (they were laid out for 45 m, LINE.range; GRAV.rope is 60 m now): nearly every point of the giants' ground is under 30 m from a trunk or bough 6 m over it (the far corners of the hunters' strip are the most, about 45).
    The same number of boxes as the forest's 36 trunks and 6 boughs: 34 trunks (30 in groves, 4 alone), 4 boughs, 4 logs */
 export const HUNT_WOOD = { jitter: 3, grove: [5, 6.5, 1], tall: [64, 80], groves: [[-46, 26], [46, 30], [0, 36]], lone: [5, 80, 1], lones: [[-20, 4], [-60, -12]], bough: [10, 2], boughAt: [30, 36],
   logTh: 3, logs: [[-34, -6, 14, 9]], meadows: [[-26, 18], [-64, 4], [28, -40]], middle: [0, 0] };

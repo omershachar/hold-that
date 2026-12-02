@@ -42,14 +42,14 @@ test('a mad giant tears down the trunk a pilot hides on: a wind-up, the rope on 
   assert.equal(w.felled.length, 1); ticks(w, 30 * 60); assert.equal(t.part, 'log', 'and it stays down');
 });
 
-test('a trunk that lands on a pilot is an impact at the speed of the log there, and the pilot ends up on top of it', () => {
+test('a trunk that lands on a pilot meets it at the speed of the log there, an impact from GRAV.hurt up, and the pilot ends up on top of it', () => {
   const { w, s, t, hide } = hiding(), o = w.soldiers.find(x => x !== s); o.ai.think = 1e9;
   const ev = hide(6 * 60, 'treeFall');
   const fall = ev.find(e => e.type === 'treeFall'); assert.ok(fall); const tall = fall.h, d = Math.min(fall.len - 2, 0.7 * tall);
   o.pos.set(t.c.x + fall.dir[0] * d, FOREST.floor + R + 0.02, t.c.z + fall.dir[1] * d); o.vel.set(0, 0, 0); o.grab = true; o.dormant = false; o.full = false;
   const land = ticks(w, Math.ceil(fall.T / STEP) + 6 + GRAV.rollAfter, null, () => { o.vel.set(0, 0, 0); return false; }), hit = land.find(e => e.type === 'treeHit' && e.id === o.id), imp = land.find(e => e.type === 'impact' && e.id === o.id);
   const want = Math.sqrt(3 * GRAV.g * tall) * d / tall;
-  assert.ok(hit && Math.abs(hit.speed - want) < 1e-6, `${hit && hit.speed} m/s, the log's speed ${d.toFixed(1)} m out is ${want.toFixed(1)}`); assert.ok(imp && imp.speed === hit.speed && imp.tier !== 'none');
+  assert.ok(hit && Math.abs(hit.speed - want) < 1e-6, `${hit && hit.speed} m/s, the log's speed ${d.toFixed(1)} m out is ${want.toFixed(1)}`); assert.ok(hit.speed < GRAV.hurt ? !imp : imp && imp.speed === hit.speed && imp.tier !== 'none', `${hit.speed} m/s, ${imp ? imp.tier : 'no impact'}`);
   assert.ok(o.pos.y > t.max.y, 'on top of it, not in it');
 });
 

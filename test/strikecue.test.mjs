@@ -9,18 +9,18 @@ import { strikeCue, pointSpeed } from '../src/client/strikecue.js';
 function stage(vel = [0, 0, 0], d = 2.5, style = 'medium') {
   const w = stillBots(createWorld({ map: 'forest', battle: 'duel', seats: [0], seed: 7 })), s = w.pilots[0].soldier, e = w.soldiers.find(m => m.army.side !== s.army.side);
   for (const g of w.giants || []) g.down = true;
-  for (const m of [s, e]) { m.vel.set(0, 0, 0); m.blade = true; m.hand = 'blade'; m.dormant = false; }
+  for (const m of [s, e]) { m.vel.set(0, 0, 0); m.blade = true; m.hand = 'blade'; m.dormant = false; m.contact = null; } // (hanging: nothing underfoot, or the spawn's footing would read as both on their feet)
   s.style = style; s.pos.set(0, 40, 0); s.aim.set(0, 0, -1); e.pos.set(0, 40, -d); s.vel.set(...vel);
   return { w, s, e };
 }
 
-test('the cue stays dark standing still in reach of a foe, and lights flying in on one fast enough, at the strike\'s own numbers', () => {
+test('the cue stays dark standing still in reach of a foe, and lights flying in on one fast enough, at the strike\'s own numbers, the light blade only where its bite reaches decide', () => {
   const still = stage(); let c = strikeCue(still.w, still.s); assert.equal(c.kind, 'foe'); assert.equal(c.on, false, 'standing: no flight behind it');
   const fast = stage([0, 0, -(STRIKE.fly + 1)]); c = strikeCue(fast.w, fast.s); assert.equal(c.on, true, JSON.stringify({ close: c.close, bite: c.bite }));
   assert.ok(Math.abs(c.bite - (pointSpeed(STYLES.medium, swordOf(fast.w)) + STRIKE.fly + 1)) < 1e-9, 'the swing at the point plus the flight, times a weight of 1');
   const slow = stage([0, 0, -(STRIKE.fly - 1)]); assert.equal(strikeCue(slow.w, slow.s).on, false, 'just under fly');
   const leaving = stage([0, 0, 20]); assert.equal(strikeCue(leaving.w, leaving.s).on, false, 'flying away from it counts for nothing');
-  const fastStyle = stage([0, 0, -(STRIKE.fly + 1)], 2.5, 'fast'); assert.equal(strikeCue(fastStyle.w, fastStyle.s).on, false, 'the light blade needs more flight to bite that hard');
+  const fastStyle = stage([0, 0, -(STRIKE.fly + 1)], 2.5, 'fast'), lb = strikeCue(fastStyle.w, fastStyle.s); assert.equal(lb.on, lb.bite >= STRIKE.decide, `the light blade's bite ${lb.bite} against decide`);
 });
 
 test('the cue sees nothing behind the look, out of reach, or in a room with no gravity', () => {

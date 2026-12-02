@@ -56,7 +56,7 @@ m = make(); play(m.w, 1); bind(m.w);
       if (i % 6 !== h * 3 || m.w.time < s.handT[h] || (!brake && sp > PASS.fast && s.pos.y > floor() + PASS.low && !(s.vel.y < -8 && !s.line))) continue;
       eye.copy(s.pos); eye.y += EYE; let bs = Infinity, best = null;
       const any = s.vel.y < -8 && !s.line; // falling with nothing in hand: any trunk will do
-      for (const t of trunks) { to.set(t.c.x, Math.min(t.max.y - 3, Math.max(floor() + PASS.low + 6, s.pos.y + PASS.above)), t.c.z).sub(eye); const d = to.length(), side = to.dot(rt); if (d > LINE.range - 2 || (any ? d < 8 : d < PASS.from || to.dot(fw) < PASS.ahead || (side > 0) !== (h === 1) || Math.abs(side) < PASS.side)) continue;
+      for (const t of trunks) { to.set(t.c.x, Math.min(t.max.y - 3, Math.max(floor() + PASS.low + 6, s.pos.y + PASS.above)), t.c.z).sub(eye); const d = to.length(), side = to.dot(rt); if (d > GRAV.rope - 2 || (any ? d < 8 : d < PASS.from || to.dot(fw) < PASS.ahead || (side > 0) !== (h === 1) || Math.abs(side) < PASS.side)) continue;
         const score = d + 1.5 * Math.abs(Math.hypot(t.c.x, t.c.z) - PASS.ring); if (score < bs) { bs = score; best = to.clone().divideScalar(d).toArray(); } }
       if (best) { c.aim = best; keys[h] = true; fired++; }
     }
@@ -92,9 +92,9 @@ const rows = [
   ['widest lane', `${f(Math.max(...gaps))} m`],
   ['fall of 50 m', `${f(fall, 2)} s (${f(Math.sqrt(100 / g), 2)} s by the numbers)`],
   ['30 m swing from level', `${f(swing)} m/s at the bottom (${f(Math.sqrt(2 * g * 30))} by the numbers)`],
-  ['jump, full push', `${f(top - floor())} m (${f(PUSH_MAX * PUSH_MAX / (2 * g))} by the numbers)`],
+  ['jump, full push', `${f(top - floor())} m (${f(GRAV.jump * GRAV.jump / (2 * g))} by the numbers)`],
   ['walking', `${f(walk, 2)} m/s (GRAV.walk ${GRAV.walk})`],
-  ['rope', `${LINE.range} m; a kick of ${GRAV.kick} m/s, then ${GRAV.pull} m/s2 (${GRAV.power} W/kg), ${GRAV.pullMost} m/s2 for two; a hand fires again after ${GRAV.refire} s`],
+  ['rope', `${GRAV.rope} m; a kick of ${GRAV.kick} m/s, then ${GRAV.pull} m/s2 (${GRAV.power} W/kg), ${GRAV.pullMost} m/s2 for two; a hand fires again after ${GRAV.refire} s`],
   ['standing to 35 m/s, one rope', fastest >= 35 ? `${f(to35, 2)} s (on a trunk ${f(far)} m off)` : `never: ${f(fastest)} m/s at most in ${f(to35, 2)} s (on a trunk ${f(far)} m off)`],
   ['fall of 20 m', drop(20)],
   ['fall of 40 m', drop(40)],

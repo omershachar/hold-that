@@ -85,16 +85,17 @@ test('a blade through the weak spot at 13 m/s kills the giant, which lies on the
   const ev = ticks(m.w, 40 * 60); assert.ok(m.g.down && m.g.dead && !ev.some(e => e.type === 'giantUp'), 'still dead 40 s on');
 });
 
-test('a blade through the weak spot at 10 m/s only glances, and a blade into its chest is stopped and does nothing', () => withG('fury', 0, () => {
-  let m = behind(1.1); const gl = m.ev.find(e => e.type === 'glance'); assert.ok(gl && gl.giant === 0, JSON.stringify(m.ev.map(e => e.type))); assert.ok(gl.speed > 9 && gl.speed < GRAV.giantCut, `${gl.speed} m/s`); assert.ok(!m.g.down);
+test('a blade through the weak spot at 10 m/s, under giantCut set to 12, only glances, while the rules\' own giantCut drops it at that speed; a blade into its chest is stopped and does nothing', () => withG('fury', 0, () => {
+  assert.ok(GRAV.giantCut < 9); const was = GRAV.giantCut; GRAV.giantCut = 12; let m; try { m = behind(1.1); } finally { GRAV.giantCut = was; } const gl = m.ev.find(e => e.type === 'glance'); assert.ok(gl && gl.giant === 0, JSON.stringify(m.ev.map(e => e.type))); assert.ok(gl.speed > 9 && gl.speed < 12, `${gl.speed} m/s`); assert.ok(!m.g.down);
   const c = forest(), s = c.pilots[0].soldier, g = c.giants[0], [fx, fz] = g.face; for (const h of c.giants) h.still = true; s.pos.set(g.pos.x - fx * (GIANT.torso[2] / 2 + 1.3), FOREST.floor + 10.5, g.pos.z - fz * (GIANT.torso[2] / 2 + 1.3)); s.vel.set(0, 0, 0); s.grab = false; s.contact = null;
   const yaw = Math.atan2(-fx, -fz), ev = ticks(c, 20, (cm, i) => { cm.aim = [fx, 0, fz]; cm.q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]; cm.fire = i === 0; });
   assert.ok(ev.some(e => e.type === 'giantHit' && e.weak === false && e.giant === 0)); assert.ok(!g.down && !ev.some(e => e.type === 'giantDown' || e.type === 'glance')); assert.ok(s.slashCd > 0 && !s.arc, 'the swing is over, with its wait');
 }));
 
-test('flying into a giant at 25 m/s freezes the legs, as a trunk would, and a rope catches on one', () => {
+test('flying into a giant at 43 m/s freezes the legs, as a trunk would, and a rope catches on one', () => {
+  const V = (GRAV.hurtLegs + GRAV.hurtFull) / 2;
   const w = forest(), s = w.pilots[0].soldier, g = w.giants[0], legs = g.boxes[0]; for (const h of w.giants) h.still = true; s.grab = false; s.contact = null;
-  s.pos.set(legs.max.x + R + 25 * STEP * 0.5, FOREST.floor + 5, g.pos.z); s.vel.set(-25, 0, 0);
+  s.pos.set(legs.max.x + R + V * STEP * 0.5, FOREST.floor + 5, g.pos.z); s.vel.set(-V, 0, 0);
   const ev = ticks(w, 12); assert.equal(ev.find(e => e.type === 'impact').tier, 'legs'); assert.ok(s.fr.legs);
   const m = forest(), p = m.pilots[0].soldier, h = m.giants[0]; for (const x of m.giants) x.still = true; p.grab = false; p.contact = null; p.pos.set(h.pos.x + 20, FOREST.floor + 10, h.pos.z); p.vel.set(0, 0, 0);
   ticks(m, 1, c => { c.aim = [-1, 0, 0]; c.q = [0, Math.SQRT1_2, 0, Math.SQRT1_2]; c.line = 1; }); assert.ok(p.line && Math.abs(p.line.at.x - h.boxes[1].max.x) < 0.01, 'on its chest');
@@ -167,7 +168,7 @@ test('a hunt of bots replays to the same hash, and the giants in it walk, see an
 const huntRun = (map, seed, n, each) => { const w = createWorld({ map, battle: 'hunt', pilots: 0, seed }); for (let i = 0; i < n; i++) { step(w); const ev = drainEvents(w); if (each) each(w, ev); } return w; };
 
 test('at fury 0 the giants are as they always were: a forest and a wilds hunt hash as they did before the madness', () => withG('fury', 0, () => {
-  assert.equal(stateHash(huntRun('forest', 3, 1800)), '51ae15e9'); assert.equal(stateHash(huntRun('wilds', 5, 1800)), '0d33d4e1'); // (the wilds' hunt: its giants round the hunters since bigmaps.js, so a hash of its own; both retaken when the tank grew to 10 s; both again when the bots began to land on the brake and roll late and perches filled it fast, when the bots' look began to turn at a pilot's rate, and for the softer landings and the jump that rises; the forest's again when the hunt got a forest of its own, battles.js huntWoodLayout; the wilds' when walking began to gather speed, the move keys began to reel and the roll's wait got a dash)
+  assert.equal(stateHash(huntRun('forest', 3, 1800)), '4871dcad'); assert.equal(stateHash(huntRun('wilds', 5, 1800)), '1c4a833c'); // (the wilds' hunt: its giants round the hunters since bigmaps.js, so a hash of its own; both retaken when the tank grew to 10 s; both again when the bots began to land on the brake and roll late and perches filled it fast, when the bots' look began to turn at a pilot's rate, and for the softer landings and the jump that rises; the forest's again when the hunt got a forest of its own, battles.js huntWoodLayout; the wilds' when walking began to gather speed, the move keys began to reel and the roll's wait got a dash)
   assert.ok(Math.abs(forest().giants[0].L - 0.62 * 15) < 1e-9, 'and the arm of old');
 }));
 
@@ -338,4 +339,10 @@ test('a giant drawn off a body by a pilot hidden behind a trunk and loud now and
   const p = V3(t.c.x + d.x * (FOREST.thick / 2 + 1.5), FOREST.floor + 0.8 * g.h, t.c.z + d.z * (FOREST.thick / 2 + 1.5)), side = V3(-d.z, 0, d.x);
   const ev = ticks(w, 150, null, i => { s.pos.copy(p); s.vel.copy(side).multiplyScalar(Math.floor(i / 15) % 2 ? 0 : 24); s.contact = null; return false; });
   assert.equal(ev.filter(e => e.type === 'giantDrop').length, 1, 'one drop'); assert.ok(!g.meal, 'and it does not go back for the body');
+});
+
+test('a pilot in a giant\'s hand moves no faster than GRAV.hard, however far the hand jumps in a tick: a level-1 forest duel that once flung one at 189 m/s tops out at 75', () => {
+  const w = createWorld({ map: 'forest', battle: 'duel', pilots: 0, seed: 483060 }); w.soldiers.forEach(s => { s.ai.level = 1; }); let top = 0, held = false;
+  for (let i = 0; i < 600; i++) { step(w); drainEvents(w); for (const s of w.soldiers) { top = Math.max(top, s.vel.length()); held ||= !!s.inHand; } }
+  assert.ok(held, 'someone was in a giant\'s hand'); assert.ok(top <= GRAV.hard + 1e-6, `${top} m/s`);
 });

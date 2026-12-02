@@ -5,7 +5,7 @@
 // A rope in hand is also the brake: Grab held with a rope out, when the flight is about to meet something, takes the speed down to one that hurts nobody (gravity.ropePull). With no rope to brake on, a Tuck press
 // just before the ground or a trunk is the roll. When the tank runs low it comes down, lands on the brake and stands until it is full again; in the duel it rides a rope in to a trunk near the one it fights instead, and fills there (a perch fills three times as fast).
 // Fighting: near the one it fights, it picks ropes whose pull carries it past them within a sword's reach, and the real swing's timing (ai.swingFight) cuts, guards and chains, the left hand's sword after the right's.
-import { V3, GRAV, GIANT, LINE, EYE, R, HY, STEP, TRIM, ARC, STYLES, swordOf, clamp } from './constants.js';
+import { V3, GRAV, GIANT, EYE, R, HY, STEP, ARC, STYLES, swordOf, clamp } from './constants.js';
 import { W, rand } from './ctx.js';
 import { dcos, dsin, dacos } from './dmath.js';
 import { rayEnv, sweepEnv } from './physics.js';
@@ -30,17 +30,17 @@ import { giantTop } from './giants.js';
    Against mad giants (giantPlan; wary 0 is the careless bot, which flies as if they were trunks): mind, metres over the ground inside which a giant is minded; perch: metres over a giant's head it keeps near one;
    back: metres behind a giant's look it waits; strike: metres off the nape inside which it dives; behind: how far behind the look it must be to dive (the cosine off it, 1 straight behind);
    rescue: the chance it goes for the giant holding a teammate, when it is the nearest; flee: metres past a giant's arm inside which one that has seen it is fled; seen: seconds a giant's sight of it counts;
-   cross: m/s it brakes the dive to as it passes the nape (slower is surer: the blade must pass between its shoulders and its head); cut: metres behind the nape the swing's hand passes (inside a 2.5 m sword: its far half meets the nape); inside: metres short of the sword's point that the nape must be, mid-swing, for the swing to go; sag: how much nearer the giant the dive is aimed, a share of how far off it is; strikeFor: seconds a dive is given before it is given up
+   cross: m/s it brakes the dive to as it passes the nape (slower is surer: the blade must pass between its shoulders and its head); cut: metres behind the nape the swing's hand passes (inside a 7.5 m sword: its far half meets the nape); inside: metres short of the sword's point that the nape must be, mid-swing, for the swing to go; sag: how much nearer the giant the dive is aimed, a share of how far off it is; strikeFor: seconds a dive is given before it is given up
    The look: turn, degrees a second it turns at most, as a pilot's does; a rope goes out only where it looks, so a key is pressed once the look is on the rope's point. wantFor: seconds a point it turns to is kept
    The perch (roost 1: it picks one; the hunt only, not in the big rooms): a trunk's side or a bough over a giant's reach (giantTop, `over` m higher), off the giant's way ahead: its path is `ahead` m along its body's heading,
    and a perch `side` m off that path is the best (one on the path is under its feet, one far off out of a dive). `trip`: how much a metre the bot must fly to it counts against one, a share of a metre off the best side;
    `repick`: seconds a perch is kept before it looks again, and `stay`: metres off the best side the one it is on is let off, so it is not left for one a little better. On a perch over its reach, not being shaken, it does not flee a giant that hunts it: it keeps still there for a teammate's dive, or its own
    The duel's refill (upRefill 1): under `upLow` s of gas (more than `low`: the ride in burns some), it does not come down to the ground (GRAV.refill) but ties a rope toward the one it fights, `upOver` m over them, rides it in to the trunk and holds on there (a perch: GRAV.perch, three times as fast),
    and leaves at `full` as on the ground; within `jetIn` m past GRAV.near of the anchor (where a rope only holds) the jets push it in to the trunk. Under `dry` s of gas it is too low to ride a rope in, and comes down as before; on the ground it stands and fills until it has `rideOff` s, enough to reach a perch */
-export const BOT_FOREST = { pick: 8, retry: 6, sense: 3, cruise: [20, 24, 26], above: 6, least: 14, most: LINE.range - 3, release: [10, 15, 16], misjudge: [4, 1.5, 0.5], lead: 4, hold: 1.8, top: [32, 30, 30],
+export const BOT_FOREST = { pick: 8, retry: 6, sense: 3, cruise: [20, 24, 26], above: 6, least: 14, most: GRAV.rope - 3, release: [10, 15, 16], misjudge: [4, 1.5, 0.5], lead: 4, hold: 1.8, top: [32, 30, 30],
   brake: [2, 3, 4], late: [0.15, 0.05, 0], lateFor: 0.25, tuck: [6, 3, 1], low: [2, 3, 3.5], full: [7, 8.5, 9], engage: 40, pass: 1.5, walk: 24, jump: 9, jumpUp: 0.25, lowFoe: 4, aside: 3,
-  fast: [46, 42, 40], slow: [34, 32, 30], lookAhead: 2, miss: [1.8, 0.9, 0.6], at: 0.45, passAt: [0.45, 0.6, 0.7], early: [5, 2, 1], commit: [0.5, 0.9, 1], feint: [0, 0, 0.1], wide: 6,
-  wary: [0, 1, 1], mind: 90, perch: [0, 5, 7], back: 10, strike: [0, 24, 28], behind: [1, 0.3, 0.1], rescue: [0, 0.5, 1], flee: 14, seen: 1, cross: [14, 11, 10], cut: 1.6, sag: 0.12, strikeFor: 2.5, inside: 0.1, legsUnder: 25, legsAt: 0.5, keepUnder: 2, keepFor: [0.6, 1, 1.2], safe: [34, 33, 32], react: 0.2, free: [32, 31, 30], lame: 12,
+  fast: [46, 42, 40], slow: [34, 32, 30], lookAhead: 2, miss: [1.8, 0.9, 0.6], at: 0.45, passAt: [0.45, 0.6, 0.7], early: [5, 2, 1], commit: [0.5, 0.9, 1], feint: [0.1, 0.1, 0.1], wide: 6,
+  wary: [0, 1, 1], mind: 90, perch: [0, 5, 7], back: 10, strike: [0, 24, 28], behind: [1, 0.3, 0.1], rescue: [0, 0.5, 1], flee: 14, seen: 1, cross: [14, 11, 10], cut: 4.8, sag: 0.12, strikeFor: 2.5, inside: 0.1, legsUnder: 25, legsAt: 0.5, keepUnder: 2, keepFor: [0.6, 1, 1.2], safe: [34, 33, 32], react: 0.2, free: [32, 31, 30], lame: 12,
   turn: [400, 500, 600], wantFor: 0.6, upRefill: [1, 1, 1], upLow: 5, upOver: 4, dry: 0.5, rideOff: 2.5, jetIn: 1.5, roost: [0, 1, 1], over: 1.5, ahead: 24, side: 11, trip: 0.15, repick: 1, stay: 12, front: 5, ropeOff: 3 };
 
 /* Each side's bots may have numbers of their own: world.botTune[side] = { cruise: 30, early: [6, 3, 1], ... }, any of BOT_FOREST's, a number for every level or one a level. tuneOf(s) is the table a bot reads:
@@ -278,7 +278,7 @@ function giantPlan(s, k, F, goal) {
     const ox = n.x - s.pos.x, oz = n.z - s.pos.z, ol = Math.hypot(ox, oz) || 1, on = !!cn && high && (cn.x * nx + cn.z * nz > 0.5 || (cn.x * ox + cn.z * oz) / ol > -0.2 || ol > B.strike[k]);
     const roped = ropeAt(s.line, _p) || ropeAt(s.line2, _p);
     P.mode = on && !help ? 'wait' : 'go'; P.keep = !help && (on || roped || s.gas < B.low[k] + 1);
-    if (!on && !roped && !help && pd > 4 && pd < LINE.range - 2) { _d.subVectors(_p, _eye).divideScalar(pd); const hit = rayEnv(_eye, _d); if (hit >= pd - 1.5 && hit <= pd + 0.5 && !(F.wantB && W.tick <= F.wantT)) { F.want.copy(_p); F.wantT = W.tick; F.wantB = false; P.reach = true; } } // (the point to tie to is the perch itself, seen: fire turns the look to it)
+    if (!on && !roped && !help && pd > 4 && pd < GRAV.rope - 2) { _d.subVectors(_p, _eye).divideScalar(pd); const hit = rayEnv(_eye, _d); if (hit >= pd - 1.5 && hit <= pd + 0.5 && !(F.wantB && W.tick <= F.wantT)) { F.want.copy(_p); F.wantT = W.tick; F.wantB = false; P.reach = true; } } // (the point to tie to is the perch itself, seen: fire turns the look to it)
     return P; }
   // round to its back, over its head; and there (or anywhere high on a trunk while it faces this way) still
   P.y = top + B.perch[k]; goal.set(g.pos.x - fx * B.back, P.y, g.pos.z - fz * B.back);
@@ -325,7 +325,7 @@ function strikeRope(s, F, g) {
   if (i < 0) { F.keys[0] = F.keys[1] = false; return false; } // (both hands busy: let go, and the next tick it goes)
   strikeAt(g, _p); _p.y += EYE; _eye.copy(s.pos); _eye.y += EYE; const far = Math.hypot(_p.x - _eye.x, _p.z - _eye.z) * T.sag; _p.x += g.face[0] * far; _p.z += g.face[1] * far; // (the flight sags under the rope: aimed that much nearer the giant)
   _d.subVectors(_p, _eye); const L0 = _d.length(); _d.divideScalar(L0);
-  const hit = rayEnv(_eye, _d); if (hit < L0 + 0.5 || hit > Math.min(LINE.range, L0 + 8) || _d.y > -0.2) { F.strike.done = true; return false; } // (in the way, its back not there to tie to, or not a dive: given up)
+  const hit = rayEnv(_eye, _d); if (hit < L0 + 0.5 || hit > Math.min(GRAV.rope, L0 + 8) || _d.y > -0.2) { F.strike.done = true; return false; } // (in the way, its back not there to tie to, or not a dive: given up)
   const c = s.ai.cmd; c.aim[0] = _d.x; c.aim[1] = _d.y; c.aim[2] = _d.z; F.firedNow = true; if (!onLook(F, _d)) return false; // (the look turns down onto its back first)
   F.keys[i] = true; F.at[i] = W.time; F.hand2 = i === 1; F.strike.rope = true; F.strike.hand = i; return true;
 }
@@ -336,7 +336,7 @@ function strikeCut(s, g, k, F, dt) {
   const ts = vy < -0.5 ? (gy - n.y) / -vy : Infinity;
   // the jets steer where it will be when the hand is level with the nape onto the point it is to pass there
   if (!s.contact && s.trim > 0 && ts > 0.1 && ts < 1.5) { strikeAt(g, _p); _rv.set(_p.x - s.pos.x - s.vel.x * ts, 0, _p.z - s.pos.z - s.vel.z * ts); const e = _rv.length();
-    if (e > 0.3) { _rv.divideScalar(e); c.trim = true; c.aim[0] = _rv.x; c.aim[1] = 0; c.aim[2] = _rv.z; c.move[0] = 0; c.move[1] = Math.min(1, 2 * e / (ts * ts * TRIM.acc)); } }
+    if (e > 0.3) { _rv.divideScalar(e); c.trim = true; c.aim[0] = _rv.x; c.aim[1] = 0; c.aim[2] = _rv.z; c.move[0] = 0; c.move[1] = Math.min(1, 2 * e / (ts * ts * GRAV.air)); } }
   // the blade is across the nape mid-swing: pressed the first tick the hand will be level with it then (falling, braked or not: the speed's change since the last tick goes on)
   const mid = (STYLES[s.style] || STYLES.medium).ticks * 0.5 * STEP, ay = st.vy0 != null ? (vy - st.vy0) / dt : 0, hy = gy + vy * mid + 0.5 * ay * mid * mid - st.off * vy; st.vy0 = vy;
   _m.set(n.x - s.pos.x - s.vel.x * mid, 0, n.z - s.pos.z - s.vel.z * mid); const hd = _m.length();
@@ -350,7 +350,7 @@ function fire(s, F, goal, wantY, k, foe, brake) {
   if (i < 0 || (s.line && s.line2)) return false;
   if (W.tick < F.tryT) return false;
   let kept = W.tick <= F.wantT && F.wantB === brake;
-  if (kept) { _eye.copy(s.pos); _eye.y += EYE; _v.subVectors(F.want, _eye); const d = _v.length(); _v.divideScalar(d); const hit = rayEnv(_eye, _v); if (d < 2 || d > LINE.range || hit < d - 2.5 || hit > d + 0.5) kept = false; } // (out of reach now, or something in the way: a new one)
+  if (kept) { _eye.copy(s.pos); _eye.y += EYE; _v.subVectors(F.want, _eye); const d = _v.length(); _v.divideScalar(d); const hit = rayEnv(_eye, _v); if (d < 2 || d > GRAV.rope || hit < d - 2.5 || hit > d + 0.5) kept = false; } // (out of reach now, or something in the way: a new one)
   if (!kept) { if (!pickRope(s, goal, wantY, k, foe, brake, _v)) { F.wantT = -1; F.tryT = W.tick + T.retry; return false; } F.want.copy(_at); F.wantB = brake; F.wantT = W.tick + Math.round(T.wantFor / STEP); }
   const c = s.ai.cmd; c.aim[0] = _v.x; c.aim[1] = _v.y; c.aim[2] = _v.z; F.firedNow = true; if (!onLook(F, _v)) return false; // (turning to it: the key waits)
   F.keys[i] = true; F.at[i] = W.time; F.hand2 = i === 1; F.wantT = -1; return true;
@@ -366,7 +366,7 @@ function pass(s, t, k, F, dt) {
   if (F.commitT !== F.passT) { F.commitT = F.passT; F.go = rand() < B.commit[k]; }
   if (!s.contact && s.trim > 0 && !F.firedNow && !s.arc && F.go && miss > B.miss[k] + 0.3) {
     _m.multiplyScalar(1 - B.miss[k] / miss); const need = _m.length() / Math.max(ts, 0.15); _m.normalize();
-    c.trim = true; c.aim[0] = _m.x; c.aim[1] = _m.y; c.aim[2] = _m.z; c.move[0] = 0; c.move[1] = Math.min(1, need / (TRIM.acc * dt));
+    c.trim = true; c.aim[0] = _m.x; c.aim[1] = _m.y; c.aim[2] = _m.z; c.move[0] = 0; c.move[1] = Math.min(1, need / (GRAV.air * dt));
   }
   const ticks = (STYLES[s.style] || STYLES.medium).ticks, at = ticks * B.passAt[k] * STEP;
   if (s.arc || s.slashCd > 0 || W.time < s.staggerT || W.tick < s.stunT || s.guard || F.firedNow || miss > swordOf(W) + 2 * R) return;

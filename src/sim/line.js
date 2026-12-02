@@ -4,7 +4,7 @@
 //
 // Let go of a fast line with a blade on you and the next second is the whip: the cut goes through whatever would have stopped it, and being shot no longer stops it.
 // Everything has its price: you are on a straight line anyone can read, with no jets to change it, and it is over at the first landing, kick or cut.
-import { V3, EYE, LINE, WHIP, GRAV, TUNE } from './constants.js';
+import { V3, EYE, LINE, WHIP, GRAV, TUNE, ropeRangeOf } from './constants.js';
 import { W, emit } from './ctx.js';
 import { rayAABB, rayEnv, los, anchored, pushShare, tether } from './physics.js';
 import { fixedRope, ropeKick, ropePoints } from './gravity.js';
@@ -17,7 +17,7 @@ const eye = (s, out) => out.copy(s.pos).addScaledVector(s.up, EYE);
 // so that it can be had at speed. { at, body, star, dist } or null. w so the client can ask its mirror
 // grace: metres past the range. What the crosshair promised a moment ago is still good when the press lands, a tick or a round trip later
 export function pickAnchor(s, w = W, grace = 0) {
-  eye(s, _e); _d.copy(s.aim); const range = LINE.range + grace, bodyRange = LINE.bodyRange + grace;
+  eye(s, _e); _d.copy(s.aim); const range = ropeRangeOf(w) + grace, bodyRange = LINE.bodyRange + grace;
   let best = null; const under = rayEnv(_e, _d); let near = Math.min(under, range);
   for (const o of w.soldiers) {
     if (o === s || o.dormant) continue; _t.subVectors(o.pos, _e); const d = _t.length(); if (d > bodyRange || d < 2 || d > near) continue;

@@ -2,7 +2,7 @@
 // enemy commander that assigns toon roles, chases what it sees and can be fooled.
 // A bot's brain does one thing to the world: it fills in a command, the same one a pilot sends, and world.js applies it the same way. It reads what it likes and touches nothing.
 import * as THREE from 'three';
-import { H, GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, EYE, PUSH_MIN, PUSH_MAX, CHARGE_TIME, PILOT_CRAWL, KICK_POWER, TRIM, TUNE, BLADE, swordOf, whipOf, ARC, STYLES, WHIP, LINE, STEP, SWING, HOLD, V3, clamp, quatFromUpFwd, dsin, dcos, sq } from './constants.js';
+import { H, GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, EYE, PUSH_MIN, PUSH_MAX, CHARGE_TIME, PILOT_CRAWL, KICK_POWER, TRIM, TUNE, BLADE, swordOf, ropeRangeOf, trimAccOf, whipOf, ARC, STYLES, WHIP, LINE, STEP, SWING, HOLD, V3, clamp, quatFromUpFwd, dsin, dcos, sq } from './constants.js';
 import { WAIST_GAPS } from './battles.js';
 import { W, rand, log } from './ctx.js';
 import { canLine } from './line.js';
@@ -170,7 +170,7 @@ function botTrim(s, dt) {
   else return;
   _k.sub(s.vel); const need = _k.length(); if (need < 1e-3) return;
   // jets fire along the look and across it, so a bot looks the way it wants to go
-  _k.divideScalar(need); setAim(c, _k); c.move[1] = Math.min(1, need / (TRIM.acc * dt)); s.ai.jetting = true;
+  _k.divideScalar(need); setAim(c, _k); c.move[1] = Math.min(1, need / (trimAccOf(W) * dt)); s.ai.jetting = true;
 }
 function kickBody(s, sp, c) {
   // (a kick in the air goes off whoever is nearest, for anyone: this one is worth it or there is none to be had)
@@ -283,8 +283,8 @@ function botLine(s) {
   const d = s.pos.distanceTo(t.pos), sp = s.vel.length(); if (d > BOT_LINE.far || d < BOT_LINE.near || sp < BOT_LINE.least) return; s.ai.lineT = W.time + BOT_LINE.every;
   // the star nearest them that is off this flight: a line straight ahead would only go slack. It looks there and presses, as anyone has to
   // (the stars whose middle is within a rope's range: those of the grid's square round it, in order, grid.js)
-  const list = near(gridOf(W), s.pos.x - LINE.range - 0.01, s.pos.z - LINE.range - 0.01, s.pos.x + LINE.range + 0.01, s.pos.z + LINE.range + 0.01, _lineNear);
-  let best = null, bd = Infinity; for (let j = 0; j < list.length; j++) { const st = W.stars[list[j]]; _k.subVectors(st.c, s.pos); const r = _k.length(); if (r > LINE.range || r < BOT_LINE.near || _k.dot(s.vel) > BOT_LINE.offLine * r * sp) continue; const m = st.c.distanceToSquared(t.pos); if (m < bd) { bd = m; best = st; } }
+  const range = ropeRangeOf(W), list = near(gridOf(W), s.pos.x - range - 0.01, s.pos.z - range - 0.01, s.pos.x + range + 0.01, s.pos.z + range + 0.01, _lineNear);
+  let best = null, bd = Infinity; for (let j = 0; j < list.length; j++) { const st = W.stars[list[j]]; _k.subVectors(st.c, s.pos); const r = _k.length(); if (r > range || r < BOT_LINE.near || _k.dot(s.vel) > BOT_LINE.offLine * r * sp) continue; const m = st.c.distanceToSquared(t.pos); if (m < bd) { bd = m; best = st; } }
   if (best) { _k.subVectors(best.c, s.pos).normalize(); setAim(cmd, _k); cmd.line = rand() < 0.5 ? -1 : 1; s.ai.lineFor = BOT_LINE.most; }
 }
 

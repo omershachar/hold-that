@@ -21,7 +21,7 @@ test('a link sets only the knobs it names, each kept inside its range; anything 
 
 test('every knob starts at the rules\' own number, and a table is written only where a number already is', () => {
   const d = knobDefaults(C);
-  assert.deepEqual({ g: d.g, rope: d.rope, jump: d.jump, air: d.air, airmax: d.airmax }, { g: GRAV.g, rope: LINE.range, jump: PUSH_MAX, air: TRIM.acc, airmax: TRIM.budget });
+  assert.deepEqual({ g: d.g, rope: d.rope, jump: d.jump, air: d.air, airmax: d.airmax }, { g: GRAV.g, rope: GRAV.rope, jump: GRAV.jump, air: GRAV.air, airmax: TRIM.budget });
   for (const k of KNOBS) { assert.ok(typeof d[k.key] === 'number' && d[k.key] >= k.min && d[k.key] <= k.max, `${k.key} is a number of the rules, inside its own range`); if (k.at.startsWith('GRAV.')) assert.equal(d[k.key], GRAV[k.key], `${k.key} is GRAV's own name`); assert.ok(CARDS.some(c => c.id === k.card), `${k.key} is on a card`); }
   // every number the forest's movement has is a knob
   for (const name of ['kick', 'pull', 'power', 'pullMost', 'soft', 'hard', 'breakG', 'refire', 'miss', 'gas', 'refill', 'hurt', 'hurtLegs', 'hurtFull', 'stagger', 'rollBefore', 'rollAfter', 'rollKeep', 'rollMost', 'rollLock', 'rollTicks', 'rollBurst', 'rollR', 'rollSmall', 'rollCd', 'rollGround']) assert.ok(KNOBS.some(k => k.at === 'GRAV.' + name), name);

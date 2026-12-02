@@ -83,9 +83,9 @@ async function flowChecks({ browser, check, watch }) {
     const offered = await page.evaluate(() => ({ on: !document.getElementById('pauseTune').disabled, note: document.getElementById('pauseTuneNote').hidden }));
     await page.click('#pauseTune'); const opened = await until(page, () => !document.getElementById('tune').hidden);
     // gravity's slider, moved as a hand moves it: the running world's number changes at once
-    await page.evaluate(() => { const i = document.querySelector('#tune label[data-k="g"] input'); i.value = 14; i.dispatchEvent(new Event('input', { bubbles: true })); });
+    await page.evaluate(() => { const i = document.querySelector('#tune label[data-k="g"] input'); i.value = 18; i.dispatchEvent(new Event('input', { bubbles: true })); });
     const moved = await page.evaluate(() => ({ g: __battleroom.world.gravity, out: document.querySelector('#tune label[data-k="g"] output').textContent, set: document.querySelector('#tune label[data-k="g"]').classList.contains('set'), say: document.querySelector('#tune .tune-card[data-card="fall"] .say').textContent }));
-    check('tune: a forest battle offers Tune in the pause menu; the panel opens beside the battle, and gravity\'s slider changes the running world at once and says it in words', offered.on && offered.note && opened && moved.g === 14 && /x as built/.test(moved.out) && moved.set && /^A 20 m fall takes/.test(moved.say), { offered, moved });
+    check('tune: a forest battle offers Tune in the pause menu; the panel opens beside the battle, and gravity\'s slider changes the running world at once and says it in words', offered.on && offered.note && opened && moved.g === 18 && /x as built/.test(moved.out) && moved.set && /^A 20 m fall takes/.test(moved.say), { offered, moved });
     await page.click('#tune .wp button[data-p="brutal"]'); const brutal = await page.evaluate(() => ({ v: __battleroom.tune.values(), g: __battleroom.world.gravity }));
     check('tune: the Brutal preset puts its own gravity, stagger speed, tank and bot level in force', brutal.g === BRUTAL.g && brutal.v.hurt === BRUTAL.hurt && brutal.v.gas === BRUTAL.gas && brutal.v.botsC === BRUTAL.botsC, { v: brutal.v, g: brutal.g, BRUTAL });
     await page.click('#tune .tune-tabs button[data-c="mine"]'); await page.fill('#tuneName', 'Heavy check'); await page.click('#tuneSave');

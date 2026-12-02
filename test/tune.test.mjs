@@ -11,15 +11,15 @@ const DEF = knobDefaults({ GRAV, LINE, TRIM, PUSH_MAX, BOT_FOREST, GIANT, STRIKE
 
 test('every card has numbers, every number says itself in a player\'s words, and the bots start at the middle level', () => {
   for (const c of CARDS) assert.ok(KNOBS.some(k => k.card === c.id), c.id);
-  assert.equal(sayValue('g', 9.81 * 1.5, DEF.g), '1.5x as built'); assert.equal(sayValue('stagger', 30, DEF.stagger), '0.5 s'); assert.equal(sayValue('rollKeep', 0.85), '85%'); assert.equal(sayValue('botsK', 2), 'Harder'); assert.equal(sayValue('rope', 45), '45 m');
+  assert.equal(sayValue('g', DEF.g * 1.5, DEF.g), '1.5x as built'); assert.equal(sayValue('stagger', 30, DEF.stagger), '0.5 s'); assert.equal(sayValue('rollKeep', 0.85), '85%'); assert.equal(sayValue('botsK', 2), 'Harder'); assert.equal(sayValue('rope', 45), '45 m');
   assert.equal(DEF.botsK, 1); assert.equal(DEF.cruise, BOT_FOREST.cruise[1]);
   for (const k of KNOBS) assert.ok(!/ticks|m\/s²|GRAV|\b[a-z]+[A-Z]/.test(k.label), `${k.key}: "${k.label}" is in plain words`);
 });
 
-test('a fall: 20 m under the rules\' gravity takes 2.0 s and lands at 20 m/s, a stagger; a heavier world makes the same fall hurt more', () => {
-  const f = fall(20, 9.81); assert.equal(f.t.toFixed(1), '2.0'); assert.equal(f.v.toFixed(0), '20');
-  assert.match(fallSay(now()).text, /^A 20 m fall takes 2\.0 s and lands at 20 m\/s: Staggered\. A full jump rises 11\.5 m\.$/);
-  assert.equal(tierAt(23.8, now()), 1, 'just under the legs mark'); assert.equal(fallSay(now({ g: 20 })).tier, 2);
+test('a fall: 20 m under the rules\' gravity (14) takes 1.7 s and lands at 24 m/s, just short of a stagger; a heavier world makes the same fall hurt', () => {
+  const f = fall(20, DEF.g); assert.equal(f.t.toFixed(1), '1.7'); assert.equal(f.v.toFixed(0), '24');
+  assert.match(fallSay(now()).text, /^A 20 m fall takes 1\.7 s and lands at 24 m\/s: Safe\. A full jump rises 4\.3 m\.$/);
+  assert.equal(tierAt((DEF.hurtLegs + DEF.hurt) / 2, now()), 1, 'between the stagger and the legs marks'); assert.equal(fallSay(now({ g: 20 })).tier, 1);
   assert.equal(fall(1000, 9.81, 60).v, 60, 'no faster than the terminal speed');
   assert.deepEqual(hurtFalls(now()).map(f => f.tier), [0, 1, 2]);
 });
@@ -28,19 +28,19 @@ test('a rope: from standing to its top speed in a second or two, sooner with a h
   const r = ropeRun(now()), hard = ropeRun(now({ pull: 80, power: 3000, pullMost: 100 }));
   assert.ok(r.reached && r.t > 0.5 && r.t < 4, r.t); assert.ok(hard.t < r.t);
   assert.equal(ropeRun(now({ soft: 60, hard: 40 })).reached, false);
-  assert.match(ropeSay(now()).text, /^From standing to 45 m\/s in \d\.\d s; a rope reaches 45 m/);
-  assert.match(gasSay(now()).text, /^A full tank pulls for 10 s\. On the ground it is full again after 3\.3 s; on a perch \(a trunk, a bough, a roof\) about 3x faster, 1\.1 s/);
-  assert.match(rollSay(now()).text, /window of 0\.33 s/); assert.match(swordSay(now()).text, /^The sword is 2\.5 m, 1\.2 times your height\. A cut bites from 10 m\/s and puts a foe down from 32 m\/s, coming in at 13 m\/s or more\./);
+  assert.match(ropeSay(now()).text, /^From standing to 55 m\/s in \d\.\d s; a rope reaches 60 m/);
+  assert.match(gasSay(now()).text, /^A full tank pulls for 11\.5 s\. On the ground it is full again after 1\.5 s; on a perch \(a trunk, a bough, a roof\) about 3x faster, 0\.5 s/);
+  assert.match(rollSay(now()).text, /window of 0\.33 s/); assert.match(swordSay(now()).text, /^The sword is 7\.5 m, 3\.6 times your height\. A cut bites from 10 m\/s and puts a foe down from 32 m\/s, coming in at 13 m\/s or more\./);
   assert.match(botSay(now({ botsK: 2, botsC: 0 })).text, /^Kestrel: harder, Condor: easier, Kestrel stronger/);
 });
 
 test('the presets: As built is the rules\' own, the others stay inside every range, and a card\'s preset changes that card only', () => {
-  assert.deepEqual(applyPreset({ g: 14 }, 'built'), {}); assert.equal(presetOf({}), 'built');
+  assert.deepEqual(applyPreset({ g: 18 }, 'built'), {}); assert.equal(presetOf({}), 'built');
   for (const p of [...PRESETS, ...CARD_PRESETS.bots]) for (const [key, v] of Object.entries(p.vals)) { const k = KNOBS.find(k => k.key === key); assert.ok(k && v >= k.min && v <= k.max, `${p.id}.${key}`); }
   const b = PRESETS.find(p => p.id === 'brutal').vals; assert.ok(b.hurt < b.hurtLegs && b.hurtLegs < b.hurtFull);
-  const v = applyPreset({ g: 14, pull: 60 }, 'floaty', 'ropes'); assert.equal(v.g, 14); assert.equal(v.pull, 30); assert.equal(presetOf(v, 'ropes'), 'floaty');
+  const v = applyPreset({ g: 14, pull: 60 }, 'floaty', 'ropes'); assert.equal(v.g, 14); assert.equal(v.pull, 45); assert.equal(presetOf(v, 'ropes'), 'floaty');
   assert.deepEqual(applyPreset({ botsK: 2, cruise: 30 }, 'condor', 'bots'), { botsK: 0, botsC: 2 });
-  assert.deepEqual(onlyChanged(now({ g: 14 }), DEF), { g: 14 });
+  assert.deepEqual(onlyChanged(now({ g: 18 }), DEF), { g: 18 });
 });
 
 test('My sets: saved by name (a name used again is replaced), read back from storage inside the ranges, deleted; the copied line and link read back', () => {
