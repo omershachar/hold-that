@@ -659,6 +659,41 @@ partMeshes.edge = instanced(edgeMat, MAX_SOLDIERS); partMeshes.hilt = instanced(
 partMeshes.edge2 = instanced(edgeMat, MAX_SOLDIERS); partMeshes.hilt2 = instanced(hiltMat, MAX_SOLDIERS);
 // a blade on the back is sheathed: its edge does not glow
 partMeshes.sheath = instanced(new THREE.MeshStandardMaterial({ color: 0x3f5563, roughness: 0.4, metalness: 0.7 }), MAX_SOLDIERS);
+/* the saber: in a room with gravity a blade is light, so it reads against trunks, grass and sky at any range. Its edge is a hot white core, unlit and unfogged (coreMat), inside a
+   soft glow in the army's colour: a tapered tube whose faces fade toward its outline, drawn over the room (not added to it: the forest is pale, and light added to a pale sky is lost).
+   Far off both are kept a few pixels wide, so a blade 60 m away is still a stroke and not a flicker. One instanced mesh holds every glow (both hands', thrown ones too): one draw call.
+   A held glow hums (uHum, a slow uneven pulse; steady with the motion setting off) and a swinging one burns brighter. Weightless rooms keep their ice blades */
+const SABER_CORE = new THREE.Color(1.7, 1.7, 1.6), coreMat = new THREE.MeshBasicMaterial({ color: SABER_CORE, fog: false });
+const GLOW_GEO = new THREE.CylinderGeometry(0.55, 1, 1, 12, 1, true), GLOW = { uHum: { value: 1 }, uOp: { value: 0.9 } };
+const saberMat = () => new THREE.ShaderMaterial({ uniforms: { uHum: GLOW.uHum, uOp: GLOW.uOp, uColor: { value: new THREE.Color(1, 1, 1) } }, transparent: true, depthWrite: false,
+  vertexShader: `uniform vec3 uColor; varying vec3 vC, vN, vV; varying float vY;
+    void main() {
+      #ifdef USE_INSTANCING
+      mat4 m = modelMatrix * instanceMatrix;
+      #else
+      mat4 m = modelMatrix;
+      #endif
+      #ifdef USE_INSTANCING_COLOR
+      vC = instanceColor;
+      #else
+      vC = uColor;
+      #endif
+      vec4 wp = m * vec4(position, 1.0); vN = mat3(m) * normal; vV = cameraPosition - wp.xyz; vY = position.y; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+  fragmentShader: `uniform float uHum, uOp; varying vec3 vC, vN, vV; varying float vY;
+    void main() { float f = abs(dot(normalize(vN), normalize(vV))); float a = uOp * uHum * pow(f, 1.4) * smoothstep(0.5, 0.3, vY) * smoothstep(-0.5, -0.4, vY);
+      gl_FragColor = vec4(vC, a);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }` });
+const GLOW_R = 0.12, GLOW_PX = 4, CORE_PX = 1.2, saberGlow = instanced(saberMat(), MAX_SOLDIERS * 2 + 64, GLOW_GEO), vmGlowMat = saberMat();
+let saberOn = false, gn = 0, pxM = 0.002; const _gm = new THREE.Matrix4(), _gp = V3(), _gq = new THREE.Quaternion(), _gs = V3(), _gcam = V3(), _gc = new THREE.Color();
+// the glow round the edge drawn at instance i of `src` (k: how bright), and that edge widened to a pixel or so where it is far
+function saberAt(src, i, col, k) {
+  src.getMatrixAt(i, _gm); _gm.decompose(_gp, _gq, _gs); if (_gs.y < 1e-4) return;
+  const d = _gp.distanceTo(_gcam), w = d * pxM * CORE_PX; if (_gs.x < w || _gs.z < w) { _gs.x = Math.max(_gs.x, w); _gs.z = Math.max(_gs.z, w); src.setMatrixAt(i, _gm.compose(_gp, _gq, _gs)); }
+  if (gn >= saberGlow.instanceMatrix.count) return;
+  const r = Math.max(GLOW_R, d * pxM * GLOW_PX); _gs.set(r, _gs.y * 1.04, r); saberGlow.setMatrixAt(gn, _gm.compose(_gp, _gq, _gs)); saberGlow.setColorAt(gn++, _gc.copy(col).multiplyScalar(k));
+}
 /* the pilots of a room with gravity (pilot.js): the same meshes with their shapes and materials swapped, so a pilot costs the draw calls a suit does. The torso's and the helmet's
    shader read two numbers a soldier: iWind (where the scarf streams, how fast) and iFx (the gas left, hurt, the scarf's phase). Low draws coarser shapes */
 const instAttr = n => new THREE.InstancedBufferAttribute(new Float32Array(MAX_SOLDIERS * n), n).setUsage(THREE.DynamicDrawUsage);
@@ -780,7 +815,9 @@ const vmSword = hand => { const g = new THREE.Group(); hand.add(g);
   const guard = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 0.03), hiltMat); guard.position.z = -0.16; g.add(guard);
   const edge = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.09, 0.72), edgeMat); edge.position.z = -0.53; g.add(edge);
   const tip = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.14, 4).rotateX(-Math.PI / 2), edgeMat); tip.scale.set(0.55, 1, 1); tip.position.z = -0.96; g.add(tip);
-  g.userData.edge = edge; g.userData.tip = tip; return g; };
+  // the saber's glow (a room with gravity), along the edge: the tube's length is its Y, turned to the edge's -Z, so it grows with the edge
+  const glow = new THREE.Mesh(GLOW_GEO, vmGlowMat); glow.rotation.x = -Math.PI / 2; glow.scale.set(0.1, 0.72 * 1.06, 0.1); glow.visible = false; edge.add(glow);
+  g.userData.edge = edge; g.userData.tip = tip; g.userData.glow = glow; return g; };
 // a view-model sword's edge, `u` of the glove's units long (0.72 as built; the glove is scaled 0.75, so a unit is 0.75 m)
 const vmEdge = (g, u) => { const { edge, tip } = g.userData; if (edge.scale.z === u / 0.72) return; edge.scale.z = u / 0.72; edge.position.z = -0.17 - u / 2; tip.position.z = -0.17 - u - 0.07; };
 {
@@ -995,12 +1032,14 @@ function swingAt(s, th, off, j, inner) {
   _swp.sub(s.pos).toArray(off, o); _swp.copy(_pose.tip).sub(s.pos).toArray(off, o + 3); return true;
 }
 // one strip out of the offsets kept for a soldier, at where it is drawn. trail 0: the path (faint, soft on its inner edge, thinner at its two ends); 1: the trail (bright at j = 0, the blade, gone at its far end)
-function swStrip(off, pos, col, trail, f) {
+// hot: a saber's trail (a room with gravity), white hot at the blade and its outer edge, cooling into `col` and fading behind
+function swStrip(off, pos, col, trail, f, hot = false) {
   if (sn >= SW_MAX) return; const base = sn++ * SW_VERT;
   for (let v = 0; v < SW_VERT; v++) { const p = (base + v) * 3, o = v * 3; swPos[p] = off[o] + pos.x; swPos[p + 1] = off[o + 1] + pos.y; swPos[p + 2] = off[o + 2] + pos.z;
     const u = (v >> 1) / SW_SEG, out = v & 1;
-    const al = trail ? (ink ? 0.85 : 0.95) * (1 - u) ** 1.6 * (out ? 1 : 0.3) : (ink ? 0.24 : 0.2) * Math.min(1, 6 * u + 0.3, 6 * (1 - u) + 0.3) * (out ? 1 : 0);
-    const c = (base + v) * 4; swCol[c] = col.r; swCol[c + 1] = col.g; swCol[c + 2] = col.b; swCol[c + 3] = al * f; }
+    const al = hot ? 0.85 * (1 - u) ** 1.4 * (out ? 1 : 0.12) : trail ? (ink ? 0.85 : 0.95) * (1 - u) ** 1.6 * (out ? 1 : 0.3) : (ink ? 0.24 : 0.2) * Math.min(1, 6 * u + 0.3, 6 * (1 - u) + 0.3) * (out ? 1 : 0);
+    const c = (base + v) * 4, h = hot ? (1 - u) ** 6 * (out ? 1 : 0.4) : 0;
+    swCol[c] = col.r + (SABER_CORE.r - col.r) * h; swCol[c + 1] = col.g + (SABER_CORE.g - col.g) * h; swCol[c + 2] = col.b + (SABER_CORE.b - col.b) * h; swCol[c + 3] = al * f; }
 }
 // a soldier's path and trail this frame; after the swing they stay where they last were, riding with the body, and fade
 function swingFx(s, pos, A, now) {
@@ -1015,7 +1054,7 @@ function swingFx(s, pos, A, now) {
   } else if (!A.swOn || now - A.swEnd > SW_FADE) { A.swOn = false; return; }
   const f = a ? 1 : 1 - (now - A.swEnd) / SW_FADE;
   if (ink) _swc.copy(A.swCol).multiplyScalar(0.55); else _swc.copy(A.swCol).lerp(WHITE, 0.3).multiplyScalar(1.1); swStrip(A.path, pos, _swc, 0, f);
-  if (A.trOn) { if (ink) _swc.copy(INK_TRAIL); else _swc.copy(ICE_EDGE).multiplyScalar(0.9); swStrip(A.trail, pos, _swc, 1, f); }
+  if (A.trOn) { if (saberOn) _swc.copy(A.swCol).multiplyScalar(1.6); else if (ink) _swc.copy(INK_TRAIL); else _swc.copy(ICE_EDGE).multiplyScalar(0.9); swStrip(A.trail, pos, _swc, 1, f, saberOn); }
 }
 /* where a swing lands: a flash at the point a cut, a glance or a clash met, held a quarter of a second, bigger and plainer than the sparks: a hot core and a ring that opens */
 const FLASH_N = 16, FLASH_MS = 250, flashes = Array.from({ length: FLASH_N }, () => ({ t: -1e9, p: V3(), k: 0, big: false })); let fHead = 0;
@@ -1058,7 +1097,7 @@ let drawFrame = 0;
 // ticks, and the orientation eased toward the sim's (the AI turns in steps, a body should not)
 export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   const list = world.soldiers, n = list.length, now = performance.now(), slate = world.round; let fi = 0, bi = 0, od = 0, ol = 0, wi = 0, we = 0, mi = 0; ai = 0; sn = 0;
-  bladeLen = swordOf(world); longSword = world.gravity > 0;
+  bladeLen = swordOf(world); longSword = world.gravity > 0; saberLook(longSword);
   const pl = world.gravity > 0 && !slate; pilotLook(pl, GFX.level === 0); if (pl) { PM.uTime.value = now / 1000; camera.getWorldPosition(_camW); camera.getWorldQuaternion(_camQ); } // a room with gravity: the pilots (pilot.js)
   for (const k of ALL) partMeshes[k].count = n;
   partMeshes.edge2.count = partMeshes.hilt2.count = world.twin ? n : 0;
@@ -1198,6 +1237,14 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
       beaconMesh.setColorAt(bi, ink ? (s.pilot != null ? _c.setRGB(0.08, 0.09, 0.1) : _c.copy(col).multiplyScalar(sel ? 0.75 : 0.5)) : s.pilot != null ? _c.setRGB(2.4, 2.4, 2.4) : sel ? _c.copy(col).multiplyScalar(2.2) : _c.copy(col).multiplyScalar(0.9)); bi++;
     }
   }
+  gn = 0;
+  if (saberOn) { // the sabers: a glow round every edge drawn this frame, brighter on a swing; your own held one is the view model's
+    camera.getWorldPosition(_gcam); pxM = 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(200, window.innerHeight);
+    const t = now / 1000; GLOW.uHum.value = SET.motion ? 0.86 + 0.09 * Math.sin(t * 9.1) + 0.05 * Math.sin(t * 23.7) : 1;
+    for (let i = 0; i < n; i++) { const s = list[i], col = colorOf(s.army), k = s.arc ? 2 : 1.5; saberAt(partMeshes.edge, i, col, k); if (world.twin) saberAt(partMeshes.edge2, i, col, k); }
+    if (hide) vmGlowMat.uniforms.uColor.value.copy(colorOf(hide.army)).multiplyScalar(1.5);
+  }
+  saberGlow.count = gn; saberGlow.visible = gn > 0; saberGlow.instanceMatrix.needsUpdate = true; if (saberGlow.instanceColor) saberGlow.instanceColor.needsUpdate = true;
   for (const k of ALL) { partMeshes[k].instanceMatrix.needsUpdate = true; if (partMeshes[k].instanceColor) partMeshes[k].instanceColor.needsUpdate = true; }
   if (pl) for (const k in pilotInst) { pilotInst[k].iWind.needsUpdate = pilotInst[k].iFx.needsUpdate = true; }
   frostMesh.count = fi; frostMesh.instanceMatrix.needsUpdate = true;
@@ -1290,7 +1337,14 @@ export function renderBlades(world, dt) {
     else if ((b.state === 'stuck' || b.state === 'rope') && Math.random() < dt * 1.5) emit(_v, V3(), ICE, 0.12, 0.8, 1, 0.15);
     n++;
   }
+  if (saberOn) { for (let i = 0; i < n; i++) saberAt(flyEdge, i, SABER_CORE, 0.65); saberGlow.count = gn; saberGlow.visible = gn > 0; saberGlow.instanceMatrix.needsUpdate = true; if (saberGlow.instanceColor) saberGlow.instanceColor.needsUpdate = true; } // a thrown saber glows white
   flyEdge.count = flyHilt.count = n; flyEdge.instanceMatrix.needsUpdate = flyHilt.instanceMatrix.needsUpdate = true;
+}
+// the blades' look for the room: sabers with gravity, ice blades without (the edges swap material; the glows show only with gravity)
+function saberLook(on) {
+  if (on === saberOn) return; saberOn = on; const m = on ? coreMat : edgeMat;
+  partMeshes.edge.material = partMeshes.edge2.material = flyEdge.material = m;
+  for (const g of [vmBlade, vmBlade2]) { g.userData.edge.material = g.userData.tip.material = m; g.userData.glow.visible = on; }
 }
 
 /* ropes: from the shoulder to the anchor, one ribbon each, two for a soldier with two, out of a pool, facing the camera and the same width on screen along its whole length, so it stays a line at any range, your own included.
