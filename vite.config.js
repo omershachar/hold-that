@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig, searchForWorkspaceRoot } from 'vite';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -58,5 +58,6 @@ export default defineConfig({
   // two pages: the game, and the sandbox (sandbox.html), which the title's Sandbox button opens. The service worker precaches both
   build: { target: 'es2022', outDir: 'dist', chunkSizeWarningLimit: 900, rollupOptions: { input: { main: fileURLToPath(new URL('./index.html', import.meta.url)), sandbox: fileURLToPath(new URL('./sandbox.html', import.meta.url)) } } },
   // allowedHosts: the dev server answers by this machine's tailnet name too, not only by address
-  server: { port: 5173, allowedHosts: ['.ts.net'], proxy: { '/api': target, '/log': target, '/logs': target, '/ws': { target, ws: true } } },
+  // fs.allow: a worktree (the preview, an agent's) links node_modules to the main checkout's; serve from where it really is, or the fonts are refused
+  server: { port: 5173, allowedHosts: ['.ts.net'], fs: { allow: [searchForWorkspaceRoot(process.cwd()), fs.realpathSync('node_modules')] }, proxy: { '/api': target, '/log': target, '/logs': target, '/ws': { target, ws: true } } },
 });
