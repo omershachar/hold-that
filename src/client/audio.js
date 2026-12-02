@@ -142,6 +142,27 @@ export const Audio = (() => {
   // a blade that skids off a giant's nape without cutting: thin, high and short
   function scrape(vol = 1, pan = 0) { if (!ok() || vol < 0.02) return; const t = ctx.currentTime, p = out(pan, 0.3);
     burst(t, 0.14, 'bandpass', 4200, 0.12 * vol, p, 6); const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.setValueAtTime(2300, t); o.frequency.exponentialRampToValueAtTime(1500, t + 0.12); const g = ctx.createGain(); env(g, t, 0.003, 0.05 * vol, 0.12); o.connect(g); g.connect(p); o.start(t); o.stop(t + 0.2); }
+  /* the blade through the air for as long as a swing sweeps (main.js bladeAir): a voice made when the swing starts, a looping noise through a band-pass and a low sine under it,
+     its level and pitch written every frame from how fast the point moves (juice.js whooshTone), and only when they have moved; let go when the swing ends.
+     Muted or hidden, it is written silent and goes on being written, so it comes back where the blade is */
+  function airStart() { if (!ctx) return null; const t = ctx.currentTime, p = ctx.createStereoPanner(), w = ctx.createGain(); w.gain.value = 0.35; p.connect(sfxBus); p.connect(w); w.connect(verb);
+    const n = ctx.createBufferSource(); n.buffer = noise; n.loop = true; n.loopStart = Math.random(); const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 600; f.Q.value = 1;
+    const g = ctx.createGain(); g.gain.value = 0; const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = 60; const og = ctx.createGain(); og.gain.value = 0;
+    n.connect(f); f.connect(g); g.connect(p); o.connect(og); og.connect(p); n.start(t); o.start(t); return { n, o, f, g, og, p, w, at: [-1, -1, -1, -1, -9] }; }
+  function air(h, vol, pan, T) { if (!h || !ctx) return; const t = ctx.currentTime, a = h.at, v = ok() ? vol : 0;
+    if (Math.abs(v * T.g - a[0]) > 0.002) { a[0] = v * T.g; h.g.gain.setTargetAtTime(a[0], t, 0.025); }
+    if (Math.abs(v * T.sub - a[1]) > 0.002) { a[1] = v * T.sub; h.og.gain.setTargetAtTime(a[1], t, 0.04); }
+    if (Math.abs(T.f - a[2]) > a[2] * 0.03) { a[2] = T.f; h.f.frequency.setTargetAtTime(T.f, t, 0.03); h.f.Q.setTargetAtTime(T.q, t, 0.05); h.o.frequency.setTargetAtTime(T.sf, t, 0.05); }
+    if (Math.abs(pan - a[4]) > 0.05) { a[4] = pan; h.p.pan.setTargetAtTime(clamp(pan, -1, 1), t, 0.03); } }
+  function airStop(h) { if (!h || !ctx) return; const t = ctx.currentTime; h.g.gain.setTargetAtTime(0, t, 0.05); h.og.gain.setTargetAtTime(0, t, 0.06); try { h.n.stop(t + 0.4); h.o.stop(t + 0.4); } catch (e) { }
+    h.n.onended = () => { for (const k of ['n', 'o', 'f', 'g', 'og', 'p', 'w']) h[k].disconnect(); }; }
+  // a giant enraged by a kill: a low growl from deep in it that rises into a roar and sinks again, rough with a fast flutter, the bigger the deeper. delay: seconds before it starts
+  function roar(vol = 1, pan = 0, size = 1, delay = 0) { if (!ok() || vol < 0.02) return; const t = ctx.currentTime + delay, p = out(pan, 1), k = 1 / (1 + 0.35 * size), d = 1.3 + 0.35 * size;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 3; lp.frequency.setValueAtTime(260, t); lp.frequency.linearRampToValueAtTime(1100 * k + 300, t + d * 0.35); lp.frequency.exponentialRampToValueAtTime(200, t + d); lp.connect(p);
+    const lfo = ctx.createOscillator(); lfo.type = 'square'; lfo.frequency.value = 27 + 6 * Math.random(); const lg = ctx.createGain(); lg.gain.value = 9; lfo.connect(lg);
+    for (const [m, pk] of [[1, 0.32], [1.012, 0.24], [0.5, 0.3]]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(70 * k * m, t); o.frequency.linearRampToValueAtTime(115 * k * m, t + d * 0.35); o.frequency.exponentialRampToValueAtTime(42 * k * m, t + d);
+      lg.connect(o.frequency); const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(pk * vol, t + d * 0.3); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g); g.connect(lp); o.start(t); o.stop(t + d + 0.1); }
+    lfo.start(t); lfo.stop(t + d + 0.1); burst(t + 0.05, d * 0.8, 'bandpass', 420 * k + 120, 0.22 * vol, p, 1.4); }
   // a slam: the whole body into the steel, low and long
   function slam(vol = 1, pan = 0) { if (!ok() || vol < 0.02) return; const t = ctx.currentTime, p = out(pan, 0.9);
     const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(26, t + 0.45); const g = ctx.createGain(); env(g, t, 0.004, 0.7 * vol, 0.55); o.connect(g); g.connect(p); o.start(t); o.stop(t + 0.7);
@@ -180,6 +201,6 @@ export const Audio = (() => {
       render(seconds, plan, opts) { return renderScore(seconds, plan, opts); },
       get mode() { return mode; }, get tension() { return tension; }, get voices() { return score ? score.voices : 0; }, get skipped() { return score ? score.skipped : 0; }, get log() { return score ? score.log : []; } };
   })();
-  return { init, giant, giantStep, giantStomp, giantSting, giantGrip, giantBreath, giantNodes: () => voice ? { ...voice.stats, live: voice.stats.made - voice.stats.freed } : null, wind, zap, freeze, hurt, thud, bump, crawlTick, click, chime, radio, fanfare, whoosh, slash, clink, shatter, growl, horn, lineFire, lineOff, ropeCut, snag, whip, whipLand, slam, cleave, scrape, handCatch, toggleMute, applyVolumes, pageShown, Music, sfxLevel: () => levelOf(sfxBus), get muted() { return muted; }, get ready() { return !!ctx; }, get state() { return ctx ? ctx.state : null; } };
+  return { init, giant, giantStep, giantStomp, giantSting, giantGrip, giantBreath, giantNodes: () => voice ? { ...voice.stats, live: voice.stats.made - voice.stats.freed } : null, wind, zap, freeze, hurt, thud, bump, crawlTick, click, chime, radio, fanfare, whoosh, slash, clink, shatter, growl, horn, lineFire, lineOff, ropeCut, snag, whip, whipLand, slam, cleave, scrape, handCatch, airStart, air, airStop, roar, toggleMute, applyVolumes, pageShown, Music, sfxLevel: () => levelOf(sfxBus), get muted() { return muted; }, get ready() { return !!ctx; }, get state() { return ctx ? ctx.state : null; } };
 })();
 export const Music = Audio.Music;

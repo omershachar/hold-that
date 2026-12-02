@@ -59,6 +59,11 @@
   --sp-3:12px;
   --sp-4:16px;
   --sp-5:24px;
+  /* the callouts: one big word for a great moment, over the forest's pale ground and its dark trunks alike: light type, a dark edge and drop, an ember glow */
+  --callout-ink:#fff1cf;
+  --callout-edge:#101316;
+  --callout-glow:rgba(255,106,26,.85);
+  --callout-size:clamp(30px,min(7vw,9vh),64px);
   /* radii */
   --r-key:3px;
   --r-soft:4px;
@@ -401,6 +406,14 @@ body.touch .field:not(.code){font-size:var(--fs-d2)} /* under 16px, iOS zooms th
 #strikecue{position:fixed;left:calc(50% + max(9px, var(--spread,18px) / 2) + 10px);top:50%;transform:translateY(-50%);pointer-events:none;z-index:9;font-family:var(--display);font-weight:700;font-size:var(--fs-body);letter-spacing:var(--ls-3);text-transform:uppercase;color:var(--text);text-shadow:0 0 6px #000}
 #hitlabel{position:fixed;left:50%;top:calc(50% + 22px);transform:translateX(-50%);pointer-events:none;z-index:9;font-family:var(--display);font-weight:700;font-size:var(--fs-d3);letter-spacing:var(--ls-6);text-transform:uppercase;color:var(--freeze);text-shadow:0 0 10px rgba(191,238,252,.7);opacity:0;transition:opacity .3s}
 #hitlabel.show{opacity:1;transition:none}
+/* a callout: high over the crosshair (30% down: under the top of the HUD on a phone on its side, over the target's name), popping in and fading out in CALLOUT.ms (juice.js).
+   Over the HUD (and under the touch buttons): for its moment it covers the lines it lands on. Motion off (.still), or a system that asks for less motion, it only appears and goes */
+#callout{position:fixed;left:50%;top:30%;transform:translate(-50%,-50%);pointer-events:none;z-index:11;font-family:var(--display);font-weight:900;font-size:var(--callout-size);line-height:1;letter-spacing:var(--ls-3);text-transform:uppercase;white-space:nowrap;
+  color:var(--callout-ink);-webkit-text-stroke:2px var(--callout-edge);paint-order:stroke fill;text-shadow:0 3px 0 var(--callout-edge),0 0 22px var(--callout-glow);opacity:0}
+#callout.show{opacity:1;animation:callout 1.2s ease-out both}
+#callout.show.still{animation:none}
+@media (orientation:landscape) and (max-height:500px){#callout{top:35%}} /* a phone on its side: under the hint and feed lines, which sit high there, and over the target's name */
+@keyframes callout{0%{opacity:0;transform:translate(-50%,-50%) scale(1.7)}9%{opacity:1;transform:translate(-50%,-50%) scale(.94)}16%{transform:translate(-50%,-50%) scale(1)}78%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(1.05)}}
 #hitlabel.full{color:#fff;font-size:var(--fs-d5)}
 #charge{position:fixed;left:50%;top:50%;width:44px;height:44px;transform:translate(-50%,-50%);pointer-events:none;z-index:9;border-radius:var(--r-round);
   background:conic-gradient(var(--freeze) calc(var(--c,0)*1turn),rgba(191,238,252,.12) 0);-webkit-mask:radial-gradient(circle,transparent 18px,#000 19px,#000 21px,transparent 22px);mask:radial-gradient(circle,transparent 18px,#000 19px,#000 21px,transparent 22px);opacity:0;transition:opacity .15s}

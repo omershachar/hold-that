@@ -11,10 +11,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GIANT, V3, clamp } from '../sim/constants.js';
 import { poseOdd } from './giantpose.js';
 import { springTo, spring, giantFall, twitchAt, kick, GFALL } from './motion.js';
+import { eyeGlow } from './juice.js';
 
 const SKIN = new THREE.MeshLambertMaterial({ color: 0xd8d1c3 }), SHADE = new THREE.MeshLambertMaterial({ color: 0xb3a998 }), DARK = new THREE.MeshLambertMaterial({ color: 0x1b1214 });
 const RIBS = new THREE.MeshLambertMaterial({ vertexColors: true }), TEETH = new THREE.MeshLambertMaterial({ color: 0xece6d2 });
-const PUPIL = new THREE.MeshBasicMaterial({ color: 0xe9e4d4 }), RAW = new THREE.Color(0xc4826e); // the nape's skin: the figure's own tone, a little raw
+const PUPIL = new THREE.MeshBasicMaterial({ color: 0xe9e4d4 }), EMBER = new THREE.Color(2.4, 0.2, 0.025), RAW = new THREE.Color(0xc4826e); // the nape's skin: the figure's own tone, a little raw
 // a limb is a capsule one unit long (caps included), so limb() lays it from point to point as it laid a box
 const LIMB = new THREE.CapsuleGeometry(0.5, 0.7, 4, 10); LIMB.scale(1, 1 / 1.7, 1); const LIMB_LO = new THREE.CapsuleGeometry(0.5, 0.7, 1, 6); LIMB_LO.scale(1, 1 / 1.7, 1);
 const BALL = new THREE.SphereGeometry(1, 14, 10), BALL_LO = new THREE.SphereGeometry(1, 8, 6), PIT = new THREE.SphereGeometry(1, 8, 6);
@@ -74,7 +75,8 @@ function figure(g) {
   const SKIN = new THREE.MeshLambertMaterial({ color: tone }), SHADE = new THREE.MeshLambertMaterial({ color: tone.clone().multiplyScalar(0.84) }), RIBS = new THREE.MeshLambertMaterial({ vertexColors: true, color: tone.clone().multiplyScalar(1.13) });
   const bw = 1, lw = 0.85 + 0.3 * V.limbs, hs = 0.85 + 0.35 * V.head; // (its width is the rules' own: the figure is drawn as wide as its build, kw)
   const F = { root, body, legs: [], arms: [], V, SKIN, SHADE, bw, lw, eatT: -1e9, bloodT: -1e9, fall: 0, downT: -1, upT: -1, head: null, curl: [spring(0.45), spring(0.45)], yaw: spring(), pitch: spring(), jaw: spring(), lean: spring(), twist: spring(),
-    windT: -1e9, screamT: -1e9, lungeT: -1e9, leapT: -1e9, twitchT: 0, tw: [0, 0], seed: Math.random() * 100 };
+    windT: -1e9, screamT: -1e9, lungeT: -1e9, leapT: -1e9, twitchT: 0, tw: [0, 0], seed: Math.random() * 100, rage: 0, rageT: -1e9, snapT: -1e9, glow: 0 };
+  F.EYE = PUPIL.clone(); F.EYE.userData.eye = true; // its own pupils' colour: they burn when it is enraged (eyeGlow)
   F.HAND = SKIN.clone();
   F.pelvis = mesh(BALL, SHADE, body, 0, 8.5, 0, 1.65 * bw, 0.95, 1.1 * bw);
   F.torso = mesh(TORSO, RIBS, body, 0, 10.55, 0.15, bw, 1, bw); F.torso.rotation.x = 0.28; F.tsx = bw; // hunched forward
@@ -91,7 +93,7 @@ function figure(g) {
   F.smear = mesh(BALL, GORE_MAT, face, 0, 0.22, 0.52, 0.74, 0.62, 0.4); F.smear.visible = false; F.mouthAt = new THREE.Object3D(); F.mouthAt.position.set(0, 0.35, 0.85); face.add(F.mouthAt);
   // the eyes: set unevenly, dark pits with pale pupils that turn
   const ew = 0.2 + 0.12 * V.eyes, ed = 0.04 + 0.16 * V.eyes; // the eyes: set unevenly, some much more than others
-  F.fine = [F.mouth, F.teeth]; F.eyes = [[-ew, 1.17 + ed / 2], [ew + 0.06, 1.17 - ed / 2]].map(([x, y]) => { F.fine.push(mesh(PIT, DARK, face, x, y, 0.72, 0.13, 0.065, 0.1)); const p = mesh(PIT, PUPIL, face, x, y, 0.79, 0.026, 0.026, 0.03); F.fine.push(p); /* narrow slits with pinpoint pupils, set too close under a flat brow */ p.userData.at = [x, y]; return p; });
+  F.fine = [F.mouth, F.teeth]; F.eyes = [[-ew, 1.17 + ed / 2], [ew + 0.06, 1.17 - ed / 2]].map(([x, y]) => { F.fine.push(mesh(PIT, DARK, face, x, y, 0.72, 0.13, 0.065, 0.1)); const p = mesh(PIT, F.EYE, face, x, y, 0.79, 0.026, 0.026, 0.03); F.fine.push(p); /* narrow slits with pinpoint pupils, set too close under a flat brow */ p.userData.at = [x, y]; return p; });
   // the nape: at the back of the neck, under the head, where the rules put the weak spot (GIANT.weakUp, behind the look), on the hump of the back of the neck
   mesh(BALL, SKIN, head, 0, -0.5, -1.1, 0.66, 0.62, 0.7);
   // no glow and no marker: a patch of skin a shade rawer than the rest, and a dark seam across it, that a player who knows looks for and finds close up. Sized and placed from the rules' box each frame (napeFit)
@@ -120,7 +122,7 @@ const _id = new THREE.Matrix4(), _c = new THREE.Color();
 function skinFigure(F) {
   const parts = []; F.root.traverse(o => { if (o.geometry && !o.isMesh) parts.push(o); });
   F.skins = [];
-  for (const [mat, list] of [[BODY, parts.filter(p => p.material !== PUPIL)], [EYES, parts.filter(p => p.material === PUPIL)]]) {
+  for (const [mat, list] of [[BODY, parts.filter(p => !p.material.userData.eye)], [EYES, parts.filter(p => p.material.userData.eye)]]) {
     const hi = sharedGeo(list, false), lo = sharedGeo(list, true), geo = S => { const g = new THREE.BufferGeometry(); g.setIndex(S.geo.index); for (const k of ['position', 'normal', 'skinIndex', 'skinWeight']) g.setAttribute(k, S.geo.attributes[k]); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(S.n * 3), 3)); return g; };
     const K = { parts: list, root: F.root, hi, lo, isLo: false, geoHi: geo(hi), geoLo: geo(lo), seen: new Float64Array(list.length * 4).fill(-1), mesh: null, sk: null };
     const m = K.mesh = new THREE.SkinnedMesh(K.geoHi, mat), sk = new THREE.Skeleton(list, list.map(() => _id)); m.boundingSphere = SPHERE; m.bind(sk, _id); K.sk = sk; F.root.add(m);
@@ -168,11 +170,12 @@ export function mouthOf(figs, i, out) { const F = figs && figs[i]; if (!F) retur
 // a figure that is not drawn (past the fog) is not posed, so the renderer need not walk its thirty-odd parts every frame either: poseFigures brings it up to date when it is drawn again
 const hiddenSkips = function (force) { if (this.visible) THREE.Object3D.prototype.updateMatrixWorld.call(this, force); };
 export function makeFigures(giants, room) { return giants.map(g => { const F = figure(g); F.g = g; F.root.updateMatrixWorld = hiddenSkips; room.add(F.root); return F; }); }
-export function dropFigures(figs) { for (const F of figs || []) { F.root.parent && F.root.parent.remove(F.root); for (const m of [F.SKIN, F.SHADE, F.HAND, F.torso.material, F.chest.material, F.nape.material, F.seam.material]) m.dispose(); for (const K of F.skins) { K.geoHi.dispose(); K.geoLo.dispose(); K.sk.dispose(); } } } // (each figure's own materials; the shapes are shared)
+export function dropFigures(figs) { for (const F of figs || []) { F.root.parent && F.root.parent.remove(F.root); for (const m of [F.SKIN, F.SHADE, F.HAND, F.EYE, F.torso.material, F.chest.material, F.nape.material, F.seam.material]) m.dispose(); for (const K of F.skins) { K.geoHi.dispose(); K.geoLo.dispose(); K.sk.dispose(); } } } // (each figure's own materials; the shapes are shared)
 // an event about a giant, for its figure: a wind-up, a scream, a lunge, a leap (the rules may send these or not: each is only a moment the figure plays)
 export function figureEvent(figs, e) {
   const F = figs && figs[e.giant]; if (!F) return; const now = performance.now();
-  switch (e.type) { case 'giantEat': F.eatT = now; F.bloodT = now; break; case 'giantWindup': F.windT = now; F.windDur = (e.T || 0.4) + 0.2; break; case 'giantReach': case 'giantSwipe': F.windT = now; break; case 'giantScream': F.screamT = now; break; case 'giantLunge': F.lungeT = now; break; case 'giantLeap': F.leapT = now; break; }
+  switch (e.type) { case 'giantEat': F.eatT = now; F.bloodT = now; break; case 'giantWindup': F.windT = now; F.windDur = (e.T || 0.4) + 0.2; break; case 'giantReach': case 'giantSwipe': F.windT = now; break; case 'giantScream': F.screamT = now; break; case 'giantLunge': F.lungeT = now; break; case 'giantLeap': F.leapT = now; break;
+    case 'giantRage': F.rage = e.rage || 0; F.rageT = now; F.snapT = now; F.screamT = now; break; } // enraged by a kill: its head snaps round to the cutter, its jaw drops in a roar, and its eyes burn as long as its fury lasts
 }
 
 const S = j => j ? -1 : 1; // a side's x in the figure: the rules' right hand (1) is the figure's -x
@@ -231,7 +234,7 @@ export function poseFigures(figs, world, cam, me, dt, far = Infinity) {
     if (crawl) pitch -= 1.0; // on all fours it still looks up at you
     const tw = (typeof g.twitch === 'number' ? Math.min(1, Math.abs(g.twitch)) : 0) + (tg ? 0.35 : 0.12) + scream * 0.6;
     if (now > F.twitchT) { twitchAt(F.seed + now, tw, F.tw); F.twitchT = now + (1600 - 1300 * Math.min(1, tw)) * (0.5 + ((F.seed * 7 + now) % 1)); }
-    springTo(F.yaw, yaw + F.tw[0] * 0.15, 10, dt); springTo(F.pitch, pitch + F.tw[1], 6, dt);
+    springTo(F.yaw, yaw + F.tw[0] * 0.15, now - F.snapT < 700 ? 38 : 10, dt); springTo(F.pitch, pitch + F.tw[1], 6, dt); // (enraged, the head comes round to the cutter at once, as the rules' look does: never anywhere else, or the nape would leave its weak spot)
     // eating: the jaw drops wide, snaps shut on the bite, then chews with the head jerking; its eyes stay on you all the while
     const chew = eat ? (et < 0.3 ? 1.45 * et / 0.3 : et < 0.42 ? 1.45 * (1 - (et - 0.3) / 0.12) : 0.12 + 0.32 * Math.abs(Math.sin(et * 11))) : 0, jerk = eat && et > 0.3 ? 0.16 * Math.sin(et * 23) * (1 - et / 2.4) : 0;
     F.head.rotation.set(F.pitch.x + jerk + (climb ? -0.3 : 0), F.yaw.x, F.tw[0] * 0.9 + scream * 0.12 * Math.sin(t * 40) + jerk * 0.5);
@@ -241,6 +244,8 @@ export function poseFigures(figs, world, cam, me, dt, far = Infinity) {
     if (gore && bleedFn && g.down && F.fall > 0.95 && now - F.downT < 40000 && Math.random() < dt * 4) { F.nape.updateWorldMatrix(true, false); _b.setFromMatrixPosition(F.nape.matrixWorld); bleedFn(_b, _down, 2, 0.6, 0.6, 1); } // a dead giant's nape bleeds into a pool
     F.jaw.rotation.x = F.jaw.x; F.mouth.scale.y = 0.06 + F.jaw.x * 0.5; F.teeth.position.z = F.jaw.x > 0.12 ? 0.68 : 0.6;
     if (fine) { F.head.updateMatrixWorld(true); _inv.copy(F.head.matrixWorld).invert(); _a.copy(_cam).applyMatrix4(_inv); }
+    // the eyes burning: the pupils fill the slits and glow red-orange while its rage lasts, fading with it, in sixteen steps (so they are painted again sixteen times, not every frame)
+    const glow = g.down ? 0 : Math.ceil(16 * eyeGlow(F.rage, (now - F.rageT) / 1000)) / 16; if (glow !== F.glow) { F.glow = glow; F.EYE.color.copy(PUPIL.color).lerp(EMBER, Math.min(1, glow * 1.5)); const sx = 0.026 + 0.11 * glow, sy = 0.026 + 0.045 * glow; for (const p of F.eyes) { p.scale.set(sx, sy, 0.03); p.position.z = 0.79 + 0.035 * glow; } } // (in front of the pit as it grows, or the pit's dark tip shows through it)
     if (fine) for (const p of F.eyes) { const [x, y] = p.userData.at; _b.set(_a.x - x, _a.y - y, _a.z - 0.8); const n = _b.length() || 1, tx = x + clamp(_b.x / n, -0.6, 0.6) * 0.1, ty = y + clamp(_b.y / n, -0.6, 0.6) * 0.08;
       p.position.x += (tx - p.position.x) * Math.min(1, dt * 0.8); p.position.y += (ty - p.position.y) * Math.min(1, dt * 0.8); }
     F.nape.visible = F.seam.visible = !g.down; if (!g.down && fine) napeFit(F, g);

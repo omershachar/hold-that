@@ -181,6 +181,16 @@ export const WORDS = {
   cue: { foe: 'Strike', nape: 'Nape' },
   // the feed's line as the whip comes on. a: swing (the real swing is on), strong (the speed two suits must meet at, m/s)
   feed: { whip: a => a.swing ? `The whip is on: no jets. Meet them at ${a.strong} m/s or more and a swing that lands freezes the whole suit.` : 'The whip is on: the next cut goes through anything. No jets.' },
+  // the callouts: one big word high over the crosshair for a great moment of yours in a room with gravity (juice.js decides which). Shown in capitals by style.css
+  callout: { giant: 'Giant down', double: 'Double', triple: 'Triple', air: 'Air kill', dash: 'Dash strike', clean: 'Clean cut' },
+  // the kill feed's lines in a room with gravity. a: who (the one it happened to: 'you' or the HUD's label), by (the one who did it: 'you' or a label)
+  kill: {
+    giant: a => `${capital(a.who ?? 'you')} cut down a giant`,
+    ate: a => `A giant ate ${a.who ?? 'you'}`,
+    crushed: a => `A giant crushed ${a.who ?? 'you'}`,
+    swatted: a => `A giant swatted ${a.who ?? 'you'} down`,
+    put: a => `${capital(a.by ?? 'a foe')} put ${a.who ?? 'you'} down`,
+  },
   // the fighting style of your swing, after the blade's line on the HUD (the real swing, an experiment)
   style: { fast: 'fast', medium: 'medium', strong: 'strong' },
   // the phone's style button: the style in hand, short enough for the button, and the small word under it; and the line the feed prints when you change it

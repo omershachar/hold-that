@@ -9,7 +9,7 @@ import '@fontsource/ibm-plex-mono/600';
 import {
   createWorld, armedBody, setCommand, step, drainEvents, emptyCommand, canTakeover, takeoverCandidates, countActive, finishTraining, probe, stateHash, outcome, pushSource, canLetGo, pilotSpread, freezePart,
   nearestSurface, overGate, rayAABB, rayEnv, sweepEnv, pushExit, isKick, zoneOf, isActive, bind, enemyGateZ, battleDef, isArena, cutTarget, los, nextWeapon, carries, pickAnchor, canLine, ropeOn,
-  LOADOUTS, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, HY, L, R, EYE, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEV_MAPS, DEFAULT_MAP, TRIM, GRAV, IMPACT_TIERS, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, ARC, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime, mapGates,
+  LOADOUTS, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, HY, L, R, EYE, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEV_MAPS, DEFAULT_MAP, TRIM, GRAV, stylesOf, IMPACT_TIERS, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, ARC, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime, mapGates,
 } from '../sim/index.js';
 import { SET, store, saveSettings, resetSettings } from './settings.js';
 import { viewFov } from './view.js';
@@ -36,6 +36,7 @@ import {
 } from './render.js';
 import { nearestGiant, setFigureLand } from './giantfig.js';
 import { giantFalloff } from './giantsound.js';
+import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from './juice.js';
 
 const $ = id => document.getElementById(id);
 // your side decides which gate is whose: side 0 comes in at +z and attacks -z, side 1 the reverse
@@ -109,7 +110,7 @@ function startBattle(n, opts = {}) {
   P.pitch = 0; P.setDown = null; P.tucked = false; P.lookAcc = 0; P.crawled = 0; P.setDowns = 0; P.charge = null;
   P.pendingFire = false; P.pendingPush = null; P.pendingOrder = null; P.pendingTakeover = false;
   P.bladeHold = null; P.pendingGuard = false; P.pendingSlash = P.pendingThrow = P.pendingSwap = false; P.slashT = P.throwT = 0; P.pendingStow = false; P.pendingLine = 0; P.lineSide = 0; P.markT = 0; P.lineAim = null; P.markS = null; $('cross').classList.remove('line');
-  feed.innerHTML = ''; $('killfeed').innerHTML = '';
+  feed.innerHTML = ''; $('killfeed').innerHTML = ''; CALLOUTS.reset(); OUTS.reset(); hideCallout(); airOff();
   $('cEnemyName').textContent = foes.length > 1 ? 'Enemy' : foes[0].short; $('cOursName').textContent = ourArmy().short;
   renderToons(); updateOrdersUI();
   if (state.attract) { state.mode = 'attract'; Music.setMode('title'); return; }
@@ -541,8 +542,10 @@ setFigureLand(g => { const k = g.sc || 1, f = g.fall || [1, 0], at = V3(g.pos.x 
 let ribbons = 0; const muzzle = V3(), armyColors = new Map(); let lastShot = null; // the pilot's last shot event, for the debug hook
 const colorOfArmy = id => { let c = armyColors.get(id); if (!c) { c = new THREE.Color(world.armies[id].color); armyColors.set(id, c); } return c; };
 function handleEvents() {
-  const live = state.mode === 'play' || state.mode === 'outro'; const mine = mySoldier() || NOBODY;
-  for (const e of drainEvents(world)) {
+  const live = state.mode === 'play' || state.mode === 'outro'; const mine = mySoldier() || NOBODY, events = drainEvents(world);
+  if (live && events.length) { const k = CALLOUTS.take(events, { me: mine === NOBODY ? -1 : mine.id, time: world.time, air: mine !== NOBODY && !mine.contact, grav: gravOn(), foe: id => world.soldiers[id] && mine !== NOBODY && world.soldiers[id].army.side !== mine.army.side }); if (k) showCallout(k); }
+  if (events.length) OUTS.take(events, world.time);
+  for (const e of events) {
     if (e.giant != null && e.type.startsWith('giant')) giantEvent(e);
     if (e.type.startsWith('giant')) goreEvent(e, mine);
     if (e.type === 'giantEat' && e.part === 'body') { const v = world.soldiers[e.victim]; if (v && v.army.side === mySide()) { HUNT.eaten++; if (v === mine) HUNT.mine++; } } // the last bite: a hunter eaten, for the hunt's objective and end
@@ -558,12 +561,14 @@ function handleEvents() {
       case 'giantArm': case 'giantFree': { const g = world.giants[e.giant], s = world.soldiers[e.by >= 0 ? e.by : e.id]; if (s) sfx(Audio.whipLand, s.pos, 0.9); if (live && s === mine) hitLabel(e.type === 'giantFree' ? 'Cut free' : 'Its arm hangs', true); if (g) addImpact(V3().fromArray(e.at || s.pos.toArray())); break; }
       // its voice: a scream, a bite (gore off: only the jaw), sniffing and the snort after, a laugh; and a trunk it tears down creaking, then crashing as it lands
       case 'giantScream': { const g = world.giants[e.giant]; if (g) gsfx('scream', giantHead(g), 1, e.size); break; }
+      // a giant enraged by a kill near it: it roars at the one who cut (its eyes and its head are giantfig.js's), the nearer the louder; several at once roar one after another
+      case 'giantRage': { const g = world.giants[e.giant]; if (!g) break; const at = giantHead(g); camera.getWorldPosition(_cp); const v = 1.2 * giantFalloff(_cp.distanceTo(at), g.size); if (v >= 0.015) Audio.roar(Math.min(1, v), panOf(at), g.size, 0.25 + 0.3 * (rageN++ % 4)); break; }
       case 'giantEat': { const g = world.giants[e.giant]; gsfx('eat', V3().fromArray(e.at), 1, g ? g.size : 1); break; }
       case 'giantSniff': { const g = world.giants[e.giant]; if (g) gsfx(e.phase === 'snap' ? 'snort' : 'sniff', giantHead(g), 0.9, e.size); break; }
       case 'giantLaugh': { const g = world.giants[e.giant]; if (g) gsfx('laugh', giantHead(g), 1, e.size); break; }
       case 'treeFall': gsfx('treeFall', V3().fromArray(e.at).setY(e.at[1] + e.h * 0.4), 1, e.size, { T: e.T }); break;
       case 'treeLand': gsfx('treeLand', V3(e.at[0] + e.dir[0] * e.len / 2, e.at[1], e.at[2] + e.dir[1] * e.len / 2), 1.1, 2); break;
-      case 'giantDown': { const at = V3().fromArray(e.at), by = world.soldiers[e.by]; gsfx('stomp', at, 1.3, e.size); sfx(Audio.cleave, at, by === mine ? 1.2 : 0.8); camera.getWorldPosition(_cp); const near = clamp(1 - _cp.distanceTo(at) / 80, 0, 1); if (live) FX.shake = Math.max(FX.shake, 0.9 * near);
+      case 'giantDown': { const at = V3().fromArray(e.at), by = world.soldiers[e.by]; gsfx('stomp', at, 1.3, e.size); if (live && by) killLog(WORDS.kill.giant({ who: by === mine ? 'you' : label(by) }), by.army.side === mySide() ? 'ours' : 'enemy'); sfx(Audio.cleave, at, by === mine ? 1.2 : 0.8); camera.getWorldPosition(_cp); const near = clamp(1 - _cp.distanceTo(at) / 80, 0, 1); if (live) FX.shake = Math.max(FX.shake, 0.9 * near);
         // the nape cut through, made to land: a spray off the nape the way the blade went, the biggest flash, and for the pilot who cut it the picture holds a moment (the drawing only: the sim runs on, and never on a room server) and the view kicks
         if (by) { _gd.copy(by.vel); if (by.arc) _gd.addScaledVector(V3().fromArray(by.arc.d), 14); if (_gd.lengthSq() < 1) _gd.set(0, 1, 0); _gd.setLength(9);
           emit(at, _gd, WHITE_HOT, 0.5, 0.35, 24, 3); emit(at, _gd, SET.gore ? GIANT_BLOOD : GIANT_DUST, 0.8, 0.9, 50, 4.5); slashFlash(at, 0, true); }
@@ -597,7 +602,10 @@ function handleEvents() {
       case 'out': {
         const s = world.soldiers[e.id], by = e.by >= 0 ? world.soldiers[e.by] : null;
         const fell = gravOn() && !by && e.full && downedBy.get(s.id) === world.tick; // a landing put it down, in the forest: say what it hit
-        if (live && fell) killLog(tookDown(downedAt.get(s.id), s === mine ? 'you' : label(s)), s.army.side === mySide() ? 'enemy' : 'ours');
+        const cls = s.army.side === mySide() ? 'enemy' : 'ours', who = s === mine ? 'you' : label(s), why = OUTS.causeOf(s.id); // one line an Out, saying what did it (juice.js createOutCauses)
+        if (live && gravOn() && (why === 'eaten' || why === 'crushed' || why === 'swatted')) killLog(WORDS.kill[why]({ who }), cls);
+        else if (live && fell) killLog(tookDown(downedAt.get(s.id), who), cls);
+        else if (live && gravOn() && why === 'cut') killLog(WORDS.kill.put({ by: by === mine ? 'you' : label(by), who }), cls);
         else if (live) killLog(`${s === mine ? 'You' : label(s)} ${e.full ? 'frozen' : 'disabled'} by ${by === mine ? 'you' : by === s ? 'themself' : label(by)}`, s.army.side === mySide() ? 'enemy' : 'ours');
         renderToons(); break;
       }
@@ -629,7 +637,7 @@ function handleEvents() {
         const s = world.soldiers[e.id];
         sfx(Audio.slash, s.pos, s === mine ? 1 : 0.75, e.claw, e.chain || 0); // a chained swing is pitched above the one before it
         s.fxHand = e.hand; // with two swords, the hand that cut (1 the right, 0 the left)
-        if (e.arc) { if (s === mine) { FX.shake = Math.max(FX.shake, 0.08); SWINGS.swings++; if (e.chain) SWINGS.chains++; } break; } // the real swing (an experiment): the blade is drawn where the rules sweep it, so no swipe is played over it, and nothing has landed or missed yet
+        if (e.arc) { airOn(s); if (s === mine) { FX.shake = Math.max(FX.shake, 0.08); SWINGS.swings++; if (e.chain) SWINGS.chains++; } break; } // the real swing (an experiment): the blade is drawn where the rules sweep it, so no swipe is played over it, and nothing has landed or missed yet
         s.fxSlash = performance.now();
         if (s === mine) { P.slashT = s.fxSlash; FX.shake = Math.max(FX.shake, 0.12); if (e.hit < 0 && !e.ropes) hitLabel('Missed', false, true); }
         break;
@@ -997,7 +1005,28 @@ function padMenu(b, hit, dt) {
 /* ================= HUD ================= */
 const feed = $('feed');
 function log(text, cls = '') { const d = document.createElement('div'); d.textContent = gs(text); d.className = cls; feed.appendChild(d); while (feed.children.length > 4) feed.firstChild.remove(); setTimeout(() => d.classList.add('fade'), 5000); setTimeout(() => d.remove(), 5800); }
-function killLog(text, cls = '') { const kf = $('killfeed'); const d = document.createElement('div'); d.textContent = gs(text); d.className = cls; kf.appendChild(d); while (kf.children.length > 5) kf.firstChild.remove(); setTimeout(() => d.classList.add('fade'), 4500); setTimeout(() => d.remove(), 5200); }
+// the kill feed, top right: the last four, each fading after five seconds
+function killLog(text, cls = '') { const kf = $('killfeed'); const d = document.createElement('div'); d.textContent = gs(text); d.className = cls; kf.appendChild(d); while (kf.children.length > 4) kf.firstChild.remove(); setTimeout(() => d.classList.add('fade'), 5000); setTimeout(() => d.remove(), 5600); }
+/* the callouts (juice.js decides which a tick earns): one big word high over the crosshair for about 1.2 s, the newest over the last. Motion off, it appears and goes with no movement;
+   a setting turns them off */
+const CALLOUTS = createCallouts(), OUTS = createOutCauses(); let calloutT = 0, rageN = 0; // OUTS: why each Out of the last batch happened, for the feed's line
+function showCallout(k) { if (!SET.callouts || !WORDS.callout[k]) return; const el = $('callout'); el.textContent = WORDS.callout[k]; el.dataset.k = k; el.classList.remove('show'); el.classList.toggle('still', !SET.motion); void el.offsetWidth; el.classList.add('show'); el.hidden = false;
+  clearTimeout(calloutT); calloutT = setTimeout(hideCallout, CALLOUT.ms); }
+function hideCallout() { clearTimeout(calloutT); const el = $('callout'); el.classList.remove('show'); el.hidden = true; }
+/* the whoosh of every blade sweeping near you (audio.js air*): a voice a swing, at most AIR_MOST at once (yours always among them, the farthest let go for it), its pitch and level
+   written every frame from how fast the point moves: the arc's angle read each frame, its change over the time it took, times the blade's reach. Nothing allocated per frame */
+const AIR = [], AIR_MOST = 4, AIR_FAR = 45, AIR_REACH = 2.5, TONE = { f: 0, q: 0, g: 0, sub: 0, sf: 0 };
+function airOn(s) { if (!Audio.ready || (state.mode !== 'play' && state.mode !== 'outro')) return; for (const A of AIR) if (A.s === s) return; // a chained swing goes on in the same voice (airTrack starts it again from its new arc)
+  camera.getWorldPosition(_cp); const d = _cp.distanceTo(s.pos); if (d > AIR_FAR) return;
+  if (AIR.length >= AIR_MOST) { let far = -1, fd = d; for (let i = 0; i < AIR.length; i++) { const e = _cp.distanceTo(AIR[i].s.pos); if (e > fd && AIR[i].s !== mySoldier()) { fd = e; far = i; } } if (far < 0) return; Audio.airStop(AIR[far].h); AIR.splice(far, 1); }
+  const h = Audio.airStart(); if (h) AIR.push({ s, h, t0: -1, th: 0, t: 0, v: 0 }); }
+function airOff() { for (const A of AIR) Audio.airStop(A.h); AIR.length = 0; }
+function bladeAir(now) {
+  if (!AIR.length) return; camera.getWorldPosition(_cp);
+  for (let i = AIR.length - 1; i >= 0; i--) { const A = AIR[i], s = A.s, a = s.arc;
+    if (!a || state.paused || (state.mode !== 'play' && state.mode !== 'outro')) { Audio.airStop(A.h); AIR.splice(i, 1); continue; } // (a battle left for a menu: its blades go quiet)
+    whooshTone(airTrack(A, a, now) * AIR_REACH, a.wt || 1, a.ang ? a.th / a.ang : 0.5, TONE, stylesOf(world)); const d = _cp.distanceTo(s.pos), near = s === mySoldier() ? 1 : 0.8 * clamp(1 - d / AIR_FAR, 0, 1) ** 1.4;
+    Audio.air(A.h, near, d > 1.5 ? panOf(s.pos) : 0, TONE); } }
 function renderToons() {
   if (!world) return;
   const a = ourArmy(); let html = '';
@@ -1501,6 +1530,7 @@ function frame(now) {
   if (state.mode !== 'play') showPreview(null);
   { const a = P.lineAim, on = s && !freecam && markShown({ playing: state.mode === 'play', watching: state.watching, paused: state.paused, hint: SET.lineHint, aim: a }), at = on && a.body !== s && (a.body ? a.body.rpos || a.body.pos : a.at); // the rope's mark, on what a rope would catch (a body is followed as it moves)
     renderAimMark(at || null, at ? markSize(camera.position.distanceTo(at)) : 0); }
+  bladeAir(now);
   ribbons = renderLines(world, state.mode === 'play' && !freecam ? s : null); Audio.wind(FX.wind, FX.pull, gravOn() && (state.mode === 'play' || state.mode === 'outro'));
   updateFx(dt);
   if (!skip && !(performance.now() < FX.holdUntil)) render(); // a hold (a giant cut down): the last picture stays up while everything else runs on
@@ -1662,7 +1692,7 @@ function syncSettingsUI() {
   $('qualityNote').textContent = `Now rendering ${QUALITY[GFX.level].name} at ${QUALITY[GFX.level].scale.toFixed(2)}x scale${GFX.auto ? ' (auto)' : ''}.`;
 }
 function applyChosenQuality() { GFX.auto = SET.quality < 0; GFX.lowStreak = GFX.highStreak = 0; applyQuality(SET.quality < 0 ? AUTO_START : SET.quality, 'settings'); }
-const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sGore', 'gore'], ['sPreview', 'preview'], ['sLineHint', 'lineHint'], ['sAutoCatch', 'autoCatch'], ['sTrim', 'trim'], ['sHints', 'hints'], ['sRollKeys', 'rollKeys'], ['sSwing', 'swing'], ['sMusicOn', 'musicOn']];
+const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sGore', 'gore'], ['sPreview', 'preview'], ['sLineHint', 'lineHint'], ['sAutoCatch', 'autoCatch'], ['sTrim', 'trim'], ['sHints', 'hints'], ['sRollKeys', 'rollKeys'], ['sCallouts', 'callouts'], ['sSwing', 'swing'], ['sMusicOn', 'musicOn']];
 $('sSens').addEventListener('input', e => { SET.sens = +e.target.value; $('sSensV').textContent = SET.sens.toFixed(1); });
 $('sPadLook').addEventListener('input', e => { SET.padLook = +e.target.value; $('sPadLookV').textContent = SET.padLook.toFixed(1); });
 $('sFov').addEventListener('input', e => { SET.fov = +e.target.value; $('sFovV').textContent = SET.fov; camera.fov = fitFov(); camera.updateProjectionMatrix(); });
