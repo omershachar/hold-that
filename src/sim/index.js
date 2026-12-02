@@ -1,6 +1,6 @@
 // Public surface of the simulation. The client, the tests, tools/sim.mjs and the server import from here only.
 export * from './constants.js';
-export { BATTLES, TRAINING, VERSUS, MODES, ARENA_SIDES, OUR_ARMY, RIVAL_ARMY, HORDE_ARMY, DIFF, starLayout, deepLayout, dojoLayout, forestLayout, huntWoodLayout, HUNT_WOOD, FOREST, LAB, DOJO_STARS, DOJO_BATTLES, GRAVITY_MODES, battleDef, isArena } from './battles.js';
+export { BATTLES, TRAINING, VERSUS, MODES, ARENA_SIDES, OUR_ARMY, RIVAL_ARMY, HORDE_ARMY, DIFF, starLayout, deepLayout, dojoLayout, forestLayout, huntWoodLayout, HUNT_WOOD, FOREST, LAB, RANGE, TARGETS_ARMY, DOJO_STARS, DOJO_BATTLES, GRAVITY_MODES, battleDef, isArena } from './battles.js';
 export { createWorld, setCommand, sanitizeCommand, setPilotConnected, addPilot, step, drainEvents, emptyCommand, takeoverCandidates, canTakeover, countActive, outcome, humanArmy, finishTraining, newStats, probe, pushSource, crawlDirection, stateHash, isActive } from './world.js';
 export { LOADOUTS, DEV_LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, nextWeapon, carries, stow, isTwin } from './weapons.js';
 export { nearestSurface, overGate, holdAngular, grabBody, releaseBody, rayAABB, rayEnv, sweepEnv, blockingStar, tether, pushDir, pushExit, isKick, legsExit, nearestStar, los, bodyInReach, canLetGo, pushShare, anchored, BODY_REACH, CATCH_SPEED } from './physics.js';
@@ -15,4 +15,4 @@ export { bind } from './ctx.js';
 export { WILDS, wildsLayout } from './wilds.js';
 export { DEEPWOOD, deepwoodLayout } from './deepwood.js';
 export { gridOf } from './grid.js';
-export { giantSees, dropGiant, fury, napeNeed, giantTop, TORN } from './giants.js';
+export { giantSees, dropGiant, raiseGiant, fury, napeNeed, giantTop, TORN } from './giants.js';

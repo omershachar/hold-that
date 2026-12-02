@@ -38,6 +38,8 @@ The one way anything touches the world, one a tick. A person's keys, an agent's 
 | `stow` | boolean | **Edge.** Put the weapon away, or take it back out |
 | `guard` | boolean | Held: the blade up in front of you, drawn if it is on your back. It stops shots, cuts and throws from inside a cone round your look, and while it is up you cannot cut, shoot or throw. On a fresh press, after it has been down 0.6 s, its first 0.2 s send a shot back along your look and stagger a cutter. A plain block knocks it down for 0.6 s. The whip goes through it. Numbers: `GUARD` in `constants.js` |
 | `style` | 0..3 | The swing's style: 1 fast, 2 medium, 3 strong (`STYLE_NAMES`, `STYLES`); anything else leaves it. A swing keeps the style it started with |
+| `arm` | string | **Edge.** The range only: a loadout id (`LOADOUTS`, `DEV_LOADOUTS`: `twin`, `blades`, `guns`, `standard`) the suit is issued at once, whole. Anywhere else it is refused with `deny` |
+| `sword` | number | **Edge.** The range only: every sword in the room is made this many metres long (`RANGE.sword`, held to 1-15; sets `world.sword`, which `swordOf` reads). 0 leaves it |
 
 An **edge** field happens once. `setCommand` keeps an edge that no tick has consumed yet, so several commands arriving between two ticks cannot lose a push or a shot. The other fields are held state: they mean what they say for as long as they are sent.
 
@@ -66,6 +68,9 @@ The one way the world reports back. Every event is `{ type, t, ...fields }`, whe
 | | `guard` | `id, by, kind, keen, at`. A blade held up stopped something: `kind` is `shot`, `cut` or `blade` (a throw); `keen`: in the guard's first moment, so the shot went back or the cutter is staggered |
 | | `clash` | `a, b, at`. Two cuts met on the same tick: nobody froze, both were shoved apart. With the swing also `won`: whose blade went on, or -1 |
 | | `stick` | `b, at, dir`; `giant` when it went into a giant: it stays in it, moving with it and after it dies, and nobody can take it |
+| Range | `targetBack` | `id` (a target suit) or `giant`: it stands again, whole, where it stood (`RANGE.back`, `RANGE.giantBack` s) |
+| | `arm` | `id, arms, hand`: the suit was issued a loadout by the `arm` command |
+| | `sword` | `id, len`: every sword in the range is now `len` metres |
 | | `pickup` | `id, at`, and `b` (a loose blade) or `from` (a frozen body's own), or both with `stuck` (one that was in the body) |
 | | `draw`, `stow` | `id` (`draw` also `weapon`) |
 | Ropes | `line` | `id, side, at, body` |

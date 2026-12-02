@@ -142,6 +142,13 @@ export function dropGiant(g, s, speed, at) {
   emit('giantDown', { giant: g.i, by: s.id, speed, own: s.vel.length(), tick: W.tick, at: at.toArray(), fall: g.fall.slice(), size: g.size });
   rage(g, s);
 }
+// a giant cut down stands again whole where it first stood, facing as it did, every wound healed (the range: modes.js). Nothing else raises the dead
+export function raiseGiant(w, g) {
+  bind(w); g.down = g.dead = false; g.upAt = 0; g.act = null; g.held = -1; g.meal = false; g.hunt = 0; g.target = -1; g.mode = 'walk'; g.cd = 0; g.vy = 0; g.low = 1; g.spin = 0; g.spinT = -1; g.run = g.crawl = false; g.climb = null; g.odd = null;
+  g.knees = [false, false]; g.kneel = null; g.knelt = false; g.eyes = [false, false]; g.blind = false; g.rage = 0;
+  g.pos.copy(g.home); g.yaw = g.look = g.k * Math.PI / 2; for (const A of g.arms) { A.off = 0; A.vel.set(0, 0, 0); }
+  place(g); for (let j = 0; j < 2; j++) restHand(g, j, g.arms[j].hand, 0);
+}
 // a giant cut down: every giant still up within GIANT.rage.r drops any meal and turns to hunt the one who cut it, and a mad one grows madder for a while (up to `most` over the room's fury); a calm one only turns to them
 function rage(g, s) {
   for (const o of W.giants) { if (o === g || o.down || Math.hypot(o.pos.x - g.pos.x, o.pos.z - g.pos.z) > GIANT.rage.r) continue;

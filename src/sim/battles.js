@@ -75,8 +75,8 @@ export const GRAVITY_MODES = {
    edge: metres off the room's walls inside which a bot's goal never lies */
 export const BIG = { maps: ['wilds', 'deepwood'], ring: [150, 300], first: { wilds: 6, deepwood: 8 }, from: [420, 560], every: [60, 90], count: [2, 3], pace: 2, quiet: 20, near: 200, clear: 8, step: 4.5, edge: 80 };
 
-export const battleDef = b => b === 'train' ? TRAINING : b === 'versus' ? VERSUS : MODES[b] || (Object.hasOwn(GRAVITY_MODES, b) ? GRAVITY_MODES[b] : null) || BATTLES[b] || BATTLES[0];
-export const isArena = b => !!MODES[b] || Object.hasOwn(GRAVITY_MODES, b);
+export const battleDef = b => b === 'train' ? TRAINING : b === 'range' ? RANGE : b === 'versus' ? VERSUS : MODES[b] || (Object.hasOwn(GRAVITY_MODES, b) ? GRAVITY_MODES[b] : null) || BATTLES[b] || BATTLES[0];
+export const isArena = b => !!MODES[b] || Object.hasOwn(GRAVITY_MODES, b) || b === 'range';
 
 // The sphere's star field: octahedra of every size set in rings around the gate-to-gate axis, mirrored through the
 // centre, and often in touching clusters. Each entry is [x, y, z, half-diagonal]. Half-diagonals under MINOR_STAR are
@@ -151,7 +151,20 @@ export const dojoLayout = () => DOJO_STARS.map(([x, y, z, s]) => [x, y, z, s, s,
 /* The lab (constants: ROOM_SIZE.lab, GROUND_START.lab): a bare white room with gravity, for trying swords. No boxes at all: its floor, walls and ceiling are the room's own, footing and anchors as the forest's are.
    battles: what it holds; anything else asked for there is played in the default room. giant: the one giant [x, z, facing (quarter turns from +x), size], standing on the floor in the middle and looking at side 0's end.
    color: the room's surfaces, for the page to draw (the rules see no colour) */
-export const LAB = { battles: ['duel'], giant: [0, 0, 1, 1], color: 0xf2f2ee };
+export const LAB = { battles: ['duel', 'range'], giant: [0, 0, 1, 1], color: 0xf2f2ee };
+
+/* The range: the lab's other battle (asked for anywhere, it is played in the lab), where weapons are tried. No score and no end: it runs until it is left. Any loadout in LOADOUTS or DEV_LOADOUTS, changed while it runs by the command's `arm`, and the sword's length by its `sword` (world.js).
+   at: z of the pilots' line, standing on the floor and looking down the room toward -z. rows: metres from that line to each row of standing targets; per: targets a row; gap: metres between two of a row, row by row.
+   movers: targets on a fixed path across the room (x), back and forth at a steady speed, each [z, height of its feet over the floor (0 walks), half the path's width, m/s, where on the path it starts (0..1)].
+   back: seconds after a suit has a part frozen (a target, a mover or a pilot) that it stands again whole where it stood (a mover on its path, a pilot on its start); giantBack: seconds a giant cut down lies before it stands again.
+   giant: [x, z, facing (quarter turns from +x), size], standing still at the far end facing the pilots (giants.js still: it senses nothing and does nothing, and can be cut).
+   sword: the least and most metres a sword may be made here. color: the targets' suits, for the page */
+export const RANGE = { name: 'The Range', eyebrow: 'Lab · every weapon, targets that stand again', intro: 'Try a weapon', arena: 'range', team: 1, stars: 'arena', seed: 89,
+  text: 'A white room full of targets that never fight back. Rows of suits stand at five, ten, twenty and forty metres, four more walk and fly across the room, and a giant waits at the far end. Anything frozen stands again a moment later.',
+  tip: 'Pick a weapon from the rack: two swords, one, or a gun.',
+  at: 26, rows: [5, 10, 20, 40], per: 4, gap: [2.5, 3, 4, 6], movers: [[12, 0, 22, 3, 0], [2, 0, 24, 4, 0.5], [-6, 4, 20, 5, 0.25], [-11, 9, 26, 6, 0.75]],
+  back: 1.5, giantBack: 5, giant: [0, -22, 1, 1], sword: [1, 15], color: 0xa8865a };
+export const TARGETS_ARMY = { name: 'Targets', short: 'Targets', color: RANGE.color };
 
 /* The forest: trunks on a grid with every one moved a little by the seed, the same from either end (mirrored through the room's middle), and a few boughs.
    n: trunks a row, and rows. pitch: metres between grid points. jitter: the most a trunk is moved, each way. thick, tall: a trunk's side and its height, least to most.

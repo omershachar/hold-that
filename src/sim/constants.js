@@ -180,7 +180,7 @@ export const INERTIA = 0.4 * R * R;       // moment of inertia per kg (a solid s
 // the ice blade: a cut freezes the part it lands on and shoves the body; thrown, it flies straight, and anyone without a blade can pick it up after
 export const BLADE = { pickup: 2.2, reach: 2.5, cone: 0.62, cd: 0.55, speed: 26, mass: 2, shove: 1.6, life: 6, catchCone: 0.25 }; // catchCone: how squarely free hands must face a throw to stop it (the cosine)
 // how far a blade reaches in world `w`, from the grip to the point: GRAV.sword in a room with gravity (the same 2.5 m unless it is tuned); everywhere else BLADE.reach
-export const swordOf = w => w && w.gravity > 0 ? GRAV.sword : BLADE.reach;
+export const swordOf = w => w && w.sword > 0 ? w.sword : w && w.gravity > 0 ? GRAV.sword : BLADE.reach; // (w.sword: a world's own length, set only in the range by the command's `sword`)
 // how far a whip reaches in world `w`: as far past the sword as WHIP.reach is past BLADE.reach, so it still outreaches a plain cut when the sword is tuned longer; WHIP.reach itself at the sword's own length
 // a full push in world `w` as a share of PUSH_MAX (GRAV.jump's under gravity), the rope's reach and the trim's m/s2: a room with gravity has its own, every other room the tables' as they were
 export const pushOf = w => w && w.gravity > 0 ? GRAV.jump / PUSH_MAX : 1;

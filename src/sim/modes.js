@@ -1,15 +1,15 @@
 // Arena rules: Duel, Team Deathmatch, Capture the Flag and Dead Orbit (survival against the Drift).
 // Respawns at your own gate, scores, flags that drift, bounce and can be thrown, and waves that crawl out of the
 // walls. Everything here runs inside step(), like the rest of the sim: seeded, no DOM.
-import { GATE_Z, H, SPHERE_R, R, V3, FLAG, LINE, GRAV, DUEL_START, clamp, quatFromUpFwd, dsin, dcos, sq } from './constants.js';
-import { OUR_ARMY, RIVAL_ARMY, HORDE_ARMY } from './battles.js';
+import { GATE_Z, H, HY, SPHERE_R, R, V3, FLAG, LINE, GRAV, DUEL_START, clamp, quatFromUpFwd, dsin, dcos, sq } from './constants.js';
+import { OUR_ARMY, RIVAL_ARMY, HORDE_ARMY, RANGE, TARGETS_ARMY } from './battles.js';
 import { W, emit, log, rand } from './ctx.js';
 import { nearestSurface, anchored, releaseBody } from './physics.js';
 import { isActive, pilotStats, thawLegs } from './combat.js';
 import { makeArmy, makeSoldier, placeAtGateWall, finish } from './world.js';
 import { initOrders, faceBody, onOcta, holdPose } from './ai.js';
 import { issueLoadout } from './weapons.js';
-import { outOfHand } from './giants.js';
+import { outOfHand, raiseGiant } from './giants.js';
 
 const _n = V3();
 export const HORDE_POOL = 48;      // Drifters that exist at once (player Drifters included); waves wake them, shattered ones go back to sleep
@@ -25,6 +25,7 @@ export function setupArena(w, def, seats, team) {
   const n = side => Math.max((Array.isArray(team) ? team[side] : team) ?? def.team, seats.filter(x => x === side).length); // one size for both sides, or [ours, theirs]
   w.score = [0, 0];
   if (def.arena === 'survival') return setupSurvival(w, def, n(0));
+  if (def.arena === 'range') return setupRange(w, n(0));
   const sides = [makeArmy(w, OUR_ARMY, 0, 0, 'human'), makeArmy(w, RIVAL_ARMY, 1, 1, 'human')];
   const open = def.arena === 'duel' && DUEL_START[w.map]; // a room for trying a fight in starts the duel close, in the open; a thawed suit still comes back at its gate
   sides.forEach((a, side) => {
@@ -34,6 +35,40 @@ export function setupArena(w, def, seats, team) {
   });
   if (def.arena === 'ctf') w.flags = [0, 1].map(side => { const home = V3(0, 0, GATE_Z[side] - Math.sign(GATE_Z[side]) * 3.2);
     return { side, home, pos: home.clone(), vel: V3(), state: 'home', carrier: null, droppedT: 0, noCatch: -1, noCatchT: 0 }; });
+}
+/* ---- the range (battles.RANGE): the pilots on a line at one end, targets that never fight, and everything frozen standing again ---- */
+const floorY = () => -HY + R + 0.02;
+function setupRange(w, pilots) {
+  const ours = makeArmy(w, OUR_ARMY, 0, 0, 'human'), them = makeArmy(w, TARGETS_ARMY, 1, 1, 'ai'), T = RANGE;
+  ours.inert = them.inert = true; // nobody here thinks: a pilot's suit left without its pilot stands where it is, as the targets do
+  const add = (a, home, path) => { const s = makeSoldier(w, a, 0, a.soldiers.length); issueLoadout(s, w); a.soldiers.push(s); a.toons[0].push(s); w.soldiers.push(s); s.home = home; s.path = path || null; s.backAt = null; s.ai.think = 1e9; s.vel.set(0, 0, 0);
+    if (a === them) { s.blade = s.blade2 = false; s.hand = null; } if (path) drive(s, 0); else { s.pos.copy(home); s.grab = true; } return s; };
+  for (let i = 0; i < pilots; i++) add(ours, V3((i - (pilots - 1) / 2) * 2.8, floorY(), T.at));
+  T.rows.forEach((d, j) => { for (let i = 0; i < T.per; i++) add(them, V3((i - (T.per - 1) / 2) * T.gap[j], floorY(), T.at - d)); });
+  for (const m of T.movers) add(them, null, m);
+  for (const a of [ours, them]) { initOrders(a); a.soldiers.forEach(s => faceBody(s)); }
+  for (const g of w.giants || []) g.still = true; // the calm giant: it stands, and can be cut
+}
+// a mover's place on its path at time t: back and forth across the room at a steady speed, a straight line each way (no trig: it replays to the bit)
+function drive(s, t) {
+  const [z, up, half, speed, phase] = s.path, k = phase + t * speed / (4 * half), u = k - Math.floor(k), out = u < 0.5;
+  s.pos.set(half * (out ? 4 * u - 1 : 3 - 4 * u), floorY() + up, z); s.vel.set(out ? speed : -speed, 0, 0); s.grab = false;
+}
+// a suit with a part frozen stands again whole RANGE.back seconds later, where it stood: a target in its row, a mover on its path, a pilot on its start. A giant cut down stands again RANGE.giantBack seconds later
+function rangeStep() {
+  const t = W.time;
+  for (const s of W.soldiers) {
+    if (s.backAt == null && (s.fr.head || s.fr.torso || s.fr.arms || s.fr.legs)) s.backAt = t + RANGE.back;
+    if (s.backAt != null && t >= s.backAt) standAgain(s);
+    else if (s.path && s.backAt == null && !s.heldBy && !s.inHand) drive(s, t);
+  }
+  for (const g of W.giants || []) { if (g.down && g.backAt == null) g.backAt = t + RANGE.giantBack; if (g.backAt != null && t >= g.backAt) { g.backAt = null; raiseGiant(W, g); g.still = true; emit('targetBack', { giant: g.i }); } }
+}
+function standAgain(s) {
+  thaw(s); s.shieldT = -99; s.backAt = null; s.spiked = false; s.ai.think = 1e9; s.crawl = null; s.tucked = false; s.vel.set(0, 0, 0); s.contact = null; if (s.hold) releaseBody(s);
+  if (s.army.side === 0) issueLoadout(s); else { s.blade = s.blade2 = false; s.hand = null; }
+  if (s.path) drive(s, W.time); else { s.pos.copy(s.home); s.grab = true; }
+  emit(s.army.side === 0 ? 'respawn' : 'targetBack', s.army.side === 0 ? { id: s.id, pilot: s.pilot } : { id: s.id });
 }
 // spread respawns over two rows of the gate wall, so a team coming back does not land in one heap
 const spawnSlot = (s, k) => (s.idx * 3 + k * 5) % 16;
@@ -102,6 +137,7 @@ export function wakeForPilot(army) {
 // called once, the moment a soldier is frozen or disabled (combat.freezePart)
 export function arenaOut(s, by) {
   const def = W.def, side = s.army.side;
+  if (W.arena === 'range') return; // nobody scores, and rangeStep stands it up again
   if (s.carry) dropFlag(s);
   if (W.arena === 'survival') {
     if (s.zombie) {
@@ -125,6 +161,7 @@ export function arenaStep(dt) {
   }
   if (W.flags) ctfStep(dt);
   if (W.sv) survivalStep(dt);
+  if (W.arena === 'range') rangeStep();
 }
 
 function respawn(s) {
@@ -233,6 +270,7 @@ function survivalStep(dt) {
 /* ================= who won ================= */
 export function arenaCheckWin() {
   const def = W.def;
+  if (W.arena === 'range') return; // it runs until it is left
   if (W.arena === 'survival') { if (!W.armies[0].soldiers.some(isActive)) finish(1, 'overrun'); return; }
   // the hunt: every giant dead (they stay dead) wins it for the hunters, and the time running out for the giants. A hunt tuned to no giants has none left standing: won at once
   if (W.arena === 'hunt') { if ((W.giants || []).every(g => g.dead)) finish(0, 'score'); else if (W.time > def.timeLimit) finish(1, 'time'); return; }
