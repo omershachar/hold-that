@@ -30,7 +30,7 @@ test('a rope: from standing to its top speed in a second or two, sooner with a h
   assert.equal(ropeRun(now({ soft: 60, hard: 40 })).reached, false);
   assert.match(ropeSay(now()).text, /^From standing to 45 m\/s in \d\.\d s; a rope reaches 45 m/);
   assert.match(gasSay(now()).text, /^A full tank pulls for 10 s\. On the ground it is full again after 3\.3 s; on a perch \(a trunk, a bough, a roof\) about 3x faster, 1\.1 s/);
-  assert.match(rollSay(now()).text, /window of 0\.33 s/); assert.match(swordSay(now()).text, /^The sword is 2\.5 m, 1\.2 times your height\. A cut bites from 10 m\/s and puts a foe down from 32 m\/s, coming in at 12 m\/s or more\./);
+  assert.match(rollSay(now()).text, /window of 0\.33 s/); assert.match(swordSay(now()).text, /^The sword is 2\.5 m, 1\.2 times your height\. A cut bites from 10 m\/s and puts a foe down from 32 m\/s, coming in at 13 m\/s or more\./);
   assert.match(botSay(now({ botsK: 2, botsC: 0 })).text, /^Kestrel: harder, Condor: easier, Kestrel stronger/);
 });
 

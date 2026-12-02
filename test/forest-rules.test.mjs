@@ -111,9 +111,17 @@ test('an air roll is a 6 m/s burst along the move keys with a 0.7 m body for 12 
   near(s.vel.x, GRAV.rollBurst, 1e-9); assert.equal(ev.find(e => e.type === 'roll').kind, 'air'); assert.equal(hitR(w, s), GRAV.rollR);
   const grazes = () => !!probe(w, V3(s.pos.x + 0.9, s.pos.y, s.pos.z + 10), V3(0, 0, -1), 99).hit; assert.equal(grazes(), false, 'a shot 0.9 m off the centre passes');
   ticks(w, 11); assert.equal(hitR(w, s), GRAV.rollR); ticks(w, 1); assert.equal(hitR(w, s), R); assert.equal(grazes(), true, 'and after 12 ticks it hits');
-  const vx = s.vel.x; ev = ticks(w, 60, (c, i) => { c.tuck = i > 50; c.trim = false; c.move = [1, 0]; }); assert.equal(ev.filter(e => e.type === 'roll').length, 0, 'not again inside 2 s'); assert.equal(s.vel.x, vx);
+  s.gas = 0; const vx = s.vel.x; ev = ticks(w, 60, (c, i) => { c.tuck = i > 50; c.trim = false; c.move = [1, 0]; }); assert.equal(ev.filter(e => e.type === 'roll').length, 0, 'not again inside 2 s (with no gas for a dash)'); assert.equal(s.vel.x, vx);
   ev = ticks(w, 100, (c, i) => { c.tuck = i > 90; c.trim = false; c.move = [1, 0]; }); assert.equal(ev.filter(e => e.type === 'roll').length, 1, 'and again after it');
   const m = pilotAt(0, 30, 0); ev = ticks(m.w, 2, c => { c.tuck = true; }); assert.equal(ev.length, 0); assert.equal(m.s.vel.x, 0);
+});
+
+test('a Tuck press in the air while the roll waits is a dash: the same burst for GRAV.dashGas of gas, kept from hammering by rollLock, and with too little gas nothing', () => {
+  const { w, s } = pilotAt(0, 30, 0), press = (n, at) => ticks(w, n, (c, i) => { c.tuck = i === at; c.trim = false; c.move = [0.6, 0]; }).filter(e => e.type === 'roll');
+  assert.equal(press(1, 0)[0].kind, 'air'); const gas = s.gas;
+  let vx = s.vel.x, ev = press(GRAV.rollLock + 1, GRAV.rollLock); assert.deepEqual(ev.map(e => e.kind), ['dash']); near(s.vel.x - vx, GRAV.rollBurst, 1e-9); near(gas - s.gas, GRAV.dashGas, 1e-9);
+  vx = s.vel.x; ev = press(GRAV.rollLock, 10); assert.equal(ev.length, 0, 'a press inside rollLock'); assert.equal(s.vel.x, vx);
+  s.gas = GRAV.dashGas * 0.9; vx = s.vel.x; ev = press(GRAV.rollLock + 1, GRAV.rollLock); assert.equal(ev.length, 0, 'too little gas'); assert.equal(s.vel.x, vx); assert.equal(s.gas, GRAV.dashGas * 0.9);
 });
 
 test('a roll on the ground goes 4 m along the move keys and ends standing', () => {
@@ -219,4 +227,20 @@ test('under gravity a pilot with frozen legs still fires a rope and is pulled by
   let { w, s } = pilotAt(0, 30, 0); s.fr.legs = true; const l = fire(w, s); assert.ok(l, 'legs frozen: the rope is out'); assert.ok(s.vel.x < -1, `and it pulls toward the trunk: ${s.vel.x}`);
   ({ w, s } = pilotAt(0, 30, 0)); s.fr.arms = true; assert.equal(fire(w, s), null, 'arms frozen: no rope');
   const z = createWorld({ battle: 'duel', seats: [0], seed: 7 }), p = z.pilots[0].soldier; p.fr.legs = true; bind(z); assert.equal(canLineOf(p), false, 'weightless: frozen legs still keep the rope in');
+});
+
+// a pilot 30 m up, at rest, on a rope to a point 30 m along the open line between the gates, held for n ticks with the move keys at my
+const reeled = (my, n, grab = false, trim = false) => { const { w, s } = pilotAt(0, 30, 0); rope(s, V3(0, 30, -30)); const gas = s.gas; ticks(w, n, c => { c.line = 1; c.trim = trim; c.grab = grab; c.move = [0, my]; }); return { s, used: gas - s.gas, inward: -s.vel.z }; };
+test('holding S on a rope that pulls stops the pull: the rope holds its length like a pendulum and burns no gas', () => {
+  const m = reeled(-0.7, 30); assert.equal(m.used, 0); near(m.s.line.r, 30, 1e-6, 'the rope is as long as it was'); assert.ok(m.inward < 0.5, `${m.inward} m/s toward the anchor`);
+  assert.ok(reeled(0, 30).inward > 5, 'and with no key the rope pulls as before');
+});
+test('holding W on a rope pulls GRAV.reelHard times as hard and burns gas that much faster, and with Grab held W and S change nothing', () => {
+  const plain = reeled(0, 12), hard = reeled(1, 12); near(hard.used / plain.used, GRAV.reelHard, 1e-6, 'gas'); near(hard.inward / plain.inward, GRAV.reelHard, 0.02, 'speed toward the anchor');
+  near(reeled(0.7, 12).used, hard.used, 1e-9, 'a stick tilted 0.7 reels as W does'); near(reeled(0.4, 12).used, plain.used, 1e-9, 'and one under GRAV.reelDead not at all');
+  const g = reeled(0, 12, true); for (const my of [1, -1]) { const k = reeled(my, 12, true); near(k.inward, g.inward, 1e-9); near(k.used, g.used, 1e-9); }
+});
+test('with the trim jets firing as well, W on a rope still pulls harder and S still stops the pull', () => {
+  const w_ = reeled(1, 12, false, true), s_ = reeled(-0.7, 12, false, true); assert.ok(w_.s.trimming && s_.s.trimming, 'the jets fire');
+  near(w_.used, reeled(1, 12).used, 1e-9, 'W burns as W does without jets'); assert.equal(s_.used, 0, 'S burns nothing');
 });

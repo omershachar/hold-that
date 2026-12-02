@@ -200,6 +200,9 @@ export function forestThink(s, dt) {
     if (d < swordOf(W) + 1) { _m.divideScalar(d); c.aim[0] = _m.x; c.aim[1] = _m.y; c.aim[2] = _m.z; c.fire = true; c.slash = false; c.guard = false; F.tap = 0; } } // at the back of its neck: the cut
   // the roll, pressed late: `tuck` ticks after it met something hard (inside GRAV.rollAfter, so it always counts, and after the swing's own Tuck is settled; a press before the contact that comes too early is wasted and locks the key)
   if (s.hit && s.hit.tier > 0 && W.tick - s.hit.tick >= B.tuck[k] && W.tick - F.tuckT > GRAV.rollLock) { c.tuck = true; F.tuckT = W.tick; }
+  // the move keys on a rope with Grab up are also the reel (gravity.ropePull), and a bot never means that: its keys are a walk, a sweep's way or the jets, whose aim does not count on a harder pull or none.
+  // So W or S past GRAV.reelDead is cut to it, the way kept: a sweep picks the same side, and jets on a rope fire at that share. Not in a dive on a giant: its rope is on the giant's back, and a harder pull onto the nape is what it means
+  if ((s.line || s.line2) && !c.grab && !(striking && c.trim)) { const my = Math.abs(c.move[1]); if (my > GRAV.reelDead) { const k = GRAV.reelDead / my; c.move[0] *= k; c.move[1] *= k; } }
   turnLook(F, c.aim);
 }
 /* The look turns at a pilot's rate: everything above wrote the look it wants into the command's aim, and what goes out is the last tick's look turned toward it by F.turn at most.

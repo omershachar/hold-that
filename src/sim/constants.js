@@ -29,6 +29,9 @@ export const DUEL_START = { dojo: [6, 2.8] };
 // breakG: the turn (m/s2, as LINE.maxG, which still stalls the pull) past which a taut rope breaks.
 // refire: seconds before a hand can fire again after its rope comes off. miss: seconds a shot that caught nothing costs that hand.
 // gas: the tank, in seconds of one rope's pull (two burn double). refill: seconds of pull that come back each second with footing: standing, or holding or climbing something. With none a rope holds its length and does not pull.
+// walk: m/s on footing, reached at walkAcc m/s2 from where the body was going (about a quarter of a second from a standstill). walkStop: m/s2 to a stop once the keys are up, quicker than the start:
+// legs brake harder than they push off, and a stop that ends half a metre on keeps a duellist on foot where he meant to stand. Climbing (climb, m/s) is at once, as it was
+// reel: the move keys on a rope that pulls, with Grab up (Grab is the brake's), whether or not the trim jets fire as well (W: go harder, S: ease off). S (move back past reelDead) stops the pull: the rope holds its length, a pendulum, and burns nothing. W pulls reelHard times as hard and burns gas reelHard times as fast
 // perch: the refill instead, with footing on a star whose part is in perchOn (up a tree, on a roof): fast, so a pilot can leave a perch, dive on a giant's nape and get back up with gas to spare
 // The impact: one rule for every surface, read from the speed into it at contact (m/s). Under hurt nothing; from hurt a stagger of `stagger` ticks (no rope, no push, no cut, and the ropes come off);
 // from hurtLegs the legs freeze as well; from hurtFull the whole suit.
@@ -36,17 +39,18 @@ export const DUEL_START = { dojo: [6, 2.8] };
 // The roll, on Tuck's press. Landing: a press rollBefore ticks or fewer before the contact, or rollAfter after it, makes the result one tier less and keeps rollKeep of the speed along the surface for rollTicks ticks;
 // at rollMost m/s or more into the surface it does nothing. A press that meets nothing in its window is the only one for rollLock ticks.
 // In the air, with a move key down: rollBurst m/s that way, the body rollR m round to anything aimed at it for rollSmall ticks, and no other for rollCd seconds after its rollTicks.
+// The dash: in the air with the roll still waiting (rollCd), the same press is the same burst for dashGas seconds of the tank (none if it has less), and nothing else: no smaller body, no new wait but rollLock
 // On footing: rollBurst m/s along the ground for rollGround metres, then standing, and the same wait
 // Arriving: nearer the anchor than `near` (m) a rope no longer pulls, it only holds. With Grab held a rope is a way in to land: within landFrom (m) of the anchor it brakes the speed toward the anchor
 // down to landSpeed (m/s, under the first impact) at up to `pull`, and further out it does not wind you up faster than that brake can take off again.
 // tapTicks: with two swords, a guard key down this many ticks or fewer is the left hand's swing, and longer is the guard.
 // giantCut: the speed (m/s) a blade must have against a giant's weak spot to drop it. giantBack: no longer read (a giant cut down stays dead for the round, giants.js); kept while the tuning panel lists it
 // sword: how long a sword is here, in metres from the rules' grip (0.25 m under the eye) to the point (swordOf). A sword of normal length, BLADE.reach's 2.5 m, as in every room: what a strike does here is decided by how it comes in (STRIKE), not by reach. Kept so the tuning panel can still try a longer one
-export const GRAV = { g: 9.81, most: 50, terminal: 60, footing: 0.7, walk: 4, climb: 2, rest: 1.5, friction: 0.8, roll: 6, ropeLife: Infinity,
+export const GRAV = { g: 9.81, most: 50, terminal: 60, footing: 0.7, walk: 6, walkAcc: 25, walkStop: 40, climb: 2, rest: 1.5, friction: 0.8, roll: 6, ropeLife: Infinity,
   kick: 8, pull: 40, power: 1200, pullMost: 50, soft: 45, hard: 60, breakG: 600, refire: 0.35, miss: 0.3, gas: 10, refill: 3, perch: 9, perchOn: ['trunk', 'bough', 'roof', 'tower', 'wall'],
   hurt: 16, hurtLegs: 24, hurtFull: 32, stagger: 30, jumpUp: 0.72,
-  rollBefore: 12, rollAfter: 8, rollKeep: 0.85, rollMost: 36, rollLock: 36, rollTicks: 18, rollBurst: 6, rollR: 0.7, rollSmall: 12, rollCd: 2, rollGround: 4,
-  near: 5, landFrom: 15, landSpeed: 9, tapTicks: 9, giantCut: 12, giantBack: 30, sword: 2.5 };
+  rollBefore: 12, rollAfter: 8, rollKeep: 0.85, rollMost: 36, rollLock: 36, rollTicks: 18, rollBurst: 6, rollR: 0.7, rollSmall: 12, rollCd: 2, rollGround: 4, dashGas: 0.5,
+  reelHard: 1.35, reelDead: 0.5, near: 5, landFrom: 15, landSpeed: 9, tapTicks: 9, giantCut: 12, giantBack: 30, sword: 2.5 };
 // a giant (giants.js), in metres, as the middle size is built; the others are the same figure scaled to their height. height: the top of its head. legs, torso, head: each a box [across the shoulders, tall, front to back],
 // standing one on the other with the head's top at `height`: between the torso and the head is the neck, with nothing in it but the weak spot. weak: that box, at the back of the neck (behind where the head looks),
 // its middle weakUp over the ground. clear: no giant stands nearer a start than this.
@@ -176,8 +180,8 @@ export const ARC = { ticks: 18, angle: 140, samples: 4, drop: 0.25, weak: 5, str
 // limb: the bite (m/s) under which the blade only glances and shoves. From it, short of deciding, it never puts a suit Out: on the legs they freeze (and thaw on their own); on the arms, the torso or the head the suit reels, shoved,
 // and its blade waits `stagger` seconds; a suit already reeling is only shoved. decide: the bite (m/s) that freezes the whole suit wherever it lands and goes through a guard, as the whip does, and only when the cutter comes in at `fly` m/s or more:
 // its velocity against the body's, less any part that draws the two apart along the line between them (closing and passing count, leaving does not). Flying is what decides: on the ground the fastest coming-in is a roll (GRAV.rollBurst, 6 m/s) into a foe walking at it
-// (GRAV.walk, 4 m/s), 10 m/s, under `fly`. A swing made standing tops out near 8 m/s of bite for each metre from the grip (12 m/s a metre with the strong style's weight, 30 m/s at the point), so walking into a strong one would reach decide without `fly`. Weightless rooms keep ARC.weak and ARC.strong
-export const STRIKE = { limb: 10, decide: 32, fly: 12, stagger: 0.3 };
+// (GRAV.walk, 6 m/s), 12 m/s, under `fly`. A swing made standing tops out near 8 m/s of bite for each metre from the grip (12 m/s a metre with the strong style's weight, 30 m/s at the point), so walking into a strong one would reach decide without `fly`. Weightless rooms keep ARC.weak and ARC.strong
+export const STRIKE = { limb: 10, decide: 32, fly: 13, stagger: 0.3 };
 // break: seconds the holder of a plain guard is staggered when a swing of this style that would have bitten knocks the guard down (0: the guard is knocked down and no more)
 // the fighting styles of the swing: how long the sweep takes (ticks), how far round it goes (degrees), how heavy the blade is, the wait after it (s) and how many swings can follow one another (1: no follow-up).
 // weight multiplies the blade's speed where the bite (ARC.weak) or a clash is decided, and the shove: a heavy slow blade bites and wins like a faster light one. The whip's band (ARC.strong) does not read the blade at all: only flight makes a cut that freezes a suit whole. medium is the swing ARC describes.

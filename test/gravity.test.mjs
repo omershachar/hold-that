@@ -87,10 +87,24 @@ test('a full push straight up off the ground jumps as high as its speed says, an
   assert.ok(Math.abs(s.pos.y - FLOOR) < 0.05 && s.vel.length() === 0);
 });
 
-test('the move keys walk on the ground at GRAV.walk, and letting them go stops at once', () => {
-  const { w, s } = pilotAt(0, FLOOR, 0); play(w, 0.5); const from = s.pos.clone();
-  play(w, 3, c => { c.move = [0, 1]; }); assert.ok(Math.abs(s.pos.distanceTo(from) / 3 - GRAV.walk) < 0.1, `${s.pos.distanceTo(from) / 3} m/s`); assert.ok(Math.abs(s.pos.y - FLOOR) < 0.05);
-  play(w, 0.1); assert.equal(s.vel.length(), 0);
+test('walking on the ground gathers speed and reaches 6 m/s after about a quarter of a second, and letting the keys go stops it within a fifth of one', () => {
+  const { w, s } = pilotAt(0, FLOOR, 0); play(w, 0.5); const W_ = c => { c.move = [0, 1]; };
+  assert.equal(GRAV.walk, 6); play(w, 0.1, W_); assert.ok(Math.abs(s.vel.length() - GRAV.walkAcc * 0.1) < 1e-6, `${s.vel.length()} m/s after 0.1 s`);
+  play(w, 0.15, W_); assert.ok(Math.abs(s.vel.length() - GRAV.walk) < 1e-6 && s.vel.z < 0, `${s.vel.length()} m/s after 0.25 s`);
+  play(w, 2, W_); assert.ok(Math.abs(s.vel.length() - GRAV.walk) < 1e-6 && Math.abs(s.pos.y - FLOOR) < 0.05, 'and holds it');
+  play(w, 0.05); assert.ok(s.vel.length() > 0 && s.vel.length() < GRAV.walk, 'slowing'); play(w, 0.15); assert.equal(s.vel.length(), 0);
+});
+
+test('half a stick walks at half the pace, gathered within a second, and turning round at full pace takes 2 x GRAV.walk / GRAV.walkAcc', () => {
+  const { w, s } = pilotAt(0, FLOOR, 0); play(w, 0.5); play(w, 1, c => { c.move = [0, 0.5]; }); assert.ok(Math.abs(s.vel.length() - GRAV.walk / 2) < 1e-6, `${s.vel.length()} m/s`);
+  play(w, 1, c => { c.move = [0, 1]; }); assert.ok(Math.abs(s.vel.z + GRAV.walk) < 1e-6); let n = 0;
+  play(w, 1, c => { c.move = [0, -1]; }, () => { if (s.vel.z < GRAV.walk - 1e-6) n++; }); const want = 2 * GRAV.walk / GRAV.walkAcc / STEP; assert.ok(Math.abs(n - want) <= 1 && Math.abs(s.vel.z - GRAV.walk) < 1e-6, `${n} ticks to turn round, wanted ${want}`);
+});
+
+test('a 4 s walk across the forest floor covers 6 m/s less the start, with the swords out and with them stowed', () => {
+  const want = GRAV.walk * 4 - GRAV.walk * GRAV.walk / (2 * GRAV.walkAcc); // (the start costs v²/2a metres)
+  for (const stowed of [false, true]) { const { w, s } = pilotAt(0, FLOOR, 0); play(w, 0.5, (c, i) => { c.stow = stowed && i === 0; }); assert.equal(s.stowed, stowed); const from = s.pos.clone();
+    play(w, 4, c => { c.move = [0, 1]; }); const d = s.pos.distanceTo(from); assert.ok(Math.abs(d - want) < 0.1 && !!s.contact, `${stowed ? 'stowed' : 'out'}: ${d} m, wanted ${want}`); }
 });
 
 test('a 25 m drop onto the forest floor lands at 22 m/s, a stagger, and the legs still work', () => {

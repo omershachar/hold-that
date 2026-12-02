@@ -44,16 +44,18 @@ export function ropePull(s, dt) {
       if (!zone && sp > G.landSpeed) zone = sweepEnv(s.pos, _d.copy(s.vel).divideScalar(sp), R) < G.landFrom;
       if (zone && sp > G.landSpeed) { s.vel.multiplyScalar((sp - Math.min(G.pull * dt, sp - G.landSpeed)) / sp); s.gas = Math.max(0, s.gas - dt); s.pulling = 1; return; }
       if (zone ? sp > G.landSpeed - G.pull * dt : sp * sp >= G.landSpeed * G.landSpeed + 2 * G.pull * G.landFrom) return; } }
+  // the reel, with Grab up (held, the keys are the brake's and change nothing), and whether or not the trim jets fire too: S, the rope only holds its length and the tank keeps its gas; W, a harder pull, paid for at the same rate
+  const reel = s.wantGrab ? 0 : s.reel; if (reel < 0) return; const hard = reel > 0 ? G.reelHard : 1;
   for (const l of [s.line, s.line2]) { if (!l || !fixedRope(l)) continue;
     _e.subVectors(anchorOf(l), s.pos); const r = _e.length(); if (r <= LINE.min) continue; _e.divideScalar(r);
     const vr = s.vel.dot(_e); _t.copy(s.vel).addScaledVector(_e, -vr); if (_t.lengthSq() / r >= LINE.maxG) continue; // the turn is all the body can take: it holds, and winds nothing
     if (r < G.near) continue; // this near, a rope only holds
-    _acc.addScaledVector(_e, vr > 0 ? Math.min(G.pull, G.power / vr) : G.pull); n++;
+    _acc.addScaledVector(_e, hard * (vr > 0 ? Math.min(G.pull, G.power / vr) : G.pull)); n++;
   }
   if (!n) return;
-  let a = _acc.length(); if (a > G.pullMost) { _acc.multiplyScalar(G.pullMost / a); a = G.pullMost; }
+  let a = _acc.length(); if (a > hard * G.pullMost) { _acc.multiplyScalar(hard * G.pullMost / a); a = hard * G.pullMost; }
   if (_acc.dot(s.vel) > 0) { const sp = s.vel.length(); if (sp > G.soft) _acc.multiplyScalar(Math.max(0, (G.hard - sp) / (G.hard - G.soft))); } // a pull that would add speed fades out toward the top
-  s.vel.addScaledVector(_acc, dt); s.gas = Math.max(0, s.gas - n * dt); s.pulling = n;
+  s.vel.addScaledVector(_acc, dt); s.gas = Math.max(0, s.gas - n * hard * dt); s.pulling = n;
 }
 /* A rope meets a trunk by bending round it: a stack of points on box edges (l.wraps, the nearest to the owner last), each where the rope is the shortest it can be. The rope's length is
    one length, so a bend takes its straight run (span) out of the free part (l.r), and undoing the bend gives it back. Only + - * / and square roots and the signs of them, so it replays. */
@@ -147,16 +149,20 @@ export function settleImpacts(s) {
 
 /* The roll: Tuck's press (world.applyCommand sees the rising edge; held, it is the pose it always was). A press is first an attempt at a landing roll: an impact that
    came up to GRAV.rollAfter ticks ago, or comes within GRAV.rollBefore, is rolled. A press that meets nothing is the only one for GRAV.rollLock ticks, so hammering the key fails.
-   With a move key down it is also a burst that way: in the air a sidestep with a smaller body for a moment, on footing a roll along the ground. No press makes anyone safe from a hit */
+   With a move key down it is also a burst that way: in the air a sidestep with a smaller body for a moment, on footing a roll along the ground. In the air while that waits out GRAV.rollCd, the press
+   is a dash: the same burst for GRAV.dashGas seconds of the tank. No press makes anyone safe from a hit */
 export function rollPress(s, c) {
   const G = GRAV; if (s.full || s.fr.legs || W.tick < s.stunT || W.tick < s.rollTry + G.rollLock) return;
   if (s.hit) { settle(s, true); return; }
   s.rollTry = W.tick;
-  const mx = c.move[0], my = c.move[1]; if (Math.hypot(mx, my) < 0.05 || W.time < s.rollCd || s.roll || s.block || s.heldBy || s.hold) return;
+  const mx = c.move[0], my = c.move[1]; if (Math.hypot(mx, my) < 0.05 || s.roll || s.block || s.heldBy || s.hold) return;
+  const dash = W.time < s.rollCd; if (dash && (s.contact || s.gas < G.dashGas)) return; // the roll waiting: in the air the tank pays for the burst instead (the dash), and with too little in it nothing happens
   if (!s.contact) {
     _d.set(1, 0, 0).applyQuaternion(_q.fromArray(c.q)); // as the trim jets: W along the look, D to the body's right
     _t.fromArray(c.aim).multiplyScalar(my).addScaledVector(_d, mx).normalize();
-    s.vel.addScaledVector(_t, G.rollBurst); s.roll = { end: W.tick + G.rollTicks, kind: 'air' }; s.smallT = W.tick + G.rollSmall; s.rollCd = W.time + G.rollTicks * STEP + G.rollCd;
+    s.vel.addScaledVector(_t, G.rollBurst);
+    if (dash) { s.gas -= G.dashGas; emit('roll', { id: s.id, kind: 'dash' }); return; } // only the burst: no smaller body, and the roll's wait goes on as it was
+    s.roll = { end: W.tick + G.rollTicks, kind: 'air' }; s.smallT = W.tick + G.rollSmall; s.rollCd = W.time + G.rollTicks * STEP + G.rollCd;
     emit('roll', { id: s.id, kind: 'air' });
   } else if (s.contact.n.y >= G.footing && !s.absorb && !s.swing) {
     crawlAxes(c.q, c.aim, s.contact.n, _w, _d); _t.copy(_w).multiplyScalar(my).addScaledVector(_d, mx).normalize();

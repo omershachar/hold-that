@@ -32,7 +32,7 @@ test('every table the tuning panel writes, and STRIKE, is one the replay can wri
 });
 
 test('a recording with changed STRIKE numbers replays to the same hashes, and the rules\' own numbers are back after it', () => {
-  const was = { ...STRIKE }, rec = record(), r = replay(rec);
+  const was = { ...STRIKE }, rec = record(4500), r = replay(rec);
   assert.equal(r.ok, true, `diverged at ${r.diverged}`); assert.equal(r.lastGood, rec.ticks); assert.deepEqual({ ...STRIKE }, was);
   // the change mattered: the same recording with the change taken out does not replay
   const cut = JSON.parse(JSON.stringify(rec)); for (const s of cut.steps) if (s) delete s.t;

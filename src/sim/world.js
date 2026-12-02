@@ -80,7 +80,7 @@ export function makeSoldier(w, army, toon, idx) {
     blade: true, blade2: false, guardN: 0, tapped: false, slashCd: 0, clawCd: 1, zombie: false, brute: false, armor: 0, dormant: false, carry: null,
     shieldT: -99, respawnAt: null, shatterAt: null, reviveT: 0,
     fr: { head: false, torso: false, arms: false, legs: false }, full: false, disabled: false, outT: null, hitT: -99,
-    stowed: false, handWas: null, spiked: false, lives: 0, line: null, line2: null, hookedBy: null, whip: null, lines: LINE.budget, gas: GRAV.gas, pulling: 0, handT: [0, 0], handWait: [false, false], stunT: -1, hit: null, roll: null, rollTry: -1e9, rollCd: 0, smallT: -1, wasTuck: false, /* a room with gravity: gravity.js */ trim: TRIM.budget, trimming: false, orb: false, hand: null, I: SPIN.normal, tq: new THREE.Quaternion(), absorb: null, swing: null, block: null, holdS: null, staggerT: -99, guard: false, guardT: -99, guardDownT: -99, guardCd: -99, wasGuard: false, clashT: -1, windT: -1, arc: null, cutT: -1, cutAim: null, style: 'medium', kickBuf: null, unlinkT: -99, gripT: -99, swingT: -99, tucked: false, grab: false, wantGrab: false, autoCatch: false, crawl: null, contact: null, contactT: 0, pushCd: 0, driftT: 0, fireCd: 0,
+    stowed: false, handWas: null, spiked: false, lives: 0, line: null, line2: null, hookedBy: null, whip: null, lines: LINE.budget, gas: GRAV.gas, pulling: 0, handT: [0, 0], handWait: [false, false], stunT: -1, hit: null, roll: null, rollTry: -1e9, rollCd: 0, smallT: -1, wasTuck: false, reel: 0, /* a room with gravity: gravity.js */ trim: TRIM.budget, trimming: false, orb: false, hand: null, I: SPIN.normal, tq: new THREE.Quaternion(), absorb: null, swing: null, block: null, holdS: null, staggerT: -99, guard: false, guardT: -99, guardDownT: -99, guardCd: -99, wasGuard: false, clashT: -1, windT: -1, arc: null, cutT: -1, cutAim: null, style: 'medium', kickBuf: null, unlinkT: -99, gripT: -99, swingT: -99, tucked: false, grab: false, wantGrab: false, autoCatch: false, crawl: null, contact: null, contactT: 0, pushCd: 0, driftT: 0, fireCd: 0,
     wasGrab: false, wasLine: 0, crawlHeld: null, // what the last command held: an edge is a change from it
     lastSeen: -99, kills: 0, shots: 0, pushes: 0,
     // a bot's brain writes cmd, the same command a pilot sends, and has its own dice, so a person in the next seat changes nobody's luck
@@ -234,6 +234,11 @@ export function crawlDirection(qArr, aimArr, move, n, out) {
   crawlAxes(qArr, aimArr, n, _v, _v3);
   return out.copy(_v).multiplyScalar(my).addScaledVector(_v3, mx).normalize().multiplyScalar(len);
 }
+// on footing in a room with gravity: the move keys walk, and a walk gathers its speed and loses it (GRAV.walkAcc, walkStop) rather than being it at once
+const walking = s => !!W.gravity && s.contact.n.y >= GRAV.footing;
+// a walk's velocity v turned toward the one the keys ask for, by no more than most (m/s): a change of pace, of way, or a turn round is gathered, as a start is
+const _wt = V3(), _wz = V3();
+const toward = (v, to, most) => { _wt.subVectors(to, v); const d = _wt.length(); if (d <= most) v.copy(to); else v.addScaledVector(_wt, most / d); return v; };
 // hands going over an edge: the surface turns under you until it faces your look, and then "where you look" is suddenly behind you. With the same
 // input and much the same look, they carry on the way they were going, round the edge. Turn away or change keys and the look has its say again
 function crawlCarry(s, c, dir) {
@@ -257,7 +262,7 @@ const deny = (p, why) => { if (p) emit('deny', { pilot: p.id, why }); };
 // a command, applied to a soldier: the one way into the world, whoever is behind it. p is the pilot if there is one, for its stats and its messages; nothing else here may care
 function applyCommand(s, c, dt, p) {
   if (c.style && (W.swing || TUNE.swing > 0)) s.style = STYLE_NAMES[c.style - 1]; // a swing in the air keeps the style it started with. With no swing a style is nothing: a world without it must not differ by who once chose one
-  if (s.full) { lowerGuard(s); s.wasGuard = false; s.windT = -1; s.arc = null; s.cutT = -1; s.cutAim = null; s.kickBuf = null; s.charge = 0; s.trimming = false; s.crawl = null; s.wantGrab = false; c.push = null; s.wasLine = 0; s.guardN = 0; s.tapped = false; c.fire = false; c.slash = c.throw = false; return; }
+  if (s.full) { lowerGuard(s); s.wasGuard = false; s.windT = -1; s.arc = null; s.cutT = -1; s.cutAim = null; s.kickBuf = null; s.charge = 0; s.trimming = false; s.crawl = null; s.wantGrab = false; s.reel = 0; c.push = null; s.wasLine = 0; s.guardN = 0; s.tapped = false; c.fire = false; c.slash = c.throw = false; return; }
   // orientation: the soldier's model faces the way the pilot's body does
   s.q.fromArray(c.q).multiply(Y_FLIP);
   s.up.set(0, 1, 0).applyQuaternion(s.q); s.fwd.set(0, 0, 1).applyQuaternion(s.q); s.aim.fromArray(c.aim);
@@ -265,6 +270,7 @@ function applyCommand(s, c, dt, p) {
   // under gravity Tuck's press is the roll, and a stagger takes the legs and the blade for its moment
   if (W.gravity) { if (c.tuck && !s.wasTuck) rollPress(s, c); s.wasTuck = !!c.tuck; if (W.tick < s.stunT) { c.push = null; s.kickBuf = null; c.slash = c.throw = false; if (s.zombie || s.hand === 'blade') c.fire = false; } }
   s.wantGrab = !!c.grab; s.autoCatch = !!c.autoCatch;
+  if (W.gravity) { const my = c.move[1]; s.reel = my > GRAV.reelDead ? 1 : my < -GRAV.reelDead ? -1 : 0; } // W and S on a rope that pulls (gravity.ropePull): harder, or not at all
   // holding grab keeps hold of the surface; letting go releases it (a stop after crawling also holds, without grab)
   // (a push lets go: for a moment after one, holding the button does not grab the surface you just left)
   if (c.grab && s.contact && !s.fr.arms && s.pushCd <= 0 && !s.absorb && !s.swing && !s.heldBy && !s.block) { if (s.vel.lengthSq() <= SWING.min * SWING.min || s.grab) s.grab = true; } else if (!c.grab && s.wasGrab) s.grab = false;
@@ -303,13 +309,15 @@ function applyCommand(s, c, dt, p) {
   // (for a moment after a push the feet are still near the surface: a held W must not turn that push into a crawl)
   if (s.contact && s.pushCd <= 0 && !s.swing && !gripped && !climbing && !s.roll) {
     const dir = crawlDirection(c.q, c.aim, c.move, s.contact.n, _v2);
-    if (!dir) { if (s.crawl) { s.crawl = null; s.vel.set(0, 0, 0); if (!s.absorb) s.grab = true; } }
+    if (!dir) { if (s.crawl) { if (walking(s)) toward(s.crawl, _wz, GRAV.walkStop * dt); if (!walking(s) || s.crawl.lengthSq() === 0) { s.crawl = null; s.vel.set(0, 0, 0); if (!s.absorb) s.grab = true; } } } // (on footing under gravity the legs take walkStop to stop)
     else if (W.gravity && s.contact.n.y < GRAV.footing && !(s.wantGrab && W.tick >= s.stunT)) s.crawl = null; // under gravity the move keys hold nobody to a trunk or a bough: climbing is Grab's, and letting Grab go lets go
     else {
       // under gravity the move keys walk on anything that can be stood on, and climb, slower, on anything steeper
-      const pace = !W.gravity ? PILOT_CRAWL : s.contact.n.y >= GRAV.footing ? GRAV.walk : GRAV.climb, sp = s.fr.arms ? pace * 0.5 : (s.fr.legs ? pace * 0.8 : pace) * (s.stowed ? SWING.crawlFree : 1);
+      const pace = !W.gravity ? PILOT_CRAWL : s.contact.n.y >= GRAV.footing ? GRAV.walk : GRAV.climb, sp = s.fr.arms ? pace * 0.5 : (s.fr.legs ? pace * 0.8 : pace) * (s.stowed && !walking(s) ? SWING.crawlFree : 1); // (a walk is the legs' alone: hands freed of the swords climb and crawl faster, they do not run faster, so the walk is GRAV.walk either way)
       // hands can't catch a body going faster than they crawl: it lands first, and they take over once the fold's slide is down to their speed. The fold's moment to kick through runs on under them
-      if (s.crawl || s.vel.lengthSq() <= sp * sp) { crawlCarry(s, c, dir); s.crawl = (s.crawl || V3()).copy(dir).multiplyScalar(sp); s.grab = false; }
+      if (s.crawl || s.vel.lengthSq() <= sp * sp) { if (!walking(s)) crawlCarry(s, c, dir); else s.crawlHeld = null; _v.copy(dir).multiplyScalar(sp); // (dir is as long as the stick is tilted: half a stick, half the pace. A walk has no edge to carry round, and its velocity lags the keys, so it is not the way it was going)
+        if (!walking(s)) s.crawl = (s.crawl || V3()).copy(_v); else { if (!s.crawl) { const n = s.contact.n; s.crawl = V3().copy(s.vel).addScaledVector(n, -s.vel.dot(n)); } toward(s.crawl, _v, GRAV.walkAcc * dt); } // a walk goes from the velocity it had toward the one asked for at walkAcc
+        s.grab = false; }
     }
   }
   // the trigger works whatever is in hand (the Drift has no gun: its trigger is its claws)
