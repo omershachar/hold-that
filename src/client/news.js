@@ -3,6 +3,16 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.18.0', date: '2026-12-02', items: [
+    'The forest has new rules, tuned by hand in the game: heavier gravity, faster running, stronger ropes that reach 60 m, a bigger tank that fills faster, landings that hurt only when they are really hard, and a 7.5 m sword. Tune\'s Classic set brings back the old ones.',
+    'On a rope, W pulls harder and S stops the pull and saves gas. In the air, Tuck with a move key while the sidestep recharges is a dash, paid for with gas.',
+    'Walking speeds up and slows down instead of starting and stopping at full speed.',
+    'A sword swing in the forest takes longer and is easy to read: a faint arc shows where it will go, a trail follows the blade, and a flash marks where it lands.',
+    'A cut from behind a giant reaches its neck even if the blade clips its head on the way, and from in front the neck never gives. Cutting one down lands hard, and every giant near it comes for you, madder.',
+    'Two fighters on their feet cannot put each other down: one of you has to be in the air.',
+    'Duel bots refill their gas on a tree near you instead of on the ground, and make closer passes.',
+    'Fixed: a pilot in a giant\'s hand could be flung far too fast, pressing jump as you landed escaped a hard landing, and a giant could lift a pilot through its own body.',
+  ] },
   { v: '0.17.0', date: '2026-12-01', items: [
     'The giants\' forest is on the title: fly it on ropes and a gas tank, alone with a bot in a sword duel, in a team fight, or hunting giants that run, grab and eat. A bigger forest, the deepwood, has giants that fell trees.',
     'The Giants screen picks how mad they are, calm, hungry or nightmare, or none at all for a duel or a team fight.',
