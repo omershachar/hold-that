@@ -10,11 +10,11 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GIANT, V3, clamp } from '../sim/constants.js';
 import { poseOdd } from './giantpose.js';
-import { springTo, spring, giantFall, twitchAt, kick } from './motion.js';
+import { springTo, spring, giantFall, twitchAt, kick, GFALL } from './motion.js';
 
 const SKIN = new THREE.MeshLambertMaterial({ color: 0xd8d1c3 }), SHADE = new THREE.MeshLambertMaterial({ color: 0xb3a998 }), DARK = new THREE.MeshLambertMaterial({ color: 0x1b1214 });
 const RIBS = new THREE.MeshLambertMaterial({ vertexColors: true }), TEETH = new THREE.MeshLambertMaterial({ color: 0xece6d2 });
-const PUPIL = new THREE.MeshBasicMaterial({ color: 0xe9e4d4 }), NAPE = new THREE.MeshLambertMaterial({ color: 0xd0897a, emissive: 0x4a120c });
+const PUPIL = new THREE.MeshBasicMaterial({ color: 0xe9e4d4 }), RAW = new THREE.Color(0xc4826e); // the nape's skin: the figure's own tone, a little raw
 // a limb is a capsule one unit long (caps included), so limb() lays it from point to point as it laid a box
 const LIMB = new THREE.CapsuleGeometry(0.5, 0.7, 4, 10); LIMB.scale(1, 1 / 1.7, 1); const LIMB_LO = new THREE.CapsuleGeometry(0.5, 0.7, 1, 6); LIMB_LO.scale(1, 1 / 1.7, 1);
 const BALL = new THREE.SphereGeometry(1, 14, 10), BALL_LO = new THREE.SphereGeometry(1, 8, 6), PIT = new THREE.SphereGeometry(1, 8, 6);
@@ -94,7 +94,9 @@ function figure(g) {
   F.fine = [F.mouth, F.teeth]; F.eyes = [[-ew, 1.17 + ed / 2], [ew + 0.06, 1.17 - ed / 2]].map(([x, y]) => { F.fine.push(mesh(PIT, DARK, face, x, y, 0.72, 0.13, 0.065, 0.1)); const p = mesh(PIT, PUPIL, face, x, y, 0.79, 0.026, 0.026, 0.03); F.fine.push(p); /* narrow slits with pinpoint pupils, set too close under a flat brow */ p.userData.at = [x, y]; return p; });
   // the nape: at the back of the neck, under the head, where the rules put the weak spot (GIANT.weakUp, behind the look), on the hump of the back of the neck
   mesh(BALL, SKIN, head, 0, -0.5, -1.1, 0.66, 0.62, 0.7);
-  F.nape = new THREE.Mesh(BOX1, NAPE); head.add(F.nape); F.nape.position.set( 0, GIANT.weakUp - 13.25, -0.5 - (GIANT.torso[2] - GIANT.weak[2]) / 2 - 0.1); F.nape.scale.set(0.95, 0.55, 0.12); // (a mesh of its own: it alone glows)
+  // no glow and no marker: a patch of skin a shade rawer than the rest, and a dark seam across it, that a player who knows looks for and finds close up. Sized and placed from the rules' box each frame (napeFit)
+  F.nape = new THREE.Mesh(BALL, new THREE.MeshLambertMaterial({ color: tone.clone().lerp(RAW, 0.3), emissive: 0x080201 })); head.add(F.nape);
+  F.seam = mesh(BALL, new THREE.MeshLambertMaterial({ color: tone.clone().lerp(RAW, 0.5).multiplyScalar(0.5) }), head); napeFit(F, null); // (the seam is a part of the skin, no draw of its own)
   for (let j = 0; j < 2; j++) { F.legs.push({ thigh: mesh(LIMB, SHADE, body), shin: mesh(LIMB, SHADE, body), foot: mesh(BALL, SHADE, body) });
     F.arms.push({ up: mesh(LIMB, SKIN, body), fore: mesh(LIMB, SKIN, body), hand: mesh(BALL, F.HAND, body), fingers: [0, 1, 2, 3].map(() => mesh(LIMB, F.HAND, body)), lag: V3(), lagV: V3(), init: false }); F.fine.push(...F.arms[j].fingers); }
   skinFigure(F); return F;
@@ -141,8 +143,24 @@ function paint(K, all) {
 }
 const BLOODY = new THREE.Color(0x5e0a0c), BOX1 = new THREE.BoxGeometry(1, 1, 1), HAIR = new THREE.MeshLambertMaterial({ color: 0x3b3431 }), GORE_MAT = new THREE.MeshLambertMaterial({ color: 0x5a0a0c });
 // gore (the setting): blood on its face, drips from its mouth and hands, a pool from a dead giant's nape. bleed(at, dir, n, speed, spread, dark) is render.js's spray
-let gore = true, bleedFn = null; const _down = V3(0, -1, 0);
-export const setFigureGore = on => { gore = !!on; }, setFigureBleed = f => { bleedFn = f; };
+let gore = true, bleedFn = null, landFn = null; const _down = V3(0, -1, 0);
+// landFn(g): called once when a falling giant hits the ground (the end of giantFall's drop), for the page's thud and dust
+export const setFigureGore = on => { gore = !!on; }, setFigureBleed = f => { bleedFn = f; }, setFigureLand = f => { landFn = f; };
+// the nape on the back of the neck, in the head's frame: as wide and as tall as the rules' weak spot (GIANT.weak, at the giant's size) and at its height (g.weak, read each frame),
+// on the hump of the neck where the skin is. g null: the box as GIANT has it, before the first frame
+export const NAPE_W = 0.6, NAPE_H = 0.56; const NAPE_Z = -1.16, _nw = V3(); // NAPE_W, NAPE_H: the most the patch's half-width and half-height may be, inside the hump's 0.66 and 0.62 // (two flat balls sunk in the hump of the neck, which is one at z -1.1 and 0.7 deep: only their backs show, as skin of another shade and a line across it)
+// whether a figure's fall hits the ground at `now` (F.downT: when the page saw it go down): true once a fall, and only for a fall the page saw begin. One already down when it was first drawn (a late joiner, a staged scene) lands silently
+export function landing(F, down, now) {
+  if (!down) { F.seenUp = true; F.landed = false; return false; }
+  if (F.landed || !F.seenUp || !(F.downT >= 0) || now - F.downT < GFALL.T * 1000) return false;
+  return (F.landed = true);
+}
+export function napeFit(F, g) {
+  const [a, t] = GIANT.weak; let y = GIANT.weakUp - 13.25;
+  if (g && g.weak && g.weak.c.y > -100) { F.head.updateMatrixWorld(true); y = clamp(F.head.worldToLocal(_nw.copy(g.weak.c)).y, -2, 0.5); } // (clamped: a pose the head is drawn in that the box does not follow never carries the patch off the neck)
+  const w = Math.min(a * 0.5, NAPE_W), h = Math.min(t * 0.6, NAPE_H); // never wider or taller than the hump it is set in, whatever size the rules give the weak spot
+  F.nape.position.set(0, y, NAPE_Z); F.nape.scale.set(w, h, 0.7); F.seam.position.set(0, y - h * 0.08, NAPE_Z - 0.03); F.seam.scale.set(w * 0.75, Math.min(0.05, h * 0.12), 0.7);
+}
 // where giant i's mouth is in the world, into out; false when it has no figure
 export function mouthOf(figs, i, out) { const F = figs && figs[i]; if (!F) return false; F.mouthAt.updateWorldMatrix(true, false); out.setFromMatrixPosition(F.mouthAt.matrixWorld); return true; }
 
@@ -150,7 +168,7 @@ export function mouthOf(figs, i, out) { const F = figs && figs[i]; if (!F) retur
 // a figure that is not drawn (past the fog) is not posed, so the renderer need not walk its thirty-odd parts every frame either: poseFigures brings it up to date when it is drawn again
 const hiddenSkips = function (force) { if (this.visible) THREE.Object3D.prototype.updateMatrixWorld.call(this, force); };
 export function makeFigures(giants, room) { return giants.map(g => { const F = figure(g); F.g = g; F.root.updateMatrixWorld = hiddenSkips; room.add(F.root); return F; }); }
-export function dropFigures(figs) { for (const F of figs || []) { F.root.parent && F.root.parent.remove(F.root); for (const m of [F.SKIN, F.SHADE, F.HAND, F.torso.material, F.chest.material]) m.dispose(); for (const K of F.skins) { K.geoHi.dispose(); K.geoLo.dispose(); K.sk.dispose(); } } } // (each figure's own materials; the shapes are shared)
+export function dropFigures(figs) { for (const F of figs || []) { F.root.parent && F.root.parent.remove(F.root); for (const m of [F.SKIN, F.SHADE, F.HAND, F.torso.material, F.chest.material, F.nape.material, F.seam.material]) m.dispose(); for (const K of F.skins) { K.geoHi.dispose(); K.geoLo.dispose(); K.sk.dispose(); } } } // (each figure's own materials; the shapes are shared)
 // an event about a giant, for its figure: a wind-up, a scream, a lunge, a leap (the rules may send these or not: each is only a moment the figure plays)
 export function figureEvent(figs, e) {
   const F = figs && figs[e.giant]; if (!F) return; const now = performance.now();
@@ -225,7 +243,8 @@ export function poseFigures(figs, world, cam, me, dt, far = Infinity) {
     if (fine) { F.head.updateMatrixWorld(true); _inv.copy(F.head.matrixWorld).invert(); _a.copy(_cam).applyMatrix4(_inv); }
     if (fine) for (const p of F.eyes) { const [x, y] = p.userData.at; _b.set(_a.x - x, _a.y - y, _a.z - 0.8); const n = _b.length() || 1, tx = x + clamp(_b.x / n, -0.6, 0.6) * 0.1, ty = y + clamp(_b.y / n, -0.6, 0.6) * 0.08;
       p.position.x += (tx - p.position.x) * Math.min(1, dt * 0.8); p.position.y += (ty - p.position.y) * Math.min(1, dt * 0.8); }
-    F.nape.visible = !g.down;
+    F.nape.visible = F.seam.visible = !g.down; if (!g.down && fine) napeFit(F, g);
+    if (landing(F, g.down, now) && landFn) landFn(g); // the moment it hits the ground
     poseOdd(F, g); // (the odd things it does when it hunts nobody: giantpose.js)
     for (const K of F.skins) paint(K, false); // (colours that changed, and the eyes not drawn at all past FINE)
   }

@@ -1,7 +1,32 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { makeFigures, setFigureDetail, SKIN_NORMAL_PATCHED } from '../src/client/giantfig.js';
+import { makeFigures, setFigureDetail, SKIN_NORMAL_PATCHED, napeFit, landing, NAPE_W, NAPE_H } from '../src/client/giantfig.js';
+import { GIANT } from '../src/sim/constants.js';
+import { GFALL } from '../src/client/motion.js';
+
+test('the nape patch follows the size of GIANT.weak and is never wider or taller than the neck it is set in', () => {
+  const [F] = makeFigures([{ i: 0 }], new THREE.Group()), was = GIANT.weak;
+  try {
+    GIANT.weak = [0.6, 0.4, 0.5]; napeFit(F, null);
+    assert.ok(Math.abs(F.nape.scale.x - 0.3) < 1e-9 && Math.abs(F.nape.scale.y - 0.24) < 1e-9, 'a small weak spot draws a patch its own size');
+    GIANT.weak = [2.2, 1.4, 1.2]; napeFit(F, null);
+    assert.ok(F.nape.scale.x === NAPE_W && F.nape.scale.y === NAPE_H && NAPE_W < 0.66 && NAPE_H < 0.62, 'a big one is held inside the hump');
+    assert.ok(F.seam.scale.x < F.nape.scale.x);
+  } finally { GIANT.weak = was; }
+});
+
+test('a falling giant lands once, only after the fall time, and only for a fall the page saw begin', () => {
+  const T = GFALL.T * 1000, seen = { downT: -1 };
+  assert.equal(landing(seen, false, 0), false); seen.downT = 1000;
+  assert.equal(landing(seen, true, 1000 + T - 1), false, 'not before it reaches the ground');
+  assert.equal(landing(seen, true, 1000 + T), true, 'it lands');
+  assert.equal(landing(seen, true, 1000 + T + 500), false, 'and only once');
+  const late = { downT: 1000 }; // already down the first time it was drawn
+  assert.equal(landing(late, true, 1000 + T * 3), false, 'a fall the page never saw begin is silent');
+  assert.equal(landing(late, false, 9000), false); late.downT = 10000;
+  assert.equal(landing(late, true, 10000 + T), true, 'after it stood up, its next fall lands');
+});
 
 const drawn = F => { const d = []; F.root.traverse(o => { if (o.isMesh) d.push(o); }); return d; };
 

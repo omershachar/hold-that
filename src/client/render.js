@@ -949,15 +949,14 @@ function boneMatrix(pos, q, A, B, w, dz, scale) {
 }
 const HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
 /* the real swing (TUNE.swing, an experiment): while a soldier has s.arc, its blade is drawn where the rules say it is (bladePose), from the hand to the point */
-const ARC_HAND = 0.45, ARC_GHOSTS = 8, ARC_GAP = 0.07, ARC_MOST = 14; // the hand, metres along the blade from the rules' grip; the trail: how many for a medium swing, radians apart, and the most any style gets
+const ARC_HAND = 0.45; // the hand, metres along the blade from the rules' grip
 const ARC_MED = ARC.angle * Math.PI / 180;
 // how long blades are in the world being drawn (swordOf), set by renderSoldiers each frame. In a room with gravity (`longSword`: a normal length unless tuned longer) a sword in the hand is drawn as long as a swinging one,
 // from the hand to the rules' point; elsewhere the one in hand is drawn as it always was
 let bladeLen = swordOf(null), longSword = false;
 const restEdge = () => longSword ? bladeLen - ARC_HAND - 0.06 : 0.82;
-// how long a swing's trail is: a short arc (the fast style) leaves a short one, a long arc (the strong style) a long one
-const ghostsOf = a => Math.max(3, Math.min(ARC_MOST, Math.round(ARC_GHOSTS * ((a.ang ?? ARC_MED) / ARC_MED) ** 1.5)));
-const arcTrail = instanced(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }), 16 * ARC_MOST);
+// a pilot's speed streaks (three a pilot going fast)
+const arcTrail = instanced(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }), 224);
 const _pose = { grip: V3(), tip: V3() }, _ag = V3(), _ad = V3(), ORIGIN = V3(), NO_TURN = new THREE.Quaternion();
 let arcAlpha = 1; export const setArcAlpha = a => { arcAlpha = a; }; // how far the frame is between the last two ticks
 // the blade between the last two ticks, `back` radians behind where it is, riding with the body as drawn at `pos`: _ag the grip, _ad the way it points, _pose.tip the point. false when `s` is not swinging
@@ -969,20 +968,65 @@ function arcPose(s, pos, back = 0) {
 const _bp = V3(), _kn = V3(), _an = V3(), _toe = V3();
 const BACK_HILT = V3(0.16, 0.72, -0.2), BACK_GUARD = V3(0.1, 0.58, -0.2), BACK_TIP = V3(-0.14, -0.2, -0.2);
 const ALL = [...Object.keys(PARTS), ...RIG, 'gun', 'edge', 'hilt', 'sheath', 'edge2', 'hilt2'];
-// the swept blade's trail: the last few places the rules had it, each fainter than the one after
 let ai = 0;
 function arcDraw(i, s, pos, sc, hilt = partMeshes.hilt, edge = partMeshes.edge) {
   if (!arcPose(s, pos)) return false;
   _v2.copy(_ag).addScaledVector(_ad, ARC_HAND - 0.1); _v3.copy(_ag).addScaledVector(_ad, ARC_HAND + 0.06); _tip.copy(_pose.tip);
   hilt.setMatrixAt(i, boneMatrix(ORIGIN, NO_TURN, _v2, _v3, 0.05 * sc, 0.05 * sc, 1));
   edge.setMatrixAt(i, boneMatrix(ORIGIN, NO_TURN, _v3, _tip, 0.03 * sc, 0.1 * sc, 1)); partMeshes.sheath.setMatrixAt(i, HIDE);
-  const G = ghostsOf(s.arc);
-  for (let k = 1; k <= G && ai < arcTrail.instanceMatrix.count; k++) {
-    if (!arcPose(s, pos, k * ARC_GAP)) break;
-    _v3.copy(_ag).addScaledVector(_ad, ARC_HAND + 0.06); arcTrail.setMatrixAt(ai, boneMatrix(ORIGIN, NO_TURN, _v3, _pose.tip, 0.02, 0.07, 1));
-    if (ink) arcTrail.setColorAt(ai++, _c.copy(INK_TRAIL).lerp(DOJO_WALL, k / (G + 1))); else arcTrail.setColorAt(ai++, _c.copy(ICE_EDGE).multiplyScalar(0.5 * (1 - k / (G + 1))));
-  }
   return true;
+}
+/* a swing made readable. From its first frame the whole path the blade's outer part will sweep, a faint strip in the swinger's colour, so a player sees where it will pass before it gets there;
+   behind the blade a solid trail over the last part of the sweep, bright at the blade and fading behind it; both fade out when the swing ends. Every point is the rules' own pose (bladePose) at a
+   chosen angle, so the strip is where the rules will sweep, whatever the style's length or timing. One mesh holds every strip, two a swing, built once; its vertices are written each frame */
+const SW_SEG = 24, SW_MAX = 48, SW_VERT = (SW_SEG + 1) * 2, SW_IN = 0.45, SW_FADE = 300; // segments a strip, strips at most, vertices a strip, where the path starts along the blade (a fraction, grip to point), ms a strip fades over once the swing ends
+const swPos = new Float32Array(SW_MAX * SW_VERT * 3), swCol = new Float32Array(SW_MAX * SW_VERT * 4), swGeo = new THREE.BufferGeometry();
+swGeo.setAttribute('position', new THREE.BufferAttribute(swPos, 3).setUsage(THREE.DynamicDrawUsage)); swGeo.setAttribute('color', new THREE.BufferAttribute(swCol, 4).setUsage(THREE.DynamicDrawUsage));
+{ const idx = []; for (let k = 0; k < SW_MAX; k++) for (let j = 0; j < SW_SEG; j++) { const v = k * SW_VERT + j * 2; idx.push(v, v + 1, v + 2, v + 2, v + 1, v + 3); } swGeo.setIndex(idx); swGeo.setDrawRange(0, 0); }
+const swMesh = new THREE.Mesh(swGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); swMesh.frustumCulled = false; scene.add(swMesh);
+let sn = 0; const _swp = V3(), _swd = V3(), _swc = new THREE.Color();
+// the blade at angle `th` of its swing (radians from where it started), by the rules' own helper: the strip's inner point (`inner`: under 1 a fraction of the blade, else metres from the grip) and the point, from the soldier's position, into `off` at pair j
+function swingAt(s, th, off, j, inner) {
+  const a = s.arc; if (!bladePose(s, bladeLen, a.t0 + (a.ticks ?? ARC.ticks) * th / (a.ang ?? ARC_MED), _pose)) return false;
+  const o = j * 6; _swp.copy(_pose.grip); if (inner < 1) _swp.lerp(_pose.tip, inner); else _swp.addScaledVector(_swd.subVectors(_pose.tip, _pose.grip).normalize(), inner);
+  _swp.sub(s.pos).toArray(off, o); _swp.copy(_pose.tip).sub(s.pos).toArray(off, o + 3); return true;
+}
+// one strip out of the offsets kept for a soldier, at where it is drawn. trail 0: the path (faint, soft on its inner edge, thinner at its two ends); 1: the trail (bright at j = 0, the blade, gone at its far end)
+function swStrip(off, pos, col, trail, f) {
+  if (sn >= SW_MAX) return; const base = sn++ * SW_VERT;
+  for (let v = 0; v < SW_VERT; v++) { const p = (base + v) * 3, o = v * 3; swPos[p] = off[o] + pos.x; swPos[p + 1] = off[o + 1] + pos.y; swPos[p + 2] = off[o + 2] + pos.z;
+    const u = (v >> 1) / SW_SEG, out = v & 1;
+    const al = trail ? (ink ? 0.85 : 0.95) * (1 - u) ** 1.6 * (out ? 1 : 0.3) : (ink ? 0.24 : 0.2) * Math.min(1, 6 * u + 0.3, 6 * (1 - u) + 0.3) * (out ? 1 : 0);
+    const c = (base + v) * 4; swCol[c] = col.r; swCol[c + 1] = col.g; swCol[c + 2] = col.b; swCol[c + 3] = al * f; }
+}
+// a soldier's path and trail this frame; after the swing they stay where they last were, riding with the body, and fade
+function swingFx(s, pos, A, now) {
+  const a = s.arc;
+  if (a && s.blade && !s.zombie) {
+    const ang = a.ang ?? ARC_MED, th = clamp(a.th0 + (a.th - a.th0) * arcAlpha, 0, ang), from = Math.max(0, th - ang * (a.st === 'strong' ? 0.45 : 0.34));
+    let ok = true; for (let j = 0; j <= SW_SEG && ok; j++) ok = swingAt(s, ang * j / SW_SEG, A.path, j, SW_IN);
+    for (let j = 0; j <= SW_SEG && ok; j++) ok = swingAt(s, th + (from - th) * j / SW_SEG, A.trail, j, ARC_HAND + 0.06);
+    A.swOn = ok; A.swEnd = now; A.swCol.copy(colorOf(s.army)); if (!ok) return;
+  } else if (!A.swOn || now - A.swEnd > SW_FADE) { A.swOn = false; return; }
+  const f = a ? 1 : 1 - (now - A.swEnd) / SW_FADE;
+  if (ink) _swc.copy(A.swCol).multiplyScalar(0.55); else _swc.copy(A.swCol).lerp(WHITE, 0.3).multiplyScalar(1.1); swStrip(A.path, pos, _swc, 0, f);
+  if (ink) _swc.copy(INK_TRAIL); else _swc.copy(ICE_EDGE).multiplyScalar(0.9); swStrip(A.trail, pos, _swc, 1, f);
+}
+/* where a swing lands: a flash at the point a cut, a glance or a clash met, held a quarter of a second, bigger and plainer than the sparks: a hot core and a ring that opens */
+const FLASH_N = 16, FLASH_MS = 250, flashes = Array.from({ length: FLASH_N }, () => ({ t: -1e9, p: V3(), k: 0, big: false })); let fHead = 0;
+const flashTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  for (const [at, a] of [[0, 1], [0.14, 0.95], [0.3, 0.25], [0.62, 0.05], [0.74, 0.75], [0.82, 0.1], [1, 0]]) r.addColorStop(at, `rgba(255,255,255,${a})`);
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
+const flashMesh = instanced(new THREE.MeshBasicMaterial({ map: flashTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }), FLASH_N, new THREE.PlaneGeometry(1, 1));
+const FLASH_COL = [new THREE.Color(1.3, 2.1, 2.5), new THREE.Color(0.85, 0.85, 0.8), new THREE.Color(2.4, 2.1, 1.4)], FLASH_HURT = new THREE.Color(2.4, 1.7, 1.2), FLASH_SIZE = [1.3, 0.75, 1.5], _fq = new THREE.Quaternion();
+// kind: 0 a cut (big: one that landed hard), 1 a glance, 2 a clash
+export function slashFlash(at, kind, big = false) { const F = flashes[fHead]; fHead = (fHead + 1) % FLASH_N; F.t = performance.now(); F.p.copy(at); F.k = kind; F.big = !!big; }
+function renderFlashes(now) {
+  let n = 0; camera.getWorldQuaternion(_fq);
+  for (const F of flashes) { const u = (now - F.t) / FLASH_MS; if (u < 0 || u >= 1) continue;
+    _s.setScalar(FLASH_SIZE[F.k] * (F.big ? 1.4 : 1) * (0.45 + 0.75 * (1 - (1 - u) ** 3))); flashMesh.setMatrixAt(n, _m4.compose(F.p, _fq, _s));
+    if (ink) flashMesh.setColorAt(n++, _c.copy(INK_TRAIL).lerp(DOJO_WALL, u)); else flashMesh.setColorAt(n++, _c.copy(F.k === 0 && hurt ? FLASH_HURT : FLASH_COL[F.k]).multiplyScalar((1 - u) ** 1.5)); }
+  flashMesh.count = n; flashMesh.instanceMatrix.needsUpdate = true; if (flashMesh.instanceColor) flashMesh.instanceColor.needsUpdate = true;
 }
 
 // a sword in the glove just posed (_v2 the end of the glove, _sh the way the forearm points), of a soldier with two: on along the forearm, lifted a little so it does not hang at the ground; in guard it leans across the other
@@ -998,7 +1042,7 @@ function handSword(i, hilt, edge, pos, q, sc, gk, up, whip, we, ft = 0, ftDir = 
 }
 /* weight: what a body's drawing keeps from frame to frame (s.anim, made once a soldier): the force it feels and the lean that follows it on a spring, the swing's twist of the
    shoulders, the blade's direction at a swing's end, when it went down, and where its hands are (a rope leaves from the hand). Events set s.fxRoll, s.fxStagger, s.fxClash, s.fxLine (main.js) */
-const makeAnim = s => ({ pv: s.vel.clone(), felt: V3(), lean: V3(), leanV: V3(), tw: spring(), sweep: 1, hadArc: false, arcEnd: -1e9, ftDir: V3(0, 1, 0), ftArm: -1, downT: -1, gw: false, braceT: -1e9, hand: [V3(), V3()], handF: -1, hip: [V3(), V3()], hipF: -1 });
+const makeAnim = s => ({ pv: s.vel.clone(), felt: V3(), lean: V3(), leanV: V3(), tw: spring(), sweep: 1, hadArc: false, arcEnd: -1e9, ftDir: V3(0, 1, 0), ftArm: -1, path: new Float32Array(SW_VERT * 3), trail: new Float32Array(SW_VERT * 3), swOn: false, swEnd: -1e9, swCol: new THREE.Color(), downT: -1, gw: false, braceT: -1e9, hand: [V3(), V3()], handF: -1, hip: [V3(), V3()], hipF: -1 });
 // a pilot's flight (a room with gravity): the scarf's wind in the body's frame, a puff of gas, the streak behind one going fast
 const limbFx = (pl, k, i, bad) => { if (pl) pilotInst[k].iFx.setXYZ(i, 0, bad ? 1 : 0, 0); };
 const _wind = [0, 0, 0, 0], _wv = V3(), _wd = V3(), _pm4 = new THREE.Matrix4(), PUFF = new THREE.Color(0.95, 1.0, 1.05), STREAK = [V3(0, 0.45, -0.05), V3(-0.2, 0.05, 0), V3(0.2, 0.05, 0)];
@@ -1008,7 +1052,7 @@ let drawFrame = 0;
 // s.rpos / s.rq are where the client draws a soldier this frame: the sim position interpolated between
 // ticks, and the orientation eased toward the sim's (the AI turns in steps, a body should not)
 export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
-  const list = world.soldiers, n = list.length, now = performance.now(), slate = world.round; let fi = 0, bi = 0, od = 0, ol = 0, wi = 0, we = 0, mi = 0; ai = 0;
+  const list = world.soldiers, n = list.length, now = performance.now(), slate = world.round; let fi = 0, bi = 0, od = 0, ol = 0, wi = 0, we = 0, mi = 0; ai = 0; sn = 0;
   bladeLen = swordOf(world); longSword = world.gravity > 0;
   const pl = world.gravity > 0 && !slate; pilotLook(pl, GFX.level === 0); if (pl) { PM.uTime.value = now / 1000; camera.getWorldPosition(_camW); camera.getWorldQuaternion(_camQ); } // a room with gravity: the pilots (pilot.js)
   for (const k of ALL) partMeshes[k].count = n;
@@ -1023,7 +1067,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
     const A = s.anim || (s.anim = makeAnim(s)); let tuck = 0;
     if (limp) { if (A.downT < 0) A.downT = now; const c = collapse((now - A.downT) / 1000); q = _lean.copy(q).multiply(_lq.setFromAxisAngle(X_AXIS, 0.34 + c * (COLLAPSE.lean - 0.34))); if (g > 0) pos = _la2.copy(pos).addScaledVector(Y_AXIS, -c * COLLAPSE.drop); }
     else A.downT = -1;
-    if (s === hide || s.dormant) { for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE); if (s === hide && s.arc && s.blade) arcDraw(i, s, pos, 1); continue; } // your own swing is drawn in the room, where it is: the hand on it is the view model's
+    if (s === hide || s.dormant) { for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE); if (s === hide) { if (s.arc && s.blade) arcDraw(i, s, pos, 1); swingFx(s, pos, A, now); } continue; } // your own swing is drawn in the room, where it is: the hand on it is the view model's
     if (s.orb) { // a target: no body, one sphere that turns
       for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE);
       _bq.setFromAxisAngle(_ob, now / 1400 + s.id); _s.setScalar(R); _m4.compose(pos, _bq, _s);
@@ -1127,6 +1171,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
         else { if (rig.rope[1]) _sh.copy(ROPE_BLADE[1]); we = handSword(i, partMeshes.hilt2, partMeshes.edge2, pos, q, sc, rig.gk, TWIN.up[1], s.whip, we, A.ftArm === 1 ? ft : 0, A.ftDir); }
       }
     }
+    swingFx(s, pos, A, now); // the swing's path and trail
     if (pl && !s.full && dt > 0) { // flight: gas off the canister's nozzle while a rope pulls (a burst as one fires), and a streak behind a pilot going faster than 30 m/s
       const fired = s.fxLine ? Math.max(s.fxLine[0], s.fxLine[1]) : -1e9, burst = now - fired < 120 && A.puffT !== fired;
       if (burst || (s.pulling > 0 && Math.random() < dt * 22 * s.pulling)) { if (burst) A.puffT = fired; _v.copy(PILOT.nozzle).multiplyScalar(sc).applyQuaternion(q).add(pos); _v2.set(0, -2.2, -0.6).applyQuaternion(q).addScaledVector(s.vel, 0.35); emit(_v, _v2, PUFF, burst ? 0.3 : 0.22, burst ? 0.6 : 0.45, burst ? 7 : 1, burst ? 1.1 : 0.45); }
@@ -1151,6 +1196,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   for (const k of ALL) { partMeshes[k].instanceMatrix.needsUpdate = true; if (partMeshes[k].instanceColor) partMeshes[k].instanceColor.needsUpdate = true; }
   if (pl) for (const k in pilotInst) { pilotInst[k].iWind.needsUpdate = pilotInst[k].iFx.needsUpdate = true; }
   frostMesh.count = fi; frostMesh.instanceMatrix.needsUpdate = true;
+  swGeo.setDrawRange(0, sn * SW_SEG * 6); swMesh.visible = sn > 0; if (sn) { swGeo.attributes.position.needsUpdate = true; swGeo.attributes.color.needsUpdate = true; } renderFlashes(now);
   arcTrail.count = ai; arcTrail.instanceMatrix.needsUpdate = true; if (arcTrail.instanceColor) arcTrail.instanceColor.needsUpdate = true;
   whipShell.count = wi; whipEdge.count = we; whipShell.instanceMatrix.needsUpdate = whipEdge.instanceMatrix.needsUpdate = true;
   orbDark.count = od; orbLit.count = ol; orbDark.instanceMatrix.needsUpdate = orbLit.instanceMatrix.needsUpdate = true;
@@ -1305,7 +1351,7 @@ export function renderAimMark(at, size) {
 let ink = false; const _inkC = new THREE.Color(), INK_EDGE = new THREE.Color(0x0e2f4c), INK_TRAIL = new THREE.Color(0x2a6f9e), INK_AIM = new THREE.Color(0.05, 0.3, 0.45), FROZEN_PALE = 0xd2f3fb, FROZEN_INK = 0x9fd3e6;
 function setInk(on) {
   ink = on; const blend = on ? THREE.NormalBlending : THREE.AdditiveBlending;
-  for (const m of [beamCore, beamGlow, points, frostMesh, arcTrail, lineRibbons, whipShell, whipEdge]) m.material.blending = blend;
+  for (const m of [beamCore, beamGlow, points, frostMesh, arcTrail, lineRibbons, whipShell, whipEdge, swMesh, flashMesh]) m.material.blending = blend;
   pMat.uniforms.uInk.value = on ? 1 : 0;
   edgeMat.color.copy(on ? INK_EDGE : ICE_EDGE); arcTrail.material.opacity = on ? 0.85 : 0.8;
   if (on) { beamCore.material.color.setRGB(0.04, 0.06, 0.09); beamGlow.material.opacity = 0.7; frostMesh.material.color.setRGB(0.2, 0.5, 0.66); frostMesh.material.opacity = 0.3; whipShell.material.opacity = 0.2; }

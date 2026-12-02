@@ -32,9 +32,9 @@ import { Audio, Music } from './audio.js';
 import {
   canvas, renderer, camera, composer, QUALITY, GFX, applyQuality, setRoom, setStars, setGateColor, setCornerLit, addBeam, beams, emit, ICE, frostBurst, addImpact, setHurtLook,
   updateFx, vmGun, vmLamp, kneeMat, knees, FROZEN_COLOR, renderSoldiers, showPreview, resize, render, clearFx,
-  renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, swayViewModel, vmSleeveMat, viewModel, renderLines, renderAimMark, WHIP_GLOW, setArcAlpha, speedFx, renderGiants, giantEvent, renderBlood, bleed, gush, setGore, flingFrom,
+  renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, swayViewModel, vmSleeveMat, viewModel, renderLines, renderAimMark, WHIP_GLOW, setArcAlpha, slashFlash, speedFx, renderGiants, giantEvent, renderBlood, bleed, gush, setGore, flingFrom,
 } from './render.js';
-import { nearestGiant } from './giantfig.js';
+import { nearestGiant, setFigureLand } from './giantfig.js';
 import { giantFalloff } from './giantsound.js';
 
 const $ = id => document.getElementById(id);
@@ -54,7 +54,7 @@ const state = { mode: 'title', battle: 0, training: false, paused: false, online
 const P = { dip: 0, bodyQ: new THREE.Quaternion(), pitch: 0, setDown: null, tucked: false, selected: 'all', dragLook: false, lookAcc: 0, crawled: 0, setDowns: 0,
   charge: null, pendingFire: false, pendingPush: null, pendingOrder: null, pendingTakeover: false, crawlTick: 0,
   lineAim: null, markS: null, bladeHold: null, pendingGuard: false, pendingSlash: false, pendingThrow: false, slashT: 0, throwT: 0, pendingStow: false, pendingLine: 0, lineSide: 0, lineOffT: -9, markT: 0 };
-const FX = { fovKick: 0, shake: 0, shakeSeed: 0, knock: 0, speed: 0, wind: 0, pull: 0, pulled: false, pauseUntil: 0, vmKickT: -1e9, vmPullT: -1e9 }; // pauseUntil: a hit-pause holds the camera still till then (performance.now); vmKickT, vmPullT: when your hands last kicked on a hit and pulled in for a rope // speed: degrees the view has widened with speed (the forest); wind, pull: what the wind and a rope's hum are at this frame
+const FX = { fovKick: 0, shake: 0, shakeSeed: 0, knock: 0, speed: 0, wind: 0, pull: 0, pulled: false, pauseUntil: 0, holdUntil: 0, vmKickT: -1e9, vmPullT: -1e9 }; // pauseUntil: a hit-pause holds the camera still till then (performance.now); vmKickT, vmPullT: when your hands last kicked on a hit and pulled in for a rope // speed: degrees the view has widened with speed (the forest); wind, pull: what the wind and a rope's hum are at this frame
 const me = () => world && world.pilots[myPilot];
 const mySoldier = () => { const p = me(); return p ? p.soldier : null; };
 const ourArmy = () => (me() ? me().army : world.armies[0]);
@@ -533,7 +533,11 @@ function panOf(p) { camera.getWorldPosition(_cp); _cr.set(1, 0, 0).applyQuaterni
 // a giant's sound (giantsound.js): it carries further than a pilot's, the biggest furthest
 function gsfx(name, pos, vol, size, o) { camera.getWorldPosition(_cp); const v = vol * giantFalloff(_cp.distanceTo(pos), size); if (v >= 0.015) Audio.giant(name, v, panOf(pos), size, o); }
 const _gh = V3(), giantHead = g => _gh.set(g.pos.x, g.pos.y + g.h * 0.9, g.pos.z);
-const GIANT_DUST = new THREE.Color(0x8c8270);
+const GIANT_DUST = new THREE.Color(0x8c8270), GIANT_BLOOD = new THREE.Color(0x7a1410), GIANT_HOLD = 100; // GIANT_HOLD: ms the picture holds when your cut drops a giant
+// a giant that falls lands heavy (giantfig.js calls this as its figure hits the ground): a thud from where its body lands, the ground shaking near it, dust thrown up along it
+setFigureLand(g => { const k = g.sc || 1, f = g.fall || [1, 0], at = V3(g.pos.x + f[0] * 7 * k, g.pos.y + 0.3, g.pos.z + f[1] * 7 * k); gsfx('stomp', at, 1.5, g.size || 1); sfx(Audio.slam, at, 1);
+  camera.getWorldPosition(_cp); const d = _cp.distanceTo(at), near = clamp(1 - d / 70, 0, 1); if ((state.mode === 'play' || state.mode === 'outro') && near > 0) FX.shake = Math.max(FX.shake, 1.1 * near);
+  if (d < 160) for (let i = -1; i <= 1; i++) emit(_gv.set(g.pos.x + f[0] * (7 + 5 * i) * k, g.pos.y + 0.3, g.pos.z + f[1] * (7 + 5 * i) * k), V3(0, 2.5, 0), GIANT_DUST, 1.6, 1.8, 30, 6); });
 let ribbons = 0; const muzzle = V3(), armyColors = new Map(); let lastShot = null; // the pilot's last shot event, for the debug hook
 const colorOfArmy = id => { let c = armyColors.get(id); if (!c) { c = new THREE.Color(world.armies[id].color); armyColors.set(id, c); } return c; };
 function handleEvents() {
@@ -559,7 +563,12 @@ function handleEvents() {
       case 'giantLaugh': { const g = world.giants[e.giant]; if (g) gsfx('laugh', giantHead(g), 1, e.size); break; }
       case 'treeFall': gsfx('treeFall', V3().fromArray(e.at).setY(e.at[1] + e.h * 0.4), 1, e.size, { T: e.T }); break;
       case 'treeLand': gsfx('treeLand', V3(e.at[0] + e.dir[0] * e.len / 2, e.at[1], e.at[2] + e.dir[1] * e.len / 2), 1.1, 2); break;
-      case 'giantDown': { const at = V3().fromArray(e.at); gsfx('stomp', at, 1.3, e.size); camera.getWorldPosition(_cp); const near = clamp(1 - _cp.distanceTo(at) / 80, 0, 1); if (live) FX.shake = Math.max(FX.shake, 0.9 * near); break; }
+      case 'giantDown': { const at = V3().fromArray(e.at), by = world.soldiers[e.by]; gsfx('stomp', at, 1.3, e.size); sfx(Audio.cleave, at, by === mine ? 1.2 : 0.8); camera.getWorldPosition(_cp); const near = clamp(1 - _cp.distanceTo(at) / 80, 0, 1); if (live) FX.shake = Math.max(FX.shake, 0.9 * near);
+        // the nape cut through, made to land: a spray off the nape the way the blade went, the biggest flash, and for the pilot who cut it the picture holds a moment (the drawing only: the sim runs on, and never on a room server) and the view kicks
+        if (by) { _gd.copy(by.vel); if (by.arc) _gd.addScaledVector(V3().fromArray(by.arc.d), 14); if (_gd.lengthSq() < 1) _gd.set(0, 1, 0); _gd.setLength(9);
+          emit(at, _gd, WHITE_HOT, 0.5, 0.35, 24, 3); emit(at, _gd, SET.gore ? GIANT_BLOOD : GIANT_DUST, 0.8, 0.9, 50, 4.5); slashFlash(at, 0, true); }
+        if (live && by === mine) { if (SET.motion && !state.online) FX.holdUntil = performance.now() + GIANT_HOLD; FX.vmKickT = performance.now(); FX.shake = Math.max(FX.shake, SET.motion ? 1.2 : 0.4); FX.fovKick = Math.max(FX.fovKick, SET.motion ? 0.9 : 0.3); }
+        break; }
       case 'shot': {
         const shooter = world.soldiers[e.id], from = V3().fromArray(e.from), to = V3().fromArray(e.to), col = colorOfArmy(e.army);
         const own = shooter === mine && state.mode === 'play';
@@ -627,7 +636,7 @@ function handleEvents() {
       }
       case 'cut': {
         const at = V3().fromArray(e.at), by = world.soldiers[e.by], s = world.soldiers[e.id];
-        emit(at, V3(), e.claw ? new THREE.Color(0.9, 1.8, 0.4) : ICE, 0.45, 0.45, 22, 3.2); emit(at, V3(), WHITE_HOT, 0.3, 0.12, 6, 6); // and a short hot spark where it bit
+        emit(at, V3(), e.claw ? new THREE.Color(0.9, 1.8, 0.4) : ICE, 0.45, 0.45, 22, 3.2); emit(at, V3(), WHITE_HOT, 0.3, 0.12, 6, 6); slashFlash(at, 0, e.whip); // and a short hot spark where it bit, and the flash that says it landed
         if (by === mine || s === mine || (state.watching && (e.by === V.id || e.id === V.id))) FX.pauseUntil = performance.now() + HITPAUSE; if (by === mine) FX.vmKickT = performance.now(); // the camera holds for a couple of frames (the sim does not)
         if (e.whip) { sfx(Audio.whipLand, at, 1); emit(at, V3(), WHIP_GLOW, 0.5, 0.5, 26, 4); }
         if (by === mine) { hitLabel(e.whip ? 'Whip' : e.froze ? `Cut · ${e.part}` : 'Cut · absorbed', s.full && e.froze); if (isTouch) { try { navigator.vibrate && navigator.vibrate(e.froze ? 25 : 10); } catch (err) { } } }
@@ -638,7 +647,8 @@ function handleEvents() {
       }
       // a hit too slow to bite: a dull spark and a knock, and it only shoves
       case 'glance': {
-        const at = V3().fromArray(e.at); emit(at, V3(), DULL, 0.22, 0.25, 6, 1.2); sfx(Audio.bump, at, 0.45);
+        const at = V3().fromArray(e.at), nape = e.giant != null && e.arm == null; // a blade too slow for a giant's nape: a thin scrape and a small spark, so it is plain it failed
+        if (nape) { emit(at, V3(), WHITE_HOT, 0.12, 0.12, 4, 1.5); slashFlash(at, 1); sfx(Audio.scrape, at, 0.9); } else { emit(at, V3(), DULL, 0.22, 0.25, 6, 1.2); slashFlash(at, 1); sfx(Audio.bump, at, 0.45); }
         if (world.soldiers[e.by] === mine) SWINGS.glances++;
         if (live && world.soldiers[e.by] === mine) hitLabel(WORDS.hit.glanced, false, true); else if (live && world.soldiers[e.id] === mine) FX.shake = Math.max(FX.shake, 0.15);
         break;
@@ -661,7 +671,7 @@ function handleEvents() {
         else if (live && by === mine && e.kind === 'shot') { if (e.keen) hitLabel('Sent back at you', false, true); } // (a plain block was named when the shot was drawn)
         else if (live && by === mine && e.kind !== 'shot') { hitLabel(e.keen && e.kind === 'cut' ? 'Parried: staggered' : 'Blocked', false, true); if (e.keen && e.kind === 'cut') FX.shake = Math.max(FX.shake, 0.35); }
         break; }
-      case 'clash': { const at = V3().fromArray(e.at), now = performance.now(); for (const id of [e.a, e.b]) if (world.soldiers[id]) world.soldiers[id].fxClash = now; if (world.soldiers[e.a] === mine || world.soldiers[e.b] === mine) FX.vmKickT = now; sfx(Audio.clink, at, 1.2); emit(at, V3(), WHITE_HOT, 0.45, 0.4, 20, 3.6); if (mine && (e.a === mine.id || e.b === mine.id)) { SWINGS.clashes++; if (e.won === mine.id) SWINGS.won++; } if (live && (world.soldiers[e.a] === mine || world.soldiers[e.b] === mine)) { FX.shake = Math.max(FX.shake, 0.3); hitLabel('Clash', false, true); } break; }
+      case 'clash': { const at = V3().fromArray(e.at), now = performance.now(); for (const id of [e.a, e.b]) if (world.soldiers[id]) world.soldiers[id].fxClash = now; if (world.soldiers[e.a] === mine || world.soldiers[e.b] === mine) FX.vmKickT = now; sfx(Audio.clink, at, 1.2); emit(at, V3(), WHITE_HOT, 0.45, 0.4, 20, 3.6); slashFlash(at, 2); if (mine && (e.a === mine.id || e.b === mine.id)) { SWINGS.clashes++; if (e.won === mine.id) SWINGS.won++; } if (live && (world.soldiers[e.a] === mine || world.soldiers[e.b] === mine)) { FX.shake = Math.max(FX.shake, 0.3); hitLabel('Clash', false, true); } break; }
       case 'catch': { const at = V3().fromArray(e.at), s = world.soldiers[e.id]; sfx(Audio.clink, at, 1); emit(at, V3(), ICE, 0.25, 0.35, 10, 1.8); if (live && s === mine) log(e.keep ? 'Caught it: the blade is yours.' : 'You knocked the blade aside.', 'gold'); else if (live && world.soldiers[e.by] === mine) hitLabel('Blade · caught', false); break; }
       case 'stick': { const at = V3().fromArray(e.at); sfx(Audio.clink, at, 0.9); emit(at, V3(), ICE, 0.3, 0.4, 10, 2); break; }
       case 'respawn': {
@@ -1493,7 +1503,7 @@ function frame(now) {
     renderAimMark(at || null, at ? markSize(camera.position.distanceTo(at)) : 0); }
   ribbons = renderLines(world, state.mode === 'play' && !freecam ? s : null); Audio.wind(FX.wind, FX.pull, gravOn() && (state.mode === 'play' || state.mode === 'outro'));
   updateFx(dt);
-  if (!skip) render();
+  if (!skip && !(performance.now() < FX.holdUntil)) render(); // a hold (a giant cut down): the last picture stays up while everything else runs on
 }
 const AUTO_START = isTouch ? 1 : 2; // a phone starts at Medium; auto quality climbs or steps down from there
 applyQuality(SET.quality < 0 ? AUTO_START : SET.quality, 'startup');
