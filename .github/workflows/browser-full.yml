@@ -1,21 +1,40 @@
 name: Browser checks, all of them
-# Every browser check, about forty minutes on a runner: what each control and rule does on a real page.
-# Run by hand (Actions, this workflow, Run workflow) before a release or after touching input, ropes or watching.
-# "suite" runs one file of them alone, in a few minutes: the one you touched.
-# Not on every push: CI runs the short check, tools/e2e-smoke.cjs.
+# Every browser check, split by suite into jobs that run at once (about as long as the slowest suite, instead of forty minutes in one job):
+# what each control and rule does on a real page. Runs on every release tag, and by hand (Actions, this workflow, Run workflow).
+# "suite" runs one alone. Not on every push: CI runs the short check, tools/e2e-smoke.cjs; locally, tools/e2e-affected.mjs runs the suites a change touches.
+# Runners have no GPU, so tools/e2e-lib.cjs draws in software here (CI is set).
 on:
+  push:
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       suite:
-        description: "all, or one suite: pad, touch, line, grab, flow, watch, render, view, smoke"
+        description: "all, or one suite: desktop, pad, touch, line, grab, flow, watch, render, view, smoke"
         default: all
 permissions: { contents: read }
 
 jobs:
-  e2e:
-    name: Every browser check
+  plan:
+    name: Which suites
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    outputs: { suites: "${{ steps.pick.outputs.suites }}" }
+    steps:
+      - id: pick
+        env: { SUITE: "${{ inputs.suite || 'all' }}" }
+        run: |
+          case "$SUITE" in
+            all) echo 'suites=["desktop","pad","touch","line","grab","flow","watch","render","view"]' >> "$GITHUB_OUTPUT" ;;
+            desktop|pad|touch|line|grab|flow|watch|render|view|smoke) echo "suites=[\"$SUITE\"]" >> "$GITHUB_OUTPUT" ;;
+            *) echo "no such suite: $SUITE"; exit 2 ;;
+          esac
+  e2e:
+    name: Browser checks (${{ matrix.suite }})
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: { suite: "${{ fromJson(needs.plan.outputs.suites) }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,11 +42,10 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - name: Browser checks against a real server
-        env: { SUITE: "${{ inputs.suite }}" }
+      - name: The suite against a real server
+        env: { SUITE: "${{ matrix.suite }}" }
         run: |
-          case "$SUITE" in all|pad|touch|line|grab|flow|watch|render|view|smoke) ;; *) echo "no such suite: $SUITE"; exit 2;; esac
           node server/serve.mjs 8801 & echo $! > server.pid
           for i in $(seq 30); do curl -sf http://localhost:8801/healthz && break; sleep 1; done
-          if [ "$SUITE" = all ]; then npm run e2e -- http://localhost:8801/; else node "tools/e2e-$SUITE.cjs" http://localhost:8801/; fi
+          if [ "$SUITE" = desktop ]; then SUITES= node tools/e2e.cjs http://localhost:8801/; else node "tools/e2e-$SUITE.cjs" http://localhost:8801/; fi
           kill "$(cat server.pid)"

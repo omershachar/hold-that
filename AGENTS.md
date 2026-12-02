@@ -28,7 +28,8 @@ Read the file before changing the area it covers, and keep it true when behaviou
 | `npm run build && npm start` | The server in the foreground on `http://localhost:8790/`, no Docker |
 | `npm run dev` | Vite on `:5173` with hot reload; proxies `/api`, `/ws`, `/log` to a server on `:8790` |
 | `npm run smoke -- http://127.0.0.1:<port>/` | The short browser check against a server of your own (the address is required, and `:8790`, the live game, is refused): 10 checks, 30 s |
-| `npm run e2e -- http://127.0.0.1:<port>/` | Every browser check, the same way: 417 checks, about 35 minutes on this machine |
+| `node tools/e2e-affected.mjs http://127.0.0.1:<port>/ [--dry] [--jobs n]` | Only the browser suites your change touches (changed files since `origin/main` -> suites), several at once on the GPU. Use this for every change |
+| `npm run e2e -- http://127.0.0.1:<port>/` | Every browser check in one run: before a release. CI runs it split by suite on every tag (`browser-full.yml`) |
 | `node tools/e2e-line.cjs <url>` | One browser suite on its own; each `tools/e2e-*.cjs` runs alone too |
 | `mise run e2e [--smoke]` | The same, but builds and starts its own server on `:8801` |
 | `mise run check` | Unit tests + the short browser check: about a minute. Run this before calling work done |
@@ -94,11 +95,11 @@ Read the file before changing the area it covers, and keep it true when behaviou
 ## Tests
 
 - `test/` runs in plain Node: sim rules against real worlds, the room server over real sockets on port 0, the MCP server over the protocol. No mocks of the sim. Shared helpers (`sleep`, `run`, `wsClient`) are in `test/helpers.mjs`.
-- `tools/e2e.cjs` runs every `tools/e2e-*.cjs` suite in one browser; `tools/e2e-lib.cjs` holds what they share. They drive a real page through `window.__battleroom` (see "Debug hook" in `CONTRIBUTING.md`). Headless Chromium renders in software at about 8 fps, so checks freeze real time with `setManual(true)` and advance with `step(n)` rather than waiting.
+- `tools/e2e.cjs` runs every `tools/e2e-*.cjs` suite in one browser; `tools/e2e-lib.cjs` holds what they share. They drive a real page through `window.__battleroom` (see "Debug hook" in `CONTRIBUTING.md`). On this machine the checks draw on the Radeon through the full Chromium (`tools/e2e-lib.cjs`: a forest duel at 60 fps, against 4.5 in software); a CI runner, or `GPU=0`, draws in software at a few fps, so checks still freeze real time with `setManual(true)` and advance with `step(n)` rather than waiting.
 - To judge how something looks or moves, record it: `mise run clip`, then read `clips/<name>-<shot>.jpg`. The checks cannot tell you how the game looks.
 - Keep checks short and to the point. A new browser check goes in the suite it belongs to, not in the smoke check, which only answers "is the game broken?".
 - CI's runners draw far slower than a desktop, so a check that reads something short-lived (a rope lasts 3.5 s, a hint 4.5 s) must record it as it happens, in the page, rather than poll for it.
-- One browser job at a time on a machine with no GPU, and `uptime` first: three at once starve each other and none finishes.
+- On the GPU, `tools/e2e-affected.mjs` runs 3 suites at once; in software (`GPU=0`, CI), one browser job at a time, and `uptime` first: three at once starve each other and none finishes.
 - The Docker build runs `npm test` in its build stage, so a failing test fails the image. What CI runs is in `CONTRIBUTING.md`.
 
 ## Conventions

@@ -460,14 +460,16 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   }
 
   /* ---------- the gamepad, stubbed: tools/e2e-pad.cjs ---------- */
-  await require('./e2e-pad.cjs').padChecks({ browser, url: URL_, check, watch });
-  await require('./e2e-touch.cjs').touchChecks({ browser, url: URL_, check, watch });
-  await require('./e2e-line.cjs').lineChecks({ browser, url: URL_, check, watch });
-  await require('./e2e-grab.cjs').grabChecks({ browser, url: URL_, check, watch });
-  await require('./e2e-flow.cjs').flowChecks({ browser, check, watch });
-  await require('./e2e-watch.cjs').watchChecks({ browser, url: URL_, check, watch });
-  await require('./e2e-render.cjs').renderChecks({ browser, url: URL_, check, watch });
-  await require('./e2e-view.cjs').viewChecks({ browser, url: URL_, check, watch });
+  // SUITES=pad,line (tools/e2e-affected.mjs sets it): only those suites after the desktop checks; SUITES= (empty) the desktop checks alone; unset, every suite
+  const want = process.env.SUITES == null ? null : new Set(process.env.SUITES.split(',').filter(Boolean)), on = n => !want || want.has(n);
+  if (on('pad')) await require('./e2e-pad.cjs').padChecks({ browser, url: URL_, check, watch });
+  if (on('touch')) await require('./e2e-touch.cjs').touchChecks({ browser, url: URL_, check, watch });
+  if (on('line')) await require('./e2e-line.cjs').lineChecks({ browser, url: URL_, check, watch });
+  if (on('grab')) await require('./e2e-grab.cjs').grabChecks({ browser, url: URL_, check, watch });
+  if (on('flow')) await require('./e2e-flow.cjs').flowChecks({ browser, check, watch });
+  if (on('watch')) await require('./e2e-watch.cjs').watchChecks({ browser, url: URL_, check, watch });
+  if (on('render')) await require('./e2e-render.cjs').renderChecks({ browser, url: URL_, check, watch });
+  if (on('view')) await require('./e2e-view.cjs').viewChecks({ browser, url: URL_, check, watch });
 
   check('no console errors, page errors or failed requests across all of it', errors.length === 0, errors.slice(0, 5));
   await browser.close();

@@ -2,8 +2,13 @@
 // tools/e2e-*.cjs file run by itself. tools/e2e.cjs runs them all in one browser and keeps its own count.
 const { chromium } = require('playwright');
 
-// software rendering: the checks are about the game, not the GPU, and a CI runner has none
-const ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'];
+// the GPU when this machine has one we may open (a render node: the-host's Radeon), through the full Chromium (the headless shell has no GPU path)
+// and ANGLE on GL-EGL; else software (SwiftShader), as a CI runner has no GPU. GPU=0 forces software. CHROME, set by hand, wins.
+const fs = require('node:fs');
+const canGpu = () => { try { fs.accessSync('/dev/dri/renderD128', fs.constants.R_OK | fs.constants.W_OK); return true; } catch { return false; } };
+const GPU = process.env.GPU !== '0' && !process.env.CI && canGpu();
+const ARGS = GPU ? ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=gl-egl', '--no-sandbox'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'];
+if (GPU && !process.env.CHROME) process.env.CHROME = chromium.executablePath(); // (the tools that launch their own read CHROME and ARGS from here)
 const launch = () => chromium.launch({ executablePath: process.env.CHROME, args: ARGS });
 const wait = ms => new Promise(r => setTimeout(r, ms));
 // wait until the page has drawn n more frames: on a slow software-rendered runner a frame can take seconds,
@@ -45,4 +50,4 @@ async function standalone(name, checks, settings = null) {
 }
 const run = (...a) => standalone(...a).catch(e => { console.error(e); process.exit(2); });
 
-module.exports = { ARGS, launch, wait, frames, seedSettings, openDuel, run };
+module.exports = { ARGS, GPU, launch, wait, frames, seedSettings, openDuel, run };
