@@ -7,13 +7,19 @@
 //   { op: 'target', at, mover: { half, speed } }                        a target in the range; a mover walks across the room at at's z and height
 //   { op: 'weapon', at, kind: 'blade' }                                 a sword lying loose, for anyone with a free hand to pick up
 //   { op: 'remove', id } | { op: 'remove', giant }                      a suit (not a pilot's) or a giant taken out of the room
-//   { op: 'set', id | giant, frozen, calm, fury, level, weapon, at }   frozen: held still where it is, its brain off (a giant: it stands); calm: a giant's own fury 0, or back to the room's;
-//                                                                       level: a bot's; weapon: a loadout (LOADOUTS, DEV_LOADOUTS) issued to the suit, as the range's `arm`; at: moved there
+//   { op: 'set', id | giant, frozen, calm, fury, level, weapon, at,    frozen: held still where it is, its brain off (a giant: it stands); calm: a giant's own fury 0, or back to the room's;
+//     face, vel, hand, puppet, cmd }                                    level: a bot's; weapon: a loadout (LOADOUTS, DEV_LOADOUTS) issued to the suit, as the range's `arm`; at: moved there;
+//                                                                       face: [x, y, z], the way it looks; vel: [x, y, z], its velocity (m/s, at most SBX.speed); hand: 'blade' drawn or 'gun';
+//                                                                       puppet: its brain off but free to move, doing only what cmd says; cmd: a puppet's keys { guard, line, fire, slash, throw, at }
+//                                                                       (guard and line held until changed; fire, slash and throw once; at: [x, y, z], a point it turns to look at)
+//   { op: 'clear', keep: [ids] }                                        every suit out of the room but these and the pilots' (as remove takes one out)
+//   { op: 'endless' }                                                   no score and no clock ends the battle
 //   { op: 'gravity', g }                                                the world's gravity, 0..GRAV.most
 //   { op: 'rule', key, value }                                          a tuning number: a table's ('GRAV.pull', 'GIANT.fury', 'BOT_FOREST.cruise.1': the paths the Tune knobs write),
 //                                                                       'bots.0' / 'bots.1' (every bot of that side's level) or 'world.gravity'
 // Each op answers with an `sbx` event: { op, ok, ...what it made or changed } or { op, ok: false, why }.
 // A table is module-wide: a rule op changes it for every world on the page. sandboxReset(w) puts back every number this world's rule ops changed.
+import { Quaternion } from 'three';
 import { V3, GRAV, LINE, TRIM, GIANT, STRIKE, SBX, R, HY } from './constants.js';
 import { FOREST, OUR_ARMY, RIVAL_ARMY, TARGETS_ARMY } from './battles.js';
 import { LOADOUTS, DEV_LOADOUTS, issueLoadout } from './weapons.js';
@@ -38,6 +44,12 @@ const num = v => typeof v === 'number' && Number.isFinite(v);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const place = a => Array.isArray(a) && a.length === 3 && a.every(num) ? a.map(v => clamp(v, -SBX.far, SBX.far)) : null;
 const int = (v, a, b) => Number.isInteger(v) && v >= a && v <= b ? v : null;
+const dir = a => { const p = place(a); if (!p) return null; const l = Math.hypot(...p); return l > 1e-6 ? (Math.abs(l - 1) < 1e-9 ? p : p.map(v => v / l)) : null; }; // (a unit as it came, so an op replays to the last bit)
+const speed = v => { const l = Math.hypot(...v); return l > SBX.speed ? v.map(x => x * SBX.speed / l) : v; };
+// a puppet's keys: held ones as booleans or a rope hand, edges only when pressed, and a point to look at
+const keys = c => { if (!c || typeof c !== 'object') return null; const out = {};
+  if (typeof c.guard === 'boolean') out.guard = c.guard; if (c.line === 0 || c.line === 1 || c.line === -1 || c.line === 2) out.line = c.line;
+  for (const k of ['fire', 'slash', 'throw']) if (c[k] === true) out[k] = true; const at = place(c.at); if (at) out.at = at; return Object.keys(out).length ? out : null; };
 const ref = (o, out) => { const id = int(o.id, 0, 1e6), g = int(o.giant, 0, 1e6); if ((id == null) === (g == null)) return false; if (id != null) out.id = id; else out.giant = g; return true; };
 const OPS = {
   giant: o => { const at = place(o.at); if (!at) return null; return { op: 'giant', at, size: int(o.size, 0, 2) ?? 1, fury: num(o.fury) ? clamp(o.fury, 0, 2) : null, face: int(o.face, 0, 3) ?? 0 }; },
@@ -49,7 +61,11 @@ const OPS = {
   set: o => { const out = { op: 'set' }; if (!ref(o, out)) return null;
     if (typeof o.frozen === 'boolean') out.frozen = o.frozen; if (typeof o.calm === 'boolean') out.calm = o.calm; if (num(o.fury)) out.fury = clamp(o.fury, 0, 2);
     const lv = int(o.level, 0, 2); if (lv != null) out.level = lv; if (typeof o.weapon === 'string' && (Object.hasOwn(LOADOUTS, o.weapon) || Object.hasOwn(DEV_LOADOUTS, o.weapon))) out.weapon = o.weapon;
-    const at = place(o.at); if (at) out.at = at; return Object.keys(out).length > 2 ? out : null; },
+    const at = place(o.at); if (at) out.at = at; const f = dir(o.face); if (f) out.face = f; const v = place(o.vel); if (v) out.vel = speed(v);
+    if (SBX.hands.includes(o.hand)) out.hand = o.hand; if (typeof o.puppet === 'boolean') out.puppet = o.puppet; const c = keys(o.cmd); if (c) out.cmd = c;
+    return Object.keys(out).length > 2 ? out : null; },
+  clear: o => Array.isArray(o.keep) ? { op: 'clear', keep: o.keep.slice(0, SBX.keep).map(v => int(v, 0, 1e6)).filter(v => v != null) } : o.keep == null ? { op: 'clear', keep: [] } : null,
+  endless: () => ({ op: 'endless' }),
   gravity: o => num(o.g) ? { op: 'gravity', g: clamp(o.g, 0, GRAV.most) } : null,
   rule: o => { if (typeof o.key !== 'string' || !KEY.test(o.key) || !num(o.value)) return null; const t = o.key.split('.')[0];
     return Object.hasOwn(TABLES, t) || t === 'bots' || t === 'world' ? { op: 'rule', key: o.key, value: clamp(o.value, 0, SBX.rule) } : null; },
@@ -85,12 +101,25 @@ function addTarget(o) {
 function hold(s, on) {
   if (on) { s.pin = s.pos.clone(); s.vel.set(0, 0, 0); s.ai.think = 1e9; s.ai.cmd = botCommand(); s.crawl = null; } else { s.pin = null; s.ai.think = 0; }
 }
+// the way a suit looks, on the command it is steered by (a pilot's is its own input's): the command's q is a camera's, looking along -Z
+const _d = V3(), _f = V3(), _q = new Quaternion(), FWD = V3(0, 0, -1);
+function look(s, d) {
+  _f.set(...d); if (_f.z > 0.9999) _q.set(0, 1, 0, 0); else _q.setFromUnitVectors(FWD, _f);
+  const c = s.ai.cmd; c.q = _q.toArray(); c.aim = _f.toArray(); s.aim.copy(_f);
+}
 function setSuit(p, o, s) {
   const done = {};
   if (o.at) { s.pos.set(...o.at); s.vel.set(0, 0, 0); s.contact = null; s.crawl = null; s.path = null; if (s.home) s.home.copy(s.pos); if (s.pin) s.pin.copy(s.pos); done.at = o.at; }
   if (o.frozen != null) { hold(s, o.frozen); done.frozen = o.frozen; }
   if (o.level != null) { s.ai.level = o.level; done.level = o.level; }
   if (o.weapon) { rearm(s, o.weapon); done.weapon = o.weapon; }
+  if (o.vel) { s.vel.set(...o.vel); done.vel = o.vel; } // (a suit held still stays held: the hold takes it back off)
+  if (o.hand) { if (o.hand === 'blade') { s.blade = true; s.stowed = false; } s.hand = o.hand; done.hand = o.hand; }
+  if (o.puppet != null) { s.puppet = o.puppet; if (o.puppet) { s.ai.cmd = botCommand(); s.ai.coil = null; s.crawl = null; s.grab = false; s.contact = null; s.swing = null; } done.puppet = o.puppet; }
+  if (o.face) { look(s, o.face); done.face = o.face; }
+  if (o.cmd) { if (!s.puppet || s.pilot != null) return no(p, 'set', 'Only a puppet takes keys'); const c = s.ai.cmd, k = o.cmd;
+    if (k.at) { _d.set(...k.at).sub(s.pos); if (_d.lengthSq() > 1e-12) look(s, _d.normalize().toArray()); }
+    for (const f of ['guard', 'line', 'fire', 'slash', 'throw']) if (k[f] != null) c[f] = k[f]; done.cmd = k; }
   return say(p, 'set', { id: s.id, ...done });
 }
 // a giant's own fury: its temper times the room's (giants.js fz). The madness itself (sprints, smell, eating) is the room's: in a calm room a giant's fury changes nothing
@@ -109,6 +138,10 @@ function writeRule(key, v) {
   const f = p[p.length - 1]; if (!o || typeof o !== 'object' || !Object.hasOwn(o, f) || typeof o[f] !== 'number') return false;
   const was = W.sbxWas || (W.sbxWas = {}); if (!Object.hasOwn(was, key)) was[key] = o[f]; o[f] = v; return true;
 }
+function takeOut(s) {
+  for (const l of [s.line, s.line2]) if (l) releaseLine(s, false, l); if (s.hold) releaseBody(s); lowerGuard(s); s.arc = null;
+  sleep(s); s.gone = true; s.path = null; s.pin = null; s.backAt = null; s.puppet = false; s.ai.think = 1e9;
+}
 function apply(p, o) {
   const op = o.op;
   if (op === 'giant') { if (!(W.gravity > 0)) return no(p, op, 'Giants stand only where there is gravity'); const g = addGiant(W, o.at[0], o.at[2], o.face, o.size);
@@ -119,13 +152,14 @@ function apply(p, o) {
   if (op === 'remove') {
     if (o.giant != null) { const g = giantOf(o.giant); if (!g) return no(p, op, 'No such giant'); removeGiant(W, g); return say(p, op, { giant: g.i }); }
     const s = suit(o.id); if (!s || s.gone) return no(p, op, 'No such suit'); if (s.pilot != null) return no(p, op, 'A pilot\'s suit stays');
-    for (const l of [s.line, s.line2]) if (l) releaseLine(s, false, l); if (s.hold) releaseBody(s); lowerGuard(s); s.arc = null;
-    sleep(s); s.gone = true; s.path = null; s.pin = null; s.backAt = null; s.ai.think = 1e9; return say(p, op, { id: s.id });
+    takeOut(s); return say(p, op, { id: s.id });
   }
   if (op === 'set') {
     if (o.giant != null) { const g = giantOf(o.giant); return g ? setGiant(p, o, g) : no(p, op, 'No such giant'); }
     const s = suit(o.id); return s && !s.gone ? setSuit(p, o, s) : no(p, op, 'No such suit');
   }
+  if (op === 'clear') { const keep = new Set(o.keep); let n = 0; for (const s of W.soldiers) if (!s.gone && s.pilot == null && !keep.has(s.id)) { takeOut(s); n++; } return say(p, op, { n }); }
+  if (op === 'endless') { W.def = { ...W.def, scoreTo: Infinity, timeLimit: Infinity }; W.timeLimit = Infinity; return say(p, op, {}); }
   if (op === 'gravity') { W.gravity = o.g; return say(p, op, { g: o.g }); }
   if (op === 'rule') {
     const [t, f] = o.key.split('.');

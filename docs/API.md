@@ -40,7 +40,7 @@ The one way anything touches the world, one a tick. A person's keys, an agent's 
 | `style` | 0..3 | The swing's style: 1 fast, 2 medium, 3 strong (`STYLE_NAMES`, `STYLES`); anything else leaves it. A swing keeps the style it started with |
 | `arm` | string | **Edge.** The range only: a loadout id (`LOADOUTS`, `DEV_LOADOUTS`: `twin`, `blades`, `guns`, `standard`) the suit is issued at once, whole. Anywhere else it is refused with `deny` |
 | `sword` | number | **Edge.** The range only: every sword in the room is made this many metres long (`RANGE.sword`, held to 1-15; sets `world.sword`, which `swordOf` reads). 0 leaves it |
-| `sbx` | array | **Edge.** A sandbox world only (`createWorld({ sandbox: true })`, which a room server never passes): up to 8 ops, each sanitized (`sanitizeSbx`): `giant {at, size, fury, face}`, `bot {at, side, level}`, `target {at, mover}` (the range), `weapon {kind, at}`, `remove {id or giant}`, `set {id or giant, frozen, calm, fury, level, weapon, at}`, `gravity {g}`, `rule {key, value}` (a tuning table path). Anywhere else it is refused with `deny` |
+| `sbx` | array | **Edge.** A sandbox world only (`createWorld({ sandbox: true })`, which a room server never passes): up to 8 ops, each sanitized (`sanitizeSbx`): `giant {at, size, fury, face}`, `bot {at, side, level}`, `target {at, mover}` (the range), `weapon {kind, at}`, `remove {id or giant}`, `set {id or giant, frozen, calm, fury, level, weapon, at}`, `gravity {g}`, `rule {key, value}` (a tuning table path), `clear {keep}`, `endless`; `set` also takes `face`, `vel` (at most `SBX.speed`), `hand`, `puppet` (its brain off) and `cmd` (guard, line, fire, slash, throw, at: a command for a puppet). Anywhere else it is refused with `deny` |
 
 An **edge** field happens once. `setCommand` keeps an edge that no tick has consumed yet, so several commands arriving between two ticks cannot lose a push or a shot. The other fields are held state: they mean what they say for as long as they are sent.
 
@@ -71,6 +71,8 @@ The one way the world reports back. Every event is `{ type, t, ...fields }`, whe
 | | `stick` | `b, at, dir`; `giant` when it went into a giant: it stays in it, moving with it and after it dies, and nobody can take it |
 | Range | `targetBack` | `id` (a target suit) or `giant`: it stands again, whole, where it stood (`RANGE.back`, `RANGE.giantBack` s) |
 | Sandbox | `sbx` | `op, ok, ...`: what one sandbox op did (the thing it made or changed). `sandboxReset(world)` puts back the tables `rule` ops changed |
+
+**Scenes** (`src/sim/scenes.js`, from `src/sim/index.js`): a scene is `{ id, title, group, world, ops }`, a sandbox world's config and its `sbx` ops by tick. `playScene(scene, log, { tick, seed })` builds it and replays a command log (`{ t, p, c }` entries); `restartScene(scene)` is a fresh start; `undoScene(scene, log)` replays without the last `sbx` command; `recordScene` / `replayScene` keep and check `{ kind: 'battleroom-scene', v: 2, scene, world, seed, log, ticks, hashes }`: the seed, the config and the log, and nothing else.
 | | `arm` | `id, arms, hand`: the suit was issued a loadout by the `arm` command |
 | | `sword` | `id, len`: every sword in the range is now `len` metres |
 | | `pickup` | `id, at`, and `b` (a loose blade) or `from` (a frozen body's own), or both with `stuck` (one that was in the body) |

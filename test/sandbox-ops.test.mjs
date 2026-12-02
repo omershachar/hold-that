@@ -115,3 +115,20 @@ test('a room on the server cannot be made a sandbox, and its world refuses every
   assert.deepEqual([w.soldiers.length, w.giants, w.blades.length, w.gravity], n); assert.ok(!other.gone && !other.dormant);
   a.close();
 });
+
+test('a set op holds a velocity to SBX.speed, keeps a face as a unit, and keeps only the keys a puppet has', () => {
+  const [o] = sanitizeSbx({ op: 'set', id: 2, vel: [1000, 0, 0], face: [0, 0, 2], hand: 'axe', puppet: true, cmd: { guard: true, line: 5, slash: 'yes', fire: true, at: [1, 2, 3] } });
+  assert.deepEqual(o, { op: 'set', id: 2, vel: [SBX.speed, 0, 0], face: [0, 0, 1], puppet: true, cmd: { guard: true, fire: true, at: [1, 2, 3] } });
+});
+
+test('a clear op takes every suit out of the room but the pilots\' and the ones it keeps, and an endless op lifts the score and the clock', () => {
+  const w = box({ battle: 'tdm' }), [c, e] = ops(w, [{ op: 'clear', keep: [3] }, { op: 'endless' }]);
+  assert.ok(c.ok && e.ok); assert.deepEqual(w.soldiers.filter(s => !s.gone).map(s => s.id), [me(w).id, 3].sort((a, b) => a - b));
+  assert.equal(w.timeLimit, Infinity); assert.equal(w.def.scoreTo, Infinity);
+});
+
+test('a puppet turns to the place its keys name, takes its blade out and holds its guard up while the keys say so', () => {
+  const w = box({ battle: 'tdm' }); ops(w, [{ op: 'set', id: 3, at: [0, 0, 0], puppet: true, hand: 'blade', cmd: { at: [5, 0, 0], guard: true } }]);
+  idle(w, 0.5); const s = w.soldiers[3]; assert.ok(s.aim.x > 0.99, 'it looks at the place'); assert.equal(s.hand, 'blade'); assert.ok(s.guard, 'its guard is up');
+  ops(w, [{ op: 'set', id: 3, cmd: { guard: false } }]); idle(w, 0.5); assert.ok(!s.guard, 'and down again');
+});

@@ -22,7 +22,9 @@ export function isRecording(rec) { return !!rec && rec.kind === 'battleroom-benc
 
 // sim: { createWorld, stateHash, TUNE, LINE, GRAV, TRIM }. Returns { w, feed(), check(), done(), diverged, lastGood }:
 // feed() just before each tick writes what the recording has for it; check() just after compares the hash where there is one
+// A scene recording (v2: the scene, the seed and the command log, src/sim/scenes.js) is fed by the scene's own feeder: nothing is patched
 export function startReplay(rec, sim, make = () => ({})) {
+  if (S.isSceneRecording(rec)) return startSceneReplay(rec, sim);
   if (!isRecording(rec)) throw new Error('not a workbench recording');
   const { TUNE } = sim, was = { ...TUNE }; if (rec.tune) for (const k in rec.tune) if (k in TUNE && typeof rec.tune[k] === typeof TUNE[k] && rec.tune[k] !== null) TUNE[k] = rec.tune[k];
   const tables = replayTables(sim), undo = []; // a tuning knob turned while it was recorded: the same number, before the same tick, and the rules' own back at done()
@@ -39,6 +41,18 @@ export function startReplay(rec, sim, make = () => ({})) {
     },
     check() { if (r.diverged !== null || !want.has(w.tick)) return; if (want.get(w.tick) === sim.stateHash(w)) r.lastGood = w.tick; else r.diverged = w.tick; },
     done() { Object.assign(TUNE, was); for (const [path, old] of undo.reverse()) writeTable(tables, path, old); undo.length = 0; },
+  };
+  r.check(); return r;
+}
+
+function startSceneReplay(rec, sim) {
+  const scene = S.sceneOfRecording(rec); if (!scene) throw new Error(`no scene ${rec.scene}`);
+  const w = sim.createWorld({ ...scene.world, seed: rec.seed }), feed = S.sceneFeeder(scene, rec.log), want = new Map(rec.hashes);
+  const r = {
+    w, diverged: null, lastGood: -1, get ended() { return w.tick >= rec.ticks; },
+    feed() { feed(w); },
+    check() { if (r.diverged !== null || !want.has(w.tick)) return; if (want.get(w.tick) === sim.stateHash(w)) r.lastGood = w.tick; else r.diverged = w.tick; },
+    done() { S.sandboxReset(w); },
   };
   r.check(); return r;
 }

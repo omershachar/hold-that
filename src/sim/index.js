@@ -13,6 +13,7 @@ export { ORDER_NAMES, BOT_SWING } from './ai.js';
 export { BOT_FOREST, tuneOf } from './forestbot.js';
 export { bind } from './ctx.js';
 export { sanitizeSbx, sandboxReset } from './sandbox.js';
+export { SCENES, SCENE, sceneOf, playScene, restartScene, undoScene, recordScene, replayScene, isSceneRecording, sceneOfRecording, sceneFeeder, sceneOpsFit } from './scenes.js';
 export { WILDS, wildsLayout } from './wilds.js';
 export { DEEPWOOD, deepwoodLayout } from './deepwood.js';
 export { gridOf } from './grid.js';

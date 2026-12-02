@@ -9,6 +9,8 @@
 // init, frame and tell may only use b (window.__battleroom of the game) and H (the helper below): film.cjs sends
 // their source text into another page, so nothing from this file's scope comes along.
 
+import { SCENES, SCENE } from '../sim/scenes.js';
+
 // The helper that places and commands bots. Self-contained for the same reason: only b comes in.
 export function makeHelper(b) {
   const V = b.THREE.Vector3;
@@ -139,7 +141,9 @@ const labTell = (b, H) => { const w = b.world, s = b.player, e = H.S(H.bot), g =
   return { ok: b.state.mode === 'play' && !!s && w.gravity > 0 && w.swing && (!g || g.hunt === 0), sword: len, twin: w.twin, giant: g ? g.i : null, giantDist: dg, dummy: !H.alone && e && !e.dormant ? e.id : null,
     text: !s ? 'You are out.' : `Sword ${len.toFixed(2)} m, ${w.twin ? 'one in each hand' : 'one'}; your style ${s.style}. ${!H.alone && e && !e.dormant ? `The dummy is ${H.ice(e)}, ${s.pos.distanceTo(e.pos).toFixed(1)} m away. ` : ''}${g ? `The giant stands ${dg.toFixed(0)} m away${g.down ? ', down' : ''}.` : 'No giant here.'}` }; };
 const LAB_IS = 'The sword lab, under gravity: try a sword and see what the rules see. The magenta capsule is the blade as the rules test it (from the grip to the point, as thick as two blades must come to clash), the faint ones the poses the rules test between the last tick and this one; the magenta wire ball round a suit is what a blade must reach to hit it; on a giant the amber wire boxes are its body and the red one the back of its neck. A sword only held is nothing to the rules: only its grip is marked. The readout at the top left says what each swing did, as the events tell it, and how far the drawn point is from the rules’ point. ';
-export const SITUATIONS = [
+// The situations as the page runs them; each is a scene of the rules' (src/sim/scenes.js), whose title and group it takes, and carries it as `scene`:
+// step 3 of the sandbox moves the page onto the scenes, and init then sends the scene's ops instead of writing the world
+const STAGED = [
   // --- the sword lab: first in the list ---
   { id: 'lab', group: 'lab', rank: 1, play: true, fp: true, map: 'lab', knobs: true, styles: true, lab: true, variants: 'labSwords', title: 'Sword lab: a dummy and a giant',
     watch: 'You play this one: click the room and swing. ' + LAB_IS + 'The dummy stands 8 m in front of you, side-on (your sword is 7.5 m from the grip, so a step closer reaches it); the button The dummy swings makes it swing once in its style, so you can watch a blade from outside. The giant stands calm 20 m beyond it.',
@@ -304,6 +308,8 @@ export const SITUATIONS = [
     frame: (b, H, i, t) => { const s = H.S(1), p = H.at(s), d = s.vel.length() > 0.5 ? s.vel.clone().normalize() : s.fwd.clone(); H.ease(p.clone().addScaledVector(d, -4.5).add(H.v(1.2, 1.3, 0)), p, 0.25); },
     tell: (b, H) => ({ ok: b.world.tick >= 2338 && b.state.mode === 'play', text: `${b.world.time.toFixed(1)} seconds into the battle. The followed soldier is ${H.ice(H.S(1))}.` }) },
 ];
+export const SITUATIONS = STAGED.map(s => ({ ...s, title: SCENE[s.id].title, group: SCENE[s.id].group, scene: SCENE[s.id] }));
+export { SCENES, SCENE };
 
 // Open decisions: a switch between the options inside the same situation. set(TUNE) changes the tuning of the game
 // in the frame only (the shipped values are untouched); the first option is always what ships today. set also gets the

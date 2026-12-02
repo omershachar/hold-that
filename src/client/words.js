@@ -188,7 +188,7 @@ export const WORDS = {
   // the kill feed's lines in a room with gravity. a: who (the one it happened to: 'you' or the HUD's label), by (the one who did it: 'you' or a label)
   kill: {
     giant: a => `${capital(a.who ?? 'you')} cut down a giant`,
-    ate: a => `A giant ate ${a.who ?? 'you'}`,
+    eaten: a => `A giant ate ${a.who ?? 'you'}`,
     crushed: a => `A giant crushed ${a.who ?? 'you'}`,
     swatted: a => `A giant swatted ${a.who ?? 'you'} down`,
     kneel: a => `${capital(a.who ?? 'you')} brought a giant to its knees`,

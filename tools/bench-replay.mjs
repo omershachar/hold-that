@@ -37,7 +37,7 @@ export function replay(rec) {
       swings: n(e => e.type === 'slash' && e.id === me), shots: n(e => e.type === 'shot' && e.id === me), pushes: n(e => e.type === 'push' && e.id === me), ropes: n(e => e.type === 'line' && e.id === me),
       freezesByMe: n(e => e.type === 'freeze' && e.by === me), freezesOnMe: n(e => e.type === 'freeze' && e.id === me), frozenWhole: n(e => e.type === 'freeze' && e.id === me && e.full),
     };
-    return { ok: diverged === null, diverged, lastGood, gravity: w.gravity, tuned: rec.steps.flatMap(s => s && s.t ? s.t.map(([path, v]) => `${path} ${v}`) : []), ticks: w.tick, seconds: +(w.tick * STEP).toFixed(2), checks: rec.hashes.length, events, counts, tally, topSpeed: +topSpeed.toFixed(2), me, result: w.result ? { winner: w.result.winner, how: w.result.how } : null };
+    return { ok: diverged === null, diverged, lastGood, gravity: w.gravity, tuned: (rec.steps || []).flatMap(s => s && s.t ? s.t.map(([path, v]) => `${path} ${v}`) : []), ticks: w.tick, seconds: +(w.tick * STEP).toFixed(2), checks: rec.hashes.length, events, counts, tally, topSpeed: +topSpeed.toFixed(2), me, result: w.result ? { winner: w.result.winner, how: w.result.how } : null };
   } finally { r0.done(); }
 }
 
@@ -45,7 +45,7 @@ const short = v => typeof v === 'number' ? +v.toFixed(2) : Array.isArray(v) ? '[
 export function report(rec, r, { events = false } = {}) {
   const rows = [
     ['Situation', `${rec.situation || '?'}${rec.params ? '  ' + rec.params : ''}`], ['Recorded', `${rec.when || '?'}${rec.device ? '  on ' + rec.device : ''}`],
-    ['World', `battle ${rec.cfg.battle}, room ${rec.cfg.map}, arms ${rec.cfg.arms}, swing ${rec.cfg.swing ? 'on' : 'off'}, seed ${rec.cfg.seed}`],
+    ['World', (c => `battle ${c.battle}, room ${c.map}, arms ${c.arms}, swing ${c.swing ? 'on' : 'off'}, seed ${rec.seed ?? c.seed}`)(rec.cfg || rec.world || {})],
     ['Length', `${r.ticks} ticks, ${r.seconds} s`],
     ...(r.gravity || r.tuned.length ? [['Tuning', `gravity ${r.gravity} m/s2 at the end${r.tuned.length ? '; tables written: ' + r.tuned.join(', ') : ''}`]] : []),
     ['Replay', r.ok ? `the same battle: ${r.checks} of ${r.checks} hashes equal` : `DIVERGED at tick ${r.diverged} (last equal hash at tick ${r.lastGood}): nothing after that tick is what was played`],

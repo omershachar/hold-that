@@ -778,7 +778,7 @@ function think(s, dt) {
 }
 // a tick of a bot's mind. Its dice are its own, so whoever else is thinking, or whether anyone is, changes nothing for it, and nothing for the rules' dice
 export function soldierThink(s, dt) {
-  if (s.pilot != null || s.army.inert) return;
+  if (s.pilot != null || s.army.inert || s.puppet) return; // (a sandbox puppet does only what its ops say: sandbox.js)
   const c = s.ai.cmd;
   if (s.full || (W.gravity && s.dormant)) { s.ai.coil = null; c.charge = 0; c.grab = false; c.line = 0; noMove(c); return; }
   const dice = W.rng; W.rng = s.ai.rng; if (W.gravity) forestThink(s, dt); else think(s, dt); W.rng = dice; // a room with gravity has a brain of its own: forestbot.js
