@@ -1,0 +1,145 @@
+// The sandbox: a battle of your own changed from inside, by the command's `sbx` field, one op or a short list of them (SBX.most) a command.
+// Only a world made with createWorld({ sandbox: true }) honours it, and nothing but a page makes one: a room server builds its worlds from a
+// config that has no such field (server/rooms.mjs), so online the field is refused with `deny`, as the range's `arm` is anywhere else.
+//
+//   { op: 'giant', at: [x, y, z], size: 0..2, fury: 0..2, face: 0..3 }  a giant standing on the ground under `at` (fury: its own, the room's when left out)
+//   { op: 'bot', at, side: 0 | 1, level: 0..2 }                         a bot that fights for that side (level: its own, the world's difficulty when left out)
+//   { op: 'target', at, mover: { half, speed } }                        a target in the range; a mover walks across the room at at's z and height
+//   { op: 'weapon', at, kind: 'blade' }                                 a sword lying loose, for anyone with a free hand to pick up
+//   { op: 'remove', id } | { op: 'remove', giant }                      a suit (not a pilot's) or a giant taken out of the room
+//   { op: 'set', id | giant, frozen, calm, fury, level, weapon, at }   frozen: held still where it is, its brain off (a giant: it stands); calm: a giant's own fury 0, or back to the room's;
+//                                                                       level: a bot's; weapon: a loadout (LOADOUTS, DEV_LOADOUTS) issued to the suit, as the range's `arm`; at: moved there
+//   { op: 'gravity', g }                                                the world's gravity, 0..GRAV.most
+//   { op: 'rule', key, value }                                          a tuning number: a table's ('GRAV.pull', 'GIANT.fury', 'BOT_FOREST.cruise.1': the paths the Tune knobs write),
+//                                                                       'bots.0' / 'bots.1' (every bot of that side's level) or 'world.gravity'
+// Each op answers with an `sbx` event: { op, ok, ...what it made or changed } or { op, ok: false, why }.
+// A table is module-wide: a rule op changes it for every world on the page. sandboxReset(w) puts back every number this world's rule ops changed.
+import { V3, GRAV, LINE, TRIM, GIANT, STRIKE, SBX, R, HY } from './constants.js';
+import { FOREST, OUR_ARMY, RIVAL_ARMY, TARGETS_ARMY } from './battles.js';
+import { LOADOUTS, DEV_LOADOUTS, issueLoadout } from './weapons.js';
+import { BOT_FOREST } from './forestbot.js';
+import { WILDS } from './wilds.js';
+import { DEEPWOOD } from './deepwood.js';
+import { W, bind, emit } from './ctx.js';
+import { makeSoldier, makeArmy, rearm } from './world.js';
+import { faceBody, initOrders, botCommand } from './ai.js';
+import { addGiant, putGiant, removeGiant } from './giants.js';
+import { rangeSuit, sleep } from './modes.js';
+import { releaseBody } from './physics.js';
+import { releaseLine } from './line.js';
+import { lowerGuard } from './combat.js';
+
+// the tables a rule op may write, by the names the Tune knobs use (src/client/tune.js TABLES)
+const TABLES = { LINE, GRAV, TRIM, BOT_FOREST, GIANT, FOREST, WILDS, DEEPWOOD, STRIKE };
+const KEY = /^[A-Za-z_]+(\.[A-Za-z0-9_]+){1,3}$/;
+
+/* ---- the command's field, sanitized: anything malformed is dropped, never thrown ---- */
+const num = v => typeof v === 'number' && Number.isFinite(v);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const place = a => Array.isArray(a) && a.length === 3 && a.every(num) ? a.map(v => clamp(v, -SBX.far, SBX.far)) : null;
+const int = (v, a, b) => Number.isInteger(v) && v >= a && v <= b ? v : null;
+const ref = (o, out) => { const id = int(o.id, 0, 1e6), g = int(o.giant, 0, 1e6); if ((id == null) === (g == null)) return false; if (id != null) out.id = id; else out.giant = g; return true; };
+const OPS = {
+  giant: o => { const at = place(o.at); if (!at) return null; return { op: 'giant', at, size: int(o.size, 0, 2) ?? 1, fury: num(o.fury) ? clamp(o.fury, 0, 2) : null, face: int(o.face, 0, 3) ?? 0 }; },
+  bot: o => { const at = place(o.at); if (!at) return null; return { op: 'bot', at, side: o.side === 0 ? 0 : 1, level: int(o.level, 0, 2) }; },
+  target: o => { const at = place(o.at); if (!at) return null; const m = o.mover, M = SBX.mover;
+    return { op: 'target', at, mover: m && typeof m === 'object' && num(m.half) && num(m.speed) ? { half: clamp(m.half, M.half[0], M.half[1]), speed: clamp(m.speed, M.speed[0], M.speed[1]) } : null }; },
+  weapon: o => { const at = place(o.at); return at && SBX.lying.includes(o.kind) ? { op: 'weapon', at, kind: o.kind } : null; },
+  remove: o => { const out = { op: 'remove' }; return ref(o, out) ? out : null; },
+  set: o => { const out = { op: 'set' }; if (!ref(o, out)) return null;
+    if (typeof o.frozen === 'boolean') out.frozen = o.frozen; if (typeof o.calm === 'boolean') out.calm = o.calm; if (num(o.fury)) out.fury = clamp(o.fury, 0, 2);
+    const lv = int(o.level, 0, 2); if (lv != null) out.level = lv; if (typeof o.weapon === 'string' && (Object.hasOwn(LOADOUTS, o.weapon) || Object.hasOwn(DEV_LOADOUTS, o.weapon))) out.weapon = o.weapon;
+    const at = place(o.at); if (at) out.at = at; return Object.keys(out).length > 2 ? out : null; },
+  gravity: o => num(o.g) ? { op: 'gravity', g: clamp(o.g, 0, GRAV.most) } : null,
+  rule: o => { if (typeof o.key !== 'string' || !KEY.test(o.key) || !num(o.value)) return null; const t = o.key.split('.')[0];
+    return Object.hasOwn(TABLES, t) || t === 'bots' || t === 'world' ? { op: 'rule', key: o.key, value: clamp(o.value, 0, SBX.rule) } : null; },
+};
+// one op, or a list of them, as it came -> a list of at most SBX.most clean ops, or null when none is left
+export function sanitizeSbx(raw) {
+  const list = Array.isArray(raw) ? raw.slice(0, SBX.most) : raw && typeof raw === 'object' ? [raw] : [];
+  const out = []; for (const o of list) { if (!o || typeof o !== 'object' || typeof o.op !== 'string' || !Object.hasOwn(OPS, o.op)) continue; const c = OPS[o.op](o); if (c) out.push(c); }
+  return out.length ? out : null;
+}
+
+/* ---- applied, in the tick, by the pilot who sent it (world.applyPilot) ---- */
+const say = (p, op, data) => emit('sbx', { pilot: p ? p.id : -1, op, ok: true, ...data });
+const no = (p, op, why) => emit('sbx', { pilot: p ? p.id : -1, op, ok: false, why });
+const suit = id => W.soldiers[id] || null;
+const giantOf = i => { const g = W.giants && W.giants[i]; return g && !g.gone ? g : null; };
+const inRange = () => W.arena === 'range';
+// the army a side's sandbox bots fight in: one of their own a side, made the first time, that thinks (an army of the range's does not) and that no commander orders about
+function botArmy(side) {
+  const k = W.sbxArmies || (W.sbxArmies = [null, null]); if (k[side] != null) return W.armies[k[side]];
+  const a = makeArmy(W, side ? RIVAL_ARMY : OUR_ARMY, W.armies.length, side, 'sandbox'); initOrders(a); k[side] = a.id; return a;
+}
+function addBot(o) {
+  const a = botArmy(o.side), s = makeSoldier(W, a, 0, a.soldiers.length); issueLoadout(s, W); a.soldiers.push(s); a.toons[0].push(s); W.soldiers.push(s);
+  s.sbxBot = true; s.home = V3(...o.at); s.path = null; s.backAt = null; s.pos.copy(s.home); s.vel.set(0, 0, 0); s.grab = true; s.ai.level = o.level; s.ai.think = 0; faceBody(s); return s;
+}
+// a target of the range: standing where it is put, or walking its path across the room at that place's z and height over the floor
+function addTarget(o) {
+  const a = W.armies.find(x => x.side === 1 && x.name === TARGETS_ARMY.name), floor = -HY + R + 0.02;
+  return rangeSuit(W, a, V3(...o.at), o.mover ? [o.at[2], Math.max(0, o.at[1] - floor), o.mover.half, o.mover.speed, 0] : null, true);
+}
+// a suit held still (frozen) stays where it is, whatever pushes it, and does nothing of its own
+function hold(s, on) {
+  if (on) { s.pin = s.pos.clone(); s.vel.set(0, 0, 0); s.ai.think = 1e9; s.ai.cmd = botCommand(); s.crawl = null; } else { s.pin = null; s.ai.think = 0; }
+}
+function setSuit(p, o, s) {
+  const done = {};
+  if (o.at) { s.pos.set(...o.at); s.vel.set(0, 0, 0); s.contact = null; s.crawl = null; s.path = null; if (s.home) s.home.copy(s.pos); if (s.pin) s.pin.copy(s.pos); done.at = o.at; }
+  if (o.frozen != null) { hold(s, o.frozen); done.frozen = o.frozen; }
+  if (o.level != null) { s.ai.level = o.level; done.level = o.level; }
+  if (o.weapon) { rearm(s, o.weapon); done.weapon = o.weapon; }
+  return say(p, 'set', { id: s.id, ...done });
+}
+// a giant's own fury: its temper times the room's (giants.js fz). The madness itself (sprints, smell, eating) is the room's: in a calm room a giant's fury changes nothing
+const temperFor = f => GIANT.fury > 0 ? f / GIANT.fury : 1;
+function setGiant(p, o, g) {
+  const done = {};
+  if (o.at && putGiant(W, g, o.at[0], o.at[2])) done.at = g.pos.toArray();
+  if (o.frozen != null) { g.still = o.frozen; if (o.frozen) { g.act = null; g.hunt = 0; g.target = -1; } done.frozen = o.frozen; }
+  if (o.calm != null || o.fury != null) { g.kind.temper = o.calm ? 0 : temperFor(o.fury ?? GIANT.fury); done.fury = GIANT.fury * g.kind.temper; }
+  return say(p, 'set', { giant: g.i, ...done });
+}
+// a table's number by its path, only where a number already is. Returns false when there is none
+function writeRule(key, v) {
+  const p = key.split('.'); let o = TABLES[p[0]];
+  for (let i = 1; i < p.length - 1; i++) { if (!o || typeof o !== 'object' || !Object.hasOwn(o, p[i])) return false; o = o[p[i]]; }
+  const f = p[p.length - 1]; if (!o || typeof o !== 'object' || !Object.hasOwn(o, f) || typeof o[f] !== 'number') return false;
+  const was = W.sbxWas || (W.sbxWas = {}); if (!Object.hasOwn(was, key)) was[key] = o[f]; o[f] = v; return true;
+}
+function apply(p, o) {
+  const op = o.op;
+  if (op === 'giant') { if (!(W.gravity > 0)) return no(p, op, 'Giants stand only where there is gravity'); const g = addGiant(W, o.at[0], o.at[2], o.face, o.size);
+    if (o.fury != null) g.kind.temper = temperFor(o.fury); return say(p, op, { giant: g.i, at: g.pos.toArray(), size: o.size, fury: GIANT.fury * g.kind.temper }); }
+  if (op === 'bot') { const s = addBot(o); return say(p, op, { id: s.id, side: o.side, level: o.level, at: s.pos.toArray() }); }
+  if (op === 'target') { if (!inRange()) return no(p, op, 'Targets stand only in the range'); const s = addTarget(o); return say(p, op, { id: s.id, mover: !!s.path, at: s.pos.toArray() }); }
+  if (op === 'weapon') { const b = { id: W.bladeSeq++, owner: -1, army: -1, state: 'loose', t: W.time, pos: V3(...o.at), vel: V3(), dir: V3(0, -1, 0) }; W.blades.push(b); return say(p, op, { kind: o.kind, b: b.id, at: o.at }); }
+  if (op === 'remove') {
+    if (o.giant != null) { const g = giantOf(o.giant); if (!g) return no(p, op, 'No such giant'); removeGiant(W, g); return say(p, op, { giant: g.i }); }
+    const s = suit(o.id); if (!s || s.gone) return no(p, op, 'No such suit'); if (s.pilot != null) return no(p, op, 'A pilot\'s suit stays');
+    for (const l of [s.line, s.line2]) if (l) releaseLine(s, false, l); if (s.hold) releaseBody(s); lowerGuard(s); s.arc = null;
+    sleep(s); s.gone = true; s.path = null; s.pin = null; s.backAt = null; s.ai.think = 1e9; return say(p, op, { id: s.id });
+  }
+  if (op === 'set') {
+    if (o.giant != null) { const g = giantOf(o.giant); return g ? setGiant(p, o, g) : no(p, op, 'No such giant'); }
+    const s = suit(o.id); return s && !s.gone ? setSuit(p, o, s) : no(p, op, 'No such suit');
+  }
+  if (op === 'gravity') { W.gravity = o.g; return say(p, op, { g: o.g }); }
+  if (op === 'rule') {
+    const [t, f] = o.key.split('.');
+    if (t === 'world') { if (f !== 'gravity') return no(p, op, 'No such number'); W.gravity = Math.min(o.value, GRAV.most); return say(p, op, { key: o.key, value: W.gravity }); }
+    if (t === 'bots') { const side = f === '0' ? 0 : f === '1' ? 1 : -1, lv = Math.round(o.value); if (side < 0 || lv > 2) return no(p, op, 'No such number'); for (const s of W.soldiers) if (s.army.side === side && s.pilot == null) s.ai.level = lv; return say(p, op, { key: o.key, value: lv }); }
+    return writeRule(o.key, o.value) ? say(p, op, { key: o.key, value: o.value }) : no(p, op, 'No such number');
+  }
+}
+export function applySandbox(p, ops) { for (const o of ops) apply(p, o); }
+// after the bodies have moved: a suit held still is put back where it was held
+export function sandboxStep() { for (const s of W.soldiers) if (s.pin) { s.pos.copy(s.pin); s.vel.set(0, 0, 0); s.spin.set(0, 0, 0); } }
+// every table number this world's rule ops changed, back to what it was before the first of them. For the page, when its sandbox battle ends
+export function sandboxReset(w) {
+  bind(w); const was = w.sbxWas; if (!was) return 0; let n = 0;
+  for (const key of Object.keys(was)) { const p = key.split('.'); let o = TABLES[p[0]]; for (let i = 1; i < p.length - 1; i++) o = o[p[i]]; o[p[p.length - 1]] = was[key]; n++; }
+  w.sbxWas = null; return n;
+}

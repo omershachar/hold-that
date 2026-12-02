@@ -40,6 +40,7 @@ The one way anything touches the world, one a tick. A person's keys, an agent's 
 | `style` | 0..3 | The swing's style: 1 fast, 2 medium, 3 strong (`STYLE_NAMES`, `STYLES`); anything else leaves it. A swing keeps the style it started with |
 | `arm` | string | **Edge.** The range only: a loadout id (`LOADOUTS`, `DEV_LOADOUTS`: `twin`, `blades`, `guns`, `standard`) the suit is issued at once, whole. Anywhere else it is refused with `deny` |
 | `sword` | number | **Edge.** The range only: every sword in the room is made this many metres long (`RANGE.sword`, held to 1-15; sets `world.sword`, which `swordOf` reads). 0 leaves it |
+| `sbx` | array | **Edge.** A sandbox world only (`createWorld({ sandbox: true })`, which a room server never passes): up to 8 ops, each sanitized (`sanitizeSbx`): `giant {at, size, fury, face}`, `bot {at, side, level}`, `target {at, mover}` (the range), `weapon {kind, at}`, `remove {id or giant}`, `set {id or giant, frozen, calm, fury, level, weapon, at}`, `gravity {g}`, `rule {key, value}` (a tuning table path). Anywhere else it is refused with `deny` |
 
 An **edge** field happens once. `setCommand` keeps an edge that no tick has consumed yet, so several commands arriving between two ticks cannot lose a push or a shot. The other fields are held state: they mean what they say for as long as they are sent.
 
@@ -69,6 +70,7 @@ The one way the world reports back. Every event is `{ type, t, ...fields }`, whe
 | | `clash` | `a, b, at`. Two cuts met on the same tick: nobody froze, both were shoved apart. With the swing also `won`: whose blade went on, or -1 |
 | | `stick` | `b, at, dir`; `giant` when it went into a giant: it stays in it, moving with it and after it dies, and nobody can take it |
 | Range | `targetBack` | `id` (a target suit) or `giant`: it stands again, whole, where it stood (`RANGE.back`, `RANGE.giantBack` s) |
+| Sandbox | `sbx` | `op, ok, ...`: what one sandbox op did (the thing it made or changed). `sandboxReset(world)` puts back the tables `rule` ops changed |
 | | `arm` | `id, arms, hand`: the suit was issued a loadout by the `arm` command |
 | | `sword` | `id, len`: every sword in the range is now `len` metres |
 | | `pickup` | `id, at`, and `b` (a loose blade) or `from` (a frozen body's own), or both with `stuck` (one that was in the body) |

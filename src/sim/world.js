@@ -6,7 +6,7 @@
 //   setCommand(w, pilotId, cmd);  // any time; edge actions are kept until the next step consumes them
 //   step(w);                      // advances STEP seconds; w.events holds what happened
 import * as THREE from 'three';
-import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, STYLE_NAMES, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, DUEL_START, GROUND_START, GRAV, HY, mapGravity, trimAccOf, mapGates, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd, dsin, dcos, dexp, sq, qAxisAngle } from './constants.js';
+import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, STYLE_NAMES, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, DUEL_START, GROUND_START, GRAV, HY, mapGravity, trimAccOf, mapGates, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd, dsin, dcos, dexp, sq, qAxisAngle, SBX } from './constants.js';
 import { battleDef, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, sphereLayout, deepLayout, dojoLayout, forestLayout, huntWoodLayout, LAB, RANGE, DOJO_BATTLES, GRAVITY_MODES, MINOR_STAR, WAIST_GAPS } from './battles.js';
 import { LOADOUTS, DEV_LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, issueLoadout, draw, stow, nextWeapon, carries, isTwin } from './weapons.js';
 import { makeGiants, placeGiants, giantsStep } from './giants.js';
@@ -22,6 +22,7 @@ import { slash, throwBlade, bladesStep, startArc, arcsStep } from './blade.js';
 import { fireLine, releaseLine, ropeOn, linesStep, canLine } from './line.js';
 import { rollPress, landing } from './gravity.js';
 import { setupArena, arenaStep, arenaCheckWin, wakeForPilot, throwFlag } from './modes.js';
+import { sanitizeSbx, applySandbox, sandboxStep } from './sandbox.js';
 
 const _v = V3(), _v2 = V3(), _v3 = V3(), _f = V3(), _r = V3(), _u = V3(), _n = V3(), _q = new THREE.Quaternion();
 const Y_FLIP = qAxisAngle(new THREE.Quaternion(), V3(0, 1, 0), Math.PI);
@@ -48,8 +49,9 @@ export const emptyCommand = () => ({
   style: 0,             // the fighting style of the swing: 1 fast, 2 medium, 3 strong; 0 leaves the soldier's style as it is. The next swing to start takes it
   arm: null,            // edge, the range only: a loadout id (LOADOUTS, DEV_LOADOUTS) the suit is issued at once, whole, even the one it has. Refused anywhere else
   sword: 0,             // edge, the range only: metres long every sword in the room is made (RANGE.sword, least to most); 0 leaves it
+  sbx: null,            // edge, a sandbox world only (createWorld's sandbox): a list of ops that spawn, remove and set things (sandbox.js). Refused anywhere else
 });
-const EDGES = ['push', 'takeover', 'order', 'slash', 'throw', 'swap', 'stow', 'arm', 'sword'];
+const EDGES = ['push', 'takeover', 'order', 'slash', 'throw', 'swap', 'stow', 'arm', 'sword', 'sbx'];
 
 // Commands may come from a network peer or an agent: never trust their shape. Every field is coerced to
 // a finite value in range, and a malformed command degrades to "do nothing" rather than throwing
@@ -70,6 +72,7 @@ export function sanitizeCommand(raw) {
   c.takeover = !!raw.takeover; c.slash = !!raw.slash; c.throw = !!raw.throw; c.swap = !!raw.swap; c.stow = !!raw.stow; c.guard = !!raw.guard; c.line = raw.line === 1 || raw.line === -1 || raw.line === 2 ? raw.line : 0; c.style = raw.style === 1 || raw.style === 2 || raw.style === 3 ? raw.style : 0;
   if (typeof raw.arm === 'string' && (Object.hasOwn(LOADOUTS, raw.arm) || Object.hasOwn(DEV_LOADOUTS, raw.arm))) c.arm = raw.arm;
   const sw = num(raw.sword); if (sw > 0) c.sword = Math.max(RANGE.sword[0], Math.min(RANGE.sword[1], sw));
+  if (raw.sbx != null) c.sbx = sanitizeSbx(raw.sbx);
   const o = raw.order;
   if (o && typeof o === 'object' && typeof o.kind === 'string' && Object.hasOwn(ORDER_NAMES, o.kind) && (o.which === 'all' || (Number.isInteger(o.which) && o.which >= 0 && o.which < 5)))
     c.order = { which: o.which, kind: o.kind, star: Number.isInteger(o.star) ? o.star : -1 };
@@ -117,8 +120,9 @@ export const humanArmy = (w, side) => w.armies.find(a => a.side === side && a.co
 // battle: 0..2, 'train', 'versus', or an arena mode ('duel', 'tdm', 'ctf', 'survival'). seats: one entry per
 // human pilot, the side it plays (0 or 1). `pilots: n` is shorthand for n seats on side 0; 0 pilots is an all-AI
 // battle (attract mode, balance runs). team: arena modes only, the size of each side (default: the mode's).
-// giants: false empties a gravity room of giants (w.giants is []); the hunt ignores it, since a hunt is the giants
-export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, swing = false, gravity, giants = true } = {}) {
+// giants: false empties a gravity room of giants (w.giants is []); the hunt ignores it, since a hunt is the giants.
+// sandbox: true makes a battle of your own that the command's `sbx` changes (sandbox.js). A page's alone: a room server never passes it
+export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, swing = false, gravity, giants = true, sandbox = false } = {}) {
   const def = battleDef(battle), grav = Object.hasOwn(GRAVITY_MODES, battle); if (typeof map !== 'string' || !(Object.hasOwn(MAPS, map) || Object.hasOwn(DEV_MAPS, map) && (DOJO_BATTLES.includes(battle) || grav && mapGravity(map) > 0))) map = DEFAULT_MAP;
   if (map === 'lab' && !LAB.battles.includes(battle)) map = DEFAULT_MAP; // the lab holds a duel and the range (battles.LAB)
   if (battle === 'range') map = 'lab'; // and the range is played nowhere else
@@ -132,7 +136,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
     time: 0, tick: 0, seed: seed ?? def.seed * 7919 + 1, events: [],
     soldiers: [], armies: [], stars: [], enemyCache: new Map(), pilots: [],
     gates: [newGate(), newGate()], lastFreezeT: 0, lastWinCheck: 0, result: null, called: null,
-    blades: [], bladeSeq: 0, score: null, flags: null, sv: null, vents: null, team: team ?? null,
+    blades: [], bladeSeq: 0, score: null, flags: null, sv: null, vents: null, team: team ?? null, sandbox: sandbox === true,
   });
   w.rng = mulberry(w.seed);
   const wl = map === 'wilds' ? wildsLayout(w.seed) : map === 'deepwood' ? deepwoodLayout(w.seed) : null; if (!mapGates(map)) w.noGates = true; // (the wilds: no opening in the room's walls)
@@ -220,7 +224,7 @@ function attach(p, s) {
 export function setCommand(w, pilotId, cmd) {
   const p = w.pilots[pilotId]; if (!p) return;
   const c = sanitizeCommand(cmd);
-  if (!p.consumed) { for (const k of EDGES) if (!c[k] && p.cmd[k]) c[k] = p.cmd[k]; c.fire = c.fire || p.cmd.fire; if (p.cmd.line && p.cmd.line !== c.line) c.line = c.line ? 2 : p.cmd.line; }
+  if (!p.consumed) { if (c.sbx && p.cmd.sbx) c.sbx = p.cmd.sbx.concat(c.sbx).slice(0, SBX.most); for (const k of EDGES) if (!c[k] && p.cmd[k]) c[k] = p.cmd[k]; c.fire = c.fire || p.cmd.fire; if (p.cmd.line && p.cmd.line !== c.line) c.line = c.line ? 2 : p.cmd.line; }
   p.cmd = c; p.consumed = false;
 }
 
@@ -260,6 +264,7 @@ function crawlCarry(s, c, dir) {
 function applyPilot(p) {
   if (!p.connected) return;
   const c = p.cmd; p.consumed = true;
+  if (c.sbx) { if (W.sandbox) applySandbox(p, c.sbx); else deny(p, 'Only in a sandbox battle'); c.sbx = null; } // (first: what it makes is in the world for this tick's commands)
   if (W.arena) { c.order = null; c.takeover = false; } // no toons to order, and you respawn instead of jumping bodies
   if (c.order) { const o = c.order; giveOrder(p.army, o.which, o.kind, o.star >= 0 ? W.stars[o.star] : null, p); p.stats.orders++; emit('order', { pilot: p.id, side: p.side, which: o.which, kind: o.kind }); c.order = null; }
   if (c.takeover) { c.takeover = false; tryTakeover(p); }
@@ -355,7 +360,7 @@ function applyCommand(s, c, dt, p) {
 }
 
 // the range's rack: the world's loadout becomes `arms` and the suit is issued it whole, the blades it threw back in its hands. What it was doing with the old weapons stops
-function rearm(s, arms) {
+export function rearm(s, arms) {
   W.arms = arms; W.twin = isTwin(W); lowerGuard(s); s.arc = null; s.windT = -1; s.cutT = -1; s.cutAim = null; s.guardN = 0; s.tapped = false; s.fireCd = 0;
   issueLoadout(s); emit('arm', { id: s.id, arms, hand: s.hand });
 }
@@ -473,6 +478,7 @@ export function step(w, dt = STEP) {
   for (const p of w.pilots) applyPilot(p);
   for (const s of w.soldiers) { const p = s.pilot != null ? w.pilots[s.pilot] : null; applyCommand(s, p ? p.cmd : s.ai.cmd, dt, p); }
   physicsStep(dt);
+  if (w.sandbox) sandboxStep(); // (what the sandbox holds still stays where it is held)
   linesStep(dt);
   bladesStep(dt);
   arcsStep(dt);

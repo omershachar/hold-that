@@ -129,11 +129,32 @@ function restHand(g, j, out, swing) {
   const fw = 0.12 * g.L + o * swing * 0.18 * g.L; return out.set(out.x + c * fw - s * o * 0.1 * g.L, out.y - 0.93 * g.L, out.z + s * fw + c * o * 0.1 * g.L);
 }
 
+// every rope on the giant's boxes, or wrapped round them, comes off
+function unrope(g) { for (const o of W.soldiers) for (const l of [o.line, o.line2]) { if (!l || l.body) continue; if (l.wraps && l.wraps.some(w => g.boxes.includes(w.st))) { releaseLine(o, false, l); continue; } if (g.boxes.some(b => Math.max(b.min.x - l.at.x, l.at.x - b.max.x, b.min.y - l.at.y, l.at.y - b.max.y, b.min.z - l.at.z, l.at.z - b.max.z) < 0.2)) releaseLine(o, false, l); } }
+
+/* ---- the sandbox (sandbox.js): a giant made, moved or taken away while the battle runs ---- */
+// one more giant standing on the ground at x, z, facing k quarter turns from +x, of size 0, 1 or 2 (GIANT.sizes). Its boxes go at the end of the world's stars (the grid is built again for the longer list)
+export function addGiant(w, x, z, k, size) {
+  bind(w); if (!w.giants) w.giants = []; if (!w.giantRng) w.giantRng = mulberry(Math.imul((w.seed >>> 0) ^ 0x9147d, 0x85EBCA6B));
+  const g = makeGiant(w, w.giants.length, x, z, k, groundY(x, z), size); w.giants.push(g); return g;
+}
+// a standing giant set down at x, z, which is its home from then on (where the range stands it again)
+export function putGiant(w, g, x, z) {
+  bind(w); if (g.down) return false; unrope(g); if (g.held >= 0) letGo(g, 'drop', null); g.act = null;
+  g.pos.set(x, groundY(x, z), z); g.home.copy(g.pos); g.goal.copy(g.pos); g.vy = 0; g.climb = null; place(g); for (let j = 0; j < 2; j++) restHand(g, j, g.arms[j].hand, 0); return true;
+}
+// a giant taken out of the room: it lets go of whoever it holds, every rope on it comes off, and its boxes go far under the ground. It counts as down and dead from then on, so nothing hunts it, cuts it or stands it again (gone)
+export function removeGiant(w, g) {
+  bind(w); unrope(g); if (g.held >= 0) letGo(g, 'drop', null);
+  g.down = g.dead = g.gone = true; g.upAt = Infinity; g.act = null; g.hunt = 0; g.target = -1; g.meal = false; g.climb = null; g.mode = 'down';
+  for (const b of g.boxes) setBox(W.stars, b, g.pos.x, DEEP, g.pos.z, 0.1, 0.1, 0.1); box(g.weak, g.pos.x, DEEP, g.pos.z, 0.1, 0.1, 0.1);
+}
+
 /* ---- going down and getting up ---- */
 // the giant goes down, cut by s with a blade moving at `speed` against it: dead, for the rest of the round, a body on the ground to stand on and tie to. Ropes on it as it falls have nothing to hold; a pilot in its hand falls free
 export function dropGiant(g, s, speed, at) {
   if (g.down) return;
-  for (const o of W.soldiers) for (const l of [o.line, o.line2]) { if (!l || l.body) continue; if (l.wraps && l.wraps.some(w => g.boxes.includes(w.st))) { releaseLine(o, false, l); continue; } if (g.boxes.some(b => Math.max(b.min.x - l.at.x, l.at.x - b.max.x, b.min.y - l.at.y, l.at.y - b.max.y, b.min.z - l.at.z, l.at.z - b.max.z) < 0.2)) releaseLine(o, false, l); }
+  unrope(g);
   if (g.held >= 0) letGo(g, 'nape', s);
   const c = dcos(g.yaw), sn = dsin(g.yaw); g.fall = Math.abs(c) >= Math.abs(sn) ? [Math.sign(c), 0] : [0, Math.sign(sn)];
   if (mad()) { g.pos.y = groundY(g.pos.x, g.pos.z); g.vy = 0; g.low = 1; g.spin = 0; g.spinT = -1; g.meal = false; setRun(g, false, false); unclimb(g); }
