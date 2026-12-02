@@ -6,6 +6,9 @@
 // The server must have multiplayer on (the default) for the multiplayer checks.
 // Software rendering is slow (~8 fps): checks step the sim by hand with setManual(true) + step(n).
 const { launch, wait, frames, seedSettings } = require('./e2e-lib.cjs');
+// Settings is in tabs: a control's tab is picked before a hand reaches for it; the room, the arms and the teams are Settings → Play's, reached from the title's pointer
+const shown = (page, sel) => page.evaluate(sel => { const e = document.querySelector(sel), p = e && e.closest('#settings .set-pane'); if (p && p.hidden) __battleroom.showTab(p.dataset.tab); }, sel);
+const onMatch = async (page, ...sels) => { await page.click('#title #titlePick'); for (const sel of sels) await page.click('#settings .match ' + sel); await page.click('#settings #settingsClose'); };
 const URL_ = process.argv[2];
 if (!URL_) { console.error('usage: node tools/e2e.cjs <url> [shots-dir]   a server of your own, e.g. http://127.0.0.1:8801/'); process.exit(2); }
 // :8790 is the owner's live game on this machine: checks there would play in it
@@ -39,19 +42,19 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   const shownVersion = await B(page, () => { const e = document.getElementById('gameVersion'), r = e.getBoundingClientRect(), p = e.closest('.plate').getBoundingClientRect(); return { text: e.textContent, inPlate: r.width > 0 && r.left >= p.left && r.right <= p.right && r.top >= p.top && r.bottom <= p.bottom }; });
   const pkgVersion = require('../package.json').version;
   check('the title plate shows the version in package.json', shownVersion.text === `v${pkgVersion}` && shownVersion.inPlate, { shownVersion, pkgVersion });
-  check('a new player gets The Sphere, and it is picked on the menu', await B(page, () => __battleroom.world.map === 'sphere' && document.querySelector('#title .match [data-k="map"] button[data-v="sphere"]').getAttribute('aria-pressed') === 'true'));
+  check('a new player gets The Sphere, and it is picked on the menu', await B(page, () => __battleroom.world.map === 'sphere' && document.querySelector('#settings .match [data-k="map"] button[data-v="sphere"]').getAttribute('aria-pressed') === 'true'));
   // the music: heard through the live chain, then off by the slider, by the switch, and still off after a reload
   await page.click('#settingsBtn'); await wait(4000);
   const listen = () => B(page, async () => { let peak = 0; for (let i = 0; i < 12; i++) { peak = Math.max(peak, __battleroom.Music.level()); await new Promise(r => setTimeout(r, 120)); } return peak; });
   const loud = await listen();
-  await page.fill('#sMusic', '0'); await page.dispatchEvent('#sMusic', 'input'); await wait(300); const atZero = await listen();
-  await page.fill('#sMusic', '70'); await page.dispatchEvent('#sMusic', 'input'); await wait(2500); const back = await listen();
-  await page.click('#sMusicOn button[data-v="0"]'); await wait(300); const switched = await listen();
+  await shown(page, '#sMusic'); await page.fill('#sMusic', '0'); await page.dispatchEvent('#sMusic', 'input'); await wait(300); const atZero = await listen();
+  await shown(page, '#sMusic'); await page.fill('#sMusic', '70'); await page.dispatchEvent('#sMusic', 'input'); await wait(2500); const back = await listen();
+  await shown(page, '#sMusicOn button[data-v="0"]'); await page.click('#sMusicOn button[data-v="0"]'); await wait(300); const switched = await listen();
   check('the title plays music; the slider at 0 and the Off switch each silence it completely', loud > 0.005 && atZero === 0 && back > 0.005 && switched === 0, { loud, atZero, back, switched });
   await page.click('#settingsClose'); await page.reload(); await wait(3000);
   await page.click('#settingsBtn'); await wait(1500);
   check('music Off persists across a reload, and stays silent', await B(page, () => __battleroom.SET.musicOn === 0 && document.querySelector('#sMusicOn button[data-v="0"]').getAttribute('aria-pressed') === 'true') && await listen() === 0);
-  await page.click('#sMusicOn button[data-v="1"]'); await page.click('#settingsClose');
+  await shown(page, '#sMusicOn button[data-v="1"]'); await page.click('#sMusicOn button[data-v="1"]'); await page.click('#settingsClose');
   // an offline render of the music through the game's chain: title, a battle rising to full tension, a win
   const music = await B(page, async () => { const r = await __battleroom.Music.render(14, t => t < 3 ? { mode: 'title', tension: 0 } : t < 12 ? { mode: 'battle', tension: Math.min(1, (t - 3) / 7) } : { mode: 'title', tension: 0, sting: 'win' }); let peak = 0, sum = 0; for (const v of r.left) { peak = Math.max(peak, Math.abs(v)); sum += v * v; } return { peak: +peak.toFixed(3), rms: +Math.sqrt(sum / r.left.length).toFixed(4), voices: r.voices }; });
   // it is background: quiet, slow, inside the key and free of jumps, on the title and at the hottest a battle gets, and through every change of mode
@@ -67,26 +70,26 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   const sfxPeak = await B(page, async () => { const A = __battleroom.Audio; let peak = 0; for (let i = 0; i < 40; i++) { if (i % 8 === 0) A.zap(1, 0); peak = Math.max(peak, A.sfxLevel()); await new Promise(r => setTimeout(r, 30)); } return peak; }), musicPeak = await listen();
   check('the music is quieter than a shot', musicPeak > .005 && musicPeak < sfxPeak * .75, { musicPeak, sfxPeak });
   // the battles below are written against the cube's flat walls and stars; the sphere has its own section
-  await page.click('#title .match [data-k="map"] button[data-v="steel"]'); await wait(500);
+  await onMatch(page, '[data-k="map"] button[data-v="steel"]'); await wait(500);
 
   // settings persist across a reload
-  await page.click('#settingsBtn'); await page.click('#sDiff button[data-v="2"]'); await page.click('#sPreview button[data-v="0"]');
-  await page.fill('#sFov', '95'); await page.dispatchEvent('#sFov', 'input'); await page.click('#settingsClose');
+  await page.click('#settingsBtn'); await shown(page, '#sDiff button[data-v="2"]'); await page.click('#sDiff button[data-v="2"]'); await shown(page, '#sPreview button[data-v="0"]'); await page.click('#sPreview button[data-v="0"]');
+  await shown(page, '#sFov'); await page.fill('#sFov', '95'); await page.dispatchEvent('#sFov', 'input'); await page.click('#settingsClose');
   await page.reload(); await wait(3000);
   const set = await B(page, () => __battleroom.SET);
   check('settings persist (difficulty, preview, fov)', set.diff === 2 && set.preview === 0 && set.fov === 95, set);
-  await page.click('#settingsBtn'); await page.click('#sDiff button[data-v="1"]'); await page.click('#sPreview button[data-v="1"]'); await page.fill('#sFov', '80'); await page.dispatchEvent('#sFov', 'input'); await page.click('#settingsClose');
+  await page.click('#settingsBtn'); await shown(page, '#sDiff button[data-v="1"]'); await page.click('#sDiff button[data-v="1"]'); await shown(page, '#sPreview button[data-v="1"]'); await page.click('#sPreview button[data-v="1"]'); await shown(page, '#sFov'); await page.fill('#sFov', '80'); await page.dispatchEvent('#sFov', 'input'); await page.click('#settingsClose');
 
   // Reset to defaults: change one of everything by hand, then two real clicks. The defaults it must bring back are read off a page with nothing stored, as a new player has it
   const fresh = await (async () => { const c = await _newContext({ viewport: { width: 1280, height: 720 } }), p = await c.newPage(); watch(p); await p.goto(URL_); await p.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 });
     const f = await B(p, () => ({ set: JSON.parse(JSON.stringify(__battleroom.SET)), map: __battleroom.world.map })); await c.close(); return f; })();
   const F = fresh.set;
   const seeded = await B(page, () => { const st = __battleroom.store, keep = { standings: st.get('standings', {}), arenaStandings: st.get('arenaStandings', {}), unlocked: st.get('unlocked', 1), netName: st.get('netName', ''), netServer: st.get('netServer', ''), live: __battleroom.state.unlocked }; st.set('standings', { 0: { score: 1234, rank: 'Ace', time: 60, how: 'gate', result: 'win', diff: 1, medals: [] } }); st.set('arenaStandings', { tdm: { score: 77, rank: 'Vet' } }); st.set('unlocked', 3); st.set('netName', 'Bean'); st.set('netServer', 'wss://example.test'); __battleroom.state.unlocked = 3; return keep; });
-  await page.click('#title .match [data-k="map"] button[data-v="deep"]'); await page.click('#title .match [data-k="arms"] button[data-v="guns"]'); await page.click('#title .match .stepper[data-side="0"] button[data-d="1"]'); await wait(500);
+  await onMatch(page, '[data-k="map"] button[data-v="deep"]', '[data-k="arms"] button[data-v="guns"]', '.stepper[data-side="0"] button[data-d="1"]'); await wait(500);
   await page.click('#settingsBtn');
-  for (const [id, v] of [['sSens', '2'], ['sPadLook', '2'], ['sFov', '100'], ['sMusic', '30'], ['sSfx', '0']]) { await page.fill('#' + id, v); await page.dispatchEvent('#' + id, 'input'); }
-  for (const [id, v] of [['sInvert', 1], ['sDiff', 2], ['sMotion', 0], ['sAutoCatch', 0], ['sTrim', 0], ['sHints', 0], ['sPreview', 0], ['sMusicOn', 0]]) await page.click(`#${id} button[data-v="${v}"]`);
-  await page.click('#settings details.keys summary'); await page.click('#keymap [data-act="follow"]'); await page.keyboard.press('KeyN'); await page.click('#keymap [data-act="push"]'); await page.keyboard.press('KeyJ');
+  for (const [id, v] of [['sSens', '2'], ['sPadLook', '2'], ['sFov', '100'], ['sMusic', '30'], ['sSfx', '0']]) { await shown(page, '#' + id); await page.fill('#' + id, v); await page.dispatchEvent('#' + id, 'input'); }
+  for (const [id, v] of [['sInvert', 1], ['sDiff', 2], ['sMotion', 0], ['sAutoCatch', 0], ['sTrim', 0], ['sHints', 0], ['sPreview', 0], ['sMusicOn', 0]]) { await shown(page, `#${id}`); await page.click(`#${id} button[data-v="${v}"]`); }
+  await B(page, () => __battleroom.showTab('keys')); await page.click('#keymap [data-act="follow"]'); await page.keyboard.press('KeyN'); await page.click('#keymap [data-act="push"]'); await page.keyboard.press('KeyJ');
   await wait(300);
   const changed = await B(page, () => ({ fov: __battleroom.SET.fov, q: __battleroom.GFX.level, auto: __battleroom.GFX.auto, music: __battleroom.Music.level(), sfx: __battleroom.Audio.sfxLevel(), follow: document.querySelector('#keymap [data-act="follow"]').textContent, order: document.querySelector('#orders button[data-order="follow"] kbd').textContent }));
   const changedOk = changed.fov === 100 && changed.music === 0 && changed.sfx === 0 && changed.q === 0 && !changed.auto && changed.follow === 'N' && changed.order === 'N';
@@ -94,7 +97,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   const guard = { start: await label() }; await page.click('#resetSettings');
   Object.assign(guard, { armed: await label(), armedFov: await B(page, () => __battleroom.SET.fov) }); await wait(4600);
   Object.assign(guard, { later: await label(), laterFov: await B(page, () => __battleroom.SET.fov) });
-  check('the reset button reads "Reset to defaults", one click only arms it and changes nothing, and left alone it reverts and still changes nothing', guard.start === 'Reset to defaults' && guard.armed === 'Click again to reset' && guard.armedFov === 100 && guard.later === 'Reset to defaults' && guard.laterFov === 100, guard);
+  check('the reset button reads "Reset", one click only arms it and changes nothing, and left alone it reverts and still changes nothing', guard.start === 'Reset' && guard.armed === 'Again to reset' && guard.armedFov === 100 && guard.later === 'Reset' && guard.laterFov === 100, guard);
   await page.click('#resetSettings'); await page.click('#resetSettings'); await frames(page, 2); await wait(2500);
   const afterReset = await B(page, async () => { const R = __battleroom, S = R.SET, on = id => document.querySelector(`#${id} button[aria-pressed="true"]`).dataset.v, $ = id => document.getElementById(id), blocks = [...document.querySelectorAll('.match')]; let music = 0, sfx = 0; for (let i = 0; i < 12; i++) { music = Math.max(music, R.Music.level()); sfx = Math.max(sfx, R.Audio.sfxLevel()); await new Promise(r => setTimeout(r, 120)); }
     return { set: { sens: S.sens, padLook: S.padLook, fov: S.fov, invert: S.invert, diff: S.diff, quality: S.quality, motion: S.motion, music: S.music, musicOn: S.musicOn, sfx: S.sfx, preview: S.preview, autoCatch: S.autoCatch, trim: S.trim, hints: S.hints, arms: S.arms, teams: S.teams, map: S.map },
@@ -108,26 +111,26 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   const parts = {
     changed: changedOk, // before it: the changes took effect, so a reset that did nothing could not pass
     stored: Object.keys(D).every(k => JSON.stringify(D[k]) === JSON.stringify(F[k])) && Object.keys(D).filter(k => k !== 'map').every(k => F[k] !== undefined) && D.map === undefined,
-    applied: afterReset.level === 2 && afterReset.auto === true && afterReset.ratio === afterReset.wantRatio && /\(auto\)/.test(afterReset.note) && afterReset.music > .005 && afterReset.sfx > 0 && afterReset.world === fresh.map && afterReset.modeNow === 'settings' && afterReset.label === 'Reset to defaults',
+    applied: afterReset.level === 2 && afterReset.auto === true && afterReset.ratio === afterReset.wantRatio && /\(auto\)/.test(afterReset.note) && afterReset.music > .005 && afterReset.sfx > 0 && afterReset.world === fresh.map && afterReset.modeNow === 'settings' && afterReset.label === 'Reset',
     screen: +U.sens === F.sens && U.sensV === F.sens.toFixed(1) && +U.padLook === F.padLook && U.fov === str(F.fov) && U.fovV === str(F.fov) && U.music === str(F.music) && U.musicV === str(F.music) && U.sfx === str(F.sfx) && U.sfxV === str(F.sfx) && U.invert === str(F.invert) && U.diff === str(F.diff) && U.quality === str(F.quality) && U.motion === str(F.motion) && U.catch === str(F.autoCatch) && U.trim === str(F.trim) && U.hints === str(F.hints) && U.preview === str(F.preview) && U.musicOn === str(F.musicOn),
     keys: K.follow === 'Z' && K.push === 'Space' && K.order === 'Z' && K.stored === 'Space',
-    blocks: Bk.n >= 2 && Bk.maps.every(m => m === fresh.map) && Bk.arms.every(a => a === F.arms) && Bk.teams.length === Bk.n * 2 && Bk.teams.every(t => t === 'Auto'),
+    blocks: Bk.n === 1 && Bk.maps.every(m => m === fresh.map) && Bk.arms.every(a => a === F.arms) && Bk.teams.length === Bk.n * 2 && Bk.teams.every(t => t === 'Auto'),
     kept: keptOk(afterReset.kept) };
-  check('Reset to defaults brings every setting back to what a new player has, in storage, in effect, on the Settings screen, on the keys and on every match-setup block, and keeps the standings, unlocked drills, name and server address', Object.values(parts).every(Boolean), { parts, fresh, afterReset, changed });
+  check('Reset to defaults brings every setting back to what a new player has, in storage, in effect, on the Settings screen, on the keys and on the match-setup block (Settings, Play), and keeps the standings, unlocked drills, name and server address', Object.values(parts).every(Boolean), { parts, fresh, afterReset, changed });
   await page.click('#settingsClose'); await page.reload(); await wait(3000);
   const reloaded = await B(page, () => ({ fov: __battleroom.SET.fov, musicOn: __battleroom.SET.musicOn, map: __battleroom.world.map, rank: document.querySelector('#battleChips .chip[data-i="0"] .rank')?.textContent, standings: __battleroom.store.get('standings', {})[0]?.score, unlocked: __battleroom.state.unlocked }));
   check('after a reload the defaults and the standings are both still there', reloaded.fov === F.fov && reloaded.musicOn === F.musicOn && reloaded.map === fresh.map && reloaded.standings === 1234 && reloaded.rank === 'Ace' && reloaded.unlocked === 3, reloaded);
   // from the pause menu it applies at once, and the battle keeps the room it is in
-  await page.click('#title .match [data-k="map"] button[data-v="steel"]'); await wait(300);
+  await onMatch(page, '[data-k="map"] button[data-v="steel"]'); await wait(300);
   await B(page, () => { __battleroom.startBattle(0); __battleroom.skipIntro(); __battleroom.togglePause(true); }); await wait(300);
-  await page.click('#pauseSettings'); await page.fill('#sFov', '100'); await page.dispatchEvent('#sFov', 'input'); const raised = await B(page, () => __battleroom.camera.fov); await page.click('#resetSettings'); await page.click('#resetSettings'); await frames(page, 3); // the camera behind the title menu has its own fixed view: in a battle is where this setting shows
+  await page.click('#pauseSettings'); await shown(page, '#sFov'); await page.fill('#sFov', '100'); await page.dispatchEvent('#sFov', 'input'); const raised = await B(page, () => __battleroom.camera.fov); await page.click('#resetSettings'); await page.click('#resetSettings'); await frames(page, 3); // the camera behind the title menu has its own fixed view: in a battle is where this setting shows
   const paused = await B(page, () => ({ fov: __battleroom.camera.fov, set: __battleroom.SET.fov, world: __battleroom.world.map, picked: __battleroom.SET.map, mode: __battleroom.state.mode, attract: __battleroom.state.attract }));
   await page.click('#settingsClose');
   check('reset from the pause menu: applied at once, the battle in progress is left alone, and Back goes back to pause', raised === 100 && paused.fov === F.fov && paused.set === F.fov && paused.world === 'steel' && paused.picked === undefined && !paused.attract && await B(page, () => __battleroom.state.mode === 'pause' && !document.getElementById('pause').hidden), paused);
   await B(page, () => __battleroom.toTitle()); await wait(500);
   // back to what the rest of these checks were written against
   await B(page, k => { const st = __battleroom.store; st.set('standings', k.standings); st.set('arenaStandings', k.arenaStandings); st.set('unlocked', k.unlocked); st.set('netName', k.netName); st.set('netServer', k.netServer); __battleroom.state.unlocked = k.live; }, seeded);
-  await page.click('#title .match [data-k="map"] button[data-v="steel"]'); await page.click('#settingsBtn'); await page.click('#sQuality button[data-v="0"]'); await page.click('#settingsClose'); await wait(500);
+  await onMatch(page, '[data-k="map"] button[data-v="steel"]'); await page.click('#settingsBtn'); await shown(page, '#sQuality button[data-v="0"]'); await page.click('#sQuality button[data-v="0"]'); await page.click('#settingsClose'); await wait(500);
 
   // brief -> launch via the real buttons
   await page.click('#startBtn');
@@ -331,7 +334,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   check('training: all steps complete and the course clears', train.done && trainEnd.verdict === 'Cleared', { ...train, ...trainEnd });
 
   // the sphere: pick it on the title screen; it stands up behind the menu, plays, and trims
-  await B(page, () => __battleroom.toTitle()); await wait(300); await page.click('#mapPick button[data-v="sphere"]');
+  await B(page, () => __battleroom.toTitle()); await wait(300); await onMatch(page, '[data-k="map"] button[data-v="sphere"]');
   const sph = await B(page, () => { const b = __battleroom, w0 = b.world.map; b.startBattle(0); b.skipIntro(); b.setManual(true); const s = b.player; b.step(2); const onHub = !!s.contact, o = s.pos.clone();
     b.pushDown(); b.step(1); b.pushUp(); b.step(20); const v0 = s.vel.clone(); b.keys.add('KeyD'); b.step(30); b.keys.delete('KeyD'); const trim = document.getElementById('trimV').textContent;
     return { w0, map: b.world.map, octa: b.world.stars.every(st => st.s > 0), onHub, flew: s.pos.distanceTo(o), steered: s.vel.distanceTo(v0), trim }; });
@@ -346,12 +349,12 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
       b.freecam(null); done(sum); }; requestAnimationFrame(f); }), n);
   const halfOrange = await halfColor(0), halfPurple = await halfColor(2), redOverBlue = c => c[0] / c[2];
   check('the enemy\'s half of the room takes the enemy army\'s colour: redder against orange than against purple', redOverBlue(halfOrange) > redOverBlue(halfPurple) * 1.1, { halfOrange, halfPurple });
-  await B(page, () => { const b = __battleroom; b.setManual(false); b.toTitle(); }); await wait(300); await page.click('#mapPick button[data-v="steel"]');
+  await B(page, () => { const b = __battleroom; b.setManual(false); b.toTitle(); }); await wait(300); await onMatch(page, '[data-k="map"] button[data-v="steel"]');
   check('the cube comes back when picked', await B(page, () => __battleroom.world.map === 'steel'));
 
   // keys, help and the match setup
   await B(page, () => { const b = __battleroom; b.toTitle(); b.openSettings('title'); }); await wait(200);
-  await page.evaluate(() => document.querySelector('details.keys').open = true);
+  await page.evaluate(() => __battleroom.showTab('keys'));
   await page.click('.keybtn[data-act="tuck"]'); await page.keyboard.press('KeyJ');
   const bound = await B(page, () => { const txt = document.querySelector('.keybtn[data-act="tuck"]').textContent; __battleroom.closeSettings(); __battleroom.startBattle(0); __battleroom.skipIntro(); return txt; });
   await wait(300); const tk0 = await B(page, () => __battleroom.P.tucked); await page.keyboard.press('KeyJ'); const tk1 = await B(page, () => __battleroom.P.tucked); await page.keyboard.press('KeyC'); const tk2 = await B(page, () => __battleroom.P.tucked);
@@ -361,11 +364,11 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   const help = await B(page, () => ({ mode: __battleroom.state.mode, shown: !document.getElementById('help').hidden, keys: document.querySelectorAll('#helpKeys kbd').length, paused: __battleroom.state.paused }));
   check('H opens quick help over a paused battle, listing the keys', help.mode === 'help' && help.shown && help.keys > 15 && help.paused, help);
   await shot(page, '02-help'); await page.keyboard.press('KeyH'); check('H closes it and play resumes', await B(page, () => __battleroom.state.mode === 'play' && !__battleroom.state.paused));
-  await B(page, () => { __battleroom.toTitle(); }); await wait(200); await page.click('#mapPick [data-k="map"] button[data-v="deep"]'); await page.click('#mapPick [data-k="arms"] button[data-v="blades"]'); for (let i = 0; i < 3; i++) await page.click('#mapPick .stepper[data-side="0"] button[data-d="1"]');
+  await B(page, () => { __battleroom.toTitle(); }); await wait(200); await onMatch(page, '[data-k="map"] button[data-v="deep"]', '[data-k="arms"] button[data-v="blades"]', ...Array(3).fill('.stepper[data-side="0"] button[data-d="1"]'));
   const deep = await B(page, () => { const b = __battleroom; b.startBattle('tdm'); b.skipIntro(); b.setManual(true); b.step(3); const w = b.world; const r = { map: w.map, ours: w.armies[0].soldiers.length, arms: w.arms, hand: b.player.hand }; b.setManual(false); return r; });
   check('the menus set the room, the arms and a team size', deep.map === 'deep' && deep.arms === 'blades' && deep.hand === 'blade' && deep.ours === 10, deep);
   await wait(300); await shot(page, '02-deep');
-  await B(page, () => { __battleroom.toTitle(); }); await wait(200); await page.click('#mapPick [data-k="map"] button[data-v="steel"]'); await page.click('#mapPick [data-k="arms"] button[data-v="standard"]'); await B(page, () => { __battleroom.SET.teams[0] = null; __battleroom.SET.teams[1] = null; });
+  await B(page, () => { __battleroom.toTitle(); }); await wait(200); await onMatch(page, '[data-k="map"] button[data-v="steel"]', '[data-k="arms"] button[data-v="standard"]'); await B(page, () => { __battleroom.SET.teams[0] = null; __battleroom.SET.teams[1] = null; });
 
   // narrow screens: every place is recorded as it is reached, and read as one check at the end
   const over = {}, fits = {};
@@ -375,13 +378,13 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   for (const px of [360, 320]) { await page.setViewportSize({ width: px, height: 700 }); await wait(200); over[`${px} title`] = await ovf(); }
   await page.setViewportSize({ width: 400, height: 800 }); await wait(200);
   await B(page, () => __battleroom.openSettings('title')); over['400 settings'] = await ovf();
-  await page.setViewportSize({ width: 320, height: 700 }); await wait(200); await B(page, () => { document.querySelector('details.keys').open = true; }); await wait(100); over['320 settings, keys open'] = await ovf(); await B(page, () => { document.querySelector('details.keys').open = false; __battleroom.closeSettings(); __battleroom.openHelp('title'); }); await wait(100); over['320 help'] = await ovf(); await B(page, () => { __battleroom.closeHelp(); __battleroom.openArena(); }); await wait(100); over['320 arena'] = await ovf(); await B(page, () => { __battleroom.toTitle(); __battleroom.openSettings('title'); }); await page.setViewportSize({ width: 400, height: 800 }); await wait(200);
+  await page.setViewportSize({ width: 320, height: 700 }); await wait(200); await B(page, () => { __battleroom.showTab('keys'); }); await wait(100); over['320 settings, keys open'] = await ovf(); await B(page, () => { __battleroom.showTab('play'); __battleroom.closeSettings(); __battleroom.openHelp('title'); }); await wait(100); over['320 help'] = await ovf(); await B(page, () => { __battleroom.closeHelp(); __battleroom.openArena(); }); await wait(100); over['320 arena'] = await ovf(); await B(page, () => { __battleroom.toTitle(); __battleroom.openSettings('title'); }); await page.setViewportSize({ width: 400, height: 800 }); await wait(200);
   // the armed reset button has the longest words on the screen: it must fit, on the plate, at the narrowest phone
   await page.click('#resetSettings');
   for (const px of [400, 320]) { await page.setViewportSize({ width: px, height: 700 }); await wait(200); const fit = await B(page, () => { const b = document.getElementById('resetSettings'), r = b.getBoundingClientRect(), p = b.closest('.plate').getBoundingClientRect(); return { text: b.textContent, inPlate: r.left >= p.left - 1 && r.right <= p.right + 1, w: Math.round(r.width), plate: Math.round(p.width) }; }); over[`${px} settings, reset armed`] = await ovf(); fits[px] = fit; }
   await page.setViewportSize({ width: 400, height: 800 }); await wait(200);
   await B(page, () => { __battleroom.closeSettings(); __battleroom.startBattle(0); __battleroom.skipIntro(); }); await wait(600); over['400 HUD'] = await ovf();
-  check('nothing overflows sideways on the title at 400, 360 and 320 px, on Settings at 400 and at 320 with the keys open, on Help and the arena at 320, or on the HUD at 400; and the armed reset button fits on its plate at 400 and 320 px', Object.keys(over).length === 10 && Object.values(over).every(o => !o) && [400, 320].every(px => fits[px] && fits[px].inPlate && fits[px].text === 'Click again to reset'), { over, fits });
+  check('nothing overflows sideways on the title at 400, 360 and 320 px, on Settings at 400 and at 320 with the keys open, on Help and the arena at 320, or on the HUD at 400; and the armed reset button fits on its plate at 400 and 320 px', Object.keys(over).length === 10 && Object.values(over).every(o => !o) && [400, 320].every(px => fits[px] && fits[px].inPlate && fits[px].text === 'Again to reset'), { over, fits });
   await page.close();
 
   /* ---------- multiplayer: two players in separate browsers, through the real lobby ---------- */

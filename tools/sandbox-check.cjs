@@ -100,7 +100,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
       // today's cut starts no arc; a real swing starts one on the press and it is over within 30 ticks
       if (sw) ok = ok && (v === 'today' ? sw.on < 0 : sw.on >= 1 && sw.off > sw.on && sw.off <= 30) && (s.map ? sw.map === s.map : sw.map !== 'dojo') && sw.apart < 20;
       if (sty) ok = ok && sty.fast.st === 'fast' && sty.strong.st === 'strong' && sty.strong.len > sty.fast.len && sty.medium.second && sty.medium.gap === 0 && sty.medium.n === 1 && sty.medium.told.counts.chains >= 1;
-      if (lvl) ok = ok && lvl.start === 2 && lvl.live === 0 && lvl.told === 'level: easier' && /level=0/.test(lvl.link);
+      if (lvl) ok = ok && lvl.start === 2 && lvl.live === 0 && lvl.told === 'level: easy' && /level=0/.test(lvl.link);
       if (s.id === 'whip-guard') ok = ok && end.armed && end.guarded && end.landed;
       if (fo) ok = ok && fo.trunks === 36 && fo.boughs === 6 && fo.gravity > 0 && fo.fell > 0.8 && fo.roped && fo.held && fo.rose > 2 && fo.readout && fo.readout.rope > 5 && fo.letGo && fo.fellAgain > 1;
       if (s.id === 'wilds') ok = ok && wi && wi.map === 'wilds' && wi.town && wi.houses > 0 && wi.gravity > 0 && wi.roped && wi.onRoof;

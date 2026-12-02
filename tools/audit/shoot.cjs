@@ -91,7 +91,9 @@ async function walk(vp) {
   await step('help', async () => { await click('#helpBtn'); await shotScroll('help', 'help'); await click('#helpClose'); });
   await step('settings', async () => {
     await click('#settingsBtn'); await shotScroll('settings', 'settings');
-    if (!touch) { await B(() => { document.querySelector('details.keys').open = true; document.querySelector('details.keys').scrollIntoView(); }); await shot('settings-keys'); await click('#keymap .keybtn'); await shot('settings-keys-listening'); await page.keyboard.press('Escape'); await B(() => { document.querySelector('details.keys').open = false; }); }
+    for (const tab of ['feel', 'presets', 'look', 'screen', 'sound', 'hands']) { await B(t => __battleroom.showTab(t), tab); await shotScroll(`settings-${tab}`, 'settings'); } // Settings is in tabs: each one's picture
+    if (!touch) { await B(() => __battleroom.showTab('keys')); await shot('settings-keys'); await click('#keymap .keybtn'); await shot('settings-keys-listening'); await page.keyboard.press('Escape'); }
+    await B(() => __battleroom.showTab('play'));
     await B(() => document.getElementById('resetSettings').scrollIntoView()); await click('#resetSettings'); await shot('settings-reset-armed'); await wait(4200); await click('#settingsClose');
   });
   await step('arena', async () => { await click('#arenaBtn'); await shotScroll('arena', 'arena'); await click('.mode-card[data-m="survival"]'); await click('#arenaSide button[data-v="1"]'); await shot('arena-survival-drift'); await click('#arenaSide button[data-v="0"]'); await click('.mode-card[data-m="tdm"]'); await click('#arenaBack'); });

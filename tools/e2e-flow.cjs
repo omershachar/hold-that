@@ -50,15 +50,15 @@ async function flowChecks({ browser, check, watch }) {
     const intoPlay = async () => { await until(page, () => ['intro', 'play'].includes(__battleroom.state.mode), 60000); await page.evaluate(() => __battleroom.skipIntro()); return until(page, () => __battleroom.state.mode === 'play', 30000); };
     const read = () => page.evaluate(() => { const b = __battleroom, w = b.world, side = s => w.soldiers.filter(m => m.army.side === s && !m.dormant).length;
       return { mode: b.state.mode, map: w.map, arena: w.arena || null, g: w.gravity, giants: (w.giants || []).length, arms: w.arms, lines: w.lines, swing: w.swing, sides: [side(0), side(1)], tune: b.tune.values(), grav: document.body.classList.contains('grav'), title: !document.getElementById('title').hidden }; });
-    const leave = async () => { await page.keyboard.press('Escape'); await until(page, () => __battleroom.state.mode === 'pause'); const tune = await page.evaluate(() => !document.getElementById('pauseTune').disabled); await page.click('#pause #quitBtn'); await until(page, () => __battleroom.state.mode === 'title'); return tune; };
+    const leave = async () => { await page.keyboard.press('Escape'); await until(page, () => __battleroom.state.mode === 'pause'); const tune = await page.evaluate(() => __battleroom.tune.ok()); await page.click('#pause #quitBtn'); await until(page, () => __battleroom.state.mode === 'title'); return tune; };
     await page.click('#title #giantsBtn'); const shown = await until(page, () => __battleroom.state.mode === 'giants' && !document.getElementById('giants').hidden && document.getElementById('title').hidden);
     const cards = await page.evaluate(() => [...document.querySelectorAll('#giants .field-card')].map(c => c.dataset.map + (c.querySelector('svg') ? ':pic' : '')));
     await page.keyboard.press('Escape'); const escBack = await until(page, () => __battleroom.state.mode === 'title' && !document.getElementById('title').hidden);
     check('giants: the title opens the Giants screen with its three rooms, each with a picture, and Esc goes back to the title', shown && cards.join() === 'forest:pic,wilds:pic,deepwood:pic' && escBack, { shown, cards, escBack });
     // a hunt in the forest, the giants at their worst and the bots harder: the world is the workbench's (gravity, two swords, the real swing, ropes) and the panel holds the choice
-    await page.click('#title #giantsBtn'); await page.click('#giants .field-card[data-map="forest"]'); await page.click('#giantsMode button[data-v="hunt"]'); await page.click('#giantsFury button[data-v="2"]'); await page.click('#giantsBots button[data-v="2"]');
+    await page.click('#title #giantsBtn'); await page.click('#giants .field-card[data-map="forest"]'); await page.click('#giantsMode button[data-v="hunt"]'); await page.click('#giantsFury button[data-v="2"]'); await page.click('#giants .pick'); await page.click('#settings #sDiff button[data-v="2"]'); await page.click('#settings #settingsClose');
     await page.click('#giants #giantsLaunch'); const played = await intoPlay(); const hunt = await read(); const tuned = await leave(); const after = await read();
-    check('giants: a hunt in the forest started from the menus has gravity, giants, two swords, the real swing and ropes, the fury and the bots as picked, and Tune in its pause menu; Leave is the title again, weightless with no giant left', played && hunt.map === 'forest' && hunt.arena === 'hunt' && hunt.g > 0 && hunt.giants > 0 && hunt.arms === 'twin' && hunt.swing && hunt.lines && hunt.grav && hunt.sides.join() === `${FIELD_MODES.hunt.team},0` && hunt.tune.fury === 2 && hunt.tune.botsK === 2 && tuned && after.title && after.g === 0 && after.giants === 0 && !after.grav && !after.arena, { played, hunt, tuned, after });
+    check('giants: a hunt in the forest started from the menus has gravity, giants, two swords, the real swing and ropes, the fury and the bots as picked, and the tuning used in it; Leave is the title again, weightless with no giant left', played && hunt.map === 'forest' && hunt.arena === 'hunt' && hunt.g > 0 && hunt.giants > 0 && hunt.arms === 'twin' && hunt.swing && hunt.lines && hunt.grav && hunt.sides.join() === `${FIELD_MODES.hunt.team},0` && hunt.tune.fury === 2 && hunt.tune.botsK === 2 && tuned && after.title && after.g === 0 && after.giants === 0 && !after.grav && !after.arena, { played, hunt, tuned, after });
     // a duel in the deepwood: the clock runs out, Play again builds the same room, and Leave is the title again
     await page.click('#title #giantsBtn'); await page.click('#giants .field-card[data-map="deepwood"]'); await page.click('#giantsMode button[data-v="duel"]');
     await page.click('#giants #giantsLaunch'); const played2 = await intoPlay(); const duel = await read();
@@ -75,32 +75,38 @@ async function flowChecks({ browser, check, watch }) {
     await page.context().close(); await app.close();
   }
 
-  /* ---------- the tuning panel: a forest battle of your own is tuned from the pause menu; a weightless one is not ---------- */
+  /* ---------- the tuning: a forest battle of your own is tuned from Settings → Feel in its pause menu, and F2; a weightless one is not ---------- */
   {
     const { app, url } = await serve(), page = await open(url), panel = () => page.evaluate(() => !document.getElementById('tune').hidden);
     const forest = async () => { await page.evaluate(() => { const b = __battleroom; b.startBattle('duel', { side: 0, map: 'forest' }); b.skipIntro(); b.setManual(true); }); await until(page, () => __battleroom.state.mode === 'play'); };
     await forest(); await page.keyboard.press('Escape'); await until(page, () => __battleroom.state.mode === 'pause');
-    const offered = await page.evaluate(() => ({ on: !document.getElementById('pauseTune').disabled, note: document.getElementById('pauseTuneNote').hidden }));
-    await page.click('#pauseTune'); const opened = await until(page, () => !document.getElementById('tune').hidden);
+    await page.click('#pause #pauseSettings'); await page.click('#settings .set-tabs [data-tab="feel"]');
+    const offered = await page.evaluate(() => ({ on: __battleroom.tune.ok(), icon: !document.getElementById('feelWhere').classList.contains('off'), here: !!document.querySelector('#settings #feelHost label[data-k="g"]') }));
     // gravity's slider, moved as a hand moves it: the running world's number changes at once
-    await page.evaluate(() => { const i = document.querySelector('#tune label[data-k="g"] input'); i.value = 18; i.dispatchEvent(new Event('input', { bubbles: true })); });
-    const moved = await page.evaluate(() => ({ g: __battleroom.world.gravity, out: document.querySelector('#tune label[data-k="g"] output').textContent, set: document.querySelector('#tune label[data-k="g"]').classList.contains('set'), say: document.querySelector('#tune .tune-card[data-card="fall"] .say').textContent }));
-    check('tune: a forest battle offers Tune in the pause menu; the panel opens beside the battle, and gravity\'s slider changes the running world at once and says it in words', offered.on && offered.note && opened && moved.g === 18 && /x as built/.test(moved.out) && moved.set && /^A 20 m fall takes/.test(moved.say), { offered, moved });
-    await page.click('#tune .wp button[data-p="brutal"]'); const brutal = await page.evaluate(() => ({ v: __battleroom.tune.values(), g: __battleroom.world.gravity }));
-    check('tune: the Brutal preset puts its own gravity, stagger speed, tank and bot level in force', brutal.g === BRUTAL.g && brutal.v.hurt === BRUTAL.hurt && brutal.v.gas === BRUTAL.gas && brutal.v.botsC === BRUTAL.botsC, { v: brutal.v, g: brutal.g, BRUTAL });
-    await page.click('#tune .tune-tabs button[data-c="mine"]'); await page.fill('#tuneName', 'Heavy check'); await page.click('#tuneSave');
+    await page.evaluate(() => { const i = document.querySelector('#settings label[data-k="g"] input'); i.value = 18; i.dispatchEvent(new Event('input', { bubbles: true })); });
+    const moved = await page.evaluate(() => ({ g: __battleroom.world.gravity, out: document.querySelector('#settings label[data-k="g"] output').textContent, set: document.querySelector('#settings label[data-k="g"]').classList.contains('set'), say: document.querySelector('#settings .tune-card[data-card="fall"] .say').textContent }));
+    check('tune: a forest battle\'s pause menu opens Settings, whose Feel tab is the tuning, said to be used here; gravity\'s slider changes the running world at once and says it in words', offered.on && offered.icon && offered.here && moved.g === 18 && /x as built/.test(moved.out) && moved.set && /^A 20 m fall takes/.test(moved.say), { offered, moved });
+    await page.click('#settings .set-tabs [data-tab="presets"]'); await page.click('#settings .ptile[data-id="b:brutal"]'); const brutal = await page.evaluate(() => ({ v: __battleroom.tune.values(), g: __battleroom.world.gravity }));
+    check('tune: the Brutal tile puts its own gravity, stagger speed, tank and bot level in force', brutal.g === BRUTAL.g && brutal.v.hurt === BRUTAL.hurt && brutal.v.gas === BRUTAL.gas && brutal.v.botsC === BRUTAL.botsC, { v: brutal.v, g: brutal.g, BRUTAL });
+    await page.fill('#tuneName', 'Heavy check'); await page.click('#tuneSave');
     await page.reload(); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 });
-    const fresh = await page.evaluate(() => __battleroom.tune.values().hurt); await forest(); await page.keyboard.press('F2'); await until(page, () => !document.getElementById('tune').hidden);
-    await page.click('#tune .tune-tabs button[data-c="mine"]'); const listed = await page.evaluate(() => document.getElementById('tuneSets').textContent);
-    await page.click('#tuneSets button[data-load="0"]'); const back = await page.evaluate(() => ({ g: __battleroom.world.gravity, gas: __battleroom.tune.values().gas }));
-    check('tune: a reload puts the rules\' own numbers back, and a set saved under a name comes back and loads (F2 opens the panel)', fresh === GRAV.hurt && /Heavy check/.test(listed) && back.g === BRUTAL.g && back.gas === BRUTAL.gas, { fresh, listed: listed.slice(0, 80), back });
+    const fresh = await page.evaluate(() => __battleroom.tune.values().hurt);
+    // made the default on the title, a saved set is what the next battle of your own starts with, and what a reload loads
+    await page.click('#title #settingsBtn'); await page.click('#settings .set-tabs [data-tab="presets"]'); const listed = await page.evaluate(() => document.getElementById('presetTiles').textContent);
+    await page.click('#settings .ptile[data-id="s:Heavy check"]'); await page.click('#presetDefault'); await page.click('#settings #settingsClose');
+    await page.reload(); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 });
+    await forest(); const back = await page.evaluate(() => ({ g: __battleroom.world.gravity, gas: __battleroom.tune.values().gas, star: null }));
+    await page.keyboard.press('F2'); const docked = await until(page, () => !document.getElementById('tune').hidden && !!document.querySelector('#tune label[data-k="g"]'));
+    check('tune: a reload puts the rules\' own numbers back; a saved set is a tile, and made the default (★) it is what a reload and the next forest battle start with; F2 opens the cards beside the battle', fresh === GRAV.hurt && /Heavy check/.test(listed) && back.g === BRUTAL.g && back.gas === BRUTAL.gas && docked, { fresh, listed: listed.slice(0, 80), back, docked });
     await page.keyboard.press('F2'); const shut = !(await panel());
+    // As built made the default again: the rules' own from the next reload
+    await page.evaluate(() => { __battleroom.toTitle(); __battleroom.openSettings('title', 'presets'); }); await page.click('#settings .ptile[data-id="b:built"]'); await page.click('#presetDefault'); await page.click('#settings #settingsClose');
     // a weightless battle: no panel, the rules' own numbers, the button greyed with its one sentence
     await page.evaluate(() => { const b = __battleroom; b.startBattle('duel', { side: 0 }); b.skipIntro(); b.setManual(true); }); await until(page, () => __battleroom.state.mode === 'play');
     const plain = await page.evaluate(() => ({ g: __battleroom.world.gravity, hurt: __battleroom.tune.values().hurt, gas: __battleroom.tune.values().gas })); await page.keyboard.press('F2'); const noPanel = !(await panel());
-    await page.keyboard.press('Escape'); await until(page, () => __battleroom.state.mode === 'pause');
-    const greyed = await page.evaluate(() => ({ off: document.getElementById('pauseTune').disabled, note: !document.getElementById('pauseTuneNote').hidden && document.getElementById('pauseTuneNote').textContent }));
-    check('tune: in a weightless battle the panel does not open, the rules\' own numbers are in force, and Tune is greyed with one sentence', shut && plain.g === 0 && plain.hurt === GRAV.hurt && plain.gas === GRAV.gas && noPanel && greyed.off && /room with gravity/.test(greyed.note), { shut, plain, noPanel, greyed });
+    await page.keyboard.press('Escape'); await until(page, () => __battleroom.state.mode === 'pause'); await page.click('#pause #pauseSettings'); await page.click('#settings .set-tabs [data-tab="feel"]');
+    const greyed = await page.evaluate(() => ({ off: document.getElementById('feelWhere').classList.contains('off'), note: document.getElementById('feelWhereTip').textContent }));
+    check('tune: in a weightless battle the side panel does not open, the rules\' own numbers are in force, and Feel\'s icon is crossed out', shut && plain.g === 0 && plain.hurt === GRAV.hurt && plain.gas === GRAV.gas && noPanel && greyed.off && /weightless/.test(greyed.note), { shut, plain, noPanel, greyed });
     await page.context().close(); await app.close();
   }
   if (process.env.ONLY === 'tune') return;
@@ -286,7 +292,7 @@ async function flowChecks({ browser, check, watch }) {
     await host.click('#settingsBtn'); await shows(host, 'settings'); const rowOff = await keyRow(host); await host.click('#settingsClose');
     const off = await duel(host);
     check('flow: with the real swing off a duel has no swing, a cut starts no arc and the style key does nothing', off.swing === false && off.hand === 'blade' && !off.arc && off.style === 'medium' && off.set === 'medium' && off.line === 'In hand' && !rowOff, { ...off, rowOff });
-    await host.click('#settingsBtn'); await shows(host, 'settings'); await host.click('#settings #sSwing button[data-v="1"]'); const rowOn = await keyRow(host); await host.click('#settingsClose');
+    await host.click('#settingsBtn'); await shows(host, 'settings'); await host.evaluate(() => __battleroom.showTab('hands')); await host.click('#settings #sSwing button[data-v="1"]'); const rowOn = await keyRow(host); await host.click('#settingsClose');
     const on = await duel(host);
     check('flow: with the real swing on a duel has it, a cut puts the blade on an arc, and the style key changes the style', on.swing === true && on.arc && on.style === 'strong' && on.set === 'strong' && on.line === 'In hand · strong' && rowOn, { ...on, rowOn });
     // a room made by a host with the setting on: everyone reads it in the room, and a guest whose own setting is off gets a mirror with the swing

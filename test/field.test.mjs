@@ -1,7 +1,7 @@
 // The giants' screen: what a pick starts (src/client/field.js), against real worlds built from it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FIELD_MAPS, FIELD_MODES, fieldPick, fieldPlan, fieldBestKey, mapIcon, fieldGiants } from '../src/client/field.js';
+import { FIELD_MAPS, FIELD_MODES, mergeBots, fieldPick, fieldPlan, fieldBestKey, mapIcon, fieldGiants } from '../src/client/field.js';
 import { createWorld, MODES, DEV_MAPS, mapGravity } from '../src/sim/index.js';
 
 test('a saved pick that is broken or from an older page falls back field by field to the defaults', () => {
@@ -48,4 +48,8 @@ test('each room has its own picture, drawn with a giant in it', () => {
   const pics = FIELD_MAPS.map(mapIcon); assert.equal(new Set(pics).size, 3);
   for (const p of pics) { assert.match(p, /^<svg [^>]*viewBox="0 0 96 56"/); assert.match(p, /class="gi"/); assert.ok(!/NaN|undefined/.test(p)); }
   for (const m of FIELD_MAPS) { const p = mapIcon(m, false); assert.ok(!/class="gi"/.test(p), `${m} with No giants draws none`); assert.match(p, /class="tr"/); }
+});
+
+test('the Giants screen\'s old bot level is read into the one Bots control only when it was picked away from the default', () => {
+  assert.equal(mergeBots(1, { bots: 2 }), 2); assert.equal(mergeBots(2, { bots: 1 }), 2); assert.equal(mergeBots(0, null), 0); assert.equal(mergeBots(1, { bots: 9 }), 1);
 });

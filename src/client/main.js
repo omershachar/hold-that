@@ -23,9 +23,9 @@ import { KEY, actionOf, actionsFor, ROLL_ACTIONS, nextStyle, styleCode, rebind, 
 import { WORDS, say, form, tipFor, bladeWord, swordsWord, gravStatus, gravHint, gravImpact, gravSay, gravityOn, sayIn, tookDown, gravSurfaceKey } from './words.js';
 import { NEWS } from './news.js';
 import { makeCoach, coachBattle, coachLearn, coachOffer, coachHurt, coachTrack, coachNow, ropeRush, ropeToTrunk, hangingOnTrunk } from './coach.js';
-import { makeTuner } from './tunepanel.js';
+import { makeTuner, PRESET } from './tunepanel.js';
 import { FURY_SAY } from './tune.js';
-import { FIELD_MAPS, FIELD_MODES, FURY, LEVELS, fieldGiants, fieldHasGiants, fieldPick, fieldPlan, fieldBestKey, mapIcon } from './field.js';
+import { FIELD_MAPS, FIELD_MODES, FURY, mergeBots, fieldGiants, fieldHasGiants, fieldPick, fieldPlan, fieldBestKey, mapIcon } from './field.js';
 import { dlog, enableDiagnostics } from './diag.js';
 import { judgeFps, drawAttract } from './autoquality.js';
 import { NetClient, probeServer } from './net.js';
@@ -221,6 +221,7 @@ function computeScore(result, how) {
   const rank = RANKS.find(([, min]) => score >= min)[0];
   return { score, rank, medals, enemyFrozen, enemyTotal: foes.length, oursOut, acc };
 }
+const botsWord = () => WORDS.set.levels[SET.diff] ?? WORDS.set.levels[1]; // the bots' skill: Easy, Even, Hard (SET.diff 0, 1, 2 as before)
 function showEnd() {
   if (state.watching) return showWatchEnd();
   const { result, how, who } = state.result; const sc = state.score; const st = me().stats; const called = world.called;
@@ -235,7 +236,7 @@ function showEnd() {
   };
   const def = currentDef();
   if (world.arena) return showArenaEnd(result, how, who);
-  $('endEyebrow').textContent = state.training ? 'Training · result' : `${def.eyebrow.split('·')[0].trim()} · ${def.name} · ${state.online ? 'online' : DIFF[SET.diff].name}`;
+  $('endEyebrow').textContent = state.training ? 'Training · result' : `${def.eyebrow.split('·')[0].trim()} · ${def.name} · ${state.online ? 'online' : botsWord()}`;
   const v = $('verdict'); v.textContent = result === 'win' ? (how === 'gate' ? 'Gate' : how === 'training' ? 'Cleared' : 'Victory') : result === 'draw' ? 'Draw' : how === 'gate' ? 'Gate lost' : 'Frozen'; v.className = 'verdict ' + result;
   $('endHow').textContent = HOW[how];
   $('end').querySelector('.rankline').hidden = state.training;
@@ -259,7 +260,7 @@ function showArenaEnd(result, how, who) {
   const def = currentDef(), sc = state.score, st = me().stats, side = mySide(), sv = world.sv, [a, b] = [world.score[side], world.score[1 - side]];
   const drift = sv && side === 1;
   if (world.arena === 'hunt') return showHuntEnd(result, def, sc, st);
-  $('endEyebrow').textContent = `${def.eyebrow} · ${def.name} · ${ourArmy().name} · ${state.online ? 'online' : DIFF[SET.diff].name}`;
+  $('endEyebrow').textContent = `${def.eyebrow} · ${def.name} · ${ourArmy().name} · ${state.online ? 'online' : botsWord()}`;
   const v = $('verdict');
   v.textContent = sv ? ((result === 'win') === !drift ? 'Survived' : 'Overrun') : result === 'win' ? (how === 'capture' ? 'Captured' : 'Victory') : result === 'draw' ? 'Draw' : 'Defeated';
   if (drift) v.textContent = result === 'win' ? 'Overrun' : 'Repelled';
@@ -290,7 +291,7 @@ function showArenaEnd(result, how, who) {
 // the end of a hunt: every giant dead in so long, or the time run out with so many left; how often you were eaten, and medals for necks cut
 function showHuntEnd(result, def, sc, st) {
   const h = huntCount(), H = WORDS.hunt, R_ = H.rows;
-  $('endEyebrow').textContent = `${def.eyebrow} · ${def.name} · ${ourArmy().name} · ${DIFF[SET.diff].name}`;
+  $('endEyebrow').textContent = `${def.eyebrow} · ${def.name} · ${ourArmy().name} · ${botsWord()}`;
   const v = $('verdict'); v.textContent = result === 'win' ? H.verdict.win : H.verdict.loss; v.className = 'verdict ' + result;
   $('endHow').textContent = result === 'win' ? H.won(h) : H.lost(h);
   $('end').querySelector('.rankline').hidden = false;
@@ -772,7 +773,7 @@ const ORDER_ACTIONS = ['follow', 'hold', 'gate', 'spread', 'lock'];
 const typing = e => e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA');
 window.addEventListener('keydown', e => {
   setPadMode(false);
-  if (typing(e)) return; // the lobby's name and address fields
+  if (typing(e)) { if (e.code === 'Escape' && state.mode === 'settings' && !e.repeat) { e.target.blur(); closeSettings(); } return; } // the lobby's fields, a slider, a preset's name: Esc still backs out of Settings
   if (e.code === 'F2' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat) { e.preventDefault(); toggleTune(); return; } // the tuning panel
   if (e.code === 'Escape' && TP.open && !e.repeat) { TP.close(); return; }
   if (e.repeat) { if (e.code === KEY.push || e.code === KEY.map) e.preventDefault(); return; }
@@ -997,7 +998,7 @@ function padMenu(b, hit, dt) {
   const root = $(id), items = padItems(root); if (!items.length) return;
   let cur = document.activeElement, at = items.indexOf(cur);
   // a redraw took the lit button away: the same place in the list. A new screen: its main button
-  if (at < 0) { const main = id === 'settings' ? $('sSens') : items.find(e => e.classList.contains('btn') && !e.classList.contains('ghost')); at = padMenuAt.i >= 0 ? Math.min(padMenuAt.i, items.length - 1) : Math.max(0, items.indexOf(main)); cur = items[at]; cur.focus(); }
+  if (at < 0) { const main = id === 'settings' ? root.querySelector('.set-tabs [aria-selected="true"]') : items.find(e => e.classList.contains('btn') && !e.classList.contains('ghost')); at = padMenuAt.i >= 0 ? Math.min(padMenuAt.i, items.length - 1) : Math.max(0, items.indexOf(main)); cur = items[at]; cur.focus(); }
   padMenuAt.i = at;
   if (pad.ry) root.scrollBy(0, pad.ry * 24);
   const dy = (b(13) ? 1 : 0) - (b(12) ? 1 : 0) || (Math.abs(pad.ly) > 0.5 && Math.abs(pad.ly) >= Math.abs(pad.lx) ? Math.sign(pad.ly) : 0), dx = dy ? 0 : (b(15) ? 1 : 0) - (b(14) ? 1 : 0) || (Math.abs(pad.lx) > 0.5 ? Math.sign(pad.lx) : 0);
@@ -1575,7 +1576,9 @@ function tuneOk() { return !!world && world.gravity > 0 && !state.online && !sta
 const TP = makeTuner({ world: () => world, gore: () => { setGore(SET.gore); syncSettingsUI(); }, ok: tuneOk, watching: () => state.watching, watch: spectateOwn, next: d => cycleFollow(d), free: () => toggleFree(), freeOn: () => !!V.free,
   sideName: side => { const a = world && world.armies.find(a => a.side === side); return a ? a.short : ['Kestrel', 'Condor'][side]; },
   closed: () => { if (state.mode === 'play' && !state.paused && !state.watching) { $('lockhint').hidden = isTouch || input.pad || !!document.pointerLockElement || P.dragLook; focusGame(); } } });
-// F2 or the pause menu's Tune: the panel at the side, the battle beside it, held until you let it run. Elsewhere one line says where it works
+// the default preset (Settings → Presets, ★): what a battle of your own starts with, from the first one after a reload
+TP.set(PRESET.startVals());
+// F2: the Feel tab at the side, the battle beside it, held until you let it run. Elsewhere one line says where it works
 function toggleTune() {
   if (TP.open) { TP.close(); return; }
   if (state.mode !== 'play' && state.mode !== 'pause') return;
@@ -1585,7 +1588,6 @@ function toggleTune() {
   if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) { } }
   TP.openPanel(); Audio.click();
 }
-$('pauseTune').addEventListener('click', () => toggleTune());
 
 /* ================= screens ================= */
 const screens = ['title', 'brief', 'pause', 'end', 'settings', 'mp', 'arena', 'giants', 'help', 'news'];
@@ -1596,8 +1598,6 @@ function togglePause(force) {
   state.mode = state.paused ? 'pause' : 'play'; P.charge = null; P.bladeHold = null; keys.clear(); tuckUp(); P.lineAim = null; P.markS = null; // the rope's mark is looked up afresh on resume
   { const eye = document.querySelector('#pause .eyebrow'), w = state.watching; eye.textContent = w ? WORDS.pause.eyebrowWatching : WORDS.pause.eyebrow; eye.hidden = !eye.textContent; document.querySelector('#pause h2').textContent = w ? WORDS.pause.headingWatching : WORDS.pause.heading; }
   $('quitBtn').textContent = state.watching || state.online ? WORDS.pause.leaveRoom : WORDS.pause.leave;
-  $('pauseTune').hidden = !!state.online; // an online room is never tuned, and a watcher's menu is just Leave
-  $('pauseTune').disabled = !tuneOk(); $('pauseTuneNote').hidden = tuneOk() || state.watching || state.online; // greyed, with its one sentence, where tuning does not work
   $('pauseLine').textContent = state.watching ? say(WORDS.pause.watching, {}, isTouch ? 'touch' : 'key') : state.online ? WORDS.pause.online : WORDS.pause.alone;
   // a pause that did not come from Esc (gamepad Start, a lost tab) must still free the mouse, or Resume cannot be clicked
   if (state.paused && document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) { } }
@@ -1613,12 +1613,12 @@ $('pauseSound').hidden = !isTouch; $('pauseSound').addEventListener('click', () 
 let chosen = 0;
 function renderChips() {
   $('battleChips').innerHTML = BATTLES.map((b, i) => { const e = store.get('standings', {})[i]; return `<button class="chip${i >= state.unlocked ? ' locked' : ''}" data-i="${i}" aria-pressed="${i === chosen}">Drill ${i + 1} · ${b.name}${e ? `<span class="rank">${esc(e.rank)}</span>` : ''}</button>`; }).join('');
-  $('diffNote').textContent = `Difficulty: ${DIFF[SET.diff].name}. ${state.unlocked < 3 ? 'Win a drill to unlock the next; any drill can be practised.' : 'All drills unlocked.'}`;
+  $('diffNote').textContent = state.unlocked < 3 ? 'Win a drill to unlock the next; any drill can be practised.' : 'All drills unlocked.'; renderPicks();
 }
 $('battleChips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; chosen = +b.dataset.i; renderChips(); Audio.init(); Audio.click(); });
 function showBrief(i) {
   chosen = i; const b = BATTLES[i]; $('briefEyebrow').textContent = b.eyebrow; $('briefName').textContent = b.name;
-  $('briefEnemy').innerHTML = b.enemies.map(e => `<span class="enemy-tag" style="background:#${e.color.toString(16).padStart(6, '0')}"></span>${e.name}`).join(' · ') + ` · 40 each · <span class="enemy-tag" style="background:#4f9fd8"></span>Kestrel Army, 40, you lead toon 1 · ${DIFF[SET.diff].name}`;
+  $('briefEnemy').innerHTML = b.enemies.map(e => `<span class="enemy-tag" style="background:#${e.color.toString(16).padStart(6, '0')}"></span>${e.name}`).join(' · ') + ` · 40 each · <span class="enemy-tag" style="background:#4f9fd8"></span>Kestrel Army, 40, you lead toon 1 · ${botsWord()}`;
   $('briefText').textContent = b.text; $('briefTip').textContent = tipFor(i, b); state.mode = 'brief'; showOnly('brief');
 }
 // a phone: full screen, and landscape where the browser lets a page ask for it (it needs the tap that started the battle)
@@ -1664,7 +1664,7 @@ function renderArena() {
   $('arenaText').textContent = def.text; $('arenaTip').textContent = tipFor(mode, def);
   const names = sideNames(mode); $('arenaSide').innerHTML = names.map((n, i) => `<button data-v="${i}" aria-pressed="${state.side === i}">${esc(n)}</button>`).join('');
   $('arenaNote').textContent = mode === 'survival' ? (state.side === 1 ? 'You are one of the Drift: no gun, claws on the trigger, faster pushes, back out of a vent five seconds after you shatter. Three survivor bots hold the fort.' : `You and ${def.team - 1} bots hold the fort against ${def.waves} waves.`)
-    : `${def.team === 1 ? 'You against one bot' : `You and ${def.team - 1} bots against ${def.team}`} · ${DIFF[SET.diff].name} · first to ${def.scoreTo}${mode === 'ctf' ? ' captures' : ''}. Play it with people from Multiplayer.`;
+    : `${def.team === 1 ? 'You against one bot' : `You and ${def.team - 1} bots against ${def.team}`} · ${botsWord()} · first to ${def.scoreTo}${mode === 'ctf' ? ' captures' : ''}. Play it with people from Multiplayer.`;
 }
 function openArena() { state.mode = 'arena'; renderArena(); showOnly('arena'); }
 $('arenaBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openArena(); });
@@ -1674,6 +1674,8 @@ $('arenaBack').addEventListener('click', () => { Audio.click(); state.mode = 'ti
 $('arenaLaunch').addEventListener('click', () => { Audio.init(); Audio.click(); startBattle(state.arenaMode, { side: state.side }); lockMouse(); });
 /* ================= the giants' screen: the rooms with gravity, single player (field.js) ================= */
 let fieldSel = fieldPick(store.get('fieldPick', null));
+// the Giants screen's own bot level, from before there was one Bots control: read into it once (a level picked there that is not the default), then never again
+if (!store.get('botsMerged', false)) { SET.diff = mergeBots(SET.diff, store.get('fieldPick', null)); saveSettings(); store.set('botsMerged', true); }
 function renderGiantsMenu() {
   const G = WORDS.giants, p = fieldSel, root = $('giants'), seg = (list, cur, name) => list.map(v => `<button data-v="${v}" aria-pressed="${v === cur}">${esc(name(v))}</button>`).join('');
   const has = fieldHasGiants(p), hunt = p.mode === 'hunt'; // (No giants is the fury row's fourth button, `data-v="none"`; a hunt is the giants, so there it is disabled and the line says why)
@@ -1682,7 +1684,6 @@ function renderGiantsMenu() {
   const def = battleDef(p.mode); $('giantsModeLine').textContent = G.modes[p.mode].line({ team: FIELD_MODES[p.mode].team, scoreTo: def.scoreTo, minutes: Math.round(def.timeLimit / 60), giants: has });
   $('giantsFury').innerHTML = seg(FURY, has ? p.fury : null, f => G.furies[f]) + `<button data-v="none" aria-pressed="${!has}"${hunt ? ' disabled' : ''}>${esc(G.none)}</button>`;
   $('giantsFuryLine').textContent = !has ? G.noneLine : hunt ? `${FURY_SAY[p.fury]} ${G.noneHunt}` : FURY_SAY[p.fury];
-  $('giantsBots').innerHTML = seg(LEVELS, p.bots, l => G.levels[l]);
   const best = store.get('arenaStandings', {})[fieldBestKey(p.mode, p.map, has)], b = root.querySelector('#giantsBest'); b.hidden = !best; if (best) b.textContent = G.best({ rank: best.rank, score: (+best.score).toLocaleString() });
 }
 function openGiants() { state.mode = 'giants'; renderGiantsMenu(); showOnly('giants'); $('giants').scrollTop = 0; }
@@ -1690,20 +1691,38 @@ function closeGiants() { state.mode = 'title'; showOnly('title'); }
 $('giantsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openGiants(); });
 $('giants').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !$('giants').contains(b)) return;
   const card = b.closest('.field-card'), row = b.parentElement && b.parentElement.id;
-  if (card) fieldSel.map = card.dataset.map; else if (row === 'giantsMode') fieldSel.mode = b.dataset.v; else if (row === 'giantsFury') { if (b.dataset.v === 'none') fieldSel.giants = false; else { fieldSel.fury = +b.dataset.v; fieldSel.giants = true; } } else if (row === 'giantsBots') fieldSel.bots = +b.dataset.v; else return;
+  if (card) fieldSel.map = card.dataset.map; else if (row === 'giantsMode') fieldSel.mode = b.dataset.v; else if (row === 'giantsFury') { if (b.dataset.v === 'none') fieldSel.giants = false; else { fieldSel.fury = +b.dataset.v; fieldSel.giants = true; } } else return;
   fieldSel = fieldPick(fieldSel); store.set('fieldPick', fieldSel); renderGiantsMenu(); Audio.click(); });
 $('giantsBack').addEventListener('click', () => { Audio.click(); closeGiants(); });
 // Start: the fury and the bots' level go into the tuning panel (F2 shows them, and can change them while it runs), then the battle is built as the workbench builds it
-$('giantsLaunch').addEventListener('click', () => { Audio.init(); Audio.click(); const plan = fieldPlan(fieldSel); TP.set({ ...TP.vals, ...plan.tune }); startBattle(plan.battle, plan.opts); lockMouse(); });
+$('giantsLaunch').addEventListener('click', () => { Audio.init(); Audio.click(); const plan = fieldPlan({ ...fieldSel, bots: SET.diff }); TP.set({ ...TP.vals, ...plan.tune }); startBattle(plan.battle, plan.opts); lockMouse(); });
 
-let settingsReturn = 'title';
-function openSettings(from) { settingsReturn = from; state.mode = 'settings'; bindingAction = null; $('keyNote').hidden = true; disarmReset(); renderKeymap(); syncSettingsUI(); showOnly('settings'); }
-function closeSettings() { disarmReset(); saveSettings(); Audio.applyVolumes(); renderChips(); if (settingsReturn === 'pause') { state.mode = 'pause'; showOnly('pause'); } else { state.mode = 'title'; showOnly('title'); } }
+let settingsReturn = 'title', settingsTab = 'play';
+// one Settings screen, eight tabs, opened from the title, the pause menu or a pointer on a picker (a tab named), and closed back to it
+function openSettings(from, tab) { settingsReturn = from; state.mode = 'settings'; bindingAction = null; $('keyNote').hidden = true; disarmReset(); renderKeymap(); syncSettingsUI(); showOnly('settings'); showTab(tab || settingsTab); $('settings').scrollTop = 0; }
+function showTab(tab) {
+  if (!document.querySelector(`#settings .set-tabs [data-tab="${tab}"]`) || (tab === 'keys' && isTouch)) tab = 'play'; settingsTab = tab;
+  for (const b of $('settings').querySelectorAll('.set-tabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
+  for (const p of $('settings').querySelectorAll('.set-pane')) p.hidden = p.dataset.tab !== tab;
+  if (tab === 'feel') TP.mount($('feelHost')); if (tab === 'presets') TP.presets($('presetHost'));
+  // the icon that says where the tuning is used: crossed out in a battle that keeps the rules' own numbers
+  const off = settingsReturn === 'pause' && !tuneOk(), w = $('feelWhere'); w.hidden = tab !== 'feel' && tab !== 'presets'; w.classList.toggle('off', off); $('feelWhereTip').textContent = off ? WORDS.set.feelOff : WORDS.set.feelWhere;
+}
+$('settings').addEventListener('click', e => { const r = e.target.closest('.srow,.tk,.pic,.info,.feel-where'); for (const o of $('settings').querySelectorAll('.tipon')) if (o !== r) o.classList.remove('tipon'); if (r && r.querySelector('.tip')) r.classList.add('tipon'); });
+$('setTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; showTab(b.dataset.tab); Audio.click(); });
+function closeSettings() { disarmReset(); saveSettings(); Audio.applyVolumes(); renderChips();
+  const back = settingsReturn; state.mode = back; showOnly(back);
+  if (back === 'giants') renderGiantsMenu(); else if (back === 'arena') renderArena(); else if (back === 'brief') showBrief(chosen); else if (back === 'mp' && !$('mpLobby').hidden) showLobby(); renderPicks(); }
+// the pickers' pointer at Settings → Play: what a battle is set up with now (the room, the arms, the bots), one tap from the one place it is set
+function renderPicks() { const S = WORDS.set;
+  for (const b of document.querySelectorAll('.pick')) b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>`
+    + (b.dataset.only === 'bots' ? `<span>${esc(S.bots)}: ${esc(botsWord())}</span>` : `<span>${esc(MAPS[chosenMap()] || '')}</span><span>${esc(LOADOUTS[SET.arms] ? LOADOUTS[SET.arms].name : '')}</span><span>${esc(S.bots)}: ${esc(botsWord())}</span>`); }
+document.addEventListener('click', e => { const b = e.target.closest('.pick'); if (!b) return; const from = screens.find(n => !$(n).hidden); if (!from) return; Audio.init(); Audio.click(); openSettings(from, b.dataset.tab); });
 function syncSettingsUI() {
   document.body.classList.toggle('rollkeys', !!SET.rollKeys); // the title's line for Set down and the roll, and the phone's button
   $('sSens').value = SET.sens; $('sSensV').textContent = SET.sens.toFixed(1); $('sPadLook').value = SET.padLook; $('sPadLookV').textContent = SET.padLook.toFixed(1); $('sFov').value = SET.fov; $('sFovV').textContent = SET.fov; $('sMusic').value = SET.music; $('sMusicV').textContent = SET.music; $('sSfx').value = SET.sfx; $('sSfxV').textContent = SET.sfx;
   for (const [id, key] of SEGS) for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.v === SET[key]));
-  $('qualityNote').textContent = `Now rendering ${QUALITY[GFX.level].name} at ${QUALITY[GFX.level].scale.toFixed(2)}x scale${GFX.auto ? ' (auto)' : ''}.`;
+  $('qualityNote').textContent = WORDS.set.qualityTip({ name: QUALITY[GFX.level].name, scale: QUALITY[GFX.level].scale.toFixed(2), auto: GFX.auto }); for (const b of $('sMute').querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.v === (Audio.muted ? 1 : 0)));
 }
 function applyChosenQuality() { GFX.auto = SET.quality < 0; GFX.lowStreak = GFX.highStreak = 0; applyQuality(SET.quality < 0 ? AUTO_START : SET.quality, 'settings'); }
 const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sGore', 'gore'], ['sPreview', 'preview'], ['sLineHint', 'lineHint'], ['sAutoCatch', 'autoCatch'], ['sTrim', 'trim'], ['sHints', 'hints'], ['sRollKeys', 'rollKeys'], ['sCallouts', 'callouts'], ['sSwing', 'swing'], ['sMusicOn', 'musicOn']];
@@ -1712,37 +1731,40 @@ $('sPadLook').addEventListener('input', e => { SET.padLook = +e.target.value; $(
 $('sFov').addEventListener('input', e => { SET.fov = +e.target.value; $('sFovV').textContent = SET.fov; camera.fov = fitFov(); camera.updateProjectionMatrix(); });
 $('sMusic').addEventListener('input', e => { SET.music = +e.target.value; $('sMusicV').textContent = SET.music; Audio.applyVolumes(); });
 $('sSfx').addEventListener('input', e => { SET.sfx = +e.target.value; $('sSfxV').textContent = SET.sfx; Audio.applyVolumes(); Audio.click(); });
-for (const [id, key] of SEGS) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SET[key] = +b.dataset.v; if (key === 'musicOn') Audio.applyVolumes(); if (key === 'quality') applyChosenQuality(); if (key === 'gore') setGore(SET.gore); if (key === 'swing' || key === 'rollKeys') renderKeymap(); syncSettingsUI(); Audio.click(); });
+for (const [id, key] of SEGS) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SET[key] = +b.dataset.v; if (key === 'musicOn') Audio.applyVolumes(); if (key === 'quality') applyChosenQuality(); if (key === 'gore') setGore(SET.gore); if (key === 'swing' || key === 'rollKeys') renderKeymap(); if (key === 'diff') renderPicks(); syncSettingsUI(); Audio.click(); });
 $('settingsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openSettings('title'); });
 $('pauseSettings').addEventListener('click', () => { Audio.click(); openSettings('pause'); });
 $('settingsClose').addEventListener('click', () => { Audio.click(); closeSettings(); });
+$('sMute').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (+b.dataset.v !== (Audio.muted ? 1 : 0)) toggleMute(); syncSettingsUI(); Audio.click(); });
 $('resetStandings').addEventListener('click', () => { store.set('standings', {}); store.set('unlocked', 1); state.unlocked = 1; renderStandings(); renderChips(); Audio.click(); });
 /* Reset to defaults: two clicks rather than a browser dialog, which would block input. Everything it changes takes effect here, not at the next reload */
 let resetTimer = 0;
-function disarmReset() { clearTimeout(resetTimer); resetTimer = 0; const b = $('resetSettings'); b.textContent = 'Reset to defaults'; b.classList.remove('armed'); }
+function disarmReset() { clearTimeout(resetTimer); resetTimer = 0; const b = $('resetSettings'); b.textContent = WORDS.set.reset; b.classList.remove('armed'); }
 function resetToDefaults() {
   const wasMap = chosenMap(); resetSettings(); resetKeys(); bindingAction = null;
   if (Audio.muted) toggleMute();
   Audio.applyVolumes(); applyChosenQuality(); camera.fov = fitFov(); camera.updateProjectionMatrix();
   // the room behind the title menu follows the setting; a battle under the pause menu keeps its room
   if (chosenMap() !== wasMap && settingsReturn === 'title') { startBattle(0, { attract: true }); state.mode = 'settings'; }
-  renderKeymap(); renderOrderKeys(); renderMatch(); renderChips(); syncSettingsUI();
+  renderKeymap(); renderOrderKeys(); renderMatch(); renderChips(); syncSettingsUI(); renderPicks();
 }
-$('resetSettings').addEventListener('click', e => { Audio.click(); if (!resetTimer) { e.target.textContent = `${isTouch && !input.pad ? 'Tap' : 'Click'} again to reset`; e.target.classList.add('armed'); resetTimer = setTimeout(disarmReset, 4000); return; } disarmReset(); resetToDefaults(); });
+$('resetSettings').addEventListener('click', e => { Audio.click(); if (!resetTimer) { e.target.textContent = WORDS.set.resetSure; e.target.classList.add('armed'); resetTimer = setTimeout(disarmReset, 4000); return; } disarmReset(); resetToDefaults(); });
 $('introcard').addEventListener('click', skipIntro);
-/* the match, set up from any menu: every .match block is the same controls on the same settings. A room picked on the title
-   screen stands up behind the menu at once. Classic is guns only and no trim: a flight is a straight line, and nothing but a surface changes it */
-const TEAM_MAX = () => state.mode === 'arena' ? 16 : 40;
+/* the match, set up in Settings → Play (one .match block; the pickers point at it). A room picked on the title
+   screen stands up behind the menu at once. Bare is guns only and no trim: a flight is a straight line, and nothing but a surface changes it */
+const TEAM_MAX = () => settingsReturn === 'arena' ? 16 : 40;
 function renderMatch() {
   document.body.dataset.arms = SET.arms; if (isTouch) document.querySelector('#title .hint').textContent = `Sound starts on the first tap. A battle goes full screen; turn the phone sideways for the whole room. Drag anywhere to look, or drag on ${SET.arms === 'blades' ? 'Cut while you cut' : 'Fire while you shoot'}.`;
   const seg = (id, opts, cur) => `<div class="seg wrap" data-k="${id}">${Object.entries(opts).map(([v, n]) => `<button data-v="${v}" aria-pressed="${v === cur}">${n}</button>`).join('')}</div>`;
-  const side = (i, n) => `<div class="stepper" data-side="${i}"><span>${n}</span><button data-d="-1" aria-label="Fewer">−</button><b>${SET.teams[i] ?? 'Auto'}</b><button data-d="1" aria-label="More">+</button></div>`;
+  const side = (i, n) => `<div class="stepper" data-side="${i}"><span>${n}</span><button data-d="-1" aria-label="Fewer">−</button><b>${SET.teams[i] ?? WORDS.set.auto}</b><button data-d="1" aria-label="More">+</button></div>`;
+  const S = WORDS.set, ico = c => `<i class="si ${c}"></i>`;
   for (const el of document.querySelectorAll('.match')) el.innerHTML =
-    `<div class="setting"><label>Room</label>${seg('map', MAPS, chosenMap())}</div>` +
-    `<div class="setting"><label>Arms</label>${seg('arms', Object.fromEntries(Object.entries(LOADOUTS).map(([k, l]) => [k, l.name])), SET.arms)}</div>` +
-    `<div class="setting"><label>Ropes</label>${seg('lines', { on: 'On', off: 'Off' }, SET.lines === 'off' ? 'off' : 'on')}</div>` +
-    `<div class="setting"><label>Team sizes</label><div class="steppers">${side(0, 'Yours')}${side(1, 'Theirs')}</div></div>` +
-    `<div class="setting"><label>Preset</label><div class="seg wrap" data-k="preset"><button data-v="classic">Classic</button><button data-v="full">Full kit</button></div></div>`;
+    `<div class="srow"><label>${ico('room')}<span>${S.room}</span></label>${seg('map', MAPS, chosenMap())}</div>` +
+    `<div class="srow"><label>${ico('arms')}<span>${S.arms}</span></label>${seg('arms', Object.fromEntries(Object.entries(LOADOUTS).map(([k, l]) => [k, l.name])), SET.arms)}</div>` +
+    `<div class="srow"><label>${ico('ropes')}<span>${S.ropes}</span></label><div class="seg sw" data-k="lines"><button data-v="on" aria-label="On" aria-pressed="${SET.lines !== 'off'}"></button><button data-v="off" aria-label="Off" aria-pressed="${SET.lines === 'off'}"></button></div></div>` +
+    `<div class="srow"><label>${ico('teams')}<span>${S.teams}</span></label><div class="steppers">${side(0, S.yours)}${side(1, S.theirs)}</div></div>` +
+    `<div class="srow" tabindex="0"><label>${ico('kit')}<span>${S.kit}</span></label><div class="seg wrap" data-k="preset"><button data-v="bare">${S.kits.bare}</button><button data-v="full">${S.kits.full}</button></div><span class="tip">${S.kitTip}</span></div>`;
+  renderPicks();
 }
 document.addEventListener('click', e => {
   const m = e.target.closest('.match'); if (!m) return; const b = e.target.closest('button'); if (!b) return; Audio.click();
@@ -1751,9 +1773,9 @@ document.addEventListener('click', e => {
   else if (seg && seg.dataset.k === 'map') SET.map = b.dataset.v;
   else if (seg && seg.dataset.k === 'arms') SET.arms = b.dataset.v;
   else if (seg && seg.dataset.k === 'lines') SET.lines = b.dataset.v;
-  else if (seg && seg.dataset.k === 'preset') { if (b.dataset.v === 'classic') { SET.arms = 'guns'; SET.lines = 'off'; SET.trim = 0; SET.map = 'sphere'; } else { SET.lines = 'on'; SET.arms = DEFAULT_ARMS; SET.trim = 1; } }
+  else if (seg && seg.dataset.k === 'preset') { if (b.dataset.v === 'bare') { SET.arms = 'guns'; SET.lines = 'off'; SET.trim = 0; SET.map = 'sphere'; } else { SET.lines = 'on'; SET.arms = DEFAULT_ARMS; SET.trim = 1; } }
   saveSettings(); renderMatch();
-  if (chosenMap() !== wasMap && state.mode === 'title') { startBattle(0, { attract: true }); state.mode = 'title'; }
+  if (chosenMap() !== wasMap && state.mode === 'settings' && settingsReturn === 'title') { startBattle(0, { attract: true }); state.mode = 'settings'; } // the room behind the title follows it
 });
 renderMatch();
 $('gameVersion').textContent = `v${__APP_VERSION__}`;
@@ -1782,7 +1804,7 @@ function closeNews() { state.mode = 'title'; showOnly('title'); }
 function closeHelp() { if (helpReturn === 'title') { state.mode = 'title'; showOnly('title'); } else if (helpReturn === 'play') { state.mode = 'pause'; togglePause(false); } else { state.mode = 'pause'; showOnly('pause'); } }
 
 // the words on the page that name a key: a phone reads its buttons, and a pad in a phone's hand its own
-function settingWords() { for (const e of document.querySelectorAll('[data-words]')) e.textContent = say(WORDS.settings[e.dataset.words], {}, isTouch ? form() : 'key'); if (isTouch) $('sPadLook').closest('.setting').hidden = !input.pad; }
+function settingWords() { for (const e of document.querySelectorAll('[data-words]')) e.textContent = say(WORDS.settings[e.dataset.words], {}, isTouch ? form() : 'key'); if (isTouch) $('sPadLook').closest('.srow').hidden = !input.pad; }
 
 /* rebinding keys, in Settings */
 let bindingAction = null;
@@ -1791,7 +1813,7 @@ function renderTitleKeys() { for (const k of $('title').querySelectorAll('kbd[da
 renderTitleKeys(); document.body.classList.toggle('rollkeys', !!SET.rollKeys);
 function renderKeymap() {
   renderTitleKeys(); settingWords();
-  $('keymap').innerHTML = actionsFor(!!SET.swing || styleMine(), !!SET.rollKeys).map(([group, list]) => `<h3>${group}</h3>${list.map(([id, label]) => `<div class="setting"><label>${label}</label><button class="keybtn${bindingAction === id ? ' listening' : ''}" data-act="${id}">${bindingAction === id ? 'Press a key…' : keyName(KEY[id])}</button></div>`).join('')}`).join('');
+  $('keymap').innerHTML = actionsFor(!!SET.swing || styleMine(), !!SET.rollKeys).map(([group, list]) => `<h3>${group}</h3>${list.map(([id, label]) => `<div class="srow" tabindex="0"><label>${esc(WORDS.set.keyNames[id] || label)}</label><button class="keybtn${bindingAction === id ? ' listening' : ''}" data-act="${id}">${bindingAction === id ? 'Press a key…' : keyName(KEY[id])}</button><span class="tip">${label}</span></div>`).join('')}`).join('');
 }
 // a browser's key (Ctrl, Alt, the system key) is refused with a word, and the button goes on listening for another
 function finishBinding(code) { const ok = code === 'Escape' || rebind(bindingAction, code); $('keyNote').hidden = ok; if (!ok) { $('keyNote').textContent = WORDS.settings.browserKey; return; } bindingAction = null; renderKeymap(); renderOrderKeys(); }
@@ -1843,7 +1865,7 @@ function updateHint(s) {
 /* ================= multiplayer lobby ================= */
 // The page talks to the server it was loaded from when that is a Battle Room server; the desktop app (or a
 // static host) asks for an address instead. Nothing about any particular host is built in
-const MP = { info: null, here: null, battle: 'versus', diff: 1, listTimer: 0 };
+const MP = { info: null, here: null, battle: 'versus', listTimer: 0 };
 const mpView = v => { for (const id of ['mpConnect', 'mpLobby', 'mpRoom']) $(id).hidden = id !== v; };
 const mpStatus = (t, bad) => { const el = $('mpStatus'); el.textContent = t || ''; el.style.color = bad ? 'var(--enemy)' : ''; };
 const BATTLE_NAMES = { versus: 'Versus', 0: 'Co-op · Drill 1', 1: 'Co-op · Drill 2', 2: 'Co-op · Drill 3', ...Object.fromEntries(Object.entries(MODES).map(([k, d]) => [k, d.name])) };
@@ -1928,8 +1950,8 @@ $('mpName').addEventListener('keydown', e => { if (e.key === 'Enter') connectOnc
 $('mpBack').addEventListener('click', () => { Audio.click(); toTitle(); });
 $('mp').addEventListener('click', e => { if (e.target.closest('button')) mpStatus(''); }, true); // a new try: the last refusal is old news
 $('mpDisconnect').addEventListener('click', () => { Audio.click(); leaveOnline(); mpView('mpConnect'); mpStatus(''); });
-for (const [id, key] of [['mpBattle', 'battle'], ['mpDiff', 'diff']]) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; MP[key] = key === 'battle' && !/^\d$/.test(b.dataset.v) ? b.dataset.v : +b.dataset.v; for (const x of $(id).querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b)); Audio.click(); });
-$('mpCreate').addEventListener('click', () => { Audio.click(); if (MP.creating || !net) return; MP.creating = true; net.send({ t: 'create', battle: MP.battle, diff: MP.diff, public: true, ...matchSetup() }); });
+for (const [id, key] of [['mpBattle', 'battle']]) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; MP[key] = key === 'battle' && !/^\d$/.test(b.dataset.v) ? b.dataset.v : +b.dataset.v; for (const x of $(id).querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b)); Audio.click(); });
+$('mpCreate').addEventListener('click', () => { Audio.click(); if (MP.creating || !net) return; MP.creating = true; net.send({ t: 'create', battle: MP.battle, diff: SET.diff, public: true, ...matchSetup() }); });
 const joinCode = code => { if (/^[a-z]{4}$/i.test(code)) { mpStatus(''); net && net.send({ t: 'join', code: code.toUpperCase() }); } else mpStatus('A room code is four letters.', true); };
 const watchCode = code => { if (/^[a-z]{4}$/i.test(code)) { mpStatus(''); net && net.send({ t: 'watch', code: code.toUpperCase() }); } else mpStatus('A room code is four letters.', true); };
 $('mpJoin').addEventListener('click', () => { Audio.click(); joinCode($('mpCode').value.trim()); });
@@ -1954,7 +1976,7 @@ window.__battleroom = {
   THREE, state, P, FX, SET, GFX, QUALITY, applyQuality, BATTLES, TRAINING, tutorial, DIFF, store,
   get world() { return world; }, get player() { const p = this.pilot; return p ? p.soldier : null; }, get pilot() { return world && world.pilots[seatWas ?? myPilot]; }, // seatWas: yours still, while you watch your own battle (spectate)
   input, get fps() { return fps; },
-  startBattle, endBattle, showEnd, skipIntro, look, togglePause, computeScore, renderStandings, tutorialNext, openSettings, closeSettings, toTitle,
+  startBattle, endBattle, showEnd, skipIntro, look, togglePause, computeScore, renderStandings, tutorialNext, openSettings, closeSettings, showTab, toTitle,
   pickAnchor, canLine, stowHands, pushDown, pushUp, swapWeapon, openHelp, closeHelp, openNews, closeNews, playerFire, toggleTuck, setDown, orderFromPlayer, keys, bladeSlash, bladeThrow, openArena, MODES,
   anim: ANIM,
   get swings() { return SWINGS; }, // what your own blade has done: swings, chains, bites, strong, glances, clashes, won

@@ -16,6 +16,8 @@ export const FIELD_DEFAULT = { map: 'forest', mode: 'hunt', fury: 1, giants: tru
 // whether a pick's battle has giants: every hunt does, whatever was picked
 export const fieldHasGiants = p => p.mode === 'hunt' || p.giants !== false;
 
+// the bots' one level (Settings → Play, SET.diff) with the Giants screen's old own level read into it: a level picked there that is not the default wins
+export const mergeBots = (diff, pick) => pick && typeof pick === 'object' && LEVELS.includes(pick.bots) && pick.bots !== FIELD_DEFAULT.bots ? pick.bots : diff;
 // a pick as saved (or anything else): every field one the screen offers, else its default
 export function fieldPick(p) {
   const o = p && typeof p === 'object' ? p : {}, one = (v, list, d) => list.includes(v) ? v : d;

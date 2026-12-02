@@ -112,7 +112,8 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   const toSettings = await focus();
   await tap(BTN.A); const inSettings = await mode();
   check('pad: d-pad walks the pause screen to Settings and A opens it', toSettings === 'pauseSettings' && inSettings === 'settings', { toSettings, inSettings });
-  guard = 0; while ((await focus()) !== 'sPadLook' && guard++ < 4) await tap(BTN.DOWN);
+  guard = 0; while ((await focus()) !== 'setTab-look' && guard++ < 8) await tap(BTN.RIGHT); await tap(BTN.A); // Settings is in tabs: Look holds the look speeds
+  guard = 0; while ((await focus()) !== 'sPadLook' && guard++ < 6) await tap(BTN.DOWN);
   await shot('settings');
   const lookRow = await focus();
   const before = await B(() => __battleroom.SET.padLook); await tap(BTN.RIGHT); await tap(BTN.RIGHT); await tap(BTN.LEFT);

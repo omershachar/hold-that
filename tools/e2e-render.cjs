@@ -27,7 +27,7 @@ async function renderChecks({ browser, url, check, watch }) {
 
   /* ---------- the composer draws what Settings says ---------- */
   { const { ctx, page, tap, B } = await phone({ quality: 0 });
-    await tap('#settingsBtn');
+    await tap('#settingsBtn'); await B(() => __battleroom.showTab('screen')); // Graphics quality is on Settings → Screen
     const taps = []; for (const v of [1, 2, 1, 0]) { await tap(`#sQuality button[data-v="${v}"]`); await frames(page, 2); const t = await target(B), r = await rule(page, B, v); taps.push({ v, ok: t.level === v && drawsAs(t, r) && t.note.includes(r.say), ...t, want: r }); }
     check('render: tapping Medium, High, Medium and Low in Settings makes the composer\'s target the canvas at that level\'s scale and samples at dpr 3, and Settings says so', taps.every(t => t.ok), taps);
     // turning the phone keeps the scale
@@ -46,7 +46,7 @@ async function renderChecks({ browser, url, check, watch }) {
 
   /* ---------- auto quality: a real Settings tap, the real frame loop, a stated frame rate ---------- */
   { const { ctx, page, tap, B } = await phone({ quality: 1 });
-    await B(() => __battleroom.forceFps(60)); await tap('#settingsBtn'); await tap('#sQuality button[data-v="-1"]'); await tap('#settingsClose');
+    await B(() => __battleroom.forceFps(60)); await tap('#settingsBtn'); await B(() => __battleroom.showTab('screen')); await tap('#sQuality button[data-v="-1"]'); await tap('#settingsClose');
     const auto = await B(() => ({ auto: __battleroom.GFX.auto, level: __battleroom.GFX.level, mode: __battleroom.state.mode })); check('render: tapping Auto on a phone starts at Medium', auto.auto && auto.level === 1 && auto.mode === 'title', auto);
     await wait(18000); const calm = await B(() => ({ level: __battleroom.GFX.level, streak: __battleroom.GFX.highStreak })); check('render: 18 s at 60 fps on the calm title do not climb: it only draws half its frames', calm.level === 1 && calm.streak === 0, calm);
     await B(() => { const b = __battleroom; b.startBattle('tdm', { side: 0 }); b.skipIntro(); b.setManual(true); }); await page.waitForFunction(() => __battleroom.state.mode === 'play', null, { polling: 100, timeout: 30000 });

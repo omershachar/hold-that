@@ -90,7 +90,7 @@ export const KNOBS = [
 ];
 export const KNOB_KEYS = KNOBS.map(k => k.key);
 export const knob = key => KNOBS.find(k => k.key === key);
-export const LEVEL_WORD = ['Easier', 'Your level', 'Harder'];
+export const LEVEL_WORD = ['Easy', 'Even', 'Hard']; // the bots' skill, the same three words as Settings, Play (words.js set.levels)
 
 // one value as text -> a number inside the knob's range, or null when it is not a number or not a knob
 export function knobValue(key, text) { const k = knob(key), v = Number(text); return !k || text === '' || text == null || !Number.isFinite(v) ? null : Math.min(k.max, Math.max(k.min, +v.toFixed(3))); }

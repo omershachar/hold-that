@@ -11,7 +11,7 @@ const DEF = knobDefaults({ GRAV, LINE, TRIM, PUSH_MAX, BOT_FOREST, GIANT, STRIKE
 
 test('every card has numbers, every number says itself in a player\'s words, and the bots start at the middle level', () => {
   for (const c of CARDS) assert.ok(KNOBS.some(k => k.card === c.id), c.id);
-  assert.equal(sayValue('g', DEF.g * 1.5, DEF.g), '1.5x as built'); assert.equal(sayValue('stagger', 30, DEF.stagger), '0.5 s'); assert.equal(sayValue('rollKeep', 0.85), '85%'); assert.equal(sayValue('botsK', 2), 'Harder'); assert.equal(sayValue('rope', 45), '45 m');
+  assert.equal(sayValue('g', DEF.g * 1.5, DEF.g), '1.5x as built'); assert.equal(sayValue('stagger', 30, DEF.stagger), '0.5 s'); assert.equal(sayValue('rollKeep', 0.85), '85%'); assert.equal(sayValue('botsK', 2), 'Hard'); assert.equal(sayValue('rope', 45), '45 m');
   assert.equal(DEF.botsK, 1); assert.equal(DEF.cruise, BOT_FOREST.cruise[1]);
   for (const k of KNOBS) assert.ok(!/ticks|m\/s²|GRAV|\b[a-z]+[A-Z]/.test(k.label), `${k.key}: "${k.label}" is in plain words`);
 });
@@ -31,7 +31,7 @@ test('a rope: from standing to its top speed in a second or two, sooner with a h
   assert.match(ropeSay(now()).text, /^From standing to 55 m\/s in \d\.\d s; a rope reaches 60 m/);
   assert.match(gasSay(now()).text, /^A full tank pulls for 11\.5 s\. On the ground it is full again after 1\.5 s; on a perch \(a trunk, a bough, a roof\) about 3x faster, 0\.5 s/);
   assert.match(rollSay(now()).text, /window of 0\.33 s/); assert.match(swordSay(now()).text, /^The sword is 7\.5 m, 3\.6 times your height\. A cut bites from 10 m\/s and puts a foe down from 32 m\/s, coming in at 13 m\/s or more\./);
-  assert.match(botSay(now({ botsK: 2, botsC: 0 })).text, /^Kestrel: harder, Condor: easier, Kestrel stronger/);
+  assert.match(botSay(now({ botsK: 2, botsC: 0 })).text, /^Kestrel: hard, Condor: easy, Kestrel stronger/);
 });
 
 test('the presets: As built is the rules\' own, the others stay inside every range, and a card\'s preset changes that card only', () => {

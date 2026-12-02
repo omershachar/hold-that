@@ -345,9 +345,9 @@ export const STYLE_PICK = {
   you: { key: 'style', label: 'Your style', open: 'medium', options: ['fast', 'medium', 'strong'] },
   bot: { key: 'bot', label: 'The bot\u2019s style', open: 'varies', options: ['fast', 'medium', 'strong', 'varies'] },
   level: { key: 'level', label: 'The bot’s level', open: 1, options: [
-    { id: 0, label: 'Easier', note: 'Easier: it misjudges its distance more, reacts later, and guards and cuts back less often.' },
-    { id: 1, label: 'Your level', note: 'Your level: the bot you called an even fight. The other two are scaled around it.' },
-    { id: 2, label: 'Harder', note: 'Harder: it judges its distance better, reacts sooner, and guards and cuts back more often.' }] },
+    { id: 0, label: 'Easy', note: 'Easy: it misjudges its distance more, reacts later, and guards and cuts back less often.' },
+    { id: 1, label: 'Even', note: 'Even: the bot you called an even fight. The other two are scaled around it.' },
+    { id: 2, label: 'Hard', note: 'Hard: it judges its distance better, reacts sooner, and guards and cuts back more often.' }] },
   note: { fast: 'Fast: a short quick sweep, light, up to three in a row.', medium: 'Medium: the swing as it was, up to two in a row.', strong: 'Strong: a long slow sweep past the half turn, heavy, one at a time.', varies: 'Varies: another style after each swing.' },
 };
 
