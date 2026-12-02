@@ -3,6 +3,16 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.19.0', date: '2026-12-03', items: [
+    'The sword is snappy: it moves the moment you press, draws back, and sweeps fast. Your movement keys shape the cut: forward chops from above, back cuts upward, sideways slashes level.',
+    'Dive at a giant\'s neck from behind and the swing times itself to meet it, even a moment early or late. From the front the neck never gives.',
+    'Every blade in the forest is a glowing saber, drawn exactly where it hits, and the sword in your hands looks like a sword.',
+    'Fights are loud: a whoosh that follows the blade, callouts for great moments (Giant down, Double, Air kill, Clean cut), a kill feed, and giants that roar with burning eyes when one of them falls.',
+    'Giants feel their wounds: cut both knees and one drops to its knees; a sword thrown in its eyes blinds it; thrown swords stay in it.',
+    'Duel bots reel on their ropes, dash, chop from above and chain their cuts.',
+    'One Settings screen holds everything, in tabs with pictures. Save a set of numbers as a preset and make it the default.',
+    'Sandbox on the title: a white weapons range with targets that stand back up, a sword lab, and every staged moment of the game.',
+  ] },
   { v: '0.18.0', date: '2026-12-02', items: [
     'The forest has new rules, tuned by hand in the game: heavier gravity, faster running, stronger ropes that reach 60 m, a bigger tank that fills faster, landings that hurt only when they are really hard, and a 7.5 m sword. Tune\'s Classic set brings back the old ones.',
     'On a rope, W pulls harder and S stops the pull and saves gas. In the air, Tuck with a move key while the sidestep recharges is a dash, paid for with gas.',
