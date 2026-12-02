@@ -44,7 +44,7 @@ export const flightSpread = speed => smooth(clamp((speed - 3) / 22, 0, 1));
 /* ---------- the roll ---------- */
 // u: how far through the roll, 0 to 1. A landing or ground roll is a tuck and a full turn heels over head; an air roll a twist, a full turn round the line of flight.
 // spin: the angle of the turn (radians); tuck: how far the knees come up, 0 to 1
-export const ROLL = { land: 0.3, air: 0.3, ground: 0.67 };
+export const ROLL = { land: 0.3, air: 0.3, dash: 0.3, ground: 0.67 }; // dash: the air sidestep bought with gas, drawn the same
 export function rollPose(u, out = { spin: 0, tuck: 0 }) {
   u = clamp(u, 0, 1); out.spin = Math.PI * 2 * (u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u)); out.tuck = Math.sin(Math.PI * Math.min(1, u * 1.15)); return out;
 }
