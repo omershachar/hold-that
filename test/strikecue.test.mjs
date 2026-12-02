@@ -1,7 +1,7 @@
 // The strike cue (src/client/strikecue.js): the crosshair lights when a swing started now could decide, as the graded strike reads it (STRIKE), and for a giant's nape as napeNeed does.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, drainEvents, STRIKE, STYLES, GRAV, EYE, ARC, swordOf } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, drainEvents, STRIKE, STYLES, stylesOf, GRAV, EYE, ARC, swordOf } from '../src/sim/index.js';
 import { stillBots } from './helpers.mjs';
 import { strikeCue, pointSpeed } from '../src/client/strikecue.js';
 
@@ -17,7 +17,7 @@ function stage(vel = [0, 0, 0], d = 2.5, style = 'medium') {
 test('the cue stays dark standing still in reach of a foe, and lights flying in on one fast enough, at the strike\'s own numbers, the light blade only where its bite reaches decide', () => {
   const still = stage(); let c = strikeCue(still.w, still.s); assert.equal(c.kind, 'foe'); assert.equal(c.on, false, 'standing: no flight behind it');
   const fast = stage([0, 0, -(STRIKE.fly + 1)]); c = strikeCue(fast.w, fast.s); assert.equal(c.on, true, JSON.stringify({ close: c.close, bite: c.bite }));
-  assert.ok(Math.abs(c.bite - (pointSpeed(STYLES.medium, swordOf(fast.w)) + STRIKE.fly + 1)) < 1e-9, 'the swing at the point plus the flight, times a weight of 1');
+  const med = stylesOf(fast.w).medium; assert.ok(Math.abs(c.bite - (pointSpeed(med, swordOf(fast.w)) + STRIKE.fly + 1) * med.weight) < 1e-9, 'the swing at the point plus the flight, times the style\'s weight (the room\'s own styles: stylesOf)');
   const slow = stage([0, 0, -(STRIKE.fly - 1)]); assert.equal(strikeCue(slow.w, slow.s).on, false, 'just under fly');
   const leaving = stage([0, 0, 20]); assert.equal(strikeCue(leaving.w, leaving.s).on, false, 'flying away from it counts for nothing');
   const fastStyle = stage([0, 0, -(STRIKE.fly + 1)], 2.5, 'fast'), lb = strikeCue(fastStyle.w, fastStyle.s); assert.equal(lb.on, lb.bite >= STRIKE.decide, `the light blade's bite ${lb.bite} against decide`);
@@ -34,6 +34,12 @@ test('a giant\'s nape in reach lights the cue diving in on it, and not from ten 
   const b = g.weak; s.pos.set((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, b.max.z + 1.5); s.aim.set(0, 0, -1);
   s.vel.set(0, -20, 0); const c = strikeCue(w, s); assert.equal(c.kind, 'nape'); assert.equal(c.on, true, JSON.stringify({ bite: c.bite, need: c.need })); assert.ok(c.need >= GRAV.giantCut);
   s.pos.z += 10; assert.equal(strikeCue(w, s).kind, null, 'ten metres back it is out of reach');
+});
+
+test('in front of a giant the cue never lights for its nape, since the rules only cut it from behind the middle of its body', () => {
+  const { w, s, e } = stage(); e.pos.set(500, 40, 500); const g = w.giants[0]; g.down = false; const b = g.weak, my = (b.min.y + b.max.y) / 2;
+  s.pos.set(g.pos.x + g.face[0] * 3, my, g.pos.z + g.face[1] * 3); s.aim.set(-g.face[0], 0, -g.face[1]); s.vel.set(-g.face[0] * 20, -5, -g.face[1] * 20);
+  assert.notEqual(strikeCue(w, s).kind, 'nape');
 });
 
 // against the rules themselves: the pilot hangs at 40 m looking down -Z, flying at `vel`; the foe hangs still at [x, z] at the grip's height (as test/strike.test.mjs stages it).

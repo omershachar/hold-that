@@ -11,9 +11,9 @@
 //   a snapshot's ropes, when anyone has one out: [soldierId, x, y, z, bodyId, side], one row a rope: the anchor, the body it is on or -1, and the hand
 //   a snapshot's swings, when a blade is in the air: [soldierId, t0, ax, ay, az, dx, dy, dz, style], one row a swing: the tick of the press, the look and the sweep, and the style the swing started with
 import * as THREE from 'three';
-import { createWorld, bind, newStats, ropeOn, seatBlade, V3, ABSORB, LINE, WHIP, FLAG, STYLES, STEP } from '../sim/index.js';
+import { createWorld, bind, newStats, ropeOn, seatBlade, V3, ABSORB, LINE, WHIP, FLAG, stylesOf, STEP } from '../sim/index.js';
 
-export const PROTOCOL = 12;             // 12: nobody freezes their own legs: the command has no `freezeLegs`, the end's stats no `selfFreeze`; 11: the swing: a world's `swing`, a command's `style`, each soldier's style and the blades in the air; 10: a blade held up in guard; 9: a blade in a suit; 8: two ropes a soldier, a blade on a rope; 7: a battle can have no lines; 6: lines, the whip, lines left, a stowed weapon; 5: how far a soldier's legs are coiled; 4: a battle's arms and per-side teams, hands, folds, swings and blocks, loose blades; 3: rooms have a map, pilots report their trim; 2: arena modes, blades, flags, spin
+export const PROTOCOL = 13;             // 13: the swing in a room with gravity is long (GRAV_STYLES): a mirror times the blade in the air by the world's table; 12: nobody freezes their own legs: the command has no `freezeLegs`, the end's stats no `selfFreeze`; 11: the swing: a world's `swing`, a command's `style`, each soldier's style and the blades in the air; 10: a blade held up in guard; 9: a blade in a suit; 8: two ropes a soldier, a blade on a rope; 7: a battle can have no lines; 6: lines, the whip, lines left, a stowed weapon; 5: how far a soldier's legs are coiled; 4: a battle's arms and per-side teams, hands, folds, swings and blocks, loose blades; 3: rooms have a map, pilots report their trim; 2: arena modes, blades, flags, spin
 export const SNAP_EVERY = 3;            // ticks between snapshots: 20 Hz at the 60 Hz sim
 export const MAX_MESSAGE = 16 * 1024;   // client → server; snapshots are bigger and flow the other way
 export const ROOM_SIDE_LIMIT = 8;       // humans per side
@@ -65,7 +65,7 @@ export function encodeSnapshot(w) {
   // who has a rope out, from which hand and on what. Nobody has, no field: a quiet snapshot pays nothing
   let lines = null; for (const m of w.soldiers) for (const l of [m.line, m.line2]) if (l) (lines || (lines = [])).push([m.id, r3(l.at.x), r3(l.at.y), r3(l.at.z), l.body ? l.body.id : -1, l.side]);
   if (lines) snap.lines = lines;
-  // the blades in the air: what bladePose reads that the soldier's own row does not hold. The arc's length and angle are its style's, which both ends have in STYLES
+  // the blades in the air: what bladePose reads that the soldier's own row does not hold. The arc's length and angle are its style's, which both ends have in the world's table (stylesOf: GRAV_STYLES under gravity)
   let arcs = null; for (const m of w.soldiers) { const a = m.arc; if (a) (arcs || (arcs = [])).push([m.id, a.t0, r4(a.a[0]), r4(a.a[1]), r4(a.a[2]), r4(a.d[0]), r4(a.d[1]), r4(a.d[2]), styleBits(a.st)]); }
   if (arcs) snap.arcs = arcs;
   return snap;
@@ -133,7 +133,7 @@ export function applySnapshot(w, snap, nowSec) {
   });
   applyLines(w, snap, nowSec);
   // a blade in the air, as the sim holds it, so bladePose(s, tick) draws it with no stepping: where it is at any tick follows from the tick of the press
-  for (const [id, t0, ax, ay, az, dx, dy, dz, st] of snap.arcs || []) { const m = w.soldiers[id], name = STYLE_WIRE[st] || 'medium', y = STYLES[name], ang = y.angle * Math.PI / 180, at = k => ang * Math.min(1, Math.max(0, (snap.tick - k - t0) / y.ticks));
+  for (const [id, t0, ax, ay, az, dx, dy, dz, st] of snap.arcs || []) { const m = w.soldiers[id], name = STYLE_WIRE[st] || 'medium', y = stylesOf(w)[name], ang = y.angle * Math.PI / 180, at = k => ang * Math.min(1, Math.max(0, (snap.tick - k - t0) / y.ticks));
     if (m) m.arc = { t0, a: [ax, ay, az], d: [dx, dy, dz], th: at(0), th0: at(1), st: name, ticks: y.ticks, ang, wt: y.weight, n: 0, q: false }; }
   w.pilots.length = snap.pilots.length;
   snap.gates.forEach(([corners, armed], i) => { const g = w.gates[i]; g.corners = corners.map(Boolean); g.armed = !!armed; });

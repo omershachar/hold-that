@@ -2,7 +2,7 @@
 // enemy commander that assigns toon roles, chases what it sees and can be fooled.
 // A bot's brain does one thing to the world: it fills in a command, the same one a pilot sends, and world.js applies it the same way. It reads what it likes and touches nothing.
 import * as THREE from 'three';
-import { H, GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, EYE, PUSH_MIN, PUSH_MAX, CHARGE_TIME, PILOT_CRAWL, KICK_POWER, TRIM, TUNE, BLADE, swordOf, ropeRangeOf, trimAccOf, whipOf, ARC, STYLES, WHIP, LINE, STEP, SWING, HOLD, V3, clamp, quatFromUpFwd, dsin, dcos, sq } from './constants.js';
+import { H, GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, EYE, PUSH_MIN, PUSH_MAX, CHARGE_TIME, PILOT_CRAWL, KICK_POWER, TRIM, TUNE, BLADE, swordOf, ropeRangeOf, trimAccOf, whipOf, ARC, stylesOf, WHIP, LINE, STEP, SWING, HOLD, V3, clamp, quatFromUpFwd, dsin, dcos, sq } from './constants.js';
 import { WAIST_GAPS } from './battles.js';
 import { W, rand, log } from './ctx.js';
 import { canLine } from './line.js';
@@ -199,7 +199,7 @@ export const BOT_SWING = { lead: 0.5, near: [1.5, 1.5, 0.5], far: [2, 2.3, 2.9],
   react: [0.12, 0.05, 0.02], reactVar: [0.16, 0.09, 0.04], guard: [0.3, 0.5, 0.75], answer: [0.1, 0.2, 0.25], chain: [0.15, 0.4, 1], follow: [0.15, 0.4, 1], hold: [0.2, 0.4, 0.6], holdFor: [0.6, 0.6, 0.6], back: 10, approach: 3, slack: 0.5 };
 const _sg = V3(), _sp = V3(), _sd = V3(), _su = V3(), _st = V3(), _sq = new THREE.Quaternion();
 export const swingLevel = s => BOT_SWING.react[s.ai.level] != null ? s.ai.level : W.diffIdx; // a bot's own level (ai.level: 0, 1 or 2) when it has one, or the world's difficulty
-const swingTicks = s => (STYLES[s.style] || STYLES.medium).ticks; // how long the swing it would start takes: its own style's
+const swingTicks = s => { const t = stylesOf(W); return (t[s.style] || t.medium).ticks; }; // how long the swing it would start takes: its own style's, in this room (long under gravity)
 const swingHand = s => !s.zombie && s.blade && !s.carry && !s.fr.arms; // (on its back or in its hand: a cut or a guard draws it)
 function backIn(s, t) {
   if (W.arena !== 'duel' || !t || !isActive(t) || !swingHand(s) || s.hand !== 'blade' || s.trim <= RUSH.reserve) return false;

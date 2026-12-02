@@ -127,7 +127,7 @@ test('the forest replays to the hashes it had before the grid, with its giants s
   try { for (const seed of [7, 11]) { const w = createWorld({ map: 'forest', battle: 'duel', seats: [0], seed }); for (const s of w.soldiers) if (s.pilot == null) s.dormant = true; for (const g of w.giants) g.still = true; run(w, 40, course); got.push(stateHash(w)); }
   // (a change to the bots' rules changes the last one, and so it should)
   got.push(stateHash(run(createWorld({ map: 'forest', battle: 'duel', pilots: 0, seed: 7 }), 60))); } finally { GIANT.fury = fury; }
-  assert.deepEqual(got, ['49e12eac', 'c652695b', '091dd6a7']); // (the bots' one retaken when they began to land on the brake and roll late, and again when the duel's bots began to refill on a perch and to steer their passes closer; all three when walking began to gather speed as a velocity and the move keys began to reel)
+  assert.deepEqual(got, ['817eea4b', '697cb8fe', '61ad58a2']); // (all three retaken when the swing grew long under gravity; the bots' one retaken when they began to land on the brake and roll late, and again when the duel's bots began to refill on a perch and to steer their passes closer; all three when walking began to gather speed as a velocity and the move keys began to reel)
   const walking = off => withGrid(off, () => stateHash(run(createWorld({ map: 'forest', battle: 'hunt', pilots: 0, seed: 7 }), 30))); assert.equal(walking(false), walking(true));
 });
 

@@ -23,7 +23,7 @@
    pose ({ name: the odd one or null, k: 0..1 how far into it, bow: the body bent forward, nod: the head down (up below 0), rock: a sway (rad), sit: 0..1 }), twitch (-1..1, a head snap dying away), spin (rad/s, 0 or the mad spin), low (1 standing, less crouched or on all fours), meal (eating a body) } */
 import { V3, GRAV, GIANT, GROUND_START, HX, R, STEP, mulberry, dsin, dcos } from './constants.js';
 import { FOREST, BIG, HUNT_WOOD } from './battles.js';
-import { W, emit } from './ctx.js';
+import { W, emit, bind } from './ctx.js';
 import { releaseLine } from './line.js';
 import { pilotStats, freezePart } from './combat.js';
 import { los, releaseBody } from './physics.js';
@@ -50,7 +50,10 @@ export function fury(key, size = 1, at0 = GIANT.fury) {
   return u === 0 ? at(i) : at(i) + (at(i + 1) - at(i)) * u;
 }
 // the number at this giant's own fury (the world's, times its temper)
-const fz = (g, key) => fury(key, g.size, GIANT.fury * g.kind.temper);
+// a giant's own fury: the room's, times its temper, plus the rage of the kills it has heard (rageOf), and never past nightmare
+const fz = (g, key) => fury(key, g.size, GIANT.fury * g.kind.temper + rageOf(g));
+// the rage left from the giants cut down near it (GIANT.rage): each kill's `add` fades in a straight line over `fade` seconds. Calm giants (fury 0) have none: the title's choice holds
+const rageOf = g => mad() && g.rage > 0 ? Math.max(0, g.rage - (W.time - g.rageT) * GIANT.rage.add / GIANT.rage.fade) : 0;
 const FAVS = ['swipe', 'grab', 'leap', 'stomp'];
 
 function makeGiant(w, i, x, z, k, y0, size) {
@@ -62,7 +65,7 @@ function makeGiant(w, i, x, z, k, y0, size) {
   for (let j = 0; j < 3; j++) { const st = { i: w.stars.length, c: V3(), h: V3(), min: V3(), max: V3(), part: 'giant', giant: i }; w.stars.push(st); boxes.push(st); }
   const g = { i, size, sc, kw: sc * kind.build, h, L: kind.arm * h, hr: GIANT.hand[0] + GIANT.hand[1] * h, pos: V3(x, y0, z), home: V3(x, y0, z), k, yaw, look: yaw, face: [Math.round(dcos(yaw)), Math.round(dsin(yaw))],
     boxes, weak: { c: V3(), h: V3(), min: V3(), max: V3() }, down: false, dead: false, upAt: 0, drops: 0, fall: [1, 0],
-    hunt: 0, waitT: 2 + w.giantRng() * 4, goal: V3(x, y0, z), target: -1, seenT: -1e9, saw: {}, lastAt: V3(), act: null, cd: 0, held: -1, phase: 0, steps: 0,
+    hunt: 0, rage: 0, rageT: 0, waitT: 2 + w.giantRng() * 4, goal: V3(x, y0, z), target: -1, seenT: -1e9, saw: {}, lastAt: V3(), act: null, cd: 0, held: -1, phase: 0, steps: 0,
     arms: [0, 1].map(() => ({ hand: V3(), vel: V3(), off: 0 })),
     // the madness: its own stream (so a calm world draws nothing more from the giants' one), and what the page draws
     rng, kind, mode: 'walk', twitch: 0, spin: 0, low: 1, meal: false, run: false, crawl: false, climb: null,
@@ -135,6 +138,14 @@ export function dropGiant(g, s, speed, at) {
   g.down = true; g.dead = true; g.upAt = Infinity; g.drops++; g.act = null; g.hunt = 0; g.target = -1; g.mode = 'down'; lie(g);
   const ps = pilotStats(s); if (ps) ps.giants++; if (W.arena === 'hunt' && W.score) W.score[0]++;
   emit('giantDown', { giant: g.i, by: s.id, speed, own: s.vel.length(), tick: W.tick, at: at.toArray(), fall: g.fall.slice(), size: g.size });
+  rage(g, s);
+}
+// a giant cut down: every giant still up within GIANT.rage.r drops any meal and turns to hunt the one who cut it, and a mad one grows madder for a while (up to `most` over the room's fury); a calm one only turns to them
+function rage(g, s) {
+  for (const o of W.giants) { if (o === g || o.down || Math.hypot(o.pos.x - g.pos.x, o.pos.z - g.pos.z) > GIANT.rage.r) continue;
+    if (mad()) { o.rage = Math.min(GIANT.rage.most, rageOf(o) + GIANT.rage.add); o.rageT = W.time; }
+    if (o.meal) { const was = o.target; if (o.held >= 0) letGo(o, 'drop', null); else if (o.act && o.act.kind === 'grab') { o.act = null; o.cd = fz(o, 'cd'); } o.meal = false; o.mealAt = W.time + GIANT.mealWait; emit('giantDrop', { giant: o.i, victim: was, id: s.id }); } // (rage beats hunger: the meal is dropped, as for a pilot it has seen)
+    sight(o, s); emit('giantRage', { giant: o.i, by: s.id, cause: g.i, rage: rageOf(o) }); }
 }
 // a scream, for the page (mad only): when it spots a pilot, and when it is hurt (not more than once each screamGap)
 function scream(g, why) { if (!mad() || (why !== 'see' && W.time < g.screamT)) return; g.screamT = W.time + GIANT.screamGap; emit('giantScream', { giant: g.i, size: g.size, why }); }
@@ -625,6 +636,35 @@ function carry(g) {
     if (l.wraps) for (const w of l.wraps) { const j = g.boxes.indexOf(w.st); if (j >= 0) w.at.add(_a.subVectors(g.boxes[j].c, _old[j])); }
     for (let j = 0; j < 3; j++) { const b = g.boxes[j], h = _b.copy(b.h).addScalar(0.25); _a.subVectors(l.at, _old[j]); if (Math.abs(_a.x) <= h.x && Math.abs(_a.y) <= h.y && Math.abs(_a.z) <= h.z) { l.at.add(_e.subVectors(b.c, _old[j])); break; } } }
 }
+// after its move (the suits have moved this tick already, so one left inside would stay inside until the next): any suit a box has moved onto, holding on to it or not, is put outside it the way the box moved, and given at least the box's speed that way. Out of a box's middle it leaves along the box's motion, not by the nearest face:
+// the nearest face of a box that has moved most of the way over a suit is the far one
+const _u = V3(), _n = V3();
+// the giant has moved (its place, yaw, look or crouch): its boxes follow, and what is on them or in their way
+function moved(g, dt) { for (let j = 0; j < 3; j++) _old[j].copy(g.boxes[j].c); place(g); carry(g); clearBodies(g, dt); }
+// a giant set down at x, y, z over one tick, as its walk, a crouch or a leap would (the tests)
+export function moveGiant(w, g, x, z, dt = STEP, y = g.pos.y) { bind(w); g.pos.x = x; g.pos.y = y; g.pos.z = z; moved(g, dt); }
+// how much madder than the room's fury giant `g` of world `w` is now, from the kills it heard (GIANT.rage)
+export function giantRage(w, g) { bind(w); return rageOf(g); }
+function clearBodies(g, dt) {
+  for (const s of W.soldiers) { if (s.dormant || s.inHand) continue; const p = s.pos; if (Math.abs(p.x - g.pos.x) > g.h || Math.abs(p.z - g.pos.z) > g.h) continue;
+    for (let j = 0; j < 3; j++) { const b = g.boxes[j]; _u.subVectors(b.c, _old[j]); const q = _q.copy(p), E = R;
+      const cx = Math.max(b.min.x, Math.min(p.x, b.max.x)), cy = Math.max(b.min.y, Math.min(p.y, b.max.y)), cz = Math.max(b.min.z, Math.min(p.z, b.max.z)), d = Math.hypot(p.x - cx, p.y - cy, p.z - cz);
+      if (d >= R) continue;
+      if (d > 1e-6) { _n.set(p.x - cx, p.y - cy, p.z - cz).divideScalar(d); q.set(cx, cy, cz).addScaledVector(_n, E); }
+      else { const ul = _u.length(); let t = Infinity;
+        if (ul > 1e-9) { _n.copy(_u).divideScalar(ul); for (let k = 0; k < 3; k++) { const uk = _n.getComponent(k), pk = p.getComponent(k); if (uk > 1e-9) t = Math.min(t, (b.max.getComponent(k) + E - pk) / uk); else if (uk < -1e-9) t = Math.min(t, (b.min.getComponent(k) - E - pk) / uk); } q.addScaledVector(_n, t); }
+        else { const ox = b.h.x - Math.abs(p.x - b.c.x), oy = b.h.y - Math.abs(p.y - b.c.y), oz = b.h.z - Math.abs(p.z - b.c.z); _n.set(0, 0, 0); if (ox <= oy && ox <= oz) _n.x = Math.sign(p.x - b.c.x) || 1; else if (oy <= oz) _n.y = Math.sign(p.y - b.c.y) || 1; else _n.z = Math.sign(p.z - b.c.z) || 1; q.addScaledVector(_n, (_n.x ? ox : _n.y ? oy : oz) + E); } }
+      // as shove does: never into the ground, a trunk or another box. If the way the box moved is shut, the nearest side that is clear, and if none, on top
+      if (!room(q)) { const o = [b.min.x - E - p.x, b.max.x + E - p.x, b.min.z - E - p.z, b.max.z + E - p.z], order = [0, 1, 2, 3].sort((a, c) => Math.abs(o[a]) - Math.abs(o[c]) || a - c); let done = false;
+        for (const k of order) { q.copy(p); if (k < 2) q.x += o[k]; else q.z += o[k]; if (room(q)) { done = true; break; } }
+        if (!done) { q.copy(p); q.y = b.max.y + E; } _n.subVectors(q, p); const l = _n.length(); if (l > 1e-9) _n.divideScalar(l); else _n.set(0, 1, 0); }
+      p.copy(q); const vb = _u.dot(_n) / dt, vn = s.vel.dot(_n); if (vn < vb) s.vel.addScaledVector(_n, vb - vn); }
+  }
+}
+// room for a body at q: clear of every box (clear) and over the ground
+// (measured to each box's nearest point, so a body put out round an edge or a corner is clear)
+const _q = V3(), room = q => { if (q.y < groundY(q.x, q.z) + R - 1e-6) return false; const list = near(gridOf(W), q.x - R, q.z - R, q.x + R, q.z + R, _near);
+  for (let j = 0; j < list.length; j++) { const b = W.stars[list[j]], dx = q.x - Math.max(b.min.x, Math.min(q.x, b.max.x)), dy = q.y - Math.max(b.min.y, Math.min(q.y, b.max.y)), dz = q.z - Math.max(b.min.z, Math.min(q.z, b.max.z)); if (dx * dx + dy * dy + dz * dz < R * R) return false; } return true; };
 // mad, after its move: in the air not leaping (it caught someone mid-leap) it falls; it eases down on all fours, or to a body to pick up, and back up
 function settle(g, dt) {
   const G = GIANT, a = g.act;
@@ -648,7 +688,7 @@ export function giantsStep(dt = STEP) {
     if (g.odd && (g.hunt === 2 || g.act || g.held >= 0 || g.meal || g.climb)) endOdd(g); // (whatever it was doing, the hunt comes first)
     walk(g, dt); (m ? attackMad : attack)(g); arms(g, dt); if (g.down) continue;
     if (m) settle(g, dt);
-    if (g.pos.x !== px || g.pos.z !== pz || g.pos.y !== py || g.yaw !== yaw || g.look !== look || g.low !== low) { for (let j = 0; j < 3; j++) _old[j].copy(g.boxes[j].c); place(g); carry(g); }
+    if (g.pos.x !== px || g.pos.z !== pz || g.pos.y !== py || g.yaw !== yaw || g.look !== look || g.low !== low) moved(g, dt);
     if (m) shove(g);
     const k = g.act && g.act.kind; g.mode = k === 'grab' || k === 'hold' ? 'grab' : k === 'leap' ? 'leap' : g.climb ? 'climb' : g.odd ? g.odd.kind : g.crawl ? 'crawl' : g.run ? 'run' : 'walk';
     if (m) poseStep(g, dt);

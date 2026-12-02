@@ -73,10 +73,11 @@ The one way the world reports back. Every event is `{ type, t, ...fields }`, whe
 | | `linemiss` | `id, side` (a room with gravity: a rope that caught nothing) |
 | | `ropebreak` | `id, side, g`: a rope that broke in a turn of `g` m/s² |
 | Gravity | `impact` | `id, speed, tier, rolled, at`; `tier` is `none`, `stagger`, `legs` or `full` |
-| | `roll` | `id, kind, speed`; `kind` is `land` (with the `speed` of the landing), `ground` or `air` |
-| | `giantHit` | `giant, by, weak, at`: a blade stopped by its body. A slow blade on the weak spot is `glance` with `id` -1 and `giant` |
+| | `roll` | `id, kind, speed`; `kind` is `land` (with the `speed` of the landing), `ground`, `air` or `dash` (the air sidestep bought with `GRAV.dashGas` while the roll waits) |
+| | `giantHit` | `giant, by, weak, at`: a blade that met its head, torso or legs (once a swing; the swing goes on and can still reach the nape). A slow blade on the weak spot is `glance` with `id` -1 and `giant` |
 | | `giantDown`, `giantUp` | `giant`; `giantDown` also `by, speed, own, tick, at, fall` (the axis it lies along), `size` (0, 1, 2: 8, 15, 25 m) |
 | | `giantSee` | `giant, id`: it has noticed soldier `id` (once in 20 s for each) |
+| | `giantRage` | `giant, by, cause, rage`: a giant near one cut down turns on `by` (the cutter); `rage` is its added fury, fading over `GIANT.rage.fade` seconds; calm giants only turn |
 | | `giantStep`, `giantStomp` | `giant, size, at` (the foot); `giantStomp` also `phase`: `up` as the foot lifts (no `at`), `down` as it lands |
 | | `giantSwipe`, `giantReach` | `giant, arm, id`: a swipe, or a grab, starts at soldier `id`. `arm`: 0 left, 1 right |
 | | `giantSwat` | `giant, id, speed, at`: a hand or a stomp met soldier `id`, an impact at `speed` |

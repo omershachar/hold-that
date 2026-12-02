@@ -5,7 +5,7 @@
 //   A giant's nape (only its weak spot: an arm or the body never drops one): the blade's best speed against it (the swing at the point plus your own flight, no weight) against napeNeed.
 // In reach: the body (or the nape's box) within the blade's length of the grip now, or within what the closing speed covers in the first half of the swing, which is about when the point gets there.
 // In front: within half the style's sweep of the look (no more than square to it), since a swing sweeps round the aim.
-import { STRIKE, STYLES, STEP, ARC, EYE, TUNE, GRAV, swordOf, hitR, napeNeed, bind } from '../sim/index.js';
+import { STRIKE, GIANT, stylesOf, STEP, ARC, EYE, TUNE, GRAV, swordOf, hitR, napeNeed, bind } from '../sim/index.js';
 const onFeet = b => !!b.contact && b.contact.n.y >= GRAV.footing; // as blade.js reads it
 
 // cue.on: a swing now could decide; kind 'foe' or 'nape' (null: nothing in reach); close, bite: m/s as above (for a nape, bite is the blade's speed); need: the bite it needs; d: metres to it
@@ -21,7 +21,8 @@ export const pointSpeed = (st, len) => st.angle * Math.PI / 180 / (st.ticks * ST
 // what a swing started now could do. Allocates nothing: the answer is the same object every call, filled afresh
 export function strikeCue(w, s) {
   off(); if (!canStrike(w, s)) return cue;
-  const st = STYLES[s.style] || STYLES.medium, len = swordOf(w), tip = pointSpeed(st, len), lead = st.ticks * STEP / 2, front = Math.cos(Math.min(Math.PI / 2, st.angle * Math.PI / 360));
+  const S = stylesOf(w), st = S[s.style] || S.medium, // (a room with gravity has its own long swings: GRAV_STYLES)
+    len = swordOf(w), tip = pointSpeed(st, len), lead = st.ticks * STEP / 2, front = Math.cos(Math.min(Math.PI / 2, st.angle * Math.PI / 360));
   const gu = EYE - ARC.drop, gx = s.pos.x + s.up.x * gu, gy = s.pos.y + s.up.y * gu, gz = s.pos.z + s.up.z * gu, /* the grip as blade.js poseAt puts it (no exported helper for a suit not swinging) */ ax = s.aim.x, ay = s.aim.y, az = s.aim.z;
   let best = null, bd = Infinity, bc = 0, braw = 0;
   for (const o of w.soldiers) {
@@ -40,6 +41,7 @@ export function strikeCue(w, s) {
   const sp = Math.hypot(s.vel.x, s.vel.y, s.vel.z);
   for (const g of w.giants || []) {
     if (g.down || g.dead) continue; const b = g.weak;
+    if ((gx - g.pos.x) * g.face[0] + (gz - g.pos.z) * g.face[1] > -GIANT.napeFrom * g.sc) continue; // only from behind the middle of its body, as blade.js cuts it: from in front the nape never drops
     const nx = Math.max(b.min.x, Math.min(b.max.x, gx)) - gx, ny = Math.max(b.min.y, Math.min(b.max.y, gy)) - gy, nz = Math.max(b.min.z, Math.min(b.max.z, gz)) - gz, nl = Math.hypot(nx, ny, nz);
     const mx = (b.min.x + b.max.x) / 2 - gx, my = (b.min.y + b.max.y) / 2 - gy, mz = (b.min.z + b.max.z) / 2 - gz, ml = Math.hypot(mx, my, mz) || 1;
     if ((mx * ax + my * ay + mz * az) / ml < front) continue;

@@ -32,7 +32,7 @@ test('in the forest a swing made flying past a body with the edge leading freeze
 });
 
 test('in the forest the same flight against the way the blade sweeps does not decide, and fast enough the blade slides along its length and glances', () => {
-  const h = strike([20, 0, 0], [2, -1.5]); assert.ok(h && !decisive(h), JSON.stringify(h));
+  const h = strike([20, 0, 0], [3, -1.5]); assert.ok(h && !decisive(h), JSON.stringify(h)); // (3 m off: the long swing's blade would be past a body 2 m off before it got there)
   const g = strike([30, 0, 0], [3, -1.5]); assert.equal(g && g.type, 'glance', JSON.stringify(g)); assert.ok(g.angle > 60, `along the blade: ${g.angle}`);
 });
 

@@ -56,14 +56,14 @@ export const GRAV = { g: 14, most: 50, terminal: 60, footing: 0.7, walk: 12.5, w
   reelHard: 1.35, reelDead: 0.5, near: 5, landFrom: 15, landSpeed: 9, tapTicks: 9, giantCut: 5.5, giantBack: 30, sword: 7.5 };
 // a giant (giants.js), in metres, as the middle size is built; the others are the same figure scaled to their height. height: the top of its head. legs, torso, head: each a box [across the shoulders, tall, front to back],
 // standing one on the other with the head's top at `height`: between the torso and the head is the neck, with nothing in it but the weak spot. weak: that box, at the back of the neck (behind where the head looks),
-// its middle weakUp over the ground. clear: no giant stands nearer a start than this.
+// its middle weakUp over the ground, as wide as the neck and as tall as the gap with a little of the torso's top and the head's bottom, so a blade that passes the back of the neck meets it. napeFrom: metres behind the middle of the body (along its look, scaled with the giant) the hand must be for a blade to cut the weak spot: a long sword swung from in front passes through the head and does not reach it. clear: no giant stands nearer a start than this.
 // sizes: the three heights. walk: m/s hunting, by size; wander: the share of it when it has nobody to hunt; turn: rad/s the body turns, by size; look: rad/s the head turns, and neck: the most it turns off the body.
 // sight: metres it notices a pilot at (in line of sight, within fov: the cosine off its look, over the ground; nearer than `feel` it notices one behind it too); forget: seconds before a pilot it lost is given up.
 // roam: metres from where it first stood that it wanders. reach: the arm, as a share of the height (from the shoulder at `shoulder` of the height); hand: its radius, [m, + share of the height]; arm: the arm's thickness the same way.
 // swipe: seconds a swipe takes, by size (the first `windup` of it drawing back); grab: seconds the hand takes to reach; hold: seconds a pilot is held before it is Down; lift: seconds to bring it up to the face.
 // grabShare: how many of its attacks are grabs. stomp: seconds the foot is up, by size; stompR: the reach of the stomp round the foot, as a share of the height; stompSpeed: the impact it makes (m/s), by size.
 // armOff: seconds an arm cut at speed hangs useless. cd: seconds between attacks. stride: a step, as a share of the height
-export const GIANT = { height: 15, legs: [3, 9, 2.4], torso: [5, 3.2, 3], head: [2, 2.2, 2.2], weak: [1, 0.6, 0.5], weakUp: 12.5, clear: 20,
+export const GIANT = { height: 15, legs: [3, 9, 2.4], torso: [5, 3.2, 3], head: [2, 2.2, 2.2], weak: [2.2, 1.4, 1.2], weakUp: 12.5, napeFrom: 0, clear: 20,
   sizes: [8, 15, 25], walk: [6, 4.5, 3], wander: 0.4, turn: [1.5, 1, 0.7], look: 2.5, neck: 1.2, sight: 120, fov: -0.2, feel: 8, forget: 6, roam: 50,
   reach: 0.62, shoulder: 0.8, hand: [0.5, 0.07], arm: [0.3, 0.03], swipe: [0.9, 1.1, 1.4], windup: 0.4, grab: [0.6, 0.8, 1], hold: 4, lift: 1.2, grabShare: 0.4,
   stomp: [0.6, 0.8, 1], stompR: 0.3, stompSpeed: [16, 22, 30], armOff: 15, cd: 1.2, stride: 0.42,
@@ -73,6 +73,9 @@ export const GIANT = { height: 15, legs: [3, 9, 2.4], torso: [5, 3.2, 3], head: 
   // wind: seconds of wind-up before any blow lands (never under windMin). leap: metres it jumps at a pilot up a trunk or in the air (0: never); leapCd, shakeCd: seconds between leaps, shakes.
   // twitch: head snaps a second. lunge: stops or lunges a second while it runs. crawl: the share of sprints the smallest run on all fours. spin: seconds of the mad spin when a cut at its nape glances
   fury: 1,
+  // rage: when a giant is cut down, every giant still up within r metres of it hunts the cutter, and a mad one's fury rises by `add` (over its own, read through `mad` as any fury is), up to `most` more, each kill's fading over `fade` seconds.
+  // 80 m: half the forest's width, the giants that would have heard it fall, not the far corner
+  rage: { r: 80, add: 0.5, most: 1, fade: 30 },
   mad: { run: [null, [18, 15, 12], [22, 19, 15]], reach: [null, 0.75, 0.8], swipe: [null, [0.4, 0.55, 0.7], [0.3, 0.4, 0.5]], grab: [null, [0.35, 0.45, 0.6], [0.3, 0.35, 0.45]],
     stomp: [null, [0.45, 0.55, 0.7], [0.35, 0.45, 0.55]], cd: [null, 0.35, 0.15], turn: [null, [4, 3, 2.2], [6, 4.5, 3.2]], look: [null, 7, 10], sense: [12, 6, 3], smell: [0, 250, 400],
     chain: [0, 0.6, 0.85], wind: [0.4, 0.35, 0.25], leap: [0, 30, 38], leapCd: [99, 3, 1.5], shakeCd: [99, 2.5, 1.2], twitch: [0, 0.8, 2], lunge: [0, 0.35, 0.7], crawl: [0, 0.5, 0.8], spin: [0, 0.9, 1.4], climb: [0, 4, 6], hold: [null, 3, 2.5] },
@@ -198,6 +201,15 @@ export const STYLES = {
   medium: { ticks: ARC.ticks, angle: ARC.angle, weight: 1, cd: ARC.cd, chain: 2, break: 0 },
   strong: { ticks: 28, angle: 200, weight: 1.6, cd: 0.5, chain: 1, break: 0.4 },
 };
+// the styles in a room with gravity: the same but long. With GRAV.sword's 7.5 m blade a 0.3 s sweep put its point past at 60 m/s, too quick to see where and when it lands, so each sweep takes longer and goes a little further round, and a player can read it and time it.
+// The pace is even from end to end in every room: the blade turns angle / ticks each tick (blade.js arcsStep, bladePose and protocol.js advanceMirror all read th = angle * elapsed / ticks), so its angle at any tick is known from the press. Only ticks and angle differ; weightless rooms keep STYLES
+export const GRAV_STYLES = {
+  fast: { ...STYLES.fast, ticks: 18, angle: 110, weight: 1.15 },
+  medium: { ...STYLES.medium, ticks: 30, angle: 160, weight: 1.46 },
+  strong: { ...STYLES.strong, ticks: 45, angle: 220, weight: 2.34 },
+};
+// the style table of world `w`: GRAV_STYLES in a room with gravity, STYLES everywhere else (as swordOf and pushOf)
+export const stylesOf = w => w && w.gravity > 0 ? GRAV_STYLES : STYLES;
 export const STYLE_NAMES = ['fast', 'medium', 'strong']; // a command's `style` 1, 2 and 3 (0 leaves the style as it is)
 // the grid the boxes of a world are found by (grid.js): metres a cell, square, over x and z. off: every question asks every star, as before there was a grid (for the test that compares the two).
 // least: a world with fewer stars than this asks them all, which is the same answer and quicker (the steel cube's two dozen, the dojo's six)

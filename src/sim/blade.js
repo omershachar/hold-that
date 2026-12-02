@@ -5,7 +5,7 @@
 // Both trade momentum: a cut shoves the body it lands on and shoves the cutter back just as hard; a thrown
 // blade carries 2 kg at 26 m/s away from you, so you drift back the other way.
 import * as THREE from 'three';
-import { R, V3, EYE, BLADE, WHIP, LINE, GUARD, GRAV, TUNE, ARC, STYLES, STRIKE, clamp, swordOf, whipOf, dsin, dcos, sq } from './constants.js';
+import { R, V3, EYE, BLADE, WHIP, LINE, GUARD, GRAV, GIANT, TUNE, ARC, STYLES, stylesOf, STRIKE, clamp, swordOf, whipOf, dsin, dcos, sq } from './constants.js';
 import { dacos } from './dmath.js';
 import { dropGiant, cutArm, armOf, hurtGiant, napeNeed, fistSwing } from './giants.js';
 import { hitR } from './combat.js';
@@ -80,7 +80,7 @@ export function slash(s, aim) {
 /* ===== the real swing, an experiment: off unless TUNE.swing is set. A cut is a blade that sweeps an arc over time, and hits what it passes through as hard as it is moving against it ===== */
 // s.arc = { t0, a, d, th, th0 }: the tick of the press, the look at the press and the way the blade sweeps across it (two unit vectors at right angles, as arrays: they span the arc's plane and do not follow the view),
 // and how far round the blade is now and was a tick ago (radians from where it started). The grip rides with the body; the plane does not turn.
-// The swing keeps the style it started with: st (its name in STYLES), ticks, ang (the whole arc, radians) and wt (the weight). n: how many swings of this chain came before it. q: a press is remembered for the next. p: a press came early, and is good only if this swing lands.
+// The swing keeps the style it started with: st (its name in STYLES), ticks, ang (the whole arc, radians) and wt (the weight), from the world's table (stylesOf: GRAV_STYLES under gravity). th moves at an even pace, ang / ticks a tick, with no ease at either end. n: how many swings of this chain came before it. q: a press is remembered for the next. p: a press came early, and is good only if this swing lands.
 // s.arcEnd = { t, a }: when the last swing landed with no press remembered, and that swing: for ARC.grace a press goes on from it (set by the first swing that lands: no suit starts with one)
 const _g = V3(), _bd = V3(), _g2 = V3(), _bd2 = V3(), _t = V3(), _u = V3(), _c = V3(), _vr = V3(), _vo = V3(), _w = V3(), _hits = [], _sw = [], _next = [];
 // an arc with no style on it (one a mirror built) is a medium one
@@ -108,7 +108,7 @@ export function startArc(s, aim, move, prev = null, hand = prev && prev.qh != nu
   _u.copy(s.up).addScaledVector(aim, -s.up.dot(aim)); if (_u.lengthSq() < 1e-6) _u.copy(s.fwd).addScaledVector(aim, -s.fwd.dot(aim)); _u.normalize(); _t.crossVectors(aim, _u);
   let mx = move ? +move[0] || 0 : 0, my = move ? +move[1] || 0 : 0; if (mx * mx + my * my < ARC.dead * ARC.dead) { mx = hand === 0 ? 1 : -1; my = 0; if (prev) { _w.set(-prev.d[0], -prev.d[1], -prev.d[2]).addScaledVector(aim, prev.d[0] * aim.x + prev.d[1] * aim.y + prev.d[2] * aim.z); if (_w.lengthSq() > 1e-6) { mx = _w.dot(_t); my = _w.dot(_u); } } } // the backswing, flattened onto the look of now
   _t.multiplyScalar(mx).addScaledVector(_u, my).normalize();
-  const name = STYLES[s.style] ? s.style : 'medium', st = STYLES[name], n = prev ? prev.n + 1 : 0; s.arcEnd = null;
+  const tab = stylesOf(W), name = tab[s.style] ? s.style : 'medium', st = tab[name], n = prev ? prev.n + 1 : 0; s.arcEnd = null;
   s.arc = { t0: W.tick, a: [aim.x, aim.y, aim.z], d: [_t.x, _t.y, _t.z], th: 0, th0: 0, st: name, ticks: st.ticks, ang: st.angle * Math.PI / 180, wt: st.weight, n, q: false, p: false, hand };
   const ropes = cutRopes(s, aim, swordOf(W) + R);
   emit('slash', { id: s.id, hit: -1, ropes, claw: false, whip: false, aim: [aim.x, aim.y, aim.z], arc: true, sweep: [_t.x, _t.y, _t.z], ticks: st.ticks, angle: st.angle, style: name, chain: n, ...(W.twin && { hand }) });
@@ -212,7 +212,7 @@ function arcLands(h) {
 const _in = [0, 0];
 function inBox(o, d, b) { let t0 = 0, t1 = Infinity; for (let k = 0; k < 3; k++) { const dk = d.getComponent(k), ok = o.getComponent(k), mn = b.min.getComponent(k), mx = b.max.getComponent(k); if (Math.abs(dk) < 1e-9) { if (ok < mn || ok > mx) return false; continue; } let ta = (mn - ok) / dk, tb = (mx - ok) / dk; if (ta > tb) { const q = ta; ta = tb; tb = q; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) return false; } _in[0] = t0; _in[1] = t1; return t0 <= swordOf(W); }
 // a blade and a giant (giants.js), between the last tick and this one. Through the weak spot at the back of its neck it is a cut if the blade is fast enough against it (the fastest part of the blade inside the spot, the suit's own
-// speed and the arc's, no style's weight) and a glance if not; anywhere else the giant stops it as a plain block does, and nothing chains. The weak spot is asked first: a blade that reaches it this tick has reached it
+// speed and the arc's, no style's weight) and a glance if not, when the hand is behind the middle of its body (GIANT.napeFrom). A blade that meets the head, the torso or the legs is a blow to the body (giantHit, once a swing) and goes on: the swing that clips the head on its way to the nape still reaches it. The weak spot is asked first: a blade that reaches it this tick has reached it
 // A pilot in a giant's fist who swings a sword cuts its fingers and falls free. An arm (the shoulder to the hand) met by the blade at GRAV.giantCut is laid useless for a while; slower, a glance
 const _still = V3(), _s0 = V3(), _s1 = V3(), _bp = V3();
 function arcGiant(s, dt) {
@@ -226,12 +226,12 @@ function arcGiant(s, dt) {
           const sp = bladeVel(s, ph, r, dt, g.arms[j].vel, _vr).length(); endArc(s, null, true, true);
           if (sp >= GRAV.giantCut) cutArm(g, j, s, sp); else { emit('glance', { id: -1, giant: g.i, arm: j, by: s.id, speed: sp, at: _bp.toArray() }); hurtGiant(g, s, 'arm'); }
           return; } }
-      if (weak) { if (!inBox(_g, _bd, g.weak)) continue;
+      if (weak) { if ((_g.x - g.pos.x) * g.face[0] + (_g.z - g.pos.z) * g.face[1] > -GIANT.napeFrom * g.sc || !inBox(_g, _bd, g.weak)) continue;
         const far = Math.min(swordOf(W), _in[1]), sp = bladeVel(s, ph, far, dt, _still, _vr).length(), at = _g.clone().addScaledVector(_bd, (_in[0] + far) / 2);
         endArc(s, null, true, true);
         if (sp >= napeNeed(g, s)) dropGiant(g, s, sp, at); else { emit('glance', { id: -1, giant: g.i, by: s.id, speed: sp, at: at.toArray() }); hurtGiant(g, s, 'nape'); } // (mad: a glance at the nape is a mad spin)
         return; }
-      for (const b of g.boxes) if (inBox(_g, _bd, b)) { emit('giantHit', { giant: g.i, by: s.id, weak: false, at: _g.clone().addScaledVector(_bd, _in[0]).toArray() }); hurtGiant(g, s, 'body'); endArc(s); return; }
+      if (a.gh !== g.i) for (const b of g.boxes) if (inBox(_g, _bd, b)) { a.gh = g.i; emit('giantHit', { giant: g.i, by: s.id, weak: false, at: _g.clone().addScaledVector(_bd, _in[0]).toArray() }); hurtGiant(g, s, 'body'); break; } // (a.gh: the giant this swing has already struck)
     }
   }
 }

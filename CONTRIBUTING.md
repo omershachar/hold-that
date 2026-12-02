@@ -124,7 +124,7 @@ npm run dist                                           # installers for this OS 
 | The blade, the guard, the flag | `BLADE`, `GUARD` and `FLAG` there too |
 | `TUNE.clashWindow`, `TUNE.cutWindup` | Experiments for #108, off at 0: the sandbox switches between them |
 | `TUNE.swing` | Above 0, the swing in every world: development only |
-| The swing | `ARC` (the weak and strong bands, the chain window `chainFrom`, `grace` after a landed swing, recovery `chainRec`) and `STYLES` (per style `ticks, angle, weight, cd, chain, break`) there too |
+| The swing | `ARC` (the weak and strong bands, the chain window `chainFrom`, `grace` after a landed swing, recovery `chainRec`) and `STYLES` (per style `ticks, angle, weight, cd, chain, break`; rooms with gravity read `GRAV_STYLES`, longer even sweeps, through `stylesOf(world)`) there too |
 | The graded strike with gravity | `STRIKE` (`limb`, `decide`, `fly`, `stagger`); `node tools/duel-probe.mjs` judges it |
 | Bots with the swing | `BOT_SWING` in `src/sim/ai.js`: how they time, aim, guard, hold a guard and chain, by level. `soldier.ai.level` (0, 1, 2) is a bot's own; null takes the world's difficulty |
 | The arena modes' scores, team sizes and respawn times | `MODES` in `src/sim/battles.js` |

@@ -5,7 +5,7 @@
 // A rope in hand is also the brake: Grab held with a rope out, when the flight is about to meet something, takes the speed down to one that hurts nobody (gravity.ropePull). With no rope to brake on, a Tuck press
 // just before the ground or a trunk is the roll. When the tank runs low it comes down, lands on the brake and stands until it is full again; in the duel it rides a rope in to a trunk near the one it fights instead, and fills there (a perch fills three times as fast).
 // Fighting: near the one it fights, it picks ropes whose pull carries it past them within a sword's reach, and the real swing's timing (ai.swingFight) cuts, guards and chains, the left hand's sword after the right's.
-import { V3, GRAV, GIANT, EYE, R, HY, STEP, ARC, STYLES, swordOf, clamp } from './constants.js';
+import { V3, GRAV, GIANT, EYE, R, HY, STEP, ARC, stylesOf, swordOf, clamp } from './constants.js';
 import { W, rand } from './ctx.js';
 import { dcos, dsin, dacos } from './dmath.js';
 import { rayEnv, sweepEnv } from './physics.js';
@@ -319,6 +319,9 @@ function shaky(l, st = null) {
 /* The dive: from over and behind it, a rope down onto its back, through the point where the hand is level with the nape and `cut` m behind it. The pull carries the body down past
    the back of its neck (a dive: the least speed cuts it), Grab held as late as brakes it to a speed that hurts nobody where the rope meets its back, and the swing goes across, level,
    through the gap between its shoulders and its head, timed to cross the nape's height mid-swing (strikeCut) */
+const swingTicks = s => { const t = stylesOf(W); return (t[s.style] || t.medium).ticks; }; // how long its swing takes in this room's table (GRAV_STYLES)
+// how far a fall at v m/s drops in t seconds while Grab brakes it (GRAV.pull) to c m/s and no slower
+const braked = (v, c, t) => { const tb = (v - c) / GRAV.pull; return t <= tb ? v * t - 0.5 * GRAV.pull * t * t : v * tb - 0.5 * GRAV.pull * tb * tb + c * (t - tb); };
 const strikeAt = (g, out) => out.set(g.weak.c.x - g.face[0] * T.cut, g.weak.c.y - (EYE - ARC.drop), g.weak.c.z - g.face[1] * T.cut); // (where the body is as its hand passes)
 function strikeRope(s, F, g) {
   if (!canLine(s)) return false; let i = -1; for (let n = 0; n < 2; n++) if (!F.keys[n] && !ropeOn(s, n ? 1 : -1) && W.time >= s.handT[n]) { i = n; break; }
@@ -331,14 +334,14 @@ function strikeRope(s, F, g) {
 }
 function strikeCut(s, g, k, F, dt) {
   const B = T, c = s.ai.cmd, n = g.weak.c, st = F.strike; if (s.arc || s.slashCd > 0) return;
-  const gy = s.pos.y + EYE - ARC.drop, vy = s.vel.y, at = (STYLES[s.style] || STYLES.medium).ticks * B.at * STEP; // (the hand's height, and when in the swing the blade is across the nape)
+  const gy = s.pos.y + EYE - ARC.drop, vy = s.vel.y, at = swingTicks(s) * B.at * STEP; // (the hand's height, and when in the swing the blade is across the nape)
   if (gy < n.y - 0.6) { if (st.rope) st.done = true; return; } // under it: missed
   const ts = vy < -0.5 ? (gy - n.y) / -vy : Infinity;
   // the jets steer where it will be when the hand is level with the nape onto the point it is to pass there
   if (!s.contact && s.trim > 0 && ts > 0.1 && ts < 1.5) { strikeAt(g, _p); _rv.set(_p.x - s.pos.x - s.vel.x * ts, 0, _p.z - s.pos.z - s.vel.z * ts); const e = _rv.length();
     if (e > 0.3) { _rv.divideScalar(e); c.trim = true; c.aim[0] = _rv.x; c.aim[1] = 0; c.aim[2] = _rv.z; c.move[0] = 0; c.move[1] = Math.min(1, 2 * e / (ts * ts * GRAV.air)); } }
   // the blade is across the nape mid-swing: pressed the first tick the hand will be level with it then (falling, braked or not: the speed's change since the last tick goes on)
-  const mid = (STYLES[s.style] || STYLES.medium).ticks * 0.5 * STEP, ay = st.vy0 != null ? (vy - st.vy0) / dt : 0, hy = gy + vy * mid + 0.5 * ay * mid * mid - st.off * vy; st.vy0 = vy;
+  const mid = swingTicks(s) * 0.5 * STEP, ay = st.vy0 != null ? (vy - st.vy0) / dt : 0, hy = gy - (-vy > B.cross[k] ? braked(-vy, B.cross[k], mid) : -vy * mid - 0.5 * ay * mid * mid) - st.off * vy; st.vy0 = vy; // (a fall faster than `cross` is braked to it on the way: the long swing's half is long enough for the brake to matter)
   _m.set(n.x - s.pos.x - s.vel.x * mid, 0, n.z - s.pos.z - s.vel.z * mid); const hd = _m.length();
   if (hd > swordOf(W) - B.inside || hd < 0.8 || at < 0) return;
   if ((vy < -0.5 && hy <= n.y + 0.07 && hy > n.y - 0.6) || (Math.abs(gy - n.y) < 0.15 && Math.abs(vy) < 2)) { _m.divideScalar(hd); c.aim[0] = _m.x; c.aim[1] = 0; c.aim[2] = _m.z; c.trim = false; c.move[0] = c.move[1] = 0; c.fire = true; c.slash = false; c.guard = false; F.tap = 0; st.swung = true; }
@@ -368,7 +371,7 @@ function pass(s, t, k, F, dt) {
     _m.multiplyScalar(1 - B.miss[k] / miss); const need = _m.length() / Math.max(ts, 0.15); _m.normalize();
     c.trim = true; c.aim[0] = _m.x; c.aim[1] = _m.y; c.aim[2] = _m.z; c.move[0] = 0; c.move[1] = Math.min(1, need / (GRAV.air * dt));
   }
-  const ticks = (STYLES[s.style] || STYLES.medium).ticks, at = ticks * B.passAt[k] * STEP;
+  const ticks = swingTicks(s), at = ticks * B.passAt[k] * STEP;
   if (s.arc || s.slashCd > 0 || W.time < s.staggerT || W.tick < s.stunT || s.guard || F.firedNow || miss > swordOf(W) + 2 * R) return;
   if (F.slashT !== F.passT) { F.slashT = F.passT; F.off = rand(-1, 1) * B.early[k] * STEP; }
   if (Math.abs(ts - at - F.off) > dt) return;
