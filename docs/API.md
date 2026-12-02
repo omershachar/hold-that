@@ -119,7 +119,10 @@ Imported from `src/sim/index.js` and nowhere behind it. 60 Hz, seeded, determini
 | `addPilot(w, side)`, `setPilotConnected(w, pilotId, on)` | A seat joins; a seat drops or comes back |
 | `outcome(w, side)` | `win`, `loss`, `draw`, or null while the battle runs |
 | `stateHash(w)` | A fingerprint of the physical state, to prove two runs match |
-| `bladePose(s, tick?, out?)` | `{ grip, tip }` of a swinging blade, or null. It reads the soldier only: no `bind`, and it works on a mirror |
+| `bladePose(s, len, tick?, out?)` | `{ grip, tip }` of a swinging blade, or null. `len` is the blade's length, `swordOf(world)`, required. It reads the soldier only: no `bind`, and it works on a mirror |
+| `bladePoseAt(s, len, th, out?)` | The same at an angle of the arc (radians from where it started, as `arc.th`; below 0 while a swing under gravity draws back) instead of a tick: what a renderer drawing between two ticks, or the planned path, asks |
+| `arcAngle(arc, e)` | The arc's angle `e` ticks after the press (a fraction is fine): an even sweep in a room without gravity; under gravity the draw-back, then the eased sweep, fastest as it crosses the look |
+| `arcTicks(arc)` | How many ticks a swing is in the air: its wind-up (gravity only, none when chained) and its sweep |
 | `probe`, `pushSource`, `pickAnchor`, `takeoverCandidates`, `canTakeover` | Questions a HUD asks: what is under the crosshair, what a push would push off, what a rope would catch |
 | `BOT_FOREST` | The forest bots' numbers (`src/sim/forestbot.js`): one number, or three, one for each bot level. The tuning panel writes into it |
 | `w.botTune` | `{ 0: {...}, 1: {...} }`: numbers from `BOT_FOREST` that one side's bots use instead of the shared ones. A number stands for every level; an array gives one per level. It goes into `stateHash` only when set. Not sent over the wire |
@@ -192,7 +195,7 @@ To take back a seat after a dropped connection, connect to `/ws?token=<the token
 | `left` | The answer to `leave` |
 | `pong` | `t0` |
 
-A snapshot is `{ tick, time, s, pilots, gates, orders, mop, blades, arena, result, called, lines?, arcs? }`. `s` is every soldier as 15 numbers: position, velocity, orientation, a flags word, spin, and the body it holds. `encodeSnapshot` and `applySnapshot` in `src/net/protocol.js` are the definition of every field.
+A snapshot is `{ tick, time, s, pilots, gates, orders, mop, blades, arena, result, called, lines?, arcs? }`. `s` is every soldier as 15 numbers: position, velocity, orientation, a flags word, spin, and the body it holds. `encodeSnapshot` and `applySnapshot` in `src/net/protocol.js` are the definition of every field. `arcs`, while a blade is in the air, is one row a swing: `[soldierId, t0, ax, ay, az, dx, dy, dz, style]`, and in a room with gravity three more, `wind` (its wind-up ticks, 0 when chained; the magnet may stretch or shorten it), `lift` (radians the chop is turned up in its plane) and `peakAt` (the share of the sweep before its fastest point, 0.5 unless the magnet moved it).
 
 **Limits.** A message is at most 16 KB. Each connection may send 120 messages a second, with a burst of 240; the rest are dropped unanswered. A connection may make one room every 2 seconds. Eight people a side (one in a duel) and sixteen watchers a room.
 

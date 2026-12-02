@@ -27,17 +27,17 @@ test('in the forest a swing made standing against a still, unguarded body freeze
 });
 
 test('in the forest a swing made flying past a body with the edge leading freezes the whole suit', () => {
-  const h = strike([-20, 0, 0], [-2, -1.5]); // flying left, the way the blade sweeps, past a body ahead on the left
+  const h = strike([-20, 0, 0], [-3, -2]); // flying left, the way the blade sweeps, past a body ahead on the left (3 m off: the snappy sweep's blade is still gathering speed when it reaches one 2 m off)
   assert.ok(decisive(h), JSON.stringify(h)); assert.ok(h.speed * Math.cos(h.angle * Math.PI / 180) >= STRIKE.decide); assert.ok(h.angle < 45, `edge on: ${h.angle}`);
 });
 
-test('in the forest the same flight against the way the blade sweeps does not decide, and fast enough the blade slides along its length and glances', () => {
+test('in the forest the same flight against the way the blade sweeps does not decide, and faster the blade comes in further along its length and glances', () => {
   const h = strike([20, 0, 0], [3, -1.5]); assert.ok(h && !decisive(h), JSON.stringify(h)); // (3 m off: the long swing's blade would be past a body 2 m off before it got there)
-  const g = strike([30, 0, 0], [3, -1.5]); assert.equal(g && g.type, 'glance', JSON.stringify(g)); assert.ok(g.angle > 60, `along the blade: ${g.angle}`);
+  const g = strike([30, 0, 0], [3, -2]); assert.equal(g && g.type, 'glance', JSON.stringify(g)); assert.ok(g.angle > h.angle + 10, `along the blade: ${g.angle} against ${h.angle}`); // (the snappy sweep's edge leads harder than the long one's: 30 degrees, where the long one slid at 60)
 });
 
 test('in the forest a cut and a glance carry the blade’s speed against the body and the angle it came in at', () => {
-  for (const h of [strike([30, 0, 0], [3, -1.5]), strike([-20, 0, 0], [-2, -1.5])]) { assert.ok(h.speed > 0, JSON.stringify(h)); assert.ok(h.angle >= 0 && h.angle <= 90, JSON.stringify(h)); }
+  for (const h of [strike([30, 0, 0], [3, -2]), strike([-20, 0, 0], [-3, -2])]) { assert.ok(h.speed > 0, JSON.stringify(h)); assert.ok(h.angle >= 0 && h.angle <= 90, JSON.stringify(h)); }
 });
 
 test('in a forest duel a standing swing at a still, unguarded foe at its best range, from every side and in every style, never changes the score', () => {
@@ -60,8 +60,8 @@ test('in a forest duel a roll on the ground into a foe walking at you, with a st
 });
 
 test('in a forest duel a fast pass along the ground decides only from the air: two suits on their feet do not, and a flier over a standing foe does', () => {
-  let h = strike([-20, 0, 0], [-2, -1.5], 2, 0, { ground: true }); assert.ok(h && !decisive(h), JSON.stringify(h));
-  h = strike([-20, 0, 0], [-2, -1.5], 2, 0, { ground: 'foe' }); assert.ok(decisive(h), JSON.stringify(h));
+  let h = strike([-20, 0, 0], [-3, -2], 2, 0, { ground: true }); assert.ok(h && !decisive(h), JSON.stringify(h));
+  h = strike([-20, 1, 0], [-3, -2], 2, 0, { ground: 'foe' }); /* (rising a little: the wind-up's ticks would bring a flier half a metre up down onto the floor first) */ assert.ok(decisive(h), JSON.stringify(h));
 });
 
 test('in a forest duel a suit already reeling is not reeled again: quick swings pressed on and on reel it only once it has recovered', () => {
@@ -73,5 +73,5 @@ test('in a forest duel a suit already reeling is not reeled again: quick swings 
 });
 
 test('in a forest duel a fast pass with the edge leading scores', () => {
-  const o = {}, h = strike([-20, 0, 0], [-2, -1.5], 2, 0, o); assert.ok(decisive(h), JSON.stringify(h)); assert.notDeepEqual(o.score, o.was);
+  const o = {}, h = strike([-20, 0, 0], [-3, -2], 2, 0, o); assert.ok(decisive(h), JSON.stringify(h)); assert.notDeepEqual(o.score, o.was);
 });

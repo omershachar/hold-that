@@ -64,6 +64,10 @@ The command's `freezeLegs` field was removed, and the stats a room sends when a 
 
 In a room with gravity a swing takes longer and sweeps evenly (`GRAV_STYLES`: fast 18 ticks, medium 30, strong 45). A mirror times a blade in the air by `stylesOf(world)`, so a page from before the change would draw it at the old speed: the protocol is 13.
 
+## The snappy swing under gravity (protocol 14)
+
+In a room with gravity a swing is shaped (`GRAV_STYLES`): on the press the blade draws back (fast 3 ticks and 12 degrees, medium 5 and 18, strong 8 and 28; it cuts nothing), then sweeps (12, 18, 27 ticks): it gathers speed out of the draw-back, crosses the look at its fastest and eases to rest. Forward is an overhead chop lifted above the aim, back a rising cut, a strafe level; a chained swing has no draw-back. A row of `snap.arcs` under gravity carries three more numbers, `[..., style, wind, lift, peakAt]`: the wind-up ticks (0 when chained; the magnet's choice, so it may be fractional), the lift (radians) and the share of the sweep before its fastest point (0.5 unless the magnet moved it). The mirror rebuilds the arc and turns it with the sim's own `arcAngle`, so the renderer's `bladePoseAt` draws it as the server swings it. A page from before would draw the blade at the wrong angle: the protocol is 14.
+
 ## Known limits (tracked as issues)
 
 - No full client-side prediction and reconciliation for your own body yet: only the push and the drawing of your own ropes are predicted. Fine on a LAN or a VPN, noticeable at 150 ms+.

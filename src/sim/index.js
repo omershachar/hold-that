@@ -4,7 +4,7 @@ export { BATTLES, TRAINING, VERSUS, MODES, ARENA_SIDES, OUR_ARMY, RIVAL_ARMY, HO
 export { createWorld, setCommand, sanitizeCommand, setPilotConnected, addPilot, step, drainEvents, emptyCommand, takeoverCandidates, canTakeover, countActive, outcome, humanArmy, finishTraining, newStats, probe, pushSource, crawlDirection, stateHash, isActive } from './world.js';
 export { LOADOUTS, DEV_LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, nextWeapon, carries, stow, isTwin } from './weapons.js';
 export { nearestSurface, overGate, holdAngular, grabBody, releaseBody, rayAABB, rayEnv, sweepEnv, blockingStar, tether, pushDir, pushExit, isKick, legsExit, nearestStar, los, bodyInReach, canLetGo, pushShare, anchored, BODY_REACH, CATCH_SPEED } from './physics.js';
-export { cutTarget, armedBody, seatBlade, bladePose } from './blade.js';
+export { cutTarget, armedBody, seatBlade, bladePose, bladePoseAt, arcAngle, arcTicks } from './blade.js';
 export { cutRopes, releaseLine, pickAnchor, canLine, ropeOn } from './line.js';
 export { HORDE_POOL, REVIVE_TIME, REVIVE_REACH, WAVE_BREAK, LIMB_THAW } from './modes.js';
 export { zoneOf, freezePart, fireRay, pilotSpread, guards, covers, hitR } from './combat.js';

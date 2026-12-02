@@ -5,7 +5,7 @@
 // A rope in hand is also the brake: Grab held with a rope out, when the flight is about to meet something, takes the speed down to one that hurts nobody (gravity.ropePull). With no rope to brake on, a Tuck press
 // just before the ground or a trunk is the roll. When the tank runs low it comes down, lands on the brake and stands until it is full again; in the duel it rides a rope in to a trunk near the one it fights instead, and fills there (a perch fills three times as fast).
 // Fighting: near the one it fights, it picks ropes whose pull carries it past them within a sword's reach, and the real swing's timing (ai.swingFight) cuts, guards and chains, the left hand's sword after the right's.
-import { V3, GRAV, GIANT, EYE, R, HY, STEP, ARC, stylesOf, swordOf, clamp } from './constants.js';
+import { V3, GRAV, GIANT, EYE, R, HY, STEP, ARC, STYLE_NAMES, stylesOf, swordOf, clamp } from './constants.js';
 import { W, rand } from './ctx.js';
 import { dcos, dsin, dacos } from './dmath.js';
 import { rayEnv, sweepEnv } from './physics.js';
@@ -13,6 +13,7 @@ import { isActive } from './combat.js';
 import { canLine, ropeOn } from './line.js';
 import { gridOf, near } from './grid.js';
 import { swingFight, faceBody, swingLevel, sweepKeys } from './ai.js';
+import { lookTicks } from './blade.js';
 import { isBig, keepIn } from './bigmaps.js';
 import { giantTop } from './giants.js';
 
@@ -106,6 +107,7 @@ function pickRope(s, goal, wantY, k, foe, brake, out) {
 export function forestThink(s, dt) {
   const c = s.ai.cmd, a = s.ai, B = (T = tuneOf(s)), k = swingLevel(s), F = a.f || (a.f = { keys: [false, false], at: [0, 0], brk: [false, false], tuckT: -1e9, tap: 0, hand: 0, rel: 0, lateT: -1, passT: 0, feintT: -1, slashT: -1, tryT: 0, meets: Infinity, senseT: -1e9, gN: 0, goal: V3(), look: [s.aim.x, s.aim.y, s.aim.z], want: V3(), wantT: -1, wantB: false });
   F.turn = B.turn[k] * dt * Math.PI / 180; F.cosTurn = dcos(F.turn); F.look[0] = s.aim.x; F.look[1] = s.aim.y; F.look[2] = s.aim.z; // (how far the look may turn this tick, from where the body looks now: a body put back in play looks where the rules put it)
+  c.style = F.styleBack || 0; F.styleBack = 0; // (a nape dive is swung fast for one press, then the bot's own style is back: the swing in the air keeps the one it started with)
   a.keysOut = false; c.move[0] = c.move[1] = 0; c.grab = false; c.tuck = false; c.push = null; c.trim = false; c.autoCatch = false; c.guard = false; c.fire = false;
   a.think -= dt; if (a.think <= 0 || !a.target || !isActive(a.target)) { a.think = 0.28 + rand(0.14); a.target = foeOf(s); faceBody(s); F.rel = B.release[k] + rand(-1, 1) * B.misjudge[k]; }
   const t = a.target, sp = s.vel.length(), stunned = W.tick < s.stunT;
@@ -319,7 +321,7 @@ function shaky(l, st = null) {
 /* The dive: from over and behind it, a rope down onto its back, through the point where the hand is level with the nape and `cut` m behind it. The pull carries the body down past
    the back of its neck (a dive: the least speed cuts it), Grab held as late as brakes it to a speed that hurts nobody where the rope meets its back, and the swing goes across, level,
    through the gap between its shoulders and its head, timed to cross the nape's height mid-swing (strikeCut) */
-const swingTicks = s => { const t = stylesOf(W); return (t[s.style] || t.medium).ticks; }; // how long its swing takes in this room's table (GRAV_STYLES)
+const swingTicks = s => { const t = stylesOf(W), y = t[s.style] || t.medium; return (y.wind || 0) + y.ticks; }; // how long its swing takes in this room's table (GRAV_STYLES: the wind-up and the sweep)
 // how far a fall at v m/s drops in t seconds while Grab brakes it (GRAV.pull) to c m/s and no slower
 const braked = (v, c, t) => { const tb = (v - c) / GRAV.pull; return t <= tb ? v * t - 0.5 * GRAV.pull * t * t : v * tb - 0.5 * GRAV.pull * tb * tb + c * (t - tb); };
 const strikeAt = (g, out) => out.set(g.weak.c.x - g.face[0] * T.cut, g.weak.c.y - (EYE - ARC.drop), g.weak.c.z - g.face[1] * T.cut); // (where the body is as its hand passes)
@@ -341,10 +343,10 @@ function strikeCut(s, g, k, F, dt) {
   if (!s.contact && s.trim > 0 && ts > 0.1 && ts < 1.5) { strikeAt(g, _p); _rv.set(_p.x - s.pos.x - s.vel.x * ts, 0, _p.z - s.pos.z - s.vel.z * ts); const e = _rv.length();
     if (e > 0.3) { _rv.divideScalar(e); c.trim = true; c.aim[0] = _rv.x; c.aim[1] = 0; c.aim[2] = _rv.z; c.move[0] = 0; c.move[1] = Math.min(1, 2 * e / (ts * ts * GRAV.air)); } }
   // the blade is across the nape mid-swing: pressed the first tick the hand will be level with it then (falling, braked or not: the speed's change since the last tick goes on)
-  const mid = swingTicks(s) * 0.5 * STEP, ay = st.vy0 != null ? (vy - st.vy0) / dt : 0, hy = gy - (-vy > B.cross[k] ? braked(-vy, B.cross[k], mid) : -vy * mid - 0.5 * ay * mid * mid) - st.off * vy; st.vy0 = vy; // (a fall faster than `cross` is braked to it on the way: the long swing's half is long enough for the brake to matter)
+  const mid = lookTicks(stylesOf(W).fast) * STEP, ay = st.vy0 != null ? (vy - st.vy0) / dt : 0, hy = gy - (-vy > B.cross[k] ? braked(-vy, B.cross[k], mid) : -vy * mid - 0.5 * ay * mid * mid) - st.off * vy; st.vy0 = vy; // (a fall faster than `cross` is braked to it on the way: the long swing's half is long enough for the brake to matter)
   _m.set(n.x - s.pos.x - s.vel.x * mid, 0, n.z - s.pos.z - s.vel.z * mid); const hd = _m.length();
   if (hd > swordOf(W) - B.inside || hd < 0.8 || at < 0) return;
-  if ((vy < -0.5 && hy <= n.y + 0.07 && hy > n.y - 0.6) || (Math.abs(gy - n.y) < 0.15 && Math.abs(vy) < 2)) { _m.divideScalar(hd); c.aim[0] = _m.x; c.aim[1] = 0; c.aim[2] = _m.z; c.trim = false; c.move[0] = c.move[1] = 0; c.fire = true; c.slash = false; c.guard = false; F.tap = 0; st.swung = true; }
+  if ((vy < -0.5 && hy <= n.y + 0.07 && hy > n.y - 0.6) || (Math.abs(gy - n.y) < 0.15 && Math.abs(vy) < 2)) { _m.divideScalar(hd); c.aim[0] = _m.x; c.aim[1] = 0; c.aim[2] = _m.z; c.trim = false; c.move[0] = c.move[1] = 0; F.styleBack = STYLE_NAMES.indexOf(s.style) + 1 || 2; c.style = 1; c.fire = true; c.slash = false; c.guard = false; F.tap = 0; st.swung = true; } // (the fast style: its blade is across the look soonest, so the reckoning of where the nape will be is the surest)
 }
 // a rope from the free hand, the one not used last if both are; true if a key went down. The point picked is kept for wantFor while the look turns to it (the aim this tick is the look's)
 function fire(s, F, goal, wantY, k, foe, brake) {

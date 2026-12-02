@@ -130,7 +130,7 @@ test('a forest bot that meets the ground at 43 m/s beside the one it fights, wit
   for (const level of [0, 1, 2]) {
     const w = createWorld({ map: 'forest', battle: 'duel', pilots: 0, seed: 5, giants: false }), [b, o] = w.soldiers; b.ai.level = level;
     // the foe awake, standing where b comes down, and doing nothing (its brain asleep): near it the swing's own timing (ai.swingFight) is in play, as in a fight
-    o.pos.set(2.5, -45 + 1, 0); o.vel.set(0, 0, 0); o.ai.think = 1e9; b.ai.target = o;
+    o.pos.set(2.5, -45 + 1, 0); o.vel.set(0, 0, 0); o.ai.think = 1e9; o.blade = false; b.ai.target = o; /* (and bladeless: since the swing cuts ropes as it sweeps, b's blade cut the rope o fired and o's swing then froze b's legs, which is no fall's doing) */
     b.pos.set(0, -45 + 8, 0); b.vel.set(0, -V, 0); b.gas = 0; b.handT[0] = b.handT[1] = w.time + 10; b.contact = null; let imp = null; // (no gas and both hands waiting: no rope to brake on, only the roll. An empty tank's rope still holds, and a trunk is in a 60 m rope's reach)
     for (let i = 0; i < 120 && !imp; i++) { step(w); imp = drainEvents(w).find(e => e.type === 'impact' && e.id === b.id) || null; }
     assert.ok(imp && imp.rolled, `level ${level}: ${JSON.stringify(imp)}`); assert.equal(b.fr.legs || b.full, false, `level ${level}`); rolled++;
@@ -160,4 +160,16 @@ test('a duel bot on the ground with gas just over dry stands and refills there u
   let ropes = 0; const g0 = b.gas, n = Math.floor(0.8 * (BOT_FOREST.rideOff - g0) / GRAV.refill * 60); for (let i = 0; i < n; i++) { // (most of the time the ground takes to fill it to rideOff)
     step(w); ropes += drainEvents(w).filter(e => e.type === 'line' && e.id === b.id).length; }
   assert.equal(ropes, 0, 'no rope'); assert.ok(n >= 10 && b.gas > g0 + 0.5 * GRAV.refill * n / 60 && b.gas < BOT_FOREST.rideOff, `gas ${g0.toFixed(2)} -> ${b.gas.toFixed(2)}`);
+});
+
+test('a bot dives at a giant\'s nape with the fast style and fights on in its own style after', () => {
+  let dives = 0;
+  for (let seed = 1; seed <= 4; seed++) {
+    const w = createWorld({ map: 'forest', battle: 'hunt', pilots: 0, seed }); bind(w); const g = w.giants[w.giants.length - 1], [s, ...rest] = w.soldiers, [fx, fz] = g.face;
+    for (const h of w.giants) h.still = true; for (const o of rest) { o.dormant = true; o.pos.set(0, -500, 0); }
+    s.ai.level = 2; s.style = 'strong'; s.pos.set(g.weak.c.x - fx * 12, g.weak.c.y + 10, g.weak.c.z - fz * 12); s.vel.set(0, 0, 0); s.contact = null; s.grab = false; let st = null;
+    for (let i = 0; i < 240 && !g.down; i++) { const had = !!s.arc; step(w); if (s.arc && !had) st = st || s.arc.st; }
+    if (st) { dives++; assert.equal(st, 'fast', `seed ${seed}: the dive`); } assert.equal(s.style, 'strong', `seed ${seed}: its own style after`);
+  }
+  assert.ok(dives >= 3, `${dives} dives`);
 });

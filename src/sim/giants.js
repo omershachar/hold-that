@@ -555,12 +555,15 @@ function landTree(rec) {
 // mad: a body lying where a giant has just come down or stepped (a leap, a crouch) is pushed out of its boxes, to the nearest side, so nobody is ever inside one
 function shove(g) {
   // one held by another giant that this one has come into is knocked out of that hand
-  for (const h of W.giants) { if (h === g || h.held < 0) continue; const t = soldier(h.held); if (t && g.boxes.some(b => inside(b, t.pos, R))) { letGo(h, 'drop', null); h.meal = false; } }
-  for (const s of W.soldiers) { if (!s.full || s.dormant || s.inHand) continue; const p = s.pos; if (Math.abs(p.x - g.pos.x) > g.h || Math.abs(p.z - g.pos.z) > g.h) continue;
-    for (const b of g.boxes) { if (!inside(b, p, R)) continue; const o = [b.min.x - R - 0.01 - p.x, b.max.x + R + 0.01 - p.x, b.min.z - R - 0.01 - p.z, b.max.z + R + 0.01 - p.z], order = [0, 1, 2, 3].sort((i, j) => Math.abs(o[i]) - Math.abs(o[j]) || i - j);
-      let done = false; for (const k of order) { _b.copy(p); if (k < 2) _b.x += o[k]; else _b.z += o[k]; if (clear(_b)) { p.copy(_b); done = true; break; } } // (to the nearest side clear of every box: never into a bank of the ground)
-      if (!done) p.y = b.max.y + R + 0.01; s.vel.set(0, s.vel.y, 0); s.contact = null; } }
+  // (and is put out of this one's boxes as a body lying there would be: dropped where the fist was, it would be inside this giant until the next tick's clearBodies flung it out)
+  for (const h of W.giants) { if (h === g || h.held < 0) continue; const t = soldier(h.held); if (t && g.boxes.some(b => inside(b, t.pos, R))) { letGo(h, 'drop', null); h.meal = false; putOut(g, t); } }
+  for (const s of W.soldiers) { if (!s.full || s.dormant || s.inHand) continue; if (Math.abs(s.pos.x - g.pos.x) > g.h || Math.abs(s.pos.z - g.pos.z) > g.h) continue; putOut(g, s); }
 }
+// a body inside any of giant g's boxes goes out of it to the nearest side clear of every box (never into a bank of the ground), or on top if none is
+function putOut(g, s) { const p = s.pos;
+  for (const b of g.boxes) { if (!inside(b, p, R)) continue; const o = [b.min.x - R - 0.01 - p.x, b.max.x + R + 0.01 - p.x, b.min.z - R - 0.01 - p.z, b.max.z + R + 0.01 - p.z], order = [0, 1, 2, 3].sort((i, j) => Math.abs(o[i]) - Math.abs(o[j]) || i - j);
+    let done = false; for (const k of order) { _b.copy(p); if (k < 2) _b.x += o[k]; else _b.z += o[k]; if (clear(_b)) { p.copy(_b); done = true; break; } }
+    if (!done) p.y = b.max.y + R + 0.01; s.vel.set(0, s.vel.y, 0); s.contact = null; } }
 // is a body at p clear of every box (none within R)?
 function clear(p) { const list = near(gridOf(W), p.x - R, p.z - R, p.x + R, p.z + R, _near); for (let j = 0; j < list.length; j++) if (inside(W.stars[list[j]], p, R)) return false; return true; }
 function treesStep() { for (const rec of W.felled) if (!rec.landed && W.time >= rec.t0 + rec.T) landTree(rec); }

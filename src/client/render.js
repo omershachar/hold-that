@@ -9,7 +9,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { L, H, HX, HY, R, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize, ARC, GRAV } from '../sim/constants.js';
 import { pilotParts, pilotMaterials, scarfWind, streakOf, gasLeft, rangeMark, PILOT, SUIT as PILOT_SUIT } from './pilot.js';
-import { bladePose, swordOf } from '../sim/index.js';
+import { bladePoseAt, swordOf } from '../sim/index.js';
 import { SET } from './settings.js';
 import { dlog } from './diag.js';
 import { buildSphereRoom, starGeometry, starMaterial, orbDarkMaps, orbLitMap, lightOf, tintAt, STAR_NEON } from './sphere.js';
@@ -948,7 +948,8 @@ function boneMatrix(pos, q, A, B, w, dz, scale) {
   _s.set(w * scale, len, dz * scale); return _m4.compose(_ctr, _bq, _s);
 }
 const HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
-/* the real swing (TUNE.swing, an experiment): while a soldier has s.arc, its blade is drawn where the rules say it is (bladePose), from the hand to the point */
+/* the real swing (TUNE.swing, an experiment): while a soldier has s.arc, its blade is drawn where the rules say it is (bladePoseAt), from the hand to the point.
+   Every pose is asked of the rules at an angle of the arc (arc.th's own measure), never worked out here: the draw-back, the shaped sweep and the chop's lift are theirs, and so is whatever they add to the arc next */
 const ARC_HAND = 0.45; // the hand, metres along the blade from the rules' grip
 const ARC_MED = ARC.angle * Math.PI / 180;
 // how long blades are in the world being drawn (swordOf), set by renderSoldiers each frame. In a room with gravity (`longSword`: a normal length unless tuned longer) a sword in the hand is drawn as long as a swinging one,
@@ -959,10 +960,11 @@ const restEdge = () => longSword ? bladeLen - ARC_HAND - 0.06 : 0.82;
 const arcTrail = instanced(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }), 224);
 const _pose = { grip: V3(), tip: V3() }, _ag = V3(), _ad = V3(), ORIGIN = V3(), NO_TURN = new THREE.Quaternion();
 let arcAlpha = 1; export const setArcAlpha = a => { arcAlpha = a; }; // how far the frame is between the last two ticks
-// the blade between the last two ticks, `back` radians behind where it is, riding with the body as drawn at `pos`: _ag the grip, _ad the way it points, _pose.tip the point. false when `s` is not swinging
+// the blade between the last two ticks, `back` radians behind where it is, riding with the body as drawn at `pos`: _ag the grip, _ad the way it points, _pose.tip the point. false when `s` is not swinging.
+// th0 and th are the angles the rules turned the blade to on the last two ticks (under gravity it first draws back, below 0), so the frame between them is an angle between them
 function arcPose(s, pos, back = 0) {
-  const a = s.arc; if (!a) return false; const th = a.th0 + (a.th - a.th0) * arcAlpha - back; if (th < 0 && back) return false;
-  if (!bladePose(s, bladeLen, a.t0 + (a.ticks ?? ARC.ticks) * th / (a.ang ?? ARC_MED), _pose)) return false; // the swing's own length and arc: each style has its own, and one with none on it (a mirror's) is a medium one
+  const a = s.arc; if (!a) return false; const th = a.th0 + (a.th - a.th0) * arcAlpha - back; if (th < -(a.bk || 0) && back) return false;
+  if (!bladePoseAt(s, bladeLen, th, _pose)) return false;
   _ad.subVectors(_pose.tip, _pose.grip).normalize(); _ag.copy(_pose.grip).sub(s.pos).add(pos); _pose.tip.sub(s.pos).add(pos); return true;
 }
 const _bp = V3(), _kn = V3(), _an = V3(), _toe = V3();
@@ -977,8 +979,9 @@ function arcDraw(i, s, pos, sc, hilt = partMeshes.hilt, edge = partMeshes.edge) 
   return true;
 }
 /* a swing made readable. From its first frame the whole path the blade's outer part will sweep, a faint strip in the swinger's colour, so a player sees where it will pass before it gets there;
-   behind the blade a solid trail over the last part of the sweep, bright at the blade and fading behind it; both fade out when the swing ends. Every point is the rules' own pose (bladePose) at a
-   chosen angle, so the strip is where the rules will sweep, whatever the style's length or timing. One mesh holds every strip, two a swing, built once; its vertices are written each frame */
+   behind the blade a solid trail over the last part of the sweep, bright at the blade and fading behind it; both fade out when the swing ends. Every point is the rules' own pose (bladePoseAt) at a
+   chosen angle, so the strip is where the rules will sweep, whatever the style's length, timing or shape. Under gravity the path starts where the draw-back ends (the arc's lowest angle, -arc.bk) and the
+   trail only lights once the blade turns the sweep's way: a blade drawing back cuts nothing, so it leaves no bright streak. One mesh holds every strip, two a swing, built once; its vertices are written each frame */
 const SW_SEG = 24, SW_MAX = 48, SW_VERT = (SW_SEG + 1) * 2, SW_IN = 0.45, SW_FADE = 300; // segments a strip, strips at most, vertices a strip, where the path starts along the blade (a fraction, grip to point), ms a strip fades over once the swing ends
 const swPos = new Float32Array(SW_MAX * SW_VERT * 3), swCol = new Float32Array(SW_MAX * SW_VERT * 4), swGeo = new THREE.BufferGeometry();
 swGeo.setAttribute('position', new THREE.BufferAttribute(swPos, 3).setUsage(THREE.DynamicDrawUsage)); swGeo.setAttribute('color', new THREE.BufferAttribute(swCol, 4).setUsage(THREE.DynamicDrawUsage));
@@ -987,7 +990,7 @@ const swMesh = new THREE.Mesh(swGeo, new THREE.MeshBasicMaterial({ vertexColors:
 let sn = 0; const _swp = V3(), _swd = V3(), _swc = new THREE.Color();
 // the blade at angle `th` of its swing (radians from where it started), by the rules' own helper: the strip's inner point (`inner`: under 1 a fraction of the blade, else metres from the grip) and the point, from the soldier's position, into `off` at pair j
 function swingAt(s, th, off, j, inner) {
-  const a = s.arc; if (!bladePose(s, bladeLen, a.t0 + (a.ticks ?? ARC.ticks) * th / (a.ang ?? ARC_MED), _pose)) return false;
+  if (!bladePoseAt(s, bladeLen, th, _pose)) return false;
   const o = j * 6; _swp.copy(_pose.grip); if (inner < 1) _swp.lerp(_pose.tip, inner); else _swp.addScaledVector(_swd.subVectors(_pose.tip, _pose.grip).normalize(), inner);
   _swp.sub(s.pos).toArray(off, o); _swp.copy(_pose.tip).sub(s.pos).toArray(off, o + 3); return true;
 }
@@ -1003,14 +1006,16 @@ function swStrip(off, pos, col, trail, f) {
 function swingFx(s, pos, A, now) {
   const a = s.arc;
   if (a && s.blade && !s.zombie) {
-    const ang = a.ang ?? ARC_MED, th = clamp(a.th0 + (a.th - a.th0) * arcAlpha, 0, ang), from = Math.max(0, th - ang * (a.st === 'strong' ? 0.45 : 0.34));
-    let ok = true; for (let j = 0; j <= SW_SEG && ok; j++) ok = swingAt(s, ang * j / SW_SEG, A.path, j, SW_IN);
-    for (let j = 0; j <= SW_SEG && ok; j++) ok = swingAt(s, th + (from - th) * j / SW_SEG, A.trail, j, ARC_HAND + 0.06);
-    A.swOn = ok; A.swEnd = now; A.swCol.copy(colorOf(s.army)); if (!ok) return;
+    const ang = a.ang ?? ARC_MED, lo = -(a.bk || 0), th = clamp(a.th0 + (a.th - a.th0) * arcAlpha, lo, ang), from = Math.max(lo, th - ang * (a.st === 'strong' ? 0.45 : 0.34));
+    // live: the blade has turned the sweep's way from the lowest angle it reached this swing (read off the angles drawn, so a mirror, whose th0 is th between snapshots, reads it too)
+    if (A.swArc !== a) { A.swArc = a; A.swLow = th; } if (th < A.swLow) A.swLow = th; const live = th > A.swLow + 1e-4 || (!a.bk && th > 0);
+    let ok = true; for (let j = 0; j <= SW_SEG && ok; j++) ok = swingAt(s, lo + (ang - lo) * j / SW_SEG, A.path, j, SW_IN);
+    if (live) for (let j = 0; j <= SW_SEG && ok; j++) ok = swingAt(s, th + (Math.max(from, A.swLow) - th) * j / SW_SEG, A.trail, j, ARC_HAND + 0.06);
+    A.swOn = ok; A.trOn = live; A.swEnd = now; A.swCol.copy(colorOf(s.army)); if (!ok) return;
   } else if (!A.swOn || now - A.swEnd > SW_FADE) { A.swOn = false; return; }
   const f = a ? 1 : 1 - (now - A.swEnd) / SW_FADE;
   if (ink) _swc.copy(A.swCol).multiplyScalar(0.55); else _swc.copy(A.swCol).lerp(WHITE, 0.3).multiplyScalar(1.1); swStrip(A.path, pos, _swc, 0, f);
-  if (ink) _swc.copy(INK_TRAIL); else _swc.copy(ICE_EDGE).multiplyScalar(0.9); swStrip(A.trail, pos, _swc, 1, f);
+  if (A.trOn) { if (ink) _swc.copy(INK_TRAIL); else _swc.copy(ICE_EDGE).multiplyScalar(0.9); swStrip(A.trail, pos, _swc, 1, f); }
 }
 /* where a swing lands: a flash at the point a cut, a glance or a clash met, held a quarter of a second, bigger and plainer than the sparks: a hot core and a ring that opens */
 const FLASH_N = 16, FLASH_MS = 250, flashes = Array.from({ length: FLASH_N }, () => ({ t: -1e9, p: V3(), k: 0, big: false })); let fHead = 0;
@@ -1042,7 +1047,7 @@ function handSword(i, hilt, edge, pos, q, sc, gk, up, whip, we, ft = 0, ftDir = 
 }
 /* weight: what a body's drawing keeps from frame to frame (s.anim, made once a soldier): the force it feels and the lean that follows it on a spring, the swing's twist of the
    shoulders, the blade's direction at a swing's end, when it went down, and where its hands are (a rope leaves from the hand). Events set s.fxRoll, s.fxStagger, s.fxClash, s.fxLine (main.js) */
-const makeAnim = s => ({ pv: s.vel.clone(), felt: V3(), lean: V3(), leanV: V3(), tw: spring(), sweep: 1, hadArc: false, arcEnd: -1e9, ftDir: V3(0, 1, 0), ftArm: -1, path: new Float32Array(SW_VERT * 3), trail: new Float32Array(SW_VERT * 3), swOn: false, swEnd: -1e9, swCol: new THREE.Color(), downT: -1, gw: false, braceT: -1e9, hand: [V3(), V3()], handF: -1, hip: [V3(), V3()], hipF: -1 });
+const makeAnim = s => ({ pv: s.vel.clone(), felt: V3(), lean: V3(), leanV: V3(), tw: spring(), sweep: 1, hadArc: false, arcEnd: -1e9, ftDir: V3(0, 1, 0), ftArm: -1, path: new Float32Array(SW_VERT * 3), trail: new Float32Array(SW_VERT * 3), swOn: false, trOn: false, swArc: null, swLow: 0, swEnd: -1e9, swCol: new THREE.Color(), downT: -1, gw: false, braceT: -1e9, hand: [V3(), V3()], handF: -1, hip: [V3(), V3()], hipF: -1 });
 // a pilot's flight (a room with gravity): the scarf's wind in the body's frame, a puff of gas, the streak behind one going fast
 const limbFx = (pl, k, i, bad) => { if (pl) pilotInst[k].iFx.setXYZ(i, 0, bad ? 1 : 0, 0); };
 const _wind = [0, 0, 0, 0], _wv = V3(), _wd = V3(), _pm4 = new THREE.Matrix4(), PUFF = new THREE.Color(0.95, 1.0, 1.05), STREAK = [V3(0, 0.45, -0.05), V3(-0.2, 0.05, 0), V3(0.2, 0.05, 0)];

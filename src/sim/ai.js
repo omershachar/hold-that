@@ -8,7 +8,7 @@ import { W, rand, log } from './ctx.js';
 import { canLine } from './line.js';
 import { pushExit, nearestSurface, los, blockingStar, nearestStar, bodyInReach, crawlAxes, sweepEnv, BODY_REACH, CATCH_SPEED } from './physics.js';
 import { isActive, aiAim } from './combat.js';
-import { armedBody, chainOpen } from './blade.js';
+import { armedBody, chainOpen, chopSign, arcTicks } from './blade.js';
 import { carries } from './weapons.js';
 import { join, blockOf, dissolve } from './formation.js';
 import { REVIVE_REACH } from './modes.js';
@@ -199,7 +199,7 @@ export const BOT_SWING = { lead: 0.5, near: [1.5, 1.5, 0.5], far: [2, 2.3, 2.9],
   react: [0.12, 0.05, 0.02], reactVar: [0.16, 0.09, 0.04], guard: [0.3, 0.5, 0.75], answer: [0.1, 0.2, 0.25], chain: [0.15, 0.4, 1], follow: [0.15, 0.4, 1], hold: [0.2, 0.4, 0.6], holdFor: [0.6, 0.6, 0.6], back: 10, approach: 3, slack: 0.5 };
 const _sg = V3(), _sp = V3(), _sd = V3(), _su = V3(), _st = V3(), _sq = new THREE.Quaternion();
 export const swingLevel = s => BOT_SWING.react[s.ai.level] != null ? s.ai.level : W.diffIdx; // a bot's own level (ai.level: 0, 1 or 2) when it has one, or the world's difficulty
-const swingTicks = s => { const t = stylesOf(W); return (t[s.style] || t.medium).ticks; }; // how long the swing it would start takes: its own style's, in this room (long under gravity)
+const swingTicks = s => { const t = stylesOf(W), y = t[s.style] || t.medium; return (y.wind || 0) + y.ticks; }; // how long the swing it would start takes: its own style's, in this room (the wind-up and the sweep under gravity)
 const swingHand = s => !s.zombie && s.blade && !s.carry && !s.fr.arms; // (on its back or in its hand: a cut or a guard draws it)
 function backIn(s, t) {
   if (W.arena !== 'duel' || !t || !isActive(t) || !swingHand(s) || s.hand !== 'blade' || s.trim <= RUSH.reserve) return false;
@@ -211,7 +211,7 @@ export function sweepKeys(s, aim, dir) {
   const c = s.ai.cmd, a = s.ai; if (s.contact && s.pushCd <= 0 && (s.crawl || s.vel.lengthSq() <= PILOT_CRAWL * PILOT_CRAWL)) return; // hands on a surface would read these keys as a crawl: the blade goes its plain way
   _sq.fromArray(c.q); _su.set(0, 1, 0).applyQuaternion(_sq); _su.addScaledVector(aim, -_su.dot(aim));
   if (_su.lengthSq() < 1e-6) { _su.set(0, 0, -1).applyQuaternion(_sq); _su.addScaledVector(aim, -_su.dot(aim)); } _su.normalize(); _st.crossVectors(aim, _su);
-  let x, y; if (dir) { x = dir.dot(_st); y = dir.dot(_su); } else { const g = Math.floor(rand(BOT_SWING.sweeps)) * 2 * Math.PI / BOT_SWING.sweeps; x = dcos(g); y = dsin(g); }
+  let x, y; if (dir) { x = dir.dot(_st); y = dir.dot(_su) * chopSign(); /* (under gravity forward sweeps down) */ } else { const g = Math.floor(rand(BOT_SWING.sweeps)) * 2 * Math.PI / BOT_SWING.sweeps; x = dcos(g); y = dsin(g); }
   const l = Math.hypot(x, y); if (l < 1e-3) { x = -1; y = 0; } else { x /= l; y /= l; }
   (a.keys || (a.keys = [0, 0]))[0] = c.move[0]; a.keys[1] = c.move[1]; a.keysOut = true; c.move[0] = x; c.move[1] = y;
 }
@@ -248,7 +248,7 @@ export function swingFight(s) {
   const t = a.target; if (!t || !isActive(t) || t.dormant) return;
   _sd.subVectors(t.vel, s.vel); _sp.subVectors(t.pos, _sg); if (_sp.lengthSq() < BOT_SWING.open * BOT_SWING.open) c.tuck = false;
   const g = s.hold ? s.holdS : s.heldBy ? s.heldBy.holdS : null;
-  const ar = s.arc; if (ar && BOT_SWING.chain[k] > 0 && !ar.q && W.tick - ar.t0 >= ARC.chainFrom * ar.ticks) {
+  const ar = s.arc; if (ar && BOT_SWING.chain[k] > 0 && !ar.q && W.tick - ar.t0 >= ARC.chainFrom * arcTicks(ar)) {
     if (a.chainT0 !== ar.t0) { a.chainT0 = ar.t0; a.chainGo = rand() < BOT_SWING.chain[k]; }
     if (a.chainGo) { _sp.addScaledVector(_sd, BOT_SWING.lead * swingTicks(s) * STEP); const d = _sp.length(); if (d > 1e-6 && d < BOT_SWING.far[k] * sk + BOT_SWING.pad) { a.chainGo = false; _sp.divideScalar(d); setAim(c, _sp); c.slash = true; } }
     return;

@@ -1,11 +1,11 @@
 // The strike cue: whether a swing started now could decide, in a room with gravity, so the crosshair can say so before you swing. No DOM and no renderer, so tests can run it.
 // It reads the world as blade.js would when the blade goes in (arcHit, arcLands), at the best the swing could do: the edge square on, the sweep the way you fly, the point the part that goes in.
 //   A foe: the closing speed (your velocity against theirs, less any part that draws the two apart along the line between you) must be STRIKE.fly or more, and the best bite
-//   (the style's swing at the point plus that relative flight, times the style's weight) STRIKE.decide or more, and the two of you not both on your feet (blade.js: two on footing never decide).
+//   (the style's swing at the point at its fastest, plus that relative flight, times the style's weight) STRIKE.decide or more, and the two of you not both on your feet (blade.js: two on footing never decide).
 //   A giant's nape (only its weak spot: an arm or the body never drops one): the blade's best speed against it (the swing at the point plus your own flight, no weight) against napeNeed.
-// In reach: the body (or the nape's box) within the blade's length of the grip now, or within what the closing speed covers in the first half of the swing, which is about when the point gets there.
+// In reach: the body (or the nape's box) within the blade's length of the grip now, or within what the closing speed covers until the sweep is at its fastest (the draw-back and about half the sweep), which is about when the point gets there.
 // In front: within half the style's sweep of the look (no more than square to it), since a swing sweeps round the aim.
-import { STRIKE, GIANT, stylesOf, STEP, ARC, EYE, TUNE, GRAV, swordOf, hitR, napeNeed, bind } from '../sim/index.js';
+import { STRIKE, GIANT, stylesOf, STEP, ARC, EYE, TUNE, GRAV, swordOf, hitR, napeNeed, bind, arcAngle, arcTicks } from '../sim/index.js';
 const onFeet = b => !!b.contact && b.contact.n.y >= GRAV.footing; // as blade.js reads it
 
 // cue.on: a swing now could decide; kind 'foe' or 'nape' (null: nothing in reach); close, bite: m/s as above (for a nape, bite is the blade's speed); need: the bite it needs; d: metres to it
@@ -15,14 +15,28 @@ const off = () => { cue.on = false; cue.kind = null; cue.close = cue.bite = cue.
 // a swing already going, the wait after one (unless the grace of a landed one is open: chainOpen), a stagger
 export const canStrike = (w, s) => !!(s && w && w.gravity > 0 && (w.swing || TUNE.swing > 0) && s.blade && s.hand === 'blade' && !s.full && !s.fr.arms && !s.carry && !s.dormant && !s.inHand && !s.zombie
   && !s.arc && w.time >= s.staggerT && (s.slashCd <= 0 || (!!s.arcEnd && w.time - s.arcEnd.t <= ARC.grace + 1e-9)));
-// the speed of the swing's point, m/s, for a style: its sweep over its ticks, at the blade's length
+// the speed of the swing's point, m/s, for a style: its sweep over its ticks, at the blade's length (the mean: an even swing's only pace)
 export const pointSpeed = (st, len) => st.angle * Math.PI / 180 / (st.ticks * STEP) * len;
+// a fresh swing of style `st` as startArc builds one (no plane: the speeds and timings read only the arc's shape), so the sim's own arcAngle answers for it and a change to the curve reaches the cue
+const freshArc = st => ({ t0: 0, th: 0, th0: 0, ticks: st.ticks, ang: st.angle * Math.PI / 180, wt: st.weight, ...(st.peak && { pk: st.peak, w: st.wind || 0, bk: (st.back || 0) * Math.PI / 180 }) });
+const sweeps = new WeakMap(); // style row -> { top, look }, worked out once a row
+function sweepOf(st) {
+  let r = sweeps.get(st); if (r) return r; const a = freshArc(st), n = arcTicks(a); let top = 0, look = n / 2;
+  // the sim turns the blade tick by tick (arcsStep) and bites with what it turned since the last tick (rateOf): the fastest such tick is the sweep's fastest part, and where it ends is when the point gets there
+  const d = []; for (let e = 1; e <= n; e++) { d[e] = arcAngle(a, e) - arcAngle(a, e - 1); if (d[e] > top) top = d[e]; }
+  let lo = 0, hi = 0; for (let e = 1; e <= n; e++) if (d[e] >= top - 1e-9) { if (!lo) lo = e; hi = e; } look = (lo + hi) / 2; // (an even swing ties every tick: its middle)
+  sweeps.set(st, r = { top: top / STEP, look }); return r;
+}
+// the speed of the swing's point at the fastest part of its sweep, m/s: what the rules bite with at best (a shaped swing peaks well over its mean; an even one is its mean)
+export const sweepSpeed = (st, len) => sweepOf(st).top * len;
+// ticks from a press until the sweep is at its fastest: about when the point reaches what is in front of the look (the draw-back first, under gravity)
+export const sweepTicks = st => sweepOf(st).look;
 
 // what a swing started now could do. Allocates nothing: the answer is the same object every call, filled afresh
 export function strikeCue(w, s) {
   off(); if (!canStrike(w, s)) return cue;
   const S = stylesOf(w), st = S[s.style] || S.medium, // (a room with gravity has its own long swings: GRAV_STYLES)
-    len = swordOf(w), tip = pointSpeed(st, len), lead = st.ticks * STEP / 2, front = Math.cos(Math.min(Math.PI / 2, st.angle * Math.PI / 360));
+    len = swordOf(w), tip = sweepSpeed(st, len), lead = sweepTicks(st) * STEP, front = Math.cos(Math.min(Math.PI / 2, st.angle * Math.PI / 360));
   const gu = EYE - ARC.drop, gx = s.pos.x + s.up.x * gu, gy = s.pos.y + s.up.y * gu, gz = s.pos.z + s.up.z * gu, /* the grip as blade.js poseAt puts it (no exported helper for a suit not swinging) */ ax = s.aim.x, ay = s.aim.y, az = s.aim.z;
   let best = null, bd = Infinity, bc = 0, braw = 0;
   for (const o of w.soldiers) {
