@@ -190,7 +190,7 @@ export const FINE = 160;
 export function poseFigures(figs, world, cam, me, dt, far = Infinity) {
   cam.getWorldPosition(_cam); const now = performance.now(), t = now / 1000;
   for (const F of figs || []) { const g = F.g, k = g.sc, mode = typeof g.mode === 'string' ? g.mode : '';
-    const dist = Math.hypot(g.pos.x - _cam.x, g.pos.z - _cam.z), vis = dist < far + g.h, fine = dist < FINE + g.h; F.root.visible = vis; if (!vis) continue;
+    const dist = Math.hypot(g.pos.x - _cam.x, g.pos.z - _cam.z), vis = !g.gone && dist < far + g.h, fine = dist < FINE + g.h; F.root.visible = vis; if (!vis) continue;
     if (fine !== F.near) { F.near = fine; for (const m of F.fine) m.visible = fine; }
     F.root.position.copy(g.pos); F.root.rotation.y = Math.PI / 2 - g.yaw; const kw = g.kw || k, low = typeof g.low === 'number' ? clamp(g.low, 0.3, 1) : 1;
     // on its knees (both lamed: g.kneel, and g.knelt while it rises again): not squashed but sunk, the legs folded under it, its head as low as the rules have it (kn: 0 standing, 1 down on them)

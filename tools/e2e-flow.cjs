@@ -109,6 +109,18 @@ async function flowChecks({ browser, check, watch }) {
     check('tune: in a weightless battle the side panel does not open, the rules\' own numbers are in force, and Feel\'s icon is crossed out', shut && plain.g === 0 && plain.hurt === GRAV.hurt && plain.gas === GRAV.gas && noPanel && greyed.off && /weightless/.test(greyed.note), { shut, plain, noPanel, greyed });
     await page.context().close(); await app.close();
   }
+
+  /* ---------- the sandbox: Title > Sandbox is the range, F2 its panel; a giant spawned from it is gone after Restart (the key) ---------- */
+  {
+    const { app, url } = await serve(), page = await open(url);
+    await page.click('#title #sandboxBtn'); await until(page, () => __battleroom.state.mode === 'intro' || __battleroom.state.mode === 'play'); await page.evaluate(() => { __battleroom.skipIntro(); if (document.pointerLockElement) document.exitPointerLock(); });
+    const range = await page.evaluate(() => ({ arena: __battleroom.world.arena, sandbox: __battleroom.world.sandbox, giants: __battleroom.world.giants.filter(g => !g.gone).length }));
+    await page.keyboard.press('F2'); const opened = await until(page, () => !!document.querySelector('#tune:not([hidden]) #sbxGiant'));
+    await page.click('#tune #sbxGiant'); const spawned = await until(page, n => __battleroom.world.giants.filter(g => !g.gone).length === n + 1, 5000, range.giants);
+    await page.keyboard.press('Backspace'); const restarted = await until(page, n => __battleroom.state.mode === 'play' && __battleroom.world.tick < 30 && __battleroom.world.giants.filter(g => !g.gone).length === n, 5000, range.giants);
+    check('sandbox: the title\'s Sandbox starts the range as a sandbox battle, F2 opens its panel, a giant placed from it stands in the room, and Restart on the spot takes it away', range.arena === 'range' && range.sandbox && opened && spawned && restarted, { range, opened, spawned, restarted });
+    await page.context().close(); await app.close();
+  }
   if (process.env.ONLY === 'tune') return;
   /* ---------- an online battle ends, whatever the player has open ---------- */
   {

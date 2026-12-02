@@ -14,6 +14,7 @@ import { WORDS } from './words.js';
 import { KNOBS, CARDS, PRESETS, CARD_PRESETS, benchLink, knob, knobDefaults, setTable, sayValue, fullSet, onlyChanged, applyPreset, presetOf, SAY, hurtFalls, HURT_TOP, TIER_WORD, BODY, LEVEL_WORD,
   knobLine, botRow, newScore, tally, ropeRun, giantBase, giantWrites, DOES, knobPct, knobMarks, knobTicks, dropFor, FURY_CARDS, FURY_SAY, perchRate, jumpRise } from './tune.js';
 import { makePresets, tileBars } from './presets.js';
+import { KEY } from './keys.js';
 
 const TABLES = { GRAV, LINE, TRIM, BOT_FOREST, GIANT, FOREST, WILDS, DEEPWOOD, STRIKE };
 const GIANT_DEF = giantBase(GIANT, { FOREST: FOREST.giants, WILDS: WILDS.giants, DEEPWOOD: DEEPWOOD.giants }); // the rules' own, copied before any knob writes them
@@ -46,7 +47,7 @@ const KNOB_ICON = { jump: 'up', walk: 'walk', air: 'air', airmax: 'air', soft: '
 const icon = id => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON[id] || ''}</svg>`;
 const knobIcon = k => icon(k.key === 'reach' ? 'reach' : KNOB_ICON[k.key] || k.card);
 
-// host: what the game gives the panel. world(), ok() (may this battle be tuned), sideName(side), and the viewer: watching(), watch(on), next(d), free(), freeOn()
+// host: what the game gives the panel. world(), ok() (may this battle be tuned), panel() (may the side panel open: a sandbox's may, weightless too; ok() when not given), sideName(side), and the viewer: watching(), watch(on), next(d), free(), freeOn()
 export function makeTuner(host) {
   const T = { vals: {}, now: { ...DEF }, open: false, card: 'fall', held: false, rate: 1, score: newScore(), listeners: [], built: false, def: DEF, el: null, pick: null };
   const tell = ev => { for (const f of T.listeners) try { f(ev); } catch (e) { console.error(e); } };
@@ -71,7 +72,7 @@ export function makeTuner(host) {
   // a new battle: tuned with the set in force if it may be, else the rules' own (only rewritten when something was changed)
   T.battle = () => { counts(1); T.score = newScore(); T.held = false; T.rate = 1; for (const k of KNOBS) if (k.at === 'world.gravity' || k.at.startsWith('bots.') || k.at === 'giant.reach') T.now[k.key] = DEF[k.key]; // a new world has its own gravity, bots and giants
     const w = host.world(); if (w && host.ok() && w.gravity !== DEF.g) T.now.g = w.gravity;
-    apply(); if (!host.ok() && T.open) T.close(); render(); };
+    apply(); if (!(host.panel ? host.panel() : host.ok()) && T.open) T.close(); render(); };
   // the whole changed set, from code (the workbench, a preset, a saved set) or from the panel
   T.set = (vals, from = 'code') => { const next = onlyChanged(fullSet(vals, DEF), DEF); if (JSON.stringify(next) === JSON.stringify(T.vals)) return; T.vals = next; apply(); render(); if (from === 'ui') tell({ t: 'change', vals: { ...T.vals } }); };
   T.values = () => ({ ...T.now });
@@ -86,7 +87,7 @@ export function makeTuner(host) {
   const side = () => $('tune');
   // put the cards where they are shown: the side panel, or a host in Settings
   T.mount = parent => { build(); if (T.el.parentElement !== parent) parent.appendChild(T.el); render(); };
-  T.openPanel = () => { if (!host.ok()) return false; T.open = true; build(); T.mount($('tuneDock')); side().hidden = false; document.body.classList.add('tuning'); render(); const f = T.el.querySelector('.tune-tabs [aria-selected="true"]'); if (f) f.focus({ preventScroll: true }); return true; };
+  T.openPanel = () => { if (!(host.panel ? host.panel() : host.ok())) return false; T.open = true; build(); T.mount($('tuneDock')); side().hidden = false; document.body.classList.add('tuning'); render(); const f = T.el.querySelector('.tune-tabs [aria-selected="true"]'); if (f) f.focus({ preventScroll: true }); return true; };
   T.close = () => { if (!T.open) return; T.open = false; side().hidden = true; document.body.classList.remove('tuning'); if (host.watching() && T.watched) host.watch(false); T.watched = false; T.held = false; T.rate = 1; host.closed && host.closed(); };
   // a slider over its own scale: the scale lines up with the slider's travel (inset half a thumb each side), filled to the value in the card's colour,
   // the rules' own value a notch, known speeds and round numbers marked on it. Its icon and short name; its long name and what it does in a tooltip
@@ -149,8 +150,8 @@ export function makeTuner(host) {
       if (b.id === 'tuneClose') return T.close();
       if (b.id === 'tuneHold') { T.held = !T.held; return render(); }
       const s = b.closest('.seg'); if (s && s.classList.contains('spd')) { T.rate = +b.dataset.p; return render(); } });
-    // Esc or F2 closes the side panel, even with a slider in hand (the game's own keys pass a focused field by)
-    r.addEventListener('keydown', e => { if (e.code === 'Escape' || e.code === 'F2') { e.preventDefault(); e.stopPropagation(); T.close(); } });
+    // Esc or the panel's key (F2 unless rebound) closes the side panel, even with a slider in hand (the game's own keys pass a focused field by)
+    r.addEventListener('keydown', e => { if (e.code === 'Escape' || e.code === KEY.tune) { e.preventDefault(); e.stopPropagation(); T.close(); } });
     T.mount($('tuneDock'));
   }
   function drawScore() { const el = $('tuneScore'); if (!el) return; el.hidden = !host.watching(); if (el.hidden) return;

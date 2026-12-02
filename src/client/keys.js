@@ -9,7 +9,7 @@ export const ACTIONS = [
     ['setdown', 'Set down: the enemy gate is under your feet (with the guard held: throw the blade)', 'KeyR'], ['rollL', 'Roll the view left', 'BracketLeft'], ['rollR', 'Roll the view right', 'BracketRight'], ['stow', 'Hands: weapon on its clip, both hands free. Again, or the trigger, takes it out', 'KeyY']]],
   ['Weapons', [['swap', 'Swap gun and blade', 'KeyV'], ['throw', 'Throw the blade', 'KeyT'], ['style', 'Blade style: fast, medium, strong (experimental: real swing)', 'KeyN']]],
   ['Orders', [['follow', 'Follow me', 'KeyZ'], ['hold', 'Hold that star', 'KeyX'], ['gate', 'Rush the gate', 'KeyG'], ['spread', 'Spread out', 'KeyB'], ['lock', 'Lock on me: fly as one block', 'KeyL']]],
-  ['View', [['help', 'Quick help', 'KeyH'], ['map', 'Tactical map', 'Tab'], ['mute', 'Sound on or off', 'KeyM']]],
+  ['View', [['help', 'Quick help', 'KeyH'], ['map', 'Tactical map', 'Tab'], ['mute', 'Sound on or off', 'KeyM'], ['tune', 'Sandbox and tuning panel', 'F2'], ['restart', 'Restart on the spot (a battle of your own)', 'Backspace']]],
 ];
 // what the real swing adds (an experiment): listed and bindable only where the swing is on
 export const SWING_ACTIONS = ['style'];

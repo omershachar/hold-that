@@ -125,6 +125,23 @@ export const WORDS = {
     watching: { key: `The battle goes on. ${FIXED.pause} or a click outside to go back to it.`, pad: `The battle goes on. ${FIXED.pause} or a click outside to go back to it.`, touch: 'The battle goes on. Tap outside to go back to it.' },
     online: 'The battle goes on without you: your soldier holds still until you are back.',
     alone: 'Your body keeps drifting. The battle does not.',
+    restart: 'Restart', sandbox: 'Sandbox panel',
+  },
+  // the Sandbox panel (sbxpanel.js): tabs of tiles, few words. The Rules tab is the Feel cards (tune)
+  sbx: {
+    heading: 'Sandbox', tabs: { spawn: 'Spawn', rules: 'Rules', world: 'World', scenes: 'Scenes', weapons: 'Weapons' },
+    giant: 'Giant', bot: 'Bot', target: 'Target', weapon: 'Sword', place: 'Place where I look', size: 'Size', fury: 'Fury', side: 'Side', level: 'Level',
+    sizes: ['8 m', '15 m', '25 m'], furies: ['Calm', 'Hungry', 'Mad'], levels: ['Easy', 'Even', 'Hard'], sides: ['Ours', 'Theirs'], still: 'Still', mover: 'Mover',
+    gravity: 'Gravity', gravities: ['Off', 'Low', 'Forest', 'Heavy'], watch: 'Watch the bots',
+    hold: 'Hold', run: 'Run', half: '½', quarter: '¼', step: 'Step', restart: 'Restart', undo: 'Undo', rebuilding: 'Rebuilding…',
+    save: 'Save to a file', load: 'Load a file', loaded: a => `Loaded: ${a?.name ?? 'a scene'}`, bad: 'Not a scene file', diverged: a => `Replayed, but it went its own way at tick ${a?.t ?? '?'}`,
+    arms: { twin: 'Two swords', blades: 'One sword', guns: 'Gun', standard: 'Gun and sword' }, sword: 'Sword length', style: 'Style', styles: { fast: 'Fast', medium: 'Medium', strong: 'Strong' },
+    hits: 'Last hits', hitHead: 'What|Where|m/s|Bite|Came to', noHits: 'Hit something: it shows here.',
+    hit: { target: 'Target', bot: 'Bot', giant: 'Giant', cut: 'Cut', glance: 'Glance', shot: 'Shot', clash: 'Clash', froze: 'Frozen', held: 'Stood', none: '—', out: 'Out', won: 'Won', lost: 'Lost', down: 'Down', hangs: 'Arm hangs', lame: 'Lamed',
+      part: { arms: 'Arm', arm: 'Arm', legs: 'Legs', body: 'Body', head: 'Head', torso: 'Body', nape: 'Nape', knee: 'Knee', blade: 'Blade' } },
+    look: { giant: a => `Giant · ${a?.size ?? '?'} m`, bot: a => `Bot · ${a?.side ?? ''}`, target: 'Target', freeze: 'Freeze', thaw: 'Thaw', remove: 'Remove', give: 'Give' },
+    count: a => `${a?.giants ?? 0} giants · ${a?.bots ?? 0} bots · ${a?.targets ?? 0} targets · tick ${a?.tick ?? 0}`,
+    noGiant: 'Giants stand only where there is gravity.', online: 'The sandbox is a battle of your own.',
   },
   // the Launch Room: a step is its title (t) and what to do (s). a: min (the slowest swing), whipMin, whipWindow, round (the room)
   tutorial: {

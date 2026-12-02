@@ -430,6 +430,8 @@ const _shadeM = new THREE.Matrix4(), _shadeQ = new THREE.Quaternion(), _shadeP =
 // the giants: figures built from code that walk, turn, reach and fall as the rules say (giantfig.js). Made when a battle's boxes are, posed every frame (renderGiants)
 let giantFigs = null, giantRoom = null;
 function buildGiants(giants, room = forestRoom) { dropFigures(giantFigs); giantFigs = null; giantRoom = room; if (giants && giants.length) { giantFigs = makeFigures(giants, room); setFigureDetail(giantFigs, GFX.level); } }
+// the giants' figures built again: the sandbox adds giants to a room while it runs (src/sim/sandbox.js), and a figure is made only as the room is built
+export function refreshGiants(world) { if (forestOn) buildGiants(world.giants); else if (labOn) buildGiants(world.giants, labRoom); }
 export const giantEvent = e => figureEvent(giantFigs, e); // a wind-up, a scream, a lunge, a leap: a moment the giant's figure plays
 /* trees the giants fell (src/sim/giants.js fellTree, world.felled): the trees round the trunk built again (a stump, then the log it lands as, its boughs gone), and the trunk drawn
    falling, over its foot, slowly and then fast, until it lands */
