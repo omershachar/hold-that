@@ -3,6 +3,14 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.20.0', date: '2026-12-03', items: [
+    'The sandbox is inside the game: Sandbox on the title opens the white weapons range, and F2 opens its panel beside the running game.',
+    'Spawn giants, bots and targets where you look; pick any sword length, one or two swords, or a gun from the rack; see your last hits.',
+    'Point at a bot or a giant to freeze it, remove it, or make it calm or mad. Hold, slow or step time, and undo your last change.',
+    'Backspace restarts any battle of your own on the spot, and so does Restart in the pause menu.',
+    'Every staged moment of the game is a scene you can load from the panel.',
+    'Fixed: the game no longer stops with an error when a giant eats someone.',
+  ] },
   { v: '0.19.0', date: '2026-12-03', items: [
     'The sword is snappy: it moves the moment you press, draws back, and sweeps fast. Your movement keys shape the cut: forward chops from above, back cuts upward, sideways slashes level.',
     'Dive at a giant\'s neck from behind and the swing times itself to meet it, even a moment early or late. From the front the neck never gives.',
