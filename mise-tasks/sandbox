@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="The sandbox: any screen or staged moment of the game, opened by a link, on the tailnet address (or localhost) for six hours. A dev page: it is never built or shipped. No game server is behind it, so the multiplayer screens have nothing to connect to unless --server names one"
+#MISE description="The game from source with the workbench's relay, on the tailnet address (or localhost) for six hours: the owner plays it (Title > Sandbox, F2 for the panel) and an agent drives it with node tools/bench.mjs. No game server is behind it, so multiplayer has nothing to connect to unless --server names one"
 #USAGE flag "--port <port>" help="Port to serve on. Not 5173: npm run dev keeps that one" default="5174"
 #USAGE flag "--hours <hours>" help="How long before it stops by itself" default="6"
 #USAGE flag "--server <url>" help="A game server to put behind the page (/api, /log, /ws), such as http://localhost:8790. Without it they lead nowhere, so the sandbox never touches a live game"
@@ -14,13 +14,13 @@ if tail="$(tailscale status --json 2>/dev/null)" && [ "$(node -pe 'JSON.parse(pr
   host="$(node -pe 'JSON.parse(process.argv[1]).TailscaleIPs[0]' "$tail")"; name="$(node -pe 'const s = JSON.parse(process.argv[1]).Self; (s && s.DNSName || "").replace(/\.$/, "") || process.argv[2]' "$tail" "$host")"
 fi
 # vite.config.js proxies /api, /log and /ws to API_TARGET, and its own default is the live game on :8790. The framed game asks /api/info
-# as it loads and Connect with no address joins whatever is there, so the sandbox points them at a closed port unless a server is asked for.
+# as it loads and Connect with no address joins whatever is there, so this points them at a closed port unless a server is asked for.
 # Set here whatever the shell had: only --server puts a game behind the page
 export API_TARGET="${usage_server:-http://127.0.0.1:9}"
-# the workbench's relay rides in this dev server (vite.config.js), so an agent here can drive the page: node tools/bench.mjs status
+# the workbench's relay rides in this dev server (vite.config.js), so an agent here can drive the game: node tools/bench.mjs status
 if [ "$port" = 8790 ]; then echo "mise run sandbox: port 8790 is the live game's" >&2; exit 2; fi
 export BENCH=1
-echo "http://$name:$port/sandbox.html   (for $hours h, or until Ctrl-C; game server behind it: ${usage_server:-none})"
-echo "The workbench: \` or the corner button opens its drawer. An agent drives this page with: node tools/bench.mjs status"
+echo "http://$name:$port/#sandbox=range   (for $hours h, or until Ctrl-C; game server behind it: ${usage_server:-none})"
+echo "F2 opens the Sandbox panel. An agent drives this game with: node tools/bench.mjs status"
 # vite by its own file, so the deadline stops the server itself and not a wrapper around it; --strictPort: never wander onto another port
 exec timeout --foreground "$secs" node node_modules/vite/bin/vite.js --host "$host" --port "$port" --strictPort

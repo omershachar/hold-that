@@ -9,7 +9,7 @@ Four interfaces, all carrying the same two things: a **command** going in and **
 | [The server over a WebSocket](#3-the-server-over-a-websocket) | The page, the desktop app, an agent in a room | `src/net/protocol.js`, `server/rooms.mjs` |
 | [MCP tools](#4-mcp-tools) | An AI agent | `mcp/server.mjs` |
 
-`mise run up`, `npm test` and the rest run the project and are no API of the game: see [AGENTS.md](../AGENTS.md) and [HOSTING.md](HOSTING.md). The page's `window.__battleroom` is a debug hook for the browser checks ([CONTRIBUTING.md](../CONTRIBUTING.md)).
+`mise run up`, `npm test` and the rest run the project and are no API of the game: see [AGENTS.md](../AGENTS.md) and [HOSTING.md](HOSTING.md). The page's `window.__battleroom` is a debug hook for the browser checks ([CONTRIBUTING.md](../CONTRIBUTING.md)); its `sandbox` drives the in-game sandbox for the tools: `load(scene)`, `start(scene)`, `send(op)`, `undo()`, `restart()`, `record('start' | 'stop')` (stop gives `{ rec, same }`, a scene recording), `truth(on)` (the sword lab), and `scenes`, `scene`, `recording`, `lab`, `panel` to read. A page link `#sandbox=<scene>&g=14` opens a scene with those tuning numbers.
 
 **Changing any of this.** A new input is a new field on the command and a line in `sanitizeCommand`; nothing reaches the world another way. Anything that changes what crosses the WebSocket bumps `PROTOCOL` and gets a line in [MULTIPLAYER.md](MULTIPLAYER.md). A new event or tool gets its row here.
 

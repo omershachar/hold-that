@@ -833,6 +833,13 @@ body.tuning #watchbar{left:calc((100vw - var(--tune-w)) / 2);max-width:calc(100v
 #sbxLook svg.ico{width:18px;height:18px;fill:none;stroke:var(--ice);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #sbxLook .face svg.ico{stroke:#f2a0a0}
 @media (max-width:640px) and (orientation:portrait){#sbxLook{left:50%;top:calc(8px + env(safe-area-inset-top,0px))}}
+/* the sword lab's readout (lab.js): top left over the game, under the HUD's corner; never takes a click */
+#sbxLab{position:fixed;z-index:23;left:calc(12px + env(safe-area-inset-left,0px));top:96px;width:min(460px,calc(100vw - min(440px,44vw) - 36px));max-height:40vh;overflow:hidden;padding:var(--sp-2) var(--sp-3);background:var(--plate-bar);border:1px solid var(--edge);border-left:4px solid #ff1fd2/* off-token: the overlay's own magenta (lab.js TRUE) */;color:var(--text);font-family:var(--mono);font-size:var(--fs-small);line-height:1.35;pointer-events:none}
+#sbxLab[hidden]{display:none}
+#sbxLab .gap{margin:0 0 4px}#sbxLab ol{margin:4px 0 0;padding-left:18px}#sbxLab .sub{margin:4px 0 0;color:var(--dim)}
+/* a phone: under the hint lines and clear of the touch controls (upright, above the turn note; sideways, above the Throw button) */
+@media (max-width:640px) and (orientation:portrait){#sbxLab{top:128px;left:8px;width:calc(100vw - 16px);max-height:150px;font-size:11px}}
+@media (max-height:480px){#sbxLab{top:110px;left:8px;width:min(330px,40vw);max-height:80px;padding:4px 8px;font-size:10px;line-height:1.25}#sbxLab .sub{display:none}}
 @media (max-height:500px){.tunebox .sbx-tabs{margin:4px 0}.tunebox .sbx-tabs button{padding:3px 2px;font-size:var(--fs-small)}.sbx-tile{min-height:48px}#sbxLook{left:calc((100vw - min(400px,52vw)) / 2);top:calc(40px + env(safe-area-inset-top,0px))}}
 @media (max-height:500px){#tune{width:min(400px,52vw);padding-top:calc(6px + env(safe-area-inset-top,0px))}#tune h2{font-size:24px/* off-scale: 24px */}#tune .ctl{margin:4px 0}#tune .tune-tabs{margin:6px 0 4px;padding-top:6px}#tune .seg button{min-height:26px;padding:3px 8px}#tune .say{font-size:var(--fs-d1)}#tune .tune-tabs button{font-size:var(--fs-note);padding:4px 7px}}
 @media (max-width:640px) and (orientation:portrait){#tune{top:auto;left:0;width:auto;height:62vh;border-left:0;border-top:1px solid var(--edge)}}

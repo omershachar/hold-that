@@ -1,16 +1,16 @@
 #!/usr/bin/env node
-// The workbench from a shell: drive the sandbox page the owner has open, and see what he does there.
-//   node tools/bench.mjs status                         the pages connected: what each shows, its size, controls, fps, recording
-//   node tools/bench.mjs load <situation> [key=value]   every page loads it now (the link's parameters: variant, style, bot, level, size, view, ...)
-//   node tools/bench.mjs set key=value ...              a tuning knob of a room with gravity, on the scenario that is running: g, pull, kick, soft, hurt, hurtLegs, hurtFull, gas and the rest of src/sandbox/knobs.js (a number, or "default"); the drawer's "Copy these numbers" gives a line this takes
-//   node tools/bench.mjs say "<text>"                   a note on his screen, until he dismisses it or the next one
+// The workbench from a shell: drive the game the owner has open (its Sandbox, through window.__battleroom.sandbox), and see what he does there.
+//   node tools/bench.mjs status                         the games connected: the scene or screen, size, controls, fps, recording
+//   node tools/bench.mjs load <scene>                   every game opens that sandbox scene now (range, forest, lab, duel-swing, clash, ...: src/sim/scenes.js)
+//   node tools/bench.mjs set key=value ...              a tuning knob, on the battle that is running: g, pull, kick, soft, hurt, hurtLegs, hurtFull, gas and the rest of src/client/tune.js (a number, or "default"); the tuning panel's "Copy line" gives a line this takes
+//   node tools/bench.mjs say "<text>"                   a line on his screen (the game's own log)
 //   node tools/bench.mjs view follow [n]|free|play|next|prev    the camera: follow soldier n, fly free, or back to playing
-//   node tools/bench.mjs speed 1|0.5|0.25|0             slow motion; 0 pauses
-//   node tools/bench.mjs step | restart                 one frame while paused; the scenario again, same seed
-//   node tools/bench.mjs record start|stop              start restarts the scenario and records it; stop saves clips/bench/<time>-<situation>.json
+//   node tools/bench.mjs speed 1|0.5|0.25|0             slow motion (the Sandbox panel's, which it opens); 0 holds the clock
+//   node tools/bench.mjs step | restart                 two ticks with the clock held; the scene again, same seed
+//   node tools/bench.mjs record start|stop              start restarts the scene and records it; stop saves clips/bench/<time>-<scene>.json
 //   node tools/bench.mjs shot                           one picture of his real screen, into clips/bench/
 //   node tools/bench.mjs watch [--seconds 30]           his telemetry as it comes, five lines a second
-// The relay is in the sandbox's own dev server (mise run sandbox), which writes its address to clips/bench/relay.json;
+// The relay is in the game's own dev server (mise run sandbox), which writes its address to clips/bench/relay.json;
 // --url <url> or BENCH_URL names another. Read a recording with: node tools/bench-replay.mjs <file>
 import fs from 'node:fs';
 import path from 'node:path';
@@ -30,23 +30,22 @@ const rel = f => path.relative(process.cwd(), f) || f;
 
 const [cmd, ...rest] = argv;
 if (cmd === 'status') {
-  const s = await call('status'); if (!s.pages.length) { console.log(`No page is connected to ${u.origin}. Open ${u.origin}/sandbox.html in a browser.`); process.exit(0); }
+  const s = await call('status'); if (!s.pages.length) { console.log(`No game is connected to ${u.origin}. Open ${u.origin}/ in a browser.`); process.exit(0); }
   for (const p of s.pages) console.log([p.id, p.situation ? `${p.kind || 'situation'} ${p.situation}` : 'loading', p.params || '', p.size || '', p.device || '', p.fps != null ? `${p.fps} fps` : '', p.view ? `view ${p.view}` : '', p.paused ? 'paused' : p.speed != null && p.speed !== 1 ? `speed ${p.speed}` : '', p.tuning ? `tuning ${p.tuning}` : '', p.recording ? `RECORDING ${p.recording} ticks` : 'not recording', p.error ? `ERROR ${p.error}` : ''].filter(Boolean).join('  ·  '));
 } else if (cmd === 'load') {
-  if (!rest[0]) die('load which situation? node tools/bench.mjs load duel-swing style=fast');
-  const params = {}; for (const kv of rest.slice(1)) { const i = kv.indexOf('='); if (i < 1) die(`"${kv}" is not key=value`); params[kv.slice(0, i)] = kv.slice(i + 1); }
-  const r = await call('cmd', { cmd: 'load', id: rest[0], params }); console.log(`${r.pages} page${r.pages === 1 ? '' : 's'} loading #${r.order.hash}`);
+  if (!rest[0]) die('load which scene? node tools/bench.mjs load forest');
+  const r = await call('cmd', { cmd: 'load', id: rest[0] }); console.log(`${r.pages} game${r.pages === 1 ? '' : 's'} loading ${r.order.id}`);
 } else if (cmd === 'set') {
   const params = {}; for (const kv of rest) { const i = kv.indexOf('='); if (i < 1) die(`"${kv}" is not key=value`); params[kv.slice(0, i)] = kv.slice(i + 1); }
-  const r = await call('cmd', { cmd: 'set', params }); console.log(`${Object.entries(r.order.knobs).map(([k, v]) => `${k} ${v === null ? 'back to the rules\' own' : v}`).join(', ')} on ${r.pages} page${r.pages === 1 ? '' : 's'} (only a situation with knobs takes it: the rooms with gravity)`);
+  const r = await call('cmd', { cmd: 'set', params }); console.log(`${Object.entries(r.order.knobs).map(([k, v]) => `${k} ${v === null ? 'back to the rules\' own' : v}`).join(', ')} on ${r.pages} game${r.pages === 1 ? '' : 's'} (a battle the tuning may change: a room with gravity, not online)`);
 } else if (cmd === 'say') { const r = await call('cmd', { cmd: 'say', text: rest.join(' ') }); console.log(`shown on ${r.pages} page${r.pages === 1 ? '' : 's'}`);
 } else if (cmd === 'view') { const r = await call('cmd', { cmd: 'view', mode: rest[0], who: rest[1] }); console.log(`view ${r.order.mode}${r.order.who != null ? ' ' + r.order.who : ''} on ${r.pages} page${r.pages === 1 ? '' : 's'}`);
 } else if (cmd === 'speed') { const r = await call('cmd', { cmd: 'speed', speed: rest[0] }); console.log(r.order.speed ? `speed ${r.order.speed}` : 'paused');
 } else if (cmd === 'step' || cmd === 'restart') { await call('cmd', { cmd }); console.log(cmd === 'step' ? 'one frame on' : 'restarted');
 } else if (cmd === 'record') {
   const r = await call('cmd', { cmd: 'record', what: rest[0] });
-  if (rest[0] === 'start') console.log('The scenario restarts and is recorded from its first tick. Stop with: node tools/bench.mjs record stop');
-  else if (!r.files.length) die('no page sent a recording back (was one recording?)', 1);
+  if (rest[0] === 'start') console.log('The scene restarts and is recorded from there. Stop with: node tools/bench.mjs record stop');
+  else if (!r.files.length) die('no game sent a recording back (was one recording, in a sandbox?)', 1);
   else for (const f of r.files) console.log(`${rel(f)}\n  read it with: node tools/bench-replay.mjs ${rel(f)}`);
 } else if (cmd === 'shot') { const r = await call('cmd', { cmd: 'shot' }); if (!r.files.length) die('no page sent a picture back', 1); for (const f of r.files) console.log(rel(f));
 } else if (cmd === 'watch') {

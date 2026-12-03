@@ -1,37 +1,30 @@
-// The workbench's relay: how an agent on this machine drives the sandbox page the owner has open, and gets back what
-// he does there. Development only. `mise run sandbox` starts it inside the sandbox's own dev server (the plugin in
-// vite.config.js, with BENCH=1), so it listens where the sandbox listens and nowhere else; tools/bench.mjs talks to it.
+// The workbench's relay: how an agent on this machine drives the game the owner has open, and gets back what he does
+// there. Development only. `mise run sandbox` starts it inside its own dev server of the game (the plugin in vite.config.js,
+// with BENCH=1), so it listens where the game listens and nowhere else; tools/bench.mjs talks to it, src/client/benchlink.js is the game's end.
 //
 //   the page:  GET  /bench/events?id=   a stream of orders (server-sent events)
 //              POST /bench/tele         what it is showing, five times a second
-//              POST /bench/recording    a finished recording   -> <dir>/<time>-<situation>.json
-//              POST /bench/shot         one picture, a JPEG    -> <dir>/<time>-<situation>.jpg
+//              POST /bench/recording    a finished recording   -> <dir>/<time>-<scene>.json
+//              POST /bench/shot         one picture, a JPEG    -> <dir>/<time>-<scene>.jpg
 //   the agent: GET  /bench/status       the pages connected
 //              POST /bench/cmd          { cmd: load | set | say | view | speed | record | shot, ... }
 //              GET  /bench/watch        a stream of the pages' telemetry
 //
-// It only passes on what it understands: a load must name a situation or a screen that exists, with parameters from a
-// short list; files are written under its own folder with names it makes itself. A request from another site's page
+// It only passes on what it understands: a load must name a sandbox scene that exists; files are written under its own folder with names it makes itself. A request from another site's page
 // (an Origin that is not this server) is refused, so a web page the owner visits cannot drive his game.
 import fs from 'node:fs';
 import path from 'node:path';
-import { KNOB_KEYS, knobValue } from '../src/sandbox/knobs.js';
+import { KNOB_KEYS, knobValue } from '../src/client/tune.js';
+import { isSceneRecording } from '../src/sim/scenes.js';
 
-const PARAMS = ['variant', 'style', 'bot', 'level', 'size', 'touch', 'pad', 'speed', 'paused', 'quality', 'view', 'who', ...KNOB_KEYS], WORD = /^[A-Za-z0-9._-]{1,24}$/;
 const SPEEDS = [1, 0.5, 0.25, 0], VIEWS = ['play', 'free', 'follow', 'next', 'prev'];
 const stamp = (d = new Date()) => d.toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
 const safe = s => String(s || 'none').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40) || 'none';
 
-// what an order must look like before it is passed on. Returns { order } or { error }
+// what an order must look like before it is passed on. items: { scenes: [ids] }. Returns { order } or { error }
 export function checkCommand(m, items) {
   if (!m || typeof m !== 'object') return { error: 'not a command' };
-  if (m.cmd === 'load') {
-    const kind = items.situations.includes(m.id) ? 'situation' : items.screens.includes(m.id) ? 'screen' : null;
-    if (!kind) return { error: `no situation or screen is called "${String(m.id).slice(0, 40)}". Situations: ${items.situations.join(', ')}. Screens: ${items.screens.join(', ')}` };
-    const q = new URLSearchParams([[kind, m.id]]);
-    for (const [k, v] of Object.entries(m.params || {})) { if (!PARAMS.includes(k)) return { error: `"${k}" is not a parameter. They are: ${PARAMS.join(', ')}` }; if (!WORD.test(String(v))) return { error: `"${k}" has a value that is not a plain word` }; q.set(k, String(v)); }
-    return { order: { t: 'load', hash: q.toString() } };
-  }
+  if (m.cmd === 'load') return items.scenes.includes(m.id) ? { order: { t: 'load', id: m.id } } : { error: `no scene is called "${String(m.id).slice(0, 40)}". Scenes: ${items.scenes.join(', ')}` };
   // a tuning knob, on the scenario that is running: a number inside the knob's range, or "default" for the rules' own
   if (m.cmd === 'set') { const knobs = {}, e = Object.entries(m.params || {}); if (!e.length) return { error: `set what? The knobs: ${KNOB_KEYS.join(', ')}` };
     for (const [k, v] of e) { if (!KNOB_KEYS.includes(k)) return { error: `"${k}" is not a knob. They are: ${KNOB_KEYS.join(', ')}` }; if (v === 'default') { knobs[k] = null; continue; } const n = knobValue(k, v); if (n === null) return { error: `"${k}" takes a number, or "default"` }; knobs[k] = n; }
@@ -46,7 +39,7 @@ export function checkCommand(m, items) {
   return { error: `no command "${String(m.cmd).slice(0, 20)}"` };
 }
 
-// items: { situations: [ids], screens: [ids] }; dir: where recordings and pictures go; wait: ms to wait for a page to send a file back
+// items: { scenes: [ids] }; dir: where recordings and pictures go; wait: ms to wait for a page to send a file back
 export function createRelay({ items, dir, wait = 20000, log = () => { } }) {
   const pages = new Map(), watchers = new Set(), waiting = new Set(); let seq = 0;
   const json = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); return true; };
@@ -74,13 +67,13 @@ export function createRelay({ items, dir, wait = 20000, log = () => { } }) {
       if (req.method !== 'POST') return json(res, 404, { error: 'nothing here' });
       if (!/^application\/json/.test(req.headers['content-type'] || '')) return json(res, 415, { error: 'send JSON' });
       if (at === 'tele') { const m = await read(req, 64e3), p = pages.get(m.id); if (!p) return json(res, 410, { error: 'not connected' }); if (m.info && typeof m.info === 'object') p.info = m.info; for (const w of watchers) send(w, { id: p.id, ...m.tele }); return json(res, 200, { ok: true }); }
-      if (at === 'recording') { const m = await read(req, 96e6), rec = m.rec; if (!pages.has(m.id)) return json(res, 410, { error: 'not connected' }); if (!rec || rec.kind !== 'battleroom-bench' || !Array.isArray(rec.steps)) return json(res, 400, { error: 'not a recording' });
-        const file = save(`${stamp()}-${safe(rec.situation)}.json`, JSON.stringify(rec)); arrived('recording', file); return json(res, 200, { ok: true, file }); }
+      if (at === 'recording') { const m = await read(req, 96e6), rec = m.rec; if (!pages.has(m.id)) return json(res, 410, { error: 'not connected' }); if (!isSceneRecording(rec)) return json(res, 400, { error: 'not a recording' });
+        const file = save(`${stamp()}-${safe(rec.situation || rec.scene)}.json`, JSON.stringify(rec)); arrived('recording', file); return json(res, 200, { ok: true, file, same: m.same !== false }); }
       if (at === 'shot') { const m = await read(req, 8e6), d = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(m.jpeg || ''); if (!pages.has(m.id)) return json(res, 410, { error: 'not connected' }); if (!d) return json(res, 400, { error: 'not a JPEG' });
         const file = save(`${stamp()}-${safe(m.situation)}.jpg`, Buffer.from(d[1], 'base64')); arrived('shot', file); return json(res, 200, { ok: true, file }); }
       if (at === 'cmd') {
         const c = checkCommand(await read(req, 64e3), items); if (c.error) return json(res, 400, { error: c.error });
-        const n = pages.size; if (!n) return json(res, 409, { error: 'no page is connected: open the sandbox link in a browser first' });
+        const n = pages.size; if (!n) return json(res, 409, { error: 'no game is connected: open the link mise run sandbox printed in a browser first' });
         const back = c.order.t === 'shot' ? expect('shot', n) : c.order.t === 'record' && c.order.what === 'stop' ? expect('recording', n) : null;
         for (const p of pages.values()) send(p.res, c.order); log(`${c.order.t} to ${n} page${n === 1 ? '' : 's'}`);
         return json(res, 200, { ok: true, pages: n, order: c.order, ...(back ? { files: await back } : {}) });

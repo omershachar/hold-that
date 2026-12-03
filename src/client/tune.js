@@ -1,6 +1,6 @@
 // Tuning a room with gravity: the numbers a battle of your own can change while it runs, in plain words, in cards, with what
 // each set of numbers comes to (a fall, a rope's pull, a tank). No DOM in here and nothing imported: the game's panel
-// (tunepanel.js), the workbench (src/sandbox/), its relay and replay (tools/bench-*.mjs) and node --test all use it.
+// (tunepanel.js), the workbench's relay and replay (tools/bench-*.mjs) and node --test all use it.
 //
 // A knob is { key, card, label, tip, min, max, step, at, show, more }.
 //   key: its name in a link, a copied line and "bench set"; a number of GRAV keeps GRAV's own name.
@@ -281,5 +281,5 @@ export function readSets(json) { let a; try { a = JSON.parse(json || '[]'); } ca
 // save under a name: a set of the same name is replaced, and the newest is first
 export function saveSet(list, name, vals) { name = String(name || '').trim().slice(0, 40); if (!name) return list; return [{ name, vals: { ...vals } }, ...list.filter(s => s.name !== name)]; }
 export const dropSet = (list, name) => list.filter(s => s.name !== name);
-// the link that opens the workbench's forest with a set: base is the page's own address
-export const benchLink = (base, vals) => { const q = new URLSearchParams({ situation: 'forest' }); for (const k of KNOBS) if (vals[k.key] != null) q.set(k.key, vals[k.key]); return new URL('sandbox.html#' + q.toString(), base).href; };
+// the link that opens the sandbox's forest with a set (main.js reads it as the page loads): base is the page's own address
+export const benchLink = (base, vals) => { const q = new URLSearchParams({ sandbox: 'forest' }); for (const k of KNOBS) if (vals[k.key] != null) q.set(k.key, vals[k.key]); return new URL('#' + q.toString(), base).href; };

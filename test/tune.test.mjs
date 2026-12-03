@@ -49,7 +49,7 @@ test('My sets: saved by name (a name used again is replaced), read back from sto
   assert.deepEqual(readSets(JSON.stringify([...list, { name: '', vals: {} }, { name: 'x', vals: { g: 99, nope: 1 } }])), [...list, { name: 'x', vals: { g: 20 } }]);
   assert.deepEqual(readSets('not json'), []); assert.deepEqual(dropSet(list, 'Heavy').map(s => s.name), ['Fast']);
   assert.deepEqual(readLine(knobLine({ g: 14, hurtLegs: 25 })), { g: 14, hurtLegs: 25 });
-  assert.equal(benchLink('http://x:5174/index.html', { g: 14 }), 'http://x:5174/sandbox.html#situation=forest&g=14');
+  assert.equal(benchLink('http://x:5174/index.html#old', { g: 14 }), 'http://x:5174/index.html#sandbox=forest&g=14');
 });
 
 test('a bot number moves all three levels by the same step, inside its range, and is written where a number already is', () => {

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createWorld, step, stateHash, STRIKE } from '../src/sim/index.js';
 import { makeRecorder, configOf } from '../src/sandbox/record.js';
 import { REPLAY_TABLES, replayTables } from '../src/sandbox/replay.js';
-import { TABLES } from '../src/sandbox/knobs.js';
+import { TABLES } from '../src/client/tune.js';
 import { replay } from '../tools/bench-replay.mjs';
 
 // four bots a side fight in the forest (a duel's two swing too seldom to show it); at tick 30 STRIKE numbers are changed as the panel changes them: in the rules, and kept on their tick

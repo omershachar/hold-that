@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // Plays a workbench recording back in plain Node and says what happened in it: this is how an agent sees the owner play.
 //   node tools/bench-replay.mjs clips/bench/<file>.json [--events] [--json]
-// A recording (src/sandbox/record.js) is the world's config and seed, each pilot's command tick by tick, every edit a
+// A recording is a sandbox scene and the commands sent in it (src/sim/scenes.js, from the game's Sandbox), or (src/sandbox/record.js, bench-make's) the world's config and seed, each pilot's command tick by tick, every edit a
 // situation's staging made to the world, and a stateHash every 60 ticks. The replay makes the same world, feeds it the
 // same things and compares the hashes: all equal means this is the battle that was played, bit for bit. One that
 // differs is reported with its tick, and nothing after it is trusted. It exits 1 on a recording that does not replay.
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import * as THREE from 'three';
-import { createWorld, step, drainEvents, stateHash, TUNE, STEP, LINE, GRAV, TRIM } from '../src/sim/index.js';
+import { createWorld, step, drainEvents, stateHash, TUNE, STEP, LINE, GRAV, TRIM, isSceneRecording, sceneOfRecording } from '../src/sim/index.js';
 import { startReplay } from '../src/sandbox/replay.js';
 
 const make = name => name === 'Vector3' ? new THREE.Vector3() : name === 'Quaternion' ? new THREE.Quaternion() : {};
@@ -45,7 +45,7 @@ const short = v => typeof v === 'number' ? +v.toFixed(2) : Array.isArray(v) ? '[
 export function report(rec, r, { events = false } = {}) {
   const rows = [
     ['Situation', `${rec.situation || '?'}${rec.params ? '  ' + rec.params : ''}`], ['Recorded', `${rec.when || '?'}${rec.device ? '  on ' + rec.device : ''}`],
-    ['World', (c => `battle ${c.battle}, room ${c.map}, arms ${c.arms}, swing ${c.swing ? 'on' : 'off'}, seed ${rec.seed ?? c.seed}`)(rec.cfg || rec.world || {})],
+    ['World', (c => `battle ${c.battle}, room ${c.map ?? 'its own'}, arms ${c.arms ?? 'its own'}, swing ${c.swing ? 'on' : 'off'}, seed ${rec.seed ?? c.seed}`)(rec.cfg || (isSceneRecording(rec) && sceneOfRecording(rec) ? sceneOfRecording(rec).world : rec.world) || {})],
     ['Length', `${r.ticks} ticks, ${r.seconds} s`],
     ...(r.gravity || r.tuned.length ? [['Tuning', `gravity ${r.gravity} m/s2 at the end${r.tuned.length ? '; tables written: ' + r.tuned.join(', ') : ''}`]] : []),
     ['Replay', r.ok ? `the same battle: ${r.checks} of ${r.checks} hashes equal` : `DIVERGED at tick ${r.diverged} (last equal hash at tick ${r.lastGood}): nothing after that tick is what was played`],

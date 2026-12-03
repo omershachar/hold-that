@@ -1,4 +1,4 @@
-// The sword lab's page side (situations `lab` and `lab-giant`): the truth overlay, drawn into the game's own scene, and the readout.
+// The sword lab's truth, the Sandbox panel's Truth switch (World tab; on by itself in the scenes `lab` and `lab-giant`): the overlay, drawn into the game's own scene, and the readout.
 // The truth is what the rules test, asked of the rules through the game's hook (b.sim, b.C), never worked out here:
 //   a swinging blade is the segment from the rules' grip to the point, bladePoseAt at an angle of the arc. Against a body the rules test that
 //   segment, with no thickness, against a sphere of hitR round the body's centre (drawn as a wire ball); against another blade, two segments
@@ -63,8 +63,8 @@ export function makeLab(b) {
   });
   // every tick: the swings that start and end, what the events say came of them, and the closing speed read before the tick (the events do not carry it)
   lab.tick = (w, phase) => {
-    // the dummy's swing (lab.press, the page's button): its press held for one tick, then let go, as a key tapped once
-    if (!phase) { lab.vel = w.soldiers.map(s => s.vel.clone()); if (lab.pressed != null) { w.soldiers[lab.pressed].ai.cmd.slash = false; lab.pressed = null; } if (lab.press != null) { w.soldiers[lab.press].ai.cmd.slash = true; lab.pressed = lab.press; lab.press = null; } return; }
+    // before the tick: every suit's velocity, for the closing speed. The lab only reads the world
+    if (!phase) { lab.vel = w.soldiers.map(s => s.vel.clone()); return; }
     // a swing that starts this tick opens its row before the events are read; one that ended is closed after them, so what it met is its own
     for (const s of w.soldiers) { const a = s.arc, was = lab.swings[s.id];
       if (a && (!was || was.t0 !== a.t0)) { if (was && !was.done && !was.hits.length) row(was, 'nothing'); lab.swings[s.id] = { who: s.id, t0: a.t0, style: a.st, tick: w.tick, done: false, hits: [] }; } }
@@ -83,6 +83,13 @@ export function makeLab(b) {
   return lab;
 }
 
+// the readout over the game: how far the drawn blade is from the rules' for you and one other suit, then the last swings, newest first. L: WORDS.sbx.lab
+const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+export function labHtml(lab, me, L) {
+  const gap = (id, who) => { const g = lab.gaps[id]; return !g ? '' : g.swinging ? L.swinging({ who, ...g }) : g.drawn === false ? L.noBlade({ who }) : L.held({ who, ...g }); };
+  const other = Object.keys(lab.gaps).map(Number).find(id => id !== me), lines = [gap(me, L.you), other != null ? gap(other, L.suit({ id: other })) : ''].filter(Boolean);
+  return lines.map(l => `<p class="gap">${esc(l)}</p>`).join('') + (lab.log.length ? '<ol>' + lab.log.slice(0, 6).map(r => `<li>${esc(labRow(r, me))}</li>`).join('') + '</ol>' : `<p class="sub">${esc(L.none)}</p>`);
+}
 // one row of the readout in words: what the events said, the blade's speed and bite, the closing speed
 const n1 = v => v == null ? '?' : v.toFixed(1);
 export function labRow(r, me) {

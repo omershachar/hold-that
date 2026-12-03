@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRelay, checkCommand } from '../tools/bench-relay.mjs';
 
-const items = { situations: ['duel-swing', 'clash'], screens: ['title'] };
+const items = { scenes: ['duel-swing', 'clash', 'range'] };
 
 // a relay on a port of its own, and a page connected to it: next() is the next order the page is sent
 async function bench(t) {
@@ -22,14 +22,11 @@ async function bench(t) {
   return { dir, base, next, post, id };
 }
 
-test('a load is passed on for a situation that exists, with its parameters as the link has them, and refused for one that does not', async t => {
+test('a load is passed on for a scene that exists and refused for one that does not; another site cannot drive the game', async t => {
   const b = await bench(t);
-  const ok = await b.post('cmd', { cmd: 'load', id: 'duel-swing', params: { style: 'fast', level: '2' } });
-  assert.equal(ok.code, 200); assert.equal(ok.pages, 1); assert.deepEqual(await b.next(), { t: 'load', hash: 'situation=duel-swing&style=fast&level=2' });
-  assert.equal((await b.post('cmd', { cmd: 'load', id: 'title' })).order.hash, 'screen=title'); await b.next();
-  const no = await b.post('cmd', { cmd: 'load', id: '../../etc' }); assert.equal(no.code, 400); assert.match(no.error, /no situation or screen/);
-  assert.equal((await b.post('cmd', { cmd: 'load', id: 'clash', params: { onload: 'x' } })).code, 400);
-  assert.equal((await b.post('cmd', { cmd: 'load', id: 'clash', params: { style: 'a b<script>' } })).code, 400);
+  const ok = await b.post('cmd', { cmd: 'load', id: 'duel-swing' });
+  assert.equal(ok.code, 200); assert.equal(ok.pages, 1); assert.deepEqual(await b.next(), { t: 'load', id: 'duel-swing' });
+  const no = await b.post('cmd', { cmd: 'load', id: '../../etc' }); assert.equal(no.code, 400); assert.match(no.error, /no scene/);
   assert.equal((await b.post('cmd', { cmd: 'say', text: 'x' }, { origin: 'http://elsewhere.example' })).code, 403, 'another site cannot drive the page');
 });
 
@@ -45,7 +42,7 @@ test('a note, a view and a speed reach the page; status says what the page last 
 });
 
 test('a recording and a picture are written inside the relay\'s folder under names it makes itself, and "record stop" is told the file', async t => {
-  const b = await bench(t), rec = { kind: 'battleroom-bench', v: 1, situation: '../../oops', steps: [], hashes: [] };
+  const b = await bench(t), rec = { kind: 'battleroom-scene', v: 2, scene: 'clash', situation: '../../oops', log: [], hashes: [] };
   const asked = b.post('cmd', { cmd: 'record', what: 'stop' }); assert.deepEqual(await b.next(), { t: 'record', what: 'stop' });
   const saved = await b.post('recording', { id: b.id, rec }), stopped = await asked;
   assert.equal(saved.code, 200); assert.equal(path.dirname(saved.file), b.dir); assert.match(path.basename(saved.file), /^\d{8}-\d{6}-oops\.json$/); assert.deepEqual(stopped.files, [saved.file]);

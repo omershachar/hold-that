@@ -25,7 +25,7 @@ import { WORDS, say, form, tipFor, bladeWord, swordsWord, gravStatus, gravHint, 
 import { NEWS } from './news.js';
 import { makeCoach, coachBattle, coachLearn, coachOffer, coachHurt, coachTrack, coachNow, ropeRush, ropeToTrunk, hangingOnTrunk } from './coach.js';
 import { makeTuner, PRESET } from './tunepanel.js';
-import { FURY_SAY } from './tune.js';
+import { FURY_SAY, readKnobs } from './tune.js';
 import { FIELD_MAPS, FIELD_MODES, FURY, mergeBots, fieldGiants, fieldHasGiants, fieldPick, fieldPlan, fieldBestKey, mapIcon } from './field.js';
 import { dlog, enableDiagnostics } from './diag.js';
 import { judgeFps, drawAttract } from './autoquality.js';
@@ -40,8 +40,9 @@ import {
 import { nearestGiant, setFigureLand } from './giantfig.js';
 import { giantFalloff } from './giantsound.js';
 import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from './juice.js';
-import { RANGE_SCENE, sceneById, makeLog, queue as sbxQueue, queueEdge, take as sbxTake, undoable, pickLook, hitRow, board, fileName } from './sandbox.js';
+import { RANGE_SCENE, SCENE_LIST, sceneById, makeLog, queue as sbxQueue, queueEdge, take as sbxTake, undoable, pickLook, hitRow, board, fileName } from './sandbox.js';
 import { makeSandboxPanel } from './sbxpanel.js';
+import { makeLab, labHtml } from './lab.js';
 
 const $ = id => document.getElementById(id);
 // your side decides which gate is whose: side 0 comes in at +z and attacks -z, side 1 the reverse
@@ -83,12 +84,12 @@ const NOBODY = Object.freeze({}); // who `mine` is with no pilot: equal to no so
 /* ================= battle lifecycle ================= */
 const HUNT = { eaten: 0, mine: 0 };
 // the sandbox battle: S its log (sandbox.js makeLog), hits the hit board's lines, last the battle Restart builds again when it is no sandbox, lookT the look-at card's next look
-const SBX = { S: null, hits: [], last: null, lookT: 0 }; // the hunt: hunters eaten this battle, and of them you (giantEat's last bite)
+const SBX = { S: null, hits: [], last: null, lookT: 0, rec: null, lab: null, truth: false }; // the hunt: hunters eaten this battle, and of them you (giantEat's last bite)
 const currentDef = () => battleDef(state.training ? 'train' : state.battle);
 // opts.online: { world, pilot } from the room server instead of a world of our own
 function startBattle(n, opts = {}) {
   if (world && world.sandbox && world !== opts.world) sandboxReset(world); // the numbers a sandbox's rule ops wrote go back before anything else is built
-  if (!opts.world) SBX.S = null; SBX.hits.length = 0; SBX.lookT = 0;
+  if (!opts.world) { SBX.S = null; SBX.rec = null; labOff(); } SBX.hits.length = 0; SBX.lookT = 0;
   if (!opts.attract && !opts.online && !opts.world) SBX.last = { n, opts }; // what Restart builds again: the same battle, the same settings
   FX.speed = 0; FX.wind = FX.pull = 0; FX.pulled = false; // a battle never starts with the last one's speed in the view
   state.practice = !!opts.practice; state.attract = !!opts.attract; state.training = n === 'train'; state.battle = state.training ? 0 : n; state.online = !!opts.online;
@@ -1499,7 +1500,9 @@ function simStep() {
   else if (SBX.S && seatWas != null) { const x = sbxTake(SBX.S, world.tick), p = world.pilots[seatWas]; if (x && p) setCommand(world, seatWas, { q: p.cmd.q, aim: p.cmd.aim, ...x }); } // watching your own sandbox: the panel's ops still go in your seat's command
   for (const m of world.soldiers) (m.ppos || (m.ppos = V3())).copy(m.pos);
   const tp = world.pilots[seatWas ?? myPilot];
-  if (tap) tap(world, 0); TP.before(world, tp); step(world); if (tap) tap(world, 1); TP.after(world, tp); // (the tuning's jump and score after the workbench's tap: a replay writes its edit before the next tick)
+  // a sandbox recording keeps every command your seat was given, by its tick: with the scene it is the whole battle (sbxRecord)
+  if (SBX.rec && world.sandbox && tp && !tp.consumed) SBX.rec.log.push({ t: world.tick, p: seatWas ?? myPilot, c: { ...tp.cmd } });
+  if (tap) tap(world, 0); if (SBX.lab) SBX.lab.tick(world, 0); TP.before(world, tp); step(world); if (tap) tap(world, 1); if (SBX.lab) SBX.lab.tick(world, 1); TP.after(world, tp); // (the tuning's jump and score after the tap: a replay writes its edit before the next tick)
   handleEvents();
   if (state.mode === 'play') tutorialStep(STEP);
 }
@@ -1561,7 +1564,8 @@ function frame(now) {
   ribbons = renderLines(world, state.mode === 'play' && !freecam ? s : null); Audio.wind(FX.wind, FX.pull, gravOn() && (state.mode === 'play' || state.mode === 'outro'));
   updateFx(dt);
   if (SBX.S && TP.open && (SBX.lookT -= dt) <= 0) lookAtNow();
-  if (drawHook && world && !skip) drawHook(world); // the workbench's sword lab: its overlay, laid on just before the picture is drawn
+  if (SBX.lab) drawLab();
+  if (drawHook && world && !skip) drawHook(world); // the sword lab's overlay (lab.js), laid on just before the picture is drawn
   if (!skip && !(performance.now() < FX.holdUntil)) render(); // a hold (a giant cut down): the last picture stays up while everything else runs on
 }
 const AUTO_START = isTouch ? 1 : 2; // a phone starts at Medium; auto quality climbs or steps down from there
@@ -1613,7 +1617,8 @@ function toggleTune() {
 const _lkE = [0, 0, 0], _lkD = [0, 0, -1], _pk = { kind: null, id: -1, d: 0 }, _sd = V3();
 // a world of a scene entered as the battle of your own: soon (a restart, an undo, a scene from the panel) straight into play, else with its intro
 function enterSandbox(w, S, soon) {
-  SBX.S = S; startBattle(S.scene.world.battle ?? 0, { world: w }); if (soon) skipIntro();
+  const same = !!SBX.S && SBX.S.scene === S.scene, truth = same ? SBX.truth : S.scene.group === 'lab'; // the lab's truth: kept through a restart or an undo, else on in the lab's scenes only
+  SBX.rec = null; SBX.S = S; startBattle(S.scene.world.battle ?? 0, { world: w }); if (soon) skipIntro(); setTruth(truth);
   const s = mySoldier(); if (soon && s && s.pos.lengthSq() > 250 * 250) spectateOwn(true); // a scene that holds your seat out of the way is watched
   if (TP.open) SBP.show(true);
 }
@@ -1643,6 +1648,23 @@ function loadRecording(text, name) {
   const r = replayScene(rec, { old: world && world.sandbox ? world : null }), S = makeLog(sc); S.log = rec.log.slice(); enterSandbox(r.w, S, true);
   log(r.ok ? WORDS.sbx.loaded({ name }) : WORDS.sbx.diverged({ t: r.diverged }), 'gold');
 }
+// the sword lab's truth (lab.js): the blade as the rules test it, drawn over the game, and a readout of each swing. A switch in the World tab; on by itself in the lab's scenes.
+// Built again with each world (the overlay lives in the scene the world is drawn in)
+function labOff() { if (SBX.lab) SBX.lab.dispose(); SBX.lab = null; $('sbxLab').hidden = true; delete $('sbxLab').dataset.html; }
+function setTruth(on) { labOff(); SBX.truth = !!on && sbxOn(); if (SBX.truth) SBX.lab = makeLab(window.__battleroom); SBP.render(); }
+function drawLab() {
+  const el = $('sbxLab'), me = mySoldier() || (seatWas != null && world.pilots[seatWas] ? world.pilots[seatWas].soldier : null), html = labHtml(SBX.lab, me ? me.id : -1, WORDS.sbx.lab);
+  el.hidden = false; if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+}
+// a recording of the sandbox: start builds the scene again and keeps every command your seat is given from then on; stop gives the scene, the seed, that log
+// and the hashes that prove its replay (scenes.js recordScene), and says whether the replay is the battle that was played (the last hash against this world's)
+function sbxRecord(what) {
+  if (!sbxOn()) return null;
+  if (what === 'start') { const sc = SBX.S.scene; enterSandbox(restartScene(sc, world), makeLog(sc), true); SBX.rec = { log: [], since: world.tick }; return { ok: true }; }
+  const R = SBX.rec; if (!R) return null; SBX.rec = null;
+  const { rec } = recordScene(SBX.S.scene, R.log, { tick: world.tick }), same = rec.hashes[rec.hashes.length - 1][1] === stateHash(world);
+  return { rec: { ...rec, situation: SBX.S.scene.id, when: new Date().toISOString(), device: `${innerWidth}x${innerHeight} ${isTouch ? 'touch' : input.pad ? 'pad' : 'keyboard'}` }, same };
+}
 // the look-at card: what is under the crosshair, ten times a second while the panel is open
 function lookAtNow() {
   SBX.lookT = 0.1; camera.getWorldPosition(_cp); camera.getWorldDirection(_sd); _lkE[0] = _cp.x; _lkE[1] = _cp.y; _lkE[2] = _cp.z; _lkD[0] = _sd.x; _lkD[1] = _sd.y; _lkD[2] = _sd.z;
@@ -1650,7 +1672,7 @@ function lookAtNow() {
 }
 const SBP = makeSandboxPanel({ world: () => world, me: () => mySoldier() || (seatWas != null && world && world.pilots[seatWas] ? world.pilots[seatWas].soldier : null),
   eye: o => { camera.getWorldPosition(_cp); o[0] = _cp.x; o[1] = _cp.y; o[2] = _cp.z; return o; }, dir: o => { camera.getWorldDirection(_sd); o[0] = _sd.x; o[1] = _sd.y; o[2] = _sd.z; return o; },
-  send: sbxSend, edge: sbxEdge, tuner: TP, restart: restartOnSpot, undo: undoOnSpot, step: () => { if (sbxOn()) simStep(); }, canUndo: () => !!SBX.S && undoable(SBX.S) > 0,
+  send: sbxSend, edge: sbxEdge, tuner: TP, restart: restartOnSpot, truth: () => SBX.truth, setTruth, undo: undoOnSpot, step: () => { if (sbxOn()) simStep(); }, canUndo: () => !!SBX.S && undoable(SBX.S) > 0,
   scene: () => SBX.S ? SBX.S.scene.id : null, loadScene, save: saveScene, load: loadRecording,
   style: () => SET.style, setStyle: st => { SET.style = st; saveSettings(); }, styleOn: () => styleMine(), get hits() { return SBX.hits; },
   sideName: side => { const a = world && world.armies.find(a => a.side === side); return a ? a.short : ['Kestrel', 'Condor'][side]; }, watching: () => state.watching, watch: () => spectateOwn(!state.watching) });
@@ -1704,10 +1726,10 @@ $('startBtn').addEventListener('click', () => { Audio.init(); Audio.click(); sho
 $('trainBtn').addEventListener('click', () => { Audio.init(); Audio.click(); startBattle('train'); lockMouse(); });
 $('practiceBtn').addEventListener('click', () => { Audio.init(); Audio.click(); startBattle('train', { practice: true }); lockMouse(); });
 $('helpBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openHelp('title'); });
-// the Sandbox: a battle of your own in the white weapons range, changed from inside by the Sandbox panel (F2). The game inside the workbench's frame has no use for it
+// the Sandbox: a battle of your own in the white weapons range, changed from inside by the Sandbox panel (F2)
 $('sandboxBtn').addEventListener('click', () => { Audio.init(); Audio.click(); startSandbox('range'); lockMouse(); });
 $('restartBtn').addEventListener('click', () => { Audio.click(); restartOnSpot(); });
-$('sbxPanelBtn').addEventListener('click', () => { Audio.click(); toggleTune(); }); if (window.self !== window.top) $('sandboxBtn').hidden = true;
+$('sbxPanelBtn').addEventListener('click', () => { Audio.click(); toggleTune(); });
 $('pauseHelp').addEventListener('click', () => { Audio.click(); openHelp('pause'); });
 $('helpClose').addEventListener('click', () => { Audio.click(); closeHelp(); });
 $('newsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openNews(); });
@@ -2058,8 +2080,10 @@ window.__battleroom = {
   onDraw(fn) { drawHook = typeof fn === 'function' ? fn : null; }, drawnBlade, scene, viewModel, C: SIM_C, sim: { bladePose, bladePoseAt, swordOf, hitR },
   // watch a battle of your own with the game's watching camera, and take your seat back. While you watch, your suit gets no command: it is as a watcher has it, no pilot on this page
   spectate: spectateOwn, tune: TP, toggleTune, restart: restartOnSpot,
-  // the sandbox battle: start(scene id), send(op), undo(), load(scene id), S (its log), panel (the Sandbox panel's state)
-  sandbox: { start: startSandbox, send: sbxSend, undo: undoOnSpot, load: loadScene, get S() { return SBX.S; }, panel: SBP },
+  // the sandbox battle, for the tools (tools/bench.mjs through the relay, tools/sandbox-check.cjs, tools/bench-check.cjs): start(scene id) as the title does, load(scene id) straight into play,
+  // send(op), undo(), restart(), record('start' | 'stop') (stop gives { rec, same }), truth(on) the sword lab, scenes (every scene's id), scene (the one in play), S (its log), lab, panel
+  sandbox: { start: startSandbox, send: sbxSend, undo: undoOnSpot, load: loadScene, restart: restartOnSpot, record: sbxRecord, truth: setTruth, scenes: SCENE_LIST.map(s => s.id),
+    get on() { return sbxOn(); }, get scene() { return SBX.S ? SBX.S.scene.id : null; }, get recording() { return SBX.rec ? world.tick - SBX.rec.since : 0; }, get S() { return SBX.S; }, get lab() { return SBX.lab; }, panel: SBP },
   follow(id) { const s = world && world.soldiers[id]; if (s) follow(s); }, cycleFollow, toggleFree, // the watching camera's own moves
   step(n = 1) { for (let i = 0; i < n; i++) simStep(); },
   freezeLegs() { bind(world); return freezePart(mySoldier(), 'legs', null); }, // your legs, frozen as a hit freezes them: for a check that needs them so
@@ -2069,3 +2093,8 @@ window.__battleroom = {
   freecam(p, t) { freecam = p ? { p: V3(...p), t: V3(...t) } : null; },
   get wakeLock() { return wakeLock; }, camera, renderer, composer, beams, Music, Audio, stateHash: () => stateHash(world), get lastShot() { return lastShot; },
 };
+// a link that names a sandbox scene opens it, with the tuning numbers it names: #sandbox=forest&g=14, as the tuning panel's Copy link gives it
+// (after the title's first frames: a room built before the first picture is drawn compiles its instanced materials wrong)
+{ const q = new URLSearchParams(location.hash.slice(1)), id = q.get('sandbox'); if (id && sceneById(id)) requestAnimationFrame(() => requestAnimationFrame(() => { loadScene(id); const k = readKnobs(x => q.get(x)); if (Object.keys(k).length) TP.set({ ...TP.vals, ...k }); })); }
+// the workbench's relay (tools/bench-relay.mjs, `mise run sandbox`): development only, so no build holds it
+if (import.meta.env.DEV) import('./benchlink.js').then(m => m.connectBench(window.__battleroom, { say: t => log(t, 'gold') })).catch(() => { });

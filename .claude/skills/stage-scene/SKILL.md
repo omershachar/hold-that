@@ -5,7 +5,7 @@ description: Stage a chosen moment of play between bots (a guard against a shot,
 
 # Stage a scene
 
-A scene is an entry of `SITUATIONS` in `src/sandbox/situations.js` (PR #119): the one definition the sandbox page and the film both stage. An entry that carries `advert: '<name>'` is a scene `tools/advert/film.cjs <name>` can film; `film.cjs` runs it in a real page under a faked clock, so what you read is true game speed. `tools/advert/scenes.cjs` defines nothing now: it hands `film.cjs` the entries that have an `advert` name. `tools/advert` still holds the filming itself (`film.cjs`, `scout.cjs`, `edit.sh`). The names there now: `open`, `melee`, `gunfreeze`, `ret`, `parry`, `clash`, `rope`, `fp`. Read two of them before writing one.
+A scene is an entry of `SITUATIONS` in `src/sandbox/situations.js` (PR #119): the source of the sandbox's scenes (`src/sim/scenes.js`) and of the film. An entry that carries `advert: '<name>'` is a scene `tools/advert/film.cjs <name>` can film; `film.cjs` runs it in a real page under a faked clock, so what you read is true game speed. `tools/advert/scenes.cjs` defines nothing now: it hands `film.cjs` the entries that have an `advert` name. `tools/advert` still holds the filming itself (`film.cjs`, `scout.cjs`, `edit.sh`). The names there now: `open`, `melee`, `gunfreeze`, `ret`, `parry`, `clash`, `rope`, `fp`. Read two of them before writing one.
 
 ## The shape
 

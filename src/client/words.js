@@ -142,6 +142,12 @@ export const WORDS = {
     look: { giant: a => `Giant · ${a?.size ?? '?'} m`, bot: a => `Bot · ${a?.side ?? ''}`, target: 'Target', freeze: 'Freeze', thaw: 'Thaw', remove: 'Remove', give: 'Give' },
     count: a => `${a?.giants ?? 0} giants · ${a?.bots ?? 0} bots · ${a?.targets ?? 0} targets · tick ${a?.tick ?? 0}`,
     noGiant: 'Giants stand only where there is gravity.', online: 'The sandbox is a battle of your own.',
+    // the sword lab's truth (lab.js): its switch in the World tab, and its readout over the game
+    truth: 'Truth', lab: {
+      you: 'You', suit: a => `Suit ${a?.id ?? '?'}`, none: 'No swing yet.',
+      swinging: a => `${a?.who ?? '?'}: drawn point ${a?.tick ?? '?'} m from the rules' this tick (${(a?.ahead ?? 0) >= 0 ? `${a?.ahead ?? 0} m ahead` : `${-a.ahead} m behind`}), ${a?.between ?? '?'} m from the nearest pose between ticks; reach drawn ${a?.drawnReach ?? '?'} m, rules ${a?.rulesReach ?? '?'} m`,
+      held: a => `${a?.who ?? '?'} holding: the rules have only the grip; drawn point ${a?.drawnReach ?? '?'} m from it, rules' reach ${a?.rulesReach ?? '?'} m`, noBlade: a => `${a?.who ?? '?'} holding: no blade drawn`,
+    },
   },
   // the Launch Room: a step is its title (t) and what to do (s). a: min (the slowest swing), whipMin, whipWindow, round (the room)
   tutorial: {
@@ -342,7 +348,7 @@ export const WORDS = {
     score: 'Score while you watch', scoreRow: 'Hits|Downs|Fell', level: 'Level',
     botsBoth: 'Both sides: the rules keep one table of what a bot can do, so these move every bot (each level keeps its own step from the middle one).',
     mine: 'My sets', mineWhat: 'Keep numbers you like under a name. They stay in this browser.', name: 'A name for these numbers', save: 'Save', load: 'Load', del: 'Delete', sure: 'Sure?', none: 'Nothing saved yet.',
-    copy: 'Copy', copyWhat: 'One line to paste to the agent, and a link that opens the workbench with these numbers.', copyLine: 'Copy line', copyLink: 'Copy workbench link', copied: 'Copied', nothing: 'Nothing changed: the rules\' own numbers.',
+    copy: 'Copy', copyWhat: 'One line to paste to the agent, and a link that opens the sandbox\'s forest with these numbers.', copyLine: 'Copy line', copyLink: 'Copy sandbox link', copied: 'Copied', nothing: 'Nothing changed: the rules\' own numbers.',
   },
 };
 /* A room with gravity: the HUD's words there. Nothing here is read in a room without gravity.

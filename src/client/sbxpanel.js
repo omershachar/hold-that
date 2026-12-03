@@ -18,7 +18,7 @@ const ICON = {
   gun: '<path d="M3 9h14l3-2v6h-6l-2 6H8l1-6H3z"/>', both: '<path d="M3 7h9l2-1v4H9l-1 4H5l1-4H3z"/><path d="M10 21l8-8 1-3-3 1-8 8"/>',
   hold: '<path d="M8 5v14M16 5v14"/>', run: '<path d="M7 4l12 8-12 8z"/>', step: '<path d="M6 5l9 7-9 7z"/><path d="M18 5v14"/>', restart: '<path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 3v5h5"/>', undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
   save: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 21h16"/>', load: '<path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 21h16"/>', eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
-  freeze: '<path d="M12 2v20M4 6l16 12M20 6L4 18"/>', remove: '<path d="M5 5l14 14M19 5L5 19"/>',
+  freeze: '<path d="M12 2v20M4 6l16 12M20 6L4 18"/>', truth: '<path d="M5 19L17 7"/><circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/>', remove: '<path d="M5 5l14 14M19 5L5 19"/>',
 };
 const FACE = ['<circle cx="12" cy="12" r="9"/><path d="M8.5 15.5h7"/>', '<circle cx="12" cy="12" r="9"/><path d="M7.5 9l3 1.5M16.5 9l-3 1.5M8 16h8"/>', '<circle cx="12" cy="12" r="9"/><path d="M6.5 8l4.5 2.5M17.5 8L13 10.5M7 15l2 3 2-3 2 3 2-3 2 3"/>'];
 const svg = body => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
@@ -27,7 +27,7 @@ const chip = (attrs, word, on) => `<button type="button" class="sbx-chip" ${attr
 const GRAVITIES = [0, 7, 14, 28];
 
 // host: world(), me() (your suit), eye(out), dir(out): the camera; send(op), edge(k, v); tuner (the Feel panel, T); restart(), undo(), step(), canUndo(),
-// scene() (the id in play), loadScene(id), save(), load(text, name); style() / setStyle(name) / styleOn(); hits (the board, newest first); sideName(side); watch(): the bots' camera
+// truth() / setTruth(on): the sword lab's overlay and readout; scene() (the id in play), loadScene(id), save(), load(text, name); style() / setStyle(name) / styleOn(); hits (the board, newest first); sideName(side); watch(): the bots' camera
 export function makeSandboxPanel(host) {
   const P = { tab: 'spawn', on: false, pick: { size: 1, fury: 1, side: 1, level: 1 }, look: null, lookKey: '', busy: '' };
   let el = null, body = null, foot = null, tabs = null, card = null, fileIn = null;
@@ -59,6 +59,7 @@ export function makeSandboxPanel(host) {
     if (a === 'style') { host.setStyle(v); return render(); }
     if (a === 'gravity') { host.send({ op: 'gravity', g: +v }); setTimeout(render, 120); return; }
     if (a === 'watch') { host.watch(); return render(); }
+    if (a === 'truth') { host.setTruth(!host.truth()); return render(); }
     if (a === 'scene') { host.loadScene(v); return; }
     if (a === 'save') { host.save(); return; }
     if (a === 'load') { fileIn.click(); return; }
@@ -99,7 +100,7 @@ export function makeSandboxPanel(host) {
   function worldHtml(w) {
     const g = w.gravity, n = counts(w);
     return `<section class="sbx-sec"><h4>${esc(S.gravity)}</h4><div class="sbx-row">${GRAVITIES.map((v, i) => chip(`data-a="gravity" data-v="${v}"`, `${S.gravities[i]} · ${v}`, Math.abs(g - v) < 0.01)).join('')}</div></section>
-      <section class="sbx-sec"><div class="sbx-tiles">${tile('data-a="watch"', ICON.eye, S.watch, host.watching())}</div></section><p class="sbx-note" id="sbxCount">${esc(S.count(n))}</p>`;
+      <section class="sbx-sec"><div class="sbx-tiles">${tile('data-a="watch"', ICON.eye, S.watch, host.watching())}${tile('data-a="truth" id="sbxTruth"', ICON.truth, S.truth, host.truth())}</div></section><p class="sbx-note" id="sbxCount">${esc(S.count(n))}</p>`;
   }
   function scenesHtml() {
     const now = host.scene(), groups = [];

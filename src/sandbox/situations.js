@@ -1,5 +1,5 @@
-// The sandbox's situations: staged moments of play, one definition each. The sandbox page (sandbox.html) runs them in
-// the browser against the real game in a frame; the advert (tools/advert/film.cjs) films the ones that carry `advert`.
+// The sandbox's situations: staged moments of play, one definition each, the source of the scenes (src/sim/scenes.js) and of the advert:
+// tools/advert/film.cjs films the ones that carry `advert`, in the real game.
 // A situation is { id, title, watch, mode, map, tick, seconds, fp, init, frame, tell } (map: a development room to hold it in; the game's chosen room when it is not given):
 //   init(b, H) runs once after the battle has been stepped to world.tick === tick; frame(b, H, i, t) runs before each
 //   thirtieth of a second (two ticks) and sets the camera and any staged commands; tell(b, H) says in plain words what

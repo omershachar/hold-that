@@ -1,7 +1,8 @@
-// Is the sandbox (sandbox.html) showing what it says? Starts its own dev server on a free port, opens every situation
-// and every screen, reads the game's world to see the staged thing is really there, and keeps one small picture each.
-//   node tools/sandbox-check.cjs [--out clips/sandbox-check] [--only guard-shot,title] [--minutes 15]
-// Not part of the smoke check: it is for whoever changes the sandbox or a situation.
+// Is the in-game sandbox showing what it says? Starts its own dev server on a free port, opens the game, loads every sandbox scene through its hook
+// (window.__battleroom.sandbox), reads the world to see the scene is really there, and keeps one small picture each; then the panel's Truth switch,
+// and every screen preview (src/sandbox/screens.js: each drives the real game to a screen, as a player's clicks would).
+//   node tools/sandbox-check.cjs [--out clips/sandbox-check] [--only forest,lab,title] [--minutes 15]
+// Not part of the smoke check: it is for whoever changes the sandbox, a scene or a screen preview.
 const fs = require('fs'), path = require('path'), net = require('net'), { spawn } = require('child_process');
 const { launch } = require('./e2e-lib.cjs');
 const argv = process.argv.slice(2), arg = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
@@ -13,6 +14,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const port = +arg('--port', 0) || await freePort();
+  if (port === 8790) { console.error('sandbox-check: port 8790 is the live game'); process.exit(2); }
   // vite by its own file, never through npx: killing the wrapper would leave the server running. The proxy points nowhere, so no game server is touched
   const vite = spawn(process.execPath, [path.join(ROOT, 'node_modules/vite/bin/vite.js'), '--port', String(port), '--strictPort', '--host', '127.0.0.1'], { cwd: ROOT, env: { ...process.env, API_TARGET: 'http://127.0.0.1:9' }, stdio: 'ignore' });
   let browser = null, failed = 0, total = 0; const errors = [];
@@ -24,100 +26,58 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   try {
     for (let i = 0; !await taken(port); i++) { if (i > 80) throw new Error('the dev server did not start'); await wait(250); }
     browser = await launch();
-    const page = await (await browser.newContext({ viewport: { width: 1500, height: 900 }, serviceWorkers: 'block' })).newPage(); page.setDefaultTimeout(120000);
+    const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' })).newPage(); page.setDefaultTimeout(120000);
     page.on('pageerror', e => errors.push('PAGEERROR ' + e.message)); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_CONNECTION|WebSocket/.test(m.text())) errors.push(m.text()); });
-    const base = `http://127.0.0.1:${port}/sandbox.html`;
-    await page.goto(base + '#screen=none-yet&quality=low&paused=1'); await page.waitForFunction(() => window.__sandbox, null, { timeout: 60000 });
-    const lists = await page.evaluate(() => ({ situations: __sandbox.SITUATIONS.map(s => ({ id: s.id, map: s.map || null, duel: s.id.startsWith('duel-swing'), forest: ['forest', 'forest-duel'].includes(s.id), /* (the rope check's own rooms: the forest's layout of 36 trunks and 6 boughs; a battle of bots only has no pilot to fly, and the hunt has a layout of its own) */ mode: s.mode, n: Math.round(s.seconds * 30), variants: s.variants ? __sandbox.VARIANTS[s.variants].options.map(o => o.id) : [null] })), screens: __sandbox.SCREENS.map(s => s.id) }));
-    // open one view by its link, as a person would, and wait until the sandbox says it is up
-    // a link that names nothing the sandbox knows opens its home, the forest duel (situations.js: home)
-    check('a link that names nothing known opens the forest duel', await page.evaluate(() => __sandbox.view.item.id === 'forest-duel'), await page.evaluate(() => __sandbox.view.item.id));
-    const open = async hash => { const e0 = errors.length; await page.evaluate(h => { __sandbox.ready = false; location.hash = h; }, hash + '&quality=low&paused=1'); await page.waitForFunction(() => __sandbox.ready || __sandbox.error, null, { polling: 200, timeout: 120000 }); return { error: await page.evaluate(() => __sandbox.error), errors: errors.slice(e0) }; };
-    const shot = async name => { await page.evaluate(() => new Promise(r => { const w = document.getElementById('game').contentWindow; let n = 3; const f = () => (--n <= 0 ? r() : w.requestAnimationFrame(f)); w.requestAnimationFrame(f); })); await page.screenshot({ path: path.join(OUT, name + '.jpg'), type: 'jpeg', quality: 45 }); };
-    const sizeOf = { 'guard-shot-eyes': 'phone-wide', title: 'phone', 'hud-tdm': 'phone-wide', pause: 'phone' };
-    for (const s of lists.situations) for (const v of s.variants) {
-      if (only && !only.includes(s.id)) continue;
-      const name = s.id + (v && v !== s.variants[0] ? '-' + v : ''), size = sizeOf[s.id];
-      const o = await open(`situation=${s.id}${v ? '&variant=' + v : ''}${size ? '&size=' + size : ''}${s.duel && v === 'swing' ? '&level=2' : ''}`);
-      // the swing, latched tick by tick in the page: one press from the pilot, and whether a blade was on its arc and when it was done
-      // and the room the duel is held in, and how far apart the two are as it opens: a duel in the dojo is in the dojo, and its two suits are in sight of each other
-      const sw = s.duel ? await page.evaluate(() => { const b = __sandbox.game, w = b.world, foe = w.soldiers.find(m => m.army.side !== b.player.army.side), map = w.map, apart = +b.player.pos.distanceTo(foe.pos).toFixed(1); b.setManual(true); b.bladeSlash(); let on = -1, off = -1; for (let k = 1; k <= 40; k++) { b.step(1); const a = !!b.player.arc; if (a && on < 0) on = k; if (!a && on >= 0 && off < 0) off = k; } return { on, off, map, apart, label: (d => d.querySelector('#hitlabel.show') ? d.querySelector('#hitlabel').textContent : '')(document.getElementById('game').contentDocument) }; }) : null;
-      // the styles, changed by the link on the duel that is running: a strong swing lasts longer than a fast one, and a second press late in a medium swing starts a second swing the tick the first ends.
-      // Each is latched tick by tick in the page: `len` the ticks a blade was on its arc, `gap` the ticks with no blade between the two swings of a chain, `n` the second swing's place in it.
-      // The bot is put out of the fight while they are measured (it would cut a swing short, or freeze the pilot), and back where it was after
-      // The bot's level: the duel was opened with level=2 in its link, so the bot's brain holds 2 as it starts; then, with the bot parked, the link changes it to 0 on the running duel
-      let sty = null, lvl = null; if (sw && v === 'swing') { sty = {}; lvl = { start: await page.evaluate(() => { const b = __sandbox.game; return b.world.soldiers.find(m => m.army.side !== b.player.army.side).ai.level; }) };
-        await page.evaluate(() => { const b = __sandbox.game, e = b.world.soldiers.find(m => m.army.side !== b.player.army.side); window.__foe = { e, pos: e.pos.clone(), vel: e.vel.clone(), think: e.ai.think }; e.pos.set(300, 300, 300); e.vel.set(0, 0, 0); e.dormant = true; e.ai.think = 1e9; });
-        const style = async name => { await page.evaluate(h => { location.hash = h; }, await page.evaluate(n => __sandbox.link({ style: n }), name)); await page.waitForFunction(n => __sandbox.game.player.style === n && __sandbox.view.style === n, name, { polling: 100, timeout: 20000 }); };
-        for (const name of ['fast', 'strong', 'medium']) { await style(name);
-          sty[name] = await page.evaluate(chain => { const b = __sandbox.game, p = b.player; b.setManual(true); b.step(45); b.bladeSlash(); let on = -1, off = -1, t0 = -1, second = -1, gap = 0, n = -1, st = '';
-            for (let k = 1; k <= 90 && off < 0; k++) { b.step(1); const a = p.arc; if (a && on < 0) { on = k; t0 = a.t0; st = a.st; } if (a && on >= 0 && a.t0 !== t0 && second < 0) { second = k; n = a.n; } if (!a && on >= 0) { if (chain && second < 0 && k - on < 30) gap++; else off = k; } if (chain && a && second < 0 && k - on === 12) b.bladeSlash(); }
-            return { st, len: second > 0 ? second - on : off - on, second: second > 0, gap, n, told: __sandbox.advance(0) }; }, name === 'medium'); }
-        await page.evaluate(h => { location.hash = h; }, await page.evaluate(() => __sandbox.link({ level: 0 }))); await page.waitForFunction(() => window.__foe.e.ai.level === 0, null, { polling: 100, timeout: 20000 }).catch(() => { });
-        lvl.live = await page.evaluate(() => window.__foe.e.ai.level); lvl.told = ((await page.evaluate(() => __sandbox.advance(0))).text.match(/level: [a-z ]+/) || [])[0]; lvl.link = await page.evaluate(() => __sandbox.link());
-        await style('medium'); await page.evaluate(() => { const f = window.__foe, e = f.e; e.pos.copy(f.pos); e.vel.copy(f.vel); e.dormant = false; e.ai.think = f.think; }); }
-      // the forest: its trunks are there and gravity is on; let go under a bough the pilot falls; a rope fired by the real key into the bough pulls him up while it is held; let go, he falls again.
-      // Each is read in the page as it is stepped. The mouse is moved before the click, or taking the pointer would turn the look
-      let fo = null; if (s.forest) { await page.mouse.move(750, 450); await wait(100); await page.mouse.click(750, 450); await wait(400);
-        const frames = () => page.evaluate(() => new Promise(r => { const f = document.getElementById('game').contentWindow; let n = 3; const g = () => (--n <= 0 ? r() : f.requestAnimationFrame(g)); f.requestAnimationFrame(g); }));
-        // (staged twice with frames between: in a headless browser the first event after the pointer is taken turns the look once, whatever it was set to)
-        const stage = () => page.evaluate(() => { const b = __sandbox.game, w = b.world, p = b.player; if (b.state.paused) b.togglePause(); b.setManual(true);
-          for (const o of w.soldiers) if (o !== p) o.dormant = true; for (const g of w.giants || []) { g.down = true; g.dead = true; g.upAt = Infinity; g.act = null; g.hunt = 0; g.target = -1; g.mode = 'down'; } // since bots fly in the forest (#176) a duel's bot comes at you and staggers the rope test: this check is about your rope, so it sleeps
-          const bough = w.stars.filter(st => st.part === 'bough').sort((a, c) => Math.hypot(a.c.x, a.c.z) - Math.hypot(c.c.x, c.c.z))[0];
-          const trunk = w.stars.filter(st => st.part === 'trunk').sort((a, c) => Math.hypot(a.c.x - bough.c.x, a.c.z - bough.c.z) - Math.hypot(c.c.x - bough.c.x, c.c.z - bough.c.z))[0], away = Math.sign(bough.c.z - trunk.c.z); // under the half of the bough away from its trunk: the small swing the rope gives must not reach the trunk
-          p.pos.set(bough.c.x, bough.min.y - 14, bough.c.z + away * 2.5); p.vel.set(0, 0, 0); p.grab = false; p.contact = null; b.P.setDown = null; b.P.bodyQ.identity(); b.P.pitch = 1.5;
-          if (p.line || p.line2) return null; const y0 = p.pos.y; b.step(30); return { trunks: w.stars.filter(st => st.part === 'trunk').length, boughs: w.stars.filter(st => st.part === 'bough').length, gravity: w.gravity, fell: +(y0 - p.pos.y).toFixed(2), under: +(bough.min.y - p.pos.y).toFixed(1) }; });
-        await stage(); await frames(); await frames(); fo = await stage(); if (!fo) throw new Error('the forest check could not stage the pilot under a bough');
-        await frames(); await page.keyboard.down('KeyE'); await frames();
-        Object.assign(fo, await page.evaluate(() => { const b = __sandbox.game, p = b.player; b.step(2); const roped = !!(p.line || p.line2), y1 = p.pos.y; let kept = roped; for (let k = 0; k < 18; k++) { b.step(1); kept = kept && !!(p.line || p.line2); } return { roped, held: kept, rose: +(p.pos.y - y1).toFixed(2) }; })); await frames(); fo.readout = await page.evaluate(() => __sandbox.fly);
-        await page.keyboard.up('KeyE'); await frames();
-        Object.assign(fo, await page.evaluate(() => { const b = __sandbox.game, p = b.player; b.step(2); const letGo = !(p.line || p.line2); let top = p.pos.y; for (let k = 0; k < 150; k++) { b.step(1); top = Math.max(top, p.pos.y); } return { letGo, fellAgain: +(top - p.pos.y).toFixed(2), told: __sandbox.advance(0).text }; })); }
-      // the wilds: the map is there with its town, and a rope fired by the real key from the town square catches a roof. The pilot stands in the square looking at the
-      // middle of the near edge of the nearest flat roof in a rope's reach (a flat roof stands half a metre out past its house's walls, so nothing is in front of it)
-      let wi = null; if (s.id === 'wilds') { await page.mouse.move(750, 450); await wait(100); await page.mouse.click(750, 450); await wait(400);
-        const frames = () => page.evaluate(() => new Promise(r => { const f = document.getElementById('game').contentWindow; let n = 3; const g = () => (--n <= 0 ? r() : f.requestAnimationFrame(g)); f.requestAnimationFrame(g); }));
-        const stage = () => page.evaluate(() => { const b = __sandbox.game, w = b.world, p = b.player, t = w.town, V = b.THREE.Vector3; if (b.state.paused) b.togglePause(); b.setManual(true); b.freecam(null);
-          for (const o of w.soldiers) if (o !== p) o.dormant = true; for (const g of w.giants || []) { g.down = true; g.dead = true; g.upAt = Infinity; g.act = null; g.hunt = 0; g.target = -1; g.mode = 'down'; }
-          if (!t) return { town: false };
-          const sx = (t.square[0] + t.square[2]) / 2, sz = (t.square[1] + t.square[3]) / 2; p.pos.set(sx, t.ground + 0.52, sz); p.vel.set(0, 0, 0); p.line = p.line2 = null; b.step(2);
-          const eye = p.pos.clone().add(new V(0, 0.6, 0)), edge = st => { const dx = sx - st.c.x, dz = sz - st.c.z, ax = Math.abs(dx) / st.h.x > Math.abs(dz) / st.h.z; return ax ? new V(st.c.x + Math.sign(dx) * (st.h.x + 0.02), st.c.y, st.c.z) : new V(st.c.x, st.c.y, st.c.z + Math.sign(dz) * (st.h.z + 0.02)); };
-          const roof = w.stars.filter(st => st.part === 'roof' && Math.abs(st.h.y - 0.5) < 0.01).map(st => ({ st, at: edge(st) })).filter(o => o.at.distanceTo(eye) < 40).sort((a, c) => a.at.distanceTo(eye) - c.at.distanceTo(eye))[0];
-          if (!roof) return { town: true, roof: false }; const d = roof.at.clone().sub(eye), flat = Math.hypot(d.x, d.z);
-          b.P.bodyQ.setFromAxisAngle(new V(0, 1, 0), Math.atan2(-d.x, -d.z)); b.P.pitch = Math.atan2(d.y, flat); b.P.setDown = null; window.__roof = roof.st;
-          return { town: true, houses: t.houses, roofs: w.stars.filter(st => st.part === 'roof').length, map: w.map, gravity: w.gravity, roof: true, far: +roof.at.distanceTo(eye).toFixed(1) }; });
-        await stage(); await frames(); await frames(); wi = await stage(); if (!wi.roof) throw new Error('the wilds check found no flat roof within a rope of the square: ' + JSON.stringify(wi));
-        await frames(); await page.keyboard.down('KeyE'); await frames();
-        Object.assign(wi, await page.evaluate(() => { const b = __sandbox.game, p = b.player, R = window.__roof; b.step(2); const l = p.line || p.line2; if (!l) return { roped: false };
-          const inR = l.at.x > R.min.x - 0.1 && l.at.x < R.max.x + 0.1 && l.at.y > R.min.y - 0.1 && l.at.y < R.max.y + 0.1 && l.at.z > R.min.z - 0.1 && l.at.z < R.max.z + 0.1; return { roped: true, onRoof: inR, at: l.at.toArray().map(v => +v.toFixed(1)) }; }));
-        await page.keyboard.up('KeyE'); await frames(); }
-      // the picture two thirds of the way through, the verdict at the end
-      const mid = await page.evaluate(n => __sandbox.advance(n), Math.round(s.n * 0.66)); await shot('situation-' + name);
-      const end = await page.evaluate(n => __sandbox.advance(n), s.n + 45);
-      let ok = !o.error && !o.errors.length && end && end.ok;
-      if (s.id === 'clash') ok = ok && (v === 'window' || (end.clashed && !end.hurt));
-      if (s.id === 'clash-late') ok = ok && (v === 'windup' ? end.clashed && !end.hurt : v === 'window' ? true : !end.clashed && end.hurt);
-      // the whip was earned by letting go of the rope, it was spent on a suit with its guard up and facing it, and the cut landed (today's rule, #108)
-      // today's cut starts no arc; a real swing starts one on the press and it is over within 30 ticks
-      if (sw) ok = ok && (v === 'today' ? sw.on < 0 : sw.on >= 1 && sw.off > sw.on && sw.off <= 30) && (s.map ? sw.map === s.map : sw.map !== 'dojo') && sw.apart < 20;
-      if (sty) ok = ok && sty.fast.st === 'fast' && sty.strong.st === 'strong' && sty.strong.len > sty.fast.len && sty.medium.second && sty.medium.gap === 0 && sty.medium.n === 1 && sty.medium.told.counts.chains >= 1;
-      if (lvl) ok = ok && lvl.start === 2 && lvl.live === 0 && lvl.told === 'level: easy' && /level=0/.test(lvl.link);
-      if (s.id === 'whip-guard') ok = ok && end.armed && end.guarded && end.landed;
-      if (fo) ok = ok && fo.trunks === 36 && fo.boughs === 6 && fo.gravity > 0 && fo.fell > 0.8 && fo.roped && fo.held && fo.rose > 2 && fo.readout && fo.readout.rope > 5 && fo.letGo && fo.fellAgain > 1;
-      if (s.id === 'wilds') ok = ok && wi && wi.map === 'wilds' && wi.town && wi.houses > 0 && wi.gravity > 0 && wi.roped && wi.onRoof;
-      // the forest duel with no giants: none in the room, and the world says it was made with none (so a recording of it rebuilds it so); with them, it says nothing
-      if (s.id === 'forest-duel') { const ng = await page.evaluate(() => ({ n: __sandbox.game.world.giants.length, cfg: __sandbox.game.world.cfgGiants }));
-        ok = ok && (v === 'none' ? ng.n === 0 && ng.cfg === false : ng.n > 0 && ng.cfg === undefined); if (!ok) console.log('giants', JSON.stringify(ng)); }
-      // a fight built as the Giants screen builds it: the arena it is, in its room; a hunt has giants and the fury its variant chose, in the tuning panel
-      if (s.mode === 'hunt') ok = ok && end.arena === 'hunt' && end.giants > 0 && end.fury === ({ calm: 0, hungry: 1, nightmare: 2 })[v];
-      if (['forest-tdm', 'wilds-duel', 'deepwood-duel', 'deepwood-tdm'].includes(s.id)) ok = ok && end.map === s.map && end.arms === 'twin' && end.foes === (s.mode === 'duel' ? 1 : 4);
-      if (s.id === 'wilds-battle') ok = ok && end.houses > 0 && end.arms === 'twin' && /of the other side's 4/.test(end.text);
-      check(`situation ${name}: ${end ? end.text : o.error}`, !!ok, o.error || o.errors[0] || fo || wi || (sty ? { ...sw, fast: sty.fast.len, strong: sty.strong.len, chain: { second: sty.medium.second, gap: sty.medium.gap, n: sty.medium.n }, counts: sty.medium.told.counts, level: lvl } : sw) || (mid && mid.text));
+    const base = `http://127.0.0.1:${port}/`;
+    const boot = async () => { await page.goto(base); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 200, timeout: 120000 }); await page.evaluate(() => { const b = __battleroom; b.GFX.auto = false; b.QUALITY[0].scale = 0.3; b.applyQuality(0, 'check'); }); };
+    const frames = (n = 3) => page.evaluate(n => new Promise(r => { const f = () => (--n <= 0 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
+    const shot = async name => { await frames(); await page.screenshot({ path: path.join(OUT, name + '.jpg'), type: 'jpeg', quality: 45 }); };
+    await boot();
+    const scenes = await page.evaluate(() => __battleroom.sandbox.scenes);
+    check('the hook lists the range and the rules\' scenes', scenes[0] === 'range' && scenes.length > 20, scenes.length);
+    // a link that names a scene opens it, with the tuning numbers it names (the tuning panel's Copy link)
+    await page.goto('about:blank'); await page.goto(base + '#sandbox=forest&g=18'); await page.waitForFunction(() => window.__battleroom && __battleroom.sandbox.scene === 'forest', null, { polling: 200, timeout: 120000 }).catch(() => { });
+    const linked = await page.evaluate(() => ({ scene: __battleroom.sandbox.scene, g: __battleroom.world.gravity, vals: __battleroom.tune.vals }));
+    check('a link #sandbox=forest&g=18 opens the forest scene with gravity 18', linked.scene === 'forest' && linked.g === 18 && linked.vals.g === 18, linked);
+    await page.goto('about:blank'); await boot();
+    for (const id of scenes) {
+      if (only && !only.includes(id)) continue; const e0 = errors.length;
+      const r = await page.evaluate(id => { const b = __battleroom, sb = b.sandbox; sb.load(id); b.setManual(true); const w = b.world, t0 = w.tick; b.step(120);
+        const part = k => w.stars.filter(st => st.part === k).length;
+        return { scene: sb.scene, sandbox: !!w.sandbox, ran: w.tick - t0, arena: w.arena, map: w.map, gravity: w.gravity, trunks: part('trunk'), boughs: part('bough'), houses: w.town ? w.town.houses : 0, giants: (w.giants || []).length, lab: !!sb.lab, mode: b.state.mode }; }, id);
+      // the duels with blades: one press starts a real swing, and it is over within 30 ticks
+      let sw = null; if (id.startsWith('duel-swing')) sw = await page.evaluate(() => { const b = __battleroom; b.bladeSlash(); let on = -1, off = -1; for (let k = 1; k <= 40; k++) { b.step(1); const a = !!(b.player && b.player.arc); if (a && on < 0) on = k; if (!a && on >= 0 && off < 0) off = k; } return { on, off }; });
+      await shot('scene-' + id);
+      let ok = r.scene === id && r.sandbox && r.ran === 120 && errors.length === e0;
+      if (id === 'range') ok = ok && r.arena === 'range';
+      if (['forest', 'forest-duel'].includes(id)) ok = ok && r.gravity > 0 && r.trunks === 36 && r.boughs === 6;
+      if (id === 'wilds') ok = ok && r.map === 'wilds' && r.houses > 0 && r.gravity > 0;
+      if (id.startsWith('lab')) ok = ok && r.map === 'lab' && r.lab && await page.evaluate(() => !document.getElementById('sbxLab').hidden && /drawn|swing|holding/i.test(document.getElementById('sbxLab').textContent));
+      if (sw) ok = ok && sw.on >= 1 && sw.off > sw.on && sw.off <= 30;
+      check(`scene ${id}`, !!ok, { ...r, ...(sw ? { swing: sw } : {}), errors: errors.slice(e0, e0 + 2) });
     }
-    for (const id of lists.screens) {
-      if (only && !only.includes(id)) continue;
-      const size = sizeOf[id], o = await open(`screen=${id}${size ? '&size=' + size : ''}`), shows = !o.error && await page.evaluate(() => __sandbox.shows());
-      await shot('screen-' + id + (size ? '-' + size : ''));
-      check(`screen ${id} is up${size ? ' at ' + size : ''}`, !o.error && !o.errors.length && shows, o.error || o.errors[0]);
+    // the panel's Truth switch, in the World tab: the sword lab's overlay and readout on any sandbox, and off again
+    if (!only || only.includes('truth')) {
+      const t = await page.evaluate(async () => { const b = __battleroom, q = s => document.querySelector(s); b.sandbox.load('forest-duel'); b.toggleTune(); q('#tune .sbx-tabs button[data-tab="world"]').click();
+        const before = !!b.sandbox.lab; q('#sbxTruth').click(); b.step(4); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const on = { lab: !!b.sandbox.lab, pressed: q('#sbxTruth').getAttribute('aria-pressed'), readout: !q('#sbxLab').hidden }; return { before, on }; });
+      await shot('panel-truth');
+      const off = await page.evaluate(() => { document.querySelector('#sbxTruth').click(); return { lab: !!__battleroom.sandbox.lab, readout: !document.getElementById('sbxLab').hidden }; });
+      check('the World tab\'s Truth switch turns the sword lab\'s overlay and readout on and off', !t.before && t.on.lab && t.on.pressed === 'true' && t.on.readout && !off.lab && !off.readout, { ...t, off });
+    }
+    // the screen previews, each from a fresh page
+    const screens = await page.evaluate(async () => (await import('/src/sandbox/screens.js')).SCREENS.map(s => s.id));
+    for (const id of screens) {
+      if (only && !only.includes(id)) continue; const e0 = errors.length; await boot();
+      const r = await page.evaluate(async id => { const { SCREENS } = await import('/src/sandbox/screens.js'), sc = SCREENS.find(s => s.id === id), b = __battleroom, doc = document, el = x => doc.getElementById(x), sleep = ms => new Promise(r => setTimeout(r, ms));
+        const until = async (fn, ms = 40000) => { const t0 = performance.now(); while (!fn()) { if (performance.now() - t0 > ms) throw new Error('the game did not get there in time'); await sleep(50); } };
+        const u = { doc, win: window, el, until, click: sel => doc.querySelector(sel).click(),
+          play: async () => { await until(() => ['intro', 'play'].includes(b.state.mode)); b.skipIntro(); await until(() => b.state.mode === 'play'); b.setManual(true); },
+          toEnd: async () => { b.step(40); b.setManual(false); await until(() => ['outro', 'end'].includes(b.state.mode)); const o = b.state.outro; if (o) o.t = o.dur; await until(() => !el('end').hidden); },
+          freezeSide: side => b.world.soldiers.filter(s => s.army.side === side).forEach(s => { s.full = s.disabled = true; s.fr = { head: true, torso: true, arms: true, legs: true }; s.outT = 0; }) };
+        try { await sc.go(b, u); return { shows: !!sc.shows(b, u) }; } catch (e) { return { error: String(e.message || e) }; } }, id);
+      await shot('screen-' + id);
+      check(`screen ${id} is up`, !r.error && r.shows && errors.length === e0, r.error || errors[e0]);
     }
     check('no page errors', errors.length === 0, errors.slice(0, 5));
   } catch (e) { console.error(e); failed++; }
