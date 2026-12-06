@@ -26,7 +26,7 @@ It plays single player (fully offline), online multiplayer in a browser, a phone
 
 ## The battles
 
-Bots fill every empty seat. Every arena mode works in multiplayer with a free choice of side. For any battle you choose the room, each team's size, and the arms: gun and blade, guns only or blades only.
+Bots fill every empty seat. Every arena mode works in multiplayer with a free choice of side. For any battle you choose the room, each team's size, and the arms: gun and blade, guns only, blades only, Sniper (a bolt-action rifle and a blade) or Grenadier (gun, blade and two freeze grenades).
 
 | Battle | What it is |
 |---|---|

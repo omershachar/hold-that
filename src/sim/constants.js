@@ -205,7 +205,7 @@ export const STRIKE = { limb: 10, decide: 32, fly: 13, stagger: 0.3 };
 // The sandbox's command field `sbx` (sandbox.js), honoured only in a world made with createWorld({ sandbox: true }). most: ops one command may carry. far: metres from the middle
 // any place an op names is held to. mover: a target's path, [least, most] half width (m) and speed (m/s). lying: what may be laid on the floor as a weapon to pick up. rule: the most a table's number may be set to
 // speed: the most m/s a set op's vel may give. hands: what a set op may put in a suit's hand. keep: the most ids a clear op may keep
-export const SBX = { most: 8, far: 1000, mover: { half: [1, 40], speed: [0.5, 12] }, lying: ['blade'], rule: 1e5, speed: 60, hands: ['blade', 'gun'], keep: 16 };
+export const SBX = { most: 8, far: 1000, mover: { half: [1, 40], speed: [0.5, 12] }, lying: ['blade'], rule: 1e5, speed: 60, hands: ['blade', 'gun', 'm24'], keep: 16 };
 // break: seconds the holder of a plain guard is staggered when a swing of this style that would have bitten knocks the guard down (0: the guard is knocked down and no more)
 // the fighting styles of the swing: how long the sweep takes (ticks), how far round it goes (degrees), how heavy the blade is, the wait after it (s) and how many swings can follow one another (1: no follow-up).
 // weight multiplies the blade's speed where the bite (ARC.weak) or a clash is decided, and the shove: a heavy slow blade bites and wins like a faster light one. The whip's band (ARC.strong) does not read the blade at all: only flight makes a cut that freezes a suit whole. medium is the swing ARC describes.
@@ -236,6 +236,15 @@ export const STYLE_NAMES = ['fast', 'medium', 'strong']; // a command's `style` 
 // least: a world with fewer stars than this asks them all, which is the same answer and quicker (the steel cube's two dozen, the dojo's six)
 export const GRID = { cell: 16, off: false, least: 32 };
 export const FLAG = { mass: 8, r: 0.7, throwSpeed: 14, touch: 1.7, returnAfter: 25 };
+// The M24 (weapons.js, combat.js): a bolt-action rifle whose beam passes through frozen suits and locks whole the first live one it meets, wherever it lands.
+// cd: seconds between shots. Its spread, in degrees: braced (holding a surface, on frozen legs, or holding a body) it is `braced`; otherwise loose + perSpeed for each m/s + perSpin for each rad/s of tumble;
+// stagger: more, either way, for a moment after a kick. recoil: m/s back along the shot for a shooter holding nothing
+export const M24 = { cd: 1.5, braced: 0, loose: 0.6, perSpeed: 0.2, perSpin: 0.3, stagger: 0.75, recoil: 0.8 };
+// The freeze grenade (grenade.js). speed: m/s it leaves the hand at, on top of the thrower's own (a thrown blade's is BLADE.speed); mass: kg, for the thrower's recoil. cd: seconds between throws.
+// fuse: seconds until it bursts by itself; arm: seconds before its own thrower's suit sets it off (anyone else's does at once). size: its radius against the room and a suit (m).
+// keep: the share of its speed it keeps after a bounce; thud: m/s into a surface under which a bounce is not worth an event.
+// r: metres from the burst to a suit's surface within which it freezes the part facing it; lock: within this the whole suit is locked
+export const GRENADE = { speed: 24, mass: 2, cd: 0.6, fuse: 2, arm: 0.5, size: 0.15, keep: 0.6, thud: 2, r: 4, lock: 1.6 };
 
 // balance knobs, tuned with tools/sim.mjs: an army left to itself should not win the later drills without you
 export const TUNE = {

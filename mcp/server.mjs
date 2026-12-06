@@ -16,7 +16,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 import { LocalSession, RemoteSession } from '../src/agent/session.js';
 import { observe, asciiMap, label, aimPoint } from '../src/agent/agent.js';
-import { rayAABB, bind, canTakeover, isActive, EYE, GATE_Z, TAKEOVER_DELAY, CHARGE_TIME, KICK_POWER, isKick, enemyGateZ, V3 } from '../src/sim/index.js';
+import { rayAABB, bind, canTakeover, isActive, EYE, GATE_Z, TAKEOVER_DELAY, CHARGE_TIME, KICK_POWER, isKick, enemyGateZ, V3, FIRE_CD, M24, GRENADE } from '../src/sim/index.js';
 
 const PKG = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -131,8 +131,11 @@ export function buildServer() {
     side: z.enum(['left', 'right', 'both', 'off']),
   }, async ({ side }) => { need(); S.view.line = side === 'left' ? -1 : side === 'right' ? 1 : side === 'both' ? 2 : 0; await S.act(); return { did: side === 'off' ? 'let go of the line' : `line ${side}` }; });
 
-  tool('fire', 'Fire the flash gun where the crosshair is. shots fires that many, as fast as the gun allows (0.22 s apart).', { shots: z.number().int().min(1).max(10).default(1) }, async ({ shots }) => {
-    need(); for (let i = 0; i < shots; i++) { S.view.edges.fire = true; await S.advance(0.23); } return { did: `fired ${shots}` };
+  // the trigger works whatever is in the hand, and each press waits out that weapon's own pause: the flash gun's, the M24's bolt, the time between two grenades
+  const triggerGap = () => ({ m24: M24.cd, grenade: GRENADE.cd }[me().hand] || FIRE_CD) + 0.01;
+  tool('fire', 'Pull the trigger where the crosshair is, with what is in your hand (observe: you.in_hand). The flash gun freezes the part it hits, 0.22 s apart. The M24 (the Sniper loadout) goes through frozen suits and locks the first live one whole wherever it lands, 1.5 s apart, and is only accurate braced: holding a surface, on frozen legs, or holding a body. A grenade in hand (the Grenadier loadout, swap_weapon reaches it) is thrown: it bounces, bursts after 2 s or on touching a suit, and freezes everyone within 4 m, you included. shots pulls it that many times, as fast as the weapon allows.', { shots: z.number().int().min(1).max(10).default(1) }, async ({ shots }) => {
+    need(); const hand = me().hand, had = me().grenades || 0; for (let i = 0; i < shots; i++) { S.view.edges.fire = true; await S.advance(triggerGap()); }
+    return { did: hand === 'grenade' ? `threw ${had - (me().grenades || 0)}: ${me().grenades || 0} left` : hand === 'blade' ? `cut ${shots}` : `fired ${shots}` };
   });
 
   tool('slash', 'Cut with the ice blade where you look (the Drift: claw). In most battles the cut is instant: it lands on whoever is within 2.5 m in front of you, freezes the part it hits, and shoves you both apart; 0.55 s between cuts. In a room with the real swing on (observe: you.blade says "sweeps") the blade sweeps through an arc that takes time, and cuts what it meets on the way if it is moving fast enough against it: style picks the swing, 1 fast, 2 medium, 3 strong, and stays until you pick another.', {
@@ -144,7 +147,7 @@ export function buildServer() {
     need(); S.view.guard = on; await S.act(); const s = me(); return { did: !on ? 'guard lowered' : s.guard ? 'guard up' : `no guard: ${s.fr.arms ? 'arms frozen' : s.carry ? 'both hands on the flag' : !s.blade ? 'no blade' : 'the blade is not up yet, or was just knocked down'}` };
   });
 
-  tool('swap_weapon', 'Put the other weapon in your hand: the gun, or the blade from your back. With the blade out your gun does not fire and fire() cuts.', {}, async () => {
+  tool('swap_weapon', 'Put the next weapon you carry in your hand: the gun or the M24, the blade from your back, a grenade where the loadout has them. With the blade out fire() cuts; with a grenade in hand fire() throws it.', {}, async () => {
     need(); const was = me().hand; S.view.edges.swap = true; await S.act();
     for (let i = 0; S.remote && me().hand === was && i < 20 && !S.closed; i++) await S.advance(0.05); // a seat on a server hears the result in a snapshot
     return { did: me().hand === was ? `nothing to swap to: still ${was || 'empty-handed'}` : `now in hand: ${me().hand}` };

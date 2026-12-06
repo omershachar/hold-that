@@ -11,12 +11,13 @@ import {
   createWorld, armedBody, setCommand, step, drainEvents, emptyCommand, canTakeover, takeoverCandidates, countActive, finishTraining, probe, stateHash, outcome, pushSource, canLetGo, pilotSpread, freezePart,
   nearestSurface, overGate, rayAABB, rayEnv, sweepEnv, pushExit, isKick, zoneOf, isActive, bind, enemyGateZ, battleDef, isArena, cutTarget, los, nextWeapon, carries, pickAnchor, canLine, ropeOn,
   playScene, restartScene, undoScene, recordScene, replayScene, isSceneRecording, sceneOfRecording, sandboxReset,
-  LOADOUTS, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, HY, L, R, EYE, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEV_MAPS, DEFAULT_MAP, TRIM, GRAV, stylesOf, IMPACT_TIERS, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, ARC, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime, mapGates,
+  LOADOUTS, WEAPONS, M24, GRENADE, m24Spread, grenadesOf, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, HY, L, R, EYE, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEV_MAPS, DEFAULT_MAP, TRIM, GRAV, stylesOf, IMPACT_TIERS, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, ARC, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime, mapGates,
 } from '../sim/index.js';
 import * as SIM_C from '../sim/index.js'; // (the rules' constants, for the debug hook's C, through the sim's public surface)
 import { bladePose, bladePoseAt, swordOf, hitR } from '../sim/index.js';
 import { SET, store, saveSettings, resetSettings } from './settings.js';
 import { viewFov } from './view.js';
+import { SCOPE, canScope, bladePress, tapSwaps, scopeEase, scopeFov, scopeLook, boltLeft } from './scope.js';
 import { markSize, markShown, aimMoved, keepAim } from './aimmark.js';
 import { strikeCue } from './strikecue.js';
 import { speedFeel } from './forest.js';
@@ -34,7 +35,7 @@ import { NetClient, probeServer } from './net.js';
 import { pressLine, letGoLine } from '../net/protocol.js';
 import { Audio, Music } from './audio.js';
 import {
-  canvas, renderer, camera, composer, QUALITY, GFX, applyQuality, setRoom, setStars, setGateColor, setCornerLit, addBeam, beams, emit, ICE, frostBurst, addImpact, setHurtLook,
+  canvas, renderer, camera, composer, QUALITY, GFX, applyQuality, setRoom, setStars, setGateColor, setCornerLit, addBeam, addRifleBeam, addBurst, renderGrenades, beams, emit, ICE, frostBurst, addImpact, setHurtLook,
   updateFx, vmGun, vmLamp, kneeMat, knees, kneeShins, FROZEN_COLOR, renderSoldiers, showPreview, resize, render, clearFx,
   refreshGiants, drawnBlade, scene, renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, swayViewModel, vmSleeveMat, viewModel, renderLines, renderAimMark, WHIP_GLOW, setArcAlpha, slashFlash, speedFx, renderGiants, giantEvent, renderBlood, bleed, gush, setGore, flingFrom,
 } from './render.js';
@@ -123,7 +124,7 @@ function startBattle(n, opts = {}) {
   faceRoom();
   P.pitch = 0; P.setDown = null; P.tucked = false; P.lookAcc = 0; P.crawled = 0; P.setDowns = 0; P.charge = null;
   P.pendingFire = false; P.pendingPush = null; P.pendingOrder = null; P.pendingTakeover = false;
-  P.bladeHold = null; P.pendingGuard = false; P.pendingSlash = P.pendingThrow = P.pendingSwap = false; P.slashT = P.throwT = 0; P.pendingStow = false; P.pendingLine = 0; P.lineSide = 0; P.markT = 0; P.lineAim = null; P.markS = null; $('cross').classList.remove('line');
+  P.bladeHold = null; P.scope = false; P.scopeK = 0; P.boltT = -1e9; $('scope').hidden = true; $('bolt').classList.remove('on'); P.pendingGuard = false; P.pendingSlash = P.pendingThrow = P.pendingSwap = false; P.slashT = P.throwT = 0; P.pendingStow = false; P.pendingLine = 0; P.lineSide = 0; P.markT = 0; P.lineAim = null; P.markS = null; $('cross').classList.remove('line');
   feed.innerHTML = ''; $('killfeed').innerHTML = ''; CALLOUTS.reset(); OUTS.reset(); hideCallout(); airOff();
   $('cEnemyName').textContent = foes.length > 1 ? 'Enemy' : foes[0].short; $('cOursName').textContent = ourArmy().short;
   renderToons(); updateOrdersUI();
@@ -398,7 +399,7 @@ const LOOK_RAD = 0.0022; // radians per count, at a sensitivity of 1
 function look(dx, dy, scale = SET.sens) {
   if (state.watching) { if (state.mode === 'play') watchLook(dx, dy, scale); return; }
   if (state.mode !== 'play' || state.paused) return;
-  const sens = LOOK_RAD * scale; if (SET.invert) dy = -dy;
+  const sens = LOOK_RAD * scale * scopeLook(P.scopeK); if (SET.invert) dy = -dy;
   // during a set-down the turn is added on top of the roll animation instead of cancelling it
   _q.setFromAxisAngle(Y_AXIS, -dx * sens); if (P.setDown) P.setDown.extra.multiply(_q); else P.bodyQ.multiply(_q);
   P.pitch = clamp(P.pitch - dy * sens, -1.9, 1.45);
@@ -514,13 +515,17 @@ const BLADE_HOLD = 0.3;
 // the hold is timed between the input events' own timestamps, so a slow frame cannot turn a tap into a throw
 const guardable = s => !!s && !s.zombie && !s.carry;
 const guardHeld = () => P.bladeHold != null && guardable(mySoldier());
-function bladeDown(t = performance.now()) { if (state.mode !== 'play' || state.paused || !me() || !isActive(mySoldier())) return; const s = mySoldier(); P.bladeFrom = s.hand; if (guardable(s) && s.hand !== 'blade') { bladeSlash(); return; } P.bladeHold = t; P.pendingGuard = guardable(s); }
-function bladeUp(t = performance.now()) { if (P.bladeHold == null) return; const held = (t - P.bladeHold) / 1000; P.bladeHold = null; if (guardable(mySoldier())) return; if (held >= BLADE_HOLD) bladeThrow(); else bladeSlash(); }
+// With the M24 in hand it is the scope instead, for as long as it is held (scope.js bladePress decides; scopeOk false: a phone, whose Blade button always goes to the blade and whose scope has a button of its own).
+// P.scope: false, 'hold' (a button held) or 'toggle' (a phone's Scope button, on until it is tapped again). Nothing of it is in the command
+function bladeDown(t = performance.now(), scopeOk = true) { if (state.mode !== 'play' || state.paused || !me() || !isActive(mySoldier())) return; const s = mySoldier(), m = bladePress(s, scopeOk); P.bladeFrom = s.hand; if (m === 'scope') { P.scope = 'hold'; return; } if (m === 'cut') { bladeSlash(); return; } P.bladeHold = t; P.pendingGuard = guardable(s); }
+function bladeUp(t = performance.now()) { if (P.scope === 'hold') P.scope = false; if (P.bladeHold == null) return; const held = (t - P.bladeHold) / 1000; P.bladeHold = null; if (guardable(mySoldier())) return; if (held >= BLADE_HOLD) bladeThrow(); else bladeSlash(); }
 function bladeSlash() { if (state.mode === 'play' && !state.paused && me() && isActive(mySoldier())) P.pendingSlash = true; }
 function stowHands() { if (state.mode === 'play' && !state.paused && me() && isActive(mySoldier())) P.pendingStow = true; }
 function swapWeapon() { if (state.mode === 'play' && !state.paused && me() && isActive(mySoldier())) P.pendingSwap = true; }
-// the blade is out and the gun can come back: a phone has no swap key, so its Blade button is then the way back
-const gunBack = s => !!s && !s.zombie && s.hand === 'blade' && (bind(world), nextWeapon(s) === 'gun');
+// the blade is out (or a grenade is in hand) and the swap has another weapon to go to: a phone has no swap key, so a tap of its Blade button is then the swap (scope.js tapSwaps). What it goes to, or null
+const swapTap = s => { if (!s) return null; bind(world); const nx = nextWeapon(s); return tapSwaps(s, nx) ? nx : null; };
+// how much of the M24's bolt is left to work, 1 just fired to 0 ready. A mirror's suit has no fireCd: online it is timed from your own shot
+const boltOf = s => s.hand !== 'm24' ? 0 : boltLeft(state.online ? M24.cd - (performance.now() - P.boltT) / 1000 : s.fireCd, M24.cd);
 function bladeThrow() { if (state.mode === 'play' && !state.paused && me() && isActive(mySoldier())) P.pendingThrow = true; }
 // in a room with gravity Tuck's press is the roll, so there the key is held, not a toggle: a toggle would make every second press a release
 function tuckUp() { if (world && world.gravity) P.tucked = false; }
@@ -603,20 +608,29 @@ function handleEvents() {
       case 'shot': {
         const shooter = world.soldiers[e.id], from = V3().fromArray(e.from), to = V3().fromArray(e.to), col = colorOfArmy(e.army);
         const own = shooter === mine && state.mode === 'play';
-        if (own && !e.back) { if (vmGun.visible) { vmLamp.updateWorldMatrix(true, false); vmLamp.getWorldPosition(muzzle); } else muzzle.set(0.25, -0.18, -0.5).applyQuaternion(camera.quaternion).add(camera.position); addBeam(muzzle, to, col); } // (one sent back leaves the blade, not the gun)
-        else addBeam(from, to, col);
-        _v.subVectors(to, from).normalize(); emit(from.clone().addScaledVector(_v, 0.3), _v.clone().multiplyScalar(3), col.clone().multiplyScalar(1.4), 0.5, 0.12, 4, 1.5);
-        sfx(Audio.zap, from, own ? 1 : 0.8);
+        const rifle = e.weapon === 'm24', beam = rifle ? addRifleBeam : addBeam; // the M24's beam is its own: thin, slow to fade, one colour whoever fired, and it goes on through every frozen suit in its way
+        if (own && !e.back) { if (vmGun.visible) { vmLamp.updateWorldMatrix(true, false); vmLamp.getWorldPosition(muzzle); } else muzzle.set(P.scopeK > SCOPE.ring ? 0 : 0.25, -0.18, -0.5).applyQuaternion(camera.quaternion).add(camera.position); beam(muzzle, to, col); } // (one sent back leaves the blade, not the gun)
+        else beam(from, to, col);
+        _v.subVectors(to, from).normalize(); emit(from.clone().addScaledVector(_v, 0.3), _v.clone().multiplyScalar(3), col.clone().multiplyScalar(1.4), 0.5, 0.12, rifle ? 10 : 4, 1.5);
+        if (rifle && e.through) for (const id of e.through) { const f = world.soldiers[id]; if (f) { emit(f.pos, _v.clone().multiplyScalar(5), ICE, 0.3, 0.45, 14, 2.2); frostBurst(f.pos, 8); } }
+        sfx(rifle ? Audio.rifle : Audio.zap, from, own ? 1 : 0.8);
         if (e.hit >= 0) addImpact(to);
         if (own) {
           lastShot = e;
-          if (!e.back) { vmGun.position.z = -0.47; vmLamp.material.color.set(3, 4, 5); setTimeout(() => vmLamp.material.color.set(0.6, 1.4, 2.0), 60); } FX.shake = Math.max(FX.shake, 0.15);
+          if (!e.back) { vmGun.position.z = rifle ? -0.36 : -0.47; vmLamp.material.color.set(3, 4, 5); setTimeout(() => vmLamp.material.color.set(0.6, 1.4, 2.0), 60); } FX.shake = Math.max(FX.shake, rifle ? 0.55 : 0.15);
+          if (rifle) { P.boltT = performance.now(); Audio.bolt(0.8); if (e.through && e.through.length && e.hit >= 0) log(say(WORDS.arm.through, { n: e.through.length }), 'ours'); }
           if (isTouch) { try { navigator.vibrate && navigator.vibrate(8); } catch (err) { } }
           if (e.hit >= 0) { $('cross').classList.add('hit'); setTimeout(() => $('cross').classList.remove('hit'), 120); const tgt = world.soldiers[e.hit];
             hitLabel(tgt.orb ? 'Target lit' : e.guarded ? 'Blocked' : e.absorbed ? 'Absorbed' : e.full ? (tgt.army === mine.army ? 'Friendly frozen' : 'Frozen') : e.part, e.full && !e.absorbed); }
         }
         break;
       }
+      // a grenade leaves a hand, comes back off the room, and bursts: the shell of ice light is the rules' own reach (e.r)
+      case 'grenade': { const s = world.soldiers[e.id]; sfx(Audio.lob, s.pos, s === mine ? 0.9 : 0.6); if (s === mine && live) { vmGun.position.z = -0.3; log(say(WORDS.arm.thrown, { n: s.grenades || 0 }), 'ours'); } break; }
+      case 'bounce': { const at = V3().fromArray(e.at); emit(at, V3(), ICE, 0.28, 0.3, 10, 2.5); sfx(Audio.tick, at, 0.8); break; }
+      case 'burst': { const at = V3().fromArray(e.at); addBurst(at, e.r); sfx(Audio.iceBurst, at, 1.2);
+        if (mine !== NOBODY && live) { const d = mine.pos.distanceTo(at); if (d < e.r * 3) FX.shake = Math.max(FX.shake, d < e.r ? 0.9 : 0.35); if (e.by === mine.id && state.mode === 'play') hitLabel(say(WORDS.arm.burst, { n: e.hit.filter(id => id !== mine.id).length }), e.hit.length > 1); }
+        break; }
       case 'freeze': {
         const s = world.soldiers[e.id], at = V3().fromArray(e.at);
         frostBurst(at.addScaledVector(s.up, e.part === 'head' ? 0.8 : e.part === 'legs' ? -0.5 : 0.25), e.full ? 40 : 14);
@@ -823,7 +837,7 @@ window.addEventListener('keydown', e => {
   if (ORDER_ACTIONS.includes(act)) orderFromPlayer(act);
 });
 window.addEventListener('keyup', e => { keys.delete(e.code); if (e.code === KEY.lineL) lineUp(-1); if (e.code === KEY.lineR) lineUp(1); if (e.code === KEY.tuck) tuckUp(); if (e.code === KEY.push) { pushUp(); if (state.mode === 'play') e.preventDefault(); } });
-window.addEventListener('blur', () => { keys.clear(); tuckUp(); P.charge = null; P.bladeHold = null; releaseTouch(); });
+window.addEventListener('blur', () => { keys.clear(); tuckUp(); P.charge = null; P.bladeHold = null; P.scope = false; releaseTouch(); });
 function focusGame() { try { if (document.activeElement && document.activeElement !== document.body && document.activeElement.blur) document.activeElement.blur(); canvas.focus({ preventScroll: true }); } catch (err) { } }
 
 // pointer lock, with graceful fallback to drag-look
@@ -884,7 +898,7 @@ holdBtn('tFire', () => { if (me() && !isActive(mySoldier())) { pushDown(); retur
 // a touch taken away by the system is not a release: no push, no throw
 holdBtn('tPush', pushDown, e => { if (e.type === 'touchcancel') P.charge = null; else pushUp(); });
 holdBtn('tGrab', () => { touchGrab = true; P.pendingGrab = true; }, () => { touchGrab = false; });
-holdBtn('tBlade', e => bladeDown(e.timeStamp), e => { if (e.type === 'touchcancel') P.bladeHold = null; else if (P.bladeHold != null && (e.timeStamp - P.bladeHold) / 1000 < BLADE_HOLD && P.bladeFrom === 'blade' && gunBack(mySoldier())) { P.bladeHold = null; swapWeapon(); } else bladeUp(e.timeStamp); });
+holdBtn('tBlade', e => { const s = mySoldier(); if (s && s.hand === 'grenade' && swapTap(s)) { P.bladeFrom = 'grenade'; swapWeapon(); } else bladeDown(e.timeStamp, false); }, e => { if (e.type === 'touchcancel') P.bladeHold = null; else if (P.bladeHold != null && (e.timeStamp - P.bladeHold) / 1000 < BLADE_HOLD && P.bladeFrom === 'blade' && swapTap(mySoldier())) { P.bladeHold = null; swapWeapon(); } else bladeUp(e.timeStamp); });
 // a thumb on Fire or Blade can keep aiming: dragging on the button turns the view, as in any phone shooter
 lookFinger($('tFire')); lookFinger($('tBlade'));
 holdBtn('tLineL', () => lineDown(-1), () => lineUp(-1)); holdBtn('tLineR', () => lineDown(1), () => lineUp(1)); lookFinger($('tLineL')); lookFinger($('tLineR'));
@@ -892,6 +906,8 @@ holdBtn('tTuck', () => toggleTuck(), () => tuckUp());
 holdBtn('tStow', () => stowHands());
 holdBtn('tStyle', () => cycleStyle());
 holdBtn('tThrow', () => bladeThrow());
+// the M24's scope on a phone: a tap puts the eye to it, another takes it away, so both thumbs stay free to aim and fire
+holdBtn('tScope', () => { const s = mySoldier(); P.scope = !P.scope && state.mode === 'play' && !state.paused && canScope(s) ? 'toggle' : false; });
 holdBtn('tDown', () => { if (!SET.rollKeys) return; if (guardHeld()) bladeThrow(); else setDown(); });
 holdBtn('tOrders', () => document.body.classList.toggle('orders-open'));
 holdBtn('tPause', () => togglePause());
@@ -1146,7 +1162,8 @@ function updateAim() {
     tg.className = friend ? 'friend' : 'enemy'; tg.innerHTML = `<b>${c.hit.orb ? 'Target' : label(c.hit)}</b> · ${c.t.toFixed(0)} m · ${friend ? 'friendly' : gs(state_)}`; tg.hidden = false;
     cross.classList.toggle('enemy', !friend && !c.hit.full); cross.classList.toggle('friend', friend);
   } else { tg.hidden = true; cross.classList.remove('enemy', 'friend'); }
-  if (!out) { const px = Math.tan(pilotSpread(s) * 2 * Math.PI / 180) / Math.tan(camera.fov * Math.PI / 360) * innerHeight / 2; cross.style.setProperty('--spread', `${Math.round(px * 2)}px`); $('strikecue').style.setProperty('--spread', `${Math.round(px * 2)}px`); }
+  { const bl = out ? 0 : boltOf(s), be = $('bolt'); be.classList.toggle('on', bl > 0); if (bl > 0) be.style.setProperty('--c', bl.toFixed(3)); }
+  if (!out) { const px = Math.tan((s.hand === 'm24' ? m24Spread(world, s) : pilotSpread(s)) * 2 * Math.PI / 180) / Math.tan(camera.fov * Math.PI / 360) * innerHeight / 2; cross.style.setProperty('--spread', `${Math.round(px * 2)}px`); $('strikecue').style.setProperty('--spread', `${Math.round(px * 2)}px`); }
   // push / drift preview
   const ch = $('charge'), eta = $('eta'); const lvl = chargeLevel();
   ch.classList.toggle('on', !!P.charge); ch.classList.toggle('full', lvl >= 1); ch.style.setProperty('--c', lvl.toFixed(3));
@@ -1224,6 +1241,10 @@ function updateHud(dt) {
   $('downV').textContent = dd > 0.85 ? 'Enemy gate' : dd < -0.85 ? 'Own gate (!)' : Math.abs(down.y) > 0.85 ? (down.y < 0 ? 'Floor' : 'Ceiling') : 'A wall'; $('downV').className = dd > 0.85 ? '' : 'w';
   if (isTouch) touchButtons(s);
   $('bladeV').textContent = s.zombie ? 'Claws' : s.stowed ? 'Hands free' : s.carry ? 'Flag in hand' : s.hold ? 'Carrying body' : s.blade ? (s.hand === 'blade' ? bladeWord(world.twin ? swordsWord(s.blade2 ? 2 : 1) : 'In hand', s.style, swingOn()) : 'On your back') : 'None'; $('bladeV').className = s.blade || s.zombie || s.carry || s.stowed ? 'f' : 'w';
+  // the weapon line: only where the loadout carries an M24 or grenades, and it says which, and how many
+  { const kind = carries(world, 'm24') ? 'm24' : grenadesOf(world) ? 'grenade' : null, row = $('armRow'); row.hidden = !kind || !!s.zombie;
+    if (!row.hidden) { const t = kind === 'm24' ? say(WORDS.arm.m24, { inHand: s.hand === 'm24', bolt: boltOf(s) > 0, scoped: P.scopeK > SCOPE.ring }) : say(WORDS.arm.grenade, { n: s.grenades || 0, inHand: s.hand === 'grenade' }), v = $('armV');
+      $('armK').textContent = WORDS.arm.label[kind]; if (v.textContent !== t) v.textContent = t; v.className = kind === 'grenade' && !s.grenades ? 'w' : s.hand === kind ? 'f' : ''; } }
   const g = world.gates[mySide()];
   for (let i = 0; i < 4; i++) $('cn' + i).classList.toggle('on', g.corners[i]);
   const nOn = g.corners.filter(Boolean).length; $('ritualState').textContent = g.armed ? 'Go through' : `${nOn} / 4`; $('ritual').classList.toggle('armed', g.armed);
@@ -1274,13 +1295,16 @@ function updateStrikeCue(s) {
 // on a phone the suit panel is gone: what it said lives on the buttons it is about
 function touchButtons(s) {
   const tb = $('tBlade'), armed = s.carry ? P.bladeHold != null && (performance.now() - P.bladeHold) / 1000 >= BLADE_HOLD : !!s.guard;
-  tb.firstChild.textContent = s.zombie ? 'Claw' : s.carry ? 'Flag' : s.carry && armed ? 'Throw' : s.blade ? (armed ? 'Guard' : gunBack(s) ? 'Gun' : 'Blade') : 'Gone';
-  tb.lastChild.textContent = s.zombie ? 'tap: claw' : s.carry ? (gunBack(s) ? 'tap: gun' : 'hold: throw') : s.blade ? (armed ? 'is up' : s.hand === 'blade' ? 'hold: guard' : 'tap: cut') : 'thrown';
-  tb.classList.toggle('armed', armed); tb.classList.toggle('off', s.fr.arms || (!s.blade && !s.zombie && !s.carry));
+  const nx = swapTap(s), nxName = nx ? WORDS.arm.btn[nx] : ''; // what a tap of Blade swaps to, when a tap is the swap
+  tb.firstChild.textContent = s.zombie ? 'Claw' : s.carry ? 'Flag' : s.carry && armed ? 'Throw' : s.blade ? (armed ? 'Guard' : nx ? nxName : 'Blade') : nx ? nxName : 'Gone';
+  tb.lastChild.textContent = s.zombie ? 'tap: claw' : s.carry ? (nx ? `tap: ${nxName.toLowerCase()}` : 'hold: throw') : s.blade ? (armed ? 'is up' : s.hand === 'blade' ? 'hold: guard' : nx ? 'tap: swap' : 'tap: cut') : nx ? 'tap: swap' : 'thrown';
+  tb.classList.toggle('armed', armed); tb.classList.toggle('off', s.fr.arms || (!s.blade && !s.zombie && !s.carry && !nx));
   tb.hidden = !s.zombie && !s.carry && !carries(world, 'blade'); // a battle with no blades has no blade button
-  $('tThrow').hidden = !(isActive(s) && s.blade && s.hand === 'blade' && !s.zombie && !s.carry); $('tDown').hidden = !SET.rollKeys; // the throw: there while the blade is in hand. Set down: a setting
+  $('tThrow').hidden = !(isActive(s) && s.blade && s.hand === 'blade' && !s.zombie && !s.carry);
+  { const sc = $('tScope'); sc.hidden = !(isActive(s) && canScope(s)); sc.classList.toggle('armed', !!P.scope); }
+  $('tDown').hidden = !SET.rollKeys; // the throw: there while the blade is in hand. Set down: a setting
   const ts = $('tStyle'); ts.hidden = !(styleMine() && isActive(s) && s.blade && s.hand === 'blade' && !s.zombie && !s.carry); if (!ts.hidden) { ts.firstChild.textContent = WORDS.styleBtn[SET.style] || WORDS.styleBtn.medium; ts.lastChild.textContent = WORDS.styleBtn.note; } // the real swing: the style, beside the blade it belongs to
-  $('tFire').textContent = s.zombie ? 'Claw' : isActive(s) && s.stowed ? 'Draw' : isActive(s) && s.hand === 'blade' ? 'Cut' : 'Fire'; $('tFire').classList.toggle('off', isActive(s) && !s.zombie && !s.stowed && (!s.hand || (s.carry && s.hand === 'blade')));
+  $('tFire').textContent = s.zombie ? 'Claw' : isActive(s) && s.stowed ? 'Draw' : isActive(s) && s.hand === 'blade' ? 'Cut' : isActive(s) && s.hand === 'grenade' ? say(WORDS.arm.throwBtn, { n: s.grenades || 0 }) : 'Fire'; $('tFire').classList.toggle('off', isActive(s) && !s.zombie && !s.stowed && (!s.hand || (s.carry && s.hand === 'blade')));
   { const b = $('tStow'); b.hidden = !!s.zombie; b.firstChild.textContent = s.stowed ? 'Draw' : 'Hands'; b.lastChild.textContent = s.stowed ? 'hands free' : 'free both'; b.classList.toggle('free', !!s.stowed); b.classList.toggle('off', !s.stowed && (!s.hand || !!s.carry || s.fr.arms)); } // a carrier cannot cut: both hands on the flag
   const can = canLine(s); for (const [id, side, name] of [['tLineL', -1, 'L'], ['tLineR', 1, 'R']]) { const b = $(id); b.hidden = world.lines === false; b.lastChild.textContent = `${name} · ${s.lines}`; b.classList.toggle('off', !can && !ropeOn(s, side)); }
   $('tPush').classList.toggle('off', s.fr.legs && !canLetGo(s)); $('tGrab').classList.toggle('on', touchGrab || !!s.hold || !!(s.grab && s.contact));
@@ -1336,21 +1360,23 @@ function updateCamera(dt) {
   const fast = gravOn() && state.mode === 'play' && !state.paused, feel = speedFeel(fast ? s.vel.length() : 0, !!SET.motion);
   FX.speed += (feel.fov - FX.speed) * Math.min(1, dt * 3); speedFx(s.vel, feel.lines); FX.wind = feel.wind; FX.pull = fast && s.pulling ? 1 : 0;
   if (FX.pull && !FX.pulled && SET.motion) FX.shake = Math.max(FX.shake, 0.3); FX.pulled = !!FX.pull;
+  // the scope: in while its button is held (or a phone's is on) and the M24 is in a hand that works; anything else takes the eye off it
+  { const want = !!P.scope && canScope(s) && state.mode === 'play' && !state.paused; if (P.scope && !want && state.mode === 'play' && !state.paused) P.scope = false; P.scopeK = scopeEase(P.scopeK, want, dt); const ring = P.scopeK > SCOPE.ring, el = $('scope'); if (el.hidden === ring) el.hidden = !ring; }
   if (SET.motion) {
     FX.fovKick = Math.max(0, FX.fovKick - dt * 2.2); FX.shake = Math.max(0, FX.shake - dt * 2.5);
     const sh = FX.shake * FX.shake * 0.02; if (sh > 0) { FX.shakeSeed += dt * 40; camera.quaternion.multiply(_q.setFromAxisAngle(X_AXIS, Math.sin(FX.shakeSeed * 1.3) * sh)).multiply(_q.setFromAxisAngle(Y_AXIS, Math.cos(FX.shakeSeed * 1.7) * sh)); }
-    const fov = fitFov() + FX.fovKick * 7 + FX.speed - (P.charge ? chargeLevel() * 4 : 0); if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
-  } else { FX.fovKick = 0; FX.shake = 0; if (camera.fov !== fitFov()) { camera.fov = fitFov(); camera.updateProjectionMatrix(); } }
+    const fov = scopeFov(fitFov() + FX.fovKick * 7 + FX.speed - (P.charge ? chargeLevel() * 4 : 0), P.scopeK); if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  } else { FX.fovKick = 0; FX.shake = 0; const fov = scopeFov(fitFov(), P.scopeK); if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); } }
   viewWeight(s, dt);
   // the frozen-leg shield: the knees come up either side of the crosshair and just under it, and the gun comes in between them and nearer than they are
   const shield = shielding(s, P.tucked), kk = Math.min(1, dt * 10); FX.shield = (FX.shield || 0) + ((shield ? 1 : 0) - (FX.shield || 0)) * kk; const shv = FX.shield < 1e-3 ? 0 : FX.shield;
   knees.forEach((k, i) => { k.visible = P.tucked || s.fr.legs || !!P.charge; const ty = shield ? SHIELD.fp.knee.y : P.tucked || P.charge ? -0.44 : -0.8; k.position.y += (ty - k.position.y) * kk; k.position.x = (i ? 1 : -1) * (0.17 + (SHIELD.fp.knee.x - 0.17) * shv); kneeShins[i].visible = shv > 0.5; });
   kneeMat.color.copy(s.fr.legs ? FROZEN_COLOR : suitColor(s.army));
-  vmGun.position.z += (-0.55 + (SHIELD.fp.gun.z + 0.55) * shv - vmGun.position.z) * Math.min(1, dt * 12);
+  vmGun.position.z += (-0.55 + (SHIELD.fp.gun.z + 0.55) * shv - vmGun.position.z) * Math.min(1, dt * (s.hand === 'm24' ? 6 : 12));
   vmGun.position.x = 0.3 + (SHIELD.fp.gun.x - 0.3) * shv + Math.sin(performance.now() / 900) * 0.004 + (s.crawl ? Math.sin(performance.now() / 180) * 0.012 : 0);
   const flag = s.carry && world.flags ? world.flags.find(f => f.carrier === s) : null;
   updateViewModel({ hand: s.hand, blade: s.blade, twin: !!world.twin, blade2: !!s.blade2, carry: !!s.carry, flagColor: flag ? world.armies[flag.side].color : null, zombie: s.zombie, frozen: s.fr.arms, out: s.full,
-    grab: !!(s.grab && s.contact), crawl: !!(s.crawl && s.contact), hold: !!s.hold, stowed: !!s.stowed, guard: !!s.guard, slashT: P.slashT, throwT: P.throwT, arc: s.arc ? s : null, me: s, shield: shv }, dt);
+    grab: !!(s.grab && s.contact), crawl: !!(s.crawl && s.contact), hold: !!s.hold, stowed: !!s.stowed, guard: !!s.guard, bolt: boltOf(s), grenades: s.grenades || 0, scoped: P.scopeK > SCOPE.ring, slashT: P.slashT, throwT: P.throwT, arc: s.arc ? s : null, me: s, shield: shv }, dt);
 }
 /* weight in your own view (the motion setting off leaves none of it): a slight bank into a hard turn under gravity, a hit-pause of a couple of frames
    when a blade bites, and hands that lag a fast turn, bob with the walk, kick on a hit and pull in as a rope fires. None of it moves the aim, which is P's */
@@ -1552,7 +1578,7 @@ function frame(now) {
   ANIM.ms += performance.now() - animT; ANIM.n++;
   if (world.giants) { renderGiants(world, s, dt); const ng = s && (state.mode === 'play' || state.mode === 'outro') && !state.paused ? nearestGiant(world, s.pos) : null, n = ng ? ng.near : 0; Audio.giantBreath(n * n, ng && ng.g ? panOf(giantHead(ng.g)) : 0, ng && ng.g ? ng.g.size : 1); dreadEl().style.opacity = (n * n * 0.85).toFixed(3); }
   else if (dreadDiv) { dreadDiv.style.opacity = 0; Audio.giantBreath(0); } // (the figures first: a blade in a giant is drawn on its figure)
-  renderBlades(world, dt); renderFlags(world); if (world.vents) pulseVents();
+  renderBlades(world, dt); renderGrenades(world, dt); renderFlags(world); if (world.vents) pulseVents();
   renderBlood(world, dt); goreVeil(s, dt);
   viewModel.visible = !freecam && !state.watching; speedFx(null); FX.wind = FX.pull = 0; // updateCamera sets them again for your own view
   if (freecam) { camera.position.copy(freecam.p); camera.lookAt(freecam.t); camera.fov = 50; camera.updateProjectionMatrix(); }
@@ -1879,7 +1905,7 @@ $('gameVersion').textContent = `v${__APP_VERSION__}`;
 let helpReturn = 'title';
 function renderHelp() {
   // a phone lists what it has a button for, in the loadout of this battle, or from the title the one picked on the menu
-  const arms = helpReturn === 'title' ? SET.arms : world.arms, noLines = helpReturn === 'title' ? SET.lines === 'off' : world.lines === false, hasButton = id => touchName(id) && !(noLines && (id === 'lineL' || id === 'lineR')) && !(id === 'swap' && arms !== 'standard') && !((id === 'throw' || id === 'style') && arms === 'guns');
+  const arms = helpReturn === 'title' ? SET.arms : world.arms, noLines = helpReturn === 'title' ? SET.lines === 'off' : world.lines === false, hasButton = id => touchName(id) && !(noLines && (id === 'lineL' || id === 'lineR')) && !(id === 'swap' && !(LOADOUTS[arms] && LOADOUTS[arms].carries.length > 1 && LOADOUTS[arms].carries.includes('blade'))) && !((id === 'throw' || id === 'style') && arms === 'guns');
   $('helpKeys').innerHTML = actionsFor(helpReturn === 'title' ? !!SET.swing : styleMine(), !!SET.rollKeys).map(([group, list]) => [group, list.filter(([id]) => input.pad ? padName(id) : !isTouch || hasButton(id))]).filter(([, list]) => list.length).map(([group, list]) => `<h3>${group}</h3><ul class="controls">${list.map(([id, label]) => `<li><span>${label}</span><span>${kbd(id)}</span></li>`).join('')}</ul>`).join('')
     + say(WORDS.help.device, { arms, noRopes: noLines }); if (helpReturn !== 'title') $('helpKeys').innerHTML = gs($('helpKeys').innerHTML);
   $('helpFlow').innerHTML = (t => helpReturn === 'title' ? t : gs(t))(say(WORDS.help.flow, { arms, noRopes: noLines, min: SWING.min, whipWindow: WHIP.window, swing: helpReturn === 'title' ? !!SET.swing : swingOn(), strong: ARC.strong })); // the whip's paragraph is the swing's when the swing is on: the setting from the title, the battle's own inside one

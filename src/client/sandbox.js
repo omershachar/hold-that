@@ -57,7 +57,7 @@ export const lookOp = {
 
 /* ---- the weapon rack: what you carry, and how long every sword is ---- */
 // arms: a loadout id (LOADOUTS, DEV_LOADOUTS) and its drawing; in the range they go by the command's `arm`, elsewhere by an sbx `set` on your own suit
-export const RACK_ARMS = [{ id: 'twin', icon: 'twin' }, { id: 'blades', icon: 'sword' }, { id: 'guns', icon: 'gun' }, { id: 'standard', icon: 'both' }];
+export const RACK_ARMS = [{ id: 'twin', icon: 'twin' }, { id: 'blades', icon: 'sword' }, { id: 'guns', icon: 'gun' }, { id: 'standard', icon: 'both' }, { id: 'sniper', icon: 'rifle' }, { id: 'grenadier', icon: 'grenade' }];
 // sword lengths, metres (inside RANGE.sword): in the range by the command's `sword`, elsewhere by a rule op on GRAV.sword
 export const RACK_SWORDS = [2.5, 4, 5.5, 7.5, 10, 15].filter(v => v >= RANGE.sword[0] && v <= RANGE.sword[1]);
 export const swordNow = w => w && w.sword > 0 ? w.sword : GRAV.sword;

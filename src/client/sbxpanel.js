@@ -15,7 +15,7 @@ const ICON = {
   giant: '<circle cx="12" cy="5" r="3"/><path d="M6 22l2-10h8l2 10M8 12l-3 5M16 12l3 5"/>', bot: '<rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 4v4"/><circle cx="9.5" cy="13" r="1"/><circle cx="14.5" cy="13" r="1"/>',
   target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>', mover: '<circle cx="12" cy="12" r="5"/><path d="M2 12h3M19 12h3M4 9l-2 3 2 3M20 9l2 3-2 3"/>',
   sword: '<path d="M5 19L18 6l1-3-3 1L3 17"/><path d="M4 15l5 5"/>', twin: '<path d="M4 20L16 8l1-3-3 1L2 18"/><path d="M20 20L8 8 7 5l3 1 12 12"/>',
-  gun: '<path d="M3 9h14l3-2v6h-6l-2 6H8l1-6H3z"/>', both: '<path d="M3 7h9l2-1v4H9l-1 4H5l1-4H3z"/><path d="M10 21l8-8 1-3-3 1-8 8"/>',
+  gun: '<path d="M3 9h14l3-2v6h-6l-2 6H8l1-6H3z"/>', rifle: '<path d="M2 13h20M2 13v4h4l1-2h5v-2"/><path d="M8 9h8v2H8z"/><path d="M10 11v2M14 11v2"/>', grenade: '<circle cx="12" cy="14" r="6"/><path d="M10 8V5h4v3M14 5h3l1 3"/>', both: '<path d="M3 7h9l2-1v4H9l-1 4H5l1-4H3z"/><path d="M10 21l8-8 1-3-3 1-8 8"/>',
   hold: '<path d="M8 5v14M16 5v14"/>', run: '<path d="M7 4l12 8-12 8z"/>', step: '<path d="M6 5l9 7-9 7z"/><path d="M18 5v14"/>', restart: '<path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 3v5h5"/>', undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
   save: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 21h16"/>', load: '<path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 21h16"/>', eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   freeze: '<path d="M12 2v20M4 6l16 12M20 6L4 18"/>', truth: '<path d="M5 19L17 7"/><circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/>', remove: '<path d="M5 5l14 14M19 5L5 19"/>',
@@ -138,7 +138,7 @@ export function makeSandboxPanel(host) {
     card.innerHTML = `<b class="sbx-name">${esc(c.name)}</b><div class="sbx-row">${chip(`data-a="freeze" data-v="${c.frozen ? 0 : 1}"`, c.frozen ? L.thaw : L.freeze, c.frozen)}${c.pilot ? '' : chip('data-a="remove"', L.remove, false)}</div>
       ${c.verbs.includes('fury') ? `<div class="sbx-row">${FURIES.map(i => `<button type="button" class="sbx-chip face" data-a="fury" data-v="${i}" aria-pressed="${c.fury === i}" title="${esc(S.furies[i])}">${svg(FACE[i])}<b>${esc(S.furies[i])}</b></button>`).join('')}</div>` : ''}
       ${c.verbs.includes('level') ? `<div class="sbx-row">${LEVELS.map(i => chip(`data-a="level" data-v="${i}"`, S.levels[i], (c.level ?? 1) === i)).join('')}</div>` : ''}
-      ${c.verbs.includes('arm') ? `<div class="sbx-row"><span class="sbx-k">${esc(L.give)}</span>${RACK_ARMS.slice(0, 3).map(x => `<button type="button" class="sbx-chip" data-a="arm" data-v="${x.id}" title="${esc(S.arms[x.id])}">${svg(ICON[x.icon])}</button>`).join('')}</div>` : ''}`;
+      ${c.verbs.includes('arm') ? `<div class="sbx-row"><span class="sbx-k">${esc(L.give)}</span>${RACK_ARMS.filter(x => ['twin', 'blades', 'guns'].includes(x.id)).map(x => `<button type="button" class="sbx-chip" data-a="arm" data-v="${x.id}" title="${esc(S.arms[x.id])}">${svg(ICON[x.icon])}</button>`).join('')}</div>` : ''}`;
     card.hidden = false;
   }
   P.look = null; P.lookAt = look;

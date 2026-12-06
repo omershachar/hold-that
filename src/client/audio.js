@@ -44,6 +44,23 @@ export const Audio = (() => {
     const g = ctx.createGain(); env(g, t, 0.003, 0.14 * vol, 0.12); o.connect(g); g.connect(p); o.start(t); o.stop(t + 0.2);
     const o2 = ctx.createOscillator(); o2.type = 'sine'; o2.frequency.setValueAtTime(900, t); o2.frequency.exponentialRampToValueAtTime(90, t + 0.18); const g2 = ctx.createGain(); env(g2, t, 0.002, 0.12 * vol, 0.16); o2.connect(g2); g2.connect(p); o2.start(t); o2.stop(t + 0.25);
     burst(t, 0.06, 'highpass', 3500, 0.07 * vol, p); }
+  // the M24: a crack, a long low report under it and the room answering, so it is never taken for the flash gun's zap
+  function rifle(vol = 1, pan = 0) { if (!ok() || vol < 0.02) return; const t = ctx.currentTime, p = out(pan, 0.9);
+    burst(t, 0.05, 'highpass', 2200, 0.3 * vol, p); burst(t, 0.45, 'lowpass', 520, 0.34 * vol, p);
+    const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(420, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.32);
+    const g = ctx.createGain(); env(g, t, 0.002, 0.26 * vol, 0.38); o.connect(g); g.connect(p); o.start(t); o.stop(t + 0.5);
+    const o2 = ctx.createOscillator(); o2.type = 'sine'; o2.frequency.setValueAtTime(95, t); o2.frequency.exponentialRampToValueAtTime(34, t + 0.5); const g2 = ctx.createGain(); env(g2, t, 0.004, 0.4 * vol, 0.55); o2.connect(g2); g2.connect(p); o2.start(t); o2.stop(t + 0.7); }
+  // the bolt worked after a shot: two small clacks, up and back, then forward and down
+  function bolt(vol = 1) { if (!ok() || vol < 0.02) return; const t = ctx.currentTime, p = out(0.2, 0.15); for (const [d, f] of [[0.28, 2600], [0.5, 1700], [0.95, 2100], [1.12, 3000]]) burst(t + d, 0.03, 'bandpass', f, 0.1 * vol, p, 3); }
+  // a grenade leaving the hand, one coming back off the room, and the burst: a sharp crack of ice with a falling ring under it
+  function lob(vol = 1, pan = 0) { if (!ok() || vol < 0.02) return; const t = ctx.currentTime, p = out(pan, 0.3); burst(t, 0.16, 'bandpass', 900, 0.12 * vol, p, 0.8);
+    const o = ctx.createOscillator(); o.type = 'square'; o.frequency.setValueAtTime(1800, t + 0.02); const g = ctx.createGain(); env(g, t + 0.02, 0.002, 0.05 * vol, 0.05); o.connect(g); g.connect(p); o.start(t); o.stop(t + 0.12); }
+  function tick(vol = 1, pan = 0) { if (!ok() || vol < 0.02) return; const t = ctx.currentTime, p = out(pan, 0.5);
+    const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.setValueAtTime(1500, t); o.frequency.exponentialRampToValueAtTime(700, t + 0.06); const g = ctx.createGain(); env(g, t, 0.002, 0.16 * vol, 0.08); o.connect(g); g.connect(p); o.start(t); o.stop(t + 0.15); burst(t, 0.03, 'highpass', 3000, 0.08 * vol, p); }
+  function iceBurst(vol = 1, pan = 0) { if (!ok() || vol < 0.02) return; const t = ctx.currentTime, p = out(pan, 1);
+    burst(t, 0.07, 'highpass', 1800, 0.34 * vol, p); burst(t, 0.7, 'bandpass', 3200, 0.2 * vol, p, 1.5); burst(t, 0.5, 'lowpass', 300, 0.3 * vol, p);
+    for (let i = 0; i < 6; i++) { const o = ctx.createOscillator(); o.type = 'triangle'; const f0 = 700 * (1 + i * 0.41); o.frequency.setValueAtTime(f0 * 1.6, t); o.frequency.exponentialRampToValueAtTime(f0 * 0.2, t + 0.7);
+      const g = ctx.createGain(); env(g, t + i * 0.012, 0.004, 0.07 * vol, 0.7); o.connect(g); g.connect(p); o.start(t); o.stop(t + 0.95); } }
   function freeze(vol = 1, pan = 0, full = false) { if (!ok() || vol < 0.02) return; const t = ctx.currentTime, p = out(pan, 0.8);
     burst(t, full ? 0.5 : 0.25, 'bandpass', 2600, 0.14 * vol, p, 2);
     for (let i = 0; i < (full ? 5 : 3); i++) { const o = ctx.createOscillator(); o.type = 'triangle'; const f0 = (full ? 900 : 1300) * (1 + i * 0.37); o.frequency.setValueAtTime(f0, t + i * 0.03); o.frequency.exponentialRampToValueAtTime(f0 * (full ? 0.12 : 0.32), t + i * 0.03 + (full ? 0.5 : 0.22));
@@ -209,6 +226,6 @@ export const Audio = (() => {
       render(seconds, plan, opts) { return renderScore(seconds, plan, opts); },
       get mode() { return mode; }, get tension() { return tension; }, get voices() { return score ? score.voices : 0; }, get skipped() { return score ? score.skipped : 0; }, get log() { return score ? score.log : []; } };
   })();
-  return { init, giant, giantStep, giantStomp, giantSting, giantGrip, giantBreath, giantNodes: () => voice ? { ...voice.stats, live: voice.stats.made - voice.stats.freed } : null, wind, zap, freeze, hurt, thud, bump, crawlTick, click, chime, radio, fanfare, whoosh, slash, clink, shatter, growl, horn, lineFire, lineOff, ropeCut, snag, whip, whipLand, slam, cleave, scrape, handCatch, airStart, air, airStop, roar, howl, toggleMute, applyVolumes, pageShown, Music, sfxLevel: () => levelOf(sfxBus), get muted() { return muted; }, get ready() { return !!ctx; }, get state() { return ctx ? ctx.state : null; } };
+  return { init, giant, giantStep, giantStomp, giantSting, giantGrip, giantBreath, giantNodes: () => voice ? { ...voice.stats, live: voice.stats.made - voice.stats.freed } : null, wind, zap, rifle, bolt, lob, tick, iceBurst, freeze, hurt, thud, bump, crawlTick, click, chime, radio, fanfare, whoosh, slash, clink, shatter, growl, horn, lineFire, lineOff, ropeCut, snag, whip, whipLand, slam, cleave, scrape, handCatch, airStart, air, airStop, roar, howl, toggleMute, applyVolumes, pageShown, Music, sfxLevel: () => levelOf(sfxBus), get muted() { return muted; }, get ready() { return !!ctx; }, get state() { return ctx ? ctx.state : null; } };
 })();
 export const Music = Audio.Music;

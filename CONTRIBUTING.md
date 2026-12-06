@@ -25,7 +25,8 @@
 | `line.js` | The line, the reel, the whip |
 | `formation.js` | Linked blocks |
 | `weapons.js` | Loadouts, the hand |
-| `combat.js` | The flash gun, and the guard |
+| `combat.js` | The flash gun, the M24's beam, and the guard |
+| `grenade.js` | Freeze grenades: the throw, the flight and the bounces, the burst |
 | `blade.js` | Cuts, throws, thrown blades, a blade in a suit, a catch, blade on blade |
 | `modes.js` | Arena rules: respawns, flags, waves |
 | `ai.js` | A bot's brain: it fills in the same command a pilot sends |
@@ -112,7 +113,7 @@ npm run dist                                           # installers for this OS 
 
 ## Weapons
 
-`src/sim/weapons.js`: a weapon is an entry in `WEAPONS`, a loadout names the weapons it carries, and `s.hand` is the one drawn. The arms a battle uses are `createWorld({ arms })`.
+`src/sim/weapons.js`: a weapon is an entry in `WEAPONS`, a loadout names the weapons it carries, and `s.hand` is the one drawn. The arms a battle uses are `createWorld({ arms })`. A weapon's `gun: true` makes it the firearm a bot shoots with (`gun`, `m24`), `pilots: true` one a bot never takes (`grenade`), and a loadout's `grenades` is how many a suit is issued. The numbers are `M24` and `GRENADE` in `constants.js`.
 
 **The swing** (an experiment, `createWorld({ swing: true })`). A press starts a blade that sweeps its style's arc and hits the first body it passes through, as hard as its speed against the body times the style's weight: under `ARC.weak` it glances, and with the two suits moving at `ARC.strong` or more against each other it freezes the suit whole, through a guard. Two blades that meet clash and the faster wins. A raised guard stops what lands on the front it covers, swing, thrown blade or shot (`covers`, `stops` in `combat.js`); held, it stays up against fast and medium swings, and a strong one breaks it. A press during a swing that lands, or just after, chains a backswing, up to the style's limit. With gravity the strike is graded instead (`STRIKE`, `arcLands` in `blade.js`): the bite is the blade's speed times how squarely its edge leads; under `limb` it glances, from it it freezes legs or makes the suit reel, and from `decide` with the cutter flying in at `fly` or more it freezes the suit whole. Swords there are 7.5 m (`GRAV.sword`; weightless rooms keep `BLADE.reach`), and two suits both on their feet never decide (`onFeet` in `blade.js`): at a 12.5 m/s walk, two running at each other would otherwise close fast enough.
 

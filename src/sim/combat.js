@@ -1,6 +1,6 @@
 // Flash guns: hit zones, per-part freezing, shots for pilots and the AI.
 import * as THREE from 'three';
-import { R, V3, EYE, TUNE, GATE_Z, GUARD, GRAV, dcos, dacos } from './constants.js';
+import { R, V3, EYE, TUNE, GATE_Z, GUARD, GRAV, M24, dcos, dacos } from './constants.js';
 import { W, emit, gauss } from './ctx.js';
 import { rayEnv, raySphere } from './physics.js';
 import { arenaOut } from './modes.js';
@@ -39,9 +39,12 @@ export function guardStops(o, by, kind, at, holds = false) {
 }
 
 // nearest soldier along a ray before the environment (you shoot past a shield you are carrying; a live enemy in your grip can be hit)
-export function castShot(shooter, origin, d) {
+// `through` (an M24's beam): a list to fill. Suits frozen whole do not stop the ray then: the ones it passed before it ended are put in the list, nearest first
+export function castShot(shooter, origin, d, through = null) {
   let t = rayEnv(origin, d), hit = null;
-  for (const s of W.soldiers) { if (s === shooter || s.dormant || (shooter && s === shooter.hold && (s.full || s.orb || s.army.side === shooter.army.side))) continue; const ts = raySphere(origin, d, s.pos, hitR(W, s)); if (ts > 0 && ts < t) { t = ts; hit = s; } }
+  for (const s of W.soldiers) { if (s === shooter || s.dormant || (through && s.full) || (shooter && s === shooter.hold && (s.full || s.orb || s.army.side === shooter.army.side))) continue; const ts = raySphere(origin, d, s.pos, hitR(W, s)); if (ts > 0 && ts < t) { t = ts; hit = s; } }
+  if (through) { const at = []; for (const s of W.soldiers) { if (!s.full || s === shooter || s.dormant || (shooter && s === shooter.hold)) continue; const ts = raySphere(origin, d, s.pos, hitR(W, s)); if (ts > 0 && ts < t) at.push([ts, s]); }
+    at.sort((a, b) => a[0] - b[0] || a[1].id - b[1].id); for (const [, s] of at) through.push(s); }
   return { hit, t };
 }
 
@@ -50,28 +53,30 @@ export const eyeOf = (s, out) => out.copy(s.pos).addScaledVector(s.up, EYE);
 export function pilotStats(s) { return s && s.pilot != null ? W.pilots[s.pilot].stats : null; }
 
 // resolve a shot along dir (unit). `cast` may be passed in when the caller already traced it
-export function fireRay(shooter, origin, dir, cast, sentBack = false) {
+// m24: the beam is an M24's. It goes through suits frozen whole, and the first live soldier it meets is locked whole, whatever part it lands on: a frozen part absorbs nothing
+// (the lock is a torso's freeze, so the spawn grace, a chest plate and an orb answer it as they answer a shot). Its event says so, and names the frozen suits it passed
+export function fireRay(shooter, origin, dir, cast, sentBack = false, m24 = false) {
   const d = _d.copy(dir).normalize();
-  const c = cast || castShot(shooter, origin, d);
+  const through = m24 ? [] : null, c = cast || castShot(shooter, origin, d, through);
   const end = origin.clone().addScaledVector(d, Math.min(c.t, 400));
   shooter.shots++;
   const ps = pilotStats(shooter); if (ps) ps.shots++;
-  const result = { hit: null, part: null, absorbed: false, full: false, end };
+  const result = { hit: null, part: null, absorbed: false, full: false, end }, more = m24 ? { weapon: 'm24', through: through.map(s => s.id) } : null;
   // a flash beam gives the shooter away: whoever it hits, or passes close to, knows where it came from
   alert(shooter, c.hit, origin, d, c.t);
   // a blade held up in the way stops it. In the guard's first moment it goes back out along the guard's own look, once: a shot already sent back is not sent back again
   if (c.hit && !sentBack && stops(c.hit, d, end)) {
     const g = c.hit; result.hit = g; result.absorbed = result.guarded = true; if (ps) ps.absorbed++;
-    emit('shot', { id: shooter.id, army: shooter.army.id, from: origin.toArray(), to: end.toArray(), hit: g.id, part: null, absorbed: true, full: false, guarded: true });
-    if (guardStops(g, shooter, 'shot', end)) result.back = fireRay(g, end, _aim.copy(g.aim), null, true);
+    emit('shot', { id: shooter.id, army: shooter.army.id, from: origin.toArray(), to: end.toArray(), hit: g.id, part: null, absorbed: true, full: false, guarded: true, ...more });
+    if (guardStops(g, shooter, 'shot', end)) result.back = fireRay(g, end, _aim.copy(g.aim), null, true, m24);
     return result;
   }
   if (c.hit) {
     const part = zoneOf(c.hit, end); result.hit = c.hit; result.part = part;
-    result.absorbed = !freezePart(c.hit, part, shooter); result.full = c.hit.full;
+    result.absorbed = !freezePart(c.hit, m24 ? 'torso' : part, shooter); result.full = c.hit.full;
     if (ps) { ps.hits++; if (c.hit.army === shooter.army) ps.friendly++; if (!result.absorbed) ps.parts[part]++; else ps.absorbed++; }
   }
-  emit('shot', { id: shooter.id, army: shooter.army.id, from: origin.toArray(), to: end.toArray(), hit: c.hit ? c.hit.id : -1, part: result.part, absorbed: result.absorbed, full: result.full, ...(sentBack && { back: true }) });
+  emit('shot', { id: shooter.id, army: shooter.army.id, from: origin.toArray(), to: end.toArray(), hit: c.hit ? c.hit.id : -1, part: result.part, absorbed: result.absorbed, full: result.full, ...(sentBack && { back: true }), ...more });
   return result;
 }
 
@@ -87,10 +92,13 @@ function alert(shooter, hit, origin, d, t) {
 
 // a pilot's gun is not a laser: shots spread a little, more while flying fast, less when braced (holding a
 // surface, or on frozen legs). Returns the degrees of spread
+export const braced = s => !!((s.grab && s.contact) || s.fr.legs || s.hold);
 export function pilotSpread(s) {
-  const braced = (s.grab && s.contact) || s.fr.legs || !!s.hold;
-  return (braced ? 0.06 : 0.15) + 0.03 * s.vel.length() + 0.075 * s.spin.length() + (s.staggerT > W.time ? 0.75 : 0); // and a body turning, or just kicked, shoots worse
+  return (braced(s) ? 0.06 : 0.15) + 0.03 * s.vel.length() + 0.075 * s.spin.length() + (s.staggerT > W.time ? 0.75 : 0); // and a body turning, or just kicked, shoots worse
 }
+// an M24 is a rifle to shoot from a rest: braced it goes where it is pointed, and from a body that flies or turns it goes wide (the degrees of spread)
+// (the world is a parameter, as hitR's is: it reads no other. braced reads the soldier alone)
+export const m24Spread = (w, s) => (braced(s) ? M24.braced : M24.loose + M24.perSpeed * s.vel.length() + M24.perSpin * s.spin.length()) + (s.staggerT > w.time ? M24.stagger : 0);
 export function spreadDir(dir, deg, out) {
   const sd = deg * Math.PI / 180; _aim.set(gauss() * sd, gauss() * sd, gauss() * sd);
   return out.copy(dir).add(_aim.addScaledVector(dir, -_aim.dot(dir))).normalize();
@@ -129,7 +137,7 @@ export function aiAim(s, target, cmd) {
   _aim.copy(target.pos).addScaledVector(target.vel, dist / 300); // slight lead
   _aim.x += gauss() * sigma; _aim.y += gauss() * sigma; _aim.z += gauss() * sigma;
   eyeOf(s, _o); _v.subVectors(_aim, _o).normalize();
-  // hold fire when a friend is in the line of the shot
-  const c = castShot(s, _o, _v); if (c.hit && c.hit.army === s.army) { s.ai.cd = 0.35; return false; }
+  // hold fire when a friend is in the line of the shot. An M24's line is its beam's: through suits frozen whole, to the first live one
+  const c = castShot(s, _o, _v, s.hand === 'm24' ? [] : null); if (c.hit && c.hit.army === s.army) { s.ai.cd = 0.35; return false; }
   cmd.aim[0] = _v.x; cmd.aim[1] = _v.y; cmd.aim[2] = _v.z; cmd.fire = true; return true;
 }

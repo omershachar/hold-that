@@ -10,7 +10,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { L, H, HX, HY, R, EYE, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize, ARC, GRAV } from '../sim/constants.js';
 import { pilotParts, pilotMaterials, scarfWind, streakOf, gasLeft, rangeMark, PILOT, SUIT as PILOT_SUIT } from './pilot.js';
-import { bladePoseAt, swordOf, LAB } from '../sim/index.js';
+import { bladePoseAt, swordOf, LAB, GRENADE } from '../sim/index.js';
+import { fuseBlink } from './scope.js';
 import { drawAngle, reachAlong } from './bladedraw.js';
 import { bladeShape, hiltBoxes } from './swordshape.js';
 import { SET } from './settings.js';
@@ -767,7 +768,10 @@ const beamCore = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THR
 const beamGlow = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }), MAX_BEAMS);
 for (const m of [beamCore, beamGlow]) { m.count = 0; m.frustumCulled = false; scene.add(m); }
 export const beams = [];
-export function addBeam(a, b, color) { if (beams.length >= MAX_BEAMS) beams.shift(); beams.push({ a: a.clone(), b: b.clone(), t: 0, color: color.clone().multiplyScalar(1.6) }); }
+// life: seconds it stays. w: how thick it is, against the flash gun's 1. The M24's (addRifleBeam) is thin, slow to go and its own colour, so a rifle shot reads from across the room
+export function addBeam(a, b, color, life = 0.14, w = 1) { if (beams.length >= MAX_BEAMS) beams.shift(); beams.push({ a: a.clone(), b: b.clone(), t: 0, life, w, color: color.clone().multiplyScalar(1.6) }); }
+export const RIFLE_BEAM = new THREE.Color(1.5, 1.05, 0.45), RIFLE_LIFE = 0.7;
+export function addRifleBeam(a, b) { addBeam(a, b, RIFLE_BEAM, RIFLE_LIFE, 0.4); }
 const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = V3(), _v2 = V3(), _v3 = V3(), _s = V3(), _zf = V3(0, 0, 1);
 const Z_AXIS = V3(0, 0, 1);
 
@@ -798,12 +802,12 @@ export function frostBurst(p, n = 18) { emit(p, V3(), ICE, 0.35, hurt ? 0.3 : 0.
 export function addImpact(p) { frostBurst(p, 16); }
 
 export function updateFx(dt) {
-  for (let i = beams.length - 1; i >= 0; i--) { const b = beams[i]; b.t += dt; if (b.t > 0.14) beams.splice(i, 1); }
+  for (let i = beams.length - 1; i >= 0; i--) { const b = beams[i]; b.t += dt; if (b.t > b.life) beams.splice(i, 1); }
   beams.forEach((b, i) => {
-    const f = 1 - b.t / 0.14; _v.subVectors(b.b, b.a); const len = _v.length() || 0.001; _v2.copy(_v).multiplyScalar(0.5).add(b.a);
+    const f = 1 - b.t / b.life, w = b.w; _v.subVectors(b.b, b.a); const len = _v.length() || 0.001; _v2.copy(_v).multiplyScalar(0.5).add(b.a);
     _q.setFromUnitVectors(Z_AXIS, _v.normalize());
-    _s.set(0.05 * f + 0.01, 0.05 * f + 0.01, len); _m4.compose(_v2, _q, _s); beamCore.setMatrixAt(i, _m4);
-    _s.set(0.22 * f + 0.03, 0.22 * f + 0.03, len); _m4.compose(_v2, _q, _s); beamGlow.setMatrixAt(i, _m4); beamGlow.setColorAt(i, ink ? _inkC.copy(b.color).multiplyScalar(0.42) : b.color);
+    _s.set((0.05 * f + 0.01) * w, (0.05 * f + 0.01) * w, len); _m4.compose(_v2, _q, _s); beamCore.setMatrixAt(i, _m4);
+    _s.set((0.22 * f + 0.03) * w, (0.22 * f + 0.03) * w, len); _m4.compose(_v2, _q, _s); beamGlow.setMatrixAt(i, _m4); beamGlow.setColorAt(i, ink ? _inkC.copy(b.color).multiplyScalar(0.42) : b.color);
   });
   beamCore.count = beamGlow.count = beams.length; beamCore.instanceMatrix.needsUpdate = beamGlow.instanceMatrix.needsUpdate = true; if (beamGlow.instanceColor) beamGlow.instanceColor.needsUpdate = true;
   updateParticles(dt);
@@ -820,14 +824,36 @@ const vmRig = new THREE.Group(); viewModel.add(vmRig);
 export function swayViewModel(x, y, z, rx, ry, rz) { vmRig.position.set(x, y, z); vmRig.rotation.set(rx, ry, rz); }
 export const vmGun = new THREE.Group();
 export const vmLamp = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.02), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 1.4, 2.0) }));
+// what the right glove holds, all on vmGun (main.js moves it): the flash gun (vmFlash), the M24 (vmRifle) or a grenade (vmNade). updateViewModel shows the one in hand
+const vmFlash = new THREE.Group(), vmRifle = new THREE.Group(), vmNade = new THREE.Group(), vmBolt = new THREE.Group(), vmSpares = [];
+const NADE_LAMP = new THREE.Color(0.75, 1.9, 2.6), vmNadeLamp = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), new THREE.MeshBasicMaterial({ color: NADE_LAMP }));
 {
   const dark = new THREE.MeshStandardMaterial({ color: 0x1a1f24, roughness: 0.45, metalness: 0.7 });
   const grey = new THREE.MeshStandardMaterial({ color: 0x4a545c, roughness: 0.5, metalness: 0.5 });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.42), dark); vmGun.add(body);
-  const top = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.3), grey); top.position.set(0, 0.09, -0.05); vmGun.add(top);
-  const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.4), dark); barrel.position.set(0, 0.05, -0.4); vmGun.add(barrel);
-  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.18, 0.1), dark); grip.position.set(0, -0.14, 0.12); grip.rotation.x = 0.3; vmGun.add(grip);
-  vmLamp.position.set(0, 0.09, -0.58); vmGun.add(vmLamp);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.42), dark); vmFlash.add(body);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.3), grey); top.position.set(0, 0.09, -0.05); vmFlash.add(top);
+  const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.4), dark); barrel.position.set(0, 0.05, -0.4); vmFlash.add(barrel);
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.18, 0.1), dark); grip.position.set(0, -0.14, 0.12); grip.rotation.x = 0.3; vmFlash.add(grip);
+  vmLamp.position.set(0, 0.09, -0.58); vmFlash.add(vmLamp);
+  // the M24: a pale stock, a long thin barrel and a scope on top, so its outline is nothing like the flash gun's block. The bolt's handle is on the right, and is worked after a shot
+  const stockMat = new THREE.MeshStandardMaterial({ color: 0x8c7b5a, roughness: 0.7, metalness: 0.1, emissive: 0x1c1810 }), steel = new THREE.MeshStandardMaterial({ color: 0x6f7b84, roughness: 0.35, metalness: 0.8, emissive: 0x101416 });
+  const box = (mat, w, h, d, x, y, z, rx = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.rotation.x = rx; vmRifle.add(m); return m; };
+  const tube = (mat, r0, r1, len, x, y, z, parent = vmRifle) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, len, 14).rotateX(Math.PI / 2), mat); m.position.set(x, y, z); parent.add(m); return m; };
+  box(stockMat, 0.06, 0.09, 0.62, 0, -0.01, -0.12); box(stockMat, 0.055, 0.12, 0.3, 0, -0.04, 0.33, -0.12); box(stockMat, 0.06, 0.16, 0.08, 0, -0.14, 0.12, 0.3);
+  box(steel, 0.05, 0.05, 0.4, 0, 0.045, 0.02); tube(steel, 0.016, 0.02, 0.95, 0, 0.045, -0.64); tube(dark, 0.026, 0.026, 0.07, 0, 0.045, -1.1);
+  tube(dark, 0.034, 0.034, 0.3, 0, 0.125, 0); tube(dark, 0.046, 0.034, 0.08, 0, 0.125, -0.19); tube(dark, 0.034, 0.042, 0.06, 0, 0.125, 0.18);
+  box(steel, 0.03, 0.04, 0.03, 0, 0.085, -0.09); box(steel, 0.03, 0.04, 0.03, 0, 0.085, 0.09); box(steel, 0.02, 0.03, 0.02, 0, 0.165, 0);
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.03, 16), new THREE.MeshBasicMaterial({ color: 0x12303c })); lens.position.set(0, 0.125, 0.211); vmRifle.add(lens);
+  vmBolt.position.set(0.03, 0.05, 0.14); vmRifle.add(vmBolt);
+  { const arm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.014, 0.014), steel); arm.position.set(0.03, 0, 0); vmBolt.add(arm); const knob = new THREE.Mesh(new THREE.SphereGeometry(0.02, 10, 8), steel); knob.position.set(0.065, 0, 0); vmBolt.add(knob); }
+  // a grenade: a pale steel ball in the fist with a band of ice light and the lamp that blinks once it is thrown. The ones still on the suit sit on a clip beside it, one ball each
+  const shell = new THREE.MeshStandardMaterial({ color: 0x9aa7ae, roughness: 0.4, metalness: 0.6, emissive: 0x141a1d }), band = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.55, 1.5, 2.1) });
+  const ball = (r, x, y, z, parent) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); g.add(new THREE.Mesh(new THREE.IcosahedronGeometry(r, 2), shell));
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.03, r * 1.03, r * 0.3, 16), band); g.add(b); return g; };
+  const held = ball(0.085, 0, -0.02, 0.04, vmNade); vmNadeLamp.position.set(0, 0.092, 0); held.add(vmNadeLamp); const pin = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.04, 0.03), grey); pin.position.set(0, 0.08, 0); held.add(pin);
+  const clip = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.02, 0.04), grey); clip.position.set(-0.27, -0.13, 0.04); vmNade.add(clip);
+  for (let i = 0; i < 3; i++) vmSpares.push(ball(0.05, -0.16 - i * 0.11, -0.09, 0.04, vmNade));
+  vmRifle.visible = vmNade.visible = false; vmGun.add(vmFlash, vmRifle, vmNade);
   vmGun.position.set(0.3, -0.27, -0.55); vmGun.rotation.set(0.05, -0.08, 0); vmGun.scale.setScalar(0.75); vmRig.add(vmGun);
 }
 // gloves: the right one on the grip; the left arm carries the ice blade (or a flag, or holds on)
@@ -939,7 +965,12 @@ export function updateViewModel(o, dt) {
   if (longSword && o.me) { vmReach(vmBlade, o.me); vmReach(vmBlade2, o.me); }
   if (o.carry && o.flagColor != null) vmFlag.userData.cloth.material.color.setHex(o.flagColor);
   vmGloveMat.color.set(o.frozen ? FROZEN_COLOR_VM : o.zombie ? 0x6f9a3e : pilotOn ? GLOVE_PILOT : GLOVE_VM);
-  vmGun.visible = !o.zombie && !o.out && !o.frozen && o.hand === 'gun';
+  // the right glove's weapon: the flash gun, the M24 (its bolt lifted, drawn back and closed again while the rules make the shooter wait: o.bolt, 1 just fired to 0 ready) or a grenade with the spares beside it.
+  // o.scoped: the eye is at the scope, and the hands are out of the picture
+  vmGun.visible = !o.zombie && !o.out && !o.frozen && !o.scoped && (o.hand === 'gun' || o.hand === 'm24' || o.hand === 'grenade');
+  vmFlash.visible = o.hand === 'gun'; vmRifle.visible = o.hand === 'm24'; vmNade.visible = o.hand === 'grenade';
+  if (vmRifle.visible) { const w = 1 - (o.bolt || 0), lift = w <= 0 || w >= 1 ? 0 : Math.min(1, w / 0.15, (1 - w) / 0.15), back = w < 0.2 || w > 0.8 ? 0 : Math.sin(Math.PI * (w - 0.2) / 0.6); vmBolt.rotation.z = lift * 1.1; vmBolt.position.z = 0.14 + back * 0.1; }
+  if (vmNade.visible) { const spare = Math.max(0, (o.grenades || 0) - 1); for (let i = 0; i < vmSpares.length; i++) vmSpares[i].visible = i < spare; vmNadeLamp.material.color.copy(NADE_LAMP).multiplyScalar(0.75 + 0.25 * Math.sin(t * 3)); }
   if (o.crawl || o.hold) vmGun.position.y += (-0.4 - vmGun.position.y) * k; else vmGun.position.y += (-0.27 + (SHIELD.fp.gun.y + 0.27) * (o.shield || 0) - vmGun.position.y) * k;
 }
 const FROZEN_COLOR_VM = new THREE.Color(0xd2f3fb);
@@ -995,7 +1026,7 @@ function poseHands(s, now, dt, legs, sw, limp = false, qd = s.q) {
   if (s.stowed) { _tl.copy(REST_OPEN); _tr.copy(REST_OPEN); _tr.x = -_tr.x; } // two open hands
   if (sw.twin) { _tl.copy(TWIN.rest[0]); if (sw.s1) _tr.copy(TWIN.rest[1]); else { _tr.copy(REST_OPEN); _tr.x = -_tr.x; } } // two swords, low at the sides; the hand that threw its sword hangs open
   // the fingers: how far each hand is closed (0 open, 1 round something), and, when what it holds is the room, which way the room is
-  let snap = false, snapR = false, gL = s.carry || (s.blade && s.hand === 'blade') ? 1 : 0.15, gR = s.hand === 'gun' || sw.s1 ? 1 : 0.15; r.on = false;
+  let snap = false, snapR = false, gL = s.carry || (s.blade && s.hand === 'blade') ? 1 : 0.15, gR = s.hand === 'gun' || s.hand === 'm24' || s.hand === 'grenade' || sw.s1 ? 1 : 0.15; r.on = false;
   if (s.zombie) { // reaching, clawing at the air
     gL = gR = 0.45;
     _tl.set(-0.22, 0.52 + Math.sin(t * 7 + s.id) * 0.12, 0.6 + Math.cos(t * 5.3 + s.id) * 0.1);
@@ -1004,8 +1035,8 @@ function poseHands(s, now, dt, legs, sw, limp = false, qd = s.q) {
   else if (s.swing) { // the hand on the point you go round. A mirror is not told the point: the nearest surface is close enough to draw
     _qi.copy(qd).invert(); if (s.swing.at) _ln.copy(s.swing.at).sub(s.pos); else { nearestSurface(s.pos, _ln, R); _ln.negate(); } _ln.normalize().applyQuaternion(_qi); _tl.copy(SHOULDER[0]).addScaledVector(_ln, 0.6); gL = 1; r.on = true; r.into.copy(_ln);
   } else if (sw.twin) { /* a sword in the hand: it does not reach for the room, or hold the ground it stands on */ }
-  else if (!s.contact && s.wantGrab) { _tl.set(-0.62, 0.62, 0.12); _tr.set(0.62, 0.62, 0.12); gL = 0; if (s.hand !== 'gun') gR = 0; } // arms out, reaching, hands wide open
-  else if (legs.handTo) { _tl.copy(SHOULDER[0]).addScaledVector(legs.handTo, 0.6); if (!s.hand || s.hand !== 'gun') _tr.copy(SHOULDER[1]).addScaledVector(legs.handTo, 0.6); } // head first at a surface: a hand goes out ahead of it
+  else if (!s.contact && s.wantGrab) { _tl.set(-0.62, 0.62, 0.12); _tr.set(0.62, 0.62, 0.12); gL = 0; if (s.hand !== 'gun' && s.hand !== 'm24' && s.hand !== 'grenade') gR = 0; } // arms out, reaching, hands wide open
+  else if (legs.handTo) { _tl.copy(SHOULDER[0]).addScaledVector(legs.handTo, 0.6); if (s.hand !== 'gun' && s.hand !== 'm24' && s.hand !== 'grenade') _tr.copy(SHOULDER[1]).addScaledVector(legs.handTo, 0.6); } // head first at a surface: a hand goes out ahead of it
   else if (s.contact && (s.grab || s.crawl || s.absorb || s.swing)) {
     // hands on the steel: the surface plane under the body, hand over hand along the crawl
     _ln.copy(legs.n); _qi.copy(qd).invert(); _ln.applyQuaternion(_qi);
@@ -1293,6 +1324,10 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
         } else { partMeshes.hilt.setMatrixAt(i, HIDE); partMeshes.edge.setMatrixAt(i, HIDE); partMeshes.sheath.setMatrixAt(i, HIDE); }
       } else if (!s.zombie && s.hand === 'gun') { // the gun in the right glove, pointing where the body faces
         _v3.set(0, 0.03, 0.2).add(_hd).multiplyScalar(sc).applyQuaternion(q).add(pos); _s.set(0.08, 0.1, 0.5); _m4.compose(_v3, q, _s); partMeshes.gun.setMatrixAt(i, _m4);
+      } else if (!s.zombie && s.hand === 'm24') { // the M24: twice the flash gun's length and half as thick, so a sniper is told from across the room
+        _v3.set(0, 0.03, 0.42).add(_hd).multiplyScalar(sc).applyQuaternion(q).add(pos); _s.set(0.05, 0.07, 1.15); _m4.compose(_v3, q, _s); partMeshes.gun.setMatrixAt(i, _m4);
+      } else if (!s.zombie && s.hand === 'grenade') { // a grenade: a block in the fist
+        _v3.set(0, 0.03, 0.08).add(_hd).multiplyScalar(sc).applyQuaternion(q).add(pos); _s.set(0.16, 0.16, 0.16); _m4.compose(_v3, q, _s); partMeshes.gun.setMatrixAt(i, _m4);
       } else partMeshes.gun.setMatrixAt(i, HIDE);
       if (side === 1) { // the second sword, the left hand's
         if (!sw.s1) { partMeshes.hilt2.setMatrixAt(i, HIDE); partMeshes.edge2.setMatrixAt(i, HIDE); }
@@ -1435,6 +1470,33 @@ export function renderBlades(world, dt) {
   if (saberOn) { for (let i = 0; i < n; i++) saberAt(flyEdge, i, SABER_CORE, 0.65); saberGlow.count = gn; saberGlow.visible = gn > 0; saberGlow.instanceMatrix.needsUpdate = true; if (saberGlow.instanceColor) saberGlow.instanceColor.needsUpdate = true; } // a thrown saber glows white
   flyEdge.count = flyHilt.count = n; flyEdge.instanceMatrix.needsUpdate = flyHilt.instanceMatrix.needsUpdate = true;
 }
+/* Freeze grenades in the air (world.grenades, a real world's and a mirror's alike): a small pale body, and a lamp that blinks faster as the fuse runs down (scope.js fuseBlink, off the fuse the rules count).
+   The burst: a shell of ice light that grows to the rules' reach and fades, drawn from both sides so a suit inside it sees it too */
+const MAX_NADES = 24, MAX_BURSTS = 12, BURST_GROW = 0.16, BURST_LIFE = 0.75;
+const nadeBody = instanced(new THREE.MeshStandardMaterial({ color: 0xb4c0c6, roughness: 0.4, metalness: 0.5, emissive: 0x2a343a }), MAX_NADES, new THREE.IcosahedronGeometry(1, 1));
+const nadeLamp = instanced(new THREE.MeshBasicMaterial({ color: new THREE.Color(0.25, 0.8, 1.2), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }), MAX_NADES, new THREE.IcosahedronGeometry(1, 1));
+const burstShell = instanced(new THREE.MeshBasicMaterial({ transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), MAX_BURSTS, new THREE.IcosahedronGeometry(1, 4));
+const burstRing = instanced(new THREE.MeshBasicMaterial({ transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, wireframe: true }), MAX_BURSTS, new THREE.IcosahedronGeometry(1, 2));
+const bursts = [], BURST_ICE = new THREE.Color(0.32, 0.75, 1.0), BURST_INK = new THREE.Color(0.3, 0.66, 0.9), BURST_INK_EDGE = new THREE.Color(0.04, 0.3, 0.5), NADE_LAMP_LIT = new THREE.Color(0.25, 0.8, 1.2), NADE_LAMP_INK = new THREE.Color(0, 0.42, 0.8), _bc = new THREE.Color(), _nq = new THREE.Quaternion();
+export function addBurst(at, r) { if (bursts.length >= MAX_BURSTS) bursts.shift(); bursts.push({ at: at.clone(), r, t: 0 }); emit(at, V3(), ICE, 0.45, 0.7, 60, r * 2.2); emit(at, V3(), WHITE_ICE, 0.7, 0.25, 12, 3); }
+const WHITE_ICE = new THREE.Color(2.2, 2.6, 2.8);
+export function renderGrenades(world, dt) {
+  let n = 0;
+  if (world.grenades) for (const g of world.grenades) { if (n >= MAX_NADES) break;
+    const on = fuseBlink(g.fuse, GRENADE.fuse); _s.setScalar(GRENADE.size); _m4.compose(g.pos, _nq, _s); nadeBody.setMatrixAt(n, _m4);
+    _s.setScalar(on ? GRENADE.size * 1.7 : GRENADE.size * 0.5); _m4.compose(g.pos, _nq, _s); nadeLamp.setMatrixAt(n, _m4);
+    if (dt > 0 && Math.random() < dt * 30) emit(g.pos, V3(), ICE, 0.14, 0.3, 1, 0.2);
+    n++; }
+  nadeBody.count = nadeLamp.count = n; nadeBody.instanceMatrix.needsUpdate = nadeLamp.instanceMatrix.needsUpdate = true;
+  for (let i = bursts.length - 1; i >= 0; i--) { bursts[i].t += dt; if (bursts[i].t > BURST_LIFE) bursts.splice(i, 1); }
+  bursts.forEach((b, i) => { const grow = Math.min(1, b.t / BURST_GROW), fade = 1 - Math.max(0, (b.t - BURST_GROW) / (BURST_LIFE - BURST_GROW));
+    _s.setScalar(Math.max(0.05, b.r * (1 - (1 - grow) * (1 - grow)))); _m4.compose(b.at, _nq, _s); burstShell.setMatrixAt(i, _m4); burstRing.setMatrixAt(i, _m4);
+    // in a dark room the light is added, and a burst fades by its colour; in a pale one (setInk) it is laid over the room in ink blue, and fades by the material, the newest burst's
+    if (ink) { burstShell.setColorAt(i, BURST_INK); burstRing.setColorAt(i, BURST_INK_EDGE); if (i === bursts.length - 1) { burstShell.material.opacity = 0.34 * fade; burstRing.material.opacity = 0.9 * fade; } }
+    else { burstShell.setColorAt(i, _bc.copy(BURST_ICE).multiplyScalar(0.14 * fade)); burstRing.setColorAt(i, _bc.copy(BURST_ICE).multiplyScalar(0.5 * fade)); } });
+  burstShell.count = burstRing.count = bursts.length;
+  for (const m of [burstShell, burstRing]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+}
 // the blades' look for the room: sabers with gravity, ice blades without (the edges swap material; the glows show only with gravity)
 function saberLook(on) {
   if (on === saberOn) return; saberOn = on; const m = on ? coreMat : edgeMat;
@@ -1509,6 +1571,8 @@ let ink = false; const _inkC = new THREE.Color(), INK_EDGE = new THREE.Color(0x0
 function setInk(on) {
   ink = on; const blend = on ? THREE.NormalBlending : THREE.AdditiveBlending;
   for (const m of [beamCore, beamGlow, points, frostMesh, arcTrail, lineRibbons, whipShell, whipEdge, swMesh, flashMesh]) m.material.blending = blend;
+  for (const m of [nadeLamp, burstShell, burstRing]) { m.material.blending = blend; m.material.opacity = 1; }
+  nadeLamp.material.color.copy(on ? NADE_LAMP_INK : NADE_LAMP_LIT); nadeLamp.material.opacity = on ? 0.9 : 0.85; nadeBody.material.color.setHex(on ? 0x3d4a52 : 0xb4c0c6);
   pMat.uniforms.uInk.value = on ? 1 : 0;
   edgeMat.color.copy(on ? INK_EDGE : ICE_EDGE); arcTrail.material.opacity = on ? 0.85 : 0.8;
   if (on) { beamCore.material.color.setRGB(0.04, 0.06, 0.09); beamGlow.material.opacity = 0.7; frostMesh.material.color.setRGB(0.2, 0.5, 0.66); frostMesh.material.opacity = 0.3; whipShell.material.opacity = 0.2; }
@@ -1599,4 +1663,4 @@ export function resize() { GFX.lastDraw = 0; const w = window.innerWidth, h = wi
 export function render() { if (forestOn) forestTick(); else if (wildsOn) wildsTick(); if (useBloom() && bloom.strength > 0) composer.render(); else renderer.render(scene, camera); }
 
 // wipe transient effects between battles
-export function clearFx() { for (let k = 0; k < blood.nd; k++) blood.life[k] = 0; for (let k = 0; k < blood.ns; k++) blood.sage[k] = 1e9; for (const L of loose) L.on = false; beams.length = 0; flyEdge.count = flyHilt.count = 0; for (let k = 0; k < MAX_P; k++) { pLife[k] = 0; pSize[k] = 0; } for (let g = 0; g < 2; g++) for (let i = 0; i < 4; i++) setCornerLit(g, i, false); showPreview(null); lineGeo.setDrawRange(0, 0); whipShell.count = whipEdge.count = 0; }
+export function clearFx() { for (let k = 0; k < blood.nd; k++) blood.life[k] = 0; for (let k = 0; k < blood.ns; k++) blood.sage[k] = 1e9; for (const L of loose) L.on = false; beams.length = 0; bursts.length = 0; nadeBody.count = nadeLamp.count = burstShell.count = burstRing.count = 0; flyEdge.count = flyHilt.count = 0; for (let k = 0; k < MAX_P; k++) { pLife[k] = 0; pSize[k] = 0; } for (let g = 0; g < 2; g++) for (let i = 0; i < 4; i++) setCornerLit(g, i, false); showPreview(null); lineGeo.setDrawRange(0, 0); whipShell.count = whipEdge.count = 0; }

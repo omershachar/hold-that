@@ -1,0 +1,32 @@
+// The M24's scope, and what a press of the blade button means with each weapon in hand. The scope is the client's alone: nothing of it is in the command.
+// No DOM, no WebGL, so node --test runs it.
+
+// zoom: how many times narrower the view is, fully in. ease: how fast it comes in and goes out (1/s). ring: from how far in the ring is drawn and the hands are hidden
+export const SCOPE = { zoom: 4, ease: 14, ring: 0.5 };
+// a suit that can put its eye to the scope: the M24 in a hand that works
+export const canScope = s => !!s && s.hand === 'm24' && !s.zombie && !s.carry && !s.full && !s.dormant && !(s.fr && s.fr.arms);
+// What the blade button (right mouse button, the pad's left trigger) does when it goes down:
+//   'scope': the M24 is in hand, and the button is its scope for as long as it is held
+//   'guard': the blade is out, and the button is the guard for as long as it is held
+//   'cut':   another weapon is in hand: the press draws the blade and cuts
+//   'timed': a flag carrier or the Drift's claws: a tap or a hold, told apart when it is let go
+// scopeOk false: a control whose blade button never scopes (a phone: its Blade button is its only way to the blade, and the scope has a button of its own)
+export function bladePress(s, scopeOk = true) {
+  if (!s) return null;
+  if (s.zombie || s.carry) return 'timed';
+  if (scopeOk && canScope(s)) return 'scope';
+  return s.hand === 'blade' ? 'guard' : 'cut';
+}
+// A phone has no swap key: a tap of its Blade button is the swap whenever the hand holds something the blade button does not draw from
+// (the blade itself, or a grenade), and the swap has somewhere else to go. next: what the sim's nextWeapon gives
+export const tapSwaps = (s, next) => !!s && !s.zombie && (s.hand === 'blade' || s.hand === 'grenade') && !!next && next !== 'blade';
+// how far in the scope is, 0 to 1, a frame of dt later
+export const scopeEase = (k, want, dt) => { const to = want ? 1 : 0, n = k + (to - k) * (1 - Math.exp(-dt * SCOPE.ease)); return Math.abs(to - n) < 0.004 ? to : n; };
+// the field of view (degrees) and the look's speed, k of the way in. The look slows as the picture grows, so a turn of the hand moves the picture as far as it did
+const half = fov => Math.tan(fov * Math.PI / 360);
+export const scopeFov = (fov, k) => k <= 0 ? fov : Math.atan(half(fov) / (1 + (SCOPE.zoom - 1) * k)) * 360 / Math.PI;
+export const scopeLook = k => 1 / (1 + (SCOPE.zoom - 1) * Math.max(0, Math.min(1, k)));
+// the bolt: how much of the M24's wait is left, 0 (ready) to 1 (just fired)
+export const boltLeft = (left, cd) => cd > 0 ? Math.max(0, Math.min(1, left / cd)) : 0;
+// the grenade's light: on or off, blinking faster as the fuse runs down (fuse: seconds left, of total). Its phase is the fuse's own, so every screen blinks alike
+export const fuseBlink = (fuse, total) => { const u = Math.max(0, Math.min(1, 1 - fuse / total)); return Math.sin(2 * Math.PI * (2 * u + 5 * u * u)) >= 0; };

@@ -9,7 +9,7 @@ import { canLine } from './line.js';
 import { pushExit, nearestSurface, los, blockingStar, nearestStar, bodyInReach, crawlAxes, sweepEnv, BODY_REACH, CATCH_SPEED } from './physics.js';
 import { isActive, aiAim } from './combat.js';
 import { armedBody, chainOpen, chopSign, arcTicks } from './blade.js';
-import { carries } from './weapons.js';
+import { firearmOf } from './weapons.js';
 import { join, blockOf, dissolve } from './formation.js';
 import { REVIVE_REACH } from './modes.js';
 import { forestThink } from './forestbot.js';
@@ -601,7 +601,7 @@ function bladeWork(s, t) {
   _e.copy(s.pos).addScaledVector(s.up, EYE); const d = t.pos.distanceTo(_e);
   // a bot draws when it is close, and goes back to the gun when the fight opens up again
   const c = s.ai.cmd;
-  if (!s.zombie && s.blade && carries(W, 'gun')) { if (d < R + swordOf(W) + 0.5 ? s.hand !== 'blade' : d > R + swordOf(W) + 2 && s.hand !== 'gun') c.swap = true; }
+  const gun = firearmOf(W); if (!s.zombie && s.blade && gun) { if (d < R + swordOf(W) + 0.5 ? s.hand !== 'blade' : d > R + swordOf(W) + 2 && s.hand !== gun) c.swap = true; }
   const real = (W.swing || TUNE.swing > 0) && !s.zombie; // the real swing: swingFight times the cut and the guard, every tick
   if (!real && d < R + (s.zombie ? BLADE.reach : swordOf(W)) - 0.2 && s.slashCd <= 0 && (s.blade || s.zombie) && !s.carry) { setAim(c, _a.subVectors(t.pos, _e).normalize()); c.slash = true; return true; }
   // a bot with its blade out keeps it up at whoever is close enough to cut it: between its own cuts, and as someone with a blade or claws comes in
@@ -755,7 +755,7 @@ function brain(s, dt) {
   if (t) {
     t.lastSeen = W.time;
     const urgent = s.army.commander === 'ai' && Math.abs(t.pos.z - GATE_Z[s.army.side]) < 12; // someone on our gate: fire as fast as aiming allows
-    if (!bladeWork(s, t) && s.ai.cd <= 0 && s.hand === 'gun' && !c.swap && s.staggerT <= W.time && aiAim(s, t, c))
+    if (!bladeWork(s, t) && s.ai.cd <= 0 && s.hand && s.hand === firearmOf(W) && !c.swap && s.staggerT <= W.time && aiAim(s, t, c))
       s.ai.cd = (W.arena ? (TUNE.arenaCd[0] + rand(TUNE.arenaCd[1])) * (W.sv ? 0.55 : 1) : s.army.side === 0 ? TUNE.ourCd[0] + rand(TUNE.ourCd[1]) : s.army.reaction * W.diff.enemyReact * (1.8 + rand(1.4))) * (urgent ? 0.45 : 1);
   }
   if (handToHand(s) || s.block) { if (!s.grab) c.grab = false; return; }

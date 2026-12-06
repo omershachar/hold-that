@@ -418,6 +418,18 @@ body.touch .field:not(.code){font-size:var(--fs-d2)} /* under 16px, iOS zooms th
 #charge{position:fixed;left:50%;top:50%;width:44px;height:44px;transform:translate(-50%,-50%);pointer-events:none;z-index:9;border-radius:var(--r-round);
   background:conic-gradient(var(--freeze) calc(var(--c,0)*1turn),rgba(191,238,252,.12) 0);-webkit-mask:radial-gradient(circle,transparent 18px,#000 19px,#000 21px,transparent 22px);mask:radial-gradient(circle,transparent 18px,#000 19px,#000 21px,transparent 22px);opacity:0;transition:opacity .15s}
 #charge.on{opacity:1}
+/* the M24's bolt: a ring round the crosshair that runs down while the bolt is worked, in the warning colour, gone when the rifle is ready */
+#bolt{position:fixed;left:50%;top:50%;width:60px;height:60px;transform:translate(-50%,-50%);pointer-events:none;z-index:9;border-radius:var(--r-round);
+  background:conic-gradient(var(--warn) calc(var(--c,0)*1turn),rgba(221,228,232,.14) 0);-webkit-mask:radial-gradient(circle,transparent 26px,#000 27px,#000 29px,transparent 30px);mask:radial-gradient(circle,transparent 26px,#000 27px,#000 29px,transparent 30px);opacity:0;transition:opacity .15s}
+#bolt.on{opacity:1}
+/* the M24's scope: the room through a round glass, everything outside it dark, with the fine lines of a reticle. Under the crosshair, so the spread, the hit and the bolt still read */
+#scope{position:fixed;inset:0;pointer-events:none;z-index:8;
+  background:
+    linear-gradient(var(--text),var(--text)) center/1px 76vmin no-repeat,
+    linear-gradient(var(--text),var(--text)) center/76vmin 1px no-repeat,
+    radial-gradient(circle at center,transparent 0,transparent 37.6vmin,rgba(221,228,232,.85) 37.8vmin,rgba(221,228,232,.85) 38.2vmin,#05080a 38.5vmin,#05080a 100%);
+  opacity:.97}
+#scope[hidden]{display:none}
 #charge.full{background:conic-gradient(#fff 1turn,#fff 0)}
 #cross.enemy::before,#cross.enemy::after{background:var(--enemy)}
 /* the dojo is white and the forest is daylight (both development rooms; main.js marks them `pale`): pale marks and loose words over the battle would be white on white there, so the marks are dark and the words get a backing */
@@ -519,7 +531,7 @@ body.watching #bottom{margin-bottom:44px}
 #tPush{right:calc(var(--gutter-r) + 100px);bottom:calc(150px + env(safe-area-inset-bottom,0px))}
 #tGrab{right:calc(var(--gutter-r) + 24px);bottom:calc(215px + env(safe-area-inset-bottom,0px))}
 #tTuck{left:calc(var(--gutter-l) + 8px);bottom:calc(140px + env(safe-area-inset-bottom,0px))}
-#tThrow{left:calc(var(--gutter-l) + 80px);bottom:calc(140px + env(safe-area-inset-bottom,0px));border-color:var(--ice);color:var(--freeze)}
+#tThrow,#tScope{left:calc(var(--gutter-l) + 80px);bottom:calc(140px + env(safe-area-inset-bottom,0px));border-color:var(--ice);color:var(--freeze)}
 #tDown{left:calc(var(--gutter-l) + 8px);bottom:calc(215px + env(safe-area-inset-bottom,0px))}
 #tOrders{left:calc(var(--gutter-l) + 80px);bottom:calc(215px + env(safe-area-inset-bottom,0px))}
 #tBlade{right:calc(var(--gutter-r) + 108px);bottom:calc(230px + env(safe-area-inset-bottom,0px));border-color:var(--ice) !important;color:var(--freeze) !important}
@@ -541,7 +553,7 @@ body.watching #bottom{margin-bottom:44px}
 #tTuck{left:calc(var(--sl) + clamp(96px,28vmin,120px) + 10px);bottom:var(--sb)}
 #tDown{left:calc(var(--sl) + clamp(96px,28vmin,120px) + 10px);bottom:calc(var(--sb) + var(--b) + 8px)}
 /* the throw: there while the blade is in hand, over Set down's place (which is empty unless that setting is on) */
-#tThrow{left:calc(var(--sl) + clamp(96px,28vmin,120px) + 10px);bottom:calc(var(--sb) + 2 * (var(--b) + 8px))}
+#tThrow,#tScope{left:calc(var(--sl) + clamp(96px,28vmin,120px) + 10px);bottom:calc(var(--sb) + 2 * (var(--b) + 8px))}
 #tOrders{left:var(--sl);bottom:calc(var(--sb) + clamp(96px,28vmin,120px) + 22px)}
 /* the lines: one to each thumb, on the inside of its cluster. They give way to the Orders panel, which is only up for a moment */
 #tLineL{left:calc(var(--sl) + clamp(96px,28vmin,120px) + 10px + var(--b) + 8px);bottom:var(--sb)}

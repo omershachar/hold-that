@@ -23,7 +23,7 @@ The one way anything touches the world, one a tick. A person's keys, an agent's 
 | `aim` | `[x, y, z]` | Unit look direction, in the world |
 | `move` | `[right, forward]`, each -1..1 | On a surface: crawl hand over hand. In the air: the trim jets |
 | `grab` | boolean | Close the hand on the nearest point |
-| `fire` | boolean | Fire the weapon in hand |
+| `fire` | boolean | Fire the weapon in hand. With a grenade in hand it throws one |
 | `tuck` | boolean | Knees up in front of the chest |
 | `charge` | 0..1 | How far the legs are coiled, for everyone else to see |
 | `autoCatch` | boolean, default true | Catch any surface you arrive at |
@@ -34,11 +34,11 @@ The one way anything touches the world, one a tick. A person's keys, an agent's 
 | `order` | `{ which: 0..4 or 'all', kind, star }` or null | **Edge.** Order a toon. `kind` is one of `follow`, `hold`, `gate`, `spread`, `lock`; `star` is an index or -1 |
 | `slash` | boolean | **Edge.** Cut with the blade where you look |
 | `throw` | boolean | **Edge.** Throw the blade, or the flag you carry |
-| `swap` | boolean | **Edge.** Put the next weapon in your hand |
+| `swap` | boolean | **Edge.** Put the next weapon the loadout carries in your hand: `gun` or `m24`, `blade`, and `grenade` while any are left |
 | `stow` | boolean | **Edge.** Put the weapon away, or take it back out |
 | `guard` | boolean | Held: the blade up in front of you, drawn if it is on your back. It stops shots, cuts and throws from inside a cone round your look, and while it is up you cannot cut, shoot or throw. On a fresh press, after it has been down 0.6 s, its first 0.2 s send a shot back along your look and stagger a cutter. A plain block knocks it down for 0.6 s. The whip goes through it. Numbers: `GUARD` in `constants.js` |
 | `style` | 0..3 | The swing's style: 1 fast, 2 medium, 3 strong (`STYLE_NAMES`, `STYLES`); anything else leaves it. A swing keeps the style it started with |
-| `arm` | string | **Edge.** The range only: a loadout id (`LOADOUTS`, `DEV_LOADOUTS`: `twin`, `blades`, `guns`, `standard`) the suit is issued at once, whole. Anywhere else it is refused with `deny` |
+| `arm` | string | **Edge.** The range only: a loadout id (`LOADOUTS`, `DEV_LOADOUTS`: `twin`, `blades`, `guns`, `standard`, `sniper`, `grenadier`) the suit is issued at once, whole. Anywhere else it is refused with `deny` |
 | `sword` | number | **Edge.** The range only: every sword in the room is made this many metres long (`RANGE.sword`, held to 1-15; sets `world.sword`, which `swordOf` reads). 0 leaves it |
 | `sbx` | array | **Edge.** A sandbox world only (`createWorld({ sandbox: true })`, which a room server never passes): up to 8 ops, each sanitized (`sanitizeSbx`): `giant {at, size, fury, face}`, `bot {at, side, level}`, `target {at, mover}` (the range), `weapon {kind, at}`, `remove {id or giant}`, `set {id or giant, frozen, calm, fury, level, weapon, at}`, `gravity {g}`, `rule {key, value}` (a tuning table path), `clear {keep}`, `endless`; `set` also takes `face`, `vel` (at most `SBX.speed`), `hand`, `puppet` (its brain off) and `cmd` (guard, line, fire, slash, throw, at: a command for a puppet). Anywhere else it is refused with `deny` |
 
@@ -55,7 +55,7 @@ The one way the world reports back. Every event is `{ type, t, ...fields }`, whe
 | | `slip`, `swing`, `slam` | `id, speed` |
 | | `hold`, `release`, `breakaway` | `id, body` (`hold` also `live`) |
 | | `link`, `unlink` | `id`, and `lead` or `all` |
-| Gun | `shot` | `id, army, from, to, hit, part, absorbed, full`. `guarded`: a blade stopped it (`part` is null); `back`: it is a shot a guard sent back, and `id` is the guard |
+| Gun | `shot` | `id, army, from, to, hit, part, absorbed, full`. `guarded`: a blade stopped it (`part` is null); `back`: it is a shot a guard sent back, and `id` is the guard. An M24's shot also has `weapon: 'm24'` and `through`: the ids of the suits frozen whole that it passed, nearest first |
 | | `absorb`, `crack`, `freeze` | `id, part, at` (`crack` and `freeze` also `by`; `freeze` also `full`) |
 | | `out` | `id, by, full` |
 | | `thaw` | `id, part` |
@@ -69,6 +69,9 @@ The one way the world reports back. Every event is `{ type, t, ...fields }`, whe
 | | `guard` | `id, by, kind, keen, at`. A blade held up stopped something: `kind` is `shot`, `cut` or `blade` (a throw); `keen`: in the guard's first moment, so the shot went back or the cutter is staggered |
 | | `clash` | `a, b, at`. Two cuts met on the same tick: nobody froze, both were shoved apart. With the swing also `won`: whose blade went on, or -1 |
 | | `stick` | `b, at, dir`; `giant` when it went into a giant: it stays in it, moving with it and after it dies, and nobody can take it |
+| Grenade | `grenade` | `id, g`: soldier `id` threw grenade `g` |
+| | `bounce` | `g, at`: it came back off the room or a star at `GRENADE.thud` (2 m/s) or more into the surface |
+| | `burst` | `g, by, at, r, hit`: it burst, on its fuse or on touching a suit. `by` is the thrower, `r` the reach in metres, `hit` the ids of the suits reached |
 | Range | `targetBack` | `id` (a target suit) or `giant`: it stands again, whole, where it stood (`RANGE.back`, `RANGE.giantBack` s) |
 | Sandbox | `sbx` | `op, ok, ...`: what one sandbox op did (the thing it made or changed). `sandboxReset(world)` puts back the tables `rule` ops changed |
 
@@ -140,6 +143,9 @@ Imported from `src/sim/index.js` and nowhere behind it. 60 Hz, seeded, determini
 | `BOT_FOREST` | The forest bots' numbers (`src/sim/forestbot.js`): one number, or three, one for each bot level. The tuning panel writes into it |
 | `w.botTune` | `{ 0: {...}, 1: {...} }`: numbers from `BOT_FOREST` that one side's bots use instead of the shared ones. A number stands for every level; an array gives one per level. It goes into `stateHash` only when set. Not sent over the wire |
 | `tuneOf(s, w?)` | The table a forest bot reads: `BOT_FOREST`, or `BOT_FOREST` with its side's `w.botTune` on top |
+| `firearmOf(w)`, `grenadesOf(w)` | The firearm the world's loadout carries (`'gun'`, `'m24'` or null), and how many grenades it issues a suit |
+| `m24Spread(w, s)`, `braced(s)` | The degrees an M24 spreads in this soldier's hands, and whether they are braced (holding a surface or a body, or on frozen legs): braced, it has none unless just kicked |
+| `M24`, `GRENADE` | The two weapons' numbers (`constants.js`). An M24 fires every 1.5 s, goes through suits frozen whole and locks the first live suit whole wherever it lands; a grenade bursts after 2 s or on a suit, and on every side locks a suit within 1.6 m and freezes the part facing it out to 4 m |
 | `giantTop(g)` | The highest a giant's hand reaches, a leap included. A pilot above it can only be shaken or felled out of the tree |
 
 `createWorld` options:
@@ -149,7 +155,7 @@ Imported from `src/sim/index.js` and nowhere behind it. 60 Hz, seeded, determini
 | `battle` | `0`, `1`, `2` (the drills), `'train'`, `'versus'`, `'duel'`, `'tdm'`, `'ctf'`, `'survival'` | `0` |
 | `diff` | `0`, `1`, `2` | `1` |
 | `map` | `'sphere'`, `'deep'`, `'steel'` | `'sphere'` |
-| `arms` | `'standard'` (gun and blade), `'guns'`, `'blades'` | `'standard'` |
+| `arms` | `'standard'` (gun and blade), `'guns'`, `'blades'`, `'sniper'` (M24 and blade), `'grenadier'` (gun, blade and two grenades) | `'standard'` |
 | `lines` | boolean: whether the battle has ropes | `true` |
 | `swing` | boolean, an experiment: a cut is a blade swept through an arc over time | `false` |
 | `gravity` | m/s² downward along -Y on every free body, `0` to `GRAV.most`. Under it a held rope pulls (it burns the tank, `s.gas`), a press of `tuck` is a roll, a hard landing freezes, and the move keys walk on the ground (`GRAV`) | the room's: `0` in every room but the dev rooms `forest`, `wilds` and `deepwood` |
@@ -173,7 +179,7 @@ The server is configured by environment variables only: `server/serve.mjs`, and 
 
 ## 3. The server over a WebSocket
 
-`ws://<host>/ws`, JSON messages, each with a type in `t`. The server steps the world at 60 Hz and sends a snapshot at 20 Hz; a client builds a mirror world from the config it is given and copies snapshots into it. `PROTOCOL` in `src/net/protocol.js` is the version, 11 today, and a client that reads a different one in `welcome` should stop. [MULTIPLAYER.md](MULTIPLAYER.md) has the behaviour: lobbies, drops, watching, what is predicted.
+`ws://<host>/ws`, JSON messages, each with a type in `t`. The server steps the world at 60 Hz and sends a snapshot at 20 Hz; a client builds a mirror world from the config it is given and copies snapshots into it. `PROTOCOL` in `src/net/protocol.js` is the version, 15 today, and a client that reads a different one in `welcome` should stop. [MULTIPLAYER.md](MULTIPLAYER.md) has the behaviour: lobbies, drops, watching, what is predicted.
 
 To take back a seat after a dropped connection, connect to `/ws?token=<the token from welcome>`.
 
@@ -208,7 +214,7 @@ To take back a seat after a dropped connection, connect to `/ws?token=<the token
 | `left` | The answer to `leave` |
 | `pong` | `t0` |
 
-A snapshot is `{ tick, time, s, pilots, gates, orders, mop, blades, arena, result, called, lines?, arcs? }`. `s` is every soldier as 15 numbers: position, velocity, orientation, a flags word, spin, and the body it holds. `encodeSnapshot` and `applySnapshot` in `src/net/protocol.js` are the definition of every field. `arcs`, while a blade is in the air, is one row a swing: `[soldierId, t0, ax, ay, az, dx, dy, dz, style]`, and in a room with gravity three more, `wind` (its wind-up ticks, 0 when chained; the magnet may stretch or shorten it), `lift` (radians the chop is turned up in its plane) and `peakAt` (the share of the sweep before its fastest point, 0.5 unless the magnet moved it).
+A snapshot is `{ tick, time, s, pilots, gates, orders, mop, blades, arena, result, called, lines?, arcs?, grenades?, gren? }`. `s` is every soldier as 15 numbers: position, velocity, orientation, a flags word, spin, and the body it holds. `encodeSnapshot` and `applySnapshot` in `src/net/protocol.js` are the definition of every field. `arcs`, while a blade is in the air, is one row a swing: `[soldierId, t0, ax, ay, az, dx, dy, dz, style]`, and in a room with gravity three more, `wind` (its wind-up ticks, 0 when chained; the magnet may stretch or shorten it), `lift` (radians the chop is turned up in its plane) and `peakAt` (the share of the sweep before its fastest point, 0.5 unless the magnet moved it). `grenades`, while any is in the air, is one row a grenade: `[id, x, y, z, vx, vy, vz, fuse, thrower]`; `gren`, in a battle whose loadout issues grenades, is how many each soldier has left, in soldier order.
 
 **Limits.** A message is at most 16 KB. Each connection may send 120 messages a second, with a burst of 240; the rest are dropped unanswered. A connection may make one room every 2 seconds. Eight people a side (one in a duel) and sixteen watchers a room.
 

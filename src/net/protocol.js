@@ -9,11 +9,12 @@
 //                     snap {...} · end {result, outcome, stats} · error {msg} · left · pong {t0} · gone {msg}: the room you were watching closed
 //   a seat is taken back after a dropped connection by connecting to /ws?token=<the token from welcome>. docs/API.md lists every field
 //   a snapshot's ropes, when anyone has one out: [soldierId, x, y, z, bodyId, side], one row a rope: the anchor, the body it is on or -1, and the hand
+//   a snapshot's grenades, when any is in the air: [id, x, y, z, vx, vy, vz, fuse left (s), thrower's id], one row a grenade; and `gren`, where the battle's loadout issues grenades: how many each soldier has left, in soldier order
 //   a snapshot's swings, when a blade is in the air: [soldierId, t0, ax, ay, az, dx, dy, dz, style], one row a swing: the tick of the press, the look and the sweep, and the style the swing started with; under gravity three more, its wind-up ticks (0 when chained; the magnet may stretch them), its lift (radians) and the share of its sweep before the look (0.5 unless the magnet moved it)
 import * as THREE from 'three';
-import { createWorld, bind, newStats, ropeOn, seatBlade, arcAngle, V3, ABSORB, LINE, WHIP, FLAG, stylesOf, STEP } from '../sim/index.js';
+import { createWorld, bind, newStats, ropeOn, seatBlade, arcAngle, grenadesOf, V3, ABSORB, LINE, WHIP, FLAG, stylesOf, STEP } from '../sim/index.js';
 
-export const PROTOCOL = 14;             // 14: a swing in a room with gravity is shaped (a wind-up, an eased sweep, the chop lifted): a blade in the air carries its wind-up ticks and its lift; 13: the swing in a room with gravity is long (GRAV_STYLES): a mirror times the blade in the air by the world's table; 12: nobody freezes their own legs: the command has no `freezeLegs`, the end's stats no `selfFreeze`; 11: the swing: a world's `swing`, a command's `style`, each soldier's style and the blades in the air; 10: a blade held up in guard; 9: a blade in a suit; 8: two ropes a soldier, a blade on a rope; 7: a battle can have no lines; 6: lines, the whip, lines left, a stowed weapon; 5: how far a soldier's legs are coiled; 4: a battle's arms and per-side teams, hands, folds, swings and blocks, loose blades; 3: rooms have a map, pilots report their trim; 2: arena modes, blades, flags, spin
+export const PROTOCOL = 15;             // 15: the M24 and grenades: two loadouts (`sniper`, `grenadier`), a soldier's hand can hold an `m24` or a `grenade` (two more bits of its flags), the grenades in the air and how many each soldier has left, the events `grenade`, `bounce` and `burst`, and a `shot` event that names its weapon and the frozen suits it passed; 14: a swing in a room with gravity is shaped (a wind-up, an eased sweep, the chop lifted): a blade in the air carries its wind-up ticks and its lift; 13: the swing in a room with gravity is long (GRAV_STYLES): a mirror times the blade in the air by the world's table; 12: nobody freezes their own legs: the command has no `freezeLegs`, the end's stats no `selfFreeze`; 11: the swing: a world's `swing`, a command's `style`, each soldier's style and the blades in the air; 10: a blade held up in guard; 9: a blade in a suit; 8: two ropes a soldier, a blade on a rope; 7: a battle can have no lines; 6: lines, the whip, lines left, a stowed weapon; 5: how far a soldier's legs are coiled; 4: a battle's arms and per-side teams, hands, folds, swings and blocks, loose blades; 3: rooms have a map, pilots report their trim; 2: arena modes, blades, flags, spin
 export const SNAP_EVERY = 3;            // ticks between snapshots: 20 Hz at the 60 Hz sim
 export const MAX_MESSAGE = 16 * 1024;   // client → server; snapshots are bigger and flow the other way
 export const ROOM_SIDE_LIMIT = 8;       // humans per side
@@ -34,7 +35,7 @@ const r4 = v => Math.round(v * 10000) / 10000;
 function flagsOf(s) {
   let f = 0; PARTS.forEach((k, i) => { if (s.fr[k]) f |= 1 << i; });
   if (s.full) f |= 16; if (s.disabled) f |= 32; if (s.tucked) f |= 64; if (s.grab) f |= 128; if (s.crawl) f |= 256; if (s.contact) f |= 512;
-  if (s.dormant) f |= 1024; if (s.blade) f |= 2048; if (s.brute) f |= 4096; if (s.armor > 0) f |= 8192; if (s.carry) f |= 16384; if (s.hand === 'blade') f |= 32768; if (s.absorb) f |= 65536; if (s.swing) f |= 131072; if (s.block) f |= 262144; if (s.orb) f |= 524288; if (s.block && s.block.lead === s) f |= 1048576; f |= Math.ceil(s.charge * 3) << 21; /* two bits: how far the legs are coiled */ if (s.whip) f |= 1 << 23; if (s.stowed) f |= 1 << 24; if (s.guard) f |= 1 << 25; f |= styleBits(s.style) << 26; /* two bits: the style its next swing takes */
+  if (s.dormant) f |= 1024; if (s.blade) f |= 2048; if (s.brute) f |= 4096; if (s.armor > 0) f |= 8192; if (s.carry) f |= 16384; if (s.hand === 'blade') f |= 32768; if (s.absorb) f |= 65536; if (s.swing) f |= 131072; if (s.block) f |= 262144; if (s.orb) f |= 524288; if (s.block && s.block.lead === s) f |= 1048576; f |= Math.ceil(s.charge * 3) << 21; /* two bits: how far the legs are coiled */ if (s.whip) f |= 1 << 23; if (s.stowed) f |= 1 << 24; if (s.guard) f |= 1 << 25; f |= styleBits(s.style) << 26; /* two bits: the style its next swing takes */ if (s.hand === 'm24') f |= 1 << 28; if (s.hand === 'grenade') f |= 1 << 29;
   return f;
 }
 
@@ -68,6 +69,9 @@ export function encodeSnapshot(w) {
   // the blades in the air: what bladePose reads that the soldier's own row does not hold. The arc's length and angle are its style's, which both ends have in the world's table (stylesOf: GRAV_STYLES under gravity)
   let arcs = null; for (const m of w.soldiers) { const a = m.arc; if (a) (arcs || (arcs = [])).push([m.id, a.t0, r4(a.a[0]), r4(a.a[1]), r4(a.a[2]), r4(a.d[0]), r4(a.d[1]), r4(a.d[2]), styleBits(a.st), ...(a.pk ? [r4(a.w), r4(a.o), r4(a.m ?? 0.5)] : [])]); } // (a shaped swing, under gravity: its wind-up ticks, none when chained, and its lift)
   if (arcs) snap.arcs = arcs;
+  // the grenades in the air, and how many each soldier has left where the loadout issues any. A battle without them sends neither
+  if (w.grenades && w.grenades.length) snap.grenades = w.grenades.map(g => [g.id, r3(g.pos.x), r3(g.pos.y), r3(g.pos.z), r3(g.vel.x), r3(g.vel.y), r3(g.vel.z), r3(Math.max(0, g.fuse)), g.owner]);
+  if (grenadesOf(w)) snap.gren = w.soldiers.map(m => m.grenades);
   return snap;
 }
 
@@ -99,7 +103,7 @@ export function applySnapshot(w, snap, nowSec) {
     PARTS.forEach((k, j) => { m.fr[k] = !!(f & (1 << j)); });
     m.full = !!(f & 16); m.disabled = !!(f & 32); m.tucked = !!(f & 64); m.grab = !!(f & 128); m.crawl = (f & 256) ? (m.crawl || V3()) : null;
     if (!(f & 512)) m.contact = null; else if (!m.contact) m.contact = { n: V3(0, 0, 1), kind: 'wall', star: null };
-    m.dormant = !!(f & 1024); m.blade = !!(f & 2048); m.brute = !!(f & 4096); m.armor = (f & 8192) ? 1 : 0; m.carry = (f & 16384) ? (m.carry || true) : null; m.hand = m.zombie ? null : (f & 32768) ? 'blade' : m.blade && (w.arms === 'blades') ? null : w.arms === 'blades' ? null : 'gun'; m.absorb = (f & 65536) ? (m.absorb || true) : null; m.swing = (f & 131072) ? (m.swing || true) : null; m.block = (f & 262144) ? (m.block || true) : null; m.blockLead = !!(f & 1048576); m.charge = ((f >> 21) & 3) / 3; m.whip = (f & (1 << 23)) ? (m.whip || { until: snap.time + WHIP.window }) : null; m.stowed = !!(f & (1 << 24)); if (m.stowed) m.hand = null; m.guard = !!(f & (1 << 25)); m.style = STYLE_WIRE[(f >> 26) & 3] || 'medium'; m.arc = null;
+    m.dormant = !!(f & 1024); m.blade = !!(f & 2048); m.brute = !!(f & 4096); m.armor = (f & 8192) ? 1 : 0; m.carry = (f & 16384) ? (m.carry || true) : null; m.hand = m.zombie ? null : (f & 32768) ? 'blade' : (f & (1 << 28)) ? 'm24' : (f & (1 << 29)) ? 'grenade' : m.blade && (w.arms === 'blades') ? null : w.arms === 'blades' ? null : 'gun'; m.absorb = (f & 65536) ? (m.absorb || true) : null; m.swing = (f & 131072) ? (m.swing || true) : null; m.block = (f & 262144) ? (m.block || true) : null; m.blockLead = !!(f & 1048576); m.charge = ((f >> 21) & 3) / 3; m.whip = (f & (1 << 23)) ? (m.whip || { until: snap.time + WHIP.window }) : null; m.stowed = !!(f & (1 << 24)); if (m.stowed) m.hand = null; m.guard = !!(f & (1 << 25)); m.style = STYLE_WIRE[(f >> 26) & 3] || 'medium'; m.arc = null;
     m.load = m.carry ? FLAG.mass : 0; // the same legs as the sim: what a push promises online counts the flag
     m.spin.set(s[o + 11], s[o + 12], s[o + 13]); if (!m.tq) m.tq = new THREE.Quaternion(); m.netQ = (m.netQ || new THREE.Quaternion()).copy(m.q);
     const h = s[o + 14]; m.hold = h >= 0 ? w.soldiers[h] || null : null;
@@ -115,6 +119,13 @@ export function applySnapshot(w, snap, nowSec) {
     if (st === 1) { b.vel.set(0, 0, 0); b.dir.set(dx, dy, dz); b.pos.set(x, y, z); } else { b.vel.set(dx, dy, dz); b.dir.copy(b.vel).normalize(); if (!prev.has(id)) b.pos.set(x, y, z); }
     return b;
   });
+  // the grenades in the air, kept as the same objects while they live, as the blades are; between snapshots advanceMirror flies them
+  const was = new Map((w.grenades || []).map(g => [g.id, g]));
+  w.grenades = (snap.grenades || []).map(([id, x, y, z, vx, vy, vz, fuse, owner]) => {
+    const g = was.get(id) || { id, owner, pos: V3(x, y, z), vel: V3(), netPos: V3() };
+    g.netPos.set(x, y, z); g.vel.set(vx, vy, vz); g.fuse = g.netFuse = fuse; g.netT = nowSec; return g;
+  });
+  if (snap.gren) snap.gren.forEach((n, i) => { const m = w.soldiers[i]; if (m) m.grenades = n; });
   const ar = snap.arena;
   if (ar) {
     w.score = ar.score;
@@ -187,6 +198,8 @@ function swung(m, age, out) {
 export function advanceMirror(w, nowSec, smooth = 1) {
   // thrown blades and a loose flag fly straight: position + velocity x age
   for (const b of w.blades) if (b.state === 'in') { if (b.in) seatBlade(b); } else if (b.state !== 'stuck' && b.netPos) { _p.copy(b.netPos).addScaledVector(b.vel, Math.min(nowSec - b.netT, 0.2)); b.pos.lerp(_p, b.pos.distanceToSquared(_p) > 16 ? 1 : 0.5); }
+  // a grenade flies on between snapshots at the velocity it was sent with (falling, in a room with gravity), and its fuse runs down
+  if (w.grenades) for (const g of w.grenades) { const age = Math.min(Math.max(nowSec - g.netT, 0), 0.2); _p.copy(g.netPos).addScaledVector(g.vel, age); if (w.gravity) _p.y -= 0.5 * w.gravity * age * age; g.pos.lerp(_p, g.pos.distanceToSquared(_p) > 16 ? 1 : 0.5); g.fuse = Math.max(0, g.netFuse - age); }
   if (w.flags) for (const f of w.flags) if (f.state === 'loose' && f.netPos) { _p.copy(f.netPos).addScaledVector(f.vel, Math.min(nowSec - f.netT, 0.15)); f.pos.lerp(_p, 0.5); }
   for (const m of w.soldiers) {
     if (!m.netPos) continue;

@@ -4,7 +4,7 @@ Server-authoritative rooms over one WebSocket (`/ws`), JSON messages. The protoc
 
 ```
  client ──cmd{q, aim, move, buttons, edges}──► room: step(world) at 60 Hz, sanitizeCommand() on every command
-        ◄──snap{tick, soldiers[15 numbers each], seats, gates, orders, blades, arena, lines?, arcs?, events}── 20 Hz, permessage-deflate
+        ◄──snap{tick, soldiers[15 numbers each], seats, gates, orders, blades, arena, lines?, arcs?, grenades?, gren?, events}── 20 Hz, permessage-deflate
  client: a mirror world (same config and seed, so the same stars and soldier ids), each soldier
          dead-reckoned from its last snapshot; corrections ease in. A push and your own ropes are predicted locally.
 ```
@@ -19,7 +19,7 @@ Server-authoritative rooms over one WebSocket (`/ws`), JSON messages. The protoc
 | Team Deathmatch, Capture the Flag | Arena teams grow to fit the room; bots fill the rest |
 | Dead Orbit | Survivors against the Drift; newcomers join the survivors, Switch side joins the Drift |
 
-- **What is replicated.** Every soldier as 15 numbers (position, velocity, orientation, flags, spin, the body it carries), the thrown blades, and the arena's state (score, flags, wave, respawn and thaw timers). The Drift is a fixed pool of 48 soldiers that waves wake and shattering puts back to sleep, so a mirror built from the config has the same soldier ids as the server. Clients turn tumbling frozen suits between snapshots at the spin they were sent with.
+- **What is replicated.** Every soldier as 15 numbers (position, velocity, orientation, flags, spin, the body it carries), the thrown blades, the grenades in the air, and the arena's state (score, flags, wave, respawn and thaw timers). The Drift is a fixed pool of 48 soldiers that waves wake and shattering puts back to sleep, so a mirror built from the config has the same soldier ids as the server. Clients turn tumbling frozen suits between snapshots at the spin they were sent with.
 - **Lobby.** Create a room (public, listed), join by its four-letter code, or watch (below). The host starts the battle. Players can join a battle in progress and take a free toon.
 - **Drops.** A dropped player's soldier goes back to the AI. The same browser tab (its seat token is per tab) gets the seat back on reconnect.
 - **Safety.** Every command is sanitized before it touches the world; messages are size-limited and rate-limited per connection; the server caps rooms and clients; `ALLOWED_ORIGINS` can restrict which pages may connect; log lines meant for one side or one player only go to them.
@@ -67,6 +67,15 @@ In a room with gravity a swing takes longer and sweeps evenly (`GRAV_STYLES`: fa
 ## The snappy swing under gravity (protocol 14)
 
 In a room with gravity a swing is shaped (`GRAV_STYLES`): on the press the blade draws back (fast 3 ticks and 12 degrees, medium 5 and 18, strong 8 and 28; it cuts nothing), then sweeps (12, 18, 27 ticks): it gathers speed out of the draw-back, crosses the look at its fastest and eases to rest. Forward is an overhead chop lifted above the aim, back a rising cut, a strafe level; a chained swing has no draw-back. A row of `snap.arcs` under gravity carries three more numbers, `[..., style, wind, lift, peakAt]`: the wind-up ticks (0 when chained; the magnet's choice, so it may be fractional), the lift (radians) and the share of the sweep before its fastest point (0.5 unless the magnet moved it). The mirror rebuilds the arc and turns it with the sim's own `arcAngle`, so the renderer's `bladePoseAt` draws it as the server swings it. A page from before would draw the blade at the wrong angle: the protocol is 14.
+
+## The M24 and grenades (protocol 15)
+
+Two loadouts a room can be made with, `sniper` and `grenadier`, which a page from before them would build as the standard one.
+
+- **The hand.** Two more bits of a soldier's flags: bit 28 is an `m24` in hand, bit 29 a `grenade`.
+- **Grenades.** `snap.grenades` has one row a grenade in the air, `[id, x, y, z, vx, vy, vz, fuse, thrower]`, and `snap.gren` how many each soldier has left. A battle without grenades sends neither.
+- **The mirror.** Between snapshots (`advanceMirror`) a grenade flies on at the velocity it was sent with, falling in a room with gravity, and its fuse runs down. The throw, each bounce and the burst arrive as the events `grenade`, `bounce` and `burst`.
+- **The M24** adds nothing to a snapshot: its `shot` event carries `weapon: 'm24'` and `through`, the frozen suits the beam passed.
 
 ## Known limits (tracked as issues)
 
