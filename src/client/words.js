@@ -55,6 +55,18 @@ export const WORDS = {
   },
   arena: { eyebrow: 'Pick a fight · small teams, endless thaws', heading: 'Arena', start: 'Start', back: 'Back' },
   // the giants' screen (the title's Giants, field.js): the rooms with gravity, single player. a for a room: n (giants); for a fight: team, scoreTo, minutes
+  // Battle setup: the room and the arms as cards, and the title's two buttons for it. Numbers in a line come from the rules' tables (chooser.js)
+  setup: {
+    button: 'Battle setup', hull: 'The Hull', eyebrow: 'Single player · team fight', heading: 'Battle setup', start: 'Start the battle', back: 'Back',
+    room: 'Room', arms: 'Arms', myArms: 'Your arms', ropes: 'Ropes', bots: 'Bots', teams: 'Teams',
+    size: a => `${a.gates ?? 120} m gate to gate · ${a.stars ?? 0} stars`,
+    rooms: { steel: 'Flat walls and box stars: the old drill hall.', sphere: 'A glass ball of stars, both gates in sight.', deep: 'A wall of stars across the waist. No way to see across.', hull: 'The top of a ship out in the dark, and a machine gun on the bridge.' },
+    facts: {
+      gun: a => `Flash gun: a shot every ${a.n ?? 0} s`, m24: a => `M24: a shot every ${a.n ?? 0} s, dead straight when braced`, blade: a => `Blade: a cut every ${a.n ?? 0} s`, grenade: a => `${a.n ?? 0} grenades, a ${a.m ?? 0} s fuse`,
+      own: () => 'Every soldier carries their own', deal: a => `The bots are issued: ${(a.n || []).join(', ')}`, swap: a => `Pick yours below; a new pick is in your hands within ${a.n ?? 0} s of a suit`,
+    },
+    line: a => `${a.room ?? ''} · ${a.arms ?? ''} · ropes ${a.ropes ?? 'on'} · ${a.team ?? 6} a side, first to ${a.scoreTo ?? 30}`,
+  },
   giants: {
     button: 'Giants', eyebrow: 'Single player · gravity, ropes and two swords', heading: 'Giants', start: 'Start', back: 'Back',
     where: 'Where', what: 'Fight', fury: 'The giants', bots: 'The bots',

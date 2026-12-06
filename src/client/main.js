@@ -17,6 +17,7 @@ import * as SIM_C from '../sim/index.js'; // (the rules' constants, for the debu
 import { bladePose, bladePoseAt, swordOf, hitR } from '../sim/index.js';
 import { SET, store, saveSettings, resetSettings } from './settings.js';
 import { myPick, picksFor, armToSend, kitLine } from './arms.js';
+import { hullBattle, roomPlan, roomFacts, planSvg, armsCard, weaponIcon, ROOM_IDS, ARMS_IDS, SETUP_BATTLE } from './chooser.js';
 import { viewFov } from './view.js';
 import { SCOPE, canScope, bladePress, tapSwaps, scopeEase, scopeFov, scopeLook, boltLeft } from './scope.js';
 import { markSize, markShown, aimMoved, keepAim } from './aimmark.js';
@@ -94,6 +95,8 @@ const HUNT = { eaten: 0, mine: 0 };
 const SBX = { S: null, hits: [], last: null, lookT: 0, rec: null, lab: null, truth: false }; // the hunt: hunters eaten this battle, and of them you (giantEat's last bite)
 const currentDef = () => battleDef(state.training ? 'train' : state.battle);
 // opts.online: { world, pilot } from the room server instead of a world of our own
+// a room a battle may be asked for by name: a development room (the Giants screen, the sandbox) or one of the menus' own (the title's Hull button)
+const roomOpt = m => Object.hasOwn(DEV_MAPS, m) || Object.hasOwn(MAPS, m);
 function startBattle(n, opts = {}) {
   if (world && world.sandbox && world !== opts.world) sandboxReset(world); // the numbers a sandbox's rule ops wrote go back before anything else is built
   if (!opts.world) { SBX.S = null; SBX.rec = null; labOff(); } SBX.hits.length = 0; SBX.lookT = 0;
@@ -110,8 +113,8 @@ function startBattle(n, opts = {}) {
     // opts.map names a development room; the Giants screen passes the rooms with gravity, with a side's size, the arms and the ropes (field.js fieldPlan)
     TP.prepare(); // how many giants, when the tuning has changed it
     if (opts.world) { world = opts.world; state.field = null; } else {
-    state.field = isArena(n) && !state.attract && Object.hasOwn(DEV_MAPS, opts.map) ? { map: opts.map, ...(Number.isInteger(opts.team) ? { team: opts.team } : {}), ...(typeof opts.arms === 'string' ? { arms: opts.arms } : {}), ...(typeof opts.lines === 'boolean' ? { lines: opts.lines } : {}), ...(opts.giants === false ? { giants: false } : {}) } : null; // what Play again builds the same room with
-    if (isArena(n)) { state.side = opts.side ?? state.side ?? 0; world = createWorld({ battle: n, diff: SET.diff, seats: state.attract ? [] : [state.side], ...matchSetup(), ...(Object.hasOwn(DEV_MAPS, opts.map) ? { map: opts.map } : {}), ...(Number.isInteger(opts.team) ? { team: opts.team } : {}), ...(typeof opts.arms === 'string' ? { arms: opts.arms } : {}), ...(typeof opts.lines === 'boolean' ? { lines: opts.lines } : {}), ...(opts.giants === false ? { giants: false } : {}) }); } // (opts.giants: false, the Giants screen's No giants; opts.team: a side's size; opts.arms: what every suit carries; opts.lines: the ropes, whatever the menus say)
+    state.field = isArena(n) && !state.attract && roomOpt(opts.map) ? { map: opts.map, ...(Number.isInteger(opts.team) ? { team: opts.team } : {}), ...(typeof opts.arms === 'string' ? { arms: opts.arms } : {}), ...(typeof opts.lines === 'boolean' ? { lines: opts.lines } : {}), ...(opts.giants === false ? { giants: false } : {}) } : null; // what Play again builds the same room with
+    if (isArena(n)) { state.side = opts.side ?? state.side ?? 0; world = createWorld({ battle: n, diff: SET.diff, seats: state.attract ? [] : [state.side], ...matchSetup(), ...(roomOpt(opts.map) ? { map: opts.map } : {}), ...(Number.isInteger(opts.team) ? { team: opts.team } : {}), ...(typeof opts.arms === 'string' ? { arms: opts.arms } : {}), ...(typeof opts.lines === 'boolean' ? { lines: opts.lines } : {}), ...(opts.giants === false ? { giants: false } : {}) }); } // (opts.giants: false, the Giants screen's No giants; opts.team: a side's size; opts.arms: what every suit carries; opts.lines: the ropes, whatever the menus say)
     else world = createWorld({ battle: n, diff: SET.diff, pilots: state.attract ? 0 : 1, ...matchSetup(), ...(n === 'train' && !opts.practice ? { arms: DEFAULT_ARMS, lines: true, swing: false } : {}) }); // the tutorial teaches the whole kit, whatever the menu has picked: it could not be finished without it
     }
     myPilot = 0; if (net && !opts.attract) leaveOnline();
@@ -827,6 +830,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'Escape' && state.mode === 'help') { closeHelp(); return; }
   if (e.code === 'Escape' && state.mode === 'news') { closeNews(); return; }
   if (e.code === 'Escape' && state.mode === 'giants') { closeGiants(); return; }
+  if (e.code === 'Escape' && state.mode === 'setup') { closeSetup(); return; }
   if (state.mode === 'intro') { skipIntro(); return; }
   if (e.code === 'Escape') { if (state.mode === 'play') togglePause(); else if (state.mode === 'settings') closeSettings(); else if (state.mode === 'pause' && state.watching) togglePause(false); return; }
   let act = actionOf(e.code); if (!SET.rollKeys && ROLL_ACTIONS.includes(act)) act = null; // Set down and the roll: nothing, unless the setting is on
@@ -1024,7 +1028,7 @@ function padPlay(b, hit, rel, dt) {
   if (hit(8)) openHelp('play'); else if (hit(9)) togglePause(true);
 }
 /* the menus on a pad: the d-pad or left stick walks the buttons of the screen on show, A presses the lit one, B goes back, the right stick scrolls */
-const PAD_BACK = { tune: ['tuneClose'], brief: ['briefBack'], arena: ['arenaBack'], giants: ['giantsBack'], settings: ['settingsClose'], help: ['helpClose'], news: ['newsClose'], pause: ['resumeBtn'], end: ['menuBtn'], mp: ['mpBack', 'mpDisconnect', 'mpLeave'] };
+const PAD_BACK = { tune: ['tuneClose'], brief: ['briefBack'], arena: ['arenaBack'], giants: ['giantsBack'], setup: ['setupBack'], settings: ['settingsClose'], help: ['helpClose'], news: ['newsClose'], pause: ['resumeBtn'], end: ['menuBtn'], mp: ['mpBack', 'mpDisconnect', 'mpLeave'] };
 const padMenuAt = { screen: null, t: 0, i: -1, dir: '', next: 0 };
 const shown = e => e.getClientRects().length > 0 && !e.disabled && (e.tagName === 'SUMMARY' || !e.closest('details:not([open])'));
 function padItems(root) { return [...root.querySelectorAll('button,summary,input')].filter(shown); }
@@ -1733,7 +1737,7 @@ const SBP = makeSandboxPanel({ world: () => world, me: () => mySoldier() || (sea
   sideName: side => { const a = world && world.armies.find(a => a.side === side); return a ? a.short : ['Kestrel', 'Condor'][side]; }, watching: () => state.watching, watch: () => spectateOwn(!state.watching) });
 
 /* ================= screens ================= */
-const screens = ['title', 'brief', 'pause', 'end', 'settings', 'mp', 'arena', 'giants', 'help', 'news'];
+const screens = ['title', 'brief', 'pause', 'end', 'settings', 'mp', 'arena', 'giants', 'setup', 'help', 'news'];
 function showOnly(id) { for (const s of screens) $(s).hidden = s !== id; }
 function togglePause(force) {
   if (state.mode !== 'play' && state.mode !== 'pause') return;
@@ -1842,6 +1846,41 @@ $('giants').addEventListener('click', e => { const b = e.target.closest('button'
 $('giantsBack').addEventListener('click', () => { Audio.click(); closeGiants(); });
 // Start: the fury and the bots' level go into the tuning panel (F2 shows them, and can change them while it runs), then the battle is built as the workbench builds it
 $('giantsLaunch').addEventListener('click', () => { Audio.init(); Audio.click(); const plan = fieldPlan({ ...fieldSel, bots: SET.diff }); TP.set({ ...TP.vals, ...plan.tune }); startBattle(plan.battle, plan.opts); lockMouse(); });
+
+/* ================= Battle setup: the room and the arms as cards (chooser.js), over the same settings as Settings > Play ================= */
+const setupPlans = {};
+const setupPlan = m => setupPlans[m] || (setupPlans[m] = roomPlan(m, world ? world.map : null));
+function renderSetup() {
+  const U = WORDS.setup, S = WORDS.set, root = $('setup'), map = chosenMap(), arms = Object.hasOwn(LOADOUTS, SET.arms) ? SET.arms : DEFAULT_ARMS, def = MODES[SETUP_BATTLE];
+  // a redraw takes the lit card away: it is found again by its row and its value
+  const lit = root.contains(document.activeElement) ? document.activeElement : null, litKey = lit && lit.dataset.v != null ? [lit.closest('[data-k]').dataset.k, lit.dataset.v] : null;
+  const fact = f => `<li>${esc(U.facts[f[0]]({ n: f[1], m: f[2] }))}</li>`;
+  const armCard = (id, cur, small) => { const c = armsCard(id); return `<button class="card arm${small ? ' small' : ''}${c.mixed ? ' mixed' : ''}" role="radio" data-v="${id}" aria-checked="${id === cur}"><span class="wps">${c.carries.map(weaponIcon).join('')}</span><b>${esc(c.name)}</b>${small ? '' : `<ul>${c.facts.map(fact).join('')}</ul>`}</button>`; };
+  $('setupRooms').dataset.k = 'map'; $('setupRooms').innerHTML = ROOM_IDS.map(m => { const p = setupPlan(m); return `<button class="card room" role="radio" data-v="${m}" aria-checked="${m === map}">${planSvg(p)}<b>${esc(MAPS[m])}</b><em>${esc(U.size(roomFacts(p)))}</em><span>${esc(U.rooms[m] || '')}</span></button>`; }).join('');
+  $('setupArms').dataset.k = 'arms'; $('setupArms').innerHTML = ARMS_IDS.map(id => armCard(id, arms, false)).join('');
+  const picks = picksFor(arms); $('setupMine').hidden = !picks; $('setupPicks').dataset.k = 'myArms'; $('setupPicks').innerHTML = picks ? picks.map(([id]) => armCard(id, myPick(SET), true)).join('') : '';
+  const seg = (k, opts, cur) => `<div class="seg wrap" data-k="${k}">${Object.entries(opts).map(([v, n]) => `<button data-v="${v}" aria-pressed="${String(v) === String(cur)}">${esc(n)}</button>`).join('')}</div>`;
+  const side = (i, n) => `<div class="stepper" data-side="${i}"><span>${esc(n)}</span><button data-d="-1" aria-label="Fewer">−</button><b>${SET.teams[i] ?? S.auto}</b><button data-d="1" aria-label="More">+</button></div>`;
+  const ropes = Object.hasOwn(S.ropesOpts, SET.lines) ? SET.lines : 'on';
+  $('setupOpts').innerHTML = `<div class="opt"><label>${esc(U.ropes)}</label>${seg('lines', S.ropesOpts, ropes)}</div><div class="opt"><label>${esc(U.bots)}</label>${seg('diff', Object.fromEntries(S.levels.map((n, i) => [i, n])), SET.diff)}</div><div class="opt"><label>${esc(U.teams)}</label><div class="steppers">${side(0, S.yours)}${side(1, S.theirs)}</div></div>`;
+  $('setupLine').textContent = U.line({ room: MAPS[map], arms: LOADOUTS[arms].name, ropes: S.ropesOpts[ropes].toLowerCase(), team: SET.teams[0] ?? def.team, scoreTo: def.scoreTo });
+  if (litKey) { const e = root.querySelector(`[data-k="${litKey[0]}"] [data-v="${litKey[1]}"]`); if (e) e.focus(); }
+}
+function openSetup() { state.mode = 'setup'; renderSetup(); showOnly('setup'); $('setup').scrollTop = 0; }
+function closeSetup() { state.mode = 'title'; showOnly('title'); }
+$('setupBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openSetup(); });
+$('setupBack').addEventListener('click', () => { Audio.click(); closeSetup(); });
+$('setup').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !$('setup').contains(b)) return;
+  const row = b.closest('[data-k]'), st = b.closest('.stepper'), wasMap = chosenMap(); if (!row && !st) return; Audio.click();
+  if (st) { const i = +st.dataset.side, d = +b.dataset.d, cur = SET.teams[i]; SET.teams[i] = cur == null ? (d > 0 ? 8 : null) : cur + d < 1 ? null : Math.min(16, cur + d); }
+  else if (row.dataset.k === 'diff') SET.diff = +b.dataset.v;
+  else if (['map', 'arms', 'myArms', 'lines'].includes(row.dataset.k)) SET[row.dataset.k] = b.dataset.v;
+  saveSettings(); renderMatch(); renderSetup();
+  // the room behind the menu follows the card
+  if (chosenMap() !== wasMap) { startBattle(0, { attract: true }); state.mode = 'setup'; } });
+$('setupLaunch').addEventListener('click', () => { Audio.init(); Audio.click(); startBattle(SETUP_BATTLE, { side: 0 }); lockMouse(); });
+// the title's Hull button: a team fight on the Hull with mixed arms and your saved pick, in one press, whatever Settings has chosen
+$('hullBtn').addEventListener('click', () => { Audio.init(); Audio.click(); const b = hullBattle(); startBattle(b.battle, { side: 0, ...b.opts }); lockMouse(); });
 
 let settingsReturn = 'title', settingsTab = 'play';
 // one Settings screen, eight tabs, opened from the title, the pause menu or a pointer on a picker (a tab named), and closed back to it

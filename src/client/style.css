@@ -253,6 +253,46 @@ body.touch .field:not(.code){font-size:var(--fs-d2)} /* under 16px, iOS zooms th
 #giants .field-how{font-size:var(--fs-note);color:var(--text);border-left:2px solid var(--warn);padding-left:var(--sp-2);margin:var(--sp-3) 0 var(--sp-2)}
 @media (max-width:560px){#giants .field-maps{grid-template-columns:minmax(0,1fr)}#giants .field-card{display:grid;grid-template-columns:96px minmax(0,1fr);column-gap:var(--sp-3);align-items:center}#giants .field-card .field-pic{grid-row:span 2;margin:0}}
 @media (max-height:500px){#giants .field-maps{gap:6px;margin:var(--sp-1) 0}#giants .field-card{display:grid;grid-template-columns:64px minmax(0,1fr);column-gap:var(--sp-2);row-gap:2px;align-items:center;padding:6px var(--sp-2)}#giants .field-card .field-pic{grid-row:span 2;margin:0;max-width:64px}#giants .field-card span{font-size:var(--fs-small);line-height:1.3}#giants .field-card b{font-size:19px/* off-scale: 19px, as a mode card */}#giants .field-line{margin:0 0 var(--sp-1)}#giants .field-how{margin:var(--sp-2) 0 var(--sp-1)}}
+/* Battle setup: the room and the arms as cards. A chosen card is lit in ice with a filled corner; the plan and the weapons are drawn in SVG from the rules' data (chooser.js) */
+.btn.hullbtn{background:linear-gradient(180deg,#c9d3da,var(--edge));border-color:#dfe6ea;color:var(--ink)}
+.btn.hullbtn:hover{background:#dfe6ea}
+#setup .cards{display:grid;gap:10px;margin:0 0 var(--sp-2)}
+#setup .cards.rooms{grid-template-columns:repeat(4,minmax(0,1fr))}
+#setup .cards.arms{grid-template-columns:repeat(3,minmax(0,1fr))}
+#setup .cards.mine{grid-template-columns:repeat(5,minmax(0,1fr))}
+#setup .card{position:relative;text-align:left;padding:var(--sp-2) var(--sp-3) var(--sp-3);border:1px solid var(--edge);background:var(--panel);color:var(--text);min-width:0;min-height:48px;display:flex;flex-direction:column;gap:var(--sp-1);cursor:pointer;transition:border-color .12s,transform .08s}
+#setup .card:hover{border-color:var(--text)}
+#setup .card:active{transform:translateY(1px)}
+#setup .card:focus-visible{outline:2px solid var(--freeze);outline-offset:2px}
+#setup .card b{font-family:var(--display);font-weight:700;font-size:22px/* off-scale: 22px, near a mode card */;letter-spacing:.05em/* off-scale: .05em */;text-transform:uppercase;line-height:1}
+#setup .card em{font-style:normal;font-size:var(--fs-small);letter-spacing:var(--ls-4);text-transform:uppercase;color:var(--gold)}
+#setup .card span,#setup .card li{font-size:var(--fs-note);color:var(--text);line-height:1.35}
+#setup .card ul{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+#setup .card li{padding-left:10px;border-left:2px solid var(--edge)}
+#setup .card[aria-checked="true"]{border-color:var(--freeze);box-shadow:inset 0 0 0 2px var(--freeze),0 0 18px rgba(127,214,242,.28);background:linear-gradient(180deg,rgba(127,214,242,.16),var(--panel))}
+#setup .card[aria-checked="true"]::after{content:"";position:absolute;top:0;right:0;border-style:solid;border-width:0 22px 22px 0;border-color:transparent var(--freeze) transparent transparent}
+#setup .card[aria-checked="true"] li{border-left-color:var(--freeze)}
+#setup .plan{width:100%;aspect-ratio:1;max-height:170px;display:block;margin:0 auto var(--sp-1)}
+#setup .plan .wall{fill:#070a0c;stroke:var(--edge);stroke-width:1.6;vector-effect:non-scaling-stroke}
+#setup .plan .st{fill:#9fb0bb}
+#setup .plan .pc{fill:#566370;stroke:#0a0c0e;stroke-width:.6;vector-effect:non-scaling-stroke}
+#setup .plan .pc.keel{fill:#2e363d}#setup .plan .pc.bridge{fill:#dde4e8}#setup .plan .pc.cargo{fill:var(--gold)}#setup .plan .pc.deck,#setup .plan .pc.turret{fill:#7d8b96}#setup .plan .pc.fin{fill:#aebfd0}
+#setup .plan .mg{fill:var(--warn)}#setup .plan .mgx{stroke:var(--warn);stroke-width:1.6;vector-effect:non-scaling-stroke;fill:none}
+#setup .plan .gate.ours{fill:var(--ours)}#setup .plan .gate.theirs{fill:var(--enemy)}
+#setup .card[aria-checked="true"] .plan .wall{stroke:var(--freeze)}
+#setup .wps{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;min-height:24px}
+#setup .wp{width:56px;height:24px;fill:#c3ced6}
+#setup .wp.blade{fill:var(--ice)}#setup .wp.m24{fill:var(--gold)}#setup .wp.grenade{fill:#9fd27a;width:30px}
+#setup .card.small{padding:var(--sp-2)}
+#setup .card.small b{font-size:17px/* off-scale: 17px */}
+#setup .card.small .wp{width:38px;height:16px}#setup .card.small .wp.grenade{width:20px}
+#setup .opts{display:flex;flex-wrap:wrap;gap:var(--sp-3) var(--sp-5);margin:var(--sp-4) 0 var(--sp-2);padding-top:var(--sp-3);border-top:1px dashed var(--seam)}
+#setup .opt{display:flex;flex-direction:column;gap:6px;min-width:0}
+#setup .opt label{font-family:var(--display);font-weight:700;font-size:var(--fs-d4);letter-spacing:var(--ls-4);text-transform:uppercase;color:var(--dim)}
+#setup .opt .seg button[aria-pressed="true"]{color:var(--text)}
+#setup .sum{font-size:var(--fs-note);color:var(--text);border-left:2px solid var(--freeze);padding-left:var(--sp-2);margin:var(--sp-3) 0 var(--sp-2)}
+@media (max-width:640px){#setup .cards.rooms,#setup .cards.arms{grid-template-columns:repeat(2,minmax(0,1fr))}#setup .cards.mine{grid-template-columns:repeat(3,minmax(0,1fr))}#setup .plan{max-height:120px}#setup .card b{font-size:19px/* off-scale: 19px, as a mode card */}}
+@media (max-height:500px){#setup .cards{gap:6px}#setup .plan{max-height:84px}#setup .card{padding:6px var(--sp-2)}#setup .card b{font-size:18px/* off-scale: 18px */}#setup .card.room span{display:none}#setup .plate h3{margin:var(--sp-2) 0 var(--sp-1)}#setup .opts{margin-top:var(--sp-2)}}
 /* ---------- the card before a battle ---------- */
 #introcard{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:15;text-align:center}
 #introcard .eyebrow{color:var(--freeze)}

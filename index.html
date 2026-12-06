@@ -144,6 +144,8 @@
           <button class="btn" id="startBtn" data-w="title.start">Start</button>
           <button class="btn arena" id="arenaBtn">Arena</button>
           <button class="btn giants" id="giantsBtn" data-w="giants.button">Giants</button>
+          <button class="btn hullbtn" id="hullBtn" data-w="setup.hull">The Hull</button>
+          <button class="btn ghost" id="setupBtn" data-w="setup.button">Battle setup</button>
           <button class="btn ghost" id="trainBtn">Tutorial</button>
           <button class="btn ghost" id="practiceBtn">Practice</button>
           <button class="btn ghost" id="helpBtn" data-w="title.help">Help</button>
@@ -254,6 +256,21 @@
     <p class="small-note" id="giantsOnline" data-w="giants.online">Single player only: online rooms do not have these places yet.</p>
     <p class="small-note" id="giantsBest" hidden></p>
     <div class="actions"><button class="btn" id="giantsLaunch" data-w="giants.start">Start</button><button class="btn ghost" id="giantsBack" data-w="giants.back">Back</button></div>
+  </div>
+</div>
+
+<div id="setup" class="overlay" hidden>
+  <div class="plate wide">
+    <div class="eyebrow" data-w="setup.eyebrow">Single player · team fight</div>
+    <h2 data-w="setup.heading">Battle setup</h2>
+    <h3 data-w="setup.room">Room</h3>
+    <div class="cards rooms" id="setupRooms" role="radiogroup" aria-label="Room"></div>
+    <h3 data-w="setup.arms">Arms</h3>
+    <div class="cards arms" id="setupArms" role="radiogroup" aria-label="Arms"></div>
+    <div id="setupMine" hidden><h3 data-w="setup.myArms">Your arms</h3><div class="cards mine" id="setupPicks" role="radiogroup" aria-label="Your arms"></div></div>
+    <div class="opts" id="setupOpts"></div>
+    <p class="sum" id="setupLine" role="status"></p>
+    <div class="actions"><button class="btn" id="setupLaunch" data-w="setup.start">Start the battle</button><button class="btn ghost" id="setupBack" data-w="setup.back">Back</button></div>
   </div>
 </div>
 
