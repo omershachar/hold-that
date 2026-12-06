@@ -41,6 +41,15 @@ export const LEG = { thigh: 0.42, shin: 0.42, sole: 0.1, sinkMax: 0.4, kick: 340
 export const HIP = [V3(-0.13, -0.06, 0), V3(0.13, -0.06, 0)];
 const LENGTH = LEG.thigh + LEG.shin;
 const RELAX = [V3(-0.16, -0.76, 0.1), V3(0.16, -0.62, 0.24)], TUCK = [V3(-0.13, -0.1, 0.62), V3(0.13, -0.1, 0.62)], COILED = [V3(-0.17, -0.44, 0.26), V3(0.17, -0.44, 0.26)];
+// The frozen-leg shield: legs of ice held out in front by a soldier who tucks (the rules give them every hit from the front below the head, `zoneOf`), and he shoots through the gap between them.
+// In the body's frame: the feet thrust further out than a tuck and wide apart, the knees up and a little out so they stay nearer than the feet, the gun hand reaching between the shins.
+// fp: the same seen from his own eye, in the view model's frame (X right, Y up, -Z ahead): a knee either side of the crosshair and just below it, the gun low in the middle, nearer than they are.
+// minGap: the least clear space between the two feet, a hand and a gun wide (the boots are `boot` wide).
+export const SHIELD = { feet: [V3(-0.31, 0.2, 0.7), V3(0.31, 0.2, 0.7)], poles: [V3(-0.25, 1, 0), V3(0.25, 1, 0)], gun: V3(0.09, 0.27, 0.56), ease: 9, boot: 0.2, minGap: 0.3,
+  fp: { knee: V3(0.21, -0.21, -0.72), gun: V3(0.06, -0.33, -0.5) } };
+export const TUCK_FEET = TUCK;
+// is this soldier holding the shield? `tucked`: your own view passes what your key says, ahead of the rules' echo
+export const shielding = (s, tucked = s.tucked) => !!tucked && !!s.fr.legs && !s.full;
 const _qi = new THREE.Quaternion(), _nb = V3(), _vb = V3(), _t1 = V3(), _t2 = V3(), _a = V3(), _b = V3(), _kd = V3(), _f = [V3(), V3()], _wn = V3();
 const ease = t => t * t * (3 - 2 * t);
 // a knee bends forward of the leg, wherever the leg points: turn the hip-to-foot line a quarter turn in the body's side-on plane
@@ -65,8 +74,16 @@ export function poseLegs(s, q, now, dt, limp = false, tuck = 0) {
   _nb.copy(r.n).applyQuaternion(_qi); const under = planted && _nb.y > -0.3; // a surface over the head is for the hands
   const sinkTo = under ? r.crouch * LEG.sinkMax : 0; r.sink += (sinkTo - r.sink) * (sinkTo > r.sink ? 1 - Math.exp(-dt * 40) : k);
   if (limp) { const e = r.init ? 1 - Math.exp(-dt * 6) : 1; for (let i = 0; i < 2; i++) { r.feet[i].lerp(SLUMP[i], e); kneeForward(r.poles[i], i, r.feet[i]); } r.init = true; return r; }
+  // the frozen-leg shield: ice does not sway, it is swung up from the hips as one piece and held; let go, it goes back to how it froze
+  if (r.init && s.fr.legs && !s.full && (r.rest || s.tucked)) {
+    if (!r.rest) r.rest = [r.feet[0].clone(), r.feet[1].clone()];
+    const up = !!s.tucked, e = 1 - Math.exp(-dt * SHIELD.ease); let back = !up;
+    for (let i = 0; i < 2; i++) { r.feet[i].lerp(up ? SHIELD.feet[i] : r.rest[i], e); r.poles[i].lerp(up ? SHIELD.poles[i] : kneeForward(_a, i, r.rest[i]), e); if (r.feet[i].distanceToSquared(r.rest[i]) > 1e-6) back = false; }
+    if (back) r.rest = null;
+    return r;
+  }
   if ((s.fr.legs || s.full) && r.init) return r; // frozen legs stay as they were
-  r.init = true;
+  r.init = true; r.rest = null;
   _vb.copy(s.vel).applyQuaternion(_qi); const sp = _vb.length(); if (sp > 1e-3) _vb.divideScalar(sp);
   const outright = [false, false]; // legs posed exactly this frame, not eased toward
   r.poles[0].set(0, 0, 0); r.poles[1].set(0, 0, 0);

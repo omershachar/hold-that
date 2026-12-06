@@ -1,5 +1,6 @@
 // Client: screens and battle flow, input -> per-tick commands, sim events -> sound/particles/HUD, camera.
 // The rules live in ../sim; this file only reads the world and sends commands to it.
+import { SHIELD, shielding } from './rig.js';
 import * as THREE from 'three';
 import '@fontsource/big-shoulders-display/500';
 import '@fontsource/big-shoulders-display/700';
@@ -34,7 +35,7 @@ import { pressLine, letGoLine } from '../net/protocol.js';
 import { Audio, Music } from './audio.js';
 import {
   canvas, renderer, camera, composer, QUALITY, GFX, applyQuality, setRoom, setStars, setGateColor, setCornerLit, addBeam, beams, emit, ICE, frostBurst, addImpact, setHurtLook,
-  updateFx, vmGun, vmLamp, kneeMat, knees, FROZEN_COLOR, renderSoldiers, showPreview, resize, render, clearFx,
+  updateFx, vmGun, vmLamp, kneeMat, knees, kneeShins, FROZEN_COLOR, renderSoldiers, showPreview, resize, render, clearFx,
   refreshGiants, drawnBlade, scene, renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, swayViewModel, vmSleeveMat, viewModel, renderLines, renderAimMark, WHIP_GLOW, setArcAlpha, slashFlash, speedFx, renderGiants, giantEvent, renderBlood, bleed, gush, setGore, flingFrom,
 } from './render.js';
 import { nearestGiant, setFigureLand } from './giantfig.js';
@@ -598,10 +599,11 @@ function handleEvents() {
           emit(at, _gd, WHITE_HOT, 0.5, 0.35, 24, 3); emit(at, _gd, SET.gore ? GIANT_BLOOD : GIANT_DUST, 0.8, 0.9, 50, 4.5); slashFlash(at, 0, true); }
         if (live && by === mine) { if (SET.motion && !state.online) FX.holdUntil = performance.now() + GIANT_HOLD; FX.vmKickT = performance.now(); FX.shake = Math.max(FX.shake, SET.motion ? 1.2 : 0.4); FX.fovKick = Math.max(FX.fovKick, SET.motion ? 0.9 : 0.3); }
         break; }
+      // your own beam leaves the muzzle of the gun you see, wherever the view model holds it: at the side, or in the middle between the knees of a frozen-leg shield
       case 'shot': {
         const shooter = world.soldiers[e.id], from = V3().fromArray(e.from), to = V3().fromArray(e.to), col = colorOfArmy(e.army);
         const own = shooter === mine && state.mode === 'play';
-        if (own && !e.back) { muzzle.set(0.25, -0.18, -0.5).applyQuaternion(camera.quaternion).add(camera.position); addBeam(muzzle, to, col); } // (one sent back leaves the blade, not the gun)
+        if (own && !e.back) { if (vmGun.visible) { vmLamp.updateWorldMatrix(true, false); vmLamp.getWorldPosition(muzzle); } else muzzle.set(0.25, -0.18, -0.5).applyQuaternion(camera.quaternion).add(camera.position); addBeam(muzzle, to, col); } // (one sent back leaves the blade, not the gun)
         else addBeam(from, to, col);
         _v.subVectors(to, from).normalize(); emit(from.clone().addScaledVector(_v, 0.3), _v.clone().multiplyScalar(3), col.clone().multiplyScalar(1.4), 0.5, 0.12, 4, 1.5);
         sfx(Audio.zap, from, own ? 1 : 0.8);
@@ -1340,13 +1342,15 @@ function updateCamera(dt) {
     const fov = fitFov() + FX.fovKick * 7 + FX.speed - (P.charge ? chargeLevel() * 4 : 0); if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
   } else { FX.fovKick = 0; FX.shake = 0; if (camera.fov !== fitFov()) { camera.fov = fitFov(); camera.updateProjectionMatrix(); } }
   viewWeight(s, dt);
-  knees.forEach(k => { k.visible = P.tucked || s.fr.legs || !!P.charge; const ty = P.tucked || P.charge ? -0.44 : -0.8; k.position.y += (ty - k.position.y) * Math.min(1, dt * 10); });
+  // the frozen-leg shield: the knees come up either side of the crosshair and just under it, and the gun comes in between them and nearer than they are
+  const shield = shielding(s, P.tucked), kk = Math.min(1, dt * 10); FX.shield = (FX.shield || 0) + ((shield ? 1 : 0) - (FX.shield || 0)) * kk; const shv = FX.shield < 1e-3 ? 0 : FX.shield;
+  knees.forEach((k, i) => { k.visible = P.tucked || s.fr.legs || !!P.charge; const ty = shield ? SHIELD.fp.knee.y : P.tucked || P.charge ? -0.44 : -0.8; k.position.y += (ty - k.position.y) * kk; k.position.x = (i ? 1 : -1) * (0.17 + (SHIELD.fp.knee.x - 0.17) * shv); kneeShins[i].visible = shv > 0.5; });
   kneeMat.color.copy(s.fr.legs ? FROZEN_COLOR : suitColor(s.army));
-  vmGun.position.z += (-0.55 - vmGun.position.z) * Math.min(1, dt * 12);
-  vmGun.position.x = 0.3 + Math.sin(performance.now() / 900) * 0.004 + (s.crawl ? Math.sin(performance.now() / 180) * 0.012 : 0);
+  vmGun.position.z += (-0.55 + (SHIELD.fp.gun.z + 0.55) * shv - vmGun.position.z) * Math.min(1, dt * 12);
+  vmGun.position.x = 0.3 + (SHIELD.fp.gun.x - 0.3) * shv + Math.sin(performance.now() / 900) * 0.004 + (s.crawl ? Math.sin(performance.now() / 180) * 0.012 : 0);
   const flag = s.carry && world.flags ? world.flags.find(f => f.carrier === s) : null;
   updateViewModel({ hand: s.hand, blade: s.blade, twin: !!world.twin, blade2: !!s.blade2, carry: !!s.carry, flagColor: flag ? world.armies[flag.side].color : null, zombie: s.zombie, frozen: s.fr.arms, out: s.full,
-    grab: !!(s.grab && s.contact), crawl: !!(s.crawl && s.contact), hold: !!s.hold, stowed: !!s.stowed, guard: !!s.guard, slashT: P.slashT, throwT: P.throwT, arc: s.arc ? s : null, me: s }, dt);
+    grab: !!(s.grab && s.contact), crawl: !!(s.crawl && s.contact), hold: !!s.hold, stowed: !!s.stowed, guard: !!s.guard, slashT: P.slashT, throwT: P.throwT, arc: s.arc ? s : null, me: s, shield: shv }, dt);
 }
 /* weight in your own view (the motion setting off leaves none of it): a slight bank into a hard turn under gravity, a hit-pause of a couple of frames
    when a blade bites, and hands that lag a fast turn, bob with the walk, kick on a hit and pull in as a rope fires. None of it moves the aim, which is P's */

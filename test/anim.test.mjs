@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createWorld, step, setCommand, emptyCommand, drainEvents, bind, freezePart, nearestSurface, sanitizeCommand, R, STEP, CHARGE_TIME, PUSH_MIN, PUSH_MAX, FORMATION, SPIN, V3 } from '../src/sim/index.js';
 import { createMirror, applySnapshot, encodeSnapshot, worldConfig } from '../src/net/protocol.js';
 import { leaveBlock, dissolve, join } from '../src/sim/formation.js';
-import { poseLegs, solveArm, HIP, LEG, swordHands, TWIN, SLUMP } from '../src/client/rig.js';
+import { poseLegs, solveArm, HIP, LEG, swordHands, TWIN, SLUMP, SHIELD, TUCK_FEET, shielding } from '../src/client/rig.js';
 
 const look = { q: [0, 0, 0, 1], aim: [0, 1, 0] };
 const cmd = (w, extra, id = 0) => setCommand(w, id, { ...emptyCommand(), ...look, ...extra });
@@ -222,6 +222,24 @@ test('The guard of two swords is a cross: mirrored hands, and each blade ends on
   const tip = i => TWIN.guard[i].x + TWIN.up[i].x * TWIN.len;
   assert.ok(TWIN.guard[0].x < 0 && tip(0) > 0.1, 'the left blade crosses to the right'); assert.ok(TWIN.guard[1].x > 0 && tip(1) < -0.1, 'the right blade crosses to the left');
   assert.ok(TWIN.rest[0].y < TWIN.guard[0].y && Math.abs(TWIN.rest[0].x) > Math.abs(TWIN.guard[0].x), 'carried lower and wider than they guard');
+});
+
+test('frozen legs held in a tuck go to a shield of their own: the feet further forward and further apart than a plain tuck, with a gap between them to shoot through, and they go back when the tuck ends', () => {
+  for (let i = 0; i < 2; i++) { assert.ok(SHIELD.feet[i].z > TUCK_FEET[i].z + 0.05, 'the table: further forward'); assert.ok(Math.abs(SHIELD.feet[i].x) > Math.abs(TUCK_FEET[i].x) + 0.1, 'the table: further apart'); }
+  const { a } = clear(), q = a.q.clone(), kn = [V3(), V3()], an = V3(); let now = 1000;
+  const frames = n => { for (let i = 0; i < n; i++) poseLegs(a, q, now += 16, STEP); return a.legs; }, gap = r => r.feet[1].x - r.feet[0].x;
+  // a plain tuck, legs unfrozen: as it has always been
+  a.tucked = true; const plain = frames(120).feet.map(f => f.clone()); assert.ok(plain.every((f, i) => f.distanceTo(TUCK_FEET[i]) < 0.01) && !shielding(a), 'unfrozen legs tuck as before');
+  // the legs freeze as they trail, untucked; then the tuck brings them up as a shield
+  a.tucked = false; frames(120); freezePart(a, 'legs', null); assert.ok(a.fr.legs && !a.full, 'only the legs'); const froze = frames(30).feet.map(f => f.clone());
+  a.tucked = true; assert.ok(shielding(a)); const r = frames(120);
+  for (let i = 0; i < 2; i++) { assert.ok(r.feet[i].z > plain[i].z + 0.05, 'further forward than a tuck'); assert.ok(reach(r, i) < L - 0.01, 'within the leg\'s reach');
+    solveArm(HIP[i], r.feet[i], r.poles[i], LEG.thigh, LEG.shin, kn[i], an); }
+  assert.ok(gap(r) > gap({ feet: plain }) + 0.2, 'further apart than a tuck'); assert.ok(gap(r) - SHIELD.boot > SHIELD.minGap && SHIELD.minGap >= 0.3, 'a clear gap between the boots, a hand and a gun wide');
+  assert.ok(kn[1].x - kn[0].x > 0.3 && kn[1].x - kn[0].x < gap(r), 'the knees apart, the feet wider than the knees'); assert.ok(SHIELD.gun.x > r.feet[0].x + 0.2 && SHIELD.gun.x < r.feet[1].x - 0.2, 'the gun hand between them');
+  const held = r.feet.map(f => f.clone()); frames(60); assert.ok(a.legs.feet.every((f, i) => f.distanceTo(held[i]) < 1e-4), 'stiff: held, it does not sway');
+  a.tucked = false; frames(240); assert.ok(a.legs.feet.every((f, i) => f.distanceTo(froze[i]) < 0.002), 'let go, they are back as they froze');
+  a.tucked = true; frames(120); freezePart(a, 'torso', null); assert.ok(a.full && !shielding(a), 'a suit that is out holds no shield');
 });
 
 test('a suit that is down in a room with gravity slumps, knees bent, where a frozen one in space keeps the pose it was hit in', () => {

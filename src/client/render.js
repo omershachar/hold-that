@@ -16,7 +16,7 @@ import { bladeShape, hiltBoxes } from './swordshape.js';
 import { SET } from './settings.js';
 import { dlog } from './diag.js';
 import { buildSphereRoom, starGeometry, starMaterial, orbDarkMaps, orbLitMap, lightOf, tintAt, STAR_NEON } from './sphere.js';
-import { solveArm, poseLegs, HIP, LEG, swordHands, TWIN } from './rig.js';
+import { solveArm, poseLegs, HIP, LEG, swordHands, TWIN, SHIELD, shielding } from './rig.js';
 import { nearestSurface } from '../sim/physics.js';
 import { trunkRadius, canopyMasses, treeRand, SIDES, ROOTS, DENT } from './forest.js';
 import { springTo, springVec, leanOf, LEAN, rollPose, ROLL, stumble, collapse, COLLAPSE, swingTwist, followBlade, kick, spring } from './motion.js';
@@ -940,12 +940,17 @@ export function updateViewModel(o, dt) {
   if (o.carry && o.flagColor != null) vmFlag.userData.cloth.material.color.setHex(o.flagColor);
   vmGloveMat.color.set(o.frozen ? FROZEN_COLOR_VM : o.zombie ? 0x6f9a3e : pilotOn ? GLOVE_PILOT : GLOVE_VM);
   vmGun.visible = !o.zombie && !o.out && !o.frozen && o.hand === 'gun';
-  if (o.crawl || o.hold) vmGun.position.y += (-0.4 - vmGun.position.y) * k; else vmGun.position.y += (-0.27 - vmGun.position.y) * k;
+  if (o.crawl || o.hold) vmGun.position.y += (-0.4 - vmGun.position.y) * k; else vmGun.position.y += (-0.27 + (SHIELD.fp.gun.y + 0.27) * (o.shield || 0) - vmGun.position.y) * k;
 }
 const FROZEN_COLOR_VM = new THREE.Color(0xd2f3fb);
 export const kneeMat = new THREE.MeshStandardMaterial({ color: 0x4f9fd8, roughness: 0.6 });
 export const knees = [new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.15, 0.2), kneeMat), new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.15, 0.2), kneeMat)];
 knees[0].position.set(-0.17, -0.5, -0.72); knees[1].position.set(0.17, -0.5, -0.72); knees.forEach(k => { k.visible = false; viewModel.add(k); });
+// the frozen-leg shield seen from your own eye: past each knee its shin runs on ahead and outward to a boot with the toes up, so the two legs stand as posts either side of the crosshair.
+// Shown only while the shield is held (main.js): any other tuck is the two knees alone
+export const kneeShins = knees.map((k, i) => { const g = new THREE.Group(), sx = i ? 1 : -1; g.visible = false; k.add(g);
+  const shin = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.13, 0.42), kneeMat); shin.position.set(sx * 0.045, -0.01, -0.28); shin.rotation.y = -sx * 0.22; g.add(shin);
+  const boot = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.2, 0.1), kneeMat); boot.position.set(sx * 0.09, 0.03, -0.5); boot.rotation.y = -sx * 0.22; g.add(boot); return g; });
 
 /* ally markers: a small lit diamond above every able soldier of your army, brighter for the selected toon */
 const beaconMesh = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.16), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false }), MAX_SOLDIERS);
@@ -1014,6 +1019,8 @@ function poseHands(s, now, dt, legs, sw, limp = false, qd = s.q) {
       _tr.copy(_p0).addScaledVector(_t1, 0.27).addScaledVector(_cd, -a).addScaledVector(_ln, Math.max(0, -Math.cos(r.phase)) * 0.12);
     } else { _tl.copy(_p0).addScaledVector(_t1, -0.26).addScaledVector(_t2, 0.12); if (s.stowed) _tr.copy(_p0).addScaledVector(_t1, 0.26).addScaledVector(_t2, 0.12); } // one hand holds on, the other keeps the gun; with none to keep, both hold on
   }
+  // the frozen-leg shield: the gun goes out between the shins
+  if (shielding(s) && s.hand === 'gun' && !s.zombie && !s.hold) _tr.copy(SHIELD.gun);
   // a rope in hand: that arm reaches along the rope's line, out hard as it fires and then holding it (the ribbon leaves from this hand). A hand on a swing keeps to its blade
   r.rope[0] = r.rope[1] = false;
   for (let k = 0; k < 2; k++) { const l = k ? s.line2 : s.line; if (!l || s.zombie || s.hold) continue; const arm = l.side > 0 ? 0 : 1; r.rope[arm] = true;
