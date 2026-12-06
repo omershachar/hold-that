@@ -16,7 +16,8 @@ import { drawAngle, reachAlong } from './bladedraw.js';
 import { bladeShape, hiltBoxes } from './swordshape.js';
 import { SET } from './settings.js';
 import { dlog } from './diag.js';
-import { buildSphereRoom, starGeometry, starMaterial, orbDarkMaps, orbLitMap, lightOf, tintAt, STAR_NEON } from './sphere.js';
+import { buildHullShip } from './hull.js';
+import { buildSphereRoom, HULL_SUN, starGeometry, starMaterial, orbDarkMaps, orbLitMap, lightOf, tintAt, STAR_NEON } from './sphere.js';
 import { solveArm, poseLegs, HIP, LEG, swordHands, TWIN, SHIELD, shielding } from './rig.js';
 import { nearestSurface } from '../sim/physics.js';
 import { trunkRadius, canopyMasses, treeRand, SIDES, ROOTS, DENT } from './forest.js';
@@ -155,6 +156,8 @@ export function setCornerLit(gate, i, on) { for (const gv of gatesOf(gate)) gv.c
 const ROOM_LOOK = {
   steel: { bg: 0x0b0d10, ambient: [0x8e9aa6, 1.0], sun: [0xfff3e2, 2.4], sun2: [0xcfe0f5, 1.3], hemi: 0.5, exposure: 1.1, bloom: [0.42, 0.88] },
   sphere: { bg: 0x03040e, ambient: [0x71869f, 1.15], sun: [0xffeeda, 1.7], sun2: [0xbcd4f2, 1.0], hemi: 0.55, exposure: 1.08, bloom: [0.34, 0.86] },
+  // the Hull: open space. A low amber sun rakes the ship from one side, a cold light comes back off the world under it, and the dark between them is deeper than the Sphere's
+  hull: { bg: 0x05030a, ambient: [0x8a8396, 0.85], sun: [0xffc48a, 3.0], sun2: [0x7fd0d8, 1.0], hemi: 0.42, exposure: 1.1, bloom: [0.4, 0.86] },
   // the dojo (a room for development): white light from everywhere, no colour from the gates and nothing that glows
   // the forest: daylight. Its sky is a mesh of its own (buildForest), so the background is only what shows before it is built. A warm low sun and a cool shade: the
   // ambient is the sky's blue and weaker, the sky light (hemi, turned to point up in setRoom) is blue above and the floor's green below, so an underside reads as shade in the wood
@@ -624,18 +627,18 @@ function wildsShades(list, ground) {
   wildsShade.count = n; wildsShade.instanceMatrix.needsUpdate = true;
 }
 export function setRoom(map, beads = null) {
-  const blocky = map === 'wilds' || map === 'deepwood', on = map !== 'steel' && map !== 'dojo' && map !== 'forest' && map !== 'lab' && !blocky, k = ROOM_LOOK[on ? 'sphere' : blocky ? 'forest' : map]; setRoomSize(map); dojoOn = map === 'dojo'; forestOn = map === 'forest'; wildsOn = blocky; labOn = map === 'lab'; const grav = forestOn || wildsOn || labOn; // (the deepwood is drawn as the wilds are)
+  const blocky = map === 'wilds' || map === 'deepwood', on = map !== 'steel' && map !== 'dojo' && map !== 'forest' && map !== 'lab' && !blocky, k = ROOM_LOOK[map === 'hull' ? 'hull' : on ? 'sphere' : blocky ? 'forest' : map]; setRoomSize(map); hullOn = map === 'hull'; dojoOn = map === 'dojo'; forestOn = map === 'forest'; wildsOn = blocky; labOn = map === 'lab'; const grav = forestOn || wildsOn || labOn; // (the deepwood is drawn as the wilds are)
   if (forestOn && !forestRoom) forestRoom = buildForest(); if (forestRoom) forestRoom.visible = forestOn; scene.fog = forestOn ? forestFog : wildsOn ? wildsFog : null;
   if (wildsOn && !wildsRoom) wildsRoom = buildWildsRoom(); if (wildsRoom) wildsRoom.visible = wildsOn; if (labOn && !labRoom) labRoom = buildLab(); if (labRoom) labRoom.visible = labOn;
   if (!wildsOn && camera.far !== 900) { camera.far = 900; camera.updateProjectionMatrix(); } // (the wilds move it with their fog: wildsTick)
   for (const r of Object.values(roundRooms)) r.group.visible = false;
-  round = null; if (on) { round = roundRooms[map] || (roundRooms[map] = buildSphereRoom(scene)); round.group.visible = true; round.setBeads(beads); }
+  round = null; if (on) { round = roundRooms[map] || (roundRooms[map] = buildSphereRoom(scene, hullOn)); round.group.visible = true; round.setBeads(beads); }
   steelRoom.visible = map === 'steel'; if (dojoOn && !dojoRoom) dojoRoom = buildDojo(); if (dojoRoom) dojoRoom.visible = dojoOn;
   starMesh.material = dojoOn ? dojoStarMat : starMat; setInk(dojoOn || grav); pMat.uniforms.uSoft.value = labOn ? 1 : 0;
   scene.background.setHex(k.bg); ambient.color.setHex(k.ambient[0]); ambient.intensity = k.ambient[1]; sun.color.setHex(k.sun[0]); sun.intensity = k.sun[1]; sun2.color.setHex(k.sun2[0]); sun2.intensity = k.sun2[1]; hemi.intensity = k.hemi;
   hemi.position.set(0, grav ? 1 : 0, grav ? 0 : 1); tintRooms(); // (a room with gravity is lit from its sky; the others along their axis, gate to gate)
   renderer.toneMappingExposure = k.exposure; bloom.strength = k.bloom[0]; bloom.threshold = k.bloom[1];
-  sun.position.copy(grav ? _sp.copy(FOREST_SUN).multiplyScalar(100) : SUN_STEEL); if (forestOn) forestQuality(); else if (!wildsOn) speedLines.visible = false;
+  sun.position.copy(grav ? _sp.copy(FOREST_SUN).multiplyScalar(100) : hullOn ? _sp.copy(HULL_SUN).multiplyScalar(100) : SUN_STEEL); if (hullShip) hullShip.group.visible = hullOn; if (forestOn) forestQuality(); else if (!wildsOn) speedLines.visible = false;
   starMesh.visible = !on && !grav; for (const m of octaMesh) m.visible = on;
 }
 
@@ -647,18 +650,24 @@ starMesh.count = 0; scene.add(starMesh);
 // one mesh per half of the room: a star's neon is emissive, which instance colour does not reach, and this lets each half's neon carry its gate's colour with no shader change
 const octaGeo = starGeometry(), octaMat = starMaterial();
 const octaMesh = [octaMat, octaMat.clone()].map(mat => { const m = new THREE.InstancedMesh(octaGeo, mat, MAX_STARS); m.count = 0; m.visible = false; m.frustumCulled = false; scene.add(m); return m; });
-let starsNow = [];
+let starsNow = [], hullOn = false, hullShip = null, hullKey = '';
+// the Hull's stars are of two kinds: the octahedra are drawn as the Sphere's, the ship's boxes by hull.js, built again only when the pieces differ
+const octaOnly = stars => hullOn ? stars.filter(s => s.s) : stars;
+function setHull(stars) {
+  const pieces = stars.filter(s => !s.s), key = pieces.map(p => `${p.part}:${p.c.x},${p.c.y},${p.c.z},${p.h.x},${p.h.y},${p.h.z}`).join('|'); if (key === hullKey) return;
+  if (hullShip) { scene.remove(hullShip.group); hullShip.dispose(); } hullKey = key; hullShip = buildHullShip(pieces); scene.add(hullShip.group); hullShip.tint(gateLight[0], gateLight[1]);
+}
 const starHalves = stars => { const octa = !!(stars[0] && stars[0].s), parts = octa ? octaMesh : [starMesh]; return { octa, parts, of: s => octa && (s.c.z === 0 ? s.i % 2 : s.c.z < 0) ? 1 : 0 }; };
 // a star leans to the colour of the half it is in, and the big ones lean further
 function tintStars() {
   if (wildsOn) return; // (the wilds draw their boxes themselves)
-  const { octa, parts, of } = starHalves(starsNow), half = octa ? H : 60, n = [0, 0];
-  for (const s of starsNow) { const k = of(s), size = octa ? s.s : s.h.x; if (dojoOn) { parts[k].setColorAt(n[k]++, WHITE); continue; } parts[k].setColorAt(n[k]++, tintAt(_tint, s.c.z, half, gateLight[0], gateLight[1], Math.min(0.95, 0.5 + size * 0.07)).multiplyScalar(1 + Math.min(0.5, size * 0.05))); }
+  const { octa, parts, of } = starHalves(octaOnly(starsNow)), half = octa ? H : 60, n = [0, 0]; if (hullShip) hullShip.tint(gateLight[0], gateLight[1]);
+  for (const s of octaOnly(starsNow)) { const k = of(s), size = octa ? s.s : s.h.x; if (dojoOn) { parts[k].setColorAt(n[k]++, WHITE); continue; } parts[k].setColorAt(n[k]++, tintAt(_tint, s.c.z, half, gateLight[0], gateLight[1], Math.min(0.95, 0.5 + size * 0.07)).multiplyScalar(1 + Math.min(0.5, size * 0.05))); }
   for (const m of parts) if (m.instanceColor) m.instanceColor.needsUpdate = true;
   octaMesh.forEach((m, i) => m.material.emissive.copy(STAR_NEON).lerp(_tint.copy(gateLight[i]).multiplyScalar(1.5), 0.45));
 }
 export function setStars(stars, giants = null) {
-  const m = new THREE.Matrix4(), { octa, parts, of } = starHalves(stars), n = [0, 0]; starsNow = stars; if (forestOn) { buildTrees(stars); buildGiants(giants); } else if (labOn) buildGiants(giants, labRoom);
+  const all = stars; if (hullOn) { setHull(all); stars = octaOnly(all); } const m = new THREE.Matrix4(), { octa, parts, of } = starHalves(stars), n = [0, 0]; starsNow = all; if (forestOn) { buildTrees(stars); buildGiants(giants); } else if (labOn) buildGiants(giants, labRoom);
   if (wildsOn) { buildWilds(stars, giants); starMesh.count = 0; return; } // a few thousand boxes, drawn as blocks, trees and a town (buildWilds), not as stars
   for (const s of stars) { const k = of(s); m.compose(s.c, new THREE.Quaternion(), octa ? V3(s.s, s.s, s.s) : s.h.clone().multiplyScalar(2)); parts[k].setMatrixAt(n[k]++, m); }
   parts.forEach((p, k) => { p.count = n[k]; p.instanceMatrix.needsUpdate = true; }); tintStars();

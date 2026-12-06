@@ -4,7 +4,7 @@ Server-authoritative rooms over one WebSocket (`/ws`), JSON messages. The protoc
 
 ```
  client ──cmd{q, aim, move, buttons, edges}──► room: step(world) at 60 Hz, sanitizeCommand() on every command
-        ◄──snap{tick, soldiers[15 numbers each], seats, gates, orders, blades, arena, lines?, arcs?, grenades?, gren?, events}── 20 Hz, permessage-deflate
+        ◄──snap{tick, soldiers[15 numbers each], seats, gates, orders, blades, arena, lines?, arcs?, grenades?, gren?, arms?, pick?, guns?, events}── 20 Hz, permessage-deflate
  client: a mirror world (same config and seed, so the same stars and soldier ids), each soldier
          dead-reckoned from its last snapshot; corrections ease in. A push and your own ropes are predicted locally.
 ```
@@ -76,6 +76,22 @@ Two loadouts a room can be made with, `sniper` and `grenadier`, which a page fro
 - **Grenades.** `snap.grenades` has one row a grenade in the air, `[id, x, y, z, vx, vy, vz, fuse, thrower]`, and `snap.gren` how many each soldier has left. A battle without grenades sends neither.
 - **The mirror.** Between snapshots (`advanceMirror`) a grenade flies on at the velocity it was sent with, falling in a room with gravity, and its fuse runs down. The throw, each bounce and the burst arrive as the events `grenade`, `bounce` and `burst`.
 - **The M24** adds nothing to a snapshot: its `shot` event carries `weapon: 'm24'` and `through`, the frozen suits the beam passed.
+
+## Mixed arms (protocol 16)
+
+- **On the wire.** In a room made with `arms: 'mixed'`, `snap.arms` is each soldier's loadout in soldier order and `snap.pick` each pilot's pick in pilot order, both as places in `MIXED.pick` (`pick` is -1 until there is one).
+- **The mirror** sets each soldier's `arms` and each pilot's `arms` from them, and reads the hand out of the flags by the soldier's own loadout. A pick's answer arrives as the event `arms` (in the suit's hands now) or `armsNext` (it waits for the next suit).
+
+## Endless ropes and The Hull (protocol 17)
+
+- **Endless ropes.** A room's `lines` is true, false or the string `endless`, in `create` and in the config a mirror is built from. Nothing is added to a snapshot.
+- **The Hull.** One more map a room can be made with, `hull`. The mirror builds its stars and pieces from the same data (`hullLayout`), so nothing of the room crosses the wire.
+
+## The machine gun (protocol 18)
+
+- **On the wire.** On a map with guns `snap.guns` has one row a gun: `[gunner's id or -1, heat, seconds of jam left]`.
+- **The mirror** copies each row into its own `w.guns` and sets every soldier's `mount` from it.
+- **Events.** `mount`, `dismount`, `jam` and `resupply`, and each shot as a `shot` with `weapon: 'mg'`.
 
 ## Known limits (tracked as issues)
 

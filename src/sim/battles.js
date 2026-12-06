@@ -113,6 +113,32 @@ export function sphereLayout(kind, seed) {
   return out;
 }
 
+/* The Hull (constants: ROOM_SIZE.hull): the top of a ship in open space, 180 m gate to gate, a crossing of 12 s at a full push against the Sphere's 8.
+   The ship lies along the gate-to-gate axis under the middle of the room, its deck at y = -10: boxes, each [x, y, z, size x, size y, size z, part]. Round and over it, octahedra
+   as the Sphere's but bigger and in more sizes, each [x, y, z, half-diagonal]. `half` is written once and turned half a turn about the upright axis (x, z to -x, -z) for the other gate,
+   so the ship stays under both sides; `mid` is its own other half. `guns` are on the middle, belonging to neither side. `deck` is what an army does not hold: the body, the keel and the side fins. The first star is the biggest (a fort stands on it).
+   Every piece standing on the deck touches it, and no two pieces are closer than a body is wide without touching */
+export const HULL = {
+  mid: { stars: [[0, 38, 0, 16]], pieces: [[0, -16, 0, 30, 12, 124, 'hull'], [0, -25, 0, 14, 6, 80, 'keel'], [0, -1, 0, 10, 18, 12, 'bridge'], [0, 10, 0, 16, 4, 8, 'bridge']] },
+  half: {
+    stars: [[-40, 8, 22, 14], [0, -52, 26, 13], [36, 30, 46, 12], [24, 14, 14, 9], [-48, -24, 44, 9], [-18, 22, 50, 8], [50, -10, 8, 8], [18, 4, 76, 7], [-18, 4, 76, 7],
+      [-30, 44, 20, 6.5], [-20, -44, 56, 6.5], [56, 20, 30, 6.5], [26, 52, 28, 5], [-60, 30, 40, 5], [0, 10, 70, 5], [-22, 6, 36, 4.5], [20, 2, 34, 4.5], [0, 16, 30, 4.5], [34, -36, 30, 4.5], [-56, -4, 56, 4.5],
+      [-10, 26, 60, 3.2], [30, -30, 60, 3.2], [-32, -40, 12, 3.2], [44, 4, 58, 3.2], [22, -4, 20, 1.6], [-22, -4, 20, 1.6], [0, -34, 50, 2.2], [0, 24, 12, 1.6], [12, 18, 54, 2.2], [-34, -8, 66, 2.2], [0, -14, 78, 2], [0, 14, 82, 2]],
+    rings: [[80, 30, 8, 1.8, 0.2], [66, 46, 10, 2.2, 0.1]],
+    pieces: [[10, -8, 24, 8, 4, 20, 'deck'], [-10, -8, 24, 8, 4, 20, 'deck'], [6, -7.5, 44, 5, 5, 5, 'cargo'], [-7, -7, 48, 6, 6, 4, 'cargo'], [11, -8.5, 54, 5, 3, 5, 'turret'], [19, -16, 48, 8, 2, 14, 'fin'], [-19, -16, 48, 8, 2, 14, 'fin'], [0, -4, 58, 2, 12, 8, 'fin']],
+  },
+  deck: ['hull', 'keel'],
+  // the machine guns (constants.MG, mg.js): where each stands and which way is up off its deck. One, on top of the bridge tower's head, at the centre of the room
+  guns: [{ pos: [0, 12, 0], up: [0, 1, 0] }],
+};
+// the hull's layout: { stars, pieces }, the same whatever the battle
+export function hullLayout() {
+  const { mid, half } = HULL, stars = mid.stars.map(s => s.slice()), pieces = mid.pieces.map(p => p.slice()), turn = e => [-e[0] || 0, e[1], -e[2] || 0, ...e.slice(3)];
+  const hs = half.stars.map(s => s.slice()); for (const [z, rad, n, s, ph] of half.rings) for (let i = 0; i < n; i++) { const a = ph + i / n * Math.PI * 2; hs.push([dcos(a) * rad, dsin(a) * rad, z, s]); }
+  for (const s of hs) stars.push(s, turn(s)); for (const p of half.pieces) pieces.push(p, turn(p));
+  return { stars, pieces };
+}
+
 /* The Deep: 220 m gate to gate, and no way to see across it. A thick wall of stars across the waist with three gaps, walled
    lanes either side of the axis, a bastion in front of each gate, and thickets to work through. Point-symmetric, so neither side
    has the better room. The waist decides the battle: whoever holds the gaps sees both ways */

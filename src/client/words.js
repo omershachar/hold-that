@@ -6,7 +6,7 @@
 // Not here: the briefings in src/sim/battles.js (the MCP server reads them too; only the tips that name a key have their
 // forms here), the action labels in keys.js, and the static markup of index.html.
 import { KEY, keyName, kbd, kbdMove, padName, touchName, input } from './keys.js';
-import { GRAV, M24, GRENADE } from '../sim/index.js';
+import { GRAV, M24, GRENADE, MIXED } from '../sim/index.js';
 
 export const form = () => input.pad ? 'pad' : input.touch ? 'touch' : 'key';
 // say(entry, a, as): the entry in the form in hand, or in the form named
@@ -75,7 +75,7 @@ export const WORDS = {
     online: 'Single player only: online rooms do not have these places yet.',
     best: a => `Best here: ${a.rank ?? ''} · ${a.score ?? 0}`,
   },
-  mp: { eyebrow: 'Shared room', heading: 'Multiplayer', back: 'Back', disconnect: 'Back', start: 'Start', leave: 'Leave room', swingOn: 'Real swing: on' },
+  mp: { eyebrow: 'Shared room', heading: 'Multiplayer', back: 'Back', disconnect: 'Back', start: 'Start', leave: 'Leave room', swingOn: 'Real swing: on', noRopes: 'no ropes', endlessRopes: 'endless ropes' },
   end: { next: 'Next drill', firstDrill: 'Drill 1', again: 'Play again', againArena: 'Play again', toRoom: 'Back to the room', toMp: 'Back to Multiplayer', menu: 'Main menu' },
   // the button's name and, after the colon, how it stands now: a press changes it
   sound: { on: 'Sound: on', off: 'Sound: off' },
@@ -194,6 +194,8 @@ export const WORDS = {
   },
   // lines on the HUD that name a control
   hud: {
+    // where the HUD counts ropes, in a battle whose ropes are endless
+    endless: '∞',
     flagTaken: { key: 'You have their flag. Bring it to yours. Hold the blade key to throw it.', pad: 'You have their flag. Bring it to yours. Hold the blade key to throw it.', touch: 'You have their flag. Bring it to yours. Hold the Flag button to throw it.' },
     holdFort: { key: () => `Hold the fort. ${key('grab')} beside a frozen teammate thaws them.`, pad: () => `Hold the fort. ${padName('grab')} beside a frozen teammate thaws them.`, touch: () => `Hold the fort. ${touchName('grab')} beside a frozen teammate thaws them.` },
     // the keyboard's is in small letters, whatever the key
@@ -210,7 +212,10 @@ export const WORDS = {
   // the M24 and the grenades: the suit panel's weapon line (label, m24, grenade), a phone's buttons (btn: what a tap of Blade swaps to; throwBtn: Fire with a grenade in hand),
   // the word by the crosshair for your own burst, and the feed's lines for your throw and for a shot through frozen suits
   arm: {
-    label: { m24: 'Rifle', grenade: 'Grenades' }, btn: { gun: 'Gun', m24: 'Rifle', grenade: 'Grenade', blade: 'Blade' },
+    // the Hull's machine gun: the HUD's line while you are on it, and what the feed says of it
+    mg: { label: 'Machine gun', line: a => a.jam ? `Jammed · ${a.jam.toFixed(1)} s` : `Heat ${a.pct}% · ${a.word || 'cool'}`, on: 'On the machine gun.', jam: 'The gun has jammed: let it cool.', jamLabel: 'Jammed',
+      resupply: a => a.n > 1 ? `The crate gives you ${a.n} grenades.` : 'The crate gives you a grenade.' },
+    label: { m24: 'Rifle', grenade: 'Grenades' }, kitLabel: 'Arms', kit: a => a.next ? `${a.carry} · next suit: ${a.next}` : `${a.carry}`, now: a => `Your arms now: ${a.carry}.`, next: a => `Your next suit carries: ${a.carry}.`, btn: { gun: 'Gun', m24: 'Rifle', grenade: 'Grenade', blade: 'Blade' },
     m24: a => !a.inHand ? 'M24 slung' : a.bolt ? 'M24 · bolt' : a.scoped ? 'M24 · scoped' : 'M24 · ready',
     grenade: a => !a.n ? 'None left' : `${a.n} left${a.inHand ? ' · in hand' : ''}`,
     throwBtn: a => a.n ? `Throw ${a.n}` : 'Throw',
@@ -295,6 +300,9 @@ export const WORDS = {
     shove: all(() => `${kbd('push')} shove free`),
     blockLead: all(a => `${a.contact ? `${kbd('push')} launch the block · ` : ''}any other order breaks it`),
     blockRank: all(() => `${kbd('grab')} let go`),
+    // the Hull's machine gun: beside a free one, and seated at it
+    mount: all(() => `${kbd('grab')} hold to take the machine gun`),
+    onGun: all(a => `${a.jam ? 'jammed: let it cool' : 'the trigger fires'} · let go of ${kbd('grab')} to leave · ${kbd('push')} jump off`),
     swing: all(() => `let go of ${kbd('grab')} to fly off · ${kbd('push')} kick off`),
     landing: all(() => `${kbd('push')} kick through · hold ${kbd('grab')} to brake`),
     guard: { key: () => `guard up · ${FIXED.fire} cuts · ${kbd('throw')} throws`, pad: () => `guard up · ${kbd('fire')} cuts · ${kbd('throw')} throws`, touch: () => `guard up · ${chip('Cut')} cuts · ${kbd('throw')} throws` },
@@ -320,7 +328,7 @@ export const WORDS = {
     heading: 'Settings', back: 'Back', reset: 'Reset', resetSure: 'Again to reset', clear: 'Clear scores', here: 'Kept in this browser only. Reset puts every setting back; Clear scores forgets the standings.',
     tabs: { play: 'Play', feel: 'Feel', presets: 'Presets', look: 'Look', screen: 'Screen', sound: 'Sound', hands: 'Hands', keys: 'Keys' },
     // the bots' skill, one name everywhere: the stored values are the same 0, 1, 2 as before (SET.diff, the giants' pick, a level in Feel)
-    bots: 'Bots', levels: ['Easy', 'Even', 'Hard'], room: 'Room', arms: 'Arms', ropes: 'Ropes', teams: 'Teams', yours: 'Yours', theirs: 'Theirs', auto: 'Auto',
+    bots: 'Bots', levels: ['Easy', 'Even', 'Hard'], room: 'Room', arms: 'Arms', myArms: 'Your arms', myArmsTip: `What you carry in a Mixed battle. Changed in a battle, it is in your hands in the first ${MIXED.swapFor} seconds of a suit, and otherwise comes with your next suit.`, ropes: 'Ropes', ropesOpts: { on: 'On', off: 'Off', endless: 'Endless' }, teams: 'Teams', yours: 'Yours', theirs: 'Theirs', auto: 'Auto',
     kit: 'Kit', kits: { bare: 'Bare', full: 'Full kit' }, kitTip: 'Bare: guns only, no ropes, no trim, The Sphere: a flight is a straight line. Full kit: everything on.',
     mouse: 'Aim', stick: 'Stick', fov: 'View', invert: 'Invert Y', shake: 'Shake', shakeTip: 'The camera kicks and shakes with a push, a hit, a landing.',
     quality: 'Quality', qualities: ['Auto', 'Low', 'Medium', 'High'], qualityTip: a => a && a.name ? `Now ${a.name} at ${a.scale}x scale${a.auto ? ' (auto)' : ''}.` : 'Auto picks for this machine.',

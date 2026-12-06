@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { H, SPHERE_R, HUB_R, GATE_R, GATE_Z, CORRIDOR, CORNERS, mulberry } from '../sim/constants.js';
 
-const canvasTex = (w, h, draw, srgb = true) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+export const canvasTex = (w, h, draw, srgb = true) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
 const WHITE = new THREE.Color(1.25, 1.4, 1.55), RED = new THREE.Color(1.7, 0.28, 0.1);
 const Y = new THREE.Vector3(0, 1, 0), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _a = new THREE.Vector3(), _c = new THREE.Vector3(), _s = new THREE.Vector3(), _t = new THREE.Color();
 
@@ -23,7 +23,7 @@ function struts(pairs, width, material) {
   return m;
 }
 // the same small shape at many points, optionally turned to face the room's axis
-function dots(points, geometry, color) {
+export function dots(points, geometry, color) {
   const m = new THREE.InstancedMesh(geometry, new THREE.MeshBasicMaterial({ color }), points.length); m.frustumCulled = false;
   points.forEach(({ p, q }, i) => { _m.compose(p, q || _q.identity(), _s.set(1, 1, 1)); m.setMatrixAt(i, _m); });
   return m;
@@ -118,6 +118,18 @@ function planet() {
   const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true })); m.position.set(-300, 250, -250); return m;
 }
 
+// the stars behind a room: a third of them gathered into coloured clouds ([x, y, z of its middle, r, g, b])
+function starField(rd, count, clouds, size = 1.4) {
+  const sp = [], sc = [], dir = new THREE.Vector3();
+  for (let i = 0; i < count; i++) {
+    const u = rd() * 2 - 1, a = rd() * 6.283, c = Math.sqrt(1 - u * u), cloud = i % 3 === 0 && clouds[(i / 3) % clouds.length], b = 0.2 + rd() * rd() * 0.9;
+    if (cloud) { const f = rd() * 0.75; dir.set(cloud[0] + c * Math.cos(a) * f, cloud[1] + c * Math.sin(a) * f, cloud[2] + u * f).normalize().multiplyScalar(520); sp.push(dir.x, dir.y, dir.z); sc.push((b + 0.15) * cloud[3], (b + 0.15) * cloud[4], (b + 0.15) * cloud[5]); }
+    else { const [sr, sg_, sb] = SPECTRA[Math.floor(rd() * SPECTRA.length)]; sp.push(c * Math.cos(a) * 520, c * Math.sin(a) * 520, u * 520); sc.push(b * sr, b * sg_, b * sb); }
+  }
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sg.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
+  return new THREE.Points(sg, new THREE.PointsMaterial({ size, vertexColors: true, sizeAttenuation: false, depthWrite: false }));
+}
+
 /* outside the glass: the station's decks crossing behind the room, and space */
 function outside() {
   const g = new THREE.Group(), rd = mulberry(77), hull = new THREE.MeshBasicMaterial({ color: 0x0d0b0c }), winPos = [], winCol = [], k66 = SPHERE_R / 66;
@@ -135,16 +147,32 @@ function outside() {
   }
   const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(winPos, 3)); wg.setAttribute('color', new THREE.Float32BufferAttribute(winCol, 3));
   g.add(new THREE.Points(wg, new THREE.PointsMaterial({ size: 0.8 * k66, vertexColors: true, sizeAttenuation: true, depthWrite: false })));
-  const sp = [], sc = [], dir = new THREE.Vector3();
-  for (let i = 0; i < 1600; i++) {
-    const u = rd() * 2 - 1, a = rd() * 6.283, c = Math.sqrt(1 - u * u), cloud = i % 3 === 0 && CLOUDS[(i / 3) % CLOUDS.length], b = 0.2 + rd() * rd() * 0.9;
-    if (cloud) { const f = rd() * 0.75; dir.set(cloud[0] + c * Math.cos(a) * f, cloud[1] + c * Math.sin(a) * f, cloud[2] + u * f).normalize().multiplyScalar(520); sp.push(dir.x, dir.y, dir.z); sc.push((b + 0.15) * cloud[3], (b + 0.15) * cloud[4], (b + 0.15) * cloud[5]); }
-    else { const [sr, sg_, sb] = SPECTRA[Math.floor(rd() * SPECTRA.length)]; sp.push(c * Math.cos(a) * 520, c * Math.sin(a) * 520, u * 520); sc.push(b * sr, b * sg_, b * sb); }
-  }
-  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sg.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
-  g.add(new THREE.Points(sg, new THREE.PointsMaterial({ size: 1.4, vertexColors: true, sizeAttenuation: false, depthWrite: false })));
+  g.add(starField(rd, 1600, CLOUDS));
   g.add(planet());
   return g;
+}
+
+/* The Hull has no glass and no decks round it: open space. A low amber sun off the port side (the room's key light comes from there: render.js SUN_HULL), a cold
+   ringless ice world filling the sky under the keel, its lit limb toward that sun, and a field of stars gathered into warm clouds. All of it baked: nothing moves */
+export const HULL_SUN = new THREE.Vector3(-70, 30, 34).normalize();
+const HULL_CLOUDS = [[-0.6, 0.5, 0.5, 1.5, 0.6, 0.5], [0.7, 0.45, -0.4, 1.2, 0.5, 0.9], [0.1, 0.8, -0.6, 1.4, 0.9, 0.45], [-0.5, 0.2, -0.8, 0.6, 0.9, 1.3]];
+function openSpace() {
+  const g = new THREE.Group(), rd = mulberry(91); g.add(starField(rd, 2400, HULL_CLOUDS, 1.6));
+  const geo = new THREE.SphereGeometry(520, 64, 40), p = geo.attributes.position, c = colorAttr(geo), n = new THREE.Vector3(), lo = new THREE.Color(0x0f3a44), hi = new THREE.Color(0x7fd6cf), storm = new THREE.Color(0xe9f6ee);
+  for (let i = 0; i < p.count; i++) { n.fromBufferAttribute(p, i).normalize(); const lit = Math.pow(Math.max(0, n.dot(HULL_SUN) * 0.75 + 0.42), 1.3), band = 0.5 + 0.28 * Math.sin(n.z * 17 + Math.sin(n.x * 5) * 1.3) + 0.2 * Math.sin(n.z * 41 + n.x * 6); _t.copy(lo).lerp(hi, band); if (band > 0.86) _t.lerp(storm, 0.5); _t.multiplyScalar(lit * 0.55 + 0.01); c.setXYZ(i, _t.r, _t.g, _t.b); }
+  const world = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true })); world.position.set(110, -700, -60); g.add(world);
+  const halo = canvasTex(256, 256, (x, S) => { const gr = x.createRadialGradient(S / 2, S / 2, 4, S / 2, S / 2, S / 2); gr.addColorStop(0, 'rgba(255,236,200,1)'); gr.addColorStop(0.12, 'rgba(255,190,110,0.55)'); gr.addColorStop(0.4, 'rgba(255,130,60,0.12)'); gr.addColorStop(1, 'rgba(255,110,40,0)'); x.fillStyle = gr; x.fillRect(0, 0, S, S); });
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(330, 330), new THREE.MeshBasicMaterial({ map: halo, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); glow.position.copy(HULL_SUN).multiplyScalar(600); glow.lookAt(0, 0, 0); g.add(glow);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(15, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.5, 1.5) })); disc.position.copy(HULL_SUN).multiplyScalar(598); disc.lookAt(0, 0, 0); g.add(disc);
+  return g;
+}
+// where the Hull's room ends: no lattice, a buoy at every point of a coarse geodesic on the wall, lit in the colour of its end of the room
+function buoys() {
+  const pos = new THREE.IcosahedronGeometry(SPHERE_R + 0.5, 4).attributes.position, seen = new Set(), pts = [], v = new THREE.Vector3(), half = H;
+  for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i); if (Math.abs(v.z) > H - 1) continue; const k = `${Math.round(v.x)},${Math.round(v.y)},${Math.round(v.z)}`; if (seen.has(k)) continue; seen.add(k); pts.push({ p: v.clone() }); }
+  const m = dots(pts, new THREE.OctahedronGeometry(0.5), 0xffffff);
+  const tint = (c0, c1) => { pts.forEach(({ p }, i) => m.setColorAt(i, tintAt(_t, p.z, half, c0, c1, 0.9).multiplyScalar(1.5 + 0.9 * Math.abs(p.z) / half))); m.instanceColor.needsUpdate = true; };
+  return { mesh: m, tint };
 }
 
 /* a star's face: dark panel, and the broken neon triangle that is what you steer by across the room */
@@ -178,11 +206,12 @@ export const orbDarkMaps = () => {
 };
 export const orbLitMap = () => canvasTex(1024, 512, (g, S, Hh) => { const rd = mulberry(31); g.fillStyle = '#123f8c'; g.fillRect(0, 0, S, Hh); for (let i = 0; i < 900; i++) { const v = rd(); g.fillStyle = v > 0.7 ? '#ffffff' : v > 0.35 ? '#9fe6ff' : '#3a8dff'; g.save(); g.translate(rd() * S, rd() * Hh); g.rotate(rd() * 3.14); g.fillRect(0, 0, 8 + rd() * 44, 3 + rd() * 8); g.restore(); } });
 
-export function buildSphereRoom(scene) {
+// open: the Hull's room, with no glass, lattice or ribs (buoys mark the wall) and open space behind it
+export function buildSphereRoom(scene, open = false) {
   const group = new THREE.Group(); group.visible = false; scene.add(group);
-  const lat = lattice(), rb = ribs(); group.add(lat.mesh, rb.group, outside());
+  const lat = open ? buoys() : lattice(), rb = open ? null : ribs(); group.add(lat.mesh, open ? openSpace() : outside()); if (rb) group.add(rb.group);
   const gates = [hub(GATE_Z[0], 0x4f9fd8), hub(GATE_Z[1], 0xc8431f)]; for (const g of gates) group.add(g.group);
-  const setTint = (c0, c1) => { lat.tint(c0, c1); rb.tint(c0, c1); gates[0].tint(c0); gates[1].tint(c1); }; setTint(lightOf(0x4f9fd8), lightOf(0xc8431f));
+  const setTint = (c0, c1) => { lat.tint(c0, c1); if (rb) rb.tint(c0, c1); gates[0].tint(c0); gates[1].tint(c1); }; setTint(lightOf(0x4f9fd8), lightOf(0xc8431f));
   // a cluster of loose beads hanging in the air in training
   const beads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.11, 10, 8), new THREE.MeshStandardMaterial({ color: 0xbcd4e4, roughness: 0.12, metalness: 0.95 }), 22); beads.frustumCulled = false; beads.visible = false; group.add(beads);
   const rd = mulberry(5), seeds = Array.from({ length: 22 }, () => [(rd() - 0.5) * 7, (rd() - 0.5) * 5, (rd() - 0.5) * 5, rd() * 6.28]), at = new THREE.Vector3();

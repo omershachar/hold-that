@@ -227,7 +227,7 @@ function ctfStep(dt) {
     }
     // touch: the owners send a loose flag home; anyone else picks it up
     for (const s of W.soldiers) {
-      if (!isActive(s) || s.carry || s.pos.distanceToSquared(f.pos) > sq(FLAG.touch + 0.3)) continue;
+      if (!isActive(s) || s.carry || s.mount != null || s.pos.distanceToSquared(f.pos) > sq(FLAG.touch + 0.3)) continue;
       if (s.army.side === f.side) { if (f.state === 'loose') { homeFlag(f, 'returned', s); const ps = pilotStats(s); if (ps) ps.returns++; } break; }
       if (s.id === f.noCatch && W.time < f.noCatchT) continue;
       takeFlag(f, s); break;

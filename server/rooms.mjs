@@ -156,7 +156,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
       if (rooms.size >= maxRooms) return send(c.ws, { t: 'error', msg: 'The server is full: no more rooms right now.' });
       const battle = validBattle(m.battle) ? m.battle : 'versus', diff = [0, 1, 2].includes(m.diff) ? m.diff : 1;
       c.lastCreate = t; leave(c, 'switched');
-      const r = { code: newCode(), config: { battle, diff, map: typeof m.map === 'string' && Object.hasOwn(MAPS, m.map) ? m.map : DEFAULT_MAP, arms: typeof m.arms === 'string' && Object.hasOwn(LOADOUTS, m.arms) ? m.arms : DEFAULT_ARMS, lines: m.lines !== false, swing: m.swing === true, team: cleanTeam(m.team) }, public: m.public !== false, state: 'lobby', host: c, players: [], watchers: new Set(), world: null, pending: [], emptySince: null };
+      const r = { code: newCode(), config: { battle, diff, map: typeof m.map === 'string' && Object.hasOwn(MAPS, m.map) ? m.map : DEFAULT_MAP, arms: typeof m.arms === 'string' && Object.hasOwn(LOADOUTS, m.arms) ? m.arms : DEFAULT_ARMS, lines: m.lines === 'endless' ? 'endless' : m.lines !== false, swing: m.swing === true, team: cleanTeam(m.team) }, public: m.public !== false, state: 'lobby', host: c, players: [], watchers: new Set(), world: null, pending: [], emptySince: null };
       rooms.set(r.code, r); S.roomsOpened++; if (rooms.size > S.roomsPeak) S.roomsPeak = rooms.size; if (rooms.size > ring.rooms[ring.i]) ring.rooms[ring.i] = rooms.size;
       handlers.join(c, { code: r.code });
     },

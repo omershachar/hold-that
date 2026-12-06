@@ -287,6 +287,7 @@ body.touch .field:not(.code){font-size:var(--fs-d2)} /* under 16px, iOS zooms th
 .side-list li .host{color:var(--gold);margin-left:6px;font-size:var(--fs-micro);letter-spacing:var(--ls-5);text-transform:uppercase}
 #mpRooms button{font-family:var(--mono);font-size:var(--fs-small);letter-spacing:var(--ls-5);text-transform:uppercase;padding:3px var(--sp-2);border:1px solid var(--line)}
 #mpRooms button:hover{border-color:var(--dim)}
+#mpRoom #mpArms{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);margin:var(--sp-3) 0}#mpRoom #mpArms[hidden]{display:none}#mpRoom #mpArms>label{font-family:var(--display);font-weight:700;font-size:var(--fs-d2);letter-spacing:var(--ls-2);text-transform:uppercase;color:var(--text)}
 @media (max-width:960px){#mpRooms th:nth-child(3),#mpRooms td:nth-child(3){display:none}#mpRooms td:last-child button{display:block;width:100%;margin-block:2px}}
 #mpRooms td:nth-child(2){white-space:normal}#mpRooms td:last-child{white-space:nowrap}#mpRooms th,#mpRooms td{padding-inline:var(--sp-1)}#mpRooms button{padding-inline:5px;letter-spacing:var(--ls-2)}
 /* a long row of choices takes what the label leaves and wraps, where it used to take the whole row and print over the label */

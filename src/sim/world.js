@@ -7,8 +7,8 @@
 //   step(w);                      // advances STEP seconds; w.events holds what happened
 import * as THREE from 'three';
 import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, STYLE_NAMES, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, DUEL_START, GROUND_START, GRAV, HY, mapGravity, trimAccOf, mapGates, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd, dsin, dcos, dexp, sq, qAxisAngle, SBX } from './constants.js';
-import { battleDef, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, sphereLayout, deepLayout, dojoLayout, forestLayout, huntWoodLayout, LAB, RANGE, DOJO_BATTLES, GRAVITY_MODES, MINOR_STAR, WAIST_GAPS } from './battles.js';
-import { LOADOUTS, DEV_LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, issueLoadout, draw, stow, nextWeapon, carries, isTwin, grenadesOf, botHand } from './weapons.js';
+import { battleDef, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, sphereLayout, deepLayout, hullLayout, HULL, dojoLayout, forestLayout, huntWoodLayout, LAB, RANGE, DOJO_BATTLES, GRAVITY_MODES, MINOR_STAR, WAIST_GAPS } from './battles.js';
+import { LOADOUTS, DEV_LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, issueLoadout, draw, stow, nextWeapon, carries, isTwin, grenadesOf, botHand, MIXED, isMixed, asIssued } from './weapons.js';
 import { makeGiants, placeGiants, giantsStep } from './giants.js';
 import { wildsLayout } from './wilds.js';
 import { deepwoodLayout } from './deepwood.js';
@@ -20,6 +20,7 @@ import { isActive, freezePart, thawLegs, castShot, eyeOf, lowerGuard } from './c
 import { faceBody, soldierThink, commanderStep, initOrders, giveOrder, updateMopUp, coverPointForStar, botCommand, handBack, ORDER_NAMES } from './ai.js';
 import { slash, throwBlade, bladesStep, startArc, arcsStep } from './blade.js';
 import { grenadesStep } from './grenade.js';
+import { makeGuns, gunSeat, gunCheck, gunsStep, dismount } from './mg.js';
 import { fireLine, releaseLine, ropeOn, linesStep, canLine } from './line.js';
 import { rollPress, landing } from './gravity.js';
 import { setupArena, arenaStep, arenaCheckWin, wakeForPilot, throwFlag } from './modes.js';
@@ -48,7 +49,7 @@ export const emptyCommand = () => ({
   line: 0,              // the ropes, while held: -1 left hand, 1 right hand, 2 both, 0 none
   guard: false,         // held: the blade up in front of you. It stops shots, cuts and throws from where you look; in its first moment it sends a shot back and parries a cut
   style: 0,             // the fighting style of the swing: 1 fast, 2 medium, 3 strong; 0 leaves the soldier's style as it is. The next swing to start takes it
-  arm: null,            // edge, the range only: a loadout id (LOADOUTS, DEV_LOADOUTS) the suit is issued at once, whole, even the one it has. Refused anywhere else
+  arm: null,            // edge: a loadout id. The range: any of LOADOUTS and DEV_LOADOUTS, issued to the suit at once, whole, even the one it has. A mixed battle: one of MIXED.pick, the loadout this pilot wants. Refused anywhere else
   sword: 0,             // edge, the range only: metres long every sword in the room is made (RANGE.sword, least to most); 0 leaves it
   sbx: null,            // edge, a sandbox world only (createWorld's sandbox): a list of ops that spawn, remove and set things (sandbox.js). Refused anywhere else
 });
@@ -88,7 +89,7 @@ export function makeSoldier(w, army, toon, idx) {
     blade: true, blade2: false, grenades: 0, guardN: 0, tapped: false, slashCd: 0, clawCd: 1, zombie: false, brute: false, armor: 0, dormant: false, carry: null,
     shieldT: -99, respawnAt: null, shatterAt: null, reviveT: 0,
     fr: { head: false, torso: false, arms: false, legs: false }, full: false, disabled: false, outT: null, hitT: -99,
-    stowed: false, handWas: null, spiked: false, lives: 0, line: null, line2: null, hookedBy: null, whip: null, lines: LINE.budget, gas: GRAV.gas, pulling: 0, handT: [0, 0], handWait: [false, false], stunT: -1, hit: null, roll: null, rollTry: -1e9, rollCd: 0, smallT: -1, wasTuck: false, reel: 0, /* a room with gravity: gravity.js */ trim: TRIM.budget, trimming: false, orb: false, hand: null, I: SPIN.normal, tq: new THREE.Quaternion(), absorb: null, swing: null, block: null, holdS: null, staggerT: -99, guard: false, guardT: -99, guardDownT: -99, guardCd: -99, wasGuard: false, clashT: -1, windT: -1, arc: null, cutT: -1, cutAim: null, style: 'medium', kickBuf: null, unlinkT: -99, gripT: -99, swingT: -99, tucked: false, grab: false, wantGrab: false, autoCatch: false, crawl: null, contact: null, contactT: 0, pushCd: 0, driftT: 0, fireCd: 0,
+    stowed: false, handWas: null, mount: null, crateT: -1e9, spiked: false, lives: 0, line: null, line2: null, hookedBy: null, whip: null, lines: LINE.budget, gas: GRAV.gas, pulling: 0, handT: [0, 0], handWait: [false, false], stunT: -1, hit: null, roll: null, rollTry: -1e9, rollCd: 0, smallT: -1, wasTuck: false, reel: 0, /* a room with gravity: gravity.js */ trim: TRIM.budget, trimming: false, orb: false, hand: null, I: SPIN.normal, tq: new THREE.Quaternion(), absorb: null, swing: null, block: null, holdS: null, staggerT: -99, guard: false, guardT: -99, guardDownT: -99, guardCd: -99, wasGuard: false, clashT: -1, windT: -1, arc: null, cutT: -1, cutAim: null, style: 'medium', kickBuf: null, unlinkT: -99, gripT: -99, swingT: -99, tucked: false, grab: false, wantGrab: false, autoCatch: false, crawl: null, contact: null, contactT: 0, pushCd: 0, driftT: 0, fireCd: 0,
     wasGrab: false, wasLine: 0, crawlHeld: null, // what the last command held: an edge is a change from it
     lastSeen: -99, kills: 0, shots: 0, pushes: 0,
     // a bot's brain writes cmd, the same command a pilot sends, and has its own dice, so a person in the next seat changes nobody's luck
@@ -130,10 +131,11 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
   if (grav && !(mapGravity(map) > 0)) map = 'forest'; // a mode of the giants is played where there are giants
   // a room with gravity issues two swords and fights with the real swing, unless it is told its arms; nowhere else are two swords to be had
   const heavy = mapGravity(map) > 0; if (typeof arms !== 'string' || !(Object.hasOwn(LOADOUTS, arms) || heavy && Object.hasOwn(DEV_LOADOUTS, arms))) arms = heavy ? GRAVITY_ARMS : DEFAULT_ARMS;
+  if (LOADOUTS[arms] && LOADOUTS[arms].mixed && (battle === 'range' || sandbox === true)) arms = heavy ? GRAVITY_ARMS : DEFAULT_ARMS; // the range and a sandbox change the world's one loadout (rearm): no mixed battle there
   const training = battle === 'train', versus = !!def.versus, arena = def.arena || null;
   seats = Array.isArray(seats) ? seats.map(x => (x === 1 && (versus || arena) ? 1 : 0)) : Array(Math.max(0, pilots | 0)).fill(0);
   const w = bind({
-    battle, map, round: !BOX_MAPS.includes(map), arms, lines: lines !== false, swing: swing === true || heavy, twin: false, giants: null, /* the real swing, for this world: a cut is a blade on an arc */ gravity: typeof gravity === 'number' && gravity >= 0 && gravity <= GRAV.most ? gravity : mapGravity(map), /* m/s2 down -Y: the room's, unless the world is given its own */ blocks: [], timeLimit: TUNE.timeLimit * (map === 'deep' ? 1.5 : 1), training, versus, arena, def, diff: DIFF[diff] || DIFF[1], diffIdx: DIFF[diff] ? diff : 1,
+    battle, map, round: !BOX_MAPS.includes(map), arms, lines: lines === 'endless' ? 'endless' : lines !== false, swing: swing === true || heavy, twin: false, giants: null, /* the real swing, for this world: a cut is a blade on an arc */ gravity: typeof gravity === 'number' && gravity >= 0 && gravity <= GRAV.most ? gravity : mapGravity(map), /* m/s2 down -Y: the room's, unless the world is given its own */ blocks: [], timeLimit: TUNE.timeLimit * (map === 'deep' ? 1.5 : 1), training, versus, arena, def, diff: DIFF[diff] || DIFF[1], diffIdx: DIFF[diff] ? diff : 1,
     time: 0, tick: 0, seed: seed ?? def.seed * 7919 + 1, events: [],
     soldiers: [], armies: [], stars: [], enemyCache: new Map(), pilots: [],
     gates: [newGate(), newGate()], lastFreezeT: 0, lastWinCheck: 0, result: null, called: null,
@@ -142,10 +144,13 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
   w.rng = mulberry(w.seed);
   const wl = map === 'wilds' ? wildsLayout(w.seed) : map === 'deepwood' ? deepwoodLayout(w.seed) : null; if (!mapGates(map)) w.noGates = true; // (the wilds: no opening in the room's walls)
   if (wl) { w.starts = wl.starts; w.town = wl.town; Object.defineProperty(w, 'groundAt', { value: wl.ground, enumerable: false }); } // the wilds: made from the seed (wilds.js)
-  w.stars = w.round
+  const octa = ([x, y, z, s], i) => { const c = V3(x, y, z), h = V3(s, s, s); return { i, c, h, min: c.clone().sub(h), max: c.clone().add(h), s, minor: s < MINOR_STAR }; };
+  if (map === 'hull') { const hl = hullLayout(), n = hl.stars.length; w.stars = hl.stars.map(octa).concat(hl.pieces.map(([x, y, z, sx, sy, sz, part], j) => { const c = V3(x, y, z), h = V3(sx / 2, sy / 2, sz / 2), st = { i: n + j, c, h, min: c.clone().sub(h), max: c.clone().add(h), part }; if (HULL.deck.includes(part)) st.minor = true; return st; })); }
+  else w.stars = w.round
     ? (map === 'deep' ? deepLayout : sphereLayout)(def.stars, def.seed).map(([x, y, z, s], i) => { const c = V3(x, y, z), h = V3(s, s, s); return { i, c, h, min: c.clone().sub(h), max: c.clone().add(h), s, minor: s < MINOR_STAR }; })
     : (wl ? wl.boxes : map === 'lab' ? [] : map === 'forest' ? (battle === 'hunt' ? huntWoodLayout : forestLayout)(w.seed) : (map === 'dojo' ? dojoLayout : starLayout)(def.stars, def.seed)).map(([x, y, z, sx, sy, sz, part], i) => { const c = V3(x, y, z), h = V3(sx / 2, sy / 2, sz / 2), st = { i, c, h, min: c.clone().sub(h), max: c.clone().add(h) }; if (part) st.part = part; if (part === 'ground' || part === 'bed') st.minor = true; return st; }); // (the ground is nothing an army holds)
   w.cover = w.stars.filter(st => !st.minor); // what an army can hold; the rest are handholds
+  if (map === 'hull' && HULL.guns.length) w.guns = makeGuns(HULL.guns); // the machine guns (mg.js): only a map that places some has the list
   w.twin = isTwin(w); const hs = wl && arena === 'hunt' ? huntSpots(w, wl) : null; if (giants === false && arena !== 'hunt' && (map === 'forest' || map === 'lab' || wl)) { w.giants = []; w.cfgGiants = false; } /* (cfgGiants: kept only when it took effect, so a recording can rebuild the world) */ else if (map === 'forest') makeGiants(w); else if (map === 'lab') { const [x, z, k, size] = arena === 'range' ? RANGE.giant : LAB.giant; placeGiants(w, [[x, -HY, z, k, size]]); } else if (wl) placeGiants(w, hs ? hs.spots : wl.giants); // (after the cover: a giant is nothing to hold)
   if (hs) startHunt(w, hs); else if (wl && arena) nearStarts(w); // the big rooms bring the fight to the players (bigmaps.js): a hunt's giants round the hunters, a fight's two sides near each other
   if (arena) {
@@ -208,6 +213,7 @@ export function addPilot(w, side, { atGate = false } = {}) {
   if (!s) return null;
   const p = { id: w.pilots.length, side, soldier: null, army, cmd: emptyCommand(), consumed: true, stats: newStats(), connected: true };
   w.pilots.push(p); attach(p, s);
+  if (isMixed(w) && w.time === 0) issueLoadout(s, w); // a mixed battle: the suit a pilot starts in is a pilot's, not the one its place was dealt
   if (atGate && k === 0 && !(w.arena === 'duel' && DUEL_START[w.map]) && !GROUND_START[w.map] && !w.starts) s.pos.set(0, w.round ? -7.2 : -5.6, GATE_Z[side] - Math.sign(GATE_Z[side]) * (R + 0.05)); // the first pilot starts just under its own gate
   if (w.time > 0) emit('seat', { pilot: p.id, connected: true, soldier: s.id });
   return p;
@@ -215,6 +221,7 @@ export function addPilot(w, side, { atGate = false } = {}) {
 function newGate() { return { corners: [false, false, false, false], dwell: [0, 0, 0, 0], armed: false, lastOn: [-99, -99, -99, -99] }; }
 
 function attach(p, s) {
+  if (p.soldier && p.soldier !== s && p.soldier.mount != null) dismount(p.soldier, 'left'); // a pilot who changes suits leaves the machine gun first
   if (p.soldier && p.soldier !== s && p.soldier.pilot === p.id) { p.soldier.pilot = null; p.soldier.charge = 0; }
   p.soldier = s; s.pilot = p.id; s.ai.goal = null; s.ai.coil = null; s.charge = 0; s.crawl = null; p.army.lead = s;
   s.wasGrab = !!p.cmd.grab; s.wasLine = p.cmd.line; // a button already down as you take the seat is not a press
@@ -273,8 +280,9 @@ function applyPilot(p) {
 const deny = (p, why) => { if (p) emit('deny', { pilot: p.id, why }); };
 // a command, applied to a soldier: the one way into the world, whoever is behind it. p is the pilot if there is one, for its stats and its messages; nothing else here may care
 function applyCommand(s, c, dt, p) {
+  if (s.mount != null) gunCheck(s, !!p); // a gunner put Out, or left by its pilot, is off the gun before anything else
   if (s.hand === 'grenade' || s.handWas === 'grenade') botHand(s);
-  if (c.arm || c.sword) { if (W.arena === 'range') { if (c.arm) rearm(s, c.arm); if (c.sword) { W.sword = c.sword; emit('sword', { id: s.id, len: c.sword }); } } else deny(p, 'Weapons are changed only in the range'); c.arm = null; c.sword = 0; }
+  if (c.arm || c.sword) { if (W.arena === 'range') { if (c.arm && !rearm(s, c.arm)) deny(p, 'That loadout cannot be picked'); if (c.sword) { W.sword = c.sword; emit('sword', { id: s.id, len: c.sword }); } } else if (c.arm && isMixed(W)) pickArms(p, s, c.arm); else deny(p, 'Weapons are changed only in the range'); c.arm = null; c.sword = 0; }
   if (c.style && (W.swing || TUNE.swing > 0)) s.style = STYLE_NAMES[c.style - 1]; // a swing in the air keeps the style it started with. With no swing a style is nothing: a world without it must not differ by who once chose one
   if (s.full) { lowerGuard(s); s.wasGuard = false; s.windT = -1; s.arc = null; s.cutT = -1; s.cutAim = null; s.kickBuf = null; s.charge = 0; s.trimming = false; s.crawl = null; s.wantGrab = false; s.reel = 0; c.push = null; s.wasLine = 0; s.guardN = 0; s.tapped = false; c.fire = false; c.slash = c.throw = false; return; }
   // orientation: the soldier's model faces the way the pilot's body does
@@ -284,6 +292,7 @@ function applyCommand(s, c, dt, p) {
   // under gravity Tuck's press is the roll, and a stagger takes the legs and the blade for its moment
   if (W.gravity) { if (c.tuck && !s.wasTuck) rollPress(s, c); s.wasTuck = !!c.tuck; if (W.tick < s.stunT) { c.push = null; s.kickBuf = null; c.slash = c.throw = false; if (s.zombie || s.hand === 'blade') c.fire = false; } }
   s.wantGrab = !!c.grab; s.autoCatch = !!c.autoCatch;
+  if (W.guns && gunSeat(s, c, !!p, dt)) return; // at a machine gun the command is the gun's (mg.js)
   if (W.gravity) { const my = c.move[1]; s.reel = my > GRAV.reelDead ? 1 : my < -GRAV.reelDead ? -1 : 0; } // W and S on a rope that pulls (gravity.ropePull): harder, or not at all
   // holding grab keeps hold of the surface; letting go releases it (a stop after crawling also holds, without grab)
   // (a push lets go: for a moment after one, holding the button does not grab the surface you just left)
@@ -353,18 +362,31 @@ function applyCommand(s, c, dt, p) {
   // the open decision (#108), off unless TUNE.cutWindup is set: the cut is asked for now and lands that many ticks later
   if (TUNE.cutWindup > 0 && !s.zombie) { if (c.slash && s.windT < 0 && s.slashCd <= 0 && s.blade && !s.fr.arms && !s.carry && !s.whip) { s.windT = W.tick + TUNE.cutWindup; c.slash = false; } else if (s.windT >= 0) c.slash = W.tick >= s.windT; if (c.slash) s.windT = -1; }
   // the real swing, off unless the world has it (or TUNE.swing is set): the press starts a blade on its arc, and the sweep picks its way from the movement keys. A press during a swing is startArc's too: late enough, it is remembered
-  if ((W.swing || TUNE.swing > 0) && !s.zombie && c.slash) { c.slash = false; if (!startArc(s, s.aim, c.move) && !s.arc && s.slashCd <= 0 && (s.carry || s.fr.arms || carries(W, 'blade'))) deny(p, s.carry ? 'Both hands on the flag' : s.fr.arms ? 'Arms frozen' : 'No blade: you threw it'); }
+  if ((W.swing || TUNE.swing > 0) && !s.zombie && c.slash) { c.slash = false; if (!startArc(s, s.aim, c.move) && !s.arc && s.slashCd <= 0 && (s.carry || s.fr.arms || carries(W, 'blade', s))) deny(p, s.carry ? 'Both hands on the flag' : s.fr.arms ? 'Arms frozen' : 'No blade: you threw it'); }
   if (s.tapped) { s.tapped = false; if (W.tick >= s.stunT && !s.guard) startArc(s, s.aim, c.move, null, 0); } // two swords: the guard key tapped is the left hand's swing
-  if (c.slash) { c.slash = false; if (!slash(s, s.aim) && !s.zombie && s.slashCd <= 0 && (s.carry || s.fr.arms || carries(W, 'blade'))) deny(p, s.carry ? 'Both hands on the flag' : s.fr.arms ? 'Arms frozen' : 'No blade: you threw it'); }
+  if (c.slash) { c.slash = false; if (!slash(s, s.aim) && !s.zombie && s.slashCd <= 0 && (s.carry || s.fr.arms || carries(W, 'blade', s))) deny(p, s.carry ? 'Both hands on the flag' : s.fr.arms ? 'Arms frozen' : 'No blade: you threw it'); }
   if (c.throw) { c.throw = false;
     if (s.carry) throwFlag(s, s.aim);
-    else if (!throwBlade(s, s.aim) && (s.zombie || s.fr.arms || carries(W, 'blade'))) deny(p, s.zombie ? 'The Drift does not throw' : s.fr.arms ? 'Arms frozen' : 'No blade left to throw'); }
+    else if (!throwBlade(s, s.aim) && (s.zombie || s.fr.arms || carries(W, 'blade', s))) deny(p, s.zombie ? 'The Drift does not throw' : s.fr.arms ? 'Arms frozen' : 'No blade left to throw'); }
 }
 
 // the range's rack: the world's loadout becomes `arms` and the suit is issued it whole, the blades it threw back in its hands. What it was doing with the old weapons stops
 export function rearm(s, arms) {
+  if (LOADOUTS[arms] && LOADOUTS[arms].mixed) return false; // (a mixed battle is made, not armed: one suit cannot carry every soldier's loadout)
   W.arms = arms; W.twin = isTwin(W); lowerGuard(s); s.arc = null; s.windT = -1; s.cutT = -1; s.cutAim = null; s.guardN = 0; s.tapped = false; s.fireCd = 0;
-  issueLoadout(s); emit('arm', { id: s.id, arms, hand: s.hand });
+  issueLoadout(s); emit('arm', { id: s.id, arms, hand: s.hand }); return true;
+}
+// a mixed battle: the loadout a pilot picks. It is the pilot's from now on, through a take-over and every new suit. It is in the suit's hands at once while the suit is fresh (issued under MIXED.swapFor seconds ago,
+// no part frozen, nothing it was issued thrown or lost, no flag in its hands); otherwise it waits for the next time that suit is issued
+function pickArms(p, s, arms) {
+  if (!p) return; if (!MIXED.pick.includes(arms)) { deny(p, 'That loadout cannot be picked'); return; }
+  p.arms = arms;
+  if (s.arms === arms) return;
+  if (W.time - s.armsT >= MIXED.swapFor || s.full || s.fr.head || s.fr.torso || s.fr.arms || s.fr.legs || s.carry || !asIssued(s)) { emit('armsNext', { id: s.id, pilot: p.id, arms }); return; }
+  // the trigger's wait and the suit's age are the suit's, not the loadout's: a pick neither clears a bolt being worked nor buys five more seconds to pick again
+  const issued = s.armsT;
+  lowerGuard(s); s.arc = null; s.windT = -1; s.cutT = -1; s.cutAim = null; s.guardN = 0; s.tapped = false;
+  issueLoadout(s); s.armsT = issued; emit('arms', { id: s.id, pilot: p.id, arms, hand: s.hand });
 }
 // the guard key. With two swords a tap of it (down GRAV.tapTicks ticks or fewer) is the left hand's swing, and the guard is the key held past that
 function guardKey(s, c) { if (!W.twin) return !!c.guard; if (c.guard) return ++s.guardN > GRAV.tapTicks; s.tapped = s.guardN > 0 && s.guardN <= GRAV.tapTicks; s.guardN = 0; return false; }
@@ -485,6 +507,7 @@ export function step(w, dt = STEP) {
   bladesStep(dt);
   if (w.grenades.length) grenadesStep(dt);
   arcsStep(dt);
+  if (w.guns) gunsStep(dt);
   if (w.giants && w.giants.length) giantsStep(dt); // (none: a room emptied of them, createWorld's giants: false)
   for (const s of w.soldiers) soldierThink(s, dt);
   for (const a of w.armies) if (a.commander === 'ai' && !a.inert) commanderStep(a, dt);
@@ -525,6 +548,11 @@ export function stateHash(w) {
   if (w.felled) for (const f of w.felled) { mix(f.star); mix(f.t0); mix(f.landed ? 1 : 0); } // (trees felled: only where there are some)
   // grenades: how many each suit has left, only where the loadout issues any, and the ones in the air, only while there are some
   if (grenadesOf(w)) for (const s of w.soldiers) mix(s.grenades);
+  // a mixed battle: each soldier's loadout and when its suit was issued, and each pilot's pick, which may be waiting for the next suit
+  if (isMixed(w)) { for (const s of w.soldiers) { mix(1 + MIXED.pick.indexOf(s.arms)); mix(s.armsT); } for (const q of w.pilots) mix(1 + MIXED.pick.indexOf(q.arms)); }
+  if (w.guns) for (const g of w.guns) { mix(g.by == null ? 0 : g.by + 1); mix(g.heat); mix(g.jam); mix(g.cd); }
+  // (the machine guns, and when each suit may next be given grenades at one: only on a map that has some)
+  if (w.guns) for (const s of w.soldiers) mix(s.crateT);
   if (w.grenades && w.grenades.length) for (const g of w.grenades) { mix(g.id); mix(g.pos.x); mix(g.pos.y); mix(g.pos.z); mix(g.vel.x); mix(g.vel.y); mix(g.vel.z); mix(g.fuse); }
   mix(w.time); if (w.swing) mix(1); if (w.gravity) mix(w.gravity); if (w.sword) mix(w.sword); // (folded in only where there is some: a world without gravity hashes as it always did)
   return h.toString(16).padStart(8, '0');

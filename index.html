@@ -84,6 +84,7 @@
       <div><span>Legs</span><b id="legsV">Free</b></div>
       <div><span>Down</span><b id="downV">Enemy gate</b></div>
       <div><span>Blade</span><b id="bladeV">In hand</b></div>
+      <div id="kitRow" hidden><span id="kitK">Arms</span><b id="kitV">Gun and blade</b></div>
       <div id="armRow" hidden><span id="armK">Rifle</span><b id="armV">M24</b></div>
     </div>
   </div>
@@ -189,6 +190,7 @@
           <li class="t-blade"><span>Guard just as it arrives: a shot goes back, a cutter is staggered</span><span><kbd>RMB</kbd></span></li>
           <li><span>No blade: take a loose one or a frozen body's</span><span>touch it</span></li>
           <li><span>Grab stops you when slow · swings you round when fast · hold a body · throw it</span><span><kbd data-k="grab">Shift</kbd> near it, <kbd data-k="push">Space</kbd></span></li>
+          <li><span>The Hull's machine gun: take it · fire · leave</span><span>hold <kbd data-k="grab">Shift</kbd> beside it · <kbd>LMB</kbd> · let go, or <kbd data-k="push">Space</kbd></span></li>
           <li><span>Hands: both free, again or the trigger takes the weapon out</span><span><kbd data-k="stow">Y</kbd></span></li>
           <li><span>A rope from each hand to the crosshair (hold), let go to fly off</span><span><kbd data-k="lineL">Q</kbd><kbd data-k="lineR">E</kbd></span></li>
           <li class="t-blade"><span>Cut any rope, yours or anyone's: swing along it</span><span><kbd>RMB</kbd></span></li>
@@ -363,6 +365,7 @@
     <div id="mpRoom" hidden>
       <div class="rankline"><div class="rankbadge code" id="mpRoomCode">----</div><div><div class="score" id="mpRoomMode">Versus</div><p class="small-note" id="mpRoomNote"></p></div></div>
       <div class="stats" id="mpSides"></div>
+      <div class="srow" id="mpArms" hidden></div>
       <div class="actions"><button class="btn" id="mpStart" data-w="mp.start">Start</button><button class="btn ghost" id="mpSwitch">Switch side</button><button class="btn ghost" id="mpLeave" data-w="mp.leave">Leave room</button></div>
     </div>
   </div>

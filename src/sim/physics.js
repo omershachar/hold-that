@@ -69,6 +69,14 @@ function octaDist(p, st, outN) {
   }
   return d;
 }
+// a box star in a round room (the hull's pieces): the distance from p, 0 inside, and the outward normal, as nearestSurface finds them in a box room
+function boxDist(p, s, outN) {
+  const dx = Math.max(s.min.x - p.x, 0, p.x - s.max.x), dy = Math.max(s.min.y - p.y, 0, p.y - s.max.y), dz = Math.max(s.min.z - p.z, 0, p.z - s.max.z), d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  if (d > 0) { outN.set(p.x < s.min.x ? -dx : p.x > s.max.x ? dx : 0, p.y < s.min.y ? -dy : p.y > s.max.y ? dy : 0, p.z < s.min.z ? -dz : p.z > s.max.z ? dz : 0).normalize(); return d; }
+  const px = s.h.x - Math.abs(p.x - s.c.x), py = s.h.y - Math.abs(p.y - s.c.y), pz = s.h.z - Math.abs(p.z - s.c.z);
+  if (px <= py && px <= pz) outN.set(Math.sign(p.x - s.c.x) || 1, 0, 0); else if (py <= pz) outN.set(0, Math.sign(p.y - s.c.y) || 1, 0); else outN.set(0, 0, Math.sign(p.z - s.c.z) || 1);
+  return 0;
+}
 // the sphere room's surfaces: glass, the two flat hubs, the round gates and their tunnels, then the stars
 function nearestSurfaceSphere(p, outN, radius) {
   let best = Infinity, kind = null, star = null;
@@ -89,6 +97,7 @@ function nearestSurfaceSphere(p, outN, radius) {
   for (let r = Math.min(wb, GRID.cell); ; r *= 2) {
     const list = nearSquare(p, r); best = wb; kind = wk; star = null; outN.copy(_wn);
     for (let j = 0; j < list.length; j++) { const st = stars[list[j]];
+      if (!st.s) { const d = boxDist(p, st, _oN); if (d < best) { best = d; outN.copy(_oN); kind = 'star'; star = st; } continue; }
       // the distance to a face's plane never exceeds the true distance: a cheap way past most of them
       if ((Math.abs(p.x - st.c.x) + Math.abs(p.y - st.c.y) + Math.abs(p.z - st.c.z) - st.s) * OCT_K >= best) continue;
       const d = octaDist(p, st, _oN);
@@ -208,8 +217,10 @@ function collideSphere(s) {
     if (az > H - R) { p.z = sz * (H - R); tmpN.set(0, 0, -sz); bounce(s, tmpN); }
     const len = p.length(); if (len > SPHERE_R - R) { p.multiplyScalar((SPHERE_R - R) / len); tmpN.copy(p).normalize().negate(); bounce(s, tmpN); }
   }
-  collideStars(s, hitOcta);
+  collideStars(s, hitStar);
 }
+// a round room can hold both shapes (the hull): a star with a size is an octahedron, one without is a box
+function hitStar(s, p, st) { if (st.s) hitOcta(s, p, st); else hitBox(s, p, st); }
 function hitOcta(s, p, st) {
   if (p.x <= st.min.x - R || p.x >= st.max.x + R || p.y <= st.min.y - R || p.y >= st.max.y + R || p.z <= st.min.z - R || p.z >= st.max.z + R) return;
   const d = octaDist(p, st, tmpN); if (d >= R) return;
@@ -381,6 +392,7 @@ export function physicsStep(dt) {
    Holding a surface takes the pair's motion into the room instead */
 const pairI = (h) => h.mu * HOLD.grip * HOLD.grip;
 export function grabBody(s, o) {
+  if (!o || o.mount != null || s.mount != null) return false; // (a gunner is the gun's: nobody takes hold of him at it, and he takes hold of nobody)
   if (s.hold || !o || o.dormant || o.heldBy || o.hold === s || s.heldBy || o.inHand || s.inHand) return false; // (one in a giant's fist is the giant's: nobody else holds them, and they hold nobody)
   const live = !o.full && !o.orb, M = s.mass + o.mass, mu = s.mass * o.mass / M;
   const dir = _v.subVectors(o.pos, s.pos), dist = dir.length(); if (dist < 1e-6) dir.copy(s.aim); else dir.divideScalar(dist);
@@ -577,7 +589,7 @@ const _grown = { min: V3(), max: V3() };
 export function sweepEnv(o, d, r) {
   if (W.round) {
     const t = rayRoomSphere(o, d, r); _ro = o; _rd = d; _rr = r;
-    return alongRay(gridOf(W), o, d, t, 2 * r + 0.1, sweepOcta);
+    return alongRay(gridOf(W), o, d, t, 2 * r + 0.1, sweepStar);
   }
   let t = Infinity;
   for (let a = 0; a < 3; a++) { const da = d.getComponent(a); if (Math.abs(da) < 1e-9) continue; const oa = o.getComponent(a);
@@ -585,6 +597,7 @@ export function sweepEnv(o, d, r) {
       if (a === 2) { const hx = o.x + d.x * tt, hy = o.y + d.y * tt; if (Math.abs(hx) < gateHalf() - r && Math.abs(hy) < gateHalf() - r) { t = Math.min(t, tt + CORRIDOR); continue; } } t = tt; } } }
   _ro = o; _rd = d; _rr = r; return alongRay(gridOf(W), o, d, t, 2 * r + 0.1, sweepBox);
 }
+const sweepStar = (k, t) => W.stars[k].s ? sweepOcta(k, t) : sweepBox(k, t);
 function sweepOcta(k, t) { const s = W.stars[k], o = _ro, g = (_rr + 0.05) / OCT_K;
   if (Math.abs(o.x - s.c.x) + Math.abs(o.y - s.c.y) + Math.abs(o.z - s.c.z) < s.s + g) return t; // the star you are on: a push leaves it
   const th = rayOcta(o, _rd, s, s.s + _rr / OCT_K); return th >= 0 && th < t ? th : t; }

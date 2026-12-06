@@ -60,7 +60,7 @@ const OPS = {
   remove: o => { const out = { op: 'remove' }; return ref(o, out) ? out : null; },
   set: o => { const out = { op: 'set' }; if (!ref(o, out)) return null;
     if (typeof o.frozen === 'boolean') out.frozen = o.frozen; if (typeof o.calm === 'boolean') out.calm = o.calm; if (num(o.fury)) out.fury = clamp(o.fury, 0, 2);
-    const lv = int(o.level, 0, 2); if (lv != null) out.level = lv; if (typeof o.weapon === 'string' && (Object.hasOwn(LOADOUTS, o.weapon) || Object.hasOwn(DEV_LOADOUTS, o.weapon))) out.weapon = o.weapon;
+    const lv = int(o.level, 0, 2); if (lv != null) out.level = lv; if (typeof o.weapon === 'string' && (Object.hasOwn(LOADOUTS, o.weapon) && !LOADOUTS[o.weapon].mixed || Object.hasOwn(DEV_LOADOUTS, o.weapon))) out.weapon = o.weapon;
     const at = place(o.at); if (at) out.at = at; const f = dir(o.face); if (f) out.face = f; const v = place(o.vel); if (v) out.vel = speed(v);
     if (SBX.hands.includes(o.hand)) out.hand = o.hand; if (typeof o.puppet === 'boolean') out.puppet = o.puppet; const c = keys(o.cmd); if (c) out.cmd = c;
     return Object.keys(out).length > 2 ? out : null; },

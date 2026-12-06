@@ -38,12 +38,14 @@ export function pickAnchor(s, w = W, grace = 0) {
 }
 // under gravity frozen legs do not stop a rope: the hands fire it, and only frozen arms (or the whole suit) leave you hanging where you are
 export const canLine = s => W.lines !== false && !s.inHand && !s.full && !s.fr.arms && (W.gravity > 0 || !s.fr.legs) && !s.carry && !s.block && !s.heldBy && !s.hold && !s.zombie && (W.gravity ? W.tick >= s.stunT : s.lines > 0); // (under gravity there is no count: a hand's wait and the tank are the limits, world.js and gravity.js)
+// an endless battle (createWorld's lines: 'endless'): a rope fired uses none up, so a soldier in flight is never out of them. Everything else about a rope is the same
+export const endlessLines = w => w.lines === 'endless';
 export function fireLine(s, side) {
   if (!canLine(s)) return false;
   const a = pickAnchor(s, W, LINE.grace); if (!a) return false;
   _d.subVectors(a.body ? a.body.pos : a.at, s.pos);
   const l = { side, at: a.at, body: a.body, r: _d.length(), u: 0, t: 0, v0: lineSpeedOf(s, a.body) }; if (s.line) s.line2 = l; else s.line = l; if (a.body) a.body.hookedBy = s;
-  if (W.gravity) ropeKick(s, l); else s.lines--;
+  if (W.gravity) ropeKick(s, l); else if (!endlessLines(W)) s.lines--;
   s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; s.roll = null; s.pushCd = Math.max(s.pushCd, 0.2); s.whip = null;
   const ps = s.pilot != null ? W.pilots[s.pilot] : null; if (ps) ps.stats.lines++;
   emit('line', { id: s.id, side, at: [a.at.x, a.at.y, a.at.z], body: a.body ? a.body.id : -1 });

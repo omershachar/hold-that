@@ -7,7 +7,7 @@ export const GATE_HALF = 4;               // gate opening is 8 m square
 export const CORRIDOR = 7;                // tunnel depth behind each gate
 // the rooms: 'steel' is the 120 m cube; 'sphere' is a glass ball with a flat hub at each pole, gates in the hubs, the same 120 m gate to gate
 // 'deep' is the same ball nearly twice the size, with star fields built to be fought over
-export const MAPS = { steel: 'Steel Cube', sphere: 'The Sphere', deep: 'The Deep' };
+export const MAPS = { steel: 'Steel Cube', sphere: 'The Sphere', deep: 'The Deep', hull: 'The Hull' };
 export const DEFAULT_MAP = 'sphere';
 // rooms for development only: createWorld takes them, and no menu, room server or agent offers them (those read MAPS).
 // 'dojo' is a bare cube 28 m wall to wall for trying a fight in: the same gates, a few small stars, nothing far away
@@ -123,7 +123,7 @@ export const IMPACT_TIERS = ['none', 'stagger', 'legs', 'full'];
 // the forest is 160 x 90 x 160 m: six rows of six trunks 21 m apart with a clear strip 23 m deep at each end, and 90 m tall so the tallest trunk (80 m) has 10 m of sky over it and a rope from the ground (GRAV.rope, 60 m) reaches most of the way up
 // the lab is 60 x 30 x 60 m: a 15 m giant stands in it with 15 m over its head, and a 12 m sword swung from its nape (12.5 m up) clears the ceiling and the walls. No gates: its walls are whole
 // the wilds are 1000 x 160 x 1000 m: the room's floor is under the ground's blocks everywhere, and its walls are the edge of the map (wilds.js)
-const ROOM_SIZE = { steel: { h: 60, r: 66 }, sphere: { h: 60, r: 66 }, deep: { h: 110, r: 121 }, dojo: { h: 14, r: 15.4 }, forest: { h: 80, r: 88, hx: 80, hy: 45, gravity: 1 }, wilds: { h: 500, r: 550, hx: 500, hy: 80, gravity: 1, gates: false }, deepwood: { h: 1000, r: 1100, hx: 1000, hy: 110, gravity: 1, gates: false }, lab: { h: 30, r: 33, hx: 30, hy: 15, gravity: 1, gates: false } };
+const ROOM_SIZE = { steel: { h: 60, r: 66 }, sphere: { h: 60, r: 66 }, deep: { h: 110, r: 121 }, hull: { h: 90, r: 99 }, dojo: { h: 14, r: 15.4 }, forest: { h: 80, r: 88, hx: 80, hy: 45, gravity: 1 }, wilds: { h: 500, r: 550, hx: 500, hy: 80, gravity: 1, gates: false }, deepwood: { h: 1000, r: 1100, hx: 1000, hy: 110, gravity: 1, gates: false }, lab: { h: 30, r: 33, hx: 30, hy: 15, gravity: 1, gates: false } };
 // does a room have gates in its z walls? Every room but one whose size says `gates: false`
 export const mapGates = map => !(Object.hasOwn(ROOM_SIZE, map) && ROOM_SIZE[map].gates === false);
 export const mapGravity = map => (Object.hasOwn(ROOM_SIZE, map) && ROOM_SIZE[map].gravity || 0) * GRAV.g;
@@ -240,6 +240,10 @@ export const FLAG = { mass: 8, r: 0.7, throwSpeed: 14, touch: 1.7, returnAfter: 
 // cd: seconds between shots. Its spread, in degrees: braced (holding a surface, on frozen legs, or holding a body) it is `braced`; otherwise loose + perSpeed for each m/s + perSpin for each rad/s of tumble;
 // stagger: more, either way, for a moment after a kick. recoil: m/s back along the shot for a shooter holding nothing
 export const M24 = { cd: 1.5, braced: 0, loose: 0.6, perSpeed: 0.2, perSpin: 0.3, stagger: 0.75, recoil: 0.8 };
+// The machine gun (mg.js), an emplacement a map places (battles.HULL.guns). reach: metres from its seat a soldier takes it from. seat, muzzle: metres off the deck, along the gun's up, its gunner sits
+// and its shots leave from. cd: seconds between shots; spread: degrees. low: the least the aim's dot with the gun's up may be (it cannot shoot down through its deck).
+// heat: what a shot adds; cool: what a second takes off; at 1 it stops for jam seconds. crate: seconds before the same soldier is given grenades again
+export const MG = { reach: 3, seat: 1.07, muzzle: 1.9, cd: 0.07, spread: 0.9, low: -0.15, heat: 0.025, cool: 0.12, jam: 2, crate: 20 };
 // The freeze grenade (grenade.js). speed: m/s it leaves the hand at, on top of the thrower's own (a thrown blade's is BLADE.speed); mass: kg, for the thrower's recoil. cd: seconds between throws.
 // fuse: seconds until it bursts by itself; arm: seconds before its own thrower's suit sets it off (anyone else's does at once). size: its radius against the room and a suit (m).
 // keep: the share of its speed it keeps after a bounce; thud: m/s into a surface under which a bounce is not worth an event.

@@ -345,7 +345,8 @@ export function throwBlade(s, aim) {
 // anyone who can use a blade and has none takes one by touching it (the one who just threw it gets a moment's grace)
 // (where suits carry two swords, a suit with one can take another)
 const armed = o => o.blade && (!W.twin || o.blade2), give = o => { if (o.blade) o.blade2 = true; else { o.blade = true; if (!o.hand && !o.stowed) o.hand = 'blade'; } }, lose = d => { if (d.blade2) d.blade2 = false; else { d.blade = false; afterLosing(d); } };
-const canTake = o => !(o.orb || armed(o) || o.zombie || o.full || o.dormant || o.fr.arms || o.carry);
+// (in a mixed battle a soldier whose own loadout has no blade takes none)
+const canTake = o => !(o.orb || armed(o) || o.zombie || o.full || o.dormant || o.fr.arms || o.carry || (o.arms && !carries(W, 'blade', o)));
 function pickUp(b) {
   for (const o of W.soldiers) {
     if (!canTake(o) || (o.id === b.owner && W.time - b.t < 0.5)) continue;
@@ -357,7 +358,7 @@ function pickUp(b) {
 }
 // the nearest frozen body within `range` whose blade `s` could take; `w` so the client can ask a mirror
 export function armedBody(s, range, w = W) {
-  if (s.orb || !canTake(s) || !carries(w, 'blade')) return null;
+  if (s.orb || !canTake(s) || !carries(w, 'blade', s)) return null;
   let best = null, bd = range * range;
   for (const o of w.soldiers) { if (!o.full || !o.blade || o.dormant) continue; const d = o.pos.distanceToSquared(s.pos); if (d <= bd) { bd = d; best = o; } }
   return best;

@@ -55,20 +55,21 @@ export function pilotStats(s) { return s && s.pilot != null ? W.pilots[s.pilot].
 // resolve a shot along dir (unit). `cast` may be passed in when the caller already traced it
 // m24: the beam is an M24's. It goes through suits frozen whole, and the first live soldier it meets is locked whole, whatever part it lands on: a frozen part absorbs nothing
 // (the lock is a torso's freeze, so the spawn grace, a chest plate and an orb answer it as they answer a shot). Its event says so, and names the frozen suits it passed
-export function fireRay(shooter, origin, dir, cast, sentBack = false, m24 = false) {
+// tag: another weapon's name for the shot's event (a machine gun's 'mg'): a flash shot in every other way
+export function fireRay(shooter, origin, dir, cast, sentBack = false, m24 = false, tag = null) {
   const d = _d.copy(dir).normalize();
   const through = m24 ? [] : null, c = cast || castShot(shooter, origin, d, through);
   const end = origin.clone().addScaledVector(d, Math.min(c.t, 400));
   shooter.shots++;
   const ps = pilotStats(shooter); if (ps) ps.shots++;
-  const result = { hit: null, part: null, absorbed: false, full: false, end }, more = m24 ? { weapon: 'm24', through: through.map(s => s.id) } : null;
+  const result = { hit: null, part: null, absorbed: false, full: false, end }, more = m24 ? { weapon: 'm24', through: through.map(s => s.id) } : tag ? { weapon: tag } : null;
   // a flash beam gives the shooter away: whoever it hits, or passes close to, knows where it came from
   alert(shooter, c.hit, origin, d, c.t);
   // a blade held up in the way stops it. In the guard's first moment it goes back out along the guard's own look, once: a shot already sent back is not sent back again
   if (c.hit && !sentBack && stops(c.hit, d, end)) {
     const g = c.hit; result.hit = g; result.absorbed = result.guarded = true; if (ps) ps.absorbed++;
     emit('shot', { id: shooter.id, army: shooter.army.id, from: origin.toArray(), to: end.toArray(), hit: g.id, part: null, absorbed: true, full: false, guarded: true, ...more });
-    if (guardStops(g, shooter, 'shot', end)) result.back = fireRay(g, end, _aim.copy(g.aim), null, true, m24);
+    if (guardStops(g, shooter, 'shot', end)) result.back = fireRay(g, end, _aim.copy(g.aim), null, true, m24, tag);
     return result;
   }
   if (c.hit) {

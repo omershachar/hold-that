@@ -103,8 +103,8 @@ test('the swap key goes from the M24 to the blade and back, and only the blade c
   at(w, a, [0, 0, -12], { throw: true }); step(w); assert.equal(a.blade, false); assert.equal(a.hand, 'm24', 'the blade thrown, the rifle stays in hand');
 });
 
-test('a mirror shows the M24 in a soldier\'s hand, at protocol 15', () => {
-  const { w, a } = room(); assert.equal(PROTOCOL, 15);
+test('a mirror shows the M24 in a soldier\'s hand, since protocol 15', () => {
+  const { w, a } = room(); assert.ok(PROTOCOL >= 15);
   const m = createMirror(worldConfig(w)); applySnapshot(m, JSON.parse(JSON.stringify(encodeSnapshot(w))), 0); bind(w);
   assert.equal(m.soldiers[a.id].hand, 'm24');
   at(w, a, [0, 0, -12], { swap: true }); step(w); applySnapshot(m, JSON.parse(JSON.stringify(encodeSnapshot(w))), 0.05); assert.equal(m.soldiers[a.id].hand, 'blade');

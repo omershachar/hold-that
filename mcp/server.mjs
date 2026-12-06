@@ -16,7 +16,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 import { LocalSession, RemoteSession } from '../src/agent/session.js';
 import { observe, asciiMap, label, aimPoint } from '../src/agent/agent.js';
-import { rayAABB, bind, canTakeover, isActive, EYE, GATE_Z, TAKEOVER_DELAY, CHARGE_TIME, KICK_POWER, isKick, enemyGateZ, V3, FIRE_CD, M24, GRENADE } from '../src/sim/index.js';
+import { rayAABB, bind, canTakeover, isActive, EYE, GATE_Z, TAKEOVER_DELAY, CHARGE_TIME, KICK_POWER, isKick, enemyGateZ, V3, FIRE_CD, M24, GRENADE, MIXED, isMixed } from '../src/sim/index.js';
 
 const PKG = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -77,9 +77,9 @@ export function buildServer() {
     side: z.number().int().min(0).max(1).default(0).describe('arena modes: which team you play'),
     seed: z.number().int().optional().describe('same seed, same battle: for reproducible runs'),
     reaction_time: z.number().min(0).max(2).default(0.25).describe('seconds of battle time each action costs'),
-    map: z.enum(['steel', 'sphere', 'deep']).optional().describe('the room: the glass sphere with octahedral stars (the default), the steel cube, or The Deep, nearly twice its size'),
-    arms: z.enum(['standard', 'guns', 'blades']).optional().describe('gun and blade, guns only, or blades only'),
-    lines: z.boolean().optional().describe('false: a battle with no lines, for anyone'),
+    map: z.enum(['steel', 'sphere', 'deep', 'hull']).optional().describe('the room: the glass sphere with octahedral stars (the default), the steel cube, The Deep, nearly twice its size, or The Hull: the top of a ship in open space, with big stars of many sizes and a machine gun on its bridge (hold grab beside it to take it, fire fires it)'),
+    arms: z.enum(['standard', 'guns', 'blades', 'sniper', 'grenadier', 'mixed']).optional().describe('gun and blade, guns only, blades only, sniper (M24 and blade), grenadier (gun, blade, two grenades), or mixed: every soldier a loadout of its own, and you pick yours with pick_arms'),
+    lines: z.union([z.boolean(), z.literal('endless')]).optional().describe("false: a battle with no lines, for anyone; 'endless': a line fired uses none up"),
     team: z.array(z.number().int().min(1).max(40)).length(2).optional().describe('[your side, their side]'),
   }, async ({ battle, difficulty, seed, reaction_time, side, map, arms, lines, team }) => {
     if (S) S.close();
@@ -145,6 +145,12 @@ export function buildServer() {
   });
   tool('guard', 'Hold the ice blade up in front of you (on), or lower it (off). It draws the blade if it is on your back. While it is up it stops shots, cuts and thrown blades that come from within about 50 degrees of where you look, and nothing from behind; you cannot cut, shoot or throw (slash, fire and throw_blade lower it for themselves). Timing is the skill: in the first 0.2 s after it goes up, a shot is sent back along your look (so look at the shooter) and a cutter is staggered for 0.75 s. That first moment only opens if the guard was down for 0.6 s before. A block after it knocks the blade down for 0.6 s.', { on: z.boolean().default(true) }, async ({ on }) => {
     need(); S.view.guard = on; await S.act(); const s = me(); return { did: !on ? 'guard lowered' : s.guard ? 'guard up' : `no guard: ${s.fr.arms ? 'arms frozen' : s.carry ? 'both hands on the flag' : !s.blade ? 'no blade' : 'the blade is not up yet, or was just knocked down'}` };
+  });
+
+  tool('pick_arms', 'In a battle with mixed arms, pick the loadout you carry: standard (gun and blade), guns, blades, sniper (M24 and blade) or grenadier (gun, blade, two grenades). In the first 5 s of a suit it is in your hands at once; later it comes with your next suit.', { arms: z.enum(MIXED.pick) }, async ({ arms }) => {
+    need(); if (!isMixed(S.world)) return { did: 'nothing: this battle has one loadout for everyone' };
+    S.view.edges.arm = arms; await S.act(); const s = me();
+    return { did: s.arms === arms ? `you carry: ${arms}` : `your next suit carries: ${arms} (now: ${s.arms})` };
   });
 
   tool('swap_weapon', 'Put the next weapon you carry in your hand: the gun or the M24, the blade from your back, a grenade where the loadout has them. With the blade out fire() cuts; with a grenade in hand fire() throws it.', {}, async () => {

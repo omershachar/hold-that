@@ -23,3 +23,8 @@ test('a room made with the swing asked for starts a battle that has it', async (
 test('a room made without it, or with anything but true, starts a battle that cuts at once', async () => {
   for (const extra of [{}, { swing: 1 }, { swing: 'yes' }]) { const { made, started } = await room(extra); assert.equal(made.config.swing, false); assert.ok(!started.config.swing); }
 });
+
+test('a room made with endless ropes starts a battle that has them, and anything else is plain on or off', async () => {
+  const endless = await room({ lines: 'endless' }); assert.equal(endless.made.config.lines, 'endless'); assert.equal(endless.started.config.lines, 'endless');
+  for (const [extra, want] of [[{}, true], [{ lines: false }, false], [{ lines: 'forever' }, true]]) { const { made, started } = await room(extra); assert.equal(made.config.lines, want); assert.equal(started.config.lines, want); }
+});
