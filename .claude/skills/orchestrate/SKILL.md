@@ -11,7 +11,7 @@ You plan, brief, check and record. The agents in `.claude/agents/` build: `sim-r
 
 | # | Step | How |
 |---|---|---|
-| 1 | Cut the task narrow | One goal, one role, files that no other running agent touches, under 30 minutes. Two roles means two tasks. |
+| 1 | Cut the task narrow | One goal, one role, files that no other running agent touches, under 30 minutes. Two roles means two tasks. Before sending, read the role's own file list in `.claude/agents/<role>.md` and take out of the brief every file outside it (`tools/`, `docs/`, `server/`, `mcp/` are not sim-rules' or client-screens'): three briefs on 2026-12-07 came back half done for this. |
 | 2 | Give it a place | The writing agents start in a worktree of their own (`isolation: worktree`). In the brief: a branch name and a port, `8810` upward, one an agent, never reused while it runs. |
 | 3 | Brief it | The template below. The brief stands alone: the agent knows nothing you did not write. |
 | 4 | Go on | Do not wait on it or on CI. Start the next task; look when the notice comes. |
