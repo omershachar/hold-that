@@ -20,6 +20,7 @@ import { buildHullShip } from './hull.js';
 import { buildSphereRoom, HULL_SUN, starGeometry, starMaterial, orbDarkMaps, orbLitMap, lightOf, tintAt, STAR_NEON } from './sphere.js';
 import { solveArm, poseLegs, HIP, LEG, swordHands, TWIN, SHIELD, shielding } from './rig.js';
 import { nearestSurface } from '../sim/physics.js';
+import { haloFade } from './reel.js';
 import { trunkRadius, canopyMasses, treeRand, SIDES, ROOTS, DENT } from './forest.js';
 import { springTo, springVec, leanOf, LEAN, rollPose, ROLL, stumble, collapse, COLLAPSE, swingTwist, followBlade, kick, spring } from './motion.js';
 import { makeFigures, dropFigures, poseFigures, figureEvent, mouthOf, setFigureGore, setFigureBleed, setFigureDetail } from './giantfig.js';
@@ -1353,7 +1354,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
           arcTrail.setMatrixAt(ai, boneMatrix(ORIGIN, NO_TURN, _v2, _v3, 0.035, 0.035, 1)); arcTrail.setColorAt(ai++, _c.copy(armyCol).lerp(WHITE, 0.55).multiplyScalar(ink ? 0.5 : 0.75 * k)); } } }
     if (s.torn && goreOn) tearDraw(s, A, i, pos, q, sc, pl ? PILOT_SUIT : col);
     if (s.whip) { // a tell at any range: the shell, and a short trail along the line it is on
-      if (wi < 32) { _v.copy(pos).addScaledVector(s.up, 0.25); _s.setScalar((0.95 + Math.sin(now / 45) * 0.07) * sc); _m4.compose(_v, q, _s); whipShell.setMatrixAt(wi++, _m4); }
+      if (wi < 32 && s !== starMark.s) { _v.copy(pos).addScaledVector(s.up, 0.25); _s.setScalar((0.95 + Math.sin(now / 45) * 0.07) * sc); _m4.compose(_v, q, _s); whipShell.setMatrixAt(wi++, _m4); }
       if (Math.random() < dt * 70) emit(_v.copy(pos).addScaledVector(s.up, 0.25), V3(), WHIP_GLOW, 0.3, 0.4, 2, 0.4);
     }
     if (pl && !s.full && !s.disabled && !s.zombie && rangeMark(pos.distanceTo(_camW), _mk).k > 0) { // the side's mark over a pilot past 40 m
@@ -1597,6 +1598,30 @@ export function setHurtLook(on) {
   if (on) { FROZEN_COLOR.setHex(HURT_RED); frostMesh.material.color.setRGB(0.97, 0.96, 0.92); frostMesh.material.opacity = 0.3; /* a faint pale shell: it reads on either army, on the ground and on a trunk */ }
 }
 
+/* The showreel's star: a hairline halo round its helmet, turned to the camera, and a thin light it trails, both in its army's colour. Only the title's reel marks a suit (main.js reelCamera):
+   the hero is told from the rest at 40 px. The halo is for a small star (reel.js haloFade): whole under 50 px of suit on the screen, not drawn at all from 110 px up, where the suit reads
+   by itself. s: the suit, or null to put the mark away. The heat shell of a whip is not drawn round the marked suit: from the reel's camera it was an orange bubble that hid the hero */
+const STAR_TRAIL = 28, STAR_STEP = 0.04;
+const starRing = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.011, 6, 48), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }));
+const starTrail = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+starTrail.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(STAR_TRAIL * 3), 3)); starTrail.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(STAR_TRAIL * 3), 3));
+for (const m of [starRing, starTrail]) { m.visible = false; m.frustumCulled = false; scene.add(m); }
+const starMark = { id: -1, world: null, s: null, t: 0, c: new THREE.Color() };
+export function setStarMark(s, color = null, cam = null, dt = 0, world = null) {
+  const on = !!s && !!color && !!cam && !s.dormant; starRing.visible = starTrail.visible = on; starMark.s = on ? s : null; if (!on) { starMark.id = -1; starMark.world = null; return; }
+  const p = s.rpos || s.pos, P = starTrail.geometry.attributes.position, C = starTrail.geometry.attributes.color, a = P.array, c = starMark.c.copy(color).lerp(WHITE, 0.25).multiplyScalar(1.5);
+  starRing.position.copy(p).addScaledVector(s.up, 0.82); starRing.quaternion.copy(cam.quaternion); starRing.material.color.copy(c);
+  // (how high the suit is on the real screen: by its depth in front of the camera and the camera's own lens, which is the whole screen's whether or not the picture is shifted in it)
+  const depth = _v.copy(p).sub(cam.position).dot(_v2.set(0, 0, -1).applyQuaternion(cam.quaternion)), px = 1.8 / Math.max(0.5, depth) * renderer.domElement.clientHeight / 2 / Math.tan(cam.fov * Math.PI / 360), k = haloFade(px);
+  starRing.material.opacity = 0.9 * k; starRing.visible = k > 0.01;
+  // (another suit, another world, or a jump: the trail starts again where the suit is)
+  const fresh = starMark.id !== s.id || starMark.world !== world || Math.abs(a[0] - p.x) + Math.abs(a[1] - p.y) + Math.abs(a[2] - p.z) > 8;
+  if (fresh) { for (let i = 0; i < STAR_TRAIL; i++) { a[i * 3] = p.x; a[i * 3 + 1] = p.y; a[i * 3 + 2] = p.z; } starMark.id = s.id; starMark.world = world; starMark.t = 0; }
+  starMark.t += dt; if (starMark.t >= STAR_STEP) { starMark.t = 0; a.copyWithin(3, 0, (STAR_TRAIL - 1) * 3); }
+  a[0] = p.x; a[1] = p.y; a[2] = p.z; P.needsUpdate = true;
+  for (let i = 0; i < STAR_TRAIL; i++) { const f = (1 - i / STAR_TRAIL) ** 2 * 0.8; C.array[i * 3] = c.r * f; C.array[i * 3 + 1] = c.g * f; C.array[i * 3 + 2] = c.b * f; } C.needsUpdate = true;
+}
+
 /* capture-the-flag: a flag on a pole, a cloth that ripples, a ring where it lives */
 const flagVis = [0, 1].map(side => {
   const g = new THREE.Group(); g.visible = false; scene.add(g);
@@ -1611,6 +1636,18 @@ export function setFlags(world, colors) {
   flagVis.forEach((v, i) => { const on = !!world.flags; v.g.visible = v.home.visible = on; if (!on) return;
     const c = new THREE.Color(colors[i]); v.cloth.material.color.copy(c); v.cloth.material.emissive.copy(c).multiplyScalar(0.6); v.glow.color.copy(c);
     v.home.material.color.copy(c).multiplyScalar(1.8); v.home.position.copy(world.flags[i].home); });
+}
+/* The scene's materials built ahead of the picture that needs them, in the background where the browser can (KHR_parallel_shader_compile): resolves when they are ready.
+   flags: with the two flag lamps counted in or not (a flag room lights two lamps more, and the renderer builds every lit material again for a new number of lamps).
+   They are built for the target the picture is really drawn into: with bloom on that is the composer's, whose colour space and tone mapping are part of a material's program, so
+   materials built for the canvas (as warmFlags did) were built again at the cut all the same: 12 programs and 200 ms */
+export function warmScene(cam, flags = false) {
+  if (!renderer.compileAsync) return Promise.resolve(false);
+  const was = renderer.getRenderTarget(), vis = flagVis.map(v => [v.g.visible, v.home.visible]); let p = null;
+  for (const v of flagVis) v.g.visible = v.home.visible = !!flags;
+  try { if (useBloom() && bloom.strength > 0) renderer.setRenderTarget(composer.readBuffer); p = renderer.compileAsync(scene, cam); } catch { p = null; }
+  renderer.setRenderTarget(was); flagVis.forEach((v, n) => { v.g.visible = vis[n][0]; v.home.visible = vis[n][1]; });
+  return Promise.resolve(p).then(() => true, () => false);
 }
 export function renderFlags(world) {
   if (!world.flags) return;

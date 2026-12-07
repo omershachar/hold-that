@@ -63,6 +63,19 @@ async function viewChecks({ browser, url, check, watch }) {
   const side = await open({ ...SIDEWAYS, touch: true }); await battle(side.page, 'tdm'); await frames(side.page);
   const opened = await read(side.page); r = await rotate(side.page, UPRIGHT);
   check('view: a battle opening on its side has no hint, and turning it upright shows it', !opened.hint && r.hint, { opened: opened.hint, upright: r.hint }); await side.ctx.close();
+  // the title's showreel on a phone: the suit the camera is with stays on the part of the screen the menu leaves free. The menu's rectangle is the page's own (`#title .title-col`), the suit is put
+  // through the page's own camera, and the clock is held: a tick a frame, read in the page as each frame is drawn. Two clips, from their start and from five seconds in, the camera given 15 frames to settle
+  const filmed = (page, skip) => page.evaluate(skip => new Promise(done => { const b = __battleroom, c = b.camera, m = document.querySelector('#title .title-col').getBoundingClientRect(), v = new b.THREE.Vector3(), out = []; let f = 0; if (skip) b.step(skip);
+    const each = () => {
+      if (f >= 15) { const r = b.reel, s = r.playing ? b.world.soldiers[r.on] : null; if (!s) out.push({ kind: r.kind, ok: false }); else { v.copy(s.rpos || s.pos).applyMatrix4(c.matrixWorldInverse); const front = v.z < 0; v.applyMatrix4(c.projectionMatrix); const x = Math.round((v.x + 1) / 2 * innerWidth), y = Math.round((1 - v.y) / 2 * innerHeight);
+        out.push({ kind: r.kind, x, y, ok: front && x >= 0 && x <= innerWidth && y >= 0 && y <= innerHeight && !(x >= m.left && x <= m.right && y >= m.top && y <= m.bottom) }); } }
+      if (++f >= 40) return done({ menu: [m.left, m.top, m.right, m.bottom].map(Math.round), out }); b.step(1); requestAnimationFrame(each); };
+    requestAnimationFrame(each); }), skip);
+  const reel = await open({ ...UPRIGHT, touch: true }), clear = [];
+  for (const vp of [UPRIGHT, SIDEWAYS]) { await rotate(reel.page, vp);
+    for (const n of [0, 4]) { const did = await reel.page.evaluate(n => { __battleroom.setManual(true); return __battleroom.reel.jump(n); }, n); await frames(reel.page, 3);
+      for (const skip of [0, 300]) { const s = await filmed(reel.page, skip), bad = s.out.filter(p => !p.ok); clear.push({ size: `${vp.width}x${vp.height}`, clip: n, from: skip, did, menu: s.menu, read: s.out.length, kinds: [...new Set(s.out.map(p => p.kind))].join(), bad: bad.length, first: bad[0] }); } } }
+  check('view: at 390x844 and 844x390 the suit the showreel\'s camera is with is on the screen and outside the menu\'s rectangle in every frame read, of two clips', clear.length === 8 && clear.every(c => c.did === true && c.read === 25 && c.bad === 0), clear); await reel.ctx.close();
 
   /* ---------- a desktop ---------- */
   const d = await open({ width: 1280, height: 720 });

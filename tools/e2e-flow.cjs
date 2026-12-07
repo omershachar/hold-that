@@ -24,8 +24,8 @@ async function flowChecks({ browser, check, watch }) {
   const BRUTAL = (await import('../src/client/tune.js')).PRESETS.find(p => p.id === 'brutal').vals; // the Brutal preset's own numbers
   const { createGameServer } = await import('../server/app.mjs');
   const serve = async () => { const app = createGameServer({ multiplayer: true, diagnostics: false }), { port } = await app.listen(0, '127.0.0.1'); return { app, url: `http://127.0.0.1:${port}/` }; };
-  const open = async (url, opts = {}) => {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block', ...opts }); await ctx.addInitScript(slowLink);
+  const open = async (url, { init, ...opts } = {}) => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block', ...opts }); await ctx.addInitScript(slowLink); if (init) await ctx.addInitScript(init);
     const page = await ctx.newPage(); watch(page);
     await page.goto(url); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 240000 });
     return page;
@@ -47,6 +47,71 @@ async function flowChecks({ browser, check, watch }) {
     help: async page => { await overMenus.pause(page); await page.click('#pauseHelp'); await until(page, () => __battleroom.state.mode === 'help'); },
     settings: async page => { await overMenus.pause(page); await page.click('#pauseSettings'); await until(page, () => __battleroom.state.mode === 'settings'); },
   };
+
+  /* ---------- the title's showreel: a visit's first title plays clips of recorded battles behind the menu, then the ordinary battle. Every other page of these suites opens with it off ---------- */
+  {
+    const { reelClips, reelPicked, REEL_SHOTS, REEL_SECONDS } = await import('../src/client/reel.js'), { SHOWREEL } = await import('../src/sim/index.js'), CLIPS = reelPicked(reelClips(SHOWREEL)), ticksOf = i => CLIPS[i].to - CLIPS[i].from;
+    // recorded in the page as it happens: the menu hidden while the page loads, and how many pictures had been drawn, and whether the battle was yet behind it, when it was shown
+    const reveal = () => document.addEventListener('DOMContentLoaded', () => { const t = document.getElementById('title'); window.__reveal = { hid: !t.classList.contains('ready') && getComputedStyle(t.querySelector('#startBtn')).visibility === 'hidden', drawn: null, lit: null };
+      new MutationObserver(() => { if (__reveal.drawn === null && t.classList.contains('ready')) { __reveal.drawn = __battleroom.renderer.info.render.frame; __reveal.lit = t.classList.contains('lit'); } }).observe(t, { attributes: true, attributeFilter: ['class'] }); });
+    const reelOn = page => until(page, () => { const r = __battleroom.reel; return r.playing && r.kind !== null; }, 60000);
+    // the battle behind the title when no reel is on: nobody's seat, the slow orbit 46 m out at 70 degrees, the lens straight
+    const ordinary = page => page.evaluate(() => { const b = __battleroom, c = b.camera, r = b.reel; return { playing: r.playing, clip: r.clip, kind: r.kind, mode: b.state.mode, attract: !!b.state.attract, fov: c.fov, out: +Math.hypot(c.position.x, c.position.z).toFixed(2), shifted: !!(c.view && c.view.enabled) }; });
+    const isOrdinary = o => !o.playing && o.clip === -1 && o.kind === null && o.mode === 'title' && o.attract && o.fov === 70 && Math.abs(o.out - 46) < 0.01 && !o.shifted;
+    const { app, url } = await serve(), page = await open(url, { reel: true, init: reveal });
+    const on = await reelOn(page), first = await page.evaluate(() => { const b = __battleroom, r = b.reel; return { playing: r.playing, clip: r.clip, kind: r.kind, clips: r.clips.length, attract: !!b.state.attract, mode: b.state.mode, ready: document.getElementById('title').classList.contains('ready'), reveal: window.__reveal, gun: b.viewModel.visible }; });
+    check('flow: a visit\'s first title plays the showreel behind the menu, on one of its clips and one of its shots', on && first.playing && first.mode === 'title' && first.attract && first.clips === CLIPS.length && Number.isInteger(first.clip) && first.clip >= 0 && first.clip < CLIPS.length && REEL_SHOTS.includes(first.kind), { on, ...first, reveal: undefined });
+    // (the battle comes in with its second picture, which may be after the reel's first shot is set: waited for, then read)
+    const lit = await until(page, () => document.getElementById('title').classList.contains('lit'), 30000);
+    const painted = await page.evaluate(() => { const b = __battleroom.reel.times.boot; return { menuAt: b.menuAt ?? null, menuPainted: b.menuPainted ?? null, draw1At: b.draw1At ?? null, litAt: b.litAt ?? null }; });
+    check('flow: the title\'s menu is hidden while the page loads, is shown before any picture of the battle behind it has been drawn, has been painted within 5 s of the page\'s start, and the battle comes in behind it afterwards', first.ready && !!first.reveal && first.reveal.hid && first.reveal.drawn === 0 && first.reveal.lit === false && typeof painted.menuPainted === 'number' && painted.menuPainted < 5000 && lit && painted.draw1At >= painted.menuPainted && painted.litAt >= painted.draw1At, { ...first.reveal, lit, ...painted });
+    // Play, a real click, while the reel is on. What the page holds at the end of that click is recorded in it
+    await page.evaluate(() => { const b = __battleroom; window.__reelWorld = b.world; document.getElementById('startBtn').addEventListener('click', () => { window.__played = { mode: b.state.mode, playing: b.reel.playing, attract: !!b.state.attract, own: b.world !== window.__reelWorld }; }); });
+    await page.click('#title #startBtn'); const started = await until(page, () => ['intro', 'play'].includes(__battleroom.state.mode)); await intoPlay(page); await frames(page, 3);
+    const drill = await page.evaluate(() => { const b = __battleroom, r = b.reel, c = b.camera; return { atClick: window.__played, mode: b.state.mode, battle: b.state.battle, training: !!b.state.training, playing: r.playing, clip: r.clip, kind: r.kind, shifted: !!(c.view && c.view.enabled), mine: !!b.player && b.world.soldiers.includes(b.player), reelWorld: b.world === window.__reelWorld, up: ['title', 'brief', 'modes'].filter(id => !document.getElementById(id).hidden), gun: b.viewModel.visible }; });
+    check('flow: Play during the showreel starts the drill in that click and the reel is gone: no clip, no reel shot, the lens straight, and the world on screen is the drill\'s with your own suit in it',
+      started && !!drill.atClick && ['intro', 'play'].includes(drill.atClick.mode) &&!drill.atClick.playing && !drill.atClick.attract && drill.atClick.own && drill.mode === 'play' && drill.battle === 0 && !drill.training && !drill.playing && drill.clip === -1 && drill.kind === null && !drill.shifted && drill.mine && !drill.reelWorld && drill.up.length === 0, { started, ...drill });
+    await page.keyboard.press('Escape'); await until(page, () => __battleroom.state.mode === 'pause'); await page.click('#pause #quitBtn'); const back = await until(page, () => __battleroom.state.mode === 'title'); await frames(page, 3);
+    const later = await page.evaluate(() => ({ gun: __battleroom.viewModel.visible, attract: !!__battleroom.state.attract, playing: __battleroom.reel.playing }));
+    // (drawn in the drill between the two, so "not drawn" is not a gun that is never drawn)
+    check('flow: your own gun is drawn in the drill and not over a menu\'s battle, the reel\'s or a later title\'s', first.gun === false && drill.gun === true && back && later.attract && later.gun === false, { reel: first.gun, drill: drill.gun, back, later });
+
+    // one clip at once, the clock held: the world behind the menu is that clip's recorded battle at its first tick
+    const N = 3, NEXT = (N + 1) % CLIPS.length;
+    const jumped = await page.evaluate(n => { const b = __battleroom; b.setManual(true); return { none: b.reel.jump(99), did: b.reel.jump(n) }; }, N); await frames(page, 3);
+    const world = () => page.evaluate(() => { const b = __battleroom, r = b.reel, w = b.world; return { playing: r.playing, clip: r.clip, kind: r.kind, on: r.on, seed: w.seed, map: w.map, tick: w.tick, suits: w.soldiers.length, star: r.playing ? !!w.soldiers[r.clips[r.clip].star] : false, pilots: w.pilots.length }; });
+    const isClip = (w, i) => w.playing && w.clip === i && w.seed === CLIPS[i].seed && w.map === CLIPS[i].config.map && w.tick === CLIPS[i].from && w.star && w.pilots === 0;
+    const at = await world();
+    check(`flow: jump(${N}) puts clip ${N} behind the menu: its battle's seed and room at the clip's first tick with its star in it, on a reel shot, and a clip that is not there is refused`, jumped.none === false && jumped.did === true && isClip(at, N) && REEL_SHOTS.includes(at.kind), { jumped, at, want: { seed: CLIPS[N].seed, map: CLIPS[N].config.map, tick: CLIPS[N].from } });
+    // the cut: the clip is stepped to its last tick but one, every frame from there is timed in the page, and one more tick ends the clip. The next clip's world is made ready a slice a frame
+    await page.evaluate(() => { const b = __battleroom, r = b.reel; b.step(r.clips[r.clip].to - r.tick - 1); window.__gaps = []; let last = 0; const f = t => { if (!window.__gaps) return; if (last) __gaps.push(t - last); last = t; requestAnimationFrame(f); }; requestAnimationFrame(f); });
+    const ready = await until(page, () => __battleroom.reel.ready, 60000); await page.evaluate(() => __battleroom.step(1));
+    const cut = await until(page, n => __battleroom.reel.clip === n, 60000, NEXT); await frames(page, 5);
+    const after = await world(), pace = await page.evaluate(() => { const g = window.__gaps, s = [...g].sort((a, b) => a - b), cuts = __battleroom.reel.times.cuts; window.__gaps = null; return { frames: g.length, worst: Math.round(s[s.length - 1]), usual: Math.round(s[s.length >> 1]), cut: cuts[cuts.length - 1] }; });
+    check(`flow: when clip ${N} ends the reel cuts to clip ${NEXT}: another battle's world at that clip's first tick, the title still up`, ready && cut && isClip(after, NEXT) && after.seed !== at.seed && await page.evaluate(() => __battleroom.state.mode === 'title' && !document.getElementById('title').hidden), { ready, cut, after, want: { seed: CLIPS[NEXT].seed, tick: CLIPS[NEXT].from } });
+    // (a second, or five of this machine's usual frames where it draws slowly: software rendering is a few frames a second)
+    check('flow: the page keeps drawing through the cut: no frame while the next clip is made ready, at the cut or after it takes over 150 ms on a page whose usual frame is under 25 (drawn in software: a second, or five usual frames)', cut && pace.frames >= 5 && pace.worst <= (pace.usual < 25 ? 150 : Math.max(1000, 5 * pace.usual)), pace);
+    // three minutes of reel, clip after clip with the clock held: the clip that is on when they pass plays out, and the ordinary battle follows it
+    const shown = [N, NEXT]; let ended = false;
+    for (let k = 0; k < 20 && !ended; k++) {
+      const was = shown[shown.length - 1];
+      await page.evaluate(() => { const b = __battleroom, r = b.reel; b.step(Math.max(0, r.clips[r.clip].to - r.tick)); });
+      await until(page, was => !__battleroom.reel.playing || __battleroom.reel.clip !== was, 90000, was);
+      const r = await page.evaluate(() => ({ playing: __battleroom.reel.playing, clip: __battleroom.reel.clip }));
+      if (!r.playing) ended = true; else if (r.clip === was) break; else shown.push(r.clip);
+    }
+    await frames(page, 3); const total = shown.reduce((s, i) => s + ticksOf(i), 0), calm = await ordinary(page);
+    check(`flow: the showreel fills ${REEL_SECONDS} seconds of title and no more than the clip they end in, and then the title is on the ordinary battle with its slow orbit at 70 degrees`, ended && total >= REEL_SECONDS * 60 && total - ticksOf(shown[shown.length - 1]) < REEL_SECONDS * 60 && isOrdinary(calm), { ended, shown, seconds: +(total / 60).toFixed(1), calm });
+    await page.context().close();
+    // less motion asked for, by the system: a reel that is playing gives way to the ordinary battle, and a title opened so never starts one
+    const quiet = await open(url, { reel: true }), played = await reelOn(quiet);
+    await quiet.emulateMedia({ reducedMotion: 'reduce' }); const gave = await until(quiet, () => !__battleroom.reel.playing, 30000); await frames(quiet, 3); const then = await ordinary(quiet);
+    await quiet.reload(); await quiet.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title' && document.getElementById('title').classList.contains('ready'), null, { polling: 250, timeout: 90000 }); await frames(quiet, 5);
+    const opened = await ordinary(quiet), never = await quiet.evaluate(() => __battleroom.reel.times.boot.clip === undefined && __battleroom.reel.times.cuts.length === 0);
+    check('flow: with reduced motion the showreel gives way to the ordinary battle with its slow orbit at 70 degrees, and a title opened so plays no clip at all', played && gave && isOrdinary(then) && isOrdinary(opened) && never, { played, gave, then, opened, never });
+    await quiet.context().close(); await app.close();
+  }
+  if (process.env.ONLY === 'reel') return;
 
   /* ---------- the title's menu: Play is a battle at once, Modes holds the rest, and a new player's first Play is the first flight ---------- */
   {

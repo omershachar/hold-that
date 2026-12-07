@@ -2,14 +2,14 @@
 // enemy commander that assigns toon roles, chases what it sees and can be fooled.
 // A bot's brain does one thing to the world: it fills in a command, the same one a pilot sends, and world.js applies it the same way. It reads what it likes and touches nothing.
 import * as THREE from 'three';
-import { H, GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, EYE, PUSH_MIN, PUSH_MAX, CHARGE_TIME, PILOT_CRAWL, KICK_POWER, TRIM, TUNE, BLADE, swordOf, ropeRangeOf, trimAccOf, whipOf, ARC, stylesOf, WHIP, LINE, STEP, SWING, HOLD, V3, clamp, quatFromUpFwd, dsin, dcos, sq } from './constants.js';
+import { H, GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, EYE, PUSH_MIN, PUSH_MAX, CHARGE_TIME, PILOT_CRAWL, KICK_POWER, TRIM, TUNE, BLADE, swordOf, ropeRangeOf, trimAccOf, whipOf, ARC, stylesOf, WHIP, LINE, STEP, SWING, HOLD, STAR, GRENADE, V3, clamp, quatFromUpFwd, dsin, dcos, sq } from './constants.js';
 import { WAIST_GAPS } from './battles.js';
 import { W, rand, log } from './ctx.js';
 import { canLine } from './line.js';
 import { pushExit, nearestSurface, los, blockingStar, nearestStar, bodyInReach, crawlAxes, sweepEnv, BODY_REACH, CATCH_SPEED } from './physics.js';
 import { isActive, aiAim } from './combat.js';
 import { armedBody, chainOpen, chopSign, arcTicks } from './blade.js';
-import { firearmOf, armsOf } from './weapons.js';
+import { firearmOf, armsOf, carries } from './weapons.js';
 import { join, blockOf, dissolve } from './formation.js';
 import { REVIVE_REACH } from './modes.js';
 import { forestThink } from './forestbot.js';
@@ -279,7 +279,7 @@ function botLine(s) {
   if (s.whip && t && isActive(t)) { _k.subVectors(t.pos, s.pos); if (_k.length() < whipOf(W) + R) { _k.normalize(); setAim(cmd, _k); cmd.slash = true; } return; }
   const l = s.line;
   if (l) { const sp = s.vel.length(), far = t && isActive(t); s.ai.lineFor -= STEP; if (!far || s.ai.lineFor <= 0 || (l.t > WHIP.after && sp > WHIP.min && _k.subVectors(t.pos, s.pos).normalize().dot(s.vel) > BOT_LINE.onLine * sp)) cmd.line = 0; return; }
-  if (!t || !isActive(t) || !s.blade || s.hand !== 'blade' || s.contact || s.hold || s.heldBy || !canLine(s) || W.time < (s.ai.lineT || 0)) return;
+  if (!t || !isActive(t) || !s.blade || (s.hand !== 'blade' && W.star !== s.id) || s.contact || s.hold || s.heldBy || !canLine(s) || W.time < (s.ai.lineT || 0)) return;
   const d = s.pos.distanceTo(t.pos), sp = s.vel.length(); if (d > BOT_LINE.far || d < BOT_LINE.near || sp < BOT_LINE.least) return; s.ai.lineT = W.time + BOT_LINE.every;
   // the star nearest them that is off this flight: a line straight ahead would only go slack. It looks there and presses, as anyone has to
   // (the stars whose middle is within a rope's range: those of the grid's square round it, in order, grid.js)
@@ -601,15 +601,70 @@ function bladeWork(s, t) {
   _e.copy(s.pos).addScaledVector(s.up, EYE); const d = t.pos.distanceTo(_e);
   // a bot draws when it is close, and goes back to the gun when the fight opens up again
   const c = s.ai.cmd;
-  const gun = firearmOf(W, s); if (!s.zombie && s.blade && gun) { if (d < R + swordOf(W) + 0.5 ? s.hand !== 'blade' : d > R + swordOf(W) + 2 && s.hand !== gun) c.swap = true; }
+  // (the star's hands are starHands')
+  const gun = firearmOf(W, s); if (!s.zombie && s.blade && gun && W.star !== s.id) { if (d < R + swordOf(W) + 0.5 ? s.hand !== 'blade' : d > R + swordOf(W) + 2 && s.hand !== gun) c.swap = true; }
   const real = (W.swing || TUNE.swing > 0) && !s.zombie; // the real swing: swingFight times the cut and the guard, every tick
   if (!real && d < R + (s.zombie ? BLADE.reach : swordOf(W)) - 0.2 && s.slashCd <= 0 && (s.blade || s.zombie) && !s.carry) { setAim(c, _a.subVectors(t.pos, _e).normalize()); c.slash = true; return true; }
   // a bot with its blade out keeps it up at whoever is close enough to cut it: between its own cuts, and as someone with a blade or claws comes in
   if (s.blade && !s.zombie && !s.carry && s.hand === 'blade' && d < R + swordOf(W) + 1.5 && (real ? t.zombie : s.slashCd > 0 || t.zombie || (t.blade && t.hand === 'blade'))) { setAim(c, _a.subVectors(t.pos, _e).normalize()); c.guard = true; return true; }
-  if (s.blade && !s.zombie && !s.carry && d > 6 && d < 22 && rand() < (W.arena ? 0.05 : 0.006) && los(_e, t.pos)) {
+  if (s.blade && !s.zombie && !s.carry && W.star !== s.id && d > 6 && d < 22 && rand() < (W.arena ? 0.05 : 0.006) && los(_e, t.pos)) { // (the star keeps its blade for cuts)
     setAim(c, _a.copy(t.pos).addScaledVector(t.vel, d / BLADE.speed).sub(_e).normalize()); c.throw = true; s.ai.cd = Math.max(s.ai.cd, 0.6); return true;
   }
   return false;
+}
+// in a world with a star (constants.STAR) a grenadier with no pilot throws its grenades as a pilot does: the swap key until one is in its hand, a think at a time, then the trigger where the target will be
+function lob(s, t) {
+  const a = s.ai, c = a.cmd, star = W.star === s.id; if (W.star == null || !(s.grenades > 0) || s.carry || s.zombie) { a.lob = false; return false; }
+  if (star) { if (!a.lob) { if (W.time < (a.lobT || 0)) return false; a.lobOn = bunch(s); if (!a.lobOn) return false; a.lob = true; } t = isActive(a.lobOn) ? a.lobOn : t; }
+  const d = t.pos.distanceTo(s.pos);
+  if (!star && !a.lob) { if (W.time < (a.lobT || 0) || d < STAR.lob[0] || d > STAR.lob[1] || rand() >= STAR.lobChance || !los(s.pos, t.pos)) return false; a.lob = true; }
+  if (s.hand !== 'grenade') { c.swap = true; return true; }
+  _e.copy(s.pos).addScaledVector(s.up, EYE); setAim(c, _a.copy(t.pos).addScaledVector(t.vel, d / GRENADE.speed).addScaledVector(s.vel, -d / GRENADE.speed).sub(_e).normalize()); c.fire = true; a.lob = false; a.lobT = W.time + (star ? STAR.lobWait : STAR.lobEvery); return true;
+}
+// two of the other side close together, in sight and in a throw's range of the star: the nearer to it of the nearest such pair, or null
+function bunch(s) {
+  const list = enemyList(s.army); let best = null, bd = Infinity;
+  for (const e of list) { if (!isActive(e)) continue; const d = e.pos.distanceTo(s.pos); if (d < STAR.lobAt[0] || d > STAR.lobAt[1] || d >= bd) continue;
+    if (list.some(o => o !== e && isActive(o) && o.pos.distanceToSquared(e.pos) < STAR.bunch * STAR.bunch) && los(s.pos, e.pos)) { bd = d; best = e; } }
+  return best;
+}
+/* the star's hands, every tick (constants.STAR): a cut at whoever of the other side is inside the blade's reach as it passes, and the weapon for the moment put in its hand by the swap key, a press a tick */
+function starHands(s) {
+  const c = s.ai.cmd, t = s.ai.target; if (s.fr.arms || s.carry || s.full) return;
+  _e.copy(s.pos).addScaledVector(s.up, EYE); const reach = R + swordOf(W) - 0.2;
+  if (s.blade && s.slashCd <= 0) { let o = null, bd = reach * reach; for (const e of enemyList(s.army)) { if (!isActive(e)) continue; const d2 = e.pos.distanceToSquared(_e); if (d2 < bd) { bd = d2; o = e; } }
+    if (o) { setAim(c, _a.subVectors(o.pos, _e).normalize()); c.slash = true; c.fire = false; return; } }
+  const d = t && isActive(t) ? t.pos.distanceTo(_e) : Infinity;
+  let want = s.ai.lob && s.grenades > 0 ? 'grenade' : s.blade && d < reach + STAR.draw ? 'blade' : d < STAR.gunIn ? 'gun' : 'm24';
+  if (!carries(W, want, s)) want = firearmOf(W, s) || s.hand; // (a star given other arms: the firearm it has)
+  if (s.hand !== want && !s.stowed && !c.fire) c.swap = true; // (a trigger already pressed this tick is pulled first: the swap waits a tick)
+}
+/* where the star goes (constants.STAR): from perch to perch, a shot or two from each, and now and then a launch straight past an enemy that carries the blade by it; shot at, it leaves at once */
+const _tg = V3(), _tn = V3(), _tv = V3();
+function starGoal(s) {
+  const a = s.ai, shot = W.time - (a.shotT ?? -9) < STAR.flinch, here = s.contact && s.contact.star;
+  // wherever a flight sets it down is its perch, as long as that is not their gate: a rifle's kick and a rope take it off the line it left on
+  if (!s.contact) a.flew = true; else if (a.flew && s.grab && a.hunt && !a.passing && s.pos.distanceToSquared(_tg.set(0, 0, GATE_Z[1 - s.army.side])) > STAR.gateOff * STAR.gateOff) { a.flew = false; a.hunt = s.pos.clone(); }
+  const on = !!a.hunt && !a.passing && !!s.contact && s.pos.distanceToSquared(a.hunt) < STAR.onPerch * STAR.onPerch;
+  if (on && a.perchT == null) { a.perchT = W.time; a.perchShots = 0; }
+  // on its perch: it stays for a shot or two, unless it is fired at
+  // (its hand stays closed on it: a rifle fired from an open hand kicks the shooter off)
+  if (on) { if (!(a.shotT > a.perchT && W.time - a.perchT >= STAR.nerve) && a.perchShots < STAR.shots && W.time - a.perchT < a.stay) { if (!bodyInReach(s)) a.press = true; return { goal: s.pos.clone(), arrive: 99 }; } }
+  else if (a.hunt && W.time <= a.huntT) return { goal: a.hunt, arrive: 2.4 };
+  const foes = enemyList(s.army).filter(isActive); if (!foes.length) return null;
+  const gate = _tg.set(0, 0, GATE_Z[1 - s.army.side]), off2 = STAR.gateOff * STAR.gateOff, edge = !shot && !s.fr.legs && !s.fr.head && !s.fr.torso; a.perchT = null; a.passing = false; a.flew = false;
+  // the pass, now and then: straight at where the nearest will be, a blade's length to one side, and on beyond it; never into their gate
+  if (edge && s.contact && s.blade && rand() < STAR.passChance) { const e = nearestFoe(s), d = e.pos.distanceTo(s.pos);
+    if (d < STAR.passIn && d > STAR.pass && e.pos.distanceToSquared(gate) > off2 && los(s.pos, e.pos)) { const p = _tv.copy(e.pos).addScaledVector(e.vel, d / PUSH_MAX); _tn.subVectors(p, s.pos).normalize(); const side = V3().crossVectors(_tn, s.up); if (side.lengthSq() < 0.01) side.set(1, 0, 0);
+      const goal = p.clone().addScaledVector(_tn, STAR.beyond).addScaledVector(side.normalize(), STAR.aside); if (goal.distanceToSquared(gate) > off2) { a.hunt = goal; a.huntT = W.time + STAR.passFor; a.passing = true; return { goal, arrive: 2.4 }; } } }
+  // the next perch: the rim of a star a launch away, off their gate, no enemy inside the rifle's distance of it and as many in its sight as can be
+  // (the face of the star that looks at them: coverPointForStar's is the one away from the z it is given, so it is given theirs mirrored)
+  let best = null, bs = -Infinity, fz = 0; for (const e of foes) fz += e.pos.z / foes.length;
+  for (const st of W.cover) { if (st === here) continue; const p = coverPointForStar(st, 2 * st.c.z - fz, s.idx + st.i), L = p.distanceTo(s.pos); if (L < STAR.hopLen[0] || L > STAR.hopLen[1] || p.distanceToSquared(gate) < off2) continue;
+    let dn = Infinity, see = 0; for (const e of foes) { const d = e.pos.distanceTo(p); if (d < dn) dn = d; if (see < STAR.see && d >= STAR.stand[0] && d <= STAR.stand[2] && los(p, e.pos)) see++; } if (dn < STAR.stand[0]) continue;
+    const sc = see * STAR.seeW - Math.max(0, dn - STAR.stand[1]) * STAR.farW - (los(s.pos, p) ? 0 : STAR.blindW) + rand() * STAR.whim; if (sc > bs) { bs = sc; best = p; } }
+  if (!best) { const e = nearestFoe(s), st = nearestStar(_v.lerpVectors(s.pos, e.pos, STAR.back), x => x !== here); best = st ? coverPointForStar(st, e.pos.z, s.idx) : s.pos.clone(); }
+  a.hunt = best; a.huntT = W.time + STAR.fly; a.stay = STAR.hop[0] + rand(STAR.hop[1]); return { goal: best, arrive: 2.4 };
 }
 // the Drift smells the living: the nearest survivor anywhere in the room, no line of sight needed
 function nearestFoe(s, maxD = Infinity) {
@@ -618,6 +673,7 @@ function nearestFoe(s, maxD = Infinity) {
 }
 function arenaGoal(s) {
   if (s.zombie) { const t = s.ai.target; return t ? { goal: _v.copy(t.pos).addScaledVector(t.vel, 0.5).clone(), arrive: 0.3 } : { goal: V3(0, 0, 0), arrive: 6 }; }
+  if (W.star === s.id && !s.carry) { s.ai.cmd.tuck = true; return starGoal(s); } // the star hunts whatever the mode; with a flag in its hands it takes it home as anyone does
   if (W.arena === 'ctf') return ctfGoal(s);
   if (W.arena === 'survival') return survivorGoal(s);
   return huntGoal(s);
@@ -755,19 +811,21 @@ function brain(s, dt) {
   if (t) {
     t.lastSeen = W.time;
     const urgent = s.army.commander === 'ai' && Math.abs(t.pos.z - GATE_Z[s.army.side]) < 12; // someone on our gate: fire as fast as aiming allows
-    if (!bladeWork(s, t) && s.ai.cd <= 0 && s.hand && s.hand === firearmOf(W, s) && !c.swap && s.staggerT <= W.time && aiAim(s, t, c))
-      s.ai.cd = (W.arena ? (TUNE.arenaCd[0] + rand(TUNE.arenaCd[1])) * (W.sv ? 0.55 : 1) : s.army.side === 0 ? TUNE.ourCd[0] + rand(TUNE.ourCd[1]) : s.army.reaction * W.diff.enemyReact * (1.8 + rand(1.4))) * (urgent ? 0.45 : 1);
+    if (lob(s, t)) { /* a grenade is on its way to the hand, or out of it */ }
+    else if (!bladeWork(s, t) && s.ai.cd <= 0 && s.hand && (s.hand === firearmOf(W, s) || (W.star === s.id && s.hand === 'gun')) && !c.swap && s.staggerT <= W.time && aiAim(s, t, c))
+      s.ai.cd = W.star === s.id ? (s.hand === 'gun' ? 0 : (s.ai.perchShots = (s.ai.perchShots || 0) + 1, STAR.cd[0] + rand(STAR.cd[1]))) : (W.arena ? (TUNE.arenaCd[0] + rand(TUNE.arenaCd[1])) * (W.sv ? 0.55 : 1) : s.army.side === 0 ? TUNE.ourCd[0] + rand(TUNE.ourCd[1]) : s.army.reaction * W.diff.enemyReact * (1.8 + rand(1.4))) * (urgent ? 0.45 : 1);
   }
   if (handToHand(s) || s.block) { if (!s.grab) c.grab = false; return; }
   const spoil = lootGoal(s); if (spoil) { s.ai.goal = spoil.goal; s.ai.arrive = spoil.arrive; seek(s, spoil.goal, spoil.arrive); return; }
   // movement
-  const g = armsOf(W, s) === 'blades' && W.arena !== 'ctf' ? meleeGoal(s) : W.arena ? arenaGoal(s) : s.army.commander === 'human' ? toonGoal(s) : aiArmyGoal(s);
+  const g = armsOf(W, s) === 'blades' && W.arena !== 'ctf' ? meleeGoal(s) : W.arena ? arenaGoal(s) : W.star === s.id ? starGoal(s) : s.army.commander === 'human' ? toonGoal(s) : aiArmyGoal(s);
   if (g) { const via = W.arena ? null : viaGap(s.pos, g.goal, s.toon, s.army.commander === 'ai' ? s.army : null); if (via) { g.goal = via.clone(); g.arrive = 0; } s.ai.goal = g.goal; s.ai.arrive = g.arrive; seek(s, g.goal, g.arrive); } else { s.ai.goal = null; if (!s.grab) c.grab = false; }
 }
 function think(s, dt) {
   const c = s.ai.cmd;
   if (s.ai.keysOut) { s.ai.keysOut = false; c.move[0] = s.ai.keys[0]; c.move[1] = s.ai.keys[1]; } // the keys that picked a sweep were for that tick only
   brain(s, dt);
+  if (W.star === s.id) starHands(s);
   if (s.ai.coil) coilStep(s, dt);
   botTrim(s, dt); settle(s);
   if (W.swing || TUNE.swing > 0) swingFight(s);

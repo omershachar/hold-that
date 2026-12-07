@@ -253,6 +253,10 @@ body.touch #title .menu-item,body.touch #title .play-sub .pick{min-height:40px;m
 @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 #title.ready .logo,#title.ready .menu>*,#title.ready .title-strip{animation:rise .25s ease-out both;animation-delay:calc(var(--i,0) * 40ms)}
 #title:not(.ready)>*{visibility:hidden}
+/* the page's first title: the words are there at once, with no rise (main.js bootPaint) */
+#title.now .logo,#title.now .menu>*,#title.now .title-strip{animation:none}
+/* until the first picture of the room is drawn, a dark still of it stands in for it: the gate's warm disc far off, its rings, the night round them. Never plain black */
+#title:not(.lit){background:radial-gradient(circle at 68% 46%,rgba(255,170,110,.5) 0,rgba(255,120,70,.22) 3.5vmin,rgba(255,120,70,0) 9vmin),repeating-radial-gradient(circle at 68% 46%,rgba(150,70,70,0) 0,rgba(150,70,70,0) 11vmin,rgba(150,70,70,.16) 11.4vmin,rgba(150,70,70,0) 12vmin),radial-gradient(circle at 68% 46%,#111a26 0,#0a0f17 45vmin,#05080c 100vmax)}
 #title .menu>:nth-child(1){--i:1}#title .menu>:nth-child(2){--i:2}#title .menu>:nth-child(3){--i:3}#title .menu>:nth-child(4){--i:4}#title .menu>:nth-child(5){--i:5}#title .menu>:nth-child(6){--i:0}#title .menu>:nth-child(7){--i:6}#title .menu>:nth-child(8){--i:7}#title .title-strip{--i:8}
 #title.still .logo,#title.still .menu>*,#title.still .title-strip{animation:none}
 #title.still .menu-item{transition:none;transform:none}
@@ -261,6 +265,10 @@ body.touch #title .menu-item,body.touch #title .play-sub .pick{min-height:40px;m
   #title{background:linear-gradient(90deg,var(--shade-mid),var(--shade-0)),linear-gradient(0deg,var(--shade),var(--shade) 50%,var(--shade-mid) 72%,var(--shade-0) 92%)}
   #title .title-col{margin-top:auto}
   #title .title-strip{margin-top:var(--sp-4)}
+}
+/* a tall one: the menu and its strip are 625px of it, and the room above them is the showreel's, so the shade stops where the menu does */
+@media (max-width:640px) and (orientation:portrait) and (min-height:780px){
+  #title{background:linear-gradient(90deg,var(--shade-mid),var(--shade-0)) bottom/100% 640px no-repeat,linear-gradient(0deg,var(--shade),var(--shade) 420px,var(--shade-mid) 560px,var(--shade-0) 640px)}
 }
 /* a short screen (a phone on its side): Play to Giants in one column with no scrolling; Training opens along its row, and the strip goes to the bottom right */
 @media (max-height:500px){

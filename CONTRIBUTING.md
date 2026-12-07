@@ -189,6 +189,7 @@ A machine with no GPU draws about a frame a second, so the page's clock is faked
 | `pushDown/pushUp`, `playerFire`, `bladeSlash/bladeThrow` | Act as the player |
 | `freezeLegs()` | Freeze your legs as a hit does (nobody can freeze their own any more) |
 | `swings` | What your own blade has done since the page loaded, counted as the events arrive: `swings`, `chains`, `bites`, `strong`, `glances`, `clashes`, `won`. The sandbox's duel reads it |
+| `reel` | The title's showreel, read-only: `playing`, `clip` (its place among `clips`, -1 off), `clips` (`from`, `to`, `star` of each one played), `kind` (the shot the camera is on), `planned` (the shot the director asked for), `on`, `look` (suit ids), `why` (what the camera found wrong with the sides it tried), `safe` (the action's part of the screen), `tick`, `ready` (the next clip is at its start), `times` (`boot`: `menuAt`, `menuPainted`, `warmAt`, `draw1Ms`, `litAt`; `cuts`: `startMs`, `drawMs`, `programs` before and after; `warm`), and `jump(n)` (clip n at once) |
 | `freecam([x,y,z], [tx,ty,tz])` | Hold the camera somewhere to look at a body from outside; `freecam(null)` to return |
 | `forceFps(60)` | The frame rate auto quality judges, in the real frame loop; `tools/e2e-render.cjs` uses it, since software rendering can't reach 55 |
 | `tap(fn)` | For the workbench: `fn(world, 0)` just before every tick of this page's own world and `fn(world, 1)` just after it, before its events are drained; `tap(null)` takes it away |

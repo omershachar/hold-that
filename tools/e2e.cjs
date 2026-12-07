@@ -5,7 +5,7 @@
 //   npm run e2e -- <url> [shots-dir]      CHROME=<binary> uses another Chromium
 // The server must have multiplayer on (the default) for the multiplayer checks.
 // Software rendering is slow (~8 fps): checks step the sim by hand with setManual(true) + step(n).
-const { launch, wait, frames, seedSettings, flownPlayers } = require('./e2e-lib.cjs');
+const { launch, wait, frames, seedSettings, seedReelOff, flownPlayers } = require('./e2e-lib.cjs');
 // Settings is in tabs: a control's tab is picked before a hand reaches for it; the room, the arms and the teams are Settings → Play's, reached from the title's pointer
 const shown = (page, sel) => page.evaluate(sel => { const e = document.querySelector(sel), p = e && e.closest('#settings .set-pane'); if (p && p.hidden) __battleroom.showTab(p.dataset.tab); }, sel);
 const onMatch = async (page, ...sels) => { await page.click('#title #titlePick'); for (const sel of sels) await page.click('#settings .match ' + sel); await page.click('#settings #settingsClose'); };
@@ -83,7 +83,8 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   await page.click('#settingsBtn'); await shown(page, '#sDiff button[data-v="1"]'); await page.click('#sDiff button[data-v="1"]'); await shown(page, '#sPreview button[data-v="1"]'); await page.click('#sPreview button[data-v="1"]'); await shown(page, '#sFov'); await page.fill('#sFov', '80'); await page.dispatchEvent('#sFov', 'input'); await page.click('#settingsClose');
 
   // Reset to defaults: change one of everything by hand, then two real clicks. The defaults it must bring back are read off a page with nothing stored, as a new player has it
-  const fresh = await (async () => { const c = await _newContext({ viewport: { width: 1280, height: 720 } }), p = await c.newPage(); watch(p); await p.goto(URL_); await p.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 300000 }); // nothing stored is no Low graphics either: drawn in software its first frame took 50 to 85 s here, beside the other page, and over 90 on a runner
+  // (but for the showreel, off: the room read here is the ordinary battle's, the one the settings pick, not a recorded clip's)
+  const fresh = await (async () => { const c = await _newContext({ viewport: { width: 1280, height: 720 } }), p = await c.newPage(); await c.addInitScript(seedReelOff); watch(p); await p.goto(URL_); await p.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 300000 }); // nothing stored is no Low graphics either: drawn in software its first frame took 50 to 85 s here, beside the other page, and over 90 on a runner
     const f = await B(p, () => ({ set: JSON.parse(JSON.stringify(__battleroom.SET)), map: __battleroom.world.map })); await c.close(); return f; })();
   const F = fresh.set;
   const seeded = await B(page, () => { const st = __battleroom.store, keep = { standings: st.get('standings', {}), arenaStandings: st.get('arenaStandings', {}), unlocked: st.get('unlocked', 1), netName: st.get('netName', ''), netServer: st.get('netServer', ''), live: __battleroom.state.unlocked }; st.set('standings', { 0: { score: 1234, rank: 'Ace', time: 60, how: 'gate', result: 'win', diff: 1, medals: [] } }); st.set('arenaStandings', { tdm: { score: 77, rank: 'Vet' } }); st.set('unlocked', 3); st.set('netName', 'Bean'); st.set('netServer', 'wss://example.test'); __battleroom.state.unlocked = 3; return keep; });

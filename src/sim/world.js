@@ -6,9 +6,9 @@
 //   setCommand(w, pilotId, cmd);  // any time; edge actions are kept until the next step consumes them
 //   step(w);                      // advances STEP seconds; w.events holds what happened
 import * as THREE from 'three';
-import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, STYLE_NAMES, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, DUEL_START, GROUND_START, GRAV, HY, mapGravity, trimAccOf, mapGates, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd, dsin, dcos, dexp, sq, qAxisAngle, SBX } from './constants.js';
+import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, STAR, STYLE_NAMES, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, DUEL_START, GROUND_START, GRAV, HY, mapGravity, trimAccOf, mapGates, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd, dsin, dcos, dexp, sq, qAxisAngle, SBX } from './constants.js';
 import { battleDef, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, sphereLayout, deepLayout, hullLayout, HULL, dojoLayout, forestLayout, huntWoodLayout, LAB, RANGE, DOJO_BATTLES, GRAVITY_MODES, MINOR_STAR, WAIST_GAPS } from './battles.js';
-import { LOADOUTS, DEV_LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, issueLoadout, draw, stow, nextWeapon, carries, isTwin, grenadesOf, botHand, MIXED, isMixed, asIssued } from './weapons.js';
+import { LOADOUTS, DEV_LOADOUTS, STAR_LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, issueLoadout, draw, stow, nextWeapon, carries, isTwin, grenadesOf, botHand, MIXED, isMixed, asIssued } from './weapons.js';
 import { makeGiants, placeGiants, giantsStep, ambushGiants } from './giants.js';
 import { wildsLayout } from './wilds.js';
 import { deepwoodLayout } from './deepwood.js';
@@ -126,7 +126,7 @@ export const humanArmy = (w, side) => w.armies.find(a => a.side === side && a.co
 // ambush: true (an arena mode in a room with giants; nothing anywhere else) starts with the giants in a ring round the pilots, facing in and hunting them, and from then on they know where every pilot is
 // (giants.js ambushGiants; w.ambush is true where it took effect, and absent everywhere else).
 // sandbox: true makes a battle of your own that the command's `sbx` changes (sandbox.js). A page's alone: a room server never passes it
-export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, swing = false, gravity, giants = true, ambush = false, sandbox = false } = {}) {
+export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, swing = false, gravity, giants = true, ambush = false, sandbox = false, star = false } = {}) {
   const def = battleDef(battle), grav = Object.hasOwn(GRAVITY_MODES, battle); if (typeof map !== 'string' || !(Object.hasOwn(MAPS, map) || Object.hasOwn(DEV_MAPS, map) && (DOJO_BATTLES.includes(battle) || grav && mapGravity(map) > 0))) map = DEFAULT_MAP;
   if (map === 'lab' && !LAB.battles.includes(battle)) map = DEFAULT_MAP; // the lab holds a duel and the range (battles.LAB)
   if (battle === 'range') map = 'lab'; // and the range is played nowhere else
@@ -141,7 +141,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
     time: 0, tick: 0, seed: seed ?? def.seed * 7919 + 1, events: [],
     soldiers: [], armies: [], stars: [], enemyCache: new Map(), pilots: [],
     gates: [newGate(), newGate()], lastFreezeT: 0, lastWinCheck: 0, result: null, called: null,
-    blades: [], bladeSeq: 0, grenades: [], grenadeSeq: 0, score: null, flags: null, sv: null, vents: null, team: team ?? null, sandbox: sandbox === true,
+    blades: [], bladeSeq: 0, grenades: [], grenadeSeq: 0, score: null, flags: null, sv: null, vents: null, team: team ?? null, sandbox: sandbox === true, star: null,
   });
   w.rng = mulberry(w.seed);
   const wl = map === 'wilds' ? wildsLayout(w.seed) : map === 'deepwood' ? deepwoodLayout(w.seed) : null; if (!mapGates(map)) w.noGates = true; // (the wilds: no opening in the room's walls)
@@ -159,6 +159,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
     setupArena(w, def, seats, team);
     for (const side of seats) addPilot(w, side, { atGate: arena !== 'survival' });
     if (ambush === true && w.giants && w.giants.length) ambushGiants(w);
+    castStar(w, star);
     physicsStep(0);
     return w;
   }
@@ -199,8 +200,17 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
   });
   ours.soldiers.forEach(s => { s.ai.think = 1.2 + rand(1.5); faceNow(s); });
   for (const side of seats) addPilot(w, side, { atGate: true });
+  castStar(w, star);
   physicsStep(0); // settle contacts now, so a push on the very first tick has a wall to push off
   return w;
+}
+// the star (constants.STAR): `true`, or { side, arms }. Only a weightless world with no pilot in it has one: the suit of that side at STAR.idx in its toon, issued the star's own arms (weapons.STAR_LOADOUTS), or any loadout named, at every issue.
+// Anything else asked for leaves the world with no star, as it is made without the option. `w.star` is its soldier id
+function castStar(w, star) {
+  if (star !== true && !(star && typeof star === 'object')) return; bind(w); if (w.pilots.length || w.gravity || w.training || w.arena === 'range' || w.arena === 'survival' || w.sandbox) return;
+  const side = star.side === 1 ? 1 : star.side === 0 ? 0 : STAR.side, arms = typeof star.arms === 'string' && (Object.hasOwn(STAR_LOADOUTS, star.arms) || Object.hasOwn(LOADOUTS, star.arms) && !LOADOUTS[star.arms].mixed) ? star.arms : STAR.arms;
+  const mine = w.soldiers.filter(s => s.army.side === side && !s.orb); if (!mine.length) return;
+  const s = mine[Math.min(STAR.idx, mine.length - 1)]; w.star = s.id; w.starArms = arms; issueLoadout(s, w);
 }
 // Seat a human on a side, mid-battle or at the start. The k-th seat on a side leads toon k+1 (then the
 // toons' seconds, and so on); a soldier already out of the fight is skipped. Returns the pilot, or null

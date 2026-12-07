@@ -1,6 +1,6 @@
 // Flash guns: hit zones, per-part freezing, shots for pilots and the AI.
 import * as THREE from 'three';
-import { R, V3, EYE, TUNE, GATE_Z, GUARD, GRAV, M24, dcos, dacos } from './constants.js';
+import { R, V3, EYE, TUNE, GATE_Z, GUARD, GRAV, M24, STAR, dcos, dacos } from './constants.js';
 import { W, emit, gauss } from './ctx.js';
 import { rayEnv, raySphere } from './physics.js';
 import { arenaOut } from './modes.js';
@@ -132,13 +132,15 @@ export function thawLegs(s, after) { if (s.fr.legs && !s.full && !s.dormant && !
 export function aiAim(s, target, cmd) {
   const dist = s.pos.distanceTo(target.pos);
   // arena bots on both sides shoot alike, so picking a side picks a team, not a handicap
-  const DF = W.diff; const acc = W.arena ? Math.min(0.9, TUNE.arenaAcc * DF.enemyAcc + (W.sv ? 0.15 : 0)) : s.army.side === 0 ? TUNE.ourAcc * DF.ourAcc : s.army.accuracy * DF.enemyAcc;
+  // (the star, constants.STAR: its own aim, and a shot at it goes wider)
+  const DF = W.diff, star = W.star === s.id; const acc = star ? STAR.acc : W.arena ? Math.min(0.9, TUNE.arenaAcc * DF.enemyAcc + (W.sv ? 0.15 : 0)) : s.army.side === 0 ? TUNE.ourAcc * DF.ourAcc : s.army.accuracy * DF.enemyAcc;
   const onOurGate = s.army.commander === 'ai' && Math.abs(target.pos.z - GATE_Z[s.army.side]) < 12;
-  const sigma = ((1 - acc) * 2.4 * (0.3 + dist / 30) + target.vel.length() * 0.07) * (onOurGate ? TUNE.gateDefense : 1);
+  const sigma = ((1 - acc) * 2.4 * (0.3 + dist / 30) + target.vel.length() * 0.07 * (star ? 1 - STAR.still : 1)) * (onOurGate ? TUNE.gateDefense : 1) * (W.star === target.id ? STAR.elusive : 1);
   _aim.copy(target.pos).addScaledVector(target.vel, dist / 300); // slight lead
   _aim.x += gauss() * sigma; _aim.y += gauss() * sigma; _aim.z += gauss() * sigma;
   eyeOf(s, _o); _v.subVectors(_aim, _o).normalize();
   // hold fire when a friend is in the line of the shot. An M24's line is its beam's: through suits frozen whole, to the first live one
   const c = castShot(s, _o, _v, s.hand === 'm24' ? [] : null); if (c.hit && c.hit.army === s.army) { s.ai.cd = 0.35; return false; }
+  if (W.star === target.id) target.ai.shotT = W.time; // the star knows when it is fired at, hit or not, and moves (ai.js starGoal)
   cmd.aim[0] = _v.x; cmd.aim[1] = _v.y; cmd.aim[2] = _v.z; cmd.fire = true; return true;
 }

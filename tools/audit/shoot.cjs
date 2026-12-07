@@ -5,7 +5,7 @@
 // (a battle ended from outside, the server gone). Against --url every screen that creates, joins or lists rooms (mp, watch,
 // online, lost) is left out: that server may be somebody's game. Port 8790 on this machine is the live game and is refused.
 const { chromium } = require('playwright');
-const { ARGS, outByGiant } = require('../e2e-lib.cjs');
+const { ARGS, outByGiant, seedReelOff } = require('../e2e-lib.cjs');
 const fs = require('fs'), path = require('path'), os = require('os');
 const ROOT = path.join(__dirname, '..', '..');
 const VP = { desk: { viewport: { width: 1280, height: 720 } }, port: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, land: { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } };
@@ -66,7 +66,7 @@ async function walk(vp) {
   if (!url) { const { createGameServer } = await import(path.join(ROOT, 'server', 'app.mjs')); app = createGameServer({ multiplayer: true, diagnostics: false }); await app.listen(PORT, '127.0.0.1'); url = `http://127.0.0.1:${PORT}/`; }
   const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ARGS });
   live.close = () => { browser.close().catch(() => { }); if (app) app.close().catch(() => { }); }; if (over) live.close();
-  const open = async (opts, tag) => { const ctx = await browser.newContext({ ...opts, serviceWorkers: 'block' }), page = await ctx.newPage(); page.setDefaultTimeout(90000); await page.addInitScript(SEEDED); page.on('pageerror', e => errors.push(tag + ' PAGEERROR ' + e.message)); page.on('console', m => { if (m.type() === 'error' && !/ERR_UNSAFE_PORT/.test(m.text())) errors.push(tag + ' ' + m.text()); }); // that one is the walk's own: it dials a dead address to picture the connect error
+  const open = async (opts, tag) => { const ctx = await browser.newContext({ ...opts, serviceWorkers: 'block' }), page = await ctx.newPage(); page.setDefaultTimeout(90000); await page.addInitScript(SEEDED); await page.addInitScript(seedReelOff); page.on('pageerror', e => errors.push(tag + ' PAGEERROR ' + e.message)); page.on('console', m => { if (m.type() === 'error' && !/ERR_UNSAFE_PORT/.test(m.text())) errors.push(tag + ' ' + m.text()); }); // that one is the walk's own: it dials a dead address to picture the connect error
     await page.goto(url); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 });
     await page.evaluate(() => { const b = __battleroom; b.GFX.auto = false; b.QUALITY[0].scale = 0.35; b.applyQuality(0, 'audit'); }); return page; };
   const page = await open(VP[vp], vp);

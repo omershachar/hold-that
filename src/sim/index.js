@@ -18,4 +18,5 @@ export { SCENES, SCENE, sceneOf, playScene, restartScene, undoScene, recordScene
 export { WILDS, wildsLayout } from './wilds.js';
 export { DEEPWOOD, deepwoodLayout } from './deepwood.js';
 export { gridOf } from './grid.js';
+export { SHOWREEL, REEL, reelRun, reelScore, reelStars, reelClips } from './showreel.js';
 export { giantSees, dropGiant, raiseGiant, fury, napeNeed, giantTop, TORN } from './giants.js';

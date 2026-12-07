@@ -6,7 +6,7 @@
 // The URL is required and is never the live game (port 8790 on this machine): the dump makes a room on the server it reads.
 // Time is frozen (setManual) and moved by step(n), so nothing depends on how fast the machine draws.
 const fs = require('fs');
-const { launch } = require('./e2e-lib.cjs');
+const { launch, seedReelOff } = require('./e2e-lib.cjs');
 const url = process.argv[2], outFile = process.argv[3] || 'words.json';
 if (!url || !/^https?:\/\//.test(url)) { console.error('usage: node tools/words-dump.cjs <url> [out.json]\nThe URL is required: a server started for this, for example the one mise run e2e starts on :8801.'); process.exit(2); }
 { const os = require('os'), u = new URL(url), host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase(), me = os.hostname().toLowerCase();
@@ -41,6 +41,8 @@ const read = () => {
 async function dump(browser, mode, out) {
   const ctx = await browser.newContext(MODES[mode].ctx), page = await ctx.newPage(), errors = [];
   page.on('pageerror', e => errors.push(e.message));
+  // (the title's showreel off: the battle behind every menu is the ordinary one, as it was when the words were first dumped)
+  await page.addInitScript(seedReelOff);
   if (MODES[mode].init) await page.addInitScript(MODES[mode].init);
   await page.goto(url); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 });
   const B = (fn, arg) => page.evaluate(fn, arg);

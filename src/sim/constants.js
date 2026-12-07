@@ -253,6 +253,22 @@ export const MG = { reach: 3, seat: 1.07, muzzle: 1.9, cd: 0.07, spread: 0.9, lo
 // keep: the share of its speed it keeps after a bounce; thud: m/s into a surface under which a bounce is not worth an event.
 // r: metres from the burst to a suit's surface within which it freezes the part facing it; lock: within this the whole suit is locked
 export const GRENADE = { speed: 24, mass: 2, cd: 0.6, fuse: 2, arm: 0.5, size: 0.15, keep: 0.6, thud: 2, r: 4, lock: 1.6 };
+/* The star (createWorld's `star`; the showreel, showreel.js): one bot of one side that fights above its level, with every weapon. Off unless the world is made with it, and a world without it is as it ever was.
+   side, idx, arms: whose it is, its place in its toon, and the loadout it carries (weapons.STAR_LOADOUTS: rifle, gun, blade, grenades) unless the world says.
+   acc: its aim (aiAim's accuracy, whatever the mode); still: the share of a target's speed its aim forgives. cd: seconds between its rifle shots, base and random (the bolt still waits); with the gun it fires every think.
+   elusive: how many times wider a shot aimed at it goes: it is shot at as anyone is, and missed a little more.
+   Which weapon (ai.js starHands, every tick): the blade at whoever of the other side comes inside its reach, and in hand from `draw` m beyond it; a grenade when two of them are within `bunch` m of each other
+   and `lobAt` m off (least, most), `lobWait` s apart; the gun inside `gunIn` m; the rifle beyond, on a perch and in flight, where its spread is `steady` times a rifle's.
+   Where it goes (ai.js starGoal): from perch to perch, in a drill as in an arena. A perch is the rim of a star `hopLen` m away (least, most), `gateOff` m or more from the other side's gate, with no enemy within
+   stand[0] m of it; the pick is the one with most enemies in its sight (`see` at most, each `seeW`) between stand[0] and stand[2] m, less `farW` a metre its nearest enemy is beyond stand[1], less `blindW` when
+   the way there is not clear, plus up to `whim` at random. Wherever the flight sets it down it holds on, and stays for `shots` rifle shots or `hop` seconds (base and random); fired at there, it leaves once it has been on it `nerve` s.
+   `fly`: seconds it tries for a perch before it picks another. With nothing frozen and not fired at, `passChance` of its leavings are a pass instead: the nearest enemy in sight between `pass` and `passIn` m off
+   and not at its gate, straight past where it will be, `aside` m to one side (the blade's side) and `beyond` m on, for `passFor` s. With no perch to be had: `back` times the way to the nearest enemy (behind it is away).
+   It takes a rope with any weapon in its hand.
+   lob: in a world with a star every grenadier with no pilot throws its grenades, on either side: at a target this far off (m: least, most), with `lobChance` a think, `lobEvery` seconds apart */
+export const STAR = { side: 0, idx: 1, arms: 'star', acc: 0.95, still: 0.7, cd: [0.3, 0.4], elusive: 1.5, steady: 0.25, draw: 3, bunch: 8, lobAt: [10, 34], lobWait: 4, gunIn: 10,
+  hopLen: [12, 36], gateOff: 30, stand: [25, 35, 55], see: 3, seeW: 10, farW: 0.5, blindW: 20, whim: 6, onPerch: 4, shots: 2, nerve: 1.6, hop: [3.5, 2], fly: 5, flinch: 1.2,
+  passChance: 0.3, pass: 5, passIn: 40, aside: 1.6, beyond: 14, passFor: 2.5, back: -0.5, lob: [10, 34], lobChance: 0.35, lobEvery: 6 };
 
 // balance knobs, tuned with tools/sim.mjs: an army left to itself should not win the later drills without you
 export const TUNE = {

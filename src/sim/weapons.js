@@ -1,7 +1,7 @@
 // What a soldier can carry and what the hand does with it. A battle's `arms` picks a loadout; `s.hand` is the weapon
 // drawn, and only that weapon works. To add a weapon: an entry in WEAPONS, and name it in the loadouts that carry it.
 import { W, emit } from './ctx.js';
-import { V3, M24, GRENADE } from './constants.js';
+import { V3, M24, GRENADE, STAR } from './constants.js';
 import { fireRay, eyeOf, pilotSpread, m24Spread, spreadDir } from './combat.js';
 import { slash } from './blade.js';
 import { throwGrenade } from './grenade.js';
@@ -27,9 +27,11 @@ export const DEFAULT_ARMS = 'standard';
 // and it is the one that is thrown, lost or taken first, so a suit with one sword is a suit with a blade as the rest of the rules know it
 export const DEV_LOADOUTS = { twin: { name: 'Two swords', carries: ['blade'], hand: 'blade', twin: true } };
 export const GRAVITY_ARMS = 'twin';
+// what only the star of a star world carries (createWorld's `star`, constants.STAR): the rifle, the gun, the blade and grenades. No menu, command or world's `arms` can ask for it
+export const STAR_LOADOUTS = { star: { name: 'Star', carries: ['m24', 'gun', 'blade', 'grenade'], hand: 'm24', grenades: 3 } };
 // the loadout a soldier fights with: its own in a mixed battle (`s.arms`), the world's anywhere else, and the world's when no soldier is named
 export const armsOf = (w, s) => (s && s.arms) || w.arms;
-export const loadoutOf = (w, s) => { const id = armsOf(w, s); return LOADOUTS[id] || DEV_LOADOUTS[id] || LOADOUTS[DEFAULT_ARMS]; };
+export const loadoutOf = (w, s) => { const id = armsOf(w, s); return LOADOUTS[id] || DEV_LOADOUTS[id] || (s && w.star === s.id && STAR_LOADOUTS[id]) || LOADOUTS[DEFAULT_ARMS]; };
 export const isTwin = w => !!loadoutOf(w).twin;
 export const carries = (w, weapon, s) => loadoutOf(w, s).carries.includes(weapon);
 // the firearm a soldier's loadout carries (WEAPONS' `gun: true`: the flash gun or the M24), or null: what a bot shoots with and goes back to when a fight opens up
@@ -56,7 +58,8 @@ export const WEAPONS = {
     has: () => true,
     trigger(s, aim) {
       if (s.fireCd > 0) return false; s.fireCd = M24.cd;
-      spreadDir(_a.copy(aim), m24Spread(W, s), _d); fireRay(s, eyeOf(s, _o), _d, null, false, true);
+      // (the star's rifle is steadier in flight: constants.STAR)
+      spreadDir(_a.copy(aim), m24Spread(W, s) * (W.star === s.id ? STAR.steady : 1), _d); fireRay(s, eyeOf(s, _o), _d, null, false, true);
       if (!anchored(s)) s.vel.addScaledVector(_d, -M24.recoil);
       return true;
     },
@@ -71,7 +74,8 @@ export const WEAPONS = {
 
 // a fresh suit: what the battle's loadout issues (in a mixed battle, the soldier's own, chosen here), with its main weapon in hand and the blade, if any, on the back
 export function issueLoadout(s, w = W) {
-  if (isMixed(w)) { s.arms = dealOf(w, s); s.armsT = w.time; }
+  if (w.star === s.id) s.arms = w.starArms; // (the star keeps its own arms through every issue)
+  else if (isMixed(w)) { s.arms = dealOf(w, s); s.armsT = w.time; }
   const L = loadoutOf(w, s);
   s.blade = !s.zombie && L.carries.includes('blade'); s.blade2 = s.blade && !!L.twin;
   s.hand = s.zombie ? null : L.hand === 'blade' && !s.blade ? null : L.hand; s.stowed = false;
@@ -89,12 +93,12 @@ export function stow(s) {
 }
 // the next weapon this soldier can actually put in hand, for the swap key. A soldier with no pilot passes by a weapon that is a pilot's alone (grenades)
 export function nextWeapon(s) {
-  const list = loadoutOf(W, s).carries.filter(k => WEAPONS[k].has(s) && (s.pilot != null || !WEAPONS[k].pilots)); if (list.length < 2) return null;
+  const list = loadoutOf(W, s).carries.filter(k => WEAPONS[k].has(s) && (s.pilot != null || !WEAPONS[k].pilots || W.star != null)); if (list.length < 2) return null; // (a world with a star: its bots throw grenades, ai.js lob)
   return list[(list.indexOf(s.hand) + 1) % list.length];
 }
 // a suit with no pilot never holds a weapon that is a pilot's alone (a grenade: its pilot took another suit, or left): the firearm goes back in its hand, or whatever it has, before its command is read
 export function botHand(s) {
-  const of = k => k && WEAPONS[k] && WEAPONS[k].pilots; if (s.pilot != null || !(of(s.hand) || (s.stowed && of(s.handWas)))) return;
+  const of = k => k && WEAPONS[k] && WEAPONS[k].pilots; if (s.pilot != null || W.star != null || !(of(s.hand) || (s.stowed && of(s.handWas)))) return;
   const list = loadoutOf(W, s).carries.filter(k => WEAPONS[k].has(s) && !WEAPONS[k].pilots), to = list.find(k => WEAPONS[k].gun) || list[0] || null;
   if (s.stowed) { s.handWas = to; return; }
   if (!to || !draw(s, to)) s.hand = null;
