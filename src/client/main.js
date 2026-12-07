@@ -2060,7 +2060,7 @@ $('giantsLaunch').addEventListener('click', () => { Audio.init(); Audio.click();
 
 /* ================= Modes: the one screen a single-player battle is set up on (setupscreen.js, chooser.js) =================
    A card a mode and a card a room, each a picture drawn from code, then your side, the arms and the bots. Something is always picked, so Start is always live.
-   The room, the arms, the bots, the ropes and the team sizes are the settings of Settings > Play; the mode and the side are this screen's own (`modesPick`), the drill is `chosen`.
+   The room, the arms, the bots, the ropes and the team sizes are stored settings (SET.map, arms, myArms, diff, lines, teams), which a multiplayer lobby's room reads too; the mode and the side are this screen's own (`modesPick`), the drill is `chosen`.
    Start makes the call the screens before this one made (startPlan), so the same battles start with the same configs */
 const MSEL = cleanPick(store.get('modesPick', null));
 const modePlans = {};
@@ -2113,11 +2113,12 @@ $('modes').addEventListener('click', e => { const b = e.target.closest('button')
 // Start: the battle the picked card is, in the picked room with the picked arms
 $('modesStart').addEventListener('click', () => { Audio.init(); Audio.click(); const p = startPlan(MSEL, chosen); startBattle(p.battle, p.opts); lockMouse(); });
 
-let settingsReturn = 'title', settingsTab = 'play';
-// one Settings screen, eight tabs, opened from the title, the pause menu or a pointer on a picker (a tab named), and closed back to it
-function openSettings(from, tab) { settingsReturn = from; renderMatch(); state.mode = 'settings'; bindingAction = null; $('keyNote').hidden = true; disarmReset(); renderKeymap(); syncSettingsUI(); showOnly('settings'); showTab(tab || settingsTab); $('settings').scrollTop = 0; }
+let settingsReturn = 'title', settingsTab = 'feel';
+// one Settings screen, opened from the title, the pause menu or the multiplayer lobby's pointer (a tab named), and closed back to it.
+// It holds nothing a battle is chosen with: the Play tab is the lobby's room and is there only when the lobby opened it; everywhere else the first tab is Feel
+function openSettings(from, tab) { settingsReturn = from; $('setTab-play').hidden = from !== 'mp'; renderMatch(); state.mode = 'settings'; bindingAction = null; $('keyNote').hidden = true; disarmReset(); renderKeymap(); syncSettingsUI(); showOnly('settings'); showTab(tab || settingsTab); $('settings').scrollTop = 0; }
 function showTab(tab) {
-  if (!document.querySelector(`#settings .set-tabs [data-tab="${tab}"]`) || (tab === 'keys' && isTouch)) tab = 'play'; settingsTab = tab;
+  if (!document.querySelector(`#settings .set-tabs [data-tab="${tab}"]`) || (tab === 'keys' && isTouch) || (tab === 'play' && settingsReturn !== 'mp')) tab = 'feel'; settingsTab = tab;
   for (const b of $('settings').querySelectorAll('.set-tabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
   for (const p of $('settings').querySelectorAll('.set-pane')) p.hidden = p.dataset.tab !== tab;
   if (tab === 'feel') TP.mount($('feelHost')); if (tab === 'presets') TP.presets($('presetHost'));
@@ -2129,11 +2130,11 @@ $('setTabs').addEventListener('click', e => { const b = e.target.closest('[data-
 function closeSettings() { disarmReset(); saveSettings(); Audio.applyVolumes(); renderChips();
   const back = settingsReturn; state.mode = back; showOnly(back);
   if (back === 'giants') renderGiantsMenu(); else if (back === 'mp' && !$('mpLobby').hidden) showLobby(); renderPicks(); }
-// the pickers' pointer at Settings → Play: what a battle is set up with now (the room, the arms, the bots), one tap from the one place it is set
+// the pointers: what a battle is set up with now (the room, the arms, the bots), one tap from where it is set. The title's opens the Modes screen; the multiplayer lobby's (it names a tab) opens the lobby's room in Settings
 function renderPicks() { const S = WORDS.set;
   for (const b of document.querySelectorAll('.pick')) b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>`
     + (b.dataset.only === 'bots' ? `<span>${esc(S.bots)}: ${esc(botsWord())}</span>` : `<span>${esc(MAPS[chosenMap()] || '')}</span><span>${esc(LOADOUTS[SET.arms] ? LOADOUTS[SET.arms].name : '')}</span><span>${esc(S.bots)}: ${esc(botsWord())}</span>`); }
-document.addEventListener('click', e => { const b = e.target.closest('.pick'); if (!b) return; const from = screens.find(n => !$(n).hidden); if (!from) return; Audio.init(); Audio.click(); openSettings(from, b.dataset.tab); });
+document.addEventListener('click', e => { const b = e.target.closest('.pick'); if (!b) return; const from = screens.find(n => !$(n).hidden); if (!from) return; Audio.init(); Audio.click(); if (b.dataset.tab) openSettings(from, b.dataset.tab); else openModes(); });
 function syncSettingsUI() {
   document.body.classList.toggle('rollkeys', !!SET.rollKeys); // the title's line for Set down and the roll, and the phone's button
   $('sSens').value = SET.sens; $('sSensV').textContent = SET.sens.toFixed(1); $('sPadLook').value = SET.padLook; $('sPadLookV').textContent = SET.padLook.toFixed(1); $('sFov').value = SET.fov; $('sFovV').textContent = SET.fov; $('sMusic').value = SET.music; $('sMusicV').textContent = SET.music; $('sSfx').value = SET.sfx; $('sSfxV').textContent = SET.sfx;
@@ -2166,16 +2167,16 @@ function resetToDefaults() {
 }
 $('resetSettings').addEventListener('click', e => { Audio.click(); if (!resetTimer) { e.target.textContent = WORDS.set.resetSure; e.target.classList.add('armed'); resetTimer = setTimeout(disarmReset, 4000); return; } disarmReset(); resetToDefaults(); });
 $('introcard').addEventListener('click', skipIntro);
-/* the match, set up in Settings → Play (one .match block; the pickers point at it). A room picked on the title
-   screen stands up behind the menu at once. Bare is guns only and no trim: a flight is a straight line, and nothing but a surface changes it */
+/* the room a multiplayer lobby makes (one .match block in Settings, reached only from the lobby's pointer). It writes the same stored settings
+   the Modes screen writes. Bare is guns only and no trim: a flight is a straight line, and nothing but a surface changes it */
 const TEAM_MAX = () => 40;
 function renderMatch() {
   document.body.dataset.arms = SET.arms;
   const seg = (id, opts, cur) => `<div class="seg wrap" data-k="${id}">${Object.entries(opts).map(([v, n]) => `<button data-v="${v}" aria-pressed="${v === cur}">${n}</button>`).join('')}</div>`;
   const side = (i, n) => `<div class="stepper" data-side="${i}"><span>${n}</span><button data-d="-1" aria-label="Fewer">−</button><b>${SET.teams[i] ?? WORDS.set.auto}</b><button data-d="1" aria-label="More">+</button></div>`;
   const S = WORDS.set, ico = c => `<i class="si ${c}"></i>`;
-  // your own loadout: under Arms when it is Mixed, and under the pause menu in a mixed battle, where it is the one row that changes the battle you are in
-  const picks = picksFor(SET.arms) || (settingsReturn === 'pause' && world && isMixed(world) ? picksFor(world.arms) : null);
+  // your own loadout: under Arms when it is Mixed
+  const picks = picksFor(SET.arms);
   for (const el of document.querySelectorAll('.match')) el.innerHTML =
     `<div class="srow"><label>${ico('room')}<span>${S.room}</span></label>${seg('map', MAPS, chosenMap())}</div>` +
     `<div class="srow"><label>${ico('arms')}<span>${S.arms}</span></label>${seg('arms', Object.fromEntries(Object.entries(LOADOUTS).map(([k, l]) => [k, l.name])), SET.arms)}</div>` +
@@ -2187,7 +2188,7 @@ function renderMatch() {
 }
 document.addEventListener('click', e => {
   const m = e.target.closest('.match'); if (!m) return; const b = e.target.closest('button'); if (!b) return; Audio.click();
-  const seg = b.closest('[data-k]'), st = b.closest('.stepper'), wasMap = chosenMap();
+  const seg = b.closest('[data-k]'), st = b.closest('.stepper');
   if (st) { const i = +st.dataset.side, d = +b.dataset.d, cur = SET.teams[i]; SET.teams[i] = cur == null ? (d > 0 ? 8 : null) : cur + d < 1 ? null : Math.min(TEAM_MAX(), cur + d); }
   else if (seg && seg.dataset.k === 'map') SET.map = b.dataset.v;
   else if (seg && seg.dataset.k === 'arms') SET.arms = b.dataset.v;
@@ -2195,7 +2196,6 @@ document.addEventListener('click', e => {
   else if (seg && seg.dataset.k === 'lines') SET.lines = b.dataset.v;
   else if (seg && seg.dataset.k === 'preset') { if (b.dataset.v === 'bare') { SET.arms = 'guns'; SET.lines = 'off'; SET.trim = 0; SET.map = 'sphere'; } else { SET.lines = 'on'; SET.arms = DEFAULT_ARMS; SET.trim = 1; } }
   saveSettings(); renderMatch();
-  if (chosenMap() !== wasMap && state.mode === 'settings' && settingsReturn === 'title') { startBattle(0, { attract: true }); state.mode = 'settings'; } // the room behind the title follows it
 });
 renderMatch();
 $('gameVersion').textContent = `v${__APP_VERSION__}`;
