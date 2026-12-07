@@ -125,7 +125,7 @@
 
 <div id="introcard" hidden>
   <div>
-    <div class="eyebrow fadein" id="introEyebrow">Drill 1</div>
+    <div class="eyebrow fadein" id="introEyebrow"></div>
     <h2 class="fadein" id="introName">Standard Army</h2>
     <p class="fadein" id="introLine"></p>
   </div>
@@ -167,8 +167,8 @@
     <h2 data-w="modes.heading">Modes</h2>
     <div class="mcards" id="modeCards" data-k="mode" role="radiogroup" aria-label="Mode"></div>
     <div class="about">
-      <div class="drills"><div class="chips" id="battleChips" data-k="drill" role="group" aria-label="Drill"></div><span class="small-note" id="diffNote"></span></div>
       <p class="sum" id="modesLine" role="status"></p>
+      <div class="teams" id="modesTeams" role="group" aria-label="Teams"></div>
       <div class="story"><p class="dim" id="modesText"></p><p class="dim" id="modesTip"></p></div>
     </div>
     <div class="cols">
@@ -180,13 +180,8 @@
       <section class="ctl">
         <div class="opt" id="modesSideRow"><label data-w="modes.side">Your side</label><div class="seg wrap" id="modesSide" data-k="side"></div></div>
         <div class="opt"><label data-w="modes.arms">Arms</label><div class="acards" id="modeArms" data-k="arms" role="radiogroup" aria-label="Arms"></div><p class="small-note" id="modesArmsNote"></p></div>
-        <div class="opt" id="modesMineRow"><label data-w="modes.myArms">Your arms</label><div class="acards" id="modeMine" data-k="myArms" role="radiogroup" aria-label="Your arms"></div></div>
         <div class="opt"><label data-w="modes.bots">Bots</label><div class="seg wrap" id="modesBots" data-k="diff"></div></div>
-        <details id="modesMore"><summary data-w="modes.more">Ropes and team sizes</summary>
-          <div class="opt"><label data-w="modes.ropes">Ropes</label><div class="seg wrap" id="modesRopes" data-k="lines"></div></div>
-          <div class="opt"><label data-w="modes.teams">Teams</label><div class="steppers" id="modesTeams"></div></div>
-        </details>
-        <details id="modesStandings"><summary data-w="modes.standings">Standings</summary><table class="standings" id="standings"></table></details>
+        <div class="opt"><label data-w="modes.ropes">Ropes</label><div class="seg wrap" id="modesRopes" data-k="lines"></div></div>
       </section>
     </div>
     <div class="actions"><button class="btn" id="modesStart" data-main data-w="modes.start">Start</button><button class="btn ghost" id="modesBack" data-w="modes.back">Back</button></div>
@@ -272,7 +267,7 @@
     <section class="set-pane desk-only" data-tab="keys">
       <details class="keys" open><summary>Keys</summary><p class="note-plain" id="keyNote" role="status" hidden></p><div id="keymap"></div><div class="actions"><button class="btn ghost" id="keysReset" data-w="set.defaultKeys">Default keys</button></div></details>
     </section>
-    <div class="actions set-foot"><button class="btn" id="settingsClose" data-w="set.back">Back</button><button class="btn ghost" id="resetSettings" data-w="set.reset">Reset</button><button class="btn ghost" id="resetStandings" data-w="set.clear">Clear scores</button><button type="button" class="info" aria-label="?">?<span class="tip" data-w="set.here">Kept in this browser only. Reset puts every setting back; Clear scores forgets the standings.</span></button></div>
+    <div class="actions set-foot"><button class="btn" id="settingsClose" data-w="set.back">Back</button><button class="btn ghost" id="resetSettings" data-w="set.reset">Reset</button><button type="button" class="info" aria-label="?">?<span class="tip" data-w="set.here">Kept in this browser only. Reset puts every setting back.</span></button></div>
   </div>
 </div>
 
@@ -328,12 +323,12 @@
 
 <div id="end" class="overlay" hidden>
   <div class="plate wide">
-    <div class="eyebrow" id="endEyebrow">Drill 1 · result</div>
+    <div class="eyebrow" id="endEyebrow"></div>
     <div class="verdict" id="verdict">Victory</div>
     <p id="endHow"></p>
     <div class="rankline"><div class="rankbadge" id="rankBadge">A</div><div class="score" id="scoreV">0<small>score</small></div><div class="medals" id="medals"></div></div>
     <div class="stats" id="endStats"></div>
-    <div class="actions"><button class="btn" id="nextBtn" data-w="end.next">Next drill</button><button class="btn ghost" id="retryBtn" data-w="end.again">Play again</button><button class="btn ghost" id="endGiants" data-w="giants.change" hidden>Change the hunt</button><button class="btn ghost" id="menuBtn" data-w="end.menu">Main menu</button></div>
+    <div class="actions"><button class="btn" id="nextBtn" data-w="end.modes">Modes</button><button class="btn ghost" id="retryBtn" data-w="end.again">Play again</button><button class="btn ghost" id="endGiants" data-w="giants.change" hidden>Change the hunt</button><button class="btn ghost" id="menuBtn" data-w="end.menu">Main menu</button></div>
   </div>
 </div>
 

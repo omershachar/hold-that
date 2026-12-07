@@ -317,9 +317,9 @@ body.touch #title .menu-item,body.touch #title .play-sub .pick{min-height:40px;m
 #modes .card:disabled b,#modes .card:disabled em{color:var(--dim)}
 /* a mode's picture: suits, stars, gates and a ship in the armies' own colours */
 #modes .mpic{display:block;width:100%;aspect-ratio:2.3;background:radial-gradient(ellipse at 50% 40%,#1c242b,#070a0c 78%);border-bottom:1px solid var(--line)}
-#modes .mpic g{stroke:currentColor;fill:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-#modes .mpic g path{fill:none}
-#modes .mpic .ours{color:var(--ours);fill:var(--ours)}#modes .mpic .foe{color:#e8552d/* --enemy, a step lighter: a thin line on the dark */;fill:#e8552d}#modes .mpic .drift{color:var(--horde);fill:var(--horde)}
+#modes .mpic g,#modes .tpic g{stroke:currentColor;fill:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#modes .mpic g path,#modes .tpic g path{fill:none}
+#modes .mpic .ours,#modes .tpic .ours{color:var(--ours);fill:var(--ours)}#modes .mpic .foe,#modes .tpic .foe{color:#e8552d/* --enemy, a step lighter: a thin line on the dark */;fill:#e8552d}#modes .mpic .drift{color:var(--horde);fill:var(--horde)}
 #modes .mpic .st{fill:#9fb0bb}
 #modes .mpic .blade{stroke:var(--ice-hi);stroke-width:2.4;stroke-linecap:round;fill:none}
 #modes .mpic .shot{stroke:var(--freeze);stroke-width:.8;stroke-dasharray:3 3;fill:none;opacity:.7}
@@ -346,8 +346,18 @@ body.touch #title .menu-item,body.touch #title .play-sub .pick{min-height:40px;m
 #modes .wp.blade{fill:var(--ice)}#modes .wp.m24{fill:var(--gold)}#modes .wp.grenade{fill:#9fd27a;width:16px}
 /* what Start starts: one lit line, then the story and the tip the briefing had */
 #modes .about{margin:0 0 var(--sp-2)}
-#modes .drills{display:flex;flex-wrap:wrap;align-items:center;gap:6px var(--sp-3)}
-#modes .drills .small-note{margin:0}
+/* the two sides as figures, yours first: whose row, the number (between minus and plus where the card is sized), then a figure a soldier */
+#modes .teams{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-2) var(--sp-5);margin:var(--sp-2) 0}
+#modes .trow{display:flex;flex-wrap:wrap;align-items:center;gap:6px var(--sp-3);min-width:0;min-height:44px}
+#modes .trow .who{font-family:var(--display);font-weight:700;font-size:var(--fs-d2);letter-spacing:var(--ls-3);text-transform:uppercase;color:var(--text);min-width:4em}
+#modes .trow b.n,#modes .trow .stepper b{font-family:var(--display);font-weight:700;font-size:var(--fs-d4);color:var(--ice-hi);font-variant-numeric:tabular-nums;line-height:1}
+#modes .trow b.n{min-width:2ch}
+#modes .trow .stepper{gap:var(--sp-1)}#modes .trow .stepper b{min-width:2.2ch}
+#modes .trow .stepper button{width:44px;height:44px;font-size:22px/* off-scale: 22px, a sign to press */;line-height:1;border-color:var(--edge)}
+#modes .trow .stepper button:hover{border-color:var(--text)}
+#modes .trow .stepper button:focus-visible{outline:2px solid var(--freeze);outline-offset:2px}
+#modes .trow .stepper button:disabled{cursor:not-allowed;border-style:dashed;border-color:var(--line);color:var(--dim)}
+#modes .tpic{flex:none;display:block;max-width:100%}
 #modes .story{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 var(--sp-5)}
 #modes .sum{max-width:none;font-size:var(--fs-body);color:var(--text);border-left:2px solid var(--freeze);padding-left:var(--sp-2);margin:6px 0}
 #modes .about p.dim{font-size:var(--fs-note);margin:0}
@@ -355,17 +365,12 @@ body.touch #title .menu-item,body.touch #title .play-sub .pick{min-height:40px;m
 #modes .cols h3{margin:6px 0;font-size:var(--fs-d2);letter-spacing:var(--ls-3)}
 #modes .ctl{display:flex;flex-wrap:wrap;align-content:flex-start;gap:var(--sp-2) var(--sp-5);min-width:0;padding-top:var(--sp-2)}
 #modes .ctl>.opt{flex:1 0 100%}
-#modes .ctl>details[open]{flex:1 0 100%}
 #modes .opt{display:grid;grid-template-columns:6.5em minmax(0,1fr);align-items:start;gap:var(--sp-1) var(--sp-2);min-width:0}
 #modes .opt>label{font-family:var(--display);font-weight:700;font-size:var(--fs-d2);letter-spacing:var(--ls-3);text-transform:uppercase;color:var(--dim);padding-top:6px}
 #modes .opt .small-note{grid-column:2;margin:0}
 #modes .opt .seg{justify-self:start;border-color:var(--edge)}
 #modes .opt .seg button{color:var(--text);min-height:32px;padding:6px 14px}
 #modes .opt .seg button[aria-pressed="true"]{box-shadow:var(--sel-ring);color:var(--ice-hi)}
-#modes details>summary{cursor:pointer;font-family:var(--display);font-weight:700;font-size:var(--fs-d2);letter-spacing:var(--ls-3);text-transform:uppercase;color:var(--text);padding:6px 0}
-#modes details>summary:hover,#modes details[open]>summary{color:var(--ice-hi)}
-#modes details>summary:focus-visible{outline:2px solid var(--freeze);outline-offset:2px}
-#modes details .opt{margin:var(--sp-2) 0}
 #modes .plate>.actions .btn:not(.ghost){font-size:26px/* off-scale: 26px, the one big button */;padding:8px 56px}
 @media (max-width:700px){#modes .cols,#modes .story{grid-template-columns:minmax(0,1fr);gap:var(--sp-1)}}
 /* a phone upright: the six modes as two rows of three, the card's line left to the sentence under them */
@@ -377,10 +382,7 @@ body.touch #title .menu-item,body.touch #title .play-sub .pick{min-height:40px;m
   #modes .rcards{gap:6px}
   #modes .opt{grid-template-columns:minmax(0,1fr)}#modes .opt .small-note{grid-column:1}
   #modes .card.room em,#modes #modesTip{display:none}
-  #modes .drills .chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
-  #modes .drills .chip{display:block;text-align:left;padding:6px var(--sp-2);letter-spacing:var(--ls-2)}
-  #modes .drills .chip .sep{display:none}#modes .drills .chip .nm{display:block;font-size:var(--fs-micro);letter-spacing:var(--ls-1);text-transform:none;line-height:1.25}
-  #modes .drills .chip .rank{margin-left:0}
+  #modes .teams{grid-template-columns:minmax(0,1fr)}
   #modes .plate>.actions .btn:not(.ghost){flex:1}
 }
 /* a phone on its side: no heading, the six modes in one low row */
@@ -397,7 +399,6 @@ body.touch #title .menu-item,body.touch #title .play-sub .pick{min-height:40px;m
   #modes .opt{grid-template-columns:5em minmax(0,1fr)}
   #modes .plate>.actions .btn:not(.ghost){font-size:var(--fs-d5);padding:8px 44px}
 }
-body.touch #modes details>summary{padding:var(--sp-3) 0}
 body.touch #modes .opt .seg button{min-width:44px;min-height:44px}
 /* ---------- settings, match setup ---------- */
 #resetSettings{max-width:100%;white-space:normal}
