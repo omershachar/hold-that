@@ -484,6 +484,26 @@ body.touch #modes .opt .seg button{min-width:44px;min-height:44px}
 /* ---------- help ---------- */
 .flow{margin:var(--sp-2) 0 14px;padding-left:18px;max-width:70ch}.flow li{margin:6px 0}
 #help kbd,#hint kbd,#prompt kbd{white-space:nowrap}
+/* the key card (Help): glass over the battle, never a plate. Four heads side by side, a row a key cap and two or three words; nothing scrolls at 1280x720 or on a phone on its side.
+   .live: opened by its key in a battle that goes on under it, so it takes no click and has no button */
+#help.keycard{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:calc(10px + env(safe-area-inset-top,0px)) var(--gutter-r) calc(10px + env(safe-area-inset-bottom,0px)) var(--gutter-l);pointer-events:none}
+#help .card{pointer-events:auto;box-sizing:border-box;width:min(100%,900px);max-height:100%;overflow:auto;background:rgba(13,16,18,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--edge);box-shadow:0 12px 40px rgba(0,0,0,.45);padding:var(--sp-3) var(--sp-4);color:var(--text)}
+#help.live .card{pointer-events:none}
+/* the words win: the card's own tint is dark enough with no blur at all (a browser without it, a low quality level), and from the title or the pause, where nothing is being played, the screen behind it is dimmed too */
+#help.keycard:not(.live){background:rgba(13,16,18,.55)}
+#help .card-top,#help .card-foot{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3)}
+#help .card-top{padding-bottom:var(--sp-1)}
+#help .card-top h2{font-family:var(--display);font-weight:700;font-size:var(--fs-d4);letter-spacing:var(--ls-4);text-transform:uppercase;margin:0;color:#fff}
+#help #helpShut,#help #helpFlow{font-size:var(--fs-note);color:var(--text)}
+#help #helpKeys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--sp-2) var(--sp-4);margin:var(--sp-2) 0}
+#help #helpKeys h3{font-family:var(--display);font-weight:700;font-size:var(--fs-d2);letter-spacing:var(--ls-4);text-transform:uppercase;margin:0 0 var(--sp-1);padding-bottom:2px;color:var(--freeze);border-bottom:1px solid var(--edge)}
+#help #helpKeys ul{list-style:none;margin:0;padding:0}
+#help #helpKeys li{display:flex;align-items:baseline;gap:var(--sp-2);padding:3px 0;font-size:var(--fs-note);line-height:1.25;min-width:0;text-shadow:0 1px 2px #000}
+#help #helpKeys .caps{flex:0 0 auto;display:inline-flex;flex-wrap:wrap;gap:2px;max-width:60%}
+#help #helpKeys kbd{white-space:normal;background:rgba(221,228,232,.92);color:var(--ink);border-color:#fff;font-weight:600;text-shadow:none}
+#help .card-foot .btn{font-size:var(--fs-d2);padding:6px 18px;min-height:40px}
+@media (max-width:700px){#help #helpKeys{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-height:500px){#help .card{padding:var(--sp-2) var(--sp-3)}#help #helpKeys{margin:var(--sp-1) 0;gap:var(--sp-1) var(--sp-3)}#help #helpKeys li{padding:1px 0}#help .card-foot .btn{min-height:34px;padding:3px 16px}}
 /* ---------- short screens (a phone on its side) ---------- */
 @media (max-height:500px){
   .plate{--pad-x:clamp(14px,3vw,28px);--pad-b:14px;padding:16px var(--pad-x) var(--pad-b)}

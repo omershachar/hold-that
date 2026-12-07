@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { input, kbd, kbdMove, ACTIONS, KEY, settleKeys, rebind, padName, touchName, actionsFor, nextStyle, styleCode } from '../src/client/keys.js';
 import { STYLE_NAMES } from '../src/sim/index.js';
-import { WORDS, say, tipFor, FIXED, bladeWord, swordsWord, gravSay, gravityOn, sayIn, tookDown, gravHint } from '../src/client/words.js';
+import { WORDS, say, tipFor, FIXED, KEYCARD, keyCard, keyCap, keyLabel, bladeWord, swordsWord, gravSay, gravityOn, sayIn, tookDown, gravHint } from '../src/client/words.js';
 import { BATTLES, MODES, VERSUS, createWorld } from '../src/sim/index.js';
 
 const FORMS = ['key', 'pad', 'touch'], DEFAULTS = { ...KEY };
@@ -63,7 +63,6 @@ test('a hint names what cuts in the state it is shown in', () => {
   input.touch = true;
   assert.ok(say(H.whip, A).includes('<kbd>Blade</kbd> cut')); assert.ok(say(H.whip, bladeOut).includes('tap <kbd>Cut</kbd>')); assert.ok(say(H.clinch, { ...A, claws: true }).includes('tap <kbd>Claw</kbd>'));
   assert.equal(say(H.whip, { ...A, noCut: true }), 'whip on · no jets'); assert.ok(say(H.hooked, bladeOut).includes('<kbd>Cut</kbd> cuts it'));
-  assert.ok(!say(WORDS.help.device, { ...A, noRopes: true }).includes('Rope'), 'a drill with no ropes lists none');
 });
 
 test('a phone names the buttons on screen', () => {
@@ -160,16 +159,43 @@ test('the blade style is an action with a key, a pad button and a touch button, 
 });
 
 test('with the real swing off the whip\'s words are the instant cut\'s, as they were; with it on they are the swing\'s', () => {
-  const OLD = 'your next cut goes through frozen limbs and plates', off = say(WORDS.help.flow, A), on = say(WORDS.help.flow, { ...A, swing: true, strong: 16 }), whipLi = /<li><b>Whip\.<\/b>.*?<\/li>/;
-  assert.equal(say(WORDS.help.flow, { ...A, swing: false, strong: 16 }), off);
-  assert.ok(off.includes(`<li><b>Whip.</b> Let go of a fast rope with a blade on you: for 2 seconds ${OLD}, and being shot does not stop it. Everyone can see and hear it, your jets are off, and landing, kicking or cutting ends it.</li>`));
-  assert.ok(!on.includes(OLD) && on.includes('Close on them at 16 m/s or more and a swing that lands freezes the whole suit, through a plate or a guard. A slow touch only shoves.'), on);
-  assert.equal(on.replace(whipLi, ''), off.replace(whipLi, ''), 'nothing but the whip\'s paragraph changes');
   assert.equal(say(WORDS.feed.whip, { swing: false, strong: 16 }), 'The whip is on: the next cut goes through anything. No jets.');
   assert.equal(say(WORDS.feed.whip, { swing: true, strong: 16 }), 'The whip is on: no jets. Meet them at 16 m/s or more and a swing that lands freezes the whole suit.');
   assert.equal(say(WORDS.hints.whip, { ...A, bladeOut: true }), 'whip on · LMB cut · no jets');
   assert.equal(say(WORDS.hints.whipSwing, { ...A, bladeOut: true }), 'whip on · no jets · LMB swing · speed is what cuts');
   input.touch = true; assert.equal(say(WORDS.hints.whipSwing, { ...A, noCut: true }), 'whip on · no jets · speed is what cuts');
+});
+
+// the key card (Help): one list of what a player can do, its keys read from the live key map
+const ALL = { ropes: true, blade: true, swap: true, scope: true, style: true, roll: true, own: true, squads: true }, text = h => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+test('the key card is rows of a key and a few words under at most four heads, with no paragraph', () => {
+  assert.ok(KEYCARD.length <= 4); const card = keyCard(ALL);
+  assert.equal(card.match(/<h3>/g).length, KEYCARD.length); assert.ok(!/<p\b/.test(card));
+  for (const [, rows] of KEYCARD) for (const r of rows) { assert.ok(r.does.split(' ').length <= 6 && r.does.length <= 34, r.does); assert.ok(!KEYISH.test(r.does) && !BARE.test(r.does) && !r.does.includes('<'), `a row names no key: ${r.does}`); }
+  assert.ok(card.includes('<li><span class="caps"><kbd>Space</kbd></span><span>push off · kick</span></li>'), card);
+  assert.ok(card.includes('<kbd>Q</kbd><kbd>E</kbd></span><span>ropes, a hand each'), 'the two ropes are one row'); assert.ok(card.includes('<kbd>RMB</kbd></span><span>blade · hold to guard'));
+});
+
+test('every action of the key map is on the card and has its name in Settings > Keys, so neither goes out of date', () => {
+  const card = keyCard(ALL);
+  for (const [, list] of ACTIONS) for (const [id] of list) { assert.ok(card.includes(kbd(id)), `${id} is on the card`); assert.ok(keyLabel(id), `${id} has a name`); }
+  for (const id in FIXED) assert.ok(card.includes(`<kbd>${FIXED[id]}</kbd>`), `${id}: the mouse and Esc are on it too`);
+});
+
+test('the card shows the player\'s own key after a rebind, a pad\'s buttons on a pad and the buttons on screen on a phone', () => {
+  rebind('push', 'KeyP'); assert.ok(keyCard(ALL).includes('<kbd>P</kbd></span><span>push off')); assert.ok(!keyCard(ALL).includes('<kbd>Space</kbd>'));
+  input.pad = true; const pad = keyCard(ALL); assert.ok(pad.includes('<kbd>A</kbd></span><span>push off')); assert.ok(pad.includes('<kbd>RT</kbd></span><span>fire')); assert.ok(pad.includes('<kbd>hold RB</kbd></span><span>ropes'));
+  assert.ok(!/roll the view|sound on or off|>map</.test(pad), 'a pad has no roll, no mute and no map button'); assert.equal(keyCap('rolls'), '');
+  input.pad = false; input.touch = true; const phone = keyCard(ALL);
+  assert.ok(phone.includes('<kbd>Push</kbd></span><span>push off')); assert.ok(phone.includes('<kbd>Rope L</kbd><kbd>Rope R</kbd>')); assert.ok(phone.includes('<kbd>Orders</kbd></span><span>order your squad')); assert.ok(!phone.includes('this card'), 'a phone opens the card from the pause: one row for that button, not two');
+  assert.ok(!/follow me|restart|sandbox/.test(phone), 'the five orders are behind one button, and a phone has no restart key'); assert.ok(!KEYISH.test(text(phone)) && !BARE.test(phone), text(phone));
+});
+
+test('the card leaves out what the battle does not have', () => {
+  const bare = keyCard({ own: true, squads: true });
+  for (const w of ['ropes', 'hold to guard', 'throw the blade', 'scope', 'next weapon', 'blade style', 'roll the view', 'under your feet']) assert.ok(!bare.includes(w), w);
+  assert.ok(keyCard({ ...ALL, grav: true, squads: false }).includes('</span><span>jump</span>')); assert.ok(!keyCard({ ...ALL, squads: false }).includes('<h3>Squad</h3>'));
+  assert.ok(!keyCard({ ...ALL, own: false }).includes('restart'), 'no restart in a room on a server');
 });
 
 // a room with gravity (the forest) is not space: a hit hurts there and a suit is down, so no word of ice may reach its page
