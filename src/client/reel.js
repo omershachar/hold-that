@@ -122,10 +122,9 @@ export function reelClips(reel, P = PICK, hz = CUT.hz) {
   });
 }
 
-/* The clips of the recording the title plays, by their place in it, in the recording's order. Left out, on the filmed take (clips/showreel5): 1 (dead air 3.5 to 6.5 s, a wall over the
-   action, the star cut by the edge) and 6 (dead air twice, a leap in which the star is a dot, the camera inside the star at 16.5 s). test/reel.test.mjs holds the list to what it must
-   still give: every weapon shown (rifle, gun, blade, grenade), a minute or more of film, and in each clip, filmed at 1280x720, the star PLAY.px pixels high or more in PLAY.share of the
-   frames with the camera never within RIG.near metres of it */
+/* The clips of the recording the title plays, by seed and battle, in the recording's order: the ones whose picture stays level on every screen. test/reel.test.mjs holds the list to
+   what it must still give: every weapon shown (rifle, gun, blade, grenade), 50 seconds or more of film, and in each clip, filmed at 1280x720, the star PLAY.px pixels high or more in
+   PLAY.share of the frames with the camera never within RIG.near metres of it */
 export const PLAY = { px: 100, share: 0.8 };
 // (a clip is named by its seed and its battle, not by its place: the scout that writes the recording may put the clips in another order. With none of them in the recording, all of it plays)
 export const REEL_PLAY = ['140:0', '70:0', '125:tdm'];
