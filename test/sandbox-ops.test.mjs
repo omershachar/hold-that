@@ -1,7 +1,7 @@
 // The sandbox's command field `sbx` (src/sim/sandbox.js): ops that spawn, remove and set things, honoured only in a world made with sandbox: true.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, setCommand, emptyCommand, sanitizeCommand, sanitizeSbx, sandboxReset, drainEvents, stateHash, step, GRAV, GIANT, SBX, RANGE, HY } from '../src/sim/index.js';
+import { createWorld, setCommand, emptyCommand, sanitizeCommand, sanitizeSbx, sandboxReset, drainEvents, stateHash, step, GRAV, GIANT, SBX, RANGE, H, HX, HY, SPHERE_R } from '../src/sim/index.js';
 import { createGameServer } from '../server/app.mjs';
 import { run, wsClient } from './helpers.mjs';
 
@@ -131,4 +131,20 @@ test('a puppet turns to the place its keys name, takes its blade out and holds i
   const w = box({ battle: 'tdm' }); ops(w, [{ op: 'set', id: 3, at: [0, 0, 0], puppet: true, hand: 'blade', cmd: { at: [5, 0, 0], guard: true } }]);
   idle(w, 0.5); const s = w.soldiers[3]; assert.ok(s.aim.x > 0.99, 'it looks at the place'); assert.equal(s.hand, 'blade'); assert.ok(s.guard, 'its guard is up');
   ops(w, [{ op: 'set', id: 3, cmd: { guard: false } }]); idle(w, 0.5); assert.ok(!s.guard, 'and down again');
+});
+
+test('a thing spawned beyond a wall is put inside the room and over its ground in every kind of room, and one spawned inside is where it was asked', () => {
+  const rooms = [...['sphere', 'hull', 'steel', 'forest', 'lab', 'wilds', 'deepwood'].map(map => ({ battle: 'duel', map })), {}]; // (two balls, a cube, the rooms with a ground, and the range)
+  for (const cfg of rooms) for (const far of [[1000, 1000, 1000], [-1000, -1000, -1000], [0, 0, 1000], [1000, 0, 0]]) {
+    const w = box(cfg), name = `${w.map} ${far}`, g0 = (w.giants || []).length, list = [{ op: 'bot', at: far }];
+    if (w.gravity > 0) list.push({ op: 'giant', at: far, size: 2 }); if (w.arena === 'range') list.push({ op: 'target', at: far }, { op: 'target', at: far, mover: { half: 40, speed: 3 } });
+    const lain = ops(w, [{ op: 'weapon', at: far, kind: 'blade' }]), sword = w.blades[w.blades.length - 1].pos.clone(), ev = lain.concat(ops(w, list)); assert.ok(ev.length === list.length + 1 && ev.every(e => e.ok), name);
+    const inside = ([x, y, z]) => Math.abs(z) <= H && (w.round ? Math.hypot(x, y, z) <= SPHERE_R : Math.abs(x) <= HX && Math.abs(y) <= HY && (!w.groundAt || y >= w.groundAt(x, z)));
+    const made = [...ev.filter(e => e.id != null).map(e => w.soldiers[e.id].pos), sword, ...(w.giants || []).slice(g0).map(g => g.pos)];
+    for (const e of ev) assert.ok(inside(e.at), `${name}: the ${e.op} event says ${e.at}`);
+    for (const p of made) assert.ok(inside(p.toArray()), `${name}: ${p.toArray()}`);
+    if (w.arena === 'range') { idle(w, 4); for (const p of made) assert.ok(inside(p.toArray()), `${name}, four seconds on: ${p.toArray()}`); } // (a mover has walked to the end of its path)
+  }
+  const w = box({ battle: 'duel', map: 'sphere' }), ev = ops(w, [{ op: 'bot', at: [3, 4, -5] }, { op: 'weapon', at: [-20, 30, 40], kind: 'blade' }]);
+  assert.deepEqual(ev.map(e => e.at), [[3, 4, -5], [-20, 30, 40]]);
 });

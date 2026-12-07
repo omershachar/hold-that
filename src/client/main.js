@@ -50,7 +50,7 @@ import {
 import { nearestGiant, setFigureLand } from './giantfig.js';
 import { giantFalloff } from './giantsound.js';
 import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from './juice.js';
-import { RANGE_SCENE, SCENE_LIST, sceneById, makeLog, queue as sbxQueue, queueEdge, take as sbxTake, undoable, pickLook, hitRow, board, fileName } from './sandbox.js';
+import { RANGE_SCENE, SCENE_LIST, sceneById, makeLog, queue as sbxQueue, queueEdge, take as sbxTake, logCommand, undoLog, undoable, pickLook, hitRow, board, fileName } from './sandbox.js';
 import { makeSandboxPanel } from './sbxpanel.js';
 import { makeLab, labHtml } from './lab.js';
 
@@ -1626,12 +1626,13 @@ let freecam = null; // debug only: hold the camera somewhere to look at the worl
 let last = performance.now(), acc = 0, manual = false, fpsN = 0, fpsT = 0, fps = 0, fpsLog = 0, fpsForced = null; renderer.info.autoReset = false;
 let tap = null, drawHook = null, seatWas = null; // the debug hook's: a listener round every tick, and the seat a pilot left to watch his own battle
 function simStep() {
+  const seat0 = world.pilots[seatWas ?? myPilot], held = seat0 && seat0.consumed ? seat0.cmd : null; // what your seat holds from the last tick, for the sandbox's log
   if (me()) setCommand(world, myPilot, buildCommand());
   else if (SBX.S && seatWas != null) { const x = sbxTake(SBX.S, world.tick), p = world.pilots[seatWas]; if (x && p) setCommand(world, seatWas, { q: p.cmd.q, aim: p.cmd.aim, ...x }); } // watching your own sandbox: the panel's ops still go in your seat's command
   for (const m of world.soldiers) (m.ppos || (m.ppos = V3())).copy(m.pos);
   const tp = world.pilots[seatWas ?? myPilot];
-  // a sandbox recording keeps every command your seat was given, by its tick: with the scene it is the whole battle (sbxRecord)
-  if (SBX.rec && world.sandbox && tp && !tp.consumed) SBX.rec.log.push({ t: world.tick, p: seatWas ?? myPilot, c: { ...tp.cmd } });
+  // a sandbox keeps the commands your seat was given, by their ticks (the log: each one that changed what the seat held; a recording: every one): with the scene it is the whole battle, for undo, a saved scene (the log) and a recording (sbxRecord)
+  if (world.sandbox && tp && !tp.consumed) { if (SBX.S && !state.online) logCommand(SBX.S, world.tick, seatWas ?? myPilot, tp.cmd, held); if (SBX.rec) SBX.rec.log.push({ t: world.tick, p: seatWas ?? myPilot, c: { ...tp.cmd } }); }
   if (tap) tap(world, 0); if (SBX.lab) SBX.lab.tick(world, 0); TP.before(world, tp); step(world); if (tap) tap(world, 1); if (SBX.lab) SBX.lab.tick(world, 1); TP.after(world, tp); // (the tuning's jump and score after the tap: a replay writes its edit before the next tick)
   handleEvents();
   if (state.mode === 'play') tutorialStep(STEP);
@@ -1761,10 +1762,11 @@ function restartOnSpot() {
   if (sbxOn()) { const sc = SBX.S.scene; enterSandbox(restartScene(sc, world), makeLog(sc), true); log(WORDS.sbx.restart, 'gold'); return; }
   if (!SBX.last) return; const { n, opts } = SBX.last; startBattle(n, opts); skipIntro(); lockMouse();
 }
-// Undo: the world as it was just after your last change, without it (the rules' replay of the log; a long one takes a moment)
+// Undo: the world as it is now without your last change, you where your own moves put you (the rules' replay of the log; a long one takes a moment).
+// In a scene that has run longer than the log keeps your moves (sandbox.js LOG.ticks) it is the scene from its start, and a line says so
 function undoOnSpot() {
   if (!sbxOn() || !undoable(SBX.S)) return; const S = SBX.S; SBP.setBusy(WORDS.sbx.rebuilding);
-  setTimeout(() => { const { w, log: l } = undoScene(S.scene, S.log, { old: world }); S.log = l; S.queue.length = 0; S.edges = null; enterSandbox(w, S, true); SBP.setBusy(''); }, 30);
+  setTimeout(() => { const { w, own } = undoLog(S, world); enterSandbox(w, S, true); SBP.setBusy(''); if (!own) log(WORDS.sbx.undoFar, 'gold'); }, 30);
 }
 function loadScene(id) { const sc = sceneById(id); if (!sc || state.online) return; enterSandbox(playScene(sc, [], { old: world && world.sandbox ? world : null }), makeLog(sc), true); }
 // Save: the scene and your changes as a recording (scenes.js recordScene: its seed, its config and the log, with the hashes that prove a replay), to a file

@@ -2,8 +2,8 @@
 // restart and undo replay from, the look-at pick, and the hit board's lines.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, sanitizeSbx, playScene, undoScene, recordScene, replayScene, drainEvents, SBX } from '../src/sim/index.js';
-import { RANGE_SCENE, SCENE_LIST, sceneById, makeLog, queue, queueEdge, take, undoable, placeAt, faceBack, spawnOp, lookOp, rackSend, pickLook, lookCard, hitRow, board, BOARD } from '../src/client/sandbox.js';
+import { createWorld, step, setCommand, sanitizeSbx, playScene, undoScene, recordScene, replayScene, drainEvents, stateHash, emptyCommand, SBX } from '../src/sim/index.js';
+import { RANGE_SCENE, SCENE_LIST, sceneById, makeLog, queue, queueEdge, take, logCommand, undoLog, LOG, undoable, placeAt, faceBack, spawnOp, lookOp, rackSend, pickLook, lookCard, hitRow, board, BOARD } from '../src/client/sandbox.js';
 
 // a sandbox world fed by the log as the page feeds it: the fields `take` gives go into the pilot's command for that tick
 function run(w, S, n) { for (let i = 0; i < n; i++) { const x = take(S, w.tick); if (x) setCommand(w, 0, { ...w.pilots[0].cmd, ...x }); step(w); } return w; }
@@ -41,6 +41,33 @@ test('a saved scene replays to the same hashes', () => {
   const S = makeLog(RANGE_SCENE), w = playScene(RANGE_SCENE); queue(S, spawnOp.bot([3, -13, 10], 1, 1)); run(w, S, 30);
   const { rec } = recordScene(RANGE_SCENE, S.log, { tick: w.tick, old: w }), r = replayScene(JSON.parse(JSON.stringify(rec)));
   assert.equal(r.ok, true); assert.equal(rec.scene, null, 'the range is not one of the rules\' scenes, so the file carries it whole');
+});
+
+test('undo takes back only the last change from the panel: you are where your own moves put you, in the same world as one that never had it', () => {
+  // the page's tick (main.js simStep): your keys and what the panel asked for go in one command, and the log keeps the command your seat was given
+  const play = (n, asks) => { const S = makeLog(RANGE_SCENE), w = playScene(RANGE_SCENE);
+    for (let i = 0; i < n; i++) { if (asks[i]) queue(S, asks[i]); const c = { ...emptyCommand(), move: [0.5, 1], push: i === 90 ? { dir: [0, 0.6, -0.8], power: 1 } : null };
+      const p = w.pilots[0], held = p.consumed ? p.cmd : null; Object.assign(c, take(S, w.tick)); setCommand(w, 0, c); logCommand(S, w.tick, 0, p.cmd, held); step(w); }
+    return { S, w }; };
+  const first = spawnOp.target([4, -13, -6]), last = spawnOp.bot([6, -13, -10], 1, 1), a = play(150, { 20: first, 60: last }), never = play(150, { 20: first }), start = playScene(RANGE_SCENE);
+  const me = w => w.pilots[0].soldier.pos; assert.ok(me(a.w).distanceTo(me(start)) > 2, 'the moves moved you'); assert.equal(undoable(a.S), 2);
+  const u = undoScene(RANGE_SCENE, a.S.log, { tick: a.w.tick, old: a.w });
+  assert.equal(u.w.tick, a.w.tick); assert.deepEqual(me(u.w).toArray(), me(never.w).toArray()); assert.equal(stateHash(u.w), stateHash(never.w)); assert.equal(undoable({ log: u.log }), 1);
+  assert.notEqual(stateHash(a.w), stateHash(never.w), 'the change that was taken back had changed the world');
+  // the keys were held for 150 ticks and the log has a line only where the command changed: the first (the world starts at tick 1), the two changes and the push (once each is spent, the seat holds what you still hold)
+  assert.deepEqual(a.S.log.map(e => e.t), [1, 21, 61, 91]); assert.deepEqual(Object.keys(a.S.log[3].c), ['move', 'push'], 'a line holds only what an empty command has not');
+  assert.equal(stateHash(playScene(RANGE_SCENE, a.S.log, { tick: a.w.tick })), stateHash(a.w), 'and it replays to the world that was played, the push given once');
+});
+
+test('past LOG.ticks the log keeps the panel\'s changes alone, undo is the scene from its start and says so, and your moves are kept again from there', () => {
+  const S = makeLog(RANGE_SCENE), w = playScene(RANGE_SCENE), was = LOG.ticks; LOG.ticks = 40;
+  try {
+    for (let i = 0; i < 60; i++) { if (i === 10 || i === 20) queue(S, spawnOp.target([i, -13, -6])); const p = w.pilots[0], held = p.consumed ? p.cmd : null;
+      setCommand(w, 0, { ...emptyCommand(), move: [0, i % 2], ...take(S, w.tick) }); logCommand(S, w.tick, 0, p.cmd, held); step(w); }
+    assert.equal(S.own, false); assert.deepEqual(S.log.map(e => [e.t, Object.keys(e.c).join()]), [[11, 'sbx'], [21, 'sbx']]);
+    const u = undoLog(S, w); assert.equal(u.own, false); assert.equal(u.w.tick, 22, 'just after the last change, as undo was'); assert.equal(stateHash(u.w), stateHash(playScene(RANGE_SCENE, [S.log[0]], { tick: 22 })));
+    assert.equal(S.own, true); assert.equal(undoLog(S, u.w).own, true);
+  } finally { LOG.ticks = was; }
 });
 
 test('the rack sends the range\'s arm and sword, and an sbx op anywhere else', () => {

@@ -207,8 +207,9 @@ export const ARC = { ticks: 18, angle: 140, samples: 4, gap: 0.5, drop: 0.25, we
 export const STRIKE = { limb: 10, decide: 32, fly: 13, stagger: 0.3 };
 // The sandbox's command field `sbx` (sandbox.js), honoured only in a world made with createWorld({ sandbox: true }). most: ops one command may carry. far: metres from the middle
 // any place an op names is held to. mover: a target's path, [least, most] half width (m) and speed (m/s). lying: what may be laid on the floor as a weapon to pick up. rule: the most a table's number may be set to
-// speed: the most m/s a set op's vel may give. hands: what a set op may put in a suit's hand. keep: the most ids a clear op may keep
-export const SBX = { most: 8, far: 1000, mover: { half: [1, 40], speed: [0.5, 12] }, lying: ['blade'], rule: 1e5, speed: 60, hands: ['blade', 'gun', 'm24'], keep: 16 };
+// speed: the most m/s a set op's vel may give. hands: what a set op may put in a suit's hand. keep: the most ids a clear op may keep.
+// clear: a spawn named beyond a wall is put inside the room, this far (m) from the wall: a weapon, and a giant past half its own body (a suit: its radius, R)
+export const SBX = { most: 8, far: 1000, mover: { half: [1, 40], speed: [0.5, 12] }, lying: ['blade'], rule: 1e5, speed: 60, hands: ['blade', 'gun', 'm24'], keep: 16, clear: { weapon: 0.3, giant: 2 } };
 // break: seconds the holder of a plain guard is staggered when a swing of this style that would have bitten knocks the guard down (0: the guard is knocked down and no more)
 // the fighting styles of the swing: how long the sweep takes (ticks), how far round it goes (degrees), how heavy the blade is, the wait after it (s) and how many swings can follow one another (1: no follow-up).
 // weight multiplies the blade's speed where the bite (ARC.weak) or a clash is decided, and the shove: a heavy slow blade bites and wins like a faster light one. The whip's band (ARC.strong) does not read the blade at all: only flight makes a cut that freezes a suit whole. medium is the swing ARC describes.

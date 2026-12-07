@@ -153,7 +153,7 @@ export const WORDS = {
     giant: 'Giant', bot: 'Bot', target: 'Target', weapon: 'Sword', place: 'Place where I look', size: 'Size', fury: 'Fury', side: 'Side', level: 'Level',
     sizes: ['8 m', '15 m', '25 m'], furies: ['Calm', 'Hungry', 'Mad'], levels: ['Easy', 'Even', 'Hard'], sides: ['Ours', 'Theirs'], still: 'Still', mover: 'Mover',
     gravity: 'Gravity', gravities: ['Off', 'Low', 'Forest', 'Heavy'], watch: 'Watch the bots',
-    hold: 'Hold', run: 'Run', half: '½', quarter: '¼', step: 'Step', restart: 'Restart', undo: 'Undo', rebuilding: 'Rebuilding…',
+    hold: 'Hold', run: 'Run', half: '½', quarter: '¼', step: 'Step', restart: 'Restart', undo: 'Undo', rebuilding: 'Rebuilding…', undoFar: 'Undone from the start of the scene: it has run too long to keep your own moves',
     save: 'Save to a file', load: 'Load a file', loaded: a => `Loaded: ${a?.name ?? 'a scene'}`, bad: 'Not a scene file', diverged: a => `Replayed, but it went its own way at tick ${a?.t ?? '?'}`,
     arms: { twin: 'Two swords', blades: 'One sword', guns: 'Gun', standard: 'Gun and sword', sniper: 'Sniper', grenadier: 'Grenadier' }, sword: 'Sword length', style: 'Style', styles: { fast: 'Fast', medium: 'Medium', strong: 'Strong' },
     hits: 'Last hits', hitHead: 'What|Where|m/s|Bite|Came to', noHits: 'Hit something: it shows here.',

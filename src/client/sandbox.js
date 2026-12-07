@@ -1,7 +1,7 @@
 // The Sandbox panel's logic, with no page in it, so node --test runs it: the range scene the title starts, the op a tile sends, where a spawn lands,
 // what is under the crosshair, the line a hit makes on the hit board, and the log of your changes that restart, undo and a saved scene replay.
 // The page (sbxpanel.js) draws the panel; main.js puts what `take` gives into your command. Nothing here writes the world: every change is a command field.
-import { SCENES, SBX, GIANT, RANGE, TARGETS_ARMY, GRAV } from '../sim/index.js';
+import { SCENES, SBX, GIANT, RANGE, TARGETS_ARMY, GRAV, emptyCommand, sanitizeCommand, undoScene } from '../sim/index.js';
 import { WORDS } from './words.js';
 
 // the white weapons range: the scene Title > Sandbox starts. A battle of the range's own, made a sandbox; nothing staged in it
@@ -11,8 +11,13 @@ export const SCENE_LIST = [RANGE_SCENE, ...SCENES];
 export const sceneById = id => SCENE_LIST.find(s => s.id === id) || null;
 
 /* ---- the log: your changes, kept as the commands that carried them ---- */
-// S.queue: what the panel asked for and the next command has not carried yet. S.log: [{ t, p: 0, c }] what was carried, by the tick it was given on
-export const makeLog = scene => ({ scene, log: [], queue: [], edges: null });
+// S.queue: what the panel asked for and the next command has not carried yet. S.log: [{ t, p, c }] every command your seat was given, by its tick (logCommand)
+// S.own: the log holds your own commands too (so undo leaves you where you are); false once the scene has run past LOG.ticks, when it holds the panel's fields alone
+export const makeLog = scene => ({ scene, log: [], queue: [], edges: null, own: true });
+// ticks: how long a scene may run with your own commands kept. Undo plays the scene again from its first tick, about 85 millionths of a second a tick in the range and 270 in
+// the deepwood's battle (Node, 2026-12-07), so two minutes is 0.6 s to 1.9 s of waiting and 1.2 MB saved at the most (twenty minutes would be 6 to 14 s and 12 MB); past it undo is as it was, back at the scene's start.
+// panel: the fields the panel puts in a command
+export const LOG = { ticks: 7200, panel: ['sbx', 'arm', 'sword'] };
 // an sbx op for the next command (at most SBX.most go in one; the rest wait for the next tick)
 export function queue(S, op) { if (op) S.queue.push(op); return S; }
 // an edge field (the range's `arm` or `sword`) for the next command
@@ -22,6 +27,27 @@ export function take(S, t) {
   if (!S.queue.length && !S.edges) return null;
   const c = { ...(S.edges || {}) }; if (S.queue.length) c.sbx = S.queue.splice(0, SBX.most);
   S.edges = null; S.log.push({ t, p: 0, c }); return c;
+}
+// two commands alike to the last bit (0 and -0 are not): every field, every number in a list, every op
+const same = (a, b) => Object.is(a, b) || (!!a && !!b && typeof a === 'object' && typeof b === 'object' && Array.isArray(a) === Array.isArray(b) && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => same(a[k], b[k])));
+// the command your seat was given for tick t, whole (your own keys and the panel's fields): what undo and a saved scene replay, so you are where your moves put you.
+// It takes the place of what `take` logged for that tick, which is in it. held: the command the seat held as the last tick left it (its edges spent), when that tick applied it:
+// a command no different from it is not kept, because a replay holds a command until the next one as the rules do, so the log grows with what you do, not with the clock
+// Past LOG.ticks nothing of your own is kept, and what was kept is dropped: the log is the panel's changes alone, as `take` logs them
+export function logCommand(S, t, p, cmd, held = null) {
+  if (S.own === false) return false; if (t >= LOG.ticks) { S.own = false; S.log = panelOnly(S.log); return false; }
+  const l = S.log[S.log.length - 1], at = !!l && l.t === t; if (!at && held && same(held, cmd)) return false;
+  const c = lean(cmd); if (at) { l.p = p; l.c = c; } else S.log.push({ t, p, c }); return true;
+}
+// a command without the fields that are an empty command's own, when the rules' sanitizer makes the same command of it again (else whole): a third of the size in a file
+const BLANK = emptyCommand();
+function lean(cmd) { const c = {}; for (const k of Object.keys(cmd)) if (!same(cmd[k], BLANK[k])) c[k] = cmd[k]; return same(sanitizeCommand(c), cmd) ? c : { ...cmd }; }
+const panelOnly = log => log.map(e => { const c = {}; for (const k of LOG.panel) if (e.c && e.c[k]) c[k] = e.c[k]; return { t: e.t, p: e.p, c }; }).filter(e => Object.keys(e.c).length);
+// Undo: the world w without your last change from the panel. { w, own }: own, it is the world as it is now and you are where your moves put you; not own (the scene
+// has run past LOG.ticks), it is the scene from its start with the panel's other changes, and your own commands are kept again from there
+export function undoLog(S, w) {
+  const own = S.own !== false, r = undoScene(S.scene, S.log, { tick: own ? w.tick : undefined, old: w });
+  S.log = r.log; S.queue.length = 0; S.edges = null; S.own = r.w.tick < LOG.ticks; return { w: r.w, own };
 }
 // how many of your changes the log holds that undo can take back (an sbx command each)
 export const undoable = S => S.log.reduce((n, e) => n + (e.c && e.c.sbx ? 1 : 0), 0);

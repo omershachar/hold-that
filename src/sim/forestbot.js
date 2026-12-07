@@ -259,7 +259,7 @@ const onLook = (F, d) => F.look[0] * d.x + F.look[1] * d.y + F.look[2] * d.z >= 
 // the big rooms: on its feet with no rope going out (nothing in reach to tie to, or the tank filling), it walks on toward the goal, out of a clearing to the trees, along a street to the next house;
 // on the town's wall it climbs
 function walkOn(s, F, goal) { if (!s.contact || F.firedNow) return; const c = s.ai.cmd;
-  if (!onFooting(s)) { if (s.contact.star.part === 'wall') { c.aim[0] = 0; c.aim[1] = 1; c.aim[2] = 0; c.move[1] = 1; c.grab = true; } return; } // (on the town's wall with no rope to be had: it climbs. Not a house, whose roof juts out over the climb)
+  if (!onFooting(s)) { if (s.contact.star && s.contact.star.part === 'wall') { c.aim[0] = 0; c.aim[1] = 1; c.aim[2] = 0; c.move[1] = 1; c.grab = true; } return; } // (on the town's wall with no rope to be had: it climbs. Not a house, whose roof juts out over the climb, and not the room's own wall, which is no star)
   _m.set(goal.x - s.pos.x, 0, goal.z - s.pos.z); const l = _m.length(); if (l < 3) return; _m.divideScalar(l); c.aim[0] = _m.x; c.aim[1] = 0; c.aim[2] = _m.z; c.move[1] = 1; }
 // the nearest giant standing, over the ground
 function nearGiant(s) { let best = null, bd = Infinity; for (const g of W.giants || []) { if (g.down) continue; const d = Math.hypot(g.pos.x - s.pos.x, g.pos.z - s.pos.z); if (d < bd) { bd = d; best = g; } } return best; }

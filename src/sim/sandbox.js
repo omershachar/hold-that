@@ -2,7 +2,7 @@
 // Only a world made with createWorld({ sandbox: true }) honours it, and nothing but a page makes one: a room server builds its worlds from a
 // config that has no such field (server/rooms.mjs), so online the field is refused with `deny`, as the range's `arm` is anywhere else.
 //
-//   { op: 'giant', at: [x, y, z], size: 0..2, fury: 0..2, face: 0..3 }  a giant standing on the ground under `at` (fury: its own, the room's when left out)
+//   { op: 'giant', at: [x, y, z], size: 0..2, fury: 0..2, face: 0..3 }  a giant standing on the ground under `at` (fury: its own, the room's when left out). A spawn's `at` beyond a wall is put inside the room (SBX.clear)
 //   { op: 'bot', at, side: 0 | 1, level: 0..2 }                         a bot that fights for that side (level: its own, the world's difficulty when left out)
 //   { op: 'target', at, mover: { half, speed } }                        a target in the range; a mover walks across the room at at's z and height
 //   { op: 'weapon', at, kind: 'blade' }                                 a sword lying loose, for anyone with a free hand to pick up
@@ -20,7 +20,7 @@
 // Each op answers with an `sbx` event: { op, ok, ...what it made or changed } or { op, ok: false, why }.
 // A table is module-wide: a rule op changes it for every world on the page. sandboxReset(w) puts back every number this world's rule ops changed.
 import { Quaternion } from 'three';
-import { V3, GRAV, LINE, TRIM, GIANT, STRIKE, SBX, R, HY } from './constants.js';
+import { V3, GRAV, LINE, TRIM, GIANT, STRIKE, SBX, R, H, HX, HY, SPHERE_R } from './constants.js';
 import { FOREST, OUR_ARMY, RIVAL_ARMY, TARGETS_ARMY } from './battles.js';
 import { LOADOUTS, DEV_LOADOUTS, issueLoadout } from './weapons.js';
 import { BOT_FOREST } from './forestbot.js';
@@ -88,14 +88,29 @@ function botArmy(side) {
   const k = W.sbxArmies || (W.sbxArmies = [null, null]); if (k[side] != null) return W.armies[k[side]];
   const a = makeArmy(W, side ? RIVAL_ARMY : OUR_ARMY, W.armies.length, side, 'sandbox'); initOrders(a); k[side] = a.id; return a;
 }
+// A place brought inside the room's walls, m clear of them: a box room's six walls and the ground where it has one, a ball's glass and its two flat hubs.
+// A place already inside comes back as it was given, to the bit, so a scene that spawns inside the room replays as it did
+const _in = V3();
+function inRoom(at, m) {
+  const p = _in.set(...at); p.z = clamp(p.z, m - H, H - m);
+  if (W.round) { const l = p.length(); if (l > SPHERE_R - m) p.multiplyScalar((SPHERE_R - m) / l); }
+  else { p.x = clamp(p.x, m - HX, HX - m); p.y = clamp(p.y, (W.groundAt ? W.groundAt(p.x, p.z) : -HY) + m, HY - m); }
+  return p.toArray();
+}
+// a giant stands as far from a wall as it may walk to one (giants.js free): half its body and SBX.clear.giant
+function addGiantIn(o) {
+  const at = inRoom(o.at, 0), g = addGiant(W, at[0], at[2], o.face, o.size), to = inRoom(at, GIANT.torso[0] / 2 * g.kw + SBX.clear.giant);
+  if (to[0] !== at[0] || to[2] !== at[2]) putGiant(W, g, to[0], to[2]); return g;
+}
 function addBot(o) {
   const a = botArmy(o.side), s = makeSoldier(W, a, 0, a.soldiers.length); issueLoadout(s, W); a.soldiers.push(s); a.toons[0].push(s); W.soldiers.push(s);
-  s.sbxBot = true; s.home = V3(...o.at); s.path = null; s.backAt = null; s.pos.copy(s.home); s.vel.set(0, 0, 0); s.grab = true; s.ai.level = o.level; s.ai.think = 0; faceBody(s); return s;
+  s.sbxBot = true; s.home = V3(...inRoom(o.at, R)); s.path = null; s.backAt = null; s.pos.copy(s.home); s.vel.set(0, 0, 0); s.grab = true; s.ai.level = o.level; s.ai.think = 0; faceBody(s); return s;
 }
 // a target of the range: standing where it is put, or walking its path across the room at that place's z and height over the floor
 function addTarget(o) {
   const a = W.armies.find(x => x.side === 1 && x.name === TARGETS_ARMY.name), floor = -HY + R + 0.02;
-  return rangeSuit(W, a, V3(...o.at), o.mover ? [o.at[2], Math.max(0, o.at[1] - floor), o.mover.half, o.mover.speed, 0] : null, true);
+  const at = inRoom(o.at, R); // (a mover's path is as wide as the room at the most)
+  return rangeSuit(W, a, V3(...at), o.mover ? [at[2], Math.max(0, at[1] - floor), Math.min(o.mover.half, HX - R), o.mover.speed, 0] : null, true);
 }
 // a suit held still (frozen) stays where it is, whatever pushes it, and does nothing of its own
 function hold(s, on) {
@@ -144,11 +159,11 @@ function takeOut(s) {
 }
 function apply(p, o) {
   const op = o.op;
-  if (op === 'giant') { if (!(W.gravity > 0)) return no(p, op, 'Giants stand only where there is gravity'); const g = addGiant(W, o.at[0], o.at[2], o.face, o.size);
+  if (op === 'giant') { if (!(W.gravity > 0)) return no(p, op, 'Giants stand only where there is gravity'); const g = addGiantIn(o);
     if (o.fury != null) g.kind.temper = temperFor(o.fury); return say(p, op, { giant: g.i, at: g.pos.toArray(), size: o.size, fury: GIANT.fury * g.kind.temper }); }
   if (op === 'bot') { const s = addBot(o); return say(p, op, { id: s.id, side: o.side, level: o.level, at: s.pos.toArray() }); }
   if (op === 'target') { if (!inRange()) return no(p, op, 'Targets stand only in the range'); const s = addTarget(o); return say(p, op, { id: s.id, mover: !!s.path, at: s.pos.toArray() }); }
-  if (op === 'weapon') { const b = { id: W.bladeSeq++, owner: -1, army: -1, state: 'loose', t: W.time, pos: V3(...o.at), vel: V3(), dir: V3(0, -1, 0) }; W.blades.push(b); return say(p, op, { kind: o.kind, b: b.id, at: o.at }); }
+  if (op === 'weapon') { const b = { id: W.bladeSeq++, owner: -1, army: -1, state: 'loose', t: W.time, pos: V3(...inRoom(o.at, SBX.clear.weapon)), vel: V3(), dir: V3(0, -1, 0) }; W.blades.push(b); return say(p, op, { kind: o.kind, b: b.id, at: b.pos.toArray() }); }
   if (op === 'remove') {
     if (o.giant != null) { const g = giantOf(o.giant); if (!g) return no(p, op, 'No such giant'); removeGiant(W, g); return say(p, op, { giant: g.i }); }
     const s = suit(o.id); if (!s || s.gone) return no(p, op, 'No such suit'); if (s.pilot != null) return no(p, op, 'A pilot\'s suit stays');
