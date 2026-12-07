@@ -3,14 +3,17 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
-  { v: '0.22.0', date: '2026-12-07', items: [
+  { v: '0.22.0', date: '2026-12-08', items: [
     'One Modes screen sets up a battle: a card with a picture for every mode and every room. Play starts the last one you set up.',
     'Team fights are four against four, each side drawn as figures you can add to or take from.',
     'The Hull comes first: take its machine gun with F, and leave it with F. Bots take it too.',
+    'The machine gun turns all the way round and aims well below its deck. Only what is really in the way stops a shot.',
     'New arms, All weapons: the gun, the blade, the rifle and grenades on 1 to 4, and Tab brings back the last one.',
     'Mixed arms deal everyone, you too, a new weapon each time they come back.',
     'H shows a small card of your keys over the battle, and the battle goes on behind it.',
     'A battle opens with your own weapon drawn into your hand.',
+    'A battle ends on a replay of its last freeze, for everyone in it. Save the clip from the end screen: it is made on your device and goes nowhere.',
+    'Tucked legs shield only what is behind them, and every shot they stop shoves you back. Come at a shield from the side, or keep firing.',
     'Squads moved to 5 to 9 and 0 for all of them, and the map to the key under Esc.',
     'A new logo.',
   ] },
