@@ -12,7 +12,7 @@ const FORMS = ['key', 'pad', 'touch'], DEFAULTS = { ...KEY };
 const KEYISH = /\bWASD\b|left click|right click|\bclick\b|\bmouse\b|\bSpace\b|\bShift\b|\bEsc\b|\bRMB\b|\bLMB\b/i, BARE = /<kbd>[A-Z0-9]<\/kbd>|\bPress [A-Z]\b|\bwith [A-Z]\b|\([A-Z]\)/, TYPED = /<kbd>[A-Z]<\/kbd>|\bPress [A-Z]\b|\bwith [A-Z]\b|\([A-Z]\)|\bWASD\b|\bSpace\b|\bshift\b/;
 // every entry of the table, by its path: a string, a function, or the three forms of those. A tutorial step's title and its words are two entries
 const entries = (o = WORDS, at = '') => Object.entries(o).flatMap(([k, v]) => v && typeof v === 'object' && !FORMS.some(f => f in v) ? entries(v, `${at}${k}.`) : [[at + k, v]]);
-const A = { min: 3, whipMin: 9, whipWindow: 2, round: true, who: 'Kestrel 1-2', pct: 50, kills: 1, kicks: 2, swings: 3, contact: false, bladeOut: false, blade: true, trim: true, rope: true, arms: 'standard', carry: 'Sniper' };
+const A = { min: 3, whipMin: 9, whipWindow: 2, round: true, who: 'Kestrel 1-2', pct: 50, kills: 1, kicks: 2, swings: 3, contact: false, bladeOut: false, blade: true, trim: true, rope: true, arms: 'standard', carry: 'Sniper', version: '1.2.3' };
 // the states a hint is written for: the blade in hand, claws, a drill with no cutting, one with no ropes
 const STATES = [A, { ...A, bladeOut: true }, { ...A, claws: true }, { ...A, noCut: true }, { ...A, noRopes: true, rope: false, contact: true, trim: false }];
 const TIPS = { ...BATTLES, ...MODES }, tip = id => tipFor(isNaN(id) ? id : +id, TIPS[id]);

@@ -245,6 +245,7 @@ body.padmode #title .menu-item:focus{outline:none}
 #title .title-strip button:hover,#title .title-strip button:focus-visible{color:var(--freeze);border-bottom-color:var(--freeze)}
 #title #newsBtn b{font-weight:600;color:var(--text)}
 #title #newsBtn:hover b,#title #newsBtn:focus-visible b{color:var(--freeze)}
+#title #updateNote{color:var(--text)}
 body.touch #title .title-strip button{min-height:44px}
 /* a phone: every row of the menu, the small line under Play too, is a target at least 40 px high and 40 wide */
 body.touch #title .menu-item,body.touch #title .play-sub .pick{min-height:40px;min-width:40px}

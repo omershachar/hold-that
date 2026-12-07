@@ -67,14 +67,14 @@ jobs:
         run: node tools/desktop-update-check.cjs install desktop/release-mid "${{ steps.v.outputs.mid }}"
       - name: (a) It is the next version, the save is still there, and a feed that is not there is no trouble
         timeout-minutes: 6
-        run: node tools/desktop-update-check.cjs read "${{ steps.v.outputs.mid }}" "$SAVED"
+        run: node tools/desktop-update-check.cjs read "${{ steps.v.outputs.mid }}" "$SAVED" dead
 
       - name: (b) It fetches the version after it from the feed and installs it on closing
-        timeout-minutes: 15
+        timeout-minutes: 22
         run: node tools/desktop-update-check.cjs selfupdate desktop/release-new "$FEED_PORT" "${{ steps.v.outputs.mid }}" "${{ steps.v.outputs.new }}"
       - name: (b) It is the version after it, and the save is still there
         timeout-minutes: 6
-        run: node tools/desktop-update-check.cjs read "${{ steps.v.outputs.new }}" "$SAVED"
+        run: node tools/desktop-update-check.cjs read "${{ steps.v.outputs.new }}" "$SAVED" none
 
       - name: What the updater wrote
         if: always()

@@ -7,6 +7,7 @@ desktop/node_modules/
 desktop/app/
 desktop/release/
 desktop/build/
+desktop/feed.json
 mise.local.toml
 clips/
 .claude/settings.local.json

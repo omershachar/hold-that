@@ -46,6 +46,8 @@ export const WORDS = {
   modes: { eyebrow: 'Single player · choose a battle', heading: 'Modes', back: 'Back', drills: 'Drills', drillsLine: 'Two armies of forty in the floating room. Freeze every enemy, or take their gate.', play: 'Play drill', standings: 'Army standings',
     arena: 'Arena', arenaLine: 'Small teams, endless thaws: four fights to pick from.', hullLine: 'A team fight on the top of a ship, with mixed arms and a machine gun. One press.' },
   news: { open: 'What\'s new', eyebrow: 'The latest versions', heading: 'What\'s new', back: 'Back' },
+  // the desktop app only, beside the version on the title: a newer version it has fetched, or on a Mac one it cannot fetch
+  update: { ready: ({ version }) => `Version ${version} is ready. It installs when you close the game.`, out: ({ version }) => `Version ${version} is out.` },
   help: {
     eyebrow: 'How to move', heading: 'Help', back: 'Back',
     // the help screen: the list under the key map for the device in hand, and the paragraphs. a: arms, noRopes, min, whipWindow, and with the real swing on: swing, strong

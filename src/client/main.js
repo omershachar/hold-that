@@ -2089,6 +2089,8 @@ document.addEventListener('click', e => {
 });
 renderMatch();
 $('gameVersion').textContent = `v${__APP_VERSION__}`;
+// the desktop app says when a newer version is waiting (desktop/preload.cjs); in a browser there is nobody to ask
+if (window.battleroomDesktop) { const note = u => { if (u) { $('updateNote').textContent = say(u.ready ? WORDS.update.ready : WORDS.update.out, u); $('updateNote').hidden = false; } }; window.battleroomDesktop.onUpdate(note); window.battleroomDesktop.update().then(note, () => { }); }
 // the game's name is written in words.js: the wordmark's two parts, the mark beside it (logo.js) and the page's title
 $('titleName').innerHTML = WORDS.title.name.map((p, i) => `<span class="n${i}">${esc(p)}</span>`).join(''); document.title = WORDS.title.name.join('').replace(/^(.)(.*)$/, (m, a, b) => a.toUpperCase() + b.toLowerCase());
 $('logoMark').innerHTML = LOGO_MARK; $('title').classList.add('ready'); // the title's words and mark are in: only now is it shown and does its menu rise (style.css), so a slow load is never a menu without its logo that then jumps

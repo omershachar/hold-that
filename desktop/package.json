@@ -14,6 +14,9 @@
     "start": "npm run app && electron .",
     "dist": "npm run app && electron-builder --publish never"
   },
+  "updates": {
+    "url": ""
+  },
   "devDependencies": {
     "electron": "44.10.1",
     "electron-builder": "26.18.0"
@@ -28,8 +31,14 @@
     },
     "files": [
       "main.cjs",
+      "preload.cjs",
+      "feed.json",
       "app/**"
     ],
+    "publish": {
+      "provider": "generic",
+      "url": "https://updates.invalid/"
+    },
     "icon": "app/icons/icon-1024.png",
     "linux": {
       "target": [
@@ -47,7 +56,8 @@
       "target": [
         "nsis"
       ],
-      "icon": "app/icons/icon.ico"
+      "icon": "app/icons/icon.ico",
+      "verifyUpdateCodeSignature": false
     },
     "nsis": {
       "oneClick": false,
@@ -63,5 +73,8 @@
       "category": "public.app-category.action-games"
     },
     "artifactName": "BattleRoom-${version}-${os}-${arch}.${ext}"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }

@@ -50,6 +50,7 @@
 | `e2e-view.cjs` | The view when the screen changes |
 | `e2e-render.cjs` | How a phone draws at each quality, and auto quality |
 | `desktop-check.cjs` | The desktop app launches and plays |
+| `desktop-update-check.cjs` | The steps of "Desktop update proof": install, leave a save, read it back, update from a feed. Windows only |
 | `sim.mjs`, `icons.cjs`, `mcp-call.mjs` | Balance; the icons; MCP tools from a shell |
 | `forest-probe.mjs`, `duel-probe.mjs`, `hunt-probe.mjs`, `wilds-probe.mjs`, `render-probe.cjs` | Numbers with no eyes on the game: the forest's sizes, a bot duel, a bot hunt, the wilds, what a frame costs to draw. Their flags are at the top of each file |
 | `host.mjs`, `netstats.mjs`, `clip.cjs` | What `mise run status` prints, what `mise run stats` measures, what `mise run clip` records |
@@ -74,7 +75,8 @@
 |---|---|---|
 | `.github/workflows/ci.yml` | Every push | Unit tests, the short browser check, the Docker build, the desktop launch |
 | "Browser checks, all of them" | By hand, before a release | Every browser check; its `suite` input runs one suite alone |
-| A tag `v*` | On the tag | Builds installers for Windows, macOS and Linux, installs and launches each one on its own OS (Windows: a silent install, a check for the desktop shortcut, then launching the installed game), pushes the server image, creates the release with that version's entry of `src/client/news.js` above GitHub's generated notes (the generated notes alone when there is no entry). A tag with a hyphen (`v0.5.0-rc.1`) makes a pre-release |
+| A tag `v*` | On the tag | Builds installers for Windows, macOS and Linux, installs and launches each one on its own OS (Windows: a silent install, a check for the desktop shortcut, then launching the installed game), pushes the server image, creates the release with that version's entry of `src/client/news.js` above GitHub's generated notes (the generated notes alone when there is no entry). A tag with a hyphen (`v0.5.0-rc.1`) makes a pre-release. The release also carries the update feed's files (see Desktop) |
+| "Desktop update proof" | By hand: `gh workflow run desktop-update.yml` | On Windows: a new installer over an installed old release leaves one install and keeps the saves; an installed game with a feed address fetches a newer version and installs it on closing |
 
 ## Shipping
 
@@ -94,6 +96,19 @@ From a clean main:
 npm run build && cd desktop && npm ci && npm start    # run it
 npm run dist                                           # installers for this OS into desktop/release/
 ```
+
+### Updates
+
+The app updates itself with `electron-updater` from a feed: a plain HTTPS folder holding `latest.yml` (Windows), `latest-linux.yml`, `latest-mac.yml`, the installers they name and the `.blockmap` files. Every release carries those files as assets; copy them all into the folder.
+
+- **The feed's address** is `updates.url` in `desktop/package.json`, or `BATTLEROOM_UPDATES_URL` when building; `prepare.cjs` writes it into `desktop/feed.json`, which `main.cjs` reads. It is empty today, and with none the app never looks. Only `https://` is taken (and `http://127.0.0.1`, for the proof). The `publish` address in the build config is a placeholder that makes electron-builder write the feed's files; the app does not use it.
+- **What happens.** Once a start, eight seconds after the window shows, the app reads the feed. Windows and a Linux AppImage fetch a newer version in the background and put it in place when the game is closed; the title says "Version X is ready. It installs when you close the game." beside the version. macOS cannot replace an unsigned app: it says "Version X is out." and fetches nothing. A `.deb` is left to the system. Anything that fails is silent, written to `update.log` beside the saves. Only GETs are sent: no id, no cookie.
+- **Unsigned on Windows.** `win.verifyUpdateCodeSignature` is `false`, so no publisher name is written into the app and `electron-updater` does not check the installer's Authenticode signature (there is none). What it does check is the installer's sha512 against `latest.yml`, fetched over HTTPS: whoever can write to the feed can ship an update, so guard the folder.
+- **The saves** (settings and progress, the page's localStorage) are in Electron's `userData`, which `main.cjs` names outright so a new product name cannot move it: `%APPDATA%\Battle Room` on Windows, `~/.config/Battle Room` on Linux, `~/Library/Application Support/Battle Room` on macOS. Installers and updates leave it alone.
+- **The page's side** is `desktop/preload.cjs`: `window.battleroomDesktop` with `version()`, `update()` and `onUpdate(fn)`. It needs nothing from the Content-Security-Policy.
+- **The proof**: `gh workflow run desktop-update.yml [-f old=0.21.0]` ("Desktop update proof", a Windows runner). Run it after changing `desktop/`. It passed on 2026-12-07 (run 47844345877): a new installer over an installed v0.21.0 left one install, one folder and one shortcut and kept the saves, and an installed game fetched the next version from a feed on the runner, said so on the title, installed it on closing and kept the saves. It does not cover a real HTTPS feed, differential downloads (the proof's feed sends whole files), the AppImage, macOS, or an install for all users.
+- **An AppImage** is replaced by a file with the new version in its name (`BattleRoom-<version>-linux-x86_64.AppImage`) and the old file is deleted, so a launcher or shortcut that points at the old file's name stops working. Unproven.
+- **An install "for all users"** on Windows updates with a permission prompt when the game is closed. Unproven.
 
 ## Rooms
 

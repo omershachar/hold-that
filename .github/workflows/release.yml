@@ -1,6 +1,7 @@
 name: Release
 # Push a tag like v0.4.0: builds the desktop installers on each OS, publishes the server image to GitHub's
-# container registry, and creates a GitHub release with the installers attached.
+# container registry, and creates a GitHub release with the installers attached, and beside them the files an update
+# feed is made of (latest.yml, latest-linux.yml, latest-mac.yml, the blockmaps): "Updates" in CONTRIBUTING.md.
 on:
   push: { tags: ["v*"] }
 permissions: { contents: read }
@@ -46,6 +47,8 @@ jobs:
             desktop/release/*.deb
             desktop/release/*.exe
             desktop/release/*.dmg
+            desktop/release/latest*.yml
+            desktop/release/*.blockmap
           if-no-files-found: error
 
   image:
@@ -73,7 +76,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: actions/download-artifact@v4
-        with: { path: dist, pattern: "installers-*", merge-multiple: true } # only the installers: the image job uploads a build record too
+        with: { path: dist, pattern: "installers-*", merge-multiple: true } # the installers and the update feed's files (latest*.yml, blockmaps), not the image job's build record
       # "What's new" is this version's entry of src/client/news.js, put above GitHub's generated list. A version with no
       # entry still gets its release, with the generated list alone
       - name: Release notes from src/client/news.js

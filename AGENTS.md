@@ -38,6 +38,7 @@ Read the file before changing the area it covers, and keep it true when behaviou
 | `node tools/forest-probe.mjs [--seed n]` | The forest's numbers, no browser: room size, trees, lanes, a fall, a swing, a jump, walking speed |
 | `node tools/render-probe.cjs --port <port> [--maps forest-watch,deepwood@0,2] [--repo <checkout>] [--json f]` | What a frame costs to draw, on a Vite of its own: draw calls, triangles, JS ms and frame ms per sandbox situation and graphics level, auto quality off. `--repo` measures another checkout the same way (one with `__battleroom.sandbox`). About 6 minutes for the default four rooms; the ms only compare runs on one quiet machine |
 | `node tools/duel-probe.mjs [--a 2] [--b 1] [--seeds 10] [--fury 1] [--giants 0] [--root <checkout>]` | The forest 1v1 duel between two bots, no browser: wins, length, cuts by outcome (glance, limb, decisive), closing speeds, and how many suits were put Out by the other duellist against the room (falls, giants). `--fury` sets the giants' madness, `--giants 0` makes the room with none. `--root` runs another checkout's rules, for a before |
+| `gh workflow run desktop-update.yml` | The desktop app's update proof on a Windows runner, by hand after a change to `desktop/`: a new installer over an old release keeps one install and the saves, and an installed game updates itself from a feed ("Updates" in `CONTRIBUTING.md`) |
 | `npm run mcp` | The MCP server on stdio; `--http 8791` for Streamable HTTP |
 | `mise run clip [--seconds 20] [--shots wide,chase,close,fp]` | A clip of a bot battle at true game speed, into `clips/`, with contact sheets (JPEGs) to read frame by frame. About a minute a second |
 | `mise run clip --serve` | Serve `clips/` on the tailnet address for six hours |
@@ -89,7 +90,7 @@ Read the file before changing the area it covers, and keep it true when behaviou
 
 - The version is in four files (both `package.json`s and both lockfiles). `mise run bump` moves all four; never edit one by hand.
 - The Content-Security-Policy is written twice, in `server/app.mjs` and `desktop/main.cjs`.
-- Node's version is named in `mise.toml`/`mise.lock`, the `Dockerfile` and the three workflows.
+- Node's version is named in `mise.toml`/`mise.lock`, the `Dockerfile` and the four workflows.
 - `.gitignore` and `.dockerignore` list the same build outputs.
 
 ## Tests
