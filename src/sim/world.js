@@ -562,7 +562,7 @@ export function stateHash(w) {
   // a mixed battle: the loadout each soldier was dealt, and when
   if (isMixed(w)) for (const s of w.soldiers) { mix(1 + MIXED.pick.indexOf(s.arms)); mix(s.armsT); }
   // (a gunner who took the gun with the action, not by holding Grab: one more than his id's place, so a world that only ever held Grab hashes as it did)
-  if (w.guns) for (const g of w.guns) { mix(g.by == null ? 0 : g.by + 1 + (w.soldiers[g.by].latched ? w.soldiers.length : 0)); mix(g.heat); mix(g.jam); mix(g.cd); }
+  if (w.guns) for (const g of w.guns) { mix(g.by == null ? 0 : g.by + 1 + (w.soldiers[g.by].latched ? w.soldiers.length : 0)); mix(g.heat); mix(g.jam); mix(g.cd); mix(g.aim.x); mix(g.aim.y); mix(g.aim.z); }
   // (the machine guns, and when each suit may next be given grenades at one: only on a map that has some)
   if (w.guns) for (const s of w.soldiers) mix(s.crateT);
   if (w.grenades && w.grenades.length) for (const g of w.grenades) { mix(g.id); mix(g.pos.x); mix(g.pos.y); mix(g.pos.z); mix(g.vel.x); mix(g.vel.y); mix(g.vel.z); mix(g.fuse); }

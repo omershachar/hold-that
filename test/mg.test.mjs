@@ -49,10 +49,51 @@ test('a gunner cannot fire a rope, swap, cut or crawl while he is on the gun', (
   assert.equal(a.line, null); assert.equal(a.hand, hand); assert.equal(a.arc, null); assert.equal(a.crawl, null); assert.equal(a.charge, 0); assert.ok(a.pos.distanceTo(g.seat) < 1e-9); assert.equal(ev.filter(e => e.type === 'line' || e.type === 'grenade').length, 0);
 });
 
-test('an aim down through the deck is brought up to the gun\'s limit, the way it was heading', () => {
-  for (const aim of [[0, -1, 0], [0.6, -0.8, 0], [0, -0.5, -0.5]]) { const { w, a } = hull(); seated(w, a); const ev = shots(run(w, 30, { grab: true, fire: true, aim })); assert.ok(ev.length > 3);
-    for (const e of ev) { const d = V3().fromArray(e.to).sub(V3().fromArray(e.from)).normalize(); assert.ok(d.y > MG.low - 0.04 && d.y < MG.low + 0.04, `${aim}: ${d.y.toFixed(3)}`); if (aim[0]) assert.ok(d.x > 0.9); if (aim[2]) assert.ok(d.z < -0.9); } }
-  const { w, a } = hull(); seated(w, a); for (const e of shots(run(w, 30, { grab: true, fire: true, aim: [0, 0.6, -0.8] }))) { const d = V3().fromArray(e.to).sub(V3().fromArray(e.from)).normalize(); assert.ok(Math.abs(d.y - 0.6) < 0.05, 'an aim above the limit is as it was'); }
+// the way a shot went, and how far
+const way = e => { const d = V3().fromArray(e.to).sub(V3().fromArray(e.from)), len = d.length(); return { d: d.normalize(), len }; };
+// a unit aim `el` degrees above the deck at bearing `az` degrees round the gun
+const toward = (az, el) => { const e = el * Math.PI / 180, z = az * Math.PI / 180; return [Math.cos(e) * Math.sin(z), Math.sin(e), -Math.cos(e) * Math.cos(z)]; };
+
+test('the gun fires where it is aimed at every bearing round it, from straight up down to 40 degrees below level', () => {
+  const { w, a, g } = hull(); seated(w, a);
+  for (let el = 90; el >= -40; el -= 10) for (let az = 0; az < 360; az += 30) { g.heat = 0; g.cd = 0; const aim = toward(az, el), ev = shots(run(w, 1, { grab: true, fire: true, aim }));
+    assert.equal(ev.length, 1, `a shot at ${az}, ${el}`); assert.ok(way(ev[0]).d.dot(V3(...aim)) > 0.997, `${az}, ${el}: within the spread of the aim`); assert.notEqual(ev[0].hit, a.id, 'not into himself'); }
+});
+
+test('an aim lower than 45 degrees down is brought up to that, the way it was heading, and straight down the way the gun last pointed', () => {
+  for (const aim of [[0.3, -0.95, 0], [0, -0.9, -0.4]]) { const { w, a } = hull(); seated(w, a); const ev = shots(run(w, 30, { grab: true, fire: true, aim })); assert.ok(ev.length > 3);
+    for (const e of ev) { const { d } = way(e); assert.ok(Math.abs(d.y - MG.low) < 0.04, `${aim}: ${d.y.toFixed(3)}`); if (aim[0]) assert.ok(d.x > 0.6); if (aim[2]) assert.ok(d.z < -0.6); } }
+  const { w, a, g } = hull(); seated(w, a); run(w, 2, { grab: true, aim: [0, 0, 1] }); run(w, 2, { grab: true, aim: [0, -1, 0] }); assert.ok(g.aim.z > 0.7 && Math.abs(g.aim.y - MG.low) < 1e-6 && Math.abs(g.aim.x) < 1e-6);
+});
+
+test('a shot is stopped by the gun\'s own deck where the deck is in the line, and by nothing where it is not', () => {
+  const { w, a, b, g } = hull(), head = w.stars.find(st => st.part === 'bridge' && st.max.y === 12); seated(w, a); b.pos.set(500, 500, 400);
+  assert.ok(!w.stars.some(st => st.s ? Math.abs(g.muzzle.x - st.c.x) + Math.abs(g.muzzle.y - st.c.y) + Math.abs(g.muzzle.z - st.c.z) < st.s : ['x', 'y', 'z'].every(k => g.muzzle[k] > st.min[k] && g.muzzle[k] < st.max[k])), 'the muzzle is inside no piece of the ship and no star');
+  const one = aim => { g.heat = 0; g.cd = 0; const e = shots(run(w, 1, { grab: true, fire: true, aim }))[0], { d, len } = way(e); return { len, end: V3().fromArray(e.to), d }; };
+  // 40 degrees down the deck is 1.9 m under the muzzle: the shot ends on it, about 3 m out
+  for (let az = 0; az < 360; az += 45) { const s = one(toward(az, -40)); assert.ok(Math.abs(s.end.y - head.max.y) < 0.02 && s.len > 2.5 && s.len < 3.5, `${az}: ended on the deck at ${s.len.toFixed(1)} m`); }
+  // level, and 5 degrees down over the deck's short side, nothing of the tower is in the way
+  for (let az = 0; az < 360; az += 45) assert.ok(one(toward(az, 0)).len > 20, `${az}: level`);
+  for (const az of [0, 180]) assert.ok(one(toward(az, -5)).len > 20, `${az}: over the edge`);
+});
+
+test('the gunner sits behind the gun and goes round it with the aim, and one aimed straight up stays where he was', () => {
+  const { w, a, g } = hull(); seated(w, a); const pivot = g.pos.clone().addScaledVector(g.up, MG.seat);
+  for (let az = 0; az < 360; az += 60) { const aim = V3(...toward(az, 20)); run(w, 1, { grab: true, aim: aim.toArray() }); const back = a.pos.clone().sub(pivot);
+    assert.ok(a.pos.distanceTo(g.seat) < 1e-9 && Math.abs(back.length() - MG.back) < 1e-9 && Math.abs(back.y) < 1e-9, 'on the seat, behind the mount'); assert.ok(back.normalize().dot(aim.setY(0).normalize()) < -0.999, `${az}: opposite the aim`); }
+  const was = a.pos.clone(); run(w, 2, { grab: true, aim: [0, 1, 0] }); assert.ok(a.pos.distanceTo(was) < 1e-9); assert.ok(g.aim.y > 0.999);
+});
+
+test('a gunner is hit from in front, from behind and from the side', () => {
+  for (const at of [[0, 0, -12], [0, 0, 12], [12, 0, 0]]) { const { w, a, b, g } = hull(); seated(w, a); run(w, 1, { grab: true }); b.pos.copy(a.pos).add(V3(...at)); b.pos.y += 0.5;
+    const ev = run(w, 30, { grab: true }, { fire: true, aim: a.pos.clone().sub(b.pos).add(V3(0, -0.8, 0)).normalize().toArray(), q: [0, 0, 0, 1] }); assert.ok(shots(ev).some(e => e.id === b.id && e.hit === a.id), `from ${at}`); }
+});
+
+test('a bot on the gun fires at an enemy behind it and below it, and holds its fire at one the tower hides', () => {
+  const at = pos => { const { w, a, b, g } = hull(); setPilotConnected(w, 0, false); a.army.inert = false; a.pos.copy(g.seat); b.pos.copy(pos); a.ai.cmd.use = true; step(w); a.ai.cmd.use = false; assert.equal(a.mount, 0);
+    let n = 0, hit = 0; for (let i = 0; i < 180; i++) { a.ai.gunT = w.time; b.pos.copy(pos); b.vel.set(0, 0, 0); cmd(w, 1, {}); step(w); for (const e of shots(drainEvents(w))) if (e.weapon === 'mg') { n++; if (e.hit === b.id) hit++; } } return { n, hit }; };
+  for (const p of [V3(10, 20, 30), V3(10, 20, -30), V3(30, 20, 0), V3(-30, 20, 0), V3(0, 8, 14), V3(0, 40, 22)]) { const r = at(p); assert.ok(r.hit >= 1, `${p.toArray()}: ${r.hit} of ${r.n}`); }
+  assert.equal(at(V3(-25, 2, 0)).n, 0, 'below the tower\'s head, which is in the line: no shot');
 });
 
 test('the gun jams when the trigger is held, says so once, is silent for the jam and fires again after it', () => {
@@ -120,6 +161,7 @@ test('the Sphere has no guns: its world, its snapshot and its hash are as before
 test('a mirror shows the gunner, the heat and the jam after a snapshot, and the gun free again after the next', () => {
   const { w, a, g } = hull(), m = createMirror(JSON.parse(JSON.stringify(worldConfig(w)))); assert.equal(m.guns.length, 1); seated(w, a); run(w, 40, { grab: true, fire: true });
   applySnapshot(m, JSON.parse(JSON.stringify(encodeSnapshot(w))), 0); assert.equal(m.guns[0].by, a.id); assert.equal(m.soldiers[a.id].mount, 0); assert.ok(g.heat > 0.1 && Math.abs(m.guns[0].heat - g.heat) < 0.001); assert.equal(m.guns[0].jam, 0);
+  run(w, 2, { grab: true, aim: [0.6, 0.3, 0.74] }); applySnapshot(m, JSON.parse(JSON.stringify(encodeSnapshot(w))), 0.05); assert.ok(g.aim.x > 0.5 && m.guns[0].aim.distanceTo(g.aim) < 0.003 && m.guns[0].seat.distanceTo(g.seat) < 0.003, 'the mirror\'s gun points the same way, its seat behind it'); assert.ok(PROTOCOL >= 20);
   for (let i = 0; i < 600 && g.jam <= 0; i++) run(w, 1, { grab: true, fire: true }); applySnapshot(m, JSON.parse(JSON.stringify(encodeSnapshot(w))), 0.1); assert.ok(m.guns[0].jam > 1, 'jammed');
   run(w, 2, {}); applySnapshot(m, JSON.parse(JSON.stringify(encodeSnapshot(w))), 0.2); assert.equal(m.guns[0].by, null); assert.equal(m.soldiers[a.id].mount, null);
 });

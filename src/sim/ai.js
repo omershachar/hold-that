@@ -4,11 +4,11 @@
 import * as THREE from 'three';
 import { H, GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, EYE, PUSH_MIN, PUSH_MAX, CHARGE_TIME, PILOT_CRAWL, KICK_POWER, TRIM, TUNE, BLADE, swordOf, ropeRangeOf, trimAccOf, whipOf, ARC, stylesOf, WHIP, LINE, STEP, SWING, HOLD, STAR, GRENADE, MG, V3, clamp, quatFromUpFwd, dsin, dcos, sq } from './constants.js';
 import { WAIST_GAPS } from './battles.js';
-import { W, rand, log } from './ctx.js';
+import { W, rand, gauss, log } from './ctx.js';
 import { canLine } from './line.js';
 import { pushExit, nearestSurface, los, blockingStar, nearestStar, bodyInReach, crawlAxes, sweepEnv, BODY_REACH, CATCH_SPEED } from './physics.js';
-import { isActive, aiAim, eyeOf } from './combat.js';
-import { canMount } from './mg.js';
+import { isActive, aiAim } from './combat.js';
+import { canMount, gunOnFriend } from './mg.js';
 import { armedBody, chainOpen, chopSign, arcTicks } from './blade.js';
 import { firearmOf, armsOf, carries } from './weapons.js';
 import { join, blockOf, dissolve } from './formation.js';
@@ -779,16 +779,26 @@ function foldHands(s) {
   if (!s.ai.folding) { s.ai.folding = true; s.ai.think = Math.min(s.ai.think, FLOW.react + rand(0.06)); s.ai.brake = !bodyInReach(s); } // a landing is worth a thought right away: the fold is over before the next one would come round
   c.grab = s.ai.brake && a.t + 1.5 * STEP < a.T;
 }
-/* a bot and the machine gun (constants.MG.bot), a think at a time. On it: a burst at a target the gun can be brought to (nobody below its deck), aimed as its own gun is but from the muzzle; the gun is left to cool
-   before it jams; and with nobody to shoot at for a while it gets off, and stays off for a while. Off it: the nearest free bot of its side within MG.bot.seek of a free gun's seat goes there and takes it
-   with the action. True: the gun has this think, and nothing else moves the bot */
-const _g1 = V3(), _g2 = V3();
-function gunner(s, t) {
+/* a bot and the machine gun (constants.MG.bot), a think at a time. On it: a burst at the enemy the gun has (gunTarget: anywhere round it), from the muzzle and a little off, the same way off for the whole burst,
+   which follows him (gunHands), and held while one of its own side is in the line; the gun is left to cool before it jams; and with nobody to shoot at for a while it gets off, and stays off for a while.
+   Off it: the nearest free bot of its side within MG.bot.seek of a free gun's seat goes there and takes it with the action. True: the gun has this think, and nothing else moves the bot */
+const _g1 = V3();
+// the enemy a gun is put on: the nearest that can fight (one just thawed back in is left alone) within MG.bot.range of its muzzle, at any bearing round it, not under its mount, with nothing between them
+function gunTarget(s, g) {
+  let best = null, bd = sq(MG.bot.range);
+  for (const e of enemyList(s.army)) { if (!isActive(e) || e.dormant || e.shieldT > W.time) continue; const d2 = e.pos.distanceToSquared(g.muzzle);
+    if (d2 < bd && _g1.subVectors(e.pos, g.muzzle).dot(g.up) > MG.low * Math.sqrt(d2) && los(g.muzzle, e.pos)) { bd = d2; best = e; } }
+  return best;
+}
+// where the gun points at him: at his body, the burst's error added (metres at his distance)
+const gunAimAt = (s, g, t, out) => out.copy(t.pos).add(s.ai.gunErr).sub(g.muzzle).normalize();
+function gunner(s) {
   const c = s.ai.cmd, B = MG.bot;
   if (s.mount != null) {
-    const g = W.guns[s.mount]; noMove(c); s.ai.goal = null; s.ai.coil = null;
-    if (t && _g1.subVectors(t.pos, g.muzzle).normalize().dot(g.up) > MG.low) { s.ai.gunT = W.time;
-      if (g.jam <= 0 && g.heat < B.hot && aiAim(s, t, c)) { eyeOf(s, _g1); _g1.addScaledVector(_g2.fromArray(c.aim), _g1.distanceTo(t.pos)).sub(g.muzzle).normalize(); setAim(c, _g1); s.ai.burstT = W.time + B.burst; } }
+    const g = W.guns[s.mount], t = gunTarget(s, g); noMove(c); s.ai.goal = null; s.ai.coil = null; s.ai.gunAt = null;
+    if (t) { s.ai.gunT = W.time;
+      if (g.jam <= 0 && g.heat < B.hot) { const k = t.pos.distanceTo(g.muzzle) * (B.err + B.perSpeed * t.vel.length()) * Math.PI / 180; (s.ai.gunErr || (s.ai.gunErr = V3())).set(gauss() * k, gauss() * k, gauss() * k);
+        setAim(c, gunAimAt(s, g, t, _g1)); if (!gunOnFriend(s, g, _g1)) { s.ai.gunAt = t; s.ai.burstT = W.time + B.burst; } } }
     else if (W.time - (s.ai.gunT ?? -1e9) > B.leave) { c.use = true; s.ai.gunCd = W.time + B.again; }
     return true;
   }
@@ -799,8 +809,12 @@ function gunner(s, t) {
     s.ai.goal = (s.ai.gunGoal || (s.ai.gunGoal = V3())).copy(g.seat); s.ai.arrive = MG.reach - 1; seek(s, s.ai.goal, s.ai.arrive); return true; }
   return false;
 }
-// a gunner's hands, every tick: the trigger stays down through its burst, and nothing it was coiling pushes it off the gun
-function gunHands(s) { const c = s.ai.cmd; c.push = null; s.ai.coil = null; if (W.time < (s.ai.burstT || 0) && W.guns[s.mount].heat < MG.bot.hot) c.fire = true; }
+// a gunner's hands, every tick: the trigger stays down through its burst and the gun follows the one it is on, but not while one of its own side is in the line, and nothing it was coiling pushes it off the gun
+function gunHands(s) {
+  const c = s.ai.cmd, g = W.guns[s.mount], t = s.ai.gunAt; c.push = null; s.ai.coil = null;
+  if (!t || !(W.time < (s.ai.burstT || 0)) || g.heat >= MG.bot.hot) return; if (!isActive(t) || !los(g.muzzle, t.pos)) { s.ai.gunAt = null; return; } // (Out, or gone behind something: the burst is over)
+  setAim(c, gunAimAt(s, g, t, _g1)); if (!gunOnFriend(s, g, _g1)) c.fire = true;
+}
 function brain(s, dt) {
   const c = s.ai.cmd;
   s.ai.cd -= dt;
@@ -831,7 +845,7 @@ function brain(s, dt) {
   if (s.ai.target) s.ai.sawT = W.time;
   faceBody(s); // (first: a crawl below goes by where this looks)
   const t = armed && s.ai.target;
-  if (W.guns && gunner(s, t)) return;
+  if (W.guns && gunner(s)) return;
   if (t) {
     t.lastSeen = W.time;
     const urgent = s.army.commander === 'ai' && Math.abs(t.pos.z - GATE_Z[s.army.side]) < 12; // someone on our gate: fire as fast as aiming allows

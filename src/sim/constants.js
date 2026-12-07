@@ -245,11 +245,14 @@ export const FLAG = { mass: 8, r: 0.7, throwSpeed: 14, touch: 1.7, returnAfter: 
 // stagger: more, either way, for a moment after a kick. recoil: m/s back along the shot for a shooter holding nothing
 export const M24 = { cd: 1.5, braced: 0, loose: 0.6, perSpeed: 0.2, perSpin: 0.3, stagger: 0.75, recoil: 0.8 };
 // The machine gun (mg.js), an emplacement a map places (battles.HULL.guns). reach: metres from its seat a soldier takes it from. seat, muzzle: metres off the deck, along the gun's up, its gunner sits
-// and its shots leave from. cd: seconds between shots; spread: degrees. low: the least the aim's dot with the gun's up may be (it cannot shoot down through its deck).
-// heat: what a shot adds; cool: what a second takes off; at 1 it stops for jam seconds. crate: seconds before the same soldier is given grenades again
-// bot: a soldier with no pilot at a gun (ai.js gunner). seek: metres from the seat inside which the nearest free bot of a side goes for a free gun; burst: seconds it holds the trigger on a target it can see;
-// hot: the heat past which it lets the gun cool instead of jamming it; leave: seconds with nobody to shoot at before it gets off; again: seconds before it goes for a gun again
-export const MG = { reach: 3, seat: 1.07, muzzle: 1.9, cd: 0.07, spread: 0.9, low: -0.15, heat: 0.025, cool: 0.12, jam: 2, crate: 20, bot: { seek: 16, burst: 0.45, hot: 0.8, leave: 6, again: 12 } };
+// and its shots leave from. back: metres behind the mount the gunner sits, opposite the way the gun points. cd: seconds between shots; spread: degrees. The gun turns all the way round and straight up.
+// low: the least the aim's dot with the gun's up may be (45 degrees down: below that is its own mount. What it meets before then, its own deck too, stops the shot as anything does).
+// plumb: how far off straight up or down, as the aim's part across the deck, an aim must be to turn the seat. heat: what a shot adds; cool: what a second takes off; at 1 it stops for jam seconds.
+// crate: seconds before the same soldier is given grenades again
+// bot: a soldier with no pilot at a gun (ai.js gunner). seek: metres from the seat inside which the nearest free bot of a side goes for a free gun; range: metres from the muzzle it shoots at an enemy it has a clear line to;
+// burst: seconds it holds the trigger on him; err: degrees its aim is off for a burst, and perSpeed: more for each m/s he moves; hot: the heat past which it lets the gun cool instead of jamming it;
+// leave: seconds with nobody to shoot at before it gets off; again: seconds before it goes for a gun again
+export const MG = { reach: 3, seat: 1.07, muzzle: 1.9, back: 0.7, cd: 0.07, spread: 0.9, low: -0.7071, plumb: 0.1, heat: 0.025, cool: 0.12, jam: 2, crate: 20, bot: { seek: 16, range: 70, burst: 0.45, err: 1.8, perSpeed: 0.08, hot: 0.8, leave: 6, again: 12 } };
 // The freeze grenade (grenade.js). speed: m/s it leaves the hand at, on top of the thrower's own (a thrown blade's is BLADE.speed); mass: kg, for the thrower's recoil. cd: seconds between throws.
 // fuse: seconds until it bursts by itself; arm: seconds before its own thrower's suit sets it off (anyone else's does at once). size: its radius against the room and a suit (m).
 // keep: the share of its speed it keeps after a bounce; thud: m/s into a surface under which a bounce is not worth an event.
