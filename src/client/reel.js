@@ -366,7 +366,8 @@ function pose(R, dt, snap) {
   _e3.set(0, 0, -1).applyQuaternion(R.quat); R.tilt = 0; if (Math.abs(_e3.y) < 0.9) { _f2.set(1, 0, 0).applyQuaternion(R.quat); _f3.set(0, 1, 0).applyQuaternion(R.quat); R.tilt = Math.abs(Math.atan2(_f2.y, _f3.y)); }
 }
 /* One tick of the rig: R (makeRig) is left holding the camera for `shot` (the director's, at this tick) in `world`: R.eye, R.quat, R.tan, R.safe, and R.kind, the shot it is really on.
-   star: the clip's star; dt: seconds since the last call; view: { w, h, touch }, the screen.
+   star: the clip's star; dt: seconds since the last call; view: { w, h, touch }, the screen (and `safe`, when the film has no menu beside it and names its own part of the screen:
+   the last freeze's replay, lastkill.js).
    shot.n: the kills in the shot; shot.then: the enemy it looks at next. R.cut: this tick was a cut (the director's, or one of the camera's own, below).
    At a cut the camera jumps, and each side it may take is checked once (behind the star on four sides, beside the two suits on four): a view into a gate's light from near, a subject hidden
    by a star, a far suit out of the picture, or a camera jammed against its subject is filmed the other way instead
@@ -382,7 +383,7 @@ export function rigStep(R, world, shot, star, dt, view) {
     _g.subVectors(posOf(look), R.at).normalize();
     if (R.aim.angleTo(_g) > RIG.recut * RAD && world.tick - R.cutAt >= CUT.min * CUT.hz && shot.t1 - world.tick >= CUT.min * CUT.hz) cut = true; else R.look = look;
   }
-  R.fresh = false; R.world = world; R.t0 = shot.t0; R.cut = cut; R.view = view; R.safe = reelSafe(view.w, view.h, view.touch); R.burst = shot.burst || null;
+  R.fresh = false; R.world = world; R.t0 = shot.t0; R.cut = cut; R.view = view; R.safe = view.safe || reelSafe(view.w, view.h, view.touch); R.burst = shot.burst || null;
   // (and where the walls have jammed it against a subject that then comes past it, so that the view cannot keep the subject in the picture, it cuts to a side with room: RIG.lag degrees
   // behind, and RIG.again seconds at least after the cut before. The same when the picture is left RIG.tilt degrees off level)
   // (or a wall has filled the action's part of the picture for half a second: asked once a tick, however many pictures the display draws in it)

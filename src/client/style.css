@@ -460,6 +460,17 @@ body.touch #modes .opt .seg button{min-width:44px;min-height:44px}
 .score small{display:block;font-family:var(--mono);font-weight:400;font-size:var(--fs-micro);letter-spacing:.16em/* off-scale: .16em */;text-transform:uppercase;color:var(--dim)}
 .medals{display:flex;flex-wrap:wrap;gap:6px}
 .medal{font-size:var(--fs-micro);letter-spacing:var(--ls-5);text-transform:uppercase;padding:var(--sp-1) var(--sp-2);border:1px solid var(--gold);color:var(--gold);background:rgba(230,194,90,.08)}
+/* the last freeze again, and its clip: a row of its own over the end screen's buttons, smaller than they are */
+#end .cliprow{display:flex;flex-wrap:wrap;gap:var(--sp-2) 10px;align-items:center;margin-top:var(--sp-3)}
+#end .cliprow .btn{font-size:var(--fs-d1);padding:7px 14px}
+body.touch #end .cliprow .btn{min-height:44px}
+#end .cliprow .clipnote{font-family:var(--mono);font-size:var(--fs-small);letter-spacing:var(--ls-3);color:var(--dim)}
+/* while it plays: one dark box low in the middle, over any room (the white ones too), with who froze whom and the way out. It takes no press: a press anywhere skips */
+#replay{position:fixed;inset:0;z-index:12;pointer-events:none;display:flex;align-items:flex-end;justify-content:center;padding:0 var(--sp-3) max(20px,env(safe-area-inset-bottom,0px))}
+#replay .rp-cap{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:2px 12px;max-width:100%;padding:var(--sp-2) 16px;background:rgba(6,10,13,.82);border:1px solid var(--edge);color:var(--text);font-family:var(--mono);font-size:var(--fs-note);letter-spacing:var(--ls-3);text-transform:uppercase;text-align:center}
+#replay .rp-cap b{font-family:var(--display);font-weight:700;font-size:var(--fs-d1);letter-spacing:var(--ls-4);color:var(--freeze)}
+#replay .rp-cap i{flex-basis:100%;font-style:normal;font-size:var(--fs-small);color:var(--dim)}
+@media (orientation:landscape) and (max-height:500px){#replay{padding-bottom:max(10px,env(safe-area-inset-bottom,0px))}#replay .rp-cap{padding:var(--sp-1) 12px}}
 /* not earned: struck through with a dashed edge, not faded (it was 2.6:1) */
 .medal.off{border-style:dashed;border-color:var(--edge);color:var(--dim);background:none;text-decoration:line-through}
 .verdict.draw{color:var(--warn)}
