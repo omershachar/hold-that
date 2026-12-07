@@ -3,26 +3,39 @@
 import { BATTLES, MODES, ARENA_SIDES, OUR_ARMY } from '../sim/index.js';
 import { hullBattle } from './chooser.js';
 
-// the cards, in the order they are shown: the drill ladder, the four fights of the rules' MODES, and the Hull (a team fight with its room and arms fixed)
-export const MODE_IDS = ['drill', ...Object.keys(MODES), 'hull'];
-// what is picked: { mode, side }. Anything stored that is no card of today's becomes the drills, Kestrel's side
-export const cleanPick = p => ({ mode: p && MODE_IDS.includes(p.mode) ? p.mode : 'drill', side: p && p.side === 1 ? 1 : 0 });
+// the cards, in the order they are shown: the Hull (what Play starts until something else is set up), the four fights of the rules' MODES, and the two armies
+export const MODE_IDS = ['hull', ...Object.keys(MODES), 'army'];
+// the battle the army card starts: the standard one, forty against forty. The rules' other two (BATTLES[1], BATTLES[2]) have no card
+export const ARMY_BATTLE = 0;
+// what is picked: { mode, side }. Anything stored that is no card of today's becomes the Hull, Kestrel's side; a pick stored when the army card was the drills is the army card
+export const cleanPick = p => { const m = p && p.mode === 'drill' ? 'army' : p && p.mode; return { mode: MODE_IDS.includes(m) ? m : 'hull', side: p && p.side === 1 ? 1 : 0 }; };
+
+/* ---- the size of a side ---- */
+// the fights whose sides the player sizes (the Hull is the team fight on its own room), what a side is until a size is chosen, and the least and the most
+export const TEAM_FIGHTS = ['tdm', 'ctf'], TEAM_DEFAULT = 4, TEAM_MIN = 1, TEAM_MAX = 16;
+// a stored size as a side's size: nothing stored is the default, and a size from the multiplayer lobby's room (up to forty) is brought inside the limits
+export const teamSize = v => Number.isInteger(v) ? Math.max(TEAM_MIN, Math.min(TEAM_MAX, v)) : TEAM_DEFAULT;
+// minus and plus: one soldier fewer or more from what is shown, whether or not a size was ever stored, and never past the limits
+export const stepTeam = (cur, d) => Math.max(TEAM_MIN, Math.min(TEAM_MAX, teamSize(cur) + (d > 0 ? 1 : -1)));
+// the sizes a world is asked for, by side ([Kestrel's, the other's]), from the stored [yours, theirs] and the side you are on: a team fight only, any other battle keeps the rules' own
+export function fightTeams(battle, side, teams = [null, null]) { if (!TEAM_FIGHTS.includes(battle)) return undefined; const y = teamSize(teams[0]), t = teamSize(teams[1]); return side === 1 ? [t, y] : [y, t]; }
+
 /* what a card is in the rules: { battle: what createWorld is asked for, def: its entry in the rules' tables, sides: the two names where the side is yours to pick,
-   room / arms: fixed by the card (the Hull's) or null when the player picks, team: a side's size when Teams says Auto, foes: how many armies are against you, teamMax } */
-export function modeFacts(mode, drill = 0) {
-  if (mode === 'drill') { const d = BATTLES[drill] || BATTLES[0]; return { battle: BATTLES[drill] ? drill : 0, def: d, sides: null, room: null, arms: null, team: 40, foes: d.enemies.length, teamMax: 40 }; }
-  if (mode === 'hull') { const b = hullBattle(), d = MODES[b.battle]; return { battle: b.battle, def: d, sides: null, room: b.opts.map, arms: b.opts.arms, team: d.team, foes: 1, teamMax: 16 }; }
-  const d = MODES[mode]; return { battle: mode, def: d, sides: ARENA_SIDES[mode] || [OUR_ARMY.short, 'Condor'], room: null, arms: null, team: d.team, foes: 1, teamMax: 16 };
+   room / arms: fixed by the card (the Hull's) or null when the player picks, sized: the player sizes its sides, team: a side's size where they do not, foes: how many armies are against you } */
+export function modeFacts(mode) {
+  if (mode === 'army') { const d = BATTLES[ARMY_BATTLE]; return { battle: ARMY_BATTLE, def: d, sides: null, room: null, arms: null, sized: false, team: 40, foes: d.enemies.length }; }
+  if (mode === 'hull') { const b = hullBattle(), d = MODES[b.battle]; return { battle: b.battle, def: d, sides: null, room: b.opts.map, arms: b.opts.arms, sized: true, team: TEAM_DEFAULT, foes: 1 }; }
+  const d = MODES[mode], sized = TEAM_FIGHTS.includes(mode); return { battle: mode, def: d, sides: ARENA_SIDES[mode] || [OUR_ARMY.short, 'Condor'], room: null, arms: null, sized, team: sized ? TEAM_DEFAULT : d.team, foes: 1 };
 }
-// what Start asks startBattle for: the same call each of the old screens made (a drill by its number, a fight by its key and your side, the Hull as the Hull button did)
-export function startPlan(pick, drill = 0) {
-  const f = modeFacts(pick.mode, drill);
-  if (pick.mode === 'drill') return { battle: f.battle, opts: {} };
+// what Start and the title's Play ask startBattle for: the armies by their number, a fight by its key and your side, the Hull as the team fight on its room with its arms
+export function startPlan(pick) {
+  const f = modeFacts(pick.mode);
+  if (pick.mode === 'army') return { battle: f.battle, opts: {} };
   if (pick.mode === 'hull') return { battle: f.battle, opts: { side: 0, ...hullBattle().opts } };
   return { battle: f.battle, opts: { side: f.sides ? pick.side : 0 } };
 }
-// how many are on each side: Teams' own numbers where they are set (teams: [yours, theirs], null for Auto), else the card's
-export function sizes(mode, drill, teams = [null, null]) { const f = modeFacts(mode, drill); return { ours: teams[0] ?? f.team, theirs: (teams[1] ?? f.team) * f.foes }; }
+// how many are on each side, yours first: the stored sizes where the card is sized (teams: [yours, theirs], null where none was chosen), else the card's own
+export function sizes(mode, teams = [null, null]) { const f = modeFacts(mode); return f.sized ? { ours: teamSize(teams[0]), theirs: teamSize(teams[1]) } : { ours: f.team, theirs: f.team * f.foes }; }
 
 /* ---- the pictures: one small scene a card, 120 by 60, in the game's colours (style.css gives the classes their colours) ---- */
 // a suit in the air: a head, a body, two arms, two legs
@@ -33,7 +46,7 @@ const block = (x0, cls) => { let s = ''; for (let c = 0; c < 4; c++) for (let r 
 const SQUAD = [[12, 16], [28, 30], [12, 44], [36, 50], [40, 12], [48, 32]];
 const PICS = {
   // two armies in their ranks, a gate behind each
-  drill: () => gates + block(12, 'ours') + block(87, 'foe') + star(52, 18, 4) + star(66, 34, 6) + star(54, 48, 3.5),
+  army: () => gates + block(12, 'ours') + block(87, 'foe') + star(52, 18, 4) + star(66, 34, 6) + star(54, 48, 3.5),
   // two suits facing, a blade out
   duel: () => star(60, 50, 4) + suit(36, 32, 'ours', 20, 2) + suit(84, 30, 'foe', -20, 2, -1) + '<path class="blade" d="M47 25L66 13"/>',
   // two squads of six
@@ -50,3 +63,13 @@ const PICS = {
 };
 // a card's picture as an <svg>, or nothing for a card there is not
 export const modePic = id => PICS[id] ? `<svg class="mpic ${id}" viewBox="0 0 120 60" aria-hidden="true">${PICS[id]()}</svg>` : '';
+/* a side as a picture, in the cards' own drawing: one figure a soldier, eight to a row (cls: `ours`, `foe` or `drift`; theirs face the other way).
+   A side too big to count by figures (an army: more than TEAM_MAX) is a block of dots in its ranks, eight to a row, as on the army's card */
+const CELL = 13, ROW = 25, DOT = 7;
+export function teamPic(n, cls) {
+  n = Math.max(0, n | 0); const cols = Math.min(n, 8), rows = Math.ceil(n / 8); if (!n) return '';
+  if (n > TEAM_MAX) { let s = ''; for (let i = 0; i < n; i++) s += `<circle class="${cls}" cx="${3.5 + (i % 8) * DOT}" cy="${3.5 + (i / 8 | 0) * DOT}" r="2.4"/>`;
+    return `<svg class="tpic block" width="${cols * DOT}" height="${rows * DOT}" viewBox="0 0 ${cols * DOT} ${rows * DOT}" aria-hidden="true">${s}</svg>`; }
+  let s = ''; for (let i = 0; i < n; i++) s += suit(6.5 + (i % 8) * CELL, 11.5 + (i / 8 | 0) * ROW, cls, 0, 1, cls === 'ours' ? 1 : -1);
+  return `<svg class="tpic" width="${cols * CELL}" height="${rows * ROW}" viewBox="0 0 ${cols * CELL} ${rows * ROW}" aria-hidden="true">${s}</svg>`;
+}

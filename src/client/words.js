@@ -32,6 +32,7 @@ const gateSay = b => `Cross the room and fly through the enemy gate. If your sui
 
 // Modes: "3 bots", "1 bot"; and who is against whom, from how many are on each side
 const botsLine = n => `${n} ${n === 1 ? 'bot' : 'bots'}`;
+const aSide = a => { const o = a.ours ?? 4, t = a.theirs ?? o; return o === t ? `${o} a side` : `${o} against ${t}`; };
 const sidesLine = a => { const o = a.ours ?? 6, t = a.theirs ?? 6; return `${o > 1 ? `You and ${botsLine(o - 1)}` : 'You'} against ${t === 1 ? 'one bot' : t}`; };
 
 export const WORDS = {
@@ -39,43 +40,46 @@ export const WORDS = {
   // index.html names the entry (data-w="pause.resume") and carries the same words, for the moment before main.js fills it in. One action has one name on every screen:
   // Start, Back, Main menu, Play again, Resume, Leave room. "Back to the room" and "Back to Multiplayer" say where they go, which is not where Play again goes
   // name: the game's name, in the two words the wordmark colours apart; joined by a space, it is the page's title. This is the one place it is written for the game's own screens
-  title: { name: ['Hold', 'That'], play: 'Play', modes: 'Modes', multiplayer: 'Multiplayer', training: 'Training', first: 'First flight', tutorial: 'Full training', practice: 'Practice', help: 'Help', settings: 'Settings', sandbox: 'Sandbox', drill: 'Drill' },
+  title: { name: ['Hold', 'That'], play: 'Play', modes: 'Modes', multiplayer: 'Multiplayer', training: 'Training', first: 'First flight', tutorial: 'Full training', practice: 'Practice', help: 'Help', settings: 'Settings', sandbox: 'Sandbox' },
   // Modes: the one screen a single-player battle is set up on: a card a mode, a card a room, and the few choices left, with Start always live.
   // A fight's name is the rules' own (MODES); the two cards the rules have no one name for are named here. Every number in a line comes from the rules' tables (setupscreen.js, chooser.js)
   modes: {
-    heading: 'Modes', start: 'Start', back: 'Back', standings: 'Standings',
-    room: 'Room', side: 'Your side', arms: 'Arms', myArms: 'Your arms', bots: 'Bots', more: 'Ropes and team sizes', ropes: 'Ropes', teams: 'Teams',
-    names: { drill: 'Drills', hull: 'The Hull' },
-    // a card's one line: what you do and how many a side. a: team, scoreTo, waves
+    heading: 'Modes', start: 'Start', back: 'Back',
+    room: 'Room', side: 'Your side', arms: 'Arms', bots: 'Bots', ropes: 'Ropes', teams: 'Teams',
+    names: { army: 'Armies', hull: 'The Hull' },
+    // a card's one line: what you do and how many a side. a: ours and theirs (how many), scoreTo, waves
     cards: {
-      drill: a => `Army against army, ${a.team ?? 40} a side. Three drills.`,
+      army: a => `Two armies, ${a.ours ?? 40} a side. Freeze them all or take their gate.`,
       duel: a => `One against one. First to ${a.scoreTo ?? 5}.`,
-      tdm: a => `${a.team ?? 6} a side. First to ${a.scoreTo ?? 30} freezes.`,
-      ctf: a => `${a.team ?? 6} a side. Bring their flag home.`,
-      survival: a => `${a.team ?? 4} hold the fort. ${a.waves ?? 10} waves.`,
-      hull: a => `${a.team ?? 6} a side on a ship, with a machine gun.`,
+      tdm: a => `${aSide(a)}. First to ${a.scoreTo ?? 30} freezes.`,
+      ctf: a => `${aSide(a)}. Bring their flag home.`,
+      survival: a => `${a.ours ?? 4} hold the fort. ${a.waves ?? 10} waves.`,
+      hull: a => `${aSide(a)} on a ship, with a machine gun.`,
     },
-    best: a => `Best ${a.rank ?? ''} · ${a.score ?? 0}${a.wave ? ` · wave ${a.wave}` : ''}`,
-    unlock: 'Win a drill to unlock the next. Any drill can be practised.', unlocked: 'All drills unlocked.',
+    // the title's line under Play: what one press starts. a: name (the card's), ours and theirs where the card is sized
+    play: a => `${a.name ?? ''}${a.ours ? ` · ${a.ours} against ${a.theirs ?? a.ours}` : ''}`,
+    // the sides as figures: whose row it is, the Drift's row (it has no size: it comes in waves), and what minus and plus are called
+    yours: 'Yours', theirs: 'Theirs', waves: a => `${a.waves ?? 10} waves`, fewer: a => `One fewer: ${a.who ?? 'yours'}`, more1: a => `One more: ${a.who ?? 'yours'}`,
     // what Start starts, in one line: who against whom, and how it is won. a: ours and theirs (how many), foes (their armies' names), scoreTo, waves, bots (Easy, Even, Hard), side
     line: {
-      drill: a => `You lead squad 1 of Kestrel Army, ${a.ours ?? 40}, against ${a.foes ?? 'Condor Army'}, ${a.theirs ?? 40}. Freeze them all, or put five through their gate. Bots: ${a.bots ?? 'Even'}.`,
+      army: a => `You lead squad 1 of Kestrel Army, ${a.ours ?? 40}, against ${a.foes ?? 'Condor Army'}, ${a.theirs ?? 40}. Freeze them all, or put five through their gate. Bots: ${a.bots ?? 'Even'}.`,
       duel: a => `${sidesLine(a)}. First to ${a.scoreTo ?? 5} freezes. Bots: ${a.bots ?? 'Even'}.`,
       tdm: a => `${sidesLine(a)}. First to ${a.scoreTo ?? 30} freezes, or the lead when the clock runs out. Bots: ${a.bots ?? 'Even'}.`,
       ctf: a => `${sidesLine(a)}. First to bring their flag home ${a.scoreTo ?? 3} times. Bots: ${a.bots ?? 'Even'}.`,
       survival: a => a.side === 1 ? `You are one of the Drift: no gun, claws on the trigger, faster pushes, and back out of a vent five seconds after you shatter. The survivors are bots. Bots: ${a.bots ?? 'Even'}.`
         : `${(a.ours ?? 4) > 1 ? `You and ${botsLine((a.ours ?? 4) - 1)}` : 'You alone'} hold the fort against ${a.waves ?? 10} waves of the Drift. Bots: ${a.bots ?? 'Even'}.`,
-      hull: a => `${sidesLine(a)}, on the top of a ship, each with arms of their own. First to ${a.scoreTo ?? 30} freezes. Bots: ${a.bots ?? 'Even'}.`,
+      hull: a => `${sidesLine(a)}, on the top of a ship, each with whatever arms they are dealt. First to ${a.scoreTo ?? 30} freezes. Bots: ${a.bots ?? 'Even'}.`,
     },
     // a room's card: its size, and the line under the row for the one that is picked
     size: a => `${a.gates ?? 120} m · ${a.stars ?? 0} stars`,
     rooms: { steel: 'Flat walls and box stars: the old drill hall.', sphere: 'A glass ball of stars, both gates in sight.', deep: 'A wall of stars across the waist. No way to see across.', hull: 'The top of a ship out in the dark, and a machine gun on the bridge.' },
-    roomFixed: 'This one is fought on the Hull.', armsFixed: 'On the Hull every soldier carries arms of their own.',
+    roomFixed: 'This one is fought on the Hull.', armsFixed: 'The Hull is fought with mixed arms.',
+    // under Arms when it is Mixed: nobody picks, the player neither
+    mixed: 'Everyone is dealt a weapon at random each time they come back. You too.',
     facts: {
       gun: a => `Gun: a shot every ${a.n ?? 0} s`, m24: a => `M24: a shot every ${a.n ?? 0} s, dead straight when braced`, blade: a => `Blade: a cut every ${a.n ?? 0} s`, grenade: a => `${a.n ?? 0} grenades, a ${a.m ?? 0} s fuse`,
       own: () => 'Every soldier carries their own', deal: a => `The bots are issued: ${(a.n || []).join(', ')}`, swap: a => `A new pick is in your hands within ${a.n ?? 0} s of a suit`,
     },
-    fewer: 'Fewer', more1: 'More',
   },
   news: { open: 'What\'s new', eyebrow: 'The latest versions', heading: 'What\'s new', back: 'Back' },
   // the desktop app only, beside the version on the title: a newer version it has fetched, or on a Mac one it cannot fetch
@@ -105,7 +109,8 @@ export const WORDS = {
     best: a => `Best here: ${a.rank ?? ''} · ${a.score ?? 0}`,
   },
   mp: { eyebrow: 'Shared room', heading: 'Multiplayer', back: 'Back', disconnect: 'Back', start: 'Start', leave: 'Leave room', swingOn: 'Real swing: on', noRopes: 'no ropes', endlessRopes: 'endless ropes' },
-  end: { next: 'Next drill', firstDrill: 'Drill 1', again: 'Play again', againArena: 'Play again', toRoom: 'Back to the room', toMp: 'Back to Multiplayer', menu: 'Main menu' },
+  // modes: after the training, on to the Modes screen; coop: an army battle in a shared room, by its number (a: n); against: a team fight's sides, yours first (a: ours, theirs)
+  end: { modes: 'Modes', army: 'Armies', coop: a => `Co-op ${a.n ?? 1}`, against: a => `${a.ours ?? 4} against ${a.theirs ?? 4}`, again: 'Play again', againArena: 'Play again', toRoom: 'Back to the room', toMp: 'Back to Multiplayer', menu: 'Main menu' },
   // the button's name and, after the colon, how it stands now: a press changes it
   sound: { on: 'Sound: on', off: 'Sound: off' },
   intro: {
@@ -182,9 +187,9 @@ export const WORDS = {
   },
   // the Launch Room: a step is its title (t) and what to do (s). a: min (the slowest swing), whipMin, whipWindow, round (the room)
   // the first flight: a new player's first Play. A step is a title of at most four words (t) and one line of at most 60 characters that begins with the control (s);
-  // ready stands for a moment before the drill starts; skip names what skips it
+  // ready stands for a moment before the fight starts; skip names what skips it
   first: {
-    name: 'First flight', ready: 'You are ready.', readyLine: 'The drill starts now.',
+    name: 'First flight', ready: 'You are ready.', readyLine: 'The fight starts now.',
     steps: {
       look: { t: 'Look around', s: { key: () => `${chip(FIXED.look)} Move it to look around`, pad: () => `${chip(padName('look'))} Look around`, touch: () => `${chip('Drag')} anywhere to look around` } },
       push: { t: 'Push off the wall', s: all(() => `${kbd('push')} Push off toward where you look`) },
@@ -370,7 +375,7 @@ export const WORDS = {
   // the tuning panel (tunepanel.js): a battle of your own in a room with gravity. The cards' and the numbers' own words are in tune.js
   // the one Settings screen: its tabs, and a word or two for each control. What a control does is said in its tooltip (tip), seen on hover or focus
   set: {
-    heading: 'Settings', back: 'Back', reset: 'Reset', resetSure: 'Again to reset', clear: 'Clear scores', here: 'Kept in this browser only. Reset puts every setting back; Clear scores forgets the standings.',
+    heading: 'Settings', back: 'Back', reset: 'Reset', resetSure: 'Again to reset', here: 'Kept in this browser only. Reset puts every setting back.',
     tabs: { play: 'Play', feel: 'Feel', presets: 'Presets', look: 'Look', screen: 'Screen', sound: 'Sound', hands: 'Hands', keys: 'Keys' },
     // the bots' skill, one name everywhere: the stored values are the same 0, 1, 2 as before (SET.diff, the giants' pick, a level in Feel)
     bots: 'Bots', levels: ['Easy', 'Even', 'Hard'], room: 'Room', arms: 'Arms', myArms: 'Your arms', myArmsTip: `What you carry in a Mixed battle. Changed in a battle, it is in your hands in the first ${MIXED.swapFor} seconds of a suit, and otherwise comes with your next suit.`, ropes: 'Ropes', ropesOpts: { on: 'On', off: 'Off', endless: 'Endless' }, teams: 'Teams', yours: 'Yours', theirs: 'Theirs', auto: 'Auto',
