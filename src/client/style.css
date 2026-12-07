@@ -223,7 +223,6 @@ body.touch .field:not(.code){font-size:var(--fs-d2)} /* under 16px, iOS zooms th
 #title .logo-mark:empty{display:none}
 #title h1 .n1{color:var(--ice)}
 #title h1{font-family:var(--display);font-weight:900;font-size:1em;line-height:.9;margin:0;letter-spacing:.02em/* off-scale: .02em */;text-transform:uppercase;color:var(--text)}
-#title h1 small{display:block;font-family:var(--mono);font-size:var(--fs-small);font-weight:400;letter-spacing:.18em/* off-scale: .18em */;color:var(--dim);margin-top:var(--sp-2)}
 #title .note-plain{max-width:44ch}
 #title .menu{display:flex;flex-direction:column;align-items:flex-start}
 #title .menu-item{position:relative;font-family:var(--display);font-weight:700;font-size:clamp(22px,5vh,34px)/* off-scale: fluid */;line-height:1.1;letter-spacing:var(--ls-2);text-transform:uppercase;text-align:left;color:var(--text);padding:clamp(2px,.7vh,6px) var(--sp-4) clamp(2px,.7vh,6px) 14px;border-left:3px solid transparent;text-shadow:inherit;transition:transform .12s ease-out,color .12s,border-color .12s}
@@ -274,7 +273,6 @@ body.touch #title .menu-item,body.touch #title .play-sub .pick{min-height:40px;m
 @media (max-height:500px){
   #title{padding-block:calc(10px + env(safe-area-inset-top,0px)) calc(6px + env(safe-area-inset-bottom,0px))}
   #title .logo{margin-bottom:6px;font-size:36px/* off-scale: 36px */}
-  #title h1 small{margin-top:var(--sp-1)}
   #title .menu-item{font-size:clamp(20px,6.6vh,28px)/* off-scale: fluid */;padding-block:1px}
   #title .menu-item.play{font-size:clamp(40px,14vh,60px)/* off-scale: fluid */}
   #title .menu-item.sub{font-size:var(--fs-d3)}
