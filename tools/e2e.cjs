@@ -8,8 +8,10 @@
 const { launch, wait, frames, seedSettings, seedReelOff, flownPlayers } = require('./e2e-lib.cjs');
 // Settings is in tabs: a control's tab is picked before a hand reaches for it
 const shown = (page, sel) => page.evaluate(sel => { const e = document.querySelector(sel), p = e && e.closest('#settings .set-pane'); if (p && p.hidden) __holdthat.showTab(p.dataset.tab); }, sel);
-// the room, the arms and the teams are picked on the Modes screen (the team sizes under its Ropes and team sizes), and the bots too
-const onMatch = async (page, ...sels) => { await page.click('#title #modesBtn'); if (!(await page.evaluate(() => document.getElementById('modesMore').open))) await page.click('#modes #modesMore summary'); for (const sel of sels) await page.click('#modes ' + sel); await page.click('#modes #modesBack'); };
+// the room, the arms, the bots and the teams are picked on the Modes screen. The armies' card is picked first and left picked: the Hull, which a new player's Modes opens on, fixes its room and its arms,
+// and the armies are the battle the title's Play starts in the checks below. A side's size is on a team fight's card (TEAM picks it)
+const ARMY = '#modeCards [data-v="army"]', TEAM = '#modeCards [data-v="tdm"]';
+const onMatch = async (page, ...sels) => { await page.click('#title #modesBtn'); for (const sel of [ARMY, ...sels, ARMY]) await page.click('#modes ' + sel); await page.click('#modes #modesBack'); };
 const bots = (page, v) => onMatch(page, `#modesBots [data-v="${v}"]`);
 const URL_ = process.argv[2];
 if (!URL_) { console.error('usage: node tools/e2e.cjs <url> [shots-dir]   a server of your own, e.g. http://127.0.0.1:8801/'); process.exit(2); }
@@ -43,8 +45,8 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   const shownVersion = await B(page, () => { const e = document.getElementById('gameVersion'), r = e.getBoundingClientRect(); return { text: e.textContent, onTitle: !!e.closest('#title') && r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight }; });
   const pkgVersion = require('../package.json').version;
   check('the title shows the version in package.json, on the screen', shownVersion.text === `v${pkgVersion}` && shownVersion.onTitle, { shownVersion, pkgVersion });
-  await page.click('#title #modesBtn'); await page.click('#modes #modesStandings summary');
-  check('Modes shows three drill chips and, opened, the standings', await B(page, () => !document.getElementById('modes').hidden && document.querySelectorAll('#modes #battleChips .chip').length === 3 && document.querySelectorAll('#modes #standings tr').length === 4 && document.querySelector('#modes #standings').getClientRects().length > 0));
+  // (the Hull, which Modes opens on, has a room of its own: the room a player picks is read on a card that leaves it to him)
+  await page.click('#title #modesBtn'); await page.click('#modes ' + ARMY);
   check('a new player gets The Sphere, and it is the room picked on Modes', await B(page, () => __holdthat.world.map === 'sphere' && document.querySelector('#modes #modeRooms [data-v="sphere"]').getAttribute('aria-checked') === 'true'));
   await page.click('#modes #modesBack');
   // the music: heard through the live chain, then off by the slider, by the switch, and still off after a reload
@@ -90,7 +92,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
     const f = await B(p, () => ({ set: JSON.parse(JSON.stringify(__holdthat.SET)), map: __holdthat.world.map })); await c.close(); return f; })();
   const F = fresh.set;
   const seeded = await B(page, () => { const st = __holdthat.store, keep = { standings: st.get('standings', {}), arenaStandings: st.get('arenaStandings', {}), unlocked: st.get('unlocked', 1), netName: st.get('netName', ''), netServer: st.get('netServer', ''), live: __holdthat.state.unlocked }; st.set('standings', { 0: { score: 1234, rank: 'Ace', time: 60, how: 'gate', result: 'win', diff: 1, medals: [] } }); st.set('arenaStandings', { tdm: { score: 77, rank: 'Vet' } }); st.set('unlocked', 3); st.set('netName', 'Bean'); st.set('netServer', 'wss://example.test'); __holdthat.state.unlocked = 3; return keep; });
-  await onMatch(page, '[data-k="map"] button[data-v="deep"]', '[data-k="arms"] button[data-v="guns"]', '.stepper[data-side="0"] button[data-d="1"]', '#modesBots [data-v="2"]'); await wait(500);
+  await onMatch(page, '[data-k="map"] button[data-v="deep"]', '[data-k="arms"] button[data-v="guns"]', TEAM, '.stepper[data-side="0"] button[data-d="1"]', '#modesBots [data-v="2"]'); await wait(500);
   await page.click('#settingsBtn');
   for (const [id, v] of [['sSens', '2'], ['sPadLook', '2'], ['sFov', '100'], ['sMusic', '30'], ['sSfx', '0']]) { await shown(page, '#' + id); await page.fill('#' + id, v); await page.dispatchEvent('#' + id, 'input'); }
   for (const [id, v] of [['sInvert', 1], ['sMotion', 0], ['sAutoCatch', 0], ['sTrim', 0], ['sHints', 0], ['sPreview', 0], ['sMusicOn', 0]]) { await shown(page, `#${id}`); await page.click(`#${id} button[data-v="${v}"]`); }
@@ -111,9 +113,9 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
       keys: { follow: document.querySelector('#keymap [data-act="follow"]').textContent, push: document.querySelector('#keymap [data-act="push"]').textContent, order: document.querySelector('#orders button[data-order="follow"] kbd').textContent, stored: R.store.get('keys', {}).push },
       kept: { standings: R.store.get('standings', {})[0]?.score, arena: R.store.get('arenaStandings', {}).tdm?.score, unlocked: R.store.get('unlocked', 1), live: R.state.unlocked, name: R.store.get('netName', ''), server: R.store.get('netServer', '') } }; });
   // what a battle is set up with is on Modes: read there, with real clicks, once Settings is closed
-  await page.click('#settingsClose'); await page.click('#title #modesBtn');
+  await page.click('#settingsClose'); await page.click('#title #modesBtn'); await page.click('#modes ' + TEAM);
   const Bk = await B(page, () => { const on = (id, a) => document.querySelector(`#modes #${id} [${a}="true"]`).dataset.v; return { map: on('modeRooms', 'aria-checked'), arms: on('modeArms', 'aria-checked'), bots: on('modesBots', 'aria-pressed'), teams: [...document.querySelectorAll('#modes #modesTeams .stepper b')].map(e => e.textContent) }; });
-  await page.click('#modes #modesBack');
+  await page.click('#modes ' + ARMY); await page.click('#modes #modesBack');
   const D = afterReset.set, U = afterReset.ui, K = afterReset.keys, str = v => String(v);
   const keptOk = k => k.standings === 1234 && k.arena === 77 && k.unlocked === 3 && k.live === 3 && k.name === 'Bean' && k.server === 'wss://example.test';
   const parts = {
@@ -122,12 +124,12 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
     applied: afterReset.level === 2 && afterReset.auto === true && afterReset.ratio === afterReset.wantRatio && /\(auto\)/.test(afterReset.note) && afterReset.music > .005 && afterReset.sfx > 0 && afterReset.world === fresh.map && afterReset.modeNow === 'settings' && afterReset.label === 'Reset',
     screen: +U.sens === F.sens && U.sensV === F.sens.toFixed(1) && +U.padLook === F.padLook && U.fov === str(F.fov) && U.fovV === str(F.fov) && U.music === str(F.music) && U.musicV === str(F.music) && U.sfx === str(F.sfx) && U.sfxV === str(F.sfx) && U.invert === str(F.invert) && U.quality === str(F.quality) && U.motion === str(F.motion) && U.catch === str(F.autoCatch) && U.trim === str(F.trim) && U.hints === str(F.hints) && U.preview === str(F.preview) && U.musicOn === str(F.musicOn),
     keys: K.follow === 'Z' && K.push === 'Space' && K.order === 'Z' && K.stored === 'Space',
-    modes: Bk.map === fresh.map && Bk.arms === F.arms && Bk.bots === str(F.diff) && Bk.teams.length === 2 && Bk.teams.every(t => t === 'Auto'),
+    modes: Bk.map === fresh.map && Bk.arms === F.arms && Bk.bots === str(F.diff) && Bk.teams.length === 2 && Bk.teams.every(t => t === '4'),
     kept: keptOk(afterReset.kept) };
-  check('Reset to defaults brings every setting back to what a new player has, in storage, in effect, on the Settings screen, on the keys and on the Modes screen (the room, the arms, the bots, the team sizes), and keeps the standings, unlocked drills, name and server address', Object.values(parts).every(Boolean), { parts, fresh, afterReset, Bk, changed });
+  check('Reset to defaults brings every setting back to what a new player has, in storage, in effect, on the Settings screen, on the keys and on the Modes screen (the room, the arms, the bots, a team fight\'s four a side), and keeps the stored bests, what is unlocked, the name and the server address', Object.values(parts).every(Boolean), { parts, fresh, afterReset, Bk, changed });
   await page.reload(); await wait(3000);
-  const reloaded = await B(page, () => ({ fov: __holdthat.SET.fov, musicOn: __holdthat.SET.musicOn, map: __holdthat.world.map, rank: document.querySelector('#battleChips .chip[data-i="0"] .rank')?.textContent, standings: __holdthat.store.get('standings', {})[0]?.score, unlocked: __holdthat.state.unlocked }));
-  check('after a reload the defaults and the standings are both still there', reloaded.fov === F.fov && reloaded.musicOn === F.musicOn && reloaded.map === fresh.map && reloaded.standings === 1234 && reloaded.rank === 'Ace' && reloaded.unlocked === 3, reloaded);
+  const reloaded = await B(page, () => ({ fov: __holdthat.SET.fov, musicOn: __holdthat.SET.musicOn, map: __holdthat.world.map, standings: __holdthat.store.get('standings', {})[0]?.score, unlocked: __holdthat.state.unlocked }));
+  check('after a reload the defaults and the stored bests are both still there', reloaded.fov === F.fov && reloaded.musicOn === F.musicOn && reloaded.map === fresh.map && reloaded.standings === 1234 && reloaded.unlocked === 3, reloaded);
   // from the pause menu it applies at once, and the battle keeps the room it is in
   await onMatch(page, '[data-k="map"] button[data-v="steel"]'); await wait(300);
   await B(page, () => { __holdthat.startBattle(0); __holdthat.skipIntro(); __holdthat.togglePause(true); }); await wait(300);
@@ -140,9 +142,9 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   await B(page, k => { const st = __holdthat.store; st.set('standings', k.standings); st.set('arenaStandings', k.arenaStandings); st.set('unlocked', k.unlocked); st.set('netName', k.netName); st.set('netServer', k.netServer); __holdthat.state.unlocked = k.live; }, seeded);
   await onMatch(page, '[data-k="map"] button[data-v="steel"]'); await page.click('#settingsBtn'); await shown(page, '#sQuality button[data-v="0"]'); await page.click('#sQuality button[data-v="0"]'); await page.click('#settingsClose'); await wait(500);
 
-  // Play, the real button: drill 1 at once, its intro card and no briefing between
+  // Play, the real button: the fight last set up on Modes (the armies: onMatch leaves their card picked), at once, its intro card and no menu between
   await page.click('#title #startBtn'); await wait(300);
-  check('Play starts drill 1 at once: its intro card plays, with no menu between', await B(page, () => __holdthat.state.mode === 'intro' && !document.getElementById('introcard').hidden && document.getElementById('introName').textContent === 'Standard Army' && document.getElementById('modes').hidden && document.getElementById('title').hidden));
+  check('Play starts the fight last picked on Modes at once, here the armies: its intro card plays, with no menu between', await B(page, () => __holdthat.state.mode === 'intro' && !document.getElementById('introcard').hidden && document.getElementById('introName').textContent === 'Standard Army' && document.getElementById('modes').hidden && document.getElementById('title').hidden));
   await page.keyboard.press('KeyK'); await wait(300);
   check('any key skips the intro into play', await B(page, () => __holdthat.state.mode === 'play'));
   await B(page, () => __holdthat.setManual(true));
@@ -178,11 +180,11 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   check('WASD crawls along the surface and stays on it', crawl.moved > 1 && crawl.contact, crawl);
   // tuck, set down (a setting: off as it comes, where R does nothing), toon select, orders via keys
   await page.keyboard.press('KeyR'); const rOff = await B(page, () => __holdthat.P.setDowns); await B(page, () => { __holdthat.SET.rollKeys = 1; });
-  await page.keyboard.press('KeyC'); await page.keyboard.press('KeyR'); await page.keyboard.press('Digit3'); await page.keyboard.press('KeyG'); await B(page, () => __holdthat.step(50));
+  await page.keyboard.press('KeyC'); await page.keyboard.press('KeyR'); await page.keyboard.press('Digit7'); await page.keyboard.press('KeyG'); await B(page, () => __holdthat.step(50));
   const keysR = await B(page, () => { const b = __holdthat; return { tucked: b.player.tucked, setDowns: b.P.setDowns, selected: b.P.selected, order3: b.world.armies[0].orders[2].kind, orders: b.pilot.stats.orders }; });
   await B(page, () => { __holdthat.SET.rollKeys = 0; });
-  check('C tucks, R sets down only with its setting on, 3 selects toon 3, G orders it to the gate', rOff === 0 && keysR.tucked && keysR.setDowns === 1 && keysR.selected === 2 && keysR.order3 === 'gate' && keysR.orders === 1, keysR);
-  await page.keyboard.press('Digit6');
+  await page.keyboard.press('Digit0'); const allSel = await B(page, () => __holdthat.P.selected);
+  check('C tucks, R sets down only with its setting on, 7 selects squad 3 (the squads are on 5 to 9), G orders it to the gate, and 0 selects every squad again', rOff === 0 && keysR.tucked && keysR.setDowns === 1 && keysR.selected === 2 && keysR.order3 === 'gate' && keysR.orders === 1 && allSel === 'all', { ...keysR, allSel });
   // fire: aim at the nearest visible enemy and click
   const fire = await B(page, () => { const b = __holdthat, w = b.world, s = b.player, T = b.THREE;
     const e = w.armies[1].soldiers.filter(x => !x.full)[0]; s.contact = null; s.grab = false; s.crawl = null; s.pos.copy(e.pos).add(new T.Vector3(0, 0, 3)); s.vel.set(0, 0, 0); // close enough that nobody drifts between; off the star the crawl left us on
@@ -234,14 +236,15 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
       for (let i = 0; i < 100; i++) { window.__hold(); b.step(1); } const run = ours[6]; run.pos.set(0, 0, -63); run.vel.set(0, 0, -2); for (let i = 0; i < 20; i++) { window.__hold(); b.step(1); } b.setManual(false); });
     await page.waitForFunction(() => __holdthat.state.mode === 'end', null, { polling: 250, timeout: 60000 }).catch(() => { }); return B(page, () => ({ mode: __holdthat.state.mode, verdict: document.getElementById('verdict').textContent }));
   })();
-  check('each way a drill ends has its screen: every enemy frozen is Victory with stats and medals and unlocks the next drill, your army frozen is Frozen, the time limit with no rout is a Draw, and four corners and a fifth through is Gate',
-    win.mode === 'end' && win.verdict === 'Victory' && win.stats === 10 && win.medals === 7 && unlocked.unlocked >= 2 && unlocked.next && lost.mode === 'end' && lost.verdict === 'Frozen' && draw.mode === 'end' && draw.verdict === 'Draw' && /draw/.test(draw.how) && gate.mode === 'end' && gate.verdict === 'Gate',
+  check('each way an army battle ends has its screen: every enemy frozen is Victory with stats and medals and no button that leads on (that is the training\'s), your army frozen is Frozen, the time limit with no rout is a Draw, and four corners and a fifth through is Gate',
+    win.mode === 'end' && win.verdict === 'Victory' && win.stats === 10 && win.medals === 7 && !unlocked.next && lost.mode === 'end' && lost.verdict === 'Frozen' && draw.mode === 'end' && draw.verdict === 'Draw' && /draw/.test(draw.how) && gate.mode === 'end' && gate.verdict === 'Gate',
     { win: { ...win, how: win.how.slice(0, 40) }, unlocked, lost: { mode: lost.mode, verdict: lost.verdict }, draw: { mode: draw.mode, verdict: draw.verdict, how: draw.how.slice(0, 40) }, gate });
   // the end-screen buttons
   const wasDrill = await B(page, () => __holdthat.state.battle); await page.click('#retryBtn');
-  check('Play again starts the same drill again at once', await B(page, was => ['intro', 'play'].includes(__holdthat.state.mode) && !__holdthat.state.attract && __holdthat.state.battle === was && document.getElementById('end').hidden, wasDrill), wasDrill);
+  check('Play again starts the same battle again at once', await B(page, was => ['intro', 'play'].includes(__holdthat.state.mode) && !__holdthat.state.attract && __holdthat.state.battle === was && document.getElementById('end').hidden, wasDrill), wasDrill);
   await B(page, () => { document.exitPointerLock(); __holdthat.toTitle(); }); await wait(300); // (that click locked the pointer: given back, or the next click lands nowhere)
-  check('standings table records the runs', await B(page, () => document.getElementById('standings').textContent.includes('gate rule') || document.getElementById('standings').textContent.includes('clean sweep')));
+  // (no screen shows an army battle's best any more; it is still kept, and a battle won is what says this player has flown)
+  check('an army battle won is kept in storage as its best', await B(page, () => { const e = __holdthat.store.get('standings', {})[0]; return !!e && e.result === 'win' && ['gate', 'freeze'].includes(e.how); }));
 
   // every drill boots, runs a while and has the expected armies: ours and one for each enemy the drill names, forty a side
   const drills = [];
@@ -256,10 +259,10 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   // the arena: the menu, every mode on either side boots and runs, and the blade cuts and throws from the keyboard
   await B(page, () => __holdthat.toTitle()); await wait(300); await page.click('#title #modesBtn'); await page.click('#modes #modeCards [data-v="tdm"]');
   const modeCount = Object.keys(MODES).length;
-  check('Modes: a card for every mode in the rules beside the drills and the Hull, and a fight has a side to pick', await B(page, n => !document.getElementById('modes').hidden && document.querySelectorAll('#modes #modeCards [data-v]').length === n + 2 && document.querySelectorAll('#modes #modesSide button').length === 2, modeCount), modeCount);
+  check('Modes: a card for every mode in the rules beside the Hull and the armies, and a fight has a side to pick', await B(page, n => !document.getElementById('modes').hidden && document.querySelectorAll('#modes #modeCards [data-v]').length === n + 2 && document.querySelectorAll('#modes #modesSide button').length === 2, modeCount), modeCount);
   await page.click('#modes #modeCards [data-v="survival"]');
   check('Dead Orbit offers Survivors or the Drift', await B(page, () => document.querySelector('#modes #modesSide').textContent.includes('The Drift')));
-  await page.click('#modes #modeCards [data-v="drill"]'); await page.click('#modes #modesBack');
+  await page.click('#modes ' + ARMY); await page.click('#modes #modesBack');
   // every mode in the rules, the sides taken in turn, and Dead Orbit from both sides: duel 0, tdm 1, ctf 0, survival 0 and 1
   const arenaRuns = Object.keys(MODES).flatMap((m, i) => m === 'survival' ? [[m, 0], [m, 1]] : [[m, i % 2]]), arenas = [];
   for (const [mode, side] of arenaRuns) {
@@ -379,9 +382,9 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   check('a tap of H leaves the card up and H again closes it; held, it closes on release; Esc closes it and does not pause', !shut.up && !held.up && tapped.up && !esc.up && [shut, held, tapped, esc].every(c => c.mode === 'play'), { shut, held, tapped, esc });
   await B(page, () => { __holdthat.openSettings('title'); document.getElementById('keysReset').click(); __holdthat.closeSettings(); });
   await B(page, () => { const b = __holdthat; b.startBattle(0); b.skipIntro(); }); await wait(300);
-  await B(page, () => { __holdthat.toTitle(); }); await wait(200); await onMatch(page, '[data-k="map"] button[data-v="deep"]', '[data-k="arms"] button[data-v="blades"]', ...Array(3).fill('.stepper[data-side="0"] button[data-d="1"]'));
+  await B(page, () => { __holdthat.toTitle(); }); await wait(200); await onMatch(page, '[data-k="map"] button[data-v="deep"]', '[data-k="arms"] button[data-v="blades"]', TEAM, ...Array(3).fill('.stepper[data-side="0"] button[data-d="1"]'));
   const deep = await B(page, () => { const b = __holdthat; b.startBattle('tdm'); b.skipIntro(); b.setManual(true); b.step(3); const w = b.world; const r = { map: w.map, ours: w.armies[0].soldiers.length, arms: w.arms, hand: b.player.hand }; b.setManual(false); return r; });
-  check('the menus set the room, the arms and a team size', deep.map === 'deep' && deep.arms === 'blades' && deep.hand === 'blade' && deep.ours === 10, deep);
+  check('the menus set the room, the arms and a team size: three presses of plus make your four seven', deep.map === 'deep' && deep.arms === 'blades' && deep.hand === 'blade' && deep.ours === 7, deep);
   await wait(300); await shot(page, '02-deep');
   await B(page, () => { __holdthat.toTitle(); }); await wait(200); await onMatch(page, '[data-k="map"] button[data-v="steel"]', '[data-k="arms"] button[data-v="standard"]'); await B(page, () => { __holdthat.SET.teams[0] = null; __holdthat.SET.teams[1] = null; });
 
@@ -393,7 +396,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   for (const px of [360, 320]) { await page.setViewportSize({ width: px, height: 700 }); await wait(200); over[`${px} title`] = await ovf(); }
   await page.setViewportSize({ width: 400, height: 800 }); await wait(200);
   await B(page, () => __holdthat.openSettings('title')); over['400 settings'] = await ovf();
-  await page.setViewportSize({ width: 320, height: 700 }); await wait(200); await B(page, () => { __holdthat.showTab('keys'); }); await wait(100); over['320 settings, keys open'] = await ovf(); await B(page, () => { __holdthat.showTab('play'); __holdthat.closeSettings(); __holdthat.openHelp('title'); }); await wait(100); over['320 help'] = await ovf(); await B(page, () => { __holdthat.closeHelp(); __holdthat.openModes({ mode: 'survival', side: 1 }); }); await wait(100); over['320 modes'] = await ovf(); await B(page, () => { __holdthat.openModes({ mode: 'drill', side: 0 }); __holdthat.toTitle(); __holdthat.openSettings('title'); }); await page.setViewportSize({ width: 400, height: 800 }); await wait(200);
+  await page.setViewportSize({ width: 320, height: 700 }); await wait(200); await B(page, () => { __holdthat.showTab('keys'); }); await wait(100); over['320 settings, keys open'] = await ovf(); await B(page, () => { __holdthat.showTab('play'); __holdthat.closeSettings(); __holdthat.openHelp('title'); }); await wait(100); over['320 help'] = await ovf(); await B(page, () => { __holdthat.closeHelp(); __holdthat.openModes({ mode: 'survival', side: 1 }); }); await wait(100); over['320 modes'] = await ovf(); await B(page, () => { __holdthat.openModes({ mode: 'army', side: 0 }); __holdthat.toTitle(); __holdthat.openSettings('title'); }); await page.setViewportSize({ width: 400, height: 800 }); await wait(200);
   // the armed reset button has the longest words on the screen: it must fit, on the plate, at the narrowest phone
   await page.click('#resetSettings');
   for (const px of [400, 320]) { await page.setViewportSize({ width: px, height: 700 }); await wait(200); const fit = await B(page, () => { const b = document.getElementById('resetSettings'), r = b.getBoundingClientRect(), p = b.closest('.plate').getBoundingClientRect(); return { text: b.textContent, inPlate: r.left >= p.left - 1 && r.right <= p.right + 1, w: Math.round(r.width), plate: Math.round(p.width) }; }); over[`${px} settings, reset armed`] = await ovf(); fits[px] = fit; }

@@ -16,7 +16,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = () => (--n <= 0 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
 // runs in the page before its own scripts: a page with no saved settings starts with these
 const seedSettings = set => { try { if (!localStorage.getItem('hold-that.settings')) localStorage.setItem('hold-that.settings', JSON.stringify(set)); } catch { } };
-// and with the flag a first flight leaves behind: Play starts the drill, as it does for everyone but a brand-new player
+// and with the flag a first flight leaves behind: Play starts a fight (the Hull, until another is set up on Modes), as it does for everyone but a brand-new player
 const seedFlown = () => { try { if (localStorage.getItem('hold-that.flown') === null) localStorage.setItem('hold-that.flown', 'true'); } catch { } };
 // and with the title's showreel off (main.js reads hold-that.reel where it decides to play it): the battle behind the menu is the ordinary one on its slow orbit, which every check of the
 // title's world and camera was written against. The audit and the words dump open their pages with it too

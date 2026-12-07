@@ -137,12 +137,28 @@ async function lineChecks({ browser, url, check, watch }) {
   const o0 = await view(old); await old.keyboard.down('KeyE'); await old.evaluate(() => __holdthat.step(1)); await wait(200); await frames(old, 3); const oldOn = await old.evaluate(() => !!__holdthat.player.line), o1 = await view(old); await old.keyboard.up('KeyE');
   check('keys: an old saved map with the roll on Q and E: E is a rope, and no roll comes with it', oldOn && apart(o0.up, o1.up) < 1e-6, { oldOn, up: o1.up });
   await old.evaluate(() => { const b = __holdthat; b.setManual(false); b.toTitle(); b.openSettings(); }); await frames(old, 2);
-  const shown = await old.evaluate(() => [...document.querySelectorAll('#keymap .keybtn')].map(k => k.textContent)); check('keys: and Settings shows no key twice, and neither F (it froze your own legs) nor the roll', shown.length === 22 && new Set(shown).size === shown.length && !shown.includes('F') && !shown.includes('['), shown.join(' '));
+  // (F froze your own legs once; that action is gone from the saved map, and F is the action's now: Use)
+  const shown = await old.evaluate(() => [...document.querySelectorAll('#keymap .keybtn')].map(k => k.textContent)), onF = await old.evaluate(() => [...document.querySelectorAll('#keymap .keybtn')].filter(k => k.textContent === 'F').map(k => k.dataset.act).join());
+  check('keys: and Settings shows no key twice, F on Use alone (freezing your own legs is gone), and no roll', shown.length === 34 && new Set(shown).size === shown.length && onF === 'use' && !shown.includes('['), { onF, shown: shown.join(' ') });
   // Ctrl, Alt and the system key are the browser's (Ctrl+W closes the tab): a saved Tuck on Ctrl loads as C, and Settings refuses Ctrl with a word and goes on listening for a key it can take
   const tuckBtn = '#settings #keymap .keybtn[data-act="tuck"]', keyState = () => old.evaluate(() => ({ tuck: document.querySelector('#settings #keymap .keybtn[data-act="tuck"]').textContent, note: document.querySelector('#settings #keyNote').hidden ? '' : document.querySelector('#settings #keyNote').textContent }));
   const kLoaded = await keyState(); await old.evaluate(() => { __holdthat.showTab('keys'); }); await old.click(tuckBtn); await old.keyboard.press('ControlLeft'); const noCtrl = await keyState(); await old.keyboard.press('KeyK'); const kTaken = await keyState();
   check('keys: Tuck saved on Ctrl loads on C, Settings refuses Ctrl with a word and keeps listening, and the next key is taken', kLoaded.tuck === 'C' && noCtrl.tuck === 'Press a key…' && /Ctrl\+W closes the tab/.test(noCtrl.note) && kTaken.tuck === 'K' && !kTaken.note, { kLoaded, noCtrl, kTaken });
   await oldCtx.close();
+
+  /* ---------- a keymap saved before the weapons took the numbers and Tab (no hold-that.keysV beside it): the map was on Tab, and this player had put Tuck on F, Follow on 1 and Hold on 5 ---------- */
+  {
+  const v1Ctx = await browser.newContext({ viewport: { width: 800, height: 450 } }); await v1Ctx.addInitScript(() => { try { localStorage.setItem('hold-that.keys', JSON.stringify({ map: 'Tab', tuck: 'KeyF', follow: 'Digit1', hold: 'Digit5' })); } catch { } });
+  const v1 = await v1Ctx.newPage(); watch(v1); await v1.goto(url); await ready(v1); await wait(300);
+  await v1.evaluate(() => { const b = __holdthat; b.openSettings(); b.showTab('keys'); }); await frames(v1, 2);
+  const moved = await v1.evaluate(() => { const k = Object.fromEntries([...document.querySelectorAll('#settings #keymap .keybtn')].map(e => [e.dataset.act, e.textContent])), all = Object.values(k); return { n: all.length, twice: all.filter((c, i) => all.indexOf(c) !== i), map: k.map, last: k.last, tuck: k.tuck, follow: k.follow, hold: k.hold, use: k.use, slot1: k.slot1, squad1: k.squad1 }; });
+  // and Tab, a real press, is the last weapon's: with every weapon carried it puts another one in the hand, and the tactical map stays as it was
+  await v1.evaluate(() => { const b = __holdthat; b.closeSettings(); b.startBattle('tdm', { side: 0, arms: 'all' }); b.skipIntro(); b.setManual(true); }); await v1.waitForFunction(() => __holdthat.state.mode === 'play', null, { polling: 50, timeout: 30000 }); await frames(v1, 2);
+  const tab0 = await v1.evaluate(() => { __holdthat.step(2); return __holdthat.player.hand; }); await v1.keyboard.press('Tab'); const tab1 = await v1.evaluate(() => { __holdthat.step(2); return __holdthat.player.hand; });
+  check('keys: a map saved before the weapons had the numbers migrates: the map leaves Tab for ~, Tab is the last weapon and draws one, the keys the player chose (F, 1, 5) stay his, the new actions they are in the way of take free keys, and no key has two actions',
+    moved.n === 34 && moved.twice.length === 0 && moved.map === '~' && moved.last === 'Tab' && moved.tuck === 'F' && moved.follow === '1' && moved.hold === '5' && !['F', '1', '5'].includes(moved.use) && !['F', '1', '5'].includes(moved.slot1) && !['F', '1', '5'].includes(moved.squad1) && tab0 === 'gun' && tab1 !== 'gun', { moved, tab0, tab1 });
+  await v1.evaluate(() => { const b = __holdthat; b.setManual(false); b.toTitle(); }); await v1Ctx.close();
+  }
 
   /* ---------- online: a real room on the real server, and the other browser sees it ---------- */
   const { A, G, pa, pb } = await openDuel({ browser, url, watch, viewport: { width: 400, height: 225 }, label: 'line checks' });
