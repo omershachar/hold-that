@@ -65,6 +65,7 @@ Every soldier has working arms: they grip the steel, crawl hand over hand, swing
 | **A thrown blade** | It stays in the suit it bites: in the legs it keeps them frozen until that suit is out, and whoever touches the frozen body takes it |
 | **Free hands** | Put your weapon on its clip and you have both hands. They stop a throw you are facing, and keep the blade if you have none |
 | **Frozen suits** | They tumble with the spin they were given, and you can grab one to carry as a shield |
+| **The last freeze** | A battle ends on a replay of its last freeze. The end screen plays it again and saves it as a video file made on your device; nothing is uploaded |
 
 ## Controls
 

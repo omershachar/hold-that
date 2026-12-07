@@ -90,7 +90,7 @@ Two loadouts a room can be made with, `sniper` and `grenadier`, which a page fro
 
 ## The machine gun (protocol 18)
 
-- **On the wire.** On a map with guns `snap.guns` has one row a gun: `[gunner's id or -1, heat, seconds of jam left]`.
+- **On the wire.** On a map with guns `snap.guns` has one row a gun: `[gunner's id or -1, heat, seconds of jam left]` (protocol 20 adds its aim, below).
 - **The mirror** copies each row into its own `w.guns` and sets every soldier's `mount` from it.
 - **Events.** `mount`, `dismount`, `jam` and `resupply`, and each shot as a `shot` with `weapon: 'mg'`.
 
@@ -105,6 +105,12 @@ A page from before would send none of the new fields and wait for a pick that no
 | Mixed arms | Every suit, a pilot's too, is dealt its loadout each time it is issued. The command's `arm` does nothing there, a snapshot has no `pick`, `armsNext` is gone, and `arms` (`id, pilot, arms, hand`) is sent for every suit dealt again, with `pilot` -1 for a bot's |
 | A loadout | `all`: gun, blade, M24 and grenades, which a room can be made with |
 | Team sizes | Team Deathmatch and Capture the Flag are 4 a side unless the room's `team` says otherwise |
+
+## The machine gun turns all the way round (protocol 20)
+
+- **On the wire.** A row of `snap.guns` is `[by, heat, jam, ax, ay, az]`: three more numbers, the way the gun points, a unit vector (`gun.aim`).
+- **The mirror** gives them to `aimGun`, which turns the gun and puts its seat behind it. A row with no aim leaves the gun as it was.
+- **The rule.** The gun aims all the way round and straight up, and down to `MG.low` (45 degrees below its deck). A bot gunner leaves after `MG.bot.stint` (40 s); nothing of that crosses the wire but `dismount`.
 
 ## Known limits (tracked as issues)
 
