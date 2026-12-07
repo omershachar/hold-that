@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Grab and Hands by real input: real keys and a real mouse on the page. The debug hook only places bodies, steps the sim and reads back the effect; nothing here calls a grab in or bumps a stat.
+// And what the hand holds: the weapons by their numbers and Tab, the arms a mixed fight deals, the machine gun taken and left with the action key.
 // The pad and the touches are in tools/e2e-pad.cjs and tools/e2e-touch.cjs. No GPU or real device has run this.
 //   node tools/e2e-grab.cjs <url>       CHROME=<binary> uses another Chromium. tools/e2e.cjs runs it too
 const { wait, frames, openDuel } = require('./e2e-lib.cjs');
@@ -56,6 +57,31 @@ async function grabChecks({ browser, url, check, watch }) {
   await place(2, 0, 8, 0, 0, -12); await page.keyboard.down('ShiftLeft'); await step(70); await page.keyboard.up('ShiftLeft'); await step(30); const t1 = await stepIs();
   await toStep('Both hands free'); await step(40); const t2 = await stepIs(); await page.keyboard.press('KeyY'); await step(30); const t3 = await stepIs();
   check('tutorial: the swing step takes a real swing, and the Hands step waits for the key and takes it', t1 !== 'Swing round a star' && t2 === 'Both hands free' && t3 !== t2, { t1, t2, t3 });
+
+  /* ---------- what is in the hand: the weapons by their numbers, the arms a mixed fight deals, the machine gun ---------- */
+  // a team fight of your own with the clock held, alone: the bots are put away (one of them would take the machine gun)
+  const fight = async opts => { await B(o => { const b = __holdthat; b.setManual(false); b.startBattle('tdm', { side: 0, ...o }); b.skipIntro(); b.setManual(true); }, opts); await page.waitForFunction(() => __holdthat.state.mode === 'play', null, { polling: 50, timeout: 30000 }); await frames(page, 2);
+    await B(() => { const b = __holdthat, me = b.player; for (const s of b.world.soldiers) if (s !== me) { s.pos.set(40, 50, s.id * 3); s.vel.set(0, 0, 0); s.dormant = true; } me.shieldT = 1e9; b.P.dragLook = true; b.step(2); }); };
+  const press = async code => { await page.keyboard.press(code); await step(2); return B(() => __holdthat.player.hand); };
+  // All weapons: 1 to 4 are the rules' SLOTS, Tab the weapon held before; the strip on the HUD lists the four with the one in hand lit
+  await fight({ arms: 'all' }); const w0 = await B(() => __holdthat.player.hand), seq = []; for (const code of ['Digit2', 'Digit3', 'Digit4', 'Digit1', 'Tab', 'Tab']) seq.push(await press(code));
+  await frames(page, 3); const strip = await B(() => { const e = document.querySelector('#hud #wstrip'); return { shown: !e.hidden, n: e.querySelectorAll('.w').length, on: [...e.querySelectorAll('.w')].findIndex(x => x.classList.contains('on')), keys: [...e.querySelectorAll('kbd')].map(k => k.textContent).join('') }; });
+  check('weapons: with All weapons real 1, 2, 3 and 4 put the gun, the blade, the M24 and a grenade in your hand, Tab the one held before and Tab again the one before that, and the strip shows the four with the one in hand lit', w0 === 'gun' && seq.join() === 'blade,m24,grenade,gun,grenade,gun' && strip.shown && strip.n === 4 && strip.on === 0 && strip.keys === '1234', { w0, seq, strip });
+  // Mixed: a suit that comes back is dealt arms again, the player's too, never the same twice running, and the feed says what was drawn. The freeze is staged; the respawn and the deal are the rules'
+  await fight({ arms: 'mixed' }); const dealt = [await B(() => __holdthat.player.arms)], drew = [];
+  for (let i = 0; i < 2; i++) { await B(() => { const b = __holdthat, s = b.player; s.fr = { head: true, torso: true, arms: true, legs: true }; s.full = s.disabled = true; s.outT = b.world.time; s.respawnAt = b.world.time + 0.05; b.step(12); }); await frames(page, 3);
+    const d = await B(() => { const b = __holdthat, s = b.player; return { arms: s.arms, back: !s.full, said: document.querySelector('#hud #feed').textContent.includes('You drew: ' + b.C.LOADOUTS[s.arms].name) }; }); dealt.push(d.arms); drew.push(d.back && d.said); }
+  check('weapons: under Mixed the arms you carry change each time your suit comes back, and the feed says what you drew', !!dealt[0] && dealt[1] !== dealt[0] && dealt[2] !== dealt[1] && drew.every(Boolean), { dealt, drew });
+  // the machine gun, on the Hull: beside it the prompt names the key, F takes it, the button held fires it and it heats, F leaves it
+  await fight({ map: 'hull', arms: 'standard' });
+  const beside = await B(() => { const b = __holdthat, s = b.player, g = b.world.guns && b.world.guns[0]; if (!g) return { gun: false }; s.contact = null; s.grab = false; s.vel.set(0, 0, 0); s.pos.copy(g.seat).addScaledVector(g.up, 1.5); b.step(1); return { gun: true, d: +s.pos.distanceTo(g.seat).toFixed(2) }; });
+  await frames(page, 3); const offer = await B(() => { const e = document.querySelector('#hud #useprompt'); return { shown: !e.hidden, text: e.textContent, key: e.querySelector('kbd')?.textContent }; });
+  await page.keyboard.press('KeyF'); await step(2); await frames(page, 3); const onIt = await B(() => { const b = __holdthat; return { mount: b.player.mount, by: b.world.guns[0]?.by === b.player.id, panel: !document.querySelector('#hud #gunhud').hidden, prompt: !document.querySelector('#hud #useprompt').hidden, heat: b.world.guns[0]?.heat }; });
+  await page.mouse.move(400, 225); await page.mouse.down(); const burst = await B(() => { const b = __holdthat; let shots = 0, last = b.lastShot; for (let i = 0; i < 40; i++) { b.step(1); if (b.lastShot !== last) { last = b.lastShot; if (last.weapon === 'mg') shots++; } } return { shots, heat: +b.world.guns[0].heat.toFixed(3) }; }); await page.mouse.up();
+  await frames(page, 3); const bar = await B(() => document.querySelector('#hud #gunWord').textContent);
+  await page.keyboard.press('KeyF'); await step(2); await frames(page, 3); const offIt = await B(() => { const b = __holdthat; return { mount: b.player.mount, by: b.world.guns[0].by, panel: !document.querySelector('#hud #gunhud').hidden }; });
+  check('machine gun: within reach the prompt names F, a real F takes it and its panel replaces the prompt, the mouse button held fires it shot after shot and its heat rises, and F leaves it', beside.gun && offer.shown && offer.key === 'F' && /machine gun/i.test(offer.text) && onIt.mount === 0 && onIt.by && onIt.panel && !onIt.prompt && burst.shots >= 3 && burst.heat > onIt.heat && /Heat [1-9]/.test(bar) && offIt.mount == null && offIt.by == null && !offIt.panel, { beside, offer, onIt, burst, bar, offIt });
+  await B(() => { const b = __holdthat; b.setManual(false); b.toTitle(); }); await frames(page, 2);
   await ctx.close();
 
   /* ---------- online: a stow through a real server, seen by the other browser ---------- */

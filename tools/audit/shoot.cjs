@@ -10,7 +10,7 @@ const fs = require('fs'), path = require('path'), os = require('os');
 const ROOT = path.join(__dirname, '..', '..');
 const VP = { desk: { viewport: { width: 1280, height: 720 } }, port: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, land: { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } };
 const ALIAS = { desktop: 'desk', phone: 'port', 'phone-wide': 'land' };
-const SCREENS = ['title', 'modes', 'help', 'settings', 'giants', 'first', 'mp', 'watch', 'online', 'tutorial', 'practice', 'drill', 'arenas', 'lost'], ROOMS = ['mp', 'watch', 'online', 'lost'];
+const SCREENS = ['title', 'modes', 'help', 'settings', 'giants', 'first', 'mp', 'watch', 'online', 'tutorial', 'practice', 'drill', 'arenas', 'hull', 'lost'], ROOMS = ['mp', 'watch', 'online', 'lost'];
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 && process.argv[i + 1] ? process.argv[i + 1] : d; };
 const die = m => { console.error('audit: ' + m); process.exit(2); };
 const today = new Date().toISOString().slice(0, 10);
@@ -91,11 +91,17 @@ async function walk(vp) {
   // Training opens in place on the title and stays as it was left: opened if it is shut, before one of its three is pressed
   const openTraining = async () => { if (await B(() => document.getElementById('trainSub').hidden)) await click('#trainMenu'); };
   await step('title', async () => { await shotScroll('title', 'title'); await openTraining(); await shot('title-training'); await click('#trainMenu'); });
-  // Modes, the one screen a battle is set up on: with each card picked in turn (the drills first, as it opens), Dead Orbit from the Drift's side too, and its Ropes and team sizes opened
+  // Modes, the one screen a battle is set up on: with each card picked in turn (the Hull first, as it opens), Dead Orbit from the Drift's side too; then the team control, a side
+  // one fewer by its minus, at its least (minus off) and at its most (plus off, set through the hook: fifteen clicks otherwise), and All weapons with its line of keys
   await step('modes', async () => {
-    await click('#modesBtn'); await click('#modes #modeCards [data-v="drill"]'); await shotScroll('modes', 'modes');
-    for (const m of ['duel', 'tdm', 'ctf', 'survival', 'hull']) { await click(`#modes #modeCards [data-v="${m}"]`); await shotScroll(`modes-${m}`, 'modes'); if (m === 'survival') { await click('#modes #modesSide [data-v="1"]'); await shot('modes-survival-drift'); await click('#modes #modesSide [data-v="0"]'); } }
-    await click('#modes #modeCards [data-v="drill"]'); await click('#modes #modesMore summary'); await B(() => document.getElementById('modesMore').scrollIntoView()); await shot('modes-more'); await click('#modes #modesMore summary'); await click('#modesBack');
+    await click('#modesBtn'); await click('#modes #modeCards [data-v="hull"]'); await shotScroll('modes', 'modes');
+    for (const m of ['duel', 'tdm', 'ctf', 'survival', 'army']) { await click(`#modes #modeCards [data-v="${m}"]`); await shotScroll(`modes-${m}`, 'modes'); if (m === 'survival') { await click('#modes #modesSide [data-v="1"]'); await shot('modes-survival-drift'); await click('#modes #modesSide [data-v="0"]'); } }
+    const minus = '#modes #modesTeams .stepper[data-side="0"] [data-d="-1"]', teams = () => B(() => document.getElementById('modesTeams').scrollIntoView({ block: 'center' }));
+    await click('#modes #modeCards [data-v="tdm"]'); await click(minus); await teams(); await shot('modes-teams-fewer'); await click(minus); await click(minus); await teams(); await shot('modes-teams-least');
+    await B(() => { const b = __holdthat; b.SET.teams[0] = 16; b.SET.teams[1] = 16; b.openModes(); }); await teams(); await shot('modes-teams-most');
+    const arms = await B(() => { const b = __holdthat; b.SET.teams[0] = b.SET.teams[1] = null; b.openModes(); return document.querySelector('#modes #modeArms [aria-checked="true"]').dataset.v; });
+    await click('#modes #modeArms [data-v="all"]'); await B(() => document.getElementById('modeArms').scrollIntoView({ block: 'center' })); await shot('modes-arms-all'); await click(`#modes #modeArms [data-v="${arms}"]`);
+    await click('#modes #modeCards [data-v="hull"]'); await click('#modesBack');
   });
   // the key card: a screen from the title and from the pause, and over a battle that goes on (by its key: a phone has none, and reaches it through the pause)
   await step('help', async () => {
@@ -176,7 +182,7 @@ async function walk(vp) {
     await B(() => __holdthat.step(30)); await shot('hud-drill-start');
     await B(() => __holdthat.step(600)); await shot('hud-drill-later');
     if (touch) { await page.tap('#tOrders').catch(() => { }); await frames(); if (!await B(() => document.body.classList.contains('orders-open'))) console.log('orders panel did not open by tap'); await shot('hud-orders-open'); await page.tap('#tOrders').catch(() => { }); }
-    else { await page.keyboard.press('Tab'); await shot('hud-map-hidden'); await page.keyboard.press('Tab'); }
+    else { await page.keyboard.press('Backquote'); await shot('hud-map-hidden'); await page.keyboard.press('Backquote'); } // (the tactical map's key: it was Tab, the last weapon's now)
     await B(() => { const b = __holdthat, s = b.player; s.fr = { head: true, torso: true, arms: true, legs: true }; s.full = true; s.disabled = true; s.outT = b.world.time; b.step(90); }); await shot('hud-frozen');
     await B(() => __holdthat.togglePause(true)); await shot('pause');
     await click('#pauseSettings'); await shot('pause-settings'); await click('#settingsClose');
@@ -197,6 +203,17 @@ async function walk(vp) {
     }
     await B(() => { __holdthat.startBattle('tdm', { side: 0 }); }); await intoPlay(); await B(() => { const w = __holdthat.world; w.time = (w.timeLimit || (w.def && w.def.timeLimit) || 300) + 1; }); if (await toEnd()) await shotScroll('end-arena', 'end');
     await click('#menuBtn').catch(() => B(() => __holdthat.toTitle()));
+  });
+  // the Hull with every weapon carried: the weapon strip, the machine gun's marker from across the room, its prompt beside it, its panel on it (taken by the action: F, or a phone's Gun button), and the panel hot.
+  // The bots are put away: one of them would take the gun
+  await step('hull', async () => {
+    await B(() => __holdthat.startBattle('tdm', { side: 0, map: 'hull', arms: 'all' })); await until(page, () => __holdthat.state.mode === 'intro'); await wait(900); await shot('intro-hull'); await intoPlay();
+    await B(() => { const b = __holdthat, me = b.player; for (const s of b.world.soldiers) if (s !== me) { s.pos.set(40, 50, s.id * 3); s.vel.set(0, 0, 0); s.dormant = true; } me.shieldT = 1e9; b.step(30); }); await shot('hud-hull-strip');
+    await B(() => { const b = __holdthat, s = b.player, g = b.world.guns[0]; s.contact = null; s.grab = false; s.vel.set(0, 0, 0); s.pos.copy(g.seat).addScaledVector(g.up, 1.5); b.step(1); }); await shot('hud-gun-prompt');
+    if (touch) await page.tap('#tUse').catch(() => { }); else await page.keyboard.press('KeyF');
+    await B(() => __holdthat.step(2)); if (!await B(() => __holdthat.player.mount != null)) console.log('the machine gun was not taken'); await shot('hud-gun-on');
+    await B(() => { const b = __holdthat; b.world.guns[0].heat = 0.8; b.step(1); }); await shot('hud-gun-hot');
+    await toTitle();
   });
   await step('lost', async () => {
     await until(page, () => __holdthat.state.mode === 'title');
