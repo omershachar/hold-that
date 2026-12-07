@@ -186,7 +186,7 @@ A machine with no GPU draws about a frame a second, so the page's clock is faked
 |---|---|
 | The world, the pilot, `stateHash()` | Read the state |
 | `step(n)`, `setManual(true)` | Advance by ticks; freeze real-time stepping |
-| `startBattle(mode, { side })`, `openArena` | Start things |
+| `startBattle(mode, { side })`, `openModes({ mode, side, drill })`, `modesPick` | Start things; open Modes (the one setup screen) on a pick, and read what is picked there |
 | `pushDown/pushUp`, `playerFire`, `bladeSlash/bladeThrow` | Act as the player |
 | `freezeLegs()` | Freeze your legs as a hit does (nobody can freeze their own any more) |
 | `swings` | What your own blade has done since the page loaded, counted as the events arrive: `swings`, `chains`, `bites`, `strong`, `glances`, `clashes`, `won`. The sandbox's duel reads it |

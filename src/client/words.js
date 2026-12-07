@@ -36,15 +36,53 @@ const armsLi = (a, scope, fire, blade, scopeSay = 'Hold for the scope', reach = 
 const cutRopeSay = b => `Fire a rope and, still looking along it, ${b}: a swing cuts any rope it passes close to, yours or anyone's.`;
 const gateSay = b => `Cross the room and fly through the enemy gate. If your suit locks, ${b} jumps you into a squadmate.`;
 
+// Modes: "3 bots", "1 bot"; and who is against whom, from how many are on each side
+const botsLine = n => `${n} ${n === 1 ? 'bot' : 'bots'}`;
+const sidesLine = a => { const o = a.ours ?? 6, t = a.theirs ?? 6; return `${o > 1 ? `You and ${botsLine(o - 1)}` : 'You'} against ${t === 1 ? 'one bot' : t}`; };
+
 export const WORDS = {
   // Headings and buttons: the small line above (eyebrow), the heading, and what each button is called on that screen.
   // index.html names the entry (data-w="pause.resume") and carries the same words, for the moment before main.js fills it in. One action has one name on every screen:
   // Start, Back, Main menu, Play again, Resume, Leave room. "Back to the room" and "Back to Multiplayer" say where they go, which is not where Play again goes
   // name: the game's name, in the two words the wordmark colours apart; joined by a space, it is the page's title. This is the one place it is written for the game's own screens
   title: { name: ['Hold', 'That'], motto: 'Nothing holds you · everything hits', play: 'Play', modes: 'Modes', multiplayer: 'Multiplayer', training: 'Training', first: 'First flight', tutorial: 'Full training', practice: 'Practice', help: 'Help', settings: 'Settings', sandbox: 'Sandbox', drill: 'Drill' },
-  // Modes: every single-player battle on one screen, as cards
-  modes: { eyebrow: 'Single player · choose a battle', heading: 'Modes', back: 'Back', drills: 'Drills', drillsLine: 'Two armies of forty in the floating room. Freeze every enemy, or take their gate.', play: 'Play drill', standings: 'Army standings',
-    arena: 'Arena', arenaLine: 'Small teams, endless thaws: four fights to pick from.', hullLine: 'A team fight on the top of a ship, with mixed arms and a machine gun. One press.' },
+  // Modes: the one screen a single-player battle is set up on: a card a mode, a card a room, and the few choices left, with Start always live.
+  // A fight's name is the rules' own (MODES); the two cards the rules have no one name for are named here. Every number in a line comes from the rules' tables (setupscreen.js, chooser.js)
+  modes: {
+    heading: 'Modes', start: 'Start', back: 'Back', standings: 'Standings',
+    room: 'Room', side: 'Your side', arms: 'Arms', myArms: 'Your arms', bots: 'Bots', more: 'Ropes and team sizes', ropes: 'Ropes', teams: 'Teams',
+    names: { drill: 'Drills', hull: 'The Hull' },
+    // a card's one line: what you do and how many a side. a: team, scoreTo, waves
+    cards: {
+      drill: a => `Army against army, ${a.team ?? 40} a side. Three drills.`,
+      duel: a => `One against one. First to ${a.scoreTo ?? 5}.`,
+      tdm: a => `${a.team ?? 6} a side. First to ${a.scoreTo ?? 30} freezes.`,
+      ctf: a => `${a.team ?? 6} a side. Bring their flag home.`,
+      survival: a => `${a.team ?? 4} hold the fort. ${a.waves ?? 10} waves.`,
+      hull: a => `${a.team ?? 6} a side on a ship, with a machine gun.`,
+    },
+    best: a => `Best ${a.rank ?? ''} · ${a.score ?? 0}${a.wave ? ` · wave ${a.wave}` : ''}`,
+    unlock: 'Win a drill to unlock the next. Any drill can be practised.', unlocked: 'All drills unlocked.',
+    // what Start starts, in one line: who against whom, and how it is won. a: ours and theirs (how many), foes (their armies' names), scoreTo, waves, bots (Easy, Even, Hard), side
+    line: {
+      drill: a => `You lead squad 1 of Kestrel Army, ${a.ours ?? 40}, against ${a.foes ?? 'Condor Army'}, ${a.theirs ?? 40}. Freeze them all, or put five through their gate. Bots: ${a.bots ?? 'Even'}.`,
+      duel: a => `${sidesLine(a)}. First to ${a.scoreTo ?? 5} freezes. Bots: ${a.bots ?? 'Even'}.`,
+      tdm: a => `${sidesLine(a)}. First to ${a.scoreTo ?? 30} freezes, or the lead when the clock runs out. Bots: ${a.bots ?? 'Even'}.`,
+      ctf: a => `${sidesLine(a)}. First to bring their flag home ${a.scoreTo ?? 3} times. Bots: ${a.bots ?? 'Even'}.`,
+      survival: a => a.side === 1 ? `You are one of the Drift: no gun, claws on the trigger, faster pushes, and back out of a vent five seconds after you shatter. The survivors are bots. Bots: ${a.bots ?? 'Even'}.`
+        : `${(a.ours ?? 4) > 1 ? `You and ${botsLine((a.ours ?? 4) - 1)}` : 'You alone'} hold the fort against ${a.waves ?? 10} waves of the Drift. Bots: ${a.bots ?? 'Even'}.`,
+      hull: a => `${sidesLine(a)}, on the top of a ship, each with arms of their own. First to ${a.scoreTo ?? 30} freezes. Bots: ${a.bots ?? 'Even'}.`,
+    },
+    // a room's card: its size, and the line under the row for the one that is picked
+    size: a => `${a.gates ?? 120} m · ${a.stars ?? 0} stars`,
+    rooms: { steel: 'Flat walls and box stars: the old drill hall.', sphere: 'A glass ball of stars, both gates in sight.', deep: 'A wall of stars across the waist. No way to see across.', hull: 'The top of a ship out in the dark, and a machine gun on the bridge.' },
+    roomFixed: 'This one is fought on the Hull.', armsFixed: 'On the Hull every soldier carries arms of their own.',
+    facts: {
+      gun: a => `Gun: a shot every ${a.n ?? 0} s`, m24: a => `M24: a shot every ${a.n ?? 0} s, dead straight when braced`, blade: a => `Blade: a cut every ${a.n ?? 0} s`, grenade: a => `${a.n ?? 0} grenades, a ${a.m ?? 0} s fuse`,
+      own: () => 'Every soldier carries their own', deal: a => `The bots are issued: ${(a.n || []).join(', ')}`, swap: a => `A new pick is in your hands within ${a.n ?? 0} s of a suit`,
+    },
+    fewer: 'Fewer', more1: 'More',
+  },
   news: { open: 'What\'s new', eyebrow: 'The latest versions', heading: 'What\'s new', back: 'Back' },
   // the desktop app only, beside the version on the title: a newer version it has fetched, or on a Mac one it cannot fetch
   update: { ready: ({ version }) => `Version ${version} is ready. It installs when you close the game.`, out: ({ version }) => `Version ${version} is out.` },
@@ -59,20 +97,7 @@ export const WORDS = {
     twoRopes: { key: 'hold one, turn, hold the other', pad: () => `with ${kbd('lineR')} held, ${kbd('line2')} fires the other hand's where you look, and again lets it go`, touch: 'hold one, turn, hold the other' },
     flow: all(a => `<li><b>Don't stop.</b> Press ${kbd('push')} as you land: you leave along your look, keeping your speed along it. A glancing landing kicked along your line gains speed; a head-on one, or a hard turn, loses it.</li><li><b>Grab.</b> Hold ${kbd('grab')} near anything: at ${a.min} m/s or under, it stops you dead.</li><li><b>Swing.</b> Faster, flying past, the hand closes on the nearest point and you go round it at arm's length. Let go and you fly off along the line shown. Hold on too long and you slam into it, tumbling, with no hands for a moment.</li><li><b>Hands.</b> ${kbd('stow')} puts your weapon on its clip. Free hands catch faster flights and crawl faster, and a full push from a hold is the hardest there is. Again, or the trigger, takes it back out with no shot.</li><li><b>Kick.</b> In the air ${kbd('push')} fires on the press: off a body, a ball or a star within reach. It goes the other way, and off-centre it spins.</li><li><b>Brake.</b> Hold ${kbd('grab')} as you land and you stop on it. With no key held the slide stays ready to kick.</li>${a.noRopes ? '' : `<li><b>Rope.</b> Hold ${kbd('lineL')} or ${kbd('lineR')}: a rope goes from that hand to your crosshair, lit when it would catch, and reels you in. Look off to the side of your flight: straight ahead only goes slack. You swing faster as it shortens; let go to fly off. Two a flight, and touching anything refills them.</li><li><b>Two ropes.</b> Each hand holds its own: ${say(WORDS.help.twoRopes)}. On one point they reel faster; on two you are pulled between them and can hang still.</li>`}${a.arms === 'guns' || a.noRopes ? '' : `${a.swing ? whipSwingSay(a) : `<li><b>Whip.</b> Let go of a fast rope with a blade on you: for ${a.whipWindow} seconds your next cut goes through frozen limbs and plates, and being shot does not stop it. Everyone can see and hear it, your jets are off, and landing, kicking or cutting ends it.</li>`}<li><b>Cut a rope.</b> A swing cuts any rope it passes close to, yours or anyone's, so look along a rope that is on you and cut. A stray blade that touches a rope catches on it, and the rope swings it into whoever it meets.</li>`}<li><b>Hold.</b> ${kbd('grab')} beside a frozen body is a shield; ${kbd('push')} throws it. On a live enemy it is a clinch, for three seconds.</li><li><b>Trim.</b> ${kbdMove()} in the air steer and brake, a little per flight. They stop a spin too.</li><li><b>Fly as one.</b> ${kbd('lock')} locks your squad on you. Your push launches the block, front rank first.</li>`),
   },
-  arena: { eyebrow: 'Pick a fight · small teams, endless thaws', heading: 'Arena', start: 'Start', back: 'Back' },
   // the giants' screen (the title's Giants, field.js): the rooms with gravity, single player. a for a room: n (giants); for a fight: team, scoreTo, minutes
-  // Battle setup: the room and the arms as cards, and the title's two buttons for it. Numbers in a line come from the rules' tables (chooser.js)
-  setup: {
-    button: 'Battle setup', hull: 'The Hull', eyebrow: 'Single player · team fight', heading: 'Battle setup', start: 'Start the battle', back: 'Back',
-    room: 'Room', arms: 'Arms', myArms: 'Your arms', ropes: 'Ropes', bots: 'Bots', teams: 'Teams',
-    size: a => `${a.gates ?? 120} m gate to gate · ${a.stars ?? 0} stars`,
-    rooms: { steel: 'Flat walls and box stars: the old drill hall.', sphere: 'A glass ball of stars, both gates in sight.', deep: 'A wall of stars across the waist. No way to see across.', hull: 'The top of a ship out in the dark, and a machine gun on the bridge.' },
-    facts: {
-      gun: a => `Gun: a shot every ${a.n ?? 0} s`, m24: a => `M24: a shot every ${a.n ?? 0} s, dead straight when braced`, blade: a => `Blade: a cut every ${a.n ?? 0} s`, grenade: a => `${a.n ?? 0} grenades, a ${a.m ?? 0} s fuse`,
-      own: () => 'Every soldier carries their own', deal: a => `The bots are issued: ${(a.n || []).join(', ')}`, swap: a => `Pick yours below; a new pick is in your hands within ${a.n ?? 0} s of a suit`,
-    },
-    line: a => `${a.room ?? ''} · ${a.arms ?? ''} · ropes ${a.ropes ?? 'on'} · ${a.team ?? 6} a side, first to ${a.scoreTo ?? 30}`,
-  },
   giants: {
     button: 'Giants', heading: 'Giants', start: 'Start', keep: 'Keep fighting', back: 'Back', change: 'Change the hunt',
     where: 'Where', what: 'Fight', fury: 'The giants', bots: 'The bots',
@@ -104,7 +129,6 @@ export const WORDS = {
   // sim's own with the keys nobody has moved (the test holds the two together). A pad reads the keyboard's letters in the
   // three drills today: that is as it was, and is the next change to make
   brief: {
-    start: 'Start', back: 'Back',
     tips: {
       0: { key: () => `Tuck with ${key('tuck')} and come at them feet first: your legs take the hits. Order a squad to hold a star (${key('hold')}) and they will shoot from cover.`,
         pad: () => `Tuck with ${key('tuck')} and come at them feet first: your legs take the hits. Order a squad to hold a star (${key('hold')}) and they will shoot from cover.`,

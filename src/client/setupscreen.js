@@ -1,0 +1,52 @@
+// Modes, the one screen a single-player battle is set up on, with no DOM in it: which cards there are, the battle each one starts, what a card leaves to choose,
+// who fights whom, and each card's picture. The game has no image files: a picture is an <svg> built here. node --test loads this file (test/setupscreen.test.mjs).
+import { BATTLES, MODES, ARENA_SIDES, OUR_ARMY } from '../sim/index.js';
+import { hullBattle } from './chooser.js';
+
+// the cards, in the order they are shown: the drill ladder, the four fights of the rules' MODES, and the Hull (a team fight with its room and arms fixed)
+export const MODE_IDS = ['drill', ...Object.keys(MODES), 'hull'];
+// what is picked: { mode, side }. Anything stored that is no card of today's becomes the drills, Kestrel's side
+export const cleanPick = p => ({ mode: p && MODE_IDS.includes(p.mode) ? p.mode : 'drill', side: p && p.side === 1 ? 1 : 0 });
+/* what a card is in the rules: { battle: what createWorld is asked for, def: its entry in the rules' tables, sides: the two names where the side is yours to pick,
+   room / arms: fixed by the card (the Hull's) or null when the player picks, team: a side's size when Teams says Auto, foes: how many armies are against you, teamMax } */
+export function modeFacts(mode, drill = 0) {
+  if (mode === 'drill') { const d = BATTLES[drill] || BATTLES[0]; return { battle: BATTLES[drill] ? drill : 0, def: d, sides: null, room: null, arms: null, team: 40, foes: d.enemies.length, teamMax: 40 }; }
+  if (mode === 'hull') { const b = hullBattle(), d = MODES[b.battle]; return { battle: b.battle, def: d, sides: null, room: b.opts.map, arms: b.opts.arms, team: d.team, foes: 1, teamMax: 16 }; }
+  const d = MODES[mode]; return { battle: mode, def: d, sides: ARENA_SIDES[mode] || [OUR_ARMY.short, 'Condor'], room: null, arms: null, team: d.team, foes: 1, teamMax: 16 };
+}
+// what Start asks startBattle for: the same call each of the old screens made (a drill by its number, a fight by its key and your side, the Hull as the Hull button did)
+export function startPlan(pick, drill = 0) {
+  const f = modeFacts(pick.mode, drill);
+  if (pick.mode === 'drill') return { battle: f.battle, opts: {} };
+  if (pick.mode === 'hull') return { battle: f.battle, opts: { side: 0, ...hullBattle().opts } };
+  return { battle: f.battle, opts: { side: f.sides ? pick.side : 0 } };
+}
+// how many are on each side: Teams' own numbers where they are set (teams: [yours, theirs], null for Auto), else the card's
+export function sizes(mode, drill, teams = [null, null]) { const f = modeFacts(mode, drill); return { ours: teams[0] ?? f.team, theirs: (teams[1] ?? f.team) * f.foes }; }
+
+/* ---- the pictures: one small scene a card, 120 by 60, in the game's colours (style.css gives the classes their colours) ---- */
+// a suit in the air: a head, a body, two arms, two legs
+const suit = (x, y, cls, rot = 0, s = 1, flip = 1) => `<g class="${cls}" transform="translate(${x} ${y}) rotate(${rot}) scale(${s * flip} ${s})"><circle cy="-7" r="3"/><path d="M0-4v8M0-2l-5 3M0-2l5-3M0 4l-3 7M0 4l4 6"/></g>`;
+const star = (x, y, r) => `<path class="st" d="M${x - r} ${y}L${x} ${y - r}L${x + r} ${y}L${x} ${y + r}Z"/>`;
+const gates = '<rect class="ours" x="1" y="21" width="3" height="18"/><rect class="foe" x="116" y="21" width="3" height="18"/>';
+const block = (x0, cls) => { let s = ''; for (let c = 0; c < 4; c++) for (let r = 0; r < 5; r++) s += `<circle class="${cls}" cx="${x0 + c * 7}" cy="${12 + r * 9}" r="2.4"/>`; return s; };
+const SQUAD = [[12, 16], [28, 30], [12, 44], [36, 50], [40, 12], [48, 32]];
+const PICS = {
+  // two armies in their ranks, a gate behind each
+  drill: () => gates + block(12, 'ours') + block(87, 'foe') + star(52, 18, 4) + star(66, 34, 6) + star(54, 48, 3.5),
+  // two suits facing, a blade out
+  duel: () => star(60, 50, 4) + suit(36, 32, 'ours', 20, 2) + suit(84, 30, 'foe', -20, 2, -1) + '<path class="blade" d="M47 25L66 13"/>',
+  // two squads of six
+  tdm: () => star(60, 30, 6) + '<path class="shot" d="M50 31L72 29M44 13L74 16M40 49L76 46"/>' + SQUAD.map(([x, y]) => suit(x, y, 'ours', 15, 0.85) + suit(120 - x, y, 'foe', -15, 0.85, -1)).join(''),
+  // their flag in the mouth of their gate, and one of ours on the way to it
+  ctf: () => '<rect class="ours" x="1" y="21" width="3" height="18"/><rect class="box" x="90" y="8" width="24" height="44"/><path class="pole" d="M102 14V46"/><path class="flag" d="M102 14L88 20L102 26Z"/><path class="trail" d="M12 30H34M18 38H32M20 22H30"/>' + suit(58, 31, 'ours', 75, 1.9),
+  // they come out of the vents; the survivors hold a star in the middle
+  survival: () => '<rect class="wallp" x="0" y="0" width="120" height="5"/><rect class="vent" x="14" y="1" width="16" height="6"/><rect class="vent" x="52" y="1" width="16" height="6"/><rect class="vent" x="90" y="1" width="16" height="6"/>'
+    + suit(22, 16, 'drift', 180, 1.1) + suit(60, 21, 'drift', 170, 1.1) + suit(98, 15, 'drift', 190, 1.1) + suit(40, 27, 'drift', 200, 0.9) + suit(82, 29, 'drift', 160, 0.9) + star(60, 49, 7) + suit(44, 47, 'ours', -10, 1) + suit(77, 47, 'ours', 10, 1, -1),
+  // the top of a ship from above: the hull, the bridge, the cargo, the gun, and the dark round it
+  hull: () => [[8, 8], [22, 52], [40, 6], [70, 55], [98, 8], [112, 44], [104, 54], [14, 30]].map(([x, y]) => `<circle class="st" cx="${x}" cy="${y}" r="0.9"/>`).join('')
+    + '<path class="ship" d="M16 30L30 18H94L106 30L94 42H30Z"/><rect class="cargo" x="34" y="24" width="9" height="5"/><rect class="cargo" x="34" y="32" width="9" height="5"/><rect class="cargo" x="80" y="27" width="9" height="6"/><rect class="bridge" x="52" y="23" width="18" height="14"/><circle class="mg" cx="61" cy="30" r="3"/><path class="mgx" d="M55 30H67M61 24V36"/>'
+    + suit(30, 9, 'ours', 60, 0.8) + suit(92, 51, 'foe', -120, 0.8),
+};
+// a card's picture as an <svg>, or nothing for a card there is not
+export const modePic = id => PICS[id] ? `<svg class="mpic ${id}" viewBox="0 0 120 60" aria-hidden="true">${PICS[id]()}</svg>` : '';

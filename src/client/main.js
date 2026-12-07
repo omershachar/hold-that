@@ -17,7 +17,8 @@ import * as SIM_C from '../sim/index.js'; // (the rules' constants, for the debu
 import { bladePose, bladePoseAt, swordOf, hitR } from '../sim/index.js';
 import { SET, store, saveSettings, resetSettings } from './settings.js';
 import { myPick, picksFor, armToSend, kitLine } from './arms.js';
-import { hullBattle, roomPlan, roomFacts, planSvg, armsCard, weaponIcon, ROOM_IDS, ARMS_IDS, SETUP_BATTLE } from './chooser.js';
+import { roomPlan, roomFacts, planSvg, armsCard, weaponIcon, ROOM_IDS, ARMS_IDS } from './chooser.js';
+import { MODE_IDS, cleanPick, modeFacts, startPlan, sizes, modePic } from './setupscreen.js';
 import { viewFov } from './view.js';
 import { SHOWREEL } from '../sim/index.js';
 import { makeDirector, reelClips, reelPicked, clipWorld, catchUp, makeRig, rigStep, reelLens, reelFirst, REEL_SECONDS } from './reel.js';
@@ -69,7 +70,7 @@ const _q2 = new THREE.Quaternion(), _q = new THREE.Quaternion(), _v = V3(), _v2 
 /* ================= state ================= */
 let armSent = null; // the pick last put in a command in this battle (arms.js armToSend)
 let world = null, net = null, myPilot = 0; // net: the room server connection while a multiplayer battle runs
-const state = { mode: 'title', battle: 0, training: false, paused: false, online: false, side: 0, arenaMode: store.get('arenaMode', 'tdm'), unlocked: Math.max(1, store.get('unlocked', 1)), attract: false, intro: null, outro: null, score: null, result: null };
+const state = { mode: 'title', battle: 0, training: false, paused: false, online: false, side: 0, unlocked: Math.max(1, store.get('unlocked', 1)), attract: false, intro: null, outro: null, score: null, result: null };
 // the view and input side of the pilot. The body itself lives in the sim
 const P = { dip: 0, bodyQ: new THREE.Quaternion(), pitch: 0, setDown: null, tucked: false, selected: 'all', dragLook: false, lookAcc: 0, crawled: 0, setDowns: 0,
   charge: null, pendingFire: false, pendingPush: null, pendingOrder: null, pendingTakeover: false, crawlTick: 0,
@@ -890,7 +891,6 @@ window.addEventListener('keydown', e => {
   if (e.code === 'Escape' && state.mode === 'help') { closeHelp(); return; }
   if (e.code === 'Escape' && state.mode === 'news') { closeNews(); return; }
   if (e.code === 'Escape' && state.mode === 'giants') { if (GI.over) keepFighting(); else closeGiants(); return; } // over a fight still going, Esc goes back into it
-  if (e.code === 'Escape' && state.mode === 'setup') { closeSetup(); return; }
   if (e.code === 'Escape' && state.mode === 'modes') { closeModes(); return; }
   // the arrows walk the main menu and Modes as the d-pad does; Enter and Space press the lit button on their own
   if (MENU_ARROWS[e.code] && (state.mode === 'title' || state.mode === 'modes') && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); menuArrow(...MENU_ARROWS[e.code]); return; }
@@ -1093,7 +1093,7 @@ function padPlay(b, hit, rel, dt) {
   if (hit(8)) openHelp('play'); else if (hit(9)) togglePause(true);
 }
 /* the menus on a pad: the d-pad or left stick walks the buttons of the screen on show, A presses the lit one, B goes back, the right stick scrolls */
-const PAD_BACK = { tune: ['tuneClose'], modes: ['modesBack'], brief: ['briefBack'], arena: ['arenaBack'], giants: ['giantsKeep', 'giantsBack'], setup: ['setupBack'], settings: ['settingsClose'], help: ['helpClose'], news: ['newsClose'], pause: ['resumeBtn'], end: ['menuBtn'], mp: ['mpBack', 'mpDisconnect', 'mpLeave'] };
+const PAD_BACK = { tune: ['tuneClose'], modes: ['modesBack'], giants: ['giantsKeep', 'giantsBack'], settings: ['settingsClose'], help: ['helpClose'], news: ['newsClose'], pause: ['resumeBtn'], end: ['menuBtn'], mp: ['mpBack', 'mpDisconnect', 'mpLeave'] };
 const padMenuAt = { screen: null, t: 0, i: -1, dir: '', next: 0 };
 const shown = e => e.getClientRects().length > 0 && !e.disabled && (e.tagName === 'SUMMARY' || !e.closest('details:not([open])'));
 function padItems(root) { return [...root.querySelectorAll('button,summary,input')].filter(shown); }
@@ -1908,7 +1908,7 @@ const SBP = makeSandboxPanel({ world: () => world, me: () => mySoldier() || (sea
   sideName: side => { const a = world && world.armies.find(a => a.side === side); return a ? a.short : ['Kestrel', 'Condor'][side]; }, watching: () => state.watching, watch: () => spectateOwn(!state.watching) });
 
 /* ================= screens ================= */
-const screens = ['title', 'modes', 'brief', 'pause', 'end', 'settings', 'mp', 'arena', 'giants', 'setup', 'help', 'news'];
+const screens = ['title', 'modes', 'pause', 'end', 'settings', 'mp', 'giants', 'help', 'news'];
 // the title arrives with Play lit, so Enter, Space or the pad's A starts a battle; its menu rises in unless the motion setting is off
 function showOnly(id) {
   // a giants' fight that ended on your first death: its menu, not the end screen. Any other end of one offers the menu
@@ -1935,16 +1935,12 @@ function toggleMute() { const m = Audio.toggleMute(); $('mute').textContent = $(
 $('mute').addEventListener('click', toggleMute);
 $('pauseSound').hidden = !isTouch; $('pauseSound').addEventListener('click', () => { toggleMute(); Audio.click(); }); // #mute has no room on a phone's battle screen
 let chosen = 0;
+// the drills as chips (Modes shows them under the drill card), and the small line under the title's Play: what one press starts
 function renderChips() {
-  $('battleChips').innerHTML = BATTLES.map((b, i) => { const e = store.get('standings', {})[i]; return `<button class="chip${i >= state.unlocked ? ' locked' : ''}" data-i="${i}" aria-pressed="${i === chosen}">Drill ${i + 1} · ${b.name}${e ? `<span class="rank">${esc(e.rank)}</span>` : ''}</button>`; }).join('');
-  $('playLine').textContent = `${WORDS.title.drill} ${chosen + 1} · ${BATTLES[chosen].name}`; // the small line under Play: what one press starts
-  $('diffNote').textContent = state.unlocked < 3 ? 'Win a drill to unlock the next; any drill can be practised.' : 'All drills unlocked.'; renderPicks();
-}
-$('battleChips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; chosen = +b.dataset.i; renderChips(); Audio.init(); Audio.click(); });
-function showBrief(i) {
-  chosen = i; const b = BATTLES[i]; $('briefEyebrow').textContent = b.eyebrow; $('briefName').textContent = b.name;
-  $('briefEnemy').innerHTML = b.enemies.map(e => `<span class="enemy-tag" style="background:#${e.color.toString(16).padStart(6, '0')}"></span>${e.name}`).join(' · ') + ` · 40 each · <span class="enemy-tag" style="background:#4f9fd8"></span>Kestrel Army, 40, you lead squad 1 · ${botsWord()}`;
-  $('briefText').textContent = b.text; $('briefTip').textContent = tipFor(i, b); state.mode = 'brief'; showOnly('brief');
+  const runs = store.get('standings', {});
+  $('battleChips').innerHTML = BATTLES.map((b, i) => `<button class="chip${i >= state.unlocked ? ' locked' : ''}" data-i="${i}" data-v="${i}" aria-pressed="${i === chosen}">${esc(WORDS.title.drill)} ${i + 1}<span class="sep"> · </span><span class="nm">${esc(b.name)}</span>${runs[i] ? `<span class="rank">${esc(runs[i].rank)}</span>` : ''}</button>`).join('');
+  $('playLine').textContent = `${WORDS.title.drill} ${chosen + 1} · ${BATTLES[chosen].name}`;
+  $('diffNote').textContent = state.unlocked < BATTLES.length ? WORDS.modes.unlock : WORDS.modes.unlocked; renderPicks();
 }
 // a phone: full screen, and landscape where the browser lets a page ask for it (it needs the tap that started the battle)
 function goFullscreen() {
@@ -1964,9 +1960,7 @@ $('title').addEventListener('pointerover', e => { const b = e.pointerType === 'm
 function playChosen() { Audio.init(); Audio.click(); startBattle(chosen); lockMouse(); }
 // a player nothing says has flown gets the first flight from Play, once: five steps, then that drill
 function playFirst() { Audio.init(); Audio.click(); startBattle('train', { first: true }); lockMouse(); }
-$('startBtn').addEventListener('click', () => { if (flownNow()) playChosen(); else playFirst(); }); $('modesPlay').addEventListener('click', playChosen); $('firstBtn').addEventListener('click', playFirst);
-// Modes: the drills with their standings and Battle setup, the Arena and the Hull, as cards on one screen
-function openModes() { state.mode = 'modes'; renderChips(); renderStandings(); showOnly('modes'); $('modes').scrollTop = 0; }
+$('startBtn').addEventListener('click', () => { if (flownNow()) playChosen(); else playFirst(); }); $('firstBtn').addEventListener('click', playFirst);
 function closeModes() { state.mode = 'title'; showOnly('title'); }
 $('modesBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openModes(); }); $('modesBack').addEventListener('click', () => { Audio.click(); closeModes(); });
 // Training opens in place: the Tutorial and Practice under it
@@ -1982,35 +1976,17 @@ $('pauseHelp').addEventListener('click', () => { Audio.click(); openHelp('pause'
 $('helpClose').addEventListener('click', () => { Audio.click(); closeHelp(); });
 $('newsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openNews(); });
 $('newsClose').addEventListener('click', () => { Audio.click(); closeNews(); });
-$('briefBack').addEventListener('click', () => { Audio.click(); state.mode = 'title'; renderChips(); renderStandings(); showOnly('title'); }); // may come from an end screen: standings changed
-$('launchBtn').addEventListener('click', () => { Audio.init(); Audio.click(); startBattle(chosen); lockMouse(); });
 $('resumeBtn').addEventListener('click', () => { togglePause(false); lockMouse(); });
 $('quitBtn').addEventListener('click', () => { Audio.click(); if (state.watching) backToLobby(); else toTitle(); });
 $('pause').addEventListener('click', e => { if (state.watching && e.target === $('pause')) togglePause(false); });
 $('watchFree').addEventListener('click', e => { toggleFree(); e.target.blur(); });
 $('watchPlayers').addEventListener('click', e => { toggleWatchList(); e.target.blur(); });
 $('watchMenu').addEventListener('click', e => { togglePause(true); e.target.blur(); });
-$('nextBtn').addEventListener('click', () => { Audio.click(); showBrief(state.training ? 0 : Math.min(state.battle + 1, BATTLES.length - 1)); });
-$('retryBtn').addEventListener('click', () => { Audio.click(); if (state.online) { backToLobby(); return; } if (state.training) { startBattle('train', { practice: state.practice }); lockMouse(); } else if (isArena(state.battle)) { startBattle(state.battle, { side: state.side, ...(state.field || {}), giantsGame: state.giantsGame }); lockMouse(); } else showBrief(state.battle); });
+// Next drill opens Modes on that drill, where its story and Start are; Play again starts the same battle at once, a drill as a fight always did
+$('nextBtn').addEventListener('click', () => { Audio.click(); openModes({ mode: 'drill', drill: state.training ? 0 : Math.min(state.battle + 1, BATTLES.length - 1) }); });
+$('retryBtn').addEventListener('click', () => { Audio.click(); if (state.online) { backToLobby(); return; } if (state.training) { startBattle('train', { practice: state.practice }); lockMouse(); } else if (isArena(state.battle)) { startBattle(state.battle, { side: state.side, ...(state.field || {}), giantsGame: state.giantsGame }); lockMouse(); } else { startBattle(state.battle); lockMouse(); } });
 $('menuBtn').addEventListener('click', () => { Audio.click(); toTitle(); });
-/* ================= arena menu ================= */
-const MODE_KEYS = Object.keys(MODES);
 const sideNames = mode => ARENA_SIDES[mode] || [OUR_ARMY.short, 'Condor'];
-function renderArena() {
-  const mode = state.arenaMode, def = MODES[mode], best = store.get('arenaStandings', {});
-  $('modeCards').innerHTML = MODE_KEYS.map(k => { const d = MODES[k], b = best[k];
-    return `<button class="mode-card${k === 'survival' ? ' horde' : ''}" role="radio" data-m="${k}" aria-checked="${k === mode}"><span>${esc(d.eyebrow.split('·')[1] || d.eyebrow)}</span><b>${esc(d.name)}</b><span>${esc(d.intro)}</span>${b ? `<em>best ${esc(b.rank)} · ${(+b.score).toLocaleString()}${b.wave ? ` · wave ${+b.wave}` : ''}</em>` : ''}</button>`; }).join('');
-  $('arenaText').textContent = def.text; $('arenaTip').textContent = tipFor(mode, def);
-  const names = sideNames(mode); $('arenaSide').innerHTML = names.map((n, i) => `<button data-v="${i}" aria-pressed="${state.side === i}">${esc(n)}</button>`).join('');
-  $('arenaNote').textContent = mode === 'survival' ? (state.side === 1 ? 'You are one of the Drift: no gun, claws on the trigger, faster pushes, back out of a vent five seconds after you shatter. Three survivor bots hold the fort.' : `You and ${def.team - 1} bots hold the fort against ${def.waves} waves.`)
-    : `${def.team === 1 ? 'You against one bot' : `You and ${def.team - 1} bots against ${def.team}`} · ${botsWord()} · first to ${def.scoreTo}${mode === 'ctf' ? ' captures' : ''}. Play it with people from Multiplayer.`;
-}
-function openArena() { state.mode = 'arena'; renderArena(); showOnly('arena'); }
-$('arenaBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openArena(); });
-$('modeCards').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (!b) return; state.arenaMode = b.dataset.m; store.set('arenaMode', state.arenaMode); renderArena(); Audio.click(); });
-$('arenaSide').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.side = +b.dataset.v; renderArena(); Audio.click(); });
-$('arenaBack').addEventListener('click', () => { Audio.click(); openModes(); }); // the Arena is opened from Modes
-$('arenaLaunch').addEventListener('click', () => { Audio.init(); Audio.click(); startBattle(state.arenaMode, { side: state.side }); lockMouse(); });
 /* ================= the giants' game: a game of its own in the rooms with gravity (giantsgame.js, field.js) =================
    The title's Giants starts a fight at once, with what was last picked (the first time: the forest, alone, Nightmare). Its menu is this screen: it comes up
    by itself the first time you die in a visit, over the fight, which is paused under it; after that the pause and end screens of a giants' fight open it.
@@ -2066,40 +2042,60 @@ $('giantsKeep').addEventListener('click', () => { Audio.click(); keepFighting();
 // Start: the fury and the bots' level go into the tuning panel (F2 shows them, and can change them while it runs), then the battle is built as the workbench builds it
 $('giantsLaunch').addEventListener('click', () => { Audio.init(); Audio.click(); startGiants(); });
 
-/* ================= Battle setup: the room and the arms as cards (chooser.js), over the same settings as Settings > Play ================= */
-const setupPlans = {};
-const setupPlan = m => setupPlans[m] || (setupPlans[m] = roomPlan(m, world ? world.map : null));
-function renderSetup() {
-  const U = WORDS.setup, S = WORDS.set, root = $('setup'), map = chosenMap(), arms = Object.hasOwn(LOADOUTS, SET.arms) ? SET.arms : DEFAULT_ARMS, def = MODES[SETUP_BATTLE];
-  // a redraw takes the lit card away: it is found again by its row and its value
-  const lit = root.contains(document.activeElement) ? document.activeElement : null, litKey = lit && lit.dataset.v != null ? [lit.closest('[data-k]').dataset.k, lit.dataset.v] : null;
-  const fact = f => `<li>${esc(U.facts[f[0]]({ n: f[1], m: f[2] }))}</li>`;
-  const armCard = (id, cur, small) => { const c = armsCard(id); return `<button class="card arm${small ? ' small' : ''}${c.mixed ? ' mixed' : ''}" role="radio" data-v="${id}" aria-checked="${id === cur}"><span class="wps">${c.carries.map(weaponIcon).join('')}</span><b>${esc(c.name)}</b>${small ? '' : `<ul>${c.facts.map(fact).join('')}</ul>`}</button>`; };
-  $('setupRooms').dataset.k = 'map'; $('setupRooms').innerHTML = ROOM_IDS.map(m => { const p = setupPlan(m); return `<button class="card room" role="radio" data-v="${m}" aria-checked="${m === map}">${planSvg(p)}<b>${esc(MAPS[m])}</b><em>${esc(U.size(roomFacts(p)))}</em><span>${esc(U.rooms[m] || '')}</span></button>`; }).join('');
-  $('setupArms').dataset.k = 'arms'; $('setupArms').innerHTML = ARMS_IDS.map(id => armCard(id, arms, false)).join('');
-  const picks = picksFor(arms); $('setupMine').hidden = !picks; $('setupPicks').dataset.k = 'myArms'; $('setupPicks').innerHTML = picks ? picks.map(([id]) => armCard(id, myPick(SET), true)).join('') : '';
-  const seg = (k, opts, cur) => `<div class="seg wrap" data-k="${k}">${Object.entries(opts).map(([v, n]) => `<button data-v="${v}" aria-pressed="${String(v) === String(cur)}">${esc(n)}</button>`).join('')}</div>`;
-  const side = (i, n) => `<div class="stepper" data-side="${i}"><span>${esc(n)}</span><button data-d="-1" aria-label="Fewer">−</button><b>${SET.teams[i] ?? S.auto}</b><button data-d="1" aria-label="More">+</button></div>`;
-  const ropes = Object.hasOwn(S.ropesOpts, SET.lines) ? SET.lines : 'on';
-  $('setupOpts').innerHTML = `<div class="opt"><label>${esc(U.ropes)}</label>${seg('lines', S.ropesOpts, ropes)}</div><div class="opt"><label>${esc(U.bots)}</label>${seg('diff', Object.fromEntries(S.levels.map((n, i) => [i, n])), SET.diff)}</div><div class="opt"><label>${esc(U.teams)}</label><div class="steppers">${side(0, S.yours)}${side(1, S.theirs)}</div></div>`;
-  $('setupLine').textContent = U.line({ room: MAPS[map], arms: LOADOUTS[arms].name, ropes: S.ropesOpts[ropes].toLowerCase(), team: SET.teams[0] ?? def.team, scoreTo: def.scoreTo });
-  if (litKey) { const e = root.querySelector(`[data-k="${litKey[0]}"] [data-v="${litKey[1]}"]`); if (e) e.focus(); }
+/* ================= Modes: the one screen a single-player battle is set up on (setupscreen.js, chooser.js) =================
+   A card a mode and a card a room, each a picture drawn from code, then your side, the arms and the bots. Something is always picked, so Start is always live.
+   The room, the arms, the bots, the ropes and the team sizes are the settings of Settings > Play; the mode and the side are this screen's own (`modesPick`), the drill is `chosen`.
+   Start makes the call the screens before this one made (startPlan), so the same battles start with the same configs */
+const MSEL = cleanPick(store.get('modesPick', null));
+const modePlans = {};
+const modePlan = (m, battle) => modePlans[`${m}:${battle}`] || (modePlans[`${m}:${battle}`] = roomPlan(m, world ? world.map : null, battle));
+function renderModes() {
+  const U = WORDS.modes, S = WORDS.set, root = $('modes'), F = modeFacts(MSEL.mode, chosen), def = F.def, drill = MSEL.mode === 'drill';
+  const map = F.room || chosenMap(), arms = F.arms || (Object.hasOwn(LOADOUTS, SET.arms) ? SET.arms : DEFAULT_ARMS);
+  // a redraw takes the lit button away: it is found again by its row and its value (a stepper's by its side and its way)
+  const lit = root.contains(document.activeElement) ? document.activeElement : null, litRow = lit && lit.closest('[data-k]'), litStep = lit && lit.closest('.stepper');
+  const litSel = litStep ? `.stepper[data-side="${litStep.dataset.side}"] [data-d="${lit.dataset.d}"]` : litRow && lit.dataset.v != null ? `[data-k="${litRow.dataset.k}"] [data-v="${lit.dataset.v}"]` : null;
+  renderChips();
+  const bests = store.get('arenaStandings', {}), runs = store.get('standings', {});
+  $('modeCards').innerHTML = MODE_IDS.map(k => { const f = modeFacts(k, chosen), b = k === 'drill' ? runs[chosen] : k === 'hull' ? null : bests[k];
+    return `<button class="card mode${k === 'survival' ? ' horde' : ''}" role="radio" data-v="${k}" aria-checked="${k === MSEL.mode}">${modePic(k)}<span class="cap"><b>${esc(U.names[k] || f.def.name)}</b><i>${esc(U.cards[k]({ team: f.team, scoreTo: f.def.scoreTo, waves: f.def.waves }))}</i>${b ? `<em>${esc(U.best({ rank: b.rank, score: (+b.score).toLocaleString(), wave: +b.wave || 0 }))}</em>` : ''}</span></button>`; }).join('');
+  // what Start starts: who against whom and how it is won, then the story and the tip the briefing had
+  $('battleChips').hidden = $('diffNote').hidden = $('modesStandings').hidden = !drill;
+  $('modesLine').textContent = U.line[MSEL.mode]({ ...sizes(MSEL.mode, chosen, SET.teams), foes: drill ? def.enemies.map(e => e.name).join(' and ') : '', scoreTo: def.scoreTo, waves: def.waves, bots: botsWord(), side: F.sides ? MSEL.side : 0 });
+  $('modesText').textContent = def.text; $('modesTip').textContent = tipFor(F.battle, def);
+  // the rooms, each drawn with the stars this fight puts in it; a card whose room is fixed shows the others as not to be had, and says why
+  $('modeRooms').innerHTML = ROOM_IDS.map(m => { const p = modePlan(m, F.battle);
+    return `<button class="card room" role="radio" data-v="${m}" aria-checked="${m === map}"${F.room && m !== F.room ? ' disabled' : ''}>${planSvg(p)}<span class="cap"><b>${esc(MAPS[m])}</b><em>${esc(U.size(roomFacts(p)))}</em></span></button>`; }).join('');
+  $('modesRoomNote').textContent = `${F.room ? `${U.roomFixed} ` : ''}${U.rooms[map] || ''}`;
+  $('modesSideRow').hidden = !F.sides; $('modesSide').innerHTML = F.sides ? F.sides.map((n, i) => `<button data-v="${i}" aria-pressed="${MSEL.side === i}">${esc(n)}</button>`).join('') : '';
+  const armCard = (id, cur, off) => { const c = armsCard(id); return `<button class="card arm${c.mixed ? ' mixed' : ''}" role="radio" data-v="${id}" aria-checked="${id === cur}"${off ? ' disabled' : ''}><span class="wps">${c.carries.map(weaponIcon).join('')}</span><b>${esc(c.name)}</b></button>`; };
+  $('modeArms').innerHTML = ARMS_IDS.map(id => armCard(id, arms, !!F.arms && id !== F.arms)).join('');
+  $('modesArmsNote').textContent = F.arms ? U.armsFixed : armsCard(arms).facts.map(a => U.facts[a[0]]({ n: a[1], m: a[2] })).join(' · ');
+  const picks = picksFor(arms); $('modesMineRow').hidden = !picks; $('modeMine').innerHTML = picks ? picks.map(([id]) => armCard(id, myPick(SET), false)).join('') : '';
+  const seg = (opts, cur) => Object.entries(opts).map(([v, n]) => `<button data-v="${v}" aria-pressed="${String(v) === String(cur)}">${esc(n)}</button>`).join('');
+  $('modesBots').innerHTML = seg(Object.fromEntries(S.levels.map((n, i) => [i, n])), SET.diff);
+  $('modesRopes').innerHTML = seg(S.ropesOpts, Object.hasOwn(S.ropesOpts, SET.lines) ? SET.lines : 'on');
+  $('modesTeams').innerHTML = [S.yours, S.theirs].map((n, i) => `<div class="stepper" data-side="${i}"><span>${esc(n)}</span><button data-d="-1" aria-label="${esc(U.fewer)}">−</button><b>${SET.teams[i] ?? S.auto}</b><button data-d="1" aria-label="${esc(U.more1)}">+</button></div>`).join('');
+  if (litSel) { const e = root.querySelector(litSel); if (e && !e.disabled) e.focus({ preventScroll: true }); }
 }
-function openSetup() { state.mode = 'setup'; renderSetup(); showOnly('setup'); $('setup').scrollTop = 0; }
-function closeSetup() { openModes(); } // Battle setup is opened from Modes
-$('setupBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openSetup(); });
-$('setupBack').addEventListener('click', () => { Audio.click(); closeSetup(); });
-$('setup').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !$('setup').contains(b)) return;
-  const row = b.closest('[data-k]'), st = b.closest('.stepper'), wasMap = chosenMap(); if (!row && !st) return; Audio.click();
-  if (st) { const i = +st.dataset.side, d = +b.dataset.d, cur = SET.teams[i]; SET.teams[i] = cur == null ? (d > 0 ? 8 : null) : cur + d < 1 ? null : Math.min(16, cur + d); }
-  else if (row.dataset.k === 'diff') SET.diff = +b.dataset.v;
-  else if (['map', 'arms', 'myArms', 'lines'].includes(row.dataset.k)) SET[row.dataset.k] = b.dataset.v;
-  saveSettings(); renderMatch(); renderSetup();
+// opened from the title, or by a pick ({ mode, side, drill }: the end screen's Next drill, the tools): Start is lit, so Enter starts what is picked
+function openModes(pick) {
+  if (pick) { Object.assign(MSEL, cleanPick({ ...MSEL, ...pick })); store.set('modesPick', MSEL); if (BATTLES[pick.drill]) chosen = pick.drill; }
+  state.mode = 'modes'; renderModes(); renderStandings(); showOnly('modes'); $('modes').scrollTop = 0; $('modesStart').focus({ preventScroll: true });
+}
+$('modes').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !$('modes').contains(b) || b.disabled) return;
+  const row = b.closest('[data-k]'), st = b.closest('.stepper'), k = row && row.dataset.k, v = b.dataset.v, wasMap = chosenMap(); if (!st && (!row || v == null)) return; Audio.init(); Audio.click();
+  if (st) { const i = +st.dataset.side, d = +b.dataset.d, cur = SET.teams[i]; SET.teams[i] = cur == null ? (d > 0 ? 8 : null) : cur + d < 1 ? null : Math.min(modeFacts(MSEL.mode, chosen).teamMax, cur + d); }
+  else if (k === 'mode') { MSEL.mode = cleanPick({ mode: v }).mode; store.set('modesPick', MSEL); }
+  else if (k === 'side') { MSEL.side = +v === 1 ? 1 : 0; store.set('modesPick', MSEL); }
+  else if (k === 'drill') { if (BATTLES[+v]) chosen = +v; }
+  else if (k === 'diff') SET.diff = +v;
+  else if (['map', 'arms', 'myArms', 'lines'].includes(k)) SET[k] = v;
+  saveSettings(); renderMatch(); renderModes();
   // the room behind the menu follows the card
-  if (chosenMap() !== wasMap) { startBattle(0, { attract: true }); state.mode = 'setup'; } });
-$('setupLaunch').addEventListener('click', () => { Audio.init(); Audio.click(); startBattle(SETUP_BATTLE, { side: 0 }); lockMouse(); });
-// the title's Hull button: a team fight on the Hull with mixed arms and your saved pick, in one press, whatever Settings has chosen
-$('hullBtn').addEventListener('click', () => { Audio.init(); Audio.click(); const b = hullBattle(); startBattle(b.battle, { side: 0, ...b.opts }); lockMouse(); });
+  if (chosenMap() !== wasMap) { startBattle(0, { attract: true }); state.mode = 'modes'; } });
+// Start: the battle the picked card is, in the picked room with the picked arms
+$('modesStart').addEventListener('click', () => { Audio.init(); Audio.click(); const p = startPlan(MSEL, chosen); startBattle(p.battle, p.opts); lockMouse(); });
 
 let settingsReturn = 'title', settingsTab = 'play';
 // one Settings screen, eight tabs, opened from the title, the pause menu or a pointer on a picker (a tab named), and closed back to it
@@ -2116,7 +2112,7 @@ $('settings').addEventListener('click', e => { const r = e.target.closest('.srow
 $('setTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; showTab(b.dataset.tab); Audio.click(); });
 function closeSettings() { disarmReset(); saveSettings(); Audio.applyVolumes(); renderChips();
   const back = settingsReturn; state.mode = back; showOnly(back);
-  if (back === 'giants') renderGiantsMenu(); else if (back === 'arena') renderArena(); else if (back === 'brief') showBrief(chosen); else if (back === 'mp' && !$('mpLobby').hidden) showLobby(); renderPicks(); }
+  if (back === 'giants') renderGiantsMenu(); else if (back === 'mp' && !$('mpLobby').hidden) showLobby(); renderPicks(); }
 // the pickers' pointer at Settings → Play: what a battle is set up with now (the room, the arms, the bots), one tap from the one place it is set
 function renderPicks() { const S = WORDS.set;
   for (const b of document.querySelectorAll('.pick')) b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>`
@@ -2156,7 +2152,7 @@ $('resetSettings').addEventListener('click', e => { Audio.click(); if (!resetTim
 $('introcard').addEventListener('click', skipIntro);
 /* the match, set up in Settings → Play (one .match block; the pickers point at it). A room picked on the title
    screen stands up behind the menu at once. Bare is guns only and no trim: a flight is a straight line, and nothing but a surface changes it */
-const TEAM_MAX = () => settingsReturn === 'arena' ? 16 : 40;
+const TEAM_MAX = () => 40;
 function renderMatch() {
   document.body.dataset.arms = SET.arms;
   const seg = (id, opts, cur) => `<div class="seg wrap" data-k="${id}">${Object.entries(opts).map(([v, n]) => `<button data-v="${v}" aria-pressed="${v === cur}">${n}</button>`).join('')}</div>`;
@@ -2398,7 +2394,7 @@ window.__holdthat = {
   get world() { return world; }, get player() { const p = this.pilot; return p ? p.soldier : null; }, get pilot() { return world && world.pilots[seatWas ?? myPilot]; }, // seatWas: yours still, while you watch your own battle (spectate)
   input, get fps() { return fps; },
   startBattle, endBattle, showEnd, skipIntro, look, togglePause, computeScore, renderStandings, tutorialNext, openSettings, closeSettings, showTab, toTitle,
-  pickAnchor, canLine, stowHands, pushDown, pushUp, swapWeapon, openHelp, closeHelp, openNews, closeNews, playerFire, toggleTuck, setDown, orderFromPlayer, keys, bladeSlash, bladeThrow, openArena, MODES,
+  pickAnchor, canLine, stowHands, pushDown, pushUp, swapWeapon, openHelp, closeHelp, openNews, closeNews, playerFire, toggleTuck, setDown, orderFromPlayer, keys, bladeSlash, bladeThrow, openModes, get modesPick() { return { ...MSEL, drill: chosen }; }, MODES,
   anim: ANIM,
   get swings() { return SWINGS; }, // what your own blade has done: swings, chains, bites, strong, glances, clashes, won
   get ribbons() { return ribbons; }, // how many ropes the last frame drew
