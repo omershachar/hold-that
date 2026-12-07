@@ -190,7 +190,7 @@ function kickBody(s, sp, c) {
    lead: the share of its swing's time it looks ahead. near, far: metres from the hand to the target's centre it likes to cut between. misjudge: metres its eye is off by. crowd, crowdVar: seconds it waits
    at bumping distance before cutting anyway (base + random). chain: the chance it presses again late in a swing, for the next to follow with no wait, when the target will still be within `far` + `pad`.
    drift: metres a second across the look that make the sweep follow the target; slower, its dice pick one of `sweeps` ways. open: metres inside which it
-   unfolds from its tuck to fight (tucked, knees take every cut from the front). pad, facing: how far past the blade's reach, and how squarely (a cosine) a swing must point at it, to count as coming.
+   unfolds from its tuck to fight (tucked, knees take the cuts that land on them: constants.TUCK). pad, facing: how far past the blade's reach, and how squarely (a cosine) a swing must point at it, to count as coming.
    follow: the chance it presses again in the moment after its swing lands (ARC.grace), for the same. react: seconds before it does anything about a swing that is coming (base, then + random).
    guard, answer: the chance it raises its guard in time to parry, or cuts back into the swing. hold: the chance that, its own swing over and the one it fights in reach with a blade ready, it simply raises its guard
    and keeps it up for holdFor seconds, and for as long again after any swing that comes at it (a chain may follow), looking where it looked as it went up; then it lowers it and fights on.

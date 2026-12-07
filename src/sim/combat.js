@@ -1,6 +1,6 @@
 // Flash guns: hit zones, per-part freezing, shots for pilots and the AI.
 import * as THREE from 'three';
-import { R, V3, EYE, TUNE, GATE_Z, GUARD, GRAV, M24, STAR, dcos, dacos } from './constants.js';
+import { R, V3, EYE, TUNE, TUCK, GATE_Z, GUARD, GRAV, M24, STAR, dcos, dacos } from './constants.js';
 import { W, emit, gauss } from './ctx.js';
 import { rayEnv, raySphere } from './physics.js';
 import { arenaOut } from './modes.js';
@@ -14,7 +14,8 @@ export const isActive = s => !s.full && !s.disabled; // can still fight; also wh
 // which body part does a world hit point correspond to
 export function zoneOf(s, hitPoint) {
   _l.subVectors(hitPoint, s.pos); _q.copy(s.q).invert(); _l.applyQuaternion(_q); // local: X right, Y head, Z chest. By the way the soldier faces, not its tumble: letting a spin move the zones made flyers far too hard to freeze
-  if (s.tucked && _l.z > 0.1 && _l.y < 0.55) return 'legs';     // knees drawn up in front of the body
+  // knees drawn up in front of the chest: theirs is what lands within TUCK.cone of the line they are held along, below the head. Beside them an arm is open, and from the side or behind they cover nothing
+  if (s.tucked && _l.y < 0.55 && _l.z * Math.sqrt(1 - TUCK.lift * TUCK.lift) + _l.y * TUCK.lift > TUCK.cone * _l.length()) return 'legs';
   if (_l.y > 0.55) return 'head';
   if (_l.y < -0.15) return 'legs';
   if (Math.abs(_l.x) > 0.33) return 'arms';
