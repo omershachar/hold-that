@@ -6,13 +6,15 @@
 const { wait, frames, outByGiant } = require('./e2e-lib.cjs');
 
 
-// a slow link, in the page: __lag.end holds back the server's `end` message, __lag.close a socket's close event
+// a slow link, in the page: __lag.end holds back the server's `end` message, __lag.close a socket's close event.
+// It also counts, as they happen, the sockets the page opens (sockets) and the closes it handed over late (late), so a check reads what happened and not a clock
 function slowLink() {
-  window.__lag = { end: 0, close: 0 };
+  window.__lag = { end: 0, close: 0, sockets: 0, late: 0 };
   const WS = window.WebSocket, later = (ms, f, e) => ms ? setTimeout(() => f(e), ms) : f(e);
   window.WebSocket = class extends WS {
+    constructor(...a) { super(...a); __lag.sockets++; }
     set onmessage(f) { super.onmessage = e => later(/^\{"t":"end"/.test(e.data) ? __lag.end : 0, f, e); }
-    set onclose(f) { super.onclose = e => later(__lag.close, f, e); }
+    set onclose(f) { super.onclose = e => { const ms = __lag.close; later(ms, e => { f(e); if (ms) __lag.late++; }, e); }; }
   };
 }
 
@@ -25,14 +27,16 @@ async function flowChecks({ browser, check, watch }) {
   const open = async (url, opts = {}) => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block', ...opts }); await ctx.addInitScript(slowLink);
     const page = await ctx.newPage(); watch(page);
-    await page.goto(url); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 });
+    await page.goto(url); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 240000 });
     return page;
   };
-  const shows = (page, id, ms = 8000) => page.waitForFunction(id => !document.getElementById(id).hidden, id, { polling: 100, timeout: ms }).then(() => true, () => false);
-  const until = (page, fn, ms = 8000, arg) => page.waitForFunction(fn, arg, { polling: 100, timeout: ms }).then(() => true, () => false);
+  // Every wait here is for the state itself, and returns the moment it holds: the deadline only bounds a failure. Eight seconds was a guess at a desktop's pace, and on a runner drawing in software
+  // beside this process's own server a different pair of checks ran out of it on every run
+  const shows = (page, id, ms = 30000) => page.waitForFunction(id => !document.getElementById(id).hidden, id, { polling: 100, timeout: ms }).then(() => true, () => false);
+  const until = (page, fn, ms = 30000, arg) => page.waitForFunction(fn, arg, { polling: 100, timeout: ms }).then(() => true, () => false);
   const toLobby = async (page, name = 'Alpha') => { await page.click('#mpBtn'); await page.fill('#mpName', name); await page.click('#mpConnectBtn'); return shows(page, 'mpLobby'); };
   const makeRoom = async (page, battle = 'duel') => { await page.click(`#mpBattle button[data-v="${battle}"]`); await page.click('#mpCreate'); await shows(page, 'mpRoom'); return page.evaluate(() => document.getElementById('mpRoomCode').textContent); };
-  const startRoom = async page => { await page.click('#mpStart'); return until(page, () => __battleroom.state.mode === 'intro'); };
+  const startRoom = async page => { await page.click('#mpStart'); return until(page, () => ['intro', 'play'].includes(__battleroom.state.mode)); };
   const intoPlay = async page => { await page.keyboard.press('Enter'); return until(page, () => __battleroom.state.mode === 'play'); };
   // the room's battle runs out of time, on the server
   const runOut = (app, code) => { const w = app.rooms.world(code); w.time = w.def.timeLimit + 1; };
@@ -65,7 +69,7 @@ async function flowChecks({ browser, check, watch }) {
     // a browser with nothing stored: the only page in these suites that has not flown (tools/e2e-lib.cjs flownPlayers)
     const fresh = await open(url, { newPlayer: true });
     const stored = await fresh.evaluate(() => localStorage.getItem('battleroom.flown'));
-    await fresh.click('#title #startBtn'); const flying = await until(fresh, () => __battleroom.state.mode === 'play', 30000);
+    await fresh.click('#title #startBtn'); const flying = await until(fresh, () => __battleroom.state.mode === 'play' && !!__battleroom.state.training, 120000);
     const flight = await fresh.evaluate(() => { const b = __battleroom, pips = [...document.querySelectorAll('#prompt #promptPips i')]; return { training: !!b.state.training, first: b.tutorial.first, step: b.tutorial.step, steps: b.tutorial.steps.length, prompt: !document.getElementById('prompt').hidden, title: document.getElementById('promptT').textContent, pips: pips.length, now: pips.findIndex(e => e.classList.contains('now')), skip: document.querySelector('#prompt #promptSkip')?.textContent }; });
     await fresh.keyboard.press('Enter'); const drill = await until(fresh, () => __battleroom.state.mode === 'play' && !__battleroom.state.training);
     const after = await fresh.evaluate(() => { const b = __battleroom; return { battle: b.state.battle, arena: !!b.world.arena, flown: b.store.get('flown', false), prompt: !document.getElementById('prompt').hidden, up: ['title', 'brief', 'modes', 'end', 'introcard'].filter(id => !document.getElementById(id).hidden) }; });
@@ -86,7 +90,7 @@ async function flowChecks({ browser, check, watch }) {
     // (a fight that is no ambush opens on its intro card, and any key there, Esc too, only skips the card: on a slow runner the card outlasted a wait for play, and Esc never paused)
     const toMenu = async () => { await page.click('#title #giantsBtn'); await intoPlay(); await page.keyboard.press('Escape'); await until(page, () => __battleroom.state.mode === 'pause'); await page.click('#pause #pauseGiants'); return menuUp(); };
     // the title's Giants is a fight at once: nothing is picked and no screen stands between. The menu comes after the pilot's first death (here the pilot is stood at the feet of the nearest giant until it has put him Out, the clock stepped by hand: tools/e2e-lib.cjs outByGiant)
-    await page.click('#title #giantsBtn'); const atOnce = await until(page, () => __battleroom.state.mode === 'play', 30000);
+    await page.click('#title #giantsBtn'); const atOnce = await until(page, () => __battleroom.state.mode === 'play', 60000);
     const first = await page.evaluate(() => { const b = __battleroom, w = b.world; b.setManual(true); return { map: w.map, arena: w.arena, ambush: w.ambush, g: w.gravity, giants: (w.giants || []).length, ours: w.soldiers.filter(m => m.army.side === 0 && !m.dormant).length, fury: b.tune.values().fury,
       up: ['title', 'modes', 'brief', 'pause', 'end', 'settings', 'mp', 'arena', 'giants', 'setup', 'help', 'news', 'introcard'].filter(id => !document.getElementById(id).hidden) }; });
     const died = await page.evaluate(outByGiant); await page.evaluate(() => __battleroom.setManual(false));
@@ -159,8 +163,9 @@ async function flowChecks({ browser, check, watch }) {
     await page.click('#title #sandboxBtn'); await until(page, () => __battleroom.state.mode === 'intro' || __battleroom.state.mode === 'play'); await page.evaluate(() => { __battleroom.skipIntro(); if (document.pointerLockElement) document.exitPointerLock(); });
     const range = await page.evaluate(() => ({ arena: __battleroom.world.arena, sandbox: __battleroom.world.sandbox, giants: __battleroom.world.giants.filter(g => !g.gone).length }));
     await page.keyboard.press('F2'); const opened = await until(page, () => !!document.querySelector('#tune:not([hidden]) #sbxGiant'));
-    await page.click('#tune #sbxGiant'); const spawned = await until(page, n => __battleroom.world.giants.filter(g => !g.gone).length === n + 1, 5000, range.giants);
-    await page.keyboard.press('Backspace'); const restarted = await until(page, n => __battleroom.state.mode === 'play' && __battleroom.world.tick < 30 && __battleroom.world.giants.filter(g => !g.gone).length === n, 5000, range.giants);
+    await page.click('#tune #sbxGiant'); const spawned = await until(page, n => __battleroom.world.giants.filter(g => !g.gone).length === n + 1, 30000, range.giants);
+    // (a restart is a new world, which stays; its first thirty ticks do not wait to be looked at)
+    await page.evaluate(() => { window.__was = __battleroom.world; }); await page.keyboard.press('Backspace'); const restarted = await until(page, n => __battleroom.state.mode === 'play' && __battleroom.world !== window.__was && __battleroom.world.sandbox && __battleroom.world.giants.filter(g => !g.gone).length === n, 30000, range.giants);
     check('sandbox: the title\'s Sandbox starts the range as a sandbox battle, F2 opens its panel, a giant placed from it stands in the room, and Restart on the spot takes it away', range.arena === 'range' && range.sandbox && opened && spawned && restarted, { range, opened, spawned, restarted });
     await page.context().close(); await app.close();
   }
@@ -223,7 +228,7 @@ async function flowChecks({ browser, check, watch }) {
   {
     const { app, url } = await serve(), page = await open(url);
     const ring = () => page.evaluate(() => { const c = document.getElementById('charge'), s = getComputedStyle(c); return { on: c.classList.contains('on'), display: s.display, opacity: +s.opacity }; });
-    const held = async () => { await page.keyboard.down('Space'); await frames(page, 4); await wait(400); const r = await ring(); await page.keyboard.up('Space'); return r; };
+    const held = async () => { await page.keyboard.down('Space'); await until(page, () => { const c = document.getElementById('charge'), s = getComputedStyle(c); return c.classList.contains('on') && s.display !== 'none' && +s.opacity > 0; }); const r = await ring(); await page.keyboard.up('Space'); return r; };
     const shown = r => r.on && r.display !== 'none' && r.opacity > 0;
     await page.evaluate(() => __battleroom.startBattle(0)); await intoPlay(page);
     const first = await held(); // read here, so a ring missing in the next battle is told from a ring missing everywhere
@@ -231,7 +236,7 @@ async function flowChecks({ browser, check, watch }) {
     await page.keyboard.down('Space'); await frames(page, 4);
     await page.evaluate(() => { const w = __battleroom.world; w.time = w.timeLimit + 1; }); const ended = await shows(page, 'end', 20000), atEnd = await ring(); await page.keyboard.up('Space');
     check('flow: no ring is left on the screen after a battle ends mid-charge', ended && (atEnd.display === 'none' || !atEnd.on), atEnd);
-    await page.click('#retryBtn'); await shows(page, 'brief'); await page.click('#launchBtn'); await until(page, () => __battleroom.state.mode === 'intro'); const again = await intoPlay(page);
+    await page.click('#retryBtn'); await shows(page, 'brief'); await page.click('#launchBtn'); await until(page, () => ['intro', 'play'].includes(__battleroom.state.mode)); const again = await intoPlay(page);
     await frames(page, 3); const idle = await ring();
     const second = await held();
     check('flow: holding push shows the charge ring in a first battle and in the next, and in the next nothing held shows none', shown(first) && again && !idle.on && idle.opacity === 0 && shown(second), { first, again, idle, second });
@@ -263,13 +268,13 @@ async function flowChecks({ browser, check, watch }) {
   for (const over of ['intro', 'play', 'pause', 'help', 'settings']) {
     const { app, url } = await serve(), page = await open(url);
     await toLobby(page); await makeRoom(page); await startRoom(page); await overMenus[over](page);
-    if (over === 'play') { await page.mouse.click(640, 360); await until(page, () => !!document.pointerLockElement, 3000); }
+    if (over === 'play') { await page.mouse.click(640, 360); await until(page, () => !!document.pointerLockElement, 10000); }
     const before = await page.evaluate(() => __battleroom.state.mode), locked = await page.evaluate(() => !!document.pointerLockElement);
     await app.close();
-    const back = await until(page, () => __battleroom.state.mode === 'title' && !document.getElementById('title').hidden, 8000);
+    const back = await until(page, () => __battleroom.state.mode === 'title' && !document.getElementById('title').hidden);
     const seen = await page.evaluate(() => { const n = document.getElementById('titleNote'); return { mode: __battleroom.state.mode, online: __battleroom.state.online, note: n ? n.textContent : null, noteShown: !!n && !n.hidden && n.getBoundingClientRect().height > 0, intro: document.getElementById('introcard').hidden }; });
     lostDuring[over] = { ok: before === over && back && !seen.online && seen.intro && seen.noteShown && /lost the connection/i.test(seen.note), before, back, seen };
-    if (over === 'play') check('flow: the connection lost with the mouse locked lets go of the mouse', locked && await until(page, () => !document.pointerLockElement, 3000), { locked });
+    if (over === 'play') check('flow: the connection lost with the mouse locked lets go of the mouse', locked && await until(page, () => !document.pointerLockElement), { locked });
     if (over === 'play' && seen.noteShown) { await page.click('#title #titleName'); check('flow: a click on the title clears the reason', await page.evaluate(() => document.getElementById('titleNote').hidden)); }
     await page.context().close();
   }
@@ -285,7 +290,8 @@ async function flowChecks({ browser, check, watch }) {
   /* ---------- a refusal in the lobby is seen, on a phone's screen too ---------- */
   {
     const { app, url } = await serve(), page = await open(url); await page.setViewportSize({ width: 390, height: 844 });
-    const said = async () => { await until(page, () => document.getElementById('mpStatus').textContent); return page.evaluate(() => { const e = document.getElementById('mpStatus'), r = e.getBoundingClientRect(), at = document.elementFromPoint(r.left + 2, r.top + r.height / 2); return { text: e.textContent, seen: r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && at === e }; }); };
+    const status = () => page.evaluate(() => { const e = document.getElementById('mpStatus'), r = e.getBoundingClientRect(), at = document.elementFromPoint(r.left + 2, r.top + r.height / 2); return { text: e.textContent, seen: r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && at === e, room: !document.getElementById('mpRoom').hidden }; });
+    const said = async () => { await until(page, () => document.getElementById('mpStatus').textContent); return status(); };
     await toLobby(page);
     await page.fill('#mpCode', 'ZZZZ'); await page.click('#mpJoin'); const noRoom = await said();
     check('flow: joining a code with no room says so, in view at 390x844', noRoom.seen && /No room/.test(noRoom.text), noRoom);
@@ -293,9 +299,12 @@ async function flowChecks({ browser, check, watch }) {
     const left = await page.evaluate(() => { const b = document.getElementById('mpLeave'), r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, status: document.getElementById('mpStatus').textContent }; });
     await page.mouse.click(left.x, left.y); await wait(150);
     check('flow: a tap on Leave room as the room appears does not walk out, and the refusal is gone', await page.evaluate(() => !document.getElementById('mpRoom').hidden) && !left.status, left);
-    await page.click('#mpLeave'); await shows(page, 'mpLobby'); await page.click('#mpCreate'); const cool = await said();
-    check('flow: the cooldown on making rooms says so', cool.seen && /Wait a moment/.test(cool.text), cool);
-    await wait(2100); await page.click('#mpLeave').catch(() => { }); await page.dblclick('#mpCreate'); await shows(page, 'mpRoom'); await wait(400);
+    // The cooldown is two seconds of the server's own clock from the last room made, and a slow page took longer than that over the steps between two Creates: the second was no longer inside it, a room
+    // was made and nothing was said. So Leave and Create are two clicks one after the other, with nothing read between them, and when a room was made all the same that room is left and Create pressed again
+    let cool = null, coolTries = 0;
+    do { coolTries++; await page.click('#mpLeave'); await page.click('#mpCreate'); await until(page, () => !document.getElementById('mpRoom').hidden || !!document.getElementById('mpStatus').textContent); cool = await status(); } while (coolTries < 6 && cool.room && !cool.text);
+    check('flow: the cooldown on making rooms says so', cool.seen && /Wait a moment/.test(cool.text) && !cool.room, { ...cool, coolTries });
+    await wait(2100); if (await page.evaluate(() => !document.getElementById('mpRoom').hidden)) await page.click('#mpLeave'); await page.dblclick('#mpCreate'); await shows(page, 'mpRoom'); await wait(400);
     const twice = await page.evaluate(() => ({ status: document.getElementById('mpStatus').textContent, room: !document.getElementById('mpRoom').hidden }));
     check('flow: a double tap on Create makes the room with no refusal', twice.room && !twice.status, twice);
     await page.context().close(); await app.close();
@@ -317,9 +326,11 @@ async function flowChecks({ browser, check, watch }) {
     const status = await page.evaluate(() => document.getElementById('mpStatus').textContent);
     check('flow: Back out of the lobby is not reported as a lost connection', status === '' && await page.evaluate(() => !document.getElementById('mpConnect').hidden), status);
     // Back out of the lobby, then Connect, on a slow link: the old socket's close arrives after the new one is up
-    await page.evaluate(() => { __lag.close = 2500; }); await page.click('#mpConnectBtn'); await shows(page, 'mpLobby'); await page.click('#mpDisconnect'); await page.click('#mpConnectBtn'); const up = await shows(page, 'mpLobby'); await wait(3000);
-    await page.click('#mpCreate', { timeout: 3000 }).catch(() => { });
-    check('flow: an old socket closing late leaves the new connection working', up && await shows(page, 'mpRoom'), { up });
+    await page.evaluate(() => { __lag.close = 2500; }); await page.click('#mpConnectBtn'); await shows(page, 'mpLobby'); await page.click('#mpDisconnect'); await page.click('#mpConnectBtn'); const up = await shows(page, 'mpLobby');
+    // the old socket's close has been handed to the game, late: noted in the page when it is, not taken to have happened after three seconds
+    const late = await until(page, () => __lag.late > 0); await frames(page, 2);
+    await page.click('#mpCreate', { timeout: 15000 }).catch(() => { });
+    check('flow: an old socket closing late leaves the new connection working', up && late && await shows(page, 'mpRoom'), { up, late });
     await page.context().close(); await app.close();
   }
   {
@@ -327,8 +338,8 @@ async function flowChecks({ browser, check, watch }) {
     await page.route('**/api/info', async r => { await wait(400); await r.continue(); });
     await page.click('#mpBtn'); await page.fill('#mpName', 'Alpha'); await page.dblclick('#mpConnectBtn');
     const up = await shows(page, 'mpLobby'); await wait(1000);
-    const { clients } = app.rooms.stats();
-    check('flow: a double click on Connect opens one connection, not two', up && clients === 1, { up, clients });
+    const { clients } = app.rooms.stats(), sockets = await page.evaluate(() => __lag.sockets);
+    check('flow: a double click on Connect opens one connection, not two', up && clients === 1 && sockets === 1, { up, clients, sockets });
     await page.context().close(); await app.close();
   }
 
@@ -358,8 +369,10 @@ async function flowChecks({ browser, check, watch }) {
     const mirror = await guest.evaluate(() => ({ swing: __battleroom.world.swing, mine: __battleroom.SET.swing }));
     check('flow: a room whose host has the real swing on says so to everyone, and a guest with it off gets it', said.every(t => /Real swing: on/.test(t)) && mirror.swing === true && !mirror.mine, { said, mirror });
     // the host's own swing online: nothing is predicted, so the arc is there when a snapshot says so. Recorded in the page as it happens
-    await host.evaluate(() => { const b = __battleroom; b.swapWeapon(); window.__sw = { t0: 0, ms: null }; setTimeout(() => { b.bladeSlash(); window.__sw.t0 = performance.now(); const look = () => { if (b.player && b.player.arc) window.__sw.ms = performance.now() - window.__sw.t0; else if (performance.now() - window.__sw.t0 < 4000) setTimeout(look, 4); }; look(); }, 900); });
-    await until(host, () => window.__sw.ms != null, 6000); const sw = await host.evaluate(() => window.__sw);
+    // (by the soldier itself, when a snapshot puts the arc on it: a timer on a slow page can look before it and again after it is over)
+    await host.evaluate(() => { const b = __battleroom, s = b.player; let arc = s.arc; window.__sw = { t0: 0, ms: null }; Object.defineProperty(s, 'arc', { get: () => arc, set: x => { arc = x; if (x && window.__sw.t0 && window.__sw.ms == null) window.__sw.ms = performance.now() - window.__sw.t0; }, enumerable: true, configurable: true });
+      b.swapWeapon(); setTimeout(() => { b.bladeSlash(); window.__sw.t0 = performance.now(); }, 900); });
+    await until(host, () => window.__sw.ms != null); const sw = await host.evaluate(() => window.__sw);
     check('flow: your own swing online is drawn from the server\'s snapshot', sw.ms != null, { ms: sw.ms && Math.round(sw.ms), ticks: sw.ms && Math.round(sw.ms * 0.06) });
     await host.context().close(); await guest.context().close(); await app.close();
   }
