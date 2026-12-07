@@ -11,7 +11,7 @@ const W = 1280, H = 720;
 const cursor = () => { addEventListener('DOMContentLoaded', () => { const d = document.createElement('div'); d.id = '__filmCursor'; d.style.cssText = 'position:fixed;z-index:99999;left:-50px;top:-50px;width:14px;height:14px;margin:-2px 0 0 -2px;border-radius:50% 50% 50% 0;transform:rotate(-135deg) translate(-4px,-4px);background:#fff;border:2px solid #000;pointer-events:none'; document.body.appendChild(d);
   addEventListener('mousemove', e => { if (!e.isTrusted) return; d.style.left = e.clientX + 'px'; d.style.top = e.clientY + 'px'; d.style.display = document.pointerLockElement ? 'none' : ''; }, true); document.addEventListener('pointerlockchange', () => { d.style.display = document.pointerLockElement ? 'none' : ''; }); });
   window.__frames = 0; const f = () => { window.__frames++; requestAnimationFrame(f); }; requestAnimationFrame(f); };
-const flown = () => { try { localStorage.setItem('battleroom.flown', 'true'); } catch { } };
+const flown = () => { try { localStorage.setItem('hold-that.flown', 'true'); } catch { } };
 const until = async (page, fn, ms = 30000) => { try { await page.waitForFunction(fn, null, { polling: 50, timeout: ms }); return true; } catch { return false; } };
 // the view turned as a mouse turns it under pointer lock, where Playwright's own mouse gives no movement
 const look = (page, dx, dy) => page.evaluate(([dx, dy]) => document.dispatchEvent(new MouseEvent('mousemove', { movementX: dx, movementY: dy, bubbles: true })), [dx, dy]);
@@ -36,8 +36,8 @@ async function film(browser, name, opts, act) {
   fs.writeFileSync(path.join(out, name + '.notes.txt'), [`cut from ${from.toFixed(2)}s of the take, ${dur.toFixed(2)}s long, ${rate}`, ...notes].join('\n') + '\n'); fs.rmSync(tmp, { recursive: true, force: true });
   console.log(`${name}: ${mp4}  ${(fs.statSync(mp4).size / 1e6).toFixed(2)} MB  ${dur.toFixed(2)} s  ${rate}  (cut from ${from.toFixed(2)}s of the take)`);
 }
-const titleUp = page => until(page, () => window.__battleroom && __battleroom.state.mode === 'title' && !document.getElementById('title').hidden, 90000);
-const tut = page => page.evaluate(() => { const b = __battleroom, t = b.tutorial, p = document.getElementById('prompt'); return { mode: b.state.mode, training: !!b.state.training, step: t && t.step, prompt: p && !p.hidden ? document.getElementById('promptT').textContent : null, skip: document.querySelector('#prompt #promptSkip')?.textContent, lock: !!document.pointerLockElement }; });
+const titleUp = page => until(page, () => window.__holdthat && __holdthat.state.mode === 'title' && !document.getElementById('title').hidden, 90000);
+const tut = page => page.evaluate(() => { const b = __holdthat, t = b.tutorial, p = document.getElementById('prompt'); return { mode: b.state.mode, training: !!b.state.training, step: t && t.step, prompt: p && !p.hidden ? document.getElementById('promptT').textContent : null, skip: document.querySelector('#prompt #promptSkip')?.textContent, lock: !!document.pointerLockElement }; });
 
 const TAKES = {
   // a fresh load to the title, then the pointer down the menu and back to Play; no click
@@ -55,23 +55,23 @@ const TAKES = {
   flight: { fn: async (page, note, now) => {
     await page.goto(url); await titleUp(page); note('the title is up'); await wait(1500);
     const from = now() - 1; await page.click('#title #startBtn'); note('Play clicked');
-    await until(page, () => __battleroom.state.mode === 'play', 30000); note('playing', await tut(page));
+    await until(page, () => __holdthat.state.mode === 'play', 30000); note('playing', await tut(page));
     await wait(2500); note('before looking', await tut(page));
     await sweep(page, 9, 0, 1200); await sweep(page, -9, -3, 1500); await sweep(page, 5, 4, 1000); note('after looking', await tut(page));
     await wait(2000); note('before the push', await tut(page));
     await page.keyboard.down('Space'); await wait(700); await page.keyboard.up('Space'); note('pushed', await tut(page));
     await wait(2500); await sweep(page, 4, 0, 1500); await wait(3000); note('in the air', await tut(page));
     await sweep(page, -4, 1, 1500); await wait(1500); note('before Enter', await tut(page));
-    await page.keyboard.press('Enter'); note('Enter pressed'); await until(page, () => __battleroom.state.mode === 'play' && !__battleroom.state.training, 15000); note('the drill', await tut(page));
-    await wait(4500); note('the end', await page.evaluate(() => ({ time: +__battleroom.world.time.toFixed(2), battle: __battleroom.state.battle, up: ['title', 'brief', 'modes', 'end', 'introcard'].filter(id => !document.getElementById(id).hidden) })));
+    await page.keyboard.press('Enter'); note('Enter pressed'); await until(page, () => __holdthat.state.mode === 'play' && !__holdthat.state.training, 15000); note('the drill', await tut(page));
+    await wait(4500); note('the end', await page.evaluate(() => ({ time: +__holdthat.world.time.toFixed(2), battle: __holdthat.state.battle, up: ['title', 'brief', 'modes', 'end', 'introcard'].filter(id => !document.getElementById(id).hidden) })));
     return { from };
   } },
   // a player who has flown clicks Giants: the forest at once, the giants coming. The pilot only looks around, until he is Out and the menu comes
   giants: { flown: true, fn: async (page, note, now) => {
     await page.goto(url); await titleUp(page); note('the title is up'); await wait(1500);
     const from = now() - 1; await page.click('#title #giantsBtn'); note('Giants clicked'); const t = now();
-    await until(page, () => __battleroom.state.mode === 'play', 30000);
-    const read = () => page.evaluate(() => { const b = __battleroom, w = b.world, s = b.player, g = (w.giants || []).filter(g => !g.down); return { mode: b.state.mode, map: w.map, ambush: w.ambush, giants: g.length, nearest: g.length ? +Math.min(...g.map(g => g.pos.distanceTo(s.pos))).toFixed(1) : null, out: !!s.full, menu: !document.getElementById('giants').hidden, lock: !!document.pointerLockElement }; });
+    await until(page, () => __holdthat.state.mode === 'play', 30000);
+    const read = () => page.evaluate(() => { const b = __holdthat, w = b.world, s = b.player, g = (w.giants || []).filter(g => !g.down); return { mode: b.state.mode, map: w.map, ambush: w.ambush, giants: g.length, nearest: g.length ? +Math.min(...g.map(g => g.pos.distanceTo(s.pos))).toFixed(1) : null, out: !!s.full, menu: !document.getElementById('giants').hidden, lock: !!document.pointerLockElement }; });
     note('playing', await read()); let dead = null, menu = null, n = 0;
     while (now() - t < 30) { const r = await read(); if (!dead && r.out) { dead = now(); note('the pilot is Out', r); } if (r.menu) { menu = now(); note('the giants\' menu is up', { afterDeath: dead && +(menu - dead).toFixed(2) }); break; }
       if (!dead) await sweep(page, n % 2 ? -3 : 3, 0, 900); else await wait(60); if (++n % 4 === 0 && !dead) note('still alive', r); }

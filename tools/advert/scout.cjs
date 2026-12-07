@@ -7,11 +7,11 @@ const { ARGS } = require('../e2e-lib.cjs');
   const [url, mode, seconds] = [process.argv[2], process.argv[3] || 'tdm', +(process.argv[4] || 60)];
   const browser = await chromium.launch({ args: ARGS }), page = await (await browser.newContext({ viewport: { width: 320, height: 180 } })).newPage(); page.setDefaultTimeout(180000);
   await page.clock.install();
-  await page.goto(url); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250 });
-  await page.evaluate(mode => { const b = __battleroom; b.GFX.auto = false; b.applyQuality(0, 'scout'); b.startBattle(mode, { side: 0 }); b.skipIntro(); b.setManual(true); window.__prev = null; window.__tick = 0; }, mode);
+  await page.goto(url); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250 });
+  await page.evaluate(mode => { const b = __holdthat; b.GFX.auto = false; b.applyQuality(0, 'scout'); b.startBattle(mode, { side: 0 }); b.skipIntro(); b.setManual(true); window.__prev = null; window.__tick = 0; }, mode);
   const out = [];
   for (let done = 0; done < seconds * 60; done += 600) {
-    const ev = await page.evaluate(n => { const b = __battleroom, w = b.world, ev = [];
+    const ev = await page.evaluate(n => { const b = __holdthat, w = b.world, ev = [];
       const snap = () => w.soldiers.map(s => ({ full: s.full, line: !!s.line, line2: !!s.line2, swing: !!s.swing, kick: s.fxKick || 0, push: s.fxPush || 0, slash: s.fxSlash || 0, thr: s.fxThrow || 0, guard: s.guard, grab: !!s.contact, fr: Object.keys(s.fr).filter(k => s.fr[k]).join('') }));
       let p = window.__prev || snap();
       for (let i = 0; i < n; i++) { b.step(1); window.__tick++; const c = snap();
@@ -23,7 +23,7 @@ const { ARGS } = require('../e2e-lib.cjs');
       window.__prev = p; return ev; }, 600);
     out.push(...ev);
   }
-  const end = await page.evaluate(() => ({ tick: __battleroom.world.tick, time: __battleroom.world.time, score: __battleroom.world.score, hash: __battleroom.stateHash(), player: __battleroom.player.id, n: __battleroom.world.soldiers.length }));
+  const end = await page.evaluate(() => ({ tick: __holdthat.world.tick, time: __holdthat.world.time, score: __holdthat.world.score, hash: __holdthat.stateHash(), player: __holdthat.player.id, n: __holdthat.world.soldiers.length }));
   console.log(JSON.stringify({ end, ev: out }));
   await browser.close();
 })().catch(e => { console.error(e); process.exit(1); });

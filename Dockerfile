@@ -1,4 +1,4 @@
-# Battle Room server image: builds the client and runs every test in the build stage (a failing test fails
+# Hold That server image: builds the client and runs every test in the build stage (a failing test fails
 # the image), then ships only what the server needs. Runs as the unprivileged node user.
 # Configuration is environment only; see server/serve.mjs for the full list.
 

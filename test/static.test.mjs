@@ -8,7 +8,7 @@ import path from 'node:path';
 import { createGameServer } from '../server/app.mjs';
 import { sleep } from './helpers.mjs';
 
-const dist = fs.mkdtempSync(path.join(os.tmpdir(), 'battleroom-static-'));
+const dist = fs.mkdtempSync(path.join(os.tmpdir(), 'hold-that-static-'));
 fs.writeFileSync(path.join(dist, 'index.html'), 'hello');
 const big = path.join(dist, 'big.bin'); fs.closeSync(fs.openSync(big, 'w')); fs.truncateSync(big, 64 * 1024 * 1024); // sparse: far bigger than the socket buffers
 const app = createGameServer({ dist, multiplayer: false });
@@ -59,7 +59,7 @@ test('aborted downloads give their file descriptors back', { skip: !fs.existsSyn
 });
 
 test('a log stream that stops reading is dropped instead of buffered', async () => {
-  const logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'battleroom-logs-'));
+  const logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hold-that-logs-'));
   const logs = createGameServer({ dist, multiplayer: false, diagnostics: true, logDir }); const { port: p } = await logs.listen(0, '127.0.0.1');
   try {
     let resume;

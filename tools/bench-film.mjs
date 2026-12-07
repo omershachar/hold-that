@@ -71,10 +71,10 @@ const page = await (await browser.newContext({ viewport: { width: W, height: H }
 page.setDefaultTimeout(240000); // the first frame at top quality compiles every shader: half a minute with no GPU
 page.on('pageerror', e => console.log('page error:', e.message));
 await page.clock.install();
-await page.goto(url); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 180000 });
+await page.goto(url); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 180000 });
 await page.addStyleTag({ content: 'body > :not(#c) { visibility: hidden !important; }' });
 const setup = await page.evaluate(async ([rec, q, from, aspect]) => {
-  const b = __battleroom, sim = await import('/src/sim/index.js'), { startReplay } = await import('/src/sandbox/replay.js'), { canopyMasses, DENT } = await import('/src/client/forest.js'), T = b.THREE;
+  const b = __holdthat, sim = await import('/src/sim/index.js'), { startReplay } = await import('/src/sandbox/replay.js'), { canopyMasses, DENT } = await import('/src/client/forest.js'), T = b.THREE;
   b.setManual(true); b.GFX.auto = false; b.applyQuality(q, 'film');
   const r = startReplay(rec, sim, n => n === 'Vector3' ? new T.Vector3() : n === 'Quaternion' ? new T.Quaternion() : {}), w = r.w;
   // the game watches it as a battle of its own with no seat on this page: given the world as an online one is, then not online, so the page steps it

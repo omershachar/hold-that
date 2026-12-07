@@ -33,13 +33,13 @@ function build(dir) {
       if (cells.some(Boolean)) rows += `<tr><td><a href="${esc(f)}" target="_blank"><code>${esc(f.slice(0, -4))}</code></a></td>${cells.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`; }
     for (const e of (a.sizes[p] || {}).errors || []) errs += `<li><code>${esc(p)}</code> ${esc(e)}</li>`;
   }
-  const body = `<h1>Battle Room: screen audit</h1><p class="dim">${a.version ? 'v' + esc(a.version) + ', ' : ''}${a.made ? esc(a.made.slice(0, 16).replace('T', ' ')) + ' UTC, ' : ''}${n} pictures. Made by <code>mise run audit</code>; compare two of these folders with <code>mise run audit --compare</code>.</p>
+  const body = `<h1>Hold That: screen audit</h1><p class="dim">${a.version ? 'v' + esc(a.version) + ', ' : ''}${a.made ? esc(a.made.slice(0, 16).replace('T', ' ')) + ' UTC, ' : ''}${n} pictures. Made by <code>mise run audit</code>; compare two of these folders with <code>mise run audit --compare</code>.</p>
 <nav>${GROUPS.map(([t, p]) => `<a href="#${p}">${t}</a>`).join('')}<a href="#counted">What the walker counted</a></nav>
 ${errs ? `<div class="note"><b>The walk had errors</b>, so some screens may be missing:<ul>${errs}</ul></div>` : ''}
 <h2>Every picture</h2>${gal || '<p>No pictures here yet.</p>'}
 <h2 id="counted">What the walker counted</h2><p class="dim">What a picture cannot show at a glance. Type under 11 px (the size, then where), touch targets under 40 px (phones only), buttons that leave the screen sideways, a main button a first-time player has to scroll to.</p>
 ${rows ? `<div class="tw"><table><tr><th>Picture</th><th>Small type</th><th>Small targets</th><th>Off the screen</th><th>Main button</th><th>Prompt</th></tr>${rows}</table></div>` : '<p>Nothing counted.</p>'}`;
-  fs.writeFileSync(path.join(dir, 'index.html'), html('Battle Room: screen audit', body));
+  fs.writeFileSync(path.join(dir, 'index.html'), html('Hold That: screen audit', body));
   return n;
 }
 module.exports = { build, html, esc };

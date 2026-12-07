@@ -33,10 +33,10 @@ function serve() {
 // the page that lists every clip in the folder, newest first
 function index() {
   // a folder that holds a page of its own (a report served with --out) keeps it: only a page this wrote is written again
-  try { if (!fs.readFileSync(path.join(OUT, 'index.html'), 'utf8').includes('<title>Battle Room clips</title>')) return; } catch { }
+  try { if (!fs.readFileSync(path.join(OUT, 'index.html'), 'utf8').includes('<title>Hold That clips</title>')) return; } catch { }
   const clips = fs.readdirSync(OUT).filter(f => f.endsWith('.mp4')).map(f => ({ f, t: fs.statSync(path.join(OUT, f)).mtimeMs })).sort((a, b) => b.t - a.t);
   const note = f => { try { return fs.readFileSync(path.join(OUT, f.replace(/\.mp4$/, '.txt')), 'utf8'); } catch { return ''; } };
-  fs.writeFileSync(path.join(OUT, 'index.html'), `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Battle Room clips</title>
+  fs.writeFileSync(path.join(OUT, 'index.html'), `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hold That clips</title>
 <style>body{margin:0;background:#0b0e14;color:#cfd6e4;font:15px system-ui;padding:16px}video,img{width:100%;max-width:1280px;display:block;margin:0 auto 8px}p,h2{max-width:1280px;margin:8px auto}h2{font-size:17px;margin-top:28px}a{color:#8ab4ff}</style>
 ${clips.map(({ f }, i) => `<h2>${f}</h2><video src="${f}" controls muted loop playsinline${i ? ' preload="none"' : ' autoplay'}></video><p>${note(f)} <a href="${f.replace(/\.mp4$/, '-overview.jpg')}">frames</a></p>`).join('\n') || '<p>No clips yet: mise run clip</p>'}
 <p>Paused, the , and . keys step one frame (Chrome).</p>`);
@@ -65,10 +65,10 @@ async function record() {
   page.setDefaultTimeout(180000); // the first frame at top quality compiles every shader: half a minute with no GPU
   page.on('pageerror', e => console.log('page error:', e.message));
   await page.clock.install();
-  await page.goto(url); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 120000 });
+  await page.goto(url); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 120000 });
   await page.addStyleTag({ content: 'html.clip-outside body > :not(#c) { visibility: hidden !important; }' });
   const info = await page.evaluate(mode => {
-    const b = __battleroom; b.GFX.auto = false; try { b.applyQuality(b.QUALITY.length - 1, 'clip'); } catch { } b.startBattle(mode, { side: 0 }); b.skipIntro(); b.setManual(true);
+    const b = __holdthat; b.GFX.auto = false; try { b.applyQuality(b.QUALITY.length - 1, 'clip'); } catch { } b.startBattle(mode, { side: 0 }); b.skipIntro(); b.setManual(true);
     const V = b.THREE.Vector3, st = { id: -1, cam: null, since: 0, kind: '' };
     const alive = s => !s.full && !s.dormant && s !== b.player;
     // whoever is moving fastest, kept for six seconds or until they are out, so a shot follows one body through what it does
@@ -88,7 +88,7 @@ async function record() {
     return { quality: b.GFX.level, soldiers: b.world.soldiers.length, version: document.title };
   }, mode);
   await holdClock(page);
-  const tick0 = await page.evaluate(() => { __battleroom.setManual(false); return __battleroom.world.tick; }); console.log(`the clip starts at tick ${tick0} of the battle`);
+  const tick0 = await page.evaluate(() => { __holdthat.setManual(false); return __holdthat.world.tick; }); console.log(`the clip starts at tick ${tick0} of the battle`);
   const per = Math.floor(N / shots.length), t0 = Date.now(); let k = 0; const cuts = [];
   for (const kind of shots) { cuts.push([kind, k]); for (let i = 0; i < per; i++, k++) {
     const note = await page.evaluate(([kind, t]) => window.__shot(kind, t), [kind, k / FPS]);
@@ -96,7 +96,7 @@ async function record() {
     await page.screenshot({ path: path.join(frames, `f${String(k).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 88 });
     if (k % 30 === 0) console.log(`${String(k).padStart(4)}/${per * shots.length}  ${note}  (${Math.round((Date.now() - t0) / 1000)} s)`);
   } }
-  const end = await page.evaluate(() => ({ tick: __battleroom.world.tick, time: +__battleroom.world.time.toFixed(1), score: __battleroom.world.score || null }));
+  const end = await page.evaluate(() => ({ tick: __holdthat.world.tick, time: +__holdthat.world.time.toFixed(1), score: __holdthat.world.score || null }));
   console.log(`${end.tick - tick0} ticks in ${k} frames (true speed is ${k * 2})`);
   await browser.close();
   const ff = a => execFileSync('ffmpeg', ['-v', 'error', '-y', ...a]), src = path.join(frames, 'f%05d.jpg'), base = path.join(OUT, name);

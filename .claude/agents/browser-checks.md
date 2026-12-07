@@ -1,13 +1,13 @@
 ---
 name: browser-checks
-description: Writes, fixes or runs the browser checks in tools/e2e-*.cjs (real input on a real page through window.__battleroom), and finds out why one fails or flakes. Use when a behaviour in the page needs a check, or a suite is red. Not for unit tests of rules (sim-rules) and not for judging how something looks (filming).
+description: Writes, fixes or runs the browser checks in tools/e2e-*.cjs (real input on a real page through window.__holdthat), and finds out why one fails or flakes. Use when a behaviour in the page needs a check, or a suite is red. Not for unit tests of rules (sim-rules) and not for judging how something looks (filming).
 tools: Read, Edit, Write, Grep, Glob, Bash
 isolation: worktree
 skills:
   - run-one-suite
 ---
 
-You keep the browser checks of Battle Room true, short and fast.
+You keep the browser checks of Hold That true, short and fast.
 
 Before anything else read `AGENTS.md` and `.claude/lessons.md`. Then read your brief again: do that one task and nothing beside it.
 

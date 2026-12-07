@@ -99,7 +99,7 @@ export function createGameServer({
   // a secret is shown as set or not set, never as its value
   const statusBody = () => {
     const a = server.address(), isSet = v => v ? 'set' : 'not set';
-    return JSON.stringify({ name: 'battleroom', version: PKG.version, protocol: PROTOCOL, commit: status.commit, node: process.version, at: stamp(), started: new Date(started).toISOString(), uptime: Math.round((Date.now() - started) / 1000),
+    return JSON.stringify({ name: 'hold-that', version: PKG.version, protocol: PROTOCOL, commit: status.commit, node: process.version, at: stamp(), started: new Date(started).toISOString(), uptime: Math.round((Date.now() - started) / 1000),
       memoryMb: Math.round(process.memoryUsage.rss() / 1048576),
       settings: { port: a && a.port, host: a && a.address, multiplayer: !!rooms, diagnostics: !!diagnostics, logStdout: !!logStdout, logMaxMb, allowedOrigins, statusToken: isSet(statusToken), logsToken: isSet(logsToken) },
       ...(rooms ? rooms.status() : { limits: null, now: null, counters: null, ring: null, rooms: [] }), recent });
@@ -113,7 +113,7 @@ export function createGameServer({
     if (url.pathname === '/api/info') {
       // public and credential-free, so a game page from anywhere (the desktop app, a static host) may ask
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*', ...SECURITY });
-      res.end(JSON.stringify({ name: 'battleroom', version: PKG.version, protocol: PROTOCOL, multiplayer: !!rooms, diagnostics: !!diagnostics, ...(rooms ? rooms.stats() : {}) })); return;
+      res.end(JSON.stringify({ name: 'hold-that', version: PKG.version, protocol: PROTOCOL, multiplayer: !!rooms, diagnostics: !!diagnostics, ...(rooms ? rooms.stats() : {}) })); return;
     }
     if (diagnostics && req.method === 'POST' && url.pathname === '/log') {
       let body = '', size = 0;

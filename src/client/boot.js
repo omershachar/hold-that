@@ -4,7 +4,7 @@
 import('./main.js').catch(err => {
   const webgl = /WebGL/i.test(String(err && err.message));
   const plate = document.createElement('div'); plate.className = 'overlay'; plate.setAttribute('role', 'alert');
-  plate.innerHTML = `<div class="plate"><div class="eyebrow">Stillfall</div><h2>${webgl ? 'No 3D graphics here' : 'The game failed to start'}</h2>
+  plate.innerHTML = `<div class="plate"><div class="eyebrow">Hold That</div><h2>${webgl ? 'No 3D graphics here' : 'The game failed to start'}</h2>
     <p>${webgl ? 'This browser could not open a WebGL context, which the room needs to draw. Turn on hardware acceleration (browser settings), update the graphics driver, or try another browser.' : 'Something went wrong while loading. Reloading usually fixes it.'}</p>
     <p class="dim"></p><div class="actions"><button class="btn" type="button">Reload</button></div></div>`;
   plate.querySelector('.dim').textContent = String(err && err.message || err).slice(0, 300);

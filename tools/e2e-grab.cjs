@@ -9,50 +9,50 @@ const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 async function grabChecks({ browser, url, check, watch }) {
   const ctx = await browser.newContext({ viewport: { width: 800, height: 450 } }), page = await ctx.newPage(); watch(page);
-  const B = (fn, arg) => page.evaluate(fn, arg), step = (n = 1) => B(n => __battleroom.step(n), n);
+  const B = (fn, arg) => page.evaluate(fn, arg), step = (n = 1) => B(n => __holdthat.step(n), n);
   // one star left in a battle in manual time, the others out of the way and shot at nobody
-  const enter = async (battle = 'tdm') => { await B(n => { const b = __battleroom; b.startBattle(n, { side: 0 }); b.skipIntro(); b.setManual(true); }, battle); await page.waitForFunction(() => __battleroom.state.mode === 'play', null, { polling: 50, timeout: 30000 }); await frames(page, 2);
-    await B(() => { const b = __battleroom, me = b.player; for (const s of b.world.soldiers) if (s !== me) { s.pos.set(40, 50, s.id * 3); s.vel.set(0, 0, 0); s.dormant = true; } me.shieldT = 1e9; me.contact = null; me.grab = false; b.P.bodyQ.identity(); b.P.pitch = 0; const st = b.world.stars.slice().sort((x, y) => x.c.length() - y.c.length())[0]; window.__st = st; me.pos.set(st.max.x + 30, st.c.y, st.c.z); me.vel.set(0, 0, 0); b.step(1); }); };
-  const place = (dx, dy, dz, vx, vy, vz) => B(([dx, dy, dz, vx, vy, vz]) => { const b = __battleroom, s = b.player, st = window.__st; s.contact = null; s.grab = false; s.absorb = null; s.swing = null; s.pos.set(st.max.x + dx, st.c.y + dy, st.max.z + dz); s.vel.set(vx, vy, vz); }, [dx, dy, dz, vx, vy, vz]);
-  const me = () => B(() => { const b = __battleroom, s = b.player, p = b.pilot.stats; return { v: s.vel.length(), vel: s.vel.toArray(), pos: s.pos.toArray(), grab: s.grab, swing: !!s.swing, contact: !!s.contact, hand: s.hand, stowed: !!s.stowed, shots: p.shots, swings: p.swings, slams: p.slams, spin: s.spin.length(), tq: s.tq.w }; });
-  await page.goto(url); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 }); await wait(400);
-  await B(() => { const b = __battleroom; b.SET.hints = 1; b.SET.preview = 1; b.SET.autoCatch = 0; b.QUALITY[0].scale = 0.3; b.applyQuality(0, 'grab checks'); });
+  const enter = async (battle = 'tdm') => { await B(n => { const b = __holdthat; b.startBattle(n, { side: 0 }); b.skipIntro(); b.setManual(true); }, battle); await page.waitForFunction(() => __holdthat.state.mode === 'play', null, { polling: 50, timeout: 30000 }); await frames(page, 2);
+    await B(() => { const b = __holdthat, me = b.player; for (const s of b.world.soldiers) if (s !== me) { s.pos.set(40, 50, s.id * 3); s.vel.set(0, 0, 0); s.dormant = true; } me.shieldT = 1e9; me.contact = null; me.grab = false; b.P.bodyQ.identity(); b.P.pitch = 0; const st = b.world.stars.slice().sort((x, y) => x.c.length() - y.c.length())[0]; window.__st = st; me.pos.set(st.max.x + 30, st.c.y, st.c.z); me.vel.set(0, 0, 0); b.step(1); }); };
+  const place = (dx, dy, dz, vx, vy, vz) => B(([dx, dy, dz, vx, vy, vz]) => { const b = __holdthat, s = b.player, st = window.__st; s.contact = null; s.grab = false; s.absorb = null; s.swing = null; s.pos.set(st.max.x + dx, st.c.y + dy, st.max.z + dz); s.vel.set(vx, vy, vz); }, [dx, dy, dz, vx, vy, vz]);
+  const me = () => B(() => { const b = __holdthat, s = b.player, p = b.pilot.stats; return { v: s.vel.length(), vel: s.vel.toArray(), pos: s.pos.toArray(), grab: s.grab, swing: !!s.swing, contact: !!s.contact, hand: s.hand, stowed: !!s.stowed, shots: p.shots, swings: p.swings, slams: p.slams, spin: s.spin.length(), tq: s.tq.w }; });
+  await page.goto(url); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 90000 }); await wait(400);
+  await B(() => { const b = __holdthat; b.SET.hints = 1; b.SET.preview = 1; b.SET.autoCatch = 0; b.QUALITY[0].scale = 0.3; b.applyQuality(0, 'grab checks'); });
 
   /* ---------- slow: the hand stops you. Off the star's outermost point, on a cube's face or a diamond's tip alike ---------- */
-  await enter(); await B(() => { const s = __battleroom.player, st = window.__st; s.contact = null; s.grab = false; s.pos.set(st.max.x + 0.9, st.c.y, st.c.z); s.vel.set(0, 4, 0); }); await page.keyboard.down('ShiftLeft'); let m = null, stoppedAt = -1; for (let i = 0; i < 40; i++) { await step(1); m = await me(); if (m.v < 0.01) { stoppedAt = i; break; } }
+  await enter(); await B(() => { const s = __holdthat.player, st = window.__st; s.contact = null; s.grab = false; s.pos.set(st.max.x + 0.9, st.c.y, st.c.z); s.vel.set(0, 4, 0); }); await page.keyboard.down('ShiftLeft'); let m = null, stoppedAt = -1; for (let i = 0; i < 40; i++) { await step(1); m = await me(); if (m.v < 0.01) { stoppedAt = i; break; } }
   await frames(page, 3); const quiet = await B(() => document.getElementById('hint').textContent);
   check('grab: a real Shift near a surface under 6 m/s stops dead with no swing, and the hint says nothing about a swing', stoppedAt >= 0 && stoppedAt < 30 && m.swings === 0 && !m.swing && !/fly off/.test(quiet), { stoppedAt, v: m.v, swings: m.swings, grab: m.grab, hint: quiet });
   await page.keyboard.up('ShiftLeft'); await step(1);
 
   /* ---------- Hands ---------- */
   await enter(); const h0 = await me(); await page.keyboard.press('KeyY'); await step(1); const h1 = await me(); await frames(page, 3); const hud = await B(() => document.getElementById('bladeV').textContent);
-  await B(() => { __battleroom.P.dragLook = true; }); await page.mouse.move(400, 225); await page.mouse.down(); await page.mouse.up(); await step(2); const h2 = await me();
+  await B(() => { __holdthat.P.dragLook = true; }); await page.mouse.move(400, 225); await page.mouse.down(); await page.mouse.up(); await step(2); const h2 = await me();
   await step(30); await page.mouse.down(); await page.mouse.up(); await step(2); const h3 = await me();
   await page.keyboard.press('KeyY'); await step(1); const h4 = await me(); await page.keyboard.press('KeyY'); await step(1); const h5 = await me();
   check('hands: a real key clips the weapon with both hands free and the panel saying Hands free, a real click takes it back out with no shot, the next click fires, and the key stows it and takes it out again', h0.hand && h1.stowed && h1.hand === null && hud === 'Hands free' && !h2.stowed && h2.hand === h0.hand && h2.shots === 0 && h3.shots === 1 && h4.stowed && !h5.stowed && h5.hand === h0.hand, { h0: h0.hand, h1: h1.hand, stowed: h1.stowed, hud, h2: { hand: h2.hand, stowed: h2.stowed, shots: h2.shots }, h3: h3.shots, h4: h4.stowed, h5: { hand: h5.hand, stowed: h5.stowed } });
 
   /* ---------- at speed: round the point, off along the preview ---------- */
-  await enter(); const v0 = await B(() => { const b = __battleroom, T = b.THREE; b.step(1); return { up: new T.Vector3(0, 1, 0).applyQuaternion(b.camera.quaternion).toArray() }; });
+  await enter(); const v0 = await B(() => { const b = __holdthat, T = b.THREE; b.step(1); return { up: new T.Vector3(0, 1, 0).applyQuaternion(b.camera.quaternion).toArray() }; });
   await place(2, 0, 8, 0, 0, -12); await page.keyboard.down('ShiftLeft'); let sw = false; for (let i = 0; i < 180 && !sw; i++) { await step(1); sw = (await me()).swing; }
-  const s1 = await me(); await step(6); await frames(page, 4); const seen = await B(() => { const b = __battleroom, s = b.player, h = document.getElementById('hint').textContent, e = document.getElementById('eta'); return { hint: h, eta: e.hidden ? null : e.textContent, swing: !!s.swing, dir: s.vel.clone().normalize().toArray(), from: s.pos.toArray(), speed: s.vel.length() }; });
-  await page.keyboard.up('ShiftLeft'); await step(1); const off = await B(() => { const s = __battleroom.player; return { swing: !!s.swing, dir: s.vel.clone().normalize().toArray(), speed: s.vel.length() }; });
+  const s1 = await me(); await step(6); await frames(page, 4); const seen = await B(() => { const b = __holdthat, s = b.player, h = document.getElementById('hint').textContent, e = document.getElementById('eta'); return { hint: h, eta: e.hidden ? null : e.textContent, swing: !!s.swing, dir: s.vel.clone().normalize().toArray(), from: s.pos.toArray(), speed: s.vel.length() }; });
+  await page.keyboard.up('ShiftLeft'); await step(1); const off = await B(() => { const s = __holdthat.player; return { swing: !!s.swing, dir: s.vel.clone().normalize().toArray(), speed: s.vel.length() }; });
   check('swing: a real Shift past a star at speed swings once, the hint says let go to fly off, the preview shows where letting go lands, and letting go leaves on the previewed tangent at the speed shown', sw && s1.swings === 1 && /let go of Shift to fly off/.test(seen.hint) && seen.swing && /^let go: /.test(seen.eta || '') && !off.swing && apart(off.dir, seen.dir) < 0.25 && Math.abs(off.speed - seen.speed) < 1, { swing: sw, swings: s1.swings, hint: seen.hint, eta: seen.eta, off, was: seen.dir, wasSpeed: seen.speed });
 
   /* ---------- held too long: a slam ---------- */
-  await enter(); const c0 = await B(() => { const b = __battleroom, T = b.THREE; return { up: new T.Vector3(0, 1, 0).applyQuaternion(b.P.bodyQ).toArray(), fwd: new T.Vector3(0, 0, -1).applyQuaternion(b.P.bodyQ).toArray() }; });
-  await place(2, 0, 8, 0, 0, -15); await page.keyboard.down('ShiftLeft'); let sl = null; for (let i = 0; i < 240; i++) { await step(1); const k = await me(); if (k.slams) { sl = { at: i, ...k }; break; } } const knock = await B(() => __battleroom.FX.knock);
+  await enter(); const c0 = await B(() => { const b = __holdthat, T = b.THREE; return { up: new T.Vector3(0, 1, 0).applyQuaternion(b.P.bodyQ).toArray(), fwd: new T.Vector3(0, 0, -1).applyQuaternion(b.P.bodyQ).toArray() }; });
+  await place(2, 0, 8, 0, 0, -15); await page.keyboard.down('ShiftLeft'); let sl = null; for (let i = 0; i < 240; i++) { await step(1); const k = await me(); if (k.slams) { sl = { at: i, ...k }; break; } } const knock = await B(() => __holdthat.FX.knock);
   await step(1); const no = await me();
-  await frames(page, 5); const c1 = await B(() => { const b = __battleroom, T = b.THREE, q = b.camera.quaternion; return { up: new T.Vector3(0, 1, 0).applyQuaternion(q).toArray(), fwd: new T.Vector3(0, 0, -1).applyQuaternion(q).toArray(), spin: b.player.spin.length() }; });
-  await page.keyboard.up('ShiftLeft'); await wait(400); await frames(page, 4); const knockAfter = await B(() => __battleroom.FX.knock);
+  await frames(page, 5); const c1 = await B(() => { const b = __holdthat, T = b.THREE, q = b.camera.quaternion; return { up: new T.Vector3(0, 1, 0).applyQuaternion(q).toArray(), fwd: new T.Vector3(0, 0, -1).applyQuaternion(q).toArray(), spin: b.player.spin.length() }; });
+  await page.keyboard.up('ShiftLeft'); await wait(400); await frames(page, 4); const knockAfter = await B(() => __holdthat.FX.knock);
   check('slam: Shift held too long slams slower and tumbling with the knock on, leaves no hands for a moment though Shift is still down, tumbles the body but not the view, and the knock ends', !!sl && sl.v < 6 && sl.spin > 2 && knock > 0.3 && !no.grab && !no.swing && c1.spin > 1 && apart(c0.up, c1.up) < 1e-6 && apart(c0.fwd, c1.fwd) < 1e-6 && knockAfter === 0, { slam: sl && { at: sl.at, v: sl.v, spin: sl.spin }, knock, grab: no.grab, swing: no.swing, view: c1, knockAfter });
-  await B(() => { const b = __battleroom; b.setManual(false); b.toTitle(); }); await frames(page, 2);
+  await B(() => { const b = __holdthat; b.setManual(false); b.toTitle(); }); await frames(page, 2);
 
   /* ---------- the tutorial, its grab steps by real keys ---------- */
-  await B(() => { const b = __battleroom; b.startBattle('train'); b.skipIntro(); b.setManual(true); }); await page.waitForFunction(() => __battleroom.state.mode === 'play', null, { polling: 50, timeout: 30000 });
-  const words = await B(() => { const a = __battleroom.tutorial.steps, f = t => a.find(s => s.t === t).s; return { c: f('Catch a star'), s: f('Swing round a star'), h: f('Both hands free') }; });
+  await B(() => { const b = __holdthat; b.startBattle('train'); b.skipIntro(); b.setManual(true); }); await page.waitForFunction(() => __holdthat.state.mode === 'play', null, { polling: 50, timeout: 30000 });
+  const words = await B(() => { const a = __holdthat.tutorial.steps, f = t => a.find(s => s.t === t).s; return { c: f('Catch a star'), s: f('Swing round a star'), h: f('Both hands free') }; });
   check('words: the steps say it: holding stops you when slow, takes you round a star when fast, and Hands is its key and frees both', /6 m\/s or under/.test(words.c) && /stops you dead/.test(words.c) && /faster than 6 m\/s/.test(words.s) && /go round it/.test(words.s) && /free hands catch faster/.test(words.h) && /<kbd>Y<\/kbd>/.test(words.h), words);
-  const stepIs = () => B(() => { const b = __battleroom; return b.tutorial.steps[b.tutorial.step].t; }), toStep = t => B(t => { const b = __battleroom; while (b.tutorial.steps[b.tutorial.step].t !== t) b.tutorialNext(); }, t);
-  await toStep('Swing round a star'); await B(() => { const b = __battleroom, st = b.world.stars.slice().sort((x, y) => x.c.length() - y.c.length())[0]; window.__st = st; b.step(30); });
+  const stepIs = () => B(() => { const b = __holdthat; return b.tutorial.steps[b.tutorial.step].t; }), toStep = t => B(t => { const b = __holdthat; while (b.tutorial.steps[b.tutorial.step].t !== t) b.tutorialNext(); }, t);
+  await toStep('Swing round a star'); await B(() => { const b = __holdthat, st = b.world.stars.slice().sort((x, y) => x.c.length() - y.c.length())[0]; window.__st = st; b.step(30); });
   await place(2, 0, 8, 0, 0, -12); await page.keyboard.down('ShiftLeft'); await step(70); await page.keyboard.up('ShiftLeft'); await step(30); const t1 = await stepIs();
   await toStep('Both hands free'); await step(40); const t2 = await stepIs(); await page.keyboard.press('KeyY'); await step(30); const t3 = await stepIs();
   check('tutorial: the swing step takes a real swing, and the Hands step waits for the key and takes it', t1 !== 'Swing round a star' && t2 === 'Both hands free' && t3 !== t2, { t1, t2, t3 });
@@ -60,9 +60,9 @@ async function grabChecks({ browser, url, check, watch }) {
 
   /* ---------- online: a stow through a real server, seen by the other browser ---------- */
   const { A, G, pa, pb } = await openDuel({ browser, url, watch, viewport: { width: 800, height: 450 }, label: 'grab checks' });
-  await wait(600); const id = await pa.evaluate(() => __battleroom.player.id);
+  await wait(600); const id = await pa.evaluate(() => __holdthat.player.id);
   // the key waits for this page's next frame to become a command, and the answer for the frame after the snapshot: two pages drawn in software manage a frame a second or less, so four seconds was not enough on a runner
-  await pa.keyboard.press('KeyY'); const [mine, theirs] = await Promise.all([pa.waitForFunction(() => __battleroom.player.stowed && __battleroom.player.hand === null, null, { polling: 30, timeout: STOW_MS }).then(() => true, () => false), pb.waitForFunction(id => { const s = __battleroom.world.soldiers[id]; return s.stowed && s.hand === null; }, id, { polling: 30, timeout: STOW_MS }).then(() => true, () => false)]);
+  await pa.keyboard.press('KeyY'); const [mine, theirs] = await Promise.all([pa.waitForFunction(() => __holdthat.player.stowed && __holdthat.player.hand === null, null, { polling: 30, timeout: STOW_MS }).then(() => true, () => false), pb.waitForFunction(id => { const s = __holdthat.world.soldiers[id]; return s.stowed && s.hand === null; }, id, { polling: 30, timeout: STOW_MS }).then(() => true, () => false)]);
   check('online: the key stows through the server, and the other browser sees two free hands', mine && theirs, { mine, theirs });
   await A.c.close(); await G.c.close();
 }

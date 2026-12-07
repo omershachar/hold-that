@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Call one tool on a running Battle Room MCP server over Streamable HTTP, keeping the MCP session between
+// Call one tool on a running Hold That MCP server over Streamable HTTP, keeping the MCP session between
 // calls, so a person (or an agent with only a shell) can play turn by turn:
 //   node mcp/server.mjs --http 8791 &
 //   node tools/mcp-call.mjs battle_start '{"battle":"training"}'
@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 const URL_ = process.env.MCP_URL || 'http://127.0.0.1:8791/mcp';
-const FILE = process.env.MCP_SESSION_FILE || path.join(os.tmpdir(), 'battleroom-mcp-session');
+const FILE = process.env.MCP_SESSION_FILE || path.join(os.tmpdir(), 'hold-that-mcp-session');
 const HEAD = { 'content-type': 'application/json', accept: 'application/json, text/event-stream' };
 let id = 1;
 
@@ -25,7 +25,7 @@ async function rpc(method, params, sid, notify = false) {
 }
 async function session(fresh) {
   if (!fresh) try { return fs.readFileSync(FILE, 'utf8').trim(); } catch { }
-  const r = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'battleroom-mcp-call', version: '1' } });
+  const r = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'hold-that-mcp-call', version: '1' } });
   await rpc('notifications/initialized', {}, r.sid, true);
   fs.writeFileSync(FILE, r.sid); return r.sid;
 }

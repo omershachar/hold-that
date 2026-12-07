@@ -28,17 +28,17 @@ jobs:
         run: |
           $exe = Get-ChildItem desktop/release/*.exe | Select-Object -First 1
           Start-Process $exe.FullName -ArgumentList '/S' -Wait
-          $app = Join-Path $env:LOCALAPPDATA 'Programs\Battle Room\Battle Room.exe'
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\Hold That\Hold That.exe'
           if (-not (Test-Path $app)) { throw "not installed at $app" }
-          $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Battle Room.lnk'
+          $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Hold That.lnk'
           if (-not (Test-Path $lnk)) { throw "no desktop shortcut at $lnk" }
           $env:APP_EXE = $app; node tools/desktop-check.cjs
       - name: Launch the packaged app (macOS)
         if: runner.os == 'macOS'
-        run: APP_EXE="$(ls -d desktop/release/mac*/Battle\ Room.app | head -1)/Contents/MacOS/Battle Room" node tools/desktop-check.cjs
+        run: APP_EXE="$(ls -d desktop/release/mac*/Hold\ That.app | head -1)/Contents/MacOS/Hold That" node tools/desktop-check.cjs
       - name: Launch the packaged app (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y xvfb && APP_EXE=desktop/release/linux-unpacked/battleroom xvfb-run -a node tools/desktop-check.cjs
+        run: sudo apt-get update && sudo apt-get install -y xvfb && APP_EXE=desktop/release/linux-unpacked/hold-that xvfb-run -a node tools/desktop-check.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: installers-${{ matrix.os }}
@@ -83,5 +83,5 @@ jobs:
         id: notes
         run: |
           if node tools/release-notes.mjs "${GITHUB_REF_NAME#v}" > notes.md; then echo "file=--notes-file notes.md" >> "$GITHUB_OUTPUT"; else echo "No entry for $GITHUB_REF_NAME: generated notes only"; fi
-      - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Battle Room $GITHUB_REF_NAME" --generate-notes ${{ steps.notes.outputs.file }} $([[ "$GITHUB_REF_NAME" == *-* ]] && echo --prerelease)
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Hold That $GITHUB_REF_NAME" --generate-notes ${{ steps.notes.outputs.file }} $([[ "$GITHUB_REF_NAME" == *-* ]] && echo --prerelease)
         env: { GH_TOKEN: "${{ github.token }}" }

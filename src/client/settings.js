@@ -1,7 +1,10 @@
 // Per-viewer settings and standings, kept in this browser only.
+import { PREFIX, carrySaves } from './saves.js';
+// before the first read: what a player saved under the game's old name is copied to the new keys, once (saves.js)
+try { carrySaves(localStorage); } catch (e) { }
 export const store = {
-  get(k, d) { try { const v = localStorage.getItem('battleroom.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem('battleroom.' + k, JSON.stringify(v)); } catch (e) { } },
+  get(k, d) { try { const v = localStorage.getItem(PREFIX + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(PREFIX + k, JSON.stringify(v)); } catch (e) { } },
 };
 
 // callouts: the big words for a great moment (GIANT DOWN, AIR KILL), on unless turned off. gore: blood and torn bodies when a giant eats (on unless turned off; off draws dust and keeps every body whole). quality -1 = auto. rollKeys: Set down and the two keys that roll the view, off unless asked for. swing: the real swing, an experiment, off unless asked for; style: the fighting style last chosen for it. No map here: with none chosen the room is DEFAULT_MAP

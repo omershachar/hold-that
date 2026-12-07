@@ -6,7 +6,7 @@ port="${PORT:-8790}"; want=$(node -p "require('./package.json').version")
 live() { curl -sf -m 2 "http://localhost:$port/api/info" | node -pe "JSON.parse(require('fs').readFileSync(0)).version" 2>/dev/null || true; }
 # the image being replaced is kept, so mise run rollback has something to put back
 was=$(live)
-if [ -n "$was" ] && [ "$was" != "$want" ] && docker image inspect battleroom:latest >/dev/null 2>&1; then docker tag battleroom:latest "battleroom:v$was-backup"; echo "kept v$was: mise run rollback $was puts it back"; fi
+if [ -n "$was" ] && [ "$was" != "$want" ] && docker image inspect hold-that:latest >/dev/null 2>&1; then docker tag hold-that:latest "hold-that:v$was-backup"; echo "kept v$was: mise run rollback $was puts it back"; fi
 # the host's status page needs a key (STATUS_TOKEN). It is made once and kept in .env, which git and Docker ignore and compose and mise read;
 # it is never printed here: mise run status prints the link. A line "STATUS_TOKEN=" in .env keeps the page off
 if [ -z "${STATUS_TOKEN:-}" ] && ! grep -q '^STATUS_TOKEN=' .env 2>/dev/null; then

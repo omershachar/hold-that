@@ -1,5 +1,5 @@
 // Is the in-game sandbox showing what it says? Starts its own dev server on a free port, opens the game, loads every sandbox scene through its hook
-// (window.__battleroom.sandbox), reads the world to see the scene is really there, and keeps one small picture each; then the panel's Truth switch,
+// (window.__holdthat.sandbox), reads the world to see the scene is really there, and keeps one small picture each; then the panel's Truth switch,
 // and every screen preview (src/sandbox/screens.js: each drives the real game to a screen, as a player's clicks would).
 //   node tools/sandbox-check.cjs [--out clips/sandbox-check] [--only forest,lab,title] [--minutes 15]
 // Not part of the smoke check: it is for whoever changes the sandbox, a scene or a screen preview.
@@ -29,24 +29,24 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' })).newPage(); page.setDefaultTimeout(120000);
     page.on('pageerror', e => errors.push('PAGEERROR ' + e.message)); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_CONNECTION|WebSocket/.test(m.text())) errors.push(m.text()); });
     const base = `http://127.0.0.1:${port}/`;
-    const boot = async () => { await page.goto(base); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 200, timeout: 120000 }); await page.evaluate(() => { const b = __battleroom; b.GFX.auto = false; b.QUALITY[0].scale = 0.3; b.applyQuality(0, 'check'); }); };
+    const boot = async () => { await page.goto(base); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 200, timeout: 120000 }); await page.evaluate(() => { const b = __holdthat; b.GFX.auto = false; b.QUALITY[0].scale = 0.3; b.applyQuality(0, 'check'); }); };
     const frames = (n = 3) => page.evaluate(n => new Promise(r => { const f = () => (--n <= 0 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
     const shot = async name => { await frames(); await page.screenshot({ path: path.join(OUT, name + '.jpg'), type: 'jpeg', quality: 45 }); };
     await boot();
-    const scenes = await page.evaluate(() => __battleroom.sandbox.scenes);
+    const scenes = await page.evaluate(() => __holdthat.sandbox.scenes);
     check('the hook lists the range and the rules\' scenes', scenes[0] === 'range' && scenes.length > 20, scenes.length);
     // a link that names a scene opens it, with the tuning numbers it names (the tuning panel's Copy link)
-    await page.goto('about:blank'); await page.goto(base + '#sandbox=forest&g=18'); await page.waitForFunction(() => window.__battleroom && __battleroom.sandbox.scene === 'forest', null, { polling: 200, timeout: 120000 }).catch(() => { });
-    const linked = await page.evaluate(() => ({ scene: __battleroom.sandbox.scene, g: __battleroom.world.gravity, vals: __battleroom.tune.vals }));
+    await page.goto('about:blank'); await page.goto(base + '#sandbox=forest&g=18'); await page.waitForFunction(() => window.__holdthat && __holdthat.sandbox.scene === 'forest', null, { polling: 200, timeout: 120000 }).catch(() => { });
+    const linked = await page.evaluate(() => ({ scene: __holdthat.sandbox.scene, g: __holdthat.world.gravity, vals: __holdthat.tune.vals }));
     check('a link #sandbox=forest&g=18 opens the forest scene with gravity 18', linked.scene === 'forest' && linked.g === 18 && linked.vals.g === 18, linked);
     await page.goto('about:blank'); await boot();
     for (const id of scenes) {
       if (only && !only.includes(id)) continue; const e0 = errors.length;
-      const r = await page.evaluate(id => { const b = __battleroom, sb = b.sandbox; sb.load(id); b.setManual(true); const w = b.world, t0 = w.tick; b.step(120);
+      const r = await page.evaluate(id => { const b = __holdthat, sb = b.sandbox; sb.load(id); b.setManual(true); const w = b.world, t0 = w.tick; b.step(120);
         const part = k => w.stars.filter(st => st.part === k).length;
         return { scene: sb.scene, sandbox: !!w.sandbox, ran: w.tick - t0, arena: w.arena, map: w.map, gravity: w.gravity, trunks: part('trunk'), boughs: part('bough'), houses: w.town ? w.town.houses : 0, giants: (w.giants || []).length, lab: !!sb.lab, mode: b.state.mode }; }, id);
       // the duels with blades: one press starts a real swing, and it is over within 30 ticks
-      let sw = null; if (id.startsWith('duel-swing')) sw = await page.evaluate(() => { const b = __battleroom; b.bladeSlash(); let on = -1, off = -1; for (let k = 1; k <= 40; k++) { b.step(1); const a = !!(b.player && b.player.arc); if (a && on < 0) on = k; if (!a && on >= 0 && off < 0) off = k; } return { on, off }; });
+      let sw = null; if (id.startsWith('duel-swing')) sw = await page.evaluate(() => { const b = __holdthat; b.bladeSlash(); let on = -1, off = -1; for (let k = 1; k <= 40; k++) { b.step(1); const a = !!(b.player && b.player.arc); if (a && on < 0) on = k; if (!a && on >= 0 && off < 0) off = k; } return { on, off }; });
       await shot('scene-' + id);
       let ok = r.scene === id && r.sandbox && r.ran === 120 && errors.length === e0;
       if (id === 'range') ok = ok && r.arena === 'range';
@@ -58,18 +58,18 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     }
     // the panel's Truth switch, in the World tab: the sword lab's overlay and readout on any sandbox, and off again
     if (!only || only.includes('truth')) {
-      const t = await page.evaluate(async () => { const b = __battleroom, q = s => document.querySelector(s); b.sandbox.load('forest-duel'); b.toggleTune(); q('#tune .sbx-tabs button[data-tab="world"]').click();
+      const t = await page.evaluate(async () => { const b = __holdthat, q = s => document.querySelector(s); b.sandbox.load('forest-duel'); b.toggleTune(); q('#tune .sbx-tabs button[data-tab="world"]').click();
         const before = !!b.sandbox.lab; q('#sbxTruth').click(); b.step(4); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
         const on = { lab: !!b.sandbox.lab, pressed: q('#sbxTruth').getAttribute('aria-pressed'), readout: !q('#sbxLab').hidden }; return { before, on }; });
       await shot('panel-truth');
-      const off = await page.evaluate(() => { document.querySelector('#sbxTruth').click(); return { lab: !!__battleroom.sandbox.lab, readout: !document.getElementById('sbxLab').hidden }; });
+      const off = await page.evaluate(() => { document.querySelector('#sbxTruth').click(); return { lab: !!__holdthat.sandbox.lab, readout: !document.getElementById('sbxLab').hidden }; });
       check('the World tab\'s Truth switch turns the sword lab\'s overlay and readout on and off', !t.before && t.on.lab && t.on.pressed === 'true' && t.on.readout && !off.lab && !off.readout, { ...t, off });
     }
     // the screen previews, each from a fresh page
     const screens = await page.evaluate(async () => (await import('/src/sandbox/screens.js')).SCREENS.map(s => s.id));
     for (const id of screens) {
       if (only && !only.includes(id)) continue; const e0 = errors.length; await boot();
-      const r = await page.evaluate(async id => { const { SCREENS } = await import('/src/sandbox/screens.js'), sc = SCREENS.find(s => s.id === id), b = __battleroom, doc = document, el = x => doc.getElementById(x), sleep = ms => new Promise(r => setTimeout(r, ms));
+      const r = await page.evaluate(async id => { const { SCREENS } = await import('/src/sandbox/screens.js'), sc = SCREENS.find(s => s.id === id), b = __holdthat, doc = document, el = x => doc.getElementById(x), sleep = ms => new Promise(r => setTimeout(r, ms));
         const until = async (fn, ms = 40000) => { const t0 = performance.now(); while (!fn()) { if (performance.now() - t0 > ms) throw new Error('the game did not get there in time'); await sleep(50); } };
         const u = { doc, win: window, el, until, click: sel => doc.querySelector(sel).click(),
           play: async () => { await until(() => ['intro', 'play'].includes(b.state.mode)); b.skipIntro(); await until(() => b.state.mode === 'play'); b.setManual(true); },

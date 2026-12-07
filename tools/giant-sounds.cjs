@@ -16,7 +16,7 @@ const TAKES = [['step-small', 'step', 0, {}, 2.5], ['step-big', 'step', 2, {}, 3
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const page = await (await browser.newContext({ viewport: { width: 960, height: 540 }, serviceWorkers: 'block' })).newPage(); page.setDefaultTimeout(300000);
   const errors = []; page.on('pageerror', e => errors.push(String(e)));
-  await page.goto(url.replace(/\/?$/, '/')); await page.waitForFunction(() => window.__battleroom && window.__battleroom.startBattle);
+  await page.goto(url.replace(/\/?$/, '/')); await page.waitForFunction(() => window.__holdthat && window.__holdthat.startBattle);
   const summary = { takes: {}, hunt: null };
   if (!argv.includes('--no-wav')) for (const [file, name, size, o, secs] of TAKES) {
     const r = await page.evaluate(async ([name, size, o, secs]) => {
@@ -39,7 +39,7 @@ const TAKES = [['step-small', 'step', 0, {}, 2.5], ['step-big', 'step', 2, {}, 3
   }
   if (HUNT > 0) { // the real game: a hunt, the player beside the giants, every event's sound through the live context
     summary.hunt = await page.evaluate(async secs => {
-      const b = window.__battleroom; b.Audio.init(); b.startBattle('hunt', { map: 'forest' }); b.skipIntro(); b.setManual(true); await new Promise(ok => setTimeout(ok, 500));
+      const b = window.__holdthat; b.Audio.init(); b.startBattle('hunt', { map: 'forest' }); b.skipIntro(); b.setManual(true); await new Promise(ok => setTimeout(ok, 500));
       const w = b.world, seen = {}, chunks = Math.round(secs * 4);
       for (let i = 0; i < chunks; i++) { const g = w.giants.filter(x => !x.dead && !x.down)[0], p = b.player; if (g && !p.inHand && (p.full || g.pos.distanceTo(p.pos) > 40)) { p.pos.set(g.pos.x + 14, g.pos.y + 2, g.pos.z + 14); p.vel.set(0, 0, 0); }
         b.step(15); for (const e of w.events || []) seen[e.type] = (seen[e.type] || 0) + 1; await new Promise(ok => setTimeout(ok, 250)); }

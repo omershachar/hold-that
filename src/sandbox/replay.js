@@ -18,7 +18,7 @@ export function replayTables(sim = {}) {
 export function writeTable(tables, path, v) { const p = String(path).split('.'); let o = REPLAY_TABLES.includes(p[0]) ? tables[p[0]] : null; for (let i = 1; o && i < p.length - 1; i++) o = o[p[i]]; const f = p[p.length - 1];
   if (!o || p.length < 2 || typeof o !== 'object' || typeof o[f] !== 'number' || typeof v !== 'number' || !Number.isFinite(v)) return undefined; const was = o[f]; o[f] = v; return was; }
 
-export function isRecording(rec) { return !!rec && rec.kind === 'battleroom-bench' && Array.isArray(rec.steps) && Array.isArray(rec.hashes) && !!rec.cfg; }
+export function isRecording(rec) { return !!rec && rec.kind === 'hold-that-bench' && Array.isArray(rec.steps) && Array.isArray(rec.hashes) && !!rec.cfg; }
 
 // sim: { createWorld, stateHash, TUNE, LINE, GRAV, TRIM }. Returns { w, feed(), check(), done(), diverged, lastGood }:
 // feed() just before each tick writes what the recording has for it; check() just after compares the hash where there is one

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Battle Room server. Every setting is an environment variable; nothing about the host is assumed.
+// Hold That server. Every setting is an environment variable; nothing about the host is assumed.
 //
 //   PORT=8790 HOST=0.0.0.0     where to listen
 //   MULTIPLAYER=1              multiplayer rooms on /ws (0 turns them off)
@@ -25,7 +25,7 @@ const app = createGameServer({
 });
 const port = +(process.argv[2] || env.PORT || 8790), host = env.HOST || '0.0.0.0';
 const addr = await app.listen(port, host);
-console.log(`Battle Room on http://${host === '0.0.0.0' ? 'localhost' : host}:${addr.port}/`);
+console.log(`Hold That on http://${host === '0.0.0.0' ? 'localhost' : host}:${addr.port}/`);
 if (env.STATUS_TOKEN) console.log(env.STATUS_TOKEN.length >= MIN_TOKEN ? "The host's status page is on /status, for who has STATUS_TOKEN"
   : `The host's status page is OFF: STATUS_TOKEN is shorter than ${MIN_TOKEN} characters, which is short enough to guess. openssl rand -hex 24 makes a good one`);
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { app.close().then(() => process.exit(0)); setTimeout(() => process.exit(0), 2000).unref(); });

@@ -6,7 +6,7 @@
 //   the world holds right now, and ok: whether the thing the situation is about has happened.
 //   play: true is a situation you play yourself: init sets the scene, then the game runs on its own clock with the
 //   normal controls and no frame() is called; tell() is still read, every frame.
-// init, frame and tell may only use b (window.__battleroom of the game) and H (the helper below): film.cjs sends
+// init, frame and tell may only use b (window.__holdthat of the game) and H (the helper below): film.cjs sends
 // their source text into another page, so nothing from this file's scope comes along.
 
 import { SCENES, SCENE } from '../sim/scenes.js';

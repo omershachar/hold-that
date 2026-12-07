@@ -16,7 +16,7 @@ A scene is an entry of `SITUATIONS` in `src/sandbox/situations.js` (PR #119): th
   frame: (b, H, i, t) => { ... } }    // before each drawn frame: i is the frame (30 a second), t the seconds
 ```
 
-`init` and `frame` run in the page and may use only `b` (`window.__battleroom`), `H`, `i`, `t`: nothing from the file around them. `H` is what `makeHelper(b)` returns, in the same file (`src/sandbox/situations.js`).
+`init` and `frame` run in the page and may use only `b` (`window.__holdthat`), `H`, `i`, `t`: nothing from the file around them. `H` is what `makeHelper(b)` returns, in the same file (`src/sandbox/situations.js`).
 
 | Helper | What it does |
 |---|---|

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The workbench from a shell: drive the game the owner has open (its Sandbox, through window.__battleroom.sandbox), and see what he does there.
+// The workbench from a shell: drive the game the owner has open (its Sandbox, through window.__holdthat.sandbox), and see what he does there.
 //   node tools/bench.mjs status                         the games connected: the scene or screen, size, controls, fps, recording
 //   node tools/bench.mjs load <scene>                   every game opens that sandbox scene now (range, forest, lab, duel-swing, clash, ...: src/sim/scenes.js)
 //   node tools/bench.mjs set key=value ...              a tuning knob, on the battle that is running: g, pull, kick, soft, hurt, hurtLegs, hurtFull, gas and the rest of src/client/tune.js (a number, or "default"); the tuning panel's "Copy line" gives a line this takes

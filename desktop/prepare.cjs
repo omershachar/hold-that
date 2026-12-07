@@ -10,7 +10,7 @@ fs.rmSync(path.join(dst, 'sw.js'), { force: true }); // the app is already offli
 // Linux desktops pick an icon size from the hicolor theme: give them every standard size, named NxN.png
 const icons = path.join(__dirname, 'build', 'icons'); fs.rmSync(icons, { recursive: true, force: true }); fs.mkdirSync(icons, { recursive: true });
 for (const n of [16, 32, 48, 64, 128, 256, 512, 1024]) fs.copyFileSync(path.join(dst, 'icons', `icon-${n}.png`), path.join(icons, `${n}x${n}.png`));
-// where this build looks for updates: BATTLEROOM_UPDATES_URL, else `updates.url` in package.json, else nowhere (main.cjs reads feed.json)
-const url = process.env.BATTLEROOM_UPDATES_URL ?? require('./package.json').updates.url;
+// where this build looks for updates: HOLDTHAT_UPDATES_URL, else `updates.url` in package.json, else nowhere (main.cjs reads feed.json)
+const url = process.env.HOLDTHAT_UPDATES_URL ?? require('./package.json').updates.url;
 fs.writeFileSync(path.join(__dirname, 'feed.json'), JSON.stringify({ url }) + '\n');
 console.log(`copied ${src} -> ${dst}; updates from ${url || 'nowhere'}`);

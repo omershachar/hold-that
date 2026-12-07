@@ -1,12 +1,10 @@
-# Battle Room
+# Hold That
 
 Team battles in a floating room with no gravity. Push off walls and stars, freeze the enemy with your gun, or put four helmets on the corners of their gate and send a fifth through.
 
-In the game its name is **Stillfall**; the repository and the installers keep Battle Room.
-
 It plays single player (fully offline), online multiplayer in a browser, a phone or the desktop app, and through an MCP server so AI agents can play too.
 
-[![Thirty seconds of Battle Room: a shot freezes what it hits, a rope reels you to a star, a raised blade sends a shot back](docs/media/preview.webp)](docs/media/advert.mp4)
+[![Thirty seconds of Hold That: a shot freezes what it hits, a rope reels you to a star, a raised blade sends a shot back](docs/media/preview.webp)](docs/media/advert.mp4)
 
 **[Watch the 34-second video](docs/media/advert.mp4)** · silent, filmed in the game itself; some shots are staged between bots.
 
@@ -87,9 +85,9 @@ Nothing else needs to be installed. From [Releases](../../releases), download:
 
 | System | File | Then |
 |---|---|---|
-| Windows | `BattleRoom-<version>-win-x64.exe` | Run it. If Windows warns that the app is unrecognised: **More info → Run anyway**. It adds Battle Room to the desktop and the Start menu |
-| macOS | `BattleRoom-<version>-mac-<arch>.dmg` | Open it and drag Battle Room to Applications. The first time: right-click the app → **Open** |
-| Linux | `BattleRoom-<version>-linux-x86_64.AppImage` or `-amd64.deb` | `chmod +x` the AppImage and run it, or `sudo apt install ./<file>.deb` |
+| Windows | `HoldThat-<version>-win-x64.exe` | Run it. If Windows warns that the app is unrecognised: **More info → Run anyway**. It adds Hold That to the desktop and the Start menu |
+| macOS | `HoldThat-<version>-mac-<arch>.dmg` | Open it and drag Hold That to Applications. The first time: right-click the app → **Open** |
+| Linux | `HoldThat-<version>-linux-x86_64.AppImage` or `-amd64.deb` | `chmod +x` the AppImage and run it, or `sudo apt install ./<file>.deb` |
 
 ## Host a game
 
@@ -113,7 +111,7 @@ The game is at `http://localhost:8790/`. Other players on your network join at t
 To let an agent play, from a clone after `npm ci`:
 
 ```bash
-claude mcp add battleroom -- node /path/to/battleroom/mcp/server.mjs
+claude mcp add hold-that -- node /path/to/hold-that/mcp/server.mjs
 ```
 
 [Agents and MCP](docs/MCP.md) explains the tools. An agent working on the code reads [AGENTS.md](AGENTS.md).

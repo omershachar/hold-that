@@ -4,4 +4,4 @@
 #USAGE flag "-f --follow" help="Keep printing as lines arrive, until Ctrl-C"
 set -euo pipefail
 follow=(); [ "${usage_follow:-false}" = true ] && follow=(--follow)
-exec docker compose logs --no-log-prefix --tail "${usage_lines:-100}" "${follow[@]}" battleroom
+exec docker compose logs --no-log-prefix --tail "${usage_lines:-100}" "${follow[@]}" hold-that

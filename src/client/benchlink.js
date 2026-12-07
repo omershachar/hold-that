@@ -1,5 +1,5 @@
 // The game's end of the workbench's relay (tools/bench-relay.mjs, inside the dev server `mise run sandbox` starts): an agent on this machine
-// drives the game the owner has open (node tools/bench.mjs) through the debug hook (b = window.__battleroom, its `sandbox` above all).
+// drives the game the owner has open (node tools/bench.mjs) through the debug hook (b = window.__holdthat, its `sandbox` above all).
 // Development only: main.js imports this file behind import.meta.env.DEV, so no build holds it. It asks first whether a relay is there at all;
 // a dev server without one (npm run dev) answers no, and nothing more happens. Orders come down one stream; what the game shows goes up five times a second.
 // say(text) puts a note on the screen (the game's own log line).

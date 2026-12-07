@@ -1,12 +1,12 @@
 # mise run up (which is docker compose up -d --build) -> the game on http://localhost:8790/ (PORT=... to change)
 # Optional settings come from the environment or a .env file next to this one: see server/serve.mjs.
 services:
-  battleroom:
+  hold-that:
     build:
       context: .
       args:
         GIT_COMMIT: ${GIT_COMMIT:-}   # the commit the status page names; mise run up sets it
-    image: battleroom:latest
+    image: hold-that:latest
     ports:
       - "${PORT:-8790}:8790"
     environment:
@@ -31,8 +31,8 @@ services:
   tunnel:
     profiles: [share]
     image: cloudflare/cloudflared:2026.11.2
-    command: tunnel --no-autoupdate --url http://battleroom:8790
-    depends_on: [battleroom]
+    command: tunnel --no-autoupdate --url http://hold-that:8790
+    depends_on: [hold-that]
     restart: "no"
     logging:
       driver: json-file

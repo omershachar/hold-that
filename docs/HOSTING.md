@@ -1,6 +1,6 @@
 # Hosting a game
 
-Running Battle Room on a machine of yours so other people can play on it. It needs [mise](https://mise.jdx.dev) and [Docker](https://docs.docker.com/engine/install/), from a clone of this repository. `npm ci` once, then the commands below.
+Running Hold That on a machine of yours so other people can play on it. It needs [mise](https://mise.jdx.dev) and [Docker](https://docs.docker.com/engine/install/), from a clone of this repository. `npm ci` once, then the commands below.
 
 ## The commands
 

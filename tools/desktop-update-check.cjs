@@ -3,18 +3,24 @@
 // Windows runner ("Updates" in CONTRIBUTING.md). Every step prints what it saw as one JSON line and exits 1 when it is wrong.
 //   versions                              the two versions the proof builds, after this checkout's: mid=, new=
 //   set-version <v>                       this working copy's version, for a build (CI only: `mise run bump` moves the real one)
-//   install <folder with one .exe> <v>    run the installer silently, then: one install, one folder, one shortcut, version v
+//   install <folder with one .exe> <v>    run the installer silently, then: one install under the name version v has, one folder, one shortcut
+//                                         each on the desktop and in the Start menu, and nothing left under the other name
 //   mark <v> <text>                       launch the installed game, write <text> into its saves, close it
-//   read <v> <text> dead|none             launch it: it is version v, the saves still hold <text>, no error, no update line; with a
+//   read <v> <text> dead|none             launch it: it is version v, the saves still hold <text> (under the new keys, in the new folder), no error, no update line; with a
 //                                         feed address nobody answers (dead) it looked and failed unseen, with none it did not look
 //   selfupdate <feed folder> <port> <from> <to>   serve the folder, launch version <from>, wait for <to> to be fetched, close, wait for the install
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http');
 const { spawnSync } = require('node:child_process');
 const ROOT = path.join(__dirname, '..');
-const KEY = 'battleroom.updateProof';
+// The game was "Battle Room" until the release this proof installs first (OLD in the workflow, v0.21.0), and "Hold That" from the
+// next one. The old names below are that release's own: its installer's file name, its folder, its shortcuts, its page's hook and
+// the prefix of its saves. They are what the proof has to see gone, or carried, and must stay as long as the proof starts from it.
+const WAS = { name: 'Battle Room', hook: '__battleroom', key: 'battleroom.updateProof' };
+const NOW = { name: 'Hold That', hook: '__holdthat', key: 'hold-that.updateProof' };
+const idOf = v => v === process.env.OLD ? WAS : NOW;
 const GL = ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
-const exe = () => path.join(process.env.LOCALAPPDATA, 'Programs', 'Battle Room', 'Battle Room.exe');
-const logFile = () => path.join(process.env.APPDATA, 'Battle Room', 'update.log');
+const exe = id => path.join(process.env.LOCALAPPDATA, 'Programs', id.name, id.name + '.exe');
+const logFile = () => path.join(process.env.APPDATA, NOW.name, 'update.log');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const show = (step, o) => console.log(`${step} ${JSON.stringify(o)}`);
 const fail = (step, why, o = {}) => { show(`FAIL ${step}: ${why}`, o); process.exit(1); };
@@ -25,24 +31,30 @@ const names = (dir, re, deep = false) => fs.existsSync(dir) ? fs.readdirSync(dir
 // what Windows knows of the game: its entries under "installed apps", its folders, its shortcuts
 function installed() {
   const keys = ['HKCU:\\Software', 'HKLM:\\Software', 'HKLM:\\Software\\WOW6432Node'].map(k => `'${k}\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'`).join(',');
-  const ps = `$e = @(Get-ItemProperty ${keys} -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like 'Battle Room*' } | ForEach-Object { @{ key = $_.PSChildName; hive = $_.PSDrive.Name; name = $_.DisplayName; version = $_.DisplayVersion; where = $_.InstallLocation } }); ConvertTo-Json -Compress -Depth 4 -InputObject @{ entries = $e; desktop = [Environment]::GetFolderPath('Desktop'); start = [Environment]::GetFolderPath('Programs') }`;
+  const ps = `$e = @(Get-ItemProperty ${keys} -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like 'Battle Room*' -or $_.DisplayName -like 'Hold That*' } | ForEach-Object { @{ key = $_.PSChildName; hive = $_.PSDrive.Name; name = $_.DisplayName; version = $_.DisplayVersion; where = $_.InstallLocation } }); ConvertTo-Json -Compress -Depth 4 -InputObject @{ entries = $e; desktop = [Environment]::GetFolderPath('Desktop'); start = [Environment]::GetFolderPath('Programs') }`;
   const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', timeout: 60000 });
   if (r.status !== 0) throw new Error(`reading the registry failed: ${r.error || r.stderr}`);
-  const o = JSON.parse(r.stdout), game = /battle ?room/i, lnk = /battle ?room.*\.lnk$/i;
-  return { entries: o.entries, folders: names(path.join(process.env.LOCALAPPDATA, 'Programs'), game), desktop: [...names(o.desktop, lnk), ...names(path.join(process.env.PUBLIC || 'C:\\Users\\Public', 'Desktop'), lnk)], start: names(o.start, lnk, true), exe: fs.existsSync(exe()) };
+  const o = JSON.parse(r.stdout), game = /^(battle ?room|hold ?that)$/i, lnk = /(battle ?room|hold ?that).*\.lnk$/i;
+  // data: the folders of saves, under either name; carried: what the app wrote when it had carried the saves to the new address
+  let carried = null; try { carried = JSON.parse(fs.readFileSync(path.join(process.env.APPDATA, NOW.name, 'saves-carried.json'), 'utf8')); } catch { }
+  return { entries: o.entries, folders: names(path.join(process.env.LOCALAPPDATA, 'Programs'), game), desktop: [...names(o.desktop, lnk), ...names(path.join(process.env.PUBLIC || 'C:\\Users\\Public', 'Desktop'), lnk)], start: names(o.start, lnk, true), exe: [WAS, NOW].filter(id => fs.existsSync(exe(id))).map(id => id.name), data: names(process.env.APPDATA, game), carried };
 }
 // an installer still at work: the one a player runs, the one the app fetched, or the old version's uninstaller it calls
-const installing = () => /"(BattleRoom-[^"]*\.exe|Un_[A-Z]\.exe|old-uninstaller\.exe|installer\.exe)"/i.test(spawnSync('tasklist', ['/FO', 'CSV', '/NH'], { encoding: 'utf8', timeout: 30000 }).stdout || '');
-const oneInstall = (s, v) => s.entries.length === 1 && s.entries[0].version === v && s.folders.length === 1 && s.desktop.length === 1 && s.start.length === 1 && s.exe;
+const installing = () => /"((BattleRoom|HoldThat)-[^"]*\.exe|Un_[A-Z]\.exe|old-uninstaller\.exe|old-game-uninstaller\.exe|installer\.exe)"/i.test(spawnSync('tasklist', ['/FO', 'CSV', '/NH'], { encoding: 'utf8', timeout: 30000 }).stdout || '');
+// exactly one game, under the name its version has: one entry in the installed programs, one folder, one shortcut each on the desktop
+// and in the Start menu, one exe; so nothing of the other name is left beside it
+const oneInstall = (s, v, id = idOf(v)) => s.entries.length === 1 && s.entries[0].version === v && s.entries[0].name === `${id.name} ${v}` && s.folders.join() === id.name && s.desktop.join() === id.name + '.lnk' && s.start.join() === id.name + '.lnk' && s.exe.join() === id.name;
 const updateLog = () => { try { return fs.readFileSync(logFile(), 'utf8').trim().split('\n').slice(-40); } catch { return null; } };
 
-async function open() {
+async function open(id) {
   const { _electron: electron } = require('playwright');
-  const app = await electron.launch({ executablePath: exe(), args: GL, timeout: 90000 });
-  const win = await within(app.firstWindow(), 90000, 'the window'), errors = [];
+  const app = await electron.launch({ executablePath: exe(id), args: GL, timeout: 90000 });
+  // the game's window, not the one never shown that reads the old saves on the first start after the rename (desktop/main.cjs)
+  const page = async () => { for (;;) { const w = app.windows().find(w => /^app:\/\/[^/]+\/index\.html/.test(w.url())); if (w) return w; await sleep(250); } };
+  const win = await within(page(), 90000, 'the window'), errors = [];
   win.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); win.on('pageerror', e => errors.push(e.message));
   const t0 = Date.now();
-  await win.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 240000 }).catch(e => { show('FAIL open: no title screen', { seconds: Math.round((Date.now() - t0) / 1000), errors, log: updateLog() }); throw e; });
+  await win.waitForFunction(h => window[h] && window[h].state.mode === 'title', id.hook, { polling: 250, timeout: 240000 }).catch(e => { show('FAIL open: no title screen', { seconds: Math.round((Date.now() - t0) / 1000), errors, log: updateLog() }); throw e; });
   return { app, win, errors, titleSeconds: Math.round((Date.now() - t0) / 1000) };
 }
 // closed the way a player closes it: a real quit, so the app's own quit handlers run (the update is put in place by one)
@@ -52,8 +64,8 @@ async function quit(app) {
   await within(gone, 60000, 'the app quitting');
 }
 const look = (win, key) => win.evaluate(async key => {
-  const d = window.battleroomDesktop, note = document.getElementById('updateNote');
-  return { page: document.getElementById('gameVersion').textContent, app: d ? await d.version() : null, update: d ? await d.update() : null, note: note && !note.hidden ? note.textContent : '', saved: localStorage.getItem(key), saves: Object.keys(localStorage).length };
+  const d = window.holdthatDesktop, note = document.getElementById('updateNote');
+  return { page: document.getElementById('gameVersion').textContent, app: d ? await d.version() : null, update: d ? await d.update() : null, note: note && !note.hidden ? note.textContent : '', saved: localStorage.getItem(key), saves: Object.keys(localStorage).length, title: document.title, origin: location.origin };
 }, key);
 
 const steps = {
@@ -71,22 +83,24 @@ const steps = {
     show('install', { installer: found[0], bytes: fs.statSync(file).size, before: before.entries.map(e => e.name), after });
   },
   async mark(v, text) {
-    const { app, win, errors } = await open();
-    await win.evaluate(([k, t]) => localStorage.setItem(k, t), [KEY, text]);
-    const seen = await look(win, KEY); await sleep(2000); await quit(app);
+    const id = idOf(v), { app, win, errors } = await open(id);
+    await win.evaluate(([k, t]) => localStorage.setItem(k, t), [id.key, text]);
+    const seen = await look(win, id.key); await sleep(2000); await quit(app);
     if (seen.page !== `v${v}` || seen.saved !== text) fail('mark', 'not the version or the save expected', { seen, errors });
     show('mark', seen);
   },
   // feed: `dead` for a build with a feed address nobody answers (it must have looked, and failed unseen), `none` for a build with no address (it must not have looked)
   async read(v, text, feed) {
     if (feed !== 'dead' && feed !== 'none') fail('read', 'say whether this build has a feed address: dead or none');
-    const t0 = new Date().toISOString(), { app, win, errors } = await open();
+    const id = idOf(v), t0 = new Date().toISOString(), { app, win, errors } = await open(id);
     await sleep(25000); // long enough for a look at a feed that is not there to fail
-    const seen = await look(win, KEY); await quit(app);
+    const seen = await look(win, id.key); await quit(app);
+    // under the new name: the title says so, the saves are in the new folder and the old one is gone, and the app wrote that it carried them
+    const s = installed(), named = id !== NOW || (seen.title === NOW.name && seen.origin === 'app://hold-that' && s.data.join() === NOW.name && !!s.carried);
     // the log's lines start with their time: a look made by this launch, and its failure, are the lines after t0
     const log = updateLog() || [], mine = log.filter(l => /^\d{4}-/.test(l) && l.slice(0, 24) >= t0), looked = mine.some(l => l.includes('Checking for update')), failed = mine.some(l => / error /.test(l));
-    const ok = seen.page === `v${v}` && seen.app === v && seen.saved === text && seen.update === null && seen.note === '' && errors.length === 0 && (feed === 'dead' ? looked && failed : !looked);
-    show(ok ? 'read' : 'FAIL read', { ...seen, errors, feed, looked, failed, log }); if (!ok) process.exit(1);
+    const ok = named && oneInstall(s, v) && seen.page === `v${v}` && seen.app === v && seen.saved === text && seen.update === null && seen.note === '' && errors.length === 0 && (feed === 'dead' ? looked && failed : !looked);
+    show(ok ? 'read' : 'FAIL read', { ...seen, key: id.key, errors, feed, looked, failed, installed: s, log }); if (!ok) process.exit(1);
   },
   async selfupdate(dir, port, from, to) {
     const asked = [];
@@ -99,10 +113,10 @@ const steps = {
     });
     await new Promise((ok, no) => server.once('error', no).listen(Number(port), '127.0.0.1', ok));
     show('feed', { url: `http://127.0.0.1:${port}/`, files: fs.readdirSync(dir).filter(n => fs.statSync(path.join(dir, n)).isFile()) });
-    const t0 = Date.now(), { app, win, errors, titleSeconds } = await open(), first = await look(win, KEY);
+    const t0 = Date.now(), { app, win, errors, titleSeconds } = await open(NOW), first = await look(win, NOW.key);
     if (first.app !== from) fail('selfupdate', `the installed game is not ${from}`, { first });
-    let got = false; for (const end = Date.now() + 720000; !got && Date.now() < end; got || await sleep(1000)) { const u = await win.evaluate(() => window.battleroomDesktop.update()); got = !!u && u.ready && u.version === to; }
-    const seconds = Math.round((Date.now() - t0) / 1000), seen = await look(win, KEY);
+    let got = false; for (const end = Date.now() + 720000; !got && Date.now() < end; got || await sleep(1000)) { const u = await win.evaluate(() => window.holdthatDesktop.update()); got = !!u && u.ready && u.version === to; }
+    const seconds = Math.round((Date.now() - t0) / 1000), seen = await look(win, NOW.key);
     show('downloaded', { secondsFromLaunch: seconds, titleSeconds, bytesSent: asked.reduce((n, a) => n + a.sent, 0), ...seen, errors, asked, log: updateLog() });
     await quit(app);
     if (!got || !seen.note.includes(to)) { server.close(); fail('selfupdate', `version ${to} was not fetched, or the title does not say so`); }

@@ -4,7 +4,7 @@
 
 ```bash
 npm ci
-claude mcp add battleroom -- node /path/to/battleroom/mcp/server.mjs     # Claude Code, stdio
+claude mcp add hold-that -- node /path/to/hold-that/mcp/server.mjs     # Claude Code, stdio
 node mcp/server.mjs --http 8791                                          # Streamable HTTP on 127.0.0.1:8791/mcp
 node tools/mcp-call.mjs --list                                           # play from a shell against the HTTP server
 node tools/mcp-call.mjs battle_start '{"battle":"training"}'

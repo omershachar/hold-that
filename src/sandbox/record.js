@@ -86,6 +86,6 @@ export function makeRecorder(world, { hash, tune = null, every = 60, meta = {} }
       steps.push(s);
     },
     after(w) { if (on && w === world && w.tick % every === 0) hashes.push([w.tick, hash(w)]); },
-    done(extra = {}) { on = false; return { kind: 'battleroom-bench', v: 1, ...meta, ...extra, cfg, tune, ticks: steps.length, steps, hashes: [...hashes, [world.tick, hash(world)]] }; },
+    done(extra = {}) { on = false; return { kind: 'hold-that-bench', v: 1, ...meta, ...extra, cfg, tune, ticks: steps.length, steps, hashes: [...hashes, [world.tick, hash(world)]] }; },
   };
 }

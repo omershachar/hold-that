@@ -124,17 +124,17 @@ export function undoScene(scene, log, { tick, old } = {}) {
   const { sbx, ...c } = log[i].c, next = log.slice(); next[i] = { ...log[i], c };
   return { w: playScene(scene, next, { tick, old }), log: next };
 }
-// A recording: { kind: 'battleroom-scene', v: 2, scene, world, seed, log, ticks, hashes } and nothing else. scene: the id it was played from, or null for a world
+// A recording: { kind: 'hold-that-scene', v: 2, scene, world, seed, log, ticks, hashes } and nothing else. scene: the id it was played from, or null for a world
 // config of its own (world), which then holds everything; seed: the world's; hashes: [tick, stateHash] every `every` ticks and at the end, the proof a replay is the same battle
 export function recordScene(scene, log, { tick, every = 60, old } = {}) {
   const s = sceneOf(scene), hashes = [], w = playScene(s, log, { tick, old, each: w => { if (w.tick % every === 0) hashes.push([w.tick, stateHash(w)]); } });
   if (!hashes.length || hashes[hashes.length - 1][0] !== w.tick) hashes.push([w.tick, stateHash(w)]);
-  const rec = { kind: 'battleroom-scene', v: 2, scene: SCENE[s.id] === s ? s.id : null, world: SCENE[s.id] === s ? null : s, seed: w.seed, log, ticks: w.tick, hashes };
+  const rec = { kind: 'hold-that-scene', v: 2, scene: SCENE[s.id] === s ? s.id : null, world: SCENE[s.id] === s ? null : s, seed: w.seed, log, ticks: w.tick, hashes };
   return { rec, w };
 }
 // the scene a recording was played from: one of SCENES by its id, or the scene it carries whole
 export const sceneOfRecording = r => r.scene ? SCENE[r.scene] || null : r.world;
-export const isSceneRecording = r => !!r && r.kind === 'battleroom-scene' && r.v === 2 && Array.isArray(r.log) && Array.isArray(r.hashes) && (typeof r.scene === 'string' || !!r.world);
+export const isSceneRecording = r => !!r && r.kind === 'hold-that-scene' && r.v === 2 && Array.isArray(r.log) && Array.isArray(r.hashes) && (typeof r.scene === 'string' || !!r.world);
 // a recording played again: { w, ok, diverged: the first tick whose hash differs or null, lastGood }. old: as playScene's
 export function replayScene(rec, { old } = {}) {
   if (!isSceneRecording(rec)) throw new Error('not a scene recording');

@@ -1,4 +1,4 @@
-// Battle Room desktop: the web game in its own window, served from inside the app over a private app://
+// Hold That desktop: the web game in its own window, served from inside the app over a private app://
 // scheme (no local web server, no network needed for single player). Multiplayer connects to whatever
 // server address the player enters in the game.
 const { app, BrowserWindow, protocol, net, shell, Menu, ipcMain } = require('electron');
@@ -8,11 +8,29 @@ const { pathToFileURL } = require('node:url');
 // an AppImage that has just replaced itself on quit is run once by the updater to finish: it is not the player starting the game
 if (process.env.APPIMAGE_EXIT_AFTER_INSTALL) app.exit(0);
 // the saves (settings and progress: the page's localStorage) are kept here, named outright, so a new product name
-// cannot move them: %APPDATA%\Battle Room on Windows. Set before the lock below, which is kept in the same folder
-app.setPath('userData', path.join(app.getPath('appData'), 'Battle Room'));
+// cannot move them: %APPDATA%\Hold That on Windows. Set before the lock below, which is kept in the same folder.
+// Until v0.21.0 the game was "Battle Room" and kept them in a folder of that name: on the first start after the rename
+// that folder becomes this one, whole, before anything opens it. If it cannot be moved or copied (a file held by a
+// game still running), this start uses it where it is and the next start tries again; nothing is ever lost by trying
+const DATA = path.join(app.getPath('appData'), 'Hold That'), OLD_DATA = path.join(app.getPath('appData'), 'Battle Room');
+const kept = dir => fs.existsSync(path.join(dir, 'Local Storage'));
+let data = DATA, moved = 'no';
+if (!kept(DATA) && kept(OLD_DATA)) {
+  const part = DATA + '.moving';
+  try { fs.rmSync(part, { recursive: true, force: true }); fs.rmSync(DATA, { recursive: true, force: true }); } catch { }
+  try { fs.renameSync(OLD_DATA, DATA); moved = 'renamed'; } catch {
+    try { fs.cpSync(OLD_DATA, part, { recursive: true }); fs.renameSync(part, DATA); moved = 'copied'; }
+    catch { try { fs.rmSync(part, { recursive: true, force: true }); } catch { } data = OLD_DATA; moved = 'failed'; }
+  }
+}
+app.setPath('userData', data);
 
 const ROOT = path.join(__dirname, 'app');
-const ORIGIN = 'app://battleroom';
+const ORIGIN = 'app://hold-that';
+// Chromium keeps localStorage by the page's address, and until v0.21.0 the page's address was this one. What it holds
+// is read once through a page on the old address that is never shown, and written into the new address before the
+// game's page starts (carryOldSaves below, and preload.cjs). The file CARRIED says it has been done
+const OLD_ORIGIN = 'app://battleroom', CARRIED = path.join(data, 'saves-carried.json');
 // the same policy the game server sends, so the page cannot load anything from anywhere else
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' http: https: ws: wss:; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'";
 
@@ -58,7 +76,7 @@ function lookForUpdate() {
 
 function createWindow() {
   const win = new BrowserWindow({
-    width: 1440, height: 900, minWidth: 960, minHeight: 600, backgroundColor: '#101316', title: 'Stillfall',
+    width: 1440, height: 900, minWidth: 960, minHeight: 600, backgroundColor: '#101316', title: 'Hold That',
     icon: path.join(ROOT, 'icons', 'icon-512.png'), autoHideMenuBar: true, show: false,
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, preload: path.join(__dirname, 'preload.cjs') },
   });
@@ -72,9 +90,33 @@ function createWindow() {
   return win;
 }
 
-app.whenReady().then(() => {
+// The saves under the old address, for the game's page to take: null when there is nothing to carry (done before, or a
+// new player). The page on the old address is empty; its preload sends what localStorage holds there. Ten seconds at
+// most: a start is never held up by it, and a read that did not answer is tried again on the next start
+let oldSaves = null, carrier = null;
+ipcMain.on('old-saves', e => { e.returnValue = oldSaves; });
+const carried = n => { try { fs.writeFileSync(CARRIED, JSON.stringify({ at: new Date().toISOString(), keys: n, folder: moved }) + '\n'); } catch { } oldSaves = null; };
+ipcMain.on('old-saves-kept', (e, n) => carried(n));
+function carryOldSaves() {
+  if (fs.existsSync(CARRIED)) return Promise.resolve();
+  return new Promise(done => {
+    // o: what the old address holds; with nothing in it the carrying is over, with something it is over when the game's page has it
+    const end = o => { if (!done) return; if (o && typeof o === 'object') { if (Object.keys(o).length) oldSaves = o; else carried(0); } const d = done; done = null; d(); };
+    ipcMain.once('old-saves-read', (e, o) => { if (e.sender === (carrier && carrier.webContents)) end(o); });
+    setTimeout(end, 10000);
+    try {
+      carrier = new BrowserWindow({ show: false, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, 'preload.cjs') } });
+      carrier.webContents.on('did-fail-load', () => end());
+      carrier.loadURL(`${OLD_ORIGIN}/`).catch(() => end());
+    } catch { end(); }
+  });
+}
+
+app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
   protocol.handle('app', async req => {
+    // the old address serves one empty page, for carryOldSaves, and nothing of the game
+    if (!req.url.startsWith(ORIGIN + '/')) return new Response('<!doctype html><meta charset="utf-8"><title></title>', { status: req.url === OLD_ORIGIN + '/' ? 200 : 404, headers: { 'content-type': 'text/html', 'content-security-policy': "default-src 'none'" } });
     const { pathname } = new URL(req.url);
     const file = path.normalize(path.join(ROOT, decodeURIComponent(pathname)));
     if (!file.startsWith(ROOT + path.sep)) return new Response('not found', { status: 404 });
@@ -83,7 +125,10 @@ app.whenReady().then(() => {
     const headers = new Headers(res.headers); headers.set('content-security-policy', CSP); headers.set('x-content-type-options', 'nosniff');
     return new Response(res.body, { status: 200, headers });
   });
+  await carryOldSaves();
   const win = createWindow();
+  // closed only now: with no window open the app would quit
+  if (carrier) { carrier.destroy(); carrier = null; }
   app.on('second-instance', () => { if (win.isMinimized()) win.restore(); win.focus(); });
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 });

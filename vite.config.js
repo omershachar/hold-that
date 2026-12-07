@@ -14,7 +14,7 @@ const target = process.env.API_TARGET || 'http://localhost:8790';
 // first visit (see src/client/sw.js)
 function serviceWorker() {
   return {
-    name: 'battleroom-sw',
+    name: 'hold-that-sw',
     apply: 'build',
     generateBundle(_, bundle) {
       const icons = fs.readdirSync(new URL('./public/icons', import.meta.url)).filter(f => /\.(svg|png)$/.test(f)).map(f => `icons/${f}`);
@@ -31,7 +31,7 @@ function serviceWorker() {
 // (BENCH=1): an agent's commands reach the game through it (src/client/benchlink.js, dev only). Never in a build, and never on the live game's port.
 function bench() {
   return {
-    name: 'battleroom-bench',
+    name: 'hold-that-bench',
     apply: 'serve',
     configureServer(server) {
       if (process.env.BENCH !== '1') return;

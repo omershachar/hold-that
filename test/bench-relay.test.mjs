@@ -42,7 +42,7 @@ test('a note, a view and a speed reach the page; status says what the page last 
 });
 
 test('a recording and a picture are written inside the relay\'s folder under names it makes itself, and "record stop" is told the file', async t => {
-  const b = await bench(t), rec = { kind: 'battleroom-scene', v: 2, scene: 'clash', situation: '../../oops', log: [], hashes: [] };
+  const b = await bench(t), rec = { kind: 'hold-that-scene', v: 2, scene: 'clash', situation: '../../oops', log: [], hashes: [] };
   const asked = b.post('cmd', { cmd: 'record', what: 'stop' }); assert.deepEqual(await b.next(), { t: 'record', what: 'stop' });
   const saved = await b.post('recording', { id: b.id, rec }), stopped = await asked;
   assert.equal(saved.code, 200); assert.equal(path.dirname(saved.file), b.dir); assert.match(path.basename(saved.file), /^\d{8}-\d{6}-oops\.json$/); assert.deepEqual(stopped.files, [saved.file]);

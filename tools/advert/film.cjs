@@ -20,10 +20,10 @@ fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive:
   const page = await (await browser.newContext({ viewport: size })).newPage(); page.setDefaultTimeout(240000);
   page.on('pageerror', e => console.log('page error:', e.message));
   await page.clock.install();
-  await page.goto(url); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 120000 });
+  await page.goto(url); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 120000 });
   await page.addStyleTag({ content: 'html.clip-outside body > :not(#c) { visibility: hidden !important; } #lockhint { display: none !important; }' });
   const info = await page.evaluate(([mode, tick, q, init, frame, fp, helper]) => {
-    const b = __battleroom; b.GFX.auto = false; b.applyQuality(q < 0 ? b.QUALITY.length - 1 : q, 'film'); b.startBattle(mode, { side: 0 }); b.skipIntro(); b.setManual(true);
+    const b = __holdthat; b.GFX.auto = false; b.applyQuality(q < 0 ? b.QUALITY.length - 1 : q, 'film'); b.startBattle(mode, { side: 0 }); b.skipIntro(); b.setManual(true);
     while (b.world.tick < tick) b.step(1);
     document.documentElement.classList.toggle('clip-outside', !fp);
     const H = window.__H = new Function('b', `return (${helper})(b)`)(b); // the helper that places and commands bots: makeHelper in src/sandbox/situations.js
@@ -37,13 +37,13 @@ fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive:
   const tick0 = await page.evaluate(() => window.__init()); console.log(name, 'starts at tick', tick0);
   const t0 = Date.now(), notes = [];
   for (let i = 0; i < N; i++) {
-    const note = await page.evaluate(([i, t]) => window.__frame(__battleroom, window.__H, i, t), [i, i / FPS]);
+    const note = await page.evaluate(([i, t]) => window.__frame(__holdthat, window.__H, i, t), [i, i / FPS]);
     if (note) notes.push(`${i}: ${typeof note === 'string' ? note : JSON.stringify(note)}`);
     await page.clock.runFor(1000 / FPS);
     if (i % EVERY === 0) await page.screenshot({ path: path.join(dir, `f${String(i / EVERY).padStart(5, '0')}.jpg`), type: 'jpeg', quality: preview ? 80 : 93 });
     if (!preview && i % 30 === 0) console.log(`${name} ${i}/${N} (${Math.round((Date.now() - t0) / 1000)} s)`);
   }
-  const tick1 = await page.evaluate(() => __battleroom.world.tick); console.log(`${name}: ${tick1 - tick0} ticks in ${N} frames (true speed is ${N * 2})`);
+  const tick1 = await page.evaluate(() => __holdthat.world.tick); console.log(`${name}: ${tick1 - tick0} ticks in ${N} frames (true speed is ${N * 2})`);
   await browser.close();
   if (notes.length) console.log(notes.join('\n'));
   // a contact sheet to read: sixteen frames across the scene

@@ -11,15 +11,15 @@ const ATTRACT = 70;
 async function viewChecks({ browser, url, check, watch }) {
   // the fitted fov is the game's own sum: a phone caps past 16:9, a desktop does not (main.js, `viewFov(fov, aspect, isTouch)`)
   const { viewFov } = await import(pathToFileURL(path.join(__dirname, '../src/client/view.js')).href), fit = (fov, vp, touch) => viewFov(fov, vp.width / vp.height, touch);
-  const read = page => page.evaluate(() => { const b = __battleroom, h = document.getElementById('turnhint'), m = document.getElementById('gatemark'), t = /translate\((-?\d+)px, ?(-?\d+)px\)/.exec(m.style.transform);
+  const read = page => page.evaluate(() => { const b = __holdthat, h = document.getElementById('turnhint'), m = document.getElementById('gatemark'), t = /translate\((-?\d+)px, ?(-?\d+)px\)/.exec(m.style.transform);
     return { fov: b.camera.fov, aspect: b.camera.aspect, kick: b.FX.fovKick, set: b.SET.fov, hint: !h.hidden, opacity: h.style.opacity, mode: b.state.mode, W: innerWidth, H: innerHeight, mark: m.hidden || !t ? null : { x: +t[1], y: +t[2], edge: m.classList.contains('edge') } }; });
   // a battle opens on a fov kick: the fitted value is what it decays to
   const settled = async page => { for (let i = 0; i < 80 && (await read(page)).kick > 0; i++) await wait(250); await frames(page); return read(page); };
   const rotate = async (page, vp) => { await page.setViewportSize(vp); await frames(page); return read(page); };
-  const open = async vp => { const ctx = await browser.newContext({ viewport: vp, ...(vp.touch ? { hasTouch: true, isMobile: true, deviceScaleFactor: 1 } : {}) }); const page = await ctx.newPage(); watch(page); await page.goto(url); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 }); await frames(page);
+  const open = async vp => { const ctx = await browser.newContext({ viewport: vp, ...(vp.touch ? { hasTouch: true, isMobile: true, deviceScaleFactor: 1 } : {}) }); const page = await ctx.newPage(); watch(page); await page.goto(url); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 90000 }); await frames(page);
     // each time the turn hint comes up, counted as it does: it is up for four and a half seconds, and a slow page can take longer than that to be asked
     await page.evaluate(() => { const h = document.getElementById('turnhint'); window.__hints = 0; new MutationObserver(() => { if (!h.hidden) window.__hints++; }).observe(h, { attributes: true, attributeFilter: ['hidden'] }); }); return { ctx, page }; };
-  const battle = (page, which) => page.evaluate(which => { const b = __battleroom; b.startBattle(which, { side: 0 }); b.skipIntro(); }, which);
+  const battle = (page, which) => page.evaluate(which => { const b = __holdthat; b.startBattle(which, { side: 0 }); b.skipIntro(); }, which);
 
   /* ---------- a phone ---------- */
   const { ctx, page } = await open({ ...UPRIGHT, touch: true });
@@ -28,12 +28,12 @@ async function viewChecks({ browser, url, check, watch }) {
   check('view: an upright battle opens with the turn hint', await page.evaluate(() => window.__hints) >= 1);
   r = await settled(page); check('view: 390x844 widens until it sees 70 degrees across', near(r.fov, fit(r.set, UPRIGHT, true)) && near(r.aspect, 390 / 844, 1e-6), { fov: r.fov, want: fit(r.set, UPRIGHT, true), aspect: r.aspect });
   // the crosshair: the spread at real speed through the fitted fov, not the setting. A real tap on Push, the sim held still, so the sum can be redone here
-  await page.evaluate(() => __battleroom.setManual(true)); await frames(page);
-  const box = await page.locator('#tPush').boundingBox(); await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2); await page.evaluate(() => __battleroom.step(3)); await frames(page);
-  const ring = () => page.evaluate(() => { const b = __battleroom, s = b.player, deg = (s.grab && s.contact || s.fr.legs || s.hold ? 0.06 : 0.15) + 0.03 * s.vel.length() + 0.075 * s.spin.length() + (s.staggerT > b.world.time ? 0.75 : 0), at = fov => 2 * Math.tan(deg * Math.PI / 90) / Math.tan(fov * Math.PI / 360) * innerHeight / 2; return { v: s.vel.length(), px: parseFloat(getComputedStyle(document.getElementById('cross')).getPropertyValue('--spread')), want: at(b.camera.fov), atSetting: at(b.SET.fov) }; });
+  await page.evaluate(() => __holdthat.setManual(true)); await frames(page);
+  const box = await page.locator('#tPush').boundingBox(); await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2); await page.evaluate(() => __holdthat.step(3)); await frames(page);
+  const ring = () => page.evaluate(() => { const b = __holdthat, s = b.player, deg = (s.grab && s.contact || s.fr.legs || s.hold ? 0.06 : 0.15) + 0.03 * s.vel.length() + 0.075 * s.spin.length() + (s.staggerT > b.world.time ? 0.75 : 0), at = fov => 2 * Math.tan(deg * Math.PI / 90) / Math.tan(fov * Math.PI / 360) * innerHeight / 2; return { v: s.vel.length(), px: parseFloat(getComputedStyle(document.getElementById('cross')).getPropertyValue('--spread')), want: at(b.camera.fov), atSetting: at(b.SET.fov) }; });
   const c = await ring(); await page.setViewportSize(SIDEWAYS); await frames(page); const c2 = await ring();
   check('view: at speed the crosshair is the spread through the fitted fov, upright and on its side', c.v > 5 && near(c.px, c.want, 1) && !near(c.want, c.atSetting, 5) && near(c2.px, c2.want, 1), { upright: c, sideways: c2 });
-  await page.evaluate(() => __battleroom.setManual(false));
+  await page.evaluate(() => __holdthat.setManual(false));
   r = await settled(page); check('view: turning sideways mid-battle fits the view and hides the hint', near(r.fov, fit(r.set, SIDEWAYS, true)) && near(r.aspect, 844 / 390, 1e-6) && !r.hint && r.mode === 'play', { fov: r.fov, want: fit(r.set, SIDEWAYS, true), aspect: r.aspect, hint: r.hint });
   r = await rotate(page, UPRIGHT); check('view: turning upright mid-battle shows the hint again and fits the view', r.hint && r.opacity === '1' && near(r.aspect, 390 / 844, 1e-6) && near(r.fov, fit(r.set, UPRIGHT, true), 0.02 + r.kick * 7), { fov: r.fov, want: fit(r.set, UPRIGHT, true), kick: r.kick, aspect: r.aspect, hint: r.hint });
   // the old fade timer must not hide a hint that came back while it ran
@@ -41,19 +41,19 @@ async function viewChecks({ browser, url, check, watch }) {
   await rotate(page, SIDEWAYS); await rotate(page, UPRIGHT); await wait(1500); const back = await read(page); await wait(5500); r = await read(page);
   check('view: turning away and back during the fade leaves the hint up, and it still fades on its own', back.hint && back.opacity === '1' && !r.hint, { back: { hint: back.hint, opacity: back.opacity }, later: { hint: r.hint } });
   const bar = { width: 390, height: 780 }; r = await rotate(page, bar); check('view: a browser bar going away follows the fov and does not bring the hint back', !r.hint && near(r.fov, fit(r.set, bar, true)), { hint: r.hint, fov: r.fov, want: fit(r.set, bar, true) });
-  await rotate(page, SIDEWAYS); await page.evaluate(() => __battleroom.togglePause(true)); await frames(page, 1); r = await rotate(page, UPRIGHT); check('view: turning upright on the pause menu fits the view, with no hint over the menu', !r.hint && r.mode === 'pause' && near(r.fov, fit(r.set, UPRIGHT, true)), { hint: r.hint, mode: r.mode, fov: r.fov, want: fit(r.set, UPRIGHT, true) });
-  await page.evaluate(() => __battleroom.togglePause(false)); await frames(page, 1);
+  await rotate(page, SIDEWAYS); await page.evaluate(() => __holdthat.togglePause(true)); await frames(page, 1); r = await rotate(page, UPRIGHT); check('view: turning upright on the pause menu fits the view, with no hint over the menu', !r.hint && r.mode === 'pause' && near(r.fov, fit(r.set, UPRIGHT, true)), { hint: r.hint, mode: r.mode, fov: r.fov, want: fit(r.set, UPRIGHT, true) });
+  await page.evaluate(() => __holdthat.togglePause(false)); await frames(page, 1);
   r = await read(page); check('view: a flip made on the pause menu is answered on the way back', r.hint && r.opacity === '1' && r.mode === 'play', { hint: r.hint, opacity: r.opacity });
-  await page.evaluate(() => __battleroom.togglePause(true)); await frames(page, 1); const paused = await read(page);
-  await page.evaluate(() => __battleroom.togglePause(false)); await frames(page, 1); r = await read(page);
+  await page.evaluate(() => __holdthat.togglePause(true)); await frames(page, 1); const paused = await read(page);
+  await page.evaluate(() => __holdthat.togglePause(false)); await frames(page, 1); r = await read(page);
   check('view: pausing with the hint up puts it away, and a resume with no flip does not bring it back', !paused.hint && paused.mode === 'pause' && !r.hint && r.mode === 'play', { paused: { hint: paused.hint, mode: paused.mode }, resumed: { hint: r.hint, mode: r.mode } });
   // a real hold on Push: the charge still pulls the view in, off the fitted value. Bodies are placed as the touch checks place them; the coil is the real press
   await battle(page, 0); await frames(page);
-  await page.evaluate(() => { const b = __battleroom, st = b.world.cover[0]; b.setManual(true); b.player.contact = { kind: 'star', n: new b.THREE.Vector3(0, 1, 0), star: st }; b.player.grab = true; }); await frames(page);
+  await page.evaluate(() => { const b = __holdthat, st = b.world.cover[0]; b.setManual(true); b.player.contact = { kind: 'star', n: new b.THREE.Vector3(0, 1, 0), star: st }; b.player.grab = true; }); await frames(page);
   const base = (await settled(page)).fov, cdp = await ctx.newCDPSession(page), pb = await page.locator('#tPush').boundingBox();
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pb.x + pb.width / 2, y: pb.y + pb.height / 2, id: 1 }] });
-  let held = null; for (let i = 0; i < 20; i++) { await wait(200); held = await page.evaluate(() => ({ charge: !!__battleroom.P.charge, fov: __battleroom.camera.fov })); if (held.charge && held.fov < base - 0.2) break; }
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await page.evaluate(() => __battleroom.setManual(false));
+  let held = null; for (let i = 0; i < 20; i++) { await wait(200); held = await page.evaluate(() => ({ charge: !!__holdthat.P.charge, fov: __holdthat.camera.fov })); if (held.charge && held.fov < base - 0.2) break; }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await page.evaluate(() => __holdthat.setManual(false));
   check('view: holding Push pulls the fov in off the fitted value', held.charge && held.fov < base && held.fov >= base - 4.01, { base, held });
   // the gate marker: the same direction in the room on both screens, at the new size. A drill, where it shows
   await battle(page, 0); await frames(page, 4); const m0 = await read(page), m1 = await rotate(page, SIDEWAYS); const ndcY = m => (1 - m.mark.y / m.H * 2) * tanHalf(m.fov);
@@ -65,7 +65,7 @@ async function viewChecks({ browser, url, check, watch }) {
   check('view: a battle opening on its side has no hint, and turning it upright shows it', !opened.hint && r.hint, { opened: opened.hint, upright: r.hint }); await side.ctx.close();
   // the title's showreel on a phone: the suit the camera is with stays on the part of the screen the menu leaves free. The menu's rectangle is the page's own (`#title .title-col`), the suit is put
   // through the page's own camera, and the clock is held: a tick a frame, read in the page as each frame is drawn. Two clips, from their start and from five seconds in, the camera given 15 frames to settle
-  const filmed = (page, skip) => page.evaluate(skip => new Promise(done => { const b = __battleroom, c = b.camera, m = document.querySelector('#title .title-col').getBoundingClientRect(), v = new b.THREE.Vector3(), out = []; let f = 0; if (skip) b.step(skip);
+  const filmed = (page, skip) => page.evaluate(skip => new Promise(done => { const b = __holdthat, c = b.camera, m = document.querySelector('#title .title-col').getBoundingClientRect(), v = new b.THREE.Vector3(), out = []; let f = 0; if (skip) b.step(skip);
     const each = () => {
       if (f >= 15) { const r = b.reel, s = r.playing ? b.world.soldiers[r.on] : null; if (!s) out.push({ kind: r.kind, ok: false }); else { v.copy(s.rpos || s.pos).applyMatrix4(c.matrixWorldInverse); const front = v.z < 0; v.applyMatrix4(c.projectionMatrix); const x = Math.round((v.x + 1) / 2 * innerWidth), y = Math.round((1 - v.y) / 2 * innerHeight);
         out.push({ kind: r.kind, x, y, ok: front && x >= 0 && x <= innerWidth && y >= 0 && y <= innerHeight && !(x >= m.left && x <= m.right && y >= m.top && y <= m.bottom) }); } }
@@ -73,7 +73,7 @@ async function viewChecks({ browser, url, check, watch }) {
     requestAnimationFrame(each); }), skip);
   const reel = await open({ ...UPRIGHT, touch: true }), clear = [];
   for (const vp of [UPRIGHT, SIDEWAYS]) { await rotate(reel.page, vp);
-    for (const n of [0, 4]) { const did = await reel.page.evaluate(n => { __battleroom.setManual(true); return __battleroom.reel.jump(n); }, n); await frames(reel.page, 3);
+    for (const n of [0, 4]) { const did = await reel.page.evaluate(n => { __holdthat.setManual(true); return __holdthat.reel.jump(n); }, n); await frames(reel.page, 3);
       for (const skip of [0, 300]) { const s = await filmed(reel.page, skip), bad = s.out.filter(p => !p.ok); clear.push({ size: `${vp.width}x${vp.height}`, clip: n, from: skip, did, menu: s.menu, read: s.out.length, kinds: [...new Set(s.out.map(p => p.kind))].join(), bad: bad.length, first: bad[0] }); } } }
   check('view: at 390x844 and 844x390 the suit the showreel\'s camera is with is on the screen and outside the menu\'s rectangle in every frame read, of two clips', clear.length === 8 && clear.every(c => c.did === true && c.read === 25 && c.bad === 0), clear); await reel.ctx.close();
 

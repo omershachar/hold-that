@@ -1,6 +1,6 @@
 // How much a frame costs to draw, per room and graphics level: draw calls, triangles, JS ms a frame (the render call in brackets) and the whole frame with the software GPU.
 //   node tools/render-probe.cjs --port <port> [--maps forest-watch,wilds-battle,deepwood,duel-swing-big@0] [--frames 40] [--repo <checkout with the in-game sandbox>] [--json out.json]
-// A map is a sandbox scene id (src/sim/scenes.js), opened through the game's hook (__battleroom.sandbox.load); `id@0,2` measures it only at those levels (0 Low, 1 Medium, 2 High; all three when none is named).
+// A map is a sandbox scene id (src/sim/scenes.js), opened through the game's hook (__holdthat.sandbox.load); `id@0,2` measures it only at those levels (0 Low, 1 Medium, 2 High; all three when none is named).
 // It starts its own Vite on the port (refusing 8790, the live game), on --repo (default: this checkout, so another checkout can be measured the same way), and stops it.
 // Auto quality is turned off before measuring: it would change the level in the middle of a measurement. Headless Chromium draws in software, so the frame ms is
 // only good for comparing two runs on the same machine; draw calls and triangles are exact. Run it alone: another browser job on the machine skews the ms
@@ -23,23 +23,23 @@ const QN = ['Low', 'Medium', 'High'];
     browser = await launch();
     const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' })).newPage(); page.setDefaultTimeout(300000);
     page.on('pageerror', e => console.error('page error:', e.message));
-    await page.goto(`http://127.0.0.1:${port}/`); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { timeout: 120000 });
+    await page.goto(`http://127.0.0.1:${port}/`); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { timeout: 120000 });
     for (const { id, qs } of RUNS) {
-      const err = await page.evaluate(id => { const sb = __battleroom.sandbox; if (!sb.scenes.includes(id)) return `no scene ${id}`; sb.load(id); __battleroom.setManual(true); return null; }, id); if (err) { console.error(id + ': ' + err); failed = true; continue; }
+      const err = await page.evaluate(id => { const sb = __holdthat.sandbox; if (!sb.scenes.includes(id)) return `no scene ${id}`; sb.load(id); __holdthat.setManual(true); return null; }, id); if (err) { console.error(id + ': ' + err); failed = true; continue; }
       for (const q of qs) {
         // time every frame: the frame callback (JS), the render calls inside it, and the frame with a 1-pixel read that waits for the GPU to finish
-        await page.evaluate(q => { const b = __battleroom, w = window; b.GFX.auto = false; b.applyQuality(q, 'probe'); b.setManual(true); if (b.state.paused) b.togglePause();
+        await page.evaluate(q => { const b = __holdthat, w = window; b.GFX.auto = false; b.applyQuality(q, 'probe'); b.setManual(true); if (b.state.paused) b.togglePause();
           w.__T = { render: 0, frame: 0, wall: 0, n: 0, info: null, on: false }; if (w.__wrapped) return; w.__wrapped = true;
           const wr = (o, k) => { if (!o) return; const f = o[k].bind(o); o[k] = (...a) => { if (w.__depth) return f(...a); w.__depth = 1; const t = w.performance.now(); try { return f(...a); } finally { w.__depth = 0; w.__T.render += w.performance.now() - t; } }; };
           wr(b.composer, 'render'); wr(b.renderer, 'render');
           const raf = w.__raf = w.requestAnimationFrame.bind(w), gl = b.renderer.getContext(), px = new Uint8Array(4);
           w.requestAnimationFrame = cb => raf(ts => { const t = w.performance.now(); cb(ts); const t1 = w.performance.now(); b.renderer.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const T = w.__T;
             if (T.on) { T.frame += t1 - t; T.wall += w.performance.now() - t; T.n++; const i = b.renderer.info; T.calls = Math.max(T.calls || 0, i.render.calls); T.tri = Math.max(T.tri || 0, i.render.triangles); } }); }, q);
-        const frames = n => page.evaluate(n => new Promise(r => { const b = __battleroom, w = window; let k = 0; const f = () => { if (++k > n) return r(); b.step(1); w.__raf(f); }; w.__raf(f); }), n);
+        const frames = n => page.evaluate(n => new Promise(r => { const b = __holdthat, w = window; let k = 0; const f = () => { if (++k > n) return r(); b.step(1); w.__raf(f); }; w.__raf(f); }), n);
         await frames(15); // shaders compile, chunks build
         await page.evaluate(() => { const T = window.__T; Object.assign(T, { render: 0, frame: 0, wall: 0, n: 0, calls: 0, tri: 0, on: true }); });
         await frames(N);
-        const T = await page.evaluate(() => { const w = window, b = __battleroom, T = w.__T; T.on = false; return { ...T, level: b.GFX.level }; });
+        const T = await page.evaluate(() => { const w = window, b = __holdthat, T = w.__T; T.on = false; return { ...T, level: b.GFX.level }; });
         if (T.level !== q) console.error(`${id}: asked for level ${q}, measured at ${T.level}`);
         const row = { map: id, q, frames: T.n, calls: T.calls, tri: T.tri, jsMs: +(T.frame / T.n).toFixed(2), renderMs: +(T.render / T.n).toFixed(2), frameMs: +(T.wall / T.n).toFixed(1) };
         res.push(row); console.error(JSON.stringify(row));

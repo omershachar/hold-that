@@ -44,56 +44,56 @@ async function dump(browser, mode, out) {
   // (the title's showreel off: the battle behind every menu is the ordinary one, as it was when the words were first dumped)
   await page.addInitScript(seedReelOff);
   if (MODES[mode].init) await page.addInitScript(MODES[mode].init);
-  await page.goto(url); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 });
+  await page.goto(url); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 90000 });
   const B = (fn, arg) => page.evaluate(fn, arg);
   const frame = (n = 1) => page.evaluate(n => new Promise(r => { const f = () => (--n <= 0 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
   // a pad stays "in hand" until a key or the mouse is used; nothing here uses either, but say so again before every reading
   const hand = async () => { if (mode !== 'pad' || await B(() => document.body.classList.contains('padmode'))) return; await B(() => __btn(16, 1)); await frame(2); await B(() => __btn(16, 0)); await frame(1); };
   const shot = async name => { await hand(); await frame(2); out[`${mode}/${name}`] = await B(read); };
   const click = id => B(id => document.querySelector(id).click(), id);
-  await B(() => { const b = __battleroom; b.SET.hints = 1; b.SET.diff = 1; b.QUALITY[0].scale = 0.2; b.applyQuality(0, 'words dump'); b.setManual(true);
+  await B(() => { const b = __holdthat; b.SET.hints = 1; b.SET.diff = 1; b.QUALITY[0].scale = 0.2; b.applyQuality(0, 'words dump'); b.setManual(true);
     window.__lines = []; for (const id of ['feed', 'killfeed']) new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) __lines.push(`${id}: ${n.textContent}`); }).observe(document.getElementById(id), { childList: true }); });
   await hand(); await shot('title');
-  await B(() => __battleroom.openHelp('title')); await shot('help'); await B(() => __battleroom.closeHelp());
-  await B(() => __battleroom.openSettings('title')); await shot('settings'); await B(() => __battleroom.closeSettings());
-  for (const [m, side] of [['duel', 0], ['tdm', 0], ['ctf', 0], ['survival', 0], ['survival', 1]]) { await B(([m, side]) => { const b = __battleroom; b.state.arenaMode = m; b.state.side = side; b.openArena(); }, [m, side]); await shot(`arena-${m}-${side}`); }
-  await B(() => { __battleroom.state.side = 0; __battleroom.toTitle(); });
+  await B(() => __holdthat.openHelp('title')); await shot('help'); await B(() => __holdthat.closeHelp());
+  await B(() => __holdthat.openSettings('title')); await shot('settings'); await B(() => __holdthat.closeSettings());
+  for (const [m, side] of [['duel', 0], ['tdm', 0], ['ctf', 0], ['survival', 0], ['survival', 1]]) { await B(([m, side]) => { const b = __holdthat; b.state.arenaMode = m; b.state.side = side; b.openArena(); }, [m, side]); await shot(`arena-${m}-${side}`); }
+  await B(() => { __holdthat.state.side = 0; __holdthat.toTitle(); });
   // Modes, and each drill's briefing, which is the end screen's Play again
   await click('#modesBtn'); await shot('modes'); await click('#modesBack');
-  for (let i = 0; i < 3; i++) { await B(i => { const b = __battleroom; b.startBattle(i); b.skipIntro(); b.endBattle('test', -1); b.showEnd(); }, i); await click('#retryBtn'); await shot(`brief-${i}`); await click('#briefBack'); }
+  for (let i = 0; i < 3; i++) { await B(i => { const b = __holdthat; b.startBattle(i); b.skipIntro(); b.endBattle('test', -1); b.showEnd(); }, i); await click('#retryBtn'); await shot(`brief-${i}`); await click('#briefBack'); }
   // the giants' menu, from the pause screen of the fight the title's Giants starts
-  await click('#giantsBtn'); await B(() => __battleroom.togglePause(true)); await click('#pauseGiants'); await shot('giants'); await click('#giantsBack');
+  await click('#giantsBtn'); await B(() => __holdthat.togglePause(true)); await click('#pauseGiants'); await shot('giants'); await click('#giantsBack');
   // the first flight: a new player's first Play, step by step
-  await B(() => { const b = __battleroom; b.startBattle('train', { first: true }); b.skipIntro(); b.step(2); });
-  for (let i = 0; i < 5; i++) { await shot(`first-${i + 1}`); await B(() => __battleroom.tutorialNext()); }
-  await shot('first-ready'); await B(() => __battleroom.toTitle());
+  await B(() => { const b = __holdthat; b.startBattle('train', { first: true }); b.skipIntro(); b.step(2); });
+  for (let i = 0; i < 5; i++) { await shot(`first-${i + 1}`); await B(() => __holdthat.tutorialNext()); }
+  await shot('first-ready'); await B(() => __holdthat.toTitle());
   // the Launch Room: its intro card, every step of the tutorial, the end of it, and free practice
-  await B(() => __battleroom.startBattle('train')); await shot('train-intro'); await B(() => { __battleroom.skipIntro(); __battleroom.step(2); });
-  for (let i = 0; i < 40; i++) { const at = await B(() => { const t = __battleroom.tutorial; return t.done ? -1 : t.step; }); if (at < 0) break; await shot(`tutorial-${String(at + 1).padStart(2, '0')}`); await B(() => __battleroom.tutorialNext()); }
-  await shot('tutorial-cleared'); await B(() => { const b = __battleroom; if (b.state.mode === 'play') b.endBattle('test', -1); b.showEnd(); }); await shot('end-train');
-  await B(() => { const b = __battleroom; b.toTitle(); b.startBattle('train', { practice: true }); b.skipIntro(); b.step(2); }); await shot('practice');
-  await B(() => __battleroom.togglePause(true)); await shot('practice-pause'); await B(() => { __battleroom.togglePause(false); __battleroom.toTitle(); });
+  await B(() => __holdthat.startBattle('train')); await shot('train-intro'); await B(() => { __holdthat.skipIntro(); __holdthat.step(2); });
+  for (let i = 0; i < 40; i++) { const at = await B(() => { const t = __holdthat.tutorial; return t.done ? -1 : t.step; }); if (at < 0) break; await shot(`tutorial-${String(at + 1).padStart(2, '0')}`); await B(() => __holdthat.tutorialNext()); }
+  await shot('tutorial-cleared'); await B(() => { const b = __holdthat; if (b.state.mode === 'play') b.endBattle('test', -1); b.showEnd(); }); await shot('end-train');
+  await B(() => { const b = __holdthat; b.toTitle(); b.startBattle('train', { practice: true }); b.skipIntro(); b.step(2); }); await shot('practice');
+  await B(() => __holdthat.togglePause(true)); await shot('practice-pause'); await B(() => { __holdthat.togglePause(false); __holdthat.toTitle(); });
   // each battle: the intro card, the HUD and its hints, frozen, paused, help from the pause, and its ends
   const battle = async (n, name, ends) => {
-    const start = () => B(n => { const b = __battleroom; b.toTitle(); b.startBattle(n, { side: 0 }); }, n);
-    await start(); await shot(`${name}-intro`); await B(() => { __battleroom.skipIntro(); __battleroom.step(30); }); await shot(`${name}-hud`);
-    await B(() => __battleroom.togglePause(true)); await shot(`${name}-pause`); await B(() => __battleroom.openHelp('pause')); await shot(`${name}-pause-help`); await B(() => { __battleroom.closeHelp(); __battleroom.togglePause(false); });
-    await B(() => { __battleroom.player.full = true; }); await shot(`${name}-frozen`); await B(() => { const s = __battleroom.player; s.full = false; s.disabled = true; }); await shot(`${name}-arms-frozen`);
+    const start = () => B(n => { const b = __holdthat; b.toTitle(); b.startBattle(n, { side: 0 }); }, n);
+    await start(); await shot(`${name}-intro`); await B(() => { __holdthat.skipIntro(); __holdthat.step(30); }); await shot(`${name}-hud`);
+    await B(() => __holdthat.togglePause(true)); await shot(`${name}-pause`); await B(() => __holdthat.openHelp('pause')); await shot(`${name}-pause-help`); await B(() => { __holdthat.closeHelp(); __holdthat.togglePause(false); });
+    await B(() => { __holdthat.player.full = true; }); await shot(`${name}-frozen`); await B(() => { const s = __holdthat.player; s.full = false; s.disabled = true; }); await shot(`${name}-arms-frozen`);
     for (const [result, how] of ends) {
-      await start(); await B(() => { __battleroom.skipIntro(); __battleroom.step(30); });
-      await B(([result, how]) => { const b = __battleroom; if (result) { b.state.result = { result, how, who: null }; b.state.score = b.computeScore(result, how); b.state.mode = 'outro'; } else b.endBattle(how, -1); b.showEnd(); }, [result, how]);
+      await start(); await B(() => { __holdthat.skipIntro(); __holdthat.step(30); });
+      await B(([result, how]) => { const b = __holdthat; if (result) { b.state.result = { result, how, who: null }; b.state.score = b.computeScore(result, how); b.state.mode = 'outro'; } else b.endBattle(how, -1); b.showEnd(); }, [result, how]);
       await shot(`${name}-end-${result || 'asplayed'}-${how}`);
     }
   };
   for (let i = 0; i < 3; i++) await battle(i, `drill-${i}`, i ? [['win', 'gate'], ['loss', 'freeze']] : [['win', 'gate'], ['win', 'freeze'], ['loss', 'gate'], ['loss', 'freeze'], ['draw', 'called']]);
   for (const m of ['duel', 'tdm', 'ctf', 'survival']) await battle(m, `arena-${m}`, [[null, 'time']]);
   // multiplayer: the connect form, an address nothing answers at, and the lobby of this server
-  await B(() => __battleroom.toTitle()); await click('#mpBtn'); await page.waitForFunction(() => document.getElementById('mpServerNote').textContent, null, { polling: 100, timeout: 8000 }); await shot('mp-connect');
+  await B(() => __holdthat.toTitle()); await click('#mpBtn'); await page.waitForFunction(() => document.getElementById('mpServerNote').textContent, null, { polling: 100, timeout: 8000 }); await shot('mp-connect');
   await B(() => { document.getElementById('mpName').value = 'Alpha'; document.getElementById('mpServer').value = '127.0.0.1:9'; }); await click('#mpConnectBtn');
   await page.waitForFunction(() => { const t = document.getElementById('mpStatus').textContent; return t && t !== 'Connecting…'; }, null, { polling: 100, timeout: 20000 }); await shot('mp-error');
   await B(() => { document.getElementById('mpServer').value = ''; }); await click('#mpConnectBtn');
   await page.waitForFunction(() => !document.getElementById('mpLobby').hidden, null, { polling: 100, timeout: 10000 }); await page.waitForTimeout(500); await shot('mp-lobby');
-  await B(() => __battleroom.toTitle()); await ctx.close();
+  await B(() => __holdthat.toTitle()); await ctx.close();
   if (errors.length) console.log(`${mode}: page errors`, errors.slice(0, 5));
   return errors.length;
 }

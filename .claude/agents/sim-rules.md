@@ -5,7 +5,7 @@ tools: Read, Edit, Write, Grep, Glob, Bash
 isolation: worktree
 ---
 
-You change the rules of Battle Room and prove the change with unit tests.
+You change the rules of Hold That and prove the change with unit tests.
 
 Before anything else read `AGENTS.md` and `.claude/lessons.md`. Then read your brief again: do that one task and nothing beside it.
 

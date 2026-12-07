@@ -1,13 +1,13 @@
 {
-  "name": "battleroom-desktop",
-  "productName": "Battle Room",
-  "desktopName": "battleroom.desktop",
+  "name": "hold-that-desktop",
+  "productName": "Hold That",
+  "desktopName": "hold-that.desktop",
   "version": "0.21.0",
   "private": true,
-  "description": "Battle Room as a desktop game: zero-gravity team battles, offline single player, online multiplayer.",
+  "description": "Hold That as a desktop game: zero-gravity team battles, offline single player, online multiplayer.",
   "license": "MIT",
   "author": "Omer Shachar",
-  "homepage": "https://github.com/omershachar/battleroom",
+  "homepage": "https://github.com/omershachar/hold-that",
   "main": "main.cjs",
   "scripts": {
     "app": "node prepare.cjs",
@@ -22,8 +22,8 @@
     "electron-builder": "26.18.0"
   },
   "build": {
-    "appId": "io.github.battleroom.game",
-    "productName": "Battle Room",
+    "appId": "io.github.holdthat.game",
+    "productName": "Hold That",
     "copyright": "Copyright © 2026 Omer Shachar. MIT License.",
     "directories": {
       "output": "release",
@@ -47,7 +47,7 @@
       ],
       "category": "Game",
       "synopsis": "Zero-gravity team battles",
-      "executableName": "battleroom",
+      "executableName": "hold-that",
       "maintainer": "Omer Shachar",
       "syncDesktopName": true,
       "icon": "build/icons"
@@ -64,7 +64,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Battle Room"
+      "shortcutName": "Hold That",
+      "include": "installer.nsh"
     },
     "mac": {
       "target": [
@@ -72,7 +73,7 @@
       ],
       "category": "public.app-category.action-games"
     },
-    "artifactName": "BattleRoom-${version}-${os}-${arch}.${ext}"
+    "artifactName": "HoldThat-${version}-${os}-${arch}.${ext}"
   },
   "dependencies": {
     "electron-updater": "^6.8.11"

@@ -15,12 +15,12 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 // so a fixed sleep may read the HUD before it has been redrawn at all
 const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = () => (--n <= 0 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
 // runs in the page before its own scripts: a page with no saved settings starts with these
-const seedSettings = set => { try { if (!localStorage.getItem('battleroom.settings')) localStorage.setItem('battleroom.settings', JSON.stringify(set)); } catch { } };
+const seedSettings = set => { try { if (!localStorage.getItem('hold-that.settings')) localStorage.setItem('hold-that.settings', JSON.stringify(set)); } catch { } };
 // and with the flag a first flight leaves behind: Play starts the drill, as it does for everyone but a brand-new player
-const seedFlown = () => { try { if (localStorage.getItem('battleroom.flown') === null) localStorage.setItem('battleroom.flown', 'true'); } catch { } };
-// and with the title's showreel off (main.js reads battleroom.reel where it decides to play it): the battle behind the menu is the ordinary one on its slow orbit, which every check of the
+const seedFlown = () => { try { if (localStorage.getItem('hold-that.flown') === null) localStorage.setItem('hold-that.flown', 'true'); } catch { } };
+// and with the title's showreel off (main.js reads hold-that.reel where it decides to play it): the battle behind the menu is the ordinary one on its slow orbit, which every check of the
 // title's world and camera was written against. The audit and the words dump open their pages with it too
-const seedReelOff = () => { try { if (localStorage.getItem('battleroom.reel') === null) localStorage.setItem('battleroom.reel', 'false'); } catch { } };
+const seedReelOff = () => { try { if (localStorage.getItem('hold-that.reel') === null) localStorage.setItem('hold-that.reel', 'false'); } catch { } };
 // every context a suite opens is a player who has flown, on a title with no showreel; newContext({ newPlayer: true, ... }) is the one who has not flown, and newContext({ reel: true, ... })
 // the one whose first title plays the reel, as a visitor's does. Returns the browser's own newContext
 // SLOW: drawn in software the page's first picture is one frame of many seconds (every material built at once: 50 to 85 s seen on a runner), and the menu is on the screen before it, so a
@@ -33,20 +33,20 @@ function flownPlayers(browser) {
 }
 // runs in the page, in a giants' fight with the clock held (setManual(true)): the pilot is stood at the feet of the nearest giant still up, tick after tick,
 // until it has put him Out. Nothing here freezes him: the giant does. Returns whether he is Out and whether the giants' menu was already up
-const outByGiant = () => { const b = __battleroom, w = b.world, s = b.player, near = () => w.giants.filter(g => !g.down).sort((x, y) => x.pos.distanceTo(s.pos) - y.pos.distanceTo(s.pos))[0];
+const outByGiant = () => { const b = __holdthat, w = b.world, s = b.player, near = () => w.giants.filter(g => !g.down).sort((x, y) => x.pos.distanceTo(s.pos) - y.pos.distanceTo(s.pos))[0];
   for (let n = 0; n < 3600 && !s.full; n++) { const g = near(); if (g) { s.pos.set(g.pos.x, s.pos.y, g.pos.z + 3); s.vel.set(0, 0, 0); } b.step(1); }
   return { out: s.full, menuYet: !document.getElementById('giants').hidden }; };
 
 // Two browsers in one duel on the server at url, both past the intro and playing: Alpha hosts, Bravo joins from the list.
 // label names the checks in the page's quality log. Returns each one's context and page.
 async function openDuel({ browser, url, watch, viewport, label }) {
-  const open = async name => { const c = await browser.newContext({ viewport }), p = await c.newPage(); watch(p); await p.goto(url); await p.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 }); await p.evaluate(label => { const b = __battleroom; b.QUALITY[0].scale = 0.3; b.applyQuality(0, label); }, label); await p.click('#mpBtn'); await p.fill('#mpName', name); await p.click('#mpConnectBtn'); await p.waitForFunction(() => !document.getElementById('mpLobby').hidden, null, { polling: 100, timeout: 8000 }); return { c, p }; };
+  const open = async name => { const c = await browser.newContext({ viewport }), p = await c.newPage(); watch(p); await p.goto(url); await p.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 90000 }); await p.evaluate(label => { const b = __holdthat; b.QUALITY[0].scale = 0.3; b.applyQuality(0, label); }, label); await p.click('#mpBtn'); await p.fill('#mpName', name); await p.click('#mpConnectBtn'); await p.waitForFunction(() => !document.getElementById('mpLobby').hidden, null, { polling: 100, timeout: 8000 }); return { c, p }; };
   const A = await open('Alpha'), G = await open('Bravo'), pa = A.p, pb = G.p;
   await pa.click('#mpBattle button[data-v="duel"]'); await pa.click('#mpCreate'); await pa.waitForFunction(() => !document.getElementById('mpRoom').hidden, null, { polling: 100, timeout: 8000 });
   const code = await pa.evaluate(() => document.getElementById('mpRoomCode').textContent);
   await pb.waitForFunction(c => !!document.querySelector(`#mpRooms button[data-code="${c}"]`), code, { polling: 100, timeout: 8000 }); await pb.locator(`#mpRooms button[data-code="${code}"]`).dispatchEvent('click'); // not a real click: the list is written again every three seconds, and on a slow page the button never holds still for one
   await pa.waitForFunction(() => document.querySelectorAll('#mpSides li:not(.away)').length === 2, null, { polling: 100, timeout: 8000 }); await pa.click('#mpStart');
-  for (const pg of [pa, pb]) { await pg.waitForFunction(() => ['intro', 'play'].includes(__battleroom.state.mode), null, { polling: 100, timeout: 8000 }); await pg.evaluate(() => __battleroom.skipIntro()); await pg.waitForFunction(() => __battleroom.state.mode === 'play', null, { polling: 100, timeout: 8000 }); }
+  for (const pg of [pa, pb]) { await pg.waitForFunction(() => ['intro', 'play'].includes(__holdthat.state.mode), null, { polling: 100, timeout: 8000 }); await pg.evaluate(() => __holdthat.skipIntro()); await pg.waitForFunction(() => __holdthat.state.mode === 'play', null, { polling: 100, timeout: 8000 }); }
   return { A, G, pa, pb };
 }
 

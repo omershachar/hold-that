@@ -1,7 +1,10 @@
 name: Desktop update proof
 # By hand: proves on a real Windows machine that (a) a new installer run over an installed old release replaces it and
 # keeps the player's saves, and (b) an installed game with a feed address fetches a newer version and installs it on
-# closing. The versions are made up here, in the runner's working copy only. tools/desktop-update-check.cjs is each step.
+# closing. The old release (v0.21.0) is the game under its first name, "Battle Room": (a) also proves that the installer
+# leaves one game, named Hold That, with no folder, shortcut or installed-programs entry of the old name beside it, and
+# that the saves written under the old name are read under the new one.
+# The versions are made up here, in the runner's working copy only. tools/desktop-update-check.cjs is each step.
 on:
   workflow_dispatch:
     inputs:
@@ -43,7 +46,7 @@ jobs:
 
       - name: Build the next version, with a feed address
         timeout-minutes: 15
-        env: { BATTLEROOM_UPDATES_URL: "http://127.0.0.1:${{ env.FEED_PORT }}/" }
+        env: { HOLDTHAT_UPDATES_URL: "http://127.0.0.1:${{ env.FEED_PORT }}/" }
         run: |
           node tools/desktop-update-check.cjs set-version "${{ steps.v.outputs.mid }}"
           npm run build
@@ -78,4 +81,7 @@ jobs:
 
       - name: What the updater wrote
         if: always()
-        run: cat "$APPDATA/Battle Room/update.log" || true
+        run: |
+          ls "$APPDATA" | grep -i -E "battle|hold" || true
+          cat "$APPDATA/Hold That/saves-carried.json" || true
+          cat "$APPDATA/Hold That/update.log" || true

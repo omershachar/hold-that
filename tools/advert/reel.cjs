@@ -20,7 +20,7 @@ const probe = () => {
   const f = () => {
     const t = performance.now(), dt = t - last; last = t; requestAnimationFrame(f); try { mark(t); } catch { }
     try {
-      const b = window.__battleroom; if (!b || !b.world || !b.camera || !b.reel) return; const r = b.reel, w = b.world, cam = b.camera; V = V || new b.THREE.Vector3(); D = D || new b.THREE.Vector3();
+      const b = window.__holdthat; if (!b || !b.world || !b.camera || !b.reel) return; const r = b.reel, w = b.world, cam = b.camera; V = V || new b.THREE.Vector3(); D = D || new b.THREE.Vector3();
       const at = s => { if (!s) return [null, null, 0, null]; const p = s.rpos || s.pos; V.copy(p).applyMatrix4(cam.matrixWorldInverse); const front = V.z < 0 ? 1 : 0; V.copy(p).project(cam); return [Math.round((V.x + 1) / 2 * innerWidth), Math.round((1 - V.y) / 2 * innerHeight), front, +cam.position.distanceTo(p).toFixed(2)]; };
       // (the star is the clip's own: a clip may star another soldier than the first)
       const sid = ((r.clips || [])[r.clip] || {}).star ?? 1, star = w.soldiers[sid], oid = r.look != null && r.look !== sid ? r.look : r.on != null && r.on !== sid ? r.on : null; cam.getWorldDirection(D);
@@ -86,26 +86,26 @@ async function take(browser, name, vw, vh, touch, all) {
   const note = (what, more) => { const line = `${now().toFixed(2)}s  ${what}${more !== undefined ? '  ' + JSON.stringify(more) : ''}`; notes.push(line); console.log(`  [${name}] ${line}`); };
   page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(url, { waitUntil: 'commit' }); note('the page answered');
-  await until(page, () => window.__battleroom && __battleroom.state.mode === 'title' && !document.getElementById('title').hidden, 90000); note('the title is up');
-  const started = await until(page, () => __battleroom.reel.playing && __battleroom.reel.clip === 0, 30000); note(started ? 'the reel plays by itself' : 'THE REEL DID NOT START', await page.evaluate(() => { const r = __battleroom.reel; return { clip: r.clip, kind: r.kind, tick: r.tick, touch: document.body.classList.contains('touch') }; }));
+  await until(page, () => window.__holdthat && __holdthat.state.mode === 'title' && !document.getElementById('title').hidden, 90000); note('the title is up');
+  const started = await until(page, () => __holdthat.reel.playing && __holdthat.reel.clip === 0, 30000); note(started ? 'the reel plays by itself' : 'THE REEL DID NOT START', await page.evaluate(() => { const r = __holdthat.reel; return { clip: r.clip, kind: r.kind, tick: r.tick, touch: document.body.classList.contains('touch') }; }));
   const menu = await page.evaluate(() => { const r = document.querySelector('#title .title-col').getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; }); note('the menu column', menu);
   // where the page's opening went, as the game times it (reel.times.boot), with the browser's own marks beside it
-  const boot = await page.evaluate(() => ({ ...__battleroom.reel.times.boot, paint: Object.fromEntries(performance.getEntriesByType('paint').map(p => [p.name, Math.round(p.startTime)])), nav: (n => n ? { responseEnd: Math.round(n.responseEnd), domContentLoaded: Math.round(n.domContentLoadedEventEnd), load: Math.round(n.loadEventEnd) } : null)(performance.getEntriesByType('navigation')[0]) })); note('the opening', boot);
+  const boot = await page.evaluate(() => ({ ...__holdthat.reel.times.boot, paint: Object.fromEntries(performance.getEntriesByType('paint').map(p => [p.name, Math.round(p.startTime)])), nav: (n => n ? { responseEnd: Math.round(n.responseEnd), domContentLoaded: Math.round(n.domContentLoadedEventEnd), load: Math.round(n.loadEventEnd) } : null)(performance.getEntriesByType('navigation')[0]) })); note('the opening', boot);
   // the clips the page plays, in its order: the reel may leave some of the data's clips out
-  const played = await page.evaluate(() => __battleroom.reel.clips), ix = played.map(p => all.clips.findIndex(c => c.from === p.from && c.to === p.to && c.star === p.star));
+  const played = await page.evaluate(() => __holdthat.reel.clips), ix = played.map(p => all.clips.findIndex(c => c.from === p.from && c.to === p.to && c.star === p.star));
   if (ix.length && ix.every(i => i >= 0)) data = { clips: ix.map(i => all.clips[i]), plans: ix.map(i => all.plans[i]), kills: ix.map(i => all.kills[i]) }; note('the reel plays the data\'s clips', ix.map(i => i + 1));
-  const read = () => page.evaluate(() => { const r = __battleroom.reel; return { clip: r.clip, playing: r.playing, kind: r.kind, tick: r.tick }; });
+  const read = () => page.evaluate(() => { const r = __holdthat.reel; return { clip: r.clip, playing: r.playing, kind: r.kind, tick: r.tick }; });
   // desk: all six, left alone. A phone: clip 1 left alone, then clip 4 asked for
   const want = touch ? [0, 1, 3] : data.clips.map((c, i) => i); let seen = -1, shot = null;
   for (const n of want) {
-    if (touch && n > seen + 1) note('jump(' + n + ')', await page.evaluate(n => __battleroom.reel.jump(n), n));
+    if (touch && n > seen + 1) note('jump(' + n + ')', await page.evaluate(n => __holdthat.reel.jump(n), n));
     const end = now() + 40; let was = false;
     while (now() < end) { const r = await read(); if (r.clip === n) { if (!was) { was = true; seen = n; note('clip ' + (n + 1) + ' is on', r); } if (r.kind !== shot) shot = r.kind; } else if (was) break; await wait(50); }
     if (!was) note('CLIP ' + (n + 1) + ' NEVER CAME');
   }
   await wait(1200); note('after the last clip', await read());
-    const rows = await page.evaluate(() => window.__F), fps = await page.evaluate(() => __battleroom.fps); note('the page says', { fps: fps && +(+fps).toFixed(1), rows: rows.length, errors: errors.slice(0, 4) });
-  const times = await page.evaluate(() => JSON.parse(JSON.stringify(__battleroom.reel.times)));
+    const rows = await page.evaluate(() => window.__F), fps = await page.evaluate(() => __holdthat.fps); note('the page says', { fps: fps && +(+fps).toFixed(1), rows: rows.length, errors: errors.slice(0, 4) });
+  const times = await page.evaluate(() => JSON.parse(JSON.stringify(__holdthat.reel.times)));
   await ctx.close(); const raw = path.join(tmp, fs.readdirSync(tmp).find(f => f.endsWith('.webm')));
   const sync = syncOf(raw); console.log(`  [${name}] the film against the page's clock: ` + JSON.stringify(sync));
   const res = { name, size: `${vw}x${vh}`, touch, menu, sync, times: { ...times, boot: { ...times.boot, paint: boot.paint, nav: boot.nav } }, clips: {}, cuts: [] }, pre = touch ? name + '-' : '';

@@ -1550,7 +1550,7 @@ function attractCamera(now) {
 // clips: what is played, in turn. dirs: a director a clip, made when it is first shown. on: a clip's world is the one on screen; i: which clip; start: the tick it was shown from; done: ticks of reel
 // shown before it. next: { i, world, ready }: the clip after it, a world of its own stepped toward its first tick a slice a frame and never drawn before the cut. shot: the director's shot this
 // frame; rig: the camera (reel.js rigStep), which may film that shot another way (rig.kind, rig.why)
-// times: where the milliseconds go, for whoever films it (__battleroom.reel.times): at the page's opening, making the first clip's world, stepping it to the clip, starting its battle, the
+// times: where the milliseconds go, for whoever films it (__holdthat.reel.times): at the page's opening, making the first clip's world, stepping it to the clip, starting its battle, the
 // first picture drawn (every material is built in it) and the second, and when the menu came up since the page began; at each cut, starting the battle and drawing its first picture
 const REEL = { clips: reelPicked(reelClips(SHOWREEL)), dirs: [], on: false, i: -1, start: 0, done: 0, next: null, shot: null, rig: makeRig(), hold: null, trailW: null, timing: null, times: { boot: {}, cuts: [] } };
 // REEL_BOOT: milliseconds the first clip may be stepped toward its start in one go when the page opens (not there by then: it is made ready behind the ordinary battle). REEL_SLICE: ticks a
@@ -1574,7 +1574,7 @@ function reelEnd() { const m = state.mode; startBattle(0, { attract: true }); st
 // the first title of a visit: the first clip at once when its start is near enough to step to, else the ordinary battle while the clip is made ready behind it
 function reelBegin() {
   // (the clip it opens on is one whose start is soon stepped to, so the first picture anybody sees is the reel's: the best clip may start 45 s into its battle, a second of black away)
-  // (battleroom.reel stored as false: no reel on this browser. The browser checks open their pages so, and name the one page that is to play it)
+  // (hold-that.reel stored as false: no reel on this browser. The browser checks open their pages so, and name the one page that is to play it)
   const n = REEL.clips.length && !reelCalm() && store.get('reel', true) ? reelFirst(REEL.clips) : -1, c = REEL.clips[n]; if (!c) { startBattle(0, { attract: true }); return; }
   const B = REEL.times.boot, t0 = performance.now(), w = clipWorld(c), t1 = performance.now(); REEL.done = 0; B.clip = n; B.at = +t0.toFixed(0); B.worldMs = +(t1 - t0).toFixed(1);
   const there = catchUp(w, c.from, { ms: REEL_BOOT[isTouch ? 1 : 0], now: () => performance.now() }), t2 = performance.now(); B.stepMs = +(t2 - t1).toFixed(1); B.stepped = w.tick; B.there = there;
@@ -1881,7 +1881,7 @@ function loadRecording(text, name) {
 // the sword lab's truth (lab.js): the blade as the rules test it, drawn over the game, and a readout of each swing. A switch in the World tab; on by itself in the lab's scenes.
 // Built again with each world (the overlay lives in the scene the world is drawn in)
 function labOff() { if (SBX.lab) SBX.lab.dispose(); SBX.lab = null; $('sbxLab').hidden = true; delete $('sbxLab').dataset.html; }
-function setTruth(on) { labOff(); SBX.truth = !!on && sbxOn(); if (SBX.truth) SBX.lab = makeLab(window.__battleroom); SBP.render(); }
+function setTruth(on) { labOff(); SBX.truth = !!on && sbxOn(); if (SBX.truth) SBX.lab = makeLab(window.__holdthat); SBP.render(); }
 function drawLab() {
   const el = $('sbxLab'), me = mySoldier() || (seatWas != null && world.pilots[seatWas] ? world.pilots[seatWas].soldier : null), html = labHtml(SBX.lab, me ? me.id : -1, WORDS.sbx.lab);
   el.hidden = false; if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
@@ -2188,9 +2188,9 @@ document.addEventListener('click', e => {
 renderMatch();
 $('gameVersion').textContent = `v${__APP_VERSION__}`;
 // the desktop app says when a newer version is waiting (desktop/preload.cjs); in a browser there is nobody to ask
-if (window.battleroomDesktop) { const note = u => { if (u) { $('updateNote').textContent = say(u.ready ? WORDS.update.ready : WORDS.update.out, u); $('updateNote').hidden = false; } }; window.battleroomDesktop.onUpdate(note); window.battleroomDesktop.update().then(note, () => { }); }
+if (window.holdthatDesktop) { const note = u => { if (u) { $('updateNote').textContent = say(u.ready ? WORDS.update.ready : WORDS.update.out, u); $('updateNote').hidden = false; } }; window.holdthatDesktop.onUpdate(note); window.holdthatDesktop.update().then(note, () => { }); }
 // the game's name is written in words.js: the wordmark's two parts, the mark beside it (logo.js) and the page's title
-$('titleName').innerHTML = WORDS.title.name.map((p, i) => `<span class="n${i}">${esc(p)}</span>`).join(''); document.title = WORDS.title.name.join('').replace(/^(.)(.*)$/, (m, a, b) => a.toUpperCase() + b.toLowerCase());
+$('titleName').innerHTML = WORDS.title.name.map((p, i) => `<span class="n${i}">${esc(p)}</span>`).join('&nbsp;'); document.title = WORDS.title.name.join(' ');
 $('logoMark').innerHTML = LOGO_MARK; // the title's words and mark are in. It is shown, and its menu rises (style.css `#title.ready`), with the first picture of the battle behind it (titleUp, from the first frame drawn): a slow load is never a menu without its logo that then jumps, nor a menu over a black screen that the room then pops into
 
 /* quick help: the controls as they are bound right now, and what to do with them */
@@ -2390,7 +2390,7 @@ window.addEventListener('visibilitychange', () => { Audio.pageShown(); if (docum
 { const code = new URLSearchParams(location.search).get('watch'); if (code) openMp().then(connectOnce).then(() => { if (net) watchCode(code); }); }
 
 /* ================= debug hook (used by the headless browser tests) ================= */
-window.__battleroom = {
+window.__holdthat = {
   THREE, state, P, FX, SET, GFX, QUALITY, applyQuality, BATTLES, TRAINING, tutorial, DIFF, store,
   get world() { return world; }, get player() { const p = this.pilot; return p ? p.soldier : null; }, get pilot() { return world && world.pilots[seatWas ?? myPilot]; }, // seatWas: yours still, while you watch your own battle (spectate)
   input, get fps() { return fps; },
@@ -2427,4 +2427,4 @@ window.__battleroom = {
 // (after the title's first frames: a room built before the first picture is drawn compiles its instanced materials wrong)
 { const q = new URLSearchParams(location.hash.slice(1)), id = q.get('sandbox'); if (id && sceneById(id)) requestAnimationFrame(() => requestAnimationFrame(() => { loadScene(id); const k = readKnobs(x => q.get(x)); if (Object.keys(k).length) TP.set({ ...TP.vals, ...k }); })); }
 // the workbench's relay (tools/bench-relay.mjs, `mise run sandbox`): development only, so no build holds it
-if (import.meta.env.DEV) import('./benchlink.js').then(m => m.connectBench(window.__battleroom, { say: t => log(t, 'gold') })).catch(() => { });
+if (import.meta.env.DEV) import('./benchlink.js').then(m => m.connectBench(window.__holdthat, { say: t => log(t, 'gold') })).catch(() => { });

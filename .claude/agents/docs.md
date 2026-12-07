@@ -5,7 +5,7 @@ tools: Read, Edit, Write, Grep, Glob, Bash
 isolation: worktree
 ---
 
-You keep the documentation of Battle Room true and short.
+You keep the documentation of Hold That true and short.
 
 Before anything else read `AGENTS.md` and `.claude/lessons.md`. Then read your brief again: do that one task and nothing beside it.
 

@@ -8,17 +8,17 @@ const { wait, frames } = require('./e2e-lib.cjs');
 async function renderChecks({ browser, url, check, watch }) {
   const phone = async (settings, viewport = { width: 844, height: 390 }) => {
     const ctx = await browser.newContext({ viewport, hasTouch: true, isMobile: true, deviceScaleFactor: 3 });
-    await ctx.addInitScript(s => { localStorage.setItem('battleroom.settings', JSON.stringify(s)); }, settings);
+    await ctx.addInitScript(s => { localStorage.setItem('hold-that.settings', JSON.stringify(s)); }, settings);
     const page = await ctx.newPage(); watch(page); const cdp = await ctx.newCDPSession(page);
-    await page.goto(url); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 });
+    await page.goto(url); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 90000 });
     const tap = async sel => { const b = await page.locator(sel).evaluate(e => { e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }); const t = Date.now() / 1000;
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [b], timestamp: t }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: t + 0.06 }); await wait(250); };
     return { ctx, page, tap, B: (fn, arg) => page.evaluate(fn, arg) };
   };
-  const target = B => B(() => { const b = __battleroom, rt = b.composer.renderTarget1, c = b.renderer.domElement; return { level: b.GFX.level, target: [Math.floor(rt.width), Math.floor(rt.height)], samples: rt.samples, canvas: [c.width, c.height], note: document.getElementById('qualityNote').textContent }; });
+  const target = B => B(() => { const b = __holdthat, rt = b.composer.renderTarget1, c = b.renderer.domElement; return { level: b.GFX.level, target: [Math.floor(rt.width), Math.floor(rt.height)], samples: rt.samples, canvas: [c.width, c.height], note: document.getElementById('qualityNote').textContent }; });
   const same = t => t.target[0] === t.canvas[0] && t.target[1] === t.canvas[1];
   // what QUALITY says a level draws on this page's viewport: three's setSize floors css size x scale, and Settings names the level and its scale
-  const rule = async (page, B, v) => { const q = await B(v => { const q = __battleroom.QUALITY[v]; return { name: q.name, scale: q.scale, msaa: q.msaa }; }, v), vp = page.viewportSize();
+  const rule = async (page, B, v) => { const q = await B(v => { const q = __holdthat.QUALITY[v]; return { name: q.name, scale: q.scale, msaa: q.msaa }; }, v), vp = page.viewportSize();
     return { canvas: [Math.floor(vp.width * q.scale), Math.floor(vp.height * q.scale)], samples: q.msaa, say: `${q.name} at ${q.scale.toFixed(2)}x` }; };
   const drawsAs = (t, r) => same(t) && t.canvas[0] === r.canvas[0] && t.canvas[1] === r.canvas[1] && t.samples === r.samples;
   // the page's own requestAnimationFrame hands the real frame() a display's timestamps, slowly, starting from the game's first request. __jump(ms) puts a gap in front of the next frame
@@ -27,7 +27,7 @@ async function renderChecks({ browser, url, check, watch }) {
 
   /* ---------- the composer draws what Settings says ---------- */
   { const { ctx, page, tap, B } = await phone({ quality: 0 });
-    await tap('#settingsBtn'); await B(() => __battleroom.showTab('screen')); // Graphics quality is on Settings → Screen
+    await tap('#settingsBtn'); await B(() => __holdthat.showTab('screen')); // Graphics quality is on Settings → Screen
     const taps = []; for (const v of [1, 2, 1, 0]) { await tap(`#sQuality button[data-v="${v}"]`); await frames(page, 2); const t = await target(B), r = await rule(page, B, v); taps.push({ v, ok: t.level === v && drawsAs(t, r) && t.note.includes(r.say), ...t, want: r }); }
     check('render: tapping Medium, High, Medium and Low in Settings makes the composer\'s target the canvas at that level\'s scale and samples at dpr 3, and Settings says so', taps.every(t => t.ok), taps);
     // turning the phone keeps the scale
@@ -38,7 +38,7 @@ async function renderChecks({ browser, url, check, watch }) {
 
   /* ---------- Dead Orbit's vents leave nothing behind ---------- */
   { const { ctx, page, B } = await phone({ quality: 0 });
-    const start = async n => { await B(n => __battleroom.startBattle(n, { side: 0 }), n); await frames(page, 3); return B(() => { const b = __battleroom, seen = new Set(); let vents = 0; b.camera.parent.traverse(o => { if (o.geometry && o.geometry.parameters && o.geometry.parameters.radiusTop === 2.2) { vents++; seen.add(o.geometry); } }); return { ...b.renderer.info.memory, vents, discs: seen.size }; }); };
+    const start = async n => { await B(n => __holdthat.startBattle(n, { side: 0 }), n); await frames(page, 3); return B(() => { const b = __holdthat, seen = new Set(); let vents = 0; b.camera.parent.traverse(o => { if (o.geometry && o.geometry.parameters && o.geometry.parameters.radiusTop === 2.2) { vents++; seen.add(o.geometry); } }); return { ...b.renderer.info.memory, vents, discs: seen.size }; }); };
     await start('survival'); const runs = []; for (let i = 0; i < 4; i++) runs.push(await start('survival'));
     const other = await start('tdm');
     check('render: Dead Orbit over three more restarts keeps geometries and textures level with ten vents on one shared disc, and another battle has no vents', runs.every(r => r.geometries === runs[0].geometries && r.textures === runs[0].textures && r.vents === 10 && r.discs === 1) && other.vents === 0, { runs, other });
@@ -46,32 +46,32 @@ async function renderChecks({ browser, url, check, watch }) {
 
   /* ---------- auto quality: a real Settings tap, the real frame loop, a stated frame rate ---------- */
   { const { ctx, page, tap, B } = await phone({ quality: 1 });
-    await B(() => __battleroom.forceFps(60)); await tap('#settingsBtn'); await B(() => __battleroom.showTab('screen')); await tap('#sQuality button[data-v="-1"]'); await tap('#settingsClose');
-    const auto = await B(() => ({ auto: __battleroom.GFX.auto, level: __battleroom.GFX.level, mode: __battleroom.state.mode })); check('render: tapping Auto on a phone starts at Medium', auto.auto && auto.level === 1 && auto.mode === 'title', auto);
-    await wait(18000); const calm = await B(() => ({ level: __battleroom.GFX.level, streak: __battleroom.GFX.highStreak })); check('render: 18 s at 60 fps on the calm title do not climb: it only draws half its frames', calm.level === 1 && calm.streak === 0, calm);
-    await B(() => { const b = __battleroom; b.startBattle('tdm', { side: 0 }); b.skipIntro(); b.setManual(true); }); await page.waitForFunction(() => __battleroom.state.mode === 'play', null, { polling: 100, timeout: 30000 });
+    await B(() => __holdthat.forceFps(60)); await tap('#settingsBtn'); await B(() => __holdthat.showTab('screen')); await tap('#sQuality button[data-v="-1"]'); await tap('#settingsClose');
+    const auto = await B(() => ({ auto: __holdthat.GFX.auto, level: __holdthat.GFX.level, mode: __holdthat.state.mode })); check('render: tapping Auto on a phone starts at Medium', auto.auto && auto.level === 1 && auto.mode === 'title', auto);
+    await wait(18000); const calm = await B(() => ({ level: __holdthat.GFX.level, streak: __holdthat.GFX.highStreak })); check('render: 18 s at 60 fps on the calm title do not climb: it only draws half its frames', calm.level === 1 && calm.streak === 0, calm);
+    await B(() => { const b = __holdthat; b.startBattle('tdm', { side: 0 }); b.skipIntro(); b.setManual(true); }); await page.waitForFunction(() => __holdthat.state.mode === 'play', null, { polling: 100, timeout: 30000 });
     const t0 = Date.now();
     // Auto quality judges a second only when no frame in it took longer than one (a longer gap is boot, or a phone waking). A runner whose software renderer is slower than that can never be judged,
     // up or down: then these say so and stand aside, and are not failures. The decisions themselves are in test/autoquality.test.mjs
     const worstFrame = () => B(() => new Promise(r => { let last = performance.now(), worst = 0, n = 0; const f = () => { const now = performance.now(); worst = Math.max(worst, now - last); last = now; if (++n < 12) requestAnimationFrame(f); else r(+(worst / 1000).toFixed(2)); }; requestAnimationFrame(f); }));
     const tooSlow = async what => { const g = await worstFrame(); if (g <= 0.9) return false; console.log(`SKIP  render: ${what}: a frame takes ${g} s here, and auto quality judges no second with a frame over one second in it`); return true; };
-    const climbed = await page.waitForFunction(() => __battleroom.GFX.level === 2, null, { polling: 100, timeout: 120000 }).then(() => true, () => false);
+    const climbed = await page.waitForFunction(() => __holdthat.GFX.level === 2, null, { polling: 100, timeout: 120000 }).then(() => true, () => false);
     if (climbed || !(await tooSlow('the climb to High'))) {
       const took = (Date.now() - t0) / 1000; await frames(page, 2); const up = await target(B);
       const high = await rule(page, B, 2); check('render: about 15 s at 60 fps climbs to High, and the composer goes with it', took >= 13 && up.level === 2 && same(up) && up.canvas[0] === high.canvas[0] && up.samples === high.samples, { seconds: +took.toFixed(1), ...up, want: high });
-      await B(() => __battleroom.forceFps(30)); const stepped = await page.waitForFunction(() => __battleroom.GFX.level === 1, null, { polling: 100, timeout: 180000 }).then(() => true, () => false);
+      await B(() => __holdthat.forceFps(30)); const stepped = await page.waitForFunction(() => __holdthat.GFX.level === 1, null, { polling: 100, timeout: 180000 }).then(() => true, () => false);
       if (stepped || !(await tooSlow('the step back to Medium'))) {
         await frames(page, 2); const down = await target(B), medium = await rule(page, B, 1);
-        check('render: slow seconds step back to Medium at 1x, and the feed says so', down.level === 1 && same(down) && down.canvas[0] === medium.canvas[0] && await B(() => __battleroom.GFX.stepped && /Graphics set to Medium/.test(document.getElementById('feed').textContent)), { ...down, want: medium });
+        check('render: slow seconds step back to Medium at 1x, and the feed says so', down.level === 1 && same(down) && down.canvas[0] === medium.canvas[0] && await B(() => __holdthat.GFX.stepped && /Graphics set to Medium/.test(document.getElementById('feed').textContent)), { ...down, want: medium });
       }
     }
     await ctx.close(); }
 
   /* ---------- the calm title. A real 60 Hz can't happen on software rendering, so the real frame() runs on the clock above: drawn frames, the fps and the sim's time are all read against that clock ---------- */
   const rates = async (touch, hz, seconds) => { const ctx = await browser.newContext({ viewport: { width: 320, height: 180 }, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1 });
-    await ctx.addInitScript(() => localStorage.setItem('battleroom.settings', JSON.stringify({ quality: 0 }))); await ctx.addInitScript(clocked, hz);
-    const page = await ctx.newPage(); watch(page); await page.goto(url); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 });
-    const read = () => page.evaluate(() => ({ clock: __clock, n: __n, drawn: __battleroom.renderer.info.render.frame, sim: __battleroom.world.time, fps: __battleroom.fps, attract: __battleroom.state.attract }));
+    await ctx.addInitScript(() => localStorage.setItem('hold-that.settings', JSON.stringify({ quality: 0 }))); await ctx.addInitScript(clocked, hz);
+    const page = await ctx.newPage(); watch(page); await page.goto(url); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 90000 });
+    const read = () => page.evaluate(() => ({ clock: __clock, n: __n, drawn: __holdthat.renderer.info.render.frame, sim: __holdthat.world.time, fps: __holdthat.fps, attract: __holdthat.state.attract }));
     const a = await read(); await page.waitForFunction(end => __clock >= end, a.clock + seconds * 1000, { polling: 250, timeout: 300000 }); const e = await read(); await ctx.close(); const s = (e.clock - a.clock) / 1000;
     return { hz, display: +((e.n - a.n) / s).toFixed(1), drawn: +((e.drawn - a.drawn) / s).toFixed(1), simPerSecond: +((e.sim - a.sim) / s).toFixed(2), fps: +e.fps.toFixed(1), attract: e.attract }; };
   const phones = []; for (const hz of [60, 120, 30]) phones.push(await rates(true, hz, 2.5));
@@ -79,23 +79,23 @@ async function renderChecks({ browser, url, check, watch }) {
   check('render: a phone at 60, 120 or 30 Hz draws the title at about 30 fps with its battle in real time and fps reading the display rate, and a desktop still draws every frame of it',
     phones.every(r => r.attract && Math.abs(r.drawn - 30) <= 2 && Math.abs(r.simPerSecond - 1) <= 0.1 && Math.abs(r.fps - r.hz) <= r.hz * 0.1) && plain.attract && Math.abs(plain.drawn - 60) <= 3 && Math.abs(plain.simPerSecond - 1) <= 0.1, { phones, plain });
   /* ---------- a size change draws at once on the calm title, where the next frame might have been skipped ---------- */
-  { const ctx = await browser.newContext({ viewport: { width: 320, height: 180 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }); await ctx.addInitScript(() => localStorage.setItem('battleroom.settings', JSON.stringify({ quality: 0 }))); await ctx.addInitScript(clocked, 60);
-    const page = await ctx.newPage(); watch(page); await page.goto(url); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 });
+  { const ctx = await browser.newContext({ viewport: { width: 320, height: 180 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }); await ctx.addInitScript(() => localStorage.setItem('hold-that.settings', JSON.stringify({ quality: 0 }))); await ctx.addInitScript(clocked, 60);
+    const page = await ctx.newPage(); watch(page); await page.goto(url); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 90000 });
     // from the frame just after a draw, does the very next frame draw?
-    const nextDraws = act => page.evaluate(act => new Promise(done => { const b = __battleroom, info = b.renderer.info.render; let was = info.frame; const seek = () => { if (info.frame === was) { was = info.frame; return requestAnimationFrame(seek); } const f = info.frame; if (act === 'quality') b.applyQuality(0, 'check'); if (act === 'resize') dispatchEvent(new Event('resize')); requestAnimationFrame(() => done(info.frame - f)); }; requestAnimationFrame(seek); }), act);
+    const nextDraws = act => page.evaluate(act => new Promise(done => { const b = __holdthat, info = b.renderer.info.render; let was = info.frame; const seek = () => { if (info.frame === was) { was = info.frame; return requestAnimationFrame(seek); } const f = info.frame; if (act === 'quality') b.applyQuality(0, 'check'); if (act === 'resize') dispatchEvent(new Event('resize')); requestAnimationFrame(() => done(info.frame - f)); }; requestAnimationFrame(seek); }), act);
     const none = await nextDraws(null), quality = await nextDraws('quality'), size = await nextDraws('resize');
     check('render: on the calm title the frame after a draw is skipped, unless the quality or the size just changed', none === 0 && quality === 1 && size === 1, { none, quality, size });
     await ctx.close(); }
 
   /* ---------- the real fps measure with real gaps in the clock: no forceFps here ---------- */
-  { const ctx = await browser.newContext({ viewport: { width: 320, height: 180 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }); await ctx.addInitScript(() => localStorage.setItem('battleroom.settings', JSON.stringify({ quality: -1, map: 'steel' }))); await ctx.addInitScript(clocked, 60);
-    const page = await ctx.newPage(); watch(page); await page.goto(url); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title' && __n > 5, null, { polling: 250, timeout: 90000 });
-    const G = () => page.evaluate(() => { const g = __battleroom.GFX; return { auto: g.auto, level: g.level, stepped: g.stepped, low: g.lowStreak, high: g.highStreak, fps: +__battleroom.fps.toFixed(1) }; });
+  { const ctx = await browser.newContext({ viewport: { width: 320, height: 180 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }); await ctx.addInitScript(() => localStorage.setItem('hold-that.settings', JSON.stringify({ quality: -1, map: 'steel' }))); await ctx.addInitScript(clocked, 60);
+    const page = await ctx.newPage(); watch(page); await page.goto(url); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title' && __n > 5, null, { polling: 250, timeout: 90000 });
+    const G = () => page.evaluate(() => { const g = __holdthat.GFX; return { auto: g.auto, level: g.level, stepped: g.stepped, low: g.lowStreak, high: g.highStreak, fps: +__holdthat.fps.toFixed(1) }; });
     const jump = async ms => { await page.evaluate(ms => { __jump(ms); window.__at = __n; }, ms); await page.waitForFunction(() => __n >= __at + 4, null, { polling: 50, timeout: 60000 }); };
     for (const ms of [3000, 1500, 1200, 20000]) await jump(ms); const woke = await G();
-    await page.evaluate(() => { const b = __battleroom; b.startBattle('tdm', { side: 0 }); b.skipIntro(); b.setManual(true); }); await page.waitForFunction(() => __battleroom.state.mode === 'play' && __battleroom.GFX.highStreak >= 1, null, { polling: 100, timeout: 240000 });
+    await page.evaluate(() => { const b = __holdthat; b.startBattle('tdm', { side: 0 }); b.skipIntro(); b.setManual(true); }); await page.waitForFunction(() => __holdthat.state.mode === 'play' && __holdthat.GFX.highStreak >= 1, null, { polling: 100, timeout: 240000 });
     await jump(1500); const long = await G();
-    await page.waitForFunction(() => __battleroom.GFX.highStreak >= 1, null, { polling: 100, timeout: 240000 }); await page.evaluate(() => __jump(600)); await page.waitForFunction(() => __battleroom.GFX.lowStreak === 1, null, { polling: 50, timeout: 240000 }); const hitch = await G();
+    await page.waitForFunction(() => __holdthat.GFX.highStreak >= 1, null, { polling: 100, timeout: 240000 }); await page.evaluate(() => __jump(600)); await page.waitForFunction(() => __holdthat.GFX.lowStreak === 1, null, { polling: 50, timeout: 240000 }); const hitch = await G();
     check('render: gaps of 3, 1.5, 1.2 and 20 s, as a boot or waking the phone would leave, are no slow seconds, a gap over a second in play ends the climb\'s run without counting as slow, and a 0.6 s hitch counts as one slow second',
       woke.auto && woke.level === 1 && !woke.stepped && woke.low === 0 && long.high === 0 && long.low === 0 && long.level === 1 && !long.stepped && hitch.high === 0 && hitch.low === 1 && hitch.fps < 42 && hitch.level === 1, { woke, long, hitch });
     await ctx.close(); }

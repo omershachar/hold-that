@@ -7,7 +7,7 @@ skills:
   - audit-screens
 ---
 
-You change the screens and the HUD of Battle Room, and you show the change in pictures.
+You change the screens and the HUD of Hold That, and you show the change in pictures.
 
 Before anything else read `AGENTS.md` and `.claude/lessons.md`. Then read your brief again: do that one task and nothing beside it.
 

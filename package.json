@@ -1,5 +1,5 @@
 {
-  "name": "battleroom",
+  "name": "hold-that",
   "version": "0.21.0",
   "private": true,
   "type": "module",
@@ -8,14 +8,14 @@
   "author": "Omer Shachar",
   "repository": {
     "type": "git",
-    "url": "https://github.com/omershachar/battleroom.git"
+    "url": "https://github.com/omershachar/hold-that.git"
   },
   "engines": {
     "node": ">=22"
   },
   "bin": {
-    "battleroom-server": "server/serve.mjs",
-    "battleroom-mcp": "mcp/server.mjs"
+    "hold-that-server": "server/serve.mjs",
+    "hold-that-mcp": "mcp/server.mjs"
   },
   "scripts": {
     "dev": "vite --host 0.0.0.0",

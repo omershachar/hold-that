@@ -47,12 +47,12 @@ async function diffInPage([a, b]) {
   const fig = (src, cap) => `<figure><a href="${esc(src)}" target="_blank"><img loading="lazy" src="${esc(src)}" alt="${esc(cap)}"></a><figcaption>${esc(cap)}</figcaption></figure>`;
   const pair = r => `<h3><code>${esc(r.f.replace(/\.\w+$/, ''))}</code> ${r.differs ? `<span class="bad">${r.resized ? 'size changed, ' + esc(r.resized) : r.pct.toFixed(r.pct < 0.1 ? 3 : 2) + '% of pixels differ (' + r.n + ')'}</span>` : `<span class="dim">${r.n ? r.n + ' pixels, under the tolerance' : 'the same'}</span>`}</h3><div class="pair${r.diff ? '' : ' two'}">${fig('a-' + r.f, 'before')}${fig('b-' + r.f, 'after')}${r.diff ? fig(`diff-${r.f.replace(/\.\w+$/, '.png')}`, 'what moved, in red') : ''}</div>`;
   const list = (t, l) => l.length ? `<p><b>${t}:</b> ${l.map(f => `<code>${esc(f)}</code>`).join(', ')}</p>` : '';
-  const body = `<h1>Battle Room: two audits compared</h1><p class="dim">Before: <code>${esc(path.basename(A))}</code>. After: <code>${esc(path.basename(B))}</code>. ${both.length} pairs, tolerance ${tol}% of pixels.</p>
+  const body = `<h1>Hold That: two audits compared</h1><p class="dim">Before: <code>${esc(path.basename(A))}</code>. After: <code>${esc(path.basename(B))}</code>. ${both.length} pairs, tolerance ${tol}% of pixels.</p>
 <div class="note"><b>${changed.length} of ${both.length} pairs differ</b>, ${same.length} are the same.${onlyA.length + onlyB.length ? ` ${onlyA.length} pictures are only in the run before and ${onlyB.length} only in the run after.` : ''} A screen with a live battle in it (the online ones, anything drawn on the wall clock) can differ with no change to the code: look at the red before believing it.</div>
 ${list('Only before', onlyA)}${list('Only after', onlyB)}
 <h2>Differ (${changed.length})</h2>${changed.map(pair).join('') || '<p>None.</p>'}
 <h2>The same (${same.length})</h2><details><summary>Show the ${same.length} pairs that did not change</summary>${same.map(pair).join('')}</details>`;
-  fs.writeFileSync(path.join(OUT, 'index.html'), html('Battle Room: two audits compared', body));
+  fs.writeFileSync(path.join(OUT, 'index.html'), html('Hold That: two audits compared', body));
   fs.writeFileSync(path.join(OUT, 'compare.json'), JSON.stringify({ before: A, after: B, tolerance: tol, pairs: both.length, differ: changed.map(r => ({ file: r.f, pixels: r.n, percent: r.pct && +r.pct.toFixed(4), resized: r.resized })), onlyBefore: onlyA, onlyAfter: onlyB }, null, 1));
   console.log(`${changed.length} of ${both.length} pairs differ${changed.length ? ': ' + changed.slice(0, 12).map(r => `${r.f.replace(/\.\w+$/, '')} ${r.resized ? 'resized' : r.pct.toFixed(2) + '%'}`).join(', ') + (changed.length > 12 ? ', ...' : '') : ''}`);
   console.log(`page: ${path.relative(process.cwd(), OUT)}/index.html (mise run page ${path.relative(process.cwd(), OUT)})`);

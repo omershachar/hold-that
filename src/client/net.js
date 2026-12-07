@@ -4,7 +4,7 @@ import { PROTOCOL, createMirror, applySnapshot, advanceMirror } from '../net/pro
 
 const now = () => performance.now() / 1000;
 // the seat token is per tab: a reload gets its seat back, a second tab is a second player
-const tokenStore = { get() { try { return sessionStorage.getItem('battleroom.netToken') || ''; } catch { return ''; } }, set(v) { try { sessionStorage.setItem('battleroom.netToken', v); } catch { } } };
+const tokenStore = { get() { try { return sessionStorage.getItem('hold-that.netToken') || ''; } catch { return ''; } }, set(v) { try { sessionStorage.setItem('hold-that.netToken', v); } catch { } } };
 
 // where the room server is: the page's own origin when it was served by one; otherwise (the desktop app,
 // a static host) whatever address the player typed in
@@ -16,7 +16,7 @@ function serverUrls(address) {
 export async function probeServer(address) {
   try {
     const { http } = serverUrls(address); const r = await fetch(http + '/api/info', { cache: 'no-store' });
-    if (!r.ok) return null; const info = await r.json(); return info && info.name === 'battleroom' ? info : null;
+    if (!r.ok) return null; const info = await r.json(); return info && info.name === 'hold-that' ? info : null;
   } catch { return null; }
 }
 

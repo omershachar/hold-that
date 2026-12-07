@@ -46,7 +46,7 @@ function readCommit(root) {
 export function createStatus({ token, root }) {
   // the cookie is not the token: reading one does not give the other. The random part is made once here, so a copied cookie
   // stops working when the server restarts, and the page is opened again with the token link
-  const cookieValue = sha('battleroom status cookie ' + crypto.randomBytes(32).toString('hex') + token).toString('hex');
+  const cookieValue = sha('hold-that status cookie ' + crypto.randomBytes(32).toString('hex') + token).toString('hex');
   const commit = readCommit(root);
   return {
     commit,

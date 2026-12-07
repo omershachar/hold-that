@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Battle Room for agents: an MCP server whose tools are a pilot's eyes and hands. The agent sees what a
+// Hold That for agents: an MCP server whose tools are a pilot's eyes and hands. The agent sees what a
 // person at the controls would see (its view, its HUD, its tactical map) and acts through the same
 // inputs (look, push, fire, crawl, orders). It can fight its own in-process battle, or take a seat in a
 // room on a multiplayer server next to human players.
@@ -20,7 +20,7 @@ import { rayAABB, bind, canTakeover, isActive, EYE, GATE_Z, TAKEOVER_DELAY, CHAR
 
 const PKG = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
-const INSTRUCTIONS = `You are a soldier in the Battle Room: 120 m of zero gravity, gate to gate (a glass ball, or with map: steel a steel cube). Two armies of forty in flash suits, five toons of eight each. You lead toon 1 of Kestrel Army (or a toon of Condor in versus) and the AI flies everyone nobody pilots.
+const INSTRUCTIONS = `You are a soldier in Hold That, in the floating room: 120 m of zero gravity, gate to gate (a glass ball, or with map: steel a steel cube). Two armies of forty in flash suits, five toons of eight each. You lead toon 1 of Kestrel Army (or a toon of Condor in versus) and the AI flies everyone nobody pilots.
 
 How the room works
 - There is no gravity. You move by pushing off something: a wall, a star (lit octahedra, or grey cubes in the steel room), the gate frame, or another soldier (half speed each, momentum is shared). Between pushes you drift in a straight line, apart from the suit's trim jets: crawl() while in the air fires them along your look (forward) or across it (right), about 6 m/s per second, 5 m/s in total until you next touch something. A push goes where you look.
@@ -55,7 +55,7 @@ const DIFFS = { recruit: 0, launchie: 0, soldier: 1, commander: 2 }; // `launchi
 const aimError = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return 0.5 * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 
 export function buildServer() {
-  const mcp = new McpServer({ name: 'battleroom', version: PKG.version }, { instructions: INSTRUCTIONS });
+  const mcp = new McpServer({ name: 'hold-that', version: PKG.version }, { instructions: INSTRUCTIONS });
   let S = null; // the agent's current seat
   const alive = () => { if (S && S.closed) throw new Error('The connection to the server is gone: server_join again.'); };
   const need = () => { if (!S || !S.world) throw new Error('No battle yet: call battle_start, or server_join and server_start.'); return S; };
@@ -87,7 +87,7 @@ export function buildServer() {
     return { did: `battle started: ${S.world.def.name}`, briefing: S.world.def.text || 'Training: learn to move. Go through the far gate to finish.', tip: S.world.def.tip || null };
   });
 
-  tool('server_join', 'Take a seat in a multiplayer room on a Battle Room server, in real time. Give room to join a code, or omit it to create a room (you are then the host and call server_start).', {
+  tool('server_join', 'Take a seat in a multiplayer room on a Hold That server, in real time. Give room to join a code, or omit it to create a room (you are then the host and call server_start).', {
     url: z.string().url().describe('the game server, e.g. http://localhost:8790'), room: z.string().regex(/^[A-Za-z]{4}$/).optional(),
     create_battle: z.enum(['versus', '1', '2', '3']).default('versus'), side: z.union([z.literal(0), z.literal(1)]).optional().describe('versus only: 0 Kestrel, 1 Condor'),
     name: z.string().max(20).default('Agent'),
@@ -235,6 +235,6 @@ if (isMain) {
         await buildServer().connect(t);
       }
       await t.handleRequest(req, res);
-    }).listen(port, host, () => console.error(`battleroom MCP on http://${host}:${port}/mcp`));
+    }).listen(port, host, () => console.error(`hold-that MCP on http://${host}:${port}/mcp`));
   }
 }

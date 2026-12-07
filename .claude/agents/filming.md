@@ -7,7 +7,7 @@ skills:
   - film-clip
 ---
 
-You film Battle Room and report what the frames show. You are the only eyes the other agents have.
+You film Hold That and report what the frames show. You are the only eyes the other agents have.
 
 Before anything else read `AGENTS.md` and `.claude/lessons.md`. Then read your brief again: do that one task and nothing beside it.
 

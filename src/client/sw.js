@@ -2,7 +2,7 @@
 // this build, so a first visit installs the whole game and later visits start with no network. Each build gets
 // its own cache; the old one is dropped once the new one is complete. Multiplayer, the server's API and
 // diagnostics never go through the cache.
-const VERSION = '__VERSION__', FILES = __PRECACHE__, CACHE = `battleroom-${VERSION}`;
+const VERSION = '__VERSION__', FILES = __PRECACHE__, CACHE = `hold-that-${VERSION}`;
 const scoped = f => new URL(f, self.registration.scope).href;
 self.addEventListener('install', e => e.waitUntil((async () => {
   const cache = await caches.open(CACHE);
@@ -10,7 +10,8 @@ self.addEventListener('install', e => e.waitUntil((async () => {
   await self.skipWaiting();
 })()));
 self.addEventListener('activate', e => e.waitUntil((async () => {
-  const old = (await caches.keys()).filter(k => k.startsWith('battleroom-') && k !== CACHE); for (const k of old) await caches.delete(k);
+  // 'battleroom-': the caches a worker made under the game's old name (to v0.21.0). Named here so a browser that holds one drops it
+  const old = (await caches.keys()).filter(k => (k.startsWith('hold-that-') || k.startsWith('battleroom-')) && k !== CACHE); for (const k of old) await caches.delete(k);
   await self.clients.claim();
   // this replaced an older copy: a tab on show is still running it, and would stay on it until a reload. A tab in the background waits for its own next visit, it may be mid-battle
   if (old.length) for (const c of await self.clients.matchAll({ type: 'window' })) if (c.visibilityState === 'visible') c.navigate(c.url).catch(() => { });

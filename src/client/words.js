@@ -40,8 +40,8 @@ export const WORDS = {
   // Headings and buttons: the small line above (eyebrow), the heading, and what each button is called on that screen.
   // index.html names the entry (data-w="pause.resume") and carries the same words, for the moment before main.js fills it in. One action has one name on every screen:
   // Start, Back, Main menu, Play again, Resume, Leave room. "Back to the room" and "Back to Multiplayer" say where they go, which is not where Play again goes
-  // name: the game's name, in the two parts the wordmark colours apart; joined, it is the page's title. This is the one place it is written for the game's own screens
-  title: { name: ['Still', 'Fall'], motto: 'Nothing holds you · everything hits', play: 'Play', modes: 'Modes', multiplayer: 'Multiplayer', training: 'Training', first: 'First flight', tutorial: 'Full training', practice: 'Practice', help: 'Help', settings: 'Settings', sandbox: 'Sandbox', drill: 'Drill' },
+  // name: the game's name, in the two words the wordmark colours apart; joined by a space, it is the page's title. This is the one place it is written for the game's own screens
+  title: { name: ['Hold', 'That'], motto: 'Nothing holds you · everything hits', play: 'Play', modes: 'Modes', multiplayer: 'Multiplayer', training: 'Training', first: 'First flight', tutorial: 'Full training', practice: 'Practice', help: 'Help', settings: 'Settings', sandbox: 'Sandbox', drill: 'Drill' },
   // Modes: every single-player battle on one screen, as cards
   modes: { eyebrow: 'Single player · choose a battle', heading: 'Modes', back: 'Back', drills: 'Drills', drillsLine: 'Two armies of forty in the floating room. Freeze every enemy, or take their gate.', play: 'Play drill', standings: 'Army standings',
     arena: 'Arena', arenaLine: 'Small teams, endless thaws: four fights to pick from.', hullLine: 'A team fight on the top of a ship, with mixed arms and a machine gun. One press.' },
