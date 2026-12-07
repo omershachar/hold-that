@@ -914,7 +914,9 @@ function vmReach(g, me) {
   _vg.copy(me.rpos || me.pos).addScaledVector(me.up, EYE - ARC.drop); const t = reachAlong(_vs, _vq, _vg, bladeLen); if (t != null) vmEdge(g, Math.max(0.1, t / f));
 }
 // a view-model sword's blade, `u` of the glove's units long from the guard to the point: the ice blade's edge and cone, or the sword's blade and its glow, stretched along -Z only
-const vmEdge = (g, u) => { const d = g.userData; if (d.u === u) return; d.u = u;
+// (vmLit: how much of that is lit yet, while the blade is drawn at the start of a battle; 1 at every other time)
+let vmLit = 1;
+const vmEdge = (g, u) => { const d = g.userData; u = Math.max(0.03, u * vmLit); d.tip.visible = vmLit > 0.12; if (d.u === u) return; d.u = u;
   d.edge.scale.z = Math.max(0.01, u - 0.14) / 0.72; d.edge.position.z = -VM_GRIP - (u - 0.14) / 2; d.tip.position.z = -VM_GRIP - u + 0.07;
   d.blade.scale.z = u; d.glow.scale.y = u * 1.04; d.glow.position.z = -VM_GRIP - u / 2; };
 {
@@ -937,8 +939,12 @@ const VM_TWIN_SHORT = { p: V3(-0.43, -0.4, -0.6), r: V3(0.05, 0.1, 0.25), b: V3(
 // at rest each stands up and a little out on its own side of the view, its flat turned a little to you, so the two rise either side of the crosshair and never over it; in guard they lean flatter and cross under the crosshair, not on it
 const VM_LONG = { ...VM_TWIN_SHORT, p: V3(-0.36, -0.42, -0.58), r: V3(0.1, 0.12, 0.2), b: V3(0.45, 0.3, 0.6), gp: V3(-0.27, -0.52, -0.62), gr: V3(0.5, 0, -1.4) };
 const _rp = V3(), _rr = V3();
+// o.draw: the draw at the start of a battle (drawin.js), or null at every other time: the hands swing up from under the view about your eye, the gun canted, its sight dark and then flashing, a blade lighting along its length
+let vmDrawn = false;
 export function updateViewModel(o, dt) {
-  const now = performance.now(), t = now / 1000, k = 1 - Math.exp(-dt * 14);
+  const now = performance.now(), t = now / 1000, k = 1 - Math.exp(-dt * 14), dr = o.draw || null;
+  vmLit = dr ? dr.ignite : 1; if (dr) { vmRig.rotation.x -= dr.rise * 1.15; vmRig.position.y -= dr.rise * 0.1; }
+  if (dr || vmDrawn) { const l = dr ? dr.lamp : 1; vmGun.rotation.z = dr ? dr.roll : 0; vmLamp.material.color.setRGB(0.6 * l, 1.4 * l, 2.0 * l); vmDrawn = !!dr; }
   const p = _v.copy(VM_REST.p), r = _v2.copy(VM_REST.r); let snap = false;
   const us = o.slashT ? (now - o.slashT) / 260 : 9, ut = o.throwT ? (now - o.throwT) / 340 : 9;
   if (o.zombie) { p.set(-0.3 + Math.sin(t * 6) * 0.03, -0.24 + Math.sin(t * 7) * 0.04, -0.66); r.set(0.25, 0, 0.2); }
