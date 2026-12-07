@@ -15,7 +15,7 @@ export const NEWS = [
     'A new logo.',
   ] },
   { v: '0.21.0', date: '2026-12-07', items: [
-    'The game has a new name and mark: Stillfall.',
+    'The game has a new name and mark: Hold That.',
     'A new title: the battle plays behind one big Play, which starts your drill at once. Modes, Multiplayer, Training and Settings sit under it.',
     'Your first Play is a one-minute first flight: look, push, catch, fire, fly through the gate, with marks to aim at and a Skip. Then the battle starts by itself.',
     'The full training has short steps, Skip step and Back a step, and its box never covers the crosshair.',
