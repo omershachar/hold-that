@@ -1,14 +1,19 @@
 // The machine gun (constants.MG, battles.HULL.guns): an emplacement a soldier takes with the action (the command's `use`) and leaves with it, fires with the trigger until he leaves, pushes off or is put Out,
 // and whose crate refills his grenades. A pilot who holds Grab on a fresh press beside it is on it too, for as long as he holds. A world has guns only on a map whose data places some: every other world has no `guns` at all.
 import { W, emit } from './ctx.js';
-import { V3, MG } from './constants.js';
-import { fireRay, castShot, spreadDir, lowerGuard } from './combat.js';
+import { V3, MG, dsin, dcos } from './constants.js';
+import { fireRay, castShot, spreadDir, lowerGuard, hitR } from './combat.js';
 import { releaseLine } from './line.js';
 import { grenadesOf } from './weapons.js';
 
 const _a = V3(), _h = V3(), _d = V3(), _o = V3(), _f = V3();
-// would a shot from this gun along `dir` (unit) land on one of the gunner's own side: a bot holds its burst then (ai.js)
-export function gunOnFriend(s, g, dir) { const c = castShot(s, g.muzzle, _f.copy(dir)); return !!c.hit && c.hit.army === s.army; }
+// would a shot from this gun along `dir` (unit) land on one of the gunner's own side, or might it: a bot holds its burst then (ai.js). The line itself, and any of his side within MG.bot.clear degrees of it
+// as far as the line goes before the ship stops it, or MG.bot.range where a body does (a shot that misses him flies on): the gun's spread is what puts a shot on a friend who is only near the line
+export function gunOnFriend(s, g, dir) {
+  const c = castShot(s, g.muzzle, _f.copy(dir)); if (c.hit && c.hit.army === s.army) return true; const far = c.hit ? Math.max(c.t, MG.bot.range) : c.t, a = MG.bot.clear * Math.PI / 180, k = dsin(a) / dcos(a);
+  for (const m of s.army.soldiers) { if (m === s || m.dormant) continue; const along = _o.subVectors(m.pos, g.muzzle).dot(dir); if (along <= 0 || along > far + hitR(W, m)) continue; const r = hitR(W, m) + along * k; if (_o.lengthSq() - along * along < r * r) return true; }
+  return false;
+}
 // a map's guns as the world holds them: where it stands and which way is up off its deck, the way it points (`aim`, a unit vector), where its gunner sits (behind it: the seat goes round the mount as the gun turns)
 // and its muzzle is (the top of the mount, which does not move), who is on it (a soldier's id, or null), its heat (0 to 1), the seconds of a jam left, and the seconds to its next shot. A new gun points level
 export const makeGuns = list => list.map(({ pos, up }, id) => { const p = V3().fromArray(pos), u = V3().fromArray(up).normalize();

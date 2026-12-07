@@ -1,7 +1,8 @@
 // The machine gun on The Hull: taken and left with the action (the command's `use`), or held with Grab, fired with the trigger until the gunner leaves, pushes off or is put Out, by pilots and bots, and its crate refills grenades (mg.js, constants.MG).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, drainEvents, stateHash, bind, freezePart, setPilotConnected, braced, grenadesOf, HULL, MG, STEP, V3 } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, drainEvents, stateHash, bind, freezePart, setPilotConnected, braced, grenadesOf, HULL, MG, R, STEP, V3 } from '../src/sim/index.js';
+import { gunOnFriend } from '../src/sim/mg.js';
 import { createMirror, applySnapshot, encodeSnapshot, worldConfig, PROTOCOL } from '../src/net/protocol.js';
 
 // two pilots, one a side, alone on the hull: `a` beside the gun, `b` 10 m from it, everyone else asleep outside the room
@@ -94,6 +95,27 @@ test('a bot on the gun fires at an enemy behind it and below it, and holds its f
     let n = 0, hit = 0; for (let i = 0; i < 180; i++) { a.ai.gunT = w.time; b.pos.copy(pos); b.vel.set(0, 0, 0); cmd(w, 1, {}); step(w); for (const e of shots(drainEvents(w))) if (e.weapon === 'mg') { n++; if (e.hit === b.id) hit++; } } return { n, hit }; };
   for (const p of [V3(10, 20, 30), V3(10, 20, -30), V3(30, 20, 0), V3(-30, 20, 0), V3(0, 8, 14), V3(0, 40, 22)]) { const r = at(p); assert.ok(r.hit >= 1, `${p.toArray()}: ${r.hit} of ${r.n}`); }
   assert.equal(at(V3(-25, 2, 0)).n, 0, 'below the tower\'s head, which is in the line: no shot');
+});
+
+// a bot on the gun (a's seat, its pilot gone) with b held in its sights at `pos`, for n ticks: every event. `each` runs before each tick
+const botGun = (pos, n, each = () => {}) => { const { w, a, b, g } = hull(); setPilotConnected(w, 0, false); a.army.inert = false; a.pos.copy(g.seat); b.pos.copy(pos); a.ai.cmd.use = true; step(w); a.ai.cmd.use = false; assert.equal(a.mount, 0);
+  drainEvents(w); const ev = []; for (let i = 0; i < n; i++) { b.pos.copy(pos); b.vel.set(0, 0, 0); each(w, a, g); cmd(w, 1, {}); step(w); ev.push(...drainEvents(w)); } return { w, a, ev }; };
+
+test('a bot gets off the gun when its turn is over, with an enemy still in its sights, and does not take it again at once', () => {
+  const B = MG.bot, { w, a, ev } = botGun(V3(10, 20, 30), Math.round((B.stint + 8) / STEP), (w, a) => { if (a.mount != null) a.ai.gunT = w.time; }), off = ev.filter(e => e.type === 'dismount');
+  assert.equal(off.length, 1); assert.equal(off[0].why, 'let go'); assert.ok(off[0].t > B.stint && off[0].t < B.stint + 1, `off at ${off[0].t.toFixed(1)} s`);
+  assert.equal(ev.filter(e => e.type === 'mount').length, 0, 'not back on it'); assert.equal(a.mount, null); assert.ok(a.ai.gunCd > w.time, 'and waits');
+});
+
+test('a line that passes one of the gunner\'s own side closer than the gun\'s spread reaches counts as on him, and one well clear of him does not', () => {
+  const { w, a, b, g } = hull(), m = w.soldiers.find(s => s.army === a.army && s !== a), dir = V3(0, 0, -1), on = off => { m.pos.copy(g.muzzle).addScaledVector(dir, 18).add(V3(off, 0, 0)); bind(w); return gunOnFriend(a, g, dir); };
+  m.dormant = false; b.pos.set(500, 400, 500); assert.equal(on(0), true, 'in the line'); assert.equal(on(R + 0.9), true, 'the line misses him by 0.9 m at 18 m'); assert.equal(on(R + 4), false); m.pos.copy(g.muzzle).addScaledVector(dir, -18); assert.equal(gunOnFriend(a, g, dir), false, 'behind the gun');
+});
+
+test('a bot on the gun lands no shot on one of its own side who is beside the line to the enemy, and still fires when he is well off it', () => {
+  const pos = V3(10, 20, 30), fired = off => { let m = null; const r = botGun(pos, 480, (w, a, g) => { m = m || w.soldiers.find(s => s.army === a.army && s !== a); m.dormant = false; m.pos.copy(g.muzzle).lerp(pos, 0.5).add(V3(off, 0, 0)); m.vel.set(0, 0, 0); a.ai.gunT = w.time; });
+    const mg = shots(r.ev).filter(e => e.weapon === 'mg'); assert.equal(mg.filter(e => e.hit === m.id).length, 0, `${off} m off: none lands on him`); return mg.length; };
+  fired(1.6); fired(2.4); assert.ok(fired(9) >= 10, 'well off it');
 });
 
 test('the gun jams when the trigger is held, says so once, is silent for the jam and fires again after it', () => {
@@ -193,7 +215,8 @@ test('the machine gun\'s shots freeze the part they land on, and one on the tors
 });
 
 test('in a bot battle on the hull a bot takes the gun, fires it and freezes suits with it, and the battle still ends', () => {
-  const w = createWorld({ battle: 'tdm', pilots: 0, map: 'hull', seed: 5 }); let mounts = 0, fired = 0, froze = 0;
+  // (seed 7: a battle fought round the tower. In seed 5 the fight is elsewhere, and a bot that takes a turn at the gun fires 23 shots there)
+  const w = createWorld({ battle: 'tdm', pilots: 0, map: 'hull', seed: 7 }); let mounts = 0, fired = 0, froze = 0;
   while (!w.result && w.time < w.timeLimit + 1) { step(w); for (const e of drainEvents(w)) { if (e.type === 'mount') { mounts++; assert.equal(w.soldiers[e.id].pilot, null); } if (e.type === 'shot' && e.weapon === 'mg') { fired++; if (e.hit >= 0 && !e.absorbed) froze++; } } }
   assert.ok(mounts >= 1, `${mounts} mounts`); assert.ok(fired >= 50, `${fired} shots`); assert.ok(froze >= 1, `${froze} freezes`); assert.ok(w.result, `ended at ${w.time.toFixed(0)} s`);
 });

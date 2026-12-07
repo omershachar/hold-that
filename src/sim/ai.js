@@ -795,17 +795,19 @@ const gunAimAt = (s, g, t, out) => out.copy(t.pos).add(s.ai.gunErr).sub(g.muzzle
 function gunner(s) {
   const c = s.ai.cmd, B = MG.bot;
   if (s.mount != null) {
-    const g = W.guns[s.mount], t = gunTarget(s, g); noMove(c); s.ai.goal = null; s.ai.coil = null; s.ai.gunAt = null;
+    const g = W.guns[s.mount], t = gunTarget(s, g); noMove(c); s.ai.goal = null; s.ai.coil = null; s.ai.gunAt = null; if (s.ai.gunOn == null) s.ai.gunOn = W.time;
+    // its turn at the gun is over: off it, whoever is in its sights, and not back for a while (the gun is one soldier's work in a fight, not the fight)
+    if (W.time - s.ai.gunOn > B.stint) { c.use = true; s.ai.gunOn = null; s.ai.gunCd = W.time + B.again; return true; }
     if (t) { s.ai.gunT = W.time;
       if (g.jam <= 0 && g.heat < B.hot) { const k = t.pos.distanceTo(g.muzzle) * (B.err + B.perSpeed * t.vel.length()) * Math.PI / 180; (s.ai.gunErr || (s.ai.gunErr = V3())).set(gauss() * k, gauss() * k, gauss() * k);
         setAim(c, gunAimAt(s, g, t, _g1)); if (!gunOnFriend(s, g, _g1)) { s.ai.gunAt = t; s.ai.burstT = W.time + B.burst; } } }
-    else if (W.time - (s.ai.gunT ?? -1e9) > B.leave) { c.use = true; s.ai.gunCd = W.time + B.again; }
+    else if (W.time - (s.ai.gunT ?? -1e9) > B.leave) { c.use = true; s.ai.gunOn = null; s.ai.gunCd = W.time + B.again; }
     return true;
   }
   if (W.time < (s.ai.gunCd || 0) || !canMount(s)) return false;
   for (const g of W.guns) { if (g.by != null) continue; const d = s.pos.distanceTo(g.seat); if (d > B.seek) continue;
-    if (s.army.soldiers.some(m => m !== s && m.pilot == null && isActive(m) && !m.carry && m.pos.distanceTo(g.seat) < d)) continue; // one of a side goes for it: the nearest
-    if (d <= MG.reach) { c.use = true; s.ai.gunT = W.time; noMove(c); return true; }
+    if (s.army.soldiers.some(m => m !== s && m.pilot == null && isActive(m) && !m.carry && !(W.time < (m.ai.gunCd || 0)) && m.pos.distanceTo(g.seat) < d)) continue; // one of a side goes for it: the nearest that may (one whose turn is just over does not keep the others off it)
+    if (d <= MG.reach) { c.use = true; s.ai.gunT = s.ai.gunOn = W.time; noMove(c); return true; }
     s.ai.goal = (s.ai.gunGoal || (s.ai.gunGoal = V3())).copy(g.seat); s.ai.arrive = MG.reach - 1; seek(s, s.ai.goal, s.ai.arrive); return true; }
   return false;
 }
