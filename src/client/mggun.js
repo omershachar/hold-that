@@ -26,13 +26,22 @@ function buildGun() {
   for (const sx of [-1, 1]) { head.add(cyl(0.075, 2.3, barrelMat, sx * 0.14, -0.06, -2.3), cyl(0.115, 0.9, dark, sx * 0.14, -0.06, -1.6), cyl(0.1, 0.22, barrelMat, sx * 0.14, -0.06, -3.4));
     head.add(box(0.62, 1.0, 0.07, steel, sx * 0.56, -0.2, -1.15), box(0.07, 0.3, 0.07, dark, sx * 0.2, -0.16, -0.16)); }
   head.add(box(0.5, 0.07, 0.07, dark, 0, -0.03, -0.16));
-  return { root, base, yoke, head, barrelMat, mats: [steel, dark, barrelMat, crateMat, lampMat] };
+  // the gunner's own hands, seen only by him: a handle on each side of the receiver, a glove on it and a forearm back from it to under the eye, so the gun is something he holds
+  // and not a picture in front of him. They carry a little light of their own: on the dark side of the ship they would be black on black
+  const glove = new THREE.MeshStandardMaterial({ color: 0x4a5560, roughness: 0.8, metalness: 0.1, emissive: 0x161b20 }), sleeve = new THREE.MeshStandardMaterial({ color: 0xaab7c3, roughness: 0.7, metalness: 0.2, emissive: 0x20262c }), hands = new THREE.Group();
+  for (const sx of [-1, 1]) { const arm = box(0.11, 0.11, 0.66, sleeve, sx * 0.43, -0.13, -0.28); arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(sx * 0.26, -0.34, 0.62).normalize());
+    hands.add(box(0.07, 0.07, 0.22, dark, sx * 0.31, 0.04, -0.6), box(0.13, 0.15, 0.17, glove, sx * 0.32, 0.04, -0.6), arm); }
+  hands.visible = false; head.add(hands);
+  return { root, base, yoke, head, hands, barrelMat, mats: [steel, dark, barrelMat, crateMat, lampMat, glove, sleeve] };
 }
 
 let built = [], builtFor = null;
 function clear(scene) { for (const b of built) { scene.remove(b.root); b.root.traverse(o => { if (o.geometry) o.geometry.dispose(); }); for (const m of b.mats) m.dispose(); } built = []; }
 // how far under the eye the gun's line sits for its own gunner: its rear, grips and barrels fill the lower view and the crosshair stays clear
 const FP_DROP = 0.4;
+// the kick of the player's own shots: mgKick() at each, and the gun's head sits back by up to KICK metres, coming forward again in about a tenth of a second
+const KICK = 0.035; let kick = 0, kickAt = 0;
+export function mgKick() { kick = 1; kickAt = performance.now(); }
 /* each frame: a gun for every one the world has (none on any map but the Hull). `own`: the soldier whose eyes the camera is, or null (watching, a free camera):
    his gun's head hangs under the camera and turns with it, so what he sees over is exactly where he looks; everyone else's turns at its place to its gunner's aim */
 export function renderGuns(scene, world, camera, own) {
@@ -44,7 +53,8 @@ export function renderGuns(scene, world, camera, own) {
     if (s) _d.copy(mine ? camera.getWorldDirection(_z) : s.aim).normalize(); else _d.set(0, 0, -1).applyQuaternion(b.yoke.quaternion);
     _h.copy(_d).addScaledVector(g.up, -_d.dot(g.up)); if (_h.lengthSq() < 1e-6) _h.set(0, 0, -1).applyQuaternion(b.yoke.quaternion); _h.normalize();
     b.yoke.quaternion.setFromRotationMatrix(_m.lookAt(_z.set(0, 0, 0), _h, g.up));
-    if (mine) { b.head.quaternion.copy(camera.quaternion); b.head.position.copy(camera.position).addScaledVector(_u.set(0, 1, 0).applyQuaternion(camera.quaternion), -FP_DROP).sub(g.pos); b.yoke.visible = false; }
+    b.hands.visible = mine;
+    if (mine) { const k = kick * Math.max(0, 1 - (performance.now() - kickAt) / 110); b.head.quaternion.copy(camera.quaternion); b.head.position.copy(camera.position).addScaledVector(_u.set(0, 1, 0).applyQuaternion(camera.quaternion), -FP_DROP).addScaledVector(_z.set(0, 0, 1).applyQuaternion(camera.quaternion), k * KICK).sub(g.pos); b.yoke.visible = false; }
     else { b.head.quaternion.setFromRotationMatrix(_m.lookAt(_z.set(0, 0, 0), s ? _d : _h, g.up)); b.head.position.copy(g.up).multiplyScalar(MG.muzzle); b.yoke.visible = true; }
     b.barrelMat.emissive.copy(HOT).multiplyScalar(g.heat * g.heat);
   });

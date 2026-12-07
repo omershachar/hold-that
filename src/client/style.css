@@ -342,6 +342,8 @@ body.touch #title .menu-item,body.touch #title .play-sub .pick{min-height:40px;m
 #modes .card.arm{padding:6px var(--sp-2);gap:var(--sp-1);justify-content:center}
 #modes .card.arm b{font-size:var(--fs-d1)}
 #modes .wps{display:flex;flex-wrap:wrap;gap:var(--sp-1);align-items:center;min-height:13px}
+#modes .wps:has(.wp:nth-child(4)) .wp{width:26px}#modes .wps:has(.wp:nth-child(4)) .wp.grenade{width:13px}
+#modes #modesArmsNote .keys{color:var(--text)}#modes #modesArmsNote kbd{margin:0 2px}
 #modes .wp{width:32px;height:13px;fill:#c3ced6}
 #modes .wp.blade{fill:var(--ice)}#modes .wp.m24{fill:var(--gold)}#modes .wp.grenade{fill:#9fd27a;width:16px}
 /* what Start starts: one lit line, then the story and the tip the briefing had */
@@ -709,6 +711,32 @@ body.grav #hitflash{background:radial-gradient(ellipse at center,rgba(130,24,14,
 body.firstbattle #orders,body.firstbattle #roster{display:none}
 #enemymark{position:fixed;left:0;top:0;pointer-events:none;z-index:8;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:var(--fs-micro);letter-spacing:var(--ls-6);text-transform:uppercase;color:var(--enemy);text-shadow:0 0 6px #000}
 #enemymark i{display:block;width:10px;height:10px;border:2px solid var(--enemy);border-radius:var(--r-round)}
+/* the machine gun (main.js updateGunHud): the marker on it, the prompt beside a free one, and the panel while you are on it: its heat as a bar, a jam in words. Amber is the gun's colour here and on the map */
+#gunmark{position:fixed;left:0;top:0;pointer-events:none;z-index:8;transform:translate(-50%,-50%);display:flex;flex-direction:column-reverse;align-items:center;gap:3px;font-size:var(--fs-small);font-weight:600;letter-spacing:var(--ls-6);text-transform:uppercase;color:var(--warn);text-shadow:0 0 6px #000}
+#gunmark i{display:block;width:14px;height:14px;border:2px solid var(--warn);border-radius:var(--r-round);background:radial-gradient(circle,var(--warn) 0 2px,transparent 3px);box-shadow:0 0 8px rgba(224,162,27,.6)}
+#gunmark.taken{opacity:.5}#gunmark.near span{display:none}
+#useprompt{font-family:var(--display);font-weight:700;font-size:var(--fs-d3);letter-spacing:var(--ls-2);text-transform:uppercase;color:#fff;background:var(--glass-80);border:1px solid var(--warn);padding:var(--sp-1) var(--sp-3);text-shadow:0 1px 2px #000;white-space:nowrap}
+#useprompt kbd{font-size:var(--fs-d3);font-weight:700;color:var(--ink);background:var(--warn);border-color:var(--gold);padding:1px var(--sp-2);margin-right:var(--sp-2);text-shadow:none}
+#gunhud{display:grid;grid-template-columns:auto minmax(90px,170px) auto;align-items:center;gap:var(--sp-1) var(--sp-2);background:var(--glass-80);border:1px solid var(--warn);padding:var(--sp-1) var(--sp-3);color:#fff;max-width:100%;box-sizing:border-box}
+#gunhud .k{font-family:var(--display);font-weight:700;font-size:var(--fs-d1);letter-spacing:var(--ls-3);text-transform:uppercase;color:var(--warn);white-space:nowrap}
+#gunhud .bar{height:9px;background:rgba(221,228,232,.16);border:1px solid var(--glass-line)}
+#gunhud .bar i{display:block;height:100%;width:0;background:var(--freeze)}
+#gunhud.hot .bar i{background:var(--warn)}#gunhud.jam .bar i{background:var(--enemy)}
+#gunhud .v{font-size:var(--fs-small);letter-spacing:var(--ls-1);min-width:11ch;white-space:nowrap}
+#gunhud.hot .v{color:var(--warn)}#gunhud.jam .v{color:#ffb39c;font-weight:700}
+#gunhud .ctl{grid-column:1/-1;text-align:center;font-size:var(--fs-small);letter-spacing:var(--ls-1);color:var(--text)}
+#gunhud kbd,#useprompt kbd{white-space:nowrap}
+/* the weapons by number (main.js updateStrip): a cell a weapon you carry, its key cap and its picture, the one in hand lit. A phone has no numbers and no room: its buttons say what is in hand */
+#wstrip{display:flex;gap:var(--sp-1);margin-bottom:6px}
+#wstrip .w{display:flex;align-items:center;gap:6px;padding:3px var(--sp-2);background:var(--glass-70);border:1px solid var(--glass-line)}
+#wstrip .w .wp{width:34px;height:14px;fill:#9aa7b1}#wstrip .w .wp.grenade{width:17px}
+#wstrip .w kbd{color:var(--text)}#wstrip .w b{font-size:var(--fs-small);color:var(--text)}
+#wstrip .w.on{border-color:var(--freeze);background:rgba(127,214,242,.24);box-shadow:inset 0 -2px 0 var(--freeze)}
+#wstrip .w.on .wp{fill:#fff}#wstrip .w.on kbd{background:var(--freeze);color:var(--ink);border-color:#fff;font-weight:600}
+#wstrip .w.gone{opacity:.4}
+body.touch #wstrip,body.watching #wstrip,body.watching #useprompt,body.watching #gunhud{display:none}
+body.touch #useprompt{font-size:var(--fs-d1)}body.touch #useprompt kbd{font-size:var(--fs-d1)}
+body.touch #gunhud .ctl{display:none}
 #vignette{position:fixed;inset:0;pointer-events:none;z-index:7;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 55%,rgba(0,0,0,.55) 100%)}
 #hitflash{position:fixed;inset:0;pointer-events:none;z-index:8;background:radial-gradient(ellipse at center,rgba(191,238,252,0) 40%,rgba(191,238,252,.55) 100%);opacity:0;transition:opacity .4s}
 #frozenbanner{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);z-index:9;pointer-events:none;text-align:center;font-family:var(--display);font-weight:900;font-size:clamp(40px,9vw,90px)/* off-scale: fluid */;text-transform:uppercase;letter-spacing:var(--ls-3);color:var(--freeze);text-shadow:0 0 30px var(--freeze-glow)}
@@ -804,6 +832,10 @@ body.watching #bottom{margin-bottom:44px}
 #tStow{right:calc(var(--sr) + var(--f) + 10px + var(--b) + 8px);bottom:calc(var(--sb) + var(--b) + 8px)}
 #tStow small{display:block;font-family:var(--mono);font-size:7px/* off-scale: 7px */;letter-spacing:var(--ls-1);opacity:.8;margin-top:2px}
 #tStow.free{background:rgba(127,214,242,.3);border-color:var(--freeze)}
+/* the action (the machine gun): over the Hands button, and only there while there is a gun to take or to leave */
+#tUse{right:calc(var(--sr) + var(--f) + 10px + var(--b) + 8px);bottom:calc(var(--sb) + 2 * (var(--b) + 8px));border-color:var(--warn);color:var(--warn)}
+#tUse small{display:block;font-family:var(--mono);font-size:7px/* off-scale: 7px */;letter-spacing:var(--ls-1);opacity:.9;margin-top:2px}
+#tUse.armed{background:rgba(224,162,27,.3);color:#fff}
 /* the real swing (an experiment): the blade's style, over the blade button. Only there with the swing on and the blade in hand */
 #tStyle{right:calc(var(--sr) + var(--f) + 10px);bottom:calc(var(--sb) + 2 * var(--b) + 20px);border-color:var(--ice);color:var(--freeze)}
 #tStyle small{display:block;font-family:var(--mono);font-size:8px/* off-scale: 8px */;letter-spacing:var(--ls-4);opacity:.8;margin-top:2px}
@@ -895,6 +927,7 @@ body.touch .field{min-height:44px}
   #tLineL{left:var(--sl);bottom:calc(var(--sb) + clamp(96px,28vmin,120px) + 22px + var(--b) + 8px)}
   #tLineR{right:var(--sr);bottom:calc(var(--sb) + clamp(96px,28vmin,120px) + 22px + var(--b) + 8px)}
   #tStow{right:calc(var(--sr) + var(--b) + 8px);bottom:calc(var(--sb) + clamp(96px,28vmin,120px) + 22px + var(--b) + 8px)}
+  #touch #tUse{right:calc(var(--sr) + 2 * (var(--b) + 8px));bottom:calc(var(--sb) + clamp(96px,28vmin,120px) + 22px + var(--b) + 8px)}
 }
 /* ---------- the hint on small screens ---------- */
 @media (max-width:640px) and (orientation:landscape){body.touch #hint{font-size:var(--fs-small);letter-spacing:0/* off-scale: 0 */}}

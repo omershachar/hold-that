@@ -12,8 +12,11 @@ export const form = () => input.pad ? 'pad' : input.touch ? 'touch' : 'key';
 // say(entry, a, as): the entry in the form in hand, or in the form named
 export const say = (e, a = {}, as = form()) => { const v = e && typeof e === 'object' ? e[as] : e; return typeof v === 'function' ? v(a) : v; };
 // the mouse and Esc: on no key map, so named once, here
-export const FIXED = { fire: 'LMB', blade: 'RMB', scope: 'hold RMB', look: 'Mouse', pause: 'Esc', toons: '1–6' };
+export const FIXED = { fire: 'LMB', blade: 'RMB', scope: 'hold RMB', look: 'Mouse', pause: 'Esc' };
 const key = id => keyName(KEY[id]), chip = t => `<kbd>${t}</kbd>`, wasd = () => ['forward', 'left', 'back', 'right'].map(key).join('');
+// the squads' keys as one cap, the first squad's to the one for all of them (5–0 until somebody moves them), and the weapons' numbers the same way
+export const squadKeys = () => `${key('squad1')}–${key('squadAll')}`;
+const slotKeys = () => `${key('slot1')}–${key('slot4')}`;
 // one sentence for all three, whose chips (kbd, kbdMove) already name the device in hand
 const all = f => ({ key: f, pad: f, touch: f });
 // counting in words: once, twice, 3 times; one giant, two giants
@@ -76,6 +79,8 @@ export const WORDS = {
     roomFixed: 'This one is fought on the Hull.', armsFixed: 'The Hull is fought with mixed arms.',
     // under Arms when it is Mixed: nobody picks, the player neither
     mixed: 'Everyone is dealt a weapon at random each time they come back. You too.',
+    // under Arms when it is All weapons: how one gets into your hand
+    allNote: { key: () => `${chip(slotKeys())} put one in your hand · ${chip(key('last'))} goes back to the last one`, pad: () => `${chip(padName('swap'))} steps through them`, touch: 'The weapon button steps through them' },
     facts: {
       gun: a => `Gun: a shot every ${a.n ?? 0} s`, m24: a => `M24: a shot every ${a.n ?? 0} s, dead straight when braced`, blade: a => `Blade: a cut every ${a.n ?? 0} s`, grenade: a => `${a.n ?? 0} grenades, a ${a.m ?? 0} s fuse`,
       own: () => 'Every soldier carries their own', deal: a => `The bots are issued: ${(a.n || []).join(', ')}`, swap: a => `A new pick is in your hands within ${a.n ?? 0} s of a suit`,
@@ -232,7 +237,7 @@ export const WORDS = {
       guard: { t: 'Guard', s: { key: () => guardSay(chip(FIXED.blade)), pad: () => guardSay(padName('blade')), touch: () => guardSay(chip(touchName('blade'))) } },
       cutRope: { t: 'Cut a rope', s: { key: () => cutRopeSay(chip(FIXED.blade)), pad: () => cutRopeSay(padName('blade')), touch: () => cutRopeSay(chip(touchName('blade'))) } },
       hands: { t: 'Both hands free', s: all(() => `${kbd('stow')} puts your weapon on its clip: free hands catch faster flights and crawl faster. Again takes it back out.`) },
-      order: { t: 'Give an order', s: { key: () => `${kbd('hold')} while you look at a star: your squad holds it. ${chip(FIXED.toons)} picks a squad: the last is all of them.`,
+      order: { t: 'Give an order', s: { key: () => `${kbd('hold')} while you look at a star: your squad holds it. ${chip(squadKeys())} picks a squad: the last is all of them.`,
         pad: () => `${kbd('hold')} while you look at a star: your squad holds it. ${chip(padName('toons'))} steps through the squads.`,
         touch: 'Look at a star and press <kbd>Orders</kbd>, then Hold that star: your squad holds it. The row on the panel picks a squad.' } },
       gate: { t: 'Through the far gate', s: { key: () => gateSay(kbd('push')), pad: () => gateSay(kbd('push')), touch: () => gateSay(chip(touchName('fire'))) } },
@@ -246,6 +251,8 @@ export const WORDS = {
   hud: {
     // where the HUD counts ropes, in a battle whose ropes are endless
     endless: '∞',
+    // who your orders go to, and the keys that pick (a: n, a squad's number, or 0 for all of them)
+    ordersTo: a => `Orders to: ${a.n ? `squad ${a.n}` : 'all squads'} · ${key('squad1')}–${key('squad5')} select · ${key('squadAll')} all`,
     flagTaken: { key: () => `You have their flag. Bring it to yours. Hold ${FIXED.blade} to throw it.`, pad: () => `You have their flag. Bring it to yours. Hold ${padName('blade')} to throw it.`, touch: 'You have their flag. Bring it to yours. Hold the Flag button to throw it.' },
     holdFort: { key: () => `Hold the fort. ${key('grab')} beside a frozen teammate thaws them.`, pad: () => `Hold the fort. ${padName('grab')} beside a frozen teammate thaws them.`, touch: () => `Hold the fort. ${touchName('grab')} beside a frozen teammate thaws them.` },
     // the keyboard's is in small letters, whatever the key
@@ -263,9 +270,14 @@ export const WORDS = {
   // the word by the crosshair for your own burst, and the feed's lines for your throw and for a shot through frozen suits
   arm: {
     // the Hull's machine gun: the HUD's line while you are on it, and what the feed says of it
-    mg: { label: 'Machine gun', line: a => a.jam ? `Jammed · ${a.jam.toFixed(1)} s` : `Heat ${a.pct}% · ${a.word || 'cool'}`, on: 'On the machine gun.', jam: 'The gun has jammed: let it cool.', jamLabel: 'Jammed',
+    /* take: the prompt beside a free one; leave and fire: the two controls under its panel while you are on it; mark: its marker's word; heat and jammed: the panel's bar and its warning (a: jam, seconds left);
+       off: the feed's line when you leave or are put off it; ours and theirs: the feed's line when somebody else takes it (a: who); orders: who the HUD says your orders go to (a: n, a squad's number, or none for all) */
+    mg: { take: all(() => `${kbd('use')} Take the machine gun`), leave: all(() => `${kbd('use')} leave`), fire: { key: () => `${chip(FIXED.fire)} fire`, pad: () => `${chip(padName('fire'))} fire`, touch: () => `${chip(touchName('fire'))} fire` },
+      mark: 'Machine gun', heat: 'Heat', jammed: a => `Jammed · ${(a.jam ?? 0).toFixed(1)} s`, off: 'Off the machine gun.', out: 'Knocked off the machine gun.', theirs: a => `${a.who ?? 'An enemy'} is on the machine gun.`,
+      touchBtn: { take: ['Gun', 'take it'], leave: ['Leave', 'the gun'] },
+      label: 'Machine gun', line: a => a.jam ? `Jammed · ${a.jam.toFixed(1)} s` : `Heat ${a.pct}% · ${a.word || 'cool'}`, on: 'On the machine gun.', jam: 'The gun has jammed: let it cool.', jamLabel: 'Jammed',
       resupply: a => a.n > 1 ? `The crate gives you ${a.n} grenades.` : 'The crate gives you a grenade.' },
-    label: { m24: 'Rifle', grenade: 'Grenades' }, kitLabel: 'Arms', kit: a => a.next ? `${a.carry} · next suit: ${a.next}` : `${a.carry}`, now: a => `Your arms now: ${a.carry}.`, next: a => `Your next suit carries: ${a.carry}.`, btn: { gun: 'Gun', m24: 'Rifle', grenade: 'Grenade', blade: 'Blade' },
+    label: { m24: 'Rifle', grenade: 'Grenades' }, kitLabel: 'Arms', kit: a => a.next ? `${a.carry} · next suit: ${a.next}` : `${a.carry}`, now: a => `You drew: ${a.carry}`, next: a => `Your next suit carries: ${a.carry}.`, btn: { gun: 'Gun', m24: 'Rifle', grenade: 'Grenade', blade: 'Blade' },
     m24: a => !a.inHand ? 'M24 slung' : a.bolt ? 'M24 · bolt' : a.scoped ? 'M24 · scoped' : 'M24 · ready',
     grenade: a => !a.n ? 'None left' : `${a.n} left${a.inHand ? ' · in hand' : ''}`,
     throwBtn: a => a.n ? `Throw ${a.n}` : 'Throw',
@@ -350,9 +362,6 @@ export const WORDS = {
     shove: all(() => `${kbd('push')} shove free`),
     blockLead: all(a => `${a.contact ? `${kbd('push')} launch the block · ` : ''}any other order breaks it`),
     blockRank: all(() => `${kbd('grab')} let go`),
-    // the Hull's machine gun: beside a free one, and seated at it
-    mount: all(() => `${kbd('grab')} hold to take the machine gun`),
-    onGun: all(a => `${a.jam ? 'jammed: let it cool' : 'the trigger fires'} · let go of ${kbd('grab')} to leave · ${kbd('push')} jump off`),
     swing: all(() => `let go of ${kbd('grab')} to fly off · ${kbd('push')} kick off`),
     landing: all(() => `${kbd('push')} kick through · hold ${kbd('grab')} to brake`),
     guard: { key: () => `guard up · ${FIXED.fire} cuts · ${kbd('throw')} throws`, pad: () => `guard up · ${kbd('fire')} cuts · ${kbd('throw')} throws`, touch: () => `guard up · ${chip('Cut')} cuts · ${kbd('throw')} throws` },
@@ -425,7 +434,7 @@ export const WORDS = {
    The card shows them under four heads; Settings > Keys names its rows from the same list (keyLabel). No key is written here: a row's caps are read
    from the live key map for the device in hand (keyCap), so a rebind, a pad or a phone changes the card and nothing else has to.
    A row: id (an action of keys.js, one of FIXED's, or a few together: move, ropes, rolls, orders), name (its row in Settings > Keys), does (the card's words),
-   grav (the same in a room with gravity), if (shown only when the battle has it: ropes, blade, swap, scope, style, roll, own, squads) */
+   grav (the same in a room with gravity), if (shown only when the battle has it: ropes, blade, swap, scope, style, roll, own, squads, mg: a machine gun) */
 export const KEYCARD = [
   ['Move', [
     { id: 'look', does: 'look' },
@@ -441,6 +450,9 @@ export const KEYCARD = [
     { id: 'fire', does: 'fire · cut', gunOnly: 'fire', bladeOnly: 'cut' },
     { id: 'blade', does: 'blade · hold to guard', if: 'blade' },
     { id: 'scope', does: 'scope', if: 'scope' },
+    { id: 'use', name: 'Use', does: 'take or leave the machine gun', if: 'mg' },
+    { id: 'slots', does: 'a weapon by its number', if: 'swap' },
+    { id: 'last', name: 'Last weapon', does: 'the weapon before', if: 'swap' },
     { id: 'swap', name: 'Swap', does: 'next weapon', if: 'swap' },
     { id: 'throw', name: 'Throw', does: 'throw the blade', if: 'blade' },
     { id: 'stow', name: 'Hands', does: 'hands free' },
@@ -465,16 +477,19 @@ export const KEYCARD = [
   ]],
 ];
 // the rows of Settings > Keys that are one of several on the card: the four of the move keys, the two ropes, the two rolls
-const KEY_NAMES = { forward: 'Forward', back: 'Back', left: 'Left', right: 'Right', lineL: 'Rope left', lineR: 'Rope right', rollL: 'Roll left', rollR: 'Roll right' };
+const KEY_NAMES = { forward: 'Forward', back: 'Back', left: 'Left', right: 'Right', lineL: 'Rope left', lineR: 'Rope right', rollL: 'Roll left', rollR: 'Roll right',
+  slot1: 'Weapon 1 · gun', slot2: 'Weapon 2 · blade', slot3: 'Weapon 3 · M24', slot4: 'Weapon 4 · grenades', squad1: 'Squad 1', squad2: 'Squad 2', squad3: 'Squad 3', squad4: 'Squad 4', squad5: 'Squad 5', squadAll: 'All squads' };
 export const keyLabel = id => KEY_NAMES[id] || KEYCARD.flatMap(([, rows]) => rows).find(r => r.id === id)?.name;
-// several controls on one row, by the device: a pad has one rope button and no roll, only a phone has an Orders button
-const TOGETHER = { move: () => kbdMove(), ropes: f => f === 'pad' ? kbd('lineR') : kbd('lineL') + kbd('lineR'), rolls: f => f === 'key' ? kbd('rollL') + kbd('rollR') : '', orders: f => f === 'touch' ? chip(touchName('follow').split(':')[0]) : '' };
+// several controls on one row, by the device: a pad has one rope button and no roll, only a phone has an Orders button, only a keyboard has the weapons' numbers and a key a squad.
+// a.slots: the numbers this battle's arms answer to (the places in the rules' SLOTS that are carried), all four when not told
+const TOGETHER = { move: () => kbdMove(), ropes: f => f === 'pad' ? kbd('lineR') : kbd('lineL') + kbd('lineR'), rolls: f => f === 'key' ? kbd('rollL') + kbd('rollR') : '', orders: f => f === 'touch' ? chip(touchName('follow').split(':')[0]) : '',
+  slots: (f, a) => f === 'key' ? (a.slots || [1, 2, 3, 4]).map(n => kbd(`slot${n}`)).join('') : '', toons: f => f === 'key' ? chip(squadKeys()) : kbd('toons') };
 // a row's key caps for the device in hand, or nothing when that device has no control for it (a phone has no map key, a pad no roll)
 // (a phone reaches the card through the pause, whose own row says so: it gets no row for the card itself)
-export const keyCap = (id, f = form()) => TOGETHER[id] ? TOGETHER[id](f) : f === 'touch' && id === 'help' ? '' : f === 'key' ? (FIXED[id] ? chip(FIXED[id]) : KEY[id] ? kbd(id) : '') : (f === 'pad' ? padName(id) : touchName(id)) ? kbd(id) : '';
-// the card's markup. a: what this battle has (ropes, gun, blade, swap, scope, style, roll, own, squads), grav (a room with gravity)
+export const keyCap = (id, f = form(), a = {}) => TOGETHER[id] ? TOGETHER[id](f, a) : f === 'touch' && id === 'help' ? '' : f === 'key' ? (FIXED[id] ? chip(FIXED[id]) : KEY[id] ? kbd(id) : '') : (f === 'pad' ? padName(id) : touchName(id)) ? kbd(id) : '';
+// the card's markup. a: what this battle has (ropes, gun, blade, swap, scope, style, roll, own, squads, mg, slots), grav (a room with gravity)
 export const keyCard = (a = {}) => { const f = form(), has = { ...a, squadKeys: a.squads && f !== 'touch' };
-  return KEYCARD.map(([head, rows]) => { const li = rows.filter(r => !r.if || has[r.if]).map(r => [f === 'touch' && r.id === 'fire' && a.gun === false ? chip('Cut') : keyCap(r.id, f), (a.grav && r.grav) || (!a.blade && r.gunOnly) || (a.gun === false && r.bladeOnly) || r.does]).filter(([cap]) => cap).map(([cap, does]) => `<li><span class="caps">${cap}</span><span>${does}</span></li>`).join(''); return li ? `<section><h3>${head}</h3><ul>${li}</ul></section>` : ''; }).join(''); };
+  return KEYCARD.map(([head, rows]) => { const li = rows.filter(r => !r.if || has[r.if]).map(r => [f === 'touch' && r.id === 'fire' && a.gun === false ? chip('Cut') : keyCap(r.id, f, a), (a.grav && r.grav) || (!a.blade && r.gunOnly) || (a.gun === false && r.bladeOnly) || r.does]).filter(([cap]) => cap).map(([cap, does]) => `<li><span class="caps">${cap}</span><span>${does}</span></li>`).join(''); return li ? `<section><h3>${head}</h3><ul>${li}</ul></section>` : ''; }).join(''); };
 /* A room with gravity: the HUD's words there. Nothing here is read in a room without gravity.
    s is the pilot's soldier as the sim has it (contact, grab, crawl, line, line2, gas); stunned: a stagger is running */
 // what a surface is called: a box by its part (a trunk a giant tore down is a stump; a box with no part, or one this table does not know, is a block); the room's own
