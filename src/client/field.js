@@ -24,10 +24,12 @@ export function fieldPick(p) {
   return { map: one(o.map, FIELD_MAPS, FIELD_DEFAULT.map), mode: one(o.mode, Object.keys(FIELD_MODES), FIELD_DEFAULT.mode), fury: one(o.fury, FURY, FIELD_DEFAULT.fury), giants: o.giants !== false, bots: one(o.bots, LEVELS, FIELD_DEFAULT.bots) };
 }
 // what a pick starts: the battle (an arena mode), startBattle's options (the room, a side's size, two swords and the ropes on whatever
-// the weightless menus have set, and giants: false for No giants) and the tuning panel's values (the fury, and one level for the bots of both sides)
+// the weightless menus have set, giants: false for No giants, and diff: the bots' level as this world's own difficulty, so a bot at the middle
+// level, which the tuning writes as no level of its own, plays this pick's level and not the weightless game's Settings one) and the tuning
+// panel's values (the fury, and one level for the bots of both sides)
 export function fieldPlan(pick) {
   const p = fieldPick(pick);
-  return { battle: p.mode, opts: { side: 0, map: p.map, team: FIELD_MODES[p.mode].team, arms: GRAVITY_ARMS, lines: true, ...(fieldHasGiants(p) ? {} : { giants: false }) }, tune: { fury: p.fury, botsK: p.bots, botsC: p.bots } };
+  return { battle: p.mode, opts: { side: 0, map: p.map, team: FIELD_MODES[p.mode].team, arms: GRAVITY_ARMS, lines: true, diff: p.bots, ...(fieldHasGiants(p) ? {} : { giants: false }) }, tune: { fury: p.fury, botsK: p.bots, botsC: p.bots } };
 }
 // the key a best score is kept under: a fight in a room with gravity is not the weightless arena's fight of the same name, and a fight
 // with no giants (giants false; never a hunt) is not the same fight with them

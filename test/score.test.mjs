@@ -1,7 +1,7 @@
 // The score's notes and its timing: the sound itself only runs in a browser (see tools/e2e.cjs), the plan can be checked here.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FORM, SCALE, BAR, BEAT, XFADE, CHORD_BARS, STING_LEN, chordAt, planBar, stingPlan, dueBars } from '../src/client/score.js';
+import { FORM, SCALE, BAR, BEAT, XFADE, CHORD_BARS, STING_LEN, AHEAD, BED_AHEAD, DISTANT_SPAN, DISTANT_GAP, chordAt, planBar, stingPlan, dueBars, modeLevel, distantPlan, createScore } from '../src/client/score.js';
 
 const pc = m => ((m % 12) + 12) % 12, tones = c => new Set(c.pad.map(pc));
 const FULL = FORM.length * CHORD_BARS, plans = [{ motion: 0 }, { motion: .2 }, { motion: 1 }, { motion: 1, enter: true }];
@@ -63,4 +63,41 @@ test('a stall longer than the lookahead skips whole bars on the grid and never c
     assert.ok(d.nextAt > now, 'the next bar is in the future'); for (const t of d.play) { assert.ok(t >= now + .02, `${t} after ${now}`); assert.ok(Math.abs(((t - .06) / BAR) - Math.round((t - .06) / BAR)) < 1e-6, 'still on the grid'); }
     assert.ok(d.play.length <= 1, `at most what fits ahead, got ${d.play.length}`);
   }
+});
+
+test('a stall of eight seconds loses no bar of the pads, the bass and the bell: they are laid much further ahead than the pulse', () => {
+  const run = stall => { let next = .06, played = [], skipped = 0; for (let now = 0; now < 60; now += .25) { if (now >= 10 && now < 10 + stall) continue; const d = dueBars(next, now, BED_AHEAD); played.push(...d.play); skipped += d.skipped; next = d.nextAt; } return { played, skipped }; };
+  assert.ok(BED_AHEAD >= 4 * BAR && BED_AHEAD > AHEAD); assert.equal(run(8).skipped, 0); assert.deepEqual(run(8).played, run(0).played);
+});
+
+test('after a skipped bar the bass comes back with the pads, for what is left of the chord', () => {
+  const bass = planBar(1, { enter: true }).filter(n => n.kind === 'bass');
+  assert.equal(bass.length, 1); assert.equal(bass[0].m, chordAt(1).bass); assert.equal(bass[0].len, BAR);
+  assert.equal(planBar(1).filter(n => n.kind === 'bass').length, 0, 'mid-chord nothing new enters'); assert.equal(planBar(0, { enter: true }).filter(n => n.kind === 'bass').length, 1, 'never two');
+});
+
+test('a lost battle turns the music down by half and never off: only the mode off is silent', () => {
+  assert.equal(modeLevel('off'), 0); assert.ok(modeLevel('low') > 0); assert.ok(Math.abs(modeLevel('low') / modeLevel('title') - .5) < .01);
+  for (const m of ['title', 'battle', 'end']) assert.equal(modeLevel(m), modeLevel('title'));
+});
+
+test('the music is about a third quieter than the 0.62 it was', () => { assert.ok(Math.abs(modeLevel('title') / .62 - 2 / 3) < .03, `${modeLevel('title')}`); });
+
+test('the far-away battle is the same for a seed, sparse, irregular, wide, and never two shots at once', () => {
+  const all = seed => Array.from({ length: 200 }, (_, k) => distantPlan(seed, k)), a = all(7), flat = a.flatMap((s, k) => s.map(x => k * DISTANT_SPAN + x.at));
+  assert.deepEqual(all(7), a); assert.notDeepEqual(all(8), a);
+  for (const s of a) { assert.ok(s.length <= 4); for (const x of s) { assert.ok(x.at >= 0 && x.at < DISTANT_SPAN - .25, `inside its span: ${x.at}`); assert.ok(Math.abs(x.pan) >= .5 && Math.abs(x.pan) <= 1); assert.ok(x.level > 0 && x.level <= 1); } }
+  for (let i = 1; i < flat.length; i++) assert.ok(flat[i] - flat[i - 1] >= DISTANT_GAP - 1e-9, 'apart');
+  const rate = flat.length / (200 * DISTANT_SPAN), empty = a.filter(s => !s.length).length, gaps = new Set(flat.slice(1).map((t, i) => (t - flat[i]).toFixed(2)));
+  assert.ok(rate > .15 && rate < .5, `a few every several seconds: ${rate} a second`); assert.ok(empty > 30 && empty < 100, `${empty} quiet spans`); assert.ok(gaps.size > 50, 'irregular');
+  assert.ok(a.some(s => s[0] && s[0].pan < 0) && a.some(s => s[0] && s[0].pan > 0), 'both sides');
+});
+
+test('the score itself, its timer silent for eight seconds, keeps a pad sounding all the way through and skips no bar', () => {
+  // a context that only records: every parameter takes any automation, every oscillator keeps when it starts and stops
+  const param = () => new Proxy({ value: 0 }, { get: (o, k) => k in o ? o[k] : () => { } }), saws = [];
+  const node = () => new Proxy({ connect() { }, start(t) { this.t0 = t; }, stop(t) { this.t1 = t; if (this.type === 'sawtooth') saws.push(this); } }, { get: (o, k) => k in o ? o[k] : (o[k] = param()) });
+  const ctx = new Proxy({}, { get: (o, k) => String(k).startsWith('create') ? node : undefined }), score = createScore(ctx, node());
+  score.setMode('battle'); for (let now = 0; now < 30; now += .25) if (now < 10 || now >= 18) score.update(now);
+  assert.equal(score.skipped, 0); for (let t = 1; t < 28; t += .1) assert.ok(saws.some(o => o.t0 <= t && o.t1 > t), `a pad at ${t.toFixed(1)} s`);
 });

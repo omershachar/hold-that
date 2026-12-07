@@ -1,7 +1,7 @@
 {
-  "name": "Battle Room",
-  "short_name": "Battle Room",
-  "description": "Zero-gravity team battles: push off walls and stars, freeze the enemy, or take their gate.",
+  "name": "Stillfall",
+  "short_name": "Stillfall",
+  "description": "Team battles with no gravity: push off walls and stars, freeze the enemy, or take their gate.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

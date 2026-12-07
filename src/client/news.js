@@ -3,6 +3,17 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.21.0', date: '2026-12-07', items: [
+    'The game has a new name and mark: Stillfall.',
+    'A new title: the battle plays behind one big Play, which starts your drill at once. Modes, Multiplayer, Training and Settings sit under it.',
+    'Your first Play is a one-minute first flight: look, push, catch, fire, fly through the gate, with marks to aim at and a Skip. Then the battle starts by itself.',
+    'The full training has short steps, Skip step and Back a step, and its box never covers the crosshair.',
+    'The music no longer drops out: not after a lost battle, and not while a big room is being built. It is a little quieter.',
+    'On the title the battle behind the menu sounds far away, under the music.',
+    'New arms: the M24 rifle with a scope, grenades, and mixed arms where every soldier carries something different. Ropes can be endless.',
+    'The Hull: a team fight on top of a ship, with a machine gun to take.',
+    'Battle setup shows the rooms and the arms as cards.',
+  ] },
   { v: '0.20.0', date: '2026-12-03', items: [
     'The sandbox is inside the game: Sandbox on the title opens the white weapons range, and F2 opens its panel beside the running game.',
     'Spawn giants, bots and targets where you look; pick any sword length, one or two swords, or a gun from the rack; see your last hits.',

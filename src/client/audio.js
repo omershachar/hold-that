@@ -1,24 +1,31 @@
 // All sound is synthesized with WebAudio: effects, a steel-room reverb, ventilation hum, and the music in score.js.
 import { clamp } from '../sim/constants.js';
 import { SET } from './settings.js';
-import { createScore, renderScore } from './score.js';
+import { createScore, renderScore, distantPlan, DISTANT_SPAN } from './score.js';
 import { giantVoice } from './giantsound.js';
 
+const STAGE_FAR = 0.06, STAGE_WET = 0.12, STAGE_LP = 700, STAGE_OPEN = 18000; // the effects behind the title: the dry level, the send into the far reverb, the low-pass, and the low-pass wide open
+const FAR_PEAK = 0.1; // the title's far-away shots, before their low-pass: well under the music
 export const Audio = (() => {
-  let ctx = null, master = null, sfxBus = null, musicBus = null, verb = null, noise = null, muted = false, humG = null, voice = null;
+  let ctx = null, master = null, sfxBus = null, uiBus = null, sfxOut = null, stageG = null, stageF = null, stageW = null, verbFar = null, farStage = true, musicBus = null, verb = null, noise = null, muted = false, humG = null, voice = null;
   function init() {
     if (ctx) { wake(); return; }
     try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(ctx.destination);
     master = ctx.createGain(); master.gain.value = muted ? 0 : 0.8; master.connect(comp);
-    sfxBus = ctx.createGain(); sfxBus.gain.value = SET.sfx / 100; sfxBus.connect(master);
+    sfxBus = ctx.createGain(); sfxBus.gain.value = SET.sfx / 100;
+    /* the stage every effect goes through on its way out. Behind the title and its menus the battle on screen is far away: STAGE_FAR of its level through a low-pass, and most of what is heard
+       is a second reverb. far(false) opens it for a battle of your own. Its three values only ever glide, so nothing clicks. A menu's click goes round it (uiBus), on the same slider */
+    sfxOut = ctx.createGain(); sfxOut.connect(master); uiBus = ctx.createGain(); uiBus.gain.value = SET.sfx / 100; uiBus.connect(master);
+    stageF = ctx.createBiquadFilter(); stageF.type = 'lowpass'; stageF.Q.value = 0.4; stageF.frequency.value = farStage ? STAGE_LP : STAGE_OPEN; stageG = ctx.createGain(); stageG.gain.value = farStage ? STAGE_FAR : 1;
+    stageW = ctx.createGain(); stageW.gain.value = farStage ? STAGE_WET : 0; sfxBus.connect(stageF); stageF.connect(stageG); stageG.connect(sfxOut); stageF.connect(stageW);
     musicBus = ctx.createGain(); musicBus.gain.value = musicLevel(); musicBus.connect(master);
     noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     // a big steel room: synthetic impulse response for the reverb send
     const ir = ctx.createBuffer(2, ctx.sampleRate * 2.6, ctx.sampleRate);
     for (let ch = 0; ch < 2; ch++) { const b = ir.getChannelData(ch); for (let i = 0; i < b.length; i++) { const t = i / ctx.sampleRate; b[i] = (Math.random() * 2 - 1) * Math.exp(-t * 2.6) * (t < 0.01 ? t * 100 : 1) * (1 + 0.3 * Math.sin(i * 0.002 + ch)); } }
-    verb = ctx.createConvolver(); verb.buffer = ir; const vg = ctx.createGain(); vg.gain.value = 0.28; verb.connect(vg); vg.connect(sfxBus);
+    verb = ctx.createConvolver(); verb.buffer = ir; verbFar = ctx.createConvolver(); verbFar.buffer = ir; stageW.connect(verbFar); verbFar.connect(sfxOut); const vg = ctx.createGain(); vg.gain.value = 0.28; verb.connect(vg); vg.connect(sfxBus);
     voice = giantVoice(ctx, { bus: sfxBus, verb, noise }); // the giants (giantsound.js)
     // ventilation hum of a very large room
     const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(); o1.type = 'sawtooth'; o2.type = 'sawtooth'; o1.frequency.value = 47; o2.frequency.value = 50.5;
@@ -84,7 +91,7 @@ export const Audio = (() => {
     const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(30, t + 0.25);
     const g = ctx.createGain(); env(g, t, 0.004, 0.25 * vol, 0.3); o.connect(g); g.connect(p); o.start(t); o.stop(t + 0.4); }
   function crawlTick(vol = 1) { if (!ok()) return; const t = ctx.currentTime, p = out(0, 0.3); burst(t, 0.05, 'bandpass', 1200, 0.05 * vol, p, 3); }
-  function click() { if (!ok()) return; const t = ctx.currentTime, p = out(0, 0); const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = 1400; const g = ctx.createGain(); env(g, t, 0.002, 0.05, 0.04); o.connect(g); g.connect(p); o.start(t); o.stop(t + 0.08); }
+  function click() { if (!ok()) return; const t = ctx.currentTime, p = ctx.createStereoPanner(); p.connect(uiBus); const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = 1400; const g = ctx.createGain(); env(g, t, 0.002, 0.05, 0.04); o.connect(g); g.connect(p); o.start(t); o.stop(t + 0.08); }
   function chime(n = 0) { if (!ok()) return; const t = ctx.currentTime, p = out(0, 0.8); const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = 660 * Math.pow(1.19, n); const g = ctx.createGain(); env(g, t, 0.01, 0.16, 0.7); o.connect(g); g.connect(p); o.start(t); o.stop(t + 0.9); }
   function radio(n = 3) { // an acknowledgement blip over the suit radio
     if (!ok()) return; const t = ctx.currentTime, p = out(0.3, 0.1); const bpf = ctx.createBiquadFilter(); bpf.type = 'bandpass'; bpf.frequency.value = 1800; bpf.Q.value = 2; bpf.connect(p);
@@ -213,10 +220,28 @@ export const Audio = (() => {
     if (!ctx || !ok() || level < 0.05) { breathAt = 0; return; } const t = ctx.currentTime; if (breathAt && t < breathAt) return;
     breathAt = t + 2.6 + size * 0.5 + Math.random() * 0.8; giant('breath', Math.min(1, level) * 0.9, pan, size);
   }
+  /* the title's far-away battle: a volley of laser shots now and then from somewhere deep in the school, under the music. The shots are planned from the audio clock alone
+     (score.js distantPlan: span k of the clock is always the same volley for one seed), a span laid as it comes within two seconds, each a soft falling tone through one low-pass and mostly into the room's reverb.
+     Every envelope starts and ends at 0, and leaving the title closes one gain slowly, so nothing clicks. It is an effect: the effects' slider at 0 and mute silence it. The battle behind the title is far away too (the stage above), so these are thin: every other span, past the stage */
+  let farG = null, farF = null, farLvl = null, farK = -1, farOn = false, farShots = 0; const farSeed = Date.now() & 0x7fffffff;
+  function farShot(at, s) { const p = ctx.createStereoPanner(), o = ctx.createOscillator(), g = ctx.createGain(); p.pan.value = s.pan; o.type = 'triangle'; farShots++;
+    o.frequency.setValueAtTime(1500 * s.pitch, at); o.frequency.exponentialRampToValueAtTime(170 * s.pitch, at + 0.24);
+    g.gain.value = 0; g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(FAR_PEAK * s.level, at + 0.03); g.gain.exponentialRampToValueAtTime(FAR_PEAK * s.level * 0.02, at + 0.36); g.gain.linearRampToValueAtTime(0, at + 0.42);
+    o.connect(g); g.connect(p); p.connect(farF); o.start(at); o.stop(at + 0.44); o.onended = () => { g.disconnect(); p.disconnect(); }; }
+  function distant(on) {
+    if (!ctx) return; const t = ctx.currentTime; on = on && ok() && SET.sfx > 0;
+    if (!farG) { if (!on) return; farG = ctx.createGain(); farG.gain.value = 0; farF = ctx.createBiquadFilter(); farF.type = 'lowpass'; farF.frequency.value = 650; farF.Q.value = 0.4; farF.connect(farG);
+      const dry = ctx.createGain(), wet = ctx.createGain(), lvl = ctx.createGain(); lvl.gain.value = SET.sfx / 100; farLvl = lvl; dry.gain.value = 0.2; wet.gain.value = 0.5; farG.connect(lvl); lvl.connect(dry); dry.connect(sfxOut); lvl.connect(wet); wet.connect(verbFar); }
+    if (on !== farOn) { farOn = on; farG.gain.setTargetAtTime(on ? 1 : 0, t, on ? 0.6 : 0.2); }
+    if (!on) return;
+    for (let k = Math.max(farK + 1, Math.floor(t / DISTANT_SPAN)); k * DISTANT_SPAN < t + 2; k++) { farK = k; if (k % 2 === 0) for (const s of distantPlan(farSeed, k)) { const at = k * DISTANT_SPAN + s.at; if (at > t + 0.05) farShot(at, s); } }
+  }
   // a volume change glides for a moment and lands exactly on the value: writing the gain directly clicks
   function glide(p, v) { const t = ctx.currentTime; p.cancelScheduledValues(t); p.setValueAtTime(p.value, t); p.linearRampToValueAtTime(v, t + 0.05); }
   function toggleMute() { muted = !muted; if (master) glide(master.gain, muted ? 0 : 0.8); return muted; }
-  function applyVolumes() { if (sfxBus) glide(sfxBus.gain, SET.sfx / 100); if (musicBus) glide(musicBus.gain, musicLevel()); }
+  // the effects' stage: far (the title's battle behind a menu) or open (a battle of your own). Down slowly, about a second and a half; up in under half a second
+  function far(on) { farStage = !!on; if (!ctx) return; const t = ctx.currentTime, tc = on ? 0.5 : 0.13; stageG.gain.setTargetAtTime(on ? STAGE_FAR : 1, t, tc); stageF.frequency.setTargetAtTime(on ? STAGE_LP : STAGE_OPEN, t, tc); stageW.gain.setTargetAtTime(on ? STAGE_WET : 0, t, tc); }
+  function applyVolumes() { if (uiBus) glide(uiBus.gain, SET.sfx / 100); if (farLvl) glide(farLvl.gain, SET.sfx / 100); if (sfxBus) glide(sfxBus.gain, SET.sfx / 100); if (musicBus) glide(musicBus.gain, musicLevel()); }
   // what is coming out of a bus right now, for the browser checks
   const probes = new Map();
   function levelOf(bus) { if (!ctx) return 0; if (!probes.has(bus)) { const a = ctx.createAnalyser(); a.fftSize = 2048; bus.connect(a); probes.set(bus, a); } const a = probes.get(bus), d = new Float32Array(a.fftSize); a.getFloatTimeDomainData(d); return Math.max(...d.map(Math.abs)); }
@@ -225,14 +250,14 @@ export const Audio = (() => {
   const Music = (() => {
     let score = null, mode = 'off', tension = 0;
     function start() { if (score || !ctx) return; score = createScore(ctx, musicBus); score.setMode(mode); score.setTension(tension); tick(); }
-    function tick() { if (!ctx) return; setTimeout(tick, 250); if (musicLevel() > 0) score.update(ctx.currentTime); else score.silence(ctx.currentTime); }
+    function tick() { if (!ctx) return; setTimeout(tick, 250); distant(mode === 'title'); if (musicLevel() > 0) score.update(ctx.currentTime); else score.silence(ctx.currentTime); }
     return { start, setMode(m) { mode = m; if (score) score.setMode(m); }, setTension(v) { tension = clamp(v, 0, 1); if (score) score.setTension(tension); },
       // the result of a battle: the music's own soft chord, or the effects' fanfare if the music is off
       sting(win) { if (score && musicLevel() > 0 && !muted) score.sting(win, ctx.currentTime); else fanfare(win); },
       level() { return levelOf(musicBus); },
       render(seconds, plan, opts) { return renderScore(seconds, plan, opts); },
-      get mode() { return mode; }, get tension() { return tension; }, get voices() { return score ? score.voices : 0; }, get skipped() { return score ? score.skipped : 0; }, get log() { return score ? score.log : []; } };
+      get mode() { return mode; }, get tension() { return tension; }, get voices() { return score ? score.voices : 0; }, get skipped() { return score ? score.skipped : 0; }, get farShots() { return farShots; }, farLevel() { return farG ? levelOf(farG) : 0; }, get log() { return score ? score.log : []; } };
   })();
-  return { init, giant, giantStep, giantStomp, giantSting, giantGrip, giantBreath, giantNodes: () => voice ? { ...voice.stats, live: voice.stats.made - voice.stats.freed } : null, wind, zap, rifle, mg, jam, bolt, lob, tick, iceBurst, freeze, hurt, thud, bump, crawlTick, click, chime, radio, fanfare, whoosh, slash, clink, shatter, growl, horn, lineFire, lineOff, ropeCut, snag, whip, whipLand, slam, cleave, scrape, handCatch, airStart, air, airStop, roar, howl, toggleMute, applyVolumes, pageShown, Music, sfxLevel: () => levelOf(sfxBus), get muted() { return muted; }, get ready() { return !!ctx; }, get state() { return ctx ? ctx.state : null; } };
+  return { init, giant, giantStep, giantStomp, giantSting, giantGrip, giantBreath, giantNodes: () => voice ? { ...voice.stats, live: voice.stats.made - voice.stats.freed } : null, wind, zap, rifle, mg, jam, bolt, lob, tick, iceBurst, freeze, hurt, thud, bump, crawlTick, click, chime, radio, fanfare, whoosh, slash, clink, shatter, growl, horn, lineFire, lineOff, ropeCut, snag, whip, whipLand, slam, cleave, scrape, handCatch, airStart, air, airStop, roar, howl, toggleMute, applyVolumes, pageShown, far, Music, sfxLevel: () => levelOf(sfxBus), outLevel: () => levelOf(sfxOut), get farStage() { return farStage; }, get muted() { return muted; }, get ready() { return !!ctx; }, get state() { return ctx ? ctx.state : null; } };
 })();
 export const Music = Audio.Music;

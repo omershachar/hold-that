@@ -2,6 +2,8 @@
 
 Zero-gravity team battles. Push off walls and stars, freeze the enemy with your flash gun, or put four helmets on the corners of their gate and send a fifth through.
 
+In the game its name is **Stillfall**; the repository and the installers keep Battle Room.
+
 It plays single player (fully offline), online multiplayer in a browser, a phone or the desktop app, and through an MCP server so AI agents can play too.
 
 [![Thirty seconds of Battle Room: a shot freezes what it hits, a rope reels you to a star, a raised blade sends a shot back](docs/media/preview.webp)](docs/media/advert.mp4)
@@ -23,10 +25,11 @@ It plays single player (fully offline), online multiplayer in a browser, a phone
 | **The Sphere** | A glass ball in a geodesic lattice, hung with neon octahedra, with round gates in lit hubs |
 | **The Deep** | Nearly twice its size, walled and thick with cover |
 | **The steel cube** | 120 m a side |
+| **The Hull** | The top of a ship out in the dark, with a machine gun on the bridge |
 
 ## The battles
 
-Bots fill every empty seat. Every arena mode works in multiplayer with a free choice of side. For any battle you choose the room, each team's size, and the arms: gun and blade, guns only, blades only, Sniper (a bolt-action rifle and a blade) or Grenadier (gun, blade and two freeze grenades).
+Play on the title starts a drill at once; the first time, a one-minute first flight comes before it. Every arena mode works in multiplayer with a free choice of side. For any battle you choose the room, each team's size, and the arms: gun and blade, guns only, blades only, Sniper (a bolt-action rifle and a blade) or Grenadier (gun, blade and two freeze grenades).
 
 | Battle | What it is |
 |---|---|

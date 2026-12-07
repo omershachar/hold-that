@@ -168,10 +168,17 @@ export function arenaStep(dt) {
   if (W.arena === 'range') rangeStep();
 }
 
+// an ambush (giants.js): the giants come into the start strips, so a suit comes back at the place of its start's sixteen furthest from every giant still up; in a hunt in a room with a strip at each end
+// (nobody starts at the other), at either end's
+function awayFromGiants(s) {
+  const up = W.giants.filter(g => !g.down), z0 = GATE_Z[s.army.side], ends = W.arena === 'hunt' && !W.starts ? [z0, -z0] : [z0]; let best = null, bd = -1; if (!up.length) return;
+  for (const z of ends) for (let k = 0; k < 16; k++) { placeAtGateWall(s, z, k); const d = Math.min(...up.map(g => Math.hypot(g.pos.x - s.pos.x, g.pos.z - s.pos.z))); if (d > bd) { bd = d; best = [z, k]; } }
+  placeAtGateWall(s, best[0], best[1]);
+}
 function respawn(s) {
   thaw(s); issueLoadout(s); s.crawl = null; s.tucked = false; s.vel.set(0, 0, 0); s.contact = null;
   if (s.hold) releaseBody(s);
-  if (s.zombie) wakeAtVent(s); else { s.respawns = (s.respawns || 0) + 1; placeAtGateWall(s, GATE_Z[s.army.side], spawnSlot(s, s.respawns)); }
+  if (s.zombie) wakeAtVent(s); else { s.respawns = (s.respawns || 0) + 1; placeAtGateWall(s, GATE_Z[s.army.side], spawnSlot(s, s.respawns)); if (W.ambush) awayFromGiants(s); }
   faceBody(s);
   emit('respawn', { id: s.id, pilot: s.pilot });
 }

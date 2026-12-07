@@ -622,6 +622,9 @@ export function raySphere(o, d, c, r) { _v.subVectors(o, c); const b = _v.dot(d)
 
 // line of sight between two points through the star field (bodies do not block sight)
 export function los(a, b) { _v2.subVectors(b, a); const len = _v2.length(); if (len < 1e-6) return true; _v2.divideScalar(len); return rayEnv(a, _v2) > len - 0.5; }
+// the same line with the standing giants' boxes left out of it (one cut down is a body on the ground, and hides a pilot as a log does) (an ambush: giants.js giantSees, where giants crowd one pilot and stand in each other's sight, and a stooping giant's own box in its own). a and b are inside the room
+export function losPastGiants(a, b) { _v2.subVectors(b, a); const len = _v2.length(); if (len < 1e-6) return true; _v2.divideScalar(len); _ro = a; _rd = _v2; return alongRay(gridOf(W), a, _v2, len, PAD, stillHit) > len - 0.5; }
+const stillHit = (k, t) => { const st = W.stars[k]; return st.part === 'giant' && !W.giants[st.giant].down ? t : envHit(k, t); };
 // first star hit along a ray within maxT, or null
 // (of two at the same distance, the first in the list, as a loop over every star in order finds it)
 export function blockingStar(o, dir, maxT) { _ro = o; _rd = dir; _bb = null; _bk = -1; const bt = alongRay(gridOf(W), o, dir, maxT, PAD, blockHit); return _bb ? { star: _bb, t: bt } : null; }

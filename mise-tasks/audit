@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #MISE description="The screen audit: a picture of every screen in every state at each screen size, on a server of its own, as a page in clips/. --compare <before> <after>: two runs side by side, the pairs that differ first"
 #USAGE flag "--size <size>" help="desk (1280x720), port (phone upright), land (phone sideways) or all. A size takes about 6 minutes with no GPU" default="all"
-#USAGE flag "--screen <screens>" help="Only these, comma separated: title, help, settings, arena, brief, mp, watch, online, tutorial, practice, drill, arenas, lost" default="all"
+#USAGE flag "--screen <screens>" help="Only these, comma separated: title, modes, help, settings, arena, brief, giants, first, mp, watch, online, tutorial, practice, drill, arenas, lost" default="all"
 #USAGE flag "--out <folder>" help="Where the pictures and the page go; default clips/audit-<date>. A compare page: clips/audit-compare-<before>-<after>"
 #USAGE flag "--url <url>" help="A server already running, instead of its own. mp, watch, online and lost are left out: they open rooms on it. The live game on this machine (port 8790) is refused"
 #USAGE flag "--port <port>" help="Port for its own server; not 8790, the live game's" default="8806"

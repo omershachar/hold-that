@@ -94,7 +94,7 @@ The one way the world reports back. Every event is `{ type, t, ...fields }`, whe
 | | `roll` | `id, kind, speed`; `kind` is `land` (with the `speed` of the landing), `ground`, `air` or `dash` (the air sidestep bought with `GRAV.dashGas` while the roll waits) |
 | | `giantHit` | `giant, by, weak, at`: a blade that met its head, torso or legs (once a swing; the swing goes on and can still reach the nape); `thrown` when it was a thrown blade, which stays in it (`stick` with `giant`). A slow blade on the weak spot is `glance` with `id` -1 and `giant` |
 | | `giantDown`, `giantUp` | `giant`; `giantDown` also `by, speed, own, tick, at, fall` (the axis it lies along), `size` (0, 1, 2: 8, 15, 25 m) |
-| | `giantSee` | `giant, id`: it has noticed soldier `id` (once in 20 s for each) |
+| | `giantSee` | `giant, id`: it has noticed soldier `id` (once in 20 s for each; in an `ambush` world also once for each ringed giant when the world is made) |
 | | `giantRage` | `giant, by, cause, rage`: a giant near one cut down turns on `by` (the cutter); `rage` is its added fury, fading over `GIANT.rage.fade` seconds; calm giants only turn |
 | | `giantStep`, `giantStomp` | `giant, size, at` (the foot); `giantStomp` also `phase`: `up` as the foot lifts (no `at`), `down` as it lands |
 | | `giantSwipe`, `giantReach` | `giant, arm, id`: a swipe, or a grab, starts at soldier `id`. `arm`: 0 left, 1 right. A blind giant's swipe at nothing has `id` -1 and `blind` |
@@ -134,7 +134,7 @@ Imported from `src/sim/index.js` and nowhere behind it. 60 Hz, seeded, determini
 
 | Function | What it does |
 |---|---|
-| `createWorld({ battle, diff, pilots, seats, seed, team, map, arms, lines, swing, gravity, giants })` | A new world. Every option has a default |
+| `createWorld({ battle, diff, pilots, seats, seed, team, map, arms, lines, swing, gravity, giants, ambush })` | A new world. Every option has a default |
 | `setCommand(w, pilotId, cmd)` | Queue a pilot's command for the next tick |
 | `step(w)` | Advance one tick (1/60 s) |
 | `drainEvents(w)` | Take the events since the last call |
@@ -172,6 +172,7 @@ Imported from `src/sim/index.js` and nowhere behind it. 60 Hz, seeded, determini
 | `swing` | boolean, an experiment: a cut is a blade swept through an arc over time | `false` |
 | `gravity` | m/s² downward along -Y on every free body, `0` to `GRAV.most`. Under it a held rope pulls (it burns the tank, `s.gas`), a press of `tuck` is a roll, a hard landing freezes, and the move keys walk on the ground (`GRAV`) | the room's: `0` in every room but the dev rooms `forest`, `wilds` and `deepwood` |
 | `giants` | `false`: a gravity room's duel or team fight with no giants (`w.giants` is `[]`); the hunt ignores it | `true` |
+| `ambush` | boolean. In an arena mode with giants they start in a ring 60 m round the pilots (further where the room blocks it), already hunting, and hunt at any distance all battle; a pilot comes back at the start place furthest from them | `false` |
 | `team` | `[n, n]`, either one null for Auto: soldiers a side in an arena | the mode's size |
 | `pilots` or `seats` | a count, or a side for each seat (`[0, 1]`) | one pilot on side 0 |
 | `seed` | a number | the battle's own |

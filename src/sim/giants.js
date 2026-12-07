@@ -26,7 +26,7 @@ import { FOREST, BIG, HUNT_WOOD } from './battles.js';
 import { W, emit, bind } from './ctx.js';
 import { releaseLine } from './line.js';
 import { pilotStats, freezePart } from './combat.js';
-import { los, releaseBody } from './physics.js';
+import { los, losPastGiants, releaseBody } from './physics.js';
 import { landing } from './gravity.js';
 import { gridOf, near, setBox, changeBox } from './grid.js';
 
@@ -97,6 +97,23 @@ export function makeGiants(w) {
 }
 // giants where a map says: [x, y of the ground under it, z, the way it faces, size] each (the wilds)
 export function placeGiants(w, spots) { w.giantRng = mulberry(Math.imul((w.seed >>> 0) ^ 0x9147d, 0x85EBCA6B)); w.giants = []; for (const [x, y, z, k, size = 1] of spots) w.giants.push(makeGiant(w, w.giants.length, x, z, k, y, size)); climbers(w); }
+// an ambush (createWorld's ambush: true; called once the suits stand at their starts): every giant still up waits in a ring GIANT.ambush.r m round the pilots' start (the human pilots', or every suit's where
+// there are none), spread evenly from an angle the giants' stream draws and moved a little by it, each facing in and already hunting the suit nearest it. A spot that is not free (a trunk, a wall, the
+// room's edge, another giant: free) is turned round the ring a `tries`th of a turn at a time, to one side and the other, until one is, and with none on that ring the ring twice as far, three times, up to `rings` (the wilds' hunters start inside the town, where no giant goes: there they wait outside its wall); with none at all it stays where the room put it, hunting all the same.
+// From then on W.ambush is what the senses, free() and the leap read: a giant knows where every pilot is at any distance (knows), seen or not, and never gives them up.
+// A big room's hunt (bigmaps.js) keeps its waves: the ring is the first wave only, and each later wave knows the pilots, and so comes hunting, from the moment its time comes
+export function ambushGiants(w) {
+  bind(w); const A = GIANT.ambush, r = w.giantRng, up = (w.giants || []).filter(g => !g.down && !(g.wave > 0)), prey = w.soldiers.filter(live); let own = prey.filter(s => s.pilot != null); if (!own.length) own = prey; if (!up.length || !own.length) return;
+  w.ambush = true; let cx = 0, cz = 0; for (const s of own) { cx += s.pos.x / own.length; cz += s.pos.z / own.length; }
+  const a0 = r() * 2 * Math.PI, slot = 2 * Math.PI / up.length, turn = 2 * Math.PI / A.tries;
+  up.forEach((g, n) => { const a = a0 + n * slot + (r() * 2 - 1) * A.jitter * slot, y0 = g.pos.y;
+    for (let t = 0; t < A.tries * A.rings; t++) { const u = t % A.tries, d = A.r * (1 + Math.floor(t / A.tries)), b = a + (u % 2 ? 1 : -1) * Math.ceil(u / 2) * turn, x = cx + dcos(b) * d, z = cz + dsin(b) * d; g.pos.y = groundY(x, z); // (free measures the step up from where it stands: it is set down, not walked there)
+      if (!free(g, x, z)) { g.pos.y = y0; continue; } g.pos.set(x, g.pos.y, z); g.home.copy(g.pos); g.goal.copy(g.pos); break; }
+    let t = null, bd = Infinity; for (const s of prey) { const d = Math.hypot(s.pos.x - g.pos.x, s.pos.z - g.pos.z); if (d < bd) { bd = d; t = s; } }
+    g.yaw = g.look = Math.atan2(t.pos.z - g.pos.z, t.pos.x - g.pos.x); g.k = ((Math.round(g.yaw / (Math.PI / 2)) % 4) + 4) % 4; g.odd = null; g.march = false;
+    g.hunt = 2; g.target = t.id; g.lastAt.copy(t.pos); g.seenT = g.noteT = W.time; g.roughT = W.time + 4; g.saw[t.id] = W.time; emit('giantSee', { giant: g.i, id: t.id });
+    place(g); for (let j = 0; j < 2; j++) restHand(g, j, g.arms[j].hand, 0); });
+}
 
 /* ---- the body ---- */
 // the boxes of a standing giant from its place, its yaw and its look: each part's footprint turned with the body (a box round it, over the ground), the weak spot behind the look.
@@ -194,17 +211,21 @@ export function giantSees(g, s) {
   if (g.eyes[0] !== g.eyes[1] && (_a.z * g.face[0] - _a.x * g.face[1]) * (g.eyes[0] ? -1 : 1) > 0) far *= GIANT.eye.half; // (one eye out: on its side it sees half as far. Its right is +, its left -)
   if (mad()) { if (_a.y > 0) { far *= 1 - GIANT.upBlind * _a.y / Math.max(d, 1e-6); feel = 0; } if (!loud(s)) far *= GIANT.stillSee; } if (d > far) return false;
   const hz = Math.hypot(_a.x, _a.z); if (d > feel && hz > 1e-6 && (_a.x * g.face[0] + _a.z * g.face[1]) / hz < GIANT.fov) return false;
-  return los(_e, s.pos);
+  return W.ambush ? losPastGiants(_e, s.pos) : los(_e, s.pos); // (an ambush: no giant hides a pilot from another, nor from itself bent over them)
 }
 // the speed a blade needs through the nape (blade.js): GRAV.giantCut, and mad, up to sidePass more as the suit's flight is level rather than a dive down onto it
 export function napeNeed(g, s) { if (!mad()) return GRAV.giantCut; const v = s.vel.length(), dive = v > 1e-6 ? Math.max(0, Math.min(1, -s.vel.y / v)) : 0; return GRAV.giantCut * (1 + GIANT.sidePass * (1 - dive)); }
 // a sword swung in a giant's fist (blade.js): calm, it cuts the fingers and the pilot falls free; mad, nothing does but the giant's death
 export function fistSwing(g, s) { if (!mad()) cutArm(g, s.inHand.arm, s, 0, 'hand'); }
 function sight(g, best) { if (g.target !== best.id && !(W.time - (g.saw[best.id] ?? -1e9) < 20)) { emit('giantSee', { giant: g.i, id: best.id }); scream(g, 'see'); } g.saw[best.id] = W.time; g.target = best.id; g.seenT = W.time; g.lastAt.copy(best.pos); g.hunt = 2; }
+// in an ambush, does this giant know where the pilots are? All of them, but a big hunt's wave that has not come yet
+const knows = g => !!W.ambush && !(W.bh && g.wave > W.bh.wave);
+const nearestLive = g => { let best = null, bd = Infinity; for (const s of W.soldiers) { if (!live(s) || s.inHand) continue; const d = s.pos.distanceToSquared(g.pos); if (d < bd) { bd = d; best = s; } } return best; };
 function senses(g) {
   let best = null, bd = Infinity;
   for (const s of W.soldiers) { if (!live(s)) continue; const d = s.pos.distanceToSquared(g.pos); if (d < bd && giantSees(g, s)) { best = s; bd = d; } }
   if (best) sight(g, best);
+  else if (knows(g) && (best = nearestLive(g))) { g.target = best.id; g.lastAt.copy(best.pos); g.hunt = 2; g.noteT = W.time; } // (an ambush: it knows where the nearest one is, seen or not, and never gives them up)
   else if (g.hunt === 2 && W.time - (g.blind ? Math.max(g.seenT, g.noteT) : g.seenT) > GIANT.forget) { g.hunt = 0; g.target = -1; g.waitT = W.time + 2; } // (blind: it hunts what it last heard)
 }
 // how loud a pilot is: its speed, a rope just fired, a sword swinging. Loud enough, or seen, and it holds a mad giant's attention over a body
@@ -216,10 +237,11 @@ const loud = s => s.vel.length() > GIANT.quiet || ropeFresh(s) || !!s.arc;
 function sensesMad(g) {
   const G = GIANT; if (g.held >= 0 && !g.meal) return; // (one in its fist has all of it)
   const R2 = fz(g, 'smell'); let best = null, bs = Infinity, bSeen = false;
-  for (const s of W.soldiers) { if (!live(s) || s.inHand) continue; const d = Math.hypot(s.pos.x - g.pos.x, s.pos.z - g.pos.z); if (d > R2) continue;
-    const seen = giantSees(g, s); if (!seen && !loud(s)) continue; let sc = d - noise(s) - (seen ? G.draw[3] : 0); for (const h of W.giants) if (h !== g && !h.down && h.target === s.id && !h.meal) sc -= G.gang;
+  for (const s of W.soldiers) { if (!live(s) || s.inHand) continue; const d = Math.hypot(s.pos.x - g.pos.x, s.pos.z - g.pos.z); const kn = knows(g); if (d > R2 && !kn) continue; // (an ambush: however far, and the still and the hidden too)
+    const seen = giantSees(g, s); if (!seen && !loud(s) && !kn) continue;
+    let sc = d - noise(s) - (seen ? G.draw[3] : 0); for (const h of W.giants) if (h !== g && !h.down && h.target === s.id && !h.meal) sc -= G.gang;
     if (sc < bs) { bs = sc; best = s; bSeen = seen; } }
-  const hooked = best && (bSeen || loud(best));
+  const hooked = best && (bSeen || loud(best) || knows(g));
   if (g.meal && hooked) { const was = g.target; if (g.held >= 0) letGo(g, 'drop', null); else if (g.act && g.act.kind === 'grab') { g.act = null; g.cd = fz(g, 'cd'); } g.meal = false; g.mealAt = W.time + G.mealWait; emit('giantDrop', { giant: g.i, victim: was, id: best.id }); }
   if (!hooked && !g.meal && W.time >= g.mealAt) { let food = null, fd = Infinity; for (const s of W.soldiers) { if (!body(s)) continue; const d = Math.hypot(s.pos.x - g.pos.x, s.pos.z - g.pos.z); if (d < R2 && d < fd) { fd = d; food = s; } }
     if (food) { g.meal = true; g.target = food.id; g.hunt = 2; } }
@@ -227,19 +249,20 @@ function sensesMad(g) {
   if (!best) { if (g.hunt === 2 && W.time - (g.blind ? Math.max(g.seenT, g.noteT) : g.seenT) > G.forget) { g.hunt = 0; g.target = -1; g.waitT = W.time + 2; } return; }
   if (bSeen) { sight(g, best); g.roughT = W.time + 4; g.noteT = W.time; return; }
   // out of sight: to the last place it saw them, and when it gets there (or after a while) to a guess at where they are
-  if (g.target !== best.id || g.hunt !== 2 || W.time > g.roughT || Math.hypot(g.lastAt.x - g.pos.x, g.lastAt.z - g.pos.z) < 8) {
+  if (knows(g)) g.lastAt.copy(best.pos); // (an ambush: no guess, it knows)
+  else if (g.target !== best.id || g.hunt !== 2 || W.time > g.roughT || Math.hypot(g.lastAt.x - g.pos.x, g.lastAt.z - g.pos.z) < 8) {
     const a = g.rng() * 2 * Math.PI, d = g.rng() * G.rough; g.lastAt.set(best.pos.x + dcos(a) * d, best.pos.y, best.pos.z + dsin(a) * d); g.roughT = W.time + 4; }
   g.target = best.id; g.hunt = 2; g.noteT = W.time;
 }
 
 /* ---- walking ---- */
 // can the giant stand at x, z? Nothing upright (a trunk, a bough, a wall, a house, another giant) in the square of its torso over the ground between its knees and its head,
-// a step up no higher than its knee, inside the room, never in the forest's start strips and never inside the wilds' town wall
+// a step up no higher than its knee, inside the room, never in the forest's start strips (but in an ambush, where the giants come to the pilots: W.ambush opens them for the whole battle) and never inside the wilds' town wall
 let _blk = null; // the box free() last found in the way
 function free(g, x, z) {
   const fr = GIANT.torso[0] / 2 * g.kw, y = groundY(x, z); _blk = null;
   if (y - g.pos.y > 0.3 * g.h) return false;
-  if (Math.abs(x) > HX - fr - 2 || Math.abs(z) > (W.groundAt ? HX : (GROUND_START[W.map] || [HX])[0] - 14) - fr) return false;
+  if (Math.abs(x) > HX - fr - 2 || Math.abs(z) > (W.groundAt || W.ambush ? HX : (GROUND_START[W.map] || [HX])[0] - 14) - fr) return false;
   if (W.town && Math.hypot(x - W.town.x, z - W.town.z) < W.town.r + fr + 6) return false;
   const list = near(gridOf(W), x - fr, z - fr, x + fr, z + fr, _near);
   for (let j = 0; j < list.length; j++) { const st = W.stars[list[j]]; if (st.giant === g.i && st.part === 'giant' || st.part === 'ground' || st.part === 'bed') continue;
@@ -370,7 +393,7 @@ function attackMad(g) {
   const hi = g.kind.climber && !g.climb && !g.kneel ? trunkOf(t, climbable) : null;
   if (hi && t.pos.y - (g.pos.y + G.shoulder * g.h) > 0.9 * g.L && offBox(g, hi) < g.L) { startClimb(g, hi); return; }
   const st = trunkOf(t), lr = fz(g, 'leap') * (fav === 'leap' ? G.favLeap : 1);
-  if (seen && lr > 0 && !g.kneel && W.time >= g.leapAt && (up > 3 || st) && hz > 0.5 * g.L && hz < lr && t.pos.y < giantTop(g) && leap(g, t, arm, dx / hz, dz / hz, hz)) return;
+  if (seen && lr > 0 && !g.kneel && W.time >= g.leapAt && (up > 3 || st || W.ambush) && hz > 0.5 * g.L && hz < lr && t.pos.y < giantTop(g) && leap(g, t, arm, dx / hz, dz / hz, hz)) return;
   // under them on their trunk: shaken, and a trunk it has shaken already, with them still on it, torn down
   if (st && !g.climb && offBox(g, st) < g.L * 0.8) {
     if (g.shook === st.i && W.time >= g.fellAt && startFell(g, st, t.id)) return;

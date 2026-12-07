@@ -5,12 +5,12 @@
 // (a battle ended from outside, the server gone). Against --url every screen that creates, joins or lists rooms (mp, watch,
 // online, lost) is left out: that server may be somebody's game. Port 8790 on this machine is the live game and is refused.
 const { chromium } = require('playwright');
-const { ARGS } = require('../e2e-lib.cjs');
+const { ARGS, outByGiant } = require('../e2e-lib.cjs');
 const fs = require('fs'), path = require('path'), os = require('os');
 const ROOT = path.join(__dirname, '..', '..');
 const VP = { desk: { viewport: { width: 1280, height: 720 } }, port: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, land: { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } };
 const ALIAS = { desktop: 'desk', phone: 'port', 'phone-wide': 'land' };
-const SCREENS = ['title', 'help', 'settings', 'arena', 'brief', 'mp', 'watch', 'online', 'tutorial', 'practice', 'drill', 'arenas', 'lost'], ROOMS = ['mp', 'watch', 'online', 'lost'];
+const SCREENS = ['title', 'modes', 'help', 'settings', 'arena', 'brief', 'giants', 'first', 'mp', 'watch', 'online', 'tutorial', 'practice', 'drill', 'arenas', 'lost'], ROOMS = ['mp', 'watch', 'online', 'lost'];
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 && process.argv[i + 1] ? process.argv[i + 1] : d; };
 const die = m => { console.error('audit: ' + m); process.exit(2); };
 const today = new Date().toISOString().slice(0, 10);
@@ -82,12 +82,16 @@ async function walk(vp) {
   const shotScroll = async (name, id, max = 5) => { await shot(name); const pages = await B(id => { const o = document.getElementById(id); return Math.ceil((o.scrollHeight - 2) / o.clientHeight); }, id); for (let i = 1; i < Math.min(pages, max); i++) { await B(([id, i]) => { const o = document.getElementById(id); o.scrollTop = i * o.clientHeight * 0.92; }, [id, i]); await shot(`${name}-scroll${i}`); } await B(id => { document.getElementById(id).scrollTop = 0; }, id); };
   const step = async (name, fn) => { if (!PHASES.includes(name) || over) return; at = name; console.log('screen', name); try { await fn(); } catch (e) { console.log('SCREEN FAILED', name, String(e.message).split('\n')[0]); errors.push(`screen ${name}: ${String(e.message).split('\n')[0]}`); } };
   const click = sel => page.click(sel, { timeout: 40000 });
-  const toTitle = () => B(() => { __battleroom.setManual(false); __battleroom.toTitle(); });
+  // (the mouse is let go as Esc lets it go: a battle started by a click holds it, and held it would leave the title's buttons out of its reach)
+  const toTitle = () => B(() => { __battleroom.setManual(false); __battleroom.toTitle(); if (document.pointerLockElement) document.exitPointerLock(); });
   const intoPlay = async () => { await B(() => __battleroom.skipIntro()); await until(page, () => __battleroom.state.mode === 'play', 30000); await B(() => __battleroom.setManual(true)); };
   const toEnd = async () => { await B(() => { __battleroom.step(40); __battleroom.setManual(false); }); await until(page, () => ['outro', 'end'].includes(__battleroom.state.mode), 20000); await B(() => { const o = __battleroom.state.outro; if (o) o.t = o.dur; }); return shows(page, 'end', 30000); };
   const freezeSide = side => B(side => __battleroom.world.soldiers.filter(s => s.army.side === side).forEach(s => { s.full = s.disabled = true; s.fr = { head: true, torso: true, arms: true, legs: true }; s.outT = 0; }), side);
 
-  await step('title', async () => { await shotScroll('title', 'title'); });
+  // Training opens in place on the title and stays as it was left: opened if it is shut, before one of its three is pressed
+  const openTraining = async () => { if (await B(() => document.getElementById('trainSub').hidden)) await click('#trainMenu'); };
+  await step('title', async () => { await shotScroll('title', 'title'); await openTraining(); await shot('title-training'); await click('#trainMenu'); });
+  await step('modes', async () => { await click('#modesBtn'); await shotScroll('modes', 'modes'); await click('#modesBack'); });
   await step('help', async () => { await click('#helpBtn'); await shotScroll('help', 'help'); await click('#helpClose'); });
   await step('settings', async () => {
     await click('#settingsBtn'); await shotScroll('settings', 'settings');
@@ -96,8 +100,22 @@ async function walk(vp) {
     await B(() => __battleroom.showTab('play'));
     await B(() => document.getElementById('resetSettings').scrollIntoView()); await click('#resetSettings'); await shot('settings-reset-armed'); await wait(4200); await click('#settingsClose');
   });
-  await step('arena', async () => { await click('#arenaBtn'); await shotScroll('arena', 'arena'); await click('.mode-card[data-m="survival"]'); await click('#arenaSide button[data-v="1"]'); await shot('arena-survival-drift'); await click('#arenaSide button[data-v="0"]'); await click('.mode-card[data-m="tdm"]'); await click('#arenaBack'); });
-  await step('brief', async () => { await click('#startBtn'); await shotScroll('brief', 'brief'); await click('#briefBack'); });
+  await step('arena', async () => { await click('#modesBtn'); await click('#arenaBtn'); await shotScroll('arena', 'arena'); await click('.mode-card[data-m="survival"]'); await click('#arenaSide button[data-v="1"]'); await shot('arena-survival-drift'); await click('#arenaSide button[data-v="0"]'); await click('.mode-card[data-m="tdm"]'); await click('#arenaBack'); await click('#modesBack'); });
+  // the briefing is the end screen's Play again (Play and Play drill start the drill at once)
+  await step('brief', async () => { await B(() => { const b = __battleroom; b.startBattle(0); b.skipIntro(); b.endBattle('test', -1); b.showEnd(); }); await click('#retryBtn'); await shotScroll('brief', 'brief'); await click('#briefBack'); });
+  // the giants' game: the title's Giants is a fight at once; its menu comes up after the first death, and from then on that fight's pause screen has Change the hunt
+  await step('giants', async () => {
+    await click('#giantsBtn'); await until(page, () => __battleroom.state.mode === 'play', 30000); await B(() => { __battleroom.setManual(true); __battleroom.step(30); }); await shot('giants-fight');
+    await B(outByGiant); await B(() => __battleroom.setManual(false)); await shows(page, 'giants', 30000); await shotScroll('giants', 'giants'); await click('#giantsBack');
+    await click('#giantsBtn'); await until(page, () => __battleroom.state.mode === 'play', 30000); await B(() => { __battleroom.setManual(true); __battleroom.step(30); __battleroom.togglePause(true); }); await shot('giants-pause'); await toTitle();
+  });
+  // the first flight: what Play is for a player who has never flown, step by step (here from Training, which starts the same flight)
+  await step('first', async () => {
+    await openTraining(); await click('#firstBtn'); await until(page, () => ['intro', 'play'].includes(__battleroom.state.mode)); await intoPlay();
+    const count = await B(() => __battleroom.tutorial.steps.length);
+    for (let i = 0; i < count; i++) { if (i === 0) await B(() => __battleroom.step(20)); await shot(`first-${i + 1}`); await B(() => __battleroom.tutorialNext()); }
+    await shot('first-ready'); await toTitle();
+  });
 
   // multiplayer: a second player (Bravo, a desktop) so the list, a shared room and watching have something in them
   let helper = null, codeH = null;
@@ -106,7 +124,7 @@ async function walk(vp) {
     await helper.click('#mpBtn'); await helper.fill('#mpName', 'Bravo'); await helper.click('#mpConnectBtn'); await shows(helper, 'mpLobby'); await helper.click('#mpBattle button[data-v="duel"]'); await helper.click('#mpCreate'); await shows(helper, 'mpRoom');
     codeH = await helper.evaluate(() => document.getElementById('mpRoomCode').textContent);
     await click('#mpBtn'); await wait(600); await shot('mp-connect');
-    await page.fill('#mpName', 'Alpha'); await page.fill('#mpServer', '127.0.0.1:9'); await click('#mpConnectBtn'); await until(page, () => /No Battle Room/.test(document.getElementById('mpStatus').textContent), 15000); await shot('mp-connect-error');
+    await page.fill('#mpName', 'Alpha'); await page.fill('#mpServer', '127.0.0.1:9'); await click('#mpConnectBtn'); await until(page, () => /No game server answers/.test(document.getElementById('mpStatus').textContent), 15000); await shot('mp-connect-error');
     await page.fill('#mpServer', ''); await click('#mpConnectBtn'); await shows(page, 'mpLobby'); await until(page, c => !!document.querySelector(`#mpRooms button[data-code="${c}"]`), 8000, codeH); await shotScroll('mp-lobby', 'mp');
     await page.fill('#mpCode', 'ZZ'); await click('#mpJoin'); await shot('mp-lobby-badcode');
     await page.fill('#mpCode', 'ZZZZ'); await click('#mpJoin'); await wait(700); await shot('mp-lobby-noroom'); await page.fill('#mpCode', '');
@@ -137,13 +155,13 @@ async function walk(vp) {
   });
 
   await step('tutorial', async () => {
-    await click('#trainBtn'); await until(page, () => __battleroom.state.mode === 'intro'); await shot('intro-training'); await intoPlay();
+    await openTraining(); await click('#trainBtn'); await until(page, () => __battleroom.state.mode === 'intro'); await shot('intro-training'); await intoPlay();
     const count = await B(() => __battleroom.tutorial.steps.length);
     for (let i = 0; i < count; i++) { if (i === 0) await B(() => __battleroom.step(20)); await shot(`tut-${String(i + 1).padStart(2, '0')}`); if (i < count - 1) await B(() => __battleroom.tutorialNext()); }
     await B(() => { __battleroom.tutorialNext(); }); const ended = await toEnd(); if (ended) await shotScroll('end-training', 'end'); else console.log('training end not reached');
     await B(() => __battleroom.toTitle());
   });
-  await step('practice', async () => { await click('#practiceBtn'); await until(page, () => __battleroom.state.mode === 'intro'); await intoPlay(); await B(() => __battleroom.step(30)); await shot('practice'); await toTitle(); });
+  await step('practice', async () => { await openTraining(); await click('#practiceBtn'); await until(page, () => __battleroom.state.mode === 'intro'); await intoPlay(); await B(() => __battleroom.step(30)); await shot('practice'); await toTitle(); });
 
   await step('drill', async () => {
     await B(() => __battleroom.startBattle(0)); await until(page, () => __battleroom.state.mode === 'intro'); await wait(900); await shot('intro-drill'); await intoPlay();

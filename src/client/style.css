@@ -17,6 +17,9 @@
   --glass-70:rgba(16,19,22,.7);        /* feed lines. Nearly --glass, not equal */
   --glass-80:rgba(16,19,22,.8);        /* hints over the battle */
   --glass-line:rgba(90,104,114,.5);    /* the border of a HUD box */
+  --shade:rgba(8,10,12,.9);            /* behind the title's menu, over the live room: the left third and a thin strip at the bottom */
+  --shade-mid:rgba(8,10,12,.7);
+  --shade-0:rgba(8,10,12,0);
   /* colours: type */
   --text:#dde4e8;
   --dim:#8a97a1;
@@ -112,12 +115,6 @@ body:not(.rollkeys) .roll-only{display:none!important}
 .plate::before,.plate::after{content:"";position:absolute;top:10px;width:8px;height:8px;border-radius:var(--r-round);background:#0b0d0f;box-shadow:inset 0 1px 1px rgba(255,255,255,.25)}
 .plate::before{left:10px}.plate::after{right:10px}
 .plate.wide{width:min(100%,920px)}
-.version{position:absolute;right:28px;top:7px;font-family:var(--mono);font-size:var(--fs-small);letter-spacing:var(--ls-5);color:var(--dim)}
-/* the version is a button: it opens What's new. A box on the plate with an edge that can be seen; on a phone it is tall enough for a finger */
-#newsBtn{top:6px;padding:3px var(--sp-2);background:var(--panel);border:1px solid var(--edge);cursor:pointer;text-transform:uppercase}
-#newsBtn b{color:var(--text);font-weight:600}
-#newsBtn:hover,#newsBtn:focus-visible{border-color:var(--freeze)}#newsBtn:hover b,#newsBtn:focus-visible b{color:var(--freeze)}
-body.touch #newsBtn{min-height:44px;right:var(--sp-3)}
 #news #newsList h3{color:var(--text)}
 #news #newsList li{color:var(--text)}
 .plate h1{font-family:var(--display);font-weight:900;font-size:clamp(52px,11vw,104px)/* off-scale: fluid */;line-height:.9;margin:6px 0 var(--sp-1);letter-spacing:.02em/* off-scale: .02em */;text-transform:uppercase;text-wrap:balance}
@@ -214,9 +211,93 @@ body.touch .field:not(.code){font-size:var(--fs-d2)} /* under 16px, iOS zooms th
 
 /* ==================== 4. SCREENS ==================== */
 /* ---------- title ---------- */
+/* No plate: the battle behind fills the screen. A shade on the left third and a thin one at the bottom keep the type readable; the menu is one column of large condensed type, Play first.
+   The logo's name comes from words.js (title.name); #logoMark is an empty 64px slot for the mark */
+#title{flex-direction:column;align-items:stretch;justify-content:flex-start;--tx:clamp(20px,5vw,72px);padding-left:max(var(--tx),env(safe-area-inset-left,0px));padding-block:calc(clamp(14px,5vh,44px) + env(safe-area-inset-top,0px)) calc(10px + env(safe-area-inset-bottom,0px));
+  background:linear-gradient(90deg,var(--shade),var(--shade-mid) 30%,var(--shade-0) 60%),linear-gradient(0deg,var(--shade),var(--shade-0) 20%);text-shadow:0 1px 2px #000,0 0 8px #000}
+#title .title-col{width:min(100%,460px);min-width:0}
+/* the logo block sets one size: the wordmark is 1em of it and the mark stands as tall as its capitals */
+#title .logo{display:flex;align-items:flex-start;gap:.22em;margin-bottom:clamp(10px,4vh,36px);font-size:clamp(40px,min(10.2vh,12.5vw),84px)/* off-scale: fluid */}
+#title .logo-mark{flex:none;width:.74em;height:.74em;display:inline-block;margin-top:.04em}
+#title .logo-mark svg{display:block;width:100%;height:100%}
+#title .logo-mark:empty{display:none}
+#title h1 .n1{color:var(--ice)}
+#title h1{font-family:var(--display);font-weight:900;font-size:1em;line-height:.9;margin:0;letter-spacing:.02em/* off-scale: .02em */;text-transform:uppercase;color:var(--text)}
+#title h1 small{display:block;font-family:var(--mono);font-size:var(--fs-small);font-weight:400;letter-spacing:.18em/* off-scale: .18em */;color:var(--dim);margin-top:var(--sp-2)}
+#title .note-plain{max-width:44ch}
+#title .menu{display:flex;flex-direction:column;align-items:flex-start}
+#title .menu-item{position:relative;font-family:var(--display);font-weight:700;font-size:clamp(22px,5vh,34px)/* off-scale: fluid */;line-height:1.1;letter-spacing:var(--ls-2);text-transform:uppercase;text-align:left;color:var(--text);padding:clamp(2px,.7vh,6px) var(--sp-4) clamp(2px,.7vh,6px) 14px;border-left:3px solid transparent;text-shadow:inherit;transition:transform .12s ease-out,color .12s,border-color .12s}
+#title .menu-item.play{font-weight:900;font-size:clamp(46px,12.5vh,92px)/* off-scale: fluid */;line-height:.92;letter-spacing:.03em/* off-scale: .03em */;color:var(--ice-hi);border-left-width:5px;padding-left:var(--sp-3)}
+#title .menu-item.sub{font-size:clamp(17px,3.6vh,22px)/* off-scale: fluid */;color:var(--text);margin-left:var(--sp-4)}
+#title .menu-item.apart{margin-top:clamp(8px,3vh,26px)}
+/* the lit item: an accent bar on its left and a small shift. The mouse lights what it is over (main.js moves the focus), so one item is lit at a time */
+#title .menu-item:focus,#title .menu-item:hover{outline:none;color:var(--freeze);border-left-color:var(--ours);transform:translateX(6px)}
+#title .menu-item.play:focus,#title .menu-item.play:hover{color:#fff}
+#title .menu-item:active{transform:translateX(8px)}
+body.padmode #title .menu-item:focus{outline:none}
+#title .play-sub{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;margin:2px 0 clamp(6px,2.4vh,20px) 17px;font-size:var(--fs-small);letter-spacing:var(--ls-3);text-transform:uppercase;color:var(--text)}
+#title .play-sub .pick{margin:0;padding:var(--sp-1) 0;background:none;border:0;border-bottom:1px solid transparent;color:var(--dim);text-shadow:inherit}
+#title .play-sub .pick:hover,#title .play-sub .pick:focus-visible{color:var(--text);border-bottom-color:var(--ice)}
+#title .menu-sub{display:flex;flex-direction:column;align-items:flex-start}
+/* the bottom strip: small and dim */
+#title .title-strip{margin-top:auto;padding-top:var(--sp-3);display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-5);font-size:var(--fs-small);letter-spacing:var(--ls-5);text-transform:uppercase;color:var(--dim)}
+#title .title-strip button{padding:6px 0;text-transform:uppercase;letter-spacing:inherit;text-shadow:inherit;border-bottom:1px solid transparent}
+#title .title-strip button:hover,#title .title-strip button:focus-visible{color:var(--freeze);border-bottom-color:var(--freeze)}
+#title #newsBtn b{font-weight:600;color:var(--text)}
+#title #newsBtn:hover b,#title #newsBtn:focus-visible b{color:var(--freeze)}
+body.touch #title .title-strip button{min-height:44px}
+/* a phone: every row of the menu, the small line under Play too, is a target at least 40 px high and 40 wide */
+body.touch #title .menu-item,body.touch #title .play-sub .pick{min-height:40px;min-width:40px}
+/* arriving: the items rise in one after another, 40 ms apart, 250 ms each. Motion off (the setting, or the system's): they are simply there, and the lit item does not shift */
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+#title.ready .logo,#title.ready .menu>*,#title.ready .title-strip{animation:rise .25s ease-out both;animation-delay:calc(var(--i,0) * 40ms)}
+#title:not(.ready)>*{visibility:hidden}
+#title .menu>:nth-child(1){--i:1}#title .menu>:nth-child(2){--i:2}#title .menu>:nth-child(3){--i:3}#title .menu>:nth-child(4){--i:4}#title .menu>:nth-child(5){--i:5}#title .menu>:nth-child(6){--i:0}#title .menu>:nth-child(7){--i:6}#title .menu>:nth-child(8){--i:7}#title .title-strip{--i:8}
+#title.still .logo,#title.still .menu>*,#title.still .title-strip{animation:none}
+#title.still .menu-item{transition:none;transform:none}
+/* a phone upright: the shade covers the width, the menu sits in the lower half under the room */
+@media (max-width:640px) and (orientation:portrait){
+  #title{background:linear-gradient(90deg,var(--shade-mid),var(--shade-0)),linear-gradient(0deg,var(--shade),var(--shade) 50%,var(--shade-mid) 72%,var(--shade-0) 92%)}
+  #title .title-col{margin-top:auto}
+  #title .title-strip{margin-top:var(--sp-4)}
+}
+/* a short screen (a phone on its side): Play to Giants in one column with no scrolling; Training opens along its row, and the strip goes to the bottom right */
+@media (max-height:500px){
+  #title{padding-block:calc(10px + env(safe-area-inset-top,0px)) calc(6px + env(safe-area-inset-bottom,0px))}
+  #title .logo{margin-bottom:6px;font-size:36px/* off-scale: 36px */}
+  #title h1 small{margin-top:var(--sp-1)}
+  #title .menu-item{font-size:clamp(20px,6.6vh,28px)/* off-scale: fluid */;padding-block:1px}
+  #title .menu-item.play{font-size:clamp(40px,14vh,60px)/* off-scale: fluid */}
+  #title .menu-item.sub{font-size:var(--fs-d3)}
+  #title .play-sub{margin-bottom:var(--sp-1)}
+  #title .menu-item.apart{margin-top:6px}
+  #title .menu-sub{flex-direction:row}
+  #title .title-strip{position:absolute;right:var(--gutter-r);bottom:calc(4px + env(safe-area-inset-bottom,0px));padding:0;margin:0}
+  /* a phone on its side: rows 40 px high do not fit one under another with the small line under Play, so that line stands beside Play, in a second column only it uses */
+  body.touch #title .title-col{width:min(100%,540px)}
+  body.touch #title .menu{display:grid;grid-template-columns:auto minmax(0,1fr);justify-items:start;align-items:center}
+  body.touch #title .menu>*{grid-column:1/-1}
+  body.touch #title .menu>.play{grid-column:1}
+  body.touch #title .menu>.play-sub{grid-column:2;margin:0 0 0 var(--sp-2)}
+  body.touch #title .menu-item.apart{margin-top:0}
+}
+/* two columns that fold to one on a narrow screen (the lobby) */
 .title-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:var(--sp-5);align-items:start}
 .title-grid>div{min-width:0}
 @media (max-width:640px){.title-grid{grid-template-columns:1fr}}
+/* ---------- modes: the drills, the Arena and the Hull as cards ---------- */
+#modes .mode-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:var(--sp-4);align-items:start}
+#modes .mode-side{display:grid;gap:var(--sp-4);min-width:0}
+#modes .mode-tile{min-width:0;padding:var(--sp-3) 14px;border:1px solid var(--line);background:var(--panel);text-align:left}
+#modes .mode-tile h3:first-child{margin-top:0;color:var(--text)}
+#modes .mode-tile.go{display:flex;flex-direction:column;gap:6px;border-color:var(--edge);transition:border-color .12s,transform .08s}
+#modes .mode-tile.go b{font-family:var(--display);font-weight:700;font-size:28px/* off-scale: 28px */;letter-spacing:.05em/* off-scale: .05em */;text-transform:uppercase;line-height:1;color:var(--text)}
+#modes .mode-tile.go span{font-size:var(--fs-note);color:var(--text)}
+#modes .mode-tile.go:hover,#modes .mode-tile.go:focus-visible{border-color:var(--freeze)}#modes .mode-tile.go:hover b,#modes .mode-tile.go:focus-visible b{color:var(--freeze)}
+#modes .mode-tile.go:active{transform:translateY(1px)}
+#modes .tile-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:var(--sp-3)}
+/* a phone: one column, the Arena and the Hull side by side above the drills so neither is under the fold */
+@media (max-width:640px),(max-height:500px){#modes .mode-grid{grid-template-columns:minmax(0,1fr);gap:var(--sp-3)}#modes .mode-side{order:-1;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-2)}#modes .mode-tile.go b{font-size:var(--fs-d5)}}
 /* ---------- settings, match setup ---------- */
 #resetSettings{max-width:100%;white-space:normal}
 #resetSettings.armed{border-color:var(--gold);color:var(--gold)}
@@ -250,7 +331,18 @@ body.touch .field:not(.code){font-size:var(--fs-d2)} /* under 16px, iOS zooms th
 #giants .field-pic .gi path,#giants .field-pic .gi circle{stroke:var(--warn);stroke-width:2.2}
 #giants .field-card[aria-checked="true"] .field-pic .tr{stroke:var(--ice-hi)}
 #giants .field-line{margin:2px 0 var(--sp-2);font-size:var(--fs-note)}
-#giants .field-how{font-size:var(--fs-note);color:var(--text);border-left:2px solid var(--warn);padding-left:var(--sp-2);margin:var(--sp-3) 0 var(--sp-2)}
+/* the giants' game is not the blue one: its menu's edge, its heading and what is picked on it are amber */
+#giants{--sel-fill:rgba(224,162,27,.3);--sel-line:var(--warn);--sel-ring:inset 0 0 0 1px var(--warn)}
+#giants .plate{border-top:3px solid var(--warn)}
+#giants .plate h2{color:var(--gold)}
+#giants .field-row{display:grid;grid-template-columns:7.5em auto minmax(0,1fr);align-items:center;gap:var(--sp-1) var(--sp-3);padding:6px 0;border-top:1px dashed var(--seam)}
+#giants .field-row label{font-family:var(--display);font-weight:700;font-size:var(--fs-d3);letter-spacing:var(--ls-3);text-transform:uppercase;color:var(--text)}
+#giants .field-row .seg{border-color:var(--edge)}
+#giants .field-row .seg button{color:var(--text)}
+#giants .field-row .seg button[aria-pressed="true"]{box-shadow:var(--sel-ring);color:var(--ice-hi)}
+#giants .field-row .field-line{margin:0;color:var(--text)}
+@media (max-width:900px){#giants .field-row{grid-template-columns:minmax(0,1fr)}}
+@media (max-height:500px){#giants .field-row{grid-template-columns:6em auto minmax(0,1fr);padding:3px 0}#giants .field-row .field-line{font-size:var(--fs-small)}#giants .plate h2{display:none}}
 @media (max-width:560px){#giants .field-maps{grid-template-columns:minmax(0,1fr)}#giants .field-card{display:grid;grid-template-columns:96px minmax(0,1fr);column-gap:var(--sp-3);align-items:center}#giants .field-card .field-pic{grid-row:span 2;margin:0}}
 @media (max-height:500px){#giants .field-maps{gap:6px;margin:var(--sp-1) 0}#giants .field-card{display:grid;grid-template-columns:64px minmax(0,1fr);column-gap:var(--sp-2);row-gap:2px;align-items:center;padding:6px var(--sp-2)}#giants .field-card .field-pic{grid-row:span 2;margin:0;max-width:64px}#giants .field-card span{font-size:var(--fs-small);line-height:1.3}#giants .field-card b{font-size:19px/* off-scale: 19px, as a mode card */}#giants .field-line{margin:0 0 var(--sp-1)}#giants .field-how{margin:var(--sp-2) 0 var(--sp-1)}}
 /* Battle setup: the room and the arms as cards. A chosen card is lit in ice with a filled corner; the plan and the weapons are drawn in SVG from the rules' data (chooser.js) */
@@ -426,10 +518,40 @@ body.touch .field:not(.code){font-size:var(--fs-d2)} /* under 16px, iOS zooms th
 #feed div{font-size:var(--fs-small);letter-spacing:var(--ls-2);background:var(--glass-70);padding:2px var(--sp-2);border-left:2px solid var(--line);opacity:.95;transition:opacity .6s}
 #feed div.ours{border-color:var(--ours)}#feed div.enemy{border-color:var(--enemy)}#feed div.gate{border-color:var(--freeze)}#feed div.gold{border-color:var(--gold)}
 #feed div.fade{opacity:0}
-#prompt{background:rgba(16,19,22,.85);border:1px solid var(--freeze);padding:var(--sp-2) 14px;text-align:center;max-width:min(520px,90vw)}
-#prompt .t{font-family:var(--display);font-weight:700;font-size:var(--fs-d4);letter-spacing:var(--ls-2);text-transform:uppercase;color:var(--freeze)}
-#prompt .s{font-size:var(--fs-small);color:var(--text)}
-#prompt kbd{color:var(--freeze)}
+/* the tutorial's prompt: one step, white on dark glass, fixed at the bottom centre of the view and so never over the crosshair (the middle of the screen).
+   The key to press is drawn large. On a phone it sits between the thumbs; upright, above the buttons and under the crosshair */
+#prompt{position:fixed;left:50%;bottom:calc(var(--prompt-b,104px) + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:11;box-sizing:border-box;width:max-content;max-width:min(560px,calc(100vw - 32px));background:var(--glass-80);border:1px solid var(--freeze);padding:var(--sp-2) var(--sp-4);text-align:center;color:#fff;text-shadow:0 1px 2px #000}
+#prompt .t{font-family:var(--display);font-weight:700;font-size:var(--fs-d5);letter-spacing:var(--ls-2);text-transform:uppercase;color:#fff}
+#prompt .s{font-size:var(--fs-d1);line-height:1.5;color:#fff}
+#prompt kbd{text-shadow:none;color:var(--ink);background:var(--freeze);border-color:var(--ice-hi);font-size:var(--fs-d1);font-weight:600;padding:1px var(--sp-2);margin:0 2px}
+#prompt.first .s{font-size:var(--fs-d3)}
+#prompt.first kbd{font-size:var(--fs-d5);padding:2px 10px;margin-right:var(--sp-2)}
+#prompt .pips{display:flex;justify-content:center;gap:6px;margin-bottom:var(--sp-1)}
+#prompt .pips i{width:22px;height:5px;background:transparent;border:1px solid var(--edge)}
+#prompt .pips i.on{background:var(--freeze);border-color:var(--freeze)}
+#prompt .pips i.now{border-color:#fff}
+#prompt .ctl{display:flex;justify-content:center;gap:var(--sp-4);margin-top:var(--sp-1)}
+#prompt .ctl button{pointer-events:auto;font-size:var(--fs-small);letter-spacing:var(--ls-3);text-transform:uppercase;color:var(--text);padding:2px 0}
+#prompt .ctl kbd{color:var(--text);background:var(--well);border-color:var(--edge);font-size:var(--fs-small);font-weight:400;padding:1px 6px}
+body.touch #prompt{--prompt-b:8px;max-width:min(330px,calc(100vw - 500px));padding:var(--sp-1) var(--sp-3)}
+body.touch #prompt .t{font-size:var(--fs-d2)}
+body.touch #prompt .s,body.touch #prompt.first .s{font-size:var(--fs-body);line-height:1.4}
+body.touch #prompt kbd,body.touch #prompt.first kbd{font-size:var(--fs-d1);padding:1px 6px}
+body.touch #prompt .ctl button{min-height:40px;min-width:44px;padding:0 var(--sp-3);border:1px solid var(--edge);background:var(--steel-85)}
+/* upright the box hangs from just under the crosshair, so a long step grows down toward the buttons and never up over it */
+@media (orientation:portrait){body.touch #prompt{top:calc(50% + 22px);bottom:auto;max-width:calc(100vw - 16px)}body.touch #prompt .t{line-height:1.15}body.touch #prompt .s,body.touch #prompt.first .s{line-height:1.3}body.touch #prompt .ctl{margin-top:0}} /* (its buttons are 40 px high: the lines close up by as much, so the longest step still ends above the thumbs' buttons) */
+/* a narrow phone on its side (667x375): between the thumbs' buttons there is 167 px at the bottom, where a long step grew up over the crosshair. So there
+   the box hangs from just under the crosshair, as upright, and is as wide as the gap above the bottom row of buttons: from the left rope's edge to the
+   Hands button's (the same sums as #tLineL's left and #tStow's right, further down). Its title runs on into its line, and its buttons stand in a row of
+   their own under its right end, between the two ropes */
+@media (orientation:landscape) and (max-width:829px){
+  body.touch #prompt{--pb:clamp(48px,14vmin,64px);top:calc(50% + 22px);bottom:auto;left:calc(var(--gutter-l) + clamp(96px,28vmin,120px) + var(--pb) + 24px);right:calc(var(--gutter-r) + clamp(64px,19vmin,84px) + 2 * var(--pb) + 28px);transform:none;width:auto;max-width:none;padding:var(--sp-1) var(--sp-2)}
+  body.touch #prompt .t{display:inline;font-size:var(--fs-body);margin-right:6px}
+  body.touch #prompt .s,body.touch #prompt.first .s{display:inline;font-size:var(--fs-note);line-height:1.3}
+  body.touch #prompt kbd,body.touch #prompt.first kbd{font-size:var(--fs-note);padding:0 var(--sp-1)}
+  body.touch #prompt .ctl{position:absolute;top:100%;right:-1px;margin-top:6px;gap:var(--sp-1);white-space:nowrap}
+  body.touch #prompt .ctl button{padding:0 var(--sp-2);letter-spacing:var(--ls-1)}
+}
 #hint{text-align:center;font-size:var(--fs-note);letter-spacing:var(--ls-1);color:var(--text);opacity:.82;margin:0 0 6px;text-shadow:0 1px 3px #000}
 /* ---------- crosshair and aiming aids ---------- */
 /* the crosshair's ring is the gun's spread (two standard deviations): it grows in flight, shrinks when braced */
@@ -500,13 +622,22 @@ body.grav #hitflash{background:radial-gradient(ellipse at center,rgba(130,24,14,
 #eta.warn{color:var(--warn)}
 #whipchip{position:fixed;left:50%;top:calc(50% + 62px);transform:translateX(-50%);pointer-events:none;z-index:9;font-family:var(--display);font-weight:700;font-size:var(--fs-d1);letter-spacing:var(--ls-5);text-transform:uppercase;color:#ffcf8a;background:rgba(40,22,8,.8);border:1px solid #ff9a3c;padding:2px 9px;white-space:nowrap}
 #whipchip b{margin-left:6px;font-weight:900}
-#turnhint{position:fixed;left:50%;top:calc(50% + 70px);transform:translateX(-50%);z-index:9;pointer-events:none;font-size:var(--fs-micro);letter-spacing:var(--ls-6);text-transform:uppercase;color:var(--text);background:var(--glass-80);padding:5px 10px;border:1px solid var(--line);white-space:nowrap;transition:opacity .6s}
+/* an upright phone: a small banner at the top, under the HUD's rows, that a tap puts away; never over the middle of the view */
+#turnhint{position:fixed;left:50%;top:calc(196px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:13;pointer-events:auto;font-size:var(--fs-micro);letter-spacing:var(--ls-4);text-transform:uppercase;color:var(--text);background:var(--glass-80);padding:var(--sp-1) var(--sp-3);border:1px solid var(--line);white-space:nowrap;transition:opacity .6s;min-height:40px;box-sizing:border-box;display:flex;align-items:center}
+#turnhint::after{content:"×";margin-left:var(--sp-2);color:var(--dim)}
 /* ---------- marks, flashes, banners ---------- */
 #dmg{position:fixed;left:50%;top:50%;width:180px;height:180px;transform:translate(-50%,-50%);pointer-events:none;z-index:8}
 #dmg i{position:absolute;left:50%;top:50%;width:60px;height:8px;margin-left:-30px;margin-top:-4px;border-radius:var(--r-soft);background:var(--enemy);opacity:0;transform-origin:50% 50%;transition:opacity .5s;box-shadow:0 0 10px var(--enemy)}
 #gatemark{position:fixed;left:0;top:0;pointer-events:none;z-index:8;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:var(--fs-micro);letter-spacing:var(--ls-6);text-transform:uppercase;color:var(--freeze);text-shadow:0 0 6px #000}
 #gatemark i{display:block;width:12px;height:12px;border:2px solid var(--freeze);transform:rotate(45deg);box-shadow:0 0 8px var(--freeze-glow)}
 #gatemark.edge i{border-radius:var(--r-round)}
+/* the first flight's marks are large: the gate, the one star to aim at (the enemy's mark in the star's colour), the nearest ball; and the first battle's nearest enemy */
+#gatemark.big,#enemymark.big{font-size:var(--fs-body);gap:var(--sp-1);font-weight:600}
+#gatemark.big i{width:30px;height:30px;border-width:3px}
+#enemymark.big i{width:30px;height:30px;border-width:3px}
+#enemymark.big.star{color:var(--gold)}#enemymark.big.star i{border-color:var(--gold);border-radius:0;transform:rotate(45deg);box-shadow:0 0 10px var(--gold)}
+/* a new player's first battle: no orders panel and no roster */
+body.firstbattle #orders,body.firstbattle #roster{display:none}
 #enemymark{position:fixed;left:0;top:0;pointer-events:none;z-index:8;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:var(--fs-micro);letter-spacing:var(--ls-6);text-transform:uppercase;color:var(--enemy);text-shadow:0 0 6px #000}
 #enemymark i{display:block;width:10px;height:10px;border:2px solid var(--enemy);border-radius:var(--r-round)}
 #vignette{position:fixed;inset:0;pointer-events:none;z-index:7;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 55%,rgba(0,0,0,.55) 100%)}
@@ -649,7 +780,6 @@ body.touch #feed div:nth-last-child(n+3){display:none}
 body.touch #killfeed{max-width:min(240px,34vw)}
 body.touch #killfeed div{font-size:var(--fs-small);padding:1px 6px}
 body.touch #killfeed div:nth-last-child(n+4){display:none}
-body.touch #prompt .t{font-size:var(--fs-d1)}
 body.touch #frozenbanner{font-size:clamp(34px,8vw,64px)/* off-scale: fluid */;top:34%}
 body.touch #wavebanner b{font-size:clamp(32px,8vw,64px)/* off-scale: fluid */}
 /* the feed is under the top row here, where the wave banner was: the banner goes below it */
@@ -692,7 +822,6 @@ body.touch .field{min-height:44px}
   body.touch #tPause{top:calc(8px + env(safe-area-inset-top,0px))}
   body.touch.orders-open #orders{left:var(--sl);right:var(--sr);bottom:calc(var(--sb) + clamp(96px,28vmin,120px) + 22px + var(--b) + 8px)}
   /* over the crosshair and what is printed round it. Under it there is no room: the Orders panel and the rope buttons come up to 58px below the middle */
-  #turnhint{top:auto;bottom:calc(50% + 84px);width:max-content;max-width:calc(100vw - 32px);box-sizing:border-box;white-space:normal;text-align:center}
   #whipchip{top:calc(50% - 66px)}
   #tLineL{left:var(--sl);bottom:calc(var(--sb) + clamp(96px,28vmin,120px) + 22px + var(--b) + 8px)}
   #tLineR{right:var(--sr);bottom:calc(var(--sb) + clamp(96px,28vmin,120px) + 22px + var(--b) + 8px)}

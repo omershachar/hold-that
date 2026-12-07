@@ -16,6 +16,19 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = () => (--n <= 0 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
 // runs in the page before its own scripts: a page with no saved settings starts with these
 const seedSettings = set => { try { if (!localStorage.getItem('battleroom.settings')) localStorage.setItem('battleroom.settings', JSON.stringify(set)); } catch { } };
+// and with the flag a first flight leaves behind: Play starts the drill, as it does for everyone but a brand-new player
+const seedFlown = () => { try { if (localStorage.getItem('battleroom.flown') === null) localStorage.setItem('battleroom.flown', 'true'); } catch { } };
+// every context a suite opens is a player who has flown; newContext({ newPlayer: true, ... }) is the one with nothing stored. Returns the browser's own newContext
+function flownPlayers(browser) {
+  const make = browser.newContext.bind(browser);
+  browser.newContext = async ({ newPlayer, ...o } = {}) => { const c = await make(o); if (!newPlayer) await c.addInitScript(seedFlown); return c; };
+  return make;
+}
+// runs in the page, in a giants' fight with the clock held (setManual(true)): the pilot is stood at the feet of the nearest giant still up, tick after tick,
+// until it has put him Out. Nothing here freezes him: the giant does. Returns whether he is Out and whether the giants' menu was already up
+const outByGiant = () => { const b = __battleroom, w = b.world, s = b.player, near = () => w.giants.filter(g => !g.down).sort((x, y) => x.pos.distanceTo(s.pos) - y.pos.distanceTo(s.pos))[0];
+  for (let n = 0; n < 3600 && !s.full; n++) { const g = near(); if (g) { s.pos.set(g.pos.x, s.pos.y, g.pos.z + 3); s.vel.set(0, 0, 0); } b.step(1); }
+  return { out: s.full, menuYet: !document.getElementById('giants').hidden }; };
 
 // Two browsers in one duel on the server at url, both past the intro and playing: Alpha hosts, Bravo joins from the list.
 // label names the checks in the page's quality log. Returns each one's context and page.
@@ -37,7 +50,7 @@ async function standalone(name, checks, settings = null) {
   // the address is required, and :8790 is the owner's live game on this machine: checks there would play in it
   if (!url) { console.error(`usage: node tools/e2e-${name}.cjs <url>   a server of your own, e.g. http://127.0.0.1:8801/`); process.exit(2); }
   if (new URL(url).port === '8790') { console.error(`refusing ${url}: port 8790 is the live game; start a server of your own`); process.exit(2); }
-  const browser = await launch();
+  const browser = await launch(); flownPlayers(browser);
   if (settings) { const _ctx = browser.newContext.bind(browser); browser.newContext = async o => { const c = await _ctx(o); await c.addInitScript(seedSettings, settings); return c; }; }
   let failed = 0, total = 0; const errors = [];
   const check = (name, ok, detail) => { total++; if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== undefined ? '  ' + JSON.stringify(detail) : ''}`); };
@@ -50,4 +63,4 @@ async function standalone(name, checks, settings = null) {
 }
 const run = (...a) => standalone(...a).catch(e => { console.error(e); process.exit(2); });
 
-module.exports = { ARGS, GPU, launch, wait, frames, seedSettings, openDuel, run };
+module.exports = { ARGS, GPU, launch, wait, frames, seedSettings, flownPlayers, outByGiant, openDuel, run };

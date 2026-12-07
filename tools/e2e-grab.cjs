@@ -49,7 +49,7 @@ async function grabChecks({ browser, url, check, watch }) {
   /* ---------- the tutorial, its grab steps by real keys ---------- */
   await B(() => { const b = __battleroom; b.startBattle('train'); b.skipIntro(); b.setManual(true); }); await page.waitForFunction(() => __battleroom.state.mode === 'play', null, { polling: 50, timeout: 30000 });
   const words = await B(() => { const a = __battleroom.tutorial.steps, f = t => a.find(s => s.t === t).s; return { c: f('Catch a star'), s: f('Swing round a star'), h: f('Both hands free') }; });
-  check('words: the steps say it: stop when slow, pivot when fast, slam, Hands, the hardest push', /6 m\/s or under/.test(words.c) && /stops you dead/.test(words.c) && /arm's length/.test(words.s) && /slam/.test(words.s) && /hardest/.test(words.h) && /<kbd>Y<\/kbd>/.test(words.h), words);
+  check('words: the steps say it: holding stops you when slow, takes you round a star when fast, and Hands is its key and frees both', /6 m\/s or under/.test(words.c) && /stops you dead/.test(words.c) && /faster than 6 m\/s/.test(words.s) && /go round it/.test(words.s) && /free hands catch faster/.test(words.h) && /<kbd>Y<\/kbd>/.test(words.h), words);
   const stepIs = () => B(() => { const b = __battleroom; return b.tutorial.steps[b.tutorial.step].t; }), toStep = t => B(t => { const b = __battleroom; while (b.tutorial.steps[b.tutorial.step].t !== t) b.tutorialNext(); }, t);
   await toStep('Swing round a star'); await B(() => { const b = __battleroom, st = b.world.stars.slice().sort((x, y) => x.c.length() - y.c.length())[0]; window.__st = st; b.step(30); });
   await place(2, 0, 8, 0, 0, -12); await page.keyboard.down('ShiftLeft'); await step(70); await page.keyboard.up('ShiftLeft'); await step(30); const t1 = await stepIs();

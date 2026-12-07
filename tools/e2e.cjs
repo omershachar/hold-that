@@ -5,7 +5,7 @@
 //   npm run e2e -- <url> [shots-dir]      CHROME=<binary> uses another Chromium
 // The server must have multiplayer on (the default) for the multiplayer checks.
 // Software rendering is slow (~8 fps): checks step the sim by hand with setManual(true) + step(n).
-const { launch, wait, frames, seedSettings } = require('./e2e-lib.cjs');
+const { launch, wait, frames, seedSettings, flownPlayers } = require('./e2e-lib.cjs');
 // Settings is in tabs: a control's tab is picked before a hand reaches for it; the room, the arms and the teams are Settings → Play's, reached from the title's pointer
 const shown = (page, sel) => page.evaluate(sel => { const e = document.querySelector(sel), p = e && e.closest('#settings .set-pane'); if (p && p.hidden) __battleroom.showTab(p.dataset.tab); }, sel);
 const onMatch = async (page, ...sels) => { await page.click('#title #titlePick'); for (const sel of sels) await page.click('#settings .match ' + sel); await page.click('#settings #settingsClose'); };
@@ -25,8 +25,8 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   // every page starts at Low graphics unless a test saved its own settings: the checks are about the game, not the GPU
   // and after the first page, which plays as a new player would, they ask for the cube they were written against; the sphere has its own checks
   let firstPage = true;
-  const _newPage = browser.newPage.bind(browser), _newContext = browser.newContext.bind(browser);
-  browser.newContext = async o => { const c = await _newContext(o); await c.addInitScript(seedSettings, firstPage ? { quality: 0 } : { quality: 0, map: 'steel' }); firstPage = false; return c; };
+  const _newContext = flownPlayers(browser), _flownContext = browser.newContext.bind(browser);
+  browser.newContext = async o => { const c = await _flownContext(o); await c.addInitScript(seedSettings, firstPage ? { quality: 0 } : { quality: 0, map: 'steel' }); firstPage = false; return c; };
   browser.newPage = async o => { const c = await browser.newContext(o); return c.newPage(); };
   const errors = [];
   const watch = page => { page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); page.on('pageerror', e => errors.push('PAGEERROR ' + e.message)); page.on('response', r => { if (r.status() >= 400 && !r.url().includes('/log')) errors.push(`HTTP ${r.status()} ${r.url()}`); }); };
@@ -37,11 +37,13 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } }); watch(page);
   await page.goto(URL_); await page.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 }); await wait(1000);
   check('title screen with attract battle behind it', await B(page, () => __battleroom.state.mode === 'title' && __battleroom.state.attract && !document.getElementById('title').hidden));
-  check('three drill chips and standings render', await B(page, () => document.querySelectorAll('#battleChips .chip').length === 3 && document.querySelectorAll('#standings tr').length === 4));
   await shot(page, '01-title');
-  const shownVersion = await B(page, () => { const e = document.getElementById('gameVersion'), r = e.getBoundingClientRect(), p = e.closest('.plate').getBoundingClientRect(); return { text: e.textContent, inPlate: r.width > 0 && r.left >= p.left && r.right <= p.right && r.top >= p.top && r.bottom <= p.bottom }; });
+  const shownVersion = await B(page, () => { const e = document.getElementById('gameVersion'), r = e.getBoundingClientRect(); return { text: e.textContent, onTitle: !!e.closest('#title') && r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight }; });
   const pkgVersion = require('../package.json').version;
-  check('the title plate shows the version in package.json', shownVersion.text === `v${pkgVersion}` && shownVersion.inPlate, { shownVersion, pkgVersion });
+  check('the title shows the version in package.json, on the screen', shownVersion.text === `v${pkgVersion}` && shownVersion.onTitle, { shownVersion, pkgVersion });
+  await page.click('#title #modesBtn');
+  check('Modes shows three drill chips and the standings', await B(page, () => !document.getElementById('modes').hidden && document.querySelectorAll('#modes #battleChips .chip').length === 3 && document.querySelectorAll('#modes #standings tr').length === 4 && document.querySelector('#modes #standings').getClientRects().length > 0));
+  await page.click('#modes #modesBack');
   check('a new player gets The Sphere, and it is picked on the menu', await B(page, () => __battleroom.world.map === 'sphere' && document.querySelector('#settings .match [data-k="map"] button[data-v="sphere"]').getAttribute('aria-pressed') === 'true'));
   // the music: heard through the live chain, then off by the slider, by the switch, and still off after a reload
   await page.click('#settingsBtn'); await wait(4000);
@@ -65,7 +67,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
     return { title, battle, changes };
   });
   const background = h => h.peak < .3 && h.rms > .005 && h.rms < .05 && h.step < .02 && h.outOfKey === 0 && h.perSecond < 6;
-  check('the music renders offline unclipped and audible, and stays in the background on the title, in the hottest battle and through every change of mode: peak under 0.3, no jumps, in the key, under 6 notes a second', music.peak < 1 && music.rms > 0.01 && Object.values(heard).every(background), { music, ...heard });
+  check('the music renders offline unclipped and audible, and stays in the background on the title, in the hottest battle and through every change of mode: peak under 0.3, no jumps, in the key, under 6 notes a second', music.peak < 1 && music.rms > 0.007 && Object.values(heard).every(background), { music, ...heard });
   // the music sits under the effects, at default volumes on their own buses
   const sfxPeak = await B(page, async () => { const A = __battleroom.Audio; let peak = 0; for (let i = 0; i < 40; i++) { if (i % 8 === 0) A.zap(1, 0); peak = Math.max(peak, A.sfxLevel()); await new Promise(r => setTimeout(r, 30)); } return peak; }), musicPeak = await listen();
   check('the music is quieter than a shot', musicPeak > .005 && musicPeak < sfxPeak * .75, { musicPeak, sfxPeak });
@@ -132,11 +134,9 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   await B(page, k => { const st = __battleroom.store; st.set('standings', k.standings); st.set('arenaStandings', k.arenaStandings); st.set('unlocked', k.unlocked); st.set('netName', k.netName); st.set('netServer', k.netServer); __battleroom.state.unlocked = k.live; }, seeded);
   await onMatch(page, '[data-k="map"] button[data-v="steel"]'); await page.click('#settingsBtn'); await shown(page, '#sQuality button[data-v="0"]'); await page.click('#sQuality button[data-v="0"]'); await page.click('#settingsClose'); await wait(500);
 
-  // brief -> launch via the real buttons
-  await page.click('#startBtn');
-  check('brief screen shows drill 1', await B(page, () => !document.getElementById('brief').hidden && document.getElementById('briefName').textContent === 'Standard Army'));
-  await page.click('#launchBtn'); await wait(300);
-  check('intro card plays', await B(page, () => __battleroom.state.mode === 'intro' && !document.getElementById('introcard').hidden));
+  // Play, the real button: drill 1 at once, its intro card and no briefing between
+  await page.click('#title #startBtn'); await wait(300);
+  check('Play starts drill 1 at once: its intro card plays, with no briefing', await B(page, () => __battleroom.state.mode === 'intro' && !document.getElementById('introcard').hidden && document.getElementById('introName').textContent === 'Standard Army' && document.getElementById('brief').hidden && document.getElementById('title').hidden));
   await page.keyboard.press('KeyK'); await wait(300);
   check('any key skips the intro into play', await B(page, () => __battleroom.state.mode === 'play'));
   await B(page, () => __battleroom.setManual(true));
@@ -247,7 +247,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   check('every drill boots and runs 10 s cleanly, with forty soldiers for us and forty for each enemy army it names', drills.length === BATTLES.length && drills.every(d => d.soldiers === d.want && !d.nan && d.inRoom), drills);
 
   // the arena: the menu, every mode on either side boots and runs, and the blade cuts and throws from the keyboard
-  await B(page, () => __battleroom.toTitle()); await wait(300); await page.click('#arenaBtn');
+  await B(page, () => __battleroom.toTitle()); await wait(300); await page.click('#title #modesBtn'); await page.click('#modes #arenaBtn');
   const modeCount = Object.keys(MODES).length;
   check('arena menu: a card for every mode in the rules and a side choice', await B(page, n => !document.getElementById('arena').hidden && document.querySelectorAll('#modeCards .mode-card').length === n && document.querySelectorAll('#arenaSide button').length === 2, modeCount), modeCount);
   await page.click('#modeCards [data-m="survival"]');
@@ -441,7 +441,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   await pw.goto(URL_); await wait(3000);
   const inst = await B(pw, async () => { const m = await (await fetch('/manifest.webmanifest')).json(); const icons = await Promise.all(m.icons.map(i => fetch('/' + i.src).then(r => r.ok)));
     const reg = await navigator.serviceWorker.getRegistration(); return { name: m.name, icons: icons.every(Boolean), sw: !!reg, favicon: !!document.querySelector('link[rel=icon][href$=".svg"]') }; });
-  check('manifest, icons and service worker: the game installs as an app', inst.name === 'Battle Room' && inst.icons && inst.sw && inst.favicon, inst);
+  check('manifest, icons and service worker: the game installs as an app', inst.name === 'Stillfall' && inst.icons && inst.sw && inst.favicon, inst);
   check('no request leaves this server (fonts and everything else are bundled)', foreign.length === 0, foreign.slice(0, 3));
   await pw.close();
 

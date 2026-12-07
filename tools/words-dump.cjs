@@ -56,7 +56,15 @@ async function dump(browser, mode, out) {
   await B(() => __battleroom.openSettings('title')); await shot('settings'); await B(() => __battleroom.closeSettings());
   for (const [m, side] of [['duel', 0], ['tdm', 0], ['ctf', 0], ['survival', 0], ['survival', 1]]) { await B(([m, side]) => { const b = __battleroom; b.state.arenaMode = m; b.state.side = side; b.openArena(); }, [m, side]); await shot(`arena-${m}-${side}`); }
   await B(() => { __battleroom.state.side = 0; __battleroom.toTitle(); });
-  for (let i = 0; i < 3; i++) { await click(`#battleChips [data-i="${i}"]`); await click('#startBtn'); await shot(`brief-${i}`); await click('#briefBack'); }
+  // Modes, and each drill's briefing, which is the end screen's Play again
+  await click('#modesBtn'); await shot('modes'); await click('#modesBack');
+  for (let i = 0; i < 3; i++) { await B(i => { const b = __battleroom; b.startBattle(i); b.skipIntro(); b.endBattle('test', -1); b.showEnd(); }, i); await click('#retryBtn'); await shot(`brief-${i}`); await click('#briefBack'); }
+  // the giants' menu, from the pause screen of the fight the title's Giants starts
+  await click('#giantsBtn'); await B(() => __battleroom.togglePause(true)); await click('#pauseGiants'); await shot('giants'); await click('#giantsBack');
+  // the first flight: a new player's first Play, step by step
+  await B(() => { const b = __battleroom; b.startBattle('train', { first: true }); b.skipIntro(); b.step(2); });
+  for (let i = 0; i < 5; i++) { await shot(`first-${i + 1}`); await B(() => __battleroom.tutorialNext()); }
+  await shot('first-ready'); await B(() => __battleroom.toTitle());
   // the Launch Room: its intro card, every step of the tutorial, the end of it, and free practice
   await B(() => __battleroom.startBattle('train')); await shot('train-intro'); await B(() => { __battleroom.skipIntro(); __battleroom.step(2); });
   for (let i = 0; i < 40; i++) { const at = await B(() => { const t = __battleroom.tutorial; return t.done ? -1 : t.step; }); if (at < 0) break; await shot(`tutorial-${String(at + 1).padStart(2, '0')}`); await B(() => __battleroom.tutorialNext()); }

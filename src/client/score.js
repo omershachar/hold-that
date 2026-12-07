@@ -2,7 +2,7 @@
 // note moves on each chord, a quiet bell stays inside it. It is one timeline: title and battle play the same music, and tension only adds a soft pulse and a little brightness.
 // planBar is the notes as a pure function, so a test can check them with no browser. A small fixed number of voices sound at once.
 
-export const BPM = 66, BEAT = 60 / BPM, BAR = 4 * BEAT, CHORD_BARS = 2, XFADE = 3, AHEAD = 2, MARGIN = .02;
+export const BPM = 66, BEAT = 60 / BPM, BAR = 4 * BEAT, CHORD_BARS = 2, XFADE = 3, AHEAD = 2, BED_AHEAD = 16, MARGIN = .02;
 export const SCALE = [2, 4, 6, 7, 9, 11, 1];
 // F# and G are the only semitone these chords could make, so no chord holding one follows a chord holding the other, and C# stays out: even a cross-fade has no clash in it
 const ch = (name, bass, pad, bell) => ({ name, bass, pad, bell });
@@ -17,11 +17,11 @@ const BELL_LEN = 2.6, PULSE_LEN = .38;
 const chordIndex = bar => Math.floor(bar / CHORD_BARS) % FORM.length;
 export const chordAt = bar => FORM[chordIndex(bar)];
 
-// One bar: [{ kind, at (seconds into the bar), len, m, ... }]. motion is 0..1, how much of the battle's pulse is in; enter brings the pads in mid-chord after a gap
+// One bar: [{ kind, at (seconds into the bar), len, m, ... }]. motion is 0..1, how much of the battle's pulse is in; enter brings the pads and the bass in mid-chord after a gap
 export function planBar(bar, { motion = 0, enter = false } = {}) {
   const c = chordAt(bar), inChord = bar % CHORD_BARS, top = inChord === 0, notes = [];
   if (top || enter) c.pad.forEach((m, voice) => notes.push({ kind: 'pad', at: 0, len: (CHORD_BARS - inChord) * BAR + XFADE, m, voice }));
-  if (top) notes.push({ kind: 'bass', at: 0, len: CHORD_BARS * BAR, m: c.bass });
+  if (top || enter) notes.push({ kind: 'bass', at: 0, len: (CHORD_BARS - inChord) * BAR, m: c.bass });
   c.bell.forEach((m, i) => { const b = BELL_BEATS[i] - inChord * 4; if (b >= 0 && b < 4) notes.push({ kind: 'bell', at: b * BEAT, len: BELL_LEN, m }); });
   if (motion >= .1) { const step = motion >= .55 ? .5 : 1; for (let b = 0; b < 4; b += step) notes.push({ kind: 'pulse', at: b * BEAT, len: PULSE_LEN, m: c.pad[0], peak: b % 1 ? .7 : 1 }); }
   return notes;
@@ -41,14 +41,28 @@ export function dueBars(nextAt, now, ahead = AHEAD, len = BAR, margin = MARGIN) 
   return { play, skipped, nextAt };
 }
 
+// The title's far-away battle: the shots of span k (DISTANT_SPAN seconds of the audio clock), from a seed and nothing else, so the same seed is the same battle.
+// A span holds one volley of one to four shots from one side of the room, or nothing: [{ at (seconds into the span), pan, pitch, level }], never two closer than DISTANT_GAP
+export const DISTANT_SPAN = 6, DISTANT_GAP = .14;
+export function distantPlan(seed, k) {
+  let s = (Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(k + 1, 0xc2b2ae35)) >>> 0;
+  const r = () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  if (r() < .3) return [];
+  const n = 1 + Math.floor(r() * 4), side = r() < .5 ? -1 : 1, shots = []; let at = r() * (DISTANT_SPAN - 2.2);
+  for (let i = 0; i < n; i++) { shots.push({ at, pan: side * (.55 + .4 * r()), pitch: .7 + .6 * r(), level: .35 + .65 * r() }); at += DISTANT_GAP + .5 * r(); }
+  return shots;
+}
+
 const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
 const CURVE = 32, FADE_IN = new Float32Array(CURVE), FADE_OUT = new Float32Array(CURVE); // equal power, so a cross-fade has no dip or bump
 for (let i = 0; i < CURVE; i++) { const x = i / (CURVE - 1) * Math.PI / 2; FADE_IN[i] = Math.sin(x); FADE_OUT[i] = Math.cos(x); }
 FADE_IN[0] = 0; FADE_OUT[CURVE - 1] = 0;
-const LEVEL = .62, PAD_LEVEL = .05, BASS_PEAK = .06, BELL_PEAK = .03, PULSE_LEVEL = .15, FILTER = 620, FILTER_RISE = 520; // under the effects, which carry information
+const LEVEL = .41, LOW = .5, DARK = .6, PAD_LEVEL = .05, BASS_PEAK = .06, BELL_PEAK = .03, PULSE_LEVEL = .15, FILTER = 620, FILTER_RISE = 520; // under the effects, which carry information
+// What a mode is as a level: 'off' is silent, 'low' (a battle lost or drawn) half as loud, every other mode the music as it is
+export const modeLevel = mode => mode === 'off' ? 0 : mode === 'low' ? LEVEL * LOW : LEVEL;
 
 export function createScore(ctx, out) {
-  let mode = 'off', tension = 0, motion = 0, bar = 0, nextAt = 0, padChord = -1, padUntil = 0, holdUntil = 0, silent = false, lastGain = -1, voices = 0, skipped = 0;
+  let mode = 'off', tension = 0, motion = 0, bar = 0, pulseBar = 0, nextAt = 0, lastTone = 0, toneAt = 0, padChord = -1, padUntil = 0, holdUntil = 0, silent = false, lastGain = -1, voices = 0, skipped = 0;
   const log = [];
   const node = (type, props, dest) => { const n = ctx['create' + type](); for (const k in props) n[k].value = props[k]; if (dest) n.connect(dest); return n; };
   const filter = (type, frequency, Q, dest) => { const f = node('BiquadFilter', { frequency, Q }, dest); f.type = type; return f; };
@@ -72,24 +86,35 @@ export function createScore(ctx, out) {
   const bell = (m, at, len, peak, dest) => { const g = gainEnv(at, .02, peak, len, dest), g2 = gainEnv(at, .02, peak * .18, len * .5, dest); tone('sine', m, at, at + len + .01, g); tone('sine', m + 12, at, at + len * .5 + .01, g2); };
   const play = { pad, bass: (n, at) => tone('triangle', n.m, at, at + n.len + .01, gainEnv(at, .9, BASS_PEAK, n.len, bassF)), bell: (n, at) => bell(n.m, at, n.len, BELL_PEAK, bellBus), pulse: (n, at) => tone('triangle', n.m, at, at + n.len + .01, gainEnv(at, .025, n.peak, n.len, pulseF)) };
 
-  function playBar(at, now) {
-    // motion follows the battle's tension by the bar, so the pulse comes and goes over several bars
-    motion += ((mode === 'battle' ? tension : 0) - motion) * .35; if (motion < .005) motion = 0;
-    pulseG.gain.setTargetAtTime(PULSE_LEVEL * motion, at, 2); padF.frequency.setTargetAtTime(FILTER + FILTER_RISE * motion, at, 3);
+  // the log is kept in the order it sounds: the pulse is laid late, under bars already laid
+  const note = (n, t, by, b) => { play[n.kind](n, t); let i = log.length; while (i && log[i - 1].at > t) i--; log.splice(i, 0, { kind: n.kind, m: n.m, at: t, by, bar: b }); };
+  // the pads, the bass and the bell are the same in every mode, so they are laid BED_AHEAD seconds ahead: a main thread stalled for less than that (a big room being built) loses nothing
+  function playBed(at, now) {
     const c = chordIndex(bar), enter = padChord !== c || at >= padUntil - XFADE;
-    for (const n of planBar(bar, { motion, enter })) { const t = at + n.at; play[n.kind](n, t); log.push({ kind: n.kind, m: n.m, at: t, by: now, bar }); if (n.kind === 'pad') { padChord = c; padUntil = t + n.len; } }
+    for (const n of planBar(bar, { enter })) { const t = at + n.at; note(n, t, now, bar); if (n.kind === 'pad') { padChord = c; padUntil = t + n.len; } }
     if (log.length > 400) log.splice(0, log.length - 400);
   }
-  function fade(now) {
-    const hold = now < holdUntil, g = mode === 'off' || silent || hold ? 0 : LEVEL;
-    if (g !== lastGain) { band.gain.setTargetAtTime(g, now, g ? 1.5 : silent ? .03 : hold ? .35 : 1.2); lastGain = g; } // never cancels: each target starts from wherever the gain is, so there is no jump
+  const colour = () => FILTER * (mode === 'low' ? DARK : 1) + FILTER_RISE * motion;
+  // the pulse follows the battle's tension by the bar, so it is laid only AHEAD seconds ahead, and comes and goes over several bars
+  function playPulse(b, at, now) {
+    motion += ((mode === 'battle' ? tension : 0) - motion) * .35; if (motion < .005) motion = 0;
+    pulseG.gain.setTargetAtTime(PULSE_LEVEL * motion, at, 2); padF.frequency.setTargetAtTime(lastTone = colour(), toneAt = at, 3);
+    for (const n of planBar(b, { motion })) if (n.kind === 'pulse') note(n, at + n.at, now, b);
   }
-  // call often: lays down the bars that begin in the next two seconds, on the audio clock. A stall shorter than that changes nothing
+  // the mode is a level and a colour, written the moment it changes and never waiting for a bar: 'off' is silent, 'low' (a battle lost) is half as loud and darker, anything else is the music as it is
+  function fade(now) {
+    const hold = now < holdUntil, g = silent || hold ? 0 : modeLevel(mode);
+    if (g !== lastGain) { band.gain.setTargetAtTime(g, now, g ? 1.5 : silent ? .03 : hold ? .35 : 1.2); lastGain = g; } // never cancels: each target starts from wherever the gain is, so there is no jump
+    if (colour() !== lastTone) padF.frequency.setTargetAtTime(lastTone = colour(), toneAt = Math.max(now, toneAt + .01), 1.5); // after the last one written, or that one would undo it
+  }
+  // call often: lays down the bars that begin in the next BED_AHEAD seconds, on the audio clock, and the pulse of those in the next AHEAD
   function update(now) {
     silent = false; fade(now); if (mode === 'off') return;
-    if (!nextAt || (nextAt < now && now > padUntil)) nextAt = now + .06; // nothing is sounding, so there is no grid to keep
-    const d = dueBars(nextAt, now); bar += d.skipped; skipped += d.skipped; nextAt = d.nextAt;
-    for (const at of d.play) { playBar(at, now); bar++; }
+    if (!nextAt || (nextAt < now && now > padUntil)) { nextAt = now + .06; pulseBar = bar; } // nothing is sounding, so there is no grid to keep
+    const d = dueBars(nextAt, now, BED_AHEAD); bar += d.skipped; skipped += d.skipped; nextAt = d.nextAt;
+    for (const at of d.play) { playBed(at, now); bar++; }
+    const p = dueBars(nextAt - (bar - pulseBar) * BAR, now); pulseBar += p.skipped;
+    for (const at of p.play) { if (pulseBar < bar) playPulse(pulseBar, at, now); pulseBar++; }
   }
   // the end of a battle, over the top: the music steps back for one soft chord and comes back on its own
   function sting(win, now) {

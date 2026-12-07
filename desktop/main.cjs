@@ -16,7 +16,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 
 function createWindow() {
   const win = new BrowserWindow({
-    width: 1440, height: 900, minWidth: 960, minHeight: 600, backgroundColor: '#101316', title: 'Battle Room',
+    width: 1440, height: 900, minWidth: 960, minHeight: 600, backgroundColor: '#101316', title: 'Stillfall',
     icon: path.join(ROOT, 'icons', 'icon-512.png'), autoHideMenuBar: true, show: false,
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
   });
