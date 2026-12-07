@@ -194,13 +194,12 @@
   </div>
 </div>
 
-<div id="help" class="overlay" hidden>
-  <div class="plate wide">
-    <div class="eyebrow" data-w="help.eyebrow">How to move</div>
-    <h2 data-w="help.heading">Help</h2>
-    <ul id="helpFlow" class="flow"></ul>
+<!-- the key card: a small see-through window of keys, over the title, the pause and the battle itself. Its rows are built from the live key map (words.js KEYCARD) -->
+<div id="help" class="keycard" hidden>
+  <div class="card" role="dialog" aria-labelledby="helpHead">
+    <div class="card-top"><h2 id="helpHead" data-w="help.heading">Keys</h2><span id="helpShut"></span></div>
     <div id="helpKeys"></div>
-    <div class="actions"><button class="btn" id="helpClose" data-w="help.back">Back</button></div>
+    <div class="card-foot"><span id="helpFlow" data-w="help.more">Training teaches the how and why.</span><button class="btn" id="helpClose" data-w="help.back">Back</button></div>
   </div>
 </div>
 

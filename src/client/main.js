@@ -27,7 +27,7 @@ import { strikeCue } from './strikecue.js';
 import { speedFeel } from './forest.js';
 import { springTo, springVec, spring, bankOf, BANK, swayOf, SWAY, bob, kick, strideStep, HITPAUSE } from './motion.js';
 import { KEY, actionOf, actionsFor, ROLL_ACTIONS, nextStyle, styleCode, rebind, resetKeys, held, keyName, kbd, padName, input, touchName } from './keys.js';
-import { WORDS, say, form, tipFor, bladeWord, swordsWord, gravStatus, gravHint, gravImpact, gravSay, gravityOn, sayIn, tookDown, gravSurfaceKey } from './words.js';
+import { WORDS, say, form, tipFor, keyCard, keyLabel, bladeWord, swordsWord, gravStatus, gravHint, gravImpact, gravSay, gravityOn, sayIn, tookDown, gravSurfaceKey } from './words.js';
 import { NEWS } from './news.js';
 import { makeCoach, coachBattle, coachLearn, coachOffer, coachHurt, coachTrack, coachNow, ropeRush, ropeToTrunk, hangingOnTrunk } from './coach.js';
 import { makeTuner, PRESET } from './tunepanel.js';
@@ -887,7 +887,7 @@ window.addEventListener('keydown', e => {
   if (e.repeat) { if (e.code === KEY.push || e.code === KEY.map) e.preventDefault(); return; }
   // binding a key: the next one pressed is the answer (Esc leaves it as it was)
   if (bindingAction) { e.preventDefault(); finishBinding(e.code); return; }
-  if (e.code === 'Escape' && state.mode === 'help') { closeHelp(); return; }
+  if (e.code === 'Escape' && (state.mode === 'help' || cardUp())) { closeHelp(); return; }
   if (e.code === 'Escape' && state.mode === 'news') { closeNews(); return; }
   if (e.code === 'Escape' && state.mode === 'giants') { if (GI.over) keepFighting(); else closeGiants(); return; } // over a fight still going, Esc goes back into it
   if (e.code === 'Escape' && state.mode === 'setup') { closeSetup(); return; }
@@ -902,7 +902,7 @@ window.addEventListener('keydown', e => {
   if (act === 'mute') { toggleMute(); return; }
   if (act === 'restart' && (state.mode === 'play' || state.mode === 'pause') && !state.online) { e.preventDefault(); restartOnSpot(); return; } // (never the browser's: Backspace goes back nowhere in a page)
   if (state.watching) { if (state.mode === 'play') watchKey(e); return; } // nothing a key does here reaches the world
-  if (act === 'help' && (state.mode === 'play' || state.mode === 'help')) { if (state.mode === 'help') closeHelp(); else openHelp('play'); return; }
+  if (act === 'help' && (state.mode === 'play' || state.mode === 'help')) { if (state.mode === 'help' || cardUp()) closeHelp(); else openHelp('play'); return; } // the key card: the battle goes on under it, and every other key still does what it does
   if (act === 'map' && state.mode === 'play') { e.preventDefault(); $('mapbox').hidden = !$('mapbox').hidden; return; }
   if (state.mode !== 'play' || state.paused) return;
   if (document.activeElement && document.activeElement.tagName === 'BUTTON') focusGame();
@@ -921,7 +921,8 @@ window.addEventListener('keydown', e => {
   if (!act && /^Digit[1-6]$/.test(e.code)) { const n = +e.code[5]; P.selected = n === 6 ? 'all' : n - 1; renderToons(); updateOrdersUI(); Audio.click(); }
   if (ORDER_ACTIONS.includes(act)) orderFromPlayer(act);
 });
-window.addEventListener('keyup', e => { keys.delete(e.code); if (e.code === KEY.lineL) lineUp(-1); if (e.code === KEY.lineR) lineUp(1); if (e.code === KEY.tuck) tuckUp(); if (e.code === KEY.push) { pushUp(); if (state.mode === 'play') e.preventDefault(); } });
+window.addEventListener('keyup', e => { keys.delete(e.code); if (e.code === KEY.help && cardUp() && performance.now() - helpDownT > CARD_HOLD) closeHelp(); // held to look, let go to put it away; a tap leaves it up
+  if (e.code === KEY.lineL) lineUp(-1); if (e.code === KEY.lineR) lineUp(1); if (e.code === KEY.tuck) tuckUp(); if (e.code === KEY.push) { pushUp(); if (state.mode === 'play') e.preventDefault(); } });
 window.addEventListener('blur', () => { keys.clear(); tuckUp(); P.charge = null; P.bladeHold = null; P.scope = false; releaseTouch(); });
 function focusGame() { try { if (document.activeElement && document.activeElement !== document.body && document.activeElement.blur) document.activeElement.blur(); canvas.focus({ preventScroll: true }); } catch (err) { } }
 
@@ -1040,7 +1041,7 @@ const padDown = (gp, i) => { const b = gp.buttons[i]; return !!b && (i === 6 || 
 function setPadMode(on) {
   if (input.pad === on) return; input.pad = on; document.body.classList.toggle('padmode', on);
   renderOrderKeys(); settingWords(); if (!isTouch) document.querySelector('#introcard .skip').textContent = say(WORDS.intro.skip);
-  if (state.mode === 'help') renderHelp();
+  if (state.mode === 'help' || cardUp()) renderHelp();
   if (state.mode === 'play' && !isTouch) $('lockhint').hidden = on || !!document.pointerLockElement || P.dragLook || state.watching;
   if (state.training && !tutorial.done && tutorial.steps && tutorial.steps[tutorial.step]) { tutorial.steps = tutorialSteps(); tutorialShow(); }
   if (!on && document.activeElement && document.activeElement.type === 'range') document.activeElement.blur(); // the arrow keys and Esc belong to the page again
@@ -1090,7 +1091,7 @@ function padPlay(b, hit, rel, dt) {
   if (hit(2)) toggleTuck(); if (rel(2)) tuckUp(); if (hit(3)) { if (guardHeld()) bladeThrow(); else if (SET.rollKeys) setDown(); } if (hit(1) && styleMine() && guardHeld()) cycleStyle(); else if (hit(1) && state.training && !state.practice) tutorialSkip(); // with the real swing on and the guard held, B is the blade's style
   if (hit(10)) padSwap = 0; else if (padSwap != null && b(10)) { padSwap += Math.min(dt, 0.05); if (padSwap >= L3_HOLD) { padSwap = null; stowHands(); } } if (rel(10) && padSwap != null) { padSwap = null; swapWeapon(); }
   for (const [i, kind] of [[12, 'follow'], [13, 'hold'], [14, 'spread'], [15, 'gate'], [11, 'lock']]) if (hit(i) && !(i === 11 && padLine && padLine.side)) orderFromPlayer(kind);
-  if (hit(8)) openHelp('play'); else if (hit(9)) togglePause(true);
+  if (hit(8)) { if (cardUp()) closeHelp(); else openHelp('play'); } else if (hit(9)) togglePause(true);
 }
 /* the menus on a pad: the d-pad or left stick walks the buttons of the screen on show, A presses the lit one, B goes back, the right stick scrolls */
 const PAD_BACK = { tune: ['tuneClose'], modes: ['modesBack'], brief: ['briefBack'], arena: ['arenaBack'], giants: ['giantsKeep', 'giantsBack'], setup: ['setupBack'], settings: ['settingsClose'], help: ['helpClose'], news: ['newsClose'], pause: ['resumeBtn'], end: ['menuBtn'], mp: ['mpBack', 'mpDisconnect', 'mpLeave'] };
@@ -2193,16 +2194,21 @@ if (window.holdthatDesktop) { const note = u => { if (u) { $('updateNote').textC
 $('titleName').innerHTML = WORDS.title.name.map((p, i) => `<span class="n${i}">${esc(p)}</span>`).join('&nbsp;'); document.title = WORDS.title.name.join(' ');
 $('logoMark').innerHTML = LOGO_MARK; // the title's words and mark are in. It is shown, and its menu rises (style.css `#title.ready`), with the first picture of the battle behind it (titleUp, from the first frame drawn): a slow load is never a menu without its logo that then jumps, nor a menu over a black screen that the room then pops into
 
-/* quick help: the controls as they are bound right now, and what to do with them */
-let helpReturn = 'title';
+/* the key card (Help): every key as it is bound right now, for the device in hand, in two or three words each. From the title and from the pause it is a screen
+   with a Back button; in a battle its key puts it over the play, which goes on: nothing is paused, no key is taken, and the same key or Esc puts it away */
+let helpReturn = 'title', helpDownT = 0; const CARD_HOLD = 400; // ms: the key held longer than this was a look, and letting go closes the card
+const cardUp = () => state.mode === 'play' && helpReturn === 'play' && !$('help').hidden;
 function renderHelp() {
-  // a phone lists what it has a button for, in the loadout of this battle, or from the title the one picked on the menu
-  const arms = helpReturn === 'title' ? (picksFor(SET.arms) ? myPick(SET) : SET.arms) : armsOf(world, me() && me().soldier), noLines = helpReturn === 'title' ? SET.lines === 'off' : world.lines === false, hasButton = id => touchName(id) && !(noLines && (id === 'lineL' || id === 'lineR')) && !(id === 'swap' && !(LOADOUTS[arms] && LOADOUTS[arms].carries.length > 1 && LOADOUTS[arms].carries.includes('blade'))) && !((id === 'throw' || id === 'style') && arms === 'guns');
-  $('helpKeys').innerHTML = actionsFor(helpReturn === 'title' ? !!SET.swing : styleMine(), !!SET.rollKeys).map(([group, list]) => [group, list.filter(([id]) => input.pad ? padName(id) : !isTouch || hasButton(id))]).filter(([, list]) => list.length).map(([group, list]) => `<h3>${group}</h3><ul class="controls">${list.map(([id, label]) => `<li><span>${label}</span><span>${kbd(id)}</span></li>`).join('')}</ul>`).join('')
-    + say(WORDS.help.device, { arms, noRopes: noLines }); if (helpReturn !== 'title') $('helpKeys').innerHTML = gs($('helpKeys').innerHTML);
-  $('helpFlow').innerHTML = (t => helpReturn === 'title' ? t : gs(t))(say(WORDS.help.flow, { arms, noRopes: noLines, min: SWING.min, whipWindow: WHIP.window, swing: helpReturn === 'title' ? !!SET.swing : swingOn(), strong: ARC.strong })); // the whip's paragraph is the swing's when the swing is on: the setting from the title, the battle's own inside one
+  // what this battle has, or from the title what the menus are set to: a row for a thing that is not there is left out
+  const title = helpReturn === 'title', arms = title ? (picksFor(SET.arms) ? myPick(SET) : SET.arms) : armsOf(world, me() && me().soldier), carries = (LOADOUTS[arms] || LOADOUTS[DEFAULT_ARMS]).carries, grav = !title && gravOn();
+  $('helpKeys').innerHTML = keyCard({ ropes: title ? SET.lines !== 'off' : world.lines !== false, blade: carries.includes('blade'), swap: carries.length > 1, scope: carries.includes('m24'), style: title ? !!SET.swing : styleMine(),
+    roll: !!SET.rollKeys, own: title || !state.online, squads: !grav, grav });
+  const live = helpReturn === 'play'; $('help').classList.toggle('live', live); $('helpClose').hidden = live; $('helpShut').innerHTML = live ? say(WORDS.help.shut) : '';
 }
-function openHelp(from) { helpReturn = from; if (from === 'play') togglePause(true); renderHelp(); state.mode = 'help'; showOnly('help'); }
+function openHelp(from) {
+  if (from === 'play') { if (state.mode !== 'play' || state.paused) return; helpReturn = from; helpDownT = performance.now(); renderHelp(); $('help').hidden = false; return; }
+  helpReturn = from; renderHelp(); state.mode = 'help'; showOnly('help');
+}
 // What's new: the latest three versions of news.js, opened from the version on the title and closed the way Help is
 function openNews() {
   const list = $('newsList'); list.textContent = '';
@@ -2214,7 +2220,7 @@ function openNews() {
   state.mode = 'news'; showOnly('news'); $('news').scrollTop = 0;
 }
 function closeNews() { state.mode = 'title'; showOnly('title'); }
-function closeHelp() { if (helpReturn === 'title') { state.mode = 'title'; showOnly('title'); } else if (helpReturn === 'play') { state.mode = 'pause'; togglePause(false); } else { state.mode = 'pause'; showOnly('pause'); } }
+function closeHelp() { if (helpReturn === 'play') { $('help').hidden = true; helpReturn = 'title'; } else if (helpReturn === 'title') { state.mode = 'title'; showOnly('title'); } else { state.mode = 'pause'; showOnly('pause'); } }
 
 // the words on the page that name a key: a phone reads its buttons, and a pad in a phone's hand its own
 function settingWords() { for (const e of document.querySelectorAll('[data-words]')) e.textContent = say(WORDS.settings[e.dataset.words], {}, isTouch ? form() : 'key'); if (isTouch) $('sPadLook').closest('.srow').hidden = !input.pad; }
@@ -2226,7 +2232,7 @@ function renderTitleKeys() { for (const k of $('title').querySelectorAll('kbd[da
 renderTitleKeys(); document.body.classList.toggle('rollkeys', !!SET.rollKeys);
 function renderKeymap() {
   renderTitleKeys(); settingWords();
-  $('keymap').innerHTML = actionsFor(!!SET.swing || styleMine(), !!SET.rollKeys).map(([group, list]) => `<h3>${group}</h3>${list.map(([id, label]) => `<div class="srow" tabindex="0"><label>${esc(WORDS.set.keyNames[id] || label)}</label><button class="keybtn${bindingAction === id ? ' listening' : ''}" data-act="${id}">${bindingAction === id ? 'Press a key…' : keyName(KEY[id])}</button><span class="tip">${label}</span></div>`).join('')}`).join('');
+  $('keymap').innerHTML = actionsFor(!!SET.swing || styleMine(), !!SET.rollKeys).map(([group, list]) => `<h3>${group}</h3>${list.map(([id, label]) => `<div class="srow" tabindex="0"><label>${esc(keyLabel(id) || label)}</label><button class="keybtn${bindingAction === id ? ' listening' : ''}" data-act="${id}">${bindingAction === id ? 'Press a key…' : keyName(KEY[id])}</button><span class="tip">${label}</span></div>`).join('')}`).join('');
 }
 // a browser's key (Ctrl, Alt, the system key) is refused with a word, and the button goes on listening for another
 function finishBinding(code) { const ok = code === 'Escape' || rebind(bindingAction, code); $('keyNote').hidden = ok; if (!ok) { $('keyNote').textContent = WORDS.settings.browserKey; return; } bindingAction = null; renderKeymap(); renderOrderKeys(); }
