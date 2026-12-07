@@ -16,19 +16,23 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 const frames = (page, n = 3) => page.evaluate(n => new Promise(r => { const f = () => (--n <= 0 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
 // runs in the page before its own scripts: a page with no saved settings starts with these
 const seedSettings = set => { try { if (!localStorage.getItem('hold-that.settings')) localStorage.setItem('hold-that.settings', JSON.stringify(set)); } catch { } };
-// and with the flag a first flight leaves behind: Play starts the drill, as it does for everyone but a brand-new player
+// and with the flag a first flight leaves behind: Play starts a fight (the Hull, until another is set up on Modes), as it does for everyone but a brand-new player
 const seedFlown = () => { try { if (localStorage.getItem('hold-that.flown') === null) localStorage.setItem('hold-that.flown', 'true'); } catch { } };
 // and with the title's showreel off (main.js reads hold-that.reel where it decides to play it): the battle behind the menu is the ordinary one on its slow orbit, which every check of the
 // title's world and camera was written against. The audit and the words dump open their pages with it too
 const seedReelOff = () => { try { if (localStorage.getItem('hold-that.reel') === null) localStorage.setItem('hold-that.reel', 'false'); } catch { } };
-// every context a suite opens is a player who has flown, on a title with no showreel; newContext({ newPlayer: true, ... }) is the one who has not flown, and newContext({ reel: true, ... })
-// the one whose first title plays the reel, as a visitor's does. Returns the browser's own newContext
+// and with the replay of a battle's last freeze off (main.js reads hold-that.replay where it decides to play it): the end screen comes as the battle ends, on the battle's own world, which
+// every check of an ending was written against. With it on, state.mode is 'replay' for about five seconds first, __holdthat.world is a mirror and player is null
+const seedReplayOff = () => { try { if (localStorage.getItem('hold-that.replay') === null) localStorage.setItem('hold-that.replay', 'false'); } catch { } };
+// every context a suite opens is a player who has flown, on a title with no showreel, whose battles end with no replay; newContext({ newPlayer: true, ... }) is the one who has not flown,
+// newContext({ reel: true, ... }) the one whose first title plays the reel, as a visitor's does, and newContext({ replay: true, ... }) the one whose battles end on the replay, as a
+// player's do. Returns the browser's own newContext
 // SLOW: drawn in software the page's first picture is one frame of many seconds (every material built at once: 50 to 85 s seen on a runner), and the menu is on the screen before it, so a
 // click made then waits out that frame. Thirty seconds, Playwright's own limit for a click, is not enough there; on the GPU it stays
 const SLOW = 120000;
 function flownPlayers(browser) {
   const make = browser.newContext.bind(browser);
-  browser.newContext = async ({ newPlayer, reel, ...o } = {}) => { const c = await make(o); if (!GPU) c.setDefaultTimeout(SLOW); if (!newPlayer) await c.addInitScript(seedFlown); if (!reel) await c.addInitScript(seedReelOff); return c; };
+  browser.newContext = async ({ newPlayer, reel, replay, ...o } = {}) => { const c = await make(o); if (!GPU) c.setDefaultTimeout(SLOW); if (!newPlayer) await c.addInitScript(seedFlown); if (!reel) await c.addInitScript(seedReelOff); if (!replay) await c.addInitScript(seedReplayOff); return c; };
   return make;
 }
 // runs in the page, in a giants' fight with the clock held (setManual(true)): the pilot is stood at the feet of the nearest giant still up, tick after tick,
@@ -70,4 +74,4 @@ async function standalone(name, checks, settings = null) {
 }
 const run = (...a) => standalone(...a).catch(e => { console.error(e); process.exit(2); });
 
-module.exports = { ARGS, GPU, SLOW, launch, wait, frames, seedSettings, seedReelOff, flownPlayers, outByGiant, openDuel, run };
+module.exports = { ARGS, GPU, SLOW, launch, wait, frames, seedSettings, seedReelOff, seedReplayOff, flownPlayers, outByGiant, openDuel, run };

@@ -63,7 +63,7 @@ const TAKES = {
     await wait(2500); await sweep(page, 4, 0, 1500); await wait(3000); note('in the air', await tut(page));
     await sweep(page, -4, 1, 1500); await wait(1500); note('before Enter', await tut(page));
     await page.keyboard.press('Enter'); note('Enter pressed'); await until(page, () => __holdthat.state.mode === 'play' && !__holdthat.state.training, 15000); note('the drill', await tut(page));
-    await wait(4500); note('the end', await page.evaluate(() => ({ time: +__holdthat.world.time.toFixed(2), battle: __holdthat.state.battle, up: ['title', 'brief', 'modes', 'end', 'introcard'].filter(id => !document.getElementById(id).hidden) })));
+    await wait(4500); note('the end', await page.evaluate(() => ({ time: +__holdthat.world.time.toFixed(2), battle: __holdthat.state.battle, up: ['title', 'modes', 'end', 'introcard'].filter(id => !document.getElementById(id).hidden) })));
     return { from };
   } },
   // a player who has flown clicks Giants: the forest at once, the giants coming. The pilot only looks around, until he is Out and the menu comes

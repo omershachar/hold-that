@@ -27,15 +27,27 @@ It plays single player (fully offline), online multiplayer in a browser, a phone
 
 ## The battles
 
-Play on the title starts a drill at once; the first time, a one-minute first flight comes before it. Every arena mode works in multiplayer with a free choice of side. For any battle you choose the room, each team's size, and the arms: gun and blade, guns only, blades only, Sniper (a bolt-action rifle and a blade) or Grenadier (gun, blade and two freeze grenades).
+Play on the title starts the last battle you set up, the Hull for a new player; the first time, a one-minute first flight comes before it. Modes is the one screen where a battle is set up: a card for each mode and each room, then the two sides, the arms, the bots and the ropes. Duel, Team Deathmatch, Capture the Flag and Dead Orbit also work in multiplayer, with a free choice of side.
 
-| Battle | What it is |
+| Mode | What it is |
 |---|---|
-| **Campaign** | Three drills against forty-strong armies |
+| **The Hull** | A team fight on the ship, with mixed arms and a machine gun to take |
 | **Duel** | One against one, first to five |
-| **Team Deathmatch** | Six against six, first to thirty |
-| **Capture the Flag** | Flags drift when dropped and can be thrown to a teammate |
+| **Team Deathmatch** | Four against four, first to thirty |
+| **Capture the Flag** | Four against four. Flags drift when dropped and can be thrown to a teammate |
 | **Dead Orbit** | Survive ten waves of the Drift crawling out of the wall vents, or join the Drift and hunt the survivors |
+| **Armies** | Forty against forty: freeze them all or take their gate |
+
+In a team fight and on the Hull each side is drawn as figures, and you set its size from 1 to 16.
+
+| Arms | What everyone carries |
+|---|---|
+| Gun and blade | The default |
+| Guns only · Blades only | One of the two |
+| Sniper | A bolt-action rifle and a blade |
+| Grenadier | Gun, blade and two freeze grenades |
+| All weapons | Gun, blade, rifle and two grenades, each on its own number key |
+| Mixed | Everyone, you too, is dealt one of the five loadouts above All weapons, a new one each time they come back |
 
 ## How it plays
 
@@ -44,7 +56,7 @@ Every soldier has working arms: they grip the steel, crawl hand over hand, swing
 | | |
 |---|---|
 | **Pushing** | One rule covers every push: you leave along your look, the legs pay for the turn first, and what they add fades as you go faster. Speed is built by chains of kicks at good angles and lost at bad ones, and the preview always shows exactly what a push will do. Kick through a landing, or off a body in flight |
-| **Grabbing** | A grab closes your hand on one point. Slowly it just stops you; faster you swing round that point; hold on too long and you slam. Swing round a star, hold a frozen body as a shield, clinch a live enemy, or lock your toon into one flying block |
+| **Grabbing** | A grab closes your hand on one point. Slowly it just stops you; faster you swing round that point; hold on too long and you slam. Swing round a star, hold a frozen body as a shield, clinch a live enemy, or lock your squad into one flying block |
 | **Trim jets** | Correct a flight in the air: a few m/s, refilled by touching anything. Settings turns them off for pure ballistics |
 | **Ropes** | Look at something and hold a rope key, one rope a hand, both if you like. The rope goes to your crosshair and reels you in, faster as it shortens. Ropes can be turned off for a battle, and the crosshair's hint and the ring where a rope would catch in Settings |
 | **The whip** | Let go of a fast rope with a blade on you and your next cut goes through anything. Everyone can see and hear it coming |
@@ -53,10 +65,11 @@ Every soldier has working arms: they grip the steel, crawl hand over hand, swing
 | **A thrown blade** | It stays in the suit it bites: in the legs it keeps them frozen until that suit is out, and whoever touches the frozen body takes it |
 | **Free hands** | Put your weapon on its clip and you have both hands. They stop a throw you are facing, and keep the blade if you have none |
 | **Frozen suits** | They tumble with the spin they were given, and you can grab one to carry as a shield |
+| **The last freeze** | A battle ends on a replay of its last freeze. The end screen plays it again and saves it as a video file made on your device; nothing is uploaded |
 
 ## Controls
 
-Every key can be rebound in Settings, and the help screen (H) always shows the current ones.
+Every key can be rebound in Settings, and the key card (H) shows the current ones over the battle without pausing it.
 
 | Action | Keyboard and mouse |
 |---|---|
@@ -67,13 +80,17 @@ Every key can be rebound in Settings, and the help screen (H) always shows the c
 | Tuck your knees | C |
 | Rope, left hand · right hand (hold) | Q · E |
 | Blade: draw it and cut; with the blade out, hold to guard | Right click |
-| Swap gun and blade · throw the blade | V · T |
+| Weapon by number: gun, blade, rifle, grenades · the last one held | 1 2 3 4 · Tab |
+| Next weapon · throw the blade | V · T |
+| Use: take the machine gun in reach, or leave it | F |
 | Blade style: fast, medium, strong (only with the real swing on) | N |
 | Hands: weapon on its clip, both hands free | Y |
 | Set down: the enemy gate is under your feet · roll the view (only with "Roll and Set down keys" on in Settings) | R · [ ] |
-| Pick a squad · order it: follow, hold, gate, spread, lock | 1 to 6 · Z X G B L |
+| Pick a squad (0: all of them) · order it: follow, hold, gate, spread, lock | 5 to 9, 0 · Z X G B L |
 | Frozen: jump into a squadmate | Space |
-| Help · pause · sound · tactical map | H · Esc · M · Tab |
+| Key card · pause · sound · tactical map | H · Esc · M · ` (shown as ~) |
+
+A key map saved before these keys keeps what you chose; a map key still on Tab moves to its new key.
 
 A gamepad works everywhere, menus included. Phones get touch controls; turn the phone sideways.
 

@@ -223,7 +223,6 @@ body.touch .field:not(.code){font-size:var(--fs-d2)} /* under 16px, iOS zooms th
 #title .logo-mark:empty{display:none}
 #title h1 .n1{color:var(--ice)}
 #title h1{font-family:var(--display);font-weight:900;font-size:1em;line-height:.9;margin:0;letter-spacing:.02em/* off-scale: .02em */;text-transform:uppercase;color:var(--text)}
-#title h1 small{display:block;font-family:var(--mono);font-size:var(--fs-small);font-weight:400;letter-spacing:.18em/* off-scale: .18em */;color:var(--dim);margin-top:var(--sp-2)}
 #title .note-plain{max-width:44ch}
 #title .menu{display:flex;flex-direction:column;align-items:flex-start}
 #title .menu-item{position:relative;font-family:var(--display);font-weight:700;font-size:clamp(22px,5vh,34px)/* off-scale: fluid */;line-height:1.1;letter-spacing:var(--ls-2);text-transform:uppercase;text-align:left;color:var(--text);padding:clamp(2px,.7vh,6px) var(--sp-4) clamp(2px,.7vh,6px) 14px;border-left:3px solid transparent;text-shadow:inherit;transition:transform .12s ease-out,color .12s,border-color .12s}
@@ -274,7 +273,6 @@ body.touch #title .menu-item,body.touch #title .play-sub .pick{min-height:40px;m
 @media (max-height:500px){
   #title{padding-block:calc(10px + env(safe-area-inset-top,0px)) calc(6px + env(safe-area-inset-bottom,0px))}
   #title .logo{margin-bottom:6px;font-size:36px/* off-scale: 36px */}
-  #title h1 small{margin-top:var(--sp-1)}
   #title .menu-item{font-size:clamp(20px,6.6vh,28px)/* off-scale: fluid */;padding-block:1px}
   #title .menu-item.play{font-size:clamp(40px,14vh,60px)/* off-scale: fluid */}
   #title .menu-item.sub{font-size:var(--fs-d3)}
@@ -294,19 +292,116 @@ body.touch #title .menu-item,body.touch #title .play-sub .pick{min-height:40px;m
 .title-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:var(--sp-5);align-items:start}
 .title-grid>div{min-width:0}
 @media (max-width:640px){.title-grid{grid-template-columns:1fr}}
-/* ---------- modes: the drills, the Arena and the Hull as cards ---------- */
-#modes .mode-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:var(--sp-4);align-items:start}
-#modes .mode-side{display:grid;gap:var(--sp-4);min-width:0}
-#modes .mode-tile{min-width:0;padding:var(--sp-3) 14px;border:1px solid var(--line);background:var(--panel);text-align:left}
-#modes .mode-tile h3:first-child{margin-top:0;color:var(--text)}
-#modes .mode-tile.go{display:flex;flex-direction:column;gap:6px;border-color:var(--edge);transition:border-color .12s,transform .08s}
-#modes .mode-tile.go b{font-family:var(--display);font-weight:700;font-size:28px/* off-scale: 28px */;letter-spacing:.05em/* off-scale: .05em */;text-transform:uppercase;line-height:1;color:var(--text)}
-#modes .mode-tile.go span{font-size:var(--fs-note);color:var(--text)}
-#modes .mode-tile.go:hover,#modes .mode-tile.go:focus-visible{border-color:var(--freeze)}#modes .mode-tile.go:hover b,#modes .mode-tile.go:focus-visible b{color:var(--freeze)}
-#modes .mode-tile.go:active{transform:translateY(1px)}
-#modes .tile-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:var(--sp-3)}
-/* a phone: one column, the Arena and the Hull side by side above the drills so neither is under the fold */
-@media (max-width:640px),(max-height:500px){#modes .mode-grid{grid-template-columns:minmax(0,1fr);gap:var(--sp-3)}#modes .mode-side{order:-1;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-2)}#modes .mode-tile.go b{font-size:var(--fs-d5)}}
+/* ---------- Modes: the one screen a single-player battle is set up on. A card a mode and a card a room, each a picture drawn in SVG from code (setupscreen.js, chooser.js).
+   The picked card is lit in ice with a filled corner; a card that cannot be had (the Hull's other rooms and arms) is dashed and faint ---------- */
+#modes .plate.wide{width:min(100%,1080px);padding-top:var(--sp-4)}
+#modes .plate h2{font-size:32px/* off-scale: 32px, a low heading: the cards are the screen */;margin:0 0 var(--sp-1)}
+#modes .mcards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin:0 0 var(--sp-2)}
+#modes .rcards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+#modes .acards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-2)}
+#modes .card{position:relative;text-align:left;padding:0;border:1px solid var(--edge);background:var(--panel);color:var(--text);min-width:0;min-height:48px;display:flex;flex-direction:column;cursor:pointer;transition:border-color .12s,transform .08s}
+#modes .card:hover{border-color:var(--text)}
+#modes .card:active{transform:translateY(1px)}
+#modes .card:focus-visible{outline:2px solid var(--freeze);outline-offset:2px}
+#modes .card .cap{display:flex;flex-direction:column;gap:3px;padding:6px var(--sp-2) var(--sp-2);min-width:0}
+#modes .card b{font-family:var(--display);font-weight:700;font-size:var(--fs-d4);letter-spacing:.05em/* off-scale: .05em */;text-transform:uppercase;line-height:1}
+#modes .card i{font-style:normal;font-size:var(--fs-small);color:var(--text);line-height:1.3}
+#modes .card em{font-style:normal;font-size:var(--fs-micro);letter-spacing:var(--ls-3);text-transform:uppercase;color:var(--gold)}
+#modes .card[aria-checked="true"]{border-color:var(--freeze);box-shadow:inset 0 0 0 2px var(--freeze),0 0 18px rgba(127,214,242,.28);background:linear-gradient(180deg,rgba(127,214,242,.16),var(--panel))}
+#modes .card[aria-checked="true"]::after{content:"";position:absolute;top:0;right:0;border-style:solid;border-width:0 20px 20px 0;border-color:transparent var(--freeze) transparent transparent}
+#modes .card[aria-checked="true"] b{color:var(--ice-hi)}
+#modes .card.horde[aria-checked="true"]{border-color:var(--horde);box-shadow:inset 0 0 0 2px var(--horde),0 0 18px rgba(143,209,79,.28);background:linear-gradient(180deg,rgba(143,209,79,.14),var(--panel))}
+#modes .card.horde[aria-checked="true"]::after{border-right-color:var(--horde)}
+#modes .card:disabled{cursor:not-allowed;border-style:dashed;border-color:var(--line)}
+#modes .card:disabled svg{opacity:.4}
+#modes .card:disabled b,#modes .card:disabled em{color:var(--dim)}
+/* a mode's picture: suits, stars, gates and a ship in the armies' own colours */
+#modes .mpic{display:block;width:100%;aspect-ratio:2.3;background:radial-gradient(ellipse at 50% 40%,#1c242b,#070a0c 78%);border-bottom:1px solid var(--line)}
+#modes .mpic g,#modes .tpic g{stroke:currentColor;fill:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#modes .mpic g path,#modes .tpic g path{fill:none}
+#modes .mpic .ours,#modes .tpic .ours{color:var(--ours);fill:var(--ours)}#modes .mpic .foe,#modes .tpic .foe{color:#e8552d/* --enemy, a step lighter: a thin line on the dark */;fill:#e8552d}#modes .mpic .drift{color:var(--horde);fill:var(--horde)}
+#modes .mpic .st{fill:#9fb0bb}
+#modes .mpic .blade{stroke:var(--ice-hi);stroke-width:2.4;stroke-linecap:round;fill:none}
+#modes .mpic .shot{stroke:var(--freeze);stroke-width:.8;stroke-dasharray:3 3;fill:none;opacity:.7}
+#modes .mpic .trail{stroke:var(--dim);stroke-width:1.6;stroke-linecap:round;fill:none}
+#modes .mpic .box{fill:rgba(200,67,31,.14);stroke:#e8552d;stroke-width:2}
+#modes .mpic .pole{stroke:var(--text);stroke-width:1.6;fill:none}#modes .mpic .flag{fill:#e8552d}
+#modes .mpic .wallp{fill:#3b4650}#modes .mpic .vent{fill:#000;stroke:var(--horde);stroke-width:1}
+#modes .mpic .ship{fill:#566370;stroke:#8fa0ad;stroke-width:1}#modes .mpic .cargo{fill:var(--gold)}#modes .mpic .bridge{fill:#dde4e8}#modes .mpic .mg{fill:var(--warn)}#modes .mpic .mgx{stroke:var(--warn);stroke-width:1.2;fill:none}
+/* a room's picture: its plan from above, the stars this fight puts in it, our gate left and theirs right */
+#modes .plan{width:100%;aspect-ratio:1;max-height:104px;display:block;box-sizing:border-box;padding:6px 6px 0}
+#modes .plan .wall{fill:#070a0c;stroke:var(--edge);stroke-width:1.6;vector-effect:non-scaling-stroke}
+#modes .plan .st{fill:#9fb0bb}
+#modes .plan .pc{fill:#566370;stroke:#0a0c0e;stroke-width:.6;vector-effect:non-scaling-stroke}
+#modes .plan .pc.keel{fill:#2e363d}#modes .plan .pc.bridge{fill:#dde4e8}#modes .plan .pc.cargo{fill:var(--gold)}#modes .plan .pc.deck,#modes .plan .pc.turret{fill:#7d8b96}#modes .plan .pc.fin{fill:#aebfd0}
+#modes .plan .mg{fill:var(--warn)}#modes .plan .mgx{stroke:var(--warn);stroke-width:1.6;vector-effect:non-scaling-stroke;fill:none}
+#modes .plan .gate.ours{fill:var(--ours)}#modes .plan .gate.theirs{fill:var(--enemy)}
+#modes .card[aria-checked="true"] .plan .wall{stroke:var(--freeze)}
+#modes .card.room b{font-size:var(--fs-d3)}
+/* arms: a small card each, the weapons drawn over the name */
+#modes .card.arm{padding:6px var(--sp-2);gap:var(--sp-1);justify-content:center}
+#modes .card.arm b{font-size:var(--fs-d1)}
+#modes .wps{display:flex;flex-wrap:wrap;gap:var(--sp-1);align-items:center;min-height:13px}
+#modes .wps:has(.wp:nth-child(4)) .wp{width:26px}#modes .wps:has(.wp:nth-child(4)) .wp.grenade{width:13px}
+#modes #modesArmsNote .keys{color:var(--text)}#modes #modesArmsNote kbd{margin:0 2px}
+#modes .wp{width:32px;height:13px;fill:#c3ced6}
+#modes .wp.blade{fill:var(--ice)}#modes .wp.m24{fill:var(--gold)}#modes .wp.grenade{fill:#9fd27a;width:16px}
+/* what Start starts: one lit line, then the story and the tip the briefing had */
+#modes .about{margin:0 0 var(--sp-2)}
+/* the two sides as figures, yours first: whose row, the number (between minus and plus where the card is sized), then a figure a soldier */
+#modes .teams{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-2) var(--sp-5);margin:var(--sp-2) 0}
+#modes .trow{display:flex;flex-wrap:wrap;align-items:center;gap:6px var(--sp-3);min-width:0;min-height:44px}
+#modes .trow .who{font-family:var(--display);font-weight:700;font-size:var(--fs-d2);letter-spacing:var(--ls-3);text-transform:uppercase;color:var(--text);min-width:4em}
+#modes .trow b.n,#modes .trow .stepper b{font-family:var(--display);font-weight:700;font-size:var(--fs-d4);color:var(--ice-hi);font-variant-numeric:tabular-nums;line-height:1}
+#modes .trow b.n{min-width:2ch}
+#modes .trow .stepper{gap:var(--sp-1)}#modes .trow .stepper b{min-width:2.2ch}
+#modes .trow .stepper button{width:44px;height:44px;font-size:22px/* off-scale: 22px, a sign to press */;line-height:1;border-color:var(--edge)}
+#modes .trow .stepper button:hover{border-color:var(--text)}
+#modes .trow .stepper button:focus-visible{outline:2px solid var(--freeze);outline-offset:2px}
+#modes .trow .stepper button:disabled{cursor:not-allowed;border-style:dashed;border-color:var(--line);color:var(--dim)}
+#modes .tpic{flex:none;display:block;max-width:100%}
+#modes .story{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 var(--sp-5)}
+#modes .sum{max-width:none;font-size:var(--fs-body);color:var(--text);border-left:2px solid var(--freeze);padding-left:var(--sp-2);margin:6px 0}
+#modes .about p.dim{font-size:var(--fs-note);margin:0}
+#modes .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--sp-5);align-items:start;padding-top:var(--sp-1);border-top:1px dashed var(--seam)}
+#modes .cols h3{margin:6px 0;font-size:var(--fs-d2);letter-spacing:var(--ls-3)}
+#modes .ctl{display:flex;flex-wrap:wrap;align-content:flex-start;gap:var(--sp-2) var(--sp-5);min-width:0;padding-top:var(--sp-2)}
+#modes .ctl>.opt{flex:1 0 100%}
+#modes .opt{display:grid;grid-template-columns:6.5em minmax(0,1fr);align-items:start;gap:var(--sp-1) var(--sp-2);min-width:0}
+#modes .opt>label{font-family:var(--display);font-weight:700;font-size:var(--fs-d2);letter-spacing:var(--ls-3);text-transform:uppercase;color:var(--dim);padding-top:6px}
+#modes .opt .small-note{grid-column:2;margin:0}
+#modes .opt .seg{justify-self:start;border-color:var(--edge)}
+#modes .opt .seg button{color:var(--text);min-height:32px;padding:6px 14px}
+#modes .opt .seg button[aria-pressed="true"]{box-shadow:var(--sel-ring);color:var(--ice-hi)}
+#modes .plate>.actions .btn:not(.ghost){font-size:26px/* off-scale: 26px, the one big button */;padding:8px 56px}
+@media (max-width:700px){#modes .cols,#modes .story{grid-template-columns:minmax(0,1fr);gap:var(--sp-1)}}
+/* a phone upright: the six modes as two rows of three, the card's line left to the sentence under them */
+@media (max-width:640px){
+  #modes .mcards{grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-2)}
+  #modes .card.mode i{display:none}
+  #modes .card b{font-size:var(--fs-d2)}#modes .card.room b{font-size:var(--fs-d1)}
+  #modes .card .cap{padding:6px 6px var(--sp-2)}
+  #modes .rcards{gap:6px}
+  #modes .opt{grid-template-columns:minmax(0,1fr)}#modes .opt .small-note{grid-column:1}
+  #modes .card.room em,#modes #modesTip{display:none}
+  #modes .teams{grid-template-columns:minmax(0,1fr)}
+  #modes .plate>.actions .btn:not(.ghost){flex:1}
+}
+/* a phone on its side: no heading, the six modes in one low row */
+@media (max-height:500px){
+  #modes .plate h2{display:none}
+  #modes .mcards{gap:6px;margin:0 0 var(--sp-2)}
+  #modes .card.mode i{display:none}
+  #modes .card b{font-size:var(--fs-d2)}
+  #modes .mpic{aspect-ratio:2.4}
+  #modes .plan{max-height:92px}
+  #modes .about{margin-bottom:var(--sp-2)}
+  #modes #modesTip{display:none}
+  #modes .story{grid-template-columns:minmax(0,1fr)}
+  #modes .opt{grid-template-columns:5em minmax(0,1fr)}
+  #modes .plate>.actions .btn:not(.ghost){font-size:var(--fs-d5);padding:8px 44px}
+}
+body.touch #modes .opt .seg button{min-width:44px;min-height:44px}
 /* ---------- settings, match setup ---------- */
 #resetSettings{max-width:100%;white-space:normal}
 #resetSettings.armed{border-color:var(--gold);color:var(--gold)}
@@ -314,14 +409,6 @@ body.touch #title .menu-item,body.touch #title .play-sub .pick{min-height:40px;m
 /* ---------- arena ---------- */
 .btn.arena{background:linear-gradient(180deg,var(--freeze),var(--ice));border-color:var(--ice-hi);color:var(--ink)}
 .btn.arena:hover{background:var(--ice-hi)}
-.modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:10px;margin:var(--sp-2) 0 6px}
-.mode-card{text-align:left;padding:var(--sp-3) 14px;border:1px solid var(--line);background:var(--panel);min-width:0;display:flex;flex-direction:column;gap:var(--sp-1)}
-.mode-card b{font-family:var(--display);font-weight:700;font-size:24px/* off-scale: 24px */;letter-spacing:.05em/* off-scale: .05em */;text-transform:uppercase;line-height:1}
-.mode-card span{font-size:var(--fs-micro);letter-spacing:var(--ls-6);text-transform:uppercase;color:var(--dim)}
-.mode-card em{font-style:normal;font-size:var(--fs-small);color:var(--gold)}
-/* the odd selected look: ice (and green for the horde), with a wash, where every other one is army blue */
-.mode-card[aria-checked="true"]{border-color:var(--freeze);box-shadow:inset 0 0 0 1px var(--freeze);background:linear-gradient(180deg,rgba(127,214,242,.12),var(--panel))}
-.mode-card.horde[aria-checked="true"]{border-color:var(--horde);box-shadow:inset 0 0 0 1px var(--horde);background:linear-gradient(180deg,rgba(143,209,79,.12),var(--panel))}
 /* ---------- the giants' screen (the rooms with gravity): amber, the giants' colour on the tactical map ---------- */
 .btn.giants{background:linear-gradient(180deg,var(--gold),var(--warn));border-color:var(--gold);color:var(--ink)}
 .btn.giants:hover{background:var(--gold)}
@@ -354,46 +441,8 @@ body.touch #title .menu-item,body.touch #title .play-sub .pick{min-height:40px;m
 @media (max-height:500px){#giants .field-row{grid-template-columns:6em auto minmax(0,1fr);padding:3px 0}#giants .field-row .field-line{font-size:var(--fs-small)}#giants .plate h2{display:none}}
 @media (max-width:560px){#giants .field-maps{grid-template-columns:minmax(0,1fr)}#giants .field-card{display:grid;grid-template-columns:96px minmax(0,1fr);column-gap:var(--sp-3);align-items:center}#giants .field-card .field-pic{grid-row:span 2;margin:0}}
 @media (max-height:500px){#giants .field-maps{gap:6px;margin:var(--sp-1) 0}#giants .field-card{display:grid;grid-template-columns:64px minmax(0,1fr);column-gap:var(--sp-2);row-gap:2px;align-items:center;padding:6px var(--sp-2)}#giants .field-card .field-pic{grid-row:span 2;margin:0;max-width:64px}#giants .field-card span{font-size:var(--fs-small);line-height:1.3}#giants .field-card b{font-size:19px/* off-scale: 19px, as a mode card */}#giants .field-line{margin:0 0 var(--sp-1)}#giants .field-how{margin:var(--sp-2) 0 var(--sp-1)}}
-/* Battle setup: the room and the arms as cards. A chosen card is lit in ice with a filled corner; the plan and the weapons are drawn in SVG from the rules' data (chooser.js) */
 .btn.hullbtn{background:linear-gradient(180deg,#c9d3da,var(--edge));border-color:#dfe6ea;color:var(--ink)}
 .btn.hullbtn:hover{background:#dfe6ea}
-#setup .cards{display:grid;gap:10px;margin:0 0 var(--sp-2)}
-#setup .cards.rooms{grid-template-columns:repeat(4,minmax(0,1fr))}
-#setup .cards.arms{grid-template-columns:repeat(3,minmax(0,1fr))}
-#setup .cards.mine{grid-template-columns:repeat(5,minmax(0,1fr))}
-#setup .card{position:relative;text-align:left;padding:var(--sp-2) var(--sp-3) var(--sp-3);border:1px solid var(--edge);background:var(--panel);color:var(--text);min-width:0;min-height:48px;display:flex;flex-direction:column;gap:var(--sp-1);cursor:pointer;transition:border-color .12s,transform .08s}
-#setup .card:hover{border-color:var(--text)}
-#setup .card:active{transform:translateY(1px)}
-#setup .card:focus-visible{outline:2px solid var(--freeze);outline-offset:2px}
-#setup .card b{font-family:var(--display);font-weight:700;font-size:22px/* off-scale: 22px, near a mode card */;letter-spacing:.05em/* off-scale: .05em */;text-transform:uppercase;line-height:1}
-#setup .card em{font-style:normal;font-size:var(--fs-small);letter-spacing:var(--ls-4);text-transform:uppercase;color:var(--gold)}
-#setup .card span,#setup .card li{font-size:var(--fs-note);color:var(--text);line-height:1.35}
-#setup .card ul{list-style:none;margin:0;padding:0;display:grid;gap:2px}
-#setup .card li{padding-left:10px;border-left:2px solid var(--edge)}
-#setup .card[aria-checked="true"]{border-color:var(--freeze);box-shadow:inset 0 0 0 2px var(--freeze),0 0 18px rgba(127,214,242,.28);background:linear-gradient(180deg,rgba(127,214,242,.16),var(--panel))}
-#setup .card[aria-checked="true"]::after{content:"";position:absolute;top:0;right:0;border-style:solid;border-width:0 22px 22px 0;border-color:transparent var(--freeze) transparent transparent}
-#setup .card[aria-checked="true"] li{border-left-color:var(--freeze)}
-#setup .plan{width:100%;aspect-ratio:1;max-height:170px;display:block;margin:0 auto var(--sp-1)}
-#setup .plan .wall{fill:#070a0c;stroke:var(--edge);stroke-width:1.6;vector-effect:non-scaling-stroke}
-#setup .plan .st{fill:#9fb0bb}
-#setup .plan .pc{fill:#566370;stroke:#0a0c0e;stroke-width:.6;vector-effect:non-scaling-stroke}
-#setup .plan .pc.keel{fill:#2e363d}#setup .plan .pc.bridge{fill:#dde4e8}#setup .plan .pc.cargo{fill:var(--gold)}#setup .plan .pc.deck,#setup .plan .pc.turret{fill:#7d8b96}#setup .plan .pc.fin{fill:#aebfd0}
-#setup .plan .mg{fill:var(--warn)}#setup .plan .mgx{stroke:var(--warn);stroke-width:1.6;vector-effect:non-scaling-stroke;fill:none}
-#setup .plan .gate.ours{fill:var(--ours)}#setup .plan .gate.theirs{fill:var(--enemy)}
-#setup .card[aria-checked="true"] .plan .wall{stroke:var(--freeze)}
-#setup .wps{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;min-height:24px}
-#setup .wp{width:56px;height:24px;fill:#c3ced6}
-#setup .wp.blade{fill:var(--ice)}#setup .wp.m24{fill:var(--gold)}#setup .wp.grenade{fill:#9fd27a;width:30px}
-#setup .card.small{padding:var(--sp-2)}
-#setup .card.small b{font-size:17px/* off-scale: 17px */}
-#setup .card.small .wp{width:38px;height:16px}#setup .card.small .wp.grenade{width:20px}
-#setup .opts{display:flex;flex-wrap:wrap;gap:var(--sp-3) var(--sp-5);margin:var(--sp-4) 0 var(--sp-2);padding-top:var(--sp-3);border-top:1px dashed var(--seam)}
-#setup .opt{display:flex;flex-direction:column;gap:6px;min-width:0}
-#setup .opt label{font-family:var(--display);font-weight:700;font-size:var(--fs-d4);letter-spacing:var(--ls-4);text-transform:uppercase;color:var(--dim)}
-#setup .opt .seg button[aria-pressed="true"]{color:var(--text)}
-#setup .sum{font-size:var(--fs-note);color:var(--text);border-left:2px solid var(--freeze);padding-left:var(--sp-2);margin:var(--sp-3) 0 var(--sp-2)}
-@media (max-width:640px){#setup .cards.rooms,#setup .cards.arms{grid-template-columns:repeat(2,minmax(0,1fr))}#setup .cards.mine{grid-template-columns:repeat(3,minmax(0,1fr))}#setup .plan{max-height:120px}#setup .card b{font-size:19px/* off-scale: 19px, as a mode card */}}
-@media (max-height:500px){#setup .cards{gap:6px}#setup .plan{max-height:84px}#setup .card{padding:6px var(--sp-2)}#setup .card b{font-size:18px/* off-scale: 18px */}#setup .card.room span{display:none}#setup .plate h3{margin:var(--sp-2) 0 var(--sp-1)}#setup .opts{margin-top:var(--sp-2)}}
 /* ---------- the card before a battle ---------- */
 #introcard{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:15;text-align:center}
 #introcard .eyebrow{color:var(--freeze)}
@@ -411,6 +460,17 @@ body.touch #title .menu-item,body.touch #title .play-sub .pick{min-height:40px;m
 .score small{display:block;font-family:var(--mono);font-weight:400;font-size:var(--fs-micro);letter-spacing:.16em/* off-scale: .16em */;text-transform:uppercase;color:var(--dim)}
 .medals{display:flex;flex-wrap:wrap;gap:6px}
 .medal{font-size:var(--fs-micro);letter-spacing:var(--ls-5);text-transform:uppercase;padding:var(--sp-1) var(--sp-2);border:1px solid var(--gold);color:var(--gold);background:rgba(230,194,90,.08)}
+/* the last freeze again, and its clip: a row of its own over the end screen's buttons, smaller than they are */
+#end .cliprow{display:flex;flex-wrap:wrap;gap:var(--sp-2) 10px;align-items:center;margin-top:var(--sp-3)}
+#end .cliprow .btn{font-size:var(--fs-d1);padding:7px 14px}
+body.touch #end .cliprow .btn{min-height:44px}
+#end .cliprow .clipnote{font-family:var(--mono);font-size:var(--fs-small);letter-spacing:var(--ls-3);color:var(--dim)}
+/* while it plays: one dark box low in the middle, over any room (the white ones too), with who froze whom and the way out. It takes no press: a press anywhere skips */
+#replay{position:fixed;inset:0;z-index:12;pointer-events:none;display:flex;align-items:flex-end;justify-content:center;padding:0 var(--sp-3) max(20px,env(safe-area-inset-bottom,0px))}
+#replay .rp-cap{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:2px 12px;max-width:100%;padding:var(--sp-2) 16px;background:rgba(6,10,13,.82);border:1px solid var(--edge);color:var(--text);font-family:var(--mono);font-size:var(--fs-note);letter-spacing:var(--ls-3);text-transform:uppercase;text-align:center}
+#replay .rp-cap b{font-family:var(--display);font-weight:700;font-size:var(--fs-d1);letter-spacing:var(--ls-4);color:var(--freeze)}
+#replay .rp-cap i{flex-basis:100%;font-style:normal;font-size:var(--fs-small);color:var(--dim)}
+@media (orientation:landscape) and (max-height:500px){#replay{padding-bottom:max(10px,env(safe-area-inset-bottom,0px))}#replay .rp-cap{padding:var(--sp-1) 12px}}
 /* not earned: struck through with a dashed edge, not faded (it was 2.6:1) */
 .medal.off{border-style:dashed;border-color:var(--edge);color:var(--dim);background:none;text-decoration:line-through}
 .verdict.draw{color:var(--warn)}
@@ -436,21 +496,34 @@ body.touch #title .menu-item,body.touch #title .play-sub .pick{min-height:40px;m
 /* ---------- help ---------- */
 .flow{margin:var(--sp-2) 0 14px;padding-left:18px;max-width:70ch}.flow li{margin:6px 0}
 #help kbd,#hint kbd,#prompt kbd{white-space:nowrap}
+/* the key card (Help): glass over the battle, never a plate. Four heads side by side, a row a key cap and two or three words; nothing scrolls at 1280x720 or on a phone on its side.
+   .live: opened by its key in a battle that goes on under it, so it takes no click and has no button */
+#help.keycard{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:calc(10px + env(safe-area-inset-top,0px)) var(--gutter-r) calc(10px + env(safe-area-inset-bottom,0px)) var(--gutter-l);pointer-events:none}
+#help .card{pointer-events:auto;box-sizing:border-box;width:min(100%,900px);max-height:100%;overflow:auto;background:rgba(13,16,18,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--edge);box-shadow:0 12px 40px rgba(0,0,0,.45);padding:var(--sp-3) var(--sp-4);color:var(--text)}
+#help.live .card{pointer-events:none}
+/* the words win: the card's own tint is dark enough with no blur at all (a browser without it, a low quality level), and from the title or the pause, where nothing is being played, the screen behind it is dimmed too */
+#help.keycard:not(.live){background:rgba(13,16,18,.55)}
+#help .card-top,#help .card-foot{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3)}
+#help .card-top{padding-bottom:var(--sp-1)}
+#help .card-top h2{font-family:var(--display);font-weight:700;font-size:var(--fs-d4);letter-spacing:var(--ls-4);text-transform:uppercase;margin:0;color:#fff}
+#help #helpShut,#help #helpFlow{font-size:var(--fs-note);color:var(--text)}
+#help #helpKeys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--sp-2) var(--sp-4);margin:var(--sp-2) 0}
+#help #helpKeys h3{font-family:var(--display);font-weight:700;font-size:var(--fs-d2);letter-spacing:var(--ls-4);text-transform:uppercase;margin:0 0 var(--sp-1);padding-bottom:2px;color:var(--freeze);border-bottom:1px solid var(--edge)}
+#help #helpKeys ul{list-style:none;margin:0;padding:0}
+#help #helpKeys li{display:flex;align-items:baseline;gap:var(--sp-2);padding:3px 0;font-size:var(--fs-note);line-height:1.25;min-width:0;text-shadow:0 1px 2px #000}
+#help #helpKeys .caps{flex:0 0 auto;display:inline-flex;flex-wrap:wrap;gap:2px;max-width:60%}
+#help #helpKeys kbd{white-space:normal;background:rgba(221,228,232,.92);color:var(--ink);border-color:#fff;font-weight:600;text-shadow:none}
+#help .card-foot .btn{font-size:var(--fs-d2);padding:6px 18px;min-height:40px}
+@media (max-width:700px){#help #helpKeys{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-height:500px){#help .card{padding:var(--sp-2) var(--sp-3)}#help #helpKeys{margin:var(--sp-1) 0;gap:var(--sp-1) var(--sp-3)}#help #helpKeys li{padding:1px 0}#help .card-foot .btn{min-height:34px;padding:3px 16px}}
 /* ---------- short screens (a phone on its side) ---------- */
 @media (max-height:500px){
   .plate{--pad-x:clamp(14px,3vw,28px);--pad-b:14px;padding:16px var(--pad-x) var(--pad-b)}
   .overlay{--bar-h:calc(69px + max(14px,env(safe-area-inset-bottom,0px)))}
   .plate h1{font-size:clamp(40px,9vh,64px)/* off-scale: fluid */}
   .plate h2{font-size:clamp(26px,7vh,40px)/* off-scale: fluid */;margin-bottom:6px}
-  .mode-card{padding:var(--sp-2) 10px}.mode-card b{font-size:19px/* off-scale: 19px */}
   .actions{margin-top:10px}
   .plate>.actions{margin-top:var(--sp-1);padding-top:10px}
-}
-/* a short screen (a phone on its side): every arena mode in one row. Its launch button is pinned as every screen's is (see .plate>.actions) */
-@media (max-height:500px){
-  .modes{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:var(--sp-1) 0}
-  .mode-card span:nth-of-type(2),#arenaTip{display:none}
-  #arenaText{font-size:var(--fs-note);margin:var(--sp-1) 0}
 }
 
 /* ==================== 5. HUD ==================== */
@@ -649,6 +722,32 @@ body.grav #hitflash{background:radial-gradient(ellipse at center,rgba(130,24,14,
 body.firstbattle #orders,body.firstbattle #roster{display:none}
 #enemymark{position:fixed;left:0;top:0;pointer-events:none;z-index:8;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:var(--fs-micro);letter-spacing:var(--ls-6);text-transform:uppercase;color:var(--enemy);text-shadow:0 0 6px #000}
 #enemymark i{display:block;width:10px;height:10px;border:2px solid var(--enemy);border-radius:var(--r-round)}
+/* the machine gun (main.js updateGunHud): the marker on it, the prompt beside a free one, and the panel while you are on it: its heat as a bar, a jam in words. Amber is the gun's colour here and on the map */
+#gunmark{position:fixed;left:0;top:0;pointer-events:none;z-index:8;transform:translate(-50%,-50%);display:flex;flex-direction:column-reverse;align-items:center;gap:3px;font-size:var(--fs-small);font-weight:600;letter-spacing:var(--ls-6);text-transform:uppercase;color:var(--warn);text-shadow:0 0 6px #000}
+#gunmark i{display:block;width:14px;height:14px;border:2px solid var(--warn);border-radius:var(--r-round);background:radial-gradient(circle,var(--warn) 0 2px,transparent 3px);box-shadow:0 0 8px rgba(224,162,27,.6)}
+#gunmark.taken{opacity:.5}#gunmark.near span{display:none}
+#useprompt{font-family:var(--display);font-weight:700;font-size:var(--fs-d3);letter-spacing:var(--ls-2);text-transform:uppercase;color:#fff;background:var(--glass-80);border:1px solid var(--warn);padding:var(--sp-1) var(--sp-3);text-shadow:0 1px 2px #000;white-space:nowrap}
+#useprompt kbd{font-size:var(--fs-d3);font-weight:700;color:var(--ink);background:var(--warn);border-color:var(--gold);padding:1px var(--sp-2);margin-right:var(--sp-2);text-shadow:none}
+#gunhud{display:grid;grid-template-columns:auto minmax(90px,170px) auto;align-items:center;gap:var(--sp-1) var(--sp-2);background:var(--glass-80);border:1px solid var(--warn);padding:var(--sp-1) var(--sp-3);color:#fff;max-width:100%;box-sizing:border-box}
+#gunhud .k{font-family:var(--display);font-weight:700;font-size:var(--fs-d1);letter-spacing:var(--ls-3);text-transform:uppercase;color:var(--warn);white-space:nowrap}
+#gunhud .bar{height:9px;background:rgba(221,228,232,.16);border:1px solid var(--glass-line)}
+#gunhud .bar i{display:block;height:100%;width:0;background:var(--freeze)}
+#gunhud.hot .bar i{background:var(--warn)}#gunhud.jam .bar i{background:var(--enemy)}
+#gunhud .v{font-size:var(--fs-small);letter-spacing:var(--ls-1);min-width:11ch;white-space:nowrap}
+#gunhud.hot .v{color:var(--warn)}#gunhud.jam .v{color:#ffb39c;font-weight:700}
+#gunhud .ctl{grid-column:1/-1;text-align:center;font-size:var(--fs-small);letter-spacing:var(--ls-1);color:var(--text)}
+#gunhud kbd,#useprompt kbd{white-space:nowrap}
+/* the weapons by number (main.js updateStrip): a cell a weapon you carry, its key cap and its picture, the one in hand lit. A phone has no numbers and no room: its buttons say what is in hand */
+#wstrip{display:flex;gap:var(--sp-1);margin-bottom:6px}
+#wstrip .w{display:flex;align-items:center;gap:6px;padding:3px var(--sp-2);background:var(--glass-70);border:1px solid var(--glass-line)}
+#wstrip .w .wp{width:34px;height:14px;fill:#9aa7b1}#wstrip .w .wp.grenade{width:17px}
+#wstrip .w kbd{color:var(--text)}#wstrip .w b{font-size:var(--fs-small);color:var(--text)}
+#wstrip .w.on{border-color:var(--freeze);background:rgba(127,214,242,.24);box-shadow:inset 0 -2px 0 var(--freeze)}
+#wstrip .w.on .wp{fill:#fff}#wstrip .w.on kbd{background:var(--freeze);color:var(--ink);border-color:#fff;font-weight:600}
+#wstrip .w.gone{opacity:.4}
+body.touch #wstrip,body.watching #wstrip,body.watching #useprompt,body.watching #gunhud{display:none}
+body.touch #useprompt{font-size:var(--fs-d1)}body.touch #useprompt kbd{font-size:var(--fs-d1)}
+body.touch #gunhud .ctl{display:none}
 #vignette{position:fixed;inset:0;pointer-events:none;z-index:7;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 55%,rgba(0,0,0,.55) 100%)}
 #hitflash{position:fixed;inset:0;pointer-events:none;z-index:8;background:radial-gradient(ellipse at center,rgba(191,238,252,0) 40%,rgba(191,238,252,.55) 100%);opacity:0;transition:opacity .4s}
 #frozenbanner{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);z-index:9;pointer-events:none;text-align:center;font-family:var(--display);font-weight:900;font-size:clamp(40px,9vw,90px)/* off-scale: fluid */;text-transform:uppercase;letter-spacing:var(--ls-3);color:var(--freeze);text-shadow:0 0 30px var(--freeze-glow)}
@@ -744,6 +843,10 @@ body.watching #bottom{margin-bottom:44px}
 #tStow{right:calc(var(--sr) + var(--f) + 10px + var(--b) + 8px);bottom:calc(var(--sb) + var(--b) + 8px)}
 #tStow small{display:block;font-family:var(--mono);font-size:7px/* off-scale: 7px */;letter-spacing:var(--ls-1);opacity:.8;margin-top:2px}
 #tStow.free{background:rgba(127,214,242,.3);border-color:var(--freeze)}
+/* the action (the machine gun): over the Hands button, and only there while there is a gun to take or to leave */
+#tUse{right:calc(var(--sr) + var(--f) + 10px + var(--b) + 8px);bottom:calc(var(--sb) + 2 * (var(--b) + 8px));border-color:var(--warn);color:var(--warn)}
+#tUse small{display:block;font-family:var(--mono);font-size:7px/* off-scale: 7px */;letter-spacing:var(--ls-1);opacity:.9;margin-top:2px}
+#tUse.armed{background:rgba(224,162,27,.3);color:#fff}
 /* the real swing (an experiment): the blade's style, over the blade button. Only there with the swing on and the blade in hand */
 #tStyle{right:calc(var(--sr) + var(--f) + 10px);bottom:calc(var(--sb) + 2 * var(--b) + 20px);border-color:var(--ice);color:var(--freeze)}
 #tStyle small{display:block;font-family:var(--mono);font-size:8px/* off-scale: 8px */;letter-spacing:var(--ls-4);opacity:.8;margin-top:2px}
@@ -835,6 +938,7 @@ body.touch .field{min-height:44px}
   #tLineL{left:var(--sl);bottom:calc(var(--sb) + clamp(96px,28vmin,120px) + 22px + var(--b) + 8px)}
   #tLineR{right:var(--sr);bottom:calc(var(--sb) + clamp(96px,28vmin,120px) + 22px + var(--b) + 8px)}
   #tStow{right:calc(var(--sr) + var(--b) + 8px);bottom:calc(var(--sb) + clamp(96px,28vmin,120px) + 22px + var(--b) + 8px)}
+  #touch #tUse{right:calc(var(--sr) + 2 * (var(--b) + 8px));bottom:calc(var(--sb) + clamp(96px,28vmin,120px) + 22px + var(--b) + 8px)}
 }
 /* ---------- the hint on small screens ---------- */
 @media (max-width:640px) and (orientation:landscape){body.touch #hint{font-size:var(--fs-small);letter-spacing:0/* off-scale: 0 */}}

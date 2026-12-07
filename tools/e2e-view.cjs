@@ -71,11 +71,12 @@ async function viewChecks({ browser, url, check, watch }) {
         out.push({ kind: r.kind, x, y, ok: front && x >= 0 && x <= innerWidth && y >= 0 && y <= innerHeight && !(x >= m.left && x <= m.right && y >= m.top && y <= m.bottom) }); } }
       if (++f >= 40) return done({ menu: [m.left, m.top, m.right, m.bottom].map(Math.round), out }); b.step(1); requestAnimationFrame(each); };
     requestAnimationFrame(each); }), skip);
-  const reel = await open({ ...UPRIGHT, touch: true }), clear = [];
+  // (the first and the last of the clips the title plays, reel.js REEL_PLAY: there were five when this read clip 4, and there are three)
+  const reel = await open({ ...UPRIGHT, touch: true }), clear = [], lastClip = await reel.page.evaluate(() => __holdthat.reel.clips.length - 1);
   for (const vp of [UPRIGHT, SIDEWAYS]) { await rotate(reel.page, vp);
-    for (const n of [0, 4]) { const did = await reel.page.evaluate(n => { __holdthat.setManual(true); return __holdthat.reel.jump(n); }, n); await frames(reel.page, 3);
+    for (const n of [0, lastClip]) { const did = await reel.page.evaluate(n => { __holdthat.setManual(true); return __holdthat.reel.jump(n); }, n); await frames(reel.page, 3);
       for (const skip of [0, 300]) { const s = await filmed(reel.page, skip), bad = s.out.filter(p => !p.ok); clear.push({ size: `${vp.width}x${vp.height}`, clip: n, from: skip, did, menu: s.menu, read: s.out.length, kinds: [...new Set(s.out.map(p => p.kind))].join(), bad: bad.length, first: bad[0] }); } } }
-  check('view: at 390x844 and 844x390 the suit the showreel\'s camera is with is on the screen and outside the menu\'s rectangle in every frame read, of two clips', clear.length === 8 && clear.every(c => c.did === true && c.read === 25 && c.bad === 0), clear); await reel.ctx.close();
+  check('view: at 390x844 and 844x390 the suit the showreel\'s camera is with is on the screen and outside the menu\'s rectangle in every frame read, of two clips', lastClip > 0 && clear.length === 8 && clear.every(c => c.did === true && c.read === 25 && c.bad === 0), clear); await reel.ctx.close();
 
   /* ---------- a desktop ---------- */
   const d = await open({ width: 1280, height: 720 });

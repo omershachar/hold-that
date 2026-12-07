@@ -56,11 +56,16 @@ async function dump(browser, mode, out) {
   await hand(); await shot('title');
   await B(() => __holdthat.openHelp('title')); await shot('help'); await B(() => __holdthat.closeHelp());
   await B(() => __holdthat.openSettings('title')); await shot('settings'); await B(() => __holdthat.closeSettings());
-  for (const [m, side] of [['duel', 0], ['tdm', 0], ['ctf', 0], ['survival', 0], ['survival', 1]]) { await B(([m, side]) => { const b = __holdthat; b.state.arenaMode = m; b.state.side = side; b.openArena(); }, [m, side]); await shot(`arena-${m}-${side}`); }
-  await B(() => { __holdthat.state.side = 0; __holdthat.toTitle(); });
-  // Modes, and each drill's briefing, which is the end screen's Play again
+  // Modes, the one screen a battle is set up on: as the title opens it (on the Hull), then with each card picked (Dead Orbit from both sides, the armies last),
+  // a team fight with a side at its least and at its most, and All weapons, whose line names the keys
   await click('#modesBtn'); await shot('modes'); await click('#modesBack');
-  for (let i = 0; i < 3; i++) { await B(i => { const b = __holdthat; b.startBattle(i); b.skipIntro(); b.endBattle('test', -1); b.showEnd(); }, i); await click('#retryBtn'); await shot(`brief-${i}`); await click('#briefBack'); }
+  for (const [m, side] of [['hull', 0], ['duel', 0], ['tdm', 0], ['ctf', 0], ['survival', 0], ['survival', 1], ['army', 0]]) { await B(([m, side]) => __holdthat.openModes({ mode: m, side }), [m, side]); await shot(`modes-${m}-${side}`); }
+  for (const [name, n] of [['least', 1], ['most', 16]]) { await B(n => { const b = __holdthat; b.SET.teams[0] = n; b.openModes({ mode: 'tdm', side: 0 }); }, n); await shot(`modes-teams-${name}`); }
+  await B(() => { const b = __holdthat; b.SET.teams[0] = null; window.__arms = b.SET.arms; b.SET.arms = 'all'; b.openModes({ mode: 'tdm', side: 0 }); }); await shot('modes-arms-all');
+  await B(() => { const b = __holdthat; b.SET.arms = window.__arms; b.openModes({ mode: 'hull', side: 0 }); b.toTitle(); });
+  // the key card over a battle, which goes on under it, and as a screen from the pause
+  await B(() => { const b = __holdthat; b.startBattle(0); b.skipIntro(); b.step(2); b.openHelp('play'); }); await shot('help-battle');
+  await B(() => { const b = __holdthat; b.closeHelp(); b.togglePause(true); b.openHelp('pause'); }); await shot('help-pause'); await B(() => { __holdthat.closeHelp(); __holdthat.toTitle(); });
   // the giants' menu, from the pause screen of the fight the title's Giants starts
   await click('#giantsBtn'); await B(() => __holdthat.togglePause(true)); await click('#pauseGiants'); await shot('giants'); await click('#giantsBack');
   // the first flight: a new player's first Play, step by step
@@ -85,8 +90,13 @@ async function dump(browser, mode, out) {
       await shot(`${name}-end-${result || 'asplayed'}-${how}`);
     }
   };
-  for (let i = 0; i < 3; i++) await battle(i, `drill-${i}`, i ? [['win', 'gate'], ['loss', 'freeze']] : [['win', 'gate'], ['win', 'freeze'], ['loss', 'gate'], ['loss', 'freeze'], ['draw', 'called']]);
+  // (the armies' card starts the rules' first army battle; the other two have no card and no player reaches them)
+  await battle(0, 'army', [['win', 'gate'], ['win', 'freeze'], ['loss', 'gate'], ['loss', 'freeze'], ['draw', 'called']]);
   for (const m of ['duel', 'tdm', 'ctf', 'survival']) await battle(m, `arena-${m}`, [[null, 'time']]);
+  // the Hull with every weapon carried: the weapon strip, the machine gun's prompt beside it and its panel on it. The bots are put away: one of them would take the gun
+  await B(() => { const b = __holdthat; b.toTitle(); b.startBattle('tdm', { side: 0, map: 'hull', arms: 'all' }); b.skipIntro(); for (const s of b.world.soldiers) if (s !== b.player) { s.pos.set(40, 50, s.id * 3); s.vel.set(0, 0, 0); s.dormant = true; } b.step(30); }); await shot('hull-strip');
+  await B(() => { const b = __holdthat, s = b.player, g = b.world.guns[0]; s.contact = null; s.grab = false; s.vel.set(0, 0, 0); s.pos.copy(g.seat).addScaledVector(g.up, 1.5); b.step(1); }); await shot('hull-gun-prompt');
+  await B(() => { const b = __holdthat; b.useAction(); b.step(2); }); await shot('hull-gun-on');
   // multiplayer: the connect form, an address nothing answers at, and the lobby of this server
   await B(() => __holdthat.toTitle()); await click('#mpBtn'); await page.waitForFunction(() => document.getElementById('mpServerNote').textContent, null, { polling: 100, timeout: 8000 }); await shot('mp-connect');
   await B(() => { document.getElementById('mpName').value = 'Alpha'; document.getElementById('mpServer').value = '127.0.0.1:9'; }); await click('#mpConnectBtn');

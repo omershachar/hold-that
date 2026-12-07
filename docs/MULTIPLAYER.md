@@ -4,7 +4,7 @@ Server-authoritative rooms over one WebSocket (`/ws`), JSON messages. The protoc
 
 ```
  client ──cmd{q, aim, move, buttons, edges}──► room: step(world) at 60 Hz, sanitizeCommand() on every command
-        ◄──snap{tick, soldiers[15 numbers each], seats, gates, orders, blades, arena, lines?, arcs?, grenades?, gren?, arms?, pick?, guns?, events}── 20 Hz, permessage-deflate
+        ◄──snap{tick, soldiers[15 numbers each], seats, gates, orders, blades, arena, lines?, arcs?, grenades?, gren?, arms?, guns?, events}── 20 Hz, permessage-deflate
  client: a mirror world (same config and seed, so the same stars and soldier ids), each soldier
          dead-reckoned from its last snapshot; corrections ease in. A push and your own ropes are predicted locally.
 ```
@@ -14,13 +14,13 @@ Server-authoritative rooms over one WebSocket (`/ws`), JSON messages. The protoc
 | Mode | What it is |
 |---|---|
 | Versus | Two human-commanded armies, a mirrored star field, the gate rule for both sides |
-| Co-op | Up to eight players leading toons of one army against a drill's AI |
+| Co-op | Up to eight players leading squads of one army against a drill's AI |
 | Duel | One seat a side |
 | Team Deathmatch, Capture the Flag | Arena teams grow to fit the room; bots fill the rest |
 | Dead Orbit | Survivors against the Drift; newcomers join the survivors, Switch side joins the Drift |
 
 - **What is replicated.** Every soldier as 15 numbers (position, velocity, orientation, flags, spin, the body it carries), the thrown blades, the grenades in the air, and the arena's state (score, flags, wave, respawn and thaw timers). The Drift is a fixed pool of 48 soldiers that waves wake and shattering puts back to sleep, so a mirror built from the config has the same soldier ids as the server. Clients turn tumbling frozen suits between snapshots at the spin they were sent with.
-- **Lobby.** Create a room (public, listed), join by its four-letter code, or watch (below). The host starts the battle. Players can join a battle in progress and take a free toon.
+- **Lobby.** Create a room (public, listed), join by its four-letter code, or watch (below). The host starts the battle. Players can join a battle in progress and take a free squad.
 - **Drops.** A dropped player's soldier goes back to the AI. The same browser tab (its seat token is per tab) gets the seat back on reconnect.
 - **Safety.** Every command is sanitized before it touches the world; messages are size-limited and rate-limited per connection; the server caps rooms and clients; `ALLOWED_ORIGINS` can restrict which pages may connect; log lines meant for one side or one player only go to them.
 
@@ -79,8 +79,9 @@ Two loadouts a room can be made with, `sniper` and `grenadier`, which a page fro
 
 ## Mixed arms (protocol 16)
 
-- **On the wire.** In a room made with `arms: 'mixed'`, `snap.arms` is each soldier's loadout in soldier order and `snap.pick` each pilot's pick in pilot order, both as places in `MIXED.pick` (`pick` is -1 until there is one).
-- **The mirror** sets each soldier's `arms` and each pilot's `arms` from them, and reads the hand out of the flags by the soldier's own loadout. A pick's answer arrives as the event `arms` (in the suit's hands now) or `armsNext` (it waits for the next suit).
+- **On the wire.** In a room made with `arms: 'mixed'`, `snap.arms` is each soldier's loadout in soldier order, as its place in `MIXED.pick`.
+- **The mirror** sets each soldier's `arms` from it, and reads the hand out of the flags by the soldier's own loadout.
+- Protocol 16 also let a pilot pick a loadout (`snap.pick`, the event `armsNext`); protocol 19 took that away.
 
 ## Endless ropes and The Hull (protocol 17)
 
@@ -89,9 +90,27 @@ Two loadouts a room can be made with, `sniper` and `grenadier`, which a page fro
 
 ## The machine gun (protocol 18)
 
-- **On the wire.** On a map with guns `snap.guns` has one row a gun: `[gunner's id or -1, heat, seconds of jam left]`.
+- **On the wire.** On a map with guns `snap.guns` has one row a gun: `[gunner's id or -1, heat, seconds of jam left]` (protocol 20 adds its aim, below).
 - **The mirror** copies each row into its own `w.guns` and sets every soldier's `mount` from it.
 - **Events.** `mount`, `dismount`, `jam` and `resupply`, and each shot as a `shot` with `weapon: 'mg'`.
+
+## Use, weapons by number, and mixed arms dealt (protocol 19)
+
+A page from before would send none of the new fields and wait for a pick that no longer comes, so the protocol is 19.
+
+| What | On the wire |
+|---|---|
+| The command | Three more fields: `use` (take the machine gun in reach, leave the one you are on), `slot` (1 to 4: a weapon by its place in `SLOTS`) and `last` (the weapon held before) |
+| The machine gun | A bot can be on one now, so a row of `snap.guns` may name a soldier with no pilot. `mount`, `dismount` and `jam` are as they were |
+| Mixed arms | Every suit, a pilot's too, is dealt its loadout each time it is issued. The command's `arm` does nothing there, a snapshot has no `pick`, `armsNext` is gone, and `arms` (`id, pilot, arms, hand`) is sent for every suit dealt again, with `pilot` -1 for a bot's |
+| A loadout | `all`: gun, blade, M24 and grenades, which a room can be made with |
+| Team sizes | Team Deathmatch and Capture the Flag are 4 a side unless the room's `team` says otherwise |
+
+## The machine gun turns all the way round (protocol 20)
+
+- **On the wire.** A row of `snap.guns` is `[by, heat, jam, ax, ay, az]`: three more numbers, the way the gun points, a unit vector (`gun.aim`).
+- **The mirror** gives them to `aimGun`, which turns the gun and puts its seat behind it. A row with no aim leaves the gun as it was.
+- **The rule.** The gun aims all the way round and straight up, and down to `MG.low` (45 degrees below its deck). A bot gunner leaves after `MG.bot.stint` (40 s); nothing of that crosses the wire but `dismount`.
 
 ## Known limits (tracked as issues)
 

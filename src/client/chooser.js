@@ -8,9 +8,10 @@ export const SETUP_BATTLE = 'tdm';
 export const hullBattle = () => ({ battle: SETUP_BATTLE, opts: { map: 'hull', arms: 'mixed' } });
 /* a room seen from above, the gates left and right: { round, half, stars: [[z, x, half size z, half size x, box]], pieces: [[z, x, half z, half x, part]], guns: [[z, x]] }.
    The stars are the team fight's, read off a world built the way a battle builds it; the pieces are the Hull's ship, lowest first so the bridge is drawn over the deck.
-   `back` is the room being played: building a world sets the sim's one room size, and it is put back after */
-export function roomPlan(map, back) {
-  const w = createWorld({ battle: SETUP_BATTLE, seats: [], map }), round = !BOX_MAPS.includes(map), out = { map, round, half: round ? SPHERE_R : H, gates: L, stars: [], pieces: [], guns: [] };
+   `back` is the room being played: building a world sets the sim's one room size, and it is put back after. `battle` is the fight whose stars are drawn (Modes
+   draws the picked one's: a drill's field is not a duel's); a world costs about a millisecond to build */
+export function roomPlan(map, back, battle = SETUP_BATTLE) {
+  const w = createWorld({ battle, seats: [], map }), round = !BOX_MAPS.includes(map), out = { map, round, half: round ? SPHERE_R : H, gates: L, stars: [], pieces: [], guns: [] };
   for (const s of w.stars) { if (s.part) out.pieces.push([s.c.z, s.c.x, s.h.z, s.h.x, s.part, s.c.y + s.h.y]); else out.stars.push([s.c.z, s.c.x, s.s || s.h.z, s.s || s.h.x, !s.s]); }
   out.pieces.sort((a, b) => a[5] - b[5]);
   if (map === 'hull') out.guns = HULL.guns.map(g => [g.pos[2], g.pos[0]]);

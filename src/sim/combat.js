@@ -1,8 +1,8 @@
 // Flash guns: hit zones, per-part freezing, shots for pilots and the AI.
 import * as THREE from 'three';
-import { R, V3, EYE, TUNE, GATE_Z, GUARD, GRAV, M24, STAR, dcos, dacos } from './constants.js';
+import { R, V3, EYE, TUNE, TUCK, MASS, GATE_Z, GUARD, GRAV, M24, STAR, dcos, dacos } from './constants.js';
 import { W, emit, gauss } from './ctx.js';
-import { rayEnv, raySphere } from './physics.js';
+import { rayEnv, raySphere, applyImpulse } from './physics.js';
 import { arenaOut } from './modes.js';
 
 const _v = V3(), _l = V3(), _q = new THREE.Quaternion(), _d = V3(), _o = V3(), _aim = V3();
@@ -14,7 +14,8 @@ export const isActive = s => !s.full && !s.disabled; // can still fight; also wh
 // which body part does a world hit point correspond to
 export function zoneOf(s, hitPoint) {
   _l.subVectors(hitPoint, s.pos); _q.copy(s.q).invert(); _l.applyQuaternion(_q); // local: X right, Y head, Z chest. By the way the soldier faces, not its tumble: letting a spin move the zones made flyers far too hard to freeze
-  if (s.tucked && _l.z > 0.1 && _l.y < 0.55) return 'legs';     // knees drawn up in front of the body
+  // knees drawn up in front of the chest: theirs is what lands within TUCK.cone of the line they are held along, below the head. Beside them an arm is open, and from the side or behind they cover nothing
+  if (s.tucked && _l.y < 0.55 && _l.z * Math.sqrt(1 - TUCK.lift * TUCK.lift) + _l.y * TUCK.lift > TUCK.cone * _l.length()) return 'legs';
   if (_l.y > 0.55) return 'head';
   if (_l.y < -0.15) return 'legs';
   if (Math.abs(_l.x) > 0.33) return 'arms';
@@ -73,8 +74,11 @@ export function fireRay(shooter, origin, dir, cast, sentBack = false, m24 = fals
     return result;
   }
   if (c.hit) {
-    const part = zoneOf(c.hit, end); result.hit = c.hit; result.part = part;
+    const part = zoneOf(c.hit, end), shield = !m24 && part === 'legs' && c.hit.tucked && c.hit.fr.legs && !c.hit.full; result.hit = c.hit; result.part = part;
     result.absorbed = !freezePart(c.hit, m24 ? 'torso' : part, shooter); result.full = c.hit.full;
+    // a shot his tucked, frozen legs stop shoves him along it, and one off his middle turns him (TUCK.shove, mg, spin): a shield under fire is driven back and off its line, and has to move.
+    // What he carries makes him heavier, and one holding on to a surface is anchored as against any impulse (physics.applyImpulse). The M24 is not stopped by the legs, so it never shoves
+    if (shield && result.absorbed) { const o = c.hit; _aim.copy(d).multiplyScalar(TUCK.shove * MASS * (tag === 'mg' ? TUCK.mg : 1) * o.mass / (o.mass + o.load)); applyImpulse(o, _aim, _l.subVectors(end, o.pos).multiplyScalar(TUCK.spin)); }
     if (ps) { ps.hits++; if (c.hit.army === shooter.army) ps.friendly++; if (!result.absorbed) ps.parts[part]++; else ps.absorbed++; }
   }
   emit('shot', { id: shooter.id, army: shooter.army.id, from: origin.toArray(), to: end.toArray(), hit: c.hit ? c.hit.id : -1, part: result.part, absorbed: result.absorbed, full: result.full, ...(sentBack && { back: true }), ...more });

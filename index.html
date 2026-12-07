@@ -32,6 +32,7 @@
 <div id="callout" hidden></div>
 <div id="gatemark" hidden><i></i><span id="gatedist">GATE</span></div>
 <div id="enemymark" hidden><i></i><span id="enemydist">Drifter</span></div>
+<div id="gunmark" hidden><i></i><span id="gundist">Machine gun</span></div>
 <div id="wavebanner" hidden><b id="waveT">Wave 1</b><small id="waveS"></small></div>
 <div id="frozenbanner" hidden>FROZEN<small id="frzSmall">your suit is locked. you still command.</small><span class="meter" id="frzMeter" hidden><i></i></span><span class="take" id="takeHint" hidden></span></div>
 <div id="whipchip" hidden>Whip<b>0.0</b></div>
@@ -66,8 +67,11 @@
   </div>
   <div id="bottom">
     <div id="prompt" hidden><div class="pips" id="promptPips"></div><div class="t" id="promptT"></div><div class="s" id="promptS"></div><div class="ctl" id="promptCtl"></div></div>
+    <div id="useprompt" hidden></div>
+    <div id="gunhud" hidden><b class="k">Machine gun</b><span class="bar"><i id="gunHeat"></i></span><span class="v" id="gunWord">Heat 0%</span><span class="ctl" id="gunCtl"></span></div>
     <div id="hint" hidden></div>
     <div id="feed"></div>
+    <div id="wstrip" hidden></div>
   </div>
   <div id="suit" class="hud-box">
     <svg viewBox="0 0 46 78" aria-hidden="true">
@@ -120,12 +124,13 @@
   <button id="tLineL">Rope<small>L · 2</small></button>
   <button id="tLineR">Rope<small>R · 2</small></button>
   <button id="tStow">Hands<small>free both</small></button>
+  <button id="tUse" hidden>Gun<small>take it</small></button>
   <button id="tStyle" hidden>Med<small>style</small></button>
 </div>
 
 <div id="introcard" hidden>
   <div>
-    <div class="eyebrow fadein" id="introEyebrow">Drill 1</div>
+    <div class="eyebrow fadein" id="introEyebrow"></div>
     <h2 class="fadein" id="introName">Standard Army</h2>
     <p class="fadein" id="introLine"></p>
   </div>
@@ -136,12 +141,12 @@
   <div class="title-col">
     <div class="logo">
       <span class="logo-mark" id="logoMark"></span>
-      <h1><span id="titleName"></span><small data-w="title.motto">Nothing holds you · everything hits</small></h1>
+      <h1><span id="titleName"></span></h1>
     </div>
     <p class="note-plain" id="titleNote" role="status" hidden></p>
     <nav class="menu" aria-label="Main menu">
       <button class="menu-item play" id="startBtn" data-main data-w="title.play">Play</button>
-      <div class="play-sub"><span id="playLine"></span><button class="pick" data-tab="play" id="titlePick"></button></div>
+      <div class="play-sub"><span id="playLine"></span><button class="pick" id="titlePick"></button></div>
       <button class="menu-item" id="modesBtn" data-w="title.modes">Modes</button>
       <button class="menu-item" id="mpBtn" data-w="title.multiplayer">Multiplayer</button>
       <button class="menu-item" id="trainMenu" aria-expanded="false" aria-controls="trainSub" data-w="title.training">Training</button>
@@ -164,24 +169,27 @@
 
 <div id="modes" class="overlay" hidden>
   <div class="plate wide">
-    <div class="eyebrow" data-w="modes.eyebrow">Single player · choose a battle</div>
     <h2 data-w="modes.heading">Modes</h2>
-    <div class="mode-grid">
-      <section class="mode-tile drills">
-        <h3 data-w="modes.drills">Drills</h3>
-        <p class="dim" data-w="modes.drillsLine">Two armies of forty in the floating room. Freeze every enemy, or take their gate.</p>
-        <div class="chips" id="battleChips" role="group" aria-label="Choose drill"></div>
-        <div class="small-note" id="diffNote"></div>
-        <div class="tile-actions"><button class="btn" id="modesPlay" data-w="modes.play">Play drill</button><button class="btn ghost" id="setupBtn" data-w="setup.button">Battle setup</button></div>
-        <h3 data-w="modes.standings">Army standings</h3>
-        <table class="standings" id="standings"></table>
-      </section>
-      <div class="mode-side">
-        <button class="mode-tile go" id="arenaBtn"><b data-w="modes.arena">Arena</b><span data-w="modes.arenaLine">Small teams, endless thaws: four fights to pick from.</span></button>
-        <button class="mode-tile go" id="hullBtn"><b data-w="setup.hull">The Hull</b><span data-w="modes.hullLine">A team fight on the top of a ship, with mixed arms and a machine gun. One press.</span></button>
-      </div>
+    <div class="mcards" id="modeCards" data-k="mode" role="radiogroup" aria-label="Mode"></div>
+    <div class="about">
+      <p class="sum" id="modesLine" role="status"></p>
+      <div class="teams" id="modesTeams" role="group" aria-label="Teams"></div>
+      <div class="story"><p class="dim" id="modesText"></p><p class="dim" id="modesTip"></p></div>
     </div>
-    <div class="actions"><button class="btn ghost" id="modesBack" data-w="modes.back">Back</button></div>
+    <div class="cols">
+      <section class="pickroom">
+        <h3 data-w="modes.room">Room</h3>
+        <div class="rcards" id="modeRooms" data-k="map" role="radiogroup" aria-label="Room"></div>
+        <p class="small-note" id="modesRoomNote"></p>
+      </section>
+      <section class="ctl">
+        <div class="opt" id="modesSideRow"><label data-w="modes.side">Your side</label><div class="seg wrap" id="modesSide" data-k="side"></div></div>
+        <div class="opt"><label data-w="modes.arms">Arms</label><div class="acards" id="modeArms" data-k="arms" role="radiogroup" aria-label="Arms"></div><p class="small-note" id="modesArmsNote"></p></div>
+        <div class="opt"><label data-w="modes.bots">Bots</label><div class="seg wrap" id="modesBots" data-k="diff"></div></div>
+        <div class="opt"><label data-w="modes.ropes">Ropes</label><div class="seg wrap" id="modesRopes" data-k="lines"></div></div>
+      </section>
+    </div>
+    <div class="actions"><button class="btn" id="modesStart" data-main data-w="modes.start">Start</button><button class="btn ghost" id="modesBack" data-w="modes.back">Back</button></div>
   </div>
 </div>
 
@@ -194,27 +202,12 @@
   </div>
 </div>
 
-<div id="help" class="overlay" hidden>
-  <div class="plate wide">
-    <div class="eyebrow" data-w="help.eyebrow">How to move</div>
-    <h2 data-w="help.heading">Help</h2>
-    <ul id="helpFlow" class="flow"></ul>
+<!-- the key card: a small see-through window of keys, over the title, the pause and the battle itself. Its rows are built from the live key map (words.js KEYCARD) -->
+<div id="help" class="keycard" hidden>
+  <div class="card" role="dialog" aria-labelledby="helpHead">
+    <div class="card-top"><h2 id="helpHead" data-w="help.heading">Keys</h2><span id="helpShut"></span></div>
     <div id="helpKeys"></div>
-    <div class="actions"><button class="btn" id="helpClose" data-w="help.back">Back</button></div>
-  </div>
-</div>
-
-<div id="arena" class="overlay" hidden>
-  <div class="plate wide">
-    <div class="eyebrow" data-w="arena.eyebrow">Pick a fight · small teams, endless thaws</div>
-    <h2 data-w="arena.heading">Arena</h2>
-    <div class="modes" id="modeCards" role="radiogroup" aria-label="Arena mode"></div>
-    <p id="arenaText"></p>
-    <p class="dim" id="arenaTip"></p>
-    <button class="pick" data-tab="play"></button>
-    <div class="setting"><label>Your side</label><div class="seg" id="arenaSide"><button data-v="0" aria-pressed="true">Kestrel</button><button data-v="1" aria-pressed="false">Condor</button></div></div>
-    <p class="small-note" id="arenaNote"></p>
-    <div class="actions"><button class="btn" id="arenaLaunch" data-w="arena.start">Start</button><button class="btn ghost" id="arenaBack" data-w="arena.back">Back</button></div>
+    <div class="card-foot"><span id="helpFlow" data-w="help.more">Training teaches the how and why.</span><button class="btn" id="helpClose" data-w="help.back">Back</button></div>
   </div>
 </div>
 
@@ -230,38 +223,11 @@
   </div>
 </div>
 
-<div id="setup" class="overlay" hidden>
-  <div class="plate wide">
-    <div class="eyebrow" data-w="setup.eyebrow">Single player · team fight</div>
-    <h2 data-w="setup.heading">Battle setup</h2>
-    <h3 data-w="setup.room">Room</h3>
-    <div class="cards rooms" id="setupRooms" role="radiogroup" aria-label="Room"></div>
-    <h3 data-w="setup.arms">Arms</h3>
-    <div class="cards arms" id="setupArms" role="radiogroup" aria-label="Arms"></div>
-    <div id="setupMine" hidden><h3 data-w="setup.myArms">Your arms</h3><div class="cards mine" id="setupPicks" role="radiogroup" aria-label="Your arms"></div></div>
-    <div class="opts" id="setupOpts"></div>
-    <p class="sum" id="setupLine" role="status"></p>
-    <div class="actions"><button class="btn" id="setupLaunch" data-w="setup.start">Start the battle</button><button class="btn ghost" id="setupBack" data-w="setup.back">Back</button></div>
-  </div>
-</div>
-
-<div id="brief" class="overlay" hidden>
-  <div class="plate">
-    <div class="eyebrow" id="briefEyebrow">Drill 1 of 3</div>
-    <h2 id="briefName">Standard Army</h2>
-    <p id="briefEnemy"></p>
-    <p id="briefText"></p>
-    <p class="dim" id="briefTip"></p>
-    <button class="pick" data-tab="play"></button>
-    <div class="actions"><button class="btn" id="launchBtn" data-w="brief.start">Start</button><button class="btn ghost" id="briefBack" data-w="brief.back">Back</button></div>
-  </div>
-</div>
-
 <div id="settings" class="overlay" hidden>
   <div class="plate wide">
     <div class="set-top"><h2 data-w="set.heading">Settings</h2><button type="button" class="feel-where" id="feelWhere"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M3 20h18"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3"/><path d="M6 21v-3a6 6 0 0 1 12 0v3"/></svg><span class="tip" id="feelWhereTip" data-w="set.feelWhere">Used in battles of your own in a room with gravity. Online and weightless battles keep the rules' own numbers.</span></button></div>
     <div class="set-tabs" role="tablist" id="setTabs">
-      <button role="tab" id="setTab-play" data-tab="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg><span data-w="set.tabs.play">Play</span></button>
+      <button role="tab" id="setTab-play" data-tab="play" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg><span data-w="set.tabs.play">Play</span></button>
       <button role="tab" id="setTab-feel" data-tab="feel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span data-w="set.tabs.feel">Feel</span></button>
       <button role="tab" id="setTab-presets" data-tab="presets"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg><span data-w="set.tabs.presets">Presets</span></button>
       <button role="tab" id="setTab-look" data-tab="look"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span data-w="set.tabs.look">Look</span></button>
@@ -270,6 +236,7 @@
       <button role="tab" id="setTab-hands" data-tab="hands"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V5a1.5 1.5 0 0 1 3 0v6M11 11V4a1.5 1.5 0 0 1 3 0v7M14 11V5.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7c-3 0-4.5-1.5-6-4l-1.5-3a1.5 1.5 0 0 1 2.6-1.5L8 15"/></svg><span data-w="set.tabs.hands">Hands</span></button>
       <button role="tab" id="setTab-keys" data-tab="keys" class="desk-only"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h1M10 10h1M14 10h1M18 10h0M7 14h10"/></svg><span data-w="set.tabs.keys">Keys</span></button>
     </div>
+    <!-- the room a multiplayer lobby makes: this pane and its tab are shown only when the lobby's pointer opened Settings. A single-player battle is set up on the Modes screen and nowhere else -->
     <section class="set-pane" data-tab="play">
       <div class="srow"><label><i class="si bots"></i><span data-w="set.bots">Bots</span></label><div class="seg" id="sDiff"><button data-v="0">Easy</button><button data-v="1" aria-pressed="true">Even</button><button data-v="2">Hard</button></div></div>
       <div class="match" id="mapPick"></div>
@@ -305,7 +272,7 @@
     <section class="set-pane desk-only" data-tab="keys">
       <details class="keys" open><summary>Keys</summary><p class="note-plain" id="keyNote" role="status" hidden></p><div id="keymap"></div><div class="actions"><button class="btn ghost" id="keysReset" data-w="set.defaultKeys">Default keys</button></div></details>
     </section>
-    <div class="actions set-foot"><button class="btn" id="settingsClose" data-w="set.back">Back</button><button class="btn ghost" id="resetSettings" data-w="set.reset">Reset</button><button class="btn ghost" id="resetStandings" data-w="set.clear">Clear scores</button><button type="button" class="info" aria-label="?">?<span class="tip" data-w="set.here">Kept in this browser only. Reset puts every setting back; Clear scores forgets the standings.</span></button></div>
+    <div class="actions set-foot"><button class="btn" id="settingsClose" data-w="set.back">Back</button><button class="btn ghost" id="resetSettings" data-w="set.reset">Reset</button><button type="button" class="info" aria-label="?">?<span class="tip" data-w="set.here">Kept in this browser only. Reset puts every setting back.</span></button></div>
   </div>
 </div>
 
@@ -359,14 +326,17 @@
   </div>
 </div>
 
+<div id="replay" hidden><div class="rp-cap"><b id="replayTag"></b><span id="replayLine"></span><i id="replaySkip"></i></div></div>
+
 <div id="end" class="overlay" hidden>
   <div class="plate wide">
-    <div class="eyebrow" id="endEyebrow">Drill 1 · result</div>
+    <div class="eyebrow" id="endEyebrow"></div>
     <div class="verdict" id="verdict">Victory</div>
     <p id="endHow"></p>
+    <div class="cliprow" id="clipRow" hidden><button class="btn ghost" id="replayBtn" data-w="replay.again">Watch again</button><button class="btn ghost" id="clipBtn" data-w="replay.save">Save the clip</button><span class="clipnote" id="clipNote" data-w="replay.local">Made on this device. Nothing is uploaded.</span></div>
     <div class="rankline"><div class="rankbadge" id="rankBadge">A</div><div class="score" id="scoreV">0<small>score</small></div><div class="medals" id="medals"></div></div>
     <div class="stats" id="endStats"></div>
-    <div class="actions"><button class="btn" id="nextBtn" data-w="end.next">Next drill</button><button class="btn ghost" id="retryBtn" data-w="end.again">Play again</button><button class="btn ghost" id="endGiants" data-w="giants.change" hidden>Change the hunt</button><button class="btn ghost" id="menuBtn" data-w="end.menu">Main menu</button></div>
+    <div class="actions"><button class="btn" id="nextBtn" data-w="end.modes">Modes</button><button class="btn ghost" id="retryBtn" data-w="end.again">Play again</button><button class="btn ghost" id="endGiants" data-w="giants.change" hidden>Change the hunt</button><button class="btn ghost" id="menuBtn" data-w="end.menu">Main menu</button></div>
   </div>
 </div>
 

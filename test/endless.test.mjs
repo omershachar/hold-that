@@ -6,7 +6,7 @@ import { createMirror, applySnapshot, encodeSnapshot, worldConfig, PROTOCOL } fr
 
 // two pilots in an empty steel room with no stars, the first drifting in the open 30 m from the middle
 function room(lines, extra = {}) {
-  const w = createWorld({ battle: 'tdm', pilots: 2, seats: [0, 1], map: 'steel', seed: 3, ...(lines === undefined ? {} : { lines }), ...extra }); bind(w); w.stars = []; w.cover = [];
+  const w = createWorld({ battle: 'tdm', team: 6, pilots: 2, seats: [0, 1], map: 'steel', seed: 3, ...(lines === undefined ? {} : { lines }), ...extra }); bind(w); w.stars = []; w.cover = [];
   const a = w.pilots[0].soldier, b = w.pilots[1].soldier;
   for (const s of w.soldiers) if (s !== a && s !== b) { s.dormant = true; s.pos.set(500, 500, 500); }
   for (const s of [a, b]) { s.grab = false; s.contact = null; s.vel.set(0, 0, 0); s.shieldT = -9; } a.pos.set(0, 0, -30); b.pos.set(0, 40, 0);
@@ -18,7 +18,8 @@ function volley(w, a, n) { let fired = 0; const denies = [];
   for (let k = 0; k < n; k++) { cmd(w, 0, { line: 1 }); step(w); if (a.line) fired++; cmd(w, 0, { line: 0 }); step(w); assert.equal(a.contact, null, 'still in flight'); denies.push(...drainEvents(w).filter(e => e.why).map(e => e.why)); }
   return { fired, denies }; }
 // a battle of bots and one pilot who fires a rope every second, for a hash that has ropes in it
-function played(cfg, ticks = 600) { const w = createWorld({ battle: 'tdm', pilots: 1, seats: [0], map: 'steel', seed: 7, ...cfg }); let ropes = 0;
+// (six a side: the team fight's size when the hashes below were taken)
+function played(cfg, ticks = 600) { const w = createWorld({ battle: 'tdm', team: 6, pilots: 1, seats: [0], map: 'steel', seed: 7, ...cfg }); let ropes = 0;
   for (let i = 0; i < ticks; i++) { cmd(w, 0, { line: i % 60 < 30 ? 1 : 0, move: [0, 0.5] }); step(w); ropes += drainEvents(w).filter(e => e.type === 'line').length; }
   return { w, ropes, hash: stateHash(w) }; }
 
@@ -69,6 +70,7 @@ test('an endless world replays to the same hash from its seed and command log', 
 
 test('a normal world hashes after 600 ticks exactly as it did before endless ropes existed', () => {
   const p = played({}); assert.ok(p.ropes > 0, 'ropes were fired in it'); assert.equal(p.hash, '57278a97'); assert.equal(played({ lines: true }).hash, '57278a97');
-  const bots = createWorld({ battle: 0, pilots: 0, seed: 11 }); for (let i = 0; i < 600; i++) step(bots); assert.equal(stateHash(bots), '3aa63283');
+  // (taken again when a shot stopped by tucked legs came to shove their holder, constants.TUCK.shove: it was 3aa63283)
+  const bots = createWorld({ battle: 0, pilots: 0, seed: 11 }); for (let i = 0; i < 600; i++) step(bots); assert.equal(stateHash(bots), '0c3848f9');
   const { w, a } = room(true); volley(w, a, 4); for (let i = 0; i < 592; i++) step(w); assert.equal(w.tick, 600); assert.equal(stateHash(w), '1248fd9d', 'a flight that ran out of ropes');
 });

@@ -43,7 +43,7 @@ export class NetClient {
       case 'room': this.room = m; this.h.room && this.h.room(m); break;
       case 'start': this.world = createMirror(m.config); if (m.snap) applySnapshot(this.world, { ...m.snap, ev: [] }, now()); this.lastSnap = now();
         this.pilot = m.pilot; this.side = m.side; this.config = m.config; this.h.start && this.h.start(m); break;
-      case 'snap': if (this.world) { applySnapshot(this.world, m, now()); this.lastSnap = now(); } break;
+      case 'snap': if (this.world) { applySnapshot(this.world, m, now()); this.lastSnap = now(); this.h.snap && this.h.snap(m); } break;
       case 'end': this.h.end && this.h.end(m); break;
       case 'pong': this.rtt = performance.now() - m.t0; break;
       case 'error': this.h.error && this.h.error(m.msg); break;
@@ -57,7 +57,7 @@ export class NetClient {
   frame(cmd) {
     if (!this.world) return;
     advanceMirror(this.world, now(), 0.35);
-    const t = performance.now(), urgent = cmd && (cmd.push || (cmd.fire && !this.lastFire) || cmd.order || cmd.takeover || cmd.slash || cmd.throw || cmd.swap || cmd.stow || (cmd.line || 0) !== (this.lastLine || 0));
+    const t = performance.now(), urgent = cmd && (cmd.push || (cmd.fire && !this.lastFire) || cmd.order || cmd.takeover || cmd.slash || cmd.throw || cmd.swap || cmd.stow || cmd.use || cmd.slot || cmd.last || (cmd.line || 0) !== (this.lastLine || 0));
     this.lastFire = !!cmd && cmd.fire;
     // no commands go while a menu is open, and a line must not stay out behind it: this says let go, over a few frames, since a command the server has not stepped yet can still hold a press
     if (!cmd && this.lastLine) this.linesOff = 4;

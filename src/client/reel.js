@@ -122,13 +122,12 @@ export function reelClips(reel, P = PICK, hz = CUT.hz) {
   });
 }
 
-/* The clips of the recording the title plays, by their place in it, in the recording's order. Left out, on the filmed take (clips/showreel5): 1 (dead air 3.5 to 6.5 s, a wall over the
-   action, the star cut by the edge) and 6 (dead air twice, a leap in which the star is a dot, the camera inside the star at 16.5 s). test/reel.test.mjs holds the list to what it must
-   still give: every weapon shown (rifle, gun, blade, grenade), a minute or more of film, and in each clip, filmed at 1280x720, the star PLAY.px pixels high or more in PLAY.share of the
-   frames with the camera never within RIG.near metres of it */
+/* The clips of the recording the title plays, by seed and battle, in the recording's order: the ones whose picture stays level on every screen. test/reel.test.mjs holds the list to
+   what it must still give: every weapon shown (rifle, gun, blade, grenade), 50 seconds or more of film, and in each clip, filmed at 1280x720, the star PLAY.px pixels high or more in
+   PLAY.share of the frames with the camera never within RIG.near metres of it */
 export const PLAY = { px: 100, share: 0.8 };
 // (a clip is named by its seed and its battle, not by its place: the scout that writes the recording may put the clips in another order. With none of them in the recording, all of it plays)
-export const REEL_PLAY = ['140:0', '70:0', '137:tdm', '124:ctf', '94:ctf'];
+export const REEL_PLAY = ['140:0', '70:0', '125:tdm'];
 export const clipKey = c => `${c.seed}:${c.config ? c.config.battle : ''}`;
 export const reelPicked = (clips, list = REEL_PLAY) => { const got = clips.filter(c => list.includes(clipKey(c))); return got.length ? got : clips.slice(); };
 // how strongly the star's halo shows, 0 to 1, for a suit `px` pixels high on the real screen: whole under HALO[0], gone from HALO[1] up. It finds a small star and is never a hoop round a near one
@@ -366,7 +365,8 @@ function pose(R, dt, snap) {
   _e3.set(0, 0, -1).applyQuaternion(R.quat); R.tilt = 0; if (Math.abs(_e3.y) < 0.9) { _f2.set(1, 0, 0).applyQuaternion(R.quat); _f3.set(0, 1, 0).applyQuaternion(R.quat); R.tilt = Math.abs(Math.atan2(_f2.y, _f3.y)); }
 }
 /* One tick of the rig: R (makeRig) is left holding the camera for `shot` (the director's, at this tick) in `world`: R.eye, R.quat, R.tan, R.safe, and R.kind, the shot it is really on.
-   star: the clip's star; dt: seconds since the last call; view: { w, h, touch }, the screen.
+   star: the clip's star; dt: seconds since the last call; view: { w, h, touch }, the screen (and `safe`, when the film has no menu beside it and names its own part of the screen:
+   the last freeze's replay, lastkill.js).
    shot.n: the kills in the shot; shot.then: the enemy it looks at next. R.cut: this tick was a cut (the director's, or one of the camera's own, below).
    At a cut the camera jumps, and each side it may take is checked once (behind the star on four sides, beside the two suits on four): a view into a gate's light from near, a subject hidden
    by a star, a far suit out of the picture, or a camera jammed against its subject is filmed the other way instead
@@ -382,7 +382,7 @@ export function rigStep(R, world, shot, star, dt, view) {
     _g.subVectors(posOf(look), R.at).normalize();
     if (R.aim.angleTo(_g) > RIG.recut * RAD && world.tick - R.cutAt >= CUT.min * CUT.hz && shot.t1 - world.tick >= CUT.min * CUT.hz) cut = true; else R.look = look;
   }
-  R.fresh = false; R.world = world; R.t0 = shot.t0; R.cut = cut; R.view = view; R.safe = reelSafe(view.w, view.h, view.touch); R.burst = shot.burst || null;
+  R.fresh = false; R.world = world; R.t0 = shot.t0; R.cut = cut; R.view = view; R.safe = view.safe || reelSafe(view.w, view.h, view.touch); R.burst = shot.burst || null;
   // (and where the walls have jammed it against a subject that then comes past it, so that the view cannot keep the subject in the picture, it cuts to a side with room: RIG.lag degrees
   // behind, and RIG.again seconds at least after the cut before. The same when the picture is left RIG.tilt degrees off level)
   // (or a wall has filled the action's part of the picture for half a second: asked once a tick, however many pictures the display draws in it)

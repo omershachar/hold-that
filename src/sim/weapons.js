@@ -1,6 +1,6 @@
 // What a soldier can carry and what the hand does with it. A battle's `arms` picks a loadout; `s.hand` is the weapon
 // drawn, and only that weapon works. To add a weapon: an entry in WEAPONS, and name it in the loadouts that carry it.
-import { W, emit } from './ctx.js';
+import { W, emit, rand } from './ctx.js';
 import { V3, M24, GRENADE, STAR } from './constants.js';
 import { fireRay, eyeOf, pilotSpread, m24Spread, spreadDir } from './combat.js';
 import { slash } from './blade.js';
@@ -15,12 +15,17 @@ export const LOADOUTS = {
   blades: { name: 'Blades only', carries: ['blade'], hand: 'blade' },
   sniper: { name: 'Sniper', carries: ['m24', 'blade'], hand: 'm24' },
   grenadier: { name: 'Grenadier', carries: ['gun', 'blade', 'grenade'], hand: 'gun', grenades: 2 },
+  // every weapon the game has, in the order of SLOTS: the command's `slot` puts one in the hand by its number, and `last` the one held before
+  all: { name: 'All weapons', carries: ['gun', 'blade', 'm24', 'grenade'], hand: 'gun', grenades: 2 },
   // every soldier a loadout of its own (MIXED): `s.arms` names it, and what this entry carries is only what a reader that asks no soldier is told
   mixed: { name: 'Mixed', mixed: true, carries: ['gun', 'blade'], hand: 'gun' },
 };
-// a mixed battle. pick: the loadouts a pilot can pick with the command's `arm`, and the order they are numbered in on the wire. deal: what a suit with no pilot is issued, by its place in its toon, over and over.
-// swapFor: seconds after a suit is issued in which its pilot's pick is put in its hands at once; after that the pick waits for the next suit
-export const MIXED = { pick: ['standard', 'guns', 'blades', 'sniper', 'grenadier'], deal: ['standard', 'sniper', 'standard', 'grenadier'], unpicked: 'standard', swapFor: 5 };
+// the weapons by number, the same for every soldier and on every client: the command's `slot` is a place in this list, counted from 1
+export const SLOTS = ['gun', 'blade', 'm24', 'grenade'];
+// a mixed battle: every suit, a pilot's too, is dealt one of `deal` by the world's dice each time it is issued (dealOf). pick: the order the loadouts are numbered in on the wire.
+// place: what a world made with a star (the showreel's recorded battles, `w.byPlace`) issues instead, by a suit's place in its toon, over and over, as those battles were recorded.
+// unpicked and swapFor are no rule any more (a pilot picked a loadout once): they stay only until the screens that read them are changed
+export const MIXED = { pick: ['standard', 'guns', 'blades', 'sniper', 'grenadier'], deal: ['standard', 'guns', 'blades', 'sniper', 'grenadier'], place: ['standard', 'sniper', 'standard', 'grenadier'], unpicked: 'standard', swapFor: 5 };
 export const isMixed = w => !!(LOADOUTS[w.arms] && LOADOUTS[w.arms].mixed);
 export const DEFAULT_ARMS = 'standard';
 // loadouts no menu offers (those read LOADOUTS). 'twin' is what a room with gravity issues: a sword in each hand and no gun. The right hand's is `blade`, as everywhere; the left's is `blade2`,
@@ -38,8 +43,8 @@ export const carries = (w, weapon, s) => loadoutOf(w, s).carries.includes(weapon
 export const firearmOf = (w, s) => loadoutOf(w, s).carries.find(k => WEAPONS[k].gun) || null;
 // how many grenades a soldier's loadout issues its suit (0: none). With no soldier named: the most any suit in this world is issued, and where that is none nothing of them is in the hash or on the wire
 export const grenadesOf = (w, s) => s || !isMixed(w) ? loadoutOf(w, s).grenades || 0 : Math.max(...MIXED.pick.map(k => LOADOUTS[k].grenades || 0));
-// what a suit in a mixed battle is issued next: its pilot's pick (MIXED.unpicked until there is one), or with no pilot the table's by its place in its toon
-export const dealOf = (w, s) => { const p = s.pilot != null ? w.pilots[s.pilot] : null; return p ? p.arms || MIXED.unpicked : MIXED.deal[s.idx % MIXED.deal.length]; };
+// what a suit in a mixed battle is issued next: one of MIXED.deal by the world's dice, and never the one it had while there is another. `w` is the world being stepped or made
+export const dealOf = (w, s) => { if (w.byPlace) return MIXED.place[s.idx % MIXED.place.length]; const set = MIXED.deal.filter(k => k !== s.arms); return set.length ? set[Math.floor(rand(set.length))] : s.arms; };
 
 export const WEAPONS = {
   gun: {
@@ -78,13 +83,18 @@ export function issueLoadout(s, w = W) {
   else if (isMixed(w)) { s.arms = dealOf(w, s); s.armsT = w.time; }
   const L = loadoutOf(w, s);
   s.blade = !s.zombie && L.carries.includes('blade'); s.blade2 = s.blade && !!L.twin;
-  s.hand = s.zombie ? null : L.hand === 'blade' && !s.blade ? null : L.hand; s.stowed = false;
+  s.hand = s.zombie ? null : L.hand === 'blade' && !s.blade ? null : L.hand; s.stowed = false; s.prev = null;
   s.grenades = s.zombie ? 0 : L.grenades || 0;
+  if (isMixed(w) && w.time > 0 && !w.byPlace) emit('arms', { id: s.id, pilot: s.pilot ?? -1, arms: s.arms, hand: s.hand }); // a suit that came back says what it was dealt
 }
+// the weapon goes in the hand, and the one that was there is remembered (s.prev) for the command's `last`
 export function draw(s, weapon) {
   if (s.hand === weapon || !WEAPONS[weapon] || !carries(W, weapon, s) || !WEAPONS[weapon].has(s)) return false;
+  const was = s.hand || (s.stowed ? s.handWas : null); if (was && was !== weapon) s.prev = was;
   s.hand = weapon; s.stowed = false; emit('draw', { id: s.id, weapon }); return true;
 }
+// the weapon held before this one, for the command's `last`; where there is none, or it is gone, the next one, as the swap key gives
+export const lastWeapon = s => s.prev && s.prev !== s.hand && carries(W, s.prev, s) && WEAPONS[s.prev].has(s) ? s.prev : nextWeapon(s);
 // both hands free: the weapon goes on its clip, and comes back at the next trigger, swap or cut. A press with it stowed takes it back out
 export function stow(s) {
   if (s.stowed) return draw(s, s.handWas) || (s.stowed = false);

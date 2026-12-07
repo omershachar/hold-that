@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="Draw every icon file again from the mark in src/client/logo.js: public/icons/icon.svg, the PNGs from 16 to 1024, the maskable one and icon.ico, which the page, the installed app and the desktop app all use. Commit what changed"
+#USAGE flag "--out <dir>" help="Write to another folder, to look before replacing the real ones"
+set -euo pipefail
+if [ -n "${usage_out:-}" ]; then exec node tools/icons.cjs --out "$usage_out"; fi
+exec node tools/icons.cjs

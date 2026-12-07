@@ -10,12 +10,13 @@
 //   a seat is taken back after a dropped connection by connecting to /ws?token=<the token from welcome>. docs/API.md lists every field
 //   a snapshot's ropes, when anyone has one out: [soldierId, x, y, z, bodyId, side], one row a rope: the anchor, the body it is on or -1, and the hand
 //   a snapshot's grenades, when any is in the air: [id, x, y, z, vx, vy, vz, fuse left (s), thrower's id], one row a grenade; and `gren`, where the battle's loadout issues grenades: how many each soldier has left, in soldier order
-//   a snapshot of a mixed battle, and no other: `arms`, each soldier's loadout in soldier order as its place in MIXED.pick, and `pick`, each pilot's pick in pilot order the same way (-1: none yet)
+//   a snapshot of a mixed battle, and no other: `arms`, the loadout each soldier was dealt, in soldier order, as its place in MIXED.pick
 //   a snapshot's swings, when a blade is in the air: [soldierId, t0, ax, ay, az, dx, dy, dz, style], one row a swing: the tick of the press, the look and the sweep, and the style the swing started with; under gravity three more, its wind-up ticks (0 when chained; the magnet may stretch them), its lift (radians) and the share of its sweep before the look (0.5 unless the magnet moved it)
 import * as THREE from 'three';
-import { createWorld, bind, newStats, ropeOn, seatBlade, arcAngle, grenadesOf, isMixed, MIXED, V3, ABSORB, LINE, WHIP, FLAG, stylesOf, STEP } from '../sim/index.js';
+import { createWorld, bind, newStats, ropeOn, seatBlade, arcAngle, grenadesOf, aimGun, isMixed, MIXED, V3, ABSORB, LINE, WHIP, FLAG, stylesOf, STEP } from '../sim/index.js';
+const _gunAim = V3();
 
-export const PROTOCOL = 18;             // 18: the machine gun: on a map with guns a snapshot's `guns` (each gun's gunner, heat and seconds of jam left), from which a mirror sets each soldier's `mount`, the events `mount`, `dismount`, `jam` and `resupply`, and a `shot` event whose weapon is `mg`; 17: (also the map `hull`) endless ropes: a room's `lines` (in `create`, and in the config a mirror is built from) is true, false or the string `endless`, in which a rope fired uses none up and a soldier's lines left stay at the budget; 16: mixed arms: a loadout `mixed` in which every soldier has a loadout of its own, a snapshot's `arms` (each soldier's) and `pick` (each pilot's), the command's `arm` picks one there, and the events `arms` and `armsNext`; 15: the M24 and grenades: two loadouts (`sniper`, `grenadier`), a soldier's hand can hold an `m24` or a `grenade` (two more bits of its flags), the grenades in the air and how many each soldier has left, the events `grenade`, `bounce` and `burst`, and a `shot` event that names its weapon and the frozen suits it passed; 14: a swing in a room with gravity is shaped (a wind-up, an eased sweep, the chop lifted): a blade in the air carries its wind-up ticks and its lift; 13: the swing in a room with gravity is long (GRAV_STYLES): a mirror times the blade in the air by the world's table; 12: nobody freezes their own legs: the command has no `freezeLegs`, the end's stats no `selfFreeze`; 11: the swing: a world's `swing`, a command's `style`, each soldier's style and the blades in the air; 10: a blade held up in guard; 9: a blade in a suit; 8: two ropes a soldier, a blade on a rope; 7: a battle can have no lines; 6: lines, the whip, lines left, a stowed weapon; 5: how far a soldier's legs are coiled; 4: a battle's arms and per-side teams, hands, folds, swings and blocks, loose blades; 3: rooms have a map, pilots report their trim; 2: arena modes, blades, flags, spin
+export const PROTOCOL = 20;             // 20: the machine gun turns all the way round: each gun in a snapshot's `guns` also carries the way it points (three more numbers, a unit vector), from which a mirror turns the gun and puts its seat behind it; 19: the action, weapons by number and mixed arms dealt: the command's `use` (take and leave the machine gun, which a bot can now be on), `slot` (a weapon by its place in SLOTS) and `last` (the weapon held before), a loadout `all`, and in a mixed battle every suit is dealt its arms each time it is issued: the command's `arm` does nothing there, a snapshot has no `pick`, the event `armsNext` is gone and `arms` is sent for any suit dealt again (its `pilot` is -1 for a bot's); the team fights are 4 a side unless a room says; 18: the machine gun: on a map with guns a snapshot's `guns` (each gun's gunner, heat and seconds of jam left), from which a mirror sets each soldier's `mount`, the events `mount`, `dismount`, `jam` and `resupply`, and a `shot` event whose weapon is `mg`; 17: (also the map `hull`) endless ropes: a room's `lines` (in `create`, and in the config a mirror is built from) is true, false or the string `endless`, in which a rope fired uses none up and a soldier's lines left stay at the budget; 16: mixed arms: a loadout `mixed` in which every soldier has a loadout of its own, a snapshot's `arms` (each soldier's) and `pick` (each pilot's), the command's `arm` picks one there, and the events `arms` and `armsNext`; 15: the M24 and grenades: two loadouts (`sniper`, `grenadier`), a soldier's hand can hold an `m24` or a `grenade` (two more bits of its flags), the grenades in the air and how many each soldier has left, the events `grenade`, `bounce` and `burst`, and a `shot` event that names its weapon and the frozen suits it passed; 14: a swing in a room with gravity is shaped (a wind-up, an eased sweep, the chop lifted): a blade in the air carries its wind-up ticks and its lift; 13: the swing in a room with gravity is long (GRAV_STYLES): a mirror times the blade in the air by the world's table; 12: nobody freezes their own legs: the command has no `freezeLegs`, the end's stats no `selfFreeze`; 11: the swing: a world's `swing`, a command's `style`, each soldier's style and the blades in the air; 10: a blade held up in guard; 9: a blade in a suit; 8: two ropes a soldier, a blade on a rope; 7: a battle can have no lines; 6: lines, the whip, lines left, a stowed weapon; 5: how far a soldier's legs are coiled; 4: a battle's arms and per-side teams, hands, folds, swings and blocks, loose blades; 3: rooms have a map, pilots report their trim; 2: arena modes, blades, flags, spin
 export const SNAP_EVERY = 3;            // ticks between snapshots: 20 Hz at the 60 Hz sim
 export const MAX_MESSAGE = 16 * 1024;   // client → server; snapshots are bigger and flow the other way
 export const ROOM_SIDE_LIMIT = 8;       // humans per side
@@ -73,10 +74,10 @@ export function encodeSnapshot(w) {
   // the grenades in the air, and how many each soldier has left where the loadout issues any. A battle without them sends neither
   if (w.grenades && w.grenades.length) snap.grenades = w.grenades.map(g => [g.id, r3(g.pos.x), r3(g.pos.y), r3(g.pos.z), r3(g.vel.x), r3(g.vel.y), r3(g.vel.z), r3(Math.max(0, g.fuse)), g.owner]);
   if (grenadesOf(w)) snap.gren = w.soldiers.map(m => m.grenades);
-  // a mixed battle: each soldier's loadout and each pilot's pick, as places in MIXED.pick
-  if (isMixed(w)) { snap.arms = w.soldiers.map(m => MIXED.pick.indexOf(m.arms)); snap.pick = w.pilots.map(p => MIXED.pick.indexOf(p.arms)); }
-  // the machine guns, on a map that has some: who is on each (a soldier's id, or -1), its heat and the seconds of its jam left
-  if (w.guns) snap.guns = w.guns.map(g => [g.by == null ? -1 : g.by, r3(g.heat), r3(g.jam)]);
+  // a mixed battle: the loadout each soldier was dealt, as its place in MIXED.pick
+  if (isMixed(w)) snap.arms = w.soldiers.map(m => MIXED.pick.indexOf(m.arms));
+  // the machine guns, on a map that has some: who is on each (a soldier's id, or -1), its heat, the seconds of its jam left, and the way it points
+  if (w.guns) snap.guns = w.guns.map(g => [g.by == null ? -1 : g.by, r3(g.heat), r3(g.jam), r3(g.aim.x), r3(g.aim.y), r3(g.aim.z)]);
   return snap;
 }
 
@@ -131,7 +132,7 @@ export function applySnapshot(w, snap, nowSec) {
     g.netPos.set(x, y, z); g.vel.set(vx, vy, vz); g.fuse = g.netFuse = fuse; g.netT = nowSec; return g;
   });
   if (snap.gren) snap.gren.forEach((n, i) => { const m = w.soldiers[i]; if (m) m.grenades = n; });
-  if (snap.guns && w.guns) { for (const m of w.soldiers) m.mount = null; snap.guns.forEach(([by, heat, jam], i) => { const g = w.guns[i]; if (!g) return; g.by = by >= 0 && w.soldiers[by] ? by : null; g.heat = heat; g.jam = jam; if (g.by != null) w.soldiers[g.by].mount = g.id; }); }
+  if (snap.guns && w.guns) { for (const m of w.soldiers) m.mount = null; snap.guns.forEach(([by, heat, jam, ax, ay, az], i) => { const g = w.guns[i]; if (!g) return; g.by = by >= 0 && w.soldiers[by] ? by : null; g.heat = heat; g.jam = jam; if (ax != null) aimGun(g, _gunAim.set(ax, ay, az)); if (g.by != null) w.soldiers[g.by].mount = g.id; }); }
   const ar = snap.arena;
   if (ar) {
     w.score = ar.score;
@@ -143,7 +144,7 @@ export function applySnapshot(w, snap, nowSec) {
   }
   snap.pilots.forEach(([side, sid, connected, outT, kind, nx, ny, nz, star, trim, trimming, lines], id) => {
     const p = ensurePilot(w, id, side), m = w.soldiers[sid]; if (!m) return;
-    p.soldier = m; p.connected = !!connected; if (connected) m.pilot = id; if (snap.pick) p.arms = MIXED.pick[snap.pick[id]] || null;
+    p.soldier = m; p.connected = !!connected; if (connected) m.pilot = id;
     m.outT = outT >= 0 ? outT : null; m.trim = trim; m.trimming = !!trimming; m.lines = lines;
     if (kind >= 0) { if (!m.contact) m.contact = { n: V3(), kind: 'wall', star: null }; m.contact.kind = KINDS[kind]; m.contact.n.set(nx, ny, nz); m.contact.star = star >= 0 ? w.stars[star] : null; }
     if (m.absorb === true && m.landing && m.landing.due && kind >= 0) noteFold(m, snap.time - w.time, nowSec);

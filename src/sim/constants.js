@@ -161,6 +161,11 @@ export const WHIP = { after: 0.2, min: 16, gain: 2, window: 1.5, reach: 4, cone:
 export const KICK_POWER = 0.6;            // a kick in the air: no charge, this much of a full push
 export const KICK_BUFFER = 0.15;          // seconds a kick waits for something to kick
 export const LEGS_THAW = 20;              // seconds of game time until frozen legs work again, in the drills (the arena has its own, modes.LIMB_THAW)
+// The tuck: knees drawn up in front of the chest, where they take what lands on them (combat.zoneOf); frozen, they are a shield. They cover what is drawn (the client's rig: two legs about 0.8 m across, held a little above the middle), not the whole front of the body.
+// cone: how near the legs' own line a hit must land to be theirs (the cosine of the angle at the body's middle, about 28 degrees: a shot at the middle from 30 degrees off finds an arm). lift: how far that line points up from straight ahead (its share of up)
+// shove: m/s a flash shot the frozen legs stop gives a suited soldier (MASS) along the shot; one who is heavier or carries a flag gets less, and one holding a surface none. A shot does nothing else to a body's flight.
+// mg: the share of that for a shot of the machine gun (14 a second). spin: the share of the hit's offset from his middle that turns him
+export const TUCK = { cone: 0.88, lift: 0.28, shove: 1, mg: 0.3, spin: 0.3 };
 // frozen legs on a star: Push lets go and drifts off at this speed (m/s), whatever the command's power. clear: seconds nothing grabs or crawls you back, long enough to be off the star
 export const LEGS_DRIFT = { speed: 2, clear: 1.5 };
 // a live body spins (rad/s) and its pose sets how fast: kg m2 tucked, normal, arms out. Contact torque is scaled down from real
@@ -245,9 +250,15 @@ export const FLAG = { mass: 8, r: 0.7, throwSpeed: 14, touch: 1.7, returnAfter: 
 // stagger: more, either way, for a moment after a kick. recoil: m/s back along the shot for a shooter holding nothing
 export const M24 = { cd: 1.5, braced: 0, loose: 0.6, perSpeed: 0.2, perSpin: 0.3, stagger: 0.75, recoil: 0.8 };
 // The machine gun (mg.js), an emplacement a map places (battles.HULL.guns). reach: metres from its seat a soldier takes it from. seat, muzzle: metres off the deck, along the gun's up, its gunner sits
-// and its shots leave from. cd: seconds between shots; spread: degrees. low: the least the aim's dot with the gun's up may be (it cannot shoot down through its deck).
-// heat: what a shot adds; cool: what a second takes off; at 1 it stops for jam seconds. crate: seconds before the same soldier is given grenades again
-export const MG = { reach: 3, seat: 1.07, muzzle: 1.9, cd: 0.07, spread: 0.9, low: -0.15, heat: 0.025, cool: 0.12, jam: 2, crate: 20 };
+// and its shots leave from. back: metres behind the mount the gunner sits, opposite the way the gun points. cd: seconds between shots; spread: degrees. The gun turns all the way round and straight up.
+// low: the least the aim's dot with the gun's up may be (45 degrees down: below that is its own mount. What it meets before then, its own deck too, stops the shot as anything does).
+// plumb: how far off straight up or down, as the aim's part across the deck, an aim must be to turn the seat. heat: what a shot adds; cool: what a second takes off; at 1 it stops for jam seconds.
+// crate: seconds before the same soldier is given grenades again
+// bot: a soldier with no pilot at a gun (ai.js gunner). seek: metres from the seat inside which the nearest free bot of a side goes for a free gun; range: metres from the muzzle it shoots at an enemy it has a clear line to;
+// burst: seconds it holds the trigger on him; err: degrees its aim is off for a burst, and perSpeed: more for each m/s he moves; hot: the heat past which it lets the gun cool instead of jamming it;
+// clear: degrees round its line inside which one of its own side stops the burst (the gun's spread, and more); leave: seconds with nobody to shoot at before it gets off; stint: seconds its turn at the gun lasts,
+// whoever is in its sights (over ten seeded 4-a-side Hull battles a bot that stayed made up to 60% of its side's Outs, and with a turn a sixth of them and a third at most); again: seconds before it goes for a gun again
+export const MG = { reach: 3, seat: 1.07, muzzle: 1.9, back: 0.7, cd: 0.07, spread: 0.9, low: -0.7071, plumb: 0.1, heat: 0.025, cool: 0.12, jam: 2, crate: 20, bot: { seek: 16, range: 70, burst: 0.45, err: 1.8, perSpeed: 0.08, clear: 3.5, hot: 0.8, leave: 6, stint: 40, again: 12 } };
 // The freeze grenade (grenade.js). speed: m/s it leaves the hand at, on top of the thrower's own (a thrown blade's is BLADE.speed); mass: kg, for the thrower's recoil. cd: seconds between throws.
 // fuse: seconds until it bursts by itself; arm: seconds before its own thrower's suit sets it off (anyone else's does at once). size: its radius against the room and a suit (m).
 // keep: the share of its speed it keeps after a bounce; thud: m/s into a surface under which a bounce is not worth an event.
