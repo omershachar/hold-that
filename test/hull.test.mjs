@@ -102,6 +102,7 @@ test('a battle on the hull replays to the same hash from its seed, and a mirror 
 });
 
 test('the Sphere, the Steel Cube and the Deep hash after 600 ticks exactly as they did before the hull', () => {
-  for (const [o, want] of [[{ battle: 0, seed: 11, map: 'sphere' }, '3aa63283'], [{ battle: 0, seed: 11, map: 'steel' }, '2eca0216'], [{ battle: 'tdm', team: 6, seed: 5, map: 'sphere' }, '2da91cec'], [{ battle: 'tdm', team: 6, seed: 5, map: 'steel' }, '0936b41a'], [{ battle: 'tdm', team: 6, seed: 5, map: 'deep' }, 'ce3fbe93']]) { // (six a side: the team fight's size when these were taken)
+  // (the Sphere's drill was taken again when a shot stopped by tucked legs came to shove their holder, constants.TUCK.shove: it was 3aa63283)
+  for (const [o, want] of [[{ battle: 0, seed: 11, map: 'sphere' }, '0c3848f9'], [{ battle: 0, seed: 11, map: 'steel' }, '2eca0216'], [{ battle: 'tdm', team: 6, seed: 5, map: 'sphere' }, '2da91cec'], [{ battle: 'tdm', team: 6, seed: 5, map: 'steel' }, '0936b41a'], [{ battle: 'tdm', team: 6, seed: 5, map: 'deep' }, 'ce3fbe93']]) { // (six a side: the team fight's size when these were taken)
     const w = createWorld({ ...o, pilots: 0 }); for (let i = 0; i < 600; i++) step(w); assert.equal(stateHash(w), want, `${o.map} ${o.battle}`); }
 });

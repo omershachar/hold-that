@@ -41,7 +41,7 @@ export const LEG = { thigh: 0.42, shin: 0.42, sole: 0.1, sinkMax: 0.4, kick: 340
 export const HIP = [V3(-0.13, -0.06, 0), V3(0.13, -0.06, 0)];
 const LENGTH = LEG.thigh + LEG.shin;
 const RELAX = [V3(-0.16, -0.76, 0.1), V3(0.16, -0.62, 0.24)], TUCK = [V3(-0.13, -0.1, 0.62), V3(0.13, -0.1, 0.62)], COILED = [V3(-0.17, -0.44, 0.26), V3(0.17, -0.44, 0.26)];
-// The frozen-leg shield: legs of ice held out in front by a soldier who tucks (the rules give them every hit from the front below the head, `zoneOf`), and he shoots through the gap between them.
+// The frozen-leg shield: legs of ice held out in front by a soldier who tucks (the rules give them what lands within a cone of the line they are held along, below the head: `zoneOf` and the sim's `TUCK`; a shot they stop shoves him), and he shoots through the gap between them.
 // In the body's frame: the feet thrust further out than a tuck and wide apart, the knees up and a little out so they stay nearer than the feet, the gun hand reaching between the shins.
 // fp: the same seen from his own eye, in the view model's frame (X right, Y up, -Z ahead): a knee either side of the crosshair and just below it, the gun low in the middle, nearer than they are.
 // minGap: the least clear space between the two feet, a hand and a gun wide (the boots are `boot` wide).
