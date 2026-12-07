@@ -57,7 +57,7 @@ const PS = { A: 'Cross', B: 'Circle', X: 'Square', Y: 'Triangle', LB: 'L1', RB: 
 export const padName = id => !PAD[id] ? '' : input.ps ? PAD[id].replace(/\b(LB|RB|LT|RT|Back|Start|[ABXY])\b/, m => PS[m]) : PAD[id];
 // the buttons on a touch screen, by the names they carry. No roll, no map, no mute there: those have no name
 const TOUCH = { forward: 'Move stick ↑', back: 'Move stick ↓', left: 'Move stick ←', right: 'Move stick →', push: 'Push', grab: 'Grab', tuck: 'Tuck', setdown: 'Set down', lineL: 'Rope L', lineR: 'Rope R',
-  swap: 'Gun', stow: 'Hands', throw: 'Throw', style: 'Style', follow: 'Orders: Follow me', hold: 'Orders: Hold that star', spread: 'Orders: Spread out', gate: 'Orders: Rush the gate', lock: 'Orders: Lock on me', help: 'II, then Help', fire: 'Fire', blade: 'Blade', scope: 'Scope', look: 'Drag', pause: 'II', toons: 'Tap a toon' };
+  swap: 'Gun', stow: 'Hands', throw: 'Throw', style: 'Style', follow: 'Orders: Follow me', hold: 'Orders: Hold that star', spread: 'Orders: Spread out', gate: 'Orders: Rush the gate', lock: 'Orders: Lock on me', help: 'II, then Help', fire: 'Fire', blade: 'Blade', scope: 'Scope', look: 'Drag', pause: 'II', toons: 'Tap a squad' };
 export const touchName = id => TOUCH[id];
 export const kbd = id => `<kbd>${input.pad && PAD[id] ? padName(id) : input.touch && TOUCH[id] ? TOUCH[id] : keyName(KEY[id])}</kbd>`;
 // the four move keys together

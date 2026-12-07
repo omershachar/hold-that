@@ -1,6 +1,6 @@
 # Battle Room
 
-Zero-gravity team battles. Push off walls and stars, freeze the enemy with your flash gun, or put four helmets on the corners of their gate and send a fifth through.
+Team battles in a floating room with no gravity. Push off walls and stars, freeze the enemy with your gun, or put four helmets on the corners of their gate and send a fifth through.
 
 In the game its name is **Stillfall**; the repository and the installers keep Battle Room.
 
@@ -73,8 +73,8 @@ Every key can be rebound in Settings, and the help screen (H) always shows the c
 | Blade style: fast, medium, strong (only with the real swing on) | N |
 | Hands: weapon on its clip, both hands free | Y |
 | Set down: the enemy gate is under your feet · roll the view (only with "Roll and Set down keys" on in Settings) | R · [ ] |
-| Pick a toon · order it: follow, hold, gate, spread, lock | 1 to 6 · Z X G B L |
-| Frozen: jump into a toonmate | Space |
+| Pick a squad · order it: follow, hold, gate, spread, lock | 1 to 6 · Z X G B L |
+| Frozen: jump into a squadmate | Space |
 | Help · pause · sound · tactical map | H · Esc · M · Tab |
 
 A gamepad works everywhere, menus included. Phones get touch controls; turn the phone sideways.

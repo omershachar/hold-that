@@ -17,21 +17,21 @@ export const BATTLES = [
     enemies: [{ name: 'Condor Army', color: 0xc8431f, accuracy: 0.6, reaction: 0.8, preset: 'gate', doctrine: 'line' }],
     stars: 'balanced', seed: 11,
     text: 'Condor Army comes through its gate the moment you come through yours. They fight the way the manual says: in a line, upright, with the far wall as their floor. Their torsos are wide open.',
-    tip: 'Tuck with C and come at them feet first: your legs take the hits. Order a toon to hold a star (X) and they will shoot from cover.',
+    tip: 'Tuck with C and come at them feet first: your legs take the hits. Order a squad to hold a star (X) and they will shoot from cover.',
   },
   {
     name: 'They Were Here First', eyebrow: 'Drill 2 of 3 · the enemy was let in early', intro: 'Hornet Army owns the stars',
     enemies: [{ name: 'Hornet Army', color: 0xd9a21b, accuracy: 0.52, reaction: 1.0, preset: 'setup', doctrine: 'cover' }],
     stars: 'forward', seed: 23,
     text: 'The teachers opened Hornet\'s gate ten minutes before yours. They own every star in the middle of the room and are already waiting behind them, feet toward you. A straight attack dies in the open.',
-    tip: 'Their commander chases what it sees. Send one toon loud around a flank (B), and when their guards leave the gate, rush it with another (G). Four corners, then one through.',
+    tip: 'Their commander chases what it sees. Send one squad loud around a flank (B), and when their guards leave the gate, rush it with another (G). Four corners, then one through.',
   },
   {
     name: 'Two Armies', eyebrow: 'Drill 3 of 3 · eighty against forty', intro: 'Lynx and Raptor, both at once',
     enemies: [{ name: 'Lynx Army', color: 0x8c66d6, accuracy: 0.38, reaction: 1.0, preset: 'setup', doctrine: 'cover' }, { name: 'Raptor Army', color: 0xd13a6c, accuracy: 0.36, reaction: 1.1, preset: 'gate', doctrine: 'line' }],
     stars: 'wall', seed: 37,
     text: 'Two armies at once, which the rules never forbade. Lynx holds the star wall in the centre; Raptor pours in behind them. You cannot freeze eighty soldiers. You do not have to. The battle is over when five of yours are at their gate.',
-    tip: 'Spend a toon as a screen, send the rest straight to the gate and ignore everything else.',
+    tip: 'Spend a squad as a screen, send the rest straight to the gate and ignore everything else.',
   },
 ];
 
@@ -39,7 +39,7 @@ export const TRAINING = { name: 'Launch Room', eyebrow: 'Training · no enemy, f
 
 // versus: two human-commanded armies, a mirrored star field, no AI commander on either side
 export const VERSUS = { name: 'Mirror Room', eyebrow: 'Versus · army against army', intro: 'Kestrel and Condor, both led by people', stars: 'balanced', seed: 51, versus: true, enemies: [],
-  text: 'Two armies, both led by players. The star field is mirrored through the centre, so neither gate has the better approach. Every soldier nobody pilots fights for the toon orders their side gives.',
+  text: 'Two armies, both led by players. The star field is mirrored through the centre, so neither gate has the better approach. Every soldier nobody pilots fights for the squad orders their side gives.',
   tip: 'Whoever holds the middle stars sees the most of the room. Whoever ignores the middle and works the gate rule may not need to.' };
 
 // Arena modes: small teams, respawns, a score to reach. Every seat nobody takes is a bot. `arena` names the rule set

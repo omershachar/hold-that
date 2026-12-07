@@ -262,7 +262,7 @@ function showEnd() {
   const side = mySide(), score = c => `${c[side]} ${ourArmy().short} to ${c[1 - side]} enemy`;
   const HOW = {
     gate: result !== 'win' ? `${who ? who.army.short + ' ' + (who.toon + 1) + '-' + (who.idx + 1) : 'The enemy'} went through your gate with four helmets on its corners.`
-      : who && who.pilot === myPilot ? 'You went through the enemy gate yourself with four helmets on its corners. The battle was over before most of them noticed.' : `${who ? 'A soldier of toon ' + (who.toon + 1) : 'One of yours'} passed through the enemy gate with four helmets on its corners.`,
+      : who && who.pilot === myPilot ? 'You went through the enemy gate yourself with four helmets on its corners. The battle was over before most of them noticed.' : `${who ? 'A soldier of squad ' + (who.toon + 1) : 'One of yours'} passed through the enemy gate with four helmets on its corners.`,
     freeze: result === 'win' ? 'Every enemy soldier is frozen or disabled.' : 'Your whole army is frozen or disabled. The enemy mops up the drifters.',
     called: result === 'draw' ? `Eight minutes and nothing decided. The teachers called it a draw, ${called ? score(called) : ''}. Waiting behind a star wins nothing.`
       : `Nothing had been frozen for a minute. The teachers called it, ${called ? score(called) : 'on time'}, ${result === 'win' ? 'in your favour' : 'against you'}.`,
@@ -836,7 +836,7 @@ function onPlayerHit(part, full, shooter) {
   $('hitflash').style.opacity = 1; setTimeout(() => $('hitflash').style.opacity = 0, 60);
   FX.shake = Math.max(FX.shake, full ? 1 : 0.5); if (shooter && shooter !== mySoldier()) damageDir(shooter.pos);
   if (isTouch) { try { navigator.vibrate && navigator.vibrate(full ? [60, 40, 60] : 30); } catch (e) { } }
-  if (full) { log(world.arena ? (world.sv && mySide() === 0 ? 'You are frozen. A teammate can thaw you.' : 'You are frozen.') : 'You are frozen. Your toons still take orders.', 'enemy'); Music.setTension(0.4); P.charge = null; }
+  if (full) { log(world.arena ? (world.sv && mySide() === 0 ? 'You are frozen. A teammate can thaw you.' : 'You are frozen.') : 'You are frozen. Your squads still take orders.', 'enemy'); Music.setTension(0.4); P.charge = null; }
   else log(`Hit: ${part} frozen`, 'enemy');
 }
 function onTakeover(s) {
@@ -1164,10 +1164,10 @@ function renderToons() {
   const a = ourArmy(); let html = '';
   for (let t = 0; t < 5; t++) { const members = a.toons[t]; const alive = members.filter(isActive).length; const o = a.orders[t]; const sel = P.selected === t || P.selected === 'all';
     const here = mySoldier() && mySoldier().toon === t && members.length;
-    html += `<div class="toon${sel ? ' sel' : ''}${here ? ' me' : ''}${alive === 0 && members.length ? ' dead' : ''}" data-t="${t}" role="button" tabindex="0" title="${here ? 'your toon' : ''}"><b>${members.length ? alive : '–'}</b>toon ${t + 1}<i>${o && members.length ? ORDER_NAMES[o.kind].split(' ')[0] : ''}</i></div>`; }
+    html += `<div class="toon${sel ? ' sel' : ''}${here ? ' me' : ''}${alive === 0 && members.length ? ' dead' : ''}" data-t="${t}" role="button" tabindex="0" title="${here ? 'your squad' : 'squad ' + (t + 1)}"><b>${members.length ? alive : '–'}</b>sq ${t + 1}<i>${o && members.length ? ORDER_NAMES[o.kind].split(' ')[0] : ''}</i></div>`; }
   $('toons').innerHTML = html;
   for (const b of $('pickToons').children) b.classList.toggle('on', b.dataset.t === String(P.selected));
-  $('selLabel').textContent = `Orders to: ${P.selected === 'all' ? 'all toons' : 'toon ' + (P.selected + 1)} · 1-5 select · 6 all`;
+  $('selLabel').textContent = `Orders to: ${P.selected === 'all' ? 'all squads' : 'squad ' + (P.selected + 1)} · 1-5 select · 6 all`;
 }
 const gm = $('gatemark'), gd = $('gatedist');
 function edgeClamp(pr, W, Hh, m) { let vx = pr.x, vy = pr.y; if (pr.z > 1) { vx = -vx; vy = -vy; } const ang = Math.atan2(vy, vx); const kx = Math.cos(ang), ky = Math.sin(ang); const sx = kx !== 0 ? (W / 2 - m) / Math.abs(kx) : Infinity, sy = ky !== 0 ? (Hh / 2 - m) / Math.abs(ky) : Infinity; const k = Math.min(sx, sy); return [W / 2 + kx * k, Hh / 2 - ky * k]; }
@@ -1181,7 +1181,7 @@ function updateCompass() {
   const s = mySoldier(), f = cameraForward(V3()), r = V3(1, 0, 0).applyQuaternion(camera.quaternion); const W = compassEl.clientWidth || 400;
   const items = world.flags || world.sv || (world.arena && gravOn()) ? [] : [['Enemy gate', ENEMY_GATE, 'gate'], ['Own gate', OWN_GATE, 'own']]; // flags and the fort replace the gates as landmarks; a fight in a room with gravity takes no gate
   if (world.arena === 'hunt') { const near = (world.giants || []).filter(g => !g.dead).map(g => [g, g.pos.distanceToSquared(s.pos)]).sort((a, b) => a[1] - b[1]).slice(0, 3); for (const [g] of near) items.push([WORDS.hunt.marker, g.pos, 'enemy']); } // the three nearest giants
-  for (let t = 0; t < 5; t++) { const alive = ourArmy().toons[t].filter(m => !m.full && m !== s && (!world.arena || m.army.side === mySide())); if (alive.length) { const c = V3(); alive.forEach(m => c.add(m.pos)); c.divideScalar(alive.length); items.push([world.arena ? 'Team' : `T${t + 1}`, c, 'toon']); } }
+  for (let t = 0; t < 5; t++) { const alive = ourArmy().toons[t].filter(m => !m.full && m !== s && (!world.arena || m.army.side === mySide())); if (alive.length) { const c = V3(); alive.forEach(m => c.add(m.pos)); c.divideScalar(alive.length); items.push([world.arena ? 'Team' : `S${t + 1}`, c, 'toon']); } }
   if (world.flags) { items.push(['Their flag', world.flags[1 - mySide()].pos, 'gate'], [world.flags[mySide()].state === 'home' ? 'Our flag' : 'Our flag (gone)', world.flags[mySide()].pos, world.flags[mySide()].state === 'home' ? 'own' : 'enemy']); }
   if (world.sv && mySide() === 0) items.push(['Fort', world.stars[0].c, 'own']);
   const mop = ourArmy().mopUp; if (mop && isActive(mop.enemy)) items.push(['Drifter', mop.enemy.pos, 'enemy']);
@@ -1843,7 +1843,7 @@ function renderChips() {
 $('battleChips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; chosen = +b.dataset.i; renderChips(); Audio.init(); Audio.click(); });
 function showBrief(i) {
   chosen = i; const b = BATTLES[i]; $('briefEyebrow').textContent = b.eyebrow; $('briefName').textContent = b.name;
-  $('briefEnemy').innerHTML = b.enemies.map(e => `<span class="enemy-tag" style="background:#${e.color.toString(16).padStart(6, '0')}"></span>${e.name}`).join(' · ') + ` · 40 each · <span class="enemy-tag" style="background:#4f9fd8"></span>Kestrel Army, 40, you lead toon 1 · ${botsWord()}`;
+  $('briefEnemy').innerHTML = b.enemies.map(e => `<span class="enemy-tag" style="background:#${e.color.toString(16).padStart(6, '0')}"></span>${e.name}`).join(' · ') + ` · 40 each · <span class="enemy-tag" style="background:#4f9fd8"></span>Kestrel Army, 40, you lead squad 1 · ${botsWord()}`;
   $('briefText').textContent = b.text; $('briefTip').textContent = tipFor(i, b); state.mode = 'brief'; showOnly('brief');
 }
 // a phone: full screen, and landscape where the browser lets a page ask for it (it needs the tap that started the battle)

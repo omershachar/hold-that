@@ -299,7 +299,7 @@ async function touchChecks({ browser, url, check, watch }) {
     check('touch: All is marked alone, and an order from it reaches the whole army', allOn.join() === 'All' && o1.orders === o0.orders + 1 && o1.kinds.length === 5 && o1.kinds.every(k => k === 'gate'), { allOn, o1 });
     await openOrders(); check('touch: the panel shows that order lit', await B(() => document.querySelector('#orders button[data-order="gate"]').classList.contains('on'))); await tap('#tOrders'); }
   await enter('train', {}); const orderWords = await B(() => { const b = __battleroom; for (let i = 0; i < b.tutorial.steps.length && b.tutorial.steps[b.tutorial.step].t !== 'Give an order'; i++) b.tutorialNext(); return document.getElementById('promptS').innerHTML; });
-  check('touch: the tutorial says the row on the panel picks a toon', /row on the panel picks a toon/.test(orderWords) && !/on the HUD/.test(orderWords), orderWords);
+  check('touch: the tutorial says the row on the panel picks a squad', /row on the panel picks a squad/.test(orderWords) && !/on the HUD/.test(orderWords), orderWords);
 
   /* ---------- the way back to the gun ---------- */
   // a swing starts the blade's cooldown, hit or miss
@@ -515,7 +515,7 @@ async function phoneChecks({ browser, url, check, watch }) {
   await fullTraining(); await wait(300); await B(phone, () => __battleroom.skipIntro()); await frames(phone, 2); const tutArms = await B(phone, () => ({ arms: __battleroom.world.arms, blade: !document.getElementById('tBlade').hidden })); check('phone guns only: the tutorial still issues the whole kit, so its blade step can be done', tutArms.arms === 'standard' && tutArms.blade, tutArms);
   await startIn('tdm', 'guns'); const noBtn = await B(phone, () => document.getElementById('tBlade').hidden), gunsClinch = await inClinch().then(hintNow); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); check('phone guns only: no Blade button, and the clinch hint offers no cut', noBtn && gunsClinch.held && /climb round/.test(gunsClinch.text) && !/Blade|Cut|cut/.test(gunsClinch.text), gunsClinch);
   await B(phone, () => __battleroom.setManual(false)); await phone.tap('#tPause'); await wait(200); await phone.tap('#pauseHelp'); await wait(200); const ghp = await B(phone, () => document.getElementById('helpKeys').innerText); check('phone guns only: Help from a battle has no blade row', !/blade|cut|\bgun\b/i.test(ghp) && !/WEAPONS/i.test(ghp), ghp.slice(0, 160)); await phone.tap('#helpClose'); await wait(100); await phone.tap('#resumeBtn'); await wait(200);
-  const frozenOk = t => t.replace(/Frozen: jump into a toonmate\s+Fire/g, ''); // out of action the button does read Fire
+  const frozenOk = t => t.replace(/Frozen: jump into a squadmate\s+Fire/g, ''); // out of action the button does read Fire
   await arm('blades'); const bh = await helpText(); check('phone blades only: help offers no gun, and names Cut for Fire', /\bCut\b/.test(bh) && !/Swap gun|tap again for the gun|\bGun\n|\bFire\b/.test(frozenOk(bh)), { bh: (frozenOk(bh).match(/.*\b(gun|fire)\b.*/gi) || []).slice(0, 6) });
   await startIn('tdm', 'blades'); const bladesClinch = await inClinch().then(hintNow); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); check('phone blades only: the clinch hint names Cut', bladesClinch.held && /tap <kbd>Cut<\/kbd>/.test(bladesClinch.text), bladesClinch);
   await arm('standard');

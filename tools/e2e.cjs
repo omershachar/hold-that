@@ -205,7 +205,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
     await page.keyboard.down('Space'); await page.keyboard.up('Space'); await B(page, () => __battleroom.step(2));
     return Object.assign(before, await B(page, () => ({ switched: __battleroom.player !== window.__first, takeovers: __battleroom.pilot.stats.takeovers, lead: __battleroom.world.armies[0].lead === __battleroom.player })));
   })();
-  check('frozen: banner + hint, Space jumps into a toonmate who becomes the leader', tk.banner && /take over/.test(tk.hint) && tk.switched && tk.takeovers === 1 && tk.lead, tk);
+  check('frozen: banner + hint, Space jumps into a squadmate who becomes the leader', tk.banner && /take over/.test(tk.hint) && tk.switched && tk.takeovers === 1 && tk.lead, tk);
   await shot(page, '04-after-takeover');
 
   // end screens: win by freeze, loss, draw, gate
