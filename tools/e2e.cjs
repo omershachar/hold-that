@@ -83,7 +83,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   await page.click('#settingsBtn'); await shown(page, '#sDiff button[data-v="1"]'); await page.click('#sDiff button[data-v="1"]'); await shown(page, '#sPreview button[data-v="1"]'); await page.click('#sPreview button[data-v="1"]'); await shown(page, '#sFov'); await page.fill('#sFov', '80'); await page.dispatchEvent('#sFov', 'input'); await page.click('#settingsClose');
 
   // Reset to defaults: change one of everything by hand, then two real clicks. The defaults it must bring back are read off a page with nothing stored, as a new player has it
-  const fresh = await (async () => { const c = await _newContext({ viewport: { width: 1280, height: 720 } }), p = await c.newPage(); watch(p); await p.goto(URL_); await p.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 90000 });
+  const fresh = await (async () => { const c = await _newContext({ viewport: { width: 1280, height: 720 } }), p = await c.newPage(); watch(p); await p.goto(URL_); await p.waitForFunction(() => window.__battleroom && __battleroom.state.mode === 'title', null, { polling: 250, timeout: 300000 }); // nothing stored is no Low graphics either: drawn in software its first frame took 50 to 85 s here, beside the other page, and over 90 on a runner
     const f = await B(p, () => ({ set: JSON.parse(JSON.stringify(__battleroom.SET)), map: __battleroom.world.map })); await c.close(); return f; })();
   const F = fresh.set;
   const seeded = await B(page, () => { const st = __battleroom.store, keep = { standings: st.get('standings', {}), arenaStandings: st.get('arenaStandings', {}), unlocked: st.get('unlocked', 1), netName: st.get('netName', ''), netServer: st.get('netServer', ''), live: __battleroom.state.unlocked }; st.set('standings', { 0: { score: 1234, rank: 'Ace', time: 60, how: 'gate', result: 'win', diff: 1, medals: [] } }); st.set('arenaStandings', { tdm: { score: 77, rank: 'Vet' } }); st.set('unlocked', 3); st.set('netName', 'Bean'); st.set('netServer', 'wss://example.test'); __battleroom.state.unlocked = 3; return keep; });
@@ -430,9 +430,11 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   await shot(mpB, '10-mp-play');
   // by the menu, as a person leaves; and when the menu is not to be had on a page this slow, by shutting the tab, which the server takes for the same thing
   await B(mpB, () => __battleroom.togglePause(true)); { const words = await B(mpB, () => document.getElementById('quitBtn').textContent); check('a seated player\'s pause menu says Leave room, which is what the button does', words === 'Leave room', words); }
-  await mpB.click('#quitBtn', { timeout: 8000 }).catch(() => mpB.close());
-  await mpA.waitForFunction(() => { const w = __battleroom.world; return w && w.pilots[1] && !w.pilots[1].connected; }, null, { polling: 250, timeout: 5000 }).catch(() => { });
-  check('a player who leaves hands their soldier back to the AI', await B(mpA, () => !__battleroom.world.pilots[1].connected && __battleroom.state.mode === 'play'));
+  const leftBy = await mpB.click('#quitBtn', { timeout: 8000 }).then(() => 'the button', () => mpB.close().then(() => 'the tab shut'));
+  // the other browser is told by the server, and a page drawn in software hears it a frame of its own later; a tab shut on a busy page takes seconds to let go of its socket as well. So the wait is for the seat itself, not for five seconds
+  const handed = await mpA.waitForFunction(() => { const w = __battleroom.world; return w && w.pilots[1] && !w.pilots[1].connected; }, null, { polling: 250, timeout: 60000 }).then(() => true, () => false);
+  { const seat = await B(mpA, () => { const b = __battleroom, p = b.world.pilots[1]; return { connected: p ? p.connected : null, mode: b.state.mode, time: +b.world.time.toFixed(1), over: !!b.world.result }; });
+    check('a player who leaves hands their soldier back to the AI', handed && seat.connected === false && seat.mode === 'play', { leftBy, handed, ...seat }); }
   await mpA.close(); await mpB.close().catch(() => { });
 
   /* ---------- an installable, self-contained game ---------- */

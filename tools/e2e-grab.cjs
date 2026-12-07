@@ -4,6 +4,7 @@
 //   node tools/e2e-grab.cjs <url>       CHROME=<binary> uses another Chromium. tools/e2e.cjs runs it too
 const { wait, frames, openDuel } = require('./e2e-lib.cjs');
 
+const STOW_MS = 30000; // how long the online stow may take to come back from the server
 const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 async function grabChecks({ browser, url, check, watch }) {
@@ -60,7 +61,8 @@ async function grabChecks({ browser, url, check, watch }) {
   /* ---------- online: a stow through a real server, seen by the other browser ---------- */
   const { A, G, pa, pb } = await openDuel({ browser, url, watch, viewport: { width: 800, height: 450 }, label: 'grab checks' });
   await wait(600); const id = await pa.evaluate(() => __battleroom.player.id);
-  await pa.keyboard.press('KeyY'); const mine = await pa.waitForFunction(() => __battleroom.player.stowed && __battleroom.player.hand === null, null, { polling: 30, timeout: 4000 }).then(() => true, () => false), theirs = await pb.waitForFunction(id => { const s = __battleroom.world.soldiers[id]; return s.stowed && s.hand === null; }, id, { polling: 30, timeout: 4000 }).then(() => true, () => false);
+  // the key waits for this page's next frame to become a command, and the answer for the frame after the snapshot: two pages drawn in software manage a frame a second or less, so four seconds was not enough on a runner
+  await pa.keyboard.press('KeyY'); const [mine, theirs] = await Promise.all([pa.waitForFunction(() => __battleroom.player.stowed && __battleroom.player.hand === null, null, { polling: 30, timeout: STOW_MS }).then(() => true, () => false), pb.waitForFunction(id => { const s = __battleroom.world.soldiers[id]; return s.stowed && s.hand === null; }, id, { polling: 30, timeout: STOW_MS }).then(() => true, () => false)]);
   check('online: the key stows through the server, and the other browser sees two free hands', mine && theirs, { mine, theirs });
   await A.c.close(); await G.c.close();
 }

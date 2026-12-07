@@ -143,6 +143,9 @@ async function watchChecks({ browser, url, check, watch }) {
     if (spare) await spare.context().close().catch(() => { });
     spare = await open(); await toLobby(spare, 'Spare'); spareCode = await makeRoom(spare); await spare.click('#mpStart'); await intoPlay(spare); return spareCode;
   };
+  // A page takes minutes to load on a slow runner, beside five others, and a battle picked before it loads is over before its checks are (v0.21.0's run: the spare ended while the phone was being read).
+  // So the page is loaded first, on the title, and only then is the battle picked and gone into, by the room-code field's real Watch; ?watch= has its own checks above
+  const watcher = async opts => { const p = await open(url, opts), c = await battleToWatch(); await toLobby(p, 'Looker'); await p.fill('#mpCode', c); await p.click('#mpWatch'); await watching(p); return p; };
   // The last part needs the room itself, with its two players and its two watchers. When its battle is old it is made again: a new room, the watchers brought to its lobby by its address,
   // and only then started, so the battle is new when the checks begin however long the pages took to load
   const renew = async () => {
@@ -155,7 +158,7 @@ async function watchChecks({ browser, url, check, watch }) {
   };
 
   /* ---------- touch: a real tap cycles once, a real drag orbits ---------- */
-  const phone = await open(`${url}?watch=${await battleToWatch()}`, { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }); await watching(phone);
+  const phone = await watcher({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
   const cdp = await phone.context().newCDPSession(phone), tap = async (x, y, ms = 60) => { const t = Date.now() / 1000; await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }], timestamp: t }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: t + ms / 1000 }); }; // the fingers' own times, as in e2e-touch.cjs: a slow page must not make a tap a long press
   const orderOf = () => phone.evaluate(() => { const b = __battleroom; return b.world.soldiers.filter(s => !s.dormant && !s.full && !s.disabled).length; });
   await phone.waitForFunction(() => { const b = __battleroom; return b.state.mode === 'play' && b.watch && b.watch.on !== undefined && document.getElementById('watchbar').getClientRects().length > 0; }, null, { polling: 100, timeout: 30000 }).catch(() => {}); for (let i = 0; i < 100 && await following(phone) < 0; i++) await wait(100);
@@ -171,7 +174,7 @@ async function watchChecks({ browser, url, check, watch }) {
   await phone.tap('#watchFree'); await phone.context().close();
 
   /* ---------- a pad: the shoulders cycle ---------- */
-  const pad = await open(`${url}?watch=${await battleToWatch()}`, { pad: true }); await watching(pad);
+  const pad = await watcher({ pad: true });
   const shoulder = async i => { await pad.evaluate(i => { const b = window.__pads[0].buttons[i]; b.pressed = true; b.value = 1; }, i); await frames(pad, 3); await pad.evaluate(i => { const b = window.__pads[0].buttons[i]; b.pressed = false; b.value = 0; }, i); await frames(pad, 3); };
   for (let i = 0; i < 100 && await following(pad) < 0; i++) await wait(100); const pa0 = await following(pad); await shoulder(5); const pa1 = await moved(pad, pa0), pa2 = await following(pad); await shoulder(4); const pa3 = await moved(pad, pa2), paNow = await following(pad);
   await pad.evaluate(() => { window.__pads[0].axes[2] = 1; }); await until(pad, () => Math.abs(__battleroom.watch.yaw) > 0.05, 8000); await pad.evaluate(() => { window.__pads[0].axes[2] = 0; }); const yaw = await pad.evaluate(() => __battleroom.watch.yaw);

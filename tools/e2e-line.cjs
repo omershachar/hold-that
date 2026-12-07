@@ -216,14 +216,19 @@ async function lineChecks({ browser, url, check, watch }) {
   // a press, and the server's own rope for it back on this page, which is in front and quick to ask. The other browser is behind it and slow, and the reel does not wait: what it saw is read from its recorder afterwards
   const fireHere = async (least = 24, dead = false) => { for (let i = 0; i < 6; i++) { if (!(await ready1() && await seek(least, dead))) continue; await forget(pb); await pa.keyboard.down('KeyE'); if (await pa.waitForFunction(() => { const l = __battleroom.player.line; return !!l && l.pred == null; }, null, { polling: 20, timeout: 2500 }).then(() => true, () => false)) return true; await pa.keyboard.up('KeyE'); await frames(pa, 3); await pa.evaluate(() => __battleroom.look(90, 0)); } return false; };
   // a real cut through the real server, seen from the other browser. The rope has to be out still when the click lands: on a slow page the reel can be done first, the rope goes by itself, and nothing was there to cut. Then again, as a person would
-  let cutOn = false, cutSrv = false, cutSeen = false, cutGone = false, cutHere = false, cutFeed = false, cutStays = false;
+  // The right button cuts only while another weapon is in the hand, and the cut leaves the blade there: from then on the button is the guard. So a try after one whose cut came too late, or found the rope
+  // already reeled in, cut nothing however long it waited. Each try starts with the gun back in hand, by the real swap key. And the cut is a press that waits for this page's next frame and an answer that waits
+  // for the one after: it is waited for until it comes or the rope is gone without it, not for a time
+  let cutOn = false, cutSrv = false, cutSeen = false, cutGone = false, cutHere = false, cutFeed = false, cutStays = false; const cutTries = [];
+  const handIs = () => pa.evaluate(() => __battleroom.player.hand), gunBack = async () => { for (let k = 0; k < 3 && await handIs() === 'blade'; k++) { await pa.keyboard.press('KeyV'); await pa.waitForFunction(() => __battleroom.player.hand !== 'blade', null, { polling: 30, timeout: 10000 }).catch(() => { }); } return handIs(); };
   for (let i = 0; i < 4 && !cutSrv; i++) {
-    await pa.evaluate(() => { __battleroom.P.dragLook = true; window.__ev.length = 0; window.__said = ''; }); await pa.mouse.move(200, 112);
-    cutOn = await fireHere(); await pa.mouse.down({ button: 'right' }); await pa.mouse.up({ button: 'right' }); cutSrv = cutOn && await told(pa, 'ropecut', 2500);
-    if (cutSrv) { cutSeen = await handsAre(pb, [1], 2500); cutGone = await seen(pb, false, 2500); cutHere = await seen(pa, false, 2500); cutFeed = await fed(/You cut your own rope/); await wait(200); cutStays = await pa.evaluate(() => !__battleroom.player.line); }
+    await pa.evaluate(() => { __battleroom.P.dragLook = true; window.__ev.length = 0; window.__said = ''; }); await pa.mouse.move(200, 112); const hand = await gunBack();
+    cutOn = await fireHere(); await pa.mouse.down({ button: 'right' }); await pa.mouse.up({ button: 'right' });
+    await pa.waitForFunction(() => window.__ev.some(e => e.type === 'ropecut') || !__battleroom.player.line, null, { polling: 30, timeout: 20000 }).catch(() => { }); cutSrv = cutOn && await told(pa, 'ropecut', 500); cutTries.push({ hand, cutOn, cutSrv });
+    if (cutSrv) { cutSeen = await handsAre(pb, [1], 10000); cutGone = await seen(pb, false, 10000); cutHere = await seen(pa, false, 10000); cutFeed = await fed(/You cut your own rope/); await wait(200); cutStays = await pa.evaluate(() => !__battleroom.player.line); }
     await pa.keyboard.up('KeyE');
   }
-  check('online: a real right click along your rope cuts it on the server, the other browser saw it out and sees it go, and it goes from your own, stays gone with the key still down, and the feed says so', cutOn && cutSrv && cutSeen && cutGone && cutHere && cutStays && cutFeed, cutOn && cutSrv ? { cutOn, cutSrv, cutSeen, cutGone, cutHere, cutStays, cutFeed } : { cutOn, cutSrv, now: await body() });
+  check('online: a real right click along your rope cuts it on the server, the other browser saw it out and sees it go, and it goes from your own, stays gone with the key still down, and the feed says so', cutOn && cutSrv && cutSeen && cutGone && cutHere && cutStays && cutFeed, cutOn && cutSrv ? { cutOn, cutSrv, cutSeen, cutGone, cutHere, cutStays, cutFeed, cutTries } : { cutOn, cutSrv, cutTries, now: await body() });
   // Not asked here: a real throw down your own rope catching on it, online. The blade has to pass within 0.7 m of the rope, thrown along where this page thinks the rope lies, and a page behind the
   // server by a frame or two throws wide of where the server has it: it caught on a fast machine and missed on a slow one, with the throw in time by the server's own clock. The catch is in
   // test/line.test.mjs, and a blade on a rope reaching a mirror in test/net.test.mjs
