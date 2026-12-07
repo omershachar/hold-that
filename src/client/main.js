@@ -22,6 +22,7 @@ import { MODE_IDS, cleanPick, modeFacts, startPlan, sizes, modePic, teamPic, ste
 import { viewFov } from './view.js';
 import { SHOWREEL } from '../sim/index.js';
 import { makeDirector, reelClips, reelPicked, clipWorld, catchUp, makeRig, rigStep, reelLens, reelFirst, REEL_SECONDS } from './reel.js';
+import { LASTKILL, makeRecord, recordBegin, ownConfig, recordSnap, recordTick, recordEvents, recordEnd, recordClose, replayPlan, replayShot, replayStart, replayStep, clipType, clipName, clipSize, clipBits } from './lastkill.js';
 import { SCOPE, canScope, bladePress, tapSwaps, scopeEase, scopeFov, scopeLook, boltLeft } from './scope.js';
 import { markSize, markShown, aimMoved, keepAim } from './aimmark.js';
 import { strikeCue } from './strikecue.js';
@@ -105,6 +106,7 @@ const currentDef = () => battleDef(state.training ? 'train' : state.battle);
 // a room a battle may be asked for by name: a development room (the Giants screen, the sandbox) or one of the menus' own (the title's Hull button)
 const roomOpt = m => Object.hasOwn(DEV_MAPS, m) || Object.hasOwn(MAPS, m);
 function startBattle(n, opts = {}) {
+  lkStop(); // a replay of the last battle's last freeze gives its world back first
   if (world && world.sandbox && world !== opts.world) sandboxReset(world); // the numbers a sandbox's rule ops wrote go back before anything else is built
   if (!opts.world) { SBX.S = null; SBX.rec = null; labOff(); } SBX.hits.length = 0; SBX.lookT = 0;
   if (!opts.attract && !opts.online && !opts.world) SBX.last = { n, opts }; // what Restart builds again: the same battle, the same settings
@@ -133,6 +135,7 @@ function startBattle(n, opts = {}) {
   // the title's showreel is on only for a battle reelShow started: any other battle, the title's own for another room too, ends it and drops the clip being made ready
   REEL.on = !!opts.attract && !!opts.world && Number.isInteger(opts.reel); REEL.next = null; REEL.shot = null; if (REEL.on) { REEL.i = opts.reel; REEL.start = world.tick; REEL.rig.fresh = true; } else reelLensOff();
   TP.battle(); // the tuning: this battle's numbers if it may be tuned, else the rules' own
+  lkBegin(opts);
   clearFx(); armyColors.clear(); setRoom(world.map, world.training ? V3(6, 12, 30) : null); setHurtLook(world.gravity > 0); document.body.classList.toggle('grav', world.gravity > 0); setStars(world.stars, world.giants); setVents(world.vents);
   const def = currentDef(), side = mySide(); setSide(side);
   const foes = world.armies.filter(a => a.side !== side);
@@ -214,6 +217,7 @@ function endBattle(how, byId) {
   $('hud').classList.add('dim'); $('charge').classList.remove('on');
   for (const id of ['cross', 'strikecue', 'gatemark', 'gunmark', 'enemymark', 'touch', 'lockhint', 'prompt', 'target', 'eta', 'charge', 'turnhint', 'whipchip', 'watchbar', 'watchlist']) $(id).hidden = true;
   showPreview(null);
+  lkEnd(); // the last freeze again, in place of the slow turn round the battle, where there is one to show
 }
 const RANKS = [['S', 10000], ['A', 8000], ['B', 6000], ['C', 4000], ['D', 0]];
 // the level a score is scaled by: the one the bots played at. A giants' fight has its own (its world was built with it: giantsgame.js giantsLevel), every other battle Settings'
@@ -646,6 +650,7 @@ function handleEvents() {
   const live = state.mode === 'play' || state.mode === 'outro'; const mine = mySoldier() || NOBODY, events = drainEvents(world);
   if (live && events.length) { const k = CALLOUTS.take(events, { me: mine === NOBODY ? -1 : mine.id, time: world.time, air: mine !== NOBODY && !mine.contact, grav: gravOn(), foe: id => world.soldiers[id] && mine !== NOBODY && world.soldiers[id].army.side !== mine.army.side }); if (k) showCallout(k); }
   if (events.length) OUTS.take(events, world.time);
+  if (LK.rec.on && !LK.play && events.length) { const t0 = performance.now(); recordEvents(LK.rec, events, world); lkCost(t0); } // the rolling record of the battle's last seconds (lastkill.js)
   for (const e of events) {
     if (SBX.S) { if (board(SBX.hits, hitRow(e, world, seatWas != null && world.pilots[seatWas] ? world.pilots[seatWas].soldier.id : mine.id))) SBP.hit(); if (e.type === 'sbx') { if (!e.ok && e.pilot === (seatWas ?? myPilot)) log(e.why, 'gold'); if (e.ok && e.op === 'giant') refreshGiants(world); SBP.tick(); } }
     if (e.giant != null && e.type.startsWith('giant')) giantEvent(e);
@@ -1600,6 +1605,133 @@ function attractCamera(now) {
   camera.position.set(Math.sin(t * 0.07) * 46, 14 + Math.sin(t * 0.05) * 12, Math.cos(t * 0.07) * 46); camera.lookAt(c); camera.fov = fitFov(70); camera.updateProjectionMatrix();
 }
 
+/* ================= the last freeze, shown again as a battle ends, and the clip of it (lastkill.js) =================
+   While a battle runs LK.rec keeps its last seconds: the wire's snapshots, 20 a second (a room's as they arrive, your own battle's encoded every third tick), and the events between.
+   When it ends the plan is made (who froze whom, from when to when, the shots) and, with the motion setting on, played before the end screen: a mirror world of its own is swapped in
+   for `world` and nobody is its pilot, so everything that draws a battle draws the replay and nothing of the HUD answers it; the battle's own world waits in LK.real and comes back
+   untouched. state.mode is 'replay' while it plays. Any key, click or tap ends it; so does its own length, by the clock, however slowly the page draws.
+   A browser check opts out with hold-that.replay stored as false (the slow turn round the battle is shown instead, as before), or ends one with __holdthat.skipReplay() */
+const LK = { rec: makeRecord(), plan: null, play: null, real: null, pilot: 0, due: false, first: false, shown: false, t0: 0, until: 0, rig: makeRig(), pad: false, clip: null, cost: { ms: 0, n: 0, max: 0 } };
+const CLIP = { type: clipType(typeof MediaRecorder === 'function' && typeof HTMLCanvasElement.prototype.captureStream === 'function' ? t => MediaRecorder.isTypeSupported(t) : null, isTouch), rec: null, cv: null, cx: null, chunks: [], drop: false, note: '' };
+function lkCost(t0) { const c = LK.cost, d = performance.now() - t0; c.ms += d; c.n++; if (d > c.max) c.max = d; }
+// a battle starts: the record begins again (kept for a battle somebody plays or watches, never behind a menu), and the last battle's plan and clip are let go
+function lkBegin(opts) {
+  LK.plan = null; LK.due = false; LK.shown = false; LK.clip = null; CLIP.note = ''; LK.cost.ms = LK.cost.n = LK.cost.max = 0;
+  recordBegin(LK.rec, state.attract ? null : world, opts.online ? net && net.config : ownConfig(world));
+}
+// the battle is over: the replay is due at the next frame (not here: this is reached from inside a tick, and the ticks of this frame are still to run on the battle's own world)
+function lkEnd() { if (!LK.rec.on) return; recordEnd(LK.rec, world); LK.due = true; }
+const lkAuto = () => !!SET.motion && !REDUCED.matches && store.get('replay', true) !== false;
+function lkDue() {
+  LK.due = false; if (state.mode !== 'outro') return;
+  // a battle of your own stops at the hit that ended it: a second more of it is stepped here, unseen and unheard, so the replay has what came of the hit. A room online has stopped already.
+  // (not while a check holds the clock: it asked for no tick it did not step itself)
+  if (!state.online && !manual && LK.rec.kill) for (let i = 0, n = Math.round(LASTKILL.after * 60); i < n; i++) { step(world); recordEvents(LK.rec, drainEvents(world), world); recordTick(LK.rec, world); }
+  recordClose(LK.rec); LK.plan = replayPlan(LK.rec);
+  if (LK.plan && lkAuto()) lkPlay(true);
+}
+// the caption: Final freeze · Kestrel 1-3 froze Condor 2-1 · M24. A player is named by the name they gave the room, and you are you
+function lkWords() {
+  const k = LK.plan.kill, w = LK.real || world, mine = w.pilots[LK.real ? LK.pilot : myPilot], grav = gravityOn(w), W = grav ? WORDS.replay.grav : WORDS.replay;
+  const name = (id, you) => { const s = w.soldiers[id]; const p = s && s.pilot != null && net && net.room && net.room.players.find(x => x.pilot === s.pilot); return !s ? '' : mine && mine.soldier === s && !state.watching ? you : p ? p.name : label(s); };
+  return { tag: LK.plan.final ? W.tag.final : W.tag.last, line: W.line({ by: k.by >= 0 ? name(k.by, 'You') : '', who: name(k.id, 'you'), full: k.full }), with: k.by >= 0 && k.weapon ? WORDS.replay.with[k.weapon] || '' : '' };
+}
+function lkPlay(first = false, saving = false) {
+  if (!LK.plan || LK.play) return false;
+  const P = replayStart(LK.rec, LK.plan, world.soldiers); if (!P) { LK.plan = null; return false; }
+  const c = lkWords(); $('replayTag').textContent = c.tag; $('replayLine').textContent = c.with ? `${c.line} · ${c.with}` : c.line; $('replaySkip').textContent = saving ? WORDS.replay.saving : say(WORDS.replay.skip);
+  LK.first = first; LK.shown = true; LK.play = P; LK.real = world; LK.pilot = myPilot; world = P.world; myPilot = -1; state.mode = 'replay'; state.outro = null;
+  LK.t0 = performance.now(); LK.until = LK.t0 + (LK.plan.seconds + 1) * 1000; LK.rig = makeRig(); LK.pad = true; beams.length = 0;
+  showOnly(null); for (const id of ['hud', 'frozenbanner', 'wavebanner', 'callout']) $(id).hidden = true; $('hitlabel').className = ''; $('replay').hidden = false; focusGame();
+  dlog('replay', { first, saving, seconds: +LK.plan.seconds.toFixed(2), weapon: LK.plan.kill.weapon, final: LK.plan.final });
+  return true;
+}
+// the replay's world goes and the battle's own comes back, whatever screen follows. A clip being made of it is finished when it played to its end, dropped when it was cut short
+function lkStop(whole = false) {
+  if (!LK.play) return;
+  world = LK.real; myPilot = LK.pilot; LK.play = null; LK.real = null; $('replay').hidden = true; reelLensOff(); beams.length = 0;
+  if (CLIP.rec) { CLIP.drop = !whole; try { CLIP.rec.stop(); } catch (e) { clipOver(null); } }
+}
+function lkDone(whole = false) {
+  if (!LK.play) return false; const first = LK.first; lkStop(whole);
+  if (first) showEnd(); else { state.mode = 'end'; showOnly('end'); }
+  return true;
+}
+function lkFrame(gap) {
+  const on = replayStep(LK.play, Math.min(gap, 0.25)); handleEvents(); setArcAlpha(1);
+  // (a pad: any button, pressed after the replay began)
+  let down = false; try { for (const g of navigator.getGamepads ? navigator.getGamepads() : []) if (g && g.buttons.some(b => b.pressed)) down = true; } catch (e) { }
+  const press = down && !LK.pad; LK.pad = down;
+  if (!on || performance.now() > LK.until) lkDone(!on); else if (press && !CLIP.rec) lkDone();
+}
+function lkCamera(dt) {
+  const P = LK.play, w = innerWidth, h = innerHeight, low = Math.min(90, h * 0.2), g = rigStep(LK.rig, world, replayShot(P.plan, P.t), P.plan.star, dt * P.rate, { w, h, touch: isTouch, safe: { x: 0, y: 0, w, h: h - low } }), s = g.safe;
+  camera.position.copy(g.eye); camera.quaternion.copy(g.quat); camera.fov = reelLens(g, h);
+  // (it looks down the middle of the picture above the caption, as the title's reel looks down the middle of what its menu leaves)
+  camera.setViewOffset(w, h, w / 2 - (s.x + s.w / 2), h / 2 - (s.y + s.h / 2), w, h);
+}
+// a press anywhere ends it: a key (not one held since the battle), a click, a tap. The press goes no further, so it presses nothing on the end screen that follows
+function lkSkip(e) {
+  if (state.mode !== 'replay' || !LK.play) return;
+  if (e.type === 'keydown' && (e.repeat || e.ctrlKey || e.metaKey || e.altKey || /^(Shift|Control|Alt|Meta|F\d+)/.test(e.code))) return;
+  e.preventDefault(); e.stopPropagation(); if (performance.now() - LK.t0 > 350) lkDone();
+}
+window.addEventListener('keydown', lkSkip, true); window.addEventListener('click', lkSkip, true);
+// the end screen's own row: the replay again (or for the first time, when it was not shown), and the clip, where this browser can record one
+function lkButtons() {
+  const has = !!LK.plan && !state.giantsGame; $('clipRow').hidden = !has; if (!has) return;
+  const grav = gravOn(), share = !!(LK.clip && LK.clip.share);
+  $('replayBtn').textContent = LK.shown ? WORDS.replay.again : grav ? WORDS.replay.grav.watch : WORDS.replay.watch;
+  $('clipBtn').hidden = !CLIP.type; $('clipBtn').textContent = share ? WORDS.replay.share : WORDS.replay.save;
+  $('clipNote').hidden = !CLIP.type; $('clipNote').textContent = CLIP.note || WORDS.replay.local;
+}
+$('replayBtn').addEventListener('click', () => { Audio.click(); lkPlay(false); });
+$('clipBtn').addEventListener('click', () => { Audio.click(); clipSave(); });
+/* The clip: the replay played once more and filmed as it goes. Each picture is copied from the game's canvas onto a small one (the screen's shape, 1280 on its long side at most) with the
+   caption drawn on it, and that canvas is recorded by the browser's own MediaRecorder, with the game's sound when there is any. The file is made here and handed to the player: a download,
+   or on a phone the share sheet, which wants a press of its own. Nothing is sent anywhere */
+function clipSave() {
+  if (LK.clip) { clipHand(true); return; }
+  if (!CLIP.type || CLIP.rec || !lkPlay(false, true)) return;
+  try {
+    const { w, h } = clipSize(canvas.width, canvas.height), cv = CLIP.cv || (CLIP.cv = document.createElement('canvas')); cv.width = w; cv.height = h; CLIP.cx = cv.getContext('2d');
+    const stream = cv.captureStream(30), sound = Audio.tap(); if (sound) for (const t of sound.getAudioTracks()) stream.addTrack(t);
+    const rec = new MediaRecorder(stream, { mimeType: sound ? CLIP.type : clipType(t => MediaRecorder.isTypeSupported(t), isTouch, false) || CLIP.type, videoBitsPerSecond: clipBits(w, h), audioBitsPerSecond: 96000 });
+    CLIP.chunks = []; CLIP.drop = false; rec.ondataavailable = e => { if (e.data && e.data.size) CLIP.chunks.push(e.data); }; rec.onstop = () => clipOver(rec); rec.onerror = () => { CLIP.drop = true; };
+    CLIP.words = lkWords(); CLIP.rec = rec; rec.start(250);
+  } catch (e) { CLIP.rec = null; CLIP.note = WORDS.replay.failed; lkDone(); }
+}
+// one picture of the clip, just after the game's own was drawn: the canvas still holds it
+function clipFrame() {
+  const x = CLIP.cx, cv = CLIP.cv, c = CLIP.words; if (!x || !LK.play) return;
+  x.drawImage(canvas, 0, 0, cv.width, cv.height);
+  let px = Math.max(13, Math.round(cv.height * 0.032)); const text = [c.tag, c.line, c.with].filter(Boolean).join('  ·  ').toUpperCase(), font = () => { x.font = `600 ${px}px "IBM Plex Mono", ui-monospace, monospace`; };
+  font(); while (px > 9 && x.measureText(text).width > cv.width - 4 * px) { px--; font(); }
+  const tw = x.measureText(text).width, bw = tw + 2 * px, bh = px * 2.1, bx = (cv.width - bw) / 2, by = cv.height - bh - px;
+  x.fillStyle = 'rgba(6,10,13,.82)'; x.fillRect(bx, by, bw, bh); x.fillStyle = '#e6edf1'; x.textBaseline = 'middle'; x.textAlign = 'center'; x.fillText(text, cv.width / 2, by + bh / 2 + 1);
+}
+function clipOver(rec) {
+  const type = rec ? rec.mimeType || CLIP.type : CLIP.type, chunks = CLIP.chunks, drop = CLIP.drop || !rec || !chunks.length; CLIP.rec = null; CLIP.chunks = []; CLIP.cx = null;
+  if (drop) { CLIP.note = rec && !CLIP.drop ? WORDS.replay.failed : ''; if (state.mode === 'end') lkButtons(); return; }
+  const blob = new Blob(chunks, { type: type.split(';')[0] }), name = clipName(type); let file = null, share = false;
+  try { file = new File([blob], name, { type: blob.type }); share = isTouch && !!navigator.canShare && navigator.canShare({ files: [file] }); } catch (e) { }
+  LK.clip = { blob, file, name, type, share, size: blob.size }; dlog('clip', { size: blob.size, type });
+  clipHand(false);
+}
+// the file goes to the player: the share sheet on a phone (from a press only: the first time the button turns into Share), a download everywhere else
+function clipHand(pressed) {
+  const c = LK.clip; if (!c) return;
+  if (c.share && pressed) { navigator.share({ files: [c.file], title: c.name }).catch(e => { if (!e || e.name !== 'AbortError') clipDown(c); }); }
+  else if (!c.share) clipDown(c);
+  if (state.mode === 'end') lkButtons();
+}
+function clipDown(c) {
+  const a = document.createElement('a'), url = URL.createObjectURL(c.blob); a.href = url; a.download = c.name; a.hidden = true; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+  CLIP.note = WORDS.replay.saved; if (state.mode === 'end') lkButtons();
+}
+// something that reads or writes the battle's own world while the replay's is on screen (the room's last word on the score)
+function lkReal(fn) { if (!LK.play) return fn(); const w = world, p = myPilot; world = LK.real; myPilot = LK.pilot; try { return fn(); } finally { world = w; myPilot = p; } }
+
 /* ================= the title's showreel: for the first three minutes of a visit the battle behind the menu is a few clips of a recorded one, filmed by a director (reel.js) ================= */
 // clips: what is played, in turn. dirs: a director a clip, made when it is first shown. on: a clip's world is the one on screen; i: which clip; start: the tick it was shown from; done: ticks of reel
 // shown before it. next: { i, world, ready }: the clip after it, a world of its own stepped toward its first tick a slice a frame and never drawn before the cut. shot: the director's shot this
@@ -1768,6 +1900,7 @@ function simStep() {
   if (world.sandbox && tp && !tp.consumed) { if (SBX.S && !state.online) logCommand(SBX.S, world.tick, seatWas ?? myPilot, tp.cmd, held); if (SBX.rec) SBX.rec.log.push({ t: world.tick, p: seatWas ?? myPilot, c: { ...tp.cmd } }); }
   if (tap) tap(world, 0); if (SBX.lab) SBX.lab.tick(world, 0); TP.before(world, tp); step(world); if (tap) tap(world, 1); if (SBX.lab) SBX.lab.tick(world, 1); TP.after(world, tp); // (the tuning's jump and score after the tap: a replay writes its edit before the next tick)
   handleEvents();
+  if (LK.rec.on && !LK.play) { const t0 = performance.now(); recordTick(LK.rec, world); lkCost(t0); }
   if (state.mode === 'play') tutorialStep(STEP);
 }
 // the screen stays on through a battle. Browsers offer this on https and localhost only: over plain http the phone sleeps as it always did
@@ -1798,7 +1931,9 @@ function frame(now) {
   if (!skip) renderer.info.reset();
   if (state.online) {
     // the server steps the world; we send input and draw the mirror it keeps in step
-    if (net && net.world === world) { net.frame(me() && state.mode === 'play' ? buildCommand() : null); handleEvents(); if (net.stale()) flashStatus('Connection to the room is stalling'); }
+    // (while the last freeze is shown again the room's own world is not the one on screen: it is still kept in step, and what happens in it goes unplayed)
+    if (net && LK.play && net.world === LK.real) { net.frame(null); drainEvents(LK.real); }
+    else if (net && net.world === world) { net.frame(me() && state.mode === 'play' ? buildCommand() : null); handleEvents(); if (net.stale()) flashStatus('Connection to the room is stalling'); }
     for (const m of world.soldiers) m.rpos = null; setArcAlpha(1);
   } else {
     if (simulating && !state.paused && !manual && !(TP.open && TP.held)) { acc += dt * simRate * (TP.open ? TP.rate : 1); let n = 0; while (acc >= STEP && n < 6) { simStep(); acc -= STEP; n++; } if (n === 6) acc = 0; }
@@ -1806,21 +1941,23 @@ function frame(now) {
     const alpha = clamp(acc / STEP, 0, 1); setArcAlpha(alpha);
     for (const m of world.soldiers) { if (!m.ppos || m.ppos.distanceToSquared(m.pos) > 9) { m.rpos = null; continue; } (m.rpos || (m.rpos = V3())).lerpVectors(m.ppos, m.pos, alpha); }
   }
+  if (LK.due) lkDue(); if (LK.play) lkFrame(gap); // the last freeze again: begun here, between two frames' ticks, and moved on by the time that has really passed
   reelAhead(gap); // the title's showreel: the cut to its next clip, or back to the ordinary battle
   if (state.attract && (world.result || world.time > 400)) { const m = state.mode; startBattle(0, { attract: true }); state.mode = m; } // it runs behind every menu: the screen stays what it was
   const s = mySoldier();
   bind(world); // the hands find the surfaces they hold with the sim's own geometry queries
   let animT = performance.now();
-  renderSoldiers(world, state.mode === 'play' || state.mode === 'intro' ? s : null, state.attract || state.watching ? null : mySide(), P.selected, dt);
+  renderSoldiers(world, state.mode === 'play' || state.mode === 'intro' ? s : null, state.attract || state.watching || LK.play ? null : mySide(), P.selected, dt);
   ANIM.ms += performance.now() - animT; ANIM.n++;
   if (world.giants) { renderGiants(world, s, dt); const ng = s && (state.mode === 'play' || state.mode === 'outro') && !state.paused ? nearestGiant(world, s.pos) : null, n = ng ? ng.near : 0; Audio.giantBreath(n * n, ng && ng.g ? panOf(giantHead(ng.g)) : 0, ng && ng.g ? ng.g.size : 1); dreadEl().style.opacity = (n * n * 0.85).toFixed(3); }
   else if (dreadDiv) { dreadDiv.style.opacity = 0; Audio.giantBreath(0); } // (the figures first: a blade in a giant is drawn on its figure)
   renderBlades(world, dt); renderGrenades(world, dt); renderFlags(world); renderGuns(scene, world, camera, s && !freecam && !state.watching && state.mode === 'play' ? s : null); if (world.vents) pulseVents();
   renderBlood(world, dt); goreVeil(s, dt);
   // (the battle behind a menu is nobody's own view: no hands and no weapon in front of the camera)
-  viewModel.visible = !freecam && !state.watching && !state.attract && !(s && s.mount != null); speedFx(null); FX.wind = FX.pull = 0; // updateCamera sets them again for your own view
+  viewModel.visible = !freecam && !state.watching && !state.attract && !LK.play && !(s && s.mount != null); speedFx(null); FX.wind = FX.pull = 0; // updateCamera sets them again for your own view
   if (freecam) { reelLensOff(); camera.position.copy(freecam.p); camera.lookAt(freecam.t); camera.fov = 50; camera.updateProjectionMatrix(); }
   else if (state.mode === 'intro') introCamera(dt);
+  else if (LK.play) lkCamera(dt);
   else if (state.mode === 'outro') outroCamera(dt);
   else if (state.watching) { watchCamera(dt); if (state.mode === 'play') watchHud(dt); }
   else if (state.attract && REEL.on) reelCamera(dt);
@@ -1831,12 +1968,12 @@ function frame(now) {
     renderAimMark(at || null, at ? markSize(camera.position.distanceTo(at)) : 0); }
   bladeAir(now);
   ribbons = renderLines(world, state.mode === 'play' && !freecam ? s : null); Audio.wind(FX.wind, FX.pull, gravOn() && (state.mode === 'play' || state.mode === 'outro'));
-  updateFx(dt);
+  updateFx(LK.play ? dt * LK.play.rate : dt); // (slowed with the replay: a beam is still there to be seen)
   if (SBX.S && TP.open && (SBX.lookT -= dt) <= 0) lookAtNow();
   if (SBX.lab) drawLab();
   if (drawHook && world && !skip) drawHook(world); // the sword lab's overlay (lab.js), laid on just before the picture is drawn
   // (asked again here: the cut is made further up in this very frame, and its first picture is the one that must wait)
-  if (!skip && bootDrawn && !(REEL.hold && state.attract && state.mode !== 'play') && !(performance.now() < FX.holdUntil)) { const rt0 = performance.now(); render(); const rms = +(performance.now() - rt0).toFixed(1); if (REEL.timing) { REEL.timing.drawMs = rms; REEL.timing.programs[2] = renderer.info.programs ? renderer.info.programs.length : 0; REEL.timing = null; } if (!titleShown) { const B = REEL.times.boot; if (!titleFrames) { B.draw1Ms = rms; B.draw1At = +rt0.toFixed(0); } else { B.draw2Ms = rms; B.litAt = +performance.now().toFixed(0); B.programs = renderer.info.programs ? renderer.info.programs.length : 0; } if (++titleFrames >= 2) { titleShown = true; $('title').classList.add('lit'); $('title').classList.remove('now'); } } } // a hold (a giant cut down): the last picture stays up while everything else runs on
+  if (!skip && bootDrawn && !(REEL.hold && state.attract && state.mode !== 'play') && !(performance.now() < FX.holdUntil)) { const rt0 = performance.now(); render(); if (CLIP.rec) clipFrame(); const rms = +(performance.now() - rt0).toFixed(1); if (REEL.timing) { REEL.timing.drawMs = rms; REEL.timing.programs[2] = renderer.info.programs ? renderer.info.programs.length : 0; REEL.timing = null; } if (!titleShown) { const B = REEL.times.boot; if (!titleFrames) { B.draw1Ms = rms; B.draw1At = +rt0.toFixed(0); } else { B.draw2Ms = rms; B.litAt = +performance.now().toFixed(0); B.programs = renderer.info.programs ? renderer.info.programs.length : 0; } if (++titleFrames >= 2) { titleShown = true; $('title').classList.add('lit'); $('title').classList.remove('now'); } } } // a hold (a giant cut down): the last picture stays up while everything else runs on
 }
 // the first picture is drawn: the title's logo and menu come in with it. Play is lit again, because a button not yet shown could not take the light when the title was set up
 // (the menu comes up at once, over a dark still of the room (style.css, `#title:not(.lit)`): the first picture builds every material and takes most of a second. The still gives way
@@ -1966,7 +2103,7 @@ const screens = ['title', 'modes', 'pause', 'end', 'settings', 'mp', 'giants', '
 // the title arrives with Play lit, so Enter, Space or the pad's A starts a battle; its menu rises in unless the motion setting is off
 function showOnly(id) {
   // a giants' fight that ended on your first death: its menu, not the end screen. Any other end of one offers the menu
-  if (id === 'end') { if (state.giantsGame && GI.died && !GI.shown) { openGiants(); return; } $('endGiants').hidden = !state.giantsGame; }
+  if (id === 'end') { if (state.giantsGame && GI.died && !GI.shown) { openGiants(); return; } $('endGiants').hidden = !state.giantsGame; lkButtons(); }
   for (const s of screens) $(s).hidden = s !== id; if (id === 'title') { Music.setMode('title'); /* every way back to the title, so a mode set on leaving a battle (end, low) never stays on it */ $('title').classList.toggle('still', !SET.motion); $('startBtn').focus({ preventScroll: true }); } }
 function togglePause(force) {
   if (state.mode !== 'play' && state.mode !== 'pause') return;
@@ -2361,7 +2498,7 @@ async function mpConnect() {
   const info = await probeServer(address || null);
   if (!info) return mpStatus(address ? 'No game server answers at that address.' : 'This page was not served by a game server: enter one’s address.', true);
   if (!info.multiplayer) return mpStatus('That server has multiplayer turned off.', true);
-  net = new NetClient({ rooms: renderRooms, room: onRoom, start: onNetStart, end: onNetEnd, gone: onNetGone, error: m => { MP.creating = false; mpStatus(m, true); flashStatus(m); }, closed: onNetClosed });
+  net = new NetClient({ rooms: renderRooms, room: onRoom, start: onNetStart, snap: onNetSnap, end: onNetEnd, gone: onNetGone, error: m => { MP.creating = false; mpStatus(m, true); flashStatus(m); }, closed: onNetClosed });
   try { await net.connect(address || null, name); } catch (e) { net = null; return mpStatus(e.message, true); }
   MP.info = info; mpStatus(''); showLobby();
 }
@@ -2398,13 +2535,15 @@ function onNetStart(m) {
   if (net.world && net.world.flags) net.world.flags.forEach(f => { f.carrier = null; }); // carriers come with the first snapshot
   startBattle(m.config.battle, { online: { world: net.world, pilot: m.watch ? -1 : m.pilot, watch: !!m.watch } });
 }
+// a snapshot from the room, as it arrived: into the rolling record of the battle's last seconds (lastkill.js)
+function onNetSnap(m) { if (LK.rec.on) { const t0 = performance.now(); recordSnap(LK.rec, m); lkCost(t0); } }
 function onNetEnd(m) {
   // the mirror never counted our shots: the server's totals replace them for the end screen
-  if (m.stats && me()) { me().stats = m.stats; if (state.result) state.score = (world.arena ? arenaScore : computeScore)(state.result.result, state.result.how); }
+  lkReal(() => { if (m.stats && me()) { me().stats = m.stats; if (state.result) state.score = (world.arena ? arenaScore : computeScore)(state.result.result, state.result.how); } });
 }
 // the room you were watching closed. On the end screen it is no news
 function onNetGone(msg) {
-  if (state.mode === 'end' || state.mode === 'outro') return;
+  if (state.mode === 'end' || state.mode === 'outro' || state.mode === 'replay') return;
   closeBattleMenus(); if (state.watching) backToLobby(); else if (state.mode === 'mp') showLobby();
   mpStatus(msg, true);
 }
@@ -2412,7 +2551,7 @@ function onNetClosed() {
   // a connection already let go of (Disconnect, perhaps a new one since) closes late and has nothing to say
   if (!net || net.ws) return;
   const was = state.online; net = null; connecting = null;
-  if (was && state.mode !== 'end' && state.mode !== 'outro') { closeBattleMenus(); toTitle(); try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { } $('titleNote').textContent = 'Lost the connection to the room.'; $('titleNote').hidden = false; }
+  if (was && state.mode !== 'end' && state.mode !== 'outro' && state.mode !== 'replay') { closeBattleMenus(); toTitle(); try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { } $('titleNote').textContent = 'Lost the connection to the room.'; $('titleNote').hidden = false; }
   else if (state.mode === 'mp') { mpView('mpConnect'); mpStatus('Disconnected from the server.', true); }
 }
 // one attempt at a time: a double click must not leave a second socket open, holding a client slot
@@ -2478,6 +2617,12 @@ window.__holdthat = {
     get on() { return sbxOn(); }, get scene() { return SBX.S ? SBX.S.scene.id : null; }, get recording() { return SBX.rec ? world.tick - SBX.rec.since : 0; }, get S() { return SBX.S; }, get lab() { return SBX.lab; }, panel: SBP },
   follow(id) { const s = world && world.soldiers[id]; if (s) follow(s); }, cycleFollow, toggleFree, // the watching camera's own moves
   step(n = 1) { for (let i = 0; i < n; i++) simStep(); },
+  // the last freeze's replay (lastkill.js): skipReplay() ends the one that is playing (true if one was), watchReplay() plays it from the end screen, saveClip() presses Save the clip;
+  // replay reads it: playing, plan (from, hit, to in ticks, seconds, final, the kill, the shots), tick, kind/on/look (the shot the camera is on), snaps and events kept, bytes the snapshots take,
+  // cost (ms the record took over n calls, and the worst), canSave (the file type, or null), clip (the file made: size, type, name), note
+  // recordReplay(false) stops this battle's record, for a check that measures what keeping it costs
+  skipReplay: () => lkDone(), watchReplay: () => lkPlay(false), saveClip: clipSave, recordReplay(on) { LK.rec.on = !!on && !!LK.rec.config; },
+  get replay() { const P = LK.play, p = LK.plan, g = LK.rig, id = s => (s ? s.id : null); return { playing: !!P, due: LK.due, on: LK.rec.on, plan: p ? { from: p.from, hit: p.hit, to: p.to, seconds: p.seconds, final: p.final, kill: { ...p.kill }, shots: p.shots.map(s => ({ t0: s.t0, t1: s.t1, kind: s.kind, on: s.on, look: s.look })) } : null, tick: P ? P.t : -1, rate: P ? P.rate : 1, kind: P ? g.kind : null, shotOn: P ? id(g.on) : null, look: P ? id(g.look) : null, why: P ? g.why : null, snaps: LK.rec.count, events: LK.rec.evCount, get bytes() { let n = 0; for (const x of LK.rec.snaps) if (x) n += x.s.byteLength + JSON.stringify({ ...x, s: 0 }).length; return n; }, cost: { ...LK.cost }, canSave: CLIP.type, saving: !!CLIP.rec, clip: LK.clip ? { size: LK.clip.size, type: LK.clip.type, name: LK.clip.name, share: LK.clip.share, blob: LK.clip.blob } : null, note: CLIP.note, caption: $('replay').hidden ? null : $('replayTag').textContent + ' · ' + $('replayLine').textContent }; },
   freezeLegs() { bind(world); return freezePart(mySoldier(), 'legs', null); }, // your legs, frozen as a hit freezes them: for a check that needs them so
   setManual(v) { manual = !!v; },
   subTick(u) { acc = clamp(+u || 0, 0, 0.999) * STEP; }, // with the clock held: draw the next frames `u` of a tick past the last one, as a real frame between two ticks is drawn (the sword lab measures there)

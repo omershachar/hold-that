@@ -43,7 +43,7 @@ export class NetClient {
       case 'room': this.room = m; this.h.room && this.h.room(m); break;
       case 'start': this.world = createMirror(m.config); if (m.snap) applySnapshot(this.world, { ...m.snap, ev: [] }, now()); this.lastSnap = now();
         this.pilot = m.pilot; this.side = m.side; this.config = m.config; this.h.start && this.h.start(m); break;
-      case 'snap': if (this.world) { applySnapshot(this.world, m, now()); this.lastSnap = now(); } break;
+      case 'snap': if (this.world) { applySnapshot(this.world, m, now()); this.lastSnap = now(); this.h.snap && this.h.snap(m); } break;
       case 'end': this.h.end && this.h.end(m); break;
       case 'pong': this.rtt = performance.now() - m.t0; break;
       case 'error': this.h.error && this.h.error(m.msg); break;
