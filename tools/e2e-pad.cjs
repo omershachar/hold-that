@@ -368,6 +368,15 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   check('pad: a PlayStation pad gets its own button names', ['Cross', 'L1', 'R2', 'L2', 'R1', 'Options', 'Share'].every(k => ps.includes(k)) && !ps.includes('LB'), ps.join(' '));
   await B(() => { __pad.id = 'Xbox 360 Controller (STANDARD GAMEPAD Vendor: 045e Product: 028e)'; });
 
+  /* ---------- the machine gun, on the Hull: B is the action. The bots sleep, the pilot is stood beside a free gun, and every press is the pad's ---------- */
+  await enter('tdm', { side: 0, map: 'hull', arms: 'standard' });
+  const gunAt = await B(() => { const b = __holdthat, w = b.world, s = b.player; for (const o of w.soldiers) if (o !== s && o.ai) o.ai.think = 99; const g = w.guns.find(g => g.by == null); window.__gun = g; s.contact = null; s.grab = false; s.vel.set(0, 0, 0); s.pos.copy(g.seat).addScaledVector(g.up, 1.5); b.step(1); return g.id; });
+  const seat = () => B(() => { const b = __holdthat, g = window.__gun; return { mount: b.player.mount, by: g.by === b.player.id, heat: +g.heat.toFixed(3), panel: !document.querySelector('#hud #gunhud').hidden }; });
+  await tap(BTN.B); await B(() => __holdthat.step(2)); await frames(page, 2); const onGun = await seat();
+  await down(BTN.RT); const mg = await B(() => { const b = __holdthat; let n = 0, last = b.lastShot; for (let i = 0; i < 40; i++) { b.step(1); if (b.lastShot !== last) { last = b.lastShot; if (last.weapon === 'mg') n++; } } return n; }); await up(BTN.RT); const hot = await seat();
+  await tap(BTN.B); await B(() => __holdthat.step(2)); await frames(page, 2); const offGun = await seat();
+  check('pad: beside the machine gun B takes it, RT held fires it shot after shot and it heats, and B leaves it', onGun.mount === gunAt && onGun.by && onGun.panel && mg >= 3 && hot.heat > onGun.heat && offGun.mount == null && !offGun.by && !offGun.panel, { gunAt, onGun, mg, hot, offGun });
+
   /* ---------- odd devices ---------- */
   // a device that is not really a pad: no standard mapping and an axis resting at full tilt must not spin the view or claim the input
   await toTitle(); await page.keyboard.press('KeyK');
