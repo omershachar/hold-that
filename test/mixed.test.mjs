@@ -93,7 +93,8 @@ test('a mixed world made for a star, the showreel\'s, still issues arms by place
 // (the team fight was six a side then)
 const PINS = {
   standard: [{ battle: 0, arms: 'standard' }, '866f5b44', 406, '201af5f7ec45', '1fdfd6dca421'],
-  sniper: [{ battle: 0, arms: 'sniper' }, '7797d413', 405, '2273ffb4016f', '3802325e610b'],
+  // (the sniper's events were taken again when tucked legs came to cover a cone, constants.TUCK: an M24's shot names the part it lands on, and beside the knees that is no longer the legs. The world's hash did not move; the events were 2273ffb4016f)
+  sniper: [{ battle: 0, arms: 'sniper' }, '7797d413', 405, '543ced12efb2', '3802325e610b'],
   grenadier: [{ battle: 'tdm', team: 6, arms: 'grenadier' }, 'cda810f6', 108, 'a29e3db618e8', '1b6d78441c5b'],
   twin: [{ battle: 'duel', map: 'forest', arms: 'twin' }, '6bd9e76f', 169, 'aa291c3184ca', '25e12fb0600f'],
 };

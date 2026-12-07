@@ -20,7 +20,7 @@
 // Each op answers with an `sbx` event: { op, ok, ...what it made or changed } or { op, ok: false, why }.
 // A table is module-wide: a rule op changes it for every world on the page. sandboxReset(w) puts back every number this world's rule ops changed.
 import { Quaternion } from 'three';
-import { V3, GRAV, LINE, TRIM, GIANT, STRIKE, SBX, R, H, HX, HY, SPHERE_R } from './constants.js';
+import { V3, GRAV, LINE, TRIM, GIANT, STRIKE, TUCK, SBX, R, H, HX, HY, SPHERE_R } from './constants.js';
 import { FOREST, OUR_ARMY, RIVAL_ARMY, TARGETS_ARMY } from './battles.js';
 import { LOADOUTS, DEV_LOADOUTS, issueLoadout } from './weapons.js';
 import { BOT_FOREST } from './forestbot.js';
@@ -36,7 +36,7 @@ import { releaseLine } from './line.js';
 import { lowerGuard } from './combat.js';
 
 // the tables a rule op may write, by the names the Tune knobs use (src/client/tune.js TABLES)
-const TABLES = { LINE, GRAV, TRIM, BOT_FOREST, GIANT, FOREST, WILDS, DEEPWOOD, STRIKE };
+const TABLES = { LINE, GRAV, TRIM, BOT_FOREST, GIANT, FOREST, WILDS, DEEPWOOD, STRIKE, TUCK };
 const KEY = /^[A-Za-z_]+(\.[A-Za-z0-9_]+){1,3}$/;
 
 /* ---- the command's field, sanitized: anything malformed is dropped, never thrown ---- */

@@ -161,6 +161,9 @@ export const WHIP = { after: 0.2, min: 16, gain: 2, window: 1.5, reach: 4, cone:
 export const KICK_POWER = 0.6;            // a kick in the air: no charge, this much of a full push
 export const KICK_BUFFER = 0.15;          // seconds a kick waits for something to kick
 export const LEGS_THAW = 20;              // seconds of game time until frozen legs work again, in the drills (the arena has its own, modes.LIMB_THAW)
+// The tuck: knees drawn up in front of the chest, where they take what lands on them (combat.zoneOf); frozen, they are a shield. They cover what is drawn (the client's rig: two legs about 0.8 m across, held a little above the middle), not the whole front of the body.
+// cone: how near the legs' own line a hit must land to be theirs (the cosine of the angle at the body's middle, about 28 degrees: a shot at the middle from 30 degrees off finds an arm). lift: how far that line points up from straight ahead (its share of up)
+export const TUCK = { cone: 0.88, lift: 0.28 };
 // frozen legs on a star: Push lets go and drifts off at this speed (m/s), whatever the command's power. clear: seconds nothing grabs or crawls you back, long enough to be off the star
 export const LEGS_DRIFT = { speed: 2, clear: 1.5 };
 // a live body spins (rad/s) and its pose sets how fast: kg m2 tucked, normal, arms out. Contact torque is scaled down from real
