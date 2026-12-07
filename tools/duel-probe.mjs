@@ -1,5 +1,5 @@
 // The forest 1v1 sword duel between two bots, with no browser: node tools/duel-probe.mjs [--a 2] [--b 1] [--seeds 10] [--map forest] [--from 1] [--fury 1] [--giants 0]
-// --a and --b are the two bots' levels as the menu counts them (1 Launchie, 2 Soldier, 3 Commander); A holds side 0, B side 1. Each seed is one whole duel, to its score or its time.
+// --a and --b are the two bots' levels as the menu counts them (1 Recruit, 2 Soldier, 3 Commander); A holds side 0, B side 1. Each seed is one whole duel, to its score or its time.
 // It prints wins and draws, the duel's length, the cuts by outcome (glance, a limb frozen, decisive: the torso or the head, so the whole suit), the mean closing speed
 // (the two suits' speed against each other at the tick of the hit, the swing not counted) of decisive cuts against glances, and the share of decisive cuts made from a standstill.
 // The numbers for judging the graded strike in a room with gravity (GRAV and STRIKE in constants.js, the duel's pass in forestbot.js).

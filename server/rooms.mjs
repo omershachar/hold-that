@@ -219,7 +219,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
   };
 
   wss.on('connection', (ws, req) => {
-    const c = { id: crypto.randomUUID().slice(0, 8), token: null, name: 'Launchie', ws, room: null, watching: false, tokens: RATE.burst, last: performance.now(), page: !!req.headers.origin }; // a browser page always names its origin; an agent or a script has none to name
+    const c = { id: crypto.randomUUID().slice(0, 8), token: null, name: 'Recruit', ws, room: null, watching: false, tokens: RATE.burst, last: performance.now(), page: !!req.headers.origin }; // a browser page always names its origin; an agent or a script has none to name
     // a client may bring back the token it was given before, to reclaim its seat after a dropped connection
     try { const t = new URL(req.url, 'http://x').searchParams.get('token'); if (t && /^[a-f0-9-]{36}$/.test(t)) c.token = t; } catch { }
     c.token ||= crypto.randomUUID();

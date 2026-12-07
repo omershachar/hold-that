@@ -82,3 +82,12 @@ test('an agent can take a seat on a multiplayer server', async () => {
   const o2 = (await call('observe')).now; assert.ok(o2.you.speed > 5 || o2.you.surface, `moving on the server: ${o2.you.speed}`);
   await call('leave'); await close();
 });
+
+test('battle_start takes recruit for the easiest level, and the old word launchie still starts the same battle', async () => {
+  const { call, close } = await connect();
+  const a = await call('battle_start', { battle: '1', difficulty: 'recruit', seed: 7 }); assert.ok(!a.error, a.error);
+  const b = await call('battle_start', { battle: '1', difficulty: 'launchie', seed: 7 }); assert.ok(!b.error, b.error);
+  assert.deepEqual(b, a);
+  assert.ok((await call('battle_start', { battle: '1', difficulty: 'cadet', seed: 7 })).error, 'a word that is no level is refused');
+  await close();
+});

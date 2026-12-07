@@ -22,7 +22,7 @@ export const ROOM_SIDE_LIMIT = 8;       // humans per side
 export const ROOM_WATCH_LIMIT = 16;     // watchers per room
 const NAME_MAX = 20;
 
-export const cleanName = v => String(v ?? '').replace(/[^\p{L}\p{N} _.\-']/gu, '').trim().slice(0, NAME_MAX) || 'Launchie';
+export const cleanName = v => String(v ?? '').replace(/[^\p{L}\p{N} _.\-']/gu, '').trim().slice(0, NAME_MAX) || 'Recruit';
 
 const PARTS = ['head', 'torso', 'arms', 'legs'];
 const KINDS = ['wall', 'star', 'gate'];

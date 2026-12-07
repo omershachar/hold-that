@@ -6,7 +6,7 @@ export const OUR_ARMY = { name: 'Kestrel Army', short: 'Kestrel', color: 0x4f9fd
 export const RIVAL_ARMY = { name: 'Condor Army', short: 'Condor', color: 0xc8431f };
 
 export const DIFF = [
-  { name: 'Launchie', enemyAcc: 0.8, enemyReact: 1.35, ourAcc: 1.15 },
+  { name: 'Recruit', enemyAcc: 0.8, enemyReact: 1.35, ourAcc: 1.15 },
   { name: 'Soldier', enemyAcc: 1, enemyReact: 1, ourAcc: 1 },
   { name: 'Commander', enemyAcc: 1.25, enemyReact: 0.8, ourAcc: 0.85 },
 ];

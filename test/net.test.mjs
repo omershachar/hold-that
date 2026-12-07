@@ -217,3 +217,9 @@ test('the online preview and predicted kick out of a fold: the mirror notes the 
   console.log(`kick out of a fold, ${n} moments: mirror off by ${(sum / n).toFixed(2)} m/s on average, ${worst.toFixed(2)} m/s at worst; with no note of the landing ${(naive / n).toFixed(2)} m/s ${JSON.stringify(worstAt)}`);
   assert.ok(n > 50); assert.ok(sum / n < 0.4, `${sum / n}`); assert.ok(worst < 2, `${worst}`); assert.ok(sum * 3 < naive, 'far better than not noting it');
 });
+
+test('A player with no name is called Recruit, and the easiest bot level has the same name.', async () => {
+  const { cleanName } = await import('../src/net/protocol.js'), { DIFF } = await import('../src/sim/battles.js');
+  assert.equal(cleanName(''), 'Recruit'); assert.equal(cleanName('<>'), 'Recruit'); assert.equal(cleanName(' Ada '), 'Ada');
+  assert.equal(DIFF[0].name, 'Recruit');
+});

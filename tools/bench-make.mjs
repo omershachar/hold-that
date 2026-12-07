@@ -3,7 +3,7 @@
 // recording is the world's config and seed, an empty step a tick, and the hashes. Something to film with
 // tools/bench-film.mjs when there is no recording of the owner's own.
 //   node tools/bench-make.mjs <duel|tdm|ctf|...> [--map forest] [--level 1] [--team 4] [--seconds 20] [--seed n] [--out clips/bench/<name>.json]
-// --level is the bots' level as the menu counts it: 1 Launchie, 2 Soldier, 3 Commander.
+// --level is the bots' level as the menu counts it: 1 Recruit, 2 Soldier, 3 Commander.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createWorld, step, drainEvents, stateHash, STEP } from '../src/sim/index.js';
