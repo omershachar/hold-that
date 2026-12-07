@@ -28,8 +28,10 @@ node tools/mcp-call.mjs battle_start '{"battle":"training"}'
 | `slash` | Cuts with the ice blade: at once, or, in a room with the real swing on, as a sweep that takes time, with the optional `style` 1 fast, 2 medium, 3 strong (it stays until another is picked). It cuts any rope the swing passes close to, yours or anyone's, which is the answer to `you.line_on_you`. A stray blade a rope touches catches on it, and the rope swings it into whoever it meets |
 | `throw_blade` | Throws the blade (once; carrying a flag, it throws the flag). A thrown blade stays in the suit it bites: in the legs it keeps them frozen until that suit is out, and it is taken by touching the frozen body |
 | `guard` | Holds the blade up (and draws it): it stops shots, cuts and throws from where you look, sends a shot back in its first 0.2 s, staggers a cutter in the same moment, and is knocked down for 0.6 s by a block after it |
-| `swap_weapon` | Says what is now in hand, or that nothing changed |
-| `look_at` | Turns toward something the pilot could find (a soldier in view, a gate, a toon, a star) and lands within about half a degree, not on the pixel |
+| `swap_weapon` | Says what is now in hand, or that nothing changed. There is no tool yet for a weapon by its number or the last one held |
+| `pick_arms` | Changes nothing now. With `arms: 'mixed'` every suit, yours too, is dealt a loadout each time it comes back |
+| The machine gun (the Hull) | `hold` beside it takes it and `fire` fires it; letting go of `hold`, or a `push`, leaves it. There is no tool for the Use action |
+| `look_at` | Turns toward something the pilot could find (a soldier in view, a gate, a squad, a star) and lands within about half a degree, not on the pixel |
 
 ## What `observe` reports
 

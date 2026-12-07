@@ -22,23 +22,26 @@ The one way anything touches the world, one a tick. A person's keys, an agent's 
 | `q` | `[x, y, z, w]` | Body orientation, a unit quaternion (camera frame: -Z forward, +Y head) |
 | `aim` | `[x, y, z]` | Unit look direction, in the world |
 | `move` | `[right, forward]`, each -1..1 | On a surface: crawl hand over hand. In the air: the trim jets |
-| `grab` | boolean | Close the hand on the nearest point. A pilot's fresh press within `MG.reach` (3 m) of a free machine gun's seat takes the gun instead (`canMount`); letting go leaves it |
-| `fire` | boolean | Fire the weapon in hand. With a grenade in hand it throws one. On a machine gun it fires the gun, and nothing else in the command is done but a `push`, which leaves the gun |
+| `grab` | boolean | Close the hand on the nearest point. A pilot's fresh press within `MG.reach` (3 m) of a free machine gun's seat takes the gun instead (`canMount`); letting go leaves a gun taken that way |
+| `fire` | boolean | Fire the weapon in hand. With a grenade in hand it throws one. On a machine gun it fires the gun, and nothing else in the command is done but `use` and a `push`, which leave the gun |
 | `tuck` | boolean | Knees up in front of the chest |
 | `charge` | 0..1 | How far the legs are coiled, for everyone else to see |
 | `autoCatch` | boolean, default true | Catch any surface you arrive at |
 | `trim` | boolean, default true | Let `move` fire the trim jets in the air |
 | `line` | -1, 1, 2 or 0 | The ropes while held: left hand, right hand, both, none |
 | `push` | `{ dir: [x, y, z], power: 0..1, kick? }` or null | **Edge.** Push off, on the tick it is released |
-| `takeover` | boolean | **Edge.** Jump into a toonmate once your suit is out |
-| `order` | `{ which: 0..4 or 'all', kind, star }` or null | **Edge.** Order a toon. `kind` is one of `follow`, `hold`, `gate`, `spread`, `lock`; `star` is an index or -1 |
+| `takeover` | boolean | **Edge.** Jump into a squadmate once your suit is out |
+| `order` | `{ which: 0..4 or 'all', kind, star }` or null | **Edge.** Order a squad. `kind` is one of `follow`, `hold`, `gate`, `spread`, `lock`; `star` is an index or -1 |
 | `slash` | boolean | **Edge.** Cut with the blade where you look |
 | `throw` | boolean | **Edge.** Throw the blade, or the flag you carry |
 | `swap` | boolean | **Edge.** Put the next weapon the loadout carries in your hand: `gun` or `m24`, `blade`, and `grenade` while any are left |
+| `slot` | 1..4, or 0 | **Edge.** Put the weapon at this place in `SLOTS` in your hand: 1 gun, 2 blade, 3 M24, 4 grenades. One you do not carry, or have none left of, is refused with `deny` |
+| `last` | boolean | **Edge.** Put the weapon you held before this one back in your hand; with none before it, the next one, as `swap` (`lastWeapon`) |
+| `use` | boolean | **Edge.** Take the free machine gun within `MG.reach`, and stay on it with no button held; on a gun, leave it. Anyone can, a bot too. On a map with guns and none in reach it is refused with `deny`; on any other map it does nothing |
 | `stow` | boolean | **Edge.** Put the weapon away, or take it back out |
 | `guard` | boolean | Held: the blade up in front of you, drawn if it is on your back. It stops shots, cuts and throws from inside a cone round your look, and while it is up you cannot cut, shoot or throw. On a fresh press, after it has been down 0.6 s, its first 0.2 s send a shot back along your look and stagger a cutter. A plain block knocks it down for 0.6 s. The whip goes through it. Numbers: `GUARD` in `constants.js` |
 | `style` | 0..3 | The swing's style: 1 fast, 2 medium, 3 strong (`STYLE_NAMES`, `STYLES`); anything else leaves it. A swing keeps the style it started with |
-| `arm` | string | **Edge.** In the range: a loadout id (`LOADOUTS`, `DEV_LOADOUTS`: `twin`, `blades`, `guns`, `standard`, `sniper`, `grenadier`) the suit is issued at once, whole. In a mixed battle (`arms: 'mixed'`): one of `MIXED.pick`, the pilot's loadout from now on. A suit issued under `MIXED.swapFor` (5 s) ago, with nothing frozen, thrown or lost and no flag, gets it at once (`arms`); otherwise it waits for the next suit (`armsNext`). Anywhere else, or an id that cannot be picked, is refused with `deny` |
+| `arm` | string | **Edge.** In the range: a loadout id (`LOADOUTS`, `DEV_LOADOUTS`: `twin`, `blades`, `guns`, `standard`, `sniper`, `grenadier`, `all`) the suit is issued at once, whole. In a mixed battle (`arms: 'mixed'`) it does nothing and says nothing: the arms are dealt. Anywhere else, or an id that cannot be picked, is refused with `deny` |
 | `sword` | number | **Edge.** The range only: every sword in the room is made this many metres long (`RANGE.sword`, held to 1-15; sets `world.sword`, which `swordOf` reads). 0 leaves it |
 | `sbx` | array | **Edge.** A sandbox world only (`createWorld({ sandbox: true })`, which a room server never passes): up to 8 ops, each sanitized (`sanitizeSbx`): `giant {at, size, fury, face}`, `bot {at, side, level}`, `target {at, mover}` (the range), `weapon {kind, at}`, `remove {id or giant}`, `set {id or giant, frozen, calm, fury, level, weapon, at}`, `gravity {g}`, `rule {key, value}` (a tuning table path), `clear {keep}`, `endless`; `set` also takes `face`, `vel` (at most `SBX.speed`), `hand`, `puppet` (its brain off) and `cmd` (guard, line, fire, slash, throw, at: a command for a puppet). Anywhere else it is refused with `deny` |
 
@@ -57,7 +60,7 @@ The one way the world reports back. Every event is `{ type, t, ...fields }`, whe
 | | `link`, `unlink` | `id`, and `lead` or `all` |
 | Gun | `shot` | `id, army, from, to, hit, part, absorbed, full`. `guarded`: a blade stopped it (`part` is null); `back`: it is a shot a guard sent back, and `id` is the guard. An M24's shot also has `weapon: 'm24'` and `through`: the ids of the suits frozen whole that it passed, nearest first. A machine gun's has `weapon: 'mg'`, and is a flash shot in every other way |
 | Machine gun | `mount` | `id, gun` (its place in `w.guns`). His ropes are let go and his guard lowered |
-| | `dismount` | `id, gun, why`: `let go`, `push`, `out` (frozen whole or in the arms) or `left` (his pilot went, or took another suit) |
+| | `dismount` | `id, gun, why`: `let go` (`use` again, or Grab released on a gun taken by Grab), `push`, `out` (frozen whole or in the arms) or `left` (his pilot disconnected) |
 | | `jam` | `gun, id`: its heat reached 1, and it will not fire for `MG.jam` (2 s) |
 | | `resupply` | `id, gun, n`: mounting refilled his grenades by `n`; not again for `MG.crate` (20 s) |
 | | `absorb`, `crack`, `freeze` | `id, part, at` (`crack` and `freeze` also `by`; `freeze` also `full`) |
@@ -78,11 +81,8 @@ The one way the world reports back. Every event is `{ type, t, ...fields }`, whe
 | | `burst` | `g, by, at, r, hit`: it burst, on its fuse or on touching a suit. `by` is the thrower, `r` the reach in metres, `hit` the ids of the suits reached |
 | Range | `targetBack` | `id` (a target suit) or `giant`: it stands again, whole, where it stood (`RANGE.back`, `RANGE.giantBack` s) |
 | Sandbox | `sbx` | `op, ok, ...`: what one sandbox op did (the thing it made or changed). `sandboxReset(world)` puts back the tables `rule` ops changed |
-
-**Scenes** (`src/sim/scenes.js`, from `src/sim/index.js`): a scene is `{ id, title, group, world, ops }`, a sandbox world's config and its `sbx` ops by tick. `playScene(scene, log, { tick, seed })` builds it and replays a command log (`{ t, p, c }` entries); `restartScene(scene)` is a fresh start; `undoScene(scene, log)` replays without the last `sbx` command, your own commands kept (the page logs them for two minutes of a scene; past that undo keeps the panel's changes only). A spawn op's `at` beyond a wall is put inside the room (`SBX.clear`); a `set` op's `at` is not; `recordScene` / `replayScene` keep and check `{ kind: 'hold-that-scene', v: 2, scene, world, seed, log, ticks, hashes }`: the seed, the config and the log, and nothing else.
-| | `arm` | `id, arms, hand`: the suit was issued a loadout by the `arm` command |
-| | `arms` | `id, pilot, arms, hand`: a mixed battle: the pilot's pick is in the suit's hands now |
-| | `armsNext` | `id, pilot, arms`: the pick waits for that suit's next issue |
+| Arms | `arm` | `id, arms, hand`: the suit was issued a loadout by the `arm` command |
+| | `arms` | `id, pilot, arms, hand`: a mixed battle: a suit that came back was dealt this loadout. `pilot` is -1 for a bot's |
 | | `sword` | `id, len`: every sword in the range is now `len` metres |
 | | `pickup` | `id, at`, and `b` (a loose blade) or `from` (a frozen body's own), or both with `stuck` (one that was in the body) |
 | | `draw`, `stow` | `id` (`draw` also `weapon`) |
@@ -128,6 +128,8 @@ The one way the world reports back. Every event is `{ type, t, ...fields }`, whe
 | Battle | `end` | `winner, how, by, time`. `winner` is a side, or -1 for a draw |
 | | `log` | `text, cls, side, pilot`. A line for the HUD; `side` and `pilot` say who may see it |
 
+**Scenes** (`src/sim/scenes.js`, from `src/sim/index.js`): a scene is `{ id, title, group, world, ops }`, a sandbox world's config and its `sbx` ops by tick. `playScene(scene, log, { tick, seed })` builds it and replays a command log (`{ t, p, c }` entries); `restartScene(scene)` is a fresh start; `undoScene(scene, log)` replays without the last `sbx` command, your own commands kept (the page logs them for two minutes of a scene; past that undo keeps the panel's changes only). A spawn op's `at` beyond a wall is put inside the room (`SBX.clear`); a `set` op's `at` is not; `recordScene` / `replayScene` keep and check `{ kind: 'hold-that-scene', v: 2, scene, world, seed, log, ticks, hashes }`: the seed, the config and the log, and nothing else.
+
 ## 1. The simulation
 
 Imported from `src/sim/index.js` and nowhere behind it. 60 Hz, seeded, deterministic: a world replays bit for bit from its seed and its commands.
@@ -151,11 +153,12 @@ Imported from `src/sim/index.js` and nowhere behind it. 60 Hz, seeded, determini
 | `tuneOf(s, w?)` | The table a forest bot reads: `BOT_FOREST`, or `BOT_FOREST` with its side's `w.botTune` on top |
 | `firearmOf(w, s)`, `grenadesOf(w, s)` | The firearm the soldier's loadout carries (`'gun'`, `'m24'` or null), and how many grenades it issues a suit. With no soldier: the world's loadout, and in a mixed battle the most grenades any suit is issued |
 | `isMixed(w)`, `armsOf(w, s)`, `loadoutOf(w, s)`, `carries(w, weapon, s)` | Whether this is a mixed battle; the id of the loadout this soldier fights with (`s.arms` there, the world's anywhere else); its `LOADOUTS` entry; whether it carries a weapon |
-| `MIXED`, `dealOf(w, s)` | A mixed battle's table: `pick` (what a pilot can pick, in the wire's order), `deal` (what a bot is issued, by its place in its toon), `unpicked` (`standard`), `swapFor`. `dealOf` is what a suit is issued next |
+| `MIXED`, `dealOf(w, s)` | A mixed battle's table: `deal` (the five loadouts a suit can be dealt), `pick` (the order they are numbered in on the wire), `place` (what the title's recorded battles issue instead, by a suit's place in its squad). `unpicked` and `swapFor` are no rule any more. `dealOf` is what a suit is issued next: one of `deal` by the world's dice, never the one it had |
+| `SLOTS`, `lastWeapon(s)` | The weapons by number (`gun`, `blade`, `m24`, `grenade`), which the command's `slot` counts from 1; the weapon `last` would draw |
 | `endlessLines(w)` | Whether a rope fired uses none up (`lines: 'endless'`) |
 | `HULL`, `hullLayout()` | The Hull's data and its layout `{ stars, pieces }`: octahedra `[x, y, z, half-diagonal]` and the ship's boxes `[x, y, z, size x, size y, size z, part]`. Both end up in `w.stars`; a piece has `part`, and the parts in `HULL.deck` are handholds no army holds (`minor`) |
-| `MG`, `w.guns`, `s.mount` | The machine gun's numbers (`constants.js`). `w.guns` exists only on a map that places guns (`HULL.guns`: one, on the bridge), each `{ id, pos, up, seat, muzzle, by, heat, jam, cd }`; `s.mount` is the gun a soldier is on, or null |
-| `gunInReach(w, s)`, `canMount(s)` | The free gun within reach, or null; whether his hands can take one (arms that work, nothing held; frozen legs do not matter). Only a pilot mounts |
+| `MG`, `w.guns`, `s.mount` | The machine gun's numbers (`constants.js`). `w.guns` exists only on a map that places guns (`HULL.guns`: one, on the bridge), each `{ id, pos, up, seat, muzzle, by, heat, jam, cd }`; `s.mount` is the gun a soldier is on, or null. `MG.bot` is how a bot uses one: how near it goes for a free gun, its burst, when it lets the gun cool, when it gets off |
+| `gunInReach(w, s)`, `canMount(s)` | The free gun within reach, or null; whether his hands can take one (arms that work, nothing held; frozen legs do not matter). Anyone mounts with `use`; only a pilot with Grab |
 | `m24Spread(w, s)`, `braced(s)` | The degrees an M24 spreads in this soldier's hands, and whether they are braced (holding a surface or a body, or on frozen legs): braced, it has none unless just kicked |
 | `M24`, `GRENADE` | The two weapons' numbers (`constants.js`). An M24 fires every 1.5 s, goes through suits frozen whole and locks the first live suit whole wherever it lands; a grenade bursts after 2 s or on a suit, and on every side locks a suit within 1.6 m and freezes the part facing it out to 4 m |
 | `giantTop(g)` | The highest a giant's hand reaches, a leap included. A pilot above it can only be shaken or felled out of the tree |
@@ -167,7 +170,7 @@ Imported from `src/sim/index.js` and nowhere behind it. 60 Hz, seeded, determini
 | `battle` | `0`, `1`, `2` (the drills), `'train'`, `'versus'`, `'duel'`, `'tdm'`, `'ctf'`, `'survival'` | `0` |
 | `diff` | `0`, `1`, `2` | `1` |
 | `map` | `'sphere'`, `'deep'`, `'steel'`, `'hull'` (The Hull: a round room 180 m gate to gate, over the top of a ship) | `'sphere'` |
-| `arms` | `'standard'` (gun and blade), `'guns'`, `'blades'`, `'sniper'` (M24 and blade), `'grenadier'` (gun, blade and two grenades), `'mixed'` (every soldier one of those five; not in the range or a sandbox world) | `'standard'` |
+| `arms` | `'standard'` (gun and blade), `'guns'`, `'blades'`, `'sniper'` (M24 and blade), `'grenadier'` (gun, blade and two grenades), `'all'` (gun, blade, M24 and two grenades), `'mixed'` (every suit is dealt one of the first five each time it is issued; not in the range or a sandbox world) | `'standard'` |
 | `lines` | `true`, `false` (no ropes) or `'endless'`: a rope fired uses none up, so a soldier in flight is never out of them | `true` |
 | `swing` | boolean, an experiment: a cut is a blade swept through an arc over time | `false` |
 | `gravity` | m/s² downward along -Y on every free body, `0` to `GRAV.most`. Under it a held rope pulls (it burns the tank, `s.gas`), a press of `tuck` is a roll, a hard landing freezes, and the move keys walk on the ground (`GRAV`) | the room's: `0` in every room but the dev rooms `forest`, `wilds` and `deepwood` |
@@ -193,7 +196,7 @@ The server is configured by environment variables only: `server/serve.mjs`, and 
 
 ## 3. The server over a WebSocket
 
-`ws://<host>/ws`, JSON messages, each with a type in `t`. The server steps the world at 60 Hz and sends a snapshot at 20 Hz; a client builds a mirror world from the config it is given and copies snapshots into it. `PROTOCOL` in `src/net/protocol.js` is the version, 15 today, and a client that reads a different one in `welcome` should stop. [MULTIPLAYER.md](MULTIPLAYER.md) has the behaviour: lobbies, drops, watching, what is predicted.
+`ws://<host>/ws`, JSON messages, each with a type in `t`. The server steps the world at 60 Hz and sends a snapshot at 20 Hz; a client builds a mirror world from the config it is given and copies snapshots into it. `PROTOCOL` in `src/net/protocol.js` is the version, 19 today, and a client that reads a different one in `welcome` should stop. [MULTIPLAYER.md](MULTIPLAYER.md) has the behaviour: lobbies, drops, watching, what is predicted.
 
 To take back a seat after a dropped connection, connect to `/ws?token=<the token from welcome>`.
 
@@ -203,7 +206,7 @@ To take back a seat after a dropped connection, connect to `/ws?token=<the token
 |---|---|---|
 | `hello` | `name` | Sent after `welcome`. Names are cleaned and cut to 20 characters |
 | `list` | | Asks for the public rooms |
-| `create` | `battle, diff, map, arms, lines, swing, team, public` | Makes a room and joins it. All optional; `public` defaults to true. `map` is a key of `MAPS`, `arms` of `LOADOUTS` (`mixed` included), `lines` true, false or `'endless'`; anything else is the default |
+| `create` | `battle, diff, map, arms, lines, swing, team, public` | Makes a room and joins it. All optional; `public` defaults to true. `map` is a key of `MAPS`, `arms` of `LOADOUTS` (`mixed` and `all` included), `lines` true, false or `'endless'`; anything else is the default |
 | `join` | `code` | The room's four-letter code. Works on a battle in progress |
 | `watch` | `code` | In the room with no seat |
 | `side` | `side` (0 or 1) | In the lobby of a two-sided battle |
@@ -228,7 +231,7 @@ To take back a seat after a dropped connection, connect to `/ws?token=<the token
 | `left` | The answer to `leave` |
 | `pong` | `t0` |
 
-A snapshot is `{ tick, time, s, pilots, gates, orders, mop, blades, arena, result, called, lines?, arcs?, grenades?, gren?, arms?, pick?, guns? }`. `s` is every soldier as 15 numbers: position, velocity, orientation, a flags word, spin, and the body it holds. `encodeSnapshot` and `applySnapshot` in `src/net/protocol.js` are the definition of every field. `arcs`, while a blade is in the air, is one row a swing: `[soldierId, t0, ax, ay, az, dx, dy, dz, style]`, and in a room with gravity three more, `wind` (its wind-up ticks, 0 when chained; the magnet may stretch or shorten it), `lift` (radians the chop is turned up in its plane) and `peakAt` (the share of the sweep before its fastest point, 0.5 unless the magnet moved it). `grenades`, while any is in the air, is one row a grenade: `[id, x, y, z, vx, vy, vz, fuse, thrower]`; `gren`, in a battle whose loadout issues grenades, is how many each soldier has left, in soldier order. `arms` and `pick`, in a mixed battle only, are each soldier's loadout and each pilot's pick as places in `MIXED.pick` (`pick` is -1 until there is one). `guns`, on a map with guns, is one row a gun: `[gunner's id or -1, heat, seconds of jam left]`.
+A snapshot is `{ tick, time, s, pilots, gates, orders, mop, blades, arena, result, called, lines?, arcs?, grenades?, gren?, arms?, guns? }`. `s` is every soldier as 15 numbers: position, velocity, orientation, a flags word, spin, and the body it holds. `encodeSnapshot` and `applySnapshot` in `src/net/protocol.js` are the definition of every field. `arcs`, while a blade is in the air, is one row a swing: `[soldierId, t0, ax, ay, az, dx, dy, dz, style]`, and in a room with gravity three more, `wind` (its wind-up ticks, 0 when chained; the magnet may stretch or shorten it), `lift` (radians the chop is turned up in its plane) and `peakAt` (the share of the sweep before its fastest point, 0.5 unless the magnet moved it). `grenades`, while any is in the air, is one row a grenade: `[id, x, y, z, vx, vy, vz, fuse, thrower]`; `gren`, in a battle whose loadout issues grenades, is how many each soldier has left, in soldier order. `arms`, in a mixed battle only, is the loadout each soldier was dealt, as its place in `MIXED.pick`. `guns`, on a map with guns, is one row a gun: `[gunner's id or -1, heat, seconds of jam left]`.
 
 **Limits.** A message is at most 16 KB. Each connection may send 120 messages a second, with a burst of 240; the rest are dropped unanswered. A connection may make one room every 2 seconds. Eight people a side (one in a duel) and sixteen watchers a room.
 
@@ -242,5 +245,5 @@ A snapshot is `{ tick, time, s, pilots, gates, orders, mop, blades, arena, resul
 | Seeing | `observe`, `tactical_map`, `wait` |
 | Looking | `look`, `look_at`, `set_down` |
 | Moving | `push`, `crawl`, `hold`, `auto_catch`, `tuck`, `line`, `stow` |
-| Fighting | `fire`, `slash`, `guard`, `throw_blade`, `swap_weapon` |
+| Fighting | `fire`, `slash`, `guard`, `throw_blade`, `swap_weapon`, `pick_arms` (changes nothing now: a mixed battle deals the arms) |
 | Commanding | `order`, `takeover` |

@@ -3,6 +3,17 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.22.0', date: '2026-12-07', items: [
+    'One Modes screen sets up a battle: a card with a picture for every mode and every room. Play starts the last one you set up.',
+    'Team fights are four against four, each side drawn as figures you can add to or take from.',
+    'The Hull comes first: take its machine gun with F, and leave it with F. Bots take it too.',
+    'New arms, All weapons: the gun, the blade, the rifle and grenades on 1 to 4, and Tab brings back the last one.',
+    'Mixed arms deal everyone, you too, a new weapon each time they come back.',
+    'H shows a small card of your keys over the battle, and the battle goes on behind it.',
+    'A battle opens with your own weapon drawn into your hand.',
+    'Squads moved to 5 to 9 and 0 for all of them, and the map to the key under Esc.',
+    'A new logo.',
+  ] },
   { v: '0.21.0', date: '2026-12-07', items: [
     'The game has a new name and mark: Stillfall.',
     'A new title: the battle plays behind one big Play, which starts your drill at once. Modes, Multiplayer, Training and Settings sit under it.',
