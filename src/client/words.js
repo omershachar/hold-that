@@ -433,7 +433,7 @@ export const KEYCARD = [
     { id: 'rolls', does: 'roll the view', if: 'roll' },
   ]],
   ['Weapons', [
-    { id: 'fire', does: 'fire · cut' },
+    { id: 'fire', does: 'fire · cut', gunOnly: 'fire', bladeOnly: 'cut' },
     { id: 'blade', does: 'blade · hold to guard', if: 'blade' },
     { id: 'scope', does: 'scope', if: 'scope' },
     { id: 'swap', name: 'Swap', does: 'next weapon', if: 'swap' },
@@ -467,9 +467,9 @@ const TOGETHER = { move: () => kbdMove(), ropes: f => f === 'pad' ? kbd('lineR')
 // a row's key caps for the device in hand, or nothing when that device has no control for it (a phone has no map key, a pad no roll)
 // (a phone reaches the card through the pause, whose own row says so: it gets no row for the card itself)
 export const keyCap = (id, f = form()) => TOGETHER[id] ? TOGETHER[id](f) : f === 'touch' && id === 'help' ? '' : f === 'key' ? (FIXED[id] ? chip(FIXED[id]) : KEY[id] ? kbd(id) : '') : (f === 'pad' ? padName(id) : touchName(id)) ? kbd(id) : '';
-// the card's markup. a: what this battle has (ropes, blade, swap, scope, style, roll, own, squads), grav (a room with gravity)
+// the card's markup. a: what this battle has (ropes, gun, blade, swap, scope, style, roll, own, squads), grav (a room with gravity)
 export const keyCard = (a = {}) => { const f = form(), has = { ...a, squadKeys: a.squads && f !== 'touch' };
-  return KEYCARD.map(([head, rows]) => { const li = rows.filter(r => !r.if || has[r.if]).map(r => [keyCap(r.id, f), (a.grav && r.grav) || r.does]).filter(([cap]) => cap).map(([cap, does]) => `<li><span class="caps">${cap}</span><span>${does}</span></li>`).join(''); return li ? `<section><h3>${head}</h3><ul>${li}</ul></section>` : ''; }).join(''); };
+  return KEYCARD.map(([head, rows]) => { const li = rows.filter(r => !r.if || has[r.if]).map(r => [f === 'touch' && r.id === 'fire' && a.gun === false ? chip('Cut') : keyCap(r.id, f), (a.grav && r.grav) || (!a.blade && r.gunOnly) || (a.gun === false && r.bladeOnly) || r.does]).filter(([cap]) => cap).map(([cap, does]) => `<li><span class="caps">${cap}</span><span>${does}</span></li>`).join(''); return li ? `<section><h3>${head}</h3><ul>${li}</ul></section>` : ''; }).join(''); };
 /* A room with gravity: the HUD's words there. Nothing here is read in a room without gravity.
    s is the pilot's soldier as the sim has it (contact, grab, crawl, line, line2, gas); stunned: a stagger is running */
 // what a surface is called: a box by its part (a trunk a giant tore down is a stump; a box with no part, or one this table does not know, is a block); the room's own

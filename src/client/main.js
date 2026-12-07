@@ -2212,7 +2212,7 @@ const cardUp = () => state.mode === 'play' && helpReturn === 'play' && !$('help'
 function renderHelp() {
   // what this battle has, or from the title what the menus are set to: a row for a thing that is not there is left out
   const title = helpReturn === 'title', arms = title ? (picksFor(SET.arms) ? myPick(SET) : SET.arms) : armsOf(world, me() && me().soldier), carries = (LOADOUTS[arms] || LOADOUTS[DEFAULT_ARMS]).carries, grav = !title && gravOn();
-  $('helpKeys').innerHTML = keyCard({ ropes: title ? SET.lines !== 'off' : world.lines !== false, blade: carries.includes('blade'), swap: carries.length > 1, scope: carries.includes('m24'), style: title ? !!SET.swing : styleMine(),
+  $('helpKeys').innerHTML = keyCard({ ropes: title ? SET.lines !== 'off' : world.lines !== false, gun: carries.some(w => w !== 'blade'), blade: carries.includes('blade'), swap: carries.length > 1, scope: carries.includes('m24'), style: title ? !!SET.swing : styleMine(),
     roll: !!SET.rollKeys, own: title || !state.online, squads: !grav, grav });
   const live = helpReturn === 'play'; $('help').classList.toggle('live', live); $('helpClose').hidden = live; $('helpShut').innerHTML = live ? say(WORDS.help.shut) : '';
 }
