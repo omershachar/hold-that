@@ -1575,7 +1575,7 @@ function reelEnd() { const m = state.mode; startBattle(0, { attract: true }); st
 function reelBegin() {
   // (the clip it opens on is one whose start is soon stepped to, so the first picture anybody sees is the reel's: the best clip may start 45 s into its battle, a second of black away)
   // (hold-that.reel stored as false: no reel on this browser. The browser checks open their pages so, and name the one page that is to play it)
-  const n = REEL.clips.length && !reelCalm() && store.get('reel', true) ? reelFirst(REEL.clips) : -1, c = REEL.clips[n]; if (!c) { startBattle(0, { attract: true }); return; }
+  const n = REEL.clips.length && !reelCalm() && !WATCH_LINK && store.get('reel', true) ? reelFirst(REEL.clips) : -1, c = REEL.clips[n]; if (!c) { startBattle(0, { attract: true }); return; }
   const B = REEL.times.boot, t0 = performance.now(), w = clipWorld(c), t1 = performance.now(); REEL.done = 0; B.clip = n; B.at = +t0.toFixed(0); B.worldMs = +(t1 - t0).toFixed(1);
   const there = catchUp(w, c.from, { ms: REEL_BOOT[isTouch ? 1 : 0], now: () => performance.now() }), t2 = performance.now(); B.stepMs = +(t2 - t1).toFixed(1); B.stepped = w.tick; B.there = there;
   if (there) { startBattle(0, { attract: true, world: w, reel: n }); B.startMs = +(performance.now() - t2).toFixed(1); } else { startBattle(0, { attract: true }); REEL.next = { i: n, world: w, ready: false }; }
@@ -2383,11 +2383,14 @@ $('mpLeave').addEventListener('click', () => { Audio.click(); net && net.send({ 
 if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
 // the page's own server decides whether diagnostics are collected: off unless its operator turned them on
 if (location.protocol.startsWith('http')) probeServer(null).then(info => { if (info && info.diagnostics) enableDiagnostics(); });
-renderChips(); renderStandings(); showOnly('title'); reelBegin(); state.mode = 'title'; bootPaint(); // (the first title of a visit opens on the showreel; every later one on the ordinary battle)
+// (the first title of a visit opens on the showreel; every later one on the ordinary battle. Not under a watch link: that visitor is on the way into somebody's room, and a clip stepped to its start
+// behind the Multiplayer screen only kept a slow phone from connecting)
+const WATCH_LINK = new URLSearchParams(location.search).get('watch');
+renderChips(); renderStandings(); showOnly('title'); reelBegin(); state.mode = 'title'; bootPaint();
 requestAnimationFrame(frame);
 window.addEventListener('visibilitychange', () => { Audio.pageShown(); if (document.hidden) releaseTouch(); if (document.hidden && state.mode === 'play' && !state.watching) togglePause(true); });
 // ?watch=CODE: straight into that room as a watcher. A room that is not there says so on the Multiplayer screen
-{ const code = new URLSearchParams(location.search).get('watch'); if (code) openMp().then(connectOnce).then(() => { if (net) watchCode(code); }); }
+{ const code = WATCH_LINK; if (code) openMp().then(connectOnce).then(() => { if (net) watchCode(code); }); }
 
 /* ================= debug hook (used by the headless browser tests) ================= */
 window.__holdthat = {

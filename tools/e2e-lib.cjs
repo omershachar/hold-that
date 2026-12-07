@@ -70,4 +70,4 @@ async function standalone(name, checks, settings = null) {
 }
 const run = (...a) => standalone(...a).catch(e => { console.error(e); process.exit(2); });
 
-module.exports = { ARGS, GPU, launch, wait, frames, seedSettings, seedReelOff, flownPlayers, outByGiant, openDuel, run };
+module.exports = { ARGS, GPU, SLOW, launch, wait, frames, seedSettings, seedReelOff, flownPlayers, outByGiant, openDuel, run };

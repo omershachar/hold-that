@@ -413,18 +413,22 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   const hostView = await B(mpA, () => !document.getElementById('mpStart').hidden), guestView = await B(mpB, () => ({ start: !document.getElementById('mpStart').hidden, room: !document.getElementById('mpRoom').hidden, mode: __holdthat.state.mode }));
   check('only the host can start', hostView && !guestView.start && guestView.room, { hostView, guestView });
   await shot(mpA, '09-mp-room');
+  // a charge is not private: the other browser is told while a bot holds one, before its push. It is noted in the page as each snapshot writes it into the mirror, from the first picture of
+  // the room's battle (the title's own battle behind the lobby has bots too, and is not the mirror). A coil lasts 0.25 s: drawn in software on two cores that battle is a picture every three
+  // seconds, and neither a poll nor a picture fell inside one (0 of 11 pictures in 33 s). The legs it folds are read below on a charge that is held, which a slow page does draw
+  await B(mpA, () => { const see = window.__coil = { bots: 0, charges: 0 }; __holdthat.onDraw(w => { if (!__holdthat.state.online) return; __holdthat.onDraw(null);
+    for (const s of w.soldiers) if (s.pilot == null) { let v = s.charge; see.bots++; Object.defineProperty(s, 'charge', { enumerable: true, configurable: true, get: () => v, set: x => { if (x > 0 && !(v > 0)) see.charges++; v = x; } }); } }); });
   await mpA.click('#mpStart');
   for (const pg of [mpA, mpB]) await pg.waitForFunction(() => __holdthat.state.mode === 'intro' || __holdthat.state.mode === 'play', null, { polling: 250, timeout: 5000 }).catch(() => { });
   for (const pg of [mpA, mpB]) await B(pg, () => __holdthat.skipIntro());
   const sb = await B(mpB, () => { const b = __holdthat; return { online: b.state.online, mode: b.state.mode, side: b.pilot.side, pilots: b.world.pilots.length, facing: b.camera.getWorldDirection(new b.THREE.Vector3()).z, army: document.getElementById('armyName').textContent }; });
   check('both are in the same online battle; the Condor player faces the other way', sb.online && sb.mode === 'play' && sb.side === 1 && sb.pilots === 2 && sb.facing > 0.5 && /Condor/.test(sb.army), sb);
-  // a charge is not private: the other browser is told while it is held, and draws a bot's coil before its push
-  // (each is noted when seen: on a slow renderer a frame may never fall inside one 0.25 s coil, and the legs ease in by the frame)
-  const coilSeen = await mpA.waitForFunction(() => { const see = window.__coil ||= {}; for (const s of __holdthat.world.soldiers) if (s.pilot == null) { if (s.charge > 0) see.charge = true; if (s.legs && s.legs.crouch > 0.05) see.crouch = true; } return see.charge && see.crouch; }, null, { polling: 30, timeout: 20000 }).then(() => true).catch(() => false);
-  check('a bot\'s legs coil before it pushes, in another browser\'s mirror', coilSeen);
+  // (bots: the mirror's bots being read; charges: the charges a snapshot has begun on them so far)
+  const coilSeen = await mpA.waitForFunction(() => __coil.charges > 0, null, { polling: 100, timeout: 20000 }).then(() => true).catch(() => false);
+  check('a bot\'s charge before it pushes reaches another browser\'s mirror', coilSeen, await B(mpA, () => window.__coil));
   await mpB.mouse.click(640, 360); await mpB.keyboard.down('Space');
-  const crouchSeen = await mpA.waitForFunction(() => __holdthat.world.pilots.find(p => p.side === 1).soldier.charge > 0, null, { polling: 50, timeout: 15000 }).then(() => true).catch(() => false);
-  check('holding a charge in one browser reaches that body in the other', crouchSeen);
+  const crouchSeen = await mpA.waitForFunction(() => { const s = __holdthat.world.pilots.find(p => p.side === 1).soldier; return s.charge > 0 && !!s.legs && s.legs.crouch > 0.05; }, null, { polling: 50, timeout: 60000 }).then(() => true).catch(() => false);
+  check('holding a charge in one browser reaches that body in the other, and its legs coil there', crouchSeen);
   await mpB.keyboard.up('Space'); await wait(1500);
   const seen = await B(mpA, () => { const w = __holdthat.world, b = w.pilots.find(p => p.side === 1).soldier; return { speed: +b.vel.length().toFixed(1), z: +b.pos.z.toFixed(1) }; });
   check('a push in one browser shows up in the other', seen.speed > 5 || seen.z > -57, seen); // flying, or already landed somewhere else (a slow page may not have drawn the move yet)

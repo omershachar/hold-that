@@ -3,7 +3,7 @@
 // player whose rope is being watched, and in two checks stands in for a moment the server cannot be asked for (a suit frozen, a soldier dormant). A battle's end is on a server of its own here, as in e2e-flow.cjs,
 // since the check runs its clock out. The pad is a stub, as in e2e-pad.cjs. One check waits out the minute an empty room lives.
 //   node tools/e2e-watch.cjs <url>        CHROME=<binary> uses another Chromium. tools/e2e.cjs runs it too
-const { wait, frames } = require('./e2e-lib.cjs');
+const { wait, frames, SLOW } = require('./e2e-lib.cjs');
 
 const until = (page, fn, ms = 15000, arg) => page.waitForFunction(fn, arg, { polling: 100, timeout: ms }).then(() => true, () => false);
 const shows = (page, id, ms = 15000) => until(page, id => !document.getElementById(id).hidden, ms, id);
@@ -21,7 +21,7 @@ async function watchChecks({ browser, url, check, watch }) {
   const toLobby = async (page, name) => { await page.click('#mpBtn'); await page.fill('#mpName', name); await page.click('#mpConnectBtn'); return shows(page, 'mpLobby'); };
   const makeRoom = async (page, battle = 'tdm') => { await page.click(`#mpBattle button[data-v="${battle}"]`); await page.click('#mpCreate'); await shows(page, 'mpRoom'); return page.evaluate(() => document.getElementById('mpRoomCode').textContent); };
   const intoPlay = async page => { await until(page, () => __holdthat.state.mode === 'intro' || __holdthat.state.mode === 'play'); await page.keyboard.press('Enter'); return until(page, () => __holdthat.state.mode === 'play'); };
-  const watching = page => until(page, () => { const b = __holdthat; return b.state.watching && b.state.mode === 'play' && b.world.tick > 0; }, 30000);
+  const watching = (page, ms = 30000) => until(page, () => { const b = __holdthat; return b.state.watching && b.state.mode === 'play' && b.world.tick > 0; }, ms);
   const following = page => page.evaluate(() => __holdthat.watch.following);
   const who = page => page.evaluate(() => document.getElementById('watchWho').textContent);
   const moved = (page, from) => until(page, from => __holdthat.watch.following !== from, 8000, from);
@@ -123,14 +123,16 @@ async function watchChecks({ browser, url, check, watch }) {
   check('watch: and the room is still going for its players', await worldMoves(host) && await host.evaluate(() => __holdthat.state.mode === 'play'));
   await listRow(eye, code); check('watch: the list says nobody is watching again, and the two players are still there', await until(eye, code => { const b = document.querySelector(`#mpRooms button[data-watch="${code}"]`), td = b && [...b.closest('tr').children].map(c => c.textContent); return td && td[3] === '2' && td[4] === '0'; }, 8000, code));
   await eye.fill('#mpCode', code); await eye.click('#mpWatch'); check('watch: the room-code field\'s real Watch goes straight into a running battle', await watching(eye) && await worldMoves(eye));
+  // A page opened by a ?watch= link is on the Multiplayer screen at once, and connects when its first picture is drawn: one frame of 50 to 85 s on a runner (SLOW, e2e-lib.cjs), 24 s on two
+  // cores here. So both links wait that long for what the link does; a wait of 30 s, and of 15 s, ended inside that frame, and the world read then was the title's
   const late = await open(`${url}?watch=${code}`);
-  { const inside = await watching(late) && await late.evaluate(() => __holdthat.pilot == null && document.getElementById('title').hidden && document.getElementById('mp').hidden), moves = await worldMoves(late);
+  { const inside = await watching(late, SLOW) &&await late.evaluate(() => __holdthat.pilot == null && document.getElementById('title').hidden && document.getElementById('mp').hidden), moves = await worldMoves(late);
     check('watch: ?watch=CODE goes straight in, and the world moves there', inside && moves, { inside, moves }); }
   { const l0 = await following(late); await late.keyboard.press('ArrowRight'); const cyc = await moved(late, l0);
     await late.keyboard.press('Space'); await late.keyboard.press('KeyE'); await wait(300); check('watch: there a real key cycles too, and Space and E send no commands', cyc && commands(late).length === 0, { cyc, sent: [...new Set(late.sent.map(m => m.t))] }); }
   await late.keyboard.press('Tab'); check('watch: the room counts both watchers', await until(late, () => /2 watching/.test(document.getElementById('watchlist').textContent), 5000));
   await late.keyboard.press('Tab');
-  const nope = await open(`${url}?watch=ZZZZ`); check('watch: ?watch= for a room that is not there says so on the Multiplayer screen', await until(nope, () => /No room/.test(document.getElementById('mpStatus').textContent) && !document.getElementById('mpLobby').hidden));
+  const nope = await open(`${url}?watch=ZZZZ`); check('watch: ?watch= for a room that is not there says so on the Multiplayer screen', await until(nope, () => /No room/.test(document.getElementById('mpStatus').textContent) && !document.getElementById('mpLobby').hidden, SLOW));
   await nope.fill('#mpCode', 'abc'); await nope.click('#mpWatch'); check('watch: a code that is no code gets the plain answer', await until(nope, () => /four letters/.test(document.getElementById('mpStatus').textContent), 5000));
   await nope.context().close();
 
@@ -153,7 +155,7 @@ async function watchChecks({ browser, url, check, watch }) {
     await host.context().close().catch(() => { }); await guest.context().close().catch(() => { });
     host = await open(); guest = await open(); await toLobby(host, 'Hostess'); code = await makeRoom(host);
     await toLobby(guest, 'Guesty'); await guest.fill('#mpCode', code); await guest.click('#mpJoin'); await shows(guest, 'mpRoom');
-    for (const p of [eye, late]) { await p.goto(`${url}?watch=${code}`); await p.waitForFunction(() => window.__holdthat && __holdthat.state.mode !== undefined, null, { polling: 250, timeout: 240000 }); await p.evaluate(() => { const b = __holdthat; b.QUALITY[0].scale = 0.3; b.applyQuality(0, 'watch checks'); }); await until(p, () => /You are watching/.test(document.getElementById('mpRoomNote').textContent), 60000); }
+    for (const p of [eye, late]) { await p.goto(`${url}?watch=${code}`); await p.waitForFunction(() => window.__holdthat && __holdthat.state.mode !== undefined, null, { polling: 250, timeout: 240000 }); await p.evaluate(() => { const b = __holdthat; b.QUALITY[0].scale = 0.3; b.applyQuality(0, 'watch checks'); }); await until(p, () => /You are watching/.test(document.getElementById('mpRoomNote').textContent), SLOW); }
     await host.click('#mpStart'); await Promise.all([intoPlay(host), intoPlay(guest)]); for (const p of [eye, late]) await watching(p);
   };
 
