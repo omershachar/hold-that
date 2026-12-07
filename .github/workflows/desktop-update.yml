@@ -1,0 +1,81 @@
+name: Desktop update proof
+# By hand: proves on a real Windows machine that (a) a new installer run over an installed old release replaces it and
+# keeps the player's saves, and (b) an installed game with a feed address fetches a newer version and installs it on
+# closing. The versions are made up here, in the runner's working copy only. tools/desktop-update-check.cjs is each step.
+on:
+  workflow_dispatch:
+    inputs:
+      old: { description: "The released version a player has installed (its tag without the v)", default: "0.21.0" }
+permissions: { contents: read }
+
+jobs:
+  windows:
+    name: Installer over an old release, then an update from a feed
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults: { run: { shell: bash } }
+    env:
+      OLD: ${{ inputs.old }}
+      SAVED: kept since ${{ inputs.old }}
+      FEED_PORT: "8123"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: "package-lock.json\ndesktop/package-lock.json" }
+      - run: npm ci
+        timeout-minutes: 10
+      - run: npm ci
+        working-directory: desktop
+        timeout-minutes: 10
+      - name: The two versions to build
+        id: v
+        run: node tools/desktop-update-check.cjs versions | tee -a "$GITHUB_OUTPUT"
+
+      - name: (a) Install the old release as a player did
+        timeout-minutes: 10
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download "v$OLD" --repo "$GITHUB_REPOSITORY" --pattern "*.exe" --dir old-release
+          node tools/desktop-update-check.cjs install old-release "$OLD"
+      - name: (a) Play it once and leave a save behind
+        timeout-minutes: 6
+        run: node tools/desktop-update-check.cjs mark "$OLD" "$SAVED"
+
+      - name: Build the next version, with a feed address
+        timeout-minutes: 15
+        env: { BATTLEROOM_UPDATES_URL: "http://127.0.0.1:${{ env.FEED_PORT }}/" }
+        run: |
+          node tools/desktop-update-check.cjs set-version "${{ steps.v.outputs.mid }}"
+          npm run build
+          cd desktop
+          npm run dist -- -c.directories.output=release-mid
+          ls -l release-mid
+          cat release-mid/latest.yml release-mid/win-unpacked/resources/app-update.yml
+      - name: Build the version after it, the one the feed offers
+        timeout-minutes: 15
+        run: |
+          node tools/desktop-update-check.cjs set-version "${{ steps.v.outputs.new }}"
+          npm run build
+          cd desktop
+          npm run dist -- -c.directories.output=release-new
+          rm -rf release-new/win-unpacked
+          ls -l release-new
+          cat release-new/latest.yml
+
+      - name: (a) Run the next version's installer over the old one
+        timeout-minutes: 10
+        run: node tools/desktop-update-check.cjs install desktop/release-mid "${{ steps.v.outputs.mid }}"
+      - name: (a) It is the next version, the save is still there, and a feed that is not there is no trouble
+        timeout-minutes: 6
+        run: node tools/desktop-update-check.cjs read "${{ steps.v.outputs.mid }}" "$SAVED"
+
+      - name: (b) It fetches the version after it from the feed and installs it on closing
+        timeout-minutes: 15
+        run: node tools/desktop-update-check.cjs selfupdate desktop/release-new "$FEED_PORT" "${{ steps.v.outputs.mid }}" "${{ steps.v.outputs.new }}"
+      - name: (b) It is the version after it, and the save is still there
+        timeout-minutes: 6
+        run: node tools/desktop-update-check.cjs read "${{ steps.v.outputs.new }}" "$SAVED"
+
+      - name: What the updater wrote
+        if: always()
+        run: cat "$APPDATA/Battle Room/update.log" || true
