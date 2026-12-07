@@ -128,7 +128,7 @@ export function reelClips(reel, P = PICK, hz = CUT.hz) {
    frames with the camera never within RIG.near metres of it */
 export const PLAY = { px: 100, share: 0.8 };
 // (a clip is named by its seed and its battle, not by its place: the scout that writes the recording may put the clips in another order. With none of them in the recording, all of it plays)
-export const REEL_PLAY = ['140:0', '70:0', '125:tdm', '33:tdm'];
+export const REEL_PLAY = ['140:0', '70:0', '125:tdm'];
 export const clipKey = c => `${c.seed}:${c.config ? c.config.battle : ''}`;
 export const reelPicked = (clips, list = REEL_PLAY) => { const got = clips.filter(c => list.includes(clipKey(c))); return got.length ? got : clips.slice(); };
 // how strongly the star's halo shows, 0 to 1, for a suit `px` pixels high on the real screen: whole under HALO[0], gone from HALO[1] up. It finds a small star and is never a hoop round a near one
