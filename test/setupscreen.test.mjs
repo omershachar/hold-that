@@ -32,7 +32,7 @@ test('a stored pick that names no card of today\'s becomes the drills on Kestrel
 });
 
 test('the line under the cards counts the sides the world will have', () => {
-  assert.deepEqual(sizes('duel', 0), { ours: 1, theirs: 1 }); assert.deepEqual(sizes('drill', 2), { ours: 40, theirs: 80 }); assert.deepEqual(sizes('tdm', 0, [3, null]), { ours: 3, theirs: 6 });
+  assert.deepEqual(sizes('duel', 0), { ours: 1, theirs: 1 }); assert.deepEqual(sizes('drill', 2), { ours: 40, theirs: 80 }); assert.deepEqual(sizes('tdm', 0, [3, null]), { ours: 3, theirs: 4 }); assert.deepEqual(sizes('ctf', 0), { ours: 4, theirs: 4 }); assert.deepEqual(sizes('hull', 0), { ours: 4, theirs: 4 });
   for (const [k, drill, teams] of [['duel', 0, [null, null]], ['tdm', 0, [3, 9]], ['drill', 2, [null, null]], ['drill', 0, [8, 12]]]) { const p = startPlan({ mode: k, side: 0 }, drill), n = sizes(k, drill, teams);
     const w = createWorld({ battle: p.battle, ...(k === 'drill' ? { pilots: 1 } : { seats: [0] }), ...(teams[0] == null && teams[1] == null ? {} : { team: teams }) });
     assert.equal(w.soldiers.filter(s => s.army.side === 0).length, n.ours, `${k} ours`); assert.equal(w.soldiers.filter(s => s.army.side !== 0).length, n.theirs, `${k} theirs`); }

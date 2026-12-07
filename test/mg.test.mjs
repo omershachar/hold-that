@@ -1,4 +1,4 @@
-// The machine gun on The Hull: mounted with Grab, fired with the trigger until the gunner lets go, pushes off or is put Out, and its crate refills grenades (mg.js, constants.MG).
+// The machine gun on The Hull: taken and left with the action (the command's `use`), or held with Grab, fired with the trigger until the gunner leaves, pushes off or is put Out, by pilots and bots, and its crate refills grenades (mg.js, constants.MG).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, setCommand, emptyCommand, drainEvents, stateHash, bind, freezePart, setPilotConnected, braced, grenadesOf, HULL, MG, STEP, V3 } from '../src/sim/index.js';
@@ -112,7 +112,8 @@ test('a pilot who leaves his seat while on the gun is off it', () => {
 });
 
 test('the Sphere has no guns: its world, its snapshot and its hash are as before', () => {
-  const w = createWorld({ battle: 'tdm', pilots: 0, seed: 5, map: 'sphere' }); assert.ok(!('guns' in w)); assert.ok(!('guns' in encodeSnapshot(w))); for (let i = 0; i < 600; i++) step(w); assert.equal(stateHash(w), '2da91cec');
+  // (six a side: the team fight's size when the hash was taken)
+  const w = createWorld({ battle: 'tdm', team: 6, pilots: 0, seed: 5, map: 'sphere' }); assert.ok(!('guns' in w)); assert.ok(!('guns' in encodeSnapshot(w))); for (let i = 0; i < 600; i++) step(w); assert.equal(stateHash(w), '2da91cec');
   assert.ok(!('guns' in createWorld({ battle: 'tdm', pilots: 0, seed: 5, map: 'steel' }))); assert.ok(PROTOCOL >= 18);
 });
 
@@ -129,6 +130,32 @@ test('a hull battle with a pilot on the gun replays to the same hash, and the gu
   const one = go(true), two = go(true); assert.equal(one.hash, two.hash); assert.ok(one.n > 40, `${one.n} shots`); assert.notEqual(one.hash, go(false).hash);
 });
 
-test('a bot battle on the hull still ends, and no bot ever takes the gun', () => {
-  const w = createWorld({ battle: 'tdm', pilots: 0, map: 'hull', seed: 5, team: 12 }); while (!w.result && w.time < w.timeLimit) { step(w); assert.equal(w.guns[0].by, null); drainEvents(w); } assert.ok(w.result && w.time < w.timeLimit, `ended at ${w.time.toFixed(0)} s`);
+test('the action takes the gun in reach with no button held, the gunner stays on it and fires, the action again leaves it, and with no gun in reach it says so', () => {
+  const { w, a, g } = hull(); let ev = run(w, 1, { use: true }); assert.equal(a.mount, 0); assert.equal(g.by, a.id); assert.equal(ev.filter(e => e.type === 'mount').length, 1);
+  ev = run(w, 60, { fire: true }); assert.equal(a.mount, 0, 'no button held, still on it'); assert.ok(shots(ev).filter(e => e.weapon === 'mg').length >= 13);
+  ev = run(w, 1, { use: true }); assert.equal(a.mount, null); assert.equal(g.by, null); assert.deepEqual(ev.filter(e => e.type === 'dismount').map(e => e.why), ['let go']);
+  a.pos.set(0, 13.07, 40); ev = run(w, 1, { use: true }); assert.equal(a.mount, null); assert.deepEqual(ev.filter(e => e.type === 'deny').map(e => e.why), ['No machine gun in reach']);
+  const plain = createWorld({ battle: 'tdm', seats: [0], seed: 3 }); setCommand(plain, 0, { ...emptyCommand(), use: true }); step(plain); assert.ok(!drainEvents(plain).some(e => e.type === 'deny'), 'a room with no guns says nothing');
+});
+
+test('a soldier who came to the gun already holding Grab is not on it until the action, and then stays on it when Grab is let go', () => {
+  const { w, a, g } = hull(); a.pos.set(0, 13.07, 40); run(w, 2, { grab: true }); a.pos.copy(g.seat).add(V3(0, 0, 1.5)); a.vel.set(0, 0, 0);
+  run(w, 5, { grab: true }); assert.equal(a.mount, null, 'a Grab held from before is no press');
+  run(w, 1, { grab: true, use: true }); assert.equal(a.mount, 0); run(w, 5, {}); assert.equal(a.mount, 0, 'the action keeps him there');
+});
+
+test('the machine gun\'s shots freeze the part they land on, and one on the torso puts the suit Out, to its gunner\'s count', () => {
+  const { w, a, b, g } = hull(); b.pos.copy(g.muzzle).add(V3(0, 0, -25)); run(w, 1, { use: true }); const kills = a.kills;
+  const ev = run(w, 90, { fire: true }), hits = shots(ev).filter(e => e.weapon === 'mg' && e.hit === b.id);
+  assert.ok(hits.length >= 5, `${hits.length} hits`); assert.ok(ev.some(e => e.type === 'freeze' && e.id === b.id && e.by === a.id)); assert.ok(b.full, 'Out'); assert.equal(a.kills, kills + 1);
+});
+
+test('in a bot battle on the hull a bot takes the gun, fires it and freezes suits with it, and the battle still ends', () => {
+  const w = createWorld({ battle: 'tdm', pilots: 0, map: 'hull', seed: 5 }); let mounts = 0, fired = 0, froze = 0;
+  while (!w.result && w.time < w.timeLimit + 1) { step(w); for (const e of drainEvents(w)) { if (e.type === 'mount') { mounts++; assert.equal(w.soldiers[e.id].pilot, null); } if (e.type === 'shot' && e.weapon === 'mg') { fired++; if (e.hit >= 0 && !e.absorbed) froze++; } } }
+  assert.ok(mounts >= 1, `${mounts} mounts`); assert.ok(fired >= 50, `${fired} shots`); assert.ok(froze >= 1, `${froze} freezes`); assert.ok(w.result, `ended at ${w.time.toFixed(0)} s`);
+});
+
+test('a pilot who leaves a gun taken with the action hands no bot the seat: the gun is free', () => {
+  const { w, a, g } = hull(); run(w, 1, { use: true }); assert.equal(a.mount, 0); setPilotConnected(w, 0, false); assert.equal(a.mount, null); assert.equal(g.by, null);
 });

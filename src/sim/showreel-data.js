@@ -44,7 +44,7 @@ export const SHOWREEL = {
         {"t":1237,"kind":"kill","by":1,"on":13,"weapon":"m24","range":37.8,"flying":true,"at":[0.5,12.5,33.8]},
         {"t":1237,"kind":"hit","by":1,"on":13,"weapon":"m24","at":[0.5,12.5,33.8]},
       ] },
-    { config: {"battle":"ctf","map":"sphere","diff":1,"arms":"mixed","seats":[],"pilots":0,"star":true}, seed: 25, star: 1, from: 2661, to: 3797, hash: "4e3c8d2b", score: 161.2, by: {"m24":9}, shows: ["m24","swing","air"], opens: true, door: 0, heap: 0,
+    { config: {"battle":"ctf","team":6,"map":"sphere","diff":1,"arms":"mixed","seats":[],"pilots":0,"star":true}, seed: 25, star: 1, from: 2661, to: 3797, hash: "4e3c8d2b", score: 161.2, by: {"m24":9}, shows: ["m24","swing","air"], opens: true, door: 0, heap: 0,
       moments: [
         {"t":2690,"kind":"perch","perch":true,"by":1,"at":[-13.5,-2,55.8]},
         {"t":2718,"kind":"kill","by":1,"on":6,"weapon":"m24","range":19.2,"flying":false,"at":[-4.9,-17.4,56.1]},
@@ -118,7 +118,7 @@ export const SHOWREEL = {
         {"t":1465,"kind":"kill","by":1,"on":21,"weapon":"m24","range":51.1,"flying":false,"at":[3.5,-6.3,31.7]},
         {"t":1465,"kind":"hit","by":1,"on":21,"weapon":"m24","at":[3.5,-6.3,31.7]},
       ] },
-    { config: {"battle":"tdm","map":"sphere","diff":1,"arms":"mixed","seats":[],"pilots":0,"star":true}, seed: 137, star: 1, from: 2020, to: 3026, hash: "e730d22a", score: 151.3, by: {"m24":6,"blade":1}, shows: ["m24","air"], opens: true, door: 0, heap: 0,
+    { config: {"battle":"tdm","team":6,"map":"sphere","diff":1,"arms":"mixed","seats":[],"pilots":0,"star":true}, seed: 137, star: 1, from: 2020, to: 3026, hash: "e730d22a", score: 151.3, by: {"m24":6,"blade":1}, shows: ["m24","air"], opens: true, door: 0, heap: 0,
       moments: [
         {"t":2050,"kind":"launch","by":1,"speed":10.2,"at":[-29.9,-2,33.5]},
         {"t":2164,"kind":"kill","by":1,"on":6,"weapon":"m24","range":32.6,"flying":true,"at":[0.4,34.1,12.1]},
@@ -143,7 +143,7 @@ export const SHOWREEL = {
         {"t":2940,"kind":"hit","by":1,"on":10,"weapon":"m24","at":[-5,23.9,-8.2]},
         {"t":2972,"kind":"near","by":8,"on":1,"at":[9.2,-2.8,-34.8]},
       ] },
-    { config: {"battle":"ctf","map":"sphere","diff":1,"arms":"mixed","seats":[],"pilots":0,"star":true}, seed: 124, star: 1, from: 282, to: 1461, hash: "8e5d5019", score: 146.9, by: {"m24":6,"grenade":1}, shows: ["m24","grenade","swing","air"], opens: true, door: 0, heap: 0,
+    { config: {"battle":"ctf","team":6,"map":"sphere","diff":1,"arms":"mixed","seats":[],"pilots":0,"star":true}, seed: 124, star: 1, from: 282, to: 1461, hash: "8e5d5019", score: 146.9, by: {"m24":6,"grenade":1}, shows: ["m24","grenade","swing","air"], opens: true, door: 0, heap: 0,
       moments: [
         {"t":312,"kind":"launch","by":1,"speed":10.2,"at":[10.1,-3.5,48.5]},
         {"t":385,"kind":"kill","by":1,"on":7,"weapon":"m24","range":57.4,"flying":true,"at":[-0.2,-9.1,-14.4]},
@@ -173,7 +173,7 @@ export const SHOWREEL = {
         {"t":1371,"kind":"hit","by":1,"on":7,"weapon":"m24","at":[2.6,-6.1,48.4]},
         {"t":1395,"kind":"perch","perch":true,"by":1,"at":[-20.6,-11.6,-11.2]},
       ] },
-    { config: {"battle":"ctf","map":"sphere","diff":1,"arms":"mixed","seats":[],"pilots":0,"star":true}, seed: 94, star: 1, from: 89, to: 1203, hash: "115a9790", score: 143.1, by: {"m24":6,"gun":1}, shows: ["m24","gun","swing","air"], opens: true, door: 0, heap: 0,
+    { config: {"battle":"ctf","team":6,"map":"sphere","diff":1,"arms":"mixed","seats":[],"pilots":0,"star":true}, seed: 94, star: 1, from: 89, to: 1203, hash: "115a9790", score: 143.1, by: {"m24":6,"gun":1}, shows: ["m24","gun","swing","air"], opens: true, door: 0, heap: 0,
       moments: [
         {"t":101,"kind":"near","by":7,"on":1,"at":[-1.4,-8.6,58.9]},
         {"t":119,"kind":"launch","by":1,"speed":9,"at":[-1.5,-8.5,58.8]},
@@ -199,7 +199,7 @@ export const SHOWREEL = {
         {"t":1113,"kind":"kill","by":1,"on":11,"weapon":"m24","range":33.9,"flying":true,"at":[1.4,0.4,-42.7]},
         {"t":1113,"kind":"hit","by":1,"on":11,"weapon":"m24","at":[1.4,0.4,-42.7]},
       ] },
-    { config: {"battle":"tdm","map":"sphere","diff":1,"arms":"mixed","seats":[],"pilots":0,"star":true}, seed: 87, star: 1, from: 1319, to: 2514, hash: "d8c84610", score: 142.9, by: {"m24":5,"blade":1}, shows: ["m24","pass","swing","air"], opens: false, door: 0, heap: 0,
+    { config: {"battle":"tdm","team":6,"map":"sphere","diff":1,"arms":"mixed","seats":[],"pilots":0,"star":true}, seed: 87, star: 1, from: 1319, to: 2514, hash: "d8c84610", score: 142.9, by: {"m24":5,"blade":1}, shows: ["m24","pass","swing","air"], opens: false, door: 0, heap: 0,
       moments: [
         {"t":1322,"kind":"near","by":10,"on":1,"at":[11.8,-2.4,45.9]},
         {"t":1349,"kind":"launch","by":1,"speed":10,"at":[11.9,-2.5,45.8]},

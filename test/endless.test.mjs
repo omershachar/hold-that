@@ -6,7 +6,7 @@ import { createMirror, applySnapshot, encodeSnapshot, worldConfig, PROTOCOL } fr
 
 // two pilots in an empty steel room with no stars, the first drifting in the open 30 m from the middle
 function room(lines, extra = {}) {
-  const w = createWorld({ battle: 'tdm', pilots: 2, seats: [0, 1], map: 'steel', seed: 3, ...(lines === undefined ? {} : { lines }), ...extra }); bind(w); w.stars = []; w.cover = [];
+  const w = createWorld({ battle: 'tdm', team: 6, pilots: 2, seats: [0, 1], map: 'steel', seed: 3, ...(lines === undefined ? {} : { lines }), ...extra }); bind(w); w.stars = []; w.cover = [];
   const a = w.pilots[0].soldier, b = w.pilots[1].soldier;
   for (const s of w.soldiers) if (s !== a && s !== b) { s.dormant = true; s.pos.set(500, 500, 500); }
   for (const s of [a, b]) { s.grab = false; s.contact = null; s.vel.set(0, 0, 0); s.shieldT = -9; } a.pos.set(0, 0, -30); b.pos.set(0, 40, 0);
@@ -18,7 +18,8 @@ function volley(w, a, n) { let fired = 0; const denies = [];
   for (let k = 0; k < n; k++) { cmd(w, 0, { line: 1 }); step(w); if (a.line) fired++; cmd(w, 0, { line: 0 }); step(w); assert.equal(a.contact, null, 'still in flight'); denies.push(...drainEvents(w).filter(e => e.why).map(e => e.why)); }
   return { fired, denies }; }
 // a battle of bots and one pilot who fires a rope every second, for a hash that has ropes in it
-function played(cfg, ticks = 600) { const w = createWorld({ battle: 'tdm', pilots: 1, seats: [0], map: 'steel', seed: 7, ...cfg }); let ropes = 0;
+// (six a side: the team fight's size when the hashes below were taken)
+function played(cfg, ticks = 600) { const w = createWorld({ battle: 'tdm', team: 6, pilots: 1, seats: [0], map: 'steel', seed: 7, ...cfg }); let ropes = 0;
   for (let i = 0; i < ticks; i++) { cmd(w, 0, { line: i % 60 < 30 ? 1 : 0, move: [0, 0.5] }); step(w); ropes += drainEvents(w).filter(e => e.type === 'line').length; }
   return { w, ropes, hash: stateHash(w) }; }
 

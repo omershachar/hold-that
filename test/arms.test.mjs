@@ -23,16 +23,12 @@ test('The pick is sent once at the start of a mixed battle, again when it change
   const plain = createWorld({ battle: 0, seed: 7 }); assert.equal(armToSend(plain, plain.pilots[0], 'sniper', null), null);
 });
 
-test('The HUD names what the suit carries, and a pick made too late reads as the next suit', () => {
-  const w = mixed(), p = w.pilots[0], s = p.soldier; assert.ok(isMixed(w));
-  assert.deepEqual(kitLine(w, p, s), { id: 'standard', carry: LOADOUTS.standard.name, next: null });
-  setCommand(w, 0, { arm: 'sniper' }); step(w); const ev = drainEvents(w);
-  assert.ok(ev.some(e => e.type === 'arms' && e.arms === 'sniper'));
-  assert.deepEqual(kitLine(w, p, s), { id: 'sniper', carry: 'Sniper', next: null });
-  for (let i = 0; i < (MIXED.swapFor + 1) * 60; i++) step(w); drainEvents(w);
-  setCommand(w, 0, { arm: 'grenadier' }); step(w);
-  assert.ok(drainEvents(w).some(e => e.type === 'armsNext' && e.arms === 'grenadier'));
-  const k = kitLine(w, p, s); assert.equal(k.carry, 'Sniper'); assert.equal(k.next, 'Grenadier');
-  assert.equal(say(WORDS.arm.kit, k), 'Sniper · next suit: Grenadier');
+test('The HUD names what the suit was dealt, a pick changes nothing and says nothing, and the line still reads a next suit when it is told one', () => {
+  const w = mixed(), p = w.pilots[0], s = p.soldier; assert.ok(isMixed(w)); const dealt = s.arms;
+  assert.deepEqual(kitLine(w, p, s), { id: dealt, carry: LOADOUTS[dealt].name, next: null });
+  setCommand(w, 0, { arm: dealt === 'sniper' ? 'guns' : 'sniper' }); step(w);
+  assert.ok(!drainEvents(w).some(e => e.type === 'arms' || e.type === 'armsNext' || e.type === 'deny')); assert.equal(s.arms, dealt);
+  assert.deepEqual(kitLine(w, p, s), { id: dealt, carry: LOADOUTS[dealt].name, next: null });
+  assert.equal(say(WORDS.arm.kit, { carry: 'Sniper', next: 'Grenadier' }), 'Sniper · next suit: Grenadier');
   const plain = createWorld({ battle: 0, seed: 7 }); assert.equal(kitLine(plain, plain.pilots[0], plain.pilots[0].soldier), null);
 });
