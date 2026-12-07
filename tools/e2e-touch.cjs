@@ -351,6 +351,13 @@ async function touchChecks({ browser, url, check, watch }) {
   await tap('#tBlade'); await B(() => __holdthat.step(2)); const fg = await hand(), fb = await buttons();
   check('touch: a tap on Flag with the blade in hand gets the gun back, and Fire is lit again', fg.hand === 'gun' && fb.blade === 'Flag' && fb.fire === 'Fire' && !fb.off, { fg, fb });
   await tap('#tBlade'); await B(() => { __holdthat.step(2); __holdthat.player.carry = null; });
+  // the machine gun, on the Hull: away from it there is no button; beside it one comes up, a tap takes the gun, and a tap leaves it
+  await enter('tdm', { side: 0, map: 'hull', arms: 'standard' }); await frames(page, 2); const useHid = !await page.locator('#touch #tUse').isVisible();
+  await B(() => { const b = __holdthat, s = b.player, g = b.world.guns[0]; s.contact = null; s.grab = false; s.vel.set(0, 0, 0); s.pos.copy(g.seat).addScaledVector(g.up, 1.5); b.step(1); }); await frames(page, 3);
+  const useBtn = () => B(() => { const u = document.querySelector('#touch #tUse'), b = __holdthat; return { shown: !u.hidden, words: [u.firstChild.textContent, u.lastChild.textContent], armed: u.classList.contains('armed'), mount: b.player.mount, by: b.world.guns[0].by === b.player.id }; });
+  const useTap = async () => { if (await page.locator('#touch #tUse').isVisible()) await tap('#touch #tUse'); await B(() => __holdthat.step(2)); await frames(page, 3); return useBtn(); }; // (a button that is not there is a failed check, not a tap that throws)
+  const u0 = await useBtn(), u1 = await useTap(), u2 = await useTap();
+  check('touch: beside the machine gun a button comes up reading Use, the gun; a tap on it takes the gun and it reads Leave; a tap on that leaves the gun', useHid && u0.shown && u0.words.join(' ') === 'Use the gun' && u0.mount == null && u1.mount === 0 && u1.by && u1.words[0] === 'Leave' && u1.armed && u2.mount == null && !u2.by && u2.words[0] === 'Use', { useHid, u0, u1, u2 });
   check('touch: and with the gun in hand a tap on Flag does not draw the blade', (await hand()).hand === 'gun', await hand());
 
   /* ---------- the ropes: two hold buttons, by real touches, one rope a thumb ---------- */

@@ -24,7 +24,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
 
 (async () => {
   // the rules' own numbers, so a retune moves the checks with it
-  const { PUSH_MAX } = await import('../src/sim/constants.js'), { BATTLES, MODES } = await import('../src/sim/battles.js');
+  const { PUSH_MAX, TUCK, EYE } = await import('../src/sim/constants.js'), { BATTLES, MODES } = await import('../src/sim/battles.js');
   const browser = await launch();
   // every page starts at Low graphics unless a test saved its own settings: the checks are about the game, not the GPU
   // and after the first page, which plays as a new player would, they ask for the cube they were written against; the sphere has its own checks
@@ -196,6 +196,20 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   const fired = await B(page, f => { const b = __holdthat, e = b.world.soldiers[f.target], ls = b.lastShot;
     return { shots: b.pilot.stats.shots - f.shots, hits: b.pilot.stats.hits, frozen: Object.entries(e.fr).filter(([, v]) => v).map(([k]) => k), target: f.target, shot: ls && { hit: ls.hit, part: ls.part, absorbed: ls.absorbed, from: ls.from.map(v => +v.toFixed(1)), to: ls.to.map(v => +v.toFixed(1)) }, targetAt: e.pos.toArray().map(v => +v.toFixed(1)) }; }, fire);
   check('left click fires; a point-blank shot freezes a part', fired.shots === 1 && fired.hits >= 1 && fired.frozen.length >= 1, fired);
+  // the tuck shield: another enemy, knees up towards us with the legs already frozen, at rest. The same real click; the legs stop the shot and it shoves him along it (TUCK.shove, by what he weighs)
+  const shove = await (async () => {
+    // (the gun's own wait between shots is stepped out first, under a shield: forty ticks beside their ranks freeze a pilot)
+    const id = await B(page, f => { const b = __holdthat, w = b.world, s = b.player; s.shieldT = 1e9; b.step(40); window.__shots = b.pilot.stats.shots; const e = w.armies[1].soldiers.filter(x => x.id !== f.target && !x.full && !Object.values(x.fr).some(Boolean))[0];
+      // (he is stood in the emptiest spot of the room first: in his own ranks the shot would meet a neighbour)
+      let p = null, best = -1; for (let y = -16; y <= 16; y += 8) for (let x = -16; x <= 16; x += 8) for (let z = -40; z <= 40; z += 8) { let room = Infinity; for (const c of w.cover) room = Math.min(room, Math.hypot(c.c.x - x, c.c.y - y, c.c.z - z) - (c.s || c.h.x) * 1.8); for (const o of w.soldiers) if (o !== s && o !== e) room = Math.min(room, Math.hypot(o.pos.x - x, o.pos.y - y, o.pos.z - z)); if (room > best) { best = room; p = [x, y, z]; } }
+      e.contact = null; e.grab = false; e.crawl = null; e.pos.set(...p); e.vel.set(0, 0, 0); s.contact = null; s.grab = false; s.crawl = null; s.pos.copy(e.pos); s.pos.z += 3; s.vel.set(0, 0, 0); b.P.bodyQ.identity(); b.P.pitch = 0; b.P.setDown = null; return e.id; }, fire);
+    await page.mouse.down(); await page.mouse.up();
+    // (our eye is level with the middle of his chest: a shot from our own height would land on his head, over the knees)
+    return B(page, ([id, EYE]) => { const b = __holdthat, s = b.player, e = b.world.soldiers[id], me = { mode: b.state.mode, active: !s.full && !s.disabled, hand: s.hand, held: !!s.heldBy, queued: b.P.pendingFire }; b.P.setDown = null; b.P.bodyQ.identity(); b.P.pitch = 0; s.pos.copy(e.pos); s.pos.z += 3; s.pos.y -= EYE; s.vel.set(0, 0, 0);
+      e.contact = null; e.grab = false; e.crawl = null; e.q.identity(); e.tucked = true; e.fr.legs = true; e.shieldT = 0; e.vel.set(0, 0, 0); if (e.ai) e.ai.think = 99; b.step(2); s.shieldT = 0; const ls = b.lastShot;
+      return { shots: b.pilot.stats.shots - window.__shots, hit: !!ls && ls.hit === id, part: ls && ls.part, absorbed: !!ls && ls.absorbed, vz: +e.vel.z.toFixed(3), across: +Math.hypot(e.vel.x, e.vel.y).toFixed(3), full: e.full, k: e.mass / (e.mass + e.load), me }; }, [id, EYE]);
+  })();
+  check('a shot stopped by tucked, frozen legs freezes nothing more and shoves their holder along the shot', shove.shots === 1 && shove.hit &&shove.part === 'legs' && shove.absorbed && !shove.full && shove.vz < -0.5 * TUCK.shove * shove.k && shove.across < 0.3, shove);
   // pause / resume with the buttons (Esc is swallowed by pointer lock in real browsers)
   await B(page, () => { __holdthat.setManual(false); __holdthat.togglePause(true); }); await wait(300);
   check('pausing releases pointer lock so Resume is clickable', await B(page, () => !document.pointerLockElement));

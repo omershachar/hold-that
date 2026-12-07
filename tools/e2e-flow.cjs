@@ -49,6 +49,53 @@ async function flowChecks({ browser, check, watch }) {
     settings: async page => { await overMenus.pause(page); await page.click('#pauseSettings'); await until(page, () => __holdthat.state.mode === 'settings'); },
   };
 
+  /* ---------- the replay of a battle's last freeze (src/client/lastkill.js). Every other page of these suites opens with it off (tools/e2e-lib.cjs seedReplayOff); newContext({ replay: true })
+     is a player's own page. The duel is started on Modes by real clicks and ended by a real click of the mouse: the hook stands the two face to face one point short, holds the clock and reads back ---------- */
+  const replayChecks = async () => {
+    const { app, url } = await serve(), WORDS_ = (await import('../src/client/words.js')).WORDS.replay;
+    // in the page: a duel a second and a half old (the replay needs half a second before the hit), you one point short and three metres in front of the other's chest, nothing between you and no grace on him
+    const stage = () => { const b = __holdthat, w = b.world, s = b.player, e = w.soldiers.find(x => x.army !== s.army && !x.dormant); b.setManual(true); s.shieldT = 1e9; b.step(90);
+      w.score[s.army.side] = w.def.scoreTo - 1; for (const m of [s, e]) { m.contact = null; m.grab = false; m.crawl = null; m.vel.set(0, 0, 0); } e.shieldT = 0; e.armor = 0; e.q.identity(); s.pos.copy(e.pos); s.pos.z += 3; b.P.dragLook = true; b.P.bodyQ.identity(); b.P.pitch = 0; b.P.setDown = null;
+      window.__modes = []; const f = () => { const m = b.state.mode; if (__modes[__modes.length - 1] !== m) __modes.push(m); requestAnimationFrame(f); }; f(); };
+    // the shot is stepped until the rules end the duel on it (the score is read twice a second), and the clock is let go in the same call: the page's next frame decides what follows
+    const land = () => { const b = __holdthat, w = b.world; b.P.setDown = null; b.P.bodyQ.identity(); b.P.pitch = 0; for (let i = 0; i < 60 && b.state.mode === 'play'; i++) b.step(1); b.setManual(false); return { mode: b.state.mode, score: w.score.slice(), part: b.lastShot && b.lastShot.part }; };
+    const duelShot = async page => { await page.click('#title #modesBtn'); await page.click('#modes #modeCards [data-v="duel"]'); await page.click('#modes #modeArms [data-v="guns"]'); await page.click('#modes #modesStart');
+      await until(page, () => ['intro', 'play'].includes(__holdthat.state.mode) && !__holdthat.state.attract); await intoPlay(page); await page.evaluate(stage); await page.mouse.move(640, 300); await page.mouse.down(); await page.mouse.up(); return page.evaluate(land); };
+    const read = page => page.evaluate(() => { const b = __holdthat, r = b.replay, vis = id => !document.getElementById(id).hidden, txt = sel => document.querySelector(sel).textContent;
+      return { mode: b.state.mode, playing: r.playing, mirror: !!b.world.replay, player: b.player ? 'own' : null, replay: vis('replay'), end: vis('end'), tag: txt('#replay #replayTag'), line: txt('#replay #replayLine'), skip: txt('#replay #replaySkip'), btn: txt('#end #replayBtn'), row: vis('clipRow'), canSave: !!r.canSave, clipBtn: vis('clipBtn'), note: txt('#end #clipNote'),
+        modes: (window.__modes || []).slice(), plan: !!r.plan, seconds: r.plan && +r.plan.seconds.toFixed(1), stored: localStorage.getItem('hold-that.replay') }; });
+    const home = async page => { await page.evaluate(() => { document.exitPointerLock(); __holdthat.toTitle(); }); await until(page, () => __holdthat.state.mode === 'title' && !document.pointerLockElement); };
+    const isReplay = m => m === 'replay', isEnd = m => m === 'end';
+
+    const page = await open(url, { replay: true });
+    const hit = await duelShot(page), began = await until(page, () => __holdthat.state.mode === 'replay'), a = await read(page);
+    check('flow: a duel ended by a real shot plays the replay of that freeze before the end screen: a world of its own with nobody its pilot, captioned Final freeze, You froze the other, Flash gun, and how to skip it',
+      hit.mode !== 'play' && began && a.playing && a.mirror && a.player === null && a.replay && !a.end && a.tag === WORDS_.tag.final && /^You froze \S.* · Flash gun$/.test(a.line) && a.skip === WORDS_.skip.key && a.seconds > 1 && a.seconds <= 9 && !a.modes.includes('end'), { hit, began, ...a });
+    // (a press in the replay's first 350 ms is taken for one left over from the battle)
+    await wait(500); await page.keyboard.press('KeyK'); const skipped = await until(page, () => __holdthat.state.mode === 'end'), b = await read(page);
+    check('flow: a key during the replay skips it to the end screen, on the battle\'s own world with your suit in it again, and the screen offers Watch again', skipped && !b.playing && !b.mirror && b.player === 'own' && b.end && !b.replay && b.row && b.btn === WORDS_.again, { skipped, ...b });
+    await page.click('#end #replayBtn'); const again = await until(page, () => __holdthat.state.mode === 'replay'), c = await read(page);
+    await wait(500); await page.mouse.click(640, 300); const clicked = await until(page, () => __holdthat.state.mode === 'end'), d = await read(page);
+    check('flow: Watch again on the end screen plays the same replay again, and a click skips it back to the end screen', again && c.playing && c.replay && !c.end && c.tag === a.tag && c.line === a.line && clicked && d.end && !d.replay && !d.playing, { again, c, clicked, d });
+    // the clip: the replay played once more to its end and filmed, the file handed over as a download. Where the browser records nothing there is no button
+    if (d.canSave) {
+      const [file] = await Promise.all([page.waitForEvent('download', { timeout: 90000 }).catch(() => null), page.click('#end #clipBtn')]); await until(page, () => __holdthat.state.mode === 'end');
+      const clip = await page.evaluate(() => { const c = __holdthat.replay.clip; return c && { size: c.size, type: c.type, name: c.name }; }), e = await read(page), name = file && file.suggestedFilename();
+      check('flow: Save the clip films the replay and hands over a video file of it, named for the day, of more than 20 kB, and the end screen says it is saved', !!file && !!clip && name === clip.name && /^hold-that-final-freeze-\d{4}-\d\d-\d\d\.(webm|mp4)$/.test(name) && /^video\/(webm|mp4)/.test(clip.type) && clip.size > 20000 && e.end && e.note === WORDS_.saved, { name, clip, note: e.note, mode: e.mode });
+    } else check('flow: a browser that records no video has no Save the clip on the end screen', !d.clipBtn, d);
+    // motion off, by the setting's own switch: the same shot ends the same duel with no replay, and the end screen offers it
+    await home(page); await page.click('#title #settingsBtn'); await page.evaluate(() => __holdthat.showTab(document.querySelector('#settings #sMotion').closest('.set-pane').dataset.tab)); await page.click('#settings #sMotion button[data-v="0"]'); await page.click('#settings #settingsClose');
+    const hit2 = await duelShot(page), ended2 = await until(page, () => __holdthat.state.mode === 'end'), f = await read(page);
+    await page.click('#end #replayBtn'); const watched = await until(page, () => __holdthat.state.mode === 'replay');
+    check('flow: with motion off the duel\'s last shot is followed by the end screen with no replay, and its Watch the last freeze plays the one there was', hit2.mode !== 'play' && ended2 && f.plan && !f.modes.some(isReplay) && f.modes.some(isEnd) && f.row && f.btn === WORDS_.watch && watched, { hit2, ended2, ...f, watched });
+    await page.context().close();
+    // the page every other check gets: hold-that.replay stored as false
+    const off = await open(url), hit3 = await duelShot(off), ended3 = await until(off, () => __holdthat.state.mode === 'end'), g = await read(off);
+    check('flow: with hold-that.replay stored as false the end screen comes with no replay, though there was a last freeze to show, and offers it', g.stored === 'false' && hit3.mode !== 'play' && ended3 && g.plan && !g.modes.some(isReplay) && !g.mirror && g.player === 'own' && g.btn === WORDS_.watch, { hit3, ended3, ...g });
+    await off.context().close(); await app.close();
+  };
+  if (process.env.ONLY === 'replay') return replayChecks();
+
   /* ---------- the title's showreel: a visit's first title plays clips of recorded battles behind the menu, then the ordinary battle. Every other page of these suites opens with it off ---------- */
   {
     const { reelClips, reelPicked, REEL_SHOTS, REEL_SECONDS } = await import('../src/client/reel.js'), { SHOWREEL } = await import('../src/sim/index.js'), CLIPS = reelPicked(reelClips(SHOWREEL)), ticksOf = i => CLIPS[i].to - CLIPS[i].from;
@@ -79,7 +126,8 @@ async function flowChecks({ browser, check, watch }) {
     check('flow: your own gun is drawn in the fight and not over a menu\'s battle, the reel\'s or a later title\'s', first.gun === false && drill.gun === true && back && later.attract && later.gun === false, { reel: first.gun, drill: drill.gun, back, later });
 
     // one clip at once, the clock held: the world behind the menu is that clip's recorded battle at its first tick
-    const N = 3, NEXT = (N + 1) % CLIPS.length;
+    // (the last of the clips the title plays, REEL_PLAY: the cut after it is the reel going round to its first)
+    const N = CLIPS.length - 1, NEXT = (N + 1) % CLIPS.length;
     const jumped = await page.evaluate(n => { const b = __holdthat; b.setManual(true); return { none: b.reel.jump(99), did: b.reel.jump(n) }; }, N); await frames(page, 3);
     const world = () => page.evaluate(() => { const b = __holdthat, r = b.reel, w = b.world; return { playing: r.playing, clip: r.clip, kind: r.kind, on: r.on, seed: w.seed, map: w.map, tick: w.tick, suits: w.soldiers.length, star: r.playing ? !!w.soldiers[r.clips[r.clip].star] : false, pilots: w.pilots.length }; });
     const isClip = (w, i) => w.playing && w.clip === i && w.seed === CLIPS[i].seed && w.map === CLIPS[i].config.map && w.tick === CLIPS[i].from && w.star && w.pilots === 0;
@@ -479,6 +527,7 @@ async function flowChecks({ browser, check, watch }) {
     check('flow: your own swing online is drawn from the server\'s snapshot', sw.ms != null, { ms: sw.ms && Math.round(sw.ms), ticks: sw.ms && Math.round(sw.ms * 0.06) });
     await host.context().close(); await guest.context().close(); await app.close();
   }
+  await replayChecks();
 }
 
 module.exports = { flowChecks };
