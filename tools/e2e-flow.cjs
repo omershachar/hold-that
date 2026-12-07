@@ -21,7 +21,8 @@ function slowLink() {
 async function flowChecks({ browser, check, watch }) {
   const { GRAV } = await import('../src/sim/constants.js'); // the rules' own numbers, read here, so a change to them (#210's tank, #211's tiers) does not leave a check behind
   const { FIELD_MODES, fieldGiants } = await import('../src/client/field.js'); // what the Giants screen starts: a side's size, a room's giants
-  const BRUTAL = (await import('../src/client/tune.js')).PRESETS.find(p => p.id === 'brutal').vals; // the Brutal preset's own numbers
+  const { MODE_IDS } = await import('../src/client/setupscreen.js'); // the cards of Modes, in the order shown
+  const BRUTAL =(await import('../src/client/tune.js')).PRESETS.find(p => p.id === 'brutal').vals; // the Brutal preset's own numbers
   const { createGameServer } = await import('../server/app.mjs');
   const serve = async () => { const app = createGameServer({ multiplayer: true, diagnostics: false }), { port } = await app.listen(0, '127.0.0.1'); return { app, url: `http://127.0.0.1:${port}/` }; };
   const open = async (url, { init, ...opts } = {}) => {
@@ -68,7 +69,7 @@ async function flowChecks({ browser, check, watch }) {
     // Play, a real click, while the reel is on. What the page holds at the end of that click is recorded in it
     await page.evaluate(() => { const b = __holdthat; window.__reelWorld = b.world; document.getElementById('startBtn').addEventListener('click', () => { window.__played = { mode: b.state.mode, playing: b.reel.playing, attract: !!b.state.attract, own: b.world !== window.__reelWorld }; }); });
     await page.click('#title #startBtn'); const started = await until(page, () => ['intro', 'play'].includes(__holdthat.state.mode)); await intoPlay(page); await frames(page, 3);
-    const drill = await page.evaluate(() => { const b = __holdthat, r = b.reel, c = b.camera; return { atClick: window.__played, mode: b.state.mode, battle: b.state.battle, training: !!b.state.training, playing: r.playing, clip: r.clip, kind: r.kind, shifted: !!(c.view && c.view.enabled), mine: !!b.player && b.world.soldiers.includes(b.player), reelWorld: b.world === window.__reelWorld, up: ['title', 'brief', 'modes'].filter(id => !document.getElementById(id).hidden), gun: b.viewModel.visible }; });
+    const drill = await page.evaluate(() => { const b = __holdthat, r = b.reel, c = b.camera; return { atClick: window.__played, mode: b.state.mode, battle: b.state.battle, training: !!b.state.training, playing: r.playing, clip: r.clip, kind: r.kind, shifted: !!(c.view && c.view.enabled), mine: !!b.player && b.world.soldiers.includes(b.player), reelWorld: b.world === window.__reelWorld, up: ['title', 'modes'].filter(id => !document.getElementById(id).hidden), gun: b.viewModel.visible }; });
     check('flow: Play during the showreel starts the drill in that click and the reel is gone: no clip, no reel shot, the lens straight, and the world on screen is the drill\'s with your own suit in it',
       started && !!drill.atClick && ['intro', 'play'].includes(drill.atClick.mode) &&!drill.atClick.playing && !drill.atClick.attract && drill.atClick.own && drill.mode === 'play' && drill.battle === 0 && !drill.training && !drill.playing && drill.clip === -1 && drill.kind === null && !drill.shifted && drill.mine && !drill.reelWorld && drill.up.length === 0, { started, ...drill });
     await page.keyboard.press('Escape'); await until(page, () => __holdthat.state.mode === 'pause'); await page.click('#pause #quitBtn'); const back = await until(page, () => __holdthat.state.mode === 'title'); await frames(page, 3);
@@ -118,18 +119,44 @@ async function flowChecks({ browser, check, watch }) {
     const { app, url } = await serve(), page = await open(url);
     const up = ids => page.evaluate(ids => ids.filter(id => !document.getElementById(id).hidden), ids);
     await page.click('#title #startBtn'); const started = await until(page, () => ['intro', 'play'].includes(__holdthat.state.mode));
-    const onPlay = await page.evaluate(() => { const b = __holdthat; return { mode: b.state.mode, battle: b.state.battle, training: !!b.state.training, attract: !!b.state.attract }; }), over = await up(['title', 'brief', 'modes']);
+    const onPlay = await page.evaluate(() => { const b = __holdthat; return { mode: b.state.mode, battle: b.state.battle, training: !!b.state.training, attract: !!b.state.attract }; }), over = await up(['title', 'modes']);
     // what the key did is noted in the page as it is pressed (the mode before the game's own listener and after it); the battle running is then waited for itself: a new battle's first frames, drawn in software
     // beside this suite's own server, took over the eight seconds this had, with the key long taken
     await page.evaluate(() => { const k = window.__key = {}; addEventListener('keydown', e => { k.before = __holdthat.state.mode; }, true); addEventListener('keydown', e => { k.code = e.code; k.after = __holdthat.state.mode; }); });
     await page.keyboard.press('Enter'); const key = await page.evaluate(() => window.__key), running = await until(page, () => __holdthat.state.mode === 'play' && __holdthat.world.time > 0.2, 60000);
-    check('flow: Play on the title starts the chosen drill at once, with no briefing and no title over it, and a key skips its intro card into a running battle', started && onPlay.battle === 0 && !onPlay.training && !onPlay.attract && over.length === 0 && key.after === 'play' && running && (await up(['title', 'brief', 'introcard'])).length === 0, { started, onPlay, over, key, running, now: await page.evaluate(() => ({ mode: __holdthat.state.mode, time: +__holdthat.world.time.toFixed(2) })) });
+    check('flow: Play on the title starts the chosen drill at once, with no menu over it, and a key skips its intro card into a running battle', started && onPlay.battle === 0 && !onPlay.training && !onPlay.attract && over.length === 0 && key.after === 'play' && running && (await up(['title', 'modes', 'introcard'])).length === 0, { started, onPlay, over, key, running, now: await page.evaluate(() => ({ mode: __holdthat.state.mode, time: +__holdthat.world.time.toFixed(2) })) });
     await page.keyboard.press('Escape'); await until(page, () => __holdthat.state.mode === 'pause'); await page.click('#pause #quitBtn'); await until(page, () => __holdthat.state.mode === 'title');
     await page.click('#title #modesBtn'); const modesUp = await until(page, () => __holdthat.state.mode === 'modes') && (await up(['title', 'modes'])).join() === 'modes';
-    const holds = await page.evaluate(() => ({ chips: document.querySelectorAll('#modes #battleChips .chip').length, there: ['modesPlay', 'setupBtn', 'arenaBtn', 'hullBtn'].filter(id => document.querySelector('#modes #' + id).getClientRects().length > 0) }));
-    await page.click('#modes #arenaBtn'); const arenaUp = await until(page, () => __holdthat.state.mode === 'arena') && (await up(['modes', 'arena'])).join() === 'arena';
-    await page.click('#arena #arenaBack'); const back = await until(page, () => __holdthat.state.mode === 'modes') && (await up(['title', 'modes', 'arena'])).join() === 'modes';
-    check('flow: Modes holds the drills, Battle setup, the Arena and the Hull, and Back from the Arena returns to Modes, not the title', modesUp && holds.chips === 3 && holds.there.length === 4 && arenaUp && back, { modesUp, holds, arenaUp, back });
+    const cards = await page.evaluate(() => [...document.querySelectorAll('#modes #modeCards [data-v]')].map(c => c.dataset.v));
+    const holds = await page.evaluate(() => ({ chips: document.querySelectorAll('#modes #battleChips .chip').length, there: ['modeCards', 'battleChips', 'modeRooms', 'modeArms', 'modesBots', 'modesStart'].filter(id => document.querySelector('#modes #' + id).getClientRects().length > 0), lit: document.activeElement.id }));
+    await page.click('#modes #modeCards [data-v="duel"]'); const stays = await page.evaluate(() => ({ mode: __holdthat.state.mode, pick: __holdthat.modesPick.mode, chips: document.querySelector('#modes #battleChips').getClientRects().length, sides: document.querySelectorAll('#modes #modesSide [data-v]').length }));
+    await page.click('#modes #modesBack'); const back = await until(page, () => __holdthat.state.mode === 'title') && (await up(['title', 'modes'])).join() === 'title';
+    check('flow: Modes is one screen: a card for every mode, the drills under the drill card, the rooms, the arms, the bots and Start, lit; picking the duel stays on it, swaps the drills for a side to pick, and Back returns to the title', modesUp && cards.join() === MODE_IDS.join() && holds.chips === 3 && holds.there.length === 6 && holds.lit === 'modesStart' && stays.mode === 'modes' && stays.pick === 'duel' && stays.chips === 0 && stays.sides === 2 && back, { modesUp, cards, holds, stays, back });
+    // each card starts the fight it shows: the card, the room and the arms lit on the screen are read just before Start, the world just after
+    // (Start is a real click, and it locks the pointer: the lock is given back with the battle, or the next click lands nowhere)
+    const fights = {}, home = async () => { await page.evaluate(() => { document.exitPointerLock(); __holdthat.toTitle(); }); await until(page, () => __holdthat.state.mode === 'title' && !document.pointerLockElement); };
+    for (const id of MODE_IDS) {
+      await page.click('#title #modesBtn'); await page.click(`#modes #modeCards [data-v="${id}"]`);
+      const lit = await page.evaluate(() => { const on = id => document.querySelector(`#modes #${id} [aria-checked="true"]`).dataset.v; return { card: on('modeCards'), map: on('modeRooms'), arms: on('modeArms') }; });
+      await page.click('#modes #modesStart'); const began = await until(page, () => ['intro', 'play'].includes(__holdthat.state.mode) && !__holdthat.state.attract);
+      const got = await page.evaluate(() => { const b = __holdthat, w = b.world; return { arena: w.arena || null, drill: b.state.battle, map: w.map, arms: w.arms }; });
+      fights[id] = { ok: began && lit.card === id && got.arena === (id === 'drill' ? null : id === 'hull' ? 'tdm' : id) && (id !== 'drill' || got.drill === 0) && got.map === lit.map && got.arms === lit.arms && (id !== 'hull' || (got.map === 'hull' && got.arms === 'mixed')), lit, got };
+      await home();
+    }
+    check('flow: each mode card starts the fight it shows, in the room and with the arms lit on the screen: a drill, the four fights of the rules, and the Hull as a team fight on the Hull with mixed arms', Object.keys(fights).length === 6 && Object.values(fights).every(f => f.ok), fights);
+    // what is drawn in your hand is what you carry, in the intro (it used to be the flash gun, whatever you carried) and on the first picture of play.
+    // Read off the first-person model: the right glove's group holds the flash gun, the M24 and a grenade, in that order (render.js vmGun); a sword is a group with a sabre in it
+    const inHand = () => { const vm = __holdthat.viewModel, [flash, rifle, nade] = vm.children[0].children[0].children, blades = []; vm.traverse(o => { if (o.userData.sab) blades.push(o); });
+      const seen = o => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; }; return seen(flash) ? 'gun' : seen(rifle) ? 'm24' : seen(nade) ? 'grenade' : blades.some(seen) ? 'blade' : null; };
+    const hands = {};
+    for (const [arms, want] of [['guns', 'gun'], ['blades', 'blade'], ['sniper', 'm24']]) {
+      await page.evaluate(() => __holdthat.openModes({ mode: 'tdm', side: 0 })); await page.click(`#modes #modeArms [data-v="${arms}"]`); await page.click('#modes #modesStart');
+      await until(page, () => __holdthat.state.mode === 'intro'); await frames(page, 2); const intro = await page.evaluate(inHand), during = await page.evaluate(() => __holdthat.state.mode);
+      await page.keyboard.press('Enter'); await until(page, () => __holdthat.state.mode === 'play'); await frames(page, 1); const play = await page.evaluate(inHand), carried = await page.evaluate(() => __holdthat.player.hand);
+      hands[arms] = { ok: during === 'intro' && intro === want && play === want && carried === want, during, intro, play, carried };
+      await home();
+    }
+    check('flow: the weapon drawn in your hand is the one the arms give you, in the intro and on the first picture of play: the gun, the blade, the M24', Object.values(hands).every(h => h.ok), hands);
     await page.context().close();
     // a browser with nothing stored: the only page in these suites that has not flown (tools/e2e-lib.cjs flownPlayers)
     const fresh = await open(url, { newPlayer: true });
@@ -137,9 +164,9 @@ async function flowChecks({ browser, check, watch }) {
     await fresh.click('#title #startBtn'); const flying = await until(fresh, () => __holdthat.state.mode === 'play' && !!__holdthat.state.training, 120000);
     const flight = await fresh.evaluate(() => { const b = __holdthat, pips = [...document.querySelectorAll('#prompt #promptPips i')]; return { training: !!b.state.training, first: b.tutorial.first, step: b.tutorial.step, steps: b.tutorial.steps.length, prompt: !document.getElementById('prompt').hidden, title: document.getElementById('promptT').textContent, pips: pips.length, now: pips.findIndex(e => e.classList.contains('now')), skip: document.querySelector('#prompt #promptSkip')?.textContent }; });
     await fresh.keyboard.press('Enter'); const drill = await until(fresh, () => __holdthat.state.mode === 'play' && !__holdthat.state.training);
-    const after = await fresh.evaluate(() => { const b = __holdthat; return { battle: b.state.battle, arena: !!b.world.arena, flown: b.store.get('flown', false), prompt: !document.getElementById('prompt').hidden, up: ['title', 'brief', 'modes', 'end', 'introcard'].filter(id => !document.getElementById(id).hidden) }; });
+    const after = await fresh.evaluate(() => { const b = __holdthat; return { battle: b.state.battle, arena: !!b.world.arena, flown: b.store.get('flown', false), prompt: !document.getElementById('prompt').hidden, up: ['title', 'modes', 'end', 'introcard'].filter(id => !document.getElementById(id).hidden) }; });
     const runs = await until(fresh, () => __holdthat.world.time > 0.2);
-    check('flow: a new player\'s Play is the first flight, showing step 1 of 5 with Skip on Enter; Skip starts the drill, running with no title, briefing or intro card, and the flight is never Play\'s again', stored === null && flying && flight.training && flight.first && flight.step === 0 && flight.steps === 5 && flight.prompt && flight.title === 'Look around' && flight.pips === 5 && flight.now === 0 && /Skip/.test(flight.skip || '') && /Enter/.test(flight.skip || '') && drill && after.battle === 0 && !after.arena && after.flown === true && !after.prompt && after.up.length === 0 && runs, { stored, flying, flight, drill, after, runs });
+    check('flow: a new player\'s Play is the first flight, showing step 1 of 5 with Skip on Enter; Skip starts the drill, running with no title, menu or intro card, and the flight is never Play\'s again', stored === null && flying && flight.training && flight.first && flight.step === 0 && flight.steps === 5 && flight.prompt && flight.title === 'Look around' && flight.pips === 5 && flight.now === 0 && /Skip/.test(flight.skip || '') && /Enter/.test(flight.skip || '') && drill && after.battle === 0 && !after.arena && after.flown === true && !after.prompt && after.up.length === 0 && runs, { stored, flying, flight, drill, after, runs });
     await fresh.context().close(); await app.close();
   }
 
@@ -157,7 +184,7 @@ async function flowChecks({ browser, check, watch }) {
     // the title's Giants is a fight at once: nothing is picked and no screen stands between. The menu comes after the pilot's first death (here the pilot is stood at the feet of the nearest giant until it has put him Out, the clock stepped by hand: tools/e2e-lib.cjs outByGiant)
     await page.click('#title #giantsBtn'); const atOnce = await until(page, () => __holdthat.state.mode === 'play', 60000);
     const first = await page.evaluate(() => { const b = __holdthat, w = b.world; b.setManual(true); return { map: w.map, arena: w.arena, ambush: w.ambush, g: w.gravity, giants: (w.giants || []).length, ours: w.soldiers.filter(m => m.army.side === 0 && !m.dormant).length, fury: b.tune.values().fury,
-      up: ['title', 'modes', 'brief', 'pause', 'end', 'settings', 'mp', 'arena', 'giants', 'setup', 'help', 'news', 'introcard'].filter(id => !document.getElementById(id).hidden) }; });
+      up: ['title', 'modes', 'pause', 'end', 'settings', 'mp', 'giants', 'help', 'news', 'introcard'].filter(id => !document.getElementById(id).hidden) }; });
     const died = await page.evaluate(outByGiant); await page.evaluate(() => __holdthat.setManual(false));
     const shown = await menuUp();
     check('giants: the title\'s Giants starts a fight at once, alone in the forest with the giants in ambush at their worst and no screen over it, and the menu comes up after the pilot\'s first death', atOnce && first.map === 'forest' && first.arena === 'hunt' && first.ambush === true && first.g > 0 && first.giants > 0 && first.ours === 1 && first.fury === 2 && first.up.length === 0 && died.out && !died.menuYet && shown, { atOnce, first, died, shown });
@@ -301,7 +328,7 @@ async function flowChecks({ browser, check, watch }) {
     await page.keyboard.down('Space'); await frames(page, 4);
     await page.evaluate(() => { const w = __holdthat.world; w.time = w.timeLimit + 1; }); const ended = await shows(page, 'end', 20000), atEnd = await ring(); await page.keyboard.up('Space');
     check('flow: no ring is left on the screen after a battle ends mid-charge', ended && (atEnd.display === 'none' || !atEnd.on), atEnd);
-    await page.click('#retryBtn'); await shows(page, 'brief'); await page.click('#launchBtn'); await until(page, () => ['intro', 'play'].includes(__holdthat.state.mode)); const again = await intoPlay(page);
+    await page.click('#retryBtn'); await until(page, () => ['intro', 'play'].includes(__holdthat.state.mode)); const again = await intoPlay(page); // Play again is that drill again, at once
     await frames(page, 3); const idle = await ring();
     const second = await held();
     check('flow: holding push shows the charge ring in a first battle and in the next, and in the next nothing held shows none', shown(first) && again && !idle.on && idle.opacity === 0 && shown(second), { first, again, idle, second });

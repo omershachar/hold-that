@@ -68,16 +68,21 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   // the drills are on Modes: up the menu to Play, down to Modes, A, then the second drill's chip: the chips are redrawn by the click, the light must stay on it
   guard = 0; while ((await focus()) !== 'startBtn' && guard++ < 10) await tap(BTN.UP); guard = 0; while ((await focus()) !== 'modesBtn' && guard++ < 6) await tap(BTN.DOWN);
   const modesAt = await focus(); await tap(BTN.A); const onModes = { mode: await mode(), open: await B(() => !document.getElementById('modes').hidden && document.getElementById('title').hidden), at: await focus() };
-  check('pad: the d-pad walks the title\'s menu to Modes and A opens it, with Play drill lit', modesAt === 'modesBtn' && onModes.mode === 'modes' && onModes.open && onModes.at === 'modesPlay', { modesAt, onModes });
-  guard = 0; while (!(await B(() => document.activeElement.classList.contains('chip'))) && guard++ < 6) await tap(BTN.UP);
-  const beside = await B(() => { const [a, c] = document.querySelectorAll('#modes #battleChips .chip'); a.focus(); return c.getBoundingClientRect().left > a.getBoundingClientRect().right; }); await tap(beside ? BTN.RIGHT : BTN.DOWN); await tap(BTN.A); await frames(page);
+  check('pad: the d-pad walks the title\'s menu to Modes and A opens it, with Start lit', modesAt === 'modesBtn' && onModes.mode === 'modes' && onModes.open && onModes.at === 'modesStart', { modesAt, onModes });
+  // (up the screen to the cards, along to the drills' card, the first, and down from it to its chips)
+  const onCard = () => B(() => { const e = document.activeElement; return e.closest('#modes #modeCards') ? e.dataset.v : null; }), toStart = async () => { const at = () => B(() => { const r = document.activeElement.getBoundingClientRect(); return document.activeElement.id + Math.round(r.left) + ',' + Math.round(r.top + document.getElementById('modes').scrollTop); }); let g = 0; while ((await focus()) !== 'modesStart' && g++ < 30) { const was = await at(); await tap(BTN.DOWN); if ((await at()) === was) break; } g = 0; while ((await focus()) !== 'modesStart' && g++ < 4) await tap(BTN.LEFT); }; // down to the foot of the screen, then along it
+  guard = 0; while (!(await onCard()) && guard++ < 30) await tap(BTN.UP); for (let i = 0; i < 6; i++) await tap(BTN.LEFT);
+  guard = 0; while (!(await B(() => document.activeElement.classList.contains('chip'))) && guard++ < 6) await tap(BTN.DOWN);
+  const beside = await B(() => { const [a, c] = document.querySelectorAll('#modes #battleChips .chip'); a.focus(); return c.getBoundingClientRect().left > a.getBoundingClientRect().right; }); await tap(beside ? BTN.RIGHT : BTN.DOWN);
+  // (at this size Right from the first chip goes up to a mode card, whose middle is nearer than the wide second chip's; Down from that card is the second chip)
+  const strayed = await onCard(); if (strayed) await tap(BTN.DOWN); await tap(BTN.A); await frames(page);
   const chip = await B(() => ({ on: document.querySelector('#modes #battleChips .chip[aria-pressed="true"]')?.dataset.i, at: document.activeElement.dataset?.i, name: __holdthat.BATTLES[1].name }));
-  guard = 0; while ((await focus()) !== 'modesPlay' && guard++ < 6) { await tap(BTN.DOWN); if ((await focus()) === 'modesPlay') break; await tap(BTN.LEFT); }
+  await toStart();
   const backAt = await focus();
-  check('pad: d-pad and A choose a drill on Modes, the light survives the redraw, and the d-pad walks down to Play drill', chip.on === '1' && chip.at === '1' && backAt === 'modesPlay', { chip, backAt });
+  check('pad: d-pad and A choose a drill on Modes, the light survives the redraw, and the d-pad walks down the screen to Start', chip.on === '1' && chip.at === '1' && backAt === 'modesStart', { chip, backAt });
   // Play drill is that drill at once, with no briefing between (the briefing is the end screen's: below)
   await down(BTN.A); await frames(page, 3); // A launches, and stays held
-  check('pad: A on Play drill launches with no briefing, and holding it through does not skip the intro', (await mode()) === 'intro' && await B(() => document.getElementById('brief').hidden), await mode());
+  check('pad: A on Start launches that drill at once, and holding it through does not skip the intro', (await mode()) === 'intro' && await B(() => document.getElementById('modes').hidden), await mode());
   await up(BTN.A); await tap(BTN.A); await frames(page);
   const started = await B(() => { const b = __holdthat; return { mode: b.state.mode, battle: b.state.battle, charge: !!b.P.charge, dragLook: b.P.dragLook, lockhint: !document.getElementById('lockhint').hidden, lockTried: !!window.__lockTried }; });
   check('pad: A skips the intro into the chosen battle, with no push coiled and no click-the-room prompt', started.mode === 'play' && started.battle === 1 && !started.charge && !started.lockhint && !started.dragLook, started);
@@ -96,17 +101,16 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   check('pad: B resumes from the pause screen, and so does Start', byB === 'play' && byStart === 'play', { byB, byStart });
 
   await tap(BTN.BACK);
-  const help = await B(() => ({ open: !document.getElementById('help').hidden, text: document.getElementById('help').textContent, caps: [...document.querySelectorAll('#help kbd')].map(k => k.textContent) }));
-  check('pad: Back opens quick help, and it names pad buttons', help.open && ['A', 'LB', 'RT', 'LT', 'RB', 'Start', 'Back', 'R3', 'D-pad ↑', 'R stick'].every(k => help.caps.includes(k)) && !/\bLMB\b|\bRMB\b|Shift|Space|\bEsc\b/.test(help.text), help.caps.join(' '));
+  const help = await B(() => ({ open: !document.getElementById('help').hidden, mode: __holdthat.state.mode, paused: !!__holdthat.state.paused, text: document.getElementById('help').textContent, caps: [...document.querySelectorAll('#help kbd')].map(k => k.textContent) }));
+  check('pad: Back puts the key card over the battle, which goes on unpaused, and it names pad buttons', help.open && help.mode === 'play' && !help.paused && ['A', 'LB', 'RT', 'LT', 'RB', 'Start', 'Back', 'R3', 'D-pad ↑', 'R stick'].every(k => help.caps.includes(k)) && !/\bLMB\b|\bRMB\b|Shift|Space|\bEsc\b/.test(help.text), { mode: help.mode, paused: help.paused, caps: help.caps.join(' ') });
   await shot('help');
-  // Help opens at its top (its Back button is pinned, so focusing it no longer drags the page to the end): down first, then back up
-  const helpTop = () => B(() => document.getElementById('help').scrollTop), scrollBefore = await helpTop(); await axis(RY, 1); await frames(page, 4); await axis(RY, 0);
-  const scrollDown = await helpTop(); await axis(RY, -1); await frames(page, 4); await axis(RY, 0); const scrollAfter = await helpTop();
-  check('pad: the right stick scrolls a long screen', scrollDown > scrollBefore && scrollAfter < scrollDown, { scrollBefore, scrollDown, scrollAfter });
-  const closed = {}; await tap(BTN.BACK); closed.back = await mode();
-  await tap(BTN.BACK); await tap(BTN.B); closed.b = await mode();
-  await tap(BTN.BACK); await tap(BTN.START); closed.start = await mode();
-  check('pad: Back, B and Start each close help and play on', closed.back === 'play' && closed.b === 'play' && closed.start === 'play', closed);
+  await tap(BTN.BACK); const cardShut = await B(() => ({ shut: document.getElementById('help').hidden, mode: __holdthat.state.mode }));
+  check('pad: Back again puts the key card away, and play goes on', cardShut.shut && cardShut.mode === 'play', cardShut);
+  // from the pause screen Help is a screen of its own: Back, B and Start each close it, back to the pause
+  const closed = {}; await tap(BTN.START);
+  for (const [k, btn] of [['back', BTN.BACK], ['b', BTN.B], ['start', BTN.START]]) { await B(() => document.getElementById('pauseHelp').focus()); await tap(BTN.A); const open = await mode(); await tap(btn); closed[k] = `${open} > ${await mode()}`; }
+  check('pad: Help from the pause screen is a screen, and Back, B and Start each close it back to the pause', Object.values(closed).every(v => v === 'help > pause'), closed);
+  await tap(BTN.B);
 
   await tap(BTN.START); await tap(BTN.RIGHT);
   const toSettings = await focus();
@@ -129,15 +133,22 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   await B(() => document.getElementById('modesBtn').focus()); await tap(BTN.START); await frames(page);
   check('pad: Start on a menu presses the lit button', (await mode()) === 'modes', await mode());
   await tap(BTN.B); await B(() => document.getElementById('startBtn').focus()); await axis(LY, 0.9); await axis(LY, 0);
-  check('pad: the left stick walks a menu', (await focus()) === 'titlePick', await focus());
-  // the Arena is on Modes: down to Modes, A, across to the Arena's card, A
+  { const at = await B(() => { const e = document.activeElement; return { id: e.id, onTitle: document.getElementById('title').contains(e) }; }); check('pad: the left stick walks a menu', at.onTitle && at.id !== 'startBtn', at); }
+  // the fights are cards on Modes: down to Modes, A, and it is a long screen, which the right stick scrolls: down first, then back up
   guard = 0; while ((await focus()) !== 'modesBtn' && guard++ < 6) await tap(BTN.DOWN); await tap(BTN.A);
-  guard = 0; while ((await focus()) !== 'arenaBtn' && guard++ < 6) { await tap(BTN.UP); if ((await focus()) === 'arenaBtn') break; await tap(BTN.RIGHT); }
-  await tap(BTN.A); const arenaMenu = await mode();
+  const modesTop = () => B(() => document.getElementById('modes').scrollTop), scrollBefore = await modesTop(); await axis(RY, 1); await frames(page, 4); await axis(RY, 0);
+  const scrollDown = await modesTop(); await axis(RY, -1); await frames(page, 4); await axis(RY, 0); const scrollAfter = await modesTop();
+  check('pad: the right stick scrolls a long screen', scrollDown > scrollBefore && scrollAfter < scrollDown, { scrollBefore, scrollDown, scrollAfter });
+  // up the screen to the cards, along them to the team fight's, A, down to Start, A
+  guard = 0; while (!(await onCard()) && guard++ < 30) await tap(BTN.UP);
+  for (let i = 0; i < 6; i++) await tap(BTN.LEFT); guard = 0; while ((await onCard()) !== 'tdm' && guard++ < 6) await tap(BTN.RIGHT);
+  await tap(BTN.A); await frames(page); const picked = await B(() => ({ pick: __holdthat.modesPick.mode, at: document.activeElement.dataset?.v, mode: __holdthat.state.mode }));
+  await toStart();
   await tap(BTN.A); await frames(page); await tap(BTN.A); await frames(page);
-  const arenaPlay = await B(() => __holdthat.state.mode === 'play' && !!__holdthat.world.arena), arenaMode = await mode();
+  const arenaPlay = await B(() => __holdthat.state.mode === 'play' && __holdthat.world.arena === 'tdm'), arenaMode = await mode();
   await tap(BTN.START); await B(() => document.getElementById('quitBtn').focus()); await tap(BTN.A); const arenaLeft = await mode();
-  check('pad: the arena menu opens from Modes, an arena battle starts from it, and the pause screen leaves it for the title, all on the pad', arenaMenu === 'arena' && arenaPlay && arenaLeft === 'title', { arenaMenu, arenaMode, arenaLeft });
+  check('pad: a fight\'s card is picked on Modes with the light staying on it, Start starts that fight, and the pause screen leaves it for the title, all on the pad', picked.pick === 'tdm' && picked.at === 'tdm' && picked.mode === 'modes' && arenaPlay && arenaLeft === 'title', { picked, arenaMode, arenaLeft });
+  await B(() => { __holdthat.openModes({ mode: 'drill' }); __holdthat.toTitle(); }); // the drills are picked again, as the checks below found them
 
   // multiplayer: connect, make a room, start it and leave, on this server, all on the pad
   await B(() => document.getElementById('mpBtn').focus()); await tap(BTN.A); await frames(page, 3);
@@ -158,11 +169,19 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   await tap(BTN.A);
   const mashed = await mode();
   await wait(800); await tap(BTN.START); await frames(page); const settled = await mode();
-  check('pad: the push button mashed as the end screen lands does nothing, and the screen answers once it has settled', ended && mashed === 'end' && settled === 'brief', { ended, mashed, settled });
-  // Play again is the briefing of that drill, with Start lit, and B leaves it for the title
-  const briefAt = await B(() => ({ name: document.getElementById('briefName').textContent === __holdthat.BATTLES[0].name && !document.getElementById('brief').hidden, at: document.activeElement.id }));
-  await tap(BTN.B); await frames(page); const briefLeft = { mode: await mode(), at: await focus() };
-  check('pad: Play again opens the briefing of that drill with Start lit, and B goes back from it to the title, with Play lit', briefAt.name && briefAt.at === 'launchBtn' && briefLeft.mode === 'title' && briefLeft.at === 'startBtn', { briefAt, briefLeft });
+  check('pad: the push button mashed as the end screen lands does nothing, and the screen answers once it has settled', ended && mashed === 'end' && ['intro', 'play'].includes(settled), { ended, mashed, settled });
+  // Play again, the lit button there, is that drill again at once
+  const anew = await B(() => ({ battle: __holdthat.state.battle, attract: !!__holdthat.state.attract, end: document.getElementById('end').hidden }));
+  check('pad: Play again on the end screen starts that drill again at once', ['intro', 'play'].includes(settled) && anew.battle === 0 && !anew.attract && anew.end, { settled, anew });
+  // Next drill, after a win: Modes on the next drill with Start lit, and B leaves it for the title
+  await B(() => __holdthat.skipIntro()); await until(() => __holdthat.state.mode === 'play');
+  await B(() => { const b = __holdthat; b.state.unlocked = Math.max(b.state.unlocked, 2); for (const s of b.world.soldiers) if (s.army.side !== 0) { s.full = s.disabled = true; s.fr = { head: true, torso: true, arms: true, legs: true }; s.outT = 0; } b.setManual(true); b.step(40); b.setManual(false); });
+  await until(() => ['outro', 'end'].includes(__holdthat.state.mode), 20000); await B(() => { const o = __holdthat.state.outro; if (o) o.t = o.dur; }); await until(() => __holdthat.state.mode === 'end', 30000); await wait(800);
+  const nextUp = await B(() => { const n = document.getElementById('nextBtn'); n.focus(); return !n.hidden; }); await tap(BTN.A); await frames(page);
+  const nextAt = await B(() => ({ mode: __holdthat.state.mode, pick: __holdthat.modesPick, chip: document.querySelector('#modes #battleChips .chip[aria-pressed="true"]')?.dataset.i, at: document.activeElement.id }));
+  await tap(BTN.B); await frames(page); const nextLeft = { mode: await mode(), at: await focus() };
+  check('pad: Next drill on the end screen opens Modes on the next drill with Start lit, and B goes back from it to the title, with Play lit', nextUp && nextAt.mode === 'modes' && nextAt.pick.mode === 'drill' && nextAt.pick.drill === 1 && nextAt.chip === '1' && nextAt.at === 'modesStart' && nextLeft.mode === 'title' && nextLeft.at === 'startBtn', { nextUp, nextAt, nextLeft });
+  await B(() => __holdthat.openModes({ mode: 'drill', drill: 0 })); await tap(BTN.B); await frames(page);
 
   /* ---------- look ---------- */
   await enter(0); await B(() => { __holdthat.SET.padLook = 1; __holdthat.SET.sens = 1; __holdthat.SET.invert = 0; });

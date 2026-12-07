@@ -56,11 +56,14 @@ async function dump(browser, mode, out) {
   await hand(); await shot('title');
   await B(() => __holdthat.openHelp('title')); await shot('help'); await B(() => __holdthat.closeHelp());
   await B(() => __holdthat.openSettings('title')); await shot('settings'); await B(() => __holdthat.closeSettings());
-  for (const [m, side] of [['duel', 0], ['tdm', 0], ['ctf', 0], ['survival', 0], ['survival', 1]]) { await B(([m, side]) => { const b = __holdthat; b.state.arenaMode = m; b.state.side = side; b.openArena(); }, [m, side]); await shot(`arena-${m}-${side}`); }
-  await B(() => { __holdthat.state.side = 0; __holdthat.toTitle(); });
-  // Modes, and each drill's briefing, which is the end screen's Play again
+  // Modes, the one screen a battle is set up on: as the title opens it, then with each fight picked (Dead Orbit from both sides) and each drill, whose story and tip are under its card
   await click('#modesBtn'); await shot('modes'); await click('#modesBack');
-  for (let i = 0; i < 3; i++) { await B(i => { const b = __holdthat; b.startBattle(i); b.skipIntro(); b.endBattle('test', -1); b.showEnd(); }, i); await click('#retryBtn'); await shot(`brief-${i}`); await click('#briefBack'); }
+  for (const [m, side] of [['duel', 0], ['tdm', 0], ['ctf', 0], ['survival', 0], ['survival', 1], ['hull', 0]]) { await B(([m, side]) => __holdthat.openModes({ mode: m, side }), [m, side]); await shot(`modes-${m}-${side}`); }
+  for (let i = 0; i < 3; i++) { await B(i => __holdthat.openModes({ mode: 'drill', side: 0, drill: i }), i); await shot(`modes-drill-${i}`); }
+  await B(() => { __holdthat.openModes({ mode: 'drill', side: 0, drill: 0 }); __holdthat.toTitle(); });
+  // the key card over a battle, which goes on under it, and as a screen from the pause
+  await B(() => { const b = __holdthat; b.startBattle(0); b.skipIntro(); b.step(2); b.openHelp('play'); }); await shot('help-battle');
+  await B(() => { const b = __holdthat; b.closeHelp(); b.togglePause(true); b.openHelp('pause'); }); await shot('help-pause'); await B(() => { __holdthat.closeHelp(); __holdthat.toTitle(); });
   // the giants' menu, from the pause screen of the fight the title's Giants starts
   await click('#giantsBtn'); await B(() => __holdthat.togglePause(true)); await click('#pauseGiants'); await shot('giants'); await click('#giantsBack');
   // the first flight: a new player's first Play, step by step

@@ -10,7 +10,7 @@ const fs = require('fs'), path = require('path'), os = require('os');
 const ROOT = path.join(__dirname, '..', '..');
 const VP = { desk: { viewport: { width: 1280, height: 720 } }, port: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, land: { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } };
 const ALIAS = { desktop: 'desk', phone: 'port', 'phone-wide': 'land' };
-const SCREENS = ['title', 'modes', 'help', 'settings', 'arena', 'brief', 'giants', 'first', 'mp', 'watch', 'online', 'tutorial', 'practice', 'drill', 'arenas', 'lost'], ROOMS = ['mp', 'watch', 'online', 'lost'];
+const SCREENS = ['title', 'modes', 'help', 'settings', 'giants', 'first', 'mp', 'watch', 'online', 'tutorial', 'practice', 'drill', 'arenas', 'lost'], ROOMS = ['mp', 'watch', 'online', 'lost'];
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 && process.argv[i + 1] ? process.argv[i + 1] : d; };
 const die = m => { console.error('audit: ' + m); process.exit(2); };
 const today = new Date().toISOString().slice(0, 10);
@@ -91,8 +91,19 @@ async function walk(vp) {
   // Training opens in place on the title and stays as it was left: opened if it is shut, before one of its three is pressed
   const openTraining = async () => { if (await B(() => document.getElementById('trainSub').hidden)) await click('#trainMenu'); };
   await step('title', async () => { await shotScroll('title', 'title'); await openTraining(); await shot('title-training'); await click('#trainMenu'); });
-  await step('modes', async () => { await click('#modesBtn'); await shotScroll('modes', 'modes'); await click('#modesBack'); });
-  await step('help', async () => { await click('#helpBtn'); await shotScroll('help', 'help'); await click('#helpClose'); });
+  // Modes, the one screen a battle is set up on: with each card picked in turn (the drills first, as it opens), Dead Orbit from the Drift's side too, and its Ropes and team sizes opened
+  await step('modes', async () => {
+    await click('#modesBtn'); await click('#modes #modeCards [data-v="drill"]'); await shotScroll('modes', 'modes');
+    for (const m of ['duel', 'tdm', 'ctf', 'survival', 'hull']) { await click(`#modes #modeCards [data-v="${m}"]`); await shotScroll(`modes-${m}`, 'modes'); if (m === 'survival') { await click('#modes #modesSide [data-v="1"]'); await shot('modes-survival-drift'); await click('#modes #modesSide [data-v="0"]'); } }
+    await click('#modes #modeCards [data-v="drill"]'); await click('#modes #modesMore summary'); await B(() => document.getElementById('modesMore').scrollIntoView()); await shot('modes-more'); await click('#modes #modesMore summary'); await click('#modesBack');
+  });
+  // the key card: a screen from the title and from the pause, and over a battle that goes on (by its key: a phone has none, and reaches it through the pause)
+  await step('help', async () => {
+    await click('#helpBtn'); await shotScroll('help', 'help'); await click('#helpClose');
+    await B(() => __holdthat.startBattle(0)); await until(page, () => __holdthat.state.mode === 'intro'); await intoPlay(); await B(() => __holdthat.step(30));
+    if (!touch) { await page.keyboard.press('KeyH'); await shot('help-battle'); await page.keyboard.press('KeyH'); }
+    await B(() => __holdthat.togglePause(true)); await click('#pauseHelp'); await shot('help-pause'); await click('#helpClose'); await toTitle();
+  });
   await step('settings', async () => {
     await click('#settingsBtn'); await shotScroll('settings', 'settings');
     for (const tab of ['feel', 'presets', 'look', 'screen', 'sound', 'hands']) { await B(t => __holdthat.showTab(t), tab); await shotScroll(`settings-${tab}`, 'settings'); } // Settings is in tabs: each one's picture
@@ -100,9 +111,6 @@ async function walk(vp) {
     await B(() => __holdthat.showTab('play'));
     await B(() => document.getElementById('resetSettings').scrollIntoView()); await click('#resetSettings'); await shot('settings-reset-armed'); await wait(4200); await click('#settingsClose');
   });
-  await step('arena', async () => { await click('#modesBtn'); await click('#arenaBtn'); await shotScroll('arena', 'arena'); await click('.mode-card[data-m="survival"]'); await click('#arenaSide button[data-v="1"]'); await shot('arena-survival-drift'); await click('#arenaSide button[data-v="0"]'); await click('.mode-card[data-m="tdm"]'); await click('#arenaBack'); await click('#modesBack'); });
-  // the briefing is the end screen's Play again (Play and Play drill start the drill at once)
-  await step('brief', async () => { await B(() => { const b = __holdthat; b.startBattle(0); b.skipIntro(); b.endBattle('test', -1); b.showEnd(); }); await click('#retryBtn'); await shotScroll('brief', 'brief'); await click('#briefBack'); });
   // the giants' game: the title's Giants is a fight at once; its menu comes up after the first death, and from then on that fight's pause screen has Change the hunt
   await step('giants', async () => {
     await click('#giantsBtn'); await until(page, () => __holdthat.state.mode === 'play', 30000); await B(() => { __holdthat.setManual(true); __holdthat.step(30); }); await shot('giants-fight');
@@ -175,7 +183,7 @@ async function walk(vp) {
     await click('#pauseHelp'); await shot('pause-help'); await click('#helpClose');
     await B(() => __holdthat.togglePause(false));
     await freezeSide(0); if (await toEnd()) await shotScroll('end-loss', 'end');
-    await click('#retryBtn'); await shows(page, 'brief'); await click('#launchBtn'); await until(page, () => __holdthat.state.mode === 'intro'); await intoPlay(); await B(() => __holdthat.step(60));
+    await click('#retryBtn'); await until(page, () => ['intro', 'play'].includes(__holdthat.state.mode)); await intoPlay(); await B(() => __holdthat.step(60));
     await freezeSide(1); if (await toEnd()) await shotScroll('end-win', 'end');
     await click('#menuBtn'); await until(page, () => __holdthat.state.mode === 'title'); await shot('title-after-win');
     await B(() => __holdthat.startBattle(0)); await intoPlay(); await B(() => { const w = __holdthat.world; w.time = (w.timeLimit || w.def.timeLimit || 480) + 1; }); if (await toEnd()) await shot('end-draw');
