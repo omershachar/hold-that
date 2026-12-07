@@ -419,7 +419,7 @@ export const KEYCARD = [
   ]],
   ['Squad', [
     { id: 'toons', does: 'pick a squad', if: 'squads' },
-    { id: 'orders', does: 'orders', if: 'squads' },
+    { id: 'orders', does: 'order your squad', if: 'squads' },
     { id: 'follow', name: 'Follow me', does: 'follow me', if: 'squadKeys' },
     { id: 'hold', name: 'Hold star', does: 'hold that star', if: 'squadKeys' },
     { id: 'gate', name: 'Rush gate', does: 'rush the gate', if: 'squadKeys' },
@@ -441,7 +441,8 @@ export const keyLabel = id => KEY_NAMES[id] || KEYCARD.flatMap(([, rows]) => row
 // several controls on one row, by the device: a pad has one rope button and no roll, only a phone has an Orders button
 const TOGETHER = { move: () => kbdMove(), ropes: f => f === 'pad' ? kbd('lineR') : kbd('lineL') + kbd('lineR'), rolls: f => f === 'key' ? kbd('rollL') + kbd('rollR') : '', orders: f => f === 'touch' ? chip(touchName('follow').split(':')[0]) : '' };
 // a row's key caps for the device in hand, or nothing when that device has no control for it (a phone has no map key, a pad no roll)
-export const keyCap = (id, f = form()) => TOGETHER[id] ? TOGETHER[id](f) : f === 'key' ? (FIXED[id] ? chip(FIXED[id]) : KEY[id] ? kbd(id) : '') : (f === 'pad' ? padName(id) : touchName(id)) ? kbd(id) : '';
+// (a phone reaches the card through the pause, whose own row says so: it gets no row for the card itself)
+export const keyCap = (id, f = form()) => TOGETHER[id] ? TOGETHER[id](f) : f === 'touch' && id === 'help' ? '' : f === 'key' ? (FIXED[id] ? chip(FIXED[id]) : KEY[id] ? kbd(id) : '') : (f === 'pad' ? padName(id) : touchName(id)) ? kbd(id) : '';
 // the card's markup. a: what this battle has (ropes, blade, swap, scope, style, roll, own, squads), grav (a room with gravity)
 export const keyCard = (a = {}) => { const f = form(), has = { ...a, squadKeys: a.squads && f !== 'touch' };
   return KEYCARD.map(([head, rows]) => { const li = rows.filter(r => !r.if || has[r.if]).map(r => [keyCap(r.id, f), (a.grav && r.grav) || r.does]).filter(([cap]) => cap).map(([cap, does]) => `<li><span class="caps">${cap}</span><span>${does}</span></li>`).join(''); return li ? `<section><h3>${head}</h3><ul>${li}</ul></section>` : ''; }).join(''); };

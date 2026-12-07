@@ -187,7 +187,7 @@ test('the card shows the player\'s own key after a rebind, a pad\'s buttons on a
   input.pad = true; const pad = keyCard(ALL); assert.ok(pad.includes('<kbd>A</kbd></span><span>push off')); assert.ok(pad.includes('<kbd>RT</kbd></span><span>fire')); assert.ok(pad.includes('<kbd>hold RB</kbd></span><span>ropes'));
   assert.ok(!/roll the view|sound on or off|>map</.test(pad), 'a pad has no roll, no mute and no map button'); assert.equal(keyCap('rolls'), '');
   input.pad = false; input.touch = true; const phone = keyCard(ALL);
-  assert.ok(phone.includes('<kbd>Push</kbd></span><span>push off')); assert.ok(phone.includes('<kbd>Rope L</kbd><kbd>Rope R</kbd>')); assert.ok(phone.includes('<kbd>Orders</kbd></span><span>orders'));
+  assert.ok(phone.includes('<kbd>Push</kbd></span><span>push off')); assert.ok(phone.includes('<kbd>Rope L</kbd><kbd>Rope R</kbd>')); assert.ok(phone.includes('<kbd>Orders</kbd></span><span>order your squad')); assert.ok(!phone.includes('this card'), 'a phone opens the card from the pause: one row for that button, not two');
   assert.ok(!/follow me|restart|sandbox/.test(phone), 'the five orders are behind one button, and a phone has no restart key'); assert.ok(!KEYISH.test(text(phone)) && !BARE.test(phone), text(phone));
 });
 
