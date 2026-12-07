@@ -2,12 +2,13 @@
 // enemy commander that assigns toon roles, chases what it sees and can be fooled.
 // A bot's brain does one thing to the world: it fills in a command, the same one a pilot sends, and world.js applies it the same way. It reads what it likes and touches nothing.
 import * as THREE from 'three';
-import { H, GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, EYE, PUSH_MIN, PUSH_MAX, CHARGE_TIME, PILOT_CRAWL, KICK_POWER, TRIM, TUNE, BLADE, swordOf, ropeRangeOf, trimAccOf, whipOf, ARC, stylesOf, WHIP, LINE, STEP, SWING, HOLD, STAR, GRENADE, V3, clamp, quatFromUpFwd, dsin, dcos, sq } from './constants.js';
+import { H, GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, EYE, PUSH_MIN, PUSH_MAX, CHARGE_TIME, PILOT_CRAWL, KICK_POWER, TRIM, TUNE, BLADE, swordOf, ropeRangeOf, trimAccOf, whipOf, ARC, stylesOf, WHIP, LINE, STEP, SWING, HOLD, STAR, GRENADE, MG, V3, clamp, quatFromUpFwd, dsin, dcos, sq } from './constants.js';
 import { WAIST_GAPS } from './battles.js';
 import { W, rand, log } from './ctx.js';
 import { canLine } from './line.js';
 import { pushExit, nearestSurface, los, blockingStar, nearestStar, bodyInReach, crawlAxes, sweepEnv, BODY_REACH, CATCH_SPEED } from './physics.js';
-import { isActive, aiAim } from './combat.js';
+import { isActive, aiAim, eyeOf } from './combat.js';
+import { canMount } from './mg.js';
 import { armedBody, chainOpen, chopSign, arcTicks } from './blade.js';
 import { firearmOf, armsOf, carries } from './weapons.js';
 import { join, blockOf, dissolve } from './formation.js';
@@ -24,7 +25,7 @@ const roomK = () => H / 60;
 /* ---- what a brain writes: one command per soldier, reused, so a tick allocates nothing for it ---- */
 // (s.q is the command's q times a half turn about Y: this is that half turn, the other way)
 const FLIP_BACK = new THREE.Quaternion(0, -1, 0, 0), _cq = new THREE.Quaternion();
-export const botCommand = () => ({ q: [0, 1, 0, 0], aim: [0, 0, -1], move: [0, 0], grab: false, fire: false, tuck: false, charge: 0, autoCatch: false, trim: true, push: null, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, line: 0, guard: false });
+export const botCommand = () => ({ q: [0, 1, 0, 0], aim: [0, 0, -1], move: [0, 0], grab: false, fire: false, tuck: false, charge: 0, autoCatch: false, trim: true, push: null, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, use: false, line: 0, guard: false });
 const setAim = (c, v) => { c.aim[0] = v.x; c.aim[1] = v.y; c.aim[2] = v.z; };
 const setPose = (c, q) => { _cq.copy(q).multiply(FLIP_BACK); c.q[0] = _cq.x; c.q[1] = _cq.y; c.q[2] = _cq.z; c.q[3] = _cq.w; };
 const noMove = c => { c.move[0] = c.move[1] = 0; };
@@ -33,7 +34,7 @@ export function holdPose(s) { setPose(s.ai.cmd, s.q); }
 // a player gone: the brain takes the seat as they left it, looking where they looked, with no button down (a line lets go on the next tick, as it would for them)
 export function handBack(s, from) {
   const c = s.ai.cmd; c.q[0] = from.q[0]; c.q[1] = from.q[1]; c.q[2] = from.q[2]; c.q[3] = from.q[3]; c.aim[0] = from.aim[0]; c.aim[1] = from.aim[1]; c.aim[2] = from.aim[2];
-  noMove(c); c.grab = c.fire = c.slash = c.throw = c.swap = c.stow = c.guard = false; c.push = null; c.line = 0; c.charge = 0; s.wasGrab = false; s.ai.coil = null;
+  noMove(c); c.grab = c.fire = c.slash = c.throw = c.swap = c.stow = c.use = c.guard = false; c.push = null; c.line = 0; c.charge = 0; s.wasGrab = false; s.ai.coil = null;
 }
 const powerOf = speed => clamp((speed - PUSH_MIN) / (PUSH_MAX - PUSH_MIN), 0, 1);
 function sendPush(s, dir, power, kick = false) { const c = s.ai.cmd; c.push = { dir: [dir.x, dir.y, dir.z], power, kick }; c.grab = false; noMove(c); return true; }
@@ -778,6 +779,28 @@ function foldHands(s) {
   if (!s.ai.folding) { s.ai.folding = true; s.ai.think = Math.min(s.ai.think, FLOW.react + rand(0.06)); s.ai.brake = !bodyInReach(s); } // a landing is worth a thought right away: the fold is over before the next one would come round
   c.grab = s.ai.brake && a.t + 1.5 * STEP < a.T;
 }
+/* a bot and the machine gun (constants.MG.bot), a think at a time. On it: a burst at a target the gun can be brought to (nobody below its deck), aimed as its own gun is but from the muzzle; the gun is left to cool
+   before it jams; and with nobody to shoot at for a while it gets off, and stays off for a while. Off it: the nearest free bot of its side within MG.bot.seek of a free gun's seat goes there and takes it
+   with the action. True: the gun has this think, and nothing else moves the bot */
+const _g1 = V3(), _g2 = V3();
+function gunner(s, t) {
+  const c = s.ai.cmd, B = MG.bot;
+  if (s.mount != null) {
+    const g = W.guns[s.mount]; noMove(c); s.ai.goal = null; s.ai.coil = null;
+    if (t && _g1.subVectors(t.pos, g.muzzle).normalize().dot(g.up) > MG.low) { s.ai.gunT = W.time;
+      if (g.jam <= 0 && g.heat < B.hot && aiAim(s, t, c)) { eyeOf(s, _g1); _g1.addScaledVector(_g2.fromArray(c.aim), _g1.distanceTo(t.pos)).sub(g.muzzle).normalize(); setAim(c, _g1); s.ai.burstT = W.time + B.burst; } }
+    else if (W.time - (s.ai.gunT ?? -1e9) > B.leave) { c.use = true; s.ai.gunCd = W.time + B.again; }
+    return true;
+  }
+  if (W.time < (s.ai.gunCd || 0) || !canMount(s)) return false;
+  for (const g of W.guns) { if (g.by != null) continue; const d = s.pos.distanceTo(g.seat); if (d > B.seek) continue;
+    if (s.army.soldiers.some(m => m !== s && m.pilot == null && isActive(m) && !m.carry && m.pos.distanceTo(g.seat) < d)) continue; // one of a side goes for it: the nearest
+    if (d <= MG.reach) { c.use = true; s.ai.gunT = W.time; noMove(c); return true; }
+    s.ai.goal = (s.ai.gunGoal || (s.ai.gunGoal = V3())).copy(g.seat); s.ai.arrive = MG.reach - 1; seek(s, s.ai.goal, s.ai.arrive); return true; }
+  return false;
+}
+// a gunner's hands, every tick: the trigger stays down through its burst, and nothing it was coiling pushes it off the gun
+function gunHands(s) { const c = s.ai.cmd; c.push = null; s.ai.coil = null; if (W.time < (s.ai.burstT || 0) && W.guns[s.mount].heat < MG.bot.hot) c.fire = true; }
 function brain(s, dt) {
   const c = s.ai.cmd;
   s.ai.cd -= dt;
@@ -808,6 +831,7 @@ function brain(s, dt) {
   if (s.ai.target) s.ai.sawT = W.time;
   faceBody(s); // (first: a crawl below goes by where this looks)
   const t = armed && s.ai.target;
+  if (W.guns && gunner(s, t)) return;
   if (t) {
     t.lastSeen = W.time;
     const urgent = s.army.commander === 'ai' && Math.abs(t.pos.z - GATE_Z[s.army.side]) < 12; // someone on our gate: fire as fast as aiming allows
@@ -833,6 +857,7 @@ function think(s, dt) {
   if (s.ai.press || W.time < (s.ai.helpT || 0) || (s.hold && !s.ai.letGo)) c.grab = true; else if (s.ai.letGo) c.grab = false;
   s.ai.press = s.ai.letGo = false;
   c.autoCatch = !!s.ai.goal && !s.fr.legs; // it catches whatever it lands on when it is going somewhere, and pushes on from there
+  if (s.mount != null) gunHands(s);
 }
 // a tick of a bot's mind. Its dice are its own, so whoever else is thinking, or whether anyone is, changes nothing for it, and nothing for the rules' dice
 export function soldierThink(s, dt) {

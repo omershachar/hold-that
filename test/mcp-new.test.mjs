@@ -12,13 +12,12 @@ async function agent() {
   return async (name, args = {}) => JSON.parse((await client.callTool({ name, arguments: args })).content[0].text);
 }
 
-test('an agent in a mixed battle picks sniper at the start and holds an M24, and a later pick waits for its next suit', async () => {
+test('an agent in a mixed battle is dealt its arms as everyone is, and its pick changes nothing', async () => {
   const call = await agent();
   await call('battle_start', { battle: 'tdm', seed: 7, arms: 'mixed' });
-  assert.match((await call('pick_arms', { arms: 'sniper' })).did, /you carry: sniper/);
-  const you = (await call("observe")).now.you; assert.equal(you.in_hand, 'm24'); assert.equal(you.arms, 'sniper');
-  await call('wait', { seconds: 6 });
-  assert.match((await call('pick_arms', { arms: 'grenadier' })).did, /your next suit carries: grenadier \(now: sniper\)/);
+  const dealt = (await call('observe')).now.you.arms; assert.ok(['standard', 'guns', 'blades', 'sniper', 'grenadier'].includes(dealt), dealt);
+  await call('pick_arms', { arms: dealt === 'sniper' ? 'guns' : 'sniper' });
+  assert.equal((await call('observe')).now.you.arms, dealt);
 });
 
 test('pick_arms does nothing in a battle with one loadout, and says so', async () => {

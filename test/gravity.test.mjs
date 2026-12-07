@@ -16,7 +16,7 @@ const held = c => { c.line = 1; };
 test('a world with no gravity hashes exactly as it did before gravity existed, in every room and whether or not it is told gravity is 0', () => {
   const battle = o => { const w = createWorld({ seats: [0], seed: 7, ...o }); return stateHash(run(w, 12, (w, i) => { const c = emptyCommand(); c.fire = i % 40 === 0; c.move = [0.3, 1]; c.line = i > 200 && i < 320 ? 1 : 0; c.tuck = i % 90 < 30; if (i === 30 || i === 400) c.push = { dir: [0, 0.2, -1], power: 0.8 }; setCommand(w, 0, c); })); };
   // the hashes of these four battles at 8abe845, the commit before gravity
-  const rooms = [{ map: 'sphere', battle: 'duel' }, { map: 'steel', battle: 'tdm' }, { map: 'dojo', battle: 'duel' }, { map: 'deep', battle: 0, team: 8 }], before = ['db313ff2', '4a189a52', '75439fb5', 'c49b1a26'];
+  const rooms = [{ map: 'sphere', battle: 'duel' }, { map: 'steel', battle: 'tdm', team: 6 /* the team fight's size then */ }, { map: 'dojo', battle: 'duel' }, { map: 'deep', battle: 0, team: 8 }], before = ['db313ff2', '4a189a52', '75439fb5', 'c49b1a26'];
   rooms.forEach((o, i) => assert.equal(battle(o), before[i], o.map));
   assert.equal(battle({ ...rooms[1], gravity: 0 }), before[1]);
   for (const map of [...Object.keys(MAPS), 'dojo']) assert.equal(createWorld({ map, battle: 'duel' }).gravity, 0, map);
