@@ -410,21 +410,24 @@ export const WORDS = {
     music: 'Music', effects: 'Effects', mute: 'Mute', muteTip: 'Every sound off, until you turn it back on.',
     catch: 'Auto-catch', trim: 'Trim', roll: 'Roll keys', swing: 'Real swing', defaultKeys: 'Default keys',
     // Feel: which battles the tuning is used in, said by an icon; its tooltip
-    feelWhere: 'Used in battles of your own in a room with gravity. Online and weightless battles keep the rules\' own numbers.',
-    feelOff: 'Not used in this battle: it is online or weightless.',
+    feelWhere: 'Used in battles of your own. Shield works in any room; the other cards need a room with gravity. Online battles keep the rules\' own numbers.',
+    feelOff: 'Not used in this battle: it is online or a lesson.',
+    feelPart: 'This battle is weightless: only the Shield card is used. The other cards need a room with gravity.',
   },
   // Feel: a short name for each of tune.js's knobs (its long label and what it does are the tooltip), and each card's
   feel: {
-    cards: { fall: 'Fall', ropes: 'Ropes', gas: 'Gas', hurt: 'Hurt', roll: 'Roll', swords: 'Swords', giants: 'Giants', bots: 'Bots' },
+    cardOff: 'Not used in this weightless battle. These numbers need a room with gravity.',
+    cards: { fall: 'Fall', ropes: 'Ropes', gas: 'Gas', hurt: 'Hurt', roll: 'Roll', swords: 'Swords', tuck: 'Shield', giants: 'Giants', bots: 'Bots' },
     names: { g: 'Gravity', jump: 'Jump', walk: 'Walk', air: 'Air steer', airmax: 'Steer budget', pull: 'Pull', kick: 'Catch kick', soft: 'Top speed', rope: 'Reach', refire: 'Reload',
       miss: 'Miss cost', power: 'Pull fade', pullMost: 'Two-rope pull', hard: 'Speed cap', breakG: 'Snap turn', near: 'Hold zone', landFrom: 'Brake from', landSpeed: 'Brake to',
       gas: 'Tank', refill: 'Refill', hurt: 'Stagger', hurtLegs: 'Legs', hurtFull: 'Down', stagger: 'Stagger time',
       rollBefore: 'Early tuck', rollAfter: 'Late tuck', rollKeep: 'Speed kept', rollMost: 'Too fast', rollLock: 'Lockout', rollTicks: 'Roll time', rollBurst: 'Burst', rollR: 'Ball size', rollSmall: 'Small for', rollCd: 'Cooldown', rollGround: 'Roll length',
       sword: 'Length', limb: 'Bite', decide: 'Takedown', fly: 'Run-in', reelFor: 'Reel', giantCut: 'Neck cut', tapTicks: 'Tap',
+      tuckCone: 'Cover', tuckShove: 'Shove', tuckMg: 'Machine gun', tuckSpin: 'Turn', tuckLift: 'Held up',
       fury: 'Fury', sight: 'Sight', sprint: 'Sprint', reach: 'Arms', hold: 'Hold', fell: 'Tree tearing', count: 'Count',
       botsK: 'Level', botsC: 'Level', early: 'Timing', misjudge: 'Let-go', commit: 'Commit', feint: 'Feint', cruise: 'Height', low: 'Gas kept' },
     // the small pictures' bars
-    meter: { pull: 'Pull', tank: 'Tank', ground: 'Ground', perch: 'Perch', jump: 'Jump', body: 'Body', window: 'Tuck' },
+    meter: { pull: 'Pull', tank: 'Tank', ground: 'Ground', perch: 'Perch', jump: 'Jump', body: 'Body', window: 'Tuck', cover: 'Cover', shove: 'Shot', mgShove: 'Machine gun' },
     advanced: 'Advanced', reset: 'Reset',
     // which side's bots are stronger, as arrows to the side columns (left: the first side): the whole label is the tooltip
     strong: { kestrel: '◀', even: '=', condor: '▶' }, link: '🔗',
@@ -435,7 +438,7 @@ export const WORDS = {
     open: 'Tune', eyebrow: 'Tuning · this battle', heading: 'Tune', done: 'Done',
     how: 'Open a card and move a slider: the battle changes at once. The white notch on each scale is the rules\' own number; a dot marks one you changed. A reload puts the rules\' own back; My sets keeps what you like.',
     under: a => a && a.v != null ? `< ${a.v} m/s · ${a.h} m` : '<', from: a => a && a.v != null ? `${a.v} m/s · ${a.h} m` : '',
-    off: 'Tuning works in a battle of your own in a room with gravity.',
+    off: 'Tuning works in a battle of your own, not in a lesson.',
     whole: 'Whole set', thisCard: 'This card', reset: 'Reset', more: a => `More${a && a.n ? ` (${a.n})` : ''}`, changed: a => a && a.n ? `${a.n} changed` : '', was: a => `was ${a && a.v != null ? a.v : 'as built'}`,
     run: 'Running', held: 'Paused', speed: 'Full speed|Half|Quarter', gore: 'Gore on|Gore off', watch: 'Watch the bots', watching: 'Watching', prev: 'Previous', next: 'Next', free: 'Free camera',
     score: 'Score while you watch', scoreRow: 'Hits|Downs|Fell', level: 'Level',

@@ -4,22 +4,22 @@
 // the battle in view and running, where it can also hold the battle, slow it, and watch the bots with the game's watching camera.
 // Settings → Presets is here too: the built-in sets and the saved ones as tiles (presets.js keeps them and the default).
 // What it writes: the running world's gravity and the bots' levels (edits of the world), and
-// numbers of the rules' data tables (GRAV, LINE, TRIM, BOT_FOREST, GIANT, STRIKE, and the giants' counts in FOREST, WILDS, DEEPWOOD) in this page's copy of the rules,
+// numbers of the rules' data tables (GRAV, LINE, TRIM, BOT_FOREST, GIANT, STRIKE, TUCK, and the giants' counts in FOREST, WILDS, DEEPWOOD) in this page's copy of the rules,
 // and the running world's giants' arms (the reach). Every write is told to the
 // listeners (the workbench records them on their tick). A battle it may not tune (weightless, online, the title's) gets the rules' own numbers.
-import { GRAV, LINE, TRIM, PUSH_MAX, GIANT, FOREST, WILDS, DEEPWOOD, STRIKE } from '../sim/index.js';
+import { GRAV, LINE, TRIM, PUSH_MAX, GIANT, FOREST, WILDS, DEEPWOOD, STRIKE, TUCK } from '../sim/index.js';
 import { BOT_FOREST } from '../sim/forestbot.js'; // not on the sim's public surface yet: index.js would need to export it
 import { store } from './settings.js';
 import { WORDS } from './words.js';
 import { KNOBS, CARDS, PRESETS, CARD_PRESETS, benchLink, knob, knobDefaults, setTable, sayValue, fullSet, onlyChanged, applyPreset, presetOf, SAY, hurtFalls, HURT_TOP, TIER_WORD, BODY, LEVEL_WORD,
-  knobLine, botRow, newScore, tally, ropeRun, giantBase, giantWrites, DOES, knobPct, knobMarks, knobTicks, dropFor, FURY_CARDS, FURY_SAY, perchRate, jumpRise } from './tune.js';
+  knobLine, botRow, newScore, tally, ropeRun, giantBase, giantWrites, DOES, knobPct, knobMarks, knobTicks, dropFor, FURY_CARDS, FURY_SAY, perchRate, jumpRise, cardOn, inForce } from './tune.js';
 import { makePresets, tileBars } from './presets.js';
 import { KEY } from './keys.js';
 
-const TABLES = { GRAV, LINE, TRIM, BOT_FOREST, GIANT, FOREST, WILDS, DEEPWOOD, STRIKE };
+const TABLES = { GRAV, LINE, TRIM, BOT_FOREST, GIANT, FOREST, WILDS, DEEPWOOD, STRIKE, TUCK };
 const GIANT_DEF = giantBase(GIANT, { FOREST: FOREST.giants, WILDS: WILDS.giants, DEEPWOOD: DEEPWOOD.giants }); // the rules' own, copied before any knob writes them
 const BOT_DEF = Object.fromEntries(Object.entries(BOT_FOREST).filter(([, v]) => Array.isArray(v)).map(([k, v]) => [k, [...v]]));
-export const DEF = knobDefaults({ GRAV, LINE, TRIM, PUSH_MAX, BOT_FOREST, GIANT, STRIKE });
+export const DEF = knobDefaults({ GRAV, LINE, TRIM, PUSH_MAX, BOT_FOREST, GIANT, STRIKE, TUCK });
 export const PRESET = makePresets(store);
 const W = WORDS.tune, F = WORDS.feel, PW = WORDS.presets, $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const SPEEDS = [1, 0.5, 0.25], trim2 = v => String(+v.toFixed(2));
@@ -31,6 +31,7 @@ const ICON = {
   hurt: '<path d="M13 2L5 14h6l-1 8 8-12h-6z"/>',
   roll: '<path d="M20 12a8 8 0 1 1-3-6.2"/><path d="M17 2v4h-4"/>',
   swords: '<path d="M5 19L18 6l1-3-3 1L3 17"/><path d="M4 15l5 5M3 21l2-2"/>',
+  tuck: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
   giants: '<circle cx="12" cy="6" r="3.5"/><path d="M5 22l2-9h10l2 9M7 13l-3 4M17 13l3 4"/>',
   bots: '<rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 4v4"/><circle cx="9.5" cy="13" r="1"/><circle cx="14.5" cy="13" r="1"/>',
   up: '<path d="M12 20V6M7 11l5-5 5 5"/><path d="M4 21h16"/>', walk: '<circle cx="12" cy="4.5" r="2"/><path d="M12 7v6l-3 8M12 13l3 8M8 10h8"/>',
@@ -43,18 +44,20 @@ const ICON = {
 // which drawing a knob gets: its own where it has one, else its card's
 const KNOB_ICON = { jump: 'up', walk: 'walk', air: 'air', airmax: 'air', soft: 'speed', hard: 'speed', landSpeed: 'speed', rope: 'reach', near: 'reach', landFrom: 'reach', rollGround: 'reach', sword: 'reach', cruise: 'up',
   refire: 'clock', miss: 'clock', stagger: 'clock', reelFor: 'clock', rollBefore: 'clock', rollAfter: 'clock', rollLock: 'clock', rollTicks: 'clock', rollSmall: 'clock', rollCd: 'clock', hold: 'hand', tapTicks: 'clock', early: 'clock',
-  sight: 'eye', sprint: 'speed', reach2: 'reach', fell: 'tree', count: 'count', rollKeep: 'percent', commit: 'percent', feint: 'percent', limb: 'speed', decide: 'speed', fly: 'speed', giantCut: 'speed', rollMost: 'speed' };
+  sight: 'eye', sprint: 'speed', reach2: 'reach', fell: 'tree', count: 'count', rollKeep: 'percent', commit: 'percent', feint: 'percent', limb: 'speed', decide: 'speed', fly: 'speed', giantCut: 'speed', rollMost: 'speed', tuckShove: 'speed', tuckMg: 'percent', tuckSpin: 'percent', tuckLift: 'up' };
 const icon = id => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON[id] || ''}</svg>`;
 const knobIcon = k => icon(k.key === 'reach' ? 'reach' : KNOB_ICON[k.key] || k.card);
 
-// host: what the game gives the panel. world(), ok() (may this battle be tuned), panel() (may the side panel open: a sandbox's may, weightless too; ok() when not given), sideName(side), and the viewer: watching(), watch(on), next(d), free(), freeOn()
+// host: what the game gives the panel. world(), ok() (may this battle be tuned: yours, in a room with gravity), own() (is it yours, with gravity or without: the cards used without it are tune.js's WEIGHTLESS_CARDS; ok() when not given), panel() (may the side panel open: a sandbox's may, weightless too; ok() when not given), sideName(side), and the viewer: watching(), watch(on), next(d), free(), freeOn()
 export function makeTuner(host) {
   const T = { vals: {}, now: { ...DEF }, open: false, card: 'fall', held: false, rate: 1, score: newScore(), listeners: [], built: false, def: DEF, el: null, pick: null };
   const tell = ev => { for (const f of T.listeners) try { f(ev); } catch (e) { console.error(e); } };
   const bots = (w, side) => { const mine = new Set(w.pilots.map(p => p.soldier)); return w.soldiers.filter(m => m.ai && !mine.has(m) && m.army.side === side); };
-  // write what differs from what is in force: all of it into tables, the world and the bots when this battle may be tuned, else the rules' own
+  // where this battle is: yours or not, with gravity or not (tune.js cardOn)
+  const where = () => { const ok = host.ok(); return { own: host.own ? host.own() : ok, gravity: ok }; };
+  // write what differs from what is in force: all of it into tables, the world and the bots when this battle may be tuned, the shield's alone in a weightless battle of your own, else the rules' own
   function apply(force = false) {
-    const w = host.world(), ok = host.ok(), want = ok ? fullSet(T.vals, DEF) : DEF;
+    const w = host.world(), ok = host.ok(), want = inForce(T.vals, DEF, where());
     for (const k of KNOBS) { const v = want[k.key], [t, f] = k.at.split('.'); if (!force && T.now[k.key] === v) continue;
       if (t === 'world') { if (ok && w) { w.gravity = v; tell({ t: 'edit', pairs: [['gravity', v]] }); } else continue; }
       else if (t === 'bots') { if (!ok || !w) continue; const pairs = []; for (const m of bots(w, +f)) { m.ai.level = v === DEF[k.key] ? undefined : v; pairs.push([`soldiers.${m.id}.ai.level`, m.ai.level]); } if (pairs.length) tell({ t: 'edit', pairs }); }
@@ -87,7 +90,7 @@ export function makeTuner(host) {
   const side = () => $('tune');
   // put the cards where they are shown: the side panel, or a host in Settings
   T.mount = parent => { build(); if (T.el.parentElement !== parent) parent.appendChild(T.el); render(); };
-  T.openPanel = () => { if (!(host.panel ? host.panel() : host.ok())) return false; T.open = true; build(); T.mount($('tuneDock')); side().hidden = false; document.body.classList.add('tuning'); render(); const f = T.el.querySelector('.tune-tabs [aria-selected="true"]'); if (f) f.focus({ preventScroll: true }); return true; };
+  T.openPanel = () => { if (!(host.panel ? host.panel() : host.ok())) return false; T.open = true; { const wh = where(); if (wh.own && !cardOn(T.card, wh)) T.card = (CARDS.find(c => cardOn(c.id, wh)) || {}).id || T.card; } build(); T.mount($('tuneDock')); side().hidden = false; document.body.classList.add('tuning'); render(); const f = T.el.querySelector('.tune-tabs [aria-selected="true"]'); if (f) f.focus({ preventScroll: true }); return true; };
   T.close = () => { if (!T.open) return; T.open = false; side().hidden = true; document.body.classList.remove('tuning'); if (host.watching() && T.watched) host.watch(false); T.watched = false; T.held = false; T.rate = 1; host.closed && host.closed(); };
   // a slider over its own scale: the scale lines up with the slider's travel (inset half a thumb each side), filled to the value in the card's colour,
   // the rules' own value a notch, known speeds and round numbers marked on it. Its icon and short name; its long name and what it does in a tooltip
@@ -110,12 +113,12 @@ export function makeTuner(host) {
       <div class="hscale"><span>0</span><span>${HURT_TOP / 2} m/s</span><span>${HURT_TOP}</span></div><div class="hlegend"><span data-z="0"><i></i>${esc(TIER_WORD[0])} <b data-v="safe"></b></span>${['hurt', 'hurtLegs', 'hurtFull'].map((key, i) => `<span data-z="${i + 1}"><i></i>${esc(TIER_WORD[i + 1])} <b data-v="${key}"></b></span>`).join('')}</div>`;
     if (c.id === 'giants') vis = furyHtml();
     if (c.id === 'swords') vis = `<svg class="sword" id="tuneSword" viewBox="0 0 180 64" role="img" aria-label="The body and the sword to scale"></svg>`;
-    if (c.id === 'ropes' || c.id === 'gas' || c.id === 'fall' || c.id === 'roll') vis = `<div class="meters" id="tuneMeters-${c.id}"></div>`;
+    if (c.id === 'ropes' || c.id === 'gas' || c.id === 'fall' || c.id === 'roll' || c.id === 'tuck') vis = `<div class="meters" id="tuneMeters-${c.id}"></div>`;
     // which side is stronger: three small buttons between the side columns, an arrow to the stronger (CARD_PRESETS.bots)
     if (c.id === 'bots') vis = `<div class="seg side-strong cp" role="group">${['kestrel', 'even', 'condor'].map(id => `<button type="button" data-p="${id}" title="${esc(CARD_PRESETS.bots.find(p => p.id === id).label)}" aria-label="${esc(CARD_PRESETS.bots.find(p => p.id === id).label)}">${F.strong[id]}</button>`).join('')}</div><div class="sides">${[0, 1].map(side => `<div class="side" data-side="${side}"><b class="sname"></b>${seg('lv', LEVEL_WORD.map((l, i) => ({ id: String(i), label: l })))}</div>`).join('')}</div>
       <div class="watchbox"><button type="button" class="btn ghost" id="tuneWatch">${W.watch}</button><span class="row" id="tuneWatchCtl"><button type="button" data-w="-1">&#9664; ${W.prev}</button><button type="button" data-w="1">${W.next} &#9654;</button><button type="button" data-w="free">${W.free}</button></span></div>`;
     // the picture first, and what the numbers come to in its tooltip (the say line)
-    return `<section class="tune-card" data-card="${c.id}">${head(c.id, F.cards[c.id] || c.title)}<div class="tc-b" hidden><div class="pic" tabindex="0">${vis}<p class="say tip" role="tooltip" aria-live="polite"></p></div>${main.map(row).join('')}
+    return `<section class="tune-card" data-card="${c.id}">${head(c.id, F.cards[c.id] || c.title)}<div class="tc-b" hidden><p class="tc-off" hidden>${esc(F.cardOff)}</p><div class="pic" tabindex="0">${vis}<p class="say tip" role="tooltip" aria-live="polite"></p></div>${main.map(row).join('')}
       ${more.length ? `<details class="more"><summary>${esc(F.advanced)} <small>${more.length}</small></summary>${more.map(row).join('')}</details>` : ''}</div></section>`;
   }
   // a card's head: a button that folds it open or shut (its icon, its name, how many of its numbers are changed), and its own Reset
@@ -167,7 +170,10 @@ export function makeTuner(host) {
   function render() {
     renderPresets(); const r = T.el; if (!r || !T.built) return; const cur = fullSet(T.vals, DEF);
     for (const b of r.querySelectorAll('.tune-tabs button')) { const on = b.dataset.c === T.card; b.setAttribute('aria-selected', String(on)); b.classList.toggle('set', KNOBS.some(k => k.card === b.dataset.c && T.vals[k.key] != null)); }
-    for (const c of r.querySelectorAll('.tune-card')) { const on = c.dataset.card === T.card; c.classList.toggle('open', on); c.querySelector('.tc-b').hidden = !on; c.querySelector('.tc-h').setAttribute('aria-expanded', String(on)); }
+    // a card this battle does not use (a weightless battle of your own uses the shield's only): struck through on its tab, and said in the card
+    const wh = where(), unused = id => wh.own && !cardOn(id, wh);
+    for (const b of r.querySelectorAll('.tune-tabs button')) { const off = unused(b.dataset.c); b.classList.toggle('off', off); if (off) b.title = F.cardOff; else b.removeAttribute('title'); }
+    for (const c of r.querySelectorAll('.tune-card')) { const on = c.dataset.card === T.card; c.classList.toggle('off', unused(c.dataset.card)); c.querySelector('.tc-off').hidden = !unused(c.dataset.card); c.classList.toggle('open', on); c.querySelector('.tc-b').hidden = !on; c.querySelector('.tc-h').setAttribute('aria-expanded', String(on)); }
     const hold = $('tuneHold'); if (hold) { hold.textContent = T.held ? W.held : W.run; hold.setAttribute('aria-pressed', String(T.held)); }
     for (const b of side().querySelectorAll('.spd button')) b.setAttribute('aria-pressed', String(+b.dataset.p === T.rate));
     for (const el of r.querySelectorAll('label.tk')) { const k = knob(el.dataset.k), v = cur[k.key], set = T.vals[k.key] != null, inp = el.querySelector('input');
@@ -189,6 +195,7 @@ export function makeTuner(host) {
     const rr = ropeRun(cur); drawMeters('ropes', [{ label: M.pull, v: rr.reached ? rr.t : 20, cls: rr.reached ? '' : 'bad' }, { label: M.tank, v: cur.gas, cls: 'gas' }]);
     drawMeters('gas', [{ label: M.tank, v: cur.gas, cls: 'gas' }, { label: M.ground, v: cur.gas / cur.refill }, { label: M.perch, v: cur.gas / perchRate(cur, GRAV.perch), cls: 'perch' }]);
     drawMeters('roll', [{ label: M.window, v: (cur.rollBefore + cur.rollAfter) / 60, top: 40 / 60 }, { label: F.names.rollKeep, v: cur.rollKeep * 100, unit: '%', cls: 'perch', top: 100 }]); // the tuck's window on the widest the sliders allow, and the speed kept out of all of it
+    { const ts = SAY.tuck(cur); drawMeters('tuck', [{ label: M.cover, v: ts.deg, unit: '°', top: 60 }, { label: M.shove, v: cur.tuckShove, unit: 'm/s', cls: 'gas', top: 5 }, { label: M.mgShove, v: ts.mg, unit: 'm/s', cls: 'perch', top: 5 }]); } // the cone on the widest the slider allows, and the two shoves on one scale
     { const cp = presetOf(T.vals, 'bots'); for (const b of r.querySelectorAll('.side-strong button')) b.setAttribute('aria-pressed', String(b.dataset.p === cp)); }
     for (const sd of r.querySelectorAll('.side')) { const s = +sd.dataset.side, lv = cur[s ? 'botsC' : 'botsK']; sd.querySelector('.sname').textContent = host.sideName(s); for (const b of sd.querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.p === lv)); sd.classList.toggle('set', T.vals[s ? 'botsC' : 'botsK'] != null); }
     const wt = $('tuneWatch'); if (wt) { const on = host.watching(); wt.textContent = on ? W.watching : W.watch; wt.setAttribute('aria-pressed', String(on)); $('tuneWatchCtl').hidden = !on; const fb = r.querySelector('#tuneWatchCtl [data-w="free"]'); fb.setAttribute('aria-pressed', String(host.freeOn())); }

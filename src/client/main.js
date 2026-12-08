@@ -34,7 +34,7 @@ import { WORDS, say, form, tipFor, keyCard, keyLabel, bladeWord, swordsWord, gra
 import { NEWS } from './news.js';
 import { makeCoach, coachBattle, coachLearn, coachOffer, coachHurt, coachTrack, coachNow, ropeRush, ropeToTrunk, hangingOnTrunk } from './coach.js';
 import { makeTuner, PRESET } from './tunepanel.js';
-import { readKnobs } from './tune.js';
+import { readKnobs, ownBattle } from './tune.js';
 import { ropesOf } from './hullplan.js';
 import { mountable, gunOf, gunState, gunMark, weaponStrip } from './mgview.js';
 import { renderGuns, addMgBeam, MG_COLOR, mgKick } from './mggun.js';
@@ -2016,8 +2016,10 @@ function spectateOwn(on) {
 }
 // a battle of your own in a room with gravity: weightless rooms, a room on a server and the title's battle are never tuned
 function tuneOk() { return !!world && world.gravity > 0 && !state.online && !state.attract; }
+// a battle of your own, with gravity or without: the tucked legs' shield is tuned in both (tune.js WEIGHTLESS_CARDS). A lesson is not one (tune.js ownBattle)
+function tuneOwn() { return !!world && ownBattle(state); }
 const sbxOn = () => !!SBX.S && !!world && world.sandbox && !state.online;
-const TP = makeTuner({ world: () => world, gore: () => { setGore(SET.gore); syncSettingsUI(); }, ok: tuneOk, panel: () => tuneOk() || sbxOn(), watching: () => state.watching, watch: spectateOwn, next: d => cycleFollow(d), free: () => toggleFree(), freeOn: () => !!V.free,
+const TP = makeTuner({ world: () => world, gore: () => { setGore(SET.gore); syncSettingsUI(); }, ok: tuneOk, own: tuneOwn, panel: () => tuneOwn() || sbxOn(), watching: () => state.watching, watch: spectateOwn, next: d => cycleFollow(d), free: () => toggleFree(), freeOn: () => !!V.free,
   sideName: side => { const a = world && world.armies.find(a => a.side === side); return a ? a.short : ['Kestrel', 'Condor'][side]; },
   closed: () => { SBP.show(false); if (state.mode === 'play' && !state.paused && !state.watching) { $('lockhint').hidden = isTouch || input.pad || !!document.pointerLockElement || P.dragLook; focusGame(); } } });
 // the default preset (Settings → Presets, ★): what a battle of your own starts with, from the first one after a reload
@@ -2026,7 +2028,7 @@ TP.set(PRESET.startVals());
 function toggleTune() {
   if (TP.open) { TP.close(); return; }
   if (state.mode !== 'play' && state.mode !== 'pause') return;
-  if (!tuneOk() && !sbxOn()) { if (state.mode === 'play' && !state.watching) log(WORDS.tune.off, 'gold'); return; }
+  if (!tuneOwn() && !sbxOn()) { if (state.mode === 'play' && !state.watching) log(WORDS.tune.off, 'gold'); return; }
   if (state.mode === 'pause') { state.paused = false; state.mode = 'play'; showOnly(null); }
   // the tuning holds the battle as it opens; the sandbox keeps it running (its own Hold holds it)
   TP.held = !sbxOn(); P.charge = null; P.bladeHold = null; keys.clear(); tuckUp(); $('lockhint').hidden = true;
@@ -2304,8 +2306,8 @@ function showTab(tab) {
   for (const b of $('settings').querySelectorAll('.set-tabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
   for (const p of $('settings').querySelectorAll('.set-pane')) p.hidden = p.dataset.tab !== tab;
   if (tab === 'feel') TP.mount($('feelHost')); if (tab === 'presets') TP.presets($('presetHost'));
-  // the icon that says where the tuning is used: crossed out in a battle that keeps the rules' own numbers
-  const off = settingsReturn === 'pause' && !tuneOk(), w = $('feelWhere'); w.hidden = tab !== 'feel' && tab !== 'presets'; w.classList.toggle('off', off); $('feelWhereTip').textContent = off ? WORDS.set.feelOff : WORDS.set.feelWhere;
+  // the icon that says where the tuning is used: crossed out in a battle that keeps the rules' own numbers (a weightless one of your own keeps all but the shield's)
+  const off = settingsReturn === 'pause' && !tuneOk(), w = $('feelWhere'); w.hidden = tab !== 'feel' && tab !== 'presets'; w.classList.toggle('off', off); $('feelWhereTip').textContent = off ? (tuneOwn() ? WORDS.set.feelPart : WORDS.set.feelOff) : WORDS.set.feelWhere;
 }
 $('settings').addEventListener('click', e => { const r = e.target.closest('.srow,.tk,.pic,.info,.feel-where'); for (const o of $('settings').querySelectorAll('.tipon')) if (o !== r) o.classList.remove('tipon'); if (r && r.querySelector('.tip')) r.classList.add('tipon'); });
 $('setTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; showTab(b.dataset.tab); Audio.click(); });

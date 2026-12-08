@@ -1,12 +1,12 @@
 // Settings → Presets without its page: the tiles, saving, renaming, deleting, the default a battle of your own starts with, and As built.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GRAV, LINE, TRIM, PUSH_MAX, GIANT, STRIKE } from '../src/sim/index.js';
+import { GRAV, LINE, TRIM, PUSH_MAX, GIANT, STRIKE, TUCK } from '../src/sim/index.js';
 import { BOT_FOREST } from '../src/sim/forestbot.js';
 import { PRESETS, knobDefaults } from '../src/client/tune.js';
 import { makePresets, tileBars, BUILT_ID } from '../src/client/presets.js';
 
-const DEF = knobDefaults({ GRAV, LINE, TRIM, PUSH_MAX, BOT_FOREST, GIANT, STRIKE });
+const DEF = knobDefaults({ GRAV, LINE, TRIM, PUSH_MAX, BOT_FOREST, GIANT, STRIKE, TUCK });
 // a store as the game's (JSON in, JSON out), over a plain object: what a reload would read back
 const memory = (data = {}) => ({ data, get(k, d) { return k in data ? JSON.parse(data[k]) : d; }, set(k, v) { data[k] = JSON.stringify(v); } });
 const BRUTAL = PRESETS.find(p => p.id === 'brutal').vals;

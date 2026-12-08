@@ -27,7 +27,7 @@ test('a recording of a forest duel made with no giants keeps that, and replays t
 
 test('every table the tuning panel writes, and STRIKE, is one the replay can write', () => {
   for (const n of TABLES) assert.ok(REPLAY_TABLES.includes(n), n);
-  assert.ok(REPLAY_TABLES.includes('STRIKE'));
+  assert.ok(REPLAY_TABLES.includes('STRIKE')); assert.ok(TABLES.includes('TUCK') && REPLAY_TABLES.includes('TUCK'), 'the tuck shield is tuned and replayed like the rest');
   const t = replayTables({}); for (const n of REPLAY_TABLES) assert.equal(typeof t[n], 'object', n);
 });
 

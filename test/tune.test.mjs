@@ -1,13 +1,13 @@
 // The tuning panel's numbers without its page: what a set of numbers comes to, the presets, the saved sets and the score while watching.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GRAV, LINE, TRIM, PUSH_MAX, GIANT, FOREST, WILDS, DEEPWOOD, STRIKE, createWorld } from '../src/sim/index.js';
+import { GRAV, LINE, TRIM, PUSH_MAX, GIANT, FOREST, WILDS, DEEPWOOD, STRIKE, TUCK, createWorld } from '../src/sim/index.js';
 import { BOT_FOREST } from '../src/sim/forestbot.js';
 import { KNOBS, CARDS, PRESETS, CARD_PRESETS, knobDefaults, fullSet, onlyChanged, sayValue, fall, fallSay, ropeRun, ropeSay, gasSay, hurtFalls, rollSay, swordSay, botSay, tierAt,
   applyPreset, presetOf, readSets, saveSet, dropSet, readLine, knobLine, benchLink, botRow, setTable, newScore, tally, giantBase, giantWrites, giantSay, furyWord,
-  DOES, knobPct, knobMarks, knobTicks, dropFor, perchRate } from '../src/client/tune.js';
+  DOES, knobPct, knobMarks, knobTicks, dropFor, perchRate, TABLES, tuckSay, coneDeg, cardOn, inForce, knob, ownBattle } from '../src/client/tune.js';
 
-const DEF = knobDefaults({ GRAV, LINE, TRIM, PUSH_MAX, BOT_FOREST, GIANT, STRIKE }), now = (v = {}) => fullSet(v, DEF);
+const DEF = knobDefaults({ GRAV, LINE, TRIM, PUSH_MAX, BOT_FOREST, GIANT, STRIKE, TUCK }), now = (v = {}) => fullSet(v, DEF);
 
 test('every card has numbers, every number says itself in a player\'s words, and the bots start at the middle level', () => {
   for (const c of CARDS) assert.ok(KNOBS.some(k => k.card === c.id), c.id);
@@ -97,4 +97,28 @@ test('the pictures: every knob says what it does, sits on its scale, and a speed
   assert.ok(!knobMarks(soft, now()).some(m => m.label.startsWith('rope top')), 'not itself');
   const gas = knobTicks(KNOBS.find(k => k.key === 'gas')); assert.ok(gas.length >= 5 && gas.length <= 12 && gas.every(t => t.at >= 0 && t.at <= 100));
   assert.ok(Math.abs(dropFor(DEF.hurt, 9.81) - DEF.hurt ** 2 / 19.62) < 1e-9); assert.equal(dropFor(60, 9.81), Infinity);
+});
+
+test('the tuck shield: every number of TUCK is a knob that starts at the rules\' own, the cone is said as its angle, and a knob writes the table', () => {
+  assert.ok(TABLES.includes('TUCK'));
+  for (const f of Object.keys(TUCK)) { const k = KNOBS.find(k => k.at === 'TUCK.' + f); assert.ok(k, f); assert.equal(k.card, 'tuck'); assert.equal(DEF[k.key], TUCK[f]); assert.ok(TUCK[f] >= k.min && TUCK[f] <= k.max, `${f} is inside its range`); }
+  assert.equal(sayValue('tuckCone', TUCK.cone), '28°'); assert.equal(sayValue('tuckCone', 0.5), '60°'); assert.equal(coneDeg(1), 0); assert.equal(sayValue('tuckMg', 0.3), '30%'); assert.equal(sayValue('tuckShove', 1), '1 m/s');
+  const s = tuckSay(now()); assert.match(s.text, /within 28° of the line/); assert.match(s.text, /shoves you back at 1 m\/s, a machine gun's at 0\.3 m\/s/); assert.match(s.text, /30% of how far off/);
+  assert.ok(tuckSay(now({ tuckCone: 0.7 })).deg > s.deg, 'a lower number covers more'); assert.equal(tuckSay(now({ tuckShove: 4, tuckMg: 0.5 })).mg, 2);
+  const t = { TUCK: { ...TUCK } }; assert.equal(setTable(t, 'TUCK.shove', 2.5), TUCK.shove); assert.equal(t.TUCK.shove, 2.5); assert.equal(setTable(t, 'TUCK.nothing', 1), undefined);
+  assert.deepEqual(applyPreset({ tuckShove: 3, g: 9 }, 'built', 'tuck'), { g: 9 }, 'the card\'s own Reset puts only its numbers back');
+});
+
+test('where the numbers are used: in a weightless battle of your own the shield\'s knobs change TUCK and a sword knob changes nothing; with gravity both apply; online neither', () => {
+  const vals = { tuckShove: 3, tuckCone: 0.7, limb: 20, g: 9 };
+  // what the panel does with the set in force: every knob of a table written by its path
+  const write = where => { const t = { TUCK: { ...TUCK }, STRIKE: { ...STRIKE }, GRAV: { ...GRAV } }, v = inForce(vals, DEF, where); for (const key of ['tuckShove', 'tuckCone', 'limb']) setTable(t, knob(key).at, v[key]); return { t, v }; };
+  const float = write({ own: true, gravity: false }); assert.equal(float.t.TUCK.shove, 3); assert.equal(float.t.TUCK.cone, 0.7); assert.equal(float.t.STRIKE.limb, STRIKE.limb); assert.equal(float.v.g, DEF.g);
+  const forest = write({ own: true, gravity: true }); assert.equal(forest.t.TUCK.shove, 3); assert.equal(forest.t.STRIKE.limb, 20); assert.equal(forest.v.g, 9); assert.deepEqual(forest.v, now(vals), 'with gravity it is the whole set, as before');
+  for (const gravity of [true, false]) { const online = write({ own: false, gravity }); assert.deepEqual(online.v, DEF); assert.equal(online.t.TUCK.shove, TUCK.shove); }
+  assert.equal(cardOn('tuck', { own: true, gravity: false }), true); assert.equal(cardOn('swords', { own: true, gravity: false }), false); assert.equal(cardOn('tuck', { own: false, gravity: true }), false); assert.equal(cardOn('tuck', null), false);
+  for (const c of CARDS) assert.equal(cardOn(c.id, { own: true, gravity: true }), true, c.id);
+  // a lesson (the first flight, the full training) is not a battle of your own, so nothing is tuned in it; practice in the same room is
+  assert.equal(ownBattle({ training: true, practice: false }), false); assert.equal(ownBattle({ training: true, practice: true }), true); assert.equal(ownBattle({}), true);
+  assert.equal(ownBattle({ online: true }), false); assert.equal(ownBattle({ attract: true }), false); assert.equal(ownBattle(null), false);
 });

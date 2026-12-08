@@ -985,7 +985,8 @@ body.touch .field{min-height:44px}
 /* a card */
 /* each card's colour, on its tab, its head, its icon and the fill of its scales: light, so it reads on the dark plate (off-token: these hues are the panel's own) */
 .tunebox [data-card="fall"]{--c:var(--ice)}.tunebox [data-card="ropes"]{--c:var(--horde)}.tunebox [data-card="gas"]{--c:var(--gold)}.tunebox [data-card="hurt"]{--c:#ff8426}.tunebox [data-card="roll"]{--c:#c49cff}
-.tunebox [data-card="swords"]{--c:#cfd8de}.tunebox [data-card="giants"]{--c:#f2a0a0}.tunebox [data-card="bots"]{--c:#5fd4c0}.tunebox [data-card="mine"]{--c:var(--dim)}
+.tunebox [data-card="swords"]{--c:#cfd8de}.tunebox [data-card="tuck"]{--c:#a9e08c}.tunebox [data-card="giants"]{--c:#f2a0a0}.tunebox [data-card="bots"]{--c:#5fd4c0}.tunebox [data-card="mine"]{--c:var(--dim)}
+.tunebox .tune-tabs button.off{text-decoration:line-through}.tunebox .tc-off{margin:0 0 var(--sp-2);font-size:var(--fs-note);color:var(--gold)}.tunebox .tc-off[hidden]{display:none}
 .tunebox svg.ico{width:18px;height:18px;flex:none;fill:none;stroke:var(--c);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-4px}
 .tunebox .tune-tabs svg.ico{width:14px;height:14px;margin-right:5px;vertical-align:-2px}
 .tunebox .tune-card{border:1px solid var(--line);border-left:4px solid var(--c);background:var(--panel);margin:0 0 6px}

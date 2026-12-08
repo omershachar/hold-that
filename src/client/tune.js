@@ -8,12 +8,12 @@
 //   at 'world.gravity': the running world's own gravity; at 'bots': every bot's level
 //   (ai.level, which the rules read; at its default nothing is written and the world's difficulty decides, as before).
 //   show: how the number is said: 'x' as so many times the rules' own ("1.4x as built"), 's60' ticks said as seconds,
-//   '%' a share said in hundredths, 'level' a bot's level said in words, 'fury' the giants' fury with its word, or a unit ('m', 'm/s', 's').
+//   '%' a share said in hundredths, 'deg' a cosine said as its angle in degrees, 'level' a bot's level said in words, 'fury' the giants' fury with its word, or a unit ('m', 'm/s', 's').
 //   at 'giant.run', 'giant.hold', 'giant.count': one number the page spreads over several of the giants' (giantWrites); at 'giant.reach':
 //   the running world's giants' arms (g.L), as a share of what the rules built them with.
 //   more: a number rarely wanted, folded under "More" in its card.
 // A knob a set does not name is at the rules' own value.
-export const TABLES = ['LINE', 'GRAV', 'TRIM', 'BOT_FOREST', 'GIANT', 'FOREST', 'WILDS', 'DEEPWOOD', 'STRIKE'];
+export const TABLES = ['LINE', 'GRAV', 'TRIM', 'BOT_FOREST', 'GIANT', 'FOREST', 'WILDS', 'DEEPWOOD', 'STRIKE', 'TUCK'];
 export const CARDS = [
   { id: 'fall', title: 'Falling and jumping', what: 'How heavy the world is, and how you move on your feet and through the air.' },
   { id: 'ropes', title: 'Ropes', what: 'How hard the two ropes pull you, how far they reach and how soon a hand fires again.' },
@@ -21,6 +21,7 @@ export const CARDS = [
   { id: 'hurt', title: 'Getting hurt', what: 'How fast you may hit the ground or a trunk before it hurts: drag the three marks.' },
   { id: 'roll', title: 'Rolling', what: 'Tuck just before you land and you roll: how wide that moment is, and what the roll saves.' },
   { id: 'swords', title: 'Swords', what: 'How long a sword is here, what makes a cut bite or decide, and how fast a cut must be to drop a giant.' },
+  { id: 'tuck', title: 'Leg shield', what: 'Legs tucked up in front of you take what lands on them, and frozen they are a shield: how much they cover, and how hard a shot they stop shoves you.' },
   { id: 'giants', title: 'Giants', what: 'How mad the giants are, and the numbers that change a fight with one most. All but how many act at once; how many is from the next battle.' },
   { id: 'bots', title: 'Bots', what: 'How well each side\'s bots fight, and what a bot can do. Watch them to see a change play out.' },
 ];
@@ -69,6 +70,12 @@ export const KNOBS = [
   K('swords', 'reelFor', 'A foe bitten short of that reels this long', 0, 1.5, 0.05, 's', 'STRIKE.stagger'),
   K('swords', 'giantCut', 'A cut this fast through a giant\'s neck drops it', 2, 30, 0.5, 'm/s'),
   M('swords', 'tapTicks', 'The guard key held shorter than this cuts with the left sword', 3, 30, 1, 's60'),
+  // the tuck (TUCK, combat.js): knees drawn up in front of the chest. The cover is a cosine in the rules, said here as its angle: further right is narrower
+  K('tuck', 'tuckCone', 'How much of your front the tucked legs cover (higher: less)', 0.5, 0.99, 0.01, 'deg', 'TUCK.cone'),
+  K('tuck', 'tuckShove', 'How hard a shot the frozen legs stop shoves you', 0, 5, 0.1, 'm/s', 'TUCK.shove'),
+  K('tuck', 'tuckMg', 'How much of that shove a machine gun shot gives', 0, 1, 0.05, '%', 'TUCK.mg'),
+  K('tuck', 'tuckSpin', 'How much a shot off your middle turns you', 0, 1, 0.05, '%', 'TUCK.spin'),
+  M('tuck', 'tuckLift', 'How far above straight ahead the legs are held', 0, 0.6, 0.02, '%', 'TUCK.lift'),
   // the giants (GIANT, giants.js): fury is the one the rules call by that name; the rest are said for a 15 m giant at the fury the game has (hungry)
   K('giants', 'fury', 'How mad they are', 0, 2, 0.1, 'fury', 'GIANT.fury'),
   K('giants', 'sight', 'How far off one sees you', 30, 300, 5, 'm', 'GIANT.sight'),
@@ -88,6 +95,15 @@ export const KNOBS = [
   K('bots', 'cruise', 'Height they cruise at', 5, 45, 1, 'm', 'BOT_FOREST.cruise'),
   K('bots', 'low', 'Gas they keep before coming down', 0, 5, 0.1, 's', 'BOT_FOREST.low'),
 ];
+// where a card's numbers are used. where: { own, gravity }: a battle of your own (not a room on a server, not the title's), and whether its room has gravity.
+// Every card is used in a room with gravity; the tucked legs' shield is used in a weightless one too, where the guns are
+export const WEIGHTLESS_CARDS = ['tuck'];
+// is a battle one of your own to tune. s: the game's state { online, attract, training, practice }. Not a room on a server, not the title's, and not a lesson
+// (the first flight and the full training are training that is not practice: a lesson's numbers are the rules' own, and its screen has no room for the panel)
+export const ownBattle = s => !!s && !s.online && !s.attract && !(s.training && !s.practice);
+export const cardOn = (id, where) => !!where && !!where.own && (!!where.gravity || WEIGHTLESS_CARDS.includes(id));
+// every knob's value in force in such a battle: the set's where its card is used there, else the rules' own
+export const inForce = (vals, def, where) => Object.fromEntries(KNOBS.map(k => [k.key, cardOn(k.card, where) ? vals[k.key] ?? def[k.key] : def[k.key]]));
 export const KNOB_KEYS = KNOBS.map(k => k.key);
 export const knob = key => KNOBS.find(k => k.key === key);
 export const LEVEL_WORD = ['Easy', 'Even', 'Hard']; // the bots' skill, the same three words as Settings, Play (words.js set.levels)
@@ -98,9 +114,9 @@ export function knobValue(key, text) { const k = knob(key), v = Number(text); re
 export function readKnobs(get) { const out = {}; for (const k of KNOBS) { const v = knobValue(k.key, get(k.key)); if (v !== null) out[k.key] = v; } return out; }
 // the rules' own values, read off a constants module (C: GRAV, LINE, TRIM, PUSH_MAX); the bots' own level is the middle one
 // (and BOT_FOREST off C.BOT_FOREST: a knob of it is the middle level's number). A bot's level is the middle one
-// (and GIANT off C.GIANT: a knob spread over several of its numbers starts at the one it is said as; STRIKE off C.STRIKE)
+// (and GIANT off C.GIANT: a knob spread over several of its numbers starts at the one it is said as; STRIKE off C.STRIKE, TUCK off C.TUCK)
 export function knobDefaults(C) { const out = {}; for (const k of KNOBS) { const [t, f] = k.at.split('.'); out[k.key] = t === 'bots' ? 1 : t === 'world' ? C.GRAV.g : t === 'BOT_FOREST' ? (C.BOT_FOREST ? C.BOT_FOREST[f][1] : null)
-  : t === 'giant' ? (f === 'run' ? (C.GIANT ? C.GIANT.mad.run[1][1] : null) : f === 'hold' ? (C.GIANT ? C.GIANT.mad.hold[1] : null) : 1) : t === 'GIANT' ? (C.GIANT ? C.GIANT[f] : null) : t === 'STRIKE' ? (C.STRIKE ? C.STRIKE[f] : null) : C[t][f]; } return out; }
+  : t === 'giant' ? (f === 'run' ? (C.GIANT ? C.GIANT.mad.run[1][1] : null) : f === 'hold' ? (C.GIANT ? C.GIANT.mad.hold[1] : null) : 1) : t === 'GIANT' ? (C.GIANT ? C.GIANT[f] : null) : t === 'STRIKE' ? (C.STRIKE ? C.STRIKE[f] : null) : t === 'TUCK' ? (C.TUCK ? C.TUCK[f] : null) : C[t][f]; } return out; }
 // the giants' own numbers the card starts from, copied before anything is written (G: GIANT; counts: how many giants each map has, { FOREST, WILDS, DEEPWOOD })
 export const giantBase = (G, counts) => ({ walk: G.walk[1], hold: G.hold, sight: G.sight, reach: G.reach, arm: G.vary.arm.slice(), run: G.mad.run.map(c => c && c.slice()), madHold: G.mad.hold.slice(), counts: { ...counts } });
 // one giant knob at v -> the table numbers it stands for, as [path, value]: the sprint scales every size's at hungry and nightmare (the 15 m giant's at hungry is v);
@@ -137,12 +153,15 @@ export const onlyChanged = (vals, def) => { const out = {}; for (const k of KNOB
 export const fullSet = (vals, def) => Object.fromEntries(KNOBS.map(k => [k.key, vals[k.key] ?? def[k.key]]));
 
 // a number as a player reads it. def: the rules' own value, for 'x'
+// a cone the rules keep as a cosine, as the angle from its middle line to its edge, in degrees
+export const coneDeg = cos => Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI;
 const trim = (v, dp) => { const s = v.toFixed(dp); return dp ? s.replace(/\.?0+$/, '') : s; };
 export function sayValue(k, v, def) {
   if (typeof k === 'string') k = knob(k); if (v == null || !k) return '';
   if (k.show === 'x') return `${trim(v / def, 2)}x as built`;
   if (k.show === 's60') return `${trim(v / 60, 2)} s`;
   if (k.show === '%') return `${Math.round(v * 100)}%`;
+  if (k.show === 'deg') return `${Math.round(coneDeg(v))}°`;
   if (k.show === 'level') return LEVEL_WORD[v] || String(v);
   if (k.show === 'fury') return `${trim(v, 1)} · ${furyWord(v)}`;
   return `${trim(v, 2)} ${k.show}`;
@@ -190,6 +209,9 @@ export function swordSay(vals) { const k = vals.sword / BODY;
   return { k, text: `The sword is ${trim(vals.sword, 2)} m, ${k.toFixed(1)} times your height. A cut bites from ${trim(vals.limb, 1)} m/s and puts a foe down from ${trim(vals.decide, 1)} m/s, coming in at ${trim(vals.fly, 1)} m/s or more. A giant drops to a cut of ${trim(vals.giantCut, 1)} m/s through its neck.` }; }
 export function botSay(vals, names = ['Kestrel', 'Condor']) { const lv = [vals.botsK, vals.botsC];
   return { text: `${names[0]}: ${LEVEL_WORD[lv[0]].toLowerCase()}, ${names[1]}: ${LEVEL_WORD[lv[1]].toLowerCase()}${lv[0] === lv[1] ? ', an even fight' : `, ${names[lv[0] > lv[1] ? 0 : 1]} stronger`}. At the middle level a bot's swing is off by up to ${trim(vals.early / 60, 2)} s and it commits to ${Math.round(vals.commit * 100)}% of its passes.` }; }
+// the tucked legs: the cone they cover, and what a shot they stop does to the one behind them (a suited soldier holding nothing: the rules give a heavier one less)
+export function tuckSay(vals) { const deg = coneDeg(vals.tuckCone), mg = vals.tuckShove * vals.tuckMg;
+  return { deg, mg, text: `Tucked legs take what lands within ${deg.toFixed(0)}° of the line they are held along. A shot the frozen legs stop shoves you back at ${trim(vals.tuckShove, 2)} m/s, a machine gun's at ${trim(mg, 2)} m/s, and one off your middle turns you by ${Math.round(vals.tuckSpin * 100)}% of how far off it lands.` }; }
 // the giants' fury in a word, and what each means
 export const FURY_WORD = ['calm', 'hungry', 'nightmare'];
 export const furyWord = v => FURY_WORD[v < 0.5 ? 0 : v < 1.5 ? 1 : 2];
@@ -220,6 +242,8 @@ export const DOES = {
   sword: 'From grip to point. Longer reaches further.',
   limb: 'Slower than this a blade glances off and only shoves.', decide: 'A cut this hard freezes the whole suit and goes through a guard.',
   fly: 'A cut puts a foe down only when you close on them this fast.', reelFor: 'After a cut that bites but does not decide, the foe cannot cut back this long.', giantCut: 'A slower cut through the neck does not drop a giant.', tapTicks: 'A tap of guard shorter than this cuts with the left sword.',
+  tuckCone: 'The angle round the tucked legs in which a hit is theirs. Wider covers more of you.', tuckShove: 'The speed one shot gives you when your frozen legs stop it.', tuckMg: 'A machine gun fires fast, so each of its shots shoves this share.',
+  tuckSpin: 'Higher, and a shot on the edge of the shield turns you more.', tuckLift: 'The legs sit a little above your middle: higher covers the chest, lower the belly.',
   fury: 'Calm giants wander; hungry ones hunt; nightmares hunt hard.', sight: 'Further than this a giant does not notice you.', sprint: 'A 15 m giant at a run, when hungry.',
   reach: 'How far its hands get, against how it was built.', hold: 'How long you have to cut free once a giant has you.', fell: 'The least time between two trees it tears down.', count: 'More or fewer giants in each wood, from the next battle.',
   early: 'How badly a bot times its cut.', misjudge: 'How far off a bot lets go of a rope.', commit: 'How often a bot goes through with a pass.', feint: 'How often a bot fakes a pass.',
@@ -245,7 +269,7 @@ export function knobTicks(k) { if (!TICKED.includes(k.key)) return [];
 export const dropFor = (v, g, terminal = 60) => v >= terminal ? Infinity : v * v / (2 * g);
 // the giants' three furies as cards
 export const FURY_CARDS = [{ v: 0, word: 'Calm', line: 'Walk, swat, grab' }, { v: 1, word: 'Hungry', line: 'Sprint, eat, fell trees' }, { v: 2, word: 'Nightmare', line: 'Faster, keener, crueller' }];
-export const SAY = { fall: fallSay, ropes: ropeSay, gas: gasSay, hurt: hurtSay, roll: rollSay, swords: swordSay, giants: giantSay, bots: botSay };
+export const SAY = { fall: fallSay, ropes: ropeSay, gas: gasSay, hurt: hurtSay, roll: rollSay, swords: swordSay, tuck: tuckSay, giants: giantSay, bots: botSay };
 
 // --- whole sets: the rules' own and three to start from. A preset names only what it changes ---
 // a card's own presets where the whole set's mean nothing to it (the bots: which side is stronger)
