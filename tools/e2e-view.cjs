@@ -71,7 +71,7 @@ async function viewChecks({ browser, url, check, watch }) {
         out.push({ kind: r.kind, x, y, ok: front && x >= 0 && x <= innerWidth && y >= 0 && y <= innerHeight && !(x >= m.left && x <= m.right && y >= m.top && y <= m.bottom) }); } }
       if (++f >= 40) return done({ menu: [m.left, m.top, m.right, m.bottom].map(Math.round), out }); b.step(1); requestAnimationFrame(each); };
     requestAnimationFrame(each); }), skip);
-  // (the first and the last of the clips the title plays, reel.js REEL_PLAY: there were five when this read clip 4, and there are three)
+  // (the first and the last of the clips the title plays, reel.js REEL_PLAY, however many there are)
   const reel = await open({ ...UPRIGHT, touch: true }), clear = [], lastClip = await reel.page.evaluate(() => __holdthat.reel.clips.length - 1);
   for (const vp of [UPRIGHT, SIDEWAYS]) { await rotate(reel.page, vp);
     for (const n of [0, lastClip]) { const did = await reel.page.evaluate(n => { __holdthat.setManual(true); return __holdthat.reel.jump(n); }, n); await frames(reel.page, 3);

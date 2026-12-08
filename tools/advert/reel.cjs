@@ -1,6 +1,6 @@
 // The title's showreel filmed in real time, as a player meets it, with the menu over it, and measured while it plays.
 // `node tools/advert/reel.cjs <url> <out-folder> [desk,side,up]`. Nothing is staged and the clock is the page's own (the browser's screencast, 25 frames a second), as front.cjs films.
-//   desk  1280x720, a fresh load left alone until the six clips have played: the take is cut into clip-1 .. clip-n (mp4, GIF, contact sheets) and load-30s.mp4
+//   desk  1280x720, a fresh load left alone until every clip the title plays has played: the take is cut into clip-1 .. clip-n (mp4, GIF, contact sheets) and load-30s.mp4
 //   side  844x390 with touch, up  390x844 with touch: clips 1 and 2 as the load gives them, then clip 4 by reel.jump(3); mp4 and contact sheets, and a GIF of clip 1 upright
 // A probe in the page writes a row a drawn frame: the frame's length, the clip, the tick, the shot, where the star and the other suit of the shot are on the screen and how far, and the camera.
 // From the rows: frames a second, the longest frame at each cut, ticks against seconds (true speed is 60), how much of a clip the star is on the screen or under the menu, how fast the camera turns.
@@ -95,7 +95,7 @@ async function take(browser, name, vw, vh, touch, all) {
   const played = await page.evaluate(() => __holdthat.reel.clips), ix = played.map(p => all.clips.findIndex(c => c.from === p.from && c.to === p.to && c.star === p.star));
   if (ix.length && ix.every(i => i >= 0)) data = { clips: ix.map(i => all.clips[i]), plans: ix.map(i => all.plans[i]), kills: ix.map(i => all.kills[i]) }; note('the reel plays the data\'s clips', ix.map(i => i + 1));
   const read = () => page.evaluate(() => { const r = __holdthat.reel; return { clip: r.clip, playing: r.playing, kind: r.kind, tick: r.tick }; });
-  // desk: all six, left alone. A phone: clip 1 left alone, then clip 4 asked for
+  // desk: every clip, left alone. A phone: clip 1 left alone, then clip 4 asked for
   const want = touch ? [0, 1, 3] : data.clips.map((c, i) => i); let seen = -1, shot = null;
   for (const n of want) {
     if (touch && n > seen + 1) note('jump(' + n + ')', await page.evaluate(n => __holdthat.reel.jump(n), n));

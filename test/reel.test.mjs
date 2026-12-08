@@ -50,8 +50,8 @@ test('Catching up in slices reaches exactly the clip\'s first tick, on the same 
 });
 
 /* ---------- the director ---------- */
-// PLAYS: the places in the recording of the clips the title plays (REEL_PLAY names them by seed and battle)
-const PICKED = reelPicked(CLIPS), PLAYS = CLIPS.map((c, i) => i).filter(i => PICKED.includes(CLIPS[i])), lenOf = s => (s.t1 - s.t0) / CUT.hz;
+// PLAYS: the places in the recording of the clips the title plays, in the order it plays them (REEL_PLAY names them by seed and battle)
+const PICKED = reelPicked(CLIPS), PLAYS = PICKED.map(c => CLIPS.indexOf(c)), lenOf = s => (s.t1 - s.t0) / CUT.hz;
 
 test('A film runs from its clip\'s first tick to its last with no gap and knows four shots: shoulder, impact, leap, close. Every shot but an impact lasts 3 s or more (a leap 6.5 at most, a close 9; a shoulder shot is cut at 7 where no kill is in the way and holds a run of kills for up to 12); an impact lasts 1.25 s, starts 3 ticks before its kill and has a shoulder shot on the star either side; a clip has one leap at most, never as its first shot and never over 1.5 s before its launch, a close shot only for a blade, and a cut every 4 s or fewer', t => {
   const by = {}, holds = [];
@@ -165,13 +165,13 @@ function playAll() {
 }
 const PLAYED = playAll(), pct = x => (x * 100).toFixed(1) + '%', LEN = PLAYS.reduce((n, i) => n + (CLIPS[i].to - CLIPS[i].from) / CUT.hz, 0);
 
-test('The title plays the clips its list names by seed and battle, each of them in the recording, in the recording\'s order: together they show every weapon (rifle, gun, blade, grenade) and run 50 seconds or more, and in each, filmed at 1280x720, the star is 100 px high or more in four frames of five and the camera is never within 1.6 m of it', t => {
+test('The title plays the clips its list names by seed and battle, each of them in the recording, in the list\'s order: together they show every weapon (rifle, gun, blade, grenade) and run the title\'s 180 seconds or more, and in each, filmed at 1280x720, the star is 100 px high or more in four frames of five and the camera is never within 1.6 m of it', t => {
   const S = PLAYED[0], score = S.per.map(p => p.big / p.n), seen = {}; for (const i of PLAYS) for (const k of strikes(CLIPS[i])) seen[k.weapon] = (seen[k.weapon] || 0) + 1;
   const all = {}; CLIPS.forEach((c, n) => { for (const k of strikes(c)) (all[k.weapon] = all[k.weapon] || new Set()).add(n); });
   t.diagnostic(`played: ${PLAYS.join(', ')} of ${CLIPS.length}, ${LEN.toFixed(1)} s once through; strikes by weapon in them: ${JSON.stringify(seen)}; the clips each weapon is in: ${Object.entries(all).map(([w, c]) => `${w} ${[...c].join(' ')}`).join(', ')}; the star ${PLAY.px} px or more: ${score.map((x, n) => `clip ${n} ${pct(x)}`).join(', ')}`);
   // every clip the list names is in the recording, once; a list that names none of a recording's clips plays them all, and never nothing
   for (const k of REEL_PLAY) assert.equal(CLIPS.filter(c => clipKey(c) === k).length, 1, `the recording has no clip ${k}, or two`); assert.equal(new Set(REEL_PLAY).size, REEL_PLAY.length); assert.equal(PICKED.length, REEL_PLAY.length); assert.deepEqual(PICKED, PLAYS.map(n => CLIPS[n]));
-  assert.deepEqual(reelPicked(CLIPS, ['1:none']), CLIPS); assert.deepEqual(reelPicked([]), []); assert.ok(LEN >= 50, `${LEN} s of reel`); assert.ok(PLAYS.length >= 2);
+  assert.deepEqual(reelPicked(CLIPS, ['1:none']), CLIPS); assert.deepEqual(reelPicked([]), []); assert.ok(LEN >= REEL_SECONDS, `${LEN} s of reel`); assert.ok(PLAYS.length >= 2);
   for (const w of ['m24', 'gun', 'blade']) assert.ok(seen[w] >= 1, `no ${w} in the clips played`); assert.ok((seen.grenade || 0) + (seen.throw || 0) >= 1, 'no grenade in the clips played');
   for (const n of PLAYS) { assert.ok(score[n] >= PLAY.share, `clip ${n}: the star ${PLAY.px} px or more in ${pct(score[n])} of frames`); assert.ok(S.per[n].hero >= RIG.near - 0.01, `clip ${n}: the camera ${S.per[n].hero} m from the star`); }
 });

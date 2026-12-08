@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // The showreel scout: all-bot battles with a star (createWorld's `star`) played with no browser, cut into clips of 8 to 20 s, and the best clips picked across every seed (src/sim/showreel.js).
-//   node tools/showreel-scout.mjs [--seeds 20] [--from 1] [--battle ctf,tdm,0@8/16] [--map sphere,hull] [--diff 1] [--arms mixed] [--clips 7] [--json out.json] [--write]
+//   node tools/showreel-scout.mjs [--seeds 20] [--from 1] [--battle ctf,tdm,0@8/16] [--map sphere,hull] [--diff 1] [--arms mixed] [--clips 7] [--pick 29:0@570-1669,...] [--json out.json] [--write]
 // --battle and --map take lists: every pair is run for every seed, for as long as a clip may start late (REEL.clip.latest) and run. A battle may name its sides' sizes: `0@8/16` is drill 1, 8 against 16.
 // A clip must have a rifle kill and a launch, the rifle making half its kills, the star whole throughout, and at most one kill at the enemy's door (REEL.clip); it is scored on kills a second, rifle kills
 // and their range, the other weapons in it, a rope, the enemy's fire at the star, less victims in a heap (REEL.clipScore). The pick: the best clip that can open the reel (the star seen clear, a rifle kill
 // in its first seconds) goes first; then the best clip for each thing the reel must show (a cut in flight, a grenade, a gun kill, a rope); then the best of the rest, best first. No two share a weapon
 // story, and no two overlap in one battle.
+// --pick names the clips to record (`29:0@570-1669`: seed, battle, first and last tick), the opener first, and the scout's own pick is not made: for a pick made with each clip's picture judged, which the
+// scout cannot see (the title's camera is the client's, and test/reel.test.mjs holds every recorded clip to it).
 // It prints the picked clips, the reel's totals against its targets, and for the whole battles the star's numbers and the enemy's shots aimed at it a minute.
 // --write records them as the reel: src/sim/showreel-data.js, each clip's config, seed, star, from, to, moments and the hash at `to` that the test holds it to.
 import { writeFileSync } from 'node:fs';
@@ -25,9 +27,13 @@ for (const b of battles) for (const map of maps) for (let seed = from; seed < fr
 all.sort((a, b) => b.score - a.score);
 // the pick
 const picked = [], same = (a, b) => a.seed === b.seed && JSON.stringify(a.config) === JSON.stringify(b.config), fits = c => !picked.some(p => p.story === c.story || (same(p, c) && c.from <= p.to && p.from <= c.to));
-const opener = all.find(c => c.opens); if (opener) picked.push(opener);
-for (const need of NEEDS) { if (picked.length >= want || picked.some(p => p.needs.includes(need))) continue; const c = all.find(x => x.needs.includes(need) && fits(x)); if (c) picked.push(c); }
-for (const c of all) { if (picked.length >= want) break; if (fits(c)) picked.push(c); }
+const named = arg('--pick', null), pickKey = c => `${c.seed}:${c.config.battle}@${c.from}-${c.to}`; let opener = null;
+if (named) { for (const k of named.split(',')) { const c = all.find(x => pickKey(x) === k); if (!c) { console.error(`--pick: no clip ${k} in these battles`); process.exit(1); } picked.push(c); } opener = picked[0]; }
+else {
+  opener = all.find(c => c.opens); if (opener) picked.push(opener);
+  for (const need of NEEDS) { if (picked.length >= want || picked.some(p => p.needs.includes(need))) continue; const c = all.find(x => x.needs.includes(need) && fits(x)); if (c) picked.push(c); }
+  for (const c of all) { if (picked.length >= want) break; if (fits(c)) picked.push(c); }
+}
 picked.sort((a, b) => (b === opener) - (a === opener) || b.score - a.score);
 // the hash at each clip's end: its battle once more, to the last `to` of its clips
 const groups = new Map(); for (const c of picked) { const k = JSON.stringify([c.config, c.seed]); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); }
@@ -42,7 +48,7 @@ for (const c of picked) console.log(`${pad(c.score, 5)} ${name(c.config).padEnd(
 // the reel against its targets
 const kills = picked.flatMap(c => c.moments.filter(m => m.kind === 'kill')), rifle = kills.filter(k => k.weapon === 'm24'), mean = a => a.length ? a.reduce((n, k) => n + k.range, 0) / a.length : 0, missing = NEEDS.filter(n => !picked.some(p => p.needs.includes(n)));
 console.log(`the reel: ${kills.length} kills, ${rifle.length} by the rifle (${(100 * rifle.length / (kills.length || 1)).toFixed(0)}%, target 50% or more) at ${mean(rifle).toFixed(1)} m mean (target over ${C.long}), ${rifle.filter(k => k.flying).length} of them in flight; kills at the door ${picked.reduce((n, c) => n + c.door, 0)}, victims in a heap ${picked.reduce((n, c) => n + c.heap, 0)}; ${(picked.reduce((n, c) => n + c.to - c.from, 0) / hz).toFixed(0)} s in all; ${stepped} ticks to step for its test`);
-console.log(`${opener ? 'opens on the star seen clear, with a rifle kill in its first seconds' : 'NO CLIP CAN OPEN THE REEL'}${missing.length ? `; NOT SHOWN by any picked clip: ${missing.join(', ')}` : '; shows a cut in flight, a grenade, a gun kill and a rope'}`);
+console.log(`${opener && opener.opens ? 'opens on the star seen clear, with a rifle kill in its first seconds' : 'NO CLIP CAN OPEN THE REEL'}${missing.length ? `; NOT SHOWN by any picked clip: ${missing.join(', ')}` : '; shows a cut in flight, a grenade, a gun kill and a rope'}`);
 const json = arg('--json', null); if (json) writeFileSync(json, JSON.stringify({ picked, top: all.slice(0, 50).map(({ moments, ...c }) => c) }, null, 1));
 if (has('--write') && picked.length) {
   const line = m => `        ${JSON.stringify(m)},`, clip = c => `    { config: ${JSON.stringify(c.config)}, seed: ${c.seed}, star: ${c.star}, from: ${c.from}, to: ${c.to}, hash: ${JSON.stringify(c.hash)}, score: ${c.score}, by: ${JSON.stringify(c.by)}, shows: ${JSON.stringify(c.needs)}, opens: ${c.opens}, door: ${c.door}, heap: ${c.heap},\n      moments: [\n${c.moments.map(line).join('\n')}\n      ] },`;

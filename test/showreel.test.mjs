@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, drainEvents, stateHash, armsOf, loadoutOf, SHOWREEL, REEL, reelRun, reelStars, reelClips, STAR } from '../src/sim/index.js';
 
-const RERUN = 'the rules changed under the showreel: run `node tools/showreel-scout.mjs --seeds 150 --battle tdm,ctf,0@8/16 --map sphere --write` and look at its table';
+const RERUN = 'the rules changed under the showreel: scout again (`node tools/showreel-scout.mjs --seeds 300 --battle 0,tdm,ctf --map sphere --clips 16`), look at its table, and record the clips the title\'s camera holds (test/reel.test.mjs) with `--pick ... --write`';
 const base = { battle: 'tdm', arms: 'mixed', seats: [], seed: 5 };
 const run = (cfg, ticks) => { const w = createWorld(cfg), evs = []; for (let i = 0; i < ticks; i++) { step(w); evs.push(...drainEvents(w)); } return { w, evs }; };
 
@@ -74,8 +74,8 @@ test('The showreel replays: in every clip the star puts out the same suits with 
   }
 });
 
-test('The showreel is 6 to 8 clips of 8 to 20 s, each with a rifle kill and a launch, at most one kill at the enemy\'s door, the star never frozen, and no two telling the same weapon story', () => {
-  const C = REEL.clip, hz = REEL.hz, clips = SHOWREEL.clips; assert.ok(clips.length >= 6 && clips.length <= 8, `${clips.length} clips`);
+test('The showreel is 6 to 12 clips of 8 to 20 s, each with a rifle kill and a launch, at most one kill at the enemy\'s door, the star never frozen, and no two telling the same weapon story', () => {
+  const C = REEL.clip, hz = REEL.hz, clips = SHOWREEL.clips; assert.ok(clips.length >= 6 && clips.length <= 12, `${clips.length} clips`);
   for (const c of clips) { const secs = (c.to - c.from) / hz, kills = c.moments.filter(m => m.kind === 'kill'); assert.ok(secs >= C.least && secs <= C.most, `${secs} s`); assert.ok(c.from <= C.latest); assert.ok(c.config.star);
     assert.ok(kills.some(k => k.weapon === 'm24')); assert.ok(kills.every(k => k.weapon && k.range >= 0)); assert.ok(c.moments.some(m => m.kind === 'launch')); assert.ok(kills.filter(k => k.fresh || k.home).length <= C.door);
     assert.ok(!c.moments.some(m => m.kind === 'down' || (m.kind === 'struck' && m.part))); }

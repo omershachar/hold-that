@@ -122,14 +122,15 @@ export function reelClips(reel, P = PICK, hz = CUT.hz) {
   });
 }
 
-/* The clips of the recording the title plays, by seed and battle, in the recording's order: the ones whose picture stays level on every screen. test/reel.test.mjs holds the list to
-   what it must still give: every weapon shown (rifle, gun, blade, grenade), 50 seconds or more of film, and in each clip, filmed at 1280x720, the star PLAY.px pixels high or more in
-   PLAY.share of the frames with the camera never within RIG.near metres of it */
+/* The clips of the recording the title plays, by seed and battle, in the order it plays them: the ones the camera holds on every screen, the opener first, and the weapons spread out so the
+   first minute has the rifle, a grenade, the blade and the gun. Together they outlast REEL_SECONDS, so no clip comes round twice. test/reel.test.mjs holds the list to what it must give: every
+   weapon shown (rifle, gun, blade, grenade), REEL_SECONDS of film or more, the picture level, and in each clip, filmed at 1280x720, the star PLAY.px pixels high or more in PLAY.share of the
+   frames with the camera never within RIG.near metres of it */
 export const PLAY = { px: 100, share: 0.8 };
-// (a clip is named by its seed and its battle, not by its place: the scout that writes the recording may put the clips in another order. With none of them in the recording, all of it plays)
-export const REEL_PLAY = ['140:0', '70:0', '125:tdm'];
+// (a clip is named by its seed and its battle, not by its place: the scout that writes the recording puts the clips in its own order, best first. With none of them in the recording, all of it plays)
+export const REEL_PLAY = ['29:0', '213:tdm', '255:tdm', '262:0', '125:tdm', '98:tdm', '207:tdm', '84:tdm', '54:tdm', '221:tdm', '229:tdm'];
 export const clipKey = c => `${c.seed}:${c.config ? c.config.battle : ''}`;
-export const reelPicked = (clips, list = REEL_PLAY) => { const got = clips.filter(c => list.includes(clipKey(c))); return got.length ? got : clips.slice(); };
+export const reelPicked = (clips, list = REEL_PLAY) => { const got = list.map(k => clips.find(c => clipKey(c) === k)).filter(Boolean); return got.length ? got : clips.slice(); };
 // how strongly the star's halo shows, 0 to 1, for a suit `px` pixels high on the real screen: whole under HALO[0], gone from HALO[1] up. It finds a small star and is never a hoop round a near one
 export const HALO = [50, 110];
 export const haloFade = px => clamp((HALO[1] - px) / (HALO[1] - HALO[0]), 0, 1);
