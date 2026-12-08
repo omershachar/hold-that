@@ -5,7 +5,7 @@
 //   npm run e2e -- <url> [shots-dir]      CHROME=<binary> uses another Chromium
 // The server must have multiplayer on (the default) for the multiplayer checks.
 // Software rendering is slow (~8 fps): checks step the sim by hand with setManual(true) + step(n).
-const { launch, wait, frames, seedSettings, seedReelOff, flownPlayers } = require('./e2e-lib.cjs');
+const { GPU, SLOW, launch, wait, frames, seedSettings, seedReelOff, flownPlayers } = require('./e2e-lib.cjs');
 // Settings is in tabs: a control's tab is picked before a hand reaches for it
 const shown = (page, sel) => page.evaluate(sel => { const e = document.querySelector(sel), p = e && e.closest('#settings .set-pane'); if (p && p.hidden) __holdthat.showTab(p.dataset.tab); }, sel);
 // the room, the arms, the bots and the teams are picked on the Modes screen. The armies' card is picked first and left picked: the Hull, which a new player's Modes opens on, fixes its room and its arms,
@@ -101,9 +101,12 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   const changed = await B(page, () => ({ fov: __holdthat.SET.fov, q: __holdthat.GFX.level, auto: __holdthat.GFX.auto, music: __holdthat.Music.level(), sfx: __holdthat.Audio.sfxLevel(), follow: document.querySelector('#keymap [data-act="follow"]').textContent, order: document.querySelector('#orders button[data-order="follow"] kbd').textContent }));
   const changedOk = changed.fov === 100 && changed.music === 0 && changed.sfx === 0 && changed.q === 0 && !changed.auto && changed.follow === 'N' && changed.order === 'N';
   const label = () => B(page, () => document.getElementById('resetSettings').textContent);
+  // the button goes back by a timer of the page's own, four seconds after the click. On a runner drawing in software it still read "Again to reset" 4.6 s after (once; a page busy with a
+  // picture runs its timers late), so the wait is for the words themselves, noted in the page as they change (after: how long they stood, in ms), and not for a time on this side
+  await B(page, () => { const b = document.getElementById('resetSettings'), seen = window.__reset = []; new MutationObserver(() => seen.push({ text: b.textContent, at: Math.round(performance.now()) })).observe(b, { childList: true, characterData: true, subtree: true }); });
   const guard = { start: await label() }; await page.click('#resetSettings');
-  Object.assign(guard, { armed: await label(), armedFov: await B(page, () => __holdthat.SET.fov) }); await wait(4600);
-  Object.assign(guard, { later: await label(), laterFov: await B(page, () => __holdthat.SET.fov) });
+  Object.assign(guard, { armed: await label(), armedFov: await B(page, () => __holdthat.SET.fov) }); await page.waitForFunction(() => __reset.length > 1, null, { polling: 100, timeout: 60000 }).catch(() => { });
+  Object.assign(guard, { later: await label(), laterFov: await B(page, () => __holdthat.SET.fov), after: await B(page, () => __reset.length > 1 ? __reset[1].at - __reset[0].at : null), seen: await B(page, () => __reset.map(r => r.text)) });
   check('the reset button reads "Reset", one click only arms it and changes nothing, and left alone it reverts and still changes nothing', guard.start === 'Reset' && guard.armed === 'Again to reset' && guard.armedFov === 100 && guard.later === 'Reset' && guard.laterFov === 100, guard);
   await page.click('#resetSettings'); await page.click('#resetSettings'); await frames(page, 2); await wait(2500);
   const afterReset = await B(page, async () => { const R = __holdthat, S = R.SET, on = id => document.querySelector(`#${id} button[aria-pressed="true"]`).dataset.v, $ = id => document.getElementById(id); let music = 0, sfx = 0; for (let i = 0; i < 12; i++) { music = Math.max(music, R.Music.level()); sfx = Math.max(sfx, R.Audio.sfxLevel()); await new Promise(r => setTimeout(r, 120)); }
@@ -186,7 +189,9 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   await page.keyboard.press('Digit0'); const allSel = await B(page, () => __holdthat.P.selected);
   check('C tucks, R sets down only with its setting on, 7 selects squad 3 (the squads are on 5 to 9), G orders it to the gate, and 0 selects every squad again', rOff === 0 && keysR.tucked && keysR.setDowns === 1 && keysR.selected === 2 && keysR.order3 === 'gate' && keysR.orders === 1 && allSel === 'all', { ...keysR, allSel });
   // fire: aim at the nearest visible enemy and click
-  const fire = await B(page, () => { const b = __holdthat, w = b.world, s = b.player, T = b.THREE;
+  // (under a shield, kept up through the tuck check below, which takes it down: three metres in front of their ranks one of them shot our arms in the two ticks this shot is stepped through,
+  // in one run of three, and a pilot with frozen arms cannot fire the next check's shot)
+  const fire = await B(page, () => { const b = __holdthat, w = b.world, s = b.player, T = b.THREE; s.shieldT = 1e9;
     const e = w.armies[1].soldiers.filter(x => !x.full)[0]; s.contact = null; s.grab = false; s.crawl = null; s.pos.copy(e.pos).add(new T.Vector3(0, 0, 3)); s.vel.set(0, 0, 0); // close enough that nobody drifts between; off the star the crawl left us on
     // face it: camera looks down -Z by default, enemy is straight ahead
     b.P.bodyQ.identity(); b.P.pitch = 0; b.P.setDown = null; const shots = b.pilot.stats.shots; return { shots, target: e.id }; });
@@ -427,6 +432,8 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
     await pg.goto(URL_);
     const ready = await pg.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 90000 }).then(() => true, () => false);
     if (!ready) { console.log('NOT READY', name, JSON.stringify(await B(pg, () => ({ hook: !!window.__holdthat, mode: window.__holdthat && __holdthat.state.mode, text: document.body.innerText.slice(0, 200) }))), plog.slice(-5)); throw new Error('multiplayer page did not load'); }
+    // (few pixels, as openDuel's pages in e2e-lib.cjs: two pages draw a battle each on the same cores, and the one that holds Space below must get its pictures)
+    await B(pg, () => { const b = __holdthat; b.QUALITY[0].scale = 0.3; b.applyQuality(0, 'two browsers'); });
     await pg.click('#mpBtn'); await pg.fill('#mpName', name); await pg.click('#mpConnectBtn');
     await pg.waitForFunction(() => !document.getElementById('mpLobby').hidden, null, { polling: 250, timeout: 8000 }).catch(() => { });
   }
@@ -447,8 +454,11 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   // a charge is not private: the other browser is told while a bot holds one, before its push. It is noted in the page as each snapshot writes it into the mirror, from the first picture of
   // the room's battle (the title's own battle behind the lobby has bots too, and is not the mirror). A coil lasts 0.25 s: drawn in software on two cores that battle is a picture every three
   // seconds, and neither a poll nor a picture fell inside one (0 of 11 pictures in 33 s). The legs it folds are read below on a charge that is held, which a slow page does draw
-  await B(mpA, () => { const see = window.__coil = { bots: 0, charges: 0 }; __holdthat.onDraw(w => { if (!__holdthat.state.online) return; __holdthat.onDraw(null);
-    for (const s of w.soldiers) if (s.pilot == null) { let v = s.charge; see.bots++; Object.defineProperty(s, 'charge', { enumerable: true, configurable: true, get: () => v, set: x => { if (x > 0 && !(v > 0)) see.charges++; v = x; } }); } }); });
+  // The same hook stays on for the held charge below and notes the Condor pilot's body at every picture this page draws, after its legs are posed (pictures: how many; held and crouch: the
+  // most seen; coiled: a picture had both at once), so nothing is read between two pictures
+  await B(mpA, () => { const see = window.__coil = { bots: 0, charges: 0, pictures: 0, held: 0, crouch: 0, coiled: false }; __holdthat.onDraw(w => { if (!__holdthat.state.online) return;
+    if (!see.pictures++) for (const s of w.soldiers) if (s.pilot == null) { let v = s.charge; see.bots++; Object.defineProperty(s, 'charge', { enumerable: true, configurable: true, get: () => v, set: x => { if (x > 0 && !(v > 0)) see.charges++; v = x; } }); }
+    const p = w.pilots.find(p => p.side === 1), s = p && p.soldier, bent = s && s.legs ? s.legs.crouch : 0; if (!s) return; see.held = Math.max(see.held, s.charge); see.crouch = Math.max(see.crouch, bent); if (s.charge > 0 && bent > 0.05) see.coiled = true; }); });
   await mpA.click('#mpStart');
   for (const pg of [mpA, mpB]) await pg.waitForFunction(() => __holdthat.state.mode === 'intro' || __holdthat.state.mode === 'play', null, { polling: 250, timeout: 5000 }).catch(() => { });
   for (const pg of [mpA, mpB]) await B(pg, () => __holdthat.skipIntro());
@@ -457,9 +467,16 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   // (bots: the mirror's bots being read; charges: the charges a snapshot has begun on them so far)
   const coilSeen = await mpA.waitForFunction(() => __coil.charges > 0, null, { polling: 100, timeout: 20000 }).then(() => true).catch(() => false);
   check('a bot\'s charge before it pushes reaches another browser\'s mirror', coilSeen, await B(mpA, () => window.__coil));
+  // (and the page that holds it notes its own side: the pictures it draws from here, and the commands it sends with a charge in them. A command goes only when a picture is drawn, and drawn
+  // in software on one core this page drew none for four minutes beside the other, so Space sent nothing: the key waits for two pictures of the battle first)
+  await B(mpB, () => { const see = window.__sent = { pictures: 0, charged: 0, on: true }, send = WebSocket.prototype.send; WebSocket.prototype.send = function (d) { if (see.on && typeof d === 'string' && /"charge":(?!0[,}])/.test(d)) see.charged++; return send.call(this, d); };
+    const f = () => { if (!see.on) return; see.pictures++; requestAnimationFrame(f); }; requestAnimationFrame(f); });
+  await mpB.waitForFunction(() => __sent.pictures > 1, null, { polling: 100, timeout: GPU ? 60000 : 2 * SLOW }).catch(() => { });
   await mpB.mouse.click(640, 360); await mpB.keyboard.down('Space');
-  const crouchSeen = await mpA.waitForFunction(() => { const s = __holdthat.world.pilots.find(p => p.side === 1).soldier; return s.charge > 0 && !!s.legs && s.legs.crouch > 0.05; }, null, { polling: 50, timeout: 60000 }).then(() => true).catch(() => false);
-  check('holding a charge in one browser reaches that body in the other, and its legs coil there', crouchSeen);
+  // (Space stays down until it is seen, so the charge is there at whatever picture comes next. The limit is the slow page's own: the two steps after this one took 78 s and 270 s on the runner where it failed)
+  const crouchSeen = await mpA.waitForFunction(() => __coil.coiled, null, { polling: 100, timeout: GPU ? 60000 : 2 * SLOW }).then(() => true).catch(() => false);
+  const coilHeld = { ...await B(mpA, () => { __holdthat.onDraw(null); const c = window.__coil; return { pictures: c.pictures, held: c.held, crouch: +c.crouch.toFixed(2) }; }), theirs: await B(mpB, () => { const b = __holdthat, s = b.player, n = window.__sent; n.on = false; return { pictures: n.pictures, sentCharged: n.charged, mode: b.state.mode, charging: !!b.P.charge, active: !!s && !s.full && !s.disabled, legs: !!s && s.fr.legs, onSteel: !!s && !!s.contact, time: +b.world.time.toFixed(1) }; }) };
+  check('holding a charge in one browser reaches that body in the other, and its legs coil there', crouchSeen, coilHeld);
   await mpB.keyboard.up('Space'); await wait(1500);
   const seen = await B(mpA, () => { const w = __holdthat.world, b = w.pilots.find(p => p.side === 1).soldier; return { speed: +b.vel.length().toFixed(1), z: +b.pos.z.toFixed(1) }; });
   check('a push in one browser shows up in the other', seen.speed > 5 || seen.z > -57, seen); // flying, or already landed somewhere else (a slow page may not have drawn the move yet)
