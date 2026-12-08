@@ -244,7 +244,15 @@ body.padmode #title .menu-item:focus{outline:none}
 #title .title-strip button:hover,#title .title-strip button:focus-visible{color:var(--freeze);border-bottom-color:var(--freeze)}
 #title #newsBtn b{font-weight:600;color:var(--text)}
 #title #newsBtn:hover b,#title #newsBtn:focus-visible b{color:var(--freeze)}
+/* the desktop app's update note and its button: one item of the strip, so the two wrap together and the button never leaves its sentence */
+#title .update{display:inline-flex;flex-wrap:wrap;align-items:center;gap:0 var(--sp-3);min-width:0}
 #title #updateNote{color:var(--text)}
+#title .update.busy #updateNote{font-variant-numeric:tabular-nums}
+/* the one thing in the strip that changes the game, so it is boxed where its neighbours are underlined; on a phone the target is 44 px round a box that stays small */
+#title .title-strip #updateBtn{position:relative;padding:5px 10px;color:var(--freeze);font-weight:600;border:1px solid var(--freeze)}
+#title .title-strip #updateBtn:hover,#title .title-strip #updateBtn:focus-visible{background:var(--freeze);color:var(--ink);text-shadow:none}
+body.touch #title .title-strip #updateBtn{min-height:0}
+body.touch #title .title-strip #updateBtn::after{content:'';position:absolute;inset:-9px -8px}
 body.touch #title .title-strip button{min-height:44px}
 /* a phone: every row of the menu, the small line under Play too, is a target at least 40 px high and 40 wide */
 body.touch #title .menu-item,body.touch #title .play-sub .pick{min-height:40px;min-width:40px}
@@ -264,11 +272,12 @@ body.touch #title .menu-item,body.touch #title .play-sub .pick{min-height:40px;m
   #title{background:linear-gradient(90deg,var(--shade-mid),var(--shade-0)),linear-gradient(0deg,var(--shade),var(--shade) 50%,var(--shade-mid) 72%,var(--shade-0) 92%)}
   #title .title-col{margin-top:auto}
   #title .title-strip{margin-top:var(--sp-4)}
+  /* the update note takes a row of its own under the strip, 44 px high like the strip's */
+  #title .update{flex-basis:100%;min-height:44px;gap:var(--sp-1) var(--sp-3)}
 }
 /* a tall one: the menu and its strip are 625px of it, and the room above them is the showreel's, so the shade stops where the menu does */
 @media (max-width:640px) and (orientation:portrait) and (min-height:780px){
-  #title{background:linear-gradient(90deg,var(--shade-mid),var(--shade-0)) bottom/100% 640px no-repeat,linear-gradient(0deg,var(--shade),var(--shade) 420px,var(--shade-mid) 560px,var(--shade-0) 640px)}
-}
+  #title{background:linear-gradient(90deg,var(--shade-mid),var(--shade-0)) bottom/100% 640px no-repeat,linear-gradient(0deg,var(--shade),var(--shade) 420px,var(--shade-mid) 560px,var(--shade-0) 640px)}}
 /* a short screen (a phone on its side): Play to Giants in one column with no scrolling; Training opens along its row, and the strip goes to the bottom right */
 @media (max-height:500px){
   #title{padding-block:calc(10px + env(safe-area-inset-top,0px)) calc(6px + env(safe-area-inset-bottom,0px))}
@@ -280,6 +289,8 @@ body.touch #title .menu-item,body.touch #title .play-sub .pick{min-height:40px;m
   #title .menu-item.apart{margin-top:6px}
   #title .menu-sub{flex-direction:row}
   #title .title-strip{position:absolute;right:var(--gutter-r);bottom:calc(4px + env(safe-area-inset-bottom,0px));padding:0;margin:0}
+  /* the update note stands above the strip, at its right end, so the version line stays where it is */
+  #title .update{position:absolute;right:0;bottom:100%;width:max-content;max-width:calc(100vw - 260px);justify-content:flex-end;text-align:right;padding-bottom:var(--sp-1)}
   /* a phone on its side: rows 40 px high do not fit one under another with the small line under Play, so that line stands beside Play, in a second column only it uses */
   body.touch #title .title-col{width:min(100%,540px)}
   body.touch #title .menu{display:grid;grid-template-columns:auto minmax(0,1fr);justify-items:start;align-items:center}

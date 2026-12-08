@@ -1,5 +1,5 @@
 // The one thing the page can ask the app: which version this is, and whether a newer one is waiting. The page stays
-// sandboxed and its Content-Security-Policy is untouched: this runs outside the page and hands it three functions.
+// sandboxed and its Content-Security-Policy is untouched: this runs outside the page and hands it four functions.
 const { contextBridge, ipcRenderer } = require('electron');
 
 // Carrying the saves across the rename (main.cjs, carryOldSaves). Until v0.21.0 the page's address was app://battleroom,
@@ -16,7 +16,8 @@ if (location.origin === 'app://battleroom') {
   } catch { }
   contextBridge.exposeInMainWorld('holdthatDesktop', {
     version: () => ipcRenderer.invoke('version'),
-    update: () => ipcRenderer.invoke('update'), // null, or { version, ready }: ready when it installs on closing the game
+    update: () => ipcRenderer.invoke('update'), // null, or { version, state, percent }: see `update` in main.cjs
+    getUpdate: () => ipcRenderer.invoke('update-get'), // the player's press: fetch the version that is out
     onUpdate: fn => { ipcRenderer.on('update', (e, u) => fn(u)); },
   });
 }

@@ -29,6 +29,7 @@ import { strikeCue } from './strikecue.js';
 import { speedFeel } from './forest.js';
 import { springTo, springVec, spring, bankOf, BANK, swayOf, SWAY, bob, kick, strideStep, HITPAUSE } from './motion.js';
 import { KEY, actionOf, actionsFor, ROLL_ACTIONS, SLOT_ACTIONS, SQUAD_ACTIONS, nextStyle, styleCode, rebind, resetKeys, held, keyName, kbd, padName, input, touchName } from './keys.js';
+import { updateNote, updateState } from './updatenote.js';
 import { WORDS, say, form, tipFor, keyCard, keyLabel, bladeWord, swordsWord, gravStatus, gravHint, gravImpact, gravSay, gravityOn, sayIn, tookDown, gravSurfaceKey } from './words.js';
 import { NEWS } from './news.js';
 import { makeCoach, coachBattle, coachLearn, coachOffer, coachHurt, coachTrack, coachNow, ropeRush, ropeToTrunk, hangingOnTrunk } from './coach.js';
@@ -2380,7 +2381,19 @@ document.addEventListener('click', e => {
 renderMatch();
 $('gameVersion').textContent = `v${__APP_VERSION__}`;
 // the desktop app says when a newer version is waiting (desktop/preload.cjs); in a browser there is nobody to ask
-if (window.holdthatDesktop) { const note = u => { if (u) { $('updateNote').textContent = say(u.ready ? WORDS.update.ready : WORDS.update.out, u); $('updateNote').hidden = false; } }; window.holdthatDesktop.onUpdate(note); window.holdthatDesktop.update().then(note, () => { }); }
+// The note is the app's state in words (updatenote.js), and nothing is fetched until the player presses Update: the press shows "Fetching" at once, before the app's next message
+let updateWas = null;
+function showUpdate(u) {
+  updateWas = u || null; const s = updateNote(updateWas), box = document.querySelector('#title #updateBox'), note = document.querySelector('#title #updateNote'), btn = document.querySelector('#title #updateBtn');
+  note.textContent = s.text; btn.textContent = s.button || ''; box.classList.toggle('busy', s.busy);
+  box.hidden = note.hidden = s.hidden; btn.hidden = !s.button;
+}
+document.querySelector('#title #updateBtn').addEventListener('click', () => {
+  const d = window.holdthatDesktop, was = updateWas; if (!was) return;
+  Audio.init(); Audio.click(); showUpdate({ version: was.version, state: 'fetching' });
+  if (d && d.getUpdate) Promise.resolve().then(() => d.getUpdate()).catch(() => { if (updateState(updateWas) === 'fetching') showUpdate({ version: was.version, state: 'failed' }); });
+});
+if (window.holdthatDesktop) { window.holdthatDesktop.onUpdate(showUpdate); window.holdthatDesktop.update().then(showUpdate, () => { }); }
 // the game's name is written in words.js: the wordmark's two parts, the mark beside it (logo.js) and the page's title
 $('titleName').innerHTML = WORDS.title.name.map((p, i) => `<span class="n${i}">${esc(p)}</span>`).join('&nbsp;'); document.title = WORDS.title.name.join(' ');
 $('logoMark').innerHTML = LOGO_MARK; // the title's words and mark are in. It is shown, and its menu rises (style.css `#title.ready`), with the first picture of the battle behind it (titleUp, from the first frame drawn): a slow load is never a menu without its logo that then jumps, nor a menu over a black screen that the room then pops into
@@ -2592,7 +2605,7 @@ window.addEventListener('visibilitychange', () => { Audio.pageShown(); if (docum
 
 /* ================= debug hook (used by the headless browser tests) ================= */
 window.__holdthat = {
-  THREE, state, P, FX, SET, GFX, QUALITY, applyQuality, BATTLES, TRAINING, tutorial, DIFF, store,
+  THREE, state, P, FX, SET, GFX, QUALITY, applyQuality, BATTLES, TRAINING, tutorial, DIFF, store, updateNote: showUpdate,
   get world() { return world; }, get player() { const p = this.pilot; return p ? p.soldier : null; }, get pilot() { return world && world.pilots[seatWas ?? myPilot]; }, // seatWas: yours still, while you watch your own battle (spectate)
   input, get fps() { return fps; },
   startBattle, endBattle, showEnd, skipIntro, look, togglePause, computeScore, tutorialNext, openSettings, closeSettings, showTab, toTitle,

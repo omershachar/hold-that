@@ -39,16 +39,21 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: t
 if (!app.requestSingleInstanceLock()) app.quit();
 
 // Updates ("Updates" in CONTRIBUTING.md). feed.json holds the address of a folder of latest.yml and installers, written
-// by prepare.cjs; with none the app never looks. One look a start, after the window shows; a newer version is fetched in
-// the background and put in place when the game is closed. Whatever fails (no network, no file, a bad file) fails
-// silently, into update.log beside the saves. macOS cannot replace an unsigned app, so there the player is only told
+// by prepare.cjs; with none the app never looks. One look a start, after the window shows; a newer version is only told to
+// the page, and fetched when the player presses Update there, then put in place when the game is closed. The look fails
+// silently, into update.log beside the saves; a fetch that fails is told to the page, which offers the button again.
+// macOS cannot replace an unsigned app, so there the player is only told
 let FEED = ''; try { FEED = String(require('./feed.json').url || ''); } catch { }
 // https anywhere; plain http only from this machine, for the proof. Read as an address, so a name before an @ cannot pass for the host
 let FEED_OK = false; try { const u = new URL(FEED); FEED_OK = u.protocol === 'https:' || (u.protocol === 'http:' && (u.hostname === '127.0.0.1' || u.hostname === 'localhost')); } catch { }
-let update = null, looked = false; // update: { version, ready } once a newer version is known
+// update, once a newer version is known: { version, state, percent, ready }. state is 'out' (it can be fetched), 'manual'
+// (it cannot: macOS), 'fetching' (percent 0 to 100), 'ready' (it installs on closing) or 'failed' (the fetch did, the
+// press is offered again). fetchUpdate starts the fetch: the page's press is the only thing that calls it
+let update = null, looked = false, fetchUpdate = null;
 ipcMain.handle('version', () => app.getVersion());
 ipcMain.handle('update', () => update);
-function tell(version, ready) { update = { version, ready }; for (const w of BrowserWindow.getAllWindows()) w.webContents.send('update', update); }
+ipcMain.handle('update-get', () => { if (fetchUpdate && update && (update.state === 'out' || update.state === 'failed')) fetchUpdate(); });
+function tell(version, state, percent = null) { update = { version, state, percent, ready: state === 'ready' }; for (const w of BrowserWindow.getAllWindows()) w.webContents.send('update', update); }
 function lookForUpdate() {
   if (looked || !FEED_OK || !app.isPackaged) return;
   looked = true;
@@ -60,17 +65,21 @@ function lookForUpdate() {
     const log = kind => m => fs.appendFile(file, `${new Date().toISOString()} ${kind} ${m}\n`, () => { });
     const up = new (os === 'darwin' ? eu.MacUpdater : os === 'win32' ? eu.NsisUpdater : eu.AppImageUpdater)({ provider: 'generic', url: FEED });
     up.logger = { info: log('info'), warn: log('warn'), error: log('error') };
-    up.autoDownload = os !== 'darwin'; up.autoInstallOnAppQuit = true; up.allowDowngrade = false;
+    up.autoDownload = false; up.autoInstallOnAppQuit = true; up.allowDowngrade = false;
     // nothing is sent but the GET: electron-updater would make an id for this install and send it with every look, for
     // staged rollouts, which are not used here
     up.isUserWithinRollout = () => true; up.stagingUserIdPromise = { value: Promise.resolve('') };
     up.computeFinalHeaders = h => { delete h['x-user-staging-id']; return h; };
-    up.on('update-available', info => { if (os === 'darwin') tell(info.version, false); });
-    up.on('update-downloaded', info => tell(info.version, true));
-    // the look's answer carries the fetch as a promise of its own: a dropped connection or a file that does not match
-    // its sha512 rejects that one, and it must end in the log too, not as an error nobody caught
     const quiet = what => e => log('error')(`${what} failed: ${e && e.message || e}`);
-    up.checkForUpdates().then(r => { if (r && r.downloadPromise) r.downloadPromise.catch(quiet('the fetch')); }, quiet('the look'));
+    up.on('update-available', info => {
+      if (os === 'darwin') { tell(info.version, 'manual'); return; }
+      // a dropped connection or a file that does not match its sha512 rejects the fetch: into the log, and the page is told
+      fetchUpdate = () => { tell(info.version, 'fetching', 0); up.downloadUpdate().catch(e => { quiet('the fetch')(e); tell(info.version, 'failed'); }); };
+      tell(info.version, 'out');
+    });
+    up.on('download-progress', p => { const n = Math.max(0, Math.min(100, Math.round(p.percent || 0))); if (update && update.state === 'fetching' && update.percent !== n) tell(update.version, 'fetching', n); });
+    up.on('update-downloaded', info => tell(info.version, 'ready'));
+    up.checkForUpdates().catch(quiet('the look'));
   } catch { }
 }
 

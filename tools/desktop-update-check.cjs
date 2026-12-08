@@ -8,7 +8,7 @@
 //   mark <v> <text>                       launch the installed game, write <text> into its saves, close it
 //   read <v> <text> dead|none             launch it: it is version v, the saves still hold <text> (under the new keys, in the new folder), no error, no update line; with a
 //                                         feed address nobody answers (dead) it looked and failed unseen, with none it did not look
-//   selfupdate <feed folder> <port> <from> <to>   serve the folder, launch version <from>, wait for <to> to be fetched, close, wait for the install
+//   selfupdate <feed folder> <port> <from> <to>   serve the folder, launch version <from>, see <to> offered and not fetched, press Update, wait for the fetch, close, wait for the install
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http');
 const { spawnSync } = require('node:child_process');
 const ROOT = path.join(__dirname, '..');
@@ -115,7 +115,14 @@ const steps = {
     show('feed', { url: `http://127.0.0.1:${port}/`, files: fs.readdirSync(dir).filter(n => fs.statSync(path.join(dir, n)).isFile()) });
     const t0 = Date.now(), { app, win, errors, titleSeconds } = await open(NOW), first = await look(win, NOW.key);
     if (first.app !== from) fail('selfupdate', `the installed game is not ${from}`, { first });
-    let got = false; for (const end = Date.now() + 720000; !got && Date.now() < end; got || await sleep(1000)) { const u = await win.evaluate(() => window.holdthatDesktop.update()); got = !!u && u.ready && u.version === to; }
+    // the app only says the version is out: nothing of the installer is asked for until the Update button on the title is pressed
+    const state = () => win.evaluate(() => window.holdthatDesktop.update()), big = () => asked.filter(a => /\.exe$/i.test(a.url.split('?')[0])).length;
+    let out = null; for (const end = Date.now() + 240000; !out && Date.now() < end; out || await sleep(1000)) { const u = await state(); if (u && u.state === 'out' && u.version === to) out = u; }
+    await sleep(15000); const waited = { out, state: await state(), installersAsked: big(), button: await win.evaluate(() => { const b = document.querySelector('#title #updateBtn'); return !!b && !b.hidden; }) };
+    show('offered', waited);
+    if (!out || waited.state.state !== 'out' || waited.installersAsked || !waited.button) { await quit(app); server.close(); fail('selfupdate', `version ${to} was not offered with a button, or it was fetched before the press`, waited); }
+    await win.click('#title #updateBtn');
+    let got = false; for (const end = Date.now() + 720000; !got && Date.now() < end; got || await sleep(1000)) { const u = await state(); got = !!u && u.state === 'ready' && u.version === to; }
     const seconds = Math.round((Date.now() - t0) / 1000), seen = await look(win, NOW.key);
     show('downloaded', { secondsFromLaunch: seconds, titleSeconds, bytesSent: asked.reduce((n, a) => n + a.sent, 0), ...seen, errors, asked, log: updateLog() });
     await quit(app);
