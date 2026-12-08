@@ -89,6 +89,11 @@ async function flowChecks({ browser, check, watch }) {
         if (L.ended !== null ? !r.saving : L.pressed !== null && L.began === null && t - L.pressed > 3000) { L.stopped = t; L.clip = L.ended === null ? 'not begun' : r.clip ? 'made' : 'dropped'; L.note = r.note; return; }
         requestAnimationFrame(f); }; f(); };
     if (d.canSave) {
+      // the page hidden while a clip is made: no pictures are drawn there, so the clip is given up and the end screen says why. The page cannot be hidden from here, so it is told it is
+      await page.click('#end #clipBtn'); const filming = await until(page, () => __holdthat.replay.saving && __holdthat.replay.playing);
+      await page.evaluate(() => { Object.defineProperty(document, 'hidden', { get: () => true, configurable: true }); document.dispatchEvent(new Event('visibilitychange', { bubbles: true })); delete document.hidden; document.dispatchEvent(new Event('visibilitychange', { bubbles: true })); });
+      const gone = await until(page, () => !__holdthat.replay.saving && __holdthat.state.mode === 'end'), h = await read(page), held = await page.evaluate(() => !!__holdthat.replay.clip);
+      check('flow: a clip being made when the page is hidden is given up with no file, and the end screen says the game left the screen', filming && gone && h.end && !h.playing && h.note === WORDS_.cut && !held, { filming, gone, note: h.note, held });
       let file = null; page.once('download', f => { file = f; }); await page.evaluate(film); await page.click('#end #clipBtn');
       await until(page, () => __film.clip !== null, 90000); const shot = await page.evaluate(() => __film); for (let i = 0; shot.clip === 'made' && !file && i < 100; i++) await wait(100);
       shot.cut = shot.ended !== null && shot.to - shot.tick > 15; // (a replay's last step is a quarter of a second at most, 15 ticks: one that ended further short than that was cut)
@@ -180,6 +185,17 @@ async function flowChecks({ browser, check, watch }) {
   {
     const { app, url } = await serve(), page = await open(url);
     const up = ids => page.evaluate(ids => ids.filter(id => !document.getElementById(id).hidden), ids);
+    // the desktop app's update note. In a browser there is no app: one stands in for it here, the note is given the app's states by the hook, and the press is a real click
+    { const note = () => page.evaluate(() => { const q = id => document.querySelector('#title #' + id); return { box: !q('updateBox').hidden, text: q('updateNote').textContent, btn: q('updateBtn').hidden ? null : q('updateBtn').textContent, live: q('updateNote').getAttribute('aria-live') }; });
+      const none = await note(); await page.evaluate(() => { window.__asked = 0; window.holdthatDesktop = { getUpdate: () => { window.__asked++; return new Promise((ok, no) => { window.__answer = ok; window.__refuse = no; }); } }; __holdthat.updateNote({ version: '9.9.9', state: 'out' }); });
+      const out = await note(); await page.click('#title #updateBtn'); const pressed = await note(), asked = await page.evaluate(() => window.__asked);
+      await page.evaluate(() => __holdthat.updateNote({ version: '9.9.9', state: 'fetching', percent: 40 })); const at40 = await note();
+      await page.evaluate(() => window.__refuse(new Error('no'))); await wait(100); const failed = await note();
+      await page.click('#title #updateBtn'); await page.evaluate(() => window.__answer({ version: '9.9.9', state: 'out' })); await wait(100); const declined = await note();
+      await page.evaluate(() => __holdthat.updateNote({ version: '9.9.9', state: 'ready' })); const ready = await note(); await page.evaluate(() => { __holdthat.updateNote(null); delete window.holdthatDesktop; });
+      check('flow: the update note is hidden with no app; a version that is out has an Update button, the press asks the app once and says Fetching with no button, the percent is not read out again, a fetch that fails offers Try again, a press the app does nothing with puts the button back, and a fetched version says it installs on closing',
+        !none.box && out.box && /9\.9\.9 is out/.test(out.text) && out.btn === 'Update' && asked === 1 && /^Fetching version 9\.9\.9\.$/.test(pressed.text) && pressed.btn === null && pressed.live === 'polite' && /40%/.test(at40.text) && at40.live === 'off' && /not fetched/.test(failed.text) && failed.btn === 'Try again' && failed.live === 'polite' && /is out/.test(declined.text) && declined.btn === 'Update' && /installs when you close/.test(ready.text) && ready.btn === null && !(await note()).box,
+        { none, out, pressed, asked, at40, failed, declined, ready }); }
     await page.click('#title #startBtn'); const started = await until(page, () => ['intro', 'play'].includes(__holdthat.state.mode));
     const sidesOf = () => { const w = __holdthat.world; return [0, 1].map(s => w.soldiers.filter(m => m.army.side === s && !m.dormant).length); };
     const onPlay = await page.evaluate(() => { const b = __holdthat, w = b.world; return { mode: b.state.mode, battle: b.state.battle, arena: w.arena || null, map: w.map, arms: w.arms, training: !!b.state.training, attract: !!b.state.attract }; }), over = await up(['title', 'modes']), playSides = await page.evaluate(sidesOf);

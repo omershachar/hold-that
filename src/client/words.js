@@ -127,7 +127,7 @@ export const WORDS = {
     grav: { tag: { final: 'Final blow', last: 'Last blow' }, line: a => !a.by ? `${a.who} went down` : `${a.by} put ${a.who} down`, watch: 'Watch the last blow' },
     with: { gun: 'Flash gun', m24: 'M24', mg: 'Machine gun', blade: 'Blade', thrown: 'Thrown blade', grenade: 'Grenade', back: 'Their own shot, sent back' },
     skip: { key: 'Any key: skip', pad: 'Any button: skip', touch: 'Tap: skip' },
-    watch: 'Watch the last freeze', again: 'Watch again', save: 'Save the clip', saving: 'Making the clip', share: 'Share the clip', saved: 'Clip saved', failed: 'No clip: this browser would not record it',
+    watch: 'Watch the last freeze', again: 'Watch again', save: 'Save the clip', saving: 'Making the clip', share: 'Share the clip', saved: 'Clip saved', cut: 'No clip: the game left the screen while it was made', failed: 'No clip: this browser would not record it',
     local: 'Made on this device. Nothing is uploaded.',
   },
   // the button's name and, after the colon, how it stands now: a press changes it

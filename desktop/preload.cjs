@@ -17,7 +17,7 @@ if (location.origin === 'app://battleroom') {
   contextBridge.exposeInMainWorld('holdthatDesktop', {
     version: () => ipcRenderer.invoke('version'),
     update: () => ipcRenderer.invoke('update'), // null, or { version, state, percent }: see `update` in main.cjs
-    getUpdate: () => ipcRenderer.invoke('update-get'), // the player's press: fetch the version that is out
+    getUpdate: () => ipcRenderer.invoke('update-get'), // the player's press: fetch the version that is out; answers the state after it
     onUpdate: fn => { ipcRenderer.on('update', (e, u) => fn(u)); },
   });
 }

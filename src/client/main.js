@@ -1613,7 +1613,7 @@ function attractCamera(now) {
    untouched. state.mode is 'replay' while it plays. Any key, click or tap ends it; so does its own length, by the clock, however slowly the page draws.
    A browser check opts out with hold-that.replay stored as false (the slow turn round the battle is shown instead, as before), or ends one with __holdthat.skipReplay() */
 const LK = { rec: makeRecord(), plan: null, play: null, real: null, pilot: 0, due: false, first: false, shown: false, t0: 0, until: 0, rig: makeRig(), pad: false, clip: null, cost: { ms: 0, n: 0, max: 0 } };
-const CLIP = { type: clipType(typeof MediaRecorder === 'function' && typeof HTMLCanvasElement.prototype.captureStream === 'function' ? t => MediaRecorder.isTypeSupported(t) : null, isTouch), rec: null, cv: null, cx: null, chunks: [], drop: false, note: '' };
+const CLIP = { type: clipType(typeof MediaRecorder === 'function' && typeof HTMLCanvasElement.prototype.captureStream === 'function' ? t => MediaRecorder.isTypeSupported(t) : null, isTouch), rec: null, cv: null, cx: null, chunks: [], drop: false, cut: false, note: '' };
 function lkCost(t0) { const c = LK.cost, d = performance.now() - t0; c.ms += d; c.n++; if (d > c.max) c.max = d; }
 // a battle starts: the record begins again (kept for a battle somebody plays or watches, never behind a menu), and the last battle's plan and clip are let go
 function lkBegin(opts) {
@@ -1700,7 +1700,7 @@ function clipSave() {
     const { w, h } = clipSize(canvas.width, canvas.height), cv = CLIP.cv || (CLIP.cv = document.createElement('canvas')); cv.width = w; cv.height = h; CLIP.cx = cv.getContext('2d');
     const stream = cv.captureStream(30), sound = Audio.tap(); if (sound) for (const t of sound.getAudioTracks()) stream.addTrack(t);
     const rec = new MediaRecorder(stream, { mimeType: sound ? CLIP.type : clipType(t => MediaRecorder.isTypeSupported(t), isTouch, false) || CLIP.type, videoBitsPerSecond: clipBits(w, h), audioBitsPerSecond: 96000 });
-    CLIP.chunks = []; CLIP.drop = false; rec.ondataavailable = e => { if (e.data && e.data.size) CLIP.chunks.push(e.data); }; rec.onstop = () => clipOver(rec); rec.onerror = () => { CLIP.drop = true; };
+    CLIP.chunks = []; CLIP.drop = CLIP.cut = false; rec.ondataavailable = e => { if (e.data && e.data.size) CLIP.chunks.push(e.data); }; rec.onstop = () => clipOver(rec); rec.onerror = () => { CLIP.drop = true; };
     CLIP.words = lkWords(); CLIP.rec = rec; rec.start(250);
   } catch (e) { CLIP.rec = null; CLIP.note = WORDS.replay.failed; lkDone(); }
 }
@@ -1715,7 +1715,7 @@ function clipFrame() {
 }
 function clipOver(rec) {
   const type = rec ? rec.mimeType || CLIP.type : CLIP.type, chunks = CLIP.chunks, drop = CLIP.drop || !rec || !chunks.length; CLIP.rec = null; CLIP.chunks = []; CLIP.cx = null;
-  if (drop) { CLIP.note = rec && !CLIP.drop ? WORDS.replay.failed : ''; if (state.mode === 'end') lkButtons(); return; }
+  if (drop) { CLIP.note = CLIP.cut ? WORDS.replay.cut : rec && !CLIP.drop ? WORDS.replay.failed : ''; if (state.mode === 'end') lkButtons(); return; }
   const blob = new Blob(chunks, { type: type.split(';')[0] }), name = clipName(type); let file = null, share = false;
   try { file = new File([blob], name, { type: blob.type }); share = isTouch && !!navigator.canShare && navigator.canShare({ files: [file] }); } catch (e) { }
   LK.clip = { blob, file, name, type, share, size: blob.size }; dlog('clip', { size: blob.size, type });
@@ -2387,13 +2387,17 @@ $('gameVersion').textContent = `v${__APP_VERSION__}`;
 let updateWas = null;
 function showUpdate(u) {
   updateWas = u || null; const s = updateNote(updateWas), box = document.querySelector('#title #updateBox'), note = document.querySelector('#title #updateNote'), btn = document.querySelector('#title #updateBtn');
+  // a screen reader is told each state once, not every percent of a fetch
+  note.setAttribute('aria-live', s.busy && box.classList.contains('busy') ? 'off' : 'polite');
   note.textContent = s.text; btn.textContent = s.button || ''; box.classList.toggle('busy', s.busy);
   box.hidden = note.hidden = s.hidden; btn.hidden = !s.button;
 }
 document.querySelector('#title #updateBtn').addEventListener('click', () => {
   const d = window.holdthatDesktop, was = updateWas; if (!was) return;
   Audio.init(); Audio.click(); showUpdate({ version: was.version, state: 'fetching' });
-  if (d && d.getUpdate) Promise.resolve().then(() => d.getUpdate()).catch(() => { if (updateState(updateWas) === 'fetching') showUpdate({ version: was.version, state: 'failed' }); });
+  // the app answers the press with what it did: its state now. One that fetched nothing (or no app at all) puts the note back, so "Fetching" never stays with nothing behind it
+  if (d && d.getUpdate) Promise.resolve().then(() => d.getUpdate()).then(u => { if (u !== undefined) showUpdate(u); }, () => { if (updateState(updateWas) === 'fetching') showUpdate({ version: was.version, state: 'failed' }); });
+  else showUpdate(was);
 });
 if (window.holdthatDesktop) { window.holdthatDesktop.onUpdate(showUpdate); window.holdthatDesktop.update().then(showUpdate, () => { }); }
 // the game's name is written in words.js: the wordmark's two parts, the mark beside it (logo.js) and the page's title
@@ -2601,7 +2605,8 @@ if (location.protocol.startsWith('http')) probeServer(null).then(info => { if (i
 const WATCH_LINK = new URLSearchParams(location.search).get('watch');
 renderPlayLine(); showOnly('title'); reelBegin(); state.mode = 'title'; bootPaint();
 requestAnimationFrame(frame);
-window.addEventListener('visibilitychange', () => { Audio.pageShown(); if (document.hidden) releaseTouch(); if (document.hidden && state.mode === 'play' && !state.watching) togglePause(true); });
+// (a clip being filmed is given up when the page is hidden: no pictures are drawn there while the recorder runs on, and the file would hold one picture for as long as the player was away)
+window.addEventListener('visibilitychange', () => { Audio.pageShown(); if (document.hidden) releaseTouch(); if (document.hidden && CLIP.rec && LK.play) { CLIP.cut = true; lkDone(false); } if (document.hidden && state.mode === 'play' && !state.watching) togglePause(true); });
 // ?watch=CODE: straight into that room as a watcher. A room that is not there says so on the Multiplayer screen
 { const code = WATCH_LINK; if (code) openMp().then(connectOnce).then(() => { if (net) watchCode(code); }); }
 

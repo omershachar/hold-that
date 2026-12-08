@@ -121,7 +121,9 @@ const steps = {
     await sleep(15000); const waited = { out, state: await state(), installersAsked: big(), button: await win.evaluate(() => { const b = document.querySelector('#title #updateBtn'); return !!b && !b.hidden; }) };
     show('offered', waited);
     if (!out || waited.state.state !== 'out' || waited.installersAsked || !waited.button) { await quit(app); server.close(); fail('selfupdate', `version ${to} was not offered with a button, or it was fetched before the press`, waited); }
-    await win.click('#title #updateBtn');
+    // a real click when the page lets one land: drawn in software on a runner, the title can go half a minute without two still frames, and then the press is made in the page (press says which)
+    const press = await win.click('#title #updateBtn', { timeout: 60000 }).then(() => 'click', () => win.evaluate(() => document.querySelector('#title #updateBtn').click()).then(() => 'in the page'));
+    show('pressed', { press, state: await state() });
     let got = false; for (const end = Date.now() + 720000; !got && Date.now() < end; got || await sleep(1000)) { const u = await state(); got = !!u && u.state === 'ready' && u.version === to; }
     const seconds = Math.round((Date.now() - t0) / 1000), seen = await look(win, NOW.key);
     show('downloaded', { secondsFromLaunch: seconds, titleSeconds, bytesSent: asked.reduce((n, a) => n + a.sent, 0), ...seen, errors, asked, log: updateLog() });

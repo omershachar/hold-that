@@ -73,7 +73,7 @@ jobs:
         run: node tools/desktop-update-check.cjs read "${{ steps.v.outputs.mid }}" "$SAVED" dead
 
       - name: (b) It fetches the version after it from the feed and installs it on closing
-        timeout-minutes: 22
+        timeout-minutes: 28
         run: node tools/desktop-update-check.cjs selfupdate desktop/release-new "$FEED_PORT" "${{ steps.v.outputs.mid }}" "${{ steps.v.outputs.new }}"
       - name: (b) It is the version after it, and the save is still there
         timeout-minutes: 6

@@ -52,7 +52,8 @@ let FEED_OK = false; try { const u = new URL(FEED); FEED_OK = u.protocol === 'ht
 let update = null, looked = false, fetchUpdate = null;
 ipcMain.handle('version', () => app.getVersion());
 ipcMain.handle('update', () => update);
-ipcMain.handle('update-get', () => { if (fetchUpdate && update && (update.state === 'out' || update.state === 'failed')) fetchUpdate(); });
+// (the answer is the state after the press, so the page knows whether a fetch began)
+ipcMain.handle('update-get', () => { if (fetchUpdate && update && (update.state === 'out' || update.state === 'failed')) fetchUpdate(); return update; });
 function tell(version, state, percent = null) { update = { version, state, percent, ready: state === 'ready' }; for (const w of BrowserWindow.getAllWindows()) w.webContents.send('update', update); }
 function lookForUpdate() {
   if (looked || !FEED_OK || !app.isPackaged) return;
