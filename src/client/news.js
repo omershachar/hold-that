@@ -3,6 +3,11 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.22.1', date: '2026-12-08', items: [
+    'Save the clip films the whole replay on a slow machine too, where it used to come away with no clip and no word.',
+    'A clip is given up, and says so, when the game leaves the screen while it is made.',
+    'The desktop game can offer a new version with an Update button, and fetches it only when you press. It stays quiet until it is given somewhere to look.',
+  ] },
   { v: '0.22.0', date: '2026-12-08', items: [
     'One Modes screen sets up a battle: a card with a picture for every mode and every room. Play starts the last one you set up.',
     'Team fights are four against four, each side drawn as figures you can add to or take from.',
