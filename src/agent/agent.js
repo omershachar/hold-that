@@ -25,7 +25,7 @@ export class AgentView {
   constructor() { this.bodyQ = new THREE.Quaternion(); this.pitch = 0; this.reset(); }
   reset() {
     this.line = 0; this.move = [0, 0]; this.grab = false; this.tuck = false; this.guard = false; this.autoCatch = true; this.fireHeld = false;
-    this.edges = { push: null, fire: false, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, style: 0, arm: null };
+    this.edges = { push: null, fire: false, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, slot: 0, last: false, use: false, style: 0, arm: null };
   }
   // start a battle facing into the room from your own gate wall
   faceRoom(side) { this.bodyQ.identity(); if (side === 1) this.bodyQ.setFromAxisAngle(Y, Math.PI); this.pitch = 0; }
@@ -55,9 +55,9 @@ export class AgentView {
     c.q = this.bodyQ.toArray(); c.aim = this.aim(V3()).toArray();
     c.line = this.line; c.move = this.move.slice(); c.grab = this.grab; c.tuck = this.tuck; c.autoCatch = this.autoCatch;
     c.fire = this.fireHeld || this.edges.fire;
-    c.push = this.edges.push; c.takeover = this.edges.takeover; c.order = this.edges.order; c.slash = this.edges.slash; c.throw = this.edges.throw; c.swap = this.edges.swap; c.stow = this.edges.stow; c.style = this.edges.style; if (this.edges.arm) c.arm = this.edges.arm;
+    c.push = this.edges.push; c.takeover = this.edges.takeover; c.order = this.edges.order; c.slash = this.edges.slash; c.throw = this.edges.throw; c.swap = this.edges.swap; c.stow = this.edges.stow; c.slot = this.edges.slot; c.last = this.edges.last; c.use = this.edges.use; c.style = this.edges.style; if (this.edges.arm) c.arm = this.edges.arm;
     c.guard = this.guard && !c.fire && !c.slash && !c.throw && !c.swap; // a cut, a shot, a throw or a swap lowers the guard for itself
-    this.edges = { push: null, fire: false, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, style: 0, arm: null };
+    this.edges = { push: null, fire: false, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, slot: 0, last: false, use: false, style: 0, arm: null };
     return c;
   }
 }
@@ -104,7 +104,7 @@ export function observe(w, pilotId, view, { maxSoldiers = 24 } = {}) {
     can_push: (() => { const src = pushSource(w, pilotId); return src ? (src.kind === 'body' ? `off ${label(src.other)} (half speed${src.share === 1 ? ', they are anchored: full speed' : ''})` : `off the ${src.kind}`) : false; })(),
     auto_catch: view.autoCatch,
     in_hand: s.stowed ? 'nothing: both hands free' : s.hand,
-    ...(s.arms && { arms: s.arms }), ...(s.mount != null && { at: 'the machine gun: fire fires it, letting go of grab leaves it' }),
+    ...(s.arms && { arms: s.arms }), ...(s.mount != null && { at: 'the machine gun: fire fires it; use leaves it, and so does a push, or letting go of the hold that took it' }),
     blade: s.zombie ? 'claws (your trigger cuts)' : s.carry ? 'both hands on the flag: throw_blade throws the flag' : s.blade ? `${s.hand === 'blade' ? 'in hand' : 'on your back'}: ${w.swing ? `slash sweeps it through an arc that takes time (your style: ${s.style})` : 'slash cuts within 2.5 m'}, throw_blade throws it (once)` : armsOf(w, s) === 'guns' ? 'none: your loadout carries no blade' : 'none: touch a loose blade or a frozen body that has one to take it',
     guard: s.guard ? 'up: stops shots, cuts and throws from where you look, nothing from behind' : view.guard ? 'asked for, but down: no blade in a working hand, or it was just knocked down (0.6 s)' : null,
     carrying_body: s.hold ? label(s.hold) : null,

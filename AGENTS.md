@@ -21,7 +21,7 @@ Read the file before changing the area it covers, and keep it true when behaviou
 | Command | What it does |
 |---|---|
 | `npm ci` | Install. Once |
-| `npm test` | `node --test` over `test/*.test.mjs`: 1085 tests, about 70 seconds |
+| `npm test` | `node --test` over `test/*.test.mjs`: 1088 tests, about 70 seconds |
 | `node --test test/view.test.mjs` | One file |
 | `node tools/check-comments.mjs [dirs]` | Code swallowed by a comment: a statement after `//` on the same line never runs. Default `src/`; `npm test` runs it over `src/`, `tools/`, `test/`. Code meant as text goes in backticks; a deliberate line ends with `comments: ok` |
 | `node --test --test-name-pattern="wide cap" test/view.test.mjs` | One test |

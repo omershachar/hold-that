@@ -247,5 +247,5 @@ A snapshot is `{ tick, time, s, pilots, gates, orders, mop, blades, arena, resul
 | Seeing | `observe`, `tactical_map`, `wait` |
 | Looking | `look`, `look_at`, `set_down` |
 | Moving | `push`, `crawl`, `hold`, `auto_catch`, `tuck`, `line`, `stow` |
-| Fighting | `fire`, `slash`, `guard`, `throw_blade`, `swap_weapon`, `pick_arms` (changes nothing now: a mixed battle deals the arms) |
+| Fighting | `fire`, `slash`, `guard`, `throw_blade`, `swap_weapon`, `weapon_slot` (the command's `slot`), `last_weapon` (`last`), `use` (`use`: the machine gun), `pick_arms` (has no effect, and says so: a mixed battle deals the arms, any other has one loadout) |
 | Commanding | `order`, `takeover` |

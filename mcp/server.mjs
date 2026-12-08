@@ -16,7 +16,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 import { LocalSession, RemoteSession } from '../src/agent/session.js';
 import { observe, asciiMap, label, aimPoint } from '../src/agent/agent.js';
-import { rayAABB, bind, canTakeover, isActive, EYE, GATE_Z, TAKEOVER_DELAY, CHARGE_TIME, KICK_POWER, isKick, enemyGateZ, V3, FIRE_CD, M24, GRENADE, MIXED, isMixed } from '../src/sim/index.js';
+import { rayAABB, bind, canTakeover, isActive, EYE, GATE_Z, TAKEOVER_DELAY, CHARGE_TIME, KICK_POWER, isKick, enemyGateZ, V3, FIRE_CD, M24, GRENADE, MIXED, isMixed, SLOTS } from '../src/sim/index.js';
 
 const PKG = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -60,11 +60,12 @@ export function buildServer() {
   const alive = () => { if (S && S.closed) throw new Error('The connection to the server is gone: server_join again.'); };
   const need = () => { if (!S || !S.world) throw new Error('No battle yet: call battle_start, or server_join and server_start.'); return S; };
   const me = () => S.world.pilots[S.pilotId].soldier;
+  const DENIED = new Set(['No machine gun in reach', 'None of those left', 'You do not carry that']); // what the world says when it refuses one of these (world.js)
   const eye = () => V3().copy(me().pos).addScaledVector(me().up, EYE);
   const view = (brief = true) => observe(S.world, S.pilotId, S.view, { maxSoldiers: brief ? 12 : 30 });
   // every action: do it, let a reaction time pass, report what you heard and what you see now
   // tools that act in the battle; after it ends they refuse instead of pretending to work
-  const ACTIONS = new Set(['look', 'look_at', 'push', 'fire', 'crawl', 'hold', 'auto_catch', 'tuck', 'set_down', 'takeover', 'order', 'wait', 'slash', 'swap_weapon', 'throw_blade', 'line', 'stow', 'guard']);
+  const ACTIONS = new Set(['look', 'look_at', 'push', 'fire', 'crawl', 'hold', 'auto_catch', 'tuck', 'set_down', 'takeover', 'order', 'wait', 'slash', 'swap_weapon', 'weapon_slot', 'last_weapon', 'use', 'throw_blade', 'line', 'stow', 'guard']);
   const tool = (name, description, shape, fn) => mcp.registerTool(name, { description, inputSchema: shape }, async args => {
     try {
       if (!['battle_start', 'server_join', 'leave'].includes(name)) alive();
@@ -77,8 +78,8 @@ export function buildServer() {
     side: z.number().int().min(0).max(1).default(0).describe('arena modes: which team you play'),
     seed: z.number().int().optional().describe('same seed, same battle: for reproducible runs'),
     reaction_time: z.number().min(0).max(2).default(0.25).describe('seconds of battle time each action costs'),
-    map: z.enum(['steel', 'sphere', 'deep', 'hull']).optional().describe('the room: the glass sphere with octahedral stars (the default), the steel cube, The Deep, nearly twice its size, or The Hull: the top of a ship in open space, with big stars of many sizes and a machine gun on its bridge (hold grab beside it to take it, fire fires it)'),
-    arms: z.enum(['standard', 'guns', 'blades', 'sniper', 'grenadier', 'mixed']).optional().describe('gun and blade, guns only, blades only, sniper (M24 and blade), grenadier (gun, blade, two grenades), or mixed: every soldier a loadout of its own, and you pick yours with pick_arms'),
+    map: z.enum(['steel', 'sphere', 'deep', 'hull']).optional().describe('the room: the glass sphere with octahedral stars (the default), the steel cube, The Deep, nearly twice its size, or The Hull: the top of a ship in open space, with big stars of many sizes and a machine gun on its bridge (use beside it takes it, or hold; fire fires it)'),
+    arms: z.enum(['standard', 'guns', 'blades', 'sniper', 'grenadier', 'all', 'mixed']).optional().describe('gun and blade, guns only, blades only, sniper (M24 and blade), grenadier (gun, blade, two grenades), all (gun, blade, M24 and two grenades: weapon_slot puts one in your hand by its number), or mixed: every soldier, you too, is dealt one of the first five each time a suit comes back (observe: you.arms); nobody picks'),
     lines: z.union([z.boolean(), z.literal('endless')]).optional().describe("false: a battle with no lines, for anyone; 'endless': a line fired uses none up"),
     team: z.array(z.number().int().min(1).max(40)).length(2).optional().describe('[your side, their side]'),
   }, async ({ battle, difficulty, seed, reaction_time, side, map, arms, lines, team }) => {
@@ -147,16 +148,31 @@ export function buildServer() {
     need(); S.view.guard = on; await S.act(); const s = me(); return { did: !on ? 'guard lowered' : s.guard ? 'guard up' : `no guard: ${s.fr.arms ? 'arms frozen' : s.carry ? 'both hands on the flag' : !s.blade ? 'no blade' : 'the blade is not up yet, or was just knocked down'}` };
   });
 
-  tool('pick_arms', 'In a battle with mixed arms, pick the loadout you carry: standard (gun and blade), guns, blades, sniper (M24 and blade) or grenadier (gun, blade, two grenades). In the first 5 s of a suit it is in your hands at once; later it comes with your next suit.', { arms: z.enum(MIXED.pick) }, async ({ arms }) => {
-    need(); if (!isMixed(S.world)) return { did: 'nothing: this battle has one loadout for everyone' };
-    S.view.edges.arm = arms; await S.act(); const s = me();
-    return { did: s.arms === arms ? `you carry: ${arms}` : `your next suit carries: ${arms} (now: ${s.arms})` };
+  // nothing an agent can reach lets a loadout be picked: a mixed battle deals the arms, and every other battle has one loadout. So this sends nothing and says so
+  tool('pick_arms', 'Does nothing: no battle you can start or join lets you pick a loadout. In a battle with mixed arms every suit, yours too, is dealt one each time it comes back (observe: you.arms); in any other, everyone carries the battle\'s one loadout. To change the weapon in your hand use swap_weapon, weapon_slot or last_weapon.', { arms: z.enum(MIXED.pick) }, async ({ arms }) => {
+    need(); const s = me(); return { did: isMixed(S.world) ? `nothing: the pick has no effect. A mixed battle deals the arms: you were dealt ${s.arms}, and you still carry it, not ${arms}` : 'nothing: the pick has no effect. This battle has one loadout for everyone' };
   });
 
+  // a seat on a server hears the result in a snapshot: wait for one, a second at most
+  const settle = async same => { for (let i = 0; S.remote && same() && i < 20 && !S.closed; i++) await S.advance(0.05); };
+  const hears = () => S.heard.find(l => DENIED.has(l));
   tool('swap_weapon', 'Put the next weapon you carry in your hand: the gun or the M24, the blade from your back, a grenade where the loadout has them. With the blade out fire() cuts; with a grenade in hand fire() throws it.', {}, async () => {
-    need(); const was = me().hand; S.view.edges.swap = true; await S.act();
-    for (let i = 0; S.remote && me().hand === was && i < 20 && !S.closed; i++) await S.advance(0.05); // a seat on a server hears the result in a snapshot
+    need(); const was = me().hand; S.view.edges.swap = true; await S.act(); await settle(() => me().hand === was);
     return { did: me().hand === was ? `nothing to swap to: still ${was || 'empty-handed'}` : `now in hand: ${me().hand}` };
+  });
+  tool('weapon_slot', 'Put a weapon in your hand by its number: 1 the gun, 2 the blade, 3 the M24, 4 a grenade. It is as fast as swap_weapon, and no faster. One your loadout does not carry, or has none left of, is refused (only the All weapons loadout carries all four).', { slot: z.number().int().min(1).max(SLOTS.length) }, async ({ slot }) => {
+    need(); const want = SLOTS[slot - 1], was = me().hand; if (was === want) return { did: `already in hand: ${want}` };
+    S.view.edges.slot = slot; await S.act(); await settle(() => me().hand === was && !hears());
+    return { did: me().hand === want ? `now in hand: ${want}` : `refused: ${hears() || `no ${want} to take`}. Still ${me().hand || 'empty-handed'}` };
+  });
+  tool('last_weapon', 'Put the weapon you held before this one back in your hand; if there was none, or it is gone, the next one, as swap_weapon does.', {}, async () => {
+    need(); const was = me().hand; S.view.edges.last = true; await S.act(); await settle(() => me().hand === was);
+    return { did: me().hand === was ? `nothing to go back to: still ${was || 'empty-handed'}` : `now in hand: ${me().hand}` };
+  });
+  tool('use', 'The action: take the machine gun within reach (The Hull has one, on top of its bridge), or leave the one you are on. On it, fire fires it where you look, and you stay on it with no button held until you use again, push off, or are frozen. Your hands must work and hold nothing. Where there is no machine gun it does nothing.', {}, async () => {
+    need(); if (!S.world.guns || !S.world.guns.length) return { did: 'nothing: this room has no machine gun' };
+    const was = me().mount; S.view.edges.use = true; await S.act(); await settle(() => me().mount === was && !hears());
+    return { did: me().mount != null && was == null ? 'on the machine gun: fire fires it, use leaves it' : me().mount == null && was != null ? 'left the machine gun' : was != null ? 'still on the machine gun' : `not on a machine gun: ${hears() || 'none free within reach, or your hands cannot take it'}` };
   });
   tool('throw_blade', 'Throw the ice blade where you look: 26 m/s, dead straight, freezes the part it hits. It stays in the suit it bites (in the legs it keeps them frozen until that suit is out) or sticks in the steel; two free hands facing it stop it; anyone with no blade takes a loose one, or one in a frozen body, by touching it. Carrying a flag, this throws the flag instead.', {}, async () => {
     need(); S.view.edges.throw = true; await S.act(); return { did: 'threw' };
