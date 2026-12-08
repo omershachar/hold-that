@@ -77,11 +77,24 @@ async function flowChecks({ browser, check, watch }) {
     await page.click('#end #replayBtn'); const again = await until(page, () => __holdthat.state.mode === 'replay'), c = await read(page);
     await wait(500); await page.mouse.click(640, 300); const clicked = await until(page, () => __holdthat.state.mode === 'end'), d = await read(page);
     check('flow: Watch again on the end screen plays the same replay again, and a click skips it back to the end screen', again && c.playing && c.replay && !c.end && c.tag === a.tag && c.line === a.line && clicked && d.end && !d.replay && !d.playing, { again, c, clicked, d });
-    // the clip: the replay played once more to its end and filmed, the file handed over as a download. Where the browser records nothing there is no button
+    // the clip: the replay played once more to its end and filmed, the file handed over as a download. Where the browser records nothing there is no button.
+    // What becomes of it is recorded in the page as it happens (ms from just before the press): when the filming began and ended, on which tick of how many, in how many pictures and the slowest of them,
+    // when the recorder had stopped, and whether a clip was made of it or it was dropped. So a failure says where it stopped, and the check waits no longer than the page takes to decide
+    const film = () => { const b = __holdthat, L = window.__film = { pressed: null, began: null, ended: null, tick: -1, to: 0, limit: 0, frames: 0, worst: 0, stopped: null, clip: null, note: '' }, t0 = performance.now(); let last = 0;
+      document.querySelector('#end #clipBtn').addEventListener('click', () => { L.pressed = Math.round(performance.now() - t0); }, true);
+      const f = () => { const r = b.replay, t = Math.round(performance.now() - t0);
+        if (r.playing) { if (L.began === null) { L.began = t; L.to = r.plan.to; L.limit = Math.round((r.plan.seconds + 1) * 1000); } else L.worst = Math.max(L.worst, t - last); last = t; L.frames++; L.tick = Math.round(r.tick); }
+        else if (L.began !== null && L.ended === null) L.ended = t;
+        // decided: the filming is over and the recorder has let go, or three seconds after the press no filming has begun
+        if (L.ended !== null ? !r.saving : L.pressed !== null && L.began === null && t - L.pressed > 3000) { L.stopped = t; L.clip = L.ended === null ? 'not begun' : r.clip ? 'made' : 'dropped'; L.note = r.note; return; }
+        requestAnimationFrame(f); }; f(); };
     if (d.canSave) {
-      const [file] = await Promise.all([page.waitForEvent('download', { timeout: 90000 }).catch(() => null), page.click('#end #clipBtn')]); await until(page, () => __holdthat.state.mode === 'end');
+      let file = null; page.once('download', f => { file = f; }); await page.evaluate(film); await page.click('#end #clipBtn');
+      await until(page, () => __film.clip !== null, 90000); const shot = await page.evaluate(() => __film); for (let i = 0; shot.clip === 'made' && !file && i < 100; i++) await wait(100);
+      shot.cut = shot.ended !== null && shot.to - shot.tick > 15; // (a replay's last step is a quarter of a second at most, 15 ticks: one that ended further short than that was cut)
+      await until(page, () => __holdthat.state.mode === 'end');
       const clip = await page.evaluate(() => { const c = __holdthat.replay.clip; return c && { size: c.size, type: c.type, name: c.name }; }), e = await read(page), name = file && file.suggestedFilename();
-      check('flow: Save the clip films the replay and hands over a video file of it, named for the day, of more than 20 kB, and the end screen says it is saved', !!file && !!clip && name === clip.name && /^hold-that-final-freeze-\d{4}-\d\d-\d\d\.(webm|mp4)$/.test(name) && /^video\/(webm|mp4)/.test(clip.type) && clip.size > 20000 && e.end && e.note === WORDS_.saved, { name, clip, note: e.note, mode: e.mode });
+      check('flow: Save the clip films the replay and hands over a video file of it, named for the day, of more than 20 kB, and the end screen says it is saved', !!file && !!clip && shot.clip === 'made' && !shot.cut && name === clip.name && /^hold-that-final-freeze-\d{4}-\d\d-\d\d\.(webm|mp4)$/.test(name) && /^video\/(webm|mp4)/.test(clip.type) && clip.size > 20000 && e.end && e.note === WORDS_.saved, { name, clip, note: e.note, mode: e.mode, film: shot });
     } else check('flow: a browser that records no video has no Save the clip on the end screen', !d.clipBtn, d);
     // motion off, by the setting's own switch: the same shot ends the same duel with no replay, and the end screen offers it
     await home(page); await page.click('#title #settingsBtn'); await page.evaluate(() => __holdthat.showTab(document.querySelector('#settings #sMotion').closest('.set-pane').dataset.tab)); await page.click('#settings #sMotion button[data-v="0"]'); await page.click('#settings #settingsClose');

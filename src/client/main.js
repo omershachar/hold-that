@@ -1663,7 +1663,9 @@ function lkFrame(gap) {
   // (a pad: any button, pressed after the replay began)
   let down = false; try { for (const g of navigator.getGamepads ? navigator.getGamepads() : []) if (g && g.buttons.some(b => b.pressed)) down = true; } catch (e) { }
   const press = down && !LK.pad; LK.pad = down;
-  if (!on || performance.now() > LK.until) lkDone(!on); else if (press && !CLIP.rec) lkDone();
+  // the clock's limit is for a replay that is watched: one being filmed plays every tick to its end however slow the frames are (a
+  // slow machine lost its clip without a word), and it cannot hang, since every frame advances it
+  if (!on || (!CLIP.rec && performance.now() > LK.until)) lkDone(!on); else if (press && !CLIP.rec) lkDone();
 }
 function lkCamera(dt) {
   const P = LK.play, w = innerWidth, h = innerHeight, low = Math.min(90, h * 0.2), g = rigStep(LK.rig, world, replayShot(P.plan, P.t), P.plan.star, dt * P.rate, { w, h, touch: isTouch, safe: { x: 0, y: 0, w, h: h - low } }), s = g.safe;
