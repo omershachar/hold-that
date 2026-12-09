@@ -1,7 +1,7 @@
 // Arena modes, the ice blade, and the physics that trades momentum between bodies.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld as newWorld, step, setCommand, emptyCommand, drainEvents, stateHash, freezePart, bind, outcome, isActive, STEP, R, BLADE, FLAG, GATE_Z, MODES, HORDE_POOL, REVIVE_TIME, LIMB_THAW, TUNE, V3 } from '../src/sim/index.js';
+import { createWorld as newWorld, step, setCommand, emptyCommand, drainEvents, stateHash, freezePart, bind, outcome, isActive, STEP, R, BLADE, FLAG, GATE_Z, MODES, HORDE_POOL, REVIVE_TIME, LIMB_THAW, TUNE, ARC, V3 } from '../src/sim/index.js';
 import { createMirror, applySnapshot, encodeSnapshot, worldConfig } from '../src/net/protocol.js';
 import { createGameServer } from '../server/app.mjs';
 import { run, wsClient } from './helpers.mjs';
@@ -38,7 +38,7 @@ test('when both sides are past the score at the half-second count, the side ahea
 });
 
 test('a cut freezes the part it lands on, shoves the body, and conserves momentum', () => {
-  const w = createWorld({ battle: 'duel', seats: [0] }); const [a, b] = pair(w);
+  const w = createWorld({ battle: 'duel', seats: [0] }); const [a, b] = pair(w); a.vel.x = 2 * ARC.fly; // passing it: weightless, a cut from a standstill only reels
   const p0 = momentum(a, b);
   cmd(w, 0, { aim: [0, 0, -1], q: [0, 1, 0, 0], slash: true }); step(w);
   const ev = drainEvents(w), cut = ev.find(e => e.type === 'cut');
@@ -263,7 +263,7 @@ test('a guard just raised parries: the cutter is staggered and cannot cut, and t
 });
 
 test('a guard stops nothing from behind, and holding or hammering the button opens no window', () => {
-  let w = createWorld({ battle: 'duel', seats: [0] }), [a, b] = duel(w);
+  let w = createWorld({ battle: 'duel', seats: [0] }), [a, b] = duel(w); a.vel.x = 2 * ARC.fly;
   b.ai.cmd.aim = [0, 0, -1]; b.ai.cmd.guard = true; step(w); cmd(w, 0, { ...face, slash: true }); step(w);
   assert.ok(types(w).includes('cut'), 'a guard facing away is cut');
   w = createWorld({ battle: 'duel', seats: [0] }); [a, b] = duel(w);

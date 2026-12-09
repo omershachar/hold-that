@@ -203,9 +203,17 @@ test('a clinch on a live enemy ends in 3 s, and either side can shove out of it'
   run(w, HOLD.clinch + 0.2, () => cmd(w, { ...look, grab: false && true, ...{ grab: true } })); assert.ok(a.hold == null || a.hold === b && w.time - a.holdS.t < HOLD.clinch, 'broke');
 });
 
-test('a held live enemy can be shot and cut; a held shield cannot', () => {
+test('a held live enemy can be cut at point blank, and with no flight behind the cut it reels and freezes nothing', () => {
   const { w, a, b } = clear(); a.pos.set(0, 0, 0); b.pos.set(0, 0, -1.5); cmd(w, { ...look, grab: true }); step(w);
-  cmd(w, { ...look, grab: true, slash: true }); step(w); assert.ok(b.fr.head || b.fr.torso || b.fr.arms || b.fr.legs, 'cut at point blank');
+  cmd(w, { ...look, grab: true, slash: true }); step(w); assert.ok(drainEvents(w).some(e => e.type === 'stagger' && e.id === b.id), 'cut at point blank, it reels'); assert.ok(!(b.fr.head || b.fr.torso || b.fr.arms || b.fr.legs));
+});
+
+test('a bot holding a live enemy lets go once the enemy reels, and does not take hold of it again in the seconds after', () => {
+  const w = createWorld({ battle: 'duel', pilots: 0, map: 'sphere', seed: 3 }); bind(w); w.stars = []; w.cover = []; const [s, b] = w.soldiers;
+  s.pos.set(0, 0, 0); b.pos.set(0, 0, -1.5); for (const o of [s, b]) { o.vel.set(0, 0, 0); o.contact = null; o.shieldT = -1; } b.ai.think = 1e6; s.ai.think = 0;
+  s.ai.target = b; s.ai.cmd.grab = true; assert.ok(grabBody(s, b)); let reeled = false, heldAfter = 0, gone = false, again = false; // it cuts what it holds, and the cut only reels it
+  run(w, 2.5, () => { for (const e of drainEvents(w)) if (e.type === 'stagger' && e.id === b.id) reeled = true; if (reeled && s.hold === b) { heldAfter++; if (gone) again = true; } else if (reeled) gone = true; });
+  assert.ok(reeled, 'it cut and the enemy reeled'); assert.ok(heldAfter <= 30, `held it ${heldAfter} ticks after, half a second at most`); assert.ok(gone && !again, 'and once let go, never took hold again');
 });
 
 test('tuck and arms out change the spin by the inertia ratio; the look is not turned by it', () => {
@@ -271,7 +279,7 @@ test('a frozen body gives up its blade to whoever touches it with none: the hand
   const { w, a, b } = strippedBesideBody('duel', { arms: 'blades' }); assert.equal(b.blade, true); assert.equal(a.hand, null, 'blades only: throwing it empties the hand'); const before = w.pilots[0].stats.pickups;
   step(w); assert.equal(a.blade, true); assert.equal(b.blade, false); assert.equal(a.hand, 'blade', 'an empty hand goes to it'); assert.notEqual(b.hand, 'blade');
   assert.equal(w.pilots[0].stats.pickups, before + 1); const ev = drainEvents(w).filter(e => e.type === 'pickup'); assert.equal(ev.length, 1); assert.equal(ev[0].id, a.id); assert.equal(ev[0].from, b.id);
-  run(w, 0.5, () => { a.pos.set(0, 0, 0); a.vel.set(0, 0, 0); b.pos.set(1.5, 0, 0); b.vel.set(0, 0, 0); cmd(w, look); }); cmd(w, { ...look, aim: [1, 0, 0], fire: true }); step(w); assert.equal(w.pilots[0].stats.cuts, 1, 'and it cuts');
+  run(w, 0.5, () => { a.pos.set(0, 0, 0); a.vel.set(0, 0, 0); b.pos.set(1.5, 0, 0); b.vel.set(0, 0, 0); cmd(w, look); }); a.vel.set(0, 4, 0); cmd(w, { ...look, aim: [1, 0, 0], fire: true }); step(w); assert.equal(w.pilots[0].stats.cuts, 1, 'and it cuts, passing');
 });
 
 test('a taken blade leaves the gun in a hand that holds one, and the reach is the pickup reach', () => {

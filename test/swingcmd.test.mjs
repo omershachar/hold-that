@@ -19,12 +19,12 @@ const rest = (w, ticks) => { for (let i = 0; i < ticks; i++) { cmd(w); step(w); 
 const mirrored = w => { const snap = JSON.parse(JSON.stringify(encodeSnapshot(w))), m = createMirror(JSON.parse(JSON.stringify(worldConfig(w)))); applySnapshot(m, snap, 0); return { m, snap }; };
 
 test('a world made with the swing swings, while a world made without it, stepped beside it, cuts at once', () => {
-  assert.equal(TUNE.swing, 0); const on = duel({ swing: true }), off = duel();
+  assert.equal(TUNE.swing, 0); const on = duel({ swing: true }), off = duel(); off.a.vel.set(4, 0, 0); // passing: weightless, a cut from a standstill only reels
   cmd(on.w, { slash: true }); cmd(off.w, { slash: true }); step(on.w); step(off.w);
   assert.ok(on.a.arc, 'a blade is in the air'); assert.ok(!drainEvents(on.w).some(e => e.type === 'cut'), 'and has not landed');
   assert.ok(drainEvents(off.w).some(e => e.type === 'cut' && e.id === off.b.id), 'the other world cut on the press'); assert.equal(off.a.arc, null);
   for (let i = 0; i < STYLES.medium.ticks; i++) { step(on.w); step(off.w); }
-  assert.ok(drainEvents(on.w).some(e => e.type === 'cut' && e.id === on.b.id), 'the swing landed later');
+  assert.ok(drainEvents(on.w).some(e => (e.type === 'cut' || e.type === 'glance') && e.id === on.b.id), 'the swing landed later'); // (from a standstill it reels the body and freezes nothing: ARC.fly)
 });
 
 test('a command with style 3 makes the next swing a strong one, and style 0 leaves the style as it is', () => {

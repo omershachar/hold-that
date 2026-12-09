@@ -203,7 +203,7 @@ test('a whip cannot be absorbed: a frozen limb, a plate, a held-up frozen body o
   { const o = place(whipUp()), { w, a, b } = o; freezePart(b, 'arms', null); freezePart(b, 'legs', null); b.tucked = true; b.armor = 1; cmd(w, 0, { aim: toward(a, b), slash: true }); step(w); assert.equal(b.full, true, 'through limbs, knee and plate'); assert.equal(w.pilots[0].stats.whipCuts, 1); }
   { const o = place(whipUp()), { w, a, b } = o, shield = w.soldiers.find(s => s.dormant); shield.dormant = false; freezePart(shield, 'torso', null); shield.respawnAt = null; shield.pos.copy(a.pos).lerp(b.pos, 0.5); shield.vel.set(0, 0, 0); cmd(w, 0, { aim: toward(a, b), slash: true }); step(w); assert.equal(b.full, true, 'past the frozen body between them'); }
   // the same cut with no whip on: the limb takes it
-  { const o = clear(), { w, a, b } = o; b.pos.set(0, 0, -2.5); freezePart(b, 'torso', null); b.armor = 0; cmd(w, 0, { aim: [0, 0, -1], slash: true }); step(w); assert.ok(drainEvents(w).some(e => e.type === 'absorb')); }
+  { const o = clear(), { w, a, b } = o; b.pos.set(0, 0, -2.5); a.vel.set(4, 0, 0); freezePart(b, 'torso', null); b.armor = 0; cmd(w, 0, { aim: [0, 0, -1], slash: true }); step(w); assert.ok(drainEvents(w).some(e => e.type === 'absorb')); }
 });
 
 test('a whip cannot be stopped: shot on the way in, frozen arms or a frozen suit, the blade still arrives', () => {

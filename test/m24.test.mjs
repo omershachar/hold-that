@@ -129,7 +129,7 @@ test('a standard world hashes over 600 ticks of bot play as it did before the ne
   const keys = 'arena,blades,called,gates,mop,orders,pilots,result,s,tick,time';
   assert.deepEqual(hash({ battle: 0, pilots: 0, seed: 7 }), ['c11ba5a8', keys]);
   assert.deepEqual(hash({ battle: 0, pilots: 0, seed: 7, arms: 'blades' }), ['ce382559', keys]);
-  assert.equal(hash({ battle: 'tdm', team: 6, pilots: 0, seed: 7 })[0], 'b6a1487e'); // (six a side: the team fight's size when this was taken. Taken again when tucked legs came to cover a cone, constants.TUCK, and not the whole front: it was a7a2d4a9; and when a shot they stop came to shove their holder: it was 52ab5269)
+  assert.equal(hash({ battle: 'tdm', team: 6, pilots: 0, seed: 7 })[0], '2496c357'); // (six a side: the team fight's size when this was taken. Taken again when a weightless cut from a standstill or a grip came to reel and not freeze (ARC.fly): it was b6a1487e. Taken again when tucked legs came to cover a cone, constants.TUCK, and not the whole front: it was a7a2d4a9; and when a shot they stop came to shove their holder: it was 52ab5269)
   assert.equal(hash({ battle: 'duel', map: 'forest', pilots: 0, seed: 7 })[0], '724256e0');
 });
 

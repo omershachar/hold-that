@@ -725,6 +725,9 @@ function survivorGoal(s) {
   return { goal: fortPoint(W.stars[0], s.idx), arrive: 2.2 };
 }
 
+// a bot's clinch on a live enemy. Weightless, a cut from a grip only reels the body it holds (blade.js, ARC.fly): the cut that once ended a clinch no longer does, and a held enemy that shoves off is caught again by the hand still closed.
+// So the bot lets go once the body has reeled in its grip (its mind may look only after the reel is over), or once it has held that enemy `most` seconds all told (grips of the same body less than `gap` seconds apart are one clinch), and takes no new one for `after` seconds
+const CLINCH = { most: HOLD.clinch, gap: 0.5, after: 3 };
 // out of a grip with a shove off the other body, toward where this one was going if it can
 function shoveOff(s, o) {
   const d = _kn.subVectors(s.pos, o.pos).normalize(); if (s.ai.goal) { _k.subVectors(s.ai.goal, s.pos); if (_k.lengthSq() > 1) d.copy(_k).normalize(); }
@@ -740,6 +743,9 @@ function handToHand(s) {
   const t = s.ai.target, helping = W.time < (s.ai.helpT || 0);
   if (s.hold) {
     if (helping) return false;
+    if (!s.hold.full && !s.hold.orb && s.hold.army.side !== s.army.side) { const o = s.hold;
+      if (s.ai.clinchOn !== o.id || W.time - s.ai.clinchSeen > CLINCH.gap) { s.ai.clinchOn = o.id; s.ai.clinchFrom = W.time; } s.ai.clinchSeen = W.time;
+      if (o.staggerT > s.holdS.t || W.time - s.ai.clinchFrom > CLINCH.most) { s.ai.letGo = true; s.ai.clinchT = Math.max(s.ai.clinchT || 0, W.time + CLINCH.after); return false; } }
     if (!t || s.hold.army.side === s.army.side && !s.hold.full || (s.hold.full && (W.time - s.holdS.t > 8 || t.pos.distanceTo(s.pos) >= 40))) s.ai.letGo = true;
     else if (!s.hold.full && !s.hold.orb && !s.fr.legs && W.time - s.holdS.t > HOLD.clinch - 0.25) shoveOff(s, s.hold); // the grip is about to give: leave on your own terms, not adrift
     return false;

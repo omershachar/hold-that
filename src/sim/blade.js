@@ -46,7 +46,16 @@ function cutsBack(o, s, aim) {
 // the two are driven apart along the cut, as hard as a cut that lands drives them, and nobody freezes
 function partBlades(s, o, aim) { _J.copy(aim).multiplyScalar(BLADE.shove * s.mass); applyImpulse(o, _J, null); if (!anchored(s)) applyImpulse(s, _J.negate(), null); }
 
-// returns null when the cut could not be made at all, else { hit, part, froze }
+// how the cutter comes in on o, in m/s (STRIKE.fly with gravity, ARC.fly weightless): the cutter's velocity against the body's with the part that draws the two apart (along the line between their centres) taken out. Closing and passing count; leaving does not
+const _cv = V3(), _cl = V3();
+function closing(s, o) { _cv.subVectors(s.vel, o.vel); const raw = _cv.length(); _cl.subVectors(o.pos, s.pos); const l = _cl.length(), along = l > 1e-9 ? _cv.dot(_cl) / l : 0; return Math.sqrt(Math.max(0, raw * raw - (along < 0 ? along * along : 0))); }
+// weightless, a cut with no flight behind it (under ARC.fly: standing, or holding the foe, who moves with you) freezes nothing: the body is shoved by J and reels ARC.stagger, and one already reeling is only shoved
+function reelOnly(s, o, J, r, at) {
+  applyImpulse(o, J, r); if (!anchored(s)) applyImpulse(s, J.negate(), null); emit('glance', { id: o.id, by: s.id, at: at.toArray() }); if (o.staggerT > W.time) return;
+  o.staggerT = W.time + ARC.stagger; o.slashCd = Math.max(o.slashCd, ARC.stagger); emit('stagger', { id: o.id, by: s.id, t: ARC.stagger });
+}
+
+// returns null when the cut could not be made at all, else { hit, part, froze } (part null when it only reeled the body)
 export function slash(s, aim) {
   if (s.clashT === W.tick) { s.slashCd = s.zombie ? s.clawCd : BLADE.cd; emit('slash', { id: s.id, hit: -1, ropes: 0, claw: !!s.zombie, whip: false, aim: [aim.x, aim.y, aim.z] }); return { hit: null, clash: true }; } // this tick's cut already met the other's
   const whip = !!s.whip && s.blade && !s.zombie && !s.carry;
@@ -66,6 +75,7 @@ export function slash(s, aim) {
   // the edge lands where the swing passes closest to the body's centre, pulled onto the body
   eyeOf(s, _e); const t = Math.max(0, _p.subVectors(o.pos, _e).dot(aim)); _p.copy(_e).addScaledVector(aim, t);
   _d.subVectors(_p, o.pos); if (_d.length() > R * 0.9) _d.setLength(R * 0.9); _p.copy(o.pos).add(_d);
+  if (!whip && !s.zombie && !(W.gravity > 0) && closing(s, o) < ARC.fly) { _J.copy(aim).multiplyScalar(BLADE.shove * s.mass); _r.subVectors(_p, o.pos); reelOnly(s, o, _J, _r, _p); return { hit: o, part: null, froze: false }; }
   // claws rake rather than aim: mostly limbs, sometimes the chest
   if (whip) o.armor = 0; // nothing absorbs it: not a plate, a limb or a knee. Only the moment's grace after a thaw is out of its reach
   const part = whip ? 'torso' : s.zombie ? clawPart() : zoneOf(o, _p), froze = freezePart(o, part, s);
@@ -226,9 +236,8 @@ function arcHit(s, dt) {
     const vr = bladeVel(s, ph, far, dt, best.vel, V3()), at = _g.clone().addScaledVector(_bd, clamp(bm, 0, len)); // the edge lands where the blade passes closest to the body's centre
     // the whip's band reads the flight of the two suits against each other and nothing of the arc: no style's quickness or weight makes a whip, and a swing made standing never is one
     const raw = _vo.subVectors(s.vel, best.vel).length(), sp = vr.length() * a.wt;
-    // how the cutter comes in (STRIKE.fly, gravity only), in m/s: the cutter's velocity against the body's with the part that draws the two apart (along the line between their centres) taken out. Closing and passing count; leaving does not.
-    // Read here, before anything this tick has landed
-    _w.subVectors(best.pos, s.pos); const wl = _w.length(), along = wl > 1e-9 ? _vo.dot(_w) / wl : 0, close = Math.sqrt(Math.max(0, raw * raw - (along < 0 ? along * along : 0))); _w.subVectors(best.pos, _g);
+    // how the cutter comes in (closing: STRIKE.fly with gravity, ARC.fly weightless), read here before anything this tick has landed
+    const close = closing(s, best);
     // how squarely the edge leads: the cosine of the angle between the way the blade moves against the body and the way its edge faces, across the blade in the swing's plane (1 edge on; 0 sliding along its length or slapping flat)
     const ex = -dsin(ph), ey = dcos(ph), vl = vr.length(), edge = vl > 1e-9 ? Math.min(1, Math.abs(vr.x * (ex * a.a[0] + ey * a.d[0]) + vr.y * (ex * a.a[1] + ey * a.d[1]) + vr.z * (ex * a.a[2] + ey * a.d[2])) / vl) : 1; vr.multiplyScalar(a.wt);
     // where the guard is asked: the point where the blade goes into the body when it is deepest in, which is on the side of the body the hand is on, however the blade swept there.
@@ -245,7 +254,8 @@ function arcLands(h) {
   // with gravity the strike is graded (STRIKE): the bite is the blade's speed times how squarely its edge leads, and only a bite with a flight behind it decides, and never between two suits both on their feet. Weightless, the blade's speed bites and the flight of the two suits makes the whip's band
   const grav = W.gravity > 0, bite = grav ? sp * h.edge : sp, weak = bite < (grav ? STRIKE.limb : ARC.weak), strong = grav ? bite >= STRIKE.decide && h.close >= STRIKE.fly && !(onFeet(s) && onFeet(o)) : h.raw >= ARC.strong;
   _r.subVectors(at, o.pos); if (_r.length() > R * 0.9) _r.setLength(R * 0.9); at.copy(o.pos).add(_r);
-  const zone = zoneOf(o, at), reel = grav && !weak && !strong && !h.stop && zone !== 'legs'; // (with gravity, a bite short of deciding that lands above the legs: the body reels, below)
+  // with gravity, a bite short of deciding that lands above the legs reels the body (below, the legs freeze). Weightless, a bite with no flight behind it (ARC.fly: standing, or holding the foe) reels it wherever it lands
+  const zone = zoneOf(o, at), reel = !weak && !strong && !h.stop && (grav ? zone !== 'legs' : h.close < ARC.fly), stagger = grav ? STRIKE.stagger : ARC.stagger;
   endArc(s, null, weak || strong || !h.stop || (!h.keen && !(h.brk > 0)), true); // a parry chains nothing, and a guard broken neither; a plain block is a blade that landed
   // both are shoved by a share of the speed the blade had against the body: the body the way the blade was going, the cutter back, unless it is holding the room
   _vr.copy(vr).multiplyScalar(ARC.shove * s.mass);
@@ -258,11 +268,11 @@ function arcLands(h) {
     return;
   }
   if (strong) o.armor = 0; // as a whip: nothing absorbs it
-  // with gravity a bite short of deciding never puts a suit Out (frozen arms would: combat.freezePart). On the legs they freeze, which slows a suit and thaws on its own; anywhere else it reels, shoved, and its blade waits STRIKE.stagger
+  // with gravity a bite short of deciding never puts a suit Out (frozen arms would: combat.freezePart). On the legs they freeze, which slows a suit and thaws on its own; anywhere else it reels, shoved, and its blade waits STRIKE.stagger (weightless, ARC.stagger)
   if (reel) {
     // a suit already reeling is not reeled again, only shoved: quick swings one after another would keep it reeling for good
     applyImpulse(o, _vr, _r); if (!anchored(s)) applyImpulse(s, _vr.negate(), null); const again = o.staggerT > W.time; emit('glance', { id: o.id, by: s.id, speed: sp, angle, at: at.toArray() }); if (again) return;
-    o.staggerT = W.time + STRIKE.stagger; o.slashCd = Math.max(o.slashCd, STRIKE.stagger); emit('stagger', { id: o.id, by: s.id, t: STRIKE.stagger }); return;
+    o.staggerT = W.time + stagger; o.slashCd = Math.max(o.slashCd, stagger); emit('stagger', { id: o.id, by: s.id, t: stagger }); return;
   }
   const part = strong ? 'torso' : zone, froze = freezePart(o, part, s);
   const ps = pilotStats(s); if (ps) { ps.cuts++; if (froze) ps.parts[part]++; if (strong) ps.whipCuts++; }
