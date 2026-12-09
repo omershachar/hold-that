@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, drainEvents, stateHash, armsOf, loadoutOf, SHOWREEL, REEL, reelRun, reelStars, reelClips, STAR } from '../src/sim/index.js';
 
-const RERUN = 'the rules changed under the showreel: scout again (`node tools/showreel-scout.mjs --seeds 300 --battle 0,tdm,ctf --map sphere --clips 16`), look at its table, and record the clips the title\'s camera holds (test/reel.test.mjs) with `--pick ... --write`';
+const RERUN = 'the rules changed under the showreel: `mise run reel` keeps the clips that still hold and replaces the rest (tools/reel-rescout.mjs)';
 const base = { battle: 'tdm', arms: 'mixed', seats: [], seed: 5 };
 const run = (cfg, ticks) => { const w = createWorld(cfg), evs = []; for (let i = 0; i < ticks; i++) { step(w); evs.push(...drainEvents(w)); } return { w, evs }; };
 

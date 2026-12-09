@@ -13,6 +13,7 @@
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { reelRun, reelClips, REEL } from '../src/sim/showreel.js';
+import { reelSource } from './showreel-file.mjs';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; }, has = k => process.argv.includes(k);
 const seeds = Number(arg('--seeds', 20)), from = Number(arg('--from', 1)), want = Number(arg('--clips', 7)), diff = Number(arg('--diff', 1)), arms = arg('--arms', 'mixed');
@@ -51,7 +52,5 @@ console.log(`the reel: ${kills.length} kills, ${rifle.length} by the rifle (${(1
 console.log(`${opener && opener.opens ? 'opens on the star seen clear, with a rifle kill in its first seconds' : 'NO CLIP CAN OPEN THE REEL'}${missing.length ? `; NOT SHOWN by any picked clip: ${missing.join(', ')}` : '; shows a cut in flight, a grenade, a gun kill and a rope'}`);
 const json = arg('--json', null); if (json) writeFileSync(json, JSON.stringify({ picked, top: all.slice(0, 50).map(({ moments, ...c }) => c) }, null, 1));
 if (has('--write') && picked.length) {
-  const line = m => `        ${JSON.stringify(m)},`, clip = c => `    { config: ${JSON.stringify(c.config)}, seed: ${c.seed}, star: ${c.star}, from: ${c.from}, to: ${c.to}, hash: ${JSON.stringify(c.hash)}, score: ${c.score}, by: ${JSON.stringify(c.by)}, shows: ${JSON.stringify(c.needs)}, opens: ${c.opens}, door: ${c.door}, heap: ${c.heap},\n      moments: [\n${c.moments.map(line).join('\n')}\n      ] },`;
-  const b = picked[0], out = `// Written by the showreel scout (\`node tools/showreel-scout.mjs --write\`): do not edit by hand. A clip is a battle (its config and seed, every soldier a bot), the star's soldier id, and the ticks it is shown\n// from and to; \`moments\` is what the star did and what was done to it in the clip, by tick, for a camera to be where it happens; \`hash\` is the world's at \`to\`. The opener first, then best first.\n// config, seed, star and moments at the top are the first clip's, for a reader of the one-battle reel.\nexport const SHOWREEL = {\n  config: ${JSON.stringify(b.config)}, seed: ${b.seed}, star: ${b.star}, hz: ${hz},\n  clips: [\n${picked.map(clip).join('\n')}\n  ],\n};\nSHOWREEL.moments = SHOWREEL.clips[0].moments;\n`;
-  writeFileSync(fileURLToPath(new URL('../src/sim/showreel-data.js', import.meta.url)), out); console.log(`wrote the reel: ${picked.length} clips`);
+  writeFileSync(fileURLToPath(new URL('../src/sim/showreel-data.js', import.meta.url)), reelSource(picked, hz)); console.log(`wrote the reel: ${picked.length} clips`);
 }

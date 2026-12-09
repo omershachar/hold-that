@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+#MISE description="After a rule change: keep the title's showreel clips that still replay and hold, replace the rest with the best new ones, write the reel and run its tests. Nothing to do when every clip replays"
+#USAGE flag "--seeds <seeds>" help="Seeds a battle to scout" default="300"
+#USAGE flag "--battle <battle>" help="The battles to scout, a list" default="0,tdm,ctf"
+#USAGE flag "--jobs <jobs>" help="Battles and clip judgements run at once; default: the cores less one"
+#USAGE flag "--force" help="Scout and judge even when every clip replays"
+#USAGE flag "--dry" help="Say what it would write, and write nothing"
+set -euo pipefail
+args=(--seeds "${usage_seeds:-300}" --battle "${usage_battle:-0,tdm,ctf}"); [ -n "${usage_jobs:-}" ] && args+=(--jobs "$usage_jobs")
+[ "${usage_force:-false}" = true ] && args+=(--force); [ "${usage_dry:-false}" = true ] && args+=(--dry)
+exec node tools/reel-rescout.mjs "${args[@]}"

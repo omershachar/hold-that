@@ -2,8 +2,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { SHOWREEL, createWorld, step, drainEvents, stateHash } from '../src/sim/index.js';
-import { planReel, shotAt, makeDirector, strikes, reelClips, reelPicked, reelProgramme, clipWorld, catchUp, menuRect, reelSafe, reelFov, reelProject, reelSize, reelLens, makeRig, rigStep, reelClearance, reelIntoLight, reelSees, reelBlocked, reelFirst, reelFlights, reelWalled, haloFade, clipKey, CUT, PICK, PLAY, RIG, REEL_PLAY, REEL_SHOTS, REEL_SECONDS } from '../src/client/reel.js';
+import { readFileSync } from 'node:fs';
+import { SHOWREEL as RECORDED, createWorld, step, drainEvents, stateHash } from '../src/sim/index.js';
+import { planReel, shotAt, makeDirector, strikes, reelClips, reelPicked, reelProgramme, clipWorld, catchUp, menuRect, reelSafe, reelFov, reelProject, reelSize, reelLens, makeRig, rigStep, reelClearance, reelIntoLight, reelSees, reelBlocked, reelFirst, reelFlights, reelWalled, haloFade, clipKey, CUT, PICK, PLAY, RIG, REEL_PLAY as LISTED, REEL_SHOTS, REEL_SECONDS } from '../src/client/reel.js';
+
+// REEL_TRY: a JSON file { reel, play, alone } judged in place of the recording and REEL_PLAY (tools/reel-rescout.mjs tries clips with it). alone: one clip, of which what is asked of the whole reel
+// (two clips or more, REEL_SECONDS of film, every weapon, a cut every CUT.pace s and both suits at four strikes in five on average over it) is not; every other rule of the picture still is.
+// The whole reel is then run without REEL_TRY
+const TRY = process.env.REEL_TRY ? JSON.parse(readFileSync(process.env.REEL_TRY, 'utf8')) : null, SHOWREEL = TRY ? TRY.reel : RECORDED, REEL_PLAY = TRY ? TRY.play : LISTED, ALONE = !!(TRY && TRY.alone);
 
 // CLIPS: the clips the title plays, each from a battle of its own, each with a director of its own. C0, D: the first of them
 const sec = x => Math.round(x * CUT.hz);
@@ -12,7 +18,7 @@ const VIEWS = [{ name: 'desktop 1280x720', w: 1280, h: 720, touch: false }, { na
 
 /* ---------- the clips ---------- */
 test('The title plays the recording\'s clips, each 8 to 25 seconds with its own battle and star and a strike by that star, and each ends within 1.5 seconds of its last one', t => {
-  assert.equal(CLIPS.length, SHOWREEL.clips.length); assert.ok(CLIPS.length >= 2, `${CLIPS.length} clips`);
+  assert.equal(CLIPS.length, SHOWREEL.clips.length); assert.ok(CLIPS.length >= (ALONE ? 1 : 2), `${CLIPS.length} clips`);
   CLIPS.forEach((c, i) => {
     const len = (c.to - c.from) / CUT.hz, s = strikes(c), raw = SHOWREEL.clips[i]; assert.ok(len >= 8 && len <= 25.01, `clip ${i} lasts ${len} s`); assert.ok(s.length >= 1, `clip ${i} has no strike`);
     assert.ok(c.to - s[s.length - 1].t <= sec(PICK.post) || len <= PICK.least + 0.01, `clip ${i} runs ${(c.to - s[s.length - 1].t) / CUT.hz} s after its last strike`);
@@ -51,7 +57,7 @@ test('Catching up in slices reaches exactly the clip\'s first tick, on the same 
 
 /* ---------- the director ---------- */
 // PLAYS: the places in the recording of the clips the title plays, in the order it plays them (REEL_PLAY names them by seed and battle)
-const PICKED = reelPicked(CLIPS), PLAYS = PICKED.map(c => CLIPS.indexOf(c)), lenOf = s => (s.t1 - s.t0) / CUT.hz;
+const PICKED = reelPicked(CLIPS, REEL_PLAY), PLAYS = PICKED.map(c => CLIPS.indexOf(c)), lenOf = s => (s.t1 - s.t0) / CUT.hz;
 
 test('A film runs from its clip\'s first tick to its last with no gap and knows four shots: shoulder, impact, leap, close. Every shot but an impact lasts 3 s or more (a leap 6.5 at most, a close 9; a shoulder shot is cut at 7 where no kill is in the way and holds a run of kills for up to 12); an impact lasts 1.25 s, starts 3 ticks before its kill and has a shoulder shot on the star either side; a clip has one leap at most, never as its first shot and never over 1.5 s before its launch, a close shot only for a blade, and a cut every 4 s or fewer', t => {
   const by = {}, holds = [];
@@ -171,8 +177,8 @@ test('The title plays the clips its list names by seed and battle, each of them 
   t.diagnostic(`played: ${PLAYS.join(', ')} of ${CLIPS.length}, ${LEN.toFixed(1)} s once through; strikes by weapon in them: ${JSON.stringify(seen)}; the clips each weapon is in: ${Object.entries(all).map(([w, c]) => `${w} ${[...c].join(' ')}`).join(', ')}; the star ${PLAY.px} px or more: ${score.map((x, n) => `clip ${n} ${pct(x)}`).join(', ')}`);
   // every clip the list names is in the recording, once; a list that names none of a recording's clips plays them all, and never nothing
   for (const k of REEL_PLAY) assert.equal(CLIPS.filter(c => clipKey(c) === k).length, 1, `the recording has no clip ${k}, or two`); assert.equal(new Set(REEL_PLAY).size, REEL_PLAY.length); assert.equal(PICKED.length, REEL_PLAY.length); assert.deepEqual(PICKED, PLAYS.map(n => CLIPS[n]));
-  assert.deepEqual(reelPicked(CLIPS, ['1:none']), CLIPS); assert.deepEqual(reelPicked([]), []); assert.ok(LEN >= REEL_SECONDS, `${LEN} s of reel`); assert.ok(PLAYS.length >= 2);
-  for (const w of ['m24', 'gun', 'blade']) assert.ok(seen[w] >= 1, `no ${w} in the clips played`); assert.ok((seen.grenade || 0) + (seen.throw || 0) >= 1, 'no grenade in the clips played');
+  assert.deepEqual(reelPicked(CLIPS, ['1:none']), CLIPS); assert.deepEqual(reelPicked([]), []); if (!ALONE) { assert.ok(LEN >= REEL_SECONDS, `${LEN} s of reel`); assert.ok(PLAYS.length >= 2);
+    for (const w of ['m24', 'gun', 'blade']) assert.ok(seen[w] >= 1, `no ${w} in the clips played`); assert.ok((seen.grenade || 0) + (seen.throw || 0) >= 1, 'no grenade in the clips played'); }
   for (const n of PLAYS) { assert.ok(score[n] >= PLAY.share, `clip ${n}: the star ${PLAY.px} px or more in ${pct(score[n])} of frames`); assert.ok(S.per[n].hero >= RIG.near - 0.01, `clip ${n}: the camera ${S.per[n].hero} m from the star`); }
 });
 
@@ -184,7 +190,7 @@ test('The pace: the camera cuts, its own cuts counted too, once in 4 s or less o
   for (const S of PLAYED) {
     const own = S.cuts.filter(x => x.own).length, hs = S.holds.filter(h => h.kind !== 'impact'), least = hs.reduce((a, b) => (b.len < a.len ? b : a)), mean = S.holds.reduce((n, h) => n + h.len, 0) / S.holds.length, imp = S.holds.filter(h => h.kind === 'impact'), by = {}; for (const x of S.cuts) by[x.kind] = (by[x.kind] || 0) + 1;
     t.diagnostic(`${S.v.name}: ${S.cuts.length} cuts in ${LEN.toFixed(0)} s (one in ${(LEN / S.cuts.length).toFixed(1)} s), ${own} of them the camera's own; shots ${Object.entries(by).map(([k, n]) => `${k} ${n}`).join(', ')}; held ${mean.toFixed(1)} s on average, ${least.len.toFixed(1)} s the shortest (${least.kind}, clip ${least.clip}); the fastest turn ${S.turn.toFixed(1)} deg/s`);
-    assert.ok(S.turn <= 90, `${S.v.name}: the view turns ${S.turn.toFixed(0)} degrees a second`); assert.ok(LEN / S.cuts.length >= CUT.pace, `${S.v.name}: a cut every ${(LEN / S.cuts.length).toFixed(1)} s`);
+    assert.ok(S.turn <= 90, `${S.v.name}: the view turns ${S.turn.toFixed(0)} degrees a second`); if (!ALONE) assert.ok(LEN / S.cuts.length >= CUT.pace, `${S.v.name}: a cut every ${(LEN / S.cuts.length).toFixed(1)} s`);
     assert.ok(least.len >= CUT.min - 0.02, `${S.v.name}: a ${least.kind} held ${least.len.toFixed(2)} s in clip ${least.clip}`); for (const h of imp) assert.ok(h.len >= 1 && h.len <= 1.5, `${S.v.name}: an impact held ${h.len} s`);
     for (const k of Object.keys(S.kinds)) assert.ok(REEL_SHOTS.includes(k), `the camera is on a ${k}`);
   }
@@ -196,7 +202,7 @@ test('At every strike, on every screen, the shot\'s subject is on the screen, cl
     t.diagnostic(`${S.v.name}: ${seen} of ${S.strikes.length} strikes with the subject on screen clear of the menu, ${inside} in its part of the screen, the smallest subject ${least.toFixed(0)} px, both suits on screen at ${both} of ${pairs.length} (${pct(both / Math.max(1, pairs.length))}); off the screen: ${S.strikes.filter(k => !k.seen || !k.inside).map(k => `${k.kind} clip ${k.clip} at ${((k.t - CLIPS[k.clip].from) / CUT.hz).toFixed(1)} s`).join(', ') || 'none'}; ${imp.length} of ${asked} impacts taken, their victims ${imp.map(k => k.px.toFixed(0)).join(', ') || '-'} px`);
     for (const k of S.strikes) { assert.ok(k.kind === 'impact' ? k.subject === k.victim : k.subject === k.star, `clip ${k.clip} at ${k.t}: a ${k.kind} on ${k.subject}`); assert.ok(k.lens >= RIG[k.kind].fov[0] - 0.1 && k.lens <= RIG.lens + 0.5, `a ${k.kind} with a lens of ${k.lens} degrees`); }
     assert.equal(seen, S.strikes.length, `${S.v.name}: the subject on screen at ${seen} of ${S.strikes.length} strikes`); assert.equal(inside, S.strikes.length, `${S.v.name}: the subject in its part of the screen at ${inside} of ${S.strikes.length} strikes`);
-    assert.ok(least >= 60 - 0.5, `${S.v.name}: a subject ${least.toFixed(0)} px high at a strike`); if (S.v.h === 720) assert.ok(both >= pairs.length * 0.8, `both suits on screen at ${both} of ${pairs.length} strikes`);
+    assert.ok(least >= 60 - 0.5, `${S.v.name}: a subject ${least.toFixed(0)} px high at a strike`); if (S.v.h === 720 && !ALONE) assert.ok(both >= pairs.length * 0.8, `both suits on screen at ${both} of ${pairs.length} strikes`);
     for (const k of imp) { assert.ok(k.whole, `${S.v.name}: clip ${k.clip} at ${k.t}: the impact's victim is cut by the edge of its part of the screen`); assert.ok(k.px >= Math.min(RIG.impact.px[0], RIG.impact.px[1] * reelSafe(S.v.w, S.v.h, S.v.touch).h) - 1, `${S.v.name}: an impact's victim ${k.px.toFixed(0)} px high`); }
   }
 });
@@ -234,7 +240,7 @@ test('The star\'s halo is whole on a suit 50 px high, fades as the suit grows an
 
 test('The title opens on the first clip when its start is near, else on the clip that starts soonest in its battle', () => {
   assert.equal(reelFirst([{ from: 300 }, { from: 100 }]), 0); assert.equal(reelFirst([{ from: 2700 }, { from: 900 }, { from: 340 }, { from: 2000 }]), 2); assert.equal(reelFirst([]), 0);
-  const P = reelPicked(CLIPS), n = reelFirst(P); assert.ok(P[n].from <= 600 || P.every(c => c.from >= P[n].from));
+  const P = reelPicked(CLIPS, REEL_PLAY), n = reelFirst(P); assert.ok(P[n].from <= 600 || P.every(c => c.from >= P[n].from));
 });
 
 test('The rig plays the same twice: the same camera at the same tick', () => {
