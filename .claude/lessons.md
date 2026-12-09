@@ -48,3 +48,8 @@ What went wrong once, and what prevents it. Every agent reads this before it sta
 | 2026-12-09 | briefing | A collision change (#24) moved the showreel's clips and the mirror's prediction: 5 tests red -> a brief that touches physics.js plans the showreel re-scout and the net tests, and is not a quick win. |
 | 2026-12-09 | reports | An agent called a failing test "already broken on main"; it passed there -> run the named test on main before believing it. |
 | 2026-12-09 | briefing | A flake on one core cannot be chased in 30 minutes (one starved run takes over 10) -> brief 5+5 starved runs and a full run with 2 hours, the run written to a log file, not piped through `cut`. |
+| 2026-12-09 | briefing | I briefed the weightless cut fix on arcHit (the swing, off by default); the owner plays the default slash() path, so the fix missed his case -> before briefing a combat fix, find which path the default game takes (SET.swing 0: slash()). |
+| 2026-12-09 | physics | Every rule change broke the recorded showreel (#358, #360, #361) and blocked merges -> `mise run reel` (#363) repairs it in about 5 minutes; a physics brief ends with it. |
+| 2026-12-09 | camera | The honest grip distance (0.8 m, suits touching) filled both first-person views -> a fix in the physics that makes a view worse needs its camera fix in the same PR, judged on film. |
+| 2026-12-09 | checks | A frame-gap check timed its own `page.evaluate` step (450 ms) as a player's frame -> leave out the first rAF gap after a long evaluate. |
+| 2026-12-09 | animation | A spring on "free hands" caught the sword hand and the blade dangled; small secondary motion barely shows on blocky suits -> judge animation on close pairs at the same frame, and keep the weapon hand's ready pose. |
