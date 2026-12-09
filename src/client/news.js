@@ -3,6 +3,15 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.23.0', date: '2026-12-10', items: [
+    'A grab joins you to the other suit at the hand: the two of you move and turn as one body.',
+    'Grabbed, your view turns with the pair and steps back so you see who holds you, with a HELD BY bar and a red edge on the side the grip comes from.',
+    'Twist against a grip with the move keys. Twist hard enough and the hand slips, and it cannot catch you again while you still turn.',
+    'In the floating room a cut needs a flight behind it to freeze. From a standstill or a grip it only staggers and shoves the other suit: no more grab and click.',
+    'Suits move with more weight: a lean into the cut, a push off, a landing, a head that looks.',
+    'The title shows new clips of the battle.',
+    'Clash time and windup are sliders on the Tune panel.',
+  ] },
   { v: '0.22.1', date: '2026-12-08', items: [
     'Save the clip films the whole replay on a slow machine too, where it used to come away with no clip and no word.',
     'A clip is given up, and says so, when the game leaves the screen while it is made.',

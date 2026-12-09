@@ -112,6 +112,12 @@ A page from before would send none of the new fields and wait for a pick that no
 - **The mirror** gives them to `aimGun`, which turns the gun and puts its seat behind it. A row with no aim leaves the gun as it was.
 - **The rule.** The gun aims all the way round and straight up, and down to `MG.low` (45 degrees below its deck). A bot gunner leaves after `MG.bot.stint` (40 s); nothing of that crosses the wire but `dismount`.
 
+## A grip joins the two suits (protocol 21)
+
+- **On the wire.** The event `slip` can carry `id, body, load`: a grip that had to hold more than the hand can (`HOLD.gripMax`) lets go, before its `release`. The rope swing's `slip` (`id, speed`) is unchanged.
+- **The mirror.** A held suit's turn is the pair's: it spins with the one who holds it. Nothing new is predicted.
+- **The rule.** The two suits are joined at the hand, 0.8 m apart; the pair moves and turns as one body, the held pilot twists with the move keys, and a hand closes on a body only if it could hold it.
+
 ## Known limits (tracked as issues)
 
 - No full client-side prediction and reconciliation for your own body yet: only the push and the drawing of your own ropes are predicted. Fine on a LAN or a VPN, noticeable at 150 ms+.

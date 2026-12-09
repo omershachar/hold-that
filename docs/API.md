@@ -55,7 +55,7 @@ The one way the world reports back. Every event is `{ type, t, ...fields }`, whe
 |---|---|---|
 | Movement | `push` | `id, speed`, and one of `kick`, `block`, `off` (a body pushed off) |
 | | `bump` | `id, speed`, and `caught` or `body` |
-| | `slip`, `swing`, `slam` | `id, speed` |
+| | `slip`, `swing`, `slam` | `id, speed` (a rope swing let go). A `slip` with `body, load` instead is a grip that had to hold more than a hand can (`HOLD.gripMax`, N m): the holder, the one held, the load; `release` follows |
 | | `hold`, `release`, `breakaway` | `id, body` (`hold` also `live`) |
 | | `link`, `unlink` | `id`, and `lead` or `all` |
 | Gun | `shot` | `id, army, from, to, hit, part, absorbed, full`. `guarded`: a blade stopped it (`part` is null); `back`: it is a shot a guard sent back, and `id` is the guard. An M24's shot also has `weapon: 'm24'` and `through`: the ids of the suits frozen whole that it passed, nearest first. A machine gun's has `weapon: 'mg'`, and is a flash shot in every other way |
