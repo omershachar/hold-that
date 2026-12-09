@@ -747,7 +747,7 @@ function handToHand(s) {
       if (s.ai.clinchOn !== o.id || W.time - s.ai.clinchSeen > CLINCH.gap) { s.ai.clinchOn = o.id; s.ai.clinchFrom = W.time; } s.ai.clinchSeen = W.time;
       if (o.staggerT > s.holdS.t || W.time - s.ai.clinchFrom > CLINCH.most) { s.ai.letGo = true; s.ai.clinchT = Math.max(s.ai.clinchT || 0, W.time + CLINCH.after); return false; } }
     if (!t || s.hold.army.side === s.army.side && !s.hold.full || (s.hold.full && (W.time - s.holdS.t > 8 || t.pos.distanceTo(s.pos) >= 40))) s.ai.letGo = true;
-    else if (!s.hold.full && !s.hold.orb && !s.fr.legs && W.time - s.holdS.t > HOLD.clinch - 0.25) shoveOff(s, s.hold); // the grip is about to give: leave on your own terms, not adrift
+    else if (!s.hold.full && !s.hold.orb && !s.fr.legs && s.holdS.until - W.time < 0.25) shoveOff(s, s.hold); // the grip is about to give: leave on your own terms, not adrift
     return false;
   }
   if (W.time < (s.ai.clinchT || 0)) return false;

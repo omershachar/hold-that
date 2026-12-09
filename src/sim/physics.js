@@ -456,7 +456,7 @@ export function grabBody(s, o) {
   const fixed = anchored(s) || anchored(o); _t.subVectors(o.vel, s.vel); const L0 = fixed ? V3() : _r.clone().cross(_t).multiplyScalar(mu).addScaledVector(s.spin, ownI(s)).addScaledVector(o.spin, ownI(o));
   if (!anchored(o) && catchLoad(s, o, _r, mu, L0) > HOLD.gripMax) return false; // a hand closes only on what it could hold: a body still turning against it, or twisting, slips through it
   s.hold = o; o.heldBy = s; s.crawl = null; s.swing = null; s.absorb = null; o.crawl = null; o.grab = false; o.swing = null; o.absorb = null;
-  const h = s.holdS = { d: _r.clone(), c, u, p, lag, mu, L0: L0.clone(), L: L0, Lr: V3(), w: V3(), qb: o.q.clone(), until: live && o.army.side !== s.army.side ? W.time + HOLD.clinch : Infinity, t: W.time, climb: V3(), twist: V3() };
+  const h = s.holdS = { d: _r.clone(), c, u, p, lag, mu, L0: L0.clone(), L: L0, Lr: V3(), w: V3(), qb: o.q.clone(), until: live && o.army.side !== s.army.side ? W.time + HOLD.clinch : Infinity, t: W.time, climb: V3(), twist: V3(), load: 0 };
   // from the catch on, both move as one body: the pair's velocity, and the turn the catch's L gives it, round its middle
   pairApply(h, ownI(s) + ownI(o), L0, true, h.w);
   _v.copy(s.vel).multiplyScalar(s.mass).addScaledVector(o.vel, o.mass).divideScalar(M);
@@ -519,6 +519,8 @@ function holdStep(dt) {
       _hp.copy(fixedS ? h.d : _hro); _t.crossVectors(h.w, _hp); _j.crossVectors(_hp, _t).multiplyScalar(o.mass).addScaledVector(h.w, ownI(o)).sub(_hq);
       _a.copy(h.d).normalize(); const pull = Math.max(0, -o.mass * _t.add(vm).sub(o.vel).dot(_a)), load = (_j.length() + pull * HOLD.palm) / dt;
       if (load > HOLD.gripMax) { emit('slip', { id: s.id, body: o.id, load: Math.round(load) }); releaseBody(s); collide(o); collide(s); continue; }
+      // a hand tires: what it holds over HOLD.endure runs its clinch out faster, by HOLD.tire N m for each extra second a second. A body twisting against it is let go sooner
+      h.load = load; if (load > HOLD.endure) h.until -= dt * (load - HOLD.endure) / HOLD.tire;
     }
     // the bodies where the joint puts them, moving and turning as the pair does
     if (fixedS) { o.pos.copy(s.pos).add(h.d); s.vel.set(0, 0, 0); o.vel.crossVectors(h.w, h.d); s.spin.set(0, 0, 0); o.spin.copy(h.w); }
