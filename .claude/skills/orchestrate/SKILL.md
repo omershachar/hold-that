@@ -14,7 +14,7 @@ You plan, brief, check and record. The agents in `.claude/agents/` build: `sim-r
 | 1 | Cut the task narrow | One goal, one role, files that no other running agent touches, under 30 minutes. Two roles means two tasks. Before sending, read the role's own file list in `.claude/agents/<role>.md` and take out of the brief every file outside it (`tools/`, `docs/`, `server/`, `mcp/` are not sim-rules' or client-screens'): three briefs on 2026-12-07 came back half done for this. |
 | 2 | Give it a place | The writing agents start in a worktree of their own (`isolation: worktree`). In the brief: a branch name and a port, `8810` upward, one an agent, never reused while it runs. |
 | 3 | Brief it | The template below. The brief stands alone: the agent knows nothing you did not write. |
-| 4 | Go on | Do not wait on it or on CI. Start the next task; look when the notice comes. |
+| 4 | Go on | Do not wait on it. Start the next task; look when the notice comes. |
 | 5 | Check the diff, not the report | Read the diff yourself. Run again each command the report says passed, or the cheapest one that would catch a lie. Code changes: give `reviewer` the brief, a diff file and the worktree path. |
 | 6 | Record | One row in `.claude/record.md`: date, role, what was asked, wall time and tokens (from the notice the run ends with), PR, each claim you checked as held or did not hold. |
 | 7 | Learn | If something went wrong, in the agent's work or in your brief, one row in `.claude/lessons.md`. A lesson that keeps recurring belongs in a tool, a check or the agent's file, not in a longer list. |
@@ -42,7 +42,7 @@ Report: the form in your agent file, under 200 words.
 - Every command that waits has `timeout`. A deadline that fires is a result.
 - `:8790` is the owner's live game: nothing tests, films or kills there. `mise run up`, `down`, `rollback`, `ship`, `share` only when he asks; a release only when he asks (`.claude/skills/release-by-hand/SKILL.md`).
 - The network is metered: no installs, no downloads, light research.
-- Your own gates are `timeout 180 npm test` and the smoke check (the `run-one-suite` skill). CI is looked at once, later.
+- Your own gates are `timeout 180 npm test` and the smoke check (the `run-one-suite` skill). CI is `mise run ci pr/<n>`, on this machine, before a merge: say its three results in the PR. GitHub runs nothing by itself (the owner, 2026-12-08: local CI is "the end solution and the only solution"); do not propose its runners or a bigger Actions budget.
 - One browser job at a time on this machine (checks, clips, the audit, the sandbox check), and `uptime` first: three at once pushed the load past 40 and none finished. A brief cannot serialise agents: you start the next one when the last has ended.
 - In the brief's Verify line, name the smallest set of checks that would catch a mistake. A claim you inherit ("believed fixed") is run again before you build on it.
 - Agents cannot merge here: the permission classifier refuses `gh pr merge`. Do not work around it; leave the PR open and list it.

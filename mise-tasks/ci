@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-#MISE description="What CI runs (.github/workflows/ci.yml), on this machine: the unit tests and the short browser check, the Docker image, the desktop app. For a branch or a pull request when GitHub's runners are not to be had"
+#MISE description="CI, on this machine: the unit tests and the short browser check (--full: every browser check), the Docker image, the desktop app. On a branch, a commit or pr/<n>, in a checkout of its own. This is the project's CI: GitHub's runs only by hand"
 #USAGE arg "[ref]" help="A branch, a tag, a commit or pr/<number>; without it, this checkout as it is committed (HEAD)"
 #USAGE flag "--port <port>" help="Port for its own server; the container gets the next one" default="8827"
+#USAGE flag "--full" help="Every browser check instead of the short one: before a release (about 10 more minutes)"
 #USAGE flag "--only <jobs>" help="Some of the jobs: test,docker,desktop" default="test,docker,desktop"
 set -uo pipefail
 main=$(git worktree list --porcelain | head -1 | cut -d' ' -f2-)
@@ -27,7 +28,8 @@ tests() {
   timeout 300 npm run build >build.log 2>&1 || { cat build.log; return 1; }
   HOST=127.0.0.1 PORT=$port node server/serve.mjs >server.log 2>&1 & server=$!
   for _ in $(seq 30); do curl -sf "http://127.0.0.1:$port/healthz" >/dev/null && break; sleep 1; done
-  timeout 300 npm run smoke -- "http://127.0.0.1:$port/" 2>&1 | grep -E '^(FAIL|[0-9]+/[0-9]+ passed)'; local r=${PIPESTATUS[0]}
+  local r; if [ "${usage_full:-false}" = true ]; then timeout 1500 node tools/e2e.cjs "http://127.0.0.1:$port/" >e2e.log 2>&1; r=$?; grep -E '^(FAIL|[0-9]+/[0-9]+ passed)' e2e.log; [ "$r" = 124 ] && echo "every browser check: cut by its 25-minute deadline"
+  else timeout 300 npm run smoke -- "http://127.0.0.1:$port/" 2>&1 | grep -E '^(FAIL|[0-9]+/[0-9]+ passed)'; r=${PIPESTATUS[0]}; fi
   kill "$server" 2>/dev/null; server=; return "$r"
 }
 image() {

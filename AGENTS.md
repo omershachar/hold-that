@@ -29,12 +29,12 @@ Read the file before changing the area it covers, and keep it true when behaviou
 | `npm run dev` | Vite on `:5173` with hot reload; proxies `/api`, `/ws`, `/log` to a server on `:8790` |
 | `npm run smoke -- http://127.0.0.1:<port>/` | The short browser check against a server of your own (the address is required, and `:8790`, the live game, is refused): 10 checks, 30 s |
 | `node tools/e2e-affected.mjs http://127.0.0.1:<port>/ [--dry] [--jobs n]` | Only the browser suites your change touches (changed files since `origin/main` -> suites), several at once on the GPU. Use this for every change |
-| `npm run e2e -- http://127.0.0.1:<port>/` | Every browser check in one run: before a release. CI runs it split by suite on every tag (`browser-full.yml`) |
+| `npm run e2e -- http://127.0.0.1:<port>/` | Every browser check in one run: before a release (`mise run ci --full` does it on a checkout and a server of its own) |
 | `node tools/e2e-line.cjs <url>` | One browser suite on its own; each `tools/e2e-*.cjs` runs alone too |
 | `mise run e2e [--smoke]` | The same, but builds and starts its own server on `:8801` |
 | `mise run check` | Unit tests + the short browser check: about a minute. Run this before calling work done |
 | `mise run check-full` | Unit tests + every browser check; after touching input, ropes, watching or the HUD |
-| `mise run ci [ref\|pr/<n>] [--only test,docker,desktop]` | What CI runs, on this machine, on that commit in a checkout of its own: the unit tests and the short browser check, the Docker image built and serving, the desktop app launched. For when GitHub's runners are not to be had (the Actions budget of a private repository runs out). The desktop job needs `(cd desktop && npm ci)` once. About 4 minutes |
+| `mise run ci [ref\|pr/<n>] [--full] [--only test,docker,desktop]` | **The project's CI**, on this machine, on that commit in a checkout of its own: the unit tests and the short browser check (`--full`: every browser check, before a release), the Docker image built and serving, the desktop app launched. Run it on a pull request before it is merged and say its result in the PR. GitHub's `ci.yml` and `browser-full.yml` start only by hand: the private repository's Actions budget does not cover them. About 4 minutes, 15 with `--full`; the desktop job needs `(cd desktop && npm ci)` once |
 | `npm run sim -- 10 1` | Balance run: every drill x commander strategies x seeds (`MAP=sphere\|steel\|deep`) |
 | `node tools/forest-probe.mjs [--seed n]` | The forest's numbers, no browser: room size, trees, lanes, a fall, a swing, a jump, walking speed |
 | `node tools/render-probe.cjs --port <port> [--maps forest-watch,deepwood@0,2] [--repo <checkout>] [--json f]` | What a frame costs to draw, on a Vite of its own: draw calls, triangles, JS ms and frame ms per sandbox situation and graphics level, auto quality off. `--repo` measures another checkout the same way (one with `__holdthat.sandbox`). About 6 minutes for the default four rooms; the ms only compare runs on one quiet machine |
@@ -93,6 +93,7 @@ Read the file before changing the area it covers, and keep it true when behaviou
 - The version is in four files (both `package.json`s and both lockfiles). `mise run bump` moves all four; never edit one by hand.
 - The Content-Security-Policy is written twice, in `server/app.mjs` and `desktop/main.cjs`.
 - Node's version is named in `mise.toml`/`mise.lock`, the `Dockerfile` and the four workflows.
+- `mise-tasks/ci` and `.github/workflows/ci.yml` run the same three jobs: a step added to one is added to the other.
 - `.gitignore` and `.dockerignore` list the same build outputs.
 
 ## Tests
@@ -104,7 +105,7 @@ Read the file before changing the area it covers, and keep it true when behaviou
 - Keep checks short and to the point. A new browser check goes in the suite it belongs to, not in the smoke check, which only answers "is the game broken?".
 - CI's runners draw far slower than a desktop, so a check that reads something short-lived (a rope lasts 3.5 s, a hint 4.5 s) must record it as it happens, in the page, rather than poll for it.
 - On the GPU, `tools/e2e-affected.mjs` runs 3 suites at once; in software (`GPU=0`, CI), one browser job at a time, and `uptime` first: three at once starve each other and none finishes.
-- The Docker build runs `npm test` in its build stage, so a failing test fails the image. What CI runs is in `CONTRIBUTING.md`.
+- The Docker build runs `npm test` in its build stage, so a failing test fails the image. CI is `mise run ci`, here; what else GitHub can still run by hand is in `CONTRIBUTING.md`.
 
 ## Conventions
 

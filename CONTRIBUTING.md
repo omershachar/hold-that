@@ -72,10 +72,13 @@
 - The desktop check: `(cd desktop && npm ci && npm run app) && xvfb-run -a node tools/desktop-check.cjs`.
 - A new git worktree is already trusted through the main checkout; it needs its own `mise.local.toml`, which git ignores, and its own `node_modules`.
 
+CI is `mise run ci`, on the owner's machine: GitHub's Actions budget for a private repository does not cover it (it ran out on 2026-12-08, and every job failed unstarted). Run it on a pull request before merging and write its result in the PR.
+
 | CI | When | What |
 |---|---|---|
-| `.github/workflows/ci.yml` | Every push | Unit tests, the short browser check, the Docker build, the desktop launch |
-| "Browser checks, all of them" | By hand, before a release | Every browser check; its `suite` input runs one suite alone |
+| `mise run ci pr/<n>` (or a branch, a commit, nothing for `HEAD`) | Before every merge, here | Unit tests, the short browser check, the Docker build and its container serving, the desktop launch: on that commit, in a checkout and on ports of its own, cleaned up after |
+| `mise run ci --full` | Before a release, here | The same with every browser check in place of the short one |
+| `.github/workflows/ci.yml`, "Browser checks, all of them" | Only by hand (`gh workflow run`), and they cost Actions minutes | The same jobs on GitHub's runners, for a slow machine's view; the second's `suite` input runs one suite alone |
 | A tag `v*` | On the tag | Builds installers for Windows, macOS and Linux, installs and launches each one on its own OS (Windows: a silent install, a check for the desktop shortcut, then launching the installed game), pushes the server image, creates the release with that version's entry of `src/client/news.js` above GitHub's generated notes (the generated notes alone when there is no entry). A tag with a hyphen (`v0.5.0-rc.1`) makes a pre-release. The release also carries the update feed's files (see Desktop) |
 | "Desktop update proof" | By hand: `gh workflow run desktop-update.yml` | On Windows: a new installer over an installed old release leaves one install and keeps the saves; an installed game with a feed address fetches a newer version and installs it on closing |
 
@@ -86,7 +89,7 @@ From a clean main:
 | Command | What it does |
 |---|---|
 | `mise run ship` | Bumps the patch version, lands it and puts it live with `mise run up`, with no CI |
-| `mise run ship minor --release` | Also runs CI and tags, which builds the installers |
+| `mise run ship minor --release` | Also runs `mise run ci --full` first and tags, which builds the installers on GitHub (the one thing still built there; it needs Actions minutes) |
 | `--check` | Runs `check` first |
 | `mise run up` | Only rebuilds and restarts, keeping the image it replaces |
 | `mise run rollback` | Puts that image back |

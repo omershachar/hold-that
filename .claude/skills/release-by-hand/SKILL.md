@@ -15,12 +15,12 @@ Decide the level (`patch`, `minor` or `major`). The live game on `:8790` is alwa
 | # | Step | Command | Check |
 |---|---|---|---|
 | 1 | Clean `main`, level with GitHub | `git checkout main`, `timeout 60 git fetch origin`, `git status --porcelain`, `git rev-parse HEAD origin/main` | No output from status; the two hashes match |
-| 2 | The gates | `timeout 180 npm test`, then the smoke check on your own server (the `run-one-suite` skill) | Counts as printed, 0 failed |
+| 2 | The gates | `mise run ci --full` on `main` (the unit tests, every browser check, the Docker image, the desktop app, all on this machine) | Its three jobs passed, counts as printed |
 | 2b | What's new, before the bump | Add the new version's entry at the top of `NEWS` in `src/client/news.js` (sentences a player understands) and land it on `main` in a PR of its own; `node tools/release-notes.mjs X.Y.Z` | It prints the entry: these are the release notes, and what the game shows behind the version. With no entry step 3 refuses |
 | 3 | Bump | `mise run bump <level>` | It prints the new version `X.Y.Z`, or refuses with one sentence and changes nothing when `src/client/news.js` has no entry for it (go back to 2b); `git status --porcelain` shows exactly `package.json`, `package-lock.json`, `desktop/package.json`, `desktop/package-lock.json` |
 | 4 | Branch and PR | `git checkout -b release/vX.Y.Z`, `git add` those four files by name, `git commit -m "vX.Y.Z [skip ci]"`, `timeout 60 git push -u origin release/vX.Y.Z`, `gh pr create --base main --title "vX.Y.Z [skip ci]" --body "Version bump."` | The PR holds four files and nothing else |
 | 5 | Squash-merge, **without** `[skip ci]` in the subject | `gh pr merge release/vX.Y.Z --squash --delete-branch --subject "vX.Y.Z" --body ""` | `git checkout main`, `timeout 60 git pull --ff-only origin main`; `git log -1 --format=%s` is `vX.Y.Z` |
-| 6 | Tag | `git tag vX.Y.Z`, `timeout 60 git push origin vX.Y.Z` | The tag starts CI and the release workflow: installers on three systems, and the image |
+| 6 | Tag | `git tag vX.Y.Z`, `timeout 60 git push origin vX.Y.Z` | The tag starts GitHub's release workflow, the one thing still built there: installers on three systems. It needs Actions minutes; with none left it fails unstarted and the release has no installers (look once: `timeout 30 gh run list --limit 3`) |
 | 7 | The live game, every release | `mise run up` from `main` at the tag, after the gates passed | `mise run -q status --json` shows the new version. If it does not come up, `mise run rollback <old>` and tell him |
 
 ## What must be true

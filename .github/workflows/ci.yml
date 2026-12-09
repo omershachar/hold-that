@@ -1,7 +1,8 @@
 name: CI
+# By hand only (gh workflow run ci.yml --ref <branch>). CI is `mise run ci` on the owner's machine: a private repository's
+# Actions budget ran out on 2026-12-08 and every job failed unstarted. These jobs are what that task runs, kept in step with it.
 on:
-  push: { branches: [main] }
-  pull_request:
+  workflow_dispatch:
 permissions: { contents: read }
 concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
 
