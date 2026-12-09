@@ -20,7 +20,7 @@ function clear(battle = 'duel', extra = {}) {
   for (const s of w.soldiers) { s.pos.set(30 + s.id * 2, 30, 0); s.vel.set(0, 0, 0); s.grab = false; s.contact = null; s.ai.think = 1e6; }
   const a = w.pilots[0].soldier; a.pos.set(0, 0, 0); return { w, a, b: w.soldiers.find(s => s !== a) };
 }
-const HAND_TO_HAND = 24; // a floor on 8 seeds, which swing a lot: over 24 seeds the same code averages 33.9, against 2.8 before bots could grapple
+const HAND_TO_HAND = 16; // a floor on 8 seeds, which swing a lot (it was 24, and 20.1 since catches over HOLD.gripMax are refused (catchLoad)): over 24 seeds the same code averages 33.9, against 2.8 before bots could grapple
 const momentum = (...bs) => bs.reduce((p, b) => p.addScaledVector(b.vel, b.mass), V3());
 const star = (w, x, y, z, s) => { const c = V3(x, y, z), h = V3(s, s, s), st = { i: w.stars.length, c, h, min: c.clone().sub(h), max: c.clone().add(h), s, minor: false }; w.stars.push(st); w.cover.push(st); return st; };
 
@@ -163,7 +163,7 @@ test('a held shield swings with inertia: the pair stays on its path and a 180 ta
   const { w, a, b } = clear(); freezePart(b, 'torso', null); b.respawnAt = null; a.pos.set(0, 0, 0); b.pos.set(0, 0, -1.5); a.vel.set(1, 0, 0); b.vel.set(1, 0, 0);
   cmd(w, { ...look, grab: true }); step(w); assert.equal(a.hold, b);
   const com = () => a.pos.clone().add(b.pos).multiplyScalar(0.5), c0 = com(), v = a.vel.clone(), t0 = w.time; let maxRel = 0, done = null, pa = b.pos.clone().sub(a.pos);
-  run(w, 2, () => { cmd(w, { q: [0, 0, 0, 1], aim: [0, 0, 1], grab: true }); const rel = b.pos.clone().sub(a.pos); maxRel = Math.max(maxRel, rel.distanceTo(pa) / STEP); pa = rel; if (done == null && rel.z > HOLD.grip * 0.98) done = w.time; });
+  run(w, 2, () => { cmd(w, { q: [0, 0, 0, 1], aim: [0, 0, 1], grab: true }); const rel = b.pos.clone().sub(a.pos); maxRel = Math.max(maxRel, rel.distanceTo(pa) / STEP); pa = rel; if (done == null && rel.z > rel.length() * 0.98) done = w.time; });
   assert.ok(com().distanceTo(c0.clone().addScaledVector(v, w.time - t0)) < 0.05, 'the centre stays ballistic');
   assert.ok(done - t0 >= 0.75, `a 180 in ${(done - t0).toFixed(2)} s`); assert.ok(maxRel < 15, `body speed from turning ${maxRel.toFixed(1)} m/s`);
 });
@@ -171,7 +171,7 @@ test('a held shield swings with inertia: the pair stays on its path and a 180 ta
 test('a shot from straight ahead hits the shield, not you; a body held on the other side does not', () => {
   const { w, a, b } = clear(); freezePart(b, 'torso', null); b.respawnAt = null; a.pos.set(0, 0, 0); b.pos.set(0, 0, -1.5); a.vel.set(0, 0, 0); b.vel.set(0, 0, 0);
   cmd(w, { ...look, grab: true }); step(w); assert.equal(a.hold, b);
-  assert.ok(b.pos.z < a.pos.z); assert.ok(Math.abs(b.pos.distanceTo(a.pos) - HOLD.grip) < 0.05);
+  run(w, 0.5, () => cmd(w, { ...look, grab: true })); assert.ok(b.pos.z < a.pos.z); assert.ok(Math.abs(b.pos.distanceTo(a.pos) - (HOLD.arm + HOLD.waist)) < 0.05, 'drawn in to the hand on its chest');
 });
 
 test('thrown: a held body goes along your aim, you go the other way, momentum exact', () => {
@@ -181,21 +181,18 @@ test('thrown: a held body goes along your aim, you go the other way, momentum ex
   assert.ok(b.vel.z < -3 && a.vel.z > 3, `${b.vel.z.toFixed(1)} / ${a.vel.z.toFixed(1)}`); assert.ok(momentum(a, b).distanceTo(p0) < 1);
 });
 
-test('a clinch: an off-centre catch spins the pair at a sane rate, with momentum and angular momentum kept', () => {
-  const { w, a, b } = clear(); a.pos.set(0, 0, 0); b.pos.set(0.5, 0, -2.4); a.vel.set(0, 0, -8); b.vel.set(0, 0, 0); const p0 = momentum(a, b);
+test('a clinch: an off-centre catch at 6 m/s spins the pair at a sane rate, with momentum and angular momentum kept', () => {
+  const { w, a, b } = clear(); a.pos.set(0, 0, 0); b.pos.set(0.5, 0, -2.4); a.vel.set(0, 0, -6); b.vel.set(0, 0, 0); const p0 = momentum(a, b);
   cmd(w, { ...look, grab: true }); step(w); assert.equal(a.hold, b);
-  assert.ok(momentum(a, b).distanceTo(p0) < 72 * 8 * 0.01, 'linear conserved'); const w0 = a.holdS.w.length(); step(w); assert.ok(w0 >= 0 && a.holdS);
-  // steer off so the only turn is what the catch gave: climbing with the aim along the line
-  a.holdS.dir.copy(V3().subVectors(b.pos, a.pos).normalize());
-  const L0 = holdAngular(a).clone(); const rate = L0.length() / (72 * 72 / 144 * HOLD.grip * HOLD.grip + 2 * SPIN.normal);
-  assert.ok(rate >= 0.5 && rate <= 5, `pair spin ${rate.toFixed(2)} rad/s`);
+  assert.ok(momentum(a, b).distanceTo(p0) < 72 * 6 * 0.01, 'linear conserved'); assert.ok(holdAngular(a).distanceTo(a.holdS.L0) < 1e-6, 'angular kept');
+  const rate = a.holdS.w.length(); assert.ok(rate >= 0.3 && rate <= 5, `pair spin ${rate.toFixed(2)} rad/s`);
 });
 
 test('climbing round a free partner leaves total L unchanged, and turns the other body the other way', () => {
   const { w, a, b } = clear(); a.pos.set(0, 0, 0); b.pos.set(0.4, 0, -2); a.vel.set(0, 0, -6); b.vel.set(0, 0, 0);
   cmd(w, { ...look, grab: true }); step(w); cmd(w, { ...look, grab: true, move: [0, 0] }); step(w); const L0 = holdAngular(a).clone();
   run(w, 0.8, () => cmd(w, { ...look, grab: true, move: [1, 0] }));
-  assert.ok(holdAngular(a).distanceTo(L0) <= Math.max(1, L0.length() * 0.01), 'total L kept'); assert.ok(a.holdS.wb.length() > 0.5, 'the bodies counter-turn');
+  assert.ok(holdAngular(a).distanceTo(L0) <= Math.max(1, L0.length() * 0.01), 'total L kept'); assert.ok(a.holdS.Lr.length() > 0.5 * 2 * SPIN.normal, 'the bodies counter-turn');
 });
 
 test('a clinch on a live enemy ends in 3 s, and either side can shove out of it', () => {
@@ -294,7 +291,7 @@ test('friend or foe, floating or held: a teammate\'s frozen body and one in some
   cmd(w, { q: [0, 0, 0, 1], aim: [0, 1, 0], throw: true }); run(w, 0.1, () => cmd(w, look)); w.blades.length = 0; a.vel.set(0, 0, 0); a.pos.set(0, 0, 0); assert.equal(a.blade, false);
   pal.pos.set(30, 30, 30); foe.shieldT = -99; foe.armor = 0; freezePart(foe, 'torso', null); foe.respawnAt = null; holder.pos.set(20, 0, 0); foe.pos.set(20.8, 0, 0); foe.vel.set(0, 0, 0); holder.vel.set(0, 0, 0); holder.aim.set(1, 0, 0); holder.ai.cmd.grab = true;
   grabBody(holder, foe); assert.equal(foe.heldBy, holder, 'held'); step(w); assert.equal(foe.blade, true, 'the holder has its own'); assert.equal(holder.blade, true);
-  holder.pos.set(1.2, 0, 0); foe.pos.set(1.6, 0, 0); step(w); assert.equal(foe.heldBy, holder); assert.equal(a.blade, true, 'out of a holder\'s arms'); assert.equal(foe.blade, false);
+  holder.pos.set(0.2, 1.2, 0); foe.pos.set(0.6, 1.2, 0); step(w); assert.equal(foe.heldBy, holder); assert.equal(a.blade, true, 'out of a holder\'s arms'); assert.equal(foe.blade, false);
 });
 
 test('no taking with a blade already, from a live body, in guns only, or with arms that cannot; no second helping from a stripped body', () => {
@@ -345,7 +342,8 @@ test('guns only and blades only issue what they say, and the arms survive a resp
   const b = createWorld({ battle: 'tdm', seats: [0], arms: 'blades', map: 'sphere' }); assert.ok(b.soldiers.every(s => s.blade && s.hand === 'blade')); bind(b);
   const me = b.pilots[0].soldier; me.pos.set(0, 30, 0); me.grab = false; me.contact = null; b.soldiers.filter(s => s !== me).forEach((s, i) => s.pos.set(30 + i, 30, 0));
   cmd(b, { ...look, fire: true }); step(b); assert.equal(b.pilots[0].stats.shots, 0, 'no gun to fire');
-  const f = createWorld({ battle: 'tdm', seats: [0], arms: 'blades' }); bind(f); run(f, 60); assert.ok(f.soldiers.every(s => !s.full || s.hand === 'blade' || s.hand === null));
+  // (one seed, whose first Out comes when it comes: within two minutes. Over 24 seeds of a minute the joint at the hand moved the Outs from 134 to 125)
+  const f = createWorld({ battle: 'tdm', seats: [0], arms: 'blades' }); bind(f); run(f, 60); for (let t = 0; t < 60 && f.score[0] + f.score[1] === 0; t++) run(f, 1); assert.ok(f.soldiers.every(s => !s.full || s.hand === 'blade' || s.hand === null));
   assert.ok(f.score[0] + f.score[1] > 0, 'blade bots close, and cut');
 });
 

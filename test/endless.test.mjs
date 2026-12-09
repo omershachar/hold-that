@@ -69,7 +69,7 @@ test('an endless world replays to the same hash from its seed and command log', 
 });
 
 test('a normal world hashes after 600 ticks exactly as it did before endless ropes existed', () => {
-  const p = played({}); assert.ok(p.ropes > 0, 'ropes were fired in it'); assert.equal(p.hash, '57278a97'); assert.equal(played({ lines: true }).hash, '57278a97');
+  const p = played({}); assert.ok(p.ropes > 0, 'ropes were fired in it'); assert.equal(p.hash, '17883317'); assert.equal(played({ lines: true }).hash, '17883317'); // (taken again when a hand came to refuse a catch it could not hold (catchLoad): it was 298f5dda. taken again when a grip came to close on the drawn suit and slip under more than a hand holds (physics.holdStep): it was 57a59da7, and before the joint 57278a97)
   // (taken again when a shot stopped by tucked legs came to shove their holder, constants.TUCK.shove: it was 3aa63283)
   const bots = createWorld({ battle: 0, pilots: 0, seed: 11 }); for (let i = 0; i < 600; i++) step(bots); assert.equal(stateHash(bots), '0c3848f9');
   const { w, a } = room(true); volley(w, a, 4); for (let i = 0; i < 592; i++) step(w); assert.equal(w.tick, 600); assert.equal(stateHash(w), '1248fd9d', 'a flight that ran out of ropes');

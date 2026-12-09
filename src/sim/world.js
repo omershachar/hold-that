@@ -93,7 +93,7 @@ export function makeSoldier(w, army, toon, idx) {
     blade: true, blade2: false, grenades: 0, guardN: 0, tapped: false, slashCd: 0, clawCd: 1, zombie: false, brute: false, armor: 0, dormant: false, carry: null,
     shieldT: -99, respawnAt: null, shatterAt: null, reviveT: 0,
     fr: { head: false, torso: false, arms: false, legs: false }, full: false, disabled: false, outT: null, hitT: -99,
-    stowed: false, handWas: null, prev: null, mount: null, latched: false, crateT: -1e9, spiked: false, lives: 0, line: null, line2: null, hookedBy: null, whip: null, lines: LINE.budget, gas: GRAV.gas, pulling: 0, handT: [0, 0], handWait: [false, false], stunT: -1, hit: null, roll: null, rollTry: -1e9, rollCd: 0, smallT: -1, wasTuck: false, reel: 0, /* a room with gravity: gravity.js */ trim: TRIM.budget, trimming: false, orb: false, hand: null, I: SPIN.normal, tq: new THREE.Quaternion(), absorb: null, swing: null, block: null, holdS: null, staggerT: -99, guard: false, guardT: -99, guardDownT: -99, guardCd: -99, wasGuard: false, clashT: -1, windT: -1, arc: null, cutT: -1, cutAim: null, style: 'medium', kickBuf: null, unlinkT: -99, gripT: -99, swingT: -99, tucked: false, grab: false, wantGrab: false, autoCatch: false, crawl: null, contact: null, contactT: 0, pushCd: 0, driftT: 0, fireCd: 0,
+    stowed: false, handWas: null, prev: null, mount: null, latched: false, crateT: -1e9, spiked: false, lives: 0, line: null, line2: null, hookedBy: null, whip: null, lines: LINE.budget, gas: GRAV.gas, pulling: 0, handT: [0, 0], handWait: [false, false], stunT: -1, hit: null, roll: null, rollTry: -1e9, rollCd: 0, smallT: -1, wasTuck: false, reel: 0, /* a room with gravity: gravity.js */ trim: TRIM.budget, trimming: false, orb: false, hand: null, I: SPIN.normal, tq: new THREE.Quaternion(), absorb: null, swing: null, block: null, holdS: null, staggerT: -99, guard: false, guardT: -99, guardDownT: -99, guardCd: -99, wasGuard: false, clashT: -1, windT: -1, arc: null, cutT: -1, cutAim: null, style: 'medium', kickBuf: null, unlinkT: -99, gripT: -99, clearOf: null, swingT: -99, tucked: false, grab: false, wantGrab: false, autoCatch: false, crawl: null, contact: null, contactT: 0, pushCd: 0, driftT: 0, fireCd: 0,
     wasGrab: false, wasLine: 0, crawlHeld: null, // what the last command held: an edge is a change from it
     lastSeen: -99, kills: 0, shots: 0, pushes: 0,
     // a bot's brain writes cmd, the same command a pilot sends, and has its own dice, so a person in the next seat changes nobody's luck
@@ -347,6 +347,7 @@ function applyCommand(s, c, dt, p) {
   s.trimming = false;
   const gripped = s.block || s.heldBy, climbing = s.hold && s.holdS && !s.hold.full && !s.hold.orb;
   if (s.holdS) s.holdS.climb.set(0, 0, 0);
+  if (s.heldBy && s.heldBy.holdS) twistRound(s, c);
   if (climbing) climbRound(s, c);
   else if (!s.contact) { s.crawl = null; if (c.trim && !gripped && !s.whip) trimFlight(p, s, c, dt); } else { s.trim = TRIM.budget; s.lines = LINE.budget; }
   // (for a moment after a push the feet are still near the surface: a held W must not turn that push into a crawl)
@@ -424,6 +425,12 @@ function climbRound(s, c) {
   const [mx, my] = c.move; if (Math.hypot(mx, my) < 0.05) return;
   _q.fromArray(c.q); _r.set(1, 0, 0).applyQuaternion(_q); _u.set(0, 1, 0).applyQuaternion(_q);
   s.holdS.climb.copy(_u).multiplyScalar(mx).addScaledVector(_r, -my).setLength(HOLD.turn);
+}
+// held, the move keys twist against the grip: a torque on the pair (physics.holdStep) the way they would turn the view, D to the right, W over forward; half a stick, half the torque
+function twistRound(s, c) {
+  const [mx, my] = c.move, len = Math.min(1, Math.hypot(mx, my)); if (len < 0.05) return;
+  _q.fromArray(c.q); _r.set(1, 0, 0).applyQuaternion(_q); _u.set(0, 1, 0).applyQuaternion(_q);
+  s.heldBy.holdS.twist.copy(_u).multiplyScalar(-mx).addScaledVector(_r, -my).setLength(HOLD.twist * len);
 }
 // suit trim, in the air: W along the look, S against it, A and D across it. It corrects a flight rather than making
 // one: the budget is a few m/s of delta-v, and only touching something refills it

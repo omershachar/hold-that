@@ -201,7 +201,7 @@ test('a hunt of bots replays to the same hash, and the giants in it walk, see an
 const huntRun = (map, seed, n, each) => { const w = createWorld({ map, battle: 'hunt', pilots: 0, seed }); for (let i = 0; i < n; i++) { step(w); const ev = drainEvents(w); if (each) each(w, ev); } return w; };
 
 test('at fury 0 the giants are as they always were: a forest and a wilds hunt hash as they did before the madness', () => withG('fury', 0, () => {
-  assert.equal(stateHash(huntRun('forest', 3, 1800)), '84c142b9'); assert.equal(stateHash(huntRun('wilds', 5, 1800)), 'dc7ac712'); // (the wilds' hunt: its giants round the hunters since bigmaps.js, so a hash of its own; both retaken when the tank grew to 10 s; both again when the bots began to land on the brake and roll late and perches filled it fast, when the bots' look began to turn at a pilot's rate, and for the softer landings and the jump that rises; the forest's again when the hunt got a forest of its own, battles.js huntWoodLayout; the wilds' when walking began to gather speed, the move keys began to reel and the roll's wait got a dash; both when the swing grew long and the nape grew, the forest's again when a moving giant began to put suits out of its way)
+  assert.equal(stateHash(huntRun('forest', 3, 1800)), '30891fd0'); assert.equal(stateHash(huntRun('wilds', 5, 1800)), 'dc7ac712'); // (the forest's taken again when a hand came to refuse a catch it could not hold (catchLoad): it was 03ec3636; the forest's taken again when a grip came to close on the drawn suit (a hand cannot close on a body leaving faster than HOLD.chase): it was 9fc446e7, and before the joint 84c142b9. the wilds' hunt: its giants round the hunters since bigmaps.js, so a hash of its own; both retaken when the tank grew to 10 s; both again when the bots began to land on the brake and roll late and perches filled it fast, when the bots' look began to turn at a pilot's rate, and for the softer landings and the jump that rises; the forest's again when the hunt got a forest of its own, battles.js huntWoodLayout; the wilds' when walking began to gather speed, the move keys began to reel and the roll's wait got a dash; both when the swing grew long and the nape grew, the forest's again when a moving giant began to put suits out of its way)
   assert.ok(Math.abs(forest().giants[0].L - 0.62 * 15) < 1e-9, 'and the arm of old');
 }));
 
@@ -349,11 +349,12 @@ test('a climbing giant lets go of a trunk felled under it and falls to the groun
   ticks(w, 180); assert.ok(g.pos.y - FOREST.floor < 0.5, `on the ground, ${(g.pos.y - FOREST.floor).toFixed(1)} m up`);
 });
 
-test('nobody can take hold of a pilot in a giant’s fist, and a giant that grabs a pilot someone holds takes them from the holder', () => {
+test('nobody can take hold of a pilot in a giant’s fist, and a giant that grabs either of two in a grip takes it out of the grip', () => {
   let { w, s, g } = grabbed(); const o = w.soldiers.find(x => x !== s); bind(w); o.pos.copy(s.pos).add(V3(0, 0, 1)); assert.equal(grabBody(o, s), false); assert.ok(!o.hold && !s.heldBy);
-  ({ w, s, g } = awake()); const b = w.soldiers.find(x => x !== s), at = ahead(g, 6, 10); bind(w); s.pos.copy(at); b.pos.copy(at).add(V3(0, 1, 0)); b.vel.set(0, 0, 0); assert.ok(grabBody(b, s));
-  const ev = withG('grabShare', 1, () => ticks(w, 300, null, (i, e) => { if (e.some(x => x.type === 'giantGrab')) return true; s.pos.copy(at); s.vel.set(0, 0, 0); s.contact = null; b.pos.copy(at).add(V3(0, 1, 0)); return false; }));
-  assert.ok(ev.some(e => e.type === 'giantGrab' && e.id === s.id) && s.inHand, 'caught'); assert.ok(!b.hold && !s.heldBy, 'and the holder has let go');
+  // the pilot holds the suit the giant goes after, Grab down all the while (a bot's empty command would let go at once, and then nobody would be holding it)
+  ({ w, s, g } = awake()); const b = w.soldiers.find(x => x !== s), at = ahead(g, 6, 10); bind(w); b.pos.copy(at); s.pos.copy(at).add(V3(0, 1, 0)); b.vel.set(0, 0, 0); assert.ok(grabBody(s, b));
+  const ev = withG('grabShare', 1, () => ticks(w, 300, c => { c.grab = true; }, (i, e) => { if (e.some(x => x.type === 'giantGrab')) return true; assert.equal(b.heldBy, s, 'held until the fist closes'); b.pos.copy(at); b.vel.set(0, 0, 0); b.contact = null; s.pos.copy(at).add(V3(0, 1, 0)); s.vel.set(0, 0, 0); return false; }));
+  const got = ev.find(e => e.type === 'giantGrab'); assert.ok(got && (got.id === b.id || got.id === s.id) && w.soldiers[got.id].inHand, 'one of the two caught'); assert.ok(!s.hold && !b.heldBy, 'and the grip is gone');
 });
 
 test('a pilot let go after a bite stays torn and keeps the limb frozen until they are thawed', () => {

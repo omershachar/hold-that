@@ -3,7 +3,7 @@
 // It needs a server of its own (npm run build, then HOST=127.0.0.1 node server/serve.mjs 8801). Frames go to <out>/frames/<scene>/,
 // or <out>/preview/ at a third of the frames and a quarter of the pixels. Filming is about 1.7 s a frame at top quality,
 // and three scenes can be filmed at once. Then tools/advert/edit.sh cuts the frames into the advert.
-// A scene (scenes.cjs) is { mode, tick, seconds, fp, init, frame }: init and frame are page-side functions.
+// A scene (scenes.cjs) is { mode, map, tick, seconds, fp, init, frame } (map: a room by name, else the page's chosen one): init and frame are page-side functions.
 // init(b, H) runs once after the battle has been stepped to world.tick === tick; frame(b, H, i, t) runs before each
 // drawn frame and sets the camera (H.cam(pos, look)) and any staged commands. H is the helper (makeHelper in src/sandbox/situations.js).
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
@@ -22,15 +22,15 @@ fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive:
   await page.clock.install();
   await page.goto(url); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 120000 });
   await page.addStyleTag({ content: 'html.clip-outside body > :not(#c) { visibility: hidden !important; } #lockhint { display: none !important; }' });
-  const info = await page.evaluate(([mode, tick, q, init, frame, fp, helper]) => {
-    const b = __holdthat; b.GFX.auto = false; b.applyQuality(q < 0 ? b.QUALITY.length - 1 : q, 'film'); b.startBattle(mode, { side: 0 }); b.skipIntro(); b.setManual(true);
+  const info = await page.evaluate(([mode, tick, q, init, frame, fp, helper, map]) => {
+    const b = __holdthat; b.GFX.auto = false; b.applyQuality(q < 0 ? b.QUALITY.length - 1 : q, 'film'); b.startBattle(mode, { side: 0, ...(map ? { map } : {}) }); b.skipIntro(); b.setManual(true);
     while (b.world.tick < tick) b.step(1);
     document.documentElement.classList.toggle('clip-outside', !fp);
     const H = window.__H = new Function('b', `return (${helper})(b)`)(b); // the helper that places and commands bots: makeHelper in src/sandbox/situations.js
     window.__frame = new Function('b', 'H', 'i', 't', `return (${frame})(b, H, i, t)`);
     window.__init = () => { if (init) new Function('b', 'H', `return (${init})(b, H)`)(b, H); b.setManual(false); return b.world.tick; };
-    return { tick: b.world.tick, quality: b.GFX.level, n: b.world.soldiers.length, now: Date.now() };
-  }, [sc.mode, sc.tick || 0, preview ? 1 : -1, sc.init ? sc.init.toString() : null, sc.frame.toString(), !!sc.fp, scenes.makeHelper.toString()]);
+    return { tick: b.world.tick, map: b.world.map, quality: b.GFX.level, n: b.world.soldiers.length, now: Date.now() };
+  }, [sc.mode, sc.tick || 0, preview ? 1 : -1, sc.init ? sc.init.toString() : null, sc.frame.toString(), !!sc.fp, scenes.makeHelper.toString(), sc.map || null]);
   console.log(name, JSON.stringify(info));
   // the world is held (manual) until the clock is paused and the page is drawing a frame for every step of it (holdClock in tools/clip.cjs)
   await holdClock(page, FPS);

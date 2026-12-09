@@ -2,7 +2,7 @@
 // pushing off, body-body collisions that trade momentum (and spin a frozen suit), carrying a frozen body,
 // and the ray queries the flash gun and the AI use.
 import * as THREE from 'three';
-import { H, HX, HY, GRAV, pushOf, GATE_HALF, GATE_R, SPHERE_R, CORRIDOR, R, BODY_R, REACH, V3, INERTIA, ABSORB, LEGS, LINE, SWING, SPIN, HOLD, LEGS_DRIFT, GRID, dexp, sq, qAxisAngle, qSlerp } from './constants.js';
+import { H, HX, HY, GRAV, pushOf, GATE_HALF, GATE_R, SPHERE_R, CORRIDOR, R, BODY_R, REACH, V3, INERTIA, ABSORB, LEGS, LINE, SWING, SPIN, HOLD, LEGS_DRIFT, GRID, dexp, sq, qAxisAngle, qSlerp, STEP } from './constants.js';
 import { W, emit } from './ctx.js';
 import { gridOf, gridOfList, near, alongRay, coversAll } from './grid.js';
 import { blockStep, noteHit, noteBump, contactInvMass } from './formation.js';
@@ -10,6 +10,7 @@ import { landing, settleImpacts, ropePull, ropeLength, refillRate } from './grav
 
 const half = a => a === 0 ? HX : a === 1 ? HY : H; // a box room's half size along an axis: the same on all three everywhere but the forest
 let tickDt = 0; // the tick being stepped, for what a surface takes from a body lying on it
+const _hn = V3(), _hL = V3(), _hm = V3(), _hw = V3(), _hx = V3(), _hv = V3(), _hrs = V3(), _hro = V3(), _hp = V3(), _hq = V3(), _hz = V3();
 const tmpN = V3(), _v = V3(), _v2 = V3(), _t = V3(), _j = V3(), _r = V3(), _w = V3(), _c = V3(), _a = V3(), _dq = new THREE.Quaternion();
 
 // a body holding a surface is anchored to the room: it takes any impulse and does not move
@@ -40,7 +41,9 @@ export const poseInertia = s => s.tucked ? SPIN.tuck : s.wantGrab && !s.contact 
 function liveSpin(s, dt) {
   const I = poseInertia(s); if (I !== s.I) { s.spin.multiplyScalar(s.I / I); s.I = I; }
   const w = s.spin.length();
-  if (w < 1e-4) { if (s.tq.w < 0.9999) qSlerp(s.tq, _dq.identity(), Math.min(1, 8 * dt)); return; }
+  // in a grip the one held turns with the pair and keeps the turn; the holder's body is his look, which is what the pair follows, so his suit rights itself to it
+  if (s.hold) { if (s.tq.w < 0.9999) qSlerp(s.tq, _dq.identity(), Math.min(1, 8 * dt)); return; }
+  if (w < 1e-4) { if (!s.heldBy && s.tq.w < 0.9999) qSlerp(s.tq, _dq.identity(), Math.min(1, 8 * dt)); return; }
   qAxisAngle(_dq, _v.copy(s.spin).divideScalar(w), w * dt); s.tq.premultiply(_dq).normalize();
 }
 const stopSpin = s => { s.spin.set(0, 0, 0); };
@@ -371,6 +374,8 @@ export function physicsStep(dt) {
   for (let i = 0; i < n; i++) { const a = list[i]; if (a.dormant) continue; for (let j = i + 1; j < n; j++) { const b = list[j];
     if (b.dormant || a.hold === b || b.hold === a || (a.block && a.block === b.block)) continue;
     const dx = b.pos.x - a.pos.x, dy = b.pos.y - a.pos.y, dz = b.pos.z - a.pos.z; const d2 = dx * dx + dy * dy + dz * dz;
+    // two just out of a grip are closer than the bump's round size (a hand's reach, the drawn suits clear of each other): they are not thrown apart for it, only once clear of it do they bump again
+    if (a.clearOf === b || b.clearOf === a) { if (d2 >= 4 * BODY_R * BODY_R) { if (a.clearOf === b) a.clearOf = null; if (b.clearOf === a) b.clearOf = null; } continue; }
     if (d2 >= 4 * BODY_R * BODY_R || d2 < 1e-6) continue;
     const d = Math.sqrt(d2), pen = 2 * BODY_R - d; tmpN.set(dx / d, dy / d, dz / d);
     const ia = contactInvMass(a, tmpN, invMass(a)), ib = contactInvMass(b, tmpN, invMass(b)), it = ia + ib; if (!it) continue;
@@ -386,60 +391,140 @@ export function physicsStep(dt) {
   holdStep(dt);
 }
 
-/* a grip on another body, frozen or live: carrying a shield, or a clinch. The pair shares one velocity from the moment of the catch and
-   turns about a shared centre at a limited rate, so a shield has weight: turning it swings you too. Angular momentum is the pair's,
-   from how the catch happened; turning it or climbing round it spins the two bodies the other way, so the total stays what it was.
+/* a grip on another body, frozen or live: carrying a shield, or a clinch. The holder's hand closes on a point of the other suit, and from then the two are one rigid
+   body joined there: one velocity and one turn (w) for the pair, both bodies turning with it. The pair's angular momentum about its middle is read each tick off the
+   bodies themselves (how they move about the middle, and their own spin), so whatever pushed either body since (a shot, a reel, a wall, a third body) moves and
+   turns the pair by where it landed. The pilots turn it with their muscles: the holder toward his look (or climbing round), the one held twisting with the move keys.
+   Each is a torque against the pair's inertia, and its reaction stays in the two bodies (Lr), so what the catch and the hits gave the pair is kept.
    Holding a surface takes the pair's motion into the room instead */
-const pairI = (h) => h.mu * HOLD.grip * HOLD.grip;
+const ownI = b => b.full ? b.mass * INERTIA : b.I;
+// the pair's inertia applied to v, or its inverse: along the line between the centres only the bodies' own; across it the line's mu d^2 as well. out may be v
+function pairApply(h, Is, v, inv, out) {
+  const d2 = h.d.lengthSq(); _hn.copy(h.d).divideScalar(Math.sqrt(d2)); const al = v.dot(_hn), Iq = h.mu * d2 + Is;
+  return out.copy(v).addScaledVector(_hn, -al).multiplyScalar(inv ? 1 / Iq : Iq).addScaledVector(_hn, inv ? al / Is : al * Is);
+}
+// the turn the holder asks for: climbing, if he climbs; otherwise his hand round to where he looks, no faster than HOLD.turn, and slowing in time to stop there with the torque he has (a)
+function holdAsk(s, h, a, dt, out) {
+  if (h.climb.lengthSq() > 1e-6) return out.copy(h.climb);
+  _hn.copy(h.u); _a.copy(s.aim).normalize(); out.crossVectors(_hn, _a); const sn = out.length(), ang = Math.atan2(sn, _hn.dot(_a));
+  const rate = Math.min(HOLD.turn, Math.sqrt(2 * a * ang), ang / dt);
+  if (sn > 1e-6) return out.multiplyScalar(rate / sn);
+  if (ang > 3) return out.copy(s.up).addScaledVector(_hn, -s.up.dot(_hn)).setLength(HOLD.turn);
+  return out.set(0, 0, 0);
+}
+// the held suit as the hand finds it (HOLD.body, the suit as drawn: a capsule along its up), and how far a point x is from its axis, the axis's nearest point into q
+const _ca = V3(), _cb = V3(), _cx = V3(), _cp = V3(), _cq = V3(), _cs = V3(), _cqq = new THREE.Quaternion();
+function suitAxis(o) { _cx.set(0, 1, 0).applyQuaternion(_cqq.copy(o.q).multiply(o.tq)); _ca.copy(o.pos).addScaledVector(_cx, HOLD.body[0]); _cb.copy(o.pos).addScaledVector(_cx, HOLD.body[1]); }
+const offAxis = (x, q) => { _cx.subVectors(_cb, _ca); const t = Math.max(0, Math.min(1, _cx.dot(_cp.subVectors(x, _ca)) / _cx.lengthSq())); q.copy(_ca).addScaledVector(_cx, t); return x.distanceTo(q); };
+const onSuit = (x, out) => { offAxis(x, _cq); _cs.subVectors(x, _cq); if (_cs.lengthSq() < 1e-12) _cs.set(1, 0, 0); return out.copy(_cq).addScaledVector(_cs.normalize(), HOLD.waist); };
+// where a look from c along a (unit) first meets the suit, or the point of the suit nearest that look (world, into out). How far the look is from the axis is convex along it,
+// so a ternary search finds its nearest pass and a bisection the first point inside before it
+function gripPoint(o, c, a, out) {
+  suitAxis(o); const at = t => offAxis(_cs.copy(c).addScaledVector(a, t), _cq);
+  if (at(0) <= HOLD.waist) return onSuit(c, out); // (a hand already inside the suit takes its nearest side)
+  let lo = 0, hi = c.distanceTo(o.pos) + 2; for (let i = 0; i < 40; i++) { const m1 = lo + (hi - lo) / 3, m2 = hi - (hi - lo) / 3; if (at(m1) < at(m2)) hi = m2; else lo = m1; }
+  let t = (lo + hi) / 2; if (at(t) <= HOLD.waist) { let a0 = 0; for (let i = 0; i < 40; i++) { const m = (a0 + t) / 2; if (at(m) > HOLD.waist) a0 = m; else t = m; } }
+  return onSuit(_v.copy(c).addScaledVector(a, t), out);
+}
+// what a hand closing on o would have to hold on the catch's tick, as holdStep reads a grip's load (N m): o's swing round the pair's middle and its own spin, each changed in one tick to make
+// the two one body, the pull apart it must stop (at HOLD.palm of lever), and the share of o's twist (the move keys of one who would be held) the pair's other end must take.
+// r: o from s, mu: the pair's reduced mass, L0: the pair's angular momentum about its middle
+const _k1 = V3(), _k2 = V3(), _k3 = V3(), _k4 = V3();
+function catchLoad(s, o, r, mu, L0) {
+  const fixedS = anchored(s), M = s.mass + o.mass, Is = ownI(s) + ownI(o), w = fixedS ? _k1.set(0, 0, 0) : pairApply({ d: r, mu }, Is, L0, true, _k1);
+  const vm = fixedS ? _k2.set(0, 0, 0) : _k2.copy(s.vel).multiplyScalar(s.mass).addScaledVector(o.vel, o.mass).divideScalar(M), ro = _k3.copy(r); if (!fixedS) ro.multiplyScalar(s.mass / M);
+  const after = _k4.crossVectors(w, ro).add(vm).sub(o.vel); // o's velocity once caught, against what it has
+  const pull = Math.max(0, -o.mass * after.dot(_hn.copy(r).normalize()));
+  // the hand swings o round the middle and stops its own spin at once, two separate holds: a body orbiting one way and spinning the other is not an easy catch because the two cancel
+  const orbit = _hq.crossVectors(ro, after).multiplyScalar(o.mass).length(), spin = _hz.subVectors(w, o.spin).length() * ownI(o);
+  let twist = 0; const c = o.full || o.orb ? null : o.pilot != null ? W.pilots[o.pilot] && W.pilots[o.pilot].cmd : o.ai && o.ai.cmd;
+  if (c && c.move) { const len = Math.min(1, Math.hypot(c.move[0], c.move[1])); if (len >= 0.05) { const Io = o.mass * ro.lengthSq() + ownI(o), Ip = fixedS ? Io : mu * r.lengthSq() + Is; twist = HOLD.twist * len * Math.max(0, 1 - Io / Ip); } }
+  return (orbit + spin + pull * HOLD.palm) / STEP + twist;
+}
 export function grabBody(s, o) {
   if (!o || o.mount != null || s.mount != null) return false; // (a gunner is the gun's: nobody takes hold of him at it, and he takes hold of nobody)
   if (s.hold || !o || o.dormant || o.heldBy || o.hold === s || s.heldBy || o.inHand || s.inHand) return false; // (one in a giant's fist is the giant's: nobody else holds them, and they hold nobody)
+  _t.subVectors(o.vel, s.vel); if (_t.dot(_r.subVectors(o.pos, s.pos)) > 0 && _t.lengthSq() > HOLD.chase * HOLD.chase) return false; // a hand cannot close on a body leaving faster than it reaches
   const live = !o.full && !o.orb, M = s.mass + o.mass, mu = s.mass * o.mass / M;
-  const dir = _v.subVectors(o.pos, s.pos), dist = dir.length(); if (dist < 1e-6) dir.copy(s.aim); else dir.divideScalar(dist);
-  // the catch: L = mu x (separation x closing velocity), about the shared centre. Only if neither holds the room
-  _t.subVectors(o.vel, s.vel); _r.subVectors(o.pos, s.pos); const L0 = anchored(s) || anchored(o) ? V3() : _r.cross(_t).multiplyScalar(mu).clone();
+  // where the hand closes: the first point of the drawn suit on the holder's look from his shoulders, or the point of it nearest that look (p, from the held one's middle). His hand is
+  // HOLD.arm out from his shoulders toward it (u), so the joint (d, centre to centre) is his shoulders, his arm and the point; a grip caught further out is drawn in (lag) at HOLD.pull
+  const c = V3().copy(s.up).multiplyScalar(HOLD.shoulder); _t.copy(s.pos).add(c); _a.copy(s.aim).normalize(); const P = gripPoint(o, _t, _a, V3()), p = V3().subVectors(P, o.pos);
+  const u = V3().subVectors(P, _t); if (u.lengthSq() < 1e-9) u.copy(_a); u.normalize();
+  _r.subVectors(o.pos, s.pos); const lag = V3().copy(_r).sub(c).addScaledVector(u, -HOLD.arm).add(p);
+  if (_r.lengthSq() < 0.01) { u.copy(_a); p.copy(c).addScaledVector(_a, -HOLD.waist); lag.set(0, 0, 0); _r.copy(c).addScaledVector(u, HOLD.arm).sub(p); } // (two bodies in one place, put there by hand: held square on along the look at the joint's own length, or there is no line between them to turn about)
+  // the catch: L = mu x (separation x closing velocity) about the shared middle, and the two bodies' own spin. Only if neither holds the room
+  const fixed = anchored(s) || anchored(o); _t.subVectors(o.vel, s.vel); const L0 = fixed ? V3() : _r.clone().cross(_t).multiplyScalar(mu).addScaledVector(s.spin, ownI(s)).addScaledVector(o.spin, ownI(o));
+  if (!anchored(o) && catchLoad(s, o, _r, mu, L0) > HOLD.gripMax) return false; // a hand closes only on what it could hold: a body still turning against it, or twisting, slips through it
   s.hold = o; o.heldBy = s; s.crawl = null; s.swing = null; s.absorb = null; o.crawl = null; o.grab = false; o.swing = null; o.absorb = null;
-  s.holdS = { dir: dir.clone(), L0, mu, w: V3(), wb: V3(), until: live && o.army.side !== s.army.side ? W.time + HOLD.clinch : Infinity, t: W.time, climb: V3() };
-  o.spin.set(0, 0, 0);
+  const h = s.holdS = { d: _r.clone(), c, u, p, lag, mu, L0: L0.clone(), L: L0, Lr: V3(), w: V3(), qb: o.q.clone(), until: live && o.army.side !== s.army.side ? W.time + HOLD.clinch : Infinity, t: W.time, climb: V3(), twist: V3() };
+  // from the catch on, both move as one body: the pair's velocity, and the turn the catch's L gives it, round its middle
+  pairApply(h, ownI(s) + ownI(o), L0, true, h.w);
+  _v.copy(s.vel).multiplyScalar(s.mass).addScaledVector(o.vel, o.mass).divideScalar(M);
+  if (!fixed) { s.vel.copy(_v).add(_w.crossVectors(h.w, _a.copy(h.d).multiplyScalar(-o.mass / M))); o.vel.copy(_v).add(_w.crossVectors(h.w, _a.copy(h.d).multiplyScalar(s.mass / M))); s.spin.copy(h.w); o.spin.copy(h.w); }
+  else o.spin.set(0, 0, 0);
   emit('hold', { id: s.id, body: o.id, live });
   return true;
 }
-// what the grip is carrying around right now: for the tests, and for what a release hands back
-export const holdAngular = s => { const h = s.holdS; return h ? V3().copy(h.w).multiplyScalar(pairI(h)).addScaledVector(h.wb, 2 * SPIN.normal) : V3(); };
+// what the grip is carrying around its middle right now, the pair's turn and what the muscles hold against it: for the tests, and for what a release hands back
+export const holdAngular = s => { const h = s.holdS; return h ? V3().copy(h.L).add(h.Lr) : V3(); };
 export function releaseBody(s) {
-  const o = s.hold; if (!o) return; const h = s.holdS; s.hold = null; o.heldBy = null; s.holdS = null;
+  const o = s.hold; if (!o) return; const h = s.holdS; s.hold = null; o.heldBy = null; s.holdS = null; s.clearOf = o;
   if (h && !anchored(s) && !anchored(o)) {
-    // both leave as they were moving: the pair's velocity, plus the turn of the line between them
-    const M = s.mass + o.mass; _a.copy(h.dir).multiplyScalar(HOLD.grip); _w.crossVectors(h.w, _a);
-    s.vel.addScaledVector(_w, -o.mass / M); o.vel.addScaledVector(_w, s.mass / M);
-    for (const b of [s, o]) { b.spin.copy(h.wb); if (!b.full && b.spin.lengthSq() > SPIN.max * SPIN.max) b.spin.setLength(SPIN.max); }
+    // both leave as they are moving (their velocities carry the pair's turn), with no push of their own: the muscles are inside the pair, so its angular momentum about
+    // its middle, what the catch and the hits gave it (h.L + h.Lr), leaves whole: what the two velocities do not carry round the middle, the two bodies keep as an even spin.
+    // No cap on it: a cap would take angular momentum out of the room, and it is bounded anyway by what the pair carried
+    const M = s.mass + o.mass, Is = ownI(s) + ownI(o); _hv.copy(s.vel).multiplyScalar(s.mass).addScaledVector(o.vel, o.mass).divideScalar(M); _c.copy(s.pos).multiplyScalar(s.mass).addScaledVector(o.pos, o.mass).divideScalar(M);
+    _hL.copy(h.L).add(h.Lr);
+    for (const b of [s, o]) _hL.sub(_hx.crossVectors(_hp.subVectors(b.pos, _c), _hq.subVectors(b.vel, _hv)).multiplyScalar(b.mass));
+    _hL.divideScalar(Is); s.spin.copy(_hL); o.spin.copy(_hL);
   }
   emit('release', { id: s.id, body: o.id });
 }
+// a muscle's torque t (in place) at the pair's turn w: whole against the turn or across it, nothing once the pair already turns its way at HOLD.turn, as legs fade with speed
+function fadeTorque(t, w) { const n = t.length(); if (n < 1e-9) return t; const along = w.dot(t) / n; return along > 0 ? t.multiplyScalar(Math.max(0, 1 - along / HOLD.turn)) : t; }
 function holdStep(dt) {
   for (const s of W.soldiers) {
     const o = s.hold; if (!o) continue; const h = s.holdS;
     if (s.full || s.fr.arms || s.dormant || o.dormant || s.pos.distanceToSquared(o.pos) > 36 || W.time > h.until) {
       const timedOut = W.time > h.until && !s.full; releaseBody(s);
-      if (timedOut) { s.gripT = W.time + 2; _a.subVectors(s.pos, o.pos).normalize(); s.vel.addScaledVector(_a, 1.5); o.vel.addScaledVector(_a, -1.5); emit('breakaway', { id: s.id, body: o.id }); }
+      // a clinch that runs out opens the hand and nothing more: the two leave as the joint was moving them (no shove apart from nowhere), and the hand waits before it closes again
+      if (timedOut) { s.gripT = W.time + 2; emit('breakaway', { id: s.id, body: o.id }); }
       continue;
     }
-    const fixedS = anchored(s), fixedO = anchored(o), M = s.mass + o.mass;
-    if (fixedS || fixedO) { s.vel.set(0, 0, 0); o.vel.set(0, 0, 0); }
-    else { _v.copy(s.vel).multiplyScalar(s.mass).addScaledVector(o.vel, o.mass).divideScalar(M); s.vel.copy(_v); o.vel.copy(_v); }
-    // the turn asked for: climbing, if the pilot is climbing; otherwise round to where the holder looks, no faster than HOLD.turn
-    if (h.climb.lengthSq() > 1e-6) _c.copy(h.climb);
-    else { _c.crossVectors(h.dir, _a.copy(s.aim).normalize()); const sn = _c.length(), ang = Math.atan2(sn, h.dir.dot(s.aim)); if (sn > 1e-6) _c.multiplyScalar(Math.min(HOLD.turn, ang / dt) / sn); else if (ang > 3) _c.set(s.up.x, s.up.y, s.up.z).multiplyScalar(HOLD.turn); else _c.set(0, 0, 0); }
-    if (fixedS || fixedO) { h.w.copy(_c); h.wb.set(0, 0, 0); }
-    else {
-      // whole pair turning at L/I, plus the asked-for turn; the bodies take the difference, and the total stays L0
-      const Ib = 2 * SPIN.normal, Ip = pairI(h); h.w.copy(h.L0).divideScalar(Ip + Ib).add(_c); h.wb.copy(h.L0).addScaledVector(h.w, -Ip).divideScalar(Ib);
-    }
+    const fixedS = anchored(s), fixedO = anchored(o), M = s.mass + o.mass, Is = ownI(s) + ownI(o);
+    _hrs.copy(h.d).multiplyScalar(-o.mass / M); _hro.copy(h.d).multiplyScalar(s.mass / M); // each centre from the pair's middle
+    // the pair's angular momentum: with a hand on the room, what its turn is (the room takes the rest); a holder crawling along a surface, what it was (the hands on the
+    // surface move the pair, they do not turn it); otherwise off the bodies, which have moved as one since the last tick but for what pushed them
+    if (fixedS || fixedO) pairApply(h, Is, h.w, false, _hL);
+    else { _hv.copy(s.vel).multiplyScalar(s.mass).addScaledVector(o.vel, o.mass).divideScalar(M); if (s.crawl && s.contact) _hL.copy(h.L); else
+      _hL.crossVectors(_hrs, _t.subVectors(s.vel, _hv)).multiplyScalar(s.mass).addScaledVector(_j.crossVectors(_hro, _t.subVectors(o.vel, _hv)), o.mass).addScaledVector(s.spin, ownI(s)).addScaledVector(o.spin, ownI(o)); }
+    // the muscles, two torques on the pair that add: the one held twists with his (HOLD.twist), the holder steers toward what he asks with his (HOLD.torque, catching up over
+    // HOLD.react), each fading as the pair already turns its way. Neither knows what the other does this tick, so the pair turns by what is left between them
+    pairApply(h, Is, _hL, true, _hw); fadeTorque(_hm.copy(h.twist), _hw);
+    holdAsk(s, h, HOLD.torque / (h.mu * h.d.lengthSq() + Is), dt, _hx).sub(_hw); pairApply(h, Is, _hx, false, _hx).divideScalar(HOLD.react);
+    if (_hx.lengthSq() > HOLD.torque * HOLD.torque) _hx.setLength(HOLD.torque);
+    _hx.add(_hm).multiplyScalar(dt); h.L.copy(_hL).add(_hx); pairApply(h, Is, h.L, true, h.w); h.twist.set(0, 0, 0);
+    if (fixedS || fixedO) h.Lr.set(0, 0, 0); else h.Lr.sub(_hx);
+    // the held body's share of the turn before the joint moves it, for what the hand must hold (below)
+    _hp.copy(fixedS ? h.d : _hro); const vm = fixedS ? _hz.set(0, 0, 0) : _hv; _hq.crossVectors(_hp, _t.subVectors(o.vel, vm)).multiplyScalar(o.mass).addScaledVector(o.spin, ownI(o)).addScaledVector(_hm, dt);
     const w = h.w.length();
-    if (w > 1e-5) { qAxisAngle(_dq, _a.copy(h.w).divideScalar(w), w * dt); h.dir.applyQuaternion(_dq).normalize(); if (o.full) { o.q.premultiply(_dq).normalize(); o.up.set(0, 1, 0).applyQuaternion(o.q); o.fwd.set(0, 0, 1).applyQuaternion(o.q); } }
-    if (fixedS) o.pos.copy(s.pos).addScaledVector(h.dir, HOLD.grip);
-    else if (fixedO) s.pos.copy(o.pos).addScaledVector(h.dir, -HOLD.grip);
-    else { _c.copy(s.pos).multiplyScalar(s.mass).addScaledVector(o.pos, o.mass).divideScalar(M); s.pos.copy(_c).addScaledVector(h.dir, -HOLD.grip * o.mass / M); o.pos.copy(_c).addScaledVector(h.dir, HOLD.grip * s.mass / M); }
+    if (w > 1e-9) { qAxisAngle(_dq, _a.copy(h.w).divideScalar(w), w * dt); for (const v of [h.c, h.u, h.p, h.lag]) v.applyQuaternion(_dq); h.qb.premultiply(_dq).normalize(); if (o.full) { o.q.premultiply(_dq).normalize(); o.up.set(0, 1, 0).applyQuaternion(o.q); o.fwd.set(0, 0, 1).applyQuaternion(o.q); } }
+    // the arms draw a body caught further out in to the grip
+    const lag = h.lag.length(); if (lag > 1e-9) h.lag.multiplyScalar(Math.max(0, lag - HOLD.pull * dt) / lag);
+    h.d.copy(h.c).addScaledVector(h.u, HOLD.arm).sub(h.p).add(h.lag); if (lag > 1e-9 && !fixedS && !fixedO) pairApply(h, Is, h.L, true, h.w); // (drawn in, the pair turns faster with the same angular momentum)
+    _hrs.copy(h.d).multiplyScalar(-o.mass / M); _hro.copy(h.d).multiplyScalar(s.mass / M);
+    // what the hand holds: the torque it hands the held body about the pair's middle, and the force pulling the two apart (at HOLD.palm of lever). More than HOLD.gripMax and
+    // it slips: both go on as they were before the joint took this tick, each with its share of the turn. Whatever asked it (a twist against a holder who fights it, a cut, a push)
+    if (!fixedO) {
+      _hp.copy(fixedS ? h.d : _hro); _t.crossVectors(h.w, _hp); _j.crossVectors(_hp, _t).multiplyScalar(o.mass).addScaledVector(h.w, ownI(o)).sub(_hq);
+      _a.copy(h.d).normalize(); const pull = Math.max(0, -o.mass * _t.add(vm).sub(o.vel).dot(_a)), load = (_j.length() + pull * HOLD.palm) / dt;
+      if (load > HOLD.gripMax) { emit('slip', { id: s.id, body: o.id, load: Math.round(load) }); releaseBody(s); collide(o); collide(s); continue; }
+    }
+    // the bodies where the joint puts them, moving and turning as the pair does
+    if (fixedS) { o.pos.copy(s.pos).add(h.d); s.vel.set(0, 0, 0); o.vel.crossVectors(h.w, h.d); s.spin.set(0, 0, 0); o.spin.copy(h.w); }
+    else if (fixedO) { s.pos.copy(o.pos).sub(h.d); o.vel.set(0, 0, 0); s.vel.crossVectors(h.d, h.w); o.spin.set(0, 0, 0); s.spin.copy(h.w); }
+    else { _c.copy(s.pos).multiplyScalar(s.mass).addScaledVector(o.pos, o.mass).divideScalar(M); s.pos.copy(_c).add(_hrs); o.pos.copy(_c).add(_hro);
+      s.vel.copy(_hv).add(_w.crossVectors(h.w, _hrs)); o.vel.copy(_hv).add(_w.crossVectors(h.w, _hro)); s.spin.copy(h.w); o.spin.copy(h.w); }
     collide(o); collide(s); // neither can pass through a wall or a star
   }
 }

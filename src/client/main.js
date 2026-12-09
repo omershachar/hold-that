@@ -20,6 +20,7 @@ import { myPick, picksFor, armToSend, kitLine } from './arms.js';
 import { roomPlan, roomFacts, planSvg, armsCard, weaponIcon, ROOM_IDS, ARMS_IDS } from './chooser.js';
 import { MODE_IDS, cleanPick, modeFacts, startPlan, sizes, modePic, teamPic, stepTeam, fightTeams, TEAM_MIN, TEAM_MAX } from './setupscreen.js';
 import { viewFov } from './view.js';
+import { turnSince, withoutRoll, heldSide, GRIP_VIEW, clearAlong, gripEase, gripFront } from './heldview.js';
 import { SHOWREEL } from '../sim/index.js';
 import { makeDirector, reelClips, reelPicked, clipWorld, catchUp, makeRig, rigStep, reelLens, reelFirst, REEL_SECONDS } from './reel.js';
 import { LASTKILL, makeRecord, recordBegin, ownConfig, recordSnap, recordTick, recordEvents, recordEnd, recordClose, replayPlan, replayShot, replayStart, replayStep, clipType, clipName, clipSize, clipBits } from './lastkill.js';
@@ -552,7 +553,8 @@ function buildCommand() {
 const ASSIST_DEG = 3.5, _ae = V3(), _aa = V3(), _at = V3();
 function assistAim(c) {
   const s = mySoldier(); if (!s || !isActive(s)) return;
-  camera.getWorldPosition(_ae); _aa.fromArray(c.aim); let best = null, bc = Math.cos(ASSIST_DEG * Math.PI / 180);
+  // from the eye, not the view stepped back in a grip
+  if (GRIP_CAM.k > 0) _ae.copy(GRIP_CAM.eye); else camera.getWorldPosition(_ae); _aa.fromArray(c.aim); let best = null, bc = Math.cos(ASSIST_DEG * Math.PI / 180);
   for (const m of world.soldiers) {
     if (m.army.side === s.army.side || m.dormant || !isActive(m)) continue;
     _at.copy(m.pos).addScaledVector(m.up, 0.25).sub(_ae); const d = _at.length(); if (d > 90 || d < 0.5) continue;
@@ -830,7 +832,7 @@ function handleEvents() {
         if (s === mine) { log(`${label(by)} thawed you.`, 'ours'); $('frozenbanner').hidden = true; } else if (by === mine) log(`You thawed ${label(s)}.`, 'gold');
         break;
       }
-      case 'hold': if (world.soldiers[e.id] === mine) log(`Carrying ${label(world.soldiers[e.body])}. It takes the shots; push off it to send it away.`, 'ours'); break;
+      case 'hold': if (world.soldiers[e.id] === mine) log(`Carrying ${label(world.soldiers[e.body])}. It takes the shots; push off it to send it away.`, 'ours'); else if (world.soldiers[e.body] === mine) log(say(WORDS.hud.held.log, { who: label(world.soldiers[e.id]) }), 'enemy'); break;
       case 'flag': {
         const s = e.by >= 0 ? world.soldiers[e.by] : null, ours = e.side === mySide();
         if (e.what === 'captured') { Audio.fanfare(!ours); frostBurst(world.flags[mySide()].home.clone(), 40); }
@@ -1275,7 +1277,8 @@ function mapGiants(g, sx, sz) { for (const gi of world.giants || []) { const r =
 const _eye = V3(), _aim = V3(), _hitP = V3(), _pv = V3();
 function updateAim() {
   const s = mySoldier(), out = !isActive(s);
-  camera.getWorldPosition(_eye); aimForward(_aim);
+  // in a grip the view is stepped back: the aim is still from the eye
+  if (GRIP_CAM.k > 0) _eye.copy(GRIP_CAM.eye); else camera.getWorldPosition(_eye); aimForward(_aim);
   // target readout
   const tg = $('target'), cross = $('cross');
   const c = out ? { hit: null } : probe(world, _eye, _aim, myPilot);
@@ -1358,7 +1361,7 @@ function updateHud(dt) {
   { const on = !!s.whip && state.mode === 'play', chip = $('whipchip'); chip.hidden = !on; if (on) chip.lastChild.textContent = Math.max(0, s.whip.until - world.time).toFixed(1); }
   updateLineMarks(s, dt);
   updateStrikeCue(s);
-  updateHint(s); updateGunHud(s); updateStrip(s);
+  updateHint(s); updateHeld(s); updateGunHud(s); updateStrip(s);
   $('legsV').textContent = s.fr.legs ? (world.blades.some(b => b.state === 'in' && b.in === s && b.part === 'legs') ? 'Blade in them' : gs('Frozen shield')) : P.tucked ? 'Tucked' : 'Free'; $('legsV').className = s.fr.legs ? 'f' : '';
   const down = V3(0, -1, 0).applyQuaternion(P.bodyQ); const toGate = V3().subVectors(ENEMY_GATE, s.pos).normalize(); const dd = down.dot(toGate);
   $('downV').textContent = dd > 0.85 ? 'Enemy gate' : dd < -0.85 ? 'Own gate (!)' : Math.abs(down.y) > 0.85 ? (down.y < 0 ? 'Floor' : 'Ceiling') : 'A wall'; $('downV').className = dd > 0.85 ? '' : 'w';
@@ -1495,9 +1498,35 @@ function arenaMarkers(s) {
 }
 
 /* ================= camera ================= */
+/* held by another suit, the view turns with the pair, so the one holding stays where he was on the screen; the holder's own view is his look, which the pair follows.
+   The turn is read off the held suit's tumble (s.tq), which the sim and a mirror both turn with the pair, frame to frame; the Motion setting down takes its roll out */
+const HELD_VIEW = { by: -1, was: new THREE.Quaternion() }, _heldQ = new THREE.Quaternion(), _heldF = V3();
+function heldView(s) {
+  const by = s.heldBy && !s.full && state.mode === 'play' && !state.watching ? s.heldBy.id : -1;
+  if (by < 0 || by !== HELD_VIEW.by) { HELD_VIEW.by = by; HELD_VIEW.was.copy(s.tq); return; }
+  turnSince(_heldQ, s.tq, HELD_VIEW.was); HELD_VIEW.was.copy(s.tq); if (_heldQ.w > 1 - 1e-12) return;
+  if (!SET.motion) withoutRoll(_heldQ, _heldQ, aimForward(_heldF));
+  P.bodyQ.premultiply(_heldQ); if (P.setDown) { P.setDown.from.premultiply(_heldQ); P.setDown.to.premultiply(_heldQ); }
+}
+/* in a grip, held or holding, the view steps back behind your eye (heldview.js GRIP_VIEW) and comes back to it once the grip is over and the other suit is clear: at
+   contact range the other suit's chest was all the eye could see. It still looks down your aim, at the other suit's distance along it, so the crosshair is on the line the cut
+   follows. Your own suit is not drawn, as ever, and your hands stay in front of the view. GRIP_CAM.eye: the eye itself, which the aiming aids read (updateAim); with: the suit
+   of the last grip */
+const GRIP_CAM = { k: 0, ahead: 1.5, eye: V3(), with: null }, _gcv = V3(), _gcw = V3(), _gcq = new THREE.Quaternion();
+function gripView(s, dt) {
+  GRIP_CAM.eye.copy(camera.position);
+  const live = !s.full && state.mode === 'play' && !state.watching, g = live ? s.hold || s.heldBy : null; if (g) GRIP_CAM.with = g; else if (!live) GRIP_CAM.with = null;
+  const w = GRIP_CAM.with, o = g || (w && w.pos.distanceTo(s.pos) < GRIP_VIEW.clear ? w : null); if (!o) GRIP_CAM.with = null;
+  aimForward(_gcw); GRIP_CAM.k = gripEase(GRIP_CAM.k, o ? gripFront(_gcv.subVectors(o.rpos || o.pos, camera.position).normalize().dot(_gcw)) : 0, dt, !!SET.motion); if (GRIP_CAM.k < 0.002) { GRIP_CAM.k = 0; return; }
+  if (o) GRIP_CAM.ahead += (clamp(_gcv.subVectors(o.rpos || o.pos, camera.position).dot(_gcw), GRIP_VIEW.near, GRIP_VIEW.far) - GRIP_CAM.ahead) * Math.min(1, dt * 4);
+  const k = GRIP_CAM.k, e = k * k * (3 - 2 * k); _gcv.set(GRIP_VIEW.right, GRIP_VIEW.up, GRIP_VIEW.back).applyQuaternion(camera.quaternion); const want = _gcv.length(); _gcv.divideScalar(want);
+  camera.position.addScaledVector(_gcv, clearAlong(camera.position, _gcv, want * e, world.stars, H, world.round ? SPHERE_R : 0));
+  _gcv.copy(GRIP_CAM.eye).addScaledVector(_gcw, GRIP_CAM.ahead).sub(camera.position).normalize(); camera.quaternion.premultiply(_gcq.setFromUnitVectors(_gcw, _gcv));
+}
 function updateCamera(dt) {
   const s = mySoldier(); if (!s) return;
   if (SET.rollKeys && state.mode === 'play' && !state.paused) { const r = (held(keys, 'rollR') ? 1 : 0) - (held(keys, 'rollL') ? 1 : 0); if (r) roll(r * ROLL_RATE * dt); }
+  heldView(s);
   if (P.setDown) { P.setDown.t = Math.min(1, P.setDown.t + dt / 0.6); const e = 1 - Math.pow(1 - P.setDown.t, 3); P.bodyQ.copy(P.setDown.from).slerp(P.setDown.to, e).multiply(P.setDown.extra); if (P.setDown.t >= 1) P.setDown = null; }
   const up = _v.set(0, 1, 0).applyQuaternion(P.bodyQ);
   camera.position.copy(s.rpos || s.pos).addScaledVector(up, EYE);
@@ -1505,6 +1534,7 @@ function updateCamera(dt) {
   // the fold you feel on landing: the view dips toward the surface and comes back
   P.dip += ((s.absorb ? 0.32 : 0) - P.dip) * Math.min(1, dt * 12); if (P.dip > 0.005 && s.contact && SET.motion) camera.position.addScaledVector(s.contact.n, -P.dip);
   camera.quaternion.copy(P.bodyQ).multiply(_q.setFromAxisAngle(X_AXIS, P.pitch));
+  gripView(s, dt);
   if (s.inHand && world.giants && SET.motion) { const g = world.giants[s.inHand.giant]; if (g) { _v2.set(g.pos.x, g.pos.y + 13.9 * g.sc, g.pos.z); _m4.lookAt(camera.position, _v2, Y_AXIS); _q2.setFromRotationMatrix(_m4); camera.quaternion.slerp(_q2, 0.85); } } // in a giant's fist: you are made to look at it
   // speed under gravity (the forest): the view widens, thin lines stream past and the wind rises; a rope that starts to pull jolts the view. The motion setting off keeps only the wind
   const fast = gravOn() && state.mode === 'play' && !state.paused, feel = speedFeel(fast ? s.vel.length() : 0, !!SET.motion);
@@ -2465,6 +2495,17 @@ function lesson(s, stunned) {
   return k && say(WORDS.grav.lessons[k]);
 }
 const hooked = s => world.soldiers.some(o => o !== s && ((o.line && o.line.body === s) || (o.line2 && o.line2.body === s))); // the mirror has no hookedBy: it asks the ropes
+/* held by another suit: a bar that says by whom and the two ways out (it is not a hint: it shows with the hints off), and a band on the edge of the screen
+   the one holding is on. From where the holder is, which a mirror has too; the view turns with the pair (heldView), so the band stays on its side */
+const _heldV = V3(), _heldI = new THREE.Quaternion();
+function updateHeld(s) {
+  const by = s.heldBy && !s.full && !state.watching ? s.heldBy : null, bar = $('heldbar'), edge = $('heldedge');
+  if (bar.hidden !== !by) bar.hidden = edge.hidden = !by; if (!by) { bar.dataset.k = ''; return; }
+  const foe = by.army.side !== s.army.side, k = `${by.id} ${form()} ${foe}`;
+  if (bar.dataset.k !== k) { bar.dataset.k = k; $('heldT').textContent = gs(say(WORDS.hud.held.t, { who: label(by) })); $('heldS').innerHTML = say(WORDS.hud.held.s); bar.classList.toggle('friend', !foe); edge.classList.toggle('friend', !foe); }
+  _heldV.subVectors(by.rpos || by.pos, camera.position).applyQuaternion(_heldI.copy(camera.quaternion).invert());
+  const side = heldSide(_heldV.x, _heldV.y); if (edge.dataset.side !== side) edge.dataset.side = side;
+}
 function updateHint(s) {
   const h = $('hint'); let t = '';
   if (SET.hints && (!isTouch || input.pad || $('prompt').hidden) && isActive(s)) { // a phone has room for one or the other: under a prompt, the hint would sit on the crosshair
@@ -2475,7 +2516,7 @@ function updateHint(s) {
     if (gun || mountable(world, s)) t = ''; // the machine gun has its own prompt and panel (updateGunHud), on whether or not the hints are
     else if (world.gravity > 0 && !s.heldBy && !s.block && !s.hold && !s.guard) t = lesson(s, world.tick < s.stunT) || gravHint(s, world.tick < s.stunT); // a room with gravity has its own few moves
     else if (drift) t = h(H.letGo);
-    else if (s.heldBy) t = h(H.shove);
+    else if (s.heldBy) t = ''; // the held bar says it (updateHeld)
     else if (s.block) t = h((s.block.lead ? s.block.lead === s : s.blockLead) ? H.blockLead : H.blockRank);
     else if (s.swing) t = h(H.swing);
     else if (s.absorb) t = h(H.landing);

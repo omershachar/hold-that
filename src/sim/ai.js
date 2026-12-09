@@ -887,4 +887,5 @@ export function soldierThink(s, dt) {
   const c = s.ai.cmd;
   if (s.full || (W.gravity && s.dormant)) { s.ai.coil = null; c.charge = 0; c.grab = false; c.line = 0; noMove(c); return; }
   const dice = W.rng; W.rng = s.ai.rng; if (W.gravity) forestThink(s, dt); else think(s, dt); W.rng = dice; // a room with gravity has a brain of its own: forestbot.js
+  if (s.heldBy) noMove(c); // held, the move keys would twist against the grip: bots do not twist (yet), and the keys they were flying with mean nothing there
 }

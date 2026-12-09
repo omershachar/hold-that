@@ -103,7 +103,8 @@ test('a swing ends when the blade leaves the hand', swinging(() => {
 }));
 
 test('a world with the swing on replays to the same state from the same seed and commands', swinging(() => {
-  const once = () => { const w = createWorld({ map: 'steel', battle: 'duel', pilots: 0, seed: 2 }); let arcs = 0, hits = 0;
+  // (seed 1: seed 2's swings were all in one clinch, gone since a grip joins the suits at the hand)
+  const once = () => { const w = createWorld({ map: 'steel', battle: 'duel', pilots: 0, seed: 1 }); let arcs = 0, hits = 0;
     run(w, 45, w => { for (const e of drainEvents(w)) { if (e.type === 'slash' && e.arc) arcs++; if (e.type === 'cut' || e.type === 'glance') hits++; } }); return [stateHash(w), arcs, hits]; };
   const [h1, n1, k1] = once(), [h2, n2, k2] = once(); assert.ok(n1 >= 3, `${n1} swings`); assert.ok(k1 > 0, 'at least one blade landed'); assert.equal(h1, h2); assert.equal(n1, n2); assert.equal(k1, k2);
 }));

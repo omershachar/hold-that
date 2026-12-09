@@ -15,12 +15,12 @@ function duel(at, swing = true) {
 
 test('a pilot who holds a foe with Grab and cuts it again and again never freezes a part: it reels once, and is not reeled again while it reels', () => {
   const { w, a, b } = duel([0, 30, -1.5]); cmd(w, { grab: true }); step(w); assert.equal(a.hold, b, 'the grip closed');
-  let bites = 0, staggers = 0, again = 0;
+  let bites = 0, staggers = 0, again = 0, late = 0;
   for (let i = 0; i < 150; i++) {
     const reeling = b.staggerT > w.time; cmd(w, { grab: true, slash: i % 2 === 0 }); step(w);
-    for (const e of drainEvents(w)) { if (e.type === 'glance' && e.id === b.id && e.speed >= ARC.weak) bites++; if (e.type === 'stagger' && e.id === b.id) { staggers++; if (reeling) again++; } if (e.type === 'cut' && e.id === b.id) assert.fail(`a cut froze the ${e.part}`); }
+    for (const e of drainEvents(w)) { if (e.type === 'glance' && e.id === b.id && e.speed >= ARC.weak) { bites++; if (reeling) late++; } if (e.type === 'stagger' && e.id === b.id) { staggers++; if (reeling) again++; } if (e.type === 'cut' && e.id === b.id) assert.fail(`a cut froze the ${e.part}`); }
   }
-  assert.equal(a.hold, b, 'still held'); assert.ok(bites >= 3, `${bites} cuts bit`); assert.ok(!frozen(b), 'nothing frozen');
+  assert.equal(a.hold, null, 'the reel shoves the two apart harder than a hand holds (grip.test.mjs), and they leave too fast to be caught again'); assert.ok(bites >= 2 && late >= 1, `${bites} cuts bit, ${late} while it reeled`); assert.ok(!frozen(b), 'nothing frozen');
   assert.ok(staggers >= 1, 'it reeled'); assert.equal(again, 0, 'never while it already reeled');
 });
 
@@ -38,14 +38,14 @@ test('a cut made on a pass, closing at a typical bot pass of 4 m/s, still freeze
 });
 
 /* the cut that lands at once, the default with the swing off (blade.js slash) */
-test('with the swing off, a pilot who holds a foe with Grab and clicks again and again never freezes a part: it reels, and is not reeled again while it reels', () => {
+test('with the swing off, a pilot who holds a foe with Grab and clicks again and again never freezes a part: it reels, and the reel shoves it out of the grip', () => {
   const { w, a, b } = duel([0, 30, -1.5], false); cmd(w, { grab: true }); step(w); assert.equal(a.hold, b, 'the grip closed');
-  let cuts = 0, staggers = 0, again = 0;
+  let cuts = 0, staggers = 0, again = 0, late = 0;
   for (let i = 0; i < 150; i++) {
     const reeling = b.staggerT > w.time; cmd(w, { grab: true, slash: i % 2 === 0 }); step(w);
-    for (const e of drainEvents(w)) { if (e.type === 'glance' && e.id === b.id) cuts++; if (e.type === 'stagger' && e.id === b.id) { staggers++; if (reeling) again++; } if (e.type === 'cut' && e.id === b.id) assert.fail(`a cut froze the ${e.part}`); }
+    for (const e of drainEvents(w)) { if (e.type === 'glance' && e.id === b.id) { cuts++; if (reeling) late++; } if (e.type === 'stagger' && e.id === b.id) { staggers++; if (reeling) again++; } if (e.type === 'cut' && e.id === b.id) assert.fail(`a cut froze the ${e.part}`); }
   }
-  assert.equal(a.hold, b, 'still held'); assert.ok(cuts >= 3, `${cuts} cuts landed`); assert.ok(!frozen(b), 'nothing frozen');
+  assert.equal(a.hold, null, 'the reel shoves the two apart harder than a hand holds (grip.test.mjs), and they leave too fast to be caught again'); assert.ok(cuts >= 2, `${cuts} cuts landed`); assert.ok(!frozen(b), 'nothing frozen');
   assert.ok(staggers >= 1, 'it reeled'); assert.equal(again, 0, 'never while it already reeled');
 });
 

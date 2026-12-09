@@ -171,8 +171,17 @@ export const LEGS_DRIFT = { speed: 2, clear: 1.5 };
 // a live body spins (rad/s) and its pose sets how fast: kg m2 tucked, normal, arms out. Contact torque is scaled down from real
 // values on purpose, since a real kick would spin a soldier at 12 rad/s
 export const SPIN = { tuck: 4.5, normal: 13, spread: 16, torque: 0.25, max: 6, trimStop: 3 };
-// a grip on another body: how far apart, how fast the pair can be turned, and how long a live enemy can be held
-export const HOLD = { grip: 1.1, turn: 3.9, clinch: 3, stagger: 0.4 };
+// a grip on another body, sized to the suit as it is drawn (render.js: shoulders 0.47 up and 0.33 out, an arm of 0.31 + 0.3 and a glove of 0.1, so 0.71 from the shoulder to the
+// glove's end; a torso 0.3 deep and 0.54 wide, a head to 0.96 and boots to -0.99). shoulder: m up the holder's suit to the middle of his shoulders, where his look is taken from and his
+// hand reaches out of. arm: m from there to his hand: from a shoulder 0.33 to the side that is 0.69 of the 0.71 the drawn arm has. body: the held suit as the hand finds it, a capsule
+// along its up from lo to hi (m) of radius waist, the drawn suit's outline to a few cm. So a grip square on holds the centres arm + waist apart.
+// turn: the fastest (rad/s) the holder swings the pair round to his look. torque: N m he turns it with (two suits 0.8 m apart are about 49 kg m2 across: the old turn in about 0.3 s);
+// react: s his muscles take to catch up with what he asks. twist: N m the one held turns it with on the move keys, more than the holder has, so a twist turns even a holder who fights it;
+// each fades to nothing as the pair already turns its way at turn, as legs do with speed. gripMax: N m the hand holds against before it slips, counting the force pulling the two apart
+// at palm m of lever: a full twist against a holder who lets it turn is held (650), one against a holder who fights it is not (up to 825), and neither is a reel (about 900).
+// pull: m/s the arms draw a body caught further out in to the grip. chase: m/s a hand cannot close on a body leaving faster than (an arm's 0.7 m in the 0.35 s legs take to coil).
+// clinch: s a live enemy can be held
+export const HOLD = { shoulder: 0.47, arm: 0.6, body: [-0.8, 0.8], waist: 0.2, turn: 3.9, torque: 650, react: 0.2, twist: 1100, gripMax: 850, palm: 0.1, pull: 4, chase: 2, clinch: 3, stagger: 0.4 };
 // launchTorque: how much of an off-centre push's torque reaches the block, the rest going into the surface under the feet; the same deliberate
 // departure as SPIN.torque, so a typical oblique launch turns at 0.3-0.6 rad/s. maxSpin: the fastest a grip can hold a block together
 export const FORMATION = { gap: 1.15, perRank: 8, linkReach: 4, closeRate: 3, turn: 1, relink: 1.5, launchCd: 0.6, launchTorque: 0.05, maxSpin: 1.5 };

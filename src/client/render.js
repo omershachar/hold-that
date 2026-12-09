@@ -10,7 +10,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { L, H, HX, HY, R, EYE, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize, ARC, GRAV } from '../sim/constants.js';
 import { pilotParts, pilotMaterials, scarfWind, streakOf, gasLeft, rangeMark, PILOT, SUIT as PILOT_SUIT } from './pilot.js';
-import { bladePoseAt, swordOf, LAB, GRENADE } from '../sim/index.js';
+import { bladePoseAt, swordOf, LAB, GRENADE, HOLD } from '../sim/index.js';
 import { fuseBlink } from './scope.js';
 import { drawAngle, reachAlong } from './bladedraw.js';
 import { bladeShape, hiltBoxes } from './swordshape.js';
@@ -1021,6 +1021,9 @@ const _suit = new THREE.Color();
 const colorOf = a => { let c = armyColor.get(a.color); if (!c) { c = new THREE.Color(a.color); armyColor.set(a.color, c); } return c; };
 const ZOMBIE_EYES = new THREE.Color(1.9, 2.4, 0.5), Y_AXIS = V3(0, 1, 0);
 
+// a grip (poseHands): the glove's length past the wrist, and how far an arm may be drawn longer to put the hand on the point the rules hold the other suit by (it is HOLD.arm from
+// the middle of the holder's shoulders, out of one shoulder a little further, where the arm drawn reaches 0.7)
+const GLOVE_LEN = 0.1, GRIP_STRETCH = 1.6;
 const SHOULDER = [V3(-ARM.shoulder, ARM.shoulderY, 0.02), V3(ARM.shoulder, ARM.shoulderY, 0.02)];
 const POLE = [V3(-0.6, -0.55, -0.45), V3(0.6, -0.55, -0.45)];
 const REST_OPEN = V3(-0.36, 0.2, 0.32), REST_GUN = V3(0.17, 0.36, 0.52), REST_SUPPORT = V3(0.04, 0.33, 0.56), REST_BLADE = V3(-0.3, 0.22, 0.42), REST_FLAG = V3(-0.36, 0.64, 0.2);
@@ -1035,19 +1038,24 @@ const HANG = [V3(-0.3, -0.36, 0.14), V3(0.3, -0.36, 0.14)]; // a suit that is do
 // qd: the orientation the upper body is drawn at (every world point a hand goes to is taken into its frame)
 function poseHands(s, now, dt, legs, sw, limp = false, qd = s.q) {
   const r = s.rig || (s.rig = { L: REST_BLADE.clone(), R: REST_GUN.clone(), phase: 0, init: false, gL: 1, gR: 1, into: V3(), on: false, rope: [false, false] });
-  if (limp) { const k = r.init ? 1 - Math.exp(-dt * 6) : 1; r.L.lerp(HANG[0], k); r.R.lerp(HANG[1], k); r.gL = r.gR = 0.3; r.on = false; r.init = true; return r; } // down: the arms hang
+  if (limp) { r.grip = -1; const k = r.init ? 1 - Math.exp(-dt * 6) : 1; r.L.lerp(HANG[0], k); r.R.lerp(HANG[1], k); r.gL = r.gR = 0.3; r.on = false; r.init = true; return r; } // down: the arms hang
   if ((s.fr.arms || s.full) && r.init) return r;
   const t = now / 1000, k = r.init ? 1 - Math.exp(-dt * 16) : 1; r.init = true;
   _tr.copy(REST_GUN); _tl.copy(s.carry ? REST_FLAG : s.blade && s.hand === 'blade' ? REST_BLADE : REST_SUPPORT);
   if (s.stowed) { _tl.copy(REST_OPEN); _tr.copy(REST_OPEN); _tr.x = -_tr.x; } // two open hands
   if (sw.twin) { _tl.copy(TWIN.rest[0]); if (sw.s1) _tr.copy(TWIN.rest[1]); else { _tr.copy(REST_OPEN); _tr.x = -_tr.x; } } // two swords, low at the sides; the hand that threw its sword hangs open
   // the fingers: how far each hand is closed (0 open, 1 round something), and, when what it holds is the room, which way the room is
-  let snap = false, snapR = false, gL = s.carry || (s.blade && s.hand === 'blade') ? 1 : 0.15, gR = s.hand === 'gun' || s.hand === 'm24' || s.hand === 'grenade' || sw.s1 ? 1 : 0.15; r.on = false;
+  let snap = false, snapR = false, gL = s.carry || (s.blade && s.hand === 'blade') ? 1 : 0.15, gR = s.hand === 'gun' || s.hand === 'm24' || s.hand === 'grenade' || sw.s1 ? 1 : 0.15; r.on = false; r.grip = -1;
   if (s.zombie) { // reaching, clawing at the air
     gL = gR = 0.45;
     _tl.set(-0.22, 0.52 + Math.sin(t * 7 + s.id) * 0.12, 0.6 + Math.cos(t * 5.3 + s.id) * 0.1);
     _tr.set(0.22, 0.52 + Math.sin(t * 7 + s.id + 2.1) * 0.12, 0.6 + Math.cos(t * 4.7 + s.id) * 0.1);
-  } else if (s.hold) { _tl.set(-0.21, 0.26, 0.6); _tr.set(0.21, 0.26, 0.6); gL = gR = 1; } // both hands on the body you carry
+  } else if (s.hold) { // one hand closed on the point of the other suit the rules hold it by (holdS.p, or on a mirror HOLD.arm out toward it), the other keeps what it has
+    const o = s.hold, at = s.rpos || s.pos, side = s.blade && s.hand === 'blade' && !s.stowed ? 1 : 0, T = side ? _tr : _tl;
+    if (s.holdS) T.copy(o.rpos || o.pos).add(s.holdS.p); else { _v.set(0, HOLD.shoulder, 0).applyQuaternion(qd).add(at); T.subVectors(o.rpos || o.pos, _v).setLength(HOLD.arm).add(_v); } // (a mirror: HOLD.arm from the shoulders' middle toward the other suit, as the rules reach)
+    T.sub(at).applyQuaternion(_qi.copy(qd).invert()); _v.subVectors(T, SHOULDER[side]); const far = _v.length(); T.addScaledVector(_v, -GLOVE_LEN / Math.max(far, 1e-3)); // the wrist, a glove short of it
+    r.grip = side; r.stretch = clamp((far - GLOVE_LEN) / (ARM.upper + ARM.fore - 0.01), 1, GRIP_STRETCH); if (side) gR = 1; else gL = 1;
+  }
   else if (s.swing) { // the hand on the point you go round. A mirror is not told the point: the nearest surface is close enough to draw
     _qi.copy(qd).invert(); if (s.swing.at) _ln.copy(s.swing.at).sub(s.pos); else { nearestSurface(s.pos, _ln, R); _ln.negate(); } _ln.normalize().applyQuaternion(_qi); _tl.copy(SHOULDER[0]).addScaledVector(_ln, 0.6); gL = 1; r.on = true; r.into.copy(_ln);
   } else if (sw.twin) { /* a sword in the hand: it does not reach for the room, or hold the ground it stands on */ }
@@ -1241,8 +1249,10 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
     const s = list[i]; let pos = s.rpos || s.pos;
     if (!s.rq) s.rq = s.q.clone(); else if (s.pilot != null || s.full || ease >= 1) s.rq.copy(s.q); else s.rq.slerp(s.q, ease);
     const limp = hurt && (s.full || (goreOn && !!s.inHand && !!s.torn)); // down, in a room with gravity: it falls forward onto its knees (and one being eaten hangs limp in the fist)
-    let q = s.tq && s.tq.w < 0.99999 ? _tilt.copy(s.rq).multiply(s.tq) : s.rq; // on top of where it faces, a body tumbles
     const A = s.anim || (s.anim = makeAnim(s)); let tuck = 0;
+    // a pilot held turns his own look with the pair (main.js heldView), so the tumble is already in where he faces: on top it would turn him twice. Left off until it has settled
+    if (s.heldBy && s.pilot != null) A.ownTurn = true; else if (A.ownTurn && (!s.tq || s.tq.w >= 0.99999)) A.ownTurn = false;
+    let q = s.tq && s.tq.w < 0.99999 && !A.ownTurn ? _tilt.copy(s.rq).multiply(s.tq) : s.rq; // on top of where it faces, a body tumbles
     if (limp) { if (A.downT < 0) A.downT = now; const c = collapse((now - A.downT) / 1000); q = _lean.copy(q).multiply(_lq.setFromAxisAngle(X_AXIS, 0.34 + c * (COLLAPSE.lean - 0.34))); if (g > 0) pos = _la2.copy(pos).addScaledVector(Y_AXIS, -c * COLLAPSE.drop); }
     else A.downT = -1;
     if (s === hide || s.dormant) { for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE); if (s === hide) { if (s.arc && s.blade) arcDraw(i, s, pos, 1); swingFx(s, pos, A, now); } continue; } // your own swing is drawn in the room, where it is: the hand on it is the view model's
@@ -1333,7 +1343,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
         _v.copy(_hk).applyQuaternion(q);
         if (pinned || !A.hOn[side] || !(dt > 0)) { A.hw[side].copy(_v); A.hv[side].set(0, 0, 0); A.hOn[side] = !pinned; }
         else { _v.add(handDrag(_wd, A.acc)); springVec(A.hw[side], A.hv[side], _v, HANDLAG.omega, dt, HANDLAG.zeta); _hk.copy(A.hw[side]).applyQuaternion(_qi.copy(q).invert()); } }
-      solveArm(SHOULDER[side], _hk, POLE[side], ARM.upper, ARM.fore, _el, _hd);
+      { const st = rig.grip === side ? rig.stretch : 1; solveArm(SHOULDER[side], _hk, POLE[side], ARM.upper * st, ARM.fore * st, _el, _hd); } // a hand on a suit held at arm's length reaches it
       A.hand[side].copy(_hd).multiplyScalar(sc).applyQuaternion(q).add(pos); A.handF = drawFrame;
       const L = side ? 'R' : 'L';
       partMeshes['upper' + L].setMatrixAt(i, boneMatrix(pos, q, SHOULDER[side], _el, 0.15, 0.15, sc)); partMeshes['upper' + L].setColorAt(i, armsCol); limbFx(pl, 'upper' + L, i, s.fr.arms || s.zombie); if (s.fr.arms) frost();

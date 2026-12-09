@@ -373,5 +373,38 @@ export const SITUATION_GROUPS = [
 ];
 export const HOME = SITUATIONS.find(s => s.home);
 
+// A grip on a live enemy, filmed to judge how it looks (no sandbox scene: only tools/advert/film.cjs knows it). In the steel room, weightless,
+// 12 m out from the middle star (7 m clear of every star), the holder drifts 3 m into the other suit with Grab held and takes hold, then its look sweeps a quarter turn over 2 s and the pair follows it; 0.7 s
+// in, the one held twists against the sweep with all it has (A), until the hand slips; a quarter second after, it looks away from the holder and kicks off him, while the holder keeps Grab down and his look on it.
+// view: 'side' (holder 1, held 6, a camera above and beside the pair), 'held' (you are held, by 6) or 'holder' (you hold 6). Bots are puppets: nothing but the scene moves them
+const gripInit = (b, H) => { const o = H.o = H.v(0, 0, 12), s = b.player, V = H.view; H.slip = null;
+  H.bId = V === 'holder' ? s.id : V === 'held' ? 6 : 1; H.aId = V === 'held' ? s.id : 6; H.park([H.bId, H.aId]); H.g = null; H.cut = null;
+  const put = (id, pos, face) => { const d = H.v(...face).normalize(); if (id !== s.id) { const m = H.place(id, pos, face, 'blade'); m.puppet = true; m.ai.cmd.grab = false; return m; }
+    s.pos.set(...pos); s.vel.set(0, 0, 0); s.spin.set(0, 0, 0); s.grab = false; s.contact = null; s.crawl = null; s.swing = null; s.shieldT = -99; s.dormant = false; s.blade = true; s.stowed = false; s.hand = 'blade';
+    b.P.bodyQ.setFromUnitVectors(H.v(0, 0, -1), d); b.P.pitch = 0; b.freecam(null); return s; };
+  put(H.bId, [o.x - 1.5, o.y, o.z], [1, 0, 0]).vel.set(1.2, 0, 0); put(H.aId, [o.x + 1.5, o.y, o.z], [-1, 0, 0]); };
+const gripFrame = (b, H, i, t) => { const A = H.S(H.aId), B = H.S(H.bId), me = b.player, w = b.world, o = H.o, deg = v => Math.round(Math.atan2(v.z, v.x) * 180 / Math.PI);
+  const look = (m, d) => { d.normalize(); if (m === me) b.P.bodyQ.setFromUnitVectors(H.v(0, 0, -1), d); else { m.ai.cmd.aim = d.toArray(); m.ai.cmd.q = new b.THREE.Quaternion().setFromUnitVectors(H.v(0, 0, -1), d).toArray(); } };
+  // where the suit is drawn facing (its look turned by its tumble, as render.js draws it), and how far the tumble has turned it, in degrees
+  const body = m => { const q = m.q.clone().multiply(m.tq), f = H.v(0, 0, 1).applyQuaternion(q); return `${deg(f)}/${Math.round(2 * Math.acos(Math.min(1, Math.abs(m.tq.w))) * 180 / Math.PI)}`; };
+  const key = (code, on) => { if (on) b.keys.add(code); else b.keys.delete(code); };
+  if (H.g == null && B.hold === A) { H.g = i; H.phi0 = Math.atan2(A.pos.z - B.pos.z, A.pos.x - B.pos.x); }
+  const k = H.g == null ? -1 : i - H.g, sweep = k < 0 ? 0 : Math.min(1, k / 120), phi = H.phi0 + Math.PI / 2 * (sweep * sweep * (3 - 2 * sweep));
+  if (k >= 0 && H.slip == null && B.hold !== A) H.slip = k; const j = H.slip == null ? -1 : k - H.slip; // ticks since the hand slipped
+  // Grab held all along; the look on the other suit until the grip closes, then sweeping a quarter turn, and back on the other suit once the hand has slipped
+  if (B === me) key('ShiftLeft', true); else B.ai.cmd.grab = true;
+  if (k < 0 || j >= 0) look(B, A.pos.clone().sub(B.pos)); else look(B, H.v(Math.cos(phi), 0, Math.sin(phi)));
+  // the one held: A (against the sweep) as hard as it goes until the hand slips, then a look away from the holder and a kick off him
+  const twist = k >= 42 && j < 0; if (A === me) key('KeyA', twist); else A.ai.cmd.move = twist ? [-1, 0] : [0, 0];
+  if (j >= 15 && j < 30) look(A, A.pos.clone().sub(B.pos));
+  if (j === 20) { if (A === me) b.pushDown(); else A.ai.cmd.push = { dir: A.pos.clone().sub(B.pos).normalize().toArray(), power: 1, kick: true }; } else if (j === 24 && A === me) b.pushUp(); else if (A !== me) A.ai.cmd.push = null;
+  if (H.view === 'side') { const mid = H.at(A).add(H.at(B)).multiplyScalar(0.5); H.ease(H.v(o.x - 1, o.y + 3, o.z + 4), mid, 0.3); }
+  if (i === 0 || [0, 15, 30, 42, 50, 60, 80, 100, 120].includes(k) || [0, 10, 20, 25, 40, 60].includes(j)) {
+    const d = A.pos.clone().sub(B.pos); return { i, k, j, ...(i === 0 ? { clear: +Math.min(...w.stars.map(st => st.c.distanceTo(o) - (st.h ? Math.max(st.h.x, st.h.y, st.h.z) : st.s || 0))).toFixed(1) } : {}), d: +d.length().toFixed(2), grip: B.hold === A ? `${B.id} holds ${A.id}` : B.hold ? `${B.id} holds ${B.hold.id}` : 'none',
+      line: deg(d), Blook: deg(B.fwd), Alook: deg(A.fwd), Bbody: body(B), Abody: body(A), A: H.ice(A), B: H.ice(B), Astag: A.staggerT > w.time, Bstag: B.staggerT > w.time }; } };
+const gripAs = view => new Function('b', 'H', `H.view = ${JSON.stringify(view)}; return (${gripInit})(b, H);`);
+const grip = (advert, view, fp) => ({ id: 'grip-' + view, advert, title: 'A grip', mode: 'tdm', map: 'steel', tick: 60, seconds: 4.4, fp, init: gripAs(view), frame: gripFrame });
+const FILM = [grip('grip', 'side', false), grip('gripheld', 'held', true), grip('gripholder', 'holder', true)];
+
 // the advert's scenes, by the names tools/advert/film.cjs knows them by
-export const ADVERT = Object.fromEntries(SITUATIONS.filter(s => s.advert).map(s => [s.advert, s]));
+export const ADVERT = Object.fromEntries([...SITUATIONS, ...FILM].filter(s => s.advert).map(s => [s.advert, s]));

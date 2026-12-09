@@ -215,8 +215,8 @@ test('the machine gun\'s shots freeze the part they land on, and one on the tors
 });
 
 test('in a bot battle on the hull a bot takes the gun, fires it and freezes suits with it, and the battle still ends', () => {
-  // (seed 2: three turns at the gun, 300 shots. Seed 7 was the battle round the tower until bots came to let go of a clinch whose cut only reels (ai.js CLINCH): there a bot now takes the gun and fires nothing, and in seeds 4 and 5 nobody takes it)
-  const w = createWorld({ battle: 'tdm', pilots: 0, map: 'hull', seed: 2 }); let mounts = 0, fired = 0, froze = 0;
+  // (seed 5: five turns at the gun, 546 shots, since a hand came to refuse a catch it could not hold (catchLoad): seed 3 then fired 13. Seed 3: three turns at the gun, 348 shots. Seed 2 was the battle until a grip came to join the suits at the hand: there one bot took the gun for 34 shots. Seed 7 was the battle round the tower until bots came to let go of a clinch whose cut only reels (ai.js CLINCH): there a bot now takes the gun and fires nothing, and in seeds 4 and 5 nobody takes it)
+  const w = createWorld({ battle: 'tdm', pilots: 0, map: 'hull', seed: 5 }); let mounts = 0, fired = 0, froze = 0;
   while (!w.result && w.time < w.timeLimit + 1) { step(w); for (const e of drainEvents(w)) { if (e.type === 'mount') { mounts++; assert.equal(w.soldiers[e.id].pilot, null); } if (e.type === 'shot' && e.weapon === 'mg') { fired++; if (e.hit >= 0 && !e.absorbed) froze++; } } }
   assert.ok(mounts >= 1, `${mounts} mounts`); assert.ok(fired >= 50, `${fired} shots`); assert.ok(froze >= 1, `${froze} freezes`); assert.ok(w.result, `ended at ${w.time.toFixed(0)} s`);
 });

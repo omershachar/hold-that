@@ -272,6 +272,8 @@ export const WORDS = {
     // the keyboard's is in small letters, whatever the key
     catchHint: { key: () => ` · hold ${key('grab').toLowerCase()} to catch`, pad: () => ` · hold ${padName('grab')} to catch`, touch: () => ` · hold ${touchName('grab')} to catch` },
     takeOver: { key: a => `${key('push')} · take over ${a.who}`, pad: a => `${padName('push')} · take over ${a.who}`, touch: a => `Tap ${touchName('fire')} · take over ${a.who}` },
+    // held by another suit (main.js updateHeld): who has you, and the two ways out, twisting against the grip or pushing off it. a: who
+    held: { t: a => `Held by ${a.who ?? 'a suit'}`, s: all(() => `twist with ${kbdMove()} · push off with ${kbd('push')}`), log: a => `${a.who ?? 'A suit'} has hold of you.` },
     thaw: { t: a => `Thaw ${a.who}`, s: { key: a => `Hold ${chip(key('grab'))} beside them · ${a.pct}%`, pad: a => `Hold ${chip(padName('grab'))} beside them · ${a.pct}%`, touch: a => `Hold ${chip(touchName('grab'))} beside them · ${a.pct}%` } },
   },
   // the hint line: what the situation you are in lets you do. a: contact, bladeOut, blade, claws, noCut, trim, rope (a rope to spare)
@@ -373,7 +375,6 @@ export const WORDS = {
   },
   hints: {
     letGo: all(() => `${kbd('push')} let go and drift off`),
-    shove: all(() => `${kbd('push')} shove free`),
     blockLead: all(a => `${a.contact ? `${kbd('push')} launch the block · ` : ''}any other order breaks it`),
     blockRank: all(() => `${kbd('grab')} let go`),
     swing: all(() => `let go of ${kbd('grab')} to fly off · ${kbd('push')} kick off`),

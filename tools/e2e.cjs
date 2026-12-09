@@ -297,12 +297,13 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
     const b = __holdthat; b.startBattle('duel', { side: 0 }); b.skipIntro(); b.setManual(true); b.step(2);
     const me = b.player, foe = b.world.soldiers.find(s => s !== me);
     me.pos.set(0, 20, 10); me.vel.set(0, 0, 0); me.grab = false; me.contact = null; foe.pos.set(0, 20, 7.6); foe.vel.set(0, 0, 0); foe.grab = false; foe.contact = null; foe.ai.think = 99; foe.shieldT = -99;
-    b.P.dragLook = true; b.step(1); return { me: me.id }; // drag-look: the canvas takes the right button whether or not the pointer is locked
+    b.P.dragLook = true; b.step(1); return { me: me.id, glances: b.swings.glances }; // drag-look: the canvas takes the right button whether or not the pointer is locked
   });
   // a real right click with the gun in hand: the press draws the blade and cuts, the lift does nothing more
   await page.mouse.down({ button: 'right' }); await page.mouse.up({ button: 'right' }); await B(page, () => __holdthat.step(2));
-  const cut = await B(page, () => { const b = __holdthat, w = b.world, foe = w.soldiers.find(s => s !== b.player); return { cut: Object.values(foe.fr).some(Boolean), shoved: foe.vel.length() > 0.5, cuts: b.pilot.stats.cuts }; });
-  check('a cut draws the blade and lands on the body in front: a part freezes and it is shoved away', cut.cut && cut.shoved && cut.cuts === 1, cut);
+  const cut = await B(page, () => { const b = __holdthat, w = b.world, foe = w.soldiers.find(s => s !== b.player); return { hand: b.player.hand, cut: Object.values(foe.fr).some(Boolean), shoved: foe.vel.length() > 0.5, reeling: foe.staggerT > w.time, glances: b.swings.glances, cuts: b.pilot.stats.cuts }; });
+  // standing, the cut has no flight behind it (ARC.fly): it reaches the body, reels it and shoves it, and freezes nothing
+  check('a cut from a standstill draws the blade and lands on the body in front: it reels it and shoves it away, no part frozen', cut.hand === 'blade' && cut.glances > blade.glances && cut.reeling && cut.shoved && !cut.cut && cut.cuts === 0, cut);
   // the blade is out now: the same button is the guard, for as long as it is held
   await B(page, () => { __holdthat.P.dragLook = true; __holdthat.step(40); }); await page.mouse.move(400, 225); await page.mouse.down({ button: 'right' }); const gUp = await B(page, () => { const b = __holdthat; b.step(2); return { guard: b.player.guard, cd: b.player.slashCd > 0 }; });
   await page.mouse.up({ button: 'right' }); const gDown = await B(page, () => { const b = __holdthat; b.step(2); return b.player.guard; });

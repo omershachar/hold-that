@@ -147,7 +147,7 @@ const pairFalls = (freeze, name) => test(name, () => {
   rope(s, V3(0, FLOOR + 50, 0), 20); const grab = c => { c.grab = true; c.line = 1; };
   play(w, 1, grab); assert.equal(s.hold, o, 'held'); assert.equal(s.line, null, 'a hold lets the rope go');
   for (const b of [s, o]) assert.ok(Math.abs(b.vel.y + G * 1) < 0.05 * G && Math.hypot(b.vel.x, b.vel.z) < 0.5, `falling at ${b.vel.toArray()}: g for a second, and nothing gained`);
-  assert.ok(Math.abs(s.pos.distanceTo(o.pos) - HOLD.grip) < 0.01, `${s.pos.distanceTo(o.pos)} m apart`);
+  const hand = o.pos.clone().add(s.holdS.p).distanceTo(s.pos.clone().add(s.holdS.c)); assert.ok(Math.abs(hand - HOLD.arm) < 0.01, `the hand ${hand} m from the shoulders`);
   let low = Infinity; play(w, 5, grab, () => { low = Math.min(low, s.pos.y, o.pos.y); assert.ok(finite(s) && finite(o)); });
   assert.ok(low >= FLOOR - 1e-6, `lowest ${low - FLOOR} m over the ground`); assert.ok(s.vel.length() < 0.01 && o.pos.y < FLOOR + 3 && s.pos.y < FLOOR + 3, 'both are down and still');
 });

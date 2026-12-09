@@ -748,6 +748,20 @@ body.firstbattle #orders,body.firstbattle #roster{display:none}
 #gunhud.hot .v{color:var(--warn)}#gunhud.jam .v{color:#ffb39c;font-weight:700}
 #gunhud .ctl{grid-column:1/-1;text-align:center;font-size:var(--fs-small);letter-spacing:var(--ls-1);color:var(--text)}
 #gunhud kbd,#useprompt kbd{white-space:nowrap}
+/* held by another suit (main.js updateHeld): who has you and the ways out, on dark glass with the holder's colour on its edge; and a band of that colour on the edge
+   of the screen he holds from. A teammate's hold is blue. The bar wraps on a phone rather than run off it */
+#heldbar{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:2px var(--sp-2);max-width:100%;box-sizing:border-box;background:var(--glass-80);border:1px solid var(--enemy);border-left-width:4px;padding:var(--sp-1) var(--sp-3);color:#fff;text-shadow:0 1px 2px #000;text-align:center}
+#heldbar b{font-family:var(--display);font-weight:700;font-size:var(--fs-d3);letter-spacing:var(--ls-2);text-transform:uppercase;color:#ff9d8f;white-space:nowrap}
+#heldbar span{font-size:var(--fs-note);letter-spacing:var(--ls-1)}
+#heldbar kbd{white-space:nowrap}
+#heldbar.friend{border-color:var(--ours)}#heldbar.friend b{color:#9fd0f2}
+#heldedge{position:fixed;inset:0;pointer-events:none;z-index:7;--held:rgba(200,67,31,.62)}
+#heldedge.friend{--held:rgba(79,159,216,.6)}
+#heldedge[data-side=left]{background:linear-gradient(90deg,var(--held),transparent 16%);box-shadow:inset 5px 0 0 var(--held)}
+#heldedge[data-side=right]{background:linear-gradient(270deg,var(--held),transparent 16%);box-shadow:inset -5px 0 0 var(--held)}
+#heldedge[data-side=top]{background:linear-gradient(180deg,var(--held),transparent 18%);box-shadow:inset 0 5px 0 var(--held)}
+#heldedge[data-side=bottom]{background:linear-gradient(0deg,var(--held),transparent 18%);box-shadow:inset 0 -5px 0 var(--held)}
+body.watching #heldbar,body.watching #heldedge{display:none}
 /* the weapons by number (main.js updateStrip): a cell a weapon you carry, its key cap and its picture, the one in hand lit. A phone has no numbers and no room: its buttons say what is in hand */
 #wstrip{display:flex;gap:var(--sp-1);margin-bottom:6px}
 #wstrip .w{display:flex;align-items:center;gap:6px;padding:3px var(--sp-2);background:var(--glass-70);border:1px solid var(--glass-line)}
