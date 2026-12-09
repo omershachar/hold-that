@@ -89,6 +89,36 @@ export function followBlade(since) { const v = since / SWING.after; if (!(v >= 0
 // a short kick that dies: a clash's recoil, a guard's brace, a hit in the hand. t: seconds since, dur: how long it lasts. 0 to 1 and back
 export function kick(t, dur) { if (!(t >= 0) || t >= dur) return 0; const u = t / dur; return Math.sin(Math.min(1, u * 4) * Math.PI / 2) * (1 - u) * (1 - u); }
 
+/* ---------- the upper body's secondary motion ---------- */
+// the torso through a cut: a small draw-back as it starts, a crunch forward into it at the bite, and a settle after. u: how far through the cut (0 to 1);
+// since: seconds after it ended (-1 while it runs). Radians of pitch, + forward
+export const CUTLEAN = { back: 0.1, into: 0.32, after: 0.4 };
+export function cutLean(u, since = -1) {
+  if (since >= 0) { const v = since / CUTLEAN.after; return v >= 1 ? 0 : CUTLEAN.into * (1 - smooth(v)) * (1 + 0.25 * Math.sin(v * Math.PI)); }
+  u = clamp(u, 0, 1); return u < 0.25 ? -CUTLEAN.back * Math.sin(u / 0.25 * Math.PI / 2) : -CUTLEAN.back + (CUTLEAN.into + CUTLEAN.back) * smooth((u - 0.25) / 0.75);
+}
+// a push or a jump leans the whole body into its new line, head first and the legs trailing, and comes back. t: seconds since. Radians
+export const PUSHLEAN = { most: 0.5, dur: 0.6 };
+export const pushLean = t => PUSHLEAN.most * kick(t, PUSHLEAN.dur);
+// a landing's weight in the upper body: it folds over the knees as they take it (the legs' fold, 0 to 1), radians of pitch
+export const LANDFOLD = 0.36;
+// a body at rest in the air is never quite still: a slow breath and a drift, different for each soldier. Radians of pitch and roll
+export function idleFloat(t, seed, out = { pitch: 0, roll: 0 }) { out.pitch = 0.04 * Math.sin(t * 1.7 + seed * 1.3); out.roll = 0.03 * Math.sin(t * 0.9 + seed * 2.1); return out; }
+// the hands are weights on the ends of the arms: they trail a turn or a shove and catch up a little past where they belong (an underdamped spring on each hand),
+// and the force a body feels (m/s², without gravity) pushes them the other way, never more than `most` metres
+export const HANDLAG = { omega: 15, zeta: 0.45, per: 0.006, most: 0.18 };
+export function handDrag(out, acc) {
+  out.x = -acc.x * HANDLAG.per; out.y = -acc.y * HANDLAG.per; out.z = -acc.z * HANDLAG.per;
+  const l = Math.hypot(out.x, out.y, out.z); if (l > HANDLAG.most) { const k = HANDLAG.most / l; out.x *= k; out.y *= k; out.z *= k; } return out;
+}
+// the head: it turns toward what it looks at (a point in the body's frame: X right, Y up, Z ahead) before the body does, inside a neck's range. out: [yaw, pitch] radians,
+// yaw + toward X, pitch + down (as a turn about X). Behind the shoulder it turns as far as it can and no further
+export const LOOK = { yaw: 0.8, pitch: 0.5, omega: 11, zeta: 0.65, far: 22, lead: 0.12 };
+export function lookAngles(d, out = [0, 0]) {
+  const h = Math.hypot(d.x, d.z); if (h + Math.abs(d.y) < 1e-6) { out[0] = out[1] = 0; return out; }
+  out[0] = clamp(Math.atan2(d.x, d.z), -LOOK.yaw, LOOK.yaw); out[1] = clamp(-Math.atan2(d.y, h), -LOOK.pitch, LOOK.pitch); return out;
+}
+
 /* ---------- the camera ---------- */
 // a hit-pause: the camera holds still for a few frames when a blade bites (the sim does not stop). ms: how long
 export const HITPAUSE = 42;

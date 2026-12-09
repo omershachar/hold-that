@@ -68,6 +68,7 @@ export function poseLegs(s, q, now, dt, limp = false, tuck = 0) {
   const vn = r.hasN ? -s.vel.dot(r.n) : 0; if (r.hasN && r.vn > 1.5 && r.vn - vn > 1.5) { r.landT = now; r.landDepth = landDepth(r.vn); r.landDur = landTime(r.vn); } // the harder it lands, the deeper the knees fold and the longer they take to come back
   r.vn = r.hasN ? vn : s.vel.length();
   const lu = (now - r.landT) / r.landDur, land = lu >= 1 ? 0 : r.landDepth * (lu < LEG.landPeak ? Math.sin(lu / LEG.landPeak * Math.PI / 2) : ease((1 - lu) / (1 - LEG.landPeak)));
+  r.land = land; // (the upper body folds over it: render.js)
   const pushed = now - (s.fxPush || -1e9), kicked = now - (s.fxKick || -1e9), planted = r.hasN && pushed > LEG.pushHold && kicked > LEG.kick && (s.grab || s.crawl || s.absorb || s.charge > 0 || land > 0);
   const want = planted ? Math.max(s.charge, s.absorb ? 0.75 : 0, land) : s.charge;
   r.crouch += (want - r.crouch) * (want > r.crouch ? 1 - Math.exp(-dt * 30) : k);

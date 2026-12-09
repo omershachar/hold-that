@@ -22,7 +22,7 @@ import { solveArm, poseLegs, HIP, LEG, swordHands, TWIN, SHIELD, shielding } fro
 import { nearestSurface } from '../sim/physics.js';
 import { haloFade } from './reel.js';
 import { trunkRadius, canopyMasses, treeRand, SIDES, ROOTS, DENT } from './forest.js';
-import { springTo, springVec, leanOf, LEAN, rollPose, ROLL, stumble, collapse, COLLAPSE, swingTwist, followBlade, kick, spring } from './motion.js';
+import { springTo, springVec, leanOf, LEAN, rollPose, ROLL, stumble, collapse, COLLAPSE, swingTwist, followBlade, kick, spring, cutLean, pushLean, LANDFOLD, idleFloat, HANDLAG, handDrag, LOOK, lookAngles } from './motion.js';
 import { makeFigures, dropFigures, poseFigures, figureEvent, mouthOf, setFigureGore, setFigureBleed, setFigureDetail } from './giantfig.js';
 import { bladesToDraw } from './bladelist.js';
 import { makeBlood, setCap, spray, stepBlood, stainScale } from './blood.js';
@@ -1218,10 +1218,12 @@ function handSword(s, i, hilt, edge, pos, q, sc, gk, up, whip, we, ft = 0, ftDir
 }
 /* weight: what a body's drawing keeps from frame to frame (s.anim, made once a soldier): the force it feels and the lean that follows it on a spring, the swing's twist of the
    shoulders, the blade's direction at a swing's end, when it went down, and where its hands are (a rope leaves from the hand). Events set s.fxRoll, s.fxStagger, s.fxClash, s.fxLine (main.js) */
-const makeAnim = s => ({ pv: s.vel.clone(), felt: V3(), lean: V3(), leanV: V3(), tw: spring(), sweep: 1, hadArc: false, arcEnd: -1e9, ftDir: V3(0, 1, 0), ftArm: -1, path: new Float32Array(SW_VERT * 3), trail: new Float32Array(SW_VERT * 3), swOn: false, trOn: false, swArc: null, swLow: 0, swEnd: -1e9, swCol: new THREE.Color(), downT: -1, gw: false, braceT: -1e9, hand: [V3(), V3()], handF: -1, hip: [V3(), V3()], hipF: -1 });
+const makeAnim = s => ({ pv: s.vel.clone(), felt: V3(), lean: V3(), leanV: V3(), tw: spring(), sweep: 1, hadArc: false, arcEnd: -1e9, ftDir: V3(0, 1, 0), ftArm: -1, path: new Float32Array(SW_VERT * 3), trail: new Float32Array(SW_VERT * 3), swOn: false, trOn: false, swArc: null, swLow: 0, swEnd: -1e9, swCol: new THREE.Color(), downT: -1, gw: false, braceT: -1e9, hand: [V3(), V3()], handF: -1, hip: [V3(), V3()], hipF: -1,
+  acc: V3(), fold: spring(), hw: [V3(), V3()], hv: [V3(), V3()], hOn: [false, false], look: [spring(), spring()], lookT: 0, foe: null, pq: s.q.clone() });
 // a pilot's flight (a room with gravity): the scarf's wind in the body's frame, a puff of gas, the streak behind one going fast
 const limbFx = (pl, k, i, bad) => { if (pl) pilotInst[k].iFx.setXYZ(i, 0, bad ? 1 : 0, 0); };
 const _wind = [0, 0, 0, 0], _wv = V3(), _wd = V3(), _pm4 = new THREE.Matrix4(), PUFF = new THREE.Color(0.95, 1.0, 1.05), STREAK = [V3(0, 0.45, -0.05), V3(-0.2, 0.05, 0), V3(0.2, 0.05, 0)];
+const _hq = new THREE.Quaternion(), _hqw = new THREE.Quaternion(), _pushQ = new THREE.Quaternion(), _dqa = new THREE.Quaternion(), _lk = [0, 0], _fl = { pitch: 0, roll: 0 }, _hdg = V3(), NECK = V3(0, 0.62, 0);
 const _lq = new THREE.Quaternion(), _lq2 = new THREE.Quaternion(), _lt = V3(), _la2 = V3(), _qUp = new THREE.Quaternion(), _rp2 = { spin: 0, tuck: 0 }, _st = { pitch: 0, sway: 0, k: 0 }, _hk = V3(), X_AXIS = V3(1, 0, 0), Z_AX = V3(0, 0, 1);
 let drawFrame = 0;
 // hide: the soldier the camera is inside. allySide: whose allies get markers. selected: toon index or 'all'
@@ -1255,10 +1257,13 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
     const col = slate && !s.zombie ? _suit.copy(SUIT_SLATE).lerp(armyCol, 0.32) : armyCol;
     const fz = hurt ? _bruise.copy(col).lerp(BRUISE, 0.68).multiplyScalar(0.8) : FROZEN_COLOR; // a hurt limb under gravity: the suit's own colour gone dull and dark, so the side still shows
     // weight. In the air the body leans toward the force it feels (a rope's pull, the turn of a swing), on a spring, so it never snaps
-    if (dt > 0) { _lt.subVectors(s.vel, A.pv).divideScalar(Math.max(dt, 1 / 240)); if (_lt.lengthSq() > 3600) _lt.setLength(60); A.felt.copy(_lt); A.felt.y += g; A.pv.copy(s.vel);
+    if (dt > 0) { _lt.subVectors(s.vel, A.pv).divideScalar(Math.max(dt, 1 / 240)); if (_lt.lengthSq() > 3600) _lt.setLength(60); A.acc.copy(_lt); A.felt.copy(_lt); A.felt.y += g; A.pv.copy(s.vel);
       const flying = !s.contact && !s.full && !s.block && !s.orb && !s.heldBy && (g > 0 || !!s.line || !!s.line2); if (flying) leanOf(_lt, A.felt, s.up); else _lt.set(0, 0, 0);
       springVec(A.lean, A.leanV, _lt, LEAN.omega, dt); }
     { const a = A.lean.length(); if (a > 1e-3) { _la.crossVectors(s.up, A.lean); if (_la.lengthSq() > 1e-8) { _la.normalize(); q = _lq.setFromAxisAngle(_la, a).multiply(q); } } }
+    // a push or a jump: the whole body leans into its new line, head first, the legs trailing, and comes back
+    if (!limp && !s.full && !s.block && s.fxPush) { const pt = (now - s.fxPush) / 1000, pa = pushLean(pt); if (pa > 1e-3) { _wv.copy(s.vel).applyQuaternion(_qi.copy(q).invert()); _la.set(_wv.z, 0, -_wv.x); const h = _la.length();
+      if (h > 0.3 && _wv.length() > 0.5) q = _pushQ.copy(q).multiply(_tq.setFromAxisAngle(_la.divideScalar(h), pa * Math.min(1, h / _wv.length() * 1.5))); } }
     // a roll (from its event): a landing or ground roll is a tuck and a turn heels over head, an air roll a twist round the line of flight
     if (s.fxRoll && !s.full) { const R0 = s.fxRoll, u = (now - R0.t) / (ROLL[R0.kind] * 1000); if (u < 1) { rollPose(u, _rp2); tuck = _rp2.tuck;
       if (R0.kind === 'air') { _la.copy(s.vel); if (_la.lengthSq() > 0.01) q = _lq2.setFromAxisAngle(_la.normalize(), _rp2.spin).multiply(q); else q = _lq2.copy(q).multiply(_tq.setFromAxisAngle(Y_AXIS, _rp2.spin)); }
@@ -1267,16 +1272,31 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
     stumble(s.fxStagger ? (now - s.fxStagger) / 1000 : -1, _st);
     if (s.arc && !s.zombie) { const a = s.arc; if (!A.hadArc) { _la.fromArray(a.d); _lt.set(1, 0, 0).applyQuaternion(q); A.sweep = _la.dot(_lt) >= 0 ? 1 : -1; } A.hadArc = true; springTo(A.tw, A.sweep * swingTwist(a.th / (a.ang ?? ARC_MED)), 30, dt); }
     else { if (A.hadArc) { A.hadArc = false; A.arcEnd = now; } springTo(A.tw, A.sweep * swingTwist(1, (now - A.arcEnd) / 1000), 30, dt); }
-    let qUp = q; if (Math.abs(A.tw.x) > 1e-4 || _st.k > 1e-3) { qUp = _qUp.copy(q).multiply(_tq.setFromAxisAngle(Y_AXIS, A.tw.x)); if (_st.k > 1e-3) qUp.multiply(_tq.setFromAxisAngle(X_AXIS, _st.pitch)).multiply(_tq.setFromAxisAngle(Z_AX, _st.sway)); }
+    // the torso's weight: it draws back and crunches into a cut, folds over the knees as a landing is taken and comes up a little past upright, and in the air it breathes
+    let cut = 0; if (!limp && !s.zombie && !s.full) { if (s.arc) cut = cutLean(s.arc.th / (s.arc.ang ?? ARC_MED)); else { const us = s.fxSlash ? (now - s.fxSlash) / 260 : 9; cut = us < 1 ? cutLean(us) : cutLean(1, (now - Math.max(A.arcEnd, s.fxSlash ? s.fxSlash + 260 : -1e9)) / 1000); } }
+    springTo(A.fold, limp || s.full ? 0 : ((s.legs && s.legs.land) || 0) * LANDFOLD, 14, dt, 0.45);
+    if (!limp && !s.full && !s.contact && !s.block) idleFloat(now / 1000, s.id, _fl); else _fl.pitch = _fl.roll = 0;
+    const bend = cut + A.fold.x + _fl.pitch;
+    let qUp = q; if (Math.abs(A.tw.x) > 1e-4 || _st.k > 1e-3 || Math.abs(bend) > 1e-4 || Math.abs(_fl.roll) > 1e-4) { qUp = _qUp.copy(q).multiply(_tq.setFromAxisAngle(Y_AXIS, A.tw.x)).multiply(_tq.setFromAxisAngle(X_AXIS, bend)).multiply(_tq.setFromAxisAngle(Z_AX, _fl.roll)); if (_st.k > 1e-3) qUp.multiply(_tq.setFromAxisAngle(X_AXIS, _st.pitch)).multiply(_tq.setFromAxisAngle(Z_AX, _st.sway)); }
     // a guard taken braces: a small dip, as both blades come across
     if (s.guard && !A.gw) A.braceT = now; A.gw = !!s.guard; const brace = kick((now - A.braceT) / 1000, 0.28);
     if (brace > 0 && g > 0) pos = _la2.copy(pos).addScaledVector(s.up, -0.05 * brace);
     // the legs first: a crouch sinks everything above them toward the surface they stand on
     const legs = poseLegs(s, q, now, dt, limp, tuck); if (legs.sink > 1e-3) pos = _bp.copy(pos).addScaledVector(legs.n, -legs.sink);
+    // the head leads: it turns toward the nearest foe (or, with none near, along a fast flight) before the body does, and a turn of the body it is already looking into
+    if (!limp && !s.full && !s.fr.head && !s.zombie) {
+      if (now >= A.lookT) { A.lookT = now + 200; A.foe = null; let best = LOOK.far * LOOK.far; for (const o of list) { if (o === s || o.army === s.army || o.dormant || o.orb || o.full) continue; const d = (o.rpos || o.pos).distanceToSquared(pos); if (d < best) { best = d; A.foe = o; } } }
+      _qi.copy(qUp).invert(); if (A.foe) _hdg.subVectors(A.foe.rpos || A.foe.pos, pos).applyQuaternion(_qi).sub(NECK); else if (!s.contact && s.vel.lengthSq() > 9) _hdg.copy(s.vel).applyQuaternion(_qi); else _hdg.set(0, 0, 1);
+      if (_hdg.z < 0 && !A.foe) _hdg.set(0, 0, 1); lookAngles(_hdg, _lk);
+      if (dt > 0) { _dqa.copy(A.pq).invert().multiply(s.rq); const sg = _dqa.w < 0 ? -2 : 2; _lk[0] = clamp(_lk[0] + _dqa.y * sg / dt * LOOK.lead, -LOOK.yaw, LOOK.yaw); _lk[1] = clamp(_lk[1] + _dqa.x * sg / dt * LOOK.lead, -LOOK.pitch, LOOK.pitch); }
+    } else _lk[0] = _lk[1] = 0;
+    if (!s.fr.head || limp) { springTo(A.look[0], _lk[0], LOOK.omega, dt, LOOK.zeta); springTo(A.look[1], _lk[1], LOOK.omega, dt, LOOK.zeta); } A.pq.copy(s.rq);
+    _hq.setFromAxisAngle(Y_AXIS, A.look[0].x).multiply(_tq.setFromAxisAngle(X_AXIS, A.look[1].x)); _hqw.copy(qUp).multiply(_hq);
     for (const k in PARTS) {
-      const base = PARTS[k];
-      _v.set(base.pos[0], base.pos[1], base.pos[2]).multiplyScalar(sc).applyQuaternion(qUp).add(pos); _s.set(base.size[0] * sc, base.size[1] * sc, base.size[2] * sc);
-      _m4.compose(_v, qUp, _s);
+      const base = PARTS[k], hd = k !== 'torso';
+      if (hd) _v.set(base.pos[0], base.pos[1], base.pos[2]).sub(NECK).applyQuaternion(_hq).add(NECK).multiplyScalar(sc).applyQuaternion(qUp).add(pos); else _v.set(base.pos[0], base.pos[1], base.pos[2]).multiplyScalar(sc).applyQuaternion(qUp).add(pos);
+      _s.set(base.size[0] * sc, base.size[1] * sc, base.size[2] * sc);
+      _m4.compose(_v, hd ? _hqw : qUp, _s);
       const frozen = s.fr[base.zone];
       if (pl && (k === 'torso' || k === 'head')) { // the pilot's torso is drawn in the body's own frame, at its own size; its colour and the helmet's are the army's, the accent
         const I = pilotInst[k], bad = frozen || s.zombie; if (k === 'torso') { _s.setScalar(sc); partMeshes[k].setMatrixAt(i, _pm4.compose(pos, qUp, _s)); } else partMeshes[k].setMatrixAt(i, _m4); // (_m4 stays the box, for a hurt torso's shell)
@@ -1306,6 +1326,13 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
     for (let side = 0; side < 2; side++) {
       // a clash throws both blades back toward the chest; a guard taken pushes them out a little and settles; a stumble flings the arms out
       _hk.copy(side ? rig.R : rig.L); if (!limp && !(s.fr.arms || s.full)) { if (recoil > 0) _hk.add(_v.set(0, 0.07 * recoil, -0.17 * recoil)); if (brace > 0) _hk.add(_v.set(0, -0.03 * brace, 0.07 * brace)); if (_st.k > 1e-3) _hk.add(_v.set((side ? 0.22 : -0.22) * _st.k, 0.14 * _st.k, 0)); }
+      // the empty hand's weight: it trails a turn or a shove of the body and catches up a little past where it belongs. A hand with a weapon or a flag in it keeps its ready pose,
+      // and so does one on the room, a rope or a body held (a sword trailing down by the hip reads as a suit that has given up)
+      { const armed = side ? (s.hand === 'gun' || s.hand === 'm24' || s.hand === 'grenade' || sw.s1) : (s.carry || sw.s0 || (s.blade && s.hand === 'blade'));
+        const pinned = armed || limp || s.fr.arms || s.full || s.hold || s.heldBy || rig.rope[side] || (rig.on && (side === 0 || (side ? rig.gR : rig.gL) > 0.5)) || (s.arc && sw.arc === side);
+        _v.copy(_hk).applyQuaternion(q);
+        if (pinned || !A.hOn[side] || !(dt > 0)) { A.hw[side].copy(_v); A.hv[side].set(0, 0, 0); A.hOn[side] = !pinned; }
+        else { _v.add(handDrag(_wd, A.acc)); springVec(A.hw[side], A.hv[side], _v, HANDLAG.omega, dt, HANDLAG.zeta); _hk.copy(A.hw[side]).applyQuaternion(_qi.copy(q).invert()); } }
       solveArm(SHOULDER[side], _hk, POLE[side], ARM.upper, ARM.fore, _el, _hd);
       A.hand[side].copy(_hd).multiplyScalar(sc).applyQuaternion(q).add(pos); A.handF = drawFrame;
       const L = side ? 'R' : 'L';

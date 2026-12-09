@@ -1,7 +1,7 @@
 // How bodies, swords and the camera move with weight (src/client/motion.js): drawing only, so each curve is checked on its own.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spring, springTo, springVec, leanOf, LEAN, flightSpread, rollPose, landDepth, landTime, stumble, STUMBLE, collapse, COLLAPSE, strideStep, strideAmp, STRIDE, swingTwist, SWING, followBlade, kick, bankOf, BANK, swayOf, SWAY, giantFall, GFALL, twitchAt } from '../src/client/motion.js';
+import { spring, springTo, springVec, leanOf, LEAN, flightSpread, rollPose, landDepth, landTime, stumble, STUMBLE, collapse, COLLAPSE, strideStep, strideAmp, STRIDE, swingTwist, SWING, followBlade, kick, bankOf, BANK, swayOf, SWAY, giantFall, GFALL, twitchAt, cutLean, CUTLEAN, pushLean, PUSHLEAN, idleFloat, handDrag, HANDLAG, lookAngles, LOOK } from '../src/client/motion.js';
 import { V3 } from '../src/sim/constants.js';
 
 test('a critically damped spring arrives without passing its target, and a slow frame does not throw it', () => {
@@ -64,4 +64,29 @@ test('a giant falls like a tree: slow, then fast, lands with a give, lies still;
   let low = 1; for (let t = GFALL.T; t < GFALL.T + 1; t += 0.01) low = Math.min(low, giantFall(t)); assert.ok(low > 0.93 && low < 1, 'a give'); assert.ok(Math.abs(giantFall(6) - 1) < 1e-3);
   const o = [0, 0]; let most = 0, calm = 0; for (let i = 1; i < 200; i++) { twitchAt(i * 1.7, 1, o); most = Math.max(most, Math.abs(o[0]), Math.abs(o[1])); twitchAt(i * 1.7, 0.2, o); calm = Math.max(calm, Math.abs(o[0])); }
   assert.ok(most <= 0.35 && most > 0.2, `at most ${most}`); assert.ok(calm < most / 3);
+});
+
+test('the torso draws back as a cut starts, leans furthest into it at the end, and settles to upright after with no jump', () => {
+  assert.ok(cutLean(0.2) < 0 && cutLean(0.2) >= -CUTLEAN.back, 'a small draw-back first');
+  assert.ok(Math.abs(cutLean(1) - CUTLEAN.into) < 1e-9 && Math.abs(cutLean(1, 0) - cutLean(1)) < 1e-9, 'into it at the bite, and the settle starts where the cut ended');
+  assert.equal(cutLean(1, CUTLEAN.after), 0); assert.ok(cutLean(1, CUTLEAN.after * 0.5) > 0);
+});
+
+test('a push leans the body for a moment and lets it go, and a floating body moves only a little', () => {
+  assert.equal(pushLean(-0.1), 0); assert.equal(pushLean(PUSHLEAN.dur), 0);
+  let most = 0; for (let t = 0; t < PUSHLEAN.dur; t += 0.01) most = Math.max(most, pushLean(t)); assert.ok(most > PUSHLEAN.most * 0.5 && most <= PUSHLEAN.most);
+  for (let t = 0; t < 20; t += 0.37) { const f = idleFloat(t, 3); assert.ok(Math.abs(f.pitch) <= 0.04 && Math.abs(f.roll) <= 0.03); }
+});
+
+test('a hand is pushed against the force the body feels, never further than its most', () => {
+  const o = handDrag(V3(), V3(10, 0, 0)); assert.ok(o.x < 0 && o.y === 0);
+  assert.ok(handDrag(V3(), V3(0, 1e4, 0)).length() <= HANDLAG.most + 1e-9); assert.equal(handDrag(V3(), V3()).length(), 0);
+});
+
+test('the head turns toward what it looks at, up as a negative pitch, and no further than a neck turns', () => {
+  const a = lookAngles(V3(1, 0, 1)); assert.ok(Math.abs(a[0] - Math.PI / 4) < 1e-9 && Math.abs(a[1]) < 1e-12, 'level and to the right');
+  assert.ok(lookAngles(V3(0, 1, 1))[1] < 0, 'looking up');
+  assert.equal(lookAngles(V3(5, 0, -1))[0], LOOK.yaw, 'behind the shoulder: as far as it goes');
+  assert.ok(Math.abs(lookAngles(V3(0, -10, 0.1))[1]) <= LOOK.pitch);
+  assert.deepEqual(lookAngles(V3(0, 0, 0)), [0, 0]);
 });
