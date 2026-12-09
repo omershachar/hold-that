@@ -422,7 +422,7 @@ export const WORDS = {
       miss: 'Miss cost', power: 'Pull fade', pullMost: 'Two-rope pull', hard: 'Speed cap', breakG: 'Snap turn', near: 'Hold zone', landFrom: 'Brake from', landSpeed: 'Brake to',
       gas: 'Tank', refill: 'Refill', hurt: 'Stagger', hurtLegs: 'Legs', hurtFull: 'Down', stagger: 'Stagger time',
       rollBefore: 'Early tuck', rollAfter: 'Late tuck', rollKeep: 'Speed kept', rollMost: 'Too fast', rollLock: 'Lockout', rollTicks: 'Roll time', rollBurst: 'Burst', rollR: 'Ball size', rollSmall: 'Small for', rollCd: 'Cooldown', rollGround: 'Roll length',
-      sword: 'Length', limb: 'Bite', decide: 'Takedown', fly: 'Run-in', reelFor: 'Reel', giantCut: 'Neck cut', tapTicks: 'Tap',
+      sword: 'Length', limb: 'Bite', decide: 'Takedown', fly: 'Run-in', reelFor: 'Reel', giantCut: 'Neck cut', clashWindow: 'Clash time', cutWindup: 'Windup', tapTicks: 'Tap',
       tuckCone: 'Cover', tuckShove: 'Shove', tuckMg: 'Machine gun', tuckSpin: 'Turn', tuckLift: 'Held up',
       fury: 'Fury', sight: 'Sight', sprint: 'Sprint', reach: 'Arms', hold: 'Hold', fell: 'Tree tearing', count: 'Count',
       botsK: 'Level', botsC: 'Level', early: 'Timing', misjudge: 'Let-go', commit: 'Commit', feint: 'Feint', cruise: 'Height', low: 'Gas kept' },

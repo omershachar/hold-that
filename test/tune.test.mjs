@@ -1,13 +1,13 @@
 // The tuning panel's numbers without its page: what a set of numbers comes to, the presets, the saved sets and the score while watching.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GRAV, LINE, TRIM, PUSH_MAX, GIANT, FOREST, WILDS, DEEPWOOD, STRIKE, TUCK, createWorld } from '../src/sim/index.js';
+import { GRAV, LINE, TRIM, PUSH_MAX, GIANT, FOREST, WILDS, DEEPWOOD, STRIKE, TUCK, TUNE, createWorld } from '../src/sim/index.js';
 import { BOT_FOREST } from '../src/sim/forestbot.js';
 import { KNOBS, CARDS, PRESETS, CARD_PRESETS, knobDefaults, fullSet, onlyChanged, sayValue, fall, fallSay, ropeRun, ropeSay, gasSay, hurtFalls, rollSay, swordSay, botSay, tierAt,
   applyPreset, presetOf, readSets, saveSet, dropSet, readLine, knobLine, benchLink, botRow, setTable, newScore, tally, giantBase, giantWrites, giantSay, furyWord,
   DOES, knobPct, knobMarks, knobTicks, dropFor, perchRate, TABLES, tuckSay, coneDeg, cardOn, inForce, knob, ownBattle } from '../src/client/tune.js';
 
-const DEF = knobDefaults({ GRAV, LINE, TRIM, PUSH_MAX, BOT_FOREST, GIANT, STRIKE, TUCK }), now = (v = {}) => fullSet(v, DEF);
+const DEF = knobDefaults({ GRAV, LINE, TRIM, PUSH_MAX, BOT_FOREST, GIANT, STRIKE, TUCK, TUNE }), now = (v = {}) => fullSet(v, DEF);
 
 test('every card has numbers, every number says itself in a player\'s words, and the bots start at the middle level', () => {
   for (const c of CARDS) assert.ok(KNOBS.some(k => k.card === c.id), c.id);
@@ -121,4 +121,11 @@ test('where the numbers are used: in a weightless battle of your own the shield\
   // a lesson (the first flight, the full training) is not a battle of your own, so nothing is tuned in it; practice in the same room is
   assert.equal(ownBattle({ training: true, practice: false }), false); assert.equal(ownBattle({ training: true, practice: true }), true); assert.equal(ownBattle({}), true);
   assert.equal(ownBattle({ online: true }), false); assert.equal(ownBattle({ attract: true }), false); assert.equal(ownBattle(null), false);
+});
+
+test('the two clash rules of #108 are on the swords card, off at the rules\' own 0, said in seconds, and a knob writes TUNE', () => {
+  for (const f of ['clashWindow', 'cutWindup']) { const k = knob(f); assert.equal(k.card, 'swords'); assert.equal(k.at, 'TUNE.' + f); assert.ok(!k.more, 'shown, not folded'); assert.deepEqual([k.min, k.max, k.step], [0, 15, 1]); assert.equal(DEF[f], TUNE[f]); assert.equal(DEF[f], 0); }
+  assert.ok(TABLES.includes('TUNE')); assert.equal(sayValue('clashWindow', 6), '0.1 s'); assert.equal(sayValue('cutWindup', 0), 'Off');
+  assert.doesNotMatch(swordSay(now()).text, /clash/); assert.match(swordSay(now({ clashWindow: 6, cutWindup: 3 })).text, /Two cuts 0\.1 s apart clash\. A cut lands 0\.05 s after the swing\.$/);
+  const t = { TUNE: { ...TUNE } }; assert.equal(setTable(t, 'TUNE.clashWindow', 6), 0); assert.equal(t.TUNE.clashWindow, 6); assert.equal(TUNE.clashWindow, 0, 'the rules\' own untouched');
 });
