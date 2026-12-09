@@ -24,8 +24,9 @@ export function withoutRoll(out, q, fwd) {
    from the eye in its own frame: back, up and to the right. Straight back down the aim, with your own suit not drawn as ever, shows the other one whole; over the shoulder
    (tried: 1.5 back, 0.9 up, 0.55 right, your suit drawn) put your own back in front of him, as the grip holds him on your line of aim. The view looks at the point `ahead`
    along your aim (the other suit's distance, kept between near and far), so the crosshair is still on the line the aim and the cut follow. `ease`: how fast it goes out and
-   comes back, per second (the Motion setting down: slower). `clear`: after the grip it stays out until the other suit is this far, centre to centre */
-export const GRIP_VIEW = { back: 1.3, up: 0.15, right: 0, near: 1, far: 4, ease: 5, calm: 3, margin: 0.3, clear: 1.6, side: -0.4 };
+   comes back, per second (the Motion setting down: slower). `clear`: after the grip it stays out until the other suit is this far, centre to centre. past, shoulder, front,
+   behind: where it goes for a suit beside or behind you (gripOffset) */
+export const GRIP_VIEW = { back: 1.3, up: 0.15, near: 1, far: 4, ease: 5, calm: 3, margin: 0.3, clear: 1.6, past: 1.8, wide: 1.2, shoulder: 0.6, front: 0.2, behind: 0.6 };
 // how far the view may go along the unit `dir` from `eye`, up to `want`, and stay `margin` clear of every box (stars: { min, max }) and of the room (a box of half size
 // `half` about the middle, or with `ball` a ball of that radius). A box the eye is already inside is not counted (you cannot see out of it either way)
 export function clearAlong(eye, dir, want, boxes, half, ball = 0, margin = GRIP_VIEW.margin) {
@@ -46,9 +47,15 @@ export function clearAlong(eye, dir, want, boxes, half, ball = 0, margin = GRIP_
 }
 // how far out the view is (0 at the eye, 1 all the way back) after dt: toward `to` (0 to 1; true is 1) while in a grip, held or holding, and back to 0 after
 export const gripEase = (k, to, dt, motion = true) => { const r = motion ? GRIP_VIEW.ease : GRIP_VIEW.calm; return k + (Number(to) - k) * Math.min(1, dt * r); };
-// how far back the view should go for the other suit at `cos` (the cosine between your aim and the way to him from the eye): all the way while he is in front, part way
-// while he is beside you (he is then at the edge of the view), none once he is behind you (GRIP_VIEW.side and past), where stepping back would put the view in him
-export const gripFront = cos => { const t = Math.min(1, Math.max(0, (cos - GRIP_VIEW.side) / (1 - GRIP_VIEW.side) * 2)); return t * t * (3 - 2 * t); };
+/* where the view steps back to for the other suit at x, y, f from your eye in the view's own frame (metres: x right, y up, f ahead), into out { right, up, back }. In front of you:
+   straight back down the aim (GRIP_VIEW.back). Beside you: further back and over the shoulder on his side, so he is in from the edge. Behind you: back past him by
+   GRIP_VIEW.past and over a shoulder (up to GRIP_VIEW.shoulder; straight behind, half of it to the right), so the view looks past him down your aim and he is low in it
+   instead of out of sight; the shoulder also takes the view round him rather than through him on its way out. It is continuous in x, y, f, so a look round moves the
+   view smoothly */
+export function gripOffset(out, x, y, f) {
+  const G = GRIP_VIEW, t = Math.min(1, Math.max(0, (G.front - f) / (G.front + G.behind))), b = t * t * (3 - 2 * t), c = Math.max(-1, Math.min(1, x / 0.4)); // b: 0 in front, 1 behind
+  out.back = Math.max(G.back, G.past - f, G.wide * Math.abs(x)); out.right = (1 - b) * Math.max(-G.shoulder, Math.min(G.shoulder, x * 0.5)) + b * G.shoulder * (0.5 + 0.5 * c); out.up = G.up; return out;
+}
 // which edge of the screen the hand comes from: x, y the way to it in the view's frame (x right, y up; how far in front does not matter, so one behind you
 // still names a side). Straight ahead or behind with nothing to the side: the bottom, where a body in front of you is held
 export function heldSide(x, y) {

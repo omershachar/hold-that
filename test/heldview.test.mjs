@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { turnSince, withoutRoll, heldSide, clearAlong, gripEase, gripFront, GRIP_VIEW } from '../src/client/heldview.js';
+import { turnSince, withoutRoll, heldSide, clearAlong, gripEase, gripOffset, GRIP_VIEW } from '../src/client/heldview.js';
 
 const near = (a, b, d = 1e-9) => assert.ok(Math.abs(a - b) < d, `${a} vs ${b}`);
 const q = (x, y, z, deg) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(x, y, z).normalize(), deg * Math.PI / 180);
@@ -53,7 +53,22 @@ test('the view goes out while the grip lasts and comes back after, more slowly w
   for (let i = 0; i < 120; i++) k = gripEase(k, false, 1 / 60); assert.ok(k < 0.01, `${k}`);
 });
 
-test('the view steps back all the way for a suit in front of you, part way for one beside you, and not at all for one behind, where it would go into him', () => {
-  near(gripFront(1), 1); near(gripFront(0.6), 1); near(gripFront(GRIP_VIEW.side), 0); near(gripFront(-0.8), 0); near(gripFront(-1), 0);
-  const a = gripFront(-0.2), b = gripFront(0); assert.ok(a > 0 && a < b && b < 1, `${a} ${b}`);
+test('wherever the other suit is round you in a grip, the stepped-back view has him at least a metre in front of it and within 35 degrees of its middle', () => {
+  const o = {};
+  for (let a = 0; a < 360; a += 10) for (const y of [-0.62, 0, 0.3]) {
+    // him 0.8 m from your centre, which is 0.62 m under your eye; x right, f ahead
+    const x = 0.8 * Math.sin(a * Math.PI / 180), f = 0.8 * Math.cos(a * Math.PI / 180); gripOffset(o, x, y, f);
+    const dx = x - o.right, dy = y - o.up, df = f + o.back, off = Math.atan2(Math.hypot(dx, dy), df) * 180 / Math.PI;
+    assert.ok(df >= 1 && off < 35, `at ${a} deg, ${y}: ${JSON.stringify(o)} puts him ${df.toFixed(2)} m ahead, ${off.toFixed(1)} deg off`);
+  }
+  // straight in front: straight back down the aim, as before
+  gripOffset(o, 0, -0.62, 0.8); near(o.right, 0); near(o.back, GRIP_VIEW.back); near(o.up, GRIP_VIEW.up);
+});
+
+test('the stepped-back view moves smoothly as the other suit goes round you: a centimetre of him never moves it more than a few', () => {
+  const a = {}, b = {};
+  for (let t = 0; t < 2 * Math.PI; t += 0.01) {
+    gripOffset(a, 0.8 * Math.sin(t), 0, 0.8 * Math.cos(t)); gripOffset(b, 0.8 * Math.sin(t + 0.0125), 0, 0.8 * Math.cos(t + 0.0125));
+    assert.ok(Math.hypot(a.right - b.right, a.up - b.up, a.back - b.back) < 0.05, `at ${t.toFixed(2)}`);
+  }
 });

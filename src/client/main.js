@@ -20,7 +20,7 @@ import { myPick, picksFor, armToSend, kitLine } from './arms.js';
 import { roomPlan, roomFacts, planSvg, armsCard, weaponIcon, ROOM_IDS, ARMS_IDS } from './chooser.js';
 import { MODE_IDS, cleanPick, modeFacts, startPlan, sizes, modePic, teamPic, stepTeam, fightTeams, TEAM_MIN, TEAM_MAX } from './setupscreen.js';
 import { viewFov } from './view.js';
-import { turnSince, withoutRoll, heldSide, GRIP_VIEW, clearAlong, gripEase, gripFront } from './heldview.js';
+import { turnSince, withoutRoll, heldSide, GRIP_VIEW, clearAlong, gripEase, gripOffset } from './heldview.js';
 import { SHOWREEL } from '../sim/index.js';
 import { makeDirector, reelClips, reelPicked, clipWorld, catchUp, makeRig, rigStep, reelLens, reelFirst, REEL_SECONDS } from './reel.js';
 import { LASTKILL, makeRecord, recordBegin, ownConfig, recordSnap, recordTick, recordEvents, recordEnd, recordClose, replayPlan, replayShot, replayStart, replayStep, clipType, clipName, clipSize, clipBits } from './lastkill.js';
@@ -546,6 +546,7 @@ function buildCommand() {
   // a mixed battle: your own loadout, sent as the battle starts and again when the pick changes
   { const a = armToSend(world, me(), myPick(SET), armSent); if (a) { c.arm = a; armSent = a; } }
   if (SBX.S && !state.online && world.sandbox) { const x = sbxTake(SBX.S, world.tick); if (x) Object.assign(c, x); } // what the Sandbox panel asked for: an sbx op list, or the range's arm or sword
+  heldMove = Math.hypot(c.move[0], c.move[1]); // (the holder's view turns with the pair while the move keys climb him round: heldView)
   return c;
 }
 // a thumb or a stick cannot aim like a mouse: a shot, a cut or a throw that would just miss an enemy's chest is
@@ -1498,29 +1499,37 @@ function arenaMarkers(s) {
 }
 
 /* ================= camera ================= */
-/* held by another suit, the view turns with the pair, so the one holding stays where he was on the screen; the holder's own view is his look, which the pair follows.
-   The turn is read off the held suit's tumble (s.tq), which the sim and a mirror both turn with the pair, frame to frame; the Motion setting down takes its roll out */
-const HELD_VIEW = { by: -1, was: new THREE.Quaternion() }, _heldQ = new THREE.Quaternion(), _heldF = V3();
+/* in a grip the view turns with the pair: held by another suit, always, so the one holding stays where he was on the screen; holding, while your move keys climb you round
+   the other suit, so he stays in front of you as the pair turns (the rest of the time the pair follows your look, and a view that turned with it would chase itself).
+   The turn is read off the held suit's tumble (tq), which the sim and a mirror both turn with the pair, frame to frame, in either seat; the Motion setting down takes its roll out */
+const HELD_VIEW = { by: -1, was: new THREE.Quaternion() }, _heldQ = new THREE.Quaternion(), _heldF = V3(); let heldMove = 0;
 function heldView(s) {
-  const by = s.heldBy && !s.full && state.mode === 'play' && !state.watching ? s.heldBy.id : -1;
-  if (by < 0 || by !== HELD_VIEW.by) { HELD_VIEW.by = by; HELD_VIEW.was.copy(s.tq); return; }
-  turnSince(_heldQ, s.tq, HELD_VIEW.was); HELD_VIEW.was.copy(s.tq); if (_heldQ.w > 1 - 1e-12) return;
+  const live = !s.full && state.mode === 'play' && !state.watching, o = live ? s.heldBy || s.hold : null, b = o && s.hold ? o : s, by = o ? (s.hold ? 1e4 : 0) + o.id : -1;
+  if (by < 0 || by !== HELD_VIEW.by) { HELD_VIEW.by = by; HELD_VIEW.was.copy(b.tq); return; }
+  turnSince(_heldQ, b.tq, HELD_VIEW.was); HELD_VIEW.was.copy(b.tq); if (_heldQ.w > 1 - 1e-12) return;
+  if (s.hold && (o.full || o.orb || heldMove < 0.05)) return; // (the sim climbs round only a live suit, on a move of 0.05 or more: world.js)
   if (!SET.motion) withoutRoll(_heldQ, _heldQ, aimForward(_heldF));
   P.bodyQ.premultiply(_heldQ); if (P.setDown) { P.setDown.from.premultiply(_heldQ); P.setDown.to.premultiply(_heldQ); }
 }
 /* in a grip, held or holding, the view steps back behind your eye (heldview.js GRIP_VIEW) and comes back to it once the grip is over and the other suit is clear: at
-   contact range the other suit's chest was all the eye could see. It still looks down your aim, at the other suit's distance along it, so the crosshair is on the line the cut
-   follows. Your own suit is not drawn, as ever, and your hands stay in front of the view. GRIP_CAM.eye: the eye itself, which the aiming aids read (updateAim); with: the suit
-   of the last grip */
-const GRIP_CAM = { k: 0, ahead: 1.5, eye: V3(), with: null }, _gcv = V3(), _gcw = V3(), _gcq = new THREE.Quaternion();
+   contact range the other suit's chest was all the eye could see. Where it steps to depends on where he is (gripOffset): straight back for one in front, over your shoulder
+   for one beside or behind you, past him. It still looks down your aim, at the other suit's distance along it, so the crosshair is on the line the cut follows. Your own suit
+   is not drawn, as ever, and your hands stay in front of the view. GRIP_CAM.eye: the eye itself, which the aiming aids read (updateAim); with: the suit of the last grip;
+   off: where the view steps to, eased so a look round moves it smoothly */
+const GRIP_CAM = { k: 0, ahead: 1.5, eye: V3(), with: null, off: { right: 0, up: GRIP_VIEW.up, back: GRIP_VIEW.back } }, _gco = { right: 0, up: 0, back: 0 }, _gcv = V3(), _gcw = V3(), _gcq = new THREE.Quaternion();
 function gripView(s, dt) {
   GRIP_CAM.eye.copy(camera.position);
   const live = !s.full && state.mode === 'play' && !state.watching, g = live ? s.hold || s.heldBy : null; if (g) GRIP_CAM.with = g; else if (!live) GRIP_CAM.with = null;
   const w = GRIP_CAM.with, o = g || (w && w.pos.distanceTo(s.pos) < GRIP_VIEW.clear ? w : null); if (!o) GRIP_CAM.with = null;
-  aimForward(_gcw); GRIP_CAM.k = gripEase(GRIP_CAM.k, o ? gripFront(_gcv.subVectors(o.rpos || o.pos, camera.position).normalize().dot(_gcw)) : 0, dt, !!SET.motion); if (GRIP_CAM.k < 0.002) { GRIP_CAM.k = 0; return; }
-  if (o) GRIP_CAM.ahead += (clamp(_gcv.subVectors(o.rpos || o.pos, camera.position).dot(_gcw), GRIP_VIEW.near, GRIP_VIEW.far) - GRIP_CAM.ahead) * Math.min(1, dt * 4);
-  const k = GRIP_CAM.k, e = k * k * (3 - 2 * k); _gcv.set(GRIP_VIEW.right, GRIP_VIEW.up, GRIP_VIEW.back).applyQuaternion(camera.quaternion); const want = _gcv.length(); _gcv.divideScalar(want);
-  camera.position.addScaledVector(_gcv, clearAlong(camera.position, _gcv, want * e, world.stars, H, world.round ? SPHERE_R : 0));
+  aimForward(_gcw); const was = GRIP_CAM.k; GRIP_CAM.k = gripEase(was, !!o, dt, !!SET.motion); if (GRIP_CAM.k < 0.002) { GRIP_CAM.k = 0; return; }
+  if (o) {
+    const at = o.rpos || o.pos; _gcv.subVectors(at, camera.position).applyQuaternion(_gcq.copy(camera.quaternion).invert()); gripOffset(_gco, _gcv.x, _gcv.y, -_gcv.z);
+    const f = GRIP_CAM.off, r = was < 0.002 ? 1 : Math.min(1, dt * 4); f.right += (_gco.right - f.right) * r; f.up += (_gco.up - f.up) * r; f.back += (_gco.back - f.back) * r;
+    GRIP_CAM.ahead += (clamp(_gcv.subVectors(at, camera.position).dot(_gcw), GRIP_VIEW.near, GRIP_VIEW.far) - GRIP_CAM.ahead) * Math.min(1, dt * 4);
+  }
+  // out to the side sooner than back, so a view stepping past a suit behind you goes round him rather than through him
+  const k = GRIP_CAM.k, e = k * k * (3 - 2 * k), f = GRIP_CAM.off; _gcv.set(f.right * Math.min(1, 2 * e), f.up * e, f.back * e).applyQuaternion(camera.quaternion); const want = _gcv.length(); _gcv.divideScalar(want);
+  camera.position.addScaledVector(_gcv, clearAlong(camera.position, _gcv, want, world.stars, H, world.round ? SPHERE_R : 0));
   _gcv.copy(GRIP_CAM.eye).addScaledVector(_gcw, GRIP_CAM.ahead).sub(camera.position).normalize(); camera.quaternion.premultiply(_gcq.setFromUnitVectors(_gcw, _gcv));
 }
 function updateCamera(dt) {
