@@ -5,9 +5,9 @@
 //   guard: 'off', 'up' (the blade is up: it stops what comes from the front), 'no' (the button is held and the blade is not up: knocked down, mid-swing, arms frozen)
 //   flash: the last thing that happened to the hand or the guard, for HANDCUE.flash seconds: 'catch', 'grip', 'slip', 'miss' (a press that closed on nothing it was over), 'parry', 'block'
 // Nothing is allocated per frame: one cue object, changed in place.
-export const HANDCUE = { flash: 0.6, miss: 0.25 };
+export const HANDCUE = { flash: 0.6, miss: 0.25, regrip: 0.6 }; // regrip: a grip lost and taken again sooner than this is the same grip (a hand on a wall flickers between ticks): no new flash or sound
 
-export const makeHandCue = () => ({ grab: 'off', guard: 'off', flash: null, flashT: -1e9, who: null, wasGrip: false, wasWant: false, pressT: -1e9, pressNear: false });
+export const makeHandCue = () => ({ grab: 'off', guard: 'off', flash: null, flashT: -1e9, who: null, wasGrip: false, gripOffT: -1e9, wasWant: false, pressT: -1e9, pressNear: false });
 
 // the body a press of Grab would catch now, as world.js and physics.js decide it: the nearest body in reach (bodyInReach), taken on a fresh press whoever it is, and while the button is held
 // only if it is frozen, an orb or an enemy (a flight past a teammate does not catch him). `near` is that nearest body or null; `held`: Grab already down
@@ -23,7 +23,8 @@ export function handTick(cue, s, near, guardHeld, now) {
   cue.who = held ? s.hold : body;
   // (a surface you only touch is 'near' while Grab is down and has not gripped yet: lit all the time you stand on one, the ring would say nothing)
   cue.grab = held ? 'held' : grip ? 'grip' : want && noHand(s) ? 'no' : body || (want && s.contact) ? 'near' : want ? 'reach' : 'off';
-  if (grip && !cue.wasGrip && !held) flashOn(cue, 'grip', now);
+  if (!grip && cue.wasGrip) cue.gripOffT = now;
+  if (grip && !cue.wasGrip && !held && now - cue.gripOffT > HANDCUE.regrip) flashOn(cue, 'grip', now);
   // a fresh press over a body that has not closed on it in a moment: the hand missed (the body was leaving too fast, or turning too hard to hold)
   if (want && !cue.wasWant) { cue.pressT = now; cue.pressNear = !!body; if (noHand(s)) flashOn(cue, 'miss', now); }
   if (want && cue.pressNear && !held && now - cue.pressT >= HANDCUE.miss) { cue.pressNear = false; flashOn(cue, 'miss', now); }

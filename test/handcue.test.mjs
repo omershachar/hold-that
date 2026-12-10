@@ -59,3 +59,10 @@ test('Grab pressed with frozen arms is refused at once, and shows as no hand', (
   handTick(c, s, null, false, 0); s.wantGrab = true; handTick(c, s, foe(), false, 0.02);
   assert.equal(c.grab, 'no'); assert.equal(flashKind(c, 0.03), 'miss');
 });
+
+test('A grip on a wall that flickers off and back on between ticks flashes and sounds once, and a real new grip later flashes again', () => {
+  const cue = makeHandCue(), s = { wantGrab: true, grab: true, contact: { kind: 'wall' }, hold: null, fr: { arms: false, legs: false }, full: false };
+  handTick(cue, s, null, false, 1); assert.equal(cue.flash, 'grip'); const t0 = cue.flashT;
+  s.contact = null; handTick(cue, s, null, false, 1.05); s.contact = { kind: 'wall' }; handTick(cue, s, null, false, 1.1); assert.equal(cue.flashT, t0, 'the flicker is the same grip');
+  s.contact = null; handTick(cue, s, null, false, 2); s.contact = { kind: 'wall' }; handTick(cue, s, null, false, 2 + HANDCUE.regrip + 0.1); assert.ok(cue.flashT > t0, 'a grip taken again after a while is new');
+});
