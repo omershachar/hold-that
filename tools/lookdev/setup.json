@@ -1,0 +1,256 @@
+{
+  "picture": {
+    "grade": true,
+    "exposure": 1.15,
+    "sharpen": 0.55,
+    "saturation": 0.86,
+    "contrast": 0.35,
+    "teal": 1,
+    "warm": 1,
+    "vignette": 0.9,
+    "grain": 0.035,
+    "bloom": 0.32,
+    "bloomThreshold": 1.4,
+    "fog": 0.012,
+    "renderScale": 1
+  },
+  "light": {
+    "sodium": "#ff9a48",
+    "wallFloods": 3200,
+    "key": 650,
+    "keyAngle": 0.32,
+    "shadows": true,
+    "hemi": 0.6,
+    "fill": 0.6,
+    "strip": "#a8d0ff",
+    "stripPower": 2.4
+  },
+  "room": {
+    "wall": "#4f585a",
+    "panels": 8,
+    "metal": 0.55,
+    "rough": 0.7,
+    "crate": "#5a5f52",
+    "hazard": "#e0a020",
+    "stencils": [
+      {
+        "text": "B2",
+        "wall": "-x",
+        "at": [
+          -24,
+          10
+        ],
+        "size": 26,
+        "color": "#e2d6ba"
+      },
+      {
+        "text": "B3",
+        "wall": "+x",
+        "at": [
+          -20,
+          -8
+        ],
+        "size": 26,
+        "color": "#e2d6ba"
+      },
+      {
+        "text": "\u25b2 GATE",
+        "wall": "-y",
+        "at": [
+          0,
+          -30
+        ],
+        "size": 30,
+        "color": "#f0aa3c"
+      }
+    ],
+    "hatch": "#1b2022"
+  },
+  "teams": [
+    {
+      "name": "Kestrel",
+      "camo": [
+        "#56606a",
+        "#4a535c",
+        "#646e77",
+        "#3d454d"
+      ],
+      "gear": "#3d4549",
+      "light": "#59b8ff",
+      "glow": 2.6
+    },
+    {
+      "name": "Condor",
+      "camo": [
+        "#8c785a",
+        "#766447",
+        "#a08c6a",
+        "#5a4d38"
+      ],
+      "gear": "#7a6a50",
+      "light": "#ff7a2a",
+      "glow": 2.8
+    }
+  ],
+  "soldiers": [
+    {
+      "team": 0,
+      "pose": 0,
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "team": 1,
+      "pose": 1,
+      "pos": [
+        5.5,
+        2.4,
+        -14
+      ],
+      "rot": [
+        0.2,
+        2.8,
+        0.15
+      ]
+    },
+    {
+      "team": 0,
+      "pose": 1,
+      "pos": [
+        -9,
+        5,
+        -4
+      ],
+      "rot": [
+        -0.3,
+        1,
+        0.5
+      ]
+    }
+  ],
+  "stars": [
+    {
+      "pos": [
+        -7.5,
+        -4.5,
+        -10
+      ],
+      "size": 4.2,
+      "rot": [
+        0.3,
+        0.5,
+        0.1
+      ]
+    },
+    {
+      "pos": [
+        9,
+        4,
+        -16
+      ],
+      "size": 5,
+      "rot": [
+        0.1,
+        -0.3,
+        0.4
+      ]
+    },
+    {
+      "pos": [
+        -14,
+        9,
+        -30
+      ],
+      "size": 6,
+      "rot": [
+        0.5,
+        0.2,
+        0
+      ]
+    },
+    {
+      "pos": [
+        16,
+        -10,
+        -38
+      ],
+      "size": 5.5,
+      "rot": [
+        0.2,
+        0.8,
+        0.3
+      ]
+    },
+    {
+      "pos": [
+        -3,
+        -14,
+        -24
+      ],
+      "size": 4,
+      "rot": [
+        0.7,
+        0.1,
+        0.2
+      ]
+    },
+    {
+      "pos": [
+        4,
+        12,
+        6
+      ],
+      "size": 4.5,
+      "rot": [
+        0.1,
+        0.4,
+        0.6
+      ]
+    },
+    {
+      "pos": [
+        -20,
+        -6,
+        14
+      ],
+      "size": 5,
+      "rot": [
+        0.4,
+        0.4,
+        0
+      ]
+    },
+    {
+      "pos": [
+        24,
+        14,
+        -8
+      ],
+      "size": 6,
+      "rot": [
+        0.2,
+        0.1,
+        0.5
+      ]
+    }
+  ],
+  "player": {
+    "team": 0,
+    "fov": 72,
+    "thrust": 7,
+    "drag": 0.35,
+    "start": [
+      1.6,
+      0.9,
+      3.4
+    ]
+  }
+}

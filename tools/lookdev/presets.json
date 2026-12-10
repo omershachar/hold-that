@@ -1,0 +1,287 @@
+{
+  "Match": {
+    "note": "For play, built on the owner's tuning: his grade and lights, softened only where they cost a player sight of an enemy (grain, fog, vignette, render scale), plus a team rim so every suit reads from 20 to 90 m.",
+    "picture": {
+      "grade": true,
+      "exposure": 1.25,
+      "sharpen": 0.6,
+      "saturation": 0.88,
+      "contrast": 0.45,
+      "teal": 1.5,
+      "warm": 1.5,
+      "vignette": 0.6,
+      "grain": 0.025,
+      "bloom": 0.4,
+      "bloomThreshold": 1.0,
+      "fog": 0.006,
+      "renderScale": 1
+    },
+    "light": {
+      "sodium": "#ff9a48",
+      "wallFloods": 6200,
+      "key": 840,
+      "keyAngle": 0.45,
+      "shadows": true,
+      "hemi": 0.81,
+      "fill": 1.47,
+      "strip": "#93b5d7",
+      "stripPower": 6.15
+    },
+    "room": {
+      "wall": "#4f585a",
+      "panels": 24,
+      "metal": 0.43,
+      "rough": 0.38,
+      "crate": "#454743",
+      "hazard": "#e0a020",
+      "hatch": "#4a5257"
+    },
+    "teams": [
+      {
+        "name": "Kestrel",
+        "camo": [
+          "#1b2229",
+          "#151b21",
+          "#29323b",
+          "#10151a"
+        ],
+        "gear": "#0a1115",
+        "light": "#95a8b7",
+        "glow": 3.05,
+        "rim": 1.0
+      },
+      {
+        "name": "Condor",
+        "camo": [
+          "#8c785a",
+          "#766447",
+          "#a08c6a",
+          "#5a4d38"
+        ],
+        "gear": "#7a6a50",
+        "light": "#ff7a2a",
+        "glow": 3.75,
+        "rim": 1.0
+      }
+    ],
+    "player": {
+      "fov": 80
+    }
+  },
+  "Concept": {
+    "note": "The first concept: dark, moody, strong grade. For pictures, not for play.",
+    "picture": {
+      "grade": true,
+      "exposure": 1.15,
+      "sharpen": 0.55,
+      "saturation": 0.86,
+      "contrast": 0.35,
+      "teal": 1,
+      "warm": 1,
+      "vignette": 0.9,
+      "grain": 0.035,
+      "bloom": 0.32,
+      "bloomThreshold": 1.4,
+      "fog": 0.012,
+      "renderScale": 1
+    },
+    "light": {
+      "sodium": "#ff9a48",
+      "wallFloods": 3200,
+      "key": 650,
+      "keyAngle": 0.32,
+      "shadows": true,
+      "hemi": 0.6,
+      "fill": 0.6,
+      "strip": "#a8d0ff",
+      "stripPower": 2.4
+    },
+    "room": {
+      "wall": "#4f585a",
+      "panels": 8,
+      "metal": 0.55,
+      "rough": 0.7,
+      "crate": "#5a5f52",
+      "hazard": "#e0a020",
+      "stencils": [
+        {
+          "text": "B2",
+          "wall": "-x",
+          "at": [
+            -24,
+            10
+          ],
+          "size": 26,
+          "color": "#e2d6ba"
+        },
+        {
+          "text": "B3",
+          "wall": "+x",
+          "at": [
+            -20,
+            -8
+          ],
+          "size": 26,
+          "color": "#e2d6ba"
+        },
+        {
+          "text": "\u25b2 GATE",
+          "wall": "-y",
+          "at": [
+            0,
+            -30
+          ],
+          "size": 30,
+          "color": "#f0aa3c"
+        }
+      ],
+      "hatch": "#1b2022"
+    },
+    "teams": [
+      {
+        "name": "Kestrel",
+        "camo": [
+          "#56606a",
+          "#4a535c",
+          "#646e77",
+          "#3d454d"
+        ],
+        "gear": "#3d4549",
+        "light": "#59b8ff",
+        "glow": 2.6,
+        "rim": 0
+      },
+      {
+        "name": "Condor",
+        "camo": [
+          "#8c785a",
+          "#766447",
+          "#a08c6a",
+          "#5a4d38"
+        ],
+        "gear": "#7a6a50",
+        "light": "#ff7a2a",
+        "glow": 2.8,
+        "rim": 0
+      }
+    ],
+    "player": {
+      "team": 0,
+      "fov": 72,
+      "thrust": 7,
+      "drag": 0.35,
+      "start": [
+        1.6,
+        0.9,
+        3.4
+      ]
+    }
+  },
+  "Omer": {
+    "note": "The owner playing with the sliders on 2026-12-10, kept as an experiment (not a direction he chose).",
+    "picture": {
+      "grade": true,
+      "exposure": 1.15,
+      "sharpen": 0.8,
+      "saturation": 0.86,
+      "contrast": 0.59,
+      "teal": 2.1,
+      "warm": 2.05,
+      "vignette": 1.1,
+      "grain": 0.076,
+      "bloom": 0.58,
+      "bloomThreshold": 0.55,
+      "fog": 0.014,
+      "renderScale": 0.5
+    },
+    "light": {
+      "sodium": "#ff9a48",
+      "wallFloods": 6200,
+      "key": 840,
+      "keyAngle": 0.45,
+      "shadows": true,
+      "hemi": 0.81,
+      "fill": 1.47,
+      "strip": "#93b5d7",
+      "stripPower": 6.15
+    },
+    "room": {
+      "wall": "#4f585a",
+      "panels": 24,
+      "metal": 0.43,
+      "rough": 0.38,
+      "crate": "#454743",
+      "hazard": "#e0a020",
+      "stencils": [
+        {
+          "text": "B2",
+          "wall": "-x",
+          "at": [
+            -24,
+            10
+          ],
+          "size": 26,
+          "color": "#e2d6ba"
+        },
+        {
+          "text": "B3",
+          "wall": "+x",
+          "at": [
+            -20,
+            -8
+          ],
+          "size": 26,
+          "color": "#e2d6ba"
+        },
+        {
+          "text": "\u25b2 GATE",
+          "wall": "-y",
+          "at": [
+            0,
+            -30
+          ],
+          "size": 30,
+          "color": "#f0aa3c"
+        }
+      ],
+      "hatch": "#1b2022"
+    },
+    "teams": [
+      {
+        "name": "Kestrel",
+        "camo": [
+          "#101419",
+          "#4a535c",
+          "#090a0b",
+          "#4f5c69"
+        ],
+        "gear": "#0a1115",
+        "light": "#95a8b7",
+        "glow": 3.05
+      },
+      {
+        "name": "Condor",
+        "camo": [
+          "#8c785a",
+          "#766447",
+          "#a08c6a",
+          "#5a4d38"
+        ],
+        "gear": "#7a6a50",
+        "light": "#ff7a2a",
+        "glow": 3.75
+      }
+    ],
+    "player": {
+      "team": 0,
+      "fov": 64,
+      "thrust": 11.5,
+      "drag": 1.33,
+      "start": [
+        1.6,
+        0.9,
+        3.4
+      ]
+    }
+  }
+}

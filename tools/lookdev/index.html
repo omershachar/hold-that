@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hold That look-dev</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Oswald:wght@600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* the look-dev sandbox: the scene fills the window, the panel sits on the right and hides while you fly */
+:root{--ink:#e8e2d4;--dim:#9aa39f;--acc:#ff9a3c;--panel:#13171acc;--line:#2c343a}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#000;color:var(--ink);font:14px/1.4 Inter,system-ui,sans-serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#cross{position:fixed;left:50%;top:50%;width:14px;height:14px;margin:-7px;pointer-events:none;opacity:.8}
+#cross::before,#cross::after{content:"";position:absolute;background:#fff}#cross::before{left:6px;top:0;width:2px;height:14px}#cross::after{top:6px;left:0;height:2px;width:14px}
+#help{position:fixed;left:16px;bottom:14px;font-size:13px;color:var(--dim);background:#000a;padding:8px 12px;max-width:calc(100vw - 380px)}
+#help b{color:var(--ink)}
+#perf{position:fixed;left:16px;top:12px;margin:0;font:12px/1.4 ui-monospace,monospace;background:#000b;padding:6px 10px;color:#cfe;pointer-events:none}
+#toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:#000c;border-left:3px solid var(--acc);padding:8px 14px;font-weight:600;opacity:0;transition:opacity .3s;pointer-events:none}
+#start{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none}
+#start div{background:#000b;padding:22px 30px;border-left:4px solid var(--acc);font:600 26px Oswald,Impact,sans-serif;letter-spacing:.02em}
+#start small{display:block;font:400 14px Inter;color:var(--dim);margin-top:6px}
+#panel{position:fixed;right:0;top:0;bottom:0;width:340px;overflow-y:auto;background:var(--panel);backdrop-filter:blur(6px);border-left:1px solid var(--line);padding:10px 14px 40px}
+#panel.hide{display:none}
+#panel h3{font:600 15px Oswald,Impact,sans-serif;letter-spacing:.04em;margin:14px 0 6px;color:var(--acc)}
+.row{display:grid;grid-template-columns:110px 1fr 52px;gap:8px;align-items:center;margin:3px 0}
+.row label{color:var(--dim);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row input[type=range]{width:100%;accent-color:var(--acc)}
+.row output{font-variant-numeric:tabular-nums;font-size:12px;text-align:right}
+.row input[type=color]{width:100%;height:24px;border:0;background:none;padding:0}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+button{font:600 13px Inter;color:var(--ink);background:#252c31;border:1px solid #3a444b;padding:7px 10px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+#sync{font-size:12px;color:var(--dim);margin-top:4px}
+</style>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="cross"></div>
+<div id="start"><div>Click to fly<small>Esc lets go of the mouse · Tab shows the panel</small></div></div>
+<div id="toast"></div><pre id="perf" hidden></pre>
+<div id="help"><b>Mouse</b> look · <b>WASD</b> thrust · <b>Space/C</b> up/down · <b>Q/E</b> roll · <b>R</b> level out · <b>Shift</b> boost · <b>X</b> brake · <b>V</b> third person · <b>1</b> crate · <b>2</b> soldier · <b>Backspace</b> delete what you aim at · <b>P</b> photo · <b>G</b> range test · <b>F3</b> frame meter · <b>Tab</b> panel</div>
+<aside id="panel"><div id="sync">connecting…</div><h3>PRESETS</h3><div class="btns" id="presets"></div><div class="btns"><button id="savePreset">Save look as preset…</button></div><div id="ctl"></div>
+  <h3>PLACE</h3><div class="btns"><button id="addCrate">Crate here (1)</button><button id="addSoldier">Soldier here (2)</button><button id="del">Delete aimed (⌫)</button><button id="home">Back to start</button></div></aside>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+{
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), R = 60; // the Steel Cube: 120 m
+const $ = id => document.getElementById(id);
+const toast = (t) => { const e = $('toast'); e.textContent = t; e.style.opacity = 1; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.opacity = 0, 1600); };
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: true });
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x07090b); scene.fog = new THREE.FogExp2(0x0c1114, 0.012);
+const camera = new THREE.PerspectiveCamera(72, 1, 0.03, 400); scene.add(camera);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.35;
+
+// ---------- textures, memoised by what they are made of, each from its own seed ----------
+const memo = new Map(), once = (k, f) => memo.has(k) ? memo.get(k) : (memo.set(k, f()), memo.get(k));
+let seed = 1; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const seedOf = s => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 2147483647; seed = h || 1; };
+const cv = (n = 512) => { const c = document.createElement('canvas'); c.width = c.height = n; return [c, c.getContext('2d')]; };
+function toTex(c, srgb = true, rep = 1) { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return t; }
+function normalFrom(hc, strength = 2) { const n = hc.width, src = hc.getContext('2d').getImageData(0, 0, n, n).data, [c, x] = cv(n), img = x.createImageData(n, n), h = (i, j) => src[(((j + n) % n) * n + ((i + n) % n)) * 4] / 255;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const dx = (h(i + 1, j) - h(i - 1, j)) * strength, dy = (h(i, j + 1) - h(i, j - 1)) * strength, l = Math.hypot(dx, dy, 1), k = (j * n + i) * 4;
+    img.data[k] = (-dx / l * 0.5 + 0.5) * 255; img.data[k + 1] = (dy / l * 0.5 + 0.5) * 255; img.data[k + 2] = (1 / l * 0.5 + 0.5) * 255; img.data[k + 3] = 255; }
+  x.putImageData(img, 0, 0); return c; }
+function weaveOver(x, a) { for (let j = 0; j < 512; j += 2) { x.fillStyle = `rgba(0,0,0,${a * (j % 4 ? 1 : 0.4)})`; x.fillRect(0, j, 512, 1); } for (let i = 0; i < 512; i += 2) { x.fillStyle = `rgba(255,255,255,${a * 0.35})`; x.fillRect(i, 0, 1, 512); } }
+const camoTex = cols => once('camo' + cols, () => { seedOf(cols.join()); const [c, x] = cv(512); x.fillStyle = cols[0]; x.fillRect(0, 0, 512, 512);
+  for (let L = 1; L < cols.length; L++) { x.fillStyle = cols[L]; for (let b = 0; b < 70; b++) { const px = rnd() * 512, py = rnd() * 512, r = 10 + rnd() * 24; for (const ox of [-512, 0, 512]) for (const oy of [-512, 0, 512]) { x.beginPath(); for (let a = 0; a < 9; a++) { const t = a / 9 * Math.PI * 2, rr = r * (0.55 + rnd() * 0.6); x.lineTo(px + ox + Math.cos(t) * rr * 1.5, py + oy + Math.sin(t) * rr); } x.fill(); } } }
+  weaveOver(x, 0.10); return toTex(c, true, 2); });
+const weaveN = once('weave', () => { const [c, x] = cv(256); x.fillStyle = '#808080'; x.fillRect(0, 0, 256, 256); for (let j = 0; j < 256; j += 4) for (let i = 0; i < 256; i += 4) { const o = ((i + j) / 4) % 2; x.fillStyle = o ? '#b0b0b0' : '#505050'; x.fillRect(i, j, 4, 2); x.fillStyle = o ? '#505050' : '#b0b0b0'; x.fillRect(i, j + 2, 4, 2); } return toTex(normalFrom(c, 1.4), false, 6); });
+const cordura = hex => once('cord' + hex, () => { seedOf(hex); const [c, x] = cv(256); x.fillStyle = hex; x.fillRect(0, 0, 256, 256); for (let k = 0; k < 2400; k++) { x.fillStyle = `rgba(${rnd() < 0.5 ? '0,0,0' : '255,255,255'},${0.04 + rnd() * 0.05})`; x.fillRect(rnd() * 256, rnd() * 256, 1 + rnd() * 3, 1); } return toTex(c); });
+// painted steel: seams, bolts, grime, scuffs. Drawn once a colour; the repeat is set on the texture, so moving it costs nothing
+const steelTex = base => once('steel' + base, () => { seedOf(base); const [c, x] = cv(1024), [hc, hx] = cv(1024), [rc, rx] = cv(1024); x.fillStyle = base; x.fillRect(0, 0, 1024, 1024); hx.fillStyle = '#888'; hx.fillRect(0, 0, 1024, 1024); rx.fillStyle = '#9a9a9a'; rx.fillRect(0, 0, 1024, 1024);
+  for (let k = 0; k < 140; k++) { const px = rnd() * 1024, py = rnd() * 1024, r = 30 + rnd() * 140, g = x.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, `rgba(20,16,10,${0.08 + rnd() * 0.12})`); g.addColorStop(1, 'rgba(20,16,10,0)'); x.fillStyle = g; x.fillRect(px - r, py - r, r * 2, r * 2); }
+  for (let k = 0; k < 60; k++) { const py = rnd() * 1024, px = rnd() * 1024, w = 20 + rnd() * 160; x.fillStyle = `rgba(200,195,185,${0.05 + rnd() * 0.08})`; x.fillRect(px, py, w, 1 + rnd() * 2); rx.fillStyle = '#5a5a5a'; rx.fillRect(px, py, w, 2); }
+  for (const p of [0, 512]) { for (const [X, Y, W, H] of [[p, 0, 6, 1024], [0, p, 1024, 6]]) { x.fillStyle = '#0d0f10'; x.fillRect(X, Y, W, H); hx.fillStyle = '#222'; hx.fillRect(X, Y, W, H); }
+    const gr = x.createLinearGradient(0, p + 6, 0, p + 90); gr.addColorStop(0, 'rgba(10,8,6,0.45)'); gr.addColorStop(1, 'rgba(10,8,6,0)'); x.fillStyle = gr; x.fillRect(0, p + 6, 1024, 84);
+    for (let b = 24; b < 1024; b += 64) for (const [bx, by] of [[b, p + 18], [p + 18, b]]) { x.fillStyle = '#2b2f31'; x.beginPath(); x.arc(bx, by, 5, 0, 7); x.fill(); x.fillStyle = 'rgba(255,255,255,0.18)'; x.beginPath(); x.arc(bx - 1.5, by - 1.5, 2, 0, 7); x.fill(); hx.fillStyle = '#ddd'; hx.beginPath(); hx.arc(bx, by, 5, 0, 7); hx.fill(); } }
+  x.fillStyle = 'rgba(255,255,255,0.04)'; for (let k = 0; k < 9000; k++) x.fillRect(rnd() * 1024, rnd() * 1024, 1, 1);
+  return { map: toTex(c), normalMap: toTex(normalFrom(hc, 3), false), roughnessMap: toTex(rc, false) }; });
+const hazardTex = hex => once('haz' + hex, () => { seedOf(hex); const [c, x] = cv(256); x.fillStyle = hex; x.fillRect(0, 0, 256, 256); x.fillStyle = '#141414'; for (let k = -256; k < 512; k += 64) { x.beginPath(); x.moveTo(k, 0); x.lineTo(k + 32, 0); x.lineTo(k + 32 + 256, 256); x.lineTo(k + 256, 256); x.fill(); } x.fillStyle = 'rgba(30,25,20,0.35)'; for (let k = 0; k < 400; k++) x.fillRect(rnd() * 256, rnd() * 256, rnd() * 18, rnd() * 4); const t = toTex(c); t.repeat.set(24, 1); return t; });
+const setRep = (m, r) => { for (const k of ['map', 'normalMap', 'roughnessMap']) if (m[k]) m[k].repeat.set(r, r); };
+
+// ---------- shared materials ----------
+const black = new THREE.MeshStandardMaterial({ color: 0x15181a, roughness: 0.6, metalness: 0.3 });
+const rubber = new THREE.MeshStandardMaterial({ color: 0x1b1d1e, roughness: 0.95 });
+const glass = new THREE.MeshStandardMaterial({ color: 0x050607, roughness: 0.05, metalness: 0.9 });
+const balaclava = new THREE.MeshStandardMaterial({ color: 0x1e2224, roughness: 1, normalMap: weaveN });
+const gunMetal = new THREE.MeshStandardMaterial({ color: 0x24282b, roughness: 0.38, metalness: 0.8 });
+const polymer = new THREE.MeshStandardMaterial({ color: 0x2c2e2c, roughness: 0.7, metalness: 0.1 });
+const lensGlow = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.25, 0.15) });
+let mats = [];
+const glowCol = T => new THREE.Color(T.light).multiplyScalar(T.glow);
+// the team's rim: a thin edge of the team's light on every suit, strongest where the surface turns away from you. It is what keeps a dark suit
+// readable against a dark wall at 60 m, the way the game's own marks do, without painting the suit
+function rimmed(m, T) { const col = new THREE.Color(T.light), k = T.rim ?? 0; if (!k) return m;
+  m.onBeforeCompile = sh => { sh.uniforms.rimCol = { value: col }; sh.uniforms.rimK = { value: k };
+    sh.fragmentShader = 'uniform vec3 rimCol; uniform float rimK;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\tfloat rimF = 1. - clamp(abs(dot(normal, normalize(vViewPosition))), 0., 1.);\n\ttotalEmissiveRadiance += rimCol * pow(rimF, 3.) * rimK;'); };
+  m.customProgramCacheKey = () => 'rim' + k; return m; }
+function teamMats(teams) { return teams.map(T => ({
+  fabric: rimmed(new THREE.MeshStandardMaterial({ map: camoTex(T.camo), normalMap: weaveN, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.92 }), T),
+  gear: rimmed(new THREE.MeshStandardMaterial({ map: cordura(T.gear), normalMap: weaveN, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.85 }), T),
+  helmet: rimmed(new THREE.MeshStandardMaterial({ color: new THREE.Color(T.gear).multiplyScalar(0.85), roughness: 0.55, metalness: 0.05, normalMap: weaveN, normalScale: new THREE.Vector2(0.15, 0.15) }), T),
+  glow: new THREE.MeshBasicMaterial({ color: glowCol(T) }) })); }
+
+// ---------- the operator, built from shapes; limbs by two-bone IK ----------
+const rbox = (w, h, d, r = 0.015) => new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2.2, h / 2.2, d / 2.2));
+const cyl = (r, h, s = 16) => new THREE.CylinderGeometry(r, r, h, s);
+function mesh(geo, mat, p, rot, parent) { const m = new THREE.Mesh(geo, mat); if (p) m.position.copy(p); if (rot) m.rotation.set(...rot); m.castShadow = m.receiveShadow = true; parent.add(m); return m; }
+const UP = V(0, 1, 0);
+function limb(a, b, r0, r1, mat, parent) { const d = b.clone().sub(a), m = mesh(new THREE.CylinderGeometry(r1, r0, d.length(), 14, 1), mat, a.clone().add(b).multiplyScalar(0.5), null, parent); m.quaternion.setFromUnitVectors(UP, d.normalize()); mesh(new THREE.SphereGeometry(r0, 14, 10), mat, a, null, parent); return m; }
+function ik(a, t, l1, l2, pole) { const d = t.clone().sub(a), D = Math.min(d.length(), l1 + l2 - 1e-3), dir = d.normalize(), x = (l1 * l1 - l2 * l2 + D * D) / (2 * D), h = Math.sqrt(Math.max(0, l1 * l1 - x * x));
+  const side = pole.clone().sub(dir.clone().multiplyScalar(pole.dot(dir))).normalize(); return a.clone().add(dir.clone().multiplyScalar(x)).add(side.multiplyScalar(h)); }
+const along = (m, a, b) => m.quaternion.setFromUnitVectors(UP, b.clone().sub(a).normalize());
+function rifle(parent) { const g = new THREE.Group(); parent.add(g);
+  mesh(rbox(0.06, 0.09, 0.34, 0.01), gunMetal, V(0, 0, 0), null, g); mesh(rbox(0.055, 0.07, 0.3, 0.01), polymer, V(0, 0.005, 0.3), null, g);
+  mesh(cyl(0.011, 0.2), gunMetal, V(0, 0.01, 0.52), [Math.PI / 2, 0, 0], g); mesh(cyl(0.02, 0.07), black, V(0, 0.01, 0.64), [Math.PI / 2, 0, 0], g);
+  mesh(rbox(0.04, 0.16, 0.07, 0.008), polymer, V(0, -0.11, 0.06), [0.25, 0, 0], g); mesh(rbox(0.035, 0.1, 0.04, 0.008), polymer, V(0, -0.08, -0.08), [-0.35, 0, 0], g);
+  mesh(rbox(0.045, 0.08, 0.2, 0.012), polymer, V(0, -0.01, -0.28), null, g); mesh(cyl(0.012, 0.16), gunMetal, V(0, 0.02, -0.16), [Math.PI / 2, 0, 0], g);
+  mesh(cyl(0.022, 0.12), black, V(0, 0.09, 0.02), [Math.PI / 2, 0, 0], g); mesh(new THREE.CircleGeometry(0.019, 16), lensGlow, V(0, 0.09, -0.041), [0, Math.PI, 0], g);
+  mesh(rbox(0.03, 0.03, 0.06, 0.006), black, V(0.035, 0, 0.36), null, g); g.scale.setScalar(0.85); return g; }
+function operator(team, pose = 0) {
+  const M = mats[team] || mats[0], root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  mesh(rbox(0.36, 0.5, 0.22, 0.08), M.fabric, V(0, 0.3, 0), null, body); mesh(rbox(0.34, 0.2, 0.2, 0.06), M.fabric, V(0, 0.02, 0), null, body);
+  mesh(rbox(0.33, 0.34, 0.07, 0.03), M.gear, V(0, 0.36, 0.125), [-0.05, 0, 0], body); mesh(rbox(0.33, 0.36, 0.07, 0.03), M.gear, V(0, 0.36, -0.125), null, body);
+  for (const s of [-1, 1]) { mesh(rbox(0.07, 0.2, 0.24, 0.02), M.gear, V(s * 0.175, 0.27, 0), null, body); mesh(rbox(0.07, 0.025, 0.25, 0.01), M.gear, V(s * 0.12, 0.56, 0), null, body); }
+  for (let k = -1; k <= 1; k++) { mesh(rbox(0.085, 0.13, 0.055, 0.012), M.gear, V(k * 0.095, 0.26, 0.185), null, body); mesh(rbox(0.088, 0.035, 0.06, 0.01), M.gear, V(k * 0.095, 0.33, 0.188), [0.2, 0, 0], body); }
+  mesh(rbox(0.07, 0.12, 0.06, 0.012), M.gear, V(-0.1, 0.45, 0.175), null, body); mesh(rbox(0.06, 0.1, 0.02, 0.006), M.glow, V(0.1, 0.46, 0.165), null, body);
+  mesh(rbox(0.08, 0.15, 0.07, 0.015), M.gear, V(0.2, 0.36, -0.09), null, body); mesh(cyl(0.004, 0.3, 6), black, V(0.22, 0.58, -0.1), [0.1, 0, -0.1], body);
+  mesh(rbox(0.36, 0.05, 0.24, 0.02), black, V(0, 0.08, 0), null, body); mesh(rbox(0.06, 0.1, 0.05, 0.01), M.gear, V(-0.19, 0.03, 0.03), null, body);
+  const pack = new THREE.Group(); pack.position.set(0, 0.36, -0.22); body.add(pack); mesh(rbox(0.3, 0.38, 0.14, 0.04), M.gear, V(), null, pack);
+  for (const s of [-1, 1]) { mesh(cyl(0.035, 0.2), gunMetal, V(s * 0.1, -0.18, -0.03), null, pack); mesh(new THREE.CylinderGeometry(0.045, 0.03, 0.06, 16, 1, true), black, V(s * 0.1, -0.31, -0.03), null, pack); mesh(new THREE.CircleGeometry(0.028, 16), M.glow, V(s * 0.1, -0.335, -0.03), [Math.PI / 2, 0, 0], pack); }
+  mesh(cyl(0.06, 0.08), balaclava, V(0, 0.6, 0), null, body);
+  const head = new THREE.Group(); head.position.set(0, 0.72, 0.01); body.add(head);
+  mesh(new THREE.SphereGeometry(0.105, 24, 18), balaclava, V(), null, head).scale.set(0.92, 1.05, 1); mesh(rbox(0.17, 0.045, 0.05, 0.02), glass, V(0, 0.02, 0.085), null, head);
+  mesh(new THREE.SphereGeometry(0.128, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.42), M.helmet, V(0, 0.03, -0.005), null, head).scale.set(1, 0.95, 1.1);
+  for (const s of [-1, 1]) { mesh(rbox(0.02, 0.04, 0.11, 0.006), black, V(s * 0.115, 0.06, 0), [0, 0, s * 0.35], head); mesh(cyl(0.045, 0.04), M.gear, V(s * 0.105, -0.01, 0), [0, 0, Math.PI / 2], head); }
+  mesh(rbox(0.05, 0.04, 0.03, 0.008), black, V(0, 0.1, 0.12), [-0.4, 0, 0], head);
+  const nvg = new THREE.Group(); nvg.position.set(0, 0.15, 0.13); nvg.rotation.x = -1.1; head.add(nvg); for (const s of [-1, 1]) mesh(cyl(0.02, 0.09), black, V(s * 0.03, 0.03, 0), null, nvg);
+  const strobe = mesh(rbox(0.035, 0.02, 0.035, 0.006), M.glow, V(0, 0.115, -0.09), [0.6, 0, 0], head);
+  const S = [V(-0.22, 0.52, 0), V(0.22, 0.52, 0)], H = [V(-0.1, -0.06, 0), V(0.1, -0.06, 0)], gun = rifle(body); let hands, feet;
+  if (pose === 0) { gun.position.set(0.04, 0.42, 0.28); gun.rotation.set(-0.05, -0.08, 0); hands = [V(-0.02, 0.4, 0.5), V(0.07, 0.33, 0.22)]; feet = [V(-0.16, -0.82, 0.08), V(0.15, -0.68, 0.24)]; }
+  else { gun.position.set(0.12, 0.5, 0.2); gun.rotation.set(0.15, 0.25, 0.1); hands = [V(0.02, 0.43, 0.44), V(0.16, 0.42, 0.14)]; feet = [V(-0.2, -0.75, -0.15), V(0.18, -0.8, 0.12)]; body.rotation.set(-0.15, 0, 0.1); }
+  for (let s = 0; s < 2; s++) { const sg = s ? 1 : -1, e = ik(S[s], hands[s], 0.29, 0.28, V(sg * 0.8, -1, -0.4));
+    limb(S[s], e, 0.055, 0.05, M.fabric, body); limb(e, hands[s], 0.048, 0.04, M.fabric, body); mesh(new THREE.SphereGeometry(0.07, 16, 12), M.fabric, S[s], null, body);
+    along(mesh(cyl(0.058, 0.035), M.glow, S[s].clone().lerp(e, 0.45), null, body), S[s], e); along(mesh(rbox(0.08, 0.09, 0.05, 0.02), rubber, e, null, body), S[s], e); along(mesh(rbox(0.06, 0.1, 0.045, 0.018), black, hands[s], null, body), e, hands[s]);
+    const k = ik(H[s], feet[s], 0.43, 0.42, V(0, 0.2, 1)); limb(H[s], k, 0.075, 0.065, M.fabric, body); limb(k, feet[s], 0.06, 0.05, M.fabric, body);
+    along(mesh(rbox(0.11, 0.13, 0.06, 0.025), rubber, k.clone().add(V(0, -0.02, 0.05)), null, body), H[s], k);
+    mesh(rbox(0.11, 0.11, 0.27, 0.035), rubber, feet[s].clone().add(V(0, -0.04, 0.06)), [-0.25, 0, 0], body); }
+  root.userData = { strobe, team }; return root;
+}
+
+// ---------- the room ----------
+const wallMat = new THREE.MeshStandardMaterial({}), crateMat = new THREE.MeshStandardMaterial({}), hazMat = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.3 });
+const WALLS = { '-z': [V(0, 0, -R), [0, 0, 0]], '+z': [V(0, 0, R), [0, Math.PI, 0]], '-x': [V(-R, 0, 0), [0, Math.PI / 2, 0]], '+x': [V(R, 0, 0), [0, -Math.PI / 2, 0]], '-y': [V(0, -R, 0), [-Math.PI / 2, 0, 0]], '+y': [V(0, R, 0), [Math.PI / 2, 0, 0]] };
+for (const [p, r] of Object.values(WALLS)) { const w = new THREE.Mesh(new THREE.PlaneGeometry(2 * R, 2 * R), wallMat); w.position.copy(p); w.rotation.set(...r); w.receiveShadow = true; scene.add(w); }
+const gateLit = [new THREE.MeshBasicMaterial(), new THREE.MeshBasicMaterial()], gateLights = [], hatchMat = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.8 }); // (the hatch is where the enemy comes from: its colour is the backdrop he is seen against)
+function gate(z, team) { const g = new THREE.Group(); g.position.set(0, 0, z); g.rotation.y = z > 0 ? Math.PI : 0; scene.add(g);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(7, 9, 96, 1), hazMat); ring.position.z = 0.06; g.add(ring);
+  const hatch = new THREE.Mesh(new THREE.CircleGeometry(7, 96), hatchMat); hatch.position.z = 0.05; g.add(hatch);
+  const lit = new THREE.Mesh(new THREE.RingGeometry(6.4, 6.7, 96), gateLit[team]); lit.position.z = 0.08; g.add(lit);
+  for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2, bar = new THREE.Mesh(rbox(0.6, 5.6, 0.3, 0.1), gunMetal); bar.position.set(Math.cos(a) * 3.3, Math.sin(a) * 3.3, 0.2); bar.rotation.z = a + Math.PI / 2; g.add(bar); }
+  const pl = new THREE.PointLight(0xffffff, 60, 40, 2); pl.position.set(0, 0, 3); g.add(pl); gateLights[team] = pl; }
+gate(-R + 0.01, 1); gate(R - 0.01, 0);
+const lampMat = new THREE.MeshBasicMaterial(), stripMat = new THREE.MeshBasicMaterial();
+const floods = [];
+function flood(p, target, key) { const s = new THREE.SpotLight(0xffffff, 1, 160, 0.3, 0.85, 1.2); s.position.copy(p); s.target.position.copy(target); scene.add(s, s.target); s.userData.key = key;
+  if (key) { s.shadow.mapSize.set(2048, 2048); s.shadow.bias = -0.0002; s.shadow.normalBias = 0.02; s.shadow.camera.near = 2; s.shadow.camera.far = 120; }
+  const h = new THREE.Group(); h.position.copy(p); h.lookAt(target); scene.add(h); h.add(new THREE.Mesh(rbox(1.4, 0.9, 0.6, 0.1), gunMetal)); const lens = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.7), lampMat); lens.position.z = 0.31; h.add(lens); floods.push(s); }
+flood(V(-R + 1, 22, -18), V(0, 0, 4), true);
+for (const [p, t] of [[V(-R + 1, -30, -50), V(-20, -R, -30)], [V(R - 1, 30, -50), V(30, R, -20)], [V(-30, R - 1, -10), V(-R, 10, -30)], [V(30, -R + 1, 10), V(R, -10, -20)], [V(0, 40, R - 1), V(10, 0, -R)], [V(20, -40, R - 1), V(-25, -15, -R)], [V(-40, 0, -R + 1), V(-R, -30, 10)]]) flood(p, t, false);
+const fixture = (p, r) => { const g = new THREE.Group(); g.position.copy(p); g.rotation.set(...r); scene.add(g); g.add(new THREE.Mesh(rbox(0.5, 3.4, 0.3, 0.08), gunMetal)); const t = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3, 0.1), stripMat); t.position.z = 0.12; g.add(t); };
+for (let z = -48; z <= 48; z += 16) for (const y of [-36, -12, 12, 36]) { fixture(V(-R + 0.2, y, z), [0, Math.PI / 2, 0]); fixture(V(R - 0.2, y, z), [0, -Math.PI / 2, 0]); }
+const hemi = new THREE.HemisphereLight(0x8fa4b4, 0x2a2018, 0.6); scene.add(hemi);
+const fill = new THREE.DirectionalLight(0x9fc4e0, 0.6); fill.position.set(20, 30, 40); scene.add(fill);
+const N = 1400, dp = new Float32Array(N * 3); seedOf('dust'); for (let k = 0; k < N; k++) { dp[k * 3] = (rnd() - 0.5) * 60; dp[k * 3 + 1] = (rnd() - 0.5) * 50; dp[k * 3 + 2] = (rnd() - 0.5) * 70 - 8; }
+const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(dp, 3));
+const dust = new THREE.Points(dg, new THREE.PointsMaterial({ color: 0xd8c4a0, size: 0.035, transparent: true, opacity: 0.55, depthWrite: false })); scene.add(dust);
+// what the setup places: rebuilt whole when its part of the setup changes
+const groups = { stencils: new THREE.Group(), stars: new THREE.Group(), soldiers: new THREE.Group() }; for (const g of Object.values(groups)) scene.add(g);
+const clear = g => { for (const c of [...g.children]) { g.remove(c); c.traverse(o => { if (o.geometry) o.geometry.dispose(); }); } };
+function stencil(s) { const [c, x] = cv(1024); x.font = '600 300px Oswald, Impact, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = s.color; x.globalAlpha = 0.6; x.fillText(s.text, 512, 512);
+  x.globalCompositeOperation = 'destination-out'; seedOf(s.text); for (let k = 0; k < 2600; k++) { x.fillStyle = `rgba(0,0,0,${rnd() * 0.6})`; x.fillRect(rnd() * 1024, rnd() * 1024, 2 + rnd() * 10, 1 + rnd() * 3); }
+  const [p, r] = WALLS[s.wall] || WALLS['-z'], [u, v] = s.at, m = new THREE.Mesh(new THREE.PlaneGeometry(s.size, s.size), new THREE.MeshStandardMaterial({ map: toTex(c), transparent: true, roughness: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+  const n = p.clone().normalize(); m.position.copy(p).addScaledVector(n, -0.05); const ax = s.wall[1]; if (ax === 'x') m.position.set(m.position.x, v, u); else if (ax === 'y') m.position.set(u, m.position.y, v); else m.position.set(u, v, m.position.z);
+  m.rotation.set(...r); m.receiveShadow = true; groups.stencils.add(m); }
+function star(s, i) { const g = new THREE.Group(); g.position.set(...s.pos); g.rotation.set(...s.rot); g.userData = { kind: 'stars', i, size: s.size }; groups.stars.add(g); const z = s.size;
+  const b = new THREE.Mesh(rbox(z, z, z, z * 0.04), crateMat); b.castShadow = b.receiveShadow = true; g.add(b);
+  for (const [x, y] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const e = new THREE.Mesh(new THREE.BoxGeometry(z * 0.12, z * 0.12, z * 1.02), gunMetal); e.position.set(x * z * 0.47, y * z * 0.47, 0); e.castShadow = true; g.add(e); }
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(z * 1.01, z * 0.08, z * 1.01), hazMat)); }
+
+// ---------- the picture ----------
+const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+const composer = new EffectComposer(renderer, target); composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.25, 1.4); composer.addPass(bloom); composer.addPass(new OutputPass());
+const U = { tDiffuse: { value: null }, px: { value: new THREE.Vector2() }, t: { value: 0 }, on: { value: 1 }, sharpen: { value: 0.55 }, sat: { value: 0.86 }, con: { value: 0.35 }, teal: { value: 1 }, warm: { value: 1 }, vig: { value: 0.9 }, grain: { value: 0.035 } };
+const grade = new ShaderPass({ uniforms: U, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 px; uniform float t, on, sharpen, sat, con, teal, warm, vig, grain; varying vec2 vUv;
+  float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + t) * 43758.5453); }
+  void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb; if (on < .5) { gl_FragColor = vec4(c,1.); return; }
+    vec3 n = texture2D(tDiffuse, vUv + vec2(px.x,0.)).rgb + texture2D(tDiffuse, vUv - vec2(px.x,0.)).rgb + texture2D(tDiffuse, vUv + vec2(0.,px.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.,px.y)).rgb;
+    c = clamp(c + (c - n * .25) * sharpen, 0., 1.);
+    float l = dot(c, vec3(.2126,.7152,.0722)); c = mix(vec3(l), c, sat);
+    c += mix(vec3(-.012,.012,.022) * teal, vec3(.03,.012,-.02) * warm, smoothstep(.15,.75,l));
+    c = mix(c, c*c*(3.-2.*c), con);
+    vec2 d = vUv - .5; c *= 1. - dot(d,d) * vig; c += (h(vUv*1000.) - .5) * grain;
+    gl_FragColor = vec4(c, 1.); }` });
+composer.addPass(grade);
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); U.px.value.set(1 / (w * renderer.getPixelRatio()), 1 / (h * renderer.getPixelRatio())); }
+addEventListener('resize', resize);
+
+// ---------- the setup: applied part by part, only the parts that changed ----------
+let cfg = null; const applied = {}, same = (k, o) => applied[k] === JSON.stringify(o);
+const fp = new THREE.Group(); camera.add(fp); let selfBody = null;
+function fpModel() { clear(fp); const team = cfg.player.team, g = rifle(fp); g.position.set(0.13, -0.15, -0.36); g.rotation.set(0.03, Math.PI + 0.05, 0); g.scale.setScalar(0.62); g.traverse(o => { if (o.material === lensGlow) o.visible = false; });
+  const M0 = mats[team], sleeve = M0.fabric.clone(); sleeve.map = M0.fabric.map.clone(); sleeve.map.repeat.set(5, 5); sleeve.onBeforeCompile = () => {}; sleeve.customProgramCacheKey = () => 'sleeve';
+  const M = { fabric: sleeve, glow: new THREE.MeshBasicMaterial({ color: M0.glow.color.clone().multiplyScalar(0.08) }) }; for (const [h, e] of [[V(0.13, -0.2, -0.33), V(0.24, -0.36, -0.08)], [V(0.1, -0.16, -0.55), V(-0.12, -0.36, -0.36)]]) { limb(e, h, 0.05, 0.045, M.fabric, fp); along(mesh(rbox(0.07, 0.1, 0.06, 0.02), black, h, null, fp), e, h); along(mesh(cyl(0.054, 0.03), M.glow, e.clone().lerp(h, 0.3), null, fp), e, h); }
+  fp.traverse(o => { o.castShadow = false; }); if (selfBody) { scene.remove(selfBody); } selfBody = operator(team, 0); selfBody.visible = false; scene.add(selfBody); }
+function apply(next) {
+  cfg = next; const P = cfg.picture, L = cfg.light, Rm = cfg.room;
+  if (!same('picture', P)) { U.on.value = P.grade ? 1 : 0; U.sharpen.value = P.sharpen; U.sat.value = P.saturation; U.con.value = P.contrast; U.teal.value = P.teal; U.warm.value = P.warm; U.vig.value = P.vignette; U.grain.value = P.grain;
+    renderer.toneMappingExposure = P.exposure; bloom.strength = P.bloom; bloom.threshold = P.bloomThreshold; scene.fog.density = P.fog; if (renderer.getPixelRatio() !== P.renderScale) { renderer.setPixelRatio(P.renderScale); resize(); } }
+  if (!same('light', L)) { const sod = new THREE.Color(L.sodium); for (const s of floods) { s.color.copy(sod); s.intensity = s.userData.key ? L.key : L.wallFloods; if (s.userData.key) { s.angle = L.keyAngle; s.castShadow = !!L.shadows; } else s.angle = 0.3; }
+    lampMat.color.copy(sod).multiplyScalar(5); stripMat.color.set(L.strip).multiplyScalar(L.stripPower); hemi.intensity = L.hemi; fill.intensity = L.fill; }
+  if (!same('room', Rm)) { Object.assign(wallMat, steelTex(Rm.wall)); setRep(wallMat, Rm.panels); wallMat.metalness = Rm.metal; wallMat.roughness = Rm.rough; wallMat.needsUpdate = true;
+    Object.assign(crateMat, steelTex(Rm.crate)); setRep(crateMat, 1); crateMat.metalness = 0.6; crateMat.roughness = 0.65; crateMat.needsUpdate = true; hazMat.map = hazardTex(Rm.hazard); hazMat.needsUpdate = true; hatchMat.color.set(Rm.hatch || '#1b2022'); hatchMat.metalness = Rm.hatch ? 0.4 : 0.8;
+    clear(groups.stencils); for (const s of Rm.stencils || []) stencil(s); }
+  const teamsNew = !same('teams', cfg.teams);
+  if (teamsNew) { mats = teamMats(cfg.teams); cfg.teams.forEach((T, i) => { gateLit[i].color.copy(glowCol(T)).multiplyScalar(0.7); gateLights[i].color.set(T.light); }); }
+  if (teamsNew || !same('soldiers', cfg.soldiers)) { clear(groups.soldiers); cfg.soldiers.forEach((s, i) => { const o = operator(s.team, s.pose); o.position.set(...s.pos); o.rotation.set(...s.rot); o.userData.kind = 'soldiers'; o.userData.i = i; groups.soldiers.add(o); }); }
+  if (!same('stars', cfg.stars)) { clear(groups.stars); cfg.stars.forEach(star); groups.stars.updateMatrixWorld(true); } // (the blocks' collisions read their matrices before the first frame draws)
+  if (teamsNew || !same('player', cfg.player)) { camera.fov = cfg.player.fov; camera.updateProjectionMatrix(); if (teamsNew || !applied.player || JSON.parse(applied.player).team !== cfg.player.team) fpModel(); }
+  for (const k of ['picture', 'light', 'room', 'teams', 'soldiers', 'stars', 'player']) applied[k] = JSON.stringify(cfg[k]);
+  syncPanel();
+}
+
+// ---------- the panel: built from this list; anything not in it is changed in the file ----------
+const SCHEMA = {
+  picture: { grade: 'bool', exposure: [0.4, 2.5, 0.01], sharpen: [0, 1.5, 0.01], saturation: [0, 1.5, 0.01], contrast: [0, 1, 0.01], teal: [0, 4, 0.05], warm: [0, 4, 0.05], vignette: [0, 2, 0.01], grain: [0, 0.12, 0.002], bloom: [0, 2, 0.01], bloomThreshold: [0, 3, 0.01], fog: [0, 0.05, 0.0005], renderScale: [0.5, 2, 0.25] },
+  light: { sodium: 'color', wallFloods: [0, 12000, 50], key: [0, 4000, 10], keyAngle: [0.1, 1, 0.01], shadows: 'bool', hemi: [0, 3, 0.01], fill: [0, 3, 0.01], strip: 'color', stripPower: [0, 8, 0.05] },
+  room: { wall: 'color', panels: [2, 24, 1], metal: [0, 1, 0.01], rough: [0, 1, 0.01], crate: 'color', hazard: 'color', hatch: 'color' },
+  player: { team: [0, 1, 1], fov: [40, 110, 1], thrust: [1, 25, 0.5], drag: [0, 2, 0.01] },
+};
+const inputs = []; let pushT = 0;
+const pageId = Math.random().toString(36).slice(2);
+function push() { clearTimeout(pushT); $('sync').textContent = 'saving…'; pushT = setTimeout(() => fetch('/api/setup', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-page': pageId }, body: JSON.stringify(cfg) }).then(r => $('sync').textContent = r.ok ? 'saved to the setup file' : 'save failed').catch(() => $('sync').textContent = 'save failed: is the server up?'), 250); }
+function change(get, set) { const next = structuredClone(cfg); set(next); apply(next); push(); }
+function row(host, label, get, set, kind) { const r = document.createElement('div'); r.className = 'row'; const l = document.createElement('label'); l.textContent = label; r.append(l); let inp, out = document.createElement('output');
+  if (kind === 'bool') { inp = document.createElement('input'); inp.type = 'checkbox'; inp.oninput = () => change(get, c => set(c, inp.checked)); }
+  else if (kind === 'color') { inp = document.createElement('input'); inp.type = 'color'; inp.oninput = () => change(get, c => set(c, inp.value)); }
+  else { inp = document.createElement('input'); inp.type = 'range'; [inp.min, inp.max, inp.step] = kind; inp.oninput = () => { out.value = inp.value; change(get, c => set(c, +inp.value)); }; }
+  r.append(inp, out); host.append(r); inputs.push({ inp, out, get, kind }); }
+function buildPanel() { const host = $('ctl'); host.innerHTML = '';
+  for (const [sec, keys] of Object.entries(SCHEMA)) { const h = document.createElement('h3'); h.textContent = sec.toUpperCase(); host.append(h); for (const [k, kind] of Object.entries(keys)) row(host, k, () => cfg[sec][k], (c, v) => c[sec][k] = v, kind); }
+  cfg.teams.forEach((T, i) => { const h = document.createElement('h3'); h.textContent = T.name.toUpperCase(); host.append(h);
+    T.camo.forEach((_, j) => row(host, `camo ${j + 1}`, () => cfg.teams[i].camo[j], (c, v) => c.teams[i].camo[j] = v, 'color'));
+    row(host, 'gear', () => cfg.teams[i].gear, (c, v) => c.teams[i].gear = v, 'color'); row(host, 'light', () => cfg.teams[i].light, (c, v) => c.teams[i].light = v, 'color'); row(host, 'glow', () => cfg.teams[i].glow, (c, v) => c.teams[i].glow = v, [0, 6, 0.05]); row(host, 'rim', () => cfg.teams[i].rim ?? 0, (c, v) => c.teams[i].rim = v, [0, 3, 0.05]); }); }
+function syncPanel() { if (!inputs.length || inputs.length !== countRows()) buildPanel(); for (const { inp, out, get, kind } of inputs) { const v = get(); if (document.activeElement === inp) continue; if (kind === 'bool') inp.checked = !!v; else inp.value = v; if (Array.isArray(kind)) out.value = (+v).toFixed(kind[2] < 0.01 ? 3 : kind[2] < 1 ? 2 : 0); } }
+const countRows = () => Object.values(SCHEMA).reduce((n, o) => n + Object.keys(o).length, 0) + cfg.teams.reduce((n, T) => n + T.camo.length + 4, 0);
+
+// ---------- flying: zero-g, free look in every axis ----------
+const me = { pos: V(), vel: V(), third: false }, keys = new Set(); let locked = false;
+// the start: at the setup's start, facing the first soldier (or down the room)
+const home = () => { me.pos.set(...cfg.player.start); me.vel.set(0, 0, 0); camera.position.copy(me.pos); camera.up.set(0, 1, 0); const s = cfg.soldiers[0]; camera.lookAt(s ? V(...s.pos).add(V(0, 0.3, 0)) : V(0, 0, -R)); };
+renderer.domElement.addEventListener('click', () => renderer.domElement.requestPointerLock());
+document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === renderer.domElement; $('start').style.display = locked ? 'none' : ''; $('panel').classList.toggle('hide', locked); });
+const _qa = new THREE.Quaternion(), AX = { x: V(1, 0, 0), y: V(0, 1, 0), z: V(0, 0, 1) };
+document.addEventListener('mousemove', e => { if (!locked) return; const s = 0.0022 * cfg.player.fov / 72; camera.quaternion.multiply(_qa.setFromAxisAngle(AX.y, -e.movementX * s)).multiply(_qa.setFromAxisAngle(AX.x, -e.movementY * s)).normalize(); });
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; keys.add(e.code);
+  if (e.code === 'Tab') { e.preventDefault(); if (locked) document.exitPointerLock(); else $('panel').classList.toggle('hide'); }
+  if (e.code === 'KeyV') { me.third = !me.third; toast(me.third ? 'Third person' : 'First person'); }
+  if (e.code === 'Digit1') addAt('stars'); if (e.code === 'Digit2') addAt('soldiers'); if (e.code === 'Backspace') { e.preventDefault(); delAimed(); }
+  if (e.code === 'KeyP') photo(); if (e.code === 'KeyG') rangeTest(); if (e.code === 'F3') { e.preventDefault(); $('perf').hidden = !$('perf').hidden; } });
+addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
+const _f = V(), _l = V(), _inv = new THREE.Matrix4();
+function fly(dt) { const P = cfg.player, a = V(), k = c => keys.has(c) ? 1 : 0;
+  a.set(k('KeyD') - k('KeyA'), k('Space') - k('KeyC') - k('ControlLeft'), k('KeyS') - k('KeyW')).applyQuaternion(camera.quaternion).multiplyScalar(P.thrust * (keys.has('ShiftLeft') ? 2.5 : 1));
+  me.vel.addScaledVector(a, dt).multiplyScalar(Math.exp(-(keys.has('KeyX') ? 4 : P.drag) * dt));
+  const roll = k('KeyQ') - k('KeyE'); if (roll) camera.quaternion.multiply(_qa.setFromAxisAngle(AX.z, roll * 1.6 * dt));
+  if (keys.has('KeyR')) { const up = V(0, 1, 0).applyQuaternion(camera.quaternion), fwd = V(0, 0, -1).applyQuaternion(camera.quaternion), m = new THREE.Matrix4().lookAt(V(), fwd, V(0, 1, 0)); camera.quaternion.slerp(_qa.setFromRotationMatrix(m), Math.min(1, dt * 4)); }
+  me.pos.addScaledVector(me.vel, dt);
+  for (const ax of ['x', 'y', 'z']) if (Math.abs(me.pos[ax]) > R - 0.6) { me.pos[ax] = Math.sign(me.pos[ax]) * (R - 0.6); me.vel[ax] *= -0.3; }
+  // the blocks: into the block's own frame, out along the shallowest side
+  for (const g of groups.stars.children) { const h = g.userData.size / 2 + 0.45; _inv.copy(g.matrixWorld).invert(); _l.copy(me.pos).applyMatrix4(_inv);
+    if (Math.abs(_l.x) < h && Math.abs(_l.y) < h && Math.abs(_l.z) < h) { const ax = ['x', 'y', 'z'].reduce((b, c) => Math.abs(_l[c]) > Math.abs(_l[b]) ? c : b), sg = Math.sign(_l[ax]) || 1; _l[ax] = sg * h; me.pos.copy(_l.applyMatrix4(g.matrixWorld));
+      const n = V(ax === 'x' ? sg : 0, ax === 'y' ? sg : 0, ax === 'z' ? sg : 0).transformDirection(g.matrixWorld), vn = me.vel.dot(n); if (vn < 0) me.vel.addScaledVector(n, -vn * 1.3); } }
+  camera.position.copy(me.pos); fp.visible = !me.third; selfBody.visible = me.third;
+  if (me.third) { selfBody.position.copy(me.pos).add(V(0, -0.72, 0).applyQuaternion(camera.quaternion)); selfBody.quaternion.copy(camera.quaternion).multiply(_qa.setFromAxisAngle(AX.y, Math.PI)); camera.position.add(V(0.45, 0.25, 2.4).applyQuaternion(camera.quaternion)); }
+}
+// ---------- placing and deleting, by where you look ----------
+// the range test: the enemy at 20, 45 and 90 m down your line of sight, across the room as a fight in the Steel Cube spans it. Not saved
+const range = new THREE.Group(); scene.add(range);
+function rangeTest() { clear(range); if (range.userData.on) { range.userData.on = false; return toast('Range test off'); } range.userData.on = true; const f = V(0, 0, -1).applyQuaternion(camera.quaternion), side = V(1, 0, 0).applyQuaternion(camera.quaternion);
+  [20, 45, 90].forEach((d, i) => { const at = me.pos.clone().addScaledVector(f, d).addScaledVector(side, (i - 1) * d * 0.12); for (const ax of ['x', 'y', 'z']) at[ax] = Math.max(-R + 1, Math.min(R - 1, at[ax]));
+    const o = operator(1 - cfg.player.team, i % 2); o.position.copy(at); o.lookAt(me.pos); range.add(o); }); toast('Range test: enemies at 20, 45 and 90 m (G again to clear)'); }
+window.__look = { me, camera, rangeTest, standAt(p, at) { me.pos.set(...p); me.vel.set(0, 0, 0); camera.position.copy(me.pos); camera.up.set(0, 1, 0); camera.lookAt(V(...at)); }, hideStart() { $('start').style.display = 'none'; } };
+const ray = new THREE.Raycaster();
+function aimed() { ray.setFromCamera({ x: 0, y: 0 }, camera); const hits = ray.intersectObjects([...groups.stars.children, ...groups.soldiers.children], true); for (const h of hits) { let o = h.object; while (o && !o.userData.kind) o = o.parent; if (o && o !== selfBody) return { o, d: h.distance }; } return null; }
+const r2 = v => Math.round(v * 100) / 100;
+function addAt(kind) { const at = V(0, 0, kind === 'stars' ? -9 : -5).applyQuaternion(camera.quaternion).add(me.pos), e = new THREE.Euler().setFromQuaternion(camera.quaternion);
+  change(null, c => { if (kind === 'stars') c.stars.push({ pos: at.toArray().map(r2), size: 4.5, rot: [r2(Math.random()), r2(Math.random()), r2(Math.random())] });
+    else c.soldiers.push({ team: 1 - c.player.team, pose: 1, pos: at.toArray().map(r2), rot: [r2(-e.x), r2(e.y + Math.PI), r2(-e.z)] }); }); toast(kind === 'stars' ? 'Crate placed' : 'Soldier placed'); }
+function delAimed() { const a = aimed(); if (!a) return toast('Nothing in the crosshair'); const { kind, i } = a.o.userData; change(null, c => c[kind].splice(i, 1)); toast(kind === 'stars' ? 'Crate deleted' : 'Soldier deleted'); }
+// a preset is a look: picture, light, room, teams, and the player's view. The layout (soldiers, blocks) is the setup's and stays
+const LOOK = ['picture', 'light', 'room', 'teams', 'player'];
+function usePreset(name, P) { change(null, c => { for (const k of LOOK) if (P[k]) c[k] = Array.isArray(P[k]) ? structuredClone(P[k]) : { ...c[k], ...structuredClone(P[k]) }; c.preset = name; }); toast('Preset: ' + name); }
+function loadPresets() { fetch('/api/presets').then(r => r.json()).then(all => { const host = $('presets'); host.innerHTML = '';
+  for (const [name, P] of Object.entries(all)) { const b = document.createElement('button'); b.textContent = name; b.title = P.note || ''; b.onclick = () => usePreset(name, P); host.append(b); } }); }
+$('savePreset').onclick = () => { const name = prompt('Name for this look:', cfg.preset || 'Mine'); if (!name) return; const P = { note: 'saved from the panel' }; for (const k of LOOK) P[k] = cfg[k];
+  fetch('/api/presets/' + encodeURIComponent(name), { method: 'POST', body: JSON.stringify(P) }).then(() => { loadPresets(); toast('Saved preset ' + name); }); };
+$('addCrate').onclick = () => addAt('stars'); $('addSoldier').onclick = () => addAt('soldiers'); $('del').onclick = delAimed; $('home').onclick = home;
+
+// ---------- the agent's end: the setup by events, the state every second, a photo on request ----------
+function frame() { composer.render(); return renderer.domElement.toDataURL('image/jpeg', 0.9); }
+function photo(id) { const d = frame(); if (id) fetch('/api/shot/' + id, { method: 'POST', body: d }); else { fetch('/api/shot/self', { method: 'POST', body: d }); toast('Photo taken'); } }
+function connect() { const es = new EventSource('/events?page=' + pageId); es.onopen = () => $('sync').textContent = 'live: changes save to the setup file';
+  es.addEventListener('setup', e => { apply(JSON.parse(e.data)); toast('Setup updated'); }); es.addEventListener('shot', e => photo(JSON.parse(e.data).id)); es.onerror = () => $('sync').textContent = 'reconnecting…'; }
+setInterval(() => { if (!cfg) return; const a = aimed(), f = V(0, 0, -1).applyQuaternion(camera.quaternion);
+  fetch('/api/state', { method: 'POST', body: JSON.stringify({ preset: cfg.preset || null, perf: { fps: perf.fps, cpuMs: +perf.cpu.toFixed(1), calls: perf.calls, tris: perf.tris }, pos: me.pos.toArray().map(r2), looking: f.toArray().map(r2), third: me.third, flying: locked, aimed: a ? { kind: a.o.userData.kind, i: a.o.userData.i, distance: r2(a.d) } : null, view: [innerWidth, innerHeight] }) }).catch(() => {}); }, 1000);
+
+const perf = { n: 0, t0: performance.now(), fps: 0, cpu: 0, calls: 0, tris: 0 }; renderer.info.autoReset = false;
+function meter(cpu) { perf.n++; perf.cpu = perf.cpu * 0.95 + cpu * 0.05; const now = performance.now(); if (now - perf.t0 < 1000) return; perf.fps = Math.round(perf.n * 1000 / (now - perf.t0)); perf.n = 0; perf.t0 = now;
+  perf.calls = renderer.info.render.calls; perf.tris = renderer.info.render.triangles;
+  $('perf').textContent = `${perf.fps} fps   ${perf.cpu.toFixed(1)} ms cpu\n${perf.calls} draw calls   ${(perf.tris / 1000).toFixed(0)}k triangles\n${innerWidth}x${innerHeight} at ${renderer.getPixelRatio()}x`; }
+const clock = new THREE.Clock(), reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+fetch('/api/setup').then(r => r.json()).then(c => { renderer.setPixelRatio(c.picture.renderScale); resize(); apply(c); home(); connect();
+  renderer.setAnimationLoop(() => { const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime; U.t.value = t % 10; fly(dt);
+    if (!reduce) { dust.rotation.y += dt * 0.004; fp.position.set(Math.sin(t * 0.8) * 0.004, Math.sin(t * 1.3) * 0.004 - Math.min(0.03, me.vel.length() * 0.002), 0); groups.soldiers.children.forEach((o, i) => { o.position.y = cfg.soldiers[i].pos[1] + Math.sin(t * 0.5 + i) * 0.08; }); }
+    for (const o of [...groups.soldiers.children, selfBody]) if (o) o.userData.strobe.visible = (t * 1.2 + o.userData.team * 0.5) % 1 < 0.12;
+    const c0 = performance.now(); renderer.info.reset(); composer.render(); meter(performance.now() - c0); }); loadPresets(); });
+}
+</script>
+</body>
+</html>

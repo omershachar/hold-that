@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+#MISE description="The look-dev sandbox on the tailnet address for six hours: fly through the proposed look (soldier, Steel Cube, grade), tweak it in its panel, and an agent changes the same setup live with node tools/lookdev/look.mjs"
+#USAGE flag "--port <port>" help="Port to serve on" default="5176"
+#USAGE flag "--hours <hours>" help="How long before it stops by itself" default="6"
+#USAGE flag "--fresh" help="Start again from the committed setup (tools/lookdev/setup.json), dropping the tweaks kept in clips/lookdev/setup.json"
+set -euo pipefail
+port="${usage_port:-5176}"
+if ss -ltn 2>/dev/null | grep -q ":$port "; then echo "mise run lookdev: port $port is in use, perhaps by an earlier mise run lookdev. Pick another with --port" >&2; exit 2; fi
+if [ "${usage_fresh:-false}" = true ]; then rm -f clips/lookdev/setup.json; fi
+exec node tools/lookdev/serve.mjs --port "$port" --hours "${usage_hours:-6}"
