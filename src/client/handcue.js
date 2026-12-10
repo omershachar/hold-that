@@ -3,7 +3,9 @@
 //   grab: 'off', 'reach' (Grab held, nothing a hand could close on), 'near' (a press now would catch a body the rules would take, or Grab is down on a surface not gripped yet),
 //         'grip' (holding the surface), 'held' (holding a body), 'no' (Grab held with no hand to grab with: arms frozen, a flag in both hands, held yourself)
 //   guard: 'off', 'up' (the blade is up: it stops what comes from the front), 'no' (the button is held and the blade is not up: knocked down, mid-swing, arms frozen)
-//   flash: the last thing that happened to the hand or the guard, for HANDCUE.flash seconds: 'catch', 'grip', 'slip', 'miss' (a press that closed on nothing it was over), 'parry', 'block'
+//   flash: the last thing that happened to the hand or the guard, for HANDCUE.flash seconds: 'catch', 'grip', 'slip', 'miss' (a press that closed on nothing it was over), 'parry', 'block',
+//          'take' (a weapon taken out of the air or off a frozen body held)
+//   A loose weapon the rules would hand you (loose.js looseNear, asked by main.js) lights the ring 'near' as a body does
 // Nothing is allocated per frame: one cue object, changed in place.
 export const HANDCUE = { flash: 0.6, miss: 0.25, regrip: 0.6 }; // regrip: a grip lost and taken again sooner than this is the same grip (a hand on a wall flickers between ticks): no new flash or sound
 
@@ -15,18 +17,19 @@ export const catchable = (s, near, held) => !!(s && near && !near.dormant && nea
 
 const noHand = s => !!(s.fr && s.fr.arms) || !!s.carry || !!s.heldBy;
 
-// s: your suit; near: the rules' body in reach (bodyInReach) or null; guardHeld: the guard button is down; now: seconds (any clock that only goes forward)
-export function handTick(cue, s, near, guardHeld, now) {
+// s: your suit; near: the rules' body in reach (bodyInReach) or null; guardHeld: the guard button is down; now: seconds (any clock that only goes forward);
+// item: the loose weapon Grab would take now (loose.js looseNear, when your hands can take one), or null
+export function handTick(cue, s, near, guardHeld, now, item = null) {
   if (!s) { cue.grab = cue.guard = 'off'; cue.who = null; cue.wasGrip = cue.wasWant = false; return cue; }
   const want = !!s.wantGrab, grip = !!(s.grab && s.contact), held = !!s.hold;
-  const body = catchable(s, near, want) ? near : null;
+  const body = catchable(s, near, want) ? near : item && !noHand(s) ? item : null;
   cue.who = held ? s.hold : body;
   // (a surface you only touch is 'near' while Grab is down and has not gripped yet: lit all the time you stand on one, the ring would say nothing)
   cue.grab = held ? 'held' : grip ? 'grip' : want && noHand(s) ? 'no' : body || (want && s.contact) ? 'near' : want ? 'reach' : 'off';
   if (!grip && cue.wasGrip) cue.gripOffT = now;
   if (grip && !cue.wasGrip && !held && now - cue.gripOffT > HANDCUE.regrip) flashOn(cue, 'grip', now);
   // a fresh press over a body that has not closed on it in a moment: the hand missed (the body was leaving too fast, or turning too hard to hold)
-  if (want && !cue.wasWant) { cue.pressT = now; cue.pressNear = !!body; if (noHand(s)) flashOn(cue, 'miss', now); }
+  if (want && !cue.wasWant) { cue.pressT = now; cue.pressNear = !!body && body !== item; if (noHand(s)) flashOn(cue, 'miss', now); }
   if (want && cue.pressNear && !held && now - cue.pressT >= HANDCUE.miss) { cue.pressNear = false; flashOn(cue, 'miss', now); }
   if (held || !want) cue.pressNear = false;
   cue.wasGrip = grip; cue.wasWant = want;
@@ -40,6 +43,7 @@ export function handEvent(cue, e, myId, now) {
   if (e.type === 'hold') { cue.pressNear = false; flashOn(cue, 'catch', now); }
   else if (e.type === 'slip') flashOn(cue, 'slip', now);
   else if (e.type === 'guard') flashOn(cue, e.keen ? 'parry' : 'block', now);
+  else if ((e.type === 'pickup' && e.weapon) || e.type === 'loot') { cue.pressNear = false; flashOn(cue, 'take', now); }
   return cue;
 }
 function flashOn(cue, kind, now) { cue.flash = kind; cue.flashT = now; }

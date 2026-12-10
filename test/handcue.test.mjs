@@ -66,3 +66,13 @@ test('A grip on a wall that flickers off and back on between ticks flashes and s
   s.contact = null; handTick(cue, s, null, false, 1.05); s.contact = { kind: 'wall' }; handTick(cue, s, null, false, 1.1); assert.equal(cue.flashT, t0, 'the flicker is the same grip');
   s.contact = null; handTick(cue, s, null, false, 2); s.contact = { kind: 'wall' }; handTick(cue, s, null, false, 2 + HANDCUE.regrip + 0.1); assert.ok(cue.flashT > t0, 'a grip taken again after a while is new');
 });
+
+test('a loose weapon in reach lights the ring as a body does, not with frozen arms, and taking it flashes the hand with no miss after', () => {
+  const c = makeHandCue(), s = suit(), gun = { kind: 'gun', pos: { x: 0, y: 0, z: 1 } };
+  handTick(c, s, null, false, 0, gun); assert.equal(c.grab, 'near'); assert.equal(c.who, gun);
+  s.fr.arms = true; handTick(c, s, null, false, 0.1, gun); assert.equal(c.grab, 'off'); s.fr.arms = false;
+  s.wantGrab = true; handTick(c, s, null, false, 0.2, gun); handEvent(c, { type: 'pickup', id: 1, weapon: 'gun', l: 4 }, 1, 0.21);
+  handTick(c, s, null, false, 0.6, null); assert.equal(flashKind(c, 0.6), 'take');
+  handEvent(c, { type: 'loot', id: 1, from: 2, weapon: 'm24' }, 1, 1.5); assert.equal(flashKind(c, 1.5), 'take');
+  handEvent(c, { type: 'pickup', id: 1, b: 3 }, 1, 3); assert.equal(flashKind(c, 3), null, 'a thrown blade picked up is not this flash');
+});

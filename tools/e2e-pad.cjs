@@ -260,15 +260,16 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   const again = await B(() => { __holdthat.step(3); return !!__holdthat.player.hold; }); await up(BTN.LB);
   check('pad: A throws what you hold with LB still down, it stays thrown, and LB pressed again holds again', !thrown.hold && thrown.rel > 2 && again, { ...thrown, again });
 
-  /* ---------- tuck; Y and B alone do nothing; set down with its setting on ---------- */
+  /* ---------- tuck; Y sets down, B alone does nothing; Y with its setting off ---------- */
   await enter(0);
   await tap(BTN.X); const tucked = await B(() => { __holdthat.step(1); return __holdthat.P.tucked && __holdthat.player.tucked; });
   await tap(BTN.X); const untucked = await B(() => { __holdthat.step(1); return !__holdthat.P.tucked && !__holdthat.player.tucked; });
   check('pad: X tucks, and X again untucks', tucked && untucked, { tucked, untucked });
-  const sd0 = await B(() => __holdthat.P.setDowns); await tap(BTN.Y); await tap(BTN.B);
-  check('pad: with the settings as they come, Y sets nothing down and B freezes and stows nothing', await B(n => { const b = __holdthat; b.step(2); return b.P.setDowns === n && !b.P.setDown && !b.player.fr.legs && !b.player.stowed; }, sd0));
-  await B(() => { __holdthat.SET.rollKeys = 1; }); await tap(BTN.Y);
-  check('pad: with the Roll and Set down keys on, Y sets down', await B(n => __holdthat.P.setDowns === n + 1 && !!__holdthat.P.setDown, sd0)); await B(() => { __holdthat.SET.rollKeys = 0; });
+  // Set down is on as the settings come, and Y is it whenever no grenade is carried (with one, Y throws it)
+  const sd0 = await B(() => { const b = __holdthat; b.player.grenades = 0; return b.P.setDowns; }); await tap(BTN.Y); await tap(BTN.B);
+  check('pad: with the settings as they come and no grenade carried, Y sets down, and B freezes and stows nothing', await B(n => { const b = __holdthat; b.step(2); return b.P.setDowns === n + 1 && !!b.P.setDown && !b.player.fr.legs && !b.player.stowed; }, sd0));
+  await B(() => { __holdthat.SET.rollKeys = 0; }); const sd1 = await B(() => __holdthat.P.setDowns); await tap(BTN.Y);
+  check('pad: with the Roll and Set down setting turned off, Y sets nothing down', await B(n => { __holdthat.step(2); return __holdthat.P.setDowns === n; }, sd1)); await B(() => { __holdthat.SET.rollKeys = 1; });
 
   /* ---------- blade and swap ---------- */
   await enter(0);

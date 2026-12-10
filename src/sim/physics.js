@@ -445,7 +445,8 @@ function catchLoad(s, o, r, mu, L0) {
 export function grabBody(s, o) {
   if (!o || o.mount != null || s.mount != null) return false; // (a gunner is the gun's: nobody takes hold of him at it, and he takes hold of nobody)
   if (s.hold || !o || o.dormant || o.heldBy || o.hold === s || s.heldBy || o.inHand || s.inHand) return false; // (one in a giant's fist is the giant's: nobody else holds them, and they hold nobody)
-  _t.subVectors(o.vel, s.vel); if (_t.dot(_r.subVectors(o.pos, s.pos)) > 0 && _t.lengthSq() > HOLD.chase * HOLD.chase) return false; // a hand cannot close on a body leaving faster than it reaches
+  // a hand cannot close on a live body leaving faster than it reaches; a frozen one in reach in a weightless room it always closes on, however it drifts (bodies are things to take hold of)
+  _t.subVectors(o.vel, s.vel); if (!(o.full && !W.gravity) && _t.dot(_r.subVectors(o.pos, s.pos)) > 0 && _t.lengthSq() > HOLD.chase * HOLD.chase) return false;
   const live = !o.full && !o.orb, M = s.mass + o.mass, mu = s.mass * o.mass / M;
   // where the hand closes: the first point of the drawn suit on the holder's look from his shoulders, or the point of it nearest that look (p, from the held one's middle). His hand is
   // HOLD.arm out from his shoulders toward it (u), so the joint (d, centre to centre) is his shoulders, his arm and the point; a grip caught further out is drawn in (lag) at HOLD.pull
@@ -455,7 +456,7 @@ export function grabBody(s, o) {
   if (_r.lengthSq() < 0.01) { u.copy(_a); p.copy(c).addScaledVector(_a, -HOLD.waist); lag.set(0, 0, 0); _r.copy(c).addScaledVector(u, HOLD.arm).sub(p); } // (two bodies in one place, put there by hand: held square on along the look at the joint's own length, or there is no line between them to turn about)
   // the catch: L = mu x (separation x closing velocity) about the shared middle, and the two bodies' own spin. Only if neither holds the room
   const fixed = anchored(s) || anchored(o); _t.subVectors(o.vel, s.vel); const L0 = fixed ? V3() : _r.clone().cross(_t).multiplyScalar(mu).addScaledVector(s.spin, ownI(s)).addScaledVector(o.spin, ownI(o));
-  if (!anchored(o) && catchLoad(s, o, _r, mu, L0) > HOLD.gripMax) return false; // a hand closes only on what it could hold: a body still turning against it, or twisting, slips through it
+  // a hand in reach closes: the catch shares the two bodies' momentum (below) and the pair turns together; what the grip cannot hold afterwards it lets go of in holdStep, as any grip
   s.hold = o; o.heldBy = s; s.crawl = null; s.swing = null; s.absorb = null; o.crawl = null; o.grab = false; o.swing = null; o.absorb = null;
   const h = s.holdS = { d: _r.clone(), c, u, p, lag, mu, L0: L0.clone(), L: L0, Lr: V3(), w: V3(), qb: o.q.clone(), until: live && o.army.side !== s.army.side ? W.time + HOLD.clinch : Infinity, t: W.time, climb: V3(), twist: V3(), load: 0 };
   // from the catch on, both move as one body: the pair's velocity, and the turn the catch's L gives it, round its middle
@@ -519,7 +520,8 @@ function holdStep(dt) {
     if (!fixedO) {
       _hp.copy(fixedS ? h.d : _hro); _t.crossVectors(h.w, _hp); _j.crossVectors(_hp, _t).multiplyScalar(o.mass).addScaledVector(h.w, ownI(o)).sub(_hq);
       _a.copy(h.d).normalize(); const pull = Math.max(0, -o.mass * _t.add(vm).sub(o.vel).dot(_a)), load = (_j.length() + pull * HOLD.palm) / dt;
-      if (load > HOLD.gripMax) { emit('slip', { id: s.id, body: o.id, load: Math.round(load) }); releaseBody(s); collide(o); collide(s); continue; }
+      // weightless, a frozen body never slips out: it is held for as long as Grab is down, whatever the pair meets (a wall, a cut, a push), until the holder's arms freeze or he lets go
+      if (load > HOLD.gripMax && !(o.full && !W.gravity)) { emit('slip', { id: s.id, body: o.id, load: Math.round(load) }); releaseBody(s); collide(o); collide(s); continue; }
       // a hand tires: what it holds over HOLD.endure runs its clinch out faster, by HOLD.tire N m for each extra second a second. A body twisting against it is let go sooner
       h.load = load; if (load > HOLD.endure) h.until -= dt * (load - HOLD.endure) / HOLD.tire;
     }

@@ -70,10 +70,10 @@ async function lineChecks({ browser, url, check, watch }) {
   check('line: losing focus lets go', b1 && !b2.on, { b1, b2 });
 
   /* ---------- the roll is on its own keys ---------- */
-  await enter(); const rOff0 = await view(page); await page.keyboard.down('BracketRight'); await wait(300); await frames(page, 3); await page.keyboard.up('BracketRight'); await page.keyboard.press('KeyR'); await frames(page, 2); const rOff1 = await view(page);
+  await enter(); await B(() => { __holdthat.SET.rollKeys = 0; }); const rOff0 = await view(page); await page.keyboard.down('BracketRight'); await wait(300); await frames(page, 3); await page.keyboard.up('BracketRight'); await page.keyboard.press('KeyR'); await frames(page, 2); const rOff1 = await view(page);
   const setDowns = await B(() => __holdthat.P.setDowns);
   await B(() => { __holdthat.SET.rollKeys = 1; }); const r0 = await view(page); await page.keyboard.down('BracketRight'); await wait(300); await frames(page, 3); await page.keyboard.up('BracketRight'); await frames(page, 2); const r1 = await view(page), rLines = await B(() => __holdthat.pilot.stats.lines);
-  check('roll: with the setting off, as it comes, ] and R do nothing, and with it on ] rolls the view and fires no line', apart(rOff0.up, rOff1.up) < 1e-6 && apart(rOff0.fwd, rOff1.fwd) < 1e-6 && setDowns === 0 && apart(r0.up, r1.up) > 0.1 && apart(r0.fwd, r1.fwd) < 1e-3 && rLines === 0, { off: rOff1.up, setDowns, on: r1.up, rLines }); await B(() => { __holdthat.SET.rollKeys = 0; });
+  check('roll: with the setting turned off, ] and R do nothing, and with it on ] rolls the view and fires no line', apart(rOff0.up, rOff1.up) < 1e-6 && apart(rOff0.fwd, rOff1.fwd) < 1e-6 && setDowns === 0 && apart(r0.up, r1.up) > 0.1 && apart(r0.fwd, r1.fwd) < 1e-3 && rLines === 0, { off: rOff1.up, setDowns, on: r1.up, rLines }); await B(() => { __holdthat.SET.rollKeys = 0; });
 
   /* ---------- the two options, by the real controls ---------- */
   await B(() => { __holdthat.SET.lineHint = 0; }); await enter(); await B(() => __holdthat.player.pos.set(0, 0, -30)); await step(1); await wait(250); await frames(page, 3);
@@ -89,7 +89,7 @@ async function lineChecks({ browser, url, check, watch }) {
   check('crosshair: a person under it is what it would catch, and that is what the line catches', mark.body === id && onBody.body === id, { mark, onBody });
   await enter(); await B(() => __holdthat.freezeLegs()); await step(1); await wait(150); await frames(page, 3); const gone = await B(() => ({ aim: !!__holdthat.P.lineAim, lit: document.getElementById('cross').classList.contains('line') }));
   await page.keyboard.down('KeyE'); await step(1); const refused = await line(); await page.keyboard.up('KeyE'); await step(1);
-  check('crosshair: frozen legs cannot fire one: it stays dark, and E does nothing', !gone.aim && !gone.lit && !refused.on && refused.stats === 0, { gone, refused });
+  check('crosshair: frozen legs still fire one in the floating room: the mark stays lit and E fires the rope', gone.aim && gone.lit && refused.on, { gone, refused });
 
   /* ---------- the whip, from the key ---------- */
   await enter(); await B(() => { const s = __holdthat.player; s.vel.set(0, 20, 0); }); await page.keyboard.down('KeyE'); await step(20); const fast = await B(() => __holdthat.player.vel.length()); await page.keyboard.up('KeyE'); await step(1); const w1 = await line(); await frames(page, 3);
@@ -139,7 +139,7 @@ async function lineChecks({ browser, url, check, watch }) {
   await old.evaluate(() => { const b = __holdthat; b.setManual(false); b.toTitle(); b.openSettings(); }); await frames(old, 2);
   // (F froze your own legs once; that action is gone from the saved map, and F is the action's now: Use)
   const shown = await old.evaluate(() => [...document.querySelectorAll('#keymap .keybtn')].map(k => k.textContent)), onF = await old.evaluate(() => [...document.querySelectorAll('#keymap .keybtn')].filter(k => k.textContent === 'F').map(k => k.dataset.act).join());
-  check('keys: and Settings shows no key twice, F on Use alone (freezing your own legs is gone), and no roll', shown.length === 34 && new Set(shown).size === shown.length && onF === 'use' && !shown.includes('['), { onF, shown: shown.join(' ') });
+  check('keys: and Settings shows no key twice, F on Use alone (freezing your own legs is gone), with Set down and the roll listed (on unless turned off)', shown.length === 37 && new Set(shown).size === shown.length && onF === 'use' && shown.includes('R'), { onF, shown: shown.join(' ') });
   // Ctrl, Alt and the system key are the browser's (Ctrl+W closes the tab): a saved Tuck on Ctrl loads as C, and Settings refuses Ctrl with a word and goes on listening for a key it can take
   const tuckBtn = '#settings #keymap .keybtn[data-act="tuck"]', keyState = () => old.evaluate(() => ({ tuck: document.querySelector('#settings #keymap .keybtn[data-act="tuck"]').textContent, note: document.querySelector('#settings #keyNote').hidden ? '' : document.querySelector('#settings #keyNote').textContent }));
   const kLoaded = await keyState(); await old.evaluate(() => { __holdthat.showTab('keys'); }); await old.click(tuckBtn); await old.keyboard.press('ControlLeft'); const noCtrl = await keyState(); await old.keyboard.press('KeyK'); const kTaken = await keyState();
@@ -156,7 +156,7 @@ async function lineChecks({ browser, url, check, watch }) {
   await v1.evaluate(() => { const b = __holdthat; b.closeSettings(); b.startBattle('tdm', { side: 0, arms: 'all' }); b.skipIntro(); b.setManual(true); }); await v1.waitForFunction(() => __holdthat.state.mode === 'play', null, { polling: 50, timeout: 30000 }); await frames(v1, 2);
   const tab0 = await v1.evaluate(() => { __holdthat.step(2); return __holdthat.player.hand; }); await v1.keyboard.press('Tab'); const tab1 = await v1.evaluate(() => { __holdthat.step(2); return __holdthat.player.hand; });
   check('keys: a map saved before the weapons had the numbers migrates: the map leaves Tab for ~, Tab is the last weapon and draws one, the keys the player chose (F, 1, 5) stay his, the new actions they are in the way of take free keys, and no key has two actions',
-    moved.n === 34 && moved.twice.length === 0 && moved.map === '~' && moved.last === 'Tab' && moved.tuck === 'F' && moved.follow === '1' && moved.hold === '5' && !['F', '1', '5'].includes(moved.use) && !['F', '1', '5'].includes(moved.slot1) && !['F', '1', '5'].includes(moved.squad1) && tab0 === 'gun' && tab1 !== 'gun', { moved, tab0, tab1 });
+    moved.n === 37 && moved.twice.length === 0 && moved.map === '~' && moved.last === 'Tab' && moved.tuck === 'F' && moved.follow === '1' && moved.hold === '5' && !['F', '1', '5'].includes(moved.use) && !['F', '1', '5'].includes(moved.slot1) && !['F', '1', '5'].includes(moved.squad1) && tab0 === 'gun' && tab1 !== 'gun', { moved, tab0, tab1 });
   await v1.evaluate(() => { const b = __holdthat; b.setManual(false); b.toTitle(); }); await v1Ctx.close();
   }
 

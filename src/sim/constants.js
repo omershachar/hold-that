@@ -167,6 +167,11 @@ export const ARMS = { thaw: 4 };
 // The weapons crate (crate.js): one in each side's base on its own gate wall, in every weightless room that has gates. at: [x, y] on the gate wall (the gate's own frame: the same
 // spot at both ends, below the opening, beside the rows a suit starts in), off: metres out from the wall, reach: metres from a suit's middle to it for his hands to take from it
 export const CRATE = { at: [0, -10], off: 0.6, reach: 3 };
+// Loose weapons (loose.js): what frozen arms knock out of a suit's hands in a weightless room floats free, for anyone with working hands to take with Grab, and a frozen body held with Grab
+// hands over what it carries. scatter: m/s of random speed each one leaves with, on top of the suit's own. out: m from the suit's middle it starts. r: m it is round, for walls and stars.
+// bounce: what is left of its speed off a wall. reach: m from a suit's middle his hand takes one at. life: s one floats after the suit it came from is due back (a bot's out, or the mode's respawn).
+// max: loose weapons in the room at once, the oldest gone first. every: s between two weapons one hand takes, off a body or out of the air. grenades: the most a suit carries of what he picks up
+export const LOOSE = { scatter: 1.2, out: 0.6, r: 0.15, bounce: 0.5, reach: 2, life: 60, max: 24, every: 0.5, grenades: 3 };
 // The tuck: knees drawn up in front of the chest, where they take what lands on them (combat.zoneOf); frozen, they are a shield. They cover what is drawn (the client's rig: two legs about 0.8 m across, held a little above the middle), not the whole front of the body.
 // cone: how near the legs' own line a hit must land to be theirs (the cosine of the angle at the body's middle, about 28 degrees: a shot at the middle from 30 degrees off finds an arm). lift: how far that line points up from straight ahead (its share of up)
 // What a shot that lands on the legs does to his flight is what every shot does (SHOT)

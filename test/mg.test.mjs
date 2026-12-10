@@ -175,8 +175,8 @@ test('a pilot who leaves his seat while on the gun is off it', () => {
 });
 
 test('the Sphere has no guns: its world, its snapshot and its hash are as before', () => {
-  // (six a side: the team fight's size when the hash was taken. taken again when every shot came to kick the body it hits, constants.SHOT: it was 2da91cec; taken again when a frozen suit's turn came to be capped (SPIN.frozen) and a frozen bot to stay out 20 s (BOT_RESPAWN.out): it was 2a07a4fb)
-  const w = createWorld({ battle: 'tdm', team: 6, pilots: 0, seed: 5, map: 'sphere' }); assert.ok(!('guns' in w)); assert.ok(!('guns' in encodeSnapshot(w))); for (let i = 0; i < 600; i++) step(w); assert.equal(stateHash(w), 'ad1d4e8b');
+  // (six a side: the team fight's size when the hash was taken. Taken again when weapons came loose (loose.js) and a frozen bot to stay out 60 s (BOT_RESPAWN.out): it was ad1d4e8b. taken again when every shot came to kick the body it hits, constants.SHOT: it was 2da91cec; taken again when a frozen suit's turn came to be capped (SPIN.frozen) and a frozen bot to stay out 20 s (BOT_RESPAWN.out): it was 2a07a4fb)
+  const w = createWorld({ battle: 'tdm', team: 6, pilots: 0, seed: 5, map: 'sphere' }); assert.ok(!('guns' in w)); assert.ok(!('guns' in encodeSnapshot(w))); for (let i = 0; i < 600; i++) step(w); assert.equal(stateHash(w), 'a0c896a2');
   assert.ok(!('guns' in createWorld({ battle: 'tdm', pilots: 0, seed: 5, map: 'steel' }))); assert.ok(PROTOCOL >= 18);
 });
 
@@ -215,8 +215,8 @@ test('the machine gun\'s shots freeze the part they land on, and one on the tors
 });
 
 test('in a bot battle on the hull a bot takes the gun, fires it and freezes suits with it, and the battle still ends', () => {
-  // (seed 2 since frozen arms took the weapons instead of putting a suit Out: seed 5 then had one turn at the gun with nobody in its sights, and fired none; seed 2 fired 506. Seed 5: five turns at the gun, 546 shots, since a hand came to refuse a catch it could not hold (catchLoad): seed 3 then fired 13. Seed 3: three turns at the gun, 348 shots. Seed 2 was the battle until a grip came to join the suits at the hand: there one bot took the gun for 34 shots. Seed 7 was the battle round the tower until bots came to let go of a clinch whose cut only reels (ai.js CLINCH): there a bot now takes the gun and fires nothing, and in seeds 4 and 5 nobody takes it)
-  const w = createWorld({ battle: 'tdm', pilots: 0, map: 'hull', seed: 2 }); let mounts = 0, fired = 0, froze = 0;
+  // (seed 5 since bodies stayed out 60 s and weapons came loose (loose.js): seed 2 then took the gun once and fired none, seed 5 fired 483. Seed 2 since frozen arms took the weapons instead of putting a suit Out: seed 5 then had one turn at the gun with nobody in its sights, and fired none; seed 2 fired 506. Seed 5: five turns at the gun, 546 shots, since a hand came to refuse a catch it could not hold (catchLoad): seed 3 then fired 13. Seed 3: three turns at the gun, 348 shots. Seed 2 was the battle until a grip came to join the suits at the hand: there one bot took the gun for 34 shots. Seed 7 was the battle round the tower until bots came to let go of a clinch whose cut only reels (ai.js CLINCH): there a bot now takes the gun and fires nothing, and in seeds 4 and 5 nobody takes it)
+  const w = createWorld({ battle: 'tdm', pilots: 0, map: 'hull', seed: 5 }); let mounts = 0, fired = 0, froze = 0;
   while (!w.result && w.time < w.timeLimit + 1) { step(w); for (const e of drainEvents(w)) { if (e.type === 'mount') { mounts++; assert.equal(w.soldiers[e.id].pilot, null); } if (e.type === 'shot' && e.weapon === 'mg') { fired++; if (e.hit >= 0 && !e.absorbed) froze++; } } }
   assert.ok(mounts >= 1, `${mounts} mounts`); assert.ok(fired >= 50, `${fired} shots`); assert.ok(froze >= 1, `${froze} freezes`); assert.ok(w.result, `ended at ${w.time.toFixed(0)} s`);
 });

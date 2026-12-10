@@ -11,8 +11,8 @@ const set = (e, k, v) => { if (v) { if (e.dataset[k] !== v) e.dataset[k] = v; } 
 export function drawHandCue(cue, on, camera, now) {
   if (!el) el = { h: document.getElementById('handcue'), g: document.getElementById('guardcue'), m: document.getElementById('grabmark') };
   const fl = on ? flashLeft(cue, now) : 0, fk = fl > 0 ? cue.flash : null, gf = GUARD_FLASH.includes(fk) ? fk : null, hf = fk && !gf ? fk : null;
-  // a new flash of the hand's sounds once (the guard's has its clink already)
-  if (hf && cue.flashT !== seen.flashT) { seen.flashT = cue.flashT; if (hf === 'catch' || hf === 'grip') Audio.handCatch(hf === 'catch' ? 0.9 : 0.45, 0); else if (hf === 'slip') Audio.bump(0.5, 0); else Audio.click(); }
+  // a new flash of the hand's sounds once (the guard's has its clink already, a weapon taken its own)
+  if (hf && cue.flashT !== seen.flashT) { seen.flashT = cue.flashT; if (hf === 'catch' || hf === 'grip') Audio.handCatch(hf === 'catch' ? 0.9 : 0.45, 0); else if (hf === 'slip') Audio.bump(0.5, 0); else if (hf !== 'take') Audio.click(); } // (a weapon taken has its own sound, with its flight)
   const hs = on ? cue.grab : 'off', gs = on ? cue.guard : 'off';
   el.h.hidden = hs === 'off' && !hf; el.g.hidden = gs === 'off' && !gf;
   if (seen.hs !== hs) { seen.hs = hs; set(el.h, 's', hs === 'off' ? '' : hs); }

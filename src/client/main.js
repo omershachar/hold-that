@@ -18,7 +18,7 @@ import { bladePose, bladePoseAt, swordOf, hitR } from '../sim/index.js';
 import { SET, store, saveSettings, resetSettings } from './settings.js';
 import { myPick, picksFor, armToSend, kitLine } from './arms.js';
 import { roomPlan, roomFacts, planSvg, armsCard, weaponIcon, ROOM_IDS, ARMS_IDS } from './chooser.js';
-import { MODE_IDS, cleanPick, modeFacts, startPlan, sizes, modePic, teamPic, stepTeam, fightTeams, TEAM_MIN, TEAM_MAX, BODY_STAYS, bodiesRow, bodiesNormal, botRespawnOf, nadesRow, grenadesOpt } from './setupscreen.js';
+import { MODE_IDS, cleanPick, modeFacts, startPlan, sizes, modePic, teamPic, stepTeam, fightTeams, TEAM_MIN, TEAM_MAX, BODY_FIGHTS, bodyStays, bodiesRow, bodiesNormal, botRespawnOf, nadesRow, grenadesOpt } from './setupscreen.js';
 import { viewFov } from './view.js';
 import { turnSince, withoutRoll, heldSide, GRIP_VIEW, clearAlong, gripEase, gripOffset } from './heldview.js';
 import { SHOWREEL } from '../sim/index.js';
@@ -58,7 +58,8 @@ import {
 } from './render.js';
 import { placeCrates } from './cratedraw.js';
 import { PICK, pickAt, pickStep, pickName, pickOpen, armsState } from './cratepick.js';
-import { crateAt, isBare } from '../sim/index.js';
+import { crateAt, isBare, looseNear, canPick, LOOSE } from '../sim/index.js';
+import { renderLoose, addTake, vmTakeAt } from './render.js';
 import { nearestGiant, setFigureLand } from './giantfig.js';
 import { giantFalloff } from './giantsound.js';
 import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from './juice.js';
@@ -157,7 +158,7 @@ function startBattle(n, opts = {}) {
   if (state.online || world.arena) { hud.setProperty('--ours', css(ourArmy().color)); hud.setProperty('--enemy', css(foes[0] ? foes[0].color : 0xc8431f)); } else { hud.removeProperty('--ours'); hud.removeProperty('--enemy'); }
   $('cratemark').style.setProperty('--ours', css(ourArmy().color)); // (the crate's marker is outside the HUD: it takes your side's colour here, as your crate does)
   faceRoom();
-  P.pitch = 0; P.setDown = null; P.tucked = false; P.lookAcc = 0; P.crawled = 0; P.setDowns = 0; P.charge = null;
+  P.pitch = 0; P.setDown = null; P.rHeld = null; P.tucked = false; P.lookAcc = 0; P.crawled = 0; P.setDowns = 0; P.charge = null;
   P.pendingFire = false; P.pendingPush = null; P.pendingOrder = null; P.pendingTakeover = false;
   P.drawT = null; P.bladeHold = null; P.scope = false; P.scopeK = 0; P.boltT = -1e9; $('scope').hidden = true; $('bolt').classList.remove('on'); P.pendingGuard = false; P.pendingSlash = P.pendingThrow = P.pendingSwap = false; P.slashT = P.throwT = 0; P.pendingStow = false; P.pendingUse = P.pendingLast = false; P.pendingSlot = 0; P.pendingTake = null; P.pendingNade = false; P.nadeBack = null; P.pickOn = false; P.armsAt = null; P.pendingLine = 0; P.lineSide = 0; P.markT = 0; P.lineAim = null; P.markS = null; $('cross').classList.remove('line');
   feed.innerHTML = ''; $('killfeed').innerHTML = ''; CALLOUTS.reset(); OUTS.reset(); hideCallout(); airOff();
@@ -485,7 +486,8 @@ function look(dx, dy, scale = SET.sens) {
   if (state.mode !== 'play' || state.paused) return;
   const sens = LOOK_RAD * scale * scopeLook(P.scopeK); if (SET.invert) dy = -dy;
   // during a set-down the turn is added on top of the roll animation instead of cancelling it
-  _q.setFromAxisAngle(Y_AXIS, -dx * sens); if (P.setDown) P.setDown.extra.multiply(_q); else P.bodyQ.multiply(_q);
+  // R held: the mouse's sideways move rolls you instead of turning you (a tap of R, with no roll, sets you down: keyup)
+  if (P.rHeld) { P.rHeld.moved += Math.abs(dx); roll(-dx * sens); } else { _q.setFromAxisAngle(Y_AXIS, -dx * sens); if (P.setDown) P.setDown.extra.multiply(_q); else P.bodyQ.multiply(_q); }
   P.pitch = clamp(P.pitch - dy * sens, -1.9, 1.45);
   P.lookAcc += Math.abs(dx) + Math.abs(dy);
 }
@@ -548,7 +550,7 @@ function buildCommand() {
     c.use = P.pendingUse; c.slot = P.pendingSlot; c.last = P.pendingLast; P.pendingUse = P.pendingLast = false; P.pendingSlot = 0;
     if (P.pendingNade) { c.slot = NADE_SLOT; c.fire = true; P.pendingNade = false; } else if (P.nadeBack != null && performance.now() / 1000 > P.nadeBack) { c.last = true; P.nadeBack = null; } // a grenade on its own key (throwNade)
     if (P.pendingTake) { c.take = P.pendingTake; P.pendingTake = null; } // a loadout out of your crate (cratepick.js): Grab is held, or the pick would not be open
-    c.guard = (P.bladeHold != null || P.pendingGuard) && guardable(s) && !c.fire && !c.slash && !c.throw && !c.swap; P.pendingGuard = false; // (a cut or a throw lowers the guard for itself; and a tap that swaps to the gun must not draw the blade again)
+    c.guard = (P.bladeHold != null || P.pendingGuard) && guardable(s) && !c.fire && !c.slash && !c.throw && !c.swap && !c.last; P.pendingGuard = false; // (a cut or a throw lowers the guard for itself; and a tap that goes back to the last weapon must not draw the blade again)
     if ((isTouch || input.pad) && (c.fire || c.slash || c.throw)) assistAim(c);
     if (P.pendingOrder) { c.order = P.pendingOrder; P.pendingOrder = null; }
     if (s && s.crawl && s.contact) { P.crawled += s.crawl.length() * STEP; P.crawlTick += STEP; if (P.crawlTick > 0.42) { P.crawlTick = 0; Audio.crawlTick(0.8); } }
@@ -822,7 +824,12 @@ function handleEvents() {
         if (s === mine) { P.throwT = s.fxThrow; FX.fovKick = Math.max(FX.fovKick, 0.4); log('Blade thrown', 'gold'); }
         break;
       }
-      case 'pickup': {
+      case 'loot': case 'pickup': if (e.weapon) { // a weapon taken (loose.js): out of the air, or off a frozen body held. It flies to the hand with a flash; yours, your free glove reaches for it
+        const s = world.soldiers[e.id], me = s === mine && live && !freecam && !state.watching; addTake(e.weapon, e.at, s, me); if (me) vmTakeAt(e.at);
+        sfx(Audio.handCatch, V3().fromArray(e.at), s === mine ? 0.9 : 0.5); sfx(Audio.clink, V3().fromArray(e.at), s === mine ? 0.7 : 0.35);
+        if (live && s === mine && WORDS.arm.took[e.weapon]) log(WORDS.arm.took[e.weapon], 'gold');
+        break;
+      } else {
         const at = V3().fromArray(e.at), s = world.soldiers[e.id], d = world.soldiers[e.from]; emit(at, V3(), ICE, 0.25, 0.35, 8, 1.6); sfx(Audio.clink, at, s === mine ? 1 : 0.5);
         if (s === mine) log('You took a blade', 'gold');
         else if (d && d === mine) log('Your blade was taken', 'gold');
@@ -950,7 +957,7 @@ window.addEventListener('keydown', e => {
   if (act) e.preventDefault();
   if (act === 'push') pushDown();
   if (act === 'tuck') toggleTuck();
-  if (act === 'setdown') { if (guardHeld()) bladeThrow(); else setDown(); }
+  if (act === 'setdown' && !e.repeat) { if (guardHeld()) bladeThrow(); else P.rHeld = { moved: 0 }; } // a tap sets you down, held it rolls with the mouse (keyup)
   if (act === 'nade') throwNade();
   if (act === 'stow') stowHands();
   if (act === 'throw') bladeThrow();
@@ -965,7 +972,7 @@ window.addEventListener('keydown', e => {
   if (SQUAD_ACTIONS.includes(act)) { const n = SQUAD_ACTIONS.indexOf(act); P.selected = n === 5 ? 'all' : n; renderToons(); updateOrdersUI(); Audio.click(); }
   if (ORDER_ACTIONS.includes(act)) orderFromPlayer(act);
 });
-window.addEventListener('keyup', e => { keys.delete(e.code); if (e.code === KEY.help && cardUp() && e.timeStamp - helpDownT > CARD_HOLD) closeHelp(); // held to look, let go to put it away; a tap leaves it up
+window.addEventListener('keyup', e => { keys.delete(e.code); if (P.rHeld && e.code === KEY.setdown) { const tap = P.rHeld.moved < 24; P.rHeld = null; if (tap && state.mode === 'play' && !state.paused) setDown(); } if (e.code === KEY.help && cardUp() && e.timeStamp - helpDownT > CARD_HOLD) closeHelp(); // held to look, let go to put it away; a tap leaves it up
   if (e.code === KEY.lineL) lineUp(-1); if (e.code === KEY.lineR) lineUp(1); if (e.code === KEY.tuck) tuckUp(); if (e.code === KEY.push) { pushUp(); if (state.mode === 'play') e.preventDefault(); } });
 window.addEventListener('blur', () => { keys.clear(); tuckUp(); P.charge = null; P.bladeHold = null; P.scope = false; releaseTouch(); });
 function focusGame() { try { if (document.activeElement && document.activeElement !== document.body && document.activeElement.blur) document.activeElement.blur(); canvas.focus({ preventScroll: true }); } catch (err) { } }
@@ -2026,13 +2033,13 @@ function frame(now) {
   const s = mySoldier();
   bind(world); // the hands find the surfaces they hold with the sim's own geometry queries
   // the hand and the guard by the crosshair (handcue.js): read here, before the view model takes its reach; drawn after the camera has moved
-  const hcOn = !!s && !freecam && !state.watching && !state.paused && state.mode === 'play' && !LK.play && isActive(s); if (hcOn) handTick(HC, s, bodyInReach(s), guardHeld(), performance.now() / 1000); else HC.grab = HC.guard = 'off';
+  const hcOn = !!s && !freecam && !state.watching && !state.paused && state.mode === 'play' && !LK.play && isActive(s); if (hcOn) handTick(HC, s, bodyInReach(s), guardHeld(), performance.now() / 1000, !world.gravity && world.loose && world.loose.length && canPick(s) ? looseNear(s, LOOSE.reach, world) : null); else HC.grab = HC.guard = 'off';
   let animT = performance.now();
   renderSoldiers(world, state.mode === 'play' || state.mode === 'intro' ? s : null, state.attract || state.watching || LK.play ? null : mySide(), P.selected, dt);
   ANIM.ms += performance.now() - animT; ANIM.n++;
   if (world.giants) { renderGiants(world, s, dt); const ng = s && (state.mode === 'play' || state.mode === 'outro') && !state.paused ? nearestGiant(world, s.pos) : null, n = ng ? ng.near : 0; Audio.giantBreath(n * n, ng && ng.g ? panOf(giantHead(ng.g)) : 0, ng && ng.g ? ng.g.size : 1); dreadEl().style.opacity = (n * n * 0.85).toFixed(3); }
   else if (dreadDiv) { dreadDiv.style.opacity = 0; Audio.giantBreath(0); } // (the figures first: a blade in a giant is drawn on its figure)
-  renderBlades(world, dt); renderGrenades(world, dt); renderFlags(world); renderGuns(scene, world, camera, s && !freecam && !state.watching && state.mode === 'play' ? s : null); if (world.vents) pulseVents();
+  renderBlades(world, dt); renderGrenades(world, dt); renderLoose(world, dt); renderFlags(world); renderGuns(scene, world, camera, s && !freecam && !state.watching && state.mode === 'play' ? s : null); if (world.vents) pulseVents();
   renderBlood(world, dt); goreVeil(s, dt);
   // (the battle behind a menu is nobody's own view: no hands and no weapon in front of the camera)
   viewModel.visible = !freecam && !state.watching && !state.attract && !LK.play && !(s && s.mount != null); speedFx(null); FX.wind = FX.pull = 0; // updateCamera sets them again for your own view
@@ -2321,8 +2328,8 @@ const MSEL = cleanPick(store.get('modesPick', null));
 const modePlans = {};
 const modePlan = (m, battle) => modePlans[`${m}:${battle}`] || (modePlans[`${m}:${battle}`] = roomPlan(m, world ? world.map : null, battle));
 // Bodies stay, on Modes and the multiplayer lobby's new room: Normal (stored as null) and the seconds, as buttons; a button's value back to what is stored
-const bodiesSeg = (cur, mode) => BODY_STAYS.map(v => `<button data-v="${v ?? ''}" aria-pressed="${(v ?? null) === (BODY_STAYS.includes(cur) ? cur : null)}">${esc(WORDS.modes.bodiesOpts({ s: v, normal: bodiesNormal(mode) }))}</button>`).join('');
-const bodiesVal = v => v === '' ? null : BODY_STAYS.includes(+v) ? +v : null;
+const bodiesSeg = (cur, mode) => { const row = bodyStays(mode); return row.map(v => `<button data-v="${v ?? ''}" aria-pressed="${(v ?? null) === (row.includes(cur) ? cur : null)}">${esc(WORDS.modes.bodiesOpts({ s: v, normal: bodiesNormal(mode) }))}</button>`).join(''); };
+const bodiesVal = v => v === '' ? null : BODY_FIGHTS.some(m => bodyStays(m).includes(+v)) ? +v : null;
 // Grenades, on the same two screens: Off and On, stored as false and true
 const nadesSeg = cur => [false, true].map(v => `<button data-v="${v ? 1 : ''}" aria-pressed="${v === (cur === true)}">${esc(WORDS.modes.nadesOpts({ on: v }))}</button>`).join('');
 function renderModes() {

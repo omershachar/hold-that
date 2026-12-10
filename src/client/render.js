@@ -923,6 +923,7 @@ export const vmGun = new THREE.Group();
 export const vmLamp = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.02), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 1.4, 2.0) }));
 // what the right glove holds, all on vmGun (main.js moves it): the flash gun (vmFlash), the M24 (vmRifle) or a grenade (vmNade). updateViewModel shows the one in hand
 const vmFlash = new THREE.Group(), vmRifle = new THREE.Group(), vmNade = new THREE.Group(), vmBolt = new THREE.Group(), vmSpares = [];
+let vmNadeOne = null; // (the one grenade in the fist, without the clip: what a loose grenade is drawn as)
 const NADE_LAMP = new THREE.Color(0.75, 1.9, 2.6), vmNadeLamp = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), new THREE.MeshBasicMaterial({ color: NADE_LAMP }));
 {
   const dark = new THREE.MeshStandardMaterial({ color: 0x1a1f24, roughness: 0.45, metalness: 0.7 });
@@ -947,7 +948,7 @@ const NADE_LAMP = new THREE.Color(0.75, 1.9, 2.6), vmNadeLamp = new THREE.Mesh(n
   const shell = new THREE.MeshStandardMaterial({ color: 0x9aa7ae, roughness: 0.4, metalness: 0.6, emissive: 0x141a1d }), band = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.55, 1.5, 2.1) });
   const ball = (r, x, y, z, parent) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); g.add(new THREE.Mesh(new THREE.IcosahedronGeometry(r, 2), shell));
     const b = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.03, r * 1.03, r * 0.3, 16), band); g.add(b); return g; };
-  const held = ball(0.085, 0, -0.02, 0.04, vmNade); vmNadeLamp.position.set(0, 0.092, 0); held.add(vmNadeLamp); const pin = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.04, 0.03), grey); pin.position.set(0, 0.08, 0); held.add(pin);
+  const held = ball(0.085, 0, -0.02, 0.04, vmNade); vmNadeLamp.position.set(0, 0.092, 0); held.add(vmNadeLamp); const pin = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.04, 0.03), grey); pin.position.set(0, 0.08, 0); held.add(pin); vmNadeOne = held;
   const clip = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.02, 0.04), grey); clip.position.set(-0.27, -0.13, 0.04); vmNade.add(clip);
   for (let i = 0; i < 3; i++) vmSpares.push(ball(0.05, -0.16 - i * 0.11, -0.09, 0.04, vmNade));
   vmRifle.visible = vmNade.visible = false; vmGun.add(vmFlash, vmRifle, vmNade);
@@ -1073,7 +1074,7 @@ export function updateViewModel(o, dt) {
   else { vmRight.position.lerp(p.set(0.3, -0.31, -0.62), k); vmRight.rotation.set(0.12, -0.15, -0.35); }
   vmGrip(o, tw, bladeL, dt);
   // the fingers close on a hilt, a flag, the steel or a body, and lie open when the hand has nothing in it
-  const shutL = o.zombie ? 0.4 : (o.blade && o.hand === 'blade') || o.carry || o.grab || o.crawl || o.hold || us < 1 || ut < 0.4 ? 1 : ut < 1 ? 0 : o.stowed ? 0.1 : reachL ? (o.reach === 'near' ? 0.45 : 0) : 0.7, shutR = o.grab || o.crawl || o.hold ? 1 : reachR ? (o.reach === 'near' ? 0.45 : 0) : 0.1;
+  const shutL = o.zombie ? 0.4 : (o.blade && o.hand === 'blade') || o.carry || o.grab || o.crawl || o.hold || vmTaking() || us < 1 || ut < 0.4 ? 1 : ut < 1 ? 0 : o.stowed ? 0.1 : reachL ? (o.reach === 'near' ? 0.45 : 0) : 0.7, shutR = o.grab || o.crawl || o.hold || vmTaking() ? 1 : reachR ? (o.reach === 'near' ? 0.45 : 0) : 0.1;
   vmLeftF.rotation.x += ((tw && !o.blade2 && !busy ? 0.5 : shutL) * CURL - vmLeftF.rotation.x) * k; vmRightF.rotation.x += ((tw ? 1 : shutR) * CURL - vmRightF.rotation.x) * k;
   vmLeft.visible = !o.out; vmRight.visible = (!!o.stowed || tw || gripR || reachR || vmGripW[1] > 0.02) && !o.out;
   vmBlade.visible = !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry && (tw ? !!o.blade2 && (!o.arc || arcR) : !o.arc); vmFlag.visible = !!o.carry && !o.zombie;
@@ -1097,8 +1098,13 @@ const FROZEN_COLOR_VM = new THREE.Color(0xd2f3fb);
 // shoulder, so a body held at arm's length is in the view with your hand closed on it. The hand that is free does it: the right one with the blade in the left, else the left.
 // vmGripW: how far each glove has gone over to its grip (it eases in and out, and sits exactly on the point once there)
 const vmGripW = [0, 0], _vj = V3(), _vgp = V3(), _vgd = V3(), _vgq = new THREE.Quaternion(), VM_FWD = V3(0, 0, -1), VM_PALM = 0.13, VM_SHOULDER = [V3(-0.3, -0.5, 0.05), V3(0.3, -0.5, 0.05)];
+// vmTake: a weapon you took (addTake's, yours): for VM_TAKE seconds the free glove goes out to where it was and closes on it, as on a grip, then comes back
+const VM_TAKE = 0.32, vmTakeP = V3(); let vmTakeT = -1e9;
+export function vmTakeAt(at) { vmTakeP.fromArray(at); vmTakeT = performance.now(); }
+const vmTaking = () => (performance.now() - vmTakeT) / 1000 < VM_TAKE;
 function vmGrip(o, tw, bladeL, dt) {
-  const at = !tw && !o.frozen && !o.zombie && !o.out && !o.scoped && (o.hold || o.grab) ? gripPoint(o.me, camera.getWorldDirection(_vgd), _vgp) : null;
+  const ok = !tw && !o.frozen && !o.zombie && !o.out && !o.scoped;
+  const at = ok && (o.hold || o.grab) ? gripPoint(o.me, camera.getWorldDirection(_vgd), _vgp) : ok && vmTaking() ? _vgp.copy(vmTakeP) : null;
   const side = bladeL || o.carry ? 1 : 0, k = 1 - Math.exp(-dt * 12);
   for (let i = 0; i < 2; i++) {
     const on = !!at && i === side, g = i ? vmRight : vmLeft, sl = vmSleeves[i]; vmGripW[i] += ((on ? 1 : 0) - vmGripW[i]) * k; if (vmGripW[i] < 0.002) vmGripW[i] = 0;
@@ -1683,6 +1689,56 @@ export function renderGrenades(world, dt) {
     else { burstShell.setColorAt(i, _bc.copy(BURST_ICE).multiplyScalar(0.14 * fade)); burstRing.setColorAt(i, _bc.copy(BURST_ICE).multiplyScalar(0.5 * fade)); } });
   burstShell.count = burstRing.count = bursts.length;
   for (const m of [burstShell, burstRing]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+}
+/* Weapons loose in a weightless room (world.loose: the rules' loose.js in a real world, the snapshot's `loose` dead-reckoned by advanceMirror in a mirror): each drawn as the very model the
+   hand holds in first person (the flash gun, the M24, the ice blade, a grenade), at the hand's size, turning slowly over on an axis of its own, with a gold glow round it that keeps a
+   size on the screen, so a gun floating 20 m off still reads as something to take. Gold is the free hand's colour (the grab ring). Models come out of a pool per kind, made the first
+   time that many are needed and reused after: nothing is allocated in a frame.
+   A weapon taken (the events `pickup` with a weapon, and `loot`: addTake) flies from where it was to the taker's hand in TAKE.t seconds, turning fast, and is gone there */
+export const TAKE = { t: 0.28, max: 8 };
+const LOOSE_DRAW = 32, LOOSE_SCALE = 0.75, LOOSE_GLOW = new THREE.Color(0.62, 0.48, 0.17), LOOSE_GLOW_HOT = new THREE.Color(2.2, 1.8, 0.9), looseKinds = ['gun', 'blade', 'm24', 'grenade'];
+const loosePool = { gun: [], blade: [], m24: [], grenade: [] }, looseUsed = { gun: 0, blade: 0, m24: 0, grenade: 0 };
+function looseModel(kind) {
+  let g;
+  if (kind === 'gun') { g = vmFlash.clone(); g.visible = true; }
+  else if (kind === 'm24') { g = vmRifle.clone(); g.visible = true; }
+  else if (kind === 'grenade') { g = new THREE.Group(); const b = vmNadeOne.clone(); b.position.set(0, 0, 0); g.add(b); }
+  else { g = new THREE.Group(); // the ice blade, as vmSword draws it, its middle at the model's middle
+    const add = (geo, mat, z) => { const m = new THREE.Mesh(geo, mat); m.position.z = z; g.add(m); };
+    add(new THREE.BoxGeometry(0.035, 0.035, 0.16), hiltMat, 0.4); add(new THREE.BoxGeometry(0.12, 0.03, 0.03), hiltMat, 0.32); add(new THREE.BoxGeometry(0.026, 0.09, 0.72), edgeMat, -0.05);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.14, 4).rotateX(-Math.PI / 2), edgeMat); tip.scale.set(0.55, 1, 1); tip.position.z = -0.48; g.add(tip); }
+  const box = new THREE.Box3().setFromObject(g), mid = box.getCenter(V3()); for (const c of g.children) c.position.sub(mid); // (turned about its own middle)
+  g.scale.setScalar(LOOSE_SCALE); g.visible = false; scene.add(g); return g;
+}
+const looseTake = kind => { const P = loosePool[kind]; if (!P) return null; const i = looseUsed[kind]++; return P[i] || (P[i] = looseModel(kind)); };
+// the glows: one point each, in the particles' own material (a soft disc added to the room; laid over a white room in ink)
+const lgPos = new Float32Array(LOOSE_DRAW * 3), lgCol = new Float32Array(LOOSE_DRAW * 3), lgSize = new Float32Array(LOOSE_DRAW), lgLife = new Float32Array(LOOSE_DRAW), lgGeo = new THREE.BufferGeometry();
+lgGeo.setAttribute('position', new THREE.BufferAttribute(lgPos, 3)); lgGeo.setAttribute('aColor', new THREE.BufferAttribute(lgCol, 3)); lgGeo.setAttribute('aSize', new THREE.BufferAttribute(lgSize, 1)); lgGeo.setAttribute('aLife', new THREE.BufferAttribute(lgLife, 1));
+const LG_ATTRS = ['position', 'aColor', 'aSize', 'aLife'], looseGlow = new THREE.Points(lgGeo, pMat); looseGlow.frustumCulled = false; scene.add(looseGlow);
+const takes = Array.from({ length: TAKE.max }, () => ({ on: false, kind: null, from: V3(), t: 0, who: null, mine: false })), _lwA = V3(), _lwT = V3(), _lwC = V3(), _lw0 = V3();
+// a weapon taken: kind, where it was (the event's `at`, an array), who took it (a soldier), mine: yours, seen from your own eye (it flies to the gun hand under the view)
+export function addTake(kind, at, who, mine) {
+  if (!loosePool[kind]) return; let k = takes.find(x => !x.on); if (!k) k = takes.reduce((a, b) => (a.t > b.t ? a : b));
+  k.on = true; k.kind = kind; k.from.fromArray(at); k.t = 0; k.who = who; k.mine = !!mine;
+  emit(k.from, _lw0, LOOSE_GLOW_HOT, mine ? 0.22 : 0.4, 0.25, mine ? 8 : 14, mine ? 1.2 : 2.2);
+}
+// its tumble: an axis and a rate from its id, the same on every client
+function tumble(id, t, out) { const a = id * 2.399963; _lwA.set(Math.sin(a), Math.cos(a * 1.7) * 0.8, Math.sin(a * 0.61 + 1)).normalize(); return out.setFromAxisAngle(_lwA, t * (0.5 + (id % 5) * 0.12) + id); }
+export function renderLoose(world, dt) {
+  for (const k of looseKinds) looseUsed[k] = 0;
+  const t = performance.now() / 1000; camera.getWorldPosition(_lwC); let n = 0;
+  if (world.loose) for (const l of world.loose) { if (n >= LOOSE_DRAW) break; const g = looseTake(l.kind); if (!g) continue;
+    g.position.copy(l.pos); tumble(l.id, t, g.quaternion); g.scale.setScalar(LOOSE_SCALE); g.visible = true;
+    const d = _lwC.distanceTo(l.pos), pulse = 0.85 + 0.15 * Math.sin(t * 3 + l.id);
+    lgPos[n * 3] = l.pos.x; lgPos[n * 3 + 1] = l.pos.y; lgPos[n * 3 + 2] = l.pos.z; lgCol[n * 3] = LOOSE_GLOW.r * pulse; lgCol[n * 3 + 1] = LOOSE_GLOW.g * pulse; lgCol[n * 3 + 2] = LOOSE_GLOW.b * pulse;
+    lgSize[n] = Math.min(Math.max(l.kind === 'm24' ? 0.9 : 0.6, d * 0.065), d * 0.2); lgLife[n] = 1; n++; } // (the glow: 27 to 85 pixels across, near or far)
+  for (const k of takes) { if (!k.on) continue; k.t += dt; const u = k.t / TAKE.t; if (u >= 1 || (!k.mine && !k.who)) { k.on = false; continue; }
+    if (k.mine) camera.localToWorld(_lwT.set(0.24, -0.22, -0.5)); else _lwT.copy(k.who.rpos || k.who.pos).addScaledVector(k.who.up, 0.3);
+    const e = u * u * (3 - 2 * u), g = looseTake(k.kind); g.position.copy(k.from).lerp(_lwT, e); tumble(7, t * 6, g.quaternion); g.scale.setScalar(LOOSE_SCALE * (1 - 0.45 * e)); g.visible = true;
+    if (dt > 0 && u < 0.5 && Math.random() < dt * 60) emit(g.position, _lw0, LOOSE_GLOW_HOT, 0.1, 0.15, 1, 0.3); } // (a short trail, none by the eye)
+  for (const k of looseKinds) for (let i = looseUsed[k]; i < loosePool[k].length; i++) loosePool[k][i].visible = false;
+  lgGeo.setDrawRange(0, n); looseGlow.visible = n > 0;
+  if (n) for (const a of LG_ATTRS) lgGeo.attributes[a].needsUpdate = true;
 }
 // the blades' look for the room: sabers with gravity, ice blades without (the edges swap material; the glows show only with gravity)
 function saberLook(on) {

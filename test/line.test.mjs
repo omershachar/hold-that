@@ -241,3 +241,11 @@ test('lines are deterministic, and a bad command is no command', () => {
   const once = () => { const { w, a } = clear(); a.vel.set(0, 0, -15); anchorAt(a, V3(25, 0, 0)); a.wasLine = 1; hold(w, null, 1, { line: 1 }); hold(w, null, 0.5); return stateHash(w); }; assert.equal(once(), once());
   for (const line of [3, '1', null, NaN, {}]) assert.equal(sanitizeCommand({ line }).line, 0); assert.equal(sanitizeCommand({ line: -1 }).line, -1);
 });
+
+test('weightless, a held rope stays on: ten seconds of holding, a guard, a cut and a kick out past its length do not take it, letting go does', () => {
+  const { w, a } = clear(); const at = V3(20, 0, 0); anchorAt(a, at); a.wasLine = 1;
+  hold(w, null, 10, { line: 1 }); assert.ok(a.line, 'still on after 10 s');
+  hold(w, null, 0.5, { line: 1, guard: true }); assert.ok(a.line, 'still on through a guard');
+  a.vel.set(-30, 0, 0); hold(w, null, 0.3, { line: 1 }); assert.ok(a.line, 'a kick out past its length pays it out');
+  hold(w, null, 0.2, {}); assert.ok(!a.line, 'letting go takes it');
+});

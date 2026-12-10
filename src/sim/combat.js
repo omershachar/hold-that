@@ -4,7 +4,7 @@ import { R, V3, EYE, TUNE, TUCK, SHOT, MASS, GATE_Z, GUARD, GRAV, M24, STAR, dco
 import { W, emit, gauss } from './ctx.js';
 import { rayEnv, raySphere, applyImpulse, capSpin, anchored } from './physics.js';
 import { arenaOut, dropFlag } from './modes.js';
-import { disarm } from './weapons.js';
+import { dropWeapons } from './loose.js';
 import { releaseLine } from './line.js';
 
 const _v = V3(), _l = V3(), _q = new THREE.Quaternion(), _d = V3(), _o = V3(), _aim = V3();
@@ -136,8 +136,8 @@ export function freezePart(s, part, shooter) {
     if (shooter && shooter !== s) { shooter.kills++; const ps = pilotStats(shooter); if (ps) ps.kills++; }
   }
   // frozen arms: under gravity the suit is Out, as it always was. Weightless he stays in the fight with nothing in his hands: every weapon gone, the ropes and a flag let go, a guard or a swing dropped,
-  // and only his legs to push with until the arms thaw (ARMS.thaw) and he fetches more from his crate (crate.js). Holding a body, a gun or a surface stops by itself: those read fr.arms
-  if (s.fr.arms && !s.full) { if (W.gravity) s.disabled = true; else if (part === 'arms') { s.armsT0 = W.time; disarm(s); lowerGuard(s); s.arc = null; s.windT = -1; s.cutT = -1; s.cutAim = null; s.swing = null; s.whip = null;
+  // and only his legs to push with until the arms thaw (ARMS.thaw) and he fetches more from his crate (crate.js), or takes what floats loose (loose.js: his own drop out of his hands). Holding a body, a gun or a surface stops by itself: those read fr.arms
+  if (s.fr.arms && !s.full) { if (W.gravity) s.disabled = true; else if (part === 'arms') { s.armsT0 = W.time; dropWeapons(s); lowerGuard(s); s.arc = null; s.windT = -1; s.cutT = -1; s.cutAim = null; s.swing = null; s.whip = null;
     for (const l of [s.line2, s.line]) if (l) releaseLine(s, false, l); if (s.carry) dropFlag(s); } }
   if (s.fr.legs) s.grab = s.grab && !!s.contact;
   const wasOut = s.outT != null; if ((s.full || s.disabled) && !wasOut) s.outT = W.time;

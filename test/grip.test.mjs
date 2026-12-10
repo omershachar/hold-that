@@ -131,11 +131,11 @@ test('a pilot who has twisted free and then drifts beside the holder is caught a
   cmd(w, { q: [0, 0, 0, 1], aim: [0, 0, -1], grab: true }); step(w); assert.equal(a.hold, b);
 });
 test('a hand closes on a still body as it always has', () => { const { a, b } = held(); assert.equal(a.hold, b); assert.equal(b.heldBy, a); });
-test('a hand cannot close on a body flying past it off-centre faster than it could hold, though it takes one met square on at any speed', () => {
+test('a hand closes on a body in reach at any speed, square on or off-centre: the catch shares the momentum and the pair turns together', () => {
   const pass = (off, v) => { const w = createWorld({ battle: 'duel', seats: [0], map: 'sphere' }); bind(w); w.stars = []; w.cover = [];
     for (const s of w.soldiers) { s.pos.set(30 + s.id * 2, 30, 0); s.vel.set(0, 0, 0); s.grab = false; s.contact = null; s.ai.think = 1e6; }
     const a = w.pilots[0].soldier, b = w.soldiers.find(s => s !== a); b.puppet = true; a.pos.set(0, 0, 0); b.pos.set(off, 0, -2.4); a.vel.set(0, 0, -v); cmd(w, { ...look, grab: true }); step(w); return !!a.hold; };
-  assert.equal(pass(0.5, 8), false, '0.5 m off at 8 m/s: slips through'); assert.equal(pass(0.5, 4), true, 'at 4 m/s: held'); assert.equal(pass(0, 10), true, 'square on at 10 m/s: held');
+  assert.equal(pass(0.5, 8), true, '0.5 m off at 8 m/s: held'); assert.equal(pass(0.9, 10), true, '0.9 m off at 10 m/s: held'); assert.equal(pass(0, 10), true, 'square on at 10 m/s: held');
 });
 
 // a person's reaction to what he sees: 0.25 s to see it, 0.1 s for his input and 0.1 s for the network

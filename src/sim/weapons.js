@@ -1,7 +1,7 @@
 // What a soldier can carry and what the hand does with it. A battle's `arms` picks a loadout; `s.hand` is the weapon
 // drawn, and only that weapon works. To add a weapon: an entry in WEAPONS, and name it in the loadouts that carry it.
 import { W, emit, rand } from './ctx.js';
-import { V3, M24, GRENADE, STAR } from './constants.js';
+import { V3, M24, GRENADE, STAR, LOOSE } from './constants.js';
 import { fireRay, eyeOf, pilotSpread, m24Spread, spreadDir } from './combat.js';
 import { slash } from './blade.js';
 import { throwGrenade } from './grenade.js';
@@ -39,7 +39,7 @@ export const BARE = 'bare';
 const BARE_LOADOUT = { name: 'Nothing', carries: [], hand: null };
 // the loadout a soldier fights with: its own in a mixed battle (`s.arms`), the world's anywhere else, and the world's when no soldier is named
 export const armsOf = (w, s) => (s && s.arms) || w.arms;
-export const loadoutOf = (w, s) => { const id = armsOf(w, s); if (id === BARE && s) return BARE_LOADOUT; const L = LOADOUTS[id] || DEV_LOADOUTS[id] || (s && w.star === s.id && STAR_LOADOUTS[id]) || LOADOUTS[DEFAULT_ARMS]; return w.grenadesOn ? withGrenades(L) : L; };
+export const loadoutOf = (w, s) => { const id = armsOf(w, s); if (id === BARE && s) return s.kitL || BARE_LOADOUT; const L = LOADOUTS[id] || DEV_LOADOUTS[id] || (s && w.star === s.id && STAR_LOADOUTS[id]) || LOADOUTS[DEFAULT_ARMS]; return w.grenadesOn ? withGrenades(L) : L; };
 // a battle's `grenades` setting (createWorld: w.grenadesOn): every loadout carries grenades as well, the grenadier's count where it had none, issued, refilled and thrown as his are
 const plusGrenades = new Map();
 function withGrenades(L) { if (L.carries.includes('grenade')) return L; let G = plusGrenades.get(L); if (!G) plusGrenades.set(L, G = { ...L, carries: [...L.carries, 'grenade'], grenades: LOADOUTS.grenadier.grenades }); return G; }
@@ -88,6 +88,7 @@ export const WEAPONS = {
 // a fresh suit: what the battle's loadout issues (in a mixed battle, the soldier's own, chosen here), with its main weapon in hand and the blade, if any, on the back.
 // `id`: the loadout he took at his crate (crate.js) instead, his own until he is issued again; anywhere else a suit of an unmixed battle goes back to the battle's
 export function issueLoadout(s, w = W, id = null) {
+  s.kit = s.kitL = null;
   if (w.star === s.id) s.arms = w.starArms; // (the star keeps its own arms through every issue)
   else if (id) { s.arms = id; s.armsT = w.time; }
   else if (isMixed(w)) { s.arms = dealOf(w, s); s.armsT = w.time; }
@@ -131,6 +132,30 @@ export const asIssued = (s, w = W) => { const L = loadoutOf(w, s); return s.blad
 // frozen arms in a weightless room: every weapon he carries is gone, nothing is left in the hand, and he carries nothing (BARE) until he is issued again. What he was issued is kept (armsWas), for a bot's way back to its crate
 export function disarm(s, w = W) {
   if (s.arms !== BARE) s.armsWas = armsOf(w, s); s.arms = BARE;
-  s.hand = null; s.blade = s.blade2 = false; s.grenades = 0; s.stowed = false; s.handWas = null; s.prev = null;
+  s.hand = null; s.blade = s.blade2 = false; s.grenades = 0; s.stowed = false; s.handWas = null; s.prev = null; s.kit = s.kitL = null;
+}
+/* Weapons as things (loose.js): what a soldier carries is his loadout until he gains or loses one weapon of it; from then on it is his kit, the weapons he has, in SLOTS order,
+   under arms BARE (which keeps what he was issued in armsWas, for a bot's crate). A crate or a respawn issues him a loadout again */
+export const kitOf = (s, w = W) => loadoutOf(w, s).carries.filter(k => WEAPONS[k].has(s));
+export function setKit(s, list, w = W) {
+  if (s.arms !== BARE) s.armsWas = armsOf(w, s); s.arms = BARE;
+  const kit = SLOTS.filter(k => list.includes(k)); s.kit = kit.length ? kit : null; s.kitL = s.kit ? { name: 'Picked up', carries: s.kit, hand: kit.find(k => WEAPONS[k].gun) || kit[0] } : null;
+}
+// one weapon more: one of each kind, grenades up to LOOSE.grenades. n: grenades offered. Returns how many it took (0: nothing, he has it or no room for more)
+export function gainWeapon(s, kind, n = 1, w = W) {
+  const has = kitOf(s, w); let took = 1;
+  if (kind === 'grenade') { took = Math.min(n, LOOSE.grenades - s.grenades); if (took <= 0) return 0; s.grenades += took; }
+  else if (has.includes(kind)) return 0;
+  if (kind === 'blade') s.blade = true;
+  setKit(s, has.includes(kind) ? has : [...has, kind], w);
+  if (!s.hand && !s.stowed && !(kind === 'grenade' && s.pilot == null && !botsThrow(w))) s.hand = kind; // (an empty hand takes it: a bot's hand takes no grenade it would not throw)
+  return took;
+}
+// a weapon taken off a frozen body (n grenades of his, the rest stay): what is left of what he had is his kit
+export function loseWeapon(s, kind, n = 1, w = W) {
+  const has = kitOf(s, w); if (!has.includes(kind) || n <= 0) return;
+  if (kind === 'blade') s.blade = s.blade2 = false; if (kind === 'grenade') s.grenades = Math.max(0, s.grenades - n);
+  const gone = kind !== 'grenade' || s.grenades === 0; setKit(s, gone ? has.filter(k => k !== kind) : has, w);
+  if (gone) { if (s.hand === kind) s.hand = null; if (s.handWas === kind) s.handWas = null; if (s.prev === kind) s.prev = null; }
 }
 export function afterLosing(s) { const list = loadoutOf(W, s).carries.filter(k => WEAPONS[k].has(s)); if (s.stowed) { if (s.handWas && !WEAPONS[s.handWas].has(s)) s.handWas = list[0] || 'gun'; return; } s.hand = list[0] || null; }

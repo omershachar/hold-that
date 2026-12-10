@@ -103,7 +103,8 @@ function segDist(p, d, len, a, b) {
 function pull(s, l, dt, other) {
   const at = l.body ? l.body.pos : l.at;
   _e.subVectors(s.pos, at); const r = _e.length(); if (r < 1e-6) return; _e.divideScalar(r);
-  if (r > l.r + LINE.snap) { releaseLine(s, false, l); return; } // what it was on jumped, or you did: a line is no way to be teleported
+  // knocked out past its length (a kick, a blast) the reel pays out rather than the rope parting; only a jump past its whole range (a teleport, a respawn) lets it go
+  if (r > l.r + LINE.snap) { if (W.gravity || r > LINE.range + LINE.snap) { releaseLine(s, false, l); return; } l.r = r; }
   // a body in a block or in someone's hands takes the pull as they do, and it is theirs to answer for: you climb the line
   const b = l.body, o = b && !anchored(b) && !b.block && !b.heldBy && !b.hold ? b : null;
   _o.copy(s.vel); if (o) _o.sub(o.vel); const vr = _o.dot(_e); _t.copy(_o).addScaledVector(_e, -vr); const vt = _t.length(), ac = vt * vt / Math.max(r, 1);
@@ -129,9 +130,10 @@ export function linesStep(dt) {
     }
     for (const l of [s.line, s.line2]) { if (!l) continue;
       const o = l.body; l.t += dt;
-      // a held rope stays until you land, are stopped, it is cut, or its time is up, which counts as letting go. Nothing else takes it: not even a star swinging across it
-      if (s.dormant || !canHold(s) || s.absorb || s.swing || s.hold || (o && o.dormant)) { releaseLine(s, false, l); continue; }
-      if (l.t > (o ? LINE.bodyLife : W.gravity ? GRAV.ropeLife : LINE.life)) { releaseLine(s, true, l); continue; }
+      // a held rope stays until you let go, your arms freeze, it is cut, or what it is on is gone. Weightless nothing else takes it: not a cut or a guard of your own, not a body you take hold of, not time.
+      // Under gravity a rope still lets go when you cut, guard or hold, and after its time (GRAV.ropeLife, LINE.bodyLife): the forest's swing is built on it
+      if (s.dormant || !canHold(s) || (o && o.dormant) || (W.gravity && (s.absorb || s.swing || s.hold))) { releaseLine(s, false, l); continue; }
+      if (W.gravity && l.t > (o ? LINE.bodyLife : GRAV.ropeLife)) { releaseLine(s, true, l); continue; }
       if (W.gravity && fixedRope(l)) continue; // the tick's physics has done it: gravity.js
       pull(s, l, dt, l === s.line ? s.line2 : s.line);
     }

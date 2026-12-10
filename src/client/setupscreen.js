@@ -28,13 +28,16 @@ export function modeFacts(mode) {
   const d = MODES[mode], sized = TEAM_FIGHTS.includes(mode); return { battle: mode, def: d, sides: ARENA_SIDES[mode] || [OUR_ARMY.short, 'Condor'], room: null, arms: null, sized, team: sized ? TEAM_DEFAULT : d.team, foes: 1 };
 }
 /* ---- how long a frozen bot's body stays in the room ---- */
-// the cards that show the row (the fights that respawn in a weightless room; the Hull keeps the rules' own), and its choices in seconds: null is Normal, the rules' own (20 s, so it is shown as that)
-export const BODY_FIGHTS = ['duel', 'tdm', 'ctf'], BODY_STAYS = [10, null, 40];
+// the cards that show the row (the fights that respawn in a weightless room; the Hull keeps the rules' own), and each card's choices in seconds, shortest first: null is Normal,
+// the rules' own (bodiesNormal, shown as its seconds). A duel's bot is back in 3 s, so its longer stays come after; a team fight keeps its bodies 60 s, a shorter and a longer either side
+export const BODY_FIGHTS = ['duel', 'tdm', 'ctf'], BODY_STAYS = { duel: [null, 10, 20], team: [20, null, 120] };
 export const bodiesRow = mode => BODY_FIGHTS.includes(mode);
+// the row's choices on a card: the duel's or the team fights'; none on a card without the row
+export const bodyStays = mode => !bodiesRow(mode) ? [] : mode === 'duel' ? BODY_STAYS.duel : BODY_STAYS.team;
 // what Normal is in the rules: a duel's one bot comes back after the mode's respawn, a team fight's after BOT_RESPAWN.out
 export const bodiesNormal = mode => mode === 'duel' ? MODES.duel.respawn : BOT_RESPAWN.out;
 // the stored choice as createWorld's botRespawn: seconds on a card with the row, undefined anywhere else (Normal, a card without it, anything stored that is no choice of the row's)
-export const botRespawnOf = (mode, v) => bodiesRow(mode) && BODY_STAYS.includes(v) && cleanBotRespawn(v) != null ? v : undefined;
+export const botRespawnOf = (mode, v) => v != null && bodyStays(mode).includes(v) && cleanBotRespawn(v) != null ? v : undefined;
 /* ---- grenades for everyone ---- */
 // the same cards as Bodies stay: Off (stored false) or On, which asks createWorld for `grenades: true`; anywhere else, and Off, it asks for nothing
 export const nadesRow = bodiesRow;

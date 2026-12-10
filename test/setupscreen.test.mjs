@@ -1,8 +1,8 @@
 // Modes, the one screen a single-player battle is set up on: its cards, the battle each one starts, the sizes of the sides, and its words.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MODES, MAPS, GRAVITY_MODES, createWorld } from '../src/sim/index.js';
-import { MODE_IDS, ARMY_BATTLE, TEAM_DEFAULT, TEAM_MIN, TEAM_MAX, cleanPick, modeFacts, startPlan, sizes, modePic, teamPic, teamSize, stepTeam, fightTeams, BODY_STAYS, bodiesRow, botRespawnOf, nadesRow, grenadesOpt } from '../src/client/setupscreen.js';
+import { MODES, MAPS, GRAVITY_MODES, createWorld, cleanBotRespawn } from '../src/sim/index.js';
+import { MODE_IDS, ARMY_BATTLE, TEAM_DEFAULT, TEAM_MIN, TEAM_MAX, cleanPick, modeFacts, startPlan, sizes, modePic, teamPic, teamSize, stepTeam, fightTeams, BODY_STAYS, bodyStays, bodiesNormal, bodiesRow, botRespawnOf, nadesRow, grenadesOpt } from '../src/client/setupscreen.js';
 import { roomPlan, planSvg, hullBattle } from '../src/client/chooser.js';
 import { WORDS } from '../src/client/words.js';
 
@@ -84,13 +84,22 @@ test('Bodies stay is a row of the duel and the two team fights only, and its cho
   assert.deepEqual(MODE_IDS.filter(bodiesRow), ['duel', 'tdm', 'ctf']);
   for (const k of ['duel', 'tdm', 'ctf']) {
     assert.equal(botRespawnOf(k, null), undefined, k); assert.equal(startPlan({ mode: k, side: 0 }, null).opts.botRespawn, undefined, k);
-    for (const v of BODY_STAYS.filter(v => v != null)) { assert.equal(botRespawnOf(k, v), v); const p = startPlan({ mode: k, side: 0 }, v); assert.equal(p.opts.botRespawn, v);
+    for (const v of bodyStays(k).filter(v => v != null)) { assert.equal(botRespawnOf(k, v), v); const p = startPlan({ mode: k, side: 0 }, v); assert.equal(p.opts.botRespawn, v);
       assert.equal(createWorld({ battle: p.battle, seats: [0], map: 'sphere', ...p.opts }).botRespawn, v, `${k} ${v}`); }
   }
   // anything stored that is no choice of the row's is Normal, and a card without the row ignores it
-  for (const v of [7, '20', -1, undefined]) assert.equal(botRespawnOf('duel', v), undefined, String(v));
+  for (const v of [7, '20', -1, undefined, 120]) assert.equal(botRespawnOf('duel', v), undefined, String(v));
   for (const k of ['hull', 'survival', 'army']) { assert.equal(botRespawnOf(k, 20), undefined, k); assert.equal(startPlan({ mode: k, side: 0 }, 20).opts.botRespawn, undefined, k); }
-  assert.equal(WORDS.modes.bodiesOpts({ s: null }), '20 s', 'Normal is the rules\' own 20 s'); assert.equal(BODY_STAYS.filter(v => v === 20).length, 0, 'and 20 s is on the row once'); assert.equal(WORDS.modes.bodiesOpts({ s: 20 }), '20 s');
+});
+
+test('Bodies stay offers the duel its 3 s, 10 and 20, and a team fight 20, its 60 s and 120, each a stay the rules take, and no second button for Normal\'s own seconds', () => {
+  assert.deepEqual(BODY_STAYS.duel, [null, 10, 20]); assert.deepEqual(BODY_STAYS.team, [20, null, 120]);
+  for (const k of ['duel', 'tdm', 'ctf']) { const row = bodyStays(k), shown = row.map(v => WORDS.modes.bodiesOpts({ s: v, normal: bodiesNormal(k) }));
+    assert.equal(new Set(shown).size, row.length, `${k}: ${shown}`);
+    for (const v of row) if (v != null) assert.equal(cleanBotRespawn(v), v, `${k} ${v}`); }
+  assert.deepEqual(bodyStays('duel').map(v => WORDS.modes.bodiesOpts({ s: v, normal: bodiesNormal('duel') })), ['3 s', '10 s', '20 s']);
+  assert.deepEqual(bodyStays('tdm').map(v => WORDS.modes.bodiesOpts({ s: v, normal: bodiesNormal('tdm') })), ['20 s', '60 s', '120 s']);
+  assert.deepEqual(bodyStays('hull'), []);
 });
 
 test('Grenades is a row of the same cards as Bodies stay, and On asks the world for grenades: true', () => {
@@ -101,8 +110,8 @@ test('Grenades is a row of the same cards as Bodies stay, and On asks the world 
   assert.equal(WORDS.modes.nadesOpts({ on: true }), 'On'); assert.equal(WORDS.modes.nadesOpts({ on: false }), 'Off');
 });
 
-test('Bodies stay\'s Normal says what the rules do: the duel\'s own respawn in a duel, 20 s in a team fight', async () => {
+test('Bodies stay\'s Normal says what the rules do: the duel\'s own respawn in a duel, 60 s in a team fight', async () => {
   const { bodiesNormal } = await import('../src/client/setupscreen.js'), { WORDS } = await import('../src/client/words.js'), { MODES } = await import('../src/sim/index.js');
   assert.equal(WORDS.modes.bodiesOpts({ s: null, normal: bodiesNormal('duel') }), `${MODES.duel.respawn} s`);
-  assert.equal(WORDS.modes.bodiesOpts({ s: null, normal: bodiesNormal('tdm') }), '20 s'); assert.equal(WORDS.modes.bodiesOpts({ s: 40, normal: 3 }), '40 s');
+  assert.equal(WORDS.modes.bodiesOpts({ s: null, normal: bodiesNormal('tdm') }), '60 s'); assert.equal(WORDS.modes.bodiesOpts({ s: 40, normal: 3 }), '40 s');
 });

@@ -182,7 +182,7 @@ test('Set down and the roll are listed only with their setting on, and no senten
   const ids = l => l.flatMap(([, x]) => x.map(([id]) => id)), roll = ['setdown', 'rollL', 'rollR'];
   for (const id of roll) { assert.ok(!ids(actionsFor(false, false)).includes(id), id); assert.ok(!ids(actionsFor(true, false)).includes(id), id); assert.ok(ids(actionsFor(false, true)).includes(id), id); }
   assert.ok(!ids(ACTIONS).includes('freeze'));
-  const S = WORDS.tutorial.steps; assert.ok(!/roll/i.test(say(S.crawl.s, { roll: false }, 'key'))); assert.ok(say(S.crawl.s, { roll: true }, 'key').includes('<kbd>[</kbd> <kbd>]</kbd> roll the view'));
+  const S = WORDS.tutorial.steps; assert.ok(!/roll/i.test(say(S.crawl.s, { roll: false }, 'key'))); assert.ok(say(S.crawl.s, { roll: true }, 'key').includes('Hold <kbd>R</kbd> and move the mouse to roll'));
   for (const f of FORMS) for (const id in WORDS.brief.tips) assert.ok(!/set down|gate is down|own legs/i.test(say(WORDS.brief.tips[id], {}, f)), `${id} ${f}`);
 });
 

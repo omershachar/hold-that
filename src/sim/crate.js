@@ -16,7 +16,7 @@ export function crateAt(w, side, out = V3()) {
 const _c = V3();
 export function atCrate(w, s) { const c = crateAt(w, s.army.side, _c); return !!c && s.pos.distanceTo(c) <= CRATE.reach; }
 // a soldier with every weapon taken off him (frozen arms), until a crate or a respawn issues him some
-export const isBare = s => s.arms === BARE;
+export const isBare = s => s.arms === BARE && !s.kit; // (a kit of weapons he picked up is something to fight with: weapons.setKit)
 // what `take` may name: a loadout one suit can carry (a mixed battle is a way of dealing them, not one); the star of a star world takes its own arms
 export const takeable = (w, s, id) => typeof id === 'string' && (Object.hasOwn(LOADOUTS, id) && !LOADOUTS[id].mixed || (w.star === s.id && id === w.starArms));
 /* a soldier's `take`: the loadout issued at his own crate, whole, grenades and all. Returns false when he is refused: no crate here, hands frozen or the whole suit, not holding Grab,

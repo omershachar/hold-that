@@ -31,7 +31,7 @@ test('a room made with endless ropes starts a battle that has them, and anything
 
 test('a room made with botRespawn starts a battle whose frozen bots stay out that long, and a bad value is dropped', async () => {
   const good = await room({ battle: 'tdm', botRespawn: 15 }); assert.equal(good.made.config.botRespawn, 15); assert.equal(good.started.config.botRespawn, 15);
-  for (const bad of [0, 61, '15', null]) { const { made, started } = await room({ battle: 'tdm', botRespawn: bad }); assert.equal(made.config.botRespawn, null); assert.ok(!('botRespawn' in started.config)); }
+  for (const bad of [0, 121, '15', null]) { const { made, started } = await room({ battle: 'tdm', botRespawn: bad }); assert.equal(made.config.botRespawn, null); assert.ok(!('botRespawn' in started.config)); }
 });
 
 test('a room made with grenades for everyone starts a battle that has them, and anything but true is no', async () => {

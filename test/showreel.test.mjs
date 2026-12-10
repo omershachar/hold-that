@@ -39,7 +39,8 @@ test('In a world with a star the grenadier bots throw grenades, and in a world w
 });
 
 test('The star is a sniper: in a minute it fires the rifle far more than the gun, launches again and again, and each landing is a perch moment', () => {
-  const r = reelRun({ ...base, star: true }, 5, 3600), st = r.stars[0], shots = st.moments.filter(m => m.kind === 'hit'), rifle = shots.filter(m => m.weapon === 'm24').length;
+  // (bodies stay out 20 s here, as they did before they stayed 60: at 60 a minute of this battle has too few live suits left to count the star's hits by; it fired the rifle 4 times of 4)
+  const r = reelRun({ ...base, star: true, botRespawn: 20 }, 5, 3600), st = r.stars[0], shots = st.moments.filter(m => m.kind === 'hit'), rifle = shots.filter(m => m.weapon === 'm24').length;
   assert.ok(rifle >= 5 && rifle > 3 * (shots.length - rifle), `${rifle} rifle hits of ${shots.length}`); assert.ok(st.launches >= 6, `${st.launches} launches`);
   const perches = st.moments.filter(m => m.kind === 'perch'); assert.ok(perches.length >= 4 && perches.every(m => m.perch === true));
   const k = st.kills[0]; assert.equal(k.weapon, 'm24'); assert.ok(k.range > 0);

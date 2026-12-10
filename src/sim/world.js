@@ -21,6 +21,7 @@ import { take, hasCrates } from './crate.js';
 import { faceBody, soldierThink, commanderStep, initOrders, giveOrder, updateMopUp, coverPointForStar, botCommand, handBack, ORDER_NAMES } from './ai.js';
 import { slash, throwBlade, bladesStep, startArc, arcsStep } from './blade.js';
 import { grenadesStep } from './grenade.js';
+import { looseStep } from './loose.js';
 import { makeGuns, gunSeat, gunCheck, gunsStep, dismount } from './mg.js';
 import { fireLine, releaseLine, ropeOn, linesStep, canLine } from './line.js';
 import { rollPress, landing } from './gravity.js';
@@ -150,7 +151,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
     time: 0, tick: 0, seed: seed ?? def.seed * 7919 + 1, events: [],
     soldiers: [], armies: [], stars: [], enemyCache: new Map(), pilots: [],
     gates: [newGate(), newGate()], lastFreezeT: 0, lastWinCheck: 0, result: null, called: null,
-    blades: [], bladeSeq: 0, grenades: [], grenadeSeq: 0, score: null, flags: null, sv: null, vents: null, team: team ?? null, sandbox: sandbox === true, star: null,
+    blades: [], bladeSeq: 0, grenades: [], grenadeSeq: 0, loose: [], looseSeq: 0, score: null, flags: null, sv: null, vents: null, team: team ?? null, sandbox: sandbox === true, star: null,
   });
   w.rng = mulberry(w.seed); if (grenades === true) w.grenadesOn = true;
   if (LOADOUTS[arms] && LOADOUTS[arms].mixed && !seats.length && (star === true || (star && typeof star === 'object'))) w.byPlace = true; // a mixed world made for a star (the showreel's): arms by place, as recorded (weapons.MIXED.place)
@@ -167,7 +168,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
   if (hs) startHunt(w, hs); else if (wl && arena) nearStarts(w); // the big rooms bring the fight to the players (bigmaps.js): a hunt's giants round the hunters, a fight's two sides near each other
   if (arena) {
     // (only a world it took effect in has botRespawn, as it was set; botOut is what modes.arenaOut keeps a bot out for, BOT_RESPAWN.out when the battle does not say and the room is weightless)
-    // (a duel's one foe is never kept out by default: it would be 20 s with nobody to fight)
+    // (a duel's one foe is never kept out by default: it would be BOT_RESPAWN.out with nobody to fight)
     const br = cleanBotRespawn(botRespawn), out = br ?? (w.gravity > 0 || def.team === 1 ? null : BOT_RESPAWN.out); if (def.respawn != null && !grav && out != null) { w.botOut = out; if (br != null) w.botRespawn = br; }
     setupArena(w, def, seats, team);
     for (const side of seats) addPilot(w, side, { atGate: arena !== 'survival' });
@@ -534,6 +535,7 @@ export function step(w, dt = STEP) {
   linesStep(dt);
   bladesStep(dt);
   if (w.grenades.length) grenadesStep(dt);
+  if (!w.gravity) looseStep(dt); // (weapons loose in the room, and taken: loose.js)
   arcsStep(dt);
   if (w.guns) gunsStep(dt);
   if (w.giants && w.giants.length) giantsStep(dt); // (none: a room emptied of them, createWorld's giants: false)
@@ -587,6 +589,9 @@ export function stateHash(w) {
   // (the machine guns, and when each suit may next be given grenades at one: only on a map that has some)
   if (w.guns) for (const s of w.soldiers) mix(s.crateT);
   if (w.grenades && w.grenades.length) for (const g of w.grenades) { mix(g.id); mix(g.pos.x); mix(g.pos.y); mix(g.pos.z); mix(g.vel.x); mix(g.vel.y); mix(g.vel.z); mix(g.fuse); }
+  // weapons as things (loose.js): the ones loose in the room and what each suit picked up, only where there are some, so a world without hashes as it did
+  for (const l of w.loose) { mix(l.id); mix(SLOTS.indexOf(l.kind)); mix(l.n); mix(l.pos.x); mix(l.pos.y); mix(l.pos.z); mix(l.vel.x); mix(l.vel.y); mix(l.vel.z); }
+  for (const s of w.soldiers) if (s.kit) { mix(s.id + 1); for (const k of s.kit) mix(SLOTS.indexOf(k)); mix(s.grenades); }
   mix(w.time); if (w.swing) mix(1); if (w.gravity) mix(w.gravity); if (w.sword) mix(w.sword); // (folded in only where there is some: a world without gravity hashes as it always did)
   return h.toString(16).padStart(8, '0');
 }

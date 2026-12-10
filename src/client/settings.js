@@ -8,10 +8,12 @@ export const store = {
 };
 
 // callouts: the big words for a great moment (GIANT DOWN, AIR KILL), on unless turned off. gore: blood and torn bodies when a giant eats (on unless turned off; off draws dust and keeps every body whole). quality -1 = auto. rollKeys: Set down and the two keys that roll the view, off unless asked for. swing: the real swing, an experiment, off unless asked for; style: the fighting style last chosen for it. No map here: with none chosen the room is DEFAULT_MAP
-const DEFAULTS = Object.freeze({ nades: false, lines: 'on', lineHint: 1, sens: 1, padLook: 1, fov: 80, invert: 0, diff: 1, quality: -1, motion: 1, gore: 1, music: 70, musicOn: 1, sfx: 80, preview: 1, autoCatch: 1, trim: 1, hints: 1, callouts: 1, rollKeys: 0, swing: 0, style: 'medium', arms: 'standard', myArms: 'standard', bodies: null, teams: Object.freeze([null, null]) });
+const DEFAULTS = Object.freeze({ nades: false, lines: 'on', lineHint: 1, sens: 1, padLook: 1, fov: 80, invert: 0, diff: 1, quality: -1, motion: 1, gore: 1, music: 70, musicOn: 1, sfx: 80, preview: 1, autoCatch: 1, trim: 1, hints: 1, callouts: 1, rollKeys: 1, swing: 0, style: 'medium', arms: 'standard', myArms: 'standard', bodies: null, teams: Object.freeze([null, null]) });
 const fresh = () => ({ ...DEFAULTS, teams: [...DEFAULTS.teams] });
 export const SET = Object.assign(fresh(), store.get('settings', {}));
 delete SET.bloom;
+// Set down (R) and the roll keys came back on for everyone, 2026-12-10: a held suit is turned in the air and has to choose where to face again. Once, over a stored off; turning them off after sticks
+if (!store.get('rollKeysOn', false)) { SET.rollKeys = 1; store.set('rollKeysOn', true); store.set('settings', SET); }
 export function saveSettings() { store.set('settings', SET); }
 // the settings only: standings, unlocked drills, the name and the server address are kept under their own keys
 export function resetSettings() { for (const k in SET) delete SET[k]; Object.assign(SET, fresh()); saveSettings(); }

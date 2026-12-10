@@ -49,7 +49,7 @@ export const WORDS = {
     heading: 'Modes', start: 'Start', back: 'Back',
     room: 'Room', side: 'Your side', arms: 'Arms', bots: 'Bots', ropes: 'Ropes', teams: 'Teams',
     // how long a frozen bot's body stays in the room (the duel and the team fights): a choice's name from its seconds (a.s; none: the mode's own), and the line under the row
-    bodies: 'Bodies stay', bodiesOpts: a => `${a.s ?? a.normal ?? 20} s`, nades: 'Grenades', nadesOpts: a => a.on ? 'On' : 'Off', bodiesNote: 'Frozen bots float this long. Grab one as a shield.',
+    bodies: 'Bodies stay', bodiesOpts: a => `${a.s ?? a.normal ?? 60} s`, nades: 'Grenades', nadesOpts: a => a.on ? 'On' : 'Off', bodiesNote: 'Frozen bots float this long. Grab one as a shield, or for its weapons.',
     names: { army: 'Armies', hull: 'The Hull' },
     // a card's one line: what you do and how many a side. a: ours and theirs (how many), scoreTo, waves
     cards: {
@@ -168,8 +168,8 @@ export const WORDS = {
       pad: () => `The blade sweeps and takes a moment to land. Three styles, fast, medium and strong: ${padName('style')} changes yours. Press again as a swing ends to chain the next. An experiment: it may change or go away`,
       touch: () => `The blade sweeps and takes a moment to land. Three styles, fast, medium and strong: the ${touchName('style')} button by the blade changes yours. Tap again as a swing ends to chain the next. An experiment: it may change or go away` },
     // Set down and the roll keys: off unless asked for. The row's name, and the line under it
-    rollLabel: 'Roll and Set down keys',
-    rollKeys: { key: () => `On: ${key('setdown')} turns you so the enemy gate is under your feet, and ${key('rollL')} and ${key('rollR')} roll the view`, pad: () => `On: ${padName('setdown')} turns you so the enemy gate is under your feet`, touch: () => `On: a ${touchName('setdown')} button turns you so the enemy gate is under your feet` },
+    rollLabel: 'Turn upright',
+    rollKeys: { key: () => `On: tap ${key('setdown')} to turn upright; hold it and move the mouse to roll`, pad: () => `On: ${padName('setdown')} turns you so the enemy gate is under your feet`, touch: () => `On: a ${touchName('setdown')} button turns you so the enemy gate is under your feet` },
     // a key refused while binding (keys.js BROWSER_KEYS): the browser's own, and the binding goes on listening
     browserKey: 'Ctrl, Alt and the system key belong to the browser: with a move key they are its shortcuts (Ctrl+W closes the tab). Press another key.',
     hints: { key: 'What you can do right now, in your own keys', pad: 'What you can do right now, in your own keys', touch: 'What you can do right now, by the buttons on screen' },
@@ -229,7 +229,7 @@ export const WORDS = {
       look: { t: 'Look around', s: { key: () => `Move the ${FIXED.look.toLowerCase()} to look around.`, pad: () => `Move the ${padName('look')} to look around.`, touch: 'Drag anywhere to look around.' } },
       push: { t: 'Push off the wall', s: all(() => `${kbd('push')} pushes you where you look.`) },
       catch: { t: 'Catch a star', s: all(() => `Drift into a star and hold ${kbd('grab')} to stop.`) },
-      crawl: { t: 'Crawl along it', s: { key: a => `${kbdMove()} crawls along the star.${a.roll ? ` ${kbd('rollL')} ${kbd('rollR')} roll the view.` : ''}`, pad: () => `${kbdMove()} crawls along the star.`, touch: () => `${kbdMove()} crawls along the star.` } },
+      crawl: { t: 'Crawl along it', s: { key: a => `${kbdMove()} crawls along the star.${a.roll ? ` Hold ${kbd('setdown')} and move the mouse to roll.` : ''}`, pad: () => `${kbdMove()} crawls along the star.`, touch: () => `${kbdMove()} crawls along the star.` } },
       longPush: { t: 'A long push', s: all(() => `Hold ${kbd('push')}, then let go for a big push.`) },
       trim: { t: 'Steer in the air', s: all(() => `${kbdMove()} in the air steers you.`) },
       kick: { t: 'Kick through', s: all(() => `${kbd('push')} as you land and you leave where you look.`) },
@@ -244,7 +244,7 @@ export const WORDS = {
         touch: () => `Tap ${chip(touchName('fire'))} to fire. Light five red-seamed balls.` } },
       kickBall: { t: 'Kick off a ball', s: all(() => `${kbd('push')} as a ball comes close kicks off it.`) },
       shield: { t: 'Hold a body as a shield', s: all(() => `Hold ${kbd('grab')} by a ball: it takes your hits. ${kbd('push')} throws it.`) },
-      setdown: { t: 'Set your down', s: all(() => `${kbd('setdown')} puts the far gate under your feet.`) },
+      setdown: { t: 'Set your down', s: { key: () => `Tap ${kbd('setdown')}: upright. Hold it and move the mouse: roll.`, pad: () => `${kbd('setdown')} puts the far gate under your feet.`, touch: () => `${kbd('setdown')} puts the far gate under your feet.` } },
       tuck: { t: 'Knees up', s: all(() => `${kbd('tuck')} pulls your knees up to take hits.`) },
       blade: { t: 'Draw your blade', s: { key: () => `${chip(FIXED.blade)} draws the blade and cuts. ${kbd('last')} swaps back.`,
         pad: () => `${padName('blade')} draws the blade and cuts. ${kbd('last')} swaps back.`,
@@ -300,6 +300,8 @@ export const WORDS = {
       touchBtn: { take: ['Use', 'the gun'], leave: ['Leave', 'the gun'] },
       label: 'Machine gun', line: a => a.jam ? `Jammed · ${a.jam.toFixed(1)} s` : `Heat ${a.pct}% · ${a.word || 'cool'}`, on: 'On the machine gun.', jam: 'The gun has jammed: let it cool.', jamLabel: 'Jammed',
       resupply: a => a.n > 1 ? `The crate gives you ${a.n} grenades.` : 'The crate gives you a grenade.' },
+    // the feed's one word for a weapon you took, out of the air or off a frozen body
+    took: { gun: 'Gun', blade: 'Blade', m24: 'M24', grenade: 'Grenade' },
     label: { m24: 'Rifle', grenade: 'Grenades' }, kitLabel: 'Arms', kit: a => a.next ? `${a.carry} · next suit: ${a.next}` : `${a.carry}`, now: a => `You drew: ${a.carry}`, next: a => `Your next suit carries: ${a.carry}.`, btn: { gun: 'Gun', m24: 'Rifle', grenade: 'Grenade', blade: 'Blade' },
     m24: a => !a.inHand ? 'M24 slung' : a.bolt ? 'M24 · bolt' : a.scoped ? 'M24 · scoped' : 'M24 · ready',
     grenade: a => !a.n ? 'None left' : `${a.n} left${a.inHand ? ' · in hand' : ''}`,

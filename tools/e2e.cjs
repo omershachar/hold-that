@@ -183,7 +183,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
     return B(page, p0 => { const s = __holdthat.player; return { moved: +Math.hypot(s.pos.x - p0[0], s.pos.y - p0[1], s.pos.z - p0[2]).toFixed(2), contact: !!s.contact }; }, p0); })();
   check('WASD crawls along the surface and stays on it', crawl.moved > 1 && crawl.contact, crawl);
   // tuck, set down (a setting: off as it comes, where R does nothing), toon select, orders via keys
-  await page.keyboard.press('KeyR'); const rOff = await B(page, () => __holdthat.P.setDowns); await B(page, () => { __holdthat.SET.rollKeys = 1; });
+  await B(page, () => { __holdthat.SET.rollKeys = 0; }); await page.keyboard.press('KeyR'); const rOff = await B(page, () => __holdthat.P.setDowns); await B(page, () => { __holdthat.SET.rollKeys = 1; });
   await page.keyboard.press('KeyC'); await page.keyboard.press('KeyR'); await page.keyboard.press('Digit7'); await page.keyboard.press('KeyG'); await B(page, () => __holdthat.step(50));
   const keysR = await B(page, () => { const b = __holdthat; return { tucked: b.player.tucked, setDowns: b.P.setDowns, selected: b.P.selected, order3: b.world.armies[0].orders[2].kind, orders: b.pilot.stats.orders }; });
   await B(page, () => { __holdthat.SET.rollKeys = 0; });

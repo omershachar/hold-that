@@ -2,7 +2,7 @@
 // enemy commander that assigns toon roles, chases what it sees and can be fooled.
 // A bot's brain does one thing to the world: it fills in a command, the same one a pilot sends, and world.js applies it the same way. It reads what it likes and touches nothing.
 import * as THREE from 'three';
-import { H, GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, EYE, PUSH_MIN, PUSH_MAX, CHARGE_TIME, PILOT_CRAWL, KICK_POWER, TRIM, TUNE, BLADE, swordOf, ropeRangeOf, trimAccOf, whipOf, ARC, stylesOf, WHIP, LINE, STEP, SWING, HOLD, STAR, GRENADE, MG, CRATE, V3, clamp, quatFromUpFwd, dsin, dcos, sq } from './constants.js';
+import { H, GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, EYE, PUSH_MIN, PUSH_MAX, CHARGE_TIME, PILOT_CRAWL, KICK_POWER, TRIM, TUNE, BLADE, swordOf, ropeRangeOf, trimAccOf, whipOf, ARC, stylesOf, WHIP, LINE, STEP, SWING, HOLD, STAR, GRENADE, MG, CRATE, LOOSE, V3, clamp, quatFromUpFwd, dsin, dcos, sq } from './constants.js';
 import { WAIST_GAPS } from './battles.js';
 import { W, rand, gauss, log } from './ctx.js';
 import { canLine } from './line.js';
@@ -12,6 +12,7 @@ import { canMount, gunOnFriend } from './mg.js';
 import { armedBody, chainOpen, chopSign, arcTicks } from './blade.js';
 import { firearmOf, armsOf, carries, botsThrow, LOADOUTS, MIXED } from './weapons.js';
 import { crateAt, atCrate, isBare, takeable } from './crate.js';
+import { looseNear, lootNear } from './loose.js';
 import { join, blockOf, dissolve } from './formation.js';
 import { REVIVE_REACH } from './modes.js';
 import { forestThink } from './forestbot.js';
@@ -829,9 +830,20 @@ function gunHands(s) {
 const _cr = V3(), _cg = V3();
 const crateArms = s => takeable(W, s, s.armsWas) ? s.armsWas : LOADOUTS[W.arms] && !LOADOUTS[W.arms].mixed ? W.arms : MIXED.deal[0];
 // every tick, not a think at a time: one flying past its crate takes from it as it goes by, as a pilot holding Grab would
-function crateHands(s) { if (isBare(s) && !s.fr.arms && !s.zombie && !s.orb && atCrate(W, s)) { const c = s.ai.cmd; c.grab = true; c.take = crateArms(s); } }
+// (a bot with nothing but grenades picked up is unarmed too: it throws none where bots throw none)
+const unarmed = s => isBare(s) || !!(s.kit && s.kit.every(k => k === 'grenade'));
+function crateHands(s) { if (unarmed(s) && !s.fr.arms && !s.zombie && !s.orb && atCrate(W, s)) { const c = s.ai.cmd; c.grab = true; c.take = crateArms(s); }
+  else if (unarmed(s) && W.star !== s.id && !s.fr.arms && !s.zombie && !s.orb && (looseNear(s, LOOSE.reach) || lootNear(s, BODY_REACH))) s.ai.press = true; } // (a weapon loose in reach, or a body to take one off: Grab, as a pilot does)
+// an unarmed bot goes for the nearest weapon loose in the room, or a frozen body carrying one, where it is nearer than its crate (loose.js)
+function spoils(s, crate) {
+  const d = crate ? s.pos.distanceTo(crate) : Infinity, l = looseNear(s, d), o = lootNear(s, d), lp = l && los(s.pos, l.pos) ? l.pos : null, op = o && los(s.pos, o.pos) ? o.pos : null;
+  return lp && op ? (s.pos.distanceToSquared(lp) <= s.pos.distanceToSquared(op) ? lp : op) : lp || op;
+}
 function toCrate(s) {
-  if (!isBare(s) || s.zombie || s.orb) return false; const at = crateAt(W, s.army.side, _cr); if (!at) return false; const c = s.ai.cmd, z = GATE_Z[s.army.side], f = Math.sign(z);
+  if (!unarmed(s) || s.zombie || s.orb) return false; const at = crateAt(W, s.army.side, _cr);
+  // (the star goes back for its own arms, the rifle: constants.STAR)
+  const near = !W.gravity && W.star !== s.id && spoils(s, at); if (near) { s.ai.goal = (s.ai.spoil || (s.ai.spoil = V3())).copy(near); s.ai.arrive = 1; seek(s, s.ai.goal, 1); return true; }
+  if (!at) return false; const c = s.ai.cmd, z = GATE_Z[s.army.side], f = Math.sign(z);
   const goal = (s.ai.crate || (s.ai.crate = V3())).set(at.x, at.y, z - f * (R + 0.05)); s.ai.goal = goal; s.ai.arrive = CRATE.reach - 1;
   if (s.contact && s.contact.n.z * -f > 0.9 && Math.abs(s.pos.z - goal.z) < 1) { const d = s.pos.distanceTo(goal); if (d <= s.ai.arrive) noMove(c); else crawlOn(s, _cg.subVectors(goal, s.pos).divideScalar(d)); return true; } // on its own gate wall: along it
   seek(s, goal, s.ai.arrive); return true;
