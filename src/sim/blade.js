@@ -49,7 +49,9 @@ function partBlades(s, o, aim) { _J.copy(aim).multiplyScalar(BLADE.shove * s.mas
 // how the cutter comes in on o, in m/s (STRIKE.fly with gravity, ARC.fly weightless): the cutter's velocity against the body's with the part that draws the two apart (along the line between their centres) taken out. Closing and passing count; leaving does not
 const _cv = V3(), _cl = V3();
 function closing(s, o) { _cv.subVectors(s.vel, o.vel); const raw = _cv.length(); _cl.subVectors(o.pos, s.pos); const l = _cl.length(), along = l > 1e-9 ? _cv.dot(_cl) / l : 0; return Math.sqrt(Math.max(0, raw * raw - (along < 0 ? along * along : 0))); }
-// weightless, a cut with no flight behind it (under ARC.fly: standing, or holding the foe, who moves with you) freezes nothing: the body is shoved by J and reels ARC.stagger, and one already reeling is only shoved
+// weightless, a cut with no flight behind it (under ARC.fly: standing still in the air, nothing to drive it) freezes nothing: the body is shoved by J and reels ARC.stagger, and one already reeling is only shoved.
+// A hand on the body cut is what a flight is: the arm pulls against the grip as against a wall, so a cut on the one you hold lands as one that flies in does (braced)
+const braced = (s, o) => s.hold === o;
 function reelOnly(s, o, J, r, at) {
   applyImpulse(o, J, r); if (!anchored(s)) applyImpulse(s, J.negate(), null); emit('glance', { id: o.id, by: s.id, at: at.toArray() }); if (o.staggerT > W.time) return;
   o.staggerT = W.time + ARC.stagger; o.slashCd = Math.max(o.slashCd, ARC.stagger); emit('stagger', { id: o.id, by: s.id, t: ARC.stagger });
@@ -75,14 +77,15 @@ export function slash(s, aim) {
   // the edge lands where the swing passes closest to the body's centre, pulled onto the body
   eyeOf(s, _e); const t = Math.max(0, _p.subVectors(o.pos, _e).dot(aim)); _p.copy(_e).addScaledVector(aim, t);
   _d.subVectors(_p, o.pos); if (_d.length() > R * 0.9) _d.setLength(R * 0.9); _p.copy(o.pos).add(_d);
-  if (!whip && !s.zombie && !(W.gravity > 0) && closing(s, o) < ARC.fly) { _J.copy(aim).multiplyScalar(BLADE.shove * s.mass); _r.subVectors(_p, o.pos); reelOnly(s, o, _J, _r, _p); return { hit: o, part: null, froze: false }; }
+  if (!whip && !s.zombie && !(W.gravity > 0) && closing(s, o) < ARC.fly && !braced(s, o)) { _J.copy(aim).multiplyScalar(BLADE.shove * s.mass); _r.subVectors(_p, o.pos); reelOnly(s, o, _J, _r, _p); return { hit: o, part: null, froze: false }; }
   // claws rake rather than aim: mostly limbs, sometimes the chest
   if (whip) o.armor = 0; // nothing absorbs it: not a plate, a limb or a knee. Only the moment's grace after a thaw is out of its reach
   const part = whip ? 'torso' : s.zombie ? clawPart() : zoneOf(o, _p), froze = freezePart(o, part, s);
   const ps = pilotStats(s); if (ps) { ps.cuts++; if (froze) ps.parts[part]++; if (whip) ps.whipCuts++; }
   // the arm drives the body it cuts; the cutter is driven back just as hard, unless it is holding the room. A whip hands over a share of the speed it arrived with
+  // (on the one he holds, the push and its push back are both inside the pair, which the grip holds together: neither moves, and the grip holds)
   if (whip) _J.subVectors(s.vel, o.vel).multiplyScalar(WHIP.shove * s.mass); else _J.copy(aim).multiplyScalar(BLADE.shove * s.mass); _r.subVectors(_p, o.pos);
-  applyImpulse(o, _J, _r); if (!anchored(s)) applyImpulse(s, _J.negate(), null);
+  if (!braced(s, o)) { applyImpulse(o, _J, _r); if (!anchored(s)) applyImpulse(s, _J.negate(), null); }
   emit('cut', { id: o.id, by: s.id, part, froze, claw: !!s.zombie, whip, at: _p.toArray() });
   return { hit: o, part, froze };
 }
@@ -254,8 +257,8 @@ function arcLands(h) {
   // with gravity the strike is graded (STRIKE): the bite is the blade's speed times how squarely its edge leads, and only a bite with a flight behind it decides, and never between two suits both on their feet. Weightless, the blade's speed bites and the flight of the two suits makes the whip's band
   const grav = W.gravity > 0, bite = grav ? sp * h.edge : sp, weak = bite < (grav ? STRIKE.limb : ARC.weak), strong = grav ? bite >= STRIKE.decide && h.close >= STRIKE.fly && !(onFeet(s) && onFeet(o)) : h.raw >= ARC.strong;
   _r.subVectors(at, o.pos); if (_r.length() > R * 0.9) _r.setLength(R * 0.9); at.copy(o.pos).add(_r);
-  // with gravity, a bite short of deciding that lands above the legs reels the body (below, the legs freeze). Weightless, a bite with no flight behind it (ARC.fly: standing, or holding the foe) reels it wherever it lands
-  const zone = zoneOf(o, at), reel = !weak && !strong && !h.stop && (grav ? zone !== 'legs' : h.close < ARC.fly), stagger = grav ? STRIKE.stagger : ARC.stagger;
+  // with gravity, a bite short of deciding that lands above the legs reels the body (below, the legs freeze). Weightless, a bite with no flight behind it (ARC.fly: standing, and not holding the foe: braced) reels it wherever it lands
+  const zone = zoneOf(o, at), reel = !weak && !strong && !h.stop && (grav ? zone !== 'legs' : h.close < ARC.fly && !braced(s, o)), stagger = grav ? STRIKE.stagger : ARC.stagger;
   endArc(s, null, weak || strong || !h.stop || (!h.keen && !(h.brk > 0)), true); // a parry chains nothing, and a guard broken neither; a plain block is a blade that landed
   // both are shoved by a share of the speed the blade had against the body: the body the way the blade was going, the cutter back, unless it is holding the room
   _vr.copy(vr).multiplyScalar(ARC.shove * s.mass);
@@ -276,7 +279,7 @@ function arcLands(h) {
   }
   const part = strong ? 'torso' : zone, froze = freezePart(o, part, s);
   const ps = pilotStats(s); if (ps) { ps.cuts++; if (froze) ps.parts[part]++; if (strong) ps.whipCuts++; }
-  applyImpulse(o, _vr, _r); if (!anchored(s)) applyImpulse(s, _vr.negate(), null);
+  if (!braced(s, o)) { applyImpulse(o, _vr, _r); if (!anchored(s)) applyImpulse(s, _vr.negate(), null); } // (inside a grip: as slash)
   emit('cut', { id: o.id, by: s.id, part, froze, claw: false, whip: strong, speed: sp, angle, at: at.toArray() });
 }
 // a blade and a box: the stretch of the ray from o along unit d that lies inside it, in _in, or false

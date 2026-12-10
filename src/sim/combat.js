@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { R, V3, EYE, TUNE, TUCK, SHOT, MASS, GATE_Z, GUARD, GRAV, M24, STAR, dcos, dacos } from './constants.js';
 import { W, emit, gauss } from './ctx.js';
-import { rayEnv, raySphere, applyImpulse } from './physics.js';
+import { rayEnv, raySphere, applyImpulse, capSpin, anchored } from './physics.js';
 import { arenaOut, dropFlag } from './modes.js';
 import { disarm } from './weapons.js';
 import { releaseLine } from './line.js';
@@ -41,11 +41,15 @@ export function guardStops(o, by, kind, at, holds = false) {
   emit('guard', { id: o.id, by: by ? by.id : -1, kind, keen, at: at.toArray() }); return keen;
 }
 
+// where a ray from `origin` along unit d meets a soldier's hit sphere, or -1: where it goes in, and from inside it (a muzzle at arm's length, the one held in your grip), where it passes
+// nearest his middle, as a cut lands, not where it would come out of his far side
+const _so = V3();
+function shotAt(origin, d, s) { const r = hitR(W, s); _so.subVectors(s.pos, origin); if (_so.lengthSq() < r * r) return Math.max(1e-3, _so.dot(d)); return raySphere(origin, d, s.pos, r); }
 // nearest soldier along a ray before the environment (you shoot past a shield you are carrying; a live enemy in your grip can be hit)
 // `through` (an M24's beam): a list to fill. Suits frozen whole do not stop the ray then: the ones it passed before it ended are put in the list, nearest first
 export function castShot(shooter, origin, d, through = null) {
   let t = rayEnv(origin, d), hit = null;
-  for (const s of W.soldiers) { if (s === shooter || s.dormant || (through && s.full) || (shooter && s === shooter.hold && (s.full || s.orb || s.army.side === shooter.army.side))) continue; const ts = raySphere(origin, d, s.pos, hitR(W, s)); if (ts > 0 && ts < t) { t = ts; hit = s; } }
+  for (const s of W.soldiers) { if (s === shooter || s.dormant || (through && s.full) || (shooter && s === shooter.hold && (s.full || s.orb || s.army.side === shooter.army.side))) continue; const ts = shotAt(origin, d, s); if (ts > 0 && ts < t) { t = ts; hit = s; } }
   if (through) { const at = []; for (const s of W.soldiers) { if (!s.full || s === shooter || s.dormant || (shooter && s === shooter.hold)) continue; const ts = raySphere(origin, d, s.pos, hitR(W, s)); if (ts > 0 && ts < t) at.push([ts, s]); }
     at.sort((a, b) => a[0] - b[0] || a[1].id - b[1].id); for (const [, s] of at) through.push(s); }
   return { hit, t };
@@ -86,9 +90,11 @@ export function fireRay(shooter, origin, dir, cast, sentBack = false, m24 = fals
 }
 
 // the kick of a shot that lands on o at `at`, travelling d (SHOT): along the shot, for his mass and what he carries, turned by where it landed. Anchored, he takes none (physics.applyImpulse);
-// carried, it moves the pair: the grip (physics.holdStep) moves the two as one off their joint momentum
+// in a grip, held or holding, it moves the pair as one body through its middle, both at the same speed, so it pulls nothing apart and turns nothing in the hand: a shot never tears a grip
+// open (a holder's own shot point blank into the one he holds, or another's into the body he carries as a shield). A pair held to the room by a hand on it takes none
 function kick(o, d, at, m24, tag) {
-  const mg = tag === 'mg', J = _aim.copy(d).multiplyScalar((m24 ? SHOT.m24 : mg ? SHOT.mg : SHOT.kick) * MASS * o.mass / (o.mass + o.load));
+  const mg = tag === 'mg', J = _aim.copy(d).multiplyScalar((m24 ? SHOT.m24 : mg ? SHOT.mg : SHOT.kick) * MASS * o.mass / (o.mass + o.load)), p = o.heldBy || o.hold;
+  if (p) { if (anchored(o) || anchored(p)) return; const M = o.mass + p.mass; applyImpulse(o, _l.copy(J).multiplyScalar(o.mass / M), null); applyImpulse(p, J.multiplyScalar(p.mass / M), null); return; }
   applyImpulse(o, J, _l.subVectors(at, o.pos).multiplyScalar(mg ? SHOT.mgSpin : SHOT.spin));
 }
 
@@ -126,7 +132,7 @@ export function freezePart(s, part, shooter) {
   if ((part === 'head' || part === 'torso') && s.armor > 0) { s.armor--; emit('crack', { id: s.id, part, by: shooter ? shooter.id : -1, at: s.pos.toArray() }); return false; }
   s.fr[part] = true; s.hitT = W.time; W.lastFreezeT = W.time;
   if (part === 'head' || part === 'torso') {
-    s.full = true; s.fr.head = s.fr.torso = s.fr.arms = s.fr.legs = true; s.grab = false; s.crawl = null; s.tucked = false;
+    s.full = true; s.fr.head = s.fr.torso = s.fr.arms = s.fr.legs = true; s.grab = false; s.crawl = null; s.tucked = false; if (!s.heldBy && !s.hold) capSpin(s);
     if (shooter && shooter !== s) { shooter.kills++; const ps = pilotStats(shooter); if (ps) ps.kills++; }
   }
   // frozen arms: under gravity the suit is Out, as it always was. Weightless he stays in the fight with nothing in his hands: every weapon gone, the ropes and a flag let go, a guard or a swing dropped,

@@ -10,7 +10,7 @@ import { pushExit, nearestSurface, los, blockingStar, nearestStar, bodyInReach, 
 import { isActive, aiAim } from './combat.js';
 import { canMount, gunOnFriend } from './mg.js';
 import { armedBody, chainOpen, chopSign, arcTicks } from './blade.js';
-import { firearmOf, armsOf, carries, LOADOUTS, MIXED } from './weapons.js';
+import { firearmOf, armsOf, carries, botsThrow, LOADOUTS, MIXED } from './weapons.js';
 import { crateAt, atCrate, isBare, takeable } from './crate.js';
 import { join, blockOf, dissolve } from './formation.js';
 import { REVIVE_REACH } from './modes.js';
@@ -614,9 +614,9 @@ function bladeWork(s, t) {
   }
   return false;
 }
-// in a world with a star (constants.STAR) a grenadier with no pilot throws its grenades as a pilot does: the swap key until one is in its hand, a think at a time, then the trigger where the target will be
+// in a world with a star (constants.STAR) or grenades for everyone (weapons.botsThrow) a suit with grenades and no pilot throws its grenades as a pilot does: the swap key until one is in its hand, a think at a time, then the trigger where the target will be
 function lob(s, t) {
-  const a = s.ai, c = a.cmd, star = W.star === s.id; if (W.star == null || !(s.grenades > 0) || s.carry || s.zombie) { a.lob = false; return false; }
+  const a = s.ai, c = a.cmd, star = W.star === s.id; if (!botsThrow(W) || !(s.grenades > 0) || s.carry || s.zombie) { a.lob = false; return false; }
   if (star) { if (!a.lob) { if (W.time < (a.lobT || 0)) return false; a.lobOn = bunch(s); if (!a.lobOn) return false; a.lob = true; } t = isActive(a.lobOn) ? a.lobOn : t; }
   const d = t.pos.distanceTo(s.pos);
   if (!star && !a.lob) { if (W.time < (a.lobT || 0) || d < STAR.lob[0] || d > STAR.lob[1] || rand() >= STAR.lobChance || !los(s.pos, t.pos)) return false; a.lob = true; }

@@ -181,7 +181,9 @@ export const SHOT = { kick: 3, mg: 0.7, m24: 6, spin: 0.3, mgSpin: 1.5 };
 export const LEGS_DRIFT = { speed: 2, clear: 1.5 };
 // a live body spins (rad/s) and its pose sets how fast: kg m2 tucked, normal, arms out. Contact torque is scaled down from real
 // values on purpose, since a real kick would spin a soldier at 12 rad/s
-export const SPIN = { tuck: 4.5, normal: 13, spread: 16, torque: 0.25, max: 6, trimStop: 3 };
+// frozen: the fastest a suit frozen whole turns (rad/s), whatever hits it, as max is a live one's: slow enough that a hand closing on it stops it (a catch takes about 0.5 at most,
+// HOLD.gripMax), so a body a burst has hit is still something to take hold of. Its own turn is kept when it freezes, down to this
+export const SPIN = { tuck: 4.5, normal: 13, spread: 16, torque: 0.25, max: 6, frozen: 0.4, trimStop: 3 };
 // a grip on another body, sized to the suit as it is drawn (render.js: shoulders 0.47 up and 0.33 out, an arm of 0.31 + 0.3 and a glove of 0.1, so 0.71 from the shoulder to the
 // glove's end; a torso 0.3 deep and 0.54 wide, a head to 0.96 and boots to -0.99). shoulder: m up the holder's suit to the middle of his shoulders, where his look is taken from and his
 // hand reaches out of. arm: m from there to his hand: from a shoulder 0.33 to the side that is 0.69 of the 0.71 the drawn arm has. body: the held suit as the hand finds it, a capsule

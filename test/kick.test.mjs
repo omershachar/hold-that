@@ -1,7 +1,7 @@
 // The kick of a shot (SHOT): every shot that lands on a body pushes it along the shot, and turns it by where it landed. One rule for every hit: momentum.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, drainEvents, freezePart, fireRay, grabBody, bind, SHOT, MASS, V3 } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, drainEvents, freezePart, fireRay, grabBody, bind, SHOT, SPIN, MASS, V3 } from '../src/sim/index.js';
 
 // an empty steel room, everything still and asleep but the shooter `a` 12 m off down +z and the target `b` at the middle, free in the air, unfrozen, past his spawn grace
 function room() {
@@ -34,9 +34,9 @@ test('a shot off his middle turns him, and one through it does not', () => {
   const { a, b } = room(); b.shieldT = 1e9; shoot(a, [0.3, 0, 0]); assert.ok(b.spin.length() > 0.1, `${b.spin.length()} rad/s`);
 });
 
-test('a suit frozen whole is a lump that flies: the shot kicks it and one off its middle sets it tumbling', () => {
+test('a suit frozen whole is a lump that flies: the shot kicks it and one off its middle sets it turning, no faster than SPIN.frozen', () => {
   const { a, b } = room(); freezePart(b, 'torso', null); shoot(a, [0.3, 0, 0]);
-  assert.ok(-b.vel.z > SHOT.kick * 0.95, `${b.vel.toArray()}`); assert.ok(b.spin.length() > 0.5, `${b.spin.length()} rad/s`);
+  assert.ok(-b.vel.z > SHOT.kick * 0.95, `${b.vel.toArray()}`); assert.ok(b.spin.length() > 0.1 && b.spin.length() <= SPIN.frozen + 1e-9, `${b.spin.length()} rad/s`);
 });
 
 test('the M24 kicks harder than a flash shot, by SHOT.m24', () => {
@@ -49,6 +49,18 @@ test('a second of machine-gun fire off his middle drives him off near 14 x SHOT.
   const flash = room(); flash.b.shieldT = 1e9; shoot(flash.a, [0.3, 0, 0]);
   assert.equal(hits, 14); assert.ok(Math.abs(b.vel.length() - 14 * SHOT.mg) < 0.15 * 14 * SHOT.mg, `${b.vel.length()} m/s`);
   assert.ok(b.spin.length() > 4 * flash.b.spin.length(), `${b.spin.length()} rad/s against a flash shot's ${flash.b.spin.length()}`);
+});
+
+test('a second of machine-gun fire off the middle of a frozen suit turns it no faster than SPIN.frozen, and a pilot flying in to it from a metre away takes hold of it', () => {
+  for (const off of [0.1, 0.3, 0.5]) for (const close of [0.5, 1, 2]) {
+    const { w, a, b } = room(); freezePart(b, 'torso', null); assert.ok(b.full);
+    for (let t = 0; t < 60; t++) { if (t % 4 === 0) shoot(a, b.pos.clone().add(V3(off, 0, 0)).toArray(), 'mg'); step(w); }
+    assert.ok(b.vel.length() > 8, `the burst drove it off at ${b.vel.length()} m/s`); assert.ok(b.spin.length() <= SPIN.frozen + 1e-9, `${b.spin.length()} rad/s`);
+    // a metre of air between them, the pilot coming in on the body's line at `close` m/s faster than it goes, looking at it, Grab down
+    a.pos.copy(b.pos).add(V3(0, 0, 2)); a.vel.copy(b.vel).add(V3(0, 0, -close)); a.spin.set(0, 0, 0);
+    let held = false; for (let t = 0; t < 120 && !held; t++) { const c = emptyCommand(); c.grab = true; c.q = [0, 0, 0, 1]; c.aim = [0, 0, -1]; setCommand(w, 0, c); step(w); held = a.hold === b; }
+    assert.ok(held, `off ${off} m, closing at ${close} m/s`);
+  }
 });
 
 test('a shot into a body he carries drives the carrier back with it', () => {

@@ -152,8 +152,8 @@ export function arenaOut(s, by) {
     return; // survivors stay frozen until a teammate thaws them or the wave ends
   }
   s.respawnAt = W.time + def.respawn;
-  // a bot's suit may stay out longer (the battle's botRespawn), floating as something to hold; a pilot who takes it over meanwhile still comes back after the mode's respawn (pilotBackAt)
-  if (W.botRespawn != null) { s.pilotBackAt = s.respawnAt; if (s.pilot == null) s.respawnAt = W.time + W.botRespawn; }
+  // a bot's suit stays out longer (the battle's botRespawn, or BOT_RESPAWN.out), floating as something to hold; a pilot who takes it over meanwhile still comes back after the mode's respawn (pilotBackAt)
+  if (W.botOut != null) { s.pilotBackAt = s.respawnAt; if (s.pilot == null) s.respawnAt = W.time + W.botOut; }
   if (W.arena !== 'ctf' && !(s.byGiant && W.arena !== 'hunt')) W.score[1 - side]++; // a giant is nobody's in a duel or a team fight: what it puts Down scores for no side
 }
 

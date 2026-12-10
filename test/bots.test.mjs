@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createWorld, step, setCommand, setPilotConnected, stateHash, emptyCommand, bind, PILOT_CRAWL, STEP } from '../src/sim/index.js';
+import { createWorld, step, setCommand, setPilotConnected, stateHash, emptyCommand, bind, PILOT_CRAWL, STEP, MODES } from '../src/sim/index.js';
 
 // the same seed twice: in one a bot flies the soldier, the seat's owner gone from the start; in the other a pilot sends, tick by tick, the commands that bot wrote
 function replay(opts, seconds) {
@@ -18,8 +18,9 @@ function replay(opts, seconds) {
 }
 test('a bot\'s command stream, sent by a pilot, is the same battle to the last bit: duel, blades, a whole drill', () => {
   for (const seed of [5, 6]) {
-    replay({ battle: 'duel', seed, map: 'sphere' }, 45);
-    replay({ battle: 'duel', seed, map: 'steel', arms: 'blades' }, 45);
+    // (a frozen bot stays out longer than a pilot unless the battle says otherwise, BOT_RESPAWN.out: here it says the mode's, so the seat comes back at one time whoever is in it)
+    replay({ battle: 'duel', seed, map: 'sphere', botRespawn: MODES.duel.respawn }, 45);
+    replay({ battle: 'duel', seed, map: 'steel', arms: 'blades', botRespawn: MODES.duel.respawn }, 45);
     replay({ battle: 0, seed, map: 'sphere' }, 30);
   }
 });

@@ -26,10 +26,11 @@ export function applyImpulse(s, J, r) {
 function addSpin(s, r, J) {
   if (s.orb) return;
   _r.crossVectors(r, J);
-  if (s.full) { s.spin.addScaledVector(_r, 1 / (s.mass * INERTIA)); return; }
-  s.spin.addScaledVector(_r, SPIN.torque / s.I); if (s.spin.lengthSq() > SPIN.max * SPIN.max) s.spin.setLength(SPIN.max);
+  s.spin.addScaledVector(_r, s.full ? 1 / (s.mass * INERTIA) : SPIN.torque / s.I); capSpin(s);
 }
-// a frozen suit keeps whatever spin it was given: nothing in the room damps it but what it hits
+// every body's spin has a ceiling: a live suit's SPIN.max, a frozen one's SPIN.frozen, which a hand closing on it can still stop (grabBody)
+export const capSpin = s => { const m = s.full ? SPIN.frozen : SPIN.max; if (s.spin.lengthSq() > m * m) s.spin.setLength(m); };
+// a frozen suit keeps whatever spin it was given, up to SPIN.frozen: nothing in the room damps it but what it hits
 function tumble(s, dt) {
   const w = s.spin.length(); if (w < 1e-4) return;
   qAxisAngle(_dq, _v.copy(s.spin).divideScalar(w), w * dt); s.q.premultiply(_dq).normalize();
@@ -202,7 +203,7 @@ function bounce(s, n) {
     // a frozen suit is a stiff ricochet; a live one that chose not to catch rolls with it and keeps some of its speed
     s.whip = null; const rest = s.orb ? 1 : s.full ? 0.45 : 0.3, tang = s.orb ? 1 : s.full ? 0.92 : 0.7;
     // the friction that slows a slide along the surface acts at the body's rim: it sets a frozen suit spinning, and tumbles a live one
-    if (s.full) { _t.copy(s.vel).addScaledVector(n, -vn); s.spin.multiplyScalar(0.8).addScaledVector(_r.crossVectors(n, _t), (1 - tang) / (INERTIA / R)); }
+    if (s.full) { _t.copy(s.vel).addScaledVector(n, -vn); s.spin.multiplyScalar(0.8).addScaledVector(_r.crossVectors(n, _t), (1 - tang) / (INERTIA / R)); capSpin(s); }
     else if (!s.orb) { _t.copy(s.vel).addScaledVector(n, -vn); _j.copy(_t).multiplyScalar(-(1 - tang) * s.mass); _a.copy(n).multiplyScalar(-R); addSpin(s, _a, _j); }
     s.vel.addScaledVector(n, -vn * (1 + rest)); // reflect normal component
     _v.copy(n).multiplyScalar(s.vel.dot(n)); s.vel.sub(_v).multiplyScalar(tang).add(_v); // damp tangential

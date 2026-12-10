@@ -39,7 +39,12 @@ export const BARE = 'bare';
 const BARE_LOADOUT = { name: 'Nothing', carries: [], hand: null };
 // the loadout a soldier fights with: its own in a mixed battle (`s.arms`), the world's anywhere else, and the world's when no soldier is named
 export const armsOf = (w, s) => (s && s.arms) || w.arms;
-export const loadoutOf = (w, s) => { const id = armsOf(w, s); if (id === BARE && s) return BARE_LOADOUT; return LOADOUTS[id] || DEV_LOADOUTS[id] || (s && w.star === s.id && STAR_LOADOUTS[id]) || LOADOUTS[DEFAULT_ARMS]; };
+export const loadoutOf = (w, s) => { const id = armsOf(w, s); if (id === BARE && s) return BARE_LOADOUT; const L = LOADOUTS[id] || DEV_LOADOUTS[id] || (s && w.star === s.id && STAR_LOADOUTS[id]) || LOADOUTS[DEFAULT_ARMS]; return w.grenadesOn ? withGrenades(L) : L; };
+// a battle's `grenades` setting (createWorld: w.grenadesOn): every loadout carries grenades as well, the grenadier's count where it had none, issued, refilled and thrown as his are
+const plusGrenades = new Map();
+function withGrenades(L) { if (L.carries.includes('grenade')) return L; let G = plusGrenades.get(L); if (!G) plusGrenades.set(L, G = { ...L, carries: [...L.carries, 'grenade'], grenades: LOADOUTS.grenadier.grenades }); return G; }
+// who throws grenades without a pilot: every bot in a world with a star (ai.js lob) or with grenades for everyone; elsewhere a grenade is a pilot's alone (WEAPONS.grenade.pilots)
+export const botsThrow = w => w.star != null || w.grenadesOn === true;
 export const isTwin = w => !!loadoutOf(w).twin;
 export const carries = (w, weapon, s) => loadoutOf(w, s).carries.includes(weapon);
 // the firearm a soldier's loadout carries (WEAPONS' `gun: true`: the flash gun or the M24), or null: what a bot shoots with and goes back to when a fight opens up
@@ -109,12 +114,12 @@ export function stow(s) {
 }
 // the next weapon this soldier can actually put in hand, for the swap key. A soldier with no pilot passes by a weapon that is a pilot's alone (grenades)
 export function nextWeapon(s) {
-  const list = loadoutOf(W, s).carries.filter(k => WEAPONS[k].has(s) && (s.pilot != null || !WEAPONS[k].pilots || W.star != null)); if (list.length < 2) return null; // (a world with a star: its bots throw grenades, ai.js lob)
+  const list = loadoutOf(W, s).carries.filter(k => WEAPONS[k].has(s) && (s.pilot != null || !WEAPONS[k].pilots || botsThrow(W))); if (list.length < 2) return null; // (a world with a star, or grenades for everyone: its bots throw grenades, ai.js lob)
   return list[(list.indexOf(s.hand) + 1) % list.length];
 }
 // a suit with no pilot never holds a weapon that is a pilot's alone (a grenade: its pilot took another suit, or left): the firearm goes back in its hand, or whatever it has, before its command is read
 export function botHand(s) {
-  const of = k => k && WEAPONS[k] && WEAPONS[k].pilots; if (s.pilot != null || W.star != null || !(of(s.hand) || (s.stowed && of(s.handWas)))) return;
+  const of = k => k && WEAPONS[k] && WEAPONS[k].pilots; if (s.pilot != null || botsThrow(W) || !(of(s.hand) || (s.stowed && of(s.handWas)))) return;
   const list = loadoutOf(W, s).carries.filter(k => WEAPONS[k].has(s) && !WEAPONS[k].pilots), to = list.find(k => WEAPONS[k].gun) || list[0] || null;
   if (s.stowed) { s.handWas = to; return; }
   if (!to || !draw(s, to)) s.hand = null;

@@ -146,10 +146,9 @@ test('a held pilot who twists hard tires the hand open in one to two seconds, ha
   const full = freeAfter([1, 0]), half = freeAfter([0.5, 0]), none = freeAfter([0, 0]);
   assert.ok(full > 0.8 && full < 2, `a full twist: ${full.toFixed(2)} s`); assert.ok(half > full && half < none, `half a stick: ${half.toFixed(2)} s`); assert.ok(Math.abs(none + 0.3 - HOLD.clinch) < 0.05, `doing nothing: ${(none + 0.3).toFixed(2)} s`);
 });
-test('a pair turned as fast as the holder can turn it parts slower than a cut needs to freeze, and a cut on the one held at that turn only reels him, for longer than a person takes to see it', () => {
+test('a pair turned as fast as the holder can turn it parts slower than a cut needs to freeze, and a cut on the one held at that turn lands, braced by the grip, which holds', () => {
   const g = held(); run(g.w, 1.5, () => cmd(g.w, { ...look, grab: true, move: [1, 0] })); assert.ok(g.h.w.length() > 0.95 * HOLD.turn, `turning at ${g.h.w.length().toFixed(2)} rad/s`);
   cmd(g.w, { ...look, grab: false }); step(g.w); const v = g.b.vel.distanceTo(g.a.vel); assert.ok(v < ARC.fly, `parting at ${v.toFixed(2)} m/s`);
   const c = held(); run(c.w, 1.5, () => cmd(c.w, { ...look, grab: true, move: [1, 0] })); drainEvents(c.w); cmd(c.w, { q: [0, 0, 0, 1], aim: c.b.pos.clone().sub(c.a.pos).normalize().toArray(), grab: true, slash: true, move: [1, 0] }); step(c.w);
-  const ev = drainEvents(c.w), reel = ev.find(e => e.type === 'stagger' && e.id === c.b.id); assert.ok(reel, 'it reels'); assert.ok(!ev.some(e => e.type === 'cut' && e.froze), 'and nothing freezes');
-  assert.ok(reel.t >= REACT && reel.t < BLADE.cd, `the reel lasts ${reel.t} s: long enough to see, short of the cutter's next cut`);
+  const ev = drainEvents(c.w); assert.ok(ev.some(e => e.type === 'cut' && e.id === c.b.id && e.froze), `it lands: ${ev.map(e => e.type)}`); assert.ok(!ev.some(e => e.type === 'stagger'), 'no reel'); assert.equal(c.a.hold, c.b, 'still held');
 });

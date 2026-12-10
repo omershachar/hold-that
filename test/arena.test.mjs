@@ -74,7 +74,7 @@ test('a thrown blade recoils the thrower, flies straight, freezes what it hits, 
 function legShot(w) { const [a, b] = pair(w, 14); b.pos.y = a.pos.y + 0.25 + 0.6; b.ai.cmd.q = [0, 0, 0, 1]; cmd(w, 0, { aim: [0, 0, -1], q: [0, 1, 0, 0], throw: true }); run(w, 1); return [a, b]; }
 
 test('a blade in the legs keeps them frozen until the suit is issued again, and is left where the old suit was', () => {
-  const w = createWorld({ battle: 'duel', seats: [0] }); const [, b] = legShot(w);
+  const w = createWorld({ battle: 'duel', seats: [0], botRespawn: MODES.duel.respawn }); const [, b] = legShot(w);
   assert.equal(w.blades[0].state, 'in'); assert.equal(w.blades[0].part, 'legs'); assert.ok(b.fr.legs && !b.full);
   run(w, LIMB_THAW + 2); assert.ok(b.fr.legs, 'no thaw with the blade in'); assert.ok(b.spiked);
   bind(w); freezePart(b, 'torso', null); const was = b.pos.clone(); run(w, MODES.duel.respawn + 1);
@@ -142,7 +142,7 @@ test('catching a drifting frozen body: you share its momentum, carry it, and pus
 });
 
 test('duel: a freeze scores, the suit thaws back at its gate after the respawn time, with a moment of grace', () => {
-  const w = createWorld({ battle: 'duel', seats: [0] }); bind(w);
+  const w = createWorld({ battle: 'duel', seats: [0], botRespawn: MODES.duel.respawn }); bind(w); // (the bot back after the mode's respawn, as a pilot is: BOT_RESPAWN.out otherwise)
   const me = w.pilots[0].soldier, foe = w.soldiers.find(s => s.army.side === 1);
   foe.pos.set(5, 5, 5); freezePart(foe, 'torso', me);
   assert.deepEqual(w.score, [1, 0]); assert.ok(foe.respawnAt > w.time);

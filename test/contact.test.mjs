@@ -2,6 +2,7 @@
 // grips on bodies, clinches, thrown bodies, live spin and tuck, linked blocks, and the weapons in hand.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { BOT_RESPAWN } from '../src/sim/battles.js';
 import { createWorld as newWorld, step, setCommand, setPilotConnected, emptyCommand, drainEvents, bind, freezePart, holdAngular, stateHash, los, H, SPHERE_R, R, STEP, HOLD, ABSORB, SWING, LEGS, KICK_POWER, PUSH_MIN, PUSH_MAX, legsExit, pushExit, SPIN, GATE_Z, V3, armedBody, grabBody, BLADE, TRIM } from '../src/sim/index.js';
 import { poseInertia } from '../src/sim/physics.js';
 import { WAIST_GAPS } from '../src/sim/battles.js';
@@ -200,17 +201,17 @@ test('a clinch on a live enemy ends in 3 s, and either side can shove out of it'
   run(w, HOLD.clinch + 0.2, () => cmd(w, { ...look, grab: false && true, ...{ grab: true } })); assert.ok(a.hold == null || a.hold === b && w.time - a.holdS.t < HOLD.clinch, 'broke');
 });
 
-test('a held live enemy can be cut at point blank, and with no flight behind the cut it reels and freezes nothing', () => {
+test('a held live enemy can be cut at point blank: the grip braces the cut, which freezes the part it lands on', () => {
   const { w, a, b } = clear(); a.pos.set(0, 0, 0); b.pos.set(0, 0, -1.5); cmd(w, { ...look, grab: true }); step(w);
-  cmd(w, { ...look, grab: true, slash: true }); step(w); assert.ok(drainEvents(w).some(e => e.type === 'stagger' && e.id === b.id), 'cut at point blank, it reels'); assert.ok(!(b.fr.head || b.fr.torso || b.fr.arms || b.fr.legs));
+  cmd(w, { ...look, grab: true, slash: true }); step(w); assert.ok(drainEvents(w).some(e => e.type === 'cut' && e.id === b.id && e.froze), 'cut at point blank, a part froze'); assert.ok(b.fr.head || b.fr.torso || b.fr.arms || b.fr.legs);
 });
 
-test('a bot holding a live enemy lets go once the enemy reels, and does not take hold of it again in the seconds after', () => {
+test('a bot holding a live enemy cuts him, and the cut freezes a part', () => {
   const w = createWorld({ battle: 'duel', pilots: 0, map: 'sphere', seed: 3 }); bind(w); w.stars = []; w.cover = []; const [s, b] = w.soldiers;
   s.pos.set(0, 0, 0); b.pos.set(0, 0, -1.5); for (const o of [s, b]) { o.vel.set(0, 0, 0); o.contact = null; o.shieldT = -1; } b.ai.think = 1e6; s.ai.think = 0;
-  s.ai.target = b; s.ai.cmd.grab = true; assert.ok(grabBody(s, b)); let reeled = false, heldAfter = 0, gone = false, again = false; // it cuts what it holds, and the cut only reels it
-  run(w, 2.5, () => { for (const e of drainEvents(w)) if (e.type === 'stagger' && e.id === b.id) reeled = true; if (reeled && s.hold === b) { heldAfter++; if (gone) again = true; } else if (reeled) gone = true; });
-  assert.ok(reeled, 'it cut and the enemy reeled'); assert.ok(heldAfter <= 30, `held it ${heldAfter} ticks after, half a second at most`); assert.ok(gone && !again, 'and once let go, never took hold again');
+  s.ai.target = b; s.ai.cmd.grab = true; assert.ok(grabBody(s, b)); let cut = false; // it cuts what it holds
+  run(w, 2.5, () => { for (const e of drainEvents(w)) if (e.type === 'cut' && e.id === b.id && e.froze) cut = true; });
+  assert.ok(cut, 'it cut and a part froze');
 });
 
 test('tuck and arms out change the spin by the inertia ratio; the look is not turned by it', () => {
@@ -311,7 +312,7 @@ test('target orbs and sleeping Drifters have no blade to give, and an orb cannot
 
 test('a stripped body respawns with a new blade; revived in place it stays stripped', () => {
   { const { w, a, b } = clear(); b.pos.set(20, 0, 0); cmd(w, { q: [0, 0, 0, 1], aim: [0, 1, 0], throw: true }); step(w); w.blades.length = 0; a.vel.set(0, 0, 0); b.shieldT = -99; b.armor = 0; freezePart(b, 'torso', null); assert.ok(b.full); b.pos.set(1.5, 0, 0); b.vel.set(0, 0, 0); step(w); assert.equal(b.blade, false);
-    run(w, 6, () => cmd(w, look)); assert.ok(!b.full, 'thawed at its gate'); assert.equal(b.blade, true, 'with a new blade'); }
+    run(w, BOT_RESPAWN.out + 2, () => cmd(w, look)); assert.ok(!b.full, 'thawed at its gate'); assert.equal(b.blade, true, 'with a new blade'); }
   const w = createWorld({ battle: 'survival', seats: [0], map: 'sphere', team: [3, 0] }); bind(w); const ours = w.soldiers.filter(s => s.army.side === 0 && !s.dormant), me = w.pilots[0].soldier, down = ours.find(s => s !== me), third = ours.find(s => s !== me && s !== down);
   for (const s of w.soldiers) { s.ai.think = 1e6; if (s !== me && s !== down) s.pos.set(30 + s.id * 2, 30, 0); s.vel.set(0, 0, 0); s.grab = false; s.contact = null; } me.pos.set(0, 0, 0); down.pos.set(1.5, 0, 0);
   down.shieldT = -99; down.armor = 0; freezePart(down, 'torso', null); assert.ok(down.full, 'down'); cmd(w, { q: [0, 0, 0, 1], aim: [0, 1, 0], throw: true }); step(w); w.blades.length = 0; me.vel.set(0, 0, 0); me.pos.set(0, 0, 0); down.pos.set(1.5, 0, 0); down.vel.set(0, 0, 0);
@@ -377,7 +378,8 @@ test('every mode plays on The Deep, deterministically, and nobody leaves it', ()
 test('hand to hand happens, in flights that chain, with no clump that lasts and nobody flying forever', () => {
   let total = 0, kicks = 0, swings = 0; const seeds = [11, 12, 13, 14, 15, 16, 17, 18];
   for (const seed of seeds) {
-    const w = createWorld({ battle: 'tdm', pilots: 0, seats: [], map: 'sphere', seed }); bind(w); let pair = 0, arms = 0; const held = new Map(), air = new Map();
+    // (the bots back after the mode's respawn, as when this was set: kept out BOT_RESPAWN.out, fewer are in the fight to score)
+    const w = createWorld({ battle: 'tdm', pilots: 0, seats: [], map: 'sphere', seed, botRespawn: 4 }); bind(w); let pair = 0, arms = 0; const held = new Map(), air = new Map();
     run(w, 180, () => {
       for (const a of w.armies[0].soldiers) { if (a.full) continue; for (const b of w.armies[1].soldiers) if (!b.full && a.pos.distanceTo(b.pos) < 2.6) pair += STEP; }
       for (const s of w.soldiers) {

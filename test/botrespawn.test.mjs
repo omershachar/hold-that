@@ -1,7 +1,7 @@
 // botRespawn: a battle's setting for how long a frozen bot's suit stays out, floating in the room, before it thaws at its gate. A pilot keeps the mode's respawn.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, drainEvents, stateHash, freezePart, bind, addPilot, isActive, STEP, GATE_Z, MODES } from '../src/sim/index.js';
+import { createWorld, step, drainEvents, stateHash, freezePart, bind, addPilot, isActive, STEP, GATE_Z, MODES, BOT_RESPAWN } from '../src/sim/index.js';
 import { createMirror, worldConfig } from '../src/net/protocol.js';
 
 // the seconds from now until the soldier's `respawn` event, stepping at most `limit` seconds
@@ -32,10 +32,17 @@ test('A pilot who takes over a frozen bot comes back after the mode\'s respawn, 
   const t = backAfter(w, p.soldier); assert.ok(t <= 4.05, `back after ${t} s`);
 });
 
-test('A battle without botRespawn steps exactly as before it existed', () => {
-  // the hash a bots-only team fight reached before the setting was added, re-taken after the shot kick (#381) moved every shot's target, and again when frozen arms stopped being an Out (combat.freezePart: 8e1d604b, [4, 2])
+test('A team fight without botRespawn keeps a frozen bot out for BOT_RESPAWN.out, 20 seconds, and a frozen pilot for the mode\'s respawn', () => {
+  assert.equal(BOT_RESPAWN.out, 20);
+  for (const battle of ['tdm', 'ctf']) { const w = createWorld({ battle, seats: [0], seed: 11, map: 'steel' }); bind(w); const foe = foeOf(w); assert.ok(!('botRespawn' in w), battle);
+    freezePart(foe, 'torso', null); const t = backAfter(w, foe, 25); assert.ok(Math.abs(t - 20) < 0.05, `${battle}: back after ${t} s`); }
+  const w = tdm(); bind(w); const me = w.pilots[0].soldier; freezePart(me, 'torso', foeOf(w)); const t = backAfter(w, me); assert.ok(Math.abs(t - 4) < 0.05, `the pilot back after ${t} s`);
+});
+
+test('A bots-only team fight without botRespawn steps to the same hash every time', () => {
+  // re-taken when frozen bots started staying out 20 s by default and a frozen suit's spin was capped (SPIN.frozen); before: f177d852, [2, 3]
   const w = createWorld({ battle: 'tdm', pilots: 0, seed: 4242, map: 'steel' }); for (let i = 0; i < Math.round(40 / STEP); i++) step(w);
-  assert.equal(stateHash(w), 'f177d852'); assert.deepEqual(w.score, [2, 3]); assert.ok(!('botRespawn' in w));
+  assert.equal(stateHash(w), '810ceb4c'); assert.deepEqual(w.score, [2, 1]); assert.ok(!('botRespawn' in w));
 });
 
 test('A botRespawn out of range or not a number is unset, and the giants\' hunt and Dead Orbit ignore it', () => {
@@ -49,4 +56,9 @@ test('A room\'s config carries botRespawn to the mirror, and a world without it 
   const w = tdm({ botRespawn: 20 }), c = JSON.parse(JSON.stringify(worldConfig(w)));
   assert.equal(c.botRespawn, 20); assert.equal(createMirror(c).botRespawn, 20);
   assert.ok(!('botRespawn' in worldConfig(tdm())));
+});
+
+test('A duel keeps its one bot out only the mode\'s respawn unless the battle asks for longer', () => {
+  const w = createWorld({ battle: 'duel', seats: [0] }); assert.equal(w.botOut, undefined);
+  assert.equal(createWorld({ battle: 'duel', seats: [0], botRespawn: 20 }).botOut, 20); assert.equal(createWorld({ battle: 'tdm', seats: [0] }).botOut, BOT_RESPAWN.out);
 });
