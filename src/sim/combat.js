@@ -1,6 +1,6 @@
 // Flash guns: hit zones, per-part freezing, shots for pilots and the AI.
 import * as THREE from 'three';
-import { R, V3, EYE, TUNE, TUCK, MASS, GATE_Z, GUARD, GRAV, M24, STAR, dcos, dacos } from './constants.js';
+import { R, V3, EYE, TUNE, TUCK, SHOT, MASS, GATE_Z, GUARD, GRAV, M24, STAR, dcos, dacos } from './constants.js';
 import { W, emit, gauss } from './ctx.js';
 import { rayEnv, raySphere, applyImpulse } from './physics.js';
 import { arenaOut } from './modes.js';
@@ -68,28 +68,34 @@ export function fireRay(shooter, origin, dir, cast, sentBack = false, m24 = fals
   alert(shooter, c.hit, origin, d, c.t);
   // a blade held up in the way stops it. In the guard's first moment it goes back out along the guard's own look, once: a shot already sent back is not sent back again
   if (c.hit && !sentBack && stops(c.hit, d, end)) {
-    const g = c.hit; result.hit = g; result.absorbed = result.guarded = true; if (ps) ps.absorbed++;
+    const g = c.hit; result.hit = g; result.absorbed = result.guarded = true; if (ps) ps.absorbed++; kick(g, d, end, m24, tag);
     emit('shot', { id: shooter.id, army: shooter.army.id, from: origin.toArray(), to: end.toArray(), hit: g.id, part: null, absorbed: true, full: false, guarded: true, ...more });
     if (guardStops(g, shooter, 'shot', end)) result.back = fireRay(g, end, _aim.copy(g.aim), null, true, m24, tag);
     return result;
   }
   if (c.hit) {
-    const part = zoneOf(c.hit, end), shield = !m24 && part === 'legs' && c.hit.tucked && c.hit.fr.legs && !c.hit.full; result.hit = c.hit; result.part = part;
+    const part = zoneOf(c.hit, end); result.hit = c.hit; result.part = part;
     result.absorbed = !freezePart(c.hit, m24 ? 'torso' : part, shooter); result.full = c.hit.full;
-    // a shot his tucked, frozen legs stop shoves him along it, and one off his middle turns him (TUCK.shove, mg, spin): a shield under fire is driven back and off its line, and has to move.
-    // What he carries makes him heavier, and one holding on to a surface is anchored as against any impulse (physics.applyImpulse). The M24 is not stopped by the legs, so it never shoves
-    if (shield && result.absorbed) { const o = c.hit; _aim.copy(d).multiplyScalar(TUCK.shove * MASS * (tag === 'mg' ? TUCK.mg : 1) * o.mass / (o.mass + o.load)); applyImpulse(o, _aim, _l.subVectors(end, o.pos).multiplyScalar(TUCK.spin)); }
+    kick(c.hit, d, end, m24, tag);
     if (ps) { ps.hits++; if (c.hit.army === shooter.army) ps.friendly++; if (!result.absorbed) ps.parts[part]++; else ps.absorbed++; }
   }
   emit('shot', { id: shooter.id, army: shooter.army.id, from: origin.toArray(), to: end.toArray(), hit: c.hit ? c.hit.id : -1, part: result.part, absorbed: result.absorbed, full: result.full, ...(sentBack && { back: true }), ...more });
   return result;
 }
 
+// the kick of a shot that lands on o at `at`, travelling d (SHOT): along the shot, for his mass and what he carries, turned by where it landed. Anchored, he takes none (physics.applyImpulse);
+// carried, it moves the pair: the grip (physics.holdStep) moves the two as one off their joint momentum
+function kick(o, d, at, m24, tag) {
+  const mg = tag === 'mg', J = _aim.copy(d).multiplyScalar((m24 ? SHOT.m24 : mg ? SHOT.mg : SHOT.kick) * MASS * o.mass / (o.mass + o.load));
+  applyImpulse(o, J, _l.subVectors(at, o.pos).multiplyScalar(mg ? SHOT.mgSpin : SHOT.spin));
+}
+
 const ALERT_R2 = 3 * 3;
 function alert(shooter, hit, origin, d, t) {
   shooter.lastSeen = W.time;
   for (const s of W.soldiers) {
-    if (s.army.side === shooter.army.side || s.full || s.pilot != null) continue;
+    // a pilot hit or passed close warns the bots of his toon as a bot would (the pilot himself is told nothing): whoever flies a suit, the rules are the same
+    if (s.army.side === shooter.army.side || s.full) continue;
     if (s !== hit) { _l.subVectors(s.pos, origin); const along = _l.dot(d); if (along < 0 || along > t) continue; if (_l.lengthSq() - along * along > ALERT_R2) continue; }
     for (const m of s.army.toons[s.toon]) if (m.pilot == null) { m.ai.threat = shooter; m.ai.threatT = W.time; }
   }

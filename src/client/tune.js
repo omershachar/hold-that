@@ -13,7 +13,7 @@
 //   the running world's giants' arms (g.L), as a share of what the rules built them with.
 //   more: a number rarely wanted, folded under "More" in its card. zero: the word said for 0 where 0 turns a rule off.
 // A knob a set does not name is at the rules' own value.
-export const TABLES = ['LINE', 'GRAV', 'TRIM', 'BOT_FOREST', 'GIANT', 'FOREST', 'WILDS', 'DEEPWOOD', 'STRIKE', 'TUCK', 'TUNE'];
+export const TABLES = ['LINE', 'GRAV', 'TRIM', 'BOT_FOREST', 'GIANT', 'FOREST', 'WILDS', 'DEEPWOOD', 'STRIKE', 'TUCK', 'SHOT', 'TUNE'];
 export const CARDS = [
   { id: 'fall', title: 'Falling and jumping', what: 'How heavy the world is, and how you move on your feet and through the air.' },
   { id: 'ropes', title: 'Ropes', what: 'How hard the two ropes pull you, how far they reach and how soon a hand fires again.' },
@@ -21,7 +21,7 @@ export const CARDS = [
   { id: 'hurt', title: 'Getting hurt', what: 'How fast you may hit the ground or a trunk before it hurts: drag the three marks.' },
   { id: 'roll', title: 'Rolling', what: 'Tuck just before you land and you roll: how wide that moment is, and what the roll saves.' },
   { id: 'swords', title: 'Swords', what: 'How long a sword is here, what makes a cut bite or decide, and how fast a cut must be to drop a giant.' },
-  { id: 'tuck', title: 'Leg shield', what: 'Legs tucked up in front of you take what lands on them, and frozen they are a shield: how much they cover, and how hard a shot they stop shoves you.' },
+  { id: 'tuck', title: 'Leg shield', what: 'Legs tucked up in front of you take what lands on them, and frozen they are a shield: how much they cover; and every hit kicks you: how hard, and how much it spins you.' },
   { id: 'giants', title: 'Giants', what: 'How mad the giants are, and the numbers that change a fight with one most. All but how many act at once; how many is from the next battle.' },
   { id: 'bots', title: 'Bots', what: 'How well each side\'s bots fight, and what a bot can do. Watch them to see a change play out.' },
 ];
@@ -74,10 +74,13 @@ export const KNOBS = [
   { ...K('swords', 'cutWindup', 'A cut lands this long after you swing', 0, 15, 1, 's60', 'TUNE.cutWindup'), zero: 'Off' },
   M('swords', 'tapTicks', 'A shorter guard press cuts with the left sword', 3, 30, 1, 's60'),
   // the tuck (TUCK, combat.js): knees drawn up in front of the chest. The cover is a cosine in the rules, said here as its angle: further right is narrower
-  K('tuck', 'tuckCone', 'How much of your front the tucked legs cover', 0.5, 0.99, 0.01, 'deg', 'TUCK.cone'),
-  K('tuck', 'tuckShove', 'How hard a shot the frozen legs stop shoves you', 0, 5, 0.1, 'm/s', 'TUCK.shove'),
-  K('tuck', 'tuckMg', 'How much of that shove a machine gun shot gives', 0, 1, 0.05, '%', 'TUCK.mg'),
-  K('tuck', 'tuckSpin', 'How much a shot off your middle turns you', 0, 1, 0.05, '%', 'TUCK.spin'),
+  K('tuck', 'tuckCone', 'Tucked legs shield (right: less)', 0.5, 0.99, 0.01, 'deg', 'TUCK.cone'),
+  // every hit kicks (SHOT, combat.js): a body is pushed along the shot and turned by where it landed
+  K('tuck', 'shotKick', 'A hit kicks you', 0, 12, 0.1, 'm/s', 'SHOT.kick'),
+  K('tuck', 'shotMg', 'A machine gun bullet kicks you', 0, 3, 0.05, 'm/s', 'SHOT.mg'),
+  K('tuck', 'shotM24', 'An M24 hit kicks you', 0, 20, 0.5, 'm/s', 'SHOT.m24'),
+  K('tuck', 'shotSpin', 'A hit off your middle spins you', 0, 2, 0.05, '%', 'SHOT.spin'),
+  K('tuck', 'shotMgSpin', 'Machine gun spin', 0, 4, 0.05, '%', 'SHOT.mgSpin'),
   M('tuck', 'tuckLift', 'How far above straight ahead the legs are held', 0, 0.6, 0.02, '%', 'TUCK.lift'),
   // the giants (GIANT, giants.js): fury is the one the rules call by that name; the rest are said for a 15 m giant at the fury the game has (hungry)
   K('giants', 'fury', 'How mad they are', 0, 2, 0.1, 'fury', 'GIANT.fury'),
@@ -117,9 +120,9 @@ export function knobValue(key, text) { const k = knob(key), v = Number(text); re
 export function readKnobs(get) { const out = {}; for (const k of KNOBS) { const v = knobValue(k.key, get(k.key)); if (v !== null) out[k.key] = v; } return out; }
 // the rules' own values, read off a constants module (C: GRAV, LINE, TRIM, PUSH_MAX); the bots' own level is the middle one
 // (and BOT_FOREST off C.BOT_FOREST: a knob of it is the middle level's number). A bot's level is the middle one
-// (and GIANT off C.GIANT: a knob spread over several of its numbers starts at the one it is said as; STRIKE off C.STRIKE, TUCK off C.TUCK, TUNE off C.TUNE, else off)
+// (and GIANT off C.GIANT: a knob spread over several of its numbers starts at the one it is said as; STRIKE off C.STRIKE, TUCK off C.TUCK, SHOT off C.SHOT, TUNE off C.TUNE, else off)
 export function knobDefaults(C) { const out = {}; for (const k of KNOBS) { const [t, f] = k.at.split('.'); out[k.key] = t === 'bots' ? 1 : t === 'world' ? C.GRAV.g : t === 'BOT_FOREST' ? (C.BOT_FOREST ? C.BOT_FOREST[f][1] : null)
-  : t === 'giant' ? (f === 'run' ? (C.GIANT ? C.GIANT.mad.run[1][1] : null) : f === 'hold' ? (C.GIANT ? C.GIANT.mad.hold[1] : null) : 1) : t === 'GIANT' ? (C.GIANT ? C.GIANT[f] : null) : t === 'STRIKE' ? (C.STRIKE ? C.STRIKE[f] : null) : t === 'TUCK' ? (C.TUCK ? C.TUCK[f] : null) : t === 'TUNE' ? (C.TUNE ? C.TUNE[f] : 0) : C[t][f]; } return out; }
+  : t === 'giant' ? (f === 'run' ? (C.GIANT ? C.GIANT.mad.run[1][1] : null) : f === 'hold' ? (C.GIANT ? C.GIANT.mad.hold[1] : null) : 1) : t === 'GIANT' ? (C.GIANT ? C.GIANT[f] : null) : t === 'STRIKE' ? (C.STRIKE ? C.STRIKE[f] : null) : t === 'TUCK' ? (C.TUCK ? C.TUCK[f] : null) : t === 'SHOT' ? (C.SHOT ? C.SHOT[f] : null) : t === 'TUNE' ? (C.TUNE ? C.TUNE[f] : 0) : C[t][f]; } return out; }
 // the giants' own numbers the card starts from, copied before anything is written (G: GIANT; counts: how many giants each map has, { FOREST, WILDS, DEEPWOOD })
 export const giantBase = (G, counts) => ({ walk: G.walk[1], hold: G.hold, sight: G.sight, reach: G.reach, arm: G.vary.arm.slice(), run: G.mad.run.map(c => c && c.slice()), madHold: G.mad.hold.slice(), counts: { ...counts } });
 // one giant knob at v -> the table numbers it stands for, as [path, value]: the sprint scales every size's at hungry and nightmare (the 15 m giant's at hungry is v);
@@ -217,8 +220,8 @@ const clashSay = v => [v.clashWindow > 0 ? ` Two cuts ${trim(v.clashWindow / 60,
 export function botSay(vals, names = ['Kestrel', 'Condor']) { const lv = [vals.botsK, vals.botsC];
   return { text: `${names[0]}: ${LEVEL_WORD[lv[0]].toLowerCase()}, ${names[1]}: ${LEVEL_WORD[lv[1]].toLowerCase()}${lv[0] === lv[1] ? ', an even fight' : `, ${names[lv[0] > lv[1] ? 0 : 1]} stronger`}. At the middle level a bot's swing is off by up to ${trim(vals.early / 60, 2)} s and it commits to ${Math.round(vals.commit * 100)}% of its passes.` }; }
 // the tucked legs: the cone they cover, and what a shot they stop does to the one behind them (a suited soldier holding nothing: the rules give a heavier one less)
-export function tuckSay(vals) { const deg = coneDeg(vals.tuckCone), mg = vals.tuckShove * vals.tuckMg;
-  return { deg, mg, text: `Tucked legs take what lands within ${deg.toFixed(0)}° of the line they are held along. A shot the frozen legs stop shoves you back at ${trim(vals.tuckShove, 2)} m/s, a machine gun's at ${trim(mg, 2)} m/s, and one off your middle turns you by ${Math.round(vals.tuckSpin * 100)}% of how far off it lands.` }; }
+export function tuckSay(vals) { const deg = coneDeg(vals.tuckCone);
+  return { deg, kick: vals.shotKick, mg: vals.shotMg * 14, text: `Tucked legs take what lands within ${deg.toFixed(0)}° of the line they are held along. Every hit kicks you along the shot: ${trim(vals.shotKick, 2)} m/s a hit, ${trim(vals.shotM24, 2)} m/s from the M24, and a machine gun pushes ${trim(vals.shotMg * 14, 1)} m/s every second it keeps hitting.` }; }
 // the giants' fury in a word, and what each means
 export const FURY_WORD = ['calm', 'hungry', 'nightmare'];
 export const furyWord = v => FURY_WORD[v < 0.5 ? 0 : v < 1.5 ? 1 : 2];
@@ -250,8 +253,8 @@ export const DOES = {
   limb: 'Slower than this a blade glances off and only shoves.', decide: 'A cut this hard freezes the whole suit and goes through a guard.',
   fly: 'A cut puts a foe down only when you close on them this fast.', reelFor: 'After a cut that bites but does not decide, the foe cannot cut back this long.', giantCut: 'A slower cut through the neck does not drop a giant.',
   clashWindow: 'A cut that meets the other\'s cut made this soon before it clashes: blades part, nobody freezes.', cutWindup: 'Your cut is on its way this long before it lands, and two cuts on their way clash.', tapTicks: 'A tap of guard shorter than this cuts with the left sword.',
-  tuckCone: 'The angle round the tucked legs in which a hit is theirs. Wider covers more of you.', tuckShove: 'The speed one shot gives you when your frozen legs stop it.', tuckMg: 'A machine gun fires fast, so each of its shots shoves this share.',
-  tuckSpin: 'Higher, and a shot on the edge of the shield turns you more.', tuckLift: 'The legs sit a little above your middle: higher covers the chest, lower the belly.',
+  tuckCone: 'The angle round the tucked legs in which a hit is theirs. Wider covers more of you.', shotKick: 'The speed one hit gives you, along the shot.', shotMg: 'Each machine gun bullet; it fires 14 a second.', shotM24: 'The speed an M24 hit gives you.',
+  shotSpin: 'Higher, and a hit off your middle turns you more.', shotMgSpin: 'How hard machine gun hits off your middle spin you.', tuckLift: 'The legs sit a little above your middle: higher covers the chest, lower the belly.',
   fury: 'Calm giants wander; hungry ones hunt; nightmares hunt hard.', sight: 'Further than this a giant does not notice you.', sprint: 'A 15 m giant at a run, when hungry.',
   reach: 'How far its hands get, against how it was built.', hold: 'How long you have to cut free once a giant has you.', fell: 'The least time between two trees it tears down.', count: 'More or fewer giants in each wood, from the next battle.',
   early: 'How badly a bot times its cut.', misjudge: 'How far off a bot lets go of a rope.', commit: 'How often a bot goes through with a pass.', feint: 'How often a bot fakes a pass.',

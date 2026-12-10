@@ -163,9 +163,14 @@ export const KICK_BUFFER = 0.15;          // seconds a kick waits for something 
 export const LEGS_THAW = 20;              // seconds of game time until frozen legs work again, in the drills (the arena has its own, modes.LIMB_THAW)
 // The tuck: knees drawn up in front of the chest, where they take what lands on them (combat.zoneOf); frozen, they are a shield. They cover what is drawn (the client's rig: two legs about 0.8 m across, held a little above the middle), not the whole front of the body.
 // cone: how near the legs' own line a hit must land to be theirs (the cosine of the angle at the body's middle, about 28 degrees: a shot at the middle from 30 degrees off finds an arm). lift: how far that line points up from straight ahead (its share of up)
-// shove: m/s a flash shot the frozen legs stop gives a suited soldier (MASS) along the shot; one who is heavier or carries a flag gets less, and one holding a surface none. A shot does nothing else to a body's flight.
-// mg: the share of that for a shot of the machine gun (14 a second). spin: the share of the hit's offset from his middle that turns him
-export const TUCK = { cone: 0.88, lift: 0.28, shove: 1, mg: 0.3, spin: 0.3 };
+// What a shot that lands on the legs does to his flight is what every shot does (SHOT)
+export const TUCK = { cone: 0.88, lift: 0.28 };
+// The kick of a shot (combat.fireRay): every shot that lands on a body pushes it along the shot at once, whatever part it lands on, whether it freezes anything or not, a suit frozen whole too
+// (a frozen suit is a lump that flies), and a raised guard that stops it pushes the guard's owner. One rule for every hit: momentum. A body carried passes it to the pair, so its carrier is driven back too.
+// kick: m/s a flash shot gives a suited soldier (MASS) along the shot; one who is heavier or carries a flag gets less, and one holding a surface none (physics.anchored). mg: the same for one bullet of the
+// machine gun, 14 a second (about 10 m/s2 for as long as it holds on him: a burst is a launch). m24: the same for the M24, the hardest single kick.
+// spin: the share of the hit's offset from his middle that turns him; mgSpin: the machine gun's, far more, so a burst off his middle sends him tumbling (a live suit up to SPIN.max)
+export const SHOT = { kick: 3, mg: 0.7, m24: 6, spin: 0.3, mgSpin: 1.5 };
 // frozen legs on a star: Push lets go and drifts off at this speed (m/s), whatever the command's power. clear: seconds nothing grabs or crawls you back, long enough to be off the star
 export const LEGS_DRIFT = { speed: 2, clear: 1.5 };
 // a live body spins (rad/s) and its pose sets how fast: kg m2 tucked, normal, arms out. Contact torque is scaled down from real

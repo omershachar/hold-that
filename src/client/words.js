@@ -416,11 +416,11 @@ export const WORDS = {
       gas: 'Tank', refill: 'Refill', hurt: 'Stagger', hurtLegs: 'Legs', hurtFull: 'Down', stagger: 'Stagger time',
       rollBefore: 'Early tuck', rollAfter: 'Late tuck', rollKeep: 'Speed kept', rollMost: 'Too fast', rollLock: 'Miss wait', rollTicks: 'Roll time', rollBurst: 'Burst', rollR: 'Ball size', rollSmall: 'Small time', rollCd: 'Cooldown', rollGround: 'Roll length',
       sword: 'Length', limb: 'Hurt speed', decide: 'Down speed', fly: 'Charge speed', reelFor: 'Reel time', giantCut: 'Neck cut', clashWindow: 'Clash time', cutWindup: 'Windup', tapTicks: 'Tap',
-      tuckCone: 'Cover', tuckShove: 'Shove', tuckMg: 'Gun shove', tuckSpin: 'Spin', tuckLift: 'Lift',
+      tuckCone: 'Cover', shotKick: 'Kick', shotMg: 'Gun kick', shotM24: 'M24 kick', shotSpin: 'Spin', shotMgSpin: 'Gun spin', tuckLift: 'Lift',
       fury: 'Fury', sight: 'Sight', sprint: 'Sprint', reach: 'Arms', hold: 'Hold', fell: 'Tree pull', count: 'Count',
       botsK: 'Level', botsC: 'Level', early: 'Timing', misjudge: 'Mistakes', commit: 'Commit', feint: 'Feint', cruise: 'Height', low: 'Gas kept' },
     // the small pictures' bars
-    meter: { pull: 'Pull', tank: 'Tank', ground: 'Ground', perch: 'Perch', jump: 'Jump', body: 'Body', window: 'Tuck', cover: 'Cover', shove: 'Shot', mgShove: 'Machine gun' },
+    meter: { pull: 'Pull', tank: 'Tank', ground: 'Ground', perch: 'Perch', jump: 'Jump', body: 'Body', window: 'Tuck', cover: 'Cover', shove: 'Hit', mgShove: 'Gun / s' },
     advanced: 'More', reset: 'Reset',
     // which side's bots are stronger, as arrows to the side columns (left: the first side): the whole label is the tooltip
     strong: { kestrel: '◀', even: '=', condor: '▶' }, link: '🔗',

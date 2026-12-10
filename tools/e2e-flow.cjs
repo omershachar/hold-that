@@ -329,13 +329,13 @@ async function flowChecks({ browser, check, watch }) {
     await sets(); await page.click('#tune .ptile[data-id="b:built"]'); await page.click('#presetDefault');
     await page.keyboard.press('F2'); const shut = !(await panel());
     // a weightless battle: F2 opens the panel on the Shield card, the one card used there. A slider is moved with its own arrow key, and the page's copy of the rules is read back
-    const { TUCK, STRIKE } = await import('../src/sim/constants.js'), { WORDS } = await import('../src/client/words.js'), near = (a, b) => Math.abs(a - b) < 1e-9;
+    const { TUCK, SHOT, STRIKE } = await import('../src/sim/constants.js'), { WORDS } = await import('../src/client/words.js'), near = (a, b) => Math.abs(a - b) < 1e-9;
     const nudge = async k => { await page.focus(`#tune label[data-k="${k}"] input`); await page.keyboard.press('ArrowRight'); return page.evaluate(k => +document.querySelector(`#tune label[data-k="${k}"] input`).value, k); };
     await page.evaluate(() => { const b = __holdthat; b.startBattle('duel', { side: 0 }); b.skipIntro(); b.setManual(true); }); await until(page, () => __holdthat.state.mode === 'play');
     await page.keyboard.press('F2'); const openW = await until(page, () => !!document.querySelector('#tune:not([hidden]) .tune-card.open[data-card="tuck"]'), 5000);
-    const shoveAt = openW ? await nudge('tuckShove') : null;
-    const shield = await page.evaluate(() => { const c = document.querySelector('#tune .tune-card[data-card="tuck"]'); return { g: __holdthat.world.gravity, shove: __holdthat.C.TUCK.shove, off: !c || c.classList.contains('off'), struck: !!document.querySelector('#tune .tune-tabs button[data-c="tuck"].off') }; });
-    check('tune: in a weightless battle F2 opens the panel on the Shield card, which is on, and its Shove slider moved by its arrow key changes the rules\' own number at once', shut && openW && shield.g === 0 && !shield.off && !shield.struck && near(shoveAt, TUCK.shove + 0.1) && near(shield.shove, shoveAt), { shut, openW, shoveAt, shield, built: TUCK.shove });
+    const shoveAt = openW ? await nudge('shotKick') : null;
+    const shield = await page.evaluate(() => { const c = document.querySelector('#tune .tune-card[data-card="tuck"]'); return { g: __holdthat.world.gravity, shove: __holdthat.C.SHOT.kick, off: !c || c.classList.contains('off'), struck: !!document.querySelector('#tune .tune-tabs button[data-c="tuck"].off') }; });
+    check('tune: in a weightless battle F2 opens the panel on the Shield card, which is on, and its Kick slider moved by its arrow key changes the rules\' own number at once', shut && openW && shield.g === 0 && !shield.off && !shield.struck && near(shoveAt, SHOT.kick + 0.1) && near(shield.shove, shoveAt), { shut, openW, shoveAt, shield, built: TUCK.shove });
     // the other cards are struck through and say they are not used; their sliders still move and write nothing: a cut's number and the tank stay the rules' own
     let limbAt = null, gasAt = null;
     if (openW) { await page.click('#tune .tune-tabs button[data-c="swords"]'); limbAt = await nudge('limb'); await page.click('#tune .tune-tabs button[data-c="gas"]'); gasAt = await nudge('gas'); await page.click('#tune .tune-tabs button[data-c="swords"]'); }
@@ -348,9 +348,9 @@ async function flowChecks({ browser, check, watch }) {
       await until(pg, () => ['intro', 'play'].includes(__holdthat.state.mode)); await pg.evaluate(() => { __holdthat.skipIntro(); __holdthat.setManual(true); }); await until(pg, () => __holdthat.state.mode === 'play' && (__holdthat.state.practice || !!document.getElementById('prompt').textContent));
       const card = () => pg.evaluate(() => { const p = document.getElementById('prompt'), r = p.getBoundingClientRect(), at = document.elementFromPoint(r.right - 4, r.top + r.height / 2); return { text: p.hidden ? '' : p.textContent, right: Math.round(r.right), covered: !!at && !!at.closest('#tune') }; }), before = await card();
       await pg.keyboard.press('F2'); await frames(pg, 3); await pg.keyboard.press('ArrowRight');
-      const after = await card(), st = await pg.evaluate(() => ({ training: __holdthat.state.training, practice: __holdthat.state.practice, panel: !document.getElementById('tune').hidden, mode: __holdthat.state.mode, paused: !!__holdthat.state.paused, shove: __holdthat.C.TUCK.shove }));
+      const after = await card(), st = await pg.evaluate(() => ({ training: __holdthat.state.training, practice: __holdthat.state.practice, panel: !document.getElementById('tune').hidden, mode: __holdthat.state.mode, paused: !!__holdthat.state.paused, shove: __holdthat.C.SHOT.kick }));
       return { before, after, ...st }; };
-    const shutIn = l => l.training && !l.practice && !l.panel && l.mode === 'play' && !l.paused && !!l.before.text && l.after.text === l.before.text && l.after.right === l.before.right && !l.after.covered && l.shove === TUCK.shove;
+    const shutIn = l => l.training && !l.practice && !l.panel && l.mode === 'play' && !l.paused && !!l.before.text && l.after.text === l.before.text && l.after.right === l.before.right && !l.after.covered && l.shove === SHOT.kick;
     const fresh1 = await open(url, { newPlayer: true }), first = await lesson(fresh1, ['#title #startBtn']); await fresh1.context().close();
     let flown = await open(url); const full = await lesson(flown, ['#title #trainMenu', '#title #trainBtn']);
     // (a page of its own: the lesson's real click holds the pointer, and the next click on that page's menu lands where it was held)

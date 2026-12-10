@@ -6,7 +6,7 @@
 // numbers of the rules' data tables (GRAV, LINE, TRIM, BOT_FOREST, GIANT, STRIKE, TUCK, the two clash rules of TUNE, and the giants' counts in FOREST, WILDS, DEEPWOOD) in this page's copy of the rules,
 // and the running world's giants' arms (the reach). Every write is told to the
 // listeners (the workbench records them on their tick). A battle it may not tune (weightless, online, the title's) gets the rules' own numbers.
-import { GRAV, LINE, TRIM, PUSH_MAX, GIANT, FOREST, WILDS, DEEPWOOD, STRIKE, TUCK, TUNE } from '../sim/index.js';
+import { GRAV, LINE, TRIM, PUSH_MAX, GIANT, FOREST, WILDS, DEEPWOOD, STRIKE, TUCK, SHOT, TUNE } from '../sim/index.js';
 import { BOT_FOREST } from '../sim/forestbot.js'; // not on the sim's public surface yet: index.js would need to export it
 import { store } from './settings.js';
 import { WORDS } from './words.js';
@@ -15,10 +15,10 @@ import { KNOBS, CARDS, PRESETS, CARD_PRESETS, benchLink, knob, knobDefaults, set
 import { makePresets, tileBars } from './presets.js';
 import { KEY } from './keys.js';
 
-const TABLES = { GRAV, LINE, TRIM, BOT_FOREST, GIANT, FOREST, WILDS, DEEPWOOD, STRIKE, TUCK, TUNE };
+const TABLES = { GRAV, LINE, TRIM, BOT_FOREST, GIANT, FOREST, WILDS, DEEPWOOD, STRIKE, TUCK, SHOT, TUNE };
 const GIANT_DEF = giantBase(GIANT, { FOREST: FOREST.giants, WILDS: WILDS.giants, DEEPWOOD: DEEPWOOD.giants }); // the rules' own, copied before any knob writes them
 const BOT_DEF = Object.fromEntries(Object.entries(BOT_FOREST).filter(([, v]) => Array.isArray(v)).map(([k, v]) => [k, [...v]]));
-export const DEF = knobDefaults({ GRAV, LINE, TRIM, PUSH_MAX, BOT_FOREST, GIANT, STRIKE, TUCK, TUNE });
+export const DEF = knobDefaults({ GRAV, LINE, TRIM, PUSH_MAX, BOT_FOREST, GIANT, STRIKE, TUCK, SHOT, TUNE });
 export const PRESET = makePresets(store);
 const W = WORDS.tune, F = WORDS.feel, PW = WORDS.presets, $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const SPEEDS = [1, 0.5, 0.25], trim2 = v => String(+v.toFixed(2));
@@ -43,7 +43,7 @@ const ICON = {
 // which drawing a knob gets: its own where it has one, else its card's
 const KNOB_ICON = { jump: 'up', walk: 'walk', air: 'air', airmax: 'air', soft: 'speed', hard: 'speed', landSpeed: 'speed', rope: 'reach', near: 'reach', landFrom: 'reach', rollGround: 'reach', sword: 'reach', cruise: 'up',
   refire: 'clock', miss: 'clock', stagger: 'clock', reelFor: 'clock', rollBefore: 'clock', rollAfter: 'clock', rollLock: 'clock', rollTicks: 'clock', rollSmall: 'clock', rollCd: 'clock', hold: 'hand', tapTicks: 'clock', clashWindow: 'clock', cutWindup: 'clock', early: 'clock',
-  sight: 'eye', sprint: 'speed', reach2: 'reach', fell: 'tree', count: 'count', rollKeep: 'percent', commit: 'percent', feint: 'percent', limb: 'speed', decide: 'speed', fly: 'speed', giantCut: 'speed', rollMost: 'speed', tuckShove: 'speed', tuckMg: 'percent', tuckSpin: 'percent', tuckLift: 'up' };
+  sight: 'eye', sprint: 'speed', reach2: 'reach', fell: 'tree', count: 'count', rollKeep: 'percent', commit: 'percent', feint: 'percent', limb: 'speed', decide: 'speed', fly: 'speed', giantCut: 'speed', rollMost: 'speed', shotKick: 'speed', shotMg: 'speed', shotM24: 'speed', shotMgSpin: 'percent', shotSpin: 'percent', tuckLift: 'up' };
 const icon = id => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON[id] || ''}</svg>`;
 const knobIcon = k => icon(k.key === 'reach' ? 'reach' : KNOB_ICON[k.key] || k.card);
 
@@ -194,7 +194,7 @@ export function makeTuner(host) {
     const rr = ropeRun(cur); drawMeters('ropes', [{ label: M.pull, v: rr.reached ? rr.t : 20, cls: rr.reached ? '' : 'bad' }, { label: M.tank, v: cur.gas, cls: 'gas' }]);
     drawMeters('gas', [{ label: M.tank, v: cur.gas, cls: 'gas' }, { label: M.ground, v: cur.gas / cur.refill }, { label: M.perch, v: cur.gas / perchRate(cur, GRAV.perch), cls: 'perch' }]);
     drawMeters('roll', [{ label: M.window, v: (cur.rollBefore + cur.rollAfter) / 60, top: 40 / 60 }, { label: F.names.rollKeep, v: cur.rollKeep * 100, unit: '%', cls: 'perch', top: 100 }]); // the tuck's window on the widest the sliders allow, and the speed kept out of all of it
-    { const ts = SAY.tuck(cur); drawMeters('tuck', [{ label: M.cover, v: ts.deg, unit: '°', top: 60 }, { label: M.shove, v: cur.tuckShove, unit: 'm/s', cls: 'gas', top: 5 }, { label: M.mgShove, v: ts.mg, unit: 'm/s', cls: 'perch', top: 5 }]); } // the cone on the widest the slider allows, and the two shoves on one scale
+    { const ts = SAY.tuck(cur); drawMeters('tuck', [{ label: M.cover, v: ts.deg, unit: '°', top: 60 }, { label: M.shove, v: ts.kick, unit: 'm/s', cls: 'gas', top: 12 }, { label: M.mgShove, v: ts.mg, unit: 'm/s', cls: 'perch', top: 20 }]); } // the cone on the widest the slider allows, and the two shoves on one scale
     { const cp = presetOf(T.vals, 'bots'); for (const b of r.querySelectorAll('.side-strong button')) b.setAttribute('aria-pressed', String(b.dataset.p === cp)); }
     for (const sd of r.querySelectorAll('.side')) { const s = +sd.dataset.side, lv = cur[s ? 'botsC' : 'botsK']; sd.querySelector('.sname').textContent = host.sideName(s); for (const b of sd.querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.p === lv)); sd.classList.toggle('set', T.vals[s ? 'botsC' : 'botsK'] != null); }
     const wt = $('tuneWatch'); if (wt) { const on = host.watching(); wt.textContent = on ? W.watching : W.watch; wt.setAttribute('aria-pressed', String(on)); $('tuneWatchCtl').hidden = !on; const fb = r.querySelector('#tuneWatchCtl [data-w="free"]'); fb.setAttribute('aria-pressed', String(host.freeOn())); }

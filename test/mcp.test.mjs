@@ -49,7 +49,8 @@ test('flying past a star is not a landing: wait keeps going until the flight rea
   await call('battle_start', { battle: '1', seed: 7, map: 'sphere' }); // this flight brushes a star near the middle of the room at full speed
   await call('push', { power: 1 });
   const r = await call('wait', { seconds: 15, until: 'landing' });
-  assert.match(r.did, /stopped: landed/); assert.ok(r.now.you.speed < 14, `still flying at ${r.now.you.speed} m/s`); assert.equal(r.now.you.surface.kind, 'wall');
+  // the star is brushed about half way; the bots' shots kick him on the way (constants.SHOT), so where he lands at the far end is a wall or a star beside it, after 7 s or more
+  assert.match(r.did, /stopped: landed/); assert.ok(r.now.you.speed < 14, `still flying at ${r.now.you.speed} m/s`); assert.ok(parseFloat(r.did.match(/waited ([\d.]+)/)[1]) > 7, r.did);
   await close();
 });
 
