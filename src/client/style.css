@@ -849,6 +849,7 @@ body.watching #bottom{margin-bottom:44px}
 #tGrab{right:calc(var(--gutter-r) + 24px);bottom:calc(215px + env(safe-area-inset-bottom,0px))}
 #tTuck{left:calc(var(--gutter-l) + 8px);bottom:calc(140px + env(safe-area-inset-bottom,0px))}
 #tThrow,#tScope{left:calc(var(--gutter-l) + 80px);bottom:calc(140px + env(safe-area-inset-bottom,0px));border-color:var(--ice);color:var(--freeze)}
+#tNade{left:calc(var(--gutter-l) + 80px);bottom:calc(215px + env(safe-area-inset-bottom,0px));border-color:var(--warn);color:#ffe2a8;font-size:var(--fs-small);letter-spacing:0}
 #tDown{left:calc(var(--gutter-l) + 8px);bottom:calc(215px + env(safe-area-inset-bottom,0px))}
 #tOrders{left:calc(var(--gutter-l) + 80px);bottom:calc(215px + env(safe-area-inset-bottom,0px))}
 #tBlade{right:calc(var(--gutter-r) + 108px);bottom:calc(230px + env(safe-area-inset-bottom,0px));border-color:var(--ice) !important;color:var(--freeze) !important}
@@ -871,6 +872,7 @@ body.watching #bottom{margin-bottom:44px}
 #tDown{left:calc(var(--sl) + clamp(96px,28vmin,120px) + 10px);bottom:calc(var(--sb) + var(--b) + 8px)}
 /* the throw: there while the blade is in hand, over Set down's place (which is empty unless that setting is on) */
 #tThrow,#tScope{left:calc(var(--sl) + clamp(96px,28vmin,120px) + 10px);bottom:calc(var(--sb) + 2 * (var(--b) + 8px))}
+#tNade{left:calc(var(--sl) + clamp(96px,28vmin,120px) + 10px);bottom:calc(var(--sb) + 3 * (var(--b) + 8px))}
 #tOrders{left:var(--sl);bottom:calc(var(--sb) + clamp(96px,28vmin,120px) + 22px)}
 /* the lines: one to each thumb, on the inside of its cluster. They give way to the Orders panel, which is only up for a moment */
 #tLineL{left:calc(var(--sl) + clamp(96px,28vmin,120px) + 10px + var(--b) + 8px);bottom:var(--sb)}
@@ -887,6 +889,8 @@ body.watching #bottom{margin-bottom:44px}
 /* the real swing (an experiment): the blade's style, over the blade button. Only there with the swing on and the blade in hand */
 #tStyle{right:calc(var(--sr) + var(--f) + 10px);bottom:calc(var(--sb) + 2 * var(--b) + 20px);border-color:var(--ice);color:var(--freeze)}
 #tStyle small{display:block;font-family:var(--mono);font-size:8px/* off-scale: 8px */;letter-spacing:var(--ls-4);opacity:.8;margin-top:2px}
+#tNade small{display:block;font-family:var(--mono);font-size:8px/* off-scale: 8px */;letter-spacing:var(--ls-4);opacity:.9;margin-top:2px}
+#touch #tNade{font-size:var(--fs-small);letter-spacing:0}
 body.touch.orders-open #tLineL,body.touch.orders-open #tLineR,body.touch.orders-open #tStow,body.touch.orders-open #tStyle{display:none}
 #touch #tPause{right:var(--sr);top:calc(8px + env(safe-area-inset-top,0px));bottom:auto;width:44px;height:44px;border-radius:var(--r-soft);font-size:var(--fs-small)}
 #touch button.off{opacity:.38}

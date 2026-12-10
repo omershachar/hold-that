@@ -128,6 +128,7 @@
   <button id="tLineR">Rope<small>R · 2</small></button>
   <button id="tStow">Hands<small>free both</small></button>
   <button id="tUse" hidden>Gun<small>take it</small></button>
+  <button id="tNade" hidden>Grenade<small>2</small></button>
   <button id="tStyle" hidden>Med<small>style</small></button>
 </div>
 
@@ -192,6 +193,7 @@
         <div class="opt"><label data-w="modes.bots">Bots</label><div class="seg wrap" id="modesBots" data-k="diff"></div></div>
         <div class="opt"><label data-w="modes.ropes">Ropes</label><div class="seg wrap" id="modesRopes" data-k="lines"></div></div>
         <div class="opt" id="modesBodiesRow" hidden><label data-w="modes.bodies">Bodies stay</label><div class="seg wrap" id="modesBodies" data-k="bodies"></div><p class="small-note" data-w="modes.bodiesNote">Frozen bots float this long. Grab one as a shield.</p></div>
+        <div class="opt" id="modesNadesRow" hidden><label data-w="modes.nades">Grenades</label><div class="seg wrap" id="modesNades" data-k="nades"></div></div>
       </section>
     </div>
     <div class="actions"><button class="btn" id="modesStart" data-main data-w="modes.start">Start</button><button class="btn ghost" id="modesBack" data-w="modes.back">Back</button></div>
@@ -297,6 +299,7 @@
           <h3>New room</h3>
           <div class="setting"><label>Battle</label><div class="seg wrap" id="mpBattle"><button data-v="versus" aria-pressed="true">Versus</button><button data-v="duel">Duel</button><button data-v="tdm">Team DM</button><button data-v="ctf">Flag</button><button data-v="survival">Dead Orbit</button><button data-v="0">Co-op 1</button><button data-v="1">Co-op 2</button><button data-v="2">Co-op 3</button></div></div>
           <div class="setting" id="mpBodiesRow" hidden><label data-w="modes.bodies">Bodies stay</label><div class="seg wrap" id="mpBodies"></div></div>
+          <div class="setting" id="mpNadesRow" hidden><label data-w="modes.nades">Grenades</label><div class="seg wrap" id="mpNades"></div></div>
           <button class="pick" data-tab="play"></button>
           <div class="actions"><button class="btn" id="mpCreate">Create room</button></div>
           <h3 style="margin-top:18px">Join by code</h3>

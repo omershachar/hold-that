@@ -49,7 +49,7 @@ export const WORDS = {
     heading: 'Modes', start: 'Start', back: 'Back',
     room: 'Room', side: 'Your side', arms: 'Arms', bots: 'Bots', ropes: 'Ropes', teams: 'Teams',
     // how long a frozen bot's body stays in the room (the duel and the team fights): a choice's name from its seconds (a.s; none: the mode's own), and the line under the row
-    bodies: 'Bodies stay', bodiesOpts: a => a.s == null ? 'Normal' : `${a.s} s`, bodiesNote: 'Frozen bots float this long. Grab one as a shield.',
+    bodies: 'Bodies stay', bodiesOpts: a => `${a.s ?? 20} s`, nades: 'Grenades', nadesOpts: a => a.on ? 'On' : 'Off', bodiesNote: 'Frozen bots float this long. Grab one as a shield.',
     names: { army: 'Armies', hull: 'The Hull' },
     // a card's one line: what you do and how many a side. a: ours and theirs (how many), scoreTo, waves
     cards: {
@@ -81,7 +81,7 @@ export const WORDS = {
     // under Arms when it is Mixed: nobody picks, the player neither
     mixed: 'Everyone gets a random weapon.',
     // under Arms when it is All weapons: how one gets into your hand
-    allNote: { key: () => `${chip(slotKeys())} pick one · ${chip(key('last'))} last one`, pad: () => `${chip(padName('swap'))} next weapon`, touch: 'The weapon button swaps' },
+    allNote: { key: () => `${chip(slotKeys())} pick one · ${chip(key('last'))} last one`, pad: () => `${chip(padName('last'))} last weapon`, touch: 'The weapon button swaps' },
     facts: {
       gun: a => `Gun: a shot every ${a.n ?? 0} s`, m24: a => `M24: a shot every ${a.n ?? 0} s, dead straight when braced`, blade: a => `Blade: a cut every ${a.n ?? 0} s`, grenade: a => `${a.n ?? 0} grenades, a ${a.m ?? 0} s fuse`,
       own: () => 'Every soldier carries their own', deal: a => `The bots are issued: ${(a.n || []).join(', ')}`, swap: a => `A new pick is in your hands within ${a.n ?? 0} s of a suit`,
@@ -246,9 +246,9 @@ export const WORDS = {
       shield: { t: 'Hold a body as a shield', s: all(() => `Hold ${kbd('grab')} by a ball: it takes your hits. ${kbd('push')} throws it.`) },
       setdown: { t: 'Set your down', s: all(() => `${kbd('setdown')} puts the far gate under your feet.`) },
       tuck: { t: 'Knees up', s: all(() => `${kbd('tuck')} pulls your knees up to take hits.`) },
-      blade: { t: 'Draw your blade', s: { key: () => `${chip(FIXED.blade)} draws the blade and cuts. ${kbd('swap')} swaps back.`,
-        pad: () => `${padName('blade')} draws the blade and cuts. ${kbd('swap')} swaps back.`,
-        touch: () => `${chip(touchName('blade'))} draws the blade and cuts. ${kbd('swap')} swaps back.` } },
+      blade: { t: 'Draw your blade', s: { key: () => `${chip(FIXED.blade)} draws the blade and cuts. ${kbd('last')} swaps back.`,
+        pad: () => `${padName('blade')} draws the blade and cuts. ${kbd('last')} swaps back.`,
+        touch: () => `${chip(touchName('blade'))} draws the blade and cuts. ${kbd('last')} swaps back.` } },
       guard: { t: 'Guard', s: { key: () => guardSay(chip(FIXED.blade)), pad: () => guardSay(padName('blade')), touch: () => guardSay(chip(touchName('blade'))) } },
       cutRope: { t: 'Cut a rope', s: { key: () => cutRopeSay(chip(FIXED.blade)), pad: () => cutRopeSay(padName('blade')), touch: () => cutRopeSay(chip(touchName('blade'))) } },
       hands: { t: 'Both hands free', s: all(() => `${kbd('stow')} puts your weapon away to catch better.`) },
@@ -443,7 +443,7 @@ export const WORDS = {
    The card shows them under four heads; Settings > Keys names its rows from the same list (keyLabel). No key is written here: a row's caps are read
    from the live key map for the device in hand (keyCap), so a rebind, a pad or a phone changes the card and nothing else has to.
    A row: id (an action of keys.js, one of FIXED's, or a few together: move, ropes, rolls, orders), name (its row in Settings > Keys), does (the card's words),
-   grav (the same in a room with gravity), if (shown only when the battle has it: ropes, blade, swap, scope, style, roll, own, squads, mg: a machine gun) */
+   grav (the same in a room with gravity), if (shown only when the battle has it: ropes, blade, swap, scope, style, roll, own, squads, nade: grenades carried, mg: a machine gun) */
 export const KEYCARD = [
   ['Move', [
     { id: 'look', does: 'look' },
@@ -462,7 +462,7 @@ export const KEYCARD = [
     { id: 'use', name: 'Use', does: 'take or leave the machine gun', if: 'mg' },
     { id: 'slots', does: 'a weapon by its number', if: 'swap' },
     { id: 'last', name: 'Last weapon', does: 'the weapon before', if: 'swap' },
-    { id: 'swap', name: 'Swap', does: 'next weapon', if: 'swap' },
+    { id: 'nade', name: 'Grenade', does: 'throw a grenade', if: 'nade' },
     { id: 'throw', name: 'Throw', does: 'throw the blade', if: 'blade' },
     { id: 'stow', name: 'Hands', does: 'hands free' },
     { id: 'style', name: 'Style', does: 'blade style', if: 'style' },

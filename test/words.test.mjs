@@ -12,7 +12,7 @@ const FORMS = ['key', 'pad', 'touch'], DEFAULTS = { ...KEY };
 const KEYISH = /\bWASD\b|left click|right click|\bclick\b|\bmouse\b|\bSpace\b|\bShift\b|\bEsc\b|\bRMB\b|\bLMB\b/i, BARE = /<kbd>[A-Z0-9]<\/kbd>|\bPress [A-Z]\b|\bwith [A-Z]\b|\([A-Z]\)/, TYPED = /<kbd>[A-Z]<\/kbd>|\bPress [A-Z]\b|\bwith [A-Z]\b|\([A-Z]\)|\bWASD\b|\bSpace\b|\bshift\b/;
 // every entry of the table, by its path: a string, a function, or the three forms of those. A tutorial step's title and its words are two entries
 const entries = (o = WORDS, at = '') => Object.entries(o).flatMap(([k, v]) => v && typeof v === 'object' && !FORMS.some(f => f in v) ? entries(v, `${at}${k}.`) : [[at + k, v]]);
-const ALL = { ropes: true, blade: true, swap: true, scope: true, style: true, roll: true, own: true, squads: true };
+const ALL = { ropes: true, blade: true, swap: true, nade: true, scope: true, style: true, roll: true, own: true, squads: true };
 const A = { min: 3, whipMin: 9, whipWindow: 2, round: true, who: 'Kestrel 1-2', pct: 50, kills: 1, kicks: 2, swings: 3, contact: false, bladeOut: false, blade: true, trim: true, rope: true, arms: 'standard', carry: 'Sniper', version: '1.2.3' };
 // the states a hint is written for: the blade in hand, claws, a drill with no cutting, one with no ropes
 const STATES = [A, { ...A, bladeOut: true }, { ...A, claws: true }, { ...A, noCut: true }, { ...A, noRopes: true, rope: false, contact: true, trim: false }];
@@ -68,7 +68,7 @@ test('a hint names what cuts in the state it is shown in', () => {
 
 test('a phone names the buttons on screen', () => {
   input.touch = true; const S = WORDS.tutorial.steps;
-  assert.equal(kbd('push'), '<kbd>Push</kbd>'); assert.equal(kbd('setdown'), '<kbd>Set down</kbd>'); assert.equal(kbd('swap'), '<kbd>Gun</kbd>'); assert.equal(kbdMove(), '<kbd>Move stick</kbd>');
+  assert.equal(kbd('push'), '<kbd>Push</kbd>'); assert.equal(kbd('setdown'), '<kbd>Set down</kbd>'); assert.equal(kbd('last'), '<kbd>Gun</kbd>'); assert.equal(kbd('nade'), '<kbd>Grenade</kbd>'); assert.equal(kbdMove(), '<kbd>Move stick</kbd>');
   assert.equal(say(S.look.s), 'Drag anywhere to look around.');
   assert.ok(say(S.balls.s).includes('Tap <kbd>Fire</kbd> to fire'));
   assert.equal(say(S.blade.s), '<kbd>Blade</kbd> draws the blade and cuts. <kbd>Gun</kbd> swaps back.');
@@ -106,7 +106,7 @@ test('the ropes have their names, and the roll has none on a pad or a phone', ()
 });
 
 test('Hands has its names everywhere, on a key nothing else had', () => {
-  assert.equal(kbd('stow'), '<kbd>Y</kbd>'); input.touch = true; assert.equal(kbd('stow'), '<kbd>Hands</kbd>'); input.pad = true; assert.equal(kbd('stow'), '<kbd>hold L3</kbd>'); assert.equal(kbd('swap'), '<kbd>L3</kbd>');
+  assert.equal(kbd('stow'), '<kbd>Y</kbd>'); input.touch = true; assert.equal(kbd('stow'), '<kbd>Hands</kbd>'); input.pad = true; assert.equal(kbd('stow'), '<kbd>hold L3</kbd>'); assert.equal(kbd('last'), '<kbd>L3</kbd>'); assert.equal(kbd('nade'), '<kbd>Y</kbd>');
   const taken = settleKeys({ follow: 'KeyY' }); assert.equal(taken.follow, 'KeyY'); assert.notEqual(taken.stow, 'KeyY', 'a saved map with Y in use gives Hands a free key');
 });
 
@@ -133,15 +133,15 @@ test('the weapons are on 1 to 4 in the order of the rules, Tab is the last one, 
   assert.equal(DEFAULTS.last, 'Tab'); assert.equal(DEFAULTS.use, 'KeyF'); assert.equal(DEFAULTS.map, 'Backquote'); assert.equal(DEFAULTS.mute, 'KeyM');
   assert.deepEqual(SQUAD_ACTIONS.map(id => DEFAULTS[id]), ['Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0']);
   assert.deepEqual(dupes(DEFAULTS), [], 'no two actions share a default key'); assert.equal(KEYS_V, 2);
-  assert.equal(padName('use'), 'B'); assert.equal(touchName('use'), 'Use'); assert.equal(padName('last'), '', 'a pad has no button free for it'); assert.equal(squadKeys(), '5–0');
+  assert.equal(padName('use'), 'B'); assert.equal(touchName('use'), 'Use'); assert.equal(padName('last'), 'L3', 'a tap of L3 is the way back, as Tab'); assert.equal(DEFAULTS.nade, 'KeyV', 'the grenade took the key Swap left'); assert.equal(DEFAULTS.swap, undefined, 'no Swap: Tab is the switch'); assert.equal(squadKeys(), '5–0');
 });
 
 test('a key map saved before the numbers were weapons keeps every key its player chose, moves a map nobody moved off Tab, and ends with no key used twice', () => {
   const plain = settleKeys(V1(), 1); assert.deepEqual(plain, DEFAULTS, 'a map with nothing moved is today\'s defaults');
   // a player who put Swap on 1, Follow me on F and the map on M (and so the sound on Tab, by the swap a rebind makes)
   const mine = settleKeys({ ...V1(), swap: 'Digit1', follow: 'KeyF', map: 'KeyM', mute: 'Tab' }, 1); assert.deepEqual(dupes(mine), []);
-  assert.equal(mine.swap, 'Digit1'); assert.equal(mine.follow, 'KeyF'); assert.equal(mine.map, 'KeyM', 'a map somebody moved stays'); assert.equal(mine.mute, 'Tab');
-  for (const id of ['slot1', 'use', 'last']) assert.ok(mine[id] && !['Digit1', 'KeyF', 'Tab'].includes(mine[id]), `${id} took a free key: ${mine[id]}`);
+  assert.equal(mine.swap, undefined, 'Swap is gone, and its key is free again'); assert.equal(mine.slot1, 'Digit1'); assert.equal(mine.follow, 'KeyF'); assert.equal(mine.map, 'KeyM', 'a map somebody moved stays'); assert.equal(mine.mute, 'Tab');
+  for (const id of ['use', 'last']) assert.ok(mine[id] && !['Digit1', 'KeyF', 'Tab'].includes(mine[id]), `${id} took a free key: ${mine[id]}`);
   assert.equal(mine.slot2, 'Digit2'); assert.equal(mine.squad1, 'Digit5');
   // a player who had something on the map's new key
   const tick = settleKeys({ ...V1(), tuck: 'Backquote' }, 1); assert.deepEqual(dupes(tick), []); assert.equal(tick.tuck, 'Backquote'); assert.ok(tick.map && tick.map !== 'Tab' && tick.map !== 'Backquote'); assert.equal(tick.last, 'Tab');
@@ -155,7 +155,7 @@ test('the key card has the action only where there is a machine gun, and only th
   assert.ok(with_.includes('<kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></span><span>a weapon by its number')); assert.ok(with_.includes('<kbd>Tab</kbd></span><span>the weapon before'));
   assert.ok(keyCard({ ...ALL, slots: [1, 2] }).includes('<span class="caps"><kbd>1</kbd><kbd>2</kbd></span>')); assert.ok(!keyCard({ ...ALL, swap: false }).includes('a weapon by its number'));
   assert.ok(with_.includes('<kbd>5–0</kbd></span><span>pick a squad')); assert.ok(with_.includes('<kbd>~</kbd></span><span>map'));
-  input.pad = true; const pad = keyCard({ ...ALL, mg: true }); assert.ok(pad.includes('<kbd>B</kbd></span><span>take or leave the machine gun')); assert.ok(!pad.includes('a weapon by its number') && !pad.includes('the weapon before'));
+  input.pad = true; const pad = keyCard({ ...ALL, mg: true }); assert.ok(pad.includes('<kbd>B</kbd></span><span>take or leave the machine gun')); assert.ok(!pad.includes('a weapon by its number') && pad.includes('<kbd>L3</kbd></span><span>the weapon before'));
   input.pad = false; input.touch = true; assert.ok(keyCard({ ...ALL, mg: true }).includes('<kbd>Use</kbd></span><span>take or leave the machine gun'));
 });
 

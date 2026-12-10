@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MODES, MAPS, GRAVITY_MODES, createWorld } from '../src/sim/index.js';
-import { MODE_IDS, ARMY_BATTLE, TEAM_DEFAULT, TEAM_MIN, TEAM_MAX, cleanPick, modeFacts, startPlan, sizes, modePic, teamPic, teamSize, stepTeam, fightTeams, BODY_STAYS, bodiesRow, botRespawnOf } from '../src/client/setupscreen.js';
+import { MODE_IDS, ARMY_BATTLE, TEAM_DEFAULT, TEAM_MIN, TEAM_MAX, cleanPick, modeFacts, startPlan, sizes, modePic, teamPic, teamSize, stepTeam, fightTeams, BODY_STAYS, bodiesRow, botRespawnOf, nadesRow, grenadesOpt } from '../src/client/setupscreen.js';
 import { roomPlan, planSvg, hullBattle } from '../src/client/chooser.js';
 import { WORDS } from '../src/client/words.js';
 
@@ -90,5 +90,13 @@ test('Bodies stay is a row of the duel and the two team fights only, and its cho
   // anything stored that is no choice of the row's is Normal, and a card without the row ignores it
   for (const v of [7, '20', -1, undefined]) assert.equal(botRespawnOf('duel', v), undefined, String(v));
   for (const k of ['hull', 'survival', 'army']) { assert.equal(botRespawnOf(k, 20), undefined, k); assert.equal(startPlan({ mode: k, side: 0 }, 20).opts.botRespawn, undefined, k); }
-  assert.equal(WORDS.modes.bodiesOpts({ s: null }), 'Normal'); assert.equal(WORDS.modes.bodiesOpts({ s: 20 }), '20 s');
+  assert.equal(WORDS.modes.bodiesOpts({ s: null }), '20 s', 'Normal is the rules\' own 20 s'); assert.equal(BODY_STAYS.filter(v => v === 20).length, 0, 'and 20 s is on the row once'); assert.equal(WORDS.modes.bodiesOpts({ s: 20 }), '20 s');
+});
+
+test('Grenades is a row of the same cards as Bodies stay, and On asks the world for grenades: true', () => {
+  assert.deepEqual(MODE_IDS.filter(nadesRow), ['duel', 'tdm', 'ctf']);
+  for (const k of ['duel', 'tdm', 'ctf']) { assert.equal(startPlan({ mode: k, side: 0 }, null, true).opts.grenades, true, k); assert.equal(startPlan({ mode: k, side: 0 }, null, false).opts.grenades, undefined, k); }
+  for (const k of ['hull', 'survival', 'army']) assert.equal(startPlan({ mode: k, side: 0 }, null, true).opts.grenades, undefined, k);
+  for (const v of [1, 'true', null, undefined]) assert.equal(grenadesOpt('duel', v), undefined, String(v));
+  assert.equal(WORDS.modes.nadesOpts({ on: true }), 'On'); assert.equal(WORDS.modes.nadesOpts({ on: false }), 'Off');
 });

@@ -238,7 +238,7 @@ async function lineChecks({ browser, url, check, watch }) {
   // already reeled in, cut nothing however long it waited. Each try starts with the gun back in hand, by the real swap key. And the cut is a press that waits for this page's next frame and an answer that waits
   // for the one after: it is waited for until it comes or the rope is gone without it, not for a time
   let cutOn = false, cutSrv = false, cutSeen = false, cutGone = false, cutHere = false, cutFeed = false, cutStays = false; const cutTries = [];
-  const handIs = () => pa.evaluate(() => __holdthat.player.hand), gunBack = async () => { for (let k = 0; k < 3 && await handIs() === 'blade'; k++) { await pa.keyboard.press('KeyV'); await pa.waitForFunction(() => __holdthat.player.hand !== 'blade', null, { polling: 30, timeout: 10000 }).catch(() => { }); } return handIs(); };
+  const handIs = () => pa.evaluate(() => __holdthat.player.hand), gunBack = async () => { for (let k = 0; k < 3 && await handIs() === 'blade'; k++) { await pa.keyboard.press('Tab'); await pa.waitForFunction(() => __holdthat.player.hand !== 'blade', null, { polling: 30, timeout: 10000 }).catch(() => { }); } return handIs(); };
   for (let i = 0; i < 4 && !cutSrv; i++) {
     await pa.evaluate(() => { __holdthat.P.dragLook = true; window.__ev.length = 0; window.__said = ''; }); await pa.mouse.move(200, 112); const hand = await gunBack();
     cutOn = await fireHere(); await pa.mouse.down({ button: 'right' }); await pa.mouse.up({ button: 'right' });

@@ -28,17 +28,21 @@ export function modeFacts(mode) {
   const d = MODES[mode], sized = TEAM_FIGHTS.includes(mode); return { battle: mode, def: d, sides: ARENA_SIDES[mode] || [OUR_ARMY.short, 'Condor'], room: null, arms: null, sized, team: sized ? TEAM_DEFAULT : d.team, foes: 1 };
 }
 /* ---- how long a frozen bot's body stays in the room ---- */
-// the cards that show the row (the fights that respawn in a weightless room; the Hull keeps the rules' own), and its choices in seconds: null is Normal, the mode's own respawn
-export const BODY_FIGHTS = ['duel', 'tdm', 'ctf'], BODY_STAYS = [null, 10, 20, 40];
+// the cards that show the row (the fights that respawn in a weightless room; the Hull keeps the rules' own), and its choices in seconds: null is Normal, the rules' own (20 s, so it is shown as that)
+export const BODY_FIGHTS = ['duel', 'tdm', 'ctf'], BODY_STAYS = [10, null, 40];
 export const bodiesRow = mode => BODY_FIGHTS.includes(mode);
 // the stored choice as createWorld's botRespawn: seconds on a card with the row, undefined anywhere else (Normal, a card without it, anything stored that is no choice of the row's)
 export const botRespawnOf = (mode, v) => bodiesRow(mode) && BODY_STAYS.includes(v) && cleanBotRespawn(v) != null ? v : undefined;
-// what Start and the title's Play ask startBattle for: the armies by their number, a fight by its key and your side, the Hull as the team fight on its room with its arms; bodies: the stored Bodies stay
-export function startPlan(pick, bodies = null) {
-  const f = modeFacts(pick.mode), br = botRespawnOf(pick.mode, bodies);
+/* ---- grenades for everyone ---- */
+// the same cards as Bodies stay: Off (stored false) or On, which asks createWorld for `grenades: true`; anywhere else, and Off, it asks for nothing
+export const nadesRow = bodiesRow;
+export const grenadesOpt = (mode, v) => nadesRow(mode) && v === true ? true : undefined;
+// what Start and the title's Play ask startBattle for: the armies by their number, a fight by its key and your side, the Hull as the team fight on its room with its arms; bodies: the stored Bodies stay; nades: the stored Grenades
+export function startPlan(pick, bodies = null, nades = false) {
+  const f = modeFacts(pick.mode), br = botRespawnOf(pick.mode, bodies), gr = grenadesOpt(pick.mode, nades);
   if (pick.mode === 'army') return { battle: f.battle, opts: {} };
   if (pick.mode === 'hull') return { battle: f.battle, opts: { side: 0, ...hullBattle().opts } };
-  return { battle: f.battle, opts: { side: f.sides ? pick.side : 0, ...(br !== undefined ? { botRespawn: br } : {}) } };
+  return { battle: f.battle, opts: { side: f.sides ? pick.side : 0, ...(br !== undefined ? { botRespawn: br } : {}), ...(gr ? { grenades: true } : {}) } };
 }
 // how many are on each side, yours first: the stored sizes where the card is sized (teams: [yours, theirs], null where none was chosen), else the card's own
 export function sizes(mode, teams = [null, null]) { const f = modeFacts(mode); return f.sized ? { ours: teamSize(teams[0]), theirs: teamSize(teams[1]) } : { ours: f.team, theirs: f.team * f.foes }; }
