@@ -112,7 +112,7 @@ async function walk(vp) {
   });
   await step('settings', async () => {
     await click('#settingsBtn'); await shotScroll('settings', 'settings');
-    for (const tab of ['feel', 'presets', 'look', 'screen', 'sound', 'hands']) { await B(t => __holdthat.showTab(t), tab); await shotScroll(`settings-${tab}`, 'settings'); } // Settings is in tabs: each one's picture
+    for (const tab of ['look', 'screen', 'sound']) { await B(t => __holdthat.showTab(t), tab); await shotScroll(`settings-${tab}`, 'settings'); } // Settings is in tabs: each one's picture
     if (!touch) { await B(() => __holdthat.showTab('keys')); await shot('settings-keys'); await click('#keymap .keybtn'); await shot('settings-keys-listening'); await page.keyboard.press('Escape'); }
     await B(() => __holdthat.showTab('play'));
     await B(() => document.getElementById('resetSettings').scrollIntoView()); await click('#resetSettings'); await shot('settings-reset-armed'); await wait(4200); await click('#settingsClose');

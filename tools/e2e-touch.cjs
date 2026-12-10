@@ -194,9 +194,10 @@ async function touchChecks({ browser, url, check, watch }) {
   await tap('#pauseSettings'); await wait(100);
   check('touch: the look speed for a stick is not offered without a pad', await B(() => !document.getElementById('sPadLook').offsetParent));
   const swipe = async id => { await B(id => { document.getElementById(id).scrollTop = 0; }, id); await press(1, 300, 320); for (let y = 300; y >= 80; y -= 20) { await move(1, 300, y); await wait(16); } await lift(1); await wait(100); return B(id => document.getElementById(id).scrollTop, id); };
-  const scrolled = { settings: await swipe('settings') };
+  const fitsSet = await B(() => { const s = document.getElementById('settings'), c = document.querySelector('#settings #settingsClose').getBoundingClientRect(); return s.scrollHeight <= s.clientHeight + 1 && c.bottom <= innerHeight && c.height > 0; });
+  const scrolled = { settingsFits: fitsSet, settings: fitsSet ? null : await swipe('settings'), most: await B(() => { const s = document.getElementById('settings'); return s.scrollHeight - s.clientHeight; }) };
   await page.locator('#settingsClose').scrollIntoViewIfNeeded(); await tap('#settingsClose'); await wait(100); await tap('#pauseHelp'); await wait(100); scrolled.card = await B(() => { const h = document.getElementById('help'), c = document.querySelector('#help #helpClose').getBoundingClientRect(); return { open: !h.hidden && __holdthat.state.mode === 'help', fits: h.scrollHeight <= h.clientHeight + 1 && c.bottom <= innerHeight && c.height > 0 }; });
-  check('touch: Settings scrolls under a real swipe at 844x390, and the key card from the pause needs none: it fits the screen, its Back button on it', scrolled.settings > 50 && scrolled.card.open && scrolled.card.fits, scrolled);
+  check('touch: Settings at 844x390 fits the screen with its Back button on it, or scrolls under a real swipe (to its end, or 50 px); and the key card from the pause needs none: it fits the screen, its Back button on it', (scrolled.settingsFits || scrolled.settings > 0 && scrolled.settings >= Math.min(50, scrolled.most) - 1) && scrolled.card.open && scrolled.card.fits, scrolled);
   await B(() => __holdthat.closeHelp()); await B(() => { const b = __holdthat; if (b.state.mode === 'pause') b.togglePause(false); });
   // what iOS would zoom on, and whether it still fits, upright
   await page.setViewportSize({ width: 390, height: 844 });

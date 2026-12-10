@@ -1186,7 +1186,6 @@ body.touch .tunebox .tk input{min-height:40px}
 #settings .srow input[type=range]{width:100%;min-width:120px;accent-color:var(--ours)}
 #settings .srow .val{font-variant-numeric:tabular-nums;color:var(--text);font-size:var(--fs-note);min-width:3ch;text-align:right}
 #settings .srow:has(#sMusicOn){grid-template-columns:9.5em auto 1fr auto}
-#settings .beta{color:var(--gold);font:var(--fs-note) var(--mono);text-transform:none;margin-left:-4px}
 /* a switch: two cells, the lit one is the setting; no words (aria-label says On and Off) */
 #settings .seg.sw button{width:34px;min-width:34px;height:28px;min-height:28px;padding:0;position:relative}
 #settings .seg.sw button::after{content:"";position:absolute;left:50%;top:50%;width:10px;height:10px;transform:translate(-50%,-50%);border:2px solid currentColor;border-radius:var(--r-round);box-sizing:border-box}
@@ -1219,16 +1218,11 @@ body.touch .tunebox .tk input{min-height:40px}
 #settings .si.roll{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M20 12a8 8 0 1 1-3-6.2'/%3E%3Cpath d='M17 2v4h-4'/%3E%3C/svg%3E")}
 /* a tooltip: what a row, a slider or a picture does, on hover or keyboard focus only */
 #settings .tip,.tunebox .tip{display:none;position:absolute;z-index:5;left:0;right:0;top:100%;margin-top:2px;padding:6px 9px;background:var(--well);border:1px solid var(--edge);color:var(--text);font:var(--fs-note)/1.4 var(--mono);text-transform:none;letter-spacing:0;box-shadow:0 8px 24px rgba(0,0,0,.5);pointer-events:none}
-#settings .srow:hover>.tip,#settings .srow:focus-within>.tip,.tunebox .tk:hover>.tip,.tunebox .tk:focus-within>.tip,.tunebox .pic:hover>.tip,.tunebox .pic:focus>.tip,#settings .info:hover>.tip,#settings .info:focus>.tip,#settings .feel-where:hover>.tip,#settings .feel-where:focus>.tip{display:block}
+#settings .srow:hover>.tip,#settings .srow:focus-within>.tip,.tunebox .tk:hover>.tip,.tunebox .tk:focus-within>.tip,.tunebox .pic:hover>.tip,.tunebox .pic:focus>.tip,#settings .info:hover>.tip,#settings .info:focus>.tip{display:block}
 #settings .tip:empty{display:none!important}
 #settings .info{position:relative;display:inline-grid;place-items:center;width:26px;height:26px;margin-left:auto;border:1px solid var(--edge);border-radius:var(--r-round);color:var(--dim);font:var(--fs-note) var(--mono);cursor:help}
 #settings .info .tip{left:auto;right:0;top:auto;bottom:100%;width:min(320px,70vw);margin:0 0 4px}
 /* where the tuning is used: a room with gravity and you; crossed out in a battle that keeps the rules' own */
-#settings .feel-where{position:relative;display:inline-flex;gap:2px;margin-left:auto;padding:4px 6px;border:1px solid var(--horde);color:var(--horde);cursor:help}
-#settings .feel-where[hidden]{display:none}
-#settings .feel-where svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
-#settings .feel-where.off{border-color:var(--enemy);color:var(--enemy);background:linear-gradient(to top right,transparent calc(50% - 1px),var(--enemy) 50%,transparent calc(50% + 1px))}
-#settings .feel-where .tip{left:auto;right:0;width:min(300px,70vw)}
 /* the cards in Settings: no battle controls (those are the side panel's, F2) */
 #settings .watchbox{display:none}
 .tunebox .tk{position:relative}
@@ -1268,6 +1262,7 @@ body.touch .tunebox .tk input{min-height:40px}
 #settings #keymap .srow{grid-template-columns:1fr auto}
 /* a phone has no hover: a tap on a row shows its tooltip (main.js .tipon); a pad's focus shows it as a keyboard's does */
 #settings .tipon>.tip,#settings .tipon>.say.tip{display:block}
-#settings .info,#settings .feel-where{background:none;font:inherit}
+#settings .info{background:none;font:inherit}
 .tunebox .side-strong{display:flex;justify-content:center;margin:0 0 var(--sp-2)}
 .tunebox .tc-link{min-height:26px;padding:3px 8px}
+#tune .tune-sets{margin-top:var(--sp-3)}

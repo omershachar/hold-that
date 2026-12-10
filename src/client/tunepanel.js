@@ -1,8 +1,7 @@
 // The tuning: a battle of your own in a room with gravity, its numbers changed (tune.js holds the knobs, the cards and what the numbers
-// come to; this is the page). One body of cards, the Feel tab of Settings, moved to wherever it is shown: Settings (from the title it sets
-// the numbers the next battle starts with; from the pause menu it changes the battle at once), or the right side of the screen (F2) with
-// the battle in view and running, where it can also hold the battle, slow it, and watch the bots with the game's watching camera.
-// Settings → Presets is here too: the built-in sets and the saved ones as tiles (presets.js keeps them and the default).
+// come to; this is the page). One body of cards on the right side of the screen (F2) with the battle in view and running, where it can
+// also hold the battle, slow it, and watch the bots with the game's watching camera. Settings has no tuning in it.
+// The sets fold at the panel's foot: the built-in sets and the saved ones as tiles (presets.js keeps them and the default).
 // What it writes: the running world's gravity and the bots' levels (edits of the world), and
 // numbers of the rules' data tables (GRAV, LINE, TRIM, BOT_FOREST, GIANT, STRIKE, TUCK, the two clash rules of TUNE, and the giants' counts in FOREST, WILDS, DEEPWOOD) in this page's copy of the rules,
 // and the running world's giants' arms (the reach). Every write is told to the
@@ -12,7 +11,7 @@ import { BOT_FOREST } from '../sim/forestbot.js'; // not on the sim's public sur
 import { store } from './settings.js';
 import { WORDS } from './words.js';
 import { KNOBS, CARDS, PRESETS, CARD_PRESETS, benchLink, knob, knobDefaults, setTable, sayValue, fullSet, onlyChanged, applyPreset, presetOf, SAY, hurtFalls, HURT_TOP, TIER_WORD, BODY, LEVEL_WORD,
-  knobLine, botRow, newScore, tally, ropeRun, giantBase, giantWrites, DOES, knobPct, knobMarks, knobTicks, dropFor, FURY_CARDS, FURY_SAY, perchRate, jumpRise, cardOn, inForce } from './tune.js';
+  knobLine, botRow, newScore, tally, ropeRun, giantBase, giantWrites, knobPct, knobMarks, knobTicks, dropFor, FURY_CARDS, FURY_SAY, perchRate, jumpRise, cardOn, inForce } from './tune.js';
 import { makePresets, tileBars } from './presets.js';
 import { KEY } from './keys.js';
 
@@ -98,7 +97,7 @@ export function makeTuner(host) {
   const tip = text => `<span class="tip" role="tooltip">${esc(text)}</span>`;
   const row = k => `<label class="tk" data-k="${k.key}" data-at="${esc(k.tip)}"><span class="tk-l">${knobIcon(k)}<i class="dot" aria-hidden="true"></i>${esc(F.names[k.key] || k.label)}</span><output></output>
     <span class="tk-sc${knobTicks(k).length ? ' ticked' : ''}" aria-hidden="true"><span class="in"><i class="fill"></i>${knobTicks(k).map(t => tick(k, t)).join('')}<span class="marks"></span><i class="def" style="left:${knobPct(k, DEF[k.key]).toFixed(1)}%"></i></span></span>
-    <input type="range" min="${k.min}" max="${k.max}" step="${k.step}" aria-label="${esc(F.names[k.key] || k.label)}">${tip(`${k.label}. ${DOES[k.key] || ''}`)}</label>`;
+    <input type="range" min="${k.min}" max="${k.max}" step="${k.step}" aria-label="${esc(F.names[k.key] || k.label)}">${tip(k.label)}</label>`;
   // the giants' fury as three faces, the one in force lit; a face sets the fury to its own
   const FACE = ['<circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1"/><circle cx="15" cy="10" r="1"/><path d="M8.5 15.5h7"/>',
     '<circle cx="12" cy="12" r="9"/><path d="M7.5 9l3 1.5M16.5 9l-3 1.5"/><path d="M7.5 14.5h9v2.5h-9z"/><path d="M10 14.5v2.5M12 14.5v2.5M14 14.5v2.5"/>',
@@ -127,9 +126,9 @@ export function makeTuner(host) {
     if (T.built) return; T.built = true; const r = side();
     // the side panel's own: its head (Feel, Done), the battle's speed, the score while you watch, and a place for the cards
     r.classList.add('tunebox');
-    r.innerHTML = `<div class="tune-head"><h2>${esc(WORDS.set.tabs.feel)}</h2><button type="button" class="btn" id="tuneClose">${W.done}</button></div>
+    r.innerHTML = `<div class="tune-head"><h2>${esc(W.heading)}</h2><button type="button" class="btn" id="tuneClose">${W.done}</button></div>
       <div class="ctl"><button type="button" class="tbtn" id="tuneHold"></button>${seg('spd', SPEEDS.map((s, i) => ({ id: String(s), label: W.speed.split('|')[i] })))}</div>
-      <div class="score" id="tuneScore" hidden></div><div id="tuneDock"></div>`;
+      <div class="score" id="tuneScore" hidden></div><div id="tuneDock"></div><details class="more tune-sets" id="tuneSets"><summary>${esc(PW.heading)}</summary><div id="presetHost"></div></details>`;
     T.el = document.createElement('div'); T.el.className = 'tune-body';
     T.el.innerHTML = `<div class="tune-tabs" role="tablist">${CARDS.map(c => `<button type="button" role="tab" data-c="${c.id}" data-card="${c.id}">${icon(c.id)}${esc(F.cards[c.id] || c.title)}<i class="dot" aria-hidden="true"></i></button>`).join('')}</div>
       ${CARDS.map(cardHtml).join('')}`;
@@ -155,7 +154,7 @@ export function makeTuner(host) {
       const s = b.closest('.seg'); if (s && s.classList.contains('spd')) { T.rate = +b.dataset.p; return render(); } });
     // Esc or the panel's key (F2 unless rebound) closes the side panel, even with a slider in hand (the game's own keys pass a focused field by)
     r.addEventListener('keydown', e => { if (e.code === 'Escape' || e.code === KEY.tune) { e.preventDefault(); e.stopPropagation(); T.close(); } });
-    T.mount($('tuneDock'));
+    T.mount($('tuneDock')); T.presets($('presetHost'));
   }
   function drawScore() { const el = $('tuneScore'); if (!el) return; el.hidden = !host.watching(); if (el.hidden) return;
     el.innerHTML = `<span class="tl">${W.score}</span><table><tr><th></th>${W.scoreRow.split('|').map(h => `<th>${h}</th>`).join('')}</tr>${[0, 1].map(s => `<tr data-side="${s}"><th>${esc(host.sideName(s))}</th><td>${T.score[s].hits}</td><td>${T.score[s].downs}</td><td>${T.score[s].fell}</td></tr>`).join('')}</table>`; }

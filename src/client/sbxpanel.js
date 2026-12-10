@@ -118,12 +118,12 @@ export function makeSandboxPanel(host) {
     if (!P.on) return; build(); const w = host.world(); if (!w || !body) return;
     el.querySelector('.tune-head h2').textContent = S.heading;
     for (const b of tabs.querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset.tab === P.tab));
-    const rules = P.tab === 'rules'; for (const id of ['tuneDock']) $(id).hidden = !rules; el.querySelector('.ctl').hidden = true; body.hidden = rules;
+    const rules = P.tab === 'rules'; for (const id of ['tuneDock', 'tuneSets']) $(id).hidden = !rules; el.querySelector('.ctl').hidden = true; body.hidden = rules;
     body.dataset.tab = P.tab; body.innerHTML = rules ? '' : P.tab === 'spawn' ? spawnHtml(w) : P.tab === 'weapons' ? weaponsHtml(w) : P.tab === 'world' ? worldHtml(w) : scenesHtml();
     renderFoot();
   }
   // the sandbox side of the panel on or off: on while a sandbox battle runs and the panel is open, off (the plain Feel panel) otherwise
-  P.show = on => { P.on = !!on; if (on) return render(); if (!el) return; tabs.hidden = true; body.hidden = true; foot.hidden = true; card.hidden = true; $('tuneDock').hidden = false; el.querySelector('.ctl').hidden = false; el.querySelector('.tune-head h2').textContent = WORDS.set.tabs.feel; };
+  P.show = on => { P.on = !!on; if (on) return render(); if (!el) return; tabs.hidden = true; body.hidden = true; foot.hidden = true; card.hidden = true; $('tuneDock').hidden = false; $('tuneSets').hidden = false; el.querySelector('.ctl').hidden = false; el.querySelector('.tune-head h2').textContent = WORDS.tune.heading; };
   P.render = () => { if (P.on && el) { tabs.hidden = false; foot.hidden = false; render(); } };
   P.hit = () => { if (P.on && P.tab === 'weapons') { const h = $('sbxHits'); if (h) h.innerHTML = hitsHtml(host.hits); } };
   P.tick = () => { if (!P.on || !body) return; const c = $('sbxCount'); if (c) c.textContent = S.count(counts(host.world())); renderFoot(); }; // (after an op: Undo may have something to take back now)

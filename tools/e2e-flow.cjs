@@ -302,32 +302,32 @@ async function flowChecks({ browser, check, watch }) {
     await page.context().close(); await app.close();
   }
 
-  /* ---------- the tuning: a forest battle of your own is tuned from Settings → Feel in its pause menu, and F2; a weightless one opens the same panel, where only the Shield card is used ---------- */
+  /* ---------- the tuning: a forest battle of your own is tuned from the F2 panel, its sets folded at the panel's foot; a weightless one opens the same panel, where only the Shield card is used ---------- */
   {
     const { app, url } = await serve(), page = await open(url), panel = () => page.evaluate(() => !document.getElementById('tune').hidden);
     const forest = async () => { await page.evaluate(() => { const b = __holdthat; b.startBattle('duel', { side: 0, map: 'forest' }); b.skipIntro(); b.setManual(true); }); await until(page, () => __holdthat.state.mode === 'play'); };
-    await forest(); await page.keyboard.press('Escape'); await until(page, () => __holdthat.state.mode === 'pause');
-    await page.click('#pause #pauseSettings'); await page.click('#settings .set-tabs [data-tab="feel"]');
-    const offered = await page.evaluate(() => ({ on: __holdthat.tune.ok(), icon: !document.getElementById('feelWhere').classList.contains('off'), here: !!document.querySelector('#settings #feelHost label[data-k="g"]') }));
+    const sets = async () => { if (!(await page.evaluate(() => document.getElementById('tuneSets').open))) await page.click('#tune #tuneSets summary'); };
+    await forest(); await page.keyboard.press('F2'); await until(page, () => !document.getElementById('tune').hidden && !!document.querySelector('#tune label[data-k="g"]'));
+    const offered = await page.evaluate(() => ({ on: __holdthat.tune.ok(), here: !!document.querySelector('#tune #tuneDock label[data-k="g"]'), settings: !document.querySelector('#settings label[data-k]') }));
     // gravity's slider, moved as a hand moves it: the running world's number changes at once
-    await page.evaluate(() => { const i = document.querySelector('#settings label[data-k="g"] input'); i.value = 18; i.dispatchEvent(new Event('input', { bubbles: true })); });
-    const moved = await page.evaluate(() => ({ g: __holdthat.world.gravity, out: document.querySelector('#settings label[data-k="g"] output').textContent, set: document.querySelector('#settings label[data-k="g"]').classList.contains('set'), say: document.querySelector('#settings .tune-card[data-card="fall"] .say').textContent }));
-    check('tune: a forest battle\'s pause menu opens Settings, whose Feel tab is the tuning, said to be used here; gravity\'s slider changes the running world at once and says it in words', offered.on && offered.icon && offered.here && moved.g === 18 && /x as built/.test(moved.out) && moved.set && /^A 20 m fall takes/.test(moved.say), { offered, moved });
-    await page.click('#settings .set-tabs [data-tab="presets"]'); await page.click('#settings .ptile[data-id="b:brutal"]'); const brutal = await page.evaluate(() => ({ v: __holdthat.tune.values(), g: __holdthat.world.gravity }));
+    await page.evaluate(() => { const i = document.querySelector('#tune label[data-k="g"] input'); i.value = 18; i.dispatchEvent(new Event('input', { bubbles: true })); });
+    const moved = await page.evaluate(() => ({ g: __holdthat.world.gravity, out: document.querySelector('#tune label[data-k="g"] output').textContent, set: document.querySelector('#tune label[data-k="g"]').classList.contains('set'), say: document.querySelector('#tune .tune-card[data-card="fall"] .say').textContent }));
+    check('tune: in a forest battle F2 opens the tuning (Settings has none); gravity\'s slider changes the running world at once and says it in words', offered.on && offered.here && offered.settings && moved.g === 18 && /x as built/.test(moved.out) && moved.set && /^A 20 m fall takes/.test(moved.say), { offered, moved });
+    await sets(); await page.click('#tune .ptile[data-id="b:brutal"]'); const brutal = await page.evaluate(() => ({ v: __holdthat.tune.values(), g: __holdthat.world.gravity }));
     check('tune: the Brutal tile puts its own gravity, stagger speed, tank and bot level in force', brutal.g === BRUTAL.g && brutal.v.hurt === BRUTAL.hurt && brutal.v.gas === BRUTAL.gas && brutal.v.botsC === BRUTAL.botsC, { v: brutal.v, g: brutal.g, BRUTAL });
     await page.fill('#tuneName', 'Heavy check'); await page.click('#tuneSave');
     await page.reload(); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 90000 });
     const fresh = await page.evaluate(() => __holdthat.tune.values().hurt);
-    // made the default on the title, a saved set is what the next battle of your own starts with, and what a reload loads
-    await page.click('#title #settingsBtn'); await page.click('#settings .set-tabs [data-tab="presets"]'); const listed = await page.evaluate(() => document.getElementById('presetTiles').textContent);
-    await page.click('#settings .ptile[data-id="s:Heavy check"]'); await page.click('#presetDefault'); await page.click('#settings #settingsClose');
+    // made the default, a saved set is what the next battle of your own starts with, and what a reload loads
+    await forest(); await page.keyboard.press('F2'); await until(page, () => !document.getElementById('tune').hidden); await sets(); const listed = await page.evaluate(() => document.getElementById('presetTiles').textContent);
+    await page.click('#tune .ptile[data-id="s:Heavy check"]'); await page.click('#presetDefault'); await page.keyboard.press('F2');
     await page.reload(); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 90000 });
     await forest(); const back = await page.evaluate(() => ({ g: __holdthat.world.gravity, gas: __holdthat.tune.values().gas, star: null }));
     await page.keyboard.press('F2'); const docked = await until(page, () => !document.getElementById('tune').hidden && !!document.querySelector('#tune label[data-k="g"]'));
     check('tune: a reload puts the rules\' own numbers back; a saved set is a tile, and made the default (★) it is what a reload and the next forest battle start with; F2 opens the cards beside the battle', fresh === GRAV.hurt && /Heavy check/.test(listed) && back.g === BRUTAL.g && back.gas === BRUTAL.gas && docked, { fresh, listed: listed.slice(0, 80), back, docked });
-    await page.keyboard.press('F2'); const shut = !(await panel());
     // As built made the default again: the rules' own from the next reload
-    await page.evaluate(() => { __holdthat.toTitle(); __holdthat.openSettings('title', 'presets'); }); await page.click('#settings .ptile[data-id="b:built"]'); await page.click('#presetDefault'); await page.click('#settings #settingsClose');
+    await sets(); await page.click('#tune .ptile[data-id="b:built"]'); await page.click('#presetDefault');
+    await page.keyboard.press('F2'); const shut = !(await panel());
     // a weightless battle: F2 opens the panel on the Shield card, the one card used there. A slider is moved with its own arrow key, and the page's copy of the rules is read back
     const { TUCK, STRIKE } = await import('../src/sim/constants.js'), { WORDS } = await import('../src/client/words.js'), near = (a, b) => Math.abs(a - b) < 1e-9;
     const nudge = async k => { await page.focus(`#tune label[data-k="${k}"] input`); await page.keyboard.press('ArrowRight'); return page.evaluate(k => +document.querySelector(`#tune label[data-k="${k}"] input`).value, k); };
@@ -341,9 +341,7 @@ async function flowChecks({ browser, check, watch }) {
     if (openW) { await page.click('#tune .tune-tabs button[data-c="swords"]'); limbAt = await nudge('limb'); await page.click('#tune .tune-tabs button[data-c="gas"]'); gasAt = await nudge('gas'); await page.click('#tune .tune-tabs button[data-c="swords"]'); }
     const unused = await page.evaluate(() => { const b = __holdthat, c = document.querySelector('#tune .tune-card[data-card="swords"]'), n = c && c.querySelector('.tc-off'), v = b.tune.values();
       return { off: !!c && c.classList.contains('off'), struck: !!document.querySelector('#tune .tune-tabs button[data-c="swords"].off'), note: n && !n.hidden && n.offsetHeight > 0 ? n.textContent : null, limb: b.C.STRIKE.limb, hurt: b.C.GRAV.hurt, gas: b.C.GRAV.gas, now: { hurt: v.hurt, gas: v.gas } }; });
-    await page.keyboard.press('F2'); await page.keyboard.press('Escape'); await until(page, () => __holdthat.state.mode === 'pause'); await page.click('#pause #pauseSettings'); await page.click('#settings .set-tabs [data-tab="feel"]');
-    const feel = await page.evaluate(() => ({ off: document.getElementById('feelWhere').classList.contains('off'), note: document.getElementById('feelWhereTip').textContent, shield: !!document.querySelector('#settings #feelHost .tune-card[data-card="tuck"]:not(.off)'), swords: !!document.querySelector('#settings #feelHost .tune-card.off[data-card="swords"]') }));
-    check('tune: in a weightless battle the Swords card is struck through and says it is not used, sliders moved on it and on Gas write nothing, the rules\' own stagger speed and tank stay in force, and Feel says only the Shield card is used', unused.off && unused.struck && unused.note === WORDS.feel.cardOff && near(limbAt, STRIKE.limb + 0.5) && unused.limb === STRIKE.limb && gasAt > GRAV.gas && unused.hurt === GRAV.hurt && unused.gas === GRAV.gas && unused.now.hurt === GRAV.hurt && unused.now.gas === GRAV.gas && feel.off && feel.note === WORDS.set.feelPart && feel.shield && feel.swords, { limbAt, gasAt, unused, feel });
+    check('tune: in a weightless battle the Swords card is struck through and says it is not used, sliders moved on it and on Gas write nothing, and the rules\' own stagger speed and tank stay in force', unused.off && unused.struck && unused.note === WORDS.feel.cardOff && near(limbAt, STRIKE.limb + 0.5) && unused.limb === STRIKE.limb && gasAt > GRAV.gas && unused.hurt === GRAV.hurt && unused.gas === GRAV.gas && unused.now.hurt === GRAV.hurt && unused.now.gas === GRAV.gas, { limbAt, gasAt, unused });
     await page.context().close();
     // a lesson is not a battle to tune: F2 there opens nothing, and the lesson's card is as it was. Practice is: the panel opens
     const lesson = async (pg, btns) => { for (const b of btns) await pg.click(b);
@@ -563,7 +561,8 @@ async function flowChecks({ browser, check, watch }) {
     await host.click('#settingsBtn'); await shows(host, 'settings'); const rowOff = await keyRow(host); await host.click('#settingsClose');
     const off = await duel(host);
     check('flow: with the real swing off a duel has no swing, a cut starts no arc and the style key does nothing', off.swing === false && off.hand === 'blade' && !off.arc && off.style === 'medium' && off.set === 'medium' && off.line === 'In hand' && !rowOff, { ...off, rowOff });
-    await host.click('#settingsBtn'); await shows(host, 'settings'); await host.evaluate(() => __holdthat.showTab('hands')); await host.click('#settings #sSwing button[data-v="1"]'); const rowOn = await keyRow(host); await host.click('#settingsClose');
+    // the real swing is no longer a row in Settings: a stored setting turns it on, as one saved before it went does
+    await host.evaluate(() => { __holdthat.SET.swing = 1; }); await host.click('#settingsBtn'); await shows(host, 'settings'); const rowOn = await keyRow(host); await host.click('#settingsClose');
     const on = await duel(host);
     check('flow: with the real swing on a duel has it, a cut puts the blade on an arc, and the style key changes the style', on.swing === true && on.arc && on.style === 'strong' && on.set === 'strong' && on.line === 'In hand · strong' && rowOn, { ...on, rowOn });
     // a room made by a host with the setting on: everyone reads it in the room, and a guest whose own setting is off gets a mirror with the swing

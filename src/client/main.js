@@ -2336,19 +2336,17 @@ $('modes').addEventListener('click', e => { const b = e.target.closest('button')
 // Start: the battle the picked card is, in the picked room with the picked arms
 $('modesStart').addEventListener('click', () => { Audio.init(); Audio.click(); const p = startPlan(MSEL); startBattle(p.battle, p.opts); lockMouse(); });
 
-let settingsReturn = 'title', settingsTab = 'feel';
+let settingsReturn = 'title', settingsTab = 'look';
 // one Settings screen, opened from the title, the pause menu or the multiplayer lobby's pointer (a tab named), and closed back to it.
-// It holds nothing a battle is chosen with: the Play tab is the lobby's room and is there only when the lobby opened it; everywhere else the first tab is Feel
+// It holds nothing a battle is chosen with: the Play tab is the lobby's room and is there only when the lobby opened it; everywhere else the first tab is Look.
+// The tuning (its cards and its sets) is the Tune panel's alone (F2 in a battle of your own); a tab named that is gone (feel, presets, hands) opens Look
 function openSettings(from, tab) { settingsReturn = from; $('setTab-play').hidden = from !== 'mp'; renderMatch(); state.mode = 'settings'; bindingAction = null; $('keyNote').hidden = true; disarmReset(); renderKeymap(); syncSettingsUI(); showOnly('settings'); showTab(tab || settingsTab); $('settings').scrollTop = 0; }
 function showTab(tab) {
-  if (!document.querySelector(`#settings .set-tabs [data-tab="${tab}"]`) || (tab === 'keys' && isTouch) || (tab === 'play' && settingsReturn !== 'mp')) tab = 'feel'; settingsTab = tab;
+  if (!document.querySelector(`#settings .set-tabs [data-tab="${tab}"]`) || (tab === 'keys' && isTouch) || (tab === 'play' && settingsReturn !== 'mp')) tab = 'look'; settingsTab = tab;
   for (const b of $('settings').querySelectorAll('.set-tabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
   for (const p of $('settings').querySelectorAll('.set-pane')) p.hidden = p.dataset.tab !== tab;
-  if (tab === 'feel') TP.mount($('feelHost')); if (tab === 'presets') TP.presets($('presetHost'));
-  // the icon that says where the tuning is used: crossed out in a battle that keeps the rules' own numbers (a weightless one of your own keeps all but the shield's)
-  const off = settingsReturn === 'pause' && !tuneOk(), w = $('feelWhere'); w.hidden = tab !== 'feel' && tab !== 'presets'; w.classList.toggle('off', off); $('feelWhereTip').textContent = off ? (tuneOwn() ? WORDS.set.feelPart : WORDS.set.feelOff) : WORDS.set.feelWhere;
 }
-$('settings').addEventListener('click', e => { const r = e.target.closest('.srow,.tk,.pic,.info,.feel-where'); for (const o of $('settings').querySelectorAll('.tipon')) if (o !== r) o.classList.remove('tipon'); if (r && r.querySelector('.tip')) r.classList.add('tipon'); });
+$('settings').addEventListener('click', e => { const r = e.target.closest('.srow,.info'); for (const o of $('settings').querySelectorAll('.tipon')) if (o !== r) o.classList.remove('tipon'); if (r && r.querySelector('.tip')) r.classList.add('tipon'); });
 $('setTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; showTab(b.dataset.tab); Audio.click(); });
 function closeSettings() { disarmReset(); saveSettings(); Audio.applyVolumes(); renderPlayLine();
   const back = settingsReturn; state.mode = back; showOnly(back);
@@ -2367,13 +2365,14 @@ function syncSettingsUI() {
   $('qualityNote').textContent = WORDS.set.qualityTip({ name: QUALITY[GFX.level].name, scale: QUALITY[GFX.level].scale.toFixed(2), auto: GFX.auto }); for (const b of $('sMute').querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.v === (Audio.muted ? 1 : 0)));
 }
 function applyChosenQuality() { GFX.auto = SET.quality < 0; GFX.lowStreak = GFX.highStreak = 0; applyQuality(SET.quality < 0 ? AUTO_START : SET.quality, 'settings'); }
-const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sGore', 'gore'], ['sPreview', 'preview'], ['sLineHint', 'lineHint'], ['sAutoCatch', 'autoCatch'], ['sTrim', 'trim'], ['sHints', 'hints'], ['sRollKeys', 'rollKeys'], ['sCallouts', 'callouts'], ['sSwing', 'swing'], ['sMusicOn', 'musicOn']];
+// the rows shown (Motion is SET.motion, the motion-sickness switch). Gore, callouts, auto-catch, trim, the roll keys and the real swing are no longer shown: each keeps what is stored (or its default)
+const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sPreview', 'preview'], ['sHints', 'hints'], ['sMusicOn', 'musicOn']];
 $('sSens').addEventListener('input', e => { SET.sens = +e.target.value; $('sSensV').textContent = SET.sens.toFixed(1); });
 $('sPadLook').addEventListener('input', e => { SET.padLook = +e.target.value; $('sPadLookV').textContent = SET.padLook.toFixed(1); });
 $('sFov').addEventListener('input', e => { SET.fov = +e.target.value; $('sFovV').textContent = SET.fov; camera.fov = fitFov(); camera.updateProjectionMatrix(); });
 $('sMusic').addEventListener('input', e => { SET.music = +e.target.value; $('sMusicV').textContent = SET.music; Audio.applyVolumes(); });
 $('sSfx').addEventListener('input', e => { SET.sfx = +e.target.value; $('sSfxV').textContent = SET.sfx; Audio.applyVolumes(); Audio.click(); });
-for (const [id, key] of SEGS) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SET[key] = +b.dataset.v; if (key === 'musicOn') Audio.applyVolumes(); if (key === 'quality') applyChosenQuality(); if (key === 'gore') setGore(SET.gore); if (key === 'swing' || key === 'rollKeys') renderKeymap(); if (key === 'diff') renderPicks(); syncSettingsUI(); Audio.click(); });
+for (const [id, key] of SEGS) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SET[key] = +b.dataset.v; if (key === 'preview') SET.lineHint = SET.preview; if (key === 'musicOn') Audio.applyVolumes(); if (key === 'quality') applyChosenQuality(); if (key === 'gore') setGore(SET.gore); if (key === 'swing' || key === 'rollKeys') renderKeymap(); if (key === 'diff') renderPicks(); syncSettingsUI(); Audio.click(); });
 $('settingsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openSettings('title'); });
 $('pauseSettings').addEventListener('click', () => { Audio.click(); openSettings('pause'); });
 $('settingsClose').addEventListener('click', () => { Audio.click(); closeSettings(); });
@@ -2392,7 +2391,7 @@ function resetToDefaults() {
 $('resetSettings').addEventListener('click', e => { Audio.click(); if (!resetTimer) { e.target.textContent = WORDS.set.resetSure; e.target.classList.add('armed'); resetTimer = setTimeout(disarmReset, 4000); return; } disarmReset(); resetToDefaults(); });
 $('introcard').addEventListener('click', skipIntro);
 /* the room a multiplayer lobby makes (one .match block in Settings, reached only from the lobby's pointer). It writes the same stored settings
-   the Modes screen writes. Bare is guns only and no trim: a flight is a straight line, and nothing but a surface changes it */
+   the Modes screen writes */
 const LOBBY_TEAM_MAX = () => 40;
 function renderMatch() {
   document.body.dataset.arms = SET.arms;
@@ -2406,8 +2405,7 @@ function renderMatch() {
     `<div class="srow"><label>${ico('arms')}<span>${S.arms}</span></label>${seg('arms', Object.fromEntries(Object.entries(LOADOUTS).map(([k, l]) => [k, l.name])), SET.arms)}</div>` +
     (picks ? `<div class="srow" tabindex="0"><label>${ico('arms')}<span>${S.myArms}</span></label>${seg('myArms', Object.fromEntries(picks), myPick(SET))}<span class="tip">${S.myArmsTip}</span></div>` : '') +
     `<div class="srow"><label>${ico('ropes')}<span>${S.ropes}</span></label>${seg('lines', S.ropesOpts, Object.hasOwn(S.ropesOpts, SET.lines) ? SET.lines : 'on')}</div>` +
-    `<div class="srow"><label>${ico('teams')}<span>${S.teams}</span></label><div class="steppers">${side(0, S.yours)}${side(1, S.theirs)}</div></div>` +
-    `<div class="srow" tabindex="0"><label>${ico('kit')}<span>${S.kit}</span></label><div class="seg wrap" data-k="preset"><button data-v="bare">${S.kits.bare}</button><button data-v="full">${S.kits.full}</button></div><span class="tip">${S.kitTip}</span></div>`;
+    `<div class="srow"><label>${ico('teams')}<span>${S.teams}</span></label><div class="steppers">${side(0, S.yours)}${side(1, S.theirs)}</div></div>`;
   renderPicks();
 }
 document.addEventListener('click', e => {
@@ -2418,7 +2416,6 @@ document.addEventListener('click', e => {
   else if (seg && seg.dataset.k === 'arms') SET.arms = b.dataset.v;
   else if (seg && seg.dataset.k === 'myArms') SET.myArms = b.dataset.v;
   else if (seg && seg.dataset.k === 'lines') SET.lines = b.dataset.v;
-  else if (seg && seg.dataset.k === 'preset') { if (b.dataset.v === 'bare') { SET.arms = 'guns'; SET.lines = 'off'; SET.trim = 0; SET.map = 'sphere'; } else { SET.lines = 'on'; SET.arms = DEFAULT_ARMS; SET.trim = 1; } }
   saveSettings(); renderMatch();
 });
 renderMatch();

@@ -6,7 +6,7 @@
 // Not here: the briefings in src/sim/battles.js (the MCP server reads them too; only the tips that name a key have their
 // forms here), the long line of an action in keys.js (its tooltip in Settings > Keys), and the static markup of index.html.
 import { KEY, keyName, kbd, kbdMove, padName, touchName, input } from './keys.js';
-import { GRAV, MIXED } from '../sim/index.js';
+import { GRAV } from '../sim/index.js';
 
 export const form = () => input.pad ? 'pad' : input.touch ? 'touch' : 'key';
 // say(entry, a, as): the entry in the form in hand, or in the form named
@@ -397,55 +397,43 @@ export const WORDS = {
     charge: all(() => `hold ${kbd('push')} to charge · ${kbd('help')} keys`),
   },
   // the tuning panel (tunepanel.js): a battle of your own in a room with gravity. The cards' and the numbers' own words are in tune.js
-  // the one Settings screen: its tabs, and a word or two for each control. What a control does is said in its tooltip (tip), seen on hover or focus
+  // the one Settings screen: its tabs, and a word or two for each control; a tooltip (tip) is a few words or nothing
   set: {
-    heading: 'Settings', back: 'Back', reset: 'Reset', resetSure: 'Again to reset', here: 'Kept in this browser only. Reset puts every setting back.',
-    tabs: { play: 'Play', feel: 'Feel', presets: 'Presets', look: 'Look', screen: 'Screen', sound: 'Sound', hands: 'Hands', keys: 'Keys' },
-    // the bots' skill, one name everywhere: the stored values are the same 0, 1, 2 as before (SET.diff, the giants' pick, a level in Feel)
-    bots: 'Bots', levels: ['Easy', 'Even', 'Hard'], room: 'Room', arms: 'Arms', myArms: 'Your arms', myArmsTip: `What you carry in a Mixed battle. Changed in a battle, it is in your hands in the first ${MIXED.swapFor} seconds of a suit, and otherwise comes with your next suit.`, ropes: 'Ropes', ropesOpts: { on: 'On', off: 'Off', endless: 'Endless' }, teams: 'Teams', yours: 'Yours', theirs: 'Theirs', auto: 'Auto',
-    kit: 'Kit', kits: { bare: 'Bare', full: 'Full kit' }, kitTip: 'Bare: guns only, no ropes, no trim, The Sphere: a flight is a straight line. Full kit: everything on.',
-    mouse: 'Aim', stick: 'Stick', fov: 'View', invert: 'Invert Y', shake: 'Shake', shakeTip: 'The camera kicks and shakes with a push, a hit, a landing.',
-    quality: 'Quality', qualities: ['Auto', 'Low', 'Medium', 'High'], qualityTip: a => a && a.name ? `Now ${a.name} at ${a.scale}x scale${a.auto ? ' (auto)' : ''}.` : 'Auto picks for this machine.',
-    gore: 'Gore', goreTip: 'Blood and torn bodies when a giant eats. Off: dust, and every body stays whole.', hints: 'Hints', callouts: 'Callouts', calloutsTip: 'Big words for a great moment: Giant down, Air kill.',
-    ropeRing: 'Rope ring', ropeRingTip: 'Where a rope would catch: the crosshair and a ring.', landRing: 'Land ring', landRingTip: 'Where a push or a drift will land you.',
-    music: 'Music', effects: 'Effects', mute: 'Mute', muteTip: 'Every sound off, until you turn it back on.',
-    catch: 'Auto-catch', trim: 'Trim', roll: 'Roll keys', swing: 'Real swing', defaultKeys: 'Default keys',
-    // Feel: which battles the tuning is used in, said by an icon; its tooltip
-    feelWhere: 'Used in battles of your own. Shield works in any room; the other cards need a room with gravity. Online battles keep the rules\' own numbers.',
-    feelOff: 'Not used in this battle: it is online or a lesson.',
-    feelPart: 'This battle is weightless: only the Shield card is used. The other cards need a room with gravity.',
+    heading: 'Settings', back: 'Back', reset: 'Reset', resetSure: 'Again to reset', here: 'Saved in this browser.',
+    tabs: { play: 'Play', look: 'Look', screen: 'Screen', sound: 'Sound', keys: 'Keys' },
+    // the bots' skill, one name everywhere: the stored values are the same 0, 1, 2 as before (SET.diff, the giants' pick, a level in Tune)
+    bots: 'Bots', levels: ['Easy', 'Even', 'Hard'], room: 'Room', arms: 'Arms', myArms: 'Your arms', myArmsTip: 'What you carry in a Mixed battle.', ropes: 'Ropes', ropesOpts: { on: 'On', off: 'Off', endless: 'Endless' }, teams: 'Teams', yours: 'Yours', theirs: 'Theirs', auto: 'Auto',
+    mouse: 'Aim', stick: 'Stick', fov: 'View', invert: 'Invert Y', motion: 'Motion', motionTip: 'Off: no shake, steadier view.',
+    quality: 'Quality', qualityTip: a => a && a.name ? `Now ${a.name} at ${a.scale}x${a.auto ? ' (auto)' : ''}.` : 'Auto picks for this machine.',
+    hints: 'Hints', rings: 'Rings', ringsTip: 'Where a rope catches and you land.',
+    music: 'Music', effects: 'Effects', mute: 'Mute', defaultKeys: 'Default keys',
   },
-  // Feel: a short name for each of tune.js's knobs (its long label and what it does are the tooltip), and each card's
+  // Tune: a short name for each of tune.js's knobs (its longer name is the tooltip), and each card's
   feel: {
-    cardOff: 'Not used in this weightless battle. These numbers need a room with gravity.',
+    cardOff: 'Not used without gravity.',
     cards: { fall: 'Fall', ropes: 'Ropes', gas: 'Gas', hurt: 'Hurt', roll: 'Roll', swords: 'Swords', tuck: 'Shield', giants: 'Giants', bots: 'Bots' },
-    names: { g: 'Gravity', jump: 'Jump', walk: 'Walk', air: 'Air steer', airmax: 'Steer budget', pull: 'Pull', kick: 'Catch kick', soft: 'Top speed', rope: 'Reach', refire: 'Reload',
-      miss: 'Miss cost', power: 'Pull fade', pullMost: 'Two-rope pull', hard: 'Speed cap', breakG: 'Snap turn', near: 'Hold zone', landFrom: 'Brake from', landSpeed: 'Brake to',
+    names: { g: 'Gravity', jump: 'Jump', walk: 'Walk', air: 'Air steer', airmax: 'Steer limit', pull: 'Pull', kick: 'Catch kick', soft: 'Top speed', rope: 'Reach', refire: 'Reload',
+      miss: 'Miss wait', power: 'Pull fade', pullMost: 'Two-rope pull', hard: 'Max speed', breakG: 'Snap turn', near: 'Hold range', landFrom: 'Brake from', landSpeed: 'Brake to',
       gas: 'Tank', refill: 'Refill', hurt: 'Stagger', hurtLegs: 'Legs', hurtFull: 'Down', stagger: 'Stagger time',
-      rollBefore: 'Early tuck', rollAfter: 'Late tuck', rollKeep: 'Speed kept', rollMost: 'Too fast', rollLock: 'Lockout', rollTicks: 'Roll time', rollBurst: 'Burst', rollR: 'Ball size', rollSmall: 'Small for', rollCd: 'Cooldown', rollGround: 'Roll length',
-      sword: 'Length', limb: 'Bite', decide: 'Takedown', fly: 'Run-in', reelFor: 'Reel', giantCut: 'Neck cut', clashWindow: 'Clash time', cutWindup: 'Windup', tapTicks: 'Tap',
-      tuckCone: 'Cover', tuckShove: 'Shove', tuckMg: 'Machine gun', tuckSpin: 'Turn', tuckLift: 'Held up',
-      fury: 'Fury', sight: 'Sight', sprint: 'Sprint', reach: 'Arms', hold: 'Hold', fell: 'Tree tearing', count: 'Count',
-      botsK: 'Level', botsC: 'Level', early: 'Timing', misjudge: 'Let-go', commit: 'Commit', feint: 'Feint', cruise: 'Height', low: 'Gas kept' },
+      rollBefore: 'Early tuck', rollAfter: 'Late tuck', rollKeep: 'Speed kept', rollMost: 'Too fast', rollLock: 'Miss wait', rollTicks: 'Roll time', rollBurst: 'Burst', rollR: 'Ball size', rollSmall: 'Small time', rollCd: 'Cooldown', rollGround: 'Roll length',
+      sword: 'Length', limb: 'Hurt speed', decide: 'Down speed', fly: 'Charge speed', reelFor: 'Reel time', giantCut: 'Neck cut', clashWindow: 'Clash time', cutWindup: 'Windup', tapTicks: 'Tap',
+      tuckCone: 'Cover', tuckShove: 'Shove', tuckMg: 'Gun shove', tuckSpin: 'Spin', tuckLift: 'Lift',
+      fury: 'Fury', sight: 'Sight', sprint: 'Sprint', reach: 'Arms', hold: 'Hold', fell: 'Tree pull', count: 'Count',
+      botsK: 'Level', botsC: 'Level', early: 'Timing', misjudge: 'Mistakes', commit: 'Commit', feint: 'Feint', cruise: 'Height', low: 'Gas kept' },
     // the small pictures' bars
     meter: { pull: 'Pull', tank: 'Tank', ground: 'Ground', perch: 'Perch', jump: 'Jump', body: 'Body', window: 'Tuck', cover: 'Cover', shove: 'Shot', mgShove: 'Machine gun' },
-    advanced: 'Advanced', reset: 'Reset',
+    advanced: 'More', reset: 'Reset',
     // which side's bots are stronger, as arrows to the side columns (left: the first side): the whole label is the tooltip
     strong: { kestrel: '◀', even: '=', condor: '▶' }, link: '🔗',
   },
-  // Presets: the tiles, the one made the default marked with a star
-  presets: { save: 'Save', name: 'Name', makeDefault: '★ Make default', rename: 'Rename', del: 'Delete', sure: 'Sure?', copy: 'Copy', copied: 'Copied' },
+  // the sets, at the foot of the Tune panel: the tiles, the one made the default marked with a star
+  presets: { heading: 'Sets', save: 'Save', name: 'Name', makeDefault: '★ Default', rename: 'Rename', del: 'Delete', sure: 'Sure?', copy: 'Copy', copied: 'Copied' },
   tune: {
-    open: 'Tune', eyebrow: 'Tuning · this battle', heading: 'Tune', done: 'Done',
-    how: 'Open a card and move a slider: the battle changes at once. The white notch on each scale is the rules\' own number; a dot marks one you changed. A reload puts the rules\' own back; My sets keeps what you like.',
+    heading: 'Tune', done: 'Done',
     under: a => a && a.v != null ? `< ${a.v} m/s · ${a.h} m` : '<', from: a => a && a.v != null ? `${a.v} m/s · ${a.h} m` : '',
-    off: 'Tuning works in a battle of your own, not in a lesson.',
-    whole: 'Whole set', thisCard: 'This card', reset: 'Reset', more: a => `More${a && a.n ? ` (${a.n})` : ''}`, changed: a => a && a.n ? `${a.n} changed` : '', was: a => `was ${a && a.v != null ? a.v : 'as built'}`,
-    run: 'Running', held: 'Paused', speed: 'Full speed|Half|Quarter', gore: 'Gore on|Gore off', watch: 'Watch the bots', watching: 'Watching', prev: 'Previous', next: 'Next', free: 'Free camera',
-    score: 'Score while you watch', scoreRow: 'Hits|Downs|Fell', level: 'Level',
-    botsBoth: 'Both sides: the rules keep one table of what a bot can do, so these move every bot (each level keeps its own step from the middle one).',
-    mine: 'My sets', mineWhat: 'Keep numbers you like under a name. They stay in this browser.', name: 'A name for these numbers', save: 'Save', load: 'Load', del: 'Delete', sure: 'Sure?', none: 'Nothing saved yet.',
-    copy: 'Copy', copyWhat: 'One line to paste to the agent, and a link that opens the sandbox\'s forest with these numbers.', copyLine: 'Copy line', copyLink: 'Copy sandbox link', copied: 'Copied', nothing: 'Nothing changed: the rules\' own numbers.',
+    off: 'Tune works in your own battles.',
+    run: 'Running', held: 'Paused', speed: 'Full speed|Half|Quarter', watch: 'Watch the bots', watching: 'Watching', prev: 'Previous', next: 'Next', free: 'Free camera',
+    score: 'Score', scoreRow: 'Hits|Downs|Fell', copyLink: 'Copy sandbox link',
   },
 };
 /* The key card (Help), and the one list of what a player can do: every action once, with the two or three words that say what it does.
