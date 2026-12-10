@@ -3,6 +3,13 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.24.0', date: '2026-12-10', items: [
+    'Grabbed? Hold the move keys: you twist free in about a second.',
+    'When a grip ends, nobody can freeze anybody for a moment.',
+    'In a grip you always see the other pilot, even held from behind.',
+    'Settings in four short tabs.',
+    'Shorter words everywhere, and one hint at a time.',
+  ] },
   { v: '0.23.0', date: '2026-12-10', items: [
     'A grab joins you to the other suit at the hand: the two of you move and turn as one body.',
     'Grabbed, your view turns with the pair and steps back so you see who holds you, with a HELD BY bar and a red edge on the side the grip comes from.',
