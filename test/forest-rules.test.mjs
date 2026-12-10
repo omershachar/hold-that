@@ -225,11 +225,11 @@ test('the hash sees a hand that is waiting and a stagger', () => {
   const { w, s } = pilotAt(0, 10, 0), h = stateHash(w); s.handT[0] = 5; assert.notEqual(stateHash(w), h); s.handT[0] = 0; assert.equal(stateHash(w), h); s.stunT = 40; assert.notEqual(stateHash(w), h);
 });
 
-test('under gravity a pilot with frozen legs still fires a rope and is pulled by it; frozen arms fire none, and in a weightless room frozen legs still fire none', () => {
+test('under gravity a pilot with frozen legs still fires a rope and is pulled by it; frozen arms fire none, and in a weightless room frozen legs fire one too', () => {
   const t = trunkOf(forest()), fire = (w, s) => { const at = V3(t.c.x, 30, t.c.z); s.pos.set(t.c.x + 20, 30, t.c.z); s.vel.set(0, 0, 0); const d = at.clone().sub(V3(s.pos.x, s.pos.y + EYE, s.pos.z)).normalize(); ticks(w, 3, c => { c.aim = d.toArray(); c.line = 1; }); return s.line; };
   let { w, s } = pilotAt(0, 30, 0); s.fr.legs = true; const l = fire(w, s); assert.ok(l, 'legs frozen: the rope is out'); assert.ok(s.vel.x < -1, `and it pulls toward the trunk: ${s.vel.x}`);
   ({ w, s } = pilotAt(0, 30, 0)); s.fr.arms = true; assert.equal(fire(w, s), null, 'arms frozen: no rope');
-  const z = createWorld({ battle: 'duel', seats: [0], seed: 7 }), p = z.pilots[0].soldier; p.fr.legs = true; bind(z); assert.equal(canLineOf(p), false, 'weightless: frozen legs still keep the rope in');
+  const z = createWorld({ battle: 'duel', seats: [0], seed: 7 }), p = z.pilots[0].soldier; p.fr.legs = true; bind(z); assert.equal(canLineOf(p), true, 'weightless: frozen legs fire a rope as well');
 });
 
 // a pilot 30 m up, at rest, on a rope to a point 30 m along the open line between the gates, held for n ticks with the move keys at my

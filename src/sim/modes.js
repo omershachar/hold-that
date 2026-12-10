@@ -199,7 +199,7 @@ function homeFlag(f, what, by) {
   f.state = 'home'; f.carrier = null; f.pos.copy(f.home); f.vel.set(0, 0, 0);
   emit('flag', { side: f.side, what, by: by ? by.id : -1 });
 }
-function dropFlag(s) {
+export function dropFlag(s) {
   const f = s.carry; if (!f) return; s.carry = null; s.load = 0;
   f.state = 'loose'; f.carrier = null; f.droppedT = W.time; f.vel.copy(s.vel); f.noCatch = s.id; f.noCatchT = W.time + 0.8;
   emit('flag', { side: f.side, what: 'dropped', by: s.id });

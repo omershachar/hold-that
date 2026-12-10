@@ -161,6 +161,6 @@ test('a suit its pilot leaves with a grenade in hand has the gun in hand on the 
 test('a pilot who takes over another soldier leaves the suit he was in with the gun in hand, not the grenade', () => {
   const w = createWorld({ battle: 0, seats: [0], seed: 5, arms: 'grenadier' }), a = w.pilots[0].soldier;
   look(w, [0, 0, -1], { swap: true }); step(w); look(w, [0, 0, -1], { swap: true }); step(w); assert.equal(a.hand, 'grenade');
-  bind(w); freezePart(a, 'arms', null); run(w, 1.5); look(w, [0, 0, -1], { takeover: true }); step(w);
+  bind(w); freezePart(a, 'torso', null); run(w, 1.5); look(w, [0, 0, -1], { takeover: true }); step(w);
   assert.notEqual(w.pilots[0].soldier, a, 'in another suit'); step(w); assert.equal(a.hand, 'gun'); assert.equal(a.pilot, null);
 });

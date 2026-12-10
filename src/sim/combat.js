@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import { R, V3, EYE, TUNE, TUCK, SHOT, MASS, GATE_Z, GUARD, GRAV, M24, STAR, dcos, dacos } from './constants.js';
 import { W, emit, gauss } from './ctx.js';
 import { rayEnv, raySphere, applyImpulse } from './physics.js';
-import { arenaOut } from './modes.js';
+import { arenaOut, dropFlag } from './modes.js';
+import { disarm } from './weapons.js';
+import { releaseLine } from './line.js';
 
 const _v = V3(), _l = V3(), _q = new THREE.Quaternion(), _d = V3(), _o = V3(), _aim = V3();
 
@@ -127,7 +129,10 @@ export function freezePart(s, part, shooter) {
     s.full = true; s.fr.head = s.fr.torso = s.fr.arms = s.fr.legs = true; s.grab = false; s.crawl = null; s.tucked = false;
     if (shooter && shooter !== s) { shooter.kills++; const ps = pilotStats(shooter); if (ps) ps.kills++; }
   }
-  if (s.fr.arms) s.disabled = true; // cannot aim the gun any more
+  // frozen arms: under gravity the suit is Out, as it always was. Weightless he stays in the fight with nothing in his hands: every weapon gone, the ropes and a flag let go, a guard or a swing dropped,
+  // and only his legs to push with until the arms thaw (ARMS.thaw) and he fetches more from his crate (crate.js). Holding a body, a gun or a surface stops by itself: those read fr.arms
+  if (s.fr.arms && !s.full) { if (W.gravity) s.disabled = true; else if (part === 'arms') { s.armsT0 = W.time; disarm(s); lowerGuard(s); s.arc = null; s.windT = -1; s.cutT = -1; s.cutAim = null; s.swing = null; s.whip = null;
+    for (const l of [s.line2, s.line]) if (l) releaseLine(s, false, l); if (s.carry) dropFlag(s); } }
   if (s.fr.legs) s.grab = s.grab && !!s.contact;
   const wasOut = s.outT != null; if ((s.full || s.disabled) && !wasOut) s.outT = W.time;
   emit('freeze', { id: s.id, part, full: s.full, by: shooter ? shooter.id : -1, at: s.pos.toArray() });
@@ -136,6 +141,8 @@ export function freezePart(s, part, shooter) {
 }
 
 // frozen legs come back on their own, counted from the last new freeze: more shots on the shield don't restart it. A locked suit keeps them until it thaws whole, and legs with a blade in them (spiked: blade.js) until the suit is issued again
+// frozen arms in a weightless room come back on their own ARMS.thaw seconds after they froze, and still empty (combat.freezePart). A locked suit keeps them until it thaws whole
+export function thawArms(s, after) { if (s.fr.arms && !s.full && !s.disabled && !s.dormant && W.time - s.armsT0 >= after) { s.fr.arms = false; emit('thaw', { id: s.id, part: 'arms' }); } }
 export function thawLegs(s, after) { if (s.fr.legs && !s.full && !s.dormant && !s.spiked && W.time - s.hitT > after) { s.fr.legs = false; emit('thaw', { id: s.id, part: 'legs' }); } }
 
 // a bot's eye: where it would put the shot, written into its command. Error grows with distance and target speed; the gun's own spread comes on top, as for anyone. Returns false if it held fire

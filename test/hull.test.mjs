@@ -102,7 +102,7 @@ test('a battle on the hull replays to the same hash from its seed, and a mirror 
 });
 
 test('the Sphere, the Steel Cube and the Deep hash after 600 ticks exactly as they did before the hull', () => {
-  // (the Sphere's drill was taken again when a shot stopped by tucked legs came to shove their holder, it was 3aa63283. taken again when every shot came to kick the body it hits, constants.SHOT: the Sphere's and the Steel Cube's drills and fights and the Deep's fight were 0c3848f9, 2eca0216, 2da91cec, 0936b41a, ce3fbe93)
-  for (const [o, want] of [[{ battle: 0, seed: 11, map: 'sphere' }, '3cb8c45c'], [{ battle: 0, seed: 11, map: 'steel' }, '6dc1c999'], [{ battle: 'tdm', team: 6, seed: 5, map: 'sphere' }, '2a07a4fb'], [{ battle: 'tdm', team: 6, seed: 5, map: 'steel' }, '829fc83b'], [{ battle: 'tdm', team: 6, seed: 5, map: 'deep' }, 'b6b07eee']]) { // (six a side: the team fight's size when these were taken)
+  // (the Sphere's drill was taken again when a shot stopped by tucked legs came to shove their holder, it was 3aa63283. taken again when every shot came to kick the body it hits, constants.SHOT: the Sphere's and the Steel Cube's drills and fights and the Deep's fight were 0c3848f9, 2eca0216, 2da91cec, 0936b41a, ce3fbe93. The two drills taken again when frozen arms stopped being an Out and took the weapons instead, combat.freezePart: they were 3cb8c45c and 6dc1c999)
+  for (const [o, want] of [[{ battle: 0, seed: 11, map: 'sphere' }, '1265d612'], [{ battle: 0, seed: 11, map: 'steel' }, 'ffc8aeea'], [{ battle: 'tdm', team: 6, seed: 5, map: 'sphere' }, '2a07a4fb'], [{ battle: 'tdm', team: 6, seed: 5, map: 'steel' }, '829fc83b'], [{ battle: 'tdm', team: 6, seed: 5, map: 'deep' }, 'b6b07eee']]) { // (six a side: the team fight's size when these were taken)
     const w = createWorld({ ...o, pilots: 0 }); for (let i = 0; i < 600; i++) step(w); assert.equal(stateHash(w), want, `${o.map} ${o.battle}`); }
 });

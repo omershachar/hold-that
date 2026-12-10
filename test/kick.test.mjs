@@ -27,7 +27,7 @@ test('a shot that freezes nothing, on a part already frozen, kicks him just the 
 test('a suit holding a wall takes the shots on his arms and legs and does not move', () => {
   const { a, b } = room(); b.grab = true; b.contact = { n: V3(0, 0, 1) };
   for (const p of [[0.45, 0, 0], [0, -0.6, 0]]) shoot(a, p);
-  assert.equal(b.vel.length(), 0); assert.equal(b.spin.length(), 0); assert.ok(b.disabled, 'the hits froze him and he still held on');
+  assert.equal(b.vel.length(), 0); assert.equal(b.spin.length(), 0); assert.ok(b.fr.arms && b.fr.legs && !b.disabled, 'the hits froze him and he still held on');
 });
 
 test('a shot off his middle turns him, and one through it does not', () => {

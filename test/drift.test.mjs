@@ -25,9 +25,9 @@ test('rejoining while your frozen body waits to shatter brings you back too', ()
   assert.ok(inPlay(p.soldier));
 });
 
-test('rejoining with only the arms frozen, also on its way to shatter, brings you back too', () => {
+test('a Drifter with only its arms frozen is still in play, not on its way to shatter, and rejoining it brings you back in it', () => {
   const { w, p } = drift(); const s = p.soldier;
-  setPilotConnected(w, 0, false); freezePart(s, 'arms', null); assert.ok(s.disabled && !s.full && s.shatterAt != null);
+  setPilotConnected(w, 0, false); freezePart(s, 'arms', null); assert.ok(s.fr.arms && !s.disabled && !s.full && s.shatterAt == null);
   setPilotConnected(w, 0, true); run(w, 3);
   assert.ok(inPlay(p.soldier));
 });

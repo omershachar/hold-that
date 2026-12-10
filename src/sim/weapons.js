@@ -34,9 +34,12 @@ export const DEV_LOADOUTS = { twin: { name: 'Two swords', carries: ['blade'], ha
 export const GRAVITY_ARMS = 'twin';
 // what only the star of a star world carries (createWorld's `star`, constants.STAR): the rifle, the gun, the blade and grenades. No menu, command or world's `arms` can ask for it
 export const STAR_LOADOUTS = { star: { name: 'Star', carries: ['m24', 'gun', 'blade', 'grenade'], hand: 'm24', grenades: 3 } };
+// what a suit carries after frozen arms took his weapons off him (combat.freezePart): nothing, until his side's crate (crate.js) or a respawn issues him a loadout. No menu, command or world can ask for it
+export const BARE = 'bare';
+const BARE_LOADOUT = { name: 'Nothing', carries: [], hand: null };
 // the loadout a soldier fights with: its own in a mixed battle (`s.arms`), the world's anywhere else, and the world's when no soldier is named
 export const armsOf = (w, s) => (s && s.arms) || w.arms;
-export const loadoutOf = (w, s) => { const id = armsOf(w, s); return LOADOUTS[id] || DEV_LOADOUTS[id] || (s && w.star === s.id && STAR_LOADOUTS[id]) || LOADOUTS[DEFAULT_ARMS]; };
+export const loadoutOf = (w, s) => { const id = armsOf(w, s); if (id === BARE && s) return BARE_LOADOUT; return LOADOUTS[id] || DEV_LOADOUTS[id] || (s && w.star === s.id && STAR_LOADOUTS[id]) || LOADOUTS[DEFAULT_ARMS]; };
 export const isTwin = w => !!loadoutOf(w).twin;
 export const carries = (w, weapon, s) => loadoutOf(w, s).carries.includes(weapon);
 // the firearm a soldier's loadout carries (WEAPONS' `gun: true`: the flash gun or the M24), or null: what a bot shoots with and goes back to when a fight opens up
@@ -77,10 +80,13 @@ export const WEAPONS = {
   },
 };
 
-// a fresh suit: what the battle's loadout issues (in a mixed battle, the soldier's own, chosen here), with its main weapon in hand and the blade, if any, on the back
-export function issueLoadout(s, w = W) {
+// a fresh suit: what the battle's loadout issues (in a mixed battle, the soldier's own, chosen here), with its main weapon in hand and the blade, if any, on the back.
+// `id`: the loadout he took at his crate (crate.js) instead, his own until he is issued again; anywhere else a suit of an unmixed battle goes back to the battle's
+export function issueLoadout(s, w = W, id = null) {
   if (w.star === s.id) s.arms = w.starArms; // (the star keeps its own arms through every issue)
+  else if (id) { s.arms = id; s.armsT = w.time; }
   else if (isMixed(w)) { s.arms = dealOf(w, s); s.armsT = w.time; }
+  else if (s.arms) s.arms = null;
   const L = loadoutOf(w, s);
   s.blade = !s.zombie && L.carries.includes('blade'); s.blade2 = s.blade && !!L.twin;
   s.hand = s.zombie ? null : L.hand === 'blade' && !s.blade ? null : L.hand; s.stowed = false; s.prev = null;
@@ -117,4 +123,9 @@ export function botHand(s) {
 export const asIssued = (s, w = W) => { const L = loadoutOf(w, s); return s.blade === L.carries.includes('blade') && s.grenades === (L.grenades || 0); };
 // the hand is empty when its weapon is gone: fall back to whatever is left
 // (stowed: the hand stays empty, and what comes back out is the first weapon still carried, where the one put away is the one that went)
+// frozen arms in a weightless room: every weapon he carries is gone, nothing is left in the hand, and he carries nothing (BARE) until he is issued again. What he was issued is kept (armsWas), for a bot's way back to its crate
+export function disarm(s, w = W) {
+  if (s.arms !== BARE) s.armsWas = armsOf(w, s); s.arms = BARE;
+  s.hand = null; s.blade = s.blade2 = false; s.grenades = 0; s.stowed = false; s.handWas = null; s.prev = null;
+}
 export function afterLosing(s) { const list = loadoutOf(W, s).carries.filter(k => WEAPONS[k].has(s)); if (s.stowed) { if (s.handWas && !WEAPONS[s.handWas].has(s)) s.handWas = list[0] || 'gun'; return; } s.hand = list[0] || null; }

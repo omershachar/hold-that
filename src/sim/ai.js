@@ -2,7 +2,7 @@
 // enemy commander that assigns toon roles, chases what it sees and can be fooled.
 // A bot's brain does one thing to the world: it fills in a command, the same one a pilot sends, and world.js applies it the same way. It reads what it likes and touches nothing.
 import * as THREE from 'three';
-import { H, GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, EYE, PUSH_MIN, PUSH_MAX, CHARGE_TIME, PILOT_CRAWL, KICK_POWER, TRIM, TUNE, BLADE, swordOf, ropeRangeOf, trimAccOf, whipOf, ARC, stylesOf, WHIP, LINE, STEP, SWING, HOLD, STAR, GRENADE, MG, V3, clamp, quatFromUpFwd, dsin, dcos, sq } from './constants.js';
+import { H, GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, EYE, PUSH_MIN, PUSH_MAX, CHARGE_TIME, PILOT_CRAWL, KICK_POWER, TRIM, TUNE, BLADE, swordOf, ropeRangeOf, trimAccOf, whipOf, ARC, stylesOf, WHIP, LINE, STEP, SWING, HOLD, STAR, GRENADE, MG, CRATE, V3, clamp, quatFromUpFwd, dsin, dcos, sq } from './constants.js';
 import { WAIST_GAPS } from './battles.js';
 import { W, rand, gauss, log } from './ctx.js';
 import { canLine } from './line.js';
@@ -10,7 +10,8 @@ import { pushExit, nearestSurface, los, blockingStar, nearestStar, bodyInReach, 
 import { isActive, aiAim } from './combat.js';
 import { canMount, gunOnFriend } from './mg.js';
 import { armedBody, chainOpen, chopSign, arcTicks } from './blade.js';
-import { firearmOf, armsOf, carries } from './weapons.js';
+import { firearmOf, armsOf, carries, LOADOUTS, MIXED } from './weapons.js';
+import { crateAt, atCrate, isBare, takeable } from './crate.js';
 import { join, blockOf, dissolve } from './formation.js';
 import { REVIVE_REACH } from './modes.js';
 import { forestThink } from './forestbot.js';
@@ -25,7 +26,7 @@ const roomK = () => H / 60;
 /* ---- what a brain writes: one command per soldier, reused, so a tick allocates nothing for it ---- */
 // (s.q is the command's q times a half turn about Y: this is that half turn, the other way)
 const FLIP_BACK = new THREE.Quaternion(0, -1, 0, 0), _cq = new THREE.Quaternion();
-export const botCommand = () => ({ q: [0, 1, 0, 0], aim: [0, 0, -1], move: [0, 0], grab: false, fire: false, tuck: false, charge: 0, autoCatch: false, trim: true, push: null, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, use: false, line: 0, guard: false });
+export const botCommand = () => ({ q: [0, 1, 0, 0], aim: [0, 0, -1], move: [0, 0], grab: false, fire: false, tuck: false, charge: 0, autoCatch: false, trim: true, push: null, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, use: false, take: null, line: 0, guard: false });
 const setAim = (c, v) => { c.aim[0] = v.x; c.aim[1] = v.y; c.aim[2] = v.z; };
 const setPose = (c, q) => { _cq.copy(q).multiply(FLIP_BACK); c.q[0] = _cq.x; c.q[1] = _cq.y; c.q[2] = _cq.z; c.q[3] = _cq.w; };
 const noMove = c => { c.move[0] = c.move[1] = 0; };
@@ -823,6 +824,18 @@ function gunHands(s) {
   if (!t || !(W.time < (s.ai.burstT || 0)) || g.heat >= MG.bot.hot) return; if (!isActive(t) || !los(g.muzzle, t.pos)) { s.ai.gunAt = null; return; } // (Out, or gone behind something: the burst is over)
   setAim(c, gunAimAt(s, g, t, _g1)); if (!gunOnFriend(s, g, _g1)) c.fire = true;
 }
+/* a bot with nothing to fight with (frozen arms took it all: combat.freezePart) goes back to its own crate (crate.js) and takes what it was issued, then goes on with the fight.
+   On its own gate wall it goes hand over hand to the crate, from anywhere else it flies there. True: the crate has this think. Its arms frozen, it is already on its way: its legs still push */
+const _cr = V3(), _cg = V3();
+const crateArms = s => takeable(W, s, s.armsWas) ? s.armsWas : LOADOUTS[W.arms] && !LOADOUTS[W.arms].mixed ? W.arms : MIXED.deal[0];
+// every tick, not a think at a time: one flying past its crate takes from it as it goes by, as a pilot holding Grab would
+function crateHands(s) { if (isBare(s) && !s.fr.arms && !s.zombie && !s.orb && atCrate(W, s)) { const c = s.ai.cmd; c.grab = true; c.take = crateArms(s); } }
+function toCrate(s) {
+  if (!isBare(s) || s.zombie || s.orb) return false; const at = crateAt(W, s.army.side, _cr); if (!at) return false; const c = s.ai.cmd, z = GATE_Z[s.army.side], f = Math.sign(z);
+  const goal = (s.ai.crate || (s.ai.crate = V3())).set(at.x, at.y, z - f * (R + 0.05)); s.ai.goal = goal; s.ai.arrive = CRATE.reach - 1;
+  if (s.contact && s.contact.n.z * -f > 0.9 && Math.abs(s.pos.z - goal.z) < 1) { const d = s.pos.distanceTo(goal); if (d <= s.ai.arrive) noMove(c); else crawlOn(s, _cg.subVectors(goal, s.pos).divideScalar(d)); return true; } // on its own gate wall: along it
+  seek(s, goal, s.ai.arrive); return true;
+}
 function brain(s, dt) {
   const c = s.ai.cmd;
   s.ai.cd -= dt;
@@ -853,6 +866,7 @@ function brain(s, dt) {
   if (s.ai.target) s.ai.sawT = W.time;
   faceBody(s); // (first: a crawl below goes by where this looks)
   const t = armed && s.ai.target;
+  if (s.mount == null && toCrate(s)) return;
   if (W.guns && gunner(s)) return;
   if (t) {
     t.lastSeen = W.time;
@@ -871,6 +885,7 @@ function think(s, dt) {
   const c = s.ai.cmd;
   if (s.ai.keysOut) { s.ai.keysOut = false; c.move[0] = s.ai.keys[0]; c.move[1] = s.ai.keys[1]; } // the keys that picked a sweep were for that tick only
   brain(s, dt);
+  crateHands(s);
   if (W.star === s.id) starHands(s);
   if (s.ai.coil) coilStep(s, dt);
   botTrim(s, dt); settle(s);

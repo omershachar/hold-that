@@ -177,12 +177,13 @@ test('a line on someone holding the room is all yours to climb', () => {
   assert.ok(b.pos.distanceTo(before) < 0.2, 'it holds');
 });
 
-test('two lines a flight, touching anything refills them, and frozen legs or arms cannot fire one', () => {
+test('two lines a flight, touching anything refills them, frozen arms cannot fire one and frozen legs can', () => {
   const { w, a } = clear(); a.pos.set(0, 0, -30); assert.equal(a.lines, LINE.budget);
   for (let n = 0; n < LINE.budget; n++) { cmd(w, 0, { line: 1 }); step(w); assert.ok(a.line, `line ${n}`); cmd(w, 0, { line: 0 }); step(w); assert.equal(a.line, null); }
   cmd(w, 0, { line: 1 }); step(w); assert.equal(a.line, null, 'none left'); assert.ok(drainEvents(w).some(e => e.why && /No ropes left/.test(e.why)));
   cmd(w, 0, {}); step(w); a.pos.set(0, -60 + R + 0.1, 0); a.vel.set(0, -1, 0); hold(w, null, 0.2); assert.equal(a.lines, LINE.budget, 'a touch refills them');
-  for (const part of ['legs', 'arms']) { const c = clear(); freezePart(c.a, part, null); assert.equal(canLine(c.a), false, part); }
+  { const c = clear(); freezePart(c.a, 'arms', null); assert.equal(canLine(c.a), false, 'arms'); }
+  { const c = clear(); freezePart(c.a, 'legs', null); assert.equal(canLine(c.a), true, 'frozen legs still fire one'); }
 });
 
 function whipUp(side = 1) { // on a fast line, let go: the whip is on
@@ -206,11 +207,16 @@ test('a whip cannot be absorbed: a frozen limb, a plate, a held-up frozen body o
   { const o = clear(), { w, a, b } = o; b.pos.set(0, 0, -2.5); a.vel.set(4, 0, 0); freezePart(b, 'torso', null); b.armor = 0; cmd(w, 0, { aim: [0, 0, -1], slash: true }); step(w); assert.ok(drainEvents(w).some(e => e.type === 'absorb')); }
 });
 
-test('a whip cannot be stopped: shot on the way in, frozen arms or a frozen suit, the blade still arrives', () => {
-  for (const part of ['arms', 'torso']) {
+test('a whip cannot be stopped by a shot that freezes the suit whole: the blade still arrives', () => {
+  for (const part of ['torso']) {
     const { w, a, b } = whipUp(), d = a.vel.clone().normalize(); b.pos.copy(a.pos).addScaledVector(d, 9); b.vel.set(0, 0, 0); freezePart(a, part, b);
     for (let i = 0; i < 30 && !b.full; i++) { cmd(w, 0, {}); step(w); } assert.equal(b.full, true, `${part} frozen, the cut still lands`);
   }
+});
+
+test('weightless, frozen arms in a whip take the blade out of the hand, and the whip ends with no cut', () => {
+  const { w, a, b } = whipUp(), d = a.vel.clone().normalize(); b.pos.copy(a.pos).addScaledVector(d, 9); b.vel.set(0, 0, 0); freezePart(a, 'arms', b);
+  assert.equal(a.whip, null); assert.equal(a.blade, false); for (let i = 0; i < 30; i++) { cmd(w, 0, {}); step(w); } assert.equal(b.full, false);
 });
 
 test('with the real swing on, a suit shot frozen during its whip lands no cut: the whip just ends', () => {

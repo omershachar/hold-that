@@ -2,7 +2,8 @@
 export * from './constants.js';
 export { BATTLES, TRAINING, VERSUS, MODES, ARENA_SIDES, OUR_ARMY, RIVAL_ARMY, HORDE_ARMY, DIFF, starLayout, deepLayout, hullLayout, HULL, dojoLayout, forestLayout, huntWoodLayout, HUNT_WOOD, FOREST, LAB, RANGE, TARGETS_ARMY, DOJO_STARS, DOJO_BATTLES, GRAVITY_MODES, BOT_RESPAWN, cleanBotRespawn, battleDef, isArena } from './battles.js';
 export { createWorld, setCommand, sanitizeCommand, setPilotConnected, addPilot, step, drainEvents, emptyCommand, takeoverCandidates, canTakeover, countActive, outcome, humanArmy, finishTraining, newStats, probe, pushSource, crawlDirection, stateHash, isActive } from './world.js';
-export { LOADOUTS, DEV_LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, SLOTS, nextWeapon, lastWeapon, carries, stow, isTwin, firearmOf, grenadesOf, MIXED, isMixed, armsOf, loadoutOf, dealOf } from './weapons.js';
+export { LOADOUTS, DEV_LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, SLOTS, nextWeapon, lastWeapon, carries, stow, isTwin, firearmOf, grenadesOf, MIXED, isMixed, armsOf, loadoutOf, dealOf, BARE } from './weapons.js';
+export { hasCrates, crateAt, atCrate, isBare, takeable } from './crate.js';
 export { nearestSurface, overGate, holdAngular, grabBody, releaseBody, rayAABB, rayEnv, sweepEnv, blockingStar, tether, pushDir, pushExit, isKick, legsExit, nearestStar, los, bodyInReach, canLetGo, pushShare, anchored, BODY_REACH, CATCH_SPEED } from './physics.js';
 export { cutTarget, armedBody, seatBlade, bladePose, bladePoseAt, arcAngle, arcTicks } from './blade.js';
 export { makeGuns, canMount, gunInReach, aimGun } from './mg.js';
