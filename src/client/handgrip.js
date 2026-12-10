@@ -1,0 +1,34 @@
+// Where your own holding hand goes, seen from your eye (render.js's view model): no DOM, no WebGL, so `node --test` runs it.
+// gripPoint: the point in the room the hand is closed on. A suit held: the rules' own grip point on it (holdS.p, from its middle, which turns with the pair), or on a mirror,
+// which is not sent holdS, HOLD.arm from the middle of the shoulders toward it, as the rules reach. The steel held: the point of the surface across from the shoulders, a little
+// along the look so the hand is in front of the eye and not under it. Nothing held (or a crawl, which has its own hand over hand): null.
+// fpGrip: that point in the view model's frame (X right, Y up, -Z ahead, metres) kept where a hand can be seen: never behind the eye or off the bottom of the view, at most an arm out.
+import { HOLD, R } from '../sim/index.js';
+
+const _s = { x: 0, y: 0, z: 0 };
+const set = (o, x, y, z) => { o.x = x; o.y = y; o.z = z; return o; };
+export function gripPoint(me, look, out) {
+  if (!me || me.full) return null;
+  const at = me.rpos || me.pos, u = me.up;
+  set(_s, at.x + u.x * HOLD.shoulder, at.y + u.y * HOLD.shoulder, at.z + u.z * HOLD.shoulder); // the middle of the shoulders
+  if (me.hold) {
+    const o = me.hold, op = o.rpos || o.pos;
+    if (me.holdS) return set(out, op.x + me.holdS.p.x, op.y + me.holdS.p.y, op.z + me.holdS.p.z);
+    let dx = op.x - _s.x, dy = op.y - _s.y, dz = op.z - _s.z; const d = Math.hypot(dx, dy, dz) || 1; dx /= d; dy /= d; dz /= d;
+    return set(out, _s.x + dx * HOLD.arm, _s.y + dy * HOLD.arm, _s.z + dz * HOLD.arm);
+  }
+  if (me.grab && me.contact && me.contact.n && !me.crawl) {
+    const n = me.contact.n, off = (_s.x - at.x) * n.x + (_s.y - at.y) * n.y + (_s.z - at.z) * n.z + R; // how far the shoulders stand off the surface (the body's middle is R off it)
+    let lx = look.x, ly = look.y, lz = look.z; const ln = lx * n.x + ly * n.y + lz * n.z; lx -= n.x * ln; ly -= n.y * ln; lz -= n.z * ln; const l = Math.hypot(lx, ly, lz), k = l > 1e-3 ? 0.3 / l : 0;
+    return set(out, _s.x - n.x * off + lx * k, _s.y - n.y * off + ly * k, _s.z - n.z * off + lz * k);
+  }
+  return null;
+}
+// p: the grip point already in the view model's frame, changed in place. FP: the limits
+export const FP = { near: 0.32, far: 0.95, x: 0.5, low: -0.42, high: 0.3 };
+export function fpGrip(p) {
+  if (p.z > -FP.near) p.z = -FP.near; // in front of the eye
+  p.x = Math.max(-FP.x, Math.min(FP.x, p.x)); p.y = Math.max(FP.low, Math.min(FP.high, p.y));
+  const d = Math.hypot(p.x, p.y, p.z); if (d > FP.far) { p.x *= FP.far / d; p.y *= FP.far / d; p.z *= FP.far / d; } // no further than an arm
+  return p;
+}
