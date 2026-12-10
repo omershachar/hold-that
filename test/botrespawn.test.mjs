@@ -33,9 +33,9 @@ test('A pilot who takes over a frozen bot comes back after the mode\'s respawn, 
 });
 
 test('A battle without botRespawn steps exactly as before it existed', () => {
-  // the hash a bots-only team fight reached on main before the setting was added (seven freezes in it)
+  // the hash a bots-only team fight reaches with the setting unset (taken again when every hit began to kick, #381)
   const w = createWorld({ battle: 'tdm', pilots: 0, seed: 4242, map: 'steel' }); for (let i = 0; i < Math.round(40 / STEP); i++) step(w);
-  assert.equal(stateHash(w), '0cb6f0c9'); assert.deepEqual(w.score, [2, 5]); assert.ok(!('botRespawn' in w));
+  assert.equal(stateHash(w), '8e1d604b'); assert.deepEqual(w.score, [4, 2]); assert.ok(!('botRespawn' in w));
 });
 
 test('A botRespawn out of range or not a number is unset, and the giants\' hunt and Dead Orbit ignore it', () => {
