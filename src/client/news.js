@@ -3,6 +3,10 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.25.1', date: '2026-12-11', items: [
+    'Weapons are less shiny: the sword hilt and guns catch less light.',
+    'Smoother frame rate on integrated graphics.',
+  ] },
   { v: '0.25.0', date: '2026-12-10', items: [
     'Soldiers wear real kit: camo, helmet, vest and pack, with glowing armbands in their team colour.',
     'The Steel Cube looks like a facility: painted steel, work lights, crates and hazard stripes.',
