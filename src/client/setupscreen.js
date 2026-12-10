@@ -1,6 +1,6 @@
 // Modes, the one screen a single-player battle is set up on, with no DOM in it: which cards there are, the battle each one starts, what a card leaves to choose,
 // who fights whom, and each card's picture. The game has no image files: a picture is an <svg> built here. node --test loads this file (test/setupscreen.test.mjs).
-import { BATTLES, MODES, ARENA_SIDES, OUR_ARMY, cleanBotRespawn } from '../sim/index.js';
+import { BATTLES, MODES, ARENA_SIDES, OUR_ARMY, cleanBotRespawn, BOT_RESPAWN } from '../sim/index.js';
 import { hullBattle } from './chooser.js';
 
 // the cards, in the order they are shown: the Hull (what Play starts until something else is set up), the four fights of the rules' MODES, and the two armies
@@ -31,6 +31,8 @@ export function modeFacts(mode) {
 // the cards that show the row (the fights that respawn in a weightless room; the Hull keeps the rules' own), and its choices in seconds: null is Normal, the rules' own (20 s, so it is shown as that)
 export const BODY_FIGHTS = ['duel', 'tdm', 'ctf'], BODY_STAYS = [10, null, 40];
 export const bodiesRow = mode => BODY_FIGHTS.includes(mode);
+// what Normal is in the rules: a duel's one bot comes back after the mode's respawn, a team fight's after BOT_RESPAWN.out
+export const bodiesNormal = mode => mode === 'duel' ? MODES.duel.respawn : BOT_RESPAWN.out;
 // the stored choice as createWorld's botRespawn: seconds on a card with the row, undefined anywhere else (Normal, a card without it, anything stored that is no choice of the row's)
 export const botRespawnOf = (mode, v) => bodiesRow(mode) && BODY_STAYS.includes(v) && cleanBotRespawn(v) != null ? v : undefined;
 /* ---- grenades for everyone ---- */

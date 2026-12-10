@@ -49,7 +49,7 @@ export const WORDS = {
     heading: 'Modes', start: 'Start', back: 'Back',
     room: 'Room', side: 'Your side', arms: 'Arms', bots: 'Bots', ropes: 'Ropes', teams: 'Teams',
     // how long a frozen bot's body stays in the room (the duel and the team fights): a choice's name from its seconds (a.s; none: the mode's own), and the line under the row
-    bodies: 'Bodies stay', bodiesOpts: a => `${a.s ?? 20} s`, nades: 'Grenades', nadesOpts: a => a.on ? 'On' : 'Off', bodiesNote: 'Frozen bots float this long. Grab one as a shield.',
+    bodies: 'Bodies stay', bodiesOpts: a => `${a.s ?? a.normal ?? 20} s`, nades: 'Grenades', nadesOpts: a => a.on ? 'On' : 'Off', bodiesNote: 'Frozen bots float this long. Grab one as a shield.',
     names: { army: 'Armies', hull: 'The Hull' },
     // a card's one line: what you do and how many a side. a: ours and theirs (how many), scoreTo, waves
     cards: {

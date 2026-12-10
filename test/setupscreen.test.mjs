@@ -100,3 +100,9 @@ test('Grenades is a row of the same cards as Bodies stay, and On asks the world 
   for (const v of [1, 'true', null, undefined]) assert.equal(grenadesOpt('duel', v), undefined, String(v));
   assert.equal(WORDS.modes.nadesOpts({ on: true }), 'On'); assert.equal(WORDS.modes.nadesOpts({ on: false }), 'Off');
 });
+
+test('Bodies stay\'s Normal says what the rules do: the duel\'s own respawn in a duel, 20 s in a team fight', async () => {
+  const { bodiesNormal } = await import('../src/client/setupscreen.js'), { WORDS } = await import('../src/client/words.js'), { MODES } = await import('../src/sim/index.js');
+  assert.equal(WORDS.modes.bodiesOpts({ s: null, normal: bodiesNormal('duel') }), `${MODES.duel.respawn} s`);
+  assert.equal(WORDS.modes.bodiesOpts({ s: null, normal: bodiesNormal('tdm') }), '20 s'); assert.equal(WORDS.modes.bodiesOpts({ s: 40, normal: 3 }), '40 s');
+});

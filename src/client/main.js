@@ -18,7 +18,7 @@ import { bladePose, bladePoseAt, swordOf, hitR } from '../sim/index.js';
 import { SET, store, saveSettings, resetSettings } from './settings.js';
 import { myPick, picksFor, armToSend, kitLine } from './arms.js';
 import { roomPlan, roomFacts, planSvg, armsCard, weaponIcon, ROOM_IDS, ARMS_IDS } from './chooser.js';
-import { MODE_IDS, cleanPick, modeFacts, startPlan, sizes, modePic, teamPic, stepTeam, fightTeams, TEAM_MIN, TEAM_MAX, BODY_STAYS, bodiesRow, botRespawnOf, nadesRow, grenadesOpt } from './setupscreen.js';
+import { MODE_IDS, cleanPick, modeFacts, startPlan, sizes, modePic, teamPic, stepTeam, fightTeams, TEAM_MIN, TEAM_MAX, BODY_STAYS, bodiesRow, bodiesNormal, botRespawnOf, nadesRow, grenadesOpt } from './setupscreen.js';
 import { viewFov } from './view.js';
 import { turnSince, withoutRoll, heldSide, GRIP_VIEW, clearAlong, gripEase, gripOffset } from './heldview.js';
 import { SHOWREEL } from '../sim/index.js';
@@ -2321,7 +2321,7 @@ const MSEL = cleanPick(store.get('modesPick', null));
 const modePlans = {};
 const modePlan = (m, battle) => modePlans[`${m}:${battle}`] || (modePlans[`${m}:${battle}`] = roomPlan(m, world ? world.map : null, battle));
 // Bodies stay, on Modes and the multiplayer lobby's new room: Normal (stored as null) and the seconds, as buttons; a button's value back to what is stored
-const bodiesSeg = cur => BODY_STAYS.map(v => `<button data-v="${v ?? ''}" aria-pressed="${(v ?? null) === (BODY_STAYS.includes(cur) ? cur : null)}">${esc(WORDS.modes.bodiesOpts({ s: v }))}</button>`).join('');
+const bodiesSeg = (cur, mode) => BODY_STAYS.map(v => `<button data-v="${v ?? ''}" aria-pressed="${(v ?? null) === (BODY_STAYS.includes(cur) ? cur : null)}">${esc(WORDS.modes.bodiesOpts({ s: v, normal: bodiesNormal(mode) }))}</button>`).join('');
 const bodiesVal = v => v === '' ? null : BODY_STAYS.includes(+v) ? +v : null;
 // Grenades, on the same two screens: Off and On, stored as false and true
 const nadesSeg = cur => [false, true].map(v => `<button data-v="${v ? 1 : ''}" aria-pressed="${v === (cur === true)}">${esc(WORDS.modes.nadesOpts({ on: v }))}</button>`).join('');
@@ -2361,7 +2361,7 @@ function renderModes() {
   $('modesBots').innerHTML = seg(Object.fromEntries(S.levels.map((n, i) => [i, n])), SET.diff);
   $('modesRopes').innerHTML = seg(S.ropesOpts, Object.hasOwn(S.ropesOpts, SET.lines) ? SET.lines : 'on');
   // how long a frozen bot floats before it thaws: only the duel and the team fights have the row (setupscreen.js BODY_FIGHTS)
-  $('modesBodiesRow').hidden = !bodiesRow(MSEL.mode); $('modesBodies').innerHTML = bodiesRow(MSEL.mode) ? bodiesSeg(SET.bodies) : '';
+  $('modesBodiesRow').hidden = !bodiesRow(MSEL.mode); $('modesBodies').innerHTML = bodiesRow(MSEL.mode) ? bodiesSeg(SET.bodies, MSEL.mode) : '';
   $('modesNadesRow').hidden = !nadesRow(MSEL.mode); $('modesNades').innerHTML = nadesRow(MSEL.mode) ? nadesSeg(SET.nades) : '';
   // (a stepper's button that has reached its limit is off: the light goes to the one beside it)
   if (litSel) { const e = root.querySelector(litSel), o = e && e.disabled ? e.parentElement.querySelector('button:not(:disabled)') : e; if (o) o.focus({ preventScroll: true }); }
@@ -2687,7 +2687,7 @@ $('mp').addEventListener('click', e => { if (e.target.closest('button')) mpStatu
 $('mpDisconnect').addEventListener('click', () => { Audio.click(); leaveOnline(); mpView('mpConnect'); mpStatus(''); });
 for (const [id, key] of [['mpBattle', 'battle']]) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; MP[key] = key === 'battle' && !/^\d$/.test(b.dataset.v) ? b.dataset.v : +b.dataset.v; for (const x of $(id).querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b)); renderMpBodies(); Audio.click(); });
 // the new room's Bodies stay: only when the battle picked is a duel or a team fight, and the same stored choice Modes writes
-function renderMpBodies() { const on = bodiesRow(MP.battle); $('mpBodiesRow').hidden = !on; $('mpBodies').innerHTML = on ? bodiesSeg(SET.bodies) : ''; $('mpNadesRow').hidden = !nadesRow(MP.battle); $('mpNades').innerHTML = nadesRow(MP.battle) ? nadesSeg(SET.nades) : ''; }
+function renderMpBodies() { const on = bodiesRow(MP.battle); $('mpBodiesRow').hidden = !on; $('mpBodies').innerHTML = on ? bodiesSeg(SET.bodies, MP.battle) : ''; $('mpNadesRow').hidden = !nadesRow(MP.battle); $('mpNades').innerHTML = nadesRow(MP.battle) ? nadesSeg(SET.nades) : ''; }
 $('mpNades').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.v == null) return; SET.nades = b.dataset.v === '1'; saveSettings(); renderMpBodies(); Audio.click(); });
 $('mpBodies').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.v == null) return; SET.bodies = bodiesVal(b.dataset.v); saveSettings(); renderMpBodies(); Audio.click(); });
 renderMpBodies();
