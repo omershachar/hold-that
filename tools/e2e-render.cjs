@@ -38,7 +38,8 @@ async function renderChecks({ browser, url, check, watch }) {
 
   /* ---------- Dead Orbit's vents leave nothing behind ---------- */
   { const { ctx, page, B } = await phone({ quality: 0 });
-    const start = async n => { await B(n => __holdthat.startBattle(n, { side: 0 }), n); await frames(page, 3); return B(() => { const b = __holdthat, seen = new Set(); let vents = 0; b.camera.parent.traverse(o => { if (o.geometry && o.geometry.parameters && o.geometry.parameters.radiusTop === 2.2) { vents++; seen.add(o.geometry); } }); return { ...b.renderer.info.memory, vents, discs: seen.size }; }); };
+    // read after the renderer has really drawn the new battle: a requestAnimationFrame can pass with no draw (a lost context draws nothing and three's memory reads 0), so count three's own drawn frames
+    const start = async n => { const f0 = await B(n => { __holdthat.startBattle(n, { side: 0 }); return __holdthat.renderer.info.render.frame; }, n); await page.waitForFunction(f0 => __holdthat.renderer.info.render.frame >= f0 + 3, f0, { polling: 'raf', timeout: 60000 }); return B(() => { const b = __holdthat, seen = new Set(); let vents = 0; b.camera.parent.traverse(o => { if (o.geometry && o.geometry.parameters && o.geometry.parameters.radiusTop === 2.2) { vents++; seen.add(o.geometry); } }); return { ...b.renderer.info.memory, vents, discs: seen.size }; }); };
     await start('survival'); const runs = []; for (let i = 0; i < 4; i++) runs.push(await start('survival'));
     const other = await start('tdm');
     check('render: Dead Orbit over three more restarts keeps geometries and textures level with ten vents on one shared disc, and another battle has no vents', runs.every(r => r.geometries === runs[0].geometries && r.textures === runs[0].textures && r.vents === 10 && r.discs === 1) && other.vents === 0, { runs, other });
