@@ -9,7 +9,7 @@ import '@fontsource/ibm-plex-mono/400';
 import '@fontsource/ibm-plex-mono/600';
 import {
   createWorld, armedBody, setCommand, step, drainEvents, emptyCommand, canTakeover, takeoverCandidates, countActive, finishTraining, probe, stateHash, outcome, pushSource, canLetGo, pilotSpread, freezePart,
-  nearestSurface, overGate, rayAABB, rayEnv, sweepEnv, pushExit, isKick, zoneOf, isActive, bind, enemyGateZ, battleDef, isArena, cutTarget, los, nextWeapon, carries, pickAnchor, canLine, ropeOn,
+  nearestSurface, overGate, rayAABB, rayEnv, sweepEnv, pushExit, isKick, zoneOf, isActive, bind, bodyInReach, enemyGateZ, battleDef, isArena, cutTarget, los, nextWeapon, carries, pickAnchor, canLine, ropeOn,
   playScene, restartScene, undoScene, recordScene, replayScene, isSceneRecording, sceneOfRecording, sandboxReset,
   LOADOUTS, SLOTS, MG, isMixed, armsOf, WEAPONS, M24, GRENADE, m24Spread, grenadesOf, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, HY, L, R, EYE, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEV_MAPS, DEFAULT_MAP, TRIM, GRAV, stylesOf, IMPACT_TIERS, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, ARC, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime, mapGates,
 } from '../sim/index.js';
@@ -27,6 +27,8 @@ import { LASTKILL, makeRecord, recordBegin, ownConfig, recordSnap, recordTick, r
 import { SCOPE, canScope, bladePress, tapSwaps, scopeEase, scopeFov, scopeLook, boltLeft } from './scope.js';
 import { markSize, markShown, aimMoved, keepAim } from './aimmark.js';
 import { strikeCue } from './strikecue.js';
+import { makeHandCue, handTick, handEvent } from './handcue.js';
+import { drawHandCue } from './handhud.js';
 import { speedFeel } from './forest.js';
 import { springTo, springVec, spring, bankOf, BANK, swayOf, SWAY, bob, kick, strideStep, HITPAUSE } from './motion.js';
 import { KEY, actionOf, actionsFor, ROLL_ACTIONS, SLOT_ACTIONS, SQUAD_ACTIONS, nextStyle, styleCode, rebind, resetKeys, held, keyName, kbd, padName, input, touchName } from './keys.js';
@@ -97,6 +99,7 @@ if (isTouch) {
 { const word = p => p.split('.').reduce((o, k) => o[k], WORDS); for (const e of document.querySelectorAll('[data-w]')) e.textContent = word(e.dataset.w); for (const e of document.querySelectorAll('[data-w0]')) { const t = e.firstChild; if (t && t.nodeType === 3) t.nodeValue = word(e.dataset.w0); else e.prepend(word(e.dataset.w0)); } }
 settingWords();
 const label = s => s ? `${s.army.short} ${s.toon + 1}-${s.idx + 1}` : 'a wall';
+const HC = makeHandCue(); // the hand and the guard, for the cue by the crosshair and the reaching hand (handcue.js)
 const NOBODY = Object.freeze({}); // who `mine` is with no pilot: equal to no soldier, and to no missing one either
 
 /* ================= battle lifecycle ================= */
@@ -656,6 +659,7 @@ function handleEvents() {
   if (events.length) OUTS.take(events, world.time);
   if (LK.rec.on && !LK.play && events.length) { const t0 = performance.now(); recordEvents(LK.rec, events, world); lkCost(t0); } // the rolling record of the battle's last seconds (lastkill.js)
   for (const e of events) {
+    handEvent(HC, e, mine.id, performance.now() / 1000); // your catch, slip and guard, for the cue by the crosshair (handcue.js)
     if (SBX.S) { if (board(SBX.hits, hitRow(e, world, seatWas != null && world.pilots[seatWas] ? world.pilots[seatWas].soldier.id : mine.id))) SBP.hit(); if (e.type === 'sbx') { if (!e.ok && e.pilot === (seatWas ?? myPilot)) log(e.why, 'gold'); if (e.ok && e.op === 'giant') refreshGiants(world); SBP.tick(); } }
     if (e.giant != null && e.type.startsWith('giant')) giantEvent(e);
     if (e.type.startsWith('giant')) goreEvent(e, mine);
@@ -1573,7 +1577,7 @@ function handsView(s, dt, shv) {
   vmGun.position.x = 0.3 + (SHIELD.fp.gun.x - 0.3) * shv + Math.sin(performance.now() / 900) * 0.004 + (s.crawl ? Math.sin(performance.now() / 180) * 0.012 : 0);
   const flag = s.carry && world.flags ? world.flags.find(f => f.carrier === s) : null;
   updateViewModel({ draw, hand: s.hand, blade: s.blade, twin: !!world.twin, blade2: !!s.blade2, carry: !!s.carry, flagColor: flag ? world.armies[flag.side].color : null, zombie: s.zombie, frozen: s.fr.arms, out: s.full,
-    grab: !!(s.grab && s.contact), crawl: !!(s.crawl && s.contact), hold: !!s.hold, stowed: !!s.stowed, guard: !!s.guard, bolt: draw ? draw.bolt : boltOf(s), grenades: s.grenades || 0, scoped: P.scopeK > SCOPE.ring, slashT: P.slashT, throwT: P.throwT, arc: s.arc ? s : null, me: s, shield: shv }, dt);
+    grab: !!(s.grab && s.contact), crawl: !!(s.crawl && s.contact), hold: !!s.hold, stowed: !!s.stowed, guard: !!s.guard, reach: HC.grab, bolt: draw ? draw.bolt : boltOf(s), grenades: s.grenades || 0, scoped: P.scopeK > SCOPE.ring, slashT: P.slashT, throwT: P.throwT, arc: s.arc ? s : null, me: s, shield: shv }, dt);
 }
 /* weight in your own view (the motion setting off leaves none of it): a slight bank into a hard turn under gravity, a hit-pause of a couple of frames
    when a blade bites, and hands that lag a fast turn, bob with the walk, kick on a hit and pull in as a rope fires. None of it moves the aim, which is P's */
@@ -1984,6 +1988,8 @@ function frame(now) {
   if (state.attract && (world.result || world.time > 400)) { const m = state.mode; startBattle(0, { attract: true }); state.mode = m; } // it runs behind every menu: the screen stays what it was
   const s = mySoldier();
   bind(world); // the hands find the surfaces they hold with the sim's own geometry queries
+  // the hand and the guard by the crosshair (handcue.js): read here, before the view model takes its reach; drawn after the camera has moved
+  const hcOn = !!s && !freecam && !state.watching && !state.paused && state.mode === 'play' && !LK.play && isActive(s); if (hcOn) handTick(HC, s, bodyInReach(s), guardHeld(), performance.now() / 1000); else HC.grab = HC.guard = 'off';
   let animT = performance.now();
   renderSoldiers(world, state.mode === 'play' || state.mode === 'intro' ? s : null, state.attract || state.watching || LK.play ? null : mySide(), P.selected, dt);
   ANIM.ms += performance.now() - animT; ANIM.n++;
@@ -2004,6 +2010,7 @@ function frame(now) {
   if (state.mode !== 'play') showPreview(null);
   { const a = P.lineAim, on = s && !freecam && markShown({ playing: state.mode === 'play', watching: state.watching, paused: state.paused, hint: SET.lineHint, aim: a }), at = on && a.body !== s && (a.body ? a.body.rpos || a.body.pos : a.at); // the rope's mark, on what a rope would catch (a body is followed as it moves)
     renderAimMark(at || null, at ? markSize(camera.position.distanceTo(at)) : 0); }
+  drawHandCue(HC, hcOn, camera, performance.now() / 1000);
   bladeAir(now);
   ribbons = renderLines(world, state.mode === 'play' && !freecam ? s : null); Audio.wind(FX.wind, FX.pull, gravOn() && (state.mode === 'play' || state.mode === 'outro'));
   updateFx(LK.play ? dt * LK.play.rate : dt); // (slowed with the replay: a beam is still there to be seen)
