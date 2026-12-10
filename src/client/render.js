@@ -73,7 +73,7 @@ export function applyQuality(level, why) {
   level = clamp(level, 0, QUALITY.length - 1); const q = QUALITY[level]; GFX.level = level; GFX.lastDraw = 0; // a new size clears the canvas: the calm title's next frame must draw
   renderer.setPixelRatio(q.scale);
   for (const rt of [composer.renderTarget1, composer.renderTarget2]) { if (rt.samples !== q.msaa) { rt.samples = q.msaa; rt.dispose(); } }
-  const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); composer.setPixelRatio(q.scale); composer.setSize(w, h); bloom.setSize(Math.max(256, w / 2), Math.max(256, h / 2)); gradePx();
+  const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); composer.setPixelRatio(q.scale); composer.setSize(w, h); bloom.setSize(Math.max(256, w / 3), Math.max(256, h / 3)); gradePx();
   forestQuality(); setFigureDetail(giantFigs, level); dlog('quality', { level, name: q.name, why: why || 'set', scale: q.scale });
   return q;
 }
@@ -726,10 +726,10 @@ const partMeshes = {};
 const soldierMat = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.2 });
 const gloveMat = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.1 });
 const visorMat = new THREE.MeshBasicMaterial();
-const gunMat = new THREE.MeshStandardMaterial({ color: 0x14181b, roughness: 0.4, metalness: 0.7 });
+const gunMat = new THREE.MeshStandardMaterial({ color: 0x14181b, roughness: 0.55, metalness: 0.5 });
 const ICE_EDGE = new THREE.Color(1.1, 2.4, 3.0);
 const edgeMat = new THREE.MeshBasicMaterial({ color: ICE_EDGE, transparent: true, opacity: 0.92 });
-const hiltMat = new THREE.MeshStandardMaterial({ color: 0x2b3d48, roughness: 0.3, metalness: 0.8 });
+const hiltMat = new THREE.MeshStandardMaterial({ color: 0x2b3d48, roughness: 0.5, metalness: 0.55 });
 // a sword's shape (swordshape.js), one unit long along +Y: a slim blade with a ridge and two edges, and a hilt with a guard and a pommel. In a room with gravity every sword is
 // drawn with them (saberLook); a drawing stretches them along the sword only, so a blade the rules' length is as slim as a short one
 const BLADE_GEO = (() => { const b = bladeShape(), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3)); g.setIndex(b.idx); g.computeVertexNormals(); return g; })();
@@ -743,7 +743,7 @@ partMeshes.edge = instanced(edgeMat, MAX_SOLDIERS); partMeshes.hilt = instanced(
 // the second sword, the left hand's, where a soldier carries two (a room with gravity): nothing of it is drawn anywhere else
 partMeshes.edge2 = instanced(edgeMat, MAX_SOLDIERS); partMeshes.hilt2 = instanced(hiltMat, MAX_SOLDIERS);
 // a blade on the back is sheathed: its edge does not glow
-partMeshes.sheath = instanced(new THREE.MeshStandardMaterial({ color: 0x3f5563, roughness: 0.4, metalness: 0.7 }), MAX_SOLDIERS);
+partMeshes.sheath = instanced(new THREE.MeshStandardMaterial({ color: 0x3f5563, roughness: 0.55, metalness: 0.5 }), MAX_SOLDIERS);
 /* the saber: in a room with gravity a blade is light, so it reads against trunks, grass and sky at any range. Its edge is a hot white core, unlit and unfogged (coreMat), inside a
    soft glow in the army's colour: a tapered tube whose faces fade toward its outline, drawn over the room (not added to it: the forest is pale, and light added to a pale sky is lost).
    Far off both are kept a few pixels wide, so a blade 60 m away is still a stroke and not a flicker. One instanced mesh holds every glow (both hands', thrown ones too): one draw call.
@@ -926,15 +926,15 @@ const vmFlash = new THREE.Group(), vmRifle = new THREE.Group(), vmNade = new THR
 let vmNadeOne = null; // (the one grenade in the fist, without the clip: what a loose grenade is drawn as)
 const NADE_LAMP = new THREE.Color(0.75, 1.9, 2.6), vmNadeLamp = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), new THREE.MeshBasicMaterial({ color: NADE_LAMP }));
 {
-  const dark = new THREE.MeshStandardMaterial({ color: 0x1a1f24, roughness: 0.45, metalness: 0.7 });
-  const grey = new THREE.MeshStandardMaterial({ color: 0x4a545c, roughness: 0.5, metalness: 0.5 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x1a1f24, roughness: 0.6, metalness: 0.5 });
+  const grey = new THREE.MeshStandardMaterial({ color: 0x4a545c, roughness: 0.6, metalness: 0.35 });
   const body = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.42), dark); vmFlash.add(body);
   const top = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.3), grey); top.position.set(0, 0.09, -0.05); vmFlash.add(top);
   const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.4), dark); barrel.position.set(0, 0.05, -0.4); vmFlash.add(barrel);
   const grip = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.18, 0.1), dark); grip.position.set(0, -0.14, 0.12); grip.rotation.x = 0.3; vmFlash.add(grip);
   vmLamp.position.set(0, 0.09, -0.58); vmFlash.add(vmLamp);
   // the M24: a pale stock, a long thin barrel and a scope on top, so its outline is nothing like the flash gun's block. The bolt's handle is on the right, and is worked after a shot
-  const stockMat = new THREE.MeshStandardMaterial({ color: 0x8c7b5a, roughness: 0.7, metalness: 0.1, emissive: 0x1c1810 }), steel = new THREE.MeshStandardMaterial({ color: 0x6f7b84, roughness: 0.35, metalness: 0.8, emissive: 0x101416 });
+  const stockMat = new THREE.MeshStandardMaterial({ color: 0x8c7b5a, roughness: 0.7, metalness: 0.1, emissive: 0x1c1810 }), steel = new THREE.MeshStandardMaterial({ color: 0x6f7b84, roughness: 0.5, metalness: 0.6, emissive: 0x101416 });
   const box = (mat, w, h, d, x, y, z, rx = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.rotation.x = rx; vmRifle.add(m); return m; };
   const tube = (mat, r0, r1, len, x, y, z, parent = vmRifle) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, len, 14).rotateX(Math.PI / 2), mat); m.position.set(x, y, z); parent.add(m); return m; };
   box(stockMat, 0.06, 0.09, 0.62, 0, -0.01, -0.12); box(stockMat, 0.055, 0.12, 0.3, 0, -0.04, 0.33, -0.12); box(stockMat, 0.06, 0.16, 0.08, 0, -0.14, 0.12, 0.3);
@@ -1934,7 +1934,7 @@ export function showPreview(from, to, normal, strength, warn) {
   ring.scale.setScalar(1 + 0.15 * Math.sin(performance.now() / 120) * strength);
 }
 
-export function resize() { GFX.lastDraw = 0; const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); composer.setSize(w, h); bloom.setSize(Math.max(256, w / 2), Math.max(256, h / 2)); gradePx(); camera.aspect = w / h; camera.updateProjectionMatrix();
+export function resize() { GFX.lastDraw = 0; const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); composer.setSize(w, h); bloom.setSize(Math.max(256, w / 3), Math.max(256, h / 3)); gradePx(); camera.aspect = w / h; camera.updateProjectionMatrix();
   // a tall screen sees a narrow slice of the room: pull the gun and the blade arm in from the edges, and down out of the middle
   const narrow = clamp(camera.aspect / 1.3, 0.5, 1); viewModel.scale.set(narrow, 1, 1); viewModel.position.set(0, narrow < 1 ? -0.04 : 0, 0); }
 // a room with no bloom (the forest, the wilds, the deepwood, the dojo) draws straight to the canvas: the composer would only copy the picture through a half-float
