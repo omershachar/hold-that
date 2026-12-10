@@ -1,17 +1,28 @@
 # Hold That
 
-Team battles in a floating room with no gravity. Push off walls and stars, freeze the enemy with your gun, or put four helmets on the corners of their gate and send a fifth through.
+**Team battles in a floating room with no gravity, where every shot, cut and grab moves bodies.**
 
-It plays single player (fully offline), online multiplayer in a browser, a phone or the desktop app, and through an MCP server so AI agents can play too.
+Push off walls and stars, freeze the enemy with your gun, catch a frozen body and fly it in front of you as a shield, take the weapons out of its hands. It plays single player (fully offline), online multiplayer in a browser, on a phone or in the desktop app, and through an MCP server so AI agents can play too.
 
-[![Thirty seconds of Hold That: a shot freezes what it hits, a rope reels you to a star, a raised blade sends a shot back](docs/media/preview.webp)](docs/media/advert.mp4)
+![A battle in the floating room](docs/media/hero.gif)
 
 **[Watch the 34-second video](docs/media/advert.mp4)** · silent, filmed in the game itself; some shots are staged between bots.
 
+## What it feels like
+
 | | |
 |---|---|
-| **No gravity, real mass** | Every push, grab, cut and collision trades momentum. Speed is earned kick by kick |
-| **Hands that work** | Grip the steel, swing round a star, hold a frozen body as a shield |
+| ![A machine-gun burst launches a suit and sends it spinning](docs/media/kick.gif) | ![A frozen body caught and held as a shield](docs/media/shield.gif) |
+| **Every hit kicks.** A shot pushes the body it lands on; a machine-gun burst launches it and sends it spinning | **Bodies are shields.** Catch a frozen suit at any speed and it stays in your hand until you let go or your arms freeze |
+| ![A disarmed soldier takes a floating gun out of the air](docs/media/loot.gif) | ![A rope pulls a soldier across the room](docs/media/ropes.gif) |
+| **Weapons are things.** Freeze a suit's arms and its weapons float free; take them out of the air, or off a frozen body you hold | **Ropes.** One a hand, reeling you in; it holds until you let go, and a fast let-go whips your next cut |
+| ![The Steel Cube: painted steel, work lights and stencils](docs/media/steel.gif) | ![One against one with blades](docs/media/duel.gif) |
+| **The Steel Cube.** A steel facility: painted panels, work lights, stencils and hazard stripes, and soldiers in kit and team camo | **The duel.** One against one, first to five: raise the blade in time and a shot goes back |
+
+| | |
+|---|---|
+| **No gravity, real mass** | Every push, grab, cut, shot and collision trades momentum. Speed is earned kick by kick |
+| **Hands that work** | Grip the steel, swing round a star, hold a frozen body as a shield, loot it |
 | **Rope, blade, guard** | Reel in on a rope, whip out of it into a cut, raise the blade in time and a shot goes back |
 | **Forty against forty** | Or one against one. Bots fill every empty seat, online or off |
 | **Nothing to install** | It runs in a browser, on a phone, as a desktop app, and offline after one visit |
@@ -22,12 +33,12 @@ It plays single player (fully offline), online multiplayer in a browser, a phone
 |---|---|
 | **The Sphere** | A glass ball in a geodesic lattice, hung with neon octahedra, with round gates in lit hubs |
 | **The Deep** | Nearly twice its size, walled and thick with cover |
-| **The steel cube** | 120 m a side |
+| **The Steel Cube** | A steel facility 120 m a side: painted panels, work lights, stencils, hazard stripes and cargo crates |
 | **The Hull** | The top of a ship out in the dark, with a machine gun on the bridge |
 
 ## The battles
 
-Play on the title starts the last battle you set up, the Hull for a new player; the first time, a one-minute first flight comes before it. Modes is the one screen where a battle is set up: a card for each mode and each room, then the two sides, the arms, the bots and the ropes. Duel, Team Deathmatch, Capture the Flag and Dead Orbit also work in multiplayer, with a free choice of side.
+Play on the title starts the last battle you set up, the Hull for a new player; the first time, a one-minute first flight comes before it. Modes is the one screen where a battle is set up: a card for each mode and each room, then the two sides, the arms, the bots and the ropes, and for a duel or a team fight Bodies stay and Grenades. Duel, Team Deathmatch, Capture the Flag and Dead Orbit also work in multiplayer, with a free choice of side.
 
 | Mode | What it is |
 |---|---|
@@ -64,7 +75,10 @@ Every soldier has working arms: they grip the steel, crawl hand over hand, swing
 | **The guard** | Held up, the blade stops shots, cuts and throws from the front. Raise it just as a shot arrives and the shot goes back where you look; just as a cut arrives, and the cutter is staggered. Two cuts that meet shove both duellists apart |
 | **A thrown blade** | It stays in the suit it bites: in the legs it keeps them frozen until that suit is out, and whoever touches the frozen body takes it |
 | **Free hands** | Put your weapon on its clip and you have both hands. They stop a throw you are facing, and keep the blade if you have none |
-| **Frozen suits** | They tumble with the spin they were given, and you can grab one to carry as a shield |
+| **Every hit kicks** | A shot pushes whatever it lands on along its line, a frozen suit and a raised guard too; the rifle hardest, and a machine-gun burst launches a suit and spins it |
+| **Frozen suits** | They tumble slowly with the spin they were given. A hand in reach closes on one at any speed and holds it until you let go or your arms freeze, a shield you can fly with. A frozen bot floats in the room 60 s in a team fight (Bodies stay on Modes: 20, 60 or 120 s; in a duel 3, 10 or 20 s) |
+| **Frozen arms** | They take your weapons, not the fight: everything in your hands floats free, the arms thaw 4 s later, empty, and you rearm at your side's crate by the gate (hold Grab beside it and pick a loadout), out of the air, or off a frozen body you hold |
+| **Grenades for everyone** | Grenades on Modes, in a duel or a team fight, gives every suit, bots too, two grenades on top of its arms |
 | **The last freeze** | A battle ends on a replay of its last freeze. The end screen plays it again and saves it as a video file made on your device; nothing is uploaded |
 
 ## Controls
@@ -80,12 +94,12 @@ Every key can be rebound in Settings, and the key card (H) shows the current one
 | Tuck your knees | C |
 | Rope, left hand · right hand (hold) | Q · E |
 | Blade: draw it and cut; with the blade out, hold to guard | Right click |
-| Weapon by number: gun, blade, rifle, grenades · the last one held | 1 2 3 4 · Tab |
-| Next weapon · throw the blade | V · T |
+| Weapon by number: gun, blade, rifle, grenades · switch to the last one held | 1 2 3 4 · Tab |
+| Throw a grenade and keep your weapon · throw the blade | V · T |
 | Use: take the machine gun in reach, or leave it | F |
 | Blade style: fast, medium, strong (only with the real swing on) | N |
 | Hands: weapon on its clip, both hands free | Y |
-| Set down: the enemy gate is under your feet · roll the view (only with "Roll and Set down keys" on in Settings) | R · [ ] |
+| Turn upright (the enemy gate under your feet) · hold and move the mouse to roll (on unless "Turn upright" is off in Settings) | R (tap) · R (hold), or [ ] |
 | Pick a squad (0: all of them) · order it: follow, hold, gate, spread, lock | 5 to 9, 0 · Z X G B L |
 | Frozen: jump into a squadmate | Space |
 | Key card · pause · sound · tactical map | H · Esc · M · ` (shown as ~) |
@@ -98,12 +112,11 @@ A gamepad works everywhere, menus included. Phones get touch controls; turn the 
 
 ## Get the desktop app
 
-Nothing else needs to be installed. From [Releases](../../releases), download:
+Nothing else needs to be installed. From [Releases](../../releases), download (there is no macOS build for now: play in the browser):
 
 | System | File | Then |
 |---|---|---|
 | Windows | `HoldThat-<version>-win-x64.exe` | Run it. If Windows warns that the app is unrecognised: **More info → Run anyway**. It adds Hold That to the desktop and the Start menu |
-| macOS | `HoldThat-<version>-mac-<arch>.dmg` | Open it and drag Hold That to Applications. The first time: right-click the app → **Open** |
 | Linux | `HoldThat-<version>-linux-x86_64.AppImage` or `-amd64.deb` | `chmod +x` the AppImage and run it, or `sudo apt install ./<file>.deb` |
 
 ## Host a game

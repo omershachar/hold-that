@@ -4,7 +4,7 @@ Server-authoritative rooms over one WebSocket (`/ws`), JSON messages. The protoc
 
 ```
  client ──cmd{q, aim, move, buttons, edges}──► room: step(world) at 60 Hz, sanitizeCommand() on every command
-        ◄──snap{tick, soldiers[15 numbers each], seats, gates, orders, blades, arena, lines?, arcs?, grenades?, gren?, arms?, guns?, events}── 20 Hz, permessage-deflate
+        ◄──snap{tick, soldiers[15 numbers each], seats, gates, orders, blades, arena, lines?, arcs?, grenades?, gren?, arms?, guns?, loose?, kit?, events}── 20 Hz, permessage-deflate
  client: a mirror world (same config and seed, so the same stars and soldier ids), each soldier
          dead-reckoned from its last snapshot; corrections ease in. A push and your own ropes are predicted locally.
 ```
@@ -117,6 +117,26 @@ A page from before would send none of the new fields and wait for a pick that no
 - **On the wire.** The event `slip` can carry `id, body, load`: a grip that had to hold more than the hand can (`HOLD.gripMax`) lets go, before its `release`. The rope swing's `slip` (`id, speed`) is unchanged.
 - **The mirror.** A held suit's turn is the pair's: it spins with the one who holds it. Nothing new is predicted.
 - **The rule.** The two suits are joined at the hand, 0.8 m apart; the pair moves and turns as one body, the held pilot twists with the move keys, and a hand closes on a body only if it could hold it.
+
+## Bodies stay (protocol 22)
+
+- **On the wire.** A battle's `botRespawn` (seconds a frozen bot stays out) goes in `create` and in the config of `start` when the room's world took it, and a mirror is built with it.
+- **The rule.** Only Duel, Team Deathmatch and Capture the Flag in a room with no gravity take it. A pilot always comes back after the mode's own respawn. Protocol 25 moved the range to 1-120 s and the team fights' default to 60 s.
+
+## Frozen arms disarm (protocol 23)
+
+- **On the wire.** Bit 30 of a soldier's flags is an empty hand. `snap.arms` is sent whenever a suit carries his own arms (nothing, or what he took at his crate), as its place in `ARMS_WIRE`, -1 the battle's. The command's `take` and the event `rearm` (`id, loadout, hand`).
+- **The rule.** With no gravity, frozen arms are no Out: the weapons go, and the arms thaw 4 s later, empty. A crate at each gate gives a loadout back (`take`, with Grab held beside it). Both ends build the crates from the map: nothing about them crosses.
+
+## Grenades for everyone (protocol 24)
+
+- **On the wire.** A battle's `grenades` (true, or absent) in `create` and in the config of `start`. A mirror built with it gets the snapshot's `gren` whatever the loadout.
+
+## Weapons are things (protocol 25)
+
+- **On the wire.** `snap.loose`, while any weapon floats free: `[id, kind as its place in SLOTS, x, y, z, vx, vy, vz, how many]`. `snap.kit`, while anyone has picked a weapon up or lost one: each suit's weapons as bits of `SLOTS`, 0 none. `gren` is also sent when a kit has grenades. The events `pickup` (`id, weapon, l, at`: one taken out of the air with Grab) and `loot` (`id, from, weapon, at`: off a frozen body held).
+- **The mirror** keeps each loose weapon as the same object while it lives and drifts it between snapshots in `advanceMirror`, as a grenade.
+- **The rule.** A frozen bot in a team fight stays out 60 s when the battle does not say, long enough to fly to it, take hold and use it as a shield or loot it.
 
 ## Known limits (tracked as issues)
 
