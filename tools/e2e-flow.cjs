@@ -297,7 +297,7 @@ async function flowChecks({ browser, check, watch }) {
     await page.click('#giantsMode button[data-v="duel"]'); await page.click('#giantsFury button[data-v="none"]');
     const pressed = await page.evaluate(() => document.querySelector('#giants #giantsFury button[data-v="none"]').getAttribute('aria-pressed') === 'true');
     await page.click('#giants #giantsLaunch'); const played3 = await intoPlay(); const bare = await read(); await leave();
-    check('giants: with the hunt picked the menu says why No giants is disabled: a hunt is the giants', /hunt is the giants/.test(huntNone.line), huntNone.line);
+    check('giants: with the hunt picked the menu says why No giants is disabled: a hunt needs giants', /hunt needs giants/.test(huntNone.line), huntNone.line);
     check('giants: No giants is disabled with the hunt picked; picked for a duel in the forest, the duel starts with no giants', huntNone.there && huntNone.disabled && pressed && played3 && bare.map === 'forest' && bare.arena === 'duel' && bare.g > 0 && bare.giants === 0 && bare.sides.join() === '1,1', { huntNone, pressed, bare });
     await page.context().close(); await app.close();
   }

@@ -31,7 +31,7 @@ import { speedFeel } from './forest.js';
 import { springTo, springVec, spring, bankOf, BANK, swayOf, SWAY, bob, kick, strideStep, HITPAUSE } from './motion.js';
 import { KEY, actionOf, actionsFor, ROLL_ACTIONS, SLOT_ACTIONS, SQUAD_ACTIONS, nextStyle, styleCode, rebind, resetKeys, held, keyName, kbd, padName, input, touchName } from './keys.js';
 import { updateNote, updateState } from './updatenote.js';
-import { WORDS, say, form, tipFor, keyCard, keyLabel, bladeWord, swordsWord, gravStatus, gravHint, gravImpact, gravSay, gravityOn, sayIn, tookDown, gravSurfaceKey } from './words.js';
+import { WORDS, say, form, tipFor, keyCard, keyLabel, bladeWord, swordsWord, gravHint, gravImpact, gravSay, gravityOn, sayIn, tookDown, gravSurfaceKey } from './words.js';
 import { NEWS } from './news.js';
 import { makeCoach, coachBattle, coachLearn, coachOffer, coachHurt, coachTrack, coachNow, ropeRush, ropeToTrunk, hangingOnTrunk } from './coach.js';
 import { makeTuner, PRESET } from './tunepanel.js';
@@ -164,8 +164,8 @@ function startBattle(n, opts = {}) {
   $('mute').hidden = false;
   if (state.watching) { beginWatch(); return; }
   showOnly(null); Audio.whoosh(1); Music.setMode('battle'); Music.setTension(0.15);
-  if (state.practice) practiceStart(); else if (state.training) tutorialStart(); else if (world.arena) setObjective(...arenaObjective()); else if (state.firstBattle) setObjective(WORDS.first.objective({ colour: colourWord(foes[0].color) }), WORDS.first.objectiveLine); else setObjective('Freeze them or take the gate', 'Four helmets on the corners of the enemy gate, then a fifth through.');
-  log(world.arena === 'hunt' ? WORDS.hunt.inRoom({ name: def.name, n: (world.giants || []).length }) : `${def.name}. ${foes.map(e => e.name).join(' and ')} in the room.`, 'enemy'); // (the hunt's other side is the giants, no army)
+  if (state.practice) practiceStart(); else if (state.training) tutorialStart(); else if (world.arena) setObjective(...arenaObjective()); else if (state.firstBattle) setObjective(WORDS.first.objective({ colour: colourWord(foes[0].color) }), WORDS.first.objectiveLine); else setObjective('Freeze them or take the gate', 'Touch its four corners, then go through.');
+  log(world.arena === 'hunt' ? WORDS.hunt.inRoom({ name: def.name, n: (world.giants || []).length }) : `${foes.map(e => e.name).join(' and ')} in the room`, 'enemy'); // (the hunt's other side is the giants, no army)
   $('mapK').textContent = world.arena === 'hunt' ? WORDS.hunt.map : mapGates(world.map) ? WORDS.downs.mapGates : WORDS.downs.map; // the tactical map's line: no gate is up where there is none
 }
 // the small line over an army battle's name, on its card and its end screen: Armies for your own, Co-op and its number in a shared room; Versus keeps the rules' word
@@ -278,12 +278,12 @@ function showEnd() {
   const { result, how, who } = state.result; const sc = state.score; const st = me().stats; const called = world.called;
   const side = mySide(), score = c => `${c[side]} ${ourArmy().short} to ${c[1 - side]} enemy`;
   const HOW = {
-    gate: result !== 'win' ? `${who ? who.army.short + ' ' + (who.toon + 1) + '-' + (who.idx + 1) : 'The enemy'} went through your gate with four helmets on its corners.`
-      : who && who.pilot === myPilot ? 'You went through the enemy gate yourself with four helmets on its corners. The battle was over before most of them noticed.' : `${who ? 'A soldier of squad ' + (who.toon + 1) : 'One of yours'} passed through the enemy gate with four helmets on its corners.`,
-    freeze: result === 'win' ? 'Every enemy soldier is frozen or disabled.' : 'Your whole army is frozen or disabled. The enemy mops up the drifters.',
-    called: result === 'draw' ? `Eight minutes and nothing decided. The teachers called it a draw, ${called ? score(called) : ''}. Waiting behind a star wins nothing.`
-      : `Nothing had been frozen for a minute. The teachers called it, ${called ? score(called) : 'on time'}, ${result === 'win' ? 'in your favour' : 'against you'}.`,
-    training: 'Launch Room complete. You can move, hold, shoot and command. Now do it with forty people shooting back.',
+    gate: result !== 'win' ? `${who ? who.army.short + ' ' + (who.toon + 1) + '-' + (who.idx + 1) : 'The enemy'} took your gate.`
+      : who && who.pilot === myPilot ? 'You took their gate yourself.' : `${who ? 'Squad ' + (who.toon + 1) : 'Your side'} took their gate.`,
+    freeze: result === 'win' ? 'Every enemy is frozen.' : 'Your whole army is frozen.',
+    called: result === 'draw' ? `Time. A draw, ${called ? score(called) : ''}.`
+      : `Time. ${result === 'win' ? 'Won' : 'Lost'}, ${called ? score(called) : 'on time'}.`,
+    training: 'Training done. Now try it in a battle.',
   };
   const def = currentDef();
   if (world.arena) return showArenaEnd(result, how, who);
@@ -488,7 +488,7 @@ function setDown() {
   const up = V3(0, 0, -Math.sign(ENEMY_GATE.z)); const fwd = V3(0, 0, -1).applyQuaternion(P.bodyQ);
   const target = new THREE.Quaternion(); quatFromUpFwdCam(target, up, fwd);
   P.setDown = { from: P.bodyQ.clone(), to: target, extra: new THREE.Quaternion(), t: 0 }; P.setDowns++;
-  log('You turn feet first to the enemy gate: it is under you now.', 'ours'); Audio.click();
+  log('Enemy gate under your feet', 'ours'); Audio.click();
 }
 const _m4 = new THREE.Matrix4();
 function quatFromUpFwdCam(q, up, fwd) { // camera frame: -Z forward
@@ -570,7 +570,7 @@ function pushDown() {
   if (state.mode !== 'play' || state.paused || !me()) return;
   if (!isActive(mySoldier())) { if (canTakeover(world, myPilot)) P.pendingTakeover = true; return; }
   const s = mySoldier();
-  if (s.fr.legs) { if (canLetGo(s)) P.pendingPush = { dir: aimForward(V3()).toArray(), power: 0 }; else flashStatus('Legs frozen: Push only lets go of a star'); return; }
+  if (s.fr.legs) { if (canLetGo(s)) P.pendingPush = { dir: aimForward(V3()).toArray(), power: 0 }; else flashStatus('Legs frozen · no push'); return; }
   // only solid footing lets you coil: anywhere else a kick fires on the press, with a moment's grace if nothing is in reach yet
   if (isKick(s)) { const dir = aimForward(V3()); P.pendingPush = { dir: dir.toArray(), power: KICK_POWER, kick: true }; if (state.online) predictPush(dir, KICK_POWER); return; }
   if (!P.charge) P.charge = { t0: performance.now(), full: false };
@@ -578,7 +578,7 @@ function pushDown() {
 function pushUp() {
   if (!P.charge) return; const power = chargeLevel(); P.charge = null;
   if (state.mode !== 'play' || !me()) return;
-  if (mySoldier().fr.legs) { flashStatus('Legs frozen: Push only lets go of a star'); return; } // the legs were shot during the coil: that push is gone, and a let-go takes a fresh press
+  if (mySoldier().fr.legs) { flashStatus('Legs frozen · no push'); return; } // the legs were shot during the coil: that push is gone, and a let-go takes a fresh press
   const dir = aimForward(V3());
   P.pendingPush = { dir: dir.toArray(), power };
   if (state.online) predictPush(dir, power);
@@ -747,10 +747,10 @@ function handleEvents() {
         if (s === mine && live && e.full) giantsDied();
         renderToons(); break;
       }
-      case 'swing': { const s = world.soldiers[e.id]; sfx(Audio.handCatch, s.pos, s === mine ? 0.9 : 0.5); if (s === mine) { FX.fovKick = Math.max(FX.fovKick, 0.5); log('Hand on: going round it. Let go to fly off.', 'ours'); } break; }
+      case 'swing': { const s = world.soldiers[e.id]; sfx(Audio.handCatch, s.pos, s === mine ? 0.9 : 0.5); if (s === mine) { FX.fovKick = Math.max(FX.fovKick, 0.5);  } break; }
       // a knock, and that is all: the view stays yours, whatever the body is doing
-      case 'slam': { const s = world.soldiers[e.id]; sfx(Audio.slam, s.pos, s === mine ? 1 : 0.7); emit(s.pos, V3(), ICE, 0.25, 0.3, 10, 2.5); if (s === mine) { FX.knock = clamp(e.speed / 14, 0.4, 1); const h = $('hitflash'); h.style.opacity = 0.5; setTimeout(() => { h.style.opacity = 0; }, 80); log('You held on too long and slammed into it.', 'enemy'); if (isTouch) { try { navigator.vibrate && navigator.vibrate(35); } catch (err) { } } } break; }
-      case 'slip': { if (world.soldiers[e.id] === mine) flashStatus('Too fast: your grip failed'); break; }
+      case 'slam': { const s = world.soldiers[e.id]; sfx(Audio.slam, s.pos, s === mine ? 1 : 0.7); emit(s.pos, V3(), ICE, 0.25, 0.3, 10, 2.5); if (s === mine) { FX.knock = clamp(e.speed / 14, 0.4, 1); const h = $('hitflash'); h.style.opacity = 0.5; setTimeout(() => { h.style.opacity = 0; }, 80); log('Held on too long', 'enemy'); if (isTouch) { try { navigator.vibrate && navigator.vibrate(35); } catch (err) { } } } break; }
+      case 'slip': { if (world.soldiers[e.id] === mine) flashStatus(WORDS.hud.grip.slip); break; }
       // a room with gravity (the forest): a landing that was too fast, a rope shot that caught nothing, a rope that broke. Yours get a flash and a word by the crosshair
       case 'impact': { const s = world.soldiers[e.id], hurt = IMPACT_TIERS.indexOf(e.tier); if (hurt > 0) s.fxStagger = performance.now(); /* a stumble, drawn */ if (e.tier === 'full') { downedBy.set(s.id, world.tick); downedAt.set(s.id, s.contact ? gravSurfaceKey(s.contact.kind, s.contact.star, s.contact.n.y) : null); } sfx(Audio.slam, s.pos, s === mine ? 1 : 0.6); emit(s.pos, V3(), ICE, 0.25, 0.3, 6 + hurt * 4, 2.5);
         if (live && s === mine && hurt > 0) { coachHurt(COACH); if (e.tier === 'stagger' && !e.rolled && e.speed < GRAV.rollMost && SET.hints) coachOffer(COACH, 'hard'); } /* the roll's lesson (coach.js), only where Tuck works: legs still whole and under rollMost */ if (live && s === mine) { FX.shake = Math.max(FX.shake, 0.2 + hurt * 0.15); if (hurt > 0) FX.knock = clamp(e.speed / 28, 0.4, 1); hitFlash(hurt > 0 ? 0.45 + hurt * 0.18 : 0.25, 140 + hurt * 60); hitLabel(gravImpact(e), hurt === 3, hurt < 3, 900 + hurt * 200); } break; }
@@ -760,7 +760,7 @@ function handleEvents() {
       case 'line': { const s = world.soldiers[e.id], at = _v.fromArray(e.at); (s.fxLine || (s.fxLine = [-1e9, -1e9]))[e.side > 0 ? 0 : 1] = performance.now(); if (s === mine) FX.vmPullT = performance.now(); if (s !== mine || !state.online) sfx(Audio.lineFire, s.pos, s === mine ? 1 : 0.6); emit(at, V3(), ICE, 0.2, 0.25, 6, 1.2); break; }
       case 'lineoff': { const s = world.soldiers[e.id]; if (s !== mine || !state.online || performance.now() / 1000 - P.lineOffT > 1) sfx(Audio.lineOff, s.pos, s === mine ? 0.8 : 0.5); break; }
       case 'ropecut': { const s = world.soldiers[e.id], by = world.soldiers[e.by], at = V3().fromArray(e.at); sfx(Audio.ropeCut, at, s === mine || by === mine ? 1 : 0.6); emit(at, V3(), ICE, 0.3, 0.35, 12, 3.5); if (live) { if (by === mine) log(s === mine ? 'You cut your own rope.' : `You cut ${label(s)}'s rope.`, 'gold'); else if (s === mine) log(`${label(by)} cut your rope.`, 'enemy'); } break; }
-      case 'snag': { const s = world.soldiers[e.id], at = V3().fromArray(e.at); sfx(Audio.snag, at, s === mine ? 1 : 0.6); emit(at, V3(), ICE, 0.2, 0.25, 5, 1.2); if (live && s === mine) log('A blade caught on your rope: swing it into someone.', 'gold'); break; }
+      case 'snag': { const s = world.soldiers[e.id], at = V3().fromArray(e.at); sfx(Audio.snag, at, s === mine ? 1 : 0.6); emit(at, V3(), ICE, 0.2, 0.25, 5, 1.2); if (live && s === mine) log('A blade caught on your rope', 'gold'); break; }
       // the whip is a tell: loud, and heard by everyone near, as far as a shot
       case 'whip': { const s = world.soldiers[e.id]; sfx(Audio.whip, s.pos, 1); emit(s.pos, V3(), WHIP_GLOW, 0.4, 0.5, 18, 3); if (s === mine) { FX.fovKick = Math.max(FX.fovKick, 0.6); log(say(WORDS.feed.whip, { swing: swingOn(), strong: ARC.strong }), 'gold'); } break; }
       case 'push': { const s = world.soldiers[e.id]; if (e.kick || e.off != null) { s.fxKick = performance.now(); s.fxKickO = e.off != null ? world.soldiers[e.off] : null; } else s.fxPush = performance.now(); sfx(Audio.thud, s.pos, s === mine ? 0.9 * (0.7 + e.speed / PUSH_MAX * 0.5) : 0.5); if (s === mine) FX.fovKick = 0.5 + e.speed / PUSH_MAX; break; }
@@ -803,37 +803,37 @@ function handleEvents() {
       }
       case 'throw': {
         const s = world.soldiers[e.id]; s.fxThrow = performance.now(); sfx(Audio.slash, s.pos, s === mine ? 1 : 0.7);
-        if (s === mine) { P.throwT = s.fxThrow; FX.fovKick = Math.max(FX.fovKick, 0.4); log('Blade thrown. You will not get it back.', 'gold'); }
+        if (s === mine) { P.throwT = s.fxThrow; FX.fovKick = Math.max(FX.fovKick, 0.4); log('Blade thrown', 'gold'); }
         break;
       }
       case 'pickup': {
         const at = V3().fromArray(e.at), s = world.soldiers[e.id], d = world.soldiers[e.from]; emit(at, V3(), ICE, 0.25, 0.35, 8, 1.6); sfx(Audio.clink, at, s === mine ? 1 : 0.5);
-        if (s === mine) log(d ? `Blade taken off a frozen ${d.army.side === s.army.side ? 'teammate' : 'enemy'}.` : 'You have a blade.', 'gold');
-        else if (d && d === mine) log('Your blade was taken.', 'gold');
+        if (s === mine) log('You took a blade', 'gold');
+        else if (d && d === mine) log('Your blade was taken', 'gold');
         break;
       }
-      case 'bladehit': { const at = V3().fromArray(e.at); frostBurst(at, 30); sfx(gravOn() ? Audio.hurt : Audio.shatter, at, 1); if (world.soldiers[e.by] === mine) hitLabel(e.froze ? `Blade · ${e.part}` : 'Blade · absorbed', e.froze && world.soldiers[e.id].full); else if (live && world.soldiers[e.id] === mine && e.stuck && e.part === 'legs' && !mine.full) log('A blade is in your legs: they stay frozen until this suit is out.', 'enemy'); break; }
+      case 'bladehit': { const at = V3().fromArray(e.at); frostBurst(at, 30); sfx(gravOn() ? Audio.hurt : Audio.shatter, at, 1); if (world.soldiers[e.by] === mine) hitLabel(e.froze ? `Blade · ${e.part}` : 'Blade · absorbed', e.froze && world.soldiers[e.id].full); else if (live && world.soldiers[e.id] === mine && e.stuck && e.part === 'legs' && !mine.full) log('A blade is in your legs', 'enemy'); break; }
       // a blade in the way: sparks where it met, and a ring. In the guard's first moment it is brighter and louder, and both of them are told
       case 'guard': { const at = V3().fromArray(e.at), s = world.soldiers[e.id], by = world.soldiers[e.by]; sfx(Audio.clink, at, e.keen ? 1.4 : 0.9); emit(at, V3(), e.keen ? WHITE_HOT : ICE, e.keen ? 0.5 : 0.3, 0.4, e.keen ? 26 : 12, e.keen ? 4 : 2.4); if (e.keen) addImpact(at);
-        if (live && s === mine) { FX.shake = Math.max(FX.shake, e.keen ? 0.3 : 0.18); hitLabel(!e.keen ? 'Blocked' : e.kind === 'shot' ? 'Sent back' : e.kind === 'cut' ? 'Parried' : 'Blocked', e.keen); if (!e.keen) log('Your blade is knocked down for a moment.', 'enemy'); }
+        if (live && s === mine) { FX.shake = Math.max(FX.shake, e.keen ? 0.3 : 0.18); hitLabel(!e.keen ? 'Blocked' : e.kind === 'shot' ? 'Sent back' : e.kind === 'cut' ? 'Parried' : 'Blocked', e.keen); if (!e.keen) log('Blade knocked down', 'enemy'); }
         else if (live && by === mine && e.kind === 'shot') { if (e.keen) hitLabel('Sent back at you', false, true); } // (a plain block was named when the shot was drawn)
         else if (live && by === mine && e.kind !== 'shot') { hitLabel(e.keen && e.kind === 'cut' ? 'Parried: staggered' : 'Blocked', false, true); if (e.keen && e.kind === 'cut') FX.shake = Math.max(FX.shake, 0.35); }
         break; }
       case 'clash': { const at = V3().fromArray(e.at), now = performance.now(); for (const id of [e.a, e.b]) if (world.soldiers[id]) world.soldiers[id].fxClash = now; if (world.soldiers[e.a] === mine || world.soldiers[e.b] === mine) FX.vmKickT = now; sfx(Audio.clink, at, 1.2); emit(at, V3(), WHITE_HOT, 0.45, 0.4, 20, 3.6); slashFlash(at, 2); if (mine && (e.a === mine.id || e.b === mine.id)) { SWINGS.clashes++; if (e.won === mine.id) SWINGS.won++; } if (live && (world.soldiers[e.a] === mine || world.soldiers[e.b] === mine)) { FX.shake = Math.max(FX.shake, 0.3); hitLabel('Clash', false, true); } break; }
-      case 'catch': { const at = V3().fromArray(e.at), s = world.soldiers[e.id]; sfx(Audio.clink, at, 1); emit(at, V3(), ICE, 0.25, 0.35, 10, 1.8); if (live && s === mine) log(e.keep ? 'Caught it: the blade is yours.' : 'You knocked the blade aside.', 'gold'); else if (live && world.soldiers[e.by] === mine) hitLabel('Blade · caught', false); break; }
+      case 'catch': { const at = V3().fromArray(e.at), s = world.soldiers[e.id]; sfx(Audio.clink, at, 1); emit(at, V3(), ICE, 0.25, 0.35, 10, 1.8); if (live && s === mine) log(e.keep ? 'You caught the blade' : 'Blade knocked aside', 'gold'); else if (live && world.soldiers[e.by] === mine) hitLabel('Blade · caught', false); break; }
       case 'stick': { const at = V3().fromArray(e.at); sfx(Audio.clink, at, 0.9); emit(at, V3(), ICE, 0.3, 0.4, 10, 2); break; }
       case 'respawn': {
         const s = world.soldiers[e.id]; frostBurst(s.pos.clone(), 24);
-        if (s === mine) { faceRoom(); P.pitch = 0; P.setDown = null; P.tucked = false; P.charge = null; $('frozenbanner').hidden = true; FX.fovKick = 1.2; Audio.whoosh(0.6); log(s.zombie ? 'Out of a vent again.' : 'Thawed. Back at your gate, a moment of grace.', 'ours'); }
+        if (s === mine) { faceRoom(); P.pitch = 0; P.setDown = null; P.tucked = false; P.charge = null; $('frozenbanner').hidden = true; FX.fovKick = 1.2; Audio.whoosh(0.6); log(s.zombie ? 'Out of a vent again' : 'Back at your gate', 'ours'); }
         break;
       }
-      case 'thaw': if (world.soldiers[e.id] === mine) { log('Your legs thaw.', 'ours'); Audio.chime(1); } break;
+      case 'thaw': if (world.soldiers[e.id] === mine) { log('Legs thawed', 'ours'); Audio.chime(1); } break;
       case 'revive': {
         const s = world.soldiers[e.id], by = world.soldiers[e.by]; frostBurst(s.pos.clone(), 30); if (live && (s === mine || by === mine)) Audio.chime(3);
-        if (s === mine) { log(`${label(by)} thawed you.`, 'ours'); $('frozenbanner').hidden = true; } else if (by === mine) log(`You thawed ${label(s)}.`, 'gold');
+        if (s === mine) { log(`${label(by)} thawed you`, 'ours'); $('frozenbanner').hidden = true; } else if (by === mine) log(`You thawed ${label(s)}`, 'gold');
         break;
       }
-      case 'hold': if (world.soldiers[e.id] === mine) log(`Carrying ${label(world.soldiers[e.body])}. It takes the shots; push off it to send it away.`, 'ours'); else if (world.soldiers[e.body] === mine) log(say(WORDS.hud.held.log, { who: label(world.soldiers[e.id]) }), 'enemy'); break;
+      case 'hold': if (world.soldiers[e.id] === mine) log(say(WORDS.hud.grip.took, { who: label(world.soldiers[e.body]) }), 'ours'); break; // held yourself: the held bar says it, and nothing else does
       case 'flag': {
         const s = e.by >= 0 ? world.soldiers[e.by] : null, ours = e.side === mySide();
         if (e.what === 'captured') { Audio.fanfare(!ours); frostBurst(world.flags[mySide()].home.clone(), 40); }
@@ -861,8 +861,8 @@ function onPlayerHit(part, full, shooter) {
   $('hitflash').style.opacity = 1; setTimeout(() => $('hitflash').style.opacity = 0, 60);
   FX.shake = Math.max(FX.shake, full ? 1 : 0.5); if (shooter && shooter !== mySoldier()) damageDir(shooter.pos);
   if (isTouch) { try { navigator.vibrate && navigator.vibrate(full ? [60, 40, 60] : 30); } catch (e) { } }
-  if (full) { log(world.arena ? (world.sv && mySide() === 0 ? 'You are frozen. A teammate can thaw you.' : 'You are frozen.') : 'You are frozen. Your squads still take orders.', 'enemy'); Music.setTension(0.4); P.charge = null; }
-  else log(`Hit: ${part} frozen`, 'enemy');
+  if (full) { log('You are frozen', 'enemy'); Music.setTension(0.4); P.charge = null; }
+  else log(shooter && shooter !== mySoldier() ? `${label(shooter)} froze your ${part}` : `Your ${part} froze`, 'enemy');
 }
 function onTakeover(s) {
   // look out of the new body: its orientation becomes the view, level, no pitch
@@ -1165,7 +1165,7 @@ function padMenu(b, hit, dt) {
 
 /* ================= HUD ================= */
 const feed = $('feed');
-function log(text, cls = '') { const d = document.createElement('div'); d.textContent = gs(text); d.className = cls; feed.appendChild(d); while (feed.children.length > 4) feed.firstChild.remove(); setTimeout(() => d.classList.add('fade'), 5000); setTimeout(() => d.remove(), 5800); }
+function log(text, cls = '') { const d = document.createElement('div'); d.textContent = gs(text); d.className = cls; feed.appendChild(d); while (feed.children.length > 3) feed.firstChild.remove(); setTimeout(() => d.classList.add('fade'), 5000); setTimeout(() => d.remove(), 5800); }
 // the kill feed, top right: the last four, each fading after five seconds
 function killLog(text, cls = '') { const kf = $('killfeed'); const d = document.createElement('div'); d.textContent = gs(text); d.className = cls; kf.appendChild(d); while (kf.children.length > 4) kf.firstChild.remove(); setTimeout(() => d.classList.add('fade'), 5000); setTimeout(() => d.remove(), 5600); }
 /* the callouts (juice.js decides which a tick earns): one big word high over the crosshair for about 1.2 s, the newest over the last. Motion off, it appears and goes with no movement;
@@ -1322,17 +1322,17 @@ function updateAim() {
 function arenaObjective() {
   const def = currentDef(), side = mySide(), w = world, open = w.def.scoreTo === Infinity; // a world whose limits were lifted (the sandbox's duel) says so
   if (w.arena === 'survival') {
-    const sv = w.sv; if (side === 1) return ['Pull them apart', `Freeze every survivor. Your claws are your trigger. ${sv.wave ? `Wave ${sv.wave}` : 'The first wave is coming'}.`];
-    return sv.phase === 'break' ? [`Wave ${sv.wave + 1} in ${Math.max(0, Math.ceil(sv.next - w.time))} s`, say(WORDS.hud.holdFort)] : [`Wave ${sv.wave} of ${def.waves}`, `${sv.left ?? '?'} Drifters left. Head or torso shatters one; brutes take two.`];
+    const sv = w.sv; if (side === 1) return ['Pull them apart', `Freeze every survivor. ${sv.wave ? `Wave ${sv.wave}` : 'The first wave is coming'}.`];
+    return sv.phase === 'break' ? [`Wave ${sv.wave + 1} in ${Math.max(0, Math.ceil(sv.next - w.time))} s`, say(WORDS.hud.holdFort)] : [`Wave ${sv.wave} of ${def.waves}`, `${sv.left ?? '?'} Drifters left`];
   }
   if (w.arena === 'ctf') {
     const f = w.flags, st = x => x.state === 'home' ? 'home' : x.state === 'carried' ? `with ${x.carrier === mySoldier() ? 'you' : label(x.carrier)}` : 'drifting';
-    return [`Captures ${w.score[side]} – ${w.score[1 - side]} · to ${def.scoreTo}`, `Their flag: ${st(f[1 - side])}. Yours: ${st(f[side])}.`];
+    return [`Captures ${w.score[side]} – ${w.score[1 - side]} · to ${def.scoreTo}`, `Their flag ${st(f[1 - side])} · yours ${st(f[side])}`];
   }
   if (w.arena === 'hunt') { const h = huntCount(); return [say(WORDS.hunt.t, h), say(WORDS.hunt.s, h)]; }
   if (w.arena === 'range') return [def.intro, def.tip]; // nobody scores in the range
   if (gravOn()) { const a = { a: w.score[side], b: w.score[1 - side], to: open ? 0 : def.scoreTo, respawn: def.respawn, gates: mapGates(w.map) }; return [say(WORDS.downs.t, a), say(WORDS.downs.s, a)]; } // a room with gravity: no gate is taken there, and the score is in downs
-  return [open ? 'No score to reach' : `First to ${def.scoreTo} freezes`, `${w.score[side]} – ${w.score[1 - side]}. Frozen suits thaw at their gate after ${def.respawn} s.`];
+  return [open ? 'No score to reach' : `First to ${def.scoreTo} freezes`, `${w.score[side]} – ${w.score[1 - side]} · back after ${def.respawn} s`];
 }
 // the hunt as it stands: giants left and dead, hunters eaten (counted off the giantEat events, HUNT), the cut a nape needs, the time
 function huntCount() { const gs_ = world.giants || [], dead = gs_.filter(g => g.dead).length; return { left: gs_.length - dead, dead, total: gs_.length, eaten: HUNT.eaten, mine: HUNT.mine, cut: GRAV.giantCut, time: fmtTime(world.time) }; }
@@ -1351,23 +1351,19 @@ function updateHud(dt) {
   legs.setAttribute('y', P.tucked ? '30' : '44'); legs.setAttribute('height', P.tucked ? '18' : '32');
   const grav = world.gravity > 0; // a room with gravity (the forest): the status rows say what is true there, and the two that speak of zero gravity change or go
   if (statusFlashT > 0) { statusFlashT -= dt; $('contactK').textContent = statusMsg; $('contactV').textContent = ''; }
-  else { const spd = s.vel.length(); $('contactK').textContent = grav ? gravStatus(s, world.tick < s.stunT) : s.contact ? (s.crawl ? 'Crawling on ' + s.contact.kind : s.grab ? 'Holding ' + s.contact.kind : 'Touching ' + s.contact.kind) : 'Drifting'; $('contactV').textContent = spd.toFixed(1) + ' m/s'; }
+  else { const spd = s.vel.length(); $('contactK').textContent = 'Speed'; $('contactV').textContent = spd.toFixed(1) + ' m/s'; }
   $('contactV').className = s.contact ? '' : 'w'; $('cross').classList.toggle('contact', !!s.contact);
-  $('trimV').textContent = !SET.trim ? 'Off' : `${Math.round(s.trim / TRIM.budget * 100)}%`; $('trimV').className = SET.trim && s.trim < 0.5 ? 'w' : '';
   if (s.trimming && s.trim > 0) { trimT -= dt; if (trimT <= 0) { trimT = 0.16; Audio.crawlTick(0.35); } emit(_v.copy(s.pos).addScaledVector(s.up, -0.3), V3(), ICE, 0.1, 0.25, 2, 1.4); }
   // (under gravity no rope is counted: what runs out is the tank the ropes' pull burns, so the row shows that)
   { const lv = $('linesV'), k = lv.previousElementSibling, name = grav ? WORDS.grav.gas : 'Ropes'; if (k.textContent !== name) k.textContent = name;
     if (grav) { lv.textContent = `${Math.round(clamp(s.gas / GRAV.gas, 0, 1) * 100)}%`; lv.className = s.gas < 1 ? 'w' : ''; } else { lv.textContent = world.lines === 'endless' ? WORDS.hud.endless : s.lines; lv.className = s.lines ? '' : 'w'; } }
-  $('downV').parentElement.hidden = grav; // down is down there
   { const on = !!s.whip && state.mode === 'play', chip = $('whipchip'); chip.hidden = !on; if (on) chip.lastChild.textContent = Math.max(0, s.whip.until - world.time).toFixed(1); }
   updateLineMarks(s, dt);
   updateStrikeCue(s);
   updateHint(s); updateHeld(s); updateGunHud(s); updateStrip(s);
-  $('legsV').textContent = s.fr.legs ? (world.blades.some(b => b.state === 'in' && b.in === s && b.part === 'legs') ? 'Blade in them' : gs('Frozen shield')) : P.tucked ? 'Tucked' : 'Free'; $('legsV').className = s.fr.legs ? 'f' : '';
-  const down = V3(0, -1, 0).applyQuaternion(P.bodyQ); const toGate = V3().subVectors(ENEMY_GATE, s.pos).normalize(); const dd = down.dot(toGate);
-  $('downV').textContent = dd > 0.85 ? 'Enemy gate' : dd < -0.85 ? 'Own gate (!)' : Math.abs(down.y) > 0.85 ? (down.y < 0 ? 'Floor' : 'Ceiling') : 'A wall'; $('downV').className = dd > 0.85 ? '' : 'w';
+  $('legsV').textContent = s.fr.legs ? (world.blades.some(b => b.state === 'in' && b.in === s && b.part === 'legs') ? 'Blade in them' : gs('Frozen')) : P.tucked ? 'Tucked' : 'OK'; $('legsV').className = s.fr.legs ? 'f' : '';
   if (isTouch) touchButtons(s);
-  $('bladeV').textContent = s.zombie ? 'Claws' : s.stowed ? 'Hands free' : s.carry ? 'Flag in hand' : s.hold ? 'Carrying body' : s.blade ? (s.hand === 'blade' ? bladeWord(world.twin ? swordsWord(s.blade2 ? 2 : 1) : 'In hand', s.style, swingOn()) : 'On your back') : 'None'; $('bladeV').className = s.blade || s.zombie || s.carry || s.stowed ? 'f' : 'w';
+  $('bladeV').textContent = s.zombie ? 'Claws' : s.stowed ? 'Hands free' : s.carry ? 'Flag in hand' : s.hold ? 'Carrying body' : s.blade ? (s.hand === 'blade' ? bladeWord(world.twin ? swordsWord(s.blade2 ? 2 : 1) : 'In hand', s.style, swingOn()) : 'Away') : 'None'; $('bladeV').className = s.blade || s.zombie || s.carry || s.stowed ? 'f' : 'w';
   // a phone's buttons go by what is carried (style.css body[data-arms]): in a mixed battle that is this suit's own loadout, not the room's
   if (isMixed(world) && s.arms && document.body.dataset.arms !== s.arms) document.body.dataset.arms = s.arms;
   // the weapon line: only where the loadout carries an M24 or grenades, and it says which, and how many
@@ -1394,8 +1390,8 @@ function updateHud(dt) {
     fb.firstChild.textContent = gs(s.full ? 'FROZEN' : 'ARMS FROZEN');
     if (world.arena) {
       $('takeHint').hidden = true; const meter = $('frzMeter');
-      if (s.respawnAt != null) { $('frzSmall').textContent = gs(`${s.zombie ? 're-forming in a vent' : 'thawing at your gate'}`) + ` in ${Math.max(0, s.respawnAt - world.time).toFixed(1)} s`; meter.hidden = true; }
-      else if (world.sv && !s.zombie) { $('frzSmall').textContent = gs(s.reviveT > 0 ? 'a teammate is thawing you' : 'a teammate can thaw you · everyone thaws when the wave is cleared'); meter.hidden = !(s.reviveT > 0); meter.firstChild.style.width = `${clamp(s.reviveT / REVIVE_TIME, 0, 1) * 100}%`; }
+      if (s.respawnAt != null) { $('frzSmall').textContent = 'back' + ` in ${Math.max(0, s.respawnAt - world.time).toFixed(1)} s`; meter.hidden = true; }
+      else if (world.sv && !s.zombie) { $('frzSmall').textContent = gs(s.reviveT > 0 ? 'a friend is thawing you' : 'a friend can thaw you'); meter.hidden = !(s.reviveT > 0); meter.firstChild.style.width = `${clamp(s.reviveT / REVIVE_TIME, 0, 1) * 100}%`; }
       else { $('frzSmall').textContent = ''; meter.hidden = true; }
     } else {
       const ready = canTakeover(world, myPilot), next = ready && takeoverCandidates(world, myPilot)[0];
@@ -2514,7 +2510,8 @@ function updateHeld(s) {
 }
 function updateHint(s) {
   const h = $('hint'); let t = '';
-  if (SET.hints && (!isTouch || input.pad || $('prompt').hidden) && isActive(s)) { // a phone has room for one or the other: under a prompt, the hint would sit on the crosshair
+  // one line at a time: a lesson's prompt and the held bar each say what matters more, so the hint gives way to them
+  if (SET.hints && $('prompt').hidden && isActive(s)) {
     const reach = !s.contact && world.soldiers.some(o => o !== s && !o.dormant && o.pos.distanceToSquared(s.pos) < BODY_REACH * BODY_REACH);
     const drift = canLetGo(s);
     const a = { contact: !!s.contact, bladeOut: s.hand === 'blade', blade: !!s.blade, claws: !!s.zombie, noCut: !!(s.fr.arms || s.carry), trim: !!SET.trim, rope: s.lines > 0 && world.lines !== false && !s.block && !input.touch }, H = WORDS.hints, h = e => say(e, a);

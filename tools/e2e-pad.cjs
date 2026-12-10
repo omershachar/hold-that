@@ -252,7 +252,7 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   const held = await B(() => { const b = __holdthat; b.step(3); return !!b.player.hold; }); await frames(page);
   const holdHint = await B(() => document.getElementById('hint').textContent);
   await shot('hold-hint');
-  check('pad: LB beside a body holds it, with a hint that names the pad', held && /A throw it/.test(holdHint) && /\bLB\b/.test(holdHint) && !/Shift|Space/.test(holdHint), { held, holdHint });
+  check('pad: LB beside a body holds it, with a hint that names the pad', held && /\bA throw\b/.test(holdHint) && /\bLB\b/.test(holdHint) && !/Shift|Space/.test(holdHint), { held, holdHint });
   await tap(BTN.A);
   const thrown = await B(() => { const b = __holdthat, s = b.player; b.step(6); return { hold: !!s.hold, rel: +__ball.vel.clone().sub(s.vel).length().toFixed(1) }; });
   await up(BTN.LB);
@@ -353,7 +353,7 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   const keysHint = await B(() => document.getElementById('hint').textContent);
   await axis(LX, 0.6); await axis(LX, 0); await fly(4); await frames(page, 3);
   const padHint = await B(() => document.getElementById('hint').textContent);
-  check('pad: after a key the hint names the keyboard, and after the stick moves it names the pad again', /Space/.test(keysHint) && /Shift/.test(keysHint) && /\bA\b/.test(padHint) && /\bLB\b/.test(padHint) && /L stick/.test(padHint) && !/Space|Shift/.test(padHint), { keysHint, padHint });
+  check('pad: after a key the hint names the keyboard, and after the stick moves it names the pad again', /Shift/.test(keysHint) && /QE/.test(keysHint) && /\bLB\b/.test(padHint) && /\bRB\b/.test(padHint) && !/Space|Shift|QE/.test(padHint), { keysHint, padHint });
   await page.keyboard.press('KeyH'); await frames(page);
   const keysHelp = await B(() => document.getElementById('help').textContent);
   check('pad: quick help opened by a key names the keyboard', /Space/.test(keysHelp) && /RMB/.test(keysHelp), keysHelp.slice(0, 200));

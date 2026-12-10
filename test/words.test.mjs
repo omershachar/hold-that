@@ -55,27 +55,27 @@ test('a tip that names a key reads on a keyboard exactly as the sim wrote it, an
 test('a desktop keeps its keys', () => {
   assert.equal(kbd('push'), '<kbd>Space</kbd>'); assert.equal(kbd('grab'), '<kbd>Shift</kbd>'); assert.equal(kbd('tuck'), '<kbd>C</kbd>'); assert.equal(kbd('hold'), '<kbd>X</kbd>');
   assert.equal(kbdMove(), '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>');
-  assert.equal(say(WORDS.tutorial.practiceStart), 'Shoot the balls, kick off them, hold them. Esc to leave.'); assert.equal(say(WORDS.settings.trim), 'In the air WASD steers a little. Off: a flight is a straight line, by the book');
+  assert.equal(say(WORDS.tutorial.practiceStart), 'Shoot, kick and hold the balls. Esc leaves.'); assert.equal(say(WORDS.settings.trim), 'In the air WASD steers a little. Off: a flight is a straight line, by the book');
 });
 
 test('a hint names what cuts in the state it is shown in', () => {
   const H = WORDS.hints, bladeOut = { ...A, bladeOut: true };
-  assert.ok(say(H.whip, A).includes('RMB cut')); assert.ok(say(H.whip, bladeOut).includes('LMB cut'));
+  assert.ok(say(H.whip, A).includes('<kbd>RMB</kbd> cut')); assert.ok(say(H.whip, bladeOut).includes('<kbd>LMB</kbd> cut'));
   input.touch = true;
   assert.ok(say(H.whip, A).includes('<kbd>Blade</kbd> cut')); assert.ok(say(H.whip, bladeOut).includes('tap <kbd>Cut</kbd>')); assert.ok(say(H.clinch, { ...A, claws: true }).includes('tap <kbd>Claw</kbd>'));
-  assert.equal(say(H.whip, { ...A, noCut: true }), 'whip on · no jets'); assert.ok(say(H.hooked, bladeOut).includes('<kbd>Cut</kbd> cuts it'));
+  assert.equal(say(H.whip, { ...A, noCut: true }), 'Whip on'); assert.ok(say(H.hooked, bladeOut).includes('<kbd>Cut</kbd> cut it'));
 });
 
 test('a phone names the buttons on screen', () => {
   input.touch = true; const S = WORDS.tutorial.steps;
   assert.equal(kbd('push'), '<kbd>Push</kbd>'); assert.equal(kbd('setdown'), '<kbd>Set down</kbd>'); assert.equal(kbd('swap'), '<kbd>Gun</kbd>'); assert.equal(kbdMove(), '<kbd>Move stick</kbd>');
-  assert.equal(say(S.look.s), 'Drag anywhere. Your head turns and your body follows.');
-  assert.ok(say(S.balls.s).includes('Tap <kbd>Fire</kbd>: a hit'));
-  assert.ok(say(S.blade.s).includes('<kbd>Blade</kbd> draws it and cuts; while it is out <kbd>Fire</kbd> reads <kbd>Cut</kbd> and the gun is away. <kbd>Gun</kbd> swaps back. <kbd>Throw</kbd> throws it'));
-  assert.equal(kbd('throw'), '<kbd>Throw</kbd>', 'a button of its own: no hidden one is needed'); assert.ok(say(S.guard.s).includes('hold <kbd>Blade</kbd>: the blade is up'));
-  assert.equal(say(WORDS.hud.flagTaken), 'You have their flag. Bring it to yours. Hold the Flag button to throw it.');
+  assert.equal(say(S.look.s), 'Drag anywhere to look around.');
+  assert.ok(say(S.balls.s).includes('Tap <kbd>Fire</kbd> to fire'));
+  assert.equal(say(S.blade.s), '<kbd>Blade</kbd> draws the blade and cuts. <kbd>Gun</kbd> swaps back.');
+  assert.equal(kbd('throw'), '<kbd>Throw</kbd>', 'a button of its own: no hidden one is needed'); assert.equal(say(S.guard.s), 'Hold <kbd>Blade</kbd> to raise the blade and block.');
+  assert.equal(say(WORDS.hud.flagTaken), 'Their flag · hold Flag throws');
   assert.ok(tip('ctf').includes('(hold the Flag button while carrying)'));
-  assert.equal(say(WORDS.tutorial.practiceStart), 'Shoot the balls, kick off them, hold them. II to leave.');
+  assert.equal(say(WORDS.tutorial.practiceStart), 'Shoot, kick and hold the balls. II leaves.');
 });
 
 test('no tip names a key on a phone, and none of them gets markup it cannot show', () => {
@@ -93,7 +93,7 @@ test('every action a phone has a button for is named, and nothing else claims on
 test('a pad wins over the phone it is plugged into', () => {
   input.touch = true; input.pad = true;
   assert.equal(kbd('push'), '<kbd>A</kbd>'); assert.equal(kbd('grab'), '<kbd>LB</kbd>'); assert.equal(kbdMove(), '<kbd>L stick</kbd>');
-  assert.equal(say(WORDS.tutorial.practiceStart), 'Shoot the balls, kick off them, hold them. Start to leave.'); assert.ok(say(WORDS.tutorial.steps.balls.s).includes('RT to fire')); assert.ok(tip('tdm').includes('hold LB,'));
+  assert.equal(say(WORDS.tutorial.practiceStart), 'Shoot, kick and hold the balls. Start leaves.'); assert.ok(say(WORDS.tutorial.steps.balls.s).includes('RT to fire')); assert.ok(tip('tdm').includes('hold LB,'));
   input.ps = true; assert.equal(kbd('push'), '<kbd>Cross</kbd>');
   input.pad = false; input.ps = false; assert.equal(kbd('push'), '<kbd>Push</kbd>');
 });
@@ -161,11 +161,11 @@ test('the key card has the action only where there is a machine gun, and only th
 
 test('the machine gun\'s prompt, the arms note and the squads\' line name the keys as they are bound', () => {
   assert.equal(say(WORDS.arm.mg.take), '<kbd>F</kbd> Take the machine gun'); assert.equal(say(WORDS.arm.mg.leave), '<kbd>F</kbd> leave'); assert.equal(say(WORDS.arm.mg.fire), '<kbd>LMB</kbd> fire');
-  assert.equal(say(WORDS.modes.allNote), '<kbd>1–4</kbd> put one in your hand · <kbd>Tab</kbd> goes back to the last one');
-  assert.equal(say(WORDS.hud.ordersTo, { n: 2 }), 'Orders to: squad 2 · 5–9 select · 0 all'); assert.equal(say(WORDS.hud.ordersTo, { n: 0 }), 'Orders to: all squads · 5–9 select · 0 all');
-  assert.ok(say(WORDS.tutorial.steps.order.s).includes('<kbd>5–0</kbd> picks a squad'));
-  rebind('use', 'KeyU'); rebind('last', 'CapsLock'); rebind('squad1', 'F6');
-  assert.equal(say(WORDS.arm.mg.take), '<kbd>U</kbd> Take the machine gun'); assert.ok(say(WORDS.modes.allNote).includes('<kbd>Caps</kbd> goes back')); assert.ok(say(WORDS.hud.ordersTo, { n: 1 }).includes('F6–9 select'));
+  assert.equal(say(WORDS.modes.allNote), '<kbd>1–4</kbd> pick one · <kbd>Tab</kbd> last one');
+  assert.equal(say(WORDS.hud.ordersTo, { n: 2 }), 'Orders to squad 2 · 5–9 pick · 0 all'); assert.equal(say(WORDS.hud.ordersTo, { n: 0 }), 'Orders to all squads · 5–9 pick · 0 all');
+  assert.ok(say(WORDS.tutorial.steps.order.s).includes('press <kbd>X</kbd>: your squad holds it'));
+  rebind('use', 'KeyU'); rebind('last', 'CapsLock'); rebind('squad1', 'F6'); rebind('hold', 'KeyH'); assert.ok(say(WORDS.tutorial.steps.order.s).includes('press <kbd>H</kbd>'));
+  assert.equal(say(WORDS.arm.mg.take), '<kbd>U</kbd> Take the machine gun'); assert.ok(say(WORDS.modes.allNote).includes('<kbd>Caps</kbd> last one')); assert.ok(say(WORDS.hud.ordersTo, { n: 1 }).includes('F6–9 pick'));
   input.pad = true; assert.equal(say(WORDS.arm.mg.take), '<kbd>B</kbd> Take the machine gun'); assert.equal(say(WORDS.arm.mg.fire), '<kbd>RT</kbd> fire');
   input.pad = false; input.touch = true; assert.equal(say(WORDS.arm.mg.take), '<kbd>Use</kbd> Take the machine gun');
   assert.equal(say(WORDS.arm.now, { carry: 'Sniper' }), 'You drew: Sniper');
@@ -206,11 +206,11 @@ test('the blade style is an action with a key, a pad button and a touch button, 
 });
 
 test('with the real swing off the whip\'s words are the instant cut\'s, as they were; with it on they are the swing\'s', () => {
-  assert.equal(say(WORDS.feed.whip, { swing: false, strong: 16 }), 'The whip is on: the next cut goes through anything. No jets.');
-  assert.equal(say(WORDS.feed.whip, { swing: true, strong: 16 }), 'The whip is on: no jets. Meet them at 16 m/s or more and a swing that lands freezes the whole suit.');
-  assert.equal(say(WORDS.hints.whip, { ...A, bladeOut: true }), 'whip on · LMB cut · no jets');
-  assert.equal(say(WORDS.hints.whipSwing, { ...A, bladeOut: true }), 'whip on · no jets · LMB swing · speed is what cuts');
-  input.touch = true; assert.equal(say(WORDS.hints.whipSwing, { ...A, noCut: true }), 'whip on · no jets · speed is what cuts');
+  assert.equal(say(WORDS.feed.whip, { swing: false, strong: 16 }), 'Whip on · next cut goes through');
+  assert.equal(say(WORDS.feed.whip, { swing: true, strong: 16 }), 'Whip on · swing fast');
+  assert.equal(say(WORDS.hints.whip, { ...A, bladeOut: true }), 'Whip on · <kbd>LMB</kbd> cut');
+  assert.equal(say(WORDS.hints.whipSwing, { ...A, bladeOut: true }), 'Whip on · <kbd>LMB</kbd> swing fast');
+  input.touch = true; assert.equal(say(WORDS.hints.whipSwing, { ...A, noCut: true }), 'Whip on');
 });
 
 // the key card (Help): one list of what a player can do, its keys read from the live key map
@@ -252,12 +252,11 @@ const room = map => createWorld({ battle: 'duel', seats: [0], ...(map ? { map } 
 // what the page prints, as main.js writes it, and what each room shows: [line, weightless, forest]
 const LINES = [
   ['FROZEN', 'FROZEN', 'DOWN'], ['ARMS FROZEN', 'ARMS FROZEN', 'ARMS HURT'], ['Frozen shield', 'Frozen shield', 'Hurt, a shield'],
-  ['Hit: legs frozen', 'Hit: legs frozen', 'Hit: legs hurt'], ['Frozen', 'Frozen', 'Down'], ['Friendly frozen', 'Friendly frozen', 'Friendly down'],
-  ['You are frozen.', 'You are frozen.', 'You are down.'], ['Your legs thaw.', 'Your legs thaw.', 'Back up: your legs work again.'],
-  ['Condor 1-1 frozen by you', 'Condor 1-1 frozen by you', 'Condor 1-1 downed by you'], ['thawing at your gate', 'thawing at your gate', 'getting up at your gate'],
-  ['Thawed. Back at your gate, a moment of grace.', 'Thawed. Back at your gate, a moment of grace.', 'Back up, at your gate: a moment of grace.'],
+  ['Condor 1-2 froze your legs', 'Condor 1-2 froze your legs', 'Condor 1-2 hurt your legs'], ['Your legs froze', 'Your legs froze', 'Your legs took a hit'], ['Frozen', 'Frozen', 'Down'], ['Friendly frozen', 'Friendly frozen', 'Friendly down'],
+  ['You are frozen', 'You are frozen', 'You are down'], ['Legs thawed', 'Legs thawed', 'Legs work again'],
+  ['Condor 1-1 frozen by you', 'Condor 1-1 frozen by you', 'Condor 1-1 downed by you'], ['Back at your gate', 'Back at your gate', 'Back at your gate'],
   ['First to 5 freezes', 'First to 5 freezes', 'First to 5 downs'], ['Your freezes', 'Your freezes', 'Your downs'], ['Ten freezes', 'Ten freezes', 'Ten downs'],
-  ['Legs frozen: Push only lets go of a star', 'Legs frozen: Push only lets go of a star', 'Legs hurt: Push only lets go of a hold'],
+  ['Legs frozen · no push', 'Legs frozen · no push', 'Legs hurt · no jump'],
 ];
 test('the forest says hurt, down and back up; space and the dojo print every line exactly as written', () => {
   assert.deepEqual([FOREST, SPACE, DOJO, null].map(gravityOn), [true, false, false, false]);
@@ -301,6 +300,5 @@ test('in the forest a landing that puts you down says what took you down, and hu
   assert.equal(tookDown('ground', 'you'), 'The ground took you down'); assert.equal(tookDown('trunk', 'Condor 1-1'), 'A trunk took Condor 1-1 down');
   assert.equal(tookDown('edge', 'you'), 'A wall took you down'); assert.equal(tookDown(null, 'you'), 'You hit hard: down');
   const s = { fr: { legs: true }, contact: { n: { y: 1 }, kind: 'wall' }, line: null, line2: null, gas: 1 }, air = { ...s, contact: null };
-  for (const f of FORMS) { input.pad = f === 'pad'; input.touch = f === 'touch'; for (const t of [gravHint(s, false), gravHint(air, false)]) assert.ok(/legs hurt/.test(t) && !/jump|rolls\b|just before you land/.test(t), `${f}: ${t}`); }
-  assert.match(gravHint(s, false), /walk, slower/);
+  for (const f of FORMS) { input.pad = f === 'pad'; input.touch = f === 'touch'; for (const t of [gravHint(s, false), gravHint(air, false)]) assert.ok(/Legs hurt/.test(t) && /rope/.test(t) && !/jump|roll/.test(t), `${f}: ${t}`); }
 });

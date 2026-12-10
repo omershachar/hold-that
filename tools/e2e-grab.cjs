@@ -22,7 +22,7 @@ async function grabChecks({ browser, url, check, watch }) {
   /* ---------- slow: the hand stops you. Off the star's outermost point, on a cube's face or a diamond's tip alike ---------- */
   await enter(); await B(() => { const s = __holdthat.player, st = window.__st; s.contact = null; s.grab = false; s.pos.set(st.max.x + 0.9, st.c.y, st.c.z); s.vel.set(0, 4, 0); }); await page.keyboard.down('ShiftLeft'); let m = null, stoppedAt = -1; for (let i = 0; i < 40; i++) { await step(1); m = await me(); if (m.v < 0.01) { stoppedAt = i; break; } }
   await frames(page, 3); const quiet = await B(() => document.getElementById('hint').textContent);
-  check('grab: a real Shift near a surface under 6 m/s stops dead with no swing, and the hint says nothing about a swing', stoppedAt >= 0 && stoppedAt < 30 && m.swings === 0 && !m.swing && !/fly off/.test(quiet), { stoppedAt, v: m.v, swings: m.swings, grab: m.grab, hint: quiet });
+  check('grab: a real Shift near a surface under 6 m/s stops dead with no swing, and the hint says nothing about a swing', stoppedAt >= 0 && stoppedAt < 30 && m.swings === 0 && !m.swing && !/release|fly off/.test(quiet), { stoppedAt, v: m.v, swings: m.swings, grab: m.grab, hint: quiet });
   await page.keyboard.up('ShiftLeft'); await step(1);
 
   /* ---------- Hands ---------- */
@@ -37,7 +37,7 @@ async function grabChecks({ browser, url, check, watch }) {
   await place(2, 0, 8, 0, 0, -12); await page.keyboard.down('ShiftLeft'); let sw = false; for (let i = 0; i < 180 && !sw; i++) { await step(1); sw = (await me()).swing; }
   const s1 = await me(); await step(6); await frames(page, 4); const seen = await B(() => { const b = __holdthat, s = b.player, h = document.getElementById('hint').textContent, e = document.getElementById('eta'); return { hint: h, eta: e.hidden ? null : e.textContent, swing: !!s.swing, dir: s.vel.clone().normalize().toArray(), from: s.pos.toArray(), speed: s.vel.length() }; });
   await page.keyboard.up('ShiftLeft'); await step(1); const off = await B(() => { const s = __holdthat.player; return { swing: !!s.swing, dir: s.vel.clone().normalize().toArray(), speed: s.vel.length() }; });
-  check('swing: a real Shift past a star at speed swings once, the hint says let go to fly off, the preview shows where letting go lands, and letting go leaves on the previewed tangent at the speed shown', sw && s1.swings === 1 && /let go of Shift to fly off/.test(seen.hint) && seen.swing && /^let go: /.test(seen.eta || '') && !off.swing && apart(off.dir, seen.dir) < 0.25 && Math.abs(off.speed - seen.speed) < 1, { swing: sw, swings: s1.swings, hint: seen.hint, eta: seen.eta, off, was: seen.dir, wasSpeed: seen.speed });
+  check('swing: a real Shift past a star at speed swings once, the hint says release Shift, the preview shows where letting go lands, and letting go leaves on the previewed tangent at the speed shown', sw && s1.swings === 1 && /Shift release/.test(seen.hint) && seen.swing && /^let go: /.test(seen.eta || '') && !off.swing && apart(off.dir, seen.dir) < 0.25 && Math.abs(off.speed - seen.speed) < 1, { swing: sw, swings: s1.swings, hint: seen.hint, eta: seen.eta, off, was: seen.dir, wasSpeed: seen.speed });
 
   /* ---------- held too long: a slam ---------- */
   await enter(); const c0 = await B(() => { const b = __holdthat, T = b.THREE; return { up: new T.Vector3(0, 1, 0).applyQuaternion(b.P.bodyQ).toArray(), fwd: new T.Vector3(0, 0, -1).applyQuaternion(b.P.bodyQ).toArray() }; });
@@ -51,7 +51,7 @@ async function grabChecks({ browser, url, check, watch }) {
   /* ---------- the tutorial, its grab steps by real keys ---------- */
   await B(() => { const b = __holdthat; b.startBattle('train'); b.skipIntro(); b.setManual(true); }); await page.waitForFunction(() => __holdthat.state.mode === 'play', null, { polling: 50, timeout: 30000 });
   const words = await B(() => { const a = __holdthat.tutorial.steps, f = t => a.find(s => s.t === t).s; return { c: f('Catch a star'), s: f('Swing round a star'), h: f('Both hands free') }; });
-  check('words: the steps say it: holding stops you when slow, takes you round a star when fast, and Hands is its key and frees both', /6 m\/s or under/.test(words.c) && /stops you dead/.test(words.c) && /faster than 6 m\/s/.test(words.s) && /go round it/.test(words.s) && /free hands catch faster/.test(words.h) && /<kbd>Y<\/kbd>/.test(words.h), words);
+  check('words: the steps say it: holding Shift stops you at a star, holding it flying past swings you round, and Hands is its key and helps you catch', /hold <kbd>Shift<\/kbd> to stop/.test(words.c) && /<kbd>Shift<\/kbd> flying past a star to swing round/.test(words.s) && /catch better/.test(words.h) && /<kbd>Y<\/kbd>/.test(words.h), words);
   const stepIs = () => B(() => { const b = __holdthat; return b.tutorial.steps[b.tutorial.step].t; }), toStep = t => B(t => { const b = __holdthat; while (b.tutorial.steps[b.tutorial.step].t !== t) b.tutorialNext(); }, t);
   await toStep('Swing round a star'); await B(() => { const b = __holdthat, st = b.world.stars.slice().sort((x, y) => x.c.length() - y.c.length())[0]; window.__st = st; b.step(30); });
   await place(2, 0, 8, 0, 0, -12); await page.keyboard.down('ShiftLeft'); await step(70); await page.keyboard.up('ShiftLeft'); await step(30); const t1 = await stepIs();

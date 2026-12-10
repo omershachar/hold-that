@@ -6,7 +6,6 @@
 // Not here: the briefings in src/sim/battles.js (the MCP server reads them too; only the tips that name a key have their
 // forms here), the long line of an action in keys.js (its tooltip in Settings > Keys), and the static markup of index.html.
 import { KEY, keyName, kbd, kbdMove, padName, touchName, input } from './keys.js';
-import { GRAV } from '../sim/index.js';
 
 export const form = () => input.pad ? 'pad' : input.touch ? 'touch' : 'key';
 // say(entry, a, as): the entry in the form in hand, or in the form named
@@ -29,9 +28,9 @@ const cutKey = a => a.bladeOut ? FIXED.fire : FIXED.blade, cutPad = a => kbd(a.b
 const cutTouch = a => a.noCut ? '' : a.claws ? ` · tap ${chip('Claw')}` : a.bladeOut ? ` · tap ${chip('Cut')}` : a.blade ? ` · ${chip(touchName('blade'))} cut` : '';
 
 // three steps of the tutorial whose forms differ by one name only: b is that name
-const guardSay = b => `With the blade out, hold ${b}: the blade is up and stops shots and cuts from the front. Raised just in time, it sends a shot back.`;
-const cutRopeSay = b => `Fire a rope and, still looking along it, ${b}: a swing cuts any rope it passes close to, yours or anyone's.`;
-const gateSay = b => `Cross the room and fly through the enemy gate. If your suit locks, ${b} jumps you into a squadmate.`;
+const guardSay = b => `Hold ${b} to raise the blade and block.`;
+const cutRopeSay = b => `Fire a rope, look along it and ${b} to cut it.`;
+const gateSay = b => `Fly through the enemy gate. Frozen, ${b} jumps you to a squadmate.`;
 
 // Modes: "3 bots", "1 bot"; and who is against whom, from how many are on each side
 const botsLine = n => `${n} ${n === 1 ? 'bot' : 'bots'}`;
@@ -65,22 +64,22 @@ export const WORDS = {
     yours: 'Yours', theirs: 'Theirs', waves: a => `${a.waves ?? 10} waves`, fewer: a => `One fewer: ${a.who ?? 'yours'}`, more1: a => `One more: ${a.who ?? 'yours'}`,
     // what Start starts, in one line: who against whom, and how it is won. a: ours and theirs (how many), foes (their armies' names), scoreTo, waves, bots (Easy, Even, Hard), side
     line: {
-      army: a => `You lead squad 1 of Kestrel Army, ${a.ours ?? 40}, against ${a.foes ?? 'Condor Army'}, ${a.theirs ?? 40}. Freeze them all, or put five through their gate. Bots: ${a.bots ?? 'Even'}.`,
-      duel: a => `${sidesLine(a)}. First to ${a.scoreTo ?? 5} freezes. Bots: ${a.bots ?? 'Even'}.`,
-      tdm: a => `${sidesLine(a)}. First to ${a.scoreTo ?? 30} freezes, or the lead when the clock runs out. Bots: ${a.bots ?? 'Even'}.`,
-      ctf: a => `${sidesLine(a)}. First to bring their flag home ${a.scoreTo ?? 3} times. Bots: ${a.bots ?? 'Even'}.`,
-      survival: a => a.side === 1 ? `You are one of the Drift: no gun, claws on the trigger, faster pushes, and back out of a vent five seconds after you shatter. The survivors are bots. Bots: ${a.bots ?? 'Even'}.`
-        : `${(a.ours ?? 4) > 1 ? `You and ${botsLine((a.ours ?? 4) - 1)}` : 'You alone'} hold the fort against ${a.waves ?? 10} waves of the Drift. Bots: ${a.bots ?? 'Even'}.`,
-      hull: a => `${sidesLine(a)}, on the top of a ship, each with whatever arms they are dealt. First to ${a.scoreTo ?? 30} freezes. Bots: ${a.bots ?? 'Even'}.`,
+      army: a => `${a.ours ?? 40} against ${a.theirs ?? 40}. Freeze them all or take their gate. ${a.bots ?? 'Even'} bots.`,
+      duel: a => `${sidesLine(a)}. First to ${a.scoreTo ?? 5}. ${a.bots ?? 'Even'} bots.`,
+      tdm: a => `${sidesLine(a)}. First to ${a.scoreTo ?? 30} freezes. ${a.bots ?? 'Even'} bots.`,
+      ctf: a => `${sidesLine(a)}. Bring their flag home ${times(a.scoreTo ?? 3)}. ${a.bots ?? 'Even'} bots.`,
+      survival: a => a.side === 1 ? `You are the Drift. Claws, no gun, and you come back. ${a.bots ?? 'Even'} bots.`
+        : `${(a.ours ?? 4) > 1 ? `You and ${botsLine((a.ours ?? 4) - 1)}` : 'You alone'} against ${a.waves ?? 10} waves. ${a.bots ?? 'Even'} bots.`,
+      hull: a => `${sidesLine(a)} on a ship. First to ${a.scoreTo ?? 30} freezes. ${a.bots ?? 'Even'} bots.`,
     },
     // a room's card: its size, and the line under the row for the one that is picked
     size: a => `${a.gates ?? 120} m · ${a.stars ?? 0} stars`,
-    rooms: { steel: 'Flat walls and box stars: the old drill hall.', sphere: 'A glass ball of stars, both gates in sight.', deep: 'A wall of stars across the waist. No way to see across.', hull: 'The top of a ship out in the dark, and a machine gun on the bridge.' },
+    rooms: { steel: 'Flat walls and boxes.', sphere: 'A glass ball. Both gates in sight.', deep: 'A wall of stars in the middle.', hull: 'A ship\'s deck, with a machine gun.' },
     roomFixed: 'This one is fought on the Hull.', armsFixed: 'The Hull is fought with mixed arms.',
     // under Arms when it is Mixed: nobody picks, the player neither
-    mixed: 'Everyone is dealt a weapon at random each time they come back. You too.',
+    mixed: 'Everyone gets a random weapon.',
     // under Arms when it is All weapons: how one gets into your hand
-    allNote: { key: () => `${chip(slotKeys())} put one in your hand · ${chip(key('last'))} goes back to the last one`, pad: () => `${chip(padName('swap'))} steps through them`, touch: 'The weapon button steps through them' },
+    allNote: { key: () => `${chip(slotKeys())} pick one · ${chip(key('last'))} last one`, pad: () => `${chip(padName('swap'))} next weapon`, touch: 'The weapon button swaps' },
     facts: {
       gun: a => `Gun: a shot every ${a.n ?? 0} s`, m24: a => `M24: a shot every ${a.n ?? 0} s, dead straight when braced`, blade: a => `Blade: a cut every ${a.n ?? 0} s`, grenade: a => `${a.n ?? 0} grenades, a ${a.m ?? 0} s fuse`,
       own: () => 'Every soldier carries their own', deal: a => `The bots are issued: ${(a.n || []).join(', ')}`, swap: a => `A new pick is in your hands within ${a.n ?? 0} s of a suit`,
@@ -93,7 +92,7 @@ export const WORDS = {
     fetching: ({ version, percent }) => percent == null ? `Fetching version ${version}.` : `Fetching version ${version}: ${percent}%`, failed: ({ version }) => `Version ${version} was not fetched.`,
   },
   // the key card (Help): a small see-through window of keys over the battle. Its rows are KEYCARD, below the table. more: where the how and why is taught; shut: what closes it in a battle
-  help: { heading: 'Keys', back: 'Back', more: 'Training teaches the how and why.',
+  help: { heading: 'Keys', back: 'Back', more: 'Training shows you how.',
     shut: { key: () => `${chip(key('help'))} or ${chip(FIXED.pause)} closes`, pad: () => `${chip(padName('help'))} closes`, touch: '' } },
   // the giants' screen (the title's Giants, field.js): the rooms with gravity, single player. a for a room: n (giants); for a fight: team, scoreTo, minutes
   giants: {
@@ -105,15 +104,15 @@ export const WORDS = {
       deepwood: { name: 'Deepwood', short: a => `Two kilometres of old trees. ${a.n === 0 ? 'No giants' : `${a.n ?? 30} giants`}.`, line: a => `Two kilometres of old forest, trees 150 m tall and no town. ${a.n === 0 ? 'No giants' : `${a.n ?? 30} giants`}.` },
     },
     modes: {
-      alone: { name: 'Alone', line: a => `You against every giant in the room, nobody beside you. Kill them all inside ${a.minutes ?? 8} minutes.` },
-      hunt: { name: 'Hunt the giants', line: a => `You and ${(a.team ?? 4) - 1} bots against every giant in the room. Kill them all inside ${a.minutes ?? 8} minutes.` },
-      duel: { name: 'Duel', line: a => `You against one bot, first to ${a.scoreTo ?? 5} downs. ${a.giants === false ? 'No giants: just the two of you.' : 'The giants are in the trees too.'}` },
-      tdm: { name: 'Team fight', line: a => `${a.team ?? 4} against ${a.team ?? 4}, first to ${a.scoreTo ?? 30} downs. ${a.giants === false ? 'No giants: just the two sides.' : 'The giants are in the trees too.'}` },
+      alone: { name: 'Alone', line: a => `You alone against every giant. ${a.minutes ?? 8} minutes.` },
+      hunt: { name: 'Hunt the giants', line: a => `You and ${(a.team ?? 4) - 1} bots against every giant. ${a.minutes ?? 8} minutes.` },
+      duel: { name: 'Duel', line: a => `You against one bot. First to ${a.scoreTo ?? 5}. ${a.giants === false ? 'No giants.' : 'Giants too.'}` },
+      tdm: { name: 'Team fight', line: a => `${a.team ?? 4} against ${a.team ?? 4}. First to ${a.scoreTo ?? 30}. ${a.giants === false ? 'No giants.' : 'Giants too.'}` },
     },
     // the fury row's fourth choice (the duel and the team fight only), the line under it when it is picked, and why a hunt cannot have it
-    furies: ['Calm', 'Hungry', 'Nightmare'], none: 'No giants', noneShort: 'The room is empty but for the bots and you.', furyLines: ['They walk, swat and grab.', 'They sprint, smell you and eat whoever they hold.', 'Faster still, quicker blows, keener noses.'],
-    noneLine: 'No giants: the room is empty but for the bots and you. Nothing grabs or eats anyone; only blades decide.',
-    noneHunt: 'No giants is for the duel and the team fight: a hunt is the giants.', levels: ['Easy', 'Even', 'Hard'],
+    furies: ['Calm', 'Hungry', 'Nightmare'], none: 'No giants', noneShort: 'Just the bots and you.', furyLines: ['They walk, swat and grab.', 'They run, and they eat.', 'Faster and hungrier.'],
+    noneLine: 'No giants. Only blades decide.',
+    noneHunt: 'A hunt needs giants.', levels: ['Easy', 'Even', 'Hard'],
     best: a => `Best here: ${a.rank ?? ''} · ${a.score ?? 0}`,
   },
   mp: { eyebrow: 'Shared room', heading: 'Multiplayer', back: 'Back', disconnect: 'Back', start: 'Start', leave: 'Leave room', swingOn: 'Real swing: on', noRopes: 'no ropes', endlessRopes: 'endless ropes' },
@@ -127,7 +126,7 @@ export const WORDS = {
     grav: { tag: { final: 'Final blow', last: 'Last blow' }, line: a => !a.by ? `${a.who} went down` : `${a.by} put ${a.who} down`, watch: 'Watch the last blow' },
     with: { gun: 'Flash gun', m24: 'M24', mg: 'Machine gun', blade: 'Blade', thrown: 'Thrown blade', grenade: 'Grenade', back: 'Their own shot, sent back' },
     skip: { key: 'Any key: skip', pad: 'Any button: skip', touch: 'Tap: skip' },
-    watch: 'Watch the last freeze', again: 'Watch again', save: 'Save the clip', saving: 'Making the clip', share: 'Share the clip', saved: 'Clip saved', cut: 'No clip: the game left the screen while it was made', failed: 'No clip: this browser would not record it',
+    watch: 'Watch the last freeze', again: 'Watch again', save: 'Save the clip', saving: 'Making the clip', share: 'Share the clip', saved: 'Clip saved', cut: 'No clip. The game left the screen', failed: 'No clip. This browser cannot record',
     local: 'Made on this device. Nothing is uploaded.',
   },
   // the button's name and, after the colon, how it stands now: a press changes it
@@ -177,9 +176,9 @@ export const WORDS = {
     // a watcher pauses nothing, so their menu's heading says what they are doing and has no small line above it. Whoever is
     // in a room on a server, seated or watching, reads Leave room on the button that takes them out of it; alone it is Main menu
     eyebrow: 'Hold position', eyebrowWatching: '', heading: 'Paused', headingWatching: 'Watching', resume: 'Resume', settings: 'Settings', help: 'Help', leave: 'Main menu', leaveRoom: 'Leave room',
-    watching: { key: `The battle goes on. ${FIXED.pause} or a click outside to go back to it.`, pad: `The battle goes on. ${FIXED.pause} or a click outside to go back to it.`, touch: 'The battle goes on. Tap outside to go back to it.' },
-    online: 'The battle goes on without you: your soldier holds still until you are back.',
-    alone: 'Your body keeps drifting. The battle does not.',
+    watching: { key: `The battle goes on. ${FIXED.pause} to go back.`, pad: `The battle goes on. ${FIXED.pause} to go back.`, touch: 'The battle goes on. Tap outside to go back.' },
+    online: 'The battle goes on. You hold still.',
+    alone: 'The battle waits for you.',
     restart: 'Restart', sandbox: 'Sandbox panel',
   },
   // the Sandbox panel (sbxpanel.js): tabs of tiles, few words. The Rules tab is the Feel cards (tune)
@@ -210,14 +209,14 @@ export const WORDS = {
   first: {
     name: 'First flight', ready: 'You are ready.', readyLine: 'The fight starts now.',
     steps: {
-      look: { t: 'Look around', s: { key: () => `${chip(FIXED.look)} Move it to look around`, pad: () => `${chip(padName('look'))} Look around`, touch: () => `${chip('Drag')} anywhere to look around` } },
-      push: { t: 'Push off the wall', s: all(() => `${kbd('push')} Push off toward where you look`) },
-      catch: { t: 'Catch a star', s: all(() => `${kbd('push')} Aim at the marked star and push · ${kbd('grab')} holds on`) },
-      balls: { t: 'Open fire', s: { key: () => `${chip(FIXED.fire)} Fire at the red balls: the nearest is marked`, pad: () => `${chip(padName('fire'))} Fire at the red balls: the nearest is marked`, touch: () => `${chip(touchName('fire'))} Fire at the red balls: the nearest is marked` } },
-      gate: { t: 'Through the far gate', s: all(() => `${kbd('push')} Aim at the gate's mark and push`) },
+      look: { t: 'Look around', s: { key: () => `${chip(FIXED.look)} Look around`, pad: () => `${chip(padName('look'))} Look around`, touch: () => `${chip('Drag')} anywhere to look around` } },
+      push: { t: 'Push off the wall', s: all(() => `${kbd('push')} Push off where you look`) },
+      catch: { t: 'Catch a star', s: all(() => `${kbd('push')} Push to the marked star · ${kbd('grab')} hold on`) },
+      balls: { t: 'Open fire', s: { key: () => `${chip(FIXED.fire)} Shoot the red balls`, pad: () => `${chip(padName('fire'))} Shoot the red balls`, touch: () => `${chip(touchName('fire'))} Shoot the red balls` } },
+      gate: { t: 'Through the far gate', s: all(() => `${kbd('push')} Push to the far gate`) },
     },
     // the marks of the first flight and of the first battle, and that battle's plain objective. a: colour (the enemy side's, a word)
-    marks: { star: 'Star', ball: 'Ball', gate: 'Gate', enemy: 'Enemy' }, objective: a => `Freeze the ${a.colour ?? 'red'} army`, objectiveLine: 'Hit = frozen. Freeze them all.', turn: 'Turn sideways for the whole room',
+    marks: { star: 'Star', ball: 'Ball', gate: 'Gate', enemy: 'Enemy' }, objective: a => `Freeze the ${a.colour ?? 'red'} army`, objectiveLine: 'One hit freezes. Freeze them all.', turn: 'Turn sideways for the whole room',
     skip: { key: () => `Skip ${chip('Enter')}`, pad: () => `Skip ${chip(padName('skip'))}`, touch: 'Skip' },
   },
   // the full training: a step is one idea in at most 140 characters, the control first. The keys alone are on the key card (Help)
@@ -225,55 +224,57 @@ export const WORDS = {
     skipStep: { key: () => `Skip step ${chip('Enter')}`, pad: () => `Skip step ${chip(padName('skip'))}`, touch: 'Skip step' },
     backStep: { key: () => `Back a step ${chip('←')}`, pad: 'Back a step', touch: 'Back a step' },
     steps: {
-      look: { t: 'Look around', s: { key: () => `Move the ${FIXED.look.toLowerCase()}. Your head turns and your body follows.`, pad: () => `Move the ${padName('look')}. Your head turns and your body follows.`, touch: 'Drag anywhere. Your head turns and your body follows.' } },
-      push: { t: 'Push off the wall', s: all(() => `${kbd('push')} pushes you off toward where you look. You keep that speed until something stops you.`) },
-      catch: { t: 'Catch a star', s: all(a => `${kbd('grab')} holds on. Drift into a star and your hands catch it; near anything at ${a.min} m/s or under, holding it stops you dead.`) },
-      crawl: { t: 'Crawl along it', s: { key: a => `${kbdMove()} moves you hand over hand across the surface, round its edges too. ${a.roll ? `${kbd('rollL')} ${kbd('rollR')} roll the view.` : ''}`, pad: () => `${kbdMove()} moves you hand over hand across the surface, round its edges too.`, touch: () => `${kbdMove()} moves you hand over hand across the surface, round its edges too.` } },
-      longPush: { t: 'A long push', s: all(() => `Hold ${kbd('push')} to coil your legs, and let go at full charge: as fast as legs will send you.`) },
-      trim: { t: 'Trim your flight', s: all(() => `${kbdMove()} in the air fires your trim jets: steer onto a star, or brake. Touching anything refills them.`) },
-      kick: { t: 'Kick through', s: all(() => `${kbd('push')} just as you land on a star, and you leave where you look with most of your speed.`) },
-      swing: { t: 'Swing round a star', s: all(a => `Hold ${kbd('grab')} as you fly close past a star faster than ${a.min} m/s: you go round it. Let go to fly off.`) },
-      rope: { t: 'Fire a rope', s: all(() => `Hold ${kbd('lineL')} or ${kbd('lineR')} looking at a star: a rope reels you to your crosshair. Let go to fly off.`) },
-      ropes: { t: 'Two ropes', s: { key: () => `Hold ${kbd('lineL')}, turn, and hold ${kbd('lineR')} too: a rope from each hand, on two things.`,
-        pad: () => `Hold ${kbd('lineR')}, turn, and press ${kbd('line2')} for the other hand: a rope from each hand, on two things.`,
-        touch: () => `Hold ${kbd('lineL')}, turn, and hold ${kbd('lineR')} too: a rope from each hand, on two things.` } },
-      whip: { t: 'The whip', s: a => `Let go of a rope above ${a.whipMin} m/s with a blade on you: the whip is on for ${a.whipWindow} seconds, and your next cut reaches further.` },
-      balls: { t: 'The flying balls', s: { key: () => `${chip(FIXED.fire)} fires. The dark balls with red seams are your targets: a hit lights one blue. Light five.`,
-        pad: () => `${padName('fire')} to fire. The dark balls with red seams are your targets: a hit lights one blue. Light five.`,
-        touch: () => `Tap ${chip(touchName('fire'))}: a hit lights a ball blue. The dark balls with red seams are your targets. Light five.` } },
-      kickBall: { t: 'Kick off a ball', s: all(() => `${kbd('push')} as a ball comes in reach: you kick off it, and you and the ball go opposite ways.`) },
-      shield: { t: 'Hold a body as a shield', s: all(() => `Hold ${kbd('grab')} next to a ball or anyone frozen: it is in your hands and takes the shots meant for you. ${kbd('push')} throws it.`) },
-      setdown: { t: 'Set your down', s: all(() => `${kbd('setdown')} rolls your body so the far gate is under your feet. Look down to see the enemy.`) },
-      tuck: { t: 'Knees up', s: all(() => `${kbd('tuck')} tucks your legs in front of your chest, where they take the hits meant for it.`) },
-      blade: { t: 'Draw your blade', s: { key: () => `${chip(FIXED.blade)} draws the blade and cuts; while it is out your trigger cuts too. ${kbd('swap')} swaps back. ${kbd('throw')} throws it.`,
-        pad: () => `${padName('blade')} draws the blade and cuts; while it is out your trigger cuts too. ${kbd('swap')} swaps back. ${kbd('throw')} throws it.`,
-        touch: () => `${chip(touchName('blade'))} draws it and cuts; while it is out ${chip(touchName('fire'))} reads ${chip('Cut')} and the gun is away. ${kbd('swap')} swaps back. ${kbd('throw')} throws it.` } },
+      look: { t: 'Look around', s: { key: () => `Move the ${FIXED.look.toLowerCase()} to look around.`, pad: () => `Move the ${padName('look')} to look around.`, touch: 'Drag anywhere to look around.' } },
+      push: { t: 'Push off the wall', s: all(() => `${kbd('push')} pushes you where you look.`) },
+      catch: { t: 'Catch a star', s: all(() => `Drift into a star and hold ${kbd('grab')} to stop.`) },
+      crawl: { t: 'Crawl along it', s: { key: a => `${kbdMove()} crawls along the star.${a.roll ? ` ${kbd('rollL')} ${kbd('rollR')} roll the view.` : ''}`, pad: () => `${kbdMove()} crawls along the star.`, touch: () => `${kbdMove()} crawls along the star.` } },
+      longPush: { t: 'A long push', s: all(() => `Hold ${kbd('push')}, then let go for a big push.`) },
+      trim: { t: 'Steer in the air', s: all(() => `${kbdMove()} in the air steers you.`) },
+      kick: { t: 'Kick through', s: all(() => `${kbd('push')} as you land and you leave where you look.`) },
+      swing: { t: 'Swing round a star', s: all(() => `Hold ${kbd('grab')} flying past a star to swing round.`) },
+      rope: { t: 'Fire a rope', s: all(() => `Hold ${kbd('lineL')} or ${kbd('lineR')} at a star to reel in.`) },
+      ropes: { t: 'Two ropes', s: { key: () => `Hold ${kbd('lineL')}, turn, and hold ${kbd('lineR')} too.`,
+        pad: () => `Hold ${kbd('lineR')}, turn, and press ${kbd('line2')} too.`,
+        touch: () => `Hold ${kbd('lineL')}, turn, and hold ${kbd('lineR')} too.` } },
+      whip: { t: 'The whip', s: a => `Let go of a rope above ${a.whipMin} m/s: your next cut reaches further.` },
+      balls: { t: 'The flying balls', s: { key: () => `${chip(FIXED.fire)} fires. Light five red-seamed balls.`,
+        pad: () => `${padName('fire')} to fire. Light five red-seamed balls.`,
+        touch: () => `Tap ${chip(touchName('fire'))} to fire. Light five red-seamed balls.` } },
+      kickBall: { t: 'Kick off a ball', s: all(() => `${kbd('push')} as a ball comes close kicks off it.`) },
+      shield: { t: 'Hold a body as a shield', s: all(() => `Hold ${kbd('grab')} by a ball: it takes your hits. ${kbd('push')} throws it.`) },
+      setdown: { t: 'Set your down', s: all(() => `${kbd('setdown')} puts the far gate under your feet.`) },
+      tuck: { t: 'Knees up', s: all(() => `${kbd('tuck')} pulls your knees up to take hits.`) },
+      blade: { t: 'Draw your blade', s: { key: () => `${chip(FIXED.blade)} draws the blade and cuts. ${kbd('swap')} swaps back.`,
+        pad: () => `${padName('blade')} draws the blade and cuts. ${kbd('swap')} swaps back.`,
+        touch: () => `${chip(touchName('blade'))} draws the blade and cuts. ${kbd('swap')} swaps back.` } },
       guard: { t: 'Guard', s: { key: () => guardSay(chip(FIXED.blade)), pad: () => guardSay(padName('blade')), touch: () => guardSay(chip(touchName('blade'))) } },
       cutRope: { t: 'Cut a rope', s: { key: () => cutRopeSay(chip(FIXED.blade)), pad: () => cutRopeSay(padName('blade')), touch: () => cutRopeSay(chip(touchName('blade'))) } },
-      hands: { t: 'Both hands free', s: all(() => `${kbd('stow')} puts your weapon on its clip: free hands catch faster flights and crawl faster. Again takes it back out.`) },
-      order: { t: 'Give an order', s: { key: () => `${kbd('hold')} while you look at a star: your squad holds it. ${chip(squadKeys())} picks a squad: the last is all of them.`,
-        pad: () => `${kbd('hold')} while you look at a star: your squad holds it. ${chip(padName('toons'))} steps through the squads.`,
-        touch: 'Look at a star and press <kbd>Orders</kbd>, then Hold that star: your squad holds it. The row on the panel picks a squad.' } },
+      hands: { t: 'Both hands free', s: all(() => `${kbd('stow')} puts your weapon away to catch better.`) },
+      order: { t: 'Give an order', s: { key: () => `Look at a star and press ${kbd('hold')}: your squad holds it.`,
+        pad: () => `Look at a star and press ${kbd('hold')}: your squad holds it.`,
+        touch: 'Look at a star, press <kbd>Orders</kbd>, then Hold that star.' } },
       gate: { t: 'Through the far gate', s: { key: () => gateSay(kbd('push')), pad: () => gateSay(kbd('push')), touch: () => gateSay(chip(touchName('fire'))) } },
     },
     cleared: 'Launch Room cleared',
     practice: 'Free practice',
-    practiceStart: { key: `Shoot the balls, kick off them, hold them. ${FIXED.pause} to leave.`, pad: () => `Shoot the balls, kick off them, hold them. ${padName('pause')} to leave.`, touch: () => `Shoot the balls, kick off them, hold them. ${touchName('pause')} to leave.` },
-    practiceCount: { key: a => `${a.kills} lit · ${a.kicks} kicks · ${a.swings} swings. ${FIXED.pause} to leave.`, pad: a => `${a.kills} lit · ${a.kicks} kicks · ${a.swings} swings. ${padName('pause')} to leave.`, touch: a => `${a.kills} lit · ${a.kicks} kicks · ${a.swings} swings. ${touchName('pause')} to leave.` },
+    practiceStart: { key: `Shoot, kick and hold the balls. ${FIXED.pause} leaves.`, pad: () => `Shoot, kick and hold the balls. ${padName('pause')} leaves.`, touch: () => `Shoot, kick and hold the balls. ${touchName('pause')} leaves.` },
+    practiceCount: { key: a => `${a.kills} lit · ${a.kicks} kicks · ${a.swings} swings · ${FIXED.pause} leaves`, pad: a => `${a.kills} lit · ${a.kicks} kicks · ${a.swings} swings · ${padName('pause')} leaves`, touch: a => `${a.kills} lit · ${a.kicks} kicks · ${a.swings} swings · ${touchName('pause')} leaves` },
   },
   // lines on the HUD that name a control
   hud: {
     // where the HUD counts ropes, in a battle whose ropes are endless
     endless: '∞',
     // who your orders go to, and the keys that pick (a: n, a squad's number, or 0 for all of them)
-    ordersTo: a => `Orders to: ${a.n ? `squad ${a.n}` : 'all squads'} · ${key('squad1')}–${key('squad5')} select · ${key('squadAll')} all`,
-    flagTaken: { key: () => `You have their flag. Bring it to yours. Hold ${FIXED.blade} to throw it.`, pad: () => `You have their flag. Bring it to yours. Hold ${padName('blade')} to throw it.`, touch: 'You have their flag. Bring it to yours. Hold the Flag button to throw it.' },
-    holdFort: { key: () => `Hold the fort. ${key('grab')} beside a frozen teammate thaws them.`, pad: () => `Hold the fort. ${padName('grab')} beside a frozen teammate thaws them.`, touch: () => `Hold the fort. ${touchName('grab')} beside a frozen teammate thaws them.` },
+    ordersTo: a => `Orders to ${a.n ? `squad ${a.n}` : 'all squads'} · ${key('squad1')}–${key('squad5')} pick · ${key('squadAll')} all`,
+    flagTaken: { key: () => `Their flag · hold ${FIXED.blade} throws`, pad: () => `Their flag · hold ${padName('blade')} throws`, touch: 'Their flag · hold Flag throws' },
+    holdFort: { key: () => `Hold the fort · ${key('grab')} thaws a friend`, pad: () => `Hold the fort · ${padName('grab')} thaws a friend`, touch: () => `Hold the fort · ${touchName('grab')} thaws a friend` },
     // the keyboard's is in small letters, whatever the key
-    catchHint: { key: () => ` · hold ${key('grab').toLowerCase()} to catch`, pad: () => ` · hold ${padName('grab')} to catch`, touch: () => ` · hold ${touchName('grab')} to catch` },
+    catchHint: { key: () => ` · ${key('grab').toLowerCase()} catch`, pad: () => ` · ${padName('grab')} catch`, touch: () => ` · ${touchName('grab')} catch` },
     takeOver: { key: a => `${key('push')} · take over ${a.who}`, pad: a => `${padName('push')} · take over ${a.who}`, touch: a => `Tap ${touchName('fire')} · take over ${a.who}` },
-    // held by another suit (main.js updateHeld): who has you, and the two ways out, twisting against the grip or pushing off it. a: who
-    held: { t: a => `Held by ${a.who ?? 'a suit'}`, s: all(() => `twist with ${kbdMove()} · push off with ${kbd('push')}`), log: a => `${a.who ?? 'A suit'} has hold of you.` },
+    // held by another suit (main.js updateHeld): who has you, and the way out. a: who. The bar is the only line that says it: no feed line, no hint
+    held: { t: a => `Held by ${a.who ?? 'a suit'}`, s: all(() => `${kbdMove()} twist free`) },
+    // the feed's line when you take hold of a suit, and when your grip fails because you came in too fast (a: who)
+    grip: { took: a => `You hold ${a.who ?? 'a suit'}`, slip: 'Too fast to hold' },
     thaw: { t: a => `Thaw ${a.who}`, s: { key: a => `Hold ${chip(key('grab'))} beside them · ${a.pct}%`, pad: a => `Hold ${chip(padName('grab'))} beside them · ${a.pct}%`, touch: a => `Hold ${chip(touchName('grab'))} beside them · ${a.pct}%` } },
   },
   // the hint line: what the situation you are in lets you do. a: contact, bladeOut, blade, claws, noCut, trim, rope (a rope to spare)
@@ -301,7 +302,7 @@ export const WORDS = {
     thrown: a => a.n ? `Grenade away. ${a.n} left.` : 'Grenade away. That was the last.',
     through: a => a.n > 1 ? `Through ${a.n} frozen suits.` : 'Through a frozen suit.',
   },
-  feed: { whip: a => a.swing ? `The whip is on: no jets. Meet them at ${a.strong} m/s or more and a swing that lands freezes the whole suit.` : 'The whip is on: the next cut goes through anything. No jets.' },
+  feed: { whip: a => a.swing ? 'Whip on · swing fast' : 'Whip on · next cut goes through' },
   // the callouts: one big word high over the crosshair for a great moment of yours in a room with gravity (juice.js decides which). Shown in capitals by style.css
   callout: { giant: 'Giant down', double: 'Double', triple: 'Triple', air: 'Air kill', dash: 'Dash strike', clean: 'Clean cut', kneel: 'Kneecapped', blind: 'Blinded' },
   // the word by the crosshair when your blade wounds a giant: a knee cut through, an eye put out, its last eye
@@ -332,35 +333,31 @@ export const WORDS = {
     tookDown: { edge: 'A wall' }, hitHard: a => `${!a.who || a.who === 'you' ? 'You' : a.who} hit hard: down`,
     status: { stand: 'Standing on', hold: 'Holding', climb: 'Climbing', lean: 'Against', rope: 'On a rope', air: 'In the air', stun: 'Staggered' }, gas: 'Gas',
     hints: {
-      stun: 'staggered: no rope, no jump, no cut',
-      rope: a => a.gas ? 'hold the rope: it pulls · let go to fly on with your speed' : 'tank empty: the rope holds but does not pull · stand or hold on to refill',
-      air: { key: () => `hold ${kbd('lineL') + kbd('lineR')} rope · ${kbd('tuck')} just before you land rolls · ${kbd('tuck')} with ${kbdMove()} sidesteps`,
-        pad: () => `${kbd('lineR')} rope · ${kbd('tuck')} just before you land rolls · ${kbd('tuck')} with ${kbdMove()} sidesteps`,
-        touch: () => `hold ${kbd('lineL')} or ${kbd('lineR')} · ${kbd('tuck')} just before you land rolls · ${kbd('tuck')} with ${kbdMove()} sidesteps` },
-      hold: all(() => `${kbdMove()} climb · ${kbd('push')} jump off · let go of ${kbd('grab')} to drop`),
-      lean: all(() => `hold ${kbd('grab')} to hold on`),
+      stun: 'Staggered',
+      rope: a => a.gas ? 'Let go to fly on' : 'Gas empty · land to refill',
+      air: { key: () => `${kbd('lineL') + kbd('lineR')} rope · ${kbd('tuck')} roll on landing`, pad: () => `${kbd('lineR')} rope · ${kbd('tuck')} roll on landing`, touch: () => `${kbd('lineL')} rope · ${kbd('tuck')} roll on landing` },
+      hold: all(() => `${kbdMove()} climb · ${kbd('push')} jump off`),
+      lean: all(() => `${kbd('grab')} hold on`),
       // legs hurt: no jump and no roll, a slower walk; the ropes still work
-      hurtGround: { key: () => `legs hurt · ${kbdMove()} walk, slower · hold ${kbd('lineL') + kbd('lineR')} rope`, pad: () => `legs hurt · ${kbdMove()} walk, slower · ${kbd('lineR')} rope`, touch: () => `legs hurt · ${kbdMove()} walk, slower · hold ${kbd('lineL')} or ${kbd('lineR')}` },
-      hurtAir: { key: () => `legs hurt: no roll · hold ${kbd('lineL') + kbd('lineR')} rope`, pad: () => `legs hurt: no roll · ${kbd('lineR')} rope`, touch: () => `legs hurt: no roll · hold ${kbd('lineL')} or ${kbd('lineR')}` },
-      ground: { key: () => `${kbdMove()} walk · ${kbd('push')} jump · hold ${kbd('lineL') + kbd('lineR')} rope · ${kbd('tuck')} with ${kbdMove()} rolls`,
-        pad: () => `${kbdMove()} walk · ${kbd('push')} jump · ${kbd('lineR')} rope · ${kbd('tuck')} with ${kbdMove()} rolls`,
-        touch: () => `${kbdMove()} walk · ${kbd('push')} jump · hold ${kbd('lineL')} or ${kbd('lineR')} · ${kbd('tuck')} with ${kbdMove()} rolls` },
+      hurtGround: { key: () => `Legs hurt · ${kbd('lineL') + kbd('lineR')} rope`, pad: () => `Legs hurt · ${kbd('lineR')} rope`, touch: () => `Legs hurt · ${kbd('lineL')} rope` },
+      hurtAir: { key: () => `Legs hurt · ${kbd('lineL') + kbd('lineR')} rope`, pad: () => `Legs hurt · ${kbd('lineR')} rope`, touch: () => `Legs hurt · ${kbd('lineL')} rope` },
+      ground: { key: () => `${kbd('push')} jump · ${kbd('lineL') + kbd('lineR')} rope · ${kbd('tuck')} roll`, pad: () => `${kbd('push')} jump · ${kbd('lineR')} rope · ${kbd('tuck')} roll`, touch: () => `${kbd('push')} jump · ${kbd('lineL')} rope · ${kbd('tuck')} roll` },
     },
     // the lessons (coach.js): the hint line's words the first time a moment needs one, until the player has done it
     // rush: Grab held within GRAV.landFrom of a rope's anchor brakes the flight to GRAV.landSpeed, under the first impact, and a hand catches that (gravity.js ropePull);
     // shown only when that holds now (coach.js ropeRush: gas, arms free, no stagger, under brakeMost). hard: shown after a stagger only (legs whole, so Tuck works). Tuck pressed GRAV.rollBefore ticks before the contact or rollAfter after takes one tier off, under rollMost (gravity.js settle). hang: the hold hint, and a perch fills the tank at GRAV.perch
     lessons: {
-      rush: all(() => `hold ${kbd('grab')} before the trunk: the rope brakes you and you hang on`),
-      hard: all(() => `next time, ${kbd('tuck')} just before you land rolls it a step softer (under ${GRAV.rollMost} m/s)`),
-      hang: all(() => `hanging on: ${kbdMove()} climb · ${kbd('push')} jump off · let go of ${kbd('grab')} to drop · up a tree the tank fills fast`),
+      rush: all(() => `Hold ${kbd('grab')} before the trunk to hang on`),
+      hard: all(() => `${kbd('tuck')} just before landing to roll`),
+      hang: all(() => `${kbdMove()} climb · trees refill your gas`),
     },
   },
   // the fights of a room with gravity, where there is no gate to take: the objective box, the scoreboard, the markers and the end screen.
   // hunt: the pilots against the giants. a: left, dead (giants), eaten (hunters eaten, the whole side), cut (m/s at the nape), time ('3:42')
   hunt: {
     t: a => (a = hunt0(a), `${a.left} ${giants(a.left)} left · ${a.dead} dead`),
-    s: a => (a = hunt0(a), `Cut the back of a neck at ${a.cut} m/s or faster. ${a.eaten ? `Eaten ${times(a.eaten)}` : 'Nobody eaten yet'}.`),
-    ours: 'Dead', theirs: 'Left', marker: 'Giant', map: 'Tactical · giants in orange', inRoom: a => `${a.name ?? 'Hunt'}. ${a.n ?? 0} giants in the trees.`,
+    s: a => (a = hunt0(a), `Cut them on the neck. ${a.eaten ? `Eaten ${times(a.eaten)}` : 'Nobody eaten yet'}.`),
+    ours: 'Dead', theirs: 'Left', marker: 'Giant', map: 'Tactical · giants in orange', inRoom: a => `${a.n ?? 0} giants in the trees`,
     verdict: { win: 'All dead', loss: 'Time' },
     won: a => (a = hunt0(a), `All giants dead in ${a.time}${a.eaten ? `, eaten ${times(a.eaten)}` : ', and nobody eaten'}.`),
     lost: a => (a = hunt0(a), `${a.eaten ? `Eaten ${times(a.eaten)}` : 'Nobody eaten'}, and the time ran out with ${a.left} ${giants(a.left)} left.`),
@@ -371,30 +368,30 @@ export const WORDS = {
   downs: {
     map: 'Tactical · their side up', mapGates: 'Tactical · enemy gate up',
     t: a => (a = downs0(a), `Downs ${a.a} – ${a.b}${a.to ? ` · first to ${a.to}` : ''}`),
-    s: a => (a = downs0(a), `${a.to ? '' : 'No score ends it. '}A suit that is down gets up ${a.gates ? 'at its gate' : 'where its side started'} after ${a.respawn} s.`),
+    s: a => (a = downs0(a), `${a.to ? '' : 'No score limit. '}Back up after ${a.respawn} s.`),
   },
   hints: {
-    letGo: all(() => `${kbd('push')} let go and drift off`),
-    blockLead: all(a => `${a.contact ? `${kbd('push')} launch the block · ` : ''}any other order breaks it`),
+    letGo: all(() => `${kbd('push')} let go`),
+    blockLead: all(a => a.contact ? `${kbd('push')} launch the block` : 'Any order breaks the block'),
     blockRank: all(() => `${kbd('grab')} let go`),
-    swing: all(() => `let go of ${kbd('grab')} to fly off · ${kbd('push')} kick off`),
-    landing: all(() => `${kbd('push')} kick through · hold ${kbd('grab')} to brake`),
-    guard: { key: () => `guard up · ${FIXED.fire} cuts · ${kbd('throw')} throws`, pad: () => `guard up · ${kbd('fire')} cuts · ${kbd('throw')} throws`, touch: () => `guard up · ${chip('Cut')} cuts · ${kbd('throw')} throws` },
-    knocked: 'blade knocked down',
-    whip: { key: a => `whip on · ${cutKey(a)} cut · no jets`, pad: a => `whip on · ${cutPad(a)} cut · no jets`, touch: a => `whip on${cutTouch(a)} · no jets` },
+    swing: all(() => `${kbd('grab')} release · ${kbd('push')} kick off`),
+    landing: all(() => `${kbd('push')} kick on · ${kbd('grab')} brake`),
+    guard: { key: () => `Guard up · ${chip(FIXED.fire)} cut`, pad: () => `Guard up · ${kbd('fire')} cut`, touch: () => `Guard up · ${chip('Cut')} cut` },
+    knocked: 'Blade knocked down',
+    whip: { key: a => `Whip on · ${chip(cutKey(a))} cut`, pad: a => `Whip on · ${cutPad(a)} cut`, touch: a => `Whip on${cutTouch(a)}` },
     // the same moment with the real swing on (an experiment): the whip promises nothing, the speed you meet them at does
-    whipSwing: { key: a => `whip on · no jets · ${cutKey(a)} swing · speed is what cuts`, pad: a => `whip on · no jets · ${cutPad(a)} swing · speed is what cuts`, touch: a => `whip on · no jets${cutTouch(a)} · speed is what cuts` },
-    hooked: { key: a => `a rope is on you · look along it, ${cutKey(a)} cuts it`, pad: a => `a rope is on you · look along it, ${cutPad(a)} cuts it`, touch: a => `a rope is on you · look along it, ${chip(a.bladeOut ? 'Cut' : touchName('blade'))} cuts it` },
-    onRope: 'let go of the rope to fly off',
-    holdBody: all(a => `${a.contact ? '' : `${kbd('push')} throw it · `}look to swing it · let go of ${kbd('grab')} to drop it`),
-    clinch: { key: a => `${kbd('push')} throw them off · ${kbdMove()} climb round · ${cutKey(a)} cut`, pad: a => `${kbd('push')} throw them off · ${kbdMove()} climb round · ${cutPad(a)} cut`, touch: a => `${kbd('push')} throw them off · ${kbdMove()} climb round${cutTouch(a)}` },
-    noBlade: 'no blade: touch that frozen body to take its blade',
+    whipSwing: { key: a => `Whip on · ${chip(cutKey(a))} swing fast`, pad: a => `Whip on · ${cutPad(a)} swing fast`, touch: a => `Whip on${cutTouch(a)}` },
+    hooked: { key: a => `Roped · ${chip(cutKey(a))} cut it`, pad: a => `Roped · ${cutPad(a)} cut it`, touch: a => `Roped · ${chip(a.bladeOut ? 'Cut' : touchName('blade'))} cut it` },
+    onRope: 'Let go to fly off',
+    holdBody: all(a => a.contact ? `${kbd('grab')} drop it` : `${kbd('push')} throw · ${kbd('grab')} drop`),
+    clinch: { key: a => `${kbd('push')} throw off · ${chip(cutKey(a))} cut`, pad: a => `${kbd('push')} throw off · ${cutPad(a)} cut`, touch: a => `${kbd('push')} throw off${cutTouch(a)}` },
+    noBlade: 'Take a blade off a frozen body',
     inReach: all(() => `${kbd('push')} kick off · ${kbd('grab')} grab`),
-    flying: { key: a => `${a.trim ? `${kbdMove()} trim · ` : ''}${kbd('push')} on landing to keep going · ${kbd('grab')} to swing past${a.rope ? ` · ${kbd('lineL') + kbd('lineR')} rope` : ''}`,
-      pad: a => `${a.trim ? `${kbdMove()} trim · ` : ''}${kbd('push')} on landing to keep going · ${kbd('grab')} to swing past${a.rope ? ` · ${kbd('lineR')} rope` : ''}`,
-      touch: a => `${a.trim ? `${kbdMove()} trim · ` : ''}${kbd('push')} on landing to keep going · ${kbd('grab')} to swing past` },
-    handsFree: { key: () => `hands free · ${kbd('stow')} or ${FIXED.fire} takes the weapon out`, pad: () => `hands free · ${kbd('stow')} or ${kbd('fire')} takes the weapon out`, touch: () => `hands free · ${kbd('stow')} or ${kbd('fire')} takes the weapon out` },
-    charge: all(() => `hold ${kbd('push')} to charge · ${kbd('help')} keys`),
+    flying: { key: a => `${kbd('grab')} catch · ${a.rope ? `${kbd('lineL') + kbd('lineR')} rope` : `${kbd('push')} kick on landing`}`,
+      pad: a => `${kbd('grab')} catch · ${a.rope ? `${kbd('lineR')} rope` : `${kbd('push')} kick on landing`}`,
+      touch: () => `${kbd('grab')} catch · ${kbd('push')} kick on landing` },
+    handsFree: all(() => `Hands free · ${kbd('stow')} weapon back`),
+    charge: all(() => `Hold ${kbd('push')} to charge · ${kbd('help')} keys`),
   },
   // the tuning panel (tunepanel.js): a battle of your own in a room with gravity. The cards' and the numbers' own words are in tune.js
   // the one Settings screen: its tabs, and a word or two for each control; a tooltip (tip) is a few words or nothing
@@ -444,10 +441,10 @@ export const WORDS = {
 export const KEYCARD = [
   ['Move', [
     { id: 'look', does: 'look' },
-    { id: 'move', does: 'crawl · trim in air', grav: 'walk · climb' },
+    { id: 'move', does: 'crawl · steer in air', grav: 'walk · climb' },
     { id: 'push', name: 'Push', does: 'push off · kick', grav: 'jump' },
     { id: 'grab', name: 'Grab', does: 'grab · brake · swing', grav: 'hold on' },
-    { id: 'tuck', name: 'Tuck', does: 'knees up: a shield', grav: 'roll a landing' },
+    { id: 'tuck', name: 'Tuck', does: 'knees up', grav: 'roll a landing' },
     { id: 'ropes', does: 'ropes, a hand each', if: 'ropes' },
     { id: 'setdown', name: 'Set down', does: 'their gate under your feet', if: 'roll' },
     { id: 'rolls', does: 'roll the view', if: 'roll' },
@@ -519,18 +516,11 @@ export const gravImpact = e => { const w = WORDS.grav.impact[e.tier] || ''; retu
    in a room with gravity goes through gravSay, which rewrites the frozen words by this table, the most particular phrase first; a room with no
    gravity is never rewritten, so its words are the ones written above and in main.js. The sim's own names (fr.legs, full, freeze, thaw) do not change */
 export const GRAV_SAY = [
-  ['Legs frozen: Push only lets go of a star', 'Legs hurt: Push only lets go of a hold'],
-  ['they stay frozen until this suit is out', 'they stay hurt until you are down'],
   ['freezes the whole suit', 'puts the whole suit down'],
   ['through frozen limbs', 'through hurt limbs'],
   ['Frozen shield', 'Hurt, a shield'],
-  ['You are frozen. A teammate can thaw you.', 'You are down. A teammate can help you up.'],
-  ['You are frozen. Your squads still take orders.', 'You are down. Your squads still take orders.'],
-  ['You are frozen.', 'You are down.'],
-  ['Thawed. Back at your gate, a moment of grace.', 'Back up, at your gate: a moment of grace.'],
-  ['Your legs thaw.', 'Back up: your legs work again.'],
-  ['thawing at your gate', 'getting up at your gate'],
-  ['Frozen suits thaw at their gate after', 'A suit that is down gets up at its gate after'],
+  ['You are frozen', 'You are down'], [/\bfroze your\b/g, 'hurt your'], [/^Your (\w+) froze$/g, 'Your $1 took a hit'],
+  ['Legs thawed', 'Legs work again'], ['Legs frozen · no push', 'Legs hurt · no jump'],
   ['ARMS FROZEN', 'ARMS HURT'], ['FROZEN', 'DOWN'],
   [/\b(legs|arms) frozen\b/g, '$1 hurt'], [/\bLegs frozen\b/g, 'Legs hurt'], [/\bArms frozen\b/g, 'Arms hurt'],
   [/\b(head|torso) frozen\b/g, '$1 hurt'],

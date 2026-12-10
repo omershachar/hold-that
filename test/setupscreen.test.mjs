@@ -58,9 +58,9 @@ test('a side is drawn as one figure a soldier, and an army as a block of dots', 
 
 test('the words of the screen: the line under the cards, the line under Play, and nothing that names a drill', () => {
   const L = WORDS.modes.line;
-  assert.equal(L.duel({ ours: 1, theirs: 1, scoreTo: 5, bots: 'Even' }), 'You against one bot. First to 5 freezes. Bots: Even.');
-  assert.match(L.tdm({ ours: 2, theirs: 6, scoreTo: 30, bots: 'Hard' }), /^You and 1 bot against 6\. First to 30 freezes/);
-  assert.match(L.survival({ ours: 4, waves: 10, side: 0 }), /^You and 3 bots hold the fort against 10 waves/); assert.match(L.survival({ side: 1 }), /^You are one of the Drift/);
+  assert.equal(L.duel({ ours: 1, theirs: 1, scoreTo: 5, bots: 'Even' }), 'You against one bot. First to 5. Even bots.');
+  assert.match(L.tdm({ ours: 2, theirs: 6, scoreTo: 30, bots: 'Hard' }), /^You and 1 bot against 6\. First to 30 freezes\. Hard bots\.$/);
+  assert.match(L.survival({ ours: 4, waves: 10, side: 0 }), /^You and 3 bots against 10 waves/); assert.match(L.survival({ side: 1 }), /^You are the Drift/);
   for (const k of MODE_IDS) assert.ok(!/undefined|NaN/.test(L[k]({})), k);
   assert.equal(WORDS.modes.cards.tdm({ ours: 4, theirs: 4, scoreTo: 30 }), '4 a side. First to 30 freezes.'); assert.equal(WORDS.modes.cards.hull({ ours: 3, theirs: 5 }), '3 against 5 on a ship, with a machine gun.');
   assert.equal(WORDS.modes.play({ name: 'The Hull', ours: 4, theirs: 4 }), 'The Hull · 4 against 4'); assert.equal(WORDS.modes.play({ name: 'Duel' }), 'Duel');

@@ -34,10 +34,10 @@
 <div id="enemymark" hidden><i></i><span id="enemydist">Drifter</span></div>
 <div id="gunmark" hidden><i></i><span id="gundist">Machine gun</span></div>
 <div id="wavebanner" hidden><b id="waveT">Wave 1</b><small id="waveS"></small></div>
-<div id="frozenbanner" hidden>FROZEN<small id="frzSmall">your suit is locked. you still command.</small><span class="meter" id="frzMeter" hidden><i></i></span><span class="take" id="takeHint" hidden></span></div>
+<div id="frozenbanner" hidden>FROZEN<small id="frzSmall">you can still give orders</small><span class="meter" id="frzMeter" hidden><i></i></span><span class="take" id="takeHint" hidden></span></div>
 <div id="whipchip" hidden>Whip<b>0.0</b></div>
 <button id="turnhint" data-w="first.turn" hidden>Turn sideways for the whole room</button>
-<div id="lockhint" hidden>Click the room to take the controls</div>
+<div id="lockhint" hidden>Click to play</div>
 <button id="mute" hidden data-w="sound.on">Sound: on</button>
 <div id="fade"></div>
 
@@ -84,11 +84,9 @@
       <rect id="sLegs" class="part" x="13" y="44" width="20" height="32"/>
     </svg>
     <div id="status">
-      <div><span id="contactK">Drifting</span><b id="contactV">0.0 m/s</b></div>
-      <div><span>Trim</span><b id="trimV">100%</b></div>
+      <div><span id="contactK">Speed</span><b id="contactV">0.0 m/s</b></div>
       <div><span>Ropes</span><b id="linesV">2</b></div>
       <div><span>Legs</span><b id="legsV">Free</b></div>
-      <div><span>Down</span><b id="downV">Enemy gate</b></div>
       <div><span>Blade</span><b id="bladeV">In hand</b></div>
       <div id="kitRow" hidden><span id="kitK">Arms</span><b id="kitV">Gun and blade</b></div>
       <div id="armRow" hidden><span id="armK">Rifle</span><b id="armV">M24</b></div>
@@ -209,7 +207,7 @@
   <div class="card" role="dialog" aria-labelledby="helpHead">
     <div class="card-top"><h2 id="helpHead" data-w="help.heading">Keys</h2><span id="helpShut"></span></div>
     <div id="helpKeys"></div>
-    <div class="card-foot"><span id="helpFlow" data-w="help.more">Training teaches the how and why.</span><button class="btn" id="helpClose" data-w="help.back">Back</button></div>
+    <div class="card-foot"><span id="helpFlow" data-w="help.more">Training shows you how.</span><button class="btn" id="helpClose" data-w="help.back">Back</button></div>
   </div>
 </div>
 

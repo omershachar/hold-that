@@ -27,9 +27,9 @@ test('in the wilds and the deepwood a box is named by its part: grass, a roof, a
 });
 
 test('the hint line names the move the moment has: the pull on a rope, the roll in the air, Grab at a trunk, and an empty tank', () => {
-  assert.equal(gravState(S({ line: {} })), 'rope'); assert.match(gravHint(S({ line: {} })), /it pulls/); assert.match(gravHint(S({ line: {}, gas: 0 })), /tank empty/);
-  assert.match(gravHint(S()), /just before you land rolls/); assert.match(gravHint(S({ contact: { kind: 'star', star: trunk, n: side } })), /to hold on/);
-  assert.match(gravHint(S({ contact: { kind: 'wall', star: null, n: up } })), /walk .* jump .* rope .* rolls/); assert.match(gravHint(S(), true), /staggered/);
+  assert.equal(gravState(S({ line: {} })), 'rope'); assert.match(gravHint(S({ line: {} })), /Let go/); assert.match(gravHint(S({ line: {}, gas: 0 })), /Gas empty/);
+  assert.match(gravHint(S()), /rope .* roll on landing/); assert.match(gravHint(S({ contact: { kind: 'star', star: trunk, n: side } })), /hold on/);
+  assert.match(gravHint(S({ contact: { kind: 'wall', star: null, n: up } })), /jump .* rope .* roll/); assert.match(gravHint(S(), true), /Staggered/);
 });
 
 test('a landing is named by its tier, and a roll that took one off is named with it', () => {

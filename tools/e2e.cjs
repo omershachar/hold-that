@@ -314,12 +314,12 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   check('T throws the blade: it flies, you recoil, and the suit shows it gone', !thrown.blade && thrown.inFlight === 1 && thrown.recoil > 0.3, thrown);
   // with none left, a frozen body's blade: the hint points at it on the way in, touching it moves the blade and says so.
   // The HUD does not run under the freecam, so it is read first and the camera only goes behind the body for the picture
-  const near = await B(page, async () => { const b = __holdthat, w = b.world, me = b.player, foe = w.soldiers.find(s => s !== me), hint = document.getElementById('hint'); w.blades.length = 0; me.vel.set(0, 0, 0); foe.full = true; foe.vel.set(0, 0, 0); foe.spin.set(0, 0, 0); foe.pos.set(0, 20, me.pos.z - 4.5); b.step(1); for (let i = 0; i < 150 && !/take its blade/.test(hint.textContent); i++) await new Promise(r => setTimeout(r, 100)); return { hint: hint.textContent, blade: me.blade, body: foe.blade }; });
-  check('with no blade, a frozen body nearby that has one raises the hint', /take its blade/.test(near.hint) && !near.blade && near.body, near);
+  const near = await B(page, async () => { const b = __holdthat, w = b.world, me = b.player, foe = w.soldiers.find(s => s !== me), hint = document.getElementById('hint'); w.blades.length = 0; me.vel.set(0, 0, 0); foe.full = true; foe.vel.set(0, 0, 0); foe.spin.set(0, 0, 0); foe.pos.set(0, 20, me.pos.z - 4.5); b.step(1); for (let i = 0; i < 150 && !/Take a blade/.test(hint.textContent); i++) await new Promise(r => setTimeout(r, 100)); return { hint: hint.textContent, blade: me.blade, body: foe.blade }; });
+  check('with no blade, a frozen body nearby that has one raises the hint', /Take a blade/.test(near.hint) && !near.blade && near.body, near);
   const behind = () => { const b = __holdthat, foe = b.world.soldiers.find(s => s !== b.player), c = new b.THREE.Vector3(0.6, 0.5, -2.6).applyQuaternion(foe.q).add(foe.pos); b.freecam(c.toArray(), foe.pos.toArray()); };
   await B(page, behind); await wait(800); await shot(page, '09-loot-before'); await B(page, () => __holdthat.freecam(null));
-  const took = await B(page, async () => { const b = __holdthat, w = b.world, me = b.player, foe = w.soldiers.find(s => s !== me), hint = document.getElementById('hint'), lab = document.getElementById('bladeV'); foe.pos.set(0, 20, me.pos.z - 1.5); b.step(1); const feed = document.getElementById('feed').textContent; for (let i = 0; i < 150 && (/take its blade/.test(hint.textContent) || lab.textContent === 'None'); i++) await new Promise(r => setTimeout(r, 100)); return { blade: me.blade, body: foe.blade, feed, hint: hint.textContent, label: lab.textContent, stat: b.pilot.stats.pickups }; });
-  check('touching it moves the blade off the body, with a message and the stat', took.blade && !took.body && /Blade taken off a frozen enemy/.test(took.feed) && !/take its blade/.test(took.hint) && took.label !== 'None' && took.stat === 1, took);
+  const took = await B(page, async () => { const b = __holdthat, w = b.world, me = b.player, foe = w.soldiers.find(s => s !== me), hint = document.getElementById('hint'), lab = document.getElementById('bladeV'); foe.pos.set(0, 20, me.pos.z - 1.5); b.step(1); const feed = document.getElementById('feed').textContent; for (let i = 0; i < 150 && (/Take a blade/.test(hint.textContent) || lab.textContent === 'None'); i++) await new Promise(r => setTimeout(r, 100)); return { blade: me.blade, body: foe.blade, feed, hint: hint.textContent, label: lab.textContent, stat: b.pilot.stats.pickups }; });
+  check('touching it moves the blade off the body, with a message and the stat', took.blade && !took.body && /You took a blade/.test(took.feed) && !/Take a blade/.test(took.hint) && took.label !== 'None' && took.stat === 1, took);
   await B(page, behind); await wait(800); await shot(page, '09-loot-after');
   await B(page, () => __holdthat.freecam(null));
   await B(page, () => __holdthat.setManual(false));
@@ -336,7 +336,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
         case 'Push off the wall': case 'A long push': air(); s().pos.set(0, -7, 58.9); s().vel.set(0, 0, 0); s().grab = true; b.step(3); b.pushDown(); await new Promise(r => setTimeout(r, st.t === 'A long push' ? 650 : 10)); b.step(1); b.pushUp(); break;
         case 'Catch a star': air(); s().pos.set(nearStar.c.x, nearStar.c.y, nearStar.max.z + 2); s().vel.set(0, 0, -3); b.step(60); break;
         case 'Crawl along it': b.keys.add('KeyD'); b.step(120); b.keys.delete('KeyD'); break;
-        case 'Trim your flight': air(); s().pos.set(0, 20, 0); s().vel.set(0, 0, 2); b.keys.add('KeyW'); b.step(40); b.keys.delete('KeyW'); break;
+        case 'Steer in the air': air(); s().pos.set(0, 20, 0); s().vel.set(0, 0, 2); b.keys.add('KeyW'); b.step(40); b.keys.delete('KeyW'); break;
         case 'Kick through': air(); s().pos.set(nearStar.c.x, nearStar.c.y, nearStar.max.z + 2.5); s().vel.set(0, 0, -5); for (let i = 0; i < 40 && !s().absorb; i++) b.step(1); b.pushDown(); b.step(2); break;
         case 'Swing round a star': { air(); s().pos.set(nearStar.max.x + 2, nearStar.c.y, nearStar.max.z + 14); s().vel.set(0, 0, -9); b.keys.add('ShiftLeft'); for (let i = 0; i < 120 && !s().swing; i++) b.step(1); b.step(10); b.keys.delete('ShiftLeft'); break; }
         // the keys are real events on the page; the room around them is placed, somewhere a rope reaches
@@ -368,8 +368,8 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   // the sphere: pick it on the title screen; it stands up behind the menu, plays, and trims
   await B(page, () => __holdthat.toTitle()); await wait(300); await onMatch(page, '[data-k="map"] button[data-v="sphere"]');
   const sph = await B(page, () => { const b = __holdthat, w0 = b.world.map; b.startBattle(0); b.skipIntro(); b.setManual(true); const s = b.player; b.step(2); const onHub = !!s.contact, o = s.pos.clone();
-    b.pushDown(); b.step(1); b.pushUp(); b.step(20); const v0 = s.vel.clone(); b.keys.add('KeyD'); b.step(30); b.keys.delete('KeyD'); const trim = document.getElementById('trimV').textContent;
-    return { w0, map: b.world.map, octa: b.world.stars.every(st => st.s > 0), onHub, flew: s.pos.distanceTo(o), steered: s.vel.distanceTo(v0), trim }; });
+    b.pushDown(); b.step(1); b.pushUp(); b.step(20); const v0 = s.vel.clone(); b.keys.add('KeyD'); b.step(30); b.keys.delete('KeyD');
+    return { w0, map: b.world.map, octa: b.world.stars.every(st => st.s > 0), onHub, flew: s.pos.distanceTo(o), steered: s.vel.distanceTo(v0) }; });
   await frames(page);
   check('the sphere: chosen on the title, stars are octahedra, you start on a hub, a push flies and WASD steers', sph.w0 === 'sphere' && sph.map === 'sphere' && sph.octa && sph.onHub && sph.flew > 2 && sph.steered > 1.5, sph);
   await shot(page, '02-sphere');
