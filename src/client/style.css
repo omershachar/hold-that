@@ -660,6 +660,40 @@ body.touch #prompt .ctl button{min-height:40px;min-width:44px;padding:0 var(--sp
 #cross.strike::before{left:calc(50% - 1.5px);width:3px;opacity:1;transform:rotate(45deg)}
 #cross.strike::after{top:calc(50% - 1.5px);height:3px;opacity:1;transform:rotate(45deg)}
 #strikecue{position:fixed;left:calc(50% + max(9px, var(--spread,18px) / 2) + 10px);top:50%;transform:translateY(-50%);pointer-events:none;z-index:9;font-family:var(--display);font-weight:700;font-size:var(--fs-body);letter-spacing:var(--ls-3);text-transform:uppercase;color:var(--text);text-shadow:0 0 6px #000}
+/* the hand and the guard (handcue.js, handhud.js): light by the crosshair, no words. Gold is the free hand, ice the blade; each edged dark so it reads on a dark room and a white one.
+   The ring: dashed while Grab reaches for nothing, solid and lit when a press would catch, small and shut while you hold on; a flash on a catch, a grip, a slip or a miss.
+   The shield above the crosshair: lit while the guard is up, crossed out while the button is held and the blade is not up, white on a block */
+#handcue,#guardcue,#grabmark{position:fixed;left:50%;top:50%;pointer-events:none;z-index:9;--f:0}
+#handcue{width:56px;height:56px;transform:translate(-50%,-50%);color:var(--gold);filter:drop-shadow(0 0 1.5px #000) drop-shadow(0 0 1px #000)}
+#handcue .ring{position:absolute;inset:0;border-radius:50%;border:3px dashed currentColor;opacity:.9;transition:inset .1s,opacity .1s}
+#handcue[data-s=reach] .ring{animation:hc-seek 1.6s linear infinite}
+@keyframes hc-seek{to{transform:rotate(360deg)}}
+#handcue .hand{position:absolute;right:calc(100% + 4px);top:50%;width:24px;height:24px;transform:translateY(-50%);fill:none;stroke:currentColor;stroke-width:2.2;stroke-linejoin:round}
+#handcue[data-s=near] .ring{border-style:solid;border-width:3px;opacity:1;box-shadow:0 0 10px 1px rgba(230,194,90,.6),inset 0 0 8px rgba(230,194,90,.45)}
+#handcue[data-s=near] .hand{opacity:1;stroke-width:2.6}
+#handcue[data-s=grip] .ring,#handcue[data-s=held] .ring{inset:12px;border-style:solid;border-width:3px;opacity:1}
+#handcue[data-s=grip] .hand,#handcue[data-s=held] .hand{fill:currentColor;opacity:1}
+#handcue[data-s=no]{color:var(--enemy)}
+#handcue[data-s=no] .ring{opacity:.9}
+#handcue[data-f]::after{content:"";position:absolute;inset:calc(-26px * (1 - var(--f)) + 4px);border-radius:50%;border:5px solid #fff3cf;background:rgba(255,236,170,calc(var(--f) * .35));opacity:calc(.3 + var(--f) * .7);box-shadow:0 0 22px 6px rgba(255,236,170,calc(var(--f) * .9))}
+#handcue[data-f=slip]::after,#handcue[data-f=miss]::after{border-color:var(--enemy);box-shadow:0 0 14px 3px rgba(200,67,31,calc(var(--f) * .8))}
+#guardcue{width:30px;height:30px;transform:translate(-50%,calc(-100% - 42px));color:var(--ice);filter:drop-shadow(0 0 1.5px #000) drop-shadow(0 0 1px #000)}
+#guardcue svg{width:100%;height:100%;overflow:visible}
+#guardcue .sh{fill:rgba(127,214,242,.28);stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+#guardcue .bl{fill:none;stroke:var(--ice-hi);stroke-width:2.2;stroke-linecap:round}
+#guardcue .x{display:none;stroke:var(--enemy);stroke-width:2.6;stroke-linecap:round}
+#guardcue[data-s=up]{filter:drop-shadow(0 0 1.5px #000) drop-shadow(0 0 6px rgba(127,214,242,.85))}
+#guardcue[data-s=no]{color:var(--dim)}
+#guardcue[data-s=no] .sh{fill:none}
+#guardcue[data-s=no] .x{display:inline}
+#guardcue[data-f] .sh{fill:rgba(255,255,255,calc(.28 + var(--f) * .72));stroke:#fff}
+#guardcue[data-f]{transform:translate(-50%,calc(-100% - 42px)) scale(calc(1 + var(--f) * .45))}
+#grabmark{width:var(--sz,90px);height:var(--sz,90px);left:0;top:0;color:var(--gold);filter:drop-shadow(0 0 1.5px #000)}
+#grabmark i{position:absolute;width:24%;height:24%;border:3px solid currentColor}
+#grabmark i:nth-child(1){left:0;top:0;border-right:0;border-bottom:0}
+#grabmark i:nth-child(2){right:0;top:0;border-left:0;border-bottom:0}
+#grabmark i:nth-child(3){left:0;bottom:0;border-right:0;border-top:0}
+#grabmark i:nth-child(4){right:0;bottom:0;border-left:0;border-top:0}
 #hitlabel{position:fixed;left:50%;top:calc(50% + 22px);transform:translateX(-50%);pointer-events:none;z-index:9;font-family:var(--display);font-weight:700;font-size:var(--fs-d3);letter-spacing:var(--ls-6);text-transform:uppercase;color:var(--freeze);text-shadow:0 0 10px rgba(191,238,252,.7);opacity:0;transition:opacity .3s}
 #hitlabel.show{opacity:1;transition:none}
 /* a callout: high over the crosshair (30% down: under the top of the HUD on a phone on its side, over the target's name), popping in and fading out in CALLOUT.ms (juice.js).
