@@ -3,6 +3,21 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.25.0', date: '2026-12-10', items: [
+    'Soldiers wear real kit: camo, helmet, vest and pack, with glowing armbands in their team colour.',
+    'The Steel Cube looks like a facility: painted steel, work lights, crates and hazard stripes.',
+    'Every hit kicks you along the shot. A machine gun burst sends you flying in a spin.',
+    'Frozen arms no longer put you out: you lose your weapons and can only push off until they thaw.',
+    'Lost your weapons? Grab one floating in the room, take one off a body you hold, or rearm at the crate by your gate.',
+    'Frozen bots stay in the room for a minute: grab one as a shield. Set it with Bodies stay.',
+    'Grab catches a body at any speed, and a frozen body never slips out of your hand.',
+    'A rope holds until you let go.',
+    'A shot or cut on the one you hold lands.',
+    'You see your hand on what you hold, and your blade across you when you guard.',
+    'Tap R to turn upright. Hold R and move the mouse to roll.',
+    'Tab is the only weapon switch. V throws a grenade. Grenades can be on for everyone.',
+    'Giants are off the main menu.',
+  ] },
   { v: '0.24.0', date: '2026-12-10', items: [
     'Grabbed? Hold the move keys: you twist free in about a second.',
     'When a grip ends, nobody can freeze anybody for a moment.',
