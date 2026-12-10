@@ -76,6 +76,10 @@ export const GRAVITY_MODES = {
 export const BIG = { maps: ['wilds', 'deepwood'], ring: [150, 300], first: { wilds: 6, deepwood: 8 }, from: [420, 560], every: [60, 90], count: [2, 3], pace: 2, quiet: 20, near: 200, clear: 8, step: 4.5, edge: 80 };
 
 export const battleDef = b => b === 'train' ? TRAINING : b === 'range' ? RANGE : b === 'versus' ? VERSUS : MODES[b] || (Object.hasOwn(GRAVITY_MODES, b) ? GRAVITY_MODES[b] : null) || BATTLES[b] || BATTLES[0];
+// botRespawn (a battle's setting): seconds a frozen bot's suit stays out, floating in the room, before it thaws at its gate. Seconds in [min, max]; anything else is unset (the mode's respawn).
+// Only the weightless rooms' fights that respawn (MODES: duel, tdm, ctf) take it (under gravity a body drops to the floor, no shield); a pilot always comes back after the mode's own respawn
+export const BOT_RESPAWN = { min: 1, max: 60 };
+export const cleanBotRespawn = x => (typeof x === 'number' && Number.isFinite(x) && x >= BOT_RESPAWN.min && x <= BOT_RESPAWN.max ? x : null);
 export const isArena = b => !!MODES[b] || Object.hasOwn(GRAVITY_MODES, b) || b === 'range';
 
 // The sphere's star field: octahedra of every size set in rings around the gate-to-gate axis, mirrored through the

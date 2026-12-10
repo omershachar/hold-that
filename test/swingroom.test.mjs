@@ -28,3 +28,8 @@ test('a room made with endless ropes starts a battle that has them, and anything
   const endless = await room({ lines: 'endless' }); assert.equal(endless.made.config.lines, 'endless'); assert.equal(endless.started.config.lines, 'endless');
   for (const [extra, want] of [[{}, true], [{ lines: false }, false], [{ lines: 'forever' }, true]]) { const { made, started } = await room(extra); assert.equal(made.config.lines, want); assert.equal(started.config.lines, want); }
 });
+
+test('a room made with botRespawn starts a battle whose frozen bots stay out that long, and a bad value is dropped', async () => {
+  const good = await room({ battle: 'tdm', botRespawn: 15 }); assert.equal(good.made.config.botRespawn, 15); assert.equal(good.started.config.botRespawn, 15);
+  for (const bad of [0, 61, '15', null]) { const { made, started } = await room({ battle: 'tdm', botRespawn: bad }); assert.equal(made.config.botRespawn, null); assert.ok(!('botRespawn' in started.config)); }
+});

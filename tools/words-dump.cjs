@@ -67,7 +67,7 @@ async function dump(browser, mode, out) {
   await B(() => { const b = __holdthat; b.startBattle(0); b.skipIntro(); b.step(2); b.openHelp('play'); }); await shot('help-battle');
   await B(() => { const b = __holdthat; b.closeHelp(); b.togglePause(true); b.openHelp('pause'); }); await shot('help-pause'); await B(() => { __holdthat.closeHelp(); __holdthat.toTitle(); });
   // the giants' menu, from the pause screen of the fight the title's Giants starts
-  await click('#giantsBtn'); await B(() => __holdthat.togglePause(true)); await click('#pauseGiants'); await shot('giants'); await click('#giantsBack');
+  await page.evaluate(() => document.getElementById('giantsBtn').click()); await B(() => __holdthat.togglePause(true)); await click('#pauseGiants'); await shot('giants'); await click('#giantsBack');
   // the first flight: a new player's first Play, step by step
   await B(() => { const b = __holdthat; b.startBattle('train', { first: true }); b.skipIntro(); b.step(2); });
   for (let i = 0; i < 5; i++) { await shot(`first-${i + 1}`); await B(() => __holdthat.tutorialNext()); }

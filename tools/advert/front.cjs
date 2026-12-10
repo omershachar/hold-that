@@ -69,7 +69,7 @@ const TAKES = {
   // a player who has flown clicks Giants: the forest at once, the giants coming. The pilot only looks around, until he is Out and the menu comes
   giants: { flown: true, fn: async (page, note, now) => {
     await page.goto(url); await titleUp(page); note('the title is up'); await wait(1500);
-    const from = now() - 1; await page.click('#title #giantsBtn'); note('Giants clicked'); const t = now();
+    const from = now() - 1; await page.evaluate(() => document.getElementById('giantsBtn').click()); note('Giants clicked'); const t = now();
     await until(page, () => __holdthat.state.mode === 'play', 30000);
     const read = () => page.evaluate(() => { const b = __holdthat, w = b.world, s = b.player, g = (w.giants || []).filter(g => !g.down); return { mode: b.state.mode, map: w.map, ambush: w.ambush, giants: g.length, nearest: g.length ? +Math.min(...g.map(g => g.pos.distanceTo(s.pos))).toFixed(1) : null, out: !!s.full, menu: !document.getElementById('giants').hidden, lock: !!document.pointerLockElement }; });
     note('playing', await read()); let dead = null, menu = null, n = 0;

@@ -119,9 +119,9 @@ async function walk(vp) {
   });
   // the giants' game: the title's Giants is a fight at once; its menu comes up after the first death, and from then on that fight's pause screen has Change the hunt
   await step('giants', async () => {
-    await click('#giantsBtn'); await until(page, () => __holdthat.state.mode === 'play', 30000); await B(() => { __holdthat.setManual(true); __holdthat.step(30); }); await shot('giants-fight');
+    await page.evaluate(() => document.getElementById('giantsBtn').click()); await until(page, () => __holdthat.state.mode === 'play', 30000); await B(() => { __holdthat.setManual(true); __holdthat.step(30); }); await shot('giants-fight');
     await B(outByGiant); await B(() => __holdthat.setManual(false)); await shows(page, 'giants', 30000); await shotScroll('giants', 'giants'); await click('#giantsBack');
-    await click('#giantsBtn'); await until(page, () => __holdthat.state.mode === 'play', 30000); await B(() => { __holdthat.setManual(true); __holdthat.step(30); __holdthat.togglePause(true); }); await shot('giants-pause'); await toTitle();
+    await page.evaluate(() => document.getElementById('giantsBtn').click()); await until(page, () => __holdthat.state.mode === 'play', 30000); await B(() => { __holdthat.setManual(true); __holdthat.step(30); __holdthat.togglePause(true); }); await shot('giants-pause'); await toTitle();
   });
   // the first flight: what Play is for a player who has never flown, step by step (here from Training, which starts the same flight)
   await step('first', async () => {

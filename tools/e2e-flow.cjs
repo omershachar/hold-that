@@ -268,9 +268,9 @@ async function flowChecks({ browser, check, watch }) {
     const menuUp = () => until(page, () => __holdthat.state.mode === 'giants' && !document.getElementById('giants').hidden && document.getElementById('title').hidden, 20000);
     // the menu as a player reaches it after the first death: Giants starts the fight picked last, and its pause screen has Change the hunt
     // (a fight that is no ambush opens on its intro card, and any key there, Esc too, only skips the card: on a slow runner the card outlasted a wait for play, and Esc never paused)
-    const toMenu = async () => { await page.click('#title #giantsBtn'); await intoPlay(); await page.keyboard.press('Escape'); await until(page, () => __holdthat.state.mode === 'pause'); await page.click('#pause #pauseGiants'); return menuUp(); };
+    const toMenu = async () => { await page.evaluate(() => document.getElementById('giantsBtn').click()); await intoPlay(); await page.keyboard.press('Escape'); await until(page, () => __holdthat.state.mode === 'pause'); await page.click('#pause #pauseGiants'); return menuUp(); };
     // the title's Giants is a fight at once: nothing is picked and no screen stands between. The menu comes after the pilot's first death (here the pilot is stood at the feet of the nearest giant until it has put him Out, the clock stepped by hand: tools/e2e-lib.cjs outByGiant)
-    await page.click('#title #giantsBtn'); const atOnce = await until(page, () => __holdthat.state.mode === 'play', 60000);
+    await page.evaluate(() => document.getElementById('giantsBtn').click()); const atOnce = await until(page, () => __holdthat.state.mode === 'play', 60000);
     const first = await page.evaluate(() => { const b = __holdthat, w = b.world; b.setManual(true); return { map: w.map, arena: w.arena, ambush: w.ambush, g: w.gravity, giants: (w.giants || []).length, ours: w.soldiers.filter(m => m.army.side === 0 && !m.dormant).length, fury: b.tune.values().fury,
       up: ['title', 'modes', 'pause', 'end', 'settings', 'mp', 'giants', 'help', 'news', 'introcard'].filter(id => !document.getElementById(id).hidden) }; });
     const died = await page.evaluate(outByGiant); await page.evaluate(() => __holdthat.setManual(false));

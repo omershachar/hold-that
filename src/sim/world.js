@@ -7,7 +7,7 @@
 //   step(w);                      // advances STEP seconds; w.events holds what happened
 import * as THREE from 'three';
 import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, STAR, STYLE_NAMES, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, DUEL_START, GROUND_START, GRAV, HY, mapGravity, trimAccOf, mapGates, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd, dsin, dcos, dexp, sq, qAxisAngle, SBX } from './constants.js';
-import { battleDef, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, sphereLayout, deepLayout, hullLayout, HULL, dojoLayout, forestLayout, huntWoodLayout, LAB, RANGE, DOJO_BATTLES, GRAVITY_MODES, MINOR_STAR, WAIST_GAPS } from './battles.js';
+import { battleDef, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, sphereLayout, deepLayout, hullLayout, HULL, dojoLayout, forestLayout, huntWoodLayout, LAB, RANGE, DOJO_BATTLES, GRAVITY_MODES, MINOR_STAR, WAIST_GAPS, cleanBotRespawn } from './battles.js';
 import { LOADOUTS, DEV_LOADOUTS, STAR_LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, SLOTS, issueLoadout, draw, stow, nextWeapon, lastWeapon, carries, isTwin, grenadesOf, botHand, MIXED, isMixed } from './weapons.js';
 import { makeGiants, placeGiants, giantsStep, ambushGiants } from './giants.js';
 import { wildsLayout } from './wilds.js';
@@ -129,8 +129,9 @@ export const humanArmy = (w, side) => w.armies.find(a => a.side === side && a.co
 // giants: false empties a gravity room of giants (w.giants is []); the hunt ignores it, since a hunt is the giants.
 // ambush: true (an arena mode in a room with giants; nothing anywhere else) starts with the giants in a ring round the pilots, facing in and hunting them, and from then on they know where every pilot is
 // (giants.js ambushGiants; w.ambush is true where it took effect, and absent everywhere else).
+// botRespawn: seconds a frozen bot stays out in a duel, tdm or ctf (battles.BOT_RESPAWN); a pilot keeps the mode's respawn.
 // sandbox: true makes a battle of your own that the command's `sbx` changes (sandbox.js). A page's alone: a room server never passes it
-export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, swing = false, gravity, giants = true, ambush = false, sandbox = false, star = false } = {}) {
+export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, swing = false, gravity, giants = true, ambush = false, sandbox = false, star = false, botRespawn } = {}) {
   const def = battleDef(battle), grav = Object.hasOwn(GRAVITY_MODES, battle); if (typeof map !== 'string' || !(Object.hasOwn(MAPS, map) || Object.hasOwn(DEV_MAPS, map) && (DOJO_BATTLES.includes(battle) || grav && mapGravity(map) > 0))) map = DEFAULT_MAP;
   if (map === 'lab' && !LAB.battles.includes(battle)) map = DEFAULT_MAP; // the lab holds a duel and the range (battles.LAB)
   if (battle === 'range') map = 'lab'; // and the range is played nowhere else
@@ -161,6 +162,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
   w.twin = isTwin(w); const hs = wl && arena === 'hunt' ? huntSpots(w, wl) : null; if (giants === false && arena !== 'hunt' && (map === 'forest' || map === 'lab' || wl)) { w.giants = []; w.cfgGiants = false; } /* (cfgGiants: kept only when it took effect, so a recording can rebuild the world) */ else if (map === 'forest') makeGiants(w); else if (map === 'lab') { const [x, z, k, size] = arena === 'range' ? RANGE.giant : LAB.giant; placeGiants(w, [[x, -HY, z, k, size]]); } else if (wl) placeGiants(w, hs ? hs.spots : wl.giants); // (after the cover: a giant is nothing to hold)
   if (hs) startHunt(w, hs); else if (wl && arena) nearStarts(w); // the big rooms bring the fight to the players (bigmaps.js): a hunt's giants round the hunters, a fight's two sides near each other
   if (arena) {
+    const br = cleanBotRespawn(botRespawn); if (br != null && def.respawn != null && !grav) w.botRespawn = br; // (only a world it took effect in has it: modes.arenaOut)
     setupArena(w, def, seats, team);
     for (const side of seats) addPilot(w, side, { atGate: arena !== 'survival' });
     if (ambush === true && w.giants && w.giants.length) ambushGiants(w);

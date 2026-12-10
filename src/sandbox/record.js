@@ -62,7 +62,7 @@ export function patch(world, edits, make = () => ({})) {
 }
 
 // what createWorld was given, read back off the world it made
-export const configOf = w => ({ battle: w.battle, diff: w.diffIdx, seats: w.pilots.map(p => p.army.side), seed: w.seed, team: w.team, map: w.map, arms: w.arms, lines: w.lines, swing: w.swing, ...(w.cfgGiants === false ? { giants: false } : {}), ...(w.ambush === true ? { ambush: true } : {}) }); // (giants: only a world made with none says so: createWorld's giants: false; ambush: only a world it took effect in)
+export const configOf = w => ({ battle: w.battle, diff: w.diffIdx, seats: w.pilots.map(p => p.army.side), seed: w.seed, team: w.team, map: w.map, arms: w.arms, lines: w.lines, swing: w.swing, ...(w.cfgGiants === false ? { giants: false } : {}), ...(w.ambush === true ? { ambush: true } : {}), ...(w.botRespawn != null ? { botRespawn: w.botRespawn } : {}) }); // (giants: only a world made with none says so: createWorld's giants: false; ambush: only a world it took effect in)
 
 // A recorder for one world, made as the world is made and before its first tick.
 //   before(w) just before every tick and after(w) just after it (the debug hook's tap calls both);

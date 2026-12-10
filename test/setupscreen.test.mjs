@@ -1,8 +1,8 @@
 // Modes, the one screen a single-player battle is set up on: its cards, the battle each one starts, the sizes of the sides, and its words.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MODES, MAPS, createWorld } from '../src/sim/index.js';
-import { MODE_IDS, ARMY_BATTLE, TEAM_DEFAULT, TEAM_MIN, TEAM_MAX, cleanPick, modeFacts, startPlan, sizes, modePic, teamPic, teamSize, stepTeam, fightTeams } from '../src/client/setupscreen.js';
+import { MODES, MAPS, GRAVITY_MODES, createWorld } from '../src/sim/index.js';
+import { MODE_IDS, ARMY_BATTLE, TEAM_DEFAULT, TEAM_MIN, TEAM_MAX, cleanPick, modeFacts, startPlan, sizes, modePic, teamPic, teamSize, stepTeam, fightTeams, BODY_STAYS, bodiesRow, botRespawnOf } from '../src/client/setupscreen.js';
 import { roomPlan, planSvg, hullBattle } from '../src/client/chooser.js';
 import { WORDS } from '../src/client/words.js';
 
@@ -74,4 +74,21 @@ test('a room\'s card draws the stars of the fight that is picked, not the team f
   assert.equal(duel.stars.length, w.stars.length); assert.notEqual(duel.stars.length, tdm.stars.length);
   for (const m of Object.keys(MAPS)) for (const b of [0, 1, 2, ...Object.keys(MODES)]) assert.ok(planSvg(roomPlan(m, null, b)).startsWith('<svg'), `${m} ${b}`);
   for (const m of Object.keys(MAPS)) assert.equal(typeof WORDS.modes.rooms[m], 'string', m);
+});
+
+test('the giants have no card: Modes is the floating room\'s fights only', () => {
+  for (const k of Object.keys(GRAVITY_MODES)) { assert.ok(!MODE_IDS.includes(k), k); assert.equal(cleanPick({ mode: k }).mode, 'hull', k); }
+});
+
+test('Bodies stay is a row of the duel and the two team fights only, and its choice reaches the world as botRespawn', () => {
+  assert.deepEqual(MODE_IDS.filter(bodiesRow), ['duel', 'tdm', 'ctf']);
+  for (const k of ['duel', 'tdm', 'ctf']) {
+    assert.equal(botRespawnOf(k, null), undefined, k); assert.equal(startPlan({ mode: k, side: 0 }, null).opts.botRespawn, undefined, k);
+    for (const v of BODY_STAYS.filter(v => v != null)) { assert.equal(botRespawnOf(k, v), v); const p = startPlan({ mode: k, side: 0 }, v); assert.equal(p.opts.botRespawn, v);
+      assert.equal(createWorld({ battle: p.battle, seats: [0], map: 'sphere', ...p.opts }).botRespawn, v, `${k} ${v}`); }
+  }
+  // anything stored that is no choice of the row's is Normal, and a card without the row ignores it
+  for (const v of [7, '20', -1, undefined]) assert.equal(botRespawnOf('duel', v), undefined, String(v));
+  for (const k of ['hull', 'survival', 'army']) { assert.equal(botRespawnOf(k, 20), undefined, k); assert.equal(startPlan({ mode: k, side: 0 }, 20).opts.botRespawn, undefined, k); }
+  assert.equal(WORDS.modes.bodiesOpts({ s: null }), 'Normal'); assert.equal(WORDS.modes.bodiesOpts({ s: 20 }), '20 s');
 });

@@ -152,6 +152,8 @@ export function arenaOut(s, by) {
     return; // survivors stay frozen until a teammate thaws them or the wave ends
   }
   s.respawnAt = W.time + def.respawn;
+  // a bot's suit may stay out longer (the battle's botRespawn), floating as something to hold; a pilot who takes it over meanwhile still comes back after the mode's respawn (pilotBackAt)
+  if (W.botRespawn != null) { s.pilotBackAt = s.respawnAt; if (s.pilot == null) s.respawnAt = W.time + W.botRespawn; }
   if (W.arena !== 'ctf' && !(s.byGiant && W.arena !== 'hunt')) W.score[1 - side]++; // a giant is nobody's in a duel or a team fight: what it puts Down scores for no side
 }
 
@@ -160,7 +162,7 @@ export function arenaStep(dt) {
   for (const s of W.soldiers) {
     // arena suits thaw a frozen limb in time: legs locked behind a star should not end a duel by stalemate
     thawLegs(s, LIMB_THAW);
-    if (s.respawnAt != null && W.time >= s.respawnAt) respawn(s);
+    if (s.respawnAt != null && (W.time >= s.respawnAt || s.pilot != null && s.pilotBackAt != null && W.time >= s.pilotBackAt)) respawn(s);
     else if (s.shatterAt != null && W.time >= s.shatterAt) { emit('shatter', { id: s.id, at: s.pos.toArray(), brute: !!s.brute }); sleep(s); }
   }
   if (W.flags) ctfStep(dt);
