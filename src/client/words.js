@@ -284,6 +284,10 @@ export const WORDS = {
   hit: { glanced: 'Glanced off' },
   // the word beside the crosshair while a swing started now could decide (a room with gravity): on a foe, and on a giant's nape
   cue: { foe: 'Strike', nape: 'Nape' },
+  /* the weapons crate (cratepick.js): the chip under the crosshair while your arms are frozen (a: left, seconds to the thaw) and once they are empty, the marker's word, the hint at the crate
+     before Grab is held, the pad's key on the lit pick, and the feed's line when you take a loadout (a: name) */
+  crate: { frozen: a => a.left != null ? `Arms frozen<b>${a.left.toFixed(1)}</b>` : 'Arms frozen', bare: 'No weapons: your crate', mark: 'Crate', took: a => `${a.name || 'Weapons'} taken.`, thawed: 'Arms thawed',
+    hold: { key: () => `Hold ${key('grab')}: weapons`, pad: () => `Hold ${padName('grab')}: weapons`, touch: () => `Hold ${touchName('grab')}: weapons` } },
   // the feed's line as the whip comes on. a: swing (the real swing is on), strong (the speed two suits must meet at, m/s)
   // the M24 and the grenades: the suit panel's weapon line (label, m24, grenade), a phone's buttons (btn: what a tap of Blade swaps to; throwBtn: Fire with a grenade in hand),
   // the word by the crosshair for your own burst, and the feed's lines for your throw and for a shot through frozen suits

@@ -54,6 +54,9 @@ import {
   updateFx, vmGun, vmLamp, kneeMat, knees, kneeShins, FROZEN_COLOR, renderSoldiers, showPreview, resize, render, clearFx,
   refreshGiants, drawnBlade, scene, renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, swayViewModel, vmSleeveMat, viewModel, renderLines, renderAimMark, WHIP_GLOW, setArcAlpha, slashFlash, speedFx, renderGiants, giantEvent, renderBlood, bleed, gush, setGore, flingFrom,
 } from './render.js';
+import { placeCrates } from './cratedraw.js';
+import { PICK, pickAt, pickStep, pickName, pickOpen, armsState } from './cratepick.js';
+import { crateAt, isBare } from '../sim/index.js';
 import { nearestGiant, setFigureLand } from './giantfig.js';
 import { giantFalloff } from './giantsound.js';
 import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from './juice.js';
@@ -78,7 +81,7 @@ const state = { mode: 'title', battle: 0, training: false, paused: false, online
 // the view and input side of the pilot. The body itself lives in the sim
 const P = { dip: 0, bodyQ: new THREE.Quaternion(), pitch: 0, setDown: null, tucked: false, selected: 'all', dragLook: false, lookAcc: 0, crawled: 0, setDowns: 0,
   charge: null, pendingFire: false, pendingPush: null, pendingOrder: null, pendingTakeover: false, crawlTick: 0,
-  lineAim: null, markS: null, bladeHold: null, pendingGuard: false, pendingSlash: false, pendingThrow: false, slashT: 0, throwT: 0, pendingStow: false, pendingUse: false, pendingSlot: 0, pendingLast: false, pendingLine: 0, lineSide: 0, lineOffT: -9, markT: 0 };
+  lineAim: null, markS: null, bladeHold: null, pendingGuard: false, pendingSlash: false, pendingThrow: false, slashT: 0, throwT: 0, pendingStow: false, pendingUse: false, pendingSlot: 0, pendingLast: false, pendingTake: null, pick: 0, pickOn: false, armsAt: null, pendingLine: 0, lineSide: 0, lineOffT: -9, markT: 0 };
 const FX = { fovKick: 0, shake: 0, shakeSeed: 0, knock: 0, speed: 0, wind: 0, pull: 0, pulled: false, pauseUntil: 0, holdUntil: 0, vmKickT: -1e9, vmPullT: -1e9 }; // pauseUntil: a hit-pause holds the camera still till then (performance.now); vmKickT, vmPullT: when your hands last kicked on a hit and pulled in for a rope // speed: degrees the view has widened with speed (the forest); wind, pull: what the wind and a rope's hum are at this frame
 const me = () => world && world.pilots[myPilot];
 const mySoldier = () => { const p = me(); return p ? p.soldier : null; };
@@ -143,15 +146,17 @@ function startBattle(n, opts = {}) {
   const foes = world.armies.filter(a => a.side !== side);
   setGateColor(1 - side, foes[0] ? foes[0].color : 0xc8431f); setGateColor(side, ourArmy().color); kneeMat.color.copy(suitColor(ourArmy())); vmSleeveMat.color.copy(suitColor(ourArmy()));
   setFlags(world, world.armies.slice(0, 2).map(a => a.color));
+  placeCrates(scene, world, [0, 1].map(k => k === side ? ourArmy().color : foes[0] ? foes[0].color : 0xc8431f)); // (each side's crate in its own colour, as its gate)
   document.body.classList.toggle('arena', !!world.arena); document.body.classList.toggle('dojo', world.map === 'dojo'); document.body.classList.toggle('pale', world.map === 'dojo' || world.map === 'forest' || world.map === 'wilds' || world.map === 'deepwood'); // the dojo is white: style.css gives the loose words of the HUD a backing there
   $('armyName').textContent = ourArmy().name;
   // the HUD's "ours" and "enemy" colours follow the armies this player is actually in and against
   const css = c => '#' + c.toString(16).padStart(6, '0'), hud = $('hud').style;
   if (state.online || world.arena) { hud.setProperty('--ours', css(ourArmy().color)); hud.setProperty('--enemy', css(foes[0] ? foes[0].color : 0xc8431f)); } else { hud.removeProperty('--ours'); hud.removeProperty('--enemy'); }
+  $('cratemark').style.setProperty('--ours', css(ourArmy().color)); // (the crate's marker is outside the HUD: it takes your side's colour here, as your crate does)
   faceRoom();
   P.pitch = 0; P.setDown = null; P.tucked = false; P.lookAcc = 0; P.crawled = 0; P.setDowns = 0; P.charge = null;
   P.pendingFire = false; P.pendingPush = null; P.pendingOrder = null; P.pendingTakeover = false;
-  P.drawT = null; P.bladeHold = null; P.scope = false; P.scopeK = 0; P.boltT = -1e9; $('scope').hidden = true; $('bolt').classList.remove('on'); P.pendingGuard = false; P.pendingSlash = P.pendingThrow = P.pendingSwap = false; P.slashT = P.throwT = 0; P.pendingStow = false; P.pendingUse = P.pendingLast = false; P.pendingSlot = 0; P.pendingLine = 0; P.lineSide = 0; P.markT = 0; P.lineAim = null; P.markS = null; $('cross').classList.remove('line');
+  P.drawT = null; P.bladeHold = null; P.scope = false; P.scopeK = 0; P.boltT = -1e9; $('scope').hidden = true; $('bolt').classList.remove('on'); P.pendingGuard = false; P.pendingSlash = P.pendingThrow = P.pendingSwap = false; P.slashT = P.throwT = 0; P.pendingStow = false; P.pendingUse = P.pendingLast = false; P.pendingSlot = 0; P.pendingTake = null; P.pickOn = false; P.armsAt = null; P.pendingLine = 0; P.lineSide = 0; P.markT = 0; P.lineAim = null; P.markS = null; $('cross').classList.remove('line');
   feed.innerHTML = ''; $('killfeed').innerHTML = ''; CALLOUTS.reset(); OUTS.reset(); hideCallout(); airOff();
   $('cEnemyName').textContent = foes.length > 1 ? 'Enemy' : foes[0].short; $('cOursName').textContent = ourArmy().short;
   renderToons(); updateOrdersUI();
@@ -538,6 +543,7 @@ function buildCommand() {
     c.slash = P.pendingSlash; c.throw = P.pendingThrow; c.swap = P.pendingSwap; c.stow = P.pendingStow; P.pendingSlash = P.pendingThrow = P.pendingSwap = P.pendingStow = false;
     // the action (the machine gun), a weapon by its number, and the one held before: each an edge, sent once
     c.use = P.pendingUse; c.slot = P.pendingSlot; c.last = P.pendingLast; P.pendingUse = P.pendingLast = false; P.pendingSlot = 0;
+    if (P.pendingTake) { c.take = P.pendingTake; P.pendingTake = null; } // a loadout out of your crate (cratepick.js): Grab is held, or the pick would not be open
     c.guard = (P.bladeHold != null || P.pendingGuard) && guardable(s) && !c.fire && !c.slash && !c.throw && !c.swap; P.pendingGuard = false; // (a cut or a throw lowers the guard for itself; and a tap that swaps to the gun must not draw the blade again)
     if ((isTouch || input.pad) && (c.fire || c.slash || c.throw)) assistAim(c);
     if (P.pendingOrder) { c.order = P.pendingOrder; P.pendingOrder = null; }
@@ -827,7 +833,9 @@ function handleEvents() {
         if (s === mine) { faceRoom(); P.pitch = 0; P.setDown = null; P.tucked = false; P.charge = null; $('frozenbanner').hidden = true; FX.fovKick = 1.2; Audio.whoosh(0.6); log(s.zombie ? 'Out of a vent again' : 'Back at your gate', 'ours'); }
         break;
       }
-      case 'thaw': if (world.soldiers[e.id] === mine) { log('Legs thawed', 'ours'); Audio.chime(1); } break;
+      case 'thaw': if (world.soldiers[e.id] === mine) { log(e.part === 'arms' ? WORDS.crate.thawed : 'Legs thawed', 'ours'); Audio.chime(1); } break;
+      // the weapons crate: a loadout out of it (cratepick.js). Yours: a chime, its name over the crosshair and a line; anyone's: the sound of the gun going on, at the crate
+      case 'rearm': { const s = world.soldiers[e.id]; if (!s) break; if (live && s === mine) { Audio.chime(4); hitLabel(pickName(e.loadout), true, true, 900); log(say(WORDS.crate.took, { name: pickName(e.loadout) }), 'ours'); P.armsAt = null; } else sfx(Audio.bolt, s.pos, 0.5); break; }
       case 'revive': {
         const s = world.soldiers[e.id], by = world.soldiers[e.by]; frostBurst(s.pos.clone(), 30); if (live && (s === mine || by === mine)) Audio.chime(3);
         if (s === mine) { log(`${label(by)} thawed you`, 'ours'); $('frozenbanner').hidden = true; } else if (by === mine) log(`You thawed ${label(s)}`, 'gold');
@@ -940,6 +948,8 @@ window.addEventListener('keydown', e => {
   if (act === 'lineR') lineDown(1);
   if (act === 'use') useAction();
   if (act === 'last') drawLast();
+  // at your crate with Grab held the weapon keys, and the first squads' after them, pick a loadout instead (cratepick.js)
+  if (P.pickOn && (SLOT_ACTIONS.includes(act) || SQUAD_ACTIONS.includes(act))) { const n = SLOT_ACTIONS.includes(act) ? SLOT_ACTIONS.indexOf(act) + 1 : SLOT_ACTIONS.length + SQUAD_ACTIONS.indexOf(act) + 1; if (pickAt(n)) { takeLoadout(pickAt(n)); return; } }
   if (SLOT_ACTIONS.includes(act)) drawSlot(SLOT_ACTIONS.indexOf(act) + 1);
   if (SQUAD_ACTIONS.includes(act)) { const n = SQUAD_ACTIONS.indexOf(act); P.selected = n === 5 ? 'all' : n; renderToons(); updateOrdersUI(); Audio.click(); }
   if (ORDER_ACTIONS.includes(act)) orderFromPlayer(act);
@@ -1114,7 +1124,9 @@ function padPlay(b, hit, rel, dt) {
   if (P.pendingPush) padGrabSpent = true; if (!b(4)) padGrabSpent = false; padGrab = b(4) && !padGrabSpent;
   if (hit(2)) toggleTuck(); if (rel(2)) tuckUp(); if (hit(3)) { if (guardHeld()) bladeThrow(); else if (SET.rollKeys) setDown(); } if (hit(1) && styleMine() && guardHeld()) cycleStyle(); else if (hit(1) && state.training && !state.practice) tutorialSkip(); else if (hit(1)) useAction(); // with the real swing on and the guard held, B is the blade's style; in the training it skips; anywhere else it is the action
   if (hit(10)) padSwap = 0; else if (padSwap != null && b(10)) { padSwap += Math.min(dt, 0.05); if (padSwap >= L3_HOLD) { padSwap = null; stowHands(); } } if (rel(10) && padSwap != null) { padSwap = null; swapWeapon(); }
-  for (const [i, kind] of [[12, 'follow'], [13, 'hold'], [14, 'spread'], [15, 'gate'], [11, 'lock']]) if (hit(i) && !(i === 11 && padLine && padLine.side)) orderFromPlayer(kind);
+  // at your crate with Grab held the d-pad is the pick: left and right walk it, up takes the lit one (cratepick.js)
+  if (P.pickOn) { if (hit(14)) P.pick = pickStep(P.pick, -1); if (hit(15)) P.pick = pickStep(P.pick, 1); if (hit(12)) takeLoadout(PICK[P.pick]); }
+  for (const [i, kind] of [[12, 'follow'], [13, 'hold'], [14, 'spread'], [15, 'gate'], [11, 'lock']]) if (hit(i) && !(i === 11 && padLine && padLine.side) && !(P.pickOn && i !== 11)) orderFromPlayer(kind);
   if (hit(8)) { if (cardUp()) closeHelp(); else openHelp('play'); } else if (hit(9)) togglePause(true);
 }
 /* the menus on a pad: the d-pad or left stick walks the buttons of the screen on show, A presses the lit one, B goes back, the right stick scrolls */
@@ -1360,7 +1372,7 @@ function updateHud(dt) {
   { const on = !!s.whip && state.mode === 'play', chip = $('whipchip'); chip.hidden = !on; if (on) chip.lastChild.textContent = Math.max(0, s.whip.until - world.time).toFixed(1); }
   updateLineMarks(s, dt);
   updateStrikeCue(s);
-  updateHint(s); updateHeld(s); updateGunHud(s); updateStrip(s);
+  updateHint(s); updateHeld(s); updateGunHud(s); updateStrip(s); updateCrateHud(s);
   $('legsV').textContent = s.fr.legs ? (world.blades.some(b => b.state === 'in' && b.in === s && b.part === 'legs') ? 'Blade in them' : gs('Frozen')) : P.tucked ? 'Tucked' : 'OK'; $('legsV').className = s.fr.legs ? 'f' : '';
   if (isTouch) touchButtons(s);
   $('bladeV').textContent = s.zombie ? 'Claws' : s.stowed ? 'Hands free' : s.carry ? 'Flag in hand' : s.hold ? 'Carrying body' : s.blade ? (s.hand === 'blade' ? bladeWord(world.twin ? swordsWord(s.blade2 ? 2 : 1) : 'In hand', s.style, swingOn()) : 'Away') : 'None'; $('bladeV').className = s.blade || s.zombie || s.carry || s.stowed ? 'f' : 'w';
@@ -1440,6 +1452,23 @@ function updateStrip(s) {
   if (el.dataset.t !== sig) { el.dataset.t = sig; el.innerHTML = list.map(e => `<span class="w${e.inHand ? ' on' : ''}${e.has ? '' : ' gone'}">${f === 'key' ? `<kbd>${esc(keyName(KEY[SLOT_ACTIONS[e.n - 1]]))}</kbd>` : ''}${weaponIcon(e.weapon)}${e.count != null ? `<b>${e.count}</b>` : ''}</span>`).join(''); }
   el.hidden = !list.length;
 }
+/* the weapons crate (cratepick.js). A chip under the crosshair while your arms are frozen, with the thaw counting down, and after it while your hands are empty; a marker on your crate until you are beside it;
+   and beside it with Grab held, the pick: the loadouts by name, on the weapon keys (and the first squads' after them), the d-pad or a tap. The client only sends `take`: the rules say whether it is given */
+const _crateAt = V3();
+function takeLoadout(id) { if (canAct() && id && P.pickOn) { P.pendingTake = id; P.pick = Math.max(0, PICK.indexOf(id)); Audio.click(); } }
+const pickKey = i => KEY[i < SLOT_ACTIONS.length ? SLOT_ACTIONS[i] : SQUAD_ACTIONS[i - SLOT_ACTIONS.length]];
+function updateCrateHud(s) {
+  if (s.fr.arms) { if (P.armsAt == null) P.armsAt = world.time; } else P.armsAt = null; // (a mirror is not told when the arms froze: counted from when this client saw it)
+  const play = state.mode === 'play' && !state.watching, st = play ? armsState(world, s, P.armsAt) : null, grab = held(keys, 'grab') || touchGrab || padGrab;
+  const open = play && isActive(s) && pickOpen(world, s, grab); P.pickOn = open;
+  { const t = !st || open ? '' : st.kind === 'frozen' ? gs(say(WORDS.crate.frozen, st)) : st.near ? say(WORDS.crate.hold) : WORDS.crate.bare, el = $('armschip');
+    if (el.dataset.t !== t) { el.dataset.t = t; el.innerHTML = t; } el.hidden = !t; el.classList.toggle('bare', !!st && st.kind === 'bare'); }
+  { const mk = $('cratemark'), on = !!st && !(st.kind === 'bare' && st.near) && !!crateAt(world, mySide(), _crateAt); mk.hidden = !on; if (on) placeMarker(mk, _crateAt, $('cratedist'), WORDS.crate.mark); }
+  const el = $('cratepick'); el.hidden = !open; if (!open) return;
+  const f = form(), now = isBare(s) ? null : armsOf(world, s), sig = `${f}|${P.pick}|${now}|${PICK.map((id, i) => pickKey(i)).join()}`;
+  if (el.dataset.t !== sig) { el.dataset.t = sig; el.innerHTML = PICK.map((id, i) => `<button type="button" data-id="${id}" class="${f === 'pad' && i === P.pick ? 'on' : ''}${id === now ? ' now' : ''}">${f === 'key' && pickKey(i) ? `<kbd>${esc(keyName(pickKey(i)))}</kbd>` : ''}${esc(pickName(id))}</button>`).join(''); }
+}
+$('cratepick').addEventListener('pointerdown', e => { const b = e.target.closest('#cratepick button'); if (b) { e.preventDefault(); takeLoadout(b.dataset.id); } });
 // on a phone the suit panel is gone: what it said lives on the buttons it is about
 function touchButtons(s) {
   // the action: there only while there is something to use
