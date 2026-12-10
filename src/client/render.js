@@ -6,6 +6,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { L, H, HX, HY, R, EYE, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize, ARC, GRAV } from '../sim/constants.js';
@@ -25,7 +26,11 @@ import { trunkRadius, canopyMasses, treeRand, SIDES, ROOTS, DENT } from './fores
 import { springTo, springVec, leanOf, LEAN, rollPose, ROLL, stumble, collapse, COLLAPSE, swingTwist, followBlade, kick, spring, cutLean, pushLean, LANDFOLD, idleFloat, HANDLAG, handDrag, LOOK, lookAngles } from './motion.js';
 import { makeFigures, dropFigures, poseFigures, figureEvent, mouthOf, setFigureGore, setFigureBleed, setFigureDetail } from './giantfig.js';
 import { bladesToDraw } from './bladelist.js';
+import { GRADE_SHADER, gradeValues, poolAt, lampOf, POOLS, STENCILS, wallAxes } from './steellook.js';
+import { steelMaps, hazardMap, crateMaps, stencilAtlas } from './steelpaint.js';
 import { makeBlood, setCap, spray, stepBlood, stainScale } from './blood.js';
+import { opRoom, camoOf, LIGHT, BALACLAVA, GLOVE as OP_GLOVE, PAD, GLASS, strobeAt, jointFrame, helmetShape, glassesShape, vestShape, padShape, bandShape, KIT_LIGHTS, KNEE, ELBOW, BAND, BACK_Z } from './kitlook.js';
+import { camoMap, corduraMap, weaveNormal } from './kitpaint.js';
 
 // fog is mixed in before tone mapping, in linear light, in every built-in material: three mixes it after, in the screen's colours, so a picture drawn straight to the
 // canvas (Low, and every room with no bloom: render()) would be hazed less than the same picture through the composer, which tones only at its end
@@ -57,11 +62,17 @@ export const composer = new EffectComposer(renderer, composerTarget);
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.42, 0.4, 0.88); composer.addPass(bloom);
 composer.addPass(new OutputPass());
+// the colour grade, on the picture already toned: only a room whose look has a `grade` turns it on (the Steel Cube); off, the output pass draws to the screen as before
+const gradePass = new ShaderPass({ uniforms: { tDiffuse: { value: null }, px: { value: new THREE.Vector2(1 / 1280, 1 / 720) }, t: { value: 0 }, on: { value: 0 }, ...Object.fromEntries(['sharpen', 'sat', 'con', 'teal', 'warm', 'vig', 'grain'].map(k => [k, { value: 0 }])) }, ...GRADE_SHADER });
+gradePass.enabled = false; composer.addPass(gradePass);
+function setGrade(g) { const v = gradeValues(g); for (const k in v) gradePass.uniforms[k].value = v[k]; gradePass.enabled = !!g; }
+// the sharpen reads the pixels beside each one: a pixel of the composer's own target, at its own pixel ratio
+function gradePx() { const pr = renderer.getPixelRatio(); gradePass.uniforms.px.value.set(1 / Math.max(1, window.innerWidth * pr), 1 / Math.max(1, window.innerHeight * pr)); }
 export function applyQuality(level, why) {
   level = clamp(level, 0, QUALITY.length - 1); const q = QUALITY[level]; GFX.level = level; GFX.lastDraw = 0; // a new size clears the canvas: the calm title's next frame must draw
   renderer.setPixelRatio(q.scale);
   for (const rt of [composer.renderTarget1, composer.renderTarget2]) { if (rt.samples !== q.msaa) { rt.samples = q.msaa; rt.dispose(); } }
-  const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); composer.setPixelRatio(q.scale); composer.setSize(w, h); bloom.setSize(Math.max(256, w / 2), Math.max(256, h / 2));
+  const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); composer.setPixelRatio(q.scale); composer.setSize(w, h); bloom.setSize(Math.max(256, w / 2), Math.max(256, h / 2)); gradePx();
   forestQuality(); setFigureDetail(giantFigs, level); dlog('quality', { level, name: q.name, why: why || 'set', scale: q.scale });
   return q;
 }
@@ -69,24 +80,6 @@ const useBloom = () => QUALITY[GFX.level].bloom;
 
 function makeCanvas(size) { const c = document.createElement('canvas'); c.width = c.height = size; return [c, c.getContext('2d')]; }
 function tex(c) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
-function wallTextures() {
-  const size = 1024, cells = 16, cs = size / cells; const [c, g] = makeCanvas(size); const [ce, ge] = makeCanvas(size);
-  g.fillStyle = '#59636c'; g.fillRect(0, 0, size, size); ge.fillStyle = '#000'; ge.fillRect(0, 0, size, size);
-  const r = mulberry(5);
-  for (let i = 0; i < cells; i++) for (let j = 0; j < cells; j++) {
-    const v = r();
-    g.fillStyle = `rgba(255,255,255,${0.02 + v * 0.05})`; g.fillRect(i * cs + 2, j * cs + 2, cs - 4, cs - 4);
-    if (v > 0.86) { g.fillStyle = 'rgba(0,0,0,0.12)'; g.fillRect(i * cs + 6, j * cs + 6, cs - 12, cs - 12); } // worn panel
-    g.strokeStyle = '#2a3136'; g.lineWidth = 2; g.strokeRect(i * cs + 1, j * cs + 1, cs - 2, cs - 2);
-    g.fillStyle = '#8d979f'; for (const [rx, ry] of [[6, 6], [cs - 6, 6], [6, cs - 6], [cs - 6, cs - 6]]) { g.beginPath(); g.arc(i * cs + rx, j * cs + ry, 1.6, 0, 6.3); g.fill(); }
-    if (v < 0.06) { g.fillStyle = 'rgba(220,228,232,0.55)'; g.font = `bold ${cs * 0.42}px Arial Narrow, Arial`; g.textAlign = 'center'; g.fillText(String(Math.floor(r() * 90) + 10).padStart(2, '0'), i * cs + cs / 2, j * cs + cs * 0.65); }
-    // light panels: a lit strip every fourth row, and a few bright squares
-    if (j % 8 === 1 && i % 8 < 7) { g.fillStyle = '#e8eff5'; g.fillRect(i * cs + 10, j * cs + cs * 0.42, cs - 20, cs * 0.16); ge.fillStyle = '#ffffff'; ge.fillRect(i * cs + 10, j * cs + cs * 0.42, cs - 20, cs * 0.16); }
-  }
-  // grime streaks
-  g.fillStyle = 'rgba(0,0,0,0.08)'; for (let k = 0; k < 24; k++) { const x = r() * size; g.fillRect(x, 0, 2 + r() * 10, size); }
-  return [tex(c), tex(ce)];
-}
 function starTextures() {
   const size = 512; const [c, g] = makeCanvas(size); const [ce, ge] = makeCanvas(size);
   g.fillStyle = '#5a636b'; g.fillRect(0, 0, size, size); ge.fillStyle = '#000'; ge.fillRect(0, 0, size, size);
@@ -97,11 +90,38 @@ function starTextures() {
   g.fillStyle = 'rgba(220,228,232,0.5)'; g.font = 'bold 90px Arial Narrow, Arial'; g.textAlign = 'center'; g.fillText('S', size / 2, size / 2 + 32);
   return [tex(c), tex(ce)];
 }
-const [wallTex, wallEmis] = wallTextures(); wallTex.wrapS = wallTex.wrapT = wallEmis.wrapS = wallEmis.wrapT = THREE.RepeatWrapping; wallTex.repeat.set(2, 2); wallEmis.repeat.set(2, 2);
-const [starTex, starEmis] = starTextures();
-const roomMat = new THREE.MeshStandardMaterial({ map: wallTex, emissiveMap: wallEmis, emissive: 0xffffff, emissiveIntensity: 1.0, roughness: 0.8, metalness: 0.25, side: THREE.BackSide, color: 0xc9d0d6, vertexColors: true });
+const [starTex] = starTextures();
+// the cube is a military facility: painted steel panels 3.75 m across (16 tiles of two across a 120 m wall: at 2.5 m a far wall read as brickwork). Its warm work lights are painted into the walls'
+// vertex colours (POOLS in steellook.js), on a finer mesh, rather than lit by spotlights, which would cost every lit material in the room on every frame
+const ROOM_SEG = 30, SODIUM = new THREE.Color(0xff9a48), POOL_GAIN = 3.2;
+const roomMat = new THREE.MeshStandardMaterial({ ...steelMaps('#7f888a', 16), roughness: 0.6, metalness: 0.15, side: THREE.BackSide, vertexColors: true });
 const steelRoom = new THREE.Group(); scene.add(steelRoom); // everything that belongs to the cube, shown or hidden with it
-const room = new THREE.Mesh(new THREE.BoxGeometry(L, L, L), roomMat); steelRoom.add(room); room.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(72), 3));
+const room = new THREE.Mesh(new THREE.BoxGeometry(L, L, L, ROOM_SEG, ROOM_SEG, ROOM_SEG), roomMat); steelRoom.add(room);
+const roomPool = (() => { const p = room.geometry.attributes.position, q = new Float32Array(p.count); for (let i = 0; i < p.count; i++) q[i] = poolAt([p.getX(i), p.getY(i), p.getZ(i)], L / 2); room.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(p.count * 3), 3)); return q; })();
+// the room's fittings, merged by material so they cost three draw calls: cold strip lights in pairs of rows on the side walls, and a sodium lamp over each pool
+{
+  const gunMetal = new THREE.MeshStandardMaterial({ color: 0x24282b, roughness: 0.4, metalness: 0.7 }), stripLamp = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x93b5d7).multiplyScalar(3.2) }), sodiumLamp = new THREE.MeshBasicMaterial({ color: SODIUM.clone().multiplyScalar(5) });
+  const housings = [], strips = [], lenses = [], o = new THREE.Object3D(), h = L / 2, put = (list, geo) => { o.updateMatrix(); list.push(geo.clone().applyMatrix4(o.matrix)); };
+  const box = new THREE.BoxGeometry(0.8, 5.2, 0.35), tube = new THREE.BoxGeometry(0.36, 4.6, 0.1).translate(0, 0, 0.14);
+  for (let z = -48; z <= 48; z += 16) for (const r of [-40, 40]) for (const s of [-1, 1]) {
+    o.position.set(s * (h - 0.15), r, z); o.up.set(0, 1, 0); o.lookAt(0, r, z); put(housings, box); put(strips, tube); // a side wall, standing
+    o.position.set(r, s * (h - 0.15), z); o.up.set(1, 0, 0); o.lookAt(r, 0, z); put(housings, box); put(strips, tube); // the floor and the ceiling, lying across
+  }
+  const lampBox = new THREE.BoxGeometry(1.4, 0.9, 0.6), lens = new THREE.PlaneGeometry(1.2, 0.7).translate(0, 0, 0.31), _n = new THREE.Vector3(), _t = new THREE.Vector3();
+  for (const P of POOLS) {
+    const p = lampOf(P, h - 0.5), a = 'xyz'.indexOf(P.wall[1]), [, v] = wallAxes(P.wall); _n.set(0, 0, 0).setComponent(a, P.wall[0] === '+' ? -1 : 1); _t.set(0, 0, 0).setComponent(v, -0.7).add(_n);
+    o.position.fromArray(p); o.up.set(0, 0, 0).setComponent(v, 1); o.lookAt(_t.add(o.position)); put(housings, lampBox); put(lenses, lens);
+  }
+  for (const [list, mat] of [[housings, gunMetal], [strips, stripLamp], [lenses, sodiumLamp]]) steelRoom.add(new THREE.Mesh(mergeGeometries(list), mat));
+  // the sector stencils: worn paint, one atlas, one mesh
+  const atlas = stencilAtlas(STENCILS.map(s => s.text)), planes = [];
+  STENCILS.forEach((S, i) => {
+    const g = new THREE.PlaneGeometry(S.size, S.size), uv = g.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setX(k, (i + uv.getX(k)) / STENCILS.length);
+    const a = 'xyz'.indexOf(S.wall[1]), [u, v] = wallAxes(S.wall), s = S.wall[0] === '+' ? 1 : -1; o.position.set(0, 0, 0).setComponent(a, s * (h - 0.04)).setComponent(u, S.at[0]).setComponent(v, S.at[1]);
+    o.up.set(0, a === 1 ? 0 : 1, a === 1 ? -1 : 0); _t.copy(o.position).setComponent(a, 0); o.lookAt(_t); put(planes, g);
+  });
+  steelRoom.add(new THREE.Mesh(mergeGeometries(planes), new THREE.MeshStandardMaterial({ map: atlas, transparent: true, roughness: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })));
+}
 // light strips along the twelve edges: harsh institutional lighting (HDR colour so they bloom)
 {
   const stripMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.4, 2.6) });
@@ -137,6 +157,13 @@ function makeGate(z, colorHex, key) {
 }
 // gates are keyed by the side that enters through them: gate 0 is the +z wall, gate 1 the -z wall
 makeGate(GATE_Z[0], 0x4f9fd8, 0); makeGate(GATE_Z[1], 0xc8431f, 1);
+// hazard stripes painted on the wall round each gate's frame, laid by metres so they run on round the corners; both gates in one mesh
+{
+  const o = GATE_HALF + 1.2, w = 1.6, sh = new THREE.Shape([[-o - w, -o - w], [o + w, -o - w], [o + w, o + w], [-o - w, o + w]].map(([x, y]) => new THREE.Vector2(x, y)));
+  sh.holes.push(new THREE.Path([[-o, -o], [-o, o], [o, o], [o, -o]].map(([x, y]) => new THREE.Vector2(x, y))));
+  const band = z => { const g = new THREE.ShapeGeometry(sh), uv = g.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) / 2, uv.getY(k) / 2); if (z > 0) g.rotateY(Math.PI); return g.translate(0, 0, z - Math.sign(z) * 0.04); };
+  steelRoom.add(new THREE.Mesh(mergeGeometries([band(GATE_Z[0]), band(GATE_Z[1])]), new THREE.MeshStandardMaterial({ map: hazardMap('#e0a020'), roughness: 0.6, metalness: 0.2, polygonOffset: true, polygonOffsetFactor: -2 })));
+}
 // the round rooms are built the first time they are needed, each to its own size
 const roundRooms = {}; let round = null;
 const gatesOf = gate => [gateVisuals[gate], ...Object.values(roundRooms).map(r => r.gates[gate])];
@@ -147,7 +174,7 @@ function tintRooms() {
   const [c0, c1] = gateLight; hemi.color.setRGB(1, 1, 1).lerp(c0, 0.75); hemi.groundColor.setRGB(1, 1, 1).lerp(c1, 0.75);
   if (forestOn || wildsOn) { hemi.color.copy(SKY_LIGHT); hemi.groundColor.copy(FLOOR_LIGHT); } else if (labOn) { hemi.color.copy(LAB_SKY); hemi.groundColor.copy(LAB_FLOOR); } // (a room with gravity takes no colour from the gates: its sky is above and its floor below)
   const p = room.geometry.attributes.position, col = room.geometry.attributes.color;
-  for (let i = 0; i < p.count; i++) { tintAt(_tint, p.getZ(i), 60, c0, c1, 0.42); col.setXYZ(i, _tint.r, _tint.g, _tint.b); } col.needsUpdate = true;
+  for (let i = 0; i < p.count; i++) { tintAt(_tint, p.getZ(i), 60, c0, c1, 0.42); const q = roomPool[i] * POOL_GAIN; col.setXYZ(i, _tint.r * (1 + q * SODIUM.r), _tint.g * (1 + q * SODIUM.g), _tint.b * (1 + q * SODIUM.b)); } col.needsUpdate = true; // (the gate's tint, lit by the work lights' pools)
   for (const r of Object.values(roundRooms)) r.setTint(c0, c1);
   tintStars();
 }
@@ -155,7 +182,9 @@ function tintRooms() {
 export function setCornerLit(gate, i, on) { for (const gv of gatesOf(gate)) gv.corners[i].material.color.set(on ? new THREE.Color(2.5, 3.2, 3.5) : new THREE.Color(0x9aa4ac)); }
 // which room is standing, and how it is lit: the cube is harsh and institutional, the sphere dark with its light in the neon
 const ROOM_LOOK = {
-  steel: { bg: 0x0b0d10, ambient: [0x8e9aa6, 1.0], sun: [0xfff3e2, 2.4], sun2: [0xcfe0f5, 1.3], hemi: 0.5, exposure: 1.1, bloom: [0.42, 0.88] },
+  // the cube's grade (the look the owner chose as "Match"): sharpened, a little less colour, teal in the shadows and warm in the lights, a soft vignette and fine grain.
+  // Its bloom only catches what glows (strips, lamps, gates), not a lit wall
+  steel: { bg: 0x0b0d10, ambient: [0x8e9aa6, 1.0], sun: [0xfff3e2, 2.4], sun2: [0xcfe0f5, 1.3], hemi: 0.5, exposure: 1.1, bloom: [0.4, 1.0], grade: { sharpen: 0.6, sat: 0.88, con: 0.45, teal: 1.5, warm: 1.5, vig: 0.6, grain: 0.025 } },
   sphere: { bg: 0x03040e, ambient: [0x71869f, 1.15], sun: [0xffeeda, 1.7], sun2: [0xbcd4f2, 1.0], hemi: 0.55, exposure: 1.08, bloom: [0.34, 0.86] },
   // the Hull: open space. A low amber sun rakes the ship from one side, a cold light comes back off the world under it, and the dark between them is deeper than the Sphere's
   hull: { bg: 0x05030a, ambient: [0x8a8396, 0.85], sun: [0xffc48a, 3.0], sun2: [0x7fd0d8, 1.0], hemi: 0.42, exposure: 1.1, bloom: [0.4, 0.86] },
@@ -627,7 +656,9 @@ function wildsShades(list, ground) {
   let n = 0; for (const s of list) { if (s.dormant || n >= FOREST_SHADES) continue; const p = s.rpos || s.pos, gy = ground ? ground(p.x, p.z) : -HY, k = 0.45 + clamp((p.y - gy) / 60, 0, 1) * 0.9; _shadeM.compose(_shadeP.set(p.x, gy + 0.04, p.z), _shadeQ, _shadeS.set(k, 1, k)); wildsShade.setMatrixAt(n++, _shadeM); }
   wildsShade.count = n; wildsShade.instanceMatrix.needsUpdate = true;
 }
+let opMap = false; // a weightless room a player can pick: its soldiers wear the operator's kit (opLook)
 export function setRoom(map, beads = null) {
+  opMap = opRoom(map);
   const blocky = map === 'wilds' || map === 'deepwood', on = map !== 'steel' && map !== 'dojo' && map !== 'forest' && map !== 'lab' && !blocky, k = ROOM_LOOK[map === 'hull' ? 'hull' : on ? 'sphere' : blocky ? 'forest' : map]; setRoomSize(map); hullOn = map === 'hull'; dojoOn = map === 'dojo'; forestOn = map === 'forest'; wildsOn = blocky; labOn = map === 'lab'; const grav = forestOn || wildsOn || labOn; // (the deepwood is drawn as the wilds are)
   if (forestOn && !forestRoom) forestRoom = buildForest(); if (forestRoom) forestRoom.visible = forestOn; scene.fog = forestOn ? forestFog : wildsOn ? wildsFog : null;
   if (wildsOn && !wildsRoom) wildsRoom = buildWildsRoom(); if (wildsRoom) wildsRoom.visible = wildsOn; if (labOn && !labRoom) labRoom = buildLab(); if (labRoom) labRoom.visible = labOn;
@@ -638,14 +669,14 @@ export function setRoom(map, beads = null) {
   starMesh.material = dojoOn ? dojoStarMat : starMat; setInk(dojoOn || grav); pMat.uniforms.uSoft.value = labOn ? 1 : 0;
   scene.background.setHex(k.bg); ambient.color.setHex(k.ambient[0]); ambient.intensity = k.ambient[1]; sun.color.setHex(k.sun[0]); sun.intensity = k.sun[1]; sun2.color.setHex(k.sun2[0]); sun2.intensity = k.sun2[1]; hemi.intensity = k.hemi;
   hemi.position.set(0, grav ? 1 : 0, grav ? 0 : 1); tintRooms(); // (a room with gravity is lit from its sky; the others along their axis, gate to gate)
-  renderer.toneMappingExposure = k.exposure; bloom.strength = k.bloom[0]; bloom.threshold = k.bloom[1];
+  renderer.toneMappingExposure = k.exposure; bloom.strength = k.bloom[0]; bloom.threshold = k.bloom[1]; setGrade(k.grade);
   sun.position.copy(grav ? _sp.copy(FOREST_SUN).multiplyScalar(100) : hullOn ? _sp.copy(HULL_SUN).multiplyScalar(100) : SUN_STEEL); if (hullShip) hullShip.group.visible = hullOn; if (forestOn) forestQuality(); else if (!wildsOn) speedLines.visible = false;
   starMesh.visible = !on && !grav; for (const m of octaMesh) m.visible = on;
 }
 
 /* stars */
 const MAX_STARS = 240;
-const starMat = new THREE.MeshStandardMaterial({ map: starTex, emissiveMap: starEmis, emissive: 0xffffff, emissiveIntensity: 0.9, roughness: 0.65, metalness: 0.35, color: 0xdde3e8 }), dojoStarMat = new THREE.MeshStandardMaterial({ color: 0x70767d, roughness: 0.95, metalness: 0 }); // the dojo's stars are plain grey blocks
+const starMat = new THREE.MeshStandardMaterial({ ...crateMaps(), roughness: 0.6, metalness: 0.3 }), dojoStarMat = new THREE.MeshStandardMaterial({ color: 0x70767d, roughness: 0.95, metalness: 0 }); // the dojo's stars are plain grey blocks
 const starMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), starMat, MAX_STARS);
 starMesh.count = 0; scene.add(starMesh);
 // one mesh per half of the room: a star's neon is emissive, which instance colour does not reach, and this lets each half's neon carry its gate's colour with no shader change
@@ -756,12 +787,67 @@ const PILOT_OF = k => k === 'torso' || k === 'head' || k === 'visor' ? k : k.rep
 // a mesh's own shape: the kind's, copied for a mesh with per-soldier attributes of its own (the two sides of a limb share a shape but not those)
 const pilotShapes = lo => { const P = pilotParts(lo), out = {}; for (const k of [...Object.keys(PARTS), ...RIG]) { const I = pilotInst[k]; out[k] = I ? (k === 'torso' || k === 'head' ? P[k] : P[PILOT_OF(k)].clone()) : P[PILOT_OF(k)]; if (I) { out[k].setAttribute('iWind', I.iWind); out[k].setAttribute('iFx', I.iFx); } } return out; };
 const PILOT_SHAPES = [pilotShapes(true), pilotShapes(false)], PM = pilotMaterials(), SUIT_LOOK = {};
-let pilotOn = false, pilotLo = null;
-function pilotLook(on, lo) {
-  if (on === pilotOn && (!on || lo === pilotLo)) return; pilotOn = on; pilotLo = lo; const P = PILOT_SHAPES[lo ? 0 : 1];
+let pilotOn = false, pilotLo = null, opOn = false;
+// the suits' look: the pilots' (on), the operators' (op: opLook) or the plain suit's
+function pilotLook(on, lo, op = false) {
+  if (on === pilotOn && op === opOn && (!on || lo === pilotLo)) return; pilotOn = on; pilotLo = lo; opOn = op && !on; const P = PILOT_SHAPES[lo ? 0 : 1];
   for (const k of [...Object.keys(PARTS), ...RIG]) { const m = partMeshes[k]; if (!SUIT_LOOK[k]) SUIT_LOOK[k] = { geo: m.geometry, mat: m.material };
-    m.geometry = on ? P[k] : SUIT_LOOK[k].geo; m.material = on ? (k === 'visor' ? PM.glass : pilotInst[k] ? PM.accent : PM.plain) : SUIT_LOOK[k].mat; }
-  vmPilot(on);
+    m.geometry = on ? P[k] : opOn ? OP_LOOK[k].geo : SUIT_LOOK[k].geo; m.material = on ? (k === 'visor' ? PM.glass : pilotInst[k] ? PM.accent : PM.plain) : opOn ? OP_LOOK[k].mat : SUIT_LOOK[k].mat; }
+  for (const m of KIT_ALL) { m.visible = opOn; if (!opOn) m.count = 0; } vmPilot(on, opOn);
+}
+/* the operators (the weightless rooms; kitlook.js has the numbers and shapes, kitpaint.js the fabric): the same body parts in camo and plain fabric, and the kit over them as instanced
+   meshes, each placed from the body part it rides on, so every pose, swing, tuck and carry keeps it on, and a part torn away or hidden takes its kit with it (kitDraw). A suit's cloth takes
+   the side's camo (the instance colour is the side's, the map the pattern), so a frozen or hurt part still turns pale or dull as before; the lights (armbands, chest patch, strobe, nozzles)
+   and a thin rim round every suit, strongest where the surface turns away from the eye, are the army's own colour: a dark suit still reads against a dark wall at 60 m */
+const opRim = new THREE.InstancedBufferAttribute(new Float32Array(MAX_SOLDIERS * 3), 3).setUsage(THREE.DynamicDrawUsage); // (one a soldier, shared by every shape that wears it: index i is soldier i in all of them)
+function rimmed(m, key) {
+  m.onBeforeCompile = sh => { sh.vertexShader = 'attribute vec3 iRim;\nvarying vec3 vRim;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvRim = iRim;');
+    sh.fragmentShader = 'varying vec3 vRim;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\tfloat rimF = 1. - clamp(abs(dot(normal, normalize(vViewPosition))), 0., 1.);\n\ttotalEmissiveRadiance += vRim * rimF * rimF * rimF;'); };
+  m.customProgramCacheKey = () => 'oprim-' + key; return m;
+}
+const withRim = g => { g.setAttribute('iRim', opRim); return g; };
+const KP = { camo: camoMap(2), cord: corduraMap(), weave: weaveNormal(6) };
+const opFabric = rimmed(new THREE.MeshStandardMaterial({ map: KP.camo, normalMap: KP.weave, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.92 }), 'fabric');
+const opPlain = rimmed(new THREE.MeshStandardMaterial({ normalMap: KP.weave, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.9 }), 'plain');
+const opGear = rimmed(new THREE.MeshStandardMaterial({ map: KP.cord, normalMap: KP.weave, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.85, vertexColors: true }), 'gear');
+const opGlass = new THREE.MeshStandardMaterial({ roughness: 0.12, metalness: 0.6 }), opGlow = new THREE.MeshBasicMaterial();
+const OP_GEO = { ball: withRim(GEO.ball.clone()), limb: withRim(GEO.limb.clone()), box: withRim(GEO.box.clone()) };
+const OP_LOOK = Object.fromEntries([...Object.keys(PARTS), ...RIG].map(k => [k, k === 'visor' ? { geo: glassesShape(), mat: opGlass } : k === 'head' ? { geo: OP_GEO.ball, mat: opPlain } : k === 'torso' ? { geo: OP_GEO.box, mat: opFabric }
+  : GLOVE(k) || k.startsWith('boot') ? { geo: OP_GEO.box, mat: opPlain } : { geo: OP_GEO.limb, mat: opFabric }]));
+const kitMesh = (geo, mat, n = MAX_SOLDIERS) => { const m = instanced(mat, n, geo); m.visible = false; return m; };
+const KNEE_GEO = withRim(padShape(KNEE.w, KNEE.h, KNEE.d)), ELBOW_GEO = withRim(padShape(ELBOW.w, ELBOW.h, ELBOW.d));
+const KIT = { helmet: kitMesh(withRim(helmetShape()), opGear), vest: kitMesh(withRim(vestShape()), opGear), kneeL: kitMesh(KNEE_GEO, opGear), kneeR: kitMesh(KNEE_GEO, opGear),
+  elbowL: kitMesh(ELBOW_GEO, opGear), elbowR: kitMesh(ELBOW_GEO, opGear), lights: kitMesh(BOX_GEO, opGlow, MAX_SOLDIERS * 4), band: kitMesh(bandShape(), opGlow, MAX_SOLDIERS * 2) };
+// what each soldier-indexed piece rides on: hidden with it
+const KIT_ALL = Object.values(KIT), KIT_ON = { helmet: 'head', vest: 'torso', kneeL: 'shinL', kneeR: 'shinR', elbowL: 'foreL', elbowR: 'foreR' };
+const CAMO_C = [0, 1].map(k => ({ cloth: new THREE.Color(camoOf(k).camo[3]), gear: new THREE.Color(camoOf(k).gear) })), BALA_C = new THREE.Color(BALACLAVA), GLOVE_C = new THREE.Color(OP_GLOVE), PAD_C = new THREE.Color(PAD);
+const BACK_OP = [V3(0.16, 0.72, BACK_Z), V3(0.1, 0.58, BACK_Z), V3(-0.14, -0.2, BACK_Z)]; // the sword on the back, behind the pack
+// a soldier's joints this frame, in its own frame, kept by renderSoldiers for kitDraw: the knees and ankles (legs, in qL), the elbows and hands (arms, in qA), the head's and torso's middles in the room
+const KJ = { kn: [V3(), V3()], an: [V3(), V3()], el: [V3(), V3()], hd: [V3(), V3()], qL: new THREE.Quaternion(), qA: new THREE.Quaternion(), qT: new THREE.Quaternion(), head: V3(), headQ: new THREE.Quaternion(), torso: V3() };
+let kl = 0, kb = 0; const _ko = new THREE.Matrix4(), _kz = V3(), _km = new THREE.Matrix4(), _kl = new THREE.Matrix4(), _ks = V3(), _kq = new THREE.Quaternion(), _kv = V3(), _kd = V3(), _kc = new THREE.Color();
+const shown = (k, i) => { const a = partMeshes[k].instanceMatrix.array, o = i * 16; return a[o] * a[o] + a[o + 1] * a[o + 1] + a[o + 2] * a[o + 2] > 1e-10; };
+function kitHide(i) { for (const k in KIT_ON) KIT[k].setMatrixAt(i, HIDE); }
+// a light box on a piece of kit placed at `base`: at `at` in its frame, `size` big, tilted `tilt` about X
+function kitLight(base, L, x, col) { if (kl >= KIT.lights.instanceMatrix.count) return; _kl.makeRotationX(L.tilt || 0).setPosition(x ?? L.at[0], L.at[1], L.at[2]).scale(_kz.set(...L.size)); KIT.lights.setMatrixAt(kl, _ko.copy(base).multiply(_kl)); KIT.lights.setColorAt(kl++, col); }
+// the kit on soldier i, after its body is drawn (and torn): each piece from its body part, hidden where the part is
+function kitDraw(s, i, pos, sc, armyCol, fz, t) {
+  const side = CAMO_C[((s.army.side | 0) % 2 + 2) % 2], fr = s.fr, lit = s.full ? 0.15 : 1; _ks.setScalar(sc);
+  opRim.setXYZ(i, armyCol.r * LIGHT.rim, armyCol.g * LIGHT.rim, armyCol.b * LIGHT.rim);
+  if (shown('torso', i)) { _km.compose(KJ.torso, KJ.qT, _ks); KIT.vest.setMatrixAt(i, _km); KIT.vest.setColorAt(i, fr.torso ? fz : side.gear);
+    _kc.copy(armyCol).multiplyScalar(LIGHT.patch * lit); kitLight(_km, KIT_LIGHTS.patch, null, _kc); _kc.copy(armyCol).multiplyScalar(LIGHT.nozzle * lit * (s.pulling > 0 ? 1.8 : 1));
+    for (const x of [-1, 1]) kitLight(_km, KIT_LIGHTS.nozzle, x * KIT_LIGHTS.nozzle.at[0], _kc); }
+  else KIT.vest.setMatrixAt(i, HIDE);
+  if (shown('head', i)) { _km.compose(KJ.head, KJ.headQ, _ks); KIT.helmet.setMatrixAt(i, _km); KIT.helmet.setColorAt(i, fr.head ? fz : side.gear);
+    kitLight(_km, KIT_LIGHTS.strobe, null, _kc.copy(armyCol).multiplyScalar(LIGHT.glow * lit * strobeAt(t, s.id, SET.motion))); }
+  else KIT.helmet.setMatrixAt(i, HIDE);
+  for (let k = 0; k < 2; k++) { const L = k ? 'R' : 'L';
+    if (shown('shin' + L, i)) { jointFrame(HIP[k], KJ.kn[k], KJ.an[k], _kd.subVectors(KJ.an[k], KJ.kn[k]), KNEE.out, _kl, Z_AXIS); _km.compose(pos, KJ.qL, _ks).multiply(_kl); KIT['knee' + L].setMatrixAt(i, _km); KIT['knee' + L].setColorAt(i, fr.legs ? fz : PAD_C); }
+    else KIT['knee' + L].setMatrixAt(i, HIDE);
+    if (shown('fore' + L, i)) { jointFrame(SHOULDER[k], KJ.el[k], KJ.hd[k], _kd.subVectors(KJ.hd[k], KJ.el[k]), ELBOW.out, _kl, _kv.set(0, -1, -1)); _km.compose(pos, KJ.qA, _ks).multiply(_kl); KIT['elbow' + L].setMatrixAt(i, _km); KIT['elbow' + L].setColorAt(i, fr.arms ? fz : PAD_C); }
+    else KIT['elbow' + L].setMatrixAt(i, HIDE);
+    if (shown('upper' + L, i) && kb < KIT.band.instanceMatrix.count) { _kv.copy(SHOULDER[k]).lerp(KJ.el[k], BAND.at).multiplyScalar(sc).applyQuaternion(KJ.qA).add(pos); _kd.subVectors(KJ.el[k], SHOULDER[k]).normalize().applyQuaternion(KJ.qA);
+      _kq.setFromUnitVectors(Y_AXIS, _kd); KIT.band.setMatrixAt(kb, _km.compose(_kv, _kq, _ks)); KIT.band.setColorAt(kb++, _kc.copy(armyCol).multiplyScalar(LIGHT.glow * lit)); }
+  }
 }
 const frostMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.62, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 1.5, 1.8), transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }), MAX_SOLDIERS * 14);
 frostMesh.count = 0; frostMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); frostMesh.frustumCulled = false; scene.add(frostMesh);
@@ -872,12 +958,18 @@ const GLOVE_VM = 0xa9a498, vmGloveMat = new THREE.MeshStandardMaterial({ color: 
 export const vmSleeveMat = new THREE.MeshStandardMaterial({ color: 0x4f9fd8, roughness: 0.6 });
 /* a pilot's first-person arms (a room with gravity): the same gloves and sleeves rounded, the gloves in the pilot's leather, the sleeves in the suit's slate with a cuff of the
    army's colour at the wrist (vmSleeveMat, which main.js colours). vmPilot swaps them in and out with the bodies' look (pilotLook) */
-const GLOVE_PILOT = 0x5c3f2b, vmSuitMat = new THREE.MeshStandardMaterial({ color: PILOT_SUIT, roughness: 0.75, emissive: 0x15181b }), VM_SWAP = [], VM_CUFFS = [];
-const vmReg = (m, geo, mat = m.material) => { VM_SWAP.push({ m, box: m.geometry, boxMat: m.material, geo, mat }); return m; };
+const GLOVE_PILOT = 0x5c3f2b, vmSuitMat = new THREE.MeshStandardMaterial({ color: PILOT_SUIT, roughness: 0.75, emissive: 0x15181b }), VM_SWAP = [], VM_CUFFS = [], VM_BANDS = [];
+/* an operator's first-person arms (the weightless rooms, opLook): the sleeves in the side's camo at a finer scale than on a body (it is a hand's width from the eye), black gloves and the
+   armband, dimmed (LIGHT.fp): next to the eye a full-bright band would glare. renderSoldiers sets the camo's colour and the band's, updateViewModel the glove's */
+const vmCamo = KP.camo.clone(); vmCamo.repeat.set(5, 5); vmCamo.needsUpdate = true;
+const vmCamoMat = new THREE.MeshStandardMaterial({ map: vmCamo, normalMap: KP.weave, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.9 }), vmOpGloveMat = new THREE.MeshStandardMaterial({ color: OP_GLOVE, roughness: 0.7, metalness: 0.1 });
+const vmBandMat = new THREE.MeshBasicMaterial(), vmSleeveC = new THREE.Color(CAMO_C[0].cloth);
+const vmReg = (m, geo, mat = m.material) => { VM_SWAP.push({ m, box: m.geometry, boxMat: m.material, geo, mat, op: mat === vmSuitMat ? vmCamoMat : vmOpGloveMat }); return m; };
 const vmSleeve = (parent, w, len, x, y, z) => { const sl = vmReg(new THREE.Mesh(new THREE.BoxGeometry(w, w, len), vmSleeveMat), new THREE.CylinderGeometry(w * 0.62, w * 0.5, len, 14).rotateX(Math.PI / 2), vmSuitMat); sl.position.set(x, y, z); parent.add(sl);
-  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.6, w * 0.6, 0.05, 14).rotateX(Math.PI / 2), vmSleeveMat); cuff.position.set(x, y, z - len / 2 + 0.03); cuff.visible = false; parent.add(cuff); VM_CUFFS.push(cuff); return sl; };
+  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.6, w * 0.6, 0.05, 14).rotateX(Math.PI / 2), vmSleeveMat); cuff.position.set(x, y, z - len / 2 + 0.03); cuff.visible = false; parent.add(cuff); VM_CUFFS.push(cuff);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.64, w * 0.64, 0.035, 14, 1, true).rotateX(Math.PI / 2), vmBandMat); band.position.set(x, y, z + len / 2 - 0.07); band.visible = false; parent.add(band); VM_BANDS.push(band); return sl; };
 const vmGlove = (w, h, d) => vmReg(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), vmGloveMat), new RoundedBoxGeometry(w, h, d, 3, 0.042));
-function vmPilot(on) { for (const v of VM_SWAP) { v.m.geometry = on ? v.geo : v.box; v.m.material = on ? v.mat : v.boxMat; } for (const c of VM_CUFFS) c.visible = on; }
+function vmPilot(on, op = false) { for (const v of VM_SWAP) { v.m.geometry = on || op ? v.geo : v.box; v.m.material = on ? v.mat : op ? v.op : v.boxMat; } for (const c of VM_CUFFS) c.visible = on; for (const b of VM_BANDS) b.visible = op; }
 // fingers for a first-person glove: a slab hinged at the knuckles, folded down round what the hand holds or laid out flat when it is open
 const vmFingers = (hand, w = 0.11) => { const hinge = new THREE.Group(); hinge.position.set(0, 0.035, -0.065); const f = vmReg(new THREE.Mesh(new THREE.BoxGeometry(w, 0.045, 0.11), vmGloveMat), new RoundedBoxGeometry(w, 0.045, 0.11, 2, 0.02)); f.position.z = -0.055; hinge.add(f); hand.add(hinge); return hinge; };
 const CURL = -1.45; // radians at the knuckles when closed
@@ -981,6 +1073,7 @@ export function updateViewModel(o, dt) {
   if (longSword && o.me) { vmReach(vmBlade, o.me); vmReach(vmBlade2, o.me); }
   if (o.carry && o.flagColor != null) vmFlag.userData.cloth.material.color.setHex(o.flagColor);
   vmGloveMat.color.set(o.frozen ? FROZEN_COLOR_VM : o.zombie ? 0x6f9a3e : pilotOn ? GLOVE_PILOT : GLOVE_VM);
+  if (opOn) { vmOpGloveMat.color.set(o.frozen ? FROZEN_COLOR_VM : o.zombie ? 0x6f9a3e : OP_GLOVE); vmCamoMat.color.copy(o.frozen ? FROZEN_COLOR_VM : vmSleeveC); }
   // the right glove's weapon: the flash gun, the M24 (its bolt lifted, drawn back and closed again while the rules make the shooter wait: o.bolt, 1 just fired to 0 ready) or a grenade with the spares beside it.
   // o.scoped: the eye is at the scope, and the hands are out of the picture
   vmGun.visible = !o.zombie && !o.out && !o.frozen && !o.scoped && (o.hand === 'gun' || o.hand === 'm24' || o.hand === 'grenade');
@@ -1138,7 +1231,7 @@ export function drawnBlade(i, hand = 1, out = { from: V3(), tip: V3() }) {
 }
 export { scene };
 const _bp = V3(), _kn = V3(), _an = V3(), _toe = V3();
-const BACK_HILT = V3(0.16, 0.72, -0.2), BACK_GUARD = V3(0.1, 0.58, -0.2), BACK_TIP = V3(-0.14, -0.2, -0.2);
+const BACK_HILT = V3(0.16, 0.72, -0.2), BACK_GUARD = V3(0.1, 0.58, -0.2), BACK_TIP = V3(-0.14, -0.2, -0.2), BACK_SUIT = [BACK_HILT, BACK_GUARD, BACK_TIP];
 const ALL = [...Object.keys(PARTS), ...RIG, 'gun', 'edge', 'hilt', 'sheath', 'edge2', 'hilt2'];
 let ai = 0;
 function arcDraw(i, s, pos, sc, hilt = partMeshes.hilt, edge = partMeshes.edge) {
@@ -1240,7 +1333,7 @@ let drawFrame = 0;
 export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   const list = world.soldiers, n = list.length, now = performance.now(), slate = world.round; let fi = 0, bi = 0, od = 0, ol = 0, wi = 0, we = 0, mi = 0; ai = 0; sn = 0;
   bladeLen = swordOf(world); longSword = world.gravity > 0; drawTick = world.tick; saberLook(longSword);
-  const pl = world.gravity > 0 && !slate; pilotLook(pl, GFX.level === 0); if (pl) { PM.uTime.value = now / 1000; camera.getWorldPosition(_camW); camera.getWorldQuaternion(_camQ); } // a room with gravity: the pilots (pilot.js)
+  const pl = world.gravity > 0 && !slate, op = opMap && !(world.gravity > 0); pilotLook(pl, GFX.level === 0, op); kl = kb = 0; if (op) for (const k in KIT_ON) KIT[k].count = n; if (pl) { PM.uTime.value = now / 1000; camera.getWorldPosition(_camW); camera.getWorldQuaternion(_camQ); } // a room with gravity: the pilots (pilot.js)
   for (const k of ALL) partMeshes[k].count = n;
   partMeshes.edge2.count = partMeshes.hilt2.count = world.twin ? n : 0;
   const spin = now / 700, ease = 1 - Math.exp(-dt * 14), g = world.gravity || 0; drawFrame++;
@@ -1255,6 +1348,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
     let q = s.tq && s.tq.w < 0.99999 && !A.ownTurn ? _tilt.copy(s.rq).multiply(s.tq) : s.rq; // on top of where it faces, a body tumbles
     if (limp) { if (A.downT < 0) A.downT = now; const c = collapse((now - A.downT) / 1000); q = _lean.copy(q).multiply(_lq.setFromAxisAngle(X_AXIS, 0.34 + c * (COLLAPSE.lean - 0.34))); if (g > 0) pos = _la2.copy(pos).addScaledVector(Y_AXIS, -c * COLLAPSE.drop); }
     else A.downT = -1;
+    if (op && (s === hide || s.dormant || s.orb)) { kitHide(i); if (s === hide) { vmSleeveC.copy(CAMO_C[((s.army.side | 0) % 2 + 2) % 2].cloth); vmBandMat.color.copy(colorOf(s.army)).multiplyScalar(LIGHT.glow * LIGHT.fp); } } // your own: the first-person sleeves' camo and band
     if (s === hide || s.dormant) { for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE); if (s === hide) { if (s.arc && s.blade) arcDraw(i, s, pos, 1); swingFx(s, pos, A, now); } continue; } // your own swing is drawn in the room, where it is: the hand on it is the view model's
     if (s.orb) { // a target: no body, one sphere that turns
       for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE);
@@ -1265,6 +1359,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
     const armyCol = colorOf(s.army), sc = s.brute ? 1.2 : 1;
     // the sphere's suits are the same slate on both sides, tinted with the army; the visor is what you read a soldier by
     const col = slate && !s.zombie ? _suit.copy(SUIT_SLATE).lerp(armyCol, 0.32) : armyCol;
+    const camoC = op ? CAMO_C[((s.army.side | 0) % 2 + 2) % 2].cloth : null; // an operator's cloth: the side's camo
     const fz = hurt ? _bruise.copy(col).lerp(BRUISE, 0.68).multiplyScalar(0.8) : FROZEN_COLOR; // a hurt limb under gravity: the suit's own colour gone dull and dark, so the side still shows
     // weight. In the air the body leans toward the force it feels (a rope's pull, the turn of a swing), on a spring, so it never snaps
     if (dt > 0) { _lt.subVectors(s.vel, A.pv).divideScalar(Math.max(dt, 1 / 240)); if (_lt.lengthSq() > 3600) _lt.setLength(60); A.acc.copy(_lt); A.felt.copy(_lt); A.felt.y += g; A.pv.copy(s.vel);
@@ -1315,6 +1410,8 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
         if (k === 'torso') { _qi.copy(qUp).invert(); _wv.copy(s.vel).applyQuaternion(_qi); _wd.set(0, -1, 0).applyQuaternion(_qi); scarfWind(_wv, _wd, _wind); I.iWind.setXYZW(i, _wind[0], _wind[1], _wind[2], _wind[3]); }
         if (frozen) frost(); continue; }
       partMeshes[k].setMatrixAt(i, _m4);
+      if (op) { if (k === 'head') { KJ.head.copy(_v); KJ.headQ.copy(_hqw); } else if (k === 'torso') { KJ.torso.copy(_v); KJ.qT.copy(qUp); } // (the torso's own turn: a swing's twist, a cut's lean, a landing's fold) // (where the kit rides: kitDraw)
+        if (!s.zombie) { partMeshes[k].setColorAt(i, base.basic ? (frozen ? _c.set(1.2, 1.8, 2.0) : _c.copy(armyCol).multiplyScalar(GLASS)) : frozen ? fz : k === 'head' ? BALA_C : camoC); if (frozen && !base.basic) frost(); continue; } }
       if (base.basic && pl) partMeshes[k].setColorAt(i, frozen ? _c.setRGB(1, 0.45, 0.4) : s.zombie ? ZOMBIE_EYES : WHITE); // a pilot's visor is dark glass
       else if (base.basic) partMeshes[k].setColorAt(i, frozen ? (hurt ? HURT_VISOR : _c.set(1.2, 1.8, 2.0)) : s.zombie ? ZOMBIE_EYES : _c.copy(armyCol).multiplyScalar(slate ? 2.6 : 1.9));
       else partMeshes[k].setColorAt(i, frozen ? fz : (k === 'head' ? (slate ? SUIT_DARK : _c.copy(col).multiplyScalar(0.5)) : s.zombie && k === 'torso' ? _c.copy(col).multiplyScalar(s.armor ? 0.45 : 0.7) : col));
@@ -1322,10 +1419,11 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
     }
     if (pl) { for (let k = 0; k < 2; k++) A.hip[k].copy(PILOT.launch[k]).multiplyScalar(sc).applyQuaternion(qUp).add(pos); A.hipF = drawFrame; } // the launchers' muzzles: where its ropes leave from
     // the arms. A pilot's limbs are the suit's slate, and a hurt one the army's colour bruised, so the side still shows
-    const cloth = pl && !s.zombie ? armyCol : col, legsCol = s.fr.legs ? fz : cloth; // (a pilot's limb: its own colours, and the instance's, the army's, on its stripes; hurt, the bruise all over)
+    const cloth = pl && !s.zombie ? armyCol : op && !s.zombie ? camoC : col, legsCol = s.fr.legs ? fz : cloth; // (a pilot's limb: its own colours, and the instance's, the army's, on its stripes; hurt, the bruise all over)
     for (let side = 0; side < 2; side++) {
       const L = side ? 'R' : 'L'; solveArm(HIP[side], legs.feet[side], legs.poles[side], LEG.thigh, LEG.shin, _kn, _an);
       partMeshes['thigh' + L].setMatrixAt(i, boneMatrix(pos, q, HIP[side], _kn, 0.21, 0.24, sc)); partMeshes['thigh' + L].setColorAt(i, legsCol); limbFx(pl, 'thigh' + L, i, s.fr.legs || s.zombie); if (s.fr.legs) frost();
+      if (op) { KJ.kn[side].copy(_kn); KJ.an[side].copy(_an); KJ.qL.copy(q); }
       partMeshes['shin' + L].setMatrixAt(i, boneMatrix(pos, q, _kn, _an, 0.16, 0.2, sc)); partMeshes['shin' + L].setColorAt(i, legsCol); limbFx(pl, 'shin' + L, i, s.fr.legs || s.zombie); if (s.fr.legs) frost();
       // the boot: along the shin, the toes turned up toward the chest
       _toe.subVectors(_an, _kn).normalize(); _toe.z += 0.8; _toe.normalize(); _v2.copy(_an).addScaledVector(_toe, -0.06); _v3.copy(_an).addScaledVector(_toe, LEG.sole + 0.16);
@@ -1344,20 +1442,20 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
         if (pinned || !A.hOn[side] || !(dt > 0)) { A.hw[side].copy(_v); A.hv[side].set(0, 0, 0); A.hOn[side] = !pinned; }
         else { _v.add(handDrag(_wd, A.acc)); springVec(A.hw[side], A.hv[side], _v, HANDLAG.omega, dt, HANDLAG.zeta); _hk.copy(A.hw[side]).applyQuaternion(_qi.copy(q).invert()); } }
       { const st = rig.grip === side ? rig.stretch : 1; solveArm(SHOULDER[side], _hk, POLE[side], ARM.upper * st, ARM.fore * st, _el, _hd); } // a hand on a suit held at arm's length reaches it
-      A.hand[side].copy(_hd).multiplyScalar(sc).applyQuaternion(q).add(pos); A.handF = drawFrame;
+      A.hand[side].copy(_hd).multiplyScalar(sc).applyQuaternion(q).add(pos); A.handF = drawFrame; if (op) { KJ.el[side].copy(_el); KJ.hd[side].copy(_hd); KJ.qA.copy(q); }
       const L = side ? 'R' : 'L';
       partMeshes['upper' + L].setMatrixAt(i, boneMatrix(pos, q, SHOULDER[side], _el, 0.15, 0.15, sc)); partMeshes['upper' + L].setColorAt(i, armsCol); limbFx(pl, 'upper' + L, i, s.fr.arms || s.zombie); if (s.fr.arms) frost();
       partMeshes['fore' + L].setMatrixAt(i, boneMatrix(pos, q, _el, _hd, 0.13, 0.13, sc)); partMeshes['fore' + L].setColorAt(i, armsCol); limbFx(pl, 'fore' + L, i, s.fr.arms || s.zombie); if (s.fr.arms) frost();
       // the glove: a short box past the wrist, along the forearm
       _sh.subVectors(_hd, _el).normalize(); _v2.copy(_hd).addScaledVector(_sh, 0.1);
       partMeshes['hand' + L].setMatrixAt(i, boneMatrix(pos, q, _hd, _v2, s.zombie ? 0.15 : 0.12, 0.1, sc));
-      partMeshes['hand' + L].setColorAt(i, s.fr.arms ? fz : s.zombie ? _c.copy(col).multiplyScalar(1.3) : pl ? WHITE : _c.setRGB(0.62, 0.6, 0.55));
+      partMeshes['hand' + L].setColorAt(i, s.fr.arms ? fz : s.zombie ? _c.copy(col).multiplyScalar(1.3) : pl ? WHITE : op ? GLOVE_C : _c.setRGB(0.62, 0.6, 0.55));
       // the fingers, one slab past the glove: straight on when the hand is open, folded over what it holds when it is closed. On the room they fold into the steel; on a grip, a hilt or a body, across the palm
       { const g = side ? rig.gR : rig.gL; if (rig.on && (side === 0 || g > 0.5)) _fb.copy(rig.into); else _fb.set(side ? -1 : 1, -0.55, 0.25);
         _fb.addScaledVector(_sh, -_fb.dot(_sh)); if (_fb.lengthSq() < 1e-4) _fb.set(0, -1, 0); _fb.normalize().multiplyScalar(g).addScaledVector(_sh, 1 - g).normalize();
         _fa.copy(_v2).addScaledVector(_sh, -0.02); _fb.multiplyScalar(0.13).add(_fa);
         partMeshes['fing' + L].setMatrixAt(i, boneMatrix(pos, q, _fa, _fb, s.zombie ? 0.15 : 0.12, 0.07, sc));
-        partMeshes['fing' + L].setColorAt(i, s.fr.arms ? fz : s.zombie ? _c.copy(col).multiplyScalar(1.3) : pl ? WHITE : _c.setRGB(0.74, 0.72, 0.66)); }
+        partMeshes['fing' + L].setColorAt(i, s.fr.arms ? fz : s.zombie ? _c.copy(col).multiplyScalar(1.3) : pl ? WHITE : op ? GLOVE_C : _c.setRGB(0.74, 0.72, 0.66)); }
       if (side === 0) {
         (s.handL || (s.handL = V3())).copy(_v2).multiplyScalar(sc).applyQuaternion(q).add(pos); // where a carried flag goes
         // the ice blade, gripped in the left glove and pointing on along the forearm
@@ -1372,8 +1470,8 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
           partMeshes.hilt.setMatrixAt(i, boneMatrix(pos, q, _v2, _v3, 0.05, 0.05, sc));
           partMeshes.edge.setMatrixAt(i, boneMatrix(pos, q, _v3, _tip, 0.03, 0.1, sc)); partMeshes.sheath.setMatrixAt(i, HIDE); if (s.whip && we < 32) whipEdge.setMatrixAt(we++, boneMatrix(pos, q, _v3, _tip, 0.09, 0.2, sc));
         } else if (s.blade && !s.zombie) { // on the back, hilt over the shoulder
-          partMeshes.hilt.setMatrixAt(i, boneMatrix(pos, q, BACK_HILT, BACK_GUARD, 0.05, 0.05, sc));
-          partMeshes.sheath.setMatrixAt(i, boneMatrix(pos, q, BACK_GUARD, BACK_TIP, 0.05, 0.12, sc)); partMeshes.edge.setMatrixAt(i, HIDE); if (s.whip && we < 32) whipEdge.setMatrixAt(we++, boneMatrix(pos, q, BACK_GUARD, BACK_TIP, 0.1, 0.2, sc));
+          const B = op ? BACK_OP : BACK_SUIT; partMeshes.hilt.setMatrixAt(i, boneMatrix(pos, q, B[0], B[1], 0.05, 0.05, sc));
+          partMeshes.sheath.setMatrixAt(i, boneMatrix(pos, q, B[1], B[2], 0.05, 0.12, sc)); partMeshes.edge.setMatrixAt(i, HIDE); if (s.whip && we < 32) whipEdge.setMatrixAt(we++, boneMatrix(pos, q, B[1], B[2], 0.1, 0.2, sc));
         } else { partMeshes.hilt.setMatrixAt(i, HIDE); partMeshes.edge.setMatrixAt(i, HIDE); partMeshes.sheath.setMatrixAt(i, HIDE); }
       } else if (!s.zombie && s.hand === 'gun') { // the gun in the right glove, pointing where the body faces
         _v3.set(0, 0.03, 0.2).add(_hd).multiplyScalar(sc).applyQuaternion(q).add(pos); _s.set(0.08, 0.1, 0.5); _m4.compose(_v3, q, _s); partMeshes.gun.setMatrixAt(i, _m4);
@@ -1395,7 +1493,8 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
       const k = streakOf(s.vel.length()); if (k > 0 && ai + STREAK.length <= arcTrail.instanceMatrix.count) { _wd.copy(s.vel).normalize(); const len = 1.2 + 2.6 * k;
         for (const o of STREAK) { _v.copy(o).multiplyScalar(sc).applyQuaternion(q).add(pos); _v2.copy(_v).addScaledVector(_wd, -0.35); _v3.copy(_v).addScaledVector(_wd, -0.35 - len);
           arcTrail.setMatrixAt(ai, boneMatrix(ORIGIN, NO_TURN, _v2, _v3, 0.035, 0.035, 1)); arcTrail.setColorAt(ai++, _c.copy(armyCol).lerp(WHITE, 0.55).multiplyScalar(ink ? 0.5 : 0.75 * k)); } } }
-    if (s.torn && goreOn) tearDraw(s, A, i, pos, q, sc, pl ? PILOT_SUIT : col);
+    if (s.torn && goreOn) tearDraw(s, A, i, pos, q, sc, pl ? PILOT_SUIT : op ? camoC : col);
+    if (op) kitDraw(s, i, pos, sc, armyCol, fz, now / 1000);
     if (s.whip) { // a tell at any range: the shell, and a short trail along the line it is on
       if (wi < 32 && s !== starMark.s) { _v.copy(pos).addScaledVector(s.up, 0.25); _s.setScalar((0.95 + Math.sin(now / 45) * 0.07) * sc); _m4.compose(_v, q, _s); whipShell.setMatrixAt(wi++, _m4); }
       if (Math.random() < dt * 70) emit(_v.copy(pos).addScaledVector(s.up, 0.25), V3(), WHIP_GLOW, 0.3, 0.4, 2, 0.4);
@@ -1421,6 +1520,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   for (const k of ALL) { partMeshes[k].instanceMatrix.needsUpdate = true; if (partMeshes[k].instanceColor) partMeshes[k].instanceColor.needsUpdate = true; }
   if (pl) for (const k in pilotInst) { pilotInst[k].iWind.needsUpdate = pilotInst[k].iFx.needsUpdate = true; }
   frostMesh.count = fi; frostMesh.instanceMatrix.needsUpdate = true;
+  if (op) { KIT.lights.count = kl; KIT.band.count = kb; for (const m of KIT_ALL) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } opRim.needsUpdate = true; }
   swGeo.setDrawRange(0, sn * SW_SEG * 6); swMesh.visible = sn > 0; if (sn) { swGeo.attributes.position.needsUpdate = true; swGeo.attributes.color.needsUpdate = true; } renderFlashes(now);
   arcTrail.count = ai; arcTrail.instanceMatrix.needsUpdate = true; if (arcTrail.instanceColor) arcTrail.instanceColor.needsUpdate = true;
   whipShell.count = wi; whipEdge.count = we; whipShell.instanceMatrix.needsUpdate = whipEdge.instanceMatrix.needsUpdate = true;
@@ -1744,12 +1844,12 @@ export function showPreview(from, to, normal, strength, warn) {
   ring.scale.setScalar(1 + 0.15 * Math.sin(performance.now() / 120) * strength);
 }
 
-export function resize() { GFX.lastDraw = 0; const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); composer.setSize(w, h); bloom.setSize(Math.max(256, w / 2), Math.max(256, h / 2)); camera.aspect = w / h; camera.updateProjectionMatrix();
+export function resize() { GFX.lastDraw = 0; const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); composer.setSize(w, h); bloom.setSize(Math.max(256, w / 2), Math.max(256, h / 2)); gradePx(); camera.aspect = w / h; camera.updateProjectionMatrix();
   // a tall screen sees a narrow slice of the room: pull the gun and the blade arm in from the edges, and down out of the middle
   const narrow = clamp(camera.aspect / 1.3, 0.5, 1); viewModel.scale.set(narrow, 1, 1); viewModel.position.set(0, narrow < 1 ? -0.04 : 0, 0); }
 // a room with no bloom (the forest, the wilds, the deepwood, the dojo) draws straight to the canvas: the composer would only copy the picture through a half-float
 // target and a dozen blur passes that add nothing at strength 0. The canvas has its own multisampling, and the renderer tones and encodes it as the output pass would
-export function render() { if (forestOn) forestTick(); else if (wildsOn) wildsTick(); if (useBloom() && bloom.strength > 0) composer.render(); else renderer.render(scene, camera); }
+export function render() { if (forestOn) forestTick(); else if (wildsOn) wildsTick(); if (gradePass.enabled) gradePass.uniforms.t.value = (performance.now() % 10000) / 1000; if (useBloom() && bloom.strength > 0) composer.render(); else renderer.render(scene, camera); }
 
 // wipe transient effects between battles
 export function clearFx() { for (let k = 0; k < blood.nd; k++) blood.life[k] = 0; for (let k = 0; k < blood.ns; k++) blood.sage[k] = 1e9; for (const L of loose) L.on = false; beams.length = 0; bursts.length = 0; nadeBody.count = nadeLamp.count = burstShell.count = burstRing.count = 0; flyEdge.count = flyHilt.count = 0; for (let k = 0; k < MAX_P; k++) { pLife[k] = 0; pSize[k] = 0; } for (let g = 0; g < 2; g++) for (let i = 0; i < 4; i++) setCornerLit(g, i, false); showPreview(null); lineGeo.setDrawRange(0, 0); whipShell.count = whipEdge.count = 0; }

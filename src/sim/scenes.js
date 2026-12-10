@@ -48,6 +48,8 @@ export const SCENES = [
     ops: { 60: [{ op: 'set', id: 0, at: [2, -43.93, 2] }, { op: 'set', id: 1, at: [2, -43.93, -18], face: [0, 0, 1] }, endless] } },
   { id: 'forest-watch', title: 'The forest: watch four bots against four', group: 'forest', world: { battle: 'tdm', map: 'forest', seats: [0], sandbox: true }, tick: 60,
     ops: { 60: [park(), { op: 'clear', keep: [1, 2, 3, 4, 6, 7, 8, 9] }, endless] }, setup: 'Watched with the game\'s own camera.' },
+  { id: 'steel-watch', title: 'The Steel Cube: watch four bots against four', group: 'battles', world: { battle: 'tdm', map: 'steel', seats: [0], sandbox: true }, tick: 60,
+    ops: { 60: [park(), { op: 'clear', keep: [1, 2, 3, 4, 6, 7, 8, 9] }, endless] }, setup: 'Watched with the game\'s own camera.' },
   { id: 'wilds', title: 'The wilds: Hollowgate and the forests, just fly', group: 'wilds', world: duelIn('wilds'), tick: 60, ops: { 60: [{ op: 'clear', keep: [] }, endless] } },
   { id: 'wilds-battle', title: 'The wilds: four against four, bots', group: 'wilds', world: { battle: 'tdm', map: 'wilds', team: 4, arms: 'twin', seats: [0], sandbox: true }, tick: 60, ops: { 60: [endless] } },
   { id: 'deepwood', title: 'The deepwood: the old forest and its giants, just fly', group: 'deepwood', world: duelIn('deepwood'), tick: 60, ops: { 60: [{ op: 'clear', keep: [] }, endless] } },

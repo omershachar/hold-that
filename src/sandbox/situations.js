@@ -306,7 +306,12 @@ const STAGED = [
   { id: 'battle-gun', group: 'battles', rank: 2, advert: 'gunfreeze', title: 'A bot is shot in a real battle', watch: 'Thirty-nine seconds into the same battle, following one soldier as shots come in. It takes a moment to open, because the battle is played out up to here first.',
     mode: 'tdm', tick: 2338, seconds: 2.9,
     frame: (b, H, i, t) => { const s = H.S(1), p = H.at(s), d = s.vel.length() > 0.5 ? s.vel.clone().normalize() : s.fwd.clone(); H.ease(p.clone().addScaledVector(d, -4.5).add(H.v(1.2, 1.3, 0)), p, 0.25); },
-    tell: (b, H) => ({ ok: b.world.tick >= 2338 && b.state.mode === 'play', text: `${b.world.time.toFixed(1)} seconds into the battle. The followed soldier is ${H.ice(H.S(1))}.` }) },
+    tell: (b, H) => ({ ok: b.world.tick >= 2338 && b.state.mode === 'play', text: `${b.world.time.toFixed(1)} seconds into the battle. The followed soldier is ${H.ice(H.S(1))}.` }) },  // the Steel Cube with bots in it, for render-probe and for judging the cube's look
+  { id: 'steel-watch', group: 'battles', rank: 4, play: true, fp: true, map: 'steel', watchOnly: true, title: 'The Steel Cube: watch four bots against four',
+    watch: 'Four bots a side fight in the Steel Cube and you watch with the game\'s own camera (the arrow keys change whom).',
+    mode: 'tdm', tick: 60, seconds: 3, init: (b, H) => { const w = b.world, keep = [0, 1].flatMap(side => w.soldiers.filter(m => m !== b.player && m.ai && m.army.side === side).slice(0, 4).map(m => m.id));
+      w.def = { ...w.def, scoreTo: Infinity, timeLimit: Infinity }; w.timeLimit = Infinity; H.park(keep); },
+    tell: b => ({ ok: b.state.watching && b.world.soldiers.filter(m => m.ai && !m.dormant).length === 8, text: 'Four bots a side, watched.' }) },
 ];
 export const SITUATIONS = STAGED.map(s => ({ ...s, title: SCENE[s.id].title, group: SCENE[s.id].group, scene: SCENE[s.id] }));
 export { SCENES, SCENE };
