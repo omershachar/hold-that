@@ -9,6 +9,7 @@ services:
     image: hold-that:latest
     ports:
       - "${PORT:-8790}:8790"
+      - "${PORT2:-5174}:8790"      # the same game on the address the owner plays at (the sandbox preview moved to 5175)
     environment:
       MULTIPLAYER: ${MULTIPLAYER:-1}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}

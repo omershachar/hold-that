@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 #MISE description="The game from source with the workbench's relay, on the tailnet address (or localhost) for six hours: the owner plays it (Title > Sandbox, F2 for the panel) and an agent drives it with node tools/bench.mjs. No game server is behind it, so multiplayer has nothing to connect to unless --server names one"
-#USAGE flag "--port <port>" help="Port to serve on. Not 5173: npm run dev keeps that one" default="5174"
+#USAGE flag "--port <port>" help="Port to serve on. Not 5173: npm run dev keeps that one" default="5175"
 #USAGE flag "--hours <hours>" help="How long before it stops by itself" default="6"
 #USAGE flag "--server <url>" help="A game server to put behind the page (/api, /log, /ws), such as http://localhost:8790. Without it they lead nowhere, so the sandbox never touches a live game"
 set -euo pipefail
-port="${usage_port:-5174}"; hours="${usage_hours:-6}"
+port="${usage_port:-5175}"; hours="${usage_hours:-6}"
 # the number is handed to node as an argument, never pasted into its source
 secs="$(node -e 'const h = Number(process.argv[1]); if (!(h > 0) || !Number.isFinite(h)) process.exit(1); console.log(Math.max(1, Math.round(h * 3600)))' "$hours")" || { echo "mise run sandbox: --hours takes a positive number, not '$hours'" >&2; exit 2; }
 if ss -ltn 2>/dev/null | grep -q ":$port "; then echo "mise run sandbox: port $port is in use, perhaps by an earlier mise run sandbox. Pick another with --port" >&2; exit 2; fi
