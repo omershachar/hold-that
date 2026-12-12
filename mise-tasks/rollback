@@ -4,6 +4,7 @@
 set -euo pipefail
 kept=$(docker images --format '{{.Tag}}' hold-that | grep -E '^v.*-backup$' | sort -V || true)
 v="${usage_version:-}"; tag="v${v#v}-backup"; [ -n "$v" ] || tag=$(printf '%s\n' "$kept" | tail -1)
+[ -n "$tag" ] || { echo "no kept image to go back to" >&2; exit 1; }
 printf '%s\n' "$kept" | grep -qx "$tag" || { printf 'no such image. Kept:\n%s\n' "$kept" >&2; exit 1; }
 docker tag "hold-that:$tag" hold-that:latest
 docker compose up -d --no-build --remove-orphans

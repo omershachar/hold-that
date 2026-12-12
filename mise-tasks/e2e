@@ -12,7 +12,8 @@ fi
 if [ -n "${usage_url:-}" ]; then exec node "$script" "$usage_url"; fi
 mise run build
 # by its own pid, never by name: the live game's server has the same command line
-PORT="$usage_port" node server/serve.mjs >/dev/null & server=$!
+HOST=127.0.0.1 PORT="$usage_port" node server/serve.mjs >/dev/null & server=$!
 trap 'kill "$server" 2>/dev/null || true' EXIT
-for _ in $(seq 30); do curl -sf "http://localhost:$usage_port/healthz" >/dev/null && break; sleep 1; done
+# its own server must still be running when the port answers: one that died on a port in use leaves the live game answering
+for _ in $(seq 30); do kill -0 "$server" 2>/dev/null || { echo "the server on :$usage_port did not start (is the port taken?)" >&2; exit 1; }; curl -sf "http://localhost:$usage_port/healthz" >/dev/null && break; sleep 1; done
 node "$script" "http://localhost:$usage_port/"

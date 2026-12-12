@@ -16,7 +16,7 @@ import path from 'node:path';
 import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { createRooms } from './rooms.mjs';
-import { createStatus, MIN_TOKEN } from './status.mjs';
+import { createStatus, MIN_TOKEN, same } from './status.mjs';
 import { PROTOCOL } from '../src/net/protocol.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -104,7 +104,8 @@ export function createGameServer({
       settings: { port: a && a.port, host: a && a.address, multiplayer: !!rooms, diagnostics: !!diagnostics, logStdout: !!logStdout, logMaxMb, allowedOrigins, statusToken: isSet(statusToken), logsToken: isSet(logsToken) },
       ...(rooms ? rooms.status() : { limits: null, now: null, counters: null, ring: null, rooms: [] }), recent });
   };
-  const authorized = (req, url) => !logsToken || url.searchParams.get('token') === logsToken || req.headers.authorization === `Bearer ${logsToken}`;
+  // compared as the status page's token is, in the same time whatever was sent
+  const authorized = (req, url) => { if (!logsToken) return true; const q = url.searchParams.get('token'), a = req.headers.authorization; return (q != null && same(q, logsToken)) || (typeof a === 'string' && a.startsWith('Bearer ') && same(a.slice(7), logsToken)); };
 
   function handle(req, res) {
     const ip = clean((req.socket.remoteAddress || '?').replace('::ffff:', ''), 45);

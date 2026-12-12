@@ -15,7 +15,7 @@ const COOKIE = 'br_status';
 export const MIN_TOKEN = 16;
 const sha = s => crypto.createHash('sha256').update(String(s)).digest();
 // both sides are hashed first, so the comparison takes the same time whatever was sent, its length included
-const same = (a, b) => crypto.timingSafeEqual(sha(a), sha(b));
+export const same = (a, b) => crypto.timingSafeEqual(sha(a), sha(b));
 
 // the page is one file with its style and script inline. Its policy names those two by their hashes, so nothing
 // else runs and nothing is fetched from anywhere but this server: stricter than the game's, which is left alone

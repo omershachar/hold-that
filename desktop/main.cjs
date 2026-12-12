@@ -1,7 +1,7 @@
 // Hold That desktop: the web game in its own window, served from inside the app over a private app://
 // scheme (no local web server, no network needed for single player). Multiplayer connects to whatever
 // server address the player enters in the game.
-const { app, BrowserWindow, protocol, net, shell, Menu, ipcMain } = require('electron');
+const { app, BrowserWindow, protocol, net, shell, Menu, ipcMain, session } = require('electron');
 const path = require('node:path'), fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 
@@ -32,7 +32,7 @@ const ORIGIN = 'app://hold-that';
 // game's page starts (carryOldSaves below, and preload.cjs). The file CARRIED says it has been done
 const OLD_ORIGIN = 'app://battleroom', CARRIED = path.join(data, 'saves-carried.json');
 // the same policy the game server sends, so the page cannot load anything from anywhere else
-const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' http: https: ws: wss:; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'";
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' http: https: ws: wss:; worker-src 'self'; manifest-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 
@@ -124,6 +124,11 @@ function carryOldSaves() {
 
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
+  // Electron grants a page every permission it asks for unless told otherwise. The game asks for none of these: a page
+  // that did (a bug, or anything that ever got into it) gets a refusal, not the microphone, the camera or the machine's devices
+  const NEVER = new Set(['media', 'geolocation', 'notifications', 'midi', 'midiSysex', 'display-capture', 'clipboard-read', 'hid', 'serial', 'usb', 'idle-detection', 'openExternal', 'window-management', 'keyboardLock']);
+  session.defaultSession.setPermissionRequestHandler((wc, permission, done) => done(!NEVER.has(permission)));
+  session.defaultSession.setPermissionCheckHandler((wc, permission) => !NEVER.has(permission));
   protocol.handle('app', async req => {
     // the old address serves one empty page, for carryOldSaves, and nothing of the game
     if (!req.url.startsWith(ORIGIN + '/')) return new Response('<!doctype html><meta charset="utf-8"><title></title>', { status: req.url === OLD_ORIGIN + '/' ? 200 : 404, headers: { 'content-type': 'text/html', 'content-security-policy': "default-src 'none'" } });

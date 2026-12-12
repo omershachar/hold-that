@@ -11,3 +11,6 @@ desktop/feed.json
 clips
 .claude/worktrees/
 docs/media/
+desktop/build
+mise.local.toml
+.claude/settings.local.json

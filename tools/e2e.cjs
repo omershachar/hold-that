@@ -16,7 +16,7 @@ const bots = (page, v) => onMatch(page, `#modesBots [data-v="${v}"]`);
 const URL_ = process.argv[2];
 if (!URL_) { console.error('usage: node tools/e2e.cjs <url> [shots-dir]   a server of your own, e.g. http://127.0.0.1:8801/'); process.exit(2); }
 // :8790 is the owner's live game on this machine: checks there would play in it
-if (new URL(URL_).port === '8790') { console.error(`refusing ${URL_}: port 8790 is the live game; start a server of your own`); process.exit(2); }
+if (['8790', '5174'].includes(new URL(URL_).port)) { console.error(`refusing ${URL_}: ports 8790 and 5174 are the live game; start a server of your own`); process.exit(2); }
 const SHOTS = process.argv[3] || null;
 
 const results = []; let failed = 0;
