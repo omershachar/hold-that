@@ -223,7 +223,7 @@ To take back a seat after a dropped connection, connect to `/ws?token=<the token
 | `join` | `code` | The room's four-letter code. Works on a battle in progress |
 | `watch` | `code` | In the room with no seat |
 | `side` | `side` (0 or 1) | In the lobby of a two-sided battle |
-| `config` | `battle, diff` | Host only, in the lobby |
+| `config` | `battle, diff` | Host only, in the lobby. A battle the room's players do not fit (a drill over the side limit, a duel with more than two) is refused |
 | `start` | | Host only |
 | `cmd` | `c` (a command, above) | While the battle is live. A seat that sends nothing for 750 ms stops moving |
 | `leave` | | |
@@ -240,7 +240,7 @@ To take back a seat after a dropped connection, connect to `/ws?token=<the token
 | `snap` | A snapshot, and `ev`: the events since the last one |
 | `end` | `result, outcome, stats` |
 | `error` | `msg`, for a person to read |
-| `gone` | `msg`: the room you were watching closed |
+| `gone` | `msg`: the room you were watching closed, or your seat was taken by the same player (same token) joining from another connection |
 | `left` | The answer to `leave` |
 | `pong` | `t0` |
 

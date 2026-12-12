@@ -18,6 +18,7 @@ const forNoSide = e => e.type === 'log' ? e.side == null && e.pilot == null : e.
 
 // a client that has stopped reading must not grow the server: a snapshot it has not taken yet is out of date anyway, and past a limit it is cut off
 const BUFFER = { skip: 1 << 20, drop: 8 << 20 };
+const HEARTBEAT_MS = 30_000; // a connection that has not answered a ping by the next one is gone: a half-open socket in a lobby sends nothing and would hold its seat and its room for ever
 const RING = 60, RING_MS = 60_000; // what the host's status page draws: the last hour, a minute a bucket
 const validBattle = b => b === 'versus' || (typeof b === 'string' && Object.hasOwn(MODES, b)) || (Number.isInteger(b) && b >= 0 && b < BATTLES.length);
 // battles with two sides of people: versus and every arena mode (Dead Orbit: survivors and the Drift)
@@ -78,6 +79,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
     rooms.delete(r.code);
     for (const c of r.watchers) { c.room = null; c.watching = false; send(c.ws, { t: 'gone', msg }); }
     r.watchers.clear();
+    for (const p of r.players) if (p.client.room === r) p.client.room = null; // an over room's players kept it, and its world, alive for as long as they stayed connected
   }
 
   function seat(r, p) {
@@ -118,13 +120,16 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
 
   function snapshot(r) {
     const base = encodeSnapshot(r.world), ev = r.pending; r.pending = [];
+    // the world is written out once for the room, not once a player: only the events differ, and they go on the end of it
+    const head = JSON.stringify({ t: 'snap', ...base }).slice(0, -1), withEv = list => head + ',"ev":' + JSON.stringify(list) + '}';
+    const anyLog = ev.some(e => e.type === 'log'); let all = null;
     for (const p of r.players) {
       if (!present(r, p)) continue;
       // log lines are private to a side, sometimes to one pilot; everything else everyone sees
-      const mine = ev.filter(e => e.type !== 'log' || ((e.side == null || e.side === p.side) && (e.pilot == null || e.pilot === p.pilot)));
-      send(p.client.ws, { t: 'snap', ...base, ev: mine });
+      if (!anyLog) { send(p.client.ws, all ??= withEv(ev)); continue; }
+      send(p.client.ws, withEv(ev.filter(e => e.type !== 'log' || ((e.side == null || e.side === p.side) && (e.pilot == null || e.pilot === p.pilot)))));
     }
-    if (r.watchers.size) { const m = JSON.stringify({ t: 'snap', ...base, ev: ev.filter(forNoSide) }); for (const c of r.watchers) send(c.ws, m); }
+    if (r.watchers.size) { const m = withEv(ev.filter(forNoSide)); for (const c of r.watchers) send(c.ws, m); }
   }
 
   function end(r, crashed = false) {
@@ -165,20 +170,25 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
       if (r.state === 'over') return send(c.ws, { t: 'error', msg: 'That battle is over.' });
       if (c.room === r && !c.watching) return send(c.ws, roomMsg(r));
       leave(c, 'switched');
-      let p = r.players.find(x => x.client.token === c.token);
-      if (p) { p.client = c; p.name = c.name; } // a rejoin: same token, same seat
-      else {
+      let p = r.players.find(x => x.client.token === c.token), fresh = false;
+      if (p) {
+        // a rejoin: same token, same seat. The old connection may still be open (a drop the server has not noticed, a duplicated
+        // tab): it loses the seat, and the host with it, or its close later finds no seat and the room is left with a host that is gone
+        const old = p.client; p.client = c; p.name = c.name;
+        if (old !== c) { if (r.host === old) r.host = c; if (old.room === r) { old.room = null; send(old.ws, { t: 'gone', msg: 'You joined this room from somewhere else.' }); } }
+      } else {
         // two-sided rooms fill the smaller side; Dead Orbit puts newcomers with the survivors (switch to join the Drift)
         const b = r.config.battle, side = twoSided(b) && b !== 'survival' && sideCount(r, 1) < sideCount(r, 0) ? 1 : 0;
         const other = twoSided(b) && sideCount(r, side) >= sideLimit(b) ? 1 - side : side;
         if (sideCount(r, other) >= sideLimit(b)) return send(c.ws, { t: 'error', msg: 'That room is full.' });
-        p = { client: c, name: c.name, side: other, pilot: null, lastCmd: 0, idled: true }; r.players.push(p);
+        p = { client: c, name: c.name, side: other, pilot: null, lastCmd: 0, idled: true }; r.players.push(p); fresh = true;
       }
+      // a late joiner with no soldier left to take is not let in at all: a player with no seat would still count as in the room and keep it open
+      if (r.state === 'live' && p.pilot == null && !seat(r, p)) { if (fresh) r.players.splice(r.players.indexOf(p), 1); return send(c.ws, { t: 'error', msg: 'Nobody left on that side to fly.' }); }
       c.room = r; r.emptySince = null;
       if (!r.host || !r.host.ws) r.host = c;
       log('room', { code: r.code, ev: 'join', name: c.name, battle: r.config.battle, players: r.players.length });
       if (r.state === 'live') {
-        if (p.pilot == null && !seat(r, p)) return send(c.ws, { t: 'error', msg: 'Nobody left on that side to fly.' });
         setPilotConnected(r.world, p.pilot, true);
         send(c.ws, { t: 'start', config: worldConfig(r.world), pilot: p.pilot, side: p.side, late: true, snap: encodeSnapshot(r.world) });
       }
@@ -203,7 +213,9 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
     },
     config(c, m) {
       const r = c.room; if (!r || r.state !== 'lobby' || r.host !== c) return;
-      if (validBattle(m.battle)) r.config.battle = m.battle; if ([0, 1, 2].includes(m.diff)) r.config.diff = m.diff;
+      // a battle the players in the room do not fit is refused: a drill puts everyone on one side, a duel takes two
+      const fits = b => twoSided(b) ? (b !== 'duel' || r.players.length <= 2) : r.players.length <= sideLimit(b);
+      if (validBattle(m.battle) && fits(m.battle)) r.config.battle = m.battle; if ([0, 1, 2].includes(m.diff)) r.config.diff = m.diff;
       if (!twoSided(r.config.battle)) for (const p of r.players) p.side = 0;
       else if (r.config.battle === 'duel') r.players.forEach((p, i) => { p.side = i % 2; });
       broadcast(r, roomMsg(r));
@@ -236,6 +248,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
       if (c.watching && !WATCHER_MAY.has(m.t)) return;
       try { handlers[m.t](c, m); } catch (e) { log('error', { where: 'ws ' + m.t, msg: String(e && e.message) }); }
     });
+    ws.alive = true; ws.on('pong', () => { ws.alive = true; });
     ws.on('close', () => { clients.delete(c); c.ws = null; leave(c, 'disconnected'); });
     ws.on('error', () => { });
   });
@@ -250,6 +263,8 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
     const busy = performance.now() - now; S.busyMs += busy; if (busy > S.busyMaxMs) S.busyMaxMs = busy;
   }, 1000 / 120);
   timer.unref();
+  const beat = setInterval(() => { for (const c of clients) { const ws = c.ws; if (!ws) continue; if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; try { ws.ping(); } catch { } } }, HEARTBEAT_MS);
+  beat.unref();
 
   return {
     // hand an HTTP upgrade to the room server, or refuse it
@@ -274,6 +289,6 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
       };
     },
     world: code => rooms.get(code)?.world || null, // for tests in the same process; never reachable over the network
-    close() { clearInterval(timer); for (const c of clients) try { c.ws && c.ws.close(1001, 'server shutting down'); } catch { } wss.close(); },
+    close() { clearInterval(timer); clearInterval(beat); for (const c of clients) try { c.ws && c.ws.close(1001, 'server shutting down'); } catch { } wss.close(); },
   };
 }

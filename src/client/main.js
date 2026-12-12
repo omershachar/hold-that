@@ -2676,7 +2676,7 @@ function onNetEnd(m) {
 // the room you were watching closed. On the end screen it is no news
 function onNetGone(msg) {
   if (state.mode === 'end' || state.mode === 'outro' || state.mode === 'replay') return;
-  closeBattleMenus(); if (state.watching) backToLobby(); else if (state.mode === 'mp') showLobby();
+  closeBattleMenus(); if (state.watching || (state.online && state.mode !== 'mp')) backToLobby(); else if (state.mode === 'mp') showLobby(); // a seat taken by the same player joining from somewhere else ends this battle here
   mpStatus(msg, true);
 }
 function onNetClosed() {

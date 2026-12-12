@@ -23,6 +23,7 @@ Server-authoritative rooms over one WebSocket (`/ws`), JSON messages. The protoc
 - **Lobby.** Create a room (public, listed), join by its four-letter code, or watch (below). The host starts the battle. Players can join a battle in progress and take a free squad.
 - **Drops.** A dropped player's soldier goes back to the AI. The same browser tab (its seat token is per tab) gets the seat back on reconnect.
 - **Safety.** Every command is sanitized before it touches the world; messages are size-limited and rate-limited per connection; the server caps rooms and clients; `ALLOWED_ORIGINS` can restrict which pages may connect; log lines meant for one side or one player only go to them.
+- **Dead connections.** The server pings every connection every 30 s and cuts one that has not answered the last ping, so a dropped player's seat and an abandoned lobby are freed without waiting on the operating system. A rejoin by token while the old connection is still open moves the seat, and the host with it, to the new one, and the old one gets `gone`. A late joiner refused a seat (nobody left on that side) is not left in the room.
 
 ## Watching
 

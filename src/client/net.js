@@ -28,10 +28,14 @@ export class NetClient {
     const { ws } = serverUrls(address), token = tokenStore.get();
     this.ws = new WebSocket(ws + (token ? `?token=${encodeURIComponent(token)}` : ''));
     this.ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } this.onMessage(m); };
-    this.ws.onclose = () => { this.ws = null; this.h.closed && this.h.closed(); };
     return new Promise((res, rej) => {
-      this.ws.onerror = () => rej(new Error('Could not reach that server.'));
-      this.welcomed = m => { if (m.v !== PROTOCOL) { rej(new Error(`That server speaks protocol ${m.v}; this game speaks ${PROTOCOL}. Update one of them.`)); this.close(); return; }
+      // the promise settles however the attempt ends: a socket closed before its welcome, or a handshake that never finishes,
+      // would leave it pending, and Connect would hand back that same pending try until a reload
+      const fail = msg => { clearTimeout(slow); rej(new Error(msg)); };
+      const slow = setTimeout(() => { fail('That server did not answer.'); this.close(); }, 30_000);
+      this.ws.onclose = () => { fail('Could not reach that server.'); this.ws = null; this.h.closed && this.h.closed(); };
+      this.ws.onerror = () => fail('Could not reach that server.');
+      this.welcomed = m => { clearTimeout(slow); if (m.v !== PROTOCOL) { rej(new Error(`That server speaks protocol ${m.v}; this game speaks ${PROTOCOL}. Update one of them.`)); this.close(); return; }
         tokenStore.set(m.token); this.id = m.id; this.send({ t: 'hello', name }); res(m); };
     });
   }
