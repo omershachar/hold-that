@@ -24,7 +24,10 @@ async function rpc(method, params, sid, notify = false) {
   return { sid: res.headers.get('mcp-session-id') || sid, msg };
 }
 async function session(fresh) {
-  if (!fresh) try { return fs.readFileSync(FILE, 'utf8').trim(); } catch { }
+  let old = null; try { old = fs.readFileSync(FILE, 'utf8').trim(); } catch { }
+  if (!fresh && old) return old;
+  // a fresh session ends the old one, so its seat does not wait out the server's idle time
+  if (old) await fetch(URL_, { method: 'DELETE', headers: { ...HEAD, 'mcp-session-id': old } }).catch(() => { });
   const r = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'hold-that-mcp-call', version: '1' } });
   await rpc('notifications/initialized', {}, r.sid, true);
   fs.writeFileSync(FILE, r.sid); return r.sid;

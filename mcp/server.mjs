@@ -9,6 +9,7 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -93,8 +94,9 @@ export function buildServer() {
     create_battle: z.enum(['versus', '1', '2', '3']).default('versus'), side: z.union([z.literal(0), z.literal(1)]).optional().describe('versus only: 0 Kestrel, 1 Condor'),
     name: z.string().max(20).default('Agent'),
   }, async ({ url, room, create_battle, side, name }) => {
-    if (S) S.close();
-    S = await RemoteSession.connect({ url, name, room, side, create: { battle: BATTLES[create_battle], diff: 1 } });
+    // the old seat goes only once the new one is in: a join that fails leaves the agent where it was
+    const seat = await RemoteSession.connect({ url, name, room, side, create: { battle: BATTLES[create_battle], diff: 1 } });
+    if (S) S.close(); S = seat;
     return { did: `in room ${S.room.code}`, room: S.room };
   });
 
@@ -122,7 +124,7 @@ export function buildServer() {
   tool('push', 'Push off where you look: off the surface you touch, or off a soldier within reach. power 0 = tap (7 m/s) to 1 = full charge (15 m/s). A full charge takes 0.5 s of coiling, like holding Space.', {
     power: z.number().min(0).max(1).default(0.5),
   }, async ({ power }) => {
-    need(); const kick = isKick(me()); if (kick) power = KICK_POWER; else if (power > 0.05 && !S.remote) await S.advance(CHARGE_TIME * power); // coiling takes time; the world does not wait for it. A kick does not coil
+    need(); const kick = isKick(me()); if (kick) power = KICK_POWER; else if (power > 0.05) await S.advance(CHARGE_TIME * power); // coiling takes time, on a server too; the world does not wait for it. A kick does not coil
     S.view.edges.push = { dir: S.view.aim(V3()).toArray(), power, kick }; await S.act(); return { did: `pushed at power ${power}` };
   });
 
@@ -196,7 +198,7 @@ export function buildServer() {
     S.view.edges.takeover = true; await S.act(); return { did: me() === s ? 'nobody left to take over' : `took over ${label(me())}` };
   });
 
-  tool('order', 'Order a toon (1-5) or "all": follow (ring round you), hold (take cover at the star under your crosshair, or the nearest), gate (four to the enemy gate corners, the rest go through), spread (cover across the nearest stars).', {
+  tool('order', 'Order a toon (1-5) or "all": follow (ring round you), hold (take cover at the star under your crosshair, or the nearest), gate (four to the enemy gate corners, the rest go through), spread (cover across the nearest stars), lock (fly to you and grip on: your next push launches you and every one that has gripped on as one block).', {
     toon: z.union([z.number().int().min(1).max(5), z.literal('all')]), kind: z.enum(['follow', 'hold', 'gate', 'spread', 'lock']),
   }, async ({ toon, kind }) => {
     need(); let star = -1;
@@ -234,23 +236,54 @@ export function buildServer() {
 }
 
 // ---- transports ----
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1']);
+const hostPort = (h, port) => `${h.includes(':') ? `[${h}]` : h}:${port}`;
+// Streamable HTTP, a seat for each MCP session. A session nobody has used for idleMs is closed (and its seat
+// with it), at most maxSessions are open at once, and only a request whose Host names this server is
+// answered, so a web page cannot reach it through DNS rebinding. MCP_ALLOWED_HOSTS adds names (host:port).
+export function startHttp({ port = 8791, host = '127.0.0.1', idleMs = 30 * 60e3, maxSessions = 64, sweepMs = 60e3, log = m => console.error(m) } = {}) {
+  const sessions = new Map(); let allowed = new Set();
+  const refuse = (res, status, code, message) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify({ jsonrpc: '2.0', error: { code, message }, id: null })); };
+  const server = http.createServer(async (req, res) => {
+    try {
+      if (new URL(req.url, 'http://x').pathname !== '/mcp') { res.writeHead(404); res.end(); return; }
+      if (!allowed.has(req.headers.host)) { refuse(res, 403, -32000, `Invalid Host header: ${req.headers.host}`); return; }
+      const sid = req.headers['mcp-session-id'];
+      let e = sid && sessions.get(sid);
+      if (!e) {
+        if (sid) { res.writeHead(404); res.end('unknown session'); return; }
+        if (sessions.size >= maxSessions) { refuse(res, 503, -32000, `Server busy: ${maxSessions} sessions are open. Try again later.`); return; }
+        const t = new StreamableHTTPServerTransport({ sessionIdGenerator: () => crypto.randomUUID(), enableJsonResponse: true, onsessioninitialized: id => sessions.set(id, e) });
+        e = { t, used: Date.now() };
+        t.onclose = () => { if (t.sessionId) sessions.delete(t.sessionId); };
+        await buildServer().connect(t);
+      }
+      e.used = Date.now(); await e.t.handleRequest(req, res); e.used = Date.now();
+    } catch (err) {
+      log(`hold-that MCP: request failed: ${err && err.stack || err}`);
+      if (!res.headersSent) refuse(res, 500, -32603, 'Internal server error'); else res.end();
+    }
+  });
+  // closing the transport closes its MCP server, whose onclose closes the seat
+  const sweep = setInterval(() => { const now = Date.now(); for (const e of [...sessions.values()]) if (now - e.used > idleMs) e.t.close().catch(() => { }); }, sweepMs); sweep.unref();
+  server.on('close', () => clearInterval(sweep));
+  return new Promise((res, rej) => {
+    server.once('error', rej);
+    server.listen(port, host, () => {
+      const p = server.address().port;
+      allowed = new Set([...['127.0.0.1', 'localhost', '[::1]'].map(h => `${h}:${p}`), hostPort(host, p), ...(process.env.MCP_ALLOWED_HOSTS || '').split(',').map(x => x.trim()).filter(Boolean)]);
+      // bound to every interface, the machine's own addresses are names it can be reached by
+      if (host === '0.0.0.0' || host === '::') for (const list of Object.values(os.networkInterfaces())) for (const a of list || []) allowed.add(hostPort(a.address, p));
+      if (!LOOPBACK.has(host)) log(`hold-that MCP: warning: bound to ${host}, not loopback. Anyone who can reach it can play as this agent: there is no authentication.`);
+      log(`hold-that MCP on http://${hostPort(host, p)}/mcp`);
+      res({ server, port: p, sessions, close: () => { for (const e of [...sessions.values()]) e.t.close().catch(() => { }); return new Promise(r => server.close(r)); } });
+    });
+  });
+}
+
 const isMain = process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); // fileURLToPath: a file URL's pathname is not a path on Windows
 if (isMain) {
   const i = process.argv.indexOf('--http');
   if (i < 0) await buildServer().connect(new StdioServerTransport());
-  else {
-    const port = +(process.argv[i + 1] || 8791), host = process.env.HOST || '127.0.0.1', sessions = new Map();
-    http.createServer(async (req, res) => {
-      if (new URL(req.url, 'http://x').pathname !== '/mcp') { res.writeHead(404); res.end(); return; }
-      const sid = req.headers['mcp-session-id'];
-      let t = sid && sessions.get(sid);
-      if (!t) {
-        if (sid) { res.writeHead(404); res.end('unknown session'); return; }
-        t = new StreamableHTTPServerTransport({ sessionIdGenerator: () => crypto.randomUUID(), enableJsonResponse: true, onsessioninitialized: id => sessions.set(id, t) });
-        t.onclose = () => { if (t.sessionId) sessions.delete(t.sessionId); };
-        await buildServer().connect(t);
-      }
-      await t.handleRequest(req, res);
-    }).listen(port, host, () => console.error(`hold-that MCP on http://${host}:${port}/mcp`));
-  }
+  else await startHttp({ port: +(process.argv[i + 1] || 8791), host: process.env.HOST || '127.0.0.1' });
 }

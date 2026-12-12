@@ -42,7 +42,8 @@ export class LocalSession {
 
 export class RemoteSession {
   static async connect({ url, name = 'Agent', room, create, side } = {}) {
-    const s = new RemoteSession(); await s.open(url, name); await s.enter({ room, create, side }); return s;
+    // a join that fails (no such room, room full, server full, wrong protocol) closes its socket, or it holds one of the server's client slots until the agent leaves
+    const s = new RemoteSession(); try { await s.open(url, name); await s.enter({ room, create, side }); } catch (e) { s.close(); throw e; } return s;
   }
   constructor() { this.remote = true; this.view = new AgentView(); this.heard = []; this.inbox = []; this.waiters = []; this.world = null; this.reaction = 0; }
   open(url, name) {
@@ -52,7 +53,7 @@ export class RemoteSession {
     this.ws.onclose = () => { this.closed = true; this.heard.push('Server: the connection closed.'); for (const w of this.waiters.splice(0)) w.rej(new Error('the connection to the server closed')); };
     return new Promise((res, rej) => {
       this.ws.onerror = () => rej(new Error(`could not connect to ${u}`));
-      this.next(m => m.t === 'welcome', 5000).then(m => { if (m.v !== PROTOCOL) rej(new Error(`server speaks protocol ${m.v}, this agent ${PROTOCOL}`)); else { this.send({ t: 'hello', name }); res(); } }, rej);
+      this.next(m => m.t === 'welcome', 5000).then(m => { if (m.v !== PROTOCOL) { this.close(); rej(new Error(`server speaks protocol ${m.v}, this agent ${PROTOCOL}`)); } else { this.send({ t: 'hello', name }); res(); } }, rej);
     });
   }
   send(m) { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); }

@@ -10,18 +10,20 @@ node tools/mcp-call.mjs --list                                           # play 
 node tools/mcp-call.mjs battle_start '{"battle":"training"}'
 ```
 
+Over HTTP a session idle for 30 minutes is closed, and its seat with it (a seat on a game server leaves the room). At most 64 sessions are open at once; past that, a new one is refused with a 503 JSON-RPC error. Only a request whose `Host` is `127.0.0.1`, `localhost` or `[::1]` with the port (or the bound address; bound to every interface, any of the machine's own) is answered, so a web page cannot reach the server through DNS rebinding; `MCP_ALLOWED_HOSTS=name:port,...` adds names. `HOST=` to bind elsewhere prints a warning: there is no authentication. `tools/mcp-call.mjs --new` ends the old session before it starts one.
+
 ## Two ways to play
 
 | Tool | The seat |
 |---|---|
 | `battle_start` | A battle of its own, in-process. The world only moves when the agent acts, so thinking time is free, but every action takes effect after a human reaction time (0.25 s by default, `reaction_time` to change) and costs that much battle time. Seeds make runs reproducible. It takes the arena modes too (`duel`, `tdm`, `ctf`, `survival`) with `side` to pick a team; side 1 in `survival` plays as the Drift, whose `fire` is its claws. `lines: false` plays a battle with no ropes |
-| `server_join` | A seat in a room on a multiplayer server, in real time, alongside people. `server_start` starts the battle when the agent hosts. If the connection to the server is lost, every tool answers with that error until `server_join` or `battle_start` gives the agent a new seat |
+| `server_join` | A seat in a room on a multiplayer server, in real time, alongside people. `server_start` starts the battle when the agent hosts. If the connection to the server is lost, every tool answers with that error until `server_join` or `battle_start` gives the agent a new seat. A join that fails (no such room, a full room or server) closes its socket and leaves the agent in the seat it had |
 
 ## What the tools do
 
 | Tool | Behaviour |
 |---|---|
-| `push` | Follows one rule, and `observe().now.push_now` is that same calculation, so what it promises is what happens |
+| `push` | Follows one rule, and `observe().now.push_now` is that same calculation, so what it promises is what happens. A charge coils for its time first, on a server in real time too |
 | `hold` | Closes the hand on the nearest point: under 6 m/s it stops you, faster it is a pivot, and `drift` then shows the line you'd leave on if you let go; hold on too long and you slam |
 | `stow` | Frees both hands: a catch up to 30 m/s rather than 18, a faster crawl, quicker re-catches and an 18 m/s push from a hold. With it on, your free hands stop a throw you are facing |
 | `line` | `left`, `right`, `both`, `off`: which hands hold a rope. A hand newly on fires its rope where you look and holds it until you let go, so `left`, then a turn, then `both` puts a rope on each of two things. On one point two reel faster; on two you are pulled between them |
@@ -33,6 +35,7 @@ node tools/mcp-call.mjs battle_start '{"battle":"training"}'
 | `last_weapon` | The weapon held before this one; with none, the next one, as `swap_weapon` |
 | `pick_arms` | Has no effect in any battle, and its description and its result say so. With `arms: 'mixed'` every suit, yours too, is dealt a loadout each time it comes back (`you.arms`); any other battle has one loadout for everyone |
 | `use` | The action: takes the machine gun within reach (the Hull's), or leaves the one you are on. On it `fire` fires it, with nothing held, until `use` again, a `push`, or you are frozen. With none in reach it says so. `hold` beside the gun takes it too, and letting go of that `hold` leaves it |
+| `order` | `follow`, `hold`, `gate`, `spread`, or `lock`: the toon flies to you and grips on, and your next push launches you all as one block |
 | `look_at` | Turns toward something the pilot could find (a soldier in view, a gate, a squad, a star) and lands within about half a degree, not on the pixel |
 
 ## What `observe` reports

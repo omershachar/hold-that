@@ -250,7 +250,7 @@ A snapshot is `{ tick, time, s, pilots, gates, orders, mop, blades, arena, resul
 
 ## 4. MCP tools
 
-`node mcp/server.mjs` speaks MCP on stdio, or Streamable HTTP on `127.0.0.1:8791/mcp` with `--http 8791`. An agent gets a pilot's view and a pilot's controls, never the whole world. Each tool fills in the same command a person's keys do. [MCP.md](MCP.md) explains how to play with them.
+`node mcp/server.mjs` speaks MCP on stdio, or Streamable HTTP on `127.0.0.1:8791/mcp` with `--http 8791`. An agent gets a pilot's view and a pilot's controls, never the whole world. Each tool fills in the same command a person's keys do. [MCP.md](MCP.md) explains how to play with them. Over HTTP it answers only a request whose `Host` names it (`MCP_ALLOWED_HOSTS` adds names), holds at most 64 sessions (past that, 503), and closes a session idle for 30 minutes, its seat with it.
 
 | Group | Tools |
 |---|---|
