@@ -3,7 +3,8 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameServer } from '../server/app.mjs';
-import { wsClient } from './helpers.mjs';
+import { addPilot } from '../src/sim/index.js';
+import { sleep, wsClient } from './helpers.mjs';
 
 const app = createGameServer({ multiplayer: true, diagnostics: false });
 const { port } = await app.listen(0, '127.0.0.1');
@@ -46,4 +47,18 @@ test('a battle the room\'s players do not fit is refused', async () => {
   const after2 = await roomOf(a, m => m.config.diff === 2);
   assert.equal(after2.config.battle, 'versus', 'three players are not a duel');
   for (const c of [a, ...more]) c.close();
+});
+
+test('a player back from a drop whose soldier another player took, with none free, is told so and not seated', async () => {
+  const a = await opened(); const tok = (await a.next(m => m.t === 'welcome')).token;
+  a.send({ t: 'create', battle: 'versus', team: [1, 1] }); const r = await roomOf(a);
+  const b = await opened(); b.send({ t: 'join', code: r.code }); await roomOf(b, m => m.players.length === 2);
+  a.send({ t: 'start' }); const sa = await a.next(m => m.t === 'start'); await b.next(m => m.t === 'start');
+  a.close(); await a.closed; await sleep(50);
+  const w = app.rooms.world(r.code), other = addPilot(w, sa.side); assert.ok(other, 'the freed soldier is taken by another pilot');
+  const back = await opened(tok); back.send({ t: 'join', code: r.code });
+  assert.match((await back.next(m => m.t === 'error')).msg, /Nobody left/);
+  assert.ok(!back.inbox.some(m => m.t === 'start'), 'no battle to fly in');
+  assert.equal(w.soldiers.filter(s => s.pilot != null).length, 2, 'one pilot a soldier');
+  for (const c of [back, b]) c.close();
 });

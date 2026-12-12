@@ -274,7 +274,7 @@ function computeScore(result, how) {
   if (how === 'gate') score += 2500;
   if (SET.diff === 2) score = Math.round(score * 1.25); if (SET.diff === 0) score = Math.round(score * 0.8);
   const medals = [
-    ['Gate rule', how === 'gate'], ['Clean sweep', how === 'freeze'], ['Under three minutes', result === 'win' && t < 180],
+    ['Gate rule', how === 'gate'], ['Clean sweep', how === 'freeze' && result === 'win'], ['Under three minutes', result === 'win' && t < 180],
     ['Fewer than ten frozen', result === 'win' && oursOut < 10], ['Sharpshooter', st.shots >= 10 && acc >= 0.4],
     ['Commander', st.orders >= 4], ['One suit', result === 'win' && st.takeovers === 0],
   ];
@@ -289,7 +289,7 @@ function showEnd() {
   const HOW = {
     gate: result !== 'win' ? `${who ? who.army.short + ' ' + (who.toon + 1) + '-' + (who.idx + 1) : 'The enemy'} took your gate.`
       : who && who.pilot === myPilot ? 'You took their gate yourself.' : `${who ? 'Squad ' + (who.toon + 1) : 'Your side'} took their gate.`,
-    freeze: result === 'win' ? 'Every enemy is frozen.' : 'Your whole army is frozen.',
+    freeze: result === 'win' ? 'Every enemy is frozen.' : result === 'draw' ? 'Every soldier on both sides is frozen.' : 'Your whole army is frozen.',
     called: result === 'draw' ? `Time. A draw, ${called ? score(called) : ''}.`
       : `Time. ${result === 'win' ? 'Won' : 'Lost'}, ${called ? score(called) : 'on time'}.`,
     training: 'Training done. Now try it in a battle.',
@@ -370,7 +370,7 @@ function showWatchEnd() {
   const { how, who } = state.result, def = currentDef(), won = world.result ? world.result.winner : -1, sv = world.sv, name = i => world.arena ? sideNames(world.battle)[i] : world.armies.find(a => a.side === i).short, other = 1 - won;
   $('endEyebrow').textContent = `${battleEyebrow(def)} · ${def.name} · watched`;
   const v = $('verdict'); v.textContent = won < 0 ? 'Draw' : `${name(won)} won`; v.className = 'verdict ' + (won < 0 ? 'draw' : 'win');
-  $('endHow').textContent = won < 0 && how === 'error' ? 'The room hit an error and closed.' : { gate: `${who ? label(who) : 'A soldier'} went through the gate of ${name(other)} with four helmets on its corners.`, freeze: `Every soldier of ${name(other)} is frozen or disabled.`, called: 'The teachers called it.', score: `First to ${def.scoreTo}.`, capture: `The flag came home ${def.scoreTo} times.`, time: 'Time.', survived: 'The survivors held out through every wave.', overrun: `Every survivor frozen in wave ${world.sv && world.sv.wave}.` }[how] || '';
+  $('endHow').textContent = won < 0 && how === 'error' ? 'The room hit an error and closed.' : { gate: `${who ? label(who) : 'A soldier'} went through the gate of ${name(other)} with four helmets on its corners.`, freeze: won < 0 ? 'Every soldier on both sides is frozen.' : `Every soldier of ${name(other)} is frozen or disabled.`, called: 'The teachers called it.', score: `First to ${def.scoreTo}.`, capture: `The flag came home ${def.scoreTo} times.`, time: 'Time.', survived: 'The survivors held out through every wave.', overrun: `Every survivor frozen in wave ${world.sv && world.sv.wave}.` }[how] || '';
   $('end').querySelector('.rankline').hidden = true; $('medals').innerHTML = '';
   $('endStats').innerHTML = [[fmtTime(world.time), 'Battle time'], ...(sv ? [[sv.wave, 'Wave reached'], [sv.kills, 'Drifters shattered']] : world.arena ? [[world.score[0], name(0)], [world.score[1], name(1)]] : [[countActive(world, 0), `${name(0)} still in it`], [countActive(world, 1), `${name(1)} still in it`]])].map(([v, k]) => `<div class="stat"><div class="v">${esc(v)}</div><div class="k">${esc(k)}</div></div>`).join('');
   $('nextBtn').hidden = true; $('retryBtn').textContent = WORDS.end.toMp;

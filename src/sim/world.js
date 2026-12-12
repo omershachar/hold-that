@@ -67,12 +67,12 @@ const UNIT = 1e-9; // already a unit: left as it came, so a command replays to t
 const num = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 function unitVec(a, d) {
   if (!Array.isArray(a) || a.length !== 3) return d.slice();
-  const x = num(a[0]), y = num(a[1]), z = num(a[2]), l = Math.hypot(x, y, z);
-  return l > 1e-6 ? (Math.abs(l - 1) < UNIT ? [x, y, z] : [x / l, y / l, z / l]) : d.slice();
+  const x = num(a[0]), y = num(a[1]), z = num(a[2]), l = Math.hypot(x, y, z); // (finite parts near Number.MAX_VALUE make an infinite length, and dividing by it a zero vector)
+  return l > 1e-6 && Number.isFinite(l) ? (Math.abs(l - 1) < UNIT ? [x, y, z] : [x / l, y / l, z / l]) : d.slice();
 }
 export function sanitizeCommand(raw) {
   const c = emptyCommand(); if (!raw || typeof raw !== 'object') return c;
-  if (Array.isArray(raw.q) && raw.q.length === 4) { const q = raw.q.map(v => num(v)), l = Math.hypot(...q); if (l > 1e-6) c.q = Math.abs(l - 1) < UNIT ? q : q.map(v => v / l); }
+  if (Array.isArray(raw.q) && raw.q.length === 4) { const q = raw.q.map(v => num(v)), l = Math.hypot(...q); if (l > 1e-6 && Number.isFinite(l)) c.q = Math.abs(l - 1) < UNIT ? q : q.map(v => v / l); }
   c.aim = unitVec(raw.aim, c.aim);
   if (Array.isArray(raw.move)) { const x = Math.max(-1, Math.min(1, num(raw.move[0]))), y = Math.max(-1, Math.min(1, num(raw.move[1]))); c.move = [x, y]; }
   c.grab = !!raw.grab; c.fire = !!raw.fire; c.tuck = !!raw.tuck; c.autoCatch = raw.autoCatch !== false; c.trim = raw.trim !== false; c.charge = Math.max(0, Math.min(1, num(raw.charge)));
@@ -267,7 +267,11 @@ export function setPilotConnected(w, pilotId, on) {
   bind(w); const p = w.pilots[pilotId]; if (!p || p.connected === !!on) return;
   p.connected = !!on;
   if (!on) { if (p.soldier.mount != null) dismount(p.soldier, 'left'); /* a pilot who goes leaves the machine gun */ if (p.soldier.pilot === p.id) p.soldier.pilot = null; p.soldier.charge = 0; handBack(p.soldier, p.cmd); p.cmd = emptyCommand(); p.consumed = true; p.soldier.ai.think = 0; }
-  else { const s = p.soldier.pilot == null ? p.soldier : takeoverCandidates(w, pilotId)[0] || p.soldier; attach(p, s); if (s.zombie && (s.dormant || s.shatterAt != null)) { s.shatterAt = null; s.respawnAt = w.time + 1; } } // nothing else wakes a Drifter that has a pilot: shattered or about to, it comes back the way a pilot's does
+  else {
+    // back to your own suit if nobody took it; else a free one, chosen as addPilot chooses. Never one another pilot flies: with none, the seat stays as it was, dropped
+    const s = p.soldier.pilot == null ? p.soldier : takeoverCandidates(w, pilotId)[0] || (p.army.horde && wakeForPilot(p.army)) || (w.arena && p.army.soldiers.find(m => m.pilot == null && !m.dormant)) || null;
+    if (!s) { p.connected = false; return; }
+    attach(p, s); if (s.zombie && (s.dormant || s.shatterAt != null)) { s.shatterAt = null; s.respawnAt = w.time + 1; } } // nothing else wakes a Drifter that has a pilot: shattered or about to, it comes back the way a pilot's does
   emit('seat', { pilot: p.id, connected: p.connected, soldier: p.soldier.id });
 }
 
@@ -509,6 +513,7 @@ export const countActive = (w, side) => { let n = 0; for (const s of w.soldiers)
 function checkWin() {
   if (W.training) return;
   const a = countActive(W, 0), b = countActive(W, 1);
+  if (a === 0 && b === 0) return finish(-1, 'freeze'); // both swept in the same tick: nobody's win, not side 0's for being counted first
   if (b === 0) return finish(0, 'freeze');
   if (a === 0) return finish(1, 'freeze');
   // a stalemate wins nothing. (A big room's long battle burns both armies down until no margin that size is left to have: there, twice the survivors is a rout too)

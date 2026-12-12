@@ -185,11 +185,12 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
       }
       // a late joiner with no soldier left to take is not let in at all: a player with no seat would still count as in the room and keep it open
       if (r.state === 'live' && p.pilot == null && !seat(r, p)) { if (fresh) r.players.splice(r.players.indexOf(p), 1); return send(c.ws, { t: 'error', msg: 'Nobody left on that side to fly.' }); }
+      // a player back from a drop whose soldier another player now flies, with no other free, waits outside: the seat stays theirs for later
+      if (r.state === 'live') { setPilotConnected(r.world, p.pilot, true); if (!r.world.pilots[p.pilot].connected) return send(c.ws, { t: 'error', msg: 'Nobody left on that side to fly.' }); }
       c.room = r; r.emptySince = null;
       if (!r.host || !r.host.ws) r.host = c;
       log('room', { code: r.code, ev: 'join', name: c.name, battle: r.config.battle, players: r.players.length });
       if (r.state === 'live') {
-        setPilotConnected(r.world, p.pilot, true);
         send(c.ws, { t: 'start', config: worldConfig(r.world), pilot: p.pilot, side: p.side, late: true, snap: encodeSnapshot(r.world) });
       }
       broadcast(r, roomMsg(r));

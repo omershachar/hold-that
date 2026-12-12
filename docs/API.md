@@ -128,7 +128,7 @@ The one way the world reports back. Every event is `{ type, t, ...fields }`, whe
 | | `orbdark` | `id` (training: a target ball goes dark again) |
 | Seats | `seat` | `pilot, connected, soldier` |
 | | `takeover` | `pilot, from, to` |
-| Battle | `end` | `winner, how, by, time`. `winner` is a side, or -1 for a draw |
+| Battle | `end` | `winner, how, by, time`. `winner` is a side, or -1 for a draw (both sides frozen out in the same check is a `freeze` draw) |
 | | `log` | `text, cls, side, pilot`. A line for the HUD; `side` and `pilot` say who may see it |
 
 **Scenes** (`src/sim/scenes.js`, from `src/sim/index.js`): a scene is `{ id, title, group, world, ops }`, a sandbox world's config and its `sbx` ops by tick. `playScene(scene, log, { tick, seed })` builds it and replays a command log (`{ t, p, c }` entries); `restartScene(scene)` is a fresh start; `undoScene(scene, log)` replays without the last `sbx` command, your own commands kept (the page logs them for two minutes of a scene; past that undo keeps the panel's changes only). A spawn op's `at` beyond a wall is put inside the room (`SBX.clear`); a `set` op's `at` is not; `recordScene` / `replayScene` keep and check `{ kind: 'hold-that-scene', v: 2, scene, world, seed, log, ticks, hashes }`: the seed, the config and the log, and nothing else.
@@ -143,7 +143,7 @@ Imported from `src/sim/index.js` and nowhere behind it. 60 Hz, seeded, determini
 | `setCommand(w, pilotId, cmd)` | Queue a pilot's command for the next tick |
 | `step(w)` | Advance one tick (1/60 s) |
 | `drainEvents(w)` | Take the events since the last call |
-| `addPilot(w, side)`, `setPilotConnected(w, pilotId, on)` | A seat joins; a seat drops or comes back |
+| `addPilot(w, side)`, `setPilotConnected(w, pilotId, on)` | A seat joins; a seat drops or comes back: to its own soldier if free, else another free one, never one another pilot flies; with none, it stays disconnected (`connected` false) |
 | `outcome(w, side)` | `win`, `loss`, `draw`, or null while the battle runs |
 | `stateHash(w)` | A fingerprint of the physical state, to prove two runs match |
 | `bladePose(s, len, tick?, out?)` | `{ grip, tip }` of a swinging blade, or null. `len` is the blade's length, `swordOf(world)`, required. It reads the soldier only: no `bind`, and it works on a mirror |
