@@ -16,12 +16,18 @@ function serviceWorker() {
   return {
     name: 'hold-that-sw',
     apply: 'build',
+    enforce: 'post',
     generateBundle(_, bundle) {
       const icons = fs.readdirSync(new URL('./public/icons', import.meta.url)).filter(f => /\.(svg|png)$/.test(f)).map(f => `icons/${f}`);
-      // (the page is written after this hook: it is './', below in sw.js)
+      // (the page is cached as './', below in sw.js, not by its name)
       const files = [...Object.keys(bundle).filter(f => !f.endsWith('.html')), ...icons, 'manifest.webmanifest'].sort();
-      const version = crypto.createHash('sha256').update(files.join('\n')).digest('hex').slice(0, 12);
-      const src = fs.readFileSync(new URL('./src/client/sw.js', import.meta.url), 'utf8').replace("'__VERSION__'", JSON.stringify(version)).replace('__PRECACHE__', JSON.stringify(files));
+      // the version is every byte of the build, not only its file names: the page and public/ keep their names when they change, and a worker with
+      // the same version keeps the same cache and tells no open tab that the game changed. (enforce 'post': the page is in the bundle by now)
+      const template = fs.readFileSync(new URL('./src/client/sw.js', import.meta.url), 'utf8'), hash = crypto.createHash('sha256').update(files.join('\n')).update(template);
+      for (const f of Object.keys(bundle).sort()) { const b = bundle[f]; hash.update(f).update(b.type === 'chunk' ? b.code : b.source); }
+      for (const f of [...icons, 'manifest.webmanifest']) hash.update(f).update(fs.readFileSync(new URL(`./public/${f}`, import.meta.url)));
+      const version = hash.digest('hex').slice(0, 12);
+      const src = template.replace("'__VERSION__'", JSON.stringify(version)).replace('__PRECACHE__', JSON.stringify(files));
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: src });
     },
   };

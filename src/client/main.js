@@ -32,7 +32,7 @@ import { drawHandCue } from './handhud.js';
 import { speedFeel } from './forest.js';
 import { springTo, springVec, spring, bankOf, BANK, swayOf, SWAY, bob, kick, strideStep, HITPAUSE } from './motion.js';
 import { KEY, actionOf, actionsFor, ROLL_ACTIONS, SLOT_ACTIONS, SQUAD_ACTIONS, nextStyle, styleCode, rebind, resetKeys, held, keyName, kbd, padName, input, touchName } from './keys.js';
-import { updateNote, updateState } from './updatenote.js';
+import { updateNote, updateState, reloadOk } from './updatenote.js';
 import { WORDS, say, form, tipFor, keyCard, keyLabel, bladeWord, swordsWord, gravHint, gravImpact, gravSay, gravityOn, sayIn, tookDown, gravSurfaceKey } from './words.js';
 import { NEWS } from './news.js';
 import { makeCoach, coachBattle, coachLearn, coachOffer, coachHurt, coachTrack, coachNow, ropeRush, ropeToTrunk, hangingOnTrunk } from './coach.js';
@@ -974,7 +974,8 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('keyup', e => { keys.delete(e.code); if (P.rHeld && e.code === KEY.setdown) { const tap = P.rHeld.moved < 24; P.rHeld = null; if (tap && state.mode === 'play' && !state.paused) setDown(); } if (e.code === KEY.help && cardUp() && e.timeStamp - helpDownT > CARD_HOLD) closeHelp(); // held to look, let go to put it away; a tap leaves it up
   if (e.code === KEY.lineL) lineUp(-1); if (e.code === KEY.lineR) lineUp(1); if (e.code === KEY.tuck) tuckUp(); if (e.code === KEY.push) { pushUp(); if (state.mode === 'play') e.preventDefault(); } });
-window.addEventListener('blur', () => { keys.clear(); tuckUp(); P.charge = null; P.bladeHold = null; P.scope = false; releaseTouch(); });
+// (the button's let-go is missed too while the window is away: drag-look and a watcher's press stop here, or the view goes on turning)
+window.addEventListener('blur', () => { keys.clear(); tuckUp(); P.charge = null; P.bladeHold = null; P.scope = false; mouseDown = false; V.press = null; releaseTouch(); });
 function focusGame() { try { if (document.activeElement && document.activeElement !== document.body && document.activeElement.blur) document.activeElement.blur(); canvas.focus({ preventScroll: true }); } catch (err) { } }
 
 // pointer lock, with graceful fallback to drag-look
@@ -1734,7 +1735,7 @@ function lkPlay(first = false, saving = false) {
 function lkStop(whole = false) {
   if (!LK.play) return;
   world = LK.real; myPilot = LK.pilot; LK.play = null; LK.real = null; $('replay').hidden = true; reelLensOff(); beams.length = 0;
-  if (CLIP.rec) { CLIP.drop = !whole; try { CLIP.rec.stop(); } catch (e) { clipOver(null); } }
+  if (CLIP.rec) { CLIP.drop = !whole; try { CLIP.rec.stop(); } catch (e) { clipRelease(CLIP.rec.stream); clipOver(null); } }
 }
 function lkDone(whole = false) {
   if (!LK.play) return false; const first = LK.first; lkStop(whole);
@@ -1779,14 +1780,17 @@ $('clipBtn').addEventListener('click', () => { Audio.click(); clipSave(); });
 function clipSave() {
   if (LK.clip) { clipHand(true); return; }
   if (!CLIP.type || CLIP.rec || !lkPlay(false, true)) return;
+  let stream = null;
   try {
     const { w, h } = clipSize(canvas.width, canvas.height), cv = CLIP.cv || (CLIP.cv = document.createElement('canvas')); cv.width = w; cv.height = h; CLIP.cx = cv.getContext('2d');
-    const stream = cv.captureStream(30), sound = Audio.tap(); if (sound) for (const t of sound.getAudioTracks()) stream.addTrack(t);
+    stream = cv.captureStream(30); const sound = Audio.tap(); if (sound) for (const t of sound.getAudioTracks()) stream.addTrack(t);
     const rec = new MediaRecorder(stream, { mimeType: sound ? CLIP.type : clipType(t => MediaRecorder.isTypeSupported(t), isTouch, false) || CLIP.type, videoBitsPerSecond: clipBits(w, h), audioBitsPerSecond: 96000 });
     CLIP.chunks = []; CLIP.drop = CLIP.cut = false; rec.ondataavailable = e => { if (e.data && e.data.size) CLIP.chunks.push(e.data); }; rec.onstop = () => clipOver(rec); rec.onerror = () => { CLIP.drop = true; };
     CLIP.words = lkWords(); CLIP.rec = rec; rec.start(250);
-  } catch (e) { CLIP.rec = null; CLIP.note = WORDS.replay.failed; lkDone(); }
+  } catch (e) { clipRelease(stream); CLIP.rec = null; CLIP.note = WORDS.replay.failed; lkDone(); }
 }
+// what a clip held while it recorded: the canvas's video track is stopped (each clip makes a new one), the sound's track is shared and only cut off from the game
+function clipRelease(stream) { if (stream) for (const t of stream.getVideoTracks()) t.stop(); Audio.untap(); }
 // one picture of the clip, just after the game's own was drawn: the canvas still holds it
 function clipFrame() {
   const x = CLIP.cx, cv = CLIP.cv, c = CLIP.words; if (!x || !LK.play) return;
@@ -1797,6 +1801,7 @@ function clipFrame() {
   x.fillStyle = 'rgba(6,10,13,.82)'; x.fillRect(bx, by, bw, bh); x.fillStyle = '#e6edf1'; x.textBaseline = 'middle'; x.textAlign = 'center'; x.fillText(text, cv.width / 2, by + bh / 2 + 1);
 }
 function clipOver(rec) {
+  clipRelease(rec && rec.stream);
   const type = rec ? rec.mimeType || CLIP.type : CLIP.type, chunks = CLIP.chunks, drop = CLIP.drop || !rec || !chunks.length; CLIP.rec = null; CLIP.chunks = []; CLIP.cx = null;
   if (drop) { CLIP.note = CLIP.cut ? WORDS.replay.cut : rec && !CLIP.drop ? WORDS.replay.failed : ''; if (state.mode === 'end') lkButtons(); return; }
   const blob = new Blob(chunks, { type: type.split(';')[0] }), name = clipName(type); let file = null, share = false;
@@ -2711,6 +2716,13 @@ $('mpArms').addEventListener('click', e => { const b = e.target.closest('#mpArms
 $('mpLeave').addEventListener('click', () => { Audio.click(); net && net.send({ t: 'leave' }); });
 // installed or not, the game keeps working offline once it has loaded (single player; multiplayer needs the server)
 if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
+let swReload = null;
+// a new build took over (sw.js): reload onto it at once on the title or a menu, or as soon as the player gets back to one; a battle, a room or a clip is never cut short
+if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.addEventListener('message', e => {
+  if (!e.data || e.data.t !== 'updated' || swReload) return;
+  const calm = () => reloadOk({ mode: state.mode, attract: state.attract, online: state.online, watching: !!state.watching, inRoom: !!(net && net.room), recording: !!CLIP.rec });
+  swReload = setInterval(() => { if (calm()) { clearInterval(swReload); location.reload(); } }, 1000);
+});
 // the page's own server decides whether diagnostics are collected: off unless its operator turned them on
 if (location.protocol.startsWith('http')) probeServer(null).then(info => { if (info && info.diagnostics) enableDiagnostics(); });
 // (the first title of a visit opens on the showreel; every later one on the ordinary battle. Not under a watch link: that visitor is on the way into somebody's room, and a clip stepped to its start

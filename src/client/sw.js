@@ -13,8 +13,9 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
   // 'battleroom-': the caches a worker made under the game's old name (to v0.21.0). Named here so a browser that holds one drops it
   const old = (await caches.keys()).filter(k => (k.startsWith('hold-that-') || k.startsWith('battleroom-')) && k !== CACHE); for (const k of old) await caches.delete(k);
   await self.clients.claim();
-  // this replaced an older copy: a tab on show is still running it, and would stay on it until a reload. A tab in the background waits for its own next visit, it may be mid-battle
-  if (old.length) for (const c of await self.clients.matchAll({ type: 'window' })) if (c.visibilityState === 'visible') c.navigate(c.url).catch(() => { });
+  // this replaced an older copy: every open tab is still running it, and would stay on it until a reload. The worker never reloads a tab itself, it may be
+  // mid-battle or in a room: it tells the page, and the page reloads when the player is on the title or a menu (reloadOk in updatenote.js)
+  if (old.length) for (const c of await self.clients.matchAll({ type: 'window' })) c.postMessage({ t: 'updated', version: VERSION });
 })()));
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);

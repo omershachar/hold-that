@@ -1934,7 +1934,8 @@ export function showPreview(from, to, normal, strength, warn) {
   ring.scale.setScalar(1 + 0.15 * Math.sin(performance.now() / 120) * strength);
 }
 
-export function resize() { GFX.lastDraw = 0; const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); composer.setSize(w, h); bloom.setSize(Math.max(256, w / 3), Math.max(256, h / 3)); gradePx(); camera.aspect = w / h; camera.updateProjectionMatrix();
+// a window with no width or height (minimised, a collapsed frame) keeps the last size: its aspect would be Infinity or NaN
+export function resize() { GFX.lastDraw = 0; const w = window.innerWidth, h = window.innerHeight; if (!w || !h) return; renderer.setSize(w, h, false); composer.setSize(w, h); bloom.setSize(Math.max(256, w / 3), Math.max(256, h / 3)); gradePx(); camera.aspect = w / h; camera.updateProjectionMatrix();
   // a tall screen sees a narrow slice of the room: pull the gun and the blade arm in from the edges, and down out of the middle
   const narrow = clamp(camera.aspect / 1.3, 0.5, 1); viewModel.scale.set(narrow, 1, 1); viewModel.position.set(0, narrow < 1 ? -0.04 : 0, 0); }
 // a room with no bloom (the forest, the wilds, the deepwood, the dojo) draws straight to the canvas: the composer would only copy the picture through a half-float

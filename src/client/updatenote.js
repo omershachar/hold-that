@@ -17,3 +17,10 @@ export function updateNote(u) {
   // 'manual', and a state this page does not know: the version is out, and there is nothing here to press
   return { hidden: false, text: say(W.out, a), button: null, busy: false };
 }
+
+// The web game's update: the service worker (sw.js) says a new build has taken over, and the page reloads onto it only where a reload loses
+// nothing. That is the title and the menus in front of the title's own battle; never a battle of the player's (even paused, or under its settings or
+// help), never in a room or a lobby's room, never while watching or while a clip is being saved. Anywhere else the reload waits for one of those.
+// s: { mode, attract, online, watching, inRoom, recording }, read off the page's state
+const MENUS = new Set(['title', 'attract', 'help', 'news', 'settings', 'modes', 'mp']);
+export const reloadOk = s => !!s && MENUS.has(s.mode) && (s.mode === 'title' || !!s.attract) && !s.online && !s.watching && !s.inRoom && !s.recording;

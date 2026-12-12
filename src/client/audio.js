@@ -45,7 +45,7 @@ export const Audio = (() => {
   const musicLevel = () => SET.musicOn ? SET.music / 100 : 0;
   function env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(Math.max(peak, 0.0002), t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
   function out(pan, wet = 0.6) { const p = ctx.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); p.connect(sfxBus); if (wet > 0) { const w = ctx.createGain(); w.gain.value = wet; p.connect(w); w.connect(verb); } return p; }
-  function burst(t, dur, filterType, freq, peak, dest, q = 1) { const n = ctx.createBufferSource(); n.buffer = noise; n.loopStart = Math.random(); n.loop = true; const f = ctx.createBiquadFilter(); f.type = filterType; f.frequency.value = freq; f.Q.value = q; const g = ctx.createGain(); env(g, t, 0.003, peak, dur); n.connect(f); f.connect(g); g.connect(dest); n.start(t); n.stop(t + dur + 0.05); }
+  function burst(t, dur, filterType, freq, peak, dest, q = 1) { const n = ctx.createBufferSource(); n.buffer = noise; n.loop = true; const f = ctx.createBiquadFilter(); f.type = filterType; f.frequency.value = freq; f.Q.value = q; const g = ctx.createGain(); env(g, t, 0.003, peak, dur); n.connect(f); f.connect(g); g.connect(dest); n.start(t, Math.random() * Math.max(0, noise.duration - dur - 0.05)); n.stop(t + dur + 0.05); }
   function zap(vol = 1, pan = 0) { if (!ok() || vol < 0.02) return; const t = ctx.currentTime, p = out(pan, 0.5);
     const o = ctx.createOscillator(); o.type = 'square'; o.frequency.setValueAtTime(2400, t); o.frequency.exponentialRampToValueAtTime(240, t + 0.1);
     const g = ctx.createGain(); env(g, t, 0.003, 0.14 * vol, 0.12); o.connect(g); g.connect(p); o.start(t); o.stop(t + 0.2);
@@ -259,8 +259,10 @@ export const Audio = (() => {
       get mode() { return mode; }, get tension() { return tension; }, get voices() { return score ? score.voices : 0; }, get skipped() { return score ? score.skipped : 0; }, get farShots() { return farShots; }, farLevel() { return farG ? levelOf(farG) : 0; }, get log() { return score ? score.log : []; } };
   })();
   // everything that is heard, as a stream a recorder can take (the clip of the last freeze): made the first time it is asked for, null before any sound has been made
-  let tapOut = null;
-  function tap() { if (!ctx || !master) return null; if (!tapOut) { tapOut = ctx.createMediaStreamDestination(); master.connect(tapOut); } return tapOut.stream; }
-  return { tap, init, giant, giantStep, giantStomp, giantSting, giantGrip, giantBreath, giantNodes: () => voice ? { ...voice.stats, live: voice.stats.made - voice.stats.freed } : null, wind, zap, rifle, mg, jam, bolt, lob, tick, iceBurst, freeze, hurt, thud, bump, crawlTick, click, chime, radio, fanfare, whoosh, slash, clink, shatter, growl, horn, lineFire, lineOff, ropeCut, snag, whip, whipLand, slam, cleave, scrape, handCatch, airStart, air, airStop, roar, howl, toggleMute, applyVolumes, pageShown, far, Music, sfxLevel: () => levelOf(sfxBus), outLevel: () => levelOf(sfxOut), get farStage() { return farStage; }, get muted() { return muted; }, get ready() { return !!ctx; }, get state() { return ctx ? ctx.state : null; } };
+  // the sound a clip records: one destination, kept with its track (a stopped track cannot be had again), fed by the master only while a clip records
+  let tapOut = null, tapOn = false;
+  function tap() { if (!ctx || !master) return null; if (!tapOut) tapOut = ctx.createMediaStreamDestination(); if (!tapOn) { master.connect(tapOut); tapOn = true; } return tapOut.stream; }
+  function untap() { if (!tapOn) return; tapOn = false; try { master.disconnect(tapOut); } catch (e) { } }
+  return { tap, untap, init, giant, giantStep, giantStomp, giantSting, giantGrip, giantBreath, giantNodes: () => voice ? { ...voice.stats, live: voice.stats.made - voice.stats.freed } : null, wind, zap, rifle, mg, jam, bolt, lob, tick, iceBurst, freeze, hurt, thud, bump, crawlTick, click, chime, radio, fanfare, whoosh, slash, clink, shatter, growl, horn, lineFire, lineOff, ropeCut, snag, whip, whipLand, slam, cleave, scrape, handCatch, airStart, air, airStop, roar, howl, toggleMute, applyVolumes, pageShown, far, Music, sfxLevel: () => levelOf(sfxBus), outLevel: () => levelOf(sfxOut), get farStage() { return farStage; }, get muted() { return muted; }, get ready() { return !!ctx; }, get state() { return ctx ? ctx.state : null; } };
 })();
 export const Music = Audio.Music;
