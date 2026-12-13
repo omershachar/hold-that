@@ -122,7 +122,6 @@ const HUNT_IS = 'The hunt, as the Giants screen starts it: you and three bots ag
 // The sword lab: the lab, a small white room with gravity and nothing in it (battles.LAB), to try swords in. You stand on the ground with a dummy suit (the bot, asleep: it does only what the lab tells it)
 // 8 m in front of you, side-on, and one giant standing calm 20 m away (lab), or start 6 m behind that giant's back (lab-giant). Every giant stands where it is and sees nobody
 // (sight and feel 0 in this page's rules, and its wandering held), so nothing comes for you. The sword's length is the tuning panel's; the styles are the rows below; one sword or two is the switch.
-// The overlay and the readout are the page's (lab.js): they need the page, not only b and H, so they are not in here
 const labInit = behind => (b, H) => { const w = b.world, s = b.player, e = w.soldiers.find(m => m.army.side !== s.army.side), V = H.V; H.bot = e.id; H.alone = behind;
   w.arms = 'twin'; w.twin = w.labTwin !== false; w.swing = true; w.def = { ...w.def, scoreTo: Infinity, timeLimit: Infinity }; w.timeLimit = Infinity;
   const C = b.C; C.GIANT.sight = 0; C.GIANT.feel = 0; C.GIANT.fury = 0; // (this page's copy of the rules only: the frame is loaded again for every situation)

@@ -7,7 +7,6 @@ import { BOT_FOREST } from '../src/sim/forestbot.js';
 const C = { ...C0, BOT_FOREST };
 import { makeRecorder } from '../src/sandbox/record.js';
 import { KNOBS, CARDS, readKnobs, knobValue, knobDefaults, setTable, knobText, knobLine } from '../src/client/tune.js';
-import { checkCommand } from '../tools/bench-relay.mjs';
 import { replay, report } from '../tools/bench-replay.mjs';
 import { stillBots } from './helpers.mjs';
 
@@ -29,15 +28,6 @@ test('every knob starts at the rules\' own number, and a table is written only w
   const t = { LINE: { reel: 14 }, TUNE: { swing: 0 } };
   assert.equal(setTable(t, 'LINE.reel', 20), 14); assert.equal(t.LINE.reel, 20);
   assert.equal(setTable(t, 'LINE.nothing', 1), undefined); assert.equal(setTable(t, 'TUNE.swing', 1), undefined, 'not a table a knob may write'); assert.equal(setTable(t, 'LINE.reel', 'x'), undefined);
-});
-
-test('the relay passes on "set" for a knob with a number or "default", and refuses anything else', () => {
-  const items = { scenes: ['forest'] };
-  assert.deepEqual(checkCommand({ cmd: 'set', params: { g: '14', pull: 'default', hurtLegs: '25' } }, items), { order: { t: 'set', knobs: { g: 14, pull: null, hurtLegs: 25 } } });
-  assert.match(checkCommand({ cmd: 'set', params: { reel: '20' } }, items).error, /not a knob/);
-  assert.match(checkCommand({ cmd: 'set', params: { speed: '3' } }, items).error, /not a knob/);
-  assert.match(checkCommand({ cmd: 'set', params: { g: 'heavy' } }, items).error, /takes a number/);
-  assert.match(checkCommand({ cmd: 'set', params: {} }, items).error, /set what/);
 });
 
 test('a forest recording with gravity, the walk, and three of the new numbers (pull, gas, hurt) changed while it ran replays to the same hashes, and the rules\' own numbers are back afterwards', () => {

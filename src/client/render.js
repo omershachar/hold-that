@@ -1119,7 +1119,9 @@ beaconMesh.count = 0; beaconMesh.frustumCulled = false; beaconMesh.instanceMatri
 /* side marks (a room with gravity, pilot.js rangeMark): past 40 m a small downward triangle of the army's colour, edged dark so it reads on the pale sky as on the ground, drawn after the haze (transparent, last), over
    every able pilot of every side, facing the camera. Unlit and out of the fog, so its colour is the same at 120 m as at 40; trees still hide it */
 const markShape = (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.6, 0.35, 0, 0.6, 0.35, 0, 0, -0.55, 0], 3)); g.setIndex([0, 2, 1]); return g; })();
-const markMesh = (color, order) => { const m = new THREE.InstancedMesh(markShape, new THREE.MeshBasicMaterial({ color, fog: false, toneMapped: false, transparent: true, depthWrite: false, side: THREE.DoubleSide }), MAX_SOLDIERS); m.count = 0; m.frustumCulled = false; m.renderOrder = order; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m; };
+// a see-through surface with two sides is drawn twice by default, its back and then its front, and its material worked out again for each, every frame. Where light is only added, or the thing is flat, once is the same picture
+const ONE_PASS = { forceSinglePass: true };
+const markMesh = (color, order) => { const m = new THREE.InstancedMesh(markShape, new THREE.MeshBasicMaterial({ ...ONE_PASS, color, fog: false, toneMapped: false, transparent: true, depthWrite: false, side: THREE.DoubleSide }), MAX_SOLDIERS); m.count = 0; m.frustumCulled = false; m.renderOrder = order; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m; };
 const markEdge = markMesh(0x101418, 5), markFill = markMesh(0xffffff, 6), _mk = {}, _camW = V3(), _camQ = new THREE.Quaternion();
 
 /* training targets: dark orbs with red seams, lit electric blue by a hit. In the sim they are soldiers (see s.orb) */
@@ -1277,7 +1279,7 @@ const SW_SEG = 24, SW_MAX = 48, SW_VERT = (SW_SEG + 1) * 2, SW_IN = 0.45, SW_FAD
 const swPos = new Float32Array(SW_MAX * SW_VERT * 3), swCol = new Float32Array(SW_MAX * SW_VERT * 4), swGeo = new THREE.BufferGeometry();
 swGeo.setAttribute('position', new THREE.BufferAttribute(swPos, 3).setUsage(THREE.DynamicDrawUsage)); swGeo.setAttribute('color', new THREE.BufferAttribute(swCol, 4).setUsage(THREE.DynamicDrawUsage));
 { const idx = []; for (let k = 0; k < SW_MAX; k++) for (let j = 0; j < SW_SEG; j++) { const v = k * SW_VERT + j * 2; idx.push(v, v + 1, v + 2, v + 2, v + 1, v + 3); } swGeo.setIndex(idx); swGeo.setDrawRange(0, 0); }
-const swMesh = new THREE.Mesh(swGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); swMesh.frustumCulled = false; scene.add(swMesh);
+const swMesh = new THREE.Mesh(swGeo, new THREE.MeshBasicMaterial({ ...ONE_PASS, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); swMesh.frustumCulled = false; scene.add(swMesh);
 let sn = 0; const _swp = V3(), _swd = V3(), _swc = new THREE.Color();
 // the blade at angle `th` of its swing (radians from where it started), by the rules' own helper: the strip's inner point (`inner`: under 1 a fraction of the blade, else metres from the grip) and the point, from the soldier's position, into `off` at pair j
 function swingAt(s, th, off, j, inner) {
@@ -1358,6 +1360,14 @@ let drawFrame = 0;
 // hide: the soldier the camera is inside. allySide: whose allies get markers. selected: toon index or 'all'
 // s.rpos / s.rq are where the client draws a soldier this frame: the sim position interpolated between
 // ticks, and the orientation eased toward the sim's (the AI turns in steps, a body should not)
+// the suits well outside the picture, in a big battle of your own eyes: most of eighty, and posing one is most of what it costs. on: main.js says whose eyes these are. The cone is the
+// picture's corner and 30 degrees more, from the last frame's camera, so a fast turn does not meet a suit that is not there. One that something in the picture hangs on (a rope, a grip, a flag, a swing) is always posed
+export const UNSEEN = { on: false, n: 0, who: null, wait: 0 };
+const _uf = V3();
+function unseen(s, pos, cos) {
+  if (s.pilot != null || s.line || s.line2 || s.hold || s.heldBy || s.carry || s.arc || s.whip || s.block || s.torn) return false;
+  _v.subVectors(pos, camera.position); const d2 = _v.lengthSq(); return d2 > 64 && _v.dot(_uf) < cos * Math.sqrt(d2);
+}
 export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   const list = world.soldiers, n = list.length, now = performance.now(), slate = world.round; let fi = 0, bi = 0, od = 0, ol = 0, wi = 0, we = 0, mi = 0; ai = 0; sn = 0;
   bladeLen = swordOf(world); longSword = world.gravity > 0; drawTick = world.tick; saberLook(longSword);
@@ -1366,11 +1376,14 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   partMeshes.edge2.count = partMeshes.hilt2.count = world.twin ? n : 0;
   const spin = now / 700, ease = 1 - Math.exp(-dt * 14), g = world.gravity || 0; drawFrame++;
   const frost = (m) => { if (fi < frostMesh.instanceMatrix.count) { _m4.decompose(_v3, _bq, _s); _s.multiplyScalar(1.14); _m4.compose(_v3, _bq, _s); frostMesh.setMatrixAt(fi++, _m4); } };
+  const cull = UNSEEN.on && !(world.gravity > 0) && n > 16; UNSEEN.n = 0; let cos = -1;
+  if (cull) { camera.getWorldDirection(_uf); const t = Math.tan(camera.fov * Math.PI / 360); cos = Math.cos(Math.min(Math.PI, Math.atan(t * Math.hypot(1, camera.aspect)) + Math.PI / 6)); }
   for (let i = 0; i < n; i++) {
     const s = list[i]; let pos = s.rpos || s.pos;
+    if (cull && s !== hide && !s.dormant && !s.orb && s.anim && unseen(s, pos, cos)) { UNSEEN.n++; s.anim.unseen = true; s.anim.hadArc = false; s.anim.arcEnd = -1e9; (s.rq || (s.rq = s.q.clone())).copy(s.q); s.anim.pv.copy(s.vel); s.anim.pq.copy(s.rq); s.anim.hOn[0] = s.anim.hOn[1] = false; if (op) kitHide(i); for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE); continue; }
     if (!s.rq) s.rq = s.q.clone(); else if (s.pilot != null || s.full || ease >= 1) s.rq.copy(s.q); else s.rq.slerp(s.q, ease);
     const limp = hurt && (s.full || (goreOn && !!s.inHand && !!s.torn)); // down, in a room with gravity: it falls forward onto its knees (and one being eaten hangs limp in the fist)
-    const A = s.anim || (s.anim = makeAnim(s)); let tuck = 0;
+    const A = s.anim || (s.anim = makeAnim(s)); A.unseen = false; let tuck = 0;
     // a pilot held turns his own look with the pair (main.js heldView), so the tumble is already in where he faces: on top it would turn him twice. Left off until it has settled (s.ownTurn, physics.turnOwn)
     let q = s.tq && s.tq.w < 0.99999 && !s.ownTurn && !(s.heldBy && s.pilot != null) ? _tilt.copy(s.rq).multiply(s.tq) : s.rq; // on top of where it faces, a body tumbles
     if (limp) { if (A.downT < 0) A.downT = now; const c = collapse((now - A.downT) / 1000); q = _lean.copy(q).multiply(_lq.setFromAxisAngle(X_AXIS, 0.34 + c * (COLLAPSE.lean - 0.34))); if (g > 0) pos = _la2.copy(pos).addScaledVector(Y_AXIS, -c * COLLAPSE.drop); }
@@ -1656,7 +1669,7 @@ export function renderBlades(world, dt) {
 const MAX_NADES = 24, MAX_BURSTS = 12, BURST_GROW = 0.16, BURST_LIFE = 0.75;
 const nadeBody = instanced(new THREE.MeshStandardMaterial({ color: 0xb4c0c6, roughness: 0.4, metalness: 0.5, emissive: 0x2a343a }), MAX_NADES, new THREE.IcosahedronGeometry(1, 1));
 const nadeLamp = instanced(new THREE.MeshBasicMaterial({ color: new THREE.Color(0.25, 0.8, 1.2), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }), MAX_NADES, new THREE.IcosahedronGeometry(1, 1));
-const burstShell = instanced(new THREE.MeshBasicMaterial({ transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), MAX_BURSTS, new THREE.IcosahedronGeometry(1, 4));
+const burstShell = instanced(new THREE.MeshBasicMaterial({ ...ONE_PASS, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), MAX_BURSTS, new THREE.IcosahedronGeometry(1, 4));
 const burstRing = instanced(new THREE.MeshBasicMaterial({ transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, wireframe: true }), MAX_BURSTS, new THREE.IcosahedronGeometry(1, 2));
 const bursts = [], BURST_ICE = new THREE.Color(0.32, 0.75, 1.0), BURST_INK = new THREE.Color(0.3, 0.66, 0.9), BURST_INK_EDGE = new THREE.Color(0.04, 0.3, 0.5), NADE_LAMP_LIT = new THREE.Color(0.25, 0.8, 1.2), NADE_LAMP_INK = new THREE.Color(0, 0.42, 0.8), _bc = new THREE.Color(), _nq = new THREE.Quaternion();
 export function addBurst(at, r) { if (bursts.length >= MAX_BURSTS) bursts.shift(); bursts.push({ at: at.clone(), r, t: 0 }); emit(at, V3(), ICE, 0.45, 0.7, 60, r * 2.2); emit(at, V3(), WHITE_ICE, 0.7, 0.25, 12, 3); }
@@ -1744,7 +1757,7 @@ const MAX_LINES = 64, LINE_WIDTH = 0.0026;
 const linePos = new Float32Array(MAX_LINES * 12), lineCol = new Float32Array(MAX_LINES * 12), lineGeo = new THREE.BufferGeometry();
 lineGeo.setAttribute('position', new THREE.BufferAttribute(linePos, 3).setUsage(THREE.DynamicDrawUsage)); lineGeo.setAttribute('color', new THREE.BufferAttribute(lineCol, 3).setUsage(THREE.DynamicDrawUsage));
 { const idx = []; for (let i = 0; i < MAX_LINES; i++) { const k = i * 4; idx.push(k, k + 1, k + 2, k + 2, k + 1, k + 3); } lineGeo.setIndex(idx); lineGeo.setDrawRange(0, 0); }
-const lineRibbons = new THREE.Mesh(lineGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); lineRibbons.frustumCulled = false; scene.add(lineRibbons);
+const lineRibbons = new THREE.Mesh(lineGeo, new THREE.MeshBasicMaterial({ ...ONE_PASS, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); lineRibbons.frustumCulled = false; scene.add(lineRibbons);
 const _la = V3(), _lb = V3(), _cw = V3(), _ls = V3();
 function ribbon(s, l, own, n) {
   const from = n; if (l.wraps && l.wraps.length && !l.body) { // a rope bent round something: its straight runs, one ribbon each
@@ -1783,7 +1796,7 @@ const WHITE = new THREE.Color(1, 1, 1);
    Made once and moved; it faces the camera and keeps about its size on screen (aimmark.js). It is drawn on the line to the spot but MARK_NEAR from the eye, shrunk to look the same:
    nearer than any spot a rope catches (2 m at least, line.js), so nothing it marks hides half of it, and farther than your own hands and blade, which stay in front of it.
    The pale is kept under the bloom's threshold, so it does not glow in the rooms that have bloom */
-const markMat = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, fog: false, toneMapped: false, side: THREE.DoubleSide });
+const markMat = (c, o) => new THREE.MeshBasicMaterial({ ...ONE_PASS, color: c, transparent: true, opacity: o, depthWrite: false, fog: false, toneMapped: false, side: THREE.DoubleSide });
 const MARK_DARK = new THREE.Color(0x0a1016), MARK_PALE = new THREE.Color(0.78, 0.82, 0.84);
 const aimMark = new THREE.Group(); aimMark.visible = false; aimMark.renderOrder = -1; scene.add(aimMark); // (before the other see-through things: a glass blade in your hand is drawn over it)
 for (const [geo, c, o, z] of [[new THREE.RingGeometry(0.62, 1.16, 40), MARK_DARK, 0.7, 0], [new THREE.CircleGeometry(0.26, 20), MARK_DARK, 0.7, 0], [new THREE.RingGeometry(0.74, 1.02, 40), MARK_PALE, 0.95, 1], [new THREE.CircleGeometry(0.14, 20), MARK_PALE, 0.95, 1]]) {

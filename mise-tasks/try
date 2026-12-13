@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+#MISE description="The test room on the tailnet address: this checkout built, a list of short moments to play, Good or Bad on each, and a report an agent reads with node tools/try.mjs report"
+#USAGE flag "--port <port>" help="Port to serve on" default="5175"
+#USAGE flag "--hours <hours>" help="How long before it stops by itself" default="12"
+#USAGE flag "--note <note>" help="One line at the top of the page: what changed, what to look at"
+set -euo pipefail
+args=(--port "${usage_port:-5175}" --hours "${usage_hours:-12}"); if [ -n "${usage_note:-}" ]; then args+=(--note "$usage_note"); fi
+exec node tools/try.mjs up "${args[@]}"

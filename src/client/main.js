@@ -10,7 +10,7 @@ import '@fontsource/ibm-plex-mono/600';
 import {
   createWorld, armedBody, setCommand, step, drainEvents, emptyCommand, canTakeover, takeoverCandidates, countActive, finishTraining, probe, stateHash, outcome, pushSource, canLetGo, pilotSpread, freezePart,
   nearestSurface, overGate, rayAABB, rayEnv, sweepEnv, pushExit, isKick, zoneAlong, isActive, bind, bodyInReach, enemyGateZ, battleDef, isArena, cutTarget, los, nextWeapon, lastWeapon, carries, pickAnchor, canLine, ropeOn,
-  playScene, restartScene, undoScene, recordScene, replayScene, isSceneRecording, sceneOfRecording, sandboxReset,
+  playScene, sceneFeeder, SCENES, SCENE, sandboxReset,
   LOADOUTS, SLOTS, MG, isMixed, armsOf, WEAPONS, M24, GRENADE, m24Spread, grenadesOf, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, HY, L, R, EYE, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEV_MAPS, DEFAULT_MAP, TRIM, GRAV, stylesOf, IMPACT_TIERS, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, ARC, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime, mapGates,
 } from '../sim/index.js';
 import * as SIM_C from '../sim/index.js'; // (the rules' constants, for the debug hook's C, through the sim's public surface)
@@ -54,7 +54,7 @@ import { Audio, Music } from './audio.js';
 import {
   canvas, renderer, camera, composer, QUALITY, GFX, applyQuality, setRoom, setStars, setGateColor, setCornerLit, addBeam, addRifleBeam, RIFLE_BEAM, setStarMark, warmScene, addBurst, renderGrenades, beams, emit, ICE, frostBurst, addImpact, setHurtLook,
   updateFx, vmGun, vmLamp, kneeMat, knees, kneeShins, FROZEN_COLOR, renderSoldiers, showPreview, resize, render, clearFx,
-  refreshGiants, drawnBlade, scene, renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, swayViewModel, vmSleeveMat, viewModel, renderLines, renderAimMark, WHIP_GLOW, setArcAlpha, slashFlash, speedFx, renderGiants, giantEvent, renderBlood, bleed, gush, setGore, flingFrom,
+  drawnBlade, UNSEEN, scene, renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, swayViewModel, vmSleeveMat, viewModel, renderLines, renderAimMark, WHIP_GLOW, setArcAlpha, slashFlash, speedFx, renderGiants, giantEvent, renderBlood, bleed, gush, setGore, flingFrom,
 } from './render.js';
 import { placeCrates } from './cratedraw.js';
 import { PICK, pickAt, pickStep, pickName, pickOpen, armsState } from './cratepick.js';
@@ -63,9 +63,7 @@ import { renderLoose, addTake, vmTakeAt } from './render.js';
 import { nearestGiant, setFigureLand } from './giantfig.js';
 import { giantFalloff } from './giantsound.js';
 import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from './juice.js';
-import { RANGE_SCENE, SCENE_LIST, sceneById, makeLog, queue as sbxQueue, queueEdge, take as sbxTake, logCommand, undoLog, undoable, pickLook, hitRow, board, fileName } from './sandbox.js';
-import { makeSandboxPanel } from './sbxpanel.js';
-import { makeLab, labHtml } from './lab.js';
+import { makeFrameLog, makeRec, logCommand, logHash, recording } from './trylog.js';
 
 const $ = id => document.getElementById(id);
 // your side decides which gate is whose: side 0 comes in at +z and attacks -z, side 1 the reverse
@@ -108,8 +106,10 @@ const NOBODY = Object.freeze({}); // who `mine` is with no pilot: equal to no so
 
 /* ================= battle lifecycle ================= */
 const HUNT = { eaten: 0, mine: 0 };
-// the sandbox battle: S its log (sandbox.js makeLog), hits the hit board's lines, last the battle Restart builds again when it is no sandbox, lookT the look-at card's next look
-const SBX = { S: null, hits: [], last: null, lookT: 0, rec: null, lab: null, truth: false }; // the hunt: hunters eaten this battle, and of them you (giantEat's last bite)
+// the staged battle (a scene of src/sim/scenes.js or src/sandbox/cases.js): scene, rec every command your seat was given since it began, feed the scene's own ops still to come; last the battle Restart builds again when it is none
+const SBX = { scene: null, rec: null, feed: null, last: null };
+// the test room's frame log (trylog.js): only a build made for it has one (mise run try), so a released game measures nothing
+const FR = import.meta.env.VITE_TRY ? makeFrameLog() : null;
 const currentDef = () => battleDef(state.training ? 'train' : state.battle);
 // opts.online: { world, pilot } from the room server instead of a world of our own
 // a room a battle may be asked for by name: a development room (the Giants screen, the sandbox) or one of the menus' own (the title's Hull button)
@@ -117,7 +117,7 @@ const roomOpt = m => Object.hasOwn(DEV_MAPS, m) || Object.hasOwn(MAPS, m);
 function startBattle(n, opts = {}) {
   lkStop(); // a replay of the last battle's last freeze gives its world back first
   if (world && world.sandbox && world !== opts.world) sandboxReset(world); // the numbers a sandbox's rule ops wrote go back before anything else is built
-  if (!opts.world) { SBX.S = null; SBX.rec = null; labOff(); } SBX.hits.length = 0; SBX.lookT = 0;
+  if (!opts.world) { SBX.scene = null; SBX.rec = null; SBX.feed = null; } if (FR) FR.clear();
   if (!opts.attract && !opts.online && !opts.world) SBX.last = { n, opts }; // what Restart builds again: the same battle, the same settings
   FX.speed = 0; FX.wind = FX.pull = 0; FX.pulled = false; // a battle never starts with the last one's speed in the view
   if (!opts.giantsGame) giantsOver(); // any battle that is not the giants' game ends it (the title's room, a drill, a sandbox, a room online): the tuning it borrowed goes back first
@@ -557,7 +557,6 @@ function buildCommand() {
   }
   // a mixed battle: your own loadout, sent as the battle starts and again when the pick changes
   { const a = armToSend(world, me(), myPick(SET), armSent); if (a) { c.arm = a; armSent = a; } }
-  if (SBX.S && !state.online && world.sandbox) { const x = sbxTake(SBX.S, world.tick); if (x) Object.assign(c, x); } // what the Sandbox panel asked for: an sbx op list, or the range's arm or sword
   heldMove = Math.hypot(c.move[0], c.move[1]); // (the holder's view turns with the pair while the move keys climb him round: heldView)
   return c;
 }
@@ -677,7 +676,6 @@ function handleEvents() {
   if (P.missAt) { if (cutMet) P.missAt = 0; else if (world.tick >= P.missAt || world.tick < P.missAt - 60) { if (live && world.tick >= P.missAt) hitLabel('Missed', false, true); P.missAt = 0; } }
   for (const e of events) {
     handEvent(HC, e, mine.id, performance.now() / 1000); // your catch, slip and guard, for the cue by the crosshair (handcue.js)
-    if (SBX.S) { if (board(SBX.hits, hitRow(e, world, seatWas != null && world.pilots[seatWas] ? world.pilots[seatWas].soldier.id : mine.id))) SBP.hit(); if (e.type === 'sbx') { if (!e.ok && e.pilot === (seatWas ?? myPilot)) log(e.why, 'gold'); if (e.ok && e.op === 'giant') refreshGiants(world); SBP.tick(); } }
     if (e.giant != null && e.type.startsWith('giant')) giantEvent(e);
     if (e.type.startsWith('giant')) goreEvent(e, mine);
     if (e.type === 'giantEat' && e.part === 'body') { const v = world.soldiers[e.victim]; if (v && v.army.side === mySide()) { HUNT.eaten++; if (v === mine) { HUNT.mine++; giantsDied(); } } } // the last bite: a hunter eaten, for the hunt's objective and end
@@ -932,7 +930,7 @@ const typing = e => e.target && (e.target.tagName === 'INPUT' || e.target.tagNam
 window.addEventListener('keydown', e => {
   setPadMode(false);
   if (typing(e)) { if (e.code === 'Escape' && state.mode === 'settings' && !e.repeat) { e.target.blur(); closeSettings(); } return; } // the lobby's fields, a slider, a preset's name: Esc still backs out of Settings
-  if (e.code === KEY.tune && !e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat) { e.preventDefault(); toggleTune(); return; } // the tuning panel, the Sandbox panel in a sandbox (F2 unless rebound)
+  if (e.code === KEY.tune && !e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat) { e.preventDefault(); toggleTune(); return; } // the tuning panel (F2 unless rebound)
   if (e.code === 'Escape' && TP.open && !e.repeat) { TP.close(); return; }
   if (e.repeat) { if (e.code === KEY.push || e.code === KEY.map || (e.code === KEY.last && state.mode === 'play')) e.preventDefault(); return; }
   // binding a key: the next one pressed is the answer (Esc leaves it as it was)
@@ -1239,9 +1237,9 @@ function placeMarker(el, worldPos, distEl, text) {
   if (pr.z > 1 || x < 0 || x > W || y < 0 || y > Hh) { [x, y] = edgeClamp(pr, W, Hh, 36); el.classList.add('edge'); } else el.classList.remove('edge');
   el.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translate(-50%,-50%)`; distEl.textContent = `${text} ${worldPos.distanceTo(mySoldier().pos).toFixed(0)} m`;
 }
-const compassEl = $('compass');
+const compassEl = $('compass'); let compassW = 0; new ResizeObserver(l => { compassW = l[0].contentRect.width; }).observe(compassEl); // (asked for by the browser when it changes: reading it each time made the page be laid out again)
 function updateCompass() {
-  const s = mySoldier(), f = cameraForward(V3()), r = V3(1, 0, 0).applyQuaternion(camera.quaternion); const W = compassEl.clientWidth || 400;
+  const s = mySoldier(), f = cameraForward(V3()), r = V3(1, 0, 0).applyQuaternion(camera.quaternion); const W = compassW || 400;
   const items = world.flags || world.sv || (world.arena && gravOn()) ? [] : [['Enemy gate', ENEMY_GATE, 'gate'], ['Own gate', OWN_GATE, 'own']]; // flags and the fort replace the gates as landmarks; a fight in a room with gravity takes no gate
   if (world.arena === 'hunt') { const near = (world.giants || []).filter(g => !g.dead).map(g => [g, g.pos.distanceToSquared(s.pos)]).sort((a, b) => a[1] - b[1]).slice(0, 3); for (const [g] of near) items.push([WORDS.hunt.marker, g.pos, 'enemy']); } // the three nearest giants
   for (let t = 0; t < 5; t++) { const alive = ourArmy().toons[t].filter(m => !m.full && m !== s && (!world.arena || m.army.side === mySide())); if (alive.length) { const c = V3(); alive.forEach(m => c.add(m.pos)); c.divideScalar(alive.length); items.push([world.arena ? 'Team' : `S${t + 1}`, c, 'toon']); } }
@@ -1250,7 +1248,7 @@ function updateCompass() {
   const mop = ourArmy().mopUp; if (mop && isActive(mop.enemy)) items.push(['Drifter', mop.enemy.pos, 'enemy']);
   let html = ''; for (let i = -4; i <= 4; i++) html += `<span class="tick" style="left:${50 + i * 11}%"></span>`;
   for (const [name, p, cls] of items) { _v2.subVectors(p, s.pos); const ang = Math.atan2(_v2.dot(r), _v2.dot(f)); if (Math.abs(ang) > Math.PI * 0.55) continue; const x = W / 2 + ang / (Math.PI * 0.55) * (W / 2); html += `<span class="mk ${cls}" style="left:${x.toFixed(0)}px">${name}</span>`; }
-  compassEl.innerHTML = html;
+  if (html !== compassEl.was) compassEl.innerHTML = compassEl.was = html;
 }
 const mapC = $('map'), mapG = mapC.getContext('2d');
 function updateMap() {
@@ -1320,7 +1318,7 @@ function updateAim() {
   if (c.hit && c.t < 90) {
     const friend = c.hit.army === s.army; _hitP.copy(_eye).addScaledVector(_aim, c.t);
     const zone = zoneAlong(c.hit, _hitP, _aim), state_ = c.hit.orb ? (c.hit.full ? 'lit' : 'dark') : c.hit.full ? 'frozen' : zone + (c.hit.fr[zone] ? ' · shielded' : '');
-    tg.className = friend ? 'friend' : 'enemy'; tg.innerHTML = `<b>${c.hit.orb ? 'Target' : label(c.hit)}</b> · ${c.t.toFixed(0)} m · ${friend ? 'friendly' : gs(state_)}`; tg.hidden = false;
+    cls(tg, friend ? 'friend' : 'enemy'); const told = `<b>${c.hit.orb ? 'Target' : label(c.hit)}</b> · ${c.t.toFixed(0)} m · ${friend ? 'friendly' : gs(state_)}`; if (told !== tg.told) tg.innerHTML = tg.told = told; tg.hidden = false;
     cross.classList.toggle('enemy', !friend && !c.hit.full); cross.classList.toggle('friend', friend);
   } else { tg.hidden = true; cross.classList.remove('enemy', 'friend'); }
   { const bl = out ? 0 : boltOf(s), be = $('bolt'); be.classList.toggle('on', bl > 0); if (bl > 0) be.style.setProperty('--c', bl.toFixed(3)); }
@@ -1374,19 +1372,21 @@ function huntCount() { const gs_ = world.giants || [], dead = gs_.filter(g => g.
 const _gm = V3();
 function huntTarget(p) { let best = null, bd = Infinity; for (const g of world.giants || []) { if (g.dead) continue; const d = g.pos.distanceToSquared(p); if (d < bd) { bd = d; best = g; } } return best ? { g: best, at: _gm.copy(best.pos).setY(best.pos.y + best.h * 0.6), d: Math.sqrt(bd) } : null; }
 let hudTick = 0, objTick = 0, trimT = 0;
+// a text or a class written only when it has changed: writing the same one again makes the browser lay the page out again, every frame
+const txt = (el, t) => { t = String(t); if (el.textContent !== t) el.textContent = t; }, cls = (el, c) => { if (el.className !== c) el.className = c; };
 function updateHud(dt) {
   const s = mySoldier(); if (!s) return;
   if (state.practice) { setObjective(WORDS.tutorial.practice, say(WORDS.tutorial.practiceCount, me().stats)); }
   if (world.arena) updateArenaHud(s, dt);
-  else { $('clock').textContent = fmtTime(Math.max(0, world.timeLimit - world.time)); $('cOurs').textContent = countActive(world, mySide()); $('cEnemy').textContent = countActive(world, 1 - mySide()); }
+  else { txt($('clock'), fmtTime(Math.max(0, world.timeLimit - world.time))); txt($('cOurs'), countActive(world, mySide())); txt($('cEnemy'), countActive(world, 1 - mySide())); }
   const map = { sHead: 'head', sTorso: 'torso', sArmL: 'arms', sArmR: 'arms' };
   for (const id in map) $(id).classList.toggle('fz', s.fr[map[id]]);
   const legs = $('sLegs'); legs.classList.toggle('fz', s.fr.legs); legs.classList.toggle('tk', P.tucked && !s.fr.legs);
   legs.setAttribute('y', P.tucked ? '30' : '44'); legs.setAttribute('height', P.tucked ? '18' : '32');
   const grav = world.gravity > 0; // a room with gravity (the forest): the status rows say what is true there, and the two that speak of zero gravity change or go
-  if (statusFlashT > 0) { statusFlashT -= dt; $('contactK').textContent = statusMsg; $('contactV').textContent = ''; }
-  else { const spd = s.vel.length(); $('contactK').textContent = 'Speed'; $('contactV').textContent = spd.toFixed(1) + ' m/s'; }
-  $('contactV').className = s.contact ? '' : 'w'; $('cross').classList.toggle('contact', !!s.contact);
+  if (statusFlashT > 0) { statusFlashT -= dt; txt($('contactK'), statusMsg); txt($('contactV'), ''); }
+  else { const spd = s.vel.length(); txt($('contactK'), 'Speed'); txt($('contactV'), spd.toFixed(1) + ' m/s'); }
+  cls($('contactV'), s.contact ? '' : 'w'); $('cross').classList.toggle('contact', !!s.contact);
   if (s.trimming && s.trim > 0) { trimT -= dt; if (trimT <= 0) { trimT = 0.16; Audio.crawlTick(0.35); } emit(_v.copy(s.pos).addScaledVector(s.up, -0.3), V3(), ICE, 0.1, 0.25, 2, 1.4); }
   // (under gravity no rope is counted: what runs out is the tank the ropes' pull burns, so the row shows that)
   { const lv = $('linesV'), k = lv.previousElementSibling, name = grav ? WORDS.grav.gas : 'Ropes'; if (k.textContent !== name) k.textContent = name;
@@ -1395,20 +1395,20 @@ function updateHud(dt) {
   updateLineMarks(s, dt);
   updateStrikeCue(s);
   updateHint(s); updateHeld(s); updateGunHud(s); updateStrip(s); updateCrateHud(s);
-  $('legsV').textContent = s.fr.legs ? (world.blades.some(b => b.state === 'in' && b.in === s && b.part === 'legs') ? 'Blade in them' : gs('Frozen')) : P.tucked ? 'Tucked' : 'OK'; $('legsV').className = s.fr.legs ? 'f' : '';
+  txt($('legsV'), s.fr.legs ? (world.blades.some(b => b.state === 'in' && b.in === s && b.part === 'legs') ? 'Blade in them' : gs('Frozen')) : P.tucked ? 'Tucked' : 'OK'); cls($('legsV'), s.fr.legs ? 'f' : '');
   if (isTouch) touchButtons(s);
-  $('bladeV').textContent = s.zombie ? 'Claws' : s.stowed ? 'Hands free' : s.carry ? 'Flag in hand' : s.hold ? 'Carrying body' : s.blade ? (s.hand === 'blade' ? bladeWord(world.twin ? swordsWord(s.blade2 ? 2 : 1) : 'In hand', s.style, swingOn()) : 'Away') : 'None'; $('bladeV').className = s.blade || s.zombie || s.carry || s.stowed ? 'f' : 'w';
+  txt($('bladeV'), s.zombie ? 'Claws' : s.stowed ? 'Hands free' : s.carry ? 'Flag in hand' : s.hold ? 'Carrying body' : s.blade ? (s.hand === 'blade' ? bladeWord(world.twin ? swordsWord(s.blade2 ? 2 : 1) : 'In hand', s.style, swingOn()) : 'Away') : 'None'); cls($('bladeV'), s.blade || s.zombie || s.carry || s.stowed ? 'f' : 'w');
   // a phone's buttons go by what is carried (style.css body[data-arms]): in a mixed battle that is this suit's own loadout, not the room's
   if (isMixed(world) && s.arms && document.body.dataset.arms !== s.arms) document.body.dataset.arms = s.arms;
   // the weapon line: only where the loadout carries an M24 or grenades, and it says which, and how many
-  { const k = kitLine(world, me(), s), row = $('kitRow'); row.hidden = !k || !!s.zombie; if (k) { const t = say(WORDS.arm.kit, k), v = $('kitV'); if (v.textContent !== t) { v.textContent = t; $('kitK').textContent = WORDS.arm.kitLabel; } } }
+  { const k = kitLine(world, me(), s), row = $('kitRow'); row.hidden = !k || !!s.zombie; if (k) { const t = say(WORDS.arm.kit, k), v = $('kitV'); if (v.textContent !== t) { v.textContent = t; txt($('kitK'), WORDS.arm.kitLabel); } } }
   { const kind = carries(world, 'm24', s) ? 'm24' : grenadesOf(world, s) ? 'grenade' : null, row = $('armRow'), gun = gunOf(world, s); row.hidden = !gun && (!kind || !!s.zombie);
-    if (gun) { const st = gunState(gun), t = say(WORDS.arm.mg.line, st), v = $('armV'); $('armK').textContent = WORDS.arm.mg.label; if (v.textContent !== t) v.textContent = t; v.className = st.warn ? 'w' : 'f'; }
+    if (gun) { const st = gunState(gun), t = say(WORDS.arm.mg.line, st), v = $('armV'); txt($('armK'), WORDS.arm.mg.label); if (v.textContent !== t) v.textContent = t; v.className = st.warn ? 'w' : 'f'; }
     else if (!row.hidden) { const t = kind === 'm24' ? say(WORDS.arm.m24, { inHand: s.hand === 'm24', bolt: boltOf(s) > 0, scoped: P.scopeK > SCOPE.ring }) : say(WORDS.arm.grenade, { n: s.grenades || 0, inHand: s.hand === 'grenade' }), v = $('armV');
-      $('armK').textContent = WORDS.arm.label[kind]; if (v.textContent !== t) v.textContent = t; v.className = kind === 'grenade' && !s.grenades ? 'w' : s.hand === kind ? 'f' : ''; } }
+      txt($('armK'), WORDS.arm.label[kind]); if (v.textContent !== t) v.textContent = t; v.className = kind === 'grenade' && !s.grenades ? 'w' : s.hand === kind ? 'f' : ''; } }
   const g = world.gates[mySide()];
   for (let i = 0; i < 4; i++) $('cn' + i).classList.toggle('on', g.corners[i]);
-  const nOn = g.corners.filter(Boolean).length; $('ritualState').textContent = g.armed ? 'Go through' : `${nOn} / 4`; $('ritual').classList.toggle('armed', g.armed);
+  const nOn = g.corners.filter(Boolean).length; txt($('ritualState'), g.armed ? 'Go through' : `${nOn} / 4`); $('ritual').classList.toggle('armed', g.armed);
   const em = $('enemymark'), mop = ourArmy().mopUp;
   if (world.arena) arenaMarkers(s);
   else {
@@ -1424,12 +1424,12 @@ function updateHud(dt) {
     fb.firstChild.textContent = gs(s.full ? 'FROZEN' : 'ARMS FROZEN');
     if (world.arena) {
       $('takeHint').hidden = true; const meter = $('frzMeter');
-      if (s.respawnAt != null) { $('frzSmall').textContent = 'back' + ` in ${Math.max(0, s.respawnAt - world.time).toFixed(1)} s`; meter.hidden = true; }
-      else if (world.sv && !s.zombie) { $('frzSmall').textContent = gs(s.reviveT > 0 ? 'a friend is thawing you' : 'a friend can thaw you'); meter.hidden = !(s.reviveT > 0); meter.firstChild.style.width = `${clamp(s.reviveT / REVIVE_TIME, 0, 1) * 100}%`; }
-      else { $('frzSmall').textContent = ''; meter.hidden = true; }
+      if (s.respawnAt != null) { txt($('frzSmall'), 'back' + ` in ${Math.max(0, s.respawnAt - world.time).toFixed(1)} s`); meter.hidden = true; }
+      else if (world.sv && !s.zombie) { txt($('frzSmall'), gs(s.reviveT > 0 ? 'a friend is thawing you' : 'a friend can thaw you')); meter.hidden = !(s.reviveT > 0); meter.firstChild.style.width = `${clamp(s.reviveT / REVIVE_TIME, 0, 1) * 100}%`; }
+      else { txt($('frzSmall'), ''); meter.hidden = true; }
     } else {
       const ready = canTakeover(world, myPilot), next = ready && takeoverCandidates(world, myPilot)[0];
-      $('takeHint').hidden = !next; if (next) $('takeHint').textContent = say(WORDS.hud.takeOver, { who: label(next) });
+      $('takeHint').hidden = !next; if (next) txt($('takeHint'), say(WORDS.hud.takeOver, { who: label(next) }));
     }
   }
   updateAim();
@@ -1705,7 +1705,7 @@ function lkCost(t0) { const c = LK.cost, d = performance.now() - t0; c.ms += d; 
 // a battle starts: the record begins again (kept for a battle somebody plays or watches, never behind a menu), and the last battle's plan and clip are let go
 function lkBegin(opts) {
   LK.plan = null; LK.due = false; LK.shown = false; LK.clip = null; CLIP.note = ''; LK.cost.ms = LK.cost.n = LK.cost.max = 0;
-  recordBegin(LK.rec, state.attract ? null : world, opts.online ? net && net.config : ownConfig(world));
+  recordBegin(LK.rec, state.attract ? null : world, opts.online ? net && net.config : ownConfig(world), !!opts.staged);
 }
 // the battle is over: the replay is due at the next frame (not here: this is reached from inside a tick, and the ticks of this frame are still to run on the battle's own world)
 function lkEnd() { if (!LK.rec.on) return; recordEnd(LK.rec, world); LK.due = true; }
@@ -1714,7 +1714,7 @@ function lkDue() {
   LK.due = false; if (state.mode !== 'outro') return;
   // a battle of your own stops at the hit that ended it: a second more of it is stepped here, unseen and unheard, so the replay has what came of the hit. A room online has stopped already.
   // (not while a check holds the clock: it asked for no tick it did not step itself)
-  if (!state.online && !manual && LK.rec.kill) for (let i = 0, n = Math.round(LASTKILL.after * 60); i < n; i++) { step(world); recordEvents(LK.rec, drainEvents(world), world); recordTick(LK.rec, world); }
+  if (!state.online && !manual && LK.rec.kill) for (let i = 0, n = Math.round(LASTKILL.after * 60); i < n; i++) { if (SBX.feed && world.sandbox) SBX.feed(world); step(world); recordEvents(LK.rec, drainEvents(world), world); recordTick(LK.rec, world); }
   recordClose(LK.rec); LK.plan = replayPlan(LK.rec);
   if (LK.plan && lkAuto()) lkPlay(true);
 }
@@ -1764,6 +1764,7 @@ function lkCamera(dt) {
 function lkSkip(e) {
   if (state.mode !== 'replay' || !LK.play) return;
   if (e.type === 'keydown' && (e.repeat || e.ctrlKey || e.metaKey || e.altKey || /^(Shift|Control|Alt|Meta|F\d+)/.test(e.code))) return;
+  if (e.target.closest && e.target.closest('[data-over]')) return; // (the test room's own buttons, over the game)
   e.preventDefault(); e.stopPropagation(); if (performance.now() - LK.t0 > 350) lkDone();
 }
 window.addEventListener('keydown', lkSkip, true); window.addEventListener('click', lkSkip, true);
@@ -1986,13 +1987,13 @@ let last = performance.now(), acc = 0, manual = false, fpsN = 0, fpsT = 0, fps =
 let tap = null, drawHook = null, seatWas = null; // the debug hook's: a listener round every tick, and the seat a pilot left to watch his own battle
 function simStep() {
   const seat0 = world.pilots[seatWas ?? myPilot], held = seat0 && seat0.consumed ? seat0.cmd : null; // what your seat holds from the last tick, for the sandbox's log
+  if (SBX.feed && world.sandbox) SBX.feed(world); // the scene's own ops go first on their tick, before your command, as a replay gives them: a key let go on that very tick must mean the same in both
   if (me()) setCommand(world, myPilot, buildCommand());
-  else if (SBX.S && seatWas != null) { const x = sbxTake(SBX.S, world.tick), p = world.pilots[seatWas]; if (x && p) setCommand(world, seatWas, { q: p.cmd.q, aim: p.cmd.aim, ...x }); } // watching your own sandbox: the panel's ops still go in your seat's command
   for (const m of world.soldiers) (m.ppos || (m.ppos = V3())).copy(m.pos);
   const tp = world.pilots[seatWas ?? myPilot];
-  // a sandbox keeps the commands your seat was given, by their ticks (the log: each one that changed what the seat held; a recording: every one): with the scene it is the whole battle, for undo, a saved scene (the log) and a recording (sbxRecord)
-  if (world.sandbox && tp && !tp.consumed) { if (SBX.S && !state.online) logCommand(SBX.S, world.tick, seatWas ?? myPilot, tp.cmd, held); if (SBX.rec) SBX.rec.log.push({ t: world.tick, p: seatWas ?? myPilot, c: { ...tp.cmd } }); }
-  if (tap) tap(world, 0); if (SBX.lab) SBX.lab.tick(world, 0); TP.before(world, tp); step(world); if (tap) tap(world, 1); if (SBX.lab) SBX.lab.tick(world, 1); TP.after(world, tp); // (the tuning's jump and score after the tap: a replay writes its edit before the next tick)
+  // a staged battle keeps the commands your seat was given, each that changed what the seat held: with the scene they are the whole battle (trylog.js)
+  if (SBX.rec && world.sandbox && tp && !tp.consumed) logCommand(SBX.rec, world.tick, seatWas ?? myPilot, tp.cmd, held);
+  if (tap) tap(world, 0); TP.before(world, tp); step(world); if (tap) tap(world, 1); if (SBX.rec && world.sandbox) logHash(SBX.rec, world, stateHash); if (FR) FR.tick(); TP.after(world, tp); // (the tuning's jump and score after the tap: a replay writes its edit before the next tick)
   handleEvents();
   if (LK.rec.on && !LK.play) { const t0 = performance.now(); recordTick(LK.rec, world); lkCost(t0); }
   if (state.mode === 'play') tutorialStep(STEP);
@@ -2011,7 +2012,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   if (viewStale) fitView();
   keepAwake(state.mode === 'play' || state.mode === 'intro');
-  const gap = (now - last) / 1000, dt = Math.min(gap, 0.1); last = now;
+  const gap = (now - last) / 1000, dt = Math.min(gap, 0.1); last = now; if (FR) FR.begin(gap * 1000);
   // a phone draws the battle behind its menus at about 30 fps; the sim below keeps its time either way
   const calm = isTouch && state.attract, skip = calm && !drawAttract(now - GFX.lastDraw); if (!skip) GFX.lastDraw = now;
   // fps is the display's rate, every frame counted, drawn or not, and a long hitch counted at its real length. A gap over a second (boot, waking the phone) is no measured second: it only starts the count again
@@ -2043,9 +2044,13 @@ function frame(now) {
   bind(world); // the hands find the surfaces they hold with the sim's own geometry queries
   // the hand and the guard by the crosshair (handcue.js): read here, before the view model takes its reach; drawn after the camera has moved
   const hcOn = !!s && !freecam && !state.watching && !state.paused && state.mode === 'play' && !LK.play && isActive(s); if (hcOn) handTick(HC, s, bodyInReach(s), guardHeld(), performance.now() / 1000, !world.gravity && world.loose && world.loose.length && canPick(s) ? looseNear(s, LOOSE.reach, world) : null); else HC.grab = HC.guard = 'off';
+  if (FR) FR.mark('rules');
   let animT = performance.now();
+  // in your own eyes the suits behind you are not posed. Any other camera (watching, a replay, the film's, a grip's, your free look) sees them all
+  if (s !== UNSEEN.who) { UNSEEN.who = s; UNSEEN.wait = 3; } else if (UNSEEN.wait > 0) UNSEEN.wait--; // (another body, another place: the last frame's camera says nothing about this one)
+  UNSEEN.on = !UNSEEN.wait && state.mode === 'play' && !!s && !freecam && !state.attract && !state.watching && !LK.play && !CLIP.rec && !drawHook && !(GRIP_CAM.k > 0);
   renderSoldiers(world, state.mode === 'play' || state.mode === 'intro' ? s : null, state.attract || state.watching || LK.play ? null : mySide(), P.selected, dt);
-  ANIM.ms += performance.now() - animT; ANIM.n++;
+  ANIM.ms += performance.now() - animT; ANIM.n++; if (FR) FR.mark('suits');
   if (world.giants) { renderGiants(world, s, dt); const ng = s && (state.mode === 'play' || state.mode === 'outro') && !state.paused ? nearestGiant(world, s.pos) : null, n = ng ? ng.near : 0; Audio.giantBreath(n * n, ng && ng.g ? panOf(giantHead(ng.g)) : 0, ng && ng.g ? ng.g.size : 1); dreadEl().style.opacity = (n * n * 0.85).toFixed(3); }
   else if (dreadDiv) { dreadDiv.style.opacity = 0; Audio.giantBreath(0); } // (the figures first: a blade in a giant is drawn on its figure)
   renderBlades(world, dt); renderGrenades(world, dt); renderLoose(world, dt); renderFlags(world); renderGuns(scene, world, camera, s && !freecam && !state.watching && state.mode === 'play' ? s : null); if (world.vents) pulseVents();
@@ -2064,14 +2069,15 @@ function frame(now) {
   { const a = P.lineAim, on = s && !freecam && markShown({ playing: state.mode === 'play', watching: state.watching, paused: state.paused, hint: SET.lineHint, aim: a }), at = on && a.body !== s && (a.body ? a.body.rpos || a.body.pos : a.at); // the rope's mark, on what a rope would catch (a body is followed as it moves)
     renderAimMark(at || null, at ? markSize(camera.position.distanceTo(at)) : 0); }
   drawHandCue(HC, hcOn, camera, performance.now() / 1000);
+  if (FR) FR.mark('hud');
   bladeAir(now);
   ribbons = renderLines(world, state.mode === 'play' && !freecam ? s : null); Audio.wind(FX.wind, FX.pull, gravOn() && (state.mode === 'play' || state.mode === 'outro'));
   updateFx(LK.play ? dt * LK.play.rate : dt); // (slowed with the replay: a beam is still there to be seen)
-  if (SBX.S && TP.open && (SBX.lookT -= dt) <= 0) lookAtNow();
-  if (SBX.lab) drawLab();
-  if (drawHook && world && !skip) drawHook(world); // the sword lab's overlay (lab.js), laid on just before the picture is drawn
+  if (FR) FR.mark('effects');
+  if (drawHook && world && !skip) drawHook(world); // a tool's own hook, just before the picture is drawn
   // (asked again here: the cut is made further up in this very frame, and its first picture is the one that must wait)
-  if (!skip && bootDrawn && !(REEL.hold && state.attract && state.mode !== 'play') && !(performance.now() < FX.holdUntil)) { const rt0 = performance.now(); render(); if (CLIP.rec) clipFrame(); const rms = +(performance.now() - rt0).toFixed(1); if (REEL.timing) { REEL.timing.drawMs = rms; REEL.timing.programs[2] = renderer.info.programs ? renderer.info.programs.length : 0; REEL.timing = null; } if (!titleShown) { const B = REEL.times.boot; if (!titleFrames) { B.draw1Ms = rms; B.draw1At = +rt0.toFixed(0); } else { B.draw2Ms = rms; B.litAt = +performance.now().toFixed(0); B.programs = renderer.info.programs ? renderer.info.programs.length : 0; } if (++titleFrames >= 2) { titleShown = true; $('title').classList.add('lit'); $('title').classList.remove('now'); } } } // a hold (a giant cut down): the last picture stays up while everything else runs on
+  if (!skip && bootDrawn && !(REEL.hold && state.attract && state.mode !== 'play') && !(performance.now() < FX.holdUntil)) { const rt0 = performance.now(); if (FR && FR.timer) FR.timer.begin(); render(); if (FR && FR.timer) FR.timer.end(); if (CLIP.rec) clipFrame(); const rms = +(performance.now() - rt0).toFixed(1); if (REEL.timing) { REEL.timing.drawMs = rms; REEL.timing.programs[2] = renderer.info.programs ? renderer.info.programs.length : 0; REEL.timing = null; } if (!titleShown) { const B = REEL.times.boot; if (!titleFrames) { B.draw1Ms = rms; B.draw1At = +rt0.toFixed(0); } else { B.draw2Ms = rms; B.litAt = +performance.now().toFixed(0); B.programs = renderer.info.programs ? renderer.info.programs.length : 0; } if (++titleFrames >= 2) { titleShown = true; $('title').classList.add('lit'); $('title').classList.remove('now'); } } } // a hold (a giant cut down): the last picture stays up while everything else runs on
+  if (FR) { FR.mark('draw'); FR.end(state.mode === 'play' && !state.paused && !manual); }
 }
 // the first picture is drawn: the title's logo and menu come in with it. Play is lit again, because a button not yet shown could not take the light when the title was set up
 // (the menu comes up at once, over a dark still of the room (style.css, `#title:not(.lit)`): the first picture builds every material and takes most of a second. The still gives way
@@ -2113,90 +2119,41 @@ function spectateOwn(on) {
 function tuneOk() { return !!world && world.gravity > 0 && !state.online && !state.attract; }
 // a battle of your own, with gravity or without: the tucked legs' shield is tuned in both (tune.js WEIGHTLESS_CARDS). A lesson is not one (tune.js ownBattle)
 function tuneOwn() { return !!world && ownBattle(state); }
-const sbxOn = () => !!SBX.S && !!world && world.sandbox && !state.online;
-const TP = makeTuner({ world: () => world, gore: () => { setGore(SET.gore); syncSettingsUI(); }, ok: tuneOk, own: tuneOwn, panel: () => tuneOwn() || sbxOn(), watching: () => state.watching, watch: spectateOwn, next: d => cycleFollow(d), free: () => toggleFree(), freeOn: () => !!V.free,
+// (while the last freeze is shown again the battle's own world is put by: it is still the battle)
+const sbxWorld = () => LK.real || world, sbxOn = () => !!SBX.scene && !!sbxWorld() && sbxWorld().sandbox && !state.online;
+const TP = makeTuner({ world: () => world, gore: () => { setGore(SET.gore); syncSettingsUI(); }, ok: tuneOk, own: tuneOwn, panel: tuneOwn, watching: () => state.watching, watch: spectateOwn, next: d => cycleFollow(d), free: () => toggleFree(), freeOn: () => !!V.free,
   sideName: side => { const a = world && world.armies.find(a => a.side === side); return a ? a.short : ['Kestrel', 'Condor'][side]; },
-  closed: () => { SBP.show(false); if (state.mode === 'play' && !state.paused && !state.watching) { $('lockhint').hidden = isTouch || input.pad || !!document.pointerLockElement || P.dragLook; focusGame(); } } });
+  closed: () => { if (state.mode === 'play' && !state.paused && !state.watching) { $('lockhint').hidden = isTouch || input.pad || !!document.pointerLockElement || P.dragLook; focusGame(); } } });
 // the default preset (Settings → Presets, ★): what a battle of your own starts with, from the first one after a reload
 TP.set(PRESET.startVals());
 // F2: the Feel tab at the side, the battle beside it, held until you let it run. Elsewhere one line says where it works
 function toggleTune() {
   if (TP.open) { TP.close(); return; }
   if (state.mode !== 'play' && state.mode !== 'pause') return;
-  if (!tuneOwn() && !sbxOn()) { if (state.mode === 'play' && !state.watching) log(WORDS.tune.off, 'gold'); return; }
+  if (!tuneOwn()) { if (state.mode === 'play' && !state.watching) log(WORDS.tune.off, 'gold'); return; }
   if (state.mode === 'pause') { state.paused = false; state.mode = 'play'; showOnly(null); }
-  // the tuning holds the battle as it opens; the sandbox keeps it running (its own Hold holds it)
-  TP.held = !sbxOn(); P.charge = null; P.bladeHold = null; keys.clear(); tuckUp(); $('lockhint').hidden = true;
+  TP.held = true; P.charge = null; P.bladeHold = null; keys.clear(); tuckUp(); $('lockhint').hidden = true;
   if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) { } }
-  TP.openPanel(); SBP.show(sbxOn()); Audio.click();
+  TP.openPanel(); Audio.click();
 }
 
-/* ================= the sandbox (sandbox.js: its logic; sbxpanel.js: the panel) ================= */
-// A sandbox battle is a scene (src/sim/scenes.js, or the range) and the log of what you changed in it. Restart, undo and a loaded file build the world
-// again from those by the rules' own replay: this page never edits the world, it only puts the panel's ops in your command
-const _lkE = [0, 0, 0], _lkD = [0, 0, -1], _pk = { kind: null, id: -1, d: 0 }, _sd = V3();
-// a world of a scene entered as the battle of your own: soon (a restart, an undo, a scene from the panel) straight into play, else with its intro
-function enterSandbox(w, S, soon) {
-  const same = !!SBX.S && SBX.S.scene === S.scene, truth = same ? SBX.truth : S.scene.group === 'lab'; // the lab's truth: kept through a restart or an undo, else on in the lab's scenes only
-  SBX.rec = null; SBX.S = S; startBattle(S.scene.world.battle ?? 0, { world: w }); if (soon) skipIntro(); setTruth(truth);
+/* ================= staged battles (scenes.js, cases.js) ================= */
+// A staged battle is a scene and the commands your seat was given in it: it is built, restarted and replayed by the rules' own replay, and this page never edits the world
+function enterScene(scene, soon = true) {
+  const w = playScene(scene, [], { old: sbxWorld() && sbxWorld().sandbox ? sbxWorld() : null }); drainEvents(w); // (what happened before you came in is over: not ten seconds of shots and sounds in your first frame)
+ 
+  startBattle(scene.world.battle ?? 0, { world: w, staged: scene.id.startsWith('case-') }); SBX.scene = scene; SBX.rec = makeRec(); SBX.feed = sceneFeeder(scene); if (soon) skipIntro();
   const s = mySoldier(); if (soon && s && s.pos.lengthSq() > 250 * 250) spectateOwn(true); // a scene that holds your seat out of the way is watched
-  if (TP.open) SBP.show(true);
 }
-function startSandbox(id = 'range') { const sc = sceneById(id) || RANGE_SCENE; enterSandbox(playScene(sc, [], { old: world && world.sandbox ? world : null }), makeLog(sc), false); }
-function sbxSend(op) { if (!sbxOn()) return; sbxQueue(SBX.S, op); if (TP.held) simStep(); } // held: one tick, so what was asked for is there to see
-function sbxEdge(k, v) { if (!sbxOn()) return; queueEdge(SBX.S, k, v); if (TP.held) simStep(); }
-// Restart on the spot: a sandbox from its scene; any other battle of your own built again with the same settings. Never online
+function loadScene(id) { const sc = typeof id === 'string' ? SCENE[id] : id; if (!sc || state.online) return; if (state.watching) spectateOwn(false); enterScene(sc); }
+// Restart on the spot: a staged battle from its scene; any other battle of your own built again with the same settings. Never online
 function restartOnSpot() {
   if (state.online || state.attract || !world) return; if (state.watching) spectateOwn(false);
-  if (sbxOn()) { const sc = SBX.S.scene; enterSandbox(restartScene(sc, world), makeLog(sc), true); log(WORDS.sbx.restart, 'gold'); return; }
+  if (sbxOn()) { enterScene(SBX.scene); lockMouse(); return; }
   if (!SBX.last) return; const { n, opts } = SBX.last; startBattle(n, opts); skipIntro(); lockMouse();
 }
-// Undo: the world as it is now without your last change, you where your own moves put you (the rules' replay of the log; a long one takes a moment).
-// In a scene that has run longer than the log keeps your moves (sandbox.js LOG.ticks) it is the scene from its start, and a line says so
-function undoOnSpot() {
-  if (!sbxOn() || !undoable(SBX.S)) return; const S = SBX.S; SBP.setBusy(WORDS.sbx.rebuilding);
-  setTimeout(() => { const { w, own } = undoLog(S, world); enterSandbox(w, S, true); SBP.setBusy(''); if (!own) log(WORDS.sbx.undoFar, 'gold'); }, 30);
-}
-function loadScene(id) { const sc = sceneById(id); if (!sc || state.online) return; enterSandbox(playScene(sc, [], { old: world && world.sandbox ? world : null }), makeLog(sc), true); }
-// Save: the scene and your changes as a recording (scenes.js recordScene: its seed, its config and the log, with the hashes that prove a replay), to a file
-function saveScene() {
-  if (!sbxOn()) return; const S = SBX.S, { rec } = recordScene(S.scene, S.log, { tick: world.tick });
-  const a = document.createElement('a'), url = URL.createObjectURL(new Blob([JSON.stringify(rec)], { type: 'application/json' })); a.href = url; a.download = fileName(S.scene.id, world.tick); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
-}
-function loadRecording(text, name) {
-  let rec = null; try { rec = JSON.parse(text); } catch { } const sc = isSceneRecording(rec) && sceneOfRecording(rec);
-  if (!sc) { log(WORDS.sbx.bad, 'gold'); return; }
-  const r = replayScene(rec, { old: world && world.sandbox ? world : null }), S = makeLog(sc); S.log = rec.log.slice(); enterSandbox(r.w, S, true);
-  log(r.ok ? WORDS.sbx.loaded({ name }) : WORDS.sbx.diverged({ t: r.diverged }), 'gold');
-}
-// the sword lab's truth (lab.js): the blade as the rules test it, drawn over the game, and a readout of each swing. A switch in the World tab; on by itself in the lab's scenes.
-// Built again with each world (the overlay lives in the scene the world is drawn in)
-function labOff() { if (SBX.lab) SBX.lab.dispose(); SBX.lab = null; $('sbxLab').hidden = true; delete $('sbxLab').dataset.html; }
-function setTruth(on) { labOff(); SBX.truth = !!on && sbxOn(); if (SBX.truth) SBX.lab = makeLab(window.__holdthat); SBP.render(); }
-function drawLab() {
-  const el = $('sbxLab'), me = mySoldier() || (seatWas != null && world.pilots[seatWas] ? world.pilots[seatWas].soldier : null), html = labHtml(SBX.lab, me ? me.id : -1, WORDS.sbx.lab);
-  el.hidden = false; if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
-}
-// a recording of the sandbox: start builds the scene again and keeps every command your seat is given from then on; stop gives the scene, the seed, that log
-// and the hashes that prove its replay (scenes.js recordScene), and says whether the replay is the battle that was played (the last hash against this world's)
-function sbxRecord(what) {
-  if (!sbxOn()) return null;
-  if (what === 'start') { const sc = SBX.S.scene; enterSandbox(restartScene(sc, world), makeLog(sc), true); SBX.rec = { log: [], since: world.tick }; return { ok: true }; }
-  const R = SBX.rec; if (!R) return null; SBX.rec = null;
-  const { rec } = recordScene(SBX.S.scene, R.log, { tick: world.tick }), same = rec.hashes[rec.hashes.length - 1][1] === stateHash(world);
-  return { rec: { ...rec, situation: SBX.S.scene.id, when: new Date().toISOString(), device: `${innerWidth}x${innerHeight} ${isTouch ? 'touch' : input.pad ? 'pad' : 'keyboard'}` }, same };
-}
-// the look-at card: what is under the crosshair, ten times a second while the panel is open
-function lookAtNow() {
-  SBX.lookT = 0.1; camera.getWorldPosition(_cp); camera.getWorldDirection(_sd); _lkE[0] = _cp.x; _lkE[1] = _cp.y; _lkE[2] = _cp.z; _lkD[0] = _sd.x; _lkD[1] = _sd.y; _lkD[2] = _sd.z;
-  const s = mySoldier() || (seatWas != null && world.pilots[seatWas] ? world.pilots[seatWas].soldier : null); SBP.lookAt(pickLook(world, _lkE, _lkD, 150, s ? s.id : -1, _pk));
-}
-const SBP = makeSandboxPanel({ world: () => world, me: () => mySoldier() || (seatWas != null && world && world.pilots[seatWas] ? world.pilots[seatWas].soldier : null),
-  eye: o => { camera.getWorldPosition(_cp); o[0] = _cp.x; o[1] = _cp.y; o[2] = _cp.z; return o; }, dir: o => { camera.getWorldDirection(_sd); o[0] = _sd.x; o[1] = _sd.y; o[2] = _sd.z; return o; },
-  send: sbxSend, edge: sbxEdge, tuner: TP, restart: restartOnSpot, truth: () => SBX.truth, setTruth, undo: undoOnSpot, step: () => { if (sbxOn()) simStep(); }, canUndo: () => !!SBX.S && undoable(SBX.S) > 0,
-  scene: () => SBX.S ? SBX.S.scene.id : null, loadScene, save: saveScene, load: loadRecording,
-  style: () => SET.style, setStyle: st => { SET.style = st; saveSettings(); }, styleOn: () => styleMine(), get hits() { return SBX.hits; },
-  sideName: side => { const a = world && world.armies.find(a => a.side === side); return a ? a.short : ['Kestrel', 'Condor'][side]; }, watching: () => state.watching, watch: () => spectateOwn(!state.watching) });
+// what has been played since the scene began, as a recording src/sim/scenes.js replays; null in any other battle
+const sceneRecording = () => sbxOn() && SBX.rec ? recording(SBX.scene, SBX.rec, sbxWorld(), stateHash) : null;
 
 /* ================= screens ================= */
 const screens = ['title', 'modes', 'pause', 'end', 'settings', 'mp', 'giants', 'help', 'news'];
@@ -2212,7 +2169,7 @@ function togglePause(force) {
   { const eye = document.querySelector('#pause .eyebrow'), w = state.watching; eye.textContent = w ? WORDS.pause.eyebrowWatching : WORDS.pause.eyebrow; eye.hidden = !eye.textContent; document.querySelector('#pause h2').textContent = w ? WORDS.pause.headingWatching : WORDS.pause.heading; }
   $('quitBtn').textContent = state.watching || state.online ? WORDS.pause.leaveRoom : WORDS.pause.leave;
   $('pauseGiants').hidden = !(state.giantsGame && GI.shown); // the giants' menu, once it has been seen
-  $('restartBtn').hidden = state.online || (state.watching && seatWas == null); $('sbxPanelBtn').hidden = !sbxOn(); // restart: a battle of your own only; the panel: a sandbox's
+  $('restartBtn').hidden = state.online || (state.watching && seatWas == null); // restart: a battle of your own only
   $('pauseLine').textContent = state.watching ? say(WORDS.pause.watching, {}, isTouch ? 'touch' : 'key') : state.online ? WORDS.pause.online : WORDS.pause.alone;
   // a pause that did not come from Esc (gamepad Start, a lost tab) must still free the mouse, or Resume cannot be clicked
   if (state.paused && document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) { } }
@@ -2255,10 +2212,7 @@ $('trainMenu').addEventListener('click', () => { Audio.init(); Audio.click(); co
 $('trainBtn').addEventListener('click', () => { Audio.init(); Audio.click(); startBattle('train'); lockMouse(); });
 $('practiceBtn').addEventListener('click', () => { Audio.init(); Audio.click(); startBattle('train', { practice: true }); lockMouse(); });
 $('helpBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openHelp('title'); });
-// the Sandbox: a battle of your own in the white weapons range, changed from inside by the Sandbox panel (F2)
-$('sandboxBtn').addEventListener('click', () => { Audio.init(); Audio.click(); startSandbox('range'); lockMouse(); });
 $('restartBtn').addEventListener('click', () => { Audio.click(); restartOnSpot(); });
-$('sbxPanelBtn').addEventListener('click', () => { Audio.click(); toggleTune(); });
 $('pauseHelp').addEventListener('click', () => { Audio.click(); openHelp('pause'); });
 $('helpClose').addEventListener('click', () => { Audio.click(); closeHelp(); });
 $('newsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openNews(); });
@@ -2271,7 +2225,7 @@ $('watchPlayers').addEventListener('click', e => { toggleWatchList(); e.target.b
 $('watchMenu').addEventListener('click', e => { togglePause(true); e.target.blur(); });
 // the training's end leads on to Modes, as it was last left; Play again starts the same battle at once
 $('nextBtn').addEventListener('click', () => { Audio.click(); openModes(); });
-$('retryBtn').addEventListener('click', () => { Audio.click(); if (state.online) { backToLobby(); return; } if (state.training) { startBattle('train', { practice: state.practice }); lockMouse(); } else if (isArena(state.battle)) { startBattle(state.battle, { side: state.side, ...(state.field || {}), ...(world.botRespawn != null ? { botRespawn: world.botRespawn } : {}), ...(state.nades ? { grenades: true } : {}), giantsGame: state.giantsGame }); lockMouse(); } else { startBattle(state.battle); lockMouse(); } });
+$('retryBtn').addEventListener('click', () => { Audio.click(); if (sbxOn()) { restartOnSpot(); return; } if (state.online) { backToLobby(); return; } if (state.training) { startBattle('train', { practice: state.practice }); lockMouse(); } else if (isArena(state.battle)) { startBattle(state.battle, { side: state.side, ...(state.field || {}), ...(world.botRespawn != null ? { botRespawn: world.botRespawn } : {}), ...(state.nades ? { grenades: true } : {}), giantsGame: state.giantsGame }); lockMouse(); } else { startBattle(state.battle); lockMouse(); } });
 $('menuBtn').addEventListener('click', () => { Audio.click(); toTitle(); });
 const sideNames = mode => ARENA_SIDES[mode] || [OUR_ARMY.short, 'Condor'];
 /* ================= the giants' game: a game of its own in the rooms with gravity (giantsgame.js, field.js) =================
@@ -2753,17 +2707,15 @@ window.__holdthat = {
   // the title's showreel: playing (a clip's world is the one behind the menu), clip (which, -1 for none), clips (their ticks), kind, on, look (the shot the camera is on; null while the ordinary
   // orbit films), tick, ready (the next clip's world has reached its start), jump(n) (clip n at once, to film each on its own; false off the title)
   get reel() { const R = REEL, sh = R.on ? R.shot : null, g = R.rig, id = s => (s ? s.id : null); return { playing: R.on, clip: R.on ? R.i : -1, clips: R.clips.map(c => ({ from: c.from, to: c.to, star: c.star })), kind: sh ? g.kind : null, on: sh ? id(g.on) : null, look: sh ? id(g.look) : null, planned: sh ? sh.kind : null, why: sh ? g.why : null, safe: sh ? g.safe : null, times: R.times, tick: world ? world.tick : 0, ready: !!(R.next && R.next.ready), jump: reelJump }; },
-  // for the workbench (the sandbox page). tap(fn): fn(world, 0) just before every tick of this page's own world and fn(world, 1) just after it, before its events are drained; null takes it away
+  // tap(fn): fn(world, 0) just before every tick of this page's own world and fn(world, 1) just after it, before its events are drained; null takes it away
   tap(fn) { tap = typeof fn === 'function' ? fn : null; },
-  // the sword lab: onDraw(fn) calls fn(world) each frame after the soldiers are posed and before the picture is drawn (null takes it away); drawnBlade(i, hand) is the blade soldier i was drawn with;
-  // C is this page's copy of the rules' constants and sim the rules' own blade helpers, so the lab asks the rules and never copies them. A built page has no /src/ to import, so the workbench reads them here
-  onDraw(fn) { drawHook = typeof fn === 'function' ? fn : null; }, drawnBlade, scene, viewModel, C: SIM_C, sim: { bladePose, bladePoseAt, swordOf, hitR },
+  // for tools that measure the blade and the film's: onDraw(fn) calls fn(world) each frame after the soldiers are posed and before the picture is drawn (null takes it away); drawnBlade(i, hand) is the blade soldier i was drawn with;
+  // C is this page's copy of the rules' constants and sim the rules' own blade helpers, so a tool asks the rules and never copies them. A built page has no /src/ to import, so they are read here
+  onDraw(fn) { drawHook = typeof fn === 'function' ? fn : null; }, drawnBlade, unseen: UNSEEN, scene, viewModel, C: SIM_C, sim: { bladePose, bladePoseAt, swordOf, hitR },
   // watch a battle of your own with the game's watching camera, and take your seat back. While you watch, your suit gets no command: it is as a watcher has it, no pilot on this page
   spectate: spectateOwn, tune: TP, toggleTune, restart: restartOnSpot,
-  // the sandbox battle, for the tools (tools/bench.mjs through the relay, tools/sandbox-check.cjs, tools/bench-check.cjs): start(scene id) as the title does, load(scene id) straight into play,
-  // send(op), undo(), restart(), record('start' | 'stop') (stop gives { rec, same }), truth(on) the sword lab, scenes (every scene's id), scene (the one in play), S (its log), lab, panel
-  sandbox: { start: startSandbox, send: sbxSend, undo: undoOnSpot, load: loadScene, restart: restartOnSpot, record: sbxRecord, truth: setTruth, scenes: SCENE_LIST.map(s => s.id),
-    get on() { return sbxOn(); }, get scene() { return SBX.S ? SBX.S.scene.id : null; }, get recording() { return SBX.rec ? world.tick - SBX.rec.since : 0; }, get S() { return SBX.S; }, get lab() { return SBX.lab; }, panel: SBP },
+  // the staged battles, for the tools: load(a scene's id, or a scene) straight into play, scenes (the rules' ids), scene (the one in play), recording() what was played in it
+  sandbox: { load: loadScene, scenes: SCENES.map(s => s.id), recording: sceneRecording, get on() { return sbxOn(); }, get scene() { return SBX.scene ? SBX.scene.id : null; } },
   follow(id) { const s = world && world.soldiers[id]; if (s) follow(s); }, cycleFollow, toggleFree, // the watching camera's own moves
   step(n = 1) { for (let i = 0; i < n; i++) simStep(); },
   // the last freeze's replay (lastkill.js): skipReplay() ends the one that is playing (true if one was), watchReplay() plays it from the end screen, saveClip() presses Save the clip;
@@ -2779,8 +2731,8 @@ window.__holdthat = {
   freecam(p, t) { freecam = p ? { p: V3(...p), t: V3(...t) } : null; },
   get wakeLock() { return wakeLock; }, camera, renderer, composer, beams, Music, Audio, stateHash: () => stateHash(world), get lastShot() { return lastShot; },
 };
-// a link that names a sandbox scene opens it, with the tuning numbers it names: #sandbox=forest&g=14, as the tuning panel's Copy link gives it
+// a link that names a scene opens it, with the tuning numbers it names: #sandbox=forest&g=14, as the tuning panel's Copy link gives it
 // (after the title's first frames: a room built before the first picture is drawn compiles its instanced materials wrong)
-{ const q = new URLSearchParams(location.hash.slice(1)), id = q.get('sandbox'); if (id && sceneById(id)) requestAnimationFrame(() => requestAnimationFrame(() => { loadScene(id); const k = readKnobs(x => q.get(x)); if (Object.keys(k).length) TP.set({ ...TP.vals, ...k }); })); }
-// the workbench's relay (tools/bench-relay.mjs, `mise run sandbox`): development only, so no build holds it
-if (import.meta.env.DEV) import('./benchlink.js').then(m => m.connectBench(window.__holdthat, { say: t => log(t, 'gold') })).catch(() => { });
+{ const q = new URLSearchParams(location.hash.slice(1)), id = q.get('sandbox'); if (id && Object.hasOwn(SCENE, id)) requestAnimationFrame(() => requestAnimationFrame(() => { loadScene(id); const k = readKnobs(x => q.get(x)); if (Object.keys(k).length) TP.set({ ...TP.vals, ...k }); })); }
+// the test room (tryroom.js, mise run try): only its own build has it
+if (import.meta.env.VITE_TRY) import('./tryroom.js').then(m => m.startTryRoom({ b: window.__holdthat, frames: FR, hz: () => screenHz(0), lockMouse, isTouch, say: t => log(t, 'gold') }));

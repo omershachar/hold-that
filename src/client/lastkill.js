@@ -22,9 +22,10 @@ export function makeRecord(K = LASTKILL) {
 }
 // a battle starts: the ring is emptied, and kept only if the battle can be shown again. A sandbox is the owner's own bench and is left alone; a room with giants in it cannot be
 // redrawn from snapshots, which have no giants in them; the training has no last freeze worth the name
-export function recordBegin(R, world, config) {
+// (staged: a moment of the test room is played as a battle is, so it carries what a battle carries, this record's cost too)
+export function recordBegin(R, world, config, staged = false) {
   R.snaps.fill(null); R.ev.fill(null); R.head = R.count = R.evHead = R.evCount = 0; R.last = -1; R.kill = null; R.end = -1; R.over = false; R.config = config;
-  R.on = !!world && !!config && !world.sandbox && !world.training && !(world.giants && world.giants.length);
+  R.on = !!world && !!config && (!world.sandbox || staged) && !world.training && !(world.giants && world.giants.length);
 }
 // the config a battle of your own is rebuilt from: what a room online sends in `start`, and the one thing a room cannot be asked for, a field with its giants left out
 export const ownConfig = w => ({ battle: w.battle, diff: w.diffIdx, seed: w.seed, team: w.team, map: w.map, arms: w.arms, lines: w.lines, swing: w.swing, ...(w.cfgGiants === false ? { giants: false } : {}) });

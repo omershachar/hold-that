@@ -12,7 +12,7 @@ export const ACTIONS = [
     ['last', 'Last weapon: the one you held before this one', 'Tab'], ['nade', 'Throw a grenade, without changing weapons', 'KeyV'], ['throw', 'Throw the blade', 'KeyT'], ['style', 'Blade style: fast, medium, strong (experimental: real swing)', 'KeyN']]],
   ['Orders', [['follow', 'Follow me', 'KeyZ'], ['hold', 'Hold that star', 'KeyX'], ['gate', 'Rush the gate', 'KeyG'], ['spread', 'Spread out', 'KeyB'], ['lock', 'Lock on me: fly as one block', 'KeyL'],
     ['squad1', 'Your orders go to squad 1', 'Digit5'], ['squad2', 'Your orders go to squad 2', 'Digit6'], ['squad3', 'Your orders go to squad 3', 'Digit7'], ['squad4', 'Your orders go to squad 4', 'Digit8'], ['squad5', 'Your orders go to squad 5', 'Digit9'], ['squadAll', 'Your orders go to every squad', 'Digit0']]],
-  ['View', [['help', 'The key card: every key at a glance, over the battle. Again, or held and let go, puts it away', 'KeyH'], ['map', 'Tactical map', 'Backquote'], ['mute', 'Sound on or off', 'KeyM'], ['tune', 'Sandbox and tuning panel', 'F2'], ['restart', 'Restart on the spot (a battle of your own)', 'Backspace']]],
+  ['View', [['help', 'The key card: every key at a glance, over the battle. Again, or held and let go, puts it away', 'KeyH'], ['map', 'Tactical map', 'Backquote'], ['mute', 'Sound on or off', 'KeyM'], ['tune', 'Tuning panel', 'F2'], ['restart', 'Restart on the spot (a battle of your own)', 'Backspace']]],
 ];
 // what the real swing adds (an experiment): listed and bindable only where the swing is on
 export const SWING_ACTIONS = ['style'];

@@ -1169,54 +1169,6 @@ body.tuning #watchbar{left:calc((100vw - var(--tune-w)) / 2);max-width:calc(100v
 @media (max-height:500px){body.tuning{--tune-w:min(400px,52vw)}}
 @media (max-width:640px) and (orientation:portrait){body.tuning{--tune-w:0px}body.tuning #watchbar{bottom:calc(62vh + 8px)}}
 /* a phone on its side keeps the left half for the battle; a phone upright gives the panel the lower part of the screen */
-/* the Sandbox panel (sbxpanel.js): the tuning panel grown into tabs of big tiles while a sandbox battle runs; a row for time, restart and undo pinned at its foot;
-   the look-at card over the room, for what is under the crosshair. Light type on the panel's steel throughout */
-.tunebox .sbx-tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:var(--sp-3) 0 var(--sp-2)}
-.tunebox .sbx-tabs button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;border:1px solid var(--line);background:var(--panel);color:var(--dim);font-family:var(--display);font-weight:700;font-size:var(--fs-d1);letter-spacing:var(--ls-2);text-transform:uppercase}
-.tunebox .sbx-tabs button[aria-selected="true"]{color:var(--text);border-color:var(--sel-line);box-shadow:var(--sel-ring)}
-.tunebox .sbx-tabs svg.ico,.tunebox .sbx-tile svg.ico,.tunebox .sbx-chip svg.ico{--c:var(--ice);width:22px;height:22px}
-.tunebox .sbx-sec{margin:0 0 var(--sp-3)}
-.tunebox .sbx-sec h4{font-family:var(--display);font-weight:700;font-size:var(--fs-d2);letter-spacing:var(--ls-3);text-transform:uppercase;color:var(--dim);margin:0 0 var(--sp-1)}
-.tunebox .sbx-row{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 4px}
-.tunebox .sbx-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px}
-.sbx-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:64px;padding:8px 4px;border:1px solid var(--edge);background:var(--panel);color:var(--text);font-family:var(--display);font-weight:700;font-size:var(--fs-d1);letter-spacing:var(--ls-2);text-transform:uppercase;text-align:center;line-height:1.1}
-.sbx-tile:hover:not(:disabled){border-color:var(--ice);color:var(--ice-hi)}
-.sbx-tile[aria-pressed="true"]{border-color:var(--gold);color:var(--gold)}
-.sbx-tile:disabled{opacity:.45;cursor:default}
-.sbx-chip{display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:4px 10px;border:1px solid var(--edge);background:var(--panel);color:var(--text);font-size:var(--fs-small);letter-spacing:var(--ls-3);text-transform:uppercase}
-.sbx-chip[aria-pressed="true"]{background:var(--sel-fill);box-shadow:var(--sel-ring);border-color:var(--ours)}
-.sbx-chip.face svg.ico{--c:#f2a0a0;width:20px;height:20px}
-.sbx-chip[data-side="0"]{border-left:4px solid var(--ours)}.sbx-chip[data-side="1"]{border-left:4px solid var(--enemy)}
-.tunebox .lens .sbx-chip{flex-direction:column;align-items:stretch;min-width:58px}
-.tunebox .lens .sbx-chip i{display:block;height:3px;width:var(--l);background:var(--ice)}
-.tunebox .sbx-note{color:var(--dim);font-size:var(--fs-note);margin:var(--sp-1) 0}
-.tunebox .sbx-scenes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px}
-.sbx-scene{padding:6px 8px;min-height:40px;border:1px solid var(--line);border-left:3px solid var(--edge);background:var(--panel);color:var(--text);font-size:var(--fs-note);text-align:left;line-height:1.25}
-.sbx-scene:hover{border-left-color:var(--ice)}.sbx-scene[aria-pressed="true"]{border-color:var(--ours);border-left-color:var(--gold);box-shadow:var(--sel-ring)}
-.sbx-hits{width:100%;border-collapse:collapse;font-size:var(--fs-note)}
-.sbx-hits th{color:var(--dim);font-weight:400;text-align:left;font-size:var(--fs-micro);letter-spacing:var(--ls-4);text-transform:uppercase;padding:2px 4px;border-bottom:1px solid var(--edge)}
-.sbx-hits td{padding:3px 4px;border-bottom:1px solid var(--line);color:var(--text)}
-.sbx-hits td[data-bite="Cut"]{color:var(--gold)}.sbx-hits td[data-bite="Glance"]{color:var(--dim)}.sbx-hits td[data-bite="Shot"]{color:var(--ice)}
-.tunebox .sbx-foot{position:sticky;bottom:calc(-20px - env(safe-area-inset-bottom,0px));margin:var(--sp-3) calc(-1 * var(--gutter-r)) 0 calc(-1 * var(--sp-4));padding:var(--sp-2) var(--gutter-r) calc(var(--sp-2) + env(safe-area-inset-bottom,0px)) var(--sp-4);background:var(--plate-bar);border-top:1px solid var(--edge)}
-.tunebox .sbx-time{display:flex;flex-wrap:wrap;gap:4px;align-items:stretch}
-.tunebox .sbx-time .sbx-tile{min-height:46px;min-width:54px;flex:1;padding:4px;font-size:var(--fs-small)}
-.tunebox .sbx-time .sbx-chip{min-width:40px;justify-content:center;font-size:var(--fs-d1)}
-#sbxLook{position:fixed;z-index:24;left:calc((100vw - min(440px,44vw)) / 2);top:calc(50% + 36px);transform:translateX(-50%);min-width:200px;max-width:min(320px,90vw);padding:var(--sp-2) var(--sp-3);background:var(--plate-bar);border:1px solid var(--edge);border-left:4px solid var(--ice);color:var(--text);font-family:var(--mono);font-size:var(--fs-small)}
-#sbxLook[data-kind="giant"]{border-left-color:#f2a0a0}#sbxLook[data-kind="target"]{border-left-color:#a8865a}
-#sbxLook .sbx-name{display:block;font-family:var(--display);font-size:var(--fs-d3);letter-spacing:var(--ls-2);text-transform:uppercase;margin-bottom:var(--sp-1)}
-#sbxLook .sbx-row{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:4px}
-#sbxLook .sbx-k{color:var(--dim);text-transform:uppercase;letter-spacing:var(--ls-3);margin-right:2px}
-#sbxLook svg.ico{width:18px;height:18px;fill:none;stroke:var(--ice);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-#sbxLook .face svg.ico{stroke:#f2a0a0}
-@media (max-width:640px) and (orientation:portrait){#sbxLook{left:50%;top:calc(8px + env(safe-area-inset-top,0px))}}
-/* the sword lab's readout (lab.js): top left over the game, under the HUD's corner; never takes a click */
-#sbxLab{position:fixed;z-index:23;left:calc(12px + env(safe-area-inset-left,0px));top:96px;width:min(460px,calc(100vw - min(440px,44vw) - 36px));max-height:40vh;overflow:hidden;padding:var(--sp-2) var(--sp-3);background:var(--plate-bar);border:1px solid var(--edge);border-left:4px solid #ff1fd2/* off-token: the overlay's own magenta (lab.js TRUE) */;color:var(--text);font-family:var(--mono);font-size:var(--fs-small);line-height:1.35;pointer-events:none}
-#sbxLab[hidden]{display:none}
-#sbxLab .gap{margin:0 0 4px}#sbxLab ol{margin:4px 0 0;padding-left:18px}#sbxLab .sub{margin:4px 0 0;color:var(--dim)}
-/* a phone: under the hint lines and clear of the touch controls (upright, above the turn note; sideways, above the Throw button) */
-@media (max-width:640px) and (orientation:portrait){#sbxLab{top:128px;left:8px;width:calc(100vw - 16px);max-height:150px;font-size:11px}}
-@media (max-height:480px){#sbxLab{top:110px;left:8px;width:min(330px,40vw);max-height:80px;padding:4px 8px;font-size:10px;line-height:1.25}#sbxLab .sub{display:none}}
-@media (max-height:500px){.tunebox .sbx-tabs{margin:4px 0}.tunebox .sbx-tabs button{padding:3px 2px;font-size:var(--fs-small)}.sbx-tile{min-height:48px}#sbxLook{left:calc((100vw - min(400px,52vw)) / 2);top:calc(40px + env(safe-area-inset-top,0px))}}
 @media (max-height:500px){#tune{width:min(400px,52vw);padding-top:calc(6px + env(safe-area-inset-top,0px))}#tune h2{font-size:24px/* off-scale: 24px */}#tune .ctl{margin:4px 0}#tune .tune-tabs{margin:6px 0 4px;padding-top:6px}#tune .seg button{min-height:26px;padding:3px 8px}#tune .say{font-size:var(--fs-d1)}#tune .tune-tabs button{font-size:var(--fs-note);padding:4px 7px}}
 @media (max-width:640px) and (orientation:portrait){#tune{top:auto;left:0;width:auto;height:62vh;border-left:0;border-top:1px solid var(--edge)}}
 body.touch .tunebox .tk input{min-height:40px}

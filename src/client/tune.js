@@ -1,9 +1,9 @@
 // Tuning a room with gravity: the numbers a battle of your own can change while it runs, in plain words, in cards, with what
 // each set of numbers comes to (a fall, a rope's pull, a tank). No DOM in here and nothing imported: the game's panel
-// (tunepanel.js), the workbench's relay and replay (tools/bench-*.mjs) and node --test all use it.
+// (tunepanel.js), the replay (tools/bench-replay.mjs) and node --test all use it.
 //
 // A knob is { key, card, label, tip, min, max, step, at, show, more }.
-//   key: its name in a link, a copied line and "bench set"; a number of GRAV keeps GRAV's own name.
+//   key: its name in a link and a copied line; a number of GRAV keeps GRAV's own name.
 //   at 'GRAV.pull': a number of one of the sim's data tables (TABLES), written in this page's copy of the rules only;
 //   at 'world.gravity': the running world's own gravity; at 'bots': every bot's level
 //   (ai.level, which the rules read; at its default nothing is written and the world's difficulty decides, as before).
@@ -150,7 +150,7 @@ export function tally(score, e, sideOf) {
 }
 // 'g 14 · pull 55', for a status line
 export const knobText = vals => KNOBS.filter(k => vals[k.key] != null).map(k => `${k.key} ${vals[k.key]}`).join(' · ');
-// 'g=14 pull=55': the changed set as one line, to paste to an agent or after "node tools/bench.mjs set"
+// 'g=14 pull=55': the changed set as one line, to paste to an agent
 export const knobLine = vals => KNOBS.filter(k => vals[k.key] != null).map(k => `${k.key}=${vals[k.key]}`).join(' ');
 // a line like that read back, kept inside the ranges; what is not a knob or not a number is left out
 export const readLine = text => readKnobs(k => { const m = String(text || '').match(new RegExp(`(?:^|[\\s&?#])${k}=([^\\s&]+)`)); return m ? m[1] : null; });

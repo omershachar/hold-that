@@ -42,7 +42,7 @@ export const WORDS = {
   // index.html names the entry (data-w="pause.resume") and carries the same words, for the moment before main.js fills it in. One action has one name on every screen:
   // Start, Back, Main menu, Play again, Resume, Leave room. "Back to the room" and "Back to Multiplayer" say where they go, which is not where Play again goes
   // name: the game's name, in the two words the wordmark colours apart; joined by a space, it is the page's title. This is the one place it is written for the game's own screens
-  title: { name: ['Hold', 'That'], play: 'Play', modes: 'Modes', multiplayer: 'Multiplayer', training: 'Training', first: 'First flight', tutorial: 'Full training', practice: 'Practice', help: 'Help', settings: 'Settings', sandbox: 'Sandbox' },
+  title: { name: ['Hold', 'That'], play: 'Play', modes: 'Modes', multiplayer: 'Multiplayer', training: 'Training', first: 'First flight', tutorial: 'Full training', practice: 'Practice', help: 'Help', settings: 'Settings' },
   // Modes: the one screen a single-player battle is set up on: a card a mode, a card a room, and the few choices left, with Start always live.
   // A fight's name is the rules' own (MODES); the two cards the rules have no one name for are named here. Every number in a line comes from the rules' tables (setupscreen.js, chooser.js)
   modes: {
@@ -181,29 +181,7 @@ export const WORDS = {
     watching: { key: `The battle goes on. ${FIXED.pause} to go back.`, pad: `The battle goes on. ${FIXED.pause} to go back.`, touch: 'The battle goes on. Tap outside to go back.' },
     online: 'The battle goes on. You hold still.',
     alone: 'The battle waits for you.',
-    restart: 'Restart', sandbox: 'Sandbox panel',
-  },
-  // the Sandbox panel (sbxpanel.js): tabs of tiles, few words. The Rules tab is the Feel cards (tune)
-  sbx: {
-    heading: 'Sandbox', tabs: { spawn: 'Spawn', rules: 'Rules', world: 'World', scenes: 'Scenes', weapons: 'Weapons' },
-    giant: 'Giant', bot: 'Bot', target: 'Target', weapon: 'Sword', place: 'Place where I look', size: 'Size', fury: 'Fury', side: 'Side', level: 'Level',
-    sizes: ['8 m', '15 m', '25 m'], furies: ['Calm', 'Hungry', 'Mad'], levels: ['Easy', 'Even', 'Hard'], sides: ['Ours', 'Theirs'], still: 'Still', mover: 'Mover',
-    gravity: 'Gravity', gravities: ['Off', 'Low', 'Forest', 'Heavy'], watch: 'Watch the bots',
-    hold: 'Hold', run: 'Run', half: '½', quarter: '¼', step: 'Step', restart: 'Restart', undo: 'Undo', rebuilding: 'Rebuilding…', undoFar: 'Undone from the start of the scene: it has run too long to keep your own moves',
-    save: 'Save to a file', load: 'Load a file', loaded: a => `Loaded: ${a?.name ?? 'a scene'}`, bad: 'Not a scene file', diverged: a => `Replayed, but it went its own way at tick ${a?.t ?? '?'}`,
-    arms: { twin: 'Two swords', blades: 'One sword', guns: 'Gun', standard: 'Gun and sword', sniper: 'Sniper', grenadier: 'Grenadier' }, sword: 'Sword length', style: 'Style', styles: { fast: 'Fast', medium: 'Medium', strong: 'Strong' },
-    hits: 'Last hits', hitHead: 'What|Where|m/s|Bite|Came to', noHits: 'Hit something: it shows here.',
-    hit: { target: 'Target', bot: 'Bot', giant: 'Giant', cut: 'Cut', glance: 'Glance', shot: 'Shot', clash: 'Clash', froze: 'Frozen', held: 'Stood', none: '—', out: 'Out', won: 'Won', lost: 'Lost', down: 'Down', hangs: 'Arm hangs', lame: 'Lamed',
-      part: { arms: 'Arm', arm: 'Arm', legs: 'Legs', body: 'Body', head: 'Head', torso: 'Body', nape: 'Nape', knee: 'Knee', blade: 'Blade' } },
-    look: { giant: a => `Giant · ${a?.size ?? '?'} m`, bot: a => `Bot · ${a?.side ?? ''}`, target: 'Target', freeze: 'Freeze', thaw: 'Thaw', remove: 'Remove', give: 'Give' },
-    count: a => `${a?.giants ?? 0} giants · ${a?.bots ?? 0} bots · ${a?.targets ?? 0} targets · tick ${a?.tick ?? 0}`,
-    noGiant: 'Giants stand only where there is gravity.', online: 'The sandbox is a battle of your own.',
-    // the sword lab's truth (lab.js): its switch in the World tab, and its readout over the game
-    truth: 'Truth', lab: {
-      you: 'You', suit: a => `Suit ${a?.id ?? '?'}`, none: 'No swing yet.',
-      swinging: a => `${a?.who ?? '?'}: drawn point ${a?.tick ?? '?'} m from the rules' this tick (${(a?.ahead ?? 0) >= 0 ? `${a?.ahead ?? 0} m ahead` : `${-a.ahead} m behind`}), ${a?.between ?? '?'} m from the nearest pose between ticks; reach drawn ${a?.drawnReach ?? '?'} m, rules ${a?.rulesReach ?? '?'} m`,
-      held: a => `${a?.who ?? '?'} holding: the rules have only the grip; drawn point ${a?.drawnReach ?? '?'} m from it, rules' reach ${a?.rulesReach ?? '?'} m`, noBlade: a => `${a?.who ?? '?'} holding: no blade drawn`,
-    },
+    restart: 'Restart',
   },
   // the Launch Room: a step is its title (t) and what to do (s). a: min (the slowest swing), whipMin, whipWindow, round (the room)
   // the first flight: a new player's first Play. A step is a title of at most four words (t) and one line of at most 60 characters that begins with the control (s);
@@ -438,7 +416,7 @@ export const WORDS = {
     under: a => a && a.v != null ? `< ${a.v} m/s · ${a.h} m` : '<', from: a => a && a.v != null ? `${a.v} m/s · ${a.h} m` : '',
     off: 'Tune works in your own battles.',
     run: 'Running', held: 'Paused', speed: 'Full speed|Half|Quarter', watch: 'Watch the bots', watching: 'Watching', prev: 'Previous', next: 'Next', free: 'Free camera',
-    score: 'Score', scoreRow: 'Hits|Downs|Fell', copyLink: 'Copy sandbox link',
+    score: 'Score', scoreRow: 'Hits|Downs|Fell', copyLink: 'Copy link',
   },
 };
 /* The key card (Help), and the one list of what a player can do: every action once, with the two or three words that say what it does.
@@ -484,7 +462,7 @@ export const KEYCARD = [
     { id: 'pause', does: 'pause' },
     { id: 'mute', name: 'Sound', does: 'sound on or off' },
     { id: 'restart', name: 'Restart', does: 'restart', if: 'own' },
-    { id: 'tune', name: 'Sandbox', does: 'sandbox panel', if: 'own' },
+    { id: 'tune', name: 'Tuning', does: 'tuning panel', if: 'own' },
   ]],
 ];
 // the rows of Settings > Keys that are one of several on the card: the four of the move keys, the two ropes, the two rolls

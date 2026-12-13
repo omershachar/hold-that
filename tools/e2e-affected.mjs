@@ -29,7 +29,6 @@ const RULES = [
   [/^src\/client\/(keys|input|touch|pad)\w*\.js$/, ['pad', 'touch', 'desktop']],
   [/^src\/client\/(main|words|settings|presets|tune|tunepanel|juice|news|score|coach|firstflight|giantsgame|field|logo)\.js$|^src\/client\/style\.css$/, ['flow', 'desktop', 'smoke']],
   [/^src\/client\/audio\.js$/, ['smoke']],
-  [/^(src\/sandbox\/|sandbox\.html)/, ['sandbox', 'smoke']],
 ];
 const git = (...a) => { try { return execFileSync('git', a, { encoding: 'utf8' }).split('\n').filter(Boolean); } catch { return []; } };
 const files = [...new Set([...git('diff', '--name-only', `${base}...HEAD`), ...git('diff', '--name-only', 'HEAD'), ...git('ls-files', '--others', '--exclude-standard')])];
@@ -45,8 +44,8 @@ for (const s of suites) console.log(`  ${s.padEnd(8)} ${why[s] ? why[s].slice(0,
 if (!suites.length) { console.log('no browser suite touched: npm test is enough'); process.exit(0); }
 if (dry) process.exit(0);
 
-// how one suite runs alone: the desktop checks through e2e.cjs with no suite after them; the sandbox through its own check (its own dev server)
-const cmd = s => s === 'desktop' ? ['tools/e2e.cjs', url] : s === 'sandbox' ? ['tools/sandbox-check.cjs'] : [`tools/e2e-${s}.cjs`, url];
+// how one suite runs alone: the desktop checks through e2e.cjs with no suite after them
+const cmd = s => s === 'desktop' ? ['tools/e2e.cjs', url] : [`tools/e2e-${s}.cjs`, url];
 const out = path.join('clips', 'runs'); fs.mkdirSync(out, { recursive: true });
 const runOne = s => new Promise(res => {
   const log = path.join(out, `affected-${s}.log`), fd = fs.openSync(log, 'w'), t0 = Date.now();

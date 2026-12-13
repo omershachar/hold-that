@@ -43,7 +43,7 @@ Report: the form in your agent file, under 200 words.
 - `:8790` is the owner's live game: nothing tests, films or kills there. `mise run up`, `down`, `rollback`, `ship`, `share` only when he asks; a release only when he asks (`.claude/skills/release-by-hand/SKILL.md`).
 - The network is metered: no installs, no downloads, light research.
 - Your own gates are `timeout 180 npm test` and the smoke check (the `run-one-suite` skill). CI is `mise run ci pr/<n>`, on this machine, before a merge: say its three results in the PR. GitHub runs nothing by itself (the owner, 2026-12-08: local CI is "the end solution and the only solution"); do not propose its runners or a bigger Actions budget.
-- One browser job at a time on this machine (checks, clips, the audit, the sandbox check), and `uptime` first: three at once pushed the load past 40 and none finished. A brief cannot serialise agents: you start the next one when the last has ended.
+- One browser job at a time on this machine (checks, clips, the audit, the test room's check), and `uptime` first: three at once pushed the load past 40 and none finished. A brief cannot serialise agents: you start the next one when the last has ended.
 - In the brief's Verify line, name the smallest set of checks that would catch a mistake. A claim you inherit ("believed fixed") is run again before you build on it.
 - Agents cannot merge here: the permission classifier refuses `gh pr merge`. Do not work around it; leave the PR open and list it.
 - Do not stop to ask the owner. What needs his eye or his decision is prepared, verified and listed.

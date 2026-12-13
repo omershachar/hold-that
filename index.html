@@ -163,13 +163,12 @@
         <button class="menu-item sub" id="practiceBtn" data-w="title.practice">Practice</button>
       </div>
       <button class="menu-item" id="settingsBtn" data-w="title.settings">Settings</button>
-      <!-- the giants' game is off the menu (the owner, 2026-12-10): its button stays, hidden, for the tools that start it; the sandbox reaches its screen -->
+      <!-- the giants' game is off the menu (the owner, 2026-12-10): its button stays, hidden, for the tools that start it -->
       <button class="menu-item apart" id="giantsBtn" data-w="giants.button" hidden>Giants</button>
     </nav>
   </div>
   <div class="title-strip">
     <button id="helpBtn" data-w="title.help">Help</button>
-    <button id="sandboxBtn" data-w="title.sandbox">Sandbox</button>
     <button class="version" id="newsBtn"><span id="gameVersion"></span> · <b data-w="news.open">What's new</b></button>
     <span class="update" id="updateBox" hidden><span id="updateNote" aria-live="polite" hidden></span><button id="updateBtn" hidden></button></span>
   </div>
@@ -278,13 +277,11 @@
     <div class="eyebrow" data-w="pause.eyebrow">Hold position</div>
     <h2 data-w="pause.heading">Paused</h2>
     <p class="dim" id="pauseLine">Your body keeps drifting. The battle does not.</p>
-    <div class="actions"><button class="btn" id="resumeBtn" data-w="pause.resume">Resume</button><button class="btn ghost" id="pauseSettings" data-w="pause.settings">Settings</button><button class="btn ghost" id="pauseSound" data-w="sound.on">Sound: on</button><button class="btn ghost" id="quitBtn" data-w="pause.leave">Main menu</button><button class="btn ghost" id="pauseHelp" data-w="pause.help">Help</button><button class="btn ghost" id="restartBtn" data-w="pause.restart">Restart</button><button class="btn ghost" id="pauseGiants" data-w="giants.change" hidden>Change the hunt</button><button class="btn ghost" id="sbxPanelBtn" data-w="pause.sandbox" hidden>Sandbox panel</button></div>
+    <div class="actions"><button class="btn" id="resumeBtn" data-w="pause.resume">Resume</button><button class="btn ghost" id="pauseSettings" data-w="pause.settings">Settings</button><button class="btn ghost" id="pauseSound" data-w="sound.on">Sound: on</button><button class="btn ghost" id="quitBtn" data-w="pause.leave">Main menu</button><button class="btn ghost" id="pauseHelp" data-w="pause.help">Help</button><button class="btn ghost" id="restartBtn" data-w="pause.restart">Restart</button><button class="btn ghost" id="pauseGiants" data-w="giants.change" hidden>Change the hunt</button></div>
   </div>
 </div>
 <!-- the tuning panel (tunepanel.js builds what is inside): the right side of the screen, the battle beside it -->
 <aside id="tune" hidden aria-label="Tuning"></aside>
-<!-- the sword lab's readout (the Sandbox panel's Truth): how far the drawn blade is from the rules' blade, and what each swing did -->
-<div id="sbxLab" hidden aria-label="Sword lab readout"></div>
 
 <div id="mp" class="overlay" hidden>
   <div class="plate wide">

@@ -360,16 +360,13 @@ async function flowChecks({ browser, check, watch }) {
     await flown.context().close(); await app.close();
   }
 
-  /* ---------- the sandbox: Title > Sandbox is the range, F2 its panel; a giant spawned from it is gone after Restart (the key) ---------- */
+  /* ---------- a staged battle (the test room's, the tools'): loaded straight into play, and Restart on the spot (the key) builds it again ---------- */
   {
     const { app, url } = await serve(), page = await open(url);
-    await page.click('#title #sandboxBtn'); await until(page, () => __holdthat.state.mode === 'intro' || __holdthat.state.mode === 'play'); await page.evaluate(() => { __holdthat.skipIntro(); if (document.pointerLockElement) document.exitPointerLock(); });
-    const range = await page.evaluate(() => ({ arena: __holdthat.world.arena, sandbox: __holdthat.world.sandbox, giants: __holdthat.world.giants.filter(g => !g.gone).length }));
-    await page.keyboard.press('F2'); const opened = await until(page, () => !!document.querySelector('#tune:not([hidden]) #sbxGiant'));
-    await page.click('#tune #sbxGiant'); const spawned = await until(page, n => __holdthat.world.giants.filter(g => !g.gone).length === n + 1, 30000, range.giants);
-    // (a restart is a new world, which stays; its first thirty ticks do not wait to be looked at)
-    await page.evaluate(() => { window.__was = __holdthat.world; }); await page.keyboard.press('Backspace'); const restarted = await until(page, n => __holdthat.state.mode === 'play' && __holdthat.world !== window.__was && __holdthat.world.sandbox && __holdthat.world.giants.filter(g => !g.gone).length === n, 30000, range.giants);
-    check('sandbox: the title\'s Sandbox starts the range as a sandbox battle, F2 opens its panel, a giant placed from it stands in the room, and Restart on the spot takes it away', range.arena === 'range' && range.sandbox && opened && spawned && restarted, { range, opened, spawned, restarted });
+    await page.evaluate(() => { const b = __holdthat; b.sandbox.load(b.sandbox.scenes[0]); if (document.pointerLockElement) document.exitPointerLock(); }); const loaded = await until(page, () => __holdthat.state.mode === 'play' && __holdthat.sandbox.on && __holdthat.sandbox.scene === __holdthat.sandbox.scenes[0]);
+    await page.evaluate(() => { window.__was = __holdthat.world; }); await page.keyboard.press('Backspace'); const restarted = await until(page, () => __holdthat.state.mode === 'play' && __holdthat.world !== window.__was && __holdthat.sandbox.on, 30000);
+    const released = await page.evaluate(() => !document.getElementById('tryList') && !window.__try && !document.getElementById('sandboxBtn'));
+    check('a staged battle: loaded straight into play, Restart on the spot builds it again, and the released game has no test room in it', loaded && restarted && released, { loaded, restarted, released });
     await page.context().close(); await app.close();
   }
   if (process.env.ONLY === 'tune') return;

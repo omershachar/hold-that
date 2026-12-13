@@ -88,6 +88,17 @@ async function renderChecks({ browser, url, check, watch }) {
     check('render: on the calm title the frame after a draw is skipped, unless the quality or the size just changed', none === 0 && quality === 1 && size === 1, { none, quality, size });
     await ctx.close(); }
 
+  /* ---------- a suit that is not posed because it is out of the picture is out of the picture ---------- */
+  { const ctx = await browser.newContext({ viewport: { width: 960, height: 540 } }), page = await ctx.newPage(); watch(page); await page.goto(url); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 90000 });
+    const r = await page.evaluate(() => new Promise(done => { const b = __holdthat, V = b.camera.position.constructor; b.startBattle(0); b.skipIntro(); let n = 0, wrong = 0, left = 0, seen = 0, turn = 0; const f = new V(), was = new V(), v = new V(), r = new V();
+      const look = () => { b.camera.getWorldDirection(f); if (n > 1) turn = Math.max(turn, f.angleTo(was) * 57.3); was.copy(f); b.camera.updateMatrixWorld(); const t = Math.tan(b.camera.fov * Math.PI / 360);
+        // (a suit is a ball of 1.4 m: in the picture when any of it is. Its place in the camera's own axes against the picture's four sides)
+        for (const s of b.world.soldiers) { if (s.pilot != null || !s.anim) continue; const on = s.anim.unseen; if (on) left++; else seen++; if (!on) continue; v.copy(s.rpos || s.pos).applyMatrix4(b.camera.matrixWorldInverse); const z = -v.z + 1.4; if (z > 0 && Math.abs(v.x) - 1.8 < z * t * b.camera.aspect && Math.abs(v.y) - 1.8 < z * t) wrong++; }
+        n++; if (n < 240) { b.look(n % 80 < 40 ? 90 : 6, Math.sin(n / 9) * 25); requestAnimationFrame(look); } else done({ frames: n, wrong, left, seen, turn: +turn.toFixed(1) }); }; requestAnimationFrame(look); }));
+    const all = await page.evaluate(() => new Promise(done => { const b = __holdthat; b.spectate(true); let n = 0; const f = () => ++n < 6 ? requestAnimationFrame(f) : done(b.unseen.n); requestAnimationFrame(f); }));
+    check('render: in 40 a side the suits out of the picture are not posed, not one of them is in it however fast you turn, and whoever watches sees them all', r.wrong === 0 && r.left > r.seen / 4 && r.turn > 4 && all === 0, { ...r, all });
+    await ctx.close(); }
+
   /* ---------- the real fps measure with real gaps in the clock: no forceFps here ---------- */
   { const ctx = await browser.newContext({ viewport: { width: 320, height: 180 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }); await ctx.addInitScript(() => localStorage.setItem('hold-that.settings', JSON.stringify({ quality: -1, map: 'steel' }))); await ctx.addInitScript(clocked, 60);
     const page = await ctx.newPage(); watch(page); await page.goto(url); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title' && __n > 5, null, { polling: 250, timeout: 90000 });

@@ -11,6 +11,7 @@ import { landing, settleImpacts, ropePull, ropeLength, refillRate } from './grav
 const half = a => a === 0 ? HX : a === 1 ? HY : H; // a box room's half size along an axis: the same on all three everywhere but the forest
 let tickDt = 0; // the tick being stepped, for what a surface takes from a body lying on it
 const _hn = V3(), _hL = V3(), _hm = V3(), _hw = V3(), _hx = V3(), _hv = V3(), _hrs = V3(), _hro = V3(), _hp = V3(), _hq = V3(), _hz = V3();
+let _bx = new Float64Array(0), _by = _bx, _bz = _bx; // the bodies' places for one pass of body against body
 const tmpN = V3(), _v = V3(), _v2 = V3(), _t = V3(), _j = V3(), _r = V3(), _w = V3(), _c = V3(), _a = V3(), _dq = new THREE.Quaternion();
 
 // a body holding a surface is anchored to the room: it takes any impulse and does not move
@@ -379,15 +380,19 @@ export function physicsStep(dt) {
   // body against body: an impulse along the line of centres, weighted by mass (a body holding a surface is
   // anchored and takes it all), plus friction at the contact point, which is what sets a frozen suit tumbling.
   // Momentum is conserved in every collision between two free bodies
-  for (let i = 0; i < n; i++) { const a = list[i]; if (a.dormant) continue; for (let j = i + 1; j < n; j++) { const b = list[j];
-    if (b.dormant || a.hold === b || b.hold === a || (a.block && a.block === b.block)) continue;
+  // (the places are read from a flat copy first: 80 suits are 3160 pairs a tick, and all but a few are far apart. A pair let past is worked out from the bodies themselves, and what it moved is copied back)
+  if (_bx.length < n) { _bx = new Float64Array(n); _by = new Float64Array(n); _bz = new Float64Array(n); } const near2 = 4 * BODY_R * BODY_R; let parted = false;
+  for (let i = 0; i < n; i++) { const s = list[i], p = s.pos; _bx[i] = p.x; _by[i] = p.y; _bz[i] = p.z; if (s.clearOf) parted = true; }
+  for (let i = 0; i < n; i++) { const a = list[i]; if (a.dormant) continue; let ax = _bx[i], ay = _by[i], az = _bz[i]; for (let j = i + 1; j < n; j++) {
+    if (!parted) { const x = _bx[j] - ax, y = _by[j] - ay, z = _bz[j] - az; if (x * x + y * y + z * z >= near2) continue; }
+    const b = list[j]; if (b.dormant || a.hold === b || b.hold === a || (a.block && a.block === b.block)) continue;
     const dx = b.pos.x - a.pos.x, dy = b.pos.y - a.pos.y, dz = b.pos.z - a.pos.z; const d2 = dx * dx + dy * dy + dz * dz;
     // two just out of a grip are closer than the bump's round size (a hand's reach, the drawn suits clear of each other): they are not thrown apart for it, only once clear of it do they bump again
     if (a.clearOf === b || b.clearOf === a) { if (d2 >= 4 * BODY_R * BODY_R) { if (a.clearOf === b) a.clearOf = null; if (b.clearOf === a) b.clearOf = null; } continue; }
     if (d2 >= 4 * BODY_R * BODY_R || d2 < 1e-6) continue;
     const d = Math.sqrt(d2), pen = 2 * BODY_R - d; tmpN.set(dx / d, dy / d, dz / d);
     const ia = contactInvMass(a, tmpN, invMass(a)), ib = contactInvMass(b, tmpN, invMass(b)), it = ia + ib; if (!it) continue;
-    a.pos.addScaledVector(tmpN, -pen * ia / it); b.pos.addScaledVector(tmpN, pen * ib / it);
+    a.pos.addScaledVector(tmpN, -pen * ia / it); b.pos.addScaledVector(tmpN, pen * ib / it); _bx[i] = ax = a.pos.x; _by[i] = ay = a.pos.y; _bz[i] = az = a.pos.z; _bx[j] = b.pos.x; _by[j] = b.pos.y; _bz[j] = b.pos.z;
     _v.subVectors(b.vel, a.vel); const rv = _v.dot(tmpN); if (rv >= 0) continue;
     const e = a.full || b.full ? 0.5 : 0.15, jn = -(1 + e) * rv / it;
     _j.copy(tmpN).multiplyScalar(jn);

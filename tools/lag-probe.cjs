@@ -1,13 +1,14 @@
 // Does the game feel laggy, as a player gets it: real play in real time on the GPU, every frame timed.
-//   node tools/lag-probe.cjs <url> [--sizes 1280x720,1920x1080,2560x1440,1920x1080@1.5] [--plays tdm:sphere,tdm:steel,hull,army] [--q 0,1,2 | auto] [--seconds 20] [--profile out.cpuprofile]
+//   node tools/lag-probe.cjs <url> [--sizes 1280x720,1920x1080,2560x1440,1920x1080@1.5] [--plays tdm:sphere,tdm:steel,hull,army] [--q 0,1,2 | auto] [--seconds 20] [--profile out.cpuprofile] [--cpu 2]
 // The url is a server of your own with a fresh build (the live game's ports are refused). A size is css pixels, @ the display's scale. A play is a battle and its room; hull is the Hull with its arms; army is the 40 a side drill.
+// --cpu 2: a processor half as fast as this one, which is what a laptop on its battery is.
 // The pilot looks round, pushes and fires, so his own effects are in the count. fps: frames drawn a second. p50, p95, p99, worst: ms between two frames. >33, >100: how many gaps were longer than that (a stutter, a freeze).
 // js: ms of script a frame, the median and the 99th in a hundred. first5: the worst gap in the first five seconds of play, where shaders are still being built. programs: shader programs built during play (each one is a hitch). level: the quality at the end
 const path = require('path'), fs = require('fs'), { launch, flownPlayers, GPU, wait } = require(path.join(__dirname, 'e2e-lib.cjs'));
 const url = process.argv[2], arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 if (!url || url.startsWith('--')) { console.error('usage: node tools/lag-probe.cjs <url of a server of your own> [--sizes ..] [--plays ..] [--q 2|auto] [--seconds 20]'); process.exit(2); }
 if (['8790', '5174'].includes(new URL(url).port)) { console.error('refused: that is the live game'); process.exit(2); }
-const sizes = arg('--sizes', '1920x1080').split(','), plays = arg('--plays', 'tdm:sphere').split(','), qs = arg('--q', '2').split(','), secs = +arg('--seconds', 20), prof = arg('--profile', null);
+const sizes = arg('--sizes', '1920x1080').split(','), plays = arg('--plays', 'tdm:sphere').split(','), qs = arg('--q', '2').split(','), secs = +arg('--seconds', 20), prof = arg('--profile', null), slow = +arg('--cpu', 1);
 const at = (a, p) => a.length ? a.slice().sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * p))] : NaN;
 (async () => {
   const browser = await launch(); flownPlayers(browser);
@@ -18,11 +19,12 @@ const at = (a, p) => a.length ? a.slice().sort((x, y) => x - y)[Math.min(a.lengt
     page.on('pageerror', e => console.error('page error:', e.message));
     // the frame's script time: every animation frame callback, measured from outside the game
     await page.addInitScript(() => { const raf = window.requestAnimationFrame.bind(window); window.__L = { on: false, js: [] }; window.requestAnimationFrame = cb => raf(t => { const a = performance.now(); cb(t); if (window.__L.on) window.__L.js.push(performance.now() - a); }); window.__raf = raf; });
+    if (slow > 1) { const c = await ctx.newCDPSession(page); await c.send('Emulation.setCPUThrottlingRate', { rate: slow }); }
     await page.goto(url); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { timeout: 120000 }); await wait(2500);
     const cdp = prof ? await ctx.newCDPSession(page) : null; if (cdp) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 250 }); }
     await page.evaluate(([play, q]) => {
       const b = __holdthat, [mode, map] = play.split(':'); if (q === 'auto') b.GFX.auto = true; else { b.GFX.auto = false; b.applyQuality(+q, 'probe'); }
-      if (mode === 'army') b.startBattle(0); else if (mode === 'hull') b.startBattle('tdm', { side: 0, map: 'hull', arms: 'all' }); else b.startBattle(mode, { side: 0, ...(map ? { map } : {}) });
+      if (mode === 'army') b.startBattle(0, map ? { map } : {}); else if (mode === 'hull') b.startBattle('tdm', { side: 0, map: 'hull', arms: 'all' }); else b.startBattle(mode, { side: 0, ...(map ? { map } : {}) });
       b.skipIntro();
     }, [play, q]);
     await page.waitForFunction(() => __holdthat.state.mode === 'play'); if (cdp) await cdp.send('Profiler.start');

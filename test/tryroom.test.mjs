@@ -1,0 +1,74 @@
+// The test room (mise run try): every moment stages what it promises, what is played in it replays, and the report names what a slow frame was spent on.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import { tryRoutes, say } from '../tools/try.mjs';
+import { playScene, replayScene, sceneOpsFit, sceneFeeder, step, setCommand, emptyCommand, stateHash, sanitizeSbx, drainEvents, isActive, SPIN } from '../src/sim/index.js';
+import { CASES, caseById } from '../src/sandbox/cases.js';
+import { makeFrameLog, frameReport, causeOf, sayFrames, makeRec, logCommand, logHash, recording, KEEP } from '../src/client/trylog.js';
+
+// play a case on from where the owner takes over, with a command a tick; each(w, events) after every step
+function play(c, ticks, cmd = () => emptyCommand(), each = () => { }) {
+  const w = playScene(c.scene), feed = sceneFeeder(c.scene), rec = makeRec(); drainEvents(w);
+  for (let i = 0; i < ticks; i++) { const p = w.pilots[0], held = p.consumed ? p.cmd : null; feed(w); setCommand(w, 0, cmd(w, i)); if (!p.consumed) logCommand(rec, w.tick, 0, p.cmd, held); step(w); logHash(rec, w, stateHash); each(w, drainEvents(w)); }
+  return { w, rec };
+}
+
+test('every case opens with its own name, a line that says what to see, and you alive in a battle that goes on', () => {
+  assert.equal(new Set(CASES.map(c => c.id)).size, CASES.length);
+  for (const c of CASES) { assert.ok(c.title && c.look.length > 10 && c.look.length < 130, c.id); assert.ok(sceneOpsFit(c.scene), c.id);
+    for (const l of Object.values(c.scene.ops)) assert.equal(sanitizeSbx(l).length, l.length, `${c.id}: an op the rules drop`);
+    const w = playScene(c.scene); assert.ok(isActive(w.pilots[0].soldier), `${c.id}: you are out`); assert.ok(!w.result, c.id); }
+  assert.equal(playScene(caseById('army').scene).soldiers.length, 80); assert.equal(caseById('nothing'), null);
+});
+
+test('what was played replays to the same hashes from the case and the commands alone', () => {
+  for (const id of ['spin', 'sword', 'team']) { const c = caseById(id), { w, rec } = play(c, 700, (w, i) => ({ ...emptyCommand(), fire: i % 40 === 0, slash: i % 50 === 0, aim: [Math.sin(i / 90), 0, -Math.cos(i / 90)], push: i === 30 ? { dir: [0, 0, -1], power: 0.4 } : null }));
+    const r = replayScene(JSON.parse(JSON.stringify(recording(c.scene, rec, w, stateHash)))); assert.ok(r.ok, `${id} diverged at ${r.diverged}`); assert.equal(r.w.tick, w.tick); }
+});
+
+test('a rope let go, or changed for the other hand\'s, on the very tick the scene does something of its own replays as it was played', () => {
+  for (const [id, at] of [['spin', 420], ['sword', 360]]) { const c = caseById(id), op = Object.keys(c.scene.ops).map(Number).find(t => t >= at), t0 = playScene(c.scene).tick;
+    for (const next of [0, 2]) { const { w, rec } = play(c, op - t0 + 200, (w, i) => ({ ...emptyCommand(), line: t0 + i < op - 40 ? 0 : t0 + i < op ? 1 : next })), r = replayScene(JSON.parse(JSON.stringify(recording(c.scene, rec, w, stateHash)))); assert.ok(op > t0 + 40); assert.ok(r.ok, `${id}, ${next}: left at ${r.diverged}`); assert.ok(!rec.log.some(e => e.c.sbx)); } }
+});
+
+test('the spinning men spin at the start, stand upright within four seconds, and are thrown round again', () => {
+  const c = caseById('spin'), turning = w => w.soldiers.filter(s => [4, 5, 6, 7].includes(s.id) && s.spin.length() > 1).length; assert.equal(turning(playScene(c.scene)), 4); assert.ok(6 <= SPIN.max);
+  let calm = 0, again = 0; play(c, 400, undefined, w => { if (w.tick === 60 + 240) calm = turning(w); if (w.tick === 60 + 362) again = turning(w); }); assert.equal(calm, 0); assert.equal(again, 4);
+});
+
+test('the man with the sword comes within your reach every time, so a cut made as he arrives lands', () => {
+  const c = caseById('sword'); let hits = 0; play(c, 60 * 15 + 30, (w, i) => ({ ...emptyCommand(), slash: i % 300 === 92 }), (w, ev) => { for (const e of ev) if ((e.type === 'cut' || e.type === 'glance') && e.by === 0) hits++; }); assert.ok(hits >= 2, `${hits} of 3 landed`);
+});
+
+// frames made by hand: gap and script ms
+const frames = (n, f) => Array.from({ length: n }, (_, i) => ({ gap: 16.7, js: 5, ticks: 1, rules: 1, suits: 1, hud: 1, effects: 1, draw: 1, ...f(i) }));
+test('the frame log keeps the last minute, gives each part its own time, and a frame the length it lasted on screen', () => {
+  let t = 0; const L = makeFrameLog(() => t); for (let i = 0; i < KEEP + 5; i++) { L.begin(20); t += 3; L.mark('rules'); t += 2; L.mark('draw'); L.tick(); L.end(); }
+  assert.equal(L.list.length, KEEP); const f = L.list[10]; assert.deepEqual([f.gap, f.js, f.rules, f.draw, f.hud, f.ticks], [20, 5, 3, 2, 0, 1]); L.clear(); assert.equal(L.list.length, 0);
+});
+test('a report says how fast it ran, how many frames came late and what they were spent on', () => {
+  const r = frameReport(frames(100, i => i % 4 ? {} : { gap: 50, js: 40, suits: 35 })); assert.equal(r.late, 25); assert.deepEqual(r.why, { suits: 25 }); assert.ok(r.fps > 39 && r.fps < 41); assert.equal(r.ms.worst, 50);
+  assert.equal(frameReport(frames(5, () => ({}))), null); assert.equal(frameReport(frames(100, () => ({}))).late, 0);
+  assert.equal(causeOf({ gap: 50, js: 6, rules: 5, suits: 0, hud: 0, effects: 0, draw: 1 }, 45), 'graphics chip'); assert.match(causeOf({ gap: 50, js: 6, rules: 5 }, 0), /outside the game/);
+});
+test('a browser that draws without the graphics chip is told so, whatever its frame rate', () => {
+  assert.match(sayFrames(null, 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device))'), /hardware acceleration/); assert.match(sayFrames({ fps: 59.6, late: 0.4 }, 'Intel UHD'), /^60 frames a second. Smooth/);
+});
+
+test('the test room\'s server takes a verdict from its own page only, names the file itself, and remembers which moments of this build are checked', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tryroom-')), dist = path.join(dir, 'dist'); fs.mkdirSync(dist); fs.writeFileSync(path.join(dist, 'build.json'), '{"id":"b1","note":"look"}');
+  const out = path.join(dir, 'out'), handle = tryRoutes({ dir: out, dist, cases: ['army'], names: ['my.box'] }), srv = http.createServer((q, r) => { if (!handle(q, r)) { r.writeHead(404); r.end(); } }); await new Promise(ok => srv.listen(0, '127.0.0.1', ok));
+  const send = (headers, body, url = '/try/report', method = 'POST') => new Promise((ok, no) => { const q = http.request({ port: srv.address().port, host: '127.0.0.1', path: url, method, headers: { 'content-type': 'application/json', ...headers } }, r => { let t = ''; r.on('data', d => t += d); r.on('end', () => ok({ code: r.statusCode, body: t ? JSON.parse(t) : null })); }); q.on('error', no); q.end(body); });
+  const good = JSON.stringify({ verdict: 'bad', case: 'army', build: 'b1', n: '../../x', at: 5, wrong: ['Laggy'], words: 'slow', picture: 'data:image/jpeg;base64,AAAA' });
+  try {
+    assert.equal((await send({ origin: 'http://evil.example' }, good)).code, 403); assert.equal((await send({ host: 'evil.example' }, good)).code, 403); assert.equal((await send({ 'content-type': 'text/plain' }, good)).code, 404);
+    assert.equal((await send({}, JSON.stringify({ verdict: 'bad', case: '../x' }))).code, 400); assert.equal((await send({}, '{')).code, 400); assert.ok(!fs.existsSync(out));
+    const r = await send({ host: 'my.box:5175', origin: 'http://my.box:5175' }, good); assert.equal(r.code, 200); assert.deepEqual(r.body.verdicts, { army: 'bad' }); assert.deepEqual(fs.readdirSync(out).sort(), ['1.jpg', '1.json']);
+    const kept = JSON.parse(fs.readFileSync(path.join(out, '1.json'), 'utf8')); assert.equal(kept.n, 1); assert.equal(typeof kept.at, 'string'); assert.ok(!kept.picture); assert.match(say(kept), /^#1 BAD army · Laggy · "slow"/);
+    assert.equal((await send({}, '{"id":"nothing"}', '/try/open')).code, 400); await send({}, '{"id":"army"}', '/try/open'); assert.deepEqual((await send({}, '', '/try/state', 'GET')).body.order, { n: 1, id: 'army' });
+  } finally { srv.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});

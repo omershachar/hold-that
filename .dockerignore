@@ -14,3 +14,7 @@ docs/media/
 desktop/build
 mise.local.toml
 .claude/settings.local.json
+dist-try
+dist-try-next
+dist-try-check
+dist-try-check-next

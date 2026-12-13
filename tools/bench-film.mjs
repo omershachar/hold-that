@@ -30,7 +30,7 @@ const FPS = +arg('--fps', 30); if (!(Number.isInteger(FPS) && FPS >= 1 && FPS <=
 const followArg = arg('--follow', 'auto'), follow = followArg === 'auto' ? 'auto' : /^\d+$/.test(followArg) ? +followArg : die('--follow is auto or a soldier\'s number');
 let shots; try { shots = parseShots(arg('--shots', 'auto')); } catch (e) { die(e.message); }
 const caption = arg('--caption', '');
-let rec; try { rec = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { die(`cannot read ${file}: ${e.message}`); }
+let rec; try { rec = JSON.parse(fs.readFileSync(file, 'utf8')); if (rec.verdict) rec = rec.rec; /* a test room verdict: the battle in it */ } catch (e) { die(`cannot read ${file}: ${e.message}`); }
 try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); } catch { die('a film needs ffmpeg on the PATH'); }
 
 // 1. the replay in Node: is this the battle that was played, and what happens in it
