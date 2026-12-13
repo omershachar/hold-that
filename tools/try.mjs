@@ -70,6 +70,7 @@ export function say(r) {
   if (f) out.push(`  ${f.fps} fps over ${f.seconds} s · ms a frame: median ${f.ms.median}, p95 ${f.ms.p95}, worst ${f.ms.worst} · late ${f.late}%${f.late ? ': ' + Object.entries(f.why).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ') : ''}`,
     `  script ${f.script.median} ms (p95 ${f.script.p95}): ${Object.entries(f.parts).map(([k, v]) => `${k} ${v}`).join(', ')} · graphics chip ${f.gpu ? `${f.gpu.median} ms (p95 ${f.gpu.p95})` : 'not told'}`);
   out.push(`  ${chipShort(m.chip)} · ${m.cores} cores · ${m.window} at ${m.scale} drawn ${m.drawn}, ${m.quality}, ${m.hz} Hz · ${browserShort(m.browser)} · ${m.input}`);
+  if (r.sound) { const a = r.sound; out.push(`  sound: ${a.state}${a.off ? ', ' + a.off : ''}, ${a.rate} Hz, ${a.buffer} ms buffer · holes ${a.holes ?? 'not told'}${a.lost ? ` (${Math.round(a.lost * 1000) / 1000} s)` : ''} · music bars skipped ${a.skippedBars}`); }
   if (r.verdict === 'bad') { if (r.battle) out.push(`  ${r.battle.suits} suits, ${r.battle.map}${r.battle.online ? ', online' : ''}, tick ${r.tick}${r.tuning ? ' · tuned: ' + JSON.stringify(r.tuning) : ''}`); if (fs.existsSync(path.join(DIR, r.n + '.jpg'))) out.push(`  picture: ${path.relative(process.cwd(), path.join(DIR, r.n + '.jpg'))}${r.rec ? `   the battle: node tools/try.mjs replay ${r.n}` : ''}`); }
   return out.join('\n');
 }

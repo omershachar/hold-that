@@ -1,7 +1,7 @@
 // The kick of a shot (SHOT): every shot that lands on a body pushes it along the shot, and turns it by where it landed. One rule for every hit: momentum.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, drainEvents, freezePart, fireRay, grabBody, bind, SHOT, SPIN, MASS, V3 } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, drainEvents, freezePart, fireRay, grabBody, bind, SHOT, SPIN, MASS, MG, V3 } from '../src/sim/index.js';
 
 // an empty steel room, everything still and asleep but the shooter `a` 12 m off down +z and the target `b` at the middle, free in the air, unfrozen, past his spawn grace
 function room() {
@@ -43,11 +43,11 @@ test('the M24 kicks harder than a flash shot, by SHOT.m24', () => {
   const { a, b } = room(); shoot(a, [0, 0, 0], null, true); assert.ok(b.full); assert.ok(Math.abs(-b.vel.z - SHOT.m24) < 1e-9, `${b.vel.toArray()}`);
 });
 
-test('a second of machine-gun fire off his middle drives him off near 14 x SHOT.mg and spins him far faster than a flash shot does', () => {
+test('a second of machine-gun fire off his middle drives him off as fast as 14 bullets, each pushing less the faster he already goes, and spins him far faster than a flash shot does', () => {
   const { w, a, b } = room(); b.shieldT = 1e9; let hits = 0;
   for (let t = 0; t < 60; t++) { if (Math.floor((t + 1) * 14 / 60) > Math.floor(t * 14 / 60)) { const r = shoot(a, b.pos.clone().add(V3(0.3, 0, 0)).toArray(), 'mg'); if (r.hit === b) hits++; } step(w); }
   const flash = room(); flash.b.shieldT = 1e9; shoot(flash.a, [0.3, 0, 0]);
-  assert.equal(hits, 14); assert.ok(Math.abs(b.vel.length() - 14 * SHOT.mg) < 0.15 * 14 * SHOT.mg, `${b.vel.length()} m/s`);
+  assert.equal(hits, 14); const want = MG.top * (1 - (1 - SHOT.mg / MG.top) ** 14); assert.ok(want > 15 && Math.abs(b.vel.length() - want) < 0.15 * want, `${b.vel.length()} m/s`);
   assert.ok(b.spin.length() > 4 * flash.b.spin.length(), `${b.spin.length()} rad/s against a flash shot's ${flash.b.spin.length()}`);
 });
 

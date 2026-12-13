@@ -10,6 +10,7 @@ export const giantFalloff = (d, size = 1) => Math.max(0, 1 - d / giantRange(size
 // the names play() knows, for the recordings and the checks
 export const GIANT_SOUNDS = ['step', 'stomp', 'breath', 'scream', 'sting', 'eat', 'treeFall', 'treeLand', 'sniff', 'snort', 'laugh'];
 
+import { leadOf } from './soundgate.js';
 export function giantVoice(ctx, { bus, verb, noise }) {
   const stats = { made: 0, freed: 0, sounds: 0, by: {} };
   let curve = null;
@@ -104,7 +105,7 @@ export function giantVoice(ctx, { bus, verb, noise }) {
   };
   // play a sound now (or at `at` on the context's clock); o: { gore, T }. Returns how many nodes it made
   function play(name, vol = 1, pan = 0, size = 1, o = {}, at = null) {
-    const f = S[name]; if (!f || vol < 0.02) return 0; const B = bag(name), t = at ?? ctx.currentTime + 0.005; f(B, t, vol, pan, Math.max(0, Math.min(2, size | 0)), o);
+    const f = S[name]; if (!f || vol < 0.02) return 0; const B = bag(name), t = at ?? ctx.currentTime + leadOf(ctx.baseLatency); f(B, t, vol, pan, Math.max(0, Math.min(2, size | 0)), o);
     if (!B.live) free(B); return B.nodes.length;
   }
   return { play, stats };

@@ -7,21 +7,25 @@ const every = (from, step, until, ops) => { const o = {}; for (let t = from, k =
 const fight = (id, title, look, world, tick) => ({ id, title, look, scene: { id: 'case-' + id, title, world: { seats: [0], seed: 11, sandbox: true, ...world }, tick, ops: {}, log: [] } });
 const END = 10 * 60 * S; // a staged moment repeats for ten minutes
 
+// The white room: the dojo, a bare cube 28 m wall to wall, six small boxes in it (battles.DOJO_STARS). Nobody in it but you and men who do nothing by themselves: every `secs` seconds they are whole again and back in
+// their places, so the same thing can be tried over and over. men(k): what the k-th round sets; first: ops of the first round alone; again: of every later one
+const white = (id, title, look, { arms = 'all', n = 3, secs = 6, first = [], again = [], men, guns }) => { const foes = Array.from({ length: n }, (_, i) => TEAM + i);
+  return { id, title, look, scene: { id: 'case-' + id, title, world: { battle: 'tdm', map: 'dojo', team: TEAM, seats: [0], seed: 11, arms, botRespawn: 10, sandbox: true, ...(guns ? { guns } : {}) }, tick: S, log: [],
+    ops: every(S, secs * S, END, k => [...(k ? [] : [{ op: 'clear', keep: [0, ...foes] }, { op: 'endless' }, ...first]), ...men(k, foes).map((m, i) => ({ op: 'set', id: foes[i], whole: true, puppet: true, vel: [0, 0, 0], spin: [0, 0, 0], face: [0, 0, 1], ...m })), ...(k ? again : [])]) } }; };
+const TEAM = 4, you = (at, more = {}) => ({ op: 'set', id: 0, at, face: [0, 0, -1], ...more });
+
 export const CASES = [
-  fight('army', '40 against 40', 'It runs smoothly, even when you turn fast through the middle of the fight.', { battle: 0, map: 'sphere', diff: 1 }, 10 * S),
+  white('mg', 'White room: machine gun', 'A short burst throws a man across the room. The one holding the floor goes too, once he is frozen.', { guns: [{ pos: [5, -14, 11], up: [0, 1, 0] }], secs: 5, first: [you([5, -13, 11.7], { gun: 0 })],
+    men: () => [{ at: [1, -8, 0] }, { at: [7, -6, -3] }, { at: [4, -13.45, -3], cmd: { grab: true } }] }),
+  white('arms', 'White room: every weapon', 'Gun, sword, rifle and grenades, on men who only float there. They are back every 8 seconds.', { secs: 8, first: [you([0, 0, 9], { vel: [0, 0, 0] })], men: () => [{ at: [0, 0, -3] }, { at: [-4, 2, -8] }, { at: [4, -2, -8] }] }),
+  white('spin', 'White room: spinning enemies', 'Each one steadies within about 3 seconds. A shot counts for the part you see, even upside down.', { arms: 'guns', n: 4, first: [you([0, 0, 10], { vel: [0, 0, 0] })],
+    men: () => [0, 1, 2, 3].map(i => ({ at: [(i - 1.5) * 4, 0, -5 - (i % 2) * 4], spin: [[6, 0, 0], [0, 0, 6], [4, 4, 0], [-4, 0, 4]][i] })) }),
+  white('sword', 'White room: cut as he arrives', 'Click a little early: the cut still lands if he enters the swing. "Missed" shows only when it really missed.', { arms: 'blades', n: 1, secs: 4,
+    // from ahead and a little to one side; you are put back in your place with him
+    first: [you([0, 0, 8], { hand: 'blade' })], again: [{ op: 'set', id: 0, at: [0, 0, 8], spin: [0, 0, 0] }], men: k => [{ at: [[-1.2, 0, 1.2][k % 3], 0, -12], vel: [[0.6, 0, -0.6][k % 3], 0, 11], hand: 'blade' }] }),
+  fight('army', '40 against 40', 'It runs smoothly, and the sound stays clear in the middle of the fight.', { battle: 0, map: 'sphere', diff: 1 }, 10 * S),
   fight('team', 'Team fight, 4 against 4', 'Both sides keep their fighters: a frozen bot is back after 20 seconds.', { battle: 'tdm', map: 'sphere', diff: 1, team: 4 }, 8 * S),
-  { id: 'spin', title: 'Spinning enemies', look: 'Each one steadies within about 3 seconds. A shot counts for the part you see, even upside down.',
-    scene: { id: 'case-spin', title: 'Spinning enemies', world: { battle: 'tdm', map: 'sphere', team: 4, seats: [0], seed: 11, arms: 'guns', botRespawn: 2, sandbox: true }, tick: S, log: [],
-      // four men in a row, thrown round again every six seconds, each a different way
-      ops: every(S, 6 * S, END, k => [...(k ? [] : [{ op: 'clear', keep: [0, 4, 5, 6, 7] }, { op: 'set', id: 0, at: [0, 14, 0], face: [0, 0, -1] }, { op: 'endless' }]),
-        ...[4, 5, 6, 7].map((id, i) => ({ op: 'set', id, at: [(i - 1.5) * 5, 14, -13 - (i % 2) * 5], vel: [0, 0, 0], puppet: true, face: [0, 0, 1], spin: [[6, 0, 0], [0, 0, 6], [4, 4, 0], [-4, 0, 4]][i] }))]) } },
-  { id: 'sword', title: 'Sword: cut as he arrives', look: 'Click a little early: the cut still lands if he enters the swing. "Missed" shows only when it really missed.',
-    scene: { id: 'case-sword', title: 'Sword: cut as he arrives', world: { battle: 'duel', map: 'sphere', seats: [0], seed: 11, arms: 'blades', botRespawn: 2, sandbox: true }, tick: S, log: [],
-      // he flies at you every five seconds, from ahead and a little to one side
-      ops: every(S, 5 * S, END, k => [...(k ? [] : [{ op: 'endless' }]), { op: 'set', id: 0, at: [0, 14, 0], ...(k ? {} : { face: [0, 0, -1] }), hand: 'blade' },
-        { op: 'set', id: 1, at: [[-1.2, 0, 1.2][k % 3], 14, -20], vel: [[0.6, 0, -0.6][k % 3], 0, 11], puppet: true, face: [0, 0, 1], hand: 'blade' }]) } },
   fight('duel', 'Sword duel against a bot', 'Cuts land when you are close enough, and two cuts that meet clash.', { battle: 'duel', map: 'steel', arms: 'blades', diff: 1 }, S),
-  fight('hull', 'The Hull, with the machine gun', 'Being hit throws you round, and you can fight again in a few seconds.', { battle: 'tdm', map: 'hull', arms: 'all', diff: 1, team: 4 }, 6 * S),
-  fight('forest', 'Forest duel', 'Nothing changed on purpose here. Say so if it feels different.', { battle: 'duel', map: 'forest', diff: 1 }, S),
+  fight('hull', 'The Hull, with the machine gun', 'The gun on the tower throws men off the ship. So does the enemy\'s, with you.', { battle: 'tdm', map: 'hull', arms: 'all', diff: 1, team: 4 }, 6 * S),
 ];
 export const caseById = id => CASES.find(c => c.id === id) || null;

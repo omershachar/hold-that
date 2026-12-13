@@ -34,7 +34,7 @@ export const canMount = s => !s.full && !s.fr.arms && !s.carry && !s.hold && !s.
 export function gunInReach(w, s) { for (const g of w.guns || []) if (g.by == null && s.pos.distanceTo(g.seat) <= MG.reach) return g; return null; }
 const sit = (s, g) => { s.pos.copy(g.seat); s.vel.set(0, 0, 0); s.spin.set(0, 0, 0); s.grab = true; };
 // latched: taken with the action, so he stays on it with no button held
-function mount(s, g, latched) {
+export function mount(s, g, latched) {
   for (const l of [s.line2, s.line]) if (l) releaseLine(s, false, l);
   lowerGuard(s); s.arc = null; s.windT = -1; s.cutT = -1; s.cutAim = null; s.absorb = null; s.swing = null; s.crawl = null; s.kickBuf = null; s.charge = 0; s.mount = g.id; s.latched = latched; g.by = s.id; sit(s, g);
   emit('mount', { id: s.id, gun: g.id });

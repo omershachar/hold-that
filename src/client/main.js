@@ -40,6 +40,7 @@ import { makeTuner, PRESET } from './tunepanel.js';
 import { readKnobs, ownBattle } from './tune.js';
 import { ropesOf } from './hullplan.js';
 import { mountable, gunOf, gunState, gunMark, weaponStrip } from './mgview.js';
+import { makeGate } from './soundgate.js';
 import { renderGuns, addMgBeam, MG_COLOR, mgKick } from './mggun.js';
 import { FIELD_MAPS, FIELD_MODES, FURY, LEVELS, mergeBots, fieldGiants, fieldHasGiants, fieldBestKey, mapIcon } from './field.js';
 import { DRAW, drawIn } from './drawin.js';
@@ -649,8 +650,9 @@ function updateOrdersUI() {
 function snap() { const s = mySoldier(); return s ? { pos: s.pos.toArray().map(v => +v.toFixed(1)), vel: +s.vel.length().toFixed(2), contact: s.contact && s.contact.kind, grab: s.grab, crawl: !!s.crawl, legs: s.fr.legs, full: s.full, mode: state.mode, paused: state.paused, lock: !!document.pointerLockElement } : null; }
 
 /* ================= sim events -> presentation ================= */
+const GATE = makeGate(); let sfxMine = false; // (the event being shown has you in it)
 function sfx(fn, pos, vol = 1, ...extra) {
-  camera.getWorldPosition(_cp); const d = _cp.distanceTo(pos); const v = vol * clamp(1 - d / 110, 0, 1) ** 1.6; if (v < 0.015) return;
+  camera.getWorldPosition(_cp); const d = _cp.distanceTo(pos); const v = vol * clamp(1 - d / 110, 0, 1) ** 1.6; if (v < 0.015) return; if (!GATE.ask(fn, v, performance.now() / 1000, sfxMine)) return; // (a big fight makes more sounds than can be heard: soundgate.js)
   _cr.set(1, 0, 0).applyQuaternion(camera.quaternion); _v2.subVectors(pos, _cp); const len = _v2.length() || 1; const pan = len > 1.5 ? _v2.dot(_cr) / len : 0;
   fn(v, pan, ...extra);
 }
@@ -679,6 +681,7 @@ function handleEvents() {
     if (e.giant != null && e.type.startsWith('giant')) giantEvent(e);
     if (e.type.startsWith('giant')) goreEvent(e, mine);
     if (e.type === 'giantEat' && e.part === 'body') { const v = world.soldiers[e.victim]; if (v && v.army.side === mySide()) { HUNT.eaten++; if (v === mine) { HUNT.mine++; giantsDied(); } } } // the last bite: a hunter eaten, for the hunt's objective and end
+    sfxMine = mine !== NOBODY && [e.id, e.by, e.hit, e.a, e.b, e.from].includes(mine.id);
     switch (e.type) {
       // the giants (src/sim/giants.js): a footfall you feel from far off, a stomp that throws up the ground, the sting the first time one sees you, a hand closing on you
       case 'giantStep': case 'giantStomp': { if (e.type === 'giantStomp' && e.phase !== 'down') break; const at = V3().fromArray(e.at), stomp = e.type === 'giantStomp', k = 1 + e.size * 0.5;
@@ -724,7 +727,7 @@ function handleEvents() {
         _v.subVectors(to, from).normalize(); emit(from.clone().addScaledVector(_v, mg && !e.back ? 3.5 : 0.3), _v.clone().multiplyScalar(3), mg ? MG_COLOR : col.clone().multiplyScalar(1.4), 0.5, 0.12, rifle ? 10 : mg ? 3 : 4, 1.5);
         if (rifle && e.through) for (const id of e.through) { const f = world.soldiers[id]; if (f) { emit(f.pos, _v.clone().multiplyScalar(5), ICE, 0.3, 0.45, 14, 2.2); frostBurst(f.pos, 8); } }
         sfx(mg ? Audio.mg : rifle ? Audio.rifle : Audio.zap, from, own ? 1 : 0.8);
-        if (e.hit >= 0) addImpact(to);
+        if (e.hit >= 0) { addImpact(to); if (mg) sfx(Audio.mgHit, to, own ? 1 : 0.7); }
         if (own) {
           lastShot = e; if (mg) mgKick();
           if (!e.back && !mg) { vmGun.position.z = rifle ? -0.36 : -0.47; vmLamp.material.color.set(3, 4, 5); setTimeout(() => vmLamp.material.color.set(0.6, 1.4, 2.0), 60); } FX.shake = Math.max(FX.shake, rifle ? 0.55 : mg ? 0.07 : 0.15);

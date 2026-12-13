@@ -103,7 +103,7 @@ test('the tuck shield and the kick: every number of TUCK and SHOT is a knob that
   assert.ok(TABLES.includes('TUCK') && TABLES.includes('SHOT'));
   for (const [name, T] of [['TUCK', TUCK], ['SHOT', SHOT]]) for (const f of Object.keys(T)) { const k = KNOBS.find(k => k.at === name + '.' + f); assert.ok(k, f); assert.equal(k.card, 'tuck'); assert.equal(DEF[k.key], T[f]); assert.ok(T[f] >= k.min && T[f] <= k.max, `${f} is inside its range`); }
   assert.equal(sayValue('tuckCone', 0.5), '60°'); assert.equal(coneDeg(1), 0); assert.equal(sayValue('shotKick', 3), '3 m/s');
-  const s = tuckSay(now({ shotKick: 3, shotMg: 0.5 })); assert.equal(s.kick, 3); assert.equal(s.mg, 7); assert.match(s.text, /3 m\/s a hit/);
+  const s = tuckSay(now({ shotKick: 3, shotMg: 0.5 })); assert.equal(s.kick, 3); assert.ok(s.mg > 6 && s.mg < 7); assert.match(s.text, /3 m\/s a hit/);
   assert.ok(tuckSay(now({ tuckCone: 0.7 })).deg > tuckSay(now({ tuckCone: 0.9 })).deg, 'a lower number covers more');
   const t = { SHOT: { ...SHOT } }; assert.equal(setTable(t, 'SHOT.kick', 5), SHOT.kick); assert.equal(t.SHOT.kick, 5); assert.equal(setTable(t, 'SHOT.nothing', 1), undefined);
   assert.deepEqual(applyPreset({ shotKick: 5, g: 9 }, 'built', 'tuck'), { g: 9 }, 'the card\'s own Reset puts only its numbers back');

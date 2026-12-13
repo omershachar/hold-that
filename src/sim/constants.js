@@ -179,9 +179,9 @@ export const TUCK = { cone: 0.88, lift: 0.28 };
 // The kick of a shot (combat.fireRay): every shot that lands on a body pushes it along the shot at once, whatever part it lands on, whether it freezes anything or not, a suit frozen whole too
 // (a frozen suit is a lump that flies), and a raised guard that stops it pushes the guard's owner. One rule for every hit: momentum. A body carried passes it to the pair, so its carrier is driven back too.
 // kick: m/s a flash shot gives a suited soldier (MASS) along the shot; one who is heavier or carries a flag gets less, and one holding a surface none (physics.anchored). mg: the same for one bullet of the
-// machine gun, 14 a second (about 10 m/s2 for as long as it holds on him: a burst is a launch). m24: the same for the M24, the hardest single kick.
-// spin: the share of the hit's offset from his middle that turns him; mgSpin: the machine gun's, far more, so a burst off his middle sends him tumbling (a live suit up to SPIN.max)
-export const SHOT = { kick: 3, mg: 0.7, m24: 6, spin: 0.3, mgSpin: 1.5 };
+// machine gun, 14 a second, for a suit at rest: half a second of it throws him off at about 13 m/s. A bullet pushes by how much faster it goes than he does (MG.top), so a suit it drives before it is pushed less and less. m24: the same for the M24, the hardest single kick.
+// spin: the share of the hit's offset from his middle that turns him; mgSpin: the machine gun's, more, so a burst off his middle sends him tumbling (a live suit up to SPIN.max)
+export const SHOT = { kick: 3, mg: 2.2, m24: 6, spin: 0.3, mgSpin: 0.5 };
 // frozen legs on a star: Push lets go and drifts off at this speed (m/s), whatever the command's power. clear: seconds nothing grabs or crawls you back, long enough to be off the star
 export const LEGS_DRIFT = { speed: 2, clear: 1.5 };
 // a live body spins (rad/s) and its pose sets how fast: kg m2 tucked, normal, arms out. Contact torque is scaled down from real
@@ -294,7 +294,8 @@ export const M24 = { cd: 1.5, braced: 0, loose: 0.6, perSpeed: 0.2, perSpin: 0.3
 // burst: seconds it holds the trigger on him; err: degrees its aim is off for a burst, and perSpeed: more for each m/s he moves; hot: the heat past which it lets the gun cool instead of jamming it;
 // clear: degrees round its line inside which one of its own side stops the burst (the gun's spread, and more); leave: seconds with nobody to shoot at before it gets off; stint: seconds its turn at the gun lasts,
 // whoever is in its sights (over ten seeded 4-a-side Hull battles a bot that stayed made up to 60% of its side's Outs, and with a turn a sixth of them and a third at most); again: seconds before it goes for a gun again
-export const MG = { reach: 3, seat: 1.07, muzzle: 1.9, back: 0.7, cd: 0.07, spread: 0.9, low: -0.7071, plumb: 0.1, heat: 0.025, cool: 0.12, jam: 2, crate: 20, bot: { seek: 16, range: 70, burst: 0.45, err: 1.8, perSpeed: 0.08, clear: 3.5, hot: 0.8, leave: 6, stint: 40, again: 12 } };
+// top: m/s along the shots at which a suit is pushed no more by them
+export const MG = { top: 40, reach: 3, seat: 1.07, muzzle: 1.9, back: 0.7, cd: 0.07, spread: 0.9, low: -0.7071, plumb: 0.1, heat: 0.025, cool: 0.12, jam: 2, crate: 20, bot: { seek: 16, range: 70, burst: 0.45, err: 1.8, perSpeed: 0.08, clear: 3.5, hot: 0.8, leave: 6, stint: 40, again: 12 } };
 // The freeze grenade (grenade.js). speed: m/s it leaves the hand at, on top of the thrower's own (a thrown blade's is BLADE.speed); mass: kg, for the thrower's recoil. cd: seconds between throws.
 // fuse: seconds until it bursts by itself; arm: seconds before its own thrower's suit sets it off (anyone else's does at once). size: its radius against the room and a suit (m).
 // keep: the share of its speed it keeps after a bounce; thud: m/s into a surface under which a bounce is not worth an event.

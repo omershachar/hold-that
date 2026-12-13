@@ -64,3 +64,4 @@ What went wrong once, and what prevents it. Every agent reads this before it sta
 | 2026-12-13 | reel | Two runs of `mise run reel` (15 minutes each) were lost to a rule changed afterwards -> settle every rule and the review first; the reel and the hash pins come last, once. |
 | 2026-12-13 | test room | A staged battle replayed differently when a rope was let go on a tick the scene had an op of its own: live gave command then op, the replay op then command -> a live loop and its replay feed a tick in the same order, and a replay test holds a key across an op's tick. |
 | 2026-12-13 | test room | A form cleared before the server had answered lost what was chosen when the send failed -> clear only on success, and test the failed send. |
+| 2026-12-13 | fixes | Sounds laid at the clock's "now" were fixed by pattern in audio.js and missed in giantsound.js -> grep the whole folder for the same thing before calling a fix done. |

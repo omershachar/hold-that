@@ -1,6 +1,6 @@
 // Flash guns: hit zones, per-part freezing, shots for pilots and the AI.
 import * as THREE from 'three';
-import { R, V3, FIGURE, EYE, TUNE, TUCK, SHOT, MASS, GATE_Z, GUARD, GRAV, M24, STAR, dcos, dacos } from './constants.js';
+import { R, V3, FIGURE, EYE, TUNE, TUCK, SHOT, MG, MASS, GATE_Z, GUARD, GRAV, M24, STAR, dcos, dacos } from './constants.js';
 import { W, emit, gauss } from './ctx.js';
 import { rayEnv, raySphere, applyImpulse, capSpin, anchored } from './physics.js';
 import { arenaOut, dropFlag } from './modes.js';
@@ -109,6 +109,7 @@ export function fireRay(shooter, origin, dir, cast, sentBack = false, m24 = fals
 // open (a holder's own shot point blank into the one he holds, or another's into the body he carries as a shield). A pair held to the room by a hand on it takes none
 function kick(o, d, at, m24, tag) {
   const mg = tag === 'mg', J = _aim.copy(d).multiplyScalar((m24 ? SHOT.m24 : mg ? SHOT.mg : SHOT.kick) * MASS * o.mass / (o.mass + o.load)), p = o.heldBy || o.hold;
+  if (mg) J.multiplyScalar(Math.min(1, Math.max(0, 1 - o.vel.dot(d) / MG.top)));
   if (p) { if (anchored(o) || anchored(p)) return; const M = o.mass + p.mass; applyImpulse(o, _l.copy(J).multiplyScalar(o.mass / M), null); applyImpulse(p, J.multiplyScalar(p.mass / M), null); return; }
   applyImpulse(o, J, _l.subVectors(at, o.pos).multiplyScalar(mg ? SHOT.mgSpin : SHOT.spin));
 }

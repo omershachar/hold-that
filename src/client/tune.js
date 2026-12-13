@@ -220,8 +220,9 @@ const clashSay = v => [v.clashWindow > 0 ? ` Two cuts ${trim(v.clashWindow / 60,
 export function botSay(vals, names = ['Kestrel', 'Condor']) { const lv = [vals.botsK, vals.botsC];
   return { text: `${names[0]}: ${LEVEL_WORD[lv[0]].toLowerCase()}, ${names[1]}: ${LEVEL_WORD[lv[1]].toLowerCase()}${lv[0] === lv[1] ? ', an even fight' : `, ${names[lv[0] > lv[1] ? 0 : 1]} stronger`}. At the middle level a bot's swing is off by up to ${trim(vals.early / 60, 2)} s and it commits to ${Math.round(vals.commit * 100)}% of its passes.` }; }
 // the tucked legs: the cone they cover, and what a shot they stop does to the one behind them (a suited soldier holding nothing: the rules give a heavier one less)
+const mgSecond = v => 40 * (1 - Math.max(0, 1 - v / 40) ** 14); // (14 bullets a second, each pushing less the nearer he is to MG.top, 40 m/s)
 export function tuckSay(vals) { const deg = coneDeg(vals.tuckCone);
-  return { deg, kick: vals.shotKick, mg: vals.shotMg * 14, text: `Tucked legs take what lands within ${deg.toFixed(0)}° of the line they are held along. Every hit kicks you along the shot: ${trim(vals.shotKick, 2)} m/s a hit, ${trim(vals.shotM24, 2)} m/s from the M24, and a machine gun pushes ${trim(vals.shotMg * 14, 1)} m/s every second it keeps hitting.` }; }
+  return { deg, kick: vals.shotKick, mg: mgSecond(vals.shotMg), text: `Tucked legs take what lands within ${deg.toFixed(0)}° of the line they are held along. Every hit kicks you along the shot: ${trim(vals.shotKick, 2)} m/s a hit, ${trim(vals.shotM24, 2)} m/s from the M24, and a machine gun pushes ${trim(mgSecond(vals.shotMg), 0)} m/s in the first second, less after.` }; }
 // the giants' fury in a word, and what each means
 export const FURY_WORD = ['calm', 'hungry', 'nightmare'];
 export const furyWord = v => FURY_WORD[v < 0.5 ? 0 : v < 1.5 ? 1 : 2];

@@ -9,9 +9,9 @@
 //   { op: 'remove', id } | { op: 'remove', giant }                      a suit (not a pilot's) or a giant taken out of the room
 //   { op: 'set', id | giant, frozen, calm, fury, level, weapon, at,    frozen: held still where it is, its brain off (a giant: it stands); calm: a giant's own fury 0, or back to the room's;
 //     face, vel, hand, puppet, cmd }                                    level: a bot's; weapon: a loadout (LOADOUTS, DEV_LOADOUTS) issued to the suit, as the range's `arm`; at: moved there;
-//                                                                       face: [x, y, z], the way it looks; vel: [x, y, z], its velocity (m/s, at most SBX.speed); spin: [x, y, z], its body's turn (rad/s, each at most SPIN.max); hand: 'blade' drawn or 'gun';
-//                                                                       puppet: its brain off but free to move, doing only what cmd says; cmd: a puppet's keys { guard, line, fire, slash, throw, at }
-//                                                                       (guard and line held until changed; fire, slash and throw once; at: [x, y, z], a point it turns to look at)
+//                                                                       face: [x, y, z], the way it looks; vel: [x, y, z], its velocity (m/s, at most SBX.speed); whole: true, thawed whole first, with no spawn grace; gun: n, put on the world's machine gun n; spin: [x, y, z], its body's turn (rad/s, each at most SPIN.max); hand: 'blade' drawn or 'gun';
+//                                                                       puppet: its brain off but free to move, doing only what cmd says; cmd: a puppet's keys { guard, grab, line, fire, slash, throw, at }
+//                                                                       (guard, grab and line held until changed; fire, slash and throw once; at: [x, y, z], a point it turns to look at)
 //   { op: 'clear', keep: [ids] }                                        every suit out of the room but these and the pilots' (as remove takes one out)
 //   { op: 'endless' }                                                   no score and no clock ends the battle
 //   { op: 'gravity', g }                                                the world's gravity, 0..GRAV.most
@@ -30,7 +30,8 @@ import { W, bind, emit } from './ctx.js';
 import { makeSoldier, makeArmy, rearm } from './world.js';
 import { faceBody, initOrders, botCommand } from './ai.js';
 import { addGiant, putGiant, removeGiant } from './giants.js';
-import { rangeSuit, sleep } from './modes.js';
+import { rangeSuit, sleep, thaw } from './modes.js';
+import { mount, dismount } from './mg.js';
 import { releaseBody } from './physics.js';
 import { releaseLine } from './line.js';
 import { lowerGuard } from './combat.js';
@@ -48,7 +49,7 @@ const dir = a => { const p = place(a); if (!p) return null; const l = Math.hypot
 const speed = v => { const l = Math.hypot(...v); return l > SBX.speed ? v.map(x => x * SBX.speed / l) : v; };
 // a puppet's keys: held ones as booleans or a rope hand, edges only when pressed, and a point to look at
 const keys = c => { if (!c || typeof c !== 'object') return null; const out = {};
-  if (typeof c.guard === 'boolean') out.guard = c.guard; if (c.line === 0 || c.line === 1 || c.line === -1 || c.line === 2) out.line = c.line;
+  for (const k of ['guard', 'grab']) if (typeof c[k] === 'boolean') out[k] = c[k]; if (c.line === 0 || c.line === 1 || c.line === -1 || c.line === 2) out.line = c.line;
   for (const k of ['fire', 'slash', 'throw']) if (c[k] === true) out[k] = true; const at = place(c.at); if (at) out.at = at; return Object.keys(out).length ? out : null; };
 const ref = (o, out) => { const id = int(o.id, 0, 1e6), g = int(o.giant, 0, 1e6); if ((id == null) === (g == null)) return false; if (id != null) out.id = id; else out.giant = g; return true; };
 const OPS = {
@@ -62,7 +63,7 @@ const OPS = {
     if (typeof o.frozen === 'boolean') out.frozen = o.frozen; if (typeof o.calm === 'boolean') out.calm = o.calm; if (num(o.fury)) out.fury = clamp(o.fury, 0, 2);
     const lv = int(o.level, 0, 2); if (lv != null) out.level = lv; if (typeof o.weapon === 'string' && (Object.hasOwn(LOADOUTS, o.weapon) && !LOADOUTS[o.weapon].mixed || Object.hasOwn(DEV_LOADOUTS, o.weapon))) out.weapon = o.weapon;
     const at = place(o.at); if (at) out.at = at; const f = dir(o.face); if (f) out.face = f; const v = place(o.vel); if (v) out.vel = speed(v); const sp = place(o.spin); if (sp) out.spin = sp.map(x => clamp(x, -SPIN.max, SPIN.max));
-    if (SBX.hands.includes(o.hand)) out.hand = o.hand; if (typeof o.puppet === 'boolean') out.puppet = o.puppet; const c = keys(o.cmd); if (c) out.cmd = c;
+    if (SBX.hands.includes(o.hand)) out.hand = o.hand; if (typeof o.puppet === 'boolean') out.puppet = o.puppet; if (o.whole === true) out.whole = true; const gun = int(o.gun, 0, 3); if (gun != null) out.gun = gun; const c = keys(o.cmd); if (c) out.cmd = c;
     return Object.keys(out).length > 2 ? out : null; },
   clear: o => Array.isArray(o.keep) ? { op: 'clear', keep: o.keep.slice(0, SBX.keep).map(v => int(v, 0, 1e6)).filter(v => v != null) } : o.keep == null ? { op: 'clear', keep: [] } : null,
   endless: () => ({ op: 'endless' }),
@@ -123,7 +124,7 @@ function look(s, d) {
   const c = s.ai.cmd; c.q = _q.toArray(); c.aim = _f.toArray(); s.aim.copy(_f);
 }
 function setSuit(p, o, s) {
-  const done = {};
+  const done = {}; if (o.whole) { if (s.mount != null) dismount(s, 'let go'); thaw(s); s.shieldT = -99; done.whole = true; }
   if (o.at) { s.pos.set(...o.at); s.vel.set(0, 0, 0); s.contact = null; s.crawl = null; s.path = null; if (s.home) s.home.copy(s.pos); if (s.pin) s.pin.copy(s.pos); done.at = o.at; }
   if (o.frozen != null) { hold(s, o.frozen); done.frozen = o.frozen; }
   if (o.level != null) { s.ai.level = o.level; done.level = o.level; }
@@ -132,10 +133,11 @@ function setSuit(p, o, s) {
   if (o.spin) { s.spin.set(...o.spin); done.spin = o.spin; }
   if (o.hand) { if (o.hand === 'blade') { s.blade = true; s.stowed = false; } s.hand = o.hand; done.hand = o.hand; }
   if (o.puppet != null) { s.puppet = o.puppet; if (o.puppet) { s.ai.cmd = botCommand(); s.ai.coil = null; s.crawl = null; s.grab = false; s.contact = null; s.swing = null; } done.puppet = o.puppet; }
+  if (o.gun != null) { const g = W.guns && W.guns[o.gun]; if (!g || g.by != null && g.by !== s.id) return no(p, 'set', 'No free machine gun there'); if (g.by !== s.id) { if (s.mount != null) dismount(s, 'let go'); mount(s, g, true); } done.gun = o.gun; }
   if (o.face) { look(s, o.face); done.face = o.face; }
   if (o.cmd) { if (!s.puppet || s.pilot != null) return no(p, 'set', 'Only a puppet takes keys'); const c = s.ai.cmd, k = o.cmd;
     if (k.at) { _d.set(...k.at).sub(s.pos); if (_d.lengthSq() > 1e-12) look(s, _d.normalize().toArray()); }
-    for (const f of ['guard', 'line', 'fire', 'slash', 'throw']) if (k[f] != null) c[f] = k[f]; done.cmd = k; }
+    for (const f of ['guard', 'grab', 'line', 'fire', 'slash', 'throw']) if (k[f] != null) c[f] = k[f]; done.cmd = k; }
   return say(p, 'set', { id: s.id, ...done });
 }
 // a giant's own fury: its temper times the room's (giants.js fz). The madness itself (sprints, smell, eating) is the room's: in a calm room a giant's fury changes nothing

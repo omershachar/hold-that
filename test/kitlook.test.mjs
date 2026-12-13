@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { opRoom, camoOf, strobeAt, jointFrame, helmetShape, vestShape, glassesShape, TORSO, KIT_LIGHTS } from '../src/client/kitlook.js';
 
-test('the weightless rooms a player can pick dress their soldiers in kit, and the rooms with gravity and the dojo do not', () => {
-  for (const m of ['steel', 'sphere', 'deep', 'hull']) assert.equal(opRoom(m), true, m);
-  for (const m of ['forest', 'wilds', 'deepwood', 'lab', 'dojo', undefined]) assert.equal(opRoom(m), false, String(m));
+test('the weightless rooms a player can pick, and the white room, dress their soldiers in kit, and the rooms with gravity do not', () => {
+  for (const m of ['steel', 'sphere', 'deep', 'hull', 'dojo']) assert.equal(opRoom(m), true, m);
+  for (const m of ['forest', 'wilds', 'deepwood', 'lab', undefined]) assert.equal(opRoom(m), false, String(m));
 });
 
 test('Kestrel wears dark slate and Condor coyote tan, and a third army takes a side\'s cloth', () => {

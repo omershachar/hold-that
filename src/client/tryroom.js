@@ -6,7 +6,7 @@ import { CASES, caseById } from '../sandbox/cases.js';
 import { frameReport, sayFrames, softwareDrawn } from './trylog.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const WRONG = ['Laggy', 'Did not hit', 'Looks wrong', 'Feels wrong', 'Too hard'];
+const WRONG = ['Laggy', 'Sound broke', 'Did not hit', 'Looks wrong', 'Feels wrong', 'Too hard'];
 const KEYS = { good: 'F8', bad: 'F9', again: 'F7' };
 
 // the graphics chip's own time for a frame, where the browser tells it (EXT_disjoint_timer_query_webgl2): one query in flight at a time, read when it is ready
@@ -69,7 +69,7 @@ export function startTryRoom({ b, frames, hz, lockMouse, isTouch }) {
     const w = b.world, rep = frameReport(frames.list, frames.gpus, hz()), c = document.getElementById('c');
     const m = moment(); S.shot = { case: m ? m.id : 'free', frames: rep, rec: b.sandbox.recording(), tick: w ? w.tick : 0, mode: b.state.mode, battle: w ? { battle: w.battle, map: w.map, suits: w.soldiers.length, online: !!b.state.online } : null,
       machine: { chip, cores: navigator.hardwareConcurrency || 0, window: `${innerWidth}x${innerHeight}`, scale: devicePixelRatio, drawn: `${c.width}x${c.height}`, hz: Math.round(hz()) || 0, quality: `${b.QUALITY[b.GFX.level].name}${b.GFX.auto ? ' (Auto)' : ''}`, browser: navigator.userAgent, input: isTouch ? 'touch' : b.input.pad ? 'pad' : 'keyboard' },
-      tuning: Object.keys(b.tune.vals || {}).length ? b.tune.vals : null, picture: null };
+      sound: b.Audio.health(), tuning: Object.keys(b.tune.vals || {}).length ? b.tune.vals : null, picture: null };
     S.picture = new Promise(ok => requestAnimationFrame(() => { try { const k = Math.min(1, 960 / c.width), o = document.createElement('canvas'); o.width = Math.round(c.width * k); o.height = Math.round(c.height * k); o.getContext('2d').drawImage(c, 0, 0, o.width, o.height); ok(o.toDataURL('image/jpeg', 0.8)); } catch { ok(null); } }));
   }
   function askWhat() {

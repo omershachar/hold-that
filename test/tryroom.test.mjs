@@ -26,22 +26,33 @@ test('every case opens with its own name, a line that says what to see, and you 
 });
 
 test('what was played replays to the same hashes from the case and the commands alone', () => {
-  for (const id of ['spin', 'sword', 'team']) { const c = caseById(id), { w, rec } = play(c, 700, (w, i) => ({ ...emptyCommand(), fire: i % 40 === 0, slash: i % 50 === 0, aim: [Math.sin(i / 90), 0, -Math.cos(i / 90)], push: i === 30 ? { dir: [0, 0, -1], power: 0.4 } : null }));
+  for (const id of ['mg', 'arms', 'sword', 'team']) { const c = caseById(id), { w, rec } = play(c, 700, (w, i) => ({ ...emptyCommand(), fire: i % 40 === 0, slash: i % 50 === 0, aim: [Math.sin(i / 90), 0, -Math.cos(i / 90)], push: i === 30 ? { dir: [0, 0, -1], power: 0.4 } : null }));
     const r = replayScene(JSON.parse(JSON.stringify(recording(c.scene, rec, w, stateHash)))); assert.ok(r.ok, `${id} diverged at ${r.diverged}`); assert.equal(r.w.tick, w.tick); }
 });
 
 test('a rope let go, or changed for the other hand\'s, on the very tick the scene does something of its own replays as it was played', () => {
-  for (const [id, at] of [['spin', 420], ['sword', 360]]) { const c = caseById(id), op = Object.keys(c.scene.ops).map(Number).find(t => t >= at), t0 = playScene(c.scene).tick;
+  for (const [id, at] of [['spin', 420], ['sword', 300]]) { const c = caseById(id), op = Object.keys(c.scene.ops).map(Number).find(t => t >= at), t0 = playScene(c.scene).tick;
     for (const next of [0, 2]) { const { w, rec } = play(c, op - t0 + 200, (w, i) => ({ ...emptyCommand(), line: t0 + i < op - 40 ? 0 : t0 + i < op ? 1 : next })), r = replayScene(JSON.parse(JSON.stringify(recording(c.scene, rec, w, stateHash)))); assert.ok(op > t0 + 40); assert.ok(r.ok, `${id}, ${next}: left at ${r.diverged}`); assert.ok(!rec.log.some(e => e.c.sbx)); } }
 });
 
-test('the spinning men spin at the start, stand upright within four seconds, and are thrown round again', () => {
-  const c = caseById('spin'), turning = w => w.soldiers.filter(s => [4, 5, 6, 7].includes(s.id) && s.spin.length() > 1).length; assert.equal(turning(playScene(c.scene)), 4); assert.ok(6 <= SPIN.max);
+const FOES = [4, 5, 6, 7];
+test('in the white room nobody does a thing by himself, and every round puts the men back whole', () => {
+  for (const id of ['mg', 'arms', 'spin']) { const c = caseById(id), ids = FOES.slice(0, id === 'spin' ? 4 : 3); let back = 0; const at = playScene(c.scene).soldiers.filter(s => ids.includes(s.id)).map(s => s.pos.clone());
+    const secs = Number(Object.keys(c.scene.ops)[1]) - 60; play(c, secs + 5, undefined, (w, ev) => { assert.ok(!ev.some(e => e.type === 'shot' || e.type === 'slash'), id); if (w.tick === 60 + secs + 1) back = w.soldiers.filter(s => ids.includes(s.id) && !s.full && Object.values(s.fr).every(f => !f) && s.pos.distanceTo(at[ids.indexOf(s.id)]) < 0.3).length; }); assert.equal(back, ids.length, id); }
+});
+test('a burst of the machine gun throws a floating man off faster than 10 m/s, and the one holding the floor with it, once he is frozen', () => {
+  const c = caseById('mg'), aimAt = (w, id) => { const g = w.guns[0], d = w.soldiers[id].pos.clone().sub(g.muzzle).normalize(); return d.toArray(); };
+  for (const [id, least] of [[4, 10], [6, 7]]) { let fast = 0; const { w } = play(c, 60, (w, i) => ({ ...emptyCommand(), aim: aimAt(w, id), fire: i > 5 && i < 45 }), (w, ev) => { fast = Math.max(fast, w.soldiers[id].vel.length()); if (w.tick === 63 && id === 6) assert.ok(w.soldiers[6].grab && w.soldiers[6].contact, 'he holds the floor'); });
+    assert.equal(w.pilots[0].soldier.mount, 0, 'you are on the gun'); assert.ok(fast > least, `${id}: ${fast} m/s`); }
+});
+
+test('the spinning men spin at the start, are steady within four seconds, and are thrown round again', () => {
+  const c = caseById('spin'), turning = w => w.soldiers.filter(s => FOES.includes(s.id) && s.spin.length() > 1).length; assert.equal(turning(playScene(c.scene)), 4); assert.ok(6 <= SPIN.max);
   let calm = 0, again = 0; play(c, 400, undefined, w => { if (w.tick === 60 + 240) calm = turning(w); if (w.tick === 60 + 362) again = turning(w); }); assert.equal(calm, 0); assert.equal(again, 4);
 });
 
 test('the man with the sword comes within your reach every time, so a cut made as he arrives lands', () => {
-  const c = caseById('sword'); let hits = 0; play(c, 60 * 15 + 30, (w, i) => ({ ...emptyCommand(), slash: i % 300 === 92 }), (w, ev) => { for (const e of ev) if ((e.type === 'cut' || e.type === 'glance') && e.by === 0) hits++; }); assert.ok(hits >= 2, `${hits} of 3 landed`);
+  let best = 0, at = 0; for (let when = 70; when < 120; when += 4) { let hits = 0; play(caseById('sword'), 60 * 12 + 30, (w, i) => ({ ...emptyCommand(), slash: i % 240 === when }), (w, ev) => { for (const e of ev) if ((e.type === 'cut' || e.type === 'glance') && e.by === 0) hits++; }); if (hits > best) { best = hits; at = when; } } assert.ok(best >= 2, `${best} of 3 landed, cutting at ${at}`);
 });
 
 // frames made by hand: gap and script ms

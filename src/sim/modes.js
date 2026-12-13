@@ -111,7 +111,7 @@ export function sleep(s) {
   s.pos.set(0, 0, 0); s.vel.set(0, 0, 0); s.spin.set(0, 0, 0); s.grab = false; s.contact = null; s.crawl = null;
   if (s.heldBy) releaseBody(s.heldBy); if (s.inHand) outOfHand(s);
 }
-function thaw(s) {
+export function thaw(s) {
   s.lives = (s.lives || 0) + 1; // thawed whole, at the gate or where it floats: a blade that was in the ice comes out of it and stays where it was
   s.fr.head = s.fr.torso = s.fr.arms = s.fr.legs = false; s.full = s.disabled = false; s.outT = null; s.respawnAt = null; s.shatterAt = null;
   for (const l of [s.line, s.line2]) if (l) releaseLine(s, false, l); // through releaseLine, so a suit the rope was on is no longer hookedBy this one
