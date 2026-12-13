@@ -3,6 +3,16 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.26.0', date: '2026-12-13', items: [
+    'The machine gun throws people across the room.',
+    'Smoother play, most of all in battles of 40 against 40.',
+    'Hits land where you see them, and a cut made just before he arrives still lands.',
+    'A hit still spins a soldier, but he steadies himself in two or three seconds.',
+    'Frozen bots are back in 20 seconds, so a team fight does not run out of fighters.',
+    'Clearer sound in big fights, and the machine gun sounds every shot.',
+    'Capture the Flag is fair to both sides, and two swords that land together is a draw.',
+    'Rooms online drop dead connections, and the host stays the host after a reconnect.',
+  ] },
   { v: '0.25.1', date: '2026-12-11', items: [
     'Weapons are less shiny: the sword hilt and guns catch less light.',
     'Smoother frame rate on integrated graphics.',
