@@ -9,7 +9,7 @@
 //   { op: 'remove', id } | { op: 'remove', giant }                      a suit (not a pilot's) or a giant taken out of the room
 //   { op: 'set', id | giant, frozen, calm, fury, level, weapon, at,    frozen: held still where it is, its brain off (a giant: it stands); calm: a giant's own fury 0, or back to the room's;
 //     face, vel, hand, puppet, cmd }                                    level: a bot's; weapon: a loadout (LOADOUTS, DEV_LOADOUTS) issued to the suit, as the range's `arm`; at: moved there;
-//                                                                       face: [x, y, z], the way it looks; vel: [x, y, z], its velocity (m/s, at most SBX.speed); whole: true, thawed whole first, with no spawn grace; gun: n, put on the world's machine gun n; spin: [x, y, z], its body's turn (rad/s, each at most SPIN.max); hand: 'blade' drawn or 'gun';
+//                                                                       face: [x, y, z], the way it looks; vel: [x, y, z], its velocity (m/s, at most SBX.speed); whole: true, thawed whole first, with no spawn grace; ice: 'arms' | 'legs' | 'torso', that part frozen as a shot would; gun: n, put on the world's machine gun n; spin: [x, y, z], its body's turn (rad/s, each at most SPIN.max); hand: 'blade' drawn or 'gun';
 //                                                                       puppet: its brain off but free to move, doing only what cmd says; cmd: a puppet's keys { guard, grab, line, fire, slash, throw, at }
 //                                                                       (guard, grab and line held until changed; fire, slash and throw once; at: [x, y, z], a point it turns to look at)
 //   { op: 'clear', keep: [ids] }                                        every suit out of the room but these and the pilots' (as remove takes one out)
@@ -34,7 +34,7 @@ import { rangeSuit, sleep, thaw } from './modes.js';
 import { mount, dismount } from './mg.js';
 import { releaseBody } from './physics.js';
 import { releaseLine } from './line.js';
-import { lowerGuard } from './combat.js';
+import { lowerGuard, freezePart } from './combat.js';
 
 // the tables a rule op may write, by the names the Tune knobs use (src/client/tune.js TABLES)
 const TABLES = { LINE, GRAV, TRIM, BOT_FOREST, GIANT, FOREST, WILDS, DEEPWOOD, STRIKE, TUCK, SHOT };
@@ -63,7 +63,7 @@ const OPS = {
     if (typeof o.frozen === 'boolean') out.frozen = o.frozen; if (typeof o.calm === 'boolean') out.calm = o.calm; if (num(o.fury)) out.fury = clamp(o.fury, 0, 2);
     const lv = int(o.level, 0, 2); if (lv != null) out.level = lv; if (typeof o.weapon === 'string' && (Object.hasOwn(LOADOUTS, o.weapon) && !LOADOUTS[o.weapon].mixed || Object.hasOwn(DEV_LOADOUTS, o.weapon))) out.weapon = o.weapon;
     const at = place(o.at); if (at) out.at = at; const f = dir(o.face); if (f) out.face = f; const v = place(o.vel); if (v) out.vel = speed(v); const sp = place(o.spin); if (sp) out.spin = sp.map(x => clamp(x, -SPIN.max, SPIN.max));
-    if (SBX.hands.includes(o.hand)) out.hand = o.hand; if (typeof o.puppet === 'boolean') out.puppet = o.puppet; if (o.whole === true) out.whole = true; const gun = int(o.gun, 0, 3); if (gun != null) out.gun = gun; const c = keys(o.cmd); if (c) out.cmd = c;
+    if (SBX.hands.includes(o.hand)) out.hand = o.hand; if (typeof o.puppet === 'boolean') out.puppet = o.puppet; if (o.whole === true) out.whole = true; if (['arms', 'legs', 'torso'].includes(o.ice)) out.ice = o.ice; const gun = int(o.gun, 0, 3); if (gun != null) out.gun = gun; const c = keys(o.cmd); if (c) out.cmd = c;
     return Object.keys(out).length > 2 ? out : null; },
   clear: o => Array.isArray(o.keep) ? { op: 'clear', keep: o.keep.slice(0, SBX.keep).map(v => int(v, 0, 1e6)).filter(v => v != null) } : o.keep == null ? { op: 'clear', keep: [] } : null,
   endless: () => ({ op: 'endless' }),
@@ -130,6 +130,7 @@ function setSuit(p, o, s) {
   if (o.level != null) { s.ai.level = o.level; done.level = o.level; }
   if (o.weapon) { rearm(s, o.weapon); done.weapon = o.weapon; }
   if (o.vel) { s.vel.set(...o.vel); done.vel = o.vel; } // (a suit held still stays held: the hold takes it back off)
+  if (o.ice) { freezePart(s, o.ice, null); done.ice = o.ice; }
   if (o.spin) { s.spin.set(...o.spin); done.spin = o.spin; }
   if (o.hand) { if (o.hand === 'blade') { s.blade = true; s.stowed = false; } s.hand = o.hand; done.hand = o.hand; }
   if (o.puppet != null) { s.puppet = o.puppet; if (o.puppet) { s.ai.cmd = botCommand(); s.ai.coil = null; s.crawl = null; s.grab = false; s.contact = null; s.swing = null; } done.puppet = o.puppet; }

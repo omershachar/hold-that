@@ -25,7 +25,7 @@ export class AgentView {
   constructor() { this.bodyQ = new THREE.Quaternion(); this.pitch = 0; this.reset(); }
   reset() {
     this.line = 0; this.move = [0, 0]; this.grab = false; this.tuck = false; this.guard = false; this.autoCatch = true; this.fireHeld = false;
-    this.edges = { push: null, fire: false, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, slot: 0, last: false, use: false, style: 0, arm: null, take: null };
+    this.edges = { push: null, fire: false, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, slot: 0, last: false, use: false, style: 0, arm: null };
   }
   // start a battle facing into the room from your own gate wall
   faceRoom(side) { this.bodyQ.identity(); if (side === 1) this.bodyQ.setFromAxisAngle(Y, Math.PI); this.pitch = 0; }
@@ -55,9 +55,9 @@ export class AgentView {
     c.q = this.bodyQ.toArray(); c.aim = this.aim(V3()).toArray();
     c.line = this.line; c.move = this.move.slice(); c.grab = this.grab; c.tuck = this.tuck; c.autoCatch = this.autoCatch;
     c.fire = this.fireHeld || this.edges.fire;
-    c.push = this.edges.push; c.takeover = this.edges.takeover; c.order = this.edges.order; c.slash = this.edges.slash; c.throw = this.edges.throw; c.swap = this.edges.swap; c.stow = this.edges.stow; c.slot = this.edges.slot; c.last = this.edges.last; c.use = this.edges.use; c.style = this.edges.style; if (this.edges.arm) c.arm = this.edges.arm; if (this.edges.take) c.take = this.edges.take; // take: a loadout out of your own crate, with grab held beside it
+    c.push = this.edges.push; c.takeover = this.edges.takeover; c.order = this.edges.order; c.slash = this.edges.slash; c.throw = this.edges.throw; c.swap = this.edges.swap; c.stow = this.edges.stow; c.slot = this.edges.slot; c.last = this.edges.last; c.use = this.edges.use; c.style = this.edges.style; if (this.edges.arm) c.arm = this.edges.arm;
     c.guard = this.guard && !c.fire && !c.slash && !c.throw && !c.swap; // a cut, a shot, a throw or a swap lowers the guard for itself
-    this.edges = { push: null, fire: false, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, slot: 0, last: false, use: false, style: 0, arm: null, take: null };
+    this.edges = { push: null, fire: false, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, slot: 0, last: false, use: false, style: 0, arm: null };
     return c;
   }
 }
@@ -75,7 +75,7 @@ const canFight = s => !s.full && !s.disabled;
 
 /* ---------------- what a pilot sees ---------------- */
 // in a weightless room frozen arms take the weapons and thaw on their own, still empty: the suit stays in the fight until its crate arms it again (sim crate.js)
-function stateOf(s) { return s.full ? 'frozen' : s.disabled ? 'disabled (arms frozen)' : s.fr.arms ? 'arms frozen' : isBare(s) ? 'unarmed: take a loadout at your crate' : s.fr.legs ? 'legs frozen' : 'active'; }
+function stateOf(s) { return s.full ? 'frozen' : s.disabled ? 'disabled (arms frozen)' : s.fr.arms ? 'arms frozen' : isBare(s) ? 'unarmed: use beside your crate gives your weapons back' : s.fr.legs ? 'legs frozen' : 'active'; }
 function partsOf(s) { return Object.entries(s.fr).filter(([, v]) => v).map(([k]) => k); }
 
 // the straight line a push (or the current drift) takes, and where it ends. Nothing curves a flight in here
@@ -114,7 +114,7 @@ export function observe(w, pilotId, view, { maxSoldiers = 24 } = {}) {
     line_on_you: s.hookedBy ? label(s.hookedBy) : null,
     lines_left: s.lines,
     line_would_catch: canLine(s) ? anchorText(s, view, eye) : null,
-    // your side's weapons crate: where it is, and whether take (a loadout id, grab held) would reach it from here
+    // your side's weapons crate: where it is, and whether use would reach it from here
     crate: hasCrates(w) && crateAt(w, side) ? (() => { const c = crateAt(w, side), b = bearing(view, eye, c); return { yaw: b.yaw, pitch: b.pitch, distance: round(s.pos.distanceTo(c)), in_reach: atCrate(w, s) }; })() : null,
     whip: s.whip ? `${round(s.whip.until - w.time)} s: your next cut cannot be absorbed or stopped. Fixed line, no jets` : null,
   };

@@ -45,9 +45,9 @@ test('A duel\'s one foe is still back after the mode\'s respawn when the battle 
 });
 
 test('A bots-only team fight without botRespawn steps to the same hash every time', () => {
-  // re-taken when weapons came loose (loose.js) and a frozen bot to stay out 60 s (BOT_RESPAWN.out): it was a9f999dc, [2, 1]; re-taken when frozen bots started staying out 20 s by default and a frozen suit's spin was capped (SPIN.frozen); before: f177d852, [2, 3]
+  // re-taken when weapons came loose (loose.js) and a frozen bot to stay out 60 s (BOT_RESPAWN.out): it was a9f999dc, [2, 1]; re-taken when frozen bots started staying out 20 s by default and a frozen suit's spin was capped (SPIN.frozen); before: f177d852, [2, 3]; re-taken when a thrown blade came to weigh 5 kg (BLADE.mass); before: 232f8d7b, [4, 1]
   const w = createWorld({ battle: 'tdm', pilots: 0, seed: 4242, map: 'steel' }); for (let i = 0; i < Math.round(40 / STEP); i++) step(w);
-  assert.equal(stateHash(w), '232f8d7b'); assert.deepEqual(w.score, [4, 1]); assert.ok(!('botRespawn' in w));
+  assert.equal(stateHash(w), '2cba2e3f'); assert.deepEqual(w.score, [3, 1]); assert.ok(!('botRespawn' in w));
 });
 
 test('A botRespawn out of range or not a number is unset, and the giants\' hunt and Dead Orbit ignore it', () => {

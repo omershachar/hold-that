@@ -24,7 +24,7 @@ export const BATTLES = [
     enemies: [{ name: 'Hornet Army', color: 0xd9a21b, accuracy: 0.52, reaction: 1.0, preset: 'setup', doctrine: 'cover' }],
     stars: 'forward', seed: 23,
     text: 'The teachers opened Hornet\'s gate ten minutes before yours. They own every star in the middle of the room and are already waiting behind them, feet toward you. A straight attack dies in the open.',
-    tip: 'Their commander chases what it sees. Send one squad loud around a flank (B), and when their guards leave the gate, rush it with another (G). Four corners, then one through.',
+    tip: 'Their commander chases what it sees. Send one squad loud around a flank (B), and when their guards leave the gate, rush it with another (V). Four corners, then one through.',
   },
   {
     name: 'Two Armies', eyebrow: 'Drill 3 of 3 · eighty against forty', intro: 'Lynx and Raptor, both at once',

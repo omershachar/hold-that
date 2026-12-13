@@ -199,7 +199,7 @@ test('the action takes the gun in reach with no button held, the gunner stays on
   ev = run(w, 60, { fire: true }); assert.equal(a.mount, 0, 'no button held, still on it'); assert.ok(shots(ev).filter(e => e.weapon === 'mg').length >= 13);
   ev = run(w, 1, { use: true }); assert.equal(a.mount, null); assert.equal(g.by, null); assert.deepEqual(ev.filter(e => e.type === 'dismount').map(e => e.why), ['let go']);
   a.pos.set(0, 13.07, 40); ev = run(w, 1, { use: true }); assert.equal(a.mount, null); assert.deepEqual(ev.filter(e => e.type === 'deny').map(e => e.why), ['No machine gun in reach']);
-  const plain = createWorld({ battle: 'tdm', seats: [0], seed: 3 }); setCommand(plain, 0, { ...emptyCommand(), use: true }); step(plain); assert.ok(!drainEvents(plain).some(e => e.type === 'deny'), 'a room with no guns says nothing');
+  const plain = createWorld({ battle: 'tdm', seats: [0], seed: 3 }); plain.pilots[0].soldier.pos.set(0, 0, 0); setCommand(plain, 0, { ...emptyCommand(), use: true }); step(plain); assert.ok(!drainEvents(plain).some(e => e.type === 'deny'), 'a room with no guns says nothing');
 });
 
 test('a soldier who came to the gun already holding Grab is not on it until the action, and then stays on it when Grab is let go', () => {

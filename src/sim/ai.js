@@ -11,7 +11,7 @@ import { isActive, aiAim } from './combat.js';
 import { canMount, gunOnFriend } from './mg.js';
 import { armedBody, chainOpen, chopSign, arcTicks } from './blade.js';
 import { firearmOf, armsOf, carries, botsThrow, LOADOUTS, MIXED } from './weapons.js';
-import { crateAt, atCrate, isBare, takeable } from './crate.js';
+import { crateAt, atCrate, isBare } from './crate.js';
 import { looseNear, lootNear } from './loose.js';
 import { join, blockOf, dissolve } from './formation.js';
 import { REVIVE_REACH } from './modes.js';
@@ -27,7 +27,7 @@ const roomK = () => H / 60;
 /* ---- what a brain writes: one command per soldier, reused, so a tick allocates nothing for it ---- */
 // (s.q is the command's q times a half turn about Y: this is that half turn, the other way)
 const FLIP_BACK = new THREE.Quaternion(0, -1, 0, 0), _cq = new THREE.Quaternion();
-export const botCommand = () => ({ q: [0, 1, 0, 0], aim: [0, 0, -1], move: [0, 0], grab: false, fire: false, tuck: false, charge: 0, autoCatch: false, trim: true, push: null, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, use: false, take: null, line: 0, guard: false });
+export const botCommand = () => ({ q: [0, 1, 0, 0], aim: [0, 0, -1], move: [0, 0], grab: false, fire: false, tuck: false, charge: 0, autoCatch: false, trim: true, push: null, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, use: false, line: 0, guard: false });
 const setAim = (c, v) => { c.aim[0] = v.x; c.aim[1] = v.y; c.aim[2] = v.z; };
 const setPose = (c, q) => { _cq.copy(q).multiply(FLIP_BACK); c.q[0] = _cq.x; c.q[1] = _cq.y; c.q[2] = _cq.z; c.q[3] = _cq.w; };
 const noMove = c => { c.move[0] = c.move[1] = 0; };
@@ -828,11 +828,10 @@ function gunHands(s) {
 /* a bot with nothing to fight with (frozen arms took it all: combat.freezePart) goes back to its own crate (crate.js) and takes what it was issued, then goes on with the fight.
    On its own gate wall it goes hand over hand to the crate, from anywhere else it flies there. True: the crate has this think. Its arms frozen, it is already on its way: its legs still push */
 const _cr = V3(), _cg = V3();
-const crateArms = s => takeable(W, s, s.armsWas) ? s.armsWas : LOADOUTS[W.arms] && !LOADOUTS[W.arms].mixed ? W.arms : MIXED.deal[0];
-// every tick, not a think at a time: one flying past its crate takes from it as it goes by, as a pilot holding Grab would
+// every tick, not a think at a time: one flying past its crate takes from it as it goes by, as a pilot pressing the action would
 // (a bot with nothing but grenades picked up is unarmed too: it throws none where bots throw none)
 const unarmed = s => isBare(s) || !!(s.kit && s.kit.every(k => k === 'grenade'));
-function crateHands(s) { if (unarmed(s) && !s.fr.arms && !s.zombie && !s.orb && atCrate(W, s)) { const c = s.ai.cmd; c.grab = true; c.take = crateArms(s); }
+function crateHands(s) { if (unarmed(s) && !s.fr.arms && !s.zombie && !s.orb && atCrate(W, s)) s.ai.cmd.use = true;
   else if (unarmed(s) && W.star !== s.id && !s.fr.arms && !s.zombie && !s.orb && (looseNear(s, LOOSE.reach) || lootNear(s, BODY_REACH))) s.ai.press = true; } // (a weapon loose in reach, or a body to take one off: Grab, as a pilot does)
 // an unarmed bot goes for the nearest weapon loose in the room, or a frozen body carrying one, where it is nearer than its crate (loose.js)
 function spoils(s, crate) {

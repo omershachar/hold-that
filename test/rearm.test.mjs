@@ -1,8 +1,9 @@
-// Frozen arms in a weightless room take the weapons and thaw, frozen legs still fire a rope, and each side's crate on its own gate wall gives a loadout back (crate.js).
+// Frozen arms in a weightless room take the weapons and thaw, frozen legs still fire a rope, and each side's crate on its own gate wall gives him back what he was issued (crate.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, drainEvents, sanitizeCommand, freezePart, bind, isActive, crateAt, hasCrates, isBare, canLine, GATE_Z, ARMS, CRATE, MAPS, LOADOUTS, STEP, R, V3 } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, drainEvents, sanitizeCommand, freezePart, bind, isActive, crateAt, hasCrates, isBare, kitOf, missing, issuedTo, canLine, GATE_Z, ARMS, CRATE, MAPS, LOADOUTS, STEP, R, V3 } from '../src/sim/index.js';
 import { createMirror, applySnapshot, encodeSnapshot, worldConfig } from '../src/net/protocol.js';
+import { gainWeapon, issueLoadout } from '../src/sim/weapons.js';
 import { run } from './helpers.mjs';
 
 const cmd = (w, extra = {}) => setCommand(w, 0, { ...emptyCommand(), ...extra });
@@ -40,21 +41,37 @@ test('in a weightless room frozen legs still fire a rope', () => {
   hold(w, 0.05, { q: [0, 1, 0, 0], aim: [0, 0, 1], line: 1 }); assert.ok(a.line, 'the rope is out');
 });
 
-test('take at his own crate, Grab held, issues the loadout named, grenades and all, and says so', () => {
-  const { w, a, b } = duel(); freezePart(a, 'arms', b); hold(w, ARMS.thaw + 0.1); atMyCrate(w, a); drainEvents(w);
-  cmd(w, { grab: true, take: 'grenadier' }); step(w); const e = drainEvents(w).find(x => x.type === 'rearm');
-  assert.deepEqual([e.id, e.loadout], [a.id, 'grenadier']); assert.equal(a.hand, 'gun'); assert.ok(a.blade); assert.equal(a.grenades, LOADOUTS.grenadier.grenades); assert.ok(!isBare(a));
+test('the action beside his own crate gives back what he was issued and nothing else, says so, and once he has it all says that', () => {
+  const { w, a, b } = duel({ arms: 'grenadier' }); freezePart(a, 'arms', b); hold(w, ARMS.thaw + 0.1); atMyCrate(w, a); drainEvents(w);
+  cmd(w, { use: true }); step(w); const e = drainEvents(w).find(x => x.type === 'rearm');
+  assert.deepEqual([e.id, e.loadout], [a.id, 'grenadier']); assert.deepEqual([...kitOf(a, w)].sort(), [...LOADOUTS.grenadier.carries].sort()); assert.equal(a.grenades, LOADOUTS.grenadier.grenades); assert.equal(a.hand, 'gun');
+  cmd(w, { use: true }); step(w); const ev = drainEvents(w); assert.ok(!ev.some(x => x.type === 'rearm')); assert.ok(ev.some(x => x.type === 'deny' && /all your weapons/.test(x.why)));
   hold(w, 0.1, { fire: true }); assert.ok(drainEvents(w).some(x => x.type === 'shot'), 'and he fights with it');
 });
 
-test('take away from his crate, at the other side\'s, without Grab, with frozen arms, or naming no loadout does nothing', () => {
+test('a command cannot name a loadout at the crate any more', () => { assert.ok(!('take' in sanitizeCommand({ take: 'sniper' }))); });
+
+test('the crate fills up what is short and leaves what he picked up, and the weapon in his hand, as they are', () => {
+  const { w, a } = duel({ arms: 'grenadier' }); atMyCrate(w, a); a.grenades = 0; gainWeapon(a, 'm24', 1, w); a.hand = 'm24'; cmd(w, { use: true }); step(w);
+  assert.equal(a.grenades, LOADOUTS.grenadier.grenades); assert.ok(kitOf(a, w).includes('m24') && kitOf(a, w).includes('gun') && a.blade); assert.equal(a.hand, 'm24');
+});
+
+test('in a mixed battle the crate gives back what he was dealt', () => {
+  const w = createWorld({ battle: 'tdm', seats: [0], seed: 5, map: 'steel', arms: 'mixed' }); bind(w); const a = w.pilots[0].soldier, dealt = a.arms; for (const s of w.soldiers) if (s !== a) { s.dormant = true; }
+  freezePart(a, 'arms', null); hold(w, ARMS.thaw + 0.1); atMyCrate(w, a); cmd(w, { use: true }); step(w); assert.equal(a.arms, dealt); assert.deepEqual([...kitOf(a, w)], LOADOUTS[dealt].carries.filter(k => k !== 'grenade' || a.grenades));
+});
+
+test('the action away from his crate, at the other side\'s, or with frozen arms gives nothing', () => {
   const { w, a, b } = duel(); freezePart(a, 'arms', b);
-  const refused = extra => { drainEvents(w); cmd(w, extra); step(w); const ev = drainEvents(w); return !ev.some(e => e.type === 'rearm') && isBare(a); };
-  atMyCrate(w, a); assert.ok(refused({ grab: true, take: 'standard' }), 'arms frozen');
-  hold(w, ARMS.thaw); atMyCrate(w, a); assert.ok(refused({ take: 'standard' }), 'no Grab');
-  for (const bad of ['mixed', 'twin', 'star', 'bare', 'nothing', 3, null]) { assert.equal(sanitizeCommand({ take: bad }).take, null, String(bad)); assert.ok(refused({ grab: true, take: bad }), String(bad)); }
-  const far = crateAt(w, 1); a.pos.set(far.x + 1, far.y, GATE_Z[1] + R + 0.05); a.vel.set(0, 0, 0); assert.ok(refused({ grab: true, take: 'standard' }), 'their crate');
-  a.pos.set(0, 0, 0); assert.ok(refused({ grab: true, take: 'standard' }), 'in the middle of the room');
+  const refused = () => { drainEvents(w); cmd(w, { use: true }); step(w); return !drainEvents(w).some(e => e.type === 'rearm') && isBare(a); };
+  atMyCrate(w, a); assert.ok(refused(), 'arms frozen'); hold(w, ARMS.thaw); const far = crateAt(w, 1); a.pos.set(far.x + 1, far.y, GATE_Z[1] + R + 0.05); a.vel.set(0, 0, 0); assert.ok(refused(), 'their crate');
+  a.pos.set(0, 0, 0); assert.ok(refused(), 'in the middle of the room');
+});
+
+test('once his arms thaw he takes any weapon floating by, a gun with Grab and a thrown blade by touching it, as anyone does', () => {
+  const { w, a, b } = duel(); freezePart(a, 'arms', b); hold(w, ARMS.thaw + 0.2); a.pos.set(0, 0, 0); a.vel.set(0, 0, 0); w.loose.length = 0;
+  w.loose.push({ id: 90, kind: 'gun', n: 1, pos: V3(1.2, 0, 0), vel: V3(), from: b.id, until: w.time + 60 }); hold(w, 0.1, { grab: true }); assert.ok(kitOf(a, w).includes('gun')); assert.equal(a.hand, 'gun');
+  w.blades.push({ id: 91, owner: b.id, army: b.army.id, state: 'loose', t: w.time - 2, pos: V3(1, 0, 0), vel: V3(), dir: V3(0, 0, 1) }); hold(w, 0.1); assert.ok(a.blade && kitOf(a, w).includes('blade'), 'the blade too'); assert.equal(w.blades.length, 0);
 });
 
 test('every weightless room with gates has a crate on each gate wall, inside the room, and a room with gravity has none', () => {
@@ -81,9 +98,22 @@ test('under gravity frozen arms are still an Out, as they were', () => {
   assert.ok(a.disabled && !isActive(a) && !isBare(a)); assert.deepEqual(w.score, [0, 1]);
 });
 
-test('a mirror shows a disarmed suit with nothing in his hand, and the loadout he took at his crate', () => {
+test('a mirror shows a disarmed suit with nothing in his hand, and his weapons back once he has been to his crate', () => {
   const { w, a, b } = duel(); freezePart(a, 'arms', b); const m = createMirror(worldConfig(w));
   applySnapshot(m, JSON.parse(JSON.stringify(encodeSnapshot(w))), 0); const ma = m.soldiers[a.id]; assert.equal(ma.hand, null); assert.ok(isBare(ma));
-  hold(w, ARMS.thaw + 0.1); atMyCrate(w, a); cmd(w, { grab: true, take: 'sniper' }); step(w);
-  applySnapshot(m, JSON.parse(JSON.stringify(encodeSnapshot(w))), 1); assert.equal(ma.hand, 'm24'); assert.equal(ma.arms, 'sniper');
+  hold(w, ARMS.thaw + 0.1); atMyCrate(w, a); cmd(w, { use: true }); step(w);
+  applySnapshot(m, JSON.parse(JSON.stringify(encodeSnapshot(w))), 1); assert.equal(ma.hand, 'gun'); assert.ok(!isBare(ma) && ma.blade);
+});
+
+test('a mirror of a mixed battle knows what a disarmed suit was dealt, so it offers him his crate when the server would, and not otherwise', () => {
+  const w = createWorld({ battle: 'tdm', seats: [0], seed: 5, map: 'steel', arms: 'mixed' }); bind(w); const a = w.pilots[0].soldier; for (const s of w.soldiers) if (s !== a) s.dormant = true; const m = createMirror(worldConfig(w)), ma = m.soldiers[a.id];
+  const sync = t => { applySnapshot(m, JSON.parse(JSON.stringify(encodeSnapshot(w))), t); return missing(m, ma); };
+  for (const [id, has] of [['sniper', ['gun', 'blade']], ['guns', ['gun']]]) { bind(w); issueLoadout(a, w, id); freezePart(a, 'arms', null); hold(w, ARMS.thaw + 0.1); atMyCrate(w, a); for (const k of has) gainWeapon(a, k);
+    assert.equal(sync(w.time), missing(w, a), id); assert.equal(issuedTo(m, ma), id); assert.equal(missing(w, a), id === 'sniper'); }
+});
+
+test('a thrown blade caught with free hands by a man living off what he picked up is his to draw', () => {
+  const { w, a, b } = duel(); freezePart(a, 'arms', b); hold(w, ARMS.thaw + 0.2); a.pos.set(0, 0, 0); a.vel.set(0, 0, 0); w.loose.length = 0; gainWeapon(a, 'gun'); a.hand = null; a.stowed = true;
+  w.blades.push({ id: 92, owner: b.id, army: b.army.id, state: 'fly', t: w.time, pos: V3(0, 0, -4), vel: V3(0, 0, 26), dir: V3(0, 0, 1) }); let caught = false;
+  run(w, 0.4, () => { cmd(w, { q: [0, 0, 0, 1], aim: [0, 0, -1] }); for (const e of drainEvents(w)) if (e.type === 'catch') caught = e.keep; }); assert.ok(caught, 'caught'); assert.ok(a.blade && kitOf(a, w).includes('blade'));
 });

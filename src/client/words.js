@@ -169,7 +169,7 @@ export const WORDS = {
       touch: () => `The blade sweeps and takes a moment to land. Three styles, fast, medium and strong: the ${touchName('style')} button by the blade changes yours. Tap again as a swing ends to chain the next. An experiment: it may change or go away` },
     // Set down and the roll keys: off unless asked for. The row's name, and the line under it
     rollLabel: 'Turn upright',
-    rollKeys: { key: () => `On: tap ${key('setdown')} to turn upright; hold it and move the mouse to roll`, pad: () => `On: ${padName('setdown')} turns you so the enemy gate is under your feet`, touch: () => `On: a ${touchName('setdown')} button turns you so the enemy gate is under your feet` },
+    rollKeys: { key: () => `On: tap ${key('setdown')} to turn upright; hold it and move the mouse to roll`, pad: () => `On: ${padName('setdown')} turns you upright`, touch: () => `On: a ${touchName('setdown')} button turns you upright` },
     // a key refused while binding (keys.js BROWSER_KEYS): the browser's own, and the binding goes on listening
     browserKey: 'Ctrl, Alt and the system key belong to the browser: with a move key they are its shortcuts (Ctrl+W closes the tab). Press another key.',
     hints: { key: 'What you can do right now, in your own keys', pad: 'What you can do right now, in your own keys', touch: 'What you can do right now, by the buttons on screen' },
@@ -222,7 +222,7 @@ export const WORDS = {
         touch: () => `Tap ${chip(touchName('fire'))} to fire. Light five red-seamed balls.` } },
       kickBall: { t: 'Kick off a ball', s: all(() => `${kbd('push')} as a ball comes close kicks off it.`) },
       shield: { t: 'Hold a body as a shield', s: all(() => `Hold ${kbd('grab')} by a ball: it takes your hits. ${kbd('push')} throws it.`) },
-      setdown: { t: 'Set your down', s: { key: () => `Tap ${kbd('setdown')}: upright. Hold it and move the mouse: roll.`, pad: () => `${kbd('setdown')} puts the far gate under your feet.`, touch: () => `${kbd('setdown')} puts the far gate under your feet.` } },
+      setdown: { t: 'Turn upright', s: { key: () => `Tap ${kbd('setdown')}: upright. Hold it and move the mouse: roll.`, pad: () => `${kbd('setdown')} turns you upright.`, touch: () => `${kbd('setdown')} turns you upright.` } },
       tuck: { t: 'Knees up', s: all(() => `${kbd('tuck')} pulls your knees up to take hits.`) },
       blade: { t: 'Draw your blade', s: { key: () => `${chip(FIXED.blade)} draws the blade and cuts. ${kbd('last')} swaps back.`,
         pad: () => `${padName('blade')} draws the blade and cuts. ${kbd('last')} swaps back.`,
@@ -262,10 +262,10 @@ export const WORDS = {
   hit: { glanced: 'Glanced off' },
   // the word beside the crosshair while a swing started now could decide (a room with gravity): on a foe, and on a giant's nape
   cue: { foe: 'Strike', nape: 'Nape' },
-  /* the weapons crate (cratepick.js): the chip under the crosshair while your arms are frozen (a: left, seconds to the thaw) and once they are empty, the marker's word, the hint at the crate
-     before Grab is held, the pad's key on the lit pick, and the feed's line when you take a loadout (a: name) */
-  crate: { frozen: a => a.left != null ? `Arms frozen<b>${a.left.toFixed(1)}</b>` : 'Arms frozen', bare: 'No weapons: your crate', mark: 'Crate', took: a => `${a.name || 'Weapons'} taken.`, thawed: 'Arms thawed',
-    hold: { key: () => `Hold ${key('grab')}: weapons`, pad: () => `Hold ${padName('grab')}: weapons`, touch: () => `Hold ${touchName('grab')}: weapons` } },
+  /* the weapons crate (cratepick.js): the chip under the crosshair while your arms are frozen (a: left, seconds to the thaw) (bare) once they are empty, (crate) beside your crate with
+     something missing, the marker's word, a phone's button, and the line when your weapons are back */
+  crate: { frozen: a => a.left != null ? `Arms frozen<b>${a.left.toFixed(1)}</b>` : 'Arms frozen', bare: { key: () => `Hold ${key('grab')}: take a floating weapon`, pad: () => `Hold ${padName('grab')}: take a floating weapon`, touch: () => `Hold ${touchName('grab')}: take a floating weapon` }, mark: 'Your weapons', took: 'Weapons back', touchBtn: ['Use', 'the crate'], thawed: 'Arms thawed',
+    crate: all(() => `${kbd('use')} Get your weapons back`) },
   // the feed's line as the whip comes on. a: swing (the real swing is on), strong (the speed two suits must meet at, m/s)
   // the M24 and the grenades: the suit panel's weapon line (label, m24, grenade), a phone's buttons (btn: what a tap of Blade swaps to; throwBtn: Fire with a grenade in hand),
   // the word by the crosshair for your own burst, and the feed's lines for your throw and for a shot through frozen suits
@@ -432,13 +432,14 @@ export const KEYCARD = [
     { id: 'grab', name: 'Grab', does: 'grab · brake · swing', grav: 'hold on' },
     { id: 'tuck', name: 'Tuck', does: 'knees up', grav: 'roll a landing' },
     { id: 'ropes', does: 'ropes, a hand each', if: 'ropes' },
-    { id: 'setdown', name: 'Set down', does: 'their gate under your feet', if: 'roll' },
+    { id: 'setdown', name: 'Upright', does: 'turn upright', if: 'roll' },
     { id: 'rolls', does: 'roll the view', if: 'roll' },
   ]],
   ['Weapons', [
     { id: 'fire', does: 'fire · cut', gunOnly: 'fire', bladeOnly: 'cut' },
     { id: 'blade', does: 'blade · hold to guard', if: 'blade' },
     { id: 'scope', does: 'scope', if: 'scope' },
+    { id: 'use', name: 'Use', does: 'your weapons back, at your crate', if: 'crate' },
     { id: 'use', name: 'Use', does: 'take or leave the machine gun', if: 'mg' },
     { id: 'slots', does: 'a weapon by its number', if: 'swap' },
     { id: 'last', name: 'Last weapon', does: 'the weapon before', if: 'swap' },
@@ -476,7 +477,7 @@ const TOGETHER = { move: () => kbdMove(), ropes: f => f === 'pad' ? kbd('lineR')
 // a row's key caps for the device in hand, or nothing when that device has no control for it (a phone has no map key, a pad no roll)
 // (a phone reaches the card through the pause, whose own row says so: it gets no row for the card itself)
 export const keyCap = (id, f = form(), a = {}) => TOGETHER[id] ? TOGETHER[id](f, a) : f === 'touch' && id === 'help' ? '' : f === 'key' ? (FIXED[id] ? chip(FIXED[id]) : KEY[id] ? kbd(id) : '') : (f === 'pad' ? padName(id) : touchName(id)) ? kbd(id) : '';
-// the card's markup. a: what this battle has (ropes, gun, blade, swap, scope, style, roll, own, squads, mg, slots), grav (a room with gravity)
+// the card's markup. a: what this battle has (ropes, gun, blade, swap, scope, style, roll, own, squads, crate, mg, slots), grav (a room with gravity)
 export const keyCard = (a = {}) => { const f = form(), has = { ...a, squadKeys: a.squads && f !== 'touch' };
   return KEYCARD.map(([head, rows]) => { const li = rows.filter(r => !r.if || has[r.if]).map(r => [f === 'touch' && r.id === 'fire' && a.gun === false ? chip('Cut') : keyCap(r.id, f, a), (a.grav && r.grav) || (!a.blade && r.gunOnly) || (a.gun === false && r.bladeOnly) || r.does]).filter(([cap]) => cap).map(([cap, does]) => `<li><span class="caps">${cap}</span><span>${does}</span></li>`).join(''); return li ? `<section><h3>${head}</h3><ul>${li}</ul></section>` : ''; }).join(''); };
 /* A room with gravity: the HUD's words there. Nothing here is read in a room without gravity.

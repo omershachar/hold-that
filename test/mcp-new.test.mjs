@@ -44,10 +44,10 @@ test('one use takes the machine gun in reach and stays on it, and the next use l
   s.view.edges.use = true; await s.act(); assert.equal(body.mount, null, 'left'); assert.equal(g.by, null);
 });
 
-test('the use tool says there is no machine gun in a room without one, and that none is in reach far from the Hull\'s', async () => {
+test('the use tool says what you lack at your crate, and that no machine gun is in reach far from the Hull\'s', async () => {
   const call = await agent();
-  await call('battle_start', { battle: 'tdm', seed: 7 }); assert.match((await call('use')).did, /this room has no machine gun/);
-  await call('battle_start', { battle: 'tdm', seed: 7, map: 'hull' }); const far = await call('use'); assert.match(far.did, /^not on a machine gun: No machine gun in reach/); assert.equal(far.now.you.at, undefined);
+  await call('battle_start', { battle: 'tdm', seed: 7 }); assert.match((await call('use')).did, /^nothing taken: You have all your weapons/, 'he starts beside his crate');
+  await call('battle_start', { battle: 'tdm', seed: 7, map: 'hull' }); await call('push', { power: 1 }); await call('wait', { seconds: 2 }); const far = await call('use'); assert.match(far.did, /^not on a machine gun: No machine gun in reach/); assert.equal(far.now.you.at, undefined);
 });
 
 test('pick_arms does nothing in a battle with one loadout, and says so', async () => {

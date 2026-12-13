@@ -99,7 +99,7 @@ test('a charge reaches the other players: a command field, a sim state, a snapsh
 });
 
 test('bots charge a push as anyone does: the harder, the longer the legs bend, for all to see', () => {
-  const w = createWorld({ battle: 'tdm', seats: [], seed: 7, map: 'sphere' }); let coiled = 0, pushes = 0, sawCoil = new Map(), mirror = createMirror(worldConfig(w)), seenOnMirror = 0;
+  const w = createWorld({ battle: 'tdm', seats: [], seed: 9, map: 'sphere' }); let coiled = 0, pushes = 0, sawCoil = new Map(), mirror = createMirror(worldConfig(w)), seenOnMirror = 0;
   run(w, 25, () => {
     for (const s of w.soldiers) if (s.charge > 0) { sawCoil.set(s.id, Math.max(sawCoil.get(s.id) || 0, s.charge)); }
     for (const e of drainEvents(w)) if (e.type === 'push' && !e.kick && e.off == null) { const power = (e.speed - PUSH_MIN) / (PUSH_MAX - PUSH_MIN); if (power > 0.03) { pushes++; if (Math.abs((sawCoil.get(e.id) || 0) - power) < 0.1) coiled++; } sawCoil.delete(e.id); }

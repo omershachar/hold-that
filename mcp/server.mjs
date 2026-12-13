@@ -17,7 +17,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 import { LocalSession, RemoteSession } from '../src/agent/session.js';
 import { observe, asciiMap, label, aimPoint } from '../src/agent/agent.js';
-import { rayAABB, bind, canTakeover, isActive, EYE, GATE_Z, TAKEOVER_DELAY, CHARGE_TIME, KICK_POWER, isKick, enemyGateZ, V3, FIRE_CD, M24, GRENADE, MIXED, isMixed, SLOTS } from '../src/sim/index.js';
+import { rayAABB, bind, canTakeover, isActive, EYE, GATE_Z, TAKEOVER_DELAY, CHARGE_TIME, KICK_POWER, isKick, enemyGateZ, V3, FIRE_CD, M24, GRENADE, MIXED, isMixed, SLOTS, kitOf, canReclaim } from '../src/sim/index.js';
 
 const PKG = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -61,7 +61,7 @@ export function buildServer() {
   const alive = () => { if (S && S.closed) throw new Error('The connection to the server is gone: server_join again.'); };
   const need = () => { if (!S || !S.world) throw new Error('No battle yet: call battle_start, or server_join and server_start.'); return S; };
   const me = () => S.world.pilots[S.pilotId].soldier;
-  const DENIED = new Set(['No machine gun in reach', 'None of those left', 'You do not carry that']); // what the world says when it refuses one of these (world.js)
+  const DENIED = new Set(['No machine gun in reach', 'You have all your weapons', 'None of those left', 'You do not carry that']); // what the world says when it refuses one of these (world.js)
   const eye = () => V3().copy(me().pos).addScaledVector(me().up, EYE);
   const view = (brief = true) => observe(S.world, S.pilotId, S.view, { maxSoldiers: brief ? 12 : 30 });
   // every action: do it, let a reaction time pass, report what you heard and what you see now
@@ -171,10 +171,10 @@ export function buildServer() {
     need(); const was = me().hand; S.view.edges.last = true; await S.act(); await settle(() => me().hand === was);
     return { did: me().hand === was ? `nothing to go back to: still ${was || 'empty-handed'}` : `now in hand: ${me().hand}` };
   });
-  tool('use', 'The action: take the machine gun within reach (The Hull has one, on top of its bridge), or leave the one you are on. On it, fire fires it where you look, and you stay on it with no button held until you use again, push off, or are frozen. Your hands must work and hold nothing. Where there is no machine gun it does nothing.', {}, async () => {
-    need(); if (!S.world.guns || !S.world.guns.length) return { did: 'nothing: this room has no machine gun' };
-    const was = me().mount; S.view.edges.use = true; await S.act(); await settle(() => me().mount === was && !hears());
-    return { did: me().mount != null && was == null ? 'on the machine gun: fire fires it, use leaves it' : me().mount == null && was != null ? 'left the machine gun' : was != null ? 'still on the machine gun' : `not on a machine gun: ${hears() || 'none free within reach, or your hands cannot take it'}` };
+  tool('use', 'The action. Beside your own crate (observe: you.crate.in_reach) it gives back every weapon you were issued and no longer have, grenades too. Elsewhere it takes the machine gun within reach (The Hull has one, on top of its bridge), or leaves the one you are on: on it, fire fires it where you look, and you stay on it with no button held until you use again, push off, or are frozen. Your hands must work and hold nothing.', {}, async () => {
+    need(); const was = me().mount, had = () => `${kitOf(me(), S.world)} ${me().grenades}`, before = had(), beside = canReclaim(S.world, me()); if (!beside && was == null && !(S.world.guns && S.world.guns.length)) return { did: 'nothing: your crate is out of reach, and this room has no machine gun' };
+    S.view.edges.use = true; await S.act(); await settle(() => me().mount === was && had() === before && !hears());
+    return { did: had() !== before && was == null ? 'your weapons are back' : me().mount != null && was == null ? 'on the machine gun: fire fires it, use leaves it' : me().mount == null && was != null ? 'left the machine gun' : was != null ? 'still on the machine gun' : beside ? `nothing taken: ${hears() || 'you have all your weapons'}` : `not on a machine gun: ${hears() || 'none free within reach, or your hands cannot take it'}` };
   });
   tool('throw_blade', 'Throw the ice blade where you look: 26 m/s, dead straight, freezes the part it hits. It stays in the suit it bites (in the legs it keeps them frozen until that suit is out) or sticks in the steel; two free hands facing it stop it; anyone with no blade takes a loose one, or one in a frozen body, by touching it. Carrying a flag, this throws the flag instead.', {}, async () => {
     need(); S.view.edges.throw = true; await S.act(); return { did: 'threw' };

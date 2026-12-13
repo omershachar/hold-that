@@ -1,7 +1,7 @@
 /* the test room (tryroom.js): in its own build only */
 #tryList,#tryAsk{position:fixed;inset:0;z-index:60;background:var(--bg,#070a10);color:var(--text,#e8eef6);overflow:auto;display:flex;justify-content:center;font:16px/1.4 var(--body,system-ui,sans-serif)}
 #tryAsk{background:rgba(4,7,12,.72);align-items:center}
-#tryList[hidden],#tryAsk[hidden],#tryStrip[hidden]{display:none}
+#tryList[hidden],#tryAsk[hidden],#tryRemote[hidden]{display:none}
 .try-in{width:min(720px,100%);padding:28px 20px;box-sizing:border-box}
 #tryAsk .try-in{width:min(520px,94vw);background:#0d131d;border:1px solid #32435a;padding:20px}
 .try-in h1{font:700 34px/1.1 var(--display,inherit);margin:0 0 6px}.try-in h2{font:700 24px/1.1 var(--display,inherit);margin:0 0 14px}
@@ -12,11 +12,28 @@
 #tryList li b{font-size:18px}#tryList li span{grid-column:1;color:#a9b8ca;font-size:14px}#tryList li i{grid-column:2;grid-row:1/3;align-self:center;font-style:normal;color:#7fc8ff}
 #tryList li i[data-v="good"]{color:#7fe0a0}#tryList li i[data-v="bad"]{color:#ff9a7a}
 .try-foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:18px;color:#8fa0b5;font-size:14px}
-.try-foot button,.try-chips button,#tryStrip button{min-height:40px;padding:6px 14px;background:#18222f;border:1px solid #3a4d66;color:#e8eef6;font:inherit;cursor:pointer}
+.try-foot button,.try-chips button{min-height:40px;padding:6px 14px;background:#18222f;border:1px solid #3a4d66;color:#e8eef6;font:inherit;cursor:pointer}
 .try-foot button.main{background:#7fc8ff;color:#06101a;border-color:#7fc8ff;font-weight:700}
 .try-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.try-chips button[aria-pressed="true"]{background:#7fc8ff;color:#06101a;border-color:#7fc8ff}
 #tryAsk input{width:100%;box-sizing:border-box;min-height:44px;padding:8px 12px;margin-bottom:12px;background:#070b12;border:1px solid #3a4d66;color:inherit;font:inherit}
-#tryStrip{position:fixed;z-index:58;right:calc(12px + env(safe-area-inset-right,0px));bottom:calc(168px + env(safe-area-inset-bottom,0px));display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:min(380px,calc(100vw - 24px));box-sizing:border-box;padding:5px 8px;background:rgba(7,11,18,.86);border:1px solid #28364a;color:#e8eef6;font:14px/1.25 var(--body,system-ui,sans-serif)}
-#tryStrip .try-say{display:grid;flex:1 1 200px;min-width:0}#tryStrip .try-say span{color:#a9b8ca;font-size:13px}#tryStrip em{font-style:normal;min-width:54px;text-align:right;color:#7fe0a0;font-variant-numeric:tabular-nums}#tryStrip em[data-slow="true"]{color:#ff9a7a}
-#tryStrip button{min-height:34px;padding:3px 10px;white-space:nowrap}#tryStrip kbd{font:12px var(--mono,monospace);opacity:.65;margin-left:4px}
-@media (max-width:760px){#tryStrip .try-say span,#tryStrip kbd{display:none}#tryStrip{top:calc(4px + env(safe-area-inset-top,0px));bottom:auto;left:50%;right:auto;transform:translateX(-50%);flex-wrap:nowrap;width:auto;max-width:calc(100vw - 16px)}}
+#tryList h2{font:700 18px/1.2 var(--display,inherit);margin:22px 0 8px;color:#7fc8ff}.try-foot span b{color:#e8eef6}
+/* the remote: a body with an eye at its end, a screen, three keys. Held low, its lower part is under the edge of the picture; .up raises it */
+#tryRemote{--w:min(292px,calc(100vw - 24px));position:fixed;z-index:58;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(132px + env(safe-area-inset-bottom,0px));width:var(--w);box-sizing:border-box;padding:16px 14px 14px;color:#e8eef6;font:14px/1.3 var(--body,system-ui,sans-serif);
+  background:linear-gradient(100deg,#39424f,#1c232d 18%,#171d26 80%,#0d1117);border:1px solid #4d5a6c;border-radius:26px 26px 34px 34px;box-shadow:inset 0 1px 0 #7d8b9e,inset -3px 0 6px rgba(0,0,0,.5),0 18px 40px rgba(0,0,0,.55);transform-origin:100% 100%;transform:perspective(900px) rotateY(-7deg) rotateX(3deg);transition:transform .22s ease-out,bottom .22s ease-out}
+#tryRemote.up{bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:perspective(900px) rotateY(-12deg) rotateX(5deg) rotateZ(-1.5deg)}
+#tryRemote .rc-eye{position:absolute;top:-7px;left:50%;width:46px;height:10px;margin-left:-23px;border-radius:8px 8px 0 0;background:radial-gradient(circle at 50% 40%,#ff5a4a,#5a1612 60%,#2a0b09)}
+#tryRemote .rc-screen{background:#06121a;border:1px solid #05080c;border-radius:10px;box-shadow:inset 0 0 18px rgba(127,200,255,.16),0 1px 0 #46536a;padding:8px 10px}
+#tryRemote button{font:inherit;color:inherit;cursor:pointer}#tryRemote kbd{font:11px var(--mono,monospace);opacity:.65}
+#tryRemote .rc-head{display:flex;justify-content:space-between;gap:8px;width:100%;padding:0;background:none;border:0;text-align:left;min-height:24px}#tryRemote .rc-head b{font-size:15px;color:#9fd8ff}
+#tryRemote em{font-style:normal;color:#7fe0a0;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}#tryRemote em[data-slow="true"]{color:#ff9a7a}
+#tryRemote p{margin:2px 0 0;color:#a9b8ca;font-size:13px}
+#tryRemote .rc-list,#tryRemote .rc-foot [data-a="list"]{display:none}#tryRemote.up .rc-list{display:block;margin-top:8px}#tryRemote.up .rc-foot [data-a="list"]{display:block}
+#tryRemote h3{margin:8px 0 2px;font-size:12px;font-weight:600;color:#6d8299}
+#tryRemote .rc-list button{display:grid;grid-template-columns:18px 1fr 16px;align-items:center;width:100%;min-height:27px;padding:2px 6px;background:none;border:0;border-radius:5px;text-align:left}
+#tryRemote .rc-list button.now{color:#9fd8ff}#tryRemote .rc-list button.on{background:#7fc8ff;color:#06101a;font-weight:600}#tryRemote .rc-list i{font-style:normal;color:#7fe0a0}#tryRemote .rc-list i[data-v="bad"]{color:#ff9a7a}#tryRemote .rc-list button.on i{color:inherit}
+#tryRemote .rc-keys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+#tryRemote .rc-keys button,#tryRemote .rc-foot button{display:grid;justify-items:center;min-height:42px;padding:4px;background:linear-gradient(#3a4554,#232b36);border:1px solid #11161d;border-radius:12px;box-shadow:inset 0 1px 0 #66758a,0 2px 0 #0a0d12}
+#tryRemote .rc-keys button:active{transform:translateY(2px);box-shadow:none}#tryRemote .rc-keys button:disabled{opacity:.4}#tryRemote .rc-keys .good{background:linear-gradient(#2f7d4f,#1d5233)}#tryRemote .rc-keys .bad{background:linear-gradient(#a3432f,#6d2a1d)}
+#tryRemote .rc-foot{display:flex;gap:8px;margin-top:8px}#tryRemote .rc-foot button{flex:1;display:flex;gap:6px;justify-content:center;align-items:center;min-height:32px}
+@media (max-height:640px){#tryRemote.up{bottom:8px;padding:12px 10px 8px}#tryRemote.up p{display:none}#tryRemote.up .rc-list{columns:2;column-gap:6px}#tryRemote.up{--w:min(400px,calc(100vw - 16px))}#tryRemote.up h3{margin-top:2px}}
+@media (max-width:760px),(pointer:coarse){#tryRemote:not(.up){top:calc(4px + env(safe-area-inset-top,0px));bottom:auto;left:50%;right:auto;width:auto;min-width:230px;transform:translateX(-50%);padding:6px;border-radius:14px}#tryRemote:not(.up) p,#tryRemote:not(.up) kbd,#tryRemote:not(.up) .rc-foot,#tryRemote:not(.up) .rc-eye{display:none}#tryRemote:not(.up) .rc-keys{margin-top:6px}#tryRemote:not(.up) .rc-keys button{min-height:34px}}

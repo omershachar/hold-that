@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BOT_RESPAWN } from '../src/sim/battles.js';
-import { createWorld as newWorld, step, setCommand, setPilotConnected, emptyCommand, drainEvents, bind, freezePart, holdAngular, stateHash, los, H, SPHERE_R, R, STEP, HOLD, ABSORB, SWING, LEGS, KICK_POWER, PUSH_MIN, PUSH_MAX, legsExit, pushExit, SPIN, GATE_Z, V3, armedBody, grabBody, BLADE, TRIM } from '../src/sim/index.js';
+import { createWorld as newWorld, step, setCommand, setPilotConnected, emptyCommand, drainEvents, bind, freezePart, holdAngular, stateHash, los, H, SPHERE_R, R, STEP, HOLD, ABSORB, SWING, LEGS, KICK_POWER, PUSH_MIN, PUSH_MAX, legsExit, pushExit, SPIN, GATE_Z, V3, armedBody, grabBody, BLADE, TRIM, INERTIA } from '../src/sim/index.js';
 import { poseInertia } from '../src/sim/physics.js';
 import { WAIST_GAPS } from '../src/sim/battles.js';
 import { fireRay } from '../src/sim/combat.js';
@@ -556,4 +556,31 @@ test('a block leader whose legs freeze while gathering calls the assault off, an
 test('a target ball takes no blade', () => {
   const w = createWorld({ battle: 'train', map: 'sphere' }); bind(w); const o = w.armies[1].soldiers[0], me = w.pilots[0].soldier; me.pos.set(40, 40, 0); me.grab = false; me.contact = null;
   setCommand(w, 0, { ...emptyCommand(), aim: [0, 1, 0], throw: true }); step(w); const b = w.blades[0]; b.state = 'stuck'; b.vel.set(0, 0, 0); b.pos.copy(o.pos); for (const s of w.armies[0].soldiers) if (s !== me) s.pos.set(-40, -30, 0); step(w); assert.equal(o.blade, false); assert.equal(w.blades.length, 1);
+});
+
+// a thrown blade in a body (blade.js stickIn, heft, dropOut)
+function stuckIn(spin = [0, 0, 0]) {
+  const w = createWorld({ battle: 'tdm', seats: [0], map: 'steel', seed: 3 }); bind(w); w.stars = []; w.cover = []; const a = w.pilots[0].soldier, b = w.soldiers.find(s => s.army.side === 1);
+  for (const s of w.soldiers) { s.grab = false; s.contact = null; s.vel.set(0, 0, 0); s.spin.set(0, 0, 0); s.shieldT = -9; if (s !== a && s !== b) { s.dormant = true; s.pos.set(500, 500, 500); } }
+  a.pos.set(0, 0, 12); b.pos.set(0, 0, 0); freezePart(b, 'torso', null); b.respawnAt = null; b.spin.set(...spin);
+  w.blades.push({ id: 7, owner: a.id, army: a.army.id, state: 'fly', t: w.time, pos: V3(0.1, 0.2, 3), vel: V3(0, 0, -26), dir: V3(0, 0, -1) }); run(w, 0.3, () => setCommand(w, 0, emptyCommand())); return { w, a, b, blade: w.blades[0] };
+}
+test('a thrown blade goes through the body it hits: its point comes out behind, its hilt stands out in front, and the throw shoves him', () => {
+  const { b, blade } = stuckIn(); assert.equal(blade.state, 'in'); const tip = blade.pos.clone().sub(b.pos), hilt = tip.clone().addScaledVector(blade.dir, -0.85);
+  assert.ok(tip.z < -0.1 && hilt.z > 0.4, `${tip.z} ${hilt.z}`); assert.ok(Math.abs(tip.x - 0.1) < 0.05 && Math.abs(tip.y - 0.2) < 0.08, 'where it hit'); assert.ok(b.vel.z < -1, `${b.vel.z} m/s`);
+});
+test('the hilt standing out of a body stops on a wall before the body does, and turns it', () => {
+  const { w, b, blade } = stuckIn(); const wall = GATE_Z[0]; b.pos.set(9, 0, wall - 3); b.vel.set(0, 0, 6); b.spin.set(0, 0, 0); let near = 1e9, bump = false; drainEvents(w);
+  run(w, 1.5, () => { setCommand(w, 0, emptyCommand()); near = Math.min(near, wall - b.pos.z); for (const e of drainEvents(w)) if (e.type === 'bump' && e.blade) bump = true; }); assert.equal(blade.state, 'in'); assert.ok(bump, 'it says so'); assert.ok(b.vel.z < 0, 'off the wall again'); assert.ok(near > R + 0.1, `the body came no nearer than ${near} m`);
+});
+test('when the body a blade is in goes back to its gate, the blade floats on from where the body was', () => {
+  const { w, b } = stuckIn(); b.pos.set(5, 5, 5); b.vel.set(1, 0, 0); run(w, 0.1, () => setCommand(w, 0, emptyCommand())); b.respawnAt = w.time; run(w, 0.5, () => setCommand(w, 0, emptyCommand()));
+  assert.ok(!b.full, 'he is back'); assert.equal(w.blades.length, 1); const x = w.blades[0]; assert.equal(x.state, 'loose'); assert.ok(x.pos.distanceTo(V3(5, 5, 5)) < 2); assert.ok(x.vel.length() > 0.3, 'floating');
+});
+test('a hilt that hits a wall while the body spins never leaves it with more energy than it had, alive or frozen', () => {
+  const energy = s => 0.5 * s.mass * s.vel.lengthSq() + 0.5 * (s.full ? s.mass * INERTIA : s.I / SPIN.torque) * s.spin.lengthSq();
+  for (const live of [false, true]) for (const spin of [1, 2.5, 6]) { const { w, b, blade } = stuckIn(); if (live) { b.full = b.disabled = false; b.fr.torso = false; b.outT = null; blade.part = 'legs'; b.fr.legs = true; b.puppet = true; }
+    b.pos.set(9, 0, GATE_Z[0] - 1.07); b.vel.set(0, 0, 0); b.spin.set(0, spin, 0); let worst = -1e9, was = energy(b), hits = 0; drainEvents(w);
+    run(w, 3, () => { setCommand(w, 0, emptyCommand()); const e = energy(b); worst = Math.max(worst, e - was); was = e; for (const x of drainEvents(w)) if (x.blade && x.type === 'bump') hits++; });
+    if (!live && spin === 6) assert.ok(hits, 'the hilt hit'); assert.ok(worst < 1, `${live ? 'alive' : 'frozen'}, ${spin} rad/s: ${worst.toFixed(1)} J from nowhere, ${hits} hits, ${b.vel.length().toFixed(1)} m/s`); }
 });

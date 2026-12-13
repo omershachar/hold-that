@@ -58,8 +58,8 @@ import {
   drawnBlade, UNSEEN, scene, renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, swayViewModel, vmSleeveMat, viewModel, renderLines, renderAimMark, WHIP_GLOW, setArcAlpha, slashFlash, speedFx, renderGiants, giantEvent, renderBlood, bleed, gush, setGore, flingFrom,
 } from './render.js';
 import { placeCrates } from './cratedraw.js';
-import { PICK, pickAt, pickStep, pickName, pickOpen, armsState } from './cratepick.js';
-import { crateAt, isBare, looseNear, canPick, LOOSE } from '../sim/index.js';
+import { armsState } from './cratepick.js';
+import { crateAt, hasCrates, looseNear, canPick, LOOSE, kitOf } from '../sim/index.js';
 import { renderLoose, addTake, vmTakeAt } from './render.js';
 import { nearestGiant, setFigureLand } from './giantfig.js';
 import { giantFalloff } from './giantsound.js';
@@ -83,7 +83,7 @@ const state = { mode: 'title', battle: 0, training: false, paused: false, online
 // the view and input side of the pilot. The body itself lives in the sim
 const P = { dip: 0, bodyQ: new THREE.Quaternion(), pitch: 0, setDown: null, tucked: false, selected: 'all', dragLook: false, lookAcc: 0, crawled: 0, setDowns: 0,
   charge: null, pendingFire: false, pendingPush: null, pendingOrder: null, pendingTakeover: false, crawlTick: 0,
-  lineAim: null, markS: null, bladeHold: null, pendingGuard: false, pendingSlash: false, pendingThrow: false, slashT: 0, missAt: 0, throwT: 0, pendingStow: false, pendingUse: false, pendingSlot: 0, pendingLast: false, pendingTake: null, pendingNade: false, nadeBack: null, pick: 0, pickOn: false, armsAt: null, pendingLine: 0, lineSide: 0, lineOffT: -9, markT: 0 };
+  lineAim: null, markS: null, bladeHold: null, pendingGuard: false, pendingSlash: false, pendingThrow: false, slashT: 0, missAt: 0, throwT: 0, pendingStow: false, pendingUse: false, pendingSlot: 0, pendingLast: false, pendingNade: false, nadeBack: null, atCrate: false, armsAt: null, pendingLine: 0, lineSide: 0, lineOffT: -9, markT: 0 };
 const FX = { fovKick: 0, shake: 0, shakeSeed: 0, knock: 0, speed: 0, wind: 0, pull: 0, pulled: false, pauseUntil: 0, holdUntil: 0, vmKickT: -1e9, vmPullT: -1e9 }; // pauseUntil: a hit-pause holds the camera still till then (performance.now); vmKickT, vmPullT: when your hands last kicked on a hit and pulled in for a rope // speed: degrees the view has widened with speed (the forest); wind, pull: what the wind and a rope's hum are at this frame
 const me = () => world && world.pilots[myPilot];
 const mySoldier = () => { const p = me(); return p ? p.soldier : null; };
@@ -111,6 +111,8 @@ const HUNT = { eaten: 0, mine: 0 };
 const SBX = { scene: null, rec: null, feed: null, last: null };
 // the test room's frame log (trylog.js): only a build made for it has one (mise run try), so a released game measures nothing
 const FR = import.meta.env.VITE_TRY ? makeFrameLog() : null;
+// the picture is the one from your own eyes: in play, and frozen under the pause and whatever is opened from it (Settings, Help, the giants' menu over a fight). Your body is not drawn round them
+const ownEyes = () => state.mode === 'play' || state.mode === 'pause' || (state.mode === 'settings' && settingsReturn === 'pause') || (state.mode === 'help' && helpReturn === 'pause') || (state.mode === 'giants' && GI.over);
 const currentDef = () => battleDef(state.training ? 'train' : state.battle);
 // opts.online: { world, pilot } from the room server instead of a world of our own
 // a room a battle may be asked for by name: a development room (the Giants screen, the sandbox) or one of the menus' own (the title's Hull button)
@@ -161,7 +163,7 @@ function startBattle(n, opts = {}) {
   faceRoom();
   P.pitch = 0; P.setDown = null; P.rHeld = null; P.tucked = false; P.lookAcc = 0; P.crawled = 0; P.setDowns = 0; P.charge = null;
   P.pendingFire = false; P.pendingPush = null; P.pendingOrder = null; P.pendingTakeover = false;
-  P.drawT = null; P.bladeHold = null; P.scope = false; P.scopeK = 0; P.boltT = -1e9; $('scope').hidden = true; $('bolt').classList.remove('on'); P.pendingGuard = false; P.pendingSlash = P.pendingThrow = P.pendingSwap = false; P.slashT = P.throwT = 0; P.pendingStow = false; P.pendingUse = P.pendingLast = false; P.pendingSlot = 0; P.pendingTake = null; P.pendingNade = false; P.nadeBack = null; P.pickOn = false; P.armsAt = null; P.pendingLine = 0; P.lineSide = 0; P.markT = 0; P.lineAim = null; P.markS = null; $('cross').classList.remove('line');
+  P.drawT = null; P.bladeHold = null; P.scope = false; P.scopeK = 0; P.boltT = -1e9; $('scope').hidden = true; $('bolt').classList.remove('on'); P.pendingGuard = false; P.pendingSlash = P.pendingThrow = P.pendingSwap = false; P.slashT = P.throwT = 0; P.pendingStow = false; P.pendingUse = P.pendingLast = false; P.pendingSlot = 0; P.pendingNade = false; P.nadeBack = null; P.atCrate = false; P.armsAt = null; P.pendingLine = 0; P.lineSide = 0; P.markT = 0; P.lineAim = null; P.markS = null; $('cross').classList.remove('line');
   feed.innerHTML = ''; $('killfeed').innerHTML = ''; CALLOUTS.reset(); OUTS.reset(); hideCallout(); airOff();
   $('cEnemyName').textContent = foes.length > 1 ? 'Enemy' : foes[0].short; $('cOursName').textContent = ourArmy().short;
   renderToons(); updateOrdersUI();
@@ -494,12 +496,14 @@ function look(dx, dy, scale = SET.sens) {
 }
 function roll(a) { _q.setFromAxisAngle(Z_AXIS, a); if (P.setDown) P.setDown.extra.multiply(_q); else P.bodyQ.multiply(_q); }
 const ROLL_RATE = 1.8; // rad/s while a roll key is held
+// upright: the room's up is your up again, and you go on looking at the same spot. The turn is the shortest there is, and the look's height goes from the body's roll into the pitch
+// (looking nearly straight up or down there is no way ahead to keep: the one your head or your feet point is it)
 function setDown() {
-  // roll and turn so the enemy gate is under your feet, keeping your heading as far as possible
-  const up = V3(0, 0, -Math.sign(ENEMY_GATE.z)); const fwd = V3(0, 0, -1).applyQuaternion(P.bodyQ);
+  const up = V3(0, 1, 0), look = V3(0, 0, -1).applyAxisAngle(X_AXIS, P.pitch).applyQuaternion(P.bodyQ), pitch = clamp(Math.asin(clamp(look.y, -1, 1)), -1.5, 1.45);
+  const fwd = Math.abs(look.y) < 0.98 ? look : V3(0, 1, 0).applyAxisAngle(X_AXIS, P.pitch).applyQuaternion(P.bodyQ).multiplyScalar(-Math.sign(look.y));
   const target = new THREE.Quaternion(); quatFromUpFwdCam(target, up, fwd);
-  P.setDown = { from: P.bodyQ.clone(), to: target, extra: new THREE.Quaternion(), t: 0 }; P.setDowns++;
-  log('Enemy gate under your feet', 'ours'); Audio.click();
+  P.setDown = { from: P.bodyQ.clone(), to: target, extra: new THREE.Quaternion(), t: 0, e: 0, pitch: pitch - P.pitch }; P.setDowns++;
+  Audio.click();
 }
 const _m4 = new THREE.Matrix4();
 function quatFromUpFwdCam(q, up, fwd) { // camera frame: -Z forward
@@ -550,7 +554,6 @@ function buildCommand() {
     // the action (the machine gun), a weapon by its number, and the one held before: each an edge, sent once
     c.use = P.pendingUse; c.slot = P.pendingSlot; c.last = P.pendingLast; P.pendingUse = P.pendingLast = false; P.pendingSlot = 0;
     if (P.pendingNade) { c.slot = NADE_SLOT; c.fire = true; P.pendingNade = false; } else if (P.nadeBack != null && performance.now() / 1000 > P.nadeBack) { c.last = true; P.nadeBack = null; } // a grenade on its own key (throwNade)
-    if (P.pendingTake) { c.take = P.pendingTake; P.pendingTake = null; } // a loadout out of your crate (cratepick.js): Grab is held, or the pick would not be open
     c.guard = (P.bladeHold != null || P.pendingGuard) && guardable(s) && !c.fire && !c.slash && !c.throw && !c.swap && !c.last; P.pendingGuard = false; // (a cut or a throw lowers the guard for itself; and a tap that goes back to the last weapon must not draw the blade again)
     if ((isTouch || input.pad) && (c.fire || c.slash || c.throw)) assistAim(c);
     if (P.pendingOrder) { c.order = P.pendingOrder; P.pendingOrder = null; }
@@ -621,6 +624,15 @@ function swapWeapon() { if (state.mode === 'play' && !state.paused && me() && is
 const canAct = () => state.mode === 'play' && !state.paused && me() && isActive(mySoldier());
 function useAction() { if (canAct()) P.pendingUse = true; }
 function drawSlot(n) { if (canAct()) P.pendingSlot = n; }
+// the wheel goes through what you carry, in the order of the number keys, round the ends: down the next, up the one before. A notch is a weapon, and a pad under two fingers, which sends a stream, gives one at a time.
+// Online the hand answers a moment later, so it counts on from the one asked for: two quick notches are two weapons on
+const WHEEL = { notch: 40, gap: 110, sum: 0, at: -1e9, to: null };
+function wheelWeapon(dy, now = performance.now()) {
+  if (!canAct()) return; if (now - WHEEL.at > 300 || Math.sign(dy) !== Math.sign(WHEEL.sum)) WHEEL.sum = 0; WHEEL.sum += dy; if (Math.abs(WHEEL.sum) < WHEEL.notch || now - WHEEL.at < WHEEL.gap) return;
+  const s = mySoldier(), d = Math.sign(WHEEL.sum), asked = now - WHEEL.at < 500 && WHEEL.to; WHEEL.sum = 0; WHEEL.at = now; bind(world); const has = kitOf(s, world), i = has.indexOf(has.includes(asked) ? asked : s.hand || s.handWas); if (has.length < 2 && s.hand) return;
+  const to = has[i < 0 ? 0 : (i + d + has.length) % has.length]; WHEEL.to = to || null; if (to) drawSlot(SLOTS.indexOf(to) + 1);
+}
+window.addEventListener('wheel', e => { if (state.mode !== 'play' || state.paused || TP.open || state.watching || !(document.pointerLockElement || P.dragLook)) return; e.preventDefault(); wheelWeapon(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY); }, { passive: false });
 function drawLast() { if (canAct()) P.pendingLast = true; }
 // the blade is out (or a grenade is in hand) and there is a weapon to go back to: a phone has no Last weapon key, so a tap of its Blade button is then the way back (scope.js tapSwaps). What it goes to, or null
 const swapTap = s => { if (!s) return null; bind(world); const nx = lastWeapon(s); return tapSwaps(s, nx) ? nx : null; };
@@ -786,7 +798,7 @@ function handleEvents() {
       // the whip is a tell: loud, and heard by everyone near, as far as a shot
       case 'whip': { const s = world.soldiers[e.id]; sfx(Audio.whip, s.pos, 1); emit(s.pos, V3(), WHIP_GLOW, 0.4, 0.5, 18, 3); if (s === mine) { FX.fovKick = Math.max(FX.fovKick, 0.6); log(say(WORDS.feed.whip, { swing: swingOn(), strong: ARC.strong }), 'gold'); } break; }
       case 'push': { const s = world.soldiers[e.id]; if (e.kick || e.off != null) { s.fxKick = performance.now(); s.fxKickO = e.off != null ? world.soldiers[e.off] : null; } else s.fxPush = performance.now(); sfx(Audio.thud, s.pos, s === mine ? 0.9 * (0.7 + e.speed / PUSH_MAX * 0.5) : 0.5); if (s === mine) FX.fovKick = 0.5 + e.speed / PUSH_MAX; break; }
-      case 'bump': { const s = world.soldiers[e.id]; sfx(Audio.bump, s.pos, Math.min(1, e.speed / 8)); if (s === mine) FX.shake = Math.max(FX.shake, Math.min(0.6, e.speed / 12)); break; }
+      case 'bump': { const s = world.soldiers[e.id]; sfx(e.blade ? Audio.clink : Audio.bump, s.pos, Math.min(1, e.speed / 8)); /* (blade: the sword stuck in him met something) */ if (s === mine) FX.shake = Math.max(FX.shake, Math.min(0.6, e.speed / 12)); break; }
       case 'corner': setCornerLit(1 - e.side, e.i, e.on); if (e.loud && live && e.side === mySide()) { Audio.chime(e.i); frostBurst(V3().fromArray(e.at).setZ(e.at[2] - Math.sign(e.at[2]) * 0.5), 20); } break;
       case 'armed': if (e.armed && live && e.side === mySide()) Audio.chime(5); break;
       case 'log': if (live && (e.side == null || e.side === mySide()) && (e.pilot == null || e.pilot === myPilot)) log(e.text, e.cls); break;
@@ -857,7 +869,7 @@ function handleEvents() {
       }
       case 'thaw': if (world.soldiers[e.id] === mine) { log(e.part === 'arms' ? WORDS.crate.thawed : 'Legs thawed', 'ours'); Audio.chime(1); } break;
       // the weapons crate: a loadout out of it (cratepick.js). Yours: a chime, its name over the crosshair and a line; anyone's: the sound of the gun going on, at the crate
-      case 'rearm': { const s = world.soldiers[e.id]; if (!s) break; if (live && s === mine) { Audio.chime(4); hitLabel(pickName(e.loadout), true, true, 900); log(say(WORDS.crate.took, { name: pickName(e.loadout) }), 'ours'); P.armsAt = null; } else sfx(Audio.bolt, s.pos, 0.5); break; }
+      case 'rearm': { const s = world.soldiers[e.id]; if (!s) break; if (live && s === mine) { Audio.chime(4); hitLabel(WORDS.crate.took, true, true, 900); log(WORDS.crate.took, 'ours'); P.armsAt = null; } else sfx(Audio.bolt, s.pos, 0.5); break; }
       case 'revive': {
         const s = world.soldiers[e.id], by = world.soldiers[e.by]; frostBurst(s.pos.clone(), 30); if (live && (s === mine || by === mine)) Audio.chime(3);
         if (s === mine) { log(`${label(by)} thawed you`, 'ours'); $('frozenbanner').hidden = true; } else if (by === mine) log(`You thawed ${label(s)}`, 'gold');
@@ -970,8 +982,6 @@ window.addEventListener('keydown', e => {
   if (act === 'lineR') lineDown(1);
   if (act === 'use') useAction();
   if (act === 'last') drawLast();
-  // at your crate with Grab held the weapon keys, and the first squads' after them, pick a loadout instead (cratepick.js)
-  if (P.pickOn && (SLOT_ACTIONS.includes(act) || SQUAD_ACTIONS.includes(act))) { const n = SLOT_ACTIONS.includes(act) ? SLOT_ACTIONS.indexOf(act) + 1 : SLOT_ACTIONS.length + SQUAD_ACTIONS.indexOf(act) + 1; if (pickAt(n)) { takeLoadout(pickAt(n)); return; } }
   if (SLOT_ACTIONS.includes(act)) drawSlot(SLOT_ACTIONS.indexOf(act) + 1);
   if (SQUAD_ACTIONS.includes(act)) { const n = SQUAD_ACTIONS.indexOf(act); P.selected = n === 5 ? 'all' : n; renderToons(); updateOrdersUI(); Audio.click(); }
   if (ORDER_ACTIONS.includes(act)) orderFromPlayer(act);
@@ -1147,9 +1157,7 @@ function padPlay(b, hit, rel, dt) {
   if (P.pendingPush) padGrabSpent = true; if (!b(4)) padGrabSpent = false; padGrab = b(4) && !padGrabSpent;
   if (hit(2)) toggleTuck(); if (rel(2)) tuckUp(); if (hit(3)) { if (guardHeld()) bladeThrow(); else if (nadeCarried()) throwNade(); else if (SET.rollKeys) setDown(); } if (hit(1) && styleMine() && guardHeld()) cycleStyle(); else if (hit(1) && state.training && !state.practice) tutorialSkip(); else if (hit(1)) useAction(); // with the real swing on and the guard held, B is the blade's style; in the training it skips; anywhere else it is the action
   if (hit(10)) padSwap = 0; else if (padSwap != null && b(10)) { padSwap += Math.min(dt, 0.05); if (padSwap >= L3_HOLD) { padSwap = null; stowHands(); } } if (rel(10) && padSwap != null) { padSwap = null; drawLast(); }
-  // at your crate with Grab held the d-pad is the pick: left and right walk it, up takes the lit one (cratepick.js)
-  if (P.pickOn) { if (hit(14)) P.pick = pickStep(P.pick, -1); if (hit(15)) P.pick = pickStep(P.pick, 1); if (hit(12)) takeLoadout(PICK[P.pick]); }
-  for (const [i, kind] of [[12, 'follow'], [13, 'hold'], [14, 'spread'], [15, 'gate'], [11, 'lock']]) if (hit(i) && !(i === 11 && padLine && padLine.side) && !(P.pickOn && i !== 11)) orderFromPlayer(kind);
+  for (const [i, kind] of [[12, 'follow'], [13, 'hold'], [14, 'spread'], [15, 'gate'], [11, 'lock']]) if (hit(i) && !(i === 11 && padLine && padLine.side)) orderFromPlayer(kind);
   if (hit(8)) { if (cardUp()) closeHelp(); else openHelp('play'); } else if (hit(9)) togglePause(true);
 }
 /* the menus on a pad: the d-pad or left stick walks the buttons of the screen on show, A presses the lit one, B goes back, the right stick scrolls */
@@ -1478,26 +1486,19 @@ function updateStrip(s) {
   el.hidden = !list.length;
 }
 /* the weapons crate (cratepick.js). A chip under the crosshair while your arms are frozen, with the thaw counting down, and after it while your hands are empty; a marker on your crate until you are beside it;
-   and beside it with Grab held, the pick: the loadouts by name, on the weapon keys (and the first squads' after them), the d-pad or a tap. The client only sends `take`: the rules say whether it is given */
+   the action beside it gives back what you were issued (crate.js reclaim) */
 const _crateAt = V3();
-function takeLoadout(id) { if (canAct() && id && P.pickOn) { P.pendingTake = id; P.pick = Math.max(0, PICK.indexOf(id)); Audio.click(); } }
-const pickKey = i => KEY[i < SLOT_ACTIONS.length ? SLOT_ACTIONS[i] : SQUAD_ACTIONS[i - SLOT_ACTIONS.length]];
 function updateCrateHud(s) {
   if (s.fr.arms) { if (P.armsAt == null) P.armsAt = world.time; } else P.armsAt = null; // (a mirror is not told when the arms froze: counted from when this client saw it)
-  const play = state.mode === 'play' && !state.watching, st = play ? armsState(world, s, P.armsAt) : null, grab = held(keys, 'grab') || touchGrab || padGrab;
-  const open = play && isActive(s) && pickOpen(world, s, grab); P.pickOn = open;
-  { const t = !st || open ? '' : st.kind === 'frozen' ? gs(say(WORDS.crate.frozen, st)) : st.near ? say(WORDS.crate.hold) : WORDS.crate.bare, el = $('armschip');
-    if (el.dataset.t !== t) { el.dataset.t = t; el.innerHTML = t; } el.hidden = !t; el.classList.toggle('bare', !!st && st.kind === 'bare'); }
-  { const mk = $('cratemark'), on = !!st && !(st.kind === 'bare' && st.near) && !!crateAt(world, mySide(), _crateAt); mk.hidden = !on; if (on) placeMarker(mk, _crateAt, $('cratedist'), WORDS.crate.mark); }
-  const el = $('cratepick'); el.hidden = !open; if (!open) return;
-  const f = form(), now = isBare(s) ? null : armsOf(world, s), sig = `${f}|${P.pick}|${now}|${PICK.map((id, i) => pickKey(i)).join()}`;
-  if (el.dataset.t !== sig) { el.dataset.t = sig; el.innerHTML = PICK.map((id, i) => `<button type="button" data-id="${id}" class="${f === 'pad' && i === P.pick ? 'on' : ''}${id === now ? ' now' : ''}">${f === 'key' && pickKey(i) ? `<kbd>${esc(keyName(pickKey(i)))}</kbd>` : ''}${esc(pickName(id))}</button>`).join(''); }
+  const play = state.mode === 'play' && !state.watching, st = play && isActive(s) ? armsState(world, s, P.armsAt) : null; P.atCrate = !!st && st.kind === 'crate';
+  { const t = st ? gs(say(WORDS.crate[st.kind], st)) : '', el = $('armschip');
+    if (el.dataset.t !== t) { el.dataset.t = t; el.innerHTML = t; } el.hidden = !t; el.classList.toggle('bare', !!st && !s.fr.arms); }
+  { const mk = $('cratemark'), on = !!st && st.kind !== 'crate' && !!crateAt(world, mySide(), _crateAt); mk.hidden = !on; if (on) placeMarker(mk, _crateAt, $('cratedist'), WORDS.crate.mark); }
 }
-$('cratepick').addEventListener('pointerdown', e => { const b = e.target.closest('#cratepick button'); if (b) { e.preventDefault(); takeLoadout(b.dataset.id); } });
 // on a phone the suit panel is gone: what it said lives on the buttons it is about
 function touchButtons(s) {
   // the action: there only while there is something to use
-  { const u = $('tUse'), on = !!gunOf(world, s), can = !on && isActive(s) && !!mountable(world, s), t = WORDS.arm.mg.touchBtn[on ? 'leave' : 'take']; u.hidden = !(on || can); if (!u.hidden && u.firstChild.textContent !== t[0]) { u.firstChild.textContent = t[0]; u.lastChild.textContent = t[1]; } u.classList.toggle('armed', on); }
+  { const u = $('tUse'), on = !!gunOf(world, s), can = !on && isActive(s) && (P.atCrate || !!mountable(world, s)), t = !on && P.atCrate ? WORDS.crate.touchBtn : WORDS.arm.mg.touchBtn[on ? 'leave' : 'take']; u.hidden = !(on || can); if (!u.hidden && (u.firstChild.textContent !== t[0] || u.lastChild.textContent !== t[1])) { u.firstChild.textContent = t[0]; u.lastChild.textContent = t[1]; } u.classList.toggle('armed', on); }
   const tb = $('tBlade'), armed = s.carry ? P.bladeHold != null && (performance.now() - P.bladeHold) / 1000 >= BLADE_HOLD : !!s.guard;
   const nx = swapTap(s), nxName = nx ? WORDS.arm.btn[nx] : ''; // what a tap of Blade swaps to, when a tap is the swap
   tb.firstChild.textContent = s.zombie ? 'Claw' : s.carry ? 'Flag' : s.carry && armed ? 'Throw' : s.blade ? (armed ? 'Guard' : nx ? nxName : 'Blade') : nx ? nxName : 'Gone';
@@ -1587,7 +1588,7 @@ function updateCamera(dt) {
   const s = mySoldier(); if (!s) return;
   if (SET.rollKeys && state.mode === 'play' && !state.paused) { const r = (held(keys, 'rollR') ? 1 : 0) - (held(keys, 'rollL') ? 1 : 0); if (r) roll(r * ROLL_RATE * dt); }
   heldView(s);
-  if (P.setDown) { P.setDown.t = Math.min(1, P.setDown.t + dt / 0.6); const e = 1 - Math.pow(1 - P.setDown.t, 3); P.bodyQ.copy(P.setDown.from).slerp(P.setDown.to, e).multiply(P.setDown.extra); if (P.setDown.t >= 1) P.setDown = null; }
+  if (P.setDown) { P.setDown.t = Math.min(1, P.setDown.t + dt / 0.6); const e = 1 - Math.pow(1 - P.setDown.t, 3); P.pitch = clamp(P.pitch + (e - P.setDown.e) * P.setDown.pitch, -1.9, 1.45); P.setDown.e = e; P.bodyQ.copy(P.setDown.from).slerp(P.setDown.to, e).multiply(P.setDown.extra); if (P.setDown.t >= 1) P.setDown = null; }
   const up = _v.set(0, 1, 0).applyQuaternion(P.bodyQ);
   camera.position.copy(s.rpos || s.pos).addScaledVector(up, EYE);
   if (FX.knock > 0) { FX.knock = Math.max(0, FX.knock - dt * 5); if (SET.motion) camera.position.addScaledVector(up, -0.3 * FX.knock); }
@@ -2052,11 +2053,11 @@ function frame(now) {
   // in your own eyes the suits behind you are not posed. Any other camera (watching, a replay, the film's, a grip's, your free look) sees them all
   if (s !== UNSEEN.who) { UNSEEN.who = s; UNSEEN.wait = 3; } else if (UNSEEN.wait > 0) UNSEEN.wait--; // (another body, another place: the last frame's camera says nothing about this one)
   UNSEEN.on = !UNSEEN.wait && state.mode === 'play' && !!s && !freecam && !state.attract && !state.watching && !LK.play && !CLIP.rec && !drawHook && !(GRIP_CAM.k > 0);
-  renderSoldiers(world, state.mode === 'play' || state.mode === 'intro' ? s : null, state.attract || state.watching || LK.play ? null : mySide(), P.selected, dt);
+  renderSoldiers(world, state.mode === 'intro' || ownEyes() ? s : null, state.attract || state.watching || LK.play ? null : mySide(), P.selected, dt);
   ANIM.ms += performance.now() - animT; ANIM.n++; if (FR) FR.mark('suits');
   if (world.giants) { renderGiants(world, s, dt); const ng = s && (state.mode === 'play' || state.mode === 'outro') && !state.paused ? nearestGiant(world, s.pos) : null, n = ng ? ng.near : 0; Audio.giantBreath(n * n, ng && ng.g ? panOf(giantHead(ng.g)) : 0, ng && ng.g ? ng.g.size : 1); dreadEl().style.opacity = (n * n * 0.85).toFixed(3); }
   else if (dreadDiv) { dreadDiv.style.opacity = 0; Audio.giantBreath(0); } // (the figures first: a blade in a giant is drawn on its figure)
-  renderBlades(world, dt); renderGrenades(world, dt); renderLoose(world, dt); renderFlags(world); renderGuns(scene, world, camera, s && !freecam && !state.watching && state.mode === 'play' ? s : null); if (world.vents) pulseVents();
+  renderBlades(world, dt); renderGrenades(world, dt); renderLoose(world, dt); renderFlags(world); renderGuns(scene, world, camera, s && !freecam && !state.watching && ownEyes() ? s : null); if (world.vents) pulseVents();
   renderBlood(world, dt); goreVeil(s, dt);
   // (the battle behind a menu is nobody's own view: no hands and no weapon in front of the camera)
   viewModel.visible = !freecam && !state.watching && !state.attract && !LK.play && !(s && s.mount != null); speedFx(null); FX.wind = FX.pull = 0; // updateCamera sets them again for your own view
@@ -2074,7 +2075,7 @@ function frame(now) {
   drawHandCue(HC, hcOn, camera, performance.now() / 1000);
   if (FR) FR.mark('hud');
   bladeAir(now);
-  ribbons = renderLines(world, state.mode === 'play' && !freecam ? s : null); Audio.wind(FX.wind, FX.pull, gravOn() && (state.mode === 'play' || state.mode === 'outro'));
+  ribbons = renderLines(world, ownEyes() && !freecam ? s : null); Audio.wind(FX.wind, FX.pull, gravOn() && (state.mode === 'play' || state.mode === 'outro'));
   updateFx(LK.play ? dt * LK.play.rate : dt); // (slowed with the replay: a beam is still there to be seen)
   if (FR) FR.mark('effects');
   if (drawHook && world && !skip) drawHook(world); // a tool's own hook, just before the picture is drawn
@@ -2474,7 +2475,7 @@ function renderHelp() {
   // what this battle has, or from the title what the menus are set to: a row for a thing that is not there is left out
   const title = helpReturn === 'title', arms = title ? (picksFor(SET.arms) ? myPick(SET) : SET.arms) : armsOf(world, me() && me().soldier), carries = (LOADOUTS[arms] || LOADOUTS[DEFAULT_ARMS]).carries, grav = !title && gravOn();
   $('helpKeys').innerHTML = keyCard({ ropes: title ? SET.lines !== 'off' : world.lines !== false, gun: carries.some(w => w !== 'blade'), blade: carries.includes('blade'), swap: carries.length > 1, nade: carries.includes('grenade'), scope: carries.includes('m24'), style: title ? !!SET.swing : styleMine(),
-    roll: !!SET.rollKeys, own: title || !state.online, squads: !grav, grav, slots: SLOTS.map((k, i) => carries.includes(k) ? i + 1 : 0).filter(Boolean), mg: title ? MSEL.mode === 'hull' || chosenMap() === 'hull' : !!(world.guns && world.guns.length) });
+    roll: !!SET.rollKeys, own: title || !state.online, squads: !grav, grav, slots: SLOTS.map((k, i) => carries.includes(k) ? i + 1 : 0).filter(Boolean), crate: title || hasCrates(world), mg: title ? MSEL.mode === 'hull' || chosenMap() === 'hull' : !!(world.guns && world.guns.length) });
   const live = helpReturn === 'play'; $('help').classList.toggle('live', live); $('helpClose').hidden = live; $('helpShut').innerHTML = live ? say(WORDS.help.shut) : '';
 }
 function openHelp(from) {
@@ -2699,7 +2700,7 @@ window.addEventListener('visibilitychange', () => { Audio.pageShown(); if (docum
 /* ================= debug hook (used by the headless browser tests) ================= */
 window.__holdthat = {
   THREE, state, P, FX, SET, GFX, QUALITY, applyQuality, BATTLES, TRAINING, tutorial, DIFF, store, updateNote: showUpdate,
-  get world() { return world; }, get player() { const p = this.pilot; return p ? p.soldier : null; }, get pilot() { return world && world.pilots[seatWas ?? myPilot]; }, // seatWas: yours still, while you watch your own battle (spectate)
+  get world() { return world; }, get ownEyes() { return ownEyes(); }, get player() { const p = this.pilot; return p ? p.soldier : null; }, get pilot() { return world && world.pilots[seatWas ?? myPilot]; }, // seatWas: yours still, while you watch your own battle (spectate)
   input, get fps() { return fps; },
   startBattle, endBattle, showEnd, skipIntro, look, togglePause, computeScore, tutorialNext, openSettings, closeSettings, showTab, toTitle,
   pickAnchor, canLine, stowHands, pushDown, pushUp, swapWeapon, throwNade, useAction, drawSlot, drawLast, openHelp, closeHelp, openNews, closeNews, playerFire, toggleTuck, setDown, orderFromPlayer, keys, bladeSlash, bladeThrow, openModes, get modesPick() { return { ...MSEL }; }, MODES,

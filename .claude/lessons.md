@@ -65,3 +65,7 @@ What went wrong once, and what prevents it. Every agent reads this before it sta
 | 2026-12-13 | test room | A staged battle replayed differently when a rope was let go on a tick the scene had an op of its own: live gave command then op, the replay op then command -> a live loop and its replay feed a tick in the same order, and a replay test holds a key across an op's tick. |
 | 2026-12-13 | test room | A form cleared before the server had answered lost what was chosen when the send failed -> clear only on success, and test the failed send. |
 | 2026-12-13 | fixes | Sounds laid at the clock's "now" were fixed by pattern in audio.js and missed in giantsound.js -> grep the whole folder for the same thing before calling a fix done. |
+| 2026-12-13 | feel | A test for a fix passed with the fix taken out (the hilt never reached the wall in it) -> take the fix out once and see the test fail before trusting it. |
+| 2026-12-13 | feel | A comment put at the end of a statement in a dense line swallowed the rest of it -> comments go on the line above; run `node tools/check-comments.mjs` after any scripted edit. |
+| 2026-12-13 | feel | A cue on the page called a sim helper that reads a field the mirror never gets (`armsWas`) -> test such a cue on a mirror of a mixed battle. "Paused" is several modes: pause, and Settings, Help and the giants' menu opened from it. |
+| 2026-12-13 | release | `mise run ci --full` failed two browser suites because other heavy tests ran beside it -> leave the machine alone while it runs; both passed alone. |

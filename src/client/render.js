@@ -1658,7 +1658,7 @@ export function renderBlades(world, dt) {
     _s.set(0.035, el, 0.11); _m4.compose(_v, _bq, _s); flyEdge.setMatrixAt(n, _m4);
     _v2.set(0, long ? -el / 2 - 0.08 : -0.5, 0).applyQuaternion(_bq).add(_v); _s.set(0.06, 0.16, 0.06); _m4.compose(_v2, _bq, _s); flyHilt.setMatrixAt(n, _m4);
     if (b.state === 'fly' && Math.random() < dt * 40) emit(b.pos, V3(), ICE, 0.18, 0.35, 1, 0.3); // a frost trail
-    else if ((b.state === 'stuck' || b.state === 'rope') && Math.random() < dt * 1.5) emit(_v, V3(), ICE, 0.12, 0.8, 1, 0.15);
+    else if ((b.state === 'stuck' || b.state === 'rope' || b.state === 'loose') && Math.random() < dt * 1.5) emit(_v, V3(), ICE, 0.12, 0.8, 1, 0.15);
     n++;
   }
   if (saberOn) { for (let i = 0; i < n; i++) saberAt(flyEdge, i, SABER_CORE, 0.65); saberGlow.count = gn; saberGlow.visible = gn > 0; saberGlow.instanceMatrix.needsUpdate = true; if (saberGlow.instanceColor) saberGlow.instanceColor.needsUpdate = true; } // a thrown saber glows white
@@ -1692,12 +1692,12 @@ export function renderGrenades(world, dt) {
   for (const m of [burstShell, burstRing]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
 }
 /* Weapons loose in a weightless room (world.loose: the rules' loose.js in a real world, the snapshot's `loose` dead-reckoned by advanceMirror in a mirror): each drawn as the very model the
-   hand holds in first person (the flash gun, the M24, the ice blade, a grenade), at the hand's size, turning slowly over on an axis of its own, with a gold glow round it that keeps a
-   size on the screen, so a gun floating 20 m off still reads as something to take. Gold is the free hand's colour (the grab ring). Models come out of a pool per kind, made the first
+   hand holds in first person (the flash gun, the M24, the ice blade, a grenade), at the hand's size, turning slowly over on an axis of its own, with a faint gold glow round it and a glint
+   now and then, no more than a blade stuck in a wall shows. Gold is the free hand's colour (the grab ring). Models come out of a pool per kind, made the first
    time that many are needed and reused after: nothing is allocated in a frame.
    A weapon taken (the events `pickup` with a weapon, and `loot`: addTake) flies from where it was to the taker's hand in TAKE.t seconds, turning fast, and is gone there */
 export const TAKE = { t: 0.28, max: 8 };
-const LOOSE_DRAW = 32, LOOSE_SCALE = 0.75, LOOSE_GLOW = new THREE.Color(0.62, 0.48, 0.17), LOOSE_GLOW_HOT = new THREE.Color(2.2, 1.8, 0.9), looseKinds = ['gun', 'blade', 'm24', 'grenade'];
+const LOOSE_DRAW = 32, LOOSE_SCALE = 0.75, LOOSE_GLOW = new THREE.Color(0.17, 0.14, 0.07), LOOSE_GLOW_HOT = new THREE.Color(2.2, 1.8, 0.9), looseKinds = ['gun', 'blade', 'm24', 'grenade'];
 const loosePool = { gun: [], blade: [], m24: [], grenade: [] }, looseUsed = { gun: 0, blade: 0, m24: 0, grenade: 0 };
 function looseModel(kind) {
   let g;
@@ -1730,15 +1730,15 @@ export function renderLoose(world, dt) {
   const t = performance.now() / 1000; camera.getWorldPosition(_lwC); let n = 0;
   if (world.loose) for (const l of world.loose) { if (n >= LOOSE_DRAW) break; const g = looseTake(l.kind); if (!g) continue;
     g.position.copy(l.pos); tumble(l.id, t, g.quaternion); g.scale.setScalar(LOOSE_SCALE); g.visible = true;
-    const d = _lwC.distanceTo(l.pos), pulse = 0.85 + 0.15 * Math.sin(t * 3 + l.id);
+    const d = _lwC.distanceTo(l.pos), pulse = 0.85 + 0.15 * Math.sin(t * 3 + l.id); if (dt > 0 && Math.random() < dt * 1.5) emit(l.pos, _lw0, ICE, 0.12, 0.8, 1, 0.15); // (a glint now and then, as a blade stuck in a wall has)
     lgPos[n * 3] = l.pos.x; lgPos[n * 3 + 1] = l.pos.y; lgPos[n * 3 + 2] = l.pos.z; lgCol[n * 3] = LOOSE_GLOW.r * pulse; lgCol[n * 3 + 1] = LOOSE_GLOW.g * pulse; lgCol[n * 3 + 2] = LOOSE_GLOW.b * pulse;
-    lgSize[n] = Math.min(Math.max(l.kind === 'm24' ? 0.9 : 0.6, d * 0.065), d * 0.2); lgLife[n] = 1; n++; } // (the glow: 27 to 85 pixels across, near or far)
+    lgSize[n] = Math.min(Math.max(l.kind === 'm24' ? 0.8 : 0.5, d * 0.035), d * 0.2); lgLife[n] = 1; n++; } // (a faint glow, enough to find one by)
   for (const k of takes) { if (!k.on) continue; k.t += dt; const u = k.t / TAKE.t; if (u >= 1 || (!k.mine && !k.who)) { k.on = false; continue; }
     if (k.mine) camera.localToWorld(_lwT.set(0.24, -0.22, -0.5)); else _lwT.copy(k.who.rpos || k.who.pos).addScaledVector(k.who.up, 0.3);
     const e = u * u * (3 - 2 * u), g = looseTake(k.kind); g.position.copy(k.from).lerp(_lwT, e); tumble(7, t * 6, g.quaternion); g.scale.setScalar(LOOSE_SCALE * (1 - 0.45 * e)); g.visible = true;
     if (dt > 0 && u < 0.5 && Math.random() < dt * 60) emit(g.position, _lw0, LOOSE_GLOW_HOT, 0.1, 0.15, 1, 0.3); } // (a short trail, none by the eye)
   for (const k of looseKinds) for (let i = looseUsed[k]; i < loosePool[k].length; i++) loosePool[k][i].visible = false;
-  lgGeo.setDrawRange(0, n); looseGlow.visible = n > 0;
+  lgGeo.setDrawRange(0, n); looseGlow.visible = n > 0 && !pMat.uniforms.uInk.value; // (in a white room a glow would be a dark smudge, and a weapon stands out there by itself)
   if (n) for (const a of LG_ATTRS) lgGeo.attributes[a].needsUpdate = true;
 }
 // the blades' look for the room: sabers with gravity, ice blades without (the edges swap material; the glows show only with gravity)

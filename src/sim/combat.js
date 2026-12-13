@@ -15,7 +15,7 @@ export const isActive = s => !s.full && !s.disabled; // can still fight; also wh
 
 // the way a suit is turned as it is drawn: where it faces with its tumble on top (render.js), but for a pilot held, whose own look turns with the pair, and one let go until he is upright (ownTurn, physics.js). What you see is what you hit: by the way he faced alone,
 // a shot at a tumbling man's head froze his legs. (A spin that never ended made flyers hard to freeze by this; it ends now, SPIN.settle)
-const drawnQ = (s, out) => { out.copy(s.q); if (s.tq && !s.ownTurn && !(s.heldBy && s.pilot != null)) out.multiply(s.tq); return out; };
+export const drawnQ = (s, out) => { out.copy(s.q); if (s.tq && !s.ownTurn && !(s.heldBy && s.pilot != null)) out.multiply(s.tq); return out; };
 // which body part does a world hit point correspond to
 export function zoneOf(s, hitPoint) {
   _l.subVectors(hitPoint, s.pos); drawnQ(s, _q).invert(); _l.applyQuaternion(_q); // local: X right, Y head, Z chest

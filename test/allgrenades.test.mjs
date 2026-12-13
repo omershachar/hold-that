@@ -27,7 +27,7 @@ test('A soldier who threw his grenades gets them back when he respawns and at hi
   const w = tdm({ grenades: true }); bind(w); const a = w.pilots[0].soldier;
   a.grenades = 0; freezePart(a, 'torso', null); run(w, 5, () => cmd(w)); assert.ok(!a.full, 'thawed'); assert.equal(a.grenades, N);
   a.grenades = 0; const c = crateAt(w, 0); a.pos.set(c.x + 1, c.y, GATE_Z[0] - (R + 0.05)); a.vel.set(0, 0, 0); run(w, 0.2, () => cmd(w, { grab: true }));
-  cmd(w, { grab: true, take: 'standard' }); step(w); assert.equal(a.grenades, N);
+  cmd(w, { use: true }); step(w); assert.equal(a.grenades, N);
 });
 
 test('With grenades on the bots of a team fight throw them', () => {

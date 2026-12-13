@@ -77,7 +77,7 @@ Every soldier has working arms: they grip the steel, crawl hand over hand, swing
 | **Free hands** | Put your weapon on its clip and you have both hands. They stop a throw you are facing, and keep the blade if you have none |
 | **Every hit kicks** | A shot pushes whatever it lands on along its line, a frozen suit and a raised guard too; the rifle hardest, and a machine-gun burst launches a suit and spins it |
 | **Frozen suits** | They tumble slowly with the spin they were given. A hand in reach closes on one at any speed and holds it until you let go or your arms freeze, a shield you can fly with. A frozen bot floats in the room 20 s in a team fight (Bodies stay on Modes: 20, 60 or 120 s; in a duel 3, 10 or 20 s) |
-| **Frozen arms** | They take your weapons, not the fight: everything in your hands floats free, the arms thaw 4 s later, empty, and you rearm at your side's crate by the gate (hold Grab beside it and pick a loadout), out of the air, or off a frozen body you hold |
+| **Frozen arms** | They take your weapons, not the fight: everything in your hands floats free, the arms thaw 4 s later, empty, and you arm again out of the air (hold Grab), off a frozen body you hold, or at your side's crate by the gate, which gives back what you were issued (F) |
 | **Grenades for everyone** | Grenades on Modes, in a duel or a team fight, gives every suit, bots too, two grenades on top of its arms |
 | **The last freeze** | A battle ends on a replay of its last freeze. The end screen plays it again and saves it as a video file made on your device; nothing is uploaded |
 
@@ -95,16 +95,17 @@ Every key can be rebound in Settings, and the key card (H) shows the current one
 | Rope, left hand · right hand (hold) | Q · E |
 | Blade: draw it and cut; with the blade out, hold to guard | Right click |
 | Weapon by number: gun, blade, rifle, grenades · switch to the last one held | 1 2 3 4 · Tab |
-| Throw a grenade and keep your weapon · throw the blade | V · T |
-| Use: take the machine gun in reach, or leave it | F |
+| Throw a grenade and keep your weapon · throw the blade | G · T |
+| Use: your weapons back at your crate · take the machine gun in reach, or leave it | F |
+| The next weapon, the one before | Mouse wheel |
 | Blade style: fast, medium, strong (only with the real swing on) | N |
 | Hands: weapon on its clip, both hands free | Y |
-| Turn upright (the enemy gate under your feet) · hold and move the mouse to roll (on unless "Turn upright" is off in Settings) | R (tap) · R (hold), or [ ] |
-| Pick a squad (0: all of them) · order it: follow, hold, gate, spread, lock | 5 to 9, 0 · Z X G B L |
+| Turn upright, still looking at the same spot · hold and move the mouse to roll (on unless "Turn upright" is off in Settings) | R (tap) · R (hold), or [ ] |
+| Pick a squad (0: all of them) · order it: follow, hold, gate, spread, lock | 5 to 9, 0 · Z X V B L |
 | Frozen: jump into a squadmate | Space |
 | Key card · pause · sound · tactical map | H · Esc · M · ` (shown as ~) |
 
-A key map saved before these keys keeps what you chose; a map key still on Tab moves to its new key.
+A key map saved before these keys keeps what you chose; a map key still on Tab moves to its new key, and a grenade still on V swaps with Rush the gate on G.
 
 A gamepad works everywhere, menus included. Phones get touch controls; turn the phone sideways.
 

@@ -77,9 +77,9 @@ test('a blade in the legs keeps them frozen until the suit is issued again, and 
   const w = createWorld({ battle: 'duel', seats: [0], botRespawn: MODES.duel.respawn }); const [, b] = legShot(w);
   assert.equal(w.blades[0].state, 'in'); assert.equal(w.blades[0].part, 'legs'); assert.ok(b.fr.legs && !b.full);
   run(w, LIMB_THAW + 2); assert.ok(b.fr.legs, 'no thaw with the blade in'); assert.ok(b.spiked);
-  bind(w); freezePart(b, 'torso', null); const was = b.pos.clone(); run(w, MODES.duel.respawn + 1);
+  bind(w); freezePart(b, 'torso', null); const was = b.pos.clone(); let left = null; run(w, MODES.duel.respawn + 1, () => { if (!left && w.blades[0].state === 'loose') left = w.blades[0].pos.clone(); if (b.full) was.copy(b.pos); });
   assert.ok(!b.full && !b.fr.legs && !b.spiked, 'the new suit has its legs');
-  assert.equal(w.blades[0].state, 'loose'); assert.ok(w.blades[0].pos.distanceTo(was) < 3, 'the blade stayed behind');
+  assert.equal(w.blades[0].state, 'loose'); assert.ok(left.distanceTo(was) < 1.5, 'the blade stayed behind');
 });
 
 test('a blade in a frozen suit is taken by touching the body, and not out of a living one', () => {
@@ -106,7 +106,8 @@ test('a blade in a suit crosses the wire and rides the mirror\'s body', () => {
   const w = createWorld({ battle: 'duel', seats: [0] }); const [, b] = legShot(w);
   const m = createMirror(worldConfig(w)); applySnapshot(m, JSON.parse(JSON.stringify(encodeSnapshot(w))), 0);
   const bl = m.blades[0]; assert.equal(bl.state, 'in'); assert.equal(bl.in.id, b.id); assert.equal(bl.part, 'legs');
-  assert.ok(bl.pos.distanceTo(w.blades[0].pos) < 0.05, `where the server has it: ${bl.pos.distanceTo(w.blades[0].pos)}`);
+  // (the seat is in the suit's own drawn frame: how a live suit is tumbling a mirror works out for itself, and the blade turns with it)
+  assert.ok(bl.off.distanceTo(w.blades[0].off) < 0.01 && bl.ldir.distanceTo(w.blades[0].ldir) < 0.01); assert.ok(bl.pos.distanceTo(w.blades[0].pos) < 0.25, `${bl.pos.distanceTo(w.blades[0].pos)}`);
 });
 
 test('a thrown blade that misses sticks in the steel and stays there', () => {

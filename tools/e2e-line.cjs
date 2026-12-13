@@ -24,7 +24,7 @@ async function lineChecks({ browser, url, check, watch }) {
   const feed = () => B(() => document.getElementById('feed').textContent);
   const foe = (x, y, z) => B(([x, y, z]) => { const b = __holdthat, o = b.world.soldiers.find(s => s.army !== b.player.army); o.dormant = false; o.pos.set(x, y, z); o.vel.set(0, 0, 0); o.shieldT = -9; o.armor = 0; o.ai.think = 99; return o.id; }, [x, y, z]);
   await page.goto(url); await ready(page); await wait(400);
-  await B(() => { const b = __holdthat; b.SET.hints = 1; b.SET.preview = 1; b.QUALITY[0].scale = 0.3; b.applyQuality(0, 'line checks'); });
+  await B(() => { const b = __holdthat; b.SET.hints = 1; b.SET.preview = 1; b.SET.lines = 'on'; /* (ropes that run out, which are counted here) */ b.QUALITY[0].scale = 0.3; b.applyQuality(0, 'line checks'); });
 
   /* ---------- the keys ---------- */
   await enter();
@@ -125,7 +125,7 @@ async function lineChecks({ browser, url, check, watch }) {
   await B(() => { __holdthat.SET.arms = 'guns'; __holdthat.openHelp('title'); }); const gunsHelp = await B(() => document.getElementById('helpKeys').textContent); await B(() => { __holdthat.closeHelp(); __holdthat.SET.arms = 'standard'; });
   await B(() => { __holdthat.SET.lines = 'off'; __holdthat.openHelp('title'); }); const offHelp = await B(() => document.getElementById('helpKeys').textContent); await B(() => { __holdthat.closeHelp(); __holdthat.SET.lines = 'on'; });
   // the key card's rows (words.js KEYCARD): the long words of the old Help (the whip, a cut, a catch) are Training's now, and the card says only what each key does
-  const ROPES = /ropes, a hand each/, ROLL = /roll the view/, SETDOWN = /their gate under your feet/, BLADE = /hold to guard|throw the blade/;
+  const ROPES = /ropes, a hand each/, ROLL = /roll the view/, SETDOWN = /turn upright/, BLADE = /hold to guard|throw the blade/;
   check('words: the key card has a row for the two ropes with a key for each hand, Grab with its brake and swing, and Hands, and neither the roll nor Set down; with the Roll and Set down keys on it lists them; guns only keeps the ropes and drops the blade; ropes off has no rope row', ROPES.test(help) && ropeCaps === 2 && /grab · brake · swing/.test(help) && /hands free/.test(help) && BLADE.test(help) && !ROLL.test(help) && !SETDOWN.test(help) && ROLL.test(rollHelp) && SETDOWN.test(rollHelp) && ROPES.test(gunsHelp) && !BLADE.test(gunsHelp) && !ROPES.test(offHelp) && /grab · brake · swing/.test(offHelp), { help: help.slice(0, 200), ropeCaps, rollHelp: rollHelp.slice(0, 200), gunsHelp: gunsHelp.slice(0, 200), offHelp: offHelp.slice(0, 200) });
   await ctx.close();
 

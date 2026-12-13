@@ -49,13 +49,13 @@ Angles are degrees from the crosshair, distances are from the eye.
 | `you.line`, `you.second_line` | The ropes you hold |
 | `drift` | Where letting go lands |
 | `you.line_on_you` | A rope someone has on you. Being hooked or whipped at is also heard |
-| `you.state` | `active`, `legs frozen`, `arms frozen`, `unarmed: take a loadout at your crate`, `disabled (arms frozen)` (a room with gravity) or `frozen` |
+| `you.state` | `active`, `legs frozen`, `arms frozen`, `unarmed: use beside your crate gives your weapons back`, `disabled (arms frozen)` (a room with gravity) or `frozen` |
 | `you.crate` | Your side's weapons crate, in a room with no gravity and gates: `yaw`, `pitch`, `distance`, and `in_reach` |
 | `you.whip` | Let go fast with a blade, and this counts down the window for a cut that can't be stopped |
 | `crosshair.spread_deg` | The gun spreads like a person's does |
 
 ## Frozen arms, the crate and loose weapons
 
-In a room with no gravity, frozen arms do not put you Out: your weapons float free and the arms thaw 4 s later, empty. `hold` (Grab) takes a loose weapon within 2 m, or the weapons of a frozen body you hold. No tool sends the command's `take` yet, so an agent cannot pick a loadout at its crate; it is armed again when it next comes back from an Out.
+In a room with no gravity, frozen arms do not put you Out: your weapons float free and the arms thaw 4 s later, empty. `hold` (Grab) takes a loose weapon within 2 m, or the weapons of a frozen body you hold. `use` beside your own crate (`you.crate.in_reach`) gives back every weapon you were issued and no longer have.
 
 Arena bots with a blade in hand use lines too.

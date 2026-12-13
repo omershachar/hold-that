@@ -3,17 +3,17 @@
 // One in your legs stays there: they do not thaw until the suit is issued again. Two free hands stop a throw they can see coming.
 //
 // Both trade momentum: a cut shoves the body it lands on and shoves the cutter back just as hard; a thrown
-// blade carries 2 kg at 26 m/s away from you, so you drift back the other way.
+// blade carries 5 kg at 26 m/s away from you, so you drift back the other way.
 import * as THREE from 'three';
-import { R, V3, EYE, BLADE, WHIP, LINE, GUARD, GRAV, GIANT, TUNE, ARC, MAGNET, STEP, STYLES, stylesOf, STRIKE, clamp, swordOf, whipOf, dsin, dcos, sq } from './constants.js';
+import { R, V3, EYE, FIGURE, BLADE, WHIP, LINE, GUARD, GRAV, GIANT, TUNE, ARC, MAGNET, STEP, STYLES, stylesOf, STRIKE, INERTIA, SPIN, clamp, swordOf, whipOf, dsin, dcos, sq } from './constants.js';
 import { dacos, dasin } from './dmath.js';
 import { dropGiant, cutArm, armOf, hurtGiant, napeNeed, fistSwing, giantBoxAt, stickInGiant, kneeOf, eyeHit, cutKnee, blindEye, heardBlow } from './giants.js';
 import { hitR } from './combat.js';
 import { setStrike, cutRopes, ropeNear, ropeAt, ropeOn, _share } from './line.js';
-import { afterLosing, carries } from './weapons.js';
+import { afterLosing, carries, gainWeapon, BARE } from './weapons.js';
 import { W, emit, rand } from './ctx.js';
 import { rayEnv, raySphere, nearestSurface, applyImpulse, anchored } from './physics.js';
-import { zoneOf, zoneAlong, freezePart, eyeOf, pilotStats, guards, covers, stops, guardStops } from './combat.js';
+import { zoneOf, zoneAlong, freezePart, eyeOf, pilotStats, guards, covers, stops, guardStops, drawnQ } from './combat.js';
 
 const _e = V3(), _d = V3(), _p = V3(), _J = V3(), _r = V3(), _n = V3(), _qi = new THREE.Quaternion();
 const MAX_STUCK = 30;
@@ -369,9 +369,10 @@ export function throwBlade(s, aim) {
 // thrown blades fly dead straight (nothing pulls in here) until a suit or the steel stops them
 // anyone who can use a blade and has none takes one by touching it (the one who just threw it gets a moment's grace)
 // (where suits carry two swords, a suit with one can take another)
-const armed = o => o.blade && (!W.twin || o.blade2), give = o => { if (o.blade) o.blade2 = true; else { o.blade = true; if (!o.hand && !o.stowed) o.hand = 'blade'; } }, lose = d => { if (d.blade2) d.blade2 = false; else { d.blade = false; afterLosing(d); } };
-// (in a mixed battle a soldier whose own loadout has no blade takes none)
-const canTake = o => !(o.orb || armed(o) || o.zombie || o.full || o.dormant || o.fr.arms || o.carry || (o.arms && !carries(W, 'blade', o)));
+const armed = o => o.blade && (!W.twin || o.blade2), give = o => { if (o.arms === BARE) gainWeapon(o, 'blade'); else if (o.blade) o.blade2 = true; else { o.blade = true; if (!o.hand && !o.stowed) o.hand = 'blade'; } }, lose = d => { if (d.blade2) d.blade2 = false; else { d.blade = false; afterLosing(d); } };
+// (in a mixed battle a soldier whose own loadout has no blade takes none. One who lost his weapons and has his hands back takes any, as he does a gun: loose.js)
+const usesBlade = (w, o) => o.arms === BARE || carries(w, 'blade', o);
+const canTake = o => !(o.orb || armed(o) || o.zombie || o.full || o.dormant || o.fr.arms || o.carry || (o.arms && !usesBlade(W, o)));
 function pickUp(b) {
   for (const o of W.soldiers) {
     if (!canTake(o) || (o.id === b.owner && W.time - b.t < 0.5)) continue;
@@ -383,7 +384,7 @@ function pickUp(b) {
 }
 // the nearest frozen body within `range` whose blade `s` could take; `w` so the client can ask a mirror
 export function armedBody(s, range, w = W) {
-  if (s.orb || !canTake(s) || !carries(w, 'blade', s)) return null;
+  if (s.orb || !canTake(s) || !usesBlade(w, s)) return null;
   let best = null, bd = range * range;
   for (const o of w.soldiers) { if (!o.full || !o.blade || o.dormant) continue; const d = o.pos.distanceToSquared(s.pos); if (d <= bd) { bd = d; best = o; } }
   return best;
@@ -417,18 +418,33 @@ function onRope(b, i, dt) {
   }
   if (pickUp(b)) W.blades.splice(i, 1);
 }
-// a blade in a suit rides with it: where it went in and how it lies are kept in the body's own frame. `seatBlade` is the mirror's too
-export function seatBlade(b) { const h = b.in; b.pos.copy(b.off).applyQuaternion(h.q).add(h.pos); b.dir.copy(b.ldir).applyQuaternion(h.q); b.vel.copy(h.vel); return b; }
+// a blade in a suit rides with it: where it went in and how it lies are kept in the frame of the body as it is drawn, tumble and all. `seatBlade` is the mirror's too
+export function seatBlade(b) { const h = b.in; drawnQ(h, _qi); b.pos.copy(b.off).applyQuaternion(_qi).add(h.pos); b.dir.copy(b.ldir).applyQuaternion(_qi); b.vel.copy(h.vel); return b; }
+// driven through: along its own line to where it is nearest the body's middle, kept within the figure (FIGURE), and then BLADE.deep further, so the point comes out of the other side
 function stickIn(b, h, part) {
-  _qi.copy(h.q).invert(); _d.subVectors(b.pos, h.pos); if (_d.length() > R * 0.85) _d.setLength(R * 0.85);
-  b.state = 'in'; b.in = h; b.part = part; b.life = h.lives || 0; b.t = W.time; b.off = _d.clone().applyQuaternion(_qi); b.ldir = b.dir.clone().applyQuaternion(_qi); seatBlade(b);
+  drawnQ(h, _qi).invert(); _d.subVectors(b.pos, h.pos).applyQuaternion(_qi); _r.copy(b.dir).applyQuaternion(_qi); const on = -_d.dot(_r); if (on > 0) _d.addScaledVector(_r, on);
+  _d.set(clampTo(_d.x, FIGURE.wide / 2), Math.max(FIGURE.lo + 0.15, Math.min(FIGURE.hi - 0.1, _d.y)), clampTo(_d.z, FIGURE.deep / 2)).addScaledVector(_r, BLADE.deep);
+  b.state = 'in'; b.in = h; b.part = part; b.life = h.lives || 0; b.t = W.time; b.off = _d.clone(); b.ldir = _r.clone(); b.hitT = -1e9; seatBlade(b);
 }
-// it leaves the suit where the suit was: a respawn issues a new suit somewhere else, and the Drift's shatter
-const dropOut = b => { b.in = null; b.state = 'loose'; b.vel.set(0, 0, 0); b.t = W.time; };
+const clampTo = (v, m) => Math.max(-m, Math.min(m, v));
+// the hilt standing out of a body is part of it: what it meets, a wall, a star or another suit, stops it there, and the blow turns and shoves the body it is in (b.vel is the body's)
+function heft(b, h) {
+  const at = d => { _p.copy(b.pos).addScaledVector(b.dir, -d); _r.subVectors(_p, h.pos); _J.crossVectors(h.spin, _r).add(h.vel); }; let v = 0, o = null; at(BLADE.out);
+  if (nearestSurface(_p, _n, 0).d < 0.06) v = -_J.dot(_n);
+  else { at(BLADE.hilt); for (const t of W.soldiers) { if (t === h || t.dormant || t === h.hold || t === h.heldBy || t.pos.distanceToSquared(_p) > FIGURE.wide * FIGURE.wide) continue; _n.subVectors(_p, t.pos); if (_n.lengthSq() < 1e-6) continue; _n.normalize(); v = -(_J.dot(_n) - t.vel.dot(_n)); o = t; break; } }
+  if (v < 0.3) return;
+  // (at the end of its lever the body gives way by turning as much as by moving: the less it weighs there, the smaller the blow)
+  const turn = _J.crossVectors(_r, _n).lengthSq() * (h.full ? 1 / (h.mass * INERTIA) : SPIN.torque / h.I);
+  _J.copy(_n).multiplyScalar(v * (1 + BLADE.bounce) / (1 / h.mass + turn + (o ? 1 / o.mass : 0))); applyImpulse(h, _J, _r); if (o) applyImpulse(o, _J.negate(), null);
+  if (v > 1.5 && W.time - b.hitT > 0.2) { b.hitT = W.time; emit('bump', { id: h.id, speed: v, blade: true }); }
+}
+// it leaves the suit where the suit was, with the speed it had there, sliding out the way it came: a respawn issues a new suit somewhere else, and the Drift's shatter
+const dropOut = b => { b.in = null; b.state = 'loose'; b.vel.addScaledVector(b.dir, -0.6); b.t = W.time; };
 // in a living suit it is that suit's problem; in a frozen one it is anyone's who has none, by touching the body
 function inBody(b, i) {
   const h = b.in; if (h.dormant || (h.lives || 0) !== b.life) return dropOut(b);
   seatBlade(b); if (b.part === 'legs' && !h.full) h.spiked = true;
+  heft(b, h);
   if (!h.full) return;
   for (const o of W.soldiers) {
     if (o === h || !canTake(o) || o.pos.distanceToSquared(h.pos) > BLADE.pickup * BLADE.pickup) continue;
@@ -462,7 +478,7 @@ export function bladesStep(dt) {
     if (hit && hit.id !== b.owner && canCatch(hit, _d)) {
       const keep = !armed(hit), ps = pilotStats(hit); if (ps) ps.catches++;
       emit('catch', { id: hit.id, b: b.id, by: b.owner, keep, at: b.pos.toArray() });
-      if (keep) { if (hit.blade) hit.blade2 = true; else hit.blade = true; W.blades.splice(i, 1); } else { b.vel.copy(hit.vel).addScaledVector(hit.up, 2); b.state = 'loose'; b.t = W.time; b.owner = hit.id; }
+      if (keep) { give(hit); W.blades.splice(i, 1); } else { b.vel.copy(hit.vel).addScaledVector(hit.up, 2); b.state = 'loose'; b.t = W.time; b.owner = hit.id; }
     } else if (hit && hit.id !== b.owner && stops(hit, _d, b.pos)) {
       // a guard knocks it aside and takes its push; it drifts off for anyone to take
       _J.subVectors(b.vel, hit.vel).multiplyScalar(BLADE.mass); applyImpulse(hit, _J, null); guardStops(hit, W.soldiers[b.owner], 'blade', b.pos);

@@ -4,7 +4,7 @@ Server-authoritative rooms over one WebSocket (`/ws`), JSON messages. The protoc
 
 ```
  client ──cmd{q, aim, move, buttons, edges}──► room: step(world) at 60 Hz, sanitizeCommand() on every command
-        ◄──snap{tick, soldiers[15 numbers each], seats, gates, orders, blades, arena, lines?, arcs?, grenades?, gren?, arms?, guns?, loose?, kit?, events}── 20 Hz, permessage-deflate
+        ◄──snap{tick, soldiers[15 numbers each], seats, gates, orders, blades, arena, lines?, arcs?, grenades?, gren?, arms?, guns?, loose?, kit?, was?, events}── 20 Hz, permessage-deflate
  client: a mirror world (same config and seed, so the same stars and soldier ids), each soldier
          dead-reckoned from its last snapshot; corrections ease in. A push and your own ropes are predicted locally.
 ```
@@ -138,6 +138,11 @@ A page from before would send none of the new fields and wait for a pick that no
 - **On the wire.** `snap.loose`, while any weapon floats free: `[id, kind as its place in SLOTS, x, y, z, vx, vy, vz, how many]`. `snap.kit`, while anyone has picked a weapon up or lost one: each suit's weapons as bits of `SLOTS`, 0 none. `gren` is also sent when a kit has grenades. The events `pickup` (`id, weapon, l, at`: one taken out of the air with Grab) and `loot` (`id, from, weapon, at`: off a frozen body held).
 - **The mirror** keeps each loose weapon as the same object while it lives and drifts it between snapshots in `advanceMirror`, as a grenade.
 - **The rule.** A frozen bot in a team fight stays out 20 s when the battle does not say (60 s until after v0.25.1; each side builds its world from its own rules, and only the server's decides), long enough to fly to it, take hold and use it as a shield or loot it.
+
+## The crate gives back, and a blade goes in deep (protocol 26)
+
+- **On the wire.** The command's `take` is gone. `use` beside his own crate gives a suit back what he was issued, and the event `rearm` says so as before. A blade in a suit (`in`) is kept in the frame the suit is drawn in, its tumble with it, so both ends seat it with `seatBlade`. `snap.was`, sent while any suit is disarmed or lives off what he picked up, is what each of those was issued, as its place in `ARMS_WIRE`, so the page knows what his crate owes him. The event `bump` has `blade: true` when a hilt standing out of a body met something.
+- **The rule.** The crate gives no choice of arms: only what is missing of the loadout he was issued (`missing`), and weapons he picked up besides stay his. A suit whose arms have thawed takes any loose weapon, a thrown blade too.
 
 ## Known limits (tracked as issues)
 
