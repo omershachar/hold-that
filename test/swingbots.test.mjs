@@ -15,7 +15,7 @@ function pair(o, gap, still = true) {
 function until(w, type, ticks) { for (let i = 0; i < ticks; i++) { step(w); const e = drainEvents(w).find(x => x.type === type); if (e) return e; } return null; }
 
 test('with the swing off, a bot duel in the dojo replays to the state it reached before bots learned the swing', () => {
-  assert.equal(TUNE.swing, 0); assert.equal(stateHash(run(dojo(), 40)), '58a1222c'); // (bc69738e before a cut on the one held came to land, braced by the grip; a duel's bot back after the mode's respawn again: BOT_RESPAWN.out) (1e3387f6 before a grip turned at most HOLD.turn 2.2 rad/s, 6af63c98 before a grip closed on the drawn suit and could slip) recorded on dojo-look (902d3ba) as ab3570b9, and taken again when a weightless cut from a standstill or a grip came to reel and not freeze (ARC.fly) and bots to let go of such a clinch (ai.js CLINCH), and when a grip came to join the two suits at the hand (physics.holdStep) (it was 2492746a)
+  assert.equal(TUNE.swing, 0); assert.equal(stateHash(run(dojo(), 40)), '1ed2a349'); // (bc69738e before a cut on the one held came to land, braced by the grip; a duel's bot back after the mode's respawn again: BOT_RESPAWN.out) (1e3387f6 before a grip turned at most HOLD.turn 2.2 rad/s, 6af63c98 before a grip closed on the drawn suit and could slip) recorded on dojo-look (902d3ba) as ab3570b9, and taken again when a weightless cut from a standstill or a grip came to reel and not freeze (ARC.fly) and bots to let go of such a clinch (ai.js CLINCH), and when a grip came to join the two suits at the hand (physics.holdStep) (it was 2492746a)
 });
 
 test('a bot closing on its target starts its swing before the target is in reach, and the blade lands', swinging(() => {
@@ -119,12 +119,12 @@ test('over six dojo duels a level-2 bot freezes a level-0 bot more often than it
   assert.ok(score[0] > score[1] * 1.5, `level 2 scored ${score[0]}, level 0 scored ${score[1]}`);
 }));
 
-// (about four bot duels in ten have a clash in them, so a handful of seeds can have none: twelve cannot, short of the bots no longer crossing blades)
-test('over twelve dojo duels two bots clash blades in at least two, and most of the duels end by score', swinging(() => {
-  let withClash = 0, byScore = 0; const n = 12;
+// (about four bot duels in ten have a clash in them, so a handful of seeds can have none: twenty-four cannot, short of the bots no longer crossing blades)
+test('over twenty-four dojo duels two bots clash blades in at least four, and most of the duels end by score', swinging(() => {
+  let withClash = 0, byScore = 0; const n = 24;
   for (let seed = 1; seed <= n; seed++) {
     const w = dojo({ seed }); let clashed = false; run(w, 300, () => { if (!w.result) for (const e of drainEvents(w)) if (e.type === 'clash') clashed = true; });
     if (clashed) withClash++; if (w.result && w.result.how === 'score') byScore++;
   }
-  assert.ok(withClash >= 2, `a clash in ${withClash} of ${n}`); assert.ok(byScore >= 8, `${byScore} of ${n} ended by score`);
+  assert.ok(withClash >= 4, `a clash in ${withClash} of ${n}`); assert.ok(byScore >= 16, `${byScore} of ${n} ended by score`);
 }));

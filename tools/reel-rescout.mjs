@@ -79,7 +79,8 @@ async function main() {
       const w = wants(list), empty = list.indexOf(null), long = total(list) >= REEL_SECONDS && list.filter(Boolean).length >= 6;
       if (!w.length && empty < 0 && long) return list;
       if (list.filter(Boolean).length >= 12 && empty < 0) return list;
-      const need = w[0], cands = all.filter(c => fits(list, c) && (!need || need[1](c)));
+      // long enough for the places left to fill the reel's length (twelve clips at most: of eight-second ones it never would), while there are any; else any length
+      const need = w[0], fit = all.filter(c => fits(list, c) && (!need || need[1](c))), least = (REEL_SECONDS - total(list)) / Math.max(1, 12 - list.filter(Boolean).length), longer = fit.filter(c => lenOf(c) >= least), cands = [...longer, ...fit.filter(c => !longer.includes(c))];
       if (!cands.length) { if (need) { console.log(`no candidate left that shows ${need[0]}`); return null; } if (empty >= 0) { list.splice(empty, 1); continue; } return list; }
       // the best few judged at once, the best that passes taken
       let pick = null; for (let i = 0; !pick && i < cands.length; i += jobs) { const some = cands.slice(i, i + jobs); await judge(some); pick = some.find(c => judged.get(name(c))) || null; }
@@ -108,10 +109,10 @@ async function main() {
     const t = await runTests(['test/reel.test.mjs', 'test/showreel.test.mjs']);
     if (t.ok) { console.log(`wrote the reel: ${rec.length} clips, ${total(list).toFixed(1)} s, playing ${play.join(', ')}; the reel tests pass (${secs()}). Kept ${list.filter(c => slots.includes(c)).map(clipKey).join(', ') || 'none'}; new ${list.filter(c => !slots.includes(c)).map(clipKey).join(', ') || 'none'}`); rmSync(tmp, { recursive: true, force: true }); return; }
     // which clip: a failure that names `clip n` (its place in the recording) drops that one; one of the reel's averages, the clip that pulls it down most (both suits at a strike, the pace of the cuts);
-    // anything else, the clip of the lowest score after the opener
+    // a reel too short, its shortest; anything else, the clip of the lowest score after the opener
     const errors = [...t.out.matchAll(/^\s+error: (.*)$/gm)].map(m => m[1]), named = [...new Set(errors.flatMap(e => [...e.matchAll(/clip (\d+)/g)].map(m => Number(m[1]))))].filter(n => n < rec.length);
     const rest = rec.slice(1), worst = f => rest.reduce((a, b) => f(b) < f(a) ? b : a);
-    const drop = named.length ? named.map(n => rec[n]) : errors.some(e => /both suits/.test(e)) ? [worst(c => c.both[1] ? c.both[0] / c.both[1] : 1)] : errors.some(e => /a cut every/.test(e)) ? [worst(c => c.cuts[0] ? c.cuts[1] / c.cuts[0] : 99)] : [rest[rest.length - 1] || rec[0]];
+    const drop = errors.some(e => / s of reel/.test(e)) ? [rest.reduce((a, b) => lenOf(b) < lenOf(a) ? b : a)] : named.length ? named.map(n => rec[n]) : errors.some(e => /both suits/.test(e)) ? [worst(c => c.both[1] ? c.both[0] / c.both[1] : 1)] : errors.some(e => /a cut every/.test(e)) ? [worst(c => c.cuts[0] ? c.cuts[1] / c.cuts[0] : 99)] : [rest[rest.length - 1] || rec[0]];
     const fails = errors.map(e => e.slice(0, 100));
     console.log(`the whole reel fails (${fails.join(' | ')}): dropping ${drop.map(clipKey).join(', ')}`);
     for (const c of drop) { banned.add(clipKey(c)); list[list.indexOf(c)] = null; const s = slots.indexOf(c); if (s >= 0) slots[s] = null; }

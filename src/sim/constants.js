@@ -173,7 +173,7 @@ export const CRATE = { at: [0, -10], off: 0.6, reach: 3 };
 // max: loose weapons in the room at once, the oldest gone first. every: s between two weapons one hand takes, off a body or out of the air. grenades: the most a suit carries of what he picks up
 export const LOOSE = { scatter: 1.2, out: 0.6, r: 0.15, bounce: 0.5, reach: 2, life: 60, max: 24, every: 0.5, grenades: 3 };
 // The tuck: knees drawn up in front of the chest, where they take what lands on them (combat.zoneOf); frozen, they are a shield. They cover what is drawn (the client's rig: two legs about 0.8 m across, held a little above the middle), not the whole front of the body.
-// cone: how near the legs' own line a hit must land to be theirs (the cosine of the angle at the body's middle, about 28 degrees: a shot at the middle from 30 degrees off finds an arm). lift: how far that line points up from straight ahead (its share of up)
+// cone: how near the legs' own line a hit must land to be theirs (the cosine of the angle at the body's middle, about 28 degrees: a shot at the middle from 30 degrees off goes past them into the chest). lift: how far that line points up from straight ahead (its share of up)
 // What a shot that lands on the legs does to his flight is what every shot does (SHOT)
 export const TUCK = { cone: 0.88, lift: 0.28 };
 // The kick of a shot (combat.fireRay): every shot that lands on a body pushes it along the shot at once, whatever part it lands on, whether it freezes anything or not, a suit frozen whole too
@@ -188,7 +188,11 @@ export const LEGS_DRIFT = { speed: 2, clear: 1.5 };
 // values on purpose, since a real kick would spin a soldier at 12 rad/s
 // frozen: the fastest a suit frozen whole turns (rad/s), whatever hits it, as max is a live one's: slow enough that a hand closing on it stops it (a catch takes about 0.5 at most,
 // HOLD.gripMax), so a body a burst has hit is still something to take hold of. Its own turn is kept when it freezes, down to this
-export const SPIN = { tuck: 4.5, normal: 13, spread: 16, torque: 0.25, max: 6, frozen: 0.4, trimStop: 3 };
+// settle: how fast a live suit's own jets take a tumble out, always (1/s: half of it gone in about half a second), so a hit still throws a man round and he is steady again in two or three seconds.
+// Nothing did before, and in bots' battles a live suit turned at close to a turn a second for a sixth of its time, once for 85 s. level: under this (rad/s) the suit turns upright to where it faces, at `right` (1/s)
+export const SPIN = { tuck: 4.5, normal: 13, spread: 16, torque: 0.25, max: 6, frozen: 0.4, trimStop: 3, settle: 1.4, level: 0.8, right: 4 };
+// a suit as it is drawn, for where a shot lands on it (combat.zoneAlong): an upright column from lo to hi (m) along its up, half as wide across the shoulders as `wide` says and `deep` front to back
+export const FIGURE = { lo: -0.99, hi: 0.96, wide: 0.4, deep: 0.2 };
 // a grip on another body, sized to the suit as it is drawn (render.js: shoulders 0.47 up and 0.33 out, an arm of 0.31 + 0.3 and a glove of 0.1, so 0.71 from the shoulder to the
 // glove's end; a torso 0.3 deep and 0.54 wide, a head to 0.96 and boots to -0.99). shoulder: m up the holder's suit to the middle of his shoulders, where his look is taken from and his
 // hand reaches out of. arm: m from there to his hand: from a shoulder 0.33 to the side that is 0.69 of the 0.71 the drawn arm has. body: the held suit as the hand finds it, a capsule
@@ -216,7 +220,7 @@ export const TAKEOVER_DELAY = 1.2;        // seconds after your suit locks befor
 export const MASS = 72;                   // a suited soldier (kg)
 export const INERTIA = 0.4 * R * R;       // moment of inertia per kg (a solid sphere of the body's radius): spin = torque / (m * INERTIA)
 // the ice blade: a cut freezes the part it lands on and shoves the body; thrown, it flies straight, and anyone without a blade can pick it up after
-export const BLADE = { pickup: 2.2, reach: 2.5, cone: 0.62, cd: 0.55, speed: 26, mass: 2, shove: 1.6, life: 6, catchCone: 0.25 }; // catchCone: how squarely free hands must face a throw to stop it (the cosine)
+export const BLADE = { pickup: 2.2, reach: 2.5, cone: 0.62, cd: 0.55, speed: 26, mass: 2, shove: 1.6, life: 6, catchCone: 0.25, sweep: 15 }; // catchCone: how squarely free hands must face a throw to stop it (the cosine). sweep: ticks after a cut that met nobody in which the blade, still drawn sweeping (260 ms), cuts an enemy who comes into it (blade.followCut)
 // how far a blade reaches in world `w`, from the grip to the point: GRAV.sword in a room with gravity (the same 2.5 m unless it is tuned); everywhere else BLADE.reach
 export const swordOf = w => w && w.sword > 0 ? w.sword : w && w.gravity > 0 ? GRAV.sword : BLADE.reach; // (w.sword: a world's own length, set only in the range by the command's `sword`)
 // how far a whip reaches in world `w`: as far past the sword as WHIP.reach is past BLADE.reach, so it still outreaches a plain cut when the sword is tuned longer; WHIP.reach itself at the sword's own length

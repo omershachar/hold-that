@@ -9,7 +9,7 @@ import '@fontsource/ibm-plex-mono/400';
 import '@fontsource/ibm-plex-mono/600';
 import {
   createWorld, armedBody, setCommand, step, drainEvents, emptyCommand, canTakeover, takeoverCandidates, countActive, finishTraining, probe, stateHash, outcome, pushSource, canLetGo, pilotSpread, freezePart,
-  nearestSurface, overGate, rayAABB, rayEnv, sweepEnv, pushExit, isKick, zoneOf, isActive, bind, bodyInReach, enemyGateZ, battleDef, isArena, cutTarget, los, nextWeapon, lastWeapon, carries, pickAnchor, canLine, ropeOn,
+  nearestSurface, overGate, rayAABB, rayEnv, sweepEnv, pushExit, isKick, zoneAlong, isActive, bind, bodyInReach, enemyGateZ, battleDef, isArena, cutTarget, los, nextWeapon, lastWeapon, carries, pickAnchor, canLine, ropeOn,
   playScene, restartScene, undoScene, recordScene, replayScene, isSceneRecording, sceneOfRecording, sandboxReset,
   LOADOUTS, SLOTS, MG, isMixed, armsOf, WEAPONS, M24, GRENADE, m24Spread, grenadesOf, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, HY, L, R, EYE, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEV_MAPS, DEFAULT_MAP, TRIM, GRAV, stylesOf, IMPACT_TIERS, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, ARC, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime, mapGates,
 } from '../sim/index.js';
@@ -47,7 +47,7 @@ import { FIRST_STEPS, FIRST_BALLS, FIRST_SHOTS, FIRST_READY, FIRST_INTRO, FIRST_
 import { LOGO_MARK } from './logo.js';
 import { GIANTS_KEY, GIANTS_FIGHTS, giantsPick, giantsFight, withFight, giantsHasBots, giantsPlan, giantsBestKey, menuOnDeath, tuneKept, tuneBack, migrateBests } from './giantsgame.js';
 import { dlog, enableDiagnostics } from './diag.js';
-import { judgeFps, drawAttract } from './autoquality.js';
+import { judgeFps, drawAttract, stepDown, displayHz } from './autoquality.js';
 import { NetClient, probeServer } from './net.js';
 import { pressLine, letGoLine } from '../net/protocol.js';
 import { Audio, Music } from './audio.js';
@@ -84,7 +84,7 @@ const state = { mode: 'title', battle: 0, training: false, paused: false, online
 // the view and input side of the pilot. The body itself lives in the sim
 const P = { dip: 0, bodyQ: new THREE.Quaternion(), pitch: 0, setDown: null, tucked: false, selected: 'all', dragLook: false, lookAcc: 0, crawled: 0, setDowns: 0,
   charge: null, pendingFire: false, pendingPush: null, pendingOrder: null, pendingTakeover: false, crawlTick: 0,
-  lineAim: null, markS: null, bladeHold: null, pendingGuard: false, pendingSlash: false, pendingThrow: false, slashT: 0, throwT: 0, pendingStow: false, pendingUse: false, pendingSlot: 0, pendingLast: false, pendingTake: null, pendingNade: false, nadeBack: null, pick: 0, pickOn: false, armsAt: null, pendingLine: 0, lineSide: 0, lineOffT: -9, markT: 0 };
+  lineAim: null, markS: null, bladeHold: null, pendingGuard: false, pendingSlash: false, pendingThrow: false, slashT: 0, missAt: 0, throwT: 0, pendingStow: false, pendingUse: false, pendingSlot: 0, pendingLast: false, pendingTake: null, pendingNade: false, nadeBack: null, pick: 0, pickOn: false, armsAt: null, pendingLine: 0, lineSide: 0, lineOffT: -9, markT: 0 };
 const FX = { fovKick: 0, shake: 0, shakeSeed: 0, knock: 0, speed: 0, wind: 0, pull: 0, pulled: false, pauseUntil: 0, holdUntil: 0, vmKickT: -1e9, vmPullT: -1e9 }; // pauseUntil: a hit-pause holds the camera still till then (performance.now); vmKickT, vmPullT: when your hands last kicked on a hit and pulled in for a rope // speed: degrees the view has widened with speed (the forest); wind, pull: what the wind and a rope's hum are at this frame
 const me = () => world && world.pilots[myPilot];
 const mySoldier = () => { const p = me(); return p ? p.soldier : null; };
@@ -672,6 +672,9 @@ function handleEvents() {
   if (live && events.length) { const k = CALLOUTS.take(events, { me: mine === NOBODY ? -1 : mine.id, time: world.time, air: mine !== NOBODY && !mine.contact, grav: gravOn(), foe: id => world.soldiers[id] && mine !== NOBODY && world.soldiers[id].army.side !== mine.army.side }); if (k) showCallout(k); }
   if (events.length) OUTS.take(events, world.time);
   if (LK.rec.on && !LK.play && events.length) { const t0 = performance.now(); recordEvents(LK.rec, events, world); lkCost(t0); } // the rolling record of the battle's last seconds (lastkill.js)
+  // a cut that met nobody is called a miss when its blade has stopped sweeping, and not if it met somebody on the way (blade.followCut)
+  const cutMet = events.some(e => ((e.type === 'cut' || e.type === 'glance' || e.type === 'guard') && e.by === mine.id) || (e.type === 'clash' && (e.a === mine.id || e.b === mine.id)));
+  if (P.missAt) { if (cutMet) P.missAt = 0; else if (world.tick >= P.missAt || world.tick < P.missAt - 60) { if (live && world.tick >= P.missAt) hitLabel('Missed', false, true); P.missAt = 0; } }
   for (const e of events) {
     handEvent(HC, e, mine.id, performance.now() / 1000); // your catch, slip and guard, for the cue by the crosshair (handcue.js)
     if (SBX.S) { if (board(SBX.hits, hitRow(e, world, seatWas != null && world.pilots[seatWas] ? world.pilots[seatWas].soldier.id : mine.id))) SBP.hit(); if (e.type === 'sbx') { if (!e.ok && e.pilot === (seatWas ?? myPilot)) log(e.why, 'gold'); if (e.ok && e.op === 'giant') refreshGiants(world); SBP.tick(); } }
@@ -797,7 +800,7 @@ function handleEvents() {
         s.fxHand = e.hand; // with two swords, the hand that cut (1 the right, 0 the left)
         if (e.arc) { airOn(s); if (s === mine) { FX.shake = Math.max(FX.shake, 0.08); SWINGS.swings++; if (e.chain) SWINGS.chains++; } break; } // the real swing (an experiment): the blade is drawn where the rules sweep it, so no swipe is played over it, and nothing has landed or missed yet
         s.fxSlash = performance.now();
-        if (s === mine) { P.slashT = s.fxSlash; FX.shake = Math.max(FX.shake, 0.12); if (e.hit < 0 && !e.ropes) hitLabel('Missed', false, true); }
+        if (s === mine) { P.slashT = s.fxSlash; FX.shake = Math.max(FX.shake, 0.12); P.missAt = e.hit < 0 && !e.ropes && !cutMet ? world.tick + (e.claw ? 0 : BLADE.sweep + 1) : 0; }
         break;
       }
       case 'cut': {
@@ -1316,7 +1319,7 @@ function updateAim() {
   const c = out ? { hit: null } : probe(world, _eye, _aim, myPilot);
   if (c.hit && c.t < 90) {
     const friend = c.hit.army === s.army; _hitP.copy(_eye).addScaledVector(_aim, c.t);
-    const zone = zoneOf(c.hit, _hitP), state_ = c.hit.orb ? (c.hit.full ? 'lit' : 'dark') : c.hit.full ? 'frozen' : zone + (c.hit.fr[zone] ? ' · shielded' : '');
+    const zone = zoneAlong(c.hit, _hitP, _aim), state_ = c.hit.orb ? (c.hit.full ? 'lit' : 'dark') : c.hit.full ? 'frozen' : zone + (c.hit.fr[zone] ? ' · shielded' : '');
     tg.className = friend ? 'friend' : 'enemy'; tg.innerHTML = `<b>${c.hit.orb ? 'Target' : label(c.hit)}</b> · ${c.t.toFixed(0)} m · ${friend ? 'friendly' : gs(state_)}`; tg.hidden = false;
     cross.classList.toggle('enemy', !friend && !c.hit.full); cross.classList.toggle('friend', friend);
   } else { tg.hidden = true; cross.classList.remove('enemy', 'friend'); }
@@ -2003,6 +2006,7 @@ function keepAwake(on) {
   wakeBusy = true;
   navigator.wakeLock.request('screen').then(l => { wakeLock = l; l.addEventListener('release', () => { if (wakeLock === l) wakeLock = null; }); }).catch(() => { wakeRetry = performance.now() + 5000; }).finally(() => { wakeBusy = false; });
 }
+const screenHz = displayHz();
 function frame(now) {
   requestAnimationFrame(frame);
   if (viewStale) fitView();
@@ -2011,9 +2015,9 @@ function frame(now) {
   // a phone draws the battle behind its menus at about 30 fps; the sim below keeps its time either way
   const calm = isTouch && state.attract, skip = calm && !drawAttract(now - GFX.lastDraw); if (!skip) GFX.lastDraw = now;
   // fps is the display's rate, every frame counted, drawn or not, and a long hitch counted at its real length. A gap over a second (boot, waking the phone) is no measured second: it only starts the count again
-  fpsN++; fpsT += gap; if (gap > 1) { fpsN = fpsT = 0; GFX.highStreak = 0; } else if (fpsT > 1) { fps = fpsN / fpsT; fpsN = 0; fpsT = 0; if ((++fpsLog % 5) === 0) dlog('fps', { fps: +fps.toFixed(1), calls: renderer.info.render.calls, q: GFX.level, ...(me() && state.mode === 'play' ? snap() : {}) });
+  const hz = screenHz(gap); fpsN++; fpsT += gap; if (gap > 1) { fpsN = fpsT = 0; GFX.highStreak = 0; } else if (fpsT > 1) { fps = fpsN / fpsT; fpsN = 0; fpsT = 0; if ((++fpsLog % 5) === 0) dlog('fps', { fps: +fps.toFixed(1), calls: renderer.info.render.calls, q: GFX.level, ...(me() && state.mode === 'play' ? snap() : {}) });
     // auto quality: one judgement a second while something is on screen. A calm title only draws half its frames and a paused game does no sim, so neither shows there is room to climb
-    if (GFX.auto && !document.hidden && (state.mode === 'play' || state.mode === 'attract' || state.mode === 'title')) { const seen = fpsForced ?? fps, d = judgeFps(GFX, seen, !calm && !state.paused); if (d) { const q = applyQuality(GFX.level + d, `fps ${seen.toFixed(0)}`); if (state.mode === 'play') log(d < 0 ? `Graphics set to ${q.name} to keep the frame rate up (Settings to change)` : `Graphics raised to ${q.name}, the frame rate has room (Settings to change)`, 'gold'); } } else GFX.highStreak = 0; }
+    if (GFX.auto && !document.hidden && (state.mode === 'play' || state.mode === 'attract' || state.mode === 'title')) { const seen = fpsForced ?? fps, was = GFX.level, d = judgeFps(GFX, seen, !calm && !state.paused, hz); if (d) { const to = d < 0 ? stepDown(GFX) : { level: was + d }, q = applyQuality(to.level, `fps ${seen.toFixed(0)}`, to.res); if (state.mode === 'play' && GFX.level !== was) log(d < 0 ? `Graphics set to ${q.name} to keep the frame rate up (Settings to change)` : `Graphics raised to ${q.name}, the frame rate has room (Settings to change)`, 'gold'); } } else GFX.highStreak = 0; }
   pollGamepad(dt);
   const simRate = state.mode === 'outro' ? 0.18 : 1;
   // (held: the showreel's next room is having its materials built, see reelShow. Only behind the title: a battle somebody plays is never held)
@@ -2425,9 +2429,9 @@ function syncSettingsUI() {
   document.body.classList.toggle('rollkeys', !!SET.rollKeys); // the title's line for Set down and the roll, and the phone's button
   $('sSens').value = SET.sens; $('sSensV').textContent = SET.sens.toFixed(1); $('sPadLook').value = SET.padLook; $('sPadLookV').textContent = SET.padLook.toFixed(1); $('sFov').value = SET.fov; $('sFovV').textContent = SET.fov; $('sMusic').value = SET.music; $('sMusicV').textContent = SET.music; $('sSfx').value = SET.sfx; $('sSfxV').textContent = SET.sfx;
   for (const [id, key] of SEGS) for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.v === SET[key]));
-  $('qualityNote').textContent = WORDS.set.qualityTip({ name: QUALITY[GFX.level].name, scale: QUALITY[GFX.level].scale.toFixed(2), auto: GFX.auto }); for (const b of $('sMute').querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.v === (Audio.muted ? 1 : 0)));
+  $('qualityNote').textContent = WORDS.set.qualityTip({ name: QUALITY[GFX.level].name, scale: (QUALITY[GFX.level].scale * GFX.res).toFixed(2), auto: GFX.auto }); for (const b of $('sMute').querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.v === (Audio.muted ? 1 : 0)));
 }
-function applyChosenQuality() { GFX.auto = SET.quality < 0; GFX.lowStreak = GFX.highStreak = 0; applyQuality(SET.quality < 0 ? AUTO_START : SET.quality, 'settings'); }
+function applyChosenQuality() { GFX.auto = SET.quality < 0; GFX.lowStreak = GFX.highStreak = 0; GFX.before = 0; GFX.moot = false; applyQuality(SET.quality < 0 ? AUTO_START : SET.quality, 'settings'); }
 // the rows shown (Motion is SET.motion, the motion-sickness switch). Gore, callouts, auto-catch, trim, the roll keys and the real swing are no longer shown: each keeps what is stored (or its default)
 const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sPreview', 'preview'], ['sHints', 'hints'], ['sMusicOn', 'musicOn']];
 $('sSens').addEventListener('input', e => { SET.sens = +e.target.value; $('sSensV').textContent = SET.sens.toFixed(1); });

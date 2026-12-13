@@ -32,10 +32,10 @@ test('A pilot who takes over a frozen bot comes back after the mode\'s respawn, 
   const t = backAfter(w, p.soldier); assert.ok(t <= 4.05, `back after ${t} s`);
 });
 
-test('A team fight without botRespawn keeps a frozen bot out for BOT_RESPAWN.out, 60 seconds, and a frozen pilot for the mode\'s respawn', () => {
-  assert.equal(BOT_RESPAWN.out, 60);
+test('A team fight without botRespawn keeps a frozen bot out for BOT_RESPAWN.out, 20 seconds, and a frozen pilot for the mode\'s respawn', () => {
+  assert.equal(BOT_RESPAWN.out, 20);
   for (const battle of ['tdm', 'ctf']) { const w = createWorld({ battle, seats: [0], seed: 11, map: 'steel' }); bind(w); const foe = foeOf(w); assert.ok(!('botRespawn' in w), battle);
-    freezePart(foe, 'torso', null); const t = backAfter(w, foe, 65); assert.ok(Math.abs(t - 60) < 0.05, `${battle}: back after ${t} s`); }
+    freezePart(foe, 'torso', null); const t = backAfter(w, foe, 65); assert.ok(Math.abs(t - BOT_RESPAWN.out) < 0.05, `${battle}: back after ${t} s`); }
   const w = tdm(); bind(w); const me = w.pilots[0].soldier; freezePart(me, 'torso', foeOf(w)); const t = backAfter(w, me); assert.ok(Math.abs(t - 4) < 0.05, `the pilot back after ${t} s`);
 });
 
@@ -47,7 +47,7 @@ test('A duel\'s one foe is still back after the mode\'s respawn when the battle 
 test('A bots-only team fight without botRespawn steps to the same hash every time', () => {
   // re-taken when weapons came loose (loose.js) and a frozen bot to stay out 60 s (BOT_RESPAWN.out): it was a9f999dc, [2, 1]; re-taken when frozen bots started staying out 20 s by default and a frozen suit's spin was capped (SPIN.frozen); before: f177d852, [2, 3]
   const w = createWorld({ battle: 'tdm', pilots: 0, seed: 4242, map: 'steel' }); for (let i = 0; i < Math.round(40 / STEP); i++) step(w);
-  assert.equal(stateHash(w), '04665f3b'); assert.deepEqual(w.score, [1, 2]); assert.ok(!('botRespawn' in w));
+  assert.equal(stateHash(w), '232f8d7b'); assert.deepEqual(w.score, [4, 1]); assert.ok(!('botRespawn' in w));
 });
 
 test('A botRespawn out of range or not a number is unset, and the giants\' hunt and Dead Orbit ignore it', () => {

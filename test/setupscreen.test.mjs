@@ -92,8 +92,8 @@ test('Bodies stay is a row of the duel and the two team fights only, and its cho
   for (const k of ['hull', 'survival', 'army']) { assert.equal(botRespawnOf(k, 20), undefined, k); assert.equal(startPlan({ mode: k, side: 0 }, 20).opts.botRespawn, undefined, k); }
 });
 
-test('Bodies stay offers the duel its 3 s, 10 and 20, and a team fight 20, its 60 s and 120, each a stay the rules take, and no second button for Normal\'s own seconds', () => {
-  assert.deepEqual(BODY_STAYS.duel, [null, 10, 20]); assert.deepEqual(BODY_STAYS.team, [20, null, 120]);
+test('Bodies stay offers the duel its 3 s, 10 and 20, and a team fight its 20 s, 60 and 120, each a stay the rules take, and no second button for Normal\'s own seconds', () => {
+  assert.deepEqual(BODY_STAYS.duel, [null, 10, 20]); assert.deepEqual(BODY_STAYS.team, [null, 60, 120]);
   for (const k of ['duel', 'tdm', 'ctf']) { const row = bodyStays(k), shown = row.map(v => WORDS.modes.bodiesOpts({ s: v, normal: bodiesNormal(k) }));
     assert.equal(new Set(shown).size, row.length, `${k}: ${shown}`);
     for (const v of row) if (v != null) assert.equal(cleanBotRespawn(v), v, `${k} ${v}`); }
@@ -110,8 +110,8 @@ test('Grenades is a row of the same cards as Bodies stay, and On asks the world 
   assert.equal(WORDS.modes.nadesOpts({ on: true }), 'On'); assert.equal(WORDS.modes.nadesOpts({ on: false }), 'Off');
 });
 
-test('Bodies stay\'s Normal says what the rules do: the duel\'s own respawn in a duel, 60 s in a team fight', async () => {
+test('Bodies stay\'s Normal says what the rules do: the duel\'s own respawn in a duel, 20 s in a team fight', async () => {
   const { bodiesNormal } = await import('../src/client/setupscreen.js'), { WORDS } = await import('../src/client/words.js'), { MODES } = await import('../src/sim/index.js');
   assert.equal(WORDS.modes.bodiesOpts({ s: null, normal: bodiesNormal('duel') }), `${MODES.duel.respawn} s`);
-  assert.equal(WORDS.modes.bodiesOpts({ s: null, normal: bodiesNormal('tdm') }), '60 s'); assert.equal(WORDS.modes.bodiesOpts({ s: 40, normal: 3 }), '40 s');
+  assert.equal(WORDS.modes.bodiesOpts({ s: null, normal: bodiesNormal('tdm') }), '20 s'); assert.equal(WORDS.modes.bodiesOpts({ s: 40, normal: 3 }), '40 s');
 });

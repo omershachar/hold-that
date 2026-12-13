@@ -24,9 +24,9 @@ test('from dead ahead a shot at the middle of a tucked soldier is absorbed by hi
   assert.equal(e.hit, b.id); assert.equal(e.part, 'legs'); assert.equal(e.absorbed, true); assert.ok(!b.full && !b.disabled);
 });
 
-test('from 30 degrees to the side the same shot goes past the legs and freezes his arms', () => {
+test('from 30 degrees to the side the same shot goes past the legs and into his chest', () => {
   const { w, a, b } = room(30), e = shoot(w, a, [0, 0, 0]);
-  assert.equal(e.hit, b.id); assert.equal(e.part, 'arms'); assert.equal(e.absorbed, false); assert.ok(b.fr.arms && !b.full);
+  assert.equal(e.hit, b.id); assert.equal(e.part, 'torso'); assert.equal(e.absorbed, false); assert.ok(b.full);
 });
 
 test('from dead ahead the shield leaves the head and the arms beside it open, and covers the chest', () => {

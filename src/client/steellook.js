@@ -3,19 +3,16 @@
 
 // the grade: sharpen, saturation, teal shadows and warm highlights, an S-curve of contrast, a vignette and a little grain. It runs after the output pass,
 // on the picture already toned and in the screen's colours. `on` 0 passes the picture through untouched
-export const GRADE_SHADER = {
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 px; uniform float t, on, sharpen, sat, con, teal, warm, vig, grain; varying vec2 vUv;
+// GLSL for the last pass (post.js), which gives it toned(uv), the finished picture at a point, and px, the size of a pixel of it: graded(uv) is that picture with the grade on
+export const GRADE_GLSL = `uniform float t, sharpen, sat, con, teal, warm, vig, grain;
   float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + t) * 43758.5453); }
-  void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb; if (on < .5) { gl_FragColor = vec4(c,1.); return; }
-    vec3 n = texture2D(tDiffuse, vUv + vec2(px.x,0.)).rgb + texture2D(tDiffuse, vUv - vec2(px.x,0.)).rgb + texture2D(tDiffuse, vUv + vec2(0.,px.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.,px.y)).rgb;
+  vec3 graded(vec2 uv){ vec3 c = toned(uv), n = toned(uv + vec2(px.x,0.)) + toned(uv - vec2(px.x,0.)) + toned(uv + vec2(0.,px.y)) + toned(uv - vec2(0.,px.y));
     c = clamp(c + (c - n * .25) * sharpen, 0., 1.);
     float l = dot(c, vec3(.2126,.7152,.0722)); c = mix(vec3(l), c, sat);
     c += mix(vec3(-.012,.012,.022) * teal, vec3(.03,.012,-.02) * warm, smoothstep(.15,.75,l));
     c = mix(c, c*c*(3.-2.*c), con);
-    vec2 d = vUv - .5; c *= 1. - dot(d,d) * vig; c += (h(vUv*1000.) - .5) * grain;
-    gl_FragColor = vec4(c, 1.); }`,
-};
+    vec2 d = uv - .5; c *= 1. - dot(d,d) * vig; c += (h(uv*1000.) - .5) * grain;
+    return c; }`;
 export const GRADE_KEYS = ['sharpen', 'sat', 'con', 'teal', 'warm', 'vig', 'grain'];
 // the uniform values a room's grade entry gives: a room with none is passed through (on 0), whatever the other numbers were
 export function gradeValues(grade) {

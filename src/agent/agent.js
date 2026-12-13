@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import {
   armsOf, hasCrates, crateAt, atCrate, isBare,
-  emptyCommand, bind, los, sweepEnv, pilotSpread, nearestSurface, pushExit, isKick, pushSource, pickAnchor, canLine, probe, zoneOf, isActive, countActive, canTakeover, takeoverCandidates, outcome, enemyGateZ,
+  emptyCommand, bind, los, sweepEnv, pilotSpread, nearestSurface, pushExit, isKick, pushSource, pickAnchor, canLine, probe, zoneAlong, isActive, countActive, canTakeover, takeoverCandidates, outcome, enemyGateZ,
   ORDER_NAMES, GATE_Z, H, SPHERE_R, R, EYE, PUSH_MIN, PUSH_MAX, KICK_POWER, TUNE, V3, battleDef,
 } from '../sim/index.js';
 
@@ -123,7 +123,7 @@ export function observe(w, pilotId, view, { maxSoldiers = 24 } = {}) {
   // crosshair: who is under it, how far, and which part the shot would hit
   let crosshair = null;
   if (!out) { const c = probe(w, eye, aim, pilotId), spread_deg = round(pilotSpread(s), 2);
-    if (c.hit && c.t < 120) { const hp = eye.clone().addScaledVector(aim, c.t), part = zoneOf(c.hit, hp);
+    if (c.hit && c.t < 120) { const hp = eye.clone().addScaledVector(aim, c.t), part = zoneAlong(c.hit, hp, aim);
       crosshair = { target: label(c.hit), team: c.hit.army.side === side ? 'FRIEND (friendly fire is real)' : 'enemy', distance: round(c.t), part, part_already_frozen: !!c.hit.fr[part] || c.hit.full, state: stateOf(c.hit), spread_deg }; }
     else crosshair = { target: null, distance_to_surface: round(Math.min(c.t, 400)), spread_deg }; }
   // soldiers in view with a clear line of sight. Bodies do not block sight; stars do

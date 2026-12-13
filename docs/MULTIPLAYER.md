@@ -137,7 +137,7 @@ A page from before would send none of the new fields and wait for a pick that no
 
 - **On the wire.** `snap.loose`, while any weapon floats free: `[id, kind as its place in SLOTS, x, y, z, vx, vy, vz, how many]`. `snap.kit`, while anyone has picked a weapon up or lost one: each suit's weapons as bits of `SLOTS`, 0 none. `gren` is also sent when a kit has grenades. The events `pickup` (`id, weapon, l, at`: one taken out of the air with Grab) and `loot` (`id, from, weapon, at`: off a frozen body held).
 - **The mirror** keeps each loose weapon as the same object while it lives and drifts it between snapshots in `advanceMirror`, as a grenade.
-- **The rule.** A frozen bot in a team fight stays out 60 s when the battle does not say, long enough to fly to it, take hold and use it as a shield or loot it.
+- **The rule.** A frozen bot in a team fight stays out 20 s when the battle does not say (60 s until after v0.25.1; each side builds its world from its own rules, and only the server's decides), long enough to fly to it, take hold and use it as a shield or loot it.
 
 ## Known limits (tracked as issues)
 

@@ -2,11 +2,6 @@
 // beams, particles, ice blades in hand and in flight, flags, vents, the first-person view model (gun, gloves,
 // blade), ally markers and the push trajectory preview.
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { L, H, HX, HY, R, EYE, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize, ARC, GRAV } from '../sim/constants.js';
@@ -27,7 +22,8 @@ import { trunkRadius, canopyMasses, treeRand, SIDES, ROOTS, DENT } from './fores
 import { springTo, springVec, leanOf, LEAN, rollPose, ROLL, stumble, collapse, COLLAPSE, swingTwist, followBlade, kick, spring, cutLean, pushLean, LANDFOLD, idleFloat, HANDLAG, handDrag, LOOK, lookAngles } from './motion.js';
 import { makeFigures, dropFigures, poseFigures, figureEvent, mouthOf, setFigureGore, setFigureBleed, setFigureDetail } from './giantfig.js';
 import { bladesToDraw } from './bladelist.js';
-import { GRADE_SHADER, gradeValues, poolAt, lampOf, POOLS, STENCILS, wallAxes } from './steellook.js';
+import { makePost } from './post.js';
+import { poolAt, lampOf, POOLS, STENCILS, wallAxes } from './steellook.js';
 import { steelMaps, hazardMap, crateMaps, stencilAtlas } from './steelpaint.js';
 import { makeBlood, setCap, spray, stepBlood, stainScale } from './blood.js';
 import { opRoom, camoOf, LIGHT, BALACLAVA, GLOVE as OP_GLOVE, PAD, GLASS, strobeAt, jointFrame, helmetShape, glassesShape, vestShape, padShape, bandShape, KIT_LIGHTS, KNEE, ELBOW, BAND, BACK_Z } from './kitlook.js';
@@ -47,7 +43,7 @@ export const QUALITY = [
   { name: 'Medium', scale: 1.0, bloom: true, msaa: 0 },
   { name: 'High', scale: Math.min(window.devicePixelRatio || 1, 1.5), bloom: true, msaa: 4 },
 ];
-export const GFX = { level: 2, auto: SET.quality < 0, lowStreak: 0, highStreak: 0, stepped: false, lastDraw: 0 };
+export const GFX = { level: 2, auto: SET.quality < 0, lowStreak: 0, highStreak: 0, stepped: false, lastDraw: 0, res: 1 };
 renderer.setPixelRatio(QUALITY[GFX.level].scale);
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0b0d10);
@@ -58,23 +54,16 @@ const sun = new THREE.DirectionalLight(0xf4f8ff, 2.4); sun.position.set(30, 80, 
 const sun2 = new THREE.DirectionalLight(0xdfe8f2, 1.3); sun2.position.set(-50, -30, 60); scene.add(sun2);
 // the hemisphere runs gate to gate: whatever faces a gate is lit in that army's colour, so a body shows which way it is turned
 const hemi = new THREE.HemisphereLight(0xb6c3cf, 0x2a3138, 0.6); hemi.position.set(0, 0, 1); scene.add(hemi);
-const composerTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: QUALITY[GFX.level].msaa });
-export const composer = new EffectComposer(renderer, composerTarget);
-composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.42, 0.4, 0.88); composer.addPass(bloom);
-composer.addPass(new OutputPass());
-// the colour grade, on the picture already toned: only a room whose look has a `grade` turns it on (the Steel Cube); off, the output pass draws to the screen as before
-const gradePass = new ShaderPass({ uniforms: { tDiffuse: { value: null }, px: { value: new THREE.Vector2(1 / 1280, 1 / 720) }, t: { value: 0 }, on: { value: 0 }, ...Object.fromEntries(['sharpen', 'sat', 'con', 'teal', 'warm', 'vig', 'grain'].map(k => [k, { value: 0 }])) }, ...GRADE_SHADER });
-gradePass.enabled = false; composer.addPass(gradePass);
-function setGrade(g) { const v = gradeValues(g); for (const k in v) gradePass.uniforms[k].value = v[k]; gradePass.enabled = !!g; }
-// the sharpen reads the pixels beside each one: a pixel of the composer's own target, at its own pixel ratio
-function gradePx() { const pr = renderer.getPixelRatio(); gradePass.uniforms.px.value.set(1 / Math.max(1, window.innerWidth * pr), 1 / Math.max(1, window.innerHeight * pr)); }
-export function applyQuality(level, why) {
-  level = clamp(level, 0, QUALITY.length - 1); const q = QUALITY[level]; GFX.level = level; GFX.lastDraw = 0; // a new size clears the canvas: the calm title's next frame must draw
-  renderer.setPixelRatio(q.scale);
-  for (const rt of [composer.renderTarget1, composer.renderTarget2]) { if (rt.samples !== q.msaa) { rt.samples = q.msaa; rt.dispose(); } }
-  const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); composer.setPixelRatio(q.scale); composer.setSize(w, h); bloom.setSize(Math.max(256, w / 3), Math.max(256, h / 3)); gradePx();
-  forestQuality(); setFigureDetail(giantFigs, level); dlog('quality', { level, name: q.name, why: why || 'set', scale: q.scale });
+// bloom, tone mapping and the room's grade (the Steel Cube has one): post.js. `composer` is its name in the debug hook
+export const composer = makePost(renderer, scene, camera, QUALITY[GFX.level].msaa);
+const bloom = composer.bloom;
+// res: the share of the level's own scale it is drawn at: 1, but for what auto quality took off (autoquality.js stepDown)
+export function applyQuality(level, why, res = 1) {
+  level = clamp(level, 0, QUALITY.length - 1); const q = QUALITY[level], scale = q.scale * res; GFX.res = res; GFX.level = level; GFX.lastDraw = 0; // a new size clears the canvas: the calm title's next frame must draw
+  renderer.setPixelRatio(scale);
+  composer.setSamples(q.msaa);
+  const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); composer.setPixelRatio(scale); composer.setSize(w, h);
+  forestQuality(); setFigureDetail(giantFigs, level); dlog('quality', { level, name: q.name, why: why || 'set', scale });
   return q;
 }
 const useBloom = () => QUALITY[GFX.level].bloom;
@@ -670,7 +659,7 @@ export function setRoom(map, beads = null) {
   starMesh.material = dojoOn ? dojoStarMat : starMat; setInk(dojoOn || grav); pMat.uniforms.uSoft.value = labOn ? 1 : 0;
   scene.background.setHex(k.bg); ambient.color.setHex(k.ambient[0]); ambient.intensity = k.ambient[1]; sun.color.setHex(k.sun[0]); sun.intensity = k.sun[1]; sun2.color.setHex(k.sun2[0]); sun2.intensity = k.sun2[1]; hemi.intensity = k.hemi;
   hemi.position.set(0, grav ? 1 : 0, grav ? 0 : 1); tintRooms(); // (a room with gravity is lit from its sky; the others along their axis, gate to gate)
-  renderer.toneMappingExposure = k.exposure; bloom.strength = k.bloom[0]; bloom.threshold = k.bloom[1]; setGrade(k.grade);
+  renderer.toneMappingExposure = k.exposure; bloom.strength = k.bloom[0]; bloom.threshold = k.bloom[1]; composer.setGrade(k.grade);
   sun.position.copy(grav ? _sp.copy(FOREST_SUN).multiplyScalar(100) : hullOn ? _sp.copy(HULL_SUN).multiplyScalar(100) : SUN_STEEL); if (hullShip) hullShip.group.visible = hullOn; if (forestOn) forestQuality(); else if (!wildsOn) speedLines.visible = false;
   starMesh.visible = !on && !grav; for (const m of octaMesh) m.visible = on;
 }
@@ -1382,9 +1371,8 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
     if (!s.rq) s.rq = s.q.clone(); else if (s.pilot != null || s.full || ease >= 1) s.rq.copy(s.q); else s.rq.slerp(s.q, ease);
     const limp = hurt && (s.full || (goreOn && !!s.inHand && !!s.torn)); // down, in a room with gravity: it falls forward onto its knees (and one being eaten hangs limp in the fist)
     const A = s.anim || (s.anim = makeAnim(s)); let tuck = 0;
-    // a pilot held turns his own look with the pair (main.js heldView), so the tumble is already in where he faces: on top it would turn him twice. Left off until it has settled
-    if (s.heldBy && s.pilot != null) A.ownTurn = true; else if (A.ownTurn && (!s.tq || s.tq.w >= 0.99999)) A.ownTurn = false;
-    let q = s.tq && s.tq.w < 0.99999 && !A.ownTurn ? _tilt.copy(s.rq).multiply(s.tq) : s.rq; // on top of where it faces, a body tumbles
+    // a pilot held turns his own look with the pair (main.js heldView), so the tumble is already in where he faces: on top it would turn him twice. Left off until it has settled (s.ownTurn, physics.turnOwn)
+    let q = s.tq && s.tq.w < 0.99999 && !s.ownTurn && !(s.heldBy && s.pilot != null) ? _tilt.copy(s.rq).multiply(s.tq) : s.rq; // on top of where it faces, a body tumbles
     if (limp) { if (A.downT < 0) A.downT = now; const c = collapse((now - A.downT) / 1000); q = _lean.copy(q).multiply(_lq.setFromAxisAngle(X_AXIS, 0.34 + c * (COLLAPSE.lean - 0.34))); if (g > 0) pos = _la2.copy(pos).addScaledVector(Y_AXIS, -c * COLLAPSE.drop); }
     else A.downT = -1;
     if (op && (s === hide || s.dormant || s.orb)) { kitHide(i); if (s === hide) { vmSleeveC.copy(CAMO_C[((s.army.side | 0) % 2 + 2) % 2].cloth); vmBandMat.color.copy(colorOf(s.army)).multiplyScalar(LIGHT.glow * LIGHT.fp); } } // your own: the first-person sleeves' camo and band
@@ -1878,7 +1866,7 @@ export function warmScene(cam, flags = false) {
   if (!renderer.compileAsync) return Promise.resolve(false);
   const was = renderer.getRenderTarget(), vis = flagVis.map(v => [v.g.visible, v.home.visible]); let p = null;
   for (const v of flagVis) v.g.visible = v.home.visible = !!flags;
-  try { if (useBloom() && bloom.strength > 0) renderer.setRenderTarget(composer.readBuffer); p = renderer.compileAsync(scene, cam); } catch { p = null; }
+  try { if (useBloom() && bloom.strength > 0) renderer.setRenderTarget(composer.target); p = renderer.compileAsync(scene, cam); } catch { p = null; }
   renderer.setRenderTarget(was); flagVis.forEach((v, n) => { v.g.visible = vis[n][0]; v.home.visible = vis[n][1]; });
   return Promise.resolve(p).then(() => true, () => false);
 }
@@ -1935,12 +1923,12 @@ export function showPreview(from, to, normal, strength, warn) {
 }
 
 // a window with no width or height (minimised, a collapsed frame) keeps the last size: its aspect would be Infinity or NaN
-export function resize() { GFX.lastDraw = 0; const w = window.innerWidth, h = window.innerHeight; if (!w || !h) return; renderer.setSize(w, h, false); composer.setSize(w, h); bloom.setSize(Math.max(256, w / 3), Math.max(256, h / 3)); gradePx(); camera.aspect = w / h; camera.updateProjectionMatrix();
+export function resize() { GFX.lastDraw = 0; const w = window.innerWidth, h = window.innerHeight; if (!w || !h) return; renderer.setSize(w, h, false); composer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
   // a tall screen sees a narrow slice of the room: pull the gun and the blade arm in from the edges, and down out of the middle
   const narrow = clamp(camera.aspect / 1.3, 0.5, 1); viewModel.scale.set(narrow, 1, 1); viewModel.position.set(0, narrow < 1 ? -0.04 : 0, 0); }
 // a room with no bloom (the forest, the wilds, the deepwood, the dojo) draws straight to the canvas: the composer would only copy the picture through a half-float
 // target and a dozen blur passes that add nothing at strength 0. The canvas has its own multisampling, and the renderer tones and encodes it as the output pass would
-export function render() { if (forestOn) forestTick(); else if (wildsOn) wildsTick(); if (gradePass.enabled) gradePass.uniforms.t.value = (performance.now() % 10000) / 1000; if (useBloom() && bloom.strength > 0) composer.render(); else renderer.render(scene, camera); }
+export function render() { if (forestOn) forestTick(); else if (wildsOn) wildsTick(); if (useBloom() && bloom.strength > 0) composer.render(); else renderer.render(scene, camera); }
 
 // wipe transient effects between battles
 export function clearFx() { for (let k = 0; k < blood.nd; k++) blood.life[k] = 0; for (let k = 0; k < blood.ns; k++) blood.sage[k] = 1e9; for (const L of loose) L.on = false; beams.length = 0; bursts.length = 0; nadeBody.count = nadeLamp.count = burstShell.count = burstRing.count = 0; flyEdge.count = flyHilt.count = 0; for (let k = 0; k < MAX_P; k++) { pLife[k] = 0; pSize[k] = 0; } for (let g = 0; g < 2; g++) for (let i = 0; i < 4; i++) setCornerLit(g, i, false); showPreview(null); lineGeo.setDrawRange(0, 0); whipShell.count = whipEdge.count = 0; }

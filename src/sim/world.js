@@ -19,7 +19,7 @@ import { physicsStep, nearestSurface, isKick, push, letGo, pushOffBody, kickThro
 import { isActive, freezePart, thawLegs, thawArms, castShot, eyeOf, lowerGuard } from './combat.js';
 import { take, hasCrates } from './crate.js';
 import { faceBody, soldierThink, commanderStep, initOrders, giveOrder, updateMopUp, coverPointForStar, botCommand, handBack, ORDER_NAMES } from './ai.js';
-import { slash, throwBlade, bladesStep, startArc, arcsStep } from './blade.js';
+import { slash, followCut, throwBlade, bladesStep, startArc, arcsStep } from './blade.js';
 import { grenadesStep } from './grenade.js';
 import { looseStep } from './loose.js';
 import { makeGuns, gunSeat, gunCheck, gunsStep, dismount } from './mg.js';
@@ -97,7 +97,7 @@ export function makeSoldier(w, army, toon, idx) {
     blade: true, blade2: false, grenades: 0, guardN: 0, tapped: false, slashCd: 0, clawCd: 1, zombie: false, brute: false, armor: 0, dormant: false, carry: null,
     shieldT: -99, respawnAt: null, shatterAt: null, reviveT: 0,
     fr: { head: false, torso: false, arms: false, legs: false }, full: false, disabled: false, outT: null, hitT: -99,
-    stowed: false, handWas: null, prev: null, mount: null, latched: false, crateT: -1e9, spiked: false, lives: 0, line: null, line2: null, hookedBy: null, whip: null, lines: LINE.budget, gas: GRAV.gas, pulling: 0, handT: [0, 0], handWait: [false, false], stunT: -1, hit: null, roll: null, rollTry: -1e9, rollCd: 0, smallT: -1, wasTuck: false, reel: 0, /* a room with gravity: gravity.js */ trim: TRIM.budget, trimming: false, orb: false, hand: null, I: SPIN.normal, tq: new THREE.Quaternion(), absorb: null, swing: null, block: null, holdS: null, staggerT: -99, guard: false, guardT: -99, guardDownT: -99, guardCd: -99, wasGuard: false, clashT: -1, windT: -1, arc: null, cutT: -1, cutAim: null, style: 'medium', kickBuf: null, unlinkT: -99, gripT: -99, clearOf: null, swingT: -99, tucked: false, grab: false, wantGrab: false, autoCatch: false, crawl: null, contact: null, contactT: 0, pushCd: 0, driftT: 0, fireCd: 0,
+    stowed: false, handWas: null, prev: null, mount: null, latched: false, crateT: -1e9, spiked: false, lives: 0, line: null, line2: null, hookedBy: null, whip: null, lines: LINE.budget, gas: GRAV.gas, pulling: 0, handT: [0, 0], handWait: [false, false], stunT: -1, hit: null, roll: null, rollTry: -1e9, rollCd: 0, smallT: -1, wasTuck: false, reel: 0, /* a room with gravity: gravity.js */ trim: TRIM.budget, trimming: false, orb: false, hand: null, I: SPIN.normal, tq: new THREE.Quaternion(), absorb: null, swing: null, block: null, holdS: null, staggerT: -99, guard: false, guardT: -99, guardDownT: -99, guardCd: -99, wasGuard: false, clashT: -1, windT: -1, arc: null, cutT: -1, sweepT: -1, cutAim: null, style: 'medium', kickBuf: null, unlinkT: -99, gripT: -99, clearOf: null, swingT: -99, tucked: false, grab: false, wantGrab: false, autoCatch: false, crawl: null, contact: null, contactT: 0, pushCd: 0, driftT: 0, fireCd: 0,
     wasGrab: false, wasLine: 0, crawlHeld: null, // what the last command held: an edge is a change from it
     lastSeen: -99, kills: 0, shots: 0, pushes: 0,
     // a bot's brain writes cmd, the same command a pilot sends, and has its own dice, so a person in the next seat changes nobody's luck
@@ -404,6 +404,7 @@ function applyCommand(s, c, dt, p) {
   if ((W.swing || TUNE.swing > 0) && !s.zombie && c.slash) { c.slash = false; if (!startArc(s, s.aim, c.move) && !s.arc && s.slashCd <= 0 && (s.carry || s.fr.arms || carries(W, 'blade', s))) deny(p, s.carry ? 'Both hands on the flag' : s.fr.arms ? 'Arms frozen' : 'No blade: you threw it'); }
   if (s.tapped) { s.tapped = false; if (W.tick >= s.stunT && !s.guard) startArc(s, s.aim, c.move, null, 0); } // two swords: the guard key tapped is the left hand's swing
   if (c.slash) { c.slash = false; if (!slash(s, s.aim) && !s.zombie && s.slashCd <= 0 && (s.carry || s.fr.arms || carries(W, 'blade', s))) deny(p, s.carry ? 'Both hands on the flag' : s.fr.arms ? 'Arms frozen' : 'No blade: you threw it'); }
+  else followCut(s); // a cut that met nobody is still sweeping
   if (c.throw) { c.throw = false;
     if (s.carry) throwFlag(s, s.aim);
     else if (!throwBlade(s, s.aim) && (s.zombie || s.fr.arms || carries(W, 'blade', s))) deny(p, s.zombie ? 'The Drift does not throw' : s.fr.arms ? 'Arms frozen' : 'No blade left to throw'); }

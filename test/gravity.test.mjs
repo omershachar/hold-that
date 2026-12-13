@@ -16,7 +16,7 @@ const held = c => { c.line = 1; };
 test('a world with no gravity hashes exactly as it did before gravity existed, in every room and whether or not it is told gravity is 0', () => {
   const battle = o => { const w = createWorld({ seats: [0], seed: 7, ...o }); return stateHash(run(w, 12, (w, i) => { const c = emptyCommand(); c.fire = i % 40 === 0; c.move = [0.3, 1]; c.line = i > 200 && i < 320 ? 1 : 0; c.tuck = i % 90 < 30; if (i === 30 || i === 400) c.push = { dir: [0, 0.2, -1], power: 0.8 }; setCommand(w, 0, c); })); };
   // the hashes of these four battles at 8abe845, the commit before gravity (the steel one taken again when a shot stopped by tucked legs came to shove their holder, it was 4a189a52; taken again when every shot came to kick the body it hits, constants.SHOT: they were e8ee2852 and the Deep c49b1a26; the dojo's taken again when a frozen suit's turn came to be capped (SPIN.frozen) and a frozen bot to stay out 20 s (BOT_RESPAWN.out): it was 75439fb5)
-  const rooms = [{ map: 'sphere', battle: 'duel' }, { map: 'steel', battle: 'tdm', team: 6 /* the team fight's size then */ }, { map: 'dojo', battle: 'duel' }, { map: 'deep', battle: 0, team: 8 }], before = ['db313ff2', 'd0e5e203', 'ff8b0b69', '655caf6c'];
+  const rooms = [{ map: 'sphere', battle: 'duel' }, { map: 'steel', battle: 'tdm', team: 6 /* the team fight's size then */ }, { map: 'dojo', battle: 'duel' }, { map: 'deep', battle: 0, team: 8 }], before = ['db313ff2', '47c725a6', 'ff8b0b69', '8c35dcd0'];
   rooms.forEach((o, i) => assert.equal(battle(o), before[i], o.map));
   assert.equal(battle({ ...rooms[1], gravity: 0 }), before[1]);
   for (const map of [...Object.keys(MAPS), 'dojo']) assert.equal(createWorld({ map, battle: 'duel' }).gravity, 0, map);

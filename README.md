@@ -76,7 +76,7 @@ Every soldier has working arms: they grip the steel, crawl hand over hand, swing
 | **A thrown blade** | It stays in the suit it bites: in the legs it keeps them frozen until that suit is out, and whoever touches the frozen body takes it |
 | **Free hands** | Put your weapon on its clip and you have both hands. They stop a throw you are facing, and keep the blade if you have none |
 | **Every hit kicks** | A shot pushes whatever it lands on along its line, a frozen suit and a raised guard too; the rifle hardest, and a machine-gun burst launches a suit and spins it |
-| **Frozen suits** | They tumble slowly with the spin they were given. A hand in reach closes on one at any speed and holds it until you let go or your arms freeze, a shield you can fly with. A frozen bot floats in the room 60 s in a team fight (Bodies stay on Modes: 20, 60 or 120 s; in a duel 3, 10 or 20 s) |
+| **Frozen suits** | They tumble slowly with the spin they were given. A hand in reach closes on one at any speed and holds it until you let go or your arms freeze, a shield you can fly with. A frozen bot floats in the room 20 s in a team fight (Bodies stay on Modes: 20, 60 or 120 s; in a duel 3, 10 or 20 s) |
 | **Frozen arms** | They take your weapons, not the fight: everything in your hands floats free, the arms thaw 4 s later, empty, and you rearm at your side's crate by the gate (hold Grab beside it and pick a loadout), out of the air, or off a frozen body you hold |
 | **Grenades for everyone** | Grenades on Modes, in a duel or a team fight, gives every suit, bots too, two grenades on top of its arms |
 | **The last freeze** | A battle ends on a replay of its last freeze. The end screen plays it again and saves it as a video file made on your device; nothing is uploaded |

@@ -113,7 +113,7 @@ test('a line that passes one of the gunner\'s own side closer than the gun\'s sp
 });
 
 test('a bot on the gun lands no shot on one of its own side who is beside the line to the enemy, and still fires when he is well off it', () => {
-  const pos = V3(10, 20, 30), fired = off => { let m = null; const r = botGun(pos, 480, (w, a, g) => { m = m || w.soldiers.find(s => s.army === a.army && s !== a); m.dormant = false; m.pos.copy(g.muzzle).lerp(pos, 0.5).add(V3(off, 0, 0)); m.vel.set(0, 0, 0); a.ai.gunT = w.time; });
+  const pos = V3(10, 20, 30), fired = off => { let m = null; const r = botGun(pos, 480, (w, a, g) => { m = m || w.soldiers.find(s => s.army === a.army && s !== a); m.dormant = false; m.pos.copy(g.muzzle).lerp(pos, 0.5).add(V3(off, 0, 0)); m.vel.set(0, 0, 0); a.ai.gunT = w.time; w.pilots[1].soldier.armor = 99; /* (he is never frozen, so the gun has someone to fire at all along) */ });
     const mg = shots(r.ev).filter(e => e.weapon === 'mg'); assert.equal(mg.filter(e => e.hit === m.id).length, 0, `${off} m off: none lands on him`); return mg.length; };
   fired(1.6); fired(2.4); assert.ok(fired(9) >= 10, 'well off it');
 });
@@ -176,7 +176,7 @@ test('a pilot who leaves his seat while on the gun is off it', () => {
 
 test('the Sphere has no guns: its world, its snapshot and its hash are as before', () => {
   // (six a side: the team fight's size when the hash was taken. Taken again when weapons came loose (loose.js) and a frozen bot to stay out 60 s (BOT_RESPAWN.out): it was ad1d4e8b. taken again when every shot came to kick the body it hits, constants.SHOT: it was 2da91cec; taken again when a frozen suit's turn came to be capped (SPIN.frozen) and a frozen bot to stay out 20 s (BOT_RESPAWN.out): it was 2a07a4fb)
-  const w = createWorld({ battle: 'tdm', team: 6, pilots: 0, seed: 5, map: 'sphere' }); assert.ok(!('guns' in w)); assert.ok(!('guns' in encodeSnapshot(w))); for (let i = 0; i < 600; i++) step(w); assert.equal(stateHash(w), 'a0c896a2');
+  const w = createWorld({ battle: 'tdm', team: 6, pilots: 0, seed: 5, map: 'sphere' }); assert.ok(!('guns' in w)); assert.ok(!('guns' in encodeSnapshot(w))); for (let i = 0; i < 600; i++) step(w); assert.equal(stateHash(w), 'dd0fc42d');
   assert.ok(!('guns' in createWorld({ battle: 'tdm', pilots: 0, seed: 5, map: 'steel' }))); assert.ok(PROTOCOL >= 18);
 });
 
@@ -215,8 +215,9 @@ test('the machine gun\'s shots freeze the part they land on, and one on the tors
 });
 
 test('in a bot battle on the hull a bot takes the gun, fires it and freezes suits with it, and the battle still ends', () => {
+  // (seed 17, three turns at the gun and 555 shots, since bodies stay out 20 s and suits steady themselves: seed 5 then had nobody on it. Over 20 seeds the gun is as used as before: 17 battles with a gunner against 18, 1984 shots against 1948.)
   // (seed 5 since bodies stayed out 60 s and weapons came loose (loose.js): seed 2 then took the gun once and fired none, seed 5 fired 483. Seed 2 since frozen arms took the weapons instead of putting a suit Out: seed 5 then had one turn at the gun with nobody in its sights, and fired none; seed 2 fired 506. Seed 5: five turns at the gun, 546 shots, since a hand came to refuse a catch it could not hold (catchLoad): seed 3 then fired 13. Seed 3: three turns at the gun, 348 shots. Seed 2 was the battle until a grip came to join the suits at the hand: there one bot took the gun for 34 shots. Seed 7 was the battle round the tower until bots came to let go of a clinch whose cut only reels (ai.js CLINCH): there a bot now takes the gun and fires nothing, and in seeds 4 and 5 nobody takes it)
-  const w = createWorld({ battle: 'tdm', pilots: 0, map: 'hull', seed: 5 }); let mounts = 0, fired = 0, froze = 0;
+  const w = createWorld({ battle: 'tdm', pilots: 0, map: 'hull', seed: 17 }); let mounts = 0, fired = 0, froze = 0;
   while (!w.result && w.time < w.timeLimit + 1) { step(w); for (const e of drainEvents(w)) { if (e.type === 'mount') { mounts++; assert.equal(w.soldiers[e.id].pilot, null); } if (e.type === 'shot' && e.weapon === 'mg') { fired++; if (e.hit >= 0 && !e.absorbed) froze++; } } }
   assert.ok(mounts >= 1, `${mounts} mounts`); assert.ok(fired >= 50, `${fired} shots`); assert.ok(froze >= 1, `${froze} freezes`); assert.ok(w.result, `ended at ${w.time.toFixed(0)} s`);
 });

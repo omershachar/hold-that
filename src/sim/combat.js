@@ -1,6 +1,6 @@
 // Flash guns: hit zones, per-part freezing, shots for pilots and the AI.
 import * as THREE from 'three';
-import { R, V3, EYE, TUNE, TUCK, SHOT, MASS, GATE_Z, GUARD, GRAV, M24, STAR, dcos, dacos } from './constants.js';
+import { R, V3, FIGURE, EYE, TUNE, TUCK, SHOT, MASS, GATE_Z, GUARD, GRAV, M24, STAR, dcos, dacos } from './constants.js';
 import { W, emit, gauss } from './ctx.js';
 import { rayEnv, raySphere, applyImpulse, capSpin, anchored } from './physics.js';
 import { arenaOut, dropFlag } from './modes.js';
@@ -13,15 +13,30 @@ const _v = V3(), _l = V3(), _q = new THREE.Quaternion(), _d = V3(), _o = V3(), _
 export const hitR = (w, s) => w.tick < s.smallT ? GRAV.rollR : R; // (the world is a parameter: it reads no other)
 export const isActive = s => !s.full && !s.disabled; // can still fight; also what the win check counts
 
+// the way a suit is turned as it is drawn: where it faces with its tumble on top (render.js), but for a pilot held, whose own look turns with the pair, and one let go until he is upright (ownTurn, physics.js). What you see is what you hit: by the way he faced alone,
+// a shot at a tumbling man's head froze his legs. (A spin that never ended made flyers hard to freeze by this; it ends now, SPIN.settle)
+const drawnQ = (s, out) => { out.copy(s.q); if (s.tq && !s.ownTurn && !(s.heldBy && s.pilot != null)) out.multiply(s.tq); return out; };
 // which body part does a world hit point correspond to
 export function zoneOf(s, hitPoint) {
-  _l.subVectors(hitPoint, s.pos); _q.copy(s.q).invert(); _l.applyQuaternion(_q); // local: X right, Y head, Z chest. By the way the soldier faces, not its tumble: letting a spin move the zones made flyers far too hard to freeze
+  _l.subVectors(hitPoint, s.pos); drawnQ(s, _q).invert(); _l.applyQuaternion(_q); // local: X right, Y head, Z chest
   // knees drawn up in front of the chest: theirs is what lands within TUCK.cone of the line they are held along, below the head. Beside them an arm is open, and from the side or behind they cover nothing
   if (s.tucked && _l.y < 0.55 && _l.z * Math.sqrt(1 - TUCK.lift * TUCK.lift) + _l.y * TUCK.lift > TUCK.cone * _l.length()) return 'legs';
-  if (_l.y > 0.55) return 'head';
-  if (_l.y < -0.15) return 'legs';
-  if (Math.abs(_l.x) > 0.33) return 'arms';
-  return 'torso';
+  return partAt(_l);
+}
+const partAt = l => l.y > 0.55 ? 'head' : l.y < -0.15 ? 'legs' : Math.abs(l.x) > 0.33 ? 'arms' : 'torso';
+// which part a shot along unit d lands on. What it can hit is the ball round the suit (hitR), and `at` is where it went into that: a metre short of the man, so from above a shot at his chest read as his head
+// and from below as his legs. The part is read where the shot meets the figure drawn (FIGURE), or, past it but inside the ball, where it goes by his middle nearest. A tucked man's knees are asked first, as ever
+const _zo = V3(), _zd = V3();
+export function zoneAlong(s, at, d) {
+  if (s.tucked && zoneOf(s, at) === 'legs') return 'legs';
+  drawnQ(s, _q).invert(); _zo.subVectors(at, s.pos).applyQuaternion(_q); _zd.copy(d).applyQuaternion(_q);
+  const F = FIGURE, k = F.wide / F.deep, oz = _zo.z * k, dz = _zd.z * k, a = _zd.x * _zd.x + dz * dz, b = _zo.x * _zd.x + oz * dz, c = _zo.x * _zo.x + oz * oz - F.wide * F.wide;
+  // the column's sides (a circle once z is stretched), then its ends: how far along the shot it is inside both
+  const disc = b * b - a * c, by = Math.max(0, -_zo.dot(_zd)); let t = 0;
+  const y0 = _zd.y ? (F.lo - _zo.y) / _zd.y : _zo.y >= F.lo && _zo.y <= F.hi ? -Infinity : Infinity, y1 = _zd.y ? (F.hi - _zo.y) / _zd.y : -y0, in0 = Math.min(y0, y1), in1 = Math.max(y0, y1);
+  if (a < 1e-9) t = c <= 0 ? Math.max(0, in0) : by;
+  else { const near = -b / a, h = disc > 0 ? Math.sqrt(disc) / a : 0; t = disc > 0 && Math.max(near - h, in0) <= Math.min(near + h, in1) ? Math.max(0, near - h, in0) : by; }
+  _l.copy(_zo).addScaledVector(_zd, t); return partAt(_l);
 }
 
 // The guard. `d` is the way the thing arriving travels: a guard stops what comes from inside the cone round its owner's look, nothing else
@@ -80,7 +95,7 @@ export function fireRay(shooter, origin, dir, cast, sentBack = false, m24 = fals
     return result;
   }
   if (c.hit) {
-    const part = zoneOf(c.hit, end); result.hit = c.hit; result.part = part;
+    const part = zoneAlong(c.hit, end, d); result.hit = c.hit; result.part = part;
     result.absorbed = !freezePart(c.hit, m24 ? 'torso' : part, shooter); result.full = c.hit.full;
     kick(c.hit, d, end, m24, tag);
     if (ps) { ps.hits++; if (c.hit.army === shooter.army) ps.friendly++; if (!result.absorbed) ps.parts[part]++; else ps.absorbed++; }

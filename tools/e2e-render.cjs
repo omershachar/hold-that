@@ -15,10 +15,10 @@ async function renderChecks({ browser, url, check, watch }) {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [b], timestamp: t }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: t + 0.06 }); await wait(250); };
     return { ctx, page, tap, B: (fn, arg) => page.evaluate(fn, arg) };
   };
-  const target = B => B(() => { const b = __holdthat, rt = b.composer.renderTarget1, c = b.renderer.domElement; return { level: b.GFX.level, target: [Math.floor(rt.width), Math.floor(rt.height)], samples: rt.samples, canvas: [c.width, c.height], note: document.getElementById('qualityNote').textContent }; });
+  const target = B => B(() => { const b = __holdthat, rt = b.composer.target, c = b.renderer.domElement; return { level: b.GFX.level, target: [Math.floor(rt.width), Math.floor(rt.height)], samples: rt.samples, canvas: [c.width, c.height], note: document.getElementById('qualityNote').textContent }; });
   const same = t => t.target[0] === t.canvas[0] && t.target[1] === t.canvas[1];
   // what QUALITY says a level draws on this page's viewport: three's setSize floors css size x scale, and Settings names the level and its scale
-  const rule = async (page, B, v) => { const q = await B(v => { const q = __holdthat.QUALITY[v]; return { name: q.name, scale: q.scale, msaa: q.msaa }; }, v), vp = page.viewportSize();
+  const rule = async (page, B, v) => { const q = await B(v => { const q = __holdthat.QUALITY[v]; return { name: q.name, scale: q.scale * __holdthat.GFX.res, msaa: q.msaa }; }, v), vp = page.viewportSize();
     return { canvas: [Math.floor(vp.width * q.scale), Math.floor(vp.height * q.scale)], samples: q.msaa, say: `${q.name} at ${q.scale.toFixed(2)}x` }; };
   const drawsAs = (t, r) => same(t) && t.canvas[0] === r.canvas[0] && t.canvas[1] === r.canvas[1] && t.samples === r.samples;
   // the page's own requestAnimationFrame hands the real frame() a display's timestamps, slowly, starting from the game's first request. __jump(ms) puts a gap in front of the next frame
@@ -63,7 +63,7 @@ async function renderChecks({ browser, url, check, watch }) {
       await B(() => __holdthat.forceFps(30)); const stepped = await page.waitForFunction(() => __holdthat.GFX.level === 1, null, { polling: 100, timeout: 180000 }).then(() => true, () => false);
       if (stepped || !(await tooSlow('the step back to Medium'))) {
         await frames(page, 2); const down = await target(B), medium = await rule(page, B, 1);
-        check('render: slow seconds step back to Medium at 1x, and the feed says so', down.level === 1 && same(down) && down.canvas[0] === medium.canvas[0] && await B(() => __holdthat.GFX.stepped && /Graphics set to Medium/.test(document.getElementById('feed').textContent)), { ...down, want: medium });
+        check('render: slow seconds take the resolution of High down and then step back to Medium, and the feed says so', down.level === 1 && same(down) && down.canvas[0] === medium.canvas[0] && await B(() => __holdthat.GFX.res < 1) && await B(() => __holdthat.GFX.stepped && /Graphics set to Medium/.test(document.getElementById('feed').textContent)), { ...down, want: medium });
       }
     }
     await ctx.close(); }

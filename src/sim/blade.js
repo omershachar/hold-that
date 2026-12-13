@@ -13,7 +13,7 @@ import { setStrike, cutRopes, ropeNear, ropeAt, ropeOn, _share } from './line.js
 import { afterLosing, carries } from './weapons.js';
 import { W, emit, rand } from './ctx.js';
 import { rayEnv, raySphere, nearestSurface, applyImpulse, anchored } from './physics.js';
-import { zoneOf, freezePart, eyeOf, pilotStats, guards, covers, stops, guardStops } from './combat.js';
+import { zoneOf, zoneAlong, freezePart, eyeOf, pilotStats, guards, covers, stops, guardStops } from './combat.js';
 
 const _e = V3(), _d = V3(), _p = V3(), _J = V3(), _r = V3(), _n = V3(), _qi = new THREE.Quaternion();
 const MAX_STUCK = 30;
@@ -21,10 +21,10 @@ const clawPart = () => { const r = rand(); return r < 0.45 ? 'legs' : r < 0.75 ?
 
 // who a cut along `aim` would land on: the body nearest the line of the swing, within reach and inside the cone
 // a whip goes further and wider, and through anyone already frozen in the way, to the one it was meant for. Claws reach as a weightless blade does, in any room: only a sword takes the room's length (swordOf), which can be tuned longer where there is gravity
-export function cutTarget(s, aim, whip = false) {
+export function cutTarget(s, aim, whip = false, foes = false) {
   eyeOf(s, _e); let best = null, bs = Infinity; const reach = whip ? whipOf(W) : s.zombie ? BLADE.reach : swordOf(W), cone = whip ? WHIP.cone : BLADE.cone;
   for (const o of W.soldiers) {
-    if (o === s || o.dormant || (o === s.hold && (o.full || o.orb || o.army.side === s.army.side)) || (s.zombie && o.army.side === s.army.side) || (whip && o.full)) continue;
+    if (o === s || o.dormant || (foes && (o.army.side === s.army.side || o.full)) || (o === s.hold && (o.full || o.orb || o.army.side === s.army.side)) || (s.zombie && o.army.side === s.army.side) || (whip && o.full)) continue;
     _d.subVectors(o.pos, _e); const len = _d.length(), gap = len - hitR(W, o); if (gap > reach) continue;
     const cos = len > 1e-6 ? _d.dot(aim) / len : 1; if (cos < cone && gap > 0.2) continue;
     const score = gap * (2 - cos); if (score < bs) { bs = score; best = o; }
@@ -39,6 +39,7 @@ function cutsBack(o, s, aim) {
   // the open decision (#108), both off unless TUNE says so: a cut on its way, or one made a moment ago, also counts as cutting back
   if (TUNE.cutWindup > 0 && o.windT >= 0 && o.aim.dot(aim) < -GUARD.cone) return true;
   if (TUNE.clashWindow > 0 && o.cutAim && W.tick - o.cutT <= TUNE.clashWindow && o.cutAim[0] * aim.x + o.cutAim[1] * aim.y + o.cutAim[2] * aim.z < -GUARD.cone) return true;
+  if (o.sweepT >= W.tick) return o.aim.dot(aim) < -GUARD.cone; // its blade is still sweeping at the cutter (followCut): two early cuts that meet are a clash, whoever is stepped first
   if (o.slashCd > 0) return false;
   const c = cmdOf(o); if (!c.slash && !c.fire) return false;
   return c.aim[0] * aim.x + c.aim[1] * aim.y + c.aim[2] * aim.z < -GUARD.cone;
@@ -62,17 +63,28 @@ export function slash(s, aim) {
   if (s.clashT === W.tick) { s.slashCd = s.zombie ? s.clawCd : BLADE.cd; emit('slash', { id: s.id, hit: -1, ropes: 0, claw: !!s.zombie, whip: false, aim: [aim.x, aim.y, aim.z] }); return { hit: null, clash: true }; } // this tick's cut already met the other's
   const whip = !!s.whip && s.blade && !s.zombie && !s.carry;
   if (!whip && (s.full || s.fr.arms || s.slashCd > 0 || s.carry || (!s.zombie && !s.blade))) return null;
-  s.slashCd = s.zombie ? s.clawCd : BLADE.cd; s.whip = null;
+  s.slashCd = s.zombie ? s.clawCd : BLADE.cd; s.whip = null; s.sweepT = -1;
   if (TUNE.clashWindow > 0) { s.cutT = W.tick; s.cutAim = [aim.x, aim.y, aim.z]; }
   const ropes = s.zombie ? 0 : cutRopes(s, aim, whip ? whipOf(W) + R : swordOf(W) + R), o = cutTarget(s, aim, whip);
   const stopped = !!o && !whip && guards(o, aim), met = !!o && !whip && !stopped && cutsBack(o, s, aim); // a blade in the way: nothing lands
   emit('slash', { id: s.id, hit: o && !stopped && !met ? o.id : -1, ropes, claw: !!s.zombie, whip, aim: [aim.x, aim.y, aim.z] });
-  if (!o) return { hit: null };
+  if (!o) { if (!whip && !s.zombie) s.sweepT = W.tick + BLADE.sweep; return { hit: null }; }
+  return cutLands(s, o, aim, whip, stopped, met);
+}
+// the blade of a cut that met nobody is still drawn sweeping for BLADE.sweep ticks: the first enemy to come into its reach and cone in that time is cut, as he would have been on the tick of the press. Once a tick, for every suit
+export function followCut(s) {
+  if (!(s.sweepT >= W.tick)) return;
+  if (s.full || s.fr.arms || s.guard || s.carry || !s.blade || s.hand !== 'blade' || s.staggerT > W.time || s.clashT === W.tick) { s.sweepT = -1; return; }
+  const o = cutTarget(s, s.aim, false, true); if (!o) return;
+  s.sweepT = -1; const stopped = guards(o, s.aim); cutLands(s, o, s.aim, false, stopped, !stopped && cutsBack(o, s, s.aim));
+}
+// what a cut does to the body it reached
+function cutLands(s, o, aim, whip, stopped, met) {
   if (stopped || met) {
     eyeOf(s, _e); _p.copy(_e).add(o.pos).multiplyScalar(0.5); partBlades(s, o, aim);
     if (stopped) { if (guardStops(o, s, 'cut', _p)) { s.staggerT = W.time + GUARD.stagger; s.slashCd = Math.max(s.slashCd, GUARD.stagger); } return { hit: null, guarded: true }; }
     if (TUNE.cutWindup > 0 && o.windT >= 0) { o.windT = -1; o.slashCd = BLADE.cd; emit('slash', { id: o.id, hit: -1, ropes: 0, claw: false, whip: false, aim: [-aim.x, -aim.y, -aim.z] }); } // its cut was on its way: it is spent here
-    o.clashT = W.tick; emit('clash', { a: s.id, b: o.id, at: _p.toArray() }); return { hit: null, clash: true };
+    o.clashT = W.tick; o.sweepT = -1; emit('clash', { a: s.id, b: o.id, at: _p.toArray() }); return { hit: null, clash: true };
   }
   // the edge lands where the swing passes closest to the body's centre, pulled onto the body
   eyeOf(s, _e); const t = Math.max(0, _p.subVectors(o.pos, _e).dot(aim)); _p.copy(_e).addScaledVector(aim, t);
@@ -456,7 +468,7 @@ export function bladesStep(dt) {
       _J.subVectors(b.vel, hit.vel).multiplyScalar(BLADE.mass); applyImpulse(hit, _J, null); guardStops(hit, W.soldiers[b.owner], 'blade', b.pos);
       b.vel.copy(hit.vel).addScaledVector(hit.up, 2); b.state = 'loose'; b.t = W.time; b.owner = hit.id;
     } else if (hit) {
-      const owner = W.soldiers[b.owner], part = zoneOf(hit, b.pos), froze = freezePart(hit, part, owner);
+      const owner = W.soldiers[b.owner], part = zoneAlong(hit, b.pos, _d), froze = freezePart(hit, part, owner);
       const ps = pilotStats(owner); if (ps) { ps.bladeHits++; if (froze) ps.parts[part]++; }
       _J.subVectors(b.vel, hit.vel).multiplyScalar(BLADE.mass); applyImpulse(hit, _J, _r.subVectors(b.pos, hit.pos));
       emit('bladehit', { b: b.id, id: hit.id, by: b.owner, part, froze, stuck: froze || hit.full, at: b.pos.toArray() });

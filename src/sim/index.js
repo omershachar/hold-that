@@ -5,12 +5,12 @@ export { createWorld, setCommand, sanitizeCommand, setPilotConnected, addPilot, 
 export { LOADOUTS, DEV_LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, SLOTS, nextWeapon, lastWeapon, carries, stow, isTwin, firearmOf, grenadesOf, MIXED, isMixed, armsOf, loadoutOf, dealOf, BARE, kitOf, setKit } from './weapons.js';
 export { looseNear, lootNear, lootable, canPick } from './loose.js';
 export { hasCrates, crateAt, atCrate, isBare, takeable } from './crate.js';
-export { nearestSurface, overGate, holdAngular, grabBody, releaseBody, rayAABB, rayEnv, sweepEnv, blockingStar, tether, pushDir, pushExit, isKick, legsExit, nearestStar, los, bodyInReach, canLetGo, pushShare, anchored, BODY_REACH, CATCH_SPEED } from './physics.js';
+export { nearestSurface, turnOwn, overGate, holdAngular, grabBody, releaseBody, rayAABB, rayEnv, sweepEnv, blockingStar, tether, pushDir, pushExit, isKick, legsExit, nearestStar, los, bodyInReach, canLetGo, pushShare, anchored, BODY_REACH, CATCH_SPEED } from './physics.js';
 export { cutTarget, armedBody, seatBlade, bladePose, bladePoseAt, arcAngle, arcTicks } from './blade.js';
 export { makeGuns, canMount, gunInReach, aimGun } from './mg.js';
 export { cutRopes, releaseLine, pickAnchor, canLine, ropeOn, endlessLines } from './line.js';
 export { HORDE_POOL, REVIVE_TIME, REVIVE_REACH, WAVE_BREAK, LIMB_THAW } from './modes.js';
-export { zoneOf, freezePart, fireRay, pilotSpread, m24Spread, braced, guards, covers, hitR } from './combat.js';
+export { zoneOf, zoneAlong, freezePart, fireRay, pilotSpread, m24Spread, braced, guards, covers, hitR } from './combat.js';
 export { hasFooting } from './gravity.js';
 export { ORDER_NAMES, BOT_SWING } from './ai.js';
 export { BOT_FOREST, tuneOf } from './forestbot.js';

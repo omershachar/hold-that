@@ -39,14 +39,21 @@ function tumble(s, dt) {
 // a live body's angular momentum is constant in the air: tucking speeds it up, arms out slows it. The look does not turn with it:
 // s.tq is the body's attitude on top of where the pilot (or the AI) faces, so aim stays steady and only the suit tumbles
 export const poseInertia = s => s.tucked ? SPIN.tuck : s.wantGrab && !s.contact ? SPIN.spread : SPIN.normal;
+// ownTurn: a pilot held turns his own look with the pair, so the tumble is already in where he faces. It stays out of his picture (render.js) and out of where he is hit (combat.drawnQ) until he is let go and upright again
+export const turnOwn = s => { if (s.heldBy && s.pilot != null) s.ownTurn = true; else if (s.ownTurn && (!s.tq || Math.abs(s.tq.w) >= 0.9999)) s.ownTurn = false; };
 function liveSpin(s, dt) {
   const I = poseInertia(s); if (I !== s.I) { s.spin.multiplyScalar(s.I / I); s.I = I; }
-  const w = s.spin.length();
+  turnOwn(s); const w = s.spin.length();
   // in a grip the one held turns with the pair and keeps the turn; the holder's body is his look, which is what the pair follows, so his suit rights itself to it
   if (s.hold) { if (s.tq.w < 0.9999) qSlerp(s.tq, _dq.identity(), Math.min(1, 8 * dt)); return; }
-  if (w < 1e-4) { if (!s.heldBy && s.tq.w < 0.9999) qSlerp(s.tq, _dq.identity(), Math.min(1, 8 * dt)); return; }
+  if (w < 1e-4) { if (s.tq.w < 0) s.tq.set(-s.tq.x, -s.tq.y, -s.tq.z, -s.tq.w); if (!s.heldBy && s.tq.w < 0.9999) qSlerp(s.tq, _dq.identity(), Math.min(1, 8 * dt)); return; }
   qAxisAngle(_dq, _v.copy(s.spin).divideScalar(w), w * dt); s.tq.premultiply(_dq).normalize();
+  // the suit steadies itself (SPIN.settle), but not in somebody's hand, nor as one of a block, which turns as one
+  if (s.heldBy || s.block) return;
+  s.spin.multiplyScalar(dexp(-SPIN.settle * dt)); if (w < SPIN.level) levelOut(s.tq, dt); if (w < 0.1) stopSpin(s);
 }
+// a suit nearly done tumbling turns upright to where it faces (the mirror does the same, net/protocol.js: it works the tumble out from the spin it is sent)
+const levelOut = (tq, dt) => { if (tq.w < 0) tq.set(-tq.x, -tq.y, -tq.z, -tq.w); qSlerp(tq, _dq.identity(), Math.min(1, SPIN.right * dt)); }; // (a turn past half way round is the same turn the other way: upright is w = 1)
 const stopSpin = s => { s.spin.set(0, 0, 0); };
 
 // half the side of a box room's gate opening: none at all in a room without gates (the wilds: its walls are the edge of the map), so nothing is ever over one

@@ -78,8 +78,9 @@ export const BIG = { maps: ['wilds', 'deepwood'], ring: [150, 300], first: { wil
 export const battleDef = b => b === 'train' ? TRAINING : b === 'range' ? RANGE : b === 'versus' ? VERSUS : MODES[b] || (Object.hasOwn(GRAVITY_MODES, b) ? GRAVITY_MODES[b] : null) || BATTLES[b] || BATTLES[0];
 // botRespawn (a battle's setting): seconds a frozen bot's suit stays out, floating in the room, before it thaws at its gate. Seconds in [min, max]; anything else is unset (the mode's respawn).
 // Only the weightless rooms' fights that respawn (MODES: duel, tdm, ctf) take it (under gravity a body drops to the floor, no shield); a pilot always comes back after the mode's own respawn.
-// out: seconds a frozen bot stays out there when the battle does not say, long enough to fly to his body, take hold of it and use it
-export const BOT_RESPAWN = { min: 1, max: 120, out: 60 };
+// out: seconds a frozen bot stays out there when the battle does not say: long enough to fly to his body, take hold of it and use it, short enough that a side keeps its fighters
+// (at 60, in the Sphere's four a side one side was down to one man or none two thirds of the time; at 20 about a fifth: tools/pace-probe.mjs)
+export const BOT_RESPAWN = { min: 1, max: 120, out: 20 };
 export const cleanBotRespawn = x => (typeof x === 'number' && Number.isFinite(x) && x >= BOT_RESPAWN.min && x <= BOT_RESPAWN.max ? x : null);
 export const isArena = b => !!MODES[b] || Object.hasOwn(GRAVITY_MODES, b) || b === 'range';
 

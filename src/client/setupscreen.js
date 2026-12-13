@@ -29,8 +29,8 @@ export function modeFacts(mode) {
 }
 /* ---- how long a frozen bot's body stays in the room ---- */
 // the cards that show the row (the fights that respawn in a weightless room; the Hull keeps the rules' own), and each card's choices in seconds, shortest first: null is Normal,
-// the rules' own (bodiesNormal, shown as its seconds). A duel's bot is back in 3 s, so its longer stays come after; a team fight keeps its bodies 60 s, a shorter and a longer either side
-export const BODY_FIGHTS = ['duel', 'tdm', 'ctf'], BODY_STAYS = { duel: [null, 10, 20], team: [20, null, 120] };
+// the rules' own (bodiesNormal, shown as its seconds). A duel's bot is back in 3 s, so its longer stays come after; a team fight keeps its bodies 20 s, and its longer stays come after too
+export const BODY_FIGHTS = ['duel', 'tdm', 'ctf'], BODY_STAYS = { duel: [null, 10, 20], team: [null, 60, 120] };
 export const bodiesRow = mode => BODY_FIGHTS.includes(mode);
 // the row's choices on a card: the duel's or the team fights'; none on a card without the row
 export const bodyStays = mode => !bodiesRow(mode) ? [] : mode === 'duel' ? BODY_STAYS.duel : BODY_STAYS.team;
