@@ -76,3 +76,4 @@ What went wrong once, and what prevents it. Every agent reads this before it sta
 | 2026-12-14 | branches | 71 merged branches and 18 worktrees had piled up -> delete the branch with the merge (`--delete-branch`) and remove the worktree the same day. |
 | 2026-12-14 | tell-us | The microphone could open after the report was sent: only "closed" was checked after the browser's question -> a permission prompt is an await; after it, check everything that may have changed. |
 | 2026-12-14 | tell-us | A player's contact and branch were printed in the part of the brief that instructs an agent, backticks and `$()` and all -> a stranger's text stays in its fence; the instructions are made of ids and numbers. |
+| 2026-12-14 | release | The owner was leaving, and the installer he needed waited behind the live game and another project's tests -> when he waits for a download, build and publish that first, and do not queue it behind other work. |
