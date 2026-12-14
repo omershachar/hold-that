@@ -22,6 +22,7 @@ const app = createGameServer({
   maxRooms: +env.MAX_ROOMS || 32, maxClients: +env.MAX_CLIENTS || 256,
   allowedOrigins: (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean),
   statusToken: env.STATUS_TOKEN || '',
+  inbox: env.INBOX_DIR || '', // where players' reports (F5) land; unset: the game offers no report
 });
 const port = +(process.argv[2] || env.PORT || 8790), host = env.HOST || '0.0.0.0';
 const addr = await app.listen(port, host);

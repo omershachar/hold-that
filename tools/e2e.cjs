@@ -525,6 +525,23 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
     await ctx.close();
   }
 
+  /* ---------- Tell us (F5): only where the server keeps an inbox; the report carries the picture and the words, and the battle waits ---------- */
+  {
+    const told = async inbox => {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' }), pg = await ctx.newPage(); let sent = null; watch(pg);
+      await pg.route('**/api/info', async r => { const res = await r.fetch(); await r.fulfill({ response: res, json: { ...await res.json(), inbox } }); });
+      await pg.route('**/api/report**', r => { if (r.request().method() === 'POST') sent = r.request().postDataJSON(); return r.fulfill({ status: 201, json: { id: '20261214-aaaa' } }); });
+      const known = pg.waitForResponse('**/api/info'); await pg.goto(URL_); await known; await pg.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 90000 });
+      await B(pg, () => { __holdthat.startBattle('tdm', { side: 0 }); __holdthat.skipIntro(); window.__same = true; }); await pg.waitForFunction(() => __holdthat.state.mode === 'play', null, { polling: 50, timeout: 30000 });
+      // a key the page leaves alone is the browser's reload: told by whether the page took it, not by reloading
+      const taken = await B(pg, () => { const e = new KeyboardEvent('keydown', { code: 'F5', key: 'F5', bubbles: true, cancelable: true }); document.body.dispatchEvent(e); return e.defaultPrevented; });
+      let open = false; if (taken) { open = await pg.waitForSelector('#tellText', { timeout: 5000 }).then(() => true, () => false); await wait(400); await pg.fill('#tellText', 'the rope went through the wall'); await pg.click('#tellSend'); for (let i = 0; i < 40 && !sent; i++) await wait(100); }
+      const mode = await B(pg, () => __holdthat.state.mode); await ctx.close(); return { taken, open, mode, text: sent && sent.text, shot: sent && sent.shot ? sent.shot.length : 0, battle: sent && sent.meta && sent.meta.battle };
+    };
+    const off = await told(false), on = await told(true);
+    check('tell us: with no inbox F5 stays the browser\'s; with one it opens over the battle and sends the words, the picture and the battle', !off.taken && on.taken && on.open && on.text === 'the rope went through the wall' && on.shot > 5000 && on.battle === 'tdm', { off, on });
+  }
+
   /* ---------- the rename: a browser that holds saves under the old name (battleroom.*, to v0.21.0) opens with them under the new keys ---------- */
   {
     const ctx = await browser.newContext({ newPlayer: true, viewport: { width: 1280, height: 720 } });

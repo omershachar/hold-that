@@ -10,6 +10,8 @@
 //   POST /log           diagnostics batches from the page        (only with diagnostics on)
 //   GET  /logs?n=300    the last readable log lines               (only with diagnostics on; token if set)
 //   GET  /logs/stream   live tail as server-sent events           (only with diagnostics on; token if set)
+//   POST /api/report    a player's report from the game (F5): words or voice, a picture, the battle (only with an inbox)
+//   GET  /api/report/:id what became of it: the agent's questions to the player and the branch to play (only with an inbox)
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { createRooms } from './rooms.mjs';
 import { createStatus, MIN_TOKEN, same } from './status.mjs';
 import { PROTOCOL } from '../src/net/protocol.js';
+import { cleanReport, reportId, briefOf, MAX_REPORT } from '../src/net/report.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
@@ -59,8 +62,10 @@ const stamp = () => new Date().toISOString();
 
 export function createGameServer({
   dist = path.join(ROOT, 'dist'), multiplayer = true, diagnostics = false, logDir = path.join(ROOT, 'logs'), logMaxMb = 20, logStdout = false, logsToken = '',
-  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '',
+  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '',
 } = {}) {
+  if (inbox) inbox = path.resolve(inbox);
+  const reportsBy = new Map(); // ip -> times of its last reports: five a ten minutes
   dist = path.resolve(dist);
   const sseClients = new Set();
   let writeRaw = null, writeTxt = null;
@@ -107,6 +112,37 @@ export function createGameServer({
   // compared as the status page's token is, in the same time whatever was sent
   const authorized = (req, url) => { if (!logsToken) return true; const q = url.searchParams.get('token'), a = req.headers.authorization; return (q != null && same(q, logsToken)) || (typeof a === 'string' && a.startsWith('Bearer ') && same(a.slice(7), logsToken)); };
 
+  // the inbox: one folder a report (report.json, brief.md, shot.jpg, voice.webm), read by tools/inbox.mjs. Answers carry no secrets, so any page may send
+  function report(req, res, url, ip) {
+    const json = (code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*', ...SECURITY }); res.end(JSON.stringify(o)); };
+    const id = url.pathname.slice('/api/report/'.length);
+    if (req.method === 'GET' && /^\d{8}-[a-z0-9]{4}$/.test(id)) {
+      const dir = path.join(inbox, id); if (!fs.existsSync(dir)) return json(404, { error: 'no such report' });
+      const read = f => { try { return JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { return null; } };
+      const st = read('status.json') || {}; return json(200, { id, status: st.status || 'new', branch: st.branch || null, pr: st.pr || null, questions: read('questions.json') || [] });
+    }
+    if (req.method === 'OPTIONS') { res.writeHead(204, { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type' }); res.end(); return; }
+    if (req.method !== 'POST' || url.pathname !== '/api/report') return json(405, { error: 'POST a report' });
+    const now = Date.now(), recent = (reportsBy.get(ip) || []).filter(t => now - t < 600e3);
+    if (recent.length >= 5) return json(429, { error: 'too many reports, try again in a few minutes' });
+    const parts = []; let size = 0; // joined once at the end: a letter of two bytes may be cut by the edge of a chunk
+    req.on('data', c => { size += c.length; if (size > MAX_REPORT) { json(413, { error: 'too big' }); req.destroy(); return; } parts.push(c); });
+    req.on('end', () => {
+      if (res.writableEnded) return;
+      let r; try { r = cleanReport(JSON.parse(Buffer.concat(parts).toString('utf8'))); } catch { } if (!r) return json(400, { error: 'not a report' });
+      recent.push(now); reportsBy.set(ip, recent);
+      const id = reportId(), dir = path.join(inbox, id), bytes = d => Buffer.from(d.slice(d.indexOf(',') + 1), 'base64');
+      fs.mkdirSync(dir, { recursive: true });
+      if (r.shot) fs.writeFileSync(path.join(dir, 'shot.jpg'), bytes(r.shot)); if (r.voice) fs.writeFileSync(path.join(dir, 'voice.webm'), bytes(r.voice));
+      const { shot, voice, ...rest } = r;
+      fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify({ id, at: stamp(), ip, ...rest, shot: !!shot, voice: !!voice }, null, 2));
+      fs.writeFileSync(path.join(dir, 'brief.md'), briefOf(id, r));
+      fs.writeFileSync(path.join(dir, 'status.json'), JSON.stringify({ status: 'new' }));
+      serverLog('report', { id, kind: r.kind, name: r.name, text: (r.text || '(voice)').slice(0, 80), battle: r.meta.battle, map: r.meta.map });
+      json(201, { id });
+    });
+  }
+
   function handle(req, res) {
     const ip = clean((req.socket.remoteAddress || '?').replace('::ffff:', ''), 45);
     let url; try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400); res.end(); return; }
@@ -114,8 +150,9 @@ export function createGameServer({
     if (url.pathname === '/api/info') {
       // public and credential-free, so a game page from anywhere (the desktop app, a static host) may ask
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*', ...SECURITY });
-      res.end(JSON.stringify({ name: 'hold-that', version: PKG.version, protocol: PROTOCOL, multiplayer: !!rooms, diagnostics: !!diagnostics, ...(rooms ? rooms.stats() : {}) })); return;
+      res.end(JSON.stringify({ name: 'hold-that', version: PKG.version, protocol: PROTOCOL, multiplayer: !!rooms, diagnostics: !!diagnostics, inbox: !!inbox, ...(rooms ? rooms.stats() : {}) })); return;
     }
+    if (inbox && url.pathname.startsWith('/api/report')) { report(req, res, url, ip); return; }
     if (diagnostics && req.method === 'POST' && url.pathname === '/log') {
       let body = '', size = 0;
       req.on('data', c => { size += c.length; if (size > MAX_BODY) { res.writeHead(413); res.end(); req.destroy(); return; } body += c; });

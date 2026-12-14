@@ -169,6 +169,7 @@ Environment only (see `server/serve.mjs`); the defaults a host cares about are i
 | `MULTIPLAYER`, `MAX_ROOMS`, `MAX_CLIENTS`, `ALLOWED_ORIGINS` | See HOSTING.md |
 | `DIAGNOSTICS` | Off by default; when on, the page ships its diagnostics log to `POST /log` |
 | `STATUS_TOKEN`, `GIT_COMMIT` | The host's status page on `/status` (see HOSTING.md); the commit it shows where there is no `.git` (the Docker image) |
+| `INBOX_DIR` | Where players' reports land (Tell us, F5 in a battle), a folder each; read them with `node tools/inbox.mjs`. Unset: the game offers no report, and F5 reloads the page. They hold names, contacts and voices: keep the folder out of git |
 | `LOGS_TOKEN` | Protects `/logs` and `/logs/stream`; a stream reader over 1 MB behind is dropped |
 | `LOG_DIR`, `LOG_MAX_MB`, `LOG_STDOUT` | Where that log goes, its size cap, and whether it is also printed |
 

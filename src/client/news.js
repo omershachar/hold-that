@@ -3,6 +3,16 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.27.0', date: '2026-12-14', items: [
+    'Ropes never run out. You can still limit them when you set up a battle.',
+    'R turns you upright and keeps you looking at the same spot.',
+    'The mouse wheel switches weapons. G throws a grenade, and Rush the gate is on V.',
+    'A thrown blade goes in deep, has real weight, and floats on when the body is gone.',
+    'Once your arms thaw, you can grab any weapon floating in the room.',
+    'The crate by your gate gives back your own weapons, with F, and nothing else.',
+    'Floating weapons glow only faintly.',
+    'Pause is simply the picture, frozen.',
+  ] },
   { v: '0.26.0', date: '2026-12-13', items: [
     'The machine gun throws people across the room.',
     'Smoother play, most of all in battles of 40 against 40.',

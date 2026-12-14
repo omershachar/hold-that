@@ -60,7 +60,8 @@ import {
 import { placeCrates } from './cratedraw.js';
 import { armsState } from './cratepick.js';
 import { crateAt, hasCrates, looseNear, canPick, LOOSE, kitOf } from '../sim/index.js';
-import { renderLoose, addTake, vmTakeAt } from './render.js';
+import { renderLoose, addTake, vmTakeAt, render as drawFrame, canvas as glCanvas } from './render.js';
+import { toggleTell, tellAvailable, tellOn } from './tellpanel.js';
 import { nearestGiant, setFigureLand } from './giantfig.js';
 import { giantFalloff } from './giantsound.js';
 import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from './juice.js';
@@ -940,10 +941,15 @@ function damageDir(from) {
 }
 
 /* ================= input ================= */
+const tellCtx = () => ({ world, side: mySide(), online: state.online, room: net && net.room ? net.room.code || '' : '', version: __APP_VERSION__, branch: import.meta.env.VITE_BRANCH || 'main',
+  shoot: () => { drawFrame(); return glCanvas.toDataURL('image/jpeg', 0.7); } }); // drawn again and read in the same task, so the picture is the frame, not a cleared buffer
+tellAvailable();
 const ORDER_ACTIONS = ['follow', 'hold', 'gate', 'spread', 'lock'];
 const typing = e => e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA');
 window.addEventListener('keydown', e => {
   setPadMode(false);
+  // Tell us: F5 over a battle (instead of reloading it) takes the picture, starts the microphone and opens the report; F5 again sends
+  if (e.code === 'F5' && tellOn() && !e.repeat && !e.ctrlKey && (state.mode === 'play' || state.mode === 'pause') && !typing(e)) { e.preventDefault(); toggleTell(tellCtx); return; }
   if (typing(e)) { if (e.code === 'Escape' && state.mode === 'settings' && !e.repeat) { e.target.blur(); closeSettings(); } return; } // the lobby's fields, a slider, a preset's name: Esc still backs out of Settings
   if (e.code === KEY.tune && !e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat) { e.preventDefault(); toggleTune(); return; } // the tuning panel (F2 unless rebound)
   if (e.code === 'Escape' && TP.open && !e.repeat) { TP.close(); return; }
