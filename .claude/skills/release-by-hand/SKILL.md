@@ -1,6 +1,6 @@
 ---
 name: release-by-hand
-description: The steps of a release done one at a time by hand instead of mise run ship - bump the version in its four files, land it on main, tag it so CI builds the installers and the image. Only when the owner asks for a release in his own words; never on an agent's own judgment.
+description: The steps of a release done one at a time by hand instead of mise run ship - bump the version in its four files, land it on main, tag it, then build and publish the installers here. Only when the owner asks for a release in his own words; never on an agent's own judgment.
 disable-model-invocation: true
 ---
 
@@ -20,17 +20,17 @@ Decide the level (`patch`, `minor` or `major`). The live game on `:8790` is alwa
 | 3 | Bump | `mise run bump <level>` | It prints the new version `X.Y.Z`, or refuses with one sentence and changes nothing when `src/client/news.js` has no entry for it (go back to 2b); `git status --porcelain` shows exactly `package.json`, `package-lock.json`, `desktop/package.json`, `desktop/package-lock.json` |
 | 4 | Branch and PR | `git checkout -b release/vX.Y.Z`, `git add` those four files by name, `git commit -m "vX.Y.Z [skip ci]"`, `timeout 60 git push -u origin release/vX.Y.Z`, `gh pr create --base main --title "vX.Y.Z [skip ci]" --body "Version bump."` | The PR holds four files and nothing else |
 | 5 | Squash-merge, **without** `[skip ci]` in the subject | `gh pr merge release/vX.Y.Z --squash --delete-branch --subject "vX.Y.Z" --body ""` | `git checkout main`, `timeout 60 git pull --ff-only origin main`; `git log -1 --format=%s` is `vX.Y.Z` |
-| 6 | Tag | `git tag vX.Y.Z`, `timeout 60 git push origin vX.Y.Z` | The tag starts GitHub's release workflow, the one thing still built there: installers on three systems. It needs Actions minutes; with none left it fails unstarted and the release has no installers (look once: `timeout 30 gh run list --limit 3`) |
+| 6 | Tag | `git tag vX.Y.Z`, `timeout 60 git push origin vX.Y.Z` | `git ls-remote --tags origin vX.Y.Z` shows it. Nothing starts on GitHub |
 | 7 | The live game, every release | `mise run up` from `main` at the tag, after the gates passed | `mise run -q status --json` shows the new version. If it does not come up, `mise run rollback <old>` and tell him |
+| 8 | The installers, on the tag | `mise run installers --publish` | Its three checks say ok, and `gh release view vX.Y.Z` has the Windows installer |
 
 ## What must be true
 
 - The version is never edited by hand: `mise run bump` moves all four files.
-- The commit that gets the tag must not carry `[skip ci]`, or GitHub skips the release workflow as well. The branch commit and the PR title do carry it, so the PR itself runs nothing.
-- Do not wait on the release workflow. Look once, later: `timeout 30 gh run list --limit 5`. Report it as running, passed or failed, as seen.
+- The commit that gets the tag must not carry `[skip ci]`, or GitHub would skip the release workflow when it is started by hand. The branch commit and the PR title do carry it, so the PR itself runs nothing.
 - If `gh pr merge` is refused by the permission system, stop there: leave the PR open and tell the owner. Do not work around it.
-- Step 6 cannot be taken back cleanly once the workflow has published. Stop before it if any check above did not hold.
+- Step 6 cannot be taken back cleanly once the release is published. Stop before it if any check above did not hold.
 
 ## Not verified by anyone yet
 
-`mise run rollback` has never been run. The installers of the last release were never opened by a person. Say so again in your report if it is still true.
+`mise run rollback` was tried on a copy (2026-12-14), never on the live game. The Windows installer was tried under Wine, never opened by a person on Windows. Say so again in your report if it is still true.

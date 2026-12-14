@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Bump the version, land it on main and put it live (mise run up). With --release, first run CI here in full (mise run ci --full), then tag, which builds the installers on GitHub"
+#MISE description="Bump the version, land it on main and put it live (mise run up). With --release, first run CI here in full (mise run ci --full), then tag, build the installers here, try them and publish the release (mise run installers --publish)"
 #USAGE arg "[level]" help="Which part to bump" default="patch" {
 #USAGE   choices "patch" "minor" "major"
 #USAGE }
@@ -14,12 +14,14 @@ git fetch -q origin; [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" 
 [ "${usage_release:-false}" = true ] && mise run ci --full
 v=$(mise run --quiet bump "${usage_level?}" | tail -1); branch="release/v$v"
 # the branch always skips CI, so the PR never runs it. The squash only skips it when this is no release:
-# a tagged commit must not carry the skip, or GitHub skips the release workflow as well
+# a tagged commit must not carry the skip, or GitHub would skip the release workflow when it is started by hand
 skip=" [skip ci]"; [ "${usage_release:-false}" = true ] && skip=""
 git checkout -q -b "$branch"; git add package.json package-lock.json desktop/package.json desktop/package-lock.json
 git commit -q -m "v$v [skip ci]"; git push -q -u origin "$branch"
 gh pr create --base main --title "v$v [skip ci]" --body "Version bump." >/dev/null
 gh pr merge "$branch" --squash --delete-branch --subject "v$v$skip" --body ""
 git checkout -q main; git pull -q --ff-only origin main; git branch -qD "$branch" 2>/dev/null || true
-if [ "${usage_release:-false}" = true ]; then git tag "v$v"; git push -q origin "v$v"; echo "tagged v$v: Release is running on GitHub (installers); it needs Actions minutes"; fi
+if [ "${usage_release:-false}" = true ]; then git tag "v$v"; git push -q origin "v$v"; echo "tagged v$v"; fi
 mise run up
+# after the live game: a build that fails leaves a release with no installers, not a live game that is behind
+if [ "${usage_release:-false}" = true ]; then mise run installers --publish; fi

@@ -525,21 +525,36 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
     await ctx.close();
   }
 
-  /* ---------- Tell us (F5): only where the server keeps an inbox; the report carries the picture and the words, and the battle waits ---------- */
+  /* ---------- Tell us: only where a report has somewhere to go. A server's inbox gets it, the desktop game saves it as a file, and the microphone is opened by Record alone ---------- */
   {
-    const told = async inbox => {
+    const told = async way => {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' }), pg = await ctx.newPage(); let sent = null; watch(pg);
-      await pg.route('**/api/info', async r => { const res = await r.fetch(); await r.fulfill({ response: res, json: { ...await res.json(), inbox } }); });
+      await pg.route('**/api/info', async r => { const res = await r.fetch(); await r.fulfill({ response: res, json: { ...await res.json(), inbox: way === 'server' } }); });
       await pg.route('**/api/report**', r => { if (r.request().method() === 'POST') sent = r.request().postDataJSON(); return r.fulfill({ status: 201, json: { id: '20261214-aaaa' } }); });
-      const known = pg.waitForResponse('**/api/info'); await pg.goto(URL_); await known; await pg.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 90000 });
-      await B(pg, () => { __holdthat.startBattle('tdm', { side: 0 }); __holdthat.skipIntro(); window.__same = true; }); await pg.waitForFunction(() => __holdthat.state.mode === 'play', null, { polling: 50, timeout: 30000 });
+      // a microphone that is a tone, and the desktop app's one door; both say what was asked of them
+      await ctx.addInitScript(way => { window.__mics = 0; navigator.mediaDevices.getUserMedia = async () => { window.__mics++; const a = new AudioContext(), o = a.createOscillator(), d = a.createMediaStreamDestination(); o.connect(d); o.start(); return window.__mic = d.stream; };
+        if (way === 'file') window.holdthatDesktop = { version: async () => '0', update: async () => null, getUpdate: async () => null, onUpdate: () => { }, saveReport: async t => { window.__saved = t; return 'hold-that-report-x.json'; } }; }, way);
+      const known = pg.waitForResponse('**/api/info', { timeout: 5000 }).catch(() => null); await pg.goto(URL_); if (way !== 'file') await known; await pg.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 90000 });
+      await B(pg, () => { __holdthat.startBattle('tdm', { side: 0 }); __holdthat.skipIntro(); }); await pg.waitForFunction(() => __holdthat.state.mode === 'play', null, { polling: 50, timeout: 30000 });
       // a key the page leaves alone is the browser's reload: told by whether the page took it, not by reloading
-      const taken = await B(pg, () => { const e = new KeyboardEvent('keydown', { code: 'F5', key: 'F5', bubbles: true, cancelable: true }); document.body.dispatchEvent(e); return e.defaultPrevented; });
-      let open = false; if (taken) { open = await pg.waitForSelector('#tellText', { timeout: 5000 }).then(() => true, () => false); await wait(400); await pg.fill('#tellText', 'the rope went through the wall'); await pg.click('#tellSend'); for (let i = 0; i < 40 && !sent; i++) await wait(100); }
-      const mode = await B(pg, () => __holdthat.state.mode); await ctx.close(); return { taken, open, mode, text: sent && sent.text, shot: sent && sent.shot ? sent.shot.length : 0, battle: sent && sent.meta && sent.meta.battle };
+      const taken = await B(pg, () => { const e = new KeyboardEvent('keydown', { code: 'F5', key: 'F5', bubbles: true, cancelable: true }); document.body.dispatchEvent(e); return e.defaultPrevented; }), out = { taken };
+      if (taken) {
+        await shown(pg, '#tellText'); out.open = await B(pg, () => ({ mode: __holdthat.state.mode, eyes: __holdthat.ownEyes, mics: window.__mics, under: document.getElementById('pause').hidden, wide: [...document.querySelectorAll('#tell .field')].every(f => f.getBoundingClientRect().right <= document.querySelector('#tell .plate').getBoundingClientRect().right) }));
+        await pg.keyboard.type('wrm the rope'); await pg.click('#tellRec'); await wait(900); await pg.keyboard.press('F5'); // sends while it still records: the voice goes along
+        await pg.waitForFunction(() => document.getElementById('tellNote').textContent.match(/Thank you|Saved/), null, { polling: 50, timeout: 10000 }).catch(() => { });
+        const r = sent || JSON.parse(await B(pg, () => window.__saved || 'null')); Object.assign(out, { text: r && r.text, shot: r && r.shot ? r.shot.length : 0, voice: r && r.voice ? r.voice.length : 0, battle: r && r.meta.battle, note: await B(pg, () => document.getElementById('tellNote').textContent), micOff: await B(pg, () => window.__mic.getTracks().every(t => t.readyState === 'ended')) });
+        if (way === 'file') await pg.keyboard.press('Escape'); await pg.waitForFunction(() => __holdthat.state.mode === 'pause', null, { polling: 50, timeout: 5000 }).catch(() => { }); out.after = await B(pg, () => [__holdthat.state.mode, document.getElementById('pause').hidden, document.getElementById('pauseTell').hidden]);
+        // a microphone allowed only after the report was sent is shut again at once
+        if (way === 'file') { await B(pg, () => { const was = navigator.mediaDevices.getUserMedia; navigator.mediaDevices.getUserMedia = () => new Promise(ok => { window.__allow = async () => ok(await was()); }); document.getElementById('pauseTell').click(); document.getElementById('tellText').value = 'late'; document.getElementById('tellRec').click(); document.getElementById('tellSend').click(); });
+          await pg.waitForFunction(() => /Saved/.test(document.getElementById('tellNote').textContent), null, { polling: 50, timeout: 5000 }).catch(() => { }); await B(pg, () => window.__allow()); await wait(200); out.late = await B(pg, () => [window.__mic.getTracks().every(t => t.readyState === 'ended'), document.getElementById('tellRecRow').classList.contains('live')]); }
+      } else { await B(pg, () => __holdthat.togglePause(true)); out.button = await B(pg, () => !document.getElementById('pauseTell').hidden); }
+      await ctx.close(); return out;
     };
-    const off = await told(false), on = await told(true);
-    check('tell us: with no inbox F5 stays the browser\'s; with one it opens over the battle and sends the words, the picture and the battle', !off.taken && on.taken && on.open && on.text === 'the rope went through the wall' && on.shot > 5000 && on.battle === 'tdm', { off, on });
+    const off = await told('none'), server = await told('server'), file = await told('file');
+    const good = r => r.taken && r.open.mode === 'tell' && r.open.eyes && r.open.under && r.open.wide && r.open.mics === 0 && r.text === 'wrm the rope' && r.shot > 5000 && r.voice > 500 && r.battle === 'tdm' && r.micOff && r.after[0] === 'pause' && !r.after[1] && !r.after[2];
+    check('tell us: with nowhere to send it F5 stays the browser\'s and the pause has no button', !off.taken && !off.button, off);
+    check('tell us: F5 opens it over the battle, the microphone waits for Record, and F5 again sends the words, the voice, the picture and the battle', good(server) && /Thank you/.test(server.note), server);
+    check('tell us: the desktop game saves the same report as a file and says its name', good(file) && /hold-that-report-x\.json/.test(file.note) && file.late[0] && !file.late[1], file);
   }
 
   /* ---------- the rename: a browser that holds saves under the old name (battleroom.*, to v0.21.0) opens with them under the new keys ---------- */

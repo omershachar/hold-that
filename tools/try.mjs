@@ -58,7 +58,7 @@ export function tryRoutes({ dir, dist, cases, names = [] }) {
 }
 export async function serve({ port, host, dir = DIR, dist = DIST, names = [] }) {
   if ([8790, 5174].includes(+port)) throw new Error('that port is the live game\'s');
-  const { createGameServer } = await import('../server/app.mjs'), { CASES } = await import('../src/sandbox/cases.js'), app = createGameServer({ dist }), own = app.server.listeners('request'), handle = tryRoutes({ dir, dist, cases: CASES.map(c => c.id), names });
+  const { createGameServer } = await import('../server/app.mjs'), { CASES } = await import('../src/sandbox/cases.js'), app = createGameServer({ dist, inbox: path.join(dir, 'inbox') }), own = app.server.listeners('request'), handle = tryRoutes({ dir, dist, cases: CASES.map(c => c.id), names });
   app.server.removeAllListeners('request'); app.server.on('request', (req, res) => { let done = false; try { done = handle(req, res); } catch { res.writeHead(400); res.end(); return; } if (!done) for (const f of own) f.call(app.server, req, res); });
   const a = await app.listen(port, host); return { app, port: a.port };
 }

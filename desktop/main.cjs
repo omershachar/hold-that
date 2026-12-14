@@ -51,6 +51,14 @@ let FEED_OK = false; try { const u = new URL(FEED); FEED_OK = u.protocol === 'ht
 // press is offered again). fetchUpdate starts the fetch: the page's press is the only thing that calls it
 let update = null, looked = false, fetchUpdate = null;
 ipcMain.handle('version', () => app.getVersion());
+// Tell us: the report becomes one file in Downloads, shown in its folder, for the player to send on. The page gives the words and never the place or the name:
+// what it holds is checked when it is read (tools/inbox.mjs), so here only that it is the game's page and no bigger than a report may be
+ipcMain.handle('report-save', (e, text) => {
+  if (!e.senderFrame || !e.senderFrame.url.startsWith(ORIGIN + '/') || typeof text !== 'string' || text.length > 2 * 1024 * 1024) return null;
+  const name = `hold-that-report-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.json`, file = path.join(app.getPath('downloads'), name);
+  try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text, { flag: 'wx' }); } catch { return null; }
+  shell.showItemInFolder(file); return name;
+});
 ipcMain.handle('update', () => update);
 // (the answer is the state after the press, so the page knows whether a fetch began)
 ipcMain.handle('update-get', () => { if (fetchUpdate && update && (update.state === 'out' || update.state === 'failed')) fetchUpdate(); return update; });
@@ -124,11 +132,12 @@ function carryOldSaves() {
 
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
-  // Electron grants a page every permission it asks for unless told otherwise. The game asks for none of these: a page
-  // that did (a bug, or anything that ever got into it) gets a refusal, not the microphone, the camera or the machine's devices
+  // Electron grants a page every permission it asks for unless told otherwise. The game asks for one of these, the microphone, when a player
+  // presses Record in Tell us: sound alone, for the game's own page. Anything else (a bug, or anything that ever got into it) gets a refusal, not the camera or the machine's devices
   const NEVER = new Set(['media', 'geolocation', 'notifications', 'midi', 'midiSysex', 'display-capture', 'clipboard-read', 'hid', 'serial', 'usb', 'idle-detection', 'openExternal', 'window-management', 'keyboardLock']);
-  session.defaultSession.setPermissionRequestHandler((wc, permission, done) => done(!NEVER.has(permission)));
-  session.defaultSession.setPermissionCheckHandler((wc, permission) => !NEVER.has(permission));
+  const ours = url => { try { const u = new URL(url); return `${u.protocol}//${u.host}` === ORIGIN; } catch { return false; } };
+  session.defaultSession.setPermissionRequestHandler((wc, permission, done, d) => done(!NEVER.has(permission) || (permission === 'media' && ours(d.requestingUrl) && !!d.mediaTypes && d.mediaTypes.length === 1 && d.mediaTypes[0] === 'audio')));
+  session.defaultSession.setPermissionCheckHandler((wc, permission, origin, d) => !NEVER.has(permission) || (permission === 'media' && ours(origin) && d.mediaType === 'audio'));
   protocol.handle('app', async req => {
     // the old address serves one empty page, for carryOldSaves, and nothing of the game
     if (!req.url.startsWith(ORIGIN + '/')) return new Response('<!doctype html><meta charset="utf-8"><title></title>', { status: req.url === OLD_ORIGIN + '/' ? 200 : 404, headers: { 'content-type': 'text/html', 'content-security-policy': "default-src 'none'" } });

@@ -20,7 +20,8 @@ import { fileURLToPath } from 'node:url';
 import { createRooms } from './rooms.mjs';
 import { createStatus, MIN_TOKEN, same } from './status.mjs';
 import { PROTOCOL } from '../src/net/protocol.js';
-import { cleanReport, reportId, briefOf, MAX_REPORT } from '../src/net/report.js';
+import { cleanReport, MAX_REPORT } from '../src/net/report.js';
+import { keepReport, INBOX_MB } from './inbox.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
@@ -62,7 +63,7 @@ const stamp = () => new Date().toISOString();
 
 export function createGameServer({
   dist = path.join(ROOT, 'dist'), multiplayer = true, diagnostics = false, logDir = path.join(ROOT, 'logs'), logMaxMb = 20, logStdout = false, logsToken = '',
-  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '',
+  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '', inboxMaxMb = INBOX_MB,
 } = {}) {
   if (inbox) inbox = path.resolve(inbox);
   const reportsBy = new Map(); // ip -> times of its last reports: five a ten minutes
@@ -131,13 +132,8 @@ export function createGameServer({
       if (res.writableEnded) return;
       let r; try { r = cleanReport(JSON.parse(Buffer.concat(parts).toString('utf8'))); } catch { } if (!r) return json(400, { error: 'not a report' });
       recent.push(now); reportsBy.set(ip, recent);
-      const id = reportId(), dir = path.join(inbox, id), bytes = d => Buffer.from(d.slice(d.indexOf(',') + 1), 'base64');
-      fs.mkdirSync(dir, { recursive: true });
-      if (r.shot) fs.writeFileSync(path.join(dir, 'shot.jpg'), bytes(r.shot)); if (r.voice) fs.writeFileSync(path.join(dir, 'voice.webm'), bytes(r.voice));
-      const { shot, voice, ...rest } = r;
-      fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify({ id, at: stamp(), ip, ...rest, shot: !!shot, voice: !!voice }, null, 2));
-      fs.writeFileSync(path.join(dir, 'brief.md'), briefOf(id, r));
-      fs.writeFileSync(path.join(dir, 'status.json'), JSON.stringify({ status: 'new' }));
+      let id; try { id = keepReport(inbox, r, { maxMb: inboxMaxMb }); } catch (e) { serverLog('report-failed', { why: e.code || e.message }); return json(500, { error: 'the report could not be kept' }); }
+      if (!id) return json(507, { error: 'the inbox is full' });
       serverLog('report', { id, kind: r.kind, name: r.name, text: (r.text || '(voice)').slice(0, 80), battle: r.meta.battle, map: r.meta.map });
       json(201, { id });
     });

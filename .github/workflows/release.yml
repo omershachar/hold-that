@@ -1,9 +1,9 @@
 name: Release
-# Push a tag like v0.4.0: builds the desktop installers on each OS, publishes the server image to GitHub's
+# Started by hand on a tag like v0.4.0: builds the desktop installers on each OS, publishes the server image to GitHub's
 # container registry, and creates a GitHub release with the installers attached, and beside them the files an update
 # feed is made of (latest.yml, latest-linux.yml, latest-mac.yml, the blockmaps): "Updates" in CONTRIBUTING.md.
 on:
-  push: { tags: ["v*"] }
+  workflow_dispatch: # by hand, on a tag: gh workflow run release.yml --ref v1.2.3. Not on the tag itself: the private repository's Actions budget does not cover it, and the installers are built here
 permissions: { contents: read }
 
 jobs:

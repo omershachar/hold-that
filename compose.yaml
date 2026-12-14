@@ -6,7 +6,7 @@ services:
       context: .
       args:
         GIT_COMMIT: ${GIT_COMMIT:-}   # the commit the status page names; mise run up sets it
-    image: hold-that:latest
+    image: ${HOLDTHAT_IMAGE:-hold-that}:latest   # another name, with another project and ports, is how rollback is tried without touching the live game
     ports:
       - "${PORT:-8790}:8790"
       - "${PORT2:-5174}:8790"      # the same game on the address the owner plays at (the sandbox preview moved to 5175)
@@ -20,8 +20,10 @@ services:
       MAX_ROOMS: ${MAX_ROOMS:-32}
       MAX_CLIENTS: ${MAX_CLIENTS:-256}
       LOG_MAX_MB: ${LOG_MAX_MB:-20}
+      INBOX_DIR: ${INBOX_DIR-/app/inbox}   # INBOX_DIR= in .env: the game offers no report
     volumes:
       - logs:/app/logs        # only written with DIAGNOSTICS=1
+      - ${INBOX:-./inbox}:/app/inbox   # players' reports (Tell us), read with mise run inbox. mise run up makes the folder, so it is yours and not root's
     restart: unless-stopped
     logging:
       driver: json-file

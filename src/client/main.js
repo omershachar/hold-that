@@ -61,7 +61,7 @@ import { placeCrates } from './cratedraw.js';
 import { armsState } from './cratepick.js';
 import { crateAt, hasCrates, looseNear, canPick, LOOSE, kitOf } from '../sim/index.js';
 import { renderLoose, addTake, vmTakeAt, render as drawFrame, canvas as glCanvas } from './render.js';
-import { toggleTell, tellAvailable, tellOn } from './tellpanel.js';
+import { initTell, openTell, closeTell, tellSend, tellOn } from './tellpanel.js';
 import { nearestGiant, setFigureLand } from './giantfig.js';
 import { giantFalloff } from './giantsound.js';
 import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from './juice.js';
@@ -113,12 +113,13 @@ const SBX = { scene: null, rec: null, feed: null, last: null };
 // the test room's frame log (trylog.js): only a build made for it has one (mise run try), so a released game measures nothing
 const FR = import.meta.env.VITE_TRY ? makeFrameLog() : null;
 // the picture is the one from your own eyes: in play, and frozen under the pause and whatever is opened from it (Settings, Help, the giants' menu over a fight). Your body is not drawn round them
-const ownEyes = () => state.mode === 'play' || state.mode === 'pause' || (state.mode === 'settings' && settingsReturn === 'pause') || (state.mode === 'help' && helpReturn === 'pause') || (state.mode === 'giants' && GI.over);
+const ownEyes = () => state.mode === 'play' || state.mode === 'pause' || (state.mode === 'settings' && settingsReturn === 'pause') || (state.mode === 'help' && helpReturn === 'pause') || state.mode === 'tell' || (state.mode === 'giants' && GI.over);
 const currentDef = () => battleDef(state.training ? 'train' : state.battle);
 // opts.online: { world, pilot } from the room server instead of a world of our own
 // a room a battle may be asked for by name: a development room (the Giants screen, the sandbox) or one of the menus' own (the title's Hull button)
 const roomOpt = m => Object.hasOwn(DEV_MAPS, m) || Object.hasOwn(MAPS, m);
 function startBattle(n, opts = {}) {
+  if (state.mode === 'tell') closeTell(); // a battle begun over the form (the test room's keys): its microphone goes off with it
   lkStop(); // a replay of the last battle's last freeze gives its world back first
   if (world && world.sandbox && world !== opts.world) sandboxReset(world); // the numbers a sandbox's rule ops wrote go back before anything else is built
   if (!opts.world) { SBX.scene = null; SBX.rec = null; SBX.feed = null; } if (FR) FR.clear();
@@ -941,15 +942,20 @@ function damageDir(from) {
 }
 
 /* ================= input ================= */
-const tellCtx = () => ({ world, side: mySide(), online: state.online, room: net && net.room ? net.room.code || '' : '', version: __APP_VERSION__, branch: import.meta.env.VITE_BRANCH || 'main',
-  shoot: () => { drawFrame(); return glCanvas.toDataURL('image/jpeg', 0.7); } }); // drawn again and read in the same task, so the picture is the frame, not a cleared buffer
-tellAvailable();
+// Tell us: the picture is taken before anything covers the battle, and drawn again in the same task it is read in, or the canvas is already cleared
+function tellUs() {
+  if (!tellOn() || state.watching || (state.mode !== 'play' && state.mode !== 'pause')) return;
+  drawFrame(); openTell({ canvas: glCanvas, world, side: mySide(), online: state.online, room: net && net.room ? net.room.code || '' : '' });
+  if (state.mode === 'play') togglePause(true); state.mode = 'tell'; showOnly('tell'); if (!isTouch) $('tellText').focus();
+}
+initTell({ version: __APP_VERSION__, ready: () => { $('pauseTell').hidden = !tellOn() || state.watching; }, closed: () => { if (state.mode === 'tell') { state.mode = 'pause'; showOnly('pause'); } } });
 const ORDER_ACTIONS = ['follow', 'hold', 'gate', 'spread', 'lock'];
 const typing = e => e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA');
 window.addEventListener('keydown', e => {
   setPadMode(false);
-  // Tell us: F5 over a battle (instead of reloading it) takes the picture, starts the microphone and opens the report; F5 again sends
-  if (e.code === 'F5' && tellOn() && !e.repeat && !e.ctrlKey && (state.mode === 'play' || state.mode === 'pause') && !typing(e)) { e.preventDefault(); toggleTell(tellCtx); return; }
+  // Tell us: F5 over a battle (instead of reloading it) opens the report, and again sends it. While it is open every other key is the form's
+  if (e.code === 'F5' && tellOn() && !e.ctrlKey && (state.mode === 'play' || state.mode === 'pause' || state.mode === 'tell') && !state.watching) { e.preventDefault(); if (!e.repeat) { if (state.mode === 'tell') tellSend(); else tellUs(); } return; }
+  if (state.mode === 'tell') { if (e.code === 'Escape' && !e.repeat) closeTell(); return; }
   if (typing(e)) { if (e.code === 'Escape' && state.mode === 'settings' && !e.repeat) { e.target.blur(); closeSettings(); } return; } // the lobby's fields, a slider, a preset's name: Esc still backs out of Settings
   if (e.code === KEY.tune && !e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat) { e.preventDefault(); toggleTune(); return; } // the tuning panel (F2 unless rebound)
   if (e.code === 'Escape' && TP.open && !e.repeat) { TP.close(); return; }
@@ -1167,7 +1173,7 @@ function padPlay(b, hit, rel, dt) {
   if (hit(8)) { if (cardUp()) closeHelp(); else openHelp('play'); } else if (hit(9)) togglePause(true);
 }
 /* the menus on a pad: the d-pad or left stick walks the buttons of the screen on show, A presses the lit one, B goes back, the right stick scrolls */
-const PAD_BACK = { tune: ['tuneClose'], modes: ['modesBack'], giants: ['giantsKeep', 'giantsBack'], settings: ['settingsClose'], help: ['helpClose'], news: ['newsClose'], pause: ['resumeBtn'], end: ['menuBtn'], mp: ['mpBack', 'mpDisconnect', 'mpLeave'] };
+const PAD_BACK = { tune: ['tuneClose'], modes: ['modesBack'], giants: ['giantsKeep', 'giantsBack'], settings: ['settingsClose'], help: ['helpClose'], news: ['newsClose'], pause: ['resumeBtn'], tell: ['tellClose'], end: ['menuBtn'], mp: ['mpBack', 'mpDisconnect', 'mpLeave'] };
 const padMenuAt = { screen: null, t: 0, i: -1, dir: '', next: 0 };
 const shown = e => e.getClientRects().length > 0 && !e.disabled && (e.tagName === 'SUMMARY' || !e.closest('details:not([open])'));
 function padItems(root) { return [...root.querySelectorAll('button,summary,input')].filter(shown); }
@@ -2166,7 +2172,7 @@ function restartOnSpot() {
 const sceneRecording = () => sbxOn() && SBX.rec ? recording(SBX.scene, SBX.rec, sbxWorld(), stateHash) : null;
 
 /* ================= screens ================= */
-const screens = ['title', 'modes', 'pause', 'end', 'settings', 'mp', 'giants', 'help', 'news'];
+const screens = ['title', 'modes', 'pause', 'tell', 'end', 'settings', 'mp', 'giants', 'help', 'news'];
 // the title arrives with Play lit, so Enter, Space or the pad's A starts a battle; its menu rises in unless the motion setting is off
 function showOnly(id) {
   // a giants' fight that ended on your first death: its menu, not the end screen. Any other end of one offers the menu
@@ -2177,7 +2183,7 @@ function togglePause(force) {
   state.paused = force === undefined ? !state.paused : force; releaseTouch();
   state.mode = state.paused ? 'pause' : 'play'; P.charge = null; P.bladeHold = null; keys.clear(); tuckUp(); P.lineAim = null; P.markS = null; // the rope's mark is looked up afresh on resume
   { const eye = document.querySelector('#pause .eyebrow'), w = state.watching; eye.textContent = w ? WORDS.pause.eyebrowWatching : WORDS.pause.eyebrow; eye.hidden = !eye.textContent; document.querySelector('#pause h2').textContent = w ? WORDS.pause.headingWatching : WORDS.pause.heading; }
-  $('quitBtn').textContent = state.watching || state.online ? WORDS.pause.leaveRoom : WORDS.pause.leave;
+  $('pauseTell').hidden = !tellOn() || state.watching; $('quitBtn').textContent = state.watching || state.online ? WORDS.pause.leaveRoom : WORDS.pause.leave;
   $('pauseGiants').hidden = !(state.giantsGame && GI.shown); // the giants' menu, once it has been seen
   $('restartBtn').hidden = state.online || (state.watching && seatWas == null); // restart: a battle of your own only
   $('pauseLine').textContent = state.watching ? say(WORDS.pause.watching, {}, isTouch ? 'touch' : 'key') : state.online ? WORDS.pause.online : WORDS.pause.alone;
@@ -2188,7 +2194,7 @@ function togglePause(force) {
   if (!state.paused && !isTouch && !P.dragLook && !document.pointerLockElement && !input.pad && !state.watching) $('lockhint').hidden = false;
 }
 // an online battle does not wait for the player: back out of whatever is open over it, as Esc would
-function closeBattleMenus() { if (state.mode === 'settings') { bindingAction = null; closeSettings(); } if (state.mode === 'help') closeHelp(); if (state.mode === 'pause') togglePause(false); }
+function closeBattleMenus() { if (state.mode === 'settings') { bindingAction = null; closeSettings(); } if (state.mode === 'help') closeHelp(); if (state.mode === 'tell') closeTell(); if (state.mode === 'pause') togglePause(false); }
 function toggleMute() { const m = Audio.toggleMute(); $('mute').textContent = $('pauseSound').textContent = m ? WORDS.sound.off : WORDS.sound.on; }
 $('mute').addEventListener('click', toggleMute);
 $('pauseSound').hidden = !isTouch; $('pauseSound').addEventListener('click', () => { toggleMute(); Audio.click(); }); // #mute has no room on a phone's battle screen
@@ -2224,6 +2230,7 @@ $('practiceBtn').addEventListener('click', () => { Audio.init(); Audio.click(); 
 $('helpBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openHelp('title'); });
 $('restartBtn').addEventListener('click', () => { Audio.click(); restartOnSpot(); });
 $('pauseHelp').addEventListener('click', () => { Audio.click(); openHelp('pause'); });
+$('pauseTell').addEventListener('click', () => { Audio.click(); tellUs(); });
 $('helpClose').addEventListener('click', () => { Audio.click(); closeHelp(); });
 $('newsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openNews(); });
 $('newsClose').addEventListener('click', () => { Audio.click(); closeNews(); });

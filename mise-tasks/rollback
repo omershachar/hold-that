@@ -2,10 +2,13 @@
 #MISE description="Put a kept image back live: the newest, or the version you name"
 #USAGE arg "[version]" help="For example 0.9.0"
 set -euo pipefail
-kept=$(docker images --format '{{.Tag}}' hold-that | grep -E '^v.*-backup$' | sort -V || true)
+image="${HOLDTHAT_IMAGE:-hold-that}"
+kept=$(docker images --format '{{.Tag}}' "$image" | grep -E '^v.*-backup$' | sort -V || true)
 v="${usage_version:-}"; tag="v${v#v}-backup"; [ -n "$v" ] || tag=$(printf '%s\n' "$kept" | tail -1)
 [ -n "$tag" ] || { echo "no kept image to go back to" >&2; exit 1; }
 printf '%s\n' "$kept" | grep -qx "$tag" || { printf 'no such image. Kept:\n%s\n' "$kept" >&2; exit 1; }
-docker tag "hold-that:$tag" hold-that:latest
+docker tag "$image:$tag" "$image:latest"
 docker compose up -d --no-build --remove-orphans
-echo "live: hold-that:$tag"; node tools/host.mjs
+port="${PORT:-8790}"; want="${tag#v}"; want="${want%-backup}"
+for _ in $(seq 60); do curl -sf -m 2 "http://localhost:$port/api/info" | grep -q "\"version\":\"$want\"" && { echo "live: $image:$tag"; exec node tools/host.mjs; }; sleep 1; done
+echo "the server did not come up as v$want. mise run logs shows why" >&2; exit 1

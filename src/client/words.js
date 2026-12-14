@@ -183,6 +183,17 @@ export const WORDS = {
     alone: 'The battle waits for you.',
     restart: 'Restart',
   },
+  // Tell us (F5, or the pause's button): a player reports a bug or an idea. With a server behind the page it is sent; in the desktop game it is saved as a file they pass on
+  tell: {
+    open: 'Tell us', heading: 'Tell us', kinds: { bug: 'Bug', idea: 'Idea', other: 'Other' }, text: 'What happened?', picture: 'The battle as you saw it',
+    record: 'Record', stop: 'Stop', again: 'Record again', live: ({ s = 0 } = {}) => `Recording, ${s} s`, kept: ({ s = 0 } = {}) => `${s} s recorded`, noMic: 'No microphone. Type it instead.',
+    who: 'Your name', name: 'Name', contact: 'How to reach you',
+    send: 'Send', save: 'Save', close: 'Back',
+    note: 'The developer gets your words, your voice and this picture.', noteFile: 'Saves one file. Send it to the developer: your words, your voice, this picture.',
+    empty: 'Type or record something first.', sending: 'Sending…', sent: 'Sent. Thank you.', saved: ({ file = '' } = {}) => `Saved: ${file}. Now send us that file.`,
+    failed: 'Not sent. Try again.', full: 'Not sent: the inbox is full.', often: 'Not sent: wait a few minutes.', notSaved: 'Not saved. Try again.',
+    mine: 'Your reports', status: { new: 'received', working: 'being worked on', asked: 'a question for you', 'in-review': 'nearly done', playable: 'ready to try', merged: 'in the game', declined: 'closed' },
+  },
   // the Launch Room: a step is its title (t) and what to do (s). a: min (the slowest swing), whipMin, whipWindow, round (the room)
   // the first flight: a new player's first Play. A step is a title of at most four words (t) and one line of at most 60 characters that begins with the control (s);
   // ready stands for a moment before the fight starts; skip names what skips it

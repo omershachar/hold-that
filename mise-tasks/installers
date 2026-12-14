@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+#MISE description="Build the Linux and Windows installers of this version here and try them: the packed Linux app plays, the Windows one installs and uninstalls under Wine. --publish puts the Windows installer on this version's GitHub release. About five minutes"
+#USAGE flag "--no-build" help="Try the installers already in desktop/release"
+#USAGE flag "--publish" help="Then make the GitHub release of the tag v<version>, with the notes of What's new"
+set -euo pipefail
+v=$(node -p "require('./package.json').version"); rel=desktop/release; exe="$PWD/$rel/HoldThat-$v-win-x64.exe"
+if [ "${usage_publish:-false}" = true ]; then
+  [ "${usage_no_build:-false}" != true ] || { echo "to publish, build: what lies in desktop/release may be another commit's" >&2; exit 1; }
+  [ "$(git rev-parse HEAD)" = "$(git rev-parse -q --verify "v$v^{commit}")" ] && [ -z "$(git status --porcelain)" ] || { echo "to publish, be on the tag v$v with nothing uncommitted" >&2; exit 1; }
+fi
+tmp=$(mktemp -d -t holdthat-inst-XXXXXX); export WINEPREFIX="$tmp/wine" WINEDEBUG=-all
+trap 'wineserver -k 2>/dev/null || true; rm -rf "$tmp"' EXIT
+if [ "${usage_no_build:-false}" != true ]; then
+  npm run build >"$tmp/build.log" 2>&1 || { cat "$tmp/build.log"; exit 1; }
+  (cd desktop && xvfb-run -a npm run dist -- --linux --win) >"$tmp/dist.log" 2>&1 || { tail -40 "$tmp/dist.log"; exit 1; }
+fi
+[ -f "$exe" ] || { echo "no $exe" >&2; exit 1; }
+# a folder of its own for the settings: the app's saves on this machine are not the check's
+XDG_CONFIG_HOME="$tmp/config" APP_EXE="$PWD/$rel/linux-unpacked/hold-that" timeout 200 xvfb-run -a node tools/desktop-check.cjs 2>/dev/null | tail -1 | grep -q '"ok":true' || { echo "FAIL  the packed Linux app does not start and play" >&2; exit 1; }
+echo "ok    the packed Linux app starts and plays"
+mkdir -p "$WINEPREFIX"; timeout 200 xvfb-run -a sh -c 'wineboot -i; wineserver -w' >/dev/null 2>&1 || true
+# the installer asks PowerShell whether the game is running. Wine's is an empty program that says yes to everything, and the install gives up; without it the installer asks another way
+find "$WINEPREFIX" -iname powershell.exe -delete
+timeout 300 xvfb-run -a sh -c 'wine "$1" /S; e=$?; wineserver -w; exit $e' _ "$exe" >/dev/null 2>&1 || { echo "FAIL  the Windows installer gave up" >&2; exit 1; }
+count() { find "$WINEPREFIX/drive_c" -name "$1" | wc -l; }
+app=$(find "$WINEPREFIX/drive_c" -name "Hold That.exe" | head -1)
+[ -n "$app" ] && [ "$(count 'Hold That.lnk')" = 2 ] || { echo "FAIL  the Windows installer left no game, or not its two shortcuts" >&2; exit 1; }
+cmp -s "$(dirname "$app")/resources/app.asar" "$rel/win-unpacked/resources/app.asar" || { echo "FAIL  what was installed is not what was built" >&2; exit 1; }
+echo "ok    the Windows installer puts the game in, with its two shortcuts"
+un=$(find "$WINEPREFIX/drive_c" -name "Uninstall Hold That.exe" | head -1)
+timeout 200 xvfb-run -a sh -c 'wine "$1" /S /currentuser; wineserver -w' _ "$un" >/dev/null 2>&1 || true
+[ "$(count 'Hold That.exe')" = 0 ] && [ "$(count 'Hold That.lnk')" = 0 ] || { echo "FAIL  the uninstaller left the game or a shortcut" >&2; exit 1; }
+echo "ok    the uninstaller takes both away"
+echo "Not tried: a real Windows. Wine only shows that the installer does its work."
+if [ "${usage_publish:-false}" = true ]; then
+  node tools/release-notes.mjs "$v" >"$tmp/notes.md"
+  gh release create "v$v" "$exe" --title "Hold That v$v" --notes-file "$tmp/notes.md" --verify-tag
+fi

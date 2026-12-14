@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+#MISE description="What players reported from inside the game (Tell us): list them, show one, write its voice note down, file one a player sent you"
+#USAGE arg "[args]…" help="list | add <file> | show <id> | hear <id> [language] | ask <id> \"question\" | status <id> <status>" var=#true
+set -euo pipefail
+# the live game's reports are in the main checkout, whichever checkout this runs in, or where INBOX in its .env puts them, as compose.yaml reads it
+# (INBOX_DIR there is the folder inside the container, not this one)
+main=$(git worktree list --porcelain | head -1 | cut -d' ' -f2-); at="${INBOX:-$(sed -n 's/^INBOX=//p' "$main/.env" 2>/dev/null | tail -n 1)}"; at="${at:-inbox}"
+case "$at" in /*) ;; *) at="$main/$at" ;; esac; export INBOX_DIR="$at"
+exec node tools/inbox.mjs "$@"

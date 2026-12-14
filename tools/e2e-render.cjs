@@ -73,6 +73,8 @@ async function renderChecks({ browser, url, check, watch }) {
     await ctx.addInitScript(() => localStorage.setItem('hold-that.settings', JSON.stringify({ quality: 0 }))); await ctx.addInitScript(clocked, hz);
     const page = await ctx.newPage(); watch(page); await page.goto(url); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 90000 });
     const read = () => page.evaluate(() => ({ clock: __clock, n: __n, drawn: __holdthat.renderer.info.render.frame, sim: __holdthat.world.time, fps: __holdthat.fps, attract: __holdthat.state.attract }));
+    // the battle behind the title starts a moment after the page is up, in real time, while this clock runs on: read from when it moves
+    await page.waitForFunction(() => __holdthat.world.time > 0.1, null, { polling: 50, timeout: 60000 });
     const a = await read(); await page.waitForFunction(end => __clock >= end, a.clock + seconds * 1000, { polling: 250, timeout: 300000 }); const e = await read(); await ctx.close(); const s = (e.clock - a.clock) / 1000;
     return { hz, display: +((e.n - a.n) / s).toFixed(1), drawn: +((e.drawn - a.drawn) / s).toFixed(1), simPerSecond: +((e.sim - a.sim) / s).toFixed(2), fps: +e.fps.toFixed(1), attract: e.attract }; };
   const phones = []; for (const hz of [60, 120, 30]) phones.push(await rates(true, hz, 2.5));

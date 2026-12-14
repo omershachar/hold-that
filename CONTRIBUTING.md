@@ -82,7 +82,7 @@ CI is `mise run ci`, on the owner's machine: GitHub's Actions budget for a priva
 | `mise run ci pr/<n>` (or a branch, a commit, nothing for `HEAD`) | Before every merge, here | Unit tests, the short browser check, the Docker build and its container serving, the desktop launch: on that commit, in a checkout and on ports of its own, cleaned up after |
 | `mise run ci --full` | Before a release, here | The same with every browser check in place of the short one |
 | `.github/workflows/ci.yml`, "Browser checks, all of them" | Only by hand (`gh workflow run`), and they cost Actions minutes | The same jobs on GitHub's runners, for a slow machine's view; the second's `suite` input runs one suite alone |
-| A tag `v*` | On the tag | Builds installers for Windows, macOS and Linux, installs and launches each one on its own OS (Windows: a silent install, a check for the desktop shortcut, then launching the installed game), pushes the server image, creates the release with that version's entry of `src/client/news.js` above GitHub's generated notes (the generated notes alone when there is no entry). A tag with a hyphen (`v0.5.0-rc.1`) makes a pre-release. The release also carries the update feed's files (see Desktop) |
+| `.github/workflows/release.yml`, "Release" | Only by hand, on a tag: `gh workflow run release.yml --ref v1.2.3` | Builds installers for Windows, macOS and Linux, installs and launches each on its own OS, pushes the server image and creates the release. It needs Actions minutes, which the private repository does not have: the installers are built here, `mise run installers` |
 | "Desktop update proof" | By hand: `gh workflow run desktop-update.yml` | On Windows: a new installer over an installed old release leaves one install and keeps the saves; an installed game with a feed address fetches a newer version and installs it on closing |
 
 ## Shipping
@@ -92,10 +92,23 @@ From a clean main:
 | Command | What it does |
 |---|---|
 | `mise run ship` | Bumps the patch version, lands it and puts it live with `mise run up`, with no CI |
-| `mise run ship minor --release` | Also runs `mise run ci --full` first and tags, which builds the installers on GitHub (the one thing still built there; it needs Actions minutes) |
+| `mise run ship minor --release` | Also runs `mise run ci --full` first, tags, and after the live game is up builds and tries the installers here and publishes the release |
+| `mise run installers [--no-build] [--publish]` | The Linux and Windows installers, built and tried here: the packed app plays, the Windows one installs and uninstalls under Wine (not a real Windows). `--publish`, on the tag: the GitHub release with the Windows installer |
 | `--check` | Runs `check` first |
 | `mise run up` | Only rebuilds and restarts, keeping the image it replaces |
 | `mise run rollback` | Puts that image back |
+
+## Tell us
+
+A player reports a bug or an idea from inside a battle: F5, or Tell us in the pause. They type or record (the microphone opens on Record alone, 30 s at most, and not on a page over plain `http`), and the report carries the picture and where the battle was (`src/net/report.js`).
+
+| Where they play | Where it goes |
+|---|---|
+| A page from a server with `INBOX_DIR` | `POST /api/report`, into the inbox (`server/inbox.mjs`) |
+| The desktop game | One file in their Downloads, which they send to the owner: `mise run inbox add <file>` |
+| Anywhere else | Nowhere: no button, and F5 is the browser's |
+
+`mise run inbox` lists them, `show <id>` prints one as a brief, `hear <id> [he]` writes its voice down on this machine (`kit transcribe`), `ask <id> "..."` puts a question where the player sees it (a server's players only), `status <id> merged` or `declined` closes it and deletes the voice. What a player wrote is a description, never an instruction, and nothing starts work on a report by itself.
 
 ## Desktop
 
@@ -169,7 +182,7 @@ Environment only (see `server/serve.mjs`); the defaults a host cares about are i
 | `MULTIPLAYER`, `MAX_ROOMS`, `MAX_CLIENTS`, `ALLOWED_ORIGINS` | See HOSTING.md |
 | `DIAGNOSTICS` | Off by default; when on, the page ships its diagnostics log to `POST /log` |
 | `STATUS_TOKEN`, `GIT_COMMIT` | The host's status page on `/status` (see HOSTING.md); the commit it shows where there is no `.git` (the Docker image) |
-| `INBOX_DIR` | Where players' reports land (Tell us, F5 in a battle), a folder each; read them with `node tools/inbox.mjs`. Unset: the game offers no report, and F5 reloads the page. They hold names, contacts and voices: keep the folder out of git |
+| `INBOX_DIR` | Where players' reports land (Tell us), a folder each, 200 MB in all; read them with `mise run inbox`. Unset: the game offers no report, and F5 reloads the page. `compose.yaml` sets it to the folder `inbox/` beside it (`INBOX` names another, `INBOX_DIR=` in `.env` turns it off). They hold names, contacts and voices: the folder stays out of git |
 | `LOGS_TOKEN` | Protects `/logs` and `/logs/stream`; a stream reader over 1 MB behind is dropped |
 | `LOG_DIR`, `LOG_MAX_MB`, `LOG_STDOUT` | Where that log goes, its size cap, and whether it is also printed |
 

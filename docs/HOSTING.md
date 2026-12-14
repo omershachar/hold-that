@@ -74,6 +74,7 @@ Put them in a file named `.env` next to `compose.yaml` (git ignores it), then `m
 | `MAX_ROOMS`, `MAX_CLIENTS` | `32`, `256` | Caps for the whole server |
 | `ALLOWED_ORIGINS` | empty: any | Comma-separated page origins that may connect |
 | `STATUS_TOKEN` | made by `mise run up` | The key of the host's status page on `/status`. `mise run up` makes it once, keeps it in `.env` (mode 600) and never prints it; `mise run status` in a terminal prints the link with it. Your own must be at least 16 characters, or the page stays off. A line `STATUS_TOKEN=` with nothing after it keeps the page off |
+| `INBOX`, `INBOX_DIR` | `./inbox`, on | Where players' reports land (Tell us): their words, a picture, and a name, a contact and a voice note if they gave them. Read them with `mise run inbox`. `INBOX` names another folder; `INBOX_DIR=` turns reports off. Through `mise run share` every player arrives from one address, so the five reports in ten minutes are for all of them together |
 | `DIAGNOSTICS`, `LOGS_TOKEN` | `0`, empty | The page's own diagnostics log; see "Server settings" in [CONTRIBUTING.md](../CONTRIBUTING.md) |
 
 ## For a script or an AI agent

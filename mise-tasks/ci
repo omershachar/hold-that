@@ -8,7 +8,9 @@ set -uo pipefail
 main=$(git worktree list --porcelain | head -1 | cut -d' ' -f2-)
 ref=${usage_ref:-HEAD}; port=$usage_port; cport=$((port + 1))
 [ "$port" = 8790 ] || [ "$cport" = 8790 ] && { echo "8790 is the live game: another port" >&2; exit 2; }
-case "$ref" in pr/*) n=${ref#pr/}; timeout 60 git fetch -q origin "pull/$n/head" || { echo "no pull request $n" >&2; exit 2; }; sha=$(git rev-parse FETCH_HEAD) ;;
+# GitHub's pull/<n>/head lags a push by a while: the head commit is asked for by name, so what is tested is what would be merged
+case "$ref" in pr/*) n=${ref#pr/}; sha=$(timeout 60 gh pr view "$n" --json headRefOid --jq .headRefOid) || { echo "no pull request $n" >&2; exit 2; }
+    git cat-file -e "$sha^{commit}" 2>/dev/null || timeout 60 git fetch -q origin "$sha" || { echo "could not fetch $sha, the head of pull request $n" >&2; exit 2; } ;;
   *) sha=$(git rev-parse --verify -q "$ref^{commit}") || { echo "no such ref: $ref" >&2; exit 2; } ;; esac
 # a checkout of its own, of exactly that commit: what is not committed is not what CI would see
 dir=$(mktemp -d -t holdthat-ci-XXXXXX); tag="hold-that:ci-${sha:0:12}"; box="holdthat-ci-${sha:0:12}"; server=
@@ -33,7 +35,7 @@ tests() {
   kill "$server" 2>/dev/null; server=; return "$r"
 }
 image() {
-  timeout 1200 docker build -q -t "$tag" . >docker.log 2>&1 || { tail -40 docker.log; return 1; }
+  timeout 1200 docker build --progress=plain -t "$tag" . >docker.log 2>&1 || { grep -aE '^#[0-9]+ [0-9.]+ +(not ok|# (pass|fail)|error:)' docker.log; tail -15 docker.log; return 1; } # which test failed, then how the build ended
   docker run -d --name "$box" -p "127.0.0.1:$cport:8790" "$tag" >/dev/null || return 1
   local up=1; for _ in $(seq 30); do curl -sf "http://127.0.0.1:$cport/api/info" && { up=0; echo; break; }; sleep 1; done; [ "$up" = 0 ] || { docker logs "$box" 2>&1 | tail -20; return 1; }
   curl -sf "http://127.0.0.1:$cport/" | grep -q '<title>Hold That</title>'

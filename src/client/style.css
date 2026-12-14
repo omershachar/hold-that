@@ -1269,15 +1269,14 @@ body.touch .tunebox .tk input{min-height:40px}
 .tunebox .tc-link{min-height:26px;padding:3px 8px}
 #tune .tune-sets{margin-top:var(--sp-3)}
 
-/* Tell us (F5): the report panel over the battle */
-#tell .tell-card{position:fixed;inset:auto 50% 50% auto;transform:translate(50%,50%);width:min(720px,94vw);background:rgba(10,16,24,.94);color:#e8f0f6;border:1px solid rgba(160,200,230,.25);border-radius:12px;padding:14px 16px;z-index:60;font:15px/1.4 system-ui,sans-serif;box-shadow:0 20px 60px rgba(0,0,0,.5)}
-#tell .tell-head{display:flex;gap:12px;align-items:baseline;margin-bottom:10px}#tell .tell-head b{font-size:20px}#tell .tell-head span{opacity:.7;font-size:13px}
-#tell .tell-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}@media(max-width:600px){#tell .tell-body{grid-template-columns:1fr}}
-#tell .tell-shot{width:100%;border-radius:8px;aspect-ratio:16/9;object-fit:cover;background:#000}#tell .tell-shot.none{display:grid;place-items:center;opacity:.5}
-#tell .tell-side{display:flex;flex-direction:column;gap:8px}#tell .tell-kinds{display:flex;gap:6px}
-#tell button{min-height:36px;padding:0 14px;border-radius:8px;border:1px solid rgba(160,200,230,.3);background:transparent;color:inherit;font:inherit;cursor:pointer}#tell button.on,#tell button.go{background:#5cc8ff;color:#04121d;border-color:#5cc8ff}
-#tell .tell-rec{display:flex;align-items:center;gap:8px;font-size:14px}#tell .tell-rec i{width:10px;height:10px;border-radius:50%;background:#56606a}#tell .tell-rec.live i{background:#ff4d5e;animation:tellpulse 1s infinite}#tell .tell-rec button{margin-left:auto}
-@keyframes tellpulse{50%{opacity:.3}}@media(prefers-reduced-motion:reduce){#tell .tell-rec.live i{animation:none}}
-#tell textarea,#tell input{width:100%;font:16px system-ui,sans-serif;background:rgba(255,255,255,.06);color:inherit;border:1px solid rgba(160,200,230,.25);border-radius:8px;padding:8px}#tell textarea{min-height:76px;resize:vertical}
-#tell .tell-who{display:grid;grid-template-columns:1fr 1.4fr;gap:6px}#tell .tell-foot{display:flex;gap:8px;align-items:center;margin-top:12px}#tell .tell-foot span{flex:1;font-size:13px;opacity:.8}
-#tell .tell-mine{margin-top:10px;font-size:13px;opacity:.85;border-top:1px solid rgba(160,200,230,.15);padding-top:8px}#tell .tell-q{color:#ffd36a;margin-left:12px}
+/* Tell us: a bug or an idea from inside a battle (tellpanel.js) */
+.tell-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--sp-4)}
+#tellShot{width:100%;aspect-ratio:16/9;object-fit:cover;border:1px solid var(--line);background:var(--well)}
+.tell-side{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-2)}
+.tell-side .field{width:100%;font-size:16px/* off-scale: a phone zooms the page into anything smaller */}.tell-side textarea{resize:vertical;min-height:88px}
+.tell-side details{width:100%}.tell-side summary{cursor:pointer;color:var(--dim)}.tell-side details .field{margin-top:var(--sp-2)}
+.tell-rec{display:flex;align-items:center;gap:var(--sp-3)}.tell-rec[hidden]{display:none}.tell-rec .small-note{margin:0}
+.tell-rec.live .btn{border-color:var(--enemy)}
+#tellMine:empty{display:none}
+#tellNote{flex:1 1 220px;align-self:center;margin:0;overflow-wrap:anywhere}
+@media (max-width:640px){.tell-grid{grid-template-columns:minmax(0,1fr)}#tellShot{max-height:30vh}}

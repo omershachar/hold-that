@@ -200,9 +200,9 @@ Imported from `src/sim/index.js` and nowhere behind it. 60 Hz, seeded, determini
 |---|---|
 | `GET /` and static files | The built game from `dist/` |
 | `GET /healthz` | `200 ok` |
-| `GET /api/info` | `{ name, version, protocol, multiplayer, diagnostics, rooms, clients }`. `rooms` and `clients` are counts, present when multiplayer is on |
+| `GET /api/info` | `{ name, version, protocol, multiplayer, diagnostics, inbox, rooms, clients }`. `inbox`: the server takes players' reports. `rooms` and `clients` are counts, present when multiplayer is on |
 | `GET /status`, `GET /api/status` | The host's status page and its JSON. Only with `STATUS_TOKEN` set, and only with `?token=`, its cookie, or `Authorization: Bearer`; otherwise 404 |
-| `POST /api/report`, `GET /api/report/<id>` | A player's report from inside a battle (F5: words or a voice note, a picture, the battle around it), and what became of it. Only with `INBOX_DIR` set; five a ten minutes from one address |
+| `POST /api/report`, `GET /api/report/<id>` | A player's report from inside a battle (F5: words or a voice note, a picture, the battle around it), and what became of it. Only with `INBOX_DIR` set; five a ten minutes from one address (429), 200 MB in all (507) |
 | `POST /log` | The page's diagnostics log. Only with `DIAGNOSTICS=1` |
 | `GET /logs?n=300`, `GET /logs/stream` | The last lines of that log, or a live stream of it. Only with `DIAGNOSTICS=1`; with `LOGS_TOKEN` set they need `?token=` or `Authorization: Bearer` |
 
