@@ -3,6 +3,12 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.31.0', date: '2026-12-15', items: [
+    'Give your soldiers orders by voice: hold K and say it. Turn it on in Settings, Voice.',
+    'Your own words for every order. Say "dig in" instead of "hold that star" if you like.',
+    'Heard on your own machine and sent nowhere. Or choose Your own and use the speech tool you already have.',
+    'The last freeze plays again even when the battle ended long after it.',
+  ] },
   { v: '0.30.0', date: '2026-12-15', items: [
     'The last freeze of a battle always plays again, and keeps playing quietly behind the end screen.',
     'A cleaner end screen, see-through over the battle. Watch again and save the clip are two small buttons.',
