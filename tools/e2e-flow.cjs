@@ -74,6 +74,9 @@ async function flowChecks({ browser, check, watch }) {
     // (a press in the replay's first 350 ms is taken for one left over from the battle)
     await wait(500); await page.keyboard.press('KeyK'); const skipped = await until(page, () => __holdthat.state.mode === 'end'), b = await read(page);
     check('flow: a key during the replay skips it to the end screen, on the battle\'s own world with your suit in it again, and the screen offers Watch again', skipped && !b.playing && !b.mirror && b.player === 'own' && b.end && !b.replay && b.row && b.btn === WORDS_.again, { skipped, ...b });
+    // behind the end screen the replay goes on by itself, silent, and the debug hook still sees the battle's own world; the debrief is there, and a press on the screen gives the battle back first
+    const behind = await until(page, () => __holdthat.replay.behind, 5000), bh = await page.evaluate(() => ({ playing: __holdthat.replay.playing, own: !!__holdthat.player && !__holdthat.world.replay, mode: __holdthat.state.mode, debrief: !document.getElementById('debrief').hidden, tiles: document.querySelectorAll('#dbTiles .db-tile').length, read: document.querySelectorAll('#dbRead li').length }));
+    check('flow: the replay loops behind the end screen, under a debrief of the battle, and the hook still reads the battle\'s own world', behind && !bh.playing && bh.own && bh.mode === 'end' && bh.debrief && bh.tiles >= 4 && bh.read >= 1, { behind, ...bh });
     await page.click('#end #replayBtn'); const again = await until(page, () => __holdthat.state.mode === 'replay'), c = await read(page);
     await wait(500); await page.mouse.click(640, 300); const clicked = await until(page, () => __holdthat.state.mode === 'end'), d = await read(page);
     check('flow: Watch again on the end screen plays the same replay again, and a click skips it back to the end screen', again && c.playing && c.replay && !c.end && c.tag === a.tag && c.line === a.line && clicked && d.end && !d.replay && !d.playing, { again, c, clicked, d });
@@ -105,7 +108,7 @@ async function flowChecks({ browser, check, watch }) {
     await home(page); await page.click('#title #settingsBtn'); await page.evaluate(() => __holdthat.showTab(document.querySelector('#settings #sMotion').closest('.set-pane').dataset.tab)); await page.click('#settings #sMotion button[data-v="0"]'); await page.click('#settings #settingsClose');
     const hit2 = await duelShot(page), ended2 = await until(page, () => __holdthat.state.mode === 'end'), f = await read(page);
     await page.click('#end #replayBtn'); const watched = await until(page, () => __holdthat.state.mode === 'replay');
-    check('flow: with motion off the duel\'s last shot is followed by the end screen with no replay, and its Watch the last freeze plays the one there was', hit2.mode !== 'play' && ended2 && f.plan && !f.modes.some(isReplay) && f.modes.some(isEnd) && f.row && f.btn === WORDS_.watch && watched, { hit2, ended2, ...f, watched });
+    check('flow: with motion off the duel\'s last shot still plays its replay before the end screen (the owner: always), and Watch again plays it once more', hit2.mode !== 'play' && ended2 && f.plan && f.modes.some(isReplay) && f.modes.some(isEnd) && f.row && f.btn === WORDS_.again && watched, { hit2, ended2, ...f, watched });
     await page.context().close();
     // the page every other check gets: hold-that.replay stored as false
     const off = await open(url), hit3 = await duelShot(off), ended3 = await until(off, () => __holdthat.state.mode === 'end'), g = await read(off);
@@ -389,7 +392,7 @@ async function flowChecks({ browser, check, watch }) {
     /* ---------- an arena's end screen scores it as an arena, when the server's totals come late ---------- */
     await toLobby(page); const code = await makeRoom(page); await startRoom(page); await intoPlay(page);
     await page.evaluate(() => { __lag.end = 1000; }); runOut(app, code);
-    const ended = await shows(page, 'end', 20000), medals = await page.evaluate(() => [...document.querySelectorAll('#medals .medal')].map(m => m.textContent));
+    const ended = await shows(page, 'end', 20000), medals = await page.evaluate(() => __holdthat.state.score.medals.map(m => m[0])); // (the screen shows only the ones won: these are all the battle could give)
     await page.evaluate(() => { __lag.end = 0; });
     check('flow: an online arena shows arena medals when `end` arrives after the last snapshot', ended && medals.includes('Blade work') && !medals.includes('Gate rule'), { ended, medals });
     await page.context().close(); await app.close();

@@ -123,6 +123,11 @@ export const WORDS = {
   // the last freeze of a battle, shown again as it ends (lastkill.js), and the clip of it. tag: over the caption, `final` when that freeze ended the battle; line: who did it to whom
   // (a: by, who, full; by is empty when nobody did); with: what did it, by lastkill.js's names; grav: the same in a room with gravity, where nothing freezes. skip: the way out.
   // watch: the end screen's button when the replay was not shown; again: when it was. save, share: the clip, and the phone's share sheet once the file is made
+  // the debrief under the verdict (debrief.js): the tiles' names, in a room with gravity where nobody freezes too (grav); usual: under a number, the player's own mean in battles of the
+  // kind; first: under it when there is none yet; time: the line of the battle, its marks (a: t, weapon); kept: what is kept and where
+  debrief: { kills: 'Freezes', outs: 'Times out', acc: 'Accuracy', head: 'Head hits', knife: 'Blade hits', gravKills: 'Put down', gravOuts: 'Times down',
+    usual: a => `usual ${a.v ?? 0}`, first: 'no usual yet', best: 'your best', time: 'The battle', killMark: a => `${a.t ?? '0:00'} · you got one${a.weapon ? ` · ${a.weapon}` : ''}`, outMark: a => `${a.t ?? '0:00'} · you were out${a.weapon ? ` · ${a.weapon}` : ''}`,
+    kept: a => a.n > 1 ? `Compared with your last ${a.n} battles of this kind, kept on this device.` : a.n === 1 ? 'Compared with your last battle of this kind, kept on this device.' : 'Kept on this device, for the next one.', more: 'All numbers' },
   replay: {
     tag: { final: 'Final freeze', last: 'Last freeze' }, line: a => !a.by ? `${a.who} ${a.full ? 'frozen' : 'disabled'}` : `${a.by} ${a.full ? 'froze' : 'disabled'} ${a.who}`,
     grav: { tag: { final: 'Final blow', last: 'Last blow' }, line: a => !a.by ? `${a.who} went down` : `${a.by} put ${a.who} down`, watch: 'Watch the last blow' },

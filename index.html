@@ -342,12 +342,14 @@
 
 <div id="end" class="overlay" hidden>
   <div class="plate wide">
-    <div class="eyebrow" id="endEyebrow"></div>
-    <div class="verdict" id="verdict">Victory</div>
+    <div class="end-top"><div class="eyebrow" id="endEyebrow"></div>
+      <div class="cliprow" id="clipRow" hidden><button class="iconbtn" id="replayBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M3.5 3.5v4.6h4.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 8.6v6.8l5.6-3.4z" fill="currentColor"/></svg><span class="vh" data-w="replay.again">Watch again</span></button><button class="iconbtn" id="clipBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11m0 0-4.6-4.6M12 14.5l4.6-4.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 15.5v3.5a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span class="vh" data-w="replay.save">Save the clip</span></button><span class="clipnote" id="clipNote" hidden></span></div></div>
+    <div class="end-head"><div class="verdict" id="verdict">Victory</div><div class="rankline"><div class="rankbadge" id="rankBadge">A</div><div class="score" id="scoreV">0<small>score</small></div></div></div>
     <p id="endHow"></p>
-    <div class="cliprow" id="clipRow" hidden><button class="btn ghost" id="replayBtn" data-w="replay.again">Watch again</button><button class="btn ghost" id="clipBtn" data-w="replay.save">Save the clip</button><span class="clipnote" id="clipNote" data-w="replay.local">Made on this device. Nothing is uploaded.</span></div>
-    <div class="rankline"><div class="rankbadge" id="rankBadge">A</div><div class="score" id="scoreV">0<small>score</small></div><div class="medals" id="medals"></div></div>
-    <div class="stats" id="endStats"></div>
+    <div class="medals" id="medals"></div>
+    <!-- the debrief (debrief.js): this battle's numbers against your usual, when things happened, and a short read of it -->
+    <div id="debrief" hidden><div class="db-tiles" id="dbTiles"></div><div class="db-time" id="dbTime"></div><ul class="db-read" id="dbRead"></ul><p class="db-kept" id="dbKept"></p></div>
+    <details class="db-more"><summary data-w="debrief.more">All numbers</summary><div class="stats" id="endStats"></div></details>
     <div class="actions"><button class="btn" id="nextBtn" data-w="end.modes">Modes</button><button class="btn ghost" id="retryBtn" data-w="end.again">Play again</button><button class="btn ghost" id="endGiants" data-w="giants.change" hidden>Change the hunt</button><button class="btn ghost" id="menuBtn" data-w="end.menu">Main menu</button></div>
   </div>
 </div>

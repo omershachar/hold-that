@@ -472,10 +472,64 @@ body.touch #modes .opt .seg button{min-width:44px;min-height:44px}
 .medals{display:flex;flex-wrap:wrap;gap:6px}
 .medal{font-size:var(--fs-micro);letter-spacing:var(--ls-5);text-transform:uppercase;padding:var(--sp-1) var(--sp-2);border:1px solid var(--gold);color:var(--gold);background:rgba(230,194,90,.08)}
 /* the last freeze again, and its clip: a row of its own over the end screen's buttons, smaller than they are */
-#end .cliprow{display:flex;flex-wrap:wrap;gap:var(--sp-2) 10px;align-items:center;margin-top:var(--sp-3)}
-#end .cliprow .btn{font-size:var(--fs-d1);padding:7px 14px}
-body.touch #end .cliprow .btn{min-height:44px}
-#end .cliprow .clipnote{font-family:var(--mono);font-size:var(--fs-small);letter-spacing:var(--ls-3);color:var(--dim)}
+/* The end screen: glass over the battle that was. Its last freeze goes on behind it (lkBehind in main.js): on a wide screen the panel keeps to the left and the replay has the right */
+#end{background:linear-gradient(90deg,rgba(8,10,12,.62),rgba(8,10,12,.18) 62%,rgba(8,10,12,0))}
+#end .plate{background:linear-gradient(180deg,rgba(24,30,36,.62),rgba(14,18,22,.7));-webkit-backdrop-filter:blur(14px) saturate(1.25);backdrop-filter:blur(14px) saturate(1.25);border-color:rgba(160,180,195,.2);box-shadow:0 30px 80px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.07)}
+#end .plate::before,#end .plate::after{display:none}
+#end .plate>.actions{background:linear-gradient(180deg,rgba(14,18,22,0),rgba(14,18,22,.8) 30%);border-top-color:transparent}
+@media (min-width:1100px){#end{justify-content:flex-start;padding-left:max(var(--gutter-l),4vw)}#end .plate.wide{width:min(46vw,680px);margin:auto 0}}
+#end .end-top{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-3)}
+#end .end-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2) var(--sp-5)}
+#end .verdict{animation:endIn .5s cubic-bezier(.2,.9,.25,1.2) both;text-shadow:0 0 40px currentColor}
+#end .verdict.win{text-shadow:0 0 34px var(--freeze-glow)}
+#end .rankline{margin:0;gap:var(--sp-3)}
+#end .rankbadge{width:64px;height:64px;font-size:52px;animation:endIn .5s .12s cubic-bezier(.2,.9,.25,1.4) both}
+#end .score{font-size:34px;animation:endIn .5s .18s both}
+#end #endHow{margin:var(--sp-1) 0 var(--sp-2);color:var(--dim)}
+#end .medals:empty{display:none}
+#end .medal{animation:endIn .4s both}
+#end .medal:nth-child(2){animation-delay:.08s}#end .medal:nth-child(3){animation-delay:.16s}#end .medal:nth-child(n+4){animation-delay:.24s}
+@keyframes endIn{from{opacity:0;transform:translateY(8px) scale(.96)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){#end *{animation:none!important}}
+.iconbtn{display:inline-grid;place-items:center;width:40px;height:40px;padding:0;border:1px solid rgba(160,180,195,.28);border-radius:50%;background:rgba(10,13,16,.45);color:var(--text);cursor:pointer;transition:background .15s,color .15s,border-color .15s,transform .1s}
+.iconbtn svg{width:20px;height:20px}
+.iconbtn:hover,.iconbtn:focus-visible{background:var(--ice);color:var(--ink);border-color:var(--ice)}.iconbtn:active{transform:scale(.93)}
+.iconbtn.busy{pointer-events:none;border-color:var(--ice);animation:busyPulse 1s ease-in-out infinite alternate}
+@keyframes busyPulse{to{box-shadow:0 0 0 6px rgba(127,214,242,.18)}}
+body.touch .iconbtn{width:46px;height:46px}
+.vh{position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#end .cliprow{display:flex;gap:var(--sp-2);align-items:center;flex-shrink:0}
+#end .cliprow .clipnote{font-family:var(--mono);font-size:var(--fs-micro);letter-spacing:var(--ls-3);color:var(--ice);max-width:22ch;text-align:right}
+/* the debrief */
+#debrief{margin:var(--sp-3) 0 var(--sp-1)}
+.db-tiles{display:grid;grid-template-columns:repeat(var(--n,4),1fr);gap:1px;background:rgba(160,180,195,.14);border:1px solid rgba(160,180,195,.14)}
+.db-tile{position:relative;padding:10px 12px 9px;background:rgba(10,13,16,.55);min-width:0;animation:endIn .45s both}
+.db-tile:nth-child(2){animation-delay:.05s}.db-tile:nth-child(3){animation-delay:.1s}.db-tile:nth-child(4){animation-delay:.15s}.db-tile:nth-child(5){animation-delay:.2s}
+@media (max-width:560px){.db-tiles{grid-template-columns:1fr 1fr}.db-tile:last-child:nth-child(odd){grid-column:span 2}}
+.db-tile b{display:block;font-family:var(--display);font-weight:800;font-size:38px;line-height:1;font-variant-numeric:tabular-nums}
+.db-tile span{display:block;font-size:var(--fs-micro);letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin-top:4px}
+.db-tile i{display:block;font-style:normal;font-family:var(--mono);font-size:var(--fs-micro);color:var(--dim);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.db-tile.good i{color:var(--horde)}.db-tile.bad i{color:#ff8a66}
+.db-tile.good::after,.db-tile.bad::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--horde)}.db-tile.bad::after{background:var(--enemy)}
+.db-tile.best b{color:var(--gold);text-shadow:0 0 18px rgba(230,194,90,.45)}.db-tile.best i{color:var(--gold)}
+.db-time{display:flex;align-items:center;gap:10px;margin:var(--sp-3) 0 var(--sp-2);font-family:var(--mono);font-size:var(--fs-micro);color:var(--dim)}
+.db-time[hidden]{display:none}
+.db-bar{position:relative;flex:1;height:30px;background:linear-gradient(rgba(160,180,195,.35),rgba(160,180,195,.35)) center/100% 1px no-repeat}
+.db-bar i{position:absolute;width:8px;height:12px;margin-left:-4px;cursor:default}
+.db-bar i.k{bottom:50%;margin-bottom:2px;background:var(--freeze);clip-path:polygon(50% 0,100% 100%,0 100%);filter:drop-shadow(0 0 4px var(--freeze-glow))}
+.db-bar i.o{top:50%;margin-top:2px;background:var(--enemy);clip-path:polygon(0 0,100% 0,50% 100%)}
+.db-read{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.db-read li{position:relative;padding:7px 10px 7px 30px;background:rgba(10,13,16,.4);border-left:2px solid var(--line);line-height:1.35;animation:endIn .45s .25s both}
+.db-read li::before{position:absolute;left:10px;top:7px;font-family:var(--mono);font-weight:700}
+.db-read li.good{border-left-color:var(--horde)}.db-read li.good::before{content:"+";color:var(--horde)}
+.db-read li.bad{border-left-color:var(--enemy)}.db-read li.bad::before{content:"−";color:#ff8a66}
+.db-read li.note{border-left-color:var(--ice)}.db-read li.note::before{content:"›";color:var(--ice)}
+.db-kept{margin:var(--sp-2) 0 0!important;font-family:var(--mono);font-size:var(--fs-micro);color:var(--dim);opacity:.8}
+.db-more{margin:var(--sp-2) 0}
+.db-more summary{cursor:pointer;font-family:var(--mono);font-size:var(--fs-micro);letter-spacing:var(--ls-3);text-transform:uppercase;color:var(--dim);padding:6px 0}
+.db-more summary:hover{color:var(--text)}
+.db-more .stats{margin-top:var(--sp-1)}
+#end .stat{background:rgba(10,13,16,.45);border-color:rgba(160,180,195,.14)}#end .stat .v{font-size:24px}
 /* while it plays: one dark box low in the middle, over any room (the white ones too), with who froze whom and the way out. It takes no press: a press anywhere skips */
 #replay{position:fixed;inset:0;z-index:12;pointer-events:none;display:flex;align-items:flex-end;justify-content:center;padding:0 var(--sp-3) max(20px,env(safe-area-inset-bottom,0px))}
 #replay .rp-cap{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:2px 12px;max-width:100%;padding:var(--sp-2) 16px;background:rgba(6,10,13,.82);border:1px solid var(--edge);color:var(--text);font-family:var(--mono);font-size:var(--fs-note);letter-spacing:var(--ls-3);text-transform:uppercase;text-align:center}

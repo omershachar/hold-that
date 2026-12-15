@@ -209,7 +209,7 @@ async function watchChecks({ browser, url, check, watch }) {
   const w3 = app.rooms.world(code3); w3.time = w3.def.timeLimit + 1;
   const ended = await shows(e3, 'end', 30000), shown = await e3.evaluate(() => { const hid = q => !document.querySelector(q).getClientRects().length; return { verdict: document.getElementById('verdict').textContent, how: document.getElementById('endHow').textContent, stats: document.getElementById('endStats').textContent, rank: hid('#end .rankline'), medals: document.getElementById('medals').children.length, retry: document.getElementById('retryBtn').textContent, bar: hid('#watchbar') }; });
   check('watch: a battle that ends behind the menu reaches a watcher\'s end screen: who won and how, the score and the time, with no rank, no medals and no pilot\'s stats', ended && shown.verdict === 'Draw' && shown.how === 'Time.' && /Battle time/.test(shown.stats) && shown.rank && shown.medals === 0 && !/Your|Accuracy|Pushes|Shots/i.test(shown.stats) && shown.bar, { ended, ...shown });
-  check('watch: the player\'s end screen is still their own', await shows(h3, 'end', 30000) && await h3.evaluate(() => !!document.getElementById('medals').children.length));
+  check('watch: the player\'s end screen is still their own, with the debrief of their battle', await shows(h3, 'end', 30000) && await h3.evaluate(() => !document.getElementById('debrief').hidden && !document.querySelector('#end .rankline').hidden));
   await e3.click('#retryBtn'); check('watch: leaving it goes to the Multiplayer screen', shown.retry === 'Back to Multiplayer' && await shows(e3, 'mpLobby') && await e3.evaluate(() => __holdthat.state.mode === 'mp'));
   await e3.context().close(); await h3.context().close(); await app.close();
 }

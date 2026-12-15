@@ -266,7 +266,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
     await page.waitForFunction(() => __holdthat.state.mode === 'end', null, { polling: 250, timeout: 60000 }).catch(() => { }); return B(page, () => ({ mode: __holdthat.state.mode, verdict: document.getElementById('verdict').textContent }));
   })();
   check('each way an army battle ends has its screen: every enemy frozen is Victory with stats and medals and no button that leads on (that is the training\'s), your army frozen is Frozen, the time limit with no rout is a Draw, and four corners and a fifth through is Gate',
-    win.mode === 'end' && win.verdict === 'Victory' && win.stats === 10 && win.medals === 7 && !unlocked.next && lost.mode === 'end' && lost.verdict === 'Frozen' && draw.mode === 'end' && draw.verdict === 'Draw' && /draw/.test(draw.how) && gate.mode === 'end' && gate.verdict === 'Gate',
+    win.mode === 'end' && win.verdict === 'Victory' && win.stats === 10 && win.medals >= 1 && win.medals < 7 && !unlocked.next && lost.mode === 'end' && lost.verdict === 'Frozen' && draw.mode === 'end' && draw.verdict === 'Draw' && /draw/.test(draw.how) && gate.mode === 'end' && gate.verdict === 'Gate',
     { win: { ...win, how: win.how.slice(0, 40) }, unlocked, lost: { mode: lost.mode, verdict: lost.verdict }, draw: { mode: draw.mode, verdict: draw.verdict, how: draw.how.slice(0, 40) }, gate });
   // the end-screen buttons
   const wasDrill = await B(page, () => __holdthat.state.battle); await page.click('#retryBtn');

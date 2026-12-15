@@ -23,6 +23,7 @@ import { viewFov } from './view.js';
 import { turnSince, withoutRoll, heldSide, GRIP_VIEW, clearAlong, gripEase, gripOffset } from './heldview.js';
 import { SHOWREEL } from '../sim/index.js';
 import { makeDirector, reelClips, reelPicked, clipWorld, catchUp, makeRig, rigStep, reelLens, reelFirst, REEL_SECONDS } from './reel.js';
+import { makeTally, tally, summarize, standing, remember, insights, tiles as debriefTiles } from './debrief.js';
 import { LASTKILL, makeRecord, recordBegin, ownConfig, recordSnap, recordTick, recordEvents, recordEnd, recordClose, replayPlan, replayShot, replayStart, replayStep, clipType, clipName, clipSize, clipBits } from './lastkill.js';
 import { SCOPE, canScope, bladePress, tapSwaps, scopeEase, scopeFov, scopeLook, boltLeft } from './scope.js';
 import { markSize, markShown, aimMoved, keepAim } from './aimmark.js';
@@ -169,7 +170,7 @@ function startBattle(n, opts = {}) {
   P.pitch = 0; P.setDown = null; P.rHeld = null; P.tucked = false; P.lookAcc = 0; P.crawled = 0; P.setDowns = 0; P.charge = null;
   P.pendingFire = false; P.pendingPush = null; P.pendingOrder = null; P.pendingTakeover = false;
   P.drawT = null; P.bladeHold = null; P.scope = false; P.scopeK = 0; P.boltT = -1e9; $('scope').hidden = true; $('bolt').classList.remove('on'); P.pendingGuard = false; P.pendingSlash = P.pendingThrow = P.pendingSwap = false; P.slashT = P.throwT = 0; P.pendingStow = false; P.pendingUse = P.pendingLast = false; P.pendingSlot = 0; P.pendingNade = false; P.nadeBack = null; P.atCrate = false; P.armsAt = null; P.pendingLine = 0; P.lineSide = 0; P.markT = 0; P.lineAim = null; P.markS = null; $('cross').classList.remove('line');
-  feed.innerHTML = ''; $('killfeed').innerHTML = ''; CALLOUTS.reset(); OUTS.reset(); hideCallout(); airOff();
+  feed.innerHTML = ''; $('killfeed').innerHTML = ''; CALLOUTS.reset(); OUTS.reset(); DB.T = makeTally(); DB.done = null; hideCallout(); airOff();
   $('cEnemyName').textContent = foes.length > 1 ? 'Enemy' : foes[0].short; $('cOursName').textContent = ourArmy().short;
   renderToons(); updateOrdersUI();
   Audio.far(state.attract);
@@ -310,7 +311,7 @@ function showEnd() {
   $('end').querySelector('.rankline').hidden = state.training;
   $('rankBadge').textContent = sc.rank; $('rankBadge').className = 'rankbadge' + (sc.rank === 'C' || sc.rank === 'D' ? ' low' : '');
   $('scoreV').innerHTML = `${sc.score.toLocaleString()}<small>score</small>`;
-  $('medals').innerHTML = sc.medals.map(([n, on]) => `<span class="medal${on ? '' : ' off'}">${n}</span>`).join('');
+  $('medals').innerHTML = sc.medals.filter(([, on]) => on).map(([n]) => `<span class="medal">${n}</span>`).join('');
   const rows = [[fmtTime(world.time), 'Battle time'], [`${sc.enemyFrozen}/${sc.enemyTotal}`, 'Enemy frozen'], [`${sc.oursOut}/${ourArmy().soldiers.length}`, `${ourArmy().short} frozen`], [`${st.kills}`, 'Your full freezes'],
     [`${Math.round(sc.acc * 100)}%`, `Accuracy · ${st.shots} shots`], [`${st.parts.legs}/${st.parts.arms}/${st.parts.torso}/${st.parts.head}`, 'Hits legs/arms/torso/head'], [`${st.absorbed}`, 'Shots absorbed by shields'],
     [`${st.orders}`, 'Orders given'], [`${st.pushes}`, `Pushes · best ${st.maxPush.toFixed(0)} m/s`], [`${st.takeovers}`, 'Bodies taken over']];
@@ -320,7 +321,7 @@ function showEnd() {
   $('retryBtn').textContent = state.online ? WORDS.end.toRoom : WORDS.end.again;
   endMain(result);
   $('hud').hidden = true; $('frozenbanner').hidden = true;
-  gravText($('end')); state.mode = 'end'; showOnly('end');
+  endDebrief(); gravText($('end')); state.mode = 'end'; showOnly('end');
 }
 // a loss or a draw with nothing to go on to: Play again is the main button, filled and pinned where a win's Next is. A win keeps what it had
 function endMain(result) { $('retryBtn').classList.toggle('ghost', result === 'win' || !$('nextBtn').hidden); }
@@ -344,7 +345,7 @@ function showArenaEnd(result, how, who) {
   $('end').querySelector('.rankline').hidden = false;
   $('rankBadge').textContent = sc.rank; $('rankBadge').className = 'rankbadge' + (sc.rank === 'C' || sc.rank === 'D' ? ' low' : '');
   $('scoreV').innerHTML = `${sc.score.toLocaleString()}<small>score</small>`;
-  $('medals').innerHTML = sc.medals.map(([n, on]) => `<span class="medal${on ? '' : ' off'}">${n}</span>`).join('');
+  $('medals').innerHTML = sc.medals.filter(([, on]) => on).map(([n]) => `<span class="medal">${n}</span>`).join('');
   const rows = [[fmtTime(world.time), 'Battle time'], sv ? [`${sv.wave}`, 'Wave reached'] : [`${a}–${b}`, def.arena === 'ctf' ? 'Captures' : 'Freezes'], [`${st.kills}`, 'Your freezes'],
     [`${Math.round(sc.acc * 100)}%`, `Accuracy · ${st.shots} shots`], [`${st.cuts}`, 'Blade cuts landed'], [`${st.bladeHits}/${st.throws}`, 'Thrown blades hit'],
     sv ? (drift ? [`${st.kills}`, 'Survivors frozen'] : [`${st.revives}`, 'Teammates thawed']) : [`${st.captures}/${st.returns}`, 'Flags captured/returned'],
@@ -354,7 +355,7 @@ function showArenaEnd(result, how, who) {
   $('retryBtn').textContent = state.online ? WORDS.end.toRoom : WORDS.end.againArena;
   endMain(result);
   $('hud').hidden = true; $('frozenbanner').hidden = true;
-  gravText($('end')); state.mode = 'end'; showOnly('end');
+  endDebrief(); gravText($('end')); state.mode = 'end'; showOnly('end');
 }
 // the end of a hunt: every giant dead in so long, or the time run out with so many left; how often you were eaten, and medals for necks cut
 function showHuntEnd(result, def, sc, st) {
@@ -365,13 +366,13 @@ function showHuntEnd(result, def, sc, st) {
   $('end').querySelector('.rankline').hidden = false;
   $('rankBadge').textContent = sc.rank; $('rankBadge').className = 'rankbadge' + (sc.rank === 'C' || sc.rank === 'D' ? ' low' : '');
   $('scoreV').innerHTML = `${sc.score.toLocaleString()}<small>score</small>`;
-  $('medals').innerHTML = sc.medals.map(([n, on]) => `<span class="medal${on ? '' : ' off'}">${esc(n)}</span>`).join('');
+  $('medals').innerHTML = sc.medals.filter(([, on]) => on).map(([n]) => `<span class="medal">${esc(n)}</span>`).join('');
   const rows = [[fmtTime(world.time), R_.time], [`${h.dead}/${h.total}`, R_.dead], [`${st.giants}`, R_.mine], [`${h.eaten}`, R_.eaten], [`${h.mine}`, R_.meEaten], [`${st.cuts}`, R_.cuts], [`${st.pushes}`, `${R_.pushes} ${st.maxPush.toFixed(0)} m/s`]];
   $('endStats').innerHTML = rows.map(([v, k]) => `<div class="stat"><div class="v">${esc(v)}</div><div class="k">${esc(k)}</div></div>`).join('');
   $('nextBtn').hidden = true; $('retryBtn').textContent = WORDS.end.againArena;
   endMain(result);
   $('hud').hidden = true; $('frozenbanner').hidden = true;
-  gravText($('end')); state.mode = 'end'; showOnly('end');
+  endDebrief(); gravText($('end')); state.mode = 'end'; showOnly('end');
 }
 // a watcher's end screen: who won and how it stood, and nothing about a pilot
 function showWatchEnd() {
@@ -384,7 +385,34 @@ function showWatchEnd() {
   $('nextBtn').hidden = true; $('retryBtn').textContent = WORDS.end.toMp;
   endMain('win');
   $('hud').hidden = true; $('frozenbanner').hidden = true;
-  gravText($('end')); state.mode = 'end'; showOnly('end');
+  endDebrief(); gravText($('end')); state.mode = 'end'; showOnly('end');
+}
+/* The debrief under the verdict (debrief.js): this battle's few numbers against the player's usual in battles of the same kind, when it went (a line of the battle with each of his
+   freezes above it and each time he was out below it), and a short read of what went well and what to work on. The battles are kept on this device, the last few of each kind, and
+   nothing is sent anywhere. A watcher, the training and a battle of the test room's are not kept (the test room's is still shown, against the player's own usual) */
+const DB = { T: makeTally(), done: null };
+// what a battle is compared with: the same mode in the same kind of room (gravity or none), alone or online, and in a team fight the same number a side
+const debriefKind = () => [world.arena ? String(world.battle) : 'army', gravOn() ? world.map : 'float', state.online ? 'online' : 'bots', world.arena === 'tdm' || world.arena === 'ctf' ? (world.team || []).join('v') : ''].filter(Boolean).join(':');
+function endDebrief() {
+  const box = $('debrief'), s = mySoldier(); box.hidden = state.watching || state.training || !me(); if (box.hidden) return;
+  if (!DB.done) {
+    const kept = store.get('debriefs', {}), all = kept && typeof kept === 'object' && !Array.isArray(kept) ? kept : {}, kind = debriefKind(), past = Array.isArray(all[kind]) ? all[kind].filter(p => p && typeof p === 'object') : [], r = state.result && state.result.result;
+    const now = summarize(DB.T, ['me'], world.time, r === 'win' || r === 'draw' ? r : 'loss');
+    if (!world.sandbox) { all[kind] = remember(past, now); store.set('debriefs', all); }
+    DB.done = { now, st: standing(past), n: past.length, grav: gravOn(), blade: !!s && (kitOf(s, world).includes('blade') || s.hand === 'blade' || !!s.blade), gun: !s || kitOf(s, world).some(k => k !== 'blade') };
+  }
+  const { now, st, n, grav, blade, gun } = DB.done, D = WORDS.debrief, name = id => (grav && D['grav' + id[0].toUpperCase() + id.slice(1)]) || D[id], num = (id, v) => id === 'acc' ? `${Math.round(v * 100)}%` : id === 'outs' || id === 'kills' ? (Math.round(v * 10) / 10).toString() : String(Math.round(v * 10) / 10);
+  const tl = debriefTiles(now, st, { blade }); $('dbTiles').style.setProperty('--n', tl.length);
+  $('dbTiles').innerHTML = tl.map(t => {
+    const d = t.usual == null || t.now == null ? null : t.now - t.usual, small = t.id === 'acc' ? 0.03 : 0.5, tone = d == null || Math.abs(d) < small ? '' : (d > 0) === (t.better === 'up') ? ' good' : ' bad', best = st.n && st.best[t.id] != null && t.now != null && t.now > st.best[t.id] && t.better === 'up' && t.now > 0;
+    const under = best ? D.best : t.usual == null ? (st.n ? '' : D.first) : D.usual({ v: num(t.id, t.usual) });
+    return `<div class="db-tile${tone}${best ? ' best' : ''}"><b>${esc(t.value)}</b><span>${esc(name(t.id))}</span><i>${d != null && tone ? (d > 0 ? '▲ ' : '▼ ') : ''}${esc(under)}</i></div>`; }).join('');
+  // the line of the battle: a mark a freeze of his above it, a mark a time he was out below it, at its time
+  const T = Math.max(1, now.time), at = t => `${Math.max(0, Math.min(100, t / T * 100)).toFixed(2)}%`, W = WORDS.replay.with;
+  $('dbTime').innerHTML = `<span class="db-t0">${fmtTime(0)}</span><div class="db-bar">${now.killAt.map((t, i) => `<i class="k" style="left:${at(t)}" title="${esc(D.killMark({ t: fmtTime(t), weapon: W[(now.killBy || [])[i]] || '' }))}"></i>`).join('')}${now.outAt.map((t, i) => `<i class="o" style="left:${at(t)}" title="${esc(D.outMark({ t: fmtTime(t), weapon: W[now.outBy[i]] || '' }))}"></i>`).join('')}</div><span class="db-t1">${fmtTime(now.time)}</span>`;
+  $('dbTime').hidden = !now.killAt.length && !now.outAt.length;
+  $('dbRead').innerHTML = insights(now, st, { blade, gun, grav }).map(l => `<li class="${l.tone}">${esc(l.text)}</li>`).join('');
+  $('dbKept').textContent = D.kept({ n });
 }
 // an army battle's best is still kept (and a battle won still says this player has flown: firstflight.js), though no screen shows it since the drills became one mode
 function saveStanding(b, sc, result, how) {
@@ -669,6 +697,7 @@ function snap() { const s = mySoldier(); return s ? { pos: s.pos.toArray().map(v
 /* ================= sim events -> presentation ================= */
 const GATE = makeGate(); let sfxMine = false; // (the event being shown has you in it)
 function sfx(fn, pos, vol = 1, ...extra) {
+  if (LK.behind) return; // the replay looping behind the end screen is seen, not heard
   camera.getWorldPosition(_cp); const d = _cp.distanceTo(pos); const v = vol * clamp(1 - d / 110, 0, 1) ** 1.6; if (v < 0.015) return; if (!GATE.ask(fn, v, performance.now() / 1000, sfxMine)) return; // (a big fight makes more sounds than can be heard: soundgate.js)
   _cr.set(1, 0, 0).applyQuaternion(camera.quaternion); _v2.subVectors(pos, _cp); const len = _v2.length() || 1; const pan = len > 1.5 ? _v2.dot(_cr) / len : 0;
   fn(v, pan, ...extra);
@@ -689,6 +718,7 @@ function handleEvents() {
   const live = state.mode === 'play' || state.mode === 'outro'; const mine = mySoldier() || NOBODY, events = drainEvents(world);
   if (live && events.length) { const k = CALLOUTS.take(events, { me: mine === NOBODY ? -1 : mine.id, time: world.time, air: mine !== NOBODY && !mine.contact, grav: gravOn(), foe: id => world.soldiers[id] && mine !== NOBODY && world.soldiers[id].army.side !== mine.army.side }); if (k) showCallout(k); }
   if (events.length) OUTS.take(events, world.time);
+  if (live && events.length && !LK.play && !state.watching && !state.attract) tally(DB.T, events, world.time, id => world.soldiers[id] ? world.soldiers[id].army.side : -1, mine === NOBODY ? -1 : mine.id); // the debrief's count (debrief.js)
   if (LK.rec.on && !LK.play && events.length) { const t0 = performance.now(); recordEvents(LK.rec, events, world); lkCost(t0); } // the rolling record of the battle's last seconds (lastkill.js)
   // a cut that met nobody is called a miss when its blade has stopped sweeping, and not if it met somebody on the way (blade.followCut)
   const cutMet = events.some(e => ((e.type === 'cut' || e.type === 'glance' || e.type === 'guard') && e.by === mine.id) || (e.type === 'clash' && (e.a === mine.id || e.b === mine.id)));
@@ -1742,7 +1772,7 @@ function attractCamera(now) {
    for `world` and nobody is its pilot, so everything that draws a battle draws the replay and nothing of the HUD answers it; the battle's own world waits in LK.real and comes back
    untouched. state.mode is 'replay' while it plays. Any key, click or tap ends it; so does its own length, by the clock, however slowly the page draws.
    A browser check opts out with hold-that.replay stored as false (the slow turn round the battle is shown instead, as before), or ends one with __holdthat.skipReplay() */
-const LK = { rec: makeRecord(), plan: null, play: null, real: null, pilot: 0, due: false, first: false, shown: false, t0: 0, until: 0, rig: makeRig(), pad: false, clip: null, cost: { ms: 0, n: 0, max: 0 } };
+const LK = { rec: makeRecord(), behind: false, again: 0, plan: null, play: null, real: null, pilot: 0, due: false, first: false, shown: false, t0: 0, until: 0, rig: makeRig(), pad: false, clip: null, cost: { ms: 0, n: 0, max: 0 } };
 const CLIP = { type: clipType(typeof MediaRecorder === 'function' && typeof HTMLCanvasElement.prototype.captureStream === 'function' ? t => MediaRecorder.isTypeSupported(t) : null, isTouch), rec: null, cv: null, cx: null, chunks: [], drop: false, cut: false, note: '' };
 function lkCost(t0) { const c = LK.cost, d = performance.now() - t0; c.ms += d; c.n++; if (d > c.max) c.max = d; }
 // a battle starts: the record begins again (kept for a battle somebody plays or watches, never behind a menu), and the last battle's plan and clip are let go
@@ -1752,7 +1782,8 @@ function lkBegin(opts) {
 }
 // the battle is over: the replay is due at the next frame (not here: this is reached from inside a tick, and the ticks of this frame are still to run on the battle's own world)
 function lkEnd() { if (!LK.rec.on) return; recordEnd(LK.rec, world); LK.due = true; }
-const lkAuto = () => !!SET.motion && !REDUCED.matches && store.get('replay', true) !== false;
+// the owner, 2026-12-15: the last freeze always plays, whatever the motion setting. hold-that.replay stored as false is the browser checks' own switch, not a player's
+const lkAuto = () => store.get('replay', true) !== false;
 function lkDue() {
   LK.due = false; if (state.mode !== 'outro') return;
   // a battle of your own stops at the hit that ended it: a second more of it is stepped here, unseen and unheard, so the replay has what came of the hit. A room online has stopped already.
@@ -1768,6 +1799,7 @@ function lkWords() {
   return { tag: LK.plan.final ? W.tag.final : W.tag.last, line: W.line({ by: k.by >= 0 ? name(k.by, 'You') : '', who: name(k.id, 'you'), full: k.full }), with: k.by >= 0 && k.weapon ? WORDS.replay.with[k.weapon] || '' : '' };
 }
 function lkPlay(first = false, saving = false) {
+  if (LK.behind) lkStop();
   if (!LK.plan || LK.play) return false;
   const P = replayStart(LK.rec, LK.plan, world.soldiers); if (!P) { LK.plan = null; return false; }
   const c = lkWords(); $('replayTag').textContent = c.tag; $('replayLine').textContent = c.with ? `${c.line} · ${c.with}` : c.line; $('replaySkip').textContent = saving ? WORDS.replay.saving : say(WORDS.replay.skip);
@@ -1780,16 +1812,27 @@ function lkPlay(first = false, saving = false) {
 // the replay's world goes and the battle's own comes back, whatever screen follows. A clip being made of it is finished when it played to its end, dropped when it was cut short
 function lkStop(whole = false) {
   if (!LK.play) return;
-  world = LK.real; myPilot = LK.pilot; LK.play = null; LK.real = null; $('replay').hidden = true; reelLensOff(); beams.length = 0;
+  world = LK.real; myPilot = LK.pilot; LK.play = null; LK.real = null; LK.behind = false; $('replay').hidden = true; reelLensOff(); beams.length = 0;
   if (CLIP.rec) { CLIP.drop = !whole; try { CLIP.rec.stop(); } catch (e) { clipRelease(CLIP.rec.stream); clipOver(null); } }
 }
 function lkDone(whole = false) {
   if (!LK.play) return false; const first = LK.first; lkStop(whole);
   if (first) showEnd(); else { state.mode = 'end'; showOnly('end'); }
-  return true;
+  lkBehindSoon(); return true;
+}
+/* Behind the end screen the last freeze goes on, again and again, silent, framed in what the panel leaves of the picture: the end screen is over the battle that was, not over a wall.
+   It is the same replay, with the end screen kept as it is: no caption, no skip, and leaving the screen ends it (frame) */
+function lkBehindSoon(ms = 900) { clearTimeout(LK.again); LK.again = setTimeout(lkBehind, ms); }
+// again from the start, with no frame between in which the camera would go back to the battle's own view
+function lkLoop() { const P = replayStart(LK.rec, LK.plan, LK.real.soldiers); if (!P) { lkStop(); return; } LK.play = P; world = P.world; LK.t0 = performance.now(); LK.until = LK.t0 + (LK.plan.seconds + 1) * 1000; LK.rig = makeRig(); beams.length = 0; }
+function lkBehind() {
+  if (state.mode !== 'end' || LK.play || !LK.plan || !lkAuto() || CLIP.rec) return;
+  const P = replayStart(LK.rec, LK.plan, world.soldiers); if (!P) return;
+  LK.play = P; LK.real = world; LK.pilot = myPilot; world = P.world; myPilot = -1; LK.behind = true; LK.t0 = performance.now(); LK.until = LK.t0 + (LK.plan.seconds + 1) * 1000; LK.rig = makeRig(); beams.length = 0;
 }
 function lkFrame(gap) {
   const on = replayStep(LK.play, Math.min(gap, 0.25)); handleEvents(); setArcAlpha(1);
+  if (LK.behind) { if (state.mode !== 'end') lkStop(); else if (!on || performance.now() > LK.until) lkLoop(); return; }
   // (a pad: any button, pressed after the replay began)
   let down = false; try { for (const g of navigator.getGamepads ? navigator.getGamepads() : []) if (g && g.buttons.some(b => b.pressed)) down = true; } catch (e) { }
   const press = down && !LK.pad; LK.pad = down;
@@ -1798,7 +1841,7 @@ function lkFrame(gap) {
   if (!on || (!CLIP.rec && performance.now() > LK.until)) lkDone(!on); else if (press && !CLIP.rec) lkDone();
 }
 function lkCamera(dt) {
-  const P = LK.play, w = innerWidth, h = innerHeight, low = Math.min(90, h * 0.2), g = rigStep(LK.rig, world, replayShot(P.plan, P.t), P.plan.star, dt * P.rate, { w, h, touch: isTouch, safe: { x: 0, y: 0, w, h: h - low } }), s = g.safe;
+  const P = LK.play, w = innerWidth, h = innerHeight, low = Math.min(90, h * 0.2), g = rigStep(LK.rig, world, replayShot(P.plan, P.t), P.plan.star, dt * P.rate, { w, h, touch: isTouch, safe: LK.behind ? endSafe(w, h) : { x: 0, y: 0, w, h: h - low } }), s = g.safe;
   camera.position.copy(g.eye); camera.quaternion.copy(g.quat); camera.fov = reelLens(g, h);
   // (it looks down the middle of the picture above the caption, as the title's reel looks down the middle of what its menu leaves)
   camera.setViewOffset(w, h, w / 2 - (s.x + s.w / 2), h / 2 - (s.y + s.h / 2), w, h);
@@ -1811,14 +1854,20 @@ function lkSkip(e) {
   e.preventDefault(); e.stopPropagation(); if (performance.now() - LK.t0 > 350) lkDone();
 }
 window.addEventListener('keydown', lkSkip, true); window.addEventListener('click', lkSkip, true);
+// a press on the end screen, a key or the room's word: the battle's own world is back before anything reads it (Play again reads its settings, Back to the room its room)
+const lkFront = () => { if (LK.behind) lkStop(); };
+$('end').addEventListener('click', lkFront, true); window.addEventListener('keydown', e => { if (state.mode === 'end' && !e.repeat) lkFront(); }, true);
 // the end screen's own row: the replay again (or for the first time, when it was not shown), and the clip, where this browser can record one
 function lkButtons() {
   const has = !!LK.plan && !state.giantsGame; $('clipRow').hidden = !has; if (!has) return;
-  const grav = gravOn(), share = !!(LK.clip && LK.clip.share);
-  $('replayBtn').textContent = LK.shown ? WORDS.replay.again : grav ? WORDS.replay.grav.watch : WORDS.replay.watch;
-  $('clipBtn').hidden = !CLIP.type; $('clipBtn').textContent = share ? WORDS.replay.share : WORDS.replay.save;
-  $('clipNote').hidden = !CLIP.type; $('clipNote').textContent = CLIP.note || WORDS.replay.local;
+  const grav = gravOn(), share = !!(LK.clip && LK.clip.share), saving = !!CLIP.rec, label = (b, t) => { b.querySelector('.vh').textContent = t; b.title = t; };
+  label($('replayBtn'), LK.shown ? WORDS.replay.again : grav ? WORDS.replay.grav.watch : WORDS.replay.watch);
+  $('clipBtn').hidden = !CLIP.type; label($('clipBtn'), saving ? WORDS.replay.saving : share ? WORDS.replay.share : WORDS.replay.save); $('clipBtn').classList.toggle('busy', saving); $('clipBtn').classList.toggle('share', share);
+  // the note is said only when there is news (saved, cut, failed): that nothing is uploaded is the button's own tooltip
+  $('clipNote').hidden = !CLIP.type || !CLIP.note; $('clipNote').textContent = CLIP.note || '';
 }
+// where the panel leaves the picture: right of it on a wide screen, above nothing on a narrow one (the panel covers the width, and the replay shows through it)
+function endSafe(w, h) { const p = $('end').querySelector('.plate').getBoundingClientRect(), x = Math.min(w * 0.6, p.right + 12); return w - x > w * 0.28 ? { x, y: 0, w: w - x, h } : { x: 0, y: 0, w, h }; }
 $('replayBtn').addEventListener('click', () => { Audio.click(); lkPlay(false); });
 $('clipBtn').addEventListener('click', () => { Audio.click(); clipSave(); });
 /* The clip: the replay played once more and filmed as it goes. Each picture is copied from the game's canvas onto a small one (the screen's shape, 1280 on its long side at most) with the
@@ -2670,24 +2719,24 @@ function renderRoom(r) {
   { const picks = mine ? picksFor(r.config.arms) : null, row = $('mpArms'); row.hidden = !picks; if (picks) row.innerHTML = `<label>${WORDS.set.myArms}</label><div class="seg wrap" data-k="myArms">${picks.map(([v, n]) => `<button data-v="${v}" aria-pressed="${v === myPick(SET)}">${esc(n)}</button>`).join('')}</div>`; }
   $('mpStart').hidden = !host || r.state !== 'lobby'; $('mpSwitch').hidden = !versus || r.state !== 'lobby' || !mine;
 }
-function onNetStart(m) {
+function onNetStart(m) { lkFront();
   clearInterval(MP.listTimer);
   if (net.world && net.world.flags) net.world.flags.forEach(f => { f.carrier = null; }); // carriers come with the first snapshot
   startBattle(m.config.battle, { online: { world: net.world, pilot: m.watch ? -1 : m.pilot, watch: !!m.watch } });
 }
 // a snapshot from the room, as it arrived: into the rolling record of the battle's last seconds (lastkill.js)
 function onNetSnap(m) { if (LK.rec.on) { const t0 = performance.now(); recordSnap(LK.rec, m); lkCost(t0); } }
-function onNetEnd(m) {
+function onNetEnd(m) { lkFront();
   // the mirror never counted our shots: the server's totals replace them for the end screen
   lkReal(() => { if (m.stats && me()) { me().stats = m.stats; if (state.result) state.score = (world.arena ? arenaScore : computeScore)(state.result.result, state.result.how); } });
 }
 // the room you were watching closed. On the end screen it is no news
-function onNetGone(msg) {
+function onNetGone(msg) { lkFront();
   if (state.mode === 'end' || state.mode === 'outro' || state.mode === 'replay') return;
   closeBattleMenus(); if (state.watching || (state.online && state.mode !== 'mp')) backToLobby(); else if (state.mode === 'mp') showLobby(); // a seat taken by the same player joining from somewhere else ends this battle here
   mpStatus(msg, true);
 }
-function onNetClosed() {
+function onNetClosed() { lkFront();
   // a connection already let go of (Disconnect, perhaps a new one since) closes late and has nothing to say
   if (!net || net.ws) return;
   const was = state.online; net = null; connecting = null;
@@ -2746,7 +2795,8 @@ window.addEventListener('visibilitychange', () => { Audio.pageShown(); if (docum
 /* ================= debug hook (used by the headless browser tests) ================= */
 window.__holdthat = {
   THREE, state, P, FX, SET, GFX, QUALITY, applyQuality, BATTLES, TRAINING, tutorial, DIFF, store, updateNote: showUpdate,
-  get world() { return world; }, get ownEyes() { return ownEyes(); }, get player() { const p = this.pilot; return p ? p.soldier : null; }, get pilot() { return world && world.pilots[seatWas ?? myPilot]; }, // seatWas: yours still, while you watch your own battle (spectate)
+  // world, pilot: the battle's own, not the replay looping behind the end screen
+  get world() { return LK.behind ? LK.real : world; }, get ownEyes() { return ownEyes(); }, get player() { const p = this.pilot; return p ? p.soldier : null; }, get pilot() { const w = LK.behind ? LK.real : world; return w && w.pilots[seatWas ?? (LK.behind ? LK.pilot : myPilot)]; }, // seatWas: yours still, while you watch your own battle (spectate)
   input, get fps() { return fps; },
   startBattle, endBattle, showEnd, skipIntro, look, togglePause, computeScore, tutorialNext, openSettings, closeSettings, showTab, toTitle,
   pickAnchor, canLine, stowHands, pushDown, pushUp, swapWeapon, throwNade, useAction, drawSlot, drawLast, openHelp, closeHelp, openNews, closeNews, playerFire, toggleTuck, setDown, orderFromPlayer, keys, bladeSlash, bladeThrow, openModes, get modesPick() { return { ...MSEL }; }, MODES,
@@ -2774,7 +2824,7 @@ window.__holdthat = {
   // cost (ms the record took over n calls, and the worst), canSave (the file type, or null), clip (the file made: size, type, name), note
   // recordReplay(false) stops this battle's record, for a check that measures what keeping it costs
   skipReplay: () => lkDone(), watchReplay: () => lkPlay(false), saveClip: clipSave, recordReplay(on) { LK.rec.on = !!on && !!LK.rec.config; },
-  get replay() { const P = LK.play, p = LK.plan, g = LK.rig, id = s => (s ? s.id : null); return { playing: !!P, due: LK.due, on: LK.rec.on, plan: p ? { from: p.from, hit: p.hit, to: p.to, seconds: p.seconds, final: p.final, kill: { ...p.kill }, shots: p.shots.map(s => ({ t0: s.t0, t1: s.t1, kind: s.kind, on: s.on, look: s.look })) } : null, tick: P ? P.t : -1, rate: P ? P.rate : 1, kind: P ? g.kind : null, shotOn: P ? id(g.on) : null, look: P ? id(g.look) : null, why: P ? g.why : null, snaps: LK.rec.count, events: LK.rec.evCount, get bytes() { let n = 0; for (const x of LK.rec.snaps) if (x) n += x.s.byteLength + JSON.stringify({ ...x, s: 0 }).length; return n; }, cost: { ...LK.cost }, canSave: CLIP.type, saving: !!CLIP.rec, clip: LK.clip ? { size: LK.clip.size, type: LK.clip.type, name: LK.clip.name, share: LK.clip.share, blob: LK.clip.blob } : null, note: CLIP.note, caption: $('replay').hidden ? null : $('replayTag').textContent + ' · ' + $('replayLine').textContent }; },
+  get replay() { const P = LK.play, p = LK.plan, g = LK.rig, id = s => (s ? s.id : null); return { playing: !!P && !LK.behind, behind: LK.behind, due: LK.due, on: LK.rec.on, plan: p ? { from: p.from, hit: p.hit, to: p.to, seconds: p.seconds, final: p.final, kill: { ...p.kill }, shots: p.shots.map(s => ({ t0: s.t0, t1: s.t1, kind: s.kind, on: s.on, look: s.look })) } : null, tick: P ? P.t : -1, rate: P ? P.rate : 1, kind: P ? g.kind : null, shotOn: P ? id(g.on) : null, look: P ? id(g.look) : null, why: P ? g.why : null, snaps: LK.rec.count, events: LK.rec.evCount, get bytes() { let n = 0; for (const x of LK.rec.snaps) if (x) n += x.s.byteLength + JSON.stringify({ ...x, s: 0 }).length; return n; }, cost: { ...LK.cost }, canSave: CLIP.type, saving: !!CLIP.rec, clip: LK.clip ? { size: LK.clip.size, type: LK.clip.type, name: LK.clip.name, share: LK.clip.share, blob: LK.clip.blob } : null, note: CLIP.note, caption: $('replay').hidden ? null : $('replayTag').textContent + ' · ' + $('replayLine').textContent }; },
   freezeLegs() { bind(world); return freezePart(mySoldier(), 'legs', null); }, // your legs, frozen as a hit freezes them: for a check that needs them so
   setManual(v) { manual = !!v; },
   subTick(u) { acc = clamp(+u || 0, 0, 0.999) * STEP; }, // with the clock held: draw the next frames `u` of a tick past the last one, as a real frame between two ticks is drawn (the sword lab measures there)

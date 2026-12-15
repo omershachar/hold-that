@@ -39,7 +39,7 @@ export function recordSnap(R, snap) {
 // a battle of your own, after each tick: a snapshot every SNAP_EVERY ticks, as a room would send it
 export function recordTick(R, world) { if (R.on && (R.last < 0 || world.tick - R.last >= SNAP_EVERY)) recordSnap(R, encodeSnapshot(world)); }
 // what did it: the event in the same batch that names the suit. A shot a blade sent back is the blade's owner's
-const weaponOf = (events, id) => {
+export const weaponOf = (events, id) => {
   for (const e of events) {
     if (e.type === 'shot' && e.hit === id) return e.back ? 'back' : e.weapon || 'gun';
     if (e.type === 'cut' && e.id === id) return 'blade';
