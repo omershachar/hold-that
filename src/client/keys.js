@@ -10,7 +10,7 @@ export const ACTIONS = [
   ['Weapons', [['use', 'Use: your weapons back at your crate, or the machine gun within reach', 'KeyF'],
     ['slot1', 'Weapon 1: the gun, where you carry one', 'Digit1'], ['slot2', 'Weapon 2: the blade, where you carry one', 'Digit2'], ['slot3', 'Weapon 3: the M24, where you carry one', 'Digit3'], ['slot4', 'Weapon 4: the grenades, where you carry any', 'Digit4'],
     ['last', 'Last weapon: the one you held before this one', 'Tab'], ['nade', 'Throw a grenade, without changing weapons', 'KeyG'], ['throw', 'Throw the blade', 'KeyT'], ['style', 'Blade style: fast, medium, strong (experimental: real swing)', 'KeyN']]],
-  ['Orders', [['follow', 'Follow me', 'KeyZ'], ['hold', 'Hold that star', 'KeyX'], ['gate', 'Rush the gate', 'KeyV'], ['spread', 'Spread out', 'KeyB'], ['lock', 'Lock on me: fly as one block', 'KeyL'],
+  ['Orders', [['follow', 'Follow me', 'KeyZ'], ['hold', 'Hold that star', 'KeyX'], ['gate', 'Rush the gate', 'KeyV'], ['spread', 'Spread out', 'KeyB'], ['lock', 'Lock on me: fly as one block', 'KeyL'], ['talk', 'Hold, say an order, let go (Voice orders, in Settings)', 'KeyK'],
     ['squad1', 'Your orders go to squad 1', 'Digit5'], ['squad2', 'Your orders go to squad 2', 'Digit6'], ['squad3', 'Your orders go to squad 3', 'Digit7'], ['squad4', 'Your orders go to squad 4', 'Digit8'], ['squad5', 'Your orders go to squad 5', 'Digit9'], ['squadAll', 'Your orders go to every squad', 'Digit0']]],
   ['View', [['help', 'The key card: every key at a glance, over the battle. Again, or held and let go, puts it away', 'KeyH'], ['map', 'Tactical map', 'Backquote'], ['mute', 'Sound on or off', 'KeyM'], ['tune', 'Tuning panel', 'F2'], ['restart', 'Restart on the spot (a battle of your own)', 'Backspace']]],
 ];
@@ -21,7 +21,9 @@ export const SLOT_ACTIONS = ['slot1', 'slot2', 'slot3', 'slot4'];
 export const SQUAD_ACTIONS = ['squad1', 'squad2', 'squad3', 'squad4', 'squad5', 'squadAll'];
 // Set down and the two roll keys: a setting, off unless asked for. Off, they are listed nowhere, cannot be bound and their keys do nothing
 export const ROLL_ACTIONS = ['setdown', 'rollL', 'rollR'];
-export const actionsFor = (swingOn, rollOn) => { const off = [...(swingOn ? [] : SWING_ACTIONS), ...(rollOn ? [] : ROLL_ACTIONS)]; return off.length ? ACTIONS.map(([group, list]) => [group, list.filter(([id]) => !off.includes(id))]) : ACTIONS; };
+// Hold to speak an order: listed and bindable only with Voice orders on
+export const VOICE_ACTIONS = ['talk'];
+export const actionsFor = (swingOn, rollOn, voiceOn) => { const off = [...(swingOn ? [] : SWING_ACTIONS), ...(rollOn ? [] : ROLL_ACTIONS), ...(voiceOn ? [] : VOICE_ACTIONS)]; return off.length ? ACTIONS.map(([group, list]) => [group, list.filter(([id]) => !off.includes(id))]) : ACTIONS; };
 // the fighting styles of the swing, in the order the Blade style action goes through them, and as the command carries one (1 fast, 2 medium, 3 strong)
 export const STYLE_ORDER = ['fast', 'medium', 'strong'];
 export const nextStyle = style => STYLE_ORDER[(STYLE_ORDER.indexOf(style) + 1) % STYLE_ORDER.length];

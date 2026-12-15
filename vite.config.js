@@ -17,7 +17,9 @@ function serviceWorker() {
     generateBundle(_, bundle) {
       const icons = fs.readdirSync(new URL('./public/icons', import.meta.url)).filter(f => /\.(svg|png)$/.test(f)).map(f => `icons/${f}`);
       // (the page is cached as './', below in sw.js, not by its name)
-      const files = [...Object.keys(bundle).filter(f => !f.endsWith('.html')), ...icons, 'manifest.webmanifest'].sort();
+      // Voice orders' recogniser (its worker and its WebAssembly, about 3 MB) is not installed for every player: it comes the first time voice is turned on
+      const voice = f => /(^|\/)voiceworker-[\w-]+\.js$|\.wasm$/.test(f);
+      const files = [...Object.keys(bundle).filter(f => !f.endsWith('.html') && !voice(f)), ...icons, 'manifest.webmanifest'].sort();
       // the version is every byte of the build, not only its file names: the page and public/ keep their names when they change, and a worker with
       // the same version keeps the same cache and tells no open tab that the game changed. (enforce 'post': the page is in the bundle by now)
       const template = fs.readFileSync(new URL('./src/client/sw.js', import.meta.url), 'utf8'), hash = crypto.createHash('sha256').update(files.join('\n')).update(template);

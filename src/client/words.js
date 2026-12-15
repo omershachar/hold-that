@@ -409,13 +409,21 @@ export const WORDS = {
   // the one Settings screen: its tabs, and a word or two for each control; a tooltip (tip) is a few words or nothing
   set: {
     heading: 'Settings', back: 'Back', reset: 'Reset', resetSure: 'Again to reset', here: 'Saved in this browser.',
-    tabs: { play: 'Play', look: 'Look', screen: 'Screen', sound: 'Sound', keys: 'Keys' },
+    tabs: { play: 'Play', look: 'Look', screen: 'Screen', sound: 'Sound', voice: 'Voice', keys: 'Keys' },
     // the bots' skill, one name everywhere: the stored values are the same 0, 1, 2 as before (SET.diff, the giants' pick, a level in Tune)
     bots: 'Bots', levels: ['Easy', 'Even', 'Hard'], room: 'Room', arms: 'Arms', myArms: 'Your arms', myArmsTip: 'What you carry in a Mixed battle.', ropes: 'Ropes', ropesOpts: { on: 'On', off: 'Off', endless: 'Endless' }, teams: 'Teams', yours: 'Yours', theirs: 'Theirs', auto: 'Auto',
     mouse: 'Aim', stick: 'Stick', fov: 'View', invert: 'Invert Y', motion: 'Motion', motionTip: 'Off: no shake, steadier view.',
     quality: 'Quality', qualityTip: a => a && a.name ? `Now ${a.name} at ${a.scale}x${a.auto ? ' (auto)' : ''}.` : 'Auto picks for this machine.',
     hints: 'Hints', rings: 'Rings', ringsTip: 'Where a rope catches and you land.',
     music: 'Music', effects: 'Effects', mute: 'Mute', defaultKeys: 'Default keys',
+    // Voice orders (voiceorders.js): the switch, what it is doing, and a field for each order's words, which start as the order's name below (voicewords.js)
+    voice: { on: 'Voice orders', tip: { key: () => `Hold ${key('talk')} and say an order. Heard here, sent nowhere.`, pad: 'Needs a keyboard: hold a key and say an order.', touch: 'Needs a keyboard: hold a key and say an order.' }, words: 'Your words',
+      orders: { follow: 'Follow me', hold: 'Hold that star', gate: 'Rush the gate', spread: 'Spread out', lock: 'Lock on me' },
+      getting: a => `Getting the words: ${a.mb ?? 0} of ${a.of ?? '?'} MB`, starting: 'Getting ready…', ready: 'Ready.', noMic: 'No microphone allowed.', failed: 'Could not get the words. Try again later.', missing: 'Not in this build.',
+      // who hears you: the built-in recogniser, or your own dictation typing into a field (voiceorders.js, main.js's dictation)
+      by: 'Listener', builtIn: 'Built-in', own: 'Your own',
+      tipOwn: { key: () => `Press ${key('talk')}, then dictate an order.`, pad: 'Needs a keyboard: press a key, then dictate an order.', touch: 'Tap Say in Orders, then the keyboard\'s microphone.' },
+      byTip: 'Your own: your dictation types it. Voice Access and Voice Control can also press the order keys.', say: 'Say' },
   },
   // Tune: a short name for each of tune.js's knobs (its longer name is the tooltip), and each card's
   feel: {
@@ -482,6 +490,7 @@ export const KEYCARD = [
     { id: 'gate', name: 'Rush gate', does: 'rush the gate', if: 'squadKeys' },
     { id: 'spread', name: 'Spread', does: 'spread out', if: 'squadKeys' },
     { id: 'lock', name: 'Lock on', does: 'fly as one block', if: 'squadKeys' },
+    { id: 'talk', name: 'Speak an order', does: 'hold, say an order', if: 'voice' },
   ]],
   ['Game', [
     { id: 'help', name: 'Help', does: 'this card' },

@@ -4,6 +4,9 @@
 // diagnostics never go through the cache.
 const VERSION = '__VERSION__', FILES = __PRECACHE__, CACHE = `hold-that-${VERSION}`;
 const scoped = f => new URL(f, self.registration.scope).href;
+// an old build's cache, dropped once this one is in: this worker's own name before, and the game's old name ('battleroom-', to v0.21.0). Nothing else:
+// Voice orders keeps its speech model in a cache of its own (holdthat-voice, voicemodel.js) that outlives every release (test/sw.test.mjs)
+const stale = k => (k.startsWith('hold-that-') || k.startsWith('battleroom-')) && k !== CACHE;
 self.addEventListener('install', e => e.waitUntil((async () => {
   const cache = await caches.open(CACHE);
   await cache.addAll(['./', ...FILES].map(scoped));
@@ -11,7 +14,7 @@ self.addEventListener('install', e => e.waitUntil((async () => {
 })()));
 self.addEventListener('activate', e => e.waitUntil((async () => {
   // 'battleroom-': the caches a worker made under the game's old name (to v0.21.0). Named here so a browser that holds one drops it
-  const old = (await caches.keys()).filter(k => (k.startsWith('hold-that-') || k.startsWith('battleroom-')) && k !== CACHE); for (const k of old) await caches.delete(k);
+  const old = (await caches.keys()).filter(stale); for (const k of old) await caches.delete(k);
   await self.clients.claim();
   // this replaced an older copy: every open tab is still running it, and would stay on it until a reload. The worker never reloads a tab itself, it may be
   // mid-battle or in a room: it tells the page, and the page reloads when the player is on the title or a menu (reloadOk in updatenote.js)

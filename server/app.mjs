@@ -26,13 +26,17 @@ import { keepReport, INBOX_MB } from './inbox.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
-  '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.woff': 'font/woff', '.txt': 'text/plain; charset=utf-8' };
+  '.wasm': 'application/wasm', '.zip': 'application/zip', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.woff': 'font/woff', '.txt': 'text/plain; charset=utf-8' };
 // everything the page needs is served from here: no third-party hosts. connect-src allows any host so a
 // player can join a room on another server: the page asks that server's /api/info first, then opens its socket
 const SECURITY = {
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
   'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' http: https: ws: wss:; worker-src 'self'; manifest-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'",
 };
+// Voice orders' worker (src/client/voiceworker.js) runs Vosk, which is WebAssembly, and its glue (Emscripten's embind) also builds functions from
+// strings: that script, and nothing else, may compile both. A worker runs under the policy sent with its own script, so the page keeps the one above.
+// desktop/main.cjs does the same
+const VOICE_WORKER = /^\/assets\/voiceworker-[\w-]+\.js$/, WORKER_CSP = { 'content-security-policy': SECURITY['content-security-policy'].replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'") };
 const MAX_BODY = 256 * 1024, MAX_EVENTS = 500, MAX_STREAM_BACKLOG = 1024 * 1024, RECENT = 50;
 
 // append-only log files with size-based rotation; writes are buffered streams, never blocking the loop
@@ -97,7 +101,7 @@ export function createGameServer({
     fs.stat(file, (err, st) => {
       if (err || !st.isFile()) { res.writeHead(404); res.end('not found'); return; }
       const hashed = p.startsWith('/assets/'); // vite fingerprints everything under assets/
-      res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'content-length': st.size, 'cache-control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache', ...SECURITY });
+      res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'content-length': st.size, 'cache-control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache', ...SECURITY, ...(VOICE_WORKER.test(p) ? WORKER_CSP : {}) });
       if (req.method === 'HEAD') { res.end(); return; }
       pipeline(fs.createReadStream(file), res, () => { }); // closes both ends when the client hangs up or the file goes away
     });

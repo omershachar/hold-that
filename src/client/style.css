@@ -1311,11 +1311,27 @@ body.touch .tunebox .tk input{min-height:40px}
 .pick svg{width:16px;height:16px;fill:none;stroke:var(--ice);stroke-width:2;stroke-linecap:round}
 .pick span+span::before{content:"·";margin-right:10px;color:var(--dim)}
 .pick:hover,.pick:focus-visible{border-color:var(--ice)}
-@media (max-width:640px){#settings .set-tabs button{min-width:0;flex:1 0 22%;font-size:var(--fs-small)}#settings .srow{grid-template-columns:7.5em minmax(0,1fr) auto;gap:var(--sp-2)}#settings .srow:has(#sMusicOn){grid-template-columns:7.5em auto minmax(0,1fr) auto}#settings .srow input[type=range]{min-width:0}}
+@media (max-width:640px){#settings .set-tabs button{min-width:0;flex:1 0 18%;font-size:var(--fs-small)}#settings .srow{grid-template-columns:7.5em minmax(0,1fr) auto;gap:var(--sp-2)}#settings .srow:has(#sMusicOn){grid-template-columns:7.5em auto minmax(0,1fr) auto}#settings .srow input[type=range]{min-width:0}}
 @media (max-height:500px){#settings .set-tabs button{flex-direction:row;padding:4px 8px}#settings .set-tabs svg{width:16px;height:16px}}
 #settings details.keys>summary{display:none}
 #settings .tune-tabs{display:none} /* in Settings each card's own head opens it: the strip is the side panel's */
 #settings #keymap .srow{grid-template-columns:1fr auto}
+/* Settings > Voice: a field for each order's words, and a line for what the switch is doing (getting the model, ready, no microphone) */
+#settings .si.voice{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Crect x='9' y='3' width='6' height='11' rx='3'/%3E%3Cpath d='M5 11a7 7 0 0 0 14 0M12 18v3'/%3E%3C/svg%3E")}
+#settings .voice-state{color:var(--text);font-size:var(--fs-note);text-align:right}
+#settings .voice-state[data-s=nomic],#settings .voice-state[data-s=failed]{color:var(--warn)}
+#settings .vwords .srow{grid-template-columns:9.5em minmax(0,1fr)}
+#settings .vwords input{width:100%;min-width:0;box-sizing:border-box;padding:6px 8px;background:var(--well);border:1px solid var(--edge);color:var(--text);font:var(--fs-body) var(--mono);text-transform:lowercase}
+#settings .vwords input:focus-visible{outline:2px solid var(--ice);outline-offset:1px}
+/* the orders panel while the talk key is held, and a faint flicker when what was said is no order */
+#orders.hearing button{border-color:var(--ours)}
+#orders.hearing .sel-label{color:var(--ours)}
+#orders.unheard button{animation:unheard .7s ease-out}
+/* Your own (Settings > Voice): the field the player's dictation types an order into, across the panel's top while it is open */
+#orders #dictate{grid-column:1/-1;min-width:0;padding:6px var(--sp-2);background:var(--well);border:1px solid var(--ours);color:var(--text);font:var(--fs-micro) var(--mono);letter-spacing:var(--ls-4)}
+#orders #dictate[hidden],#orders button[hidden]{display:none}
+#orders button.say{text-align:center;color:var(--ours)}
+@keyframes unheard{0%,40%{opacity:.45;border-color:var(--dim)}100%{opacity:1}}
 /* a phone has no hover: a tap on a row shows its tooltip (main.js .tipon); a pad's focus shows it as a keyboard's does */
 #settings .tipon>.tip,#settings .tipon>.say.tip{display:block}
 #settings .info{background:none;font:inherit}
