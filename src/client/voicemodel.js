@@ -6,6 +6,7 @@
 export const VOICE_MODEL_URL = 'voice/vosk-model-small-en-us-0.15.zip';
 // what the file's bytes must hash to (SHA-256): the tool will not ship, and the page will not keep, a model that differs
 export const VOICE_MODEL_SHA256 = '30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498';
-export const VOICE_CACHE = 'hold-that-voice';
+// outside the service worker's own prefix (hold-that-<build>), whose old caches it drops at every release: the model is kept across them
+export const VOICE_CACHE = 'holdthat-voice';
 // the address as the cache keeps it: relative to the page, so the worker (in assets/) asks for the same one
 export const modelHref = base => new URL(VOICE_MODEL_URL, base).href;

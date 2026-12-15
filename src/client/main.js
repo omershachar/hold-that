@@ -2533,7 +2533,6 @@ function voiceSays(v) {
   const S = WORDS.set.voice, el = $('voiceState'), MB = n => (n / 1048576).toFixed(0);
   const t = v.state === 'getting' ? S.getting({ mb: MB(v.got), of: v.total ? MB(v.total) : '?' }) : v.state === 'starting' ? S.starting : v.state === 'ready' ? S.ready : v.state === 'nomic' ? S.noMic : v.state === 'missing' ? S.missing : v.state === 'failed' ? S.failed : '';
   el.hidden = !t; el.textContent = t; el.dataset.s = v.state;
-  if ((v.state === 'nomic' || v.state === 'missing' || v.state === 'failed') && SET.voice && voiceBy() === 'vosk') { SET.voice = 0; saveSettings(); }
   for (const b of $('sVoice').querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.v === (SET.voice ? 1 : 0)));
   for (const b of $('sVoiceBy').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === voiceBy()));
   $('voiceTip').textContent = say(voiceBy() === 'own' ? S.tipOwn : S.tip); $('tSay').hidden = !(isTouch && SET.voice);
@@ -2546,7 +2545,8 @@ function renderVoice() {
   voiceSays(VOICE);
 }
 $('sVoice').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; Audio.click(); const on = +b.dataset.v;
-  if (on === (SET.voice ? 1 : 0)) return; SET.voice = on; saveSettings(); renderKeymap();
+  // On again over a failure (no microphone, no model, no network) tries again; the setting itself stays on through one, and the next visit tries too
+  if (on === (SET.voice ? 1 : 0) && !(on && ['nomic', 'missing', 'failed'].includes(VOICE.state))) return; SET.voice = on; saveSettings(); renderKeymap();
   if (on && voiceBy() === 'vosk') voiceOn(orderWords()); else { voiceOff(); dictateClose(); } voiceSays(VOICE); });
 $('sVoiceBy').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b || b.dataset.v === SET.voiceBy) return; Audio.click(); SET.voiceBy = b.dataset.v; saveSettings();
   if (SET.voice && voiceBy() === 'vosk') voiceOn(orderWords()); else voiceOff(); voiceSays(VOICE); });
@@ -2554,7 +2554,7 @@ $('voiceWords').addEventListener('input', e => { const f = e.target.closest('inp
 // a field left empty shows the order's name again, the words it now answers to
 $('voiceWords').addEventListener('change', e => { const f = e.target.closest('input[data-order]'); if (f) f.value = orderWords()[f.dataset.order]; });
 renderVoice();
-// on at the last visit: ready again with no question asked, the model from the cache. If the microphone is no longer allowed it says so in Settings and turns off
+// on at the last visit: ready again with no question asked, the model from the cache. If that fails (the microphone no longer allowed, no network) it says so in Settings and stays on, to try again
 if (SET.voice && voiceBy() === 'vosk') voiceOn(orderWords(), { ask: false });
 $('settingsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openSettings('title'); });
 $('pauseSettings').addEventListener('click', () => { Audio.click(); openSettings('pause'); });

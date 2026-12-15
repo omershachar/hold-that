@@ -70,8 +70,10 @@ function end() {
 
 // the key held: the microphone opens (never the browser's question here: only one already answered yes). False when it cannot listen
 export async function holdToTalk() {
-  if (V.state !== 'ready' || mic) return false; if ((await hearing()) !== 'granted') return false;
+  if (V.state !== 'ready' || mic) return false;
+  // taken before the first await, so a key let go during it (letGo) finds it and ends it; after each await it is asked again
   const m = mic = { live: true }; begin();
+  if ((await hearing()) !== 'granted' || !m.live) { if (mic === m) drop(); return false; }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
     if (!m.live) { stream.getTracks().forEach(t => t.stop()); return false; }
