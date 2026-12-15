@@ -75,7 +75,7 @@ export const GRAVITY_MODES = {
    edge: metres off the room's walls inside which a bot's goal never lies */
 export const BIG = { maps: ['wilds', 'deepwood'], ring: [150, 300], first: { wilds: 6, deepwood: 8 }, from: [420, 560], every: [60, 90], count: [2, 3], pace: 2, quiet: 20, near: 200, clear: 8, step: 4.5, edge: 80 };
 
-export const battleDef = b => b === 'train' ? TRAINING : b === 'range' ? RANGE : b === 'versus' ? VERSUS : MODES[b] || (Object.hasOwn(GRAVITY_MODES, b) ? GRAVITY_MODES[b] : null) || BATTLES[b] || BATTLES[0];
+export const battleDef = b => b === 'train' ? TRAINING : b === 'range' ? RANGE : b === 'command' ? COMMAND_RANGE : b === 'versus' ? VERSUS : MODES[b] || (Object.hasOwn(GRAVITY_MODES, b) ? GRAVITY_MODES[b] : null) || BATTLES[b] || BATTLES[0];
 // botRespawn (a battle's setting): seconds a frozen bot's suit stays out, floating in the room, before it thaws at its gate. Seconds in [min, max]; anything else is unset (the mode's respawn).
 // Only the weightless rooms' fights that respawn (MODES: duel, tdm, ctf) take it (under gravity a body drops to the floor, no shield); a pilot always comes back after the mode's own respawn.
 // out: seconds a frozen bot stays out there when the battle does not say: long enough to fly to his body, take hold of it and use it, short enough that a side keeps its fighters
@@ -197,6 +197,15 @@ export const RANGE = { name: 'The Range', eyebrow: 'Lab · every weapon, targets
   at: 26, rows: [5, 10, 20, 40], per: 4, gap: [2.5, 3, 4, 6], movers: [[12, 0, 22, 3, 0], [2, 0, 24, 4, 0.5], [-6, 4, 20, 5, 0.25], [-11, 9, 26, 6, 0.75]],
   back: 1.5, giantBack: 5, giant: [0, -22, 1, 1], sword: [1, 15], color: 0xa8865a };
 export const TARGETS_ARMY = { name: 'Targets', short: 'Targets', color: RANGE.color };
+
+/* The Command Range (battle 'command'): the drill's own army, the player and forty under his orders, and no enemy but still target suits to send squads against. No win, no end, no clock.
+   targets: how many when the world does not say (createWorld's targets), most: the most it takes. near: metres from our gate a target's star is at least, so none stands among our opening stars.
+   back: seconds a target shot Out floats there before it stands again on its star, arms and legs frozen as before (modes.js targetsStep). The targets' legs and arms are frozen from the start and never thaw: they never move or shoot */
+export const COMMAND_RANGE = { name: 'The Command Range', eyebrow: 'Practice · your army, targets that never fight', intro: 'Practise your orders', stars: 'balanced', seed: 97, endless: true,
+  enemies: [{ name: 'Targets', color: RANGE.color, accuracy: 0, reaction: 9, preset: 'targets', doctrine: 'cover' }],
+  text: 'Your army and nobody else. Target suits stand frozen on stars across the room, near and far. Send a squad to one and watch them go.',
+  tip: 'Point at a star and give the order: the squad goes there and takes it.',
+  targets: 6, most: 20, near: 30, back: 5 };
 
 /* The forest: trunks on a grid with every one moved a little by the seed, the same from either end (mirrored through the room's middle), and a few boughs.
    n: trunks a row, and rows. pitch: metres between grid points. jitter: the most a trunk is moved, each way. thick, tall: a trunk's side and its height, least to most.
