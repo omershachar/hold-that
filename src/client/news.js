@@ -3,6 +3,13 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.30.0', date: '2026-12-15', items: [
+    'The last freeze of a battle always plays again, and keeps playing quietly behind the end screen.',
+    'A cleaner end screen, see-through over the battle. Watch again and save the clip are two small buttons.',
+    'A short report after every battle: your freezes, times out, accuracy, head hits and blade hits, next to your usual.',
+    'See when each freeze and each time out happened, and a few lines on what went well and what to work on.',
+    'Your past battles are kept on your device only. Nothing is sent anywhere.',
+  ] },
   { v: '0.29.0', date: '2026-12-14', items: [
     'A watch on your wrist. Hold the mouse wheel, say what is wrong or what you want, let go, and it is sent. The battle goes on.',
     'A short press of the wheel gives four quick answers. Turn the wheel to choose, click to send.',
