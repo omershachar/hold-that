@@ -1482,12 +1482,14 @@ function magsOf(s, rig, pos, q, sc, A) {
   const k = s.hand === 'gun' || s.hand === 'm24' ? s.hand : null, am = s.am, P = rig.mag;
   if (k) { const a = am && am[k]; if (!(a && a.no) && (!P || P.seated)) magAt(k, a ? a.in : AMMO[k].mag, _mw.copy(MAG_OFF[k]).add(_hd).multiplyScalar(sc).applyQuaternion(q).add(pos), q, sc);
     if (P && P.held && !s.hold && !s.carry) magAt(k, P.held === 'old' ? rig.magN : a && a.sp.length ? a.sp[0] : 0, _mw.set(0, 0.1, 0.03).multiplyScalar(sc).applyQuaternion(q).add(A.hand[0]), q, sc); }
-  if (!am || s.full) return; let i = 0; for (const kk of MAG_KINDS) if (am[kk]) for (const n of am[kk].sp) { if (i > 3) return; if (P && P.held === 'new' && kk === k && n === am[kk].sp[0] && i === 0) { i++; continue; }
-    magAt(kk, n, _mw.set(-0.1 - 0.075 * (i % 2), 0.03, i < 2 ? 0.17 : -0.17).multiplyScalar(sc).applyQuaternion(q).add(pos), q, sc * 0.8); i++; }
+  // the spares on the belt: only near (BELT_NEAR m from the eye), shrinking away over its last BELT_FADE m so none pops out in plain sight; a magazine is a few pixels further off
+  const fade = clamp((BELT_NEAR - Math.sqrt(_camB.distanceToSquared(pos))) / BELT_FADE, 0, 1); if (!am || s.full || fade <= 0) return;
+  let i = 0; for (const kk of MAG_KINDS) if (am[kk]) for (const n of am[kk].sp) { if (i > 3) return; if (P && P.held === 'new' && kk === k && n === am[kk].sp[0] && i === 0) { i++; continue; }
+    magAt(kk, n, _mw.set(-0.1 - 0.075 * (i % 2), 0.03, i < 2 ? 0.17 : -0.17).multiplyScalar(sc).applyQuaternion(q).add(pos), q, sc * 0.8 * fade); i++; }
 }
-const _mw = V3();
+const _mw = V3(), _camB = V3(), BELT_NEAR = 15, BELT_FADE = 3;
 export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
-  mg3 = 0;
+  mg3 = 0; camera.getWorldPosition(_camB);
   const list = world.soldiers, n = list.length, now = performance.now(), slate = world.round; let fi = 0, bi = 0, od = 0, ol = 0, wi = 0, we = 0, mi = 0; ai = 0; sn = 0;
   bladeLen = swordOf(world); longSword = world.gravity > 0; drawTick = world.tick; saberLook(longSword);
   const pl = world.gravity > 0 && !slate, op = opMap && !(world.gravity > 0); pilotLook(pl, GFX.level === 0, op); kl = kb = 0; if (op) for (const k in KIT_ON) KIT[k].count = n; if (pl) { PM.uTime.value = now / 1000; camera.getWorldPosition(_camW); camera.getWorldQuaternion(_camQ); } // a room with gravity: the pilots (pilot.js)
