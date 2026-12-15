@@ -87,10 +87,37 @@ test('a box star is held as before: no edge, resting a body\'s radius off the fa
   assert.ok(s.pos.distanceTo(p0) < 1e-6, `where it took hold: moved ${s.pos.distanceTo(p0).toFixed(4)} m`);
 });
 
-test('a crawl along an octahedral star\'s edge stops short of a body on it instead of driving into it, since an edge has no way round', () => {
+test('a crawl along an octahedral star\'s edge that meets a body on it bumps it once and then rests against it, the hands no longer driving into it', () => {
   const { w, s } = lone(), o = w.soldiers.find(x => x !== s); onEdge(s, 0.3); cmd(w, {}); step(w);
   const n = V3(1, 1, 0).normalize(); o.pos.set(6 * 0.5 + n.x * WANT, 6 * 0.5 + n.y * WANT, 0); o.vel.set(0, 0, 0); o.grab = true; o.contact = null; o.edge = null;
   const bumps = []; run(w, 1, () => { cmd(w, { move: [0, 1], q: [0, 0, 0, 1], aim: along.toArray() }); bumps.push(...drainEvents(w).filter(e => e.type === 'bump')); });
-  const gap = s.pos.distanceTo(o.pos); assert.ok(gap > 1.1 - 0.01 && gap < 1.4, `stopped against it: ${gap.toFixed(2)} m apart`); assert.equal(bumps.length, 0, 'no bump');
+  const gap = s.pos.distanceTo(o.pos); assert.ok(gap > 1.1 - 0.01 && gap < 1.15, `against it: ${gap.toFixed(2)} m apart`); assert.ok(bumps.length <= 2, `one meeting, one bump each: ${bumps.length} bumps`);
   assert.ok(s.vel.length() < 1e-9, 'and waits there');
+});
+
+// up to the corner of the +x to +y edge, leaning to +z, until the hand change starts; then `keys` for a second
+function atCorner(keys, wait = 0) {
+  const { w, st, s } = lone(); onEdge(s, 0.8); cmd(w, {}); step(w); drainEvents(w);
+  const aim = V3().copy(along).multiplyScalar(0.6).add(V3(0, 0, 0.8)).normalize(), go = m => cmd(w, { move: [0, m], q: [0, 0, 0, 1], aim: aim.toArray() });
+  let ev = null; for (let i = 0; i < 120 && !ev; i++) { go(1); step(w); ev = drainEvents(w).find(x => x.type === 'starCorner'); }
+  assert.ok(ev, 'a hand change'); run(w, wait, () => go(1)); const p0 = s.pos.clone(), evs = []; run(w, 1, () => { go(keys); evs.push(...drainEvents(w).filter(x => x.type === 'starCorner')); });
+  return { w, st, s, p0, evs };
+}
+
+test('S in the middle of a hand change at a corner calls it off: the body goes straight back down the edge it held', () => {
+  const { st, s, p0, evs } = atCorner(-1);
+  const e = octaEdgeNear(s.pos, st); assert.deepEqual([e.a, e.b], [0, 2], 'still on the edge it came along'); assert.equal(evs.length, 0, 'no other hand change');
+  assert.ok(s.pos.clone().sub(p0).dot(along) < -1.5, `back toward +x: ${s.pos.clone().sub(p0).dot(along).toFixed(2)} m`);
+});
+
+test('S just after a hand change at a corner takes the body back round onto the edge it came along', () => {
+  const { st, s, evs } = atCorner(-1, EDGE.turn + 0.3);
+  assert.ok(evs.length >= 1 && evs[0].corner === 2 && evs[0].to.join() === '0,2', `back onto the edge from +x to +y: ${JSON.stringify(evs[0])}`);
+  const e = octaEdgeNear(s.pos, st); assert.deepEqual([e.a, e.b], [0, 2]); assert.ok(s.pos.y < 6 - 0.5, `and down it toward +x: y ${s.pos.y.toFixed(2)}`);
+});
+
+test('a body put somewhere else on a star while it holds an edge holds the edge nearest where it is now', () => {
+  const { w, st, s } = lone(); onEdge(s, 0.5); run(w, 0.2, () => cmd(w, {})); assert.deepEqual([s.edge.a, s.edge.b], [0, 2]);
+  const n = V3(-1, 0, -1).normalize(); s.pos.set(-3 + n.x * WANT, 0, -3 + n.z * WANT); run(w, 0.5, () => cmd(w, {}));
+  assert.deepEqual([s.edge.a, s.edge.b], [1, 5], 'the edge from -x to -z'); assert.ok(Math.abs(octaEdgeNear(s.pos, st).d - WANT) < 0.01 && s.pos.distanceTo(V3(-3 + n.x * WANT, 0, -3 + n.z * WANT)) < 0.01, 'and stays where it was put');
 });

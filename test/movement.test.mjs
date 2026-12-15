@@ -33,16 +33,30 @@ for (const map of ['steel'])
     }
   });
 
-// on an octahedral star the hands go along its edges and change edges at its corners, each change a pause (EDGE.turn): the pace is less than a face's, so the claim is half of it.
-// A look toward one of the face's corners takes the body over that corner and round to the far side; a look toward one of its edges takes it to that edge, which it holds and goes along
+// on an octahedral star the hands go along its edges and change edges at its corners, each change a pause (EDGE.turn) and a swing onto the new edge, so the 18 m take 7 s, not 4.
+// Every look, toward one of the face's corners or toward one of its edges, goes over the star and round to the far side
 test('sphere: W held goes on round a star along its edges and corners, whatever the look, and never turns back', () => {
   for (const toward of ['corner', 'edge']) for (const d of [0, 10, 20, 30, 45, 60]) {
     const { w, me, st, n } = onFace('sphere'), t = toward === 'corner' ? V3(2, -1, -1).normalize() : V3(1, 1, -2).normalize(), aim = pitched(t, n, d);
-    const { back, path } = walk(w, me, 240, () => send(w, aim, n, { move: [0, 1] }));
+    const { back, path } = walk(w, me, 420, () => send(w, aim, n, { move: [0, 1] }));
     assert.equal(back, 0, `look ${d} deg off the face toward a ${toward}: turned back ${back} times`);
-    assert.ok(path > PILOT_CRAWL * 2, `kept going: ${path.toFixed(1)} m`); assert.ok(me.contact && me.contact.star === st, 'still on the star');
-    if (toward === 'corner') assert.ok(me.pos.clone().sub(st.c).dot(n) < 0, `look ${d}: over the corner and round to the far side`);
+    assert.ok(path > 18, `kept going: ${path.toFixed(1)} m`); assert.ok(me.contact && me.contact.star === st, 'still on the star');
+    assert.ok(me.pos.clone().sub(st.c).dot(n) < 0, `look ${d} toward a ${toward}: round to the far side`);
   }
+});
+
+// the same on an octahedral star, where the carry is the hands going on along the edge they took at a corner
+test('sphere: going on round a star only lasts while the input does: new keys, a turn, and letting go all count', () => {
+  const start = () => { const a = onFace('sphere'), aim = pitched(V3(2, -1, -1).normalize(), a.n, 30); walk(a.w, a.me, 220, () => send(a.w, aim, a.n, { move: [0, 1] })); assert.ok(a.me.edge.carry, 'carried round a corner'); return { ...a, aim, was: a.me.vel.clone() }; };
+  const moved = (o, ticks, cmd) => { const p = o.me.pos.clone(); for (let i = 0; i < ticks; i++) { cmd(); step(o.w); } return o.me.pos.clone().sub(p); };
+  // new keys ask the look again: S goes the way the look says S goes, whichever way the carry was going
+  let o = start(); assert.ok(o.was.length() > 1, 'it was going'); const c = cmdOf(o.aim, o.n);
+  send(o.w, o.aim, o.n, { move: [0, -1] }); step(o.w); const want = crawlDirection(c.q, c.aim, [0, -1], o.me.contact.n, V3()); assert.ok(!o.me.edge.carry, 'the carry is over');
+  const s1 = moved(o, 6, () => send(o.w, o.aim, o.n, { move: [0, -1] })); assert.ok(s1.dot(want) > 0.3 * s1.length() * want.length(), `S: the look decides: ${s1.toArray().map(v => v.toFixed(2))} for ${want.toArray().map(v => v.toFixed(2))}`);
+  // a look turned away: W follows the new look along the edge, not the old way
+  o = start(); const look = o.was.clone().negate().normalize(); const s2 = moved(o, 12, () => send(o.w, look, o.me.contact.n, { move: [0, 1] })); assert.ok(s2.dot(look) > 0.5 * s2.length(), `follows the look: ${s2.toArray().map(v => v.toFixed(2))}`);
+  // let go, and the hands hold where they are
+  o = start(); send(o.w, o.aim, o.n); step(o.w); assert.ok(!o.me.crawl && o.me.grab, 'holds on'); assert.ok(moved(o, 30, () => send(o.w, o.aim, o.n)).length() < 0.6, 'and stays (the hands only finish taking the edge)');
 });
 
 // (on a box star: an octahedral one is held by its edges, and a crawl does not go over them)

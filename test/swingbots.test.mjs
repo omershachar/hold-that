@@ -15,7 +15,8 @@ function pair(o, gap, still = true) {
 function until(w, type, ticks) { for (let i = 0; i < ticks; i++) { step(w); const e = drainEvents(w).find(x => x.type === type); if (e) return e; } return null; }
 
 test('with the swing off, a bot duel in the dojo replays to the state it reached before bots learned the swing', () => {
-  assert.equal(TUNE.swing, 0); assert.equal(stateHash(run(dojo(), 40)), '1ed2a349'); // (bc69738e before a cut on the one held came to land, braced by the grip; a duel's bot back after the mode's respawn again: BOT_RESPAWN.out) (1e3387f6 before a grip turned at most HOLD.turn 2.2 rad/s, 6af63c98 before a grip closed on the drawn suit and could slip) recorded on dojo-look (902d3ba) as ab3570b9, and taken again when a weightless cut from a standstill or a grip came to reel and not freeze (ARC.fly) and bots to let go of such a clinch (ai.js CLINCH), and when a grip came to join the two suits at the hand (physics.holdStep) (it was 2492746a)
+  // (taken again when a crawl came to stop driving into a body it touches, physics.js crawlTouch: it was 1ed2a349)
+  assert.equal(TUNE.swing, 0); assert.equal(stateHash(run(dojo(), 40)), '324083df'); // (bc69738e before a cut on the one held came to land, braced by the grip; a duel's bot back after the mode's respawn again: BOT_RESPAWN.out) (1e3387f6 before a grip turned at most HOLD.turn 2.2 rad/s, 6af63c98 before a grip closed on the drawn suit and could slip) recorded on dojo-look (902d3ba) as ab3570b9, and taken again when a weightless cut from a standstill or a grip came to reel and not freeze (ARC.fly) and bots to let go of such a clinch (ai.js CLINCH), and when a grip came to join the two suits at the hand (physics.holdStep) (it was 2492746a)
 });
 
 test('a bot closing on its target starts its swing before the target is in reach, and the blade lands', swinging(() => {

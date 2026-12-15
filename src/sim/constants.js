@@ -144,8 +144,8 @@ export const PILOT_CRAWL = 4.6;           // a soldier's hands, hand over hand
 export const REACH = 1.5;                 // holding grab, a hand catches a surface this far past the body
 // an octahedral star is held by its edges (physics.js: edgeCrawl, edgeGlue): settle, m/s the hands work the body onto the edge they hold (a grab mid-face, the edge after a corner), the crawl's
 // own pace (half with frozen arms, as a crawl); on, m from there that counts as on it, before which a crawl does not go along it; end, m short of a corner the body stops on its edge;
-// turn, seconds a hand change at a corner takes, the body still; pick, the share of a crawl that must point down another edge for the hand to take it
-export const EDGE = { settle: 4.6, on: 0.05, end: 0.15, turn: 0.15, pick: 0.3 };
+// turn, seconds a hand change at a corner takes, the body still; lost, m further from the edge held than from the nearest edge that means the body is no longer by it (moved by something else)
+export const EDGE = { settle: 4.6, on: 0.05, end: 0.15, turn: 0.15, lost: 0.5 };
 // suit trim: small cold-gas jets for correcting a flight. A fixed delta-v per flight, refilled by touching anything
 export const TRIM = { acc: 6, budget: 5 };
 // arriving at a surface: the hands take what was going into it, and the body folds over `base + perSpeed x speed` seconds, sliding on along it

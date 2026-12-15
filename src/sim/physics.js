@@ -348,44 +348,53 @@ export function tether(s, at, r, reel, held = false, most = Infinity) {
   }
 }
 
-/* an octahedral star is held by an edge, not anywhere on a round shell: s.edge is the edge the hand holds (star, corners a and b), kept while the hands are on that star. The body hangs a
-   body's radius off it, between its two faces, and a crawl goes along it. At a corner the crawl may point down another edge from there: the hand changes to it (turn, EDGE.turn seconds,
-   the body still) and the body swings round onto it. back: the far corner of the edge just left, not taken again from the same corner until the body has left it. carry: come round a corner
-   with the same keys and much the same look (world.js crawlCarry, s.crawlSame), the hands go on away from it (dir, along a to b or back), as a crawl over a box's edge goes on round it */
+/* an octahedral star is held by an edge, not anywhere on a round shell: s.edge is the edge the hand holds (star, corners a and b), kept while the hands are on that star and the body by it. The body hangs a
+   body's radius off it, between its two faces, and a crawl goes along it. At a corner a crawl into it takes the edge from there it points down most: the hand changes to it (turn, EDGE.turn seconds,
+   the body still) and the body swings round onto it. carry: come round a corner with the same keys and much the same look (world.js crawlCarry, s.crawlSame), the hands go on away from it
+   (dir, along a to b or back), as a crawl over a box's edge goes on round it. New keys or a new look ask again at once, the way back included, even in the middle of the hand change */
 const onOcta = s => (s.grab || s.crawl) && !!s.contact && !s.full && !!s.contact.star && !!s.contact.star.s;
 const _ea = V3(), _eb = V3(), _eu = V3(), _en = V3(), _ec = V3(), _ew = V3(), _ed = V3(), _ek = V3(), _eg = { a: 0, b: 0, t: 0, d: 0, p: V3() };
-function heldEdge(s, st) { let e = s.edge; if (!e || e.star !== st.i) { octaEdgeNear(s.pos, st, _eg); e = s.edge = { star: st.i, a: _eg.a, b: _eg.b, turn: null, back: -1, dir: 1, carry: false }; } return e; }
+// the edge held, or the nearest when there is none on this star, or the body is no longer by the one it had (put somewhere else: a respawn, a sandbox move)
+function heldEdge(s, st) {
+  let e = s.edge; octaEdgeNear(s.pos, st, _eg);
+  if (e && e.star === st.i && !e.turn) { octaCorner(st, e.a, _ea); octaCorner(st, e.b, _eb); _eu.subVectors(_eb, _ea); const t = Math.max(0, Math.min(1, _v.subVectors(s.pos, _ea).dot(_eu) / _eu.lengthSq())); if (_v.copy(_ea).addScaledVector(_eu, t).distanceTo(s.pos) > _eg.d + EDGE.lost) e = null; }
+  if (!e || e.star !== st.i) e = s.edge = { star: st.i, a: _eg.a, b: _eg.b, turn: null, dir: 1, carry: false };
+  return e;
+}
 // the held edge's corners into _ea, _eb, its way from a to b into _eu, the way out from it between the faces into _en; its length
 function edgeFrame(st, a, b) { octaCorner(st, a, _ea); octaCorner(st, b, _eb); _eu.subVectors(_eb, _ea); const L = _eu.length(); _eu.divideScalar(L); _en.addVectors(_ea, _eb).addScaledVector(st.c, -2).normalize(); return L; }
+// hands pull a body along a surface, they do not drive it into another body it touches: what of a crawl goes into one is taken out, as the bump would take it (v, in place)
+function crawlTouch(s, v) {
+  const list = W.soldiers, m = 2 * BODY_R + 0.02;
+  for (let i = 0; i < list.length; i++) { const o = list[i]; if (o === s || o.dormant || o.inHand || o === s.hold || o === s.heldBy || (s.block && s.block === o.block)) continue;
+    const dx = o.pos.x - s.pos.x, dy = o.pos.y - s.pos.y, dz = o.pos.z - s.pos.z, d2 = dx * dx + dy * dy + dz * dz; if (d2 >= m * m || d2 < 1e-12) continue;
+    const d = Math.sqrt(d2), vn = (v.x * dx + v.y * dy + v.z * dz) / d; if (vn > 0) { v.x -= vn * dx / d; v.y -= vn * dy / d; v.z -= vn * dz / d; } }
+  return v;
+}
 function edgeCrawl(s, st) {
-  const e = heldEdge(s, st); if (e.turn) { s.vel.set(0, 0, 0); return; }
+  const e = heldEdge(s, st);
+  if (e.turn) { // new keys pointing back down the edge held call the hand change off
+    if (!s.crawlSame) { edgeFrame(st, e.a, e.b); if (s.crawl.dot(_eu) * (e.turn.k === e.b ? 1 : -1) < 0) e.turn = null; }
+    if (e.turn) { s.vel.set(0, 0, 0); return; }
+  }
   if (e.carry && !s.crawlSame) e.carry = false;
   const L = edgeFrame(st, e.a, e.b), c = e.carry ? _ek.copy(_eu).multiplyScalar(e.dir * s.crawl.length()) : _ek.copy(s.crawl), t = _v.subVectors(s.pos, _ea).dot(_eu), go = c.dot(_eu), near = EDGE.end + 1e-3;
   // the hands take the edge before they go along it: a body still being worked onto it waits
   _v.copy(_ea).addScaledVector(_eu, Math.max(EDGE.end, Math.min(L - EDGE.end, t))).addScaledVector(_en, R + 0.02); if (_v.distanceTo(s.pos) > EDGE.on) { s.vel.set(0, 0, 0); return; }
-  if (t > near + 0.05 && t < L - near - 0.05) e.back = -1;
   const atA = t <= near && go <= 0, atB = t >= L - near && go >= 0;
-  if ((atA || atB) && cornerTurn(s, st, e, c, atA ? e.a : e.b, atA ? e.b : e.a)) { s.vel.set(0, 0, 0); return; }
-  s.vel.copy(_eu).multiplyScalar(atA || atB || edgeBlocked(s, go) ? 0 : go);
+  if (atA || atB) { cornerTurn(s, st, e, c, atA ? e.a : e.b, atA ? e.b : e.a); s.vel.set(0, 0, 0); return; }
+  const along = crawlTouch(s, s.vel.copy(_eu).multiplyScalar(go)).dot(_eu); s.vel.copy(_eu).multiplyScalar(along);
 }
-// an edge is a line: a body on it cannot crawl past another, so the hands stop short of one in the way instead of driving into it tick after tick (a face let them slide round each other)
-function edgeBlocked(s, go) {
-  const list = W.soldiers, m = 2 * BODY_R + Math.abs(go) * tickDt;
-  for (let i = 0; i < list.length; i++) { const o = list[i]; if (o === s || o.dormant || o.inHand || o === s.hold || o === s.heldBy) continue;
-    const dx = o.pos.x - s.pos.x, dy = o.pos.y - s.pos.y, dz = o.pos.z - s.pos.z; if (dx * dx + dy * dy + dz * dz < m * m && (dx * _eu.x + dy * _eu.y + dz * _eu.z) * go > 0) return true; }
-  return false;
-}
-/* at corner k of the held edge (o its other end), the edge the crawl points down, if one does. Seen from the edge held, the edges from k that stay on one of its faces lie to either side,
+/* at corner k of the held edge (o its other end), the edge the crawl points down most. Seen from the edge held, the edges from k that stay on one of its faces lie to either side,
    and the one over the bend (it goes down past where the faces meet) lies straight on: each is laid into the plane the crawl is in that way, and the crawl's share along it decides */
 function cornerTurn(s, st, e, c, k, o) {
-  octaCorner(st, k, _ec); _ed.copy(_eu).multiplyScalar(k === e.b ? 1 : -1); const cl = c.length(); let best = EDGE.pick * cl, pick = -1;
-  for (let j = 0; j < 6; j++) { if (j === k || j === o || j === (k ^ 1) || j === e.back) continue;
+  octaCorner(st, k, _ec); _ed.copy(_eu).multiplyScalar(k === e.b ? 1 : -1); let best = -Infinity, pick = -1;
+  for (let j = 0; j < 6; j++) { if (j === k || j === o || j === (k ^ 1)) continue;
     octaCorner(st, j, _ew).sub(_ec).normalize(); const un = _ew.dot(_en); _ew.addScaledVector(_en, -un).addScaledVector(_ed, -un); const l = _ew.length(); if (l < 1e-9) continue;
     const sc = c.dot(_ew) / l; if (sc > best) { best = sc; pick = j; } }
-  if (pick < 0) return false;
   const a = Math.min(k, pick), b = Math.max(k, pick);
   emit('starCorner', { id: s.id, star: st.i, corner: k, from: [e.a, e.b], to: [a, b] });
-  e.turn = { until: W.time + EDGE.turn - 1e-9, a, b, dir: k === a ? 1 : -1 }; e.back = o; return true;
+  e.turn = { until: W.time + EDGE.turn - 1e-9, a, b, k, dir: k === a ? 1 : -1 };
 }
 // the body worked onto the edge held, at EDGE.settle (never slower than a long reach pulls in): to a body's radius off it between the faces, short of its corners, and never into the star
 function edgeGlue(s, st, d, dt) {
@@ -395,6 +404,8 @@ function edgeGlue(s, st, d, dt) {
   if (gap > 1e-9) s.pos.addScaledVector(_v, Math.min(1, Math.max(EDGE.settle * (s.fr.arms ? 0.5 : 1) * dt, Math.min(d - want, Math.max(0.35, 9 * dt))) / gap));
   const k = octaDist(s.pos, st, _ew); if (k < want) s.pos.addScaledVector(_ew, want - k);
 }
+// where a body holding the edge of an octahedral star nearest p hangs off it: what a bot holding the star makes for, a place its hands can reach
+export function octaHoldAt(p, st, out) { octaEdgeNear(p, st, _eg); const L = edgeFrame(st, _eg.a, _eg.b), t = Math.max(EDGE.end, Math.min(L - EDGE.end, _eg.t * L)); return out.copy(_ea).addScaledVector(_eu, t).addScaledVector(_en, R + 0.02); }
 
 const capSpeed = s => { const v2 = s.vel.lengthSq(); if (v2 > GRAV.hard * GRAV.hard) s.vel.multiplyScalar(GRAV.hard / Math.sqrt(v2)); };
 export function physicsStep(dt) {
@@ -411,7 +422,7 @@ export function physicsStep(dt) {
     if (s.absorb) { const a = s.absorb; a.t += dt; if (s.full || !s.contact && a.t > dt * 2) s.absorb = null; else if (a.t >= a.T) { s.absorb = null; s.vel.set(0, 0, 0); s.grab = true; } else if (s.wantGrab) s.vel.multiplyScalar(dexp(-5 * dt / a.T)); else { const sp = s.vel.length(), x = a.t / a.T, y = (a.t - dt) / a.T, was = a.v0 * (1 - y * y * y); if (W.gravity && sp < was * (1 - 1e-9)) a.v0 *= sp / was; if (sp > 1e-6) s.vel.multiplyScalar(a.v0 * (1 - x * x * x) / sp); } } // under gravity the slide only ever runs down: what a surface met since took off (a second face, a corner) is gone from the fold too, not handed back. (A weightless room keeps the old fold, whose hashes are pinned)
     // crawling: hand over hand along the surface being touched, glued to it
     if (s.crawl && s.contact && !s.full) {
-      if (onOcta(s)) edgeCrawl(s, s.contact.star); else { const cn = s.contact.n; _v.copy(s.crawl).addScaledVector(cn, -s.crawl.dot(cn)); s.vel.copy(_v); } s.grab = false;
+      if (onOcta(s)) edgeCrawl(s, s.contact.star); else { const cn = s.contact.n; _v.copy(s.crawl).addScaledVector(cn, -s.crawl.dot(cn)); s.vel.copy(crawlTouch(s, _v)); } s.grab = false;
     } else if (s.crawl && !s.contact) s.crawl = null;
     // gravity, on every body nothing holds: not one whose hands hold or crawl a surface or are folding onto it, and not a block's. The speed first and then the place, so that a swing neither gains nor loses
     // e: the energy the tick began with, and what the pull paid for: all a rope may leave this body with
