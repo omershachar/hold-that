@@ -20,6 +20,8 @@ test('the chip counts the frozen arms down to the thaw, then says unarmed until 
 
 test('beside the crate the chip offers nothing to a suit that has everything, and a suit short of one weapon its weapons back; in a room with gravity there is no chip', () => {
   const { w, a } = duel(); toCrate(w, a); assert.equal(armsState(w, a), null); a.blade = false; assert.deepEqual(armsState(w, a), { kind: 'crate' });
+  const m = createWorld({ battle: 'duel', seats: [0], seed: 3, map: 'steel', ammo: 2 }); bind(m); const c = m.pilots[0].soldier; m.soldiers.find(s => s.army.side === 1).ai.think = 1e9; toCrate(m, c); assert.equal(armsState(m, c), null);
+  c.am.gun.in = 3; assert.deepEqual(armsState(m, c), { kind: 'rounds' }, 'every weapon there and rounds gone: it offers rounds, not weapons'); c.blade = false; assert.deepEqual(armsState(m, c), { kind: 'crate' });
   const g = duel('forest'); g.a.blade = false; assert.equal(armsState(g.w, g.a), null);
 });
 

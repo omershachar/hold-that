@@ -2,10 +2,10 @@
 // scatter, bounces off the walls and the stars, and is anyone's with working hands who holds Grab with it in reach. A frozen body held with Grab hands over what it
 // carries, one weapon every LOOSE.every seconds, so taking them is a choice to stay. No new key: Grab is the hand, as on a wall, a body or the crate
 import { W, bind, emit, gauss } from './ctx.js';
-import { V3, LOOSE } from './constants.js';
+import { V3, LOOSE, MAGS } from './constants.js';
 import { kitOf, loseWeapon, gainWeapon, disarm } from './weapons.js';
 import { nearestSurface } from './physics.js';
-import { unload, loadedTo, takeMag, magOffer } from './ammo.js';
+import { unload, loadedTo, takeMag, magOffer, magNear, catchMag } from './ammo.js';
 
 const _n = V3();
 // hands that can take a weapon: working arms, nothing else in them that rules it out
@@ -40,13 +40,16 @@ export function lootNear(s, range, w = W) {
   return best;
 }
 
-export function looseStep(dt) {
-  // drift, bounce, and go when their time is up
-  for (let i = W.loose.length - 1; i >= 0; i--) {
-    const l = W.loose[i]; if (W.time > l.until) { W.loose.splice(i, 1); continue; }
+// drift, bounce, and go when their time is up: weapons and magazines alike, each `r` round
+function drift(list, r, dt) {
+  for (let i = list.length - 1; i >= 0; i--) {
+    const l = list[i]; if (W.time > l.until) { list.splice(i, 1); continue; }
     l.pos.addScaledVector(l.vel, dt);
-    const near = nearestSurface(l.pos, _n, 0); if (near.d < LOOSE.r) { const vn = l.vel.dot(_n); if (vn < 0) l.vel.addScaledVector(_n, -(1 + LOOSE.bounce) * vn); l.pos.addScaledVector(_n, LOOSE.r - near.d); }
+    const near = nearestSurface(l.pos, _n, 0); if (near.d < r) { const vn = l.vel.dot(_n); if (vn < 0) l.vel.addScaledVector(_n, -(1 + LOOSE.bounce) * vn); l.pos.addScaledVector(_n, r - near.d); }
   }
+}
+export function looseStep(dt) {
+  drift(W.loose, LOOSE.r, dt); drift(W.mags, MAGS.r, dt);
   if (W.gravity) return;
   for (const s of W.soldiers) {
     if (!s.wantGrab || !canPick(s) || W.time < (s.lootT ?? -1)) continue;
@@ -63,7 +66,9 @@ export function looseStep(dt) {
       continue;
     }
     // or the nearest loose one in reach
-    const l = looseNear(s, LOOSE.reach); if (!l) continue;
+    const l = looseNear(s, LOOSE.reach);
+    // no weapon for him: a magazine floating in reach
+    if (!l) { const m = magNear(s, LOOSE.reach, kitOf(s)); if (m) { const at = m.pos.toArray(), id = m.id, n = catchMag(s, m); s.lootT = W.time + LOOSE.every; emit('pickup', { id: s.id, mag: m.kind, n, l: id, at }); } continue; }
     const took = gainWeapon(s, l.kind, l.n); if (!took) continue; loadedTo(s, l.kind, l.r); l.n -= took; s.lootT = W.time + LOOSE.every;
     if (l.n <= 0) W.loose.splice(W.loose.indexOf(l), 1);
     emit('pickup', { id: s.id, weapon: l.kind, l: l.id, at: l.pos.toArray() });

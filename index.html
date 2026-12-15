@@ -67,7 +67,7 @@
       <div class="corners"><i id="cn0"></i><i id="cn1"></i><i id="cn2"></i><i id="cn3"></i></div>
       <span class="k" id="ritualState">0 / 4</span>
     </div>
-    <div id="mapbox" class="hud-box"><canvas id="map" width="300" height="300"></canvas><div class="k" id="mapK">Tactical · enemy gate up</div></div>
+    <div id="mapbox"><canvas id="map" width="400" height="400"></canvas><div class="k" id="mapK"></div></div>
     <div id="killfeed"></div>
   </div>
   <div id="heldedge" hidden></div>
@@ -95,11 +95,12 @@
       <div><span>Blade</span><b id="bladeV">In hand</b></div>
       <div id="kitRow" hidden><span id="kitK">Arms</span><b id="kitV">Gun and blade</b></div>
       <div id="armRow" hidden><span id="armK">Rifle</span><b id="armV">M24</b></div>
-      <div id="ammoRow" hidden><span data-w="arm.ammo.label">Rounds</span><b id="ammoV"></b></div>
     </div>
   </div>
   <div id="talkBadge" role="status" aria-live="polite" hidden><b id="talkSays"></b><i><span id="talkLevel"></span></i></div>
+  <div id="corner">
   <div id="orders">
+    <div id="ordersNow"></div>
     <div class="sel-label" id="selLabel">Orders to: all squads</div>
     <!-- Your own (Settings > Voice): the player's dictation types an order here; Say opens it on a touch screen -->
     <input type="text" id="dictate" autocomplete="off" spellcheck="false" aria-label="Order" hidden>
@@ -110,6 +111,8 @@
     <button data-order="spread"><kbd>B</kbd>Spread out</button>
     <button data-order="lock"><kbd>L</kbd>Lock on me</button>
     <button id="tSay" class="say" hidden data-w="set.voice.say">Say</button>
+  </div>
+  <div id="rounds" class="hud-box" hidden><div class="rdtop"><span id="rdGun"></span><span id="rdWord"></span></div><div class="rdrow"><span id="rdCur"></span><b id="rdN">20</b><span id="rdSide"><span id="rdMags"></span><span id="rdTotal"></span></span></div><div class="rdbar"><i id="rdBar"></i></div></div>
   </div>
 </div>
 
@@ -268,6 +271,9 @@
       <div class="srow" tabindex="0"><label><i class="si quality"></i><span data-w="set.quality">Quality</span></label><div class="seg" id="sQuality"><button data-v="-1" aria-pressed="true">Auto</button><button data-v="0">Low</button><button data-v="1">Medium</button><button data-v="2">High</button></div><span class="tip" id="qualityNote"></span></div>
       <div class="srow"><label><i class="si hints"></i><span data-w="set.hints">Hints</span></label><div class="seg sw" id="sHints"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div></div>
       <div class="srow" tabindex="0"><label><i class="si land"></i><span data-w="set.rings">Rings</span></label><div class="seg sw" id="sPreview"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div><span class="tip" data-w="set.ringsTip">Where a rope catches and you land.</span></div>
+      <div class="srow desk-only"><label><i class="si layout"></i><span data-w="set.hud.label">Layout</span></label><div class="seg" id="sHud"></div><button class="chip" id="hudArrange" data-w="set.hud.arrange">Arrange</button></div>
+      <div class="srow desk-only" tabindex="0"><label><i class="si map"></i><span data-w="set.map">Map</span></label><div class="seg" id="sMapTurn"><button data-v="1" data-w="set.mapTurns" aria-pressed="true">Turns</button><button data-v="0" data-w="set.mapFixed">Fixed</button></div><span class="tip" data-w="set.mapTip">Turns: ahead is up. Fixed: the far gate is up.</span></div>
+      <div class="srow desk-only" tabindex="0"><label><i class="si orders"></i><span data-w="set.ordersOpen">Orders</span></label><div class="seg sw" id="sOrdersOpen"><button data-v="1" aria-label="On"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div><span class="tip" data-w="set.ordersTip">Keep the orders panel open.</span></div>
     </section>
     <section class="set-pane" data-tab="sound">
       <div class="srow"><label for="sMusic"><i class="si music"></i><span data-w="set.music">Music</span></label><div class="seg sw" id="sMusicOn"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div><input type="range" id="sMusic" min="0" max="100" step="5" value="70"><span class="val" id="sMusicV">70</span></div>
@@ -287,6 +293,9 @@
     <div class="actions set-foot"><button class="btn" id="settingsClose" data-w="set.back">Back</button><button class="btn ghost" id="resetSettings" data-w="set.reset">Reset</button><button type="button" class="info" aria-label="?">?<span class="tip" data-w="set.here">Saved in this browser.</span></button></div>
   </div>
 </div>
+
+<!-- arranging the battle screen's panels (hudlayout.js), over the screen itself -->
+<div id="hudedit" hidden><div class="bar"><div class="seg" id="hudPresets"></div><span id="hudLit"><b id="hudName"></b><button class="chip" id="hudLess" aria-label="Smaller">−</button><span id="hudSize">100%</span><button class="chip" id="hudMore" aria-label="Larger">+</button><button class="chip" id="hudHide" data-w="set.hud.hide">Hide</button></span><button class="btn" id="hudDone" data-main data-w="set.hud.done">Done</button><small data-w="set.hud.help">Drag a panel. Its corner or the wheel sizes it. Arrows move it, H hides it.</small></div></div>
 
 <div id="pause" class="overlay" hidden>
   <div class="plate">

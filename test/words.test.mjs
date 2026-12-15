@@ -86,7 +86,7 @@ test('no tip names a key on a phone, and none of them gets markup it cannot show
 
 test('every action a phone has a button for is named, and nothing else claims one', () => {
   input.touch = true;
-  const none = new Set(['rollL', 'rollR', 'map', 'mute', 'last', 'talk', ...SLOT_ACTIONS, ...SQUAD_ACTIONS]); // (a phone's weapon button steps through what you carry, and its Orders panel picks the squad; voice orders are held on a key)
+  const none = new Set(['rollL', 'rollR', 'map', 'mapRange', 'mute', 'last', 'talk', ...SLOT_ACTIONS, ...SQUAD_ACTIONS]); // (a phone's weapon button steps through what you carry, and its Orders panel picks the squad; voice orders are held on a key)
   for (const [, list] of ACTIONS) for (const [id] of list) if (!none.has(id)) assert.ok(!BARE.test(kbd(id)), `${id}: ${kbd(id)}`);
 });
 

@@ -617,13 +617,14 @@ body.touch .iconbtn{width:46px;height:46px}
 .toon.me.sel{box-shadow:var(--sel-ring),inset 0 -3px 0 var(--gold)}
 /* ---------- top middle: compass, clock, counts ---------- */
 #top{grid-area:1/2;justify-self:center;align-self:start;display:flex;flex-direction:column;align-items:center;gap:var(--sp-1);min-width:0}
-#compass{width:min(420px,60vw);height:30px;position:relative;overflow:hidden;background:var(--glass);border:1px solid var(--glass-line);border-bottom:0}
-#compass .tick{position:absolute;top:0;width:1px;height:6px;background:var(--line)}
-/* two rows, landmarks over toons, so a gate or a flag is never printed through a toon. Each label has a ground: two on one bearing cover, they do not mix */
-#compass .mk{position:absolute;top:2px;transform:translateX(-50%);font-size:var(--fs-micro);line-height:12px;padding:0 3px;background:var(--hull);letter-spacing:var(--ls-5);text-transform:uppercase;white-space:nowrap}
-#compass .mk.toon{top:16px}
-#compass .mk.gate{color:var(--freeze)}#compass .mk.own{color:var(--ours)}#compass .mk.enemy{color:var(--enemy)}#compass .mk.toon{color:var(--ours)}
-#compass::after{content:"";position:absolute;left:50%;top:0;height:100%;width:1px;background:var(--text);opacity:.7}
+#compass{width:min(540px,44vw);height:34px;position:relative;overflow:hidden;background:linear-gradient(90deg,transparent,var(--glass) 12%,var(--glass) 88%,transparent);border-bottom:1px solid var(--glass-line)}
+/* the ticks are fixed to the room: main.js slides them by what you turn. Every label stands over its pip, on one of two rows, and none covers another (compass.js) */
+#compass .ticks{position:absolute;left:0;right:0;bottom:0;height:5px;background:linear-gradient(90deg,var(--dim),var(--dim)) 50% 0/1px 100% no-repeat;background-image:linear-gradient(90deg,transparent calc(50% - .5px),var(--dim) calc(50% - .5px),var(--dim) calc(50% + .5px),transparent calc(50% + .5px));background-repeat:repeat-x}
+#compass .mk{position:absolute;left:0;top:1px;font-size:var(--fs-micro);line-height:12px;padding:0 3px;letter-spacing:.07em/* off-scale: main.js counts a label's width from it */;text-transform:uppercase;white-space:nowrap;text-shadow:0 0 3px #000,0 0 2px #000}
+#compass .pip{position:absolute;left:-4px;bottom:0;border:4px solid transparent;border-bottom:6px solid currentColor;border-top:0}
+#compass .pip.end{bottom:4px}
+#compass .gate{color:var(--freeze)}#compass .own{color:var(--ours)}#compass .enemy{color:#ff7a55}#compass .squad{color:#a9cdea}
+#compass::after{content:"";position:absolute;left:50%;bottom:0;height:9px;width:2px;margin-left:-1px;background:var(--text)}
 #gatehud{display:flex;gap:var(--sp-3);align-items:center}
 #clock{font-family:var(--display);font-weight:700;font-size:28px/* off-scale: 28px */;line-height:1;letter-spacing:var(--ls-2)}
 #counts{display:flex;gap:10px;font-size:var(--fs-small);letter-spacing:var(--ls-4);text-transform:uppercase}
@@ -637,9 +638,9 @@ body.touch .iconbtn{width:46px;height:46px}
 .corners i{display:block;width:14px;height:14px;border:1px solid var(--line);background:var(--panel)}
 .corners i.on{background:var(--freeze);border-color:var(--freeze);box-shadow:0 0 8px var(--freeze)}
 #ritual.armed .k{color:var(--freeze)}
-#mapbox{padding:var(--sp-1)}
-#map{display:block;width:150px;height:150px}
-#mapbox .k{font-size:var(--fs-micro);letter-spacing:var(--ls-6);text-transform:uppercase;color:var(--dim);text-align:center;margin-top:2px}
+#mapbox{text-align:center}
+#map{display:block;width:200px;height:200px}
+#mapbox .k{font-size:var(--fs-micro);letter-spacing:var(--ls-5);text-transform:uppercase;color:var(--dim);margin-top:1px;text-shadow:0 0 3px #000}
 #killfeed{display:flex;flex-direction:column;align-items:flex-end;gap:2px;max-width:min(300px,45vw)}
 #killfeed div{font-size:var(--fs-micro);letter-spacing:var(--ls-2);background:var(--glass-70);padding:2px var(--sp-2);border-right:2px solid var(--line);opacity:.95;transition:opacity .6s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 #killfeed div.ours{border-color:var(--ours)}#killfeed div.enemy{border-color:var(--enemy)}
@@ -651,15 +652,47 @@ body.touch .iconbtn{width:46px;height:46px}
 #suit .part.fz{fill:var(--freeze);stroke:#fff}
 #suit .part.tk{fill:#3d5566}
 #status{display:flex;flex-direction:column;justify-content:space-between;font-size:var(--fs-small);letter-spacing:var(--ls-3);text-transform:uppercase}
-#status b{font-family:var(--display);font-size:var(--fs-d4);font-weight:700;display:block;line-height:1;letter-spacing:var(--ls-1)}
+#status div:not([hidden]){display:flex;justify-content:space-between;align-items:baseline;gap:var(--sp-3);min-width:132px}
+#status span{color:var(--dim)}
+#status b{font-family:var(--display);font-size:var(--fs-d1);font-weight:700;line-height:1;letter-spacing:var(--ls-1)}
 #status .w{color:var(--warn)}
 #status .f{color:var(--freeze)}
-#orders{grid-area:3/3;align-self:end;justify-self:end;display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-1);pointer-events:auto}
+#corner{grid-area:3/3;align-self:end;justify-self:end;display:flex;flex-direction:column;align-items:flex-end;gap:6px;min-width:0}
+/* the rounds (roundsview.js): the count large, the magazine in the weapon beside it, a smaller one for each spare, each filled to what is in it, and a bar for a change as it goes */
+#rounds{--tone:var(--freeze);padding:6px 12px 8px;min-width:172px;border-right:3px solid var(--tone);transition:opacity .2s}
+#rounds.low{--tone:var(--warn)}#rounds.none{--tone:#ff6a3d}#rounds.away{opacity:.55}
+#rounds .rdtop{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-3);height:18px;font-size:var(--fs-small);letter-spacing:var(--ls-3);text-transform:uppercase;color:var(--tone);white-space:nowrap}
+#rounds .wp{display:block;width:44px;height:16px;fill:var(--text)}
+#rounds .rdrow{display:flex;align-items:flex-end;gap:10px}
+#rdN{font-family:var(--display);font-weight:900;font-size:52px/* off-scale: read at a glance */;line-height:.86;min-width:1.02em;color:#fff;letter-spacing:.01em}
+#rounds.low #rdN,#rounds.none #rdN{color:var(--tone)}
+#rdSide{display:flex;flex-direction:column;align-items:flex-start;gap:4px;margin-left:auto}
+#rdMags{display:flex;gap:4px;min-height:24px}
+#rdTotal{font-size:var(--fs-micro);letter-spacing:var(--ls-3);text-transform:uppercase;color:var(--dim);white-space:nowrap}
+.mag{--c:var(--freeze);display:block;position:relative;width:11px;height:24px;border:1px solid rgba(221,228,232,.6);border-radius:1px 1px 3px 3px;background:rgba(8,10,12,.6);overflow:hidden}
+.mag u{position:absolute;left:1px;right:1px;bottom:1px;height:calc((100% - 2px) * var(--f));background:repeating-linear-gradient(0deg,var(--c) 0 calc(100% / (var(--cap) * var(--f)) - 1px),transparent 0 calc(100% / (var(--cap) * var(--f))))}
+.mag:not(#rdCur .mag) u{background:var(--c)}
+.mag.low{--c:var(--warn)}.mag.none{--c:#ff6a3d;border-color:rgba(255,106,61,.7)}.mag.out{border-style:dashed;opacity:.5}
+#rdCur .mag{width:20px;height:46px}
+#rounds .rdbar{height:3px;margin-top:6px;background:rgba(221,228,232,.14);visibility:hidden}
+#rounds.change .rdbar{visibility:visible}
+#rdBar{display:block;height:100%;background:var(--warn);transform-origin:left;transform:scaleX(0)}
+#orders{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-1);pointer-events:auto}
+/* folded: who the orders go to, what they were last told, and the five keys. It opens while it is of use (main.js updateOrdersFold) */
+#ordersNow{display:none}
+#orders.folded{display:flex;align-items:center;background:var(--glass);border:1px solid var(--glass-line);padding:4px 8px}
+#orders.folded .sel-label{display:none}
+#orders.folded #ordersNow{display:block;font-family:var(--display);font-weight:700;font-size:var(--fs-d2);text-transform:uppercase;letter-spacing:var(--ls-2);margin-right:var(--sp-2);color:var(--ours)}
+#orders.folded button[data-order]{min-width:0;padding:0;border:0;background:none;font-size:0}
+#orders.folded button[data-order] kbd{margin:0;font-size:var(--fs-micro)}
+#orders.folded button.on kbd{background:var(--ours);color:var(--ink)}
+#orders.folded q,#orders.folded #pickToons,#orders.folded .say{display:none}
+#orders button q{display:block;margin-top:2px;font-size:var(--fs-micro);letter-spacing:0;text-transform:none;color:var(--dim)}
 #orders button{font-family:var(--mono);font-size:var(--fs-micro);letter-spacing:var(--ls-4);text-transform:uppercase;text-align:left;padding:6px var(--sp-2);border:1px solid var(--line);background:rgba(15,18,21,.9);color:var(--text);min-width:120px}
 #orders button kbd{margin-right:6px;color:var(--ours)}
 #orders button:hover{border-color:var(--ours)}
 #orders button.on{border-color:var(--sel-line);background:var(--sel-fill)}
-#orders .sel-label{grid-column:1/-1;font-size:var(--fs-micro);letter-spacing:var(--ls-6);text-transform:uppercase;color:var(--dim);text-align:right}
+#orders .sel-label{grid-column:1/-1;justify-self:end;padding:1px 6px;background:var(--glass);font-size:var(--fs-micro);letter-spacing:var(--ls-3);text-transform:uppercase;color:var(--text);text-align:right}
 #bottom{grid-area:3/2;align-self:end;justify-self:center;display:flex;flex-direction:column;align-items:center;gap:6px;max-width:100%;min-width:0}
 #feed{display:flex;flex-direction:column;align-items:center;gap:2px;max-width:100%}
 #feed div{font-size:var(--fs-small);letter-spacing:var(--ls-2);background:var(--glass-70);padding:2px var(--sp-2);border-left:2px solid var(--line);opacity:.95;transition:opacity .6s}
@@ -891,7 +924,9 @@ body.touch #gunhud .ctl{display:none}
 #frozenbanner small,#frozenbanner .take{width:fit-content;margin-inline:auto;padding:1px var(--sp-2);background:var(--glass-80)}
 /* ---------- lock hint, mute, fade ---------- */
 #lockhint{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:9;pointer-events:none;font-size:var(--fs-small);letter-spacing:var(--ls-6);text-transform:uppercase;color:var(--text);background:var(--glass-80);padding:6px var(--sp-3);border:1px solid var(--line)}
-#mute{position:fixed;right:calc(var(--gutter-r) + 170px);top:calc(12px + env(safe-area-inset-top,0px));z-index:11;font-size:var(--fs-small);letter-spacing:var(--ls-5);text-transform:uppercase;color:var(--text);border:1px solid var(--edge);padding:3px var(--sp-2);background:rgba(15,18,21,.8)}
+/* said only while the sound is off: the M key and the pause turn it */
+#mute:not(.muted){display:none}
+#mute{position:fixed;right:calc(var(--gutter-r) + 216px);top:calc(12px + env(safe-area-inset-top,0px));z-index:11;font-size:var(--fs-small);letter-spacing:var(--ls-5);text-transform:uppercase;color:var(--text);border:1px solid var(--edge);padding:3px var(--sp-2);background:rgba(15,18,21,.8)}
 #fade{position:fixed;inset:0;background:#000;pointer-events:none;z-index:30;opacity:0;transition:opacity .6s}
 #fade.on{opacity:1}
 /* ---------- arena ---------- */
@@ -900,7 +935,7 @@ body.endless #ritual{display:none}
 body:not(.arena) #status div:nth-child(5){display:none}
 /* ---------- watching ---------- */
 /* watching: no suit, no orders, no aim. The clock, the score and the feeds stay */
-body.watching #left,body.watching #compass,body.watching #ritual,body.watching #mapbox,body.watching #suit,body.watching #orders,body.watching #hint,body.watching #prompt{display:none}
+body.watching #left,body.watching #compass,body.watching #ritual,body.watching #mapbox,body.watching #suit,body.watching #rounds,body.watching #orders,body.watching #hint,body.watching #prompt{display:none}
 body.watching #pause h2,body.watching #resumeBtn,body.watching #pauseSettings,body.watching #pauseSound,body.watching #pauseHelp,body.watching #touch>:not(#stick){display:none}
 #watchbar{position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:11;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:var(--sp-1) var(--sp-3);width:max-content;max-width:calc(100vw - 32px);padding:5px 10px;font-size:var(--fs-note);font-variant-numeric:tabular-nums;background:rgba(15,18,21,.85);border:1px solid var(--line)}
 #watchKeys{order:9;flex-basis:100%;text-align:center}
@@ -918,13 +953,29 @@ body.watching #bottom{margin-bottom:44px}
   #hud{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto 1fr auto}
   #left{grid-area:1/1}#top{grid-area:1/2;justify-self:end;align-items:flex-end}#right{grid-area:2/2}
   #compass{display:none}
-  #suit{grid-area:4/1}#orders{grid-area:4/2}#bottom{grid-area:3/1/4/3;align-self:end}
+  #suit{grid-area:4/1}#corner{grid-area:4/2}#bottom{grid-area:3/1/4/3;align-self:end}
   #orders button{min-width:0}
   .toon{width:36px}
   #objective .s{display:none}#objective .t{font-size:var(--fs-d1)}
   #left{max-width:min(200px,55vw)}
   #mapbox{display:none}
 }
+
+/* ---------- the player's own layout (hudlayout.js): a panel put away, and the screen that arranges them ---------- */
+.hudoff{display:none!important}
+#killfeed[data-ax="0"]{align-items:flex-start}
+#hudedit{position:fixed;inset:0;z-index:42;pointer-events:none} /* over the panels it arranges, so none of them can cover its own buttons */
+#hudedit .bar{pointer-events:auto;position:absolute;left:50%;top:56%;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:var(--sp-2) var(--sp-4);width:min(560px,calc(100vw - 40px));padding:var(--sp-3) var(--sp-4);background:var(--plate-lo);border:1px solid var(--edge)}
+#hudedit small{flex-basis:100%;text-align:center;color:var(--dim);font-size:var(--fs-note)}
+#hudLit{display:flex;align-items:center;gap:var(--sp-2);min-width:230px}#hudLit b{min-width:84px;color:var(--ice)}#hudSize{min-width:40px;text-align:center;font-variant-numeric:tabular-nums}
+body.hudedit #hud{z-index:41;opacity:1}
+body.hudedit .hudoff{display:block!important;opacity:.3}
+body.hudedit #rounds,body.hudedit #mapbox{display:block!important}body.hudedit #wstrip{display:flex!important}body.hudedit #lockhint{display:none}body.hudedit #orders{display:grid!important}
+body.hudedit :is(#left,#compass,#gatehud,#mapbox,#killfeed,#suit,#rounds,#orders,#wstrip,#feed){pointer-events:auto;cursor:grab;outline:1px dashed var(--edge);outline-offset:2px;min-width:96px;min-height:24px;user-select:none;touch-action:none}
+body.hudedit :is(#left,#compass,#gatehud,#mapbox,#killfeed,#suit,#rounds,#orders,#wstrip,#feed)::before{content:attr(data-name);position:absolute;left:0;top:0;z-index:2;padding:1px 6px;background:var(--ice);color:var(--ink);font:600 var(--fs-micro) var(--mono);text-transform:uppercase;letter-spacing:var(--ls-2)}
+body.hudedit :is(#left,#gatehud,#mapbox,#killfeed,#suit,#rounds,#orders,#wstrip,#feed){position:relative}
+body.hudedit .lit{outline:2px solid var(--ice)!important}
+body.hudedit .lit::after{content:""!important;position:absolute;left:auto!important;right:0;bottom:0;top:auto;width:14px!important;height:14px!important;margin:0!important;background:linear-gradient(135deg,transparent 50%,var(--ice) 50%)!important;cursor:nwse-resize}
 
 /* ==================== 6. TOUCH: the thumbs own the bottom corners, the HUD keeps to the top edge, the middle stays clear ==================== */
 /* ---------- the controls ---------- */
@@ -991,6 +1042,8 @@ body.touch.orders-open #tLineL,body.touch.orders-open #tLineR,body.touch.orders-
 #tBlade small{display:block;font-family:var(--mono);font-size:8px/* off-scale: 8px */;letter-spacing:var(--ls-4);opacity:.8;margin-top:2px}
 #stick span{bottom:auto;top:-18px}
 /* ---------- the HUD on a touch screen ---------- */
+/* (a phone's Reload button says the rounds; its orders panel is laid out on its own) */
+body.touch #corner{display:contents}body.touch #rounds{display:none}
 body.touch #orders{display:none}
 body.touch:not(.padmode) #orders button kbd{display:none}
 /* the panel keeps below the crosshair: between the thumbs on a phone on its side, above them standing up */
@@ -1271,6 +1324,9 @@ body.touch .tunebox .tk input{min-height:40px}
 #settings .si.gore{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z'/%3E%3C/svg%3E")}
 #settings .si.hints{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M4 5h16v11H9l-5 4z'/%3E%3C/svg%3E")}
 #settings .si.callouts{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M12 3v12M12 19v2'/%3E%3C/svg%3E")}
+#settings .si.layout{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M3 4h7v6H3zM14 4h7v10h-7zM3 14h7v6H3zM14 18h7'/%3E%3C/svg%3E")}
+#settings .si.map{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7l4 9-4-2-4 2z'/%3E%3C/svg%3E")}
+#settings .si.orders{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M4 10v4h4l7 5V5l-7 5zM19 9v6'/%3E%3C/svg%3E")}
 #settings .si.land{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cellipse cx='12' cy='18' rx='9' ry='3'/%3E%3Cpath d='M12 3v11M8 10l4 4 4-4'/%3E%3C/svg%3E")}
 #settings .si.music{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M9 18V5l11-2v13'/%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3Ccircle cx='17' cy='16' r='3'/%3E%3C/svg%3E")}
 #settings .si.sfx{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M4 9h4l5-4v14l-5-4H4z'/%3E%3Cpath d='M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11'/%3E%3C/svg%3E")}

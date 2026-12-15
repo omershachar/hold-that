@@ -236,8 +236,8 @@ async function flowChecks({ browser, check, watch }) {
     await page.click('#title #modesBtn'); await page.click(minus); await page.click(minus); const least = await size(0); for (let i = 0; i < 3; i++) await page.click(plus); const again = await size(0); await page.click('#modes #modesBack');
     check('flow: at one soldier a side\'s minus is off and its plus is not, and three presses of plus make it four again', least.n === 1 && least.minusOff && !least.plusOff && again.n === 4 && !again.minusOff, { least, again });
     // what is drawn in your hand is what you carry, in the intro (it used to be the flash gun, whatever you carried) and on the first picture of play.
-    // Read off the first-person model: the right glove's group holds the flash gun, the M24 and a grenade, in that order (render.js vmGun); a sword is a group with a sabre in it
-    const inHand = () => { const vm = __holdthat.viewModel, [flash, rifle, nade] = vm.children[0].children[0].children, blades = []; vm.traverse(o => { if (o.userData.sab) blades.push(o); });
+    // Read off the first-person model: the right glove's group holds the flash gun, the M24 and a grenade, in that order (render.js vmGun, found by its name); a sword is a group with a sabre in it
+    const inHand = () => { const vm = __holdthat.viewModel, [flash, rifle, nade] = vm.getObjectByName('vmGun').children, blades = []; vm.traverse(o => { if (o.userData.sab) blades.push(o); });
       const seen = o => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; }; return seen(flash) ? 'gun' : seen(rifle) ? 'm24' : seen(nade) ? 'grenade' : blades.some(seen) ? 'blade' : null; };
     const hands = {};
     for (const [arms, want] of [['guns', 'gun'], ['blades', 'blade'], ['sniper', 'm24']]) {
