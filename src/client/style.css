@@ -969,7 +969,7 @@ body.watching #bottom{margin-bottom:44px}
 #hudLit{display:flex;align-items:center;gap:var(--sp-2);min-width:230px}#hudLit b{min-width:84px;color:var(--ice)}#hudSize{min-width:40px;text-align:center;font-variant-numeric:tabular-nums}
 body.hudedit #hud{z-index:41;opacity:1}
 body.hudedit .hudoff{display:block!important;opacity:.3}
-body.hudedit #rounds{display:block!important}body.hudedit #wstrip{display:flex!important}body.hudedit #lockhint{display:none}body.hudedit #orders{display:grid!important}
+body.hudedit #rounds,body.hudedit #mapbox{display:block!important}body.hudedit #wstrip{display:flex!important}body.hudedit #lockhint{display:none}body.hudedit #orders{display:grid!important}
 body.hudedit :is(#left,#compass,#gatehud,#mapbox,#killfeed,#suit,#rounds,#orders,#wstrip,#feed){pointer-events:auto;cursor:grab;outline:1px dashed var(--edge);outline-offset:2px;min-width:96px;min-height:24px;user-select:none;touch-action:none}
 body.hudedit :is(#left,#compass,#gatehud,#mapbox,#killfeed,#suit,#rounds,#orders,#wstrip,#feed)::before{content:attr(data-name);position:absolute;left:0;top:0;z-index:2;padding:1px 6px;background:var(--ice);color:var(--ink);font:600 var(--fs-micro) var(--mono);text-transform:uppercase;letter-spacing:var(--ls-2)}
 body.hudedit :is(#left,#gatehud,#mapbox,#killfeed,#suit,#rounds,#orders,#wstrip,#feed){position:relative}
@@ -1033,7 +1033,7 @@ body.hudedit .lit::after{content:""!important;position:absolute;left:auto!import
 #tStyle small{display:block;font-family:var(--mono);font-size:8px/* off-scale: 8px */;letter-spacing:var(--ls-4);opacity:.8;margin-top:2px}
 #tNade small{display:block;font-family:var(--mono);font-size:8px/* off-scale: 8px */;letter-spacing:var(--ls-4);opacity:.9;margin-top:2px}
 #touch #tNade{font-size:var(--fs-small);letter-spacing:0}
-body.touch.orders-open #tLineL,body.touch.orders-open #tLineR,body.touch.orders-open #tStow,body.touch.orders-open #tStyle{display:none}
+body.touch.orders-open #tLineL,body.touch.orders-open #tLineR,body.touch.orders-open #tStow,body.touch.orders-open #tStyle,body.touch.orders-open #tReload{display:none}
 #touch #tPause{right:var(--sr);top:calc(8px + env(safe-area-inset-top,0px));bottom:auto;width:44px;height:44px;border-radius:var(--r-soft);font-size:var(--fs-small)}
 #touch button.off{opacity:.38}
 #tBlade.armed{background:rgba(127,214,242,.35);color:#fff !important}

@@ -96,6 +96,11 @@ test('An empty magazine is let go and is nothing to the rules; a change stopped 
   assert.deepEqual(mags(a), [20]); assert.ok(n * STEP < AMMO.gun.drop.t - AMMO.gun.drop.out + 0.1, 'shorter: the old one is already out');
 });
 
+test('A kept change broken off after the old one is out goes on as a kept one: putting the gun away and back is no way to change faster', () => {
+  const { w, a } = room(); a.am.gun = { in: 6, sp: [20, 9] }; const K = AMMO.gun.keep; run(w, 0.1, { reload: true }); run(w, K.out); assert.equal(a.am.gun.no, true); run(w, 0.1, { slot: 2 }); assert.equal(a.rl, 0); run(w, 0.05, { slot: 1 });
+  run(w, 0.05, { reload: true }); assert.equal(a.rlD, false); assert.ok(a.rl > K.t - K.out - 0.2, `${a.rl}`);
+});
+
 test('A magazine floating in reach is taken with Grab: into a free place, or for the emptiest spare, which floats on in its place; never by who just dropped it, by busy hands, or by one it is no use to', () => {
   const put = (w, a, n, o = {}) => { const l = { id: ++w.magSeq, kind: 'gun', n, pos: a.pos.clone().add(V3(0, 0, -1)), vel: V3(), from: -1, t: w.time, until: w.time + 60, ...o }; w.mags = [l]; return l; };
   { const { w, a } = room(); a.am.gun = { in: 5, sp: [9] }; put(w, a, 14); const ev = run(w, 0.2, { grab: true }); assert.deepEqual(ev.filter(e => e.type === 'pickup').map(e => [e.mag, e.n]), [['gun', 14]]); assert.deepEqual(mags(a), [5, 14, 9]); assert.equal(w.mags.length, 0); }
@@ -104,6 +109,11 @@ test('A magazine floating in reach is taken with Grab: into a free place, or for
   { const { w, a } = room(); a.am.gun = { in: 5, sp: [] }; put(w, a, 14, { from: a.id }); run(w, MAGS.mine - 0.1, { grab: true }); assert.equal(w.mags.length, 1); run(w, 0.3, { grab: true }); assert.equal(w.mags.length, 0); }
   { const { w, a } = room(); a.am.gun = { in: 0, sp: [] }; put(w, a, 14); run(w, 0.2, { grab: true }); run(w, AMMO.gun.drop.t); assert.deepEqual(mags(a), [14], 'an empty gun takes it at once'); }
   { const { w, a } = room('blades'); put(w, a, 14); run(w, 1, { grab: true }); assert.equal(w.mags.length, 1, 'he has no gun'); }
+});
+
+test('A dropped magazine floats off where its owner looks, whichever way his body faces', () => {
+  for (const aim of [[0, 0, 1], [1, 0, 0], [0, 0.6, -0.8]]) { const { w, a } = room(); a.am.gun = { in: 12, sp: [20] }; run(w, 0.1, { reload: true, aim }); run(w, 0.05, { aim }); run(w, 0.05, { reload: true, aim }); run(w, 0.6, { aim });
+    assert.equal(w.mags.length, 1); const v = w.mags[0].vel.clone().sub(a.vel); assert.ok(v.x * aim[0] + v.y * aim[1] + v.z * aim[2] > 0.3, `${aim}: ${v.toArray()}`); }
 });
 
 test('Never more than MAGS.max magazines float, the oldest gone first, and a world without magazines has none', () => {

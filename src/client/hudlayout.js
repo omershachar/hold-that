@@ -46,7 +46,7 @@ export function applyLayout(v, on, doc = document) {
 export function makeEditor({ get, set, names, changed }) {
   let on = false, lit = null, drag = null; const el = id => document.getElementById(id);
   // the first change makes the arrangement the player's own, and holds every panel where it is seen: the ones left alone do not slide into the gap
-  const own = () => { const v = cleanLayout(get()); if (v.own) return { preset: v.preset, own: { ...v.own } }; const P = PRESETS[v.preset], all = {}; for (const id of PANELS) all[id] = P[id] && P[id].ax != null ? { ...P[id] } : { ...placeAt(seen(id), innerWidth, innerHeight, 1), ...(P[id] && P[id].off ? { off: 1 } : {}) }; return { preset: v.preset, own: all }; };
+  const own = () => { const v = cleanLayout(get()); if (v.own) return { preset: v.preset, own: { ...v.own } }; const P = PRESETS[v.preset], all = {}; for (const id of PANELS) if (!(P[id] && P[id].ax != null) && !seen(id).width) { if (P[id] && P[id].off) all[id] = { off: 1 }; } else all[id] = P[id] && P[id].ax != null ? { ...P[id] } : { ...placeAt(seen(id), innerWidth, innerHeight, 1), ...(P[id] && P[id].off ? { off: 1 } : {}) }; return { preset: v.preset, own: all }; };
   const seen = id => { const r = el(id).getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; };
   const put = (id, p) => { const v = own(); if (p) v.own[id] = p; else delete v.own[id]; set(cleanLayout(v)); applyLayout(get(), true); changed(); };
   const placed = id => { const p = placesOf(get())[id]; return p && p.ax != null ? p : { ...placeAt(seen(id), innerWidth, innerHeight, 1), ...(p && p.off ? { off: 1 } : {}) }; };

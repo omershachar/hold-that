@@ -140,7 +140,7 @@ export function applySnapshot(w, snap, nowSec) {
     const g = was.get(id) || { id, owner, pos: V3(x, y, z), vel: V3(), netPos: V3() };
     g.netPos.set(x, y, z); g.vel.set(vx, vy, vz); g.fuse = g.netFuse = fuse; g.netT = nowSec; return g;
   });
-  if (snap.am) snap.am.forEach((r, i) => { const m = w.soldiers[i]; if (!m) return; if (!r) { m.am = null; return; } const of = (a, no) => ({ in: a[0], sp: a.slice(1), no }), b = r[4] || 0; m.am = {}; if (r[0]) m.am.gun = of(r[0], !!(b & 2)); if (r[1]) m.am.m24 = of(r[1], !!(b & 4)); m.rl = m.netRl = r[2] || 0; m.rlK = m.rl > 0 ? m.hand : null; m.rlD = !!(b & 1); m.topping = !!r[3]; });
+  if (snap.am) snap.am.forEach((r, i) => { const m = w.soldiers[i]; if (!m) return; if (!r) { m.am = null; m.rl = m.netRl = 0; m.rlK = null; return; } const of = (a, no) => ({ in: a[0], sp: a.slice(1), no }), b = r[4] || 0; m.am = {}; if (r[0]) m.am.gun = of(r[0], !!(b & 2)); if (r[1]) m.am.m24 = of(r[1], !!(b & 4)); m.rl = m.netRl = r[2] || 0; m.rlK = m.rl > 0 ? m.hand : null; m.rlD = !!(b & 1); m.topping = !!r[3]; });
   if (snap.gren) snap.gren.forEach((n, i) => { const m = w.soldiers[i]; if (m) m.grenades = n; });
   // the loose weapons and magazines, kept as the same objects while they live; between snapshots advanceMirror drifts them
   const had = new Map((w.loose || []).map(l => [l.id, l])), hadM = new Map((w.mags || []).map(l => [l.id, l]));

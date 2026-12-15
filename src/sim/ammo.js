@@ -39,7 +39,7 @@ export const changeAt = s => s.rl > 0 && s.rlK ? changePlan(s.rlK, s.rlD).t - s.
 // the change: the fullest spare into the weapon, where it holds more than the one in it. An empty magazine, or none, is never kept; with none in the weapon the change starts where the old one is out
 export function startReload(s, kind) {
   const A = s.am && s.am[kind]; if (!A || s.rl > 0) return false; const i = fullest(A); if (i < 0 || A.sp[i] <= A.in) return false;
-  s.rlD = A.in <= 0; const C = changePlan(kind, s.rlD); s.rl = C.t - (A.no ? C.out : 0); s.rlK = kind; emit('reload', { id: s.id, weapon: kind }); return true;
+  s.rlD = A.no ? !!A.let : A.in <= 0; const C = changePlan(kind, s.rlD); s.rl = C.t - (A.no ? C.out : 0); s.rlK = kind; emit('reload', { id: s.id, weapon: kind }); return true;
 }
 // pressed again before the old magazine is out: it will be dropped, not kept. The hand is as far through taking it out as it was
 function dropInstead(s) {
@@ -49,13 +49,15 @@ function dropInstead(s) {
 // the old magazine leaves the weapon: onto the belt, or into the room (with rounds in it a thing anyone can take; an empty one is only told of, for whoever draws it)
 function magOut(s, kind, A) {
   const n = A.in, left = !s.rlD ? -1 : n > 0 ? letGo(s, kind, n) : 0; if (!s.rlD && n > 0) { A.sp.push(n); A.sp.sort((a, b) => b - a); }
-  A.in = 0; A.no = true; emit('magout', { id: s.id, weapon: kind, n, drop: s.rlD, l: left });
+  A.in = 0; A.let = !!s.rlD; A.no = true; emit('magout', { id: s.id, weapon: kind, n, drop: s.rlD, l: left });
 }
 // the way a wrist throws one: ahead and to the left, hardly down, so its owner sees it go and can follow it. m/s on top of his own speed; into `out`, for the rules and for whoever draws an empty one
-export function magThrow(s, out) { return out.crossVectors(s.up, s.fwd).multiplyScalar(0.5).addScaledVector(s.up, -0.1).addScaledVector(s.fwd, 0.86).multiplyScalar(MAGS.speed); }
+// where he looks: a hand on a wall leaves the body facing any way, and what he lets go has to float off where he sees it
+const ahead = s => s.aim && s.aim.lengthSq() > 0.5 ? s.aim : s.fwd;
+export function magThrow(s, out) { const f = ahead(s); out.crossVectors(s.up, f); const l = out.length(); if (l > 1e-3) out.multiplyScalar(0.5 / l); return out.addScaledVector(s.up, -0.1).addScaledVector(f, 0.86).multiplyScalar(MAGS.speed); }
 function letGo(s, kind, n) {
   const vel = magThrow(s, V3()).add(s.vel); vel.x += gauss() * MAGS.scatter; vel.y += gauss() * MAGS.scatter; vel.z += gauss() * MAGS.scatter;
-  const l = { id: ++W.magSeq, kind, n, pos: s.pos.clone().addScaledVector(s.up, EYE - 0.15).addScaledVector(s.fwd, 0.55), vel, from: s.id, t: W.time, until: W.time + MAGS.life };
+  const l = { id: ++W.magSeq, kind, n, pos: s.pos.clone().addScaledVector(s.up, EYE - 0.15).addScaledVector(ahead(s), 0.55), vel, from: s.id, t: W.time, until: W.time + MAGS.life };
   W.mags.push(l); while (W.mags.length > MAGS.max) W.mags.shift(); return l.id;
 }
 // may this weapon fire now, and one round less if it may. An endless world: always. Dry, it starts the change if there is a spare, and says so if there is none
