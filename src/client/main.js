@@ -691,7 +691,7 @@ function orderFromPlayer(kind) {
 }
 /* Voice orders: the talk key held opens the microphone, let go it gives what was heard as the keys would (a squad's key, then the order's), through
    orderFromPlayer. What is not an order gives nothing but a flicker of the orders panel. The words and the recogniser are voicewords.js and voiceorders.js */
-const TALK = { on: false, cueT: 0 };
+const TALK = { on: false, cueT: 0, asked: false, badgeT: 0, raf: 0 };
 const orderCue = (cls, on) => { const o = $('orders'); if (o) o.classList.toggle(cls, on); };
 function unheard() { orderCue('hearing', false); orderCue('unheard', false); void $('orders').offsetWidth; orderCue('unheard', true); clearTimeout(TALK.cueT); TALK.cueT = setTimeout(() => orderCue('unheard', false), 700); }
 function voiceOrder(m) {
@@ -712,13 +712,24 @@ function dictateOpen() {
   clearTimeout(DICT.idle); DICT.idle = setTimeout(dictateClose, 10000);
 }
 function dictateClose() { clearTimeout(DICT.quiet); clearTimeout(DICT.idle); if (!DICT.open) return; DICT.open = false; const f = $('dictate'); f.hidden = true; f.value = ''; orderCue('hearing', false); document.body.classList.remove('orders-open'); focusGame(); }
-function dictateSend() { const t = $('dictate').value; dictateClose(); if (t.trim()) voiceOrder(matchTyped(t, orderWords())); }
+function dictateSend() { const t = $('dictate').value; dictateClose(); if (t.trim()) { const m = matchTyped(t, orderWords()); VOICE.heard = t.trim(); talkBadge('heard', m); voiceOrder(m); } }
 $('dictate').addEventListener('input', () => { clearTimeout(DICT.quiet); clearTimeout(DICT.idle); DICT.idle = setTimeout(dictateClose, 10000); DICT.quiet = setTimeout(dictateSend, 1000); });
 // the talk key held down repeats into the field: those repeats are not words (a K typed by hand is). Enter sends, Esc puts it away
 $('dictate').addEventListener('keydown', e => { if (e.code === KEY.talk && e.repeat) { e.preventDefault(); return; } if (e.key === 'Enter') { e.preventDefault(); dictateSend(); } else if (e.key === 'Escape') { e.preventDefault(); dictateClose(); } });
 $('dictate').addEventListener('blur', () => setTimeout(() => { if (DICT.open && document.activeElement !== $('dictate')) dictateClose(); }, 0));
-function talkDown() { if (voiceBy() === 'own') { dictateOpen(); DICT.held = DICT.open; return; } if (TALK.on || VOICE.state !== 'ready') { if (!TALK.on) unheard(); return; } TALK.on = true; orderCue('hearing', true); holdToTalk().then(ok => { if (!ok && TALK.on) { TALK.on = false; unheard(); } }); }
-function talkUp() { if (DICT.open) { const h = DICT.held; DICT.held = false; if (h && $('dictate').value.trim()) dictateSend(); return; } if (!TALK.on) return; TALK.on = false; orderCue('hearing', false); letGo().then(voiceOrder); }
+// the talk key with voice orders off turns them on (the built-in listener unless the player chose their own), rather than doing nothing
+function voiceByKey() { SET.voice = 1; saveSettings(); renderKeymap(); if (voiceBy() === 'vosk') { TALK.asked = true; voiceOn(orderWords()); } voiceSays(VOICE); if (voiceBy() === 'own') talkDown(); }
+function talkDown() { if (voiceBy() === 'own') { dictateOpen(); DICT.held = DICT.open; return; } if (TALK.on || VOICE.state !== 'ready') { if (!TALK.on) { unheard(); const t = voiceText(VOICE); if (t) flashStatus(t); if (['nomic', 'failed'].includes(VOICE.state)) { TALK.asked = true; voiceOn(orderWords()); } } return; } TALK.on = true; orderCue('hearing', true); talkBadge('listen'); holdToTalk().then(ok => { if (!ok && TALK.on) { TALK.on = false; unheard(); talkBadge('heard', null); } }); }
+function talkUp() { if (DICT.open) { const h = DICT.held; DICT.held = false; if (h && $('dictate').value.trim()) dictateSend(); return; } if (!TALK.on) return; TALK.on = false; orderCue('hearing', false); talkBadge('wait'); letGo().then(m => { talkBadge('heard', m); voiceOrder(m); }); }
+// the badge in the middle of the screen: Listening with the microphone's level while the key is held, then what was heard and the order it gave, so a player talking sees he was heard
+function talkBadge(how, m) {
+  const S = WORDS.set.voice, el = $('talkBadge'), says = $('talkSays'); clearTimeout(TALK.badgeT); cancelAnimationFrame(TALK.raf);
+  el.hidden = false; el.dataset.s = how;
+  if (how === 'listen' || how === 'wait') { says.textContent = S.listening; const lv = $('talkLevel'), tick = () => { lv.style.transform = `scaleX(${Math.min(1, VOICE.level * 8).toFixed(3)})`; if (TALK.on) TALK.raf = requestAnimationFrame(tick); }; tick(); return; }
+  const t = VOICE.heard; el.dataset.s = m ? 'ok' : 'miss';
+  says.textContent = m ? `${S.heard({ t })}: ${S.orders[m.kind] || m.kind}` : t ? `${S.heard({ t })}: ${S.notOrder}` : S.nothing;
+  TALK.badgeT = setTimeout(() => { el.hidden = true; }, 2600);
+}
 function updateOrdersUI() {
   if (!world) return; const o = ourArmy().orders;
   const kinds = new Set((P.selected === 'all' ? o : [o[P.selected]]).map(x => x && x.kind));
@@ -1083,7 +1094,7 @@ window.addEventListener('keydown', e => {
   if (SLOT_ACTIONS.includes(act)) drawSlot(SLOT_ACTIONS.indexOf(act) + 1);
   if (SQUAD_ACTIONS.includes(act)) { const n = SQUAD_ACTIONS.indexOf(act); P.selected = n === 5 ? 'all' : n; renderToons(); updateOrdersUI(); Audio.click(); }
   if (ORDER_ACTIONS.includes(act)) orderFromPlayer(act);
-  if (act === 'talk' && SET.voice) talkDown();
+  if (act === 'talk') { if (SET.voice) talkDown(); else voiceByKey(); }
 });
 window.addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'F5') wrist.release(); if (e.code === KEY.talk) talkUp(); if (P.rHeld && e.code === KEY.setdown) { const tap = P.rHeld.moved < 24; P.rHeld = null; if (tap && state.mode === 'play' && !state.paused) setDown(); } if (e.code === KEY.help && cardUp() && e.timeStamp - helpDownT > CARD_HOLD) closeHelp(); // held to look, let go to put it away; a tap leaves it up
   if (e.code === KEY.lineL) lineUp(-1); if (e.code === KEY.lineR) lineUp(1); if (e.code === KEY.tuck) tuckUp(); if (e.code === KEY.push) { pushUp(); if (state.mode === 'play') e.preventDefault(); } });
@@ -2529,9 +2540,14 @@ for (const [id, key] of SEGS) $(id).addEventListener('click', e => { const b = e
 /* Settings > Voice: the switch (turning it on is the one place the browser asks for the microphone, and fetches the model the first time), what it is doing,
    and a field for each order's words (saved as the keys are; empty gives the order's name back) */
 const orderWords = () => settleWords(store.get('voiceWords', {}), WORDS.set.voice.orders);
+function voiceText(v) {
+  const S = WORDS.set.voice, MB = n => (n / 1048576).toFixed(0);
+  return v.state === 'getting' ? S.getting({ mb: MB(v.got), of: v.total ? MB(v.total) : '?' }) : v.state === 'starting' ? S.starting : v.state === 'ready' ? S.ready : v.state === 'nomic' ? S.noMic : v.state === 'missing' ? S.missing : v.state === 'failed' ? S.failed : '';
+}
 function voiceSays(v) {
-  const S = WORDS.set.voice, el = $('voiceState'), MB = n => (n / 1048576).toFixed(0);
-  const t = v.state === 'getting' ? S.getting({ mb: MB(v.got), of: v.total ? MB(v.total) : '?' }) : v.state === 'starting' ? S.starting : v.state === 'ready' ? S.ready : v.state === 'nomic' ? S.noMic : v.state === 'missing' ? S.missing : v.state === 'failed' ? S.failed : '';
+  const S = WORDS.set.voice, el = $('voiceState'), t = voiceText(v);
+  // turned on by the talk key: what it is doing shows in play too, until it is ready or fails
+  if (TALK.asked && t) { flashStatus(t); if (v.state !== 'getting' && v.state !== 'starting') TALK.asked = false; }
   el.hidden = !t; el.textContent = t; el.dataset.s = v.state;
   for (const b of $('sVoice').querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.v === (SET.voice ? 1 : 0)));
   for (const b of $('sVoiceBy').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === voiceBy()));

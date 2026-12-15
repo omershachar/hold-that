@@ -1325,6 +1325,17 @@ body.touch .tunebox .tk input{min-height:40px}
 #settings .vwords input:focus-visible{outline:2px solid var(--ice);outline-offset:1px}
 /* the orders panel while the talk key is held, and a faint flicker when what was said is no order */
 #orders.hearing button{border-color:var(--ours)}
+/* the talk key's badge: Listening and the microphone's level, then what was heard */
+#talkBadge{position:fixed;left:50%;bottom:26%;transform:translateX(-50%);z-index:30;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 18px;background:rgba(15,18,21,.92);border:2px solid var(--ours);font-family:var(--mono);font-size:15px;letter-spacing:.06em;color:var(--text);text-transform:uppercase;max-width:80vw;text-align:center}
+#talkBadge[hidden]{display:none}
+#talkBadge b{font-weight:600}
+#talkBadge[data-s=listen] b::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:#e0603c;margin-right:8px;animation:talkDot 1s ease-in-out infinite}
+#talkBadge i{display:block;width:160px;height:4px;background:rgba(255,255,255,.12)}
+#talkBadge i span{display:block;height:100%;background:var(--ours);transform-origin:left;transform:scaleX(0)}
+#talkBadge[data-s=ok]{border-color:#5fcf8f}#talkBadge[data-s=miss]{border-color:#e0603c}
+#talkBadge[data-s=ok] i,#talkBadge[data-s=miss] i{display:none}
+@keyframes talkDot{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){#talkBadge[data-s=listen] b::before{animation:none}}
 #orders.hearing .sel-label{color:var(--ours)}
 #orders.unheard button{animation:unheard .7s ease-out}
 /* Your own (Settings > Voice): the field the player's dictation types an order into, across the panel's top while it is open */
