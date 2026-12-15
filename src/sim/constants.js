@@ -164,10 +164,15 @@ export const LEGS_THAW = 20;              // seconds of game time until frozen l
 // Frozen arms in a weightless room (combat.freezePart): the suit stays in the fight with every weapon gone and only its legs to push with, and the arms work again `thaw` seconds after
 // they froze, still empty. Under gravity frozen arms are still an Out
 export const ARMS = { thaw: 4 };
-// Magazines (ammo.js), in a world made with `ammo`. mag: rounds a magazine; swap: seconds to change one; top: seconds to move one round between two magazines, while reload is held;
+// Magazines (ammo.js), in a world made with `ammo`. mag: rounds a magazine; keep, drop: the two changes, each in seconds from its start: out (the old magazine leaves the weapon), in (the new one is
+// home) and t (the weapon fires again). keep puts the old one back on the belt, drop lets it go in the room and is quicker. top: seconds to move one round between two magazines, while reload is held;
 // spares: the most spare magazines this weapon is ever issued, whatever the world asks (the M24: one, so ten shots a life). hold: seconds reload is held before rounds start to move.
 // spare: what a world is made with where nobody chose (the menus' default); most: the most a world can be asked for
-export const AMMO = { gun: { mag: 20, swap: 2, top: 0.25 }, m24: { mag: 5, swap: 3, top: 0.6, spares: 1 }, hold: 0.3, spare: 2, most: 4 };
+export const AMMO = { gun: { mag: 20, keep: { out: 0.5, in: 1.9, t: 2.4 }, drop: { out: 0.35, in: 1.35, t: 1.8 }, top: 0.25 }, m24: { mag: 5, keep: { out: 0.6, in: 2.5, t: 3.2 }, drop: { out: 0.45, in: 1.9, t: 2.6 }, top: 0.6, spares: 1 }, hold: 0.3, spare: 2, most: 4 };
+// A magazine dropped with rounds in it is a thing in the room, like a loose weapon (LOOSE), for anyone with Grab in reach who can use it. speed: m/s it leaves the gun with, down out of the weapon;
+// scatter: m/s of random speed on top; r: m it is round; life: s it floats; max: in the room at once, the oldest gone first (a cap of its own, so magazines never push weapons out of LOOSE.max);
+// mine: s before the one who dropped it takes it back, so a hand already on Grab does not undo the drop
+export const MAGS = { speed: 1.1, scatter: 0.25, r: 0.08, life: 60, max: 24, mine: 1 };
 // The weapons crate (crate.js): one in each side's base on its own gate wall, in every weightless room that has gates. at: [x, y] on the gate wall (the gate's own frame: the same
 // spot at both ends, below the opening, beside the rows a suit starts in), off: metres out from the wall, reach: metres from a suit's middle to it for his hands to take from it
 export const CRATE = { at: [0, -10], off: 0.6, reach: 3 };
