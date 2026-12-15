@@ -2,14 +2,15 @@
 // (src/net/report.js). It is there only where a report has somewhere to go: a page whose own server keeps an inbox (GET /api/info says
 // inbox: true) sends it, and the desktop game, which has no server, saves it as one file the player passes on. The microphone
 // is asked for by a press of Record and never before. main.js owns the state: it opens this, and is told when it closes.
-import { makeReport, TELL } from '../net/report.js';
+import { makeReport, battleMeta, TELL } from '../net/report.js';
 import { store } from './settings.js';
 import { WORDS } from './words.js';
 import { canHear, listen } from './voice.js';
 
-const T = { way: null, rec: null, voice: null, shot: null, seconds: 0, timer: 0, kind: 'bug', ctx: null, busy: false, version: '', closed: () => { }, visit: 0 };
+const T = { way: null, rec: null, voice: null, shot: null, seconds: 0, timer: 0, kind: 'bug', ctx: null, busy: false, version: '', closed: () => { }, visit: 0, gh: null, ghSure: false };
 const $ = id => document.getElementById(id), W = WORDS.tell;
 const desktop = () => window.holdthatDesktop && window.holdthatDesktop.saveReport ? window.holdthatDesktop : null;
+const github = () => desktop() && desktop().github ? desktop().github : null;
 export const tellOn = () => !!T.way; // known a moment after the page's start: until then, and where there is no way, F5 stays the browser's own
 
 export async function initTell({ version, ready, closed }) {
@@ -19,11 +20,11 @@ export async function initTell({ version, ready, closed }) {
   $('tellText').setAttribute('aria-label', W.text);
   for (const b of $('tellKinds').children) b.onclick = () => kind(b.dataset.kind);
   $('tellRec').onclick = () => { if (T.rec) stop(); else if (!T.busy) record(); }; $('tellSend').onclick = tellSend; $('tellClose').onclick = closeTell;
-  if (desktop()) T.way = 'file';
+  if (desktop()) { T.way = 'file'; ghInit(); }
   else if (/^https?:$/.test(location.protocol)) { try { if ((await (await fetch('/api/info', { cache: 'no-store' })).json()).inbox) T.way = 'server'; } catch { } }
   ready();
 }
-function kind(k) { T.kind = k; for (const b of $('tellKinds').children) b.setAttribute('aria-pressed', b.dataset.kind === k); }
+function kind(k) { T.kind = k; ghUnsure(); for (const b of $('tellKinds').children) b.setAttribute('aria-pressed', b.dataset.kind === k); }
 
 // c: { canvas, world, side, online, room }: the canvas as it was just drawn
 export function openTell(c) {
@@ -34,7 +35,7 @@ export function openTell(c) {
   $('tellText').value = ''; $('tellName').value = store.get('tellName', ''); $('tellContact').value = store.get('tellContact', '');
   $('tellRecRow').hidden = !canHear(); // plain http has no microphone
   $('tellRec').textContent = W.record; $('tellSec').textContent = ''; $('tellSend').disabled = false; $('tellSend').textContent = T.way === 'file' ? W.save : W.send; $('tellNote').textContent = T.way === 'file' ? W.noteFile : W.note;
-  mineShow();
+  T.ghSure = false; ghShow(); mineShow();
 }
 export function closeTell() { T.visit++; stop(); T.rec = null; T.voice = null; $('tellRecRow').classList.remove('live'); T.closed(); }
 
@@ -85,4 +86,39 @@ async function mineShow() {
   const rows = (await Promise.all(mine().slice(0, 3).map(id => fetch(`/api/report/${id}`, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null)))).filter(Boolean); if (visit !== T.visit || !rows.length) return;
   const line = t => { const d = document.createElement('div'); d.textContent = t; box.append(d); }; line(W.mine);
   for (const r of rows) { line(`${r.id}: ${W.status[r.status] || r.status}`); for (const q of r.questions) line(q.q); }
+}
+
+// Tell us on GitHub, the desktop game only (desktop/github.cjs, which holds the token: the page is told who is signed in and nothing more).
+// With no client id there T.gh.on is false and none of it shows. A known contributor posts the words straight to GitHub after a second press
+// that says it is public and under their name; anyone else signed in gets GitHub's own page, filled in, in their browser. Save stays as it is
+async function ghInit() {
+  const g = github(); if (!g) return;
+  // the code on the screen goes when the sign-in ends, yes or no
+  g.onChange(s => { const was = T.gh; T.gh = s; if (was && was.code && !s.code && $('tellNote').textContent === W.gh.code({ code: was.code })) $('tellNote').textContent = s.signedIn ? '' : W.gh.notIn; ghShow(); });
+  $('tellGh').onclick = ghPress; $('tellGhOut').onclick = async () => { T.gh = await g.signOut().catch(() => T.gh); ghShow(); };
+  $('tellText').addEventListener('input', ghUnsure);
+  T.gh = await g.state().catch(() => null); ghShow();
+}
+function ghUnsure() { if (!T.ghSure) return; T.ghSure = false; ghShow(); $('tellNote').textContent = ''; }
+function ghShow() {
+  const s = T.gh, on = !!(s && s.on), b = $('tellGh'), G = W.gh; b.hidden = !on; $('tellGhWho').hidden = !(on && s.signedIn); if (!on) return;
+  $('tellGhLogin').textContent = s.signedIn ? G.as({ login: s.login }) : '';
+  b.disabled = !s.signedIn && !!s.code; b.textContent = !s.signedIn ? (s.code ? G.waiting : G.signIn) : !s.contributor ? G.open : T.ghSure ? G.sure : G.post;
+}
+const ghReport = () => { const c = T.ctx || {}, m = battleMeta(c.world, c.side) || {}; return { kind: T.kind, text: $('tellText').value, version: T.version, where: [m.battle, m.map].filter(Boolean).join(' on ') }; };
+async function ghPress() {
+  const g = github(), s = T.gh, note = $('tellNote'), G = W.gh, visit = T.visit; if (!g || !s || !s.on || T.busy) return;
+  if (!s.signedIn) { const r = await g.signIn().catch(() => null); if (visit !== T.visit) return; note.textContent = r ? G.code({ code: r.code }) : G.failed; return; }
+  if (!$('tellText').value.trim()) { note.textContent = W.empty; return; }
+  if (!s.contributor) { note.textContent = await g.open(ghReport()).catch(() => false) ? G.opened : G.failed; return; }
+  if (!T.ghSure) { T.ghSure = true; ghShow(); note.textContent = G.public({ login: s.login }); return; }
+  T.busy = true; $('tellGh').disabled = true; $('tellSend').disabled = true; note.textContent = G.posting;
+  // a recording still running is stopped first, as Save does: the microphone does not stay open behind a post
+  await stop(); if (visit !== T.visit) return;
+  const r = await g.post(ghReport()).catch(() => ({ ok: false, why: 'failed' }));
+  // a category GitHub does not have yet: the report is kept the way it always is, as the file
+  const kept = r.why === 'noCategory' ? await sendReport(makeReport({ kind: T.kind, text: $('tellText').value, name: $('tellName').value, contact: $('tellContact').value, shot: T.shot, voice: T.voice, world: T.ctx.world, side: T.ctx.side, ctx: buildOf(T.ctx) })) : null;
+  if (visit !== T.visit) return; T.busy = false; T.ghSure = false; $('tellSend').disabled = false; ghShow();
+  if (r.ok) { note.textContent = G.posted; const a = document.createElement('a'); a.href = r.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = r.url.replace(/^https:\/\/github\.com\//, ''); note.append(a); return; }
+  note.textContent = kept && kept.ok ? G.noPlace({ name: r.name, file: kept.file }) : r.why === 'notContributor' ? G.notIn : G.failed;
 }
