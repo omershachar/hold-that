@@ -63,10 +63,10 @@ const stamp = () => new Date().toISOString();
 
 export function createGameServer({
   dist = path.join(ROOT, 'dist'), multiplayer = true, diagnostics = false, logDir = path.join(ROOT, 'logs'), logMaxMb = 20, logStdout = false, logsToken = '',
-  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '', inboxMaxMb = INBOX_MB,
+  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '', inboxMaxMb = INBOX_MB, reportsMax = 5,
 } = {}) {
   if (inbox) inbox = path.resolve(inbox);
-  const reportsBy = new Map(); // ip -> times of its last reports: five a ten minutes
+  const reportsBy = new Map(); // ip -> times of its last reports: reportsMax a ten minutes
   dist = path.resolve(dist);
   const sseClients = new Set();
   let writeRaw = null, writeTxt = null;
@@ -125,7 +125,7 @@ export function createGameServer({
     if (req.method === 'OPTIONS') { res.writeHead(204, { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type' }); res.end(); return; }
     if (req.method !== 'POST' || url.pathname !== '/api/report') return json(405, { error: 'POST a report' });
     const now = Date.now(), recent = (reportsBy.get(ip) || []).filter(t => now - t < 600e3);
-    if (recent.length >= 5) return json(429, { error: 'too many reports, try again in a few minutes' });
+    if (recent.length >= reportsMax) return json(429, { error: 'too many reports, try again in a few minutes' });
     const parts = []; let size = 0; // joined once at the end: a letter of two bytes may be cut by the edge of a chunk
     req.on('data', c => { size += c.length; if (size > MAX_REPORT) { json(413, { error: 'too big' }); req.destroy(); return; } parts.push(c); });
     req.on('end', () => {

@@ -11,7 +11,7 @@ export const form = () => input.pad ? 'pad' : input.touch ? 'touch' : 'key';
 // say(entry, a, as): the entry in the form in hand, or in the form named
 export const say = (e, a = {}, as = form()) => { const v = e && typeof e === 'object' ? e[as] : e; return typeof v === 'function' ? v(a) : v; };
 // the mouse and Esc: on no key map, so named once, here
-export const FIXED = { fire: 'LMB', blade: 'RMB', scope: 'hold RMB', look: 'Mouse', pause: 'Esc' };
+export const FIXED = { fire: 'LMB', blade: 'RMB', scope: 'hold RMB', look: 'Mouse', pause: 'Esc', watch: 'hold the wheel' };
 const key = id => keyName(KEY[id]), chip = t => `<kbd>${t}</kbd>`, wasd = () => ['forward', 'left', 'back', 'right'].map(key).join('');
 // the squads' keys as one cap, the first squad's to the one for all of them (5–0 until somebody moves them), and the weapons' numbers the same way
 export const squadKeys = () => `${key('squad1')}–${key('squadAll')}`;
@@ -184,6 +184,12 @@ export const WORDS = {
     restart: 'Restart',
   },
   // Tell us (F5, or the pause's button): a player reports a bug or an idea. With a server behind the page it is sent; in the desktop game it is saved as a file they pass on
+  // the watch on your wrist (wristdraw.js): a face is one or two short lines
+  watch: {
+    open: 'One moment', listen: 'Let go to send', sent: ['Sent', 'Press to undo'], kept: ['Kept', 'Press to undo'], undone: ['Taken back'], failed: ['Not sent', 'Press to try again'], again: ['Sending'], done: ['Sent'], hint: ['Hold', 'and talk'],
+    none: ['No microphone', 'Let go to choose'], ask: ['Not allowed yet', 'Let go to choose'],
+    broken: 'Broken', unfair: 'Unfair', idea: 'Idea', love: 'Love it', hear: 'Let the watch hear you', notes: 'Your notes',
+  },
   tell: {
     open: 'Tell us', heading: 'Tell us', kinds: { bug: 'Bug', idea: 'Idea', other: 'Other' }, text: 'What happened?', picture: 'The battle as you saw it',
     record: 'Record', stop: 'Stop', again: 'Record again', live: ({ s = 0 } = {}) => `Recording, ${s} s`, kept: ({ s = 0 } = {}) => `${s} s recorded`, noMic: 'No microphone. Type it instead.',
@@ -472,6 +478,7 @@ export const KEYCARD = [
     { id: 'help', name: 'Help', does: 'this card' },
     { id: 'map', name: 'Map', does: 'map' },
     { id: 'pause', does: 'pause' },
+    { id: 'watch', does: 'talk to whoever makes this', if: 'tell' },
     { id: 'mute', name: 'Sound', does: 'sound on or off' },
     { id: 'restart', name: 'Restart', does: 'restart', if: 'own' },
     { id: 'tune', name: 'Tuning', does: 'tuning panel', if: 'own' },

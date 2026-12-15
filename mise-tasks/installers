@@ -34,5 +34,6 @@ echo "ok    the uninstaller takes both away"
 echo "Not tried: a real Windows. Wine only shows that the installer does its work."
 if [ "${usage_publish:-false}" = true ]; then
   node tools/release-notes.mjs "$v" >"$tmp/notes.md"
-  gh release create "v$v" "$exe" --title "Hold That v$v" --notes-file "$tmp/notes.md" --verify-tag
+  # a release already there (made by hand, or by a run that broke off) gets the installer put on it
+  if gh release view "v$v" >/dev/null 2>&1; then gh release upload "v$v" "$exe" --clobber; else gh release create "v$v" "$exe" --title "Hold That v$v" --notes-file "$tmp/notes.md" --verify-tag; fi
 fi

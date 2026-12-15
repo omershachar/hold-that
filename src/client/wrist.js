@@ -1,0 +1,61 @@
+// The watch on your left wrist, as a thing that is held and let go, with no renderer and no microphone in it: hold the wheel (or F5) and talk, let go, sent. The battle never stops for it.
+// The picture of the battle is taken at the press. What was said goes out WRIST.undo after the let-go, so a press in that time takes it back. What did not arrive is kept: a short press while the watch says so sends it again, and so does the next note that gets through. A hold is always a new note.
+// main.js gives it its hands: snap() the report as the battle stood, or null; mic() a promise of { stop(): promise of { voice } , drop() }, or of a word for why not ('none', 'ask');
+// send(report) a promise of true; keep(notes) is told every time the notes that did not get through change, and kept is what it was last told, from an earlier visit; later(ms, fn) a timer, its cancel returned; now() ms.
+export const WRIST = { tap: 350, undo: 2000, note: 1800, menu: 8000, max: 30000 };
+// the faces that hold the arm up. 'rest' is the arm down
+export const raised = face => face !== 'rest';
+
+/* A short press opens a menu on the watch instead: { title, items: [{ id, label, tone, mark }], sel, pick(id) }, one item chosen with the wheel and taken with a click. It is the four answers (quick(report), which are
+   notes of one word), unless menu() gives another (the test room's). It is also what a hold with no microphone ends in. Left alone it puts itself away */
+export function makeWrist({ snap, mic, send, quick, menu = () => null, keep = () => { }, kept = [], later, now }) {
+  const w = { face: 'rest', held: null, waiting: null, lost: [...kept], menu: null, word: null, get up() { return raised(w.face); }, get seconds() { return w.held && w.held.ear ? (now() - w.held.ear.at) / 1000 : 0; }, get busy() { return !!(w.held || w.waiting); } }; // busy: something said that a reload would lose (the notes not sent are kept by keep)
+  let off = null, next = null; // next: a menu asked for while a note could still be taken back. It waits for the note to go
+  const show = (face, ms = 0, then = null) => { if (off) off(); off = null; w.face = face; if (face !== 'menu') w.menu = null; if (ms) off = later(ms, then || (() => { off = null; show('rest'); })); };
+  const post = report => send(report).catch(() => false).then(ok => { if (!ok) { w.lost.push(report); keep(w.lost); if (!w.held && !w.waiting && !w.menu) show('failed', WRIST.note * 2); } else { keep(w.lost); if (w.lost.length) post(w.lost.shift()); } return ok; });
+  // on its way, with the time to take it back
+  const leave = mine => show('sent', WRIST.undo, () => { off = null; w.waiting = null; show('rest'); post(mine.report); const m = next; next = null; if (m) w.open(m); });
+  const answers = report => ({ items: quick, sel: 0, pick: id => { const q = quick.find(x => x.id === id); Object.assign(report, { text: q.label, kind: q.kind }); w.waiting = { report }; leave(w.waiting); } });
+
+  // the notes of an earlier visit that never got through, tried once more
+  w.resend = () => { if (w.lost.length) post(w.lost.shift()); };
+  w.open = m => { if (w.held || !m || !m.items.length) return; if (w.waiting) { next = m; return; } w.menu = { sel: 0, ...m }; show('menu', WRIST.menu); };
+  w.close = () => { if (w.menu) show('rest'); };
+  w.turn = d => { if (!w.menu) return; const n = w.menu.items.length; w.menu.sel = (w.menu.sel + d + n) % n; show('menu', WRIST.menu); };
+  w.pick = (i = w.menu ? w.menu.sel : -1) => { const m = w.menu; if (!m || !m.items[i]) return; show('rest'); m.pick(m.items[i].id); };
+  // a word of somebody else's on the screen, one or two lines
+  w.say = (lines, ms = WRIST.note) => { if (w.held || w.waiting) return; w.word = lines; show('word', ms); };
+
+  w.press = () => {
+    if (w.held) return;
+    if (w.waiting) { w.waiting = next = null; show('undone', WRIST.note); return; }
+    const report = snap(); if (!report) return;
+    const h = w.held = { report, at: now(), ear: null, end: null, again: w.face === 'failed' && w.lost.length > 0, shut: !!w.menu }; show('open');
+    mic().catch(() => 'none').then(ear => {
+      if (typeof ear === 'string' || !ear) { if (w.held === h) { h.deaf = true; show(ear === 'ask' ? 'ask' : 'none'); } return; }
+      if (w.held !== h) { ear.drop(); return; } // let go while the microphone was opening
+      ear.at = now(); h.ear = ear; show('listen'); h.end = later(WRIST.max, () => { if (w.held === h) w.release(); });
+    });
+  };
+  // the let-go. sure: not a short press whatever the time (the window went away, the battle was paused)
+  w.release = (sure = false) => {
+    const h = w.held; if (!h) return; w.held = null; if (h.end) h.end();
+    const short = !sure && now() - h.at < WRIST.tap;
+    if (short || !h.ear) {
+      if (h.ear) h.ear.drop();
+      if (sure || (short && h.shut)) show('rest');
+      else if (short && h.again) { show('again', WRIST.note * 3); post(w.lost.shift()).then(ok => { if (ok && w.face === 'again') show('done', WRIST.note); }); }
+      else if (short) w.open(menu() || answers(h.report));
+      else if (h.deaf) w.open(answers(h.report));
+      else show('hint', WRIST.note); // held, and let go before the microphone had opened
+      return;
+    }
+    const mine = w.waiting = { report: h.report }; show('sent');
+    h.ear.stop().then(({ voice } = {}) => {
+      if (w.waiting !== mine) return; // taken back already
+      if (!voice) { w.waiting = null; show('none', WRIST.note); return; }
+      h.report.voice = voice; leave(mine);
+    });
+  };
+  return w;
+}

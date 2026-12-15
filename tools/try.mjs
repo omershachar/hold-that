@@ -28,13 +28,14 @@ async function build(note, dist = DIST) {
 
 // the routes the page talks to, in front of the game server's own
 // names: the host names this page is opened by, beside plain addresses. Another name that points here is another site's trick (DNS rebinding)
-export function tryRoutes({ dir, dist, cases, names = [] }) {
+// secure(): the https address of the same page, or null. The watch's microphone opens only there
+export function tryRoutes({ dir, dist, cases, names = [], secure = () => null }) {
   let order = null, busy = false; const buildNow = () => json(path.join(dist, 'build.json')) || { id: '', note: '' };
   const list = () => fs.existsSync(dir) ? fs.readdirSync(dir).map(f => /^(\d+)\.json$/.exec(f)).filter(Boolean).map(m => +m[1]).sort((a, b) => a - b) : [];
   // (read once, then kept: an open page asks every five seconds, and a verdict holds a whole battle)
   const brief = r => ({ build: r.build, case: r.case, verdict: r.verdict }), given = list().map(n => json(path.join(dir, n + '.json'))).filter(Boolean).map(brief);
   const verdicts = id => { const v = {}; for (const r of given) if (r.build === id && r.case !== 'free') v[r.case] = r.verdict; return v; };
-  const state = () => { const b = buildNow(); return { build: b.id, note: b.note, verdicts: verdicts(b.id), order }; };
+  const state = () => { const b = buildNow(); return { build: b.id, note: b.note, verdicts: verdicts(b.id), order, secure: secure() }; };
   const answer = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(JSON.stringify(body)); return true; };
   return function handle(req, res) {
     const url = new URL(req.url, 'http://x'); if (!url.pathname.startsWith('/try/')) return false;
@@ -56,9 +57,9 @@ export function tryRoutes({ dir, dist, cases, names = [] }) {
     return true;
   };
 }
-export async function serve({ port, host, dir = DIR, dist = DIST, names = [] }) {
+export async function serve({ port, host, dir = DIR, dist = DIST, names = [], secure = () => null }) {
   if ([8790, 5174].includes(+port)) throw new Error('that port is the live game\'s');
-  const { createGameServer } = await import('../server/app.mjs'), { CASES } = await import('../src/sandbox/cases.js'), app = createGameServer({ dist, inbox: path.join(dir, 'inbox') }), own = app.server.listeners('request'), handle = tryRoutes({ dir, dist, cases: CASES.map(c => c.id), names });
+  const { createGameServer } = await import('../server/app.mjs'), { CASES } = await import('../src/sandbox/cases.js'), app = createGameServer({ dist, inbox: path.join(dir, 'inbox'), reportsMax: 200 }), own = app.server.listeners('request'), handle = tryRoutes({ dir, dist, cases: CASES.map(c => c.id), names, secure });
   app.server.removeAllListeners('request'); app.server.on('request', (req, res) => { let done = false; try { done = handle(req, res); } catch { res.writeHead(400); res.end(); return; } if (!done) for (const f of own) f.call(app.server, req, res); });
   const a = await app.listen(port, host); return { app, port: a.port };
 }
@@ -90,11 +91,23 @@ async function address() {
   try { const s = JSON.parse(execFileSync('tailscale', ['status', '--json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })); if (s.BackendState === 'Running') return { host: s.TailscaleIPs[0], name: (s.Self.DNSName || '').replace(/\.$/, '') || s.TailscaleIPs[0] }; } catch { } return { host: '127.0.0.1', name: '127.0.0.1' };
 }
 
+/* the same page over https, for the microphone: Tailscale on this machine holds the certificate and passes SECURE on to the test room, for the owner's own network and nobody else's.
+   Only that one port is touched, and only when nothing else has it; taken away again when the test room stops. null: no Tailscale here, or the port is somebody's */
+const SECURE = 8444;
+const tail = (...a) => execFileSync('tailscale', a, { encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] });
+function secureOn(host, port, name) {
+  if (host === '127.0.0.1') return null; const target = `http://${host}:${port}`;
+  try { const web = JSON.parse(tail('serve', 'status', '--json')).Web || {}, had = Object.entries(web).find(([k]) => k.endsWith(`:${SECURE}`)); if (had && had[1].Handlers?.['/']?.Proxy !== target) return null;
+    if (!had) tail('serve', '--bg', `--https=${SECURE}`, target); return `https://${name}:${SECURE}/`; } catch { return null; }
+}
+// taken away only while it is still this test room's
+const secureOff = (host, port) => { try { const web = JSON.parse(tail('serve', 'status', '--json')).Web || {}, own = Object.entries(web).find(([k]) => k.endsWith(`:${SECURE}`)); if (own && own[1].Handlers?.['/']?.Proxy === `http://${host}:${port}`) tail('serve', `--https=${SECURE}`, 'off'); } catch { } };
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (cmd === 'up') {
-    const port = +opt('--port', 5175), hours = +opt('--hours', 12), { host, name } = await address(), id = await build(opt('--note')); const s = await serve({ port, host, names: [name.toLowerCase(), name.split('.')[0].toLowerCase()] }).catch(e => die(e.code === 'EADDRINUSE' ? `port ${port} is in use (another test room?)` : e.message));
-    fs.mkdirSync(DIR, { recursive: true }); fs.writeFileSync(path.join(DIR, 'server.txt'), `http://${host}:${port}`); console.log(`http://${name}:${port}/   version ${id}, for ${hours} hours or until it is stopped`);
-    const stop = () => { fs.rmSync(path.join(DIR, 'server.txt'), { force: true }); s.app.close().then(() => process.exit(0)); setTimeout(() => process.exit(0), 2000).unref(); }; setTimeout(stop, hours * 3600e3); for (const g of ['SIGTERM', 'SIGINT']) process.on(g, stop);
+    let secure = null; const port = +opt('--port', 5175), hours = +opt('--hours', 12), { host, name } = await address(), id = await build(opt('--note')), s = await serve({ port, host, secure: () => secure, names: [name.toLowerCase(), name.split('.')[0].toLowerCase()] }).catch(e => die(e.code === 'EADDRINUSE' ? `port ${port} is in use (another test room?)` : e.message));
+    secure = secureOn(host, port, name); fs.mkdirSync(DIR, { recursive: true }); fs.writeFileSync(path.join(DIR, 'server.txt'), `http://${host}:${port}`); console.log(`http://${name}:${port}/   version ${id}, for ${hours} hours or until it is stopped${secure ? `\n${secure}   the same, where the watch can hear` : ''}`);
+    const stop = () => { if (secure) secureOff(host, port); fs.rmSync(path.join(DIR, 'server.txt'), { force: true }); s.app.close().then(() => process.exit(0)); setTimeout(() => process.exit(0), 2000).unref(); }; setTimeout(stop, hours * 3600e3); for (const g of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(g, stop);
   } else if (cmd === 'build') console.log(`version ${await build(opt('--note'))}: an open page takes it when it is back at the list`);
   else if (cmd === 'report') {
     const mark = path.join(DIR, 'read.txt'), seen = argv.includes('--all') ? 0 : +(fs.existsSync(mark) && fs.readFileSync(mark, 'utf8')) || 0, l = nums().filter(n => n > seen); if (!l.length) console.log('No new verdict.'); for (const n of l) { try { console.log(say(read(n))); } catch (e) { console.log(`#${n} cannot be read: ${e.message}`); } } if (l.length) fs.writeFileSync(mark, String(l[l.length - 1]));

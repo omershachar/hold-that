@@ -77,3 +77,5 @@ What went wrong once, and what prevents it. Every agent reads this before it sta
 | 2026-12-14 | tell-us | The microphone could open after the report was sent: only "closed" was checked after the browser's question -> a permission prompt is an await; after it, check everything that may have changed. |
 | 2026-12-14 | tell-us | A player's contact and branch were printed in the part of the brief that instructs an agent, backticks and `$()` and all -> a stranger's text stays in its fence; the instructions are made of ids and numbers. |
 | 2026-12-14 | release | The owner was leaving, and the installer he needed waited behind the live game and another project's tests -> when he waits for a download, build and publish that first, and do not queue it behind other work. |
+| 2026-12-14 | watch | The microphone stayed open when the step after it (the level meter) threw -> what is opened before a step that can fail is closed in that step's catch. |
+| 2026-12-14 | watch | F5 changed its meaning and the Tell us check in `tools/e2e.cjs` still pressed it in the fight -> a key that changes what it does: grep `tools/e2e*.cjs` for it in the same commit. |

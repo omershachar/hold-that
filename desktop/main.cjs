@@ -51,13 +51,15 @@ let FEED_OK = false; try { const u = new URL(FEED); FEED_OK = u.protocol === 'ht
 // press is offered again). fetchUpdate starts the fetch: the page's press is the only thing that calls it
 let update = null, looked = false, fetchUpdate = null;
 ipcMain.handle('version', () => app.getVersion());
-// Tell us: the report becomes one file in Downloads, shown in its folder, for the player to send on. The page gives the words and never the place or the name:
+// Tell us: the report becomes one file in a folder of its own in Downloads, for the player to send on: shown there at once from the form, and kept quiet from the watch, which is used in the middle of a fight. The page gives the words and never the place or the name:
 // what it holds is checked when it is read (tools/inbox.mjs), so here only that it is the game's page and no bigger than a report may be
-ipcMain.handle('report-save', (e, text) => {
-  if (!e.senderFrame || !e.senderFrame.url.startsWith(ORIGIN + '/') || typeof text !== 'string' || text.length > 2 * 1024 * 1024) return null;
-  const name = `hold-that-report-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.json`, file = path.join(app.getPath('downloads'), name);
+const NOTES = () => path.join(app.getPath('downloads'), 'Hold That notes'), ourPage = e => !!e.senderFrame && e.senderFrame.url.startsWith(ORIGIN + '/');
+ipcMain.handle('report-folder', e => { if (ourPage(e) && fs.existsSync(NOTES())) shell.openPath(NOTES()); });
+ipcMain.handle('report-save', (e, text, quiet) => {
+  if (!ourPage(e) || typeof text !== 'string' || text.length > 2 * 1024 * 1024) return null;
+  const name = `hold-that-report-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.json`, file = path.join(NOTES(), name);
   try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text, { flag: 'wx' }); } catch { return null; }
-  shell.showItemInFolder(file); return name;
+  if (!quiet) shell.showItemInFolder(file); return name;
 });
 ipcMain.handle('update', () => update);
 // (the answer is the state after the press, so the page knows whether a fetch began)

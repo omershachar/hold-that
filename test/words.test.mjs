@@ -231,7 +231,7 @@ test('the key card is rows of a key and a few words under at most four heads, wi
 });
 
 test('every action of the key map is on the card and has its name in Settings > Keys, so neither goes out of date', () => {
-  const card = keyCard({ ...ALL, mg: true });
+  const card = keyCard({ ...ALL, mg: true, tell: true });
   // (the squads' keys are one cap on the card, from the first squad's to the one for all of them)
   for (const [, list] of ACTIONS) for (const [id] of list) { assert.ok(SQUAD_ACTIONS.includes(id) ? card.includes(`<kbd>${squadKeys()}</kbd>`) : card.includes(kbd(id)), `${id} is on the card`); assert.ok(keyLabel(id), `${id} has a name`); }
   for (const id in FIXED) assert.ok(card.includes(`<kbd>${FIXED[id]}</kbd>`), `${id}: the mouse and Esc are on it too`);

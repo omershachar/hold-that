@@ -16,6 +16,7 @@ const white = (id, name, look, { arms = 'all', n = 3, secs = 6, first = [], agai
 const TEAM = 4, you = (at, more = {}) => ({ op: 'set', id: 0, at, face: [0, 0, -1], ...more });
 
 export const CASES = [
+  white('watch', 'Talk to the watch', 'Hold the mouse wheel down and talk, then let go. Keep shooting and moving while you talk.', { secs: 8, first: [you([0, 0, 9], { vel: [0, 0, 0] })], men: () => [{ at: [0, 0, -3] }, { at: [-4, 2, -8] }, { at: [4, -2, -8] }] }),
   white('mg', 'Machine gun', 'A short burst throws a man across the room. The one holding the floor goes too, once he is frozen.', { guns: [{ pos: [5, -14, 11], up: [0, 1, 0] }], secs: 5, first: [you([5, -13, 11.7], { gun: 0 })],
     men: () => [{ at: [1, -8, 0] }, { at: [7, -6, -3] }, { at: [4, -13.45, -3], cmd: { grab: true } }] }),
   white('arms', 'Every weapon', 'Gun, sword, rifle and grenades, on men who only float there. They are back every 8 seconds.', { secs: 8, first: [you([0, 0, 9], { vel: [0, 0, 0] })], men: () => [{ at: [0, 0, -3] }, { at: [-4, 2, -8] }, { at: [4, -2, -8] }] }),

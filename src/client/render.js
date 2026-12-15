@@ -8,6 +8,7 @@ import { L, H, HX, HY, R, EYE, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIER
 import { pilotParts, pilotMaterials, scarfWind, streakOf, gasLeft, rangeMark, PILOT, SUIT as PILOT_SUIT } from './pilot.js';
 import { bladePoseAt, swordOf, LAB, GRENADE, HOLD } from '../sim/index.js';
 import { gripPoint, fpGrip } from './handgrip.js';
+import { makeWatch, WATCH_AT } from './wristdraw.js';
 import { fuseBlink } from './scope.js';
 import { drawAngle, reachAlong } from './bladedraw.js';
 import { bladeShape, hiltBoxes } from './swordshape.js';
@@ -1007,6 +1008,14 @@ const vmEdge = (g, u) => { const d = g.userData; u = Math.max(0.03, u * vmLit); 
   vmSleeves[0] = vmSleeve(vmLeft, 0.11, 0.3, 0, 0, 0.2);
   vmLeft.add(vmGlove(0.11, 0.12, 0.13));
 }
+/* the watch, on the left wrist. Raised (updateViewModel's o.watch) the forearm comes up and lies across the lower left of the view, the screen to your eye, and what the hand holds dips out of the way.
+   vmWatchK: how far up it is, 0 to 1. A cut, a throw or a swing has the arm first: it goes at once (in about 50 ms, a fifth of the cut), and the watch comes back after it. The arm's own place is kept aside (vmWatchWas) and given back
+   before the next frame's easing, so the raise is laid over every pose and changes none */
+export const wristWatch = makeWatch(); vmLeft.add(wristWatch.group);
+const WATCH_UP = { p: V3(-0.215, -0.165, -0.36), along: V3(0.97, 0.2, -0.12), out: V3(0.28, 0.2, 1), secs: 0.26, sleeve: 3.2, dip: -1.25 }, vmWatchQ = new THREE.Quaternion(), vmWatchP = V3(), vmWatchWas = { on: false, p: V3(), q: new THREE.Quaternion(), s: 1, z: 0.2 }; let vmWatchK = 0;
+{ const z = WATCH_UP.along.clone().normalize().negate(), y = WATCH_UP.out.clone(); y.addScaledVector(z, -y.dot(z)).normalize(); vmWatchQ.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V3().crossVectors(y, z), y, z));
+  vmWatchP.set(0, WATCH_AT.y, WATCH_AT.z).multiplyScalar(0.75).applyQuaternion(vmWatchQ).negate().add(WATCH_UP.p); }
+export const watchUp = () => vmWatchK;
 const VM_BLADE = V3(0.75, -0.15, 0); // held point up and forward, so it reads as a blade and not a sliver
 const VM_BLADE_LONG = V3(0.55, 0.35, 0.5); // the same with gravity, where it is the sword's whole length: turned out and its flat a little to you, so it rises up the left of the view and never over the crosshair
 const vmBlade = vmSword(vmLeft); vmBlade.rotation.set(VM_BLADE.x, VM_BLADE.y, VM_BLADE.z);
@@ -1028,6 +1037,7 @@ const _rp = V3(), _rr = V3();
 let vmDrawn = false;
 export function updateViewModel(o, dt) {
   const now = performance.now(), t = now / 1000, k = 1 - Math.exp(-dt * 14), dr = o.draw || null;
+  if (vmWatchWas.on) { vmWatchWas.on = false; vmLeft.position.copy(vmWatchWas.p); vmLeft.quaternion.copy(vmWatchWas.q); vmSleeves[0].scale.z = vmWatchWas.s; vmSleeves[0].position.z = vmWatchWas.z; }
   vmLit = dr ? dr.ignite : 1; if (dr) { vmRig.rotation.x -= dr.rise * 1.15; vmRig.position.y -= dr.rise * 0.1; }
   if (dr || vmDrawn) { const l = dr ? dr.lamp : 1; vmGun.rotation.z = dr ? dr.roll : 0; vmLamp.material.color.setRGB(0.6 * l, 1.4 * l, 2.0 * l); vmDrawn = !!dr; }
   const p = _v.copy(VM_REST.p), r = _v2.copy(VM_REST.r); let snap = false;
@@ -1080,6 +1090,14 @@ export function updateViewModel(o, dt) {
   vmFlash.visible = o.hand === 'gun'; vmRifle.visible = o.hand === 'm24'; vmNade.visible = o.hand === 'grenade';
   if (vmRifle.visible) { const w = 1 - (o.bolt || 0), lift = w <= 0 || w >= 1 ? 0 : Math.min(1, w / 0.15, (1 - w) / 0.15), back = w < 0.2 || w > 0.8 ? 0 : Math.sin(Math.PI * (w - 0.2) / 0.6); vmBolt.rotation.z = lift * 1.1; vmBolt.position.z = 0.14 + back * 0.1; }
   if (vmNade.visible) { const spare = Math.max(0, (o.grenades || 0) - 1); for (let i = 0; i < vmSpares.length; i++) vmSpares[i].visible = i < spare; vmNadeLamp.material.color.copy(NADE_LAMP).multiplyScalar(0.75 + 0.25 * Math.sin(t * 3)); }
+  // on the machine gun none of this is drawn but the arm with the watch, while it is up
+  if (o.mounted) vmGun.visible = vmRight.visible = vmBlade.visible = vmFlag.visible = false;
+  const watching = !!o.watch && !o.zombie; const cutting = us < 1 || ut < 1 || !!o.arc; vmWatchK = clamp(vmWatchK + (cutting ? -dt * 5 : watching ? dt : -dt) / WATCH_UP.secs, 0, 1); wristWatch.group.visible = !o.zombie;
+  if (vmWatchK > 0) {
+    const e = vmWatchK * vmWatchK * (3 - 2 * vmWatchK), sl = vmSleeves[0]; Object.assign(vmWatchWas, { on: true, s: sl.scale.z, z: sl.position.z }); vmWatchWas.p.copy(vmLeft.position); vmWatchWas.q.copy(vmLeft.quaternion);
+    vmLeft.visible = true; vmLeft.position.lerp(vmWatchP, e); vmLeft.quaternion.slerp(vmWatchQ, e); sl.scale.z += (WATCH_UP.sleeve - sl.scale.z) * e; sl.position.z = 0.05 + 0.15 * sl.scale.z;
+    vmBlade.rotation.set(vmBlade.rotation.x * (1 - e), vmBlade.rotation.y * (1 - e) + WATCH_UP.dip * e, vmBlade.rotation.z * (1 - e)); if (e > 0.5) vmFlag.visible = false;
+  } else if (o.mounted) vmLeft.visible = false;
   if (o.crawl || o.hold) vmGun.position.y += (-0.4 - vmGun.position.y) * k; else vmGun.position.y += (-0.27 + (SHIELD.fp.gun.y + 0.27) * (o.shield || 0) - vmGun.position.y) * k;
 }
 const FROZEN_COLOR_VM = new THREE.Color(0xd2f3fb);

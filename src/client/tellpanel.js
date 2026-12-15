@@ -5,6 +5,7 @@
 import { makeReport, TELL } from '../net/report.js';
 import { store } from './settings.js';
 import { WORDS } from './words.js';
+import { canHear, listen } from './voice.js';
 
 const T = { way: null, rec: null, voice: null, shot: null, seconds: 0, timer: 0, kind: 'bug', ctx: null, busy: false, version: '', closed: () => { }, visit: 0 };
 const $ = id => document.getElementById(id), W = WORDS.tell;
@@ -31,45 +32,50 @@ export function openTell(c) {
   try { const k = Math.min(1, 1600 / c.canvas.width), p = document.createElement('canvas'); p.width = Math.round(c.canvas.width * k); p.height = Math.round(c.canvas.height * k); p.getContext('2d').drawImage(c.canvas, 0, 0, p.width, p.height); T.shot = p.toDataURL('image/jpeg', 0.7); if (T.shot.length > TELL.maxShot) T.shot = null; } catch { T.shot = null; }
   $('tellShot').hidden = !T.shot; if (T.shot) $('tellShot').src = T.shot; else $('tellShot').removeAttribute('src');
   $('tellText').value = ''; $('tellName').value = store.get('tellName', ''); $('tellContact').value = store.get('tellContact', '');
-  $('tellRecRow').hidden = !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder); // plain http has no microphone
+  $('tellRecRow').hidden = !canHear(); // plain http has no microphone
   $('tellRec').textContent = W.record; $('tellSec').textContent = ''; $('tellSend').disabled = false; $('tellSend').textContent = T.way === 'file' ? W.save : W.send; $('tellNote').textContent = T.way === 'file' ? W.noteFile : W.note;
   mineShow();
 }
 export function closeTell() { T.visit++; stop(); T.rec = null; T.voice = null; $('tellRecRow').classList.remove('live'); T.closed(); }
 
 async function record() {
-  const visit = T.visit, gone = () => visit !== T.visit || T.busy; let stream = null; $('tellRec').disabled = true;
-  const off = () => stream && stream.getTracks().forEach(t => t.stop()), none = () => { off(); if (!gone()) $('tellSec').textContent = W.noMic; };
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { } finally { $('tellRec').disabled = false; }
-  if (!stream || gone()) { none(); return; } // refused, or closed or sent while the browser was asking
-  const parts = [], t0 = performance.now(), webm = 'audio/webm;codecs=opus'; let r;
-  try { r = new MediaRecorder(stream, { audioBitsPerSecond: 24000, ...(MediaRecorder.isTypeSupported(webm) ? { mimeType: webm } : {}) }); r.ondataavailable = e => { if (e.data.size) parts.push(e.data); }; r.start(500); } catch { none(); return; }
-  T.voice = null;
+  const visit = T.visit, gone = () => visit !== T.visit || T.busy, t0 = () => Math.floor((performance.now() - at) / 1000); let at = 0;
+  $('tellRec').disabled = true; const v = await listen(); $('tellRec').disabled = false;
+  if (gone()) { if (v) v.drop(); return; } // closed or sent while the browser was asking
+  if (!v) { $('tellSec').textContent = W.noMic; return; }
+  T.voice = null; at = performance.now();
   // done: the voice is ready to send. tellSend waits for it
-  const done = new Promise(ok => { r.onstop = () => { off(); clearInterval(T.timer); const s = Math.max(1, Math.round((performance.now() - t0) / 1000)), f = new FileReader();
-    f.onloadend = () => { if (visit === T.visit) { const d = typeof f.result === 'string' ? f.result : ''; T.voice = parts.length && d.length <= TELL.maxVoice ? d : null; T.rec = null; $('tellRecRow').classList.remove('live'); $('tellRec').textContent = T.voice ? W.again : W.record; $('tellSec').textContent = T.voice ? W.kept({ s }) : W.noMic; } ok(); };
-    f.readAsDataURL(new Blob(parts, { type: r.mimeType || 'audio/webm' })); }; });
-  T.rec = { r, done }; $('tellRecRow').classList.add('live'); $('tellRec').textContent = W.stop; $('tellSec').textContent = W.live({ s: 0 });
-  T.timer = setInterval(() => { const s = Math.floor((performance.now() - t0) / 1000); $('tellSec').textContent = W.live({ s }); if (s >= TELL.maxSeconds) stop(); }, 250);
+  const done = v.done.then(({ voice, seconds: s }) => { clearInterval(T.timer); if (visit !== T.visit) return; T.voice = voice; T.rec = null; $('tellRecRow').classList.remove('live'); $('tellRec').textContent = voice ? W.again : W.record; $('tellSec').textContent = voice ? W.kept({ s }) : W.noMic; });
+  T.rec = { stop: v.stop, done }; $('tellRecRow').classList.add('live'); $('tellRec').textContent = W.stop; $('tellSec').textContent = W.live({ s: 0 });
+  T.timer = setInterval(() => { $('tellSec').textContent = W.live({ s: t0() }); if (t0() >= TELL.maxSeconds) stop(); }, 250);
 }
-function stop() { const v = T.rec; if (!v) return Promise.resolve(); if (v.r.state !== 'inactive') v.r.stop(); return v.done; }
+function stop() { const v = T.rec; if (!v) return Promise.resolve(); v.stop(); return v.done; }
+
+// one report on its way: { ok, file (the desktop game's: where it was saved) } or { ok: false, why: a word of WORDS.tell }
+// quiet (the watch): the desktop game saves it and opens no folder over the fight; the pause's Your notes does (openNotes)
+export async function sendReport(body, quiet = false) {
+  if (T.way === 'file') { const file = await desktop().saveReport(JSON.stringify(body), quiet).catch(() => null); if (file) store.set('tellKept', true); return file ? { ok: true, file } : { ok: false, why: 'notSaved' }; }
+  try {
+    const res = await fetch('/api/report', { signal: AbortSignal.timeout(20000), method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (!res.ok) return { ok: false, why: res.status === 429 ? 'often' : res.status === 507 ? 'full' : 'failed' };
+    store.set('tellMine', [(await res.json()).id, ...mine()].slice(0, 20)); return { ok: true };
+  } catch { return { ok: false, why: 'failed' }; }
+}
+export const tellKeeps = () => T.way === 'file', hasNotes = () => tellKeeps() && !!window.holdthatDesktop.openReports && !!store.get('tellKept', false), openNotes = () => window.holdthatDesktop.openReports();
+// the report as a battle stands right now, for the watch: no words yet, and the name the player last gave. c: as openTell's
+export const reportNow = c => makeReport({ kind: 'other', name: store.get('tellName', ''), contact: store.get('tellContact', ''), world: c.world, side: c.side, ctx: buildOf(c) });
+const buildOf = c => ({ version: T.version, online: c.online, room: c.room, ua: navigator.userAgent, screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}` });
 
 export async function tellSend() {
   if (T.busy) return; T.busy = true; $('tellSend').disabled = true; const visit = T.visit, note = $('tellNote'), again = word => { if (visit !== T.visit) return; note.textContent = word; T.busy = false; $('tellSend').disabled = false; };
   await stop(); if (visit !== T.visit) return;
   const text = $('tellText').value, name = $('tellName').value, contact = $('tellContact').value; if (!text.trim() && !T.voice) { again(W.empty); return; }
   store.set('tellName', name); store.set('tellContact', contact); const c = T.ctx;
-  const body = makeReport({ kind: T.kind, text, name, contact, shot: T.shot, voice: T.voice, world: c.world, side: c.side, ctx: { version: T.version, online: c.online, room: c.room, ua: navigator.userAgent, screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}` } });
-  if (T.way === 'file') { // the name stays on the screen until the player has read it: the file still has to be passed on
-    const file = await desktop().saveReport(JSON.stringify(body)).catch(() => null); if (visit !== T.visit) return;
-    if (file) note.textContent = W.saved({ file }); else again(W.notSaved); return;
-  }
-  note.textContent = W.sending;
-  try {
-    const res = await fetch('/api/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-    if (!res.ok) { again(res.status === 429 ? W.often : res.status === 507 ? W.full : W.failed); return; }
-    store.set('tellMine', [(await res.json()).id, ...mine()].slice(0, 20)); if (visit !== T.visit) return; note.textContent = W.sent; setTimeout(() => { if (visit === T.visit) closeTell(); }, 1600);
-  } catch { again(W.failed); }
+  const body = makeReport({ kind: T.kind, text, name, contact, shot: T.shot, voice: T.voice, world: c.world, side: c.side, ctx: buildOf(c) });
+  if (T.way !== 'file') note.textContent = W.sending;
+  const r = await sendReport(body); if (visit !== T.visit) return; if (!r.ok) { again(W[r.why]); return; }
+  if (r.file) { note.textContent = W.saved({ file: r.file }); return; } // it stays on the screen until the player has read it: the file still has to be passed on
+  note.textContent = W.sent; setTimeout(() => { if (visit === T.visit) closeTell(); }, 1600);
 }
 
 const mine = () => { const m = store.get('tellMine', []); return Array.isArray(m) ? m.filter(x => typeof x === 'string') : []; };

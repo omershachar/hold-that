@@ -3,6 +3,12 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.29.0', date: '2026-12-14', items: [
+    'A watch on your wrist. Hold the mouse wheel, say what is wrong or what you want, let go, and it is sent. The battle goes on.',
+    'A short press of the wheel gives four quick answers. Turn the wheel to choose, click to send.',
+    'Changed your mind? Press again within two seconds and it is not sent.',
+    'The machine gun looks like a machine gun from behind it.',
+  ] },
   { v: '0.28.0', date: '2026-12-14', items: [
     'Tell us: press F5 in a battle, or Tell us in the pause, to report a bug or an idea. Type it or say it.',
   ] },
