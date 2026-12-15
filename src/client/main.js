@@ -18,7 +18,7 @@ import { bladePose, bladePoseAt, swordOf, hitR } from '../sim/index.js';
 import { SET, store, saveSettings, resetSettings } from './settings.js';
 import { myPick, picksFor, armToSend, kitLine } from './arms.js';
 import { roomPlan, roomFacts, planSvg, armsCard, weaponIcon, ROOM_IDS, ARMS_IDS } from './chooser.js';
-import { MODE_IDS, cleanPick, modeFacts, startPlan, sizes, modePic, teamPic, stepTeam, fightTeams, TEAM_MIN, TEAM_MAX, BODY_FIGHTS, bodyStays, bodiesRow, bodiesNormal, botRespawnOf, nadesRow, grenadesOpt } from './setupscreen.js';
+import { MODE_IDS, cleanPick, modeFacts, startPlan, sizes, modePic, teamPic, stepTeam, fightTeams, TEAM_MIN, TEAM_MAX, BODY_FIGHTS, bodyStays, bodiesRow, bodiesNormal, botRespawnOf, nadesRow, grenadesOpt, commandRoom } from './setupscreen.js';
 import { viewFov } from './view.js';
 import { turnSince, withoutRoll, heldSide, GRIP_VIEW, clearAlong, gripEase, gripOffset } from './heldview.js';
 import { SHOWREEL } from '../sim/index.js';
@@ -148,7 +148,7 @@ function startBattle(n, opts = {}) {
     if (opts.world) { world = opts.world; state.field = null; } else {
     state.field = isArena(n) && !state.attract && roomOpt(opts.map) ? { map: opts.map, ...(Number.isInteger(opts.team) ? { team: opts.team } : {}), ...(typeof opts.arms === 'string' ? { arms: opts.arms } : {}), ...(typeof opts.lines === 'boolean' ? { lines: opts.lines } : {}), ...(opts.giants === false ? { giants: false } : {}), ...(opts.ambush === true ? { ambush: true } : {}), ...(Number.isInteger(opts.diff) ? { diff: opts.diff } : {}) } : null; // what Play again builds the same room with
     if (isArena(n)) { state.side = opts.side ?? state.side ?? 0; world = createWorld({ battle: n, diff: Number.isInteger(opts.diff) ? opts.diff : SET.diff, seats: state.attract ? [] : [state.side], ...matchSetup(n), ...(roomOpt(opts.map) ? { map: opts.map } : {}), ...(Number.isInteger(opts.team) ? { team: opts.team } : {}), ...(typeof opts.arms === 'string' ? { arms: opts.arms } : {}), ...(typeof opts.lines === 'boolean' ? { lines: opts.lines } : {}), ...(opts.giants === false ? { giants: false } : {}), ...(opts.ambush === true ? { ambush: true } : {}), ...(opts.botRespawn != null ? { botRespawn: opts.botRespawn } : {}), ...(opts.grenades === true ? { grenades: true } : {}) }); state.nades = opts.grenades === true; } // (opts.botRespawn: Modes' Bodies stay; opts.giants: false, the Giants screen's No giants; opts.diff: the giants' game's own bot level, not Settings'; opts.team: a side's size; opts.arms: what every suit carries; opts.lines: the ropes, whatever the menus say)
-    else world = createWorld({ battle: n, diff: SET.diff, pilots: state.attract ? 0 : 1, ...matchSetup(n), ...(n === 'train' && !opts.practice ? { arms: DEFAULT_ARMS, lines: true, swing: false } : {}) }); // the tutorial teaches the whole kit, whatever the menu has picked: it could not be finished without it
+    else world = createWorld({ battle: n, diff: SET.diff, pilots: state.attract ? 0 : 1, ...matchSetup(n), ...(n === 'command' ? { map: commandRoom(chosenMap()) } : {}), ...(n === 'train' && !opts.practice ? { arms: DEFAULT_ARMS, lines: true, swing: false } : {}) }); // the tutorial teaches the whole kit, whatever the menu has picked: it could not be finished without it
     }
     myPilot = 0; if (net && !opts.attract) leaveOnline();
   }
@@ -162,7 +162,8 @@ function startBattle(n, opts = {}) {
   setGateColor(1 - side, foes[0] ? foes[0].color : 0xc8431f); setGateColor(side, ourArmy().color); kneeMat.color.copy(suitColor(ourArmy())); vmSleeveMat.color.copy(suitColor(ourArmy()));
   setFlags(world, world.armies.slice(0, 2).map(a => a.color));
   placeCrates(scene, world, [0, 1].map(k => k === side ? ourArmy().color : foes[0] ? foes[0].color : 0xc8431f)); // (each side's crate in its own colour, as its gate)
-  document.body.classList.toggle('arena', !!world.arena); document.body.classList.toggle('dojo', world.map === 'dojo'); document.body.classList.toggle('pale', world.map === 'dojo' || world.map === 'forest' || world.map === 'wilds' || world.map === 'deepwood'); // the dojo is white: style.css gives the loose words of the HUD a backing there
+  // endless: the Command Range, which no gate ends, so the HUD has no gate rule (style.css)
+  document.body.classList.toggle('arena', !!world.arena); document.body.classList.toggle('endless', !!world.def.endless); document.body.classList.toggle('dojo', world.map === 'dojo'); document.body.classList.toggle('pale', world.map === 'dojo' || world.map === 'forest' || world.map === 'wilds' || world.map === 'deepwood'); // the dojo is white: style.css gives the loose words of the HUD a backing there
   $('armyName').textContent = ourArmy().name;
   // the HUD's "ours" and "enemy" colours follow the armies this player is actually in and against
   const css = c => '#' + c.toString(16).padStart(6, '0'), hud = $('hud').style;
@@ -184,7 +185,7 @@ function startBattle(n, opts = {}) {
   $('mute').hidden = false;
   if (state.watching) { beginWatch(); return; }
   showOnly(null); Audio.whoosh(1); Music.setMode('battle'); Music.setTension(0.15);
-  if (state.practice) practiceStart(); else if (state.training) tutorialStart(); else if (world.arena) setObjective(...arenaObjective()); else if (state.firstBattle) setObjective(WORDS.first.objective({ colour: colourWord(foes[0].color) }), WORDS.first.objectiveLine); else setObjective('Freeze them or take the gate', 'Touch its four corners, then go through.');
+  if (state.practice) practiceStart(); else if (state.training) tutorialStart(); else if (world.arena) setObjective(...arenaObjective()); else if (world.def.endless) setObjective(def.intro, def.tip); else if (state.firstBattle) setObjective(WORDS.first.objective({ colour: colourWord(foes[0].color) }), WORDS.first.objectiveLine); else setObjective('Freeze them or take the gate', 'Touch its four corners, then go through.');
   log(world.arena === 'hunt' ? WORDS.hunt.inRoom({ name: def.name, n: (world.giants || []).length }) : `${foes.map(e => e.name).join(' and ')} in the room`, 'enemy'); // (the hunt's other side is the giants, no army)
   $('mapK').textContent = world.arena === 'hunt' ? WORDS.hunt.map : mapGates(world.map) ? WORDS.downs.mapGates : WORDS.downs.map; // the tactical map's line: no gate is up where there is none
 }
@@ -213,7 +214,7 @@ function faceRoom() {
 function beginPlay() {
   state.mode = 'play'; state.intro = null; focusGame(); releaseTouch();
   dlog('play', { battle: state.battle, training: state.training, diff: SET.diff, pointerLock: !!document.pointerLockElement, dragLook: P.dragLook });
-  $('introcard').hidden = true; $('hud').classList.remove('dim'); $('cross').hidden = false; $('charge').hidden = false; $('gatemark').hidden = state.training || (!!world.arena && world.arena !== 'ctf');
+  $('introcard').hidden = true; $('hud').classList.remove('dim'); $('cross').hidden = false; $('charge').hidden = false; $('gatemark').hidden = state.training || !!world.def.endless || (!!world.arena && world.arena !== 'ctf');
   if (isTouch) { $('touch').hidden = false; turnHint(); } else $('lockhint').hidden = !!document.pointerLockElement || P.dragLook || input.pad;
   Audio.thud(0.6, 0); drawNow(); // (an intro that was skipped, or a battle with none: the draw is played over the first moment of play, and waits for nothing)
 }
@@ -1501,7 +1502,7 @@ function updateHud(dt) {
   const s = mySoldier(); if (!s) return;
   if (state.practice) { setObjective(WORDS.tutorial.practice, say(WORDS.tutorial.practiceCount, me().stats)); }
   if (world.arena) updateArenaHud(s, dt);
-  else { txt($('clock'), fmtTime(Math.max(0, world.timeLimit - world.time))); txt($('cOurs'), countActive(world, mySide())); txt($('cEnemy'), countActive(world, 1 - mySide())); }
+  else { txt($('clock'), fmtTime(world.def.endless ? world.time : Math.max(0, world.timeLimit - world.time))); txt($('cOurs'), countActive(world, mySide())); txt($('cEnemy'), countActive(world, 1 - mySide())); }
   const map = { sHead: 'head', sTorso: 'torso', sArmL: 'arms', sArmR: 'arms' };
   for (const id in map) $(id).classList.toggle('fz', s.fr[map[id]]);
   const legs = $('sLegs'); legs.classList.toggle('fz', s.fr.legs); legs.classList.toggle('tk', P.tucked && !s.fr.legs);
@@ -2440,7 +2441,7 @@ const bodiesVal = v => v === '' ? null : BODY_FIGHTS.some(m => bodyStays(m).incl
 const nadesSeg = cur => [false, true].map(v => `<button data-v="${v ? 1 : ''}" aria-pressed="${v === (cur === true)}">${esc(WORDS.modes.nadesOpts({ on: v }))}</button>`).join('');
 function renderModes() {
   const U = WORDS.modes, S = WORDS.set, root = $('modes'), F = modeFacts(MSEL.mode), def = F.def, army = MSEL.mode === 'army', N = sizes(MSEL.mode, SET.teams);
-  const map = F.room || chosenMap(), arms = F.arms || (Object.hasOwn(LOADOUTS, SET.arms) ? SET.arms : DEFAULT_ARMS);
+  const map = F.room || (F.rooms ? commandRoom(chosenMap()) : chosenMap()), arms = F.arms || (Object.hasOwn(LOADOUTS, SET.arms) ? SET.arms : DEFAULT_ARMS);
   // a redraw takes the lit button away: it is found again by its row and its value (a stepper's by its side and its way)
   const lit = root.contains(document.activeElement) ? document.activeElement : null, litRow = lit && lit.closest('[data-k]'), litStep = lit && lit.closest('.stepper');
   const litSel = litStep ? `.stepper[data-side="${litStep.dataset.side}"] [data-d="${lit.dataset.d}"]` : litRow && lit.dataset.v != null ? `[data-k="${litRow.dataset.k}"] [data-v="${lit.dataset.v}"]` : null;
@@ -2460,7 +2461,7 @@ function renderModes() {
   $('modesTeams').innerHTML = trow(0, N.ours) + trow(1, N.theirs);
   // the rooms, each drawn with the stars this fight puts in it; a card whose room is fixed shows the others as not to be had, and says why
   // (a card whose room is fixed, the Hull, shows only that room: the others are no choice there)
-  $('modeRooms').innerHTML = ROOM_IDS.filter(m => !F.room || m === F.room).map(m => { const p = modePlan(m, F.battle);
+  $('modeRooms').innerHTML = ROOM_IDS.filter(m => F.rooms ? F.rooms.includes(m) : !F.room || m === F.room).map(m => { const p = modePlan(m, F.battle);
     return `<button class="card room" role="radio" data-v="${m}" aria-checked="${m === map}">${planSvg(p)}<span class="cap"><b>${esc(MAPS[m])}</b><em>${esc(U.size(roomFacts(p)))}</em></span></button>`; }).join('');
   $('modesRoomNote').textContent = `${F.room ? `${U.roomFixed} ` : ''}${U.rooms[map] || ''}`;
   $('modesSideRow').hidden = !F.sides; $('modesSide').innerHTML = F.sides ? F.sides.map((n, i) => `<button data-v="${i}" aria-pressed="${MSEL.side === i}">${esc(n)}</button>`).join('') : '';
@@ -2471,7 +2472,7 @@ function renderModes() {
   { const facts = F.arms ? `${U.armsFixed} ${U.mixed}` : armsCard(arms).mixed ? U.mixed : armsCard(arms).facts.map(a => U.facts[a[0]]({ n: a[1], m: a[2] })).join(' · ');
     $('modesArmsNote').innerHTML = !F.arms && arms === 'all' ? `<span class="keys">${say(U.allNote)}</span><br>${esc(facts)}` : esc(facts); }
   const seg = (opts, cur) => Object.entries(opts).map(([v, n]) => `<button data-v="${v}" aria-pressed="${String(v) === String(cur)}">${esc(n)}</button>`).join('');
-  $('modesBots').innerHTML = seg(Object.fromEntries(S.levels.map((n, i) => [i, n])), SET.diff);
+  $('modesBotsRow').hidden = F.bots === false; $('modesBots').innerHTML = seg(Object.fromEntries(S.levels.map((n, i) => [i, n])), SET.diff);
   $('modesRopes').innerHTML = seg(S.ropesOpts, Object.hasOwn(S.ropesOpts, SET.lines) ? SET.lines : 'on');
   // how long a frozen bot floats before it thaws: only the duel and the team fights have the row (setupscreen.js BODY_FIGHTS)
   $('modesBodiesRow').hidden = !bodiesRow(MSEL.mode); $('modesBodies').innerHTML = bodiesRow(MSEL.mode) ? bodiesSeg(SET.bodies, MSEL.mode) : '';
