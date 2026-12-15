@@ -120,3 +120,9 @@ test('an agent in a battle with mines lays one with lay_mine, sees it in observe
   await call('wait', { seconds: MINE.arm });
   await call('detonate'); assert.equal((await call('observe')).now.you.mines.laid.length, 0);
 });
+
+test('mines cross the wire from protocol 27, and a battle without them sends neither field', async () => {
+  const { PROTOCOL } = await import('../src/net/protocol.js'); assert.equal(PROTOCOL, 27);
+  const plain = encodeSnapshot(createWorld({ battle: 'tdm', seats: [0] })); assert.ok(!('mines' in plain) && !('mineN' in plain));
+  assert.ok(!('mines' in worldConfig(createWorld({ battle: 'tdm', seats: [0] }))));
+});
