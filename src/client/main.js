@@ -63,8 +63,8 @@ import {
 import { placeCrates } from './cratedraw.js';
 import { armsState } from './cratepick.js';
 import { roundsOf } from '../sim/index.js';
-import { crateAt, hasCrates, looseNear, canPick, LOOSE, kitOf } from '../sim/index.js';
-import { renderLoose, addTake, vmTakeAt, render as drawFrame, canvas as glCanvas } from './render.js';
+import { crateAt, hasCrates, looseNear, canPick, LOOSE, kitOf, magNear } from '../sim/index.js';
+import { renderLoose, addTake, magLeft, vmTakeAt, render as drawFrame, canvas as glCanvas } from './render.js';
 import { initTell, openTell, closeTell, tellSend, tellOn, reportNow, sendReport, tellKeeps, hasNotes, openNotes } from './tellpanel.js';
 import { makeWrist } from './wrist.js';
 import { canHear, listen, hearing, askToHear } from './voice.js';
@@ -922,11 +922,14 @@ function handleEvents() {
         if (s === mine) { P.throwT = s.fxThrow; FX.fovKick = Math.max(FX.fovKick, 0.4); log('Blade thrown', 'gold'); }
         break;
       }
-      case 'reload': { const s = world.soldiers[e.id]; if (s) sfx(Audio.bolt, s.pos, s === mine ? 0.7 : 0.35); if (s === mine && live) hitLabel(WORDS.arm.ammo.changing, false, true, 900); break; }
-      case 'loaded': { const s = world.soldiers[e.id]; if (s) sfx(Audio.clink, s.pos, s === mine ? 0.8 : 0.35); break; }
+      // a change of magazine (ammo.js), a sound at each of its moments: the hand on the catch, the old one out (dropped, it is drawn floating off from the weapon), the new one home, ready
+      case 'reload': { const s = world.soldiers[e.id]; if (s) sfx(Audio.tick, s.pos, s === mine ? 0.5 : 0.2); break; }
+      case 'magout': { const s = world.soldiers[e.id]; if (s) { sfx(Audio.magOut, s.pos, s === mine ? 0.9 : 0.4); if (e.drop) magLeft(s, e.weapon, e.n, e.l, s === mine && !freecam && !state.watching); } break; }
+      case 'magin': { const s = world.soldiers[e.id]; if (s) { sfx(Audio.magIn, s.pos, s === mine ? 1 : 0.45); if (s === mine && live) FX.shake = Math.max(FX.shake, 0.12); } break; }
+      case 'loaded': { const s = world.soldiers[e.id]; if (s) sfx(Audio.magReady, s.pos, s === mine ? 0.8 : 0.35); break; }
       case 'top': { const s = world.soldiers[e.id]; if (s === mine && live) Audio.tick(); break; }
       case 'dry': { const s = world.soldiers[e.id]; if (s === mine && live) { Audio.click(); hitLabel(roundsOf(s, e.weapon) ? WORDS.arm.ammo.dry : WORDS.arm.ammo.out, false, true, 900); } break; }
-      case 'loot': case 'pickup': if (e.mag) { const s = world.soldiers[e.id]; sfx(Audio.clink, V3().fromArray(e.at), s === mine ? 0.8 : 0.35); if (live && s === mine) log(say(WORDS.arm.ammo.took, { n: e.n }), 'gold'); break; }
+      case 'loot': case 'pickup': if (e.mag) { const s = world.soldiers[e.id]; const me = s === mine && live && !freecam && !state.watching; sfx(Audio.magOut, V3().fromArray(e.at), s === mine ? 0.8 : 0.35); addTake(e.mag + 'mag', e.at, s, me, e.n); if (me) vmTakeAt(e.at); if (live && s === mine) log(say(WORDS.arm.ammo.took, { n: e.n }), 'gold'); break; }
         if (e.weapon) { // a weapon taken (loose.js): out of the air, or off a frozen body held. It flies to the hand with a flash; yours, your free glove reaches for it
         const s = world.soldiers[e.id], me = s === mine && live && !freecam && !state.watching; addTake(e.weapon, e.at, s, me); if (me) vmTakeAt(e.at);
         sfx(Audio.handCatch, V3().fromArray(e.at), s === mine ? 0.9 : 0.5); sfx(Audio.clink, V3().fromArray(e.at), s === mine ? 0.7 : 0.35);
@@ -2197,7 +2200,7 @@ function frame(now) {
   const s = mySoldier();
   bind(world); // the hands find the surfaces they hold with the sim's own geometry queries
   // the hand and the guard by the crosshair (handcue.js): read here, before the view model takes its reach; drawn after the camera has moved
-  const hcOn = !!s && !freecam && !state.watching && !state.paused && state.mode === 'play' && !LK.play && isActive(s); if (hcOn) handTick(HC, s, bodyInReach(s), guardHeld(), performance.now() / 1000, !world.gravity && world.loose && world.loose.length && canPick(s) ? looseNear(s, LOOSE.reach, world) : null); else HC.grab = HC.guard = 'off';
+  const hcOn = !!s && !freecam && !state.watching && !state.paused && state.mode === 'play' && !LK.play && isActive(s); if (hcOn) handTick(HC, s, bodyInReach(s), guardHeld(), performance.now() / 1000, !world.gravity && canPick(s) ? (world.loose && world.loose.length && looseNear(s, LOOSE.reach, world)) || magNear(s, LOOSE.reach, kitOf(s, world), world) : null); else HC.grab = HC.guard = 'off';
   if (FR) FR.mark('rules');
   let animT = performance.now();
   // in your own eyes the suits behind you are not posed. Any other camera (watching, a replay, the film's, a grip's, your free look) sees them all

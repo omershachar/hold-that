@@ -169,7 +169,7 @@ export const ARMS = { thaw: 4 };
 // spares: the most spare magazines this weapon is ever issued, whatever the world asks (the M24: one, so ten shots a life). hold: seconds reload is held before rounds start to move.
 // spare: what a world is made with where nobody chose (the menus' default); most: the most a world can be asked for
 export const AMMO = { gun: { mag: 20, keep: { out: 0.5, in: 1.9, t: 2.4 }, drop: { out: 0.35, in: 1.35, t: 1.8 }, top: 0.25 }, m24: { mag: 5, keep: { out: 0.6, in: 2.5, t: 3.2 }, drop: { out: 0.45, in: 1.9, t: 2.6 }, top: 0.6, spares: 1 }, hold: 0.3, spare: 2, most: 4 };
-// A magazine dropped with rounds in it is a thing in the room, like a loose weapon (LOOSE), for anyone with Grab in reach who can use it. speed: m/s it leaves the gun with, down out of the weapon;
+// A magazine dropped with rounds in it is a thing in the room, like a loose weapon (LOOSE), for anyone with Grab in reach who can use it. speed: m/s it leaves the weapon with (ammo.magThrow);
 // scatter: m/s of random speed on top; r: m it is round; life: s it floats; max: in the room at once, the oldest gone first (a cap of its own, so magazines never push weapons out of LOOSE.max);
 // mine: s before the one who dropped it takes it back, so a hand already on Grab does not undo the drop
 export const MAGS = { speed: 1.1, scatter: 0.25, r: 0.08, life: 60, max: 24, mine: 1 };

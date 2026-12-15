@@ -6,7 +6,7 @@
 // fullest with room, until at most one is part full. A weapon with nothing in it starts its change by itself. A suit carries no more magazines of a weapon than it was issued (capOf):
 // off a frozen body held with Grab (loose.js), or out of the air, it takes the fullest into a free place, or for its own emptiest spare, which is left behind.
 import { W, emit, gauss } from './ctx.js';
-import { AMMO, MAGS } from './constants.js';
+import { AMMO, MAGS, EYE, V3 } from './constants.js';
 
 export const AMMO_KINDS = ['gun', 'm24'];
 export const ammoOn = w => w.ammo != null;
@@ -51,9 +51,11 @@ function magOut(s, kind, A) {
   const n = A.in, left = !s.rlD ? -1 : n > 0 ? letGo(s, kind, n) : 0; if (!s.rlD && n > 0) { A.sp.push(n); A.sp.sort((a, b) => b - a); }
   A.in = 0; A.no = true; emit('magout', { id: s.id, weapon: kind, n, drop: s.rlD, l: left });
 }
+// the way a wrist throws one: ahead and to the left, hardly down, so its owner sees it go and can follow it. m/s on top of his own speed; into `out`, for the rules and for whoever draws an empty one
+export function magThrow(s, out) { return out.crossVectors(s.up, s.fwd).multiplyScalar(0.5).addScaledVector(s.up, -0.1).addScaledVector(s.fwd, 0.86).multiplyScalar(MAGS.speed); }
 function letGo(s, kind, n) {
-  const vel = s.vel.clone().addScaledVector(s.up, -MAGS.speed); vel.x += gauss() * MAGS.scatter; vel.y += gauss() * MAGS.scatter; vel.z += gauss() * MAGS.scatter;
-  const l = { id: ++W.magSeq, kind, n, pos: s.pos.clone().addScaledVector(s.up, 0.2).addScaledVector(s.aim, 0.5), vel, from: s.id, t: W.time, until: W.time + MAGS.life };
+  const vel = magThrow(s, V3()).add(s.vel); vel.x += gauss() * MAGS.scatter; vel.y += gauss() * MAGS.scatter; vel.z += gauss() * MAGS.scatter;
+  const l = { id: ++W.magSeq, kind, n, pos: s.pos.clone().addScaledVector(s.up, EYE - 0.15).addScaledVector(s.fwd, 0.55), vel, from: s.id, t: W.time, until: W.time + MAGS.life };
   W.mags.push(l); while (W.mags.length > MAGS.max) W.mags.shift(); return l.id;
 }
 // may this weapon fire now, and one round less if it may. An endless world: always. Dry, it starts the change if there is a spare, and says so if there is none
