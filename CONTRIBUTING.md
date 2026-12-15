@@ -80,7 +80,7 @@ CI is `mise run ci`, on the owner's machine: GitHub's Actions budget for a priva
 | CI | When | What |
 |---|---|---|
 | `mise run ci pr/<n>` (or a branch, a commit, nothing for `HEAD`) | Before every merge, here | Unit tests, the short browser check, the Docker build and its container serving, the desktop launch: on that commit, in a checkout and on ports of its own, cleaned up after |
-| `mise run ci --full` | Before a release, here | The same with every browser check in place of the short one |
+| `mise run ci --full` | Only when asked | The same with every browser check in place of the short one, about 15 minutes. A release does not need it: its gate is `mise run ci`, and the suites a change touches run on its pull request |
 | `.github/workflows/ci.yml`, "Browser checks, all of them" | Only by hand (`gh workflow run`), and they cost Actions minutes | The same jobs on GitHub's runners, for a slow machine's view; the second's `suite` input runs one suite alone |
 | `.github/workflows/release.yml`, "Release" | Only by hand, on a tag: `gh workflow run release.yml --ref v1.2.3` | Builds installers for Windows, macOS and Linux, installs and launches each on its own OS, pushes the server image and creates the release. It needs Actions minutes, which the private repository does not have: the installers are built here, `mise run installers` |
 | "Desktop update proof" | By hand: `gh workflow run desktop-update.yml` | On Windows: a new installer over an installed old release leaves one install and keeps the saves; an installed game with a feed address fetches a newer version and installs it on closing |
@@ -92,7 +92,7 @@ From a clean main:
 | Command | What it does |
 |---|---|
 | `mise run ship` | Bumps the patch version, lands it and puts it live with `mise run up`, with no CI |
-| `mise run ship minor --release` | Also runs `mise run ci --full` first, tags, and after the live game is up builds and tries the installers here and publishes the release |
+| `mise run ship minor --release` | Also runs `mise run ci` first (the release minimum), tags, and after the live game is up builds and tries the installers here and publishes the release |
 | `mise run installers [--no-build] [--publish]` | The Linux and Windows installers, built and tried here: the packed app plays, the Windows one installs and uninstalls under Wine (not a real Windows). `--publish`, on the tag: the GitHub release with the Windows installer |
 | `--check` | Runs `check` first |
 | `mise run up` | Only rebuilds and restarts, keeping the image it replaces |

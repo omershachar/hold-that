@@ -29,12 +29,12 @@ Read the file before changing the area it covers, and keep it true when behaviou
 | `npm run dev` | Vite on `:5173` with hot reload; proxies `/api`, `/ws`, `/log` to a server on `:8790` |
 | `npm run smoke -- http://127.0.0.1:<port>/` | The short browser check against a server of your own (the address is required, and `:8790`, the live game, is refused): 10 checks, 30 s |
 | `node tools/e2e-affected.mjs http://127.0.0.1:<port>/ [--dry] [--jobs n]` | Only the browser suites your change touches (changed files since `origin/main` -> suites), several at once on the GPU. Use this for every change |
-| `npm run e2e -- http://127.0.0.1:<port>/` | Every browser check in one run: before a release (`mise run ci --full` does it on a checkout and a server of its own) |
+| `npm run e2e -- http://127.0.0.1:<port>/` | Every browser check in one run, about 15 minutes: only when asked (`mise run ci --full` does it on a checkout and a server of its own) |
 | `node tools/e2e-line.cjs <url>` | One browser suite on its own; each `tools/e2e-*.cjs` runs alone too |
 | `mise run e2e [--smoke]` | The same, but builds and starts its own server on `:8801` |
 | `mise run check` | Unit tests + the short browser check: about a minute. Run this before calling work done |
 | `mise run check-full` | Unit tests + every browser check; after touching input, ropes, watching or the HUD |
-| `mise run ci [ref\|pr/<n>] [--full] [--only test,docker,desktop]` | **The project's CI**, on this machine, on that commit in a checkout of its own: the unit tests and the short browser check (`--full`: every browser check, three suites at once, before a release), the Docker image built and serving, the desktop app launched. Run it on a pull request before it is merged and say its result in the PR. GitHub's `ci.yml` and `browser-full.yml` start only by hand: the private repository's Actions budget does not cover them. About 4 minutes, 15 with `--full`; the desktop job needs `(cd desktop && npm ci)` once |
+| `mise run ci [ref\|pr/<n>] [--full] [--only security,test,docker,desktop]` | **The project's CI and the release gate**, on this machine, on that commit in a checkout of its own, in about four minutes: security (`npm audit` of what ships, `gitleaks` on the commits since the last release), the unit tests and the short browser check, the Docker image built and serving, the desktop app launched. Run it on a pull request before it is merged and say its result in the PR, with the suites the change touches (`tools/e2e-affected.mjs`). `--full`, every browser check, 15 minutes, only when the owner asks. GitHub's `ci.yml` and `browser-full.yml` start only by hand while the repository is private; the desktop job needs `(cd desktop && npm ci)` once |
 | `npm run sim -- 10 1` | Balance run: every drill x commander strategies x seeds (`MAP=sphere\|steel\|deep`) |
 | `mise run reel [--force] [--dry] [--seeds 300] [--battle 0,tdm,ctf] [--jobs n]` | After a rule change breaks the title's showreel: keeps the clips that still replay and hold, replaces the rest with the best new ones that pass the reel tests alone, writes the reel, runs its tests. "Nothing to do" when every clip replays. About 3 to 5 minutes ("Clips" in `CONTRIBUTING.md`) |
 | `node tools/forest-probe.mjs [--seed n]` | The forest's numbers, no browser: room size, trees, lanes, a fall, a swing, a jump, walking speed |
@@ -97,7 +97,7 @@ Read the file before changing the area it covers, and keep it true when behaviou
 - The version is in four files (both `package.json`s and both lockfiles). `mise run bump` moves all four; never edit one by hand.
 - The Content-Security-Policy is written twice, in `server/app.mjs` and `desktop/main.cjs`.
 - Node's version is named in `mise.toml`/`mise.lock`, the `Dockerfile` and the four workflows.
-- `mise-tasks/ci` and `.github/workflows/ci.yml` run the same three jobs: a step added to one is added to the other.
+- `mise-tasks/ci` and `.github/workflows/ci.yml` run the same four jobs (security, tests, Docker, desktop): a step added to one is added to the other.
 - `.gitignore` and `.dockerignore` list the same build outputs.
 
 ## Tests

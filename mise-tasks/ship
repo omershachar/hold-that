@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-#MISE description="Bump the version, land it on main and put it live (mise run up). With --release, first run CI here in full (mise run ci --full), then tag, build the installers here, try them and publish the release (mise run installers --publish)"
+#MISE description="Bump the version, land it on main and put it live (mise run up). With --release, first run CI here (mise run ci: the release minimum, about four minutes), then tag, build the installers here, try them and publish the release (mise run installers --publish)"
 #USAGE arg "[level]" help="Which part to bump" default="patch" {
 #USAGE   choices "patch" "minor" "major"
 #USAGE }
-#USAGE flag "--release" help="Run CI here in full, then tag this version"
+#USAGE flag "--release" help="Run CI here (the release minimum), then tag this version"
 #USAGE flag "--check" help="Run mise run check first"
 set -euo pipefail
 [ "$(git branch --show-current)" = main ] || { echo "ship runs from main" >&2; exit 1; }
@@ -11,7 +11,7 @@ set -euo pipefail
 git fetch -q origin; [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || { echo "main is not origin/main" >&2; exit 1; }
 [ "${usage_check:-false}" = true ] && mise run check
 # a release: CI is this machine's, and it runs before anything is bumped
-[ "${usage_release:-false}" = true ] && mise run ci --full
+[ "${usage_release:-false}" = true ] && mise run ci
 v=$(mise run --quiet bump "${usage_level?}" | tail -1); branch="release/v$v"
 # the branch always skips CI, so the PR never runs it. The squash only skips it when this is no release:
 # a tagged commit must not carry the skip, or GitHub would skip the release workflow when it is started by hand

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-#MISE description="CI, on this machine: the unit tests and the short browser check (--full: every browser check), the Docker image, the desktop app. On a branch, a commit or pr/<n>, in a checkout of its own. This is the project's CI: GitHub's runs only by hand"
+#MISE description="CI, on this machine, in about four minutes: security (known flaws in the shipped packages, secrets committed since the last release), the unit tests and the short browser check, the Docker image, the desktop app. The release gate. On a branch, a commit or pr/<n>, in a checkout of its own. --full adds every browser check (15 minutes): only when asked"
 #USAGE arg "[ref]" help="A branch, a tag, a commit or pr/<number>; without it, this checkout as it is committed (HEAD)"
 #USAGE flag "--port <port>" help="Port for its own server; the container gets the next one" default="8827"
 #USAGE flag "--full" help="Every browser check instead of the short one: before a release (about 4 more minutes: every suite, three at once)"
-#USAGE flag "--only <jobs>" help="Some of the jobs: test,docker,desktop" default="test,docker,desktop"
+#USAGE flag "--only <jobs>" help="Some of the jobs: security,test,docker,desktop" default="security,test,docker,desktop"
 set -uo pipefail
 main=$(git worktree list --porcelain | head -1 | cut -d' ' -f2-)
 ref=${usage_ref:-HEAD}; port=$usage_port; cport=$((port + 1))
@@ -25,6 +25,15 @@ declare -A res; fail=0
 job() { local name=$1; shift; echo; echo "== $name"; local t=$SECONDS; if "$@"; then res[$name]="passed in $((SECONDS - t)) s"; else res[$name]="FAILED in $((SECONDS - t)) s"; fail=1; fi; }
 want() { case ",$usage_only," in *",$1,"*) return 0 ;; esac; return 1; }
 
+# the minimum for security: no package the game ships with (the server's, the page's, the desktop app's) with a known flaw rated high or worse, and no secret (a key, a token, a
+# password) in what was committed since the last release. A few seconds
+security() {
+  local since; since=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || git rev-list --max-parents=0 HEAD | tail -1)
+  timeout 120 npm audit --omit=dev --audit-level=high || return 1
+  (cd desktop && timeout 120 npm audit --omit=dev --audit-level=high --package-lock-only) || return 1
+  command -v gitleaks >/dev/null || { echo "gitleaks is not installed: mise install (mise.toml names it)"; return 1; }
+  timeout 120 gitleaks git --no-banner --redact --log-opts="$since..HEAD" . 2>&1 | tail -2; return "${PIPESTATUS[0]}"
+}
 tests() {
   timeout 600 npm test 2>&1 | grep -E '^(not ok|# (tests|pass|fail))' ; [ "${PIPESTATUS[0]}" = 0 ] || return 1
   timeout 300 npm run build >build.log 2>&1 || { cat build.log; return 1; }
@@ -49,6 +58,7 @@ desktop() {
 }
 
 echo "CI here, on $(git log -1 --format='%h %s' | cut -c1-90)"
+want security && job "Security: known flaws in what ships, secrets committed since the last release" security
 want test && job "Tests and the short browser check" tests
 want docker && job "Docker image builds (runs the tests inside)" image
 want desktop && job "Desktop app launches" desktop
