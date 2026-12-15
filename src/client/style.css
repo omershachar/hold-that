@@ -963,6 +963,7 @@ body.watching #bottom{margin-bottom:44px}
 
 /* ---------- the player's own layout (hudlayout.js): a panel put away, and the screen that arranges them ---------- */
 .hudoff{display:none!important}
+#orders.hudoff.peek{display:grid!important} /* hidden by the layout, shown while an order is given */
 #killfeed[data-ax="0"]{align-items:flex-start}
 #hudedit{position:fixed;inset:0;z-index:42;pointer-events:none} /* over the panels it arranges, so none of them can cover its own buttons */
 #hudedit .bar{pointer-events:auto;position:absolute;left:50%;top:56%;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:var(--sp-2) var(--sp-4);width:min(560px,calc(100vw - 40px));padding:var(--sp-3) var(--sp-4);background:var(--plate-lo);border:1px solid var(--edge)}

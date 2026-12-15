@@ -4,9 +4,12 @@
 // { ax, ay, x, y (px from that point), s (its size, 1 as made), off (1: not shown) }
 export const PANELS = ['left', 'compass', 'gatehud', 'mapbox', 'killfeed', 'suit', 'rounds', 'orders', 'wstrip', 'feed'];
 export const SIZE = { min: 0.6, max: 1.8, step: 0.1 };
-// the ready ones. standard: the corners, as style.css has them. cockpit: the map and the suit low on the left, where a driver's dials are, and the top left clear. bare: the compass, the clock, a small map and the rounds
+// the ready ones. standard: the owner's own arrangement (2026-12-16): the map large low on the left, the rounds in the corner low on the right, the compass, the score and the weapons where style.css has them,
+// and no objective, suit, hits or orders panel (the orders show while one is given: main.js updateOrdersFold). corners: every panel in its corner, as style.css has them. cockpit: the map and the suit low on
+// the left, where a driver's dials are, and the top left clear. bare: the compass, the clock, a small map and the rounds
 export const PRESETS = {
-  standard: {},
+  standard: { left: { off: 1 }, suit: { off: 1 }, killfeed: { off: 1 }, orders: { off: 1 }, mapbox: { ax: 0, ay: 1, x: 16, y: -12, s: 1.2 }, rounds: { ax: 1, ay: 1, x: -2, y: -2, s: 1 } },
+  corners: {},
   cockpit: { mapbox: { ax: 0, ay: 1, x: 14, y: -12, s: 1.1 }, suit: { ax: 0, ay: 1, x: 250, y: -12, s: 1 }, killfeed: { ax: 1, ay: 0, x: -14, y: 70, s: 1 }, rounds: { ax: 1, ay: 1, x: -14, y: -12, s: 1.2 }, orders: { ax: 1, ay: 1, x: -14, y: -150, s: 1 } },
   bare: { left: { off: 1 }, suit: { off: 1 }, killfeed: { off: 1 }, orders: { off: 1 }, feed: { off: 1 }, mapbox: { ax: 1, ay: 0, x: -14, y: 12, s: 0.8 } },
 };
