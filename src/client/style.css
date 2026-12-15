@@ -972,6 +972,9 @@ body.watching #bottom{margin-bottom:44px}
 #tStow.free{background:rgba(127,214,242,.3);border-color:var(--freeze)}
 /* the action (the machine gun): over the Hands button, and only there while there is a gun to take or to leave */
 #tUse{right:calc(var(--sr) + var(--f) + 10px + var(--b) + 8px);bottom:calc(var(--sb) + 2 * (var(--b) + 8px));border-color:var(--warn);color:var(--warn)}
+#tReload{right:calc(var(--sr) + var(--f) + 10px + var(--b) + 8px);bottom:calc(var(--sb) + 3 * (var(--b) + 8px));border-color:var(--freeze);color:var(--freeze)}
+#tReload small{display:block;font-family:var(--mono);font-size:7px/* off-scale: 7px */;letter-spacing:var(--ls-1);opacity:.9;margin-top:2px}
+#tReload.on{background:rgba(224,162,27,.3);border-color:var(--warn);color:#fff}
 #tUse small{display:block;font-family:var(--mono);font-size:7px/* off-scale: 7px */;letter-spacing:var(--ls-1);opacity:.9;margin-top:2px}
 #tUse.armed{background:rgba(224,162,27,.3);color:#fff}
 /* the real swing (an experiment): the blade's style, over the blade button. Only there with the swing on and the blade in hand */
@@ -1068,6 +1071,7 @@ body.touch .field{min-height:44px}
   #tLineR{right:var(--sr);bottom:calc(var(--sb) + clamp(96px,28vmin,120px) + 22px + var(--b) + 8px)}
   #tStow{right:calc(var(--sr) + var(--b) + 8px);bottom:calc(var(--sb) + clamp(96px,28vmin,120px) + 22px + var(--b) + 8px)}
   #touch #tUse{right:calc(var(--sr) + 2 * (var(--b) + 8px));bottom:calc(var(--sb) + clamp(96px,28vmin,120px) + 22px + var(--b) + 8px)}
+  #touch #tReload{right:calc(var(--sr) + 3 * (var(--b) + 8px));bottom:calc(var(--sb) + clamp(96px,28vmin,120px) + 22px + var(--b) + 8px)}
 }
 /* ---------- the hint on small screens ---------- */
 @media (max-width:640px) and (orientation:landscape){body.touch #hint{font-size:var(--fs-small);letter-spacing:0/* off-scale: 0 */}}

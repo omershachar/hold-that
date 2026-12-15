@@ -70,7 +70,7 @@ async function lineChecks({ browser, url, check, watch }) {
   check('line: losing focus lets go', b1 && !b2.on, { b1, b2 });
 
   /* ---------- the roll is on its own keys ---------- */
-  await enter(); await B(() => { __holdthat.SET.rollKeys = 0; }); const rOff0 = await view(page); await page.keyboard.down('BracketRight'); await wait(300); await frames(page, 3); await page.keyboard.up('BracketRight'); await page.keyboard.press('KeyR'); await frames(page, 2); const rOff1 = await view(page);
+  await enter(); await B(() => { __holdthat.SET.rollKeys = 0; }); const rOff0 = await view(page); await page.keyboard.down('BracketRight'); await wait(300); await frames(page, 3); await page.keyboard.up('BracketRight'); await page.keyboard.press('Semicolon'); await frames(page, 2); const rOff1 = await view(page);
   const setDowns = await B(() => __holdthat.P.setDowns);
   await B(() => { __holdthat.SET.rollKeys = 1; }); const r0 = await view(page); await page.keyboard.down('BracketRight'); await wait(300); await frames(page, 3); await page.keyboard.up('BracketRight'); await frames(page, 2); const r1 = await view(page), rLines = await B(() => __holdthat.pilot.stats.lines);
   check('roll: with the setting turned off, ] and R do nothing, and with it on ] rolls the view and fires no line', apart(rOff0.up, rOff1.up) < 1e-6 && apart(rOff0.fwd, rOff1.fwd) < 1e-6 && setDowns === 0 && apart(r0.up, r1.up) > 0.1 && apart(r0.fwd, r1.fwd) < 1e-3 && rLines === 0, { off: rOff1.up, setDowns, on: r1.up, rLines }); await B(() => { __holdthat.SET.rollKeys = 0; });

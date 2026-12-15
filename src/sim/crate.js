@@ -4,6 +4,7 @@ import { W, bind, emit } from './ctx.js';
 import { V3, GATE_Z, CRATE, mapGates } from './constants.js';
 import { LOADOUTS, MIXED, issueLoadout, armsOf, loadoutOf, kitOf, gainWeapon, BARE } from './weapons.js';
 import { lowerGuard } from './combat.js';
+import { ammoShort } from './ammo.js';
 
 // does this world have crates: weightless, with gates in its walls
 export const hasCrates = w => !w.gravity && !w.noGates && mapGates(w.map);
@@ -25,7 +26,7 @@ export function issuedTo(w, s) {
 // is something he was issued gone: a weapon, the second blade, a grenade
 export function missing(w, s) {
   const L = loadoutOf(w, { id: s.id, arms: issuedTo(w, s) }), has = kitOf(s, w);
-  return L.carries.some(k => k !== 'grenade' && !has.includes(k)) || s.grenades < (L.grenades || 0) || !!L.twin && !s.blade2;
+  return L.carries.some(k => k !== 'grenade' && !has.includes(k)) || s.grenades < (L.grenades || 0) || !!L.twin && !s.blade2 || ammoShort(w, s, has);
 }
 // his hands can take from his own crate here and now
 export const canReclaim = (w, s) => !!s && hasCrates(w) && !s.full && !s.fr.arms && !s.zombie && !s.orb && !s.dormant && s.mount == null && atCrate(w, s);

@@ -6,6 +6,7 @@
 //   setCommand(w, pilotId, cmd);  // any time; edge actions are kept until the next step consumes them
 //   step(w);                      // advances STEP seconds; w.events holds what happened
 import * as THREE from 'three';
+import { AMMO } from './constants.js';
 import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, STAR, STYLE_NAMES, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, DUEL_START, GROUND_START, GRAV, HY, mapGravity, trimAccOf, mapGates, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, ARMS, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd, dsin, dcos, dexp, sq, qAxisAngle, SBX } from './constants.js';
 import { battleDef, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, sphereLayout, deepLayout, hullLayout, HULL, dojoLayout, forestLayout, huntWoodLayout, LAB, RANGE, DOJO_BATTLES, GRAVITY_MODES, MINOR_STAR, WAIST_GAPS, cleanBotRespawn, BOT_RESPAWN } from './battles.js';
 import { LOADOUTS, DEV_LOADOUTS, STAR_LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, SLOTS, issueLoadout, draw, stow, nextWeapon, lastWeapon, carries, isTwin, grenadesOf, botHand, MIXED, isMixed, BARE } from './weapons.js';
@@ -21,6 +22,7 @@ import { reclaim, canReclaim } from './crate.js';
 import { faceBody, soldierThink, commanderStep, initOrders, giveOrder, updateMopUp, coverPointForStar, botCommand, handBack, ORDER_NAMES } from './ai.js';
 import { slash, followCut, throwBlade, bladesStep, startArc, arcsStep } from './blade.js';
 import { grenadesStep } from './grenade.js';
+import { ammoStep, AMMO_KINDS } from './ammo.js';
 import { looseStep } from './loose.js';
 import { makeGuns, gunSeat, gunCheck, gunsStep, dismount, gunInReach } from './mg.js';
 import { fireLine, releaseLine, ropeOn, linesStep, canLine } from './line.js';
@@ -53,6 +55,7 @@ export const emptyCommand = () => ({
   style: 0,             // the fighting style of the swing: 1 fast, 2 medium, 3 strong; 0 leaves the soldier's style as it is. The next swing to start takes it
   slot: 0,              // edge: put the weapon at this place in SLOTS in your hand (1 gun, 2 blade, 3 M24, 4 grenades), as the swap does and no faster; 0 none. One you do not carry is refused
   last: false,          // edge: put the weapon you held before this one back in your hand; with none before it, the next one, as swap
+  reload: false,        // held, a world with magazines (ammo.js): pressed, the fullest spare magazine goes into the firearm in your hand; held on, rounds move from your emptiest magazine into your fullest
   use: false,           // edge, the action: take the machine gun within reach, and leave the one you are on. Nothing where no gun is
   arm: null,            // edge: a loadout id. The range: any of LOADOUTS and DEV_LOADOUTS, issued to the suit at once, whole, even the one it has. A mixed battle deals every suit its arms: there it does nothing. Refused anywhere else
   sword: 0,             // edge, the range only: metres long every sword in the room is made (RANGE.sword, least to most); 0 leaves it
@@ -77,7 +80,7 @@ export function sanitizeCommand(raw) {
   c.grab = !!raw.grab; c.fire = !!raw.fire; c.tuck = !!raw.tuck; c.autoCatch = raw.autoCatch !== false; c.trim = raw.trim !== false; c.charge = Math.max(0, Math.min(1, num(raw.charge)));
   if (raw.push && typeof raw.push === 'object') c.push = { dir: unitVec(raw.push.dir, c.aim), power: Math.max(0, Math.min(1, num(raw.push.power))), kick: !!raw.push.kick };
   c.takeover = !!raw.takeover; c.slash = !!raw.slash; c.throw = !!raw.throw; c.swap = !!raw.swap; c.stow = !!raw.stow; c.guard = !!raw.guard; c.line = raw.line === 1 || raw.line === -1 || raw.line === 2 ? raw.line : 0; c.style = raw.style === 1 || raw.style === 2 || raw.style === 3 ? raw.style : 0;
-  c.slot = Number.isInteger(raw.slot) && raw.slot >= 1 && raw.slot <= SLOTS.length ? raw.slot : 0; c.last = !!raw.last; c.use = !!raw.use;
+  c.slot = Number.isInteger(raw.slot) && raw.slot >= 1 && raw.slot <= SLOTS.length ? raw.slot : 0; c.last = !!raw.last; c.use = !!raw.use; c.reload = !!raw.reload;
   if (typeof raw.arm === 'string' && (Object.hasOwn(LOADOUTS, raw.arm) || Object.hasOwn(DEV_LOADOUTS, raw.arm))) c.arm = raw.arm;
   const sw = num(raw.sword); if (sw > 0) c.sword = Math.max(RANGE.sword[0], Math.min(RANGE.sword[1], sw));
   if (raw.sbx != null) c.sbx = sanitizeSbx(raw.sbx);
@@ -135,7 +138,7 @@ export const humanArmy = (w, side) => w.armies.find(a => a.side === side && a.co
 // grenades: true gives every soldier, bots too, grenades on top of his loadout (weapons.withGrenades; w.grenadesOn only where it is true: anything else is nothing).
 // guns: a sandbox world only: machine guns of its own, [{ pos: [x, y, z], up: [x, y, z] }], in any room.
 // sandbox: true makes a battle of your own that the command's `sbx` changes (sandbox.js). A page's alone: a room server never passes it
-export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, swing = false, gravity, giants = true, ambush = false, sandbox = false, star = false, botRespawn, grenades, guns } = {}) {
+export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, swing = false, gravity, giants = true, ambush = false, sandbox = false, star = false, botRespawn, grenades, guns, ammo } = {}) {
   const def = battleDef(battle), grav = Object.hasOwn(GRAVITY_MODES, battle); if (typeof map !== 'string' || !(Object.hasOwn(MAPS, map) || Object.hasOwn(DEV_MAPS, map) && (DOJO_BATTLES.includes(battle) || grav && mapGravity(map) > 0))) map = DEFAULT_MAP;
   if (map === 'lab' && !LAB.battles.includes(battle)) map = DEFAULT_MAP; // the lab holds a duel and the range (battles.LAB)
   if (battle === 'range') map = 'lab'; // and the range is played nowhere else
@@ -153,6 +156,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
     blades: [], bladeSeq: 0, grenades: [], grenadeSeq: 0, loose: [], looseSeq: 0, score: null, flags: null, sv: null, vents: null, team: team ?? null, sandbox: sandbox === true, star: null,
   });
   w.rng = mulberry(w.seed); if (grenades === true) w.grenadesOn = true;
+  if (Number.isInteger(ammo) && ammo >= 0 && ammo <= AMMO.most && !heavy) w.ammo = ammo; // magazines (ammo.js): the spares a suit is issued. Anything else: endless, and nothing of it in the hash or on the wire
   if (LOADOUTS[arms] && LOADOUTS[arms].mixed && !seats.length && (star === true || (star && typeof star === 'object'))) w.byPlace = true; // a mixed world made for a star (the showreel's): arms by place, as recorded (weapons.MIXED.place)
   const wl = map === 'wilds' ? wildsLayout(w.seed) : map === 'deepwood' ? deepwoodLayout(w.seed) : null; if (!mapGates(map)) w.noGates = true; // (the wilds: no opening in the room's walls)
   if (wl) { w.starts = wl.starts; w.town = wl.town; Object.defineProperty(w, 'groundAt', { value: wl.ground, enumerable: false }); } // the wilds: made from the seed (wilds.js)
@@ -392,6 +396,7 @@ function applyCommand(s, c, dt, p) {
   const gk = guardKey(s, c), up = gk && !s.zombie && s.blade && s.hand === 'blade' && !s.fr.arms && !s.carry && !s.arc && W.time >= s.guardCd;
   if (up && !s.guard) { s.guard = true; s.guardT = !s.wasGuard && W.time - s.guardDownT >= GUARD.drop ? W.time : -99; } else if (!up) lowerGuard(s);
   s.wasGuard = gk;
+  ammoStep(s, c.reload && !s.zombie, dt);
   if (s.guard) c.fire = c.slash = c.throw = false; // the blade is busy
   if (s.zombie || s.hand === 'blade') { if (c.fire) c.slash = true; }
   else if (c.fire && !s.fr.arms && s.hand) WEAPONS[s.hand].trigger(s, _v2.fromArray(c.aim));
@@ -598,6 +603,8 @@ export function stateHash(w) {
   // weapons as things (loose.js): the ones loose in the room and what each suit picked up, only where there are some, so a world without hashes as it did
   for (const l of w.loose) { mix(l.id); mix(SLOTS.indexOf(l.kind)); mix(l.n); mix(l.pos.x); mix(l.pos.y); mix(l.pos.z); mix(l.vel.x); mix(l.vel.y); mix(l.vel.z); }
   for (const s of w.soldiers) if (s.kit) { mix(s.id + 1); for (const k of s.kit) mix(SLOTS.indexOf(k)); mix(s.grenades); }
+  // magazines (ammo.js): every one a suit has and what is in it, and a change under way; only in a world made with them
+  if (w.ammo != null) for (const s of w.soldiers) if (s.am) { mix(s.rl); for (const k of AMMO_KINDS) { const A = s.am[k]; if (A) { mix(A.in + 1); mix(A.sp.length); for (const n of A.sp) mix(n); } } }
   mix(w.time); if (w.swing) mix(1); if (w.gravity) mix(w.gravity); if (w.sword) mix(w.sword); // (folded in only where there is some: a world without gravity hashes as it always did)
   return h.toString(16).padStart(8, '0');
 }

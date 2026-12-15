@@ -3,6 +3,14 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.32.0', date: '2026-12-15', items: [
+    'Guns run out. The handgun holds 20 rounds and you carry two spare magazines; the M24 holds 5 and you carry one spare.',
+    'R changes the magazine. Hold R and your hands move rounds from your emptiest magazine into your fullest.',
+    'Hold Grab on a frozen suit to take its magazines, exactly as full as they are. You never carry more than you started with: your emptiest one is left behind.',
+    'Your weapons crate fills you up again (F). Bots run out too, and draw the blade when they do.',
+    'Modes has a Magazines row: 2, 3 or 4 a gun, or Endless as it was.',
+    'About us, on the title.',
+  ] },
   { v: '0.31.0', date: '2026-12-15', items: [
     'Give your soldiers orders by voice: hold K and say it. Turn it on in Settings, Voice.',
     'Your own words for every order. Say "dig in" instead of "hold that star" if you like.',

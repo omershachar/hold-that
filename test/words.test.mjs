@@ -132,7 +132,7 @@ test('the weapons are on 1 to 4 in the order of the rules, Tab is the last one, 
   assert.deepEqual(SLOT_ACTIONS.map(id => DEFAULTS[id]), ['Digit1', 'Digit2', 'Digit3', 'Digit4']); assert.deepEqual(SLOTS, ['gun', 'blade', 'm24', 'grenade']);
   assert.equal(DEFAULTS.last, 'Tab'); assert.equal(DEFAULTS.use, 'KeyF'); assert.equal(DEFAULTS.map, 'Backquote'); assert.equal(DEFAULTS.mute, 'KeyM');
   assert.deepEqual(SQUAD_ACTIONS.map(id => DEFAULTS[id]), ['Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0']);
-  assert.deepEqual(dupes(DEFAULTS), [], 'no two actions share a default key'); assert.equal(KEYS_V, 3);
+  assert.deepEqual(dupes(DEFAULTS), [], 'no two actions share a default key'); assert.equal(KEYS_V, 4); assert.equal(DEFAULTS.reload, 'KeyR'); assert.equal(DEFAULTS.setdown, 'Semicolon', 'Reload took R from Turn upright, a setting that is off unless asked for');
   assert.equal(padName('use'), 'B'); assert.equal(touchName('use'), 'Use'); assert.equal(padName('last'), 'L3', 'a tap of L3 is the way back, as Tab'); assert.equal(DEFAULTS.nade, 'KeyG'); assert.equal(DEFAULTS.gate, 'KeyV'); assert.equal(DEFAULTS.swap, undefined, 'no Swap: Tab is the switch'); assert.equal(squadKeys(), '5–0');
 });
 
@@ -189,7 +189,7 @@ test('Set down and the roll are listed only with their setting on, and no senten
   const ids = l => l.flatMap(([, x]) => x.map(([id]) => id)), roll = ['setdown', 'rollL', 'rollR'];
   for (const id of roll) { assert.ok(!ids(actionsFor(false, false)).includes(id), id); assert.ok(!ids(actionsFor(true, false)).includes(id), id); assert.ok(ids(actionsFor(false, true)).includes(id), id); }
   assert.ok(!ids(ACTIONS).includes('freeze'));
-  const S = WORDS.tutorial.steps; assert.ok(!/roll/i.test(say(S.crawl.s, { roll: false }, 'key'))); assert.ok(say(S.crawl.s, { roll: true }, 'key').includes('Hold <kbd>R</kbd> and move the mouse to roll'));
+  const S = WORDS.tutorial.steps; assert.ok(!/roll/i.test(say(S.crawl.s, { roll: false }, 'key'))); assert.ok(say(S.crawl.s, { roll: true }, 'key').includes('Hold <kbd>;</kbd> and move the mouse to roll'));
   for (const f of FORMS) for (const id in WORDS.brief.tips) assert.ok(!/set down|gate is down|own legs/i.test(say(WORDS.brief.tips[id], {}, f)), `${id} ${f}`);
 });
 

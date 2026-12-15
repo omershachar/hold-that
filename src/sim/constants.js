@@ -164,6 +164,10 @@ export const LEGS_THAW = 20;              // seconds of game time until frozen l
 // Frozen arms in a weightless room (combat.freezePart): the suit stays in the fight with every weapon gone and only its legs to push with, and the arms work again `thaw` seconds after
 // they froze, still empty. Under gravity frozen arms are still an Out
 export const ARMS = { thaw: 4 };
+// Magazines (ammo.js), in a world made with `ammo`. mag: rounds a magazine; swap: seconds to change one; top: seconds to move one round between two magazines, while reload is held;
+// spares: the most spare magazines this weapon is ever issued, whatever the world asks (the M24: one, so ten shots a life). hold: seconds reload is held before rounds start to move.
+// spare: what a world is made with where nobody chose (the menus' default); most: the most a world can be asked for
+export const AMMO = { gun: { mag: 20, swap: 2, top: 0.25 }, m24: { mag: 5, swap: 3, top: 0.6, spares: 1 }, hold: 0.3, spare: 2, most: 4 };
 // The weapons crate (crate.js): one in each side's base on its own gate wall, in every weightless room that has gates. at: [x, y] on the gate wall (the gate's own frame: the same
 // spot at both ends, below the opening, beside the rows a suit starts in), off: metres out from the wall, reach: metres from a suit's middle to it for his hands to take from it
 export const CRATE = { at: [0, -10], off: 0.6, reach: 3 };
