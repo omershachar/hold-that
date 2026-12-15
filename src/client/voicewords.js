@@ -32,3 +32,14 @@ export function matchPhrase(text, words) {
   const m = /^(?:squad )?(\w+) (.+)$/.exec(t); if (!m || !Object.hasOwn(SQUAD_WORDS, m[1])) return null;
   const kind = kindOf(m[2]); return kind ? { which: SQUAD_WORDS[m[1]], kind } : null;
 }
+
+// Typed by the player's own dictation (Windows voice typing, macOS Dictation, a phone keyboard's microphone) instead of heard by the built-in
+// recogniser: it writes numbers as digits, capitals and full stops, and a number said first as the word it sounds like ("to hold that star")
+const DIGITS = ['zero', 'one', 'two', 'three', 'four', 'five'], SOUNDS = { to: 'two', too: 'two', for: 'four', fore: 'four', won: 'one', tree: 'three' };
+export function matchTyped(text, words) {
+  // a number that is no squad's (6, 12) makes it no order, rather than being dropped and leaving one
+  const n = String(text ?? '').replace(/\b([1-5])\b/g, (_, d) => ` ${DIGITS[d]} `); if (/\d/.test(n)) return null;
+  const t = plain(n), m = matchPhrase(t, words); if (m) return m;
+  const w = t.split(' '), i = w[0] === 'squad' ? 1 : 0; if (!Object.hasOwn(SOUNDS, w[i] || '')) return null;
+  w[i] = SOUNDS[w[i]]; return matchPhrase(w.join(' '), words);
+}

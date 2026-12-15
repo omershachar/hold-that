@@ -1327,6 +1327,10 @@ body.touch .tunebox .tk input{min-height:40px}
 #orders.hearing button{border-color:var(--ours)}
 #orders.hearing .sel-label{color:var(--ours)}
 #orders.unheard button{animation:unheard .7s ease-out}
+/* Your own (Settings > Voice): the field the player's dictation types an order into, across the panel's top while it is open */
+#orders #dictate{grid-column:1/-1;min-width:0;padding:6px var(--sp-2);background:var(--well);border:1px solid var(--ours);color:var(--text);font:var(--fs-micro) var(--mono);letter-spacing:var(--ls-4)}
+#orders #dictate[hidden],#orders button[hidden]{display:none}
+#orders button.say{text-align:center;color:var(--ours)}
 @keyframes unheard{0%,40%{opacity:.45;border-color:var(--dim)}100%{opacity:1}}
 /* a phone has no hover: a tap on a row shows its tooltip (main.js .tipon); a pad's focus shows it as a keyboard's does */
 #settings .tipon>.tip,#settings .tipon>.say.tip{display:block}

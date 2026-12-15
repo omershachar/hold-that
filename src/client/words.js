@@ -415,7 +415,11 @@ export const WORDS = {
     // Voice orders (voiceorders.js): the switch, what it is doing, and a field for each order's words, which start as the order's name below (voicewords.js)
     voice: { on: 'Voice orders', tip: { key: () => `Hold ${key('talk')} and say an order. Heard here, sent nowhere.`, pad: 'Needs a keyboard: hold a key and say an order.', touch: 'Needs a keyboard: hold a key and say an order.' }, words: 'Your words',
       orders: { follow: 'Follow me', hold: 'Hold that star', gate: 'Rush the gate', spread: 'Spread out', lock: 'Lock on me' },
-      getting: a => `Getting the words: ${a.mb ?? 0} of ${a.of ?? '?'} MB`, starting: 'Getting ready…', ready: 'Ready.', noMic: 'No microphone allowed.', failed: 'Could not get the words. Try again later.' },
+      getting: a => `Getting the words: ${a.mb ?? 0} of ${a.of ?? '?'} MB`, starting: 'Getting ready…', ready: 'Ready.', noMic: 'No microphone allowed.', failed: 'Could not get the words. Try again later.', missing: 'Not in this build.',
+      // who hears you: the built-in recogniser, or your own dictation typing into a field (voiceorders.js, main.js's dictation)
+      by: 'Listener', builtIn: 'Built-in', own: 'Your own',
+      tipOwn: { key: () => `Press ${key('talk')}, then dictate an order.`, pad: 'Needs a keyboard: press a key, then dictate an order.', touch: 'Tap Say in Orders, then the keyboard\'s microphone.' },
+      byTip: 'Your own: your dictation types it. Voice Access and Voice Control can also press the order keys.', say: 'Say' },
   },
   // Tune: a short name for each of tune.js's knobs (its longer name is the tooltip), and each card's
   feel: {

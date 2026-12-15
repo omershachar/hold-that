@@ -11,7 +11,7 @@ import { askToHear, hearing } from './voice.js';
 
 // after the key is let go the microphone stays open this long, for the last word's tail
 const TAIL_MS = 250, FINAL_MS = 2500, CHUNK = 4096;
-// state: off, getting (the model, got and total in bytes), starting, ready, nomic, failed. onState(V) is told every change
+// state: off, getting (the model, got and total in bytes), starting, ready, nomic, missing (a build with no model), failed. onState(V) is told every change
 export const V = { state: 'off', got: 0, total: 0, onState: () => { } };
 let client = null, rec = null, words = null, sent = 0, answered = 0, texts = [], finish = null, mic = null, run = 0;
 const set = (state, o) => { Object.assign(V, { state }, o); V.onState(V); };
@@ -20,7 +20,8 @@ const set = (state, o) => { Object.assign(V, { state }, o); V.onState(V); };
 async function model() {
   const href = modelHref(location.href), cache = await caches.open(VOICE_CACHE), hit = await cache.match(href);
   if (hit) return;
-  const res = await fetch(href); if (!res.ok || !res.body) throw new Error(`model: ${res.status}`);
+  // a build made with no model (tools/voice-model.mjs could not get it) answers 404: said in Settings as such, not as a failure to try again
+  const res = await fetch(href); if (res.status === 404) throw Object.assign(new Error('model: not in this build'), { missing: true }); if (!res.ok || !res.body) throw new Error(`model: ${res.status}`);
   const total = +res.headers.get('content-length') || 0, parts = [], reader = res.body.getReader(); let got = 0, shown = 0;
   set('getting', { got, total });
   for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; if (got - shown > 512 * 1024) { shown = got; set('getting', { got, total }); } }
@@ -54,7 +55,7 @@ export async function voiceOn(w, { ask = true } = {}) {
     // (turned off while it loaded: that worker is let go, not kept running behind an Off)
     if (!client) { const c = await start(); if (my !== run) { try { c.worker.terminate(); } catch { } return false; } client = c; }
     listenFor(); set('ready'); return true;
-  } catch (err) { if (my === run) { set('failed'); console.warn('voice orders:', err); } return false; }
+  } catch (err) { if (my === run) { set(err.missing ? 'missing' : 'failed'); console.warn('voice orders:', err); } return false; }
 }
 export function voiceOff() { run++; drop(); if (rec) { try { rec.remove(); } catch { } } rec = null; if (client) { try { client.terminate(); } catch { } } client = null; set('off'); }
 export function voiceWords(w) { words = w; if (V.state === 'ready') listenFor(); }

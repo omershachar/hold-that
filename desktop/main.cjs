@@ -33,6 +33,8 @@ const ORIGIN = 'app://hold-that';
 const OLD_ORIGIN = 'app://battleroom', CARRIED = path.join(data, 'saves-carried.json');
 // the same policy the game server sends, so the page cannot load anything from anywhere else
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' http: https: ws: wss:; worker-src 'self'; manifest-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
+// Voice orders' worker alone may compile WebAssembly and build functions from strings (Vosk and its Emscripten glue), as server/app.mjs sends it
+const VOICE_WORKER = /^\/assets\/voiceworker-[\w-]+\.js$/, WORKER_CSP = CSP.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'");
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 
@@ -135,7 +137,7 @@ function carryOldSaves() {
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
   // Electron grants a page every permission it asks for unless told otherwise. The game asks for one of these, the microphone, when a player
-  // presses Record in Tell us: sound alone, for the game's own page. Anything else (a bug, or anything that ever got into it) gets a refusal, not the camera or the machine's devices
+  // presses Record in Tell us or turns on Voice orders (and holds its key): sound alone, for the game's own page. Anything else (a bug, or anything that ever got into it) gets a refusal, not the camera or the machine's devices
   const NEVER = new Set(['media', 'geolocation', 'notifications', 'midi', 'midiSysex', 'display-capture', 'clipboard-read', 'hid', 'serial', 'usb', 'idle-detection', 'openExternal', 'window-management', 'keyboardLock']);
   const ours = url => { try { const u = new URL(url); return `${u.protocol}//${u.host}` === ORIGIN; } catch { return false; } };
   session.defaultSession.setPermissionRequestHandler((wc, permission, done, d) => done(!NEVER.has(permission) || (permission === 'media' && ours(d.requestingUrl) && !!d.mediaTypes && d.mediaTypes.length === 1 && d.mediaTypes[0] === 'audio')));
@@ -148,7 +150,7 @@ app.whenReady().then(async () => {
     if (!file.startsWith(ROOT + path.sep)) return new Response('not found', { status: 404 });
     const res = await net.fetch(pathToFileURL(file).toString()).catch(() => null);
     if (!res || !res.ok) return new Response('not found', { status: 404 });
-    const headers = new Headers(res.headers); headers.set('content-security-policy', CSP); headers.set('x-content-type-options', 'nosniff');
+    const headers = new Headers(res.headers); headers.set('content-security-policy', VOICE_WORKER.test(pathname) ? WORKER_CSP : CSP); headers.set('x-content-type-options', 'nosniff'); if (pathname.endsWith('.wasm')) headers.set('content-type', 'application/wasm');
     return new Response(res.body, { status: 200, headers });
   });
   await carryOldSaves();
