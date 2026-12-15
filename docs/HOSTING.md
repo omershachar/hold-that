@@ -70,12 +70,15 @@ Put them in a file named `.env` next to `compose.yaml` (git ignores it), then `m
 | Setting | Default | Meaning |
 |---|---|---|
 | `PORT` | `8790` | Where the game is served |
+| `PORT2` | `5174` | A second port for the same game; set it to another free port if 5174 is taken |
 | `MULTIPLAYER` | `1` | `0` serves single player only |
 | `MAX_ROOMS`, `MAX_CLIENTS` | `32`, `256` | Caps for the whole server |
 | `ALLOWED_ORIGINS` | empty: any | Comma-separated page origins that may connect |
 | `STATUS_TOKEN` | made by `mise run up` | The key of the host's status page on `/status`. `mise run up` makes it once, keeps it in `.env` (mode 600) and never prints it; `mise run status` in a terminal prints the link with it. Your own must be at least 16 characters, or the page stays off. A line `STATUS_TOKEN=` with nothing after it keeps the page off |
 | `INBOX`, `INBOX_DIR` | `./inbox`, on | Where players' reports land (Tell us): their words, a picture, and a name, a contact and a voice note if they gave them. Read them with `mise run inbox`. `INBOX` names another folder; `INBOX_DIR=` turns reports off. Through `mise run share` every player arrives from one address, so the five reports in ten minutes are for all of them together |
 | `DIAGNOSTICS`, `LOGS_TOKEN` | `0`, empty | The page's own diagnostics log; see "Server settings" in [CONTRIBUTING.md](../CONTRIBUTING.md) |
+
+**Players' reports are on by default, and they are other people's data.** A report can hold a player's voice, a name and a contact. When you host for people outside your own home, tell them their reports come to you, keep the inbox folder to yourself, and close reports when you are done with them (`mise run inbox status <id> merged`, or `declined`, deletes the voice). If you do not want to hold any of it, put `INBOX_DIR=` in `.env`: the game then offers no report.
 
 ## For a script or an AI agent
 

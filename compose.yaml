@@ -9,7 +9,7 @@ services:
     image: ${HOLDTHAT_IMAGE:-hold-that}:latest   # another name, with another project and ports, is how rollback is tried without touching the live game
     ports:
       - "${PORT:-8790}:8790"
-      - "${PORT2:-5174}:8790"      # the same game on the address the owner plays at (the sandbox preview moved to 5175)
+      - "${PORT2:-5174}:8790"      # the same game on a second port; the test room (mise run try) is 5175
     environment:
       MULTIPLAYER: ${MULTIPLAYER:-1}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}

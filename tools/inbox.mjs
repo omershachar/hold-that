@@ -3,7 +3,7 @@
 //   node tools/inbox.mjs [list]                      every report, newest first: id, status, kind, who, where, what
 //   node tools/inbox.mjs add <file> [file...]        file what a player of the desktop game sent as a file
 //   node tools/inbox.mjs show <id>                   its brief (what an agent works from) and its files
-//   node tools/inbox.mjs hear <id> [language]        write its voice note down, on this machine (kit transcribe), into its brief
+//   node tools/inbox.mjs hear <id> [language]        write its voice note down with HOLDTHAT_TRANSCRIBE (default `kit transcribe`), into its brief
 //   node tools/inbox.mjs ask <id> "question"         a question to the player: the game shows it to them the next time they open Tell us
 //   node tools/inbox.mjs status <id> <status> [branch] [pr]   new | working | asked | in-review | playable | merged | declined. merged and declined delete the voice note
 // INBOX_DIR defaults to ./inbox, which is where the live game's reports land (compose.yaml).
@@ -35,7 +35,9 @@ if (cmd === 'list') {
   const q = read(id, 'questions.json'); if (q && q.length) console.log('\nasked:\n' + q.map(x => `  ${x.at}  ${x.q}`).join('\n'));
 } else if (cmd === 'hear') {
   need(); if (!fs.existsSync(voice())) stop(`report ${id} has no voice note`);
-  const r = spawnSync('kit', ['transcribe', ...(rest[0] ? ['--lang', rest[0]] : []), voice()], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }); if (r.error || r.status !== 0) stop(r.error ? `kit transcribe did not start: ${r.error.message}` : 'kit transcribe failed');
+  // any speech-to-text command that takes [--lang <code>] <file> and prints the words: HOLDTHAT_TRANSCRIBE, split on spaces
+  const [bin, ...pre] = (process.env.HOLDTHAT_TRANSCRIBE || 'kit transcribe').trim().split(/\s+/), how = [bin, ...pre].join(' ');
+  const r = spawnSync(bin, [...pre, ...(rest[0] ? ['--lang', rest[0]] : []), voice()], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }); if (r.error || r.status !== 0) stop(r.error ? `${how} did not start: ${r.error.message} (HOLDTHAT_TRANSCRIBE names a speech-to-text command)` : `${how} failed`);
   const heard = r.stdout.replace(/\s+/g, ' ').trim().slice(0, 4000), rep = { ...read(id, 'report.json'), heard }; write(id, 'report.json', rep); fs.writeFileSync(path.join(DIR, id, 'brief.md'), briefOf(id, rep, heard)); console.log(heard || '(nothing was said)');
 } else if (cmd === 'ask') {
   need(); const q = rest.join(' ').trim(); if (!q) stop('ask <id> "the question"');

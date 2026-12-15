@@ -3,7 +3,7 @@ name: Release
 # container registry, and creates a GitHub release with the installers attached, and beside them the files an update
 # feed is made of (latest.yml, latest-linux.yml, latest-mac.yml, the blockmaps): "Updates" in CONTRIBUTING.md.
 on:
-  workflow_dispatch: # by hand, on a tag: gh workflow run release.yml --ref v1.2.3. Not on the tag itself: the private repository's Actions budget does not cover it, and the installers are built here
+  workflow_dispatch: # by hand, on a tag: gh workflow run release.yml --ref v1.2.3. Not on the tag itself: while the repository is private the installers are built here, `mise run installers`
 permissions: { contents: read }
 
 jobs:

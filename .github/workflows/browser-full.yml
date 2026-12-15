@@ -1,9 +1,9 @@
 name: Browser checks, all of them
 # Every browser check, split by suite into jobs that run at once (about as long as the slowest suite, instead of forty minutes in one job):
-# what each control and rule does on a real page. Runs on every release tag, and by hand (Actions, this workflow, Run workflow).
+# what each control and rule does on a real page. Runs by hand (Actions, this workflow, Run workflow).
 # "suite" runs one alone. Not on every push: CI runs the short check, tools/e2e-smoke.cjs; locally, tools/e2e-affected.mjs runs the suites a change touches.
 # Runners have no GPU, so tools/e2e-lib.cjs draws in software here (CI is set).
-# By hand only: before a release every browser check runs on the owner's machine (`mise run ci --full`).
+# By hand only; on a machine of your own it is `mise run ci --full`.
 on:
   workflow_dispatch:
     inputs:

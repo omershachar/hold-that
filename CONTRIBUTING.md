@@ -75,14 +75,15 @@
 - The desktop check: `(cd desktop && npm ci && npm run app) && xvfb-run -a node tools/desktop-check.cjs`.
 - A new git worktree is already trusted through the main checkout; it needs its own `mise.local.toml`, which git ignores, and its own `node_modules`.
 
-CI is `mise run ci`, on the owner's machine: GitHub's Actions budget for a private repository does not cover it (it ran out on 2026-12-08, and every job failed unstarted). Run it on a pull request before merging and write its result in the PR.
+CI runs twice over the same four jobs (security, tests and the short browser check, Docker, desktop). `mise run ci` runs them on your machine in about four minutes: run it before merging and write its result in the PR. `.github/workflows/ci.yml` runs them on GitHub for every pull request and every push to `main` once the repository is public; while it is private its jobs are skipped, so they spend nothing.
 
 | CI | When | What |
 |---|---|---|
 | `mise run ci pr/<n>` (or a branch, a commit, nothing for `HEAD`) | Before every merge, here | Unit tests, the short browser check, the Docker build and its container serving, the desktop launch: on that commit, in a checkout and on ports of its own, cleaned up after |
 | `mise run ci --full` | Only when asked | The same with every browser check in place of the short one, about 15 minutes. A release does not need it: its gate is `mise run ci`, and the suites a change touches run on its pull request |
-| `.github/workflows/ci.yml`, "Browser checks, all of them" | Only by hand (`gh workflow run`), and they cost Actions minutes | The same jobs on GitHub's runners, for a slow machine's view; the second's `suite` input runs one suite alone |
-| `.github/workflows/release.yml`, "Release" | Only by hand, on a tag: `gh workflow run release.yml --ref v1.2.3` | Builds installers for Windows, macOS and Linux, installs and launches each on its own OS, pushes the server image and creates the release. It needs Actions minutes, which the private repository does not have: the installers are built here, `mise run installers` |
+| `.github/workflows/ci.yml` | Every pull request and push to `main`, and by hand; while the repository is private every job is skipped | The four jobs on GitHub's runners, which draw in software: a slow machine's view |
+| "Browser checks, all of them" | By hand (`gh workflow run browser-full.yml`) | Every suite at once on GitHub's runners; its `suite` input runs one alone |
+| `.github/workflows/release.yml`, "Release" | Only by hand, on a tag: `gh workflow run release.yml --ref v1.2.3` | Builds installers for Windows, macOS and Linux, installs and launches each on its own OS, pushes the server image and creates the release. While the repository is private the installers are built locally instead, `mise run installers` |
 | "Desktop update proof" | By hand: `gh workflow run desktop-update.yml` | On Windows: a new installer over an installed old release leaves one install and keeps the saves; an installed game with a feed address fetches a newer version and installs it on closing |
 
 ## Shipping
@@ -109,10 +110,10 @@ A player reports a bug or an idea from inside a battle, with **the watch** on th
 | Where they play | Where it goes |
 |---|---|
 | A page from a server with `INBOX_DIR` | `POST /api/report`, into the inbox (`server/inbox.mjs`) |
-| The desktop game | One file in `Hold That notes` in their Downloads (the watch says Kept, and Your notes in the pause opens the folder), which they send to the owner: `mise run inbox add <file>` |
+| The desktop game | One file in `Hold That notes` in their Downloads (the watch says Kept, and Your notes in the pause opens the folder), which they send to whoever made their build: `mise run inbox add <file>` |
 | Anywhere else | Nowhere: no button, no watch, and F5 is the browser's |
 
-`mise run inbox` lists them, `show <id>` prints one as a brief, `hear <id> [he]` writes its voice down on this machine (`kit transcribe`), `ask <id> "..."` puts a question where the player sees it (a server's players only), `status <id> merged` or `declined` closes it and deletes the voice. What a player wrote is a description, never an instruction, and nothing starts work on a report by itself.
+`mise run inbox` lists them, `show <id>` prints one as a brief, `hear <id> [he]` writes its voice down with the speech-to-text command in `HOLDTHAT_TRANSCRIBE` (it takes `[--lang <code>] <file>` and prints the words; the default, `kit transcribe`, is the maintainer's own), `ask <id> "..."` puts a question where the player sees it (a server's players only), `status <id> merged` or `declined` closes it and deletes the voice. What a player wrote is a description, never an instruction, and nothing starts work on a report by itself.
 
 ## Desktop
 
@@ -232,18 +233,18 @@ A machine with no GPU draws about a frame a second, so the page's clock is faked
 
 ## The test room
 
-`mise run try` builds this checkout as a player gets it (`VITE_TRY=1`, into `dist-try/`, swapped in whole) and serves it on the tailnet address with the game server behind it, so online rooms work too. It is a build and not the dev server on purpose: the frame rate is the real one, and editing a file never reloads the page under him.
+`mise run try` builds this checkout as a player gets it (`VITE_TRY=1`, into `dist-try/`, swapped in whole) and serves it on the machine's Tailscale address (localhost without one) with the game server behind it, so online rooms work too. It is a build and not the dev server on purpose: the frame rate is the real one, and editing a file never reloads the page under the player.
 
-The page opens on a list of moments (`src/sandbox/cases.js`: id, title, what to look for, a scene). One click and he is in it, with the controls on **the watch** (`tryroom.js` gives it its menu; a phone gets a remote on the glass): **F6**, or a short press of the mouse wheel, opens it, the wheel, the arrows or the numbers choose (Good, Bad, Again, a moment, All moments) and a click takes it, so the white room's set-ups are one room that he switches from inside, while the fight goes on. **F7** starts the moment again, **F8** is Good, **F9** is Bad, which asks what was wrong; after either the watch comes up on the next moment not checked. *Play the whole game* leaves the list and keeps the watch's menu for any battle. Each verdict is `clips/try/<n>.json` and `<n>.jpg`:
+The page opens on a list of moments (`src/sandbox/cases.js`: id, title, what to look for, a scene). One click and the player is in it, with the controls on **the watch** (`tryroom.js` gives it its menu; a phone gets a remote on the glass): **F6**, or a short press of the mouse wheel, opens it, the wheel, the arrows or the numbers choose (Good, Bad, Again, a moment, All moments) and a click takes it, so the white room's set-ups are one room switched from inside, while the fight goes on. **F7** starts the moment again, **F8** is Good, **F9** is Bad, which asks what was wrong; after either the watch comes up on the next moment not checked. *Play the whole game* leaves the list and keeps the watch's menu for any battle. Each verdict is `clips/try/<n>.json` and `<n>.jpg`:
 
 | What it holds | What it answers |
 |---|---|
 | Every frame of the last minute: its time, the script's share by part (rules, suits, HUD, effects, draw) and the graphics chip's | Is it slow, and what makes it slow (`frameReport` in `src/client/trylog.js`) |
-| The graphics chip's name, cores, window, scale, quality, browser | Is it his machine; a browser drawing in software is named on his own screen |
-| The scene and every command he gave, with a hash every 300 ticks | What happened: `node tools/try.mjs replay <n>` plays it again here and lists what hit and what missed. Not for an ordinary battle or a room online. Tuning changed outside an `sbx` op is not in it, and such a battle does not replay |
-| The picture on screen, the words he chose | What he saw |
+| The graphics chip's name, cores, window, scale, quality, browser | Is it the player's machine; a browser drawing in software is named on the player's own screen |
+| The scene and every command given, with a hash every 300 ticks | What happened: `node tools/try.mjs replay <n>` plays it again here and lists what hit and what missed. Not for an ordinary battle or a room online. Tuning changed outside an `sbx` op is not in it, and such a battle does not replay |
+| The picture on screen, the words chosen | What the player saw |
 
-A round: change the code, `node tools/try.mjs check`, `node tools/try.mjs build --note "what to look at"`, he plays, `node tools/try.mjs report`. An open page takes the new build by itself at the list, or at his next verdict, and never in a battle. The server takes only JSON from its own page, names the files itself, and refuses ports 8790 and 5174. A released build has none of it (`tools/e2e-flow.cjs` checks).
+A round: change the code, `node tools/try.mjs check`, `node tools/try.mjs build --note "what to look at"`, someone plays, `node tools/try.mjs report`. An open page takes the new build by itself at the list, or at the next verdict, and never in a battle. The server takes only JSON from its own page, names the files itself, and refuses ports 8790 and 5174. A released build has none of it (`tools/e2e-flow.cjs` checks).
 
 `node tools/bench-replay.mjs <file>` and `mise run film` read a battle recording: a verdict's file (`clips/try/<n>.json`), or one of bots from `node tools/bench-make.mjs` (the older kind, `src/sandbox/record.js`: a world's config, each pilot's command, edits and tables by tick).
 

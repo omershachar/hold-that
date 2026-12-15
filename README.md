@@ -147,8 +147,24 @@ claude mcp add hold-that -- node /path/to/hold-that/mcp/server.mjs
 
 [Agents and MCP](docs/MCP.md) explains the tools. An agent working on the code reads [AGENTS.md](AGENTS.md).
 
+## Run it from the code
+
+Node 22 or newer, nothing else:
+
+```bash
+git clone https://github.com/omershachar/hold-that && cd hold-that
+npm ci
+npm run build && npm start    # the game on http://localhost:8790/, multiplayer included
+npm run dev                   # or: Vite with hot reload on :5173 (start the server too, for rooms)
+npm test                      # the rules, the server and the MCP server, in plain Node: one to two minutes
+```
+
 ## For contributors
 
-[AGENTS.md](AGENTS.md) has the commands, the architecture and the rules; [CONTRIBUTING.md](CONTRIBUTING.md) has the detail. Reference: [the API](docs/API.md) · [multiplayer](docs/MULTIPLAYER.md).
+Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) is the way in: where everything is, the checks, and how a change is shipped. [AGENTS.md](AGENTS.md) has the commands, the architecture and its one rule, for people and coding agents alike. Reference: [the API](docs/API.md) · [multiplayer](docs/MULTIPLAYER.md).
 
-MIT licensed.
+[Code of conduct](CODE_OF_CONDUCT.md) · [Reporting a security flaw](SECURITY.md) · [Credits and licences](CREDITS.md)
+
+## Licence
+
+[MIT](LICENSE). The fonts are under the SIL Open Font License; everything else the game ships is listed in [CREDITS.md](CREDITS.md).

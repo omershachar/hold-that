@@ -1,0 +1,27 @@
+name: Something is broken
+description: The game, the server, the desktop app or a tool does the wrong thing.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Playing and something felt wrong? Where the game offers it, the watch on your left wrist sends it from inside the battle (hold the mouse wheel, or F5). This form is for anything else."
+  - type: textarea
+    id: what
+    attributes: { label: What happened, description: "And what you expected instead." }
+    validations: { required: true }
+  - type: textarea
+    id: how
+    attributes: { label: How to make it happen again, placeholder: "1. Modes, Duel, the Steel Cube\n2. ..." }
+  - type: input
+    id: version
+    attributes: { label: Version, description: "On the title screen, beside What's new; `mise run eyes` for a checkout.", placeholder: "0.30.0" }
+    validations: { required: true }
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options: [A browser on a computer, A phone or tablet, The desktop app on Windows, The desktop app on Linux, A server I host, The MCP server, A tool or a check in this repository]
+    validations: { required: true }
+  - type: textarea
+    id: more
+    attributes: { label: Anything else, description: "Browser and graphics chip if it is about how it draws or how fast; a picture or a clip helps." }

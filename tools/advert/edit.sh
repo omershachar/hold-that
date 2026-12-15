@@ -14,7 +14,7 @@ seg() { local scene=$1 from=$2 count=$3 cap=$4 extra=${5:-null}; n=$((n + 1)); l
   ffmpeg -v error -y -framerate 30 -start_number $from -i $F/$scene/f%05d.jpg -frames:v $count -vf "$extra,$text" $ENC $o
   echo "file '$(basename $o)'" >> $W/list.txt; }
 
-printf 'B A T T L E   R O O M' > $W/title.txt; printf 'ZERO-GRAVITY TEAM BATTLES' > $W/sub.txt; printf 'Play in the browser, or on Windows, macOS and Linux' > $W/where.txt
+printf 'H O L D   T H A T' > $W/title.txt; printf 'TEAM BATTLES IN A FLOATING ROOM' > $W/sub.txt; printf 'Play in the browser, or on Windows and Linux' > $W/where.txt
 A="alpha='min(1,max(0,(2.1-t)/0.4))'"
 TITLE="fade=t=in:st=0:d=0.5,drawtext=fontfile=$BOLD:textfile=$W/title.txt:fontsize=84:fontcolor=white:x=(w-text_w)/2:y=h/2-80:shadowcolor=black@0.8:shadowx=0:shadowy=3:$A,drawtext=fontfile=$SANS:textfile=$W/sub.txt:fontsize=26:fontcolor=0x9fdcff:x=(w-text_w)/2:y=h/2+30:shadowcolor=black@0.8:shadowx=0:shadowy=2:$A"
 

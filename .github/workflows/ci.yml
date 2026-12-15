@@ -1,7 +1,10 @@
 name: CI
-# By hand only (gh workflow run ci.yml --ref <branch>). CI is `mise run ci` on the owner's machine: a private repository's
-# Actions budget ran out on 2026-12-08 and every job failed unstarted. These jobs are what that task runs, kept in step with it.
+# On every pull request and every push to main, once the repository is public: Actions are free there. While it is private
+# every job is skipped (the `if` below), so nothing spends the private budget. The same four jobs run here with `mise run ci`,
+# the quick way before a merge; a step added to one is added to the other.
 on:
+  pull_request:
+  push: { branches: [main] }
   workflow_dispatch:
 permissions: { contents: read }
 concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
@@ -9,6 +12,7 @@ concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   security:
     name: Security
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -27,6 +31,7 @@ jobs:
 
   test:
     name: Tests and the short browser check
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -47,6 +52,7 @@ jobs:
 
   docker:
     name: Docker image builds (runs the tests inside)
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -60,6 +66,7 @@ jobs:
 
   desktop:
     name: Desktop app launches
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
