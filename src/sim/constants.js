@@ -291,12 +291,12 @@ export const M24 = { cd: 1.5, braced: 0, loose: 0.6, perSpeed: 0.2, perSpin: 0.3
 // low: the least the aim's dot with the gun's up may be (45 degrees down: below that is its own mount. What it meets before then, its own deck too, stops the shot as anything does).
 // plumb: how far off straight up or down, as the aim's part across the deck, an aim must be to turn the seat. heat: what a shot adds; cool: what a second takes off; at 1 it stops for jam seconds.
 // crate: seconds before the same soldier is given grenades again
-// bot: a soldier with no pilot at a gun (ai.js gunner). seek: metres from the seat inside which the nearest free bot of a side goes for a free gun; range: metres from the muzzle it shoots at an enemy it has a clear line to;
+// bot: a soldier with no pilot at a gun (ai.js gunner). seek: metres from the seat inside which the nearest free bot of a side goes for a free gun (ordered: the same for one whose toon a player has given an order: it does not leave the order for a gun further off); range: metres from the muzzle it shoots at an enemy it has a clear line to;
 // burst: seconds it holds the trigger on him; err: degrees its aim is off for a burst, and perSpeed: more for each m/s he moves; hot: the heat past which it lets the gun cool instead of jamming it;
 // clear: degrees round its line inside which one of its own side stops the burst (the gun's spread, and more); leave: seconds with nobody to shoot at before it gets off; stint: seconds its turn at the gun lasts,
 // whoever is in its sights (over ten seeded 4-a-side Hull battles a bot that stayed made up to 60% of its side's Outs, and with a turn a sixth of them and a third at most); again: seconds before it goes for a gun again
 // top: m/s along the shots at which a suit is pushed no more by them
-export const MG = { top: 40, reach: 3, seat: 1.07, muzzle: 1.9, back: 0.7, cd: 0.07, spread: 0.9, low: -0.7071, plumb: 0.1, heat: 0.025, cool: 0.12, jam: 2, crate: 20, bot: { seek: 16, range: 70, burst: 0.45, err: 1.8, perSpeed: 0.08, clear: 3.5, hot: 0.8, leave: 6, stint: 40, again: 12 } };
+export const MG = { top: 40, reach: 3, seat: 1.07, muzzle: 1.9, back: 0.7, cd: 0.07, spread: 0.9, low: -0.7071, plumb: 0.1, heat: 0.025, cool: 0.12, jam: 2, crate: 20, bot: { seek: 16, ordered: 5, range: 70, burst: 0.45, err: 1.8, perSpeed: 0.08, clear: 3.5, hot: 0.8, leave: 6, stint: 40, again: 12 } };
 // The freeze grenade (grenade.js). speed: m/s it leaves the hand at, on top of the thrower's own (a thrown blade's is BLADE.speed); mass: kg, for the thrower's recoil. cd: seconds between throws.
 // fuse: seconds until it bursts by itself; arm: seconds before its own thrower's suit sets it off (anyone else's does at once). size: its radius against the room and a suit (m).
 // keep: the share of its speed it keeps after a bounce; thud: m/s into a surface under which a bounce is not worth an event.
