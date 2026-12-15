@@ -18,9 +18,11 @@ done_() { [ -n "$server" ] && kill "$server" 2>/dev/null; docker rm -f "$box" >/
 trap done_ EXIT
 git -C "$main" worktree add -q --detach "$dir" "$sha" || exit 2
 cd "$dir"
-# the packages are the main checkout's: the same lockfile, or the run says so and stops
-same() { cmp -s "$1" "$main/$1" || { echo "CI here: $1 differs from the main checkout's, whose node_modules this uses: npm ci there first" >&2; exit 2; }; }
-same package-lock.json; ln -s "$main/node_modules" node_modules
+# the packages: the main checkout's when the lockfile is the same (no install, seconds), else this commit's own, installed here from npm's
+# cache where it can (a pull request that adds or moves a package is tested with exactly what it locks, and main's node_modules is not touched)
+pkgs() { local d=$1; if cmp -s "$d/package-lock.json" "$main/$d/package-lock.json"; then ln -s "$main/$d/node_modules" "$d/node_modules"
+  else echo "CI here: $d/package-lock.json differs from the main checkout's: installing this commit's own packages"; (cd "$d" && timeout 900 npm ci --prefer-offline --no-audit --no-fund >"$dir/npm-ci.log" 2>&1) || { tail -15 "$dir/npm-ci.log"; return 1; }; fi; }
+pkgs . || exit 2
 declare -A res; fail=0
 job() { local name=$1; shift; echo; echo "== $name"; local t=$SECONDS; if "$@"; then res[$name]="passed in $((SECONDS - t)) s"; else res[$name]="FAILED in $((SECONDS - t)) s"; fail=1; fi; }
 want() { case ",$usage_only," in *",$1,"*) return 0 ;; esac; return 1; }
@@ -51,7 +53,7 @@ image() {
 }
 desktop() {
   [ -d "$main/desktop/node_modules" ] || { echo "the desktop app's packages are not installed: (cd desktop && npm ci) in the main checkout, once (it fetches Electron)"; return 1; }
-  same desktop/package-lock.json; ln -s "$main/desktop/node_modules" desktop/node_modules
+  pkgs desktop || return 1
   [ -d dist ] || timeout 300 npm run build >build.log 2>&1 || { cat build.log; return 1; }
   (cd desktop && timeout 120 npm run app >/dev/null) || return 1
   timeout 600 xvfb-run -a node tools/desktop-check.cjs 2>&1 | grep -E '^(PASS|FAIL|[0-9]+/[0-9]+ passed)|rror'; return "${PIPESTATUS[0]}"
