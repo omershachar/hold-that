@@ -8,14 +8,14 @@ const { makeGitHub, CLIENT_ID, SCOPE } = createRequire(import.meta.url)('../desk
 
 const TOKEN = 'gho_secret_token_123';
 // a GitHub of our own: polls answers the token endpoint's replies in turn; everything asked is in seen
-async function fakeGitHub({ polls = [{ access_token: TOKEN }], login = 'friend', push = false, contributors = [], labels = ['bug'], categories = ['General', 'Ideas'], deny401 = false } = {}) {
+async function fakeGitHub({ uri = null, polls = [{ access_token: TOKEN }], login = 'friend', push = false, contributors = [], labels = ['bug'], categories = ['General', 'Ideas', 'Balance & tactics'], deny401 = false } = {}) {
   const seen = [];
   const server = http.createServer(async (req, res) => {
     let raw = ''; for await (const c of req) raw += c;
     const url = new URL(req.url, 'http://x'), body = req.headers['content-type'] === 'application/json' ? JSON.parse(raw || '{}') : Object.fromEntries(new URLSearchParams(raw));
     seen.push({ method: req.method, path: url.pathname, query: url.search, auth: req.headers.authorization || '', body });
     const send = (code, j) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(j)); };
-    if (url.pathname === '/login/device/code') return send(200, { device_code: 'dev123', user_code: 'ABCD-1234', verification_uri: `http://127.0.0.1:${server.address().port}/login/device`, expires_in: 900, interval: 5 });
+    if (url.pathname === '/login/device/code') return send(200, { device_code: 'dev123', user_code: 'ABCD-1234', verification_uri: uri || `http://127.0.0.1:${server.address().port}/login/device`, expires_in: 900, interval: 5 });
     if (url.pathname === '/login/oauth/access_token') return send(200, polls.length > 1 ? polls.shift() : polls[0]);
     if (req.headers.authorization !== `Bearer ${TOKEN}` || deny401) return send(401, { message: 'Bad credentials' });
     if (url.pathname === '/user') return send(200, { login });
@@ -166,5 +166,37 @@ test('a category missing on GitHub posts nothing and says which, so the page sav
     const c = await signedIn(f);
     assert.deepEqual(await c.gh.post(report), { ok: false, why: 'noCategory', name: 'Ideas' });
     assert.equal(f.seen.filter(s => s.path === '/graphql' && /createDiscussion/.test(s.body.query)).length, 0);
+  } finally { await f.close(); }
+});
+
+test('a verification address that is not GitHub\'s own is never opened: GitHub\'s device page is, instead', async () => {
+  const f = await fakeGitHub({ uri: 'https://evil.example/login/device' }); try {
+    const c = client(f); await c.gh.signIn(); await c.gh.wait();
+    assert.deepEqual(c.opened, [`${f.base}/login/device`]);
+  } finally { await f.close(); }
+});
+
+test('Other goes to Balance & tactics: a contributor\'s by its name, anyone else\'s page opens with no category picked', async () => {
+  const f = await fakeGitHub({ push: true }); try {
+    const c = await signedIn(f);
+    assert.equal((await c.gh.post({ ...report, kind: 'other' })).ok, true);
+    assert.equal(f.seen.find(s => s.path === '/graphql' && /createDiscussion/.test(s.body.query)).body.variables.cat, 'C_2');
+    c.gh.openNew({ ...report, kind: 'other' });
+    const u = new URL(c.opened.at(-1));
+    assert.equal(u.pathname, '/omershachar/hold-that/discussions/new'); assert.equal(u.searchParams.has('category'), false);
+  } finally { await f.close(); }
+});
+
+test('a kind named like an inherited property (__proto__, constructor, toString) is Other, and nothing throws', async () => {
+  const f = await fakeGitHub({ push: true }); try {
+    const c = await signedIn(f);
+    for (const kind of ['__proto__', 'constructor', 'toString', 'hasOwnProperty']) {
+      const before = f.seen.length;
+      assert.equal((await c.gh.post({ ...report, kind })).ok, true, kind);
+      const m = f.seen.slice(before).find(s => s.path === '/graphql' && /createDiscussion/.test(s.body.query));
+      assert.equal(m.body.variables.cat, 'C_2', kind); assert.match(m.body.variables.title, /^Note: /);
+      assert.equal(c.gh.openNew({ ...report, kind }), true, kind);
+      assert.equal(new URL(c.opened.at(-1)).pathname, '/omershachar/hold-that/discussions/new', kind);
+    }
   } finally { await f.close(); }
 });

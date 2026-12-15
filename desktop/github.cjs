@@ -11,12 +11,15 @@ const REPO = 'omershachar/hold-that';
 // public_repo is the smallest OAuth scope that can open an issue or a discussion on a public repository: with no scope a token only reads.
 // It is also every public repository the player has, which is why the token never leaves main.cjs
 const SCOPE = 'public_repo';
-// where each kind of report goes (TELL.kinds in src/net/report.js). A category is found by its name when posting, so the owner only has to keep the name
-const PLACE = { bug: { issue: true, label: 'bug' }, idea: { category: 'Ideas' }, other: { category: 'General' } };
+// where each kind of report goes (TELL.kinds in src/net/report.js). A category is found by its name when posting, so the owner only has to keep the name.
+// slug: the category's part of GitHub's new-discussion address, for the page a non-contributor gets. Ideas is a category GitHub makes itself; the slug
+// of one made by hand is not known for sure from its name, so that page opens on GitHub's own choice of category instead
+const PLACE = { bug: { issue: true, label: 'bug' }, idea: { category: 'Ideas', slug: 'ideas' }, other: { category: 'Balance & tactics' } };
+// a kind that is not one of PLACE's own keys (an inherited name like __proto__ included) is 'other'
+const kindOf = r => r && typeof r.kind === 'string' && Object.hasOwn(PLACE, r.kind) ? r.kind : 'other';
 const MAX_TEXT = 1000;
 
 const clean = (v, n) => typeof v === 'string' ? v.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim().slice(0, n) : '';
-const slug = name => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 // the title and the body of a report as GitHub shows it. r: { kind, text, version, where }
 function writeUp(r) {
@@ -109,7 +112,7 @@ function makeGitHub({ clientId = CLIENT_ID, repo = REPO, web = 'https://github.c
   // A known contributor's report, posted as them: { ok, url } or { ok: false, why: 'notContributor' | 'noCategory' (with name) | 'failed' }
   async function post(r) {
     if (!on || !token || !contributor) return { ok: false, why: 'notContributor' };
-    const kind = r && PLACE[r.kind] ? r.kind : 'other', place = PLACE[kind], { title, body } = writeUp({ ...r, kind });
+    const kind = kindOf(r), place = PLACE[kind], { title, body } = writeUp({ ...r, kind });
     if (!clean(r && r.text, MAX_TEXT)) return { ok: false, why: 'failed' };
     try {
       if (place.issue) {
@@ -130,8 +133,8 @@ function makeGitHub({ clientId = CLIENT_ID, repo = REPO, web = 'https://github.c
   // anyone else: GitHub's own page for a new discussion (an issue, for a bug), filled in, in their browser. Nothing is sent from here
   function openNew(r) {
     if (!on) return false;
-    const kind = r && PLACE[r.kind] ? r.kind : 'other', place = PLACE[kind], { title, body } = writeUp({ ...r, kind });
-    const q = new URLSearchParams(place.issue ? { title, body, labels: place.label } : { category: slug(place.category), title, body });
+    const kind = kindOf(r), place = PLACE[kind], { title, body } = writeUp({ ...r, kind });
+    const q = new URLSearchParams(place.issue ? { title, body, labels: place.label } : { ...(place.slug ? { category: place.slug } : {}), title, body });
     try { open(`${web}/${owner}/${name}/${place.issue ? 'issues' : 'discussions'}/new?${q}`); } catch { return false; }
     return true;
   }

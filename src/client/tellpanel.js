@@ -113,6 +113,8 @@ async function ghPress() {
   if (!s.contributor) { note.textContent = await g.open(ghReport()).catch(() => false) ? G.opened : G.failed; return; }
   if (!T.ghSure) { T.ghSure = true; ghShow(); note.textContent = G.public({ login: s.login }); return; }
   T.busy = true; $('tellGh').disabled = true; $('tellSend').disabled = true; note.textContent = G.posting;
+  // a recording still running is stopped first, as Save does: the microphone does not stay open behind a post
+  await stop(); if (visit !== T.visit) return;
   const r = await g.post(ghReport()).catch(() => ({ ok: false, why: 'failed' }));
   // a category GitHub does not have yet: the report is kept the way it always is, as the file
   const kept = r.why === 'noCategory' ? await sendReport(makeReport({ kind: T.kind, text: $('tellText').value, name: $('tellName').value, contact: $('tellContact').value, shot: T.shot, voice: T.voice, world: T.ctx.world, side: T.ctx.side, ctx: buildOf(T.ctx) })) : null;
