@@ -86,7 +86,7 @@ test('no tip names a key on a phone, and none of them gets markup it cannot show
 
 test('every action a phone has a button for is named, and nothing else claims one', () => {
   input.touch = true;
-  const none = new Set(['rollL', 'rollR', 'map', 'mute', 'last', ...SLOT_ACTIONS, ...SQUAD_ACTIONS]); // (a phone's weapon button steps through what you carry, and its Orders panel picks the squad)
+  const none = new Set(['rollL', 'rollR', 'map', 'mute', 'last', 'talk', ...SLOT_ACTIONS, ...SQUAD_ACTIONS]); // (a phone's weapon button steps through what you carry, and its Orders panel picks the squad; voice orders are held on a key)
   for (const [, list] of ACTIONS) for (const [id] of list) if (!none.has(id)) assert.ok(!BARE.test(kbd(id)), `${id}: ${kbd(id)}`);
 });
 
@@ -206,7 +206,7 @@ test('the blade style goes fast, medium, strong and round again, and the command
 
 test('the blade style is an action with a key, a pad button and a touch button, listed only with the real swing on', () => {
   const ids = list => list.flatMap(([, l]) => l.map(([id]) => id));
-  assert.ok(ids(actionsFor(true)).includes('style')); assert.ok(!ids(actionsFor(false)).includes('style')); assert.equal(ids(actionsFor(false, true)).length, ids(ACTIONS).length - 1);
+  assert.ok(ids(actionsFor(true)).includes('style')); assert.ok(!ids(actionsFor(false)).includes('style')); assert.equal(ids(actionsFor(false, true, true)).length, ids(ACTIONS).length - 1);
   assert.equal(DEFAULTS.style, 'KeyN'); assert.equal(Object.values(DEFAULTS).filter(c => c === 'KeyN').length, 1, 'no other action has its key');
   assert.equal(padName('style'), 'LT + B'); assert.equal(touchName('style'), 'Style');
   assert.equal(settleKeys({ push: 'KeyN' }).style !== 'KeyN' && !!settleKeys({ push: 'KeyN' }).style, true, 'a saved map with N taken gives it a free key');
@@ -231,7 +231,7 @@ test('the key card is rows of a key and a few words under at most four heads, wi
 });
 
 test('every action of the key map is on the card and has its name in Settings > Keys, so neither goes out of date', () => {
-  const card = keyCard({ ...ALL, mg: true, tell: true });
+  const card = keyCard({ ...ALL, mg: true, tell: true, voice: true });
   // (the squads' keys are one cap on the card, from the first squad's to the one for all of them)
   for (const [, list] of ACTIONS) for (const [id] of list) { assert.ok(SQUAD_ACTIONS.includes(id) ? card.includes(`<kbd>${squadKeys()}</kbd>`) : card.includes(kbd(id)), `${id} is on the card`); assert.ok(keyLabel(id), `${id} has a name`); }
   for (const id in FIXED) assert.ok(card.includes(`<kbd>${FIXED[id]}</kbd>`), `${id}: the mouse and Esc are on it too`);
