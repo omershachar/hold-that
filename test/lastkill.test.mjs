@@ -50,6 +50,21 @@ test('the replay is a world of its own that goes where the battle went: at the h
   assert.equal(w.soldiers.filter(s => s.full).length, P.world.soldiers.filter(s => s.full).length);
 });
 
+test('a freeze long before the end is still shown: a battle that goes on more than ten seconds without another keeps the seconds round that freeze, and calls it the last freeze, not the final one', () => {
+  // (one bot a side on Steel, seed 2: one suit is put out at about 50 s, and nobody else for the next 100)
+  const w = createWorld({ battle: 'tdm', team: 1, seats: [0], seed: 2, map: 'steel' }), R = makeRecord(); recordBegin(R, w, ownConfig(w)); let outs = 0;
+  const tick = () => { step(w); const ev = drainEvents(w); outs += ev.filter(e => e.type === 'out').length; recordEvents(R, ev, w); recordTick(R, w); };
+  for (let i = 0; i < 6000 && !R.kill; i++) tick(); const k = R.kill; assert.ok(k, 'a suit is put out');
+  outs = 0; for (let i = 0; i < 660; i++) tick(); assert.equal(outs, 0, 'nobody else is put out'); assert.equal(R.kill, k);
+  assert.ok(recordSnaps(R)[0].tick > k.tick, 'the ring itself has let the freeze go');
+  recordEnd(R, w); recordClose(R);
+  const p = replayPlan(R); assert.ok(p, 'a plan'); assert.equal(p.hit, k.tick); assert.equal(p.final, false); assert.equal(p.hit - p.from, LASTKILL.before * 60); assert.equal(p.to - p.hit, LASTKILL.after * 60);
+  assert.ok(R.kept.snaps.length <= (LASTKILL.before + LASTKILL.after) * 20 + 3, `only the freeze's own seconds are kept: ${R.kept.snaps.length}`);
+  const P = replayStart(R, p, w.soldiers); assert.ok(P, 'and a replay of it'); const seen = []; let n = 0;
+  while (replayStep(P, 1 / 60) && n++ < 2000) seen.push(...P.world.events.splice(0));
+  assert.ok(P.done && seen.some(e => e.type === 'out' && e.id === k.id), 'the Out is played again');
+});
+
 test('nothing is kept for a sandbox, the training or a room with giants, and no plan is made with nobody put out', () => {
   const R = makeRecord(), w = createWorld({ battle: 'tdm', team: 2, seats: [0], seed: 2, map: 'steel' });
   recordBegin(R, { ...w, sandbox: true }, ownConfig(w)); assert.equal(R.on, false); recordBegin(R, { ...w, giants: [{}] }, ownConfig(w)); assert.equal(R.on, false); recordBegin(R, { ...w, training: true }, ownConfig(w)); assert.equal(R.on, false);
