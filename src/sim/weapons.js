@@ -1,7 +1,7 @@
 // What a soldier can carry and what the hand does with it. A battle's `arms` picks a loadout; `s.hand` is the weapon
 // drawn, and only that weapon works. To add a weapon: an entry in WEAPONS, and name it in the loadouts that carry it.
 import { W, emit, rand } from './ctx.js';
-import { V3, M24, GRENADE, STAR, LOOSE } from './constants.js';
+import { V3, M24, GRENADE, STAR, LOOSE, MINE } from './constants.js';
 import { fireRay, eyeOf, pilotSpread, m24Spread, spreadDir } from './combat.js';
 import { slash } from './blade.js';
 import { throwGrenade } from './grenade.js';
@@ -97,6 +97,8 @@ export function issueLoadout(s, w = W, id = null) {
   s.blade = !s.zombie && L.carries.includes('blade'); s.blade2 = s.blade && !!L.twin;
   s.hand = s.zombie ? null : L.hand === 'blade' && !s.blade ? null : L.hand; s.stowed = false; s.prev = null;
   s.grenades = s.zombie ? 0 : L.grenades || 0;
+  // mines (a battle's `mines`, mine.js): MINE.carry, less the ones he laid that are still in the room
+  s.mines = w.minesOn && !s.zombie ? Math.max(0, MINE.carry - (w.mines || []).reduce((k, m) => k + (m.owner === s.id), 0)) : 0;
   if (isMixed(w) && w.time > 0 && !w.byPlace) emit('arms', { id: s.id, pilot: s.pilot ?? -1, arms: s.arms, hand: s.hand }); // a suit that came back says what it was dealt
 }
 // the weapon goes in the hand, and the one that was there is remembered (s.prev) for the command's `last`

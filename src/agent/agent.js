@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import {
   armsOf, hasCrates, crateAt, atCrate, isBare,
   emptyCommand, bind, los, sweepEnv, pilotSpread, nearestSurface, pushExit, isKick, pushSource, pickAnchor, canLine, probe, zoneAlong, isActive, countActive, canTakeover, takeoverCandidates, outcome, enemyGateZ,
-  ORDER_NAMES, GATE_Z, H, SPHERE_R, R, EYE, PUSH_MIN, PUSH_MAX, KICK_POWER, TUNE, V3, battleDef,
+  ORDER_NAMES, MINE, GATE_Z, H, SPHERE_R, R, EYE, PUSH_MIN, PUSH_MAX, KICK_POWER, TUNE, V3, battleDef,
 } from '../sim/index.js';
 
 const X = V3(1, 0, 0), Y = V3(0, 1, 0), Z = V3(0, 0, 1);
@@ -25,7 +25,7 @@ export class AgentView {
   constructor() { this.bodyQ = new THREE.Quaternion(); this.pitch = 0; this.reset(); }
   reset() {
     this.line = 0; this.move = [0, 0]; this.grab = false; this.tuck = false; this.guard = false; this.autoCatch = true; this.fireHeld = false;
-    this.edges = { push: null, fire: false, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, slot: 0, last: false, use: false, style: 0, arm: null };
+    this.edges = { push: null, fire: false, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, slot: 0, last: false, use: false, style: 0, arm: null, lay: false, detonate: false };
   }
   // start a battle facing into the room from your own gate wall
   faceRoom(side) { this.bodyQ.identity(); if (side === 1) this.bodyQ.setFromAxisAngle(Y, Math.PI); this.pitch = 0; }
@@ -55,9 +55,9 @@ export class AgentView {
     c.q = this.bodyQ.toArray(); c.aim = this.aim(V3()).toArray();
     c.line = this.line; c.move = this.move.slice(); c.grab = this.grab; c.tuck = this.tuck; c.autoCatch = this.autoCatch;
     c.fire = this.fireHeld || this.edges.fire;
-    c.push = this.edges.push; c.takeover = this.edges.takeover; c.order = this.edges.order; c.slash = this.edges.slash; c.throw = this.edges.throw; c.swap = this.edges.swap; c.stow = this.edges.stow; c.slot = this.edges.slot; c.last = this.edges.last; c.use = this.edges.use; c.style = this.edges.style; if (this.edges.arm) c.arm = this.edges.arm;
+    c.push = this.edges.push; c.takeover = this.edges.takeover; c.order = this.edges.order; c.slash = this.edges.slash; c.throw = this.edges.throw; c.swap = this.edges.swap; c.stow = this.edges.stow; c.slot = this.edges.slot; c.last = this.edges.last; c.use = this.edges.use; c.lay = this.edges.lay; c.detonate = this.edges.detonate; c.style = this.edges.style; if (this.edges.arm) c.arm = this.edges.arm;
     c.guard = this.guard && !c.fire && !c.slash && !c.throw && !c.swap; // a cut, a shot, a throw or a swap lowers the guard for itself
-    this.edges = { push: null, fire: false, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, slot: 0, last: false, use: false, style: 0, arm: null };
+    this.edges = { push: null, fire: false, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, slot: 0, last: false, use: false, style: 0, arm: null, lay: false, detonate: false };
     return c;
   }
 }
@@ -116,6 +116,8 @@ export function observe(w, pilotId, view, { maxSoldiers = 24 } = {}) {
     line_would_catch: canLine(s) ? anchorText(s, view, eye) : null,
     // your side's weapons crate: where it is, and whether use would reach it from here
     crate: hasCrates(w) && crateAt(w, side) ? (() => { const c = crateAt(w, side), b = bearing(view, eye, c); return { yaw: b.yaw, pitch: b.pitch, distance: round(s.pos.distanceTo(c)), in_reach: atCrate(w, s) }; })() : null,
+    // mines, in a battle with them: how many you carry, and the ones you laid, where and whether your signal would set them off
+    ...(w.minesOn && { mines: { carried: s.mines, laid: (w.mines || []).filter(m => m.owner === s.id).map(m => { const b = bearing(view, eye, m.pos); return { yaw: b.yaw, pitch: b.pitch, distance: round(s.pos.distanceTo(m.pos)), armed: w.time - m.t >= MINE.arm - 1e-9 }; }) } }),
     whip: s.whip ? `${round(s.whip.until - w.time)} s: your next cut cannot be absorbed or stopped. Fixed line, no jets` : null,
   };
   if (out && w.arena) you.respawn = s.respawnAt != null ? `thawing in ${round(s.respawnAt - w.time)} s` : w.sv ? 'a teammate can thaw you; everyone thaws at the end of the wave' : 'soon';
@@ -188,6 +190,8 @@ export function narrate(w, pilotId, events) {
         if (w.soldiers[e.id] === me) lines.push(e.keen ? (e.kind === 'shot' ? `Your guard sent ${who(e.by)}'s shot back along your look` : e.kind === 'cut' ? `You parried ${who(e.by)}'s cut: they are staggered` : 'Your guard knocked a thrown blade aside') : `Your guard stopped ${who(e.by)}'s ${what}, and is knocked down for 0.6 s`);
         else if (w.soldiers[e.by] === me) lines.push(e.keen && e.kind === 'cut' ? `${who(e.id)} parried your cut: you are staggered and cannot cut for 0.75 s` : `${who(e.id)}'s guard stopped your ${what}${e.keen && e.kind === 'shot' ? ' and sent it back' : ''}`); break; }
       case 'clash': if (w.soldiers[e.a] === me || w.soldiers[e.b] === me) lines.push(`Your cut met ${who(w.soldiers[e.a] === me ? e.b : e.a)}'s cut: nobody froze, you are both shoved apart`); break;
+      case 'mineLaid': if (w.soldiers[e.id] === me) lines.push(`You laid a mine: detonate sets it off from anywhere in ${MINE.arm} s. A shot or a cut sets it off too, anyone's`); break;
+      case 'mineGone': if (w.soldiers[e.owner] === me || w.soldiers[e.by] === me) lines.push(`${w.soldiers[e.owner] === me ? 'Your mine' : `${who(e.owner)}'s mine`} went off: ${e.how === 'signal' ? 'by its signal' : e.how === 'shot' ? `shot by ${w.soldiers[e.by] === me ? 'you' : who(e.by)}` : e.how === 'cut' ? `cut by ${w.soldiers[e.by] === me ? 'you' : who(e.by)}` : 'in another burst'}`); break;
       case 'throw': if (w.soldiers[e.id] === me) lines.push('You threw your blade. Anyone with no blade can pick it up by touching it, you included.'); break;
       case 'catch': if (w.soldiers[e.id] === me) lines.push(e.keep ? 'You caught a thrown blade with your free hands: it is yours' : 'You knocked a thrown blade aside with your free hands'); else if (w.soldiers[e.by] === me) lines.push(`${who(e.id)} caught your thrown blade`); break;
       case 'bladehit': if (w.soldiers[e.by] === me) lines.push(`Your thrown blade hit ${who(e.id)} in the ${e.part}${e.froze ? '' : ': absorbed'}`); else if (w.soldiers[e.id] === me) lines.push(`A thrown blade hit you: ${e.part}`); break;

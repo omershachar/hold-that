@@ -302,6 +302,9 @@ export const MG = { top: 40, reach: 3, seat: 1.07, muzzle: 1.9, back: 0.7, cd: 0
 // keep: the share of its speed it keeps after a bounce; thud: m/s into a surface under which a bounce is not worth an event.
 // r: metres from the burst to a suit's surface within which it freezes the part facing it; lock: within this the whole suit is locked
 export const GRENADE = { speed: 24, mass: 2, cd: 0.6, fuse: 2, arm: 0.5, size: 0.15, keep: 0.6, thud: 2, r: 4, lock: 1.6 };
+// The mine (mine.js; a battle's `mines` setting, off unless chosen). carry: how many a suit has, laid ones still in the room counted. arm: seconds after it is laid before its layer's signal sets it off
+// (a shot or a cut sets it off at once). size: its radius against a shot or a blade (m), and how far off the surface it sits. r, lock: its burst, as a grenade's (GRENADE.r, GRENADE.lock)
+export const MINE = { carry: 2, arm: 1, size: 0.2, r: 4, lock: 1.6 };
 /* The star (createWorld's `star`; the showreel, showreel.js): one bot of one side that fights above its level, with every weapon. Off unless the world is made with it, and a world without it is as it ever was.
    side, idx, arms: whose it is, its place in its toon, and the loadout it carries (weapons.STAR_LOADOUTS: rifle, gun, blade, grenades) unless the world says.
    acc: its aim (aiAim's accuracy, whatever the mode); still: the share of a target's speed its aim forgives. cd: seconds between its rifle shots, base and random (the bolt still waits); with the gun it fires every think.
