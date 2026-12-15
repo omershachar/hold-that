@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { L, H, HX, HY, R, EYE, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize, ARC, GRAV } from '../sim/constants.js';
 import { pilotParts, pilotMaterials, scarfWind, streakOf, gasLeft, rangeMark, PILOT, SUIT as PILOT_SUIT } from './pilot.js';
 import { bladePoseAt, swordOf, LAB, GRENADE, HOLD, AMMO, changeAt, changePlan, magThrow } from '../sim/index.js';
+import { loadGuns } from './gunmodel.js';
 import { changePose, newPose, litRounds, magTone } from './magpose.js';
 import { gripPoint, fpGrip } from './handgrip.js';
 import { makeWatch, WATCH_AT } from './wristdraw.js';
@@ -918,16 +919,17 @@ let vmNadeOne = null; // (the one grenade in the fist, without the clip: what a 
 /* magazines: a dark box with a lit window down each side that shows how many rounds are in it, as high as it is full; amber when few are left, a dull red edge when none are. MAG: for each firearm its width,
    length (down out of the weapon) and depth (m), where it goes in (the weapon's own frame) and how far it leans forward. One is in the weapon in your hands, one more (vmMagHand) is the one your hand carries
    through a change; a loose one in the room and the one in another suit's gun are the same shape */
-const MAG_KINDS = ['gun', 'm24'], MAG = { gun: { w: 0.05, len: 0.2, d: 0.085, at: V3(0, -0.06, -0.1), lean: 0.14 }, m24: { w: 0.042, len: 0.12, d: 0.12, at: V3(0, -0.045, -0.13), lean: 0 } };
+const MAG_KINDS = ['gun', 'm24'], MAG = { gun: { w: 0.036, len: 0.2, d: 0.058, at: V3(0, -0.07, -0.137), lean: 0.1 }, m24: { w: 0.026, len: 0.155, d: 0.14, at: V3(0, -0.025, -0.1), lean: 0 } };
+let GUNS = null; const magsMade = []; // the models (gunmodel.js) once they are here, and the magazines made of boxes before that
 const MAG_LIT = { ok: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.55, 1.5, 2.1) }), low: new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.15, 0.2) }), none: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 0.08, 0.04) }) };
 const magShell = new THREE.MeshStandardMaterial({ color: 0x59646d, roughness: 0.5, metalness: 0.5, emissive: 0x0d1113 }), magLip = new THREE.MeshStandardMaterial({ color: 0xb59a5a, roughness: 0.4, metalness: 0.7, emissive: 0x2a2210 }), magWell = new THREE.MeshBasicMaterial({ color: 0x06090b }), vmMags = {};
 function makeMag(kind) {
   const M = MAG[kind], g = new THREE.Group(), add = (w, h, d, x, y, z, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); g.add(m); return m; };
-  add(M.w, M.len, M.d, 0, -M.len / 2, 0, magShell); add(M.w * 1.16, 0.016, M.d * 1.1, 0, -M.len + 0.004, 0, magShell); add(M.w * 0.8, 0.012, M.d * 0.7, 0, 0.004, 0, magLip);
+  if (GUNS) g.add(new THREE.Mesh(GUNS[kind].mag, GUNS[kind].mat)); else g.userData.boxes = [add(M.w, M.len, M.d, 0, -M.len / 2, 0, magShell), add(M.w * 1.16, 0.016, M.d * 1.1, 0, -M.len + 0.004, 0, magShell), add(M.w * 0.8, 0.012, M.d * 0.7, 0, 0.004, 0, magLip)];
   add(M.w * 1.04, M.len * 0.78, M.d * 0.42, 0, -M.len * 0.5, 0.004, magWell); const lit = add(M.w * 1.1, 1, M.d * 0.3, 0, 0, 0.004, MAG_LIT.ok);
   // (the window on the side that faces the one who holds it)
   add(M.w * 0.6, M.len * 0.78, 0.004, 0, -M.len * 0.5, M.d / 2 + 0.001, magWell); const back = add(M.w * 0.42, 1, 0.006, 0, 0, M.d / 2 + 0.003, MAG_LIT.ok);
-  g.name = 'mag'; g.userData = { kind, lit: [lit, back], n: -1 }; fillMag(g, kind, AMMO[kind].mag); return g;
+  g.name = 'mag'; Object.assign(g.userData, { kind, lit: [lit, back], n: -1 }); if (!GUNS) magsMade.push(g); fillMag(g, kind, AMMO[kind].mag); return g;
 }
 // how many rounds it shows
 function fillMag(g, kind, n) {
@@ -975,7 +977,7 @@ const NADE_LAMP = new THREE.Color(0.75, 1.9, 2.6), vmNadeLamp = new THREE.Mesh(n
   for (let i = 0; i < 3; i++) vmSpares.push(ball(0.05, -0.16 - i * 0.11, -0.09, 0.04, vmNade));
   vmMags.gun = makeMag('gun'); vmMags.m24 = makeMag('m24'); vmFlash.add(vmMags.gun); vmRifle.add(vmMags.m24); for (const k of MAG_KINDS) seatMag(vmMags[k], k);
   // the counter: a small lit screen on the back of the receiver, facing your eye; on the M24 on a bracket beside the scope
-  for (const [k, parent, w, h, x, y, z, rx] of [['gun', vmFlash, 0.074, 0.056, 0, 0.028, 0.2125, 0], ['m24', vmRifle, 0.074, 0.056, -0.072, 0.1, 0.1, -0.1]]) {
+  for (const [k, parent, w, h, x, y, z, rx] of [['gun', vmFlash, 0.066, 0.05, 0, 0.094, 0.03, -0.25], ['m24', vmRifle, 0.066, 0.05, -0.058, 0.045, 0.02, -0.15]]) {
     const back = new THREE.Mesh(new THREE.BoxGeometry(w + 0.01, h + 0.01, 0.012), dark); back.position.set(x, y, z - 0.0065); back.rotation.x = rx; back.name = 'count'; parent.add(back);
     const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), vmCountMat); face.position.set(x, y, z + 0.001); face.rotation.x = rx; face.name = 'count'; parent.add(face); }
   vmRifle.visible = vmNade.visible = false; vmGun.add(vmFlash, vmRifle, vmNade);
@@ -1127,7 +1129,7 @@ export function updateViewModel(o, dt) {
   // o.scoped: the eye is at the scope, and the hands are out of the picture
   vmGun.visible = !o.zombie && !o.out && !o.frozen && !o.scoped && (o.hand === 'gun' || o.hand === 'm24' || o.hand === 'grenade');
   vmFlash.visible = o.hand === 'gun'; vmRifle.visible = o.hand === 'm24'; vmNade.visible = o.hand === 'grenade';
-  if (vmRifle.visible) { const w = 1 - (o.bolt || 0), lift = w <= 0 || w >= 1 ? 0 : Math.min(1, w / 0.15, (1 - w) / 0.15), back = w < 0.2 || w > 0.8 ? 0 : Math.sin(Math.PI * (w - 0.2) / 0.6); vmBolt.rotation.z = lift * 1.1; vmBolt.position.z = 0.14 + back * 0.1; }
+  if (vmRifle.visible) { const w = 1 - (o.bolt || 0), lift = w <= 0 || w >= 1 ? 0 : Math.min(1, w / 0.15, (1 - w) / 0.15), back = w < 0.2 || w > 0.8 ? 0 : Math.sin(Math.PI * (w - 0.2) / 0.6); vmBolt.rotation.z = lift * 1.1; vmBolt.position.z = vmBoltZ + back * 0.1; }
   if (vmNade.visible) { const spare = Math.max(0, (o.grenades || 0) - 1); for (let i = 0; i < vmSpares.length; i++) vmSpares[i].visible = i < spare; vmNadeLamp.material.color.copy(NADE_LAMP).multiplyScalar(0.75 + 0.25 * Math.sin(t * 3)); }
   // on the machine gun none of this is drawn but the arm with the watch, while it is up
   if (o.mounted) vmGun.visible = vmRight.visible = vmBlade.visible = vmFlag.visible = false;
@@ -1471,7 +1473,7 @@ function unseen(s, pos, cos) {
 }
 /* the magazines on the other suits: the one in the gun, the one in the hand through a change, and the spares on the belt, each a dark box with its lit window, so you see who is changing and who is nearly out.
    Two meshes for all of them. A world without magazines draws every gun with a full one and nothing on the belt */
-const MAG_TP = MAX_SOLDIERS * 5, magBox = instanced(magShell, MAG_TP), magWin = instanced(new THREE.MeshBasicMaterial({ color: 0xffffff }), MAG_TP), MAG_OFF = { gun: V3(0, -0.02, 0.17), m24: V3(0, -0.005, 0.24) }, _mo = V3(), _mqy = new THREE.Quaternion(); let mg3 = 0;
+const FAR_AT = V3(0, 0.1, 0.1), FAR_SIZE = 0.8, MAG_TP = MAX_SOLDIERS * 5, magBox = instanced(magShell, MAG_TP), magWin = instanced(new THREE.MeshBasicMaterial({ color: 0xffffff }), MAG_TP), MAG_OFF = { gun: V3(0, 0.04, 0.21), m24: V3(0, 0.08, 0.18) }, _mo = V3(), _mqy = new THREE.Quaternion(); let mg3 = 0;
 function magAt(kind, n, pos, q, sc) {
   if (mg3 >= MAG_TP) return; const M = MAG[kind], len = M.len * 0.9, f = clamp(n / AMMO[kind].mag, 0, 1); _mo.set(0, -len / 2, 0).multiplyScalar(sc).applyQuaternion(q).add(pos); magBox.setMatrixAt(mg3, _m4.compose(_mo, q, _s.set(M.w * sc, len * sc, M.d * sc)));
   const h = Math.max(0.02, len * 0.8 * f); _mo.set(0, -len * 0.9 + h / 2, 0).multiplyScalar(sc).applyQuaternion(q).add(pos); magWin.setMatrixAt(mg3, _m4.compose(_mo, q, _s.set(M.w * 1.15 * sc, h * sc, M.d * 0.4 * sc))); magWin.setColorAt(mg3++, MAG_LIT[magTone(kind, n)].color);
@@ -1489,6 +1491,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   const list = world.soldiers, n = list.length, now = performance.now(), slate = world.round; let fi = 0, bi = 0, od = 0, ol = 0, wi = 0, we = 0, mi = 0; ai = 0; sn = 0;
   bladeLen = swordOf(world); longSword = world.gravity > 0; drawTick = world.tick; saberLook(longSword);
   const pl = world.gravity > 0 && !slate, op = opMap && !(world.gravity > 0); pilotLook(pl, GFX.level === 0, op); kl = kb = 0; if (op) for (const k in KIT_ON) KIT[k].count = n; if (pl) { PM.uTime.value = now / 1000; camera.getWorldPosition(_camW); camera.getWorldQuaternion(_camQ); } // a room with gravity: the pilots (pilot.js)
+  farN.gun = farN.m24 = 0;
   for (const k of ALL) partMeshes[k].count = n;
   partMeshes.edge2.count = partMeshes.hilt2.count = world.twin ? n : 0;
   const spin = now / 700, ease = 1 - Math.exp(-dt * 14), g = world.gravity || 0; drawFrame++;
@@ -1631,6 +1634,8 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
           const B = op ? BACK_OP : BACK_SUIT; partMeshes.hilt.setMatrixAt(i, boneMatrix(pos, q, B[0], B[1], 0.05, 0.05, sc));
           partMeshes.sheath.setMatrixAt(i, boneMatrix(pos, q, B[1], B[2], 0.05, 0.12, sc)); partMeshes.edge.setMatrixAt(i, HIDE); if (s.whip && we < 32) whipEdge.setMatrixAt(we++, boneMatrix(pos, q, B[1], B[2], 0.1, 0.2, sc));
         } else { partMeshes.hilt.setMatrixAt(i, HIDE); partMeshes.edge.setMatrixAt(i, HIDE); partMeshes.sheath.setMatrixAt(i, HIDE); }
+      } else if (!s.zombie && farGuns[s.hand]) { // the model, its grip in the glove
+        _v3.copy(FAR_AT).add(_hd).multiplyScalar(sc).applyQuaternion(q).add(pos); farGuns[s.hand].setMatrixAt(farN[s.hand]++, _m4.compose(_v3, q, _s.setScalar(FAR_SIZE * sc))); partMeshes.gun.setMatrixAt(i, HIDE);
       } else if (!s.zombie && s.hand === 'gun') { // the gun in the right glove, pointing where the body faces
         _v3.set(0, 0.03, 0.2).add(_hd).multiplyScalar(sc).applyQuaternion(q).add(pos); _s.set(0.08, 0.1, 0.5); _m4.compose(_v3, q, _s); partMeshes.gun.setMatrixAt(i, _m4);
       } else if (!s.zombie && s.hand === 'm24') { // the M24: twice the flash gun's length and half as thick, so a sniper is told from across the room
@@ -1676,6 +1681,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
     if (hide) vmGlowMat.uniforms.uColor.value.copy(colorOf(hide.army)).multiplyScalar(labOn ? 0.9 : 1.5);
   }
   saberGlow.count = gn; saberGlow.visible = gn > 0; saberGlow.instanceMatrix.needsUpdate = true; if (saberGlow.instanceColor) saberGlow.instanceColor.needsUpdate = true;
+  for (const k of MAG_KINDS) if (farGuns[k]) { farGuns[k].count = farN[k]; farGuns[k].instanceMatrix.needsUpdate = true; }
   magBox.count = magWin.count = mg3; magBox.instanceMatrix.needsUpdate = magWin.instanceMatrix.needsUpdate = true; if (magWin.instanceColor) magWin.instanceColor.needsUpdate = true;
   for (const k of ALL) { partMeshes[k].instanceMatrix.needsUpdate = true; if (partMeshes[k].instanceColor) partMeshes[k].instanceColor.needsUpdate = true; }
   if (pl) for (const k in pilotInst) { pilotInst[k].iWind.needsUpdate = pilotInst[k].iFx.needsUpdate = true; }
@@ -1853,6 +1859,18 @@ export function magLeft(s, kind, n, l, mine) {
   if (l > 0) { magFly.set(l, { p: _mfp.clone(), q: _mfq.clone(), v: magThrow(s, V3()).add(s.vel), t: performance.now() }); return; }
   const h = husks[huskN % husks.length]; h.on = true; h.kind = kind; h.p.copy(_mfp); h.q.copy(_mfq); magThrow(s, h.v).add(s.vel); h.t = 0; h.id = ++huskN;
 }
+// the models are here: they take the boxes' place in your hands, on the other soldiers, loose in the room and as magazines. What was drawn of boxes stays if they cannot be had
+let vmBoltZ = 0.14; // where the M24's bolt rests: on the model it is further forward
+const farGuns = { gun: null, m24: null }, farN = { gun: 0, m24: 0 };
+loadGuns(renderer).then(G => {
+  GUNS = G; for (const [kind, parent] of [['gun', vmFlash], ['m24', vmRifle]]) {
+    for (const c of parent.children) if (c.name !== 'mag' && c.name !== 'count' && c !== vmLamp && c !== vmBolt) c.visible = false;
+    const m = new THREE.Mesh(G[kind].gun, G[kind].mat); m.name = 'model'; parent.add(m);
+    const far = G[kind].far.clone().rotateY(Math.PI); farGuns[kind] = instanced(G[kind].mat, MAX_SOLDIERS, far); }
+  vmBoltZ = 0.0; vmBolt.position.set(0.004, 0.022, vmBoltZ); vmBolt.scale.setScalar(0.75); vmLamp.scale.setScalar(0.5); vmLamp.position.set(0, 0.049, -0.572);
+  for (const g of magsMade) { for (const b of g.userData.boxes) g.remove(b); g.add(new THREE.Mesh(G[g.userData.kind].mag, G[g.userData.kind].mat)); }
+  for (const k of looseKinds) { for (const g of loosePool[k]) scene.remove(g); loosePool[k].length = 0; }
+}).catch(e => dlog('guns', { error: String(e) }));
 const magShown = (kind, n) => { const g = looseTake(kind === 'm24' ? 'm24mag' : 'gunmag'); fillMag(g.userData.mag, kind, n); g.visible = true; return g; };
 // its turning over starts from the way it left the weapon
 function magTurn(g, id, t, q) { tumble(id, t, _mfq); tumble(id, 0, g.quaternion).invert(); g.quaternion.premultiply(_mfq).multiply(q); }
