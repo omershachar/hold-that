@@ -288,7 +288,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   // the arena: the menu, every mode on either side boots and runs, and the blade cuts and throws from the keyboard
   await B(page, () => __holdthat.toTitle()); await wait(300); await page.click('#title #modesBtn'); await page.click('#modes #modeCards [data-v="tdm"]');
   const modeCount = Object.keys(MODES).length;
-  check('Modes: a card for every mode in the rules beside the Hull and the armies, and a fight has a side to pick', await B(page, n => !document.getElementById('modes').hidden && document.querySelectorAll('#modes #modeCards [data-v]').length === n + 2 && document.querySelectorAll('#modes #modesSide button').length === 2, modeCount), modeCount);
+  check('Modes: a card for every mode in the rules beside the Hull and the armies, and a fight has a side to pick', await B(page, n => !document.getElementById('modes').hidden && document.querySelectorAll('#modes #modeCards [data-v]').length === n + 3 && document.querySelectorAll('#modes #modesSide button').length === 2, modeCount), modeCount);
   await page.click('#modes #modeCards [data-v="survival"]');
   check('Dead Orbit offers Survivors or the Drift', await B(page, () => document.querySelector('#modes #modesSide').textContent.includes('The Drift')));
   await page.click('#modes ' + ARMY); await page.click('#modes #modesBack');
