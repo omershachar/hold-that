@@ -1021,9 +1021,10 @@ const VM_BLADE_LONG = V3(0.55, 0.35, 0.5); // the same with gravity, where it is
 const vmBlade = vmSword(vmLeft); vmBlade.rotation.set(VM_BLADE.x, VM_BLADE.y, VM_BLADE.z);
 // the right hand's sword, where a soldier carries two (a room with gravity): hidden everywhere else
 const vmBlade2 = vmSword(vmRight); vmBlade2.visible = false;
-const vmFlag = new THREE.Group(); vmLeft.add(vmFlag);
+// the carried flag in your own hand: the pole leans out to the left and the cloth flies on its far side, so the flag stays in the corner of the view and the middle is clear
+const vmFlag = new THREE.Group(); vmLeft.add(vmFlag); vmFlag.rotation.z = 0.4;
 { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.9, 6), hiltMat); p.position.y = 0.35; vmFlag.add(p);
-  const c = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.32), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); c.position.set(0.25, 0.65, 0); vmFlag.add(c); vmFlag.userData.cloth = c; }
+  const c = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.27), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); c.position.set(-0.21, 0.66, 0); vmFlag.add(c); vmFlag.userData.cloth = c; }
 // first-person arms, driven from the pilot's state: o = { blade, carry, flagColor, zombie, frozen, grab, crawl, hold, guard, reach, slashT, throwT, out }
 // reach: handcue.js's grab state. 'reach' or 'near': the free hand goes out open in front of you ('near' half shut). The guard comes before the grip: on a wall with the guard up the blade stands across the view and the other hand holds on
 const VM_REST = { p: V3(-0.3, -0.31, -0.62), r: V3(0.12, 0.15, 0.35) };
@@ -1875,14 +1876,15 @@ export function setStarMark(s, color = null, cam = null, dt = 0, world = null) {
 }
 
 /* capture-the-flag: a flag on a pole, a cloth that ripples, a ring where it lives */
+const FLAG_GLOW = 18;
 const flagVis = [0, 1].map(side => {
   const g = new THREE.Group(); g.visible = false; scene.add(g);
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.8, 8), new THREE.MeshStandardMaterial({ color: 0xc9d2d8, metalness: 0.8, roughness: 0.3 })); g.add(pole);
   const geo = new THREE.PlaneGeometry(1.1, 0.7, 12, 6); geo.translate(0.55, 0.5, 0);
   const cloth = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, emissiveIntensity: 0.9, roughness: 0.8 })); g.add(cloth);
-  const glow = new THREE.PointLight(0xffffff, 18, 14, 1.6); glow.position.y = 0.4; g.add(glow);
+  const glow = new THREE.PointLight(0xffffff, FLAG_GLOW, 14, 1.6); glow.position.y = 0.4; g.add(glow);
   const home = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.06, 8, 48), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.7 })); home.visible = false; scene.add(home);
-  return { g, cloth, glow, home, base: geo.attributes.position.array.slice() };
+  return { g, pole, cloth, glow, home, base: geo.attributes.position.array.slice() };
 });
 export function setFlags(world, colors) {
   flagVis.forEach((v, i) => { const on = !!world.flags; v.g.visible = v.home.visible = on; if (!on) return;
@@ -1901,11 +1903,15 @@ export function warmScene(cam, flags = false) {
   renderer.setRenderTarget(was); flagVis.forEach((v, n) => { v.g.visible = vis[n][0]; v.home.visible = vis[n][1]; });
   return Promise.resolve(p).then(() => true, () => false);
 }
-export function renderFlags(world) {
+// own: the soldier whose eyes the camera is. The flag he carries is the one in his first-person hand; the one in the room, with its lamp, is not drawn for him: his own body is not
+// posed in his eyes, so it would sit on his eye, its cloth through the camera and its lamp lighting his own gloves and gun. Every other camera sees it on him
+export function renderFlags(world, own = null) {
   if (!world.flags) return;
   const t = performance.now() / 1000;
   world.flags.forEach((f, i) => {
     const v = flagVis[i], c = f.carrier;
+    // (the lamp stays in the scene at no light at all: a lamp taken away changes the number of lamps, and every lit material would be built again at the pickup)
+    const mine = f.state === 'carried' && !!c && c === own; v.pole.visible = v.cloth.visible = !mine; v.glow.intensity = mine ? 0 : FLAG_GLOW;
     if (f.state === 'carried' && c) { v.g.position.copy(c.handL || c.pos); v.g.quaternion.copy(c.rq || c.q); }
     else { v.g.position.copy(f.pos); if (f.state === 'home') v.g.quaternion.setFromAxisAngle(Y_AXIS, t * 0.6); else v.g.quaternion.setFromAxisAngle(_ax.set(0.3, 1, 0.2).normalize(), t * 2.2); }
     // the cloth ripples, more the faster the flag moves
