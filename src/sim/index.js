@@ -5,7 +5,7 @@ export { createWorld, setCommand, sanitizeCommand, setPilotConnected, addPilot, 
 export { LOADOUTS, DEV_LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, SLOTS, nextWeapon, lastWeapon, carries, stow, isTwin, firearmOf, grenadesOf, MIXED, isMixed, armsOf, loadoutOf, dealOf, BARE, kitOf, setKit } from './weapons.js';
 export { ammoOn, sparesOf, capOf, roundsOf, dryOf, magOffer, magNear, magThrow, changePlan, changeAt, AMMO_KINDS } from './ammo.js';
 export { looseNear, lootNear, lootable, canPick } from './loose.js';
-export { hasCrates, crateAt, atCrate, isBare, issuedTo, missing, canReclaim } from './crate.js';
+export { hasCrates, crateAt, atCrate, isBare, issuedTo, missing, short, canReclaim } from './crate.js';
 export { nearestSurface, turnOwn, overGate, holdAngular, grabBody, releaseBody, rayAABB, rayEnv, sweepEnv, blockingStar, tether, pushDir, pushExit, isKick, legsExit, nearestStar, los, bodyInReach, canLetGo, pushShare, anchored, BODY_REACH, CATCH_SPEED } from './physics.js';
 export { cutTarget, armedBody, seatBlade, bladePose, bladePoseAt, arcAngle, arcTicks } from './blade.js';
 export { makeGuns, canMount, gunInReach, aimGun } from './mg.js';
