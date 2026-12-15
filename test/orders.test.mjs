@@ -71,3 +71,10 @@ test('a bot on a machine gun gets off it when its player gives its toon an order
   assert.equal(b.mount, null, 'it got off for the order'); run(w, 3, () => cmd(w, {}));
   assert.ok(bots.filter(x => x.toon === 0).every(x => x.mount == null), 'and none of its toon went back for it');
 });
+
+test('a bot sent to hold a star that finds itself drifting away from it turns back on its jets and reaches it', () => {
+  const { w, a, mid, order } = drill({ still: true }); order('hold', 0); const b = a.toons[0].find(x => x.pilot == null);
+  const away = b.pos.clone().sub(mid.c).setLength(1); b.pos.copy(mid.c).addScaledVector(away, 20); b.vel.copy(away).multiplyScalar(2.5); b.contact = null; b.grab = false; b.ai.think = 0;
+  let on = false; run(w, 15, () => { cmd(w, {}); if (b.contact && b.contact.star === mid) on = true; });
+  assert.ok(on, `it reached the star (${b.pos.distanceTo(mid.c).toFixed(0)} m from it at the end)`);
+});

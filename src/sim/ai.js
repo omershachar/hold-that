@@ -173,6 +173,7 @@ function botTrim(s, dt) {
     _k.multiplyScalar(sp);
   } else if ((W.swing || TUNE.swing > 0) && backIn(s, t)) _k.multiplyScalar(BOT_SWING.approach).add(t.vel); // (backIn leaves the way to them in _k)
   else if (s.ai.jet && sp < STALL && (sp < 1.5 || s.ai.jetDir.dot(s.vel) >= 0)) _k.copy(s.ai.jetDir).multiplyScalar(STALL); // speeds up a slow flight; it does not spend the tanks braking one that went past
+  else if (s.ai.jet && s.ai.on && sp < STALL) _k.copy(s.ai.jetDir).multiplyScalar(STALL); // unless a player sent it to a star: then a slow drift past it is turned back toward it, on what the tanks have. (A fast flight kicks round by the stars it meets: flyOn)
   else return;
   _k.sub(s.vel); const need = _k.length(); if (need < 1e-3) return;
   // jets fire along the look and across it, so a bot looks the way it wants to go
