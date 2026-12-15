@@ -911,7 +911,7 @@ export const viewModel = new THREE.Group(); camera.add(viewModel);
 // the hands and what they hold, on a group of their own inside the view model: it lags a fast turn, bobs with the walk and kicks on a hit (swayViewModel), and a resize leaves it alone
 const vmRig = new THREE.Group(); viewModel.add(vmRig);
 export function swayViewModel(x, y, z, rx, ry, rz) { vmRig.position.set(x, y, z); vmRig.rotation.set(rx, ry, rz); }
-export const vmGun = new THREE.Group();
+export const vmGun = new THREE.Group(); vmGun.name = 'vmGun'; // (by name: the browser checks find it, wherever the rig puts it)
 export const vmLamp = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.02), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 1.4, 2.0) }));
 // what the right glove holds, all on vmGun (main.js moves it): the flash gun (vmFlash), the M24 (vmRifle) or a grenade (vmNade). updateViewModel shows the one in hand
 const vmFlash = new THREE.Group(), vmRifle = new THREE.Group(), vmNade = new THREE.Group(), vmBolt = new THREE.Group(), vmSpares = [];
@@ -1862,7 +1862,9 @@ export function magLeft(s, kind, n, l, mine) {
 // the models are here: they take the boxes' place in your hands, on the other soldiers, loose in the room and as magazines. What was drawn of boxes stays if they cannot be had
 let vmBoltZ = 0.14; // where the M24's bolt rests: on the model it is further forward
 const farGuns = { gun: null, m24: null }, farN = { gun: 0, m24: 0 };
-loadGuns(renderer).then(G => {
+/* Loaded once the title's battle is on the screen (startGuns, from main.js), or when play begins if it never is: building their reflections draws some thirty times into the renderer, and done as the page
+   loads it came before the menu was painted (e2e-flow's showreel check) */
+let gunsAsked = false; export function startGuns() { if (gunsAsked) return; gunsAsked = true; loadGuns(renderer).then(G => {
   GUNS = G; for (const [kind, parent] of [['gun', vmFlash], ['m24', vmRifle]]) {
     for (const c of parent.children) if (c.name !== 'mag' && c.name !== 'count' && c !== vmLamp && c !== vmBolt) c.visible = false;
     const m = new THREE.Mesh(G[kind].gun, G[kind].mat); m.name = 'model'; parent.add(m);
@@ -1870,7 +1872,7 @@ loadGuns(renderer).then(G => {
   vmBoltZ = 0.0; vmBolt.position.set(0.004, 0.022, vmBoltZ); vmBolt.scale.setScalar(0.75); vmLamp.scale.setScalar(0.5); vmLamp.position.set(0, 0.049, -0.572);
   for (const g of magsMade) { for (const b of g.userData.boxes) g.remove(b); g.add(new THREE.Mesh(G[g.userData.kind].mag, G[g.userData.kind].mat)); }
   for (const k of looseKinds) { for (const g of loosePool[k]) scene.remove(g); loosePool[k].length = 0; }
-}).catch(e => dlog('guns', { error: String(e) }));
+}).catch(e => dlog('guns', { error: String(e) })); }
 const magShown = (kind, n) => { const g = looseTake(kind === 'm24' ? 'm24mag' : 'gunmag'); fillMag(g.userData.mag, kind, n); g.visible = true; return g; };
 // its turning over starts from the way it left the weapon
 function magTurn(g, id, t, q) { tumble(id, t, _mfq); tumble(id, 0, g.quaternion).invert(); g.quaternion.premultiply(_mfq).multiply(q); }
