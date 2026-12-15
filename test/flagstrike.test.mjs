@@ -1,7 +1,7 @@
 // The flag carrier's strike, a delayed action (src/sim/windup.js): the slash key while carrying raises the flag, and the blow lands FLAG_STRIKE.windup later.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, drainEvents, freezePart, bind, STEP, EYE, BLADE, ARC, FLAG_STRIKE, V3 } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, drainEvents, freezePart, bind, stateHash, flagStrike, STEP, EYE, BLADE, ARC, FLAG_STRIKE, V3 } from '../src/sim/index.js';
 import { createMirror, applySnapshot, encodeSnapshot, worldConfig } from '../src/net/protocol.js';
 import { stillBots } from './helpers.mjs';
 
@@ -81,4 +81,61 @@ test('A mirror sees the carrier\'s wind-up from the snapshot, and loses it when 
   assert.deepEqual({ ...m.soldiers[me.id].windup, dir: null }, { ...me.windup, dir: null }); assert.ok(m.soldiers[me.id].windup.dir.every((v, i) => Math.abs(v - me.windup.dir[i]) < 1e-3));
   for (let i = 1; i <= WIND; i++) step(w); applySnapshot(m, JSON.parse(JSON.stringify(encodeSnapshot(w))), 0.6);
   assert.equal(m.soldiers[me.id].windup, null); assert.ok(!('windups' in encodeSnapshot(w)), 'nobody winding up, no field');
+});
+
+// two carriers face to face in a versus capture the flag: pilot 0 (side 0) and pilot 1 (side 1) each holding the other's flag; `flip` swaps which of them stands where
+function twoCarriers(flip) {
+  const w = stillBots(createWorld({ battle: 'ctf', versus: true, seats: [0, 1], map: 'steel', seed: 3 })); bind(w);
+  const [a, b] = w.pilots.map(p => p.soldier);
+  a.pos.copy(w.flags[1].home); b.pos.copy(w.flags[0].home); for (const s of [a, b]) { s.grab = false; s.contact = null; } step(w);
+  assert.equal(w.flags[1].carrier, a); assert.equal(w.flags[0].carrier, b);
+  for (const s of w.soldiers) if (s !== a && s !== b) s.pos.set(40 + s.id * 3, 50, 0);
+  const [here, there] = flip ? [b, a] : [a, b]; here.pos.set(0, 30, 0); there.pos.set(0, 30, -2.4);
+  for (const s of [a, b]) { s.vel.set(0, 0, 0); s.spin.set(0, 0, 0); s.grab = false; s.contact = null; s.shieldT = -1; s.slashCd = 0; }
+  drainEvents(w); return { w, here, there };
+}
+
+test('Two carriers who strike each other on the same tick both land, whichever has the lower id', () => {
+  const seen = [false, true].map(flip => {
+    const { w, here, there } = twoCarriers(flip), aims = new Map([[here, lookAt(here, there)], [there, lookAt(there, here)]]);
+    for (const s of [here, there]) setCommand(w, s.pilot, Object.assign(emptyCommand(), { aim: aims.get(s), slash: true }));
+    step(w); for (const s of [here, there]) setCommand(w, s.pilot, Object.assign(emptyCommand(), { aim: aims.get(s) }));
+    assert.ok(here.windup && there.windup, 'both flags raised');
+    for (let i = 1; i <= WIND; i++) step(w);
+    const ev = drainEvents(w), hits = ev.filter(e => e.type === 'slash' && e.act === 'flag');
+    assert.equal(hits.length, 2, ev.map(e => e.type).join()); assert.ok(!ev.some(e => e.type === 'strikeCancel'), 'neither strike was called off');
+    return [here, there].map(s => ({ reels: s.staggerT > w.time, vz: +s.vel.z.toFixed(6) }));
+  });
+  assert.ok(seen[0].every(r => r.reels), 'both reel'); assert.deepEqual(seen[1], seen[0]);
+});
+
+test('A carrier who captures during his wind-up loses the strike', () => {
+  const { w, me, foe } = carrier(), aim = lookAt(me, foe);
+  press(w, aim); me.pos.copy(w.flags[me.army.side].home); step(w); step(w);
+  for (let i = 0; i < WIND; i++) { foe.pos.copy(me.pos).addScaledVector(V3().fromArray(aim), 2.4); step(w); }
+  const ev = drainEvents(w); assert.ok(ev.some(e => e.type === 'flag' && e.what === 'captured'), 'he captured');
+  assert.ok(ev.some(e => e.type === 'strikeCancel'), 'the strike was called off'); assert.ok(!ev.some(e => e.type === 'slash'), 'nothing swung'); assert.equal(me.windup, null);
+});
+
+test('A frozen suit in the way of the flag takes the blow as it takes a cut, and the foe behind it is not reached', () => {
+  const { w, me, foe } = carrier({ gap: 4 }), aim = lookAt(me, foe), ice = w.soldiers.find(s => s !== me && s !== foe);
+  ice.pos.set(0, 30, -2); ice.vel.set(0, 0, 0); freezePart(ice, 'torso', foe); drainEvents(w);
+  press(w, aim); for (let i = 1; i <= WIND; i++) step(w);
+  const ev = drainEvents(w), sw = ev.find(e => e.type === 'slash' && e.act === 'flag');
+  assert.equal(sw.hit, ice.id); assert.ok(ev.some(e => e.type === 'absorb' && e.id === ice.id)); assert.ok(foe.staggerT < w.time, 'the foe behind does not reel');
+});
+
+test('A battle with a flag strike replays to the same state hash from its seed and its commands', () => {
+  const play = () => {
+    const { w, me, foe } = carrier(), aim = lookAt(me, foe); for (const a of w.armies) a.inert = false;
+    for (let i = 0; i < 90; i++) { cmd(w, { aim, slash: i === 3 || i === 60, move: i % 20 < 10 ? [0, 1] : [0, 0] }); step(w); }
+    return { hash: stateHash(w), ev: drainEvents(w).map(e => e.type) };
+  };
+  const one = play(), two = play();
+  assert.ok(one.ev.includes('strikeWindup') && one.ev.includes('slash'), one.ev.join()); assert.equal(two.hash, one.hash);
+});
+
+test('flagStrike reads the world it is given, not the one stepped last', () => {
+  const { w, me, foe } = carrier(), aim = lookAt(me, foe); carrier({ gap: 30 });
+  const r = flagStrike(w, me, V3().fromArray(aim)); assert.equal(r.hit, foe);
 });
