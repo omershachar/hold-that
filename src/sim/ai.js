@@ -20,7 +20,9 @@ import { gridOf, near } from './grid.js';
 const _lineNear = [];
 
 const _v = V3(), _v2 = V3(), _wp = V3(), _wd = V3(), _k = V3(), _kd = V3(), _kn = V3();
-const LOOT_SEEK = 14, LOOT_SEEK_DRILL = 5; // how far a bot with no blade will go out of its way for a frozen body's; in a drill it has orders to keep
+const LOOT_SEEK = 14, LOOT_SEEK_DRILL = 5;
+// a bot of a toon a player commands (toonGoal): its order comes before what it would do for itself
+const underOrders = s => s.army.commander === 'human' && !W.arena && W.star !== s.id && !!s.army.orders; // how far a bot with no blade will go out of its way for a frozen body's; in a drill it has orders to keep
 // the room against the 120 m one these ranges were tuned in. A gun does not reach further in a bigger room: what scales is how far a commander and its toons look and travel
 const roomK = () => H / 60;
 
@@ -138,7 +140,8 @@ function foldOrKick(s, goal, d, arrive) {
 }
 // thinking is too slow for a hand on a star at speed: let go the moment the run points the right way
 function swingStep(s) {
-  const c0 = s.ai.cmd, sw = s.swing, g = s.ai.goal; if (!sw.seen) { sw.seen = true; sw.best = -1; sw.close = Infinity; s.ai.chain = (s.ai.chain || 0) + 1; }
+  const c0 = s.ai.cmd, sw = s.swing, g = s.ai.goal; if (onOrdered(s)) return; // (round the star it was sent to, it keeps hold of it)
+  if (!sw.seen) { sw.seen = true; sw.best = -1; sw.close = Infinity; s.ai.chain = (s.ai.chain || 0) + 1; }
   if (!g || !flows(s) || s.pos.distanceTo(g) <= Math.max(s.ai.arrive || 0, FLOW.near)) { c0.grab = false; return; }
   const sp = s.vel.length(); if (sp < 1e-3) return;
   const c = pathDir(s, g, _kn).dot(s.vel) / sp, off = nearestSurface(s.pos, _wp, R).d; if (c > sw.best) sw.best = c; if (off < sw.close) sw.close = off;
@@ -307,14 +310,17 @@ export function faceBody(s) {
 }
 const _fu = V3(), _fq = new THREE.Quaternion();
 
+// a toon on the star it was ordered to: the order is done, and nothing about the cover point is worth leaving the star for. It goes round it by hand, or stays
+const onOrdered = s => !!(s.ai.on && s.contact && s.contact.star === s.ai.on);
 function seek(s, goal, arrive = 2.4) {
   if (!goal || s.ai.coil) return;
   const d = s.pos.distanceTo(goal);
-  if (s.absorb || s.swing) return foldOrKick(s, goal, d, arrive);
+  if (s.absorb || s.swing) return onOrdered(s) ? undefined : foldOrKick(s, goal, d, arrive);
   const c = s.ai.cmd;
   if (s.contact) {
     if (d <= arrive) { noMove(c); return; } // (holding on: settle sees to it)
     _v2.subVectors(goal, s.pos).divideScalar(d); const along = _v2.dot(s.contact.n);
+    if (onOrdered(s)) { if (s.fr.legs || along < 0.35) crawlOn(s, _v2); else noMove(c); return; }
     // flying past a surface: off this line, kick off it in passing; on it, leave it alone
     if (flows(s) && !s.grab && !s.crawl && s.vel.lengthSq() > CATCH_SPEED * CATCH_SPEED && d > (arrive < 1 ? FLOW.near : FLOW.far)) {
       if (_v2.dot(s.vel) / s.vel.length() >= FLOW.onLine) return;
@@ -373,7 +379,7 @@ export function giveOrder(army, which, kind, star, by = null) {
   const from = lead ? lead.pos : V3(0, 0, GATE_Z[army.side]);
   const toons = which === 'all' ? [0, 1, 2, 3, 4] : [which];
   for (const t of toons) {
-    const o = army.orders[t]; o.kind = kind; o.t = W.time; o.by = by ? by.id : null;
+    const o = army.orders[t]; o.kind = kind; o.t = W.time; o.by = by ? by.id : null; o.given = true;
     if (kind === 'hold') o.star = star && !star.minor ? star : nearestStar(star ? star.c : from); // a handhold is no place for a toon: the nearest real star
     if (kind === 'spread') o.stars = W.cover.slice().sort((a, b) => a.c.distanceTo(from) - b.c.distanceTo(from)).slice(0, 8);
     if (kind === 'gate') o.roles = null;
@@ -390,8 +396,13 @@ function toonGoal(s) {
     case 'follow': {
       if (!lead) break;
       // ring around the leader, in the leader's frame
-      const ang = (s.idx / 8) * Math.PI * 2; const off = V3(dcos(ang) * 4.6, dsin(ang) * 4.6, 2.5 + (s.idx % 3) * 1.2);
-      off.applyQuaternion(lead.q); s.ai.cmd.tuck = true; return { goal: lead.pos.clone().add(off), arrive: 3.5 };
+      // each toon following the same leader has a ring of its own, one outside the other: on one ring, five toons land on each other and bounce off into the room
+      let ring = 0; for (let t = 0; t < s.toon; t++) { const q = a.orders[t]; if (q.kind === 'follow' && q.by === o.by && a.toons[t].length) ring++; }
+      const r = 4.6 + ring * 2.4, ang = (s.idx / 8) * Math.PI * 2; const off = V3(dcos(ang) * r, dsin(ang) * r, 2.5 + (s.idx % 3) * 1.2);
+      off.applyQuaternion(lead.q); s.ai.cmd.tuck = true;
+      // a leader holding a surface: the ring lies along it, beside him, where they can hold on too. (In his frame, half of it would be inside the wall behind him, and nobody can stop in the air in front of it)
+      if (lead.contact) { const n = lead.contact.n; off.addScaledVector(n, -off.dot(n)); if (off.lengthSq() > 1e-6) off.setLength(r); }
+      return { goal: lead.pos.clone().add(off), arrive: 3.5 };
     }
     case 'lock': {
       // fly to the leader and grip on: the block gathers them when they are close (formation.js)
@@ -410,10 +421,11 @@ function toonGoal(s) {
       const k = s.idx; return { goal: V3((k % 2 ? 1 : -1) * (GATE_HALF + 1.8 + (k % 3) * 1.2), ((k >> 1) % 2 ? 1 : -1) * (GATE_HALF + 1.8), egz - sg * (R + 0.02)), arrive: 1.8 };
     }
   }
-  if (a.mopUp) return mopUpGoal(s);
+  if (a.mopUp && !o.given) return mopUpGoal(s); // a player's own order outranks the hunt: only the toons he has not ordered go looking
   s.ai.cmd.tuck = true;
-  if (o.kind === 'spread' && o.stars && o.stars.length) return { goal: coverPointForStar(o.stars[(s.idx + s.toon) % o.stars.length], egz, s.idx * 2), arrive: 2.2 };
-  return { goal: holdStar(s, o.star || W.cover[0], egz, s.idx), arrive: 2.2 };
+  // (star: the one it was sent to, where it then stays: seek. Only for an order a player gave: the opening posture flies as it always has)
+  if (o.kind === 'spread' && o.stars && o.stars.length) { const st = o.stars[(s.idx + s.toon) % o.stars.length]; return { goal: coverPointForStar(st, egz, s.idx * 2), arrive: 2.2, star: o.given ? st : null }; }
+  const st = o.star || W.cover[0]; return { goal: holdStar(s, st, egz, s.idx), arrive: 2.2, star: o.given ? st : null };
 }
 
 // mop-up: few enemies left and nothing frozen for a while. Toons go hunting from star to star toward the nearest drifter
@@ -804,8 +816,8 @@ function gunner(s) {
   const c = s.ai.cmd, B = MG.bot;
   if (s.mount != null) {
     const g = W.guns[s.mount], t = gunTarget(s, g); noMove(c); s.ai.goal = null; s.ai.coil = null; s.ai.gunAt = null; if (s.ai.gunOn == null) s.ai.gunOn = W.time;
-    // its turn at the gun is over: off it, whoever is in its sights, and not back for a while (the gun is one soldier's work in a fight, not the fight)
-    if (W.time - s.ai.gunOn > B.stint) { c.use = true; s.ai.gunOn = null; s.ai.gunCd = W.time + B.again; return true; }
+    // its turn at the gun is over, or a player has given its toon an order since it sat down: off it, whoever is in its sights, and not back for a while (the gun is one soldier's work in a fight, not the fight)
+    if (W.time - s.ai.gunOn > B.stint || (underOrders(s) && s.army.orders[s.toon].given && s.army.orders[s.toon].t > s.ai.gunOn)) { c.use = true; s.ai.gunOn = null; s.ai.gunCd = W.time + B.again; return true; }
     if (t) { s.ai.gunT = W.time;
       if (g.jam <= 0 && g.heat < B.hot) { const k = t.pos.distanceTo(g.muzzle) * (B.err + B.perSpeed * t.vel.length()) * Math.PI / 180; (s.ai.gunErr || (s.ai.gunErr = V3())).set(gauss() * k, gauss() * k, gauss() * k);
         setAim(c, gunAimAt(s, g, t, _g1)); if (!gunOnFriend(s, g, _g1)) { s.ai.gunAt = t; s.ai.burstT = W.time + B.burst; } } }
@@ -813,7 +825,8 @@ function gunner(s) {
     return true;
   }
   if (W.time < (s.ai.gunCd || 0) || !canMount(s)) return false;
-  for (const g of W.guns) { if (g.by != null) continue; const d = s.pos.distanceTo(g.seat); if (d > B.seek) continue;
+  const reach = underOrders(s) && s.army.orders[s.toon].given ? LOOT_SEEK_DRILL : B.seek; // (an order of a player's is not left for a gun across the room)
+  for (const g of W.guns) { if (g.by != null) continue; const d = s.pos.distanceTo(g.seat); if (d > reach) continue;
     if (s.army.soldiers.some(m => m !== s && m.pilot == null && isActive(m) && !m.carry && !(W.time < (m.ai.gunCd || 0)) && m.pos.distanceTo(g.seat) < d)) continue; // one of a side goes for it: the nearest that may (one whose turn is just over does not keep the others off it)
     if (d <= MG.reach) { c.use = true; s.ai.gunT = s.ai.gunOn = W.time; noMove(c); return true; }
     s.ai.goal = (s.ai.gunGoal || (s.ai.gunGoal = V3())).copy(g.seat); s.ai.arrive = MG.reach - 1; seek(s, s.ai.goal, s.ai.arrive); return true; }
@@ -859,6 +872,7 @@ function brain(s, dt) {
   foldHands(s);
   s.ai.think -= dt; if (s.ai.think > 0) return; s.ai.think = 0.28 + rand(0.14);
   s.ai.cmd.guard = false; // held only for as long as a think goes on asking for it
+  s.ai.on = null; // (the star of an order, while this think's goal is that order's: toonGoal)
   if (s.zombie) {
     // no gun: find the nearest of the living and go for it, claws first
     const t = s.ai.target && isActive(s.ai.target) && W.time < (s.ai.retarget || 0) ? s.ai.target : nearestFoe(s); s.ai.target = t; s.ai.retarget = W.time + 2;
@@ -890,7 +904,7 @@ function brain(s, dt) {
   const spoil = lootGoal(s); if (spoil) { s.ai.goal = spoil.goal; s.ai.arrive = spoil.arrive; seek(s, spoil.goal, spoil.arrive); return; }
   // movement
   const g = armsOf(W, s) === 'blades' && W.arena !== 'ctf' ? meleeGoal(s) : W.arena ? arenaGoal(s) : W.star === s.id ? starGoal(s) : s.army.commander === 'human' ? toonGoal(s) : aiArmyGoal(s);
-  if (g) { const via = W.arena ? null : viaGap(s.pos, g.goal, s.toon, s.army.commander === 'ai' ? s.army : null); if (via) { g.goal = via.clone(); g.arrive = 0; } s.ai.goal = g.goal; s.ai.arrive = g.arrive; seek(s, g.goal, g.arrive); } else { s.ai.goal = null; if (!s.grab) c.grab = false; }
+  if (g) { const via = W.arena ? null : viaGap(s.pos, g.goal, s.toon, s.army.commander === 'ai' ? s.army : null); if (via) { g.goal = via.clone(); g.arrive = 0; } s.ai.goal = g.goal; s.ai.arrive = g.arrive; s.ai.on = g.star || null; seek(s, g.goal, g.arrive); } else { s.ai.goal = null; if (!s.grab) c.grab = false; }
 }
 function think(s, dt) {
   const c = s.ai.cmd;
