@@ -1,6 +1,6 @@
 {
   "name": "hold-that",
-  "version": "0.31.0",
+  "version": "0.32.0",
   "private": true,
   "type": "module",
   "description": "Zero-gravity team battles: push off walls and stars, freeze the enemy, or take their gate. Single player, multiplayer, and an MCP server so agents can play.",
