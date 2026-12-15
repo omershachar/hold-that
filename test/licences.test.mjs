@@ -13,9 +13,9 @@ test('every licence the build ships is the same text as the package it comes fro
 });
 
 // Voice orders' recogniser and its model are Apache-2.0, and neither package carries the licence's text: vosk.txt names both and holds the
-// licence's own terms, the same words as another Apache-2.0 package the repository installs
+// licence's own terms, the same words as another Apache-2.0 package the repository installs (whose copy has Windows line ends: compared without them)
 test('the voice orders licence names the recogniser and its model and holds the Apache 2.0 terms', () => {
-  const v = read('public/licenses/vosk.txt'), apache = read('node_modules/playwright/LICENSE'), end = 'END OF TERMS AND CONDITIONS';
+  const v = read('public/licenses/vosk.txt'), apache = read('node_modules/playwright/LICENSE').replace(/\r\n/g, '\n'), end = 'END OF TERMS AND CONDITIONS';
   assert.ok(v.includes('@lichess-org/vosk-browser') && v.includes('vosk-model-small-en-us-0.15'));
   assert.ok(v.endsWith(apache.slice(0, apache.indexOf(end) + end.length) + '\n'), 'the terms are Apache 2.0\'s own');
 });
