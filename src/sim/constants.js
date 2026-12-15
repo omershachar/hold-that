@@ -225,7 +225,8 @@ export const MASS = 72;                   // a suited soldier (kg)
 export const INERTIA = 0.4 * R * R;       // moment of inertia per kg (a solid sphere of the body's radius): spin = torque / (m * INERTIA)
 // the ice blade: a cut freezes the part it lands on and shoves the body; thrown, it flies straight, and anyone without a blade can pick it up after
 // mass: kg, what a thrown one hits with (and kicks its thrower back by). deep: m its point goes past the middle of the one it sticks in; out: m from its point back to where its hilt meets a wall or a star, outside the round (R) that stops the body itself; hilt: m back to the end of it as drawn, where it meets another suit; bounce: of that hilt
-export const BLADE = { deep: 0.22, out: 1.4, hilt: 0.88, bounce: 0.35, pickup: 2.2, reach: 2.5, cone: 0.62, cd: 0.55, speed: 26, mass: 5, shove: 1.6, life: 6, catchCone: 0.25, sweep: 15 }; // catchCone: how squarely free hands must face a throw to stop it (the cosine). sweep: ticks after a cut that met nobody in which the blade, still drawn sweeping (260 ms), cuts an enemy who comes into it (blade.followCut)
+// windup: seconds between the press and the cut (windup.js, a delayed action); 0 cuts at once, as it always has
+export const BLADE = { deep: 0.22, out: 1.4, hilt: 0.88, bounce: 0.35, pickup: 2.2, reach: 2.5, cone: 0.62, cd: 0.55, speed: 26, mass: 5, shove: 1.6, life: 6, catchCone: 0.25, sweep: 15, windup: 0 }; // catchCone: how squarely free hands must face a throw to stop it (the cosine). sweep: ticks after a cut that met nobody in which the blade, still drawn sweeping (260 ms), cuts an enemy who comes into it (blade.followCut)
 // how far a blade reaches in world `w`, from the grip to the point: GRAV.sword in a room with gravity (the same 2.5 m unless it is tuned); everywhere else BLADE.reach
 export const swordOf = w => w && w.sword > 0 ? w.sword : w && w.gravity > 0 ? GRAV.sword : BLADE.reach; // (w.sword: a world's own length, set only in the range by the command's `sword`)
 // how far a whip reaches in world `w`: as far past the sword as WHIP.reach is past BLADE.reach, so it still outreaches a plain cut when the sword is tuned longer; WHIP.reach itself at the sword's own length
@@ -286,6 +287,10 @@ export const STYLE_NAMES = ['fast', 'medium', 'strong']; // a command's `style` 
 // least: a world with fewer stars than this asks them all, which is the same answer and quicker (the steel cube's two dozen, the dojo's six)
 export const GRID = { cell: 16, off: false, least: 32 };
 export const FLAG = { mass: 8, r: 0.7, throwSpeed: 14, touch: 1.7, returnAfter: 25 };
+// The carrier's strike with the flag, the slash key while carrying (windup.js): a pole swung slow, a delayed action. windup: seconds from the press to the blow, the flag raised the while (the 0.3 s a cut's
+// sweep takes, twice over: long enough to be seen and answered). longer: metres it reaches past a sword (swordOf). cone: as BLADE.cone. It never puts a suit Out: on the legs they freeze, anywhere else the suit reels,
+// shoved by `shove` m/s times the carrier's mass (a suit of his weight leaves at `shove` m/s; a cut's is BLADE.shove, 1.6) and its hands wait `stagger` s (a weightless cut's reel is ARC.stagger, 0.45). cd: seconds after the blow before the next press
+export const FLAG_STRIKE = { windup: 0.6, longer: 0.5, cone: 0.62, shove: 2.4, stagger: 0.6, cd: 1 };
 // The M24 (weapons.js, combat.js): a bolt-action rifle whose beam passes through frozen suits and locks whole the first live one it meets, wherever it lands.
 // cd: seconds between shots. Its spread, in degrees: braced (holding a surface, on frozen legs, or holding a body) it is `braced`; otherwise loose + perSpeed for each m/s + perSpin for each rad/s of tumble;
 // stagger: more, either way, for a moment after a kick. recoil: m/s back along the shot for a shooter holding nothing

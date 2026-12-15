@@ -20,7 +20,7 @@ import { physicsStep, nearestSurface, isKick, push, letGo, pushOffBody, kickThro
 import { isActive, freezePart, thawLegs, thawArms, castShot, eyeOf, lowerGuard } from './combat.js';
 import { reclaim, canReclaim } from './crate.js';
 import { faceBody, soldierThink, commanderStep, initOrders, giveOrder, updateMopUp, coverPointForStar, botCommand, handBack, ORDER_NAMES } from './ai.js';
-import { slash, followCut, throwBlade, bladesStep, startArc, arcsStep } from './blade.js';
+import { followCut, throwBlade, bladesStep, startArc, arcsStep } from './blade.js';
 import { grenadesStep } from './grenade.js';
 import { ammoStep, AMMO_KINDS } from './ammo.js';
 import { looseStep } from './loose.js';
@@ -28,6 +28,7 @@ import { makeGuns, gunSeat, gunCheck, gunsStep, dismount, gunInReach } from './m
 import { fireLine, releaseLine, ropeOn, linesStep, canLine } from './line.js';
 import { rollPress, landing } from './gravity.js';
 import { setupArena, arenaStep, arenaCheckWin, wakeForPilot, throwFlag } from './modes.js';
+import { startAct, windupsStep, ACT_NAMES } from './windup.js';
 import { sanitizeSbx, applySandbox, sandboxStep } from './sandbox.js';
 
 const _v = V3(), _v2 = V3(), _v3 = V3(), _f = V3(), _r = V3(), _u = V3(), _n = V3(), _q = new THREE.Quaternion();
@@ -98,7 +99,7 @@ export function makeSoldier(w, army, toon, idx) {
     blade: true, blade2: false, grenades: 0, guardN: 0, tapped: false, slashCd: 0, clawCd: 1, zombie: false, brute: false, armor: 0, dormant: false, carry: null,
     shieldT: -99, respawnAt: null, shatterAt: null, reviveT: 0,
     fr: { head: false, torso: false, arms: false, legs: false }, full: false, disabled: false, outT: null, hitT: -99,
-    stowed: false, handWas: null, prev: null, mount: null, latched: false, crateT: -1e9, spiked: false, lives: 0, line: null, line2: null, hookedBy: null, whip: null, lines: LINE.budget, gas: GRAV.gas, pulling: 0, handT: [0, 0], handWait: [false, false], stunT: -1, hit: null, roll: null, rollTry: -1e9, rollCd: 0, smallT: -1, wasTuck: false, reel: 0, /* a room with gravity: gravity.js */ trim: TRIM.budget, trimming: false, orb: false, hand: null, I: SPIN.normal, tq: new THREE.Quaternion(), absorb: null, swing: null, block: null, holdS: null, staggerT: -99, guard: false, guardT: -99, guardDownT: -99, guardCd: -99, wasGuard: false, clashT: -1, windT: -1, arc: null, cutT: -1, sweepT: -1, cutAim: null, style: 'medium', kickBuf: null, unlinkT: -99, gripT: -99, clearOf: null, swingT: -99, tucked: false, grab: false, wantGrab: false, autoCatch: false, crawl: null, contact: null, contactT: 0, pushCd: 0, driftT: 0, fireCd: 0,
+    stowed: false, handWas: null, prev: null, mount: null, latched: false, crateT: -1e9, spiked: false, lives: 0, line: null, line2: null, hookedBy: null, whip: null, lines: LINE.budget, gas: GRAV.gas, pulling: 0, handT: [0, 0], handWait: [false, false], stunT: -1, hit: null, roll: null, rollTry: -1e9, rollCd: 0, smallT: -1, wasTuck: false, reel: 0, /* a room with gravity: gravity.js */ trim: TRIM.budget, trimming: false, orb: false, hand: null, I: SPIN.normal, tq: new THREE.Quaternion(), absorb: null, swing: null, block: null, holdS: null, staggerT: -99, guard: false, guardT: -99, guardDownT: -99, guardCd: -99, wasGuard: false, clashT: -1, windT: -1, windup: null, arc: null, cutT: -1, sweepT: -1, cutAim: null, style: 'medium', kickBuf: null, unlinkT: -99, gripT: -99, clearOf: null, swingT: -99, tucked: false, grab: false, wantGrab: false, autoCatch: false, crawl: null, contact: null, contactT: 0, pushCd: 0, driftT: 0, fireCd: 0,
     wasGrab: false, wasLine: 0, crawlHeld: null, // what the last command held: an edge is a change from it
     lastSeen: -99, kills: 0, shots: 0, pushes: 0,
     // a bot's brain writes cmd, the same command a pilot sends, and has its own dice, so a person in the next seat changes nobody's luck
@@ -401,6 +402,9 @@ function applyCommand(s, c, dt, p) {
   if (s.zombie || s.hand === 'blade') { if (c.fire) c.slash = true; }
   else if (c.fire && !s.fr.arms && s.hand) WEAPONS[s.hand].trigger(s, _v2.fromArray(c.aim));
   c.fire = false; // a held trigger is re-sent with every command; a click is one shot
+  // carrying a flag, the cut is the flag's strike, a delayed action (windup.js, FLAG_STRIKE); while any wind-up is on its way the hands are on it: no throw
+  if (s.carry && c.slash) { c.slash = false; if (s.slashCd <= 0 || s.windup) startAct(s, 'flag', s.aim); }
+  if (s.windup) c.throw = false;
   if (c.slash && !s.zombie && s.blade && s.hand !== 'blade' && !s.fr.arms && !s.carry && draw(s, 'blade') && p) p.stats.draws++; // a cut draws the blade off your back: the gun is away until you swap
   // the ice blade: cut, or throw it (carrying a flag, the throw sends the flag)
   // the open decision (#108), off unless TUNE.cutWindup is set: the cut is asked for now and lands that many ticks later
@@ -408,7 +412,7 @@ function applyCommand(s, c, dt, p) {
   // the real swing, off unless the world has it (or TUNE.swing is set): the press starts a blade on its arc, and the sweep picks its way from the movement keys. A press during a swing is startArc's too: late enough, it is remembered
   if ((W.swing || TUNE.swing > 0) && !s.zombie && c.slash) { c.slash = false; if (!startArc(s, s.aim, c.move) && !s.arc && s.slashCd <= 0 && (s.carry || s.fr.arms || carries(W, 'blade', s))) deny(p, s.carry ? 'Both hands on the flag' : s.fr.arms ? 'Arms frozen' : 'No blade: you threw it'); }
   if (s.tapped) { s.tapped = false; if (W.tick >= s.stunT && !s.guard) startArc(s, s.aim, c.move, null, 0); } // two swords: the guard key tapped is the left hand's swing
-  if (c.slash) { c.slash = false; if (!slash(s, s.aim) && !s.zombie && s.slashCd <= 0 && (s.carry || s.fr.arms || carries(W, 'blade', s))) deny(p, s.carry ? 'Both hands on the flag' : s.fr.arms ? 'Arms frozen' : 'No blade: you threw it'); }
+  if (c.slash) { c.slash = false; if (!startAct(s, 'cut', s.aim) && !s.zombie && s.slashCd <= 0 && (s.carry || s.fr.arms || carries(W, 'blade', s))) deny(p, s.carry ? 'Both hands on the flag' : s.fr.arms ? 'Arms frozen' : 'No blade: you threw it'); }
   else followCut(s); // a cut that met nobody is still sweeping
   if (c.throw) { c.throw = false;
     if (s.carry) throwFlag(s, s.aim);
@@ -541,6 +545,7 @@ export function step(w, dt = STEP) {
   for (const s of w.soldiers) if (s.slashCd > 0) s.slashCd -= dt;
   for (const p of w.pilots) applyPilot(p);
   for (const s of w.soldiers) { const p = s.pilot != null ? w.pilots[s.pilot] : null; applyCommand(s, p ? p.cmd : s.ai.cmd, dt, p); }
+  windupsStep(); // (delayed actions: windup.js)
   physicsStep(dt);
   if (w.sandbox) sandboxStep(); // (what the sandbox holds still stays where it is held)
   linesStep(dt);
@@ -584,6 +589,7 @@ export function stateHash(w) {
   for (const s of w.soldiers) { mix(s.pos.x); mix(s.pos.y); mix(s.pos.z); mix(s.vel.x); mix(s.vel.y); mix(s.vel.z); mix((s.full ? 1 : 0) + (s.fr.legs ? 2 : 0) + (s.fr.arms ? 4 : 0)); mix(s.spin.x); mix(s.spin.y); mix(s.spin.z); mix(s.charge); if (w.gravity) { mix(s.gas); for (const l of [s.line, s.line2]) if (l && l.wraps) mix(l.wraps.length); mix(s.stunT); mix(s.handT[0]); mix(s.handT[1]); mix(s.smallT); mix(s.rollCd); mix(s.rollTry); mix(s.roll ? s.roll.end : -1); mix(s.hit ? s.hit.tick : -1); }
     // the swing: folded in only where it is not as a world without it has it (the medium style, no blade in the air), so a hash recorded before the swing still holds
     const a = s.arc; if (s.style !== 'medium' || a) { mix(1 + STYLE_NAMES.indexOf(s.style)); if (a) { if (w.gravity) mix(a.hand); mix(a.t0); mix(1 + STYLE_NAMES.indexOf(a.st)); mix(a.th); mix(a.n); mix(a.q ? 1 : 0); for (let i = 0; i < 3; i++) { mix(a.a[i]); mix(a.d[i]); } } } }
+  for (const s of w.soldiers) if (s.windup) { mix(s.id + 1); mix(1 + ACT_NAMES.indexOf(s.windup.act)); mix(s.windup.t); } // (a delayed action on its way: only while one is, so a world without hashes as it did)
   for (const b of w.blocks) { mix(b.L.x); mix(b.L.y); mix(b.L.z); }
   if (w.botTune) for (const side of [0, 1]) { const o = w.botTune[side]; if (!o) continue; mix(side + 1); for (const key of Object.keys(o).sort()) { mix(key.length); for (const v of [].concat(o[key])) mix(+v || 0); } } // (a side's own bot numbers, forestbot.tuneOf: only where some are set)
   if (w.gravity && w.giants) for (const g of w.giants) { mix(g.down ? 1 : 0); mix(g.upAt); mix(g.drops); mix(g.pos.x); mix(g.pos.y); mix(g.pos.z); mix(g.yaw); mix(g.look); mix(g.held); mix(g.act ? 1 + ['swipe', 'grab', 'hold', 'stomp', 'leap', 'shake', 'fell'].indexOf(g.act.kind) : 0); for (const A of g.arms) { mix(A.hand.x); mix(A.hand.y); mix(A.hand.z); mix(A.off); }
