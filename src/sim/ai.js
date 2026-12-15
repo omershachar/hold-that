@@ -2,7 +2,7 @@
 // enemy commander that assigns toon roles, chases what it sees and can be fooled.
 // A bot's brain does one thing to the world: it fills in a command, the same one a pilot sends, and world.js applies it the same way. It reads what it likes and touches nothing.
 import * as THREE from 'three';
-import { H, GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, EYE, PUSH_MIN, PUSH_MAX, CHARGE_TIME, PILOT_CRAWL, KICK_POWER, TRIM, TUNE, BLADE, swordOf, ropeRangeOf, trimAccOf, whipOf, ARC, stylesOf, WHIP, LINE, STEP, SWING, HOLD, STAR, GRENADE, MG, CRATE, LOOSE, V3, clamp, quatFromUpFwd, dsin, dcos, sq } from './constants.js';
+import { BODY_R, H, GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, EYE, PUSH_MIN, PUSH_MAX, CHARGE_TIME, PILOT_CRAWL, KICK_POWER, TRIM, TUNE, BLADE, swordOf, ropeRangeOf, trimAccOf, whipOf, ARC, stylesOf, WHIP, LINE, STEP, SWING, HOLD, STAR, GRENADE, MG, CRATE, LOOSE, V3, clamp, quatFromUpFwd, dsin, dcos, sq } from './constants.js';
 import { WAIST_GAPS } from './battles.js';
 import { W, rand, gauss, log } from './ctx.js';
 import { canLine } from './line.js';
@@ -309,6 +309,9 @@ export function faceBody(s) {
 }
 const _fu = V3(), _fq = new THREE.Quaternion();
 
+const GIVE_WAY = 1;
+const pressed = s => W.soldiers.some(o => o !== s && !o.dormant && o.pos.distanceToSquared(s.pos) < sq2(2 * BODY_R + 0.05));
+const sq2 = x => x * x;
 function seek(s, goal, arrive = 2.4) {
   if (!goal || s.ai.coil) return;
   const d = s.pos.distanceTo(goal);
@@ -322,6 +325,8 @@ function seek(s, goal, arrive = 2.4) {
       if (_v2.dot(s.vel) / s.vel.length() >= FLOW.onLine) return;
       if (canChain(s)) { moveToward(s, goal); return; }
     }
+    // on an edge a crawl has no way round a body it meets (physics.js edgeCrawl): pressed against one for GIVE_WAY s, a bot pushes off toward its goal instead, or with frozen legs holds where it is
+    if (s.edge && s.crawl && s.vel.lengthSq() < 0.09 && pressed(s)) { if (s.ai.blockT == null) s.ai.blockT = W.time; else if (W.time - s.ai.blockT > GIVE_WAY) { s.ai.blockT = null; noMove(c); if (!s.fr.legs) moveToward(s, goal); return; } } else s.ai.blockT = null;
     // a goal along the surface within reach: crawl to it hand over hand. Otherwise push off toward it (legs needed)
     if (d < 16 && along < 0.35) crawlOn(s, _v2);
     else if (!s.fr.legs) { noMove(c); moveToward(s, goal); }

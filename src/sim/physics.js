@@ -357,13 +357,13 @@ const _ea = V3(), _eb = V3(), _eu = V3(), _en = V3(), _ec = V3(), _ew = V3(), _e
 // the edge held, or the nearest when there is none on this star, or the body is no longer by the one it had (put somewhere else: a respawn, a sandbox move)
 function heldEdge(s, st) {
   let e = s.edge; octaEdgeNear(s.pos, st, _eg);
-  if (e && e.star === st.i && !e.turn) { octaCorner(st, e.a, _ea); octaCorner(st, e.b, _eb); _eu.subVectors(_eb, _ea); const t = Math.max(0, Math.min(1, _v.subVectors(s.pos, _ea).dot(_eu) / _eu.lengthSq())); if (_v.copy(_ea).addScaledVector(_eu, t).distanceTo(s.pos) > _eg.d + EDGE.lost) e = null; }
+  if (e && e.star === st.i) { octaCorner(st, e.a, _ea); octaCorner(st, e.b, _eb); _eu.subVectors(_eb, _ea); const t = Math.max(0, Math.min(1, _v.subVectors(s.pos, _ea).dot(_eu) / _eu.lengthSq())); if (_v.copy(_ea).addScaledVector(_eu, t).distanceTo(s.pos) > _eg.d + EDGE.lost) e = null; }
   if (!e || e.star !== st.i) e = s.edge = { star: st.i, a: _eg.a, b: _eg.b, turn: null, dir: 1, carry: false };
   return e;
 }
 // the held edge's corners into _ea, _eb, its way from a to b into _eu, the way out from it between the faces into _en; its length
 function edgeFrame(st, a, b) { octaCorner(st, a, _ea); octaCorner(st, b, _eb); _eu.subVectors(_eb, _ea); const L = _eu.length(); _eu.divideScalar(L); _en.addVectors(_ea, _eb).addScaledVector(st.c, -2).normalize(); return L; }
-// hands pull a body along a surface, they do not drive it into another body it touches: what of a crawl goes into one is taken out, as the bump would take it (v, in place)
+// on an edge a crawl has no way round a body it touches (a face let it slide past), so the hands do not drive it into one: what of the crawl goes into it is taken out, as the bump would take it (v, in place)
 function crawlTouch(s, v) {
   const list = W.soldiers, m = 2 * BODY_R + 0.02;
   for (let i = 0; i < list.length; i++) { const o = list[i]; if (o === s || o.dormant || o.inHand || o === s.hold || o === s.heldBy || (s.block && s.block === o.block)) continue;
@@ -373,10 +373,9 @@ function crawlTouch(s, v) {
 }
 function edgeCrawl(s, st) {
   const e = heldEdge(s, st);
-  if (e.turn) { // new keys pointing back down the edge held call the hand change off
-    if (!s.crawlSame) { edgeFrame(st, e.a, e.b); if (s.crawl.dot(_eu) * (e.turn.k === e.b ? 1 : -1) < 0) e.turn = null; }
-    if (e.turn) { s.vel.set(0, 0, 0); return; }
-  }
+  // new keys or a new look in the middle of a hand change call it off, and are asked below like any: back down the edge held, or the edge from the corner they point down most, a hand change of its own
+  if (e.turn && !s.crawlSame) e.turn = null;
+  if (e.turn) { s.vel.set(0, 0, 0); return; }
   if (e.carry && !s.crawlSame) e.carry = false;
   const L = edgeFrame(st, e.a, e.b), c = e.carry ? _ek.copy(_eu).multiplyScalar(e.dir * s.crawl.length()) : _ek.copy(s.crawl), t = _v.subVectors(s.pos, _ea).dot(_eu), go = c.dot(_eu), near = EDGE.end + 1e-3;
   // the hands take the edge before they go along it: a body still being worked onto it waits
@@ -422,7 +421,7 @@ export function physicsStep(dt) {
     if (s.absorb) { const a = s.absorb; a.t += dt; if (s.full || !s.contact && a.t > dt * 2) s.absorb = null; else if (a.t >= a.T) { s.absorb = null; s.vel.set(0, 0, 0); s.grab = true; } else if (s.wantGrab) s.vel.multiplyScalar(dexp(-5 * dt / a.T)); else { const sp = s.vel.length(), x = a.t / a.T, y = (a.t - dt) / a.T, was = a.v0 * (1 - y * y * y); if (W.gravity && sp < was * (1 - 1e-9)) a.v0 *= sp / was; if (sp > 1e-6) s.vel.multiplyScalar(a.v0 * (1 - x * x * x) / sp); } } // under gravity the slide only ever runs down: what a surface met since took off (a second face, a corner) is gone from the fold too, not handed back. (A weightless room keeps the old fold, whose hashes are pinned)
     // crawling: hand over hand along the surface being touched, glued to it
     if (s.crawl && s.contact && !s.full) {
-      if (onOcta(s)) edgeCrawl(s, s.contact.star); else { const cn = s.contact.n; _v.copy(s.crawl).addScaledVector(cn, -s.crawl.dot(cn)); s.vel.copy(crawlTouch(s, _v)); } s.grab = false;
+      if (onOcta(s)) edgeCrawl(s, s.contact.star); else { const cn = s.contact.n; _v.copy(s.crawl).addScaledVector(cn, -s.crawl.dot(cn)); s.vel.copy(_v); } s.grab = false;
     } else if (s.crawl && !s.contact) s.crawl = null;
     // gravity, on every body nothing holds: not one whose hands hold or crawl a surface or are folding onto it, and not a block's. The speed first and then the place, so that a swing neither gains nor loses
     // e: the energy the tick began with, and what the pull paid for: all a rope may leave this body with

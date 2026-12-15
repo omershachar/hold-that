@@ -33,12 +33,13 @@ for (const map of ['steel'])
     }
   });
 
-// on an octahedral star the hands go along its edges and change edges at its corners, each change a pause (EDGE.turn) and a swing onto the new edge, so the 18 m take 7 s, not 4.
-// Every look, toward one of the face's corners or toward one of its edges, goes over the star and round to the far side
+// on an octahedral star the hands go along its edges and change edges at its corners. Where the time goes, measured: 18 m at the crawl's 4.6 m/s is 3.9 s; two hand changes (EDGE.turn) 0.3 s;
+// and until the first corner a crawl goes at its share along the edge, which for a look toward an edge pitched 60 deg off the face is 2 s below the pace: 6.1 s for that look, 4.4 to 4.7 s for most.
+// So 6.5 s, and every look, toward one of the face's corners or toward one of its edges, goes over the star and round to the far side
 test('sphere: W held goes on round a star along its edges and corners, whatever the look, and never turns back', () => {
   for (const toward of ['corner', 'edge']) for (const d of [0, 10, 20, 30, 45, 60]) {
     const { w, me, st, n } = onFace('sphere'), t = toward === 'corner' ? V3(2, -1, -1).normalize() : V3(1, 1, -2).normalize(), aim = pitched(t, n, d);
-    const { back, path } = walk(w, me, 420, () => send(w, aim, n, { move: [0, 1] }));
+    const { back, path } = walk(w, me, 390, () => send(w, aim, n, { move: [0, 1] }));
     assert.equal(back, 0, `look ${d} deg off the face toward a ${toward}: turned back ${back} times`);
     assert.ok(path > 18, `kept going: ${path.toFixed(1)} m`); assert.ok(me.contact && me.contact.star === st, 'still on the star');
     assert.ok(me.pos.clone().sub(st.c).dot(n) < 0, `look ${d} toward a ${toward}: round to the far side`);

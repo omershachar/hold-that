@@ -121,3 +121,12 @@ test('a body put somewhere else on a star while it holds an edge holds the edge 
   const n = V3(-1, 0, -1).normalize(); s.pos.set(-3 + n.x * WANT, 0, -3 + n.z * WANT); run(w, 0.5, () => cmd(w, {}));
   assert.deepEqual([s.edge.a, s.edge.b], [1, 5], 'the edge from -x to -z'); assert.ok(Math.abs(octaEdgeNear(s.pos, st).d - WANT) < 0.01 && s.pos.distanceTo(V3(-3 + n.x * WANT, 0, -3 + n.z * WANT)) < 0.01, 'and stays where it was put');
 });
+
+test('two bots on one edge of an octahedral star do not stay pressed against each other: within two and a half seconds one gives way', () => {
+  for (const map of ['sphere', 'deep']) for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    const w = createWorld({ battle: 'tdm', map, seats: [], seed }); const t = new Map();
+    for (let i = 0; i < 120 * 60 && !w.result; i++) { step(w); bind(w);
+      for (const s of w.soldiers) { const stuck = !!(s.crawl && s.edge && !s.edge.turn && s.vel.lengthSq() < 0.09) && w.soldiers.some(o => o !== s && !o.dormant && o.pos.distanceTo(s.pos) < 1.12);
+        const v = stuck ? (t.get(s) || 0) + STEP : 0; t.set(s, v); assert.ok(v < 2.5, `${map} seed ${seed}: suit ${s.id} pressed against another on an edge for ${v.toFixed(1)} s at ${w.time.toFixed(1)} s`); } }
+  }
+});
