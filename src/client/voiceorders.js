@@ -12,12 +12,14 @@ import { askToHear, hearing } from './voice.js';
 // after the key is let go the microphone stays open this long, for the last word's tail
 const TAIL_MS = 250, FINAL_MS = 2500, CHUNK = 4096;
 // state: off, getting (the model, got and total in bytes), starting, ready, nomic, missing (a build with no model), failed. onState(V) is told every change
-export const V = { state: 'off', got: 0, total: 0, onState: () => { } };
+export const V = { state: 'off', got: 0, total: 0, heard: '', level: 0, onState: () => { } };
 let client = null, rec = null, words = null, sent = 0, answered = 0, texts = [], finish = null, mic = null, run = 0;
 const set = (state, o) => { Object.assign(V, { state }, o); V.onState(V); };
 
 // the model's bytes, from the cache, or fetched (with progress) and checked before they are kept
 async function model() {
+  // the desktop app has the model on its own disk (app://), and Cache Storage takes only http(s): nothing to fetch or keep
+  if (!/^https?:$/.test(location.protocol)) return;
   const href = modelHref(location.href), cache = await caches.open(VOICE_CACHE), hit = await cache.match(href);
   if (hit) return;
   // a build made with no model (tools/voice-model.mjs could not get it) answers 404: said in Settings as such, not as a failure to try again
@@ -61,10 +63,10 @@ export function voiceOff() { run++; drop(); if (rec) { try { rec.remove(); } cat
 export function voiceWords(w) { words = w; if (V.state === 'ready') listenFor(); }
 
 // one thing said: begin, then audio, then end() gives back what it was ({ which, kind } or null)
-function begin() { texts = []; finish = null; }
+function begin() { texts = []; finish = null; V.heard = ''; V.level = 0; }
 function feed(samples, rate) { for (let i = 0; i < samples.length; i += CHUNK) { rec.acceptWaveformFloat(samples.slice(i, i + CHUNK), rate); sent++; } }
 function end() {
-  return new Promise(ok => { const t = setTimeout(() => done(), FINAL_MS), done = () => { clearTimeout(t); finish = null; ok(matchPhrase(texts.join(' '), words)); };
+  return new Promise(ok => { const t = setTimeout(() => done(), FINAL_MS), done = () => { clearTimeout(t); finish = null; const all = texts.join(' '); V.heard = all.replace(/\[unk\]/g, ' ').replace(/\s+/g, ' ').trim(); ok(matchPhrase(all, words)); };
     sent++; finish = done; rec.retrieveFinalResult(); });
 }
 
@@ -80,7 +82,7 @@ export async function holdToTalk() {
     // 16 kHz is what the model hears; a browser that cannot take the microphone at that rate (Firefox) gets its own, and the worker follows it
     let ctx = new AudioContext({ sampleRate: 16000 }), src; try { src = ctx.createMediaStreamSource(stream); } catch { ctx.close().catch(() => { }); ctx = new AudioContext(); src = ctx.createMediaStreamSource(stream); }
     const node = ctx.createScriptProcessor(CHUNK, 1, 1);
-    node.onaudioprocess = e => { if (m.live || m.tail) feed(e.inputBuffer.getChannelData(0), ctx.sampleRate); };
+    node.onaudioprocess = e => { const d = e.inputBuffer.getChannelData(0); if (m.live) { let q = 0; for (let i = 0; i < d.length; i++) q += d[i] * d[i]; V.level = Math.sqrt(q / d.length); } if (m.live || m.tail) feed(d, ctx.sampleRate); };
     src.connect(node); node.connect(ctx.destination); Object.assign(m, { stream, ctx });
     return true;
   } catch { m.live = false; drop(); return false; }

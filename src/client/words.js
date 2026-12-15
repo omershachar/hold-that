@@ -418,6 +418,8 @@ export const WORDS = {
     music: 'Music', effects: 'Effects', mute: 'Mute', defaultKeys: 'Default keys',
     // Voice orders (voiceorders.js): the switch, what it is doing, and a field for each order's words, which start as the order's name below (voicewords.js)
     voice: { on: 'Voice orders', tip: { key: () => `Hold ${key('talk')} and say an order. Heard here, sent nowhere.`, pad: 'Needs a keyboard: hold a key and say an order.', touch: 'Needs a keyboard: hold a key and say an order.' }, words: 'Your words',
+      // the badge in play while the talk key is held, and what was heard after it is let go
+      listening: 'Listening', heard: a => `Heard "${a.t ?? ""}"`, nothing: 'Heard nothing', notOrder: 'not an order',
       orders: { follow: 'Follow me', hold: 'Hold that star', gate: 'Rush the gate', spread: 'Spread out', lock: 'Lock on me' },
       getting: a => `Getting the words: ${a.mb ?? 0} of ${a.of ?? '?'} MB`, starting: 'Getting ready…', ready: 'Ready.', noMic: 'No microphone allowed.', failed: 'Could not get the words. Try again later.', missing: 'Not in this build.',
       // who hears you: the built-in recogniser, or your own dictation typing into a field (voiceorders.js, main.js's dictation)
