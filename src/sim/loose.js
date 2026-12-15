@@ -5,6 +5,7 @@ import { W, bind, emit, gauss } from './ctx.js';
 import { V3, LOOSE } from './constants.js';
 import { kitOf, loseWeapon, gainWeapon, disarm } from './weapons.js';
 import { nearestSurface } from './physics.js';
+import { unload, loadedTo, takeMag, magOffer } from './ammo.js';
 
 const _n = V3();
 // hands that can take a weapon: working arms, nothing else in them that rules it out
@@ -20,7 +21,7 @@ export function dropWeapons(s) {
     const n = kind === 'grenade' ? s.grenades : 1; if (n <= 0) continue;
     const vel = s.vel.clone(); vel.x += gauss() * LOOSE.scatter; vel.y += gauss() * LOOSE.scatter; vel.z += gauss() * LOOSE.scatter;
     const off = V3(gauss(), gauss(), gauss()); if (off.lengthSq() < 1e-6) off.set(0, 1, 0);
-    W.loose.push({ id: W.looseSeq++, kind, n, pos: s.pos.clone().addScaledVector(off.normalize(), LOOSE.out), vel, from: s.id, until: Math.max(W.time, s.respawnAt ?? W.time) + LOOSE.life });
+    W.loose.push({ id: W.looseSeq++, kind, n, r: unload(s, kind), pos: s.pos.clone().addScaledVector(off.normalize(), LOOSE.out), vel, from: s.id, until: Math.max(W.time, s.respawnAt ?? W.time) + LOOSE.life });
   }
   while (W.loose.length > LOOSE.max) W.loose.shift(); // (the oldest go first)
   disarm(s);
@@ -35,7 +36,7 @@ export function looseNear(s, range, w = W) {
 // the nearest frozen body within `range` carrying a weapon s would take, or null
 export function lootNear(s, range, w = W) {
   bind(w); let best = null, bd = range * range;
-  for (const o of w.soldiers) { if (o === s || !lootable(o) || !kitOf(o).some(k => wants(s, k))) continue; const d = o.pos.distanceToSquared(s.pos); if (d <= bd) { bd = d; best = o; } }
+  for (const o of w.soldiers) { if (o === s || !(lootable(o) && kitOf(o).some(k => wants(s, k)) || o.full && !o.zombie && !o.orb && !o.dormant && magOffer(s, o, kitOf(s), w))) continue; const d = o.pos.distanceToSquared(s.pos); if (d <= bd) { bd = d; best = o; } }
   return best;
 }
 
@@ -51,14 +52,19 @@ export function looseStep(dt) {
     if (!s.wantGrab || !canPick(s) || W.time < (s.lootT ?? -1)) continue;
     // a frozen body in his hand: what it carries, after a moment's hold, one weapon at a time
     const o = s.hold;
-    if (o && lootable(o) && W.time - s.holdS.t >= LOOSE.every) {
-      const kind = kitOf(o).find(k => wants(s, k)); if (!kind) continue;
-      loseWeapon(o, kind, gainWeapon(s, kind, kind === 'grenade' ? o.grenades : 1)); s.lootT = W.time + LOOSE.every; // (grenades his hand has no room for stay on the body)
-      emit('loot', { id: s.id, from: o.id, weapon: kind, at: o.pos.toArray() }); continue;
+    if (o && o.full && !o.zombie && !o.orb && !o.dormant && W.time - s.holdS.t >= LOOSE.every) {
+      const kind = kitOf(o).find(k => wants(s, k));
+      if (kind) {
+        const r = unload(o, kind); loseWeapon(o, kind, gainWeapon(s, kind, kind === 'grenade' ? o.grenades : 1)); loadedTo(s, kind, r); s.lootT = W.time + LOOSE.every; // (grenades his hand has no room for stay on the body)
+        emit('loot', { id: s.id, from: o.id, weapon: kind, at: o.pos.toArray() }); continue;
+      }
+      // then his magazines (ammo.js): the fullest he has, one at a time, into a free place or for the holder's emptiest
+      const m = takeMag(s, o, kitOf(s)); if (m) { s.lootT = W.time + LOOSE.every; emit('loot', { id: s.id, from: o.id, mag: m.kind, n: m.n, at: o.pos.toArray() }); }
+      continue;
     }
     // or the nearest loose one in reach
     const l = looseNear(s, LOOSE.reach); if (!l) continue;
-    const took = gainWeapon(s, l.kind, l.n); if (!took) continue; l.n -= took; s.lootT = W.time + LOOSE.every;
+    const took = gainWeapon(s, l.kind, l.n); if (!took) continue; loadedTo(s, l.kind, l.r); l.n -= took; s.lootT = W.time + LOOSE.every;
     if (l.n <= 0) W.loose.splice(W.loose.indexOf(l), 1);
     emit('pickup', { id: s.id, weapon: l.kind, l: l.id, at: l.pos.toArray() });
   }

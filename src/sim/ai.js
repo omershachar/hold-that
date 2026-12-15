@@ -629,7 +629,8 @@ function bladeWork(s, t) {
   // a bot draws when it is close, and goes back to the gun when the fight opens up again
   const c = s.ai.cmd;
   // (the star's hands are starHands')
-  const gun = firearmOf(W, s); if (!s.zombie && s.blade && gun && W.star !== s.id) { if (d < R + swordOf(W) + 0.5 ? s.hand !== 'blade' : d > R + swordOf(W) + 2 && s.hand !== gun) c.swap = true; }
+  const gun = firearmOf(W, s); if (!gun && !s.zombie && s.blade && s.hand && s.hand !== 'blade' && W.ammo != null && W.star !== s.id) c.swap = true; // (magazines: nothing left for it, so the blade)
+  if (!s.zombie && s.blade && gun && W.star !== s.id) { if (d < R + swordOf(W) + 0.5 ? s.hand !== 'blade' : d > R + swordOf(W) + 2 && s.hand !== gun) c.swap = true; }
   const real = (W.swing || TUNE.swing > 0) && !s.zombie; // the real swing: swingFight times the cut and the guard, every tick
   if (!real && d < R + (s.zombie ? BLADE.reach : swordOf(W)) - 0.2 && s.slashCd <= 0 && (s.blade || s.zombie) && !s.carry) { setAim(c, _a.subVectors(t.pos, _e).normalize()); c.slash = true; return true; }
   // a bot with its blade out keeps it up at whoever is close enough to cut it: between its own cuts, and as someone with a blade or claws comes in

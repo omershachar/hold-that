@@ -95,6 +95,7 @@
       <div><span>Blade</span><b id="bladeV">In hand</b></div>
       <div id="kitRow" hidden><span id="kitK">Arms</span><b id="kitV">Gun and blade</b></div>
       <div id="armRow" hidden><span id="armK">Rifle</span><b id="armV">M24</b></div>
+      <div id="ammoRow" hidden><span data-w="arm.ammo.label">Rounds</span><b id="ammoV"></b></div>
     </div>
   </div>
   <div id="talkBadge" role="status" aria-live="polite" hidden><b id="talkSays"></b><i><span id="talkLevel"></span></i></div>
@@ -134,6 +135,7 @@
   <button id="tLineR">Rope<small>R · 2</small></button>
   <button id="tStow">Hands<small>free both</small></button>
   <button id="tUse" hidden>Gun<small>take it</small></button>
+  <button id="tReload" hidden>Reload<small>hold: top up</small></button>
   <button id="tNade" hidden>Grenade<small>2</small></button>
   <button id="tStyle" hidden>Med<small>style</small></button>
 </div>
@@ -166,6 +168,8 @@
         <button class="menu-item sub" id="practiceBtn" data-w="title.practice">Practice</button>
       </div>
       <button class="menu-item" id="settingsBtn" data-w="title.settings">Settings</button>
+      <!-- About us: the giants' game as it first was, alone in the forest with every giant round you (the owner, 2026-12-15) -->
+      <button class="menu-item" id="aboutBtn" data-w="title.about">About us</button>
       <!-- the giants' game is off the menu (the owner, 2026-12-10): its button stays, hidden, for the tools that start it -->
       <button class="menu-item apart" id="giantsBtn" data-w="giants.button" hidden>Giants</button>
     </nav>
@@ -198,6 +202,7 @@
         <div class="opt"><label data-w="modes.bots">Bots</label><div class="seg wrap" id="modesBots" data-k="diff"></div></div>
         <div class="opt"><label data-w="modes.ropes">Ropes</label><div class="seg wrap" id="modesRopes" data-k="lines"></div></div>
         <div class="opt" id="modesBodiesRow" hidden><label data-w="modes.bodies">Bodies stay</label><div class="seg wrap" id="modesBodies" data-k="bodies"></div><p class="small-note" data-w="modes.bodiesNote">Frozen bots float this long. Grab one as a shield, or for its weapons.</p></div>
+        <div class="opt" id="modesMagsRow"><label data-w="modes.mags">Magazines</label><div class="seg wrap" id="modesMags" data-k="mags"></div><p class="small-note" data-w="modes.magsNote">How many each gun starts with, the one in it too, and the most you can carry. The M24 gets two of five rounds.</p></div>
         <div class="opt" id="modesNadesRow" hidden><label data-w="modes.nades">Grenades</label><div class="seg wrap" id="modesNades" data-k="nades"></div></div>
       </section>
     </div>
@@ -327,6 +332,7 @@
           <h3>New room</h3>
           <div class="setting"><label>Battle</label><div class="seg wrap" id="mpBattle"><button data-v="versus" aria-pressed="true">Versus</button><button data-v="duel">Duel</button><button data-v="tdm">Team DM</button><button data-v="ctf">Flag</button><button data-v="survival">Dead Orbit</button><button data-v="0">Co-op 1</button><button data-v="1">Co-op 2</button><button data-v="2">Co-op 3</button></div></div>
           <div class="setting" id="mpBodiesRow" hidden><label data-w="modes.bodies">Bodies stay</label><div class="seg wrap" id="mpBodies"></div></div>
+          <div class="setting" id="mpMagsRow"><label data-w="modes.mags">Magazines</label><div class="seg wrap" id="mpMags"></div></div>
           <div class="setting" id="mpNadesRow" hidden><label data-w="modes.nades">Grenades</label><div class="seg wrap" id="mpNades"></div></div>
           <button class="pick" data-tab="play"></button>
           <div class="actions"><button class="btn" id="mpCreate">Create room</button></div>

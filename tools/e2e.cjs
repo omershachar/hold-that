@@ -185,8 +185,8 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
     return B(page, p0 => { const s = __holdthat.player; return { moved: +Math.hypot(s.pos.x - p0[0], s.pos.y - p0[1], s.pos.z - p0[2]).toFixed(2), contact: !!s.contact }; }, p0); })();
   check('WASD crawls along the surface and stays on it', crawl.moved > 1 && crawl.contact, crawl);
   // tuck, set down (a setting: off as it comes, where R does nothing), toon select, orders via keys
-  await B(page, () => { __holdthat.SET.rollKeys = 0; }); await page.keyboard.press('KeyR'); const rOff = await B(page, () => __holdthat.P.setDowns); await B(page, () => { __holdthat.SET.rollKeys = 1; });
-  await page.keyboard.press('KeyC'); await page.keyboard.press('KeyR'); await page.keyboard.press('Digit7'); await page.keyboard.press('KeyV'); await B(page, () => __holdthat.step(50));
+  await B(page, () => { __holdthat.SET.rollKeys = 0; }); await page.keyboard.press('Semicolon'); const rOff = await B(page, () => __holdthat.P.setDowns); await B(page, () => { __holdthat.SET.rollKeys = 1; });
+  await page.keyboard.press('KeyC'); await page.keyboard.press('Semicolon'); await page.keyboard.press('Digit7'); await page.keyboard.press('KeyV'); await B(page, () => __holdthat.step(50));
   const keysR = await B(page, () => { const b = __holdthat; return { tucked: b.player.tucked, setDowns: b.P.setDowns, selected: b.P.selected, order3: b.world.armies[0].orders[2].kind, orders: b.pilot.stats.orders }; });
   await B(page, () => { __holdthat.SET.rollKeys = 0; });
   await page.keyboard.press('Digit0'); const allSel = await B(page, () => __holdthat.P.selected);
@@ -194,7 +194,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   // R: the room's up is your up again, and you look where you looked. The wheel: the next weapon and back. Paused, your own body is still not drawn round your eyes
   const upright = await B(page, () => { const b = __holdthat, { Quaternion: Q, Vector3: V } = b.THREE, look = () => new V(0, 0, -1).applyAxisAngle(new V(1, 0, 0), b.P.pitch).applyQuaternion(b.P.bodyQ), q0 = b.P.bodyQ.clone(), p0 = b.P.pitch, r = b.SET.rollKeys; b.SET.rollKeys = 1;
     b.P.setDown = null; b.P.bodyQ.setFromAxisAngle(new V(0.3, 1, 0.2).normalize(), 0.7).multiply(new Q().setFromAxisAngle(new V(0, 0, 1), 2.4)); b.P.pitch = 0.3; const was = look(); window.__R = { q0, p0, r, was, look }; return new V(0, 1, 0).applyQuaternion(b.P.bodyQ).y; });
-  await page.keyboard.press('KeyR'); await page.waitForFunction(() => !__holdthat.P.setDown); const after = await B(page, () => { const b = __holdthat, R = window.__R, up = new b.THREE.Vector3(0, 1, 0).applyQuaternion(b.P.bodyQ).y, off = R.look().angleTo(R.was); b.P.bodyQ.copy(R.q0); b.P.pitch = R.p0; b.SET.rollKeys = R.r; return { up, off }; });
+  await page.keyboard.press('Semicolon'); await page.waitForFunction(() => !__holdthat.P.setDown); const after = await B(page, () => { const b = __holdthat, R = window.__R, up = new b.THREE.Vector3(0, 1, 0).applyQuaternion(b.P.bodyQ).y, off = R.look().angleTo(R.was); b.P.bodyQ.copy(R.q0); b.P.pitch = R.p0; b.SET.rollKeys = R.r; return { up, off }; });
   check('R turns you upright, and you go on looking at the same spot', upright < 0 && after.up > 0.999 && after.off < 0.02, { upright, ...after });
   const wheel = await B(page, async () => { const b = __holdthat, d = b.P.dragLook; b.P.dragLook = true; const turn = async y => { window.dispatchEvent(new WheelEvent('wheel', { deltaY: y, cancelable: true })); b.step(3); await new Promise(r => setTimeout(r, 150)); return b.player.hand; }, h = [b.player.hand, await turn(100), await turn(-100)]; b.P.dragLook = d; return h; });
   check('the mouse wheel draws the next weapon, and turned back, the one before', wheel[1] && wheel[1] !== wheel[0] && wheel[2] === wheel[0], wheel);
