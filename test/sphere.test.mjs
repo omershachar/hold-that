@@ -1,7 +1,7 @@
 // The sphere room (geodesic ball, octahedral stars, round gates) and the pilot's trim jets and long reach.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, freezePart, bind, stateHash, nearestSurface, rayEnv, sweepEnv, overGate, outcome, STEP, R, H, SPHERE_R, CORNERS, GATE_Z, TRIM, REACH, MODES, BATTLES, V3 } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, freezePart, bind, stateHash, nearestSurface, rayEnv, sweepEnv, overGate, outcome, octaEdgeNear, STEP, R, H, SPHERE_R, CORNERS, GATE_Z, TRIM, REACH, MODES, BATTLES, V3 } from '../src/sim/index.js';
 import { createMirror, applySnapshot, encodeSnapshot, worldConfig } from '../src/net/protocol.js';
 import { run } from './helpers.mjs';
 
@@ -36,8 +36,9 @@ test('an octahedron collides as an octahedron: past its corners a body flies fre
   // aimed at a face
   s = free(w, st.c.x + 2, st.c.y + 2, st.c.z + 10); s.vel.set(0, 0, -6); run(w, 2, () => cmd(w, {}));
   assert.ok(s.contact && s.contact.star === st && s.grab && s.vel.length() < 1e-6, 'caught the face');
-  const k = (Math.abs(s.pos.x - st.c.x) + Math.abs(s.pos.y - st.c.y) + Math.abs(s.pos.z - st.c.z) - st.s) / Math.sqrt(3);
-  assert.ok(Math.abs(k - R) < 0.05, `resting a body's radius off the face (${k.toFixed(3)})`);
+  // (an octahedron is held by an edge, staredges.test.mjs: the hand works the body from the face onto the nearest one)
+  const k = octaEdgeNear(s.pos, st).d;
+  assert.ok(Math.abs(k - R) < 0.05, `resting a body's radius off the nearest edge (${k.toFixed(3)})`);
 });
 
 test('crawling goes all the way round a star without letting go or snagging', () => {

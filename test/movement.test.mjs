@@ -21,7 +21,8 @@ const pitched = (t, n, d) => t.clone().multiplyScalar(Math.cos(d * Math.PI / 180
 // the ticks on which the body went back the way it came, and the path it covered
 function walk(w, me, ticks, cmd) { let back = 0, path = 0, prev = null; const last = me.pos.clone(); for (let i = 0; i < ticks; i++) { cmd(i); step(w); const v = me.pos.clone().sub(last); path += v.length(); if (prev && v.dot(prev) < -0.3 * v.length() * prev.length()) back++; prev = v; last.copy(me.pos); } return { back, path }; }
 
-for (const map of ['sphere', 'steel'])
+// (an octahedral star is held by its edges, staredges.test.mjs: the sphere's crawl is the test below this one)
+for (const map of ['steel'])
   test(`${map}: W held goes on round a star's edges, whatever the look, and never turns back`, () => {
     for (const d of [0, 10, 20, 30, 45, 60]) {
       const { w, me, st, n, t } = onFace(map), aim = pitched(t, n, d);
@@ -32,8 +33,21 @@ for (const map of ['sphere', 'steel'])
     }
   });
 
+// on an octahedral star the hands go along its edges and change edges at its corners, each change a pause (EDGE.turn): the pace is less than a face's, so the claim is half of it.
+// A look toward one of the face's corners takes the body over that corner and round to the far side; a look toward one of its edges takes it to that edge, which it holds and goes along
+test('sphere: W held goes on round a star along its edges and corners, whatever the look, and never turns back', () => {
+  for (const toward of ['corner', 'edge']) for (const d of [0, 10, 20, 30, 45, 60]) {
+    const { w, me, st, n } = onFace('sphere'), t = toward === 'corner' ? V3(2, -1, -1).normalize() : V3(1, 1, -2).normalize(), aim = pitched(t, n, d);
+    const { back, path } = walk(w, me, 240, () => send(w, aim, n, { move: [0, 1] }));
+    assert.equal(back, 0, `look ${d} deg off the face toward a ${toward}: turned back ${back} times`);
+    assert.ok(path > PILOT_CRAWL * 2, `kept going: ${path.toFixed(1)} m`); assert.ok(me.contact && me.contact.star === st, 'still on the star');
+    if (toward === 'corner') assert.ok(me.pos.clone().sub(st.c).dot(n) < 0, `look ${d}: over the corner and round to the far side`);
+  }
+});
+
+// (on a box star: an octahedral one is held by its edges, and a crawl does not go over them)
 test('going round an edge only lasts while the input does: new keys, a turn, and letting go all count', () => {
-  const start = () => { const a = onFace(), aim = pitched(a.t, a.n, 30); walk(a.w, a.me, 240, () => send(a.w, aim, a.n, { move: [0, 1] })); const was = a.me.crawl.clone(); return { ...a, aim, was }; };
+  const start = () => { const a = onFace('steel'), aim = pitched(a.t, a.n, 30); walk(a.w, a.me, 240, () => send(a.w, aim, a.n, { move: [0, 1] })); const was = a.me.crawl.clone(); return { ...a, aim, was }; };
   // new keys ask the look again: by now W was going against it, so S goes on the same way and W, pressed again, comes back
   let o = start(), c = cmdOf(o.aim, o.n); send(o.w, o.aim, o.n, { move: [0, -1] }); const want = crawlDirection(c.q, c.aim, [0, -1], o.me.contact.n, V3()); step(o.w); assert.ok(deg(o.me.crawl, want) < 10, 'S: the look decides');
   send(o.w, o.aim, o.n, { move: [0, 1] }); step(o.w); assert.ok(o.me.crawl.dot(o.was) < 0, 'W again: back the way the look says');
