@@ -1,9 +1,10 @@
 // Hold That desktop: the web game in its own window, served from inside the app over a private app://
 // scheme (no local web server, no network needed for single player). Multiplayer connects to whatever
 // server address the player enters in the game.
-const { app, BrowserWindow, protocol, net, shell, Menu, ipcMain, session } = require('electron');
+const { app, BrowserWindow, protocol, net, shell, Menu, ipcMain, session, safeStorage, clipboard } = require('electron');
 const path = require('node:path'), fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
+const { makeGitHub, CLIENT_ID } = require('./github.cjs');
 
 // an AppImage that has just replaced itself on quit is run once by the updater to finish: it is not the player starting the game
 if (process.env.APPIMAGE_EXIT_AFTER_INSTALL) app.exit(0);
@@ -61,6 +62,30 @@ ipcMain.handle('report-save', (e, text, quiet) => {
   try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text, { flag: 'wx' }); } catch { return null; }
   if (!quiet) shell.showItemInFolder(file); return name;
 });
+// Tell us on GitHub (github.cjs): the page asks, this process holds the token and does the talking. The page is told who is signed in and
+// never the token. With no client id in github.cjs every answer is "off" and the page shows nothing of it
+let gh = null;
+const ghOff = { on: false, signedIn: false, login: '', contributor: false, code: '' }, ghReady = e => ourPage(e) && gh && gh.on;
+ipcMain.handle('gh-state', e => ghReady(e) ? gh.state() : ghOff);
+ipcMain.handle('gh-signin', e => ghReady(e) ? gh.signIn() : null);
+ipcMain.handle('gh-signout', e => ghReady(e) ? gh.signOut() : ghOff);
+// r: { kind, text, version, where }, the words only: github.cjs writes the title and the body, and posts only for a known contributor
+ipcMain.handle('gh-post', (e, r) => ghReady(e) && r && typeof r === 'object' ? gh.post(r) : { ok: false, why: 'failed' });
+ipcMain.handle('gh-open', (e, r) => ghReady(e) && r && typeof r === 'object' ? gh.openNew(r) : false);
+// the token at rest: encrypted by the system's keyring (safeStorage) in a file beside the saves. On Linux with no keyring safeStorage would
+// only obscure it, so there it is not written at all and the sign-in lasts until the game closes
+const TOKEN = () => path.join(app.getPath('userData'), 'github-token.bin');
+const sealed = () => { try { return safeStorage.isEncryptionAvailable() && !(process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text'); } catch { return false; } };
+const tokenStore = {
+  read: () => fs.existsSync(TOKEN()) && sealed() ? safeStorage.decryptString(fs.readFileSync(TOKEN())) : null,
+  write: t => { if (!sealed()) return false; fs.writeFileSync(TOKEN(), safeStorage.encryptString(t), { mode: 0o600 }); return true; },
+  clear: () => fs.rmSync(TOKEN(), { force: true }),
+};
+function startGitHub() {
+  if (!CLIENT_ID) return;
+  gh = makeGitHub({ store: tokenStore, open: url => shell.openExternal(url), copy: t => clipboard.writeText(t), changed: s => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send('github', s); } });
+  gh.load().catch(() => { });
+}
 ipcMain.handle('update', () => update);
 // (the answer is the state after the press, so the page knows whether a fetch began)
 ipcMain.handle('update-get', () => { if (fetchUpdate && update && (update.state === 'out' || update.state === 'failed')) fetchUpdate(); return update; });
@@ -152,6 +177,7 @@ app.whenReady().then(async () => {
     return new Response(res.body, { status: 200, headers });
   });
   await carryOldSaves();
+  startGitHub();
   const win = createWindow();
   // closed only now: with no window open the app would quit
   if (carrier) { carrier.destroy(); carrier = null; }

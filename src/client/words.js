@@ -203,6 +203,10 @@ export const WORDS = {
     note: 'The developer gets your words, your voice and this picture.', noteFile: 'Saves one file. Send it to the developer: your words, your voice, this picture.',
     empty: 'Type or record something first.', sending: 'Sending…', sent: 'Sent. Thank you.', saved: ({ file = '' } = {}) => `Saved: ${file}. Now send us that file.`,
     failed: 'Not sent. Try again.', full: 'Not sent: the inbox is full.', often: 'Not sent: wait a few minutes.', notSaved: 'Not saved. Try again.',
+    // Tell us on GitHub, the desktop game only (desktop/github.cjs): sign in, then a contributor posts, anyone else gets GitHub's page filled in
+    gh: { signIn: 'Sign in to GitHub', code: ({ code = '' } = {}) => `Your code: ${code}. It is copied.`, waiting: 'Waiting for GitHub', post: 'Post on GitHub', sure: 'Post it',
+      public: ({ login = '' } = {}) => `Public on GitHub, as @${login}.`, posting: 'Posting…', posted: 'Posted: ', open: 'Open on GitHub', opened: 'Opened in your browser.',
+      noPlace: ({ name = '', file = '' } = {}) => `No ${name} on GitHub yet. Saved: ${file}.`, failed: 'Not posted. Try again.', notIn: 'Not signed in.', out: 'Sign out', as: ({ login = '' } = {}) => `@${login}` },
     mine: 'Your reports', status: { new: 'received', working: 'being worked on', asked: 'a question for you', 'in-review': 'nearly done', playable: 'ready to try', merged: 'in the game', declined: 'closed' },
   },
   // the Launch Room: a step is its title (t) and what to do (s). a: min (the slowest swing), whipMin, whipWindow, round (the room)
