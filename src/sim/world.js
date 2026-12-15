@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { AMMO } from './constants.js';
 import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, STAR, STYLE_NAMES, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, DUEL_START, GROUND_START, GRAV, HY, mapGravity, trimAccOf, mapGates, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, ARMS, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd, dsin, dcos, dexp, sq, qAxisAngle, SBX } from './constants.js';
-import { battleDef, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, sphereLayout, deepLayout, hullLayout, HULL, dojoLayout, forestLayout, huntWoodLayout, LAB, RANGE, DOJO_BATTLES, GRAVITY_MODES, MINOR_STAR, WAIST_GAPS, cleanBotRespawn, BOT_RESPAWN } from './battles.js';
+import { battleDef, COMMAND_RANGE, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, sphereLayout, deepLayout, hullLayout, HULL, dojoLayout, forestLayout, huntWoodLayout, LAB, RANGE, DOJO_BATTLES, GRAVITY_MODES, MINOR_STAR, WAIST_GAPS, cleanBotRespawn, BOT_RESPAWN } from './battles.js';
 import { LOADOUTS, DEV_LOADOUTS, STAR_LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, SLOTS, issueLoadout, draw, stow, nextWeapon, lastWeapon, carries, isTwin, grenadesOf, botHand, MIXED, isMixed, BARE } from './weapons.js';
 import { makeGiants, placeGiants, giantsStep, ambushGiants } from './giants.js';
 import { wildsLayout } from './wilds.js';
@@ -27,7 +27,7 @@ import { looseStep } from './loose.js';
 import { makeGuns, gunSeat, gunCheck, gunsStep, dismount, gunInReach } from './mg.js';
 import { fireLine, releaseLine, ropeOn, linesStep, canLine } from './line.js';
 import { rollPress, landing } from './gravity.js';
-import { setupArena, arenaStep, arenaCheckWin, wakeForPilot, throwFlag } from './modes.js';
+import { setupArena, arenaStep, arenaCheckWin, wakeForPilot, throwFlag, placeTargets, targetsStep } from './modes.js';
 import { sanitizeSbx, applySandbox, sandboxStep } from './sandbox.js';
 
 const _v = V3(), _v2 = V3(), _v3 = V3(), _f = V3(), _r = V3(), _u = V3(), _n = V3(), _q = new THREE.Quaternion();
@@ -107,7 +107,7 @@ export function makeSoldier(w, army, toon, idx) {
 }
 export function makeArmy(w, def, id, side, commander) {
   const a = { id, side, commander, name: def.name, short: def.short || def.name.replace(' Army', ''), color: def.color, soldiers: [], toons: [[], [], [], [], []],
-    accuracy: def.accuracy || 0.6, reaction: def.reaction || 0.8, doctrine: def.doctrine || 'cover', preset: def.preset, inert: def.preset === 'dummy',
+    accuracy: def.accuracy || 0.6, reaction: def.reaction || 0.8, doctrine: def.doctrine || 'cover', preset: def.preset, inert: def.preset === 'dummy' || def.preset === 'targets',
     orders: null, lead: null, mopUp: null,
     cmd: { t: 0, intel: V3(), intelN: 0, intelT: -99, guardsOut: false, guardsLogT: -99, toons: [{}, {}, {}, {}, {}] } };
   w.armies.push(a); return a;
@@ -138,7 +138,8 @@ export const humanArmy = (w, side) => w.armies.find(a => a.side === side && a.co
 // grenades: true gives every soldier, bots too, grenades on top of his loadout (weapons.withGrenades; w.grenadesOn only where it is true: anything else is nothing).
 // guns: a sandbox world only: machine guns of its own, [{ pos: [x, y, z], up: [x, y, z] }], in any room.
 // sandbox: true makes a battle of your own that the command's `sbx` changes (sandbox.js). A page's alone: a room server never passes it
-export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, swing = false, gravity, giants = true, ambush = false, sandbox = false, star = false, botRespawn, grenades, guns, ammo } = {}) {
+// targets: the Command Range only (battle 'command'): how many target suits stand in it, 1 to COMMAND_RANGE.most (COMMAND_RANGE.targets when unset)
+export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, swing = false, gravity, giants = true, ambush = false, sandbox = false, star = false, botRespawn, grenades, guns, ammo, targets } = {}) {
   const def = battleDef(battle), grav = Object.hasOwn(GRAVITY_MODES, battle); if (typeof map !== 'string' || !(Object.hasOwn(MAPS, map) || Object.hasOwn(DEV_MAPS, map) && (DOJO_BATTLES.includes(battle) || grav && mapGravity(map) > 0))) map = DEFAULT_MAP;
   if (map === 'lab' && !LAB.battles.includes(battle)) map = DEFAULT_MAP; // the lab holds a duel and the range (battles.LAB)
   if (battle === 'range') map = 'lab'; // and the range is played nowhere else
@@ -193,13 +194,14 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
     rival.soldiers.forEach(s => { s.ai.think = 1.2 + rand(1.5); faceNow(s); });
   }
   const n = typeof battle === 'number' ? battle : 0;
-  const enemies = versus ? [] : def.enemies.map((e, i) => { const a = makeArmy(w, e, i + 1, 1, 'ai'); spawnArmy(w, a, e.preset === 'dummy' ? 5 : sizeOf(1, 40)); return a; });
+  const enemies = versus ? [] : def.enemies.map((e, i) => { const a = makeArmy(w, e, i + 1, 1, 'ai'); spawnArmy(w, a, e.preset === 'dummy' ? 5 : e.preset === 'targets' ? (Number.isInteger(targets) ? Math.max(1, Math.min(COMMAND_RANGE.most, targets)) : COMMAND_RANGE.targets) : sizeOf(1, 40)); return a; });
   enemies.forEach((a, ai) => {
     a.toons.forEach((toon, t) => toon.forEach(s => { s.ai.role = a.preset === 'setup' ? (t === 0 ? 'guard' : t < 4 ? 'hold' : 'advance') : (t === 0 && n > 0 && !training ? 'guard' : 'advance'); }));
     if (a.preset === 'gate') {
       a.soldiers.forEach((s, i) => placeAtGateWall(s, GATE_Z[1], i, 1 + ai * 0.4)); if (ai > 0) a.soldiers.forEach(s => { s.pos.y += 12; });
       a.soldiers.forEach(s => { s.ai.waitT = 2 + s.toon * 6 + rand(2); }); // toons come off the wall in waves
-    } else if (a.preset === 'dummy') {
+    } else if (a.preset === 'targets') placeTargets(w, a, new Set(ours.orders.map(o => o.star)));
+    else if (a.preset === 'dummy') {
       // the targets are orbs flying about the room: dark with red seams, lit by a hit, dark again soon after. You can shoot them, kick off them, or hold one as a shield
       const spots = [[-9, 6, 40], [10, -3, 34], [-3, -13, 28], [14, 12, 20], [-16, 2, 12]], k = H / 60;
       a.soldiers.forEach((s, i) => { s.orb = true; s.blade = false; s.hand = null; s.pos.set(spots[i][0] * k, spots[i][1] * k, spots[i][2] * k); const u = i * 2.4 + 0.7, c = 1.2 + i * 0.2; s.vel.set(dcos(u) * c, dsin(u) * c, dcos(u * 1.7) * c); });
@@ -220,6 +222,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
   for (const side of seats) addPilot(w, side, { atGate: true });
   castStar(w, star);
   physicsStep(0); // settle contacts now, so a push on the very first tick has a wall to push off
+  if (def.endless) for (const s of w.soldiers) if (s.home) s.home.copy(s.pos); // (a target the settle moved off its star's face stands again where it settled)
   return w;
 }
 // the star (constants.STAR): `true`, or { side, arms }. Only a weightless world with no pilot in it has one: the suit of that side at STAR.idx in its toon, issued the star's own arms (weapons.STAR_LOADOUTS), or any loadout named, at every issue.
@@ -510,14 +513,14 @@ function gateStep(side, dt) {
 /* ================= win conditions ================= */
 // result.winner is the winning side, or -1 for a draw. outcome() reads it from one side's point of view
 export function finish(winner, how, who) {
-  if (W.result) return;
+  if (W.result || W.def.endless) return; // (the Command Range never ends)
   W.result = { winner, how, by: who ? who.id : -1, time: W.time };
   emit('end', W.result);
 }
 export const outcome = (w, side = 0) => !w.result ? null : w.result.winner === -1 ? 'draw' : w.result.winner === side ? 'win' : 'loss';
 export const countActive = (w, side) => { let n = 0; for (const s of w.soldiers) if (s.army.side === side && isActive(s)) n++; return n; };
 function checkWin() {
-  if (W.training) return;
+  if (W.training || W.def.endless) return;
   const a = countActive(W, 0), b = countActive(W, 1);
   if (a === 0 && b === 0) return finish(-1, 'freeze'); // both swept in the same tick: nobody's win, not side 0's for being counted first
   if (b === 0) return finish(0, 'freeze');
@@ -557,8 +560,10 @@ export function step(w, dt = STEP) {
   if (w.arena) arenaStep(dt);
   else {
     for (const s of w.soldiers) thawLegs(s, LEGS_THAW);
+    if (w.def.endless) targetsStep();
     if (!w.training) { gateStep(0, dt); if (w.versus) gateStep(1, dt); }
-    if (Math.floor(w.time) !== Math.floor(w.time - dt) && !w.training) for (const a of w.armies) if (a.commander === 'human') updateMopUp(a);
+    // (no mop-up in the Command Range: a squad there goes only where it is ordered)
+    if (Math.floor(w.time) !== Math.floor(w.time - dt) && !w.training && !w.def.endless) for (const a of w.armies) if (a.commander === 'human') updateMopUp(a);
   }
   if (w.time - w.lastWinCheck > 0.5) { w.lastWinCheck = w.time; if (w.arena) arenaCheckWin(); else checkWin(); }
   return w;
