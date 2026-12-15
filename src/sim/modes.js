@@ -2,12 +2,12 @@
 // Respawns at your own gate, scores, flags that drift, bounce and can be thrown, and waves that crawl out of the
 // walls. Everything here runs inside step(), like the rest of the sim: seeded, no DOM.
 import { GATE_Z, H, HY, SPHERE_R, R, V3, FLAG, LINE, GRAV, DUEL_START, clamp, quatFromUpFwd, dsin, dcos, sq } from './constants.js';
-import { OUR_ARMY, RIVAL_ARMY, HORDE_ARMY, RANGE, TARGETS_ARMY } from './battles.js';
+import { OUR_ARMY, RIVAL_ARMY, HORDE_ARMY, RANGE, TARGETS_ARMY, COMMAND_RANGE } from './battles.js';
 import { W, emit, log, rand } from './ctx.js';
 import { nearestSurface, anchored, releaseBody } from './physics.js';
 import { isActive, pilotStats, thawLegs } from './combat.js';
 import { makeArmy, makeSoldier, placeAtGateWall, finish } from './world.js';
-import { initOrders, faceBody, onOcta, holdPose } from './ai.js';
+import { initOrders, faceBody, onOcta, holdPose, coverPointForStar } from './ai.js';
 import { issueLoadout } from './weapons.js';
 import { outOfHand, raiseGiant } from './giants.js';
 import { releaseLine } from './line.js';
@@ -74,6 +74,30 @@ function standAgain(s) {
   if (s.army.side === 0 || s.sbxBot) issueLoadout(s); else { s.blade = s.blade2 = false; s.hand = null; }
   if (s.path) drive(s, W.time); else { s.pos.copy(s.home); s.grab = true; }
   emit(s.army.side === 0 ? 'respawn' : 'targetBack', s.army.side === 0 ? { id: s.id, pilot: s.pilot } : { id: s.id });
+}
+/* ---- the Command Range (battles.COMMAND_RANGE): still target suits on stars across the room, for a player's squads to be sent against ---- */
+// a's suits, one a star, on the stars at least COMMAND_RANGE.near m from our gate and not one of `taken` (our toons' opening stars), picked evenly from the nearest to the furthest.
+// Each stands on the face of its star toward our gate, so it is seen from there. With more suits than stars, a star takes several
+export function placeTargets(w, a, taken) {
+  const T = COMMAND_RANGE, gate = V3(0, 0, GATE_Z[0]), d = st => st.c.distanceTo(gate), n = a.soldiers.length;
+  let pool = w.cover.filter(st => !taken.has(st) && d(st) >= T.near); if (!pool.length) pool = w.cover.slice(); pool.sort((x, y) => d(x) - d(y));
+  const on = new Map();
+  a.soldiers.forEach((s, i) => { const st = pool[Math.min(pool.length - 1, Math.floor((i + 0.5) * pool.length / n))], k = on.get(st) || 0; on.set(st, k + 1);
+    s.home = coverPointForStar(st, GATE_Z[1], k * 5); s.ai.star = st; s.backAt = null; poseTarget(s); faceBody(s); });
+}
+// a target as it always is: on its star, empty-handed, arms and legs frozen, and never thawing (their clocks start at infinity: combat.thawArms, thawLegs), so it never moves or shoots
+function poseTarget(s) {
+  s.pos.copy(s.home); s.vel.set(0, 0, 0); s.spin.set(0, 0, 0); s.grab = true; s.blade = s.blade2 = false; s.hand = null; s.ai.think = 1e9;
+  s.fr.arms = s.fr.legs = true; s.armsT0 = s.hitT = Infinity;
+}
+// a target shot Out floats where it went for COMMAND_RANGE.back seconds, then stands again on its star as before, with a targetBack event
+export function targetsStep() {
+  const t = W.time;
+  for (const s of W.soldiers) {
+    if (!s.home || s.army.side !== 1) continue;
+    if (s.full && s.backAt == null) s.backAt = t + COMMAND_RANGE.back;
+    if (s.backAt != null && t >= s.backAt) { thaw(s); s.shieldT = -99; s.backAt = null; s.contact = null; s.crawl = null; s.tucked = false; if (s.hold) releaseBody(s); poseTarget(s); emit('targetBack', { id: s.id }); }
+  }
 }
 // spread respawns over two rows of the gate wall, so a team coming back does not land in one heap
 const spawnSlot = (s, k) => (s.idx * 3 + k * 5) % 16;

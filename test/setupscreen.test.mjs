@@ -2,12 +2,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MODES, MAPS, GRAVITY_MODES, createWorld, cleanBotRespawn } from '../src/sim/index.js';
-import { MODE_IDS, ARMY_BATTLE, TEAM_DEFAULT, TEAM_MIN, TEAM_MAX, cleanPick, modeFacts, startPlan, sizes, modePic, teamPic, teamSize, stepTeam, fightTeams, BODY_STAYS, bodyStays, bodiesNormal, bodiesRow, botRespawnOf, nadesRow, grenadesOpt } from '../src/client/setupscreen.js';
+import { MODE_IDS, ARMY_BATTLE, TEAM_DEFAULT, TEAM_MIN, TEAM_MAX, cleanPick, modeFacts, startPlan, sizes, modePic, teamPic, teamSize, stepTeam, fightTeams, BODY_STAYS, bodyStays, bodiesNormal, bodiesRow, botRespawnOf, nadesRow, grenadesOpt, COMMAND_ROOMS, commandRoom } from '../src/client/setupscreen.js';
 import { roomPlan, planSvg, hullBattle } from '../src/client/chooser.js';
 import { WORDS } from '../src/client/words.js';
 
-test('there is a card for the Hull, for every fight in the rules and for the armies, each with a picture, a name and a line', () => {
-  assert.deepEqual(MODE_IDS, ['hull', ...Object.keys(MODES), 'army']);
+test('there is a card for the Hull, for every fight in the rules, for the Command Range and for the armies, each with a picture, a name and a line', () => {
+  assert.deepEqual(MODE_IDS, ['hull', ...Object.keys(MODES), 'command', 'army']);
   for (const k of MODE_IDS) { const f = modeFacts(k);
     assert.ok(modePic(k).startsWith('<svg'), k); assert.ok(WORDS.modes.names[k] || f.def.name, k);
     assert.equal(typeof WORDS.modes.cards[k]({ ...sizes(k), scoreTo: f.def.scoreTo, waves: f.def.waves }), 'string', k); assert.ok(!/undefined|NaN/.test(WORDS.modes.cards[k]({})), k); }
@@ -23,7 +23,7 @@ test('Start asks for the standard army battle, a fight by its key and your side,
 });
 
 test('only the Hull fixes its room and its arms, only a fight offers a side, and only the team fights and the Hull are sized', () => {
-  for (const k of MODE_IDS) { const f = modeFacts(k); assert.equal(f.room, k === 'hull' ? 'hull' : null, k); assert.equal(f.arms, k === 'hull' ? 'mixed' : null, k); assert.equal(!!f.sides, k !== 'army' && k !== 'hull', k); assert.equal(f.sized, ['hull', 'tdm', 'ctf'].includes(k), k); }
+  for (const k of MODE_IDS) { const f = modeFacts(k); assert.equal(f.room, k === 'hull' ? 'hull' : null, k); assert.equal(f.arms, k === 'hull' ? 'mixed' : null, k); assert.equal(!!f.sides, !['army', 'hull', 'command'].includes(k), k); assert.equal(f.sized, ['hull', 'tdm', 'ctf'].includes(k), k); }
   assert.deepEqual(modeFacts('survival').sides, ['Survivors', 'The Drift']);
 });
 
@@ -114,4 +114,12 @@ test('Bodies stay\'s Normal says what the rules do: the duel\'s own respawn in a
   const { bodiesNormal } = await import('../src/client/setupscreen.js'), { WORDS } = await import('../src/client/words.js'), { MODES } = await import('../src/sim/index.js');
   assert.equal(WORDS.modes.bodiesOpts({ s: null, normal: bodiesNormal('duel') }), `${MODES.duel.respawn} s`);
   assert.equal(WORDS.modes.bodiesOpts({ s: null, normal: bodiesNormal('tdm') }), '20 s'); assert.equal(WORDS.modes.bodiesOpts({ s: 40, normal: 3 }), '40 s');
+});
+
+test('the Command Range card starts the endless battle of our army and still targets, in the Steel Cube or the Sphere only, with no bots to set', () => {
+  assert.deepEqual(startPlan({ mode: 'command', side: 1 }), { battle: 'command', opts: {} });
+  const f = modeFacts('command'); assert.deepEqual(f.rooms, ['steel', 'sphere']); assert.equal(f.bots, false); assert.equal(f.def.endless, true);
+  assert.deepEqual(sizes('command'), { ours: 40, theirs: 6 });
+  assert.deepEqual(['steel', 'sphere', 'deep', 'hull', undefined].map(commandRoom), ['steel', 'sphere', 'sphere', 'sphere', 'sphere']);
+  for (const map of COMMAND_ROOMS) { const w = createWorld({ battle: 'command', pilots: 1, map }); assert.equal(w.map, map); assert.equal(w.arena, null); assert.equal(w.armies[1].soldiers.length, sizes('command').theirs); }
 });

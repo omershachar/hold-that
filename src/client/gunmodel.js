@@ -1,0 +1,22 @@
+// The two firearms' models: the rifle (the flash gun) and the sniper (the M24), from Quaternius's Sci-Fi Essentials Kit, which is in the public domain (CC0: public/licenses/guns.txt). They were cut and
+// placed once, by tools/gun-fit.py: each file holds three shapes in the frame of the weapon in your hand (render.js vmFlash and vmRifle: the barrel along -Z, the grip in the glove), `gun`, `far` (the same
+// in 900 triangles, for other soldiers) and `mag` (its magazine, the top at the middle, hanging down). Until they are here, and where they cannot be read, the guns built from boxes are drawn.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import rifleUrl from './models/rifle.glb?url'; import sniperUrl from './models/sniper.glb?url';
+import col1 from './models/guns1-basecolor.webp?url'; import nor1 from './models/guns1-normal.webp?url'; import orm1 from './models/guns1-orm.webp?url';
+import col2 from './models/guns2-basecolor.webp?url'; import nor2 from './models/guns2-normal.webp?url'; import orm2 from './models/guns2-orm.webp?url';
+
+const FILES = { gun: [rifleUrl, col1, nor1, orm1], m24: [sniperUrl, col2, nor2, orm2] };
+// how bright the paint and the room's reflection on it are: a gun is read against a dark room
+const LOOK = { paint: 0.7, reflect: 0.6 };
+export async function loadGuns(renderer) {
+  const pm = new THREE.PMREMGenerator(renderer), env = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose(); const tl = new THREE.TextureLoader(), gl = new GLTFLoader();
+  const tex = async (url, srgb) => { const t = await tl.loadAsync(url); t.flipY = false; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; }, out = {};
+  await Promise.all(Object.entries(FILES).map(async ([kind, [model, c, n, o]]) => {
+    const [f, map, normalMap, orm] = await Promise.all([gl.loadAsync(model), tex(c, true), tex(n), tex(o)]), geo = {}; f.scene.traverse(m => { if (m.isMesh) geo[m.name] = m.geometry; });
+    out[kind] = { ...geo, mat: new THREE.MeshStandardMaterial({ map, normalMap, aoMap: orm, roughnessMap: orm, metalnessMap: orm, metalness: 1, roughness: 1, envMap: env, envMapIntensity: LOOK.reflect, color: new THREE.Color().setScalar(LOOK.paint) }) };
+  }));
+  return out;
+}

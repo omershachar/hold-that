@@ -43,7 +43,7 @@ export function handEvent(cue, e, myId, now) {
   if (e.type === 'hold') { cue.pressNear = false; flashOn(cue, 'catch', now); }
   else if (e.type === 'slip') flashOn(cue, 'slip', now);
   else if (e.type === 'guard') flashOn(cue, e.keen ? 'parry' : 'block', now);
-  else if ((e.type === 'pickup' && e.weapon) || e.type === 'loot') { cue.pressNear = false; flashOn(cue, 'take', now); }
+  else if ((e.type === 'pickup' && (e.weapon || e.mag)) || e.type === 'loot') { cue.pressNear = false; flashOn(cue, 'take', now); }
   return cue;
 }
 function flashOn(cue, kind, now) { cue.flash = kind; cue.flashT = now; }

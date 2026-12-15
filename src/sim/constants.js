@@ -164,6 +164,15 @@ export const LEGS_THAW = 20;              // seconds of game time until frozen l
 // Frozen arms in a weightless room (combat.freezePart): the suit stays in the fight with every weapon gone and only its legs to push with, and the arms work again `thaw` seconds after
 // they froze, still empty. Under gravity frozen arms are still an Out
 export const ARMS = { thaw: 4 };
+// Magazines (ammo.js), in a world made with `ammo`. mag: rounds a magazine; keep, drop: the two changes, each in seconds from its start: out (the old magazine leaves the weapon), in (the new one is
+// home) and t (the weapon fires again). keep puts the old one back on the belt, drop lets it go in the room and is quicker. top: seconds to move one round between two magazines, while reload is held;
+// spares: the most spare magazines this weapon is ever issued, whatever the world asks (the M24: one, so ten shots a life). hold: seconds reload is held before rounds start to move.
+// spare: what a world is made with where nobody chose (the menus' default); most: the most a world can be asked for
+export const AMMO = { gun: { mag: 20, keep: { out: 0.5, in: 1.9, t: 2.4 }, drop: { out: 0.35, in: 1.35, t: 1.8 }, top: 0.25 }, m24: { mag: 5, keep: { out: 0.6, in: 2.5, t: 3.2 }, drop: { out: 0.45, in: 1.9, t: 2.6 }, top: 0.6, spares: 1 }, hold: 0.3, spare: 2, most: 4 };
+// A magazine dropped with rounds in it is a thing in the room, like a loose weapon (LOOSE), for anyone with Grab in reach who can use it. speed: m/s it leaves the weapon with (ammo.magThrow);
+// scatter: m/s of random speed on top; r: m it is round; life: s it floats; max: in the room at once, the oldest gone first (a cap of its own, so magazines never push weapons out of LOOSE.max);
+// mine: s before the one who dropped it takes it back, so a hand already on Grab does not undo the drop
+export const MAGS = { speed: 1.1, scatter: 0.25, r: 0.08, life: 60, max: 24, mine: 1 };
 // The weapons crate (crate.js): one in each side's base on its own gate wall, in every weightless room that has gates. at: [x, y] on the gate wall (the gate's own frame: the same
 // spot at both ends, below the opening, beside the rows a suit starts in), off: metres out from the wall, reach: metres from a suit's middle to it for his hands to take from it
 export const CRATE = { at: [0, -10], off: 0.6, reach: 3 };
@@ -291,12 +300,12 @@ export const M24 = { cd: 1.5, braced: 0, loose: 0.6, perSpeed: 0.2, perSpin: 0.3
 // low: the least the aim's dot with the gun's up may be (45 degrees down: below that is its own mount. What it meets before then, its own deck too, stops the shot as anything does).
 // plumb: how far off straight up or down, as the aim's part across the deck, an aim must be to turn the seat. heat: what a shot adds; cool: what a second takes off; at 1 it stops for jam seconds.
 // crate: seconds before the same soldier is given grenades again
-// bot: a soldier with no pilot at a gun (ai.js gunner). seek: metres from the seat inside which the nearest free bot of a side goes for a free gun; range: metres from the muzzle it shoots at an enemy it has a clear line to;
+// bot: a soldier with no pilot at a gun (ai.js gunner). seek: metres from the seat inside which the nearest free bot of a side goes for a free gun (ordered: the same for one whose toon a player has given an order: it does not leave the order for a gun further off); range: metres from the muzzle it shoots at an enemy it has a clear line to;
 // burst: seconds it holds the trigger on him; err: degrees its aim is off for a burst, and perSpeed: more for each m/s he moves; hot: the heat past which it lets the gun cool instead of jamming it;
 // clear: degrees round its line inside which one of its own side stops the burst (the gun's spread, and more); leave: seconds with nobody to shoot at before it gets off; stint: seconds its turn at the gun lasts,
 // whoever is in its sights (over ten seeded 4-a-side Hull battles a bot that stayed made up to 60% of its side's Outs, and with a turn a sixth of them and a third at most); again: seconds before it goes for a gun again
 // top: m/s along the shots at which a suit is pushed no more by them
-export const MG = { top: 40, reach: 3, seat: 1.07, muzzle: 1.9, back: 0.7, cd: 0.07, spread: 0.9, low: -0.7071, plumb: 0.1, heat: 0.025, cool: 0.12, jam: 2, crate: 20, bot: { seek: 16, range: 70, burst: 0.45, err: 1.8, perSpeed: 0.08, clear: 3.5, hot: 0.8, leave: 6, stint: 40, again: 12 } };
+export const MG = { top: 40, reach: 3, seat: 1.07, muzzle: 1.9, back: 0.7, cd: 0.07, spread: 0.9, low: -0.7071, plumb: 0.1, heat: 0.025, cool: 0.12, jam: 2, crate: 20, bot: { seek: 16, ordered: 5, range: 70, burst: 0.45, err: 1.8, perSpeed: 0.08, clear: 3.5, hot: 0.8, leave: 6, stint: 40, again: 12 } };
 // The freeze grenade (grenade.js). speed: m/s it leaves the hand at, on top of the thrower's own (a thrown blade's is BLADE.speed); mass: kg, for the thrower's recoil. cd: seconds between throws.
 // fuse: seconds until it bursts by itself; arm: seconds before its own thrower's suit sets it off (anyone else's does at once). size: its radius against the room and a suit (m).
 // keep: the share of its speed it keeps after a bounce; thud: m/s into a surface under which a bounce is not worth an event.

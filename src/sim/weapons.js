@@ -7,6 +7,7 @@ import { slash } from './blade.js';
 import { throwGrenade } from './grenade.js';
 import { anchored } from './physics.js';
 import { FIRE_CD } from './constants.js';
+import { issueAmmo, spend, dryOf } from './ammo.js';
 
 const _o = V3(), _d = V3(), _a = V3();
 export const LOADOUTS = {
@@ -48,7 +49,8 @@ export const botsThrow = w => w.star != null || w.grenadesOn === true;
 export const isTwin = w => !!loadoutOf(w).twin;
 export const carries = (w, weapon, s) => loadoutOf(w, s).carries.includes(weapon);
 // the firearm a soldier's loadout carries (WEAPONS' `gun: true`: the flash gun or the M24), or null: what a bot shoots with and goes back to when a fight opens up
-export const firearmOf = (w, s) => loadoutOf(w, s).carries.find(k => WEAPONS[k].gun) || null;
+// (in a world with magazines, one he has rounds for: with none left anywhere on him a bot fights as if it had no firearm)
+export const firearmOf = (w, s) => loadoutOf(w, s).carries.find(k => WEAPONS[k].gun && !(s && dryOf(w, s, k))) || null;
 // how many grenades a soldier's loadout issues its suit (0: none). With no soldier named: the most any suit in this world is issued, and where that is none nothing of them is in the hash or on the wire
 export const grenadesOf = (w, s) => s || !isMixed(w) ? loadoutOf(w, s).grenades || 0 : Math.max(...MIXED.pick.map(k => LOADOUTS[k].grenades || 0));
 // what a suit in a mixed battle is issued next: one of MIXED.deal by the world's dice, and never the one it had while there is another. `w` is the world being stepped or made
@@ -59,7 +61,7 @@ export const WEAPONS = {
     gun: true,
     has: () => true,
     // a pilot's trigger: returns true when a shot left the barrel
-    trigger(s, aim) { if (s.fireCd > 0) return false; s.fireCd = FIRE_CD; fireRay(s, eyeOf(s, _o), spreadDir(_a.copy(aim), pilotSpread(s), _d)); return true; },
+    trigger(s, aim) { if (s.fireCd > 0 || !spend(s, 'gun')) return false; s.fireCd = FIRE_CD; fireRay(s, eyeOf(s, _o), spreadDir(_a.copy(aim), pilotSpread(s), _d)); return true; },
   },
   blade: {
     has: s => s.blade,
@@ -70,7 +72,7 @@ export const WEAPONS = {
     gun: true,
     has: () => true,
     trigger(s, aim) {
-      if (s.fireCd > 0) return false; s.fireCd = M24.cd;
+      if (s.fireCd > 0 || !spend(s, 'm24')) return false; s.fireCd = M24.cd;
       // (the star's rifle is steadier in flight: constants.STAR)
       spreadDir(_a.copy(aim), m24Spread(W, s) * (W.star === s.id ? STAR.steady : 1), _d); fireRay(s, eyeOf(s, _o), _d, null, false, true);
       if (!anchored(s)) s.vel.addScaledVector(_d, -M24.recoil);
@@ -96,7 +98,7 @@ export function issueLoadout(s, w = W, id = null) {
   const L = loadoutOf(w, s);
   s.blade = !s.zombie && L.carries.includes('blade'); s.blade2 = s.blade && !!L.twin;
   s.hand = s.zombie ? null : L.hand === 'blade' && !s.blade ? null : L.hand; s.stowed = false; s.prev = null;
-  s.grenades = s.zombie ? 0 : L.grenades || 0;
+  s.grenades = s.zombie ? 0 : L.grenades || 0; if (s.zombie) s.am = null; else issueAmmo(s, L.carries, w);
   // mines (a battle's `mines`, mine.js): MINE.carry, less the ones he laid that are still in the room
   s.mines = w.minesOn && !s.zombie ? Math.max(0, MINE.carry - (w.mines || []).reduce((k, m) => k + (m.owner === s.id), 0)) : 0;
   if (isMixed(w) && w.time > 0 && !w.byPlace) emit('arms', { id: s.id, pilot: s.pilot ?? -1, arms: s.arms, hand: s.hand }); // a suit that came back says what it was dealt
