@@ -223,10 +223,10 @@ async function flowChecks({ browser, check, watch }) {
       const lit = await page.evaluate(() => { const on = id => document.querySelector(`#modes #${id} [aria-checked="true"]`).dataset.v; return { card: on('modeCards'), map: on('modeRooms'), arms: on('modeArms') }; });
       await page.click('#modes #modesStart'); const began = await until(page, () => ['intro', 'play'].includes(__holdthat.state.mode) && !__holdthat.state.attract);
       const got = await page.evaluate(() => { const b = __holdthat, w = b.world; return { arena: w.arena || null, drill: b.state.battle, map: w.map, arms: w.arms }; });
-      fights[id] = { ok: began && lit.card === id && got.arena === (id === 'army' ? null : id === 'hull' ? 'tdm' : id) && (id !== 'army' || got.drill === 0) && got.map === lit.map && got.arms === lit.arms && (id !== 'hull' || (got.map === 'hull' && got.arms === 'mixed')), lit, got };
+      fights[id] = { ok: began && lit.card === id && got.arena === (id === 'army' || id === 'command' ? null : id === 'hull' ? 'tdm' : id) && (id !== 'army' || got.drill === 0) && got.map === lit.map && got.arms === lit.arms && (id !== 'hull' || (got.map === 'hull' && got.arms === 'mixed')), lit, got };
       await home();
     }
-    check('flow: each mode card starts the fight it shows, in the room and with the arms lit on the screen: the Hull as a team fight on the Hull with mixed arms, the four fights of the rules, and the armies', Object.keys(fights).length === 6 && Object.values(fights).every(f => f.ok), fights);
+    check('flow: each mode card starts the fight it shows, in the room and with the arms lit on the screen: the Hull as a team fight on the Hull with mixed arms, the four fights of the rules, the Command Range, and the armies', Object.keys(fights).length === 7 && Object.values(fights).every(f => f.ok), fights);
     // the size of a side, on a team fight's card: real clicks on its minus and plus, the number beside them read off the screen, the world read after Start
     const size = side => page.evaluate(side => { const st = document.querySelector(`#modes #modesTeams .stepper[data-side="${side}"]`); return { n: +st.querySelector('b').textContent, figures: st.closest('.trow').querySelectorAll('svg.tpic g, svg.tpic circle').length > 0, minusOff: st.querySelector('[data-d="-1"]').disabled, plusOff: st.querySelector('[data-d="1"]').disabled }; }, side);
     const minus = '#modes #modesTeams .stepper[data-side="0"] [data-d="-1"]', plus = '#modes #modesTeams .stepper[data-side="0"] [data-d="1"]';

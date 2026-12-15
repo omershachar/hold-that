@@ -307,7 +307,7 @@ body.touch #title .menu-item,body.touch #title .play-sub .pick{min-height:40px;m
    The picked card is lit in ice with a filled corner; a card that cannot be had (the Hull's other rooms and arms) is dashed and faint ---------- */
 #modes .plate.wide{width:min(100%,1080px);padding-top:var(--sp-4)}
 #modes .plate h2{font-size:32px/* off-scale: 32px, a low heading: the cards are the screen */;margin:0 0 var(--sp-1)}
-#modes .mcards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin:0 0 var(--sp-2)}
+#modes .mcards{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;margin:0 0 var(--sp-2)}
 #modes .rcards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 #modes .acards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-2)}
 #modes .card{position:relative;text-align:left;padding:0;border:1px solid var(--edge);background:var(--panel);color:var(--text);min-width:0;min-height:48px;display:flex;flex-direction:column;cursor:pointer;transition:border-color .12s,transform .08s}
@@ -386,7 +386,7 @@ body.touch #title .menu-item,body.touch #title .play-sub .pick{min-height:40px;m
 #modes .opt .seg button[aria-pressed="true"]{box-shadow:var(--sel-ring);color:var(--ice-hi)}
 #modes .plate>.actions .btn:not(.ghost){font-size:26px/* off-scale: 26px, the one big button */;padding:8px 56px}
 @media (max-width:700px){#modes .cols,#modes .story{grid-template-columns:minmax(0,1fr);gap:var(--sp-1)}}
-/* a phone upright: the six modes as two rows of three, the card's line left to the sentence under them */
+/* a phone upright: the seven modes in rows of three, the card's line left to the sentence under them */
 @media (max-width:640px){
   #modes .mcards{grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-2)}
   #modes .card.mode i{display:none}
@@ -398,7 +398,7 @@ body.touch #title .menu-item,body.touch #title .play-sub .pick{min-height:40px;m
   #modes .teams{grid-template-columns:minmax(0,1fr)}
   #modes .plate>.actions .btn:not(.ghost){flex:1}
 }
-/* a phone on its side: no heading, the six modes in one low row */
+/* a phone on its side: no heading, the seven modes in one low row */
 @media (max-height:500px){
   #modes .plate h2{display:none}
   #modes .mcards{gap:6px;margin:0 0 var(--sp-2)}
@@ -931,6 +931,7 @@ body.touch #gunhud .ctl{display:none}
 #fade.on{opacity:1}
 /* ---------- arena ---------- */
 body.arena #roster,body.arena #orders,body.arena #ritual,body.arena #tOrders{display:none}
+body.endless #ritual{display:none}
 body:not(.arena) #status div:nth-child(5){display:none}
 /* ---------- watching ---------- */
 /* watching: no suit, no orders, no aim. The clock, the score and the feeds stay */
@@ -1023,7 +1024,8 @@ body.hudedit .lit::after{content:""!important;position:absolute;left:auto!import
 #tStow.free{background:rgba(127,214,242,.3);border-color:var(--freeze)}
 /* the action (the machine gun): over the Hands button, and only there while there is a gun to take or to leave */
 #tUse{right:calc(var(--sr) + var(--f) + 10px + var(--b) + 8px);bottom:calc(var(--sb) + 2 * (var(--b) + 8px));border-color:var(--warn);color:var(--warn)}
-#tReload{right:calc(var(--sr) + var(--f) + 10px + var(--b) + 8px);bottom:calc(var(--sb) + 3 * (var(--b) + 8px));border-color:var(--freeze);color:var(--freeze)}
+/* Reload: over Grab, in the right thumb's column. Higher up the middle (three rows over Hands) it sat on the hint line of a short phone */
+#tReload{right:calc(var(--sr) + (var(--f) - var(--b)) / 2);bottom:calc(var(--sb) + var(--f) + 12px + var(--b) + 8px);border-color:var(--freeze);color:var(--freeze)}
 #tReload small{display:block;font-family:var(--mono);font-size:7px/* off-scale: 7px */;letter-spacing:var(--ls-1);opacity:.9;margin-top:2px}
 #tReload.on{background:rgba(224,162,27,.3);border-color:var(--warn);color:#fff}
 #tUse small{display:block;font-family:var(--mono);font-size:7px/* off-scale: 7px */;letter-spacing:var(--ls-1);opacity:.9;margin-top:2px}
@@ -1033,7 +1035,7 @@ body.hudedit .lit::after{content:""!important;position:absolute;left:auto!import
 #tStyle small{display:block;font-family:var(--mono);font-size:8px/* off-scale: 8px */;letter-spacing:var(--ls-4);opacity:.8;margin-top:2px}
 #tNade small{display:block;font-family:var(--mono);font-size:8px/* off-scale: 8px */;letter-spacing:var(--ls-4);opacity:.9;margin-top:2px}
 #touch #tNade{font-size:var(--fs-small);letter-spacing:0}
-body.touch.orders-open #tLineL,body.touch.orders-open #tLineR,body.touch.orders-open #tStow,body.touch.orders-open #tStyle,body.touch.orders-open #tReload{display:none}
+body.touch.orders-open #tLineL,body.touch.orders-open #tLineR,body.touch.orders-open #tStow,body.touch.orders-open #tReload,body.touch.orders-open #tStyle{display:none}
 #touch #tPause{right:var(--sr);top:calc(8px + env(safe-area-inset-top,0px));bottom:auto;width:44px;height:44px;border-radius:var(--r-soft);font-size:var(--fs-small)}
 #touch button.off{opacity:.38}
 #tBlade.armed{background:rgba(127,214,242,.35);color:#fff !important}
