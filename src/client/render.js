@@ -1191,7 +1191,7 @@ function vmGrip(o, tw, bladeL, dt) {
   for (let i = 0; i < 2; i++) {
     const on = !!at && i === side, g = i ? vmRight : vmLeft, sl = vmSleeves[i]; vmGripW[i] += ((on ? 1 : 0) - vmGripW[i]) * k; if (vmGripW[i] < 0.002) vmGripW[i] = 0;
     if (!on || vmGripW[i] === 0) { if (sl.scale.z !== 1) { sl.scale.z += (1 - sl.scale.z) * k; if (Math.abs(sl.scale.z - 1) < 0.01) sl.scale.z = 1; sl.position.z = 0.05 + 0.15 * sl.scale.z; } continue; }
-    vmRig.updateWorldMatrix(true, false); fpGrip(vmRig.worldToLocal(_vj.copy(at)));
+    vmRig.updateWorldMatrix(true, false); fpGrip(vmRig.worldToLocal(_vj.copy(at)), i ? 1 : -1);
     _vgd.subVectors(_vj, VM_SHOULDER[i]); const len = _vgd.length(); _vgd.divideScalar(Math.max(len, 1e-4)); _vj.addScaledVector(_vgd, -VM_PALM); // the glove's middle, a hand short of the point: the fingers close on it
     const w = vmGripW[i] > 0.97 ? 1 : vmGripW[i]; g.position.lerp(_vj, w); _vgq.setFromUnitVectors(VM_FWD, _vgd); g.quaternion.slerp(_vgq, w);
     const L = Math.min(1.3, Math.max(0.3, (len - VM_PALM) / 0.75)); sl.scale.z = 1 + (L / 0.3 - 1) * w; sl.position.z = 0.05 + 0.15 * sl.scale.z; // (its wrist end stays at the glove)

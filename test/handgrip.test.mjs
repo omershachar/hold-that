@@ -30,7 +30,18 @@ test('nothing held, a crawl, or a frozen suit puts no hand anywhere', () => {
 });
 
 test('a grip behind the eye or past an arm is kept where a hand can be seen and reached', () => {
-  const near = fpGrip(new V(0, 0, 0.4)); assert.equal(near.z, -FP.near);
-  const far = fpGrip(new V(0.2, -0.1, -3)); assert.ok(Math.abs(far.length() - FP.far) < 1e-9);
-  const low = fpGrip(new V(0.9, -2, -0.5)); assert.equal(low.x, FP.x); assert.equal(low.y, FP.low);
+  const behind = fpGrip(new V(0, 0, 0.4)); assert.ok(behind.z <= -FP.near && behind.y === FP.rest.y, 'behind the eye: the hand is at its low place');
+  const far = fpGrip(new V(-0.2, -0.1, -3)); assert.ok(Math.abs(far.length() - FP.far) < 1e-9);
+  const wide = fpGrip(new V(-0.9, -0.8, -1.3)); assert.ok(wide.x >= -FP.x && wide.y >= FP.low - 1e-9);
+});
+
+test('whatever wall you hold and wherever you look, the arm lies over the middle of the view only when what it holds is there', () => {
+  let drawn = 0;
+  for (const side of [-1, 1]) for (let yaw = -180; yaw < 180; yaw += 10) for (let pitch = -80; pitch <= 80; pitch += 10) for (const d of [0.4, 0.7, 1]) {
+    const a = yaw * Math.PI / 180, b = pitch * Math.PI / 180, raw = new V(Math.sin(a) * Math.cos(b), Math.sin(b), -Math.cos(a) * Math.cos(b)).multiplyScalar(d);
+    const off = Math.acos(-raw.z / d) * 180 / Math.PI, across = raw.x * -side > FP.across; if (off < 60 && !across) continue;
+    const hand = fpGrip(raw.clone(), side), shoulder = new V(0.3 * side, -0.5, 0.05); drawn++;
+    for (let u = 0; u <= 1; u += 0.02) { const q = shoulder.clone().lerp(hand, u); if (q.z > -0.06) continue; assert.ok(Math.hypot(q.x / q.z, q.y / q.z) > 0.36, `side ${side} yaw ${yaw} pitch ${pitch} at ${d} m: the arm is over the crosshair`); }
+  }
+  assert.ok(drawn > 1000);
 });
