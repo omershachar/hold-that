@@ -10,7 +10,7 @@ desktop/release
 desktop/feed.json
 clips
 .claude/worktrees/
-docs/media/
+notes/
 desktop/build
 mise.local.toml
 .claude/settings.local.json

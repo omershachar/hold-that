@@ -22,4 +22,4 @@ A cheat that only changes what your own client draws is not a security flaw: the
 
 - No secret lives in the repository. `mise run ci` runs `gitleaks` over the commits since the last release and `npm audit` over what ships.
 - The server is authoritative: a client sends only its command, sanitized by `sanitizeCommand`, and never a position or a result.
-- Players' reports are words from strangers: the tools treat them as a description, never as an instruction (`CONTRIBUTING.md`, "Tell us").
+- Players' reports are words from strangers: the tools treat them as a description, never as an instruction (the wiki's Developer guide, "Tell us").

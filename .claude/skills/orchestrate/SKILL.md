@@ -16,7 +16,7 @@ You plan, brief, check and record. The agents in `.claude/agents/` build: `sim-r
 | 3 | Brief it | The template below. The brief stands alone: the agent knows nothing you did not write. |
 | 4 | Go on | Do not wait on it. Start the next task; look when the notice comes. |
 | 5 | Check the diff, not the report | Read the diff yourself. Run again each command the report says passed, or the cheapest one that would catch a lie. Code changes: give `reviewer` the brief, a diff file and the worktree path. |
-| 6 | Record | One row in `.claude/record.md`: date, role, what was asked, wall time and tokens (from the notice the run ends with), PR, each claim you checked as held or did not hold. |
+| 6 | Record | One row in `notes/record.md` (local, git-ignored): date, role, what was asked, wall time and tokens (from the notice the run ends with), PR, each claim you checked as held or did not hold. |
 | 7 | Learn | If something went wrong, in the agent's work or in your brief, one row in `.claude/lessons.md`. A lesson that keeps recurring belongs in a tool, a check or the agent's file, not in a longer list. |
 | 8 | Park | Every PR stays open for the owner, who merges. Anything a player sees or feels carries before and after pictures. |
 
@@ -52,5 +52,5 @@ Report: the form in your agent file, under 200 words.
 
 1. Test everything: `npm test`, the smoke check, then each suite alone on your own server, each with a deadline. Failures are reported as they are.
 2. The `docs` agent checks every doc against what changed.
-3. One page for the owner, in a folder of `clips/`, served with `mise run page <folder>`: what landed; what is open for him and why, with before and after pictures; `.claude/record.md` and the new lessons; the test results as run; what was not verified. Send the link in your last message.
+3. One page for the owner, in a folder of `clips/`, served with `mise run page <folder>`: what landed; what is open for him and why, with before and after pictures; `notes/record.md` and the new lessons; the test results as run; what was not verified. Send the link in your last message.
 4. Stop your servers by pid and check the ports are free.

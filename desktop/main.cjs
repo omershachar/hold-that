@@ -38,7 +38,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: t
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
-// Updates ("Updates" in CONTRIBUTING.md). feed.json holds the address of a folder of latest.yml and installers, written
+// Updates ("Updates" in the wiki's Developer guide). feed.json holds the address of a folder of latest.yml and installers, written
 // by prepare.cjs; with none the app never looks. One look a start, after the window shows; a newer version is only told to
 // the page, and fetched when the player presses Update there, then put in place when the game is closed. The look fails
 // silently, into update.log beside the saves; a fetch that fails is told to the page, which offers the button again.

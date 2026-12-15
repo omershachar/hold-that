@@ -13,7 +13,7 @@ Before anything else read `AGENTS.md` and `.claude/lessons.md`. Your brief gives
 1. **The brief**: does the diff do what was asked, all of it, and nothing that was ruled out? List anything outside it.
 2. **The one rule**: nothing touches the world but a command; nothing reports back but an event. No `Math.random`, DOM or clock in `src/sim/`; an exported function that reads the world calls `bind(w)`.
 3. **Bugs**: read the changed code and what calls it. A wrong condition, a missed case, a selector with no screen in front of it, a wait with no deadline.
-4. **Things that must stay in step**: the version's four files, the Content-Security-Policy written twice, `PROTOCOL` when the wire changed, the rows in `docs/API.md`.
+4. **Things that must stay in step**: the version's four files, the Content-Security-Policy written twice, `PROTOCOL` when the wire changed, the rows on the wiki's API page.
 5. **Server imports**: nothing in `server/`, `src/sim/` or `src/net/` imports from `src/client/` or `src/agent/`.
 6. **Tests**: is there a test for the new behaviour, would it fail without the change, is it short? Is anything new in the smoke check?
 7. **Every lesson in `.claude/lessons.md`**: does the diff repeat one?

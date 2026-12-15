@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The proof that the desktop app updates on Windows, a step a command, run by .github/workflows/desktop-update.yml on a
-// Windows runner ("Updates" in CONTRIBUTING.md). Every step prints what it saw as one JSON line and exits 1 when it is wrong.
+// Windows runner ("Updates" in the wiki's Developer guide). Every step prints what it saw as one JSON line and exits 1 when it is wrong.
 //   versions                              the two versions the proof builds, after this checkout's: mid=, new=
 //   set-version <v>                       this working copy's version, for a build (CI only: `mise run bump` moves the real one)
 //   install <folder with one .exe> <v>    run the installer silently, then: one install under the name version v has, one folder, one shortcut

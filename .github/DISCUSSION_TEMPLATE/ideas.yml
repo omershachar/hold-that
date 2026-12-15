@@ -1,0 +1,11 @@
+body:
+  - type: textarea
+    id: idea
+    attributes: { label: The idea, description: "What a player would do or feel. Short is fine." }
+    validations: { required: true }
+  - type: textarea
+    id: why
+    attributes: { label: Why, description: "What it fixes, or what it adds to a battle." }
+  - type: dropdown
+    id: area
+    attributes: { label: About, options: [Movement and ropes, Weapons and the blade, Rooms, Modes and bots, Screens and controls, Multiplayer, Agents and MCP, Something else] }

@@ -7,7 +7,7 @@
 //                     start · cmd {c} · leave · ping {t0} · watch {code}: in a room with no seat, and it can only leave
 //   server → client   welcome {id, token, v, server} · rooms {list} · room {...} · start {config, pilot, side, snap, watch?, late?}
 //                     snap {...} · end {result, outcome, stats} · error {msg} · left · pong {t0} · gone {msg}: the room you were watching closed
-//   a seat is taken back after a dropped connection by connecting to /ws?token=<the token from welcome>. docs/API.md lists every field
+//   a seat is taken back after a dropped connection by connecting to /ws?token=<the token from welcome>. the wiki's API page lists every field
 //   a snapshot's ropes, when anyone has one out: [soldierId, x, y, z, bodyId, side], one row a rope: the anchor, the body it is on or -1, and the hand
 //   a snapshot's grenades, when any is in the air: [id, x, y, z, vx, vy, vz, fuse left (s), thrower's id], one row a grenade; and `gren`, where the battle's loadout issues grenades: how many each soldier has left, in soldier order
 //   a snapshot's `arms`, in a mixed battle and wherever a suit carries his own: the loadout each soldier has, in soldier order, as its place in ARMS_WIRE (MIXED.pick first), -1 the battle's

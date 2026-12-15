@@ -15,7 +15,7 @@ Before anything else read `AGENTS.md` and `.claude/lessons.md`. Then read your b
 - Nothing touches the world but a command, and nothing leaves it but an event. A new input is a field on the command and in `sanitizeCommand`.
 - No `Math.random`, no DOM, no clock: randomness is `rand` and `gauss` from `src/sim/ctx.js`. A new exported function that reads the world calls `bind(w)` first.
 - Numbers go in the data (`TUNE`, `BLADE`, `FLAG`, `MODES`, `WEAPONS`), not in the code that uses them.
-- A change to what crosses the wire bumps `PROTOCOL`. You may not edit `docs/`: list the lines `docs/API.md` and `docs/MULTIPLAYER.md` need in your report.
+- A change to what crosses the wire bumps `PROTOCOL`. You may not edit the wiki: list the lines its API and Multiplayer pages need in your report.
 - Each new rule gets a unit test whose name is a full sentence. Short tests, real worlds, no mocks of the sim.
 
 ## How you verify

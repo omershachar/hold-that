@@ -1,0 +1,11 @@
+body:
+  - type: textarea
+    id: question
+    attributes: { label: Your question }
+    validations: { required: true }
+  - type: dropdown
+    id: where
+    attributes: { label: Where, options: [Playing, The desktop app, Hosting a server, An AI agent through MCP, The code] }
+  - type: input
+    id: version
+    attributes: { label: Version, description: "On the title screen, beside What's new." }
