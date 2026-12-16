@@ -1407,7 +1407,7 @@ function placeMarker(el, worldPos, distEl, text) {
   const W = window.innerWidth, Hh = window.innerHeight; const pr = worldPos.clone().project(camera); let x = (pr.x + 1) / 2 * W, y = (1 - pr.y) / 2 * Hh;
   // (at the top edge it stands under the compass and the clock, not on them)
   if (pr.z > 1 || x < 0 || x > W || y < 0 || y > Hh) { [x, y] = edgeClamp(pr, W, Hh, 36); if (!isTouch && Math.abs(x - W / 2) < W * 0.24) y = Math.max(y, 122); el.classList.add('edge'); } else el.classList.remove('edge');
-  el.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translate(-50%,-50%)`; distEl.textContent = `${text} ${worldPos.distanceTo(mySoldier().pos).toFixed(0)} m`;
+  sty(el, 'transform', `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translate(-50%,-50%)`); txt(distEl, `${text} ${worldPos.distanceTo(mySoldier().pos).toFixed(0)} m`);
 }
 const compassEl = $('compass'); let compassW = 0; new ResizeObserver(l => { compassW = l[0].contentRect.width; }).observe(compassEl); // (asked for by the browser when it changes: reading it each time made the page be laid out again)
 // the compass (compass.js): ticks that slide as you turn, and the gates, flags and squads on it, each with how far and whether it is over or under you. Written every frame; a label only when its words change
@@ -1417,7 +1417,7 @@ function updateCompass() {
   const s = mySoldier(), W = compassW; viewAxes(); if (!W) return; // (no width: not shown, on a phone)
   if (CMP.on) CMP.turn = (CMP.turn + turned(CMP.was, CMP.look, CMP.right)) % (TICK * 60); CMP.on = true; CMP.was.copy(CMP.look);
   if (!CMP.ticks) { CMP.ticks = document.createElement('i'); CMP.ticks.className = 'ticks'; compassEl.append(CMP.ticks); } const px = W / 2 / SPAN, step = TICK * px;
-  CMP.ticks.style.backgroundSize = `${step.toFixed(2)}px 100%`; CMP.ticks.style.backgroundPositionX = `${(((W / 2 - CMP.turn * px) % step + step) % step - step / 2).toFixed(1)}px`;
+  sty(CMP.ticks, 'backgroundSize', `${step.toFixed(2)}px 100%`); sty(CMP.ticks, 'backgroundPositionX', `${(((W / 2 - CMP.turn * px) % step + step) % step - step / 2).toFixed(1)}px`);
   const items = world.flags || world.sv || (world.arena && gravOn()) ? [] : [['Enemy gate', ENEMY_GATE, 'gate', 1], ['Own gate', OWN_GATE, 'own', 1]]; // flags and the fort replace the gates as landmarks; a fight in a room with gravity takes no gate
   if (world.flags) { const mine = world.flags[mySide()]; items.push(['Their flag', world.flags[1 - mySide()].pos, 'gate', 1], [mine.state === 'home' ? 'Our flag' : 'Our flag (gone)', mine.pos, mine.state === 'home' ? 'own' : 'enemy', 1]); }
   if (world.sv && mySide() === 0) items.push(['Fort', world.stars[0].c, 'own', 1]);
@@ -1429,8 +1429,8 @@ function updateCompass() {
   for (let i = 0; i < Math.max(marks.length, CMP.els.length); i++) { const m = marks[i]; let e = CMP.els[i];
     if (!e) { e = { pip: document.createElement('i'), mk: document.createElement('span') }; compassEl.append(e.pip, e.mk); CMP.els.push(e); }
     const lab = !!m && m.row >= 0; if (e.pip.hidden !== !m) e.pip.hidden = !m; if (e.mk.hidden !== !lab) e.mk.hidden = !lab; if (!m) continue;
-    cls(e.pip, `pip ${m.c}${m.end ? ' end' : ''}`); e.pip.style.transform = `translateX(${m.x.toFixed(1)}px)${m.end ? ` rotate(${m.end * -90}deg)` : ''}`;
-    if (lab) { cls(e.mk, `mk ${m.c}`); txt(e.mk, m.t); e.mk.style.transform = `translate(${m.tx.toFixed(1)}px,${m.row * 13}px) translateX(-50%)`; } }
+    cls(e.pip, `pip ${m.c}${m.end ? ' end' : ''}`); sty(e.pip, 'transform', `translateX(${m.x.toFixed(1)}px)${m.end ? ` rotate(${m.end * -90}deg)` : ''}`);
+    if (lab) { cls(e.mk, `mk ${m.c}`); txt(e.mk, m.t); sty(e.mk, 'transform', `translate(${m.tx.toFixed(1)}px,${m.row * 13}px) translateX(-50%)`); } }
 }
 /* the tactical map (tacmap.js draws it): it turns with you unless Settings say fixed. Drawn every frame it is shown, so it turns as smoothly as the view. A room with gravity is wide and full of boxes: its
    footprint is painted once a world (worldLayer) and turned as one picture */
@@ -1509,10 +1509,10 @@ function updateAim() {
   // holding on and just looking: a quiet ring where a push would land you, before you commit to anything
   if (mode === 'aim') { showPreview(_v3.copy(s.pos), _hitP.addScaledVector(_n, -R + 0.02), _n, 0.25, false); eta.hidden = true; return; }
   showPreview(_v3.copy(s.pos).addScaledVector(s.up, 0.2), _hitP.addScaledVector(_n, -R + 0.02), _n, mode === 'drift' ? 0.35 : mode === 'swing' ? 0.8 : 0.65 + 0.35 * lvl, warn);
-  if (world.gravity > 0) { eta.hidden = mode !== 'push'; eta.classList.remove('warn'); if (mode === 'push') eta.textContent = `${speed.toFixed(0)} m/s`; return; } // a room with gravity: a flight there is no straight line, so no surface and no time is promised; a jump still says how fast
+  if (world.gravity > 0) { eta.hidden = mode !== 'push'; eta.classList.remove('warn'); if (mode === 'push') txt(eta, `${speed.toFixed(0)} m/s`); return; } // a room with gravity: a flight there is no straight line, so no surface and no time is promised; a jump still says how fast
   eta.hidden = false; eta.classList.toggle('warn', warn);
   const catchHint = SET.autoCatch ? '' : say(WORDS.hud.catchHint);
-  eta.textContent = mode === 'swing' ? `let go: ${res.kind || 'wall'} in ${secs.toFixed(1)} s` : mode === 'drift' ? `${res.kind || 'wall'} in ${secs.toFixed(1)} s${catchHint}` : `${speed.toFixed(0)} m/s${src && src.kind === 'body' ? ' off ' + label(src.other) : ''} · ${res.kind || 'wall'} in ${secs.toFixed(1)} s`;
+  txt(eta, mode === 'swing' ? `let go: ${res.kind || 'wall'} in ${secs.toFixed(1)} s` : mode === 'drift' ? `${res.kind || 'wall'} in ${secs.toFixed(1)} s${catchHint}` : `${speed.toFixed(0)} m/s${src && src.kind === 'body' ? ' off ' + label(src.other) : ''} · ${res.kind || 'wall'} in ${secs.toFixed(1)} s`);
 }
 
 // what the objective box says in an arena: the rule, and how it stands right now
@@ -1538,7 +1538,7 @@ const _gm = V3();
 function huntTarget(p) { let best = null, bd = Infinity; for (const g of world.giants || []) { if (g.dead) continue; const d = g.pos.distanceToSquared(p); if (d < bd) { bd = d; best = g; } } return best ? { g: best, at: _gm.copy(best.pos).setY(best.pos.y + best.h * 0.6), d: Math.sqrt(bd) } : null; }
 let objTick = 0, trimT = 0;
 // a text or a class written only when it has changed: writing the same one again makes the browser lay the page out again, every frame
-const txt = (el, t) => { t = String(t); if (el.textContent !== t) el.textContent = t; }, cls = (el, c) => { if (el.className !== c) el.className = c; };
+const txt = (el, t) => { t = String(t); if (el.textContent !== t) el.textContent = t; }, cls = (el, c) => { if (el.className !== c) el.className = c; }, sty = (el, k, v) => { const c = el._st || (el._st = {}); if (c[k] !== v) { c[k] = v; el.style[k] = v; } }; // written only when it changes: a style or a text set to what it already is still costs the page a look
 function updateHud(dt) {
   const s = mySoldier(); if (!s) return;
   if (state.practice) { setObjective(WORDS.tutorial.practice, say(WORDS.tutorial.practiceCount, me().stats)); }
@@ -1555,8 +1555,8 @@ function updateHud(dt) {
   if (s.trimming && s.trim > 0) { trimT -= dt; if (trimT <= 0) { trimT = 0.16; Audio.crawlTick(0.35); } emit(_v.copy(s.pos).addScaledVector(s.up, -0.3), V3(), ICE, 0.1, 0.25, 2, 1.4); }
   // (under gravity no rope is counted: what runs out is the tank the ropes' pull burns, so the row shows that)
   { const lv = $('linesV'), k = lv.previousElementSibling, name = grav ? WORDS.grav.gas : 'Ropes'; if (k.textContent !== name) k.textContent = name;
-    if (grav) { lv.textContent = `${Math.round(clamp(s.gas / GRAV.gas, 0, 1) * 100)}%`; lv.className = s.gas < 1 ? 'w' : ''; } else { lv.textContent = world.lines === 'endless' ? WORDS.hud.endless : s.lines; lv.className = s.lines ? '' : 'w'; } }
-  { const on = !!s.whip && state.mode === 'play', chip = $('whipchip'); chip.hidden = !on; if (on) chip.lastChild.textContent = Math.max(0, s.whip.until - world.time).toFixed(1); }
+    if (grav) { txt(lv, `${Math.round(clamp(s.gas / GRAV.gas, 0, 1) * 100)}%`); cls(lv, s.gas < 1 ? 'w' : ''); } else { txt(lv, world.lines === 'endless' ? WORDS.hud.endless : s.lines); cls(lv, s.lines ? '' : 'w'); } }
+  { const on = !!s.whip && state.mode === 'play', chip = $('whipchip'); chip.hidden = !on; if (on) txt(chip.lastChild, Math.max(0, s.whip.until - world.time).toFixed(1)); }
   updateLineMarks(s, dt);
   updateStrikeCue(s);
   updateHint(s); updateHeld(s); updateGunHud(s); updateStrip(s); updateCrateHud(s);
@@ -1587,7 +1587,7 @@ function updateHud(dt) {
   const out = !isActive(s); const fb = $('frozenbanner');
   fb.hidden = !out; $('cross').hidden = out; if (out) $('strikecue').hidden = true;
   if (out) {
-    fb.firstChild.textContent = gs(s.full ? 'FROZEN' : 'ARMS FROZEN');
+    txt(fb.firstChild, gs(s.full ? 'FROZEN' : 'ARMS FROZEN'));
     if (world.arena) {
       $('takeHint').hidden = true; const meter = $('frzMeter');
       if (s.respawnAt != null) { txt($('frzSmall'), 'back' + ` in ${Math.max(0, s.respawnAt - world.time).toFixed(1)} s`); meter.hidden = true; }
@@ -1629,7 +1629,7 @@ function updateGunHud(s) {
   const up = $('useprompt'), pt = near ? say(WORDS.arm.mg.take) : ''; if (up.dataset.t !== pt) { up.dataset.t = pt; up.innerHTML = pt; } up.hidden = !pt;
   const gh = $('gunhud'); gh.hidden = !gun;
   if (gun) { const st = gunState(gun), w = st.jam ? say(WORDS.arm.mg.jammed, st) : `${WORDS.arm.mg.heat} ${st.pct}%`, c = `${say(WORDS.arm.mg.fire)} · ${say(WORDS.arm.mg.leave)}`, wd = $('gunWord'), ctl = $('gunCtl');
-    $('gunHeat').style.width = `${st.pct}%`; gh.classList.toggle('hot', st.warn && !st.jam); gh.classList.toggle('jam', st.jam > 0); if (wd.textContent !== w) wd.textContent = w; if (ctl.dataset.t !== c) { ctl.dataset.t = c; ctl.innerHTML = c; } }
+    sty($('gunHeat'), 'width', `${st.pct}%`); gh.classList.toggle('hot', st.warn && !st.jam); gh.classList.toggle('jam', st.jam > 0); if (wd.textContent !== w) wd.textContent = w; if (ctl.dataset.t !== c) { ctl.dataset.t = c; ctl.innerHTML = c; } }
   const m = play && !gun ? gunMark(world, s) : null, mk = $('gunmark'); mk.hidden = !m;
   if (m) { mk.classList.toggle('taken', !m.free); mk.classList.toggle('near', !!near); placeMarker(mk, _gunAt.copy(m.gun.pos).addScaledVector(m.gun.up, MG.muzzle + 0.9), $('gundist'), WORDS.arm.mg.mark); }
 }
@@ -1656,29 +1656,29 @@ function touchButtons(s) {
   { const u = $('tUse'), on = !!gunOf(world, s), can = !on && isActive(s) && (P.atCrate || !!mountable(world, s)), t = !on && P.atCrate ? WORDS.crate.touchBtn : WORDS.arm.mg.touchBtn[on ? 'leave' : 'take']; u.hidden = !(on || can); if (!u.hidden && (u.firstChild.textContent !== t[0] || u.lastChild.textContent !== t[1])) { u.firstChild.textContent = t[0]; u.lastChild.textContent = t[1]; } u.classList.toggle('armed', on); }
   const tb = $('tBlade'), armed = s.carry ? P.bladeHold != null && (performance.now() - P.bladeHold) / 1000 >= BLADE_HOLD : !!s.guard;
   const nx = swapTap(s), nxName = nx ? WORDS.arm.btn[nx] : ''; // what a tap of Blade swaps to, when a tap is the swap
-  tb.firstChild.textContent = s.zombie ? 'Claw' : s.carry ? 'Flag' : s.carry && armed ? 'Throw' : s.blade ? (armed ? 'Guard' : nx ? nxName : 'Blade') : nx ? nxName : 'Gone';
-  tb.lastChild.textContent = s.zombie ? 'tap: claw' : s.carry ? (nx ? `tap: ${nxName.toLowerCase()}` : 'hold: throw') : s.blade ? (armed ? 'is up' : s.hand === 'blade' ? 'hold: guard' : nx ? 'tap: swap' : 'tap: cut') : nx ? 'tap: swap' : 'thrown';
+  txt(tb.firstChild, s.zombie ? 'Claw' : s.carry ? 'Flag' : s.carry && armed ? 'Throw' : s.blade ? (armed ? 'Guard' : nx ? nxName : 'Blade') : nx ? nxName : 'Gone');
+  txt(tb.lastChild, s.zombie ? 'tap: claw' : s.carry ? (nx ? `tap: ${nxName.toLowerCase()}` : 'hold: throw') : s.blade ? (armed ? 'is up' : s.hand === 'blade' ? 'hold: guard' : nx ? 'tap: swap' : 'tap: cut') : nx ? 'tap: swap' : 'thrown');
   tb.classList.toggle('armed', armed); tb.classList.toggle('off', s.fr.arms || (!s.blade && !s.zombie && !s.carry && !nx));
   tb.hidden = !s.zombie && !s.carry && !carries(world, 'blade', s); // a battle with no blades has no blade button
   $('tThrow').hidden = !(isActive(s) && s.blade && s.hand === 'blade' && !s.zombie && !s.carry);
   { const b = $('tNade'), n = carries(world, 'grenade', s) ? s.grenades || 0 : -1; b.hidden = n < 0 || !isActive(s) || !!s.zombie; if (!b.hidden) { const t = `${n}`; if (b.lastChild.textContent !== t) b.lastChild.textContent = t; b.classList.toggle('off', !n || s.fr.arms); } } // the grenade's own button: there while the loadout carries grenades, with how many are left
   { const sc = $('tScope'); sc.hidden = !(isActive(s) && canScope(s)); sc.classList.toggle('armed', !!P.scope); }
   $('tDown').hidden = !SET.rollKeys; // the throw: there while the blade is in hand. Set down: a setting
-  const ts = $('tStyle'); ts.hidden = !(styleMine() && isActive(s) && s.blade && s.hand === 'blade' && !s.zombie && !s.carry); if (!ts.hidden) { ts.firstChild.textContent = WORDS.styleBtn[SET.style] || WORDS.styleBtn.medium; ts.lastChild.textContent = WORDS.styleBtn.note; } // the real swing: the style, beside the blade it belongs to
-  $('tFire').textContent = s.zombie ? 'Claw' : isActive(s) && s.stowed ? 'Draw' : isActive(s) && s.hand === 'blade' ? 'Cut' : isActive(s) && s.hand === 'grenade' ? say(WORDS.arm.throwBtn, { n: s.grenades || 0 }) : 'Fire'; $('tFire').classList.toggle('off', isActive(s) && !s.zombie && !s.stowed && (!s.hand || (s.carry && s.hand === 'blade')));
-  { const b = $('tStow'); b.hidden = !!s.zombie; b.firstChild.textContent = s.stowed ? 'Draw' : 'Hands'; b.lastChild.textContent = s.stowed ? 'hands free' : 'free both'; b.classList.toggle('free', !!s.stowed); b.classList.toggle('off', !s.stowed && (!s.hand || !!s.carry || s.fr.arms)); } // a carrier cannot cut: both hands on the flag
-  const can = canLine(s); for (const [id, side, name] of [['tLineL', -1, 'L'], ['tLineR', 1, 'R']]) { const b = $(id); b.hidden = world.lines === false; b.lastChild.textContent = `${name} · ${world.lines === 'endless' ? WORDS.hud.endless : s.lines}`; b.classList.toggle('off', !can && !ropeOn(s, side)); }
+  const ts = $('tStyle'); ts.hidden = !(styleMine() && isActive(s) && s.blade && s.hand === 'blade' && !s.zombie && !s.carry); if (!ts.hidden) { txt(ts.firstChild, WORDS.styleBtn[SET.style] || WORDS.styleBtn.medium); txt(ts.lastChild, WORDS.styleBtn.note); } // the real swing: the style, beside the blade it belongs to
+  txt($('tFire'), s.zombie ? 'Claw' : isActive(s) && s.stowed ? 'Draw' : isActive(s) && s.hand === 'blade' ? 'Cut' : isActive(s) && s.hand === 'grenade' ? say(WORDS.arm.throwBtn, { n: s.grenades || 0 }) : 'Fire'); $('tFire').classList.toggle('off', isActive(s) && !s.zombie && !s.stowed && (!s.hand || (s.carry && s.hand === 'blade')));
+  { const b = $('tStow'); b.hidden = !!s.zombie; txt(b.firstChild, s.stowed ? 'Draw' : 'Hands'); txt(b.lastChild, s.stowed ? 'hands free' : 'free both'); b.classList.toggle('free', !!s.stowed); b.classList.toggle('off', !s.stowed && (!s.hand || !!s.carry || s.fr.arms)); } // a carrier cannot cut: both hands on the flag
+  const can = canLine(s); for (const [id, side, name] of [['tLineL', -1, 'L'], ['tLineR', 1, 'R']]) { const b = $(id); b.hidden = world.lines === false; txt(b.lastChild, `${name} · ${world.lines === 'endless' ? WORDS.hud.endless : s.lines}`); b.classList.toggle('off', !can && !ropeOn(s, side)); }
   $('tPush').classList.toggle('off', s.fr.legs && !canLetGo(s)); $('tGrab').classList.toggle('on', touchGrab || !!s.hold || !!(s.grab && s.contact));
 }
 function updateArenaHud(s, dt) {
   const w = world, side = mySide(), def = currentDef(), sv = w.sv;
   if (sv) {
-    $('clock').textContent = sv.phase === 'break' ? `0:${String(Math.max(0, Math.ceil(sv.next - w.time))).padStart(2, '0')}` : fmtTime(w.time);
-    $('cOurs').textContent = sv.wave; $('cOursName').textContent = 'Wave'; $('cEnemy').textContent = sv.phase === 'break' ? 0 : sv.left ?? 0; $('cEnemyName').textContent = 'Drift';
+    txt($('clock'), sv.phase === 'break' ? `0:${String(Math.max(0, Math.ceil(sv.next - w.time))).padStart(2, '0')}` : fmtTime(w.time));
+    txt($('cOurs'), sv.wave); txt($('cOursName'), 'Wave'); txt($('cEnemy'), sv.phase === 'break' ? 0 : sv.left ?? 0); txt($('cEnemyName'), 'Drift');
   } else {
-    $('clock').textContent = !(w.def.timeLimit < Infinity) ? fmtTime(w.time) : fmtTime(Math.max(0, def.timeLimit - w.time)); // no time limit: the clock counts up
-    if (w.arena === 'hunt') { const h = huntCount(); $('cOurs').textContent = h.dead; $('cOursName').textContent = WORDS.hunt.ours; $('cEnemy').textContent = h.left; $('cEnemyName').textContent = WORDS.hunt.theirs; } // the giants dead and left: the hunt's score
-    else { $('cOurs').textContent = w.score[side]; $('cEnemy').textContent = w.score[1 - side]; }
+    txt($('clock'), !(w.def.timeLimit < Infinity) ? fmtTime(w.time) : fmtTime(Math.max(0, def.timeLimit - w.time))); // no time limit: the clock counts up
+    if (w.arena === 'hunt') { const h = huntCount(); txt($('cOurs'), h.dead); txt($('cOursName'), WORDS.hunt.ours); txt($('cEnemy'), h.left); txt($('cEnemyName'), WORDS.hunt.theirs); } // the giants dead and left: the hunt's score
+    else { txt($('cOurs'), w.score[side]); txt($('cEnemy'), w.score[1 - side]); }
   }
   objTick -= dt; if (objTick <= 0) { objTick = 0.25; setObjective(...arenaObjective()); }
   // Dead Orbit: beside a frozen teammate, say how to thaw them
