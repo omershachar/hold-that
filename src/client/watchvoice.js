@@ -6,7 +6,7 @@ import { ORDER_KINDS, SQUAD_WORDS, plain } from './voicewords.js';
 const set = s => new Set(s.split(' '));
 // words that carry nothing, and the ones that say what is wanted
 const FILL = set("the a an my me i to it is of for this that these want wants would like lets let's can could you please now some just and be make set put get give us we with in at all's'");
-const WANT = { off: set('off hide away remove stop no kill without disable close lose gone'), on: set('on show back enable bring display'), up: set('up more louder higher bigger raise increase wider faster better'), down: set('down less lower quieter smaller reduce decrease softer slower narrower turn-down') };
+const WANT = { off: set('off hide away remove stop no kill without disable close lose gone'), on: set('on show back enable bring display give'), up: set('up more louder higher bigger raise increase wider faster better'), down: set('down less lower quieter smaller reduce decrease softer slower narrower turn-down') };
 const PLAY = set('play start begin try fight'), GO = set('open go enter visit'), ORDER_KEYS = { follow: ['follow'], hold: ['hold', 'star'], gate: ['gate', 'rush'], spread: ['spread'], lock: ['lock'] };
 const SQUAD = { ...SQUAD_WORDS, everybody: 'all', everyone: 'all', team: 'all' };
 const tokens = t => plainLong(t).split(' ').filter(Boolean), core = t => tokens(t).filter(w => !FILL.has(w));
@@ -15,7 +15,8 @@ const plainLong = t => String(t ?? '').toLowerCase().replace(/\[unk\]/g, ' ').re
 // apps: [{ id, label, items, open(at) }], ways: { id: [other names] }. Gives the things: [{ app, id, kind: 'app' | 'switch' | 'step' | 'mode' | 'go' | 'do', names: [[words]], it, at, open }]
 export function things(apps, ways = {}) {
   const names = (id, label) => [label, ...(ways[id] || [])].map(core).filter(n => n.length);
-  return [...apps.map(a => ({ app: a.id, id: null, kind: 'app', names: names('app-' + a.id, a.label), open: () => a.open() })),
+  // (an app of one thing that is done at once, freezing everyone, is that thing)
+  return [...apps.filter(a => !(a.items.length === 1 && !a.items[0].turn && !a.items[0].nudge)).map(a => ({ app: a.id, id: null, kind: 'app', names: names('app-' + a.id, a.label), open: () => a.open() })),
     ...apps.flatMap(a => a.items.map((it, at) => ({ app: a.id, id: it.id, kind: it.turn ? 'switch' : it.nudge ? 'step' : a.id === 'play' && it.id.startsWith('mode-') ? 'mode' : a.id === 'go' ? 'go' : 'do', names: names(it.id, it.label), it, at, open: () => a.open(at) })))];
 }
 // where a name stands in what was said: all its words in their order, next to each other

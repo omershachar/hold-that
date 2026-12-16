@@ -31,6 +31,7 @@ import { rollPress, landing } from './gravity.js';
 import { setupArena, arenaStep, arenaCheckWin, wakeForPilot, throwFlag, placeTargets, targetsStep } from './modes.js';
 import { startAct, windupsStep, ACT_NAMES } from './windup.js';
 import { sanitizeSbx, applySandbox, sandboxStep } from './sandbox.js';
+import { stillBefore, stillAfter, stopped } from './stop.js';
 
 const _v = V3(), _v2 = V3(), _v3 = V3(), _f = V3(), _r = V3(), _u = V3(), _n = V3(), _q = new THREE.Quaternion();
 const Y_FLIP = qAxisAngle(new THREE.Quaternion(), V3(0, 1, 0), Math.PI);
@@ -63,7 +64,7 @@ export const emptyCommand = () => ({
   sword: 0,             // edge, the range only: metres long every sword in the room is made (RANGE.sword, least to most); 0 leaves it
   lay: false,           // edge, a battle with mines only: lay one on the surface you touch (mine.js). Nowhere else it is nothing
   detonate: false,      // edge, a battle with mines only: set off every mine you laid that is armed, wherever you are
-  sbx: null,            // edge, a sandbox world only (createWorld's sandbox): a list of ops that spawn, remove and set things (sandbox.js). Refused anywhere else
+  sbx: null,            // edge, a world of your own only (createWorld's sandbox, or its own): a list of ops that spawn, remove and set things (sandbox.js). Refused anywhere else
 });
 const EDGES = ['push', 'takeover', 'order', 'slash', 'throw', 'swap', 'stow', 'slot', 'last', 'use', 'take', 'arm', 'sword', 'sbx', 'lay', 'detonate'];
 
@@ -144,8 +145,9 @@ export const humanArmy = (w, side) => w.armies.find(a => a.side === side && a.co
 // mines: true gives every soldier, bots too, MINE.carry mines (mine.js; w.minesOn only where it is true). Off everywhere unless chosen: a world without them is as it was
 // guns: a sandbox world only: machine guns of its own, [{ pos: [x, y, z], up: [x, y, z] }], in any room.
 // sandbox: true makes a battle of your own that the command's `sbx` changes (sandbox.js). A page's alone: a room server never passes it
+// own: true is any other battle of your own, played as it is, whose player may still change it the same way from his watch (freeze everyone, a bot more, no clock): w.own. A page's alone too
 // targets: the Command Range only (battle 'command'): how many target suits stand in it, 1 to COMMAND_RANGE.most (COMMAND_RANGE.targets when unset)
-export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, swing = false, gravity, giants = true, ambush = false, sandbox = false, star = false, botRespawn, grenades, mines, guns, ammo, targets } = {}) {
+export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, swing = false, gravity, giants = true, ambush = false, sandbox = false, own = false, star = false, botRespawn, grenades, mines, guns, ammo, targets } = {}) {
   const def = battleDef(battle), grav = Object.hasOwn(GRAVITY_MODES, battle); if (typeof map !== 'string' || !(Object.hasOwn(MAPS, map) || Object.hasOwn(DEV_MAPS, map) && (DOJO_BATTLES.includes(battle) || grav && mapGravity(map) > 0))) map = DEFAULT_MAP;
   if (map === 'lab' && !LAB.battles.includes(battle)) map = DEFAULT_MAP; // the lab holds a duel and the range (battles.LAB)
   if (battle === 'range') map = 'lab'; // and the range is played nowhere else
@@ -162,7 +164,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
     gates: [newGate(), newGate()], lastFreezeT: 0, lastWinCheck: 0, result: null, called: null,
     blades: [], bladeSeq: 0, grenades: [], grenadeSeq: 0, mines: [], mineSeq: 0, loose: [], looseSeq: 0, mags: [], magSeq: 0, score: null, flags: null, sv: null, vents: null, team: team ?? null, sandbox: sandbox === true, star: null,
   });
-  w.rng = mulberry(w.seed); if (grenades === true) w.grenadesOn = true; if (mines === true) w.minesOn = true;
+  w.rng = mulberry(w.seed); if (grenades === true) w.grenadesOn = true; if (mines === true) w.minesOn = true; if (own === true) w.own = true;
   if (Number.isInteger(ammo) && ammo >= 0 && ammo <= AMMO.most && !heavy) w.ammo = ammo; // magazines (ammo.js): the spares a suit is issued. Anything else: endless, and nothing of it in the hash or on the wire
   if (LOADOUTS[arms] && LOADOUTS[arms].mixed && !seats.length && (star === true || (star && typeof star === 'object'))) w.byPlace = true; // a mixed world made for a star (the showreel's): arms by place, as recorded (weapons.MIXED.place)
   const wl = map === 'wilds' ? wildsLayout(w.seed) : map === 'deepwood' ? deepwoodLayout(w.seed) : null; if (!mapGates(map)) w.noGates = true; // (the wilds: no opening in the room's walls)
@@ -325,7 +327,7 @@ function crawlCarry(s, c, dir) {
 function applyPilot(p) {
   if (!p.connected) return;
   const c = p.cmd; p.consumed = true;
-  if (c.sbx) { if (W.sandbox) applySandbox(p, c.sbx); else deny(p, 'Only in a sandbox battle'); c.sbx = null; } // (first: what it makes is in the world for this tick's commands)
+  if (c.sbx) { if (W.sandbox || W.own) applySandbox(p, c.sbx); else deny(p, 'Only in a sandbox battle'); c.sbx = null; } // (first: what it makes is in the world for this tick's commands)
   if (W.arena) { c.order = null; c.takeover = false; } // no toons to order, and you respawn instead of jumping bodies
   if (c.order) { const o = c.order; giveOrder(p.army, o.which, o.kind, o.star >= 0 ? W.stars[o.star] : null, p); p.stats.orders++; emit('order', { pilot: p.id, side: p.side, which: o.which, kind: o.kind }); c.order = null; }
   if (c.takeover) { c.takeover = false; tryTakeover(p); }
@@ -565,24 +567,26 @@ export function step(w, dt = STEP) {
   if (w.training) for (const s of w.soldiers) if (s.orb && s.full && w.time - s.hitT > TUNE.orbDark) { s.fr = { head: false, torso: false, arms: false, legs: false }; s.full = s.disabled = false; s.outT = null; emit('orbdark', { id: s.id }); }
   for (const s of w.soldiers) if (s.slashCd > 0) s.slashCd -= dt;
   for (const p of w.pilots) applyPilot(p);
-  for (const s of w.soldiers) { const p = s.pilot != null ? w.pilots[s.pilot] : null; applyCommand(s, p ? p.cmd : s.ai.cmd, dt, p); }
+  for (const s of w.soldiers) { if (stopped(s) && s.pilot == null) continue; const p = s.pilot != null ? w.pilots[s.pilot] : null; applyCommand(s, p ? p.cmd : s.ai.cmd, dt, p); }
+  if (w.still) stillBefore(dt); // (everyone else stopped: stop.js)
   windupsStep(); // (delayed actions: windup.js)
   physicsStep(dt);
-  if (w.sandbox) sandboxStep(); // (what the sandbox holds still stays where it is held)
+  if (w.still) stillAfter();
+  if (w.sandbox || w.own) sandboxStep(); // (what the sandbox holds still stays where it is held)
   linesStep(dt);
   bladesStep(dt);
   if (w.grenades.length) grenadesStep(dt);
   if (!w.gravity) looseStep(dt); // (weapons loose in the room, and taken: loose.js)
   arcsStep(dt);
   if (w.guns) gunsStep(dt);
-  if (w.giants && w.giants.length) giantsStep(dt); // (none: a room emptied of them, createWorld's giants: false)
-  for (const s of w.soldiers) soldierThink(s, dt);
-  for (const a of w.armies) if (a.commander === 'ai' && !a.inert) commanderStep(a, dt);
+  if (w.giants && w.giants.length && !w.still) giantsStep(dt); // (none: a room emptied of them, createWorld's giants: false)
+  for (const s of w.soldiers) if (!s.held) soldierThink(s, dt);
+  if (!w.still) for (const a of w.armies) if (a.commander === 'ai' && !a.inert) commanderStep(a, dt);
   if (w.result) return w;
-  if (!w.gravity) for (const s of w.soldiers) thawArms(s, ARMS.thaw); // (weightless: frozen arms take the weapons, and come back; under gravity they are an Out, combat.freezePart)
+  if (!w.gravity) for (const s of w.soldiers) if (!s.held) thawArms(s, ARMS.thaw); // (weightless: frozen arms take the weapons, and come back; under gravity they are an Out, combat.freezePart)
   if (w.arena) arenaStep(dt);
   else {
-    for (const s of w.soldiers) thawLegs(s, LEGS_THAW);
+    for (const s of w.soldiers) if (!s.held) thawLegs(s, LEGS_THAW);
     if (w.def.endless) targetsStep();
     if (!w.training) { gateStep(0, dt); if (w.versus) gateStep(1, dt); }
     // (no mop-up in the Command Range: a squad there goes only where it is ordered)
@@ -613,6 +617,7 @@ export function stateHash(w) {
     // the swing: folded in only where it is not as a world without it has it (the medium style, no blade in the air), so a hash recorded before the swing still holds
     const a = s.arc; if (s.style !== 'medium' || a) { mix(1 + STYLE_NAMES.indexOf(s.style)); if (a) { if (w.gravity) mix(a.hand); mix(a.t0); mix(1 + STYLE_NAMES.indexOf(a.st)); mix(a.th); mix(a.n); mix(a.q ? 1 : 0); for (let i = 0; i < 3; i++) { mix(a.a[i]); mix(a.d[i]); } } } }
   for (const s of w.soldiers) if (s.windup) { mix(s.id + 1); mix(1 + ACT_NAMES.indexOf(s.windup.act)); mix(s.windup.t); } // (a delayed action on its way: only while one is, so a world without hashes as it did)
+  if (w.still) for (const s of w.soldiers) if (s.held) { mix(s.held.v.x); mix(s.held.v.y); mix(s.held.v.z); } // (everyone stopped: what each will go on with)
   for (const b of w.blocks) { mix(b.L.x); mix(b.L.y); mix(b.L.z); }
   if (w.botTune) for (const side of [0, 1]) { const o = w.botTune[side]; if (!o) continue; mix(side + 1); for (const key of Object.keys(o).sort()) { mix(key.length); for (const v of [].concat(o[key])) mix(+v || 0); } } // (a side's own bot numbers, forestbot.tuneOf: only where some are set)
   if (w.gravity && w.giants) for (const g of w.giants) { mix(g.down ? 1 : 0); mix(g.upAt); mix(g.drops); mix(g.pos.x); mix(g.pos.y); mix(g.pos.z); mix(g.yaw); mix(g.look); mix(g.held); mix(g.act ? 1 + ['swipe', 'grab', 'hold', 'stomp', 'leap', 'shake', 'fell'].indexOf(g.act.kind) : 0); for (const A of g.arms) { mix(A.hand.x); mix(A.hand.y); mix(A.hand.z); mix(A.off); }

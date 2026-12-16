@@ -1,5 +1,5 @@
 // The sandbox: a battle of your own changed from inside, by the command's `sbx` field, one op or a short list of them (SBX.most) a command.
-// Only a world made with createWorld({ sandbox: true }) honours it, and nothing but a page makes one: a room server builds its worlds from a
+// Only a world made with createWorld({ sandbox: true }), or { own: true }, honours it, and nothing but a page makes one: a room server builds its worlds from a
 // config that has no such field (server/rooms.mjs), so online the field is refused with `deny`, as the range's `arm` is anywhere else.
 //
 //   { op: 'giant', at: [x, y, z], size: 0..2, fury: 0..2, face: 0..3 }  a giant standing on the ground under `at` (fury: its own, the room's when left out). A spawn's `at` beyond a wall is put inside the room (SBX.clear)
@@ -13,7 +13,9 @@
 //                                                                       puppet: its brain off but free to move, doing only what cmd says; cmd: a puppet's keys { guard, grab, line, fire, slash, throw, at }
 //                                                                       (guard, grab and line held until changed; fire, slash and throw once; at: [x, y, z], a point it turns to look at)
 //   { op: 'clear', keep: [ids] }                                        every suit out of the room but these and the pilots' (as remove takes one out)
-//   { op: 'endless' }                                                   no score and no clock ends the battle
+//   { op: 'still', on }                                                 everyone but the pilots stops, or goes on (stop.js)
+//   { op: 'kit', arms, grenades, mines }                                what everyone carries from now on, issued at once: a loadout, grenades for all, mines for all (each left as it is when left out)
+//   { op: 'endless', on }                                                   no score and no clock ends the battle
 //   { op: 'gravity', g }                                                the world's gravity, 0..GRAV.most
 //   { op: 'rule', key, value }                                          a tuning number: a table's ('GRAV.pull', 'GIANT.fury', 'BOT_FOREST.cruise.1': the paths the Tune knobs write),
 //                                                                       'bots.0' / 'bots.1' (every bot of that side's level) or 'world.gravity'
@@ -22,7 +24,7 @@
 import { Quaternion } from 'three';
 import { V3, GRAV, LINE, TRIM, GIANT, STRIKE, TUCK, SHOT, SPIN, SBX, R, H, HX, HY, SPHERE_R } from './constants.js';
 import { FOREST, OUR_ARMY, RIVAL_ARMY, TARGETS_ARMY } from './battles.js';
-import { LOADOUTS, DEV_LOADOUTS, issueLoadout } from './weapons.js';
+import { LOADOUTS, DEV_LOADOUTS, isMixed, isTwin, issueLoadout } from './weapons.js';
 import { BOT_FOREST } from './forestbot.js';
 import { WILDS } from './wilds.js';
 import { DEEPWOOD } from './deepwood.js';
@@ -35,6 +37,7 @@ import { mount, dismount } from './mg.js';
 import { releaseBody } from './physics.js';
 import { releaseLine } from './line.js';
 import { lowerGuard, freezePart } from './combat.js';
+import { setStill } from './stop.js';
 
 // the tables a rule op may write, by the names the Tune knobs use (src/client/tune.js TABLES)
 const TABLES = { LINE, GRAV, TRIM, BOT_FOREST, GIANT, FOREST, WILDS, DEEPWOOD, STRIKE, TUCK, SHOT };
@@ -66,7 +69,9 @@ const OPS = {
     if (SBX.hands.includes(o.hand)) out.hand = o.hand; if (typeof o.puppet === 'boolean') out.puppet = o.puppet; if (o.whole === true) out.whole = true; if (['arms', 'legs', 'torso'].includes(o.ice)) out.ice = o.ice; const gun = int(o.gun, 0, 3); if (gun != null) out.gun = gun; const c = keys(o.cmd); if (c) out.cmd = c;
     return Object.keys(out).length > 2 ? out : null; },
   clear: o => Array.isArray(o.keep) ? { op: 'clear', keep: o.keep.slice(0, SBX.keep).map(v => int(v, 0, 1e6)).filter(v => v != null) } : o.keep == null ? { op: 'clear', keep: [] } : null,
-  endless: () => ({ op: 'endless' }),
+  still: o => typeof o.on === 'boolean' ? { op: 'still', on: o.on } : null,
+  kit: o => { const out = { op: 'kit' }; if (typeof o.arms === 'string' && Object.hasOwn(LOADOUTS, o.arms)) out.arms = o.arms; for (const k of ['grenades', 'mines']) if (typeof o[k] === 'boolean') out[k] = o[k]; return Object.keys(out).length > 1 ? out : null; },
+  endless: o => o.on === false ? { op: 'endless', on: false } : { op: 'endless' },
   gravity: o => num(o.g) ? { op: 'gravity', g: clamp(o.g, 0, GRAV.most) } : null,
   rule: o => { if (typeof o.key !== 'string' || !KEY.test(o.key) || !num(o.value)) return null; const t = o.key.split('.')[0];
     return Object.hasOwn(TABLES, t) || t === 'bots' || t === 'world' ? { op: 'rule', key: o.key, value: clamp(o.value, 0, SBX.rule) } : null; },
@@ -128,7 +133,7 @@ function setSuit(p, o, s) {
   if (o.at) { s.pos.set(...o.at); s.vel.set(0, 0, 0); s.contact = null; s.crawl = null; s.path = null; if (s.home) s.home.copy(s.pos); if (s.pin) s.pin.copy(s.pos); done.at = o.at; }
   if (o.frozen != null) { hold(s, o.frozen); done.frozen = o.frozen; }
   if (o.level != null) { s.ai.level = o.level; done.level = o.level; }
-  if (o.weapon) { rearm(s, o.weapon); done.weapon = o.weapon; }
+  if (o.weapon && !isMixed(W)) { rearm(s, o.weapon); done.weapon = o.weapon; }
   if (o.vel) { s.vel.set(...o.vel); done.vel = o.vel; } // (a suit held still stays held: the hold takes it back off)
   if (o.ice) { freezePart(s, o.ice, null); done.ice = o.ice; }
   if (o.spin) { s.spin.set(...o.spin); done.spin = o.spin; }
@@ -178,7 +183,14 @@ function apply(p, o) {
     const s = suit(o.id); return s && !s.gone ? setSuit(p, o, s) : no(p, op, 'No such suit');
   }
   if (op === 'clear') { const keep = new Set(o.keep); let n = 0; for (const s of W.soldiers) if (!s.gone && s.pilot == null && !keep.has(s.id)) { takeOut(s); n++; } return say(p, op, { n }); }
-  if (op === 'endless') { W.def = { ...W.def, scoreTo: Infinity, timeLimit: Infinity }; W.timeLimit = Infinity; return say(p, op, {}); }
+  if (op === 'still') { setStill(o.on); return say(p, op, { on: o.on }); }
+  if (op === 'kit') { const L = o.arms ? LOADOUTS[o.arms] : null; if (L) { W.arms = o.arms; W.twin = isTwin(W); }
+    for (const k of ['grenades', 'mines']) if (o[k] != null) { if (o[k]) W[k + 'On'] = true; else delete W[k + 'On']; }
+    for (const s of W.soldiers) if (!s.gone && !s.zombie && !s.orb && !s.army.inert && s.mount == null) { lowerGuard(s); s.arc = null; s.windup = null; s.windT = -1; s.cutT = -1; s.cutAim = null; s.guardN = 0; s.tapped = false; s.fireCd = 0; issueLoadout(s); }
+    return say(p, op, { arms: W.arms, grenades: !!W.grenadesOn, mines: !!W.minesOn }); }
+  if (op === 'endless') { // (off: the limits it had, the clock no further on than it was)
+    const was = W.limits; if (o.on === false) { if (!was) return no(p, op, 'It has its limits'); W.def = was.def; W.timeLimit = was.timeLimit; W.stopT = (W.stopT || 0) + W.time - was.t; W.timeLimit += W.time - was.t; W.limits = null; return say(p, op, { on: false }); }
+    if (!was) W.limits = { def: W.def, timeLimit: W.timeLimit, t: W.time }; W.def = { ...W.def, scoreTo: Infinity, timeLimit: Infinity }; W.timeLimit = Infinity; return say(p, op, {}); }
   if (op === 'gravity') { W.gravity = o.g; return say(p, op, { g: o.g }); }
   if (op === 'rule') {
     const [t, f] = o.key.split('.');

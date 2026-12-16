@@ -12,6 +12,7 @@ import { hitR } from './combat.js';
 import { setStrike, cutRopes, ropeNear, ropeAt, ropeOn, _share } from './line.js';
 import { afterLosing, carries, gainWeapon, BARE } from './weapons.js';
 import { cutMines } from './mine.js';
+import { hangs } from './stop.js';
 import { W, emit, rand } from './ctx.js';
 import { rayEnv, raySphere, nearestSurface, applyImpulse, anchored } from './physics.js';
 import { zoneOf, zoneAlong, freezePart, eyeOf, pilotStats, guards, covers, stops, guardStops, drawnQ } from './combat.js';
@@ -464,6 +465,7 @@ export function bladesStep(dt) {
     if (b.giant != null) continue; // (in a giant: it goes with it, giants.js seatInGiant, and is nobody's)
     if (b.state === 'in') { inBody(b, i); continue; }
     if (b.state === 'rope') { onRope(b, i, dt); continue; }
+    if (W.still && b.state === 'fly' && hangs(b.owner)) { b.t += dt; continue; }
     if (snag(b)) continue;
     if (W.gravity && (b.state === 'loose' || b.state === 'fly')) b.vel.y -= W.gravity * dt; // a blade in the air falls as a body does
     if (b.state === 'loose') { b.pos.addScaledVector(b.vel, dt); if (nearestSurface(b.pos, _n, 0).d < 0.25) { b.state = 'stuck'; b.vel.set(0, 0, 0); b.dir.copy(_n).negate(); } }

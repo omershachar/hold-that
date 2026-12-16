@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { things, understand, sentences } from '../src/client/watchvoice.js';
+import { WORDS as WORDS_ALL } from '../src/client/words.js';
 
 const did = [], apps = on => [{ id: 'play', label: 'Play', open: () => did.push('play'), items: [{ id: 'mode-duel', label: 'Duel', run: () => did.push('duel') }, { id: 'pause', label: 'Pause', run: () => did.push('pause') }] },
   { id: 'screen', label: 'Screen', open: at => did.push(at == null ? 'screen' : `row ${at}`), items: [{ id: 'mapbox', label: 'Map', on, turn: v => did.push(v) }] },
@@ -21,3 +22,10 @@ test('orders, with a squad or everybody; nothing known does nothing', () => {
 });
 test('"turn it on" said of what is already on was "off"', () => { assert.equal(say('turn the map on', true), false); assert.equal(say('turn the map on', false), true); });
 test('the recogniser is told every name', () => { const s = sentences(things(apps(true))); for (const w of ['duel', 'map', 'turn off the map', 'music up']) assert.ok(s.includes(w), w); });
+test('freezing everyone, the sandbox, the rooms and the weapons are asked for in many ways', () => {
+  const S = WORDS_ALL.watch.say, row = (id, label, o = {}) => ({ id, label, run: () => did.push(id), ...o }), step = (id, label) => row(id, label, { nudge: d => did.push(`${id} ${d}`) }), sw = (id, label) => row(id, label, { on: false, turn: v => did.push(`${id} ${v}`) });
+  const list = [{ id: 'freeze', label: 'Freeze', open() { }, items: [row('freeze', 'Freeze everyone')] }, { id: 'sand', label: 'Sandbox', open() { }, items: [step('against', 'Against you'), step('with', 'With you'), step('gravity', 'Gravity'), sw('endless', 'No end'), row('mend', 'Mend me')] }, { id: 'room', label: 'Room', open() { }, items: [row('room-steel', 'Steel Cube'), row('room-forest', 'The Forest')] }, { id: 'kit', label: 'Arms', open() { }, items: [row('arms-blades', 'Blades only'), sw('nades', 'Grenades')] }, { id: 'play', label: 'Play', open() { }, items: [row('pause', 'Pause')] }];
+  const hear = t => { did.length = 0; const c = understand(t, things(list, S), WORDS); if (c && c.order) return c.order.kind; if (c) c.run(); return did[0] ?? null; };
+  for (const [t, want] of [['freeze everyone', 'freeze'], ['freeze', 'freeze'], ['stop time', 'freeze'], ['everybody stop', 'freeze'], ['more enemies', 'against 1'], ['less enemies please', 'against -1'], ['more friends', 'with 1'], ['gravity up', 'gravity 1'], ['take the gravity away', 'gravity -1'], ['go to the forest', 'room-forest'], ['take me to the steel cube', 'room-steel'], ['only swords', 'arms-blades'], ['give me grenades', 'nades true'], ['grenades on', 'nades true'], ['heal me', 'mend'], ['stop', 'pause']]) assert.equal(hear(t), want, t);
+  const on = things([{ ...list[0], items: [row('thaw', 'Let them go')] }], S), c = t => { did.length = 0; const r = understand(t, on, WORDS); if (r) r.run(); return did[0]; }; for (const t of ['let them go', 'unfreeze', 'unfreeze everyone', 'start time']) assert.equal(c(t), 'thaw', t);
+});

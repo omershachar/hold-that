@@ -48,6 +48,14 @@ export function makeScreen() {
   // the player's screen, small, its panels where they stand (p: [x, y, w, h] of it): the chosen one solid, the rest lit or only outlined
   const glass = (rows, sel, color) => { const w = 236, h = 133, X = MID - w / 2, Y = 152; x.fillStyle = '#0f181f'; x.strokeStyle = C.dim; x.lineWidth = 4; x.beginPath(); x.roundRect(X, Y, w, h, 12); x.fill(); x.stroke();
     for (const it of rows) { if (!it.place) continue; const [a, b, c, d] = it.place, me = it === sel || sel.every; x.beginPath(); x.roundRect(X + a * w, Y + b * h, Math.max(9, c * w), Math.max(9, d * h), 4); x.fillStyle = x.strokeStyle = me ? color : C.dim; x.lineWidth = me ? 5 : 2; x.globalAlpha = it === sel || it.on ? 1 : 0.5; if (it.on) x.fill(); else x.stroke(); x.globalAlpha = 1; } };
+  // a side, as that many little men in ranks, in a space w wide and h tall round cx, cy
+  const crowd = (n, cx, cy, w, h, color) => { if (!n) { disc(cx, cy, 5, C.off); return; } const cols = n <= 5 ? n : n <= 12 ? Math.ceil(n / 2) : n <= 24 ? 8 : 10, rows = Math.ceil(n / cols), cell = Math.min(w / cols, h / rows / 1.75, 46), k = cell * 0.88; x.fillStyle = color;
+    for (let i = 0; i < n; i++) { const r = Math.floor(i / cols), inRow = r === rows - 1 ? n - r * cols : cols, X = cx + (i % cols - (inRow - 1) / 2) * cell, Y = cy + (r - (rows - 1) / 2) * cell * 1.75; x.beginPath(); x.arc(X, Y - k * 0.5, k * 0.27, 0, TAU); x.fill(); x.beginPath(); x.roundRect(X - k * 0.36, Y - k * 0.16, k * 0.72, k * 0.92, [k * 0.34, k * 0.34, 2, 2]); x.fill(); } };
+  // a room from above (chooser.js roomPlan), its two gates left and right
+  const plan = (p, cx, cy, r, color) => { const k = r / p.half; x.save(); x.beginPath(); if (p.round) x.arc(cx, cy, r, 0, TAU); else x.rect(cx - r, cy - r, 2 * r, 2 * r); x.fillStyle = '#0f1d26'; x.fill(); x.lineWidth = 5; x.strokeStyle = color; x.stroke(); x.clip(); x.fillStyle = color;
+    for (const [z, v, hz, hx, box] of p.stars) { x.beginPath(); const X = cx + z * k, Y = cy + v * k, a = Math.max(2.5, hz * k), b = Math.max(2.5, hx * k); if (box) x.rect(X - a, Y - b, 2 * a, 2 * b); else { x.moveTo(X - a, Y); x.lineTo(X, Y - b); x.lineTo(X + a, Y); x.lineTo(X, Y + b); } x.globalAlpha = p.pieces.length ? 0.3 : 0.75; x.fill(); }
+    for (const [z, v, hz, hx] of p.pieces) { x.globalAlpha = 0.7; x.fillRect(cx + (z - hz) * k, cy + (v - hx) * k, 2 * hz * k, 2 * hx * k); } x.globalAlpha = 1; x.restore();
+    for (const [s, c] of [[-1, HUE.orders], [1, C.live]]) { x.fillStyle = c; x.fillRect(cx + s * r - 5, cy - 18, 10, 36); } };
   const toggle = (y, on, color) => { x.fillStyle = on ? color : '#26323a'; x.beginPath(); x.roundRect(MID - 42, y - 21, 84, 42, 21); x.fill(); disc(MID + (on ? 21 : -21), y, 16, on ? '#0a1116' : C.dim); };
   // which way the wheel and the click go, until they have been used: a mouse with its wheel lit, or its button
   const mouse = (cx, cy, now) => { const k = Math.sin(now / 260) * 4; x.strokeStyle = C.dim; x.lineWidth = 4; x.beginPath(); x.roundRect(cx - 17, cy - 25, 34, 50, 17); x.stroke(); x.strokeStyle = C.live; x.lineWidth = 7; x.lineCap = 'round'; x.beginPath(); x.moveTo(cx, cy - 13 + k); x.lineTo(cx, cy - 4 + k); x.stroke(); };
@@ -72,20 +80,20 @@ export function makeScreen() {
     sent(o, now) { const k = clamp((now - A.born) / 2000); arc(240, TOP, TOP + TAU * (1 - k) + 0.001, 16, C.done); const [a, b] = o.kept ? T.kept : T.sent; icon(ICONS.yes, MID, 170, 150, C.done, 2.4); say(a, 78, 304); say(b, 40, 370, C.dim, 320); },
     word(o) { const w = o.word, l = Array.isArray(w) ? w : [w]; lines(w.icon || ICONS[w.ok === false ? 'no' : 'yes'], w.color || (w.ok === false ? C.dim : C.done), l[0], l[1]); },
     menu(o, now) {
-      const m = o.menu, n = m.items.length, it = m.items[m.sel], app = m.app || it.id, col = hue(it.id, m.app), big = Math.max(44, 76 - n * 2.5), born = ease(clamp((now - A.born) / 220)), pop = 0.82 + 0.18 * ease(clamp((now - A.pop) / 160));
+      const m = o.menu, n = m.items.length, it = m.items[m.sel], app = m.app || it.id, col = it.hue || hue(it.id, m.app), big = Math.max(44, 76 - n * 2.5), born = ease(clamp((now - A.born) / 220)), pop = 0.82 + 0.18 * ease(clamp((now - A.pop) / 160));
       ring = { n, map: !!it.map };
       if (it.map && o.map) mapFace(o.map, MID - 2, true); else glow(col, 0.16);
       if (m.grab && !m.carry) { // the level in hand: the whole rim is it
         arc(226, Math.PI * 0.75, Math.PI * 2.25, 30, '#1c272e'); arc(226, Math.PI * 0.75, Math.PI * (0.75 + 1.5 * Math.max(0.004, it.level || 0)), 30, col);
-        icon(iconOf(it.id, app), MID, 150, 92, col); say(it.mark, 128, 272, C.text, 300); say(it.label, 46, 358, C.dim, 260); mouse(MID, 438, now); return; }
+        if (it.men != null) crowd(it.men, MID, 142, 210, 104, col); else icon(iconOf(it.id, app), MID, 150, 92, col); say(it.mark, 128, 272, C.text, 300); say(it.label, 46, 358, C.dim, 260); mouse(MID, 438, now); return; }
       const rr = RING * (0.72 + 0.28 * born); x.globalAlpha = born;
       { const a = TOP + A.at * TAU / n; disc(MID + Math.cos(a) * rr, MID + Math.sin(a) * rr, big * (m.carry ? 0.95 : 0.8), col); }
-      m.items.forEach((t, i) => { const a = TOP + i * TAU / n, on = i === m.sel, c = on ? C.bg : t.on === false || t.tone === 'dim' || t.away ? C.off : hue(t.id, m.app); icon(iconOf(t.id, t.id in HUE ? t.id : m.app), MID + Math.cos(a) * rr, MID + Math.sin(a) * rr, big * (on ? 0.98 : 0.86), c, 2.1); if (t.now && !on) disc(MID + Math.cos(a) * (rr - 38), MID + Math.sin(a) * (rr - 38), 6, col); });
+      m.items.forEach((t, i) => { const a = TOP + i * TAU / n, on = i === m.sel, c = on ? C.bg : t.on === false || t.tone === 'dim' || t.away ? C.off : t.hue || hue(t.id, m.app); icon(iconOf(t.as || t.id, t.id in HUE ? t.id : m.app), MID + Math.cos(a) * rr, MID + Math.sin(a) * rr, big * (on ? 0.98 : 0.86), c, 2.1); if (t.now && !on) disc(MID + Math.cos(a) * (rr - 38), MID + Math.sin(a) * (rr - 38), 6, col); });
       x.globalAlpha = 1; if (it.map) { if (!o.map) say(o.clock, 150, MID + 4, C.text, 300); return; }
       if (it.place || it.every) { glass(m.items, it, col); say(it.label, 48, 322, C.text, 250); toggle(368, it.on, col); return; }
       const sw = it.on !== undefined, step = it.level !== undefined;
       if (step) { arc(148, Math.PI * 0.75, Math.PI * 2.25, 12, '#1c272e'); arc(148, Math.PI * 0.75, Math.PI * (0.75 + 1.5 * Math.max(0.004, it.level)), 12, col); }
-      icon(iconOf(it.id, app), MID, sw ? 190 : step ? 178 : 222, (sw ? 112 : step ? 92 : 132) * pop, sw && !it.on ? C.dim : col, 1.9); say(it.label, step ? 50 : 58, sw ? 286 : step ? 264 : 334, C.text, step ? 216 : 262); if (sw) toggle(342, it.on, col); else if (step) say(it.mark, 70, 326, col, 200);
+      if (it.plan) plan(it.plan, MID, 214, 82 * pop, col); else if (it.men != null) crowd(it.men, MID, 178, 190, 92, col); else icon(iconOf(it.as || it.id, app), MID, sw ? 190 : step ? 178 : 222, (sw ? 112 : step ? 92 : 132) * pop, sw && !it.on ? C.dim : col, 1.9); say(it.label, step ? 50 : 58, sw ? 286 : step ? 264 : 334, C.text, step ? 216 : 262); if (sw) toggle(342, it.on, col); else if (step) say(it.mark, 70, 326, col, 200);
       if (o.fresh && !m.app) mouse(MID, 138, now);
     },
   };

@@ -5,11 +5,12 @@ import { HOME, settleHome, trayOf, carry, makeApps } from '../src/client/watchap
 import { ICONS, HUE } from '../src/client/watchicons.js';
 import { PANELS } from '../src/client/hudlayout.js';
 import { ORDER_KINDS } from '../src/client/voicewords.js';
+import { ARMS_IDS } from '../src/client/chooser.js';
 import { MODE_IDS } from '../src/client/setupscreen.js';
 
 const words = new Proxy({}, { get: (_, k) => String(k) });
 function rig() {
-  let menu = null, on = false, vol = 2, my = null; const apps = makeApps({ words, open: m => { menu = m; }, get: () => my, set: v => { my = v; }, lists: { look: () => [{ id: 'comic', label: 'Comic', on, stay: true, run: () => { on = !on; } }], orders: () => [], play: () => [], go: () => [], screen: () => [], tell: () => [],
+  let menu = null, on = false, vol = 2, my = null; const apps = makeApps({ words, open: m => { menu = m; }, get: () => my, set: v => { my = v; }, lists: { look: () => [{ id: 'comic', label: 'Comic', on, stay: true, run: () => { on = !on; } }], orders: () => [], play: () => [], go: () => [], screen: () => [], tell: () => [], room: () => [], sand: () => [], kit: () => [], freeze: () => [{ id: 'freeze', label: 'Freeze', now: false, run: () => { } }],
     sound: () => [{ id: 'music', label: 'Volume', level: vol / 5, nudge: d => { vol = Math.max(0, Math.min(5, vol + d)); }, run() { } }] } });
   return { apps, get menu() { return menu; }, get vol() { return vol; }, get my() { return my; } };
 }
@@ -30,5 +31,5 @@ test('an app is carried round the ring, and past the closed eye it is hidden, an
 });
 test('every app and row has a picture of its own, and every app a colour', () => {
   for (const id of HOME) { assert.ok(ICONS[id], id); assert.ok(HUE[id], id); }
-  for (const id of [...PANELS, ...ORDER_KINDS, ...MODE_IDS.map(k => 'mode-' + k), 'again', 'pause', 'resume', 'leave', 'all', 'preview', 'comic', 'motion', 'hints', 'mapTurn', 'quality', 'fov', 'sens', 'musicOn', 'music', 'sfx', 'arrange', '<', '|', ...['settings', 'help', 'modes', 'mp', 'dress', 'first', 'train', 'practice', 'news'].map(k => 'to-' + k)]) assert.ok(ICONS[id], id);
+  for (const id of [...PANELS, ...ORDER_KINDS, ...MODE_IDS.map(k => 'mode-' + k), 'freeze', 'thaw', 'with', 'against', 'skill', 'gravity', 'endless', 'clear', 'mend', 'giant', 'nades', 'mines', ...['forest', 'wilds', 'deepwood', 'lab', 'dojo'].map(k => 'room-' + k), ...ARMS_IDS.map(k => 'arms-' + k), 'again', 'pause', 'resume', 'leave', 'all', 'preview', 'comic', 'motion', 'hints', 'mapTurn', 'quality', 'fov', 'sens', 'musicOn', 'music', 'sfx', 'arrange', '<', '|', ...['settings', 'help', 'modes', 'mp', 'dress', 'first', 'train', 'practice', 'news'].map(k => 'to-' + k)]) assert.ok(ICONS[id], id);
 });
