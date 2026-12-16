@@ -57,7 +57,7 @@ export function makeScreen() {
   const FACES = {
     // the arm is down and the dial lies at a slant: the map stands upright to the eye in as much of it as is seen, you in its middle, as large as the screen's own (o.flat: how far across and down the view a step
     // along the dial's two sides goes, which is undone here). With no map, or none of that known, the time, or the map along the arm
-    rest(o) { if (o.map && o.flat) { const [a, b, c, d] = o.flat, q = a * d - b * c, m = o.map.width; if (Math.abs(q) > 1e-4) { x.fillStyle = '#12394a'; x.fillRect(0, 0, S, S); x.save(); x.translate(MID, MID); x.transform(d / q, -b / q, -c / q, a / q, 0, 0); const k = o.flatTall / 130; x.scale(k, k); for (let i = 0; i < 2; i++) x.drawImage(o.map, -m / 2, -m * (o.low ? 0.67 : 0.5), m, m); x.restore(); arc(MID - 7, 0, TAU, 10, '#9fe3ff'); return; } }
+    rest(o) { if (o.map && o.flat) { const [a, b, c, d] = o.flat, q = a * d - b * c, m = o.map.width; if (Math.abs(q) > 1e-4) { x.fillStyle = '#12394a'; x.fillRect(0, 0, S, S); x.save(); x.translate(MID, MID); x.transform(d / q, -b / q, -c / q, a / q, 0, 0); const k = o.flatTall / 170; x.scale(k, k); for (let i = 0; i < 2; i++) x.drawImage(o.map, -m / 2, -m * (o.low ? 0.67 : 0.5), m, m); x.restore(); arc(MID - 7, 0, TAU, 10, '#9fe3ff'); return; } }
       x.save(); x.translate(MID, MID); x.rotate(Math.PI / 2); x.translate(-MID, -MID); if (o.map) { mapFace(o.map, MID - 4); } else say(o.clock, 170, MID + 6, C.text, 440); x.restore(); },
     time(o) { arc(236, TOP, TOP + TAU * ((+o.clock.split(':')[1] || 0) / 60 || 1), 14, HUE.play); say(o.clock, 190, MID + 8, C.text, 400); },
     open() { lines(ICONS.tell, C.dim, T.open); },
