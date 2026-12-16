@@ -37,7 +37,7 @@ import { speedFeel } from './forest.js';
 import { springTo, springVec, spring, bankOf, BANK, swayOf, SWAY, bob, kick, strideStep, HITPAUSE } from './motion.js';
 import { KEY, actionOf, actionsFor, ROLL_ACTIONS, SLOT_ACTIONS, SQUAD_ACTIONS, nextStyle, styleCode, rebind, resetKeys, held, keyName, kbd, padName, input, touchName } from './keys.js';
 import { updateNote, updateState, reloadOk } from './updatenote.js';
-import { V as VOICE, voiceOn, voiceOff, voiceWords, holdToTalk, letGo, hearSamples, voiceMore, talkDrop } from './voiceorders.js'; import { commands, phrasesOf, findCommand } from './watchvoice.js';
+import { V as VOICE, voiceOn, voiceOff, voiceWords, holdToTalk, letGo, hearSamples, voiceMore, talkDrop, earsOpen } from './voiceorders.js'; import { things, understand, sentences } from './watchvoice.js';
 import { ORDER_KINDS, settleWords, plain as plainWords, matchTyped } from './voicewords.js';
 import { WORDS, say, form, tipFor, keyCard, keyLabel, bladeWord, swordsWord, gravHint, gravImpact, gravSay, gravityOn, sayIn, tookDown, gravSurfaceKey } from './words.js';
 import { NEWS } from './news.js';
@@ -1101,18 +1101,24 @@ const wrist = makeWrist({ now: () => performance.now(), later: (ms, fn) => { con
   quick: [['broken', 'bug', 'live'], ['unfair', 'bug'], ['idea', 'idea'], ['love', 'other', 'done']].map(([id, kind, tone]) => ({ id, kind, tone, label: WORDS.watch[id] })), menu: () => { const m = wristHook.menuFor && wristHook.menuFor(); if (m) return m; watchMenu = null; watchOpening = true; watchApps.home(); watchOpening = false; return MW.up ? { ...watchMenu, ms: 60000 } : watchMenu; } });
 /* said to the watch: the wheel held. What can be said is what is on it (watchvoice.js, from the same lists) and the orders, heard by the recogniser the talk key uses, in this page. What was done is shown on its face */
 let said = [];
-const spoken = () => { said = commands(watchApps.all(), WORDS.watch.say); voiceMore(phrasesOf(said)); return said; };
+const spoken = () => { said = things(watchApps.all(), WORDS.watch.say); voiceMore(sentences(said)); return said; };
 async function talkOpen() {
   if (!SET.voice || SET.voiceBy === 'own' || VOICE.state !== 'ready') return VOICE.state === 'getting' || VOICE.state === 'starting' ? 'wait' : 'off';
   spoken(); if (!await holdToTalk()) return 'off'; Audio.tick(0.5);
-  return { stop: async () => heardIt(await letGo()), drop: talkDrop };
+  return { stop: async () => { await letGo(); return heardIt(); }, drop: talkDrop };
 }
-// order: an order heard, or null. Gives what to do
-function heardIt(order) {
-  const c = findCommand(VOICE.raw, said), t = VOICE.heard;
+// what is being said, as it is said, and what it would do: { words, name, mark } for the watch's face, made again only when the words change
+const LIVE = { t: null, o: null };
+function liveWords() {
+  if (VOICE.live === LIVE.t) return LIVE.o; LIVE.t = VOICE.live; const c = LIVE.t ? understand(LIVE.t, said, orderWords()) : null, o = c && c.order;
+  return LIVE.o = { words: LIVE.t, name: o ? WORDS.set.voice.orders[o.kind] : c ? (c.thing.it ? c.thing.it.label : WORDS.watch.apps[c.app]) : '', mark: o ? (o.which == null ? '' : WORDS.watch.squad({ n: o.which })) : c && typeof c.v === 'boolean' ? WORDS.watch.apps[c.v ? 'on' : 'off'] : c && c.v ? (c.v > 0 ? '+' : '\u2212') : '' };
+}
+// gives what to do about what was heard
+function heardIt() {
+  const c = understand(VOICE.raw, said, orderWords()), t = VOICE.heard, order = c && c.order;
   if (order && state.mode === 'play') return () => { voiceOrder(order); return [WORDS.set.voice.orders[order.kind], order.which == null ? '' : WORDS.watch.squad({ n: order.which })]; };
-  if (!c) return () => { Audio.tick(0.2); return t ? [WORDS.watch.miss, t] : WORDS.watch.quiet; };
-  return () => { Audio.click(); const was = c.id && watchApps.row(c.app, c.id); c.run(); if (!c.id) return null; const it = watchApps.row(c.app, c.id) || was; return [it.label, it.mark && (it.turn || it.nudge) ? it.mark : '']; };
+  if (!c || order) return () => { Audio.tick(0.2); return t ? [WORDS.watch.miss, t] : WORDS.watch.quiet; };
+  return () => { Audio.click(); const was = c.id && watchApps.row(c.app, c.id), opens = !c.id || (c.v == null && was && (was.turn || was.nudge)); c.run(); if (opens) return null; const it = watchApps.row(c.app, c.id) || was; return [it.label, it.mark && (it.turn || it.nudge) ? it.mark : '']; };
 }
 // it cannot hear: the one press that lets it, which fetches the words once and asks for the microphone, so a battle of your own stands still meanwhile
 function talkWhy(why) {
@@ -1884,7 +1890,7 @@ function handsView(s, dt, shv) {
   vmGun.position.z += (-0.55 + (SHIELD.fp.gun.z + 0.55) * shv - vmGun.position.z) * Math.min(1, dt * (s.hand === 'm24' ? 6 : 12));
   vmGun.position.x = 0.3 + (SHIELD.fp.gun.x - 0.3) * shv + Math.sin(performance.now() / 900) * 0.004 + (s.crawl ? Math.sin(performance.now() / 180) * 0.012 : 0);
   const flag = s.carry && world.flags ? world.flags.find(f => f.carrier === s) : null;
-  wristWatch.draw({ face: MW.up ? 'rest' : wrist.face, menu: wrist.menu, word: wrist.word, kept: tellKeeps(), clock: $('clock').textContent, seconds: wrist.seconds, level: ear ? ear.level() : wrist.talking ? Math.min(1, VOICE.level * 8) : 0, talk: wrist.talking, free: wrist.free, map: mapOnWatch() ? mapC : null }, performance.now());
+  wristWatch.draw({ face: MW.up ? 'rest' : wrist.face, menu: wrist.menu, word: wrist.word, kept: tellKeeps(), clock: $('clock').textContent, seconds: wrist.seconds, level: ear ? ear.level() : wrist.talking ? Math.min(1, VOICE.level * 8) : 0, talk: wrist.talking, live: wrist.talking ? liveWords() : null, free: wrist.free, map: mapOnWatch() ? mapC : null }, performance.now());
   updateViewModel({ watch: armUp() && P.scopeK <= SCOPE.ring, mounted: s.mount != null, draw, hand: s.hand, blade: s.blade, twin: !!world.twin, blade2: !!s.blade2, carry: !!s.carry, flagSwing: s.carry ? flagSwing(s, world.tick, performance.now()) : 0, flagColor: flag ? world.armies[flag.side].color : null, zombie: s.zombie, frozen: s.fr.arms, out: s.full,
     grab: !!(s.grab && s.contact), crawl: !!(s.crawl && s.contact), hold: !!s.hold, stowed: !!s.stowed, guard: !!s.guard, reach: HC.grab, bolt: draw ? draw.bolt : boltOf(s), grenades: s.grenades || 0, scoped: P.scopeK > SCOPE.ring, slashT: P.slashT, throwT: P.throwT, arc: s.arc ? s : null, me: s, shield: shv, aim: P.aimK || 0, move: SET.motion && state.mode === 'play' ? handMove(s, dt) : null }, dt);
 }
@@ -2312,7 +2318,8 @@ function frameBody(now) {
   pollGamepad(dt);
   if (wrist.held && !MW.up && (state.mode !== 'play' || state.paused)) wrist.release(true); // paused, or the battle is over: what was said so far goes
   if (wrist.menu && state.mode !== 'play' && !MW.up) wrist.close();
-  MW.draw({ seconds: wrist.seconds, talk: wrist.talking, level: Math.min(1, VOICE.level * 8), face: wrist.face, menu: wrist.menu, word: wrist.word, clock: hourNow(), map: mapOnWatch() && fighting() ? mapC : null }, performance.now());
+  earsOpen(!!SET.voice && voiceBy() === 'vosk' && !document.hidden && document.hasFocus());
+  MW.draw({ seconds: wrist.seconds, talk: wrist.talking, live: wrist.talking ? liveWords() : null, free: wrist.free, level: Math.min(1, VOICE.level * 8), face: wrist.face, menu: wrist.menu, word: wrist.word, clock: hourNow(), map: mapOnWatch() && fighting() ? mapC : null }, performance.now());
   document.body.classList.toggle('watchup', armUp()); document.body.classList.toggle('norings', !SET.preview); // (the screen's own map gives way to the watch)
   if (wrist.face !== wristHook.was) { if (wrist.face === 'sent') Audio.tick(0.6); wristHook.was = wrist.face; }
   const simRate = state.mode === 'outro' ? 0.18 : 1;
@@ -3065,9 +3072,10 @@ window.addEventListener('visibilitychange', () => { Audio.pageShown(); if (docum
 /* ================= debug hook (used by the headless browser tests) ================= */
 window.__holdthat = {
   // Voice orders: its state, and a recording heard as if said into the microphone (samples: -1..1 at rate Hz), the order given as speech gives it
-  voice: { get state() { return VOICE.state; }, hear: (samples, rate) => hearSamples(samples instanceof Float32Array ? samples : Float32Array.from(samples), rate).then(m => { voiceOrder(m); return m; }),
+  voice: { get state() { return VOICE.state; }, get live() { return VOICE.live; }, hear: (samples, rate) => hearSamples(samples instanceof Float32Array ? samples : Float32Array.from(samples), rate).then(m => { voiceOrder(m); return m; }),
     // the same said to the watch: what was heard, and the lines it answers with (act false: heard and not done)
-    tell: async (samples, rate, act = true) => { spoken(); const o = await hearSamples(Float32Array.from(samples), rate), c = findCommand(VOICE.raw, said), f = heardIt(o); return { raw: VOICE.raw, order: o, hit: c && [c.app, c.id, c.v], did: act ? f() : null }; }, phrases: () => spoken().map(c => ({ app: c.app, id: c.id, v: c.v, phrases: c.phrases })) },
+    tell: async (samples, rate, act = true) => { spoken(); await hearSamples(Float32Array.from(samples), rate); const c = understand(VOICE.raw, said, orderWords()), f = heardIt(); return { raw: VOICE.raw, order: c && c.order, hit: c && !c.order ? [c.app, c.id, c.v] : null, did: act ? f() : null }; },
+    things: () => spoken().map(t => ({ app: t.app, id: t.id, kind: t.kind, names: t.names, on: t.it && t.it.on })), sentences: () => sentences(spoken()), words: () => orderWords() },
   THREE, state, P, FX, SET, GFX, QUALITY, applyQuality, BATTLES, TRAINING, tutorial, DIFF, store, updateNote: showUpdate,
   // world, pilot: the battle's own, not the replay looping behind the end screen
   get world() { return LK.behind ? LK.real : world; }, get ownEyes() { return ownEyes(); }, get player() { const p = this.pilot; return p ? p.soldier : null; }, get pilot() { const w = LK.behind ? LK.real : world; return w && w.pilots[seatWas ?? (LK.behind ? LK.pilot : myPilot)]; }, // seatWas: yours still, while you watch your own battle (spectate)

@@ -5,8 +5,8 @@
 export const NEWS = [
   { v: '0.35.0', date: '2026-12-16', items: [
     'The watch does more. Tap the mouse wheel: the map is on your wrist, the wheel goes through its apps, a click picks.',
-    'Talk to the watch. Hold the mouse wheel, say it, let go: "two hold that star", "map off", "play duel", "music down". It answers on its face.',
-    'Everything on the watch can be said. It is heard on your own computer and sent nowhere. The first time, it asks to be turned on.',
+    'Talk to the watch. Hold the mouse wheel and say what you want: your words appear as you say them, with what they will do. Let go and it is done.',
+    'Say it your own way: "take the map away", "let\'s play capture the flag", "everybody follow me". It is heard on your own computer and sent nowhere.',
     'Tell us, on the watch, listens at once from any screen: say it, click, and it is sent with a picture. F5 held still does it in a battle.',
     'Give orders, change the game, the look and the sound from the watch, with the battle still going on.',
     'The watch is in the menus too. Press the wheel anywhere, or tap the small watch on the title: the same apps, at your pointer.',
