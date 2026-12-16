@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createGameServer } from '../server/app.mjs';
 import { wsClient } from './helpers.mjs';
 
-const app = createGameServer({ multiplayer: true, diagnostics: false });
+const app = createGameServer({ multiplayer: true, diagnostics: false, maxRoomsPerIp: 1000 });
 const { port } = await app.listen(0, '127.0.0.1');
 after(() => app.close());
 

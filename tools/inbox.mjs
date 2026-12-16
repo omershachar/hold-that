@@ -29,7 +29,7 @@ if (cmd === 'list') {
     console.log(`${i}  ${(s.status || 'new').padEnd(9)} ${(r.kind || '?').padEnd(5)} ${(r.name || '?').slice(0, 14).padEnd(14)} ${`${m.battle}/${m.map} ${m.ours}v${m.theirs}`.padEnd(18)} ${r.voice && !r.heard ? '[voice] ' : ''}${(r.text || r.heard || '').slice(0, 60)}`); }
 } else if (cmd === 'add') {
   if (!id) stop('add <file> [file...]');
-  for (const f of [id, ...rest]) { let r = null; try { if (fs.statSync(f).size <= MAX_REPORT) r = cleanReport(JSON.parse(fs.readFileSync(f, 'utf8'))); } catch { } if (!r) stop(`${f} is not a report from the game`); const got = keepReport(DIR, r); if (!got) stop('the inbox is full: close some reports first'); console.log(`${f} is report ${got}`); }
+  for (const f of [id, ...rest]) { let r = null; try { if (fs.statSync(f).size <= MAX_REPORT) r = cleanReport(JSON.parse(fs.readFileSync(f, 'utf8'))); } catch { } if (!r) stop(`${f} is not a report from the game`); const got = await keepReport(DIR, r); if (!got) stop('the inbox is full: close some reports first'); console.log(`${f} is report ${got}`); }
 } else if (cmd === 'show') {
   need(); console.log(fs.readFileSync(path.join(DIR, id, 'brief.md'), 'utf8')); console.log('files:', fs.readdirSync(path.join(DIR, id)).map(f => path.join(DIR, id, f)).join('\n       '));
   const q = read(id, 'questions.json'); if (q && q.length) console.log('\nasked:\n' + q.map(x => `  ${x.at}  ${x.q}`).join('\n'));
