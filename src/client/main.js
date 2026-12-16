@@ -1785,7 +1785,7 @@ function handsView(s, dt, shv) {
   const flag = s.carry && world.flags ? world.flags.find(f => f.carrier === s) : null;
   wristWatch.draw({ face: wrist.face, menu: wrist.menu, word: wrist.word, kept: tellKeeps(), clock: $('clock').textContent, seconds: wrist.seconds, level: ear ? ear.level() : 0 }, performance.now());
   updateViewModel({ watch: wrist.up && P.scopeK <= SCOPE.ring, mounted: s.mount != null, draw, hand: s.hand, blade: s.blade, twin: !!world.twin, blade2: !!s.blade2, carry: !!s.carry, flagColor: flag ? world.armies[flag.side].color : null, zombie: s.zombie, frozen: s.fr.arms, out: s.full,
-    grab: !!(s.grab && s.contact), crawl: !!(s.crawl && s.contact), hold: !!s.hold, stowed: !!s.stowed, guard: !!s.guard, reach: HC.grab, bolt: draw ? draw.bolt : boltOf(s), grenades: s.grenades || 0, scoped: P.scopeK > SCOPE.ring, slashT: P.slashT, throwT: P.throwT, arc: s.arc ? s : null, me: s, shield: shv }, dt);
+    stars: world.stars, grab: !!(s.grab && s.contact), crawl: !!(s.crawl && s.contact), hold: !!s.hold, stowed: !!s.stowed, guard: !!s.guard, reach: HC.grab, bolt: draw ? draw.bolt : boltOf(s), grenades: s.grenades || 0, scoped: P.scopeK > SCOPE.ring, slashT: P.slashT, throwT: P.throwT, arc: s.arc ? s : null, me: s, shield: shv }, dt);
 }
 /* weight in your own view (the motion setting off leaves none of it): a slight bank into a hard turn under gravity, a hit-pause of a couple of frames
    when a blade bites, and hands that lag a fast turn, bob with the walk, kick on a hit and pull in as a rope fires. None of it moves the aim, which is P's */

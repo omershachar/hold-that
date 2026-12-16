@@ -1,13 +1,13 @@
 // Where your own holding hand goes, seen from your eye (render.js's view model): no DOM, no WebGL, so `node --test` runs it.
 // gripPoint: the point in the room the hand is closed on. A suit held: the rules' own grip point on it (holdS.p, from its middle, which turns with the pair), or on a mirror,
-// which is not sent holdS, HOLD.arm from the middle of the shoulders toward it, as the rules reach. The steel held: the point of the surface across from the shoulders, a little
+// which is not sent holdS, HOLD.arm from the middle of the shoulders toward it, as the rules reach. The steel held: on a triangle star the point of the edge the rules hold nearest the shoulders; else the point of the surface across from the shoulders, a little
 // along the look so the hand is in front of the eye and not under it. Nothing held (or a crawl, which has its own hand over hand): null.
 // fpGrip: that point in the view model's frame (X right, Y up, -Z ahead, metres) kept where a hand can be seen: never behind the eye or off the bottom of the view, at most an arm out.
-import { HOLD, R } from '../sim/index.js';
+import { HOLD, R, V3, octaCorner } from '../sim/index.js';
 
-const _s = { x: 0, y: 0, z: 0 };
+const _s = { x: 0, y: 0, z: 0 }, _ea = V3(), _eb = V3();
 const set = (o, x, y, z) => { o.x = x; o.y = y; o.z = z; return o; };
-export function gripPoint(me, look, out) {
+export function gripPoint(me, look, out, stars = null) {
   if (!me || me.full) return null;
   const at = me.rpos || me.pos, u = me.up;
   set(_s, at.x + u.x * HOLD.shoulder, at.y + u.y * HOLD.shoulder, at.z + u.z * HOLD.shoulder); // the middle of the shoulders
@@ -18,6 +18,10 @@ export function gripPoint(me, look, out) {
     return set(out, _s.x + dx * HOLD.arm, _s.y + dy * HOLD.arm, _s.z + dz * HOLD.arm);
   }
   if (me.grab && me.contact && me.contact.n && !me.crawl) {
+    // a triangle star is held by an edge (the rules' s.edge, corners a and b): the hand closes on that edge, at its point nearest the shoulders
+    const e = me.edge, st = e && stars && stars[e.star];
+    if (st && st.s) { octaCorner(st, e.a, _ea); octaCorner(st, e.b, _eb); const dx = _eb.x - _ea.x, dy = _eb.y - _ea.y, dz = _eb.z - _ea.z, L = dx * dx + dy * dy + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((_s.x - _ea.x) * dx + (_s.y - _ea.y) * dy + (_s.z - _ea.z) * dz) / L)); return set(out, _ea.x + dx * t, _ea.y + dy * t, _ea.z + dz * t); }
     const n = me.contact.n, off = (_s.x - at.x) * n.x + (_s.y - at.y) * n.y + (_s.z - at.z) * n.z + R; // how far the shoulders stand off the surface (the body's middle is R off it)
     let lx = look.x, ly = look.y, lz = look.z; const ln = lx * n.x + ly * n.y + lz * n.z; lx -= n.x * ln; ly -= n.y * ln; lz -= n.z * ln; const l = Math.hypot(lx, ly, lz), k = l > 1e-3 ? 0.3 / l : 0;
     return set(out, _s.x - n.x * off + lx * k, _s.y - n.y * off + ly * k, _s.z - n.z * off + lz * k);

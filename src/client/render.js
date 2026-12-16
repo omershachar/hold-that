@@ -1195,7 +1195,7 @@ export function vmTakeAt(at) { vmTakeP.fromArray(at); vmTakeT = performance.now(
 const vmTaking = () => (performance.now() - vmTakeT) / 1000 < VM_TAKE;
 function vmGrip(o, tw, bladeL, dt) {
   const ok = !tw && !o.frozen && !o.zombie && !o.out && !o.scoped;
-  const at = ok && (o.hold || o.grab) ? gripPoint(o.me, camera.getWorldDirection(_vgd), _vgp) : ok && vmTaking() ? _vgp.copy(vmTakeP) : null;
+  const at = ok && (o.hold || o.grab) ? gripPoint(o.me, camera.getWorldDirection(_vgd), _vgp, o.stars) : ok && vmTaking() ? _vgp.copy(vmTakeP) : null;
   const side = bladeL || o.carry ? 1 : 0, k = 1 - Math.exp(-dt * 12);
   for (let i = 0; i < 2; i++) {
     const on = !!at && i === side, g = i ? vmRight : vmLeft, sl = vmSleeves[i]; vmGripW[i] += ((on ? 1 : 0) - vmGripW[i]) * k; if (vmGripW[i] < 0.002) vmGripW[i] = 0;
