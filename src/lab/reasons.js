@@ -1,4 +1,4 @@
-// The bots' reason codes (src/sim/ai.js `because`, `chance`, and a squad's `why` in commanderStep) in words a person reads. Codes are kept in a recording as their place in CODES: add at the end only
+// The bots' reason codes (src/sim/mind/sense.js `because`, `chance`, and a squad's `why` in commanderStep) in words a person reads. Codes are kept in a recording as their place in CODES: add at the end only
 export const REASONS = {
   '': ['No reason yet', 'Has not thought about it yet.'],
   'opening': ['Opening star', 'Nobody has given this squad an order, so it stays on the star it started for.'],

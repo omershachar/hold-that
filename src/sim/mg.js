@@ -7,7 +7,7 @@ import { releaseLine } from './line.js';
 import { grenadesOf } from './weapons.js';
 
 const _a = V3(), _h = V3(), _d = V3(), _o = V3(), _f = V3();
-// would a shot from this gun along `dir` (unit) land on one of the gunner's own side, or might it: a bot holds its burst then (ai.js). The line itself, and any of his side within MG.bot.clear degrees of it
+// would a shot from this gun along `dir` (unit) land on one of the gunner's own side, or might it: a bot holds its burst then (mind/hands.js). The line itself, and any of his side within MG.bot.clear degrees of it
 // as far as the line goes before the ship stops it, or MG.bot.range where a body does (a shot that misses him flies on): the gun's spread is what puts a shot on a friend who is only near the line
 export function gunOnFriend(s, g, dir) {
   const c = castShot(s, g.muzzle, _f.copy(dir)); if (c.hit && c.hit.army === s.army) return true; const far = c.hit ? Math.max(c.t, MG.bot.range) : c.t, a = MG.bot.clear * Math.PI / 180, k = dsin(a) / dcos(a);
