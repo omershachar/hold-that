@@ -102,10 +102,13 @@ export const SUITS = {
   unit: { name: 'Unit', pick: [3, 3, 3, 3], second: 0xb4babf, accent: 0xffb545 },
 };
 
-const all = kinds => join(kinds.flatMap((f, v) => f(v)));
+// use: which kinds to build, a bit each (kindBit): a soldier's shape carries every kind it is built with and its shader folds away the ones he does not wear, so a kind nobody wears is
+// work for nothing, every vertex of it for every soldier
+export const kindBit = (part, v) => 1 << (part * 4 + v); // (part: 0 head, 1 torso, 2 pack, 3 limbs)
+const all = (kinds, part, use, off = 0) => kinds.flatMap((f, v) => use & kindBit(part, v) ? f(v + off) : []);
 // every part's shape, for the meshes render.js draws a soldier with. The torso's carries the packs (a pack's kind is told from a torso's by 10 on top)
-export function bodyParts() {
-  const limb = k => all(LIMBS.map(l => l[k])), out = { head: all(HEADS), torso: join([...TORSOS.flatMap((f, v) => f(v)), ...PACKS.flatMap((f, v) => f(v + 10))]) };
+export function bodyParts(use = 0xffff) {
+  const limb = k => join(all(LIMBS.map(l => l[k]), 3, use)), out = { head: join(all(HEADS, 0, use)), torso: join([...all(TORSOS, 1, use), ...all(PACKS, 2, use, 10)]) };
   for (const k of ['upper', 'fore', 'hand', 'fing', 'thigh', 'shin', 'boot']) out[k] = limb(k); return out;
 }
 // a limb's place from joint A to joint B: its length along Y, its X the body's right, its Z the body's front, so a knee's plate stays on the front of the knee
