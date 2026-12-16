@@ -36,7 +36,8 @@ export function makeScreen() {
     // the arm is down and points ahead: the time is turned so you read it along the arm
     rest(o) { x.save(); x.translate(PW / 2, PH / 2); x.rotate(Math.PI / 2); say(o.clock, 150, 4, C.text, 0); x.restore(); },
     open() { two([T.open]); },
-    listen(o) { x.fillStyle = C.live; x.beginPath(); x.arc(176, 74, 14, 0, 7); x.fill(); say(`0:${String(Math.floor(o.seconds)).padStart(2, '0')}`, 76, 76, C.text, 206, 'left');
+    // talked to: the words as they are heard, and under them what they will do
+    listen(o) { if (o.talk && o.live && o.live.words) { x.fillStyle = C.live; for (let i = 0; i < BARS; i++) { const h = 6 + levels[i] * 44; x.beginPath(); x.roundRect(76 + i * 28.5, 52 - h / 2, 16, h, 8); x.fill(); } say(o.live.words, 58, 150, C.dim); if (o.live.name) { say(o.live.name, 96, 252, C.done); if (o.live.mark) say(o.live.mark, 60, 346, C.done); } return; } x.fillStyle = C.live; x.beginPath(); x.arc(176, 74, 14, 0, 7); x.fill(); say(`0:${String(Math.floor(o.seconds)).padStart(2, '0')}`, 76, 76, C.text, 206, 'left');
       levels.forEach((v, i) => { const h = 14 + v * 130; x.fillStyle = C.live; x.beginPath(); x.roundRect(76 + i * 28.5, 208 - h / 2, 16, h, 8); x.fill(); }); say(o.talk ? T.talk : o.free ? T.listenFree : T.listen, 54, 342); },
     sent(o) { x.strokeStyle = C.done; x.lineWidth = 24; x.lineCap = x.lineJoin = 'round'; x.beginPath(); x.moveTo(192, 132); x.lineTo(240, 180); x.lineTo(326, 82); x.stroke(); const [a, b] = o.kept ? T.kept : T.sent; say(a, 98, 266); say(b, 46, 350, C.dim); },
     word(o) { two(o.word); },
