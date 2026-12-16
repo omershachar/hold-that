@@ -650,11 +650,14 @@ function assistAim(c) {
   if (los(_ae, _at)) c.aim = _at.sub(_ae).normalize().toArray();
 }
 // push input: press starts coiling, release pushes. When your suit is out, the same press jumps bodies
+// knees drawn up are a shield, not a spring: the sim refuses every push then (world.applyCommand), so the press says so and the preview and the button do not promise one. Frozen legs are the shield already and the hands are free
+const kneesUp = s => P.tucked && !world.gravity && !s.fr.legs;
 function pushDown() {
   if (state.mode !== 'play' || state.paused || !me()) return;
   if (!isActive(mySoldier())) { if (canTakeover(world, myPilot)) P.pendingTakeover = true; return; }
   const s = mySoldier();
   if (s.fr.legs) { if (canLetGo(s)) P.pendingPush = { dir: aimForward(V3()).toArray(), power: 0 }; else flashStatus('Legs frozen · no push'); return; }
+  if (kneesUp(s)) { P.charge = null; flashStatus('Knees up · no push'); return; }
   // only solid footing lets you coil: anywhere else a kick fires on the press, with a moment's grace if nothing is in reach yet
   if (isKick(s)) { const dir = aimForward(V3()); P.pendingPush = { dir: dir.toArray(), power: KICK_POWER, kick: true }; if (state.online) predictPush(dir, KICK_POWER); return; }
   if (!P.charge) P.charge = { t0: performance.now(), full: false };
@@ -662,6 +665,7 @@ function pushDown() {
 function pushUp() {
   if (!P.charge) return; const power = chargeLevel(); P.charge = null;
   if (state.mode !== 'play' || !me()) return;
+  if (kneesUp(mySoldier())) { flashStatus('Knees up · no push'); return; } // tucked during the coil: no push
   if (mySoldier().fr.legs) { flashStatus('Legs frozen · no push'); return; } // the legs were shot during the coil: that push is gone, and a let-go takes a fresh press
   const dir = aimForward(V3());
   P.pendingPush = { dir: dir.toArray(), power };
@@ -718,7 +722,7 @@ const boltOf = s => s.hand !== 'm24' ? 0 : boltLeft(state.online ? M24.cd - (per
 function bladeThrow() { if (state.mode === 'play' && !state.paused && me() && isActive(mySoldier())) P.pendingThrow = true; }
 // in a room with gravity Tuck's press is the roll, so there the key is held, not a toggle: a toggle would make every second press a release
 function tuckUp() { if (world && world.gravity) P.tucked = false; }
-function toggleTuck(v) { if (v === undefined && world && world.gravity) v = true; const s = mySoldier(); if (!s || s.full) return; P.tucked = v === undefined ? !P.tucked : v; Audio.click(); }
+function toggleTuck(v) { if (v === undefined && world && world.gravity) v = true; const s = mySoldier(); if (!s || s.full) return; P.tucked = v === undefined ? !P.tucked : v; if (kneesUp(s)) P.charge = null; Audio.click(); } // tucking mid-coil cancels the charge
 function orderFromPlayer(kind) {
   if (!me()) return;
   let star = -1;
@@ -1696,7 +1700,7 @@ function updateAim() {
   let speed = 0, warn = false, mode = '';
   const src = pushSource(world, myPilot);
   if (s.swing && !P.charge && s.vel.length() > 0.3) { _pv.copy(s.vel); mode = 'swing'; } // what letting go does: off along the tangent
-  else if (src && (s.contact || P.charge)) {
+  else if (src && (s.contact || P.charge) && !s.fr.legs && !kneesUp(s)) { // (frozen legs or knees up: a push goes nowhere, so none is drawn)
     // a surface, or (while coiling) another soldier within reach: they share the push
     pushExit(s, _aim, PUSH_MIN + (PUSH_MAX - PUSH_MIN) * (isKick(s) ? KICK_POWER : lvl), src.n, src.other || null, _pv);
     mode = P.charge ? 'push' : 'aim';
@@ -1873,7 +1877,7 @@ function touchButtons(s) {
   txt($('tFire'), s.zombie ? 'Claw' : isActive(s) && s.stowed ? 'Draw' : isActive(s) && s.hand === 'blade' ? 'Cut' : isActive(s) && s.hand === 'grenade' ? say(WORDS.arm.throwBtn, { n: s.grenades || 0 }) : 'Fire'); $('tFire').classList.toggle('off', isActive(s) && !s.zombie && !s.stowed && (!s.hand || (s.carry && s.hand === 'blade')));
   { const b = $('tStow'); b.hidden = !!s.zombie; txt(b.firstChild, s.stowed ? 'Draw' : 'Hands'); txt(b.lastChild, s.stowed ? 'hands free' : 'free both'); b.classList.toggle('free', !!s.stowed); b.classList.toggle('off', !s.stowed && (!s.hand || !!s.carry || s.fr.arms)); } // a carrier cannot cut: both hands on the flag
   const can = canLine(s); for (const [id, side, name] of [['tLineL', -1, 'L'], ['tLineR', 1, 'R']]) { const b = $(id); b.hidden = world.lines === false; txt(b.lastChild, `${name} · ${world.lines === 'endless' ? WORDS.hud.endless : s.lines}`); b.classList.toggle('off', !can && !ropeOn(s, side)); }
-  $('tPush').classList.toggle('off', s.fr.legs && !canLetGo(s)); $('tGrab').classList.toggle('on', touchGrab || !!s.hold || !!(s.grab && s.contact));
+  $('tPush').classList.toggle('off', s.fr.legs ? !canLetGo(s) : kneesUp(s)); $('tGrab').classList.toggle('on', touchGrab || !!s.hold || !!(s.grab && s.contact));
 }
 function updateArenaHud(s, dt) {
   const w = world, side = mySide(), def = currentDef(), sv = w.sv;
@@ -3024,6 +3028,7 @@ function updateHint(s) {
     if (gun || mountable(world, s)) t = ''; // the machine gun has its own prompt and panel (updateGunHud), on whether or not the hints are
     else if (world.gravity > 0 && !s.heldBy && !s.block && !s.hold && !s.guard) t = lesson(s, world.tick < s.stunT) || gravHint(s, world.tick < s.stunT); // a room with gravity has its own few moves
     else if (drift) t = h(H.letGo);
+    else if (kneesUp(s) && s.contact && !s.heldBy && !s.block) t = h(H.kneesUp);
     else if (s.heldBy) t = ''; // the held bar says it (updateHeld)
     else if (s.block) t = h((s.block.lead ? s.block.lead === s : s.blockLead) ? H.blockLead : H.blockRank);
     else if (s.swing) t = h(H.swing);

@@ -601,8 +601,8 @@ export function push(s, dir, speed) {
   return true;
 }
 
-// frozen legs cannot push, but hands can still let go of a star: a slow drift off it where you aim. The speed is set here, so no command's power can make it more
-export const canLetGo = s => s.fr.legs && !s.full && !s.fr.arms && !s.block && !s.heldBy && !!s.contact && s.contact.kind === 'star' && (s.grab || s.crawl || s.absorb || s.vel.lengthSq() <= LEGS_DRIFT.speed * LEGS_DRIFT.speed); // a grip, or nothing to lose: flying past is no brake
+// frozen legs cannot push, but hands can still let go of whatever is touched, a star, a wall or a gate: a slow drift off it where you aim. The speed is set here, so no command's power can make it more
+export const canLetGo = s => s.fr.legs && !s.full && !s.fr.arms && !s.block && !s.heldBy && !!s.contact && (s.grab || s.crawl || s.absorb || s.vel.lengthSq() <= LEGS_DRIFT.speed * LEGS_DRIFT.speed); // a grip, or nothing to lose: flying past is no brake
 export function letGo(s, dir) {
   if (!canLetGo(s)) return false;
   if (s.hold) releaseBody(s);
