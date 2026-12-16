@@ -21,7 +21,7 @@ function serviceWorker() {
       const voice = f => /(^|\/)voiceworker-[\w-]+\.js$|\.wasm$/.test(f);
       // Nor is what a first visit rarely needs, about 1.3 MB: the fonts' .woff copies (a browser that has the .woff2 never asks for them), the scripts the game is not read in (Cyrillic, Latin
       // Extended, Vietnamese), and the gun models with their textures (the title asks for those itself once it is lit). All of it is still fetched when the page asks, and the worker keeps what it fetched
-      const late = f => /\.woff$/.test(f) || /-(cyrillic-ext|cyrillic|latin-ext|vietnamese|greek-ext|greek)-\d+-normal-/.test(f) || /(^|\/)(rifle|sniper|grenade)-[\w-]+\.glb$|(^|\/)guns\d-[\w-]+\.webp$/.test(f);
+      const late = f => /\.woff$/.test(f) || /-(cyrillic-ext|cyrillic|latin-ext|vietnamese|greek-ext|greek)-\d+-normal-/.test(f) || /(^|\/)(rifle|sniper|grenade|mine)-[\w-]+\.glb$|(^|\/)guns\d-[\w-]+\.webp$/.test(f);
       const files = [...Object.keys(bundle).filter(f => !f.endsWith('.html') && !voice(f) && !late(f)), ...icons, 'manifest.webmanifest'].sort();
       // the version is every byte of the build, not only its file names: the page and public/ keep their names when they change, and a worker with
       // the same version keeps the same cache and tells no open tab that the game changed. (enforce 'post': the page is in the bundle by now)

@@ -47,12 +47,14 @@ export const botRespawnOf = (mode, v) => v != null && bodyStays(mode).includes(v
 // the same cards as Bodies stay: Off (stored false) or On, which asks createWorld for `grenades: true`; anywhere else, and Off, it asks for nothing
 export const nadesRow = bodiesRow;
 export const grenadesOpt = (mode, v) => nadesRow(mode) && v === true ? true : undefined;
-// what Start and the title's Play ask startBattle for: the armies by their number, a fight by its key and your side, the Hull as the team fight on its room with its arms; bodies: the stored Bodies stay; nades: the stored Grenades
-export function startPlan(pick, bodies = null, nades = false) {
-  const f = modeFacts(pick.mode), br = botRespawnOf(pick.mode, bodies), gr = grenadesOpt(pick.mode, nades);
+// mines, on the same cards and in the same way: On asks createWorld for `mines: true`
+export const minesOpt = (mode, v) => nadesRow(mode) && v === true ? true : undefined;
+// what Start and the title's Play ask startBattle for: the armies by their number, a fight by its key and your side, the Hull as the team fight on its room with its arms; bodies: the stored Bodies stay; nades: the stored Grenades; mines: the stored Mines
+export function startPlan(pick, bodies = null, nades = false, mines = false) {
+  const f = modeFacts(pick.mode), br = botRespawnOf(pick.mode, bodies), gr = grenadesOpt(pick.mode, nades), mn = minesOpt(pick.mode, mines);
   if (pick.mode === 'army' || pick.mode === 'command') return { battle: f.battle, opts: {} };
   if (pick.mode === 'hull') return { battle: f.battle, opts: { side: 0, ...hullBattle().opts } };
-  return { battle: f.battle, opts: { side: f.sides ? pick.side : 0, ...(br !== undefined ? { botRespawn: br } : {}), ...(gr ? { grenades: true } : {}) } };
+  return { battle: f.battle, opts: { side: f.sides ? pick.side : 0, ...(br !== undefined ? { botRespawn: br } : {}), ...(gr ? { grenades: true } : {}), ...(mn ? { mines: true } : {}) } };
 }
 // how many are on each side, yours first: the stored sizes where the card is sized (teams: [yours, theirs], null where none was chosen), else the card's own
 export function sizes(mode, teams = [null, null]) { const f = modeFacts(mode); return f.sized ? { ours: teamSize(teams[0]), theirs: teamSize(teams[1]) } : { ours: f.team, theirs: f.theirs ?? f.team * f.foes }; }

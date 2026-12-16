@@ -96,7 +96,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
     const def = MODES[r.config.battle];
     const asked = r.config.team || [], want = (side, d) => Math.max(asked[side] ?? d, sideCount(r, side));
     const team = def ? (def.arena === 'survival' ? [want(0, def.team), def.team] : [want(0, def.team), want(1, def.team)]) : r.config.team ? [want(0, 40), want(1, 40)] : undefined;
-    r.world = createWorld({ battle: r.config.battle, diff: r.config.diff, pilots: 0, seed: crypto.randomBytes(4).readUInt32LE(0), team, map: r.config.map, arms: r.config.arms, lines: r.config.lines, swing: r.config.swing === true, botRespawn: r.config.botRespawn, grenades: r.config.grenades === true, ammo: r.config.ammo });
+    r.world = createWorld({ battle: r.config.battle, diff: r.config.diff, pilots: 0, seed: crypto.randomBytes(4).readUInt32LE(0), team, map: r.config.map, arms: r.config.arms, lines: r.config.lines, swing: r.config.swing === true, botRespawn: r.config.botRespawn, grenades: r.config.grenades === true, ammo: r.config.ammo, mines: r.config.mines === true });
     for (const p of r.players) seat(r, p);
     drainEvents(r.world);
     r.state = 'live'; r.t0 = performance.now(); r.ticks = 0; S.battlesStarted++;
@@ -165,7 +165,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
       if ((roomsByIp.get(c.ip) || 0) >= maxRoomsPerIp) { S.refusedIp++; return send(c.ws, { t: 'error', msg: 'Too many rooms are open from your connection. Close one first.' }); }
       const battle = validBattle(m.battle) ? m.battle : 'versus', diff = [0, 1, 2].includes(m.diff) ? m.diff : 1;
       c.lastCreate = t; leave(c, 'switched');
-      const r = { code: newCode(), config: { battle, diff, map: typeof m.map === 'string' && Object.hasOwn(MAPS, m.map) ? m.map : DEFAULT_MAP, arms: typeof m.arms === 'string' && Object.hasOwn(LOADOUTS, m.arms) ? m.arms : DEFAULT_ARMS, lines: m.lines === 'endless' ? 'endless' : m.lines !== false, swing: m.swing === true, team: cleanTeam(m.team), botRespawn: cleanBotRespawn(m.botRespawn), grenades: m.grenades === true, ...(Number.isInteger(m.ammo) && m.ammo >= 0 && m.ammo <= AMMO.most ? { ammo: m.ammo } : {}) }, public: m.public !== false, state: 'lobby', host: c, players: [], watchers: new Set(), world: null, pending: [], emptySince: null, ip: c.ip, activeAt: Date.now() };
+      const r = { code: newCode(), config: { battle, diff, map: typeof m.map === 'string' && Object.hasOwn(MAPS, m.map) ? m.map : DEFAULT_MAP, arms: typeof m.arms === 'string' && Object.hasOwn(LOADOUTS, m.arms) ? m.arms : DEFAULT_ARMS, lines: m.lines === 'endless' ? 'endless' : m.lines !== false, swing: m.swing === true, team: cleanTeam(m.team), botRespawn: cleanBotRespawn(m.botRespawn), grenades: m.grenades === true, mines: m.mines === true, ...(Number.isInteger(m.ammo) && m.ammo >= 0 && m.ammo <= AMMO.most ? { ammo: m.ammo } : {}) }, public: m.public !== false, state: 'lobby', host: c, players: [], watchers: new Set(), world: null, pending: [], emptySince: null, ip: c.ip, activeAt: Date.now() };
       rooms.set(r.code, r); bump(roomsByIp, c.ip, 1); S.roomsOpened++; if (rooms.size > S.roomsPeak) S.roomsPeak = rooms.size; if (rooms.size > ring.rooms[ring.i]) ring.rooms[ring.i] = rooms.size;
       handlers.join(c, { code: r.code });
     },

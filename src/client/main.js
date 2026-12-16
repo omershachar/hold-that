@@ -21,7 +21,7 @@ import { bladePose, bladePoseAt, swordOf, hitR } from '../sim/index.js';
 import { SET, store, saveSettings, resetSettings } from './settings.js';
 import { myPick, picksFor, armToSend, kitLine } from './arms.js';
 import { roomPlan, roomFacts, planSvg, armsCard, weaponIcon, ROOM_IDS, ARMS_IDS } from './chooser.js';
-import { MODE_IDS, cleanPick, modeFacts, startPlan, sizes, modePic, teamPic, stepTeam, fightTeams, TEAM_MIN, TEAM_MAX, BODY_FIGHTS, bodyStays, bodiesRow, bodiesNormal, botRespawnOf, nadesRow, grenadesOpt, commandRoom } from './setupscreen.js';
+import { MODE_IDS, cleanPick, modeFacts, startPlan, sizes, modePic, teamPic, stepTeam, fightTeams, TEAM_MIN, TEAM_MAX, BODY_FIGHTS, bodyStays, bodiesRow, bodiesNormal, botRespawnOf, nadesRow, grenadesOpt, minesOpt, commandRoom } from './setupscreen.js';
 import { viewFov } from './view.js';
 import { turnSince, withoutRoll, heldSide, GRIP_VIEW, clearAlong, gripEase, gripOffset } from './heldview.js';
 import { SHOWREEL } from '../sim/index.js';
@@ -99,7 +99,7 @@ const state = { mode: 'title', battle: 0, training: false, paused: false, online
 // the view and input side of the pilot. The body itself lives in the sim
 const P = { dip: 0, bodyQ: new THREE.Quaternion(), pitch: 0, setDown: null, tucked: false, selected: 'all', dragLook: false, lookAcc: 0, crawled: 0, setDowns: 0,
   charge: null, pendingFire: false, pendingPush: null, pendingOrder: null, pendingTakeover: false, crawlTick: 0,
-  lineAim: null, markS: null, bladeHold: null, pendingGuard: false, pendingSlash: false, pendingThrow: false, slashT: 0, missAt: 0, throwT: 0, pendingStow: false, pendingUse: false, pendingSlot: 0, pendingLast: false, pendingNade: false, nadeBack: null, atCrate: false, armsAt: null, pendingLine: 0, lineSide: 0, lineOffT: -9, markT: 0 };
+  lineAim: null, markS: null, bladeHold: null, pendingGuard: false, pendingSlash: false, pendingThrow: false, slashT: 0, missAt: 0, throwT: 0, pendingStow: false, pendingUse: false, pendingSlot: 0, pendingLast: false, pendingNade: false, pendingLay: false, pendingDet: false, nadeBack: null, atCrate: false, armsAt: null, pendingLine: 0, lineSide: 0, lineOffT: -9, markT: 0 };
 const FX = { fovKick: 0, shake: 0, shakeSeed: 0, knock: 0, speed: 0, wind: 0, pull: 0, pulled: false, pauseUntil: 0, holdUntil: 0, vmKickT: -1e9, vmPullT: -1e9 }; // pauseUntil: a hit-pause holds the camera still till then (performance.now); vmKickT, vmPullT: when your hands last kicked on a hit and pulled in for a rope // speed: degrees the view has widened with speed (the forest); wind, pull: what the wind and a rope's hum are at this frame
 const me = () => world && world.pilots[myPilot];
 const mySoldier = () => { const p = me(); return p ? p.soldier : null; };
@@ -163,7 +163,7 @@ function startBattle(n, opts = {}) {
     TP.prepare(); // how many giants, when the tuning has changed it
     if (opts.world) { world = opts.world; state.field = null; } else {
     state.field = isArena(n) && !state.attract && roomOpt(opts.map) ? { map: opts.map, ...(Number.isInteger(opts.team) ? { team: opts.team } : {}), ...(typeof opts.arms === 'string' ? { arms: opts.arms } : {}), ...(typeof opts.lines === 'boolean' ? { lines: opts.lines } : {}), ...(opts.giants === false ? { giants: false } : {}), ...(opts.ambush === true ? { ambush: true } : {}), ...(Number.isInteger(opts.diff) ? { diff: opts.diff } : {}) } : null; // what Play again builds the same room with
-    if (isArena(n)) { state.side = opts.side ?? state.side ?? 0; world = createWorld({ battle: n, diff: Number.isInteger(opts.diff) ? opts.diff : SET.diff, seats: state.attract ? [] : [state.side], ...matchSetup(n), ...(roomOpt(opts.map) ? { map: opts.map } : {}), ...(Number.isInteger(opts.team) ? { team: opts.team } : {}), ...(typeof opts.arms === 'string' ? { arms: opts.arms } : {}), ...(typeof opts.lines === 'boolean' ? { lines: opts.lines } : {}), ...(opts.giants === false ? { giants: false } : {}), ...(opts.ambush === true ? { ambush: true } : {}), ...(opts.botRespawn != null ? { botRespawn: opts.botRespawn } : {}), ...(opts.grenades === true ? { grenades: true } : {}) }); state.nades = opts.grenades === true; } // (opts.botRespawn: Modes' Bodies stay; opts.giants: false, the Giants screen's No giants; opts.diff: the giants' game's own bot level, not Settings'; opts.team: a side's size; opts.arms: what every suit carries; opts.lines: the ropes, whatever the menus say)
+    if (isArena(n)) { state.side = opts.side ?? state.side ?? 0; world = createWorld({ battle: n, diff: Number.isInteger(opts.diff) ? opts.diff : SET.diff, seats: state.attract ? [] : [state.side], ...matchSetup(n), ...(roomOpt(opts.map) ? { map: opts.map } : {}), ...(Number.isInteger(opts.team) ? { team: opts.team } : {}), ...(typeof opts.arms === 'string' ? { arms: opts.arms } : {}), ...(typeof opts.lines === 'boolean' ? { lines: opts.lines } : {}), ...(opts.giants === false ? { giants: false } : {}), ...(opts.ambush === true ? { ambush: true } : {}), ...(opts.botRespawn != null ? { botRespawn: opts.botRespawn } : {}), ...(opts.grenades === true ? { grenades: true } : {}), ...(opts.mines === true ? { mines: true } : {}) }); state.nades = opts.grenades === true; state.mines = opts.mines === true; } // (opts.botRespawn: Modes' Bodies stay; opts.giants: false, the Giants screen's No giants; opts.diff: the giants' game's own bot level, not Settings'; opts.team: a side's size; opts.arms: what every suit carries; opts.lines: the ropes, whatever the menus say)
     else world = createWorld({ battle: n, diff: SET.diff, pilots: state.attract ? 0 : 1, ...matchSetup(n), ...(n === 'command' ? { map: commandRoom(chosenMap()) } : {}), ...(n === 'train' && !opts.practice ? { arms: DEFAULT_ARMS, lines: true, swing: false } : {}) }); // the tutorial teaches the whole kit, whatever the menu has picked: it could not be finished without it
     }
     myPilot = 0; if (net && !opts.attract) leaveOnline();
@@ -188,7 +188,7 @@ function startBattle(n, opts = {}) {
   faceRoom();
   P.pitch = 0; P.setDown = null; P.rHeld = null; P.tucked = false; P.lookAcc = 0; P.crawled = 0; P.setDowns = 0; P.charge = null;
   P.pendingFire = false; P.pendingPush = null; P.pendingOrder = null; P.pendingTakeover = false;
-  P.drawT = null; P.bladeHold = null; P.scope = false; P.scopeK = 0; P.boltT = -1e9; $('scope').hidden = true; $('bolt').classList.remove('on'); P.pendingGuard = false; P.pendingSlash = P.pendingThrow = P.pendingSwap = false; P.slashT = P.throwT = 0; P.pendingStow = false; P.pendingUse = P.pendingLast = false; P.pendingSlot = 0; P.pendingNade = false; P.nadeBack = null; P.atCrate = false; P.armsAt = null; P.pendingLine = 0; P.lineSide = 0; P.markT = 0; P.lineAim = null; P.markS = null; $('cross').classList.remove('line');
+  P.drawT = null; P.bladeHold = null; P.scope = false; P.scopeK = 0; P.boltT = -1e9; $('scope').hidden = true; $('bolt').classList.remove('on'); P.pendingGuard = false; P.pendingSlash = P.pendingThrow = P.pendingSwap = false; P.slashT = P.throwT = 0; P.pendingStow = false; P.pendingUse = P.pendingLast = false; P.pendingSlot = 0; P.pendingNade = false; P.pendingLay = P.pendingDet = false; P.nadeBack = null; P.atCrate = false; P.armsAt = null; P.pendingLine = 0; P.lineSide = 0; P.markT = 0; P.lineAim = null; P.markS = null; $('cross').classList.remove('line');
   feed.innerHTML = ''; $('killfeed').innerHTML = ''; CALLOUTS.reset(); OUTS.reset(); DB.T = makeTally(); DB.done = null; hideCallout(); airOff();
   $('cEnemyName').textContent = foes.length > 1 ? 'Enemy' : foes[0].short; $('cOursName').textContent = ourArmy().short;
   renderToons(); updateOrdersUI(false);
@@ -532,7 +532,7 @@ function tutorialNext() {
 // has this player flown before? The flag, or what only the weightless game's own battles leave behind (firstflight.js): nothing of the giants' game
 const flownNow = () => hasFlown({ flown: store.get('flown', false), standings: store.get('standings', {}), arenaStandings: store.get('arenaStandings', {}), unlocked: store.get('unlocked', 1) });
 // the first flight is over, finished or skipped: it is never Play's again, and the fight Play starts (the Hull, for somebody who has set nothing up) begins at once
-function firstDone() { store.set('flown', true); tutorial.ready = 0; tutorial.first = false; showPrompt(null); const p = startPlan(MSEL, SET.bodies, SET.nades); startBattle(p.battle, { ...p.opts, noIntro: true, firstBattle: true }); lockMouse(); }
+function firstDone() { store.set('flown', true); tutorial.ready = 0; tutorial.first = false; showPrompt(null); const p = startPlan(MSEL, SET.bodies, SET.nades, SET.mines); startBattle(p.battle, { ...p.opts, noIntro: true, firstBattle: true }); lockMouse(); }
 // Skip: the whole first flight, or one step of the full training. Back a step: the full training's last step again, which then waits to be skipped (what it asks for is already done)
 function tutorialSkip() { if (state.mode !== 'play' || !state.training || state.practice) return; Audio.click(); if (tutorial.first) { firstDone(); return; } if (!tutorial.done) tutorialNext(); }
 function tutorialBack() { if (state.mode !== 'play' || !state.training || tutorial.first || tutorial.done || tutorial.step < 1) return; Audio.click(); tutorial.step -= 2; tutorialNext(); tutorial.held = true; }
@@ -617,6 +617,7 @@ function buildCommand() {
     // the action (the machine gun), a weapon by its number, and the one held before: each an edge, sent once
     c.reload = held(keys, 'reload') || touchReload || padReload; // (held: a tap changes the magazine, held on it tops them up)
     c.use = P.pendingUse; c.slot = P.pendingSlot; c.last = P.pendingLast; P.pendingUse = P.pendingLast = false; P.pendingSlot = 0;
+    c.lay = P.pendingLay; c.detonate = P.pendingDet; P.pendingLay = P.pendingDet = false; // mines: each an edge
     if (P.pendingNade) { c.slot = NADE_SLOT; c.fire = true; P.pendingNade = false; } else if (P.nadeBack != null && performance.now() / 1000 > P.nadeBack) { c.last = true; P.nadeBack = null; } // a grenade on its own key (throwNade)
     c.guard = (P.bladeHold != null || P.pendingGuard) && guardable(s) && !c.fire && !c.slash && !c.throw && !c.swap && !c.last; P.pendingGuard = false; // (a cut or a throw lowers the guard for itself; and a tap that goes back to the last weapon must not draw the blade again)
     if ((isTouch || input.pad) && (c.fire || c.slash || c.throw)) assistAim(c);
@@ -698,6 +699,9 @@ function wheelWeapon(dy, now = performance.now()) {
 }
 window.addEventListener('wheel', e => { if (state.mode !== 'play' || state.paused || TP.open || state.watching || !(document.pointerLockElement || P.dragLook)) return; e.preventDefault(); if (wrist.menu) { watchWheel(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY); return; } wheelWeapon(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY); }, { passive: false });
 function drawLast() { if (canAct()) P.pendingLast = true; }
+// mines, in a battle with them: lay one on what you touch, or set off every one of yours (the rules say why not, as a deny)
+function layMine() { if (canAct() && world.minesOn) P.pendingLay = true; }
+function setOffMines() { if (canAct() && world.minesOn) P.pendingDet = true; }
 // the blade is out (or a grenade is in hand) and there is a weapon to go back to: a phone has no Last weapon key, so a tap of its Blade button is then the way back (scope.js tapSwaps). What it goes to, or null
 const swapTap = s => { if (!s) return null; bind(world); const nx = lastWeapon(s); return tapSwaps(s, nx) ? nx : null; };
 /* a grenade on its own key: thrown at once, and the weapon in hand comes back. The rules have no throw that leaves the hand as it is, so the client asks for it in two commands: the grenade's
@@ -881,6 +885,9 @@ function handleEvents() {
       case 'burst': { const at = V3().fromArray(e.at); addBurst(at, e.r); sfx(Audio.iceBurst, at, 1.2);
         if (mine !== NOBODY && live) { const d = mine.pos.distanceTo(at); if (d < e.r * 3) FX.shake = Math.max(FX.shake, d < e.r ? 0.9 : 0.35); if (e.by === mine.id && state.mode === 'play') hitLabel(say(WORDS.arm.burst, { n: e.hit.filter(id => id !== mine.id).length }), e.hit.length > 1); }
         break; }
+      // mines: a click where one is laid, and the feed's line for your own. Its burst is a 'burst' event of its own (the rules' grenade.blast), drawn and heard above
+      case 'mineLaid': { const at = V3().fromArray(e.at), s = world.soldiers[e.id]; sfx(Audio.tick, at, s === mine ? 0.8 : 0.4); if (live && s === mine) log(say(WORDS.arm.mines.laid, { n: s.mines || 0 }), 'ours'); break; }
+      case 'mineGone': if (live && mine !== NOBODY && e.owner === mine.id) { if (e.by === mine.id && e.how === 'signal') log(WORDS.arm.mines.off, 'ours'); else log(WORDS.arm.mines.lost, ''); } break;
       case 'freeze': {
         const s = world.soldiers[e.id], at = V3().fromArray(e.at);
         frostBurst(at.addScaledVector(s.up, e.part === 'head' ? 0.8 : e.part === 'legs' ? -0.5 : 0.25), e.full ? 40 : 14);
@@ -1145,6 +1152,8 @@ window.addEventListener('keydown', e => {
   if (act === 'lineR') lineDown(1);
   if (act === 'use') useAction();
   if (act === 'last') drawLast();
+  if (act === 'lay') layMine();
+  if (act === 'detonate') setOffMines();
   if (SLOT_ACTIONS.includes(act)) drawSlot(SLOT_ACTIONS.indexOf(act) + 1);
   if (SQUAD_ACTIONS.includes(act)) { const n = SQUAD_ACTIONS.indexOf(act); P.selected = n === 5 ? 'all' : n; renderToons(); updateOrdersUI(); Audio.click(); }
   if (ORDER_ACTIONS.includes(act)) orderFromPlayer(act);
@@ -1578,6 +1587,8 @@ function updateHud(dt) {
     if (gun) { const st = gunState(gun), t = say(WORDS.arm.mg.line, st), v = $('armV'); txt($('armK'), WORDS.arm.mg.label); if (v.textContent !== t) v.textContent = t; v.className = st.warn ? 'w' : 'f'; }
     else if (!row.hidden) { const t = kind === 'm24' ? say(WORDS.arm.m24, { inHand: s.hand === 'm24', bolt: boltOf(s) > 0, scoped: P.scopeK > SCOPE.ring }) : say(WORDS.arm.grenade, { n: s.grenades || 0, inHand: s.hand === 'grenade' }), v = $('armV');
       txt($('armK'), WORDS.arm.label[kind]); if (v.textContent !== t) v.textContent = t; v.className = kind === 'grenade' && !s.grenades ? 'w' : s.hand === kind ? 'f' : ''; } }
+  // mines left, and how many of yours are in the room: only in a battle with them
+  { const row = $('mineRow'); row.hidden = !world.minesOn || !!s.zombie; if (!row.hidden) { let laid = 0; for (const m of world.mines) if (m.owner === s.id) laid++; txt($('mineV'), say(WORDS.arm.mines.line, { n: s.mines || 0, laid })); cls($('mineV'), s.mines ? 'f' : laid ? '' : 'w'); } }
   updateRounds(s);
   const g = world.gates[mySide()];
   for (let i = 0; i < 4; i++) $('cn' + i).classList.toggle('on', g.corners[i]);
@@ -1643,9 +1654,12 @@ function updateGunHud(s) {
 // the weapons you carry, by their numbers, with the one in hand lit: only where there is more than one to switch between. A pad and a phone have no numbers: the strip shows what is in hand
 function updateStrip(s) {
   const list = state.mode === 'play' && !state.watching && isActive(s) && !gunOf(world, s) ? weaponStrip(world, s) : [], el = $('wstrip'), f = form();
-  const sig = list.map(e => `${e.n}${KEY[SLOT_ACTIONS[e.n - 1]]}${e.has ? 1 : 0}${e.inHand ? 1 : 0}${e.count ?? ''}`).join('|') + f;
-  if (el.dataset.t !== sig) { el.dataset.t = sig; el.innerHTML = list.map(e => `<span class="w${e.inHand ? ' on' : ''}${e.has ? '' : ' gone'}">${f === 'key' ? `<kbd>${esc(keyName(KEY[SLOT_ACTIONS[e.n - 1]]))}</kbd>` : ''}${weaponIcon(e.weapon)}${e.count != null ? `<b>${e.count}</b>` : ''}</span>`).join(''); }
-  el.hidden = !list.length;
+  // in a battle with mines, a chip after the weapons: the key that lays one and how many are left
+  const mines = state.mode === 'play' && !state.watching && isActive(s) && world.minesOn && !s.zombie ? s.mines || 0 : -1;
+  const sig = list.map(e => `${e.n}${KEY[SLOT_ACTIONS[e.n - 1]]}${e.has ? 1 : 0}${e.inHand ? 1 : 0}${e.count ?? ''}`).join('|') + f + `|m${mines}${KEY.lay}`;
+  if (el.dataset.t !== sig) { el.dataset.t = sig; el.innerHTML = list.map(e => `<span class="w${e.inHand ? ' on' : ''}${e.has ? '' : ' gone'}">${f === 'key' ? `<kbd>${esc(keyName(KEY[SLOT_ACTIONS[e.n - 1]]))}</kbd>` : ''}${weaponIcon(e.weapon)}${e.count != null ? `<b>${e.count}</b>` : ''}</span>`).join('')
+    + (mines >= 0 ? `<span class="w mine${mines ? '' : ' gone'}">${f === 'key' ? `<kbd>${esc(keyName(KEY.lay))}</kbd>` : ''}${esc(WORDS.arm.mines.label)}<b>${mines}</b></span>` : ''); }
+  el.hidden = !list.length && mines < 0;
 }
 /* the weapons crate (cratepick.js). A chip under the crosshair while your arms are frozen, with the thaw counting down, and after it while your hands are empty; a marker on your crate until you are beside it;
    the action beside it gives back what you were issued (crate.js reclaim) */
@@ -2392,7 +2406,7 @@ $('title').addEventListener('click', () => { $('titleNote').hidden = true; });
 // the mouse lights the menu item it is over, as the arrows and the pad do, so one item is lit at a time
 $('title').addEventListener('pointerover', e => { const b = e.pointerType === 'mouse' && e.target.closest('.menu-item'); if (b && b !== document.activeElement) b.focus({ preventScroll: true }); });
 // Play: the fight last set up on Modes, at once, with what Start there would start it with (the Hull for somebody who has set nothing up); its intro card says what it is, and a click skips it
-function playChosen() { Audio.init(); Audio.click(); const p = startPlan(MSEL, SET.bodies, SET.nades); startBattle(p.battle, p.opts); lockMouse(); }
+function playChosen() { Audio.init(); Audio.click(); const p = startPlan(MSEL, SET.bodies, SET.nades, SET.mines); startBattle(p.battle, p.opts); lockMouse(); }
 // a player nothing says has flown gets the first flight from Play, once: five steps, then that fight
 function playFirst() { Audio.init(); Audio.click(); startBattle('train', { first: true }); lockMouse(); }
 $('startBtn').addEventListener('click', () => { if (flownNow()) playChosen(); else playFirst(); }); $('firstBtn').addEventListener('click', playFirst);
@@ -2425,7 +2439,7 @@ $('watchPlayers').addEventListener('click', e => { toggleWatchList(); e.target.b
 $('watchMenu').addEventListener('click', e => { togglePause(true); e.target.blur(); });
 // the training's end leads on to Modes, as it was last left; Play again starts the same battle at once
 $('nextBtn').addEventListener('click', () => { Audio.click(); openModes(); });
-$('retryBtn').addEventListener('click', () => { Audio.click(); if (sbxOn()) { restartOnSpot(); return; } if (state.online) { backToLobby(); return; } if (state.training) { startBattle('train', { practice: state.practice }); lockMouse(); } else if (isArena(state.battle)) { startBattle(state.battle, { side: state.side, ...(state.field || {}), ...(world.botRespawn != null ? { botRespawn: world.botRespawn } : {}), ...(state.nades ? { grenades: true } : {}), giantsGame: state.giantsGame }); lockMouse(); } else { startBattle(state.battle); lockMouse(); } });
+$('retryBtn').addEventListener('click', () => { Audio.click(); if (sbxOn()) { restartOnSpot(); return; } if (state.online) { backToLobby(); return; } if (state.training) { startBattle('train', { practice: state.practice }); lockMouse(); } else if (isArena(state.battle)) { startBattle(state.battle, { side: state.side, ...(state.field || {}), ...(world.botRespawn != null ? { botRespawn: world.botRespawn } : {}), ...(state.nades ? { grenades: true } : {}), ...(state.mines ? { mines: true } : {}), giantsGame: state.giantsGame }); lockMouse(); } else { startBattle(state.battle); lockMouse(); } });
 $('menuBtn').addEventListener('click', () => { Audio.click(); toTitle(); });
 const sideNames = mode => ARENA_SIDES[mode] || [OUR_ARMY.short, 'Condor'];
 /* ================= the giants' game: a game of its own in the rooms with gravity (giantsgame.js, field.js) =================
@@ -2499,6 +2513,8 @@ const bodiesVal = v => v === '' ? null : BODY_FIGHTS.some(m => bodyStays(m).incl
 // Magazines, on the same two screens: how many each gun starts with, the one in it too (2 to 4), or Endless, stored as 0
 const magsSeg = cur => MAGS.map(v => `<button data-v="${v}" aria-pressed="${v === magsOf(cur)}">${esc(WORDS.modes.magsOpts({ n: v }))}</button>`).join('');
 const nadesSeg = cur => [false, true].map(v => `<button data-v="${v ? 1 : ''}" aria-pressed="${v === (cur === true)}">${esc(WORDS.modes.nadesOpts({ on: v }))}</button>`).join('');
+// Mines, the same: Off and On, stored as false and true, on the cards that have Grenades
+const minesSeg = cur => [false, true].map(v => `<button data-v="${v ? 1 : ''}" aria-pressed="${v === (cur === true)}">${esc(WORDS.modes.minesOpts({ on: v }))}</button>`).join('');
 function renderModes() {
   const U = WORDS.modes, S = WORDS.set, root = $('modes'), F = modeFacts(MSEL.mode), def = F.def, army = MSEL.mode === 'army', N = sizes(MSEL.mode, SET.teams);
   const map = F.room || (F.rooms ? commandRoom(chosenMap()) : chosenMap()), arms = F.arms || (Object.hasOwn(LOADOUTS, SET.arms) ? SET.arms : DEFAULT_ARMS);
@@ -2538,6 +2554,7 @@ function renderModes() {
   $('modesBodiesRow').hidden = !bodiesRow(MSEL.mode); $('modesBodies').innerHTML = bodiesRow(MSEL.mode) ? bodiesSeg(SET.bodies, MSEL.mode) : '';
   $('modesMags').innerHTML = magsSeg(SET.mags);
   $('modesNadesRow').hidden = !nadesRow(MSEL.mode); $('modesNades').innerHTML = nadesRow(MSEL.mode) ? nadesSeg(SET.nades) : '';
+  $('modesMinesRow').hidden = !nadesRow(MSEL.mode); $('modesMines').innerHTML = nadesRow(MSEL.mode) ? minesSeg(SET.mines) : '';
   // (a stepper's button that has reached its limit is off: the light goes to the one beside it)
   if (litSel) { const e = root.querySelector(litSel), o = e && e.disabled ? e.parentElement.querySelector('button:not(:disabled)') : e; if (o) o.focus({ preventScroll: true }); }
 }
@@ -2555,13 +2572,14 @@ $('modes').addEventListener('click', e => { const b = e.target.closest('button')
   else if (k === 'diff') SET.diff = +v;
   else if (k === 'bodies') SET.bodies = bodiesVal(v);
   else if (k === 'nades') SET.nades = v === '1';
+  else if (k === 'mines') SET.mines = v === '1';
   else if (k === 'mags') SET.mags = magsOf(+v, 0);
   else if (['map', 'arms', 'lines'].includes(k)) SET[k] = v;
   saveSettings(); renderMatch(); renderModes();
   // the room behind the menu follows the card
   if (chosenMap() !== wasMap) { startBattle(0, { attract: true }); state.mode = 'modes'; } });
 // Start: the battle the picked card is, in the picked room with the picked arms
-$('modesStart').addEventListener('click', () => { Audio.init(); Audio.click(); const p = startPlan(MSEL, SET.bodies, SET.nades); startBattle(p.battle, p.opts); lockMouse(); });
+$('modesStart').addEventListener('click', () => { Audio.init(); Audio.click(); const p = startPlan(MSEL, SET.bodies, SET.nades, SET.mines); startBattle(p.battle, p.opts); lockMouse(); });
 
 let settingsReturn = 'title', settingsTab = 'look';
 // one Settings screen, opened from the title, the pause menu or the multiplayer lobby's pointer (a tab named), and closed back to it.
@@ -2726,7 +2744,7 @@ function renderHelp() {
   // what this battle has, or from the title what the menus are set to: a row for a thing that is not there is left out
   const title = helpReturn === 'title', arms = title ? (picksFor(SET.arms) ? myPick(SET) : SET.arms) : armsOf(world, me() && me().soldier), carries = (LOADOUTS[arms] || LOADOUTS[DEFAULT_ARMS]).carries, grav = !title && gravOn();
   $('helpKeys').innerHTML = keyCard({ tell: tellOn(), voice: !!SET.voice && (voiceBy() === 'own' || VOICE.state === 'ready'), ropes: title ? SET.lines !== 'off' : world.lines !== false, gun: carries.some(w => w !== 'blade'), blade: carries.includes('blade'), swap: carries.length > 1, nade: carries.includes('grenade'), scope: carries.includes('m24'), style: title ? !!SET.swing : styleMine(),
-    roll: !!SET.rollKeys, own: title || !state.online, squads: !grav, grav, slots: SLOTS.map((k, i) => carries.includes(k) ? i + 1 : 0).filter(Boolean), crate: title || hasCrates(world), mg: title ? MSEL.mode === 'hull' || chosenMap() === 'hull' : !!(world.guns && world.guns.length) });
+    roll: !!SET.rollKeys, own: title || !state.online, squads: !grav, grav, slots: SLOTS.map((k, i) => carries.includes(k) ? i + 1 : 0).filter(Boolean), crate: title || hasCrates(world), mg: title ? MSEL.mode === 'hull' || chosenMap() === 'hull' : !!(world.guns && world.guns.length), mines: title ? minesOpt(MSEL.mode, SET.mines) === true : !!world.minesOn });
   const live = helpReturn === 'play'; $('help').classList.toggle('live', live); $('helpClose').hidden = live; $('helpShut').innerHTML = live ? say(WORDS.help.shut) : '';
 }
 function openHelp(from) {
@@ -2914,12 +2932,13 @@ $('mp').addEventListener('click', e => { if (e.target.closest('button')) mpStatu
 $('mpDisconnect').addEventListener('click', () => { Audio.click(); leaveOnline(); mpView('mpConnect'); mpStatus(''); });
 for (const [id, key] of [['mpBattle', 'battle']]) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; MP[key] = key === 'battle' && !/^\d$/.test(b.dataset.v) ? b.dataset.v : +b.dataset.v; for (const x of $(id).querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b)); renderMpBodies(); Audio.click(); });
 // the new room's Bodies stay: only when the battle picked is a duel or a team fight, and the same stored choice Modes writes
-function renderMpBodies() { $('mpMags').innerHTML = magsSeg(SET.mags); const on = bodiesRow(MP.battle); $('mpBodiesRow').hidden = !on; $('mpBodies').innerHTML = on ? bodiesSeg(SET.bodies, MP.battle) : ''; $('mpNadesRow').hidden = !nadesRow(MP.battle); $('mpNades').innerHTML = nadesRow(MP.battle) ? nadesSeg(SET.nades) : ''; }
+function renderMpBodies() { $('mpMags').innerHTML = magsSeg(SET.mags); const on = bodiesRow(MP.battle); $('mpBodiesRow').hidden = !on; $('mpBodies').innerHTML = on ? bodiesSeg(SET.bodies, MP.battle) : ''; $('mpNadesRow').hidden = !nadesRow(MP.battle); $('mpNades').innerHTML = nadesRow(MP.battle) ? nadesSeg(SET.nades) : ''; $('mpMinesRow').hidden = !nadesRow(MP.battle); $('mpMines').innerHTML = nadesRow(MP.battle) ? minesSeg(SET.mines) : ''; }
 $('mpMags').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.v == null) return; SET.mags = magsOf(+b.dataset.v, 0); saveSettings(); renderMpBodies(); Audio.click(); });
 $('mpNades').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.v == null) return; SET.nades = b.dataset.v === '1'; saveSettings(); renderMpBodies(); Audio.click(); });
+$('mpMines').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.v == null) return; SET.mines = b.dataset.v === '1'; saveSettings(); renderMpBodies(); Audio.click(); });
 $('mpBodies').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.v == null) return; SET.bodies = bodiesVal(b.dataset.v); saveSettings(); renderMpBodies(); Audio.click(); });
 renderMpBodies();
-$('mpCreate').addEventListener('click', () => { Audio.click(); if (MP.creating || !net) return; MP.creating = true; const br = botRespawnOf(MP.battle, SET.bodies); net.send({ t: 'create', battle: MP.battle, diff: SET.diff, public: true, ...matchSetup(), ...(br !== undefined ? { botRespawn: br } : {}), ...(grenadesOpt(MP.battle, SET.nades) ? { grenades: true } : {}) }); });
+$('mpCreate').addEventListener('click', () => { Audio.click(); if (MP.creating || !net) return; MP.creating = true; const br = botRespawnOf(MP.battle, SET.bodies); net.send({ t: 'create', battle: MP.battle, diff: SET.diff, public: true, ...matchSetup(), ...(br !== undefined ? { botRespawn: br } : {}), ...(grenadesOpt(MP.battle, SET.nades) ? { grenades: true } : {}), ...(minesOpt(MP.battle, SET.mines) ? { mines: true } : {}) }); });
 const joinCode = code => { if (/^[a-z]{4}$/i.test(code)) { mpStatus(''); net && net.send({ t: 'join', code: code.toUpperCase() }); } else mpStatus('A room code is four letters.', true); };
 const watchCode = code => { if (/^[a-z]{4}$/i.test(code)) { mpStatus(''); net && net.send({ t: 'watch', code: code.toUpperCase() }); } else mpStatus('A room code is four letters.', true); };
 $('mpJoin').addEventListener('click', () => { Audio.click(); joinCode($('mpCode').value.trim()); });

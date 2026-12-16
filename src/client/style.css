@@ -903,6 +903,7 @@ body.watching #heldbar,body.watching #heldedge{display:none}
 #wstrip .w.on{border-color:var(--freeze);background:rgba(127,214,242,.24);box-shadow:inset 0 -2px 0 var(--freeze)}
 #wstrip .w.on .wp{fill:#fff}#wstrip .w.on kbd{background:var(--freeze);color:var(--ink);border-color:#fff;font-weight:600}
 #wstrip .w.gone{opacity:.4}
+#wstrip .w.mine{font-size:var(--fs-small);letter-spacing:var(--ls-3);text-transform:uppercase;color:#9aa7b1}
 body.touch #wstrip,body.watching #wstrip,body.watching #useprompt,body.watching #gunhud{display:none}
 body.touch #useprompt{font-size:var(--fs-d1)}body.touch #useprompt kbd{font-size:var(--fs-d1)}
 body.touch #gunhud .ctl{display:none}
