@@ -2,7 +2,7 @@
 // The picture of the battle is taken at the press. What was said goes out WRIST.undo after the let-go, so a press in that time takes it back. What did not arrive is kept: a short press while the watch says so sends it again, and so does the next note that gets through. A hold is always a new note.
 // main.js gives it its hands: snap() the report as the battle stood, or null; mic() a promise of { stop(): promise of { voice } , drop() }, or of a word for why not ('none', 'ask');
 // send(report) a promise of true; keep(notes) is told every time the notes that did not get through change, and kept is what it was last told, from an earlier visit; later(ms, fn) a timer, its cancel returned; now() ms.
-export const WRIST = { tap: 350, undo: 2000, note: 1800, menu: 8000, max: 30000, said: 2600, twice: 400, retry: 15000, going: 8000 };
+export const WRIST = { tap: 350, undo: 2000, note: 1800, menu: 8000, max: 30000, said: 2600, twice: 400, retry: 15000, going: 8000, least: 1000 };
 // the faces that hold the arm up. 'rest' is the arm down
 export const raised = face => face !== 'rest';
 
@@ -44,7 +44,8 @@ export function makeWrist({ snap, mic, talk = null, send, quick, menu = () => nu
   w.hear = on => { if (on) { if (w.held || w.waiting || w.menu || w.hears) return; show('listen'); w.hears = true; } else if (w.hears) { w.hears = false; if (w.face === 'listen') show('rest'); } };
   w.note = () => { w.press(); if (w.held) w.held.free = true; };
   w.press = (say = false) => {
-    if (w.held) { if (w.held.free) w.release(false, true); return; }
+    // (a note with both hands free is not sent by a press in its first second, nor before the microphone is open: that is somebody who thinks nothing has happened yet, or is about to talk)
+    if (w.held) { const h = w.held; if (h.free && (h.ear ? now() - h.ear.at >= WRIST.least : now() - h.at > 4000)) w.release(false, true); return; }
     if (w.waiting) { if (now() - (w.waiting.at ?? -1e9) < WRIST.twice) return; /* the second half of a double click takes nothing back */ w.waiting = next = null; save(); show('undone', WRIST.note); return; }
     const said = !!(say && talk), report = said ? null : snap(); if (!said && !report) return;
     const h = w.held = { report, talk: said, at: now(), ear: null, end: null, again: w.face === 'failed' && w.lost.length > 0, shut: !!w.menu }; show('open');

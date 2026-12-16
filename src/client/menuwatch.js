@@ -17,7 +17,7 @@ export function menuWatch({ can, rest, open, wrist, pick, hover, turn, root = do
   window.addEventListener('pointerdown', e => {
     M.x = e.clientX; M.y = e.clientY; M.eat = M.take = false; if (!can()) return; const on = el.contains(e.target);
     if (e.button === 1) { e.stopPropagation(); return; } // (taken on the mousedown: a browser lets a page open sound on that and not on this)
-    if (M.up && wrist.free) { e.preventDefault(); e.stopPropagation(); M.eat = true; wrist.press(); return; } // a note is being said: any press sends it
+    if (M.up && wrist.free) { e.preventDefault(); e.stopPropagation(); M.eat = true; M.send = true; return; } // a note is being said: the let-go sends it, so a finger held down while talking does what it looks like
     if (!M.up) { if (on) { e.preventDefault(); e.stopPropagation(); M.eat = true; raise(); } return; }
     e.preventDefault(); e.stopPropagation(); M.eat = true; if (e.button !== 0) { wrist.back(); return; }
     if (!on && M.moved) { lower(); return; } const i = M.moved || e.pointerType !== 'mouse' ? row(e) : -1; if (i >= 0 && e.pointerType === 'mouse') hover(i); M.at = e.pointerType === 'mouse' ? -1 : i; M.dy = e.pointerType === 'mouse' ? null : e.clientY; M.take = true;
@@ -28,7 +28,7 @@ export function menuWatch({ can, rest, open, wrist, pick, hover, turn, root = do
     if (!M.eat) return; e.preventDefault(); e.stopPropagation(); if (k === 'click' || k === 'auxclick' || k === 'contextmenu') { M.eat = false; if (M.take) { M.take = false; if (M.at >= 0) hover(M.at); pick(); } }
   }, true);
   // a finger has no wheel: dragged, it rolls the rows, and then the let-go takes nothing
-  for (const k of ['pointerup', 'pointercancel']) window.addEventListener(k, e => { M.dy = null; if (M.mid && (e.button === 1 || k === 'pointercancel')) { M.mid = false; wrist.release(k === 'pointercancel'); } }, true);
+  for (const k of ['pointerup', 'pointercancel']) window.addEventListener(k, e => { M.dy = null; if (M.send) { M.send = false; if (wrist.free) wrist.press(); } if (M.mid && (e.button === 1 || k === 'pointercancel')) { M.mid = false; wrist.release(k === 'pointercancel'); } }, true);
   window.addEventListener('pointermove', e => { M.x = e.clientX; M.y = e.clientY; if (!M.up) return; if (e.pointerType !== 'mouse') { if (M.dy != null && Math.abs(e.clientY - M.dy) > 34) { turn(e.clientY < M.dy === !(wrist.menu && wrist.menu.grab && !wrist.menu.carry) ? 1 : -1); M.dy = e.clientY; M.take = false; } return; } if (!M.moved && Math.hypot(M.x - M.sx, M.y - M.sy) < 6) return; M.moved = true; const i = el.contains(e.target) ? row(e) : -1; if (i >= 0) hover(i); }, true);
   return { get up() { return M.up; }, raise, show() { if (!M.up && can()) stand(); }, lower, el,
     // the wheel turns the rows: the pointer lies still again until it is moved

@@ -78,7 +78,7 @@ export function makeScreen() {
       const col = o.talk && o.live && o.live.icon ? o.live.color : o.talk ? HUE.map : C.live; for (let i = 0; i < BARS * 2; i++) { const v = levels[BARS - 1 - (i < BARS ? i : BARS * 2 - 1 - i)], a = TOP + (i + 0.5) * TAU / (BARS * 2), h = 8 + v * 62; x.strokeStyle = col; x.lineWidth = 11; x.lineCap = 'round'; x.beginPath(); x.moveTo(MID + Math.cos(a) * (246 - h), MID + Math.sin(a) * (246 - h)); x.lineTo(MID + Math.cos(a) * 246, MID + Math.sin(a) * 246); x.stroke(); }
       if (o.talk) { const l = o.live; if (!l || !l.words) { icon(ICONS.tell, MID, 216, 130, C.text, 1.8); say(T.talk, 60, 338, C.dim); return; }
         if (l.icon) { glow(l.color, 0.22); icon(l.icon, MID, 176, 112, l.color, 1.9); say(l.name, 64, 284, C.text, 340); if (l.mark) say(l.mark, 44, 336, l.color, 260); say(l.words, 36, l.mark ? 384 : 356, C.dim, 300); } else say(l.words, 62, MID, C.text, 350); return; }
-      disc(MID, 168, 34 + Math.sin(now / 220) * 5, C.live); say(`0:${String(Math.floor(o.seconds)).padStart(2, '0')}`, 108, 276); say(o.free ? T.listenFree : T.listen, 44, 360, C.dim, 300);
+      disc(MID, 168, 34 + Math.sin(now / 220) * 5, C.live); say(`0:${String(Math.floor(o.seconds)).padStart(2, '0')}`, 108, 276); say(o.free ? (matchMedia('(pointer: coarse)').matches ? T.listenTouch : T.listenFree) : T.listen, 44, 360, C.dim, 300);
     },
     // on its way: what was said stands round the rim and is drawn into the letter in the middle, while it can still be taken back
     sent(o, now) { const k = clamp((now - A.born) / 2000), n = 48; glow(C.live, 0.1 + 0.16 * k);

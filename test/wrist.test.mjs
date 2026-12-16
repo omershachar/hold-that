@@ -74,3 +74,6 @@ test('the second half of a double click does not take the note back', async () =
 test('a note made elsewhere goes the same way, and can be taken back', async () => {
   const { w, sent, go } = rig(); w.give({ text: 'x', voice: 'v' }); assert.equal(w.face, 'sent'); await go(WRIST.undo + 1); assert.equal(sent.length, 1); await go(5000); w.give({ text: 'y' }); await go(500); w.press(); w.release(); await go(9000); assert.equal(sent.length, 1);
 });
+test('a note with both hands free is not sent by a press in its first second', async () => {
+  const { w, sent, go } = rig(); w.note(); await go(600); w.press(); assert.equal(w.face, 'listen'); await go(1000); w.press(); await go(WRIST.undo + 10); assert.equal(sent.length, 1);
+});
