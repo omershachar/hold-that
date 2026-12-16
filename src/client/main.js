@@ -1,5 +1,6 @@
 // Client: screens and battle flow, input -> per-tick commands, sim events -> sound/particles/HUD, camera.
 // The rules live in ../sim; this file only reads the world and sends commands to it.
+import { SUITS } from './bodies.js';
 import { SHIELD, shielding } from './rig.js';
 import * as THREE from 'three';
 import '@fontsource/big-shoulders-display/500';
@@ -211,6 +212,8 @@ const matchSetup = n => ({ ...(magsOf(SET.mags) && n !== 'train' && n !== 'range
 const swingOn = () => !!world && (world.swing || TUNE.swing > 0), styleMine = () => !!world && world.swing === true;
 function cycleStyle() { if (state.mode !== 'play' || state.paused || !me() || !styleMine()) return; SET.style = nextStyle(SET.style); saveSettings(); Audio.click(); log(say(WORDS.styleSet, { style: SET.style })); }
 { const m = new URLSearchParams(location.search).get('map'); if (Object.hasOwn(MAPS, m)) { SET.map = m; saveSettings(); } }
+// ?suit=trooper: try a suit by its link
+{ const u = new URLSearchParams(location.search).get('suit'); if (u === 'kit' || Object.hasOwn(SUITS, u)) { SET.suit = u; saveSettings(); } }
 // your own sleeves and knees, in the suit the room's soldiers wear
 const _suitC = new THREE.Color(), SUIT_SLATE = new THREE.Color(0x667a8e);
 const suitColor = a => { _suitC.setHex(a.color); return world.round ? _suitC.lerp(SUIT_SLATE, 0.68) : _suitC; };
@@ -2222,7 +2225,7 @@ function frame(now) {
   renderBlood(world, dt); goreVeil(s, dt);
   // (the battle behind a menu is nobody's own view: no hands and no weapon in front of the camera)
   viewModel.visible = !freecam && !state.watching && !state.attract && !LK.play && !(s && s.mount != null && !watchUp() && !wrist.up); speedFx(null); FX.wind = FX.pull = 0; // updateCamera sets them again for your own view
-  if (freecam) { reelLensOff(); camera.position.copy(freecam.p); camera.lookAt(freecam.t); camera.fov = 50; camera.updateProjectionMatrix(); }
+  if (freecam) { reelLensOff(); camera.position.copy(freecam.p); if (freecam.u) camera.up.copy(freecam.u); camera.lookAt(freecam.t); camera.up.set(0, 1, 0); camera.fov = 50; camera.updateProjectionMatrix(); }
   else if (state.mode === 'intro') introCamera(dt);
   else if (LK.play) lkCamera(dt);
   else if (state.mode === 'outro') outroCamera(dt);
@@ -2961,7 +2964,7 @@ window.__holdthat = {
   setManual(v) { manual = !!v; },
   subTick(u) { acc = clamp(+u || 0, 0, 0.999) * STEP; }, // with the clock held: draw the next frames `u` of a tick past the last one, as a real frame between two ticks is drawn (the sword lab measures there)
   forceFps(v) { fpsForced = v; }, // the frame rate auto quality judges, for a check on a machine that can't reach it
-  freecam(p, t) { freecam = p ? { p: V3(...p), t: V3(...t) } : null; },
+  freecam(p, t, u) { freecam = p ? { p: V3(...p), t: V3(...t), u: u ? V3(...u) : null } : null; },
   get wakeLock() { return wakeLock; }, camera, renderer, composer, beams, Music, Audio, stateHash: () => stateHash(world), get lastShot() { return lastShot; },
 };
 // a link that names a scene opens it, with the tuning numbers it names: #sandbox=forest&g=14, as the tuning panel's Copy link gives it

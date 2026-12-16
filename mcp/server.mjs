@@ -61,12 +61,12 @@ export function buildServer() {
   const alive = () => { if (S && S.closed) throw new Error('The connection to the server is gone: server_join again.'); };
   const need = () => { if (!S || !S.world) throw new Error('No battle yet: call battle_start, or server_join and server_start.'); return S; };
   const me = () => S.world.pilots[S.pilotId].soldier;
-  const DENIED = new Set(['No machine gun in reach', 'You have all your weapons', 'None of those left', 'You do not carry that']); // what the world says when it refuses one of these (world.js)
+  const DENIED = new Set(['No machine gun in reach', 'You have all your weapons', 'None of those left', 'You do not carry that', 'No mines left', 'Nothing to lay it on: touch a surface', 'Not armed yet', 'No mine of yours in the room']); // what the world says when it refuses one of these (world.js)
   const eye = () => V3().copy(me().pos).addScaledVector(me().up, EYE);
   const view = (brief = true) => observe(S.world, S.pilotId, S.view, { maxSoldiers: brief ? 12 : 30 });
   // every action: do it, let a reaction time pass, report what you heard and what you see now
   // tools that act in the battle; after it ends they refuse instead of pretending to work
-  const ACTIONS = new Set(['look', 'look_at', 'push', 'fire', 'crawl', 'hold', 'auto_catch', 'tuck', 'set_down', 'takeover', 'order', 'wait', 'slash', 'swap_weapon', 'weapon_slot', 'last_weapon', 'use', 'throw_blade', 'line', 'stow', 'guard', 'reload']);
+  const ACTIONS = new Set(['look', 'look_at', 'push', 'fire', 'crawl', 'hold', 'auto_catch', 'tuck', 'set_down', 'takeover', 'order', 'wait', 'slash', 'swap_weapon', 'weapon_slot', 'last_weapon', 'use', 'throw_blade', 'line', 'stow', 'guard', 'reload', 'lay_mine', 'detonate']);
   const tool = (name, description, shape, fn) => mcp.registerTool(name, { description, inputSchema: shape }, async args => {
     try {
       if (!['battle_start', 'server_join', 'leave'].includes(name)) alive();
@@ -83,9 +83,10 @@ export function buildServer() {
     arms: z.enum(['standard', 'guns', 'blades', 'sniper', 'grenadier', 'all', 'mixed']).optional().describe('gun and blade, guns only, blades only, sniper (M24 and blade), grenadier (gun, blade, two grenades), all (gun, blade, M24 and two grenades: weapon_slot puts one in your hand by its number), or mixed: every soldier, you too, is dealt one of the first five each time a suit comes back (observe: you.arms); nobody picks'),
     lines: z.union([z.boolean(), z.literal('endless')]).optional().describe("false: a battle with no lines, for anyone; 'endless': a line fired uses none up"),
     team: z.array(z.number().int().min(1).max(40)).length(2).optional().describe('[your side, their side]'),
-  }, async ({ battle, difficulty, seed, reaction_time, side, map, arms, lines, team }) => {
+    mines: z.boolean().optional().describe('true: every soldier carries two mines (lay_mine, detonate); off unless asked'),
+  }, async ({ battle, difficulty, seed, reaction_time, side, map, arms, lines, team, mines }) => {
     if (S) S.close();
-    S = new LocalSession({ battle: BATTLES[battle], diff: DIFFS[difficulty], seed, reaction: reaction_time, side, map, arms, lines, team });
+    S = new LocalSession({ battle: BATTLES[battle], diff: DIFFS[difficulty], seed, reaction: reaction_time, side, map, arms, lines, team, mines });
     return { did: `battle started: ${S.world.def.name}`, briefing: S.world.def.text || 'Training: learn to move. Go through the far gate to finish.', tip: S.world.def.tip || null };
   });
 
@@ -177,6 +178,13 @@ export function buildServer() {
     need(); const was = me().mount, had = () => `${kitOf(me(), S.world)} ${me().grenades}`, before = had(), beside = canReclaim(S.world, me()); if (!beside && was == null && !(S.world.guns && S.world.guns.length)) return { did: 'nothing: your crate is out of reach, and this room has no machine gun' };
     S.view.edges.use = true; await S.act(); await settle(() => me().mount === was && had() === before && !hears());
     return { did: had() !== before && was == null ? 'your weapons are back' : me().mount != null && was == null ? 'on the machine gun: fire fires it, use leaves it' : me().mount == null && was != null ? 'left the machine gun' : was != null ? 'still on the machine gun' : beside ? `nothing taken: ${hears() || 'you have all your weapons'}` : `not on a machine gun: ${hears() || 'none free within reach, or your hands cannot take it'}` };
+  });
+  tool('lay_mine', 'A battle with mines only (battle_start mines): lay one on the surface you are touching, where it stays. It goes off at your detonate, from anywhere, once it is armed (1 s), or at once when anyone shoots it or cuts it, or another burst reaches it: it freezes as a grenade does, everyone within 4 m, you included. observe: you.mines.', {}, async () => {
+    need(); const had = me().mines || 0; S.view.edges.lay = true; await S.act(); await settle(() => (me().mines || 0) === had && !hears());
+    return { did: (me().mines || 0) < had ? `laid: ${me().mines} left` : `not laid: ${hears() || 'touch a surface first'}` };
+  });
+  tool('detonate', 'Set off every armed mine you laid, wherever you are (observe: you.mines.laid).', {}, async () => {
+    need(); S.view.edges.detonate = true; await S.act(); return { did: 'signal sent', ...(hears() && { refused: hears() }) };
   });
   tool('throw_blade', 'Throw the ice blade where you look: 26 m/s, dead straight, freezes the part it hits. It stays in the suit it bites (in the legs it keeps them frozen until that suit is out) or sticks in the steel; two free hands facing it stop it; anyone with no blade takes a loose one, or one in a frozen body, by touching it. Carrying a flag, this throws the flag instead.', {}, async () => {
     need(); S.view.edges.throw = true; await S.act(); return { did: 'threw' };

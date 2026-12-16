@@ -6,6 +6,7 @@ import { rayEnv, raySphere, applyImpulse, capSpin, anchored } from './physics.js
 import { arenaOut, dropFlag } from './modes.js';
 import { dropWeapons } from './loose.js';
 import { releaseLine } from './line.js';
+import { mineAlong, setOff } from './mine.js';
 
 const _v = V3(), _l = V3(), _q = new THREE.Quaternion(), _d = V3(), _o = V3(), _aim = V3();
 
@@ -81,9 +82,13 @@ export function pilotStats(s) { return s && s.pilot != null ? W.pilots[s.pilot].
 export function fireRay(shooter, origin, dir, cast, sentBack = false, m24 = false, tag = null) {
   const d = _d.copy(dir).normalize();
   const through = m24 ? [] : null, c = cast || castShot(shooter, origin, d, through);
-  const end = origin.clone().addScaledVector(d, Math.min(c.t, 400));
+  // a mine before anything else along the shot (mine.js): the shot ends on it, and it goes off, whoever's it is
+  const mn = W.mines && W.mines.length ? mineAlong(origin, d, c.t) : null;
+  if (mn && through) { for (let i = through.length - 1; i >= 0; i--) if (raySphere(origin, d, through[i].pos, hitR(W, through[i])) > mn.t) through.splice(i, 1); }
+  const end = origin.clone().addScaledVector(d, Math.min(mn ? mn.t : c.t, 400));
   shooter.shots++;
   const ps = pilotStats(shooter); if (ps) ps.shots++;
+  if (mn) { emit('shot', { id: shooter.id, army: shooter.army.id, from: origin.toArray(), to: end.toArray(), hit: -1, part: null, absorbed: false, full: false, mine: mn.m.id, ...(sentBack && { back: true }), ...(m24 ? { weapon: 'm24', through: through.map(s => s.id) } : tag ? { weapon: tag } : null) }); setOff(mn.m, shooter, 'shot'); return { hit: null, part: null, absorbed: false, full: false, end, mine: mn.m.id }; }
   const result = { hit: null, part: null, absorbed: false, full: false, end }, more = m24 ? { weapon: 'm24', through: through.map(s => s.id) } : tag ? { weapon: tag } : null;
   // a flash beam gives the shooter away: whoever it hits, or passes close to, knows where it came from
   alert(shooter, c.hit, origin, d, c.t);

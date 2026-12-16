@@ -8,9 +8,9 @@ import { AgentView, narrate } from './agent.js';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 export class LocalSession {
-  constructor({ battle = 0, diff = 1, seed, reaction = 0.25, side = 0, map, arms, lines, team } = {}) {
+  constructor({ battle = 0, diff = 1, seed, reaction = 0.25, side = 0, map, arms, lines, team, mines } = {}) {
     const arena = isArena(battle); this.side = arena ? side : 0;
-    this.world = createWorld({ battle, diff, seed, map, arms, lines, team, ...(arena ? { seats: [this.side] } : { pilots: 1 }) }); this.pilotId = 0; this.remote = false;
+    this.world = createWorld({ battle, diff, seed, map, arms, lines, team, mines: mines === true, ...(arena ? { seats: [this.side] } : { pilots: 1 }) }); this.pilotId = 0; this.remote = false;
     this.view = new AgentView(); this.view.faceRoom(this.side); this.reaction = reaction; this.heard = [];
     drainEvents(this.world);
   }
@@ -29,7 +29,7 @@ export class LocalSession {
   // A decision takes effect a reaction time after the moment it was made, as it does for a person at the
   // controls: until then the body keeps doing what it was doing (the previous held input, no new actions)
   async act() {
-    const w = this.world, next = this.view.command(), held = { ...(this.last || next), push: null, fire: false, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, slot: 0, last: false, use: false };
+    const w = this.world, next = this.view.command(), held = { ...(this.last || next), push: null, fire: false, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, slot: 0, last: false, use: false, lay: false, detonate: false };
     const n = Math.round(this.reaction / STEP);
     for (let i = 0; i < n && !w.result; i++) { setCommand(w, this.pilotId, held); step(w); this.hear1(); }
     if (!w.result) { setCommand(w, this.pilotId, next); step(w); this.hear1(); }
