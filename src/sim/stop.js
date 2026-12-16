@@ -3,7 +3,7 @@
 // The world's own time goes on, because the pilots' guards, swings and ropes are timed by it: what is stopped is read by nobody meanwhile, and its times are moved on by as long as it stood, once, when it is let go.
 // w.still and a soldier's `held` are there only in a world that was stopped, so any other is as it was.
 import { V3, SBX } from './constants.js';
-import { W } from './ctx.js';
+import { W, bind } from './ctx.js';
 
 // the times of a suit that mean something when it goes on: seconds, and ticks
 const TIMES = ['respawnAt', 'shatterAt', 'pilotBackAt', 'outT', 'hitT', 'armsT0', 'guardT', 'guardDownT', 'guardCd', 'staggerT'], TICKS = ['stunT', 'cutT', 'sweepT', 'windT'];
@@ -40,3 +40,5 @@ function gather(s) { const h = s.held; h.v.add(s.vel); const l = h.v.length(); i
 export function stillAfter() { for (const s of W.soldiers) { const h = s.held; if (!h) continue; if (s.heldBy && s.heldBy.pilot != null) h.p.copy(s.pos); else s.pos.copy(h.p); s.vel.set(0, 0, 0); s.spin.set(0, 0, 0); for (const [l, o] of h.ropes) if (l === s.line || l === s.line2) Object.assign(l, o); [s.gas, s.lines, s.trim, s.pulling] = h.tank; } }
 // a thing in the air that somebody who is stopped let go of: it stands still too
 export const hangs = owner => { const s = W.still && W.soldiers[owner]; return !!s && s.pilot == null; };
+// a room's server stops everyone for its host, between two ticks (server/rooms.mjs): everyone flying is a pilot, so it is the bots that stop
+export function standStill(w, on) { bind(w); setStill(on); }

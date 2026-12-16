@@ -3,7 +3,7 @@
 // sim before it can touch the world. One process, many rooms, stepped one after another.
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
-import { createWorld, setCommand, step, drainEvents, setPilotConnected, addPilot, outcome, emptyCommand, BATTLES, MODES, MAPS, DEFAULT_MAP, LOADOUTS, DEFAULT_ARMS, STEP, cleanBotRespawn, AMMO } from '../src/sim/index.js';
+import { createWorld, setCommand, step, drainEvents, setPilotConnected, addPilot, outcome, emptyCommand, BATTLES, MODES, MAPS, DEFAULT_MAP, LOADOUTS, DEFAULT_ARMS, STEP, cleanBotRespawn, AMMO, standStill } from '../src/sim/index.js';
 import { PROTOCOL, SNAP_EVERY, MAX_MESSAGE, ROOM_SIDE_LIMIT, ROOM_WATCH_LIMIT, cleanName, encodeSnapshot, worldConfig } from '../src/net/protocol.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O: codes are read aloud
@@ -11,6 +11,7 @@ const IDLE_CMD_MS = 750;     // a seat that sends nothing this long stops moving
 const EMPTY_ROOM_MS = 60_000, OVER_ROOM_MS = 120_000;
 const LOBBY_IDLE_MS = 20 * 60_000; // a lobby nobody has done anything in (no join, side, setting or start) this long is closed: one script could otherwise hold every room with a connection that only answers pings
 const CREATE_COOLDOWN_MS = 2000; // per connection
+const STILL_COOLDOWN_MS = 400;  // between two stops of a battle, since everybody hears and reads of each
 const RATE = { burst: 240, perSec: 120 }; // messages per client: a token bucket
 // all a watcher can say. Anything else is dropped before a handler sees it, whatever seat the same connection once had
 const WATCHER_MAY = new Set(['hello', 'list', 'create', 'join', 'watch', 'leave', 'ping']);
@@ -56,7 +57,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
   function newCode() { for (;;) { let c = ''; for (const b of crypto.randomBytes(4)) c += CODE_CHARS[b % CODE_CHARS.length]; if (!rooms.has(c)) return c; } }
   const summary = r => ({ code: r.code, battle: r.config.battle, diff: r.config.diff, state: r.state, players: r.players.length, watchers: r.watchers.size, host: r.host ? r.host.name : '' });
   function roomMsg(r) {
-    return { t: 'room', code: r.code, state: r.state, config: r.config, host: r.host ? r.host.id : null, watchers: r.watchers.size,
+    return { t: 'room', code: r.code, state: r.state, config: r.config, host: r.host ? r.host.id : null, watchers: r.watchers.size, can: ['still'],
       players: r.players.map(p => ({ id: p.client.id, name: p.name, side: p.side, connected: !!present(r, p), pilot: p.pilot })) };
   }
   // a started room keeps a seat for a rejoin, but a player who left is not in it any more
@@ -70,6 +71,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
     const p = r.players.find(x => x.client === c); if (!p) return;
     if (r.state === 'lobby') r.players.splice(r.players.indexOf(p), 1);
     else if (r.world && p.pilot != null) setPilotConnected(r.world, p.pilot, false); // the soldier fights on as AI; the seat is kept for a rejoin
+    if (r.host === c && r.world && r.world.still) still(r, false); // nobody is left standing by a host who has gone: the next one may have no watch to let them go with
     if (r.host === c) r.host = r.players.find(x => x.client !== c && present(r, x))?.client || null;
     if (!r.players.some(x => present(r, x))) r.emptySince = Date.now();
     if (r.state === 'lobby' && !r.players.length) closeRoom(r, 'Everyone left, so the room has closed.');
@@ -105,6 +107,12 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
     for (const c of r.watchers) send(c.ws, { t: 'start', config: worldConfig(r.world), pilot: null, side: null, watch: true, snap });
     broadcast(r, roomMsg(r));
     log('room', { code: r.code, ev: 'start', battle: r.config.battle, players: r.players.length });
+  }
+
+  // everyone but the players stops, or goes on (stop.js), and everybody in the room hears it and reads who did it
+  function still(r, on, who = '') {
+    standStill(r.world, on); r.stillAt = performance.now();
+    r.pending.push({ type: 'sbx', t: r.world.time, pilot: -1, op: 'still', ok: true, on }, { type: 'log', t: r.world.time, text: who ? `${who} ${on ? 'stopped everyone' : 'let everyone go'}` : 'Everyone goes on', cls: 'gold', side: null, pilot: null });
   }
 
   function tickRoom(r, now) {
@@ -226,6 +234,10 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
       broadcast(r, roomMsg(r));
     },
     start(c) { const r = c.room; if (r && r.state === 'lobby' && r.host === c) start(r); },
+    still(c, m) {
+      const r = c.room; if (!r || r.state !== 'live' || r.host !== c || typeof m.on !== 'boolean' || m.on === !!r.world.still) return;
+      if (performance.now() - (r.stillAt ?? -1e9) < STILL_COOLDOWN_MS) return; still(r, m.on, c.name);
+    },
     cmd(c, m) {
       const r = c.room; if (!r || r.state !== 'live') return;
       const p = r.players.find(x => x.client === c); if (!p || p.pilot == null) return;
