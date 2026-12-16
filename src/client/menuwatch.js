@@ -17,6 +17,7 @@ export function menuWatch({ can, rest, open, wrist, pick, hover, turn, root = do
   window.addEventListener('pointerdown', e => {
     M.x = e.clientX; M.y = e.clientY; M.eat = M.take = false; if (!can()) return; const on = el.contains(e.target);
     if (e.button === 1) { e.stopPropagation(); return; } // (taken on the mousedown: a browser lets a page open sound on that and not on this)
+    if (M.up && wrist.free) { e.preventDefault(); e.stopPropagation(); M.eat = true; wrist.press(); return; } // a note is being said: any press sends it
     if (!M.up) { if (on) { e.preventDefault(); e.stopPropagation(); M.eat = true; raise(); } return; }
     e.preventDefault(); e.stopPropagation(); M.eat = true; if (e.button !== 0) { lower(); return; }
     if (!on && M.moved) { lower(); return; } const i = M.moved || e.pointerType !== 'mouse' ? row(e) : -1; if (i >= 0 && e.pointerType === 'mouse') hover(i); M.at = e.pointerType === 'mouse' ? -1 : i; M.dy = e.pointerType === 'mouse' ? null : e.clientY; if (i >= 0 || !M.moved) M.take = true;

@@ -11,8 +11,9 @@ export function toggleApp(my, id) { const m = settleHome(my); if (id === 'map') 
 export function makeApps({ words, lists, open, get, set, has = () => true }) {
   const back = () => ({ id: '<', label: words.back, tone: 'dim', run: home, list: true });
   function show(title, items, sel = 0) { open({ title, items, sel, pick: id => { const at = items.findIndex(x => x.id === id), it = items[at]; if (it && it.run) it.run(at); } }); }
+  // (an app that does one thing does it at once)
   function home(sel = 0) {
-    const { order, hide } = settleHome(get()), items = order.filter(id => !hide.includes(id) && has(id)).map(id => ({ id, label: words[id], map: id === 'map', run: id === 'map' ? () => { } : () => app(id) }));
+    const { order, hide } = settleHome(get()), items = order.filter(id => !hide.includes(id) && has(id)).map(id => ({ id, label: words[id], map: id === 'map', run: id === 'map' ? () => { } : () => { const l = lists[id](); if (l.length === 1 && !l[0].stay) l[0].run(); else app(id); } }));
     items.push({ id: 'arrange', label: words.arrange, tone: 'dim', run: () => arrange() }); show(null, items, typeof sel === 'number' ? sel : 0);
   }
   function app(id, sel = 0) { const items = lists[id]().map(it => ({ ...it, run: at => { it.run(); if (it.stay) app(id, at); } })); items.push(back()); show(words[id], items, sel); }
