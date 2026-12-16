@@ -170,6 +170,7 @@
         <button class="menu-item sub" id="trainBtn" data-w="title.tutorial">Full training</button>
         <button class="menu-item sub" id="practiceBtn" data-w="title.practice">Practice</button>
       </div>
+      <button class="menu-item" id="dressBtn" data-w="title.dress">Dressing room</button>
       <button class="menu-item" id="settingsBtn" data-w="title.settings">Settings</button>
       <!-- About us: the giants' game as it first was, alone in the forest with every giant round you (the owner, 2026-12-15) -->
       <button class="menu-item" id="aboutBtn" data-w="title.about">About us</button>
@@ -181,6 +182,19 @@
     <button id="helpBtn" data-w="title.help">Help</button>
     <button class="version" id="newsBtn"><span id="gameVersion"></span> · <b data-w="news.open">What's new</b></button>
     <span class="update" id="updateBox" hidden><span id="updateNote" aria-live="polite" hidden></span><button id="updateBtn" hidden></button></span>
+  </div>
+</div>
+
+<!-- the dressing room (dressroom.js): a squad in 3D, and what it wears -->
+<div id="dress" class="overlay" hidden>
+  <canvas id="dressView" aria-label="Your squad"></canvas>
+  <div class="dress-side">
+    <h2 data-w="dress.heading">Dressing room</h2>
+    <div class="seg" id="dressSide"></div>
+    <div class="seg" id="dressScope"></div>
+    <div class="who" id="dressWho"></div>
+    <div id="dressForm"></div>
+    <div class="dress-do"><button id="dressMix" data-w="dress.mix">Mix</button><button id="dressReset" data-w="dress.reset">Reset</button><button class="primary" id="dressDone" data-w="dress.done">Done</button></div>
   </div>
 </div>
 
