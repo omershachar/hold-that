@@ -67,7 +67,7 @@
       <div class="corners"><i id="cn0"></i><i id="cn1"></i><i id="cn2"></i><i id="cn3"></i></div>
       <span class="k" id="ritualState">0 / 4</span>
     </div>
-    <div id="mapbox" class="hud-box"><canvas id="map" width="300" height="300"></canvas><div class="k" id="mapK">Tactical · enemy gate up</div></div>
+    <div id="mapbox"><canvas id="map" width="400" height="400"></canvas><div class="k" id="mapK"></div></div>
     <div id="killfeed"></div>
   </div>
   <div id="heldedge" hidden></div>
@@ -97,14 +97,22 @@
       <div id="armRow" hidden><span id="armK">Rifle</span><b id="armV">M24</b></div>
     </div>
   </div>
+  <div id="talkBadge" role="status" aria-live="polite" hidden><b id="talkSays"></b><i><span id="talkLevel"></span></i></div>
+  <div id="corner">
   <div id="orders">
+    <div id="ordersNow"></div>
     <div class="sel-label" id="selLabel">Orders to: all squads</div>
+    <!-- Your own (Settings > Voice): the player's dictation types an order here; Say opens it on a touch screen -->
+    <input type="text" id="dictate" autocomplete="off" spellcheck="false" aria-label="Order" hidden>
     <div class="touch-only" id="pickToons"><button data-t="0">1</button><button data-t="1">2</button><button data-t="2">3</button><button data-t="3">4</button><button data-t="4">5</button><button data-t="all">All</button></div>
     <button data-order="follow"><kbd>Z</kbd>Follow me</button>
     <button data-order="hold"><kbd>X</kbd>Hold that star</button>
     <button data-order="gate"><kbd>G</kbd>Rush the gate</button>
     <button data-order="spread"><kbd>B</kbd>Spread out</button>
     <button data-order="lock"><kbd>L</kbd>Lock on me</button>
+    <button id="tSay" class="say" hidden data-w="set.voice.say">Say</button>
+  </div>
+  <div id="rounds" class="hud-box" hidden><div class="rdtop"><span id="rdGun"></span><span id="rdWord"></span></div><div class="rdrow"><span id="rdCur"></span><b id="rdN">20</b><span id="rdSide"><span id="rdMags"></span><span id="rdTotal"></span></span></div><div class="rdbar"><i id="rdBar"></i></div></div>
   </div>
 </div>
 
@@ -130,6 +138,7 @@
   <button id="tLineR">Rope<small>R · 2</small></button>
   <button id="tStow">Hands<small>free both</small></button>
   <button id="tUse" hidden>Gun<small>take it</small></button>
+  <button id="tReload" hidden>Reload<small>hold: top up</small></button>
   <button id="tNade" hidden>Grenade<small>2</small></button>
   <button id="tStyle" hidden>Med<small>style</small></button>
 </div>
@@ -162,6 +171,8 @@
         <button class="menu-item sub" id="practiceBtn" data-w="title.practice">Practice</button>
       </div>
       <button class="menu-item" id="settingsBtn" data-w="title.settings">Settings</button>
+      <!-- About us: the giants' game as it first was, alone in the forest with every giant round you (the owner, 2026-12-15) -->
+      <button class="menu-item" id="aboutBtn" data-w="title.about">About us</button>
       <!-- the giants' game is off the menu (the owner, 2026-12-10): its button stays, hidden, for the tools that start it -->
       <button class="menu-item apart" id="giantsBtn" data-w="giants.button" hidden>Giants</button>
     </nav>
@@ -191,9 +202,10 @@
       <section class="ctl">
         <div class="opt" id="modesSideRow"><label data-w="modes.side">Your side</label><div class="seg wrap" id="modesSide" data-k="side"></div></div>
         <div class="opt"><label data-w="modes.arms">Arms</label><div class="acards" id="modeArms" data-k="arms" role="radiogroup" aria-label="Arms"></div><p class="small-note" id="modesArmsNote"></p></div>
-        <div class="opt"><label data-w="modes.bots">Bots</label><div class="seg wrap" id="modesBots" data-k="diff"></div></div>
+        <div class="opt" id="modesBotsRow"><label data-w="modes.bots">Bots</label><div class="seg wrap" id="modesBots" data-k="diff"></div></div>
         <div class="opt"><label data-w="modes.ropes">Ropes</label><div class="seg wrap" id="modesRopes" data-k="lines"></div></div>
         <div class="opt" id="modesBodiesRow" hidden><label data-w="modes.bodies">Bodies stay</label><div class="seg wrap" id="modesBodies" data-k="bodies"></div><p class="small-note" data-w="modes.bodiesNote">Frozen bots float this long. Grab one as a shield, or for its weapons.</p></div>
+        <div class="opt" id="modesMagsRow"><label data-w="modes.mags">Magazines</label><div class="seg wrap" id="modesMags" data-k="mags"></div><p class="small-note" data-w="modes.magsNote">How many each gun starts with, the one in it too, and the most you can carry. The M24 gets two of five rounds.</p></div>
         <div class="opt" id="modesNadesRow" hidden><label data-w="modes.nades">Grenades</label><div class="seg wrap" id="modesNades" data-k="nades"></div></div>
       </section>
     </div>
@@ -239,6 +251,7 @@
       <button role="tab" id="setTab-look" data-tab="look"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span data-w="set.tabs.look">Look</span></button>
       <button role="tab" id="setTab-screen" data-tab="screen"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span data-w="set.tabs.screen">Screen</span></button>
       <button role="tab" id="setTab-sound" data-tab="sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg><span data-w="set.tabs.sound">Sound</span></button>
+      <button role="tab" id="setTab-voice" data-tab="voice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span data-w="set.tabs.voice">Voice</span></button>
       <button role="tab" id="setTab-keys" data-tab="keys" class="desk-only"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h1M10 10h1M14 10h1M18 10h0M7 14h10"/></svg><span data-w="set.tabs.keys">Keys</span></button>
     </div>
     <!-- the room a multiplayer lobby makes: this pane and its tab are shown only when the lobby's pointer opened Settings. A single-player battle is set up on the Modes screen and nowhere else -->
@@ -258,11 +271,21 @@
       <div class="srow" tabindex="0"><label><i class="si quality"></i><span data-w="set.quality">Quality</span></label><div class="seg" id="sQuality"><button data-v="-1" aria-pressed="true">Auto</button><button data-v="0">Low</button><button data-v="1">Medium</button><button data-v="2">High</button></div><span class="tip" id="qualityNote"></span></div>
       <div class="srow"><label><i class="si hints"></i><span data-w="set.hints">Hints</span></label><div class="seg sw" id="sHints"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div></div>
       <div class="srow" tabindex="0"><label><i class="si land"></i><span data-w="set.rings">Rings</span></label><div class="seg sw" id="sPreview"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div><span class="tip" data-w="set.ringsTip">Where a rope catches and you land.</span></div>
+      <div class="srow desk-only"><label><i class="si layout"></i><span data-w="set.hud.label">Layout</span></label><div class="seg" id="sHud"></div><button class="chip" id="hudArrange" data-w="set.hud.arrange">Arrange</button></div>
+      <div class="srow desk-only" tabindex="0"><label><i class="si map"></i><span data-w="set.map">Map</span></label><div class="seg" id="sMapTurn"><button data-v="1" data-w="set.mapTurns" aria-pressed="true">Turns</button><button data-v="0" data-w="set.mapFixed">Fixed</button></div><span class="tip" data-w="set.mapTip">Turns: ahead is up. Fixed: the far gate is up.</span></div>
+      <div class="srow desk-only" tabindex="0"><label><i class="si orders"></i><span data-w="set.ordersOpen">Orders</span></label><div class="seg sw" id="sOrdersOpen"><button data-v="1" aria-label="On"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div><span class="tip" data-w="set.ordersTip">Keep the orders panel open.</span></div>
     </section>
     <section class="set-pane" data-tab="sound">
       <div class="srow"><label for="sMusic"><i class="si music"></i><span data-w="set.music">Music</span></label><div class="seg sw" id="sMusicOn"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div><input type="range" id="sMusic" min="0" max="100" step="5" value="70"><span class="val" id="sMusicV">70</span></div>
       <div class="srow"><label for="sSfx"><i class="si sfx"></i><span data-w="set.effects">Effects</span></label><input type="range" id="sSfx" min="0" max="100" step="5" value="80"><span class="val" id="sSfxV">80</span></div>
       <div class="srow"><label><i class="si mute"></i><span data-w="set.mute">Mute</span></label><div class="seg sw" id="sMute"><button data-v="1" aria-label="On"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div></div>
+    </section>
+    <!-- Voice orders (voiceorders.js): off unless turned on here, the only place the browser asks for the microphone. Each order's words are the player's own.
+         Listener: the built-in recogniser, or the player's own dictation typing into the orders panel's field (a phone has only that one) -->
+    <section class="set-pane" data-tab="voice">
+      <div class="srow" tabindex="0"><label><i class="si voice"></i><span data-w="set.voice.on">Voice orders</span></label><div class="seg sw" id="sVoice"><button data-v="1" aria-label="On"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div><span class="voice-state" id="voiceState" role="status" hidden></span><span class="tip" id="voiceTip"></span></div>
+      <div class="srow desk-only" tabindex="0"><label><i class="si hints"></i><span data-w="set.voice.by">Listener</span></label><div class="seg" id="sVoiceBy"><button data-v="vosk" data-w="set.voice.builtIn">Built-in</button><button data-v="own" data-w="set.voice.own">Your own</button></div><span class="tip" data-w="set.voice.byTip">Your own: your dictation types it. Voice Access and Voice Control can also press the order keys.</span></div>
+      <div class="vwords" id="voiceWords"><h3 data-w="set.voice.words">Your words</h3></div>
     </section>
     <section class="set-pane desk-only" data-tab="keys">
       <details class="keys" open><summary>Keys</summary><p class="note-plain" id="keyNote" role="status" hidden></p><div id="keymap"></div><div class="actions"><button class="btn ghost" id="keysReset" data-w="set.defaultKeys">Default keys</button></div></details>
@@ -270,6 +293,9 @@
     <div class="actions set-foot"><button class="btn" id="settingsClose" data-w="set.back">Back</button><button class="btn ghost" id="resetSettings" data-w="set.reset">Reset</button><button type="button" class="info" aria-label="?">?<span class="tip" data-w="set.here">Saved in this browser.</span></button></div>
   </div>
 </div>
+
+<!-- arranging the battle screen's panels (hudlayout.js), over the screen itself -->
+<div id="hudedit" hidden><div class="bar"><div class="seg" id="hudPresets"></div><span id="hudLit"><b id="hudName"></b><button class="chip" id="hudLess" aria-label="Smaller">−</button><span id="hudSize">100%</span><button class="chip" id="hudMore" aria-label="Larger">+</button><button class="chip" id="hudHide" data-w="set.hud.hide">Hide</button></span><button class="btn" id="hudDone" data-main data-w="set.hud.done">Done</button><small data-w="set.hud.help">Drag a panel. Its corner or the wheel sizes it. Arrows move it, H hides it.</small></div></div>
 
 <div id="pause" class="overlay" hidden>
   <div class="plate">
@@ -289,11 +315,11 @@
         <div class="seg" id="tellKinds"><button data-kind="bug" aria-pressed="true" data-w="tell.kinds.bug">Bug</button><button data-kind="idea" aria-pressed="false" data-w="tell.kinds.idea">Idea</button><button data-kind="other" aria-pressed="false" data-w="tell.kinds.other">Other</button></div>
         <textarea class="field" id="tellText" rows="4"></textarea>
         <div class="tell-rec" id="tellRecRow"><button class="btn ghost" id="tellRec" data-w="tell.record">Record</button><span class="small-note" id="tellSec" role="status"></span></div>
-        <details><summary data-w="tell.who">Your name</summary><input class="field" id="tellName" autocomplete="nickname" spellcheck="false"><input class="field" id="tellContact" spellcheck="false"></details>
+        <details><summary data-w="tell.who">Your name</summary><input class="field" id="tellName" autocomplete="nickname" spellcheck="false"><input class="field" id="tellContact" spellcheck="false"><div class="tell-gh" id="tellGhWho" hidden><span id="tellGhLogin"></span><button class="btn ghost" id="tellGhOut" data-w="tell.gh.out">Sign out</button></div></details>
       </div>
     </div>
     <div class="small-note" id="tellMine"></div>
-    <div class="actions"><button class="btn" id="tellSend" data-main data-w="tell.send">Send</button><button class="btn ghost" id="tellClose" data-w="tell.close">Back</button><span class="small-note" id="tellNote" role="status"></span></div>
+    <div class="actions"><button class="btn" id="tellSend" data-main data-w="tell.send">Send</button><button class="btn ghost" id="tellGh" hidden></button><button class="btn ghost" id="tellClose" data-w="tell.close">Back</button><span class="small-note" id="tellNote" role="status"></span></div>
   </div>
 </div>
 <!-- the tuning panel (tunepanel.js builds what is inside): the right side of the screen, the battle beside it -->
@@ -315,6 +341,7 @@
           <h3>New room</h3>
           <div class="setting"><label>Battle</label><div class="seg wrap" id="mpBattle"><button data-v="versus" aria-pressed="true">Versus</button><button data-v="duel">Duel</button><button data-v="tdm">Team DM</button><button data-v="ctf">Flag</button><button data-v="survival">Dead Orbit</button><button data-v="0">Co-op 1</button><button data-v="1">Co-op 2</button><button data-v="2">Co-op 3</button></div></div>
           <div class="setting" id="mpBodiesRow" hidden><label data-w="modes.bodies">Bodies stay</label><div class="seg wrap" id="mpBodies"></div></div>
+          <div class="setting" id="mpMagsRow"><label data-w="modes.mags">Magazines</label><div class="seg wrap" id="mpMags"></div></div>
           <div class="setting" id="mpNadesRow" hidden><label data-w="modes.nades">Grenades</label><div class="seg wrap" id="mpNades"></div></div>
           <button class="pick" data-tab="play"></button>
           <div class="actions"><button class="btn" id="mpCreate">Create room</button></div>

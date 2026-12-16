@@ -75,3 +75,15 @@ test('a log stream that stops reading is dropped instead of buffered', async () 
     assert.equal(await Promise.race([closed, sleep(5000).then(() => false)]), true, 'the stalled reader was never let go');
   } finally { await logs.close(); fs.rmSync(logDir, { recursive: true, force: true }); }
 });
+
+// Voice orders' worker runs WebAssembly and code its glue builds from strings: the loose policy goes with that one script, and the page and
+// every other file keep the strict one (a worker runs under its own script's policy)
+test('only the voice worker\'s script may compile WebAssembly and evaluate strings', async () => {
+  fs.mkdirSync(path.join(dist, 'assets'), { recursive: true });
+  for (const f of ['voiceworker-Ab12_c.js', 'main-Xy9.js', 'vosk-Q1.wasm']) fs.writeFileSync(path.join(dist, 'assets', f), 'x');
+  const csp = async p => (await fetch(base + p, { method: 'HEAD' })).headers.get('content-security-policy');
+  const loose = await csp('/assets/voiceworker-Ab12_c.js');
+  assert.match(loose, /script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval';/);
+  for (const p of ['/', '/index.html', '/assets/main-Xy9.js', '/assets/vosk-Q1.wasm']) { const c = await csp(p); assert.match(c, /script-src 'self';/, p); assert.ok(!c.includes('eval'), p); }
+  assert.equal((await fetch(base + '/assets/vosk-Q1.wasm', { method: 'HEAD' })).headers.get('content-type'), 'application/wasm');
+});

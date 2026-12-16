@@ -6,6 +6,11 @@ FROM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
+# Voice orders' speech model (41 MB, never in git: tools/voice-model.mjs): fetched and checked in a layer of its own, before the source, so a
+# change to the code does not fetch it again. --strict: an image without it fails here rather than shipping a game whose voice cannot start
+COPY src/client/voicemodel.js src/client/voicemodel.js
+COPY tools/voice-model.mjs tools/voice-model.mjs
+RUN node tools/voice-model.mjs --strict
 COPY . .
 RUN npm test && npm run build
 

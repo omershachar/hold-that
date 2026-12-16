@@ -24,11 +24,16 @@ export function gripPoint(me, look, out) {
   }
   return null;
 }
-// p: the grip point already in the view model's frame, changed in place. FP: the limits
-export const FP = { near: 0.32, far: 0.95, x: 0.5, low: -0.42, high: 0.3 };
-export function fpGrip(p) {
+// p: the grip point already in the view model's frame, changed in place. side: the hand's, -1 the left and 1 the right. FP: the limits.
+// What you hold beside you, over you or across you is not reached for in front of your face: the arm would lie over the middle of the view (a wall on your right, held with the left hand, took a third of it).
+// The further out of the look the point is, or over on the other hand's side, the more the hand keeps to its low place (FP.rest, as on a wall with nothing to aim at)
+export const FP = { near: 0.32, far: 0.95, x: 0.5, low: -0.42, high: 0.3, rest: { x: 0.27, y: -0.4, z: -0.72 }, seen: 0.76, gone: 0.5, over: 0.08, across: 0.3 };
+const ease = t => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
+export function fpGrip(p, side = -1) {
+  const ahead = -p.z / (Math.hypot(p.x, p.y, p.z) || 1), w = Math.max(ease((FP.seen - ahead) / (FP.seen - FP.gone)), ease((-p.x * side - FP.over) / (FP.across - FP.over)));
   if (p.z > -FP.near) p.z = -FP.near; // in front of the eye
   p.x = Math.max(-FP.x, Math.min(FP.x, p.x)); p.y = Math.max(FP.low, Math.min(FP.high, p.y));
+  p.x += (FP.rest.x * side - p.x) * w; p.y += (FP.rest.y - p.y) * w; p.z += (FP.rest.z - p.z) * w;
   const d = Math.hypot(p.x, p.y, p.z); if (d > FP.far) { p.x *= FP.far / d; p.y *= FP.far / d; p.z *= FP.far / d; } // no further than an arm
   return p;
 }

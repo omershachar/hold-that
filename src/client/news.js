@@ -3,6 +3,31 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.33.0', date: '2026-12-16', items: [
+    'New guns: a real rifle and a real sniper, with a round counter on the gun and a lit window in the magazine.',
+    'You see the magazine change, in your own hands and on every other soldier. It takes its time, so pick your moment.',
+    'Press R twice to drop the old magazine. It is faster, and it floats away with its rounds in it. Anyone can take it with Grab.',
+    'A new rounds panel: the count large, and every spare drawn as full as it is.',
+    'The map turns with you: what is ahead is up. Triangles are above or below you. J changes how far it reaches.',
+    'The compass slides as you turn, with how far each gate and squad is.',
+    'The orders fold to one line and open when you use them.',
+    'Put the screen together your way: Settings, Screen, Layout. Three ready ones, or drag, size and hide each panel.',
+    'Your arm no longer covers the view when you hold a wall beside you.',
+  ] },
+  { v: '0.32.0', date: '2026-12-15', items: [
+    'Guns run out. The handgun holds 20 rounds and you carry two spare magazines; the M24 holds 5 and you carry one spare.',
+    'R changes the magazine. Hold R and your hands move rounds from your emptiest magazine into your fullest.',
+    'Hold Grab on a frozen suit to take its magazines, exactly as full as they are. You never carry more than you started with: your emptiest one is left behind.',
+    'Your weapons crate fills you up again (F). Bots run out too, and draw the blade when they do.',
+    'Modes has a Magazines row: 2, 3 or 4 a gun, or Endless as it was.',
+    'About us, on the title.',
+  ] },
+  { v: '0.31.0', date: '2026-12-15', items: [
+    'Give your soldiers orders by voice: hold K and say it. Turn it on in Settings, Voice.',
+    'Your own words for every order. Say "dig in" instead of "hold that star" if you like.',
+    'Heard on your own machine and sent nowhere. Or choose Your own and use the speech tool you already have.',
+    'The last freeze plays again even when the battle ended long after it.',
+  ] },
   { v: '0.30.0', date: '2026-12-15', items: [
     'The last freeze of a battle always plays again, and keeps playing quietly behind the end screen.',
     'A cleaner end screen, see-through over the battle. Watch again and save the clip are two small buttons.',

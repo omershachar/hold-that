@@ -4,6 +4,7 @@ import { W, bind, emit } from './ctx.js';
 import { V3, GATE_Z, CRATE, mapGates } from './constants.js';
 import { LOADOUTS, MIXED, issueLoadout, armsOf, loadoutOf, kitOf, gainWeapon, BARE } from './weapons.js';
 import { lowerGuard } from './combat.js';
+import { ammoShort } from './ammo.js';
 
 // does this world have crates: weightless, with gates in its walls
 export const hasCrates = w => !w.gravity && !w.noGates && mapGates(w.map);
@@ -22,11 +23,12 @@ export function issuedTo(w, s) {
   const ok = id => typeof id === 'string' && (Object.hasOwn(LOADOUTS, id) && !LOADOUTS[id].mixed || (w.star === s.id && id === w.starArms)), id = s.arms === BARE ? s.armsWas : armsOf(w, s);
   return ok(id) ? id : ok(w.arms) ? w.arms : MIXED.deal[0];
 }
-// is something he was issued gone: a weapon, the second blade, a grenade
-export function missing(w, s) {
-  const L = loadoutOf(w, { id: s.id, arms: issuedTo(w, s) }), has = kitOf(s, w);
+// is something he was issued gone: a weapon, the second blade, a grenade (short), or rounds as well (missing)
+export function short(w, s, has = kitOf(s, w)) {
+  const L = loadoutOf(w, { id: s.id, arms: issuedTo(w, s) });
   return L.carries.some(k => k !== 'grenade' && !has.includes(k)) || s.grenades < (L.grenades || 0) || !!L.twin && !s.blade2;
 }
+export function missing(w, s) { const has = kitOf(s, w); return short(w, s, has) || ammoShort(w, s, has); }
 // his hands can take from his own crate here and now
 export const canReclaim = (w, s) => !!s && hasCrates(w) && !s.full && !s.fr.arms && !s.zombie && !s.orb && !s.dormant && s.mount == null && atCrate(w, s);
 /* the command's `use` beside his own crate: everything he was issued, whole again, and nothing else. What he picked up besides stays his, and so does the weapon in his hand. False: not here, not now, or nothing is missing */
