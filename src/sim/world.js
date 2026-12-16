@@ -114,7 +114,7 @@ export function makeSoldier(w, army, toon, idx) {
 export function makeArmy(w, def, id, side, commander) {
   const a = { id, side, commander, name: def.name, short: def.short || def.name.replace(' Army', ''), color: def.color, soldiers: [], toons: [[], [], [], [], []],
     accuracy: def.accuracy || 0.6, reaction: def.reaction || 0.8, doctrine: def.doctrine || 'cover', preset: def.preset, inert: def.preset === 'dummy' || def.preset === 'targets',
-    orders: null, lead: null, mopUp: null,
+    orders: null, lead: null, mopUp: null, level: (w.minds && w.minds[side] && DIFF[w.minds[side].level]) || null,
     cmd: { t: 0, intel: V3(), intelN: 0, intelT: -99, guardsOut: false, guardsLogT: -99, toons: [{}, {}, {}, {}, {}] } };
   w.armies.push(a); return a;
 }
@@ -132,7 +132,35 @@ export const newStats = () => ({ snags: 0, ropeCuts: 0, slams: 0, lines: 0, whip
   cuts: 0, throws: 0, bladeHits: 0, catches: 0, blocks: 0, parries: 0, carried: 0, captures: 0, returns: 0, revives: 0, drifters: 0, giants: 0 });
 
 // the army a side's humans command (the first human-commanded army on that side)
+const MIND_PRESETS = ['gate', 'setup'], MIND_DOCTRINES = ['line', 'cover'];
+const LED_ARMY = { accuracy: 0.6, reaction: 0.8, preset: 'gate', doctrine: 'line' }; // (the first drill's army: battles.BATTLES[0])
 export const humanArmy = (w, side) => w.armies.find(a => a.side === side && a.commander === 'human') || null;
+
+// an army with a commander takes its places: at its gate wall, or already on its stars. ai: which of its side's armies it is. f: 1 for side 1, which these places were written for, -1 for side 0, its mirror
+function deploy(w, a, ai, n, training) {
+  const map = w.map, f = a.side === 1 ? 1 : -1;
+  a.toons.forEach((toon, t) => toon.forEach(s => { s.ai.role = a.preset === 'setup' ? (t === 0 ? 'guard' : t < 4 ? 'hold' : 'advance') : (t === 0 && n > 0 && !training ? 'guard' : 'advance'); }));
+  if (a.preset === 'gate') {
+    a.soldiers.forEach((s, i) => placeAtGateWall(s, GATE_Z[a.side], i, 1 + ai * 0.4)); if (ai > 0) a.soldiers.forEach(s => { s.pos.y += 12; });
+    a.soldiers.forEach(s => { s.ai.waitT = 2 + s.toon * 6 + rand(2); }); // toons come off the wall in waves
+  } else if (a.preset === 'targets') placeTargets(w, a, new Set(w.armies[0].orders.map(o => o.star)));
+  else if (a.preset === 'dummy') {
+    // the targets are orbs flying about the room: dark with red seams, lit by a hit, dark again soon after. You can shoot them, kick off them, or hold one as a shield
+    const spots = [[-9, 6, 40], [10, -3, 34], [-3, -13, 28], [14, 12, 20], [-16, 2, 12]], k = H / 60;
+    a.soldiers.forEach((s, i) => { s.orb = true; s.blade = false; s.hand = null; s.pos.set(spots[i][0] * k, spots[i][1] * k, spots[i][2] * k); const u = i * 2.4 + 0.7, c = 1.2 + i * 0.2; s.vel.set(dcos(u) * c, dsin(u) * c, dcos(u * 1.7) * c); });
+  } else {
+    // (an army that set up first holds what its guns reach from the middle: all of a 120 m room, the forward half of a bigger one)
+    const owned = w.cover.filter(st => st.c.z * f > -60).sort((x, y) => (x.c.z - y.c.z) * f);
+    // on The Deep the front is the waist's gaps: a star beside each. Anywhere else, the furthest forward
+    const forward = map === 'deep' ? WAIST_GAPS.map(([x, y]) => nearestStar(V3(x, y, -8 * f))) : w.cover.filter(st => st.c.z * f < (n === 2 ? 5 : 12)).sort((x, y) => (y.c.z - x.c.z) * f);
+    a.toons.forEach((toon, t) => {
+      const st = t === 0 ? nearestStar(V3(0, 0, (GATE_Z[1] + 14) * f)) : t < 3 ? owned[(t * 2) % owned.length] : forward[(t - 3) % forward.length];
+      toon.forEach((s, i) => { s.pos.copy(coverPointForStar(st, GATE_Z[1 - a.side], i)); s.vel.set(0, 0, 0); s.grab = true; s.ai.star = st; });
+      a.cmd.toons[t] = { star: st, assignedT: 0, settledT: 0 };
+    });
+  }
+  if (!a.inert) a.soldiers.forEach(s => { s.ai.cd = 1.5 + rand(2.5); s.ai.think = rand(1.5); faceNow(s); });
+}
 
 // battle: 0..2, 'train', 'versus', or an arena mode ('duel', 'tdm', 'ctf', 'survival'). seats: one entry per
 // human pilot, the side it plays (0 or 1). `pilots: n` is shorthand for n seats on side 0; 0 pilots is an all-AI
@@ -146,8 +174,10 @@ export const humanArmy = (w, side) => w.armies.find(a => a.side === side && a.co
 // guns: a sandbox world only: machine guns of its own, [{ pos: [x, y, z], up: [x, y, z] }], in any room.
 // sandbox: true makes a battle of your own that the command's `sbx` changes (sandbox.js). A page's alone: a room server never passes it
 // own: true is any other battle of your own, played as it is, whose player may still change it the same way from his watch (freeze everyone, a bot more, no clock): w.own. A page's alone too
+// minds: [side 0, side 1], each { level: 0..2, preset: 'gate' | 'setup', doctrine: 'line' | 'cover' } or null: that side's own level (its skill, not the other's handicap) and, in a drill, how its commander fights.
+// In a drill with no pilot a mind for side 0 also gives it a commander, so bots fight bots. Unset: every battle is as it was
 // targets: the Command Range only (battle 'command'): how many target suits stand in it, 1 to COMMAND_RANGE.most (COMMAND_RANGE.targets when unset)
-export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, swing = false, gravity, giants = true, ambush = false, sandbox = false, own = false, star = false, botRespawn, grenades, mines, guns, ammo, targets } = {}) {
+export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, swing = false, gravity, giants = true, ambush = false, sandbox = false, own = false, star = false, botRespawn, grenades, mines, guns, ammo, targets, minds } = {}) {
   const def = battleDef(battle), grav = Object.hasOwn(GRAVITY_MODES, battle); if (typeof map !== 'string' || !(Object.hasOwn(MAPS, map) || Object.hasOwn(DEV_MAPS, map) && (DOJO_BATTLES.includes(battle) || grav && mapGravity(map) > 0))) map = DEFAULT_MAP;
   if (map === 'lab' && !LAB.battles.includes(battle)) map = DEFAULT_MAP; // the lab holds a duel and the range (battles.LAB)
   if (battle === 'range') map = 'lab'; // and the range is played nowhere else
@@ -164,6 +194,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
     gates: [newGate(), newGate()], lastFreezeT: 0, lastWinCheck: 0, result: null, called: null,
     blades: [], bladeSeq: 0, grenades: [], grenadeSeq: 0, mines: [], mineSeq: 0, loose: [], looseSeq: 0, mags: [], magSeq: 0, score: null, flags: null, sv: null, vents: null, team: team ?? null, sandbox: sandbox === true, star: null,
   });
+  if (Array.isArray(minds)) w.minds = [0, 1].map(i => (minds[i] && typeof minds[i] === 'object' ? minds[i] : null));
   w.rng = mulberry(w.seed); if (grenades === true) w.grenadesOn = true; if (mines === true) w.minesOn = true; if (own === true) w.own = true;
   if (Number.isInteger(ammo) && ammo >= 0 && ammo <= AMMO.most && !heavy) w.ammo = ammo; // magazines (ammo.js): the spares a suit is issued. Anything else: endless, and nothing of it in the hash or on the wire
   if (LOADOUTS[arms] && LOADOUTS[arms].mixed && !seats.length && (star === true || (star && typeof star === 'object'))) w.byPlace = true; // a mixed world made for a star (the showreel's): arms by place, as recorded (weapons.MIXED.place)
@@ -192,7 +223,9 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
   }
   // team: one size for both sides, or [ours, theirs]. A drill's armies come in toons of eight, up to five of them
   const sizeOf = (side, d) => { const t = Array.isArray(team) ? team[side] : team; return Number.isInteger(t) ? Math.max(1, Math.min(40, t)) : d; };
-  const ours = makeArmy(w, OUR_ARMY, 0, 0, 'human'); spawnArmy(w, ours, training ? 8 : sizeOf(0, 40));
+  // a drill with a mind for each side and nobody in it: side 0 gets a commander of its own, the same one the enemy has
+  const led = !!(w.minds && w.minds[0] && typeof battle === 'number' && !seats.length), mindOf = (side, d) => { const m = w.minds && w.minds[side]; return m ? { ...d, ...(MIND_PRESETS.includes(m.preset) && { preset: m.preset }), ...(MIND_DOCTRINES.includes(m.doctrine) && { doctrine: m.doctrine }) } : d; };
+  const ours = makeArmy(w, led ? mindOf(0, { ...OUR_ARMY, ...LED_ARMY }) : OUR_ARMY, 0, 0, led ? 'ai' : 'human'); spawnArmy(w, ours, training ? 8 : sizeOf(0, 40));
   ours.soldiers.forEach((s, i) => placeAtGateWall(s, GATE_Z[0], i));
   initOrders(ours);
   if (versus) {
@@ -202,31 +235,9 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
     rival.soldiers.forEach(s => { s.ai.think = 1.2 + rand(1.5); faceNow(s); });
   }
   const n = typeof battle === 'number' ? battle : 0;
-  const enemies = versus ? [] : def.enemies.map((e, i) => { const a = makeArmy(w, e, i + 1, 1, 'ai'); spawnArmy(w, a, e.preset === 'dummy' ? 5 : e.preset === 'targets' ? (Number.isInteger(targets) ? Math.max(1, Math.min(COMMAND_RANGE.most, targets)) : COMMAND_RANGE.targets) : sizeOf(1, 40)); return a; });
-  enemies.forEach((a, ai) => {
-    a.toons.forEach((toon, t) => toon.forEach(s => { s.ai.role = a.preset === 'setup' ? (t === 0 ? 'guard' : t < 4 ? 'hold' : 'advance') : (t === 0 && n > 0 && !training ? 'guard' : 'advance'); }));
-    if (a.preset === 'gate') {
-      a.soldiers.forEach((s, i) => placeAtGateWall(s, GATE_Z[1], i, 1 + ai * 0.4)); if (ai > 0) a.soldiers.forEach(s => { s.pos.y += 12; });
-      a.soldiers.forEach(s => { s.ai.waitT = 2 + s.toon * 6 + rand(2); }); // toons come off the wall in waves
-    } else if (a.preset === 'targets') placeTargets(w, a, new Set(ours.orders.map(o => o.star)));
-    else if (a.preset === 'dummy') {
-      // the targets are orbs flying about the room: dark with red seams, lit by a hit, dark again soon after. You can shoot them, kick off them, or hold one as a shield
-      const spots = [[-9, 6, 40], [10, -3, 34], [-3, -13, 28], [14, 12, 20], [-16, 2, 12]], k = H / 60;
-      a.soldiers.forEach((s, i) => { s.orb = true; s.blade = false; s.hand = null; s.pos.set(spots[i][0] * k, spots[i][1] * k, spots[i][2] * k); const u = i * 2.4 + 0.7, c = 1.2 + i * 0.2; s.vel.set(dcos(u) * c, dsin(u) * c, dcos(u * 1.7) * c); });
-    } else {
-      // (an army that set up first holds what its guns reach from the middle: all of a 120 m room, the forward half of a bigger one)
-      const owned = w.cover.filter(st => st.c.z > -60).sort((x, y) => x.c.z - y.c.z);
-      // on The Deep the front is the waist's gaps: a star beside each. Anywhere else, the furthest forward
-      const forward = map === 'deep' ? WAIST_GAPS.map(([x, y]) => nearestStar(V3(x, y, -8))) : w.cover.filter(st => st.c.z < (n === 2 ? 5 : 12)).sort((x, y) => y.c.z - x.c.z);
-      a.toons.forEach((toon, t) => {
-        const st = t === 0 ? nearestStar(V3(0, 0, GATE_Z[1] + 14)) : t < 3 ? owned[(t * 2) % owned.length] : forward[(t - 3) % forward.length];
-        toon.forEach((s, i) => { s.pos.copy(coverPointForStar(st, GATE_Z[0], i)); s.vel.set(0, 0, 0); s.grab = true; s.ai.star = st; });
-        a.cmd.toons[t] = { star: st, assignedT: 0, settledT: 0 };
-      });
-    }
-    if (!a.inert) a.soldiers.forEach(s => { s.ai.cd = 1.5 + rand(2.5); s.ai.think = rand(1.5); faceNow(s); });
-  });
-  ours.soldiers.forEach(s => { s.ai.think = 1.2 + rand(1.5); faceNow(s); });
+  const enemies = versus ? [] : def.enemies.map((e, i) => { const a = makeArmy(w, training || def.endless ? e : mindOf(1, e), i + 1, 1, 'ai'); spawnArmy(w, a, e.preset === 'dummy' ? 5 : e.preset === 'targets' ? (Number.isInteger(targets) ? Math.max(1, Math.min(COMMAND_RANGE.most, targets)) : COMMAND_RANGE.targets) : sizeOf(1, 40)); return a; });
+  enemies.forEach((a, ai) => deploy(w, a, ai, n, training));
+  if (led) deploy(w, ours, 0, n, false); else ours.soldiers.forEach(s => { s.ai.think = 1.2 + rand(1.5); faceNow(s); });
   for (const side of seats) addPilot(w, side, { atGate: true });
   castStar(w, star);
   physicsStep(0); // settle contacts now, so a push on the very first tick has a wall to push off

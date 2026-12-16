@@ -34,6 +34,10 @@ export const botCommand = () => ({ q: [0, 1, 0, 0], aim: [0, 0, -1], move: [0, 0
 const setAim = (c, v) => { c.aim[0] = v.x; c.aim[1] = v.y; c.aim[2] = v.z; };
 const setPose = (c, q) => { _cq.copy(q).multiply(FLIP_BACK); c.q[0] = _cq.x; c.q[1] = _cq.y; c.q[2] = _cq.z; c.q[3] = _cq.w; };
 const noMove = c => { c.move[0] = c.move[1] = 0; };
+// why a soldier does what it does: one short code, kept beside its goal for whoever looks in (src/lab/). No rule reads it, so it changes nothing and is in no hash. what: 'why' (its goal), 'aimWhy' (its target)
+const because = (s, code, what = 'why') => { s.ai[what] = code; return true; };
+// a move made by chance, for want of a better one: counted, and which kind
+const chance = (s, code) => { s.ai.odd = (s.ai.odd || 0) + 1; s.ai.oddWhy = code; };
 // keep the attitude something else just gave the body
 export function holdPose(s) { setPose(s.ai.cmd, s.q); }
 // a player gone: the brain takes the seat as they left it, looking where they looked, with no button down (a line lets go on the next tick, as it would for them)
@@ -64,10 +68,10 @@ function enemyList(army) {
 function acquireTarget(s) {
   // someone shooting at this toon from beyond the usual range gets an answer, as long as they can be seen
   const th = s.ai.threat;
-  if (th && isActive(th) && W.time - s.ai.threatT < 8 && th.pos.distanceToSquared(s.pos) < sq(120 * roomK()) && los(s.pos, th.pos)) return th;
+  if (th && isActive(th) && W.time - s.ai.threatT < 8 && th.pos.distanceToSquared(s.pos) < sq(120 * roomK()) && los(s.pos, th.pos)) { because(s, 'shot-at-us', 'aimWhy'); return th; }
   const list = enemyList(s.army); let best = null; const cands = [];
   // an AI army defends its own gate before anything else: an enemy on it is the one to shoot
-  if (s.army.commander === 'ai') { const gz = GATE_Z[s.army.side]; for (const e of list) if (isActive(e) && Math.abs(e.pos.z - gz) < 12 && Math.abs(e.pos.x) < 14 && Math.abs(e.pos.y) < 14 && e.pos.distanceToSquared(s.pos) < sq(80 * roomK()) && los(s.pos, e.pos)) return e; }
+  if (s.army.commander === 'ai') { const gz = GATE_Z[s.army.side]; for (const e of list) if (isActive(e) && Math.abs(e.pos.z - gz) < 12 && Math.abs(e.pos.x) < 14 && Math.abs(e.pos.y) < 14 && e.pos.distanceToSquared(s.pos) < sq(80 * roomK()) && los(s.pos, e.pos)) { because(s, 'at-our-gate', 'aimWhy'); return e; } }
   // normal engagement range is 60 m; in the mop-up, when few enemies remain, they are hunted anywhere in the room
   let alive = 0; for (const e of list) if (isActive(e)) alive++;
   const maxD2 = alive <= 8 ? sq(200 * roomK()) : 60 * 60;
@@ -75,6 +79,7 @@ function acquireTarget(s) {
   cands.sort((a, b) => a[0] - b[0]);
   let checks = 0;
   for (const [, e] of cands) { if (checks++ > 6) break; if (los(s.pos, e.pos)) { best = e; break; } }
+  if (best) because(s, alive <= 8 ? 'few-left' : 'nearest', 'aimWhy');
   return best;
 }
 
@@ -91,7 +96,7 @@ function pathDir(s, goal, out) {
     if (blockingStar(s.pos, _wd, wd)) continue;
     const ang = 1 - _wd.dot(out); if (ang < bestAng) { bestAng = ang; _v.copy(_wd); found = true; }
   }
-  if (found) out.copy(_v); else out.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize();
+  if (found) out.copy(_v); else { chance(s, 'no-way-round'); out.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(); }
   return out;
 }
 
@@ -101,7 +106,7 @@ function moveToward(s, goal) {
   // stuck detection: pushing repeatedly without getting closer (a pocket between stars) -> break out somewhere clear
   if (s.ai.lastD !== undefined && d > s.ai.lastD - 0.5) s.ai.stuck = (s.ai.stuck || 0) + 1; else s.ai.stuck = 0;
   s.ai.lastD = d;
-  if (s.ai.stuck >= 4) { s.ai.stuck = 0; s.ai.lastD = undefined; _v2.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(); return coil(s, _v2, PUSH_MIN); }
+  if (s.ai.stuck >= 4) { chance(s, 'stuck'); s.ai.stuck = 0; s.ai.lastD = undefined; _v2.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(); return coil(s, _v2, PUSH_MIN); }
   pathDir(s, goal, _v2);
   const speed = s.ai.pushSpeed || hopSpeed(d);
   if (flows(s) && (s.absorb || s.swing || s.vel.lengthSq() > 1)) { if (flowKick(s, _v2, speed)) return true; if (s.absorb || s.swing) return false; } // no kick gets there from here: land first, then a clean push
@@ -403,8 +408,9 @@ function toonGoal(s) {
   if ((o.kind === 'follow' || o.kind === 'lock') && o.given) {
     if (lead) o.lost = null;
     else { if (!o.lost) { const live = members.filter(isActive), mid = V3(); for (const m of live) mid.add(m.pos); o.lost = nearestStar(live.length ? mid.divideScalar(live.length) : s.pos) || W.cover[0] || null; }
-      s.ai.cmd.tuck = true; return o.lost ? { goal: holdStar(s, o.lost, egz, s.idx), arrive: 2.2, star: o.lost } : { goal: s.pos.clone(), arrive: 99 }; } // (a room with no stars: it stays where it is)
+      because(s, 'leader-lost'); s.ai.cmd.tuck = true; return o.lost ? { goal: holdStar(s, o.lost, egz, s.idx), arrive: 2.2, star: o.lost } : { goal: s.pos.clone(), arrive: 99 }; } // (a room with no stars: it stays where it is)
   }
+  because(s, o.given ? 'order-' + o.kind : 'opening');
   switch (o.kind) {
     case 'follow': {
       if (!lead) break;
@@ -434,7 +440,7 @@ function toonGoal(s) {
       const k = s.idx; return { goal: V3((k % 2 ? 1 : -1) * (GATE_HALF + 1.8 + (k % 3) * 1.2), ((k >> 1) % 2 ? 1 : -1) * (GATE_HALF + 1.8), egz - sg * (R + 0.02)), arrive: 1.8 };
     }
   }
-  if (a.mopUp && !o.given) return mopUpGoal(s); // a player's own order outranks the hunt: only the toons he has not ordered go looking
+  if (a.mopUp && !o.given) { because(s, 'mop-up'); return mopUpGoal(s); } // a player's own order outranks the hunt: only the toons he has not ordered go looking
   s.ai.cmd.tuck = true;
   // (star: the one it was sent to, where it then stays: seek. Only for an order a player gave: the opening posture flies as it always has)
   if (o.kind === 'spread' && o.stars && o.stars.length) { const st = o.stars[(s.idx + s.toon) % o.stars.length]; return { goal: coverPointForStar(st, egz, s.idx * 2), arrive: 2.2, star: o.given ? st : null }; }
@@ -579,16 +585,16 @@ export function commanderStep(a, dt) {
     const settled = T.star && holding >= Math.max(1, Math.ceil(active.length * 0.4)); if (settled && !T.settledT) T.settledT = W.time; if (!settled) T.settledT = 0;
     let mayAdvance = !T.star || T.straight || (T.settledT && W.time - T.settledT > 4) || W.time - (T.assignedT || 0) > 30 || active.length === 0;
     if (front && !front.every(n => n === t || tc[n].settledT || W.time - (tc[n].assignedT || 0) > 25)) mayAdvance = false; // nobody hops on until the rest have landed
-    let starTarget = T.star;
+    let starTarget = T.star; T.why = mayAdvance ? 'stay' : 'settling';
     if (role === 'guard') {
       // guards leave the gate when a big threat is seen far away and nothing is near the gate
       if (nearGate) c.guardsOut = false;
       else if (!stale && c.intelN >= 5 && c.intel.distanceTo(ownGate) > 45 * k && c.intel.distanceTo(ownGate) < 85 * k && W.time > 20) { if (!c.guardsOut) { c.guardsOut = true; if (W.time - c.guardsLogT > 20) { log(`${a.name} guards leave their gate`, 'enemy'); c.guardsLogT = W.time; } } }
-      starTarget = c.guardsOut ? nearestStar(c.intel, st => Math.abs(st.c.z - c.intel.z) < 40 * k) : nearestStar(V3(0, 0, ownZ + f * 14));
+      T.why = c.guardsOut ? 'guards-chase' : 'guard-gate'; starTarget = c.guardsOut ? nearestStar(c.intel, st => Math.abs(st.c.z - c.intel.z) < 40 * k) : nearestStar(V3(0, 0, ownZ + f * 14));
     } else if (role === 'advance') {
       if (mayAdvance) {
         // hop from star to star toward where the enemy was last seen, or toward their gate
-        const aim = stale ? V3(0, 0, foeZ) : c.intel;
+        const aim = stale ? V3(0, 0, foeZ) : c.intel; T.why = stale ? 'toward-their-gate' : 'toward-seen';
         const cur = T.star;
         // (in a room bigger than a gun reaches across, one hop at a time: a toon that lands 150 m from the rest fights alone)
         const hop = k > 1 ? 75 : Infinity, from = cur ? cur.c : toon[0].pos;
@@ -602,7 +608,7 @@ export function commanderStep(a, dt) {
         }
       }
     } else { // hold: stays on its star but shifts toward sightings when they are close
-      const cur = T.star || toon[0].ai.star || nearestStar(toon[0].pos);
+      const cur = T.star || toon[0].ai.star || nearestStar(toon[0].pos); T.why = 'hold';
       starTarget = (a.preset !== 'setup' && !stale && c.intel.distanceTo(cur.c) < 35 * k && mayAdvance) ? nearestStar(c.intel, st => st.c.distanceTo(c.intel) > 6) : cur;
     }
     if (starTarget !== T.star) { T.star = starTarget; T.assignedT = W.time; T.settledT = 0; }
@@ -612,12 +618,12 @@ export function commanderStep(a, dt) {
 }
 
 function aiArmyGoal(s) {
-  if (s.ai.lockLead) return { goal: s.ai.lockLead.pos.clone(), arrive: 3 }; // gathering on the block's leader
-  if ((s.ai.lockHold || 0) > W.time) return { goal: s.pos.clone(), arrive: 99 }; // and the leader stays put for them
+  if (s.ai.lockLead) return because(s, 'join-block') && { goal: s.ai.lockLead.pos.clone(), arrive: 3 }; // gathering on the block's leader
+  if ((s.ai.lockHold || 0) > W.time) return because(s, 'lead-block') && { goal: s.pos.clone(), arrive: 99 }; // and the leader stays put for them
   const st = s.ai.star, foeZ = enemyGateZ(s.army.side), f = Math.sign(foeZ);
-  if (st) { s.ai.cmd.tuck = false; return { goal: holdStar(s, st, foeZ, s.idx), arrive: 2.2 }; }
+  if (st) { because(s, 'squad-star'); s.ai.cmd.tuck = false; return { goal: holdStar(s, st, foeZ, s.idx), arrive: 2.2 }; }
   // no star assigned: drive straight toward the enemy gate wall in a line, which is what a conventional army does
-  const k = s.idx; return { goal: V3((k % 4 - 1.5) * 3 + s.toon * 2, ((k >> 2) - 0.5) * 3 + (s.toon - 2) * 4, foeZ - f * (R + 0.5)), arrive: 3 };
+  because(s, 'straight-at-gate'); const k = s.idx; return { goal: V3((k % 4 - 1.5) * 3 + s.toon * 2, ((k >> 2) - 0.5) * 3 + (s.toon - 2) * 4, foeZ - f * (R + 0.5)), arrive: 3 };
 }
 
 /* ---- arena bots and the Drift ---- */
@@ -701,7 +707,7 @@ function nearestFoe(s, maxD = Infinity) {
   return best;
 }
 function arenaGoal(s) {
-  if (s.zombie) { const t = s.ai.target; return t ? { goal: _v.copy(t.pos).addScaledVector(t.vel, 0.5).clone(), arrive: 0.3 } : { goal: V3(0, 0, 0), arrive: 6 }; }
+  if (s.zombie) { const t = s.ai.target; because(s, 'smells-you'); return t ? { goal: _v.copy(t.pos).addScaledVector(t.vel, 0.5).clone(), arrive: 0.3 } : { goal: V3(0, 0, 0), arrive: 6 }; }
   if (W.star === s.id && !s.carry) { s.ai.cmd.tuck = true; return starGoal(s); } // the star hunts whatever the mode; with a flag in its hands it takes it home as anyone does
   if (W.arena === 'ctf') return ctfGoal(s);
   if (W.arena === 'survival') return survivorGoal(s);
@@ -713,28 +719,28 @@ function huntGoal(s) {
     const d = t.pos.distanceTo(s.pos);
     // sometimes a bot with its blade charges a close target instead of trading shots
     if (W.time > (s.ai.rushT || 0) + 5 && d < 50) { if (rand() < 0.7) s.ai.rushT = W.time; else s.ai.rushT = W.time - 4; }
-    if (W.time - (s.ai.rushT || -9) < 5 && d < 55) return { goal: t.pos.clone().addScaledVector(t.vel, d / RUSH.lead), arrive: 0.3 };
-    if (d < 22) return { goal: s.pos.clone(), arrive: 99 }; // in a firefight: hold on and shoot
+    if (W.time - (s.ai.rushT || -9) < 5 && d < 55) return because(s, 'rush') && { goal: t.pos.clone().addScaledVector(t.vel, d / RUSH.lead), arrive: 0.3 };
+    if (d < 22) return because(s, 'firefight') && { goal: s.pos.clone(), arrive: 99 }; // in a firefight: hold on and shoot
   }
   if (!s.ai.hunt || W.time > s.ai.huntT || s.pos.distanceTo(s.ai.hunt) < (s.absorb ? FLOW.far : 2.6)) { // landing by the star it was after: the next one, without stopping
     const e = nearestFoe(s); if (!e) return null;
     const st = nearestStar(_v.lerpVectors(s.pos, e.pos, 0.6), x => x !== (s.contact && s.contact.star));
     s.ai.hunt = st ? coverPointForStar(st, e.pos.z, s.idx) : e.pos.clone(); s.ai.huntT = W.time + 5 + rand(3);
   }
-  return { goal: s.ai.hunt, arrive: 2.4 };
+  because(s, 'star-toward-them'); return { goal: s.ai.hunt, arrive: 2.4 };
 }
 function ctfGoal(s) {
   const side = s.army.side, mine = W.flags[side], theirs = W.flags[1 - side]; s.ai.cmd.tuck = true;
-  if (theirs.carrier === s) return { goal: mine.home, arrive: 0.3 };
+  if (theirs.carrier === s) return because(s, 'flag-home') && { goal: mine.home, arrive: 0.3 };
   const defender = s.idx % 3 === 2;
-  if (mine.state === 'carried' && (defender || mine.carrier.pos.distanceTo(s.pos) < 30)) { const c = mine.carrier; return { goal: c.pos.clone().addScaledVector(c.vel, 0.6), arrive: 0.3 }; }
-  if (mine.state === 'loose' && (defender || mine.pos.distanceTo(s.pos) < 40)) return { goal: mine.pos.clone(), arrive: 0.2 };
+  if (mine.state === 'carried' && (defender || mine.carrier.pos.distanceTo(s.pos) < 30)) { const c = mine.carrier; because(s, 'stop-thief'); return { goal: c.pos.clone().addScaledVector(c.vel, 0.6), arrive: 0.3 }; }
+  if (mine.state === 'loose' && (defender || mine.pos.distanceTo(s.pos) < 40)) return because(s, 'our-flag-loose') && { goal: mine.pos.clone(), arrive: 0.2 };
   if (!defender) {
-    if (theirs.state === 'carried') { const c = theirs.carrier, k = s.idx; return { goal: c.pos.clone().add(V3((k % 2 ? 1 : -1) * 4, (k % 3 - 1) * 4, 0)), arrive: 3 }; } // escort
-    if (s.ai.target && s.contact && s.ai.target.pos.distanceTo(s.pos) < 20 && rand() < 0.5) return { goal: s.pos.clone(), arrive: 99 };
-    return { goal: theirs.pos.clone(), arrive: 0.2 };
+    if (theirs.state === 'carried') { const c = theirs.carrier, k = s.idx; because(s, 'escort'); return { goal: c.pos.clone().add(V3((k % 2 ? 1 : -1) * 4, (k % 3 - 1) * 4, 0)), arrive: 3 }; } // escort
+    if (s.ai.target && s.contact && s.ai.target.pos.distanceTo(s.pos) < 20 && rand() < 0.5) return because(s, 'firefight') && { goal: s.pos.clone(), arrive: 99 };
+    because(s, 'take-flag'); return { goal: theirs.pos.clone(), arrive: 0.2 };
   }
-  const st = nearestStar(_v.copy(mine.home).setZ(mine.home.z * 0.7)) || W.cover[0];
+  because(s, 'guard-flag'); const st = nearestStar(_v.copy(mine.home).setZ(mine.home.z * 0.7)) || W.cover[0];
   return { goal: coverPointForStar(st, enemyGateZ(side), s.idx), arrive: 2.2 };
 }
 // the six faces of the fort, a slot each; a frozen teammate close by and no Drifter on top of them: go thaw them
@@ -748,9 +754,9 @@ function survivorGoal(s) {
   let mate = null, md = 35 * 35; for (const m of s.army.soldiers) if (m !== s && m.outT != null) { const d2 = m.pos.distanceToSquared(s.pos); if (d2 < md) { md = d2; mate = m; } }
   if (mate) {
     if (md < REVIVE_REACH * REVIVE_REACH) { const o = bodyInReach(s); if (s.ai.cmd.grab || !o || o.full) s.ai.helpT = W.time + 0.5; } // holding on beside them is what thaws them
-    const z = nearestFoe(mate, 10); if (!z) return { goal: mate.pos.clone(), arrive: 1.6 };
+    const z = nearestFoe(mate, 10); if (!z) return because(s, 'thaw-mate') && { goal: mate.pos.clone(), arrive: 1.6 };
   }
-  return { goal: fortPoint(W.stars[0], s.idx), arrive: 2.2 };
+  because(s, 'hold-fort'); return { goal: fortPoint(W.stars[0], s.idx), arrive: 2.2 };
 }
 
 // a bot's clinch on a live enemy. Weightless, a cut from a grip only reels the body it holds (blade.js, ARC.fly): the cut that once ended a clinch no longer does, and a held enemy that shoves off is caught again by the hand still closed.
@@ -787,9 +793,9 @@ function handToHand(s) {
 // blades only: there is nothing to do but close, and the unarmed go for the nearest blade first, loose or on a frozen body
 function meleeGoal(s) {
   s.ai.cmd.tuck = true;
-  if (!s.blade) { let best = null, bd = Infinity; for (const b of W.blades) { if (b.state === 'fly') continue; const d = b.pos.distanceToSquared(s.pos); if (d < bd) { bd = d; best = b; } } const o = armedBody(s, best ? Math.sqrt(bd) : Infinity); if (o) best = o; if (best) return { goal: best.pos.clone(), arrive: 0.5 }; }
+  if (!s.blade) { let best = null, bd = Infinity; for (const b of W.blades) { if (b.state === 'fly') continue; const d = b.pos.distanceToSquared(s.pos); if (d < bd) { bd = d; best = b; } } const o = armedBody(s, best ? Math.sqrt(bd) : Infinity); if (o) best = o; if (best) return because(s, 'find-blade') && { goal: best.pos.clone(), arrive: 0.5 }; }
   const t = nearestFoe(s); if (!t) return null; const d = t.pos.distanceTo(s.pos);
-  return { goal: t.pos.clone().addScaledVector(t.vel, d / 9), arrive: 0.3 };
+  because(s, 'close-in'); return { goal: t.pos.clone().addScaledVector(t.vel, d / 9), arrive: 0.3 };
 }
 // anywhere else, only an armed body close by and in sight is worth the detour
 function lootGoal(s) {
@@ -876,6 +882,8 @@ function toCrate(s) {
   if (s.contact && s.contact.n.z * -f > 0.9 && Math.abs(s.pos.z - goal.z) < 1) { const d = s.pos.distanceTo(goal); if (d <= s.ai.arrive) noMove(c); else crawlOn(s, _cg.subVectors(goal, s.pos).divideScalar(d)); return true; } // on its own gate wall: along it
   seek(s, goal, s.ai.arrive); return true;
 }
+// how much slower or quicker an army shoots for a level of its own (createWorld's minds); one with none shoots as it always has
+const paceOf = a => (a.level ? a.level.enemyReact : 1);
 function brain(s, dt) {
   const c = s.ai.cmd;
   s.ai.cd -= dt;
@@ -907,20 +915,20 @@ function brain(s, dt) {
   if (s.ai.target) s.ai.sawT = W.time;
   faceBody(s); // (first: a crawl below goes by where this looks)
   const t = armed && s.ai.target;
-  if (s.mount == null && toCrate(s)) return;
-  if (W.guns && gunner(s)) return;
+  if (s.mount == null && toCrate(s)) { because(s, 'rearm'); return; }
+  if (W.guns && gunner(s)) { because(s, 'machine-gun'); return; }
   if (t) {
     t.lastSeen = W.time;
     const urgent = s.army.commander === 'ai' && Math.abs(t.pos.z - GATE_Z[s.army.side]) < 12; // someone on our gate: fire as fast as aiming allows
     if (lob(s, t)) { /* a grenade is on its way to the hand, or out of it */ }
     else if (!bladeWork(s, t) && s.ai.cd <= 0 && s.hand && (s.hand === firearmOf(W, s) || (W.star === s.id && s.hand === 'gun')) && !c.swap && s.staggerT <= W.time && aiAim(s, t, c))
-      s.ai.cd = W.star === s.id ? (s.hand === 'gun' ? 0 : (s.ai.perchShots = (s.ai.perchShots || 0) + 1, STAR.cd[0] + rand(STAR.cd[1]))) : (W.arena ? (TUNE.arenaCd[0] + rand(TUNE.arenaCd[1])) * (W.sv ? 0.55 : 1) : s.army.side === 0 ? TUNE.ourCd[0] + rand(TUNE.ourCd[1]) : s.army.reaction * W.diff.enemyReact * (1.8 + rand(1.4))) * (urgent ? 0.45 : 1);
+      s.ai.cd = W.star === s.id ? (s.hand === 'gun' ? 0 : (s.ai.perchShots = (s.ai.perchShots || 0) + 1, STAR.cd[0] + rand(STAR.cd[1]))) : (W.arena ? (TUNE.arenaCd[0] + rand(TUNE.arenaCd[1])) * (W.sv ? 0.55 : 1) * paceOf(s.army) : s.army.side === 0 && s.army.commander !== 'ai' ? (TUNE.ourCd[0] + rand(TUNE.ourCd[1])) * paceOf(s.army) : s.army.reaction * (s.army.level ? s.army.level.enemyReact : W.diff.enemyReact) * (1.8 + rand(1.4))) * (urgent ? 0.45 : 1);
   }
-  if (handToHand(s) || s.block) { if (!s.grab) c.grab = false; return; }
-  const spoil = lootGoal(s); if (spoil) { s.ai.goal = spoil.goal; s.ai.arrive = spoil.arrive; seek(s, spoil.goal, spoil.arrive); return; }
+  if (handToHand(s) || s.block) { because(s, s.block ? 'in-block' : 'held'); if (!s.grab) c.grab = false; return; }
+  const spoil = lootGoal(s); if (spoil) { because(s, 'fetch-blade'); s.ai.goal = spoil.goal; s.ai.arrive = spoil.arrive; seek(s, spoil.goal, spoil.arrive); return; }
   // movement
-  const g = armsOf(W, s) === 'blades' && W.arena !== 'ctf' ? meleeGoal(s) : W.arena ? arenaGoal(s) : W.star === s.id ? starGoal(s) : s.army.commander === 'human' ? toonGoal(s) : aiArmyGoal(s);
-  if (g) { const via = W.arena ? null : viaGap(s.pos, g.goal, s.toon, s.army.commander === 'ai' ? s.army : null); if (via) { g.goal = via.clone(); g.arrive = 0; } s.ai.goal = g.goal; s.ai.arrive = g.arrive; s.ai.on = g.star || null; seek(s, g.goal, g.arrive); } else { s.ai.goal = null; if (!s.grab) c.grab = false; }
+  const g = armsOf(W, s) === 'blades' && W.arena !== 'ctf' ? meleeGoal(s) : W.arena ? arenaGoal(s) : W.star === s.id ? (because(s, 'the-star'), starGoal(s)) : s.army.commander === 'human' ? toonGoal(s) : aiArmyGoal(s);
+  if (g) { const via = W.arena ? null : viaGap(s.pos, g.goal, s.toon, s.army.commander === 'ai' ? s.army : null); if (via) { g.goal = via.clone(); g.arrive = 0; } s.ai.goal = g.goal; s.ai.arrive = g.arrive; s.ai.on = g.star || null; seek(s, g.goal, g.arrive); } else { because(s, 'nothing'); s.ai.goal = null; if (!s.grab) c.grab = false; }
 }
 function think(s, dt) {
   const c = s.ai.cmd;
