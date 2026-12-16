@@ -410,6 +410,7 @@ export const WORDS = {
   },
   hints: {
     letGo: all(() => `${kbd('push')} let go`),
+    kneesUp: all(() => `Knees up: ${kbd('tuck')} to unfold, then ${kbd('push')}`),
     blockLead: all(a => a.contact ? `${kbd('push')} launch the block` : 'Any order breaks the block'),
     blockRank: all(() => `${kbd('grab')} let go`),
     swing: all(() => `${kbd('grab')} release · ${kbd('push')} kick off`),
