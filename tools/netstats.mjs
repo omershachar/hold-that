@@ -44,10 +44,11 @@ async function measure(port, battle) {
     snapshotBytes: Math.round((a.raw - raw0) / snaps), snapshotOnWire: Math.round(down / (snaps / sec)), cpuPercent: (cpu.user + cpu.system) / 1e4 / sec };
 }
 
-// the page itself: what a first visit downloads. After that the service worker serves it from the browser
+// the page itself: what a first visit downloads. After that the service worker serves it from the browser. Voice orders' recogniser (dist/voice, the worker, the WebAssembly) comes only when a player turns voice on, so it is not counted
+const voiceFile = p => /(^|\/)voice\//.test(path.relative(path.join(ROOT, 'dist'), p).replaceAll(path.sep, '/') + '/') || /voiceworker-[\w-]+\.js$|\.wasm$/.test(p);
 function page() {
   const dist = path.join(ROOT, 'dist'); let files = 0, bytes = 0, gz = 0;
-  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else { const b = fs.readFileSync(p); files++; bytes += b.length; gz += zlib.gzipSync(b).length; } } };
+  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (voiceFile(p)) continue; else if (e.isDirectory()) walk(p); else { const b = fs.readFileSync(p); files++; bytes += b.length; gz += zlib.gzipSync(b).length; } } };
   try { walk(dist); } catch { return null; }
   return { files, mb: bytes / 1e6, gzipMb: gz / 1e6 };
 }
