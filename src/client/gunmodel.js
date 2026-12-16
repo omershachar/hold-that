@@ -11,6 +11,9 @@ import col2 from './models/guns2-basecolor.webp?url'; import nor2 from './models
 const FILES = { gun: [rifleUrl, col1, nor1, orm1], m24: [sniperUrl, col2, nor2, orm2] };
 // how bright the paint and the room's reflection on it are: a gun is read against a dark room
 const LOOK = { paint: 0.7, reflect: 0.6 };
+import nadeUrl from './models/grenade.glb?url';
+// the grenade, from the same kit: one shape with its colours in its points (tools/prop-bake.py)
+export async function loadGrenade() { const f = await new GLTFLoader().loadAsync(nadeUrl); let geo = null; f.scene.traverse(m => { if (m.isMesh) geo = m.geometry; }); return geo; }
 export async function loadGuns(renderer) {
   const pm = new THREE.PMREMGenerator(renderer), env = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose(); const tl = new THREE.TextureLoader(), gl = new GLTFLoader();
   const tex = async (url, srgb) => { const t = await tl.loadAsync(url); t.flipY = false; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; }, out = {};
