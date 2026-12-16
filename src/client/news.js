@@ -3,6 +3,12 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.34.0', date: '2026-12-16', items: [
+    'Hold the right button to aim down the rifle\'s sights. A quick tap still draws the blade and cuts.',
+    'Weapons move in your hands: one goes down, the next comes up and settles. A shot cuts the draw short.',
+    'Every shot kicks, the M24 hardest. The weapon hangs back when you push off and tilts when you fly fast.',
+    'A thrown grenade leaves your hand.',
+  ] },
   { v: '0.33.0', date: '2026-12-16', items: [
     'New guns: a real rifle and a real sniper, with a round counter on the gun and a lit window in the magazine.',
     'You see the magazine change, in your own hands and on every other soldier. It takes its time, so pick your moment.',

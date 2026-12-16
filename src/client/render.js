@@ -916,6 +916,7 @@ export function swayViewModel(x, y, z, rx, ry, rz) { vmRig.position.set(x, y, z)
 export const vmGun = new THREE.Group(); vmGun.name = 'vmGun'; // (by name: the browser checks find it, wherever the rig puts it)
 export const vmLamp = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.02), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 1.4, 2.0) }));
 // what the right glove holds, all on vmGun (main.js moves it): the flash gun (vmFlash), the M24 (vmRifle) or a grenade (vmNade). updateViewModel shows the one in hand
+const vmCounter = []; // the rifle's counter, out of the sight's way while you aim
 const vmFlash = new THREE.Group(), vmRifle = new THREE.Group(), vmNade = new THREE.Group(), vmBolt = new THREE.Group();
 let vmNadeOne = null; // (the one grenade in the fist, without the clip: what a loose grenade is drawn as)
 /* magazines: a dark box with a lit window down each side that shows how many rounds are in it, as high as it is full; amber when few are left, a dull red edge when none are. MAG: for each firearm its width,
@@ -981,7 +982,7 @@ const NADE_LAMP = new THREE.Color(0.75, 1.9, 2.6), vmNadeLamp = new THREE.Mesh(n
   // the counter: a small lit screen on the back of the receiver, facing your eye; on the M24 on a bracket beside the scope
   for (const [k, parent, w, h, x, y, z, rx] of [['gun', vmFlash, 0.066, 0.05, 0, 0.094, 0.03, -0.25], ['m24', vmRifle, 0.066, 0.05, -0.058, 0.045, 0.02, -0.15]]) {
     const back = new THREE.Mesh(new THREE.BoxGeometry(w + 0.01, h + 0.01, 0.012), dark); back.position.set(x, y, z - 0.0065); back.rotation.x = rx; back.name = 'count'; parent.add(back);
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), vmCountMat); face.position.set(x, y, z + 0.001); face.rotation.x = rx; face.name = 'count'; parent.add(face); }
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), vmCountMat); face.position.set(x, y, z + 0.001); face.rotation.x = rx; face.name = 'count'; parent.add(face); if (k === 'gun') vmCounter.push([back, back.position.clone()], [face, face.position.clone()]); }
   vmRifle.visible = vmNade.visible = false; vmGun.add(vmFlash, vmRifle, vmNade);
   vmGun.position.set(0.3, -0.27, -0.55); vmGun.rotation.set(0.05, -0.08, 0); vmGun.scale.setScalar(0.75); vmTurn.add(vmGun); vmMove.add(vmTurn); vmRig.add(vmMove);
 }
@@ -1085,6 +1086,7 @@ const VM_LONG = { ...VM_TWIN_SHORT, p: V3(-0.36, -0.42, -0.58), r: V3(0.1, 0.12,
 const _rp = V3(), _rr = V3();
 // o.draw: the draw at the start of a battle (drawin.js), or null at every other time: the hands swing up from under the view about your eye, the gun canted, its sight dark and then flashing, a blade lighting along its length
 let vmDrawn = false;
+const VM_SIGHT = V3(0, -0.108 * 0.75, -0.4); // where the rifle's grip goes for its sight line (0.108 up, the middle of the sight's window, in its own units, at 0.75 of their size) to be the middle of the view
 export function updateViewModel(o, dt) {
   const now = performance.now(), t = now / 1000, k = 1 - Math.exp(-dt * 14), dr = o.draw || null;
   if (vmWatchWas.on) { vmWatchWas.on = false; vmLeft.position.copy(vmWatchWas.p); vmLeft.quaternion.copy(vmWatchWas.q); vmSleeves[0].scale.z = vmWatchWas.s; vmSleeves[0].position.z = vmWatchWas.z; }
@@ -1141,7 +1143,11 @@ export function updateViewModel(o, dt) {
   const inHand = o.stowed ? null : o.hand, had = mover.shown; if (!o.move || dr || o.frozen || o.zombie || o.out) mover.reset(inHand); else mover.step(dt, inHand, o.move);
   const hand = mover.shown || o.hand, mv = mover.out; if (!o.move || dr || o.frozen || o.zombie || o.out) mv.fill(0);
   if (mover.shown === 'blade' && had !== 'blade' && o.move && !o.arc && us >= 1) { vmLeft.position.y -= 0.3; vmLeft.rotation.x += 0.9; } // the knife comes up from below as the gun goes away: the hand's own easing brings it
-  { const g = vmGun.position; _me.set(mv[3], mv[4], mv[5]); vmMove.quaternion.setFromEuler(_me); vmMove.position.copy(g).applyQuaternion(vmMove.quaternion).negate().add(g); vmMove.position.x += mv[0]; vmMove.position.y += mv[1]; vmMove.position.z += mv[2]; }
+  // the sights at your eye (o.aim): the weapon's own lean is taken out and its sight line put on the middle of the view
+  const aim = hand === 'gun' && !mover.phase ? (o.aim || 0) : 0, am = aim * aim * (3 - 2 * aim);
+  { const g = vmGun.position; _me.set(mv[3] * (1 - 0.5 * am), mv[4], mv[5]); vmMove.quaternion.setFromEuler(_me); if (am > 0) { vmMove.quaternion.multiply(_mq2.identity().slerp(_mgq.copy(vmGun.quaternion).invert(), am)); mv[0] += (VM_SIGHT.x - g.x) * am; mv[1] += (VM_SIGHT.y - g.y) * am; mv[2] += (VM_SIGHT.z - g.z) * am; }
+    vmMove.position.copy(g).applyQuaternion(vmMove.quaternion).negate().add(g); vmMove.position.x += mv[0]; vmMove.position.y += mv[1]; vmMove.position.z += mv[2]; }
+  for (const [m, at] of vmCounter) m.position.set(at.x - 0.085 * am, at.y - 0.045 * am, at.z);
   vmGun.visible = !o.zombie && !o.out && !o.frozen && !o.scoped && (hand === 'gun' || hand === 'm24' || hand === 'grenade');
   vmFlash.visible = hand === 'gun'; vmRifle.visible = hand === 'm24'; vmNade.visible = hand === 'grenade'; vmNadeOne.visible = !mover.let;
   if (vmRifle.visible) { const w = 1 - (o.bolt || 0), lift = w <= 0 || w >= 1 ? 0 : Math.min(1, w / 0.15, (1 - w) / 0.15), back = w < 0.2 || w > 0.8 ? 0 : Math.sin(Math.PI * (w - 0.2) / 0.6); vmBolt.rotation.z = lift * 1.1; vmBolt.position.z = vmBoltZ + back * 0.1; }
