@@ -3,7 +3,8 @@
 import { codeIndex } from './reasons.js';
 
 export const EVERY = 6; // ticks between two frames
-export const F = 6, I = 6; // numbers a soldier takes in a frame: f = x y z and its goal's x y z; i = state, target, why, aimWhy, star held, moves made by chance so far
+// numbers a soldier takes in a frame. f: x y z and the x y z of its goal. i: state, target, why, aimWhy, star held, moves made by chance so far
+export const F = 6, I = 6;
 export const FULL = 1, OUT = 2, LEGS = 4, ARMS = 8, HOLDS = 16, AWAY = 32, COIL = 64, BLOCK = 128, HASGOAL = 256;
 const NONE = -1, r1 = x => Math.round(x * 10) / 10;
 
