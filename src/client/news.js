@@ -5,6 +5,9 @@
 export const NEWS = [
   { v: '0.35.0', date: '2026-12-16', items: [
     'The watch does more. Tap the mouse wheel: the map is on your wrist, the wheel goes through its apps, a click picks.',
+    'Talk to the watch. Hold the mouse wheel, say it, let go: "two hold that star", "map off", "play duel", "music down". It answers on its face.',
+    'Everything on the watch can be said. It is heard on your own computer and sent nowhere. The first time, it asks to be turned on.',
+    'Notes to us moved: hold F5 and talk, or Tell us on the watch.',
     'Give orders, change the game, the look and the sound from the watch, with the battle still going on.',
     'The watch is in the menus too. Press the wheel anywhere, or tap the small watch on the title: the same apps, at your pointer.',
     'Go to, on the watch, opens any screen from any other.',
