@@ -6,7 +6,9 @@ import { clamp } from '../sim/constants.js';
 const smooth = t => { const u = clamp(t, 0, 1); return u * u * (3 - 2 * u); };
 // seconds: raise the gun comes up in, pull the old magazine slides out in, away the hand takes it to the belt in, fetch the new one comes up from the belt in, push it goes home in, jolt the gun kicks for.
 // span: the seconds between out and in these were made for (the gun's, kept): a longer change stretches them
-export const CHANGE = { raise: 0.28, pull: 0.18, away: 0.38, fetch: 0.48, push: 0.16, jolt: 0.24, span: 1.4 };
+// These are what a player's eye has to read: the magazine sliding out, the hand carrying it off, the new one coming up, the push home. Each is long enough to see at 60 frames a second (the slide
+// out and the push home were 11 and 10 frames, which reads as a blink), and the time between the rules' stages is spent on them, so the change still takes what the rules say
+export const CHANGE = { raise: 0.34, pull: 0.26, away: 0.34, fetch: 0.5, push: 0.2, jolt: 0.24, span: 1.4, dropFetch: 0.55 };
 export const newPose = () => ({ gun: 0, hand: 0, belt: 1, slide: 0, held: null, seated: true, flick: 0, jolt: 0, light: 1 });
 /* at: seconds into the change (changeAt), or null when there is none. C: its plan. drop: the old one is let go. from: the second it started at (a change that found no magazine in the gun starts where one is out).
    out: gun 0 to 1, how far it is up and turned to show its magazine well; hand 0 to 1, how far the left hand has left what it did for this; belt 0 at the well, 1 at the belt; slide 0 home in the gun,
@@ -14,7 +16,7 @@ export const newPose = () => ({ gun: 0, hand: 0, belt: 1, slide: 0, held: null, 
    going home; light 0 to 1, how much of the new count the gun has lit */
 export function changePose(at, C, drop, from = 0, out = newPose()) {
   if (at == null || !C) return Object.assign(out, { gun: 0, hand: 0, belt: 1, slide: 0, held: null, seated: true, flick: 0, jolt: 0, light: 1 });
-  const k = Math.max(0.7, Math.min(1.4, (C.in - C.out) / CHANGE.span)), pull = CHANGE.pull * k, away = CHANGE.away * k, fetch = CHANGE.fetch * k, push = CHANGE.push, since = at - from;
+  const gap = C.in - C.out, k = Math.max(0.7, Math.min(1.4, gap / CHANGE.span)), pull = CHANGE.pull * k, away = CHANGE.away * k, fetch = drop ? gap * CHANGE.dropFetch : CHANGE.fetch * k, push = CHANGE.push, since = at - from;
   const up = smooth(since / Math.min(CHANGE.raise, Math.max(0.12, C.out - from > 0 ? C.out - from : CHANGE.raise))), bring = C.in - push - fetch;
   out.gun = up * (1 - smooth((at - C.in - 0.1) / Math.max(0.15, C.t - C.in - 0.1))); out.hand = up * (1 - smooth((at - C.in - 0.06) / 0.28));
   out.seated = at < C.out || at >= C.in; out.held = null; out.slide = 0; out.belt = drop || from > 0 ? 1 : 0;
