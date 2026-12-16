@@ -1,5 +1,8 @@
 // Client: screens and battle flow, input -> per-tick commands, sim events -> sound/particles/HUD, camera.
 // The rules live in ../sim; this file only reads the world and sends commands to it.
+import { SUITS } from './bodies.js';
+import { cleanWardrobe, suitFor } from './wardrobe.js';
+import { dressRoom } from './dressroom.js';
 import { SHIELD, shielding } from './rig.js';
 import * as THREE from 'three';
 import '@fontsource/big-shoulders-display/500';
@@ -130,6 +133,13 @@ const currentDef = () => battleDef(state.training ? 'train' : state.battle);
 // opts.online: { world, pilot } from the room server instead of a world of our own
 // a room a battle may be asked for by name: a development room (the Giants screen, the sandbox) or one of the menus' own (the title's Hull button)
 const roomOpt = m => Object.hasOwn(DEV_MAPS, m) || Object.hasOwn(MAPS, m);
+// the dressing room's choices on a world: its armies' colours and each soldier's suit, drawing only (nothing of the rules reads them)
+const ARMY_OWN = { ours: 0x4f9fd8, theirs: 0xc8431f }; let WARD = cleanWardrobe(SET.wardrobe);
+function dressAll() {
+  const side = myPilot != null && world.pilots && world.pilots[myPilot] ? mySide() : 0;
+  for (const a of world.armies) { if (a.zombie || a.name === 'The Drift' || a.name === 'Targets') continue; const k = a.side === side ? 'ours' : 'theirs'; if (WARD[k].color != null) a.color = WARD[k].color;
+    for (const s of a.soldiers) s.suit = suitFor(WARD, SET.suit, k, s.toon, s.idx, s.pilot != null && s.pilot === myPilot && !state.attract); }
+}
 function startBattle(n, opts = {}) {
   if (state.mode === 'tell') closeTell(); // a battle begun over the form (the test room's keys): its microphone goes off with it
   lkStop(); // a replay of the last battle's last freeze gives its world back first
@@ -162,7 +172,7 @@ function startBattle(n, opts = {}) {
   REEL.on = !!opts.attract && !!opts.world && Number.isInteger(opts.reel); REEL.next = null; REEL.shot = null; if (REEL.on) { REEL.i = opts.reel; REEL.start = world.tick; REEL.rig.fresh = true; } else reelLensOff();
   TP.battle(); // the tuning: this battle's numbers if it may be tuned, else the rules' own
   lkBegin(opts);
-  clearFx(); armyColors.clear(); setRoom(world.map, world.training ? V3(6, 12, 30) : null); setHurtLook(world.gravity > 0); document.body.classList.toggle('grav', world.gravity > 0); setStars(world.stars, world.giants); setVents(world.vents);
+  if (!SBX.scene) dressAll(); clearFx(); armyColors.clear(); setRoom(world.map, world.training ? V3(6, 12, 30) : null); setHurtLook(world.gravity > 0); document.body.classList.toggle('grav', world.gravity > 0); setStars(world.stars, world.giants); setVents(world.vents);
   const def = currentDef(), side = mySide(); setSide(side);
   const foes = world.armies.filter(a => a.side !== side);
   setGateColor(1 - side, foes[0] ? foes[0].color : 0xc8431f); setGateColor(side, ourArmy().color); kneeMat.color.copy(suitColor(ourArmy())); vmSleeveMat.color.copy(suitColor(ourArmy()));
@@ -173,7 +183,7 @@ function startBattle(n, opts = {}) {
   $('armyName').textContent = ourArmy().name;
   // the HUD's "ours" and "enemy" colours follow the armies this player is actually in and against
   const css = c => '#' + c.toString(16).padStart(6, '0'), hud = $('hud').style;
-  if (state.online || world.arena) { hud.setProperty('--ours', css(ourArmy().color)); hud.setProperty('--enemy', css(foes[0] ? foes[0].color : 0xc8431f)); } else { hud.removeProperty('--ours'); hud.removeProperty('--enemy'); }
+  if (state.online || world.arena || WARD.ours.color != null || WARD.theirs.color != null) { hud.setProperty('--ours', css(ourArmy().color)); hud.setProperty('--enemy', css(foes[0] ? foes[0].color : 0xc8431f)); } else { hud.removeProperty('--ours'); hud.removeProperty('--enemy'); }
   $('cratemark').style.setProperty('--ours', css(ourArmy().color)); // (the crate's marker is outside the HUD: it takes your side's colour here, as your crate does)
   faceRoom();
   P.pitch = 0; P.setDown = null; P.rHeld = null; P.tucked = false; P.lookAcc = 0; P.crawled = 0; P.setDowns = 0; P.charge = null;
@@ -181,7 +191,7 @@ function startBattle(n, opts = {}) {
   P.drawT = null; P.bladeHold = null; P.scope = false; P.scopeK = 0; P.boltT = -1e9; $('scope').hidden = true; $('bolt').classList.remove('on'); P.pendingGuard = false; P.pendingSlash = P.pendingThrow = P.pendingSwap = false; P.slashT = P.throwT = 0; P.pendingStow = false; P.pendingUse = P.pendingLast = false; P.pendingSlot = 0; P.pendingNade = false; P.nadeBack = null; P.atCrate = false; P.armsAt = null; P.pendingLine = 0; P.lineSide = 0; P.markT = 0; P.lineAim = null; P.markS = null; $('cross').classList.remove('line');
   feed.innerHTML = ''; $('killfeed').innerHTML = ''; CALLOUTS.reset(); OUTS.reset(); DB.T = makeTally(); DB.done = null; hideCallout(); airOff();
   $('cEnemyName').textContent = foes.length > 1 ? 'Enemy' : foes[0].short; $('cOursName').textContent = ourArmy().short;
-  renderToons(); updateOrdersUI();
+  renderToons(); updateOrdersUI(false);
   Audio.far(state.attract);
   if (state.attract) { state.mode = 'attract'; Music.setMode('title'); return; }
   state.mode = 'intro'; state.intro = { t: 0, dur: opts.noIntro ? 0.01 : state.first ? FIRST_INTRO : state.training ? 2.4 : 3.4 }; // (noIntro: the drill the first flight ends in starts with no card)
@@ -211,6 +221,8 @@ const matchSetup = n => ({ ...(magsOf(SET.mags) && n !== 'train' && n !== 'range
 const swingOn = () => !!world && (world.swing || TUNE.swing > 0), styleMine = () => !!world && world.swing === true;
 function cycleStyle() { if (state.mode !== 'play' || state.paused || !me() || !styleMine()) return; SET.style = nextStyle(SET.style); saveSettings(); Audio.click(); log(say(WORDS.styleSet, { style: SET.style })); }
 { const m = new URLSearchParams(location.search).get('map'); if (Object.hasOwn(MAPS, m)) { SET.map = m; saveSettings(); } }
+// ?suit=trooper: try a suit by its link
+{ const u = new URLSearchParams(location.search).get('suit'); if (u === 'kit' || Object.hasOwn(SUITS, u)) { SET.suit = u; saveSettings(); } }
 // your own sleeves and knees, in the suit the room's soldiers wear
 const _suitC = new THREE.Color(), SUIT_SLATE = new THREE.Color(0x667a8e);
 const suitColor = a => { _suitC.setHex(a.color); return world.round ? _suitC.lerp(SUIT_SLATE, 0.68) : _suitC; };
@@ -743,13 +755,14 @@ function talkBadge(how, m) {
 /* the orders panel folds to one line (who they go to, what they were last told, the five keys) and opens while it is of use: a squad picked, an order given, the talk key held, the first seconds of a battle.
    Always open by a setting, while the mouse is free to press it, and on a phone, where a button opens it */
 const ORD = { until: 0, w: null };
-function ordersOpen(secs = 4) { ORD.until = Math.max(ORD.until, performance.now() + secs * 1000); }
+// (peek: an order being given, which shows the panel even where the layout hides it: the default does, and an army is commanded through it)
+function ordersOpen(secs = 4, peek = true) { ORD.until = Math.max(ORD.until, performance.now() + secs * 1000); if (peek) ORD.peek = Math.max(ORD.peek || 0, performance.now() + secs * 1000); }
 function updateOrdersFold() {
-  const o = $('orders'), w = ourArmy(); if (ORD.w !== world) { ORD.w = world; ordersOpen(10); }
-  const open = isTouch || !!SET.ordersOpen || DICT.open || TALK.on || !document.pointerLockElement && !input.pad && !P.dragLook || performance.now() < ORD.until; o.classList.toggle('folded', !open); if (open) return;
+  const o = $('orders'), w = ourArmy(); if (ORD.w !== world) { ORD.w = world; ordersOpen(10, false); ORD.peek = 0; }
+  const open = isTouch || !!SET.ordersOpen || DICT.open || TALK.on || !document.pointerLockElement && !input.pad && !P.dragLook || performance.now() < ORD.until; o.classList.toggle('folded', !open); o.classList.toggle('peek', DICT.open || TALK.on || performance.now() < ORD.peek); if (open) return;
   const kinds = [...new Set((P.selected === 'all' ? w.orders : [w.orders[P.selected]]).map(x => x && x.kind))], k = kinds.length === 1 && kinds[0] ? ORDER_NAMES[kinds[0]] : ''; txt($('ordersNow'), k || WORDS.hud.ordersNone);
 }
-function updateOrdersUI() { ordersOpen();
+function updateOrdersUI(peek = true) { ordersOpen(4, peek);
   if (!world) return; const o = ourArmy().orders;
   const kinds = new Set((P.selected === 'all' ? o : [o[P.selected]]).map(x => x && x.kind));
   for (const b of $('orders').querySelectorAll('button[data-order]')) b.classList.toggle('on', kinds.size === 1 && kinds.has(b.dataset.order));
@@ -899,7 +912,7 @@ function handleEvents() {
       case 'corner': setCornerLit(1 - e.side, e.i, e.on); if (e.loud && live && e.side === mySide()) { Audio.chime(e.i); frostBurst(V3().fromArray(e.at).setZ(e.at[2] - Math.sign(e.at[2]) * 0.5), 20); } break;
       case 'armed': if (e.armed && live && e.side === mySide()) Audio.chime(5); break;
       case 'log': if (live && (e.side == null || e.side === mySide()) && (e.pilot == null || e.pilot === myPilot)) log(e.text, e.cls); break;
-      case 'order': if (live && e.side === mySide()) { if (e.pilot === myPilot) Audio.radio(3); renderToons(); updateOrdersUI(); } break;
+      case 'order': if (live && e.side === mySide()) { if (e.pilot === myPilot) Audio.radio(3); renderToons(); updateOrdersUI(e.pilot === myPilot); } break;
       case 'deny': if (live && e.pilot === myPilot) flashStatus(e.why); break;
       case 'arms': if (live && e.pilot === myPilot) log(say(WORDS.arm.now, { carry: LOADOUTS[e.arms].name }), 'gold'); break;
       case 'armsNext': if (live && e.pilot === myPilot) log(say(WORDS.arm.next, { carry: LOADOUTS[e.arms].name })); break;
@@ -1091,6 +1104,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'Escape' && state.mode === 'news') { closeNews(); return; }
   if (e.code === 'Escape' && state.mode === 'giants') { if (GI.over) keepFighting(); else closeGiants(); return; } // over a fight still going, Esc goes back into it
   if (e.code === 'Escape' && state.mode === 'modes') { closeModes(); return; }
+  if (e.code === 'Escape' && state.mode === 'dress') { closeDress(); return; }
   // the arrows walk the main menu and Modes as the d-pad does; Enter and Space press the lit button on their own
   if (MENU_ARROWS[e.code] && (state.mode === 'title' || state.mode === 'modes') && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); menuArrow(...MENU_ARROWS[e.code]); return; }
   if (state.mode === 'intro') { skipIntro(); return; }
@@ -1427,12 +1441,16 @@ function groundLayer() {
   g.strokeStyle = '#8fa3b1'; g.lineWidth = Math.max(2, 2 * k * half / 150); g.strokeRect((half - HX) * k, 0, 2 * HX * k, LAYER_PX); // the map's edge
   return Object.assign(worldLayer, { stars: world.stars, c, half });
 }
+// (MAPF: the map's still layer and gradient (tacmap.js drawMap); when the last frames average over 20 ms the map is drawn every second frame, the view first)
+const MAPF = { cache: {}, at: 0, avg: 16.7, odd: false };
 function updateMap() {
-  if ($('mapbox').hidden || !mapShown) return; const s = mySoldier(); if (!s) return; viewAxes();
+  if ($('mapbox').hidden || !mapShown) return; const s = mySoldier(); if (!s) return;
+  const t = performance.now(), dt = MAPF.at ? Math.min(t - MAPF.at, 200) : 16.7; MAPF.at = t; MAPF.avg += (dt - MAPF.avg) * 0.1; MAPF.odd = !MAPF.odd; if (MAPF.avg > 20 && MAPF.odd) return;
+  viewAxes();
   const grav = gravOn(), foe = world.armies.find(a => a.side !== mySide()), mop = ourArmy().mopUp, noGates = world.flags || world.sv || (world.arena && grav);
   drawMap(mapG, mapC.width, { world, me: s, side: mySide(), look: CMP.look, right: CMP.right, up: CMP.up, turn: !!SET.mapTurn, range: SET.mapRange, half: world.round ? SPHERE_R : Math.max(HX, H), ball: SPHERE_R, hy: HY, round: !!world.round, grav,
     fov: 2 * Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect), layer: grav ? groundLayer() : null, legs: grav ? '#f08a7c' : '#bfe4fa', mop: mop && isActive(mop.enemy) ? mop.enemy : null,
-    gates: noGates ? [] : [[ENEMY_GATE, '#' + (foe ? foe.color : 0xc8431f).toString(16).padStart(6, '0')], [OWN_GATE, '#' + ourArmy().color.toString(16).padStart(6, '0')]] });
+    gates: noGates ? [] : [[ENEMY_GATE, '#' + (foe ? foe.color : 0xc8431f).toString(16).padStart(6, '0')], [OWN_GATE, '#' + ourArmy().color.toString(16).padStart(6, '0')]] }, MAPF.cache);
   const k = say(WORDS.hud.mapRange, { range: RANGES.includes(SET.mapRange) ? SET.mapRange : 'mid' }); txt($('mapK'), k);
 }
 let mapShown = true; new ResizeObserver(l => { mapShown = l[0].contentRect.width > 0; }).observe(mapC);
@@ -2217,7 +2235,7 @@ function frame(now) {
   renderBlood(world, dt); goreVeil(s, dt);
   // (the battle behind a menu is nobody's own view: no hands and no weapon in front of the camera)
   viewModel.visible = !freecam && !state.watching && !state.attract && !LK.play && !(s && s.mount != null && !watchUp() && !wrist.up); speedFx(null); FX.wind = FX.pull = 0; // updateCamera sets them again for your own view
-  if (freecam) { reelLensOff(); camera.position.copy(freecam.p); camera.lookAt(freecam.t); camera.fov = 50; camera.updateProjectionMatrix(); }
+  if (freecam) { reelLensOff(); camera.position.copy(freecam.p); if (freecam.u) camera.up.copy(freecam.u); camera.lookAt(freecam.t); camera.up.set(0, 1, 0); camera.fov = 50; camera.updateProjectionMatrix(); }
   else if (state.mode === 'intro') introCamera(dt);
   else if (LK.play) lkCamera(dt);
   else if (state.mode === 'outro') outroCamera(dt);
@@ -2317,7 +2335,7 @@ function restartOnSpot() {
 const sceneRecording = () => sbxOn() && SBX.rec ? recording(SBX.scene, SBX.rec, sbxWorld(), stateHash) : null;
 
 /* ================= screens ================= */
-const screens = ['title', 'modes', 'pause', 'tell', 'end', 'settings', 'mp', 'giants', 'help', 'news', 'hudedit'];
+const screens = ['title', 'modes', 'dress', 'pause', 'tell', 'end', 'settings', 'mp', 'giants', 'help', 'news', 'hudedit'];
 // the title arrives with Play lit, so Enter, Space or the pad's A starts a battle; its menu rises in unless the motion setting is off
 function showOnly(id) {
   if (id !== 'hudedit' && document.body.classList.contains('hudedit')) { HUDED.close(); $('hud').hidden = hudWas; }
@@ -2367,6 +2385,11 @@ function playChosen() { Audio.init(); Audio.click(); const p = startPlan(MSEL, S
 // a player nothing says has flown gets the first flight from Play, once: five steps, then that fight
 function playFirst() { Audio.init(); Audio.click(); startBattle('train', { first: true }); lockMouse(); }
 $('startBtn').addEventListener('click', () => { if (flownNow()) playChosen(); else playFirst(); }); $('firstBtn').addEventListener('click', playFirst);
+const DRESS = dressRoom({ root: $('dress'), wardrobe: () => WARD, base: () => SET.suit, colors: ARMY_OWN, motion: () => !!SET.motion, click: () => { Audio.init(); Audio.click(); }, save: () => { SET.wardrobe = WARD; saveSettings(); },
+  done: () => { state.mode = 'title'; showOnly('title'); startBattle(0, { attract: true }); state.mode = 'title'; } });
+function openDress() { state.mode = 'dress'; showOnly('dress'); DRESS.open(); }
+function closeDress() { $('dressDone').click(); }
+$('dressBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openDress(); });
 function closeModes() { state.mode = 'title'; showOnly('title'); }
 $('modesBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openModes(); }); $('modesBack').addEventListener('click', () => { Audio.click(); closeModes(); });
 // Training opens in place: the Tutorial and Practice under it
@@ -2956,7 +2979,7 @@ window.__holdthat = {
   setManual(v) { manual = !!v; },
   subTick(u) { acc = clamp(+u || 0, 0, 0.999) * STEP; }, // with the clock held: draw the next frames `u` of a tick past the last one, as a real frame between two ticks is drawn (the sword lab measures there)
   forceFps(v) { fpsForced = v; }, // the frame rate auto quality judges, for a check on a machine that can't reach it
-  freecam(p, t) { freecam = p ? { p: V3(...p), t: V3(...t) } : null; },
+  freecam(p, t, u) { freecam = p ? { p: V3(...p), t: V3(...t), u: u ? V3(...u) : null } : null; },
   get wakeLock() { return wakeLock; }, camera, renderer, composer, beams, Music, Audio, stateHash: () => stateHash(world), get lastShot() { return lastShot; },
 };
 // a link that names a scene opens it, with the tuning numbers it names: #sandbox=forest&g=14, as the tuning panel's Copy link gives it

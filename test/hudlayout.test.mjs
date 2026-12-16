@@ -19,3 +19,10 @@ test('every ready layout names real panels with places that are already clean, a
   for (const id of PRESET_IDS) for (const [k, p] of Object.entries(PRESETS[id])) { assert.ok(PANELS.includes(k)); assert.deepEqual(cleanPlace(p), p); assert.ok(k !== 'rounds' || !p.off); }
   assert.deepEqual(placesOf({ preset: 'cockpit', own: null }), PRESETS.cockpit); assert.deepEqual(placesOf({ preset: 'cockpit', own: {} }), {});
 });
+
+test('the standard layout is the owner\'s: the map large low on the left, the rounds low on the right, no objective, suit, hits or orders; the corners are kept as a layout of their own', () => {
+  const S = PRESETS.standard; for (const id of ['left', 'suit', 'killfeed', 'orders']) assert.equal(S[id].off, 1, id);
+  assert.deepEqual([S.mapbox.ax, S.mapbox.ay], [0, 1]); assert.ok(S.mapbox.s > 1); assert.deepEqual([S.rounds.ax, S.rounds.ay], [1, 1]); assert.ok(!S.rounds.off);
+  for (const id of ['compass', 'gatehud', 'wstrip', 'feed']) assert.ok(!S[id], `${id} stays where style.css has it`);
+  assert.deepEqual(PRESETS.corners, {}); assert.deepEqual(placesOf(null), S); assert.deepEqual(placesOf({ preset: 'corners', own: null }), {});
+});

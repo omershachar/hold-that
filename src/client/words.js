@@ -42,7 +42,8 @@ export const WORDS = {
   // index.html names the entry (data-w="pause.resume") and carries the same words, for the moment before main.js fills it in. One action has one name on every screen:
   // Start, Back, Main menu, Play again, Resume, Leave room. "Back to the room" and "Back to Multiplayer" say where they go, which is not where Play again goes
   // name: the game's name, in the two words the wordmark colours apart; joined by a space, it is the page's title. This is the one place it is written for the game's own screens
-  title: { name: ['Hold', 'That'], play: 'Play', modes: 'Modes', multiplayer: 'Multiplayer', training: 'Training', first: 'First flight', tutorial: 'Full training', practice: 'Practice', help: 'Help', settings: 'Settings', about: 'About us' },
+  title: { name: ['Hold', 'That'], play: 'Play', modes: 'Modes', multiplayer: 'Multiplayer', training: 'Training', first: 'First flight', tutorial: 'Full training', practice: 'Practice', help: 'Help', settings: 'Settings', dress: 'Dressing room', about: 'About us' },
+  dress: { heading: 'Dressing room', ours: 'Yours', theirs: 'Theirs', army: 'Army', squad: 'Squad', man: 'Soldier', me: 'You', head: 'Head', torso: 'Body', pack: 'Pack', limbs: 'Limbs', color: 'Army colour', second: 'Suit', accent: 'Accent', bulk: 'Build', big: 'Head size', mix: 'Mix', reset: 'Reset', done: 'Done', prev: 'Before', next: 'Next', any: 'Any colour' },
   // Modes: the one screen a single-player battle is set up on: a card a mode, a card a room, and the few choices left, with Start always live.
   // A fight's name is the rules' own (MODES); the two cards the rules have no one name for are named here. Every number in a line comes from the rules' tables (setupscreen.js, chooser.js)
   modes: {
@@ -430,7 +431,7 @@ export const WORDS = {
     mouse: 'Aim', stick: 'Stick', fov: 'View', invert: 'Invert Y', motion: 'Motion', motionTip: 'Off: no shake, steadier view.',
     quality: 'Quality', qualityTip: a => a && a.name ? `Now ${a.name} at ${a.scale}x${a.auto ? ' (auto)' : ''}.` : 'Auto picks for this machine.',
     map: 'Map', mapTurns: 'Turns', mapFixed: 'Fixed', mapTip: 'Turns: ahead is up. Fixed: the far gate is up.', ordersOpen: 'Orders', ordersTip: 'Keep the orders panel open.',
-    hud: { label: 'Layout', arrange: 'Arrange', own: 'Yours', done: 'Done', hide: 'Hide', show: 'Show', help: 'Drag a panel. Its corner or the wheel sizes it. Arrows move it, H hides it.', presets: { standard: 'Standard', cockpit: 'Cockpit', bare: 'Bare' },
+    hud: { label: 'Layout', arrange: 'Arrange', own: 'Yours', done: 'Done', hide: 'Hide', show: 'Show', help: 'Drag a panel. Its corner or the wheel sizes it. Arrows move it, H hides it.', presets: { standard: 'Standard', corners: 'Corners', cockpit: 'Cockpit', bare: 'Bare' },
       panels: { left: 'Objective', compass: 'Compass', gatehud: 'Score', mapbox: 'Map', killfeed: 'Hits', suit: 'Suit', rounds: 'Rounds', orders: 'Orders', wstrip: 'Weapons', feed: 'Messages' } },
     hints: 'Hints', rings: 'Rings', ringsTip: 'Where a rope catches and you land.',
     music: 'Music', effects: 'Effects', mute: 'Mute', defaultKeys: 'Default keys',

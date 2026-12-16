@@ -963,6 +963,7 @@ body.watching #bottom{margin-bottom:44px}
 
 /* ---------- the player's own layout (hudlayout.js): a panel put away, and the screen that arranges them ---------- */
 .hudoff{display:none!important}
+#orders.hudoff.peek{display:grid!important} /* hidden by the layout, shown while an order is given */
 #killfeed[data-ax="0"]{align-items:flex-start}
 #hudedit{position:fixed;inset:0;z-index:42;pointer-events:none} /* over the panels it arranges, so none of them can cover its own buttons */
 #hudedit .bar{pointer-events:auto;position:absolute;left:50%;top:56%;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:var(--sp-2) var(--sp-4);width:min(560px,calc(100vw - 40px));padding:var(--sp-3) var(--sp-4);background:var(--plate-lo);border:1px solid var(--edge)}
@@ -1424,3 +1425,30 @@ body.touch .tunebox .tk input{min-height:40px}
 #tellMine:empty{display:none}
 #tellNote{flex:1 1 220px;align-self:center;margin:0;overflow-wrap:anywhere}
 @media (max-width:640px){.tell-grid{grid-template-columns:minmax(0,1fr)}#tellShot{max-height:30vh}}
+
+/* ---------- the dressing room (dressroom.js) ---------- */
+#dress{padding:0;display:grid;align-items:stretch;justify-content:stretch;grid-template-rows:100%;grid-template-columns:1fr minmax(290px,360px);background:radial-gradient(circle at 38% 45%,#2c3a46,#12171c 62%,#0a0d10)}
+#dress[hidden]{display:none}
+#dressView{width:100%;height:100%;min-height:0;display:block;touch-action:none;cursor:grab}
+#dressView:active{cursor:grabbing}
+.dress-side{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto;padding:22px 20px;background:var(--glass-80);border-left:1px solid var(--edge)}
+.dress-side h2{font-family:var(--display);font-weight:700;font-size:34px;line-height:1;margin:0 0 4px;text-transform:uppercase}
+.dress-side button{min-height:36px;cursor:pointer;color:var(--text);background:var(--steel-85);border:1px solid var(--line);font-family:var(--display);font-size:var(--fs-d2);letter-spacing:var(--ls-1)}
+.dress-side button[aria-pressed="true"]{background:var(--ice);color:var(--ink);border-color:var(--ice)}
+.dress-side .seg{display:flex}.dress-side .seg button{flex:1}
+.dress-side .who{display:flex;flex-wrap:wrap;gap:4px}.dress-side .who button{width:36px}.dress-side .who .gap{flex-basis:100%}
+#dressForm{display:flex;flex-direction:column;gap:9px}
+#dressForm .ready{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+#dressForm .row{display:grid;grid-template-columns:86px 1fr;align-items:center;gap:8px;font-family:var(--mono);font-size:var(--fs-body)}
+#dressForm .row>span{color:var(--dim)}
+#dressForm .pickp{display:grid;grid-template-columns:40px 1fr 40px;align-items:center;text-align:center}
+#dressForm .pickp b{font-family:var(--display);font-size:var(--fs-d3);font-weight:700}
+#dressForm .sw{display:flex;flex-wrap:wrap;gap:5px}
+#dressForm .sw button,#dressForm .sw .own{width:26px;height:26px;min-height:0;padding:0;border:2px solid #0a0d10;outline:1px solid var(--line);background:var(--c)}
+#dressForm .sw button[aria-pressed="true"]{outline:2px solid #fff;background:var(--c)}
+#dressForm .sw .own{position:relative;background:conic-gradient(red,#ff0,#0f0,#0ff,#00f,#f0f,red);cursor:pointer}
+#dressForm .sw .own input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+#dressForm input[type=range]{width:100%;accent-color:var(--ice)}
+.dress-do{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:6px;margin-top:auto;padding-top:8px}
+.dress-do .primary{background:var(--ice);color:var(--ink)}
+@media (max-width:760px) and (orientation:portrait){#dress{grid-template-columns:1fr;grid-template-rows:42% 58%}.dress-side{border-left:0;border-top:1px solid var(--edge);padding:12px 14px}.dress-side h2{display:none}}

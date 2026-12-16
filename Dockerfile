@@ -12,7 +12,9 @@ COPY src/client/voicemodel.js src/client/voicemodel.js
 COPY tools/voice-model.mjs tools/voice-model.mjs
 RUN node tools/voice-model.mjs --strict
 COPY . .
-RUN npm test && npm run build
+# TESTS=0: the live game's updater, which takes a main whose changes were tested before they were merged
+ARG TESTS=1
+RUN if [ "$TESTS" = 1 ]; then npm test; fi && npm run build
 
 FROM node:22-alpine AS runtime
 WORKDIR /app

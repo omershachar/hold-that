@@ -142,6 +142,10 @@ export const PUSH_MIN = 7, PUSH_MAX = 15; // a tapped push vs a fully charged on
 export const CHARGE_TIME = 0.5;           // seconds of holding to reach a full push
 export const PILOT_CRAWL = 4.6;           // a soldier's hands, hand over hand
 export const REACH = 1.5;                 // holding grab, a hand catches a surface this far past the body
+// an octahedral star is held by its edges (physics.js: edgeCrawl, edgeGlue): settle, m/s the hands work the body onto the edge they hold (a grab mid-face, the edge after a corner), the crawl's
+// own pace (half with frozen arms, as a crawl); on, m from there that counts as on it, before which a crawl does not go along it; end, m short of a corner the body stops on its edge;
+// turn, seconds a hand change at a corner takes, the body still; lost, m further from the edge held than from the nearest edge that means the body is no longer by it (moved by something else)
+export const EDGE = { settle: 4.6, on: 0.05, end: 0.15, turn: 0.15, lost: 0.5 };
 // suit trim: small cold-gas jets for correcting a flight. A fixed delta-v per flight, refilled by touching anything
 export const TRIM = { acc: 6, budget: 5 };
 // arriving at a surface: the hands take what was going into it, and the body folds over `base + perSpeed x speed` seconds, sliding on along it
@@ -311,6 +315,9 @@ export const MG = { top: 40, reach: 3, seat: 1.07, muzzle: 1.9, back: 0.7, cd: 0
 // keep: the share of its speed it keeps after a bounce; thud: m/s into a surface under which a bounce is not worth an event.
 // r: metres from the burst to a suit's surface within which it freezes the part facing it; lock: within this the whole suit is locked
 export const GRENADE = { speed: 24, mass: 2, cd: 0.6, fuse: 2, arm: 0.5, size: 0.15, keep: 0.6, thud: 2, r: 4, lock: 1.6 };
+// The mine (mine.js; a battle's `mines` setting, off unless chosen). carry: how many a suit has, laid ones still in the room counted. arm: seconds after it is laid before its layer's signal sets it off
+// (a shot or a cut sets it off at once). size: its radius against a shot or a blade (m), and how far off the surface it sits. r, lock: its burst, as a grenade's (GRENADE.r, GRENADE.lock)
+export const MINE = { carry: 2, arm: 1, size: 0.2, r: 4, lock: 1.6 };
 /* The star (createWorld's `star`; the showreel, showreel.js): one bot of one side that fights above its level, with every weapon. Off unless the world is made with it, and a world without it is as it ever was.
    side, idx, arms: whose it is, its place in its toon, and the loadout it carries (weapons.STAR_LOADOUTS: rifle, gun, blade, grenades) unless the world says.
    acc: its aim (aiAim's accuracy, whatever the mode); still: the share of a target's speed its aim forgives. cd: seconds between its rifle shots, base and random (the bolt still waits); with the gun it fires every think.

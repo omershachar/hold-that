@@ -4,6 +4,7 @@ import { W, emit } from './ctx.js';
 import { rayEnv, raySphere, nearestSurface, anchored } from './physics.js';
 import { eyeOf, hitR, zoneOf, freezePart } from './combat.js';
 import { afterLosing } from './weapons.js';
+import { chainMines } from './mine.js';
 
 const _e = V3(), _d = V3(), _n = V3(), _v = V3(), _p = V3(), _m = V3();
 
@@ -65,15 +66,18 @@ export function grenadesStep(dt) {
 // further out the part facing the burst freezes, as a shot there would: a part already frozen absorbs it, and the spawn grace and a chest plate answer it. A raised guard stops nothing of it.
 // Who is reached, and where, is all worked out before anything freezes, so the order of the suits changes nothing
 const _hits = [];
-function burst(g) {
-  const by = W.soldiers[g.owner] || null; _hits.length = 0;
+function burst(g) { blast(g.pos, W.soldiers[g.owner] || null, GRENADE.r, GRENADE.lock, { g: g.id, by: g.owner }); }
+// a burst at `at` (a grenade's, or a mine's: mine.js), its freezes credited to `by`; `tag` leads its event. Any mine it reaches with nothing of the room between goes off too
+export function blast(at, by, r, lock, tag) {
+  _hits.length = 0;
   for (const s of W.soldiers) {
     if (s.dormant) continue;
-    const r = hitR(W, s), len = _v.subVectors(s.pos, g.pos).length(), d = len - r; if (d > GRENADE.r) continue;
-    if (len > 1e-6) { _v.divideScalar(len); if (rayEnv(g.pos, _v) < len - r) continue; }
-    _hits.push(s, d <= GRENADE.lock ? 'torso' : zoneOf(s, _p.copy(s.pos).addScaledVector(_v, -r)));
+    const sr = hitR(W, s), len = _v.subVectors(s.pos, at).length(), d = len - sr; if (d > r) continue;
+    if (len > 1e-6) { _v.divideScalar(len); if (rayEnv(at, _v) < len - sr) continue; }
+    _hits.push(s, d <= lock ? 'torso' : zoneOf(s, _p.copy(s.pos).addScaledVector(_v, -sr)));
   }
-  const hit = []; for (let i = 0; i < _hits.length; i += 2) hit.push(_hits[i].id);
-  emit('burst', { g: g.id, by: g.owner, at: g.pos.toArray(), r: GRENADE.r, hit });
-  for (let i = 0; i < _hits.length; i += 2) freezePart(_hits[i], _hits[i + 1], by);
+  const hit = [], list = _hits.slice(); for (let i = 0; i < list.length; i += 2) hit.push(list[i].id);
+  emit('burst', { ...tag, at: at.toArray(), r, hit });
+  for (let i = 0; i < list.length; i += 2) freezePart(list[i], list[i + 1], by);
+  if (W.mines && W.mines.length) chainMines(at, by, r);
 }

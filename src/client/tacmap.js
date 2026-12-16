@@ -66,8 +66,24 @@ function landmark(g, F, pos, color, shape) {
 }
 /* layer: for a room with gravity, its footprint from above, painted once a world (worldLayer): { c, half }. draw it turned, not each box again.
    V: { world, me, side, mine (his side's colour), turn, range, half, hy, round, grav, axes' look/right/up, fov, gates: [[pos, color]], frozenLegs, mop, layer } */
-export function drawMap(g, S, V) {
+/* cache (optional, one a canvas): what does not move between two frames is drawn once onto a canvas of its own, the ground, the walls, the stars and the rings, and drawn again only when the view has
+   turned more than STILL.turn or you have moved more than STILL.move, or the room or the map's settings have changed. The cone of your view is one gradient made once and moved into place */
+export const STILL = { turn: 0.5 * Math.PI / 180, move: 0.2 };
+const stale = (c, V, S) => { const k = c.key; if (!k || k.S !== S || k.world !== V.world || k.turn !== V.turn || k.range !== V.range || k.layer !== V.layer) return true;
+  const m = V.me.pos, d = Math.hypot(m.x - k.x, m.y - k.y, m.z - k.z); if (d > STILL.move) return true; if (!V.turn) return false;
+  const cos = Math.cos(STILL.turn); return dot(V.look, k.look) < cos || dot(V.right, k.right) < cos; };
+export function drawMap(g, S, V, cache = null) {
   const { world, me, turn, range, half, round, grav } = V, axes = mapAxes(V), F = mapFrame({ S, axes, me: me.pos, turn, range, half, grav });
+  if (cache && typeof document !== 'undefined') {
+    if (stale(cache, V, S)) { const c = cache.c || (cache.c = document.createElement('canvas')); if (c.width !== S) c.width = c.height = S; drawStill(c.getContext('2d'), S, V, F, axes);
+      const m = me.pos; cache.key = { S, world, turn, range, layer: V.layer, x: m.x, y: m.y, z: m.z, look: { ...V.look }, right: { ...V.right } }; cache.F = F; }
+    g.clearRect(0, 0, S, S); g.drawImage(cache.c, 0, 0); g.save(); g.beginPath(); g.arc(F.mid, F.mid, F.R, 0, TAU); g.clip(); return drawMoving(g, S, V, F, axes, cache);
+  }
+  g.clearRect(0, 0, S, S); drawStill(g, S, V, F, axes); g.save(); g.beginPath(); g.arc(F.mid, F.mid, F.R, 0, TAU); g.clip(); return drawMoving(g, S, V, F, axes, null);
+}
+// the ground, the room's walls where your plane meets them, the stars, the rings
+function drawStill(g, S, V, F, axes) {
+  const { world, me, turn, range, half, round } = V;
   g.clearRect(0, 0, S, S); g.save(); g.beginPath(); g.arc(F.mid, F.mid, F.R, 0, TAU); g.fillStyle = C.ground; g.fill(); g.clip();
   // the room round you: its walls where your plane meets them
   g.strokeStyle = C.wall; g.lineWidth = 2; g.fillStyle = C.room;
@@ -82,8 +98,15 @@ export function drawMap(g, S, V) {
   g.globalAlpha = 1;
   // rings a third of the way out each, and what you see: a wedge as wide as your view
   g.strokeStyle = C.ring; g.lineWidth = 1.5; const mp = project(F, me.pos, {}); for (const u of [1, 2, 3]) { g.beginPath(); g.arc(mp.x, mp.y, F.R * 1.36 * u / 3, 0, TAU); g.stroke(); }
+  g.restore();
+}
+// what moves: the cone of your view, the guns, the giants, the soldiers, the rim, the gates and flags, and you
+function drawMoving(g, S, V, F, axes, cache) {
+  const { world, me } = V, mp = project(F, me.pos, {});
   const ax = dot(V.look, axes.r), ay = dot(V.look, axes.a), th = Math.atan2(-ay, ax), w = V.fov / 2, far = F.R * 2, flat = Math.hypot(ax, ay);
-  { const G = g.createRadialGradient(mp.x, mp.y, 4, mp.x, mp.y, F.R * 1.1); G.addColorStop(0, 'rgba(191,238,252,.26)'); G.addColorStop(1, 'rgba(191,238,252,0)'); g.fillStyle = G; if (flat > 0.2) { g.beginPath(); g.moveTo(mp.x, mp.y); g.arc(mp.x, mp.y, far, th - w, th + w); g.closePath(); g.fill(); } }
+  if (flat > 0.2) { // (the gradient is made about the origin once a size and moved to you)
+    let G = cache && cache.grad && cache.gradR === F.R ? cache.grad : null; if (!G) { G = g.createRadialGradient(0, 0, 4, 0, 0, F.R * 1.1); G.addColorStop(0, 'rgba(191,238,252,.26)'); G.addColorStop(1, 'rgba(191,238,252,0)'); if (cache) { cache.grad = G; cache.gradR = F.R; } }
+    g.save(); g.translate(mp.x, mp.y); g.fillStyle = G; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, far, th - w, th + w); g.closePath(); g.fill(); g.restore(); }
   for (const mg of world.guns || []) { const p = project(F, mg.pos, {}); if (!onMap(F, p)) continue; const by = mg.by != null ? world.soldiers[mg.by] : null; g.strokeStyle = by ? hex(by.army.color) : C.gun; g.lineWidth = 2.5; g.beginPath(); g.arc(p.x, p.y, 6, 0, TAU); g.moveTo(p.x - 10, p.y); g.lineTo(p.x + 10, p.y); g.moveTo(p.x, p.y - 10); g.lineTo(p.x, p.y + 10); g.stroke(); }
   for (const gi of world.giants || []) { const p = project(F, gi.pos, _p), r = 4 + gi.size * 1.5; if (!onMap(F, p)) continue; g.fillStyle = gi.dead ? C.dead : C.giant; g.globalAlpha = gi.dead ? 0.6 : 1; g.fillRect(p.x - r, p.y - r, 2 * r, 2 * r); } g.globalAlpha = 1;
   // the soldiers, the frozen first so nobody who can act is under one

@@ -2,7 +2,7 @@
 // pushing off, body-body collisions that trade momentum (and spin a frozen suit), carrying a frozen body,
 // and the ray queries the flash gun and the AI use.
 import * as THREE from 'three';
-import { H, HX, HY, GRAV, pushOf, GATE_HALF, GATE_R, SPHERE_R, CORRIDOR, R, BODY_R, REACH, V3, INERTIA, ABSORB, LEGS, LINE, SWING, SPIN, HOLD, LEGS_DRIFT, GRID, dexp, sq, qAxisAngle, qSlerp, STEP } from './constants.js';
+import { H, HX, HY, GRAV, pushOf, GATE_HALF, GATE_R, SPHERE_R, CORRIDOR, R, BODY_R, REACH, EDGE, V3, INERTIA, ABSORB, LEGS, LINE, SWING, SPIN, HOLD, LEGS_DRIFT, GRID, dexp, sq, qAxisAngle, qSlerp, STEP } from './constants.js';
 import { W, emit } from './ctx.js';
 import { gridOf, gridOfList, near, alongRay, coversAll } from './grid.js';
 import { blockStep, noteHit, noteBump, contactInvMass } from './formation.js';
@@ -81,6 +81,23 @@ function octaDist(p, st, outN) {
   }
   return d;
 }
+// an octahedral star's six corners, by number: an axis twice, then the sign (+x 0, -x 1, +y 2, -y 3, +z 4, -z 5). Into out
+export function octaCorner(st, i, out) { out.copy(st.c); const a = i >> 1; out.setComponent(a, out.getComponent(a) + (i & 1 ? -st.s : st.s)); return out; }
+/* the nearest of an octahedral star's twelve edges to p: its corners a < b (octaCorner's numbers), t how far along from a (0 to 1), p the point on it and d the distance. Pure geometry,
+   so the page puts the hand where the rules put the grip. The nearest is always one of the three edges of the face in p's octant: any other has a mirror image, across a plane of the axes, nearer */
+const _oe = [0, 0, 0];
+export function octaEdgeNear(p, st, out = { a: 0, b: 0, t: 0, d: 0, p: V3() }) {
+  const r0 = p.x - st.c.x, r1 = p.y - st.c.y, r2 = p.z - st.c.z, s = st.s, ix = r0 < 0 ? 1 : 0, iy = r1 < 0 ? 3 : 2, iz = r2 < 0 ? 5 : 4; let best = Infinity;
+  for (let k = 0; k < 3; k++) {
+    const a = k < 2 ? ix : iy, b = k === 0 ? iy : iz, A = a >> 1, B = b >> 1, sa = a & 1 ? -s : s, sb = b & 1 ? -s : s;
+    _oe[0] = r0; _oe[1] = r1; _oe[2] = r2; _oe[A] -= sa; // p from corner a; the edge runs from a by (-sa on A, +sb on B), 2 s^2 long squared
+    const t = Math.max(0, Math.min(1, (-_oe[A] * sa + _oe[B] * sb) / (2 * s * s)));
+    _oe[A] += t * sa; _oe[B] -= t * sb; const d2 = _oe[0] * _oe[0] + _oe[1] * _oe[1] + _oe[2] * _oe[2];
+    if (d2 < best) { best = d2; out.a = a; out.b = b; out.t = t; }
+  }
+  octaCorner(st, out.a, out.p); octaCorner(st, out.b, _oc); out.p.lerp(_oc, out.t); out.d = Math.sqrt(best); return out;
+}
+const _oc = V3();
 // a box star in a round room (the hull's pieces): the distance from p, 0 inside, and the outward normal, as nearestSurface finds them in a box room
 function boxDist(p, s, outN) {
   const dx = Math.max(s.min.x - p.x, 0, p.x - s.max.x), dy = Math.max(s.min.y - p.y, 0, p.y - s.max.y), dz = Math.max(s.min.z - p.z, 0, p.z - s.max.z), d = Math.sqrt(dx * dx + dy * dy + dz * dz);
@@ -331,6 +348,64 @@ export function tether(s, at, r, reel, held = false, most = Infinity) {
   }
 }
 
+/* an octahedral star is held by an edge, not anywhere on a round shell: s.edge is the edge the hand holds (star, corners a and b), kept while the hands are on that star and the body by it. The body hangs a
+   body's radius off it, between its two faces, and a crawl goes along it. At a corner a crawl into it takes the edge from there it points down most: the hand changes to it (turn, EDGE.turn seconds,
+   the body still) and the body swings round onto it. carry: come round a corner with the same keys and much the same look (world.js crawlCarry, s.crawlSame), the hands go on away from it
+   (dir, along a to b or back), as a crawl over a box's edge goes on round it. New keys or a new look ask again at once, the way back included, even in the middle of the hand change */
+const onOcta = s => (s.grab || s.crawl) && !!s.contact && !s.full && !!s.contact.star && !!s.contact.star.s;
+const _ea = V3(), _eb = V3(), _eu = V3(), _en = V3(), _ec = V3(), _ew = V3(), _ed = V3(), _ek = V3(), _eg = { a: 0, b: 0, t: 0, d: 0, p: V3() };
+// the edge held, or the nearest when there is none on this star, or the body is no longer by the one it had (put somewhere else: a respawn, a sandbox move)
+function heldEdge(s, st) {
+  let e = s.edge; octaEdgeNear(s.pos, st, _eg);
+  if (e && e.star === st.i) { octaCorner(st, e.a, _ea); octaCorner(st, e.b, _eb); _eu.subVectors(_eb, _ea); const t = Math.max(0, Math.min(1, _v.subVectors(s.pos, _ea).dot(_eu) / _eu.lengthSq())); if (_v.copy(_ea).addScaledVector(_eu, t).distanceTo(s.pos) > _eg.d + EDGE.lost) e = null; }
+  if (!e || e.star !== st.i) e = s.edge = { star: st.i, a: _eg.a, b: _eg.b, turn: null, dir: 1, carry: false };
+  return e;
+}
+// the held edge's corners into _ea, _eb, its way from a to b into _eu, the way out from it between the faces into _en; its length
+function edgeFrame(st, a, b) { octaCorner(st, a, _ea); octaCorner(st, b, _eb); _eu.subVectors(_eb, _ea); const L = _eu.length(); _eu.divideScalar(L); _en.addVectors(_ea, _eb).addScaledVector(st.c, -2).normalize(); return L; }
+// on an edge a crawl has no way round a body it touches (a face let it slide past), so the hands do not drive it into one: what of the crawl goes into it is taken out, as the bump would take it (v, in place)
+function crawlTouch(s, v) {
+  const list = W.soldiers, m = 2 * BODY_R + 0.02;
+  for (let i = 0; i < list.length; i++) { const o = list[i]; if (o === s || o.dormant || o.inHand || o === s.hold || o === s.heldBy || (s.block && s.block === o.block)) continue;
+    const dx = o.pos.x - s.pos.x, dy = o.pos.y - s.pos.y, dz = o.pos.z - s.pos.z, d2 = dx * dx + dy * dy + dz * dz; if (d2 >= m * m || d2 < 1e-12) continue;
+    const d = Math.sqrt(d2), vn = (v.x * dx + v.y * dy + v.z * dz) / d; if (vn > 0) { v.x -= vn * dx / d; v.y -= vn * dy / d; v.z -= vn * dz / d; } }
+  return v;
+}
+function edgeCrawl(s, st) {
+  const e = heldEdge(s, st);
+  // new keys or a new look in the middle of a hand change call it off, and are asked below like any: back down the edge held, or the edge from the corner they point down most, a hand change of its own
+  if (e.turn && !s.crawlSame) e.turn = null;
+  if (e.turn) { s.vel.set(0, 0, 0); return; }
+  if (e.carry && !s.crawlSame) e.carry = false;
+  const L = edgeFrame(st, e.a, e.b), c = e.carry ? _ek.copy(_eu).multiplyScalar(e.dir * s.crawl.length()) : _ek.copy(s.crawl), t = _v.subVectors(s.pos, _ea).dot(_eu), go = c.dot(_eu), near = EDGE.end + 1e-3;
+  // the hands take the edge before they go along it: a body still being worked onto it waits
+  _v.copy(_ea).addScaledVector(_eu, Math.max(EDGE.end, Math.min(L - EDGE.end, t))).addScaledVector(_en, R + 0.02); if (_v.distanceTo(s.pos) > EDGE.on) { s.vel.set(0, 0, 0); return; }
+  const atA = t <= near && go <= 0, atB = t >= L - near && go >= 0;
+  if (atA || atB) { cornerTurn(s, st, e, c, atA ? e.a : e.b, atA ? e.b : e.a); s.vel.set(0, 0, 0); return; }
+  const along = crawlTouch(s, s.vel.copy(_eu).multiplyScalar(go)).dot(_eu); s.vel.copy(_eu).multiplyScalar(along);
+}
+/* at corner k of the held edge (o its other end), the edge the crawl points down most. Seen from the edge held, the edges from k that stay on one of its faces lie to either side,
+   and the one over the bend (it goes down past where the faces meet) lies straight on: each is laid into the plane the crawl is in that way, and the crawl's share along it decides */
+function cornerTurn(s, st, e, c, k, o) {
+  octaCorner(st, k, _ec); _ed.copy(_eu).multiplyScalar(k === e.b ? 1 : -1); let best = -Infinity, pick = -1;
+  for (let j = 0; j < 6; j++) { if (j === k || j === o || j === (k ^ 1)) continue;
+    octaCorner(st, j, _ew).sub(_ec).normalize(); const un = _ew.dot(_en); _ew.addScaledVector(_en, -un).addScaledVector(_ed, -un); const l = _ew.length(); if (l < 1e-9) continue;
+    const sc = c.dot(_ew) / l; if (sc > best) { best = sc; pick = j; } }
+  const a = Math.min(k, pick), b = Math.max(k, pick);
+  emit('starCorner', { id: s.id, star: st.i, corner: k, from: [e.a, e.b], to: [a, b] });
+  e.turn = { until: W.time + EDGE.turn - 1e-9, a, b, k, dir: k === a ? 1 : -1 };
+}
+// the body worked onto the edge held, at EDGE.settle (never slower than a long reach pulls in): to a body's radius off it between the faces, short of its corners, and never into the star
+function edgeGlue(s, st, d, dt) {
+  const e = heldEdge(s, st); if (e.turn && W.time >= e.turn.until) { e.a = e.turn.a; e.b = e.turn.b; e.dir = e.turn.dir; e.carry = true; e.turn = null; }
+  const L = edgeFrame(st, e.a, e.b), want = R + 0.02, t = Math.max(EDGE.end, Math.min(L - EDGE.end, _v.subVectors(s.pos, _ea).dot(_eu)));
+  _v.copy(_ea).addScaledVector(_eu, t).addScaledVector(_en, want).sub(s.pos); const gap = _v.length();
+  if (gap > 1e-9) s.pos.addScaledVector(_v, Math.min(1, Math.max(EDGE.settle * (s.fr.arms ? 0.5 : 1) * dt, Math.min(d - want, Math.max(0.35, 9 * dt))) / gap));
+  const k = octaDist(s.pos, st, _ew); if (k < want) s.pos.addScaledVector(_ew, want - k);
+}
+// where a body holding the edge of an octahedral star nearest p hangs off it: what a bot holding the star makes for, a place its hands can reach
+export function octaHoldAt(p, st, out) { octaEdgeNear(p, st, _eg); const L = edgeFrame(st, _eg.a, _eg.b), t = Math.max(EDGE.end, Math.min(L - EDGE.end, _eg.t * L)); return out.copy(_ea).addScaledVector(_eu, t).addScaledVector(_en, R + 0.02); }
+
 const capSpeed = s => { const v2 = s.vel.lengthSq(); if (v2 > GRAV.hard * GRAV.hard) s.vel.multiplyScalar(GRAV.hard / Math.sqrt(v2)); };
 export function physicsStep(dt) {
   const list = W.soldiers, n = list.length; tickDt = dt;
@@ -346,7 +421,7 @@ export function physicsStep(dt) {
     if (s.absorb) { const a = s.absorb; a.t += dt; if (s.full || !s.contact && a.t > dt * 2) s.absorb = null; else if (a.t >= a.T) { s.absorb = null; s.vel.set(0, 0, 0); s.grab = true; } else if (s.wantGrab) s.vel.multiplyScalar(dexp(-5 * dt / a.T)); else { const sp = s.vel.length(), x = a.t / a.T, y = (a.t - dt) / a.T, was = a.v0 * (1 - y * y * y); if (W.gravity && sp < was * (1 - 1e-9)) a.v0 *= sp / was; if (sp > 1e-6) s.vel.multiplyScalar(a.v0 * (1 - x * x * x) / sp); } } // under gravity the slide only ever runs down: what a surface met since took off (a second face, a corner) is gone from the fold too, not handed back. (A weightless room keeps the old fold, whose hashes are pinned)
     // crawling: hand over hand along the surface being touched, glued to it
     if (s.crawl && s.contact && !s.full) {
-      const cn = s.contact.n; _v.copy(s.crawl).addScaledVector(cn, -s.crawl.dot(cn)); s.vel.copy(_v); s.grab = false;
+      if (onOcta(s)) edgeCrawl(s, s.contact.star); else { const cn = s.contact.n; _v.copy(s.crawl).addScaledVector(cn, -s.crawl.dot(cn)); s.vel.copy(_v); } s.grab = false;
     } else if (s.crawl && !s.contact) s.crawl = null;
     // gravity, on every body nothing holds: not one whose hands hold or crawl a surface or are folding onto it, and not a block's. The speed first and then the place, so that a swing neither gains nor loses
     // e: the energy the tick began with, and what the pull paid for: all a rope may leave this body with
@@ -375,7 +450,9 @@ export function physicsStep(dt) {
     if (W.gravity && s.gas < GRAV.gas) s.gas = Math.min(GRAV.gas, s.gas + refillRate(s) * dt);
     // a grabbed or crawling soldier is glued to the surface it holds
     // (a long reach pulls you in over a moment instead of snapping)
-    if ((s.grab || s.crawl) && s.contact) { const want = R + 0.02; if (res.d > want) s.pos.addScaledVector(tmpN, -Math.min(res.d - want, s.crawl ? Infinity : Math.max(0.35, 9 * dt))); }
+    // (an octahedral star is held by an edge: the body hangs off the edge the hand holds)
+    if (onOcta(s)) edgeGlue(s, s.contact.star, res.d, dt);
+    else { s.edge = null; if ((s.grab || s.crawl) && s.contact) { const want = R + 0.02; if (res.d > want) s.pos.addScaledVector(tmpN, -Math.min(res.d - want, s.crawl ? Infinity : Math.max(0.35, 9 * dt))); } }
   }
   // body against body: an impulse along the line of centres, weighted by mass (a body holding a surface is
   // anchored and takes it all), plus friction at the contact point, which is what sets a frozen suit tumbling.
