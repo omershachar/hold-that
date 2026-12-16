@@ -131,7 +131,7 @@ const ROOM_SIZE = { steel: { h: 60, r: 66 }, sphere: { h: 60, r: 66 }, deep: { h
 // the arenas (arenas/, one file a room made by tools/arena-from-glb.mjs): box rooms with a box list of their own, offered by DEV_MAPS only. Registering one is this loop: no new code anywhere else
 for (const a of Object.values(ARENAS)) { DEV_MAPS[a.id] = a.name; BOX_MAPS.push(a.id); ROOM_SIZE[a.id] = { h: a.h, r: a.h * 1.1, hx: a.hx ?? a.h, hy: a.hy ?? a.h }; }
 export { ARENAS };
-export const isArena = map => Object.hasOwn(ARENAS, map);
+export const isArenaRoom = map => Object.hasOwn(ARENAS, map);
 // does a room have gates in its z walls? Every room but one whose size says `gates: false`
 export const mapGates = map => !(Object.hasOwn(ROOM_SIZE, map) && ROOM_SIZE[map].gates === false);
 export const mapGravity = map => (Object.hasOwn(ROOM_SIZE, map) && ROOM_SIZE[map].gravity || 0) * GRAV.g;

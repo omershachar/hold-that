@@ -46,7 +46,7 @@ const body = `// ${recipe.name}: made by tools/arena-from-glb.mjs from ${recipe.
 // Boxes are [x, y, z, size x, size y, size z] in metres, point symmetric through the centre, so both gates see the same room.
 // Source: ${JSON.stringify(recipe.source || {})}
 export default {
-  id: ${JSON.stringify(recipe.id)}, name: ${JSON.stringify(recipe.name)}, h: ${room.h}, hx: ${room.hx}, hy: ${room.hy},
+  id: ${JSON.stringify(recipe.id)}, name: ${JSON.stringify(recipe.name)}, h: ${room.h}, hx: ${room.hx}, hy: ${room.hy},${recipe.paint != null ? ` paint: ${recipe.paint}, // one colour for every box (the Comic ink goes round it); leave it out for the crate look` : ''}
   pieces: [\n${sorted.map(b => '    [' + b.join(', ') + ']').join(',\n')},\n  ],\n};\n`;
 if (process.argv.includes('--dry')) { console.log(`dry run: nothing written (${sorted.length} boxes)`); process.exit(0); }
 const dir = path.join(root, 'src/sim/arenas'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, recipe.id + '.js'), body);

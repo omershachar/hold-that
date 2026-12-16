@@ -2,7 +2,7 @@
 // Boxes are [x, y, z, size x, size y, size z] in metres, point symmetric through the centre, so both gates see the same room.
 // Source: {"pack":"KayKit Space Base Bits 1.0 by Kay Lousberg","page":"https://www.kaylousberg.com/game-assets/space-base-bits","licence":"CC0: \"This content is free to use in personal, educational and commercial projects.\" (Assets/LICENSE.txt in the pack)","used":"rocks_A, rocks_B, rock_B, terrain_tall, terrain_mining, terrain_slope"}
 export default {
-  id: "asteroid-field", name: "Asteroid Field", h: 100, hx: 72, hy: 72,
+  id: "asteroid-field", name: "Asteroid Field", h: 100, hx: 72, hy: 72, paint: 10126960, // one colour for every box (the Comic ink goes round it); leave it out for the crate look
   pieces: [
     [26.4, 40.8, 87.5, 4.8, 4.8, 5],
     [-2.4, -21.6, 85, 4.8, 4.8, 10],

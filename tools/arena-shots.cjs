@@ -1,5 +1,5 @@
 // Pictures of an arena in the real game: node tools/arena-shots.cjs <url> <out folder> <id>[,<id>...] [--lab]
-// Per arena: arena-<id>-wide.png (the room from the forecourt of one gate), arena-<id>-top.png (from above the roof, bots fighting, the game's own Comic look), arena-<id>-eyes.png (a soldier's eyes in a four against four) and, with --lab, arena-<id>-lab.png (the Bot Lab's page).
+// Per arena: arena-<id>-wide.png (the room from outside, beside it), arena-<id>-top.png (from above the roof, bots fighting, the game's own Comic look), arena-<id>-eyes.png (a soldier's eyes in a four against four) and, with --lab, arena-<id>-lab.png (the Bot Lab's page).
 // The url is a server of your own (never the live game's :8790): a Vite on its own port.
 const path = require('path'), { launch, flownPlayers } = require('./e2e-lib.cjs');
 const [url, out, ids] = [process.argv[2], process.argv[3], (process.argv[4] || '').split(',').filter(Boolean)], lab = process.argv.includes('--lab');
@@ -12,8 +12,7 @@ if (!url || !out || !ids.length || /:8790\b/.test(url)) { console.error('usage: 
     for (const kind of ['wide', 'top', 'eyes']) { // a battle of your own in the arena, 4 on 4: the debug hook's startBattle takes a development room by name
       await p.goto(url); await p.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 300, timeout: 120000 }); await p.waitForTimeout(2500);
       await p.evaluate(([map]) => { const h = __holdthat; h.startBattle('tdm', { map }); h.skipIntro(); }, [id]); await p.waitForTimeout(kind === 'eyes' ? 7000 : 9000);
-      if (kind !== 'eyes') await p.evaluate(() => { __holdthat.spectate(); });
-      if (kind === 'wide') await p.evaluate(() => { const h = __holdthat.C.H; __holdthat.freecam([16, 22, -(h - 3)], [0, -4, h * 0.3], [0, 1, 0]); }); // from the forecourt of one gate, down the room
+      if (kind === 'wide') await p.evaluate(() => { const C = __holdthat.C; __holdthat.freecam([C.HX * 2.3, C.HY * 0.6, -C.H * 0.25], [0, 0, 0], [0, 1, 0]); }); // from outside, beside the room (its walls are one-sided: you see in)
       if (kind === 'top') await p.evaluate(() => { const C = __holdthat.C; __holdthat.freecam([0, C.HY * 2.4, -C.H * 0.35], [0, 0, 0], [0, 0, 1]); }); // from outside, above the roof
       await p.waitForTimeout(1500); await p.screenshot({ path: path.join(out, `arena-${id}-${kind}.png`) });
       console.log(kind, id, await p.evaluate(() => ({ tick: __holdthat.world.tick, map: __holdthat.world.map, stars: __holdthat.world.stars.length })));

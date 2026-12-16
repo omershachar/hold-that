@@ -19,7 +19,7 @@ const write = r => fs.writeFileSync(path.join(dir, r.id + '.json'), JSON.stringi
 { const r = rng(5), items = [], placed = [], kinds = [['rocks_B.gltf', 1.9, 22], ['terrain_tall.gltf', 2, 16], ['terrain_mining.gltf', 2, 15], ['rocks_A.gltf', 1.6, 26], ['terrain_slope.gltf', 2, 18], ['rock_B.gltf', 0.8, 30]];
   for (let tries = 0; tries < 1200 && placed.length < 30; tries++) { const [f, size, k] = kinds[Math.floor(r() * kinds.length)], R = size * k / 2 * (0.8 + r() * 0.5), p = [(r() - 0.5) * 2 * (66 - R), (r() - 0.5) * 2 * (66 - R), 8 + r() * (96 - R)];
     if (p[2] + R > 100 || placed.some(q => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < R + q[3] + 14)) continue; placed.push([...p, R]); items.push({ file: PACK + f, at: p, rotY: Math.floor(r() * 4) * 90, scale: R * 2 / size }); }
-  write({ id: 'asteroid-field', name: 'Asteroid Field', room: { h: 100, hx: 72, hy: 72 }, cell: 'auto', source: { ...KAYKIT, used: 'rocks_A, rocks_B, rock_B, terrain_tall, terrain_mining, terrain_slope' }, items }); }
+  write({ id: 'asteroid-field', name: 'Asteroid Field', paint: 0x9a8670, room: { h: 100, hx: 72, hy: 72 }, cell: 'auto', source: { ...KAYKIT, used: 'rocks_A, rocks_B, rock_B, terrain_tall, terrain_mining, terrain_slope' }, items }); }
 
 // The Reactor: no model, hand written boxes on a 4 m grid. Two square tubes round the way, one inside the other, a core in the middle and windows that do not line up
 { const items = [], T = 4, add = (x, y, z, sx, sy, sz) => items.push({ box: [x, y, z, sx, sy, sz] });

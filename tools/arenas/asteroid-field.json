@@ -1,6 +1,7 @@
 {
  "id": "asteroid-field",
  "name": "Asteroid Field",
+ "paint": 10126960,
  "room": {
   "h": 100,
   "hx": 72,
