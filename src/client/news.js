@@ -3,6 +3,14 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.38.0', date: '2026-12-16', items: [
+    'Tell us never loses a note. It is kept until it has arrived, even if you close the game, and it goes by itself when the connection is back.',
+    'You see it go: your voice stands round the watch, is drawn into a paper plane, and the green tick comes only when we have it.',
+    'On a phone, hold your finger on the watch and talk, or tap when you are done. Both send it.',
+    'Said something to the watch that it did not understand? One click sends it to us, as you said it.',
+    'Suits, on the watch: pick what your side wears, turn the wheel for your colour and theirs, or mix them all.',
+    'As they were gives back the suits you made in the dressing room.',
+  ] },
   { v: '0.37.0', date: '2026-12-16', items: [
     'Friends, on the watch: every open room with its host and who is in it. One click and you are in.',
     'Open a room from the watch too. The dial turns into the room: the code to tell your friends, the two sides as little men, and Start.',
