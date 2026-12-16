@@ -29,7 +29,7 @@ import { makePost } from './post.js';
 import { poolAt, lampOf, POOLS, STENCILS, wallAxes } from './steellook.js';
 import { steelMaps, hazardMap, crateMaps, stencilAtlas } from './steelpaint.js';
 import { makeBlood, setCap, spray, stepBlood, stainScale } from './blood.js';
-import { SUITS, bodyParts, bodyMaterial, ICE_MARK } from './bodies.js';
+import { SUITS, bodyParts, bodyMaterial, bodyFrame, ICE_MARK } from './bodies.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { opRoom, camoOf, LIGHT, BALACLAVA, GLOVE as OP_GLOVE, PAD, GLASS, strobeAt, jointFrame, helmetShape, glassesShape, vestShape, padShape, bandShape, KIT_LIGHTS, KNEE, ELBOW, BAND, BACK_Z } from './kitlook.js';
 import { camoMap, corduraMap, weaveNormal } from './kitpaint.js';
@@ -846,7 +846,7 @@ function kitDraw(s, i, pos, sc, armyCol, fz, t) {
 }
 /* the suits of the weightless rooms (bodies.js): pieces that go together, chosen a soldier at a time by three numbers-per-soldier buffers every mesh shares: iPick (head, torso, pack, limbs), iTwo and iThree
    (his second colour and his accent). Made the first time a room wants them. SET.suit 'kit' keeps the operators (kitlook.js) */
-let bodyOn = false, BODY_LOOK = null; const bodyInst = { iPick: instAttr(4), iTwo: instAttr(3), iThree: instAttr(3) }, _sc2 = new THREE.Color();
+let bodyOn = false, BODY_LOOK = null; const bodyInst = { iPick: instAttr(4), iTwo: instAttr(3), iThree: instAttr(3), iBuild: instAttr(2) }, _sc2 = new THREE.Color();
 function bodyLook(on) {
   if (on === bodyOn) return; bodyOn = on; for (const k of ['head', 'torso', ...RIG]) if (!SUIT_LOOK[k]) SUIT_LOOK[k] = { geo: partMeshes[k].geometry, mat: partMeshes[k].material };
   if (on && !BODY_LOOK) { const P = bodyParts(), pm = new THREE.PMREMGenerator(renderer), env = pm.fromScene(new RoomEnvironment(), 0.04).texture, mats = { head: bodyMaterial(0, env), torso: bodyMaterial(1, env), limb: bodyMaterial(3, env) }; pm.dispose();
@@ -854,9 +854,9 @@ function bodyLook(on) {
   for (const k of ['head', 'torso', ...RIG]) { const m = partMeshes[k]; if (on) { m.geometry = BODY_LOOK[k].geo; m.material = BODY_LOOK[k].mat; } else { m.geometry = SUIT_LOOK[k].geo; m.material = SUIT_LOOK[k].mat; } }
   partMeshes.visor.visible = !on; vmPilot(on, false, on);
 }
-// what a soldier wears: his own (s.suit, the dressing room's), else his army's ready suit
+// what a soldier wears: his own (s.suit, the dressing room's: main.js dressAll), else his army's ready suit
 const suitOf = s => s.suit || SUITS[SET.suit] || SUITS.cadet;
-function dress(s, i) { const u = suitOf(s), p = u.pick; bodyInst.iPick.setXYZW(i, p[0], p[1], p[2], p[3]); _sc2.setHex(u.second); bodyInst.iTwo.setXYZ(i, _sc2.r, _sc2.g, _sc2.b); _sc2.setHex(u.accent); bodyInst.iThree.setXYZ(i, _sc2.r, _sc2.g, _sc2.b); }
+function dress(s, i) { const u = suitOf(s), p = u.pick; bodyInst.iPick.setXYZW(i, p[0], p[1], p[2], p[3]); _sc2.setHex(u.second); bodyInst.iTwo.setXYZ(i, _sc2.r, _sc2.g, _sc2.b); _sc2.setHex(u.accent); bodyInst.iThree.setXYZ(i, _sc2.r, _sc2.g, _sc2.b); bodyInst.iBuild.setXY(i, u.bulk || 1, u.big || 1); }
 const ICED = new THREE.Color(0.62, 0.86, 0.95).addScalar(ICE_MARK);
 const frostMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.62, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 1.5, 1.8), transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }), MAX_SOLDIERS * 14);
 frostMesh.count = 0; frostMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); frostMesh.frustumCulled = false; scene.add(frostMesh);
@@ -1351,14 +1351,9 @@ function boneMatrix(pos, q, A, B, w, dz, scale) {
   _bq.setFromUnitVectors(Y_AXIS, _dir); _ctr.addVectors(_wa, _wb).multiplyScalar(0.5);
   _s.set(w * scale, len, dz * scale); return _m4.compose(_ctr, _bq, _s);
 }
-// the same for a suit of bodies.js: its width is in its own shape, and it is turned with the body (its X is the body's right, its Z the body's front), so a knee's plate stays on the front of the knee
-const _bx = V3(), _bz = V3();
-function bodyBone(pos, q, A, B, scale) {
-  _dir.subVectors(B, A); const len = _dir.length() || 1e-3; _dir.divideScalar(len); _bx.set(1, 0, 0).addScaledVector(_dir, -_dir.x); if (_bx.lengthSq() < 0.12) _bx.set(0, _dir.x > 0 ? 1 : -1, 0).addScaledVector(_dir, -_dir.y * (_dir.x > 0 ? 1 : -1)); _bx.normalize(); _bz.crossVectors(_bx, _dir);
-  // a limb that hangs down has its Y down: X stays the body's right, so Z comes out behind; the pair is turned half round to face ahead
-  if (_bz.z < 0 || (_bz.z < 0.2 && _bz.y < 0)) { _bz.negate(); _bx.negate(); }
-  _m4.makeBasis(_bx, _dir, _bz); _bq.setFromRotationMatrix(_m4).premultiply(q); _ctr.addVectors(A, B).multiplyScalar(0.5 * scale).applyQuaternion(q).add(pos); return _m4.compose(_ctr, _bq, _s.set(scale, len * scale, scale));
-}
+// the same for a suit of bodies.js (bodyFrame)
+const _rootM = new THREE.Matrix4(), _limbM = new THREE.Matrix4();
+const bodyBone = (pos, q, A, B, scale) => _m4.multiplyMatrices(_rootM.compose(pos, q, _s.setScalar(scale)), bodyFrame(A, B, _limbM));
 const HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
 /* the real swing (TUNE.swing, an experiment): while a soldier has s.arc, its blade is drawn where the rules say it is (bladePoseAt), from the hand to the point.
    Every pose is asked of the rules at an angle of the arc (arc.th's own measure), never worked out here: the draw-back, the shaped sweep and the chop's lift are theirs, and so is whatever they add to the arc next */
