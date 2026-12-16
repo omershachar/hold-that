@@ -26,7 +26,7 @@ export function makeWatch() {
   const screen = new THREE.Mesh(new THREE.CircleGeometry(R - 0.009, 48), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); screen.position.z = 0.0062; face.applyMatrix4(turn); face.add(screen);
   // onGlass: the dial is being shown by the page itself, sharp, over the picture (render.js dialOnGlass): its place on the arm is dark meanwhile and nothing is sent to the GPU
   let onGlass = false, stale = false; const r = R - 0.009, corners = [[-r, r], [r, r], [r, -r], [-r, -r]].map(([a, b]) => new THREE.Vector3(a, b, 0)), _c = new THREE.Vector3();
-  return { group, canvas: lit.canvas, radius: r, get onGlass() { return onGlass; }, set onGlass(v) { if (v === onGlass) return; onGlass = v; screen.visible = !v; if (!v && stale) { tex.needsUpdate = true; stale = false; } },
+  return { group, flat: null, flatTall: 0, canvas: lit.canvas, radius: r, get onGlass() { return onGlass; }, set onGlass(v) { if (v === onGlass) return; onGlass = v; screen.visible = !v; if (!v && stale) { tex.needsUpdate = true; stale = false; } },
     // the dial's four corners as the camera sees them, in its own -1 to 1
     corners: camera => { screen.updateWorldMatrix(true, false); return corners.map(p => { _c.copy(p).applyMatrix4(screen.matrixWorld).project(camera); return [_c.x, _c.y, _c.z]; }); },
     draw(o, now) { if (lit.draw(o, now)) { if (onGlass) stale = true; else tex.needsUpdate = true; } } };
@@ -44,7 +44,7 @@ export function makeScreen() {
   const glow = (color, k) => { const g = x.createRadialGradient(MID, MID, 10, MID, MID, MID); g.addColorStop(0, color); g.addColorStop(1, 'transparent'); x.save(); x.globalAlpha = k; x.fillStyle = g; x.fillRect(0, 0, S, S); x.restore(); };
   const ease = k => 1 - (1 - k) ** 3, clamp = v => Math.max(0, Math.min(1, v));
   // the screen's own map, over a lit ground and laid on twice: made see-through for the glass, it would be faint here
-  const mapFace = (m, r, dark) => { x.save(); x.beginPath(); x.arc(MID, MID, r, 0, TAU); x.clip(); x.fillStyle = '#12394a'; x.fillRect(0, 0, S, S); x.drawImage(m, MID - r, MID - r, 2 * r, 2 * r); x.globalCompositeOperation = 'lighter'; x.drawImage(m, MID - r, MID - r, 2 * r, 2 * r); x.restore(); if (dark) arc(RING, 0, TAU, 86, 'rgba(7,12,16,.74)'); };
+  const mapFace = (m, r, dark) => { x.save(); x.beginPath(); x.arc(MID, MID, r, 0, TAU); x.clip(); x.fillStyle = '#12394a'; x.fillRect(0, 0, S, S); x.drawImage(m, MID - r, MID - r, 2 * r, 2 * r); x.drawImage(m, MID - r, MID - r, 2 * r, 2 * r); x.restore(); if (dark) arc(RING, 0, TAU, 86, 'rgba(7,12,16,.74)'); };
   // the player's screen, small, its panels where they stand (p: [x, y, w, h] of it): the chosen one solid, the rest lit or only outlined
   const glass = (rows, sel, color) => { const w = 236, h = 133, X = MID - w / 2, Y = 152; x.fillStyle = '#0f181f'; x.strokeStyle = C.dim; x.lineWidth = 4; x.beginPath(); x.roundRect(X, Y, w, h, 12); x.fill(); x.stroke();
     for (const it of rows) { if (!it.place) continue; const [a, b, c, d] = it.place, me = it === sel || sel.every; x.beginPath(); x.roundRect(X + a * w, Y + b * h, Math.max(9, c * w), Math.max(9, d * h), 4); x.fillStyle = x.strokeStyle = me ? color : C.dim; x.lineWidth = me ? 5 : 2; x.globalAlpha = it === sel || it.on ? 1 : 0.5; if (it.on) x.fill(); else x.stroke(); x.globalAlpha = 1; } };
@@ -55,8 +55,10 @@ export function makeScreen() {
   const hue = (id, app) => (app === 'arrange' && HUE[id]) || HUE[app] || HUE[id] || C.text;
 
   const FACES = {
-    // the arm is down and points ahead: the map, its ahead along the arm, or the time where there is no map
-    rest(o) { x.save(); x.translate(MID, MID); x.rotate(Math.PI / 2); x.translate(-MID, -MID); if (o.map) { mapFace(o.map, MID - 4); } else say(o.clock, 170, MID + 6, C.text, 440); x.restore(); },
+    // the arm is down and the dial lies at a slant: the map stands upright to the eye in as much of it as is seen, you in its middle, as large as the screen's own (o.flat: how far across and down the view a step
+    // along the dial's two sides goes, which is undone here). With no map, or none of that known, the time, or the map along the arm
+    rest(o) { if (o.map && o.flat) { const [a, b, c, d] = o.flat, q = a * d - b * c, m = o.map.width; if (Math.abs(q) > 1e-4) { x.fillStyle = '#12394a'; x.fillRect(0, 0, S, S); x.save(); x.translate(MID, MID); x.transform(d / q, -b / q, -c / q, a / q, 0, 0); const k = o.flatTall / 130; x.scale(k, k); for (let i = 0; i < 2; i++) x.drawImage(o.map, -m / 2, -m * (o.low ? 0.67 : 0.5), m, m); x.restore(); arc(MID - 7, 0, TAU, 10, '#9fe3ff'); return; } }
+      x.save(); x.translate(MID, MID); x.rotate(Math.PI / 2); x.translate(-MID, -MID); if (o.map) { mapFace(o.map, MID - 4); } else say(o.clock, 170, MID + 6, C.text, 440); x.restore(); },
     time(o) { arc(236, TOP, TOP + TAU * ((+o.clock.split(':')[1] || 0) / 60 || 1), 14, HUE.play); say(o.clock, 190, MID + 8, C.text, 400); },
     open() { lines(ICONS.tell, C.dim, T.open); },
     // talked to: the rim is the voice, the middle what is heard and the picture of what it will do
