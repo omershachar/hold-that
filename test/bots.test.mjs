@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { mindSource } from './helpers.mjs';
 import { createWorld, step, setCommand, setPilotConnected, stateHash, emptyCommand, bind, PILOT_CRAWL, STEP, MODES } from '../src/sim/index.js';
 
 // the same seed twice: in one a bot flies the soldier, the seat's owner gone from the start; in the other a pilot sends, tick by tick, the commands that bot wrote
@@ -25,7 +26,7 @@ test('a bot\'s command stream, sent by a pilot, is the same battle to the last b
   }
 });
 test('the brain has no hands of its own: it reaches the world through its command, and the rules do not ask who sent it', () => {
-  const ai = readFileSync(new URL('../src/sim/ai.js', import.meta.url), 'utf8'), rules = ['physics', 'line'].map(f => readFileSync(new URL(`../src/sim/${f}.js`, import.meta.url), 'utf8')).join('\n');
+  const ai = mindSource(), rules = ['physics', 'line'].map(f => readFileSync(new URL(`../src/sim/${f}.js`, import.meta.url), 'utf8')).join('\n');
   for (const act of ['push', 'kickThrough', 'pushOffBody', 'grabBody', 'releaseBody', 'slash', 'throwBlade', 'fireLine', 'releaseLine', 'draw', 'launch', 'fireRay', 'startAbsorb']) assert.ok(!new RegExp(`[^.\\w]${act}\\(`).test(ai), `ai.js calls ${act}`);
   assert.ok(!/\bs\.(vel|grab|crawl|wantGrab|aim|charge|up|fwd|q|tucked)\b(\.\w+\()?\s*=[^=]/.test(ai), 'ai.js writes a body directly');
   assert.ok(!/pilot == null/.test(rules), 'a rule that asks whether anyone is flying');

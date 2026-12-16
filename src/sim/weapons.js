@@ -44,7 +44,7 @@ export const loadoutOf = (w, s) => { const id = armsOf(w, s); if (id === BARE &&
 // a battle's `grenades` setting (createWorld: w.grenadesOn): every loadout carries grenades as well, the grenadier's count where it had none, issued, refilled and thrown as his are
 const plusGrenades = new Map();
 function withGrenades(L) { if (L.carries.includes('grenade')) return L; let G = plusGrenades.get(L); if (!G) plusGrenades.set(L, G = { ...L, carries: [...L.carries, 'grenade'], grenades: LOADOUTS.grenadier.grenades }); return G; }
-// who throws grenades without a pilot: every bot in a world with a star (ai.js lob) or with grenades for everyone; elsewhere a grenade is a pilot's alone (WEAPONS.grenade.pilots)
+// who throws grenades without a pilot: every bot in a world with a star (mind/hands.js lob) or with grenades for everyone; elsewhere a grenade is a pilot's alone (WEAPONS.grenade.pilots)
 export const botsThrow = w => w.star != null || w.grenadesOn === true;
 export const isTwin = w => !!loadoutOf(w).twin;
 export const carries = (w, weapon, s) => loadoutOf(w, s).carries.includes(weapon);
