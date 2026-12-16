@@ -37,3 +37,8 @@ test('the battle given no end goes on past its score, and given its end back has
 test('everyone is given other weapons at once, from a mixed battle to one kind and back, and the fight goes on', () => {
   for (const arms of ['standard', 'mixed']) { const w = go(own({ arms }), 200); for (const kit of [{ arms: 'blades' }, { arms: 'mixed', grenades: true }, { arms: 'sniper', mines: true, grenades: false }]) { go(w, 1, { sbx: [{ op: 'kit', ...kit }] }); assert.equal(w.arms, kit.arms); if (kit.arms === 'blades') assert.ok(w.soldiers.every(s => s.hand === 'blade' || !s.hand)); if (kit.mines) assert.ok(w.soldiers.some(s => s.mines > 0)); go(w, 300); } stateHash(w); }
 });
+test('magazines are given and taken away in the middle of a fight, and the frozen float as long as they are told to', () => {
+  const w = go(own({ arms: 'guns' }), 120); assert.ok(w.ammo == null); go(w, 1, { sbx: [{ op: 'kit', mags: 1 }] }); assert.equal(w.ammo, 1); assert.ok(w.soldiers.every(s => s.am && s.am.gun)); go(w, 600); go(w, 1, { sbx: [{ op: 'kit', mags: -1 }] }); assert.ok(w.ammo == null); assert.ok(w.soldiers.every(s => !s.am)); go(w, 300); stateHash(w);
+  for (const [s, want] of [[60, 60], [null, 20]]) { const b = go(own(), 60), m = b.soldiers.find(x => x.army.side === 1); go(b, 1, { sbx: [{ op: 'bodies', s }, { op: 'set', id: m.id, ice: 'torso' }] }); assert.ok(Math.abs(m.respawnAt - b.time - want) < 0.1, `${m.respawnAt - b.time}`); }
+  const w2 = go(own(), 10); go(w2, 1, { sbx: [{ op: 'bodies', s: 'x' }, { op: 'kit', mags: 99 }] }); assert.ok(!drainEvents(w2).some(e => e.type === 'sbx'));
+});
