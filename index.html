@@ -95,6 +95,7 @@
       <div><span>Blade</span><b id="bladeV">In hand</b></div>
       <div id="kitRow" hidden><span id="kitK">Arms</span><b id="kitV">Gun and blade</b></div>
       <div id="armRow" hidden><span id="armK">Rifle</span><b id="armV">M24</b></div>
+      <div id="mineRow" hidden><span data-w="arm.mines.label">Mines</span><b id="mineV">2 left</b></div>
     </div>
   </div>
   <div id="talkBadge" role="status" aria-live="polite" hidden><b id="talkSays"></b><i><span id="talkLevel"></span></i></div>
@@ -221,6 +222,7 @@
         <div class="opt" id="modesBodiesRow" hidden><label data-w="modes.bodies">Bodies stay</label><div class="seg wrap" id="modesBodies" data-k="bodies"></div><p class="small-note" data-w="modes.bodiesNote">Frozen bots float this long. Grab one as a shield, or for its weapons.</p></div>
         <div class="opt" id="modesMagsRow"><label data-w="modes.mags">Magazines</label><div class="seg wrap" id="modesMags" data-k="mags"></div><p class="small-note" data-w="modes.magsNote">How many each gun starts with, the one in it too, and the most you can carry. The M24 gets two of five rounds.</p></div>
         <div class="opt" id="modesNadesRow" hidden><label data-w="modes.nades">Grenades</label><div class="seg wrap" id="modesNades" data-k="nades"></div></div>
+        <div class="opt" id="modesMinesRow" hidden><label data-w="modes.mines">Mines</label><div class="seg wrap" id="modesMines" data-k="mines"></div></div>
       </section>
     </div>
     <div class="actions"><button class="btn" id="modesStart" data-main data-w="modes.start">Start</button><button class="btn ghost" id="modesBack" data-w="modes.back">Back</button></div>
@@ -357,6 +359,7 @@
           <div class="setting" id="mpBodiesRow" hidden><label data-w="modes.bodies">Bodies stay</label><div class="seg wrap" id="mpBodies"></div></div>
           <div class="setting" id="mpMagsRow"><label data-w="modes.mags">Magazines</label><div class="seg wrap" id="mpMags"></div></div>
           <div class="setting" id="mpNadesRow" hidden><label data-w="modes.nades">Grenades</label><div class="seg wrap" id="mpNades"></div></div>
+          <div class="setting" id="mpMinesRow" hidden><label data-w="modes.mines">Mines</label><div class="seg wrap" id="mpMines"></div></div>
           <button class="pick" data-tab="play"></button>
           <div class="actions"><button class="btn" id="mpCreate">Create room</button></div>
           <h3 style="margin-top:18px">Join by code</h3>

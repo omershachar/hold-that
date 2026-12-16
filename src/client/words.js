@@ -50,7 +50,7 @@ export const WORDS = {
     heading: 'Modes', start: 'Start', back: 'Back',
     room: 'Room', side: 'Your side', arms: 'Arms', bots: 'Bots', ropes: 'Ropes', teams: 'Teams',
     // how long a frozen bot's body stays in the room (the duel and the team fights): a choice's name from its seconds (a.s; none: the mode's own), and the line under the row
-    bodies: 'Bodies stay', bodiesOpts: a => `${a.s ?? a.normal ?? 60} s`, nades: 'Grenades', nadesOpts: a => a.on ? 'On' : 'Off', mags: 'Magazines', magsOpts: a => a.n ? `${a.n}` : 'Endless', magsNote: 'How many each gun starts with, the one in it too, and the most you can carry. The M24 gets two of five rounds.', bodiesNote: 'Frozen bots float this long. Grab one as a shield, or for its weapons.',
+    bodies: 'Bodies stay', bodiesOpts: a => `${a.s ?? a.normal ?? 60} s`, nades: 'Grenades', nadesOpts: a => a.on ? 'On' : 'Off', mines: 'Mines', minesOpts: a => a.on ? 'On' : 'Off', mags: 'Magazines', magsOpts: a => a.n ? `${a.n}` : 'Endless', magsNote: 'How many each gun starts with, the one in it too, and the most you can carry. The M24 gets two of five rounds.', bodiesNote: 'Frozen bots float this long. Grab one as a shield, or for its weapons.',
     names: { army: 'Armies', hull: 'The Hull', command: 'Command Range' },
     // a card's one line: what you do and how many a side. a: ours and theirs (how many), scoreTo, waves
     cards: {
@@ -328,6 +328,8 @@ export const WORDS = {
     throwBtn: a => a.n ? `Throw ${a.n}` : 'Throw',
     burst: a => !a.n ? 'Burst · nobody caught' : `Burst · ${a.n} caught`,
     thrown: a => a.n ? `Grenade away. ${a.n} left.` : 'Grenade away. That was the last.',
+    // mines (a battle with them): the suit panel's line (a: n carried, laid: how many of yours are in the room), and the feed's lines for your own
+    mines: { label: 'Mines', line: a => `${a.n ?? 0} left${a.laid ? ` · ${a.laid} laid` : ''}`, laid: a => a.n ? `Mine laid. ${a.n} left.` : 'Mine laid. That was the last.', off: 'Mine set off.', lost: 'One of your mines went off.' },
     through: a => a.n > 1 ? `Through ${a.n} frozen suits.` : 'Through a frozen suit.',
   },
   feed: { whip: a => a.swing ? 'Whip on · swing fast' : 'Whip on · next cut goes through' },
@@ -478,7 +480,7 @@ export const WORDS = {
    The card shows them under four heads; Settings > Keys names its rows from the same list (keyLabel). No key is written here: a row's caps are read
    from the live key map for the device in hand (keyCap), so a rebind, a pad or a phone changes the card and nothing else has to.
    A row: id (an action of keys.js, one of FIXED's, or a few together: move, ropes, rolls, orders), name (its row in Settings > Keys), does (the card's words),
-   grav (the same in a room with gravity), if (shown only when the battle has it: ropes, blade, swap, scope, style, roll, own, squads, nade: grenades carried, mg: a machine gun) */
+   grav (the same in a room with gravity), if (shown only when the battle has it: ropes, blade, swap, scope, style, roll, own, squads, nade: grenades carried, mg: a machine gun, mines: a battle with mines) */
 export const KEYCARD = [
   ['Move', [
     { id: 'look', does: 'look' },
@@ -499,6 +501,8 @@ export const KEYCARD = [
     { id: 'slots', does: 'a weapon by its number', if: 'swap' },
     { id: 'last', name: 'Last weapon', does: 'the weapon before', if: 'swap' },
     { id: 'nade', name: 'Grenade', does: 'throw a grenade', if: 'nade' },
+    { id: 'lay', name: 'Lay a mine', does: 'lay a mine', if: 'mines' },
+    { id: 'detonate', name: 'Set off mines', does: 'set off your mines', if: 'mines' },
     { id: 'throw', name: 'Throw', does: 'throw the blade', if: 'blade' },
     { id: 'reload', name: 'Reload', does: 'reload, twice: drop, hold: fill' },
     { id: 'stow', name: 'Hands', does: 'hands free' },

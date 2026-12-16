@@ -6,7 +6,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { L, H, HX, HY, R, EYE, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize, ARC, GRAV } from '../sim/constants.js';
 import { pilotParts, pilotMaterials, scarfWind, streakOf, gasLeft, rangeMark, PILOT, SUIT as PILOT_SUIT } from './pilot.js';
-import { bladePoseAt, swordOf, LAB, GRENADE, HOLD, AMMO, changeAt, changePlan, magThrow } from '../sim/index.js';
+import { bladePoseAt, swordOf, LAB, GRENADE, HOLD, AMMO, MINE, changeAt, changePlan, magThrow } from '../sim/index.js';
+import { armed as mineArmed } from '../sim/mine.js';
 import { loadGuns, loadGrenade } from './gunmodel.js';
 import { changePose, newPose, litRounds, magTone } from './magpose.js';
 import { gripPoint, fpGrip } from './handgrip.js';
@@ -1814,6 +1815,9 @@ const bursts = [], BURST_ICE = new THREE.Color(0.32, 0.75, 1.0), BURST_INK = new
 export function addBurst(at, r) { if (bursts.length >= MAX_BURSTS) bursts.shift(); bursts.push({ at: at.clone(), r, t: 0 }); fx.blast(at, r, ICE); }
 const WHITE_ICE = new THREE.Color(2.2, 2.6, 2.8);
 let nadeReal = false; const _ntq = new THREE.Quaternion(), _nax = V3(0.6, 0.3, 0.74).normalize();
+const MAX_MINES = 48, MINE_UP = new THREE.Vector3(0, 1, 0), _mineQ = new THREE.Quaternion(), _mineC = new THREE.Color();
+const mineBody = instanced(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.6 }), MAX_MINES, new THREE.CylinderGeometry(1, 1, 1, 18));
+const mineLamp = instanced(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }), MAX_MINES, new THREE.IcosahedronGeometry(1, 1));
 export function renderGrenades(world, dt) {
   let n = 0;
   if (world.grenades) for (const g of world.grenades) { if (n >= MAX_NADES) break;
@@ -1822,6 +1826,16 @@ export function renderGrenades(world, dt) {
     if (dt > 0 && Math.random() < dt * 30) emit(g.pos, V3(), ICE, 0.14, 0.3, 1, 0.2);
     n++; }
   nadeBody.count = nadeLamp.count = n; nadeBody.instanceMatrix.needsUpdate = nadeLamp.instanceMatrix.needsUpdate = true;
+  // the mines laid (world.mines, a mirror's too): a flat puck pressed onto its surface, its face along the normal, in its layer's army colour, and a lamp on top that blinks once a second when armed
+  let k = 0;
+  if (world.mines) for (const m of world.mines) { if (k >= MAX_MINES) break;
+    const o = world.soldiers[m.owner], col = o ? colorOf(o.army) : _bc.setRGB(0.6, 0.6, 0.6); _mineQ.setFromUnitVectors(MINE_UP, m.n);
+    _v.copy(m.pos).addScaledVector(m.n, -MINE.size * 0.8); _s.set(MINE.size, MINE.size * 0.4, MINE.size); _m4.compose(_v, _mineQ, _s); mineBody.setMatrixAt(k, _m4); mineBody.setColorAt(k, _mineC.copy(col).multiplyScalar(0.55));
+    const live = mineArmed(world, m), on = live && (world.time - m.t) % 1 < 0.16;
+    _v.copy(m.pos).addScaledVector(m.n, -MINE.size * 0.6); _s.setScalar(MINE.size * (on ? 0.4 : 0.18)); _m4.compose(_v, _mineQ, _s); mineLamp.setMatrixAt(k, _m4);
+    mineLamp.setColorAt(k, ink ? _mineC.copy(col).multiplyScalar(on ? 0.9 : 0.5) : _mineC.copy(col).multiplyScalar(on ? 3 : live ? 0.35 : 0.8));
+    k++; }
+  mineBody.count = mineLamp.count = k; for (const m of [mineBody, mineLamp]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   for (let i = bursts.length - 1; i >= 0; i--) { bursts[i].t += dt; if (bursts[i].t > BURST_LIFE) bursts.splice(i, 1); }
   bursts.forEach((b, i) => { const grow = Math.min(1, b.t / BURST_GROW), fade = 1 - Math.max(0, (b.t - BURST_GROW) / (BURST_LIFE - BURST_GROW));
     _s.setScalar(Math.max(0.05, b.r * (1 - (1 - grow) * (1 - grow)))); _m4.compose(b.at, _nq, _s); burstShell.setMatrixAt(i, _m4);
@@ -1991,7 +2005,7 @@ let ink = false; const _inkC = new THREE.Color(), INK_EDGE = new THREE.Color(0x0
 function setInk(on) {
   ink = on; const blend = on ? THREE.NormalBlending : THREE.AdditiveBlending;
   for (const m of [frostMesh, arcTrail, lineRibbons, whipShell, whipEdge, swMesh, flashMesh]) m.material.blending = blend;
-  for (const m of [nadeLamp, burstShell]) { m.material.blending = blend; m.material.opacity = 1; }
+  for (const m of [nadeLamp, burstShell, mineLamp]) { m.material.blending = blend; m.material.opacity = 1; }
   nadeLamp.material.color.copy(on ? NADE_LAMP_INK : NADE_LAMP_LIT); nadeLamp.material.opacity = on ? 0.9 : 0.85; nadeBody.material.color.setHex(on ? 0x3d4a52 : 0xb4c0c6);
   pMat.uniforms.uInk.value = on ? 1 : 0; fx.ink.on = on;
   edgeMat.color.copy(on ? INK_EDGE : ICE_EDGE); arcTrail.material.opacity = on ? 0.85 : 0.8;
