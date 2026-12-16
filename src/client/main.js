@@ -61,7 +61,7 @@ import { Audio, Music } from './audio.js';
 import {
   canvas, renderer, camera, composer, QUALITY, GFX, applyQuality, setRoom, setStars, setGateColor, setCornerLit, addBeam, addRifleBeam, RIFLE_BEAM, setStarMark, warmScene, addBurst, fx, vmFlare, renderGrenades, beams, emit, ICE, frostBurst, addImpact, setHurtLook,
   updateFx, vmGun, vmLamp, kneeMat, knees, kneeShins, FROZEN_COLOR, renderSoldiers, showPreview, resize, render, clearFx,
-  drawnBlade, UNSEEN, scene, renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, wristWatch, watchUp, swayViewModel, vmSleeveMat, viewModel, renderLines, renderAimMark, WHIP_GLOW, setArcAlpha, slashFlash, speedFx, renderGiants, giantEvent, renderBlood, bleed, gush, setGore, flingFrom,
+  drawnBlade, UNSEEN, scene, renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, mover, wristWatch, watchUp, swayViewModel, vmSleeveMat, viewModel, renderLines, renderAimMark, WHIP_GLOW, setArcAlpha, slashFlash, speedFx, renderGiants, giantEvent, renderBlood, bleed, gush, setGore, flingFrom,
 } from './render.js';
 import { placeCrates } from './cratedraw.js';
 import { armsState } from './cratepick.js';
@@ -865,7 +865,7 @@ function handleEvents() {
         if (e.hit >= 0) { addImpact(to); if (mg) sfx(Audio.mgHit, to, own ? 1 : 0.7); }
         if (own) {
           lastShot = e; if (mg) mgKick();
-          if (!e.back && !mg) { vmGun.position.z = rifle ? -0.36 : -0.47; vmLamp.material.color.set(3, 4, 5); setTimeout(() => vmLamp.material.color.set(0.6, 1.4, 2.0), 60); } FX.shake = Math.max(FX.shake, rifle ? 0.55 : mg ? 0.07 : 0.15);
+          if (!e.back && !mg) { mover.shot(rifle ? 'm24' : 'gun'); if (!SET.motion) vmGun.position.z = rifle ? -0.36 : -0.47; vmLamp.material.color.set(3, 4, 5); setTimeout(() => vmLamp.material.color.set(0.6, 1.4, 2.0), 60); } FX.shake = Math.max(FX.shake, rifle ? 0.55 : mg ? 0.07 : 0.15);
           if (rifle) { P.boltT = performance.now(); Audio.bolt(0.8); if (e.through && e.through.length && e.hit >= 0) log(say(WORDS.arm.through, { n: e.through.length }), 'ours'); }
           if (isTouch) { try { navigator.vibrate && navigator.vibrate(8); } catch (err) { } }
           if (e.hit >= 0) { $('cross').classList.add('hit'); setTimeout(() => $('cross').classList.remove('hit'), 120); const tgt = world.soldiers[e.hit];
@@ -880,7 +880,7 @@ function handleEvents() {
       case 'dismount': if (live && world.soldiers[e.id] === mine) { Audio.click(); log(e.why === 'out' ? WORDS.arm.mg.out : WORDS.arm.mg.off, e.why === 'out' ? 'enemy' : ''); } break;
       case 'resupply': if (live && world.soldiers[e.id] === mine) { Audio.chime(); log(say(WORDS.arm.mg.resupply, { n: e.n }), 'ours'); } break;
       case 'jam': { const g = world.guns && world.guns[e.gun]; if (g) sfx(Audio.jam, g.muzzle, world.soldiers[e.id] === mine ? 1 : 0.7); if (live && world.soldiers[e.id] === mine) { hitLabel(WORDS.arm.mg.jamLabel, false, true, 900); log(WORDS.arm.mg.jam, 'enemy'); } break; }
-      case 'grenade': { const s = world.soldiers[e.id]; sfx(Audio.lob, s.pos, s === mine ? 0.9 : 0.6); if (s === mine && live && P.nadeBack != null) P.nadeBack = 0; if (s === mine && live) { vmGun.position.z = -0.3; log(say(WORDS.arm.thrown, { n: s.grenades || 0 }), 'ours'); } break; }
+      case 'grenade': { const s = world.soldiers[e.id]; sfx(Audio.lob, s.pos, s === mine ? 0.9 : 0.6); if (s === mine && live && P.nadeBack != null) P.nadeBack = 0; if (s === mine && live) { mover.shot('grenade'); log(say(WORDS.arm.thrown, { n: s.grenades || 0 }), 'ours'); } break; }
       case 'bounce': { const at = V3().fromArray(e.at); emit(at, V3(), ICE, 0.28, 0.3, 10, 2.5); sfx(Audio.tick, at, 0.8); break; }
       case 'burst': { const at = V3().fromArray(e.at); addBurst(at, e.r); sfx(Audio.iceBurst, at, 1.2);
         if (mine !== NOBODY && live) { const d = mine.pos.distanceTo(at); if (d < e.r * 3) FX.shake = Math.max(FX.shake, d < e.r ? 0.9 : 0.35); if (e.by === mine.id && state.mode === 'play') hitLabel(say(WORDS.arm.burst, { n: e.hit.filter(id => id !== mine.id).length }), e.hit.length > 1); }
@@ -1798,6 +1798,13 @@ function drawNow() {
   if (P.drawT != null) return; P.drawT = 0; const s = mySoldier(); if (!SET.motion || !s || s.zombie || s.stowed || s.full) return;
   if (s.hand === 'blade' && s.blade) Audio.slash(0.3); else Audio.tick(0.5);
 }
+// what the weapon in your hand feels (weaponmove.js): the push on your body in the view's frame, and how fast you fly
+const HM = { pv: V3(), a: V3(), q: new THREE.Quaternion(), id: -1, o: { acc: [0, 0, 0], speed: 0, steady: false, now: 0 } };
+function handMove(s, dt) {
+  if (HM.id !== s.id) { HM.id = s.id; HM.pv.copy(s.vel); HM.a.set(0, 0, 0); }
+  if (dt > 0) { const a = _sw.subVectors(s.vel, HM.pv).divideScalar(Math.max(dt, 1 / 240)); if (a.lengthSq() > 3600) a.setLength(60); HM.a.lerp(a, 1 - Math.exp(-dt * 18)); HM.pv.copy(s.vel); }
+  _sw.copy(HM.a).applyQuaternion(HM.q.copy(camera.quaternion).invert()); const o = HM.o; o.acc[0] = _sw.x; o.acc[1] = _sw.y; o.acc[2] = _sw.z; o.speed = s.vel.length(); o.steady = P.scopeK > 0.05 || !!s.hold || !!s.rlK; o.now = performance.now() / 1000; return o;
+}
 function handsView(s, dt, shv) {
   if (P.drawT != null && P.drawT < DRAW.dur) P.drawT += dt;
   const draw = drawIn(P.drawT ?? -1, s.stowed || s.zombie ? null : s.hand, !!SET.motion);
@@ -1806,7 +1813,7 @@ function handsView(s, dt, shv) {
   const flag = s.carry && world.flags ? world.flags.find(f => f.carrier === s) : null;
   wristWatch.draw({ face: wrist.face, menu: wrist.menu, word: wrist.word, kept: tellKeeps(), clock: $('clock').textContent, seconds: wrist.seconds, level: ear ? ear.level() : 0 }, performance.now());
   updateViewModel({ watch: wrist.up && P.scopeK <= SCOPE.ring, mounted: s.mount != null, draw, hand: s.hand, blade: s.blade, twin: !!world.twin, blade2: !!s.blade2, carry: !!s.carry, flagSwing: s.carry ? flagSwing(s, world.tick, performance.now()) : 0, flagColor: flag ? world.armies[flag.side].color : null, zombie: s.zombie, frozen: s.fr.arms, out: s.full,
-    grab: !!(s.grab && s.contact), crawl: !!(s.crawl && s.contact), hold: !!s.hold, stowed: !!s.stowed, guard: !!s.guard, reach: HC.grab, bolt: draw ? draw.bolt : boltOf(s), grenades: s.grenades || 0, scoped: P.scopeK > SCOPE.ring, slashT: P.slashT, throwT: P.throwT, arc: s.arc ? s : null, me: s, shield: shv }, dt);
+    grab: !!(s.grab && s.contact), crawl: !!(s.crawl && s.contact), hold: !!s.hold, stowed: !!s.stowed, guard: !!s.guard, reach: HC.grab, bolt: draw ? draw.bolt : boltOf(s), grenades: s.grenades || 0, scoped: P.scopeK > SCOPE.ring, slashT: P.slashT, throwT: P.throwT, arc: s.arc ? s : null, me: s, shield: shv, move: SET.motion && state.mode === 'play' ? handMove(s, dt) : null }, dt);
 }
 /* weight in your own view (the motion setting off leaves none of it): a slight bank into a hard turn under gravity, a hit-pause of a couple of frames
    when a blade bites, and hands that lag a fast turn, bob with the walk, kick on a hit and pull in as a rope fires. None of it moves the aim, which is P's */
