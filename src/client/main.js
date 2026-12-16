@@ -227,9 +227,16 @@ function cycleStyle() { if (state.mode !== 'play' || state.paused || !me() || !s
 const _suitC = new THREE.Color(), SUIT_SLATE = new THREE.Color(0x667a8e);
 const suitColor = a => { _suitC.setHex(a.color); return world.round ? _suitC.lerp(SUIT_SLATE, 0.68) : _suitC; };
 function faceRoom() {
-  const s = mySoldier();
+  const s = mySoldier(); freshView(s);
   if (s && s.zombie) { quatFromUpFwdCam(P.bodyQ, s.up, V3(0, 0, 0).sub(s.pos).normalize()); return; }
   P.bodyQ.identity(); if (mySide() === 1) P.bodyQ.setFromAxisAngle(Y_AXIS, Math.PI);
+}
+// a new battle or a new life: the camera's shake, kick, sway, bob and bank from before are gone, and its idea of the last aim and speed is now's (else the first frame
+// measures the turn from the old battle's aim and the view swings for its first half second). The caller turns the body (P.bodyQ) and sets the pitch to 0 after this: CAM.aq follows it in frame()
+function freshView(s) {
+  FX.shake = FX.fovKick = FX.knock = 0; FX.holdUntil = FX.pauseUntil = 0; FX.vmKickT = FX.vmPullT = -1e9; P.dip = 0;
+  CAM.sway.set(0, 0, 0); CAM.swayV.set(0, 0, 0); CAM.bank.x = CAM.bank.v = 0; CAM.bob.x = CAM.bob.v = 0; CAM.phase = 0; if (s) CAM.pv.copy(s.vel); else CAM.pv.set(0, 0, 0); CAM.fresh = true;
+  GRIP_CAM.with = null; GRIP_CAM.k = 0; HELD_VIEW.by = -1;
 }
 function beginPlay() {
   state.mode = 'play'; state.intro = null; focusGame(); releaseTouch();
@@ -1799,7 +1806,7 @@ function viewWeight(s, dt) {
   springTo(CAM.bank, mo && gravOn() && !s.contact && isActive(s) ? bankOf(lat) : 0, BANK.omega, dt); if (Math.abs(CAM.bank.x) > 1e-4) camera.quaternion.multiply(_q.setFromAxisAngle(Z_AXIS, -CAM.bank.x));
   if (mo && now < FX.pauseUntil) { camera.position.copy(CAM.p); camera.quaternion.copy(CAM.q); } else { CAM.p.copy(camera.position); CAM.q.copy(camera.quaternion); }
   // how fast the view turns, from the aim's own turn this frame, in the view's frame
-  aimQ.copy(P.bodyQ).multiply(_q.setFromAxisAngle(X_AXIS, P.pitch)); _dq.copy(CAM.aq).invert().multiply(aimQ); if (_dq.w < 0) { _dq.x = -_dq.x; _dq.y = -_dq.y; _dq.z = -_dq.z; _dq.w = -_dq.w; } CAM.aq.copy(aimQ);
+  aimQ.copy(P.bodyQ).multiply(_q.setFromAxisAngle(X_AXIS, P.pitch)); if (CAM.fresh) { CAM.aq.copy(aimQ); CAM.fresh = false; } _dq.copy(CAM.aq).invert().multiply(aimQ); if (_dq.w < 0) { _dq.x = -_dq.x; _dq.y = -_dq.y; _dq.z = -_dq.z; _dq.w = -_dq.w; } CAM.aq.copy(aimQ);
   const yr = dt > 0 ? 2 * _dq.y / dt : 0, pr = dt > 0 ? 2 * _dq.x / dt : 0;
   _sw.set(mo ? -swayOf(yr) : 0, mo ? swayOf(pr) : 0, 0); springVec(CAM.sway, CAM.swayV, _sw, SWAY.omega, dt, SWAY.zeta);
   const walking = mo && gravOn() && !!s.contact && !!s.crawl && s.vel.length() > 0.3; if (walking) CAM.phase = strideStep(CAM.phase, s.vel.length(), dt); springTo(CAM.bob, walking ? 1 : 0, 8, dt); bob(CAM.phase, CAM.bob.x, _bob);
