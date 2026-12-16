@@ -14,7 +14,8 @@
 //                                                                       (guard, grab and line held until changed; fire, slash and throw once; at: [x, y, z], a point it turns to look at)
 //   { op: 'clear', keep: [ids] }                                        every suit out of the room but these and the pilots' (as remove takes one out)
 //   { op: 'still', on }                                                 everyone but the pilots stops, or goes on (stop.js)
-//   { op: 'kit', arms, grenades, mines }                                what everyone carries from now on, issued at once: a loadout, grenades for all, mines for all (each left as it is when left out)
+//   { op: 'kit', arms, grenades, mines, mags }                          what everyone carries from now on, issued at once: a loadout, grenades for all, mines for all, spare magazines (-1: guns that never run out), each left as it is when left out
+//   { op: 'bodies', s }                                                 how long a frozen bot stays out, in seconds (null: the mode's own), where bots come back
 //   { op: 'endless', on }                                                   no score and no clock ends the battle
 //   { op: 'gravity', g }                                                the world's gravity, 0..GRAV.most
 //   { op: 'rule', key, value }                                          a tuning number: a table's ('GRAV.pull', 'GIANT.fury', 'BOT_FOREST.cruise.1': the paths the Tune knobs write),
@@ -22,8 +23,8 @@
 // Each op answers with an `sbx` event: { op, ok, ...what it made or changed } or { op, ok: false, why }.
 // A table is module-wide: a rule op changes it for every world on the page. sandboxReset(w) puts back every number this world's rule ops changed.
 import { Quaternion } from 'three';
-import { V3, GRAV, LINE, TRIM, GIANT, STRIKE, TUCK, SHOT, SPIN, SBX, R, H, HX, HY, SPHERE_R } from './constants.js';
-import { FOREST, OUR_ARMY, RIVAL_ARMY, TARGETS_ARMY } from './battles.js';
+import { V3, GRAV, LINE, TRIM, GIANT, STRIKE, TUCK, SHOT, SPIN, SBX, AMMO, R, H, HX, HY, SPHERE_R } from './constants.js';
+import { FOREST, OUR_ARMY, RIVAL_ARMY, TARGETS_ARMY, BOT_RESPAWN, cleanBotRespawn } from './battles.js';
 import { LOADOUTS, DEV_LOADOUTS, isMixed, isTwin, issueLoadout } from './weapons.js';
 import { BOT_FOREST } from './forestbot.js';
 import { WILDS } from './wilds.js';
@@ -70,7 +71,8 @@ const OPS = {
     return Object.keys(out).length > 2 ? out : null; },
   clear: o => Array.isArray(o.keep) ? { op: 'clear', keep: o.keep.slice(0, SBX.keep).map(v => int(v, 0, 1e6)).filter(v => v != null) } : o.keep == null ? { op: 'clear', keep: [] } : null,
   still: o => typeof o.on === 'boolean' ? { op: 'still', on: o.on } : null,
-  kit: o => { const out = { op: 'kit' }; if (typeof o.arms === 'string' && Object.hasOwn(LOADOUTS, o.arms)) out.arms = o.arms; for (const k of ['grenades', 'mines']) if (typeof o[k] === 'boolean') out[k] = o[k]; return Object.keys(out).length > 1 ? out : null; },
+  kit: o => { const out = { op: 'kit' }; if (typeof o.arms === 'string' && Object.hasOwn(LOADOUTS, o.arms)) out.arms = o.arms; for (const k of ['grenades', 'mines']) if (typeof o[k] === 'boolean') out[k] = o[k]; const n = int(o.mags, -1, AMMO.most); if (n != null) out.mags = n; return Object.keys(out).length > 1 ? out : null; },
+  bodies: o => o.s === null || cleanBotRespawn(o.s) != null ? { op: 'bodies', s: o.s } : null,
   endless: o => o.on === false ? { op: 'endless', on: false } : { op: 'endless' },
   gravity: o => num(o.g) ? { op: 'gravity', g: clamp(o.g, 0, GRAV.most) } : null,
   rule: o => { if (typeof o.key !== 'string' || !KEY.test(o.key) || !num(o.value)) return null; const t = o.key.split('.')[0];
@@ -186,8 +188,10 @@ function apply(p, o) {
   if (op === 'still') { setStill(o.on); return say(p, op, { on: o.on }); }
   if (op === 'kit') { const L = o.arms ? LOADOUTS[o.arms] : null; if (L) { W.arms = o.arms; W.twin = isTwin(W); }
     for (const k of ['grenades', 'mines']) if (o[k] != null) { if (o[k]) W[k + 'On'] = true; else delete W[k + 'On']; }
+    if (o.mags != null) { if (o.mags < 0) { delete W.ammo; W.mags = []; for (const s of W.soldiers) { s.am = null; s.rl = 0; s.rlK = null; s.topping = false; } } else W.ammo = o.mags; }
     for (const s of W.soldiers) if (!s.gone && !s.zombie && !s.orb && !s.army.inert && s.mount == null) { lowerGuard(s); s.arc = null; s.windup = null; s.windT = -1; s.cutT = -1; s.cutAim = null; s.guardN = 0; s.tapped = false; s.fireCd = 0; issueLoadout(s); }
-    return say(p, op, { arms: W.arms, grenades: !!W.grenadesOn, mines: !!W.minesOn }); }
+    return say(p, op, { arms: W.arms, grenades: !!W.grenadesOn, mines: !!W.minesOn, mags: W.ammo ?? -1 }); }
+  if (op === 'bodies') { if (!W.arena || W.def.respawn == null || W.gravity > 0) return no(p, op, 'Nobody floats there'); const out = o.s ?? (W.def.team === 1 ? null : BOT_RESPAWN.out); if (out == null) delete W.botOut; else W.botOut = out; return say(p, op, { s: out }); }
   if (op === 'endless') { // (off: the limits it had, the clock no further on than it was)
     const was = W.limits; if (o.on === false) { if (!was) return no(p, op, 'It has its limits'); W.def = was.def; W.timeLimit = was.timeLimit; W.stopT = (W.stopT || 0) + W.time - was.t; W.timeLimit += W.time - was.t; W.limits = null; return say(p, op, { on: false }); }
     if (!was) W.limits = { def: W.def, timeLimit: W.timeLimit, t: W.time }; W.def = { ...W.def, scoreTo: Infinity, timeLimit: Infinity }; W.timeLimit = Infinity; return say(p, op, {}); }
