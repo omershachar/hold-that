@@ -1,5 +1,5 @@
 // A workbench recording fed back into a world, tick by tick: what tools/bench-replay.mjs does in plain Node and what
-// tools/bench-film.mjs does inside the game's own page, so a film is the replay and not a second copy of it.
+// the game's own page does with the same code, so a page and Node replay the same way.
 // No DOM, and the rules are handed in (sim): the page passes the copy its game runs on, so the world it films is the
 // one the game draws. make(name) makes an object of a class an edit names (three's Vector3 and Quaternion).
 import { patch } from './record.js';

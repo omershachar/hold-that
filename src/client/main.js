@@ -59,7 +59,7 @@ import { NetClient, probeServer } from './net.js';
 import { pressLine, letGoLine } from '../net/protocol.js';
 import { Audio, Music } from './audio.js';
 import {
-  canvas, renderer, camera, composer, QUALITY, GFX, applyQuality, setRoom, setStars, setGateColor, setCornerLit, addBeam, addRifleBeam, RIFLE_BEAM, setStarMark, warmScene, addBurst, renderGrenades, beams, emit, ICE, frostBurst, addImpact, setHurtLook,
+  canvas, renderer, camera, composer, QUALITY, GFX, applyQuality, setRoom, setStars, setGateColor, setCornerLit, addBeam, addRifleBeam, RIFLE_BEAM, setStarMark, warmScene, addBurst, fx, vmFlare, renderGrenades, beams, emit, ICE, frostBurst, addImpact, setHurtLook,
   updateFx, vmGun, vmLamp, kneeMat, knees, kneeShins, FROZEN_COLOR, renderSoldiers, showPreview, resize, render, clearFx,
   drawnBlade, UNSEEN, scene, renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, wristWatch, watchUp, swayViewModel, vmSleeveMat, viewModel, renderLines, renderAimMark, WHIP_GLOW, setArcAlpha, slashFlash, speedFx, renderGiants, giantEvent, renderBlood, bleed, gush, setGore, flingFrom,
 } from './render.js';
@@ -844,9 +844,11 @@ function handleEvents() {
         const mg = e.weapon === 'mg';
         const rifle = e.weapon === 'm24', beam = mg ? (a, b) => addMgBeam(addBeam, a, b) : rifle ? (REEL.on && state.attract ? reelRifleBeam : addRifleBeam) : addBeam; // the M24's beam is its own: thin, slow to fade, one colour whoever fired, and it goes on through every frozen suit in its way
         if (mg) beam(from, to);
-        else if (own && !e.back) { if (vmGun.visible) { vmLamp.updateWorldMatrix(true, false); vmLamp.getWorldPosition(muzzle); } else muzzle.set(P.scopeK > SCOPE.ring ? 0 : 0.25, -0.18, -0.5).applyQuaternion(camera.quaternion).add(camera.position); beam(muzzle, to, col); } // (one sent back leaves the blade, not the gun)
+        else if (own && !e.back) { if (vmGun.visible) { vmLamp.updateWorldMatrix(true, false); vmLamp.getWorldPosition(muzzle); } else muzzle.set(P.scopeK > SCOPE.ring ? 0 : 0.25, -0.18, -0.5).applyQuaternion(camera.quaternion).add(camera.position); beam(muzzle, to, col); if (vmGun.visible && beams.length) beams[beams.length - 1].own = true; } // (one sent back leaves the blade, not the gun)
         else beam(from, to, col);
-        _v.subVectors(to, from).normalize(); emit(from.clone().addScaledVector(_v, mg && !e.back ? 3.5 : 0.3), _v.clone().multiplyScalar(3), mg ? MG_COLOR : col.clone().multiplyScalar(1.4), 0.5, 0.12, rifle ? 10 : mg ? 3 : 4, 1.5);
+        _v.subVectors(to, from).normalize(); { const own2 = own && !e.back && !mg; if (own2 && vmGun.visible) vmFlare(rifle ? RIFLE_BEAM : col, rifle ? 1.5 : 1); else if (!e.back) fx.muzzle(own2 ? muzzle : _gv.copy(from).addScaledVector(_v, mg ? 3.5 : 0.55), _v, mg ? MG_COLOR : rifle ? RIFLE_BEAM : col, rifle ? 1.6 : mg ? 1.2 : 1, own2); }
+        // where it lands on the room: the face it met, found from the rules' own geometry
+        if (e.hit < 0 && !e.back && _cp.distanceTo(to) < 130) { const near = nearestSurface(to, _gd, 1.5); if (near && near.d < 0.6) fx.wall(to, _gd, mg ? MG_COLOR : rifle ? RIFLE_BEAM : col, rifle ? 1.7 : mg ? 0.7 : 1); }
         if (rifle && e.through) for (const id of e.through) { const f = world.soldiers[id]; if (f) { emit(f.pos, _v.clone().multiplyScalar(5), ICE, 0.3, 0.45, 14, 2.2); frostBurst(f.pos, 8); } }
         sfx(mg ? Audio.mg : rifle ? Audio.rifle : Audio.zap, from, own ? 1 : 0.8);
         if (e.hit >= 0) { addImpact(to); if (mg) sfx(Audio.mgHit, to, own ? 1 : 0.7); }
@@ -2982,7 +2984,7 @@ window.__holdthat = {
   subTick(u) { acc = clamp(+u || 0, 0, 0.999) * STEP; }, // with the clock held: draw the next frames `u` of a tick past the last one, as a real frame between two ticks is drawn (the sword lab measures there)
   forceFps(v) { fpsForced = v; }, // the frame rate auto quality judges, for a check on a machine that can't reach it
   freecam(p, t, u) { freecam = p ? { p: V3(...p), t: V3(...t), u: u ? V3(...u) : null } : null; },
-  get wakeLock() { return wakeLock; }, camera, renderer, composer, beams, Music, Audio, stateHash: () => stateHash(world), get lastShot() { return lastShot; },
+  get wakeLock() { return wakeLock; }, camera, renderer, composer, beams, fx, Music, Audio, stateHash: () => stateHash(world), get lastShot() { return lastShot; },
 };
 // a link that names a scene opens it, with the tuning numbers it names: #sandbox=forest&g=14, as the tuning panel's Copy link gives it
 // (after the title's first frames: a room built before the first picture is drawn compiles its instanced materials wrong)

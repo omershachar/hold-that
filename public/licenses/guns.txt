@@ -1,4 +1,4 @@
-The rifle, the sniper rifle and their magazines (the files in src/client/models/) are from the
+The rifle, the sniper rifle, their magazines, the grenade and the mine (the .glb files in src/client/models/) are from the
 Sci-Fi Essentials Kit, standard version, by Quaternius: https://quaternius.com
 Taken from https://opengameart.org/content/sci-fi-essentials-kit on 2026-12-15, then cut into
 parts, placed and made lighter for this game (tools/gun-fit.py).

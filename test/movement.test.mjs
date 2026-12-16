@@ -143,3 +143,26 @@ test('a crawl round a star and a landing are the same every run', () => {
   const once = () => { const { w, me, n, t } = onFace(), aim = pitched(t, n, 30); walk(w, me, 240, i => send(w, aim, n, { move: [0, i % 100 < 80 ? 1 : 0] })); return stateHash(w); };
   assert.equal(once(), once());
 });
+
+// at a battle's start a player stands on his own gate's wall, looking out: a mouse moved across straight out with W held used to reverse the crawl in one tick, and the climb it made stopped for good in the gate tunnel's corner
+test('W held on a wall while the look crosses straight out from it never turns the crawl by more than a few degrees a tick', () => {
+  for (const map of ['sphere', 'steel']) for (const axis of [0, 1]) for (const from of [40, -40]) {
+    const w = createWorld({ battle: 0, seed: 3, map }); for (let i = 0; i < 30; i++) step(w); const me = w.pilots[0].soldier; let prev = null, pn = null, still = 0, worst = 0;
+    for (let i = 0; i <= 240; i++) { const a = (from - from * i / 120) * Math.PI / 180, aim = axis ? V3(0, Math.sin(a), -Math.cos(a)) : V3(Math.sin(a), 0, -Math.cos(a));
+      send(w, aim, V3(0, 1, 0), { move: [0, 1] }); step(w); const n = me.contact && me.contact.n.clone(), v = me.crawl && me.crawl.clone();
+      still = n && pn && deg(n, pn) < 1 ? still + 1 : 0; if (v && prev && still >= 2 && v.lengthSq() > 0.01 && prev.lengthSq() > 0.01) worst = Math.max(worst, deg(v, prev)); prev = v; pn = n; } // (over an edge or into a corner the way turns with the surface, a tick after it: that is right)
+    assert.ok(worst < 10, `${map}, look swept ${axis ? 'up-down' : 'sideways'} from ${from}: turned ${worst.toFixed(0)} deg in a tick`);
+  }
+});
+
+test('a crawl goes out of a gate tunnel over its lip and round its far corner, in the round room and the square one', () => {
+  for (const map of ['sphere', 'steel']) for (const side of [-1, 1]) {
+    const w = createWorld({ battle: 0, seed: 3, map }); for (let i = 0; i < 30; i++) step(w); bind(w); const me = w.pilots[0].soldier;
+    me.pos.set(0, side * (map === 'sphere' ? 4.607 : 3.6), 63); me.vel.set(0, 0, 0); me.grab = true; me.crawl = null; step(w);
+    for (let i = 0; i < 240; i++) { send(w, V3(0, 0, -1), V3(0, -side, 0), { move: [0, 1] }); step(w); }
+    assert.ok(me.contact && me.contact.kind === 'wall' && Math.abs(me.pos.y) > 10, `${map} ${side}: out and on up the room's wall, at y ${me.pos.y.toFixed(1)}`);
+  }
+  const w = createWorld({ battle: 0, seed: 3, map: 'sphere' }); for (let i = 0; i < 30; i++) step(w); const me = w.pilots[0].soldier; // W from the start, looking straight out: up, into the tunnel, round its corner, out again
+  for (let i = 0; i < 600; i++) { send(w, V3(0, 0, -1), V3(0, 1, 0), { move: [0, 1] }); step(w); }
+  assert.ok(me.pos.y > 15 && me.pos.z < 60, `went round and on: ${me.pos.toArray().map(v => v.toFixed(1))}`);
+});

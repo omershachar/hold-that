@@ -289,6 +289,8 @@ export function setPilotConnected(w, pilotId, on) {
 
 // a crawl carried over an edge: how alike the keys (cos) and the look (cos, about 45 deg) must stay, and how little of the old direction is too little to go on
 const CRAWL_CARRY = { keys: 0.9, look: 0.7, least: 0.3 };
+// a crawl turning with a look near face-on: within off (about 45 deg of straight out or in) it turns 180 deg a second, 3 deg a tick (cos, sin of that; no engine trigonometry in the rules)
+const CRAWL_TURN = { off: 0.7, jump: 0.9396926207859084, cos: 0.9986295347545738, sin: 0.05233595624294383 }; // (jump: cos 20 deg. A turn of the way up to that in a tick is steering, and goes at once)
 export function crawlDirection(qArr, aimArr, move, n, out) {
   const [mx, my] = move; const len = Math.min(1, Math.hypot(mx, my)); if (len < 0.05) return null;
   crawlAxes(qArr, aimArr, n, _v, _v3);
@@ -303,11 +305,18 @@ const toward = (v, to, most) => { _wt.subVectors(to, v); const d = _wt.length();
 // input and much the same look, they carry on the way they were going, round the edge. Turn away or change keys and the look has its say again
 function crawlCarry(s, c, dir) {
   const n = s.contact.n, was = s.crawl, h = s.crawlHeld, ml = Math.hypot(c.move[0], c.move[1]);
+  const held = !!(was && h && h.m[0] * c.move[0] + h.m[1] * c.move[1] > CRAWL_CARRY.keys * h.ml * ml); _f.fromArray(c.aim); const off = _f.addScaledVector(n, -_f.dot(n)).length(); // (off: how far the look is from straight into or out of the surface, 0 to 1)
   // (crawlSame: the same input as before, which is also what carries a crawl round an octahedral star's corner, physics.js edgeCrawl)
-  s.crawlSame = !!(was && h && h.m[0] * c.move[0] + h.m[1] * c.move[1] > CRAWL_CARRY.keys * h.ml * ml && h.a[0] * c.aim[0] + h.a[1] * c.aim[1] + h.a[2] * c.aim[2] > CRAWL_CARRY.look);
+  s.crawlSame = held && h.a[0] * c.aim[0] + h.a[1] * c.aim[1] + h.a[2] * c.aim[2] > CRAWL_CARRY.look;
   if (s.crawlSame) {
-    _f.fromArray(c.aim); const faceOn = _f.addScaledVector(n, -_f.dot(n)).length() < FACE_ON;
-    if (faceOn || dir.dot(was) < 0) { _v.copy(was).addScaledVector(n, -was.dot(n)); if (_v.length() > CRAWL_CARRY.least * was.length()) { const len = dir.length(); dir.copy(_v).setLength(len); return; } } // (into a concave corner nothing is left of the old way: the look decides)
+    if (off < FACE_ON || dir.dot(was) < 0) { _v.copy(was).addScaledVector(n, -was.dot(n)); if (_v.length() > CRAWL_CARRY.least * was.length()) { const len = dir.length(); dir.copy(_v).setLength(len); return; } } // (into a concave corner nothing is left of the old way: the look decides)
+  }
+  // a look near straight into or out of the surface says little about a way along it, and a small turn of it there can say the opposite way: with the same keys held the hands
+  // turn toward what it says at CRAWL_TURN rather than jump there. A look along the surface still turns the crawl at once (a flick behind you turns it round)
+  if (held && off < CRAWL_TURN.off) {
+    _v.copy(was).addScaledVector(n, -was.dot(n)); const wl = _v.length(), len = dir.length();
+    if (wl > CRAWL_CARRY.least * was.length() && len > 1e-9) { _v.divideScalar(wl); _f.copy(dir).divideScalar(len);
+      if (_v.dot(_f) < CRAWL_TURN.jump) { _wt.crossVectors(_v, _f); const side = _wt.dot(n) < 0 ? -1 : 1; _wt.crossVectors(n, _v).multiplyScalar(side * CRAWL_TURN.sin); dir.copy(_v).multiplyScalar(CRAWL_TURN.cos).add(_wt).setLength(len); } }
   }
   const k = h || (s.crawlHeld = { a: [0, 0, 0], m: [0, 0], ml: 0 }); k.a[0] = c.aim[0]; k.a[1] = c.aim[1]; k.a[2] = c.aim[2]; k.m[0] = c.move[0]; k.m[1] = c.move[1]; k.ml = ml; // (a bot's command is one object, written over: these are copies)
 }

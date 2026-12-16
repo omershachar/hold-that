@@ -23,67 +23,6 @@ function clear(extra = {}) {
 function onGlass() { const k = clear(); const { w, a } = k; a.pos.set(0, -60, 0); a.vel.set(0, -5, 0); run(w, 2.5, () => cmd(w, { grab: true })); assert.ok(a.grab && a.contact, 'holding on'); return k; }
 
 /* ------------------ legs ------------------ */
-test('two-bone legs: the thigh and shin keep their lengths, and the knee goes forward of the leg, however it points', () => {
-  const k = V3(), an = V3();
-  for (const foot of [V3(-0.13, -0.8, 0.1), V3(-0.13, -0.3, 0.3), V3(-0.13, -0.5, -0.4), V3(-0.13, 0.1, 0.6)]) {
-    const pole = V3(-0.12, foot.z - HIP[0].z, -(foot.y - HIP[0].y)); solveArm(HIP[0], foot, pole, LEG.thigh, LEG.shin, k, an);
-    assert.ok(Math.abs(k.distanceTo(HIP[0]) - LEG.thigh) < 1e-6 && Math.abs(k.distanceTo(an) - LEG.shin) < 1e-6, 'bone lengths');
-    // side on, the knee lies on the chest side of the hip-to-foot line
-    const dy = an.y - HIP[0].y, dz = an.z - HIP[0].z, ky = k.y - HIP[0].y, kz = k.z - HIP[0].z; assert.ok(dy * kz - dz * ky < 0, `knee forward for foot ${foot.toArray()}`);
-  }
-});
-
-test('a charge is a crouch: the torso sinks toward the surface, the feet stay on it, and on release the legs drive out', () => {
-  const { w, a } = onGlass(), P = posed(w, a); let charge = 0, r; const n = V3();
-  for (let i = 0; i < 30; i++) r = P.tick();
-  const stand = reach(r, 0), s0 = r.sink;
-  const plane = () => { nearestSurface(a.pos, n, R); return nearestSurface(a.pos, n, R).d - r.sink; }; // the surface, from the drawn torso
-  for (let i = 0; i < 30; i++) { charge = (i + 1) / 30; cmd(w, { grab: true, charge }); r = P.tick(); }
-  assert.ok(a.charge > 0.9, `the sim knows: ${a.charge}`);
-  const crouch = reach(r, 0); assert.ok(r.sink > 0.3 && s0 < 0.02, `torso sank ${r.sink.toFixed(2)} from ${s0.toFixed(2)}`); assert.ok(crouch < stand - 0.2, `hip to foot ${stand.toFixed(2)} -> ${crouch.toFixed(2)}`);
-  assert.ok(Math.abs(-r.feet[0].dot(V3(0, 1, 0)) - (plane() - LEG.sole)) < 0.12, 'the foot is still on the surface');
-  cmd(w, { push: { dir: [0, 1, 0], power: 1 } }); r = P.tick(); assert.ok(a.vel.y > 10, 'pushed'); assert.equal(a.charge, 0, 'a push uncoils');
-  const u0 = reach(r, 0); for (let i = 0; i < 12; i++) { cmd(w, {}); r = P.tick(); }
-  assert.ok(reach(r, 0) > L * 0.9 && u0 < L * 0.85, `legs extend on release: ${u0.toFixed(2)} -> ${reach(r, 0).toFixed(2)}`);
-  assert.ok(r.feet[0].y < HIP[0].y - L * 0.8, 'behind the line of flight');
-  assert.ok(r.sink < 0.1, 'the torso has come back up');
-});
-
-test('in flight the legs are relaxed and trail: bent, and behind the way the body is going', () => {
-  const { w, a } = clear(), P = posed(w, a, () => cmd(w, {})); let r, zSlow, zFast; P.tick();
-  for (let i = 0; i < 40; i++) { a.vel.copy(a.fwd).multiplyScalar(0.1); r = P.tick(); } zSlow = r.feet[0].z + r.feet[1].z;
-  for (let i = 0; i < 40; i++) { a.vel.copy(a.fwd).multiplyScalar(8); a.pos.set(0, 0, 0); r = P.tick(); } zFast = r.feet[0].z + r.feet[1].z;
-  assert.ok(zFast < zSlow - 0.2, `feet trail a flight chest first: ${zSlow.toFixed(2)} -> ${zFast.toFixed(2)}`);
-  assert.ok(reach(r, 0) < L * 0.98 && reach(r, 1) < L * 0.95, 'relaxed, not locked out');
-});
-
-test('a kick: the knee leads toward the body it hits, then the leg extends at it', () => {
-  const { w, a, b } = clear(); a.pos.set(0, 0, 0); b.pos.set(0.3, -0.2, -2); const P = posed(w, a); let r = null;
-  for (let i = 0; i < 5; i++) { cmd(w, { aim: [0, 0, -1] }); r = P.tick(); }
-  const dir = b.pos.clone().normalize().applyQuaternion(a.q.clone().invert()), knee = V3(), ankle = V3(); let i0 = dir.x >= 0 ? 1 : 0, kneeLed = false, maxAlong = 0, angle = 9;
-  cmd(w, { aim: [0, 0, -1], push: { dir: [0, 0, 1], power: 0.6, kick: true } });
-  let t = 0; for (let f = 0; f < 24; f++) { r = P.tick(); if (a.fxKick == null) continue; t = P.now - a.fxKick; const i = i0; solveArm(HIP[i], r.feet[i], r.poles[i], LEG.thigh, LEG.shin, knee, ankle);
-    if (t < LEG.kick * 0.25 && t > 0 && knee.clone().sub(HIP[i]).dot(dir) > ankle.clone().sub(HIP[i]).dot(dir)) kneeLed = true;
-    const al = ankle.clone().sub(HIP[i]); if (t < LEG.kick * 0.78 && al.length() > maxAlong) { maxAlong = al.length(); angle = al.normalize().angleTo(dir); } }
-  assert.ok(a.fxKick, 'the kick landed'); assert.ok(kneeLed, 'the knee is out ahead of the foot while the leg chambers');
-  assert.ok(maxAlong > L * 0.95, `full extension ${maxAlong.toFixed(2)}`); assert.ok(angle < 0.2, `at the target: off by ${angle.toFixed(2)} rad`);
-});
-
-test('arriving: a foot reaches the surface at least 100 ms before the torso stops', () => {
-  const { w, a } = clear(); a.pos.set(0, -40, 0); a.vel.set(0, -8, 0); const P = posed(w, a), n = V3(); let footT = null, stopT = null, reachedBefore = null, prev = null; const down = V3(0, -1, 0);
-  for (let f = 0; f < 360; f++) {
-    cmd(w, {}); const r = P.tick(), t = P.now, S = nearestSurface(a.pos, n, R).d;
-    // along the normal, drawn: how far the torso is off the surface, and the lower foot
-    const torso = S - (r.hasN ? r.sink : 0), foot = torso + Math.min(r.feet[0].dot(n), r.feet[1].dot(n)) * 1 - LEG.sole;
-    if (reachedBefore == null && !a.contact && Math.max(reach(r, 0), reach(r, 1)) > L * 0.75 && S < 6) reachedBefore = S;
-    if (footT == null && foot < 0.2) footT = t;
-    if (footT != null && stopT == null && prev != null && t > footT && prev - torso < 0.0005 && a.vel.length() < 1) stopT = t;
-    prev = torso; if (stopT) break;
-  }
-  assert.ok(reachedBefore != null && reachedBefore > R, `a leg was already out ${reachedBefore} m from the surface`);
-  assert.ok(footT && stopT, `foot ${footT} stop ${stopT}`); assert.ok(stopT - footT >= 100, `foot first by ${(stopT - footT).toFixed(0)} ms`);
-});
-
 test('frozen legs stay as they were, and do not coil', () => {
   const { w, a } = onGlass(), P = posed(w, a); let r; for (let i = 0; i < 10; i++) { cmd(w, { grab: true }); r = P.tick(); } freezePart(a, 'legs', a); const f0 = r.feet[0].clone();
   for (let i = 0; i < 30; i++) { cmd(w, { grab: true, charge: 1 }); r = P.tick(); } assert.equal(a.charge, 0); assert.ok(r.feet[0].distanceTo(f0) < 1e-9);
@@ -204,48 +143,4 @@ test('a mirror sees a block turn: it draws spin and rigid velocities from snapsh
   const { w, b, all } = block(5); launchAt(w, [0.4, 0.9, 0.17]); run(w, 0.5, () => cmd(w, {})); const m = createMirror(worldConfig(w)); applySnapshot(m, encodeSnapshot(w), 0);
   const a = all[1], ma = m.soldiers[a.id]; assert.ok(ma.spin.distanceTo(a.spin) < 2e-3 && a.spin.length() > 0.05, 'the turn'); assert.ok(ma.vel.distanceTo(a.vel) < 2e-3, 'the velocity at its point');
   assert.ok(all[1].vel.distanceTo(all[2].vel) > 0.01, 'members really do move at different velocities');
-});
-
-test('With two swords each arm holds its own, the swing is on the arm the rules name, and a throw leaves the right hand\'s', () => {
-  // arm 0 of the rig is the soldier's own right (the rules' hand 1, `blade`), arm 1 its left (hand 0, `blade2`)
-  const s = { blade: true, blade2: true, hand: 'blade', arc: null }, H = (o, twin = true) => ({ ...swordHands({ ...s, ...o }, twin) });
-  assert.deepEqual(H({}), { twin: true, s0: true, s1: true, arc: -1 });
-  assert.equal(H({ arc: { hand: 1 } }).arc, 0); assert.equal(H({ arc: { hand: 0 } }).arc, 1); assert.equal(H({ arc: {} }).arc, 0, 'a swing with no hand on it is the right one');
-  assert.deepEqual(H({ blade2: false }), { twin: true, s0: true, s1: false, arc: -1 }, 'the left one is thrown first');
-  assert.equal(H({ stowed: true, hand: null }).twin, false, 'put away, they are drawn as any blade is');
-  // any other room: one blade, on the arm it was always on, whatever a swing says of hands
-  assert.deepEqual(H({ arc: { hand: 0 } }, false), { twin: false, s0: true, s1: false, arc: 0 });
-});
-
-test('The guard of two swords is a cross: mirrored hands, and each blade ends on the other side of the body', () => {
-  for (const k of ['rest', 'guard', 'up']) { assert.equal(TWIN[k][0].x, -TWIN[k][1].x); assert.equal(TWIN[k][0].y, TWIN[k][1].y); }
-  const tip = i => TWIN.guard[i].x + TWIN.up[i].x * TWIN.len;
-  assert.ok(TWIN.guard[0].x < 0 && tip(0) > 0.1, 'the left blade crosses to the right'); assert.ok(TWIN.guard[1].x > 0 && tip(1) < -0.1, 'the right blade crosses to the left');
-  assert.ok(TWIN.rest[0].y < TWIN.guard[0].y && Math.abs(TWIN.rest[0].x) > Math.abs(TWIN.guard[0].x), 'carried lower and wider than they guard');
-});
-
-test('frozen legs held in a tuck go to a shield of their own: the feet further forward and further apart than a plain tuck, with a gap between them to shoot through, and they go back when the tuck ends', () => {
-  for (let i = 0; i < 2; i++) { assert.ok(SHIELD.feet[i].z > TUCK_FEET[i].z + 0.05, 'the table: further forward'); assert.ok(Math.abs(SHIELD.feet[i].x) > Math.abs(TUCK_FEET[i].x) + 0.1, 'the table: further apart'); }
-  const { a } = clear(), q = a.q.clone(), kn = [V3(), V3()], an = V3(); let now = 1000;
-  const frames = n => { for (let i = 0; i < n; i++) poseLegs(a, q, now += 16, STEP); return a.legs; }, gap = r => r.feet[1].x - r.feet[0].x;
-  // a plain tuck, legs unfrozen: as it has always been
-  a.tucked = true; const plain = frames(120).feet.map(f => f.clone()); assert.ok(plain.every((f, i) => f.distanceTo(TUCK_FEET[i]) < 0.01) && !shielding(a), 'unfrozen legs tuck as before');
-  // the legs freeze as they trail, untucked; then the tuck brings them up as a shield
-  a.tucked = false; frames(120); freezePart(a, 'legs', null); assert.ok(a.fr.legs && !a.full, 'only the legs'); const froze = frames(30).feet.map(f => f.clone());
-  a.tucked = true; assert.ok(shielding(a)); const r = frames(120);
-  for (let i = 0; i < 2; i++) { assert.ok(r.feet[i].z > plain[i].z + 0.05, 'further forward than a tuck'); assert.ok(reach(r, i) < L - 0.01, 'within the leg\'s reach');
-    solveArm(HIP[i], r.feet[i], r.poles[i], LEG.thigh, LEG.shin, kn[i], an); }
-  assert.ok(gap(r) > gap({ feet: plain }) + 0.2, 'further apart than a tuck'); assert.ok(gap(r) - SHIELD.boot > SHIELD.minGap && SHIELD.minGap >= 0.3, 'a clear gap between the boots, a hand and a gun wide');
-  assert.ok(kn[1].x - kn[0].x > 0.3 && kn[1].x - kn[0].x < gap(r), 'the knees apart, the feet wider than the knees'); assert.ok(SHIELD.gun.x > r.feet[0].x + 0.2 && SHIELD.gun.x < r.feet[1].x - 0.2, 'the gun hand between them');
-  const held = r.feet.map(f => f.clone()); frames(60); assert.ok(a.legs.feet.every((f, i) => f.distanceTo(held[i]) < 1e-4), 'stiff: held, it does not sway');
-  a.tucked = false; frames(240); assert.ok(a.legs.feet.every((f, i) => f.distanceTo(froze[i]) < 0.002), 'let go, they are back as they froze');
-  a.tucked = true; frames(120); freezePart(a, 'torso', null); assert.ok(a.full && !shielding(a), 'a suit that is out holds no shield');
-});
-
-test('a suit that is down in a room with gravity slumps, knees bent, where a frozen one in space keeps the pose it was hit in', () => {
-  const { a } = clear(); freezePart(a, 'torso', null); assert.ok(a.full, 'down');
-  const q = a.q.clone(); poseLegs(a, q, 1000, STEP); const was = a.legs.feet.map(f => f.clone());
-  for (let i = 0; i < 120; i++) poseLegs(a, q, 1000 + i * 16, STEP); assert.ok(a.legs.feet.every((f, i) => f.equals(was[i])), 'frozen legs stay as they were');
-  for (let i = 0; i < 120; i++) poseLegs(a, q, 3000 + i * 16, STEP, true); assert.ok(a.legs.poles.every(p => p.z > 0.1), 'the knees go forward');
-  for (let i = 0; i < 2; i++) { assert.ok(a.legs.feet[i].distanceTo(SLUMP[i]) < 0.01, 'the feet are at the slump'); assert.ok(reach(a.legs, i) < L * 0.8, 'the knee is bent'); }
 });

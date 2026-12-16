@@ -1,4 +1,4 @@
-// The compass along the top of the view: where its marks and its ticks stand. No DOM: test/compass.test.mjs runs it, and main.js (updateCompass) writes what it says.
+// The compass along the top of the view: where its marks and its ticks stand. No DOM; main.js (updateCompass) writes what it says.
 // A bearing is an angle in the plane of your own view, right of where you look (+) or left, so it holds at any roll. There is no north in a room with no gravity: the ticks are fixed to the room and slide as you turn.
 export const SPAN = Math.PI * 0.55; // radians from the middle to either end
 export const TICK = Math.PI / 12;   // one every 15 degrees

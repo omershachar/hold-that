@@ -1,5 +1,5 @@
 /* The giants' sounds (src/sim/giants.js events), synthesized like every other sound (audio.js), on any AudioContext: the live one, or an OfflineAudioContext that records them.
-   No DOM and no window here, so node --test runs it on a stand-in context and counts its nodes (test/giantsound.test.mjs).
+   No DOM and no window here, so it can run on a stand-in context.
    Every sound keeps its nodes in a bag of its own: each source is stopped when it is scheduled, and when the bag's last source has ended every node in it is disconnected, so
    nothing lingers behind a sound and stats.made - stats.freed is what is playing right now. size: 0, 1, 2 (8, 15, 25 m), the bigger the lower and the longer.
    gore: off keeps every sound but the wet ones (the crunch and the tear of a bite, the wet in a breath); a bite with it off is only the jaw closing */

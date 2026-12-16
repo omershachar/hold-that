@@ -1,0 +1,5 @@
+The effect textures (src/client/models/fx.webp) are from the Particle Pack by Kenney Vleugels: https://kenney.nl
+Taken from https://opengameart.org/content/particle-pack-80-sprites on 2026-12-16, then made smaller and put on one sheet.
+
+License: CC0 1.0 Universal (CC0 1.0), Public Domain Dedication
+https://creativecommons.org/publicdomain/zero/1.0/

@@ -1,4 +1,4 @@
-// The tactical map. The geometry first (no DOM, no renderer: test/tacmap.test.mjs runs it), then drawMap, which paints it on the canvas it is given.
+// The tactical map. The geometry first (no DOM, no renderer), then drawMap, which paints it on the canvas it is given.
 // It turns with you: ahead is up, you stand below its middle. In a weightless room there is no ground to look down on and you may lie at any angle, so the map is your own plane: its right is your right,
 // its up is where you look, and what is over or under that plane wears a small mark that says so. With gravity it is the ground, turned to where you look.
 // Fixed (SET.mapTurn 0) it is the room from above with the other side's gate at the top, whichever way you look, and you are the arrow that turns.
