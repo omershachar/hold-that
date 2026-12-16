@@ -41,7 +41,8 @@ export default defineConfig({
   base: './',
   define: { __APP_VERSION__: JSON.stringify(version) },
   plugins: [serviceWorker()],
-  build: { target: 'es2022', outDir: 'dist', chunkSizeWarningLimit: 900 },
+  // (two pages: the game, and the Bot Lab, which watches bots fight and says why: src/lab/)
+  build: { target: 'es2022', outDir: 'dist', chunkSizeWarningLimit: 900, rollupOptions: { input: { main: 'index.html', lab: 'lab.html' } } },
   // allowedHosts: the dev server answers by this machine's tailnet name too, not only by address
   // fs.allow: a worktree (the preview, an agent's) links node_modules to the main checkout's; serve from where it really is, or the fonts are refused
   server: { port: 5173, allowedHosts: ['.ts.net'], fs: { allow: [searchForWorkspaceRoot(process.cwd()), fs.realpathSync('node_modules')] }, proxy: { '/api': target, '/log': target, '/logs': target, '/ws': { target, ws: true } } },
