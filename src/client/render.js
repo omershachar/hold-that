@@ -31,7 +31,7 @@ import { poolAt, lampOf, POOLS, STENCILS, wallAxes } from './steellook.js';
 import { steelMaps, hazardMap, crateMaps, stencilAtlas } from './steelpaint.js';
 import { makeBlood, setCap, spray, stepBlood, stainScale } from './blood.js';
 import { makeFx } from './fx.js';
-import { SUITS, bodyParts, bodyMaterial, bodyFrame, ICE_MARK } from './bodies.js';
+import { SUITS, bodyParts, bodyMaterial, bodyFrame, ICE_MARK, kindBit } from './bodies.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { opRoom, camoOf, LIGHT, BALACLAVA, GLOVE as OP_GLOVE, PAD, GLASS, strobeAt, jointFrame, helmetShape, glassesShape, vestShape, padShape, bandShape, KIT_LIGHTS, KNEE, ELBOW, BAND, BACK_Z } from './kitlook.js';
 import { camoMap, corduraMap, weaveNormal } from './kitpaint.js';
@@ -857,8 +857,16 @@ function bodyLook(on) {
   partMeshes.visor.visible = !on; vmPilot(on, false, on);
 }
 // what a soldier wears: his own (s.suit, the dressing room's: main.js dressAll), else his army's ready suit
+/* the bodies' shapes hold only the kinds worn in this battle (bodies.js bodyParts): a battle wears one or two suits, and every kind left out is vertices no soldier draws. BODY_USE.now: the kinds
+   dressed this frame; at: the ones the shapes hold, which only grow within a world, so a suit that goes out of view and comes back swaps nothing. Each set of kinds is built once (geos) */
+const BODY_USE = { now: 0, at: 0xffff, world: null, geos: new Map() };
+function bodyKinds(w) {
+  const now = BODY_USE.now; BODY_USE.now = 0; if (!now || !BODY_LOOK) return; const want = BODY_USE.world === w ? BODY_USE.at | now : now; BODY_USE.world = w; if (want === BODY_USE.at) return;
+  let P = BODY_USE.geos.get(want); if (!P) { P = bodyParts(want); for (const k in P) for (const a in bodyInst) P[k].setAttribute(a, bodyInst[a]); BODY_USE.geos.set(want, P); }
+  BODY_USE.at = want; for (const k of ['head', 'torso', ...RIG]) { BODY_LOOK[k].geo = P[k.replace(/[LR]$/, '')]; if (bodyOn) partMeshes[k].geometry = BODY_LOOK[k].geo; }
+}
 const suitOf = s => s.suit || SUITS[SET.suit] || SUITS.cadet;
-function dress(s, i) { const u = suitOf(s), p = u.pick; bodyInst.iPick.setXYZW(i, p[0], p[1], p[2], p[3]); _sc2.setHex(u.second); bodyInst.iTwo.setXYZ(i, _sc2.r, _sc2.g, _sc2.b); _sc2.setHex(u.accent); bodyInst.iThree.setXYZ(i, _sc2.r, _sc2.g, _sc2.b); bodyInst.iBuild.setXY(i, u.bulk || 1, u.big || 1); }
+function dress(s, i) { const u = suitOf(s), p = u.pick; BODY_USE.now |= kindBit(0, p[0]) | kindBit(1, p[1]) | kindBit(2, p[2]) | kindBit(3, p[3]); bodyInst.iPick.setXYZW(i, p[0], p[1], p[2], p[3]); _sc2.setHex(u.second); bodyInst.iTwo.setXYZ(i, _sc2.r, _sc2.g, _sc2.b); _sc2.setHex(u.accent); bodyInst.iThree.setXYZ(i, _sc2.r, _sc2.g, _sc2.b); bodyInst.iBuild.setXY(i, u.bulk || 1, u.big || 1); }
 const ICED = new THREE.Color(0.62, 0.86, 0.95).addScalar(ICE_MARK);
 const frostMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.62, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 1.5, 1.8), transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }), MAX_SOLDIERS * 14);
 frostMesh.count = 0; frostMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); frostMesh.frustumCulled = false; scene.add(frostMesh);
@@ -1715,7 +1723,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   for (const k of ALL) { const m = partMeshes[k]; if (!m.count) continue; m.instanceMatrix.addUpdateRange(0, m.count * 16); m.instanceMatrix.needsUpdate = true; if (m.instanceColor) { m.instanceColor.addUpdateRange(0, m.count * 3); m.instanceColor.needsUpdate = true; } }
   if (pl) for (const k in pilotInst) { pilotInst[k].iWind.needsUpdate = pilotInst[k].iFx.needsUpdate = true; }
   frostMesh.count = fi; frostMesh.instanceMatrix.needsUpdate = true;
-  if (bd) for (const a in bodyInst) { const at = bodyInst[a]; at.addUpdateRange(0, n * at.itemSize); at.needsUpdate = true; }
+  if (bd) { for (const a in bodyInst) { const at = bodyInst[a]; at.addUpdateRange(0, n * at.itemSize); at.needsUpdate = true; } bodyKinds(world); }
   if (op) { KIT.lights.count = kl; KIT.band.count = kb; for (const m of KIT_ALL) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } opRim.needsUpdate = true; }
   swGeo.setDrawRange(0, sn * SW_SEG * 6); swMesh.visible = sn > 0; if (sn) { swGeo.attributes.position.needsUpdate = true; swGeo.attributes.color.needsUpdate = true; } renderFlashes(now);
   arcTrail.count = ai; arcTrail.instanceMatrix.needsUpdate = true; if (arcTrail.instanceColor) arcTrail.instanceColor.needsUpdate = true;
