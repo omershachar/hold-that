@@ -108,13 +108,20 @@ export function bodyParts() {
   const limb = k => all(LIMBS.map(l => l[k])), out = { head: all(HEADS), torso: join([...TORSOS.flatMap((f, v) => f(v)), ...PACKS.flatMap((f, v) => f(v + 10))]) };
   for (const k of ['upper', 'fore', 'hand', 'fing', 'thigh', 'shin', 'boot']) out[k] = limb(k); return out;
 }
+// a limb's place from joint A to joint B: its length along Y, its X the body's right, its Z the body's front, so a knee's plate stays on the front of the knee
+const _y = new THREE.Vector3(), _x = new THREE.Vector3(), _z = new THREE.Vector3(), _l = new THREE.Vector3();
+export function bodyFrame(A, B, out) {
+  _y.subVectors(B, A); const len = _y.length() || 1e-3; _y.divideScalar(len); _x.set(1, 0, 0).addScaledVector(_y, -_y.x); if (_x.lengthSq() < 0.12) { const k = _y.x > 0 ? 1 : -1; _x.set(0, k, 0).addScaledVector(_y, -_y.y * k); } _x.normalize(); _z.crossVectors(_x, _y);
+  if (_z.z < 0 || (_z.z < 0.2 && _z.y < 0)) { _z.negate(); _x.negate(); } // a limb that hangs has its Y down, so the pair is turned half round to face ahead
+  out.makeBasis(_x, _y, _z); out.scale(_l.set(1, len, 1)); return out.setPosition((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2);
+}
 // one material for every part. part: which of the four picks this mesh reads (0 head, 1 torso and pack, 3 limbs). ICE: a frozen part's colour comes with 4 added to it, and covers everything
 export const ICE_MARK = 4;
 export function bodyMaterial(part, env) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.05, vertexColors: false, envMap: env, envMapIntensity: 0.45 });
   m.onBeforeCompile = sh => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-attribute vec3 color; attribute float aSlot, aVar; attribute vec4 iPick; attribute vec3 iTwo, iThree; flat varying vec3 vBase; flat varying vec3 vArmy; flat varying float vSlot, vIce;`)
+attribute vec3 color; attribute float aSlot, aVar; attribute vec4 iPick; attribute vec3 iTwo, iThree; attribute vec2 iBuild; flat varying vec3 vBase; flat varying vec3 vArmy; flat varying float vSlot, vIce;`)
       .replace('#include <color_vertex>', `vec3 ic = vec3(1.);
 #ifdef USE_INSTANCING_COLOR
  ic = instanceColor;
@@ -123,7 +130,8 @@ attribute vec3 color; attribute float aSlot, aVar; attribute vec4 iPick; attribu
  vBase = vIce > .5 ? vArmy : aSlot < .5 ? color : aSlot < 1.5 ? vArmy * color : aSlot < 2.5 ? iTwo * color : aSlot < 3.5 ? iThree * color : aSlot < 4.5 ? color : vArmy;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
  ${part === 1 ? 'float want = aVar > 9.5 ? iPick.z + 10. : iPick.y;' : part === 0 ? 'float want = iPick.x;' : 'float want = iPick.w;'}
- if (abs(aVar - want) > .5) transformed = vec3(0.);`);
+ if (abs(aVar - want) > .5) transformed = vec3(0.);
+ ${part === 0 ? 'transformed *= iBuild.y;' : 'transformed.xz *= iBuild.x;'}`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nflat varying vec3 vBase, vArmy; flat varying float vSlot, vIce;')
       .replace('#include <color_fragment>', 'diffuseColor.rgb = vBase; bool isGlass = vSlot > 3.5 && vSlot < 4.5 && vIce < .5, isLight = vSlot > 4.5 && vIce < .5;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = isGlass ? .08 : vIce > .5 ? .25 : roughness;')
