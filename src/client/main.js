@@ -1147,6 +1147,36 @@ const wristHook = { was: 'rest', menuFor: null, open: m => wrist.open(m), close:
 /* the watch's apps (watchapps.js): a short press raises it with the map on its face, the wheel goes through the apps, a click takes. Every switch here is the Settings screen's own button, pressed for you, so the two never differ.
    The menu a press opens is handed back to wrist.js; one opened from inside another goes straight on the watch */
 let watchMenu = null, watchOpening = false, MW = null;
+/* friends: the rooms open on the server, each its host and as many little men as are in it, joined or opened with one click; in a room, the ring is that room: its code, the two sides, Start. It connects when the ring is opened
+   and lets go of the connection when the ring is gone and nothing came of it */
+const FRIENDS = { look: 0, seen: '', copied: 0 };
+const friendsHere = () => !state.watching && !state.training && (state.online || state.mode !== 'play') && !!((MP.here && MP.here.multiplayer) || (net && net.ws) || store.get('netServer', ''));
+// the Multiplayer screen under the watch, connected, and then what was asked
+async function friendsDo(fn) {
+  if (state.mode !== 'mp') { const at = menuBase() === 'mp' ? 'mp' : 'title'; if (state.mode !== at) leaveMenu(at); if (state.mode !== 'mp') await openMp(); }
+  if (!net || !net.ws) await connectOnce(); if (net && net.ws && state.mode === 'mp') fn();
+}
+function friendRows() {
+  const W = WORDS.watch.apps, r = net && net.room, code = r && { id: 'code', label: performance.now() - FRIENDS.copied < 1500 && FRIENDS.copied ? W.copied : r.code, stay: true, mute: true, run: () => { navigator.clipboard && navigator.clipboard.writeText(r.code).catch(() => { }); FRIENDS.copied = performance.now(); setTimeout(friendsNew, 1600); } };
+  if (r && state.online) return [code, { id: 'out', label: W.out, tone: 'live', run: () => { if (state.mode !== 'play') leaveMenu('pause'); toTitle(); } }];
+  if (r) { const two = r.config.battle === 'versus' || isArena(r.config.battle), names = sideNames(r.config.battle), mine = r.players.find(p => p.id === net.id), live = r.state === 'live';
+    return [...(r.host === net.id && !live ? [{ id: 'begin', label: W.begin, run: () => net.send({ t: 'start' }) }] : []), code, ...(two ? [0, 1] : [0]).map(side => ({ id: 'side-' + side, label: names[side], mute: true, hue: side ? HUE.tell : HUE.orders, men: r.players.filter(p => p.side === side && p.connected).length, now: !!mine && mine.side === side, stay: true, run: () => { if (two && mine && mine.side !== side) net.send({ t: 'side', side }); } })), { id: 'out', label: W.out, tone: 'live', stay: true, run: () => net.send({ t: 'leave' }) }]; }
+  return [...(net && net.ws ? net.rooms.slice(0, 9) : []).map(o => ({ id: 'r-' + o.code, label: o.host || o.code, as: 'mode-' + (Object.hasOwn(MODES, o.battle) ? o.battle : 'army'), men: +o.players || 0, mute: true, stay: true, run: () => friendsDo(() => joinCode(o.code)) })),
+    { id: 'newroom', label: W.newroom, stay: true, run: () => friendsDo(() => { const b = document.querySelector(`#mpBattle button[data-v="${MSEL.mode}"]`) || document.querySelector('#mpBattle button[data-v="tdm"]'); if (b) b.click(); $('mpCreate').click(); }) }];
+}
+// something changed in the rooms: the ring, if it is up, shows it, with the light on what it was on
+function friendsNew() {
+  const m = wrist.menu; if (!m || m.app !== 'friends') return; const rows = friendRows(), seen = JSON.stringify(rows); if (seen === FRIENDS.seen) return; const at = rows.findIndex(x => x.id === m.items[m.sel].id), first = m.items[m.sel].id === 'newroom' || m.items[m.sel].id.startsWith('r-');
+  watchApps.app('friends', at >= 0 ? at : m.items[m.sel].id === '<' ? rows.length : first ? 0 : Math.min(m.sel, rows.length - 1));
+}
+function friendsLook() {
+  FRIENDS.seen = JSON.stringify(friendRows()); if (FRIENDS.look) return; let idle = 0; const up = () => !!wrist.menu && wrist.menu.app === 'friends';
+  if ((!net || !net.ws) && !connecting) { $('mpName').value = store.get('netName', '') || ''; $('mpServer').value = store.get('netServer', ''); connectOnce(); }
+  FRIENDS.look = setInterval(() => {
+    if (up()) { idle = 0; if (net && net.ws && !net.room) net.send({ t: 'list' }); return; } if (++idle < 2 || connecting) return; clearInterval(FRIENDS.look); FRIENDS.look = 0;
+    if (net && !net.room && !state.online && state.mode !== 'mp' && menuBase() !== 'mp') leaveOnline();
+  }, 2000);
+}
 // the screen under the one that is open: 'play', 'pause', 'mp' (the rooms online) or 'title' (the end of a battle too: going on from there leaves it)
 const MENUS = ['title', 'modes', 'dress', 'pause', 'end', 'settings', 'mp', 'giants', 'help', 'news'];
 const menuBase = () => { const m = state.mode, b = m === 'settings' ? settingsReturn : m === 'help' ? helpReturn : m; return b === 'play' || b === 'pause' || b === 'mp' ? b : 'title'; };
@@ -1193,6 +1223,7 @@ const watchApps = (() => {
     orders: () => ORDER_ACTIONS.map(k => ({ id: k, label: WORDS.set.voice.orders[k], run: () => { orderFromPlayer(k); Audio.click(); } })),
     play: () => [...(own() && fighting() ? [{ id: 'again', label: W.again, run: () => { if (state.mode !== 'play') leaveMenu('pause'); restartOnSpot(); } }] : []), ...(fighting() ? [state.mode === 'play' ? { id: 'pause', label: W.pause, run: () => togglePause(true) } : { id: 'resume', label: W.resume, run: () => { leaveMenu('pause'); togglePause(false); lockMouse(); } }] : []),
       ...(own() ? MODE_IDS.map(k => ({ id: 'mode-' + k, label: modeWord(k), now: MSEL.mode === k, run: () => { MSEL.mode = k; store.set('modesPick', MSEL); if (state.mode !== 'play') leaveMenu('title'); playChosen(); skipIntro(); } })) : []), ...(fighting() ? [{ id: 'leave', label: W.leave, tone: 'live', run: () => { if (state.mode !== 'play') leaveMenu('pause'); toTitle(); } }] : [])],
+    friends: () => friendRows(),
     // the other screens: over a battle only those that give it back
     go: () => { const T = WORDS.title, at = menuBase(), to = (id, label, fn) => ({ id: 'to-' + id, label, run: () => { if (state.mode === 'play') togglePause(true); else leaveMenu(at); fn(at === 'play' ? 'pause' : at); } });
       return [to('settings', T.settings, from => openSettings(from)), ...(at === 'mp' ? [] : [to('help', T.help, from => openHelp(from))]), ...(at === 'title' ? [to('modes', T.modes, () => openModes()), to('mp', T.multiplayer, () => openMp()), to('dress', T.dress, () => openDress()), to('first', T.first, () => playFirst()), to('train', T.tutorial, () => $('trainBtn').click()), to('practice', T.practice, () => $('practiceBtn').click()), to('news', WORDS.news.open, () => openNews())] : [])]; },
@@ -1204,7 +1235,7 @@ const watchApps = (() => {
     tell: () => [{ id: 'note', label: W.tell, run: () => tellNow() }],
   };
   // (a menu opened by the press itself is returned to it; any later one is put up here)
-  return makeApps({ words: W, lists, open: m => { if (watchOpening) watchMenu = m; else wrist.open(MW && MW.up ? { ...m, ms: 60000 } : m); }, get: () => SET.watch, set: v => { SET.watch = v; saveSettings(); }, has: id => id === 'map' ? fighting() : id === 'freeze' ? mine() || hosting() : id === 'room' || id === 'sand' || id === 'kit' ? own() && menuBase() !== 'mp' && !(state.training && fighting()) : id === 'orders' ? state.mode === 'play' : id === 'play' ? menuBase() !== 'mp' : true });
+  return makeApps({ words: W, lists, open: m => { if (m.app === 'friends') friendsLook(); if (watchOpening) watchMenu = m; else wrist.open(MW && MW.up ? { ...m, ms: 60000 } : m); }, get: () => SET.watch, set: v => { SET.watch = v; saveSettings(); }, has: id => id === 'map' ? fighting() : id === 'freeze' ? mine() || hosting() : id === 'room' || id === 'sand' || id === 'kit' ? own() && menuBase() !== 'mp' && !(state.training && fighting()) : id === 'friends' ? friendsHere() : id === 'orders' ? state.mode === 'play' : id === 'play' ? menuBase() !== 'mp' : true });
 })();
 // over the menus it stands at the pointer (menuwatch.js); not over the form, nor where a key is being chosen, nor in a room online with a fight going on under it
 MW = menuWatch({ can: () => MENUS.includes(state.mode) && !bindingAction && !state.watching, rest: () => state.mode === 'title' && bootDrawn, wrist, open: () => { Audio.init(); Audio.tick(0.5); watchApps.home(); },
@@ -3027,12 +3058,13 @@ function showLobby() {
   clearInterval(MP.listTimer); MP.listTimer = setInterval(() => { if (state.mode === 'mp' && !$('mpLobby').hidden && net) net.send({ t: 'list' }); else clearInterval(MP.listTimer); }, 3000);
 }
 function renderRooms(list) {
+  friendsNew();
   $('mpRooms').innerHTML = '<tr><th>Room</th><th>Battle</th><th>Host</th><th class="r">Players</th><th class="r">Watching</th><th></th></tr>' + (list.length ? list.map(r =>
     `<tr><td class="rk">${esc(r.code)}</td><td>${esc(battleName(r.battle))}${r.state === 'live' ? ' · live' : ''}</td><td>${esc(r.host)}</td><td class="r">${+r.players}</td><td class="r">${+r.watchers || 0}</td><td><button data-code="${esc(r.code)}">Join</button> <button data-watch="${esc(r.code)}">Watch</button></td></tr>`).join('')
     : '<tr><td colspan="6" class="small-note">No open rooms. Create one.</td></tr>');
 }
 function onRoom(r) {
-  MP.creating = false;
+  MP.creating = false; friendsNew();
   if (!r) { if (state.mode === 'mp') showLobby(); return; }
   if (state.mode === 'mp') renderRoom(r);
   else if (state.watching && !$('watchlist').hidden) renderWatchList();
@@ -3113,7 +3145,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol.st
   swReload = setInterval(() => { if (calm()) { clearInterval(swReload); location.reload(); } }, 1000);
 });
 // the page's own server decides whether diagnostics are collected: off unless its operator turned them on
-if (location.protocol.startsWith('http')) probeServer(null).then(info => { if (info && info.diagnostics) enableDiagnostics(); });
+if (location.protocol.startsWith('http')) probeServer(null).then(info => { MP.here ||= info; if (info && info.diagnostics) enableDiagnostics(); });
 // (the first title of a visit opens on the showreel; every later one on the ordinary battle. Not under a watch link: that visitor is on the way into somebody's room, and a clip stepped to its start
 // behind the Multiplayer screen only kept a slow phone from connecting)
 const WATCH_LINK = new URLSearchParams(location.search).get('watch');
