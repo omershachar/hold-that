@@ -6,7 +6,7 @@ export const WRIST = { tap: 350, undo: 2000, note: 1800, menu: 8000, max: 30000 
 // the faces that hold the arm up. 'rest' is the arm down
 export const raised = face => face !== 'rest';
 
-/* A short press opens a menu on the watch instead: { title, items: [{ id, label, tone, mark }], sel, pick(id) }, one item chosen with the wheel and taken with a click. It is the four answers (quick(report), which are
+/* A short press opens a menu on the watch instead: { title, items: [{ id, label, tone, mark }], sel, pick(id), ms }, one item chosen with the wheel and taken with a click. It is the four answers (quick(report), which are
    notes of one word), unless menu() gives another (the test room's). It is also what a hold with no microphone ends in. Left alone it puts itself away */
 export function makeWrist({ snap, mic, send, quick, menu = () => null, keep = () => { }, kept = [], later, now }) {
   const w = { face: 'rest', held: null, waiting: null, lost: [...kept], menu: null, word: null, get up() { return raised(w.face); }, get seconds() { return w.held && w.held.ear ? (now() - w.held.ear.at) / 1000 : 0; }, get busy() { return !!(w.held || w.waiting); } }; // busy: something said that a reload would lose (the notes not sent are kept by keep)
@@ -19,9 +19,10 @@ export function makeWrist({ snap, mic, send, quick, menu = () => null, keep = ()
 
   // the notes of an earlier visit that never got through, tried once more
   w.resend = () => { if (w.lost.length) post(w.lost.shift()); };
-  w.open = m => { if (w.held || !m || !m.items.length) return; if (w.waiting) { next = m; return; } w.menu = { sel: 0, ...m }; show('menu', WRIST.menu); };
+  w.open = m => { if (w.held || !m || !m.items.length) return; if (w.waiting) { next = m; return; } w.menu = { sel: 0, ...m }; show('menu', w.menu.ms || WRIST.menu); };
   w.close = () => { if (w.menu) show('rest'); };
-  w.turn = d => { if (!w.menu) return; const n = w.menu.items.length; w.menu.sel = (w.menu.sel + d + n) % n; show('menu', WRIST.menu); };
+  w.turn = d => { if (!w.menu) return; const n = w.menu.items.length; w.menu.sel = (w.menu.sel + d + n) % n; show('menu', w.menu.ms || WRIST.menu); };
+  w.at = i => { if (w.menu && w.menu.items[i] && i !== w.menu.sel) { w.menu.sel = i; show('menu', w.menu.ms || WRIST.menu); return true; } return false; }; // the pointer is on that row
   w.pick = (i = w.menu ? w.menu.sel : -1) => { const m = w.menu; if (!m || !m.items[i]) return; show('rest'); m.pick(m.items[i].id); };
   // a word of somebody else's on the screen, one or two lines
   w.say = (lines, ms = WRIST.note) => { if (w.held || w.waiting) return; w.word = lines; show('word', ms); };
