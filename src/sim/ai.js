@@ -929,6 +929,8 @@ function think(s, dt) {
   crateHands(s);
   if (W.star === s.id) starHands(s);
   if (s.ai.coil) coilStep(s, dt);
+  // knees up cannot push (world.applyCommand): a bot unfolds for the coil and the push, and folds again the tick after
+  if (!W.gravity) { if (s.ai.coil || c.push) { if (c.tuck) s.ai.refold = true; c.tuck = false; } else if (s.ai.refold) { s.ai.refold = false; c.tuck = true; } }
   botTrim(s, dt); settle(s);
   // sliding along the star it was sent to, too fast to crawl: the hand closes on it, to stop or swing round it (swingStep), every tick, not a think at a time: a think late is off the star
   if (onOrdered(s) && !s.swing && !s.absorb && s.vel.lengthSq() > CATCH_SPEED * CATCH_SPEED && !bodyInReach(s)) c.grab = true; // (not with a body in reach: a grab closes on the nearest)

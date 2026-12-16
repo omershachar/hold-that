@@ -1,7 +1,7 @@
 // Headless checks of the simulation: the rules that the client and any future server rely on.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld as newWorld, step, setCommand, emptyCommand, sanitizeCommand, drainEvents, stateHash, countActive, canTakeover, freezePart, bind, outcome, setPilotConnected, crawlDirection, STEP, TAKEOVER_DELAY, GATE_Z, CORNERS, R, PUSH_MIN, V3, TUNE, pilotSpread } from '../src/sim/index.js';
+import { createWorld as newWorld, step, setCommand, emptyCommand, sanitizeCommand, drainEvents, stateHash, countActive, canTakeover, freezePart, bind, outcome, setPilotConnected, crawlDirection, STEP, TAKEOVER_DELAY, GATE_Z, CORNERS, R, PUSH_MIN, LEGS_DRIFT, V3, TUNE, pilotSpread } from '../src/sim/index.js';
 import { run } from './helpers.mjs';
 
 // these rules were written against the cube's flat walls; a test of another room says so
@@ -46,8 +46,7 @@ test('a flash hit freezes the right part; torso freezes the whole suit; frozen l
   const ev = drainEvents(w); assert.ok(ev.some(e => e.type === 'out' && e.id === s.id));
   const me = w.pilots[0].soldier; run(w, 0.2); freezePart(me, 'legs', me);
   const c = emptyCommand(); c.push = { dir: [0, 0, -1], power: 1 }; setCommand(w, 0, c); step(w);
-  assert.ok(me.vel.length() < 0.5, 'no push with frozen legs');
-  assert.ok(drainEvents(w).some(e => e.type === 'deny'));
+  assert.ok(me.vel.length() <= LEGS_DRIFT.speed + 1e-6 && me.pushes === 0, 'no push with frozen legs: at most the hands slow let-go');
 });
 
 test('freezing every enemy wins; the gate rule wins with four corners and a fifth through', () => {
