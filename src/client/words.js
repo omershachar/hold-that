@@ -495,7 +495,7 @@ export const KEYCARD = [
   ['Weapons', [
     { id: 'fire', does: 'fire · cut', gunOnly: 'fire', bladeOnly: 'cut' },
     { id: 'blade', does: 'blade · hold to guard', if: 'blade' },
-    { id: 'scope', does: 'scope', if: 'scope' },
+    { id: 'scope', does: 'aim: the rifle\'s sights, the M24\'s scope', if: 'gun' },
     { id: 'use', name: 'Use', does: 'your weapons back, at your crate', if: 'crate' },
     { id: 'use', name: 'Use', does: 'take or leave the machine gun', if: 'mg' },
     { id: 'slots', does: 'a weapon by its number', if: 'swap' },
