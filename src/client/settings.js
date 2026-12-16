@@ -8,7 +8,7 @@ export const store = {
 };
 
 // callouts: the big words for a great moment (GIANT DOWN, AIR KILL), on unless turned off. gore: blood and torn bodies when a giant eats (on unless turned off; off draws dust and keeps every body whole). quality -1 = auto. rollKeys: Set down and the two keys that roll the view, off unless asked for. voice: Voice orders (voiceorders.js), off unless turned on; voiceBy: who hears it, 'vosk' (built in) or 'own' (the player's own dictation). swing: the real swing, an experiment, off unless asked for; style: the fighting style last chosen for it. No map here: with none chosen the room is DEFAULT_MAP
-const DEFAULTS = Object.freeze({ nades: false, mines: false, mags: 3, lines: 'endless', lineHint: 1, sens: 1, padLook: 1, fov: 80, invert: 0, diff: 1, quality: -1, motion: 1, gore: 1, music: 70, musicOn: 1, sfx: 80, preview: 1, autoCatch: 1, trim: 1, hints: 1, callouts: 1, rollKeys: 1, voice: 0, voiceBy: 'vosk', swing: 0, style: 'medium', arms: 'standard', myArms: 'standard', bodies: null, teams: Object.freeze([null, null]),
+const DEFAULTS = Object.freeze({ nades: false, mines: false, mags: 3, lines: 'endless', lineHint: 0, sens: 1, padLook: 1, fov: 80, invert: 0, diff: 1, quality: -1, motion: 1, gore: 1, music: 70, musicOn: 1, sfx: 80, preview: 0, autoCatch: 1, trim: 1, hints: 1, callouts: 1, rollKeys: 1, voice: 0, voiceBy: 'vosk', swing: 0, style: 'medium', arms: 'standard', myArms: 'standard', bodies: null, teams: Object.freeze([null, null]),
   // the battle screen: the map turns with you (or is fixed, the far gate up), how far it reaches (tacmap.js RANGES), the orders panel kept open, and where the panels stand (hudlayout.js)
   mapTurn: 1, mapRange: 'mid', ordersOpen: 0, hud: null,
   // the suit soldiers wear in the weightless rooms: a ready one of bodies.js, or 'kit' (the camouflaged operators)
@@ -20,6 +20,8 @@ delete SET.bloom;
 if (!store.get('rollKeysOn', false)) { SET.rollKeys = 1; store.set('rollKeysOn', true); store.set('settings', SET); }
 // ropes that never run out are the default from 2026-12-13, the same way: once over a stored On, and a choice made after sticks. Off stays off
 if (!store.get('endlessOn', false)) { if (SET.lines === 'on') SET.lines = 'endless'; store.set('endlessOn', true); store.set('settings', SET); }
+// the rings that show where a rope catches and you land are off from 2026-12-16 (the owner: "It looks bad"), the same way: once over a stored On
+if (!store.get('ringsOff', false)) { SET.preview = SET.lineHint = 0; store.set('ringsOff', true); store.set('settings', SET); }
 export function saveSettings() { store.set('settings', SET); }
 // the settings only: standings, unlocked drills, the name and the server address are kept under their own keys
 export function resetSettings() { for (const k in SET) delete SET[k]; Object.assign(SET, fresh()); saveSettings(); }

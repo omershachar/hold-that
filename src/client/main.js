@@ -77,7 +77,7 @@ import { giantFalloff } from './giantsound.js';
 import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from './juice.js';
 import { drawMap, nextRange, RANGES } from './tacmap.js';
 import { bearing, turned, placeMarks, SPAN, TICK } from './compass.js';
-import { applyLayout, makeEditor, cleanLayout, PRESET_IDS, SIZE } from './hudlayout.js';
+import { PANELS, applyLayout, makeEditor, cleanLayout, PRESET_IDS, SIZE } from './hudlayout.js';
 import { roundsView } from './roundsview.js';
 import { changeAt, changePlan } from '../sim/index.js';
 import { makeFrameLog, makeRec, logCommand, logHash, recording } from './trylog.js';
@@ -1110,7 +1110,9 @@ const watchApps = (() => {
     orders: () => ORDER_ACTIONS.map(k => ({ id: k, label: WORDS.set.voice.orders[k], run: () => { orderFromPlayer(k); Audio.click(); } })),
     play: () => [...(own() ? [{ id: 'again', label: W.again, run: () => restartOnSpot() }] : []), { id: 'pause', label: W.pause, run: () => togglePause(true) },
       ...(own() ? MODE_IDS.map(k => ({ id: 'mode-' + k, label: modeWord(k), mark: MSEL.mode === k ? '\u2022' : '', run: () => { MSEL.mode = k; store.set('modesPick', MSEL); playChosen(); skipIntro(); } })) : []), { id: 'leave', label: W.leave, tone: 'live', run: () => toTitle() }],
-    look: () => [flip('sComic', 'comic', WORDS.set.comic), flip('sMotion', 'motion', WORDS.set.motion), flip('sPreview', 'preview', WORDS.set.rings), flip('sHints', 'hints', WORDS.set.hints), flip('sMapTurn', 'mapTurn', WORDS.set.map + ' ' + WORDS.set.mapTurns.toLowerCase()),
+    // what stands on the glass: all of it at once, or one at a time
+    screen: () => { const some = PANELS.some(id => !HUDED.isOff(id)); return [{ id: 'all', label: W.all, mark: onOff(some), stay: true, run: () => HUDED.show(PANELS, !some) }, ...PANELS.map(id => ({ id, label: WORDS.set.hud.panels[id], mark: onOff(!HUDED.isOff(id)), stay: true, run: () => HUDED.show([id], HUDED.isOff(id)) })), flip('sPreview', 'preview', WORDS.set.rings)]; },
+    look: () => [flip('sComic', 'comic', WORDS.set.comic), flip('sMotion', 'motion', WORDS.set.motion), flip('sHints', 'hints', WORDS.set.hints), flip('sMapTurn', 'mapTurn', WORDS.set.map + ' ' + WORDS.set.mapTurns.toLowerCase()),
       { id: 'quality', label: WORDS.set.quality, mark: SET.quality < 0 ? 'Auto' : QUALITY[SET.quality].name, stay: true, run: () => press('sQuality', SET.quality >= 2 ? -1 : SET.quality + 1) }, slide('sFov', 'fov', W.view, [60, 70, 80, 90, 100, 110]), slide('sSens', 'sens', W.aim, [0.4, 0.6, 0.8, 1, 1.2, 1.5, 2, 2.5])],
     sound: () => [flip('sMusicOn', 'musicOn', W.music), slide('sMusic', 'music', W.music + ' %', [0, 20, 40, 60, 80, 100]), slide('sSfx', 'sfx', W.sfx + ' %', [0, 20, 40, 60, 80, 100])],
     tell: () => [['broken', 'bug', 'live'], ['unfair', 'bug'], ['idea', 'idea'], ['love', 'other', 'done']].map(([id, kind, tone]) => ({ id, label: WORDS.watch[id], tone, run: () => { const r = reportNow(where()); Object.assign(r, { text: WORDS.watch[id], kind }); sendReport(r, true).then(x => wrist.say(x.ok ? WORDS.watch.done : WORDS.watch.failed)); } })),
@@ -2252,7 +2254,7 @@ function frame(now) {
   pollGamepad(dt);
   if (wrist.held && (state.mode !== 'play' || state.paused)) wrist.release(true); // paused, or the battle is over: what was said so far goes
   if (wrist.menu && state.mode !== 'play') wrist.close();
-  document.body.classList.toggle('watchup', !!wrist.menu); // (the screen's own map gives way to the watch)
+  document.body.classList.toggle('watchup', !!wrist.menu); document.body.classList.toggle('norings', !SET.preview); // (the screen's own map gives way to the watch)
   if (wrist.face !== wristHook.was) { if (wrist.face === 'sent') Audio.tick(0.6); wristHook.was = wrist.face; }
   const simRate = state.mode === 'outro' ? 0.18 : 1;
   // (held: the showreel's next room is having its materials built, see reelShow. Only behind the title: a battle somebody plays is never held)
