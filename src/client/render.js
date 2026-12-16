@@ -26,7 +26,7 @@ import { trunkRadius, canopyMasses, treeRand, SIDES, ROOTS, DENT } from './fores
 import { springTo, springVec, leanOf, LEAN, rollPose, ROLL, stumble, collapse, COLLAPSE, swingTwist, followBlade, kick, spring, cutLean, pushLean, LANDFOLD, idleFloat, HANDLAG, handDrag, LOOK, lookAngles } from './motion.js';
 import { makeFigures, dropFigures, poseFigures, figureEvent, mouthOf, setFigureGore, setFigureBleed, setFigureDetail } from './giantfig.js';
 import { bladesToDraw } from './bladelist.js';
-import { makePost } from './post.js';
+import { makePost } from './post.js'; import { makeMover } from './weaponmove.js';
 import { poolAt, lampOf, POOLS, STENCILS, wallAxes } from './steellook.js';
 import { steelMaps, hazardMap, crateMaps, stencilAtlas } from './steelpaint.js';
 import { makeBlood, setCap, spray, stepBlood, stainScale } from './blood.js';
@@ -916,7 +916,7 @@ export function swayViewModel(x, y, z, rx, ry, rz) { vmRig.position.set(x, y, z)
 export const vmGun = new THREE.Group(); vmGun.name = 'vmGun'; // (by name: the browser checks find it, wherever the rig puts it)
 export const vmLamp = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.02), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 1.4, 2.0) }));
 // what the right glove holds, all on vmGun (main.js moves it): the flash gun (vmFlash), the M24 (vmRifle) or a grenade (vmNade). updateViewModel shows the one in hand
-const vmFlash = new THREE.Group(), vmRifle = new THREE.Group(), vmNade = new THREE.Group(), vmBolt = new THREE.Group(), vmSpares = [];
+const vmFlash = new THREE.Group(), vmRifle = new THREE.Group(), vmNade = new THREE.Group(), vmBolt = new THREE.Group();
 let vmNadeOne = null; // (the one grenade in the fist, without the clip: what a loose grenade is drawn as)
 /* magazines: a dark box with a lit window down each side that shows how many rounds are in it, as high as it is full; amber when few are left, a dull red edge when none are. MAG: for each firearm its width,
    length (down out of the weapon) and depth (m), where it goes in (the weapon's own frame) and how far it leans forward. One is in the weapon in your hands, one more (vmMagHand) is the one your hand carries
@@ -949,6 +949,8 @@ function drawCount(kind, n, tone, spares) {
   for (let i = 0; i < spares; i++) g.fillRect(W / 2 - spares * 14 + i * 28 + 3, 96, 22, 7);
   vmCountT.needsUpdate = true;
 }
+const vmMove = new THREE.Group(); // how the weapon moves in the hand: drawn, put away, kicked (weaponmove.js), about the grip
+export const mover = makeMover();
 const vmTurn = new THREE.Group(); // the weapon's turn through a change, round its own middle (poseMag); main.js moves vmGun inside it
 const NADE_LAMP = new THREE.Color(0.75, 1.9, 2.6), vmNadeLamp = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), new THREE.MeshBasicMaterial({ color: NADE_LAMP }));
 {
@@ -970,20 +972,18 @@ const NADE_LAMP = new THREE.Color(0.75, 1.9, 2.6), vmNadeLamp = new THREE.Mesh(n
   const lens = new THREE.Mesh(new THREE.CircleGeometry(0.03, 16), new THREE.MeshBasicMaterial({ color: 0x12303c })); lens.position.set(0, 0.125, 0.211); vmRifle.add(lens);
   vmBolt.position.set(0.03, 0.05, 0.14); vmRifle.add(vmBolt);
   { const arm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.014, 0.014), steel); arm.position.set(0.03, 0, 0); vmBolt.add(arm); const knob = new THREE.Mesh(new THREE.SphereGeometry(0.02, 10, 8), steel); knob.position.set(0.065, 0, 0); vmBolt.add(knob); }
-  // a grenade: a pale steel ball in the fist with a band of ice light and the lamp that blinks once it is thrown. The ones still on the suit sit on a clip beside it, one ball each
+  // a grenade: a pale steel ball in the fist with a band of ice light and the lamp that blinks once it is thrown.
   const shell = new THREE.MeshStandardMaterial({ color: 0x9aa7ae, roughness: 0.4, metalness: 0.6, emissive: 0x141a1d }), band = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.55, 1.5, 2.1) });
   const ball = (r, x, y, z, parent) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); g.add(new THREE.Mesh(new THREE.IcosahedronGeometry(r, 2), shell));
     const b = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.03, r * 1.03, r * 0.3, 16), band); g.add(b); return g; };
   const held = ball(0.085, 0, -0.02, 0.04, vmNade); vmNadeLamp.position.set(0, 0.092, 0); held.add(vmNadeLamp); const pin = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.04, 0.03), grey); pin.position.set(0, 0.08, 0); held.add(pin); vmNadeOne = held;
-  const clip = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.02, 0.04), grey); clip.position.set(-0.27, -0.13, 0.04); vmNade.add(clip);
-  for (let i = 0; i < 3; i++) vmSpares.push(ball(0.05, -0.16 - i * 0.11, -0.09, 0.04, vmNade));
   vmMags.gun = makeMag('gun'); vmMags.m24 = makeMag('m24'); vmFlash.add(vmMags.gun); vmRifle.add(vmMags.m24); for (const k of MAG_KINDS) seatMag(vmMags[k], k);
   // the counter: a small lit screen on the back of the receiver, facing your eye; on the M24 on a bracket beside the scope
   for (const [k, parent, w, h, x, y, z, rx] of [['gun', vmFlash, 0.066, 0.05, 0, 0.094, 0.03, -0.25], ['m24', vmRifle, 0.066, 0.05, -0.058, 0.045, 0.02, -0.15]]) {
     const back = new THREE.Mesh(new THREE.BoxGeometry(w + 0.01, h + 0.01, 0.012), dark); back.position.set(x, y, z - 0.0065); back.rotation.x = rx; back.name = 'count'; parent.add(back);
     const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), vmCountMat); face.position.set(x, y, z + 0.001); face.rotation.x = rx; face.name = 'count'; parent.add(face); }
   vmRifle.visible = vmNade.visible = false; vmGun.add(vmFlash, vmRifle, vmNade);
-  vmGun.position.set(0.3, -0.27, -0.55); vmGun.rotation.set(0.05, -0.08, 0); vmGun.scale.setScalar(0.75); vmTurn.add(vmGun); vmRig.add(vmTurn);
+  vmGun.position.set(0.3, -0.27, -0.55); vmGun.rotation.set(0.05, -0.08, 0); vmGun.scale.setScalar(0.75); vmTurn.add(vmGun); vmMove.add(vmTurn); vmRig.add(vmMove);
 }
 // gloves: the right one on the grip; the left arm carries the ice blade (or a flag, or holds on)
 // pale, so a hand reads against a dark room: a black glove on a black wall was no hand at all
@@ -1137,10 +1137,15 @@ export function updateViewModel(o, dt) {
   if (opOn || bodyOn) { vmOpGloveMat.color.set(o.frozen ? FROZEN_COLOR_VM : o.zombie ? 0x6f9a3e : OP_GLOVE); vmCamoMat.color.copy(o.frozen ? FROZEN_COLOR_VM : vmSleeveC); }
   // the right glove's weapon: the flash gun, the M24 (its bolt lifted, drawn back and closed again while the rules make the shooter wait: o.bolt, 1 just fired to 0 ready) or a grenade with the spares beside it.
   // o.scoped: the eye is at the scope, and the hands are out of the picture
-  vmGun.visible = !o.zombie && !o.out && !o.frozen && !o.scoped && (o.hand === 'gun' || o.hand === 'm24' || o.hand === 'grenade');
-  vmFlash.visible = o.hand === 'gun'; vmRifle.visible = o.hand === 'm24'; vmNade.visible = o.hand === 'grenade';
+  // the weapon drawn is the one the hand still has while it is put away, then the next (o.move: the pushes you feel; none of it with the motion setting off, at a battle's own draw, or frozen)
+  const inHand = o.stowed ? null : o.hand, had = mover.shown; if (!o.move || dr || o.frozen || o.zombie || o.out) mover.reset(inHand); else mover.step(dt, inHand, o.move);
+  const hand = mover.shown || o.hand, mv = mover.out; if (!o.move || dr || o.frozen || o.zombie || o.out) mv.fill(0);
+  if (mover.shown === 'blade' && had !== 'blade' && o.move && !o.arc && us >= 1) { vmLeft.position.y -= 0.3; vmLeft.rotation.x += 0.9; } // the knife comes up from below as the gun goes away: the hand's own easing brings it
+  { const g = vmGun.position; _me.set(mv[3], mv[4], mv[5]); vmMove.quaternion.setFromEuler(_me); vmMove.position.copy(g).applyQuaternion(vmMove.quaternion).negate().add(g); vmMove.position.x += mv[0]; vmMove.position.y += mv[1]; vmMove.position.z += mv[2]; }
+  vmGun.visible = !o.zombie && !o.out && !o.frozen && !o.scoped && (hand === 'gun' || hand === 'm24' || hand === 'grenade');
+  vmFlash.visible = hand === 'gun'; vmRifle.visible = hand === 'm24'; vmNade.visible = hand === 'grenade'; vmNadeOne.visible = !mover.let;
   if (vmRifle.visible) { const w = 1 - (o.bolt || 0), lift = w <= 0 || w >= 1 ? 0 : Math.min(1, w / 0.15, (1 - w) / 0.15), back = w < 0.2 || w > 0.8 ? 0 : Math.sin(Math.PI * (w - 0.2) / 0.6); vmBolt.rotation.z = lift * 1.1; vmBolt.position.z = vmBoltZ + back * 0.1; }
-  if (vmNade.visible) { const spare = Math.max(0, (o.grenades || 0) - 1); for (let i = 0; i < vmSpares.length; i++) vmSpares[i].visible = i < spare; vmNadeLamp.material.color.copy(NADE_LAMP).multiplyScalar(0.75 + 0.25 * Math.sin(t * 3)); }
+  if (vmNade.visible) { vmNadeLamp.material.color.copy(NADE_LAMP).multiplyScalar(0.75 + 0.25 * Math.sin(t * 3)); }
   // on the machine gun none of this is drawn but the arm with the watch, while it is up
   if (o.mounted) vmGun.visible = vmRight.visible = vmBlade.visible = vmFlag.visible = false;
   poseMag(o, dt);
@@ -1868,7 +1873,7 @@ function looseModel(kind) {
   let g;
   if (kind === 'gun' || kind === 'm24') { g = (kind === 'gun' ? vmFlash : vmRifle).clone(); g.visible = true; for (const c of [...g.children]) if (c.name === 'count') g.remove(c); else if (c.name === 'mag') g.remove(c); const m = makeMag(kind); seatMag(m, kind); g.add(m); } // (a magazine of its own, full or not as yours is not its business; no counter, which is yours)
   else if (kind === 'gunmag' || kind === 'm24mag') { const m = makeMag(kind.slice(0, 3)); g = new THREE.Group(); g.add(m); g.userData.mag = m; }
-  else if (kind === 'grenade') { g = new THREE.Group(); const b = vmNadeOne.clone(); b.position.set(0, 0, 0); g.add(b); }
+  else if (kind === 'grenade') { g = new THREE.Group(); const b = vmNadeOne.clone(); b.visible = true; b.position.set(0, 0, 0); g.add(b); }
   else { g = new THREE.Group(); // the ice blade, as vmSword draws it, its middle at the model's middle
     const add = (geo, mat, z) => { const m = new THREE.Mesh(geo, mat); m.position.z = z; g.add(m); };
     add(new THREE.BoxGeometry(0.035, 0.035, 0.16), hiltMat, 0.4); add(new THREE.BoxGeometry(0.12, 0.03, 0.03), hiltMat, 0.32); add(new THREE.BoxGeometry(0.026, 0.09, 0.72), edgeMat, -0.05);
@@ -1905,7 +1910,7 @@ const farGuns = { gun: null, m24: null }, farN = { gun: 0, m24: 0 };
 /* Loaded once the title's battle is on the screen (startGuns, from main.js), or when play begins if it never is: building their reflections draws some thirty times into the renderer, and done as the page
    loads it came before the menu was painted (e2e-flow's showreel check) */
 let gunsAsked = false; export function startGuns() { if (gunsAsked) return; gunsAsked = true; loadGrenade().then(g => { const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.35, emissive: 0x10161a });
-    for (const m of [vmNadeOne, ...vmSpares]) { const r = m === vmNadeOne ? 0.2 : 0.12; for (const c of m.children) c.visible = c === vmNadeLamp; m.add(new THREE.Mesh(g.clone().scale(r / 0.2 * 0.9, r / 0.2 * 0.9, r / 0.2 * 0.9), mat)); } vmNadeLamp.position.set(0, 0.075, 0.035); vmNadeLamp.scale.setScalar(0.5);
+    { const m = vmNadeOne, r = 0.2; for (const c of m.children) c.visible = c === vmNadeLamp; m.add(new THREE.Mesh(g.clone().scale(r / 0.2 * 0.9, r / 0.2 * 0.9, r / 0.2 * 0.9), mat)); } vmNadeLamp.position.set(0, 0.075, 0.035); vmNadeLamp.scale.setScalar(0.5);
     nadeBody.geometry = g.clone().scale(9, 9, 9); nadeBody.material = mat; nadeReal = true; }, () => {});
   loadMine().then(g => { mineBody.geometry = g.clone().scale(2.45, 2.45, 2.45); mineBody.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.3, emissive: 0x10161a }); mineReal = true; }, () => {}); // (2.45: as tall as the rules' mine is wide)
   loadGuns(renderer).then(G => {
