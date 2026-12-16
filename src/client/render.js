@@ -1070,10 +1070,22 @@ const vmEdge = (g, u) => { const d = g.userData; u = Math.max(0.03, u * vmLit); 
    vmWatchK: how far up it is, 0 to 1. A cut, a throw or a swing has the arm first: it goes at once (in about 50 ms, a fifth of the cut), and the watch comes back after it. The arm's own place is kept aside (vmWatchWas) and given back
    before the next frame's easing, so the raise is laid over every pose and changes none */
 export const wristWatch = makeWatch(); vmLeft.add(wristWatch.group);
-const WATCH_UP = { p: V3(-0.215, -0.165, -0.36), along: V3(0.97, 0.2, -0.12), out: V3(0.28, 0.2, 1), secs: 0.26, sleeve: 3.2, dip: -1.25 }, vmWatchQ = new THREE.Quaternion(), vmWatchP = V3(), vmWatchWas = { on: false, p: V3(), q: new THREE.Quaternion(), s: 1, z: 0.2 }; let vmWatchK = 0;
+// tall: how much of the view's height its dial takes, right and up: its middle from the middle of the view, in half heights, whatever the angle of view
+const WATCH_UP = { tall: 0.42, right: -0.98, up: -0.53, near: 0.16, along: V3(0.985, 0.13, -0.06), out: V3(0.16, 0.16, 1), secs: 0.26, sleeve: 3.2, dip: -1.25 }, vmWatchQ = new THREE.Quaternion(), vmWatchP = V3(), vmWatchO = V3(), vmWatchWas = { on: false, p: V3(), q: new THREE.Quaternion(), s: 1, z: 0.2 }; let vmWatchK = 0;
 { const z = WATCH_UP.along.clone().normalize().negate(), y = WATCH_UP.out.clone(); y.addScaledVector(z, -y.dot(z)).normalize(); vmWatchQ.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V3().crossVectors(y, z), y, z));
-  vmWatchP.set(0, WATCH_AT.y, WATCH_AT.z).multiplyScalar(0.75).applyQuaternion(vmWatchQ).negate().add(WATCH_UP.p); }
-export const watchUp = () => vmWatchK;
+  vmWatchO.set(0, WATCH_AT.y, WATCH_AT.z).multiplyScalar(0.75).applyQuaternion(vmWatchQ).negate(); }
+function watchPlace() { const t = Math.tan(camera.fov * Math.PI / 360), d = Math.max(WATCH_UP.near, wristWatch.radius * 0.75 / (WATCH_UP.tall * t)); vmWatchP.set(WATCH_UP.right * t * d * Math.min(1, camera.aspect / 1.6), WATCH_UP.up * t * d, -d).add(vmWatchO); }
+/* the raised dial as the page's own canvas, laid exactly over the one on the arm: sharp at any size, and untouched by what is done to the picture (Comic's dots, the bloom). el: the box it is in, as large as the view */
+export function dialOnGlass(el) {
+  let on = vmLeftShown() && wristWatch.group.visible; const w = innerWidth, h = innerHeight, s = wristWatch.canvas.width, P = on ? wristWatch.corners(camera).map(([a, b, z]) => { if (z > 1) on = false; return [(a + 1) / 2 * w, (1 - b) / 2 * h]; }) : null;
+  // turned away from the eye, or nearly edge on, there is no dial to read
+  if (on) { const [p, q, r, t] = P, area = ((r[0] - p[0]) * (t[1] - q[1]) - (t[0] - q[0]) * (r[1] - p[1])) / 2; on = area > 900; }
+  wristWatch.onGlass = on; if (!on) wristWatch.flat = null; if (el.hidden === on) el.hidden = !on; if (!on) return; const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = P; wristWatch.flat = [(x1 - x0 + x2 - x3) / 2 / s, (y1 - y0 + y2 - y3) / 2 / s, (x3 - x0 + x2 - x1) / 2 / s, (y3 - y0 + y2 - y1) / 2 / s]; wristWatch.flatTall = Math.hypot(wristWatch.flat[1], wristWatch.flat[3]) * s;
+  // a square onto four points
+  const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3, q = dx1 * dy2 - dx2 * dy1, g = (dx3 * dy2 - dx2 * dy3) / q, k = (dx1 * dy3 - dx3 * dy1) / q;
+  const a = x1 - x0 + g * x1, b = x3 - x0 + k * x3, c = y1 - y0 + g * y1, d = y3 - y0 + k * y3; wristWatch.canvas.style.transform = `matrix3d(${[a / s, c / s, 0, g / s, b / s, d / s, 0, k / s, 0, 0, 1, 0, x0, y0, 0, 1].join()})`;
+}
+export const watchUp = () => vmWatchK, vmLeftShown = () => vmLeft.visible && viewModel.visible;
 const VM_BLADE = V3(0.75, -0.15, 0); // held point up and forward, so it reads as a blade and not a sliver
 const VM_BLADE_LONG = V3(0.55, 0.35, 0.5); // the same with gravity, where it is the sword's whole length: turned out and its flat a little to you, so it rises up the left of the view and never over the crosshair
 const vmBlade = vmSword(vmLeft); vmBlade.rotation.set(VM_BLADE.x, VM_BLADE.y, VM_BLADE.z);
@@ -1164,7 +1176,7 @@ export function updateViewModel(o, dt) {
   if (o.mounted) vmGun.visible = vmRight.visible = vmBlade.visible = vmFlag.visible = false;
   poseMag(o, dt);
   const watching = !!o.watch && !o.zombie; const cutting = us < 1 || ut < 1 || !!o.arc; vmWatchK = clamp(vmWatchK + (cutting ? -dt * 5 : watching ? dt : -dt) / WATCH_UP.secs, 0, 1); wristWatch.group.visible = !o.zombie;
-  if (vmWatchK > 0) {
+  if (vmWatchK > 0) { watchPlace();
     const e = vmWatchK * vmWatchK * (3 - 2 * vmWatchK), sl = vmSleeves[0]; Object.assign(vmWatchWas, { on: true, s: sl.scale.z, z: sl.position.z }); vmWatchWas.p.copy(vmLeft.position); vmWatchWas.q.copy(vmLeft.quaternion);
     vmLeft.visible = true; vmLeft.position.lerp(vmWatchP, e); vmLeft.quaternion.slerp(vmWatchQ, e); sl.scale.z += (WATCH_UP.sleeve - sl.scale.z) * e; sl.position.z = 0.05 + 0.15 * sl.scale.z;
     vmBlade.rotation.set(vmBlade.rotation.x * (1 - e), vmBlade.rotation.y * (1 - e) + WATCH_UP.dip * e, vmBlade.rotation.z * (1 - e)); if (e > 0.5) vmFlag.visible = false;

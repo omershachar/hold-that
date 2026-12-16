@@ -24,10 +24,13 @@ export function makeWrist({ snap, mic, talk = null, send, quick, menu = () => nu
   w.resend = () => { if (w.lost.length) post(w.lost.shift()); };
   w.open = m => { if (w.held || !m || !m.items.length) return; if (w.waiting) { next = m; return; } w.menu = { sel: 0, ...m }; show('menu', w.menu.ms || WRIST.menu); };
   w.close = () => { if (w.menu) show('rest'); };
-  w.turn = d => { if (!w.menu) return; const n = w.menu.items.length; w.menu.sel = (w.menu.sel + d + n) % n; show('menu', w.menu.ms || WRIST.menu); };
-  w.at = i => { if (w.menu && w.menu.items[i] && i !== w.menu.sel) { w.menu.sel = i; show('menu', w.menu.ms || WRIST.menu); return true; } return false; }; // the pointer is on that row
+  // (a menu with something in hand, a level or an app being carried, has the wheel for itself: menu.grab)
+  w.turn = d => { if (!w.menu) return; if (w.menu.grab) { w.menu.grab(d); return; } const n = w.menu.items.length; w.menu.sel = (w.menu.sel + d + n) % n; show('menu', w.menu.ms || WRIST.menu); };
+  w.at = i => { if (w.menu && !w.menu.grab && w.menu.items[i] && i !== w.menu.sel) { w.menu.sel = i; show('menu', w.menu.ms || WRIST.menu); return true; } return false; }; // the pointer is on that row
   w.pick = (i = w.menu ? w.menu.sel : -1) => { const m = w.menu; if (!m || !m.items[i]) return; show('rest'); m.pick(m.items[i].id); };
   // a word of somebody else's on the screen, one or two lines
+  // one step back out of a ring, or away from the first one
+  w.back = () => { if (!w.menu) return; const b = w.menu.back; if (b) b(); else show('rest'); };
   w.say = (lines, ms = WRIST.note) => { if (w.held || w.waiting) return; w.word = lines; show('word', ms); };
 
   w.note = () => { w.press(); if (w.held) w.held.free = true; };

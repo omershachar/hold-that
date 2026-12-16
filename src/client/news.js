@@ -4,16 +4,16 @@
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
   { v: '0.35.0', date: '2026-12-16', items: [
-    'The watch does more. Tap the mouse wheel: the map is on your wrist, the wheel goes through its apps, a click picks.',
-    'Talk to the watch. Hold the mouse wheel and say what you want: your words appear as you say them, with what they will do. Let go and it is done.',
+    'Comic is the look of the game now. Settings, Look, or the watch, gives you the plain one back.',
+    'A new watch, round, and made of pictures. Tap the mouse wheel: everything stands round the dial, the wheel turns through it, a click takes it, the right button goes back.',
+    'The middle of the dial is the thing itself: the map, your own screen with the panel you are about to hide, the volume as an arc you take hold of and turn.',
+    'It works in the menus too: press the wheel anywhere, or tap the small watch on the title.',
+    'Talk to it. Hold the wheel and say what you want: your words appear as you say them, with a picture of what they will do. Let go and it is done.',
     'Say it your own way: "take the map away", "let\'s play capture the flag", "everybody follow me". It is heard on your own computer and sent nowhere.',
+    'With your arm down, the map is on your wrist all the time.',
+    'Arrange: pick an app up, carry it round the dial, put it down. Past the closed eye it is hidden.',
     'Tell us, on the watch, listens at once from any screen: say it, click, and it is sent with a picture. F5 held still does it in a battle.',
-    'Give orders, change the game, the look and the sound from the watch, with the battle still going on.',
-    'The watch is in the menus too. Press the wheel anywhere, or tap the small watch on the title: the same apps, at your pointer.',
-    'Go to, on the watch, opens any screen from any other.',
-    'Screen, on the watch, clears everything off the glass, or one thing at a time, the map too.',
     'The rings in the middle of the view are off now. The watch brings them back.',
-    'Arrange puts its apps in your order, or hides the ones you do not use.',
   ] },
   { v: '0.34.0', date: '2026-12-16', items: [
     'Hold the right button to aim down the rifle\'s sights. A quick tap still draws the blade and cuts.',

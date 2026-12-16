@@ -1458,10 +1458,13 @@ body.watchup #mapbox{opacity:0}
 body.norings #handcue .ring,body.norings #handcue::before,body.norings #handcue::after{display:none;content:none}
 /* the watch over the menus (menuwatch.js): small in the title's corner, at the pointer when it is raised */
 #menuwatch{position:fixed;z-index:60;right:calc(26px + env(safe-area-inset-right,0px));top:calc(34px + env(safe-area-inset-top,0px));width:92px;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
-#menuwatch.up{right:auto;width:min(340px,78vw);cursor:default;filter:drop-shadow(0 18px 40px rgba(0,0,0,.65));animation:watchin .14s ease-out}
-#menuwatch .case{position:relative;padding:5.5%;border-radius:20%/24%;background:linear-gradient(155deg,#56626c,#2b3239 45%,#1c2126);box-shadow:inset 0 0 0 1px #6d7a85,inset 0 0 0 4px #14181b}
-#menuwatch canvas{display:block;width:100%;border-radius:15%/19%;background:#0a1116}
-#menuwatch .strap{position:absolute;left:17%;right:17%;top:-17%;bottom:-17%;border-radius:12px;background:linear-gradient(#12161a,#272e35 22%,#272e35 78%,#12161a)}
-#menuwatch .crown{position:absolute;right:-3.5%;top:34%;width:6%;height:14%;border-radius:0 5px 5px 0;background:#ff6a3d}
+#menuwatch.up{right:auto;width:min(400px,78vw,74vh);cursor:default;filter:drop-shadow(0 18px 40px rgba(0,0,0,.65));animation:watchin .14s ease-out}
+#menuwatch .case{position:relative;padding:4.5%;border-radius:50%;background:linear-gradient(155deg,#66737e,#2b3239 45%,#1c2126);box-shadow:inset 0 0 0 1px #7a8792,inset 0 0 0 4px #14181b}
+#menuwatch canvas{display:block;width:100%;border-radius:50%;background:#070c10}
+#menuwatch .strap{position:absolute;left:24%;right:24%;top:-13%;bottom:-13%;border-radius:12px;background:linear-gradient(#12161a,#272e35 22%,#272e35 78%,#12161a)}
+#menuwatch .crown{position:absolute;right:-3%;top:43%;width:6%;height:14%;border-radius:0 5px 5px 0;background:#ff6a3d}
 @keyframes watchin{from{transform:scale(.6);opacity:0}}
 @media (prefers-reduced-motion:reduce){#menuwatch.up{animation:none}}
+/* the raised watch's dial, laid over the one on the arm (render.js dialOnGlass) */
+#wristdial{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:9}
+#wristdial canvas{position:absolute;left:0;top:0;transform-origin:0 0;border-radius:50%;will-change:transform}

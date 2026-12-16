@@ -12,7 +12,7 @@ const DEFAULTS = Object.freeze({ nades: false, mines: false, mags: 3, lines: 'en
   // the battle screen: the map turns with you (or is fixed, the far gate up), how far it reaches (tacmap.js RANGES), the orders panel kept open, and where the panels stand (hudlayout.js)
   mapTurn: 1, mapRange: 'mid', ordersOpen: 0, hud: null,
   // the suit soldiers wear in the weightless rooms: a ready one of bodies.js, or 'kit' (the camouflaged operators)
-  watch: null, comic: 0, suit: 'cadet', wardrobe: null });
+  watch: null, watchUsed: 0, comic: 1, suit: 'cadet', wardrobe: null });
 const fresh = () => ({ ...DEFAULTS, teams: [...DEFAULTS.teams] });
 export const SET = Object.assign(fresh(), store.get('settings', {}));
 delete SET.bloom;
@@ -22,6 +22,8 @@ if (!store.get('rollKeysOn', false)) { SET.rollKeys = 1; store.set('rollKeysOn',
 if (!store.get('endlessOn', false)) { if (SET.lines === 'on') SET.lines = 'endless'; store.set('endlessOn', true); store.set('settings', SET); }
 // the rings that show where a rope catches and you land are off from 2026-12-16 (the owner: "It looks bad"), the same way: once over a stored On
 if (!store.get('ringsOff', false)) { SET.preview = SET.lineHint = 0; store.set('ringsOff', true); store.set('settings', SET); }
+// Comic is the look from 2026-12-16 (the owner: "very pretty"), the same way: once over a stored off, and a choice made after sticks
+if (!store.get('comicOn', false)) { SET.comic = 1; store.set('comicOn', true); store.set('settings', SET); }
 export function saveSettings() { store.set('settings', SET); }
 // the settings only: standings, unlocked drills, the name and the server address are kept under their own keys
 export function resetSettings() { for (const k in SET) delete SET[k]; Object.assign(SET, fresh()); saveSettings(); }
