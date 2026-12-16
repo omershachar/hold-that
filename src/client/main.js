@@ -128,7 +128,7 @@ const SBX = { scene: null, rec: null, feed: null, last: null };
 // the test room's frame log (trylog.js): only a build made for it has one (mise run try), so a released game measures nothing
 const FR = import.meta.env.VITE_TRY ? makeFrameLog() : null;
 // the picture is the one from your own eyes: in play, and frozen under the pause and whatever is opened from it (Settings, Help, the giants' menu over a fight). Your body is not drawn round them
-const ownEyes = () => state.mode === 'play' || state.mode === 'pause' || ((state.mode === 'settings' || state.mode === 'hudedit') && settingsReturn === 'pause') || (state.mode === 'help' && helpReturn === 'pause') || state.mode === 'tell' || (state.mode === 'giants' && GI.over);
+const ownEyes = () => state.mode === 'play' || state.mode === 'pause' || ((state.mode === 'settings' || state.mode === 'hudedit') && settingsReturn === 'pause') || (state.mode === 'help' && helpReturn === 'pause') || (state.mode === 'tell' && tellFrom === 'pause') || (state.mode === 'giants' && GI.over);
 const currentDef = () => battleDef(state.training ? 'train' : state.battle);
 // opts.online: { world, pilot } from the room server instead of a world of our own
 // a room a battle may be asked for by name: a development room (the Giants screen, the sandbox) or one of the menus' own (the title's Hull button)
@@ -1077,8 +1077,9 @@ function damageDir(from) {
 
 /* ================= input ================= */
 // Tell us: the picture is taken before anything covers the battle, and drawn again in the same task it is read in, or the canvas is already cleared
+let tellFrom = 'pause'; // the screen the form gives back
 function tellUs() {
-  if (!tellOn() || state.watching || (state.mode !== 'play' && state.mode !== 'pause')) return;
+  if (!tellOn() || state.watching) return; if (state.mode !== 'play' && state.mode !== 'pause') leaveMenu(menuBase()); tellFrom = state.mode === 'play' ? 'pause' : state.mode; if (!['pause', 'title', 'mp'].includes(tellFrom)) return;
   drawFrame(); openTell({ canvas: glCanvas, world, side: mySide(), online: state.online, room: net && net.room ? net.room.code || '' : '' });
   if (state.mode === 'play') togglePause(true); state.mode = 'tell'; showOnly('tell'); if (!isTouch) $('tellText').focus();
 }
@@ -1152,7 +1153,7 @@ const watchApps = (() => {
     look: () => [flip('sComic', 'comic', WORDS.set.comic), flip('sMotion', 'motion', WORDS.set.motion), flip('sHints', 'hints', WORDS.set.hints), flip('sMapTurn', 'mapTurn', WORDS.set.map + ' ' + WORDS.set.mapTurns.toLowerCase()),
       { id: 'quality', label: WORDS.set.quality, mark: SET.quality < 0 ? 'Auto' : QUALITY[SET.quality].name, stay: true, nudge: d => press('sQuality', Math.max(0, Math.min(2, (SET.quality < 0 ? GFX.level : SET.quality) + d))), run: () => press('sQuality', SET.quality >= 2 ? -1 : SET.quality + 1) }, slide('sFov', 'fov', W.view, [60, 70, 80, 90, 100, 110]), slide('sSens', 'sens', W.aim, [0.4, 0.6, 0.8, 1, 1.2, 1.5, 2, 2.5])],
     sound: () => [flip('sMusicOn', 'musicOn', W.music), slide('sMusic', 'music', W.music + ' %', [0, 20, 40, 60, 80, 100]), slide('sSfx', 'sfx', W.sfx + ' %', [0, 20, 40, 60, 80, 100])],
-    tell: () => [...(state.mode === 'play' && tellOn() ? [{ id: 'note', label: WORDS.watch.note, run: () => wrist.note() }] : []), ...[['broken', 'bug', 'live'], ['unfair', 'bug'], ['idea', 'idea'], ['love', 'other', 'done']].map(([id, kind, tone]) => ({ id, label: WORDS.watch[id], tone, run: () => { const r = reportNow(where()); Object.assign(r, { text: WORDS.watch[id], kind }); sendReport(r, true).then(x => wrist.say(x.ok ? WORDS.watch.done : WORDS.watch.failed)); } }))],
+    tell: () => [{ id: 'note', label: W.tell, run: () => tellNow() }],
   };
   // (a menu opened by the press itself is returned to it; any later one is put up here)
   return makeApps({ words: W, lists, open: m => { if (watchOpening) watchMenu = m; else wrist.open(MW && MW.up ? { ...m, ms: 60000 } : m); }, get: () => SET.watch, set: v => { SET.watch = v; saveSettings(); }, has: id => id === 'orders' ? state.mode === 'play' : id === 'play' ? menuBase() !== 'mp' : true });
@@ -1162,13 +1163,15 @@ MW = menuWatch({ can: () => MENUS.includes(state.mode) && !bindingAction && !sta
   pick: () => { Audio.click(); wrist.pick(); }, hover: i => { if (wrist.at(i)) Audio.tick(0.2); }, turn: d => { wrist.turn(d); Audio.tick(0.3); } });
 window.addEventListener('wheel', e => { if (!MW.up) return; e.preventDefault(); e.stopPropagation(); MW.still(); watchWheel(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY); }, { passive: false, capture: true });
 const armUp = () => wrist.up && !MW.up;
+// Tell us, from anywhere: it listens at once and the next press sends it, with the picture. With no microphone allowed yet it is the form, where the browser may ask and where words can be typed
+async function tellNow() { if (!tellOn()) { wrist.say(WORDS.watch.failed); return; } const menu = state.mode !== 'play'; if ((await hearing()) !== 'granted') { tellUs(); return; } if (menu) MW.show(); wrist.note(); }
 const mapOnWatch = () => !!(wrist.menu && wrist.menu.items[wrist.menu.sel] && wrist.menu.items[wrist.menu.sel].map);
 // the menu on it: a notch of the wheel is a row
 const WROW = { sum: 0, at: -1e9 };
 function watchWheel(dy, t = performance.now()) { if (t - WROW.at > 300 || Math.sign(dy) !== Math.sign(WROW.sum)) WROW.sum = 0; WROW.at = t; WROW.sum += dy; if (Math.abs(WROW.sum) >= WHEEL.notch) { wrist.turn(Math.sign(WROW.sum)); WROW.sum = 0; Audio.tick(0.3); } }
 // the wheel: held, you talk to the watch. F5: held, a note to the developers (a server with no inbox takes none)
 const wristDown = (note = false) => { if (!wristHook.can()) return; Audio.init(); if (note && !tellOn()) return; wrist.press(!note); };
-initTell({ version: __APP_VERSION__, ready: () => { $('pauseTell').hidden = !tellOn() || state.watching; if (tellOn()) wrist.resend(); }, closed: () => { if (state.mode === 'tell') { state.mode = 'pause'; showOnly('pause'); } } });
+initTell({ version: __APP_VERSION__, ready: () => { $('pauseTell').hidden = !tellOn() || state.watching; if (tellOn()) wrist.resend(); }, closed: () => { if (state.mode === 'tell') { state.mode = tellFrom; showOnly(tellFrom); } } });
 const ORDER_ACTIONS = ['follow', 'hold', 'gate', 'spread', 'lock'];
 const hourNow = () => { const d = new Date(); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const typing = e => e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA');
