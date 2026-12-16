@@ -110,7 +110,7 @@ function boxDist(p, s, outN) {
 function nearestSurfaceSphere(p, outN, radius) {
   let best = Infinity, kind = null, star = null;
   const rho = Math.hypot(p.x, p.y), inOpening = rho < GATE_R, az = Math.abs(p.z), sz = Math.sign(p.z) || 1;
-  if (inOpening && az > H - radius) {
+  if (inOpening && az >= H) { // (in front of the mouth the rim below is the nearest of the tunnel: the two agree at its plane)
     const dr = GATE_R - rho, dz = (H + CORRIDOR) - az;
     if (dr < dz) { best = dr; if (rho > 1e-6) outN.set(-p.x / rho, -p.y / rho, 0); else outN.set(1, 0, 0); } else { best = dz; outN.set(0, 0, -sz); }
     return { d: best, kind: 'gate', star };
@@ -239,9 +239,13 @@ function bounce(s, n) {
 function hitStarSurface(s) { if (s.crawl && s.contact) { const vn = s.vel.dot(tmpN); if (vn < 0) s.vel.addScaledVector(tmpN, -vn); } else bounce(s, tmpN); }
 function collideSphere(s) {
   const p = s.pos, rho = Math.hypot(p.x, p.y), az = Math.abs(p.z), sz = Math.sign(p.z) || 1;
-  if (rho < GATE_R - R * 0.5 && az > H - R) { // in (or entering) a gate's tunnel
+  if (rho < GATE_R && az >= H) { // in a gate's tunnel: its round wall and its far end
     if (rho > GATE_R - R) { const k = (GATE_R - R) / rho; tmpN.set(-p.x / rho, -p.y / rho, 0); p.x *= k; p.y *= k; bounce(s, tmpN); }
     if (az > H + CORRIDOR - R) { p.z = sz * (H + CORRIDOR - R); tmpN.set(0, 0, -sz); bounce(s, tmpN); }
+  } else if (rho < GATE_R && az > H - R) { // in front of a tunnel's mouth, within a body of it: what is near is the rim's edge, a circle, and a body goes round it (it used to meet the
+    // tunnel's wall a body early, and a crawl coming out of the tunnel was put back into it, there and back for ever)
+    const dr = GATE_R - rho, dz = H - az, d = Math.hypot(dr, dz);
+    if (d < R && d > 1e-9) { const k = (R - d) / d, r2 = rho - dr * k; tmpN.set(-dr * p.x / rho, -dr * p.y / rho, -sz * dz).divideScalar(d); p.x *= r2 / rho; p.y *= r2 / rho; p.z = sz * (az - dz * k); bounce(s, tmpN); }
   } else {
     if (az > H - R) { p.z = sz * (H - R); tmpN.set(0, 0, -sz); bounce(s, tmpN); }
     const len = p.length(); if (len > SPHERE_R - R) { p.multiplyScalar((SPHERE_R - R) / len); tmpN.copy(p).normalize().negate(); bounce(s, tmpN); }
@@ -435,7 +439,9 @@ export function physicsStep(dt) {
     _c.copy(s.pos); collide(s);
     if (W.gravity) { if (s.line) ropeLength(s, _c.distanceToSquared(s.pos) > 1e-12, e); capSpeed(s); }
     noteHit(s);
-    const res = nearestSurface(s.pos, tmpN, R);
+    let res = nearestSurface(s.pos, tmpN, R);
+    // a crawl pressed into a second surface, a concave corner (a gate tunnel's far wall and its ceiling): the hands go onto that surface, and the next command finds the way along it
+    if (s.crawl && s.contact && !s.full && res.d < R + 0.35) { const cl = s.crawl.length(); if (cl > 1e-6) { _crp.copy(s.pos).addScaledVector(s.crawl, CORNER_PROBE / cl); const r2 = nearestSurface(_crp, _crn, R); if (r2.d < R + 0.35 && _crn.dot(s.crawl) < -0.5 * cl && _crn.dot(tmpN) < 0.5) { tmpN.copy(_crn); res = r2; } } }
     // a hand that is holding or crawling keeps hold over an edge: it wraps round a star's corner or onto a gate rim
     // instead of letting go and drifting off into the room at crawl speed
     const holding = (s.grab || s.crawl) && s.contact && !s.full;
@@ -726,6 +732,8 @@ export function pushOffBody(s, other, dir, speed) {
 // which way a move intent goes on a surface of normal n: the axes of W and of D, unit and along it. W goes where you look, projected onto the surface; looking (nearly) straight into or
 // away from it, W goes toward the top of the screen instead (the view's up, pitch included), which is where a person expects "forward" to be. D agrees with the body's right
 export const FACE_ON = 0.3;
+// how far ahead of the body a crawl looks for a surface it is pressing into (m): short, so that it stays inside a gate tunnel
+const CORNER_PROBE = 0.1, _crp = V3(), _crn = V3();
 export function crawlAxes(qArr, aimArr, n, outW, outD) {
   _dq.fromArray(qArr); _r.set(1, 0, 0).applyQuaternion(_dq); _a.fromArray(aimArr); _t.copy(_a).negate().cross(_r).normalize(); // view up = back x right
   outW.copy(_a).addScaledVector(n, -_a.dot(n));
