@@ -3,6 +3,16 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.36.0', date: '2026-12-16', items: [
+    'Freeze everyone. The snowflake on the watch stops the whole battle but you: they hang in the air, no clock runs, and you go on moving.',
+    'What you do to them while they hang is saved up, and goes off the moment you let them go.',
+    'The sandbox, on the watch: take hold of the number against you, or with you, turn the wheel, and they appear in front of you, or go.',
+    'Gravity is a wheel now, in any room, from none to two and a half times the Earth\'s. So is how good the bots are.',
+    'Change what everyone carries in the middle of a battle: swords, rifles, grenades, mines.',
+    'Pick a room by its picture on the watch. The forest, the wilds, the deepwood, the sword lab and the dojo are there too.',
+    'Talk to the watch with your hands full. Turn on Say "watch" in its Sound ring, then say "watch, freeze everyone", or "watch, more enemies".',
+    'Mend me, no end, and empty the room: your own battle goes the way you want it.',
+  ] },
   { v: '0.35.0', date: '2026-12-16', items: [
     'Comic is the look of the game now. Settings, Look, or the watch, gives you the plain one back.',
     'A new watch, round, and made of pictures. Tap the mouse wheel: everything stands round the dial, the wheel turns through it, a click takes it, the right button goes back.',
