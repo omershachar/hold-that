@@ -9,7 +9,7 @@ import { pilotParts, pilotMaterials, scarfWind, streakOf, gasLeft, rangeMark, PI
 import { bladePoseAt, swordOf, LAB, GRENADE, HOLD, AMMO, MINE, changeAt, changePlan, magThrow } from '../sim/index.js';
 import { armed as mineArmed } from '../sim/mine.js';
 import { loadGuns, loadGrenade, loadMine } from './gunmodel.js';
-import { changePose, newPose, litRounds, magTone } from './magpose.js';
+import { changePose, newPose, litRounds, magTone, seatMag as seatMagAt } from './magpose.js';
 import { gripPoint, fpGrip } from './handgrip.js';
 import { makeWatch, WATCH_AT } from './wristdraw.js';
 import { fuseBlink } from './scope.js';
@@ -947,7 +947,7 @@ function fillMag(g, kind, n) {
   const U = g.userData; if (U.n === n && U.kind === kind) return; U.n = n; const M = MAG[kind], H0 = M.len * 0.74, h = Math.max(0.006, H0 * clamp(n / AMMO[kind].mag, 0, 1)), mat = MAG_LIT[magTone(kind, n)];
   for (const m of U.lit) { m.scale.y = h; m.position.y = -M.len * 0.5 - H0 / 2 + h / 2; m.material = mat; }
 }
-const seatMag = (g, kind, slide = 0) => { const M = MAG[kind]; g.rotation.x = -M.lean; g.position.copy(M.at); g.position.y -= slide * M.len * Math.cos(M.lean); g.position.z -= slide * M.len * Math.sin(M.lean); };
+const seatMag = (g, kind, slide = 0) => seatMagAt(g, MAG[kind], slide);
 // the counter's picture, drawn again only when what it says changes
 const vmCountC = document.createElement('canvas'); vmCountC.width = 148; vmCountC.height = 112;
 const vmCountT = new THREE.CanvasTexture(vmCountC), vmCountMat = new THREE.MeshBasicMaterial({ map: vmCountT }); vmCountT.colorSpace = THREE.SRGBColorSpace; let vmCountWas = '';
@@ -986,7 +986,7 @@ const NADE_LAMP = new THREE.Color(0.75, 1.9, 2.6), vmNadeLamp = new THREE.Mesh(n
   const ball = (r, x, y, z, parent) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); g.add(new THREE.Mesh(new THREE.IcosahedronGeometry(r, 2), shell));
     const b = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.03, r * 1.03, r * 0.3, 16), band); g.add(b); return g; };
   const held = ball(0.085, 0, -0.02, 0.04, vmNade); vmNadeLamp.position.set(0, 0.092, 0); held.add(vmNadeLamp); const pin = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.04, 0.03), grey); pin.position.set(0, 0.08, 0); held.add(pin); vmNadeOne = held;
-  vmMags.gun = makeMag('gun'); vmMags.m24 = makeMag('m24'); vmFlash.add(vmMags.gun); vmRifle.add(vmMags.m24); for (const k of MAG_KINDS) seatMag(vmMags[k], k);
+  vmMags.gun = makeMag('gun'); vmMags.m24 = makeMag('m24'); vmMags.gun.name = 'vmSeatGun'; vmMags.m24.name = 'vmSeatM24'; vmFlash.add(vmMags.gun); vmRifle.add(vmMags.m24); for (const k of MAG_KINDS) seatMag(vmMags[k], k);
   // the counter: a small lit screen on the back of the receiver, facing your eye; on the M24 on a bracket beside the scope
   for (const [k, parent, w, h, x, y, z, rx] of [['gun', vmFlash, 0.066, 0.05, 0, 0.094, 0.03, -0.25], ['m24', vmRifle, 0.066, 0.05, -0.058, 0.045, 0.02, -0.15]]) {
     const back = new THREE.Mesh(new THREE.BoxGeometry(w + 0.01, h + 0.01, 0.012), dark); back.position.set(x, y, z - 0.0065); back.rotation.x = rx; back.name = 'count'; parent.add(back);
@@ -1022,7 +1022,7 @@ const vmRight = new THREE.Group(); vmRight.scale.setScalar(0.75); vmRight.positi
 const vmRightF = vmFingers(vmRight);
 const vmSleeves = [null, null]; // each glove's sleeve, drawn longer while the hand is out on what it holds (vmGrip)
 { vmRight.add(vmGlove(0.11, 0.12, 0.13)); vmSleeves[1] = vmSleeve(vmRight, 0.11, 0.3, 0, 0, 0.2); }
-const vmLeft = new THREE.Group(); vmLeft.scale.setScalar(0.75); vmRig.add(vmLeft);
+const vmLeft = new THREE.Group(); vmLeft.name = 'vmLeft'; vmLeft.scale.setScalar(0.75); vmRig.add(vmLeft);
 const vmLeftF = vmFingers(vmLeft);
 // a first-person sword, in the glove's units (the glove is scaled 0.75, so a unit is 0.75 m), its length along -Z from the glove. Two looks: the ice blade of a weightless room (a box and a
 // cone), and the sword of a room with gravity (saberLook): the hilt in the glove with its guard, and the slim blade (swordshape.js) with the saber's glow along it. A sword's length
@@ -1187,9 +1187,9 @@ const FROZEN_COLOR_VM = new THREE.Color(0xd2f3fb);
 /* your own change of magazine (magpose.js has when, the rules' stages): the weapon comes up and turns its underside to you, the left hand takes the old magazine to the belt or the wrist throws it out,
    the hand brings the next one up and pushes it home, and the weapon's lights run up to the new count. Laid over every other pose of the hand and given back (vmMagWas), as the watch is.
    A hand that holds a body or a flag stays there, and the new magazine comes up by itself */
-const vmPose = newPose(), vmMagWas = { on: false, p: V3(), q: new THREE.Quaternion(), s: 1, z: 0.2 }, vmMagHand = { gun: makeMag('gun'), m24: makeMag('m24') }, VM_BELT = V3(-0.2, -0.62, -0.4), VM_MAG_SHOULDER = V3(-0.42, -0.62, -0.05);
+const vmPose = newPose(), vmMagWas = { on: false, p: V3(), q: new THREE.Quaternion(), s: 1, z: 0.2 }, vmMagHand = { gun: makeMag('gun'), m24: makeMag('m24') }, VM_BELT = V3(-0.26, -0.36, -0.55), VM_MAG_SHOULDER = V3(-0.42, -0.62, -0.05);
 const CANT = { gun: { p: V3(-0.13, 0.17, -0.1), r: V3(0.42, 0.3, -1.05) }, m24: { p: V3(-0.1, 0.15, -0.08), r: V3(0.36, 0.28, -0.95) } }, _mp = V3(), _mgq = new THREE.Quaternion(), _mq2 = new THREE.Quaternion(), _me = new THREE.Euler(), _mh = V3(), _md = V3(), vmWristQ = new THREE.Quaternion().setFromAxisAngle(V3(0, 0, -1), -2.2), vmBeltQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.7, 0.2, 0.5));
-for (const k of MAG_KINDS) { vmMagHand[k].scale.setScalar(0.75); vmMagHand[k].visible = false; vmRig.add(vmMagHand[k]); }
+for (const k of MAG_KINDS) { vmMagHand[k].name = 'vmMagHand' + k; vmMagHand[k].scale.setScalar(0.75); vmMagHand[k].visible = false; vmRig.add(vmMagHand[k]); }
 let vmGunUp = 0, vmHandOn = 0, vmFrom = 0, vmChanging = false, vmTopK = 0, vmOldN = 0;
 function poseMag(o, dt) {
   const s = o.me, kind = o.hand === 'gun' || o.hand === 'm24' ? o.hand : null, A = kind && s && s.am ? s.am[kind] : null, at = A && s.rlK === kind ? changeAt(s) : null, P = vmPose;
