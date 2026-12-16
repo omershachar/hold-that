@@ -177,7 +177,8 @@ export function aiAim(s, target, cmd) {
   const dist = s.pos.distanceTo(target.pos);
   // arena bots on both sides shoot alike, so picking a side picks a team, not a handicap
   // (the star, constants.STAR: its own aim, and a shot at it goes wider)
-  const DF = W.diff, star = W.star === s.id; const acc = star ? STAR.acc : W.arena ? Math.min(0.9, TUNE.arenaAcc * DF.enemyAcc + (W.sv ? 0.15 : 0)) : s.army.side === 0 ? TUNE.ourAcc * DF.ourAcc : s.army.accuracy * DF.enemyAcc;
+  // (an army with a level of its own, createWorld's minds: that level is its own skill, whichever side it is, and not a handicap for the other)
+  const L = s.army.level, DF = L || W.diff, star = W.star === s.id; const acc = star ? STAR.acc : W.arena ? Math.min(0.9, TUNE.arenaAcc * DF.enemyAcc + (W.sv ? 0.15 : 0)) : s.army.side === 0 && s.army.commander !== 'ai' ? TUNE.ourAcc * (L ? L.enemyAcc : DF.ourAcc) : s.army.accuracy * DF.enemyAcc;
   const onOurGate = s.army.commander === 'ai' && Math.abs(target.pos.z - GATE_Z[s.army.side]) < 12;
   const sigma = ((1 - acc) * 2.4 * (0.3 + dist / 30) + target.vel.length() * 0.07 * (star ? 1 - STAR.still : 1)) * (onOurGate ? TUNE.gateDefense : 1) * (W.star === target.id ? STAR.elusive : 1);
   _aim.copy(target.pos).addScaledVector(target.vel, dist / 300); // slight lead
