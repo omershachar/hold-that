@@ -31,8 +31,8 @@ const FINAL = {
 /* the comic look: flat bands of colour, ink round every shape, printed dots where a band turns into the next. Depth as the buffer holds it is a straight line over any flat face, so its second
    difference is nothing inside a face and jumps at an outline or a crease: that is the ink. Grey parts go through a four-step ladder from ink to paper; what has a colour (an army, ice, a lamp) keeps it, stronger */
 const COMIC = `#include <tonemapping_pars_fragment>
-  uniform sampler2D tScene, tGlow, tDepth; uniform vec2 px; uniform float dotPx; varying vec2 vUv;
-  vec3 toned(vec2 uv){ vec4 g = texture2D(tGlow, uv); return sRGBTransferOETF(vec4(ACESFilmicToneMapping(texture2D(tScene, uv).rgb + g.rgb * g.a * .6), 1.)).rgb; }
+  uniform sampler2D tScene, tDepth; uniform vec2 px; uniform float dotPx; varying vec2 vUv;
+  vec3 toned(vec2 uv){ return sRGBTransferOETF(vec4(ACESFilmicToneMapping(texture2D(tScene, uv).rgb), 1.)).rgb; }
   float dep(vec2 o){ return texture2D(tDepth, vUv + o * px).r; }
   vec3 ladder(float l){ vec3 c = vec3(.035,.05,.075); c = mix(c, vec3(.09,.25,.29), step(.13, l)); c = mix(c, vec3(.25,.50,.50), step(.30, l)); c = mix(c, vec3(.56,.78,.70), step(.52, l)); return mix(c, vec3(.96,.93,.80), step(.78, l)); }
   void main(){
@@ -47,7 +47,7 @@ const COMIC = `#include <tonemapping_pars_fragment>
     gl_FragColor = vec4(mix(col, vec3(.02,.028,.045), ink), 1.);
   }`;
 export function makePost(renderer, scene, camera, samples) {
-  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples }); let ratio = 1;
+  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples }); let ratio = 1, wanted = samples;
   const bloom = new GlowPass(new THREE.Vector2(512, 512), 0.42, 0.4, 0.88);
   const mat = graded => new THREE.ShaderMaterial({ ...FINAL, defines: graded ? { GRADE: 1 } : {}, depthTest: false, depthWrite: false, toneMapped: false, uniforms });
   const uniforms = { tScene: { value: target.texture }, tGlow: { value: null }, px: { value: new THREE.Vector2(1, 1) }, toneMappingExposure: { value: 1 }, t: { value: 0 }, ...Object.fromEntries(GRADE_KEYS.map(k => [k, { value: 0 }])) };
@@ -55,15 +55,15 @@ export function makePost(renderer, scene, camera, samples) {
   const plain = mat(false), withGrade = mat(true), quad = new FullScreenQuad(plain);
   return {
     target, bloom, graded: false, comic: false,
-    setComic(on) { if (on === this.comic) return; this.comic = on; if (on && !target.depthTexture) { target.depthTexture = new THREE.DepthTexture(target.width, target.height, THREE.UnsignedIntType); target.dispose(); } },
+    setComic(on) { if (on === this.comic) return; this.comic = on; if (on && !target.depthTexture) { target.depthTexture = new THREE.DepthTexture(target.width, target.height, THREE.UnsignedIntType); target.dispose(); } this.setSamples(wanted); },
     setGrade(g) { const v = gradeValues(g); for (const k of GRADE_KEYS) uniforms[k].value = v[k]; this.graded = !!g; },
-    setSamples(n) { if (target.samples !== n) { target.samples = n; target.dispose(); } },
+    setSamples(n) { wanted = n; if (this.comic) n = 0; if (target.samples !== n) { target.samples = n; target.dispose(); } }, // (the comic look cuts every edge itself: smoothing them first is paid for and thrown away)
     setPixelRatio(r) { ratio = r; },
     // w, h: css pixels. The glow is made at a third of them, whatever the pixel ratio
     setSize(w, h) { target.setSize(w * ratio, h * ratio); bloom.setSize(Math.max(256, w / 3), Math.max(256, h / 3)); uniforms.px.value.set(1 / Math.max(1, w * ratio), 1 / Math.max(1, h * ratio)); },
     render() {
       renderer.setRenderTarget(target); renderer.render(scene, camera);
-      bloom.render(renderer, null, target, 0, false);
+      if (!this.comic) bloom.render(renderer, null, target, 0, false); // (no glow in a comic)
       uniforms.tGlow.value = bloom.glow; uniforms.toneMappingExposure.value = renderer.toneMappingExposure; uniforms.t.value = (performance.now() % 10000) / 1000;
       if (this.comic) comicOf().uniforms.dotPx.value = Math.max(4, target.height / 200);
       quad.material = this.comic ? comicOf() : this.graded ? withGrade : plain; renderer.setRenderTarget(null); quad.render(renderer);
