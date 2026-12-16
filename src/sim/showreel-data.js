@@ -1,4 +1,4 @@
-// Written by the showreel scout (`node tools/showreel-scout.mjs --write`): do not edit by hand. A clip is a battle (its config and seed, every soldier a bot), the star's soldier id, and the ticks it is shown
+// Written by the showreel scout (`mise run reel`): do not edit by hand. A clip is a battle (its config and seed, every soldier a bot), the star's soldier id, and the ticks it is shown
 // from and to; `moments` is what the star did and what was done to it in the clip, by tick, for a camera to be where it happens; `hash` is the world's at `to`. The opener first, then best first.
 // config, seed, star and moments at the top are the first clip's, for a reader of the one-battle reel.
 export const SHOWREEL = {

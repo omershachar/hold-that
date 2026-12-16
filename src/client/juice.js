@@ -1,4 +1,4 @@
-// The fight's loud moments, decided with no DOM, no WebAudio and no renderer, so node --test runs them (test/juice.test.mjs):
+// The fight's loud moments, decided with no DOM, no WebAudio and no renderer:
 // which callout a tick's events earn, the tone of a blade through the air, and how bright a giant's eyes burn with its rage.
 import { GIANT, GRAV_STYLES, clamp } from '../sim/constants.js';
 
@@ -33,7 +33,7 @@ export function createCallouts() {
   };
 }
 
-// a cut that decided: it froze, and froze the whole suit (the strong band, or the torso or the head), as tools/duel-probe.mjs counts 'decisive'. The cut's speed is the blade's, not the bite, so it says nothing here
+// a cut that decided: it froze, and froze the whole suit (the strong band, or the torso or the head). The cut's speed is the blade's, not the bite, so it says nothing here
 export const decisive = e => e.type === 'cut' && !!e.froze && (!!e.whip || e.part === 'torso' || e.part === 'head');
 
 /* why a suit went Out, for the kill feed's one line: createOutCauses() one a battle; take(events, time) reads one batch of events and keeps, for each Out in it, its cause, read back by causeOf(id).

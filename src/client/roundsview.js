@@ -1,4 +1,4 @@
-// The rounds panel at the bottom right: what it shows, from the rules' own magazines (ammo.js). No DOM: test/roundsview.test.mjs runs it, main.js (updateRounds) writes it.
+// The rounds panel at the bottom right: what it shows, from the rules' own magazines (ammo.js). No DOM; main.js (updateRounds) writes it.
 import { AMMO, clamp } from '../sim/constants.js';
 import { magTone } from './magpose.js';
 
