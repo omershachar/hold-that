@@ -921,6 +921,7 @@ function handleEvents() {
       case 'takeover': if (e.pilot === myPilot) onTakeover(world.soldiers[e.to]); break;
       case 'slash': {
         const s = world.soldiers[e.id];
+        if (e.act === 'flag') { sfx(Audio.bump, s.pos, s === mine ? 1 : 0.8); if (s === mine) FX.shake = Math.max(FX.shake, 0.18); break; } // the flag's pole: a heavy swing, no blade's swish, and no "Missed" (its strike lands at once or not at all)
         sfx(Audio.slash, s.pos, s === mine ? 1 : 0.75, e.claw, e.chain || 0); // a chained swing is pitched above the one before it
         s.fxHand = e.hand; // with two swords, the hand that cut (1 the right, 0 the left)
         if (e.arc) { airOn(s); if (s === mine) { FX.shake = Math.max(FX.shake, 0.08); SWINGS.swings++; if (e.chain) SWINGS.chains++; } break; } // the real swing (an experiment): the blade is drawn where the rules sweep it, so no swipe is played over it, and nothing has landed or missed yet
@@ -933,7 +934,8 @@ function handleEvents() {
         emit(at, V3(), e.claw ? new THREE.Color(0.9, 1.8, 0.4) : ICE, 0.45, 0.45, 22, 3.2); emit(at, V3(), WHITE_HOT, 0.3, 0.12, 6, 6); slashFlash(at, 0, e.whip); // and a short hot spark where it bit, and the flash that says it landed
         if (by === mine || s === mine || (state.watching && (e.by === V.id || e.id === V.id))) FX.pauseUntil = performance.now() + HITPAUSE; if (by === mine) FX.vmKickT = performance.now(); // the camera holds for a couple of frames (the sim does not)
         if (e.whip) { sfx(Audio.whipLand, at, 1); emit(at, V3(), WHIP_GLOW, 0.5, 0.5, 26, 4); }
-        if (by === mine) { hitLabel(e.whip ? 'Whip' : e.froze ? `Cut · ${e.part}` : 'Cut · absorbed', s.full && e.froze); if (isTouch) { try { navigator.vibrate && navigator.vibrate(e.froze ? 25 : 10); } catch (err) { } } }
+        if (e.act === 'flag') sfx(Audio.bump, at, 1.2); // (the pole: a knock, as heavy as it looks)
+        if (by === mine) { hitLabel(e.act === 'flag' ? (e.froze ? `Flag · ${e.part}` : 'Flag · absorbed') : e.whip ? 'Whip' : e.froze ? `Cut · ${e.part}` : 'Cut · absorbed', s.full && e.froze); if (isTouch) { try { navigator.vibrate && navigator.vibrate(e.froze ? 25 : 10); } catch (err) { } } }
         if (s === mine && !e.froze) FX.shake = Math.max(FX.shake, 0.5);
         // the real swing (an experiment): a cut that bit is felt more than one that glanced off, and one in the whip's band more again
         if (e.speed != null) { sfx(Audio.clink, at, e.whip ? 1.1 : 0.55); if (e.whip) addImpact(at); if (by === mine) { SWINGS.bites++; if (e.whip) SWINGS.strong++; FX.shake = Math.max(FX.shake, e.whip ? 0.4 : 0.16); if (e.whip) FX.fovKick = Math.max(FX.fovKick, 0.5); } }
