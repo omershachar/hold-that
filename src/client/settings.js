@@ -12,7 +12,7 @@ const DEFAULTS = Object.freeze({ nades: false, mags: 3, lines: 'endless', lineHi
   // the battle screen: the map turns with you (or is fixed, the far gate up), how far it reaches (tacmap.js RANGES), the orders panel kept open, and where the panels stand (hudlayout.js)
   mapTurn: 1, mapRange: 'mid', ordersOpen: 0, hud: null,
   // the suit soldiers wear in the weightless rooms: a ready one of bodies.js, or 'kit' (the camouflaged operators)
-  suit: 'cadet' });
+  suit: 'cadet', wardrobe: null });
 const fresh = () => ({ ...DEFAULTS, teams: [...DEFAULTS.teams] });
 export const SET = Object.assign(fresh(), store.get('settings', {}));
 delete SET.bloom;
