@@ -56,6 +56,8 @@ export function makeEditor({ get, set, names, changed }) {
   const light = id => { lit = id; for (const p of PANELS) el(p).classList.toggle('lit', p === id); changed(); };
   const api = {
     get lit() { return lit; }, get on() { return on; },
+    // these panels hidden, or shown where the layout has them (the watch's Screen app)
+    show(ids, yes) { const v = own(); for (const id of ids) { const p = { ...(v.own[id] || {}) }; if (yes) delete p.off; else p.off = 1; if (Object.keys(p).length) v.own[id] = p; else delete v.own[id]; } set(cleanLayout(v)); applyLayout(get(), true); changed(); },
     isOff: id => !!(placesOf(get())[id] || {}).off, sizeOf: id => (placesOf(get())[id] || {}).s || 1,
     open() { on = true; document.body.classList.add('hudedit'); for (const id of PANELS) { el(id).dataset.name = names[id]; } light('mapbox'); },
     close() { on = false; drag = null; document.body.classList.remove('hudedit'); for (const id of PANELS) el(id).classList.remove('lit'); lit = null; },

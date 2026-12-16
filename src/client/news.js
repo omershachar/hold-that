@@ -6,6 +6,8 @@ export const NEWS = [
   { v: '0.35.0', date: '2026-12-16', items: [
     'The watch does more. Tap the mouse wheel: the map is on your wrist, the wheel goes through its apps, a click picks.',
     'Give orders, change the game, the look and the sound from the watch, with the battle still going on.',
+    'Screen, on the watch, clears everything off the glass, or one thing at a time, the map too.',
+    'The rings in the middle of the view are off now. The watch brings them back.',
     'Arrange puts its apps in your order, or hides the ones you do not use.',
   ] },
   { v: '0.34.0', date: '2026-12-16', items: [

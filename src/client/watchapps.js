@@ -1,7 +1,7 @@
 // What the watch can do, as a list of apps: the map first, then everything else, each app a list of its own. main.js gives the doing (do: id -> what happens, and now(): what is on). One list for the wheel, the
 // keys and, later, the voice: an app says its own words in `say`. No DOM here.
 // my: { order: [ids], hide: [ids] }, the player's own arrangement, kept with the settings
-export const HOME = ['map', 'orders', 'play', 'look', 'sound', 'tell'];
+export const HOME = ['map', 'orders', 'play', 'screen', 'look', 'sound', 'tell'];
 export const settleHome = my => { const ok = id => HOME.includes(id), hide = new Set(((my && my.hide) || []).filter(id => ok(id) && id !== 'map')), order = [...new Set([...((my && my.order) || []).filter(ok), ...HOME])]; return { order: ['map', ...order.filter(id => id !== 'map')], hide: [...hide] }; };
 // one place up or down, round the end; the map stays first
 export function moveApp(my, id, d) { const { order, hide } = settleHome(my), a = order.slice(1), i = a.indexOf(id); if (i < 0) return { order, hide }; const j = (i + d + a.length) % a.length; a.splice(i, 1); a.splice(j, 0, id); return { order: ['map', ...a], hide }; }
