@@ -35,9 +35,10 @@ export function openTell(c) {
   $('tellText').value = ''; $('tellName').value = store.get('tellName', ''); $('tellContact').value = store.get('tellContact', '');
   $('tellRecRow').hidden = !canHear(); // plain http has no microphone
   $('tellRec').textContent = W.record; $('tellSec').textContent = ''; $('tellSend').disabled = false; $('tellSend').textContent = T.way === 'file' ? W.save : W.send; $('tellNote').textContent = T.way === 'file' ? W.noteFile : W.note;
+  T.sent = false; if (T.draft) { T.voice = T.draft.voice; $('tellText').value = T.draft.text; if (T.voice) { $('tellSec').textContent = T.draft.note; $('tellRec').textContent = W.again; } } // (closed without sending: what was said is still here)
   T.ghSure = false; ghShow(); mineShow();
 }
-export function closeTell() { T.visit++; stop(); T.rec = null; T.voice = null; $('tellRecRow').classList.remove('live'); T.closed(); }
+export function closeTell() { const text = $('tellText').value; T.draft = !T.sent && (T.voice || text.trim()) ? { voice: T.voice, text, note: $('tellSec').textContent } : null; T.visit++; stop(); T.rec = null; T.voice = null; $('tellRecRow').classList.remove('live'); T.closed(); }
 
 async function record() {
   const visit = T.visit, gone = () => visit !== T.visit || T.busy, t0 = () => Math.floor((performance.now() - at) / 1000); let at = 0;
@@ -75,8 +76,8 @@ export async function tellSend() {
   const body = makeReport({ kind: T.kind, text, name, contact, shot: T.shot, voice: T.voice, world: c.world, side: c.side, ctx: buildOf(c) });
   if (T.way !== 'file') note.textContent = W.sending;
   const r = await sendReport(body); if (visit !== T.visit) return; if (!r.ok) { again(W[r.why]); return; }
-  if (r.file) { note.textContent = W.saved({ file: r.file }); return; } // it stays on the screen until the player has read it: the file still has to be passed on
-  note.textContent = W.sent; setTimeout(() => { if (visit === T.visit) closeTell(); }, 1600);
+  if (r.file) { T.sent = true; note.textContent = W.saved({ file: r.file }); return; } // it stays on the screen until the player has read it: the file still has to be passed on
+  T.sent = true; note.textContent = W.sent; setTimeout(() => { if (visit === T.visit) closeTell(); }, 1600);
 }
 
 const mine = () => { const m = store.get('tellMine', []); return Array.isArray(m) ? m.filter(x => typeof x === 'string') : []; };
