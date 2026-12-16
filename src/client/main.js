@@ -1,7 +1,7 @@
 // Client: screens and battle flow, input -> per-tick commands, sim events -> sound/particles/HUD, camera.
 // The rules live in ../sim; this file only reads the world and sends commands to it.
 import { SUITS } from './bodies.js';
-import { cleanWardrobe, suitFor } from './wardrobe.js';
+import { cleanWardrobe, suitFor, resetAt, randomLook, PARTS as WEAR, SWATCH, SQUADS, MEN } from './wardrobe.js';
 import { dressRoom } from './dressroom.js';
 import { SHIELD, shielding } from './rig.js';
 import * as THREE from 'three';
@@ -136,9 +136,11 @@ const currentDef = () => battleDef(state.training ? 'train' : state.battle);
 const roomOpt = m => Object.hasOwn(DEV_MAPS, m) || Object.hasOwn(MAPS, m);
 // the dressing room's choices on a world: its armies' colours and each soldier's suit, drawing only (nothing of the rules reads them)
 const ARMY_OWN = { ours: 0x4f9fd8, theirs: 0xc8431f }; let WARD = cleanWardrobe(SET.wardrobe);
+// what was last made in the dressing room, kept apart from what the watch puts on, so the watch can always give it back
+const wardKeep = () => store.set('wardrobeMade', WARD); if (!store.get('wardrobeMade', null)) wardKeep();
 function dressAll() {
   const side = myPilot != null && world.pilots && world.pilots[myPilot] ? mySide() : 0;
-  for (const a of world.armies) { if (a.zombie || a.name === 'The Drift' || a.name === 'Targets') continue; const k = a.side === side ? 'ours' : 'theirs'; if (WARD[k].color != null) a.color = WARD[k].color;
+  for (const a of world.armies) { if (a.zombie || a.name === 'The Drift' || a.name === 'Targets') continue; const k = a.side === side ? 'ours' : 'theirs'; a.own ??= a.color; a.color = WARD[k].color ?? a.own;
     for (const s of a.soldiers) s.suit = suitFor(WARD, SET.suit, k, s.toon, s.idx, s.pilot != null && s.pilot === myPilot && !state.attract); }
 }
 function startBattle(n, opts = {}) {
@@ -1229,6 +1231,15 @@ const watchApps = (() => {
     play: () => [...(own() && fighting() ? [{ id: 'again', label: W.again, run: () => { if (state.mode !== 'play') leaveMenu('pause'); restartOnSpot(); } }] : []), ...(fighting() ? [state.mode === 'play' ? { id: 'pause', label: W.pause, run: () => togglePause(true) } : { id: 'resume', label: W.resume, run: () => { leaveMenu('pause'); togglePause(false); lockMouse(); } }] : []),
       ...(own() ? MODE_IDS.map(k => ({ id: 'mode-' + k, label: modeWord(k), now: MSEL.mode === k, run: () => { MSEL.mode = k; store.set('modesPick', MSEL); if (state.mode !== 'play') leaveMenu('title'); playChosen(); skipIntro(); } })) : []), ...(fighting() ? [{ id: 'leave', label: W.leave, tone: 'live', run: () => { if (state.mode !== 'play') leaveMenu('pause'); toTitle(); } }] : [])],
     friends: () => friendRows(),
+    // what both sides wear, put on as you turn. A suit or a colour is the whole army's; what you chose for yourself alone in the dressing room stays on you
+    suit: () => {
+      const on = (color, u) => ({ color, second: u.second, accent: u.accent, bulk: u.bulk, big: u.big }), look = (side, i) => suitFor(WARD, SET.suit, side, 0, i, side === 'ours' && i === 0), army = side => WARD[side].color ?? ARMY_OWN[side], three = side => [1, 0, 2].map(i => on(army(side), look(side, i)));
+      const put = () => { SET.wardrobe = WARD; saveSettings(); if (!world) return; dressAll(); if (world.flags) setFlags(world, world.armies.slice(0, 2).map(a => a.color)); }, all = (side, o) => { const S = WARD[side]; Object.assign(S.all, o); for (const at of [S.squads, S.men]) for (const k in at) for (const p in o) delete at[k][p]; put(); };
+      const dye = (id, label, side, list, now, to) => { const at = list.reduce((b, c, i) => near(c, now) < near(list[b], now) ? i : b, 0), go = i => to(list[(i + list.length) % list.length]); return { id, label, mark: '', wear: three(side), hue: '#' + now.toString(16).padStart(6, '0'), level: at / (list.length - 1), stay: true, nudge: d => go(at + d), run: () => go(at + 1) }; };
+      const near = (a, b) => [16, 8, 0].reduce((n, s) => n + ((a >> s & 255) - (b >> s & 255)) ** 2, 0), me0 = look('ours', 1);
+      return [...Object.entries(SUITS).map(([k, s]) => ({ id: 'suit-' + k, label: s.name, stay: true, now: s.pick.every((v, n) => me0.pick[n] === v), wear: [{ color: army('ours'), second: s.second, accent: me0.accent, bulk: 1, big: 1 }], run: () => all('ours', { ...Object.fromEntries(WEAR.map((p, n) => [p, s.pick[n]])), second: s.second, bulk: 1, big: 1 }) })),
+        dye('ours', W.ours, 'ours', SWATCH.army, army('ours'), c => { WARD.ours.color = c; put(); }), dye('theirs', W.theirs, 'theirs', SWATCH.army, army('theirs'), c => { WARD.theirs.color = c; put(); }), dye('cloth', W.cloth, 'ours', SWATCH.second, me0.second, c => all('ours', { second: c })), dye('accent', W.accent, 'ours', SWATCH.accent, me0.accent, c => all('ours', { accent: c })),
+        { id: 'mix', label: W.mix, stay: true, wear: three('ours'), run: () => { for (const side of ['ours', 'theirs']) for (let t = 0; t < SQUADS; t++) for (let i = 0; i < MEN; i++) WARD[side].men[`${t}-${i}`] = randomLook(); put(); } }, { id: 'plain', label: W.plain, stay: true, run: () => { const made = cleanWardrobe(store.get('wardrobeMade', null)); if (JSON.stringify(made) !== JSON.stringify(cleanWardrobe(WARD))) WARD = made; else for (const side of ['ours', 'theirs']) resetAt(WARD, side, 'army', 0, 0); put(); } }]; }, // (as the dressing room left them; once more, as the game has them)
     // the other screens: over a battle only those that give it back
     go: () => { const T = WORDS.title, at = menuBase(), to = (id, label, fn) => ({ id: 'to-' + id, label, run: () => { if (state.mode === 'play') togglePause(true); else leaveMenu(at); fn(at === 'play' ? 'pause' : at); } });
       return [to('settings', T.settings, from => openSettings(from)), ...(at === 'mp' ? [] : [to('help', T.help, from => openHelp(from))]), ...(at === 'title' ? [to('modes', T.modes, () => openModes()), to('mp', T.multiplayer, () => openMp()), to('dress', T.dress, () => openDress()), to('first', T.first, () => playFirst()), to('train', T.tutorial, () => $('trainBtn').click()), to('practice', T.practice, () => $('practiceBtn').click()), to('news', WORDS.news.open, () => openNews())] : [])]; },
@@ -1240,7 +1251,7 @@ const watchApps = (() => {
     tell: () => [{ id: 'note', label: W.tell, run: () => tellNow() }],
   };
   // (a menu opened by the press itself is returned to it; any later one is put up here)
-  return makeApps({ words: W, lists, open: m => { if (m.app === 'friends') friendsLook(); if (watchOpening) watchMenu = m; else wrist.open(MW && MW.up ? { ...m, ms: 60000 } : m); }, get: () => SET.watch, set: v => { SET.watch = v; saveSettings(); }, has: id => id === 'map' ? fighting() : id === 'freeze' ? mine() || hosting() : id === 'room' || id === 'sand' || id === 'kit' ? own() && menuBase() !== 'mp' && !(state.training && fighting()) : id === 'friends' ? friendsHere() : id === 'orders' ? state.mode === 'play' : id === 'play' ? menuBase() !== 'mp' : true });
+  return makeApps({ words: W, lists, open: m => { if (m.app === 'friends') friendsLook(); if (watchOpening) watchMenu = m; else wrist.open(MW && MW.up ? { ...m, ms: 60000 } : m); }, get: () => SET.watch, set: v => { SET.watch = v; saveSettings(); }, has: id => id === 'map' ? fighting() : id === 'freeze' ? mine() || hosting() : id === 'room' || id === 'sand' || id === 'kit' ? own() && menuBase() !== 'mp' && !(state.training && fighting()) : id === 'suit' ? state.mode !== 'dress' && !state.training : id === 'friends' ? friendsHere() : id === 'orders' ? state.mode === 'play' : id === 'play' ? menuBase() !== 'mp' : true });
 })();
 // over the menus it stands at the pointer (menuwatch.js); not over the form, nor where a key is being chosen, nor in a room online with a fight going on under it
 MW = menuWatch({ can: () => MENUS.includes(state.mode) && !bindingAction && !state.watching, rest: () => state.mode === 'title' && bootDrawn, wrist, open: () => { Audio.init(); Audio.tick(0.5); watchApps.home(); },
@@ -2600,7 +2611,7 @@ function playChosen() { Audio.init(); Audio.click(); const p = startPlan(MSEL, S
 // a player nothing says has flown gets the first flight from Play, once: five steps, then that fight
 function playFirst() { Audio.init(); Audio.click(); startBattle('train', { first: true }); lockMouse(); }
 $('startBtn').addEventListener('click', () => { if (flownNow()) playChosen(); else playFirst(); }); $('firstBtn').addEventListener('click', playFirst);
-const DRESS = dressRoom({ root: $('dress'), wardrobe: () => WARD, base: () => SET.suit, colors: ARMY_OWN, motion: () => !!SET.motion, click: () => { Audio.init(); Audio.click(); }, save: () => { SET.wardrobe = WARD; saveSettings(); },
+const DRESS = dressRoom({ root: $('dress'), wardrobe: () => WARD, base: () => SET.suit, colors: ARMY_OWN, motion: () => !!SET.motion, click: () => { Audio.init(); Audio.click(); }, save: () => { SET.wardrobe = WARD; saveSettings(); wardKeep(); },
   done: () => { state.mode = 'title'; showOnly('title'); startBattle(0, { attract: true }); state.mode = 'title'; } });
 function openDress() { state.mode = 'dress'; showOnly('dress'); DRESS.open(); }
 function closeDress() { $('dressDone').click(); }

@@ -51,6 +51,10 @@ export function makeScreen() {
   // a side, as that many little men in ranks, in a space w wide and h tall round cx, cy
   const crowd = (n, cx, cy, w, h, color) => { if (!n) { disc(cx, cy, 5, C.off); return; } const cols = n <= 5 ? n : n <= 12 ? Math.ceil(n / 2) : n <= 24 ? 8 : 10, rows = Math.ceil(n / cols), cell = Math.min(w / cols, h / rows / 1.75, 46), k = cell * 0.88; x.fillStyle = color;
     for (let i = 0; i < n; i++) { const r = Math.floor(i / cols), inRow = r === rows - 1 ? n - r * cols : cols, X = cx + (i % cols - (inRow - 1) / 2) * cell, Y = cy + (r - (rows - 1) / 2) * cell * 1.75; x.beginPath(); x.arc(X, Y - k * 0.5, k * 0.27, 0, TAU); x.fill(); x.beginPath(); x.roundRect(X - k * 0.36, Y - k * 0.16, k * 0.72, k * 0.92, [k * 0.34, k * 0.34, 2, 2]); x.fill(); } };
+  // the soldiers themselves, in what they wear (it.wear: [{ color, second, accent, bulk, big }]), side by side round cx, cy, each h tall
+  const css = c => '#' + c.toString(16).padStart(6, '0');
+  const squad = (men, cx, cy, h) => { const k = h / 100, gap = 60 * k; men.forEach((u, i) => { const X = cx + (i - (men.length - 1) / 2) * gap, at = (dx, dy, w, t, r, c) => { x.fillStyle = css(c); x.beginPath(); x.roundRect(X + (dx - w / 2) * k, cy + (dy - t / 2) * k, w * k, t * k, r * k); x.fill(); }, b = u.bulk, g = u.big;
+    for (const s of [-1, 1]) { at(s * 20 * b, 2, 10 * b, 34, 5, u.second); at(s * 8.5 * b, 37, 13 * b, 28, 4, u.second); at(s * 8.5 * b, 47, 14 * b, 8, 3, 0x1d2227); } at(0, 2, 31 * b, 36, 8, u.color); at(0, 13, 31 * b, 5, 1, u.second); at(0, -32, 28 * g, 28 * g, 11 * g, u.second); at(0, -31, 20 * g, 12 * g, 5 * g, u.accent); }); };
   // a room from above (chooser.js roomPlan), its two gates left and right
   const plan = (p, cx, cy, r, color) => { const k = r / p.half; x.save(); x.beginPath(); if (p.round) x.arc(cx, cy, r, 0, TAU); else x.rect(cx - r, cy - r, 2 * r, 2 * r); x.fillStyle = '#0f1d26'; x.fill(); x.lineWidth = 5; x.strokeStyle = color; x.stroke(); x.clip(); x.fillStyle = color;
     for (const [z, v, hz, hx, box] of p.stars) { x.beginPath(); const X = cx + z * k, Y = cy + v * k, a = Math.max(2.5, hz * k), b = Math.max(2.5, hx * k); if (box) x.rect(X - a, Y - b, 2 * a, 2 * b); else { x.moveTo(X - a, Y); x.lineTo(X, Y - b); x.lineTo(X + a, Y); x.lineTo(X, Y + b); } x.globalAlpha = p.pieces.length ? 0.3 : 0.75; x.fill(); }
@@ -85,7 +89,7 @@ export function makeScreen() {
       if (it.map && o.map) mapFace(o.map, MID - 2, true); else glow(col, 0.16);
       if (m.grab && !m.carry) { // the level in hand: the whole rim is it
         arc(226, Math.PI * 0.75, Math.PI * 2.25, 30, '#1c272e'); arc(226, Math.PI * 0.75, Math.PI * (0.75 + 1.5 * Math.max(0.004, it.level || 0)), 30, col);
-        if (it.men != null) crowd(it.men, MID, 142, 210, 104, col); else icon(iconOf(it.id, app), MID, 150, 92, col); say(it.mark, 128, 272, C.text, 300); say(it.label, 46, 358, C.dim, 260); mouse(MID, 438, now); return; }
+        if (it.wear) squad(it.wear, MID, 206, 190); else if (it.men != null) crowd(it.men, MID, 142, 210, 104, col); else icon(iconOf(it.id, app), MID, 150, 92, col); say(it.mark, 128, 272, C.text, 300); say(it.label, 46, 358, C.dim, 260); mouse(MID, 438, now); return; }
       const rr = RING * (0.72 + 0.28 * born); x.globalAlpha = born;
       { const a = TOP + A.at * TAU / n; disc(MID + Math.cos(a) * rr, MID + Math.sin(a) * rr, big * (m.carry ? 0.95 : 0.8), col); }
       m.items.forEach((t, i) => { const a = TOP + i * TAU / n, on = i === m.sel, c = on ? C.bg : t.on === false || t.tone === 'dim' || t.away ? C.off : t.hue || hue(t.id, m.app); icon(iconOf(t.as || t.id, t.id in HUE ? t.id : m.app), MID + Math.cos(a) * rr, MID + Math.sin(a) * rr, big * (on ? 0.98 : 0.86), c, 2.1); if (t.now && !on) disc(MID + Math.cos(a) * (rr - 38), MID + Math.sin(a) * (rr - 38), 6, col); });
@@ -93,7 +97,7 @@ export function makeScreen() {
       if (it.place || it.every) { glass(m.items, it, col); say(it.label, 48, 322, C.text, 250); toggle(368, it.on, col); return; }
       const sw = it.on !== undefined, step = it.level !== undefined;
       if (step) { arc(148, Math.PI * 0.75, Math.PI * 2.25, 12, '#1c272e'); arc(148, Math.PI * 0.75, Math.PI * (0.75 + 1.5 * Math.max(0.004, it.level)), 12, col); }
-      if (it.plan) plan(it.plan, MID, 214, 82 * pop, col); else if (it.men != null) crowd(it.men, MID, 178, 190, 92, col); else icon(iconOf(it.as || it.id, app), MID, sw ? 190 : step ? 178 : 222, (sw ? 112 : step ? 92 : 132) * pop, sw && !it.on ? C.dim : col, 1.9); say(it.label, step ? 50 : 58, sw ? 286 : step ? 264 : 334, C.text, step ? 216 : 262); if (sw) toggle(342, it.on, col); else if (step) say(it.mark, 70, 326, col, 200);
+      if (it.wear) { squad(it.wear, MID, step ? 196 : 206, (step ? 128 : 166) * pop); say(it.label, step ? 50 : 58, step ? 306 : 334, C.text, step ? 216 : 262); return; } if (it.plan) plan(it.plan, MID, 214, 82 * pop, col); else if (it.men != null) crowd(it.men, MID, 178, 190, 92, col); else icon(iconOf(it.as || it.id, app), MID, sw ? 190 : step ? 178 : 222, (sw ? 112 : step ? 92 : 132) * pop, sw && !it.on ? C.dim : col, 1.9); say(it.label, step ? 50 : 58, sw ? 286 : step ? 264 : 334, C.text, step ? 216 : 262); if (sw) toggle(342, it.on, col); else if (step) say(it.mark, 70, 326, col, 200);
       if (o.fresh && !m.app) mouse(MID, 138, now);
     },
   };
