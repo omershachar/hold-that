@@ -2,11 +2,11 @@
 // enemy commander that assigns toon roles, chases what it sees and can be fooled.
 // A bot's brain does one thing to the world: it fills in a command, the same one a pilot sends, and world.js applies it the same way. It reads what it likes and touches nothing.
 import * as THREE from 'three';
-import { BODY_R, H, GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, EYE, PUSH_MIN, PUSH_MAX, CHARGE_TIME, PILOT_CRAWL, KICK_POWER, TRIM, TUNE, BLADE, swordOf, ropeRangeOf, trimAccOf, whipOf, ARC, stylesOf, WHIP, LINE, STEP, SWING, HOLD, STAR, GRENADE, MG, CRATE, LOOSE, V3, clamp, quatFromUpFwd, dsin, dcos, sq } from './constants.js';
+import { H, GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, EYE, PUSH_MIN, PUSH_MAX, CHARGE_TIME, PILOT_CRAWL, KICK_POWER, TRIM, TUNE, BLADE, swordOf, ropeRangeOf, trimAccOf, whipOf, ARC, stylesOf, WHIP, LINE, STEP, SWING, HOLD, STAR, GRENADE, MG, CRATE, LOOSE, V3, clamp, quatFromUpFwd, dsin, dcos, sq } from './constants.js';
 import { WAIST_GAPS } from './battles.js';
 import { W, rand, gauss, log } from './ctx.js';
 import { canLine } from './line.js';
-import { pushExit, nearestSurface, los, blockingStar, nearestStar, bodyInReach, crawlAxes, sweepEnv, octaHoldAt, octaCorner, BODY_REACH, CATCH_SPEED } from './physics.js';
+import { pushExit, nearestSurface, los, blockingStar, nearestStar, bodyInReach, crawlAxes, sweepEnv, BODY_REACH, CATCH_SPEED } from './physics.js';
 import { isActive, aiAim } from './combat.js';
 import { canMount, gunOnFriend } from './mg.js';
 import { armedBody, chainOpen, chopSign, arcTicks } from './blade.js';
@@ -45,12 +45,10 @@ const powerOf = speed => clamp((speed - PUSH_MIN) / (PUSH_MAX - PUSH_MIN), 0, 1)
 function sendPush(s, dir, power, kick = false) { const c = s.ai.cmd; c.push = { dir: [dir.x, dir.y, dir.z], power, kick }; c.grab = false; noMove(c); return true; }
 // the move that crawls along dir on the surface in hand, from where this command looks
 function crawlOn(s, dir) {
-  // on an octahedral star the hands go along an edge (physics.js edgeCrawl), and a way straight across it goes nowhere: it leans along the edge, toward the end the way leans to
-  const st = s.contact.star; if (s.edge && st && st.s && s.edge.star === st.i) { octaCorner(st, s.edge.a, _cu); _cu.subVectors(octaCorner(st, s.edge.b, _cx), _cu).normalize(); const g = dir.dot(_cu); if (Math.abs(g) < 0.2) dir = _cu.multiplyScalar(g < 0 ? -0.4 : 0.4).add(dir).normalize(); }
   const c = s.ai.cmd; crawlAxes(c.q, c.aim, s.contact.n, _cw, _cd); const x = dir.dot(_cd), y = dir.dot(_cw), l = Math.hypot(x, y) || 1;
   const k = s.zombie ? (s.fr.legs ? DRIFT_HANDS.legs : DRIFT_HANDS.free) : 1; c.move[0] = k * x / l; c.move[1] = k * y / l; c.grab = false;
 }
-const _cw = V3(), _cd = V3(), _cu = V3(), _cx = V3();
+const _cw = V3(), _cd = V3();
 // how hard a bot pushes: a tap for a hop, harder for a long way, and never all it has (a full charge takes half a second it would rather be shooting in)
 const HOP = { far: 80, least: 0.1, most: 0.5, nearby: 5 };
 const hopSpeed = d => PUSH_MIN + (PUSH_MAX - PUSH_MIN) * (d < HOP.nearby ? 0 : clamp(d / HOP.far, HOP.least, HOP.most));
@@ -319,9 +317,6 @@ export function faceBody(s) {
 }
 const _fu = V3(), _fq = new THREE.Quaternion();
 
-const GIVE_WAY = 1;
-const pressed = s => W.soldiers.some(o => o !== s && !o.dormant && o.pos.distanceToSquared(s.pos) < sq2(2 * BODY_R + 0.05));
-const sq2 = x => x * x;
 // a toon on the star it was ordered to: the order is done, and nothing about the cover point is worth leaving the star for. It goes round it by hand, or stays
 const onOrdered = s => !!(s.ai.on && s.contact && s.contact.star === s.ai.on);
 function seek(s, goal, arrive = 2.4) {
@@ -338,8 +333,6 @@ function seek(s, goal, arrive = 2.4) {
       if (_v2.dot(s.vel) / s.vel.length() >= FLOW.onLine) return;
       if (canChain(s)) { moveToward(s, goal); return; }
     }
-    // on an edge a crawl has no way round a body it meets (physics.js edgeCrawl): pressed against one for GIVE_WAY s, a bot pushes off toward its goal instead, or with frozen legs holds where it is
-    if (s.edge && s.crawl && s.vel.lengthSq() < 0.09 && pressed(s)) { if (s.ai.blockT == null) s.ai.blockT = W.time; else if (W.time - s.ai.blockT > GIVE_WAY) { s.ai.blockT = null; noMove(c); if (!s.fr.legs) moveToward(s, goal); return; } } else s.ai.blockT = null;
     // a goal along the surface within reach: crawl to it hand over hand. Otherwise push off toward it (legs needed)
     if (d < 16 && along < 0.35) crawlOn(s, _v2);
     else if (!s.fr.legs) { noMove(c); moveToward(s, goal); }
@@ -359,17 +352,17 @@ const PEEK_AFTER = 5;
 const peeking = s => !s.ai.target && W.time - (s.ai.sawT ?? 0) > PEEK_AFTER;
 function rimOf(star, i) {
   const a = i * 2.399963, x = dcos(a), y = dsin(a), ax = Math.abs(x), ay = Math.abs(y);
-  if (star.s) { const k = (star.s + (R + 0.05) * Math.sqrt(3)) / (ax + ay); return octaHoldAt(V3(star.c.x + x * k, star.c.y + y * k, star.c.z), star, V3()); } // (on an edge: where the hands can hold it)
+  if (star.s) { const k = (star.s + (R + 0.05) * Math.sqrt(3)) / (ax + ay); return V3(star.c.x + x * k, star.c.y + y * k, star.c.z); }
   const k = Math.min((star.h.x + R + 0.05) / (ax || 1e-6), (star.h.y + R + 0.05) / (ay || 1e-6)); return V3(star.c.x + x * k, star.c.y + y * k, star.c.z);
 }
 const holdStar = (s, star, fromZ, slot) => peeking(s) ? rimOf(star, slot + s.toon * 3) : coverPointForStar(star, fromZ, slot);
 export function coverPointForStar(star, fromZ, slotIdx) {
   // a point on the face of the star that faces away from the threat (threat is at fromZ side)
   const sign = fromZ < star.c.z ? 1 : -1;
-  if (star.s) { // an octahedron: off the edge nearest a point on the sloped faces of its back, where a hand holds it (physics.octaHoldAt): a goal mid-face is one no crawl reaches
+  if (star.s) { // an octahedron: on the sloped faces of its back, a body's radius off them
     const col = slotIdx % 4, row = Math.floor(slotIdx / 4), reach = star.s * 0.34;
     const ox = ((col / 3) * 2 - 1) * reach, oy = ((row % 2) * 2 - 1) * reach * 0.8;
-    return octaHoldAt(V3(star.c.x + ox, star.c.y + oy, star.c.z + sign * (star.s - Math.abs(ox) - Math.abs(oy) + (R + 0.05) * Math.sqrt(3))), star, V3());
+    return V3(star.c.x + ox, star.c.y + oy, star.c.z + sign * (star.s - Math.abs(ox) - Math.abs(oy) + (R + 0.05) * Math.sqrt(3)));
   }
   const spread = Math.max(star.h.x - R, 0.2), spreadY = Math.max(star.h.y - R, 0.2);
   const col = slotIdx % 4, row = Math.floor(slotIdx / 4);
