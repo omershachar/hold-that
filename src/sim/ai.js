@@ -10,7 +10,8 @@ import { pushExit, nearestSurface, los, blockingStar, nearestStar, bodyInReach, 
 import { isActive, aiAim } from './combat.js';
 import { canMount, gunOnFriend } from './mg.js';
 import { armedBody, chainOpen, chopSign, arcTicks } from './blade.js';
-import { firearmOf, armsOf, carries, botsThrow, LOADOUTS, MIXED } from './weapons.js';
+import { firearmOf, armsOf, carries, kitOf, botsThrow, LOADOUTS, MIXED } from './weapons.js';
+import { dryOf, magNear, AMMO_KINDS } from './ammo.js';
 import { crateAt, atCrate, isBare } from './crate.js';
 import { looseNear, lootNear } from './loose.js';
 import { join, blockOf, dissolve } from './formation.js';
@@ -859,7 +860,8 @@ const _cr = V3(), _cg = V3();
 // (a bot with nothing but grenades picked up is unarmed too: it throws none where bots throw none)
 const unarmed = s => isBare(s) || !!(s.kit && s.kit.every(k => k === 'grenade'));
 function crateHands(s) { if (unarmed(s) && !s.fr.arms && !s.zombie && !s.orb && atCrate(W, s)) s.ai.cmd.use = true;
-  else if (unarmed(s) && W.star !== s.id && !s.fr.arms && !s.zombie && !s.orb && (looseNear(s, LOOSE.reach) || lootNear(s, BODY_REACH))) s.ai.press = true; } // (a weapon loose in reach, or a body to take one off: Grab, as a pilot does)
+  else if (unarmed(s) && W.star !== s.id && !s.fr.arms && !s.zombie && !s.orb && (looseNear(s, LOOSE.reach) || lootNear(s, BODY_REACH))) s.ai.press = true;
+  else if (W.mags.length && !s.fr.arms && !s.zombie && !s.orb && !s.hold && AMMO_KINDS.some(k => kitOf(s).includes(k) && dryOf(W, s, k)) && magNear(s, LOOSE.reach, kitOf(s))) s.ai.press = true; } // (a weapon loose in reach, a body to take one off, or a magazine for a gun with no rounds: Grab, as a pilot does)
 // an unarmed bot goes for the nearest weapon loose in the room, or a frozen body carrying one, where it is nearer than its crate (loose.js)
 function spoils(s, crate) {
   const d = crate ? s.pos.distanceTo(crate) : Infinity, l = looseNear(s, d), o = lootNear(s, d), lp = l && los(s.pos, l.pos) ? l.pos : null, op = o && los(s.pos, o.pos) ? o.pos : null;

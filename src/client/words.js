@@ -50,7 +50,7 @@ export const WORDS = {
     room: 'Room', side: 'Your side', arms: 'Arms', bots: 'Bots', ropes: 'Ropes', teams: 'Teams',
     // how long a frozen bot's body stays in the room (the duel and the team fights): a choice's name from its seconds (a.s; none: the mode's own), and the line under the row
     bodies: 'Bodies stay', bodiesOpts: a => `${a.s ?? a.normal ?? 60} s`, nades: 'Grenades', nadesOpts: a => a.on ? 'On' : 'Off', mags: 'Magazines', magsOpts: a => a.n ? `${a.n}` : 'Endless', magsNote: 'How many each gun starts with, the one in it too, and the most you can carry. The M24 gets two of five rounds.', bodiesNote: 'Frozen bots float this long. Grab one as a shield, or for its weapons.',
-    names: { army: 'Armies', hull: 'The Hull' },
+    names: { army: 'Armies', hull: 'The Hull', command: 'Command Range' },
     // a card's one line: what you do and how many a side. a: ours and theirs (how many), scoreTo, waves
     cards: {
       army: a => `Two armies, ${a.ours ?? 40} a side. Freeze them all or take their gate.`,
@@ -59,6 +59,7 @@ export const WORDS = {
       ctf: a => `${aSide(a)}. Bring their flag home.`,
       survival: a => `${a.ours ?? 4} hold the fort. ${a.waves ?? 10} waves.`,
       hull: a => `${aSide(a)} on a ship, with a machine gun.`,
+      command: a => `Your ${a.ours ?? 40} and targets that never fight. Practise your orders.`,
     },
     // the title's line under Play: what one press starts. a: name (the card's), ours and theirs where the card is sized
     play: a => `${a.name ?? ''}${a.ours ? ` · ${a.ours} against ${a.theirs ?? a.ours}` : ''}`,
@@ -73,6 +74,7 @@ export const WORDS = {
       survival: a => a.side === 1 ? `You are the Drift. Claws, no gun, and you come back. ${a.bots ?? 'Even'} bots.`
         : `${(a.ours ?? 4) > 1 ? `You and ${botsLine((a.ours ?? 4) - 1)}` : 'You alone'} against ${a.waves ?? 10} waves. ${a.bots ?? 'Even'} bots.`,
       hull: a => `${sidesLine(a)} on a ship. First to ${a.scoreTo ?? 30} freezes. ${a.bots ?? 'Even'} bots.`,
+      command: a => `Your army of ${a.ours ?? 40} and ${a.theirs ?? 6} still targets. No end.`,
     },
     // a room's card: its size, and the line under the row for the one that is picked
     size: a => `${a.gates ?? 120} m · ${a.stars ?? 0} stars`,
@@ -151,6 +153,9 @@ export const WORDS = {
       1: { key: () => `Their commander chases what it sees. Send one squad loud around a flank (${key('spread')}), and when their guards leave the gate, rush it with another (${key('gate')}). Four corners, then one through.`,
         pad: () => `Their commander chases what it sees. Send one squad loud around a flank (${padName('spread')}), and when their guards leave the gate, rush it with another (${padName('gate')}). Four corners, then one through.`,
         touch: 'Their commander chases what it sees. Send one squad loud around a flank (Orders), and when their guards leave the gate, rush it with another (Orders). Four corners, then one through.' },
+      command: { key: () => `Look at a star and press ${key('hold')}: your squad goes there and holds it. ${key('follow')} calls them back to you.`,
+        pad: () => `Look at a star and press ${padName('hold')}: your squad goes there and holds it. ${padName('follow')} calls them back to you.`,
+        touch: 'Look at a star and give an order (Orders): your squad goes there and holds it.' },
       tdm: { key: () => `A frozen body is cover you can carry: drift into one, hold ${key('grab')}, and it drifts with you. Push off it to send it one way and yourself the other.`,
         pad: () => `A frozen body is cover you can carry: drift into one, hold ${padName('grab')}, and it drifts with you. Push off it to send it one way and yourself the other.`,
         touch: () => `A frozen body is cover you can carry: drift into one, hold ${touchName('grab')}, and it drifts with you. Push off it to send it one way and yourself the other.` },
@@ -270,6 +275,9 @@ export const WORDS = {
   hud: {
     // where the HUD counts ropes, in a battle whose ropes are endless
     endless: '∞',
+    // under the tactical map: how far it reaches, and the key that changes it (a: range). On the folded orders panel, when the squads were told different things or nothing
+    mapRange: { key: a => `${{ near: 'Near', mid: 'Middle', room: 'Whole room' }[a.range] || 'Middle'} · ${key('mapRange')}`, pad: a => ({ near: 'Near', mid: 'Middle', room: 'Whole room' }[a.range] || 'Middle'), touch: a => ({ near: 'Near', mid: 'Middle', room: 'Whole room' }[a.range] || 'Middle') },
+    ordersNone: 'No order',
     // who your orders go to, and the keys that pick (a: n, a squad's number, or 0 for all of them)
     ordersTo: a => `Orders to ${a.n ? `squad ${a.n}` : 'all squads'} · ${key('squad1')}–${key('squad5')} pick · ${key('squadAll')} all`,
     flagTaken: { key: () => `Their flag · hold ${FIXED.blade} throws`, pad: () => `Their flag · hold ${padName('blade')} throws`, touch: 'Their flag · hold Flag throws' },
@@ -291,7 +299,9 @@ export const WORDS = {
   /* the weapons crate (cratepick.js): the chip under the crosshair while your arms are frozen (a: left, seconds to the thaw) (bare) once they are empty, (crate) beside your crate with
      something missing, the marker's word, a phone's button, and the line when your weapons are back */
   crate: { frozen: a => a.left != null ? `Arms frozen<b>${a.left.toFixed(1)}</b>` : 'Arms frozen', bare: { key: () => `Hold ${key('grab')}: take a floating weapon`, pad: () => `Hold ${padName('grab')}: take a floating weapon`, touch: () => `Hold ${touchName('grab')}: take a floating weapon` }, mark: 'Your weapons', took: 'Weapons back', touchBtn: ['Use', 'the crate'], thawed: 'Arms thawed',
-    crate: all(() => `${kbd('use')} Get your weapons back`) },
+    crate: all(() => `${kbd('use')} Get your weapons back`),
+    // beside it with every weapon and only rounds gone
+    rounds: all(() => `${kbd('use')} Fill your magazines`) },
   // the feed's line as the whip comes on. a: swing (the real swing is on), strong (the speed two suits must meet at, m/s)
   // the M24 and the grenades: the suit panel's weapon line (label, m24, grenade), a phone's buttons (btn: what a tap of Blade swaps to; throwBtn: Fire with a grenade in hand),
   // the word by the crosshair for your own burst, and the feed's lines for your throw and for a shot through frozen suits
@@ -308,6 +318,8 @@ export const WORDS = {
     took: { gun: 'Gun', blade: 'Blade', m24: 'M24', grenade: 'Grenade' },
     // magazines (the rules' ammo.js): the suit panel's line (a: n in the weapon, spare: the others' counts, changing, topping), the words by the crosshair and the feed's line for one taken off a frozen body
     ammo: { label: 'Rounds', line: a => `${a.changing ? 'Changing' : a.topping ? `${a.n ?? 0} · topping up` : a.n ?? 0}${a.spare && a.spare.length ? ` | ${a.spare.join(' · ')}` : ''}`, dry: 'Empty', out: 'No rounds left', changing: 'Changing magazine', sorted: 'Magazines topped up',
+      // the rounds panel (roundsview.js): what a change is doing, stage by stage, what to press when it is empty, and what the spares add up to (a: n rounds, mags)
+      stage: { out: 'Taking it out', drop: 'Dropping it', in: 'New one in', ready: 'Ready', top: 'Topping up', none: 'No rounds left', press: { key: () => `${kbd('reload')} Reload`, pad: () => `${kbd('reload')} Reload`, touch: 'Reload' } }, spare: a => a.mags ? `${a.n ?? 0} spare` : 'No spares',
       took: a => `Took a magazine: ${a.n ?? 0} rounds`, btn: 'Reload', btnSmall: 'hold: top up' },
     label: { m24: 'Rifle', grenade: 'Grenades' }, kitLabel: 'Arms', kit: a => a.next ? `${a.carry} · next suit: ${a.next}` : `${a.carry}`, now: a => `You drew: ${a.carry}`, next: a => `Your next suit carries: ${a.carry}.`, btn: { gun: 'Gun', m24: 'Rifle', grenade: 'Grenade', blade: 'Blade' },
     m24: a => !a.inHand ? 'M24 slung' : a.bolt ? 'M24 · bolt' : a.scoped ? 'M24 · scoped' : 'M24 · ready',
@@ -417,6 +429,9 @@ export const WORDS = {
     bots: 'Bots', levels: ['Easy', 'Even', 'Hard'], room: 'Room', arms: 'Arms', myArms: 'Your arms', myArmsTip: 'What you carry in a Mixed battle.', ropes: 'Ropes', ropesOpts: { on: 'On', off: 'Off', endless: 'Endless' }, teams: 'Teams', yours: 'Yours', theirs: 'Theirs', auto: 'Auto',
     mouse: 'Aim', stick: 'Stick', fov: 'View', invert: 'Invert Y', motion: 'Motion', motionTip: 'Off: no shake, steadier view.',
     quality: 'Quality', qualityTip: a => a && a.name ? `Now ${a.name} at ${a.scale}x${a.auto ? ' (auto)' : ''}.` : 'Auto picks for this machine.',
+    map: 'Map', mapTurns: 'Turns', mapFixed: 'Fixed', mapTip: 'Turns: ahead is up. Fixed: the far gate is up.', ordersOpen: 'Orders', ordersTip: 'Keep the orders panel open.',
+    hud: { label: 'Layout', arrange: 'Arrange', own: 'Yours', done: 'Done', hide: 'Hide', show: 'Show', help: 'Drag a panel. Its corner or the wheel sizes it. Arrows move it, H hides it.', presets: { standard: 'Standard', corners: 'Corners', cockpit: 'Cockpit', bare: 'Bare' },
+      panels: { left: 'Objective', compass: 'Compass', gatehud: 'Score', mapbox: 'Map', killfeed: 'Hits', suit: 'Suit', rounds: 'Rounds', orders: 'Orders', wstrip: 'Weapons', feed: 'Messages' } },
     hints: 'Hints', rings: 'Rings', ringsTip: 'Where a rope catches and you land.',
     music: 'Music', effects: 'Effects', mute: 'Mute', defaultKeys: 'Default keys',
     // Voice orders (voiceorders.js): the switch, what it is doing, and a field for each order's words, which start as the order's name below (voicewords.js)
@@ -484,7 +499,7 @@ export const KEYCARD = [
     { id: 'last', name: 'Last weapon', does: 'the weapon before', if: 'swap' },
     { id: 'nade', name: 'Grenade', does: 'throw a grenade', if: 'nade' },
     { id: 'throw', name: 'Throw', does: 'throw the blade', if: 'blade' },
-    { id: 'reload', name: 'Reload', does: 'change magazine · hold: top up' },
+    { id: 'reload', name: 'Reload', does: 'reload, twice: drop, hold: fill' },
     { id: 'stow', name: 'Hands', does: 'hands free' },
     { id: 'style', name: 'Style', does: 'blade style', if: 'style' },
   ]],
@@ -501,6 +516,7 @@ export const KEYCARD = [
   ['Game', [
     { id: 'help', name: 'Help', does: 'this card' },
     { id: 'map', name: 'Map', does: 'map' },
+    { id: 'mapRange', name: 'Map range', does: 'map: near, middle, all' },
     { id: 'pause', does: 'pause' },
     { id: 'watch', does: 'talk to whoever makes this', if: 'tell' },
     { id: 'mute', name: 'Sound', does: 'sound on or off' },

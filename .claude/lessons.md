@@ -88,3 +88,6 @@ What went wrong once, and what prevents it. Every agent reads this before it sta
 | 2026-12-15 | release | `mise run up` failed in the image's `npm test` at load 14 (an upload and an agent's probes running), then passed untouched at once -> run `mise run up` on a quiet machine; a failure under load is rerun before it is debugged, and the first log is kept
 | 2026-12-15 | remote | Stale remote-tracking refs looked like old history on the new repo -> `git ls-remote` before saying what a remote holds
 | 2026-12-15 | cache | A new Cache Storage name starting with the service worker's prefix (`hold-that-`) is wiped on every update -> new caches take a name of their own (`holdthat-voice`)
+| 2026-12-16 | merge | #18 (magazines) was merged and bumped with only `mise run ci`; a new touch button sat on the phone's hint line and under Orders, and 4 checks went red on main -> before merging anything that touches index.html or the HUD, run `tools/e2e-affected.mjs`; when a suite fails on a PR, run it on main too before blaming the PR
+| 2026-12-16 | branches | Two long-lived branches (flag-strike, mines) both took PROTOCOL 27 after main had → rebase onto main before review, and take the protocol number at merge time
+| 2026-12-16 | checks | A check that counts a panel's buttons counted one hidden behind a setting → count only buttons a player can see

@@ -30,6 +30,9 @@ const seedReplayOff = () => { try { if (localStorage.getItem('hold-that.replay')
 // SLOW: drawn in software the page's first picture is one frame of many seconds (every material built at once: 50 to 85 s seen on a runner), and the menu is on the screen before it, so a
 // click made then waits out that frame. Thirty seconds, Playwright's own limit for a click, is not enough there; on the GPU it stays
 const SLOW = 120000;
+// the same for a wait on something the page does: the second page of a duel is held up over a minute by its own first frames (measured 130 s in all on four cores, v0.32.0), while its socket is open
+// and answered within 0.1 s of the press. On the GPU eight seconds is the check
+const STEP_LIMIT = GPU ? 8000 : SLOW;
 function flownPlayers(browser) {
   const make = browser.newContext.bind(browser);
   browser.newContext = async ({ newPlayer, reel, replay, ...o } = {}) => { const c = await make(o); if (!GPU) c.setDefaultTimeout(SLOW); if (!newPlayer) await c.addInitScript(seedFlown); if (!reel) await c.addInitScript(seedReelOff); if (!replay) await c.addInitScript(seedReplayOff); return c; };
@@ -44,13 +47,13 @@ const outByGiant = () => { const b = __holdthat, w = b.world, s = b.player, near
 // Two browsers in one duel on the server at url, both past the intro and playing: Alpha hosts, Bravo joins from the list.
 // label names the checks in the page's quality log. Returns each one's context and page.
 async function openDuel({ browser, url, watch, viewport, label }) {
-  const open = async name => { const c = await browser.newContext({ viewport }), p = await c.newPage(); watch(p); await p.goto(url); await p.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 90000 }); await p.evaluate(label => { const b = __holdthat; b.QUALITY[0].scale = 0.3; b.applyQuality(0, label); }, label); await p.click('#mpBtn'); await p.fill('#mpName', name); await p.click('#mpConnectBtn'); await p.waitForFunction(() => !document.getElementById('mpLobby').hidden, null, { polling: 100, timeout: 8000 }); return { c, p }; };
+  const open = async name => { const c = await browser.newContext({ viewport }), p = await c.newPage(); watch(p); await p.goto(url); await p.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 90000 }); await p.evaluate(label => { const b = __holdthat; b.QUALITY[0].scale = 0.3; b.applyQuality(0, label); }, label); await p.click('#mpBtn'); await p.fill('#mpName', name); await p.click('#mpConnectBtn'); await p.waitForFunction(() => !document.getElementById('mpLobby').hidden, null, { polling: 100, timeout: STEP_LIMIT }); return { c, p }; };
   const A = await open('Alpha'), G = await open('Bravo'), pa = A.p, pb = G.p;
-  await pa.click('#mpBattle button[data-v="duel"]'); await pa.click('#mpCreate'); await pa.waitForFunction(() => !document.getElementById('mpRoom').hidden, null, { polling: 100, timeout: 8000 });
+  await pa.click('#mpBattle button[data-v="duel"]'); await pa.click('#mpCreate'); await pa.waitForFunction(() => !document.getElementById('mpRoom').hidden, null, { polling: 100, timeout: STEP_LIMIT });
   const code = await pa.evaluate(() => document.getElementById('mpRoomCode').textContent);
-  await pb.waitForFunction(c => !!document.querySelector(`#mpRooms button[data-code="${c}"]`), code, { polling: 100, timeout: 8000 }); await pb.locator(`#mpRooms button[data-code="${code}"]`).dispatchEvent('click'); // not a real click: the list is written again every three seconds, and on a slow page the button never holds still for one
-  await pa.waitForFunction(() => document.querySelectorAll('#mpSides li:not(.away)').length === 2, null, { polling: 100, timeout: 8000 }); await pa.click('#mpStart');
-  for (const pg of [pa, pb]) { await pg.waitForFunction(() => ['intro', 'play'].includes(__holdthat.state.mode), null, { polling: 100, timeout: 8000 }); await pg.evaluate(() => __holdthat.skipIntro()); await pg.waitForFunction(() => __holdthat.state.mode === 'play', null, { polling: 100, timeout: 8000 }); }
+  await pb.waitForFunction(c => !!document.querySelector(`#mpRooms button[data-code="${c}"]`), code, { polling: 100, timeout: STEP_LIMIT }); await pb.locator(`#mpRooms button[data-code="${code}"]`).dispatchEvent('click'); // not a real click: the list is written again every three seconds, and on a slow page the button never holds still for one
+  await pa.waitForFunction(() => document.querySelectorAll('#mpSides li:not(.away)').length === 2, null, { polling: 100, timeout: STEP_LIMIT }); await pa.click('#mpStart');
+  for (const pg of [pa, pb]) { await pg.waitForFunction(() => ['intro', 'play'].includes(__holdthat.state.mode), null, { polling: 100, timeout: STEP_LIMIT }); await pg.evaluate(() => __holdthat.skipIntro()); await pg.waitForFunction(() => __holdthat.state.mode === 'play', null, { polling: 100, timeout: STEP_LIMIT }); }
   return { A, G, pa, pb };
 }
 

@@ -223,10 +223,10 @@ async function flowChecks({ browser, check, watch }) {
       const lit = await page.evaluate(() => { const on = id => document.querySelector(`#modes #${id} [aria-checked="true"]`).dataset.v; return { card: on('modeCards'), map: on('modeRooms'), arms: on('modeArms') }; });
       await page.click('#modes #modesStart'); const began = await until(page, () => ['intro', 'play'].includes(__holdthat.state.mode) && !__holdthat.state.attract);
       const got = await page.evaluate(() => { const b = __holdthat, w = b.world; return { arena: w.arena || null, drill: b.state.battle, map: w.map, arms: w.arms }; });
-      fights[id] = { ok: began && lit.card === id && got.arena === (id === 'army' ? null : id === 'hull' ? 'tdm' : id) && (id !== 'army' || got.drill === 0) && got.map === lit.map && got.arms === lit.arms && (id !== 'hull' || (got.map === 'hull' && got.arms === 'mixed')), lit, got };
+      fights[id] = { ok: began && lit.card === id && got.arena === (id === 'army' || id === 'command' ? null : id === 'hull' ? 'tdm' : id) && (id !== 'army' || got.drill === 0) && got.map === lit.map && got.arms === lit.arms && (id !== 'hull' || (got.map === 'hull' && got.arms === 'mixed')), lit, got };
       await home();
     }
-    check('flow: each mode card starts the fight it shows, in the room and with the arms lit on the screen: the Hull as a team fight on the Hull with mixed arms, the four fights of the rules, and the armies', Object.keys(fights).length === 6 && Object.values(fights).every(f => f.ok), fights);
+    check('flow: each mode card starts the fight it shows, in the room and with the arms lit on the screen: the Hull as a team fight on the Hull with mixed arms, the four fights of the rules, the Command Range, and the armies', Object.keys(fights).length === 7 && Object.values(fights).every(f => f.ok), fights);
     // the size of a side, on a team fight's card: real clicks on its minus and plus, the number beside them read off the screen, the world read after Start
     const size = side => page.evaluate(side => { const st = document.querySelector(`#modes #modesTeams .stepper[data-side="${side}"]`); return { n: +st.querySelector('b').textContent, figures: st.closest('.trow').querySelectorAll('svg.tpic g, svg.tpic circle').length > 0, minusOff: st.querySelector('[data-d="-1"]').disabled, plusOff: st.querySelector('[data-d="1"]').disabled }; }, side);
     const minus = '#modes #modesTeams .stepper[data-side="0"] [data-d="-1"]', plus = '#modes #modesTeams .stepper[data-side="0"] [data-d="1"]';
@@ -236,8 +236,8 @@ async function flowChecks({ browser, check, watch }) {
     await page.click('#title #modesBtn'); await page.click(minus); await page.click(minus); const least = await size(0); for (let i = 0; i < 3; i++) await page.click(plus); const again = await size(0); await page.click('#modes #modesBack');
     check('flow: at one soldier a side\'s minus is off and its plus is not, and three presses of plus make it four again', least.n === 1 && least.minusOff && !least.plusOff && again.n === 4 && !again.minusOff, { least, again });
     // what is drawn in your hand is what you carry, in the intro (it used to be the flash gun, whatever you carried) and on the first picture of play.
-    // Read off the first-person model: the right glove's group holds the flash gun, the M24 and a grenade, in that order (render.js vmGun); a sword is a group with a sabre in it
-    const inHand = () => { const vm = __holdthat.viewModel, [flash, rifle, nade] = vm.children[0].children[0].children, blades = []; vm.traverse(o => { if (o.userData.sab) blades.push(o); });
+    // Read off the first-person model: the right glove's group holds the flash gun, the M24 and a grenade, in that order (render.js vmGun, found by its name); a sword is a group with a sabre in it
+    const inHand = () => { const vm = __holdthat.viewModel, [flash, rifle, nade] = vm.getObjectByName('vmGun').children, blades = []; vm.traverse(o => { if (o.userData.sab) blades.push(o); });
       const seen = o => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; }; return seen(flash) ? 'gun' : seen(rifle) ? 'm24' : seen(nade) ? 'grenade' : blades.some(seen) ? 'blade' : null; };
     const hands = {};
     for (const [arms, want] of [['guns', 'gun'], ['blades', 'blade'], ['sniper', 'm24']]) {

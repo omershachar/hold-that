@@ -81,7 +81,7 @@ test('An unarmed bot goes for a loose weapon nearer than its crate and takes it 
 });
 
 test('The loose weapons and each suit\'s kit cross the wire: a mirror has them where the room has them', () => {
-  const { w, a, mate } = room('grenadier'); assert.ok(PROTOCOL >= 27); disarmed(w, mate); disarmed(w, a); a.fr.arms = false; for (const l of w.loose) if (l.kind === 'grenade') l.pos.copy(a.pos);
+  const { w, a, mate } = room('grenadier'); assert.ok(PROTOCOL >= 25); disarmed(w, mate); disarmed(w, a); a.fr.arms = false; for (const l of w.loose) if (l.kind === 'grenade') l.pos.copy(a.pos);
   run(w, 0.05, { grab: true }); assert.deepEqual(kitOf(a), ['grenade']);
   const snap = JSON.parse(JSON.stringify(encodeSnapshot(w))), m = createMirror(JSON.parse(JSON.stringify(worldConfig(w)))); applySnapshot(m, snap, 1);
   assert.equal(m.loose.length, w.loose.length); m.loose.forEach((l, i) => { assert.equal(l.kind, w.loose[i].kind); assert.ok(l.netPos.distanceTo(w.loose[i].pos) < 0.01); });
