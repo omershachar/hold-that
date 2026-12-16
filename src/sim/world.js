@@ -22,6 +22,7 @@ import { reclaim, canReclaim } from './crate.js';
 import { faceBody, soldierThink, commanderStep, initOrders, giveOrder, updateMopUp, coverPointForStar, botCommand, handBack, ORDER_NAMES } from './ai.js';
 import { followCut, throwBlade, bladesStep, startArc, arcsStep } from './blade.js';
 import { grenadesStep } from './grenade.js';
+import { layMine, detonate } from './mine.js';
 import { ammoStep, AMMO_KINDS } from './ammo.js';
 import { looseStep } from './loose.js';
 import { makeGuns, gunSeat, gunCheck, gunsStep, dismount, gunInReach } from './mg.js';
@@ -60,9 +61,11 @@ export const emptyCommand = () => ({
   use: false,           // edge, the action: take the machine gun within reach, and leave the one you are on. Nothing where no gun is
   arm: null,            // edge: a loadout id. The range: any of LOADOUTS and DEV_LOADOUTS, issued to the suit at once, whole, even the one it has. A mixed battle deals every suit its arms: there it does nothing. Refused anywhere else
   sword: 0,             // edge, the range only: metres long every sword in the room is made (RANGE.sword, least to most); 0 leaves it
+  lay: false,           // edge, a battle with mines only: lay one on the surface you touch (mine.js). Nowhere else it is nothing
+  detonate: false,      // edge, a battle with mines only: set off every mine you laid that is armed, wherever you are
   sbx: null,            // edge, a sandbox world only (createWorld's sandbox): a list of ops that spawn, remove and set things (sandbox.js). Refused anywhere else
 });
-const EDGES = ['push', 'takeover', 'order', 'slash', 'throw', 'swap', 'stow', 'slot', 'last', 'use', 'take', 'arm', 'sword', 'sbx'];
+const EDGES = ['push', 'takeover', 'order', 'slash', 'throw', 'swap', 'stow', 'slot', 'last', 'use', 'take', 'arm', 'sword', 'sbx', 'lay', 'detonate'];
 
 // Commands may come from a network peer or an agent: never trust their shape. Every field is coerced to
 // a finite value in range, and a malformed command degrades to "do nothing" rather than throwing
@@ -81,7 +84,7 @@ export function sanitizeCommand(raw) {
   c.grab = !!raw.grab; c.fire = !!raw.fire; c.tuck = !!raw.tuck; c.autoCatch = raw.autoCatch !== false; c.trim = raw.trim !== false; c.charge = Math.max(0, Math.min(1, num(raw.charge)));
   if (raw.push && typeof raw.push === 'object') c.push = { dir: unitVec(raw.push.dir, c.aim), power: Math.max(0, Math.min(1, num(raw.push.power))), kick: !!raw.push.kick };
   c.takeover = !!raw.takeover; c.slash = !!raw.slash; c.throw = !!raw.throw; c.swap = !!raw.swap; c.stow = !!raw.stow; c.guard = !!raw.guard; c.line = raw.line === 1 || raw.line === -1 || raw.line === 2 ? raw.line : 0; c.style = raw.style === 1 || raw.style === 2 || raw.style === 3 ? raw.style : 0;
-  c.slot = Number.isInteger(raw.slot) && raw.slot >= 1 && raw.slot <= SLOTS.length ? raw.slot : 0; c.last = !!raw.last; c.use = !!raw.use; c.reload = !!raw.reload;
+  c.slot = Number.isInteger(raw.slot) && raw.slot >= 1 && raw.slot <= SLOTS.length ? raw.slot : 0; c.last = !!raw.last; c.use = !!raw.use; c.reload = !!raw.reload; c.lay = !!raw.lay; c.detonate = !!raw.detonate;
   if (typeof raw.arm === 'string' && (Object.hasOwn(LOADOUTS, raw.arm) || Object.hasOwn(DEV_LOADOUTS, raw.arm))) c.arm = raw.arm;
   const sw = num(raw.sword); if (sw > 0) c.sword = Math.max(RANGE.sword[0], Math.min(RANGE.sword[1], sw));
   if (raw.sbx != null) c.sbx = sanitizeSbx(raw.sbx);
@@ -96,7 +99,7 @@ export function makeSoldier(w, army, toon, idx) {
     id: w.soldiers.length, army, toon, idx, pilot: null,
     pos: V3(), vel: V3(), q: new THREE.Quaternion(), up: V3(0, 1, 0), fwd: V3(0, 0, -1), aim: V3(0, 0, -1),
     mass: MASS, spin: V3(), bv: V3(), charge: 0, load: 0, hold: null, heldBy: null, holdQ: null,
-    blade: true, blade2: false, grenades: 0, guardN: 0, tapped: false, slashCd: 0, clawCd: 1, zombie: false, brute: false, armor: 0, dormant: false, carry: null,
+    blade: true, blade2: false, grenades: 0, mines: 0, guardN: 0, tapped: false, slashCd: 0, clawCd: 1, zombie: false, brute: false, armor: 0, dormant: false, carry: null,
     shieldT: -99, respawnAt: null, shatterAt: null, reviveT: 0,
     fr: { head: false, torso: false, arms: false, legs: false }, full: false, disabled: false, outT: null, hitT: -99,
     stowed: false, handWas: null, prev: null, mount: null, latched: false, crateT: -1e9, spiked: false, lives: 0, line: null, line2: null, hookedBy: null, whip: null, lines: LINE.budget, gas: GRAV.gas, pulling: 0, handT: [0, 0], handWait: [false, false], stunT: -1, hit: null, roll: null, rollTry: -1e9, rollCd: 0, smallT: -1, wasTuck: false, reel: 0, /* a room with gravity: gravity.js */ trim: TRIM.budget, trimming: false, orb: false, hand: null, I: SPIN.normal, tq: new THREE.Quaternion(), absorb: null, swing: null, block: null, holdS: null, staggerT: -99, guard: false, guardT: -99, guardDownT: -99, guardCd: -99, wasGuard: false, clashT: -1, windT: -1, windup: null, arc: null, cutT: -1, sweepT: -1, cutAim: null, style: 'medium', kickBuf: null, unlinkT: -99, gripT: -99, clearOf: null, swingT: -99, tucked: false, grab: false, wantGrab: false, autoCatch: false, crawl: null, contact: null, contactT: 0, pushCd: 0, driftT: 0, fireCd: 0,
@@ -137,10 +140,11 @@ export const humanArmy = (w, side) => w.armies.find(a => a.side === side && a.co
 // (giants.js ambushGiants; w.ambush is true where it took effect, and absent everywhere else).
 // botRespawn: seconds a frozen bot stays out in a duel, tdm or ctf (battles.BOT_RESPAWN, BOT_RESPAWN.out when unset); a pilot keeps the mode's respawn.
 // grenades: true gives every soldier, bots too, grenades on top of his loadout (weapons.withGrenades; w.grenadesOn only where it is true: anything else is nothing).
+// mines: true gives every soldier, bots too, MINE.carry mines (mine.js; w.minesOn only where it is true). Off everywhere unless chosen: a world without them is as it was
 // guns: a sandbox world only: machine guns of its own, [{ pos: [x, y, z], up: [x, y, z] }], in any room.
 // sandbox: true makes a battle of your own that the command's `sbx` changes (sandbox.js). A page's alone: a room server never passes it
 // targets: the Command Range only (battle 'command'): how many target suits stand in it, 1 to COMMAND_RANGE.most (COMMAND_RANGE.targets when unset)
-export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, swing = false, gravity, giants = true, ambush = false, sandbox = false, star = false, botRespawn, grenades, guns, ammo, targets } = {}) {
+export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, swing = false, gravity, giants = true, ambush = false, sandbox = false, star = false, botRespawn, grenades, mines, guns, ammo, targets } = {}) {
   const def = battleDef(battle), grav = Object.hasOwn(GRAVITY_MODES, battle); if (typeof map !== 'string' || !(Object.hasOwn(MAPS, map) || Object.hasOwn(DEV_MAPS, map) && (DOJO_BATTLES.includes(battle) || grav && mapGravity(map) > 0))) map = DEFAULT_MAP;
   if (map === 'lab' && !LAB.battles.includes(battle)) map = DEFAULT_MAP; // the lab holds a duel and the range (battles.LAB)
   if (battle === 'range') map = 'lab'; // and the range is played nowhere else
@@ -155,9 +159,9 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
     time: 0, tick: 0, seed: seed ?? def.seed * 7919 + 1, events: [],
     soldiers: [], armies: [], stars: [], enemyCache: new Map(), pilots: [],
     gates: [newGate(), newGate()], lastFreezeT: 0, lastWinCheck: 0, result: null, called: null,
-    blades: [], bladeSeq: 0, grenades: [], grenadeSeq: 0, loose: [], looseSeq: 0, mags: [], magSeq: 0, score: null, flags: null, sv: null, vents: null, team: team ?? null, sandbox: sandbox === true, star: null,
+    blades: [], bladeSeq: 0, grenades: [], grenadeSeq: 0, mines: [], mineSeq: 0, loose: [], looseSeq: 0, mags: [], magSeq: 0, score: null, flags: null, sv: null, vents: null, team: team ?? null, sandbox: sandbox === true, star: null,
   });
-  w.rng = mulberry(w.seed); if (grenades === true) w.grenadesOn = true;
+  w.rng = mulberry(w.seed); if (grenades === true) w.grenadesOn = true; if (mines === true) w.minesOn = true;
   if (Number.isInteger(ammo) && ammo >= 0 && ammo <= AMMO.most && !heavy) w.ammo = ammo; // magazines (ammo.js): the spares a suit is issued. Anything else: endless, and nothing of it in the hash or on the wire
   if (LOADOUTS[arms] && LOADOUTS[arms].mixed && !seats.length && (star === true || (star && typeof star === 'object'))) w.byPlace = true; // a mixed world made for a star (the showreel's): arms by place, as recorded (weapons.MIXED.place)
   const wl = map === 'wilds' ? wildsLayout(w.seed) : map === 'deepwood' ? deepwoodLayout(w.seed) : null; if (!mapGates(map)) w.noGates = true; // (the wilds: no opening in the room's walls)
@@ -323,7 +327,7 @@ function applyCommand(s, c, dt, p) {
   // (a mixed battle deals the arms, weapons.dealOf: a pick there is nothing, and says nothing)
   if (c.arm || c.sword) { if (W.arena === 'range') { if (c.arm && !rearm(s, c.arm)) deny(p, 'That loadout cannot be picked'); if (c.sword) { W.sword = c.sword; emit('sword', { id: s.id, len: c.sword }); } } else if (!isMixed(W)) deny(p, 'Weapons are changed only in the range'); c.arm = null; c.sword = 0; }
   if (c.style && (W.swing || TUNE.swing > 0)) s.style = STYLE_NAMES[c.style - 1]; // a swing in the air keeps the style it started with. With no swing a style is nothing: a world without it must not differ by who once chose one
-  if (s.full) { c.slot = 0; c.last = c.use = false; lowerGuard(s); s.wasGuard = false; s.windT = -1; s.arc = null; s.cutT = -1; s.cutAim = null; s.kickBuf = null; s.charge = 0; s.trimming = false; s.crawl = null; s.wantGrab = false; s.reel = 0; c.push = null; s.wasLine = 0; s.guardN = 0; s.tapped = false; c.fire = false; c.slash = c.throw = false; return; }
+  if (s.full) { c.slot = 0; c.last = c.use = c.lay = c.detonate = false; lowerGuard(s); s.wasGuard = false; s.windT = -1; s.arc = null; s.cutT = -1; s.cutAim = null; s.kickBuf = null; s.charge = 0; s.trimming = false; s.crawl = null; s.wantGrab = false; s.reel = 0; c.push = null; s.wasLine = 0; s.guardN = 0; s.tapped = false; c.fire = false; c.slash = c.throw = false; return; }
   // orientation: the soldier's model faces the way the pilot's body does
   s.q.fromArray(c.q).multiply(Y_FLIP);
   s.up.set(0, 1, 0).applyQuaternion(s.q); s.fwd.set(0, 0, 1).applyQuaternion(s.q); s.aim.fromArray(c.aim);
@@ -331,6 +335,9 @@ function applyCommand(s, c, dt, p) {
   // under gravity Tuck's press is the roll, and a stagger takes the legs and the blade for its moment
   if (W.gravity) { if (c.tuck && !s.wasTuck) rollPress(s, c); s.wasTuck = !!c.tuck; if (W.tick < s.stunT) { c.push = null; s.kickBuf = null; c.slash = c.throw = false; if (s.zombie || s.hand === 'blade') c.fire = false; } }
   s.wantGrab = !!c.grab; s.autoCatch = !!c.autoCatch;
+  // mines (mine.js): lay one, or the signal. In a battle without them neither is anything, and says nothing
+  if (c.lay) { c.lay = false; if (W.minesOn) { const m = layMine(s); if (typeof m === 'string') deny(p, m); } }
+  if (c.detonate) { c.detonate = false; if (W.minesOn || W.mines.length) { const k = detonate(s); if (typeof k === 'string') deny(p, k); } }
   // the weapons crate (crate.js): what he was issued, whole again, beside his own. With nothing missing the action goes on to a machine gun in reach, or says so
   if (c.use && s.mount == null && canReclaim(W, s)) { if (reclaim(s)) c.use = false; else if (!W.guns || !gunInReach(W, s)) { c.use = false; deny(p, 'You have all your weapons'); } }
   // at a machine gun the command is the gun's (mg.js). The action with no gun to take says so, on a map that has guns; anywhere else it is nothing
@@ -610,6 +617,9 @@ export function stateHash(w) {
   if (w.guns) for (const g of w.guns) { mix(g.by == null ? 0 : g.by + 1 + (w.soldiers[g.by].latched ? w.soldiers.length : 0)); mix(g.heat); mix(g.jam); mix(g.cd); mix(g.aim.x); mix(g.aim.y); mix(g.aim.z); }
   // (the machine guns, and when each suit may next be given grenades at one: only on a map that has some)
   if (w.guns) for (const s of w.soldiers) mix(s.crateT);
+  // mines: how many each suit has left, only in a battle with them, and the ones laid, only while there are some
+  if (w.minesOn) for (const s of w.soldiers) mix(s.mines);
+  if (w.mines && w.mines.length) for (const m of w.mines) { mix(m.id); mix(m.owner); mix(m.t); mix(m.pos.x); mix(m.pos.y); mix(m.pos.z); }
   if (w.grenades && w.grenades.length) for (const g of w.grenades) { mix(g.id); mix(g.pos.x); mix(g.pos.y); mix(g.pos.z); mix(g.vel.x); mix(g.vel.y); mix(g.vel.z); mix(g.fuse); }
   // weapons as things (loose.js): the ones loose in the room and what each suit picked up, only where there are some, so a world without hashes as it did
   for (const l of w.mags) { mix(l.id); mix(l.n); mix(l.pos.x); mix(l.pos.y); mix(l.pos.z); mix(l.vel.x); mix(l.vel.y); mix(l.vel.z); }

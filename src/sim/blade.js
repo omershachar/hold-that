@@ -11,6 +11,7 @@ import { dropGiant, cutArm, armOf, hurtGiant, napeNeed, fistSwing, giantBoxAt, s
 import { hitR } from './combat.js';
 import { setStrike, cutRopes, ropeNear, ropeAt, ropeOn, _share } from './line.js';
 import { afterLosing, carries, gainWeapon, BARE } from './weapons.js';
+import { cutMines } from './mine.js';
 import { W, emit, rand } from './ctx.js';
 import { rayEnv, raySphere, nearestSurface, applyImpulse, anchored } from './physics.js';
 import { zoneOf, zoneAlong, freezePart, eyeOf, pilotStats, guards, covers, stops, guardStops, drawnQ } from './combat.js';
@@ -68,8 +69,9 @@ export function slash(s, aim) {
   const ropes = s.zombie ? 0 : cutRopes(s, aim, whip ? whipOf(W) + R : swordOf(W) + R), o = cutTarget(s, aim, whip);
   const stopped = !!o && !whip && guards(o, aim), met = !!o && !whip && !stopped && cutsBack(o, s, aim); // a blade in the way: nothing lands
   emit('slash', { id: s.id, hit: o && !stopped && !met ? o.id : -1, ropes, claw: !!s.zombie, whip, aim: [aim.x, aim.y, aim.z] });
-  if (!o) { if (!whip && !s.zombie) s.sweepT = W.tick + BLADE.sweep; return { hit: null }; }
-  return cutLands(s, o, aim, whip, stopped, met);
+  // a mine in the blade's way goes off (mine.js), after the cut has landed
+  if (!o) { if (!whip && !s.zombie) s.sweepT = W.tick + BLADE.sweep; if (W.mines && W.mines.length) cutMines(s, aim, s.zombie ? BLADE.reach : swordOf(W)); return { hit: null }; }
+  const res = cutLands(s, o, aim, whip, stopped, met); if (W.mines && W.mines.length) cutMines(s, aim, s.zombie ? BLADE.reach : swordOf(W)); return res;
 }
 // the blade of a cut that met nobody is still drawn sweeping for BLADE.sweep ticks: the first enemy to come into its reach and cone in that time is cut, as he would have been on the tick of the press. Once a tick, for every suit
 export function followCut(s) {
