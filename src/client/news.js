@@ -3,6 +3,14 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.37.0', date: '2026-12-16', items: [
+    'Friends, on the watch: every open room with its host and who is in it. One click and you are in.',
+    'Open a room from the watch too. The dial turns into the room: the code to tell your friends, the two sides as little men, and Start.',
+    'Freeze everyone works in a room with friends. The host has the snowflake: the bots hang in the air, and all of you go on moving.',
+    'Say "open a room" or "leave the room" to the watch.',
+    'Magazines are a wheel now: two, three, four or endless, for everyone, in the middle of a battle.',
+    'Choose how long the frozen float about, and how far the map reaches, by turning the wheel.',
+  ] },
   { v: '0.36.0', date: '2026-12-16', items: [
     'Freeze everyone. The snowflake on the watch stops the whole battle but you: they hang in the air, no clock runs, and you go on moving.',
     'What you do to them while they hang is saved up, and goes off the moment you let them go.',
