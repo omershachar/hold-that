@@ -37,7 +37,7 @@ import { speedFeel } from './forest.js';
 import { springTo, springVec, spring, bankOf, BANK, swayOf, SWAY, bob, kick, strideStep, HITPAUSE } from './motion.js';
 import { KEY, actionOf, actionsFor, ROLL_ACTIONS, SLOT_ACTIONS, SQUAD_ACTIONS, nextStyle, styleCode, rebind, resetKeys, held, keyName, kbd, padName, input, touchName } from './keys.js';
 import { updateNote, updateState, reloadOk } from './updatenote.js';
-import { V as VOICE, voiceOn, voiceOff, voiceWords, holdToTalk, letGo, hearSamples, voiceMore, talkDrop, earsOpen } from './voiceorders.js'; import { things, understand, sentences } from './watchvoice.js';
+import { V as VOICE, voiceOn, voiceOff, voiceWords, holdToTalk, letGo, hearSamples, voiceMore, talkDrop, earsOpen, FREE } from './voiceorders.js'; import { things, understand, sentences, woken } from './watchvoice.js';
 import { ORDER_KINDS, settleWords, plain as plainWords, matchTyped } from './voicewords.js';
 import { WORDS, say, form, tipFor, keyCard, keyLabel, bladeWord, swordsWord, gravHint, gravImpact, gravSay, gravityOn, sayIn, tookDown, gravSurfaceKey } from './words.js';
 import { NEWS } from './news.js';
@@ -1115,7 +1115,7 @@ async function talkOpen() {
 const heard = t => { const c = t ? understand(t, said, orderWords()) : null; return c && c.order && state.mode !== 'play' ? null : c; };
 const LIVE = { t: null, o: null };
 function liveWords() {
-  if (VOICE.live === LIVE.t) return LIVE.o; LIVE.t = VOICE.live; const c = heard(LIVE.t), o = c && c.order;
+  const live = VOICE.auto ? woken(VOICE.live) || '' : VOICE.live; if (live === LIVE.t) return LIVE.o; LIVE.t = live; const c = heard(LIVE.t), o = c && c.order;
   const app = o ? 'orders' : c && c.app; return LIVE.o = { icon: c ? iconOf(o ? o.kind : c.id || c.app, app) : null, color: HUE[app], words: LIVE.t, name: o ? WORDS.set.voice.orders[o.kind] : c ? (c.thing.it ? c.thing.it.label : WORDS.watch.apps[c.app]) : '', mark: o ? (o.which == null ? '' : WORDS.watch.squad({ n: o.which })) : c && typeof c.v === 'boolean' ? WORDS.watch.apps[c.v ? 'on' : 'off'] : c && c.v ? (c.v > 0 ? '+' : '\u2212') : '' };
 }
 // gives what to do about what was heard
@@ -1125,6 +1125,14 @@ function heardIt() {
   if (!c) return () => { Audio.tick(0.2); return Object.assign(t ? [WORDS.watch.miss, t] : [...WORDS.watch.quiet], { ok: false, icon: iconOf('tell') }); };
   return () => { Audio.click(); const was = c.id && watchApps.row(c.app, c.id), opens = !c.id || (c.v == null && was && (was.turn || was.nudge)); c.run(); if (opens) return null; const it = watchApps.row(c.app, c.id) || was; return Object.assign([it.label, it.mark && (it.turn || it.nudge) ? it.mark : ''], { icon: iconOf(c.id, c.app), color: HUE[c.app] }); };
 }
+// no button at all (off until asked for): called by its name it comes up, and does what follows; its name alone opens it
+FREE.start = () => spoken();
+FREE.done = raw => {
+  const t = woken(raw), up = wrist.hears; if (t == null || state.watching || wrist.busy) { wrist.hear(false); return; } if (state.mode !== 'play') { if (!MENUS.includes(state.mode)) { wrist.hear(false); return; } MW.show(); }
+  VOICE.raw = t; VOICE.heard = t.replace(/\[unk\]/g, ' ').replace(/\s+/g, ' ').trim(); wrist.hear(false); if (!VOICE.heard) { if (!wrist.menu) watchApps.home(); return; }
+  const lines = heardIt()(); if (lines && !wrist.menu) wrist.say(lines, 2600); else if (!up && !wrist.menu) wrist.close();
+};
+function hearFree() { FREE.on = !!SET.voiceFree && !!SET.voice && voiceBy() === 'vosk' && VOICE.state === 'ready' && (state.mode === 'play' || MENUS.includes(state.mode)) && !state.watching; if (VOICE.auto && !wrist.hears && woken(VOICE.live) != null) { if (state.mode !== 'play') MW.show(); wrist.hear(true); if (wrist.hears) Audio.tick(0.5); } }
 // it cannot hear: the one press that lets it, which fetches the words once and asks for the microphone, so a battle of your own stands still meanwhile
 function talkWhy(why) {
   const W = WORDS.watch; if (why === 'wait') return { title: voiceText(VOICE), items: [{ id: 'ok', label: W.apps.back }], pick: () => { } };
@@ -1190,7 +1198,7 @@ const watchApps = (() => {
     screen: () => { const some = PANELS.some(id => !HUDED.isOff(id)); return [{ id: 'all', label: W.all, mark: onOff(some), stay: true, every: true, on: some, turn: v => HUDED.show(PANELS, v), run: () => HUDED.show(PANELS, !some) }, ...PANELS.map(id => ({ id, label: WORDS.set.hud.panels[id], mark: onOff(!HUDED.isOff(id)), stay: true, place: panelPlace(id), on: !HUDED.isOff(id), turn: v => HUDED.show([id], v), run: () => HUDED.show([id], HUDED.isOff(id)) })), flip('sPreview', 'preview', WORDS.set.rings)]; },
     look: () => [flip('sComic', 'comic', WORDS.set.comic), flip('sMotion', 'motion', WORDS.set.motion), flip('sHints', 'hints', WORDS.set.hints), flip('sMapTurn', 'mapTurn', WORDS.set.map + ' ' + WORDS.set.mapTurns.toLowerCase()),
       { id: 'quality', label: WORDS.set.quality, mark: SET.quality < 0 ? 'Auto' : QUALITY[SET.quality].name, level: (SET.quality + 1) / 3, stay: true, nudge: d => press('sQuality', Math.max(-1, Math.min(2, SET.quality + d))), run: () => press('sQuality', SET.quality >= 2 ? -1 : SET.quality + 1) }, slide('sFov', 'fov', W.view, [60, 70, 80, 90, 100, 110]), slide('sSens', 'sens', W.aim, [0.4, 0.6, 0.8, 1, 1.2, 1.5, 2, 2.5])],
-    sound: () => [flip('sMusicOn', 'musicOn', W.music), slide('sMusic', 'music', W.volume, [0, 20, 40, 60, 80, 100]), slide('sSfx', 'sfx', W.sfx, [0, 20, 40, 60, 80, 100])],
+    sound: () => [{ id: 'free', label: W.free, mark: onOff(SET.voiceFree), on: !!SET.voiceFree, stay: !!SET.voiceFree || VOICE.state === 'ready', turn: v => { SET.voiceFree = v ? 1 : 0; saveSettings(); if (v && VOICE.state !== 'ready') talkTurnOn(); }, run() { this.turn(!SET.voiceFree); } }, flip('sMusicOn', 'musicOn', W.music), slide('sMusic', 'music', W.volume, [0, 20, 40, 60, 80, 100]), slide('sSfx', 'sfx', W.sfx, [0, 20, 40, 60, 80, 100])],
     tell: () => [{ id: 'note', label: W.tell, run: () => tellNow() }],
   };
   // (a menu opened by the press itself is returned to it; any later one is put up here)
@@ -2363,7 +2371,7 @@ function frameBody(now) {
   pollGamepad(dt); stopDraw(dt);
   if (wrist.held && !MW.up && (state.mode !== 'play' || state.paused)) wrist.release(true); // paused, or the battle is over: what was said so far goes
   if (wrist.menu && state.mode !== 'play' && !MW.up) wrist.close();
-  earsOpen(!!SET.voice && voiceBy() === 'vosk' && !document.hidden && document.hasFocus());
+  earsOpen(!!SET.voice && voiceBy() === 'vosk' && !document.hidden && document.hasFocus()); hearFree();
   MW.draw({ seconds: wrist.seconds, talk: wrist.talking, live: wrist.talking ? liveWords() : null, free: wrist.free, level: Math.min(1, VOICE.level * 8), face: wrist.face, menu: wrist.menu, word: wrist.word, clock: hourNow(), fresh: !(SET.watchUsed >= 3), map: mapOnWatch() && fighting() ? mapC : null }, performance.now());
   document.body.classList.toggle('watchup', armUp()); document.body.classList.toggle('norings', !SET.preview); // (the screen's own map gives way to the watch)
   if (wrist.face !== wristHook.was) { if (wrist.face === 'sent') Audio.tick(0.6); wristHook.was = wrist.face; }

@@ -14,7 +14,7 @@ import { askToHear, hearing } from './voice.js';
 // after the key is let go the microphone stays open this long, for the last word's tail
 const TAIL_MS = 200, BEFORE = 5, FINAL_MS = 2500, CHUNK = 4096;
 // state: off, getting (the model, got and total in bytes), starting, ready, nomic, missing (a build with no model), failed. onState(V) is told every change
-export const V = { state: 'off', got: 0, total: 0, heard: '', raw: '', live: '', level: 0, onState: () => { } };
+export const V = { state: 'off', got: 0, total: 0, heard: '', raw: '', live: '', level: 0, auto: false, onState: () => { } };
 let client = null, rec = null, words = null, more = [], sent = 0, answered = 0, texts = [], finish = null, mic = null, run = 0;
 const set = (state, o) => { Object.assign(V, { state }, o); V.onState(V); };
 
@@ -76,6 +76,17 @@ function end() {
     sent++; finish = done; rec.retrieveFinalResult(); });
 }
 
+// With no button: while FREE.on, a voice louder than the room begins a sentence by itself and a short silence ends it (src/client/ears.worklet.js gives a tenth of a second at a time). It is heard as anything held is, in this page,
+// and done(raw) is told; whether it was meant for the watch is for that to say (watchvoice.js woken). start() is asked just before, for the words to listen for. V.auto: such a sentence is being heard now
+const QUIET = 7, LONGEST = 70; // tenths of a second
+export const FREE = { on: false, floor: 0.004, start: () => { }, done: () => { } };
+const loud = d => { let q = 0; for (let i = 0; i < d.length; i++) q += d[i] * d[i]; return Math.sqrt(q / d.length); };
+function unasked(e, d) {
+  const l = loud(d), over = l > Math.max(0.01, FREE.floor * 3); if (!over) FREE.floor += (l - FREE.floor) * 0.1; else FREE.floor += (l - FREE.floor) * 0.004; // (a room that stays loud becomes the silence it is measured from)
+  if (!over) return false; FREE.start(); mic = { live: true, ears: e, auto: true, quiet: 0, n: 0 }; begin(); V.auto = true; for (const p of e.past.splice(0)) feed(p, e.ctx.sampleRate); return true;
+}
+async function unaskedEnd(m) { m.live = false; m.ending = true; const done = end(); await done; if (mic === m) { mic = null; V.auto = false; if (!wanted) shutEars(); FREE.done(V.raw); } }
+
 // the open microphone: { stream, ctx, past: the last tenths of a second } or null. One opening at a time
 let ears = null, opening = null, wanted = false;
 async function openEars() {
@@ -87,8 +98,8 @@ async function openEars() {
       // 16 kHz is what the model hears; a browser that cannot take the microphone at that rate (Firefox) gets its own, and the worker follows it
       let src; ctx = new AudioContext({ sampleRate: 16000 }); try { src = ctx.createMediaStreamSource(stream); } catch { ctx.close().catch(() => { }); ctx = new AudioContext(); src = ctx.createMediaStreamSource(stream); }
       await ctx.audioWorklet.addModule(earsUrl); const node = new AudioWorkletNode(ctx, 'ears', { numberOfOutputs: 0 }), e = { stream, ctx, past: [] };
-      node.port.onmessage = ({ data }) => { const m = mic; if (!m || !(m.live || m.tail)) { e.past.push(data); if (e.past.length > BEFORE) e.past.shift(); return; }
-        if (m.live) { let q = 0; for (let i = 0; i < data.length; i++) q += data[i] * data[i]; V.level = Math.sqrt(q / data.length); } feed(data, ctx.sampleRate); };
+      node.port.onmessage = ({ data }) => { const m = mic; if (!m && FREE.on && rec && unasked(e, data)) { feed(data, ctx.sampleRate); return; } if (!m || !(m.live || m.tail)) { e.past.push(data); if (e.past.length > BEFORE) e.past.shift(); return; }
+        if (m.live) { let q = 0; for (let i = 0; i < data.length; i++) q += data[i] * data[i]; V.level = Math.sqrt(q / data.length); } feed(data, ctx.sampleRate); if (m.auto) { m.quiet = V.level > Math.max(0.008, FREE.floor * 2) ? 0 : m.quiet + 1; if (m.quiet >= QUIET || ++m.n >= LONGEST) unaskedEnd(m); } };
       src.connect(node); stream.getTracks()[0].onended = () => { if (ears === e) shutEars(); }; return ears = e;
     } catch { if (stream) stream.getTracks().forEach(t => t.stop()); if (ctx) ctx.close().catch(() => { }); return null; }
   })(); const e = await opening; opening = null; if (e && !wanted && !mic) shutEars(); return e;
@@ -99,7 +110,8 @@ export function earsOpen(on) { on = on && V.state === 'ready'; if (on === wanted
 
 // the key held: what was said from half a second before it. False when it cannot listen
 export async function holdToTalk() {
-  if (V.state !== 'ready' || mic) return false;
+  if (V.state !== 'ready') return false; for (let i = 0; mic && mic.ending && i < 40; i++) await new Promise(r => setTimeout(r, 50));
+  if (mic && mic.auto) { mic.auto = V.auto = false; return true; } if (mic) return false; // (already being heard: the press only says it is meant)
   // taken before the first await, so a key let go during it (letGo) finds it and ends it; after the await it is asked again
   const m = mic = { live: false }; begin(); const e = await openEars(); if (mic !== m) return false; if (!e) { drop(); return false; }
   if (e.ctx.state !== 'running') e.ctx.resume().catch(() => { }); for (const d of e.past.splice(0)) feed(d, e.ctx.sampleRate); m.live = true; m.ears = e; return true;
@@ -109,7 +121,7 @@ export async function letGo() {
   const m = mic; if (!m) return null; if (!m.ears) { drop(); return null; }
   m.live = false; m.tail = true; await new Promise(r => setTimeout(r, TAIL_MS)); m.tail = false; if (mic !== m) return null; const done = end(); drop(); return done;
 }
-function drop() { const m = mic; mic = null; if (m) m.live = m.tail = false; if (!wanted) shutEars(); }
+function drop() { const m = mic; mic = null; V.auto = false; if (m) m.live = m.tail = false; if (!wanted) shutEars(); }
 
 // a recording instead of the microphone (the browser checks, and a person trying it with a file): the same path from the samples on
 export async function hearSamples(samples, rate) { if (V.state !== 'ready' || mic) return null; begin(); feed(samples, rate); return end(); }
