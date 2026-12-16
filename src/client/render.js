@@ -1509,13 +1509,12 @@ function magsOf(s, rig, pos, q, sc, A) {
 const _mw = V3(), _camB = V3(), BELT_NEAR = 15, BELT_FADE = 3;
 /* a suit not drawn (out of view, asleep, your own) has every part written hidden once, not every frame: HID[i] is the frame it was, for the world it was (another world, or a part
    count changed, writes them all again) */
-const HID = []; let hidWorld = null, hidN = -1; const hidden = i => { if (HID[i] === drawFrame - 1) { HID[i] = drawFrame; return true; } HID[i] = drawFrame; return false; };
+const HID = []; let hidWorld = null, hidN = -1, hidLook = -1; const hidden = i => { if (HID[i] === drawFrame - 1) { HID[i] = drawFrame; return true; } HID[i] = drawFrame; return false; };
 export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   mg3 = 0; camera.getWorldPosition(_camB);
-  if (hidWorld !== world || hidN !== world.soldiers.length) { hidWorld = world; hidN = world.soldiers.length; HID.length = 0; }
   const list = world.soldiers, n = list.length, now = performance.now(), slate = world.round; let fi = 0, bi = 0, od = 0, ol = 0, wi = 0, we = 0, mi = 0; ai = 0; sn = 0;
   bladeLen = swordOf(world); longSword = world.gravity > 0; drawTick = world.tick; saberLook(longSword);
-  const pl = world.gravity > 0 && !slate, bd = opMap && !(world.gravity > 0) && SET.suit !== 'kit', op = opMap && !(world.gravity > 0) && !bd; if (!bd) bodyLook(false); pilotLook(pl, GFX.level === 0, op); if (bd) bodyLook(true); kl = kb = 0; if (op) for (const k in KIT_ON) KIT[k].count = n; if (pl) { PM.uTime.value = now / 1000; camera.getWorldPosition(_camW); camera.getWorldQuaternion(_camQ); } // a room with gravity: the pilots (pilot.js)
+  const pl = world.gravity > 0 && !slate, bd = opMap && !(world.gravity > 0) && SET.suit !== 'kit', op = opMap && !(world.gravity > 0) && !bd; if (!bd) bodyLook(false); pilotLook(pl, GFX.level === 0, op); if (bd) bodyLook(true); const look = (pl ? 1 : 0) + (bd ? 2 : 0) + (op ? 4 : 0); if (hidWorld !== world || hidN !== n || hidLook !== look) { hidWorld = world; hidN = n; hidLook = look; HID.length = 0; } /* (another look, gravity or not, kit or the new bodies, writes other meshes: every hidden suit is written once more) */ kl = kb = 0; if (op) for (const k in KIT_ON) KIT[k].count = n; if (pl) { PM.uTime.value = now / 1000; camera.getWorldPosition(_camW); camera.getWorldQuaternion(_camQ); } // a room with gravity: the pilots (pilot.js)
   farN.gun = farN.m24 = 0;
   for (const k of ALL) partMeshes[k].count = n;
   partMeshes.edge2.count = partMeshes.hilt2.count = world.twin ? n : 0;
@@ -1535,7 +1534,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
     else A.downT = -1;
     const wasHid = (s === hide || s.dormant) && hidden(i); // (written hidden the frame before: nothing to write again)
     if (op && (s === hide || s.dormant || s.orb)) { if (!wasHid) kitHide(i); if (s === hide) { vmSleeveC.copy(CAMO_C[((s.army.side | 0) % 2 + 2) % 2].cloth); vmBandMat.color.copy(colorOf(s.army)).multiplyScalar(LIGHT.glow * LIGHT.fp); } } // your own: the first-person sleeves' camo and band
-    if (s === hide || s.dormant) { if (!wasHid) for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE); if (s === hide) { if (s.arc && s.blade) arcDraw(i, s, pos, 1); swingFx(s, pos, A, now); } continue; } // your own swing is drawn in the room, where it is: the hand on it is the view model's
+    if (s === hide || s.dormant) { if (!wasHid) for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE); if (s === hide) { if (s.arc && s.blade) { arcDraw(i, s, pos, 1); HID[i] = 0; } swingFx(s, pos, A, now); } continue; } // (a swing drawn in the room writes the edge: once it ends, the next frame hides it again) // your own swing is drawn in the room, where it is: the hand on it is the view model's
     if (s.orb) { // a target: no body, one sphere that turns
       HID[i] = 0;
       for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE);
