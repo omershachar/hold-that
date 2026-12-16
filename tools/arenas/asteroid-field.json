@@ -1,0 +1,138 @@
+{
+ "id": "asteroid-field",
+ "name": "Asteroid Field",
+ "room": {
+  "h": 100,
+  "hx": 72,
+  "hy": 72
+ },
+ "cell": "auto",
+ "source": {
+  "pack": "KayKit Space Base Bits 1.0 by Kay Lousberg",
+  "page": "https://www.kaylousberg.com/game-assets/space-base-bits",
+  "licence": "CC0: \"This content is free to use in personal, educational and commercial projects.\" (Assets/LICENSE.txt in the pack)",
+  "used": "rocks_A, rocks_B, rock_B, terrain_tall, terrain_mining, terrain_slope"
+ },
+ "items": [
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/terrain_slope.gltf",
+   "at": [
+    -25.022534862369284,
+    10.998713540125026,
+    14.355092825118085
+   ],
+   "rotY": 180,
+   "scale": 21.354689459642398
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/terrain_slope.gltf",
+   "at": [
+    38.51543429969436,
+    -25.69183495742118,
+    68.42152617347332
+   ],
+   "rotY": 180,
+   "scale": 18.52293791281991
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/terrain_tall.gltf",
+   "at": [
+    21.07788239370738,
+    -23.241342105079074,
+    9.467411853279604
+   ],
+   "rotY": 270,
+   "scale": 18.84237736016512
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/rock_B.gltf",
+   "at": [
+    -12.475916829460994,
+    -30.970436779148113,
+    81.68253876354844
+   ],
+   "rotY": 180,
+   "scale": 28.079638214316223
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/rock_B.gltf",
+   "at": [
+    26.3358085648757,
+    50.92720320154903,
+    32.55857230347969
+   ],
+   "rotY": 180,
+   "scale": 24.742942654760558
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/terrain_tall.gltf",
+   "at": [
+    -34.020783560380096,
+    -39.529699469766555,
+    33.176669956001874
+   ],
+   "rotY": 270,
+   "scale": 18.93489850051701
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/rock_B.gltf",
+   "at": [
+    -49.16034679446815,
+    29.766547845737254,
+    57.05948737544215
+   ],
+   "rotY": 90,
+   "scale": 30.780318799428645
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/terrain_tall.gltf",
+   "at": [
+    -51.92498283100752,
+    -22.065564022411895,
+    75.44650822989999
+   ],
+   "rotY": 90,
+   "scale": 13.562645397335292
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/terrain_tall.gltf",
+   "at": [
+    -10.085077247146469,
+    20.113547013778486,
+    85.84158177006108
+   ],
+   "rotY": 0,
+   "scale": 13.86310367397964
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/rock_B.gltf",
+   "at": [
+    28.078506293577878,
+    37.24076427796696,
+    72.31364723790215
+   ],
+   "rotY": 0,
+   "scale": 33.176952744601294
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/rock_B.gltf",
+   "at": [
+    52.050375396290185,
+    10.56140333328508,
+    22.44388290140619
+   ],
+   "rotY": 90,
+   "scale": 33.48081127018668
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/rock_B.gltf",
+   "at": [
+    -54.13438205919269,
+    54.113944857406985,
+    24.144261828534592
+   ],
+   "rotY": 180,
+   "scale": 27.325441345805306
+  }
+ ]
+}
