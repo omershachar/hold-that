@@ -2183,8 +2183,17 @@ function keepAwake(on) {
   navigator.wakeLock.request('screen').then(l => { wakeLock = l; l.addEventListener('release', () => { if (wakeLock === l) wakeLock = null; }); }).catch(() => { wakeRetry = performance.now() + 5000; }).finally(() => { wakeBusy = false; });
 }
 const screenHz = displayHz();
+// One error in a screen's code must not freeze the game: the loop is asked for again first, the body runs under a guard, each distinct message is logged once, and the picture is still drawn if the error came before it
+const frameErrs = new Set(); let frameDrew = false;
 function frame(now) {
-  requestAnimationFrame(frame);
+  requestAnimationFrame(frame); frameDrew = false;
+  try { frameBody(now); }
+  catch (e) {
+    const msg = String(e && e.message || e); if (!frameErrs.has(msg) && frameErrs.size < 20) { frameErrs.add(msg); console.error('frame:', e); dlog('error', { msg, src: 'frame' }); }
+    if (bootDrawn && !frameDrew) { try { render(); } catch (e2) { /* the draw itself is what failed: the next frame tries again */ } }
+  }
+}
+function frameBody(now) {
   if (viewStale) fitView();
   keepAwake(state.mode === 'play' || state.mode === 'intro');
   const gap = (now - last) / 1000, dt = Math.min(gap, 0.1); last = now; if (FR) FR.begin(gap * 1000);
@@ -2255,7 +2264,7 @@ function frame(now) {
   if (state.mode === 'play') startGuns(); // (once: the gun models, if the title's battle never came in)
   if (drawHook && world && !skip) drawHook(world); // a tool's own hook, just before the picture is drawn
   // (asked again here: the cut is made further up in this very frame, and its first picture is the one that must wait)
-  if (!skip && bootDrawn && !(REEL.hold && state.attract && state.mode !== 'play') && !(performance.now() < FX.holdUntil)) { const rt0 = performance.now(); if (FR && FR.timer) FR.timer.begin(); render(); if (FR && FR.timer) FR.timer.end(); if (CLIP.rec) clipFrame(); const rms = +(performance.now() - rt0).toFixed(1); if (REEL.timing) { REEL.timing.drawMs = rms; REEL.timing.programs[2] = renderer.info.programs ? renderer.info.programs.length : 0; REEL.timing = null; } if (!titleShown) { const B = REEL.times.boot; if (!titleFrames) { B.draw1Ms = rms; B.draw1At = +rt0.toFixed(0); } else { B.draw2Ms = rms; B.litAt = +performance.now().toFixed(0); startGuns(); B.programs = renderer.info.programs ? renderer.info.programs.length : 0; } if (++titleFrames >= 2) { titleShown = true; $('title').classList.add('lit'); $('title').classList.remove('now'); } } } // a hold (a giant cut down): the last picture stays up while everything else runs on
+  if (!skip && bootDrawn && !(REEL.hold && state.attract && state.mode !== 'play') && !(performance.now() < FX.holdUntil)) { const rt0 = performance.now(); if (FR && FR.timer) FR.timer.begin(); frameDrew = true; render(); if (FR && FR.timer) FR.timer.end(); if (CLIP.rec) clipFrame(); const rms = +(performance.now() - rt0).toFixed(1); if (REEL.timing) { REEL.timing.drawMs = rms; REEL.timing.programs[2] = renderer.info.programs ? renderer.info.programs.length : 0; REEL.timing = null; } if (!titleShown) { const B = REEL.times.boot; if (!titleFrames) { B.draw1Ms = rms; B.draw1At = +rt0.toFixed(0); } else { B.draw2Ms = rms; B.litAt = +performance.now().toFixed(0); startGuns(); B.programs = renderer.info.programs ? renderer.info.programs.length : 0; } if (++titleFrames >= 2) { titleShown = true; $('title').classList.add('lit'); $('title').classList.remove('now'); } } } // a hold (a giant cut down): the last picture stays up while everything else runs on
   if (FR) { FR.mark('draw'); FR.end(state.mode === 'play' && !state.paused && !manual); }
 }
 // the first picture is drawn: the title's logo and menu come in with it. Play is lit again, because a button not yet shown could not take the light when the title was set up

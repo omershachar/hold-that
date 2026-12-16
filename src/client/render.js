@@ -884,20 +884,21 @@ const Z_AXIS = V3(0, 0, 1);
 const MAX_P = 2000;
 const pGeo = new THREE.BufferGeometry();
 const pPos = new Float32Array(MAX_P * 3), pCol = new Float32Array(MAX_P * 3), pSize = new Float32Array(MAX_P), pLife = new Float32Array(MAX_P);
-const pVel = new Float32Array(MAX_P * 3), pAge = new Float32Array(MAX_P), pMax = new Float32Array(MAX_P); let pHead = 0;
+const pVel = new Float32Array(MAX_P * 3), pAge = new Float32Array(MAX_P), pMax = new Float32Array(MAX_P); let pHead = 0, pLive = 0, pFlush = false; // pLive: how many are alive, so a frame with none does no work (pFlush: one more upload after the last one dies)
 pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3)); pGeo.setAttribute('aColor', new THREE.BufferAttribute(pCol, 3)); pGeo.setAttribute('aSize', new THREE.BufferAttribute(pSize, 1)); pGeo.setAttribute('aLife', new THREE.BufferAttribute(pLife, 1));
 const pMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uInk: { value: 0 }, uSoft: { value: 0 } }, // uInk: in a white room a spark is drawn dark, over the wall and not added to it. uSoft (the lab): its hue at one middle tone and half as solid, so dust is a grey haze on the white floor and not a black blot
   vertexShader: `attribute float aSize; attribute float aLife; attribute vec3 aColor; varying float vA; varying vec3 vC; void main(){ vC=aColor; vA=aLife; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=aSize*(420.0/max(1.0,-mv.z)); gl_Position=projectionMatrix*mv; }`,
   fragmentShader: `uniform float uInk, uSoft; varying float vA; varying vec3 vC; void main(){ vec2 d=gl_PointCoord-0.5; float r=length(d); if(r>0.5) discard; float a=(1.0-r*2.0)*vA; vec3 ink=mix(vC*0.22,vC/max(max(vC.r,max(vC.g,vC.b)),1e-3)*0.4,uSoft); gl_FragColor=vec4(mix(vC*a*1.8,ink,uInk),mix(a,min(1.0,a*mix(1.7,0.9,uSoft)),uInk)); }` });
 const points = new THREE.Points(pGeo, pMat); points.frustumCulled = false; scene.add(points);
 export function emit(p, v, color, size, life, n = 1, spread = 1) {
-  for (let i = 0; i < n; i++) { const k = pHead; pHead = (pHead + 1) % MAX_P;
+  for (let i = 0; i < n; i++) { const k = pHead; pHead = (pHead + 1) % MAX_P; if (pLife[k] <= 0) pLive++;
     pPos[k * 3] = p.x; pPos[k * 3 + 1] = p.y; pPos[k * 3 + 2] = p.z;
     pVel[k * 3] = v.x + gauss() * spread; pVel[k * 3 + 1] = v.y + gauss() * spread; pVel[k * 3 + 2] = v.z + gauss() * spread;
     pCol[k * 3] = color.r; pCol[k * 3 + 1] = color.g; pCol[k * 3 + 2] = color.b; pSize[k] = size * (0.6 + Math.random() * 0.8); pAge[k] = 0; pMax[k] = life * (0.6 + Math.random() * 0.8); pLife[k] = 1; }
 }
 function updateParticles(dt) {
-  for (let k = 0; k < MAX_P; k++) { if (pLife[k] <= 0) continue; pAge[k] += dt; if (pAge[k] >= pMax[k]) { pLife[k] = 0; pSize[k] = 0; continue; }
+  if (!pLive && !pFlush) return; pFlush = pLive > 0;
+  for (let k = 0; k < MAX_P; k++) { if (pLife[k] <= 0) continue; pAge[k] += dt; if (pAge[k] >= pMax[k]) { pLife[k] = 0; pSize[k] = 0; pLive--; continue; }
     pPos[k * 3] += pVel[k * 3] * dt; pPos[k * 3 + 1] += pVel[k * 3 + 1] * dt; pPos[k * 3 + 2] += pVel[k * 3 + 2] * dt; pLife[k] = 1 - pAge[k] / pMax[k]; }
   pGeo.attributes.position.needsUpdate = true; pGeo.attributes.aLife.needsUpdate = true; pGeo.attributes.aSize.needsUpdate = true; pGeo.attributes.aColor.needsUpdate = true;
 }
@@ -1569,6 +1570,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
     const legs = poseLegs(s, q, now, dt, limp, tuck); if (legs.sink > 1e-3) pos = _bp.copy(pos).addScaledVector(legs.n, -legs.sink);
     // the head leads: it turns toward the nearest foe (or, with none near, along a fast flight) before the body does, and a turn of the body it is already looking into
     if (!limp && !s.full && !s.fr.head && !s.zombie) {
+      if (!A.lookT) A.lookT = now + (s.id % 12) * 17; // (each suit's first look is on its own frame, and they keep their places: no frame looks for all of them at once)
       if (now >= A.lookT) { A.lookT = now + 200; A.foe = null; let best = LOOK.far * LOOK.far; for (const o of list) { if (o === s || o.army === s.army || o.dormant || o.orb || o.full) continue; const d = (o.rpos || o.pos).distanceToSquared(pos); if (d < best) { best = d; A.foe = o; } } }
       _qi.copy(qUp).invert(); if (A.foe) _hdg.subVectors(A.foe.rpos || A.foe.pos, pos).applyQuaternion(_qi).sub(NECK); else if (!s.contact && s.vel.lengthSq() > 9) _hdg.copy(s.vel).applyQuaternion(_qi); else _hdg.set(0, 0, 1);
       if (_hdg.z < 0 && !A.foe) _hdg.set(0, 0, 1); lookAngles(_hdg, _lk);
@@ -1723,6 +1725,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
    With it off the same sprays are dust, nothing stains and every body stays whole. Low uses a third of the pools */
 let goreOn = SET.gore !== 0;
 const blood = makeBlood();
+let bloodIdle = false; // a pass that found no drop, no stain and no loose limb: nothing to do until bleed, throwLimb, setGore or clearFx
 const bloodGeo = new THREE.BufferGeometry(); bloodGeo.setAttribute('position', new THREE.BufferAttribute(blood.pos, 3).setUsage(THREE.DynamicDrawUsage));
 const bloodSize = new Float32Array(blood.nd); bloodGeo.setAttribute('aSize', new THREE.BufferAttribute(bloodSize, 1).setUsage(THREE.DynamicDrawUsage)); bloodGeo.setAttribute('aDark', new THREE.BufferAttribute(blood.dark, 1).setUsage(THREE.DynamicDrawUsage)); bloodGeo.setAttribute('aMist', new THREE.BufferAttribute(blood.mist, 1).setUsage(THREE.DynamicDrawUsage));
 const bloodMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uRed: { value: new THREE.Color(0.3, 0.01, 0.015) }, uDark: { value: new THREE.Color(0.16, 0.02, 0.03) } },
@@ -1734,11 +1737,11 @@ const stains = new THREE.InstancedMesh(stainGeo, new THREE.MeshBasicMaterial({ c
 stains.count = 0; stains.frustumCulled = false; stains.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(stains);
 const STAIN_RED = new THREE.Color(0.11, 0.004, 0.008), STAIN_DARK = new THREE.Color(0.05, 0.006, 0.01), GORE_DUST = new THREE.Color(0.5, 0.45, 0.36);
 // the Gore setting: off, a spray is dust and nothing stains or tears
-export function setGore(on) { goreOn = !!on; blood.stainsOn = goreOn; bloodMat.uniforms.uRed.value.copy(goreOn ? new THREE.Color(0.3, 0.01, 0.015) : GORE_DUST); bloodMat.uniforms.uDark.value.copy(goreOn ? STAIN_DARK : GORE_DUST); setFigureGore(goreOn); if (!goreOn) stains.count = 0; }
+export function setGore(on) { bloodIdle = false; goreOn = !!on; blood.stainsOn = goreOn; bloodMat.uniforms.uRed.value.copy(goreOn ? new THREE.Color(0.3, 0.01, 0.015) : GORE_DUST); bloodMat.uniforms.uDark.value.copy(goreOn ? STAIN_DARK : GORE_DUST); setFigureGore(goreOn); if (!goreOn) stains.count = 0; }
 setFigureGore(goreOn);
 const _bd = V3(), _bu = V3(0, 1, 0), X_AXIS3 = V3(1, 0, 0), WHITE_C = new THREE.Color(1, 1, 1), _eul = new THREE.Euler();
 // a spray of blood (dust with gore off): n drops out of `at` along `dir`. dark: a giant's
-export function bleed(at, dir, n, speed = 4, spread = 2, dark = 0, big = 1, mist = 0) { spray(blood, at, dir || _bu, goreOn ? n : Math.ceil(n / 3), speed, spread, dark, Math.random, big, mist); }
+export function bleed(at, dir, n, speed = 4, spread = 2, dark = 0, big = 1, mist = 0) { bloodIdle = false; spray(blood, at, dir || _bu, goreOn ? n : Math.ceil(n / 3), speed, spread, dark, Math.random, big, mist); }
 // a bite or a wound at its worst: a burst of large fast drops, a thick stream pouring down, and a mist round it
 export function gush(at, dir, k = 1, dark = 0) { bleed(at, dir, 36 * k, 9, 4, dark, 1.4); bleed(at, _gdn, 24 * k, 2.5, 0.5, dark, 1.6); if (goreOn) bleed(at, dir, 10 * k, 1.5, 1.5, dark, 1, 1); }
 const _gdn = V3(0, -1, 0);
@@ -1748,7 +1751,7 @@ const MAX_LOOSE = 10, loose = Array.from({ length: MAX_LOOSE }, () => ({ on: fal
 const looseMesh = new THREE.InstancedMesh(GEO.limb, soldierMat, MAX_LOOSE); looseMesh.count = MAX_LOOSE; looseMesh.frustumCulled = false; looseMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(looseMesh);
 for (let k = 0; k < MAX_LOOSE; k++) { looseMesh.setMatrixAt(k, HIDE); looseMesh.setColorAt(k, WHITE_C); }
 let looseHead = 0; const isOn = L => L.on, anyLoose = () => loose.some(isOn);
-function throwLimb(bit, at, col, giant) { const L = loose[looseHead]; looseHead = (looseHead + 1) % MAX_LOOSE; L.on = true; L.bit = bit; L.pos.copy(at); L.vel.set((Math.random() - 0.5) * 4, 3 + Math.random() * 3, (Math.random() - 0.5) * 4);
+function throwLimb(bit, at, col, giant) { bloodIdle = false; const L = loose[looseHead]; looseHead = (looseHead + 1) % MAX_LOOSE; L.on = true; L.bit = bit; L.pos.copy(at); L.vel.set((Math.random() - 0.5) * 4, 3 + Math.random() * 3, (Math.random() - 0.5) * 4);
   L.spin.set(Math.random() * 8 - 4, Math.random() * 8 - 4, Math.random() * 8 - 4); L.giant = giant; L.until = performance.now() + 1400 + Math.random() * 800; L.t = 0; L.col.copy(col); }
 // a giant lets go of what it held (giantDrop): whatever of it is in its mouth is flung out
 export function flingFrom(giant) { for (const L of loose) if (L.on && L.giant === giant) { L.giant = -1; L.vel.set((Math.random() - 0.5) * 10, 4, (Math.random() - 0.5) * 10); } }
@@ -1765,6 +1768,7 @@ function tearDraw(s, A, i, pos, q, sc, col) {
 const _lp = V3(), _lq3 = new THREE.Quaternion(), _ls3 = V3();
 // every frame: the drops fall and stain, the stains are laid, the loose limbs ride a mouth or fall and lie
 export function renderBlood(world, dt) {
+  if (bloodIdle) return;
   setCap(blood, GFX.level); const floor = world.groundAt ? (x, z) => world.groundAt(x, z) : world.gravity > 0 ? () => -HY : () => -1e9;
   stepBlood(blood, dt, floor);
   let drops = 0; for (let k = 0; k < blood.nd; k++) { bloodSize[k] = blood.life[k] > 0 ? blood.size[k] * (1 - 0.5 * blood.age[k] / blood.life[k]) : 0; if (bloodSize[k] > 0) drops++; } bloodPts.visible = drops > 0; // none: no draw call
@@ -1780,6 +1784,7 @@ export function renderBlood(world, dt) {
       if (L.t > 40) { L.on = false; looseMesh.setMatrixAt(k, HIDE); continue; } }
     const head = L.bit === 4; _ls3.set(head ? 0.3 : 0.16, head ? 0.32 : 0.62, head ? 0.32 : 0.18); _m4.compose(L.pos, L.q, _ls3); looseMesh.setMatrixAt(k, _m4); looseMesh.setColorAt(k, L.col); }
   looseMesh.instanceMatrix.needsUpdate = true; if (looseMesh.instanceColor) looseMesh.instanceColor.needsUpdate = true;
+  bloodIdle = drops === 0 && n === 0 && !anyLoose();
 }
 const MAX_BLADES = 64;
 const _drawList = [], flyEdge = instanced(edgeMat, MAX_BLADES), flyHilt = instanced(hiltMat, MAX_BLADES);
@@ -2130,4 +2135,4 @@ export function resize() { GFX.lastDraw = 0; const w = window.innerWidth, h = wi
 export function render() { if (forestOn) forestTick(); else if (wildsOn) wildsTick(); if (useBloom() && bloom.strength > 0) composer.render(); else renderer.render(scene, camera); }
 
 // wipe transient effects between battles
-export function clearFx() { for (let k = 0; k < blood.nd; k++) blood.life[k] = 0; for (let k = 0; k < blood.ns; k++) blood.sage[k] = 1e9; for (const L of loose) L.on = false; beams.length = 0; bursts.length = 0; nadeBody.count = nadeLamp.count = burstShell.count = burstRing.count = 0; flyEdge.count = flyHilt.count = 0; for (let k = 0; k < MAX_P; k++) { pLife[k] = 0; pSize[k] = 0; } for (let g = 0; g < 2; g++) for (let i = 0; i < 4; i++) setCornerLit(g, i, false); showPreview(null); lineGeo.setDrawRange(0, 0); whipShell.count = whipEdge.count = 0; }
+export function clearFx() { for (let k = 0; k < blood.nd; k++) blood.life[k] = 0; for (let k = 0; k < blood.ns; k++) blood.sage[k] = 1e9; for (const L of loose) L.on = false; beams.length = 0; bursts.length = 0; nadeBody.count = nadeLamp.count = burstShell.count = burstRing.count = 0; flyEdge.count = flyHilt.count = 0; for (let k = 0; k < MAX_P; k++) { pLife[k] = 0; pSize[k] = 0; } pLive = 0; pFlush = true; bloodIdle = false; for (let g = 0; g < 2; g++) for (let i = 0; i < 4; i++) setCornerLit(g, i, false); showPreview(null); lineGeo.setDrawRange(0, 0); whipShell.count = whipEdge.count = 0; }
