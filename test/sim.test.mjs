@@ -46,7 +46,7 @@ test('a flash hit freezes the right part; torso freezes the whole suit; frozen l
   const ev = drainEvents(w); assert.ok(ev.some(e => e.type === 'out' && e.id === s.id));
   const me = w.pilots[0].soldier; run(w, 0.2); freezePart(me, 'legs', me);
   const c = emptyCommand(); c.push = { dir: [0, 0, -1], power: 1 }; setCommand(w, 0, c); step(w);
-  assert.ok(me.vel.length() <= LEGS_DRIFT.speed + 1e-6 && me.pushes === 0, 'no push with frozen legs: at most the hands' + ' slow let-go');
+  assert.ok(me.vel.length() <= LEGS_DRIFT.speed + 1e-6 && me.pushes === 0, 'no push with frozen legs: at most the hands slow let-go');
 });
 
 test('freezing every enemy wins; the gate rule wins with four corners and a fifth through', () => {
