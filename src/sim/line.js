@@ -124,6 +124,7 @@ function pull(s, l, dt, other) {
 }
 export function linesStep(dt) {
   for (const s of W.soldiers) {
+    if (s.held) { if (s.whip) s.whip.until += dt; continue; } // (stopped: its ropes hang as they are)
     if (s.whip) {
       if (W.time > s.whip.until || s.absorb || s.swing || s.grab) s.whip = null;
       else if (s.full || s.fr.arms) { if (W.swing || TUNE.swing > 0) s.whip = null; else whipStrike(s); } // shot on the way in: the blade still arrives. With the swing it does not: a cut there is a blade's speed, and a frozen arm swings nothing

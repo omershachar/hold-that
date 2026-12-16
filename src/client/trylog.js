@@ -52,7 +52,7 @@ function lean(cmd) { const c = {}; for (const k of Object.keys(cmd)) if (!same(c
 // rec: { log, hashes }. held: the command the seat still held when the last tick had applied it: one no different is not kept, because a replay holds a command until the next
 export const makeRec = () => ({ log: [], hashes: [] });
 // (a scene's own ops ride on the command of their tick, and are the scene's: kept here as well they would be done twice)
-export function logCommand(rec, t, p, cmd, held = null) { if (cmd.sbx) cmd = { ...cmd, sbx: null }; if (held && same(held, cmd)) return false; rec.log.push({ t, p, c: lean(cmd) }); return true; }
+export function logCommand(rec, t, p, cmd, held = null, asked = null) { if (cmd.sbx || asked) cmd = { ...cmd, sbx: asked }; if (held && !asked && same(held, cmd)) return false; rec.log.push({ t, p, c: lean(cmd) }); return true; }
 export const HASH_EVERY = 300; // ticks: often enough to say where a replay left, seldom enough to cost nothing
 export function logHash(rec, w, hash) { if (w.tick % HASH_EVERY === 0) rec.hashes.push([w.tick, hash(w)]); }
 // a scene recording as src/sim/scenes.js replays it

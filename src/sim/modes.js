@@ -186,13 +186,14 @@ export function arenaOut(s, by) {
 /* ================= the tick ================= */
 export function arenaStep(dt) {
   for (const s of W.soldiers) {
+    if (s.held) continue; // (stopped, stop.js)
     // arena suits thaw a frozen limb in time: legs locked behind a star should not end a duel by stalemate
     thawLegs(s, LIMB_THAW);
     if (s.respawnAt != null && (W.time >= s.respawnAt || s.pilot != null && s.pilotBackAt != null && W.time >= s.pilotBackAt)) respawn(s);
     else if (s.shatterAt != null && W.time >= s.shatterAt) { emit('shatter', { id: s.id, at: s.pos.toArray(), brute: !!s.brute }); sleep(s); }
   }
   if (W.flags) ctfStep(dt);
-  if (W.sv) survivalStep(dt);
+  if (W.sv && !W.still) survivalStep(dt);
   if (W.arena === 'range') rangeStep();
 }
 
@@ -313,9 +314,9 @@ export function arenaCheckWin() {
   if (W.arena === 'range') return; // it runs until it is left
   if (W.arena === 'survival') { if (!W.armies[0].soldiers.some(isActive)) finish(1, 'overrun'); return; }
   // the hunt: every giant dead (they stay dead) wins it for the hunters, and the time running out for the giants. A hunt tuned to no giants has none left standing: won at once
-  if (W.arena === 'hunt') { if ((W.giants || []).every(g => g.dead)) finish(0, 'score'); else if (W.time > def.timeLimit) finish(1, 'time'); return; }
+  if (W.arena === 'hunt') { if ((W.giants || []).every(g => g.dead)) finish(0, 'score'); else if (W.time - (W.stopT || 0) > def.timeLimit) finish(1, 'time'); return; }
   const [a, b] = W.score;
   // the score is read twice a second, so both sides can be past it by then: the side ahead wins, and level they play on, the next point taking it
   if ((a >= def.scoreTo || b >= def.scoreTo) && a !== b) return finish(a > b ? 0 : 1, W.arena === 'ctf' ? 'capture' : 'score');
-  if (W.time > def.timeLimit) finish(a > b ? 0 : b > a ? 1 : -1, 'time');
+  if (W.time - (W.stopT || 0) > def.timeLimit) finish(a > b ? 0 : b > a ? 1 : -1, 'time');
 }

@@ -1,6 +1,6 @@
 // What the watch can do, as a list of apps: the map first, then everything else, each app a ring of its own. main.js gives the doing. One list for the wheel, the pointer, the keys and the voice (watchvoice.js). No DOM here.
 // my: { order: [ids], hide: [ids] }, the player's own arrangement, kept with the settings
-export const HOME = ['map', 'orders', 'play', 'go', 'screen', 'look', 'sound', 'tell'];
+export const HOME = ['map', 'freeze', 'orders', 'play', 'room', 'sand', 'kit', 'go', 'screen', 'look', 'sound', 'tell'];
 export const settleHome = my => { const ok = id => HOME.includes(id), hide = new Set(((my && my.hide) || []).filter(id => ok(id) && id !== 'map')), order = [...new Set([...((my && my.order) || []).filter(ok), ...HOME])]; return { order: ['map', ...order.filter(id => id !== 'map')], hide: [...hide] }; };
 // the apps as they are carried round: those on the ring, the closed eye ('|'), those behind it
 export const trayOf = my => { const { order, hide } = settleHome(my), ids = order.slice(1); return [...ids.filter(id => !hide.includes(id)), '|', ...ids.filter(id => hide.includes(id))]; };
@@ -16,7 +16,7 @@ export function makeApps({ words, lists, open, get, set, has = () => true }) {
   const backTo = fn => ({ id: '<', label: words.back, tone: 'dim', run: () => fn() });
   // (an app that does one thing does it at once)
   function home(from = 0) {
-    const { order, hide } = settleHome(get()), items = order.filter(id => !hide.includes(id) && has(id)).map(id => ({ id, label: words[id], map: id === 'map', run: id === 'map' ? () => { } : () => { const l = lists[id](); if (l.length === 1 && !l[0].stay) l[0].run(); else app(id); } }));
+    const { order, hide } = settleHome(get()), items = order.filter(id => !hide.includes(id) && has(id)).map(id => ({ id, label: words[id], map: id === 'map', ...(id === 'freeze' ? (r => ({ label: r.label, as: r.id, now: r.now }))(lists[id]()[0]) : {}), run: id === 'map' ? () => { } : () => { const l = lists[id](); if (l.length === 1 && !l[0].stay) l[0].run(); else app(id); } }));
     items.push({ id: 'arrange', label: words.arrange, tone: 'dim', run: () => arrange() }); show(null, null, items, Math.max(0, typeof from === 'string' ? items.findIndex(x => x.id === from) : from));
   }
   // held: the level of that row is in hand
