@@ -38,7 +38,7 @@ export function mountLab(root, start = {}) {
     <span></span><div class="note"></div></div>`;
   const $ = s => root.querySelector(s), form = $('form'), room = $('.room'), canvas = $('.room>canvas'), tagBox = $('.tags');
   const on = { aims: true, goals: false, shots: true, squads: false, tags: true, follow: false };
-  let rec = null, t = 0, playing = true, speed = 1, pick = -1, last = performance.now(), numsAt = 0, whoKey = '', squadKey = '', C = {}, dead = false;
+  let want = null, rec = null, t = 0, playing = true, speed = 1, pick = -1, last = performance.now(), numsAt = 0, whoKey = '', squadKey = '', C = {}, dead = false;
 
   /* ---- the room ---- */
   const gl = new THREE.WebGLRenderer({ canvas, antialias: true }); gl.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -68,7 +68,7 @@ export function mountLab(root, start = {}) {
     const v = Object.fromEntries(new FormData(form)), drill = /^\d$/.test(v.battle), mind = i => ({ level: +v['level' + i], ...(drill && STYLE[v['style' + i]][1]) });
     rec = newRecording(sim, { battle: drill ? +v.battle : v.battle, map: v.map, seed: Math.max(1, v.seed | 0), minds: [mind(0), mind(1)] }, { most: drill ? 300 : 240 });
     for (const i of [0, 1]) form.elements['style' + i].disabled = !drill;
-    t = 0; playing = true; pick = -1; whoKey = squadKey = ''; numsAt = -9; build(); size(); say();
+    want = null; t = 0; playing = true; pick = -1; whoKey = squadKey = ''; numsAt = -9; build(); size(); say();
   }
   const name = s => { const w = rec.who[s], a = rec.armies.find(x => x.id === w.army); return a.arena ? `${a.name} ${w.idx + 1}` : `${a.name}, squad ${w.toon + 1}, no. ${w.idx + 1}`; };
   const frameAt = x => Math.min(rec.frames - 1, Math.max(0, Math.floor(x / rec.every + 1e-6)));
@@ -98,9 +98,9 @@ export function mountLab(root, start = {}) {
     orbit.update(); gl.render(scene, cam); tags(it);
   }
   const tagEls = []; function tags(it) {
-    const list = pick < 0 ? [] : on.tags ? mates(pick) : [pick], w = room.clientWidth, h = room.clientHeight; let n = 0;
+    const list = pick < 0 ? [] : on.tags ? mates(pick) : [pick], w = room.clientWidth, h = room.clientHeight, was = rec.i[frameAt(Math.max(0, t - 1.5))]; let n = 0;
     for (const s of list) { if (it[s * I] & (OUT | AWAY) && s !== pick) continue; _p.set(pos[s * 3], pos[s * 3 + 1], pos[s * 3 + 2]).project(cam); if (_p.z > 1) continue;
-      const e = tagEls[n] || (tagEls[n] = tagBox.appendChild(el('div', 'tag'))); n++; e.className = s === pick ? 'tag' : 'tag mate'; const txt = it[s * I] & OUT ? 'Frozen' : shortOf(it[s * I + 2]); if (e.textContent !== txt) e.textContent = txt; e.style.transform = `translate(${((_p.x + 1) / 2 * w + 12).toFixed(1)}px,${((1 - _p.y) / 2 * h - 26).toFixed(1)}px)`; e.style.zIndex = s === pick ? 2 : 1; e.hidden = false; }
+      const e = tagEls[n] || (tagEls[n] = tagBox.appendChild(el('div', 'tag'))); n++; e.className = s === pick ? 'tag' : 'tag mate'; const txt = it[s * I] & OUT ? 'Frozen' : it[s * I + 5] > was[s * I + 5] ? 'Stuck: jumps anywhere' : shortOf(it[s * I + 2]); if (e.textContent !== txt) e.textContent = txt; e.style.transform = `translate(${((_p.x + 1) / 2 * w + 12).toFixed(1)}px,${((1 - _p.y) / 2 * h - 26).toFixed(1)}px)`; e.style.zIndex = s === pick ? 2 : 1; e.hidden = false; }
     for (; n < tagEls.length; n++) tagEls[n].hidden = true;
   }
 
@@ -108,9 +108,9 @@ export function mountLab(root, start = {}) {
   const CELLS = 26; function drawMaps() {
     if (!rec) return; const k = frameAt(t), top = rec.room.round ? rec.room.R : Math.max(rec.room.H, rec.room.HX), css = n => '#' + C[n].getHexString();
     for (const c of root.querySelectorAll('.maps canvas')) { const g = c.getContext('2d'), W = c.width, up = c.dataset.map === 'top' ? 0 : 1, at = v => (v / top + 1) / 2, heat = [new Float32Array(CELLS * CELLS), new Float32Array(CELLS * CELLS)]; g.clearRect(0, 0, W, W);
-      for (let j = 0; j <= k; j += 5) { const f = rec.f[j], it = rec.i[j]; for (let s = 0; s < rec.n; s++) { if (it[s * I] & (OUT | AWAY)) continue; const x = Math.floor(at(f[s * F + 2]) * CELLS), y = Math.floor(at(f[s * F + up]) * CELLS); if (x >= 0 && y >= 0 && x < CELLS && y < CELLS) heat[rec.who[s].side][y * CELLS + x]++; } }
+      for (let j = 0; j <= k; j += 5) { const f = rec.f[j], it = rec.i[j]; for (let s = 0; s < rec.n; s++) { if (it[s * I] & (OUT | AWAY)) continue; const x = Math.floor(at(-f[s * F + 2]) * CELLS), y = Math.floor(at(f[s * F + up]) * CELLS); if (x >= 0 && y >= 0 && x < CELLS && y < CELLS) heat[rec.who[s].side][y * CELLS + x]++; } }
       const q = W / CELLS; for (const side of [0, 1]) { let m = 1; for (const v of heat[side]) if (v > m) m = v; g.fillStyle = css(side ? 'foe' : 'our'); for (let i = 0; i < heat[side].length; i++) if (heat[side][i]) { g.globalAlpha = 0.08 + 0.5 * Math.sqrt(heat[side][i] / m); g.fillRect(i % CELLS * q, W - (Math.floor(i / CELLS) + 1) * q, q + 0.5, q + 0.5); } }
-      g.globalAlpha = 1; const f = rec.f[k], it = rec.i[k], d = W / 60; for (let s = 0; s < rec.n; s++) { if (it[s * I] & (OUT | AWAY)) continue; g.fillStyle = css(rec.who[s].side ? 'foe' : 'our'); g.strokeStyle = css('ink'); g.beginPath(); g.arc(at(f[s * F + 2]) * W, W - at(f[s * F + up]) * W, s === pick ? d * 2 : d, 0, 7); g.fill(); if (s === pick) { g.lineWidth = d * 0.8; g.stroke(); } } }
+      g.globalAlpha = 1; const f = rec.f[k], it = rec.i[k], d = W / 60; for (let s = 0; s < rec.n; s++) { if (it[s * I] & (OUT | AWAY)) continue; g.fillStyle = css(rec.who[s].side ? 'foe' : 'our'); g.strokeStyle = css('ink'); g.beginPath(); g.arc(at(-f[s * F + 2]) * W, W - at(f[s * F + up]) * W, s === pick ? d * 2 : d, 0, 7); g.fill(); if (s === pick) { g.lineWidth = d * 0.8; g.stroke(); } } }
   }
 
   /* ---- time ---- */
@@ -145,6 +145,10 @@ export function mountLab(root, start = {}) {
   }
   function nums() { const m = [0, 1].map(i => measureSide(rec, i, 0, Math.max(t, 1.1))), A = i => rec.armies.find(a => a.side === i).name; $('.nums').innerHTML = `<tr><th></th><th class="c0">${A(0)}</th><th class="c1">${A(1)}</th></tr>` + ROWS.filter(r => !['openings', 'chance'].includes(r[0])).map(([k, n, kind, what]) => `<tr title="${what}"><td>${n}</td><td>${show(m[0][k], kind)}</td><td>${show(m[1][k], kind)}</td></tr>`).join(''); }
 
+  // a moment to look at: { battle, map, seed, style0, style1, level0, level1, t, pick, show, speed }. It runs the battle up to there and stops, or goes on slowly. pick: a soldier, or 'crowd': one of those who aim at the most aimed at enemy
+  function moment(m) { for (const k of ['battle', 'map', 'seed', 'style0', 'style1', 'level0', 'level1']) if (m[k] != null) form.elements[k].value = m[k]; if (m.show) for (const k in on) on[k] = m.show.includes(k); run(); speed = m.speed ?? 1; want = m; }
+  function arrive() { const m = want; want = null; go(m.t); playing = !!m.speed; let s = m.pick ?? -1; if (s === 'crowd') { const it = rec.i[frameAt(t)], c = {}; let tg = -1; for (let i = 0; i < rec.n; i++) { const g = it[i * I + 1]; if (g >= 0 && rec.who[i].side === 0 && !(it[i * I] & OUT)) { c[g] = (c[g] || 0) + 1; if (tg < 0 || c[g] > c[tg]) tg = g; } } s = rec.who.findIndex((w, i) => w.side === 0 && it[i * I + 1] === tg && !(it[i * I] & OUT)); } choose(s); say(); }
+
   /* ---- hands ---- */
   const go = x => { t = Math.max(0, Math.min(rec.time, x)); numsAt = -9; };
   const choose = s => { pick = s; whoKey = ''; drawTime(); drawMaps(); };
@@ -158,8 +162,8 @@ export function mountLab(root, start = {}) {
   const ro = new ResizeObserver(size); ro.observe(room); const dark = matchMedia('(prefers-color-scheme: dark)'), theme = () => { if (rec) { const p = cam.position.clone(), q = orbit.target.clone(); build(); cam.position.copy(p); orbit.target.copy(q); } }; dark.addEventListener('change', theme); const mo = new MutationObserver(theme); mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   let slow = 0, seen = true; const io = new IntersectionObserver(x => { seen = x.at(-1).isIntersecting; }); io.observe(root); // (out of sight it rests)
   function tick(now) { if (dead) return; requestAnimationFrame(tick); const dt = Math.min(0.1, (now - last) / 1000); last = now; if (!rec || !seen) return;
-    if (!rec.done) rec.run(9); if (playing) { t = Math.min(rec.time, t + dt * speed); if (rec.done && t >= rec.time) playing = false; }
+    if (!rec.done) rec.run(want ? 24 : 9); if (want && (rec.time >= want.t || rec.done)) arrive(); if (playing && !want) { t = Math.min(rec.time, t + dt * speed); if (rec.done && t >= rec.time) playing = false; }
     draw(); if (now - slow > 100) { slow = now; say(); drawTime(); drawMaps(); if (Math.abs(t - numsAt) >= 1) { numsAt = t; nums(); } } }
-  run(); requestAnimationFrame(tick);
-  return { get rec() { return rec; }, get t() { return t; }, go, choose, set playing(v) { playing = v; }, set speed(v) { speed = v; }, run, stop() { dead = true; ro.disconnect(); mo.disconnect(); io.disconnect(); gl.dispose(); } };
+  if (start.moment) moment(start.moment); else run(); requestAnimationFrame(tick);
+  return { get rec() { return rec; }, get t() { return t; }, go, choose, set playing(v) { playing = v; }, set speed(v) { speed = v; }, run, moment, stop() { dead = true; ro.disconnect(); mo.disconnect(); io.disconnect(); gl.dispose(); } };
 }
