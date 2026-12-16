@@ -81,3 +81,9 @@ test('a server with no inbox offers no report', async () => {
   assert.equal((await (await fetch(`http://127.0.0.1:${port}/api/info`)).json()).inbox, false);
   assert.notEqual((await fetch(`http://127.0.0.1:${port}/api/report`, { method: 'POST', body: '{}' })).status, 201);
 });
+test('a note sent twice is kept once, and every try leaves a line', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inbox-')), app = createGameServer({ multiplayer: false, inbox: dir }), { port } = await app.listen(0, '127.0.0.1');
+  const post = b => fetch(`http://127.0.0.1:${port}/api/report`, { method: 'POST', body: JSON.stringify(b) }), n = { v: 1, text: 'hello', nid: 'abcdefgh12' };
+  const a = await (await post(n)).json(), b = await (await post(n)).json(); assert.equal(a.id, b.id); assert.equal((await post({ v: 1 })).status, 400); await new Promise(r => setTimeout(r, 100));
+  assert.equal(fs.readdirSync(dir).filter(f => /^\d{8}-/.test(f)).length, 1); const log = fs.readFileSync(path.join(dir, 'tries.log'), 'utf8').trim().split('\n').map(l => l.split(' ')[1]); assert.deepEqual(log.sort(), ['200', '201', '400']); await app.close();
+});

@@ -77,7 +77,7 @@ function clientIp(req) {
 
 export function createGameServer({
   dist = path.join(ROOT, 'dist'), multiplayer = true, diagnostics = false, logDir = path.join(ROOT, 'logs'), logMaxMb = 20, logStdout = false, logsToken = '',
-  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '', inboxMaxMb = INBOX_MB, reportsMax = 5, maxClientsPerIp, maxRoomsPerIp,
+  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '', inboxMaxMb = INBOX_MB, reportsMax = 40, maxClientsPerIp, maxRoomsPerIp,
 } = {}) {
   if (inbox) inbox = path.resolve(inbox);
   const reportsBy = new Map(); // ip -> times of its last reports: reportsMax a ten minutes
@@ -127,10 +127,13 @@ export function createGameServer({
   // compared as the status page's token is, in the same time whatever was sent
   const authorized = (req, url) => { if (!logsToken) return true; const q = url.searchParams.get('token'), a = req.headers.authorization; return (q != null && same(q, logsToken)) || (typeof a === 'string' && a.startsWith('Bearer ') && same(a.slice(7), logsToken)); };
 
+  const nids = new Map(); // the notes' own numbers, and what each was kept as
   // the inbox: one folder a report (report.json, brief.md, shot.jpg, voice.webm), read by tools/inbox.mjs. Answers carry no secrets, so any page may send
   function report(req, res, url, ip) {
     const json = (code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*', ...SECURITY }); res.end(JSON.stringify(o)); };
     const id = url.pathname.slice('/api/report/'.length);
+    // every try leaves a line beside the notes, taken or not, so a note somebody says they sent can be looked for
+    const tried = (code, o, size) => { fs.promises.mkdir(inbox, { recursive: true }).then(() => fs.promises.appendFile(path.join(inbox, 'tries.log'), `${new Date().toISOString()} ${code} ${Math.round(size / 1024)} KB ${o.id || o.error || ''}\n`)).catch(() => { }); json(code, o); };
     if (req.method === 'GET' && /^\d{8}-[a-z0-9]{4}$/.test(id)) {
       const dir = path.join(inbox, id); if (!fs.existsSync(dir)) return json(404, { error: 'no such report' });
       const read = f => { try { return JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { return null; } };
@@ -140,17 +143,18 @@ export function createGameServer({
     if (req.method !== 'POST' || url.pathname !== '/api/report') return json(405, { error: 'POST a report' });
     const now = Date.now(); if (reportsBy.size > 64) for (const [k, ts] of reportsBy) if (!ts.some(t => now - t < 600e3)) reportsBy.delete(k); // an address with nothing in the last ten minutes is forgotten
     const recent = (reportsBy.get(ip) || []).filter(t => now - t < 600e3);
-    if (recent.length >= reportsMax) return json(429, { error: 'too many reports, try again in a few minutes' });
+    if (recent.length >= reportsMax) return tried(429, { error: 'too many reports, try again in a few minutes' }, 0);
     const parts = []; let size = 0; // joined once at the end: a letter of two bytes may be cut by the edge of a chunk
-    req.on('data', c => { size += c.length; if (size > MAX_REPORT) { json(413, { error: 'too big' }); req.destroy(); return; } parts.push(c); });
+    req.on('data', c => { size += c.length; if (size > MAX_REPORT) { if (!res.writableEnded) tried(413, { error: 'too big' }, size); req.destroy(); return; } parts.push(c); });
     req.on('end', async () => {
       if (res.writableEnded) return;
-      let r; try { r = cleanReport(JSON.parse(Buffer.concat(parts).toString('utf8'))); } catch { } if (!r) return json(400, { error: 'not a report' });
+      let r; try { r = cleanReport(JSON.parse(Buffer.concat(parts).toString('utf8'))); } catch { } if (!r) return tried(400, { error: 'not a report' }, size);
+      if (r.nid && nids.has(r.nid)) return tried(200, { id: await nids.get(r.nid) }, size);
       recent.push(now); reportsBy.set(ip, recent);
-      let id; try { id = await keepReport(inbox, r, { maxMb: inboxMaxMb }); } catch (e) { serverLog('report-failed', { why: e.code || e.message }); return json(500, { error: 'the report could not be kept' }); }
-      if (!id) return json(507, { error: 'the inbox is full' });
+      let id; try { id = await keepReport(inbox, r, { maxMb: inboxMaxMb }); } catch (e) { serverLog('report-failed', { why: e.code || e.message }); return tried(500, { error: 'the report could not be kept' }, size); }
+      if (!id) return tried(507, { error: 'the inbox is full' }, size);
       serverLog('report', { id, kind: r.kind, name: r.name, text: (r.text || '(voice)').slice(0, 80), battle: r.meta.battle, map: r.meta.map });
-      json(201, { id });
+      if (r.nid) { nids.set(r.nid, id); if (nids.size > 500) nids.delete(nids.keys().next().value); } tried(201, { id }, size);
     });
   }
 

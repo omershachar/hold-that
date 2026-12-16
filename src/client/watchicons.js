@@ -52,7 +52,7 @@ export const ICONS = {
   // what the watch itself says
   yes: { d: 'M4.5 12.5l5 5 10-11' }, no: { d: 'M6 6l12 12M18 6L6 18' }, broken: { d: 'M12 3L2.5 20h19zM12 9.5v5', f: dot(12, 17.3, 1.1) }, unfair: { d: 'M12 4v16M7 20h10M4 7.5L20 5M4 7.5L1.8 14h4.5zM20 5l-2.2 6.5h4.5z' }, idea: { d: 'M9 17.5h6M10 21h4M12 3a6.5 6.5 0 0 0-3.8 11.8c.6.5.8 1.2.8 2.7h6c0-1.5.2-2.2.8-2.7A6.5 6.5 0 0 0 12 3z' }, love: { f: 'M12 20.5S3 15 3 8.8A4.8 4.8 0 0 1 12 6.500a4.800 4.800 0 0 1 9 2.300C21 15 12 20.500 12 20.500z' },
 };
-ICONS.note = ICONS.tell; ICONS.on = ICONS.tell; ICONS.ok = ICONS['<'];
+ICONS.note = ICONS.us = ICONS.tell; ICONS.plane = { d: 'M21 3L10.500 13.500M21 3l-6.500 18-4-7.500L3 9.500z' }; ICONS.on = ICONS.tell; ICONS.ok = ICONS['<'];
 // a colour an app: what belongs to it wears it, on the ring, in the middle and while you talk
 export const HUE = { map: '#9fe3ff', freeze: '#c8f1ff', room: '#8fb4ff', sand: '#f0d08a', kit: '#a5e27f', orders: '#5fb4ff', play: '#ff9a4d', friends: '#ff9fc6', suit: '#b9c4ff', go: '#d9e4ea', screen: '#5fe0c0', look: '#d79bff', sound: '#ffd45c', tell: '#ff6b5e', arrange: '#9fb0ba' };
 export const iconOf = (id, app) => ICONS[id] || ICONS[app] || ICONS.go;

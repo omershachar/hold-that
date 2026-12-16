@@ -1092,12 +1092,14 @@ function tellUs() {
    main thread, so the press costs the fight no frame */
 const where = () => ({ world, side: mySide(), online: state.online, room: net && net.room ? net.room.code || '' : '' });
 let ear = null;
-// the notes that did not get through outlive the page, the last five of them: whole when the browser has the room, else without their pictures
-function keepNotes(list) { let all = list.slice(-5).map(({ picture, ...r }) => r); const fits = v => { store.set('tellLost', v); return JSON.stringify(store.get('tellLost', null)) === JSON.stringify(v); };
+// the notes that did not get through outlive the page, the last ten of them: whole when the browser has the room, else without their pictures
+function keepNotes(list) { let all = list.slice(-10).map(({ picture, ...r }) => r); const fits = v => { store.set('tellLost', v); return JSON.stringify(store.get('tellLost', null)) === JSON.stringify(v); };
   if (fits(all)) return; all = all.map(r => ({ ...r, shot: null })); while (all.length && !fits(all)) all.shift(); } // (the oldest go first when even the voices are too many)
+// the battle as it stands, with the picture on its way
+function noteNow() { const r = reportNow(where()); r.picture = new Promise(ok => requestAnimationFrame(() => { try { const k = Math.min(1, 1600 / glCanvas.width), p = document.createElement('canvas'); p.width = Math.round(glCanvas.width * k); p.height = Math.round(glCanvas.height * k); p.getContext('2d').drawImage(glCanvas, 0, 0, p.width, p.height);
+    p.toBlob(b => { if (!b) { ok(null); return; } const f = new FileReader(); f.onloadend = () => ok(typeof f.result === 'string' && f.result.length <= TELL.maxShot ? f.result : null); f.readAsDataURL(b); }, 'image/jpeg', 0.7); } catch { ok(null); } })); r.picture.then(p => { r.shot = p; }); return r; }
 const wrist = makeWrist({ now: () => performance.now(), later: (ms, fn) => { const t = setTimeout(fn, ms); return () => clearTimeout(t); },
-  snap() { const r = reportNow(where()); r.picture = new Promise(ok => requestAnimationFrame(() => { try { const k = Math.min(1, 1600 / glCanvas.width), p = document.createElement('canvas'); p.width = Math.round(glCanvas.width * k); p.height = Math.round(glCanvas.height * k); p.getContext('2d').drawImage(glCanvas, 0, 0, p.width, p.height);
-    p.toBlob(b => { if (!b) { ok(null); return; } const f = new FileReader(); f.onloadend = () => ok(typeof f.result === 'string' && f.result.length <= TELL.maxShot ? f.result : null); f.readAsDataURL(b); }, 'image/jpeg', 0.7); } catch { ok(null); } })); return r; },
+  snap: noteNow,
   // (the browser's own question is never asked in a fight: it would take the mouse. The Tell us screen's Record asks it)
   async mic() { const may = await hearing(); if (may !== 'granted') return may === 'prompt' ? 'ask' : 'none'; const v = await listen(); if (!v) return 'none'; let m; try { m = Audio.hear(v.stream); } catch { m = { level: () => 0, stop() { } }; } const done = () => { m.stop(); if (ear === m) ear = null; }; ear = m; Audio.tick(0.5);
     return { stop: () => { done(); return v.stop(); }, drop: () => { done(); v.drop(); } }; },
@@ -1109,8 +1111,9 @@ let said = [];
 const spoken = () => { said = things(watchApps.all(), WORDS.watch.say); voiceMore(sentences(said)); return said; };
 async function talkOpen() {
   if (!SET.voice || SET.voiceBy === 'own' || VOICE.state !== 'ready') return VOICE.state === 'getting' || VOICE.state === 'starting' ? 'wait' : 'off';
-  spoken(); if (!await holdToTalk()) return 'off'; Audio.tick(0.5);
-  return { stop: async () => { await letGo(); return heardIt(); }, drop: talkDrop };
+  const t0 = performance.now(), rec = tellOn() ? listen().catch(() => null) : Promise.resolve(null); // (kept beside it in case none of it is understood: then it can be sent to us as it was said)
+  spoken(); if (!await holdToTalk()) { rec.then(v => v && v.drop()); return 'off'; } Audio.tick(0.5);
+  return { stop: async () => { await letGo(); const v = await rec, n = v && await v.stop(); return heardIt(n && performance.now() - t0 > 2000 ? n.voice : null); }, drop: () => { talkDrop(); rec.then(v => v && v.drop()); } };
 }
 // what is being said, as it is said, and what it would do: { words, name, mark } for the watch's face, made again only when the words change
 // (an order means something only to soldiers in a battle)
@@ -1121,9 +1124,10 @@ function liveWords() {
   const app = o ? 'orders' : c && c.app; return LIVE.o = { icon: c ? iconOf(o ? o.kind : c.id || c.app, app) : null, color: (c && c.thing && c.thing.it && c.thing.it.hue) || HUE[app], words: LIVE.t, name: o ? WORDS.set.voice.orders[o.kind] : c ? (c.thing.it ? c.thing.it.label : WORDS.watch.apps[c.app]) : '', mark: o ? (o.which == null ? '' : WORDS.watch.squad({ n: o.which })) : c && typeof c.v === 'boolean' ? WORDS.watch.apps[c.v ? 'on' : 'off'] : c && c.v ? (c.v > 0 ? '+' : '\u2212') : '' };
 }
 // gives what to do about what was heard
-function heardIt() {
+function heardIt(voice = null) {
   const c = heard(VOICE.raw), t = VOICE.heard, order = c && c.order;
   if (order) return () => { voiceOrder(order); return Object.assign([WORDS.set.voice.orders[order.kind], order.which == null ? '' : WORDS.watch.squad({ n: order.which })], { icon: iconOf(order.kind), color: HUE.orders }); };
+  if (!c && voice) return () => { Audio.tick(0.2); wrist.open({ title: WORDS.watch.miss, items: [{ id: 'us', label: WORDS.watch.us }, { id: 'no', label: WORDS.watch.miss, tone: 'dim' }], sel: state.mode === 'play' ? 1 : 0, pick: id => { if (id === 'us') wrist.give(Object.assign(noteNow(), { voice, text: t ? `Said to the watch: ${t}` : '' })); } }); return null; };
   if (!c) return () => { Audio.tick(0.2); return Object.assign(t ? [WORDS.watch.miss, t] : [...WORDS.watch.quiet], { ok: false, icon: iconOf('tell') }); };
   return () => { Audio.click(); const was = c.id && watchApps.row(c.app, c.id), opens = !c.id || (c.v == null && was && (was.turn || was.nudge)); c.run(); if (opens) return null; const it = watchApps.row(c.app, c.id) || was; return Object.assign([it.label, it.mark && (it.turn || it.nudge) ? it.mark : ''], { icon: iconOf(c.id, c.app), color: it.hue || HUE[c.app] }); };
 }
@@ -1270,7 +1274,7 @@ const WROW = { sum: 0, at: -1e9 };
 function watchWheel(dy, t = performance.now()) { if (t - WROW.at > 300 || Math.sign(dy) !== Math.sign(WROW.sum)) WROW.sum = 0; WROW.at = t; WROW.sum += dy; if (Math.abs(WROW.sum) >= WHEEL.notch) { wrist.turn(Math.sign(WROW.sum)); WROW.sum = 0; Audio.tick(0.3); } }
 // the wheel: held, you talk to the watch. F5: held, a note to the developers (a server with no inbox takes none)
 const wristDown = (note = false) => { if (!wristHook.can()) return; Audio.init(); if (note && !tellOn()) return; wrist.press(!note); };
-initTell({ version: __APP_VERSION__, ready: () => { $('pauseTell').hidden = !tellOn() || state.watching; if (tellOn()) wrist.resend(); }, closed: () => { if (state.mode === 'tell') { state.mode = tellFrom; showOnly(tellFrom); } } });
+initTell({ version: __APP_VERSION__, ready: () => { $('pauseTell').hidden = !tellOn() || state.watching; if (tellOn()) wrist.resend(); addEventListener('online', () => wrist.resend()); }, closed: () => { if (state.mode === 'tell') { state.mode = tellFrom; showOnly(tellFrom); } } });
 // everyone stopped, or going on: the cold spreads over the picture, or goes back (post.js)
 const STOP = { k: 0 };
 function stopDraw(dt) { const to = world && world.still && !LK.play ? 1 : 0; if (STOP.k !== to) { STOP.k = to ? Math.min(1, STOP.k + dt / 0.55) : Math.max(0, STOP.k - dt / 0.3); composer.setIce(STOP.k); } }
@@ -2421,9 +2425,9 @@ function frameBody(now) {
   if (wrist.held && !MW.up && (state.mode !== 'play' || state.paused)) wrist.release(true); // paused, or the battle is over: what was said so far goes
   if (wrist.menu && state.mode !== 'play' && !MW.up) wrist.close();
   earsOpen(!!SET.voice && voiceBy() === 'vosk' && !document.hidden && document.hasFocus()); hearFree();
-  MW.draw({ seconds: wrist.seconds, talk: wrist.talking, live: wrist.talking ? liveWords() : null, free: wrist.free, level: Math.min(1, VOICE.level * 8), face: wrist.face, menu: wrist.menu, word: wrist.word, clock: hourNow(), fresh: !(SET.watchUsed >= 3), map: mapOnWatch() && fighting() ? mapC : null }, performance.now());
+  MW.draw({ seconds: wrist.seconds, talk: wrist.talking, live: wrist.talking ? liveWords() : null, free: wrist.free, level: ear ? ear.level() : Math.min(1, VOICE.level * 8), kept: tellKeeps(), face: wrist.face, menu: wrist.menu, word: wrist.word, clock: hourNow(), fresh: !(SET.watchUsed >= 3), map: mapOnWatch() && fighting() ? mapC : null }, performance.now());
   document.body.classList.toggle('watchup', armUp()); document.body.classList.toggle('norings', !SET.preview); // (the screen's own map gives way to the watch)
-  if (wrist.face !== wristHook.was) { if (wrist.face === 'sent') Audio.tick(0.6); wristHook.was = wrist.face; }
+  if (wrist.face !== wristHook.was) { if (wrist.face === 'sent') Audio.tick(0.6); else if (wrist.face === 'done') Audio.chime(2); wristHook.was = wrist.face; }
   const simRate = state.mode === 'outro' ? 0.18 : 1;
   // (held: the showreel's next room is having its materials built, see reelShow. Only behind the title: a battle somebody plays is never held)
   const held = !!REEL.hold && state.attract && state.mode !== 'play'; if (held) REEL.hold.held++;

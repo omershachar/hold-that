@@ -12,6 +12,8 @@ export const TELL = {
 };
 export const MAX_REPORT = TELL.maxShot + TELL.maxVoice + 64 * 1024; // what the server reads of one body
 
+// nid: the note's own number, made by the page, so one that is sent twice (its answer was lost on the way) is kept once
+const nidOf = v => typeof v === 'string' && /^[a-z0-9]{8,24}$/.test(v) ? v : '';
 const str = (v, n) => typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n) : '';
 const dataUrl = (v, type, n) => typeof v === 'string' && v.length <= n && v.startsWith(`data:${type}/`) && /^data:[a-z]+\/[a-z0-9.+-]+(; ?[A-Za-z0-9=.+-]+)*;base64,[A-Za-z0-9+/=]+$/.test(v) ? v : null;
 
@@ -36,7 +38,7 @@ export function cleanReport(j) {
   const shot = dataUrl(j.shot, 'image', TELL.maxShot), voice = dataUrl(j.voice, 'audio', TELL.maxVoice), text = str(j.text, TELL.maxText);
   if (!text && !voice) return null; // something must have been said
   const m = j.meta && typeof j.meta === 'object' ? j.meta : {}, b = j.build && typeof j.build === 'object' ? j.build : {}, num = v => Number.isFinite(+v) ? +v : 0;
-  return { kind: TELL.kinds.includes(j.kind) ? j.kind : 'other', text, name: str(j.name, TELL.maxName) || 'anonymous', contact: str(j.contact, TELL.maxContact), shot, voice,
+  return { nid: nidOf(j.nid), kind: TELL.kinds.includes(j.kind) ? j.kind : 'other', text, name: str(j.name, TELL.maxName) || 'anonymous', contact: str(j.contact, TELL.maxContact), shot, voice,
     meta: { battle: str(String(m.battle ?? ''), 24), map: str(String(m.map ?? ''), 24), ours: num(m.ours), theirs: num(m.theirs), pilots: num(m.pilots), time: num(m.time), tick: num(m.tick), seed: m.seed == null ? null : num(m.seed), gravity: num(m.gravity), arms: str(String(m.arms ?? ''), 24), grenades: !!m.grenades },
     build: { version: str(b.version, 24), branch: str(b.branch, 80) || 'main', online: !!b.online, room: str(b.room, 16), ua: str(b.ua, 160), screen: str(b.screen, 24) } };
 }

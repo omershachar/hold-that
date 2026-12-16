@@ -34,7 +34,7 @@ export function makeWatch() {
 
 // the lit dial alone, on a canvas
 export function makeScreen() {
-  const cv = document.createElement('canvas'); cv.width = cv.height = S; const x = cv.getContext('2d'), paths = new Map(), T = WORDS.watch, levels = new Array(BARS).fill(0);
+  const cv = document.createElement('canvas'); cv.width = cv.height = S; const x = cv.getContext('2d'), paths = new Map(), T = WORDS.watch, levels = new Array(BARS).fill(0); let wave = []; // (all that was said, for the drawing of it going)
   // at: where the light on the ring is (it glides there), menu: whose ring it is, born: when this ring came up, pop: when the chosen one last changed
   const A = { at: 0, menu: '', born: -1e9, sel: -1, pop: -1e9, last: 0 }; let drawn = '', nextBar = 0, ring = null;
   const path = d => { let p = paths.get(d); if (!p) paths.set(d, p = new Path2D(d)); return p; };
@@ -80,8 +80,14 @@ export function makeScreen() {
         if (l.icon) { glow(l.color, 0.22); icon(l.icon, MID, 176, 112, l.color, 1.9); say(l.name, 64, 284, C.text, 340); if (l.mark) say(l.mark, 44, 336, l.color, 260); say(l.words, 36, l.mark ? 384 : 356, C.dim, 300); } else say(l.words, 62, MID, C.text, 350); return; }
       disc(MID, 168, 34 + Math.sin(now / 220) * 5, C.live); say(`0:${String(Math.floor(o.seconds)).padStart(2, '0')}`, 108, 276); say(o.free ? T.listenFree : T.listen, 44, 360, C.dim, 300);
     },
-    // on its way: the rim runs out while it can still be taken back
-    sent(o, now) { const k = clamp((now - A.born) / 2000); arc(240, TOP, TOP + TAU * (1 - k) + 0.001, 16, C.done); const [a, b] = o.kept ? T.kept : T.sent; icon(ICONS.yes, MID, 170, 150, C.done, 2.4); say(a, 78, 304); say(b, 40, 370, C.dim, 320); },
+    // on its way: what was said stands round the rim and is drawn into the letter in the middle, while it can still be taken back
+    sent(o, now) { const k = clamp((now - A.born) / 2000), n = 48; glow(C.live, 0.1 + 0.16 * k);
+      for (let i = 0; i < n; i++) { const v = wave.length ? wave[Math.floor(i * wave.length / n)] : 0.15, p = ease(clamp(k * 1.5 - i / n * 0.5)), a = TOP + (i + 0.5) * TAU / n + p * 0.7, r = 246 - p * 168, h = (10 + v * 58) * (1 - p * 0.75); x.globalAlpha = 1 - p * p; x.strokeStyle = C.live; x.lineWidth = 10 - 5 * p; x.lineCap = 'round'; x.beginPath(); x.moveTo(MID + Math.cos(a) * (r - h), MID + Math.sin(a) * (r - h)); x.lineTo(MID + Math.cos(a) * r, MID + Math.sin(a) * r); x.stroke(); }
+      x.globalAlpha = 1; const [a, b] = o.kept ? T.kept : T.sent; icon(ICONS.plane, MID - 4, 176, 92 + 34 * k, C.text, 1.8); say(a, 58, 290, C.text, 300); say(b, 36, 342, C.dim, 280); },
+    // it has left, and nobody has answered yet
+    going(o, now) { const t = now - A.born, a = now / 260; arc(240, a, a + 1.5, 12, C.dim); icon(ICONS.plane, MID + Math.min(26, t / 12), 190 - Math.min(26, t / 12) + Math.sin(now / 180) * 5, 126, C.text, 1.8); say(T.going[0], 56, 330, C.dim, 300); },
+    // the server has it: the rim closes and the tick lands
+    done(o, now) { const t = now - A.born, k = ease(clamp(t / 380)), p = clamp((t - 180) / 300), pop = p <= 0 ? 0 : 1 + 0.35 * Math.sin(p * Math.PI) * (1 - p); glow(C.done, 0.3 * k); arc(236, TOP, TOP + TAU * k + 0.001, 18, C.done); if (pop) icon(ICONS.yes, MID, 190, 170 * pop, C.done, 2.6); x.globalAlpha = p; say((o.kept ? T.saved : T.done)[0], 70, 336, C.text, 340); x.globalAlpha = 1; },
     word(o) { const w = o.word, l = Array.isArray(w) ? w : [w]; lines(w.icon || ICONS[w.ok === false ? 'no' : 'yes'], w.color || (w.ok === false ? C.dim : C.done), l[0], l[1]); },
     menu(o, now) {
       const m = o.menu, n = m.items.length, it = m.items[m.sel], app = m.app || it.id, col = it.hue || hue(it.id, m.app), big = Math.max(44, 76 - n * 2.5), born = ease(clamp((now - A.born) / 220)), pop = 0.82 + 0.18 * ease(clamp((now - A.pop) / 160));
@@ -108,10 +114,10 @@ export function makeScreen() {
     // The picture is made again only when what it shows has changed or still moves; true when it was
     draw(o, now) {
       const dt = Math.min(50, now - A.last); A.last = now; let moving = false;
-      if (o.face === 'listen') { if (now >= nextBar) { nextBar = now + 45; levels.push(Math.min(1, o.level)); levels.shift(); } } else if (levels[BARS - 1] || levels[0]) levels.fill(0);
+      if (o.face === 'listen') { if (now >= nextBar) { nextBar = now + 45; levels.push(Math.min(1, o.level)); levels.shift(); if (A.menu !== 'listen') wave = []; wave.push(Math.min(1, o.level)); if (wave.length > 1600) wave.shift(); } } else if (levels[BARS - 1] || levels[0]) levels.fill(0);
       const who = o.face === 'menu' ? `${o.menu.app || ''}/${o.menu.items.length}/${!!o.menu.grab && !o.menu.carry}` : o.face; if (who !== A.menu) { A.menu = who; A.born = now; A.at = o.face === 'menu' ? o.menu.sel : 0; A.sel = -1; }
       if (o.face === 'menu') { const n = o.menu.items.length, s = o.menu.sel; if (s !== A.sel) { A.sel = s; A.pop = now; } let d = ((s - A.at) % n + n * 1.5) % n - n / 2; if (Math.abs(d) < 0.01) A.at = s; else { A.at = (A.at + d * (1 - Math.exp(-dt / 45)) + n) % n; moving = true; } if (now - A.born < 260 || now - A.pop < 200) moving = true; }
-      const live = o.map && (o.face === 'rest' || (o.face === 'menu' && o.menu.items[o.menu.sel].map)), slow = moving || o.face === 'sent' || (o.face === 'menu' && (o.fresh || (o.menu.grab && !o.menu.carry)));
+      const live = o.map && (o.face === 'rest' || (o.face === 'menu' && o.menu.items[o.menu.sel].map)), slow = moving || o.face === 'sent' || o.face === 'going' || (o.face === 'done' && now - A.born < 700) || (o.face === 'menu' && (o.fresh || (o.menu.grab && !o.menu.carry)));
       const key = moving ? `m${now}` : live ? `map ${o.face} ${Math.floor(now / 50)}` : o.face === 'listen' ? `l ${nextBar}` : o.face === 'menu' ? JSON.stringify([o.menu, o.clock, o.fresh]) + (slow ? Math.floor(now / 40) : '') : o.face === 'word' ? `w ${[].concat(o.word)}` : slow ? `s ${Math.floor(now / 40)}` : `${o.face} ${o.clock}`;
       if (key === drawn) return false; drawn = key; if (o.face !== 'menu') ring = null;
       x.fillStyle = C.bg; x.fillRect(0, 0, S, S); (FACES[o.face] || (() => lines(ICONS[o.face === 'undone' || o.face === 'done' ? 'yes' : 'tell'], o.face === 'failed' || o.face === 'none' || o.face === 'ask' || o.face === 'deaf' ? C.live : C.done, ...T[o.face])))(o, now); return true;
