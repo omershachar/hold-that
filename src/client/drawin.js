@@ -1,7 +1,7 @@
 // The draw: as a battle's intro hands over to play, what you carry comes up off its clip into your hand, each weapon in its own way.
 // The gun swings up canted and levels, and its sight lights as it settles; a blade comes up dark and lights along its length; the M24's
 // bolt closes as it arrives; a grenade's lamp wakes. It is only a picture: no input waits for it, and a shot fired in the middle of it is a shot.
-// No DOM and no renderer here: node --test loads it (test/drawin.test.mjs). render.js draws what this says (updateViewModel's o.draw).
+// No DOM and no renderer here: It stays testable in Node. render.js draws what this says (updateViewModel's o.draw).
 
 // dur: the whole of it, s. up: the part of it in which the hands rise. lit: where in it the sight or the blade starts to light
 export const DRAW = { dur: 0.7, up: 0.65, lit: 0.4 };

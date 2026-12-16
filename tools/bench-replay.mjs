@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Plays a workbench recording back in plain Node and says what happened in it: this is how an agent sees the owner play.
 //   node tools/bench-replay.mjs clips/bench/<file>.json [--events] [--json]
-// A recording is a sandbox scene and the commands sent in it (src/sim/scenes.js, from the test room), or (src/sandbox/record.js, bench-make's) the world's config and seed, each pilot's command tick by tick, every edit a
+// A recording is a sandbox scene and the commands sent in it (src/sim/scenes.js, from the test room), or (src/sandbox/record.js) the world's config and seed, each pilot's command tick by tick, every edit a
 // situation's staging made to the world, and a stateHash every 60 ticks. The replay makes the same world, feeds it the
 // same things and compares the hashes: all equal means this is the battle that was played, bit for bit. One that
 // differs is reported with its tick, and nothing after it is trusted. It exits 1 on a recording that does not replay.

@@ -1,5 +1,5 @@
 // The showreel: short clips of all-bot battles in which one soldier (the star, createWorld's `star`) takes the other side apart with everything it carries. Every soldier is a bot and a world replays
-// bit for bit, so a clip is a config, a seed and two ticks (showreel-data.js, written by the scout: `node tools/showreel-scout.mjs --write`). What is in here is how a run is read (who the star put out,
+// bit for bit, so a clip is a config, a seed and two ticks (showreel-data.js, written by `mise run reel`). What is in here is how a run is read (who the star put out,
 // with what, from how far, and who shot at it) and how clips are cut from it and scored. The scout picks clips with it and a test holds each chosen clip to its recorded kills and hash.
 import { createWorld, step, drainEvents, stateHash } from './world.js';
 import { firearmOf } from './weapons.js';
