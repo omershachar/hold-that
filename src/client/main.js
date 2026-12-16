@@ -69,7 +69,7 @@ import { roundsOf } from '../sim/index.js';
 import { crateAt, hasCrates, looseNear, canPick, LOOSE, kitOf, magNear } from '../sim/index.js';
 import { flagSwing, renderLoose, addTake, magLeft, vmTakeAt, render as drawFrame, canvas as glCanvas, startGuns } from './render.js';
 import { initTell, openTell, closeTell, tellSend, tellOn, reportNow, sendReport, tellKeeps, hasNotes, openNotes } from './tellpanel.js';
-import { makeWrist } from './wrist.js';
+import { makeWrist } from './wrist.js'; import { makeApps } from './watchapps.js';
 import { canHear, listen, hearing, askToHear } from './voice.js';
 import { TELL } from '../net/report.js';
 import { nearestGiant, setFigureLand } from './giantfig.js';
@@ -1096,12 +1096,33 @@ const wrist = makeWrist({ now: () => performance.now(), later: (ms, fn) => { con
   async mic() { const may = await hearing(); if (may !== 'granted') return may === 'prompt' ? 'ask' : 'none'; const v = await listen(); if (!v) return 'none'; let m; try { m = Audio.hear(v.stream); } catch { m = { level: () => 0, stop() { } }; } const done = () => { m.stop(); if (ear === m) ear = null; }; ear = m; Audio.tick(0.5);
     return { stop: () => { done(); return v.stop(); }, drop: () => { done(); v.drop(); } }; },
   async send(r) { if (r.picture) { r.shot = await r.picture; delete r.picture; } return (await sendReport(r, true)).ok; }, keep: keepNotes, kept: store.get('tellLost', []),
-  quick: [['broken', 'bug', 'live'], ['unfair', 'bug'], ['idea', 'idea'], ['love', 'other', 'done']].map(([id, kind, tone]) => ({ id, kind, tone, label: WORDS.watch[id] })), menu: () => wristHook.menuFor && wristHook.menuFor() });
-const wristHook = { was: 'rest', menuFor: null, open: m => wrist.open(m), close: () => wrist.close(), say: l => wrist.say(l), get menu() { return wrist.menu; }, get busy() { return wrist.busy; }, can: () => tellOn() && !state.watching && state.mode === 'play' && !state.paused, get face() { return wrist.face; }, get lost() { return wrist.lost.length; } }; // menuFor: what a short press opens instead of the four answers, for the test room
+  quick: [['broken', 'bug', 'live'], ['unfair', 'bug'], ['idea', 'idea'], ['love', 'other', 'done']].map(([id, kind, tone]) => ({ id, kind, tone, label: WORDS.watch[id] })), menu: () => { const m = wristHook.menuFor && wristHook.menuFor(); if (m) return m; watchMenu = null; watchOpening = true; watchApps.home(); watchOpening = false; return watchMenu; } });
+const wristHook = { was: 'rest', menuFor: null, open: m => wrist.open(m), close: () => wrist.close(), say: l => wrist.say(l), get menu() { return wrist.menu; }, get busy() { return wrist.busy; }, can: () => !state.watching && state.mode === 'play' && !state.paused, get face() { return wrist.face; }, get lost() { return wrist.lost.length; } }; // menuFor: what a short press opens instead of the four answers, for the test room
+/* the watch's apps (watchapps.js): a short press raises it with the map on its face, the wheel goes through the apps, a click takes. Every switch here is the Settings screen's own button, pressed for you, so the two never differ.
+   The menu a press opens is handed back to wrist.js; one opened from inside another goes straight on the watch */
+let watchMenu = null, watchOpening = false;
+const watchApps = (() => {
+  const W = WORDS.watch.apps, onOff = v => v ? W.on : W.off, press = (id, v) => { const b = [...$(id).querySelectorAll('button')].find(x => +x.dataset.v === v); if (b) b.click(); saveSettings(); };
+  const flip = (id, key, label) => ({ id: key, label, mark: onOff(SET[key]), stay: true, run: () => press(id, SET[key] ? 0 : 1) });
+  const slide = (id, key, label, steps) => ({ id: key, label, mark: String(SET[key]), stay: true, run: () => { const el = $(id), i = steps.findIndex(v => v > SET[key] + 1e-6); el.value = steps[i < 0 ? 0 : i]; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); saveSettings(); } });
+  const own = () => !state.online, modeWord = k => WORDS.modes.names[k] || (MODES[k] && MODES[k].name) || k;
+  const lists = {
+    orders: () => ORDER_ACTIONS.map(k => ({ id: k, label: WORDS.set.voice.orders[k], run: () => { orderFromPlayer(k); Audio.click(); } })),
+    play: () => [...(own() ? [{ id: 'again', label: W.again, run: () => restartOnSpot() }] : []), { id: 'pause', label: W.pause, run: () => togglePause(true) },
+      ...(own() ? MODE_IDS.map(k => ({ id: 'mode-' + k, label: modeWord(k), mark: MSEL.mode === k ? '\u2022' : '', run: () => { MSEL.mode = k; store.set('modesPick', MSEL); playChosen(); skipIntro(); } })) : []), { id: 'leave', label: W.leave, tone: 'live', run: () => toTitle() }],
+    look: () => [flip('sComic', 'comic', WORDS.set.comic), flip('sMotion', 'motion', WORDS.set.motion), flip('sPreview', 'preview', WORDS.set.rings), flip('sHints', 'hints', WORDS.set.hints), flip('sMapTurn', 'mapTurn', WORDS.set.map + ' ' + WORDS.set.mapTurns.toLowerCase()),
+      { id: 'quality', label: WORDS.set.quality, mark: SET.quality < 0 ? 'Auto' : QUALITY[SET.quality].name, stay: true, run: () => press('sQuality', SET.quality >= 2 ? -1 : SET.quality + 1) }, slide('sFov', 'fov', W.view, [60, 70, 80, 90, 100, 110]), slide('sSens', 'sens', W.aim, [0.4, 0.6, 0.8, 1, 1.2, 1.5, 2, 2.5])],
+    sound: () => [flip('sMusicOn', 'musicOn', W.music), slide('sMusic', 'music', W.music + ' %', [0, 20, 40, 60, 80, 100]), slide('sSfx', 'sfx', W.sfx + ' %', [0, 20, 40, 60, 80, 100])],
+    tell: () => [['broken', 'bug', 'live'], ['unfair', 'bug'], ['idea', 'idea'], ['love', 'other', 'done']].map(([id, kind, tone]) => ({ id, label: WORDS.watch[id], tone, run: () => { const r = reportNow(where()); Object.assign(r, { text: WORDS.watch[id], kind }); sendReport(r, true).then(x => wrist.say(x.ok ? WORDS.watch.done : WORDS.watch.failed)); } })),
+  };
+  // (a menu opened by the press itself is returned to it; any later one is put up here)
+  return makeApps({ words: W, lists, open: m => { if (watchOpening) watchMenu = m; else wrist.open(m); }, get: () => SET.watch, set: v => { SET.watch = v; saveSettings(); } });
+})();
+const mapOnWatch = () => !!(wrist.menu && wrist.menu.items[wrist.menu.sel] && wrist.menu.items[wrist.menu.sel].map);
 // the menu on it: a notch of the wheel is a row
 const WROW = { sum: 0, at: -1e9 };
 function watchWheel(dy, t = performance.now()) { if (t - WROW.at > 300 || Math.sign(dy) !== Math.sign(WROW.sum)) WROW.sum = 0; WROW.at = t; WROW.sum += dy; if (Math.abs(WROW.sum) >= WHEEL.notch) { wrist.turn(Math.sign(WROW.sum)); WROW.sum = 0; Audio.tick(0.3); } }
-const wristDown = () => { if (wristHook.can()) { Audio.init(); wrist.press(); } };
+const wristDown = () => { if (!wristHook.can()) return; Audio.init(); if (tellOn()) wrist.press(); else if (wrist.menu) wrist.close(); else { const m = wristHook.menuFor && wristHook.menuFor(); if (m) wrist.open(m); else watchApps.home(); } }; // (a server with no inbox takes no notes: the watch is its apps alone)
 initTell({ version: __APP_VERSION__, ready: () => { $('pauseTell').hidden = !tellOn() || state.watching; if (tellOn()) wrist.resend(); }, closed: () => { if (state.mode === 'tell') { state.mode = 'pause'; showOnly('pause'); } } });
 const ORDER_ACTIONS = ['follow', 'hold', 'gate', 'spread', 'lock'];
 const typing = e => e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA');
@@ -1464,7 +1485,7 @@ function groundLayer() {
 // (MAPF: the map's still layer and gradient (tacmap.js drawMap); when the last frames average over 20 ms the map is drawn every second frame, the view first)
 const MAPF = { cache: {}, at: 0, avg: 16.7, odd: false };
 function updateMap() {
-  if ($('mapbox').hidden || !mapShown) return; const s = mySoldier(); if (!s) return;
+  if (($('mapbox').hidden || !mapShown) && !mapOnWatch()) return; const s = mySoldier(); if (!s) return;
   const t = performance.now(), dt = MAPF.at ? Math.min(t - MAPF.at, 200) : 16.7; MAPF.at = t; MAPF.avg += (dt - MAPF.avg) * 0.1; MAPF.odd = !MAPF.odd; if (MAPF.avg > 20 && MAPF.odd) return;
   viewAxes();
   const grav = gravOn(), foe = world.armies.find(a => a.side !== mySide()), mop = ourArmy().mopUp, noGates = world.flags || world.sv || (world.arena && grav);
@@ -1812,7 +1833,7 @@ function handsView(s, dt, shv) {
   vmGun.position.z += (-0.55 + (SHIELD.fp.gun.z + 0.55) * shv - vmGun.position.z) * Math.min(1, dt * (s.hand === 'm24' ? 6 : 12));
   vmGun.position.x = 0.3 + (SHIELD.fp.gun.x - 0.3) * shv + Math.sin(performance.now() / 900) * 0.004 + (s.crawl ? Math.sin(performance.now() / 180) * 0.012 : 0);
   const flag = s.carry && world.flags ? world.flags.find(f => f.carrier === s) : null;
-  wristWatch.draw({ face: wrist.face, menu: wrist.menu, word: wrist.word, kept: tellKeeps(), clock: $('clock').textContent, seconds: wrist.seconds, level: ear ? ear.level() : 0 }, performance.now());
+  wristWatch.draw({ face: wrist.face, menu: wrist.menu, word: wrist.word, kept: tellKeeps(), clock: $('clock').textContent, seconds: wrist.seconds, level: ear ? ear.level() : 0, map: mapOnWatch() ? mapC : null }, performance.now());
   updateViewModel({ watch: wrist.up && P.scopeK <= SCOPE.ring, mounted: s.mount != null, draw, hand: s.hand, blade: s.blade, twin: !!world.twin, blade2: !!s.blade2, carry: !!s.carry, flagSwing: s.carry ? flagSwing(s, world.tick, performance.now()) : 0, flagColor: flag ? world.armies[flag.side].color : null, zombie: s.zombie, frozen: s.fr.arms, out: s.full,
     grab: !!(s.grab && s.contact), crawl: !!(s.crawl && s.contact), hold: !!s.hold, stowed: !!s.stowed, guard: !!s.guard, reach: HC.grab, bolt: draw ? draw.bolt : boltOf(s), grenades: s.grenades || 0, scoped: P.scopeK > SCOPE.ring, slashT: P.slashT, throwT: P.throwT, arc: s.arc ? s : null, me: s, shield: shv, aim: P.aimK || 0, move: SET.motion && state.mode === 'play' ? handMove(s, dt) : null }, dt);
 }
@@ -2231,6 +2252,7 @@ function frame(now) {
   pollGamepad(dt);
   if (wrist.held && (state.mode !== 'play' || state.paused)) wrist.release(true); // paused, or the battle is over: what was said so far goes
   if (wrist.menu && state.mode !== 'play') wrist.close();
+  document.body.classList.toggle('watchup', !!wrist.menu); // (the screen's own map gives way to the watch)
   if (wrist.face !== wristHook.was) { if (wrist.face === 'sent') Audio.tick(0.6); wristHook.was = wrist.face; }
   const simRate = state.mode === 'outro' ? 0.18 : 1;
   // (held: the showreel's next room is having its materials built, see reelShow. Only behind the title: a battle somebody plays is never held)

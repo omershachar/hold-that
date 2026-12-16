@@ -35,14 +35,15 @@ export function makeWatch() {
     sent(o) { x.strokeStyle = C.done; x.lineWidth = 24; x.lineCap = x.lineJoin = 'round'; x.beginPath(); x.moveTo(192, 132); x.lineTo(240, 180); x.lineTo(326, 82); x.stroke(); const [a, b] = o.kept ? T.kept : T.sent; say(a, 98, 266); say(b, 46, 350, C.dim); },
     word(o) { two(o.word); },
     // the rows round the chosen one, under the menu's name when it has one
-    menu(o) { const { title, items, sel } = o.menu, n = Math.min(items.length, title ? 3 : 4), top = title ? 100 : 22, h = (PH - 22 - top) / n, from = Math.max(0, Math.min(items.length - n, sel - (n >> 1))); if (title) say(title, 46, 60, C.dim);
+    menu(o) { if (o.map) { const s = Math.min(PW, PH) - 8; x.drawImage(o.map, (PW - s) / 2, 4, s, s); say(o.clock, 40, 52, C.text, PW - 44, 'right'); return; } // the map's own face: the same map as the screen's
+      const { title, items, sel } = o.menu, n = Math.min(items.length, title ? 3 : 4), top = title ? 100 : 22, h = (PH - 22 - top) / n, from = Math.max(0, Math.min(items.length - n, sel - (n >> 1))); if (title) say(title, 46, 60, C.dim);
       items.slice(from, from + n).forEach((it, i) => { const on = from + i === sel, y = top + h * (i + 0.5), tone = C[it.tone] || C.text; if (on) { x.fillStyle = tone; x.beginPath(); x.roundRect(34, y - h / 2 + 4, PW - 68, h - 8, 22); x.fill(); } say(it.mark ? `${it.label}  ${it.mark}` : it.label, 64, y + 2, on ? '#0a1116' : tone); }); },
   };
   return { group,
     // o: { face, menu, word (wrist.js's), kept (the note is saved here and not sent), clock, seconds, level (0 to 1, how loud the voice is now) }. The picture is made again only when what it shows has changed
     draw(o, now) {
       if (o.face === 'listen') { if (now >= nextBar) { nextBar = now + 60; levels.push(Math.min(1, o.level)); levels.shift(); } } else if (levels[BARS - 1] || levels[0]) levels.fill(0);
-      const key = o.face === 'listen' ? `listen ${nextBar}` : o.face === 'rest' ? `rest ${o.clock}` : o.face === 'menu' ? JSON.stringify(o.menu) : o.face === 'word' ? `word ${o.word}` : o.face; if (key === drawn) return; drawn = key;
+      const key = o.face === 'listen' ? `listen ${nextBar}` : o.face === 'rest' ? `rest ${o.clock}` : o.face === 'menu' ? (o.map ? `map ${Math.floor(now / 66)}` : JSON.stringify(o.menu)) : o.face === 'word' ? `word ${o.word}` : o.face; if (key === drawn) return; drawn = key;
       x.fillStyle = '#0a1116'; x.fillRect(0, 0, PW, PH); (FACES[o.face] || (() => two(T[o.face])))(o); tex.needsUpdate = true;
     } };
 }

@@ -1453,3 +1453,5 @@ body.touch .tunebox .tk input{min-height:40px}
 .dress-do{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:6px;margin-top:auto;padding-top:8px}
 .dress-do .primary{background:var(--ice);color:var(--ink)}
 @media (max-width:760px) and (orientation:portrait){#dress{grid-template-columns:1fr;grid-template-rows:42% 58%}.dress-side{border-left:0;border-top:1px solid var(--edge);padding:12px 14px}.dress-side h2{display:none}}
+#mapbox{transition:opacity .15s}
+body.watchup #mapbox{opacity:0}
