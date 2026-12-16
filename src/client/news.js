@@ -12,6 +12,11 @@ export const NEWS = [
     'The compass slides as you turn, with how far each gate and squad is.',
     'The orders fold to one line and open when you use them.',
     'Put the screen together your way: Settings, Screen, Layout. Three ready ones, or drag, size and hide each panel.',
+    'New suits, and a dressing room: restyle your army, a squad, one soldier or yourself.',
+    'Comic: the whole game as a printed comic, with flat colours, ink lines and dots. Turn it on in Settings, Look.',
+    'Mines. Turn them on in Modes: U lays one on what you touch, I sets yours off from anywhere.',
+    'Carrying the flag you can strike with it: slow, and it shoves.',
+    'New shots, blasts and ice, a new knife and a new grenade.',
     'Your arm no longer covers the view when you hold a wall beside you.',
   ] },
   { v: '0.32.0', date: '2026-12-15', items: [

@@ -2625,13 +2625,13 @@ $('hudLess').addEventListener('click', () => HUDED.size(-SIZE.step)); $('hudMore
 window.addEventListener('resize', applyHud); applyHud();
 function applyChosenQuality() { GFX.auto = SET.quality < 0; GFX.lowStreak = GFX.highStreak = 0; GFX.before = 0; GFX.moot = false; applyQuality(SET.quality < 0 ? AUTO_START : SET.quality, 'settings'); }
 // the rows shown (Motion is SET.motion, the motion-sickness switch). Gore, callouts, auto-catch, trim, the roll keys and the real swing are no longer shown: each keeps what is stored (or its default)
-const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sPreview', 'preview'], ['sHints', 'hints'], ['sMusicOn', 'musicOn'], ['sMapTurn', 'mapTurn'], ['sOrdersOpen', 'ordersOpen']];
+const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sComic', 'comic'], ['sPreview', 'preview'], ['sHints', 'hints'], ['sMusicOn', 'musicOn'], ['sMapTurn', 'mapTurn'], ['sOrdersOpen', 'ordersOpen']];
 $('sSens').addEventListener('input', e => { SET.sens = +e.target.value; $('sSensV').textContent = SET.sens.toFixed(1); });
 $('sPadLook').addEventListener('input', e => { SET.padLook = +e.target.value; $('sPadLookV').textContent = SET.padLook.toFixed(1); });
 $('sFov').addEventListener('input', e => { SET.fov = +e.target.value; $('sFovV').textContent = SET.fov; camera.fov = fitFov(); camera.updateProjectionMatrix(); });
 $('sMusic').addEventListener('input', e => { SET.music = +e.target.value; $('sMusicV').textContent = SET.music; Audio.applyVolumes(); });
 $('sSfx').addEventListener('input', e => { SET.sfx = +e.target.value; $('sSfxV').textContent = SET.sfx; Audio.applyVolumes(); Audio.click(); });
-for (const [id, key] of SEGS) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SET[key] = +b.dataset.v; if (key === 'preview') SET.lineHint = SET.preview; if (key === 'musicOn') Audio.applyVolumes(); if (key === 'quality') applyChosenQuality(); if (key === 'gore') setGore(SET.gore); if (key === 'swing' || key === 'rollKeys') renderKeymap(); if (key === 'diff') renderPicks(); syncSettingsUI(); Audio.click(); });
+for (const [id, key] of SEGS) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SET[key] = +b.dataset.v; if (key === 'preview') SET.lineHint = SET.preview; if (key === 'musicOn') Audio.applyVolumes(); if (key === 'quality') applyChosenQuality(); if (key === 'comic') composer.setComic(!!SET.comic); if (key === 'gore') setGore(SET.gore); if (key === 'swing' || key === 'rollKeys') renderKeymap(); if (key === 'diff') renderPicks(); syncSettingsUI(); Audio.click(); });
 /* Settings > Voice: the switch (turning it on is the one place the browser asks for the microphone, and fetches the model the first time), what it is doing,
    and a field for each order's words (saved as the keys are; empty gives the order's name back) */
 const orderWords = () => settleWords(store.get('voiceWords', {}), WORDS.set.voice.orders);
