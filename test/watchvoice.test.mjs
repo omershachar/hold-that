@@ -1,7 +1,7 @@
 // What is said to the watch is understood by its meaning: the thing named and what is wanted of it, whatever the sentence.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { things, understand, sentences } from '../src/client/watchvoice.js';
+import { things, understand, sentences, woken } from '../src/client/watchvoice.js';
 import { WORDS as WORDS_ALL } from '../src/client/words.js';
 
 const did = [], apps = on => [{ id: 'play', label: 'Play', open: () => did.push('play'), items: [{ id: 'mode-duel', label: 'Duel', run: () => did.push('duel') }, { id: 'pause', label: 'Pause', run: () => did.push('pause') }] },
@@ -28,4 +28,7 @@ test('freezing everyone, the sandbox, the rooms and the weapons are asked for in
   const hear = t => { did.length = 0; const c = understand(t, things(list, S), WORDS); if (c && c.order) return c.order.kind; if (c) c.run(); return did[0] ?? null; };
   for (const [t, want] of [['freeze everyone', 'freeze'], ['freeze', 'freeze'], ['stop time', 'freeze'], ['everybody stop', 'freeze'], ['more enemies', 'against 1'], ['less enemies please', 'against -1'], ['more friends', 'with 1'], ['gravity up', 'gravity 1'], ['take the gravity away', 'gravity -1'], ['go to the forest', 'room-forest'], ['take me to the steel cube', 'room-steel'], ['only swords', 'arms-blades'], ['give me grenades', 'nades true'], ['grenades on', 'nades true'], ['heal me', 'mend'], ['stop', 'pause']]) assert.equal(hear(t), want, t);
   const on = things([{ ...list[0], items: [row('thaw', 'Let them go')] }], S), c = t => { did.length = 0; const r = understand(t, on, WORDS); if (r) r.run(); return did[0]; }; for (const t of ['let them go', 'unfreeze', 'unfreeze everyone', 'start time']) assert.equal(c(t), 'thaw', t);
+});
+test('with no button held only what begins with its name is for the watch', () => {
+  for (const [t, want] of [['watch freeze everyone', 'freeze everyone'], ['hey watch map off', 'map off'], ['[unk] watch more enemies', 'more enemies'], ['watch', ''], ['map off', null], ['i watch the map', null], ['', null], [null, null]]) assert.equal(woken(t), want, String(t));
 });

@@ -12,9 +12,9 @@ export const raised = face => face !== 'rest';
 // talk.why(word): the menu for that). What is heard is done at the let-go, with nothing to take back: what to do is a function that gives the lines to show, or null.
 // note(): a note with both hands free: it runs until the next press
 export function makeWrist({ snap, mic, talk = null, send, quick, menu = () => null, keep = () => { }, kept = [], later, now }) {
-  const w = { face: 'rest', held: null, waiting: null, lost: [...kept], menu: null, word: null, get up() { return raised(w.face); }, get seconds() { return w.held && w.held.ear ? (now() - w.held.ear.at) / 1000 : 0; }, get free() { return !!(w.held && w.held.free); }, get talking() { return !!(w.held && w.held.talk); }, get busy() { return !!(w.held || w.waiting); } }; // busy: something said that a reload would lose (the notes not sent are kept by keep)
+  const w = { face: 'rest', held: null, waiting: null, lost: [...kept], menu: null, word: null, get up() { return raised(w.face); }, get seconds() { return w.held && w.held.ear ? (now() - w.held.ear.at) / 1000 : 0; }, get free() { return !!(w.held && w.held.free); }, get talking() { return !!(w.held && w.held.talk) || w.hears; }, hears: false, get busy() { return !!(w.held || w.waiting); } }; // busy: something said that a reload would lose (the notes not sent are kept by keep)
   let off = null, next = null; // next: a menu asked for while a note could still be taken back. It waits for the note to go
-  const show = (face, ms = 0, then = null) => { if (off) off(); off = null; w.face = face; if (face !== 'menu') w.menu = null; if (ms) off = later(ms, then || (() => { off = null; show('rest'); })); };
+  const show = (face, ms = 0, then = null) => { if (off) off(); off = null; w.face = face; w.hears = false; if (face !== 'menu') w.menu = null; if (ms) off = later(ms, then || (() => { off = null; show('rest'); })); };
   const post = report => send(report).catch(() => false).then(ok => { if (!ok) { w.lost.push(report); keep(w.lost); if (!w.held && !w.waiting && !w.menu) show('failed', WRIST.note * 2); } else { keep(w.lost); if (w.lost.length) post(w.lost.shift()); } return ok; });
   // on its way, with the time to take it back
   const leave = mine => show('sent', WRIST.undo, () => { off = null; w.waiting = null; show('rest'); post(mine.report); const m = next; next = null; if (m) w.open(m); });
@@ -33,6 +33,8 @@ export function makeWrist({ snap, mic, talk = null, send, quick, menu = () => nu
   w.back = () => { if (!w.menu) return; const b = w.menu.back; if (b) b(); else show('rest'); };
   w.say = (lines, ms = WRIST.note) => { if (w.held || w.waiting) return; w.word = lines; show('word', ms); };
 
+  // called by name with no button: it comes up and listens, and goes down when what was said is over
+  w.hear = on => { if (on) { if (w.held || w.waiting || w.menu || w.hears) return; show('listen'); w.hears = true; } else if (w.hears) { w.hears = false; if (w.face === 'listen') show('rest'); } };
   w.note = () => { w.press(); if (w.held) w.held.free = true; };
   w.press = (say = false) => {
     if (w.held) { if (w.held.free) w.release(false, true); return; }
