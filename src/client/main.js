@@ -1108,16 +1108,18 @@ async function talkOpen() {
   return { stop: async () => { await letGo(); return heardIt(); }, drop: talkDrop };
 }
 // what is being said, as it is said, and what it would do: { words, name, mark } for the watch's face, made again only when the words change
+// (an order means something only to soldiers in a battle)
+const heard = t => { const c = t ? understand(t, said, orderWords()) : null; return c && c.order && state.mode !== 'play' ? null : c; };
 const LIVE = { t: null, o: null };
 function liveWords() {
-  if (VOICE.live === LIVE.t) return LIVE.o; LIVE.t = VOICE.live; const c = LIVE.t ? understand(LIVE.t, said, orderWords()) : null, o = c && c.order;
+  if (VOICE.live === LIVE.t) return LIVE.o; LIVE.t = VOICE.live; const c = heard(LIVE.t), o = c && c.order;
   const app = o ? 'orders' : c && c.app; return LIVE.o = { icon: c ? iconOf(o ? o.kind : c.id || c.app, app) : null, color: HUE[app], words: LIVE.t, name: o ? WORDS.set.voice.orders[o.kind] : c ? (c.thing.it ? c.thing.it.label : WORDS.watch.apps[c.app]) : '', mark: o ? (o.which == null ? '' : WORDS.watch.squad({ n: o.which })) : c && typeof c.v === 'boolean' ? WORDS.watch.apps[c.v ? 'on' : 'off'] : c && c.v ? (c.v > 0 ? '+' : '\u2212') : '' };
 }
 // gives what to do about what was heard
 function heardIt() {
-  const c = understand(VOICE.raw, said, orderWords()), t = VOICE.heard, order = c && c.order;
-  if (order && state.mode === 'play') return () => { voiceOrder(order); return Object.assign([WORDS.set.voice.orders[order.kind], order.which == null ? '' : WORDS.watch.squad({ n: order.which })], { icon: iconOf(order.kind), color: HUE.orders }); };
-  if (!c || order) return () => { Audio.tick(0.2); return Object.assign(t ? [WORDS.watch.miss, t] : [...WORDS.watch.quiet], { ok: false, icon: iconOf('tell') }); };
+  const c = heard(VOICE.raw), t = VOICE.heard, order = c && c.order;
+  if (order) return () => { voiceOrder(order); return Object.assign([WORDS.set.voice.orders[order.kind], order.which == null ? '' : WORDS.watch.squad({ n: order.which })], { icon: iconOf(order.kind), color: HUE.orders }); };
+  if (!c) return () => { Audio.tick(0.2); return Object.assign(t ? [WORDS.watch.miss, t] : [...WORDS.watch.quiet], { ok: false, icon: iconOf('tell') }); };
   return () => { Audio.click(); const was = c.id && watchApps.row(c.app, c.id), opens = !c.id || (c.v == null && was && (was.turn || was.nudge)); c.run(); if (opens) return null; const it = watchApps.row(c.app, c.id) || was; return Object.assign([it.label, it.mark && (it.turn || it.nudge) ? it.mark : ''], { icon: iconOf(c.id, c.app), color: HUE[c.app] }); };
 }
 // it cannot hear: the one press that lets it, which fetches the words once and asks for the microphone, so a battle of your own stands still meanwhile

@@ -28,7 +28,7 @@ export function makeWatch() {
   let onGlass = false, stale = false; const r = R - 0.009, corners = [[-r, r], [r, r], [r, -r], [-r, -r]].map(([a, b]) => new THREE.Vector3(a, b, 0)), _c = new THREE.Vector3();
   return { group, canvas: lit.canvas, radius: r, get onGlass() { return onGlass; }, set onGlass(v) { if (v === onGlass) return; onGlass = v; screen.visible = !v; if (!v && stale) { tex.needsUpdate = true; stale = false; } },
     // the dial's four corners as the camera sees them, in its own -1 to 1
-    corners: camera => { screen.updateWorldMatrix(true, false); return corners.map(p => { _c.copy(p).applyMatrix4(screen.matrixWorld).project(camera); return [_c.x, _c.y]; }); },
+    corners: camera => { screen.updateWorldMatrix(true, false); return corners.map(p => { _c.copy(p).applyMatrix4(screen.matrixWorld).project(camera); return [_c.x, _c.y, _c.z]; }); },
     draw(o, now) { if (lit.draw(o, now)) { if (onGlass) stale = true; else tex.needsUpdate = true; } } };
 }
 
