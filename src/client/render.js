@@ -1073,7 +1073,7 @@ export const wristWatch = makeWatch(); vmLeft.add(wristWatch.group);
 const WATCH_UP = { p: V3(-0.215, -0.165, -0.36), along: V3(0.97, 0.2, -0.12), out: V3(0.28, 0.2, 1), secs: 0.26, sleeve: 3.2, dip: -1.25 }, vmWatchQ = new THREE.Quaternion(), vmWatchP = V3(), vmWatchWas = { on: false, p: V3(), q: new THREE.Quaternion(), s: 1, z: 0.2 }; let vmWatchK = 0;
 { const z = WATCH_UP.along.clone().normalize().negate(), y = WATCH_UP.out.clone(); y.addScaledVector(z, -y.dot(z)).normalize(); vmWatchQ.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V3().crossVectors(y, z), y, z));
   vmWatchP.set(0, WATCH_AT.y, WATCH_AT.z).multiplyScalar(0.75).applyQuaternion(vmWatchQ).negate().add(WATCH_UP.p); }
-export const watchUp = () => vmWatchK;
+export const watchUp = () => vmWatchK, vmLeftShown = () => vmLeft.visible && viewModel.visible;
 const VM_BLADE = V3(0.75, -0.15, 0); // held point up and forward, so it reads as a blade and not a sliver
 const VM_BLADE_LONG = V3(0.55, 0.35, 0.5); // the same with gravity, where it is the sword's whole length: turned out and its flat a little to you, so it rises up the left of the view and never over the crosshair
 const vmBlade = vmSword(vmLeft); vmBlade.rotation.set(VM_BLADE.x, VM_BLADE.y, VM_BLADE.z);
