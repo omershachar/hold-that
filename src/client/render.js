@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { L, H, HX, HY, R, EYE, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize, ARC, GRAV } from '../sim/constants.js';
+import { L, H, HX, HY, R, EYE, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize, ARC, GRAV, isArenaRoom } from '../sim/constants.js';
 import { pilotParts, pilotMaterials, scarfWind, streakOf, gasLeft, rangeMark, PILOT, SUIT as PILOT_SUIT } from './pilot.js';
 import { bladePoseAt, swordOf, LAB, GRENADE, HOLD, AMMO, MINE, changeAt, changePlan, magThrow } from '../sim/index.js';
 import { armed as mineArmed } from '../sim/mine.js';
@@ -656,13 +656,14 @@ function wildsShades(list, ground) {
 let opMap = false; // a weightless room a player can pick: its soldiers wear the operator's kit (opLook)
 export function setRoom(map, beads = null) {
   opMap = opRoom(map);
-  const blocky = map === 'wilds' || map === 'deepwood', on = map !== 'steel' && map !== 'dojo' && map !== 'forest' && map !== 'lab' && !blocky, k = ROOM_LOOK[map === 'hull' ? 'hull' : on ? 'sphere' : blocky ? 'forest' : map]; setRoomSize(map); hullOn = map === 'hull'; dojoOn = map === 'dojo'; forestOn = map === 'forest'; wildsOn = blocky; labOn = map === 'lab'; const grav = forestOn || wildsOn || labOn; // (the deepwood is drawn as the wilds are)
+  const rm = isArenaRoom(map) ? 'steel' : map; // (an arena is the Steel Cube's room drawn to its size: the same walls, gates and light, its own boxes)
+  const blocky = rm === 'wilds' || rm === 'deepwood', on = rm !== 'steel' && rm !== 'dojo' && rm !== 'forest' && rm !== 'lab' && !blocky, k = ROOM_LOOK[rm === 'hull' ? 'hull' : on ? 'sphere' : blocky ? 'forest' : rm]; setRoomSize(map); hullOn = map === 'hull'; dojoOn = map === 'dojo'; forestOn = map === 'forest'; wildsOn = blocky; labOn = map === 'lab'; const grav = forestOn || wildsOn || labOn; // (the deepwood is drawn as the wilds are)
   if (forestOn && !forestRoom) forestRoom = buildForest(); if (forestRoom) forestRoom.visible = forestOn; scene.fog = forestOn ? forestFog : wildsOn ? wildsFog : null;
   if (wildsOn && !wildsRoom) wildsRoom = buildWildsRoom(); if (wildsRoom) wildsRoom.visible = wildsOn; if (labOn && !labRoom) labRoom = buildLab(); if (labRoom) labRoom.visible = labOn;
   if (!wildsOn && camera.far !== 900) { camera.far = 900; camera.updateProjectionMatrix(); } // (the wilds move it with their fog: wildsTick)
   for (const r of Object.values(roundRooms)) r.group.visible = false;
   round = null; if (on) { round = roundRooms[map] || (roundRooms[map] = buildSphereRoom(scene, hullOn)); round.group.visible = true; round.setBeads(beads); }
-  steelRoom.visible = map === 'steel'; if (dojoOn && !dojoRoom) dojoRoom = buildDojo(); if (dojoRoom) dojoRoom.visible = dojoOn;
+  steelRoom.visible = rm === 'steel'; steelRoom.scale.set(HX / 60, HY / 60, H / 60); if (dojoOn && !dojoRoom) dojoRoom = buildDojo(); if (dojoRoom) dojoRoom.visible = dojoOn;
   starMesh.material = dojoOn ? dojoStarMat : starMat; setInk(dojoOn || grav); pMat.uniforms.uSoft.value = labOn ? 1 : 0; fx.ink.soft = labOn;
   scene.background.setHex(k.bg); ambient.color.setHex(k.ambient[0]); ambient.intensity = k.ambient[1]; sun.color.setHex(k.sun[0]); sun.intensity = k.sun[1]; sun2.color.setHex(k.sun2[0]); sun2.intensity = k.sun2[1]; hemi.intensity = k.hemi;
   hemi.position.set(0, grav ? 1 : 0, grav ? 0 : 1); tintRooms(); // (a room with gravity is lit from its sky; the others along their axis, gate to gate)

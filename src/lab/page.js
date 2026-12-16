@@ -20,7 +20,7 @@ export function mountLab(root, start = {}) {
   root.innerHTML = `
   <form class="setup">
     <label>Battle<select name="battle">${opts(BATTLES, start.battle ?? '0')}</select></label>
-    <label>Room<select name="map">${opts(Object.entries(sim.MAPS), start.map ?? 'sphere')}</select></label>
+    <label>Room<select name="map">${opts([...Object.entries(sim.MAPS), ...Object.keys(sim.ARENAS).map(id => [id, sim.ARENAS[id].name + ' (arena, not offered yet)'])], start.map ?? 'sphere')}</select></label>
     <div class="side s0" role="group" aria-label="Teal side"><b>Teal side</b><span><select name="level0" aria-label="Teal level">${opts(levels, '1')}</select><select name="style0" aria-label="Teal style">${opts(styles, 'line')}</select></span></div>
     <div class="side s1" role="group" aria-label="Pink side"><b>Pink side</b><span><select name="level1" aria-label="Pink level">${opts(levels, '1')}</select><select name="style1" aria-label="Pink style">${opts(styles, 'own')}</select></span></div>
     <label>Battle number<input name="seed" type="number" min="1" max="999999" value="${start.seed ?? 500}"></label>
