@@ -32,3 +32,10 @@ test('freezing everyone, the sandbox, the rooms and the weapons are asked for in
 test('with no button held only what begins with its name is for the watch', () => {
   for (const [t, want] of [['watch freeze everyone', 'freeze everyone'], ['hey watch map off', 'map off'], ['[unk] watch more enemies', 'more enemies'], ['watch', ''], ['map off', null], ['i watch the map', null], ['', null], [null, null]]) assert.equal(woken(t), want, String(t));
 });
+test('friends: the ring is opened, a room is made and left by voice, "more friends" is still men beside you, and nobody\'s name is something to say', () => {
+  const S = WORDS_ALL.watch.say, A = WORDS_ALL.watch.apps, row = (id, label, o = {}) => ({ id, label, run: () => did.push(id), ...o });
+  const list = [{ id: 'friends', label: A.friends, open: () => did.push('ring'), items: [row('r-ABCD', 'Freeze', { mute: true }), row('newroom', A.newroom), row('begin', A.begin), row('out', A.out)] }, { id: 'sand', label: A.sand, open() { }, items: [row('with', A.with, { nudge: d => did.push(`with ${d}`) })] }];
+  const th = things(list, S), hear = t => { did.length = 0; const c = understand(t, th, WORDS); if (c && c.run) c.run(); return did[0] ?? null; };
+  for (const [t, want] of [['friends', 'ring'], ['open friends', 'ring'], ['more friends', 'with 1'], ['open a room', 'newroom'], ['make a new room', 'newroom'], ['leave the room', 'out'], ['freeze', null]]) assert.equal(hear(t), want, t);
+  assert.ok(!sentences(th).some(s => /freeze/.test(s)));
+});

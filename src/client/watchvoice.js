@@ -1,6 +1,6 @@
 // What is said to the watch, understood by its meaning and not by an exact sentence: the thing named and what is wanted of it ("take the map away", "map off", "hide the map please" are one). The things are the
 // watch's own lists, so a row added to an app is understood the same day. No DOM and no sound here. The wheel is held to talk, so what is heard is meant for the watch: a word or two lost still does what is left.
-// A row: { id, label, run, and one of: turn(v) with on, how it stands (a switch), nudge(d) (a step up or down) }
+// A row: { id, label, run, mute (its name is somebody's, or a code: not a thing to say), and one of: turn(v) with on, how it stands (a switch), nudge(d) (a step up or down) }
 import { ORDER_KINDS, SQUAD_WORDS, plain } from './voicewords.js';
 
 const set = s => new Set(s.split(' '));
@@ -17,7 +17,7 @@ export function things(apps, ways = {}) {
   const names = (id, label) => [label, ...(ways[id] || [])].map(core).filter(n => n.length);
   // (an app of one thing that is done at once, freezing everyone, is that thing)
   return [...apps.filter(a => !(a.items.length === 1 && !a.items[0].turn && !a.items[0].nudge)).map(a => ({ app: a.id, id: null, kind: 'app', names: names('app-' + a.id, a.label), open: () => a.open() })),
-    ...apps.flatMap(a => a.items.map((it, at) => ({ app: a.id, id: it.id, kind: it.turn ? 'switch' : it.nudge ? 'step' : a.id === 'play' && it.id.startsWith('mode-') ? 'mode' : a.id === 'go' ? 'go' : 'do', names: names(it.id, it.label), it, at, open: () => a.open(at) })))];
+    ...apps.flatMap(a => a.items.map((it, at) => it.mute ? null : ({ app: a.id, id: it.id, kind: it.turn ? 'switch' : it.nudge ? 'step' : a.id === 'play' && it.id.startsWith('mode-') ? 'mode' : a.id === 'go' ? 'go' : 'do', names: names(it.id, it.label), it, at, open: () => a.open(at) })).filter(Boolean))];
 }
 // where a name stands in what was said: all its words in their order, next to each other
 const within = (said, name) => { for (let i = 0; i + name.length <= said.length; i++) if (name.every((w, k) => said[i + k] === w)) return i; return -1; };

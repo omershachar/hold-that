@@ -21,6 +21,8 @@ export const ICONS = {
   'room-lab': { d: 'M20.500 3.500L9 15M6 12.500l5.500 5.500M8.700 15.300L4 20M20.500 3.500l-1 4L10.500 16.500M20.500 3.500l-4 1L7.500 13.500' }, 'room-dojo': { d: 'M2.500 6c6 2 13 2 19 0M4.500 10.500h15M7 7.300V21M17 7.300V21' },
   'arms-standard': { d: 'M21 13L9 21.500M8 18.500l3 3.500', f: 'M2 3.500h12l.8-1.200h2.600V6H14l-.8 1.200h-2.800L9.200 12H5.600l1.200-4.800H2z' }, 'arms-guns': { f: 'M2.500 7h15l1-1.500h3V10H17l-1 1.500h-3.500L11 18H6.600l1.600-6.500H2.500z' }, 'arms-blades': { d: 'M20.500 3.500L9 15M6 12.500l5.500 5.500M8.700 15.300L4 20M20.500 3.500l-1 4L10.500 16.500M20.500 3.500l-4 1L7.500 13.500' },
   'arms-sniper': { d: 'M1.500 12.500H15M8.500 8.200h6M11.500 8.200v3', f: 'M13 11h5.500l4 2.800v3.700h-2.800L17 14.800h-1.500l-.8 3h-2.200l.6-3z' }, 'arms-grenadier': { d: 'M16 14.500v-2h3.500v2', f: 'M2 3.500h12l.8-1.200h2.600V6H14l-.8 1.200h-2.800L9.200 12H5.600l1.200-4.800H2zM17.700 14.500a3.600 3.900 0 1 0 .01 0z' }, 'arms-all': { d: 'M21 9L4 21.500M4 18l2.500 3.500M19 15v-1.500h2.500V15', f: 'M2 3.500h12l.8-1.200h2.600V6H14l-.8 1.200h-2.800L9.200 12H5.600l1.200-4.800H2zM18.500 15a3.200 3.400 0 1 0 .01 0z' }, 'arms-mixed': { d: 'M3 7h4c5 0 5 10 10 10h3.500M3 17h4c1.800 0 3-1.300 4-3M13.500 9.500c1-1.500 2-2.500 3.500-2.500h3.500M18 4l3 3-3 3M18 14l3 3-3 3' },
+  // friends: rooms on a server
+  friends: { d: 'M2.500 21.500h19', f: `${man(7.2, 6, 1.5)}${man(16.8, 6, 1.5)}` }, newroom: { d: 'M13 3.500H4.500v17H13M9.500 12v.01M17.500 8v8M13.500 12h8' }, code: { d: 'M8 8a4.500 4.500 0 1 0 0 9a4.500 4.500 0 0 0 0-9zM12.500 12.500h9M18 12.500v4M21.500 12.500v3' }, begin: { f: 'M7 4.500v15l12.500-7.500z' }, 'side-0': { f: man(12, 5, 1.7) }, 'side-1': { f: man(12, 5, 1.7) }, out: { d: 'M13.500 4H5v16h8.500M9.500 12H21M17 7.800l4.200 4.200-4.200 4.200' },
   // orders
   follow: { f: `${man(17, 5, 1.15)}${man(8.5, 7.5, 0.85)}${man(3.6, 9.5, 0.65)}` }, hold: { d: 'M12 2.8l5.6 9.2L12 21.2 6.4 12zM6.4 12h11.2M2.5 7V3.5H6M21.5 7V3.5H18M2.5 17v3.5H6M21.5 17v3.5H18' }, gate: { d: 'M13 3h8v18h-8M2.5 12h12M10.5 7.5L15 12l-4.5 4.5' },
   spread: { d: 'M9.5 9.5L4 4M4 8V4h4M14.5 9.5L20 4M16 4h4v4M9.5 14.5L4 20M4 16v4h4M14.5 14.5L20 20M20 16v4h-4' }, lock: { d: 'M12 5.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13zM12 2v5M12 17v5M2 12h5M17 12h5', f: dot(12, 12, 1.6) },
@@ -48,5 +50,5 @@ export const ICONS = {
 };
 ICONS.note = ICONS.tell; ICONS.on = ICONS.tell; ICONS.ok = ICONS['<'];
 // a colour an app: what belongs to it wears it, on the ring, in the middle and while you talk
-export const HUE = { map: '#9fe3ff', freeze: '#c8f1ff', room: '#8fb4ff', sand: '#f0d08a', kit: '#a5e27f', orders: '#5fb4ff', play: '#ff9a4d', go: '#d9e4ea', screen: '#5fe0c0', look: '#d79bff', sound: '#ffd45c', tell: '#ff6b5e', arrange: '#9fb0ba' };
+export const HUE = { map: '#9fe3ff', freeze: '#c8f1ff', room: '#8fb4ff', sand: '#f0d08a', kit: '#a5e27f', orders: '#5fb4ff', play: '#ff9a4d', friends: '#ff9fc6', go: '#d9e4ea', screen: '#5fe0c0', look: '#d79bff', sound: '#ffd45c', tell: '#ff6b5e', arrange: '#9fb0ba' };
 export const iconOf = (id, app) => ICONS[id] || ICONS[app] || ICONS.go;
