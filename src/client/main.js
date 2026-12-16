@@ -61,7 +61,7 @@ import { Audio, Music } from './audio.js';
 import {
   canvas, renderer, camera, composer, QUALITY, GFX, applyQuality, setRoom, setStars, setGateColor, setCornerLit, addBeam, addRifleBeam, RIFLE_BEAM, setStarMark, warmScene, addBurst, fx, vmFlare, renderGrenades, beams, emit, ICE, frostBurst, addImpact, setHurtLook,
   updateFx, vmGun, vmLamp, kneeMat, knees, kneeShins, FROZEN_COLOR, renderSoldiers, showPreview, resize, render, clearFx,
-  drawnBlade, UNSEEN, scene, renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, mover, wristWatch, watchUp, vmLeftShown, swayViewModel, vmSleeveMat, viewModel, renderLines, renderAimMark, WHIP_GLOW, setArcAlpha, slashFlash, speedFx, renderGiants, giantEvent, renderBlood, bleed, gush, setGore, flingFrom,
+  drawnBlade, UNSEEN, scene, renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, mover, wristWatch, watchUp, vmLeftShown, dialOnGlass, swayViewModel, vmSleeveMat, viewModel, renderLines, renderAimMark, WHIP_GLOW, setArcAlpha, slashFlash, speedFx, renderGiants, giantEvent, renderBlood, bleed, gush, setGore, flingFrom,
 } from './render.js';
 import { placeCrates } from './cratedraw.js';
 import { armsState } from './cratepick.js';
@@ -1171,6 +1171,7 @@ const watchApps = (() => {
 MW = menuWatch({ can: () => MENUS.includes(state.mode) && !bindingAction && !state.watching, rest: () => state.mode === 'title' && bootDrawn, wrist, open: () => { Audio.init(); Audio.tick(0.5); watchApps.home(); },
   pick: () => { Audio.click(); watchPick(); }, hover: i => { if (wrist.at(i)) Audio.tick(0.2); }, turn: d => { wrist.turn(d); Audio.tick(0.3); } });
 window.addEventListener('wheel', e => { if (!MW.up) return; e.preventDefault(); e.stopPropagation(); MW.still(); watchWheel(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY); }, { passive: false, capture: true });
+$('wristdial').append(wristWatch.canvas);
 const armUp = () => wrist.up && !MW.up;
 // Tell us, from anywhere: it listens at once and the next press sends it, with the picture. With no microphone allowed yet it is the form, where the browser may ask and where words can be typed
 async function tellNow() { if (!tellOn()) { wrist.say(WORDS.watch.failed); return; } const menu = state.mode !== 'play'; if ((await hearing()) !== 'granted') { tellUs(); return; } if (menu) MW.show(); wrist.note(); }
@@ -2385,7 +2386,7 @@ function frameBody(now) {
   if (state.mode === 'play') startGuns(); // (once: the gun models, if the title's battle never came in)
   if (drawHook && world && !skip) drawHook(world); // a tool's own hook, just before the picture is drawn
   // (asked again here: the cut is made further up in this very frame, and its first picture is the one that must wait)
-  if (!skip && bootDrawn && !(REEL.hold && state.attract && state.mode !== 'play') && !(performance.now() < FX.holdUntil)) { const rt0 = performance.now(); if (FR && FR.timer) FR.timer.begin(); frameDrew = true; render(); if (FR && FR.timer) FR.timer.end(); if (CLIP.rec) clipFrame(); const rms = +(performance.now() - rt0).toFixed(1); if (REEL.timing) { REEL.timing.drawMs = rms; REEL.timing.programs[2] = renderer.info.programs ? renderer.info.programs.length : 0; REEL.timing = null; } if (!titleShown) { const B = REEL.times.boot; if (!titleFrames) { B.draw1Ms = rms; B.draw1At = +rt0.toFixed(0); } else { B.draw2Ms = rms; B.litAt = +performance.now().toFixed(0); startGuns(); B.programs = renderer.info.programs ? renderer.info.programs.length : 0; } if (++titleFrames >= 2) { titleShown = true; $('title').classList.add('lit'); $('title').classList.remove('now'); } } } // a hold (a giant cut down): the last picture stays up while everything else runs on
+  if (!skip && bootDrawn && !(REEL.hold && state.attract && state.mode !== 'play') && !(performance.now() < FX.holdUntil)) { const rt0 = performance.now(); if (FR && FR.timer) FR.timer.begin(); frameDrew = true; render(); dialOnGlass($('wristdial')); if (FR && FR.timer) FR.timer.end(); if (CLIP.rec) clipFrame(); const rms = +(performance.now() - rt0).toFixed(1); if (REEL.timing) { REEL.timing.drawMs = rms; REEL.timing.programs[2] = renderer.info.programs ? renderer.info.programs.length : 0; REEL.timing = null; } if (!titleShown) { const B = REEL.times.boot; if (!titleFrames) { B.draw1Ms = rms; B.draw1At = +rt0.toFixed(0); } else { B.draw2Ms = rms; B.litAt = +performance.now().toFixed(0); startGuns(); B.programs = renderer.info.programs ? renderer.info.programs.length : 0; } if (++titleFrames >= 2) { titleShown = true; $('title').classList.add('lit'); $('title').classList.remove('now'); } } } // a hold (a giant cut down): the last picture stays up while everything else runs on
   if (FR) { FR.mark('draw'); FR.end(state.mode === 'play' && !state.paused && !manual); }
 }
 // the first picture is drawn: the title's logo and menu come in with it. Play is lit again, because a button not yet shown could not take the light when the title was set up

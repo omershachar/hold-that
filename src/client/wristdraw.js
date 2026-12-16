@@ -24,7 +24,12 @@ export function makeWatch() {
   group.add(new THREE.Mesh(body, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35, emissive: 0x0c0f11, side: THREE.DoubleSide })), face);
   const lit = makeScreen(), tex = new THREE.CanvasTexture(lit.canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
   const screen = new THREE.Mesh(new THREE.CircleGeometry(R - 0.009, 48), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); screen.position.z = 0.0062; face.applyMatrix4(turn); face.add(screen);
-  return { group, draw(o, now) { if (lit.draw(o, now)) tex.needsUpdate = true; } };
+  // onGlass: the dial is being shown by the page itself, sharp, over the picture (render.js dialOnGlass): its place on the arm is dark meanwhile and nothing is sent to the GPU
+  let onGlass = false, stale = false; const r = R - 0.009, corners = [[-r, r], [r, r], [r, -r], [-r, -r]].map(([a, b]) => new THREE.Vector3(a, b, 0)), _c = new THREE.Vector3();
+  return { group, canvas: lit.canvas, radius: r, get onGlass() { return onGlass; }, set onGlass(v) { if (v === onGlass) return; onGlass = v; screen.visible = !v; if (!v && stale) { tex.needsUpdate = true; stale = false; } },
+    // the dial's four corners as the camera sees them, in its own -1 to 1
+    corners: camera => { screen.updateWorldMatrix(true, false); return corners.map(p => { _c.copy(p).applyMatrix4(screen.matrixWorld).project(camera); return [_c.x, _c.y]; }); },
+    draw(o, now) { if (lit.draw(o, now)) { if (onGlass) stale = true; else tex.needsUpdate = true; } } };
 }
 
 // the lit dial alone, on a canvas
