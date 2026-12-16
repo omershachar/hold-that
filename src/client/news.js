@@ -3,6 +3,11 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.35.0', date: '2026-12-16', items: [
+    'The watch does more. Tap the mouse wheel: the map is on your wrist, the wheel goes through its apps, a click picks.',
+    'Give orders, change the game, the look and the sound from the watch, with the battle still going on.',
+    'Arrange puts its apps in your order, or hides the ones you do not use.',
+  ] },
   { v: '0.34.0', date: '2026-12-16', items: [
     'Hold the right button to aim down the rifle\'s sights. A quick tap still draws the blade and cuts.',
     'Weapons move in your hands: one goes down, the next comes up and settles. A shot cuts the draw short.',
