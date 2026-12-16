@@ -23,7 +23,7 @@ test('the voice orders licence names the recogniser and its model and holds the 
 test('every font the page imports has its licence in public/licenses, and nothing else is there', () => {
   const main = read('src/client/main.js');
   for (const pkg of new Set([...main.matchAll(/^import '@fontsource\/([^/']+)/gm)].map(m => m[1]))) assert.ok(SHIPPED[`${pkg}.txt`], `@fontsource/${pkg} is imported but its licence is not shipped`);
-  assert.deepEqual(fs.readdirSync(new URL('../public/licenses', import.meta.url)).sort(), [...Object.keys(SHIPPED), 'guns.txt', 'vosk.txt'].sort());
+  assert.deepEqual(fs.readdirSync(new URL('../public/licenses', import.meta.url)).sort(), [...Object.keys(SHIPPED), 'guns.txt', 'particles.txt', 'vosk.txt'].sort());
 });
 
 test('the gun models say whose they are and that they are in the public domain', () => {
