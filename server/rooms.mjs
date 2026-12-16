@@ -9,6 +9,7 @@ import { PROTOCOL, SNAP_EVERY, MAX_MESSAGE, ROOM_SIDE_LIMIT, ROOM_WATCH_LIMIT, c
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O: codes are read aloud
 const IDLE_CMD_MS = 750;     // a seat that sends nothing this long stops moving (its last command is not repeated forever)
 const EMPTY_ROOM_MS = 60_000, OVER_ROOM_MS = 120_000;
+const LOBBY_IDLE_MS = 20 * 60_000; // a lobby nobody has done anything in (no join, side, setting or start) this long is closed: one script could otherwise hold every room with a connection that only answers pings
 const CREATE_COOLDOWN_MS = 2000; // per connection
 const RATE = { burst: 240, perSec: 120 }; // messages per client: a token bucket
 // all a watcher can say. Anything else is dropped before a handler sees it, whatever seat the same connection once had
@@ -28,13 +29,15 @@ const sideLimit = b => b === 'duel' ? 1 : ROOM_SIDE_LIMIT;
 // sizes asked for by a client: two whole numbers, clamped, or none at all. A null is a side left on Auto
 const cleanTeam = t => Array.isArray(t) && t.length === 2 && t.every(n => n === null || Number.isInteger(n)) && t.some(n => n !== null) ? t.map(n => n === null ? null : Math.max(1, Math.min(40, n))) : null;
 
-export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = [], version = '0.0.0', log = () => { } } = {}) {
-  const rooms = new Map(), clients = new Set();
+// maxClientsPerIp, maxRoomsPerIp: what one address may hold. Generous, since friends behind one router or one tunnel share an address
+export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp = 24, maxRoomsPerIp = 6, allowedOrigins = [], version = '0.0.0', log = () => { } } = {}) {
+  const rooms = new Map(), clients = new Set(), clientsByIp = new Map(), roomsByIp = new Map();
+  const bump = (m, ip, d) => { const n = (m.get(ip) || 0) + d; if (n > 0) m.set(ip, n); else m.delete(ip); };
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE, perMessageDeflate: { threshold: 1024 } });
   // what the host's status page reads (GET /api/status), counted since the server started and kept in memory only. On the
   // paths that run every tick or every message these are additions to numbers that exist already: nothing is allocated
   const S = { started: Date.now(), roomsOpened: 0, roomsPeak: 0, battlesStarted: 0, battlesFinished: 0, roomCrashes: 0, clientsTotal: 0, clientsPeak: 0, offPageTotal: 0, watchersPeak: 0,
-    msgsIn: 0, bytesIn: 0, msgsOut: 0, bytesOut: 0, snapshots: 0, snapshotsSkipped: 0, rateLimited: 0, refusedOrigin: 0, refusedFull: 0, steps: 0, busyMs: 0, busyMaxMs: 0 };
+    msgsIn: 0, bytesIn: 0, msgsOut: 0, bytesOut: 0, snapshots: 0, snapshotsSkipped: 0, rateLimited: 0, refusedOrigin: 0, refusedFull: 0, refusedIp: 0, lobbiesExpired: 0, steps: 0, busyMs: 0, busyMaxMs: 0 };
   // the busiest moment of each minute for clients and rooms, and the bytes sent in it. ring.i is the minute being filled
   const ring = { i: 0, filled: 1, next: S.started + RING_MS, clients: new Float64Array(RING), rooms: new Float64Array(RING), bytesOut: new Float64Array(RING) };
   function turnRing(wall) { for (let k = 0; wall >= ring.next && k < RING; k++) { ring.i = (ring.i + 1) % RING; ring.filled = Math.min(RING, ring.filled + 1); ring.clients[ring.i] = clients.size; ring.rooms[ring.i] = rooms.size; ring.bytesOut[ring.i] = 0; ring.next += RING_MS; } if (wall >= ring.next) ring.next = wall + RING_MS; }
@@ -76,7 +79,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
 
   // a room goes, and anyone still watching it is told. Nobody else is in it by now
   function closeRoom(r, msg) {
-    rooms.delete(r.code);
+    if (rooms.delete(r.code) && r.ip) bump(roomsByIp, r.ip, -1);
     for (const c of r.watchers) { c.room = null; c.watching = false; send(c.ws, { t: 'gone', msg }); }
     r.watchers.clear();
     for (const p of r.players) if (p.client.room === r) p.client.room = null; // an over room's players kept it, and its world, alive for as long as they stayed connected
@@ -159,10 +162,11 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
     create(c, m) {
       const t = performance.now(); if (c.lastCreate != null && t - c.lastCreate < CREATE_COOLDOWN_MS) return send(c.ws, { t: 'error', msg: 'Wait a moment before making another room.' });
       if (rooms.size >= maxRooms) return send(c.ws, { t: 'error', msg: 'The server is full: no more rooms right now.' });
+      if ((roomsByIp.get(c.ip) || 0) >= maxRoomsPerIp) { S.refusedIp++; return send(c.ws, { t: 'error', msg: 'Too many rooms are open from your connection. Close one first.' }); }
       const battle = validBattle(m.battle) ? m.battle : 'versus', diff = [0, 1, 2].includes(m.diff) ? m.diff : 1;
       c.lastCreate = t; leave(c, 'switched');
-      const r = { code: newCode(), config: { battle, diff, map: typeof m.map === 'string' && Object.hasOwn(MAPS, m.map) ? m.map : DEFAULT_MAP, arms: typeof m.arms === 'string' && Object.hasOwn(LOADOUTS, m.arms) ? m.arms : DEFAULT_ARMS, lines: m.lines === 'endless' ? 'endless' : m.lines !== false, swing: m.swing === true, team: cleanTeam(m.team), botRespawn: cleanBotRespawn(m.botRespawn), grenades: m.grenades === true, mines: m.mines === true, ...(Number.isInteger(m.ammo) && m.ammo >= 0 && m.ammo <= AMMO.most ? { ammo: m.ammo } : {}) }, public: m.public !== false, state: 'lobby', host: c, players: [], watchers: new Set(), world: null, pending: [], emptySince: null };
-      rooms.set(r.code, r); S.roomsOpened++; if (rooms.size > S.roomsPeak) S.roomsPeak = rooms.size; if (rooms.size > ring.rooms[ring.i]) ring.rooms[ring.i] = rooms.size;
+      const r = { code: newCode(), config: { battle, diff, map: typeof m.map === 'string' && Object.hasOwn(MAPS, m.map) ? m.map : DEFAULT_MAP, arms: typeof m.arms === 'string' && Object.hasOwn(LOADOUTS, m.arms) ? m.arms : DEFAULT_ARMS, lines: m.lines === 'endless' ? 'endless' : m.lines !== false, swing: m.swing === true, team: cleanTeam(m.team), botRespawn: cleanBotRespawn(m.botRespawn), grenades: m.grenades === true, mines: m.mines === true, ...(Number.isInteger(m.ammo) && m.ammo >= 0 && m.ammo <= AMMO.most ? { ammo: m.ammo } : {}) }, public: m.public !== false, state: 'lobby', host: c, players: [], watchers: new Set(), world: null, pending: [], emptySince: null, ip: c.ip, activeAt: Date.now() };
+      rooms.set(r.code, r); bump(roomsByIp, c.ip, 1); S.roomsOpened++; if (rooms.size > S.roomsPeak) S.roomsPeak = rooms.size; if (rooms.size > ring.rooms[ring.i]) ring.rooms[ring.i] = rooms.size;
       handlers.join(c, { code: r.code });
     },
     join(c, m) {
@@ -231,12 +235,12 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
     ping(c, m) { send(c.ws, { t: 'pong', t0: m.t0 }); },
   };
 
-  wss.on('connection', (ws, req) => {
-    const c = { id: crypto.randomUUID().slice(0, 8), token: null, name: 'Recruit', ws, room: null, watching: false, tokens: RATE.burst, last: performance.now(), page: !!req.headers.origin }; // a browser page always names its origin; an agent or a script has none to name
+  wss.on('connection', (ws, req, ip = '?') => {
+    const c = { ip, id: crypto.randomUUID().slice(0, 8), token: null, name: 'Recruit', ws, room: null, watching: false, tokens: RATE.burst, last: performance.now(), page: !!req.headers.origin }; // a browser page always names its origin; an agent or a script has none to name
     // a client may bring back the token it was given before, to reclaim its seat after a dropped connection
     try { const t = new URL(req.url, 'http://x').searchParams.get('token'); if (t && /^[a-f0-9-]{36}$/.test(t)) c.token = t; } catch { }
     c.token ||= crypto.randomUUID();
-    clients.add(c); S.clientsTotal++; if (!c.page) S.offPageTotal++; if (clients.size > S.clientsPeak) S.clientsPeak = clients.size; if (clients.size > ring.clients[ring.i]) ring.clients[ring.i] = clients.size;
+    clients.add(c); bump(clientsByIp, ip, 1); S.clientsTotal++; if (!c.page) S.offPageTotal++; if (clients.size > S.clientsPeak) S.clientsPeak = clients.size; if (clients.size > ring.clients[ring.i]) ring.clients[ring.i] = clients.size;
     send(ws, { t: 'welcome', id: c.id, token: c.token, v: PROTOCOL, server: version });
     ws.on('message', (data, binary) => {
       const now = performance.now(); c.tokens = Math.min(RATE.burst, c.tokens + (now - c.last) / 1000 * RATE.perSec); c.last = now;
@@ -247,10 +251,11 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
       let m; try { m = JSON.parse(data.toString()); } catch { return; }
       if (!m || typeof m !== 'object' || typeof m.t !== 'string' || !Object.hasOwn(handlers, m.t)) return;
       if (c.watching && !WATCHER_MAY.has(m.t)) return;
+      if (c.room && m.t !== 'ping' && m.t !== 'list') c.room.activeAt = Date.now();
       try { handlers[m.t](c, m); } catch (e) { log('error', { where: 'ws ' + m.t, msg: String(e && e.message) }); }
     });
     ws.alive = true; ws.on('pong', () => { ws.alive = true; });
-    ws.on('close', () => { clients.delete(c); c.ws = null; leave(c, 'disconnected'); });
+    ws.on('close', () => { clients.delete(c); bump(clientsByIp, ip, -1); c.ws = null; leave(c, 'disconnected'); });
     ws.on('error', () => { });
   });
 
@@ -259,6 +264,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
     for (const r of rooms.values()) {
       if (r.state === 'live') { try { tickRoom(r, now); } catch (e) { crash(r, e); } }
       const empty = r.emptySince && wall - r.emptySince > EMPTY_ROOM_MS, stale = r.state === 'over' && wall - r.overAt > OVER_ROOM_MS;
+      if (r.state === 'lobby' && wall - r.activeAt > LOBBY_IDLE_MS) { S.lobbiesExpired++; log('room', { code: r.code, ev: 'expired', players: r.players.length }); for (const p of r.players) if (present(r, p)) send(p.client.ws, { t: 'gone', msg: 'Nobody did anything in that room for a long while, so it has closed.' }); closeRoom(r, 'That room sat unused and has closed.'); continue; }
       if (empty || stale) closeRoom(r, empty ? 'Everyone left, so the room has closed.' : 'That battle is over and the room has closed.');
     }
     const busy = performance.now() - now; S.busyMs += busy; if (busy > S.busyMaxMs) S.busyMaxMs = busy;
@@ -269,18 +275,20 @@ export function createRooms({ maxRooms = 32, maxClients = 256, allowedOrigins = 
 
   return {
     // hand an HTTP upgrade to the room server, or refuse it
-    upgrade(req, socket, head) {
+    // ip: the address the request really came from (server/app.mjs decides, behind a proxy or not)
+    upgrade(req, socket, head, ip = '?') {
       const origin = req.headers.origin;
       if (allowedOrigins.length && origin && !allowedOrigins.includes(origin)) { S.refusedOrigin++; socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); socket.destroy(); return; }
       if (clients.size >= maxClients) { S.refusedFull++; socket.write('HTTP/1.1 503 Service Unavailable\r\n\r\n'); socket.destroy(); return; }
-      wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req));
+      if ((clientsByIp.get(ip) || 0) >= maxClientsPerIp) { S.refusedIp++; socket.write('HTTP/1.1 429 Too Many Requests\r\n\r\n'); socket.destroy(); return; }
+      wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req, ip));
     },
     stats: () => ({ rooms: rooms.size, clients: clients.size }),
     // everything the host's status page shows about the rooms. Built when asked, never in the tick. No address and no token of any player is in it
     status() {
       let watchers = 0, offPage = 0, live = 0; for (const r of rooms.values()) { watchers += r.watchers.size; if (r.state === 'live') live++; } for (const c of clients) if (!c.page) offPage++;
       return {
-        limits: { maxRooms, maxClients, messagesPerSecond: RATE.perSec, burst: RATE.burst },
+        limits: { maxRooms, maxClients, maxClientsPerIp, maxRoomsPerIp, messagesPerSecond: RATE.perSec, burst: RATE.burst },
         now: { rooms: rooms.size, battles: live, clients: clients.size, watchers, offPage },
         counters: { ...S, busyMs: Math.round(S.busyMs), busyMaxMs: +S.busyMaxMs.toFixed(2) },
         ring: { bucketSeconds: RING_MS / 1000, clients: inOrder(ring.clients), rooms: inOrder(ring.rooms), bytesOut: inOrder(ring.bytesOut) },

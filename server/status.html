@@ -90,7 +90,7 @@ function show(s) {
     fill($('since'), [['Rooms opened', num(c.roomsOpened)], ['Most rooms at once', num(c.roomsPeak)], ['Battles started', num(c.battlesStarted)], ['Battles finished', num(c.battlesFinished)], ['Rooms that hit an error', num(c.roomCrashes)],
       ['Connections in all', num(c.clientsTotal)], ['Most people at once', num(c.clientsPeak)], ['Most watching at once', num(c.watchersPeak)], ['Connections not from a web page', num(c.offPageTotal)],
       ['Messages received', num(c.msgsIn) + ' (' + bytes(c.bytesIn) + ')'], ['Messages sent', num(c.msgsOut) + ' (' + bytes(c.bytesOut) + ' before compression)'], ['Snapshots sent', num(c.snapshots)], ['Snapshots skipped for a slow reader', num(c.snapshotsSkipped)],
-      ['Messages dropped by the rate limit', num(c.rateLimited)], ['Connections refused: server full', num(c.refusedFull)], ['Connections refused: page not allowed', num(c.refusedOrigin)],
+      ['Messages dropped by the rate limit', num(c.rateLimited)], ['Connections refused: server full', num(c.refusedFull)], ['Connections refused: page not allowed', num(c.refusedOrigin)], ['Connections refused: too many from one address', num(c.refusedIp)], ['Lobbies closed for sitting unused', num(c.lobbiesExpired)],
       ['Time spent stepping battles', busy.toFixed(1) + '% of one processor'], ['Longest single pass', c.busyMaxMs + ' ms']], pair);
   }
   fill($('rooms'), s.rooms, function (r) {

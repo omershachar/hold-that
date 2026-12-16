@@ -8,7 +8,7 @@ import { L, H, HX, HY, R, EYE, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIER
 import { pilotParts, pilotMaterials, scarfWind, streakOf, gasLeft, rangeMark, PILOT, SUIT as PILOT_SUIT } from './pilot.js';
 import { bladePoseAt, swordOf, LAB, GRENADE, HOLD, AMMO, MINE, changeAt, changePlan, magThrow } from '../sim/index.js';
 import { armed as mineArmed } from '../sim/mine.js';
-import { loadGuns, loadGrenade } from './gunmodel.js';
+import { loadGuns, loadGrenade, loadMine } from './gunmodel.js';
 import { changePose, newPose, litRounds, magTone } from './magpose.js';
 import { gripPoint, fpGrip } from './handgrip.js';
 import { makeWatch, WATCH_AT } from './wristdraw.js';
@@ -1127,7 +1127,7 @@ export function updateViewModel(o, dt) {
   const shutL = o.zombie ? 0.4 : (o.blade && o.hand === 'blade') || o.carry || o.grab || o.crawl || o.hold || vmTaking() || us < 1 || ut < 0.4 ? 1 : ut < 1 ? 0 : o.stowed ? 0.1 : reachL ? (o.reach === 'near' ? 0.45 : 0) : 0.7, shutR = o.grab || o.crawl || o.hold || vmTaking() ? 1 : reachR ? (o.reach === 'near' ? 0.45 : 0) : 0.1;
   vmLeftF.rotation.x += ((tw && !o.blade2 && !busy ? 0.5 : shutL) * CURL - vmLeftF.rotation.x) * k; vmRightF.rotation.x += ((tw ? 1 : shutR) * CURL - vmRightF.rotation.x) * k;
   vmLeft.visible = !o.out; vmRight.visible = (!!o.stowed || tw || gripR || reachR || vmGripW[1] > 0.02) && !o.out;
-  vmBlade.visible = !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry && (tw ? !!o.blade2 && (!o.arc || arcR) : !o.arc); vmFlag.visible = !!o.carry && !o.zombie;
+  vmBlade.visible = !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry && (tw ? !!o.blade2 && (!o.arc || arcR) : !o.arc); vmFlag.visible = !!o.carry && !o.zombie; vmFlag.rotation.x = -(o.flagSwing || 0); vmFlag.position.y = o.flagSwing < 0 ? -o.flagSwing * 0.08 : 0; // (the strike: back over the shoulder, then down through the front. The view looks down -z, a body forward along +z: the sign turns)
   vmBlade2.visible = tw && !arcR; // a sword on its swing is drawn in the room, where the rules have it
   { const b = tw ? (tg ? VM_TWIN.gb : VM_TWIN.b) : longSword ? VM_BLADE_LONG : VM_BLADE; vmBlade.rotation.set(b.x, b.y, b.z); if (tw) vmBlade2.rotation.set(b.x, -b.y, -b.z); }
   { const u = longSword ? restEdge() / 0.75 : 0.86; vmEdge(vmBlade, u); vmEdge(vmBlade2, u); } // with gravity a sword in the hand is drawn at the rules' length (GRAV.sword), as in the room
@@ -1495,15 +1495,20 @@ function magsOf(s, rig, pos, q, sc, A) {
   const k = s.hand === 'gun' || s.hand === 'm24' ? s.hand : null, am = s.am, P = rig.mag;
   if (k) { const a = am && am[k]; if (!(a && a.no) && (!P || P.seated)) magAt(k, a ? a.in : AMMO[k].mag, _mw.copy(MAG_OFF[k]).add(_hd).multiplyScalar(sc).applyQuaternion(q).add(pos), q, sc);
     if (P && P.held && !s.hold && !s.carry) magAt(k, P.held === 'old' ? rig.magN : a && a.sp.length ? a.sp[0] : 0, _mw.set(0, 0.1, 0.03).multiplyScalar(sc).applyQuaternion(q).add(A.hand[0]), q, sc); }
-  if (!am || s.full) return; let i = 0; for (const kk of MAG_KINDS) if (am[kk]) for (const n of am[kk].sp) { if (i > 3) return; if (P && P.held === 'new' && kk === k && n === am[kk].sp[0] && i === 0) { i++; continue; }
-    magAt(kk, n, _mw.set(-0.1 - 0.075 * (i % 2), 0.03, i < 2 ? 0.17 : -0.17).multiplyScalar(sc).applyQuaternion(q).add(pos), q, sc * 0.8); i++; }
+  // the spares on the belt: only near (BELT_NEAR m from the eye), shrinking away over its last BELT_FADE m so none pops out in plain sight; a magazine is a few pixels further off
+  const fade = clamp((BELT_NEAR - Math.sqrt(_camB.distanceToSquared(pos))) / BELT_FADE, 0, 1); if (!am || s.full || fade <= 0) return;
+  let i = 0; for (const kk of MAG_KINDS) if (am[kk]) for (const n of am[kk].sp) { if (i > 3) return; if (P && P.held === 'new' && kk === k && n === am[kk].sp[0] && i === 0) { i++; continue; }
+    magAt(kk, n, _mw.set(-0.1 - 0.075 * (i % 2), 0.03, i < 2 ? 0.17 : -0.17).multiplyScalar(sc).applyQuaternion(q).add(pos), q, sc * 0.8 * fade); i++; }
 }
-const _mw = V3();
+const _mw = V3(), _camB = V3(), BELT_NEAR = 15, BELT_FADE = 3;
+/* a suit not drawn (out of view, asleep, your own) has every part written hidden once, not every frame: HID[i] is the frame it was, for the world it was (another world, or a part
+   count changed, writes them all again) */
+const HID = []; let hidWorld = null, hidN = -1, hidLook = -1; const hidden = i => { if (HID[i] === drawFrame - 1) { HID[i] = drawFrame; return true; } HID[i] = drawFrame; return false; };
 export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
-  mg3 = 0;
+  mg3 = 0; camera.getWorldPosition(_camB);
   const list = world.soldiers, n = list.length, now = performance.now(), slate = world.round; let fi = 0, bi = 0, od = 0, ol = 0, wi = 0, we = 0, mi = 0; ai = 0; sn = 0;
   bladeLen = swordOf(world); longSword = world.gravity > 0; drawTick = world.tick; saberLook(longSword);
-  const pl = world.gravity > 0 && !slate, bd = opMap && !(world.gravity > 0) && SET.suit !== 'kit', op = opMap && !(world.gravity > 0) && !bd; if (!bd) bodyLook(false); pilotLook(pl, GFX.level === 0, op); if (bd) bodyLook(true); kl = kb = 0; if (op) for (const k in KIT_ON) KIT[k].count = n; if (pl) { PM.uTime.value = now / 1000; camera.getWorldPosition(_camW); camera.getWorldQuaternion(_camQ); } // a room with gravity: the pilots (pilot.js)
+  const pl = world.gravity > 0 && !slate, bd = opMap && !(world.gravity > 0) && SET.suit !== 'kit', op = opMap && !(world.gravity > 0) && !bd; if (!bd) bodyLook(false); pilotLook(pl, GFX.level === 0, op); if (bd) bodyLook(true); const look = (pl ? 1 : 0) + (bd ? 2 : 0) + (op ? 4 : 0); if (hidWorld !== world || hidN !== n || hidLook !== look) { hidWorld = world; hidN = n; hidLook = look; HID.length = 0; } /* (another look, gravity or not, kit or the new bodies, writes other meshes: every hidden suit is written once more) */ kl = kb = 0; if (op) for (const k in KIT_ON) KIT[k].count = n; if (pl) { PM.uTime.value = now / 1000; camera.getWorldPosition(_camW); camera.getWorldQuaternion(_camQ); } // a room with gravity: the pilots (pilot.js)
   farN.gun = farN.m24 = 0;
   for (const k of ALL) partMeshes[k].count = n;
   partMeshes.edge2.count = partMeshes.hilt2.count = world.twin ? n : 0;
@@ -1513,7 +1518,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   if (cull) { camera.getWorldDirection(_uf); const t = Math.tan(camera.fov * Math.PI / 360); cos = Math.cos(Math.min(Math.PI, Math.atan(t * Math.hypot(1, camera.aspect)) + Math.PI / 6)); }
   for (let i = 0; i < n; i++) {
     const s = list[i]; let pos = s.rpos || s.pos;
-    if (cull && s !== hide && !s.dormant && !s.orb && s.anim && unseen(s, pos, cos)) { UNSEEN.n++; s.anim.unseen = true; s.anim.hadArc = false; s.anim.arcEnd = -1e9; (s.rq || (s.rq = s.q.clone())).copy(s.q); s.anim.pv.copy(s.vel); s.anim.pq.copy(s.rq); s.anim.hOn[0] = s.anim.hOn[1] = false; if (op) kitHide(i); for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE); continue; }
+    if (cull && s !== hide && !s.dormant && !s.orb && s.anim && unseen(s, pos, cos)) { UNSEEN.n++; s.anim.unseen = true; s.anim.hadArc = false; s.anim.arcEnd = -1e9; (s.rq || (s.rq = s.q.clone())).copy(s.q); s.anim.pv.copy(s.vel); s.anim.pq.copy(s.rq); s.anim.hOn[0] = s.anim.hOn[1] = false; if (!hidden(i)) { if (op) kitHide(i); for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE); } continue; }
     if (!s.rq) s.rq = s.q.clone(); else if (s.pilot != null || s.full || ease >= 1) s.rq.copy(s.q); else s.rq.slerp(s.q, ease);
     const limp = hurt && (s.full || (goreOn && !!s.inHand && !!s.torn)); // down, in a room with gravity: it falls forward onto its knees (and one being eaten hangs limp in the fist)
     const A = s.anim || (s.anim = makeAnim(s)); A.unseen = false; let tuck = 0;
@@ -1521,14 +1526,17 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
     let q = s.tq && s.tq.w < 0.99999 && !s.ownTurn && !(s.heldBy && s.pilot != null) ? _tilt.copy(s.rq).multiply(s.tq) : s.rq; // on top of where it faces, a body tumbles
     if (limp) { if (A.downT < 0) A.downT = now; const c = collapse((now - A.downT) / 1000); q = _lean.copy(q).multiply(_lq.setFromAxisAngle(X_AXIS, 0.34 + c * (COLLAPSE.lean - 0.34))); if (g > 0) pos = _la2.copy(pos).addScaledVector(Y_AXIS, -c * COLLAPSE.drop); }
     else A.downT = -1;
-    if (op && (s === hide || s.dormant || s.orb)) { kitHide(i); if (s === hide) { vmSleeveC.copy(CAMO_C[((s.army.side | 0) % 2 + 2) % 2].cloth); vmBandMat.color.copy(colorOf(s.army)).multiplyScalar(LIGHT.glow * LIGHT.fp); } } // your own: the first-person sleeves' camo and band
-    if (s === hide || s.dormant) { for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE); if (s === hide) { if (s.arc && s.blade) arcDraw(i, s, pos, 1); swingFx(s, pos, A, now); } continue; } // your own swing is drawn in the room, where it is: the hand on it is the view model's
+    const wasHid = (s === hide || s.dormant) && hidden(i); // (written hidden the frame before: nothing to write again)
+    if (op && (s === hide || s.dormant || s.orb)) { if (!wasHid) kitHide(i); if (s === hide) { vmSleeveC.copy(CAMO_C[((s.army.side | 0) % 2 + 2) % 2].cloth); vmBandMat.color.copy(colorOf(s.army)).multiplyScalar(LIGHT.glow * LIGHT.fp); } } // your own: the first-person sleeves' camo and band
+    if (s === hide || s.dormant) { if (!wasHid) for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE); if (s === hide) { if (s.arc && s.blade) { arcDraw(i, s, pos, 1); HID[i] = 0; } swingFx(s, pos, A, now); } continue; } // (a swing drawn in the room writes the edge: once it ends, the next frame hides it again) // your own swing is drawn in the room, where it is: the hand on it is the view model's
     if (s.orb) { // a target: no body, one sphere that turns
+      HID[i] = 0;
       for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE);
       _bq.setFromAxisAngle(_ob, now / 1400 + s.id); _s.setScalar(R); _m4.compose(pos, _bq, _s);
       if (s.full) orbLit.setMatrixAt(ol++, _m4); else orbDark.setMatrixAt(od++, _m4);
       continue;
     }
+    HID[i] = 0; // drawn: its parts are written below
     const armyCol = colorOf(s.army), sc = s.brute ? 1.2 : 1;
     // the sphere's suits are the same slate on both sides, tinted with the army; the visor is what you read a soldier by
     const col = slate && !s.zombie ? _suit.copy(SUIT_SLATE).lerp(armyCol, 0.32) : armyCol;
@@ -1698,10 +1706,11 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   saberGlow.count = gn; saberGlow.visible = gn > 0; saberGlow.instanceMatrix.needsUpdate = true; if (saberGlow.instanceColor) saberGlow.instanceColor.needsUpdate = true;
   for (const k of MAG_KINDS) if (farGuns[k]) { farGuns[k].count = farN[k]; farGuns[k].instanceMatrix.needsUpdate = true; }
   magBox.count = magWin.count = mg3; magBox.instanceMatrix.needsUpdate = magWin.instanceMatrix.needsUpdate = true; if (magWin.instanceColor) magWin.instanceColor.needsUpdate = true;
-  for (const k of ALL) { partMeshes[k].instanceMatrix.needsUpdate = true; if (partMeshes[k].instanceColor) partMeshes[k].instanceColor.needsUpdate = true; }
+  // only the meshes in use (a count of 0 is not drawn, and the next frame that uses it uploads it whole) and only the first n instances of each: the buffers are sized for the most soldiers there can be
+  for (const k of ALL) { const m = partMeshes[k]; if (!m.count) continue; m.instanceMatrix.addUpdateRange(0, m.count * 16); m.instanceMatrix.needsUpdate = true; if (m.instanceColor) { m.instanceColor.addUpdateRange(0, m.count * 3); m.instanceColor.needsUpdate = true; } }
   if (pl) for (const k in pilotInst) { pilotInst[k].iWind.needsUpdate = pilotInst[k].iFx.needsUpdate = true; }
   frostMesh.count = fi; frostMesh.instanceMatrix.needsUpdate = true;
-  if (bd) for (const a in bodyInst) bodyInst[a].needsUpdate = true;
+  if (bd) for (const a in bodyInst) { const at = bodyInst[a]; at.addUpdateRange(0, n * at.itemSize); at.needsUpdate = true; }
   if (op) { KIT.lights.count = kl; KIT.band.count = kb; for (const m of KIT_ALL) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } opRim.needsUpdate = true; }
   swGeo.setDrawRange(0, sn * SW_SEG * 6); swMesh.visible = sn > 0; if (sn) { swGeo.attributes.position.needsUpdate = true; swGeo.attributes.color.needsUpdate = true; } renderFlashes(now);
   arcTrail.count = ai; arcTrail.instanceMatrix.needsUpdate = true; if (arcTrail.instanceColor) arcTrail.instanceColor.needsUpdate = true;
@@ -1816,6 +1825,7 @@ export function addBurst(at, r) { if (bursts.length >= MAX_BURSTS) bursts.shift(
 const WHITE_ICE = new THREE.Color(2.2, 2.6, 2.8);
 let nadeReal = false; const _ntq = new THREE.Quaternion(), _nax = V3(0.6, 0.3, 0.74).normalize();
 const MAX_MINES = 48, MINE_UP = new THREE.Vector3(0, 1, 0), _mineQ = new THREE.Quaternion(), _mineC = new THREE.Color();
+let mineReal = false; // the kit's mine on its legs is here (startGuns); until then, a puck
 const mineBody = instanced(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.6 }), MAX_MINES, new THREE.CylinderGeometry(1, 1, 1, 18));
 const mineLamp = instanced(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }), MAX_MINES, new THREE.IcosahedronGeometry(1, 1));
 export function renderGrenades(world, dt) {
@@ -1830,9 +1840,10 @@ export function renderGrenades(world, dt) {
   let k = 0;
   if (world.mines) for (const m of world.mines) { if (k >= MAX_MINES) break;
     const o = world.soldiers[m.owner], col = o ? colorOf(o.army) : _bc.setRGB(0.6, 0.6, 0.6); _mineQ.setFromUnitVectors(MINE_UP, m.n);
-    _v.copy(m.pos).addScaledVector(m.n, -MINE.size * 0.8); _s.set(MINE.size, MINE.size * 0.4, MINE.size); _m4.compose(_v, _mineQ, _s); mineBody.setMatrixAt(k, _m4); mineBody.setColorAt(k, _mineC.copy(col).multiplyScalar(0.55));
+    if (mineReal) { _v.copy(m.pos); _s.setScalar(MINE.size); } else { _v.copy(m.pos).addScaledVector(m.n, -MINE.size * 0.8); _s.set(MINE.size, MINE.size * 0.4, MINE.size); }
+    _m4.compose(_v, _mineQ, _s); mineBody.setMatrixAt(k, _m4); mineBody.setColorAt(k, mineReal ? _mineC.setRGB(1, 1, 1).lerp(col, 0.35) : _mineC.copy(col).multiplyScalar(0.55));
     const live = mineArmed(world, m), on = live && (world.time - m.t) % 1 < 0.16;
-    _v.copy(m.pos).addScaledVector(m.n, -MINE.size * 0.6); _s.setScalar(MINE.size * (on ? 0.4 : 0.18)); _m4.compose(_v, _mineQ, _s); mineLamp.setMatrixAt(k, _m4);
+    _v.copy(m.pos).addScaledVector(m.n, MINE.size * (mineReal ? 1 : -0.6)); _s.setScalar(MINE.size * (on ? 0.4 : 0.18)); _m4.compose(_v, _mineQ, _s); mineLamp.setMatrixAt(k, _m4);
     mineLamp.setColorAt(k, ink ? _mineC.copy(col).multiplyScalar(on ? 0.9 : 0.5) : _mineC.copy(col).multiplyScalar(on ? 3 : live ? 0.35 : 0.8));
     k++; }
   mineBody.count = mineLamp.count = k; for (const m of [mineBody, mineLamp]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
@@ -1895,7 +1906,9 @@ const farGuns = { gun: null, m24: null }, farN = { gun: 0, m24: 0 };
    loads it came before the menu was painted (e2e-flow's showreel check) */
 let gunsAsked = false; export function startGuns() { if (gunsAsked) return; gunsAsked = true; loadGrenade().then(g => { const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.35, emissive: 0x10161a });
     for (const m of [vmNadeOne, ...vmSpares]) { const r = m === vmNadeOne ? 0.2 : 0.12; for (const c of m.children) c.visible = c === vmNadeLamp; m.add(new THREE.Mesh(g.clone().scale(r / 0.2 * 0.9, r / 0.2 * 0.9, r / 0.2 * 0.9), mat)); } vmNadeLamp.position.set(0, 0.075, 0.035); vmNadeLamp.scale.setScalar(0.5);
-    nadeBody.geometry = g.clone().scale(9, 9, 9); nadeBody.material = mat; nadeReal = true; }, () => {}); loadGuns(renderer).then(G => {
+    nadeBody.geometry = g.clone().scale(9, 9, 9); nadeBody.material = mat; nadeReal = true; }, () => {});
+  loadMine().then(g => { mineBody.geometry = g.clone().scale(2.45, 2.45, 2.45); mineBody.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.3, emissive: 0x10161a }); mineReal = true; }, () => {}); // (2.45: as tall as the rules' mine is wide)
+  loadGuns(renderer).then(G => {
   GUNS = G; for (const [kind, parent] of [['gun', vmFlash], ['m24', vmRifle]]) {
     for (const c of parent.children) if (c.name !== 'mag' && c.name !== 'count' && c !== vmLamp && c !== vmBolt) c.visible = false;
     const m = new THREE.Mesh(G[kind].gun, G[kind].mat); m.name = 'model'; parent.add(m);
@@ -2046,6 +2059,15 @@ export function setStarMark(s, color = null, cam = null, dt = 0, world = null) {
   for (let i = 0; i < STAR_TRAIL; i++) { const f = (1 - i / STAR_TRAIL) ** 2 * 0.8; C.array[i * 3] = c.r * f; C.array[i * 3 + 1] = c.g * f; C.array[i * 3 + 2] = c.b * f; } C.needsUpdate = true;
 }
 
+/* the flag strike, on the body: through the wind-up (s.windup, the rules') the pole goes back over the shoulder, and at the strike (s.fxFlag, the client's: the 'slash' event of act 'flag')
+   it comes down through the front and settles. An angle about the carrier's right, back negative; 0 is the flag carried as ever */
+export function flagSwing(s, tick, now) {
+  const u = s.windup && s.windup.act === 'flag' ? Math.min(1, Math.max(0, (tick - s.windup.t0) / Math.max(1, s.windup.t - s.windup.t0))) : 0;
+  if (u > 0) return -FLAG_BACK * (u * (2 - u));
+  const k = s.fxFlag ? (now - s.fxFlag) / FLAG_SWING_MS : 1; if (k >= 1) return 0;
+  return k < 0.35 ? -FLAG_BACK + (FLAG_BACK + FLAG_DOWN) * (k / 0.35) : FLAG_DOWN * (1 - (k - 0.35) / 0.65);
+}
+const FLAG_BACK = 1.3, FLAG_DOWN = 1.0, FLAG_SWING_MS = 450, _fs = new THREE.Quaternion();
 /* capture-the-flag: a flag on a pole, a cloth that ripples, a ring where it lives */
 const FLAG_GLOW = 18;
 const flagVis = [0, 1].map(side => {
@@ -2083,7 +2105,7 @@ export function renderFlags(world, own = null) {
     const v = flagVis[i], c = f.carrier;
     // (the lamp stays in the scene at no light at all: a lamp taken away changes the number of lamps, and every lit material would be built again at the pickup)
     const mine = f.state === 'carried' && !!c && c === own; v.pole.visible = v.cloth.visible = !mine; v.glow.intensity = mine ? 0 : FLAG_GLOW;
-    if (f.state === 'carried' && c) { v.g.position.copy(c.handL || c.pos); v.g.quaternion.copy(c.rq || c.q); }
+    if (f.state === 'carried' && c) { v.g.position.copy(c.handL || c.pos); v.g.quaternion.copy(c.rq || c.q); const a = flagSwing(c, world.tick, t * 1000); if (a) v.g.quaternion.multiply(_fs.setFromAxisAngle(X_AXIS, a)); }
     else { v.g.position.copy(f.pos); if (f.state === 'home') v.g.quaternion.setFromAxisAngle(Y_AXIS, t * 0.6); else v.g.quaternion.setFromAxisAngle(_ax.set(0.3, 1, 0.2).normalize(), t * 2.2); }
     // the cloth ripples, more the faster the flag moves
     const pos = v.cloth.geometry.attributes.position, a = pos.array, amp = 0.06 + Math.min(f.vel.length(), 12) * 0.01;

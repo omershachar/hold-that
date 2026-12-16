@@ -64,10 +64,20 @@ function tail(file, n) {
 // client-supplied strings go into a line-oriented log and an SSE stream: no newlines, bounded length
 const clean = (v, n = 32) => String(v ?? '').replace(/[^\x20-\x7e]/g, '?').slice(0, n);
 const stamp = () => new Date().toISOString();
+// Who is asking. The game is often served behind a proxy on the same machine (Tailscale Funnel, a Cloudflare tunnel, Docker's port forward), where every request's peer is the proxy and the
+// real address is only in the header the proxy adds. That header is believed only when the peer is this machine or a Docker bridge's gateway (a .1 in 172.16.0.0/12): anyone else could write it
+// themselves. The proxy appends the address it saw to x-forwarded-for, so the last entry is the one to take, not the first
+const peerOf = req => String(req.socket.remoteAddress || '?').replace('::ffff:', '');
+const trustedPeer = a => a === '::1' || /^127\./.test(a) || /^172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.1$/.test(a);
+function clientIp(req) {
+  const peer = peerOf(req), fwd = req.headers['x-forwarded-for'];
+  if (trustedPeer(peer) && typeof fwd === 'string') { const last = fwd.split(',').pop().trim().replace('::ffff:', ''); if (/^[\da-fA-F:.]{2,45}$/.test(last)) return last; }
+  return clean(peer, 45);
+}
 
 export function createGameServer({
   dist = path.join(ROOT, 'dist'), multiplayer = true, diagnostics = false, logDir = path.join(ROOT, 'logs'), logMaxMb = 20, logStdout = false, logsToken = '',
-  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '', inboxMaxMb = INBOX_MB, reportsMax = 5,
+  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '', inboxMaxMb = INBOX_MB, reportsMax = 5, maxClientsPerIp, maxRoomsPerIp,
 } = {}) {
   if (inbox) inbox = path.resolve(inbox);
   const reportsBy = new Map(); // ip -> times of its last reports: reportsMax a ten minutes
@@ -90,7 +100,7 @@ export function createGameServer({
     if (events && !logStdout) console.log(`${stamp().slice(11, 19)} ${line}`);
   };
   const serverLog = (ev, data) => { say(ev, data); writeLine(`${stamp()} server   -        +      0s ${clean(ev, 14).padEnd(14)} ${JSON.stringify(data).slice(0, 2000)}`); };
-  const rooms = multiplayer ? createRooms({ maxRooms, maxClients, allowedOrigins, version: PKG.version, log: serverLog }) : null;
+  const rooms = multiplayer ? createRooms({ maxRooms, maxClients, maxClientsPerIp, maxRoomsPerIp, allowedOrigins, version: PKG.version, log: serverLog }) : null;
 
   function serveStatic(req, res, url) {
     let p; try { p = decodeURIComponent(url.pathname); } catch { res.writeHead(400); res.end(); return; }
@@ -128,15 +138,16 @@ export function createGameServer({
     }
     if (req.method === 'OPTIONS') { res.writeHead(204, { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type' }); res.end(); return; }
     if (req.method !== 'POST' || url.pathname !== '/api/report') return json(405, { error: 'POST a report' });
-    const now = Date.now(), recent = (reportsBy.get(ip) || []).filter(t => now - t < 600e3);
+    const now = Date.now(); if (reportsBy.size > 64) for (const [k, ts] of reportsBy) if (!ts.some(t => now - t < 600e3)) reportsBy.delete(k); // an address with nothing in the last ten minutes is forgotten
+    const recent = (reportsBy.get(ip) || []).filter(t => now - t < 600e3);
     if (recent.length >= reportsMax) return json(429, { error: 'too many reports, try again in a few minutes' });
     const parts = []; let size = 0; // joined once at the end: a letter of two bytes may be cut by the edge of a chunk
     req.on('data', c => { size += c.length; if (size > MAX_REPORT) { json(413, { error: 'too big' }); req.destroy(); return; } parts.push(c); });
-    req.on('end', () => {
+    req.on('end', async () => {
       if (res.writableEnded) return;
       let r; try { r = cleanReport(JSON.parse(Buffer.concat(parts).toString('utf8'))); } catch { } if (!r) return json(400, { error: 'not a report' });
       recent.push(now); reportsBy.set(ip, recent);
-      let id; try { id = keepReport(inbox, r, { maxMb: inboxMaxMb }); } catch (e) { serverLog('report-failed', { why: e.code || e.message }); return json(500, { error: 'the report could not be kept' }); }
+      let id; try { id = await keepReport(inbox, r, { maxMb: inboxMaxMb }); } catch (e) { serverLog('report-failed', { why: e.code || e.message }); return json(500, { error: 'the report could not be kept' }); }
       if (!id) return json(507, { error: 'the inbox is full' });
       serverLog('report', { id, kind: r.kind, name: r.name, text: (r.text || '(voice)').slice(0, 80), battle: r.meta.battle, map: r.meta.map });
       json(201, { id });
@@ -144,7 +155,7 @@ export function createGameServer({
   }
 
   function handle(req, res) {
-    const ip = clean((req.socket.remoteAddress || '?').replace('::ffff:', ''), 45);
+    const ip = clientIp(req);
     let url; try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400); res.end(); return; }
     if (url.pathname === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('ok'); return; }
     if (url.pathname === '/api/info') {
@@ -192,7 +203,7 @@ export function createGameServer({
   });
   server.on('upgrade', (req, socket, head) => {
     let pathname = ''; try { pathname = new URL(req.url, 'http://x').pathname; } catch { }
-    if (rooms && pathname === '/ws') rooms.upgrade(req, socket, head); else socket.destroy();
+    if (rooms && pathname === '/ws') rooms.upgrade(req, socket, head, clientIp(req)); else socket.destroy();
   });
 
   return {
