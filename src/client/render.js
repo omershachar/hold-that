@@ -1133,7 +1133,7 @@ export function updateViewModel(o, dt) {
   const shutL = o.zombie ? 0.4 : (o.blade && o.hand === 'blade') || o.carry || o.grab || o.crawl || o.hold || vmTaking() || us < 1 || ut < 0.4 ? 1 : ut < 1 ? 0 : o.stowed ? 0.1 : reachL ? (o.reach === 'near' ? 0.45 : 0) : 0.7, shutR = o.grab || o.crawl || o.hold || vmTaking() ? 1 : reachR ? (o.reach === 'near' ? 0.45 : 0) : 0.1;
   vmLeftF.rotation.x += ((tw && !o.blade2 && !busy ? 0.5 : shutL) * CURL - vmLeftF.rotation.x) * k; vmRightF.rotation.x += ((tw ? 1 : shutR) * CURL - vmRightF.rotation.x) * k;
   vmLeft.visible = !o.out; vmRight.visible = (!!o.stowed || tw || gripR || reachR || vmGripW[1] > 0.02) && !o.out;
-  vmBlade.visible = !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry && (tw ? !!o.blade2 && (!o.arc || arcR) : !o.arc); vmFlag.visible = !!o.carry && !o.zombie;
+  vmBlade.visible = !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry && (tw ? !!o.blade2 && (!o.arc || arcR) : !o.arc); vmFlag.visible = !!o.carry && !o.zombie; vmFlag.rotation.x = -(o.flagSwing || 0); vmFlag.position.y = o.flagSwing < 0 ? -o.flagSwing * 0.08 : 0; // (the strike: back over the shoulder, then down through the front. The view looks down -z, a body forward along +z: the sign turns)
   vmBlade2.visible = tw && !arcR; // a sword on its swing is drawn in the room, where the rules have it
   { const b = tw ? (tg ? VM_TWIN.gb : VM_TWIN.b) : longSword ? VM_BLADE_LONG : VM_BLADE; vmBlade.rotation.set(b.x, b.y, b.z); if (tw) vmBlade2.rotation.set(b.x, -b.y, -b.z); }
   { const u = longSword ? restEdge() / 0.75 : 0.86; vmEdge(vmBlade, u); vmEdge(vmBlade2, u); } // with gravity a sword in the hand is drawn at the rules' length (GRAV.sword), as in the room
@@ -2037,6 +2037,15 @@ export function setStarMark(s, color = null, cam = null, dt = 0, world = null) {
   for (let i = 0; i < STAR_TRAIL; i++) { const f = (1 - i / STAR_TRAIL) ** 2 * 0.8; C.array[i * 3] = c.r * f; C.array[i * 3 + 1] = c.g * f; C.array[i * 3 + 2] = c.b * f; } C.needsUpdate = true;
 }
 
+/* the flag strike, on the body: through the wind-up (s.windup, the rules') the pole goes back over the shoulder, and at the strike (s.fxFlag, the client's: the 'slash' event of act 'flag')
+   it comes down through the front and settles. An angle about the carrier's right, back negative; 0 is the flag carried as ever */
+export function flagSwing(s, tick, now) {
+  const u = s.windup && s.windup.act === 'flag' ? Math.min(1, Math.max(0, (tick - s.windup.t0) / Math.max(1, s.windup.t - s.windup.t0))) : 0;
+  if (u > 0) return -FLAG_BACK * (u * (2 - u));
+  const k = s.fxFlag ? (now - s.fxFlag) / FLAG_SWING_MS : 1; if (k >= 1) return 0;
+  return k < 0.35 ? -FLAG_BACK + (FLAG_BACK + FLAG_DOWN) * (k / 0.35) : FLAG_DOWN * (1 - (k - 0.35) / 0.65);
+}
+const FLAG_BACK = 1.3, FLAG_DOWN = 1.0, FLAG_SWING_MS = 450, _fs = new THREE.Quaternion();
 /* capture-the-flag: a flag on a pole, a cloth that ripples, a ring where it lives */
 const FLAG_GLOW = 18;
 const flagVis = [0, 1].map(side => {
@@ -2074,7 +2083,7 @@ export function renderFlags(world, own = null) {
     const v = flagVis[i], c = f.carrier;
     // (the lamp stays in the scene at no light at all: a lamp taken away changes the number of lamps, and every lit material would be built again at the pickup)
     const mine = f.state === 'carried' && !!c && c === own; v.pole.visible = v.cloth.visible = !mine; v.glow.intensity = mine ? 0 : FLAG_GLOW;
-    if (f.state === 'carried' && c) { v.g.position.copy(c.handL || c.pos); v.g.quaternion.copy(c.rq || c.q); }
+    if (f.state === 'carried' && c) { v.g.position.copy(c.handL || c.pos); v.g.quaternion.copy(c.rq || c.q); const a = flagSwing(c, world.tick, t * 1000); if (a) v.g.quaternion.multiply(_fs.setFromAxisAngle(X_AXIS, a)); }
     else { v.g.position.copy(f.pos); if (f.state === 'home') v.g.quaternion.setFromAxisAngle(Y_AXIS, t * 0.6); else v.g.quaternion.setFromAxisAngle(_ax.set(0.3, 1, 0.2).normalize(), t * 2.2); }
     // the cloth ripples, more the faster the flag moves
     const pos = v.cloth.geometry.attributes.position, a = pos.array, amp = 0.06 + Math.min(f.vel.length(), 12) * 0.01;
