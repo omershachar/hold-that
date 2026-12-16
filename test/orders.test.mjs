@@ -62,7 +62,7 @@ test('a squad told to rush the gate puts soldiers on the enemy gate\'s corners',
 test('a toon its player has ordered keeps its order through a mop-up, and a toon he has not ordered goes hunting', () => {
   const { w, a, mid, order } = drill({ still: true }); order('hold', 0);
   const enemies = w.armies[1].soldiers; enemies.slice(2).forEach(e => { e.full = true; }); w.lastFreezeT = -100;
-  run(w, 3, () => cmd(w, {})); assert.ok(a.mopUp, 'the mop-up is on');
+  run(w, 3, () => { cmd(w, {}); w.lastFreezeT = -100; }); assert.ok(a.mopUp, 'the mop-up is on'); // (kept quiet: a freeze in these seconds, which depends on how the bots move, would put the mop-up off)
   const hunt = a.mopUp.star.c, ordered = a.toons[0].find(b => b.pilot == null && b.ai.goal), free = a.toons[1].find(b => b.ai.goal);
   assert.ok(ordered.ai.goal.distanceTo(mid.c) < mid.s * 2 + 2, 'the ordered toon still goes for its star');
   assert.ok(free.ai.goal.distanceTo(hunt) < mid.s * 3 + 4, 'the other toon goes for the hunt\'s star');
