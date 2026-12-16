@@ -199,8 +199,8 @@ export const WORDS = {
   watch: {
     open: 'One moment', listen: 'Let go to send', sent: ['Sent', 'Press to undo'], kept: ['Kept', 'Press to undo'], undone: ['Taken back'], failed: ['Not sent', 'Press to try again'], again: ['Sending'], done: ['Sent'], hint: ['Hold', 'and talk'],
     none: ['No microphone', 'Let go to choose'], ask: ['Not allowed yet', 'Let go to choose'],
-    broken: 'Broken', unfair: 'Unfair', idea: 'Idea', love: 'Love it', hear: 'Let the watch hear you', notes: 'Your notes',
-    apps: { screen: 'Screen', all: 'Everything', rings: 'Rings', map: 'Map', orders: 'Orders', play: 'Play', look: 'Look', sound: 'Sound', tell: 'Tell us', arrange: 'Arrange', back: 'Back', up: 'Up', down: 'Down', hide: 'Hide', show: 'Show', on: 'On', off: 'Off',
+    roll: 'Roll for more', broken: 'Broken', unfair: 'Unfair', idea: 'Idea', love: 'Love it', hear: 'Let the watch hear you', notes: 'Your notes',
+    apps: { screen: 'Screen', all: 'Everything', rings: 'Rings', map: 'Map', orders: 'Orders', play: 'Play', go: 'Go to', resume: 'Resume', look: 'Look', sound: 'Sound', tell: 'Tell us', arrange: 'Arrange', back: 'Back', up: 'Up', down: 'Down', hide: 'Hide', show: 'Show', on: 'On', off: 'Off',
       again: 'Start again', pause: 'Pause', leave: 'Leave battle', view: 'View', aim: 'Aim', music: 'Music', sfx: 'Effects', mute: 'Mute' },
   },
   tell: {

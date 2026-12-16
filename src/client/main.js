@@ -69,7 +69,7 @@ import { roundsOf } from '../sim/index.js';
 import { crateAt, hasCrates, looseNear, canPick, LOOSE, kitOf, magNear } from '../sim/index.js';
 import { flagSwing, renderLoose, addTake, magLeft, vmTakeAt, render as drawFrame, canvas as glCanvas, startGuns } from './render.js';
 import { initTell, openTell, closeTell, tellSend, tellOn, reportNow, sendReport, tellKeeps, hasNotes, openNotes } from './tellpanel.js';
-import { makeWrist } from './wrist.js'; import { makeApps } from './watchapps.js';
+import { makeWrist } from './wrist.js'; import { makeApps } from './watchapps.js'; import { menuWatch } from './menuwatch.js';
 import { canHear, listen, hearing, askToHear } from './voice.js';
 import { TELL } from '../net/report.js';
 import { nearestGiant, setFigureLand } from './giantfig.js';
@@ -1100,7 +1100,14 @@ const wrist = makeWrist({ now: () => performance.now(), later: (ms, fn) => { con
 const wristHook = { was: 'rest', menuFor: null, open: m => wrist.open(m), close: () => wrist.close(), say: l => wrist.say(l), get menu() { return wrist.menu; }, get busy() { return wrist.busy; }, can: () => !state.watching && state.mode === 'play' && !state.paused, get face() { return wrist.face; }, get lost() { return wrist.lost.length; } }; // menuFor: what a short press opens instead of the four answers, for the test room
 /* the watch's apps (watchapps.js): a short press raises it with the map on its face, the wheel goes through the apps, a click takes. Every switch here is the Settings screen's own button, pressed for you, so the two never differ.
    The menu a press opens is handed back to wrist.js; one opened from inside another goes straight on the watch */
-let watchMenu = null, watchOpening = false;
+let watchMenu = null, watchOpening = false, MW = null;
+// the screen under the one that is open: 'play', 'pause', 'mp' (the rooms online) or 'title' (the end of a battle too: going on from there leaves it)
+const MENUS = ['title', 'modes', 'dress', 'pause', 'end', 'settings', 'mp', 'giants', 'help', 'news'];
+const menuBase = () => { const m = state.mode, b = m === 'settings' ? settingsReturn : m === 'help' ? helpReturn : m; return b === 'play' || b === 'pause' || b === 'mp' ? b : 'title'; };
+// a battle of yours is going on, or stands still under a menu
+const fighting = () => { const b = menuBase(); return b === 'play' || b === 'pause'; };
+// what is open is put away the way its own Back does it, down to the screen under it
+function leaveMenu(to) { const m = state.mode; if (m === 'settings') { bindingAction = null; closeSettings(); } else if (m === 'help') closeHelp(); else if (m === 'dress') closeDress(); else if (m === 'news') closeNews(); else if (m === 'modes') closeModes(); if (to === 'title' && state.mode !== 'title') toTitle(); }
 const watchApps = (() => {
   const W = WORDS.watch.apps, onOff = v => v ? W.on : W.off, press = (id, v) => { const b = [...$(id).querySelectorAll('button')].find(x => +x.dataset.v === v); if (b) b.click(); saveSettings(); };
   const flip = (id, key, label) => ({ id: key, label, mark: onOff(SET[key]), stay: true, run: () => press(id, SET[key] ? 0 : 1) });
@@ -1108,8 +1115,11 @@ const watchApps = (() => {
   const own = () => !state.online, modeWord = k => WORDS.modes.names[k] || (MODES[k] && MODES[k].name) || k;
   const lists = {
     orders: () => ORDER_ACTIONS.map(k => ({ id: k, label: WORDS.set.voice.orders[k], run: () => { orderFromPlayer(k); Audio.click(); } })),
-    play: () => [...(own() ? [{ id: 'again', label: W.again, run: () => restartOnSpot() }] : []), { id: 'pause', label: W.pause, run: () => togglePause(true) },
-      ...(own() ? MODE_IDS.map(k => ({ id: 'mode-' + k, label: modeWord(k), mark: MSEL.mode === k ? '\u2022' : '', run: () => { MSEL.mode = k; store.set('modesPick', MSEL); playChosen(); skipIntro(); } })) : []), { id: 'leave', label: W.leave, tone: 'live', run: () => toTitle() }],
+    play: () => [...(own() && fighting() ? [{ id: 'again', label: W.again, run: () => { if (state.mode !== 'play') leaveMenu('pause'); restartOnSpot(); } }] : []), ...(fighting() ? [state.mode === 'play' ? { id: 'pause', label: W.pause, run: () => togglePause(true) } : { id: 'resume', label: W.resume, run: () => { leaveMenu('pause'); togglePause(false); lockMouse(); } }] : []),
+      ...(own() ? MODE_IDS.map(k => ({ id: 'mode-' + k, label: modeWord(k), mark: MSEL.mode === k ? '\u2022' : '', run: () => { MSEL.mode = k; store.set('modesPick', MSEL); if (state.mode !== 'play') leaveMenu('title'); playChosen(); skipIntro(); } })) : []), ...(fighting() ? [{ id: 'leave', label: W.leave, tone: 'live', run: () => { if (state.mode !== 'play') leaveMenu('pause'); toTitle(); } }] : [])],
+    // the other screens: over a battle only those that give it back
+    go: () => { const T = WORDS.title, at = menuBase(), to = (id, label, fn) => ({ id: 'to-' + id, label, run: () => { if (state.mode === 'play') togglePause(true); else leaveMenu(at); fn(at === 'play' ? 'pause' : at); } });
+      return [to('settings', T.settings, from => openSettings(from)), ...(at === 'mp' ? [] : [to('help', T.help, from => openHelp(from))]), ...(at === 'title' ? [to('modes', T.modes, () => openModes()), to('mp', T.multiplayer, () => openMp()), to('dress', T.dress, () => openDress()), to('first', T.first, () => playFirst()), to('train', T.tutorial, () => $('trainBtn').click()), to('practice', T.practice, () => $('practiceBtn').click()), to('news', WORDS.news.open, () => openNews())] : [])]; },
     // what stands on the glass: all of it at once, or one at a time
     screen: () => { const some = PANELS.some(id => !HUDED.isOff(id)); return [{ id: 'all', label: W.all, mark: onOff(some), stay: true, run: () => HUDED.show(PANELS, !some) }, ...PANELS.map(id => ({ id, label: WORDS.set.hud.panels[id], mark: onOff(!HUDED.isOff(id)), stay: true, run: () => HUDED.show([id], HUDED.isOff(id)) })), flip('sPreview', 'preview', WORDS.set.rings)]; },
     look: () => [flip('sComic', 'comic', WORDS.set.comic), flip('sMotion', 'motion', WORDS.set.motion), flip('sHints', 'hints', WORDS.set.hints), flip('sMapTurn', 'mapTurn', WORDS.set.map + ' ' + WORDS.set.mapTurns.toLowerCase()),
@@ -1118,8 +1128,13 @@ const watchApps = (() => {
     tell: () => [['broken', 'bug', 'live'], ['unfair', 'bug'], ['idea', 'idea'], ['love', 'other', 'done']].map(([id, kind, tone]) => ({ id, label: WORDS.watch[id], tone, run: () => { const r = reportNow(where()); Object.assign(r, { text: WORDS.watch[id], kind }); sendReport(r, true).then(x => wrist.say(x.ok ? WORDS.watch.done : WORDS.watch.failed)); } })),
   };
   // (a menu opened by the press itself is returned to it; any later one is put up here)
-  return makeApps({ words: W, lists, open: m => { if (watchOpening) watchMenu = m; else wrist.open(m); }, get: () => SET.watch, set: v => { SET.watch = v; saveSettings(); } });
+  return makeApps({ words: W, lists, open: m => { if (watchOpening) watchMenu = m; else wrist.open(MW && MW.up ? { ...m, ms: 60000 } : m); }, get: () => SET.watch, set: v => { SET.watch = v; saveSettings(); }, has: id => id === 'orders' ? state.mode === 'play' : id === 'play' ? menuBase() !== 'mp' : true });
 })();
+// over the menus it stands at the pointer (menuwatch.js); not over the form, nor where a key is being chosen, nor in a room online with a fight going on under it
+MW = menuWatch({ can: () => MENUS.includes(state.mode) && !bindingAction && !state.watching, rest: () => state.mode === 'title' && bootDrawn, wrist, open: () => { Audio.init(); Audio.tick(0.5); watchApps.home(); },
+  pick: () => { Audio.click(); wrist.pick(); }, hover: i => { if (wrist.at(i)) Audio.tick(0.2); }, turn: d => { wrist.turn(d); Audio.tick(0.3); } });
+window.addEventListener('wheel', e => { if (!MW.up) return; e.preventDefault(); e.stopPropagation(); MW.still(); watchWheel(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY); }, { passive: false, capture: true });
+const armUp = () => wrist.up && !MW.up;
 const mapOnWatch = () => !!(wrist.menu && wrist.menu.items[wrist.menu.sel] && wrist.menu.items[wrist.menu.sel].map);
 // the menu on it: a notch of the wheel is a row
 const WROW = { sum: 0, at: -1e9 };
@@ -1127,13 +1142,15 @@ function watchWheel(dy, t = performance.now()) { if (t - WROW.at > 300 || Math.s
 const wristDown = () => { if (!wristHook.can()) return; Audio.init(); if (tellOn()) wrist.press(); else if (wrist.menu) wrist.close(); else { const m = wristHook.menuFor && wristHook.menuFor(); if (m) wrist.open(m); else watchApps.home(); } }; // (a server with no inbox takes no notes: the watch is its apps alone)
 initTell({ version: __APP_VERSION__, ready: () => { $('pauseTell').hidden = !tellOn() || state.watching; if (tellOn()) wrist.resend(); }, closed: () => { if (state.mode === 'tell') { state.mode = 'pause'; showOnly('pause'); } } });
 const ORDER_ACTIONS = ['follow', 'hold', 'gate', 'spread', 'lock'];
+const hourNow = () => { const d = new Date(); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const typing = e => e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA');
 window.addEventListener('keydown', e => {
   setPadMode(false);
   // Tell us: F5 over a battle (instead of reloading it) is the watch, held to talk; from the pause it opens the form, and again sends it. While that is open every other key is the form's
   if (e.code === 'F5' && tellOn() && !e.ctrlKey && (state.mode === 'play' || state.mode === 'pause' || state.mode === 'tell') && !state.watching) { e.preventDefault(); if (!e.repeat) { if (state.mode === 'tell') tellSend(); else if (state.mode === 'play') wristDown(); else tellUs(); } return; }
   if (state.mode === 'tell') { if (e.code === 'Escape' && !e.repeat) closeTell(); return; }
-  if (wrist.menu && state.mode === 'play' && !typing(e)) { const n = /^Digit[1-9]$/.test(e.code) ? +e.code[5] : 0, d = e.code === 'ArrowDown' ? 1 : e.code === 'ArrowUp' ? -1 : 0; if (n || d || e.code === 'Enter') { e.preventDefault(); if (d) wrist.turn(d); else if (!e.repeat) { if (n) wrist.pick(n - 1); else wrist.pick(); } return; } }
+  if (MW.up && e.code === 'Escape') { e.preventDefault(); if (!e.repeat) MW.lower(); return; }
+  if (wrist.menu && (MW.up || (state.mode === 'play' && !typing(e)))) { const n = /^Digit[1-9]$/.test(e.code) ? +e.code[5] : 0, d = e.code === 'ArrowDown' ? 1 : e.code === 'ArrowUp' ? -1 : 0; if (n || d || e.code === 'Enter') { e.preventDefault(); if (d) wrist.turn(d); else if (!e.repeat) { if (n) wrist.pick(n - 1); else wrist.pick(); } return; } }
   if (typing(e)) { if (e.code === 'Escape' && state.mode === 'settings' && !e.repeat) { e.target.blur(); closeSettings(); } return; } // the lobby's fields, a slider, a preset's name: Esc still backs out of Settings
   if (e.code === KEY.tune && !e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat) { e.preventDefault(); toggleTune(); return; } // the tuning panel (F2 unless rebound)
   if (e.code === 'Escape' && TP.open && !e.repeat) { TP.close(); return; }
@@ -1835,8 +1852,8 @@ function handsView(s, dt, shv) {
   vmGun.position.z += (-0.55 + (SHIELD.fp.gun.z + 0.55) * shv - vmGun.position.z) * Math.min(1, dt * (s.hand === 'm24' ? 6 : 12));
   vmGun.position.x = 0.3 + (SHIELD.fp.gun.x - 0.3) * shv + Math.sin(performance.now() / 900) * 0.004 + (s.crawl ? Math.sin(performance.now() / 180) * 0.012 : 0);
   const flag = s.carry && world.flags ? world.flags.find(f => f.carrier === s) : null;
-  wristWatch.draw({ face: wrist.face, menu: wrist.menu, word: wrist.word, kept: tellKeeps(), clock: $('clock').textContent, seconds: wrist.seconds, level: ear ? ear.level() : 0, map: mapOnWatch() ? mapC : null }, performance.now());
-  updateViewModel({ watch: wrist.up && P.scopeK <= SCOPE.ring, mounted: s.mount != null, draw, hand: s.hand, blade: s.blade, twin: !!world.twin, blade2: !!s.blade2, carry: !!s.carry, flagSwing: s.carry ? flagSwing(s, world.tick, performance.now()) : 0, flagColor: flag ? world.armies[flag.side].color : null, zombie: s.zombie, frozen: s.fr.arms, out: s.full,
+  wristWatch.draw({ face: MW.up ? 'rest' : wrist.face, menu: wrist.menu, word: wrist.word, kept: tellKeeps(), clock: $('clock').textContent, seconds: wrist.seconds, level: ear ? ear.level() : 0, map: mapOnWatch() ? mapC : null }, performance.now());
+  updateViewModel({ watch: armUp() && P.scopeK <= SCOPE.ring, mounted: s.mount != null, draw, hand: s.hand, blade: s.blade, twin: !!world.twin, blade2: !!s.blade2, carry: !!s.carry, flagSwing: s.carry ? flagSwing(s, world.tick, performance.now()) : 0, flagColor: flag ? world.armies[flag.side].color : null, zombie: s.zombie, frozen: s.fr.arms, out: s.full,
     grab: !!(s.grab && s.contact), crawl: !!(s.crawl && s.contact), hold: !!s.hold, stowed: !!s.stowed, guard: !!s.guard, reach: HC.grab, bolt: draw ? draw.bolt : boltOf(s), grenades: s.grenades || 0, scoped: P.scopeK > SCOPE.ring, slashT: P.slashT, throwT: P.throwT, arc: s.arc ? s : null, me: s, shield: shv, aim: P.aimK || 0, move: SET.motion && state.mode === 'play' ? handMove(s, dt) : null }, dt);
 }
 /* weight in your own view (the motion setting off leaves none of it): a slight bank into a hard turn under gravity, a hit-pause of a couple of frames
@@ -2253,7 +2270,8 @@ function frame(now) {
     if (GFX.auto && !document.hidden && (state.mode === 'play' || state.mode === 'attract' || state.mode === 'title')) { const seen = fpsForced ?? fps, was = GFX.level, d = judgeFps(GFX, seen, !calm && !state.paused, hz); if (d) { const to = d < 0 ? stepDown(GFX) : { level: was + d }, q = applyQuality(to.level, `fps ${seen.toFixed(0)}`, to.res); if (state.mode === 'play' && GFX.level !== was) log(d < 0 ? `Graphics set to ${q.name} to keep the frame rate up (Settings to change)` : `Graphics raised to ${q.name}, the frame rate has room (Settings to change)`, 'gold'); } } else GFX.highStreak = 0; }
   pollGamepad(dt);
   if (wrist.held && (state.mode !== 'play' || state.paused)) wrist.release(true); // paused, or the battle is over: what was said so far goes
-  if (wrist.menu && state.mode !== 'play') wrist.close();
+  if (wrist.menu && state.mode !== 'play' && !MW.up) wrist.close();
+  MW.draw({ face: wrist.face, menu: wrist.menu, word: wrist.word, clock: hourNow(), map: mapOnWatch() && fighting() ? mapC : null }, performance.now());
   document.body.classList.toggle('watchup', !!wrist.menu); document.body.classList.toggle('norings', !SET.preview); // (the screen's own map gives way to the watch)
   if (wrist.face !== wristHook.was) { if (wrist.face === 'sent') Audio.tick(0.6); wristHook.was = wrist.face; }
   const simRate = state.mode === 'outro' ? 0.18 : 1;
@@ -2289,10 +2307,10 @@ function frame(now) {
   ANIM.ms += performance.now() - animT; ANIM.n++; if (FR) FR.mark('suits');
   if (world.giants) { renderGiants(world, s, dt); const ng = s && (state.mode === 'play' || state.mode === 'outro') && !state.paused ? nearestGiant(world, s.pos) : null, n = ng ? ng.near : 0; Audio.giantBreath(n * n, ng && ng.g ? panOf(giantHead(ng.g)) : 0, ng && ng.g ? ng.g.size : 1); dreadEl().style.opacity = (n * n * 0.85).toFixed(3); }
   else if (dreadDiv) { dreadDiv.style.opacity = 0; Audio.giantBreath(0); } // (the figures first: a blade in a giant is drawn on its figure)
-  renderBlades(world, dt); renderGrenades(world, dt); renderLoose(world, dt); renderFlags(world, s && !freecam && !state.watching && ownEyes() ? s : null); renderGuns(scene, world, camera, s && !freecam && !state.watching && ownEyes() ? s : null, wrist.up || watchUp() > 0); if (world.vents) pulseVents();
+  renderBlades(world, dt); renderGrenades(world, dt); renderLoose(world, dt); renderFlags(world, s && !freecam && !state.watching && ownEyes() ? s : null); renderGuns(scene, world, camera, s && !freecam && !state.watching && ownEyes() ? s : null, armUp() || watchUp() > 0); if (world.vents) pulseVents();
   renderBlood(world, dt); goreVeil(s, dt);
   // (the battle behind a menu is nobody's own view: no hands and no weapon in front of the camera)
-  viewModel.visible = !freecam && !state.watching && !state.attract && !LK.play && !(s && s.mount != null && !watchUp() && !wrist.up); speedFx(null); FX.wind = FX.pull = 0; // updateCamera sets them again for your own view
+  viewModel.visible = !freecam && !state.watching && !state.attract && !LK.play && !(s && s.mount != null && !watchUp() && !armUp()); speedFx(null); FX.wind = FX.pull = 0; // updateCamera sets them again for your own view
   if (freecam) { reelLensOff(); camera.position.copy(freecam.p); if (freecam.u) camera.up.copy(freecam.u); camera.lookAt(freecam.t); camera.up.set(0, 1, 0); camera.fov = 50; camera.updateProjectionMatrix(); }
   else if (state.mode === 'intro') introCamera(dt);
   else if (LK.play) lkCamera(dt);

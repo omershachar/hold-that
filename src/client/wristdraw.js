@@ -19,13 +19,19 @@ export function makeWatch() {
   const body = mergeGeometries([part(box(0, D, -D, true), 0x39424a), part(box(0.004, 0.004, 0.004, false), 0x0b0d0f), part(new THREE.CylinderGeometry(0.012, 0.012, 0.014, 12).rotateZ(Math.PI / 2).translate(W / 2 + 0.008, 0.02, -0.014), 0xff6a3d)].map(g => g.applyMatrix4(turn))
     .concat(part(new THREE.CylinderGeometry(0.078, 0.078, 0.085, 20, 1, true).rotateX(Math.PI / 2), 0x20262c)));
   group.add(new THREE.Mesh(body, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35, emissive: 0x0c0f11, side: THREE.DoubleSide })), face);
-  const cv = document.createElement('canvas'); cv.width = PW; cv.height = PH; const x = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const lit = makeScreen(), tex = new THREE.CanvasTexture(lit.canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const sg = new THREE.ShapeGeometry(square(0.011), 6), p = sg.attributes.position, uv = sg.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / W + 0.5, p.getY(i) / H + 0.5);
   const screen = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); screen.position.z = 0.0095; face.applyMatrix4(turn); face.add(screen);
 
+  return { group, draw(o, now) { if (lit.draw(o, now)) tex.needsUpdate = true; } };
+}
+
+// the lit screen alone, on a canvas: the wrist's (above) and the menus' (menuwatch.js)
+export function makeScreen() {
+  const cv = document.createElement('canvas'); cv.width = PW; cv.height = PH; const x = cv.getContext('2d');
   const say = (s, px, y, color = C.text, at = PW / 2, align = 'center') => { x.font = `900 ${px}px ${FONT}`; x.fillStyle = color; x.textAlign = align; x.textBaseline = 'middle'; const w = x.measureText(s).width, max = PW - 70; x.save(); x.translate(at, y); if (w > max) x.scale(max / w, max / w); x.fillText(s, 0, 0); x.restore(); };
   const two = ([a, b], color = C.text) => { say(a, 92, b ? 165 : PH / 2, color); if (b) say(b, 54, 265, C.dim); };
-  const T = WORDS.watch, levels = new Array(BARS).fill(0); let drawn = '', nextBar = 0;
+  const T = WORDS.watch, levels = new Array(BARS).fill(0); let drawn = '', nextBar = 0, rows = null; // rows: where the list stands, for a pointer
   const FACES = {
     // the arm is down and points ahead: the time is turned so you read it along the arm
     rest(o) { x.save(); x.translate(PW / 2, PH / 2); x.rotate(Math.PI / 2); say(o.clock, 150, 4, C.text, 0); x.restore(); },
@@ -35,15 +41,18 @@ export function makeWatch() {
     sent(o) { x.strokeStyle = C.done; x.lineWidth = 24; x.lineCap = x.lineJoin = 'round'; x.beginPath(); x.moveTo(192, 132); x.lineTo(240, 180); x.lineTo(326, 82); x.stroke(); const [a, b] = o.kept ? T.kept : T.sent; say(a, 98, 266); say(b, 46, 350, C.dim); },
     word(o) { two(o.word); },
     // the rows round the chosen one, under the menu's name when it has one
-    menu(o) { if (o.map) { const s = Math.min(PW, PH) - 8; x.drawImage(o.map, (PW - s) / 2, 4, s, s); say(o.clock, 40, 52, C.text, PW - 44, 'right'); return; } // the map's own face: the same map as the screen's
-      const { title, items, sel } = o.menu, n = Math.min(items.length, title ? 3 : 4), top = title ? 100 : 22, h = (PH - 22 - top) / n, from = Math.max(0, Math.min(items.length - n, sel - (n >> 1))); if (title) say(title, 46, 60, C.dim);
+    time(o) { say(o.clock, 170, PH / 2 + 8); },
+    menu(o) { rows = null; if (o.menu.items[o.menu.sel].map && !o.map) { say(o.clock, 190, PH / 2 - 10); say(T.roll, 46, PH - 60, C.dim); return; } if (o.map) { const s = Math.min(PW, PH) - 8; x.drawImage(o.map, (PW - s) / 2, 4, s, s); say(o.clock, 40, 52, C.text, PW - 44, 'right'); return; } // the map's own face: the same map as the screen's
+      const { title, items, sel } = o.menu, n = Math.min(items.length, title ? 3 : 4), top = title ? 100 : 22, h = (PH - 22 - top) / n, from = Math.max(0, Math.min(items.length - n, sel - (n >> 1))); if (title) say(title, 46, 60, C.dim); rows = { top, h, from, n };
       items.slice(from, from + n).forEach((it, i) => { const on = from + i === sel, y = top + h * (i + 0.5), tone = C[it.tone] || C.text; if (on) { x.fillStyle = tone; x.beginPath(); x.roundRect(34, y - h / 2 + 4, PW - 68, h - 8, 22); x.fill(); } say(it.mark ? `${it.label}  ${it.mark}` : it.label, 64, y + 2, on ? '#0a1116' : tone); }); },
   };
-  return { group,
-    // o: { face, menu, word (wrist.js's), kept (the note is saved here and not sent), clock, seconds, level (0 to 1, how loud the voice is now) }. The picture is made again only when what it shows has changed
+  return { canvas: cv,
+    // which item of the menu is at this height of the screen (0 the top, 1 the bottom), or -1
+    rowAt(k) { if (!rows) return -1; const i = Math.floor((k * PH - rows.top) / rows.h); return i < 0 || i >= rows.n ? -1 : rows.from + i; },
+    // o: { face, menu, word (wrist.js's), kept (the note is saved here and not sent), clock, seconds, level (0 to 1, how loud the voice is now) }. The picture is made again only when what it shows has changed; true when it was
     draw(o, now) {
       if (o.face === 'listen') { if (now >= nextBar) { nextBar = now + 60; levels.push(Math.min(1, o.level)); levels.shift(); } } else if (levels[BARS - 1] || levels[0]) levels.fill(0);
-      const key = o.face === 'listen' ? `listen ${nextBar}` : o.face === 'rest' ? `rest ${o.clock}` : o.face === 'menu' ? (o.map ? `map ${Math.floor(now / 66)}` : JSON.stringify(o.menu)) : o.face === 'word' ? `word ${o.word}` : o.face; if (key === drawn) return; drawn = key;
-      x.fillStyle = '#0a1116'; x.fillRect(0, 0, PW, PH); (FACES[o.face] || (() => two(T[o.face])))(o); tex.needsUpdate = true;
+      const key = o.face === 'listen' ? `listen ${nextBar}` : o.face === 'rest' || o.face === 'time' ? `${o.face} ${o.clock}` : o.face === 'menu' ? (o.map ? `map ${Math.floor(now / 66)}` : JSON.stringify(o.menu) + (o.menu.items[o.menu.sel].map ? o.clock : '')) : o.face === 'word' ? `word ${o.word}` : o.face; if (key === drawn) return false; drawn = key;
+      x.fillStyle = '#0a1116'; x.fillRect(0, 0, PW, PH); (FACES[o.face] || (() => two(T[o.face])))(o); return true;
     } };
 }
