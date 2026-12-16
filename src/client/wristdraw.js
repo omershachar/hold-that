@@ -37,7 +37,7 @@ export function makeScreen() {
     rest(o) { x.save(); x.translate(PW / 2, PH / 2); x.rotate(Math.PI / 2); say(o.clock, 150, 4, C.text, 0); x.restore(); },
     open() { two([T.open]); },
     listen(o) { x.fillStyle = C.live; x.beginPath(); x.arc(176, 74, 14, 0, 7); x.fill(); say(`0:${String(Math.floor(o.seconds)).padStart(2, '0')}`, 76, 76, C.text, 206, 'left');
-      levels.forEach((v, i) => { const h = 14 + v * 130; x.fillStyle = C.live; x.beginPath(); x.roundRect(76 + i * 28.5, 208 - h / 2, 16, h, 8); x.fill(); }); say(T.listen, 54, 342); },
+      levels.forEach((v, i) => { const h = 14 + v * 130; x.fillStyle = C.live; x.beginPath(); x.roundRect(76 + i * 28.5, 208 - h / 2, 16, h, 8); x.fill(); }); say(o.talk ? T.talk : o.free ? T.listenFree : T.listen, 54, 342); },
     sent(o) { x.strokeStyle = C.done; x.lineWidth = 24; x.lineCap = x.lineJoin = 'round'; x.beginPath(); x.moveTo(192, 132); x.lineTo(240, 180); x.lineTo(326, 82); x.stroke(); const [a, b] = o.kept ? T.kept : T.sent; say(a, 98, 266); say(b, 46, 350, C.dim); },
     word(o) { two(o.word); },
     // the rows round the chosen one, under the menu's name when it has one

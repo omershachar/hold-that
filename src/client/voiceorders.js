@@ -13,7 +13,7 @@ import { askToHear, hearing } from './voice.js';
 const TAIL_MS = 250, FINAL_MS = 2500, CHUNK = 4096;
 // state: off, getting (the model, got and total in bytes), starting, ready, nomic, missing (a build with no model), failed. onState(V) is told every change
 export const V = { state: 'off', got: 0, total: 0, heard: '', level: 0, onState: () => { } };
-let client = null, rec = null, words = null, sent = 0, answered = 0, texts = [], finish = null, mic = null, run = 0;
+let client = null, rec = null, words = null, more = [], sent = 0, answered = 0, texts = [], finish = null, mic = null, run = 0;
 const set = (state, o) => { Object.assign(V, { state }, o); V.onState(V); };
 
 // the model's bytes, from the cache, or fetched (with progress) and checked before they are kept
@@ -35,7 +35,7 @@ async function model() {
 // the recogniser, made again whenever the words change: it may hear those phrases and nothing else
 function listenFor() {
   if (!client) return; if (rec) { try { rec.remove(); } catch { } }
-  rec = new client.KaldiRecognizer(16000, JSON.stringify(grammar(words))); sent = answered = 0;
+  rec = new client.KaldiRecognizer(16000, JSON.stringify([...new Set([...grammar(words), ...more])])); sent = answered = 0;
   const r = rec, heard = m => { if (r !== rec) return; answered++; if (m && m.event === 'result' && m.result && m.result.text) texts.push(m.result.text); if (finish && answered >= sent) finish(); };
   rec.on('result', heard); rec.on('partialresult', heard); rec.on('error', heard);
 }
@@ -60,13 +60,17 @@ export async function voiceOn(w, { ask = true } = {}) {
   } catch (err) { if (my === run) { set(err.missing ? 'missing' : 'failed'); console.warn('voice orders:', err); } return false; }
 }
 export function voiceOff() { run++; drop(); if (rec) { try { rec.remove(); } catch { } } rec = null; if (client) { try { client.terminate(); } catch { } } client = null; set('off'); }
+// phrases to hear besides the orders' (the watch's, watchvoice.js); the recogniser is made again only when they differ
+export function voiceMore(list) { if (list.length === more.length && list.every((p, i) => p === more[i])) return; more = list; if (V.state === 'ready' && !mic) listenFor(); }
+// the microphone shut, and what was said forgotten
+export function talkDrop() { drop(); }
 export function voiceWords(w) { words = w; if (V.state === 'ready') listenFor(); }
 
 // one thing said: begin, then audio, then end() gives back what it was ({ which, kind } or null)
-function begin() { texts = []; finish = null; V.heard = ''; V.level = 0; }
+function begin() { texts = []; finish = null; V.heard = V.raw = ''; V.level = 0; }
 function feed(samples, rate) { for (let i = 0; i < samples.length; i += CHUNK) { rec.acceptWaveformFloat(samples.slice(i, i + CHUNK), rate); sent++; } }
 function end() {
-  return new Promise(ok => { const t = setTimeout(() => done(), FINAL_MS), done = () => { clearTimeout(t); finish = null; const all = texts.join(' '); V.heard = all.replace(/\[unk\]/g, ' ').replace(/\s+/g, ' ').trim(); ok(matchPhrase(all, words)); };
+  return new Promise(ok => { const t = setTimeout(() => done(), FINAL_MS), done = () => { clearTimeout(t); finish = null; const all = V.raw = texts.join(' '); V.heard = all.replace(/\[unk\]/g, ' ').replace(/\s+/g, ' ').trim(); ok(matchPhrase(all, words)); };
     sent++; finish = done; rec.retrieveFinalResult(); });
 }
 

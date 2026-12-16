@@ -22,5 +22,7 @@ export function makeApps({ words, lists, open, get, set, has = () => true }) {
     const go = (next, sel) => { set(next); arrange(sel); }, hid = settleHome(get()).hide.includes(id), n = HOME.length - 1;
     show(words[id], [{ id: 'up', label: words.up, run: () => go(moveApp(get(), id, -1), (at - 1 + n) % n) }, { id: 'down', label: words.down, run: () => go(moveApp(get(), id, 1), (at + 1) % n) }, { id: 'hide', label: hid ? words.show : words.hide, run: () => go(toggleApp(get(), id), at) }, { id: '<', label: words.back, tone: 'dim', run: () => arrange(at) }]);
   }
-  return { home, app, arrange };
+  // every app that has something to do here, with its rows, hidden ones too: what can be said (watchvoice.js)
+  const all = () => HOME.filter(id => id !== 'map' && has(id)).map(id => ({ id, label: words[id], items: lists[id](), open: at => app(id, at) })), row = (id, it) => lists[id]().find(x => x.id === it) || null;
+  return { home, app, arrange, all, row };
 }
