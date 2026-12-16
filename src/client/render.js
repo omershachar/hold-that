@@ -1071,7 +1071,7 @@ const vmEdge = (g, u) => { const d = g.userData; u = Math.max(0.03, u * vmLit); 
    before the next frame's easing, so the raise is laid over every pose and changes none */
 export const wristWatch = makeWatch(); vmLeft.add(wristWatch.group);
 // tall: how much of the view's height its dial takes, right and up: its middle from the middle of the view, in half heights, whatever the angle of view
-const WATCH_UP = { tall: 0.44, right: -0.8, up: -0.46, near: 0.16, along: V3(0.985, 0.13, -0.06), out: V3(0.16, 0.16, 1), secs: 0.26, sleeve: 3.2, dip: -1.25 }, vmWatchQ = new THREE.Quaternion(), vmWatchP = V3(), vmWatchO = V3(), vmWatchWas = { on: false, p: V3(), q: new THREE.Quaternion(), s: 1, z: 0.2 }; let vmWatchK = 0;
+const WATCH_UP = { tall: 0.42, right: -0.98, up: -0.53, near: 0.16, along: V3(0.985, 0.13, -0.06), out: V3(0.16, 0.16, 1), secs: 0.26, sleeve: 3.2, dip: -1.25 }, vmWatchQ = new THREE.Quaternion(), vmWatchP = V3(), vmWatchO = V3(), vmWatchWas = { on: false, p: V3(), q: new THREE.Quaternion(), s: 1, z: 0.2 }; let vmWatchK = 0;
 { const z = WATCH_UP.along.clone().normalize().negate(), y = WATCH_UP.out.clone(); y.addScaledVector(z, -y.dot(z)).normalize(); vmWatchQ.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V3().crossVectors(y, z), y, z));
   vmWatchO.set(0, WATCH_AT.y, WATCH_AT.z).multiplyScalar(0.75).applyQuaternion(vmWatchQ).negate(); }
 function watchPlace() { const t = Math.tan(camera.fov * Math.PI / 360), d = Math.max(WATCH_UP.near, wristWatch.radius * 0.75 / (WATCH_UP.tall * t)); vmWatchP.set(WATCH_UP.right * t * d * Math.min(1, camera.aspect / 1.6), WATCH_UP.up * t * d, -d).add(vmWatchO); }

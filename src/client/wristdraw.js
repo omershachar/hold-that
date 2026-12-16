@@ -43,7 +43,8 @@ export function makeScreen() {
   const disc = (cx, cy, r, color) => { x.fillStyle = color; x.beginPath(); x.arc(cx, cy, r, 0, TAU); x.fill(); }, arc = (r, a, b, w, color) => { x.strokeStyle = color; x.lineWidth = w; x.lineCap = 'round'; x.beginPath(); x.arc(MID, MID, r, a, b); x.stroke(); };
   const glow = (color, k) => { const g = x.createRadialGradient(MID, MID, 10, MID, MID, MID); g.addColorStop(0, color); g.addColorStop(1, 'transparent'); x.save(); x.globalAlpha = k; x.fillStyle = g; x.fillRect(0, 0, S, S); x.restore(); };
   const ease = k => 1 - (1 - k) ** 3, clamp = v => Math.max(0, Math.min(1, v));
-  const mapFace = (m, r, dark) => { x.save(); x.beginPath(); x.arc(MID, MID, r, 0, TAU); x.clip(); x.drawImage(m, MID - r, MID - r, 2 * r, 2 * r); x.restore(); if (dark) arc(RING, 0, TAU, 86, 'rgba(7,12,16,.74)'); };
+  // the screen's own map, over a lit ground and laid on twice: made see-through for the glass, it would be faint here
+  const mapFace = (m, r, dark) => { x.save(); x.beginPath(); x.arc(MID, MID, r, 0, TAU); x.clip(); x.fillStyle = '#12394a'; x.fillRect(0, 0, S, S); x.drawImage(m, MID - r, MID - r, 2 * r, 2 * r); x.globalCompositeOperation = 'lighter'; x.drawImage(m, MID - r, MID - r, 2 * r, 2 * r); x.restore(); if (dark) arc(RING, 0, TAU, 86, 'rgba(7,12,16,.74)'); };
   // the player's screen, small, its panels where they stand (p: [x, y, w, h] of it): the chosen one solid, the rest lit or only outlined
   const glass = (rows, sel, color) => { const w = 236, h = 133, X = MID - w / 2, Y = 152; x.fillStyle = '#0f181f'; x.strokeStyle = C.dim; x.lineWidth = 4; x.beginPath(); x.roundRect(X, Y, w, h, 12); x.fill(); x.stroke();
     for (const it of rows) { if (!it.place) continue; const [a, b, c, d] = it.place, me = it === sel || sel.every; x.beginPath(); x.roundRect(X + a * w, Y + b * h, Math.max(9, c * w), Math.max(9, d * h), 4); x.fillStyle = x.strokeStyle = me ? color : C.dim; x.lineWidth = me ? 5 : 2; x.globalAlpha = it === sel || it.on ? 1 : 0.5; if (it.on) x.fill(); else x.stroke(); x.globalAlpha = 1; } };
@@ -51,7 +52,7 @@ export function makeScreen() {
   // which way the wheel and the click go, until they have been used: a mouse with its wheel lit, or its button
   const mouse = (cx, cy, now) => { const k = Math.sin(now / 260) * 4; x.strokeStyle = C.dim; x.lineWidth = 4; x.beginPath(); x.roundRect(cx - 17, cy - 25, 34, 50, 17); x.stroke(); x.strokeStyle = C.live; x.lineWidth = 7; x.lineCap = 'round'; x.beginPath(); x.moveTo(cx, cy - 13 + k); x.lineTo(cx, cy - 4 + k); x.stroke(); };
   const lines = (ic, color, a, b) => { glow(color, 0.2); if (ic) icon(ic, MID, 176, 150, color, 1.8); say(a, 66, 318, C.text, 400); if (b) say(b, 42, 382, C.dim, 340); };
-  const hue = (id, app) => HUE[app] || HUE[id] || C.text;
+  const hue = (id, app) => (app === 'arrange' && HUE[id]) || HUE[app] || HUE[id] || C.text;
 
   const FACES = {
     // the arm is down and points ahead: the map, its ahead along the arm, or the time where there is no map
