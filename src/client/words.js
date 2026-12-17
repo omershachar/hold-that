@@ -303,9 +303,9 @@ export const WORDS = {
     catchHint: { key: () => ` · ${key('grab').toLowerCase()} catch`, pad: () => ` · ${padName('grab')} catch`, touch: () => ` · ${touchName('grab')} catch` },
     // the ghost (ghost.js): out of your body once you are out
     ghost: {
-      leave: { key: () => `${kbdMove()} · leave your body and fly`, pad: 'Left stick · leave your body and fly', touch: 'Stick · leave your body and fly' },
+      leave: { key: () => `${key('ghost')} · leave your body and fly`, pad: 'L3 and R3 together · leave your body and fly', touch: '' },
       keys: { key: a => a.hold ? 'Let go to throw · wheel nearer or farther' : a.who ? `Hold click take · right click ${a.out ? 'thaw' : 'freeze'} · ${key('push')} enter` : `${key('grab')} fast · ${key('tuck')} stop time · ${key('lineL')} ${key('lineR')} slower and back, faster · ${key('push')} ${a.back ? 'back to your body' : 'nearest teammate'}`, pad: a => a.hold ? 'Let go to throw · D-pad ↑ ↓ farther or nearer' : a.who ? `Hold ${padName('fire')} take · ${padName('blade')} ${a.out ? 'thaw' : 'freeze'} · ${padName('push')} enter` : `${padName('grab')} fast · ${padName('tuck')} stop time · D-pad ← → slower and back, faster · ${padName('push')} ${a.back ? 'back to your body' : 'nearest teammate'}`, touch: a => a.hold ? 'Let go to throw' : a.who ? 'Hold Take to carry' : `Enter: ${a.back ? 'back to your body' : 'nearest teammate'}` },
-      btn: { take: 'Take', throw: 'Throw', enter: 'Enter', freeze: 'Freeze', thaw: 'Thaw', fast: 'Fast', stop: 'Stop time', go: 'Go', slower: ['Slower', 'time'], faster: ['Faster', 'time'], back: ['Back', 'time'], backFaster: ['Back', 'faster'], here: ['Stop', 'here'], out: 'Leave this body' },
+      btn: { take: 'Take', throw: 'Throw', enter: 'Enter', freeze: 'Freeze', thaw: 'Thaw', fast: 'Fast', stop: 'Stop time', go: 'Go', slower: ['Slower', 'time'], faster: ['Faster', 'time'], back: ['Back', 'time'], backFaster: ['Back', 'faster'], here: ['Stop', 'here'], ghost: 'Be a ghost', out: 'Leave this body' },
       online: 'You fly until your body comes back',
       time: a => a.x === 0 ? 'Time stopped' : a.x === 1 ? '' : `Time × ${a.x}`,
       back: ({ s = 0, x = 1, end = false, busy = false } = {}) => busy ? 'One moment' : end ? `As far back as it goes: ${s.toFixed(0)} s` : `Time runs back${x > 1 ? ' fast' : ''}: ${s.toFixed(1)} s`,

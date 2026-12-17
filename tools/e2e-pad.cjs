@@ -396,15 +396,15 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   await B(() => { __pad.connected = true; __btn(0, 0); __btn(7, 0); __btn(4, 0); window.__pads = [__pad, null, null, null]; }); await frames(page, 3); await tap(BTN.START); const back = await mode();
   check('pad: unplugged in a battle it pauses with nothing left coiled, and plugged back in, Start plays on', lost.mode === 'pause' && !lost.charge && back === 'play', { ...lost, back });
 
-  // out of your body: the stick leaves it, the trigger takes and does not enter, LT freezes, X stops time, A enters, both sticks leave again
+  // out of your body: both sticks pressed leave it and moving one does not, the trigger takes and does not enter, LT freezes, X stops time, A enters, both sticks leave again
   await enter('tdm', { map: 'steel' }); await B(() => { const b = __holdthat; b.ops({ op: 'set', id: b.player.id, ice: 'torso' }); b.step(2); }); await frames(page, 2);
-  await axis(LY, -1); await axis(LY, 0); await B(() => __holdthat.step(2)); const gone = await B(() => __holdthat.ghostNow.on);
+  await axis(LY, -1); await axis(LY, 0); const byStick = await B(() => { __holdthat.step(2); return __holdthat.ghostNow.on; }); await down(BTN.L3); await down(BTN.R3); await up(BTN.R3); await up(BTN.L3); await B(() => __holdthat.step(2)); const gone = await B(() => __holdthat.ghostNow.on);
   // he glides on for a moment, so the foe is put before his eyes again ahead of each press
   const foe = await B(() => __holdthat.world.soldiers.find(s => s.army.side === 1 && !s.full).id), ahead = async () => { await B(id => { const b = __holdthat, c = b.camera, s = b.world.soldiers[id]; s.pos.copy(c.getWorldDirection(c.position.clone()).multiplyScalar(15).add(c.position)); if (s.rpos) s.rpos.copy(s.pos); s.vel.set(0, 0, 0); }, foe); }; await ahead();
   await down(BTN.RT); await frames(page, 2); const took = await B(() => ({ on: __holdthat.ghostNow.on, id: (__holdthat.ghostNow.hold || {}).id })); await up(BTN.RT); await B(() => __holdthat.step(1));
   await ahead(); await tap(BTN.LT); const iced = await B(id => { __holdthat.step(2); return __holdthat.world.soldiers[id].full; }, foe); await tap(BTN.X); const stopped = await B(() => { __holdthat.step(2); return !!__holdthat.world.still; });
   await ahead(); await tap(BTN.A); const into = await B(() => { __holdthat.step(2); return __holdthat.player.id; }); await frames(page); await down(BTN.L3); await down(BTN.R3); await up(BTN.R3); await up(BTN.L3); const out2 = await B(() => { __holdthat.step(2); return __holdthat.ghostNow.on; });
-  check('pad: out of your body, the stick leaves it, RT takes, LT freezes, X stops time, A enters and both sticks leave', gone && took.on && took.id === foe && iced && stopped && into === foe && out2, { gone, took, foe, iced, stopped, into, out2 });
+  check('pad: out of your body by both sticks pressed and never by moving one, RT takes, LT freezes, X stops time, A enters and both sticks leave', !byStick && gone && took.on && took.id === foe && iced && stopped && into === foe && out2, { byStick, gone, took, foe, iced, stopped, into, out2 });
 
   await toTitle();
   await ctx.close();

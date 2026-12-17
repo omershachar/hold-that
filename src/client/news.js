@@ -3,6 +3,10 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.43.1', date: '2026-12-17', items: [
+    'You are a ghost only when you ask for it: press O once you are out of the fight. The move keys no longer do it.',
+    'On a phone it is a button, Be a ghost. On a pad, press both sticks together.',
+  ] },
   { v: '0.43.0', date: '2026-12-17', items: [
     'Nine more rooms, on Modes, on your watch and with friends. Thirteen in all.',
     'Skyline: streets between towers. The Canyon: bridges, and a tunnel through each cliff. The Hive: small cells, close and fast.',
