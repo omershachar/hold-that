@@ -1473,9 +1473,11 @@ body.norings #handcue .ring,body.norings #handcue::before,body.norings #handcue:
 #ghostbar{position:absolute;left:50%;top:calc(50% + 34px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;pointer-events:none;color:var(--text)}
 #ghostbar[hidden]{display:none}#ghostbar b{font-size:20px;line-height:1.15;min-height:1.15em;text-shadow:0 1px 3px #000}#ghostbar b.ours{color:var(--ours)}#ghostbar b.enemy{color:var(--enemy)}
 #ghostbar span{font-size:var(--fs-small);background:var(--glass-80);padding:3px 10px;max-width:92vw}#ghostbar span:empty,#ghostbar i:empty{display:none}
+#ghostbar button{pointer-events:auto;min-height:44px;padding:0 18px}#ghostbar button[hidden]{display:none}
+body.ghost #tThrow,body.ghost #tScope,body.ghost #tDown,body.ghost #tStow,body.ghost #tUse,body.ghost #tReload,body.ghost #tNade,body.ghost #tStyle{display:none!important}
 #ghostbar i{font-style:normal;font-weight:700;background:var(--glass-80);padding:3px 10px}
 body.ghost canvas#c,body.ghost #game{filter:saturate(.72) contrast(1.04)}
-body.ghost #suit,body.ghost #rounds,body.ghost #wstrip,body.ghost #frozenbanner,body.ghost #strikecue{display:none!important}
+body.ghost #hint,body.ghost #suit,body.ghost #rounds,body.ghost #wstrip,body.ghost #frozenbanner,body.ghost #strikecue{display:none!important}
 
 /* jumped in from the Bot Lab (jumpin.js): the cover while the battle is built up to its second, then one line at the top */
 .jumped #title,.jumped #watchbar{display:none}
@@ -1483,3 +1485,5 @@ body.ghost #suit,body.ghost #rounds,body.ghost #wstrip,body.ghost #frozenbanner,
 #jumpcover b{font:700 34px/1.1 var(--display)}#jumpcover i{display:block;width:min(320px,70vw);height:4px;background:var(--glass-80)}#jumpcover u{display:block;height:100%;background:currentColor}
 #jumpbar{position:fixed;left:50%;top:132px;transform:translateX(-50%);z-index:20;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;pointer-events:none;color:var(--text);max-width:92vw}#jumpbar[hidden]{display:none}
 #jumpbar b{font-size:24px;line-height:1.15;text-shadow:0 1px 3px #000}#jumpbar span{font-size:var(--fs-small);background:var(--glass-80);padding:3px 10px}#jumpbar:not(.wait){left:12px;top:12px;transform:none}
+body.touch #jumpbar.wait{top:auto;bottom:calc(200px + env(safe-area-inset-bottom,0px));width:max-content}body.touch #jumpbar b{font-size:17px}
+@media (orientation:portrait){body.touch #jumpbar.wait{bottom:auto;top:250px}}

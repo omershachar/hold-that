@@ -426,6 +426,19 @@ async function touchChecks({ browser, url, check, watch }) {
   check(`touch online: in a real room, ${TAPS} of ${TAPS} taps on Gun swap back and ${TAPS} of ${TAPS} taps on Blade draw, as the server tells it`, net.online && tally.swaps === TAPS && tally.draws === TAPS && tally.labelled === TAPS, { ...tally, ...net });
   await guestCtx.close();
   await B(() => { const b = __holdthat; b.toTitle(); }); await frames(page);
+  // out of your body on a phone: the stick leaves it, Take takes and does not enter, the buttons carry the ghost's names and the body's again after
+  {
+  await B(() => { const b = __holdthat; b.setManual(false); b.startBattle('tdm', { map: 'steel' }); b.skipIntro(); b.setManual(true); b.step(30); b.ops({ op: 'set', id: b.player.id, ice: 'torso' }); b.step(2); }); await frames(page, 3);
+  { const [x, y] = await mid('#stick'); await press(1, x, y); await move(1, x, y - 45); await frames(page, 3); await lift(1); }
+  const gone = await B(() => { __holdthat.step(2); return __holdthat.ghostNow.on; }), foe = await B(() => __holdthat.world.soldiers.find(s => s.army.side === 1 && !s.full).id);
+  // he glides on for a moment, so the foe is put before his eyes again ahead of each press
+  const ahead = async () => { await B(id => { const b = __holdthat, c = b.camera, s = b.world.soldiers[id]; s.pos.copy(c.getWorldDirection(c.position.clone()).multiplyScalar(15).add(c.position)); if (s.rpos) s.rpos.copy(s.pos); s.vel.set(0, 0, 0); }, foe); }; await ahead();
+  await frames(page, 3); const names = [await label('#tFire'), await label('#tTuck'), await label('#tBlade')]; { const [x, y] = await mid('#tFire'); await ahead(); await press(1, x, y); } await frames(page, 3); const took = await B(() => ({ on: __holdthat.ghostNow.on, id: (__holdthat.ghostNow.hold || {}).id })); await lift(1); await frames(page, 2);
+  await tap('#tTuck'); const stopped = await B(() => { __holdthat.step(2); return !!__holdthat.world.still; }); await ahead(); await tap('#tPush'); const into = await B(() => { __holdthat.step(2); return __holdthat.player.id; }); await frames(page, 3); const again = [await label('#tFire'), await label('#tTuck'), await label('#tPush')];
+  await tap('#ghostOut'); const out = await B(() => { __holdthat.step(2); return __holdthat.ghostNow.on; });
+  check('phone: out of your body, the stick leaves it, Take takes, Stop time stops, Enter enters and Leave this body leaves', gone && took.on && took.id === foe && names.join() === 'Take,Stop time,Freeze' && stopped && into === foe && again.join() === 'Fire,Tuck,Push' && out, { gone, took, foe, names, stopped, into, again, out });
+  }
+  await B(() => __holdthat.setManual(false));
   await ctx.close();
   await phoneChecks({ browser, url, check, watch });
 }

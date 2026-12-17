@@ -34,7 +34,7 @@ async function session(fresh) {
 }
 
 const [cmd, arg = '{}'] = process.argv.slice(2);
-if (!cmd) { console.error('usage: mcp-call.mjs <tool> [json-args] | --list | --new'); process.exit(2); }
+if (!cmd || cmd === '--help') { console.error('usage: mcp-call.mjs <tool> [json-args] | --list | --new, such as: mcp-call.mjs battle_start \'{"battle":"duel"}\''); process.exit(2); }
 let sid = await session(cmd === '--new');
 if (cmd === '--new') { console.log(`new session ${sid}`); process.exit(0); }
 const call = s => cmd === '--list' ? rpc('tools/list', {}, s) : rpc('tools/call', { name: cmd, arguments: JSON.parse(arg) }, s);

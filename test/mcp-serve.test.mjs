@@ -115,3 +115,12 @@ test('the order tool says what lock does', async () => {
   assert.match(order.description, /lock \(/); assert.ok(order.inputSchema.properties.kind.enum.includes('lock'));
   await client.close();
 });
+
+test('server_join makes a room for an arena battle and a chosen map, not only versus and 1 to 3', async () => {
+  const g = await gameServer(); const { client, call } = await mcpClient();
+  const j = await call('server_join', { url: g.url, create_battle: 'duel', map: 'steel' });
+  assert.ok(!j.isError, j.error); assert.equal(j.room.config.battle, 'duel'); assert.equal(j.room.config.map, 'steel');
+  await call('leave');
+  for (const b of ['tdm', 'ctf', 'survival']) { const r = await call('server_join', { url: g.url, create_battle: b }); assert.ok(!r.isError, r.error); assert.equal(r.room.config.battle, b); await call('leave'); await sleep(1100); }
+  await client.close();
+});

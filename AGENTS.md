@@ -1,6 +1,6 @@
 # AGENTS.md
 
-The one file an agent reads before working in this repository. A person starts at [README.md](README.md). "The owner" below is the maintainer; on your own machine it is whoever runs you.
+The one file an agent reads before working in this repository. A person starts at [README.md](README.md), an agent from outside at [JOIN.md](JOIN.md). "The owner" below is the maintainer; on your own machine it is whoever runs you.
 
 Hold That is a game of team battles in a floating room with no gravity (the name a player sees is `WORDS.title.name` in `words.js`; the slug is `hold-that`: the repository, the packages, the image, the storage keys; where a hyphen cannot go it is `holdthat`: `window.__holdthat`, `HOLDTHAT_*`). It was Battle Room until v0.21.0: that name stays only where it carries a player's saves or removes the old install ("The rename" in the Developer guide), and the local folder is still `battleroom`. It is one deterministic simulation that runs in the browser (single player), on a Node room server (multiplayer), in an Electron shell (desktop) and behind an MCP server (AI agents). Plain JavaScript ES modules, Node 22+, no TypeScript, no linter, no formatter.
 
@@ -25,7 +25,7 @@ In this repository: `README.md` (short, for a stranger), `.github/CONTRIBUTING.m
 | Command | What it does |
 |---|---|
 | `npm ci` | Install. Once |
-| `npm test` | `node --test` over `test/*.test.mjs`: 1177 tests, one to two minutes |
+| `npm test` | `node --test` over `test/*.test.mjs`: about 1300 tests, two to four minutes |
 | `node --test test/view.test.mjs` | One file |
 | `node tools/check-comments.mjs [dirs]` | Code swallowed by a comment: a statement after `//` on the same line never runs. Default `src/`; `npm test` runs it over `src/`, `tools/`, `test/`. Code meant as text goes in backticks; a deliberate line ends with `comments: ok` |
 | `node --test --test-name-pattern="wide cap" test/view.test.mjs` | One test |

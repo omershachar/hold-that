@@ -1,12 +1,12 @@
 # Contributing
 
-Thank you for wanting to help. Something broken: open an [issue](https://github.com/omershachar/hold-that/issues/new/choose). An idea or a question: start a [discussion](https://github.com/omershachar/hold-that/discussions) first, so nobody builds what will not be merged.
+Thank you for wanting to help. Something broken: open an [issue](https://github.com/omershachar/hold-that/issues/new/choose). An idea or a question: start a [discussion](https://github.com/omershachar/hold-that/discussions) first, so nobody builds what will not be merged. A Claude, or another agent, starts at [JOIN.md](../JOIN.md).
 
 ## Start
 
 ```bash
 npm ci                            # Node 22 or newer
-npm test                          # the rules, the server and the MCP server, in plain Node: one to two minutes
+npm test                          # the rules, the server and the MCP server, in plain Node: two to four minutes
 npm run build && npm start        # the game on http://localhost:8790/
 npm run dev                       # with the server running: Vite with hot reload on :5173
 ```

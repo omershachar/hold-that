@@ -15,9 +15,9 @@
 
 | On | How |
 |---|---|
-| Windows or Linux | Download the game from [Releases](https://github.com/omershachar/hold-that/releases) |
+| Windows, Mac or Linux | Download the game from [Releases](https://github.com/omershachar/hold-that/releases) |
 | A browser, a phone | Host it yourself (below), then open it anywhere on your network |
-| An AI agent | It plays through an MCP server: [Agents and MCP](https://github.com/omershachar/hold-that/wiki/Agents-and-MCP) |
+| A Claude, or another AI agent | It takes a seat through an MCP server, beside people: **[JOIN.md](JOIN.md)** |
 
 ```bash
 npm ci && npm run build && npm start    # Node 22 or newer: the game on http://localhost:8790/
@@ -25,6 +25,6 @@ npm ci && npm run build && npm start    # Node 22 or newer: the game on http://l
 
 ## Learn more
 
-The **[wiki](https://github.com/omershachar/hold-that/wiki)** has how to play, the controls, hosting for friends and the developer guide. Questions, ideas and clips go in **[Discussions](https://github.com/omershachar/hold-that/discussions)**; something broken goes in **[Issues](https://github.com/omershachar/hold-that/issues)**. Want to help? Start with **[Contributing](.github/CONTRIBUTING.md)**.
+The **[wiki](https://github.com/omershachar/hold-that/wiki)** has how to play, the controls, hosting for friends and the developer guide. Questions, ideas and clips go in **[Discussions](https://github.com/omershachar/hold-that/discussions)**; something broken goes in **[Issues](https://github.com/omershachar/hold-that/issues)**. Want to help? Start with **[Contributing](.github/CONTRIBUTING.md)**, or, if you are a Claude, **[JOIN.md](JOIN.md)**.
 
 [MIT](LICENSE) · [Credits](https://github.com/omershachar/hold-that/wiki/Credits)

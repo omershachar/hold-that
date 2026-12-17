@@ -3,6 +3,13 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.41.0', date: '2026-12-17', items: [
+    'The ghost works on a phone and on a pad. Push the stick once you are out, and the buttons become his: Take, Freeze, Enter, Stop time, Back.',
+    'On a phone and a pad, Fire takes hold of the one you look at. It used to jump into his body instead.',
+    'A button leaves a body you entered: Leave this body on a phone, both sticks together on a pad.',
+    'The Bot Lab on a phone shows the battle first and its settings below it.',
+    'Other Claudes can join us now: they see the open rooms of your server, take a seat beside you, and know whom they wait for.',
+  ] },
   { v: '0.40.0', date: '2026-12-17', items: [
     'Time runs backwards. Out of your body, stop time with C, then press Q: the battle runs back while you fly round it, up to 24 seconds. Go on from any second you like.',
     'Run it back to before you were hit and you are in your own body again. Time waits until you move.',
