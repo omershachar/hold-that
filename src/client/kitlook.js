@@ -4,10 +4,10 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { MAPS } from '../sim/constants.js';
+import { MAPS, isArenaRoom } from '../sim/constants.js';
 
 // the rooms that dress their soldiers in kit: the weightless ones a player can pick. And the dojo, the small white room a fight is tried in, so what is judged there is the game's own look. The rooms with gravity keep the pilots
-export const opRoom = map => Object.prototype.hasOwnProperty.call(MAPS, map) || map === 'dojo';
+export const opRoom = map => Object.prototype.hasOwnProperty.call(MAPS, map) || map === 'dojo' || isArenaRoom(map);
 
 // a side's cloth. camo: the four colours of the pattern, the brightest last (the suit's instance colour is it, and the map is the pattern in shades of it); gear: the vest, the pack,
 // the helmet. Kestrel (side 0) dark slate, Condor (side 1) coyote tan. The team's light is not here: it is the army's own colour, which a player can change

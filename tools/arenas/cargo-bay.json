@@ -1,0 +1,549 @@
+{
+ "id": "cargo-bay",
+ "name": "Cargo Bay",
+ "room": {
+  "h": 88,
+  "hx": 56,
+  "hy": 56
+ },
+ "cell": "auto",
+ "source": {
+  "pack": "KayKit Space Base Bits 1.0 by Kay Lousberg",
+  "page": "https://www.kaylousberg.com/game-assets/space-base-bits",
+  "licence": "CC0: \"This content is free to use in personal, educational and commercial projects.\" (Assets/LICENSE.txt in the pack)",
+  "used": "cargo_A_stacked, cargo_B_stacked, drill_structure"
+ },
+ "items": [
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_B_stacked.gltf",
+   "at": [
+    -44,
+    -40,
+    14
+   ],
+   "rotY": 180,
+   "scale": [
+    18,
+    14,
+    24
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_B_stacked.gltf",
+   "at": [
+    -44,
+    -20,
+    14
+   ],
+   "rotY": 180,
+   "scale": [
+    18,
+    14,
+    24
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_B_stacked.gltf",
+   "at": [
+    -44,
+    20,
+    14
+   ],
+   "rotY": 0,
+   "scale": [
+    18,
+    14,
+    24
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_B_stacked.gltf",
+   "at": [
+    -44,
+    40,
+    14
+   ],
+   "rotY": 0,
+   "scale": [
+    18,
+    14,
+    24
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_B_stacked.gltf",
+   "at": [
+    -22,
+    -40,
+    14
+   ],
+   "rotY": 0,
+   "scale": [
+    18,
+    14,
+    24
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_A_stacked.gltf",
+   "at": [
+    22,
+    -40,
+    14
+   ],
+   "rotY": 180,
+   "scale": [
+    18,
+    14,
+    24
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_B_stacked.gltf",
+   "at": [
+    22,
+    40,
+    14
+   ],
+   "rotY": 0,
+   "scale": [
+    18,
+    14,
+    24
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_A_stacked.gltf",
+   "at": [
+    44,
+    -40,
+    14
+   ],
+   "rotY": 0,
+   "scale": [
+    18,
+    14,
+    24
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_B_stacked.gltf",
+   "at": [
+    44,
+    -20,
+    14
+   ],
+   "rotY": 0,
+   "scale": [
+    18,
+    14,
+    24
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_A_stacked.gltf",
+   "at": [
+    44,
+    20,
+    14
+   ],
+   "rotY": 180,
+   "scale": [
+    18,
+    14,
+    24
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_B_stacked.gltf",
+   "at": [
+    44,
+    40,
+    14
+   ],
+   "rotY": 0,
+   "scale": [
+    18,
+    14,
+    24
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_B_stacked.gltf",
+   "at": [
+    -44,
+    -40,
+    46
+   ],
+   "rotY": 0,
+   "scale": [
+    18,
+    14,
+    24
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_A_stacked.gltf",
+   "at": [
+    -44,
+    20,
+    46
+   ],
+   "rotY": 180,
+   "scale": [
+    18,
+    14,
+    24
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_B_stacked.gltf",
+   "at": [
+    -22,
+    -40,
+    46
+   ],
+   "rotY": 0,
+   "scale": [
+    18,
+    14,
+    24
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_A_stacked.gltf",
+   "at": [
+    -22,
+    -20,
+    46
+   ],
+   "rotY": 0,
+   "scale": [
+    18,
+    14,
+    24
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_B_stacked.gltf",
+   "at": [
+    -22,
+    0,
+    46
+   ],
+   "rotY": 0,
+   "scale": [
+    18,
+    14,
+    24
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_A_stacked.gltf",
+   "at": [
+    -22,
+    20,
+    46
+   ],
+   "rotY": 0,
+   "scale": [
+    18,
+    14,
+    24
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_A_stacked.gltf",
+   "at": [
+    -22,
+    40,
+    46
+   ],
+   "rotY": 180,
+   "scale": [
+    18,
+    14,
+    24
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_A_stacked.gltf",
+   "at": [
+    22,
+    -20,
+    46
+   ],
+   "rotY": 180,
+   "scale": [
+    18,
+    14,
+    24
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_B_stacked.gltf",
+   "at": [
+    22,
+    40,
+    46
+   ],
+   "rotY": 0,
+   "scale": [
+    18,
+    14,
+    24
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_B_stacked.gltf",
+   "at": [
+    44,
+    0,
+    46
+   ],
+   "rotY": 180,
+   "scale": [
+    18,
+    14,
+    24
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_B_stacked.gltf",
+   "at": [
+    44,
+    20,
+    46
+   ],
+   "rotY": 180,
+   "scale": [
+    18,
+    14,
+    24
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_A_stacked.gltf",
+   "at": [
+    44,
+    40,
+    46
+   ],
+   "rotY": 180,
+   "scale": [
+    18,
+    14,
+    24
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_A_stacked.gltf",
+   "at": [
+    -44,
+    -20,
+    74
+   ],
+   "rotY": 0,
+   "scale": [
+    18,
+    14,
+    12
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_B_stacked.gltf",
+   "at": [
+    -44,
+    40,
+    74
+   ],
+   "rotY": 180,
+   "scale": [
+    18,
+    14,
+    12
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_B_stacked.gltf",
+   "at": [
+    -22,
+    -20,
+    74
+   ],
+   "rotY": 180,
+   "scale": [
+    18,
+    14,
+    12
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_B_stacked.gltf",
+   "at": [
+    -22,
+    0,
+    74
+   ],
+   "rotY": 180,
+   "scale": [
+    18,
+    14,
+    12
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_A_stacked.gltf",
+   "at": [
+    -22,
+    20,
+    74
+   ],
+   "rotY": 0,
+   "scale": [
+    18,
+    14,
+    12
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_B_stacked.gltf",
+   "at": [
+    -22,
+    40,
+    74
+   ],
+   "rotY": 180,
+   "scale": [
+    18,
+    14,
+    12
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_A_stacked.gltf",
+   "at": [
+    22,
+    -40,
+    74
+   ],
+   "rotY": 0,
+   "scale": [
+    18,
+    14,
+    12
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_B_stacked.gltf",
+   "at": [
+    22,
+    -20,
+    74
+   ],
+   "rotY": 0,
+   "scale": [
+    18,
+    14,
+    12
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_A_stacked.gltf",
+   "at": [
+    22,
+    0,
+    74
+   ],
+   "rotY": 180,
+   "scale": [
+    18,
+    14,
+    12
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_A_stacked.gltf",
+   "at": [
+    22,
+    20,
+    74
+   ],
+   "rotY": 0,
+   "scale": [
+    18,
+    14,
+    12
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_A_stacked.gltf",
+   "at": [
+    22,
+    40,
+    74
+   ],
+   "rotY": 180,
+   "scale": [
+    18,
+    14,
+    12
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_A_stacked.gltf",
+   "at": [
+    44,
+    -20,
+    74
+   ],
+   "rotY": 0,
+   "scale": [
+    18,
+    14,
+    12
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_A_stacked.gltf",
+   "at": [
+    44,
+    0,
+    74
+   ],
+   "rotY": 0,
+   "scale": [
+    18,
+    14,
+    12
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/cargo_B_stacked.gltf",
+   "at": [
+    44,
+    20,
+    74
+   ],
+   "rotY": 180,
+   "scale": [
+    18,
+    14,
+    12
+   ]
+  },
+  {
+   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/drill_structure.gltf",
+   "at": [
+    0,
+    -50,
+    30
+   ],
+   "scale": [
+    9,
+    5,
+    9
+   ]
+  }
+ ]
+}

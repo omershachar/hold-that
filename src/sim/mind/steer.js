@@ -35,6 +35,7 @@ const DRIFT_HANDS = { free: 0.7, legs: 0.5 }; // and it drags itself along, slow
 // direction to push toward a goal, detouring around a star that blocks the straight line
 function pathDir(s, goal, out) {
   out.subVectors(goal, s.pos); const d = out.length(); out.divideScalar(d);
+  s.ai.looks = (s.ai.looks || 0) + 1; s.ai.blind = false; // (how often it looks for a way, and whether this look found none: for whoever measures, no rule reads them)
   const blk = blockingStar(s.pos, out, d - 0.6);
   if (!blk) return out;
   // candidate waypoints just past the edges of the blocking star; pick the clear one that bends the flight the least
@@ -45,7 +46,7 @@ function pathDir(s, goal, out) {
     if (blockingStar(s.pos, _wd, wd)) continue;
     const ang = 1 - _wd.dot(out); if (ang < bestAng) { bestAng = ang; _v.copy(_wd); found = true; }
   }
-  if (found) out.copy(_v); else { chance(s, 'no-way-round'); out.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(); }
+  if (found) out.copy(_v); else { s.ai.blind = true; s.ai.noWay = (s.ai.noWay || 0) + 1; out.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(); }
   return out;
 }
 function moveToward(s, goal) {
@@ -57,8 +58,10 @@ function moveToward(s, goal) {
   if (s.ai.stuck >= 4) { chance(s, 'stuck'); s.ai.stuck = 0; s.ai.lastD = undefined; _v2.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(); return coil(s, _v2, PUSH_MIN); }
   pathDir(s, goal, _v2);
   const speed = s.ai.pushSpeed || hopSpeed(d);
-  if (flows(s) && (s.absorb || s.swing || s.vel.lengthSq() > 1)) { if (flowKick(s, _v2, speed)) return true; if (s.absorb || s.swing) return false; } // no kick gets there from here: land first, then a clean push
+  const blind = s.ai.blind; // a way picked at random: a jump by chance, if it jumps
+  if (flows(s) && (s.absorb || s.swing || s.vel.lengthSq() > 1)) { if (flowKick(s, _v2, speed)) { if (blind) chance(s, 'no-way-round'); return true; } if (s.absorb || s.swing) return false; } // no kick gets there from here: land first, then a clean push
   s.ai.chain = 0; // a push from rest starts a new string of flights
+  if (blind) chance(s, 'no-way-round');
   return coil(s, _v2, speed);
 }
 // a bot charges a push as a player does: the legs bend for as long as that much power takes, for all to see, and it goes when the coil is done, if there is still footing to push off. go: what its brain does then
