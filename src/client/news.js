@@ -3,6 +3,15 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.40.0', date: '2026-12-17', items: [
+    'Time runs backwards. Out of your body, stop time with C, then press Q: the battle runs back while you fly round it, up to 24 seconds. Go on from any second you like.',
+    'Run it back to before you were hit and you are in your own body again. Time waits until you move.',
+    'New bots. They take cover while they wait, share their targets and their stars, hide while their gun is cold, and shoot across the room when nobody is near.',
+    'The Bot Lab has hands: take any soldier with the mouse and put him somewhere else, or let go while you move and he is thrown. Freeze and thaw with one button.',
+    'What you did by hand is a timeline too, under the first battle, so you can see what it changed.',
+    'Choose how real the Bot Lab looks: dots, or suits that turn and aim as the soldiers do.',
+    'Fly in: the real game opens at that second, from where you were looking, and you are a ghost in it. Enter anyone you like.',
+  ] },
   { v: '0.39.0', date: '2026-12-17', items: [
     'Out of the fight? Leave your body and fly. Press any move key and you are a ghost, as fast as you like, through the whole room.',
     'A ghost has hands: hold the click to take anyone from afar, swing and let go to throw them. Right click freezes or thaws them.',
