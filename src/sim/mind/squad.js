@@ -63,7 +63,7 @@ export function chooseSpot(s, st) {
   const a = s.ai; if (a.spot && a.spotStar === st && W.time < a.spotT) return a.spot;
   const foes = enemyList(s.army).filter(e => isActive(e) && W.time - e.lastSeen < SPOT.seen && e.pos.distanceToSquared(st.c) < sq(SPOT.within)).sort((x, y) => x.pos.distanceToSquared(st.c) - y.pos.distanceToSquared(st.c) || x.id - y.id).slice(0, SPOT.foes);
   if (!foes.length) { a.spot = null; return null; }
-  const mates = []; for (const m of s.army.soldiers) if (m !== s && isActive(m) && m.pos.distanceToSquared(st.c) < sq(st.h.x + st.h.y + st.h.z + 4)) mates.push(m.ai.spotStar === st && m.ai.spot ? m.ai.spot : m.pos);
+  const mates = []; for (const m of s.army.soldiers) if (m !== s && isActive(m) && m.pos.distanceToSquared(st.c) < sq(st.h.x + st.h.y + st.h.z + 4)) mates.push(m.pilot == null && m.ai.spotStar === st && m.ai.spot ? m.ai.spot : m.pos);
   const fire = W.time - a.threatT < 2.5 && a.threat && isActive(a.threat) ? a.threat : null, opts = [], turn = s.id * 0.7;
   const weigh = (p, k) => { let n = 0, hit = false; for (const e of foes) if (los(p, e.pos)) { n++; if (e === fire) hit = true; } let v = k * SPOT.see[n] * fit(p.distanceTo(s.pos), 0, SPOT.crawl); if (hit) v *= SPOT.hit; for (const m of mates) if (m.distanceToSquared(p) < sq(SPOT.mateIn)) { v *= SPOT.mate; break; } opts.push([v, p]); };
   if (a.spot && a.spotStar === st) weigh(a.spot, SPOT.mine);
@@ -74,7 +74,7 @@ export function chooseSpot(s, st) {
    cold: seconds until the next shot that make it worth going. back: it comes out this long before. reach: metres it will crawl for it */
 const DUCK = { cold: 0.6, back: 0.2, reach: 7, points: 14, for: 4 };
 export function duckSpot(s, st) {
-  const a = s.ai; if (s.fr.arms || !s.contact || s.contact.star !== st) return null;
+  const a = s.ai; if (s.fr.arms || !s.contact || s.contact.star !== st) { a.duck = null; return null; }
   if (a.duck) { if (a.cd > DUCK.back && a.duckStar === st) return a.duck; a.duck = null; return null; }
   if (a.cd < DUCK.cold || !(W.time - a.threatT < DUCK.for)) return null;
   const eyes = enemyList(s.army).filter(e => isActive(e) && !e.fr.arms && W.time - e.lastSeen < SPOT.seen && e.pos.distanceToSquared(s.pos) < sq(SPOT.within)).sort((x, y) => x.pos.distanceToSquared(s.pos) - y.pos.distanceToSquared(s.pos) || x.id - y.id).slice(0, SPOT.foes);

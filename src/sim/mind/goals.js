@@ -74,7 +74,7 @@ function newHunt(s) {
     if (d < HUNT.fight) { const st = s.contact.star, hide = st && duckSpot(s, st); if (hide) return because(s, 'duck') && { goal: hide, arrive: 0.8 }; const p = st && !st.minor && chooseSpot(s, st); return because(s, 'firefight') && { goal: p || s.pos.clone(), arrive: p ? 2.2 : 99 }; } }
   if (!a.hunt || W.time > a.huntT || s.pos.distanceTo(a.hunt) < (s.absorb ? FLOW.far : 2.6)) {
     const e = t && isActive(t) ? t : nearestFoe(s); if (!e) return null; const here = s.contact && s.contact.star, held = [], foes = enemyList(s.army).filter(isActive);
-    for (const m of s.army.soldiers) if (m !== s && isActive(m)) { const st = m.ai.huntStar || (m.contact && m.contact.star); if (st) held.push(st); }
+    for (const m of s.army.soldiers) if (m !== s && isActive(m)) { const st = (m.pilot == null && m.ai.huntStar) || (m.contact && m.contact.star); if (st) held.push(st); }
     const st = chooseStar(W.cover.filter(x => x !== here && x.c.distanceTo(s.pos) < HUNT.hop), s.pos, e.pos, held, foes, HUNT.stand) || nearestStar(_v.lerpVectors(s.pos, e.pos, 0.6), x => x !== here);
     a.huntStar = st; a.hunt = st ? coverPointForStar(st, e.pos.z, s.idx) : e.pos.clone(); a.huntT = W.time + HUNT.stay[0] + rand(HUNT.stay[1]); }
   because(s, 'star-for-the-side'); return { goal: a.hunt, arrive: 2.4 };
