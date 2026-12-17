@@ -1342,7 +1342,7 @@ window.addEventListener('keydown', e => {
   if (act) e.preventDefault();
   if (act === 'ghost' && !e.repeat) { ghostOut(); return; }
   if (!GH.on && !e.repeat && ['forward', 'back', 'left', 'right'].includes(act) && ghostMay() && !(s && isActive(s))) ghostOut();
-  if (GH.on && GHOST_KEYS.includes(act)) { if (e.repeat) return; if (act === 'push') ghostEnter(); else if (act === 'tuck') ghostTime(0); else if (act === 'lineL') ghostTime(-1); else if (act === 'lineR') ghostTime(1); return; }
+  if (GH.on && GHOST_KEYS.includes(act)) { if (e.repeat) return; ghostAct(act); return; }
   if (act === 'push') pushDown();
   if (act === 'tuck') toggleTuck();
   if (act === 'setdown' && !e.repeat) { if (guardHeld()) bladeThrow(); else P.rHeld = { moved: 0 }; } // a tap sets you down, held it rolls with the mouse (keyup)
@@ -1425,16 +1425,17 @@ const holdBtn = (id, down, up) => {
   touchResets.push(() => { on = false; b.classList.remove('on'); });
 };
 // a tap between two sim steps still counts: the press queues one trigger pull, as a click does, and one step of Grab (a block member lets go on a fresh press)
-holdBtn('tFire', () => { if (me() && !isActive(mySoldier())) { pushDown(); return; } touchFiring = true; playerFire(); }, () => { touchFiring = false; });
+holdBtn('tFire', () => { if (GH.on) { touchFiring = true; return; } if (me() && !isActive(mySoldier())) { pushDown(); return; } touchFiring = true; playerFire(); }, () => { touchFiring = false; });
 // a touch taken away by the system is not a release: no push, no throw
 holdBtn('tPush', pushDown, e => { if (e.type === 'touchcancel') P.charge = null; else pushUp(); });
 holdBtn('tGrab', () => { touchGrab = true; P.pendingGrab = true; }, () => { touchGrab = false; });
 holdBtn('tReload', () => { touchReload = true; }, () => { touchReload = false; });
-holdBtn('tBlade', e => { const s = mySoldier(); if (s && s.hand === 'grenade' && swapTap(s)) { P.bladeFrom = 'grenade'; drawLast(); } else bladeDown(e.timeStamp, false); }, e => { if (e.type === 'touchcancel') P.bladeHold = null; else if (P.bladeHold != null && (e.timeStamp - P.bladeHold) / 1000 < BLADE_HOLD && P.bladeFrom === 'blade' && swapTap(mySoldier())) { P.bladeHold = null; drawLast(); } else bladeUp(e.timeStamp); });
+holdBtn('tBlade', e => { if (ghostAct('blade')) return; const s = mySoldier(); if (s && s.hand === 'grenade' && swapTap(s)) { P.bladeFrom = 'grenade'; drawLast(); } else bladeDown(e.timeStamp, false); }, e => { if (e.type === 'touchcancel') P.bladeHold = null; else if (P.bladeHold != null && (e.timeStamp - P.bladeHold) / 1000 < BLADE_HOLD && P.bladeFrom === 'blade' && swapTap(mySoldier())) { P.bladeHold = null; drawLast(); } else bladeUp(e.timeStamp); });
 // a thumb on Fire or Blade can keep aiming: dragging on the button turns the view, as in any phone shooter
 lookFinger($('tFire')); lookFinger($('tBlade'));
-holdBtn('tLineL', () => lineDown(-1), () => lineUp(-1)); holdBtn('tLineR', () => lineDown(1), () => lineUp(1)); lookFinger($('tLineL')); lookFinger($('tLineR'));
-holdBtn('tTuck', () => toggleTuck(), () => tuckUp());
+holdBtn('tLineL', () => ghostAct('lineL') || lineDown(-1), () => lineUp(-1)); holdBtn('tLineR', () => ghostAct('lineR') || lineDown(1), () => lineUp(1)); lookFinger($('tLineL')); lookFinger($('tLineR'));
+holdBtn('tTuck', () => ghostAct('tuck') || toggleTuck(), () => tuckUp());
+holdBtn('ghostOut', () => ghostOut()); // in somebody else's body: the way out of it
 holdBtn('tStow', () => stowHands()); holdBtn('tNade', () => throwNade());
 holdBtn('tUse', () => useAction());
 holdBtn('tStyle', () => cycleStyle());
@@ -1521,8 +1522,15 @@ function padWatch(hit, dt) {
   const r = Math.hypot(pad.rx, pad.ry) * PAD_TURN * dt; if (r) look(pad.rx * r, pad.ry * r * PAD_PITCH, SET.padLook);
   if (hit(4)) cycleFollow(-1); if (hit(5)) cycleFollow(1); if (hit(3)) toggleFree(); if (hit(8)) toggleWatchList(); if (hit(9)) togglePause(true);
 }
+// out of your body on a pad: the trigger takes, A enters, LT freezes or thaws, LB is fast, X stops time, the d-pad is slower and back, faster, and up and down the hand's reach
+function padGhost(b, hit, dt) {
+  const r = Math.hypot(pad.rx, pad.ry) * PAD_TURN * dt; if (r) look(pad.rx * r, pad.ry * r * PAD_PITCH, SET.padLook); pad.fire = b(7); padGrab = b(4); padReload = false; padLine = padSwap = null;
+  for (const [i, act] of [[0, 'push'], [2, 'tuck'], [6, 'blade'], [14, 'lineL'], [15, 'lineR']]) if (hit(i)) ghostAct(act); if (GH.hold) ghostReel(GH, (b(12) ? 12 : 0) * dt - (b(13) ? 12 : 0) * dt);
+  if (hit(8)) { if (cardUp()) closeHelp(); else openHelp('play'); } else if (hit(9)) togglePause(true);
+}
 function padPlay(b, hit, rel, dt) {
-  if (state.watching) return padWatch(hit, dt);
+  if (state.watching) return padWatch(hit, dt); if (GH.on) return padGhost(b, hit, dt);
+  if (entered() && (b(10) && hit(11) || b(11) && hit(10))) { padSwap = padLine = null; ghostOut(); return; } // both sticks pressed: out of somebody else's body
   pad.fire = b(7); padReload = b(1); const out = me() && !isActive(mySoldier()); // (B held is reload: its press is still the action)
   if (hit(7) && out) pushDown(); // the trigger takes over a toonmate too, as the mouse does
   // RB: a tap is the next toon. Held, it fires a rope from the hand the right stick leans to, the right one if it is centred, and the stick crossing hard swaps it; letting go lets go. With it held R3, the thumb already on the look stick, fires the other hand's rope where you now look, and again lets that one go. The hold is counted in polls, each capped, so a slow frame cannot turn a tap into a rope
@@ -1876,7 +1884,14 @@ function updateCrateHud(s) {
   { const mk = $('cratemark'), on = !!st && !P.atCrate && !!crateAt(world, mySide(), _crateAt); mk.hidden = !on; if (on) placeMarker(mk, _crateAt, $('cratedist'), WORDS.crate.mark); }
 }
 // on a phone the suit panel is gone: what it said lives on the buttons it is about
+// out of your body the same buttons are the ghost's: what is not his is hidden (style.css, body.ghost)
+function ghostButtons() {
+  const W = WORDS.hud.ghost.btn, back = !!PAST.B, b = GH.hold ? { s: world.soldiers[GH.hold.id] } : GH.power && !back ? ghostSees() : null, two = (id, t) => { const e = $(id); e.classList.remove('off', 'armed'); e.hidden = !GH.power; txt(e.firstChild, t[0]); if (e.lastChild !== e.firstChild) txt(e.lastChild, t[1] || ''); };
+  two('tFire', [GH.hold ? W.throw : W.take]); $('tFire').classList.toggle('off', !b); two('tPush', [W.enter]); two('tBlade', [b && !isActive(b.s) ? W.thaw : W.freeze]); $('tBlade').classList.toggle('off', !b);
+  two('tTuck', [back || GH.time === 0 ? W.go : W.stop]); two('tLineL', back ? W.backFaster : GH.time === 0 ? W.back : W.slower); two('tLineR', back ? W.here : W.faster); txt($('tGrab'), W.fast); $('tGrab').classList.toggle('on', touchGrab);
+}
 function touchButtons(s) {
+  if (GH.on) { ghostButtons(); return; } for (const [id, t] of [['tFire'], ['tPush', 'Push'], ['tTuck', 'Tuck'], ['tGrab', 'Grab']]) { $(id).hidden = false; if (t) txt($(id), t); } txt($('tLineL').firstChild, 'Rope'); txt($('tLineR').firstChild, 'Rope');
   // the action: there only while there is something to use
   { const u = $('tUse'), on = !!gunOf(world, s), can = !on && isActive(s) && (P.atCrate || !!mountable(world, s)), t = !on && P.atCrate ? WORDS.crate.touchBtn : WORDS.arm.mg.touchBtn[on ? 'leave' : 'take']; u.hidden = !(on || can); if (!u.hidden && (u.firstChild.textContent !== t[0] || u.lastChild.textContent !== t[1])) { u.firstChild.textContent = t[0]; u.lastChild.textContent = t[1]; } u.classList.toggle('armed', on); }
   const tb = $('tBlade'), armed = s.carry ? P.bladeHold != null && (performance.now() - P.bladeHold) / 1000 >= BLADE_HOLD : !!s.guard;
@@ -2336,6 +2351,8 @@ const homeBody = () => { const p = me(); return p && p.home != null ? world.sold
 function ghostTakeHold() { if (!GH.on || !GH.power || GH.hold) return; const b = ghostSees(); if (b) { ghostTake(GH, b); Audio.lineFire(0.6, 0); } }
 function ghostDrop() { if (!GH.hold) return; const id = GH.hold.id, vel = ghostLetGo(GH); OPS.push({ op: 'set', id, vel }); Audio.whoosh(0.5); }
 function ghostIce() { if (!GH.on || !GH.power) return; const s = GH.hold ? world.soldiers[GH.hold.id] : (ghostSees() || {}).s; if (!s) return; OPS.push(isActive(s) ? { op: 'set', id: s.id, ice: 'torso' } : { op: 'set', id: s.id, whole: true }); Audio.chime(isActive(s) ? 1 : 3); }
+// what a key, a thumb or a pad's button does while he is out. False when he is not: the button is the body's
+function ghostAct(act) { if (!GH.on) return false; if (act === 'push') ghostEnter(); else if (act === 'blade') ghostIce(); else if (act === 'tuck') ghostTime(0); else if (act === 'lineL') ghostTime(-1); else if (act === 'lineR') ghostTime(1); return true; }
 // into whoever is under the crosshair; nobody there, back to your own body if it is up again, else into the nearest teammate who is
 function ghostEnter() {
   if (!GH.on || !GH.power) return; if (GH.hold) ghostDrop(); const b = ghostSees(), home = homeBody(); let to = b && b.s;
@@ -2383,10 +2400,13 @@ function ghostCamera(dt) {
 const ghostOnMap = s => Object.create(s, { pos: { value: V3(...GH.p) }, rpos: { value: null } });
 function ghostHud() {
   if (!PAST.B && GH.time === 0 && world && !world.still && !OPS.length) GH.time = GH.was || NORMAL; // (the watch let everyone go)
-  const el = $('ghostbar'), s = mySoldier(), play = state.mode === 'play' && !state.paused && !state.watching && !LK.play && !!s, may = play && ghostMay() && !entered(), inside = play && !GH.on && entered(); el.hidden = !(play && (GH.on || may || inside || PAST.wait)); if (el.hidden) return;
+  const el = $('ghostbar'), s = mySoldier(), play = state.mode === 'play' && !state.paused && !state.watching && !LK.play && !!s, may = play && ghostMay() && !entered(), inside = play && !GH.on && entered(); // a thumb's stick or a pad's leaves the body too, as a move key does: pushed afresh, for one still held from the fight is not a wish to go
+  const pushed = Math.hypot(stickDir.x + pad.lx, stickDir.y + pad.ly) > 0.35; if (!may) GH.rested = false; else if (!pushed) GH.rested = true; else if (GH.rested) { GH.rested = false; ghostOut(); }
+  el.hidden = !(play && (GH.on || may || inside || PAST.wait)); if (el.hidden) return;
   const W = WORDS.hud.ghost, dev = isTouch ? 'touch' : input.pad ? 'pad' : 'key', b = GH.on && GH.power ? (GH.hold ? { s: world.soldiers[GH.hold.id] } : ghostSees()) : null, who = $('ghostWho'), home = homeBody();
   txt(who, PAST.wait ? W.alive : b && !PAST.B ? label(b.s) : ''); who.className = b ? (b.s.army.side === mySide() ? 'ours' : 'enemy') : '';
-  const line = PAST.wait ? W.waits : PAST.B ? say(W.backKeys, {}, dev) : may ? say(W.leave, {}, dev) : inside ? W.inside({ who: label(s) }) : !GH.power ? W.online : say(W.keys, { who: !!b, hold: !!GH.hold, out: !!b && !isActive(b.s), back: !!home && isActive(home) }, dev); if ($('ghostKeys').innerHTML !== line) $('ghostKeys').innerHTML = line;
+  const line = PAST.wait ? W.waits : PAST.B ? say(W.backKeys, {}, dev) : may ? say(W.leave, {}, dev) : inside ? say(W.inside, { who: label(s) }, dev) : !GH.power ? W.online : say(W.keys, { who: !!b, hold: !!GH.hold, out: !!b && !isActive(b.s), back: !!home && isActive(home) }, dev); if ($('ghostKeys').innerHTML !== line) $('ghostKeys').innerHTML = line;
+  $('ghostOut').hidden = !(isTouch && inside);
   txt($('ghostTime'), PAST.B ? W.back({ s: (PAST.real.tick - PAST.B.t) / 60, x: BACK.rates[PAST.B.rate], end: PAST.B.t <= PAST.B.first, busy: !!PAST.how }) : GH.on || inside ? W.time({ x: TIMES[GH.time] }) : '');
 }
 

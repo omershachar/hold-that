@@ -96,11 +96,12 @@ export function buildServer() {
 
   tool('server_join', 'Take a seat in a multiplayer room on a Hold That server, in real time. Give room to join a code (server_rooms lists them), or omit it to create a room (you are then the host and call server_start).', {
     url: z.string().url().describe('the game server, e.g. http://localhost:8790'), room: z.string().regex(/^[A-Za-z]{4}$/).optional(),
-    create_battle: z.enum(['versus', '1', '2', '3']).default('versus'), side: z.union([z.literal(0), z.literal(1)]).optional().describe('versus only: 0 Kestrel, 1 Condor'),
+    create_battle: z.enum(['versus', '1', '2', '3', 'duel', 'tdm', 'ctf', 'survival']).default('versus').describe('when you create the room: versus, 1, 2, 3, or an arena battle: duel, tdm, ctf, survival'),
+    map: z.enum(['steel', 'sphere', 'deep', 'hull']).optional().describe('when you create the room: the room (as in battle_start)'), side: z.union([z.literal(0), z.literal(1)]).optional().describe('versus only: 0 Kestrel, 1 Condor'),
     name: z.string().max(20).default('Agent'),
-  }, async ({ url, room, create_battle, side, name }) => {
+  }, async ({ url, room, create_battle, map, side, name }) => {
     // the old seat goes only once the new one is in: a join that fails leaves the agent where it was
-    const seat = await RemoteSession.connect({ url, name, room, side, create: { battle: BATTLES[create_battle], diff: 1 } });
+    const seat = await RemoteSession.connect({ url, name, room, side, create: { battle: BATTLES[create_battle], diff: 1, ...(map ? { map } : {}) } });
     if (S) S.close(); S = seat;
     return { did: `in room ${S.room.code}`, room: S.room };
   });
