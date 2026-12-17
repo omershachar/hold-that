@@ -1,4 +1,5 @@
 // What the tests share. Not a test file itself: `npm test` only runs *.test.mjs.
+import fs from 'node:fs';
 import { step, STEP } from '../src/sim/index.js';
 
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -20,3 +21,5 @@ export function wsClient(port, token) {
   const closed = new Promise(r => ws.addEventListener('close', e => r(e.code)));
   return { ws, inbox, next, closed, open: new Promise(r => { ws.onopen = r; }), send: m => ws.send(JSON.stringify(m)), close: () => ws.close() };
 }
+// the whole of a soldier's mind as text, ai.js and its parts in mind/: for a test about what it may and may not do
+export const mindSource = () => [new URL('../src/sim/ai.js', import.meta.url), ...fs.readdirSync(new URL('../src/sim/mind/', import.meta.url)).sort().map(f => new URL(`../src/sim/mind/${f}`, import.meta.url))].map(f => fs.readFileSync(f, 'utf8')).join('\n');

@@ -364,7 +364,8 @@ function applyCommand(s, c, dt, p) {
   // orientation: the soldier's model faces the way the pilot's body does
   s.q.fromArray(c.q).multiply(Y_FLIP);
   s.up.set(0, 1, 0).applyQuaternion(s.q); s.fwd.set(0, 0, 1).applyQuaternion(s.q); s.aim.fromArray(c.aim);
-  s.tucked = !!c.tuck; s.charge = s.fr.legs ? 0 : c.charge;
+  s.tucked = !!c.tuck; const kneesUp = s.tucked && !W.gravity; // knees drawn up are a shield, not a spring: no push of any power, kick or charge (under gravity Tuck is the roll's key: gravity.js)
+  s.charge = s.fr.legs || kneesUp ? 0 : c.charge;
   // under gravity Tuck's press is the roll, and a stagger takes the legs and the blade for its moment
   if (W.gravity) { if (c.tuck && !s.wasTuck) rollPress(s, c); s.wasTuck = !!c.tuck; if (W.tick < s.stunT) { c.push = null; s.kickBuf = null; c.slash = c.throw = false; if (s.zombie || s.hand === 'blade') c.fire = false; } }
   s.wantGrab = !!c.grab; s.autoCatch = !!c.autoCatch;
@@ -401,10 +402,12 @@ function applyCommand(s, c, dt, p) {
   s.wasLine = c.line;
   if (c.push) {
     const pw = c.push; c.push = null; s.charge = 0;
-    if (s.fr.legs) { if (!letGo(s, _v.fromArray(pw.dir))) deny(p, 'Legs frozen: Push only lets go of a star'); }
+    if (s.fr.legs) { if (!letGo(s, _v.fromArray(pw.dir))) deny(p, 'Legs frozen: Push only lets go of a surface'); } // the hands, tucked or not: frozen legs are the shield
+    else if (kneesUp) { s.kickBuf = null; deny(p, 'Knees up · no push'); }
     else if (!firePush(p, s, pw)) { if (pw.kick) s.kickBuf = { dir: pw.dir, power: pw.power, kick: true, until: W.time + KICK_BUFFER }; else deny(p, 'Nothing to push off'); }
   }
   // a kick pressed just before there was anything to kick lands when there is
+  if (s.kickBuf && kneesUp) s.kickBuf = null; // tucking drops a kick that was waiting for something to land on
   if (s.kickBuf) { const kb = s.kickBuf; if (firePush(p, s, kb)) s.kickBuf = null; else if (W.time > kb.until) { s.kickBuf = null; deny(p, 'Nothing in reach to kick'); } }
   // crawling hand over hand along the surface being touched; touching anything refills the trim jets
   s.trimming = false;

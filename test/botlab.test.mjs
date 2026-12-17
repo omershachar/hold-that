@@ -1,7 +1,7 @@
 // The Bot Lab: bots against bots with a mind for each side, the recording of a battle, and that every reason a bot can give has words
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import { mindSource } from './helpers.mjs';
 import * as sim from '../src/sim/index.js';
 import { recordBattle, F, I, OUT, AWAY, standing } from '../src/lab/record.js';
 import { measureSide, measureMany } from '../src/lab/measure.js';
@@ -35,7 +35,7 @@ test('a recording is the battle itself: its last frame is where a plain run of t
   assert.deepEqual(standing(r, r.frames - 1), [0, 1].map(d => w.soldiers.filter(s => s.army.side === d && !s.disabled && !s.full && !s.dormant).length)); assert.ok(r.i[0].length === 80 * I && OUT !== AWAY);
 });
 test('every reason the bots can give has words, and no word is left without a bot that gives it', () => {
-  const src = fs.readFileSync(new URL('../src/sim/ai.js', import.meta.url), 'utf8'), given = new Set(['']);
+  const src = mindSource(), given = new Set(['']);
   for (const l of src.split('\n')) { if (/because\(|chance\(|T\.why = /.test(l)) for (const m of l.matchAll(/(?:because\(s, |chance\(s, |T\.why = )([^;]*)/g)) for (const q of m[1].split(') &&')[0].replace(/=== '[^']*'/g, '').matchAll(/'([a-z-]{4,})'/g)) given.add(q[1]); }
   for (const k of Object.keys(sim.ORDER_NAMES)) given.add('order-' + k); given.delete('order-'); given.delete('aimWhy');
   for (const c of given) assert.ok(c in REASONS, `no words for ${c}`); for (const c of CODES) assert.ok(given.has(c), `nobody gives ${c}`);

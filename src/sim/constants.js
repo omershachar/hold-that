@@ -310,7 +310,7 @@ export const M24 = { cd: 1.5, braced: 0, loose: 0.6, perSpeed: 0.2, perSpin: 0.3
 // low: the least the aim's dot with the gun's up may be (45 degrees down: below that is its own mount. What it meets before then, its own deck too, stops the shot as anything does).
 // plumb: how far off straight up or down, as the aim's part across the deck, an aim must be to turn the seat. heat: what a shot adds; cool: what a second takes off; at 1 it stops for jam seconds.
 // crate: seconds before the same soldier is given grenades again
-// bot: a soldier with no pilot at a gun (ai.js gunner). seek: metres from the seat inside which the nearest free bot of a side goes for a free gun (ordered: the same for one whose toon a player has given an order: it does not leave the order for a gun further off); range: metres from the muzzle it shoots at an enemy it has a clear line to;
+// bot: a soldier with no pilot at a gun (mind/hands.js gunner). seek: metres from the seat inside which the nearest free bot of a side goes for a free gun (ordered: the same for one whose toon a player has given an order: it does not leave the order for a gun further off); range: metres from the muzzle it shoots at an enemy it has a clear line to;
 // burst: seconds it holds the trigger on him; err: degrees its aim is off for a burst, and perSpeed: more for each m/s he moves; hot: the heat past which it lets the gun cool instead of jamming it;
 // clear: degrees round its line inside which one of its own side stops the burst (the gun's spread, and more); leave: seconds with nobody to shoot at before it gets off; stint: seconds its turn at the gun lasts,
 // whoever is in its sights (over ten seeded 4-a-side Hull battles a bot that stayed made up to 60% of its side's Outs, and with a turn a sixth of them and a third at most); again: seconds before it goes for a gun again
@@ -328,9 +328,9 @@ export const MINE = { carry: 2, arm: 1, size: 0.2, r: 4, lock: 1.6 };
    side, idx, arms: whose it is, its place in its toon, and the loadout it carries (weapons.STAR_LOADOUTS: rifle, gun, blade, grenades) unless the world says.
    acc: its aim (aiAim's accuracy, whatever the mode); still: the share of a target's speed its aim forgives. cd: seconds between its rifle shots, base and random (the bolt still waits); with the gun it fires every think.
    elusive: how many times wider a shot aimed at it goes: it is shot at as anyone is, and missed a little more.
-   Which weapon (ai.js starHands, every tick): the blade at whoever of the other side comes inside its reach, and in hand from `draw` m beyond it; a grenade when two of them are within `bunch` m of each other
+   Which weapon (mind/hands.js starHands, every tick): the blade at whoever of the other side comes inside its reach, and in hand from `draw` m beyond it; a grenade when two of them are within `bunch` m of each other
    and `lobAt` m off (least, most), `lobWait` s apart; the gun inside `gunIn` m; the rifle beyond, on a perch and in flight, where its spread is `steady` times a rifle's.
-   Where it goes (ai.js starGoal): from perch to perch, in a drill as in an arena. A perch is the rim of a star `hopLen` m away (least, most), `gateOff` m or more from the other side's gate, with no enemy within
+   Where it goes (mind/goals.js starGoal): from perch to perch, in a drill as in an arena. A perch is the rim of a star `hopLen` m away (least, most), `gateOff` m or more from the other side's gate, with no enemy within
    stand[0] m of it; the pick is the one with most enemies in its sight (`see` at most, each `seeW`) between stand[0] and stand[2] m, less `farW` a metre its nearest enemy is beyond stand[1], less `blindW` when
    the way there is not clear, plus up to `whim` at random. Wherever the flight sets it down it holds on, and stays for `shots` rifle shots or `hop` seconds (base and random); fired at there, it leaves once it has been on it `nerve` s.
    `fly`: seconds it tries for a perch before it picks another. With nothing frozen and not fired at, `passChance` of its leavings are a pass instead: the nearest enemy in sight between `pass` and `passIn` m off

@@ -1,4 +1,4 @@
-// Orders first: a squad under a player's order carries it out before it looks after itself (ai.js toonGoal, seek).
+// Orders first: a squad under a player's order carries it out before it looks after itself (mind/orders.js toonGoal, mind/steer.js seek).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, setCommand, emptyCommand, drainEvents, isActive, isBare, bind } from '../src/sim/index.js';

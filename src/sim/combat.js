@@ -186,6 +186,6 @@ export function aiAim(s, target, cmd) {
   eyeOf(s, _o); _v.subVectors(_aim, _o).normalize();
   // hold fire when a friend is in the line of the shot. An M24's line is its beam's: through suits frozen whole, to the first live one
   const c = castShot(s, _o, _v, s.hand === 'm24' ? [] : null); if (c.hit && c.hit.army === s.army) { s.ai.cd = 0.35; return false; }
-  if (W.star === target.id) target.ai.shotT = W.time; // the star knows when it is fired at, hit or not, and moves (ai.js starGoal)
+  if (W.star === target.id) target.ai.shotT = W.time; // the star knows when it is fired at, hit or not, and moves (mind/goals.js starGoal)
   cmd.aim[0] = _v.x; cmd.aim[1] = _v.y; cmd.aim[2] = _v.z; cmd.fire = true; return true;
 }
