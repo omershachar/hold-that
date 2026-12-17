@@ -146,8 +146,8 @@ export function mountLab(root, start = {}) {
   }
   function nums() { const m = [0, 1].map(i => measureSide(rec, i, 0, Math.max(t, 1.1))), A = i => rec.armies.find(a => a.side === i).name; $('.nums').innerHTML = `<tr><th></th><th class="c0">${A(0)}</th><th class="c1">${A(1)}</th></tr>` + ROWS.filter(r => !['openings', 'chance', 'noWay'].includes(r[0])).map(([k, n, kind, what]) => `<tr title="${what}"><td>${n}</td><td>${show(m[0][k], kind)}</td><td>${show(m[1][k], kind)}</td></tr>`).join(''); }
 
-  // a moment to look at: { battle, map, seed, style0, style1, level0, level1, t, pick, show, speed }. It runs the battle up to there and stops, or goes on slowly. pick: a soldier, or 'crowd': one of those who aim at the most aimed at enemy
-  function moment(m) { for (const k of ['battle', 'map', 'seed', 'style0', 'style1', 'level0', 'level1']) if (m[k] != null) form.elements[k].value = m[k]; if (m.show) for (const k in on) on[k] = m.show.includes(k); run(); speed = m.speed ?? 1; want = m; }
+  // a moment to look at: { battle, map, seed, style0, style1, level0, level1, mind0, mind1, t, pick, show, speed }. It runs the battle up to there and stops, or goes on slowly. pick: a soldier, or 'crowd': one of those who aim at the most aimed at enemy
+  function moment(m) { for (const k of ['battle', 'map', 'seed', 'style0', 'style1', 'level0', 'level1', 'mind0', 'mind1']) if (m[k] != null) form.elements[k].value = m[k]; if (m.show) for (const k in on) on[k] = m.show.includes(k); run(); speed = m.speed ?? 1; want = m; }
   function arrive() { const m = want; want = null; go(m.t); playing = !!m.speed; let s = m.pick ?? -1; if (s === 'crowd') { const it = rec.i[frameAt(t)], c = {}; let tg = -1; for (let i = 0; i < rec.n; i++) { const g = it[i * I + 1]; if (g >= 0 && rec.who[i].side === 0 && !(it[i * I] & OUT)) { c[g] = (c[g] || 0) + 1; if (tg < 0 || c[g] > c[tg]) tg = g; } } s = rec.who.findIndex((w, i) => w.side === 0 && it[i * I + 1] === tg && !(it[i * I] & OUT)); } choose(s); say(); }
 
   /* ---- hands ---- */
