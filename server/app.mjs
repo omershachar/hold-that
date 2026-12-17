@@ -22,6 +22,8 @@ import { createStatus, MIN_TOKEN, same } from './status.mjs';
 import { PROTOCOL } from '../src/net/protocol.js';
 import { cleanReport, MAX_REPORT } from '../src/net/report.js';
 import { keepReport, INBOX_MB } from './inbox.mjs';
+import { createBoard } from './board.mjs';
+import { cleanChange } from '../src/net/board.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
@@ -77,9 +79,12 @@ function clientIp(req) {
 
 export function createGameServer({
   dist = path.join(ROOT, 'dist'), multiplayer = true, diagnostics = false, logDir = path.join(ROOT, 'logs'), logMaxMb = 20, logStdout = false, logsToken = '',
-  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '', inboxMaxMb = INBOX_MB, reportsMax = 40, maxClientsPerIp, maxRoomsPerIp,
+  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '', board = '', changesMax = 150, inboxMaxMb = INBOX_MB, reportsMax = 40, maxClientsPerIp, maxRoomsPerIp,
 } = {}) {
   if (inbox) inbox = path.resolve(inbox);
+  // the board (board.mjs). One that cannot be opened is said in the log and is not there: the game goes on without it
+  let notes = null; if (board) try { notes = createBoard(path.resolve(board)); } catch (e) { console.error(`The board is OFF: ${e.message}`); }
+  const changesBy = new Map(); // ip -> times of its last changes to the board: changesMax a ten minutes
   const reportsBy = new Map(); // ip -> times of its last reports: reportsMax a ten minutes
   dist = path.resolve(dist);
   const sseClients = new Set();
@@ -158,6 +163,19 @@ export function createGameServer({
     });
   }
 
+  // the board: GET gives all of it (nothing new: 204 to ?v=<the one you have>), POST makes one change (src/net/board.js) and gives it back. Only the game's own page may write from a browser: no other origin is allowed here,
+  // and a change must say it is JSON, which another page cannot send without asking first
+  function boardApi(req, res, url, ip) {
+    const json = (code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', ...SECURITY }); res.end(JSON.stringify(o)); };
+    if (req.method === 'GET') { if (url.searchParams.get('v') === String(notes.shown().v)) { res.writeHead(204, { 'cache-control': 'no-store' }); res.end(); return; } json(200, notes.shown()); return; }
+    if (req.method !== 'POST') return json(405, { error: 'GET the board or POST a change' }); if (!/^application\/json\b/.test(req.headers['content-type'] || '')) return json(415, { error: 'send JSON' });
+    const now = Date.now(); if (changesBy.size > 64) for (const [k, ts] of changesBy) if (!ts.some(t => now - t < 600e3)) changesBy.delete(k);
+    const recent = (changesBy.get(ip) || []).filter(t => now - t < 600e3); if (recent.length >= changesMax) return json(429, { error: 'too many changes, wait a few minutes' }); recent.push(now); changesBy.set(ip, recent);
+    const parts = []; let size = 0; req.on('data', c => { size += c.length; if (size > 4096) { if (!res.writableEnded) json(413, { error: 'too big' }); req.destroy(); return; } parts.push(c); });
+    req.on('end', async () => { if (res.writableEnded) return; let c = null; try { c = cleanChange(JSON.parse(Buffer.concat(parts).toString('utf8'))); } catch { } if (!c) return json(400, { error: 'not a change' });
+      try { const r = await notes.change(c); json(r.ok ? 200 : r.why === 'gone' ? 404 : 409, r); } catch (e) { serverLog('board-failed', { why: e.code || e.message }); json(500, { error: 'it could not be kept' }); } });
+  }
+
   function handle(req, res) {
     const ip = clientIp(req);
     let url; try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400); res.end(); return; }
@@ -165,8 +183,9 @@ export function createGameServer({
     if (url.pathname === '/api/info') {
       // public and credential-free, so a game page from anywhere (the desktop app, a static host) may ask
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*', ...SECURITY });
-      res.end(JSON.stringify({ name: 'hold-that', version: PKG.version, protocol: PROTOCOL, multiplayer: !!rooms, diagnostics: !!diagnostics, inbox: !!inbox, ...(rooms ? rooms.stats() : {}) })); return;
+      res.end(JSON.stringify({ name: 'hold-that', version: PKG.version, protocol: PROTOCOL, multiplayer: !!rooms, diagnostics: !!diagnostics, inbox: !!inbox, board: !!notes, ...(rooms ? rooms.stats() : {}) })); return;
     }
+    if (notes && url.pathname === '/api/board') { boardApi(req, res, url, ip); return; }
     if (inbox && url.pathname.startsWith('/api/report')) { report(req, res, url, ip); return; }
     if (diagnostics && req.method === 'POST' && url.pathname === '/log') {
       let body = '', size = 0;

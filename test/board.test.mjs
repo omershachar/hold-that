@@ -1,0 +1,50 @@
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { applyChange, cleanChange, emptyBoard, openPlace, AREAS, BOARD } from '../src/net/board.js';
+import { createGameServer } from '../server/app.mjs';
+
+const at = '2026-12-17T20:00:00.000Z', add = (b, text, area = 'todo', id = 'n' + String(b.v).padStart(4, '0')) => { const r = applyChange(b, cleanChange({ op: 'add', text, area, by: 'Noa' }), { id, at }); return r.ok ? b.notes.find(n => n.id === r.id) : r; };
+async function host(opts = {}) { const dir = opts.dir || fs.mkdtempSync(path.join(os.tmpdir(), 'board-')), app = createGameServer({ multiplayer: false, board: dir, ...opts }), { port } = await app.listen(0, '127.0.0.1'), url = `http://127.0.0.1:${port}/api/board`;
+  return { dir, app, url, info: `http://127.0.0.1:${port}/api/info`, get: async (q = '') => { const r = await fetch(url + q); return { code: r.status, ...(r.status === 200 ? await r.json() : {}) }; }, post: async (b, type = 'application/json') => { const r = await fetch(url, { method: 'POST', headers: { 'content-type': type }, body: typeof b === 'string' ? b : JSON.stringify(b) }); return { code: r.status, ...await r.json().catch(() => ({})) }; } }; }
+
+test('a note is cut to what the board holds: one line, no hidden characters, a place inside its area', () => {
+  const c = cleanChange({ op: 'add', text: `a\nb\u202e\u0000 c${'x'.repeat(500)}`, area: 'todo', x: 7, y: -3, by: 'n'.repeat(99), id: '../../x', at: 'now' });
+  assert.equal(c.text.length, BOARD.text); assert.ok(c.text.startsWith('a b c')); assert.deepEqual([c.x, c.y], [1, 0]); assert.equal(c.by.length, BOARD.name); assert.ok(!('id' in c) && !('at' in c));
+  for (const bad of [null, 'x', {}, { op: 'add', text: ' ', area: 'todo' }, { op: 'add', text: 'x', area: 'bin' }, { op: 'move', id: '../a', area: 'done' }, { op: 'edit', id: 'abcd', text: 'x' }, { op: 'wipe', id: 'abcd' }]) assert.equal(cleanChange(bad), null, JSON.stringify(bad));
+});
+
+test('a note moves, is written over only by who has read it, and one put away comes back as it was', () => {
+  const b = emptyBoard(), n = add(b, 'a new menu'), go = c => applyChange(b, cleanChange(c), { id: 'zzzz', at });
+  assert.ok(go({ op: 'move', id: n.id, area: 'doing', x: 0.5, y: 0.25 }).ok); assert.deepEqual([n.area, n.x, n.y, n.r], ['doing', 0.5, 0.25, 2]);
+  assert.equal(go({ op: 'edit', id: n.id, text: 'late', r: 1 }).why, 'changed'); assert.equal(n.text, 'a new menu'); assert.ok(go({ op: 'edit', id: n.id, text: 'a calmer menu', r: 2 }).ok);
+  assert.ok(go({ op: 'away', id: n.id }).ok); assert.equal(b.notes.length, 0); assert.equal(go({ op: 'move', id: n.id, area: 'done' }).why, 'gone'); assert.ok(go({ op: 'back', id: n.id }).ok); assert.equal(b.notes[0].text, 'a calmer menu'); assert.equal(b.notes[0].area, 'doing');
+});
+
+test('notes added with no place named do not lie on each other while there is room', () => {
+  const b = emptyBoard(); for (let i = 0; i < 12; i++) add(b, 'n' + i); const spots = new Set(b.notes.map(n => `${n.x} ${n.y}`)); assert.equal(spots.size, 12); assert.equal(openPlace(b.notes, 'done').join(), '0,0'); assert.deepEqual(AREAS, ['todo', 'doing', 'done']);
+});
+
+test('the board takes no more than it holds', () => { const b = emptyBoard(); for (let i = 0; i < BOARD.notes; i++) add(b, 'n' + i); assert.equal(add(b, 'one more').why, 'full'); assert.equal(b.notes.length, BOARD.notes); });
+
+test('what one player writes the next one reads, and it is there after the server has started again', async () => {
+  const h = await host(); assert.equal((await (await fetch(h.info)).json()).board, true); const a = await h.post({ op: 'add', text: '<b>menu</b>', area: 'todo', by: 'Noa' }); assert.equal(a.code, 200);
+  const seen = await h.get(); assert.equal(seen.notes[0].text, '<b>menu</b>'); assert.equal((await h.get('?v=' + seen.v)).code, 204, 'nothing new'); assert.ok(!('away' in seen), 'what was put away is not handed out');
+  // twenty at once: each is kept, none writes over another
+  const many = await Promise.all(Array.from({ length: 20 }, (_, i) => h.post({ op: 'add', text: 'n' + i, area: 'doing' }))); assert.ok(many.every(r => r.code === 200)); await h.app.close();
+  const again = await host({ dir: h.dir }); after(() => { again.app.close(); fs.rmSync(h.dir, { recursive: true, force: true }); }); assert.equal((await again.get()).notes.length, 21); assert.equal(fs.readFileSync(path.join(h.dir, 'history.jsonl'), 'utf8').trim().split('\n').length, 21);
+});
+
+test('the board refuses what is not a change, what another page could send, and a flood', async () => {
+  const h = await host({ changesMax: 4 }); after(() => { h.app.close(); fs.rmSync(h.dir, { recursive: true, force: true }); });
+  assert.equal((await h.post('{"op":"add","text":"x","area":"todo"}', 'text/plain')).code, 415); const r = await fetch(h.url); assert.equal(r.headers.get('access-control-allow-origin'), null); assert.equal((await fetch(h.url, { method: 'DELETE' })).status, 405);
+  assert.equal((await h.post('not json')).code, 400); assert.equal((await h.post({ op: 'away', id: 'abcdef' })).code, 404); assert.equal((await h.post({ op: 'add', text: 'x', area: 'todo', junk: 'y'.repeat(9000) }).catch(() => ({ code: 413 }))).code, 413);
+  assert.equal((await h.post({ op: 'add', text: 'x', area: 'todo' })).code, 200); assert.equal((await h.post({ op: 'add', text: 'x', area: 'todo' })).code, 429);
+});
+
+test('a board file that cannot be read is left alone, and the game runs without a board', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-')); fs.writeFileSync(path.join(dir, 'board.json'), '{"v":3,'); const was = console.error; console.error = () => { }; const h = await host({ dir }); console.error = was; after(() => { h.app.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  assert.equal((await (await fetch(h.info)).json()).board, false); assert.equal((await h.post({ op: 'add', text: 'x', area: 'todo' })).code, 405); assert.equal(fs.readFileSync(path.join(dir, 'board.json'), 'utf8'), '{"v":3,');
+});

@@ -3,6 +3,10 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.44.0', date: '2026-12-17', items: [
+    'The Board, on the title: one whiteboard for everybody who plays here. Say what you would change, and see what is being worked on and what is done.',
+    'Press a plus to write a note. Drag it to Doing or Done, or press it to change it. Everybody sees it move.',
+  ] },
   { v: '0.43.2', date: '2026-12-17', items: [
     'The Bot Lab has a way in: Bot Lab, at the bottom of the title, and Back to the game inside it.',
     'The key card names the ghost\'s key: O, once you are out of the fight.',
