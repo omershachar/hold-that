@@ -37,7 +37,7 @@ test('a ghost\'s doings, and a battle he left standing still, are in the timelin
 test('a hand from outside moves, throws and freezes somebody at a second, and everything before it stays as it was', () => {
   const at = 480, a = touch(newLine(cfg), at, [{ op: 'set', id: 12, at: [0, 4, 0], vel: [0, 9, 0] }]); assert.deepEqual(a.acts, []); assert.ok(handsAt(a, at)); assert.ok(!handsAt(a, at + 6)); assert.ok(!handsAt(null, at));
   const b = touch(a, at, [{ op: 'set', id: 50, ice: 'torso' }]), alone = recordBattle(sim, cfg, { most: 12 }), r = recordBattle(sim, cfg, { most: 12, line: b }); assert.equal(b.ops.length, 2);
-  assert.deepEqual([...r.f[79]], [...alone.f[79]]); assert.equal(r.f[80][12 * 6 + 1], 4, 'there in the picture of that second'); const y = r.f[81][12 * 6 + 1]; assert.ok(y > 4.5 && y < 6, String(y)); assert.ok(r.i[80][50 * I] & 2, 'frozen');
+  assert.deepEqual([...r.f[79]], [...alone.f[79]]); assert.equal(r.f[80][12 * 6 + 1], 4, 'there in the picture of that second'); const y = r.f[81][12 * 6 + 1]; assert.ok(y > 4.5 && y < 8, String(y)); /* (he may kick off a star on the way) */ assert.ok(r.i[80][50 * I] & 2, 'frozen');
   const played = branch(b, at, 30); play(played, 3, busy); const p = recordBattle(sim, cfg, { most: 14, line: played }); assert.equal(p.same, true, 'somebody who jumps in on that very tick finds it done'); assert.ok(p.i[81][50 * I] & 2);
   const cut = touch(played, 540, [{ op: 'set', id: 3, ice: 'legs' }]); assert.deepEqual(cut.acts, [[480, 30], [540, null]]); assert.equal(recordBattle(sim, cfg, { most: 12, line: cut }).you[100], -1);
 });

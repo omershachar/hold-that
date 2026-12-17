@@ -43,3 +43,10 @@ test('the new mind wastes less aim, opens in more than one way, and beats the ol
   for (const i of [0, 1]) { assert.ok(is.sides[i].wasted < was.sides[i].wasted, `${is.sides[i].wasted} was ${was.sides[i].wasted}`); assert.ok(new Set(recs.map(r => openings(r, i)[2].split('>')[0])).size > 1); }
   let won = 0; for (const s of seeds) for (const flip of [0, 1]) { const r = battle(flip ? [LINE, NEW] : [NEW, LINE], s), up = [0, 1].map(d => r.w.soldiers.filter(x => x.army.side === d && !x.full && !x.disabled).length); won += up[flip] > up[1 - flip]; } assert.ok(won >= 6, `${won} of 8`);
 });
+test('a world asked for the new mind has it on both sides, with a player\'s army still waiting for his orders, and a recording of it says so', async () => {
+  const { configOf } = await import('../src/sandbox/record.js'), w = createWorld({ battle: 0, pilots: 1, seed: 4, mind: 'new' });
+  assert.deepEqual(w.armies.map(a => [a.mind, a.commander]), [['new', 'human'], ['new', 'ai']]); assert.equal(configOf(w).mind, 'new');
+  assert.deepEqual(createWorld({ battle: 0, pilots: 0, seed: 4, mind: 'new' }).armies.map(a => a.commander), ['human', 'ai'], 'an online room, made before its players sit down');
+  const old = createWorld({ battle: 0, pilots: 1, seed: 4 }); assert.ok(old.armies.every(a => a.mind === 'old')); assert.ok(!('mind' in configOf(old)));
+  const cfg = configOf(run(w, 5)), again = run(createWorld(cfg), 5); assert.equal(stateHash(w), stateHash(again));
+});

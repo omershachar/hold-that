@@ -87,11 +87,13 @@ function assaultStep(a, c) {
 }
 /* ---- AI commander ---- */
 // the new mind's next star for a squad: every star a flight away gets a score (squad.starWorth) and one of the best is taken. A squad with people to shoot at from where it is stays for a while: nobody has cover on the way.
-// step: how far ahead it looks when nobody has been seen. shooting: this share of it with a target is a fight worth staying for, for at most `stay` seconds. rush: a line army this much stronger goes straight at the gate
-const NEXT = { step: 38, shooting: 0.4, stay: 16, rush: 1.5 };
+// home: how near its own gate a squad waits for its wave. step: how far ahead it looks when nobody has been seen. shooting: this share of it with a target is a fight worth staying for, for at most `stay` seconds. rush: a line army this much stronger goes straight at the gate
+const NEXT = { step: 38, shooting: 0.4, stay: 16, rush: 1.5, home: 42 };
 const _aim = V3(), _from = V3();
 function nextStar(a, T, toon, active, { held, stale, foeZ, f, k, seen }) {
   const cur = T.star, c = a.cmd; _from.copy(cur ? cur.c : toon[0].pos);
+  if (W.time < (T.wave || 0)) { T.why = 'cover-first'; if (cur) return cur; _aim.set(0, 0, foeZ);
+    const own = -foeZ, near = W.cover.filter(st => Math.abs(st.c.z - own) < NEXT.home * k); return chooseStar(near, _from, _aim, held, seen, Math.abs(foeZ - own) - NEXT.home * k * 0.7) || nearestStar(_from); }
   if (cur && W.time - (T.assignedT || 0) < NEXT.stay && active.filter(m => m.ai.target).length >= active.length * NEXT.shooting) { T.why = 'fighting-here'; return cur; }
   if (stale) { _aim.set(0, 0, foeZ).sub(_from); const d = _aim.length(); _aim.multiplyScalar(Math.min(1, NEXT.step * k / Math.max(d, 1))).add(_from); } else _aim.copy(c.intel);
   if (a.doctrine === 'line' && stale && cur && cur.c.z * f > -25 * k) { const n = W.armies.reduce((x, o) => x + (o.side === a.side ? 1 : -NEXT.rush) * o.soldiers.filter(isActive).length, 0); if (n > 0) { T.why = 'stay'; return null; } }

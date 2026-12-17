@@ -5,6 +5,14 @@ import { nearestStar } from '../physics.js';
 import { isActive } from '../combat.js';
 import { because, enemyList } from './sense.js';
 import { holdStar, coverPointForStar } from './places.js';
+import { thinksNew } from './choose.js';
+import { chooseSpot, duckSpot } from './squad.js';
+
+// its place on the star it holds: the new mind looks for one it can shoot from, and goes behind the star while its gun is cold
+function placeOn(s, st, egz, star) {
+  if (thinksNew(s)) { const hide = duckSpot(s, st); if (hide) return because(s, 'duck') && { goal: hide, arrive: 0.8, star }; const p = chooseSpot(s, st); if (p) return { goal: p, arrive: 2.2, star }; }
+  return { goal: holdStar(s, st, egz, s.idx), arrive: 2.2, star };
+}
 
 /* ---- human-commanded toons: orders ---- */
 export const ORDER_NAMES = { follow: 'Follow me', hold: 'Hold that star', gate: 'Rush the gate', spread: 'Spread out', lock: 'Lock on me' };
@@ -73,8 +81,8 @@ export function toonGoal(s) {
   if (a.mopUp && !o.given) { because(s, 'mop-up'); return mopUpGoal(s); } // a player's own order outranks the hunt: only the toons he has not ordered go looking
   s.ai.cmd.tuck = true;
   // (star: the one it was sent to, where it then stays: seek. Only for an order a player gave: the opening posture flies as it always has)
-  if (o.kind === 'spread' && o.stars && o.stars.length) { const st = o.stars[(s.idx + s.toon) % o.stars.length]; return { goal: coverPointForStar(st, egz, s.idx * 2), arrive: 2.2, star: o.given ? st : null }; }
-  const st = o.star || W.cover[0]; return { goal: holdStar(s, st, egz, s.idx), arrive: 2.2, star: o.given ? st : null };
+  if (o.kind === 'spread' && o.stars && o.stars.length) { const st = o.stars[(s.idx + s.toon) % o.stars.length]; if (thinksNew(s)) return placeOn(s, st, egz, o.given ? st : null); return { goal: coverPointForStar(st, egz, s.idx * 2), arrive: 2.2, star: o.given ? st : null }; }
+  const st = o.star || W.cover[0]; return placeOn(s, st, egz, o.given ? st : null);
 }
 // mop-up: few enemies left and nothing frozen for a while. Toons go hunting from star to star toward the nearest drifter
 function mopUpGoal(s) {

@@ -114,7 +114,7 @@ export function makeSoldier(w, army, toon, idx) {
 export function makeArmy(w, def, id, side, commander) {
   const a = { id, side, commander, name: def.name, short: def.short || def.name.replace(' Army', ''), color: def.color, soldiers: [], toons: [[], [], [], [], []],
     accuracy: def.accuracy || 0.6, reaction: def.reaction || 0.8, doctrine: def.doctrine || 'cover', preset: def.preset, inert: def.preset === 'dummy' || def.preset === 'targets',
-    orders: null, lead: null, mopUp: null, level: (w.minds && w.minds[side] && DIFF[w.minds[side].level]) || null, mind: (w.minds && w.minds[side] && MINDS.includes(w.minds[side].mind) && w.minds[side].mind) || MINDS[0],
+    orders: null, lead: null, mopUp: null, level: (w.minds && w.minds[side] && DIFF[w.minds[side].level]) || null, mind: (w.minds && w.minds[side] && MINDS.includes(w.minds[side].mind) && w.minds[side].mind) || w.mind || MINDS[0],
     cmd: { t: 0, intel: V3(), intelN: 0, intelT: -99, guardsOut: false, guardsLogT: -99, toons: [{}, {}, {}, {}, {}] } };
   w.armies.push(a); return a;
 }
@@ -143,6 +143,8 @@ function deploy(w, a, ai, n, training) {
   if (a.preset === 'gate') {
     a.soldiers.forEach((s, i) => placeAtGateWall(s, GATE_Z[a.side], i, 1 + ai * 0.4)); if (ai > 0) a.soldiers.forEach(s => { s.pos.y += 12; });
     a.soldiers.forEach(s => { s.ai.waitT = 2 + s.toon * 6 + rand(2); }); // toons come off the wall in waves
+    // (the new mind does not stand in rows in the open till its wave goes: every squad leaves the wall at once for a star by its own gate, and crosses when its wave is due: commander.js nextStar)
+    if (a.mind === 'new') { a.soldiers.forEach(s => { s.ai.waitT = 2.1 + (s.ai.waitT - 2 - s.toon * 6) * 0.6; }); a.cmd.toons.forEach((T, t) => { T.wave = 2 + t * 6; }); }
   } else if (a.preset === 'targets') placeTargets(w, a, new Set(w.armies[0].orders.map(o => o.star)));
   else if (a.preset === 'dummy') {
     // the targets are orbs flying about the room: dark with red seams, lit by a hit, dark again soon after. You can shoot them, kick off them, or hold one as a shield
@@ -177,8 +179,9 @@ function deploy(w, a, ai, n, training) {
 // minds: [side 0, side 1], each { level: 0..2, preset: 'gate' | 'setup', doctrine: 'line' | 'cover', mind: 'old' | 'new' } or null: that side's own level (its skill, not the other's handicap) and, in a drill, how its commander fights.
 // mind: how its bots choose: 'old' each for himself, the nearest first; 'new' by scores and as a squad (mind/squad.js).
 // In a drill with no pilot a mind for side 0 also gives it a commander, so bots fight bots. Unset: every battle is as it was
+// mind: 'new' or 'old', how both sides' bots choose where `minds` does not say, and nothing else (no commander for side 0). The game asks for 'new' by name (index.js GAME_MIND); a world that does not say has the old one, so every recording made before plays on as it was
 // targets: the Command Range only (battle 'command'): how many target suits stand in it, 1 to COMMAND_RANGE.most (COMMAND_RANGE.targets when unset)
-export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, swing = false, gravity, giants = true, ambush = false, sandbox = false, own = false, star = false, botRespawn, grenades, mines, guns, ammo, targets, minds } = {}) {
+export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, swing = false, gravity, giants = true, ambush = false, sandbox = false, own = false, star = false, botRespawn, grenades, mines, guns, ammo, targets, minds, mind } = {}) {
   const def = battleDef(battle), grav = Object.hasOwn(GRAVITY_MODES, battle); if (typeof map !== 'string' || !(Object.hasOwn(MAPS, map) || Object.hasOwn(DEV_MAPS, map) && (DOJO_BATTLES.includes(battle) || isArenaRoom(map) || grav && mapGravity(map) > 0))) map = DEFAULT_MAP;
   if (map === 'lab' && !LAB.battles.includes(battle)) map = DEFAULT_MAP; // the lab holds a duel and the range (battles.LAB)
   if (battle === 'range') map = 'lab'; // and the range is played nowhere else
@@ -196,6 +199,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
     blades: [], bladeSeq: 0, grenades: [], grenadeSeq: 0, mines: [], mineSeq: 0, loose: [], looseSeq: 0, mags: [], magSeq: 0, score: null, flags: null, sv: null, vents: null, team: team ?? null, sandbox: sandbox === true, star: null,
   });
   if (Array.isArray(minds)) w.minds = [0, 1].map(i => (minds[i] && typeof minds[i] === 'object' ? minds[i] : null));
+  if (MINDS.includes(mind)) w.mind = mind;
   w.rng = mulberry(w.seed); if (grenades === true) w.grenadesOn = true; if (mines === true) w.minesOn = true; if (own === true) w.own = true;
   if (Number.isInteger(ammo) && ammo >= 0 && ammo <= AMMO.most && !heavy) w.ammo = ammo; // magazines (ammo.js): the spares a suit is issued. Anything else: endless, and nothing of it in the hash or on the wire
   if (LOADOUTS[arms] && LOADOUTS[arms].mixed && !seats.length && (star === true || (star && typeof star === 'object'))) w.byPlace = true; // a mixed world made for a star (the showreel's): arms by place, as recorded (weapons.MIXED.place)

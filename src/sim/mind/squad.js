@@ -16,23 +16,25 @@ function aimsOf(s) {
   _aims.clear(); for (const a of W.armies) if (a.side === s.army.side) for (const m of a.soldiers) { const t = m.ai.target; if (m !== s && t && m.pilot == null && isActive(m) && !m.fr.arms) _aims.set(t, (_aims.get(t) || 0) + 1); }
   return _aims;
 }
+// far: metres it shoots across when nobody is nearer: a long shot beats standing idle
+export const FAR = 115;
 export function chooseTarget(s) {
   const list = enemyList(s.army), aims = aimsOf(s), th = W.time - s.ai.threatT < 8 ? s.ai.threat : null, cur = s.ai.target, gz = GATE_Z[s.army.side];
   let alive = 0; for (const e of list) if (isActive(e)) alive++;
   const few = alive <= 8, reach = few ? 200 * roomK() : 60, far = 120 * roomK();
   s.ai.pickT = W.time + AIM.again;
   // someone at our gate comes first, as a kind: the best of the others is not weighed against it
-  for (const urgent of [true, false]) {
-    if (urgent && s.army.commander !== 'ai') continue; _opts.length = 0;
+  for (const kind of ['urgent', 'near', 'far']) { const urgent = kind === 'urgent', most = kind === 'far' ? FAR : reach;
+    if (urgent && s.army.commander !== 'ai' || kind === 'far' && few) continue; _opts.length = 0;
     for (const e of list) { if (!isActive(e)) continue; const n = aims.get(e) || 0, d = e.pos.distanceTo(s.pos);
-      if (urgent ? Math.abs(e.pos.z - gz) > AIM.gate || Math.abs(e.pos.x) > 14 || Math.abs(e.pos.y) > 14 || d > 80 * roomK() || n >= AIM.gateMost : d > (e === th ? far : reach)) continue;
+      if (urgent ? Math.abs(e.pos.z - gz) > AIM.gate || Math.abs(e.pos.x) > 14 || Math.abs(e.pos.y) > 14 || d > 80 * roomK() || n >= AIM.gateMost : d > (e === th ? far : most)) continue;
       let v = fit(d, 0, AIM.width) * AIM.crowd[Math.min(n, AIM.crowd.length - 1)];
       if (e === cur) v *= AIM.mine; if (e === th) v *= AIM.answer; if (e.fr.arms) v *= AIM.harmless; if (e.fr.legs) v *= AIM.stuck;
       _opts.push([v, e]); }
     _opts.sort((a, b) => b[0] - a[0] || a[1].id - b[1].id);
     let looks = 0, n = 0, top = 0; for (const o of _opts) { if (o[0] < top * AIM.keep || looks++ >= AIM.looks) break; if (los(s.pos, o[1].pos)) { top = top || o[0]; _opts[n++] = o; } }
     _opts.length = n; const e = choose(_opts, AIM.keep); if (!e) continue;
-    because(s, urgent ? 'at-our-gate' : e === th ? 'shot-at-us' : (aims.get(e) || 0) > 0 ? 'with-others' : few && e.pos.distanceTo(s.pos) > 60 ? 'few-left' : 'best-shot', 'aimWhy'); return e;
+    because(s, urgent ? 'at-our-gate' : kind === 'far' ? 'long-shot' : e === th ? 'shot-at-us' : (aims.get(e) || 0) > 0 ? 'with-others' : few && e.pos.distanceTo(s.pos) > 60 ? 'few-left' : 'best-shot', 'aimWhy'); return e;
   }
   return null;
 }

@@ -15,7 +15,7 @@ import { toonGoal } from './mind/orders.js';
 import { viaGap } from './mind/places.js';
 import { swingFight } from './mind/sword.js';
 import { thinksNew } from './mind/choose.js';
-import { chooseTarget } from './mind/squad.js';
+import { chooseTarget, FAR } from './mind/squad.js';
 export { botCommand, holdPose, handBack, faceBody } from './mind/steer.js';
 export { BOT_SWING, swingLevel, sweepKeys, swingFight } from './mind/sword.js';
 export { coverPointForStar, onOcta } from './mind/places.js';
@@ -49,7 +49,7 @@ function brain(s, dt) {
   const grappling = s.hold ? s.holdS : s.heldBy ? s.heldBy.holdS : null, armed = !s.fr.arms && !(grappling && !(s.hold || s.heldBy).full && W.time - grappling.t < 1.5);
   if (armed) {
     const cur = s.ai.target;
-    const keep = cur === s.ai.threat ? 120 * roomK() : 65;
+    const keep = cur === s.ai.threat ? 120 * roomK() : thinksNew(s) ? FAR : 65;
     const still = cur && !cur.full && cur.pos.distanceToSquared(s.pos) < keep * keep && los(s.pos, cur.pos);
     // (the old mind keeps an enemy for as long as it sees him; the new one looks round again now and then, knowing who its teammates are on)
     s.ai.target = thinksNew(s) ? (still && isActive(cur) && W.time < (s.ai.pickT || 0) ? cur : chooseTarget(s)) : still ? cur : acquireTarget(s);
