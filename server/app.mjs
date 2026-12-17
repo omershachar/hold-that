@@ -23,7 +23,7 @@ import { PROTOCOL } from '../src/net/protocol.js';
 import { cleanReport, MAX_REPORT } from '../src/net/report.js';
 import { keepReport, INBOX_MB } from './inbox.mjs';
 import { createBoard } from './board.mjs';
-import { cleanChange } from '../src/net/board.js';
+import { cleanChange, isPic } from '../src/net/board.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
@@ -166,14 +166,16 @@ export function createGameServer({
   // the board: GET gives all of it (nothing new: 204 to ?v=<the one you have>), POST makes one change (src/net/board.js) and gives it back. Only the game's own page may write from a browser: no other origin is allowed here,
   // and a change must say it is JSON, which another page cannot send without asking first
   function boardApi(req, res, url, ip) {
+    // (a page from before the Drafts column would break on a note there: it is shown them only when it says it knows four areas, ?a=4)
+    const see = o => url.searchParams.get('a') === '4' || !Array.isArray(o.notes) ? o : { ...o, notes: o.notes.filter(n => n.area !== 'draft') };
     const json = (code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', ...SECURITY }); res.end(JSON.stringify(o)); };
-    if (req.method === 'GET') { if (url.searchParams.get('v') === String(notes.shown().v)) { res.writeHead(204, { 'cache-control': 'no-store' }); res.end(); return; } json(200, notes.shown()); return; }
+    if (req.method === 'GET') { if (url.searchParams.get('v') === String(notes.shown().v)) { res.writeHead(204, { 'cache-control': 'no-store' }); res.end(); return; } json(200, see(notes.shown())); return; }
     if (req.method !== 'POST') return json(405, { error: 'GET the board or POST a change' }); if (!/^application\/json\b/.test(req.headers['content-type'] || '')) return json(415, { error: 'send JSON' });
     const now = Date.now(); if (changesBy.size > 64) for (const [k, ts] of changesBy) if (!ts.some(t => now - t < 600e3)) changesBy.delete(k);
     const recent = (changesBy.get(ip) || []).filter(t => now - t < 600e3); if (recent.length >= changesMax) return json(429, { error: 'too many changes, wait a few minutes' }); recent.push(now); changesBy.set(ip, recent);
     const parts = []; let size = 0; req.on('data', c => { size += c.length; if (size > 4096) { if (!res.writableEnded) json(413, { error: 'too big' }); req.destroy(); return; } parts.push(c); });
-    req.on('end', async () => { if (res.writableEnded) return; let c = null; try { c = cleanChange(JSON.parse(Buffer.concat(parts).toString('utf8'))); } catch { } if (!c) return json(400, { error: 'not a change' });
-      try { const r = await notes.change(c); json(r.ok ? 200 : r.why === 'gone' ? 404 : 409, r); } catch (e) { serverLog('board-failed', { why: e.code || e.message }); json(500, { error: 'it could not be kept' }); } });
+    req.on('end', async () => { if (res.writableEnded) return; let c = null; try { c = cleanChange(JSON.parse(Buffer.concat(parts).toString('utf8'))); } catch { } if (!c) return json(400, { error: 'not a change' }); if (c.op === 'pic' && c.pic && !notes.picFile(c.pic)) return json(404, { error: 'no such picture' });
+      try { const r = await notes.change(c); json(r.ok ? 200 : r.why === 'gone' ? 404 : 409, see(r)); } catch (e) { serverLog('board-failed', { why: e.code || e.message }); json(500, { error: 'it could not be kept' }); } });
   }
 
   function handle(req, res) {
@@ -185,6 +187,8 @@ export function createGameServer({
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*', ...SECURITY });
       res.end(JSON.stringify({ name: 'hold-that', version: PKG.version, protocol: PROTOCOL, multiplayer: !!rooms, diagnostics: !!diagnostics, inbox: !!inbox, board: !!notes, ...(rooms ? rooms.stats() : {}) })); return;
     }
+    if (notes && url.pathname.startsWith('/api/board/pic/')) { const name = url.pathname.slice(15), f = isPic(name) && notes.picFile(name); if (!f || req.method !== 'GET') { res.writeHead(404, SECURITY); res.end(); return; }
+      res.writeHead(200, { 'content-type': { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', webm: 'video/webm', mp4: 'video/mp4' }[name.split('.').pop()], 'content-length': fs.statSync(f).size, 'cache-control': 'public, max-age=86400', ...SECURITY }); fs.createReadStream(f).pipe(res); return; }
     if (notes && url.pathname === '/api/board') { boardApi(req, res, url, ip); return; }
     if (inbox && url.pathname.startsWith('/api/report')) { report(req, res, url, ip); return; }
     if (diagnostics && req.method === 'POST' && url.pathname === '/log') {

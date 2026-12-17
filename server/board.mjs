@@ -16,7 +16,9 @@ export function createBoard(dir) {
     const st = await fsp.stat(log).catch(() => null); if (st && st.size > HISTORY_MB * 1048576) await fsp.rename(log, path.join(dir, 'history.old.jsonl')); await fsp.appendFile(log, JSON.stringify(entry) + '\n');
   }
   const shown = () => ({ v: board.v, notes: board.notes });
-  return { shown,
+  // a note's picture or film: a file the host put in pics/ by hand. Nothing is uploaded through the game
+  const pics = path.join(dir, 'pics'), picFile = name => { const f = path.join(pics, name); return fs.existsSync(f) ? f : null; };
+  return { shown, picFile,
     // one change at a time, and nobody is told it is there before it is on the disk
     change(c) { const run = queue.then(async () => { const next = structuredClone(board), at = new Date().toISOString(), was = [...board.notes, ...board.away].find(n => n.id === c.id), r = applyChange(next, c, { id: randomBytes(4).toString('hex'), at }); if (!r.ok) return { ...r, ...shown() };
       await write(next, { at, ...c, id: r.id, ...(was ? { was } : {}) }); board = next; return { ...r, ...shown() }; }); queue = run.catch(() => { }); return run; } };
