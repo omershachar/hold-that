@@ -1,11 +1,14 @@
 // The Bot Lab: a battle of bots to look into. The real rules run here, in the page (src/sim/), and are recorded (record.js), so it can be stopped, stepped and run backwards; click a soldier for what it is doing and why.
 // mountLab(element) draws everything inside the element. lab.html is a page of nothing else
+// Jump in: the game itself opens in a frame over the page, at that second, in the chosen soldier's body (src/client/jumpin.js). What somebody played there comes back as a timeline (timeline.js): a battle of its own,
+// played here from its start like the first one, shown under it. start.game is the game's address; a page with no game beside it gives start.live, the lab's own address, and the button goes there
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import * as sim from '../sim/index.js';
 import { newRecording, standing, F, I, FULL, OUT, LEGS, ARMS, AWAY, HASGOAL, BLOCK } from './record.js';
 import { measureSide, ROWS, show } from './measure.js';
-import { shortOf, longOf } from './reasons.js';
+import { shortOf, longOf, codeIndex } from './reasons.js';
+import { newLine, branch, spans } from './timeline.js';
 
 const BATTLES = [['0', 'Drill 1, both armies at their gates'], ['1', 'Drill 2, the pink army is on the stars first'], ['2', 'Drill 3, forty against eighty'], ['tdm', 'Team fight, 4 on 4'], ['ctf', 'Capture the flag, 4 on 4'], ['duel', 'Duel']];
 const STYLE = { own: ['As the drill has it', null], line: ['Attacks in lines', { preset: 'gate', doctrine: 'line' }], crawl: ['Moves star to star', { preset: 'gate', doctrine: 'cover' }], hold: ['Holds the stars', { preset: 'setup', doctrine: 'cover' }] };
@@ -33,13 +36,13 @@ export function mountLab(root, start = {}) {
     <div class="maps"><figure><canvas data-map="top"></canvas><figcaption>From above</figcaption></figure><figure><canvas data-map="side"></canvas><figcaption>From the side</figcaption></figure></div>
     <div class="tags"></div>
   </div>
-  <aside><div class="who"></div><div><h3>Squads</h3><div class="squads"></div></div><div><h3>So far in this battle</h3><table class="nums"></table></div></aside>
+  <aside><div><div class="who"></div><button type="button" class="go jump" data-do="jump" hidden>Jump in</button></div><div><h3>Squads</h3><div class="squads"></div></div><div><h3>So far in this battle</h3><table class="nums"></table></div></aside>
   <div class="time"><div class="keys"><button type="button" class="play" data-do="play">Pause</button><button type="button" data-do="back" aria-label="Back five seconds">-5 s</button><button type="button" data-do="prev" aria-label="One step back">&lsaquo;</button><button type="button" data-do="next" aria-label="One step on">&rsaquo;</button><button type="button" data-do="slower" aria-label="Slower">&minus;</button><button type="button" data-do="speed" aria-label="Speed, back to normal">1&times;</button><button type="button" data-do="faster" aria-label="Faster">+</button></div>
     <div class="line"><canvas class="band" aria-label="The battle in time. Click to go there"></canvas><canvas class="lane" aria-label="What the chosen soldier was doing. Click to go there"></canvas></div>
-    <span></span><div class="note"></div></div>`;
+    <div class="lines" hidden></div><span></span><div class="note"></div></div>`;
   const $ = s => root.querySelector(s), form = $('form'), room = $('.room'), canvas = $('.room>canvas'), tagBox = $('.tags');
   const on = { aims: true, goals: false, shots: true, squads: false, tags: true, follow: false };
-  let want = null, rec = null, t = 0, playing = true, speed = 1, pick = -1, last = performance.now(), numsAt = 0, whoKey = '', squadKey = '', C = {}, dead = false;
+  let want = null, rec = null, t = 0, playing = true, speed = 1, pick = -1, last = performance.now(), numsAt = 0, whoKey = '', squadKey = '', C = {}, dead = false, lines = [], linesKey = '', frame = null, dive = null;
 
   /* ---- the room ---- */
   const gl = new THREE.WebGLRenderer({ canvas, antialias: true }); gl.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -47,7 +50,7 @@ export function mountLab(root, start = {}) {
   scene.add(new THREE.HemisphereLight(0xffffff, 0x8899a0, 2.6)); const sun = new THREE.DirectionalLight(0xffffff, 1.2); sun.position.set(0.5, 1, 0.3); scene.add(sun);
   let world = null, bodies, rims, aimL, goalL, shotL, squadL, ring, goalDot;
   const colour = v => new THREE.Color(getComputedStyle(root).getPropertyValue(v).trim() || '#888');
-  const lines = (n, opacity) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 6), 3)); const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity })); l.frustumCulled = false; return l; };
+  const strokes = (n, opacity) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 6), 3)); const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity })); l.frustumCulled = false; return l; };
   function paint() { for (const k of ['panel', 'ink', 'our', 'foe', 'ice', 'fill', 'soft', 'line']) C[k] = colour('--' + k); C.side = [C.our, C.foe]; scene.background = C.panel; }
   function build() {
     if (world) { scene.remove(world); world.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); } world = new THREE.Group(); scene.add(world); paint();
@@ -57,17 +60,17 @@ export function mountLab(root, start = {}) {
     gates.forEach((z, side) => { const g = new THREE.Mesh(new THREE.TorusGeometry(5.6, 0.5, 8, 40), new THREE.MeshBasicMaterial({ color: C.side[side] })); g.position.z = z; world.add(g); });
     for (const st of rec.stars) { const g = st.s ? new THREE.OctahedronGeometry(st.s) : new THREE.BoxGeometry(st.h[0] * 2, st.h[1] * 2, st.h[2] * 2), m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: C.fill, transparent: true, opacity: 0.7, polygonOffset: true, polygonOffsetFactor: 1, flatShading: true })), e = new THREE.LineSegments(new THREE.EdgesGeometry(g), ink); m.position.fromArray(st.c); e.position.copy(m.position); world.add(m, e); }
     const ball = new THREE.SphereGeometry(1.15, 16, 12); bodies = new THREE.InstancedMesh(ball, new THREE.MeshLambertMaterial(), rec.n); rims = new THREE.InstancedMesh(ball, new THREE.MeshBasicMaterial({ color: C.ink, side: THREE.BackSide }), rec.n); bodies.frustumCulled = rims.frustumCulled = false;
-    aimL = lines(rec.n, 0.5); goalL = lines(rec.n, 0.6); shotL = lines(64, 1); squadL = lines(16, 0.9);
+    aimL = strokes(rec.n, 0.5); goalL = strokes(rec.n, 0.6); shotL = strokes(64, 1); squadL = strokes(16, 0.9);
     ring = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.22, 8, 40), new THREE.MeshBasicMaterial({ color: C.ink })); goalDot = new THREE.Mesh(new THREE.OctahedronGeometry(0.9), new THREE.MeshBasicMaterial({ color: C.ink, wireframe: true })); ring.visible = goalDot.visible = false;
     world.add(bodies, rims, aimL, goalL, shotL, squadL, ring, goalDot);
     const tall = room.clientHeight > room.clientWidth; cam.position.set(H * (tall ? 1.1 : 1.6), H * (tall ? 1 : 0.8), H * (tall ? 1.9 : 0.35)); orbit.target.set(0, 0, 0); orbit.maxDistance = H * 5;
   }
-  function size() { const r = room.getBoundingClientRect(); if (!r.width) return; gl.setSize(r.width, r.height, false); cam.aspect = r.width / r.height; cam.fov = cam.aspect < 1 ? 68 : 50; cam.updateProjectionMatrix(); for (const c of root.querySelectorAll('.maps canvas,.line canvas')) { const b = c.getBoundingClientRect(), k = Math.min(devicePixelRatio, 2); c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); } drawTime(); drawMaps(); }
+  function size() { const r = room.getBoundingClientRect(); if (!r.width) return; gl.setSize(r.width, r.height, false); cam.aspect = r.width / r.height; cam.fov = cam.aspect < 1 ? 68 : 50; cam.updateProjectionMatrix(); for (const c of root.querySelectorAll('.maps canvas,.line canvas,.lines canvas')) { const b = c.getBoundingClientRect(), k = Math.min(devicePixelRatio, 2); c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); } drawTime(); drawMaps(); }
 
   /* ---- a battle ---- */
-  function run() {
+  let most = 300; function run() {
     const v = Object.fromEntries(new FormData(form)), drill = /^\d$/.test(v.battle), mind = i => ({ level: +v['level' + i], mind: v['mind' + i], ...(drill && STYLE[v['style' + i]][1]) });
-    rec = newRecording(sim, { battle: drill ? +v.battle : v.battle, map: v.map, seed: Math.max(1, v.seed | 0), minds: [mind(0), mind(1)] }, { most: drill ? 300 : 240 });
+    most = drill ? 300 : 240; rec = newRecording(sim, { battle: drill ? +v.battle : v.battle, map: v.map, seed: Math.max(1, v.seed | 0), minds: [mind(0), mind(1)] }, { most }); lines = [rec];
     for (const i of [0, 1]) form.elements['style' + i].disabled = !drill;
     want = null; t = 0; playing = true; pick = -1; whoKey = squadKey = ''; numsAt = -9; build(); size(); say();
   }
@@ -85,7 +88,7 @@ export function mountLab(root, start = {}) {
   function draw() {
     const k = frameAt(t), it = rec.i[k], f = rec.f[k]; place(k); const P = (s, i) => pos[s * 3 + i]; let na = 0, ng = 0, ns = 0, nq = 0;
     for (let s = 0; s < rec.n; s++) { const st = it[s * I], side = rec.who[s].side, full = st & OUT, r = away(it, s) ? 0 : full ? 0.8 : 1;
-      _p.set(P(s, 0), P(s, 1), P(s, 2)); bodies.setMatrixAt(s, _m.compose(_p, _q, _s.setScalar(r))); rims.setMatrixAt(s, _m.compose(_p, _q, _s.setScalar(r * 1.2)));
+      _p.set(P(s, 0), P(s, 1), P(s, 2)); bodies.setMatrixAt(s, _m.compose(_p, _q, _s.setScalar(r))); rims.setMatrixAt(s, _m.compose(_p, _q, _s.setScalar(r * (rec.you[k] === s ? 1.6 : 1.2)))); // (a thick rim: a player is in there)
       _c.copy(C.side[side]); if (full) _c.lerp(C.ice, 0.85); else if (st & (LEGS | ARMS)) _c.lerp(C.ice, 0.4); bodies.setColorAt(s, _c); if (full || !r) continue;
       const tg = it[s * I + 1], mine = pick < 0 || s === pick; if (tg >= 0 && (on.aims || s === pick) && (mine || rec.who[pick].side === side)) seg(aimL, na++, P(s, 0), P(s, 1), P(s, 2), P(tg, 0), P(tg, 1), P(tg, 2), C.side[side]);
       if ((st & HASGOAL) && (on.goals || s === pick)) seg(goalL, ng++, P(s, 0), P(s, 1), P(s, 2), f[s * F + 3], f[s * F + 4], f[s * F + 5], s === pick ? C.ink : C.soft); }
@@ -96,7 +99,7 @@ export function mountLab(root, start = {}) {
     ring.visible = pick >= 0 && !away(it, pick); goalDot.visible = ring.visible && !!(it[pick * I] & HASGOAL) && !(it[pick * I] & OUT);
     if (ring.visible) { ring.position.set(P(pick, 0), P(pick, 1), P(pick, 2)); ring.quaternion.copy(cam.quaternion); if (goalDot.visible) goalDot.position.set(f[pick * F + 3], f[pick * F + 4], f[pick * F + 5]);
       if (on.follow) { _p.copy(ring.position).sub(orbit.target).multiplyScalar(0.15); orbit.target.add(_p); cam.position.add(_p); } }
-    orbit.update(); gl.render(scene, cam); tags(it);
+    orbit.update(); if (dive) { _p.set(P(dive.s, 0), P(dive.s, 1), P(dive.s, 2)); cam.position.lerp(_p, dive.k); cam.lookAt(_p); } gl.render(scene, cam); tags(it);
   }
   const tagEls = []; function tags(it) {
     const list = pick < 0 ? [] : on.tags ? mates(pick) : [pick], w = room.clientWidth, h = room.clientHeight, was = rec.i[frameAt(Math.max(0, t - 1.5))]; let n = 0;
@@ -115,17 +118,42 @@ export function mountLab(root, start = {}) {
   }
 
   /* ---- time ---- */
-  const span = () => Math.max(rec.time, rec.done ? 1 : 60);
+  const span = () => Math.max(1, ...lines.map(r => Math.max(r.time, r.done ? 1 : 60)));
   function drawTime() {
     if (!rec) return; const css = n => '#' + C[n].getHexString(), b = $('.band'), g = b.getContext('2d'), W = b.width, H = b.height, T = span(); g.clearRect(0, 0, W, H);
     for (let x = 0; x < W; x += 2) { const tt = x / W * T; if (tt > rec.time) break; const k = frameAt(tt), s = rec.score[k], [a, c] = s && s[0] + s[1] ? s : standing(rec, k), u = a + c ? a / (a + c) : 0.5; g.fillStyle = css('our'); g.fillRect(x, H * (1 - u), 2, H * u); g.fillStyle = css('foe'); g.fillRect(x, 0, 2, H * (1 - u)); }
     g.fillStyle = css('panel'); for (const n of rec.notes) g.fillRect(n.t / T * W - 1, H * 0.35, 2, H * 0.3);
-    g.fillStyle = css('ink'); g.fillRect(t / T * W - 2, 0, 4, H);
+    g.fillStyle = css('ink'); g.fillRect(t / T * W - 2, 0, 4, H); drawLines(css, T);
     const l = $('.lane'), q = l.getContext('2d'), LW = l.width, LH = l.height, k = Math.min(devicePixelRatio, 2); q.clearRect(0, 0, LW, LH); q.textBaseline = 'middle'; q.font = `${13 * k}px Barlow, system-ui, sans-serif`;
     if (pick < 0) { q.fillStyle = css('soft'); q.fillText(LW / k < 500 ? 'Click a soldier to see what it did' : 'Click a soldier to see here what it did, and when it changed its mind', 2, LH / 2); return; }
     let from = 0, cur = null, odd = 0; const code = j => { const it = rec.i[j]; return it[pick * I] & OUT ? -1 : it[pick * I + 2]; };
     for (let j = 0; j <= rec.frames; j++) { const c = j < rec.frames ? code(j) : null; if (c === cur && j < rec.frames) continue; if (cur !== null) { const x0 = from * rec.every / T * LW, x1 = j * rec.every / T * LW, txt = cur < 0 ? 'Frozen' : shortOf(cur); q.fillStyle = css(cur < 0 ? 'ice' : odd++ % 2 ? 'panel' : 'fill'); q.fillRect(x0, 0, x1 - x0, LH); q.strokeStyle = css('line'); q.strokeRect(x0, 0.5, x1 - x0, LH - 1); if (q.measureText(txt).width + 10 * k < x1 - x0) { q.fillStyle = css('ink'); q.fillText(txt, x0 + 5 * k, LH / 2); } } from = j; cur = c; }
     q.fillStyle = css('ink'); q.fillRect(t / T * LW - 1, 0, 2 * k, LH);
+  }
+
+  // the timelines, the bots' own battle first: the same share of each side over time, faint until it parts from the one it left, with a bar where somebody played
+  const short = (s, a = rec.armies.find(x => x.id === rec.who[s].army)) => a.arena ? `${a.name} ${rec.who[s].idx + 1}` : `${a.name} ${rec.who[s].toon + 1}-${rec.who[s].idx + 1}`;
+  function lineWords(r) { if (!r.line) return ['The bots alone', '']; const me = spans(r.line), at = me.at(-1), froze = r.outs.filter(o => me.some(m => o.by === m.id && o.t * 60 > m.from && (m.to == null || o.t * 60 <= m.to + 1))).length; return [`You as ${short(at.id)} from ${clock(at.from / 60)}`, (r.same === false ? 'Did not replay the same. ' : '') + (froze ? `You froze ${froze}` : '')]; }
+  const endOf = r => { if (!r.done) return ''; const s = r.score.at(-1) || standing(r, r.frames - 1); return `<i class="c0">${s[0]}</i> : <i class="c1">${s[1]}</i>`; };
+  function drawLines(css, T) {
+    const box = $('.lines'), key = lines.length < 2 ? '' : lines.map(r => [r.done, r.same, ...lineWords(r)].join()).join('|') + lines.indexOf(rec);
+    if (key !== linesKey) { linesKey = key; box.hidden = !key; box.innerHTML = !key ? '' : lines.map((r, i) => { const [a, b] = lineWords(r); return `<div class="row"${r === rec ? ' aria-current="true"' : ''}><button type="button" data-line="${i}"><b>${a}</b><span>${b}</span><em>${endOf(r)}</em></button>${i ? `<button type="button" class="drop" data-drop="${i}" aria-label="Remove this timeline">&times;</button>` : ''}</div><canvas data-line="${i}" aria-label="${a}. Click to go there"></canvas>`; }).join(''); size(); return; }
+    box.querySelectorAll('canvas').forEach((c, i) => { const r = lines[i], g = c.getContext('2d'), W = c.width, H = c.height, me = r.line ? spans(r.line) : [], from = me.length ? me.at(-1).from / 60 : 0; g.clearRect(0, 0, W, H);
+      for (let x = 0; x < W; x += 2) { const tt = x / W * T; if (tt > r.time) break; const k = Math.min(r.frames - 1, Math.floor(tt / r.every + 1e-6)), s = r.score[k], [a, b] = s && s[0] + s[1] ? s : standing(r, k), u = a + b ? a / (a + b) : 0.5; g.globalAlpha = tt < from ? 0.25 : 1; g.fillStyle = css('our'); g.fillRect(x, H * (1 - u), 2, H * u); g.fillStyle = css('foe'); g.fillRect(x, 0, 2, H * (1 - u)); }
+      g.globalAlpha = 1; g.fillStyle = css('ink'); for (const m of me) { const x = m.from / 60 / T * W, e = (m.to == null ? r.time : m.to / 60) / T * W; g.fillRect(x, H * 0.36, Math.max(3, e - x), H * 0.28); } g.fillRect(t / T * W - 1, 0, 2, H); });
+  }
+  function showLine(i, at = t) { if (!lines[i]) return; rec = lines[i]; whoKey = squadKey = ''; numsAt = -9; if (rec.time >= at || rec.done) go(at); else want = { t: at, pick, speed: playing ? speed : 0 }; linesKey = ''; say(); drawTime(); drawMaps(); }
+
+  /* ---- jump in ---- */
+  const YOU = codeIndex('you'), tickOf = k => k * Math.round(rec.every * 60), mayJump = () => pick >= 0 && !!(start.game || start.live) && !away(rec.i[frameAt(t)], pick) && !(rec.done && frameAt(t) >= rec.frames - 1);
+  function addLine(line) { const r = newRecording(sim, rec.cfg, { most: Math.max(most, line.check[0] / 60 + 60), line }); lines.push(r); return r; }
+  function jump() {
+    if (!mayJump() || frame) return; const k = frameAt(t), tick = tickOf(k), v = Object.fromEntries(new FormData(form)); if (!start.game) { window.open(start.live + '#' + new URLSearchParams({ ...v, t: (tick / 60).toFixed(1), pick }), '_blank', 'noopener'); return; }
+    playing = false; t = k * rec.every; const cameFrom = cam.position.clone(), id = pick, at = tick / 60; dive = { s: id, k: 0.06 };
+    frame = el('iframe', 'game'); frame.title = 'The game'; frame.allow = 'fullscreen; microphone; gamepad; autoplay; screen-wake-lock'; const mine = frame; frame.born = Infinity;
+    const back = line => { if (frame !== mine) return; frame.remove(); frame = null; dive = null; delete window.__labJump; cam.position.copy(cameFrom); last = performance.now(); canvas.focus({ preventScroll: true }); if (line) { addLine(line); pick = id; showLine(lines.length - 1, at); want = { t: at, pick: id, speed: 1 }; speed = 1; } else linesKey = ''; say(); };
+    window.__labJump = { line: branch(rec.line || newLine(rec.cfg), tick, id), name: name(id), clock: clock(at), cover() { mine.classList.add('on'); mine.born = performance.now(); }, ready() { frame.contentWindow.focus(); }, keep: line => { addLine(structuredClone(line)); }, done: line => setTimeout(() => back(line && structuredClone(line))) };
+    frame.src = start.game; root.append(frame);
   }
 
   /* ---- words ---- */
@@ -137,8 +165,8 @@ export function mountLab(root, start = {}) {
       const d = tg < 0 ? 0 : Math.round(Math.hypot(...[0, 1, 2].map(i => pos[tg * 3 + i] - pos[pick * 3 + i]))); key = [pick, st & (OUT | LEGS | ARMS | BLOCK), it[pick * I + 2], it[pick * I + 3], tg, with_, it[pick * I + 5], Math.round(d / 4)].join();
       if (key !== whoKey) { const c = it[pick * I + 2], a = it[pick * I + 3]; me.className = 'who s' + rec.who[pick].side;
         me.innerHTML = `<h3>${name(pick)}</h3>` + (st & OUT ? '<p>Frozen. Out of the fight.</p>' : `<dl><dt>Doing</dt><dd><b>${shortOf(c)}</b><span>${longOf(c)}</span></dd><dt>Aims at</dt><dd>${tg < 0 ? 'Nobody. It sees no enemy in range.' : `<b>${name(tg)}</b>, about ${d} m<span>${longOf(a)}${with_ ? ` ${with_} teammate${with_ > 1 ? 's aim' : ' aims'} at the same one.` : ' Nobody else aims at it.'}</span>`}</dd><dt>Body</dt><dd>${st & LEGS ? 'Legs frozen' : st & ARMS ? 'Arms frozen' : 'Whole'}</dd><dt>Luck</dt><dd>${it[pick * I + 5] ? `Jumped in a random direction ${it[pick * I + 5]} time${it[pick * I + 5] > 1 ? 's' : ''} so far` : 'No random jumps so far'}</dd></dl>`); } }
-    else if (whoKey !== key) { me.className = 'who'; me.innerHTML = '<h3>Click a soldier</h3><p>You will see what it is doing, why, who it aims at and how many teammates aim at the same one. Clicking a squad below works too.</p>'; }
-    whoKey = key;
+    else if (whoKey !== key) { me.className = 'who'; me.innerHTML = `<h3>Click a soldier</h3><p>You will see what it is doing, why, who it aims at and how many teammates aim at the same one. Clicking a squad below works too.${start.game ? ' Double-click one to jump into the game as that soldier.' : ''}</p>`; }
+    whoKey = key; { const b = $('.jump'), may = mayJump(); if (b.hidden === may) b.hidden = !may; if (may) { const w = `${st & OUT ? 'Jump in as his ghost' : 'Jump in'}, from ${clock(t)}`; if (b.textContent !== w) b.textContent = w; } }
     const o = rec.orders[Math.min(rec.orders.length - 1, Math.floor(k / 5))], rows = []; rec.armies.forEach((a, ai) => a.toons.forEach((tn, ti) => { if (!tn.length) return; const live = tn.filter(x => !(it[x * I] & (OUT | AWAY))), [star, why] = o[ai].toons[ti] || [-1, 0]; rows.push([a, ti, live.length, tn.length, a.arena ? 'Everyone for themselves' : shortOf(why), star, live[0] ?? tn[0]]); }));
     const sk = rows.map(r => r.slice(1)).join('|'); if (sk !== squadKey) { squadKey = sk; $('.squads').innerHTML = [0, 1].map(side => `<div>${rows.filter(r => r[0].side === side).map(([a, ti, n, all, why, star, first]) => `<button type="button" data-pick="${first}"><b class="c${side}">${a.name} ${a.arena ? '' : ti + 1}</b> <b>${n} of ${all}</b><span>${why}</span></button>`).join('')}</div>`).join(''); }
     const note = rec.notes.filter(n => n.t <= t && n.t > t - 8).at(-1); $('.note').textContent = note ? `${clock(note.t)}  ${note.text}` : rec.done && t >= rec.time - 0.05 ? 'The battle is over. Click anywhere on the line to go back.' : '';
@@ -153,18 +181,20 @@ export function mountLab(root, start = {}) {
   /* ---- hands ---- */
   const go = x => { t = Math.max(0, Math.min(rec.time, x)); numsAt = -9; };
   const choose = s => { pick = s; whoKey = ''; drawTime(); drawMaps(); };
-  const act = { play: () => { if (!playing && rec.done && t >= rec.time - 0.05) t = 0; playing = !playing; }, back: () => go(t - 5), prev: () => { playing = false; go(t - rec.every); }, next: () => { playing = false; go(t + rec.every); }, slower: () => { speed = SPEEDS[Math.max(0, SPEEDS.indexOf(speed) - 1)]; }, faster: () => { speed = SPEEDS[Math.min(SPEEDS.length - 1, SPEEDS.indexOf(speed) + 1)]; }, speed: () => { speed = 1; }, another: () => { form.elements.seed.value = 1 + Math.floor(Math.random() * 99999); run(); } };
-  root.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.do) act[b.dataset.do](); else if (b.dataset.show) { on[b.dataset.show] = !on[b.dataset.show]; } else if (b.dataset.pick) choose(+b.dataset.pick); say(); });
+  const act = { play: () => { if (!playing && rec.done && t >= rec.time - 0.05) t = 0; playing = !playing; }, back: () => go(t - 5), prev: () => { playing = false; go(t - rec.every); }, next: () => { playing = false; go(t + rec.every); }, slower: () => { speed = SPEEDS[Math.max(0, SPEEDS.indexOf(speed) - 1)]; }, faster: () => { speed = SPEEDS[Math.min(SPEEDS.length - 1, SPEEDS.indexOf(speed) + 1)]; }, speed: () => { speed = 1; }, another: () => { form.elements.seed.value = 1 + Math.floor(Math.random() * 99999); run(); }, jump };
+  root.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.do) act[b.dataset.do](); else if (b.dataset.show) { on[b.dataset.show] = !on[b.dataset.show]; } else if (b.dataset.pick) choose(+b.dataset.pick); else if (b.dataset.drop) { const gone = lines.splice(+b.dataset.drop, 1)[0]; linesKey = ''; if (gone === rec) showLine(0); } else if (b.dataset.line) showLine(+b.dataset.line); say(); });
+  canvas.addEventListener('dblclick', () => jump()); $('.lines').addEventListener('pointerdown', e => { const c = e.target.closest('canvas'); if (!c) return; const r = c.getBoundingClientRect(); showLine(+c.dataset.line, (e.clientX - r.left) / r.width * span()); });
   form.addEventListener('submit', e => { e.preventDefault(); run(); }); form.addEventListener('change', e => { if (e.target.name !== 'seed') run(); });
-  root.addEventListener('keydown', e => { if (/INPUT|SELECT|BUTTON/.test(e.target.tagName) && e.key === ' ' || /INPUT|SELECT/.test(e.target.tagName)) return; const k = { ' ': 'play', ',': 'prev', '.': 'next', ArrowLeft: 'back' }[e.key]; if (k) { e.preventDefault(); act[k](); say(); } });
+  root.addEventListener('keydown', e => { if (/INPUT|SELECT|BUTTON/.test(e.target.tagName) && e.key === ' ' || /INPUT|SELECT/.test(e.target.tagName)) return; const k = { ' ': 'play', ',': 'prev', '.': 'next', ArrowLeft: 'back', j: 'jump' }[e.key]; if (k) { e.preventDefault(); act[k](); say(); } });
   let down = null; canvas.tabIndex = 0; canvas.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
   canvas.addEventListener('pointerup', e => { if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return; const r = canvas.getBoundingClientRect(), it = rec.i[frameAt(t)]; let best = -1, bd = 26; for (let s = 0; s < rec.n; s++) { if (it[s * I] & AWAY) continue; _p.set(pos[s * 3], pos[s * 3 + 1], pos[s * 3 + 2]).project(cam); if (_p.z > 1) continue; const d = Math.hypot((_p.x + 1) / 2 * r.width - (e.clientX - r.left), (1 - _p.y) / 2 * r.height - (e.clientY - r.top)); if (d < bd) { bd = d; best = s; } } choose(best); say(); });
   for (const c of root.querySelectorAll('.line canvas')) { const to = e => { const r = c.getBoundingClientRect(); go((e.clientX - r.left) / r.width * span()); say(); drawTime(); }; c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); to(e); }); c.addEventListener('pointermove', e => { if (e.buttons) to(e); }); }
   const ro = new ResizeObserver(size); ro.observe(room); const dark = matchMedia('(prefers-color-scheme: dark)'), theme = () => { if (rec) { const p = cam.position.clone(), q = orbit.target.clone(); build(); cam.position.copy(p); orbit.target.copy(q); } }; dark.addEventListener('change', theme); const mo = new MutationObserver(theme); mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   let slow = 0, seen = true; const io = new IntersectionObserver(x => { seen = x.at(-1).isIntersecting; }); io.observe(root); // (out of sight it rests)
   function tick(now) { if (dead) return; requestAnimationFrame(tick); const dt = Math.min(0.1, (now - last) / 1000); last = now; if (!rec || !seen) return;
-    if (!rec.done) rec.run(want ? 24 : 9); if (want && (rec.time >= want.t || rec.done)) arrive(); if (playing && !want) { t = Math.min(rec.time, t + dt * speed); if (rec.done && t >= rec.time) playing = false; }
+    if (frame) { if (dive) { dive.k = Math.min(0.2, dive.k + 0.004); draw(); if (now - frame.born > 1200) dive = null; } return; } // (the game is over the page: it has the machine to itself)
+    if (!rec.done) rec.run(want ? 24 : 9); else { const r = lines.find(x => !x.done); if (r) r.run(9); } if (want && (rec.time >= want.t || rec.done)) arrive(); if (playing && !want) { t = Math.min(rec.time, t + dt * speed); if (rec.done && t >= rec.time) playing = false; }
     draw(); if (now - slow > 100) { slow = now; say(); drawTime(); drawMaps(); if (Math.abs(t - numsAt) >= 1) { numsAt = t; nums(); } } }
   if (start.moment) moment(start.moment); else run(); requestAnimationFrame(tick);
-  return { get rec() { return rec; }, get t() { return t; }, go, choose, set playing(v) { playing = v; }, set speed(v) { speed = v; }, run, moment, stop() { dead = true; ro.disconnect(); mo.disconnect(); io.disconnect(); gl.dispose(); } };
+  return { get rec() { return rec; }, get lines() { return lines; }, showLine, jump, get t() { return t; }, go, choose, set playing(v) { playing = v; }, set speed(v) { speed = v; }, run, moment, stop() { dead = true; ro.disconnect(); mo.disconnect(); io.disconnect(); gl.dispose(); } };
 }
