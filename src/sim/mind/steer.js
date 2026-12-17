@@ -1,13 +1,14 @@
 // Getting there: how a bot flies, pushes, kicks, swings round a star, crawls, trims and holds on. Given a goal it writes the command, the same one a pilot sends; it chooses nothing
-import { H, enemyGateZ, R, PUSH_MIN, PUSH_MAX, CHARGE_TIME, PILOT_CRAWL, KICK_POWER, TUNE, ropeRangeOf, trimAccOf, whipOf, WHIP, STEP, SWING, V3, clamp, quatFromUpFwd } from '../constants.js';
+import { H, enemyGateZ, R, PUSH_MIN, PUSH_MAX, CHARGE_TIME, PILOT_CRAWL, KICK_POWER, TUNE, ropeRangeOf, trimAccOf, whipOf, WHIP, STEP, SWING, V3, clamp, quatFromUpFwd, dsin, dcos } from '../constants.js';
 import { W, rand } from '../ctx.js';
 import { canLine } from '../line.js';
-import { pushExit, nearestSurface, blockingStar, bodyInReach, crawlAxes, BODY_REACH, CATCH_SPEED } from '../physics.js';
+import { sweepEnv, pushExit, nearestSurface, blockingStar, bodyInReach, crawlAxes, BODY_REACH, CATCH_SPEED } from '../physics.js';
 import { isActive } from '../combat.js';
 import { gridOf, near } from '../grid.js';
 import { _cq, FLIP_BACK, _cw, _cd, _wp, _wd, _v, _v2, _kn, _k, _kd, _lineNear, _fu, _fq } from './scratch.js';
 import { chance } from './sense.js';
 import { backIn, BOT_SWING } from './sword.js';
+import { thinksNew } from './choose.js';
 
 export const botCommand = () => ({ q: [0, 1, 0, 0], aim: [0, 0, -1], move: [0, 0], grab: false, fire: false, tuck: false, charge: 0, autoCatch: false, trim: true, push: null, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, use: false, line: 0, guard: false });
 export const setAim = (c, v) => { c.aim[0] = v.x; c.aim[1] = v.y; c.aim[2] = v.z; };
@@ -37,7 +38,8 @@ function pathDir(s, goal, out) {
   out.subVectors(goal, s.pos); const d = out.length(); out.divideScalar(d);
   s.ai.looks = (s.ai.looks || 0) + 1; s.ai.blind = false; // (how often it looks for a way, and whether this look found none: for whoever measures, no rule reads them)
   const blk = blockingStar(s.pos, out, d - 0.6);
-  if (!blk) return out;
+  if (!blk) { s.ai.way = null; return out; }
+  if (thinksNew(s)) return wayRound(s, goal, d, out);
   // candidate waypoints just past the edges of the blocking star; pick the clear one that bends the flight the least
   const st = blk.star; let found = false, bestAng = Infinity;
   for (let a = 0; a < 3; a++) for (const sg of [-1, 1]) {
@@ -48,6 +50,20 @@ function pathDir(s, goal, out) {
   }
   if (found) out.copy(_v); else { s.ai.blind = true; s.ai.noWay = (s.ai.noWay || 0) + 1; out.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(); }
   return out;
+}
+/* the new mind's way round: it looks in every direction, how far a body can fly there, and at what is left to the goal from places along that line. The shortest whole way wins, and it keeps to it for a moment instead of asking again every tick.
+   hidden: metres a place is worth less when the goal cannot be flown to from it either. again: seconds it keeps a way. near: the first metres of a line that count for nothing (it has to get somewhere) */
+const WAY = { looks: 48, hidden: 18, again: 0.7, near: 2.5, cuts: [0.35, 0.65, 1], most: 45 };
+const _way = V3(), _wq = V3(), _wb = V3();
+function wayRound(s, goal, d, out) {
+  const a = s.ai; if (a.way && W.time < a.wayT && a.wayTo.distanceToSquared(goal) < 9) { _way.subVectors(a.way, s.pos); const l = _way.length(); if (l > 2 && !blockingStar(s.pos, _way.divideScalar(l), l - 0.6)) return out.copy(_way); }
+  let best = Infinity;
+  for (let i = 0; i < WAY.looks; i++) { const y = 1 - 2 * (i + 0.5) / WAY.looks, r = Math.sqrt(1 - y * y), t = i * 2.399963; _way.set(dcos(t) * r, y, dsin(t) * r);
+    const free = Math.min(sweepEnv(s.pos, _way, R), WAY.most); if (free < WAY.near) continue;
+    for (const cut of WAY.cuts) { const go = free * cut; if (go < WAY.near) continue; _wq.copy(s.pos).addScaledVector(_way, go); let left = _wq.distanceTo(goal); if (go + left >= best) continue;
+      _wb.subVectors(goal, _wq).divideScalar(Math.max(left, 1e-6)); if (left > 0.6 && blockingStar(_wq, _wb, left - 0.6)) left += WAY.hidden; if (go + left < best) { best = go + left; (a.way || (a.way = V3())).copy(_wq); } } }
+  if (best === Infinity) { a.way = null; a.blind = true; a.noWay = (a.noWay || 0) + 1; return out.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(); }
+  (a.wayTo || (a.wayTo = V3())).copy(goal); a.wayT = W.time + WAY.again; return out.subVectors(a.way, s.pos).normalize();
 }
 function moveToward(s, goal) {
   if (!s.contact || s.pushCd > 0 || s.ai.coil || W.time < (s.ai.waitT || 0)) return false;

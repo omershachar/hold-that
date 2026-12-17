@@ -1,5 +1,5 @@
 // The commander of an army nobody leads: which star each squad goes to, every two seconds, and the assault block
-import { H, GATE_Z, enemyGateZ, TUNE, V3, dsin, dcos } from '../constants.js';
+import { H, GATE_Z, enemyGateZ, TUNE, V3, dsin, dcos, mulberry } from '../constants.js';
 import { WAIST_GAPS } from '../battles.js';
 import { W, rand, log } from '../ctx.js';
 import { nearestStar, sweepEnv } from '../physics.js';
@@ -10,6 +10,7 @@ import { _wd, _wp, _v2, _e, _v } from './scratch.js';
 import { seenFoes, between, roomK, enemyList } from './sense.js';
 import { viaGap } from './places.js';
 import { coil, setAim } from './steer.js';
+import { chooseStar } from './squad.js';
 
 /* ---- an AI army's assault block: part of a toon gathers on a soldier holding a star, links up, and goes for the enemy as one body. A line army
    does this first because it can: nobody in a block can take cover. It comes apart on whatever it hits, and the commander may try again later.
@@ -85,8 +86,26 @@ function assaultStep(a, c) {
   log(`${a.name} is forming a block`, 'enemy');
 }
 /* ---- AI commander ---- */
+// the new mind's next star for a squad: every star a flight away gets a score (squad.starWorth) and one of the best is taken. A squad with people to shoot at from where it is stays for a while: nobody has cover on the way.
+// step: how far ahead it looks when nobody has been seen. shooting: this share of it with a target is a fight worth staying for, for at most `stay` seconds. rush: a line army this much stronger goes straight at the gate
+const NEXT = { step: 38, shooting: 0.4, stay: 16, rush: 1.5 };
+const _aim = V3(), _from = V3();
+function nextStar(a, T, toon, active, { held, stale, foeZ, f, k, seen }) {
+  const cur = T.star, c = a.cmd; _from.copy(cur ? cur.c : toon[0].pos);
+  if (cur && W.time - (T.assignedT || 0) < NEXT.stay && active.filter(m => m.ai.target).length >= active.length * NEXT.shooting) { T.why = 'fighting-here'; return cur; }
+  if (stale) { _aim.set(0, 0, foeZ).sub(_from); const d = _aim.length(); _aim.multiplyScalar(Math.min(1, NEXT.step * k / Math.max(d, 1))).add(_from); } else _aim.copy(c.intel);
+  if (a.doctrine === 'line' && stale && cur && cur.c.z * f > -25 * k) { const n = W.armies.reduce((x, o) => x + (o.side === a.side ? 1 : -NEXT.rush) * o.soldiers.filter(isActive).length, 0); if (n > 0) { T.why = 'stay'; return null; } }
+  T.why = stale ? 'toward-their-gate' : 'toward-seen';
+  const hop = k > 1 ? 75 : 70, list = W.cover.filter(st => st !== cur && st.c.distanceTo(_from) < hop);
+  return chooseStar(list, _from, _aim, held, seen, stale ? 0 : undefined) || cur || nearestStar(_aim);
+}
+// (a commander of the new mind has dice of its own, as a soldier has: what it thinks changes nobody else's luck)
 export function commanderStep(a, dt) {
-  const c = a.cmd; c.t += dt; if (c.t < 2.0) return; c.t = 0; const k = roomK();
+  const c = a.cmd; c.t += dt; if (c.t < 2.0) return; c.t = 0;
+  if (a.mind !== 'new') return command(a, c); const dice = W.rng; W.rng = c.rng || (c.rng = mulberry(Math.imul((W.seed >>> 0) + a.id + 1, 0x85EBCA6B))); command(a, c); W.rng = dice;
+}
+function command(a, c) {
+  const k = roomK(), smart = a.mind === 'new';
   if (!W.arena && W.arms !== 'blades') assaultStep(a, c);
   if (W.map === 'deep' && c.gapPhase == null) { c.gapPhase = Math.floor(rand(WAIST_GAPS.length)); c.toons.forEach((T, t) => { T.gap = a.doctrine === 'cover' ? c.gapPhase : (t + c.gapPhase) % WAIST_GAPS.length; }); } // a line army comes through all of them; a cover army through the one it picked, in strength
   const ownZ = GATE_Z[a.side], foeZ = enemyGateZ(a.side), f = Math.sign(foeZ); // f: the direction this army attacks along z
@@ -118,12 +137,15 @@ export function commanderStep(a, dt) {
     const settled = T.star && holding >= Math.max(1, Math.ceil(active.length * 0.4)); if (settled && !T.settledT) T.settledT = W.time; if (!settled) T.settledT = 0;
     let mayAdvance = !T.star || T.straight || (T.settledT && W.time - T.settledT > 4) || W.time - (T.assignedT || 0) > 30 || active.length === 0;
     if (front && !front.every(n => n === t || tc[n].settledT || W.time - (tc[n].assignedT || 0) > 25)) mayAdvance = false; // nobody hops on until the rest have landed
+    const held = smart ? tc.filter((o, i) => o !== T && o.star && a.toons[i].some(isActive)).map(o => o.star) : null; // the stars our other squads have
     let starTarget = T.star; T.why = mayAdvance ? 'stay' : 'settling';
     if (role === 'guard') {
       // guards leave the gate when a big threat is seen far away and nothing is near the gate
       if (nearGate) c.guardsOut = false;
       else if (!stale && c.intelN >= 5 && c.intel.distanceTo(ownGate) > 45 * k && c.intel.distanceTo(ownGate) < 85 * k && W.time > 20) { if (!c.guardsOut) { c.guardsOut = true; if (W.time - c.guardsLogT > 20) { log(`${a.name} guards leave their gate`, 'enemy'); c.guardsLogT = W.time; } } }
       T.why = c.guardsOut ? 'guards-chase' : 'guard-gate'; starTarget = c.guardsOut ? nearestStar(c.intel, st => Math.abs(st.c.z - c.intel.z) < 40 * k) : nearestStar(V3(0, 0, ownZ + f * 14));
+    } else if (role === 'advance' && smart) {
+      if (mayAdvance) starTarget = nextStar(a, T, toon, active, { held, stale, foeZ, f, k, seen: seenFoes(a) });
     } else if (role === 'advance') {
       if (mayAdvance) {
         // hop from star to star toward where the enemy was last seen, or toward their gate
