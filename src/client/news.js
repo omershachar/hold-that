@@ -3,6 +3,11 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.46.0', date: '2026-12-18', items: [
+    'You can answer a note on the Board. Press a note, write under it, and everybody sees it.',
+    'A note shows how many answers it has.',
+    'A link to the game that ends in #board opens the Board at once.',
+  ] },
   { v: '0.45.0', date: '2026-12-18', items: [
     'The watch is off, in a battle and on the title.',
     'Want it back? Settings, Screen, Watch.',

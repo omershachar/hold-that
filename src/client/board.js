@@ -29,7 +29,8 @@ export function initBoard({ close, sound = () => { } }) {
   function draw() {
     $('board').style.setProperty('--note', noteW() + 'px'); const seen = new Set(); for (const a of AREAS) area[a].n.textContent = String(B.notes.filter(n => n.area === a).length || '');
     for (const n of B.notes) { seen.add(n.id); let e = els.get(n.id); if (!e) { e = document.createElement('button'); e.className = 'bd-note'; e.dataset.id = n.id; e.append(document.createElement('span'), document.createElement('small')); els.set(n.id, e); hold(e); }
-      if (B.drag && B.drag.e === e) continue; const pane = area[n.area].pane; if (e.parentNode !== pane) pane.append(e); e.firstChild.textContent = n.text; e.lastChild.textContent = n.by || W.nobody; e.style.setProperty('--hue', hueOf(n.by)); put(e, n); }
+      if (B.drag && B.drag.e === e) continue; const pane = area[n.area].pane; if (e.parentNode !== pane) pane.append(e); e.firstChild.textContent = n.text; e.lastChild.textContent = (n.by || W.nobody) + (n.says && n.says.length ? ' · ' + W.says({ n: n.says.length }) : ''); e.style.setProperty('--hue', hueOf(n.by)); put(e, n); }
+    talk();
     for (const [id, e] of els) if (!seen.has(id)) { e.remove(); els.delete(id); } $('board').classList.toggle('bare', B.v >= 0 && !B.notes.length);
     // the one moved last lies on top: the order of the list, without taking a note that is held or lit out of the page
     B.notes.forEach((n, i) => { els.get(n.id).style.zIndex = i + 1; });
@@ -45,10 +46,14 @@ export function initBoard({ close, sound = () => { } }) {
   }
   const under = X => AREAS.reduce((b, a) => { const r = area[a].box.getBoundingClientRect(), d = Math.max(r.left - X, X - r.right, 0); return d < b[1] ? [a, d] : b; }, [AREAS[0], 1e9])[0];
 
+  // the answers under the open note, oldest first, and the newest in view: drawn again only when there is another
+  function talk() { const n = B.open && B.open.id && B.notes.find(m => m.id === B.open.id), box = $('boardTalk'); box.hidden = !n; if (!n) return; const says = n.says || [], key = n.id + ':' + says.length + ':' + (says.length ? says[says.length - 1].at : ''); if (box.dataset.k === key) return; box.dataset.k = key;
+    $('boardSays').replaceChildren(...says.map(s => { const li = document.createElement('li'), b = document.createElement('b'); b.textContent = s.by || W.nobody; b.style.setProperty('--hue', hueOf(s.by)); li.append(b, ' ', s.text); return li; })); $('boardSays').scrollTop = 1e6; }
+  async function answer() { const id = B.open && B.open.id, text = $('boardSay').value.trim(); if (!id || B.saying) return; if (!text) { $('boardSay').focus(); return; } B.saying = true; const r = await change({ op: 'say', id, text }); B.saying = false; if (r.ok) { sound(); $('boardSay').value = ''; say(''); } $('boardSay').focus(); }
   // the one form: a new note (a: where, p: the place pressed, if one was) or one that is there (id)
   function write(a, p = null, id = null) {
     const n = id && B.notes.find(m => m.id === id); if (id && !n) return; B.open = { a: n ? n.area : a, p, id, r: n && n.r }; sound(); $('boardText').value = n ? n.text : ''; $('boardAway').hidden = !n; $('boardForm').hidden = false;
-    $('boardWhere').replaceChildren(...AREAS.map(k => { const b = document.createElement('button'); b.type = 'button'; b.textContent = W.areas[k]; b.setAttribute('aria-pressed', k === B.open.a); b.onclick = () => { B.open.a = k; for (const c of $('boardWhere').children) c.setAttribute('aria-pressed', c === b); }; return b; })); $('boardText').focus(); say('');
+    $('boardSay').value = ''; $('boardTalk').dataset.k = ''; talk(); $('boardWhere').replaceChildren(...AREAS.map(k => { const b = document.createElement('button'); b.type = 'button'; b.textContent = W.areas[k]; b.setAttribute('aria-pressed', k === B.open.a); b.onclick = () => { B.open.a = k; for (const c of $('boardWhere').children) c.setAttribute('aria-pressed', c === b); }; return b; })); $('boardText').focus(); say('');
   }
   function shut() { const id = B.open && B.open.id; B.open = null; $('boardForm').hidden = true; (id && els.get(id) || area.todo.box.querySelector('.bd-add')).focus({ preventScroll: true }); }
   async function save() {
@@ -58,6 +63,7 @@ export function initBoard({ close, sound = () => { } }) {
     B.saving = false; if (r.why === 'changed') { const n = B.notes.find(m => m.id === o.id); if (n) o.r = n.r; return; } if (r.ok) { sound(); shut(); } } // (what you wrote stays in the form when it was not kept)
   async function away() { const id = B.open && B.open.id; if (!id) return; const r = await change({ op: 'away', id }); if (!r.ok) return; shut(); say(W.gone, async () => { say(''); await change({ op: 'back', id }); }); }
   $('boardForm').addEventListener('submit', e => { e.preventDefault(); save(); }); $('boardAway').onclick = away; $('boardCancel').onclick = shut;
+  $('boardSayBtn').onclick = answer; $('boardSay').maxLength = BOARD.text; $('boardSay').placeholder = W.sayHere; $('boardSay').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); answer(); } });
   $('boardText').maxLength = BOARD.text; $('boardName').maxLength = BOARD.name;
   $('boardText').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); save(); } });
   addEventListener('resize', () => { if (B.up) draw(); });
