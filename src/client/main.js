@@ -1341,7 +1341,6 @@ window.addEventListener('keydown', e => {
   dlog('key', { code: e.code, contact: s && s.contact && s.contact.kind, grab: s && s.grab, legs: s && s.fr.legs });
   if (act) e.preventDefault();
   if (act === 'ghost' && !e.repeat) { ghostOut(); return; }
-  if (!GH.on && !e.repeat && ['forward', 'back', 'left', 'right'].includes(act) && ghostMay() && !(s && isActive(s))) ghostOut();
   if (GH.on && GHOST_KEYS.includes(act)) { if (e.repeat) return; ghostAct(act); return; }
   if (act === 'push') pushDown();
   if (act === 'tuck') toggleTuck();
@@ -1530,7 +1529,7 @@ function padGhost(b, hit, dt) {
 }
 function padPlay(b, hit, rel, dt) {
   if (state.watching) return padWatch(hit, dt); if (GH.on) return padGhost(b, hit, dt);
-  if (entered() && (b(10) && hit(11) || b(11) && hit(10))) { padSwap = padLine = null; ghostOut(); return; } // both sticks pressed: out of somebody else's body
+  if (ghostMay() && (b(10) && hit(11) || b(11) && hit(10))) { padSwap = padLine = null; ghostOut(); return; } // both sticks pressed: out of your body once it is out of the fight, and out of anybody else's. Nothing less does it: a move key or a stick still held from the fight made ghosts by mistake
   pad.fire = b(7); padReload = b(1); const out = me() && !isActive(mySoldier()); // (B held is reload: its press is still the action)
   if (hit(7) && out) pushDown(); // the trigger takes over a toonmate too, as the mouse does
   // RB: a tap is the next toon. Held, it fires a rope from the hand the right stick leans to, the right one if it is centred, and the stick crossing hard swaps it; letting go lets go. With it held R3, the thumb already on the look stick, fires the other hand's rope where you now look, and again lets that one go. The hold is counted in polls, each capped, so a slow frame cannot turn a tap into a rope
@@ -2400,13 +2399,11 @@ function ghostCamera(dt) {
 const ghostOnMap = s => Object.create(s, { pos: { value: V3(...GH.p) }, rpos: { value: null } });
 function ghostHud() {
   if (!PAST.B && GH.time === 0 && world && !world.still && !OPS.length) GH.time = GH.was || NORMAL; // (the watch let everyone go)
-  const el = $('ghostbar'), s = mySoldier(), play = state.mode === 'play' && !state.paused && !state.watching && !LK.play && !!s, may = play && ghostMay() && !entered(), inside = play && !GH.on && entered(); // a thumb's stick or a pad's leaves the body too, as a move key does: pushed afresh, for one still held from the fight is not a wish to go
-  const pushed = Math.hypot(stickDir.x + pad.lx, stickDir.y + pad.ly) > 0.35; if (!may) GH.rested = false; else if (!pushed) GH.rested = true; else if (GH.rested) { GH.rested = false; ghostOut(); }
-  el.hidden = !(play && (GH.on || may || inside || PAST.wait)); if (el.hidden) return;
+  const el = $('ghostbar'), s = mySoldier(), play = state.mode === 'play' && !state.paused && !state.watching && !LK.play && !!s, may = play && ghostMay() && !entered(), inside = play && !GH.on && entered(); el.hidden = !(play && (GH.on || may || inside || PAST.wait)); if (el.hidden) return;
   const W = WORDS.hud.ghost, dev = isTouch ? 'touch' : input.pad ? 'pad' : 'key', b = GH.on && GH.power ? (GH.hold ? { s: world.soldiers[GH.hold.id] } : ghostSees()) : null, who = $('ghostWho'), home = homeBody();
   txt(who, PAST.wait ? W.alive : b && !PAST.B ? label(b.s) : ''); who.className = b ? (b.s.army.side === mySide() ? 'ours' : 'enemy') : '';
   const line = PAST.wait ? W.waits : PAST.B ? say(W.backKeys, {}, dev) : may ? say(W.leave, {}, dev) : inside ? say(W.inside, { who: label(s) }, dev) : !GH.power ? W.online : say(W.keys, { who: !!b, hold: !!GH.hold, out: !!b && !isActive(b.s), back: !!home && isActive(home) }, dev); if ($('ghostKeys').innerHTML !== line) $('ghostKeys').innerHTML = line;
-  $('ghostOut').hidden = !(isTouch && inside);
+  $('ghostOut').hidden = !(isTouch && (may || inside)); txt($('ghostOut'), may ? W.btn.ghost : W.btn.out);
   txt($('ghostTime'), PAST.B ? W.back({ s: (PAST.real.tick - PAST.B.t) / 60, x: BACK.rates[PAST.B.rate], end: PAST.B.t <= PAST.B.first, busy: !!PAST.how }) : GH.on || inside ? W.time({ x: TIMES[GH.time] }) : '');
 }
 
