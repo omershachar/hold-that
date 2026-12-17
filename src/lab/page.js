@@ -14,7 +14,7 @@ import { newLine, branch, touch, handsAt, spans } from './timeline.js';
 
 const BATTLES = [['0', 'Drill 1, both armies at their gates'], ['1', 'Drill 2, the pink army is on the stars first'], ['2', 'Drill 3, forty against eighty'], ['tdm', 'Team fight, 4 on 4'], ['ctf', 'Capture the flag, 4 on 4'], ['duel', 'Duel']];
 const STYLE = { own: ['As the drill has it', null], line: ['Attacks in lines', { preset: 'gate', doctrine: 'line' }], crawl: ['Moves star to star', { preset: 'gate', doctrine: 'cover' }], hold: ['Holds the stars', { preset: 'setup', doctrine: 'cover' }] };
-const MINDS = [['new', 'New mind'], ['old', 'Old mind']];
+const MINDS = [['new', 'New mind'], ['squad', 'Squad mind'], ['old', 'Old mind']];
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const opts = (list, on) => list.map(([v, t]) => `<option value="${v}"${v === on ? ' selected' : ''}>${t}</option>`).join('');
 const clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;

@@ -132,7 +132,7 @@ export const newStats = () => ({ snags: 0, ropeCuts: 0, slams: 0, lines: 0, whip
   cuts: 0, throws: 0, bladeHits: 0, catches: 0, blocks: 0, parries: 0, carried: 0, captures: 0, returns: 0, revives: 0, drifters: 0, giants: 0 });
 
 // the army a side's humans command (the first human-commanded army on that side)
-const MIND_PRESETS = ['gate', 'setup'], MIND_DOCTRINES = ['line', 'cover'], MINDS = ['old', 'new'];
+const MIND_PRESETS = ['gate', 'setup'], MIND_DOCTRINES = ['line', 'cover'], MINDS = ['old', 'new', 'squad'];
 const LED_ARMY = { accuracy: 0.6, reaction: 0.8, preset: 'gate', doctrine: 'line' }; // (the first drill's army: battles.BATTLES[0])
 export const humanArmy = (w, side) => w.armies.find(a => a.side === side && a.commander === 'human') || null;
 
@@ -144,7 +144,7 @@ function deploy(w, a, ai, n, training) {
     a.soldiers.forEach((s, i) => placeAtGateWall(s, GATE_Z[a.side], i, 1 + ai * 0.4)); if (ai > 0) a.soldiers.forEach(s => { s.pos.y += 12; });
     a.soldiers.forEach(s => { s.ai.waitT = 2 + s.toon * 6 + rand(2); }); // toons come off the wall in waves
     // (the new mind does not stand in rows in the open till its wave goes: every squad leaves the wall at once for a star by its own gate, and crosses when its wave is due: commander.js nextStar)
-    if (a.mind === 'new') { a.soldiers.forEach(s => { s.ai.waitT = 2.1 + (s.ai.waitT - 2 - s.toon * 6) * 0.6; }); a.cmd.toons.forEach((T, t) => { T.wave = 2 + t * 6; }); }
+    if (a.mind !== 'old') { a.soldiers.forEach(s => { s.ai.waitT = 2.1 + (s.ai.waitT - 2 - s.toon * 6) * 0.6; }); a.cmd.toons.forEach((T, t) => { T.wave = 2 + t * 6; }); }
   } else if (a.preset === 'targets') placeTargets(w, a, new Set(w.armies[0].orders.map(o => o.star)));
   else if (a.preset === 'dummy') {
     // the targets are orbs flying about the room: dark with red seams, lit by a hit, dark again soon after. You can shoot them, kick off them, or hold one as a shield

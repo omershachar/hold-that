@@ -50,3 +50,9 @@ test('a world asked for the new mind has it on both sides, with a player\'s army
   const old = createWorld({ battle: 0, pilots: 1, seed: 4 }); assert.ok(old.armies.every(a => a.mind === 'old')); assert.ok(!('mind' in configOf(old)));
   const cfg = configOf(run(w, 5)), again = run(createWorld(cfg), 5); assert.equal(stateHash(w), stateHash(again));
 });
+test('squads of the squad mind cross one while another covers it from its star, fall back together, and the battle replays; the new mind does none of it', () => {
+  const SQUAD = { ...NEW, mind: 'squad' }, go = mind => { const w = createWorld({ battle: 0, pilots: 0, seed: 9010, minds: [mind, mind] }), why = new Set(); let covered = 0, crossed = 0;
+    while (w.time < 90 && !w.result) { step(w); for (const a of w.armies) { const l = a.cmd.toons; if (l.some(T => T.why === 'cross-covered')) { crossed++; covered += l.some(T => T.settledT && w.time < (T.coverT || 0)); } for (const T of l) why.add(T.why); } } return { w, why, covered, crossed }; };
+  const a = go(SQUAD), b = go(SQUAD), n = go(NEW); for (const y of ['cross-covered', 'covering', 'regroup']) { assert.ok(a.why.has(y), y); assert.ok(!n.why.has(y), y); }
+  assert.equal(stateHash(a.w), stateHash(b.w)); assert.ok(a.covered > 0.9 * a.crossed, `${a.covered} of ${a.crossed} ticks of a crossing had a landed squad covering it`);
+});

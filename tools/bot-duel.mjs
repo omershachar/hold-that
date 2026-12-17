@@ -7,8 +7,10 @@ import * as sim from '../src/sim/index.js';
 import { recordBattle } from '../src/lab/record.js';
 import { measureSide } from '../src/lab/measure.js';
 
+import { TEAM } from '../src/sim/mind/commander.js';
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const minds = [arg('--a', 'new'), arg('--b', 'old')], maps = arg('--map', 'sphere').split(','), seeds = Number(arg('--seeds', 20)), from = Number(arg('--from', 900)), most = Number(arg('--most', 240)), level = Number(arg('--level', 1)), jobs = Number(arg('--jobs', 3));
+Object.assign(TEAM, JSON.parse(arg('--set', '{}'))); // (the squad mind's numbers, to try others)
 function play({ b, map, seed, flip }) {
   const style = b.endsWith('c') ? { preset: 'gate', doctrine: 'cover' } : { preset: 'gate', doctrine: 'line' }, battle = /^\d/.test(b) ? parseInt(b, 10) : b, m = minds.map(mind => ({ level, ...style, mind }));
   const r = recordBattle(sim, { battle, map, seed, minds: flip ? [m[1], m[0]] : m }, { most }), s = [measureSide(r, 0), measureSide(r, 1)], out = r.score.at(-1) || s.map(x => x.outs); // (a drill: enemies put out; an arena: its own score)

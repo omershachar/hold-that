@@ -89,8 +89,24 @@ function assaultStep(a, c) {
 // the new mind's next star for a squad: every star a flight away gets a score (squad.starWorth) and one of the best is taken. A squad with people to shoot at from where it is stays for a while: nobody has cover on the way.
 // home: how near its own gate a squad waits for its wave. step: how far ahead it looks when nobody has been seen. shooting: this share of it with a target is a fight worth staying for, for at most `stay` seconds. rush: a line army this much stronger goes straight at the gate
 const NEXT = { step: 38, shooting: 0.4, stay: 16, rush: 1.5, home: 42 };
+// the squad mind: squads that work together. cross: one crosses while another, landed and near enough to shoot (see metres), covers it and stays put for `cover` seconds; with nobody to cover it, it waits till it has been on its star `wait` seconds and goes anyway.
+// (measured, 20 seeds from both gates against the new mind: waiting 11 s for cover loses 33 to 47, covering for 3 without waiting is even; falling back 70 m loses 33 to 46, 35 m is even; the pincer alone wins 94 to 65. All three as they stand, on 190 fresh battles: 95 to 93, so it is no stronger, only easier to see, and the game keeps the new mind)
+// regroup: a squad of `few` or fewer left falls back on the nearest stronger one (within `join` metres) and fights on from its star. pincer: how much more a star is worth that looks at the enemy from another side than our others do (STARS.flank is the new mind's)
+export const TEAM = { cross: 1, see: 60, cover: 3, wait: 0, gun: 3, regroup: 1, few: 2, join: 35, pincer: 1.6 };
 const _aim = V3(), _from = V3();
-function nextStar(a, T, toon, active, { held, stale, foeZ, f, k, seen }) {
+const fit4 = toon => toon.filter(m => isActive(m) && !m.fr.arms).length;
+function nextStar(a, T, toon, active, env) {
+  if (a.mind !== 'squad') return bestStar(a, T, toon, active, env); const cur = T.star, c = a.cmd, k = env.k, others = c.toons.map((o, i) => ({ o, n: a.toons[i].length ? fit4(a.toons[i]) : 0 })).filter(x => x.o !== T && x.o.star && x.n);
+  const crossing = W.time >= (T.wave || 0);
+  if (TEAM.regroup && cur && crossing && active.length <= TEAM.few) { let best = null, bd = TEAM.join * k; for (const { o, n } of others) { const d = o.star.c.distanceTo(cur.c); if (n > active.length && d < bd) { bd = d; best = o; } } if (best) { T.why = 'regroup'; return best.star; } }
+  if (cur && W.time < (T.coverT || 0)) { T.why = 'covering'; return cur; }
+  const st = bestStar(a, T, toon, active, env); if (!TEAM.cross || !cur || st === cur || !st || !crossing) return st;
+  const from = others.filter(x => x.o.settledT && x.n >= TEAM.gun && Math.min(x.o.star.c.distanceTo(st.c), x.o.star.c.distanceTo(cur.c)) < TEAM.see * k).sort((x, y) => x.o.star.c.distanceTo(st.c) - y.o.star.c.distanceTo(st.c))[0];
+  if (from) { from.o.coverT = W.time + TEAM.cover; T.why = 'cross-covered'; return st; }
+  if (others.length && T.settledT && W.time - T.settledT < TEAM.wait) { T.why = 'wait-for-cover'; return cur; }
+  return st;
+}
+function bestStar(a, T, toon, active, { held, stale, foeZ, f, k, seen }) {
   const cur = T.star, c = a.cmd; _from.copy(cur ? cur.c : toon[0].pos);
   if (W.time < (T.wave || 0)) { T.why = 'cover-first'; if (cur) return cur; _aim.set(0, 0, foeZ);
     const own = -foeZ, near = W.cover.filter(st => Math.abs(st.c.z - own) < NEXT.home * k); return chooseStar(near, _from, _aim, held, seen, Math.abs(foeZ - own) - NEXT.home * k * 0.7) || nearestStar(_from); }
@@ -99,15 +115,15 @@ function nextStar(a, T, toon, active, { held, stale, foeZ, f, k, seen }) {
   if (a.doctrine === 'line' && stale && cur && cur.c.z * f > -25 * k) { const n = W.armies.reduce((x, o) => x + (o.side === a.side ? 1 : -NEXT.rush) * o.soldiers.filter(isActive).length, 0); if (n > 0) { T.why = 'stay'; return null; } }
   T.why = stale ? 'toward-their-gate' : 'toward-seen';
   const hop = k > 1 ? 75 : 70, list = W.cover.filter(st => st !== cur && st.c.distanceTo(_from) < hop);
-  return chooseStar(list, _from, _aim, held, seen, stale ? 0 : undefined) || cur || nearestStar(_aim);
+  return chooseStar(list, _from, _aim, held, seen, stale ? 0 : undefined, a.mind === 'squad' ? TEAM.pincer : undefined) || cur || nearestStar(_aim);
 }
 // (a commander of the new mind has dice of its own, as a soldier has: what it thinks changes nobody else's luck)
 export function commanderStep(a, dt) {
   const c = a.cmd; c.t += dt; if (c.t < 2.0) return; c.t = 0;
-  if (a.mind !== 'new') return command(a, c); const dice = W.rng; W.rng = c.rng || (c.rng = mulberry(Math.imul((W.seed >>> 0) + a.id + 1, 0x85EBCA6B))); command(a, c); W.rng = dice;
+  if (a.mind === 'old') return command(a, c); const dice = W.rng; W.rng = c.rng || (c.rng = mulberry(Math.imul((W.seed >>> 0) + a.id + 1, 0x85EBCA6B))); command(a, c); W.rng = dice;
 }
 function command(a, c) {
-  const k = roomK(), smart = a.mind === 'new';
+  const k = roomK(), smart = a.mind !== 'old';
   if (!W.arena && W.arms !== 'blades') assaultStep(a, c);
   if (W.map === 'deep' && c.gapPhase == null) { c.gapPhase = Math.floor(rand(WAIST_GAPS.length)); c.toons.forEach((T, t) => { T.gap = a.doctrine === 'cover' ? c.gapPhase : (t + c.gapPhase) % WAIST_GAPS.length; }); } // a line army comes through all of them; a cover army through the one it picked, in strength
   const ownZ = GATE_Z[a.side], foeZ = enemyGateZ(a.side), f = Math.sign(foeZ); // f: the direction this army attacks along z
