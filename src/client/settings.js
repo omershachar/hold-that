@@ -11,8 +11,9 @@ export const store = {
 const DEFAULTS = Object.freeze({ nades: false, mines: false, mags: 3, lines: 'endless', lineHint: 0, sens: 1, padLook: 1, fov: 80, invert: 0, diff: 1, quality: -1, motion: 1, gore: 1, music: 70, musicOn: 1, sfx: 80, preview: 0, autoCatch: 1, trim: 1, hints: 1, callouts: 1, rollKeys: 1, voice: 0, voiceBy: 'vosk', voiceFree: 0, swing: 0, style: 'medium', arms: 'standard', myArms: 'standard', bodies: null, teams: Object.freeze([null, null]),
   // the battle screen: the map turns with you (or is fixed, the far gate up), how far it reaches (tacmap.js RANGES), the orders panel kept open, and where the panels stand (hudlayout.js)
   mapTurn: 1, mapRange: 'mid', ordersOpen: 0, hud: null,
+  // watchOn: the watch, on the wrist in a battle and over the menus, off unless asked for (the owner, 2026-12-18); watch, watchUsed: how its pictures lie and how often it was used
   // the suit soldiers wear in the weightless rooms: a ready one of bodies.js, or 'kit' (the camouflaged operators)
-  watch: null, watchUsed: 0, comic: 1, suit: 'cadet', wardrobe: null });
+  watchOn: 0, watch: null, watchUsed: 0, comic: 1, suit: 'cadet', wardrobe: null });
 const fresh = () => ({ ...DEFAULTS, teams: [...DEFAULTS.teams] });
 export const SET = Object.assign(fresh(), store.get('settings', {}));
 delete SET.bloom;
