@@ -5,6 +5,8 @@
 export const newLine = cfg => ({ cfg, acts: [], ops: [], log: [], check: null });
 // another timeline out of this one: the same up to `tick`, and there into a soldier
 export const branch = (line, tick, soldier) => ({ cfg: line.cfg, acts: [...line.acts.filter(a => a[0] < tick), [tick, soldier]], ops: line.ops.filter(o => o[0] <= tick), log: line.log.filter(e => e[0] < tick), check: null });
+// only what had been done before `tick`
+export const upTo = (line, tick) => ({ cfg: line.cfg, acts: line.acts.filter(a => a[0] < tick), ops: line.ops.filter(o => o[0] <= tick), log: line.log.filter(e => e[0] < tick), check: null });
 // or there with a hand from outside: whoever played until then is out
 export function touch(line, tick, ops) { const b = branch(line, tick, null); if (!(b.acts.length > 1 && b.acts.at(-2)[1] != null)) b.acts.pop(); b.ops.push([tick, ops]); return b; }
 // the last thing in it is a hand's on that very tick, so one more belongs to the same timeline
@@ -23,9 +25,9 @@ export function playLine(sim, line) {
   };
   play.hands = hands; return play;
 }
-// keep(world) just before a tick, after the page has set its command: what the seat holds goes into the line. leave(world) ends it: the body is the bot's again from this tick
-export function keepLine(sim, line) {
-  let was = null, quiet = false; const start = line.acts.at(-1)[0];
+// keep(world) just before a tick, after the page has set its command: what the seat holds goes into the line. leave(world) ends it: the body is the bot's again from this tick. more: it goes on from what is in the line already
+export function keepLine(sim, line, more = false) {
+  let was = null, quiet = false; const start = line.acts.length ? line.acts.at(-1)[0] : -1; if (more) for (const [t, c] of line.log) if (t >= start) { quiet = c === null; if (c) was = { ...(was || sim.emptyCommand()), ...c }; }
   return {
     keep(w) {
       const p = w.pilots[0]; if (p.consumed) { if (!quiet && w.tick > start) line.log.push([w.tick, null]); quiet = true; return; }

@@ -302,9 +302,12 @@ export const WORDS = {
     // the ghost (ghost.js): out of your body once you are out
     ghost: {
       leave: { key: () => `${kbdMove()} · leave your body and fly`, pad: 'Left stick · leave your body and fly', touch: 'Stick · leave your body and fly' },
-      keys: { key: a => a.hold ? 'Let go to throw · wheel nearer or farther' : a.who ? `Hold click take · right click ${a.out ? 'thaw' : 'freeze'} · ${key('push')} enter` : `${key('grab')} fast · ${key('tuck')} stop time · ${key('lineL')} ${key('lineR')} slower, faster · ${key('push')} ${a.back ? 'back to your body' : 'nearest teammate'}`, pad: a => a.who ? `${padName('fire')} take · ${padName('push')} enter` : `${padName('push')} ${a.back ? 'back to your body' : 'nearest teammate'}`, touch: a => a.who ? `${touchName('fire')} take · ${touchName('push')} enter` : `${touchName('push')} ${a.back ? 'back to your body' : 'nearest teammate'}` },
+      keys: { key: a => a.hold ? 'Let go to throw · wheel nearer or farther' : a.who ? `Hold click take · right click ${a.out ? 'thaw' : 'freeze'} · ${key('push')} enter` : `${key('grab')} fast · ${key('tuck')} stop time · ${key('lineL')} ${key('lineR')} slower and back, faster · ${key('push')} ${a.back ? 'back to your body' : 'nearest teammate'}`, pad: a => a.who ? `${padName('fire')} take · ${padName('push')} enter` : `${padName('push')} ${a.back ? 'back to your body' : 'nearest teammate'}`, touch: a => a.who ? `${touchName('fire')} take · ${touchName('push')} enter` : `${touchName('push')} ${a.back ? 'back to your body' : 'nearest teammate'}` },
       online: 'You fly until your body comes back',
       time: a => a.x === 0 ? 'Time stopped' : a.x === 1 ? '' : `Time × ${a.x}`,
+      back: ({ s = 0, x = 1, end = false, busy = false } = {}) => busy ? 'One moment' : end ? `As far back as it goes: ${s.toFixed(0)} s` : `Time runs back${x > 1 ? ' fast' : ''}: ${s.toFixed(1)} s`,
+      backKeys: { key: () => `${key('tuck')} go on from here · ${key('lineR')} stop here · ${key('lineL')} faster back`, pad: 'Stop here, or go on from here', touch: 'Stop here, or go on from here' },
+      noBack: 'Time cannot run back here', alive: 'You are back in your body', waits: 'Time stands still until you move or shoot',
       inside: a => `You are ${a.who} · ${key('ghost')} to leave`,
     },
     takeOver: { key: a => `${key('push')} · take over ${a.who}`, pad: a => `${padName('push')} · take over ${a.who}`, touch: a => `Tap ${touchName('fire')} · take over ${a.who}` },
