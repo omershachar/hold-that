@@ -73,6 +73,11 @@ export function recordEvents(R, events, world) {
 // the battle is over at this tick: what is put out after it is the aftermath, not the last freeze. recordClose: nothing more is kept, and the ring stays as it is for the replay
 export function recordEnd(R, world) { if (R.on && R.end < 0) R.end = world.tick; }
 export function recordClose(R) { R.over = true; }
+// time ran back to this tick: what came after it is let go
+export function recordBack(R, tick) {
+  const n = R.snaps.length, m = R.ev.length; while (R.count && R.snaps[(R.head - 1 + n) % n].tick > tick) { R.head = (R.head - 1 + n) % n; R.snaps[R.head] = null; R.count--; } R.last = R.count ? R.snaps[(R.head - 1 + n) % n].tick : -1;
+  while (R.evCount && R.evT[(R.evHead - 1 + m) % m] > tick) { R.evHead = (R.evHead - 1 + m) % m; R.evCount--; } if (R.kill && R.kill.tick > tick) R.kill = null; keptClear(R);
+}
 // the kept snapshots, oldest first
 export function recordSnaps(R) { const out = [], n = R.snaps.length; for (let i = 0; i < R.count; i++) out.push(R.snaps[(R.head - R.count + i + 2 * n) % n]); return out; }
 // what a replay is made from: the last freeze's kept seconds, then the ring (with a gap between them when the battle went on: no replay reaches past the freeze's window)
@@ -114,10 +119,13 @@ export function replayShot(plan, tick) {
 /* The replay: a mirror world of its own and where it is in the plan. replayStart gives null when the config does not build the battle's own soldiers (then nothing is shown).
    replayStep moves it on by `dt` real seconds and leaves the world ready to draw, the events of the ticks passed in world.events for the page to play; true while it runs.
    t: the tick it is at; rate: how fast it ran this step (the page slows its sparks by the same); held: seconds into the hold */
-export function replayStart(R, plan, soldiers = null) {
+export function replayWorld(R, soldiers = null) {
   let w; try { w = createWorld({ battle: R.config.battle, diff: R.config.diff, seed: R.config.seed, pilots: 0, team: R.config.team ?? undefined, map: R.config.map, arms: R.config.arms, lines: R.config.lines, swing: R.config.swing === true, ...(R.config.giants === false ? { giants: false } : {}) }); } catch (e) { return null; }
   w.mirror = true; w.replay = true;
-  if ((w.giants && w.giants.length) || (soldiers && (soldiers.length !== w.soldiers.length || soldiers.some((s, i) => s.army.short !== w.soldiers[i].army.short || s.toon !== w.soldiers[i].toon || s.idx !== w.soldiers[i].idx)))) return null;
+  if ((w.giants && w.giants.length) || (soldiers && (soldiers.length !== w.soldiers.length || soldiers.some((s, i) => s.army.short !== w.soldiers[i].army.short || s.toon !== w.soldiers[i].toon || s.idx !== w.soldiers[i].idx)))) return null; return w;
+}
+export function replayStart(R, plan, soldiers = null) {
+  const w = replayWorld(R, soldiers); if (!w) return null;
   // (the last snapshot at or before the start is where it opens; one before that is copied in first, so a blade or a rope that was already out is there)
   const snaps = planSnaps(R); let i = 0; while (i < snaps.length - 1 && snaps[i + 1].tick <= plan.from) i++;
   const P = { world: w, plan, snaps, i, ev: recordEvs(R, snaps[i].tick, plan.to), e: 0, t: plan.from, rate: 1, held: 0, done: false };
