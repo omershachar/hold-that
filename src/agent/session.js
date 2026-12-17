@@ -45,6 +45,8 @@ export class RemoteSession {
     // a join that fails (no such room, room full, server full, wrong protocol) closes its socket, or it holds one of the server's client slots until the agent leaves
     const s = new RemoteSession(); try { await s.open(url, name); await s.enter({ room, create, side }); } catch (e) { s.close(); throw e; } return s;
   }
+  // the open rooms of a server, asked without taking a seat
+  static async rooms(url) { const s = new RemoteSession(); try { await s.open(url, 'Agent'); s.send({ t: 'list' }); return (await s.next(m => m.t === 'rooms', 5000)).list; } finally { s.close(); } }
   constructor() { this.remote = true; this.view = new AgentView(); this.heard = []; this.inbox = []; this.waiters = []; this.world = null; this.reaction = 0; }
   open(url, name) {
     const u = new URL(url); u.protocol = u.protocol === 'https:' || u.protocol === 'wss:' ? 'wss:' : 'ws:'; if (!u.pathname.endsWith('/ws')) u.pathname = u.pathname.replace(/\/?$/, '/ws');
@@ -53,7 +55,7 @@ export class RemoteSession {
     this.ws.onclose = () => { this.closed = true; this.heard.push('Server: the connection closed.'); for (const w of this.waiters.splice(0)) w.rej(new Error('the connection to the server closed')); };
     return new Promise((res, rej) => {
       this.ws.onerror = () => rej(new Error(`could not connect to ${u}`));
-      this.next(m => m.t === 'welcome', 5000).then(m => { if (m.v !== PROTOCOL) { this.close(); rej(new Error(`server speaks protocol ${m.v}, this agent ${PROTOCOL}`)); } else { this.send({ t: 'hello', name }); res(); } }, rej);
+      this.next(m => m.t === 'welcome', 5000).then(m => { if (m.v !== PROTOCOL) { this.close(); rej(new Error(`server speaks protocol ${m.v}, this agent ${PROTOCOL}`)); } else { this.id = m.id; this.send({ t: 'hello', name }); res(); } }, rej);
     });
   }
   send(m) { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); }
@@ -75,6 +77,10 @@ export class RemoteSession {
     if (side != null) this.send({ t: 'side', side });
     return r;
   }
+  // who starts the battle: the name of the host, or null when it is this agent
+  get host() { const me = this.room && this.room.players.find(p => p.id === this.id), h = this.room && this.room.players.find(p => p.id === this.room.host); return me && h === me ? null : h ? h.name : 'the host'; }
+  // in the lobby: until the host starts it, or the time is up
+  async lobby(seconds) { const t0 = performance.now(); while (!this.world && !this.closed && (performance.now() - t0) / 1000 < seconds) await sleep(50); return !!this.world; }
   start() { this.send({ t: 'start' }); return this.next(m => m.t === 'start', 5000); }
   // real time: the battle does not wait. Commands go out at 30 Hz while the agent "holds" its input
   async advance(seconds, until) {
