@@ -183,6 +183,7 @@ function deploy(w, a, ai, n, training) {
 // targets: the Command Range only (battle 'command'): how many target suits stand in it, 1 to COMMAND_RANGE.most (COMMAND_RANGE.targets when unset)
 export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, swing = false, gravity, giants = true, ambush = false, sandbox = false, own = false, star = false, botRespawn, grenades, mines, guns, ammo, targets, minds, mind } = {}) {
   const def = battleDef(battle), grav = Object.hasOwn(GRAVITY_MODES, battle); if (typeof map !== 'string' || !(Object.hasOwn(MAPS, map) || Object.hasOwn(DEV_MAPS, map) && (DOJO_BATTLES.includes(battle) || isArenaRoom(map) || grav && mapGravity(map) > 0))) map = DEFAULT_MAP;
+  if (battle === 'survival' && isArenaRoom(map)) map = DEFAULT_MAP; // the Drift's fort and vents are made for the first four rooms
   if (map === 'lab' && !LAB.battles.includes(battle)) map = DEFAULT_MAP; // the lab holds a duel and the range (battles.LAB)
   if (battle === 'range') map = 'lab'; // and the range is played nowhere else
   if (grav && !(mapGravity(map) > 0)) map = 'forest'; // a mode of the giants is played where there are giants

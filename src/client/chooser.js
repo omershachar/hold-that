@@ -1,6 +1,6 @@
 // Battle setup with no DOM in it: what a room's card draws and says, what an arms card draws and says, and the battle the title's Hull button starts.
 // Every number comes from the rules' own tables (the layouts, LOADOUTS, MIXED, FIRE_CD, M24, BLADE, GRENADE). node --test loads this file (test/chooser.test.mjs).
-import { MAPS, BOX_MAPS, MODES, LOADOUTS, MIXED, FIRE_CD, M24, BLADE, GRENADE, HULL, createWorld, setRoomSize, L, SPHERE_R, H } from '../sim/index.js';
+import { isArenaRoom, MAPS, BOX_MAPS, MODES, LOADOUTS, MIXED, FIRE_CD, M24, BLADE, GRENADE, HULL, createWorld, setRoomSize, L, SPHERE_R, H, HX } from '../sim/index.js';
 
 // the fight Battle setup and the Hull button start: the team fight
 export const SETUP_BATTLE = 'tdm';
@@ -11,7 +11,7 @@ export const hullBattle = () => ({ battle: SETUP_BATTLE, opts: { map: 'hull', ar
    `back` is the room being played: building a world sets the sim's one room size, and it is put back after. `battle` is the fight whose stars are drawn (Modes
    draws the picked one's: a drill's field is not a duel's); a world costs about a millisecond to build */
 export function roomPlan(map, back, battle = SETUP_BATTLE) {
-  const w = createWorld({ battle, seats: [], map }), round = !BOX_MAPS.includes(map), out = { map, round, half: round ? SPHERE_R : H, gates: L, stars: [], pieces: [], guns: [] };
+  const w = createWorld({ battle, seats: [], map }), round = !BOX_MAPS.includes(map), out = { map, round, half: round ? SPHERE_R : Math.max(H, HX), z: H, x: HX, gates: L, stars: [], pieces: [], guns: [] };
   for (const s of w.stars) { if (s.part) out.pieces.push([s.c.z, s.c.x, s.h.z, s.h.x, s.part, s.c.y + s.h.y]); else out.stars.push([s.c.z, s.c.x, s.s || s.h.z, s.s || s.h.x, !s.s]); }
   out.pieces.sort((a, b) => a[5] - b[5]);
   if (map === 'hull') out.guns = HULL.guns.map(g => [g.pos[2], g.pos[0]]);
@@ -22,7 +22,7 @@ const f1 = n => +n.toFixed(1);
 // the plan as an <svg>: the wall, the stars, the ship over them (it is what the room is named for), the gun, the two gates (ours left, theirs right)
 export function planSvg(p) {
   const R = p.half, V = R * 1.06, w = R / 60;
-  const wall = p.round ? `<circle class="wall" r="${f1(R)}"/>` : `<rect class="wall" x="${-R}" y="${-R}" width="${2 * R}" height="${2 * R}"/>`;
+  const wall = p.round ? `<circle class="wall" r="${f1(R)}"/>` : `<rect class="wall" x="${-p.z}" y="${-p.x}" width="${2 * p.z}" height="${2 * p.x}"/>`;
   const gate = (side, cls) => `<rect class="gate ${cls}" x="${f1(side * p.gates / 2 - 1.5 * w)}" y="${f1(-6 * w)}" width="${f1(3 * w)}" height="${f1(12 * w)}"/>`;
   const star = ([z, x, hz, hx, box]) => box ? `<rect class="st" x="${f1(z - hz)}" y="${f1(x - hx)}" width="${f1(2 * hz)}" height="${f1(2 * hx)}"/>` : `<path class="st" d="M${f1(z - hz)} ${f1(x)}L${f1(z)} ${f1(x - hx)}L${f1(z + hz)} ${f1(x)}L${f1(z)} ${f1(x + hx)}Z"/>`;
   const piece = ([z, x, hz, hx, part]) => `<rect class="pc ${part}" x="${f1(z - hz)}" y="${f1(x - hx)}" width="${f1(2 * hz)}" height="${f1(2 * hx)}"/>`;
@@ -30,7 +30,8 @@ export function planSvg(p) {
   return `<svg class="plan" viewBox="${f1(-V)} ${f1(-V)} ${f1(2 * V)} ${f1(2 * V)}" aria-hidden="true">${wall}${p.stars.map(star).join('')}${p.pieces.map(piece).join('')}${p.guns.map(gun).join('')}${gate(-1, 'ours')}${gate(1, 'theirs')}</svg>`;
 }
 // what a room's card says in numbers: metres gate to gate, how many stars, how many machine guns
-export const roomFacts = p => ({ gates: p.gates, stars: p.stars.length, guns: p.guns.length });
+export const roomFacts = p => ({ gates: p.gates, stars: isArenaRoom(p.map) ? 0 : p.stars.length, // (an arena is blocks or rocks: their number says nothing)
+  guns: p.guns.length });
 export const ROOM_IDS = Object.keys(MAPS), ARMS_IDS = Object.keys(LOADOUTS);
 
 // what one weapon's line reads from: [which line, the number in it]

@@ -2842,7 +2842,7 @@ const nadesSeg = cur => [false, true].map(v => `<button data-v="${v ? 1 : ''}" a
 const minesSeg = cur => [false, true].map(v => `<button data-v="${v ? 1 : ''}" aria-pressed="${v === (cur === true)}">${esc(WORDS.modes.minesOpts({ on: v }))}</button>`).join('');
 function renderModes() {
   const U = WORDS.modes, S = WORDS.set, root = $('modes'), F = modeFacts(MSEL.mode), def = F.def, army = MSEL.mode === 'army', N = sizes(MSEL.mode, SET.teams);
-  const map = F.room || (F.rooms ? commandRoom(chosenMap()) : chosenMap()), arms = F.arms || (Object.hasOwn(LOADOUTS, SET.arms) ? SET.arms : DEFAULT_ARMS);
+  const map = F.room || (F.rooms && !F.rooms.includes(chosenMap()) ? 'sphere' : chosenMap()), arms = F.arms || (Object.hasOwn(LOADOUTS, SET.arms) ? SET.arms : DEFAULT_ARMS);
   // a redraw takes the lit button away: it is found again by its row and its value (a stepper's by its side and its way)
   const lit = root.contains(document.activeElement) ? document.activeElement : null, litRow = lit && lit.closest('[data-k]'), litStep = lit && lit.closest('.stepper');
   const litSel = litStep ? `.stepper[data-side="${litStep.dataset.side}"] [data-d="${lit.dataset.d}"]` : litRow && lit.dataset.v != null ? `[data-k="${litRow.dataset.k}"] [data-v="${lit.dataset.v}"]` : null;
@@ -2860,9 +2860,9 @@ function renderModes() {
       : `<span class="stepper" data-side="${i}"><button data-d="-1" aria-label="${esc(U.fewer(a))}"${n <= TEAM_MIN ? ' disabled' : ''}>−</button><b>${n}</b><button data-d="1" aria-label="${esc(U.more1(a))}"${n >= TEAM_MAX ? ' disabled' : ''}>+</button></span>`;
     return `<div class="trow${F.sized ? ' sized' : ''}"><span class="who">${esc(who)}</span>${num}${wave ? '' : teamPic(n, i ? 'foe' : 'ours')}</div>`; };
   $('modesTeams').innerHTML = trow(0, N.ours) + trow(1, N.theirs);
-  // the rooms, each drawn with the stars this fight puts in it; a card whose room is fixed shows the others as not to be had, and says why
-  // (a card whose room is fixed, the Hull, shows only that room: the others are no choice there)
-  $('modeRooms').innerHTML = ROOM_IDS.filter(m => F.rooms ? F.rooms.includes(m) : !F.room || m === F.room).map(m => { const p = modePlan(m, F.battle);
+  // the rooms, each drawn with the stars this fight puts in it; under the Hull too, or a player who never leaves that card never learns there are others
+  // (the Hull is fought in its own room; picking another there makes it a team fight in that one, as the watch does)
+  $('modeRooms').innerHTML = ROOM_IDS.filter(m => !F.rooms || F.rooms.includes(m)).map(m => { const p = modePlan(m, F.battle);
     return `<button class="card room" role="radio" data-v="${m}" aria-checked="${m === map}">${planSvg(p)}<span class="cap"><b>${esc(MAPS[m])}</b><em>${esc(U.size(roomFacts(p)))}</em></span></button>`; }).join('');
   $('modesRoomNote').textContent = `${F.room ? `${U.roomFixed} ` : ''}${U.rooms[map] || ''}`;
   $('modesSideRow').hidden = !F.sides; $('modesSide').innerHTML = F.sides ? F.sides.map((n, i) => `<button data-v="${i}" aria-pressed="${MSEL.side === i}">${esc(n)}</button>`).join('') : '';
@@ -2899,7 +2899,7 @@ $('modes').addEventListener('click', e => { const b = e.target.closest('button')
   else if (k === 'nades') SET.nades = v === '1';
   else if (k === 'mines') SET.mines = v === '1';
   else if (k === 'mags') SET.mags = magsOf(+v, 0);
-  else if (['map', 'arms', 'lines'].includes(k)) SET[k] = v;
+  else if (['map', 'arms', 'lines'].includes(k)) { SET[k] = v; if (k === 'map' && MSEL.mode === 'hull' && v !== 'hull') { MSEL.mode = 'tdm'; store.set('modesPick', MSEL); } }
   saveSettings(); renderMatch(); renderModes();
   // the room behind the menu follows the card
   if (chosenMap() !== wasMap) { startBattle(0, { attract: true }); state.mode = 'modes'; } });

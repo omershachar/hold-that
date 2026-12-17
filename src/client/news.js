@@ -3,6 +3,13 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.43.0', date: '2026-12-17', items: [
+    'Nine more rooms, on Modes, on your watch and with friends. Thirteen in all.',
+    'Skyline: streets between towers. The Canyon: bridges, and a tunnel through each cliff. The Hive: small cells, close and fast.',
+    'The Wheel: run round the rim and arrive behind them. The Colonnade: pillars and one wide aisle. The Wreck: a ship broken in two.',
+    'Cargo Bay, the Reactor and the Asteroid Field are out of the Bot Lab and in the game.',
+    'The Hull card shows every room now. Pick another one there and it is a team fight in that room.',
+  ] },
   { v: '0.42.0', date: '2026-12-17', items: [
     'The Bot Lab has a third kind of bots to try, the Squad mind: one squad crosses while another covers it, a squad with few left falls back to a stronger one, and they come at you from two sides.',
     'They are as strong as the new bots, not stronger, so the game itself keeps the bots it has. Watch them, jump in among them, and tell us which you would rather fight.',

@@ -7,6 +7,7 @@ import { hullBattle } from './chooser.js';
 export const MODE_IDS = ['hull', ...Object.keys(MODES), 'command', 'army'];
 // the rooms the Command Range is played in, and the one it takes when the stored room is none of them (the stored room is shared with every other card)
 export const COMMAND_ROOMS = ['steel', 'sphere'];
+export const DRIFT_ROOMS = ['steel', 'sphere', 'deep', 'hull']; // Dead Orbit's: its fort and its vents are made for these
 export const commandRoom = m => COMMAND_ROOMS.includes(m) ? m : 'sphere';
 // the battle the army card starts: the standard one, forty against forty. The rules' other two (BATTLES[1], BATTLES[2]) have no card
 export const ARMY_BATTLE = 0;
@@ -30,7 +31,7 @@ export function modeFacts(mode) {
   // the Command Range: our army against still targets, in one of its own rooms; bots: false, it has no bots to set (the targets never fight)
   if (mode === 'command') return { battle: 'command', def: COMMAND_RANGE, sides: null, room: null, rooms: COMMAND_ROOMS, arms: null, sized: false, team: 40, theirs: COMMAND_RANGE.targets, foes: 1, bots: false };
   if (mode === 'hull') { const b = hullBattle(), d = MODES[b.battle]; return { battle: b.battle, def: d, sides: null, room: b.opts.map, arms: b.opts.arms, sized: true, team: TEAM_DEFAULT, foes: 1 }; }
-  const d = MODES[mode], sized = TEAM_FIGHTS.includes(mode); return { battle: mode, def: d, sides: ARENA_SIDES[mode] || [OUR_ARMY.short, 'Condor'], room: null, arms: null, sized, team: sized ? TEAM_DEFAULT : d.team, foes: 1 };
+  const d = MODES[mode], sized = TEAM_FIGHTS.includes(mode); return { battle: mode, def: d, sides: ARENA_SIDES[mode] || [OUR_ARMY.short, 'Condor'], room: null, ...(mode === 'survival' ? { rooms: DRIFT_ROOMS } : {}), arms: null, sized, team: sized ? TEAM_DEFAULT : d.team, foes: 1 };
 }
 /* ---- how long a frozen bot's body stays in the room ---- */
 // the cards that show the row (the fights that respawn in a weightless room; the Hull keeps the rules' own), and each card's choices in seconds, shortest first: null is Normal,
