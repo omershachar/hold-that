@@ -2,7 +2,17 @@
 // the notes of a GitHub release (tools/release-notes.mjs prints an entry as markdown). A release adds its entry here
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
+// what a version touches, read from its own sentences: the parts of the game it names, the first named first, four at most. For the Board's history, where a change is a colour before it is a sentence
+export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (them|the bots|the last|again))/i, tell: /\btell us\b/i, bots: /\bbots?\b|\bmind\b|\bsquads?\b|\bcommander\b/i, rooms: /\brooms?\b|\bcube\b|\bforest\b|\barena\b/i, ghost: /\bghost\b|\btime\b/i, lab: /\blab\b/i, touch: /\bphone\b|\bpad\b|\bfinger\b/i,
+  arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
+export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.47.0', date: '2026-12-18', items: [
+    'The Board has a Drafts column: a suggestion starts there, and moves on when it is taken up.',
+    'The Board shows the version that is live and what changed last. Press it for the history, each version with the parts of the game it touched.',
+    'A note shows how old it is by its edge, and says when it carries a link.',
+    'A note can carry a picture or a short film of the thing itself, and it names who asked for it.',
+  ] },
   { v: '0.46.0', date: '2026-12-18', items: [
     'You can answer a note on the Board. Press a note, write under it, and everybody sees it.',
     'A note shows how many answers it has.',

@@ -24,7 +24,7 @@ test('a note moves, is written over only by who has read it, and one put away co
 });
 
 test('notes added with no place named do not lie on each other while there is room', () => {
-  const b = emptyBoard(); for (let i = 0; i < 12; i++) add(b, 'n' + i); const spots = new Set(b.notes.map(n => `${n.x} ${n.y}`)); assert.equal(spots.size, 12); assert.equal(openPlace(b.notes, 'done').join(), '0,0'); assert.deepEqual(AREAS, ['todo', 'doing', 'done']);
+  const b = emptyBoard(); for (let i = 0; i < 12; i++) add(b, 'n' + i); const spots = new Set(b.notes.map(n => `${n.x} ${n.y}`)); assert.equal(spots.size, 12); assert.equal(openPlace(b.notes, 'done').join(), '0,0'); assert.deepEqual(AREAS, ['draft', 'todo', 'doing', 'done']);
 });
 
 test('the board takes no more than it holds', () => { const b = emptyBoard(); for (let i = 0; i < BOARD.notes; i++) add(b, 'n' + i); assert.equal(add(b, 'one more').why, 'full'); assert.equal(b.notes.length, BOARD.notes); });
@@ -57,4 +57,19 @@ test('an answer goes under its note, oldest first, leaves the note as it was for
   const h = await host(); after(() => { h.app.close(); fs.rmSync(h.dir, { recursive: true, force: true }); });
   const made = await h.post({ op: 'add', text: 'faster ropes', area: 'todo', by: 'Dan' }), said = await h.post({ op: 'say', id: made.id, text: 'on it', by: 'Helm' }); assert.equal(said.code, 200);
   assert.deepEqual((await h.get()).notes[0].says.map(s => [s.by, s.text]), [['Helm', 'on it']]); assert.match(fs.readFileSync(path.join(h.dir, 'history.jsonl'), 'utf8'), /"op":"say".*"text":"on it"/);
+});
+
+test('a draft is shown only to a page that knows the Drafts column, and a version names the parts of the game it touched', async () => {
+  const h = await host(); after(() => { h.app.close(); fs.rmSync(h.dir, { recursive: true, force: true }); });
+  const old = await h.post({ op: 'add', text: 'faster ropes?', area: 'draft', by: 'Dan' }); assert.equal(old.code, 200); assert.equal(old.notes.length, 0, 'the answer to a page that did not ask for drafts'); assert.equal((await h.get()).notes.length, 0); assert.equal((await h.get('?a=4')).notes[0].area, 'draft');
+  const { touches } = await import('../src/client/news.js'); assert.deepEqual(touches({ items: ['The watch is off, in a battle and on the title.', 'Tell us is on the title now.', 'Nobody can freeze a battle that has another person in it.'] }), ['watch', 'menu', 'tell', 'friends']); assert.deepEqual(touches({ items: ['Watch them fight.'] }), []);
+});
+
+test('a note names who asked for it and carries a picture the host put in its folder, and no other', async () => {
+  const b = emptyBoard(), go = c => applyChange(b, cleanChange(c), { id: 'aaaa', at }); go({ op: 'add', text: 'no watch', area: 'todo', by: 'Helm', from: ' Omer ' }); const n = b.notes[0]; assert.equal(n.from, 'Omer'); assert.ok(go({ op: 'from', id: n.id, from: 'Dan' }).ok); assert.equal(n.from, 'Dan'); go({ op: 'from', id: n.id, from: '' }); assert.ok(!('from' in n)); assert.equal(n.r, 1);
+  for (const bad of ['../x.jpg', 'x.svg', 'x.html', 'X.JPG', 'a/b.png', 7]) assert.equal(cleanChange({ op: 'pic', id: n.id, pic: bad }), null, String(bad));
+  const h = await host(); after(() => { h.app.close(); fs.rmSync(h.dir, { recursive: true, force: true }); }); const made = await h.post({ op: 'add', text: 'x', area: 'todo' }), base = h.url + '/pic/';
+  assert.equal((await h.post({ op: 'pic', id: made.id, pic: 'title.jpg' })).code, 404, 'not there yet'); fs.mkdirSync(path.join(h.dir, 'pics')); fs.writeFileSync(path.join(h.dir, 'pics', 'title.jpg'), 'jpeg'); fs.writeFileSync(path.join(h.dir, 'board.json.bak'), 'secret');
+  assert.equal((await h.post({ op: 'pic', id: made.id, pic: 'title.jpg' })).notes[0].pic, 'title.jpg'); const r = await fetch(base + 'title.jpg'); assert.equal(r.headers.get('content-type'), 'image/jpeg'); assert.equal(await r.text(), 'jpeg');
+  for (const p of ['..%2Fboard.json', 'nope.jpg', '%2e%2e/board.json.bak']) assert.equal((await fetch(base + p)).status, 404, p); assert.ok(!('pic' in (await h.post({ op: 'pic', id: made.id, pic: '' })).notes[0]));
 });
