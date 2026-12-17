@@ -18,13 +18,15 @@ function client() {
   return { ws, got, open: new Promise(r => { ws.onopen = r; }), ping: t0 => ws.send(JSON.stringify({ t: 'ping', t0 })), pongs: () => got.filter(m => m.t === 'pong') };
 }
 
+// the answers are in: some came, and no more did for a while
+async function settled(a) { let n = -1, quiet = 0; for (let i = 0; i < 200 && quiet < 5; i++) { await sleep(60); const k = a.pongs().length; quiet = k > 0 && k === n ? quiet + 1 : 0; n = k; } }
+
 test('going over the rate drops the excess and leaves no debt behind', async () => {
   const a = client(); await a.open;
-  for (let i = 0; i < 1500; i++) a.ping(i);
-  await sleep(300);
-  const answered = a.pongs().length;
-  assert.ok(answered >= 240 && answered < 400, `the burst is answered and the excess is not: ${answered} of 1500`);
-  a.ping(-7); await sleep(200);
+  const t0 = performance.now(); for (let i = 0; i < 1500; i++) a.ping(i);
+  await settled(a); const answered = a.pongs().length, most = 240 + 120 * (performance.now() - t0) / 1000; // (the burst, and what the rate gives back in the time it really took: a busy machine takes longer)
+  assert.ok(answered >= 240 && answered <= most && answered < 1500, `the burst is answered and the excess is not: ${answered} of 1500, at most ${most.toFixed(0)}`);
+  await sleep(100); a.ping(-7); for (let i = 0; i < 100 && !a.pongs().some(m => m.t0 === -7); i++) await sleep(50);
   assert.ok(a.pongs().some(m => m.t0 === -7), 'the next message after the flood gets through');
   a.ws.close();
 });
@@ -32,7 +34,7 @@ test('going over the rate drops the excess and leaves no debt behind', async () 
 test('a steady rate above the limit keeps getting through at the limit', async () => {
   const a = client(); await a.open;
   for (let i = 0; i < 500; i++) a.ping(i); // the burst is spent
-  await sleep(300); const start = a.pongs().length; // every answer to the burst is in
+  await settled(a); const start = a.pongs().length; // every answer to the burst is in
   for (let i = 0; i < 40; i++) { for (let k = 0; k < 6; k++) a.ping(i); await sleep(25); } // about 240 a second, twice the limit
   await sleep(100);
   const during = a.pongs().length - start;
