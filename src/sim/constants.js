@@ -129,7 +129,7 @@ export const IMPACT_TIERS = ['none', 'stagger', 'legs', 'full'];
 // the wilds are 1000 x 160 x 1000 m: the room's floor is under the ground's blocks everywhere, and its walls are the edge of the map (wilds.js)
 const ROOM_SIZE = { steel: { h: 60, r: 66 }, sphere: { h: 60, r: 66 }, deep: { h: 110, r: 121 }, hull: { h: 90, r: 99 }, dojo: { h: 14, r: 15.4 }, forest: { h: 80, r: 88, hx: 80, hy: 45, gravity: 1 }, wilds: { h: 500, r: 550, hx: 500, hy: 80, gravity: 1, gates: false }, deepwood: { h: 1000, r: 1100, hx: 1000, hy: 110, gravity: 1, gates: false }, lab: { h: 30, r: 33, hx: 30, hy: 15, gravity: 1, gates: false } };
 // the arenas (arenas/, one file a room made by tools/arena-from-glb.mjs): box rooms with a box list of their own, offered by DEV_MAPS only. Registering one is this loop: no new code anywhere else
-for (const a of Object.values(ARENAS)) { DEV_MAPS[a.id] = a.name; BOX_MAPS.push(a.id); ROOM_SIZE[a.id] = { h: a.h, r: a.h * 1.1, hx: a.hx ?? a.h, hy: a.hy ?? a.h }; }
+for (const a of Object.values(ARENAS)) { DEV_MAPS[a.id] = a.name; if (!a.round) BOX_MAPS.push(a.id); ROOM_SIZE[a.id] = { h: a.h, r: a.r ?? a.h * 1.1, hx: a.hx ?? a.h, hy: a.hy ?? a.h }; } // (a box room, or `round: true`: a glass ball of radius r with the octahedra the Sphere has)
 export { ARENAS };
 export const isArenaRoom = map => Object.hasOwn(ARENAS, map);
 // does a room have gates in its z walls? Every room but one whose size says `gates: false`

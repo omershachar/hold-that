@@ -15,11 +15,13 @@ const write = r => fs.writeFileSync(path.join(dir, r.id + '.json'), JSON.stringi
   items.push({ file: PACK + 'drill_structure.gltf', at: [0, -50, 30], scale: [9, 5, 9] });
   write({ id: 'cargo-bay', name: 'Cargo Bay', room: { h: 88, hx: 56, hy: 56 }, cell: 'auto', source: { ...KAYKIT, used: 'cargo_A_stacked, cargo_B_stacked, drill_structure' }, items }); }
 
-// Asteroid Field: big rocks and slabs of terrain, no straight line anywhere, passages at least 14 m wide between them
-{ const r = rng(5), items = [], placed = [], kinds = [['rocks_B.gltf', 1.9, 22], ['terrain_tall.gltf', 2, 16], ['terrain_mining.gltf', 2, 15], ['rocks_A.gltf', 1.6, 26], ['terrain_slope.gltf', 2, 18], ['rock_B.gltf', 0.8, 30]];
-  for (let tries = 0; tries < 1200 && placed.length < 30; tries++) { const [f, size, k] = kinds[Math.floor(r() * kinds.length)], R = size * k / 2 * (0.8 + r() * 0.5), p = [(r() - 0.5) * 2 * (66 - R), (r() - 0.5) * 2 * (66 - R), 8 + r() * (96 - R)];
-    if (p[2] + R > 100 || placed.some(q => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < R + q[3] + 14)) continue; placed.push([...p, R]); items.push({ file: PACK + f, at: p, rotY: Math.floor(r() * 4) * 90, scale: R * 2 / size }); }
-  write({ id: 'asteroid-field', name: 'Asteroid Field', paint: 0x9a8670, room: { h: 100, hx: 72, hy: 72 }, cell: 'auto', source: { ...KAYKIT, used: 'rocks_A, rocks_B, rock_B, terrain_tall, terrain_mining, terrain_slope' }, items }); }
+// Asteroid Field: rocks, each a lump of three to five octahedra of different sizes (the rules' own stars), no straight line anywhere, passages at least 14 m wide between rocks
+{ const r = rng(5), items = [], placed = [];
+  for (let tries = 0; tries < 4000 && placed.length < 16; tries++) { const R = 11 + r() * 9, p = [(r() - 0.5) * 2 * (75 - R), (r() - 0.5) * 2 * (75 - R), 10 + r() * (94 - R)];
+    if (placed.some(q => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < R + q[3] + 16)) continue; placed.push([...p, R]);
+    items.push({ star: [...p.map(v => Math.round(v * 10) / 10), Math.round(R * 0.85 * 10) / 10] }); // the heart of the rock
+    for (let k = 0, n = 3 + Math.floor(r() * 3); k < n; k++) { const a = r() * 6.283, b = (r() - 0.5) * 2, d = R * (0.35 + r() * 0.3), s = R * (0.4 + r() * 0.3); items.push({ star: [p[0] + Math.cos(a) * d * (1 - Math.abs(b) * 0.3), p[1] + b * d * 0.8, p[2] + Math.sin(a) * d, s].map(v => Math.round(v * 10) / 10) }); } }
+  write({ id: 'asteroid-field', name: 'Asteroid Field', room: { h: 100, round: true, r: 110 }, cell: 4, source: { note: 'rocks made of octahedra by a generator, no outside material' }, items }); }
 
 // The Reactor: no model, hand written boxes on a 4 m grid. Two square tubes round the way, one inside the other, a core in the middle and windows that do not line up
 { const items = [], T = 4, add = (x, y, z, sx, sy, sz) => items.push({ box: [x, y, z, sx, sy, sz] });

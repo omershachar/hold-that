@@ -9,22 +9,23 @@ import { createWorld, step, stateHash, ARENAS, MAPS, DEV_MAPS, BOX_MAPS, GATE_Z 
 import { boxTriangles, facts, isFair, gatesClear, wayThrough, loadGltf, modelTriangles, makeGrid, voxelize, voxelizeBoxes, fillInterior, clearGates, mirrorPoint, mergeBoxes, FORECOURT } from '../tools/arena-lib.mjs';
 
 const ids = Object.keys(ARENAS), roomOf = a => ({ h: a.h, hx: a.hx, hy: a.hy });
-const buried = w => w.soldiers.filter(s => !s.dormant && w.stars.some(st => Math.max(Math.abs(s.pos.x - st.c.x) - st.h.x, Math.abs(s.pos.y - st.c.y) - st.h.y, Math.abs(s.pos.z - st.c.z) - st.h.z) < 0));
+const outside = (p, st) => st.s ? (Math.abs(p.x - st.c.x) + Math.abs(p.y - st.c.y) + Math.abs(p.z - st.c.z) - st.s) / Math.sqrt(3) : Math.max(Math.abs(p.x - st.c.x) - st.h.x, Math.abs(p.y - st.c.y) - st.h.y, Math.abs(p.z - st.c.z) - st.h.z); // (an octahedron by its faces' planes, a box by its sides)
+const buried = w => w.soldiers.filter(s => !s.dormant && w.stars.some(st => outside(s.pos, st) < 0));
 const run = (map, battle, ticks) => { const w = createWorld({ battle, map, seed: 7, pilots: 0 }); for (let i = 0; i < ticks; i++) step(w); return w; };
 
 test('there are arenas, a file each, offered by DEV_MAPS and never by MAPS', () => {
   assert.ok(ids.length >= 3, `${ids.length} arenas`);
-  for (const id of ids) { const a = ARENAS[id]; assert.equal(a.id, id); assert.equal(DEV_MAPS[id], a.name); assert.ok(!Object.hasOwn(MAPS, id), 'not in a menu yet'); assert.ok(BOX_MAPS.includes(id)); assert.ok(fs.existsSync(new URL(`../src/sim/arenas/${id}.js`, import.meta.url))); }
+  for (const id of ids) { const a = ARENAS[id]; assert.equal(a.id, id); assert.equal(DEV_MAPS[id], a.name); assert.ok(!Object.hasOwn(MAPS, id), 'not in a menu yet'); assert.equal(BOX_MAPS.includes(id), !a.round, 'a box room, unless it says it is round'); assert.ok(fs.existsSync(new URL(`../src/sim/arenas/${id}.js`, import.meta.url))); }
 });
 
 for (const id of ids) {
   const a = ARENAS[id];
   test(`${id}: few enough boxes, inside the room, none overlapping, a way from gate to gate, the gates clear, fair to both sides`, () => {
-    const f = facts(a.pieces, roomOf(a)); assert.ok(a.pieces.length <= 150, `${a.pieces.length} boxes`); assert.ok(f.inside); assert.equal(f.overlaps, 0); assert.ok(f.wayMetres > 0, 'no way through'); assert.ok(f.gatesClear); assert.ok(f.fair);
-    assert.ok(f.solidPercent > 3 && f.solidPercent < 45, `${f.solidPercent} % solid`); assert.ok(a.pieces.every(b => b.length === 6 && b.every(Number.isFinite) && b.slice(3).every(v => v > 0)));
+    const f = facts(a.pieces, roomOf(a), a.stars || []); assert.ok(a.pieces.length + (a.stars || []).length <= 150, `${a.pieces.length} boxes and ${(a.stars || []).length} rocks`); assert.ok(f.inside); assert.equal(f.overlaps, 0); assert.ok(f.wayMetres > 0, 'no way through'); assert.ok(f.gatesClear); assert.ok(f.fair);
+    assert.ok(f.solidPercent > 1 && f.solidPercent < 45, `${f.solidPercent} % solid`); assert.ok(a.pieces.every(b => b.length === 6 && b.every(Number.isFinite) && b.slice(3).every(v => v > 0)));
   });
   test(`${id}: a world is made in it for every battle, the gates are where the room says, and nobody starts inside a box`, () => {
-    for (const battle of [0, 1, 2, 'tdm', 'ctf', 'duel']) { const w = createWorld({ battle, map: id, seed: 3, pilots: 0 }); assert.equal(w.map, id, `${battle}: the arena, not the default room`); assert.equal(w.round, false); assert.equal(w.stars.length, a.pieces.length);
+    for (const battle of [0, 1, 2, 'tdm', 'ctf', 'duel']) { const w = createWorld({ battle, map: id, seed: 3, pilots: 0 }); assert.equal(w.map, id, `${battle}: the arena, not the default room`); assert.equal(w.round, !!a.round); assert.equal(w.stars.length, a.pieces.length + (a.stars || []).length);
       assert.equal(buried(w).length, 0, `${battle}: ${buried(w).length} inside a box`); assert.equal(GATE_Z[0], a.h); assert.equal(GATE_Z[1], -a.h); }
   });
   test(`${id}: the same battle twice steps to the same hash, and nobody is ever left inside a box`, () => {

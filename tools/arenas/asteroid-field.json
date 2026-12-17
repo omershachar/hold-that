@@ -1,139 +1,623 @@
 {
  "id": "asteroid-field",
  "name": "Asteroid Field",
- "paint": 10126960,
  "room": {
   "h": 100,
-  "hx": 72,
-  "hy": 72
+  "round": true,
+  "r": 110
  },
- "cell": "auto",
+ "cell": 4,
  "source": {
-  "pack": "KayKit Space Base Bits 1.0 by Kay Lousberg",
-  "page": "https://www.kaylousberg.com/game-assets/space-base-bits",
-  "licence": "CC0: \"This content is free to use in personal, educational and commercial projects.\" (Assets/LICENSE.txt in the pack)",
-  "used": "rocks_A, rocks_B, rock_B, terrain_tall, terrain_mining, terrain_slope"
+  "note": "rocks made of octahedra by a generator, no outside material"
  },
  "items": [
   {
-   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/terrain_slope.gltf",
-   "at": [
-    -25.022534862369284,
-    10.998713540125026,
-    14.355092825118085
-   ],
-   "rotY": 180,
-   "scale": 21.354689459642398
+   "star": [
+    31.5,
+    -32.4,
+    57.9,
+    14.6
+   ]
   },
   {
-   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/terrain_slope.gltf",
-   "at": [
-    38.51543429969436,
-    -25.69183495742118,
-    68.42152617347332
-   ],
-   "rotY": 180,
-   "scale": 18.52293791281991
+   "star": [
+    25.4,
+    -29.4,
+    53.3,
+    11.6
+   ]
   },
   {
-   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/terrain_tall.gltf",
-   "at": [
-    21.07788239370738,
-    -23.241342105079074,
-    9.467411853279604
-   ],
-   "rotY": 270,
-   "scale": 18.84237736016512
+   "star": [
+    32.6,
+    -28,
+    67.6,
+    10.3
+   ]
   },
   {
-   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/rock_B.gltf",
-   "at": [
-    -12.475916829460994,
-    -30.970436779148113,
-    81.68253876354844
-   ],
-   "rotY": 180,
-   "scale": 28.079638214316223
+   "star": [
+    38.9,
+    -32.8,
+    58.5,
+    11.5
+   ]
   },
   {
-   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/rock_B.gltf",
-   "at": [
-    26.3358085648757,
-    50.92720320154903,
-    32.55857230347969
-   ],
-   "rotY": 180,
-   "scale": 24.742942654760558
+   "star": [
+    31.4,
+    27.4,
+    30.4,
+    11.6
+   ]
   },
   {
-   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/terrain_tall.gltf",
-   "at": [
-    -34.020783560380096,
-    -39.529699469766555,
-    33.176669956001874
-   ],
-   "rotY": 270,
-   "scale": 18.93489850051701
+   "star": [
+    32.7,
+    24.7,
+    24.7,
+    5.9
+   ]
   },
   {
-   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/rock_B.gltf",
-   "at": [
-    -49.16034679446815,
-    29.766547845737254,
-    57.05948737544215
-   ],
-   "rotY": 90,
-   "scale": 30.780318799428645
+   "star": [
+    27.4,
+    32,
+    31.5,
+    5.8
+   ]
   },
   {
-   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/terrain_tall.gltf",
-   "at": [
-    -51.92498283100752,
-    -22.065564022411895,
-    75.44650822989999
-   ],
-   "rotY": 90,
-   "scale": 13.562645397335292
+   "star": [
+    34.7,
+    25.6,
+    25.2,
+    9.5
+   ]
   },
   {
-   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/terrain_tall.gltf",
-   "at": [
-    -10.085077247146469,
-    20.113547013778486,
-    85.84158177006108
-   ],
-   "rotY": 0,
-   "scale": 13.86310367397964
+   "star": [
+    -14,
+    -34.8,
+    80,
+    11.4
+   ]
   },
   {
-   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/rock_B.gltf",
-   "at": [
-    28.078506293577878,
-    37.24076427796696,
-    72.31364723790215
-   ],
-   "rotY": 0,
-   "scale": 33.176952744601294
+   "star": [
+    -8.3,
+    -34.7,
+    74.5,
+    8
+   ]
   },
   {
-   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/rock_B.gltf",
-   "at": [
-    52.050375396290185,
-    10.56140333328508,
-    22.44388290140619
-   ],
-   "rotY": 90,
-   "scale": 33.48081127018668
+   "star": [
+    -9.9,
+    -33.3,
+    85.4,
+    6.7
+   ]
   },
   {
-   "file": "kaykit-space-base-bits/src/KayKit-Space-Base-Bits-1.0-main/addons/kaykit_space_base_bits/Assets/gltf/rock_B.gltf",
-   "at": [
-    -54.13438205919269,
-    54.113944857406985,
-    24.144261828534592
-   ],
-   "rotY": 180,
-   "scale": 27.325441345805306
+   "star": [
+    -13.2,
+    -34,
+    75.4,
+    9.1
+   ]
+  },
+  {
+   "star": [
+    -18.1,
+    -36.8,
+    86.9,
+    6.4
+   ]
+  },
+  {
+   "star": [
+    -11.9,
+    -31.7,
+    85.2,
+    9.4
+   ]
+  },
+  {
+   "star": [
+    -19,
+    33,
+    36,
+    9.5
+   ]
+  },
+  {
+   "star": [
+    -14.8,
+    28.8,
+    39,
+    6.2
+   ]
+  },
+  {
+   "star": [
+    -19.1,
+    35.8,
+    40.1,
+    6.9
+   ]
+  },
+  {
+   "star": [
+    -14.3,
+    31.1,
+    34.4,
+    7.3
+   ]
+  },
+  {
+   "star": [
+    -15.2,
+    33.9,
+    30.2,
+    6.8
+   ]
+  },
+  {
+   "star": [
+    -45.2,
+    1.4,
+    72.6,
+    15.6
+   ]
+  },
+  {
+   "star": [
+    -50.5,
+    -4,
+    67.8,
+    11
+   ]
+  },
+  {
+   "star": [
+    -45.4,
+    3.6,
+    80.3,
+    8.7
+   ]
+  },
+  {
+   "star": [
+    -37.1,
+    3.4,
+    71.7,
+    11.4
+   ]
+  },
+  {
+   "star": [
+    -53.6,
+    -40.5,
+    13.3,
+    11.5
+   ]
+  },
+  {
+   "star": [
+    -49.9,
+    -40.9,
+    10.2,
+    8.6
+   ]
+  },
+  {
+   "star": [
+    -59.9,
+    -43.4,
+    9,
+    8.6
+   ]
+  },
+  {
+   "star": [
+    -49,
+    -43.5,
+    12.3,
+    8.7
+   ]
+  },
+  {
+   "star": [
+    -16.2,
+    -0.5,
+    15.2,
+    10.2
+   ]
+  },
+  {
+   "star": [
+    -21.4,
+    -0.8,
+    16.7,
+    6.6
+   ]
+  },
+  {
+   "star": [
+    -19.2,
+    -2.8,
+    19.6,
+    6.7
+   ]
+  },
+  {
+   "star": [
+    -18.6,
+    -1.6,
+    10.9,
+    7.6
+   ]
+  },
+  {
+   "star": [
+    -10.6,
+    -1.9,
+    17.9,
+    5.2
+   ]
+  },
+  {
+   "star": [
+    0.3,
+    1.2,
+    53.7,
+    10.2
+   ]
+  },
+  {
+   "star": [
+    -3.4,
+    -3.7,
+    56.8,
+    8.3
+   ]
+  },
+  {
+   "star": [
+    3.8,
+    -1.9,
+    57.1,
+    7.9
+   ]
+  },
+  {
+   "star": [
+    4.5,
+    4.7,
+    51.3,
+    4.9
+   ]
+  },
+  {
+   "star": [
+    0.8,
+    -0.8,
+    46.4,
+    7.3
+   ]
+  },
+  {
+   "star": [
+    11.5,
+    45.6,
+    89.5,
+    9.8
+   ]
+  },
+  {
+   "star": [
+    16.4,
+    47.5,
+    92,
+    7.3
+   ]
+  },
+  {
+   "star": [
+    12.8,
+    46.4,
+    94.7,
+    6.7
+   ]
+  },
+  {
+   "star": [
+    7.5,
+    44.7,
+    88,
+    6
+   ]
+  },
+  {
+   "star": [
+    8.3,
+    43.1,
+    92.8,
+    5.9
+   ]
+  },
+  {
+   "star": [
+    59.3,
+    19.5,
+    75,
+    9.8
+   ]
+  },
+  {
+   "star": [
+    54.1,
+    19.6,
+    74.3,
+    5.8
+   ]
+  },
+  {
+   "star": [
+    60.1,
+    24.4,
+    67.7,
+    5.2
+   ]
+  },
+  {
+   "star": [
+    59.7,
+    16.4,
+    70.6,
+    7.5
+   ]
+  },
+  {
+   "star": [
+    64.4,
+    21.2,
+    73.8,
+    6.3
+   ]
+  },
+  {
+   "star": [
+    53.9,
+    20,
+    79.8,
+    4.8
+   ]
+  },
+  {
+   "star": [
+    -60.1,
+    -44,
+    55,
+    10.4
+   ]
+  },
+  {
+   "star": [
+    -58.8,
+    -49.1,
+    48.9,
+    5
+   ]
+  },
+  {
+   "star": [
+    -60.2,
+    -44,
+    50.1,
+    8.4
+   ]
+  },
+  {
+   "star": [
+    -64.2,
+    -45.8,
+    55.1,
+    6.1
+   ]
+  },
+  {
+   "star": [
+    62.5,
+    -0.3,
+    17.6,
+    10
+   ]
+  },
+  {
+   "star": [
+    58.8,
+    -2.2,
+    19.3,
+    6.5
+   ]
+  },
+  {
+   "star": [
+    61.5,
+    -2,
+    12.4,
+    6.3
+   ]
+  },
+  {
+   "star": [
+    60.4,
+    2.6,
+    22.3,
+    4.8
+   ]
+  },
+  {
+   "star": [
+    65.8,
+    3.3,
+    23.6,
+    7.9
+   ]
+  },
+  {
+   "star": [
+    60.2,
+    4.8,
+    24.5,
+    5.3
+   ]
+  },
+  {
+   "star": [
+    -0.9,
+    -50.8,
+    30.7,
+    10
+   ]
+  },
+  {
+   "star": [
+    -4.5,
+    -53.6,
+    26.5,
+    6.7
+   ]
+  },
+  {
+   "star": [
+    -5.4,
+    -55.3,
+    30.8,
+    7.6
+   ]
+  },
+  {
+   "star": [
+    3.1,
+    -49.7,
+    33.3,
+    5.6
+   ]
+  },
+  {
+   "star": [
+    -61.4,
+    34.7,
+    14.3,
+    10
+   ]
+  },
+  {
+   "star": [
+    -66,
+    31.4,
+    10.2,
+    6.7
+   ]
+  },
+  {
+   "star": [
+    -58.6,
+    36.6,
+    18,
+    5.3
+   ]
+  },
+  {
+   "star": [
+    -58,
+    30.6,
+    16.8,
+    5.6
+   ]
+  },
+  {
+   "star": [
+    -63.8,
+    31.3,
+    17.3,
+    4.7
+   ]
+  },
+  {
+   "star": [
+    -58.8,
+    52.7,
+    62.2,
+    12.8
+   ]
+  },
+  {
+   "star": [
+    -56.3,
+    47.8,
+    70.5,
+    9.6
+   ]
+  },
+  {
+   "star": [
+    -64.6,
+    56.3,
+    63,
+    7.7
+   ]
+  },
+  {
+   "star": [
+    -62.8,
+    50.8,
+    57.1,
+    10.3
+   ]
+  },
+  {
+   "star": [
+    52.4,
+    58.4,
+    83.2,
+    10.9
+   ]
+  },
+  {
+   "star": [
+    45.3,
+    57.3,
+    84.2,
+    5.7
+   ]
+  },
+  {
+   "star": [
+    54.9,
+    54.9,
+    87.9,
+    5.6
+   ]
+  },
+  {
+   "star": [
+    51.7,
+    58.1,
+    88,
+    8.3
+   ]
+  },
+  {
+   "star": [
+    50.4,
+    56.8,
+    75.9,
+    6.2
+   ]
   }
  ]
 }

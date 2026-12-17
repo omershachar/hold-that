@@ -14,8 +14,8 @@ if (!url || !out || !ids.length || /:8790\b/.test(url)) { console.error('usage: 
       await p.evaluate(([map]) => { const h = __holdthat; h.startBattle('tdm', { map }); h.skipIntro(); }, [id]); await p.waitForTimeout(kind === 'eyes' ? 7000 : 9000);
       if (kind === 'wide') await p.evaluate(() => { const C = __holdthat.C; __holdthat.freecam([C.HX * 2.3, C.HY * 0.6, -C.H * 0.25], [0, 0, 0], [0, 1, 0]); }); // from outside, beside the room (its walls are one-sided: you see in)
       if (kind === 'top') await p.evaluate(() => { const C = __holdthat.C; __holdthat.freecam([0, C.HY * 2.4, -C.H * 0.35], [0, 0, 0], [0, 0, 1]); }); // from outside, above the roof
-      await p.waitForTimeout(1500); await p.screenshot({ path: path.join(out, `arena-${id}-${kind}.png`) });
-      console.log(kind, id, await p.evaluate(() => ({ tick: __holdthat.world.tick, map: __holdthat.world.map, stars: __holdthat.world.stars.length })));
+      await p.waitForTimeout(kind === 'eyes' ? 1500 : 6000); await p.screenshot({ path: path.join(out, `arena-${id}-${kind}.png`) });
+      console.log(kind, id, await p.evaluate(() => ({ cam: __holdthat.camera.position.toArray().map(v => Math.round(v)), tick: __holdthat.world.tick, map: __holdthat.world.map, stars: __holdthat.world.stars.length })));
     }
     await c.close();
     if (lab) { const c2 = await b.newContext({ viewport: { width: 1280, height: 800 } }), q = await c2.newPage(); q.on('pageerror', e => errs.push(id + ' LAB ' + e.message)); await q.goto(url + '/lab.html'); await q.waitForSelector('form.setup'); await q.selectOption('select[name=battle]', 'tdm'); await q.selectOption('select[name=map]', id); await q.click('button.go'); await q.waitForTimeout(12000); await q.screenshot({ path: path.join(out, `arena-${id}-lab.png`) }); await c2.close(); }

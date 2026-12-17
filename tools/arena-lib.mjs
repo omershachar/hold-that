@@ -135,8 +135,10 @@ export function wayThrough(boxes, { h, hx = h, hy = h }, { cell = 1.5, pad = 1.2
     for (const [a, b, c] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) { const I = i + a, J = j + b, K = k + c; if (I < 0 || J < 0 || K < 0 || I >= n[0] || J >= n[1] || K >= n[2]) continue; const x = ix(I, J, K); if (blocked[x] || dist[x] >= 0) continue; dist[x] = d + 1; q.push(I, J, K); } }
   return 0;
 }
+// an octahedron [x, y, z, half-diagonal] as the box that holds it: the checks treat a rock as its bounding box (stricter than the rules, which know the true shape)
+export const starBox = ([x, y, z, r]) => [x, y, z, 2 * r, 2 * r, 2 * r];
 // the numbers a person wants to see about a room: how much of it is solid, the cover on each side of the middle plane, the way's length against the straight line
-export function facts(boxes, room) {
-  const vol = boxes.reduce((s, b) => s + b[3] * b[4] * b[5], 0), total = 8 * (room.hx ?? room.h) * (room.hy ?? room.h) * room.h, way = wayThrough(boxes, room);
-  return { pieces: boxes.length, solidPercent: Math.round(vol / total * 1000) / 10, wayMetres: way, straightMetres: 2 * room.h, windiness: way ? Math.round(way / (2 * room.h) * 100) / 100 : 0, fair: isFair(boxes), gatesClear: gatesClear(boxes, room), inside: insideRoom(boxes, room), overlaps: overlapping(boxes).length };
+export function facts(boxes, room, stars = []) {
+  const held = stars.map(starBox), all = [...boxes, ...held], vol = boxes.reduce((s, b) => s + b[3] * b[4] * b[5], 0) + stars.reduce((s, [, , , r]) => s + 4 / 3 * r ** 3, 0), total = 8 * (room.hx ?? room.h) * (room.hy ?? room.h) * room.h, way = wayThrough(all, room);
+  return { pieces: boxes.length, stars: stars.length, solidPercent: Math.round(vol / total * 1000) / 10, wayMetres: way, straightMetres: 2 * room.h, windiness: way ? Math.round(way / (2 * room.h) * 100) / 100 : 0, fair: isFair(boxes) && isFair(held), gatesClear: gatesClear(all, room), inside: insideRoom(boxes, room) && (room.round ? stars.every(([x, y, z, r]) => Math.hypot(x, y, z) + r <= room.r - 1) : insideRoom(held, room)), overlaps: overlapping(boxes).length };
 }

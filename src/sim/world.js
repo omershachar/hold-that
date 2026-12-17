@@ -201,7 +201,8 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
   const wl = map === 'wilds' ? wildsLayout(w.seed) : map === 'deepwood' ? deepwoodLayout(w.seed) : null; if (!mapGates(map)) w.noGates = true; // (the wilds: no opening in the room's walls)
   if (wl) { w.starts = wl.starts; w.town = wl.town; Object.defineProperty(w, 'groundAt', { value: wl.ground, enumerable: false }); } // the wilds: made from the seed (wilds.js)
   const octa = ([x, y, z, s], i) => { const c = V3(x, y, z), h = V3(s, s, s); return { i, c, h, min: c.clone().sub(h), max: c.clone().add(h), s, minor: s < MINOR_STAR }; };
-  if (map === 'hull') { const hl = hullLayout(), n = hl.stars.length; w.stars = hl.stars.map(octa).concat(hl.pieces.map(([x, y, z, sx, sy, sz, part], j) => { const c = V3(x, y, z), h = V3(sx / 2, sy / 2, sz / 2), st = { i: n + j, c, h, min: c.clone().sub(h), max: c.clone().add(h), part }; if (HULL.deck.includes(part)) st.minor = true; return st; })); }
+  if (isArenaRoom(map) && ARENAS[map].stars) { const A = ARENAS[map], n = A.stars.length; w.stars = A.stars.map(octa).concat((A.pieces || []).map(([x, y, z, sx, sy, sz], j) => { const c = V3(x, y, z), h = V3(sx / 2, sy / 2, sz / 2); return { i: n + j, c, h, min: c.clone().sub(h), max: c.clone().add(h) }; })); } // (an arena of rocks: octahedra as the Sphere's stars, [x, y, z, half-diagonal], with any boxes after them)
+  else if (map === 'hull') { const hl = hullLayout(), n = hl.stars.length; w.stars = hl.stars.map(octa).concat(hl.pieces.map(([x, y, z, sx, sy, sz, part], j) => { const c = V3(x, y, z), h = V3(sx / 2, sy / 2, sz / 2), st = { i: n + j, c, h, min: c.clone().sub(h), max: c.clone().add(h), part }; if (HULL.deck.includes(part)) st.minor = true; return st; })); }
   else w.stars = w.round
     ? (map === 'deep' ? deepLayout : sphereLayout)(def.stars, def.seed).map(([x, y, z, s], i) => { const c = V3(x, y, z), h = V3(s, s, s); return { i, c, h, min: c.clone().sub(h), max: c.clone().add(h), s, minor: s < MINOR_STAR }; })
     : (wl ? wl.boxes : map === 'lab' ? [] : map === 'forest' ? (battle === 'hunt' ? huntWoodLayout : forestLayout)(w.seed) : (map === 'dojo' ? dojoLayout : isArenaRoom(map) ? () => ARENAS[map].pieces : starLayout)(def.stars, def.seed)).map(([x, y, z, sx, sy, sz, part], i) => { const c = V3(x, y, z), h = V3(sx / 2, sy / 2, sz / 2), st = { i, c, h, min: c.clone().sub(h), max: c.clone().add(h) }; if (part) st.part = part; if (part === 'ground' || part === 'bed') st.minor = true; return st; }); // (the ground is nothing an army holds)
@@ -247,10 +248,11 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
 }
 // an arena only: a suit that starts inside a box is moved to the nearest spot with nothing within a body's reach (out through any face of any box that holds it: the boxes of a packed room touch, so the nearest face may lead into the next box)
 function unbury(w) {
-  const near = (p, ex) => w.stars.some(st => st !== ex && Math.abs(p[0] - st.c.x) < st.h.x + R && Math.abs(p[1] - st.c.y) < st.h.y + R && Math.abs(p[2] - st.c.z) < st.h.z + R);
-  for (const s of w.soldiers) { const here = [s.pos.x, s.pos.y, s.pos.z]; if (!near(here, null)) continue; let best = null, bd = Infinity;
-    for (const st of w.stars) { const h = [st.h.x, st.h.y, st.h.z], c = [st.c.x, st.c.y, st.c.z]; if (!here.every((v, k) => Math.abs(v - c[k]) < h[k] + R)) continue;
-      for (let a = 0; a < 3; a++) for (const sg of [-1, 1]) { const p = here.slice(); p[a] = c[a] + sg * (h[a] + R + 0.05); const d = Math.abs(p[a] - here[a]); if (d < bd && !near(p, null)) { bd = d; best = p; } } }
+  const reach = (p, st) => st.s ? (Math.abs(p[0] - st.c.x) + Math.abs(p[1] - st.c.y) + Math.abs(p[2] - st.c.z) - st.s) / Math.sqrt(3) < R : Math.abs(p[0] - st.c.x) < st.h.x + R && Math.abs(p[1] - st.c.y) < st.h.y + R && Math.abs(p[2] - st.c.z) < st.h.z + R; // (an octahedron by its faces' planes)
+  const near = p => w.stars.some(st => reach(p, st));
+  for (const s of w.soldiers) { const here = [s.pos.x, s.pos.y, s.pos.z]; if (!near(here)) continue; let best = null, bd = Infinity;
+    for (const st of w.stars) { if (!reach(here, st)) continue; const c = [st.c.x, st.c.y, st.c.z], h = st.s ? [st.s + R * Math.SQRT2 * 1.3, 0, 0] : [st.h.x + R + 0.05, st.h.y + R + 0.05, st.h.z + R + 0.05];
+      for (let a = 0; a < 3; a++) for (const sg of [-1, 1]) { const p = here.slice(); p[a] = c[a] + sg * (st.s ? h[0] : h[a]); const d = Math.abs(p[a] - here[a]); if (d < bd && !near(p)) { bd = d; best = p; } } }
     if (best) { s.pos.set(best[0], best[1], best[2]); s.vel.set(0, 0, 0); s.grab = false; s.contact = null; } }
 }
 // the star (constants.STAR): `true`, or { side, arms }. Only a weightless world with no pilot in it has one: the suit of that side at STAR.idx in its toon, issued the star's own arms (weapons.STAR_LOADOUTS), or any loadout named, at every issue.
