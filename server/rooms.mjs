@@ -203,6 +203,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
       if (!r.host || !r.host.ws) r.host = c;
       log('room', { code: r.code, ev: 'join', name: c.name, battle: r.config.battle, players: r.players.length });
       if (r.state === 'live') {
+        if (r.world.still && r.host !== c) still(r, false); // somebody else is here now, so everyone goes on
         send(c.ws, { t: 'start', config: worldConfig(r.world), pilot: p.pilot, side: p.side, late: true, snap: encodeSnapshot(r.world) });
       }
       broadcast(r, roomMsg(r));
@@ -235,7 +236,8 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
     },
     start(c) { const r = c.room; if (r && r.state === 'lobby' && r.host === c) start(r); },
     still(c, m) {
-      const r = c.room; if (!r || r.state !== 'live' || r.host !== c || typeof m.on !== 'boolean' || m.on === !!r.world.still) return;
+      // (never with another person in the battle: nobody stops a friend's fight. The client offers it by the same rule, main.js hosting)
+      const r = c.room; if (!r || r.state !== 'live' || r.host !== c || (m.on && r.players.some(p => p.client !== c && present(r, p))) || typeof m.on !== 'boolean' || m.on === !!r.world.still) return;
       if (performance.now() - (r.stillAt ?? -1e9) < STILL_COOLDOWN_MS) return; still(r, m.on, c.name);
     },
     cmd(c, m) {
