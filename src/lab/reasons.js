@@ -53,6 +53,8 @@ export const REASONS = {
   // the new mind
   'best-shot': ['Best shot', 'Near, in sight, and not already taken by its teammates.'],
   'with-others': ['Helping a teammate', 'One or two teammates are on this enemy already. Together they finish the job.'],
+  'long-shot': ['A long shot', 'Nobody is near, so it shoots across the room.'],
+  'cover-first': ['Cover first', 'Its turn to cross has not come, so the squad waits behind a star by its own gate.'],
   'duck': ['Behind the star', 'Its gun is not ready and somebody sees it, so it goes round the star and comes back for the shot.'],
   'charge': ['Charging', 'A charge is good now: the enemy has no weapon, looks away, or is busy with a teammate.'],
   'star-for-the-side': ['To a better star', 'A gun\'s distance from the enemy, not taken by a teammate, and from another side than theirs.'],

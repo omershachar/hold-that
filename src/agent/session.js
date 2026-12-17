@@ -1,7 +1,7 @@
 // A seat for an agent: either a battle of its own run in-process (time only moves when the agent acts,
 // so a slow thinker is not punished, but every action costs a human reaction time), or a seat in a
 // room on a multiplayer server, in real time, next to people.
-import { createWorld, setCommand, step, drainEvents, finishTraining, isArena, bind, overGate, STEP, GATE_Z } from '../sim/index.js';
+import { createWorld, setCommand, step, drainEvents, finishTraining, isArena, bind, overGate, GAME_MIND, STEP, GATE_Z } from '../sim/index.js';
 import { PROTOCOL, createMirror, applySnapshot, advanceMirror } from '../net/protocol.js';
 import { AgentView, narrate } from './agent.js';
 
@@ -10,7 +10,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 export class LocalSession {
   constructor({ battle = 0, diff = 1, seed, reaction = 0.25, side = 0, map, arms, lines, team, mines } = {}) {
     const arena = isArena(battle); this.side = arena ? side : 0;
-    this.world = createWorld({ battle, diff, seed, map, arms, lines, team, mines: mines === true, ...(arena ? { seats: [this.side] } : { pilots: 1 }) }); this.pilotId = 0; this.remote = false;
+    this.world = createWorld({ mind: GAME_MIND, battle, diff, seed, map, arms, lines, team, mines: mines === true, ...(arena ? { seats: [this.side] } : { pilots: 1 }) }); this.pilotId = 0; this.remote = false;
     this.view = new AgentView(); this.view.faceRoom(this.side); this.reaction = reaction; this.heard = [];
     drainEvents(this.world);
   }

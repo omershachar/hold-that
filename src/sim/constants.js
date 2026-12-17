@@ -342,6 +342,7 @@ export const STAR = { side: 0, idx: 1, arms: 'star', acc: 0.95, still: 0.7, cd: 
   passChance: 0.3, pass: 5, passIn: 40, aside: 1.6, beyond: 14, passFor: 2.5, back: -0.5, lob: [10, 34], lobChance: 0.35, lobEvery: 6 };
 
 // balance knobs, tuned with tools/sim.mjs: an army left to itself should not win the later drills without you
+export const GAME_MIND = 'new'; // the mind the game's own battles give the bots (world.createWorld's `mind`)
 export const TUNE = {
   swing: 0,              // the swing for every world, whatever it was made with: for development (the sandbox and the tests set it). A world turns its own on with createWorld({ swing: true }). The swing: a cut is a blade that sweeps an arc over time (ARC) instead of landing at once
   clashWindow: 0,        // an open decision (#108), off at 0: a cut that lands within this many ticks of the other's last cut clashes with it
