@@ -37,7 +37,7 @@
 .lab .line{display:flex;flex-direction:column;gap:4px;min-width:0}.lab .line canvas{width:100%;display:block;cursor:pointer;touch-action:none}
 .lab .band{height:40px;border:1.5px solid var(--line)}.lab .lane{height:22px}
 .lab .note{font-size:14px;color:var(--soft);min-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lab .doing{position:sticky;bottom:0;display:flex}.lab .doing[hidden]{display:none}.lab .doing button{min-height:48px;border-top:0}.lab .jump{flex:1;font-size:18px}.lab .ice{border-left:0;min-width:84px}
+.lab .doing{position:sticky;bottom:0;display:flex}.lab .doing[hidden]{display:none}.lab .doing button{min-height:48px;border-top:0}.lab .jump{flex:1;font-size:18px}.lab .jump[hidden]{display:none}.lab .ice{border-left:0;min-width:84px}.lab .jump[hidden]+.ice{flex:1;border-left:1.5px solid var(--line)}
 .lab .looks{position:absolute;right:8px;bottom:8px;display:flex}.lab .looks button{min-height:36px;padding:4px 12px}.lab .looks button+button{border-left:0}.lab .go:hover{background:var(--foe);color:var(--bg)}
 .lab .lines{grid-column:1/-1;display:grid;grid-template-columns:subgrid;gap:5px 12px;max-height:118px;overflow:auto}.lab .lines[hidden]{display:none}
 .lab .row{display:flex;min-width:0}.lab .row button{min-height:34px;display:flex;gap:10px;align-items:center;flex:1;min-width:0;text-align:left;padding:3px 10px;font-weight:500;font-size:14.5px;white-space:nowrap}.lab .row b{font-weight:600}.lab .row span{color:var(--soft);overflow:hidden;text-overflow:ellipsis}.lab .row em{margin-left:auto;font:700 17px/1 var(--display);font-variant-numeric:tabular-nums}.lab .row i{font-style:normal}
