@@ -57,6 +57,8 @@ export const REASONS = {
   'charge': ['Charging', 'A charge is good now: the enemy has no weapon, looks away, or is busy with a teammate.'],
   'star-for-the-side': ['To a better star', 'A gun\'s distance from the enemy, not taken by a teammate, and from another side than theirs.'],
   'fighting-here': ['Fighting from here', 'Enough of the squad has someone to shoot at, so it stays behind its star for now.'],
+  // not a bot's: a player jumped into this body
+  'you': ['You', 'You jumped in. Nobody else decides for this body.'],
 };
 export const CODES = Object.keys(REASONS);
 const at = new Map(CODES.map((c, i) => [c, i]));

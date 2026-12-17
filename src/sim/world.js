@@ -31,7 +31,7 @@ import { rollPress, landing } from './gravity.js';
 import { setupArena, arenaStep, arenaCheckWin, wakeForPilot, throwFlag, placeTargets, targetsStep } from './modes.js';
 import { startAct, windupsStep, ACT_NAMES } from './windup.js';
 import { sanitizeSbx, applySandbox, sandboxStep } from './sandbox.js';
-import { stillBefore, stillAfter, stopped } from './stop.js';
+import { stillBefore, stillAfter, stopped, setStill } from './stop.js';
 
 const _v = V3(), _v2 = V3(), _v3 = V3(), _f = V3(), _r = V3(), _u = V3(), _n = V3(), _q = new THREE.Quaternion();
 const Y_FLIP = qAxisAngle(new THREE.Quaternion(), V3(0, 1, 0), Math.PI);
@@ -312,6 +312,16 @@ export function setPilotConnected(w, pilotId, on) {
     attach(p, s); if (s.zombie && (s.dormant || s.shatterAt != null)) { s.shatterAt = null; s.respawnAt = w.time + 1; } } // nothing else wakes a Drifter that has a pilot: shattered or about to, it comes back the way a pilot's does
   emit('seat', { pilot: p.id, connected: p.connected, soldier: p.soldier.id });
 }
+
+// Into any soldier of a battle of your own, mid-battle, as its first player (the Bot Lab's Jump in), and out of it again. The armies keep their commanders. Both are part of the battle, so a replay
+// does them on the same tick (src/lab/timeline.js). jumpIn answers the pilot, or null when there is nobody to be
+export function jumpIn(w, id) {
+  bind(w); const s = w.soldiers[id]; if (!w.own || !s || s.gone || s.orb || s.dormant) return null; if (w.pilots.length) jumpOut(w);
+  const p = { id: 0, side: s.army.side, soldier: null, army: s.army, cmd: emptyCommand(), consumed: true, stats: newStats(), connected: true };
+  if (!s.army.orders) initOrders(s.army); w.pilots[0] = p; attach(p, s); return p;
+}
+// the body is its bot's again, and time runs if the player had stopped it
+export function jumpOut(w) { bind(w); const p = w.pilots[0]; if (!p) return; if (w.still) setStill(false); if (p.connected) setPilotConnected(w, 0, false); delete p.ghost; delete p.home; p.army.lead = null; }
 
 // a crawl carried over an edge: how alike the keys (cos) and the look (cos, about 45 deg) must stay, and how little of the old direction is too little to go on
 const CRAWL_CARRY = { keys: 0.9, look: 0.7, least: 0.3 };

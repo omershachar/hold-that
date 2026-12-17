@@ -66,6 +66,7 @@ import {
 import { placeCrates } from './cratedraw.js';
 import { armsState } from './cratepick.js';
 import { roundsOf } from '../sim/index.js';
+import { labAsks, makeJump } from './jumpin.js';
 import { makeGhost, leave as ghostLeave, fly as ghostFly, pick as ghostPick, take as ghostTake, handAt, letGo as ghostLetGo, reel as ghostReel, turnTime, TIMES, NORMAL, MIND } from './ghost.js';
 import { crateAt, hasCrates, looseNear, canPick, LOOSE, kitOf, magNear } from '../sim/index.js';
 import { flagSwing, renderLoose, addTake, magLeft, vmTakeAt, render as drawFrame, canvas as glCanvas, startGuns } from './render.js';
@@ -122,6 +123,8 @@ settingWords();
 const label = s => s ? `${s.army.short} ${s.toon + 1}-${s.idx + 1}` : 'a wall';
 const HC = makeHandCue(); // the hand and the guard, for the cue by the crosshair and the reaching hand (handcue.js)
 const GH = makeGhost(); // the ghost (ghost.js): on while you are out of your body
+// the Bot Lab opened this page to put you into one of its soldiers (jumpin.js); null in the game itself
+const LAB_ASKS = labAsks(); let JUMP = null;
 const NOBODY = Object.freeze({}); // who `mine` is with no pilot: equal to no soldier, and to no missing one either
 
 /* ================= battle lifecycle ================= */
@@ -255,18 +258,18 @@ let flipOnMenu = false;
 function turnHint() { const h = $('turnhint'); h.hidden = !(innerHeight > innerWidth); h.style.opacity = 1; clearTimeout(turnT); turnT = setTimeout(() => { h.style.opacity = 0; turnT = setTimeout(() => { h.hidden = true; }, 700); }, 6000); }
 $('turnhint').addEventListener('click', () => { clearTimeout(turnT); $('turnhint').hidden = true; }); // a small banner at the top: a tap puts it away
 function endBattle(how, byId) {
-  if (state.mode !== 'play') return;
+  if (state.mode !== 'play') return; if (JUMP) JUMP.over(world);
   const who = byId >= 0 ? world.soldiers[byId] : null, result = outcome(world, mySide());
   state.result = { result, how, who };
   dlog('end', { result, how, time: +world.time.toFixed(1), hash: stateHash(world), online: state.online });
-  const campaign = !state.training && !state.online && typeof state.battle === 'number';
+  const campaign = !JUMP && !state.training && !state.online && typeof state.battle === 'number'; // (a battle out of the Bot Lab is nobody's record)
   if (campaign && result === 'win' && state.battle + 1 < BATTLES.length) { state.unlocked = Math.max(state.unlocked, state.battle + 2); store.set('unlocked', state.unlocked); }
   try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { }
   releaseTouch();
   state.score = state.watching ? null : world.arena ? arenaScore(result, how) : computeScore(result, how);
   if (campaign) saveStanding(state.battle, state.score, result, how);
   if (state.giantsGame) saveArenaStanding(giantsBestKey(GI.pick || giantsSel), state.score, result, 'giantsBest'); // the giants' game keeps its bests apart, under the fight that was played (not what its menu has been turned to since)
-  else if (world.arena && !state.online) saveArenaStanding(gravOn() ? fieldBestKey(state.battle, world.map, world.cfgGiants !== false) : state.battle, state.score, result); // a fight in a room with gravity keeps its own best, apart from the weightless arena's
+  else if (world.arena && !state.online && !JUMP) saveArenaStanding(gravOn() ? fieldBestKey(state.battle, world.map, world.cfgGiants !== false) : state.battle, state.score, result); // a fight in a room with gravity keeps its own best, apart from the weightless arena's
   if (state.watching) Music.setMode('end'); else { Music.sting(result === 'win'); Music.setMode(result === 'win' ? 'end' : 'low'); } // 'title' is the title alone: it has the far-away battle in it
   state.mode = 'outro'; state.outro = { t: 0, dur: 2.2, focus: (who || mySoldier() || world.soldiers[V.id] || world.soldiers[0]).pos.clone() };
   $('hud').classList.add('dim'); $('charge').classList.remove('on');
@@ -327,6 +330,7 @@ function computeScore(result, how) {
 }
 const botsWord = () => WORDS.set.levels[SET.diff] ?? WORDS.set.levels[1]; // the bots' skill: Easy, Even, Hard (SET.diff 0, 1, 2 as before)
 function showEnd() {
+  if (JUMP) { JUMP.leave(world); return; }
   if (state.watching) return showWatchEnd();
   const { result, how, who } = state.result; const sc = state.score; const st = me().stats; const called = world.called;
   const side = mySide(), score = c => `${c[side]} ${ourArmy().short} to ${c[1 - side]} enemy`;
@@ -2451,7 +2455,7 @@ let tap = null, drawHook = null, seatWas = null; // the debug hook's: a listener
 function simStep() {
   const seat0 = world.pilots[seatWas ?? myPilot], held = seat0 && seat0.consumed ? seat0.cmd : null; // what your seat holds from the last tick, for the sandbox's log
   if (SBX.feed && world.sandbox) SBX.feed(world); // the scene's own ops go first on their tick, before your command, as a replay gives them: a key let go on that very tick must mean the same in both
-  let asked = null; if (me()) { const c = buildCommand(); asked = c.sbx; setCommand(world, myPilot, c); }
+  let asked = null; if (me()) { const c = buildCommand(); asked = c.sbx; setCommand(world, myPilot, JUMP ? JUMP.ask(c) : c); } if (JUMP) JUMP.keep(world);
   for (const m of world.soldiers) (m.ppos || (m.ppos = V3())).copy(m.pos);
   const tp = world.pilots[seatWas ?? myPilot];
   // a staged battle keeps the commands your seat was given, each that changed what the seat held: with the scene they are the whole battle (trylog.js)
@@ -2503,6 +2507,7 @@ function frameBody(now) {
   const held = !!REEL.hold && state.attract && state.mode !== 'play'; if (held) REEL.hold.held++;
   const simulating = bootDrawn && !held && (state.mode === 'play' || state.mode === 'outro' || state.attract);
   if (!skip) renderer.info.reset();
+  if (JUMP && JUMP.wait && (pad.fire || Math.hypot(pad.lx, pad.ly) > 0.3)) JUMP.go(); // (keys, mouse and touch are its own to hear)
   if (state.online) {
     // the server steps the world; we send input and draw the mirror it keeps in step
     // (while the last freeze is shown again the room's own world is not the one on screen: it is still kept in step, and what happens in it goes unplayed)
@@ -2510,7 +2515,7 @@ function frameBody(now) {
     else if (net && net.world === world) { net.frame(me() && state.mode === 'play' ? buildCommand() : null); handleEvents(); if (net.stale()) flashStatus('Connection to the room is stalling'); }
     for (const m of world.soldiers) m.rpos = null; setArcAlpha(1);
   } else {
-    if (simulating && !state.paused && !manual && !(TP.open && TP.held)) { acc += dt * simRate * (TP.open ? TP.rate : 1) * (TIMES[GH.time] || 1); let n = 0; while (acc >= STEP && n < 6) { simStep(); acc -= STEP; n++; } if (n === 6) acc = 0; }
+    if (simulating && !state.paused && !manual && !(JUMP && JUMP.wait) && !(TP.open && TP.held)) { acc += dt * simRate * (TP.open ? TP.rate : 1) * (TIMES[GH.time] || 1); let n = 0; while (acc >= STEP && n < 6) { simStep(); acc -= STEP; n++; } if (n === 6) acc = 0; }
     // draw between the last two ticks, so motion is smooth on a display faster than the 60 Hz sim
     const alpha = clamp(acc / STEP, 0, 1); setArcAlpha(alpha);
     for (const m of world.soldiers) { if (!m.ppos || m.ppos.distanceToSquared(m.pos) > 9) { m.rpos = null; continue; } (m.rpos || (m.rpos = V3())).lerpVectors(m.ppos, m.pos, alpha); }
@@ -2599,7 +2604,7 @@ function spectateOwn(on) {
 // a battle of your own in a room with gravity: weightless rooms, a room on a server and the title's battle are never tuned
 function tuneOk() { return !!world && world.gravity > 0 && !state.online && !state.attract; }
 // a battle of your own, with gravity or without: the tucked legs' shield is tuned in both (tune.js WEIGHTLESS_CARDS). A lesson is not one (tune.js ownBattle)
-function tuneOwn() { return !!world && ownBattle(state); }
+function tuneOwn() { return !!world && !LAB_ASKS && ownBattle(state); } // (not in the lab's: its replay has the rules' own numbers)
 // (while the last freeze is shown again the battle's own world is put by: it is still the battle)
 const sbxWorld = () => LK.real || world, sbxOn = () => !!SBX.scene && !!sbxWorld() && sbxWorld().sandbox && !state.online;
 const TP = makeTuner({ world: () => world, gore: () => { setGore(SET.gore); syncSettingsUI(); }, ok: tuneOk, own: tuneOwn, panel: tuneOwn, watching: () => state.watching, watch: spectateOwn, next: d => cycleFollow(d), free: () => toggleFree(), freeOn: () => !!V.free,
@@ -2629,7 +2634,7 @@ function enterScene(scene, soon = true) {
 function loadScene(id) { const sc = typeof id === 'string' ? SCENE[id] : id; if (!sc || state.online) return; if (state.watching) spectateOwn(false); enterScene(sc); }
 // Restart on the spot: a staged battle from its scene; any other battle of your own built again with the same settings. Never online
 function restartOnSpot() {
-  if (state.online || state.attract || !world) return; if (state.watching) spectateOwn(false);
+  if (state.online || state.attract || !world) return; if (JUMP) { state.paused = false; state.mode = 'play'; showOnly(null); JUMP.again(world); return; } if (state.watching) spectateOwn(false);
   if (sbxOn()) { enterScene(SBX.scene); lockMouse(); return; }
   if (!SBX.last) return; const { n, opts } = SBX.last; startBattle(n, opts); skipIntro(); lockMouse();
 }
@@ -2649,10 +2654,10 @@ function togglePause(force) {
   state.paused = force === undefined ? !state.paused : force; releaseTouch();
   state.mode = state.paused ? 'pause' : 'play'; P.charge = null; P.bladeHold = null; keys.clear(); tuckUp(); P.lineAim = null; P.markS = null; // the rope's mark is looked up afresh on resume
   { const eye = document.querySelector('#pause .eyebrow'), w = state.watching; eye.textContent = w ? WORDS.pause.eyebrowWatching : WORDS.pause.eyebrow; eye.hidden = !eye.textContent; document.querySelector('#pause h2').textContent = w ? WORDS.pause.headingWatching : WORDS.pause.heading; }
-  pauseWatch(); $('pauseTell').hidden = !tellOn() || state.watching; $('quitBtn').textContent = state.watching || state.online ? WORDS.pause.leaveRoom : WORDS.pause.leave;
+  pauseWatch(); $('pauseTell').hidden = !tellOn() || state.watching; $('restartBtn').textContent = JUMP ? WORDS.jump.again : WORDS.pause.restart; $('quitBtn').textContent = JUMP ? WORDS.jump.leave : state.watching || state.online ? WORDS.pause.leaveRoom : WORDS.pause.leave;
   $('pauseGiants').hidden = !(state.giantsGame && GI.shown); // the giants' menu, once it has been seen
   $('restartBtn').hidden = state.online || (state.watching && seatWas == null); // restart: a battle of your own only
-  $('pauseLine').textContent = state.watching ? say(WORDS.pause.watching, {}, isTouch ? 'touch' : 'key') : state.online ? WORDS.pause.online : WORDS.pause.alone;
+  $('pauseLine').textContent = JUMP ? WORDS.jump.paused : state.watching ? say(WORDS.pause.watching, {}, isTouch ? 'touch' : 'key') : state.online ? WORDS.pause.online : WORDS.pause.alone;
   // a pause that did not come from Esc (gamepad Start, a lost tab) must still free the mouse, or Resume cannot be clicked
   if (state.paused && document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) { } }
   showOnly(state.paused ? 'pause' : null);
@@ -2709,7 +2714,7 @@ $('helpClose').addEventListener('click', () => { Audio.click(); closeHelp(); });
 $('newsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openNews(); });
 $('newsClose').addEventListener('click', () => { Audio.click(); closeNews(); });
 $('resumeBtn').addEventListener('click', () => { togglePause(false); lockMouse(); });
-$('quitBtn').addEventListener('click', () => { Audio.click(); if (state.watching) backToLobby(); else toTitle(); });
+$('quitBtn').addEventListener('click', () => { Audio.click(); if (JUMP) { JUMP.leave(world); return; } if (state.watching) backToLobby(); else toTitle(); });
 $('pause').addEventListener('click', e => { if (state.watching && e.target === $('pause')) togglePause(false); });
 $('watchFree').addEventListener('click', e => { toggleFree(); e.target.blur(); });
 $('watchPlayers').addEventListener('click', e => { toggleWatchList(); e.target.blur(); });
@@ -3242,7 +3247,7 @@ if (location.protocol.startsWith('http')) probeServer(null).then(info => { MP.he
 // (the first title of a visit opens on the showreel; every later one on the ordinary battle. Not under a watch link: that visitor is on the way into somebody's room, and a clip stepped to its start
 // behind the Multiplayer screen only kept a slow phone from connecting)
 const WATCH_LINK = new URLSearchParams(location.search).get('watch');
-renderPlayLine(); showOnly('title'); reelBegin(); state.mode = 'title'; bootPaint();
+renderPlayLine(); showOnly('title'); if (LAB_ASKS) startBattle(0, { attract: true }); else reelBegin(); state.mode = 'title'; bootPaint();
 requestAnimationFrame(frame);
 // (a clip being filmed is given up when the page is hidden: no pictures are drawn there while the recorder runs on, and the file would hold one picture for as long as the player was away)
 window.addEventListener('visibilitychange', () => { Audio.pageShown(); if (document.hidden) releaseTouch(); if (document.hidden && CLIP.rec && LK.play) { CLIP.cut = true; lkDone(false); } if (document.hidden && state.mode === 'play' && !state.watching) togglePause(true); });
@@ -3280,7 +3285,7 @@ window.__holdthat = {
   wrist: wristHook, // the watch: face, menu, lost (notes not sent yet), busy, can() it be used now, open(a menu), close(), say(lines), menuFor (what a short press opens)
   sandbox: { load: loadScene, scenes: SCENES.map(s => s.id), recording: sceneRecording, get on() { return sbxOn(); }, get scene() { return SBX.scene ? SBX.scene.id : null; } },
   follow(id) { const s = world && world.soldiers[id]; if (s) follow(s); }, cycleFollow, toggleFree, // the watching camera's own moves
-  step(n = 1) { for (let i = 0; i < n; i++) simStep(); },
+  step(n = 1) { for (let i = 0; i < n; i++) simStep(); }, get jump() { return JUMP; },
   // the last freeze's replay (lastkill.js): skipReplay() ends the one that is playing (true if one was), watchReplay() plays it from the end screen, saveClip() presses Save the clip;
   // replay reads it: playing, plan (from, hit, to in ticks, seconds, final, the kill, the shots), tick, kind/on/look (the shot the camera is on), snaps and events kept, bytes the snapshots take,
   // cost (ms the record took over n calls, and the worst), canSave (the file type, or null), clip (the file made: size, type, name), note
@@ -3297,5 +3302,9 @@ window.__holdthat = {
 // a link that names a scene opens it, with the tuning numbers it names: #sandbox=forest&g=14, as the tuning panel's Copy link gives it
 // (after the title's first frames: a room built before the first picture is drawn compiles its instanced materials wrong)
 { const q = new URLSearchParams(location.hash.slice(1)), id = q.get('sandbox'); if (id && Object.hasOwn(SCENE, id)) requestAnimationFrame(() => requestAnimationFrame(() => { loadScene(id); const k = readKnobs(x => q.get(x)); if (Object.keys(k).length) TP.set({ ...TP.vals, ...k }); })); }
+// the Bot Lab's Jump in, once the first pictures are drawn (as above): the battle up to its second, you in the body, looking where he looked, and time standing still until you do something
+if (LAB_ASKS) { JUMP = makeJump(LAB_ASKS, { words: WORDS.jump, device: () => isTouch ? 'touch' : input.pad ? 'pad' : 'key', playing: () => state.mode === 'play' && !state.paused, looking: () => !!document.pointerLockElement || P.dragLook,
+  enter(w) { const s = w.pilots[0].soldier; startBattle(w.battle, { world: w, noIntro: true }); skipIntro(); onTakeover(s); if (isActive(s)) quatFromUpFwdCam(P.bodyQ, s.up, s.aim); lockMouse(); } });
+  const when = () => { if (bootDrawn && titleFrames >= 2) JUMP.build(); else requestAnimationFrame(when); }; when(); }
 // the test room (tryroom.js, mise run try): only its own build has it
 if (import.meta.env.VITE_TRY) import('./tryroom.js').then(m => m.startTryRoom({ b: window.__holdthat, frames: FR, hz: () => screenHz(0), lockMouse, isTouch, say: t => log(t, 'gold') }));

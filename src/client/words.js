@@ -194,6 +194,12 @@ export const WORDS = {
     alone: 'The battle waits for you.',
     restart: 'Restart',
   },
+  // jumped in from the Bot Lab (jumpin.js). name: whose body, clock: the second of the battle
+  jump: {
+    build: ({ name = '', clock = '0:00' } = {}) => `${name} at ${clock}`, you: ({ name = '', clock = '0:00' } = {}) => `You are ${name} at ${clock}`,
+    wait: d => d === 'touch' ? 'Time stands still. Touch anything to start it' : 'Time stands still. Look round, then move or shoot to start it', back: d => d === 'touch' ? 'Menu: back to the lab' : `${FIXED.pause}: back to the lab`,
+    again: 'Again from that second', leave: 'Back to the lab', paused: 'What you played so far is kept in the lab as a timeline.',
+  },
   // Tell us (F5, or the pause's button): a player reports a bug or an idea. With a server behind the page it is sent; in the desktop game it is saved as a file they pass on
   // the watch on your wrist (wristdraw.js): a face is one or two short lines
   watch: {
