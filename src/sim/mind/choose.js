@@ -1,7 +1,7 @@
 // How the new mind chooses (createWorld's minds, mind: 'new'): every option gets a score, those far below the best are dropped, and the dice pick among the rest by weight. So it never does something silly, and it is not the same every time
 import { rand } from '../ctx.js';
 
-export const thinksNew = s => s.army.mind === 'new';
+export const thinksNew = s => s.army.mind !== 'old'; // ('squad' is the new mind whose squads also work together: commander.js TEAM)
 // options: [[score, thing]...]. keep: how close to the best an option has to be to stand a chance. The dice are whoever's turn it is: a soldier's own, or his commander's (commander.js)
 export function choose(options, keep = 0.85) {
   let top = 0; for (const o of options) if (o[0] > top) top = o[0]; if (!(top > 0)) return null;

@@ -3,6 +3,10 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.42.0', date: '2026-12-17', items: [
+    'The Bot Lab has a third kind of bots to try, the Squad mind: one squad crosses while another covers it, a squad with few left falls back to a stronger one, and they come at you from two sides.',
+    'They are as strong as the new bots, not stronger, so the game itself keeps the bots it has. Watch them, jump in among them, and tell us which you would rather fight.',
+  ] },
   { v: '0.41.0', date: '2026-12-17', items: [
     'The ghost works on a phone and on a pad. Push the stick once you are out, and the buttons become his: Take, Freeze, Enter, Stop time, Back.',
     'On a phone and a pad, Fire takes hold of the one you look at. It used to jump into his body instead.',

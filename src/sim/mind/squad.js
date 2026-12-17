@@ -44,13 +44,13 @@ export function chooseTarget(s) {
 const STARS = { stand: 24, width: 26, trip: 55, taken: 0.25, beside: 0.8, besideIn: 14, hot: 0.35, hotIn: 12, flank: 0.6, keep: 0.8  };
 const _to = V3(), _o = V3(), _n = V3();
 // held: the stars our others have or go to. foes: the enemies seen lately. stand: how far from `aim` is best
-export function starWorth(st, from, aim, held, foes, stand = STARS.stand) {
+export function starWorth(st, from, aim, held, foes, stand = STARS.stand, flank = STARS.flank) {
   let v = fit(st.c.distanceTo(aim), stand, STARS.width) * fit(st.c.distanceTo(from), 0, STARS.trip), apart = 1; _to.subVectors(st.c, aim).normalize();
   for (const o of held) { if (o === st) { v *= STARS.taken; continue; } if (o.c.distanceToSquared(st.c) < sq(STARS.besideIn)) v *= STARS.beside; apart = Math.min(apart, (1 - _o.subVectors(o.c, aim).normalize().dot(_to)) / 2); }
   let hot = 0; for (const e of foes) if (e.pos.distanceToSquared(st.c) < sq(STARS.hotIn)) hot++;
-  return v * (1 + STARS.flank * (held.length ? apart : 0)) / (1 + STARS.hot * hot);
+  return v * (1 + flank * (held.length ? apart : 0)) / (1 + STARS.hot * hot);
 }
-export const chooseStar = (stars, from, aim, held, foes, stand) => choose(stars.map(st => [starWorth(st, from, aim, held, foes, stand), st]), STARS.keep);
+export const chooseStar = (stars, from, aim, held, foes, stand, flank) => choose(stars.map(st => [starWorth(st, from, aim, held, foes, stand, flank), st]), STARS.keep);
 
 /* ---- which place on it ---- */
 // see: what a place is worth with 0, 1, 2... of the enemies seen lately in its sight: one or two to shoot at, not a whole army looking back. mine: where it already is, so it does not shuffle. mate: a teammate has it
