@@ -1468,3 +1468,11 @@ body.norings #handcue .ring,body.norings #handcue::before,body.norings #handcue:
 /* the raised watch's dial, laid over the one on the arm (render.js dialOnGlass) */
 #wristdial{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:9}
 #wristdial canvas{position:absolute;left:0;top:0;transform-origin:0 0;border-radius:50%;will-change:transform}
+
+/* the ghost: whom he has under his crosshair, what his keys do, how fast time runs */
+#ghostbar{position:absolute;left:50%;top:calc(50% + 34px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;pointer-events:none;color:var(--text)}
+#ghostbar[hidden]{display:none}#ghostbar b{font-size:20px;line-height:1.15;min-height:1.15em;text-shadow:0 1px 3px #000}#ghostbar b.ours{color:var(--ours)}#ghostbar b.enemy{color:var(--enemy)}
+#ghostbar span{font-size:var(--fs-small);background:var(--glass-80);padding:3px 10px;max-width:92vw}#ghostbar span:empty,#ghostbar i:empty{display:none}
+#ghostbar i{font-style:normal;font-weight:700;background:var(--glass-80);padding:3px 10px}
+body.ghost canvas#c,body.ghost #game{filter:saturate(.72) contrast(1.04)}
+body.ghost #suit,body.ghost #rounds,body.ghost #wstrip,body.ghost #frozenbanner,body.ghost #strikecue{display:none!important}
