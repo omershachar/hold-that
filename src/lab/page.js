@@ -24,7 +24,7 @@ export function mountLab(root, start = {}) {
   const levels = sim.DIFF.map((d, i) => [String(i), d.name]), styles = Object.entries(STYLE).map(([k, v]) => [k, v[0]]);
   root.classList.add('lab');
   root.innerHTML = `
-  <form class="setup">
+  <form class="setup">${start.home ? `<a class="home" href="${start.home}">Back to the game</a>` : ''}
     <label>Battle<select name="battle">${opts(BATTLES, start.battle ?? '0')}</select></label>
     <label>Room<select name="map">${opts(Object.entries(sim.MAPS), start.map ?? 'sphere')}</select></label>
     <div class="side s0" role="group" aria-label="Teal side"><b>Teal side</b><span><select name="level0" aria-label="Teal level">${opts(levels, '1')}</select><select name="style0" aria-label="Teal style">${opts(styles, 'line')}</select><select name="mind0" aria-label="Teal mind">${opts(MINDS, start.mind0 ?? 'new')}</select></span></div>
