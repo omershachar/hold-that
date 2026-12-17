@@ -3,6 +3,16 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 export const NEWS = [
+  { v: '0.39.0', date: '2026-12-17', items: [
+    'Out of the fight? Leave your body and fly. Press any move key and you are a ghost, as fast as you like, through the whole room.',
+    'A ghost has hands: hold the click to take anyone from afar, swing and let go to throw them. Right click freezes or thaws them.',
+    'A ghost can enter any body, friend or enemy, and play on as him. Stop time, slow it down or speed it up while you are out. In a room with friends you only fly.',
+    'The Bot Lab: watch bots fight bots from outside, stop, step back, and click anyone to read what he is doing and why. Add /lab.html to the address of the game.',
+    'Jump in: pick a soldier in the Bot Lab and the game opens at that very second, in his body, with his weapons. Time waits until you move.',
+    'Every time you jump in is kept as a timeline under the first battle. Compare them, or jump in again from any second, as anyone.',
+    'In the Bot Lab two kinds of bots can fight each other: the ones you know, and new ones that choose their targets and their stars together.',
+    'Knees up is a shield, not a spring: no push while your knees are up. With frozen legs your hands still let go of any surface.',
+  ] },
   { v: '0.38.1', date: '2026-12-16', items: [
     'Changing a magazine looks right: your hand takes the old one down, brings the new one up and pushes it home. It used to jump about the gun, and vanish.',
   ] },
