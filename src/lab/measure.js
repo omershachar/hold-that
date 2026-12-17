@@ -25,8 +25,8 @@ export function measureSide(rec, side, from = 0, to = Infinity) {
     if (foes.length >= 3) { aim += n; for (const x of c.values()) wasted += Math.max(0, x - CROWD); } }
   let h = 0; for (const x of stars.values()) h -= (x / starN) * Math.log(x / starN);
   const shots = rec.shots.filter(s => s.t >= from && s.t <= to && rec.who[s.by]?.side === side), hits = shots.filter(s => s.hit >= 0 && rec.who[s.hit]?.side !== side).length;
-  const last = rec.i[rec.frames - 1]; let odd = 0, pushes = 0; for (const s of ids) { odd += last[s * I + 5]; pushes += rec.w.soldiers[s].pushes; }
-  return { onOne: avg(onOne), wasted: aim ? wasted / aim : NaN, idle: alive ? idle / alive : NaN, near: mid(near), foe: mid(foe), width: avg(width), stars: starN ? Math.exp(h) : 0, chance: pushes ? odd / pushes : 0, pushes,
+  const last = rec.i[rec.frames - 1]; let odd = 0, pushes = 0, looks = 0, noWay = 0; for (const s of ids) { const a = rec.w.soldiers[s].ai; odd += last[s * I + 5]; pushes += rec.w.soldiers[s].pushes; looks += a.looks || 0; noWay += a.noWay || 0; }
+  return { onOne: avg(onOne), wasted: aim ? wasted / aim : NaN, idle: alive ? idle / alive : NaN, near: mid(near), foe: mid(foe), width: avg(width), stars: starN ? Math.exp(h) : 0, chance: pushes ? odd / pushes : 0, noWay: looks ? noWay / looks : 0, pushes,
     shots: shots.length, hits, outs: rec.outs.filter(o => rec.who[o.id].side !== side && o.t >= from && o.t <= to).length, why: [...why].sort((a, b) => b[1] - a[1]).map(([c, n]) => [c, n / alive]) };
 }
 // the first stars each squad of an army was sent to: [squad] -> '12>7'
@@ -37,7 +37,7 @@ export function openings(rec, army) {
 }
 // many battles of one setup. Openings: of all the battles, how many different ones each squad had, the average squad (1 = always the same)
 export function measureMany(recs) {
-  const sides = [0, 1].map(side => { const m = recs.map(r => measureSide(r, side)), o = { }; for (const k of ['onOne', 'wasted', 'idle', 'near', 'foe', 'width', 'stars', 'chance', 'shots', 'hits', 'outs']) o[k] = avg(m.map(x => x[k]).filter(Number.isFinite));
+  const sides = [0, 1].map(side => { const m = recs.map(r => measureSide(r, side)), o = { }; for (const k of ['onOne', 'wasted', 'idle', 'near', 'foe', 'width', 'stars', 'chance', 'noWay', 'shots', 'hits', 'outs']) o[k] = avg(m.map(x => x[k]).filter(Number.isFinite));
     const why = new Map(); for (const x of m) for (const [c, n] of x.why) why.set(c, (why.get(c) || 0) + n / m.length); o.why = [...why].sort((a, b) => b[1] - a[1]);
     const ai = recs[0].armies.map((a, i) => (a.side === side ? i : -1)).filter(i => i >= 0), per = []; for (const i of ai) { const all = recs.map(r => openings(r, i)); for (const t of Object.keys(all[0])) per.push(new Set(all.map(x => x[t])).size); }
     o.openings = per.length ? avg(per) : NaN; return o; });
@@ -56,6 +56,7 @@ export const ROWS = [
   ['width', 'Width of the side', 'm', 'How far they spread across the room, in metres'],
   ['foe', 'Nearest enemy', 'm', 'Metres, the middle value'],
   ['chance', 'Jumps by chance', 'pc1', 'Pushes in a random direction, of all pushes'],
+  ['noWay', 'Found no way', 'pc1', 'Of all looks for a way round a star, those that found none and steered at random'],
   ['openings', 'Different openings', 'n1', 'Over all battles, the average squad. 1 means always the same'],
   ['shots', 'Shots', 'n0', 'A battle'],
   ['hits', 'Hits', 'n0', 'A battle'],
