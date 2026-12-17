@@ -5,9 +5,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { createWorld, step, stateHash, ARENAS, MAPS, DEV_MAPS, BOX_MAPS, GATE_Z } from '../src/sim/index.js';
 import { boxTriangles, facts, isFair, gatesClear, wayThrough, loadGltf, modelTriangles, makeGrid, voxelize, voxelizeBoxes, fillInterior, clearGates, mirrorPoint, mergeBoxes, FORECOURT } from '../tools/arena-lib.mjs';
 
+const TOOL = fileURLToPath(new URL('../tools/arena-from-glb.mjs', import.meta.url)); // (a URL's pathname is no path on Windows)
 const ids = Object.keys(ARENAS), roomOf = a => ({ h: a.h, hx: a.hx, hy: a.hy });
 const outside = (p, st) => st.s ? (Math.abs(p.x - st.c.x) + Math.abs(p.y - st.c.y) + Math.abs(p.z - st.c.z) - st.s) / Math.sqrt(3) : Math.max(Math.abs(p.x - st.c.x) - st.h.x, Math.abs(p.y - st.c.y) - st.h.y, Math.abs(p.z - st.c.z) - st.h.z); // (an octahedron by its faces' planes, a box by its sides)
 const buried = w => w.soldiers.filter(s => !s.dormant && w.stars.some(st => outside(s.pos, st) < 0));
@@ -64,7 +66,7 @@ test('a wall across the room has no way through, and a gap in it has', () => {
 });
 test('the tool refuses a recipe that closes the room, and says so', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arena-')), f = path.join(dir, 'closed.json'); fs.writeFileSync(f, JSON.stringify({ id: 'closed', name: 'Closed', room: { h: 40, hx: 40, hy: 40 }, cell: 4, items: [{ box: [0, 0, 20, 80, 80, 8] }] }));
-  assert.throws(() => execFileSync('node', [new URL('../tools/arena-from-glb.mjs', import.meta.url).pathname, f, '--dry'], { stdio: 'pipe' }), e => /no way from gate to gate/.test(String(e.stderr)));
+  assert.throws(() => execFileSync('node', [TOOL, f, '--dry'], { stdio: 'pipe' }), e => /no way from gate to gate/.test(String(e.stderr)));
   const ok = path.join(dir, 'open.json'); fs.writeFileSync(ok, JSON.stringify({ id: 'open', name: 'Open', room: { h: 40, hx: 40, hy: 40 }, cell: 4, items: [{ box: [20, 10, 20, 16, 16, 16] }] }));
-  assert.match(execFileSync('node', [new URL('../tools/arena-from-glb.mjs', import.meta.url).pathname, ok, '--dry']).toString(), /dry run: nothing written \(2 boxes\)/);
+  assert.match(execFileSync('node', [TOOL, ok, '--dry']).toString(), /dry run: nothing written \(2 boxes\)/);
 });

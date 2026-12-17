@@ -1,8 +1,8 @@
 // Jump in: the game opened by the Bot Lab (src/lab/page.js), in a frame over it, at one second of a battle of bots and in one soldier's body. The lab leaves what it wants in its own window (`__labJump`: line, name,
-// clock, cover(): there is something to see, ready(), keep(line), done(line)); this builds the battle up to there, hands it to the game, keeps every command (src/lab/timeline.js) and gives the timeline back. With no lab round it, there is none of this
-import { createWorld, step, drainEvents, emptyCommand, jumpIn, jumpOut, setCommand, stateHash } from '../sim/index.js';
+// clock, view: where a ghost starts and how he looks, cover(): there is something to see, ready(), keep(line), done(line)); this builds the battle up to there, hands it to the game, keeps every command (src/lab/timeline.js) and gives the timeline back. With no lab round it, there is none of this
+import { createWorld, step, drainEvents, emptyCommand, jumpIn, jumpOut, applyOps, setCommand, stateHash } from '../sim/index.js';
 import { playLine, keepLine, shorten, branch } from '../lab/timeline.js';
-const sim = { jumpIn, jumpOut, setCommand, emptyCommand, stateHash };
+const sim = { jumpIn, jumpOut, applyOps, setCommand, emptyCommand, stateHash };
 
 export function labAsks() { try { return (location.hash === '#jump' && window.parent !== window && window.parent.__labJump) || null; } catch { return null; } }
 
@@ -16,6 +16,7 @@ export function makeJump(ask, host) {
   J.build = () => {
     const line = J.n++ ? branch(ask.line, tick, id) : ask.line, past = { ...ask.line, acts: ask.line.acts.slice(0, -1) }, w = createWorld({ pilots: 0, ...line.cfg, own: true }), feed = playLine(sim, past); J.busy = true; J.wait = true; cover.hidden = false; bar.hidden = true; put(W.build(ask), 0);
     const go = () => { const t0 = performance.now(); while (w.tick < tick && performance.now() - t0 < 60) { feed(w); step(w); if (w.events.length > 500) drainEvents(w); } cover.querySelector('u').style.width = (w.tick / Math.max(1, tick) * 100).toFixed(1) + '%'; if (w.tick < tick) { setTimeout(go); return; }
+      feed.hands(w); // (done by hand on the very tick he comes in)
       drainEvents(w); if (!jumpIn(w, id)) { ask.done(null); return; } J.line = line; J.K = keepLine(sim, line); J.start = w.tick; J.busy = false; host.enter(w); cover.hidden = true; J.say(); ask.ready(); };
     setTimeout(go);
   };
