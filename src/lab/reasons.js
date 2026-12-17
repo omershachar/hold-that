@@ -50,6 +50,13 @@ export const REASONS = {
   'toward-their-gate': ['Toward their gate', 'Nobody has been seen for 8 seconds, so it moves on their gate.'],
   'toward-seen': ['Toward the enemy seen', 'Going to a star near where enemies were last seen.'],
   'hold': ['Holding its star', 'Told at the start to hold, and only shifts if enemies come near.'],
+  // the new mind
+  'best-shot': ['Best shot', 'Near, in sight, and not already taken by its teammates.'],
+  'with-others': ['Helping a teammate', 'One or two teammates are on this enemy already. Together they finish the job.'],
+  'duck': ['Behind the star', 'Its gun is not ready and somebody sees it, so it goes round the star and comes back for the shot.'],
+  'charge': ['Charging', 'A charge is good now: the enemy has no weapon, looks away, or is busy with a teammate.'],
+  'star-for-the-side': ['To a better star', 'A gun\'s distance from the enemy, not taken by a teammate, and from another side than theirs.'],
+  'fighting-here': ['Fighting from here', 'Enough of the squad has someone to shoot at, so it stays behind its star for now.'],
 };
 export const CODES = Object.keys(REASONS);
 const at = new Map(CODES.map((c, i) => [c, i]));

@@ -114,7 +114,7 @@ export function makeSoldier(w, army, toon, idx) {
 export function makeArmy(w, def, id, side, commander) {
   const a = { id, side, commander, name: def.name, short: def.short || def.name.replace(' Army', ''), color: def.color, soldiers: [], toons: [[], [], [], [], []],
     accuracy: def.accuracy || 0.6, reaction: def.reaction || 0.8, doctrine: def.doctrine || 'cover', preset: def.preset, inert: def.preset === 'dummy' || def.preset === 'targets',
-    orders: null, lead: null, mopUp: null, level: (w.minds && w.minds[side] && DIFF[w.minds[side].level]) || null,
+    orders: null, lead: null, mopUp: null, level: (w.minds && w.minds[side] && DIFF[w.minds[side].level]) || null, mind: (w.minds && w.minds[side] && MINDS.includes(w.minds[side].mind) && w.minds[side].mind) || MINDS[0],
     cmd: { t: 0, intel: V3(), intelN: 0, intelT: -99, guardsOut: false, guardsLogT: -99, toons: [{}, {}, {}, {}, {}] } };
   w.armies.push(a); return a;
 }
@@ -132,7 +132,7 @@ export const newStats = () => ({ snags: 0, ropeCuts: 0, slams: 0, lines: 0, whip
   cuts: 0, throws: 0, bladeHits: 0, catches: 0, blocks: 0, parries: 0, carried: 0, captures: 0, returns: 0, revives: 0, drifters: 0, giants: 0 });
 
 // the army a side's humans command (the first human-commanded army on that side)
-const MIND_PRESETS = ['gate', 'setup'], MIND_DOCTRINES = ['line', 'cover'];
+const MIND_PRESETS = ['gate', 'setup'], MIND_DOCTRINES = ['line', 'cover'], MINDS = ['old', 'new'];
 const LED_ARMY = { accuracy: 0.6, reaction: 0.8, preset: 'gate', doctrine: 'line' }; // (the first drill's army: battles.BATTLES[0])
 export const humanArmy = (w, side) => w.armies.find(a => a.side === side && a.commander === 'human') || null;
 
@@ -174,7 +174,8 @@ function deploy(w, a, ai, n, training) {
 // guns: a sandbox world only: machine guns of its own, [{ pos: [x, y, z], up: [x, y, z] }], in any room.
 // sandbox: true makes a battle of your own that the command's `sbx` changes (sandbox.js). A page's alone: a room server never passes it
 // own: true is any other battle of your own, played as it is, whose player may still change it the same way from his watch (freeze everyone, a bot more, no clock): w.own. A page's alone too
-// minds: [side 0, side 1], each { level: 0..2, preset: 'gate' | 'setup', doctrine: 'line' | 'cover' } or null: that side's own level (its skill, not the other's handicap) and, in a drill, how its commander fights.
+// minds: [side 0, side 1], each { level: 0..2, preset: 'gate' | 'setup', doctrine: 'line' | 'cover', mind: 'old' | 'new' } or null: that side's own level (its skill, not the other's handicap) and, in a drill, how its commander fights.
+// mind: how its bots choose: 'old' each for himself, the nearest first; 'new' by scores and as a squad (mind/squad.js).
 // In a drill with no pilot a mind for side 0 also gives it a commander, so bots fight bots. Unset: every battle is as it was
 // targets: the Command Range only (battle 'command'): how many target suits stand in it, 1 to COMMAND_RANGE.most (COMMAND_RANGE.targets when unset)
 export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, swing = false, gravity, giants = true, ambush = false, sandbox = false, own = false, star = false, botRespawn, grenades, mines, guns, ammo, targets, minds } = {}) {

@@ -9,6 +9,7 @@ import { shortOf, longOf } from './reasons.js';
 
 const BATTLES = [['0', 'Drill 1, both armies at their gates'], ['1', 'Drill 2, the pink army is on the stars first'], ['2', 'Drill 3, forty against eighty'], ['tdm', 'Team fight, 4 on 4'], ['ctf', 'Capture the flag, 4 on 4'], ['duel', 'Duel']];
 const STYLE = { own: ['As the drill has it', null], line: ['Attacks in lines', { preset: 'gate', doctrine: 'line' }], crawl: ['Moves star to star', { preset: 'gate', doctrine: 'cover' }], hold: ['Holds the stars', { preset: 'setup', doctrine: 'cover' }] };
+const MINDS = [['new', 'New mind'], ['old', 'Old mind']];
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const opts = (list, on) => list.map(([v, t]) => `<option value="${v}"${v === on ? ' selected' : ''}>${t}</option>`).join('');
 const clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -21,8 +22,8 @@ export function mountLab(root, start = {}) {
   <form class="setup">
     <label>Battle<select name="battle">${opts(BATTLES, start.battle ?? '0')}</select></label>
     <label>Room<select name="map">${opts([...Object.entries(sim.MAPS), ...Object.keys(sim.ARENAS).map(id => [id, sim.ARENAS[id].name + ' (arena, not offered yet)'])], start.map ?? 'sphere')}</select></label>
-    <div class="side s0" role="group" aria-label="Teal side"><b>Teal side</b><span><select name="level0" aria-label="Teal level">${opts(levels, '1')}</select><select name="style0" aria-label="Teal style">${opts(styles, 'line')}</select></span></div>
-    <div class="side s1" role="group" aria-label="Pink side"><b>Pink side</b><span><select name="level1" aria-label="Pink level">${opts(levels, '1')}</select><select name="style1" aria-label="Pink style">${opts(styles, 'own')}</select></span></div>
+    <div class="side s0" role="group" aria-label="Teal side"><b>Teal side</b><span><select name="level0" aria-label="Teal level">${opts(levels, '1')}</select><select name="style0" aria-label="Teal style">${opts(styles, 'line')}</select><select name="mind0" aria-label="Teal mind">${opts(MINDS, start.mind0 ?? 'new')}</select></span></div>
+    <div class="side s1" role="group" aria-label="Pink side"><b>Pink side</b><span><select name="level1" aria-label="Pink level">${opts(levels, '1')}</select><select name="style1" aria-label="Pink style">${opts(styles, 'own')}</select><select name="mind1" aria-label="Pink mind">${opts(MINDS, start.mind1 ?? 'old')}</select></span></div>
     <label>Battle number<input name="seed" type="number" min="1" max="999999" value="${start.seed ?? 500}"></label>
     <button class="go" type="submit">Run it</button><button type="button" data-do="another">Another one</button>
   </form>
@@ -65,7 +66,7 @@ export function mountLab(root, start = {}) {
 
   /* ---- a battle ---- */
   function run() {
-    const v = Object.fromEntries(new FormData(form)), drill = /^\d$/.test(v.battle), mind = i => ({ level: +v['level' + i], ...(drill && STYLE[v['style' + i]][1]) });
+    const v = Object.fromEntries(new FormData(form)), drill = /^\d$/.test(v.battle), mind = i => ({ level: +v['level' + i], mind: v['mind' + i], ...(drill && STYLE[v['style' + i]][1]) });
     rec = newRecording(sim, { battle: drill ? +v.battle : v.battle, map: v.map, seed: Math.max(1, v.seed | 0), minds: [mind(0), mind(1)] }, { most: drill ? 300 : 240 });
     for (const i of [0, 1]) form.elements['style' + i].disabled = !drill;
     want = null; t = 0; playing = true; pick = -1; whoKey = squadKey = ''; numsAt = -9; build(); size(); say();

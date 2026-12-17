@@ -10,13 +10,15 @@ import { because, enemyList, nearestFoe } from './sense.js';
 import { holdStar, coverPointForStar, fortPoint } from './places.js';
 import { _tg, _tv, _tn, _v } from './scratch.js';
 import { RUSH, FLOW } from './steer.js';
+import { thinksNew } from './choose.js';
+import { chooseSpot, chooseStar, duckSpot } from './squad.js';
 
 const LOOT_SEEK = 14, LOOT_SEEK_DRILL = 5; // how far a bot with no blade will go out of its way for a frozen body's; in a drill it has orders to keep
 export function aiArmyGoal(s) {
   if (s.ai.lockLead) return because(s, 'join-block') && { goal: s.ai.lockLead.pos.clone(), arrive: 3 }; // gathering on the block's leader
   if ((s.ai.lockHold || 0) > W.time) return because(s, 'lead-block') && { goal: s.pos.clone(), arrive: 99 }; // and the leader stays put for them
   const st = s.ai.star, foeZ = enemyGateZ(s.army.side), f = Math.sign(foeZ);
-  if (st) { because(s, 'squad-star'); s.ai.cmd.tuck = false; return { goal: holdStar(s, st, foeZ, s.idx), arrive: 2.2 }; }
+  if (st) { const hide = thinksNew(s) && duckSpot(s, st); if (hide) return because(s, 'duck') && { goal: hide, arrive: 0.8 }; because(s, 'squad-star'); s.ai.cmd.tuck = false; return { goal: (thinksNew(s) && chooseSpot(s, st)) || holdStar(s, st, foeZ, s.idx), arrive: 2.2 }; }
   // no star assigned: drive straight toward the enemy gate wall in a line, which is what a conventional army does
   because(s, 'straight-at-gate'); const k = s.idx; return { goal: V3((k % 4 - 1.5) * 3 + s.toon * 2, ((k >> 2) - 0.5) * 3 + (s.toon - 2) * 4, foeZ - f * (R + 0.5)), arrive: 3 };
 }
@@ -59,7 +61,26 @@ export function arenaGoal(s) {
   if (W.arena === 'survival') return survivorGoal(s);
   return huntGoal(s);
 }
+// the new mind in a fight of a few: it stands and shoots from where it has cover, charges only someone a charge is good against (frozen arms, looking away, or busy with a teammate), and otherwise goes to the star that is best for its side:
+// a gun's distance from the enemy, not far to fly, not a teammate's, and looking at him from another side than they do
+const HUNT = { stand: 20, fight: 30, charge: 34, odds: 0.75, again: 4, away: 0.2, hop: 60, stay: [4, 3]  };
+function newHunt(s) {
+  const a = s.ai, t = a.target; a.cmd.tuck = true;
+  if (t && isActive(t) && s.contact) { const d = t.pos.distanceTo(s.pos);
+    if (W.time > (a.chargeT || 0) && d < HUNT.charge && s.blade && !s.fr.legs) { a.chargeT = W.time + HUNT.again;
+      const open = t.fr.arms || _v.subVectors(s.pos, t.pos).normalize().dot(t.fwd) < HUNT.away || s.army.soldiers.some(m => m !== s && isActive(m) && m.ai.target === t && m.pos.distanceToSquared(t.pos) < d * d * 1.5);
+      if (open && rand() < HUNT.odds) a.rushT = W.time; }
+    if (W.time - (a.rushT ?? -9) < 5 && d < 55) return because(s, 'charge') && { goal: t.pos.clone().addScaledVector(t.vel, d / RUSH.lead), arrive: 0.3 };
+    if (d < HUNT.fight) { const st = s.contact.star, hide = st && duckSpot(s, st); if (hide) return because(s, 'duck') && { goal: hide, arrive: 0.8 }; const p = st && !st.minor && chooseSpot(s, st); return because(s, 'firefight') && { goal: p || s.pos.clone(), arrive: p ? 2.2 : 99 }; } }
+  if (!a.hunt || W.time > a.huntT || s.pos.distanceTo(a.hunt) < (s.absorb ? FLOW.far : 2.6)) {
+    const e = t && isActive(t) ? t : nearestFoe(s); if (!e) return null; const here = s.contact && s.contact.star, held = [], foes = enemyList(s.army).filter(isActive);
+    for (const m of s.army.soldiers) if (m !== s && isActive(m)) { const st = m.ai.huntStar || (m.contact && m.contact.star); if (st) held.push(st); }
+    const st = chooseStar(W.cover.filter(x => x !== here && x.c.distanceTo(s.pos) < HUNT.hop), s.pos, e.pos, held, foes, HUNT.stand) || nearestStar(_v.lerpVectors(s.pos, e.pos, 0.6), x => x !== here);
+    a.huntStar = st; a.hunt = st ? coverPointForStar(st, e.pos.z, s.idx) : e.pos.clone(); a.huntT = W.time + HUNT.stay[0] + rand(HUNT.stay[1]); }
+  because(s, 'star-for-the-side'); return { goal: a.hunt, arrive: 2.4 };
+}
 function huntGoal(s) {
+  if (thinksNew(s)) return newHunt(s);
   const t = s.ai.target; s.ai.cmd.tuck = true;
   if (t && s.contact) {
     const d = t.pos.distanceTo(s.pos);
