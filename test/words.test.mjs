@@ -21,7 +21,7 @@ beforeEach(() => { input.pad = false; input.ps = false; input.touch = false; Obj
 
 test('a saved keymap leaves no two actions on one key', () => {
   const dupes = k => { const v = Object.values(k); return v.filter((c, i) => v.indexOf(c) !== i); };
-  const defaults = Object.fromEntries(ACTIONS.flatMap(([, l]) => l.map(([id, , c]) => [id, c]))), old = { ...defaults, rollL: 'KeyQ', rollR: 'KeyE' }; delete old.lineL; delete old.lineR;
+  const defaults = Object.fromEntries(ACTIONS.flatMap(([, l]) => l.map(([id, , c]) => [id, c]))), old = { ...defaults, rollL: 'KeyQ', rollR: 'KeyE' }; delete old.lineL; delete old.lineR; delete old.ghost;
   const a = settleKeys(old); assert.deepEqual(dupes(a), []); assert.equal(a.lineL, 'KeyQ'); assert.equal(a.lineR, 'KeyE'); assert.equal(a.rollL, 'BracketLeft'); assert.equal(a.rollR, 'BracketRight');
   const moved = settleKeys({ ...old, rollL: 'KeyP', rollR: 'KeyO' }); assert.deepEqual(dupes(moved), []); assert.equal(moved.rollL, 'KeyP', 'a roll somebody moved stays'); assert.equal(moved.lineL, 'KeyQ');
   const taken = settleKeys({ ...old, follow: 'KeyQ', rollL: 'KeyP', rollR: 'BracketLeft' }); assert.deepEqual(dupes(taken), []); assert.equal(taken.follow, 'KeyQ', 'a key somebody chose stays theirs'); assert.ok(taken.lineL && taken.lineL !== 'KeyQ');
