@@ -2760,7 +2760,7 @@ $('helpClose').addEventListener('click', () => { Audio.click(); closeHelp(); });
 $('newsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openNews(); });
 $('newsClose').addEventListener('click', () => { Audio.click(); closeNews(); });
 // the board everybody on this server shares (board.js)
-const board = initBoard({ close: () => { state.mode = 'title'; showOnly('title'); $('boardBtn').focus({ preventScroll: true }); }, sound: () => Audio.click() }); boardHere().then(on => { $('boardBtn').hidden = !on; });
+const board = initBoard({ close: () => { state.mode = 'title'; showOnly('title'); $('boardBtn').focus({ preventScroll: true }); }, sound: () => Audio.click() }); boardHere().then(on => { $('boardBtn').hidden = !on; if (on && location.hash === '#board' && state.mode === 'title') $('boardBtn').click(); }); // (a link that ends in #board opens it at once)
 $('boardBtn').addEventListener('click', () => { Audio.init(); Audio.click(); state.mode = 'board'; showOnly('board'); board.open(); }); $('boardBack').addEventListener('click', () => { Audio.click(); board.back(); });
 $('resumeBtn').addEventListener('click', () => { togglePause(false); lockMouse(); });
 $('quitBtn').addEventListener('click', () => { Audio.click(); if (JUMP) { JUMP.leave(world); return; } if (state.watching) backToLobby(); else toTitle(); });

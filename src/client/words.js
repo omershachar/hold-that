@@ -93,7 +93,7 @@ export const WORDS = {
     },
   },
   // the board everybody shares (board.js). why: what stopped a change, by the server's word for it
-  board: { heading: 'Board', name: 'Your name', back: 'Back', bare: 'Nothing here yet. Press a plus.', areas: { todo: 'To do', doing: 'Doing', done: 'Done' }, addTo: ({ area = '' } = {}) => `A new note in ${area}`, save: 'Keep', cancel: 'Cancel', away: 'Put away', gone: 'Put away.', undo: 'Bring it back', nobody: 'Somebody',
+  board: { heading: 'Board', name: 'Your name', back: 'Back', bare: 'Nothing here yet. Press a plus.', areas: { todo: 'To do', doing: 'Doing', done: 'Done' }, addTo: ({ area = '' } = {}) => `A new note in ${area}`, save: 'Keep', cancel: 'Cancel', away: 'Put away', gone: 'Put away.', undo: 'Bring it back', nobody: 'Somebody', say: 'Answer', sayHere: 'Answer here', says: ({ n = 0 } = {}) => n === 1 ? '1 answer' : `${n} answers`,
     why: { full: 'The board is full. Put something away first.', gone: 'Somebody put that note away.', changed: 'Somebody changed this note while you wrote. Press Keep to use yours.', often: 'Too many changes. Wait a few minutes.', lost: 'No connection. It was not kept.' } },
   news: { open: 'What\'s new', eyebrow: 'The latest versions', heading: 'What\'s new', back: 'Back' },
   // the desktop app only, beside the version on the title: a newer version that is out, the button that fetches it (again: after a fetch that failed), the fetch as it runs, and the version fetched. On a Mac it is only named

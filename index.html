@@ -240,7 +240,7 @@
     <div class="bd-top"><h2 data-w="board.heading">Board</h2><p id="boardNote" role="status"></p><label><span data-w="board.name">Your name</span><input class="field" id="boardName" autocomplete="nickname" spellcheck="false"></label><button class="btn ghost" id="boardBack" data-w="board.back">Back</button></div>
     <p class="bd-bare" data-w="board.bare">Nothing here yet. Press a plus.</p>
     <div id="boardAreas"></div>
-    <form id="boardForm" hidden><textarea class="field" id="boardText" rows="4" aria-label="The note"></textarea><div class="seg" id="boardWhere"></div><div class="bd-do"><button class="btn" type="submit" data-w="board.save">Keep</button><button class="btn ghost" type="button" id="boardCancel" data-w="board.cancel">Cancel</button><button class="btn ghost" type="button" id="boardAway" data-w="board.away">Put away</button></div></form>
+    <form id="boardForm" hidden><div id="boardTalk" hidden><ol id="boardSays"></ol><div class="bd-say"><input class="field" id="boardSay" autocomplete="off" aria-label="Your answer"><button class="btn" type="button" id="boardSayBtn" data-w="board.say">Answer</button></div></div><textarea class="field" id="boardText" rows="4" aria-label="The note"></textarea><div class="seg" id="boardWhere"></div><div class="bd-do"><button class="btn" type="submit" data-w="board.save">Keep</button><button class="btn ghost" type="button" id="boardCancel" data-w="board.cancel">Cancel</button><button class="btn ghost" type="button" id="boardAway" data-w="board.away">Put away</button></div></form>
   </div>
 </div>
 

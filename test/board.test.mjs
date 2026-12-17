@@ -48,3 +48,13 @@ test('a board file that cannot be read is left alone, and the game runs without 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-')); fs.writeFileSync(path.join(dir, 'board.json'), '{"v":3,'); const was = console.error; console.error = () => { }; const h = await host({ dir }); console.error = was; after(() => { h.app.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   assert.equal((await (await fetch(h.info)).json()).board, false); assert.equal((await h.post({ op: 'add', text: 'x', area: 'todo' })).code, 405); assert.equal(fs.readFileSync(path.join(dir, 'board.json'), 'utf8'), '{"v":3,');
 });
+
+test('an answer goes under its note, oldest first, leaves the note as it was for whoever is writing on it, and the server keeps it', async () => {
+  const b = emptyBoard(), n = add(b, 'the hand looks detached'), go = c => applyChange(b, cleanChange(c), { id: 'zzzz', at }), v = b.v;
+  assert.ok(go({ op: 'say', id: n.id, text: ' which\nroom? ', by: 'Helm' }).ok); assert.deepEqual(n.says, [{ text: 'which room?', by: 'Helm', at }]); assert.equal(n.r, 1, 'the note itself has not changed'); assert.equal(b.v, v + 1); assert.ok(go({ op: 'edit', id: n.id, text: 'the left hand', r: 1 }).ok);
+  assert.equal(cleanChange({ op: 'say', id: n.id, text: ' ' }), null); assert.equal(go({ op: 'say', id: 'nope', text: 'x' }).why, 'gone');
+  for (let i = 0; i < BOARD.says + 5; i++) go({ op: 'say', id: n.id, text: 'a' + i, by: 'Dan' }); assert.equal(n.says.length, BOARD.says); assert.equal(n.says.at(-1).text, 'a' + (BOARD.says + 4));
+  const h = await host(); after(() => { h.app.close(); fs.rmSync(h.dir, { recursive: true, force: true }); });
+  const made = await h.post({ op: 'add', text: 'faster ropes', area: 'todo', by: 'Dan' }), said = await h.post({ op: 'say', id: made.id, text: 'on it', by: 'Helm' }); assert.equal(said.code, 200);
+  assert.deepEqual((await h.get()).notes[0].says.map(s => [s.by, s.text]), [['Helm', 'on it']]); assert.match(fs.readFileSync(path.join(h.dir, 'history.jsonl'), 'utf8'), /"op":"say".*"text":"on it"/);
+});
