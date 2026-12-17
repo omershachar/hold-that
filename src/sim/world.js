@@ -314,14 +314,17 @@ export function setPilotConnected(w, pilotId, on) {
 }
 
 // Into any soldier of a battle of your own, mid-battle, as its first player (the Bot Lab's Jump in), and out of it again. The armies keep their commanders. Both are part of the battle, so a replay
-// does them on the same tick (src/lab/timeline.js). jumpIn answers the pilot, or null when there is nobody to be
+// does them on the same tick (src/lab/timeline.js). jumpIn answers the pilot, or null when there is nobody to be. GHOST for an id: into nobody, a ghost with no body of his own (ghost.js), who can enter any
+export const GHOST = -1;
 export function jumpIn(w, id) {
-  bind(w); const s = w.soldiers[id]; if (!w.own || !s || s.gone || s.orb || s.dormant) return null; if (w.pilots.length) jumpOut(w);
+  bind(w); const s = w.soldiers[id === GHOST ? 0 : id]; if (!w.own || !s || id !== GHOST && (s.gone || s.orb || s.dormant)) return null; if (w.pilots.length) jumpOut(w);
   const p = { id: 0, side: s.army.side, soldier: null, army: s.army, cmd: emptyCommand(), consumed: true, stats: newStats(), connected: true };
-  if (!s.army.orders) initOrders(s.army); w.pilots[0] = p; attach(p, s); return p;
+  if (!s.army.orders) initOrders(s.army); w.pilots[0] = p; if (id === GHOST) { p.soldier = s; p.ghost = true; p.home = GHOST; } else attach(p, s); return p;
 }
+// a hand from outside the battle, with no player in it: the same changes a ghost's `sbx` makes
+export function applyOps(w, ops) { bind(w); const l = w.own && sanitizeSbx(ops); if (l) applySandbox(null, l); }
 // the body is its bot's again, and time runs if the player had stopped it
-export function jumpOut(w) { bind(w); const p = w.pilots[0]; if (!p) return; if (w.still) setStill(false); if (p.connected) setPilotConnected(w, 0, false); delete p.ghost; delete p.home; p.army.lead = null; }
+export function jumpOut(w) { bind(w); const p = w.pilots[0]; if (!p) return; if (w.still) setStill(false); if (p.ghost) p.connected = false; else if (p.connected) setPilotConnected(w, 0, false); delete p.ghost; delete p.home; p.army.lead = null; }
 
 // a crawl carried over an edge: how alike the keys (cos) and the look (cos, about 45 deg) must stay, and how little of the old direction is too little to go on
 const CRAWL_CARRY = { keys: 0.9, look: 0.7, least: 0.3 };

@@ -5,6 +5,7 @@
 // merged into as few boxes as it can. It refuses an answer with no way from gate to gate and writes src/sim/arenas/<id>.js; the file src/sim/arenas/index.js is made again from the folder.
 // Adding an arena is this one command. `node tools/arena-from-glb.mjs --help` prints this.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { modelTriangles, placeTriangles, bounds, makeGrid, voxelize, voxelizeBoxes, fillInterior, clearGates, mirrorPoint, mergeBoxes, facts, FORECOURT, starBox } from './arena-lib.mjs';
@@ -12,7 +13,7 @@ import { modelTriangles, placeTriangles, bounds, makeGrid, voxelize, voxelizeBox
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 if (process.argv.includes('--help') || process.argv.length < 3) { console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(0, 7).join('\n')); process.exit(0); }
 
-let recipe, assets = arg('--assets', process.env.HOLDTHAT_ARENA_ASSETS || '/home/helm/.local/share/helm/hold-that-arenas');
+let recipe, assets = arg('--assets', process.env.HOLDTHAT_ARENA_ASSETS || path.join(os.homedir(), 'hold-that-arenas'));
 if (arg('--glb', null)) {
   const file = path.resolve(arg('--glb')), tris = modelTriangles(file), { lo, hi } = bounds(tris), room = { h: Number(arg('--h', 80)) }; room.hx = Number(arg('--hx', room.h)); room.hy = Number(arg('--hy', room.h));
   const fit = Number(arg('--fit', 0.8)), k = Math.min(fit * 2 * room.hx / (hi[0] - lo[0]), fit * 2 * room.hy / (hi[1] - lo[1]), fit * 2 * room.h / (hi[2] - lo[2]));
