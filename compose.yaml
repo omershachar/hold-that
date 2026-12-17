@@ -21,6 +21,7 @@ services:
       MAX_CLIENTS: ${MAX_CLIENTS:-256}
       LOG_MAX_MB: ${LOG_MAX_MB:-20}
       INBOX_DIR: ${INBOX_DIR-/app/inbox}   # INBOX_DIR= in .env: the game offers no report
+      BOARD_DIR: ${BOARD_DIR-/app/inbox/board}   # the board everybody shares, in the same kept folder. BOARD_DIR= in .env: no board
     volumes:
       - logs:/app/logs        # only written with DIAGNOSTICS=1
       - ${INBOX:-./inbox}:/app/inbox   # players' reports (Tell us), read with mise run inbox. mise run up makes the folder, so it is yours and not root's

@@ -11,6 +11,7 @@
 //   LOG_DIR=./logs LOG_MAX_MB=20 LOG_STDOUT=0
 //   STATUS_TOKEN=              if set, the host's status page: /status?token=<it> once (it leaves a cookie), or "Authorization: Bearer <it>"
 //                              on /status and /api/status. Not set, or shorter than 16 characters: neither exists. Make it long and random: openssl rand -hex 24
+//   BOARD_DIR=                 where the board everybody shares is kept; not set: the title has no Board
 //   GIT_COMMIT=                the commit this build is of, for the status page, where there is no .git to read (the Docker image)
 import { createGameServer } from './app.mjs';
 import { MIN_TOKEN } from './status.mjs';
@@ -24,6 +25,7 @@ const app = createGameServer({
   allowedOrigins: (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean),
   statusToken: env.STATUS_TOKEN || '',
   inbox: env.INBOX_DIR || '', // where players' reports (F5) land; unset: the game offers no report
+  board: env.BOARD_DIR || '', // where the board everybody shares is kept (board.json); unset: there is no board
 });
 const port = +(process.argv[2] || env.PORT || 8790), host = env.HOST || '0.0.0.0';
 const addr = await app.listen(port, host);
