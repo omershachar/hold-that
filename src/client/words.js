@@ -293,6 +293,14 @@ export const WORDS = {
     holdFort: { key: () => `Hold the fort · ${key('grab')} thaws a friend`, pad: () => `Hold the fort · ${padName('grab')} thaws a friend`, touch: () => `Hold the fort · ${touchName('grab')} thaws a friend` },
     // the keyboard's is in small letters, whatever the key
     catchHint: { key: () => ` · ${key('grab').toLowerCase()} catch`, pad: () => ` · ${padName('grab')} catch`, touch: () => ` · ${touchName('grab')} catch` },
+    // the ghost (ghost.js): out of your body once you are out
+    ghost: {
+      leave: { key: () => `${kbdMove()} · leave your body and fly`, pad: 'Left stick · leave your body and fly', touch: 'Stick · leave your body and fly' },
+      keys: { key: a => a.hold ? 'Let go to throw · wheel nearer or farther' : a.who ? `Hold click take · right click ${a.out ? 'thaw' : 'freeze'} · ${key('push')} enter` : `${key('grab')} fast · ${key('tuck')} stop time · ${key('lineL')} ${key('lineR')} slower, faster · ${key('push')} ${a.back ? 'back to your body' : 'nearest teammate'}`, pad: a => a.who ? `${padName('fire')} take · ${padName('push')} enter` : `${padName('push')} ${a.back ? 'back to your body' : 'nearest teammate'}`, touch: a => a.who ? `${touchName('fire')} take · ${touchName('push')} enter` : `${touchName('push')} ${a.back ? 'back to your body' : 'nearest teammate'}` },
+      online: 'You fly until your body comes back',
+      time: a => a.x === 0 ? 'Time stopped' : a.x === 1 ? '' : `Time × ${a.x}`,
+      inside: a => `You are ${a.who} · ${key('ghost')} to leave`,
+    },
     takeOver: { key: a => `${key('push')} · take over ${a.who}`, pad: a => `${padName('push')} · take over ${a.who}`, touch: a => `Tap ${touchName('fire')} · take over ${a.who}` },
     // held by another suit (main.js updateHeld): who has you, and the way out. a: who. The bar is the only line that says it: no feed line, no hint
     held: { t: a => `Held by ${a.who ?? 'a suit'}`, s: all(() => `${kbdMove()} twist free`) },

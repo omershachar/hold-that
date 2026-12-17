@@ -284,7 +284,7 @@ export function addPilot(w, side, { atGate = false } = {}) {
 }
 function newGate() { return { corners: [false, false, false, false], dwell: [0, 0, 0, 0], armed: false, lastOn: [-99, -99, -99, -99] }; }
 
-function attach(p, s) {
+export function attach(p, s) {
   if (p.soldier && p.soldier !== s && p.soldier.mount != null) dismount(p.soldier, 'left'); // a pilot who changes suits leaves the machine gun first
   if (p.soldier && p.soldier !== s && p.soldier.pilot === p.id) { p.soldier.pilot = null; p.soldier.charge = 0; }
   p.soldier = s; s.pilot = p.id; s.ai.goal = null; s.ai.coil = null; s.charge = 0; s.crawl = null; p.army.lead = s;

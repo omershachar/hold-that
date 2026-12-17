@@ -14,6 +14,7 @@
 //                                                                       (guard, grab and line held until changed; fire, slash and throw once; at: [x, y, z], a point it turns to look at)
 //   { op: 'clear', keep: [ids] }                                        every suit out of the room but these and the pilots' (as remove takes one out)
 //   { op: 'still', on }                                                 everyone but the pilots stops, or goes on (stop.js)
+//   { op: 'ghost', into } | { op: 'hand', id, to }                       a player who is Out leaves his body, enters another, or moves one from afar (ghost.js)
 //   { op: 'kit', arms, grenades, mines, mags }                          what everyone carries from now on, issued at once: a loadout, grenades for all, mines for all, spare magazines (-1: guns that never run out), each left as it is when left out
 //   { op: 'bodies', s }                                                 how long a frozen bot stays out, in seconds (null: the mode's own), where bots come back
 //   { op: 'endless', on }                                                   no score and no clock ends the battle
@@ -30,7 +31,7 @@ import { BOT_FOREST } from './forestbot.js';
 import { WILDS } from './wilds.js';
 import { DEEPWOOD } from './deepwood.js';
 import { W, bind, emit } from './ctx.js';
-import { makeSoldier, makeArmy, rearm } from './world.js';
+import { makeSoldier, makeArmy, rearm, attach } from './world.js';
 import { faceBody, initOrders, botCommand } from './ai.js';
 import { addGiant, putGiant, removeGiant } from './giants.js';
 import { rangeSuit, sleep, thaw } from './modes.js';
@@ -39,6 +40,7 @@ import { releaseBody } from './physics.js';
 import { releaseLine } from './line.js';
 import { lowerGuard, freezePart } from './combat.js';
 import { setStill } from './stop.js';
+import { ghostOp, handOp } from './ghost.js';
 
 // the tables a rule op may write, by the names the Tune knobs use (src/client/tune.js TABLES)
 const TABLES = { LINE, GRAV, TRIM, BOT_FOREST, GIANT, FOREST, WILDS, DEEPWOOD, STRIKE, TUCK, SHOT };
@@ -70,6 +72,8 @@ const OPS = {
     if (SBX.hands.includes(o.hand)) out.hand = o.hand; if (typeof o.puppet === 'boolean') out.puppet = o.puppet; if (o.whole === true) out.whole = true; if (['arms', 'legs', 'torso'].includes(o.ice)) out.ice = o.ice; const gun = int(o.gun, 0, 3); if (gun != null) out.gun = gun; const c = keys(o.cmd); if (c) out.cmd = c;
     return Object.keys(out).length > 2 ? out : null; },
   clear: o => Array.isArray(o.keep) ? { op: 'clear', keep: o.keep.slice(0, SBX.keep).map(v => int(v, 0, 1e6)).filter(v => v != null) } : o.keep == null ? { op: 'clear', keep: [] } : null,
+  ghost: o => o.into === null ? { op: 'ghost', into: null } : int(o.into, 0, 1e6) != null ? { op: 'ghost', into: o.into } : null,
+  hand: o => { const id = int(o.id, 0, 1e6), to = place(o.to); return id != null && to ? { op: 'hand', id, to } : null; },
   still: o => typeof o.on === 'boolean' ? { op: 'still', on: o.on } : null,
   kit: o => { const out = { op: 'kit' }; if (typeof o.arms === 'string' && Object.hasOwn(LOADOUTS, o.arms)) out.arms = o.arms; for (const k of ['grenades', 'mines']) if (typeof o[k] === 'boolean') out[k] = o[k]; const n = int(o.mags, -1, AMMO.most); if (n != null) out.mags = n; return Object.keys(out).length > 1 ? out : null; },
   bodies: o => o.s === null || cleanBotRespawn(o.s) != null ? { op: 'bodies', s: o.s } : null,
@@ -185,6 +189,8 @@ function apply(p, o) {
     const s = suit(o.id); return s && !s.gone ? setSuit(p, o, s) : no(p, op, 'No such suit');
   }
   if (op === 'clear') { const keep = new Set(o.keep); let n = 0; for (const s of W.soldiers) if (!s.gone && s.pilot == null && !keep.has(s.id)) { takeOut(s); n++; } return say(p, op, { n }); }
+  if (op === 'ghost') { const from = p.soldier.id, why = ghostOp(p, o.into, attach); return why ? no(p, op, why) : say(p, op, { into: o.into, from, home: p.home ?? null }); }
+  if (op === 'hand') { const s = suit(o.id); return !s || s.gone || s.orb || s.dormant || s.pilot != null ? no(p, op, 'Nobody to take hold of') : handOp(s, o.to); } // (no word when it works: it is sent every tick)
   if (op === 'still') { setStill(o.on); return say(p, op, { on: o.on }); }
   if (op === 'kit') { const L = o.arms ? LOADOUTS[o.arms] : null; if (L) { W.arms = o.arms; W.twin = isTwin(W); }
     for (const k of ['grenades', 'mines']) if (o[k] != null) { if (o[k]) W[k + 'On'] = true; else delete W[k + 'On']; }

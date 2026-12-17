@@ -66,6 +66,7 @@ import {
 import { placeCrates } from './cratedraw.js';
 import { armsState } from './cratepick.js';
 import { roundsOf } from '../sim/index.js';
+import { makeGhost, leave as ghostLeave, fly as ghostFly, pick as ghostPick, take as ghostTake, handAt, letGo as ghostLetGo, reel as ghostReel, turnTime, TIMES, NORMAL, MIND } from './ghost.js';
 import { crateAt, hasCrates, looseNear, canPick, LOOSE, kitOf, magNear } from '../sim/index.js';
 import { flagSwing, renderLoose, addTake, magLeft, vmTakeAt, render as drawFrame, canvas as glCanvas, startGuns } from './render.js';
 import { initTell, openTell, closeTell, tellSend, tellOn, reportNow, sendReport, tellKeeps, hasNotes, openNotes } from './tellpanel.js';
@@ -120,6 +121,7 @@ if (isTouch) {
 settingWords();
 const label = s => s ? `${s.army.short} ${s.toon + 1}-${s.idx + 1}` : 'a wall';
 const HC = makeHandCue(); // the hand and the guard, for the cue by the crosshair and the reaching hand (handcue.js)
+const GH = makeGhost(); // the ghost (ghost.js): on while you are out of your body
 const NOBODY = Object.freeze({}); // who `mine` is with no pilot: equal to no soldier, and to no missing one either
 
 /* ================= battle lifecycle ================= */
@@ -129,7 +131,7 @@ const SBX = { scene: null, rec: null, feed: null, last: null };
 // the test room's frame log (trylog.js): only a build made for it has one (mise run try), so a released game measures nothing
 const FR = import.meta.env.VITE_TRY ? makeFrameLog() : null;
 // the picture is the one from your own eyes: in play, and frozen under the pause and whatever is opened from it (Settings, Help, the giants' menu over a fight). Your body is not drawn round them
-const ownEyes = () => state.mode === 'play' || state.mode === 'pause' || ((state.mode === 'settings' || state.mode === 'hudedit') && settingsReturn === 'pause') || (state.mode === 'help' && helpReturn === 'pause') || (state.mode === 'tell' && tellFrom === 'pause') || (state.mode === 'giants' && GI.over);
+const ownEyes = () => !GH.on && (state.mode === 'play' || state.mode === 'pause' || ((state.mode === 'settings' || state.mode === 'hudedit') && settingsReturn === 'pause') || (state.mode === 'help' && helpReturn === 'pause') || (state.mode === 'tell' && tellFrom === 'pause') || (state.mode === 'giants' && GI.over));
 const currentDef = () => battleDef(state.training ? 'train' : state.battle);
 // opts.online: { world, pilot } from the room server instead of a world of our own
 // a room a battle may be asked for by name: a development room (the Giants screen, the sandbox) or one of the menus' own (the title's Hull button)
@@ -157,7 +159,7 @@ function startBattle(n, opts = {}) {
   state.practice = !!opts.practice; state.attract = !!opts.attract; state.training = n === 'train'; state.battle = state.training ? 0 : n; state.online = !!opts.online;
   state.result = null; state.paused = false; state.intro = null; state.outro = null; state.score = null; HUNT.eaten = HUNT.mine = 0; releaseTouch();
   state.watching = !!(opts.online && opts.online.watch); document.body.classList.toggle('watching', state.watching); $('watchbar').hidden = !state.watching; $('watchlist').hidden = true;
-  armSent = null; OPS.length = 0;
+  armSent = null; OPS.length = 0; ghostOff();
   if (opts.online) { world = opts.online.world; myPilot = opts.online.pilot; }
   else {
     // an arena seats you on the side you picked; the drills always put you in Kestrel
@@ -601,7 +603,8 @@ function buildCommand() {
   const c = emptyCommand(), s = mySoldier();
   c.q = P.bodyQ.toArray(); aimForward(_v); c.aim = _v.toArray(); c.autoCatch = !!SET.autoCatch; c.trim = !!SET.trim;
   c.style = TUNE.swing > 0 && !styleMine() ? 0 : styleCode(SET.style); // a level, sent on every command; under the development override the sandbox sets the style on the suit itself
-  if (state.mode === 'play' && !state.paused) {
+  if (GH.on) { ghostCommand(); if (P.pendingOrder) { c.order = P.pendingOrder; P.pendingOrder = null; } }
+  else if (state.mode === 'play' && !state.paused) {
     if (s && !isActive(s)) { P.bladeHold = null; lineKeys = 0; P.pendingLine = 0; } // a press from this life must not throw the next suit's blade, or fire its line
     // hand-over-hand intent in the body's terms: the sim turns it into a direction along the surface
     let mx = 0, my = 0;
@@ -653,7 +656,7 @@ function assistAim(c) {
 // knees drawn up are a shield, not a spring: the sim refuses every push then (world.applyCommand), so the press says so and the preview and the button do not promise one. Frozen legs are the shield already and the hands are free
 const kneesUp = s => P.tucked && !world.gravity && !s.fr.legs;
 function pushDown() {
-  if (state.mode !== 'play' || state.paused || !me()) return;
+  if (state.mode !== 'play' || state.paused || !me()) return; if (GH.on) { ghostEnter(); return; }
   if (!isActive(mySoldier())) { if (canTakeover(world, myPilot)) P.pendingTakeover = true; return; }
   const s = mySoldier();
   if (s.fr.legs) { if (canLetGo(s)) P.pendingPush = { dir: aimForward(V3()).toArray(), power: 0 }; else flashStatus('Legs frozen · no push'); return; }
@@ -705,7 +708,7 @@ function wheelWeapon(dy, now = performance.now()) {
   const s = mySoldier(), d = Math.sign(WHEEL.sum), asked = now - WHEEL.at < 500 && WHEEL.to; WHEEL.sum = 0; WHEEL.at = now; bind(world); const has = kitOf(s, world), i = has.indexOf(has.includes(asked) ? asked : s.hand || s.handWas); if (has.length < 2 && s.hand) return;
   const to = has[i < 0 ? 0 : (i + d + has.length) % has.length]; WHEEL.to = to || null; if (to) drawSlot(SLOTS.indexOf(to) + 1);
 }
-window.addEventListener('wheel', e => { if (state.mode !== 'play' || state.paused || TP.open || state.watching || !(document.pointerLockElement || P.dragLook)) return; e.preventDefault(); if (wrist.menu) { watchWheel(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY); return; } wheelWeapon(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY); }, { passive: false });
+window.addEventListener('wheel', e => { if (state.mode !== 'play' || state.paused || TP.open || state.watching || !(document.pointerLockElement || P.dragLook)) return; e.preventDefault(); if (wrist.menu) { watchWheel(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY); return; } if (GH.on) { if (GH.hold) ghostReel(GH, e.deltaY > 0 ? -1 : 1); return; } wheelWeapon(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY); }, { passive: false });
 function drawLast() { if (canAct()) P.pendingLast = true; }
 // mines, in a battle with them: lay one on what you touch, or set off every one of yours (the rules say why not, as a deny)
 function layMine() { if (canAct() && world.minesOn) P.pendingLay = true; }
@@ -809,7 +812,7 @@ setFigureLand(g => { const k = g.sc || 1, f = g.fall || [1, 0], at = V3(g.pos.x 
 let ribbons = 0; const muzzle = V3(), armyColors = new Map(); let lastShot = null; // the pilot's last shot event, for the debug hook
 const colorOfArmy = id => { let c = armyColors.get(id); if (!c) { c = new THREE.Color(world.armies[id].color); armyColors.set(id, c); } return c; };
 function handleEvents() {
-  const live = state.mode === 'play' || state.mode === 'outro'; const mine = mySoldier() || NOBODY, events = drainEvents(world);
+  const live = state.mode === 'play' || state.mode === 'outro'; const mine = (!GH.on && mySoldier()) || NOBODY, events = drainEvents(world); ghostEvents(events);
   if (live && events.length) { const k = CALLOUTS.take(events, { me: mine === NOBODY ? -1 : mine.id, time: world.time, air: mine !== NOBODY && !mine.contact, grav: gravOn(), foe: id => world.soldiers[id] && mine !== NOBODY && world.soldiers[id].army.side !== mine.army.side }); if (k) showCallout(k); }
   if (events.length) OUTS.take(events, world.time);
   if (live && events.length && !LK.play && !state.watching && !state.attract) tally(DB.T, events, world.time, id => world.soldiers[id] ? world.soldiers[id].army.side : -1, mine === NOBODY ? -1 : mine.id); // the debrief's count (debrief.js)
@@ -1328,6 +1331,9 @@ window.addEventListener('keydown', e => {
   keys.add(e.code); const s = mySoldier();
   dlog('key', { code: e.code, contact: s && s.contact && s.contact.kind, grab: s && s.grab, legs: s && s.fr.legs });
   if (act) e.preventDefault();
+  if (act === 'ghost' && !e.repeat) { ghostOut(); return; }
+  if (!GH.on && !e.repeat && ['forward', 'back', 'left', 'right'].includes(act) && ghostMay() && !(s && isActive(s))) ghostOut();
+  if (GH.on && GHOST_KEYS.includes(act)) { if (e.repeat) return; if (act === 'push') ghostEnter(); else if (act === 'tuck') ghostTime(0); else if (act === 'lineL') ghostTime(-1); else if (act === 'lineR') ghostTime(1); return; }
   if (act === 'push') pushDown();
   if (act === 'tuck') toggleTuck();
   if (act === 'setdown' && !e.repeat) { if (guardHeld()) bladeThrow(); else P.rHeld = { moved: 0 }; } // a tap sets you down, held it rolls with the mouse (keyup)
@@ -1364,12 +1370,13 @@ canvas.addEventListener('mousedown', e => {
   }
   if (wrist.free && e.button === 0) { wrist.press(); return; } // a note taken with both hands free: the click sends it
   if (wrist.menu && e.button !== 1 && (document.pointerLockElement || P.dragLook)) { if (e.button === 0) { Audio.click(); watchPick(); } else wrist.back(); return; } // raised with a menu on it, the buttons are the watch's: the right one goes back
+  if (GH.on && e.button !== 1) { if (document.pointerLockElement || P.dragLook) { if (e.button === 0) ghostTakeHold(); else if (e.button === 2) ghostIce(); } mouseDown = true; lastMX = e.clientX; lastMY = e.clientY; return; }
   if (e.button === 0 && (document.pointerLockElement || P.dragLook)) { if (me() && !isActive(mySoldier())) pushDown(); else { playerFire(); mouseFire = true; } }
   if (e.button === 2 && (document.pointerLockElement || P.dragLook)) bladeDown(e.timeStamp);
   if (e.button === 1) { e.preventDefault(); if (document.pointerLockElement || P.dragLook) wristDown(); return; }
   mouseDown = true; lastMX = e.clientX; lastMY = e.clientY;
 });
-window.addEventListener('mouseup', e => { mouseDown = false; if (e.button === 0) mouseFire = false; const pr = V.press; V.press = null; if (pr && !pr.far && e.button === 0 && state.watching && state.mode === 'play' && !V.free) cycleFollow(1); if (e.button === 2) bladeUp(e.timeStamp); if (e.button === 1 && !MW.up) wrist.release(); });
+window.addEventListener('mouseup', e => { mouseDown = false; if (e.button === 0) { mouseFire = false; if (GH.on) ghostDrop(); } const pr = V.press; V.press = null; if (pr && !pr.far && e.button === 0 && state.watching && state.mode === 'play' && !V.free) cycleFollow(1); if (e.button === 2) bladeUp(e.timeStamp); if (e.button === 1 && !MW.up) wrist.release(); });
 window.addEventListener('mousedown', () => setPadMode(false), true); window.addEventListener('touchstart', () => setPadMode(false), { capture: true, passive: true });
 window.addEventListener('mousemove', e => {
   if (Math.abs(e.movementX) + Math.abs(e.movementY) > 3) setPadMode(false); // a knocked desk is not a change of hands
@@ -1656,7 +1663,7 @@ function updateMap() {
   const t = performance.now(), dt = MAPF.at ? Math.min(t - MAPF.at, 200) : 16.7; MAPF.at = t; MAPF.avg += (dt - MAPF.avg) * 0.1; MAPF.odd = !MAPF.odd; if (MAPF.avg > 20 && MAPF.odd) return;
   viewAxes();
   const grav = gravOn(), foe = world.armies.find(a => a.side !== mySide()), mop = ourArmy().mopUp, noGates = world.flags || world.sv || (world.arena && grav);
-  drawMap(mapG, mapC.width, { world, me: s, side: mySide(), look: CMP.look, right: CMP.right, up: CMP.up, turn: !!SET.mapTurn, range: SET.mapRange, half: world.round ? SPHERE_R : Math.max(HX, H), ball: SPHERE_R, hy: HY, round: !!world.round, grav,
+  drawMap(mapG, mapC.width, { world, me: GH.on ? ghostOnMap(s) : s, side: mySide(), look: CMP.look, right: CMP.right, up: CMP.up, turn: !!SET.mapTurn, range: SET.mapRange, half: world.round ? SPHERE_R : Math.max(HX, H), ball: SPHERE_R, hy: HY, round: !!world.round, grav,
     fov: 2 * Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect), layer: grav ? groundLayer() : null, legs: grav ? '#f08a7c' : '#bfe4fa', mop: mop && isActive(mop.enemy) ? mop.enemy : null,
     gates: noGates ? [] : [[ENEMY_GATE, '#' + (foe ? foe.color : 0xc8431f).toString(16).padStart(6, '0')], [OWN_GATE, '#' + ourArmy().color.toString(16).padStart(6, '0')]] }, MAPF.cache);
   const k = say(WORDS.hud.mapRange, { range: RANGES.includes(SET.mapRange) ? SET.mapRange : 'mid' }); txt($('mapK'), k);
@@ -1791,7 +1798,7 @@ function updateHud(dt) {
   }
   // out of the fight: the banner, and the way back in
   const out = !isActive(s); const fb = $('frozenbanner');
-  fb.hidden = !out; $('cross').hidden = out; if (out) $('strikecue').hidden = true;
+  fb.hidden = !out || GH.on; $('cross').hidden = out && !GH.on; if (out) $('strikecue').hidden = true;
   if (out) {
     txt(fb.firstChild, gs(s.full ? 'FROZEN' : 'ARMS FROZEN'));
     if (world.arena) {
@@ -2001,6 +2008,7 @@ function handsView(s, dt, shv) {
   vmGun.position.x = 0.3 + (SHIELD.fp.gun.x - 0.3) * shv + Math.sin(performance.now() / 900) * 0.004 + (s.crawl ? Math.sin(performance.now() / 180) * 0.012 : 0);
   const flag = s.carry && world.flags ? world.flags.find(f => f.carrier === s) : null;
   wristWatch.draw({ face: MW.up ? 'rest' : wrist.face, menu: wrist.menu, word: wrist.word, kept: tellKeeps(), clock: $('clock').textContent, seconds: wrist.seconds, level: ear ? ear.level() : wrist.talking ? Math.min(1, VOICE.level * 8) : 0, talk: wrist.talking, live: wrist.talking ? liveWords() : null, free: wrist.free, flat: wristWatch.flat, flatTall: wristWatch.flatTall, low: !!SET.mapTurn, map: mapOnWatch() || !wrist.up ? mapC : null, fresh: !(SET.watchUsed >= 3) }, performance.now());
+  if (GH.on) { updateViewModel({ watch: armUp(), mounted: false, draw: null, hand: null, blade: false, twin: false, blade2: false, carry: false, flagSwing: 0, flagColor: null, zombie: false, frozen: false, out: false, grab: false, crawl: false, hold: false, stowed: true, guard: false, reach: GH.hold ? 'on' : 'off', bolt: 0, grenades: 0, scoped: false, slashT: 0, throwT: 0, arc: null, me: s, shield: 0, aim: 0, move: null }, dt); return; }
   updateViewModel({ watch: armUp() && P.scopeK <= SCOPE.ring, mounted: s.mount != null, draw, hand: s.hand, blade: s.blade, twin: !!world.twin, blade2: !!s.blade2, carry: !!s.carry, flagSwing: s.carry ? flagSwing(s, world.tick, performance.now()) : 0, flagColor: flag ? world.armies[flag.side].color : null, zombie: s.zombie, frozen: s.fr.arms, out: s.full,
     grab: !!(s.grab && s.contact), crawl: !!(s.crawl && s.contact), hold: !!s.hold, stowed: !!s.stowed, guard: !!s.guard, reach: HC.grab, bolt: draw ? draw.bolt : boltOf(s), grenades: s.grenades || 0, scoped: P.scopeK > SCOPE.ring, slashT: P.slashT, throwT: P.throwT, arc: s.arc ? s : null, me: s, shield: shv, aim: P.aimK || 0, move: SET.motion && state.mode === 'play' ? handMove(s, dt) : null }, dt);
 }
@@ -2299,6 +2307,64 @@ function reelCamera(dt) {
   const mp = me.rpos || me.pos; if (g.kind === 'leap' && R.trailW === world && !g.cut && _rt.distanceToSquared(mp) < 9 && _rt.distanceToSquared(mp) > 0.0004) addBeam(_rt, mp, col, 0.8, 0.35); _rt.copy(mp); R.trailW = world;
 }
 
+/* ================= the ghost (ghost.js, src/sim/ghost.js): out of the fight, you leave your body. The watch stays on your wrist =================
+   In a battle of your own he has powers, each an op the rules take; in a room with others he only flies, and is back in his body the moment it is back in the fight */
+const GHOST_KEYS = ['push', 'tuck', 'setdown', 'nade', 'stow', 'throw', 'style', 'lineL', 'lineR', 'use', 'last', 'lay', 'detonate', 'reload', 'slot1', 'slot2', 'slot3', 'slot4'];
+const ghostPower = () => !!world && !state.online && !!(world.own || world.sandbox) && !state.training && !!me();
+const entered = () => { const p = me(); return !!p && p.home != null && !p.ghost; }; // in somebody else's body
+const ghostMay = () => state.mode === 'play' && !state.paused && !state.training && !state.watching && !LK.play && !!me() && !GH.on && (!isActive(mySoldier()) || entered());
+const _gr = V3(), _gu = V3(), _gf = V3(), _gp = V3();
+function ghostLook() { aimForward(_gf); _gu.set(0, 1, 0).applyQuaternion(aimQ); _gr.set(1, 0, 0).applyQuaternion(aimQ); return { f: _gf.toArray(), u: _gu.toArray(), r: _gr.toArray() }; }
+function ghostOut() {
+  if (!ghostMay()) return; const s = mySoldier(), power = ghostPower(); _gu.set(0, 1, 0).applyQuaternion(P.bodyQ); _gp.copy(s.rpos || s.pos).addScaledVector(_gu, EYE);
+  ghostLeave(GH, _gp.toArray(), _gu.toArray(), power); if (power) OPS.push({ op: 'ghost', into: null }); document.body.classList.add('ghost');
+  P.charge = null; P.bladeHold = null; P.scope = false; P.tucked = false; lineKeys = 0; P.pendingLine = 0; $('frozenbanner').hidden = true; if (!SET.rollKeys) setDown(); Audio.whoosh(0.7);
+}
+function ghostOff() { GH.on = false; GH.hold = null; GH.time = GH.was = NORMAL; document.body.classList.remove('ghost'); $('ghostbar').hidden = true; }
+const ghostBodies = () => world.soldiers.filter(m => !m.gone && !m.dormant && !m.orb && m.pilot == null).map(m => ({ id: m.id, at: (m.rpos || m.pos).toArray() }));
+const ghostSees = () => { const b = ghostPick(GH.p, ghostLook().f, ghostBodies()); return b ? { ...b, s: world.soldiers[b.id] } : null; };
+const homeBody = () => { const p = me(); return p && p.home != null ? world.soldiers[p.home] : null; };
+function ghostTakeHold() { if (!GH.on || !GH.power || GH.hold) return; const b = ghostSees(); if (b) { ghostTake(GH, b); Audio.lineFire(0.6, 0); } }
+function ghostDrop() { if (!GH.hold) return; const id = GH.hold.id, vel = ghostLetGo(GH); OPS.push({ op: 'set', id, vel }); Audio.whoosh(0.5); }
+function ghostIce() { if (!GH.on || !GH.power) return; const s = GH.hold ? world.soldiers[GH.hold.id] : (ghostSees() || {}).s; if (!s) return; OPS.push(isActive(s) ? { op: 'set', id: s.id, ice: 'torso' } : { op: 'set', id: s.id, whole: true }); Audio.chime(isActive(s) ? 1 : 3); }
+// into whoever is under the crosshair; nobody there, back to your own body if it is up again, else into the nearest teammate who is
+function ghostEnter() {
+  if (!GH.on || !GH.power) return; if (GH.hold) ghostDrop(); const b = ghostSees(), home = homeBody(); let to = b && b.s;
+  if (!to && home && isActive(home)) to = home;
+  if (!to) { let bd = Infinity; _gp.fromArray(GH.p); for (const m of world.soldiers) if (m.army.side === mySide() && m.pilot == null && !m.dormant && !m.gone && isActive(m)) { const d = m.pos.distanceToSquared(_gp); if (d < bd) { bd = d; to = m; } } }
+  if (to) OPS.push({ op: 'ghost', into: to.id });
+}
+function ghostTime(d) { if (!GH.power) return; const was = GH.time, x = turnTime(GH, d); if ((was === 0) !== (x === 0)) OPS.push({ op: 'still', on: x === 0 }); Audio.tick(0.5); }
+// with every tick of the rules while he is out: where his hand has the body it holds
+function ghostCommand() { if (!GH.power || !GH.hold) return; const s = world.soldiers[GH.hold.id]; if (!s || s.gone || s.pilot != null) { GH.hold = null; return; } if (GH.hold.at && OPS.length < 7) OPS.push({ op: 'hand', id: s.id, to: GH.hold.at }); }
+function ghostEvents(events) {
+  for (const e of events) if (e.type === 'sbx' && e.op === 'ghost' && e.pilot === myPilot) { if (!e.ok) { if (GH.on) ghostOff(); flashStatus(e.why); continue; }
+    if (e.into != null) { const t = GH.time, home = e.home == null; GH.on = false; GH.hold = null; document.body.classList.remove('ghost'); if (home) { if (t === 0) OPS.push({ op: 'still', on: false }); GH.time = NORMAL; } onTakeover(world.soldiers[e.into]); } }
+}
+function ghostCamera(dt) {
+  const L = ghostLook(), up = (held(keys, 'rollR') ? 1 : 0) - (held(keys, 'rollL') ? 1 : 0); let x = stickDir.x + pad.lx, f = -stickDir.y - pad.ly; if (held(keys, 'forward')) f++; if (held(keys, 'back')) f--; if (held(keys, 'right')) x++; if (held(keys, 'left')) x--;
+  if (P.setDown) { P.setDown.t = Math.min(1, P.setDown.t + dt / 0.6); const e = 1 - Math.pow(1 - P.setDown.t, 3); P.pitch = clamp(P.pitch + (e - P.setDown.e) * P.setDown.pitch, -1.9, 1.45); P.setDown.e = e; P.bodyQ.copy(P.setDown.from).slerp(P.setDown.to, e).multiply(P.setDown.extra); if (P.setDown.t >= 1) P.setDown = null; }
+  const R0 = world.round ? SPHERE_R : 0; if (!state.paused && state.mode === 'play') ghostFly(GH, L, [clamp(x, -1, 1), up, clamp(f, -1, 1)], held(keys, 'grab') || touchGrab || padGrab, dt, world.round ? [R0, R0, R0] : [SIM_C.HX, SIM_C.HY, H]);
+  if (GH.hold && !state.paused) handAt(GH, L.f, dt);
+  // a thumb on Fire or a pad's trigger takes hold for as long as it is down, as the left button does
+  const thumb = touchFiring || pad.fire; if (thumb !== !!GH.thumb) { GH.thumb = thumb; if (thumb) ghostTakeHold(); else ghostDrop(); }
+  camera.position.fromArray(GH.p); camera.quaternion.copy(P.bodyQ).multiply(_q.setFromAxisAngle(X_AXIS, P.pitch));
+  const v = Math.hypot(...GH.v), fov = fitFov() + (SET.motion ? Math.min(14, v * 0.2) : 0); if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); } FX.wind = Math.min(1, v / 90);
+  knees.forEach((k, i) => { k.visible = false; kneeShins[i].visible = false; }); const s = mySoldier(); if (s) handsView(s, dt, 0);
+  // a room with others: back in your body the moment it is in the fight again
+  if (!GH.power && s && isActive(s)) { ghostOff(); onTakeover(s); }
+}
+// (the map reads where its own soldier is: while he is out that is where he flies)
+const ghostOnMap = s => Object.create(s, { pos: { value: V3(...GH.p) }, rpos: { value: null } });
+function ghostHud() {
+  if (GH.time === 0 && world && !world.still && !OPS.length) GH.time = GH.was || NORMAL; // (the watch let everyone go)
+  const el = $('ghostbar'), s = mySoldier(), play = state.mode === 'play' && !state.paused && !state.watching && !LK.play && !!s, may = play && ghostMay() && !entered(), inside = play && !GH.on && entered(); el.hidden = !(play && (GH.on || may || inside)); if (el.hidden) return;
+  const W = WORDS.hud.ghost, dev = isTouch ? 'touch' : input.pad ? 'pad' : 'key', b = GH.on && GH.power ? (GH.hold ? { s: world.soldiers[GH.hold.id] } : ghostSees()) : null, who = $('ghostWho'), home = homeBody();
+  txt(who, b ? label(b.s) : ''); who.className = b ? (b.s.army.side === mySide() ? 'ours' : 'enemy') : '';
+  const line = may ? say(W.leave, {}, dev) : inside ? W.inside({ who: label(s) }) : !GH.power ? W.online : say(W.keys, { who: !!b, hold: !!GH.hold, out: !!b && !isActive(b.s), back: !!home && isActive(home) }, dev); if ($('ghostKeys').innerHTML !== line) $('ghostKeys').innerHTML = line;
+  txt($('ghostTime'), GH.on || inside ? W.time({ x: TIMES[GH.time] }) : '');
+}
+
 /* ================= watching: no seat and no pilot. The camera is the one thing a watcher moves ================= */
 const W_BEHIND = 5, W_ABOVE = 1.4, W_AHEAD = 6, W_FLY = 16, W_OUT = 4; // metres behind and above, and how far ahead it looks; m/s flying free; seconds a frozen soldier keeps the camera
 const V = { id: -1, free: false, yaw: 0, pitch: 0, dir: V3(0, 0, -1), up: V3(0, 1, 0), at: V3(), dist: W_BEHIND, outT: 0, fresh: true, press: null, touch: null, touchT: -9999, hudT: 0, listT: 0 };
@@ -2444,7 +2510,7 @@ function frameBody(now) {
     else if (net && net.world === world) { net.frame(me() && state.mode === 'play' ? buildCommand() : null); handleEvents(); if (net.stale()) flashStatus('Connection to the room is stalling'); }
     for (const m of world.soldiers) m.rpos = null; setArcAlpha(1);
   } else {
-    if (simulating && !state.paused && !manual && !(TP.open && TP.held)) { acc += dt * simRate * (TP.open ? TP.rate : 1); let n = 0; while (acc >= STEP && n < 6) { simStep(); acc -= STEP; n++; } if (n === 6) acc = 0; }
+    if (simulating && !state.paused && !manual && !(TP.open && TP.held)) { acc += dt * simRate * (TP.open ? TP.rate : 1) * (TIMES[GH.time] || 1); let n = 0; while (acc >= STEP && n < 6) { simStep(); acc -= STEP; n++; } if (n === 6) acc = 0; }
     // draw between the last two ticks, so motion is smooth on a display faster than the 60 Hz sim
     const alpha = clamp(acc / STEP, 0, 1); setArcAlpha(alpha);
     for (const m of world.soldiers) { if (!m.ppos || m.ppos.distanceToSquared(m.pos) > 9) { m.rpos = null; continue; } (m.rpos || (m.rpos = V3())).lerpVectors(m.ppos, m.pos, alpha); }
@@ -2460,7 +2526,7 @@ function frameBody(now) {
   let animT = performance.now();
   // in your own eyes the suits behind you are not posed. Any other camera (watching, a replay, the film's, a grip's, your free look) sees them all
   if (s !== UNSEEN.who) { UNSEEN.who = s; UNSEEN.wait = 3; } else if (UNSEEN.wait > 0) UNSEEN.wait--; // (another body, another place: the last frame's camera says nothing about this one)
-  UNSEEN.on = !UNSEEN.wait && state.mode === 'play' && !!s && !freecam && !state.attract && !state.watching && !LK.play && !CLIP.rec && !drawHook && !(GRIP_CAM.k > 0);
+  UNSEEN.on = !GH.on && !UNSEEN.wait && state.mode === 'play' && !!s && !freecam && !state.attract && !state.watching && !LK.play && !CLIP.rec && !drawHook && !(GRIP_CAM.k > 0);
   renderSoldiers(world, state.mode === 'intro' || ownEyes() ? s : null, state.attract || state.watching || LK.play ? null : mySide(), P.selected, dt);
   ANIM.ms += performance.now() - animT; ANIM.n++; if (FR) FR.mark('suits');
   if (world.giants) { renderGiants(world, s, dt); const ng = s && (state.mode === 'play' || state.mode === 'outro') && !state.paused ? nearestGiant(world, s.pos) : null, n = ng ? ng.near : 0; Audio.giantBreath(n * n, ng && ng.g ? panOf(giantHead(ng.g)) : 0, ng && ng.g ? ng.g.size : 1); dreadEl().style.opacity = (n * n * 0.85).toFixed(3); }
@@ -2476,8 +2542,10 @@ function frameBody(now) {
   else if (state.watching) { watchCamera(dt); if (state.mode === 'play') watchHud(dt); }
   else if (state.attract && REEL.on) reelCamera(dt);
   else if (state.attract || !s) attractCamera(now);
+  else if (GH.on) { ghostCamera(dt); if (state.mode === 'play') updateHud(dt); }
   else { animT = performance.now(); updateCamera(dt); ANIM.ms += performance.now() - animT; if (state.mode === 'play') updateHud(dt); }
   if (state.mode !== 'play') showPreview(null);
+  ghostHud();
   { const a = P.lineAim, on = s && !freecam && markShown({ playing: state.mode === 'play', watching: state.watching, paused: state.paused, hint: SET.lineHint, aim: a }), at = on && a.body !== s && (a.body ? a.body.rpos || a.body.pos : a.at); // the rope's mark, on what a rope would catch (a body is followed as it moves)
     renderAimMark(at || null, at ? markSize(camera.position.distanceTo(at)) : 0); }
   drawHandCue(HC, hcOn, camera, performance.now() / 1000);
