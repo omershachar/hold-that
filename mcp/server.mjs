@@ -17,7 +17,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 import { LocalSession, RemoteSession } from '../src/agent/session.js';
 import { observe, asciiMap, label, aimPoint } from '../src/agent/agent.js';
-import { rayAABB, bind, canTakeover, isActive, EYE, GATE_Z, TAKEOVER_DELAY, CHARGE_TIME, KICK_POWER, isKick, enemyGateZ, V3, FIRE_CD, M24, GRENADE, MIXED, isMixed, SLOTS, kitOf, canReclaim } from '../src/sim/index.js';
+import { MAPS, rayAABB, bind, canTakeover, isActive, EYE, GATE_Z, TAKEOVER_DELAY, CHARGE_TIME, KICK_POWER, isKick, enemyGateZ, V3, FIRE_CD, M24, GRENADE, MIXED, isMixed, SLOTS, kitOf, canReclaim } from '../src/sim/index.js';
 
 const PKG = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -79,7 +79,7 @@ export function buildServer() {
     side: z.number().int().min(0).max(1).default(0).describe('arena modes: which team you play'),
     seed: z.number().int().optional().describe('same seed, same battle: for reproducible runs'),
     reaction_time: z.number().min(0).max(2).default(0.25).describe('seconds of battle time each action costs'),
-    map: z.enum(['steel', 'sphere', 'deep', 'hull']).optional().describe('the room: the glass sphere with octahedral stars (the default), the steel cube, The Deep, nearly twice its size, or The Hull: the top of a ship in open space, with big stars of many sizes and a machine gun on its bridge (use beside it takes it, or hold; fire fires it)'),
+    map: z.enum(Object.keys(MAPS)).optional().describe('the room: the glass sphere with octahedral stars (the default), the steel cube, The Deep, nearly twice its size, or The Hull: the top of a ship in open space, with big stars of many sizes and a machine gun on its bridge (use beside it takes it, or hold; fire fires it). The others are rooms of blocks or rocks, each named for what it is'),
     arms: z.enum(['standard', 'guns', 'blades', 'sniper', 'grenadier', 'all', 'mixed']).optional().describe('gun and blade, guns only, blades only, sniper (M24 and blade), grenadier (gun, blade, two grenades), all (gun, blade, M24 and two grenades: weapon_slot puts one in your hand by its number), or mixed: every soldier, you too, is dealt one of the first five each time a suit comes back (observe: you.arms); nobody picks'),
     lines: z.union([z.boolean(), z.literal('endless')]).optional().describe("false: a battle with no lines, for anyone; 'endless': a line fired uses none up"),
     team: z.array(z.number().int().min(1).max(40)).length(2).optional().describe('[your side, their side]'),
@@ -97,7 +97,7 @@ export function buildServer() {
   tool('server_join', 'Take a seat in a multiplayer room on a Hold That server, in real time. Give room to join a code (server_rooms lists them), or omit it to create a room (you are then the host and call server_start).', {
     url: z.string().url().describe('the game server, e.g. http://localhost:8790'), room: z.string().regex(/^[A-Za-z]{4}$/).optional(),
     create_battle: z.enum(['versus', '1', '2', '3', 'duel', 'tdm', 'ctf', 'survival']).default('versus').describe('when you create the room: versus, 1, 2, 3, or an arena battle: duel, tdm, ctf, survival'),
-    map: z.enum(['steel', 'sphere', 'deep', 'hull']).optional().describe('when you create the room: the room (as in battle_start)'), side: z.union([z.literal(0), z.literal(1)]).optional().describe('versus only: 0 Kestrel, 1 Condor'),
+    map: z.enum(Object.keys(MAPS)).optional().describe('when you create the room: the room (as in battle_start)'), side: z.union([z.literal(0), z.literal(1)]).optional().describe('versus only: 0 Kestrel, 1 Condor'),
     name: z.string().max(20).default('Agent'),
   }, async ({ url, room, create_battle, map, side, name }) => {
     // the old seat goes only once the new one is in: a join that fails leaves the agent where it was

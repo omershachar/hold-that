@@ -78,9 +78,11 @@ export const WORDS = {
       command: a => `Your army of ${a.ours ?? 40} and ${a.theirs ?? 6} still targets. No end.`,
     },
     // a room's card: its size, and the line under the row for the one that is picked
-    size: a => `${a.gates ?? 120} m · ${a.stars ?? 0} stars`,
-    rooms: { steel: 'Flat walls and boxes.', sphere: 'A glass ball. Both gates in sight.', deep: 'A wall of stars in the middle.', hull: 'A ship\'s deck, with a machine gun.' },
-    roomFixed: 'This one is fought on the Hull.', armsFixed: 'The Hull is fought with mixed arms.',
+    size: a => `${a.gates ?? 120} m${a.stars ? ` · ${a.stars} stars` : ''}`,
+    rooms: { steel: 'Flat walls and boxes.', sphere: 'A glass ball. Both gates in sight.', deep: 'A wall of stars in the middle.', hull: 'A ship\'s deck, with a machine gun.',
+      'cargo-bay': 'Rows of stacked containers. Aisles, corners and gaps.', reactor: 'Two tubes, one inside the other. The windows do not line up.', 'asteroid-field': 'Big rocks, no straight line anywhere.',
+      skyline: 'Streets between towers, from the floor and from the roof.', canyon: 'A deep cut with bridges. A tunnel through each cliff.', hive: 'Small cells with a hole in every wall. Close and fast.', wheel: 'A hub, a rim and spokes. Run round and arrive behind them.', colonnade: 'Rows of pillars and one wide aisle.', wreck: 'A ship broken in two. Fight inside it or climb round it.' },
+    roomFixed: 'This one is fought on the Hull. Pick another room for a team fight there.', armsFixed: 'The Hull is fought with mixed arms.',
     // under Arms when it is Mixed: nobody picks, the player neither
     mixed: 'Everyone gets a random weapon.',
     // under Arms when it is All weapons: how one gets into your hand

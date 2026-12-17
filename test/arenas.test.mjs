@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { createWorld, step, stateHash, ARENAS, MAPS, DEV_MAPS, BOX_MAPS, GATE_Z } from '../src/sim/index.js';
+import { createWorld, step, stateHash, ARENAS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, GATE_Z } from '../src/sim/index.js';
 import { boxTriangles, facts, isFair, gatesClear, wayThrough, loadGltf, modelTriangles, makeGrid, voxelize, voxelizeBoxes, fillInterior, clearGates, mirrorPoint, mergeBoxes, FORECOURT } from '../tools/arena-lib.mjs';
 
 const TOOL = fileURLToPath(new URL('../tools/arena-from-glb.mjs', import.meta.url)); // (a URL's pathname is no path on Windows)
@@ -15,9 +15,9 @@ const outside = (p, st) => st.s ? (Math.abs(p.x - st.c.x) + Math.abs(p.y - st.c.
 const buried = w => w.soldiers.filter(s => !s.dormant && w.stars.some(st => outside(s.pos, st) < 0));
 const run = (map, battle, ticks) => { const w = createWorld({ battle, map, seed: 7, pilots: 0 }); for (let i = 0; i < ticks; i++) step(w); return w; };
 
-test('there are arenas, a file each, offered by DEV_MAPS and never by MAPS', () => {
-  assert.ok(ids.length >= 3, `${ids.length} arenas`);
-  for (const id of ids) { const a = ARENAS[id]; assert.equal(a.id, id); assert.equal(DEV_MAPS[id], a.name); assert.ok(!Object.hasOwn(MAPS, id), 'not in a menu yet'); assert.equal(BOX_MAPS.includes(id), !a.round, 'a box room, unless it says it is round'); assert.ok(fs.existsSync(new URL(`../src/sim/arenas/${id}.js`, import.meta.url))); }
+test('there are arenas, a file each, offered wherever a room is picked, after the first four', () => {
+  assert.deepEqual(Object.keys(MAPS).slice(0, 4), ['steel', 'sphere', 'deep', 'hull']); assert.ok(ids.length >= 9, `${ids.length} arenas`);
+  for (const id of ids) { const a = ARENAS[id]; assert.equal(a.id, id); assert.equal(MAPS[id], a.name); assert.ok(!Object.hasOwn(DEV_MAPS, id)); assert.equal(createWorld({ battle: 'survival', pilots: 0, map: id }).map, DEFAULT_MAP, 'Dead Orbit keeps to the first four'); assert.equal(BOX_MAPS.includes(id), !a.round, 'a box room, unless it says it is round'); assert.ok(fs.existsSync(new URL(`../src/sim/arenas/${id}.js`, import.meta.url))); }
 });
 
 for (const id of ids) {
