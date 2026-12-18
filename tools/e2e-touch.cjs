@@ -7,7 +7,7 @@ const { wait, frames } = require('./e2e-lib.cjs');
 
 async function touchChecks({ browser, url, check, watch }) {
   // the rules' own numbers, so a retune moves the checks with it
-  const { LEGS_DRIFT, PUSH_MIN } = await import('../src/sim/constants.js');
+  const { LEGS_DRIFT, PUSH_MIN } = await import('../src/sim/index.js');
   const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
   const page = await ctx.newPage(); watch(page);
   const cdp = await ctx.newCDPSession(page);

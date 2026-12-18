@@ -3,7 +3,7 @@
 // collides: the sim's sphere, hubs and tunnels are the room. Everything is built from code, no image assets.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { H, SPHERE_R, HUB_R, GATE_R, GATE_Z, CORRIDOR, CORNERS, mulberry } from '../sim/constants.js';
+import { H, SPHERE_R, HUB_R, GATE_R, GATE_Z, CORRIDOR, CORNERS, mulberry } from '../sim/index.js';
 
 export const canvasTex = (w, h, draw, srgb = true) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
 const WHITE = new THREE.Color(1.25, 1.4, 1.55), RED = new THREE.Color(1.7, 0.28, 0.1);

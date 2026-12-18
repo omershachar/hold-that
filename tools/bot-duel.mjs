@@ -7,7 +7,7 @@ import * as sim from '../src/sim/index.js';
 import { recordBattle } from '../src/lab/record.js';
 import { measureSide } from '../src/lab/measure.js';
 
-import { TEAM } from '../src/sim/mind/commander.js';
+import { TEAM } from '../src/sim/index.js';
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const minds = [arg('--a', 'new'), arg('--b', 'old')], maps = arg('--map', 'sphere').split(','), seeds = Number(arg('--seeds', 20)), from = Number(arg('--from', 900)), most = Number(arg('--most', 240)), level = Number(arg('--level', 1)), jobs = Number(arg('--jobs', 3));
 Object.assign(TEAM, JSON.parse(arg('--set', '{}'))); // (the squad mind's numbers, to try others)

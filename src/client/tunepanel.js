@@ -6,8 +6,7 @@
 // numbers of the rules' data tables (GRAV, LINE, TRIM, BOT_FOREST, GIANT, STRIKE, TUCK, the two clash rules of TUNE, and the giants' counts in FOREST, WILDS, DEEPWOOD) in this page's copy of the rules,
 // and the running world's giants' arms (the reach). Every write is told to the
 // listeners (the workbench records them on their tick). A battle it may not tune (weightless, online, the title's) gets the rules' own numbers.
-import { GRAV, LINE, TRIM, PUSH_MAX, GIANT, FOREST, WILDS, DEEPWOOD, STRIKE, TUCK, SHOT, TUNE } from '../sim/index.js';
-import { BOT_FOREST } from '../sim/forestbot.js'; // not on the sim's public surface yet: index.js would need to export it
+import { GRAV, LINE, TRIM, PUSH_MAX, GIANT, FOREST, WILDS, DEEPWOOD, STRIKE, TUCK, SHOT, TUNE, BOT_FOREST } from '../sim/index.js';
 import { store } from './settings.js';
 import { WORDS } from './words.js';
 import { KNOBS, CARDS, PRESETS, CARD_PRESETS, benchLink, knob, knobDefaults, setTable, sayValue, fullSet, onlyChanged, applyPreset, presetOf, SAY, hurtFalls, HURT_TOP, TIER_WORD, BODY, LEVEL_WORD,

@@ -5,8 +5,7 @@
 //   arriving   the limb nearest the surface reaches for it before the body gets there, and the torso goes on folding after it has
 //   a push     the legs drive straight out behind the new line
 //   a kick     the knee comes up toward what is being kicked, and the shin snaps out past it
-import { R, V3, clamp } from '../sim/constants.js';
-import { nearestSurface, sweepEnv } from '../sim/physics.js';
+import { R, V3, clamp, nearestSurface, sweepEnv } from '../sim/index.js';
 import * as THREE from 'three';
 import { flightSpread, landDepth, landTime, strideStep, strideAmp, STRIDE } from './motion.js';
 

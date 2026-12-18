@@ -1,7 +1,7 @@
 // The Steel Cube's textures, painted on canvases in code: painted steel panels (seams, bolts, grime, scuffs) with their normal and roughness maps,
 // hazard stripes, cargo crates and the worn sector stencils. Each is drawn once, from its own seed, so it is the same picture every time
 import * as THREE from 'three';
-import { mulberry } from '../sim/constants.js';
+import { mulberry } from '../sim/index.js';
 
 const cv = n => { const c = document.createElement('canvas'); c.width = c.height = n; return [c, c.getContext('2d')]; };
 function toTex(c, srgb, rep = 1) { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.anisotropy = 8; return t; }

@@ -16,7 +16,7 @@ import { spawn } from 'node:child_process';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { reelRun, reelClips, REEL } from '../src/sim/showreel.js';
+import { reelRun, reelClips, REEL } from '../src/sim/index.js';
 
 const hz = REEL.hz, C = REEL.clip, TICKS = C.latest + C.most * hz;
 // a worker: the battles it is given, cut into clips
