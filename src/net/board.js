@@ -6,7 +6,7 @@
 // draft: a suggestion, work not yet agreed on. It came in 0.47.0: a page from before it does not know the area, so the server shows it drafts only when it asks for them (server/app.mjs)
 export const AREAS = ['draft', 'todo', 'doing', 'done'], BOARD = { text: 160, name: 20, notes: 150, away: 150, says: 40, lanes: 8, lane: 20 };
 // the cloth the board is drawn on, in its own pixels: a column is inner wide, a note w by h (one with a picture or a film, bigW by bigH: a display, not a slip), y 1 is yh down and goes on to ymax, so a column grows downward as far as it needs
-export const CLOTH = { w: 200, h: 112, bigW: 412, bigH: 300, gap: 12, inner: 412, yh: 620, ymax: 100 };
+export const CLOTH = { w: 200, h: 120, bigW: 412, bigH: 260, gap: 12, inner: 412, yh: 660, ymax: 100 };
 const line = (s, n) => typeof s === 'string' ? s.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '', at01 = v => Math.round(Math.max(0, Math.min(1, +v || 0)) * 1000) / 1000;
 const atY = v => Math.round(Math.max(0, Math.min(CLOTH.ymax, +v || 0)) * 1000) / 1000, isLane = s => typeof s === 'string' && /^l[a-z0-9]{4,12}$/.test(s);
 const isId = s => typeof s === 'string' && /^[a-z0-9]{4,12}$/.test(s);
