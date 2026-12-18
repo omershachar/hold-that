@@ -40,7 +40,7 @@ export function makeSbxUi({ sbx, cues, lock, unlock, leave, aim, openKey = 'F4',
     now = sbx.keys; const on = keyActions(now);
     for (const [code, k] of keyEls) { paint(k, on.get(code) || FIXED[code]); k.classList.toggle('fixed', !on.has(code) && !!FIXED[code]); k.dataset.act = on.get(code) || ''; k.classList.toggle('sel', !!sel && sel.from === code); }
     for (const [id, b] of Object.entries(mouseEls)) paint(b, mouseIcon(id));
-    root.dataset.setup = sbx.setup; root.hidden = strip.hidden = !sbx.inside; root.classList.toggle('edit', editing); dim.classList.toggle('on', editing && sbx.inside);
+    root.dataset.setup = sbx.setup; root.hidden = strip.hidden = !sbx.inside; root.classList.toggle('edit', editing); document.body.classList.toggle('sbx-edit', editing && sbx.inside); dim.classList.toggle('on', editing && sbx.inside);
     tray.hidden = !editing; if (editing) { tray.innerHTML = ''; for (const a of unbound(now)) { const t = el('div', `sbx-chipic g-${groupOf(a)}${sel && sel.action === a ? ' sel' : ''}`, iconSvg(a, 24)); t.dataset.a = a; tray.append(t); } }
     renderStrip(); showCue();
   }
@@ -59,7 +59,7 @@ export function makeSbxUi({ sbx, cues, lock, unlock, leave, aim, openKey = 'F4',
   strip.addEventListener('mousedown', e => e.stopPropagation());
 
   /* ---- keys and mouse lighting, with the one word of what was pressed ---- */
-  function say(node, action) { if (!action) return; call.textContent = WORDS.sbx.short[action] || ''; const r = node.getBoundingClientRect(), b = root.getBoundingClientRect(), k = editing ? 1.5 : 1; call.style.left = ((r.left + r.width / 2 - b.left) / k) + 'px'; call.style.top = ((r.top - b.top) / k - 6) + 'px'; call.classList.remove('go'); void call.offsetWidth; call.classList.add('go'); }
+  function say(node, action) { if (!action) return; call.textContent = WORDS.sbx.short[action] || ''; const r = node.getBoundingClientRect(), b = root.getBoundingClientRect(), k = b.width / (root.offsetWidth || 1) || 1; call.style.left = ((r.left + r.width / 2 - b.left) / k) + 'px'; call.style.top = ((r.top - b.top) / k - 6) + 'px'; call.classList.remove('go'); void call.offsetWidth; call.classList.add('go'); }
   function keyDown(e) {
     if (!sbx.inside || editing) return; const k = keyEls.get(e.code); if (k) k.classList.add('on');
     if (!e.repeat) { const a = keyActions(now).get(e.code) || FIXED[e.code]; if (k && a) say(k, a); if (cues.press({ key: e.code }, now)) cueDone(k); }
@@ -146,7 +146,7 @@ export function makeSbxUi({ sbx, cues, lock, unlock, leave, aim, openKey = 'F4',
     undo() { change(() => sbx.undoMine()); },
     cueKey() { if (cues.finished) cues.restart(); else cues.skip(); refresh(); },
     show() { refresh(); },
-    hide() { root.hidden = strip.hidden = true; ghost.hidden = true; dim.classList.remove('on'); editing = false; sel = null; clearAll(); },
+    hide() { document.body.classList.remove('sbx-edit'); root.hidden = strip.hidden = true; ghost.hidden = true; dim.classList.remove('on'); editing = false; sel = null; clearAll(); },
     reset() { clearAll(); editing = false; sel = null; },
   };
   return api;

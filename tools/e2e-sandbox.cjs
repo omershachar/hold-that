@@ -34,8 +34,7 @@ async function sandboxChecks({ browser, url, check, watch }) {
   const call = await page.evaluate(() => document.querySelector('#sbxKeys .sbx-call').textContent); await page.keyboard.up('KeyW');
   check('a held key lights and says its one word, then goes out', on && call.split(/\s+/).length === 1 && call.length > 0 && !(await page.evaluate(sel => document.querySelector(sel).classList.contains('on'), keyEl('KeyW'))), call);
 
-  /* ---------- the five cues, one at a time, each done by doing it ---------- */
-  await page.evaluate(() => { localStorage.removeItem('hold-that.sbxCues'); }); await page.evaluate(() => document.querySelector('#sbxStrip [data-t="cues"]').click());
+  /* ---------- the five cues, one at a time, each done by doing it (a new player has not done them) ---------- */
   const cueNow = () => page.evaluate(() => { const n = [...document.querySelectorAll('#sbxKeys .cue')]; return n.map(e => e.dataset.c || e.dataset.b); });
   check('the first cue is the left mouse button, ringed on the mouse, with the dummy ringed in the room', (await cueNow()).join() === 'left' && await until(page, () => !document.querySelector('.sbx-ghost').hidden, 5000));
   await page.mouse.move(720, 450); await page.mouse.down({ button: 'left' }); await page.mouse.up({ button: 'left' });
