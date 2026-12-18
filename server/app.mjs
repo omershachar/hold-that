@@ -48,11 +48,12 @@ const MAX_BODY = 256 * 1024, MAX_EVENTS = 500, MAX_STREAM_BACKLOG = 1024 * 1024,
 // append-only log files with size-based rotation; writes are buffered streams, never blocking the loop
 function logFile(file, maxBytes) {
   let size = 0; try { size = fs.statSync(file).size; } catch { }
-  let out = fs.createWriteStream(file, { flags: 'a' });
+  const open = () => fs.createWriteStream(file, { flags: 'a' }).on('error', () => { }); // a log that cannot be written (its folder gone) is lost, it never takes the server down
+  let out = open();
   return {
     write(line) {
       const buf = line + '\n'; size += Buffer.byteLength(buf);
-      if (size > maxBytes) { out.end(); try { fs.renameSync(file, file + '.1'); } catch { } out = fs.createWriteStream(file, { flags: 'a' }); size = Buffer.byteLength(buf); }
+      if (size > maxBytes) { out.end(); try { fs.renameSync(file, file + '.1'); } catch { } out = open(); size = Buffer.byteLength(buf); }
       out.write(buf);
     },
     end() { out.end(); },
