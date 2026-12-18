@@ -27,7 +27,7 @@ export const LEVELS = ['soldier', 'squad', 'army'];
 export const CHORD = 'KeyP';
 export const SQUADS = 5;
 
-export function makeCommand() { return { open: false, group: 0, marks: [], counts: GROUPS.map(() => 0), given: [], clock: 1, arm: null, pick: null, chord: false, half: null, split: new Set(), fire: {}, level: 'soldier', below: 'soldier', frozen: -1 }; }
+export function makeCommand() { return { open: false, group: 0, marks: [], counts: GROUPS.map(() => 0), given: [], clock: 1, arm: null, pick: null, chord: false, half: null, level: 'soldier', below: 'soldier', frozen: -1 }; }
 
 // a mark of the chosen group where the click was: on a star (its index) or a spot in the room (at). Its label is the group's letter and its number in the group
 export function layMark(C, { star = -1, at, t = 0 }) {
@@ -43,12 +43,12 @@ export function nearestStarIndex(stars, at) {
 }
 /* who + what + where, as the command carries an order: { which, kind, star } and what the kind needs beside it. who: a squad (0..4) or 'all'. what: hold, storm, watch,
    focus (with a mark), cover, retreat, go (the last mark laid, stormed), suppress, crouch, fire (the next fire mode for that squad), split, regroup. where: the mark.
-   x.half: one half of a split squad (0 A, 1 B). Null when it cannot be given: a mark order with no mark, go with none laid */
-export function orderFor(C, who, what, mark, stars, x = {}) {
+   orders: the army's orders as this page sees them (the mirror's, so online they are the room's). x.half: one half of a split squad (0 A, 1 B). Null when it cannot be given: a mark order with no mark, go with none laid */
+export function orderFor(C, who, what, mark, stars, orders = [], x = {}) {
   if (who !== 'all' && !(Number.isInteger(who) && who >= 0 && who < SQUADS)) return null;
-  const half = who !== 'all' && (x.half === 0 || x.half === 1) && C.split.has(who) ? { half: x.half } : {};
+  const half = who !== 'all' && (x.half === 0 || x.half === 1) && splitOf(orders, who) ? { half: x.half } : {};
   if (what === 'split' || what === 'regroup') return { which: who, kind: what, star: -1 };
-  if (what === 'fire') what = nextFire(fireOf(C, who, half.half));
+  if (what === 'fire') what = nextFire(fireOf(orders, who, half.half));
   if (what === 'cover' || what === 'retreat' || POSTURE.includes(what) && what !== 'focus') return { which: who, kind: what, star: -1, ...half };
   if (what === 'go') { mark = lastMark(C); what = 'storm'; }
   if (!mark) return null;
@@ -57,17 +57,13 @@ export function orderFor(C, who, what, mark, stars, x = {}) {
   if (what !== 'hold' && what !== 'storm') return null;
   const star = mark.star >= 0 ? mark.star : nearestStarIndex(stars, mark.at); return star >= 0 ? { which: who, kind: what, star, ...half } : null;
 }
-// the fire mode a squad (or a half of one) is in, as far as this page has told it
-const fireKey = (who, half) => who === 'all' ? 'all' : half === 0 || half === 1 ? `${who}${'AB'[half]}` : String(who);
-export const fireOf = (C, who, half) => C.fire[fireKey(who, half)] || 'free';
-// what giving an order changes in what this page knows: the fire mode, and which squads are split
-export function heard(C, o) {
-  const each = o.which === 'all' ? [...Array(SQUADS).keys()] : [o.which];
-  if (FIRE.includes(o.kind) || o.kind === 'focus' || o.kind === 'suppress') { const k = FIRE.includes(o.kind) ? o.kind : 'free'; C.fire[fireKey(o.which, o.half)] = k;
-    for (const t of each) { if (o.half == null) { C.fire[String(t)] = k; C.fire[`${t}A`] = C.fire[`${t}B`] = k; } } }
-  if (o.kind === 'split') for (const t of each) C.split.add(t);
-  if (o.kind === 'regroup') for (const t of each) { C.split.delete(t); if (C.half != null) C.half = null; }
-}
+// the command's name for how an order fires: the rules keep it as null, 'aim' or 'hold' (hold fire), the command calls those free, aim and holdfire
+const fireName = f => f === 'aim' ? 'aim' : f === 'hold' ? 'holdfire' : 'free';
+// the fire mode of a squad (or a half of one), read from the army's orders: for all, the one every squad shares, else free
+export const fireOf = (orders, who, half) => { const of = o => o ? fireName((half === 0 || half === 1) && o.halves ? o.halves[half].fire : o.fire) : 'free';
+  if (who !== 'all') return of(orders[who]); const k = orders.map(of); return k.length && k.every(x => x === k[0]) ? k[0] : 'free'; };
+// is that squad split in two
+export const splitOf = (orders, who) => !!(orders[who] && orders[who].halves);
 // a squad's name as the list and the map show it: 2, or 2-A and 2-B for its halves
 export const squadLabel = (t, half) => `${t + 1}${half === 0 ? '-A' : half === 1 ? '-B' : ''}`;
 /* what each squad an order reaches was told before it, from the army's orders, so the order can be taken back: where it was sent (kind, star), whether that was an order
@@ -75,7 +71,7 @@ export const squadLabel = (t, half) => `${t + 1}${half === 0 ? '-A' : half === 1
 export function before(order, armyOrders) {
   const list = order.which === 'all' ? armyOrders.map((o, t) => [t, o]) : [[order.which, armyOrders[order.which]]];
   return list.filter(([, o]) => o).map(([t, top]) => { const o = order.half != null && top.halves ? top.halves[order.half] : top;
-    return { which: t, ...(order.half != null && top.halves ? { half: order.half } : {}), kind: o.kind, star: o.star ? o.star.i : -1, given: !!o.given, fire: o.fire || 'free', suppress: !!o.suppress, crouch: !!o.crouch, split: !!top.halves }; });
+    return { which: t, ...(order.half != null && top.halves ? { half: order.half } : {}), kind: o.kind, star: o.star ? o.star.i : -1, given: !!o.given, fire: fireName(o.fire), suppress: !!o.suppress, crouch: !!o.crouch, split: !!top.halves }; });
 }
 // how one squad is put back after an order is taken back: the orders that undo it, sent one a tick
 function restoreOf(kind, w) {
@@ -83,7 +79,7 @@ function restoreOf(kind, w) {
   if (kind === 'split') return w.split ? [] : [put('regroup')];
   if (kind === 'regroup') return w.split ? [put('split')] : [];
   if (kind === 'crouch') return [put('crouch')];
-  if (POSTURE.includes(kind)) { const out = [put(w.fire === 'aim' ? 'aim' : w.fire === 'hold' || w.fire === 'holdfire' ? 'holdfire' : 'free')]; if (w.suppress) out.push(put('suppress')); return out; }
+  if (POSTURE.includes(kind)) { const out = [put(w.fire)]; if (w.suppress) out.push(put('suppress')); return out; }
   return [{ which: w.which, kind: w.kind, star: w.star, ...h, ...(w.given ? {} : { undo: true }) }];
 }
 // an order given: listed first, with the time and how it was given. laid: the mark this order laid, which goes if it is taken back

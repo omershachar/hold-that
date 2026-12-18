@@ -3,7 +3,7 @@
 // main.js gives this its few handles (initCommand's argument) and calls key, keyUp, rate and frame; everything else stays in here.
 import * as THREE from 'three';
 import { WORDS, say } from './words.js';
-import { makeCommand, layMark, lastMark, orderFor, given, marked, before, takeBack, clockStep, clockText, markOrder, heard, fireOf, squadLabel, ladder, frozenOpens, LEVELS, GROUPS, MARK_KEYS, FREE_KEYS, CHORD, SQUADS } from './command.js';
+import { makeCommand, layMark, lastMark, orderFor, given, marked, before, takeBack, clockStep, clockText, markOrder, fireOf, splitOf, squadLabel, ladder, frozenOpens, LEVELS, GROUPS, MARK_KEYS, FREE_KEYS, CHORD, SQUADS } from './command.js';
 import { orderName, isActive, halfOf, halfMembers, GATE_Z, GATE_HALF } from '../sim/index.js';
 import { actionOf, SQUAD_ACTIONS, KEY, keyName } from './keys.js';
 import { store } from './settings.js';
@@ -43,32 +43,27 @@ export function initCommand(G) {
   let wheelT = 0; ov.addEventListener('wheel', e => { const now = performance.now(); if (now - wheelT < 250 || Math.abs(e.deltaY) < 4) return; wheelT = now; if (e.deltaY < 0) climb('down'); });
   ov.addEventListener('contextmenu', e => e.preventDefault());
 
-  const W = () => G.world(), army = () => { const p = G.me(); return p ? p.army : null; };
+  const W = () => G.world(), army = () => { const p = G.me(); return p ? p.army : null; }, ords = () => { const a = army(); return a && a.orders || []; };
   const bar = () => { const b = T.bar, k = c => `<kbd>${esc(c)}</kbd>`, a = (act, key, word, on) => `<button type="button" data-act="${act}" class="${on ? 'on' : ''}">${key ? k(key) : ''}${esc(word)}</button>`;
-    const fire = T.kinds[fireOf(C, G.P.selected, C.half)] || '';
+    const fire = T.kinds[fireOf(ords(), G.P.selected, C.half)] || '';
     return `<span class="cm-sec">${esc(b.marks)}</span>${a('hold', 'Q', b.hold, C.arm === 'hold')}${a('storm', 'W', b.storm, C.arm === 'storm')}${a('watch', 'R', b.watch, C.arm === 'watch')}${a('focus', 'T', b.focus, C.arm === 'focus')}${a('empty', G.touch ? '' : b.emptyKey, b.empty, false)}
       <span class="cm-sec">${esc(b.orders)}</span>${a('cover', 'A', b.cover)}${a('retreat', 'F', b.retreat)}${a('go', 'E', b.go)}${a('suppress', 'S', b.suppress)}${a('crouch', 'D', b.crouch)}${a('fire', 'C', `${b.fire}: ${fire}`)}${a('split', 'Z', b.split)}${a('regroup', 'X', b.regroup)}
       <span class="cm-sec"></span>${a('undo', 'Ctrl+Z', b.undo)}${G.online() ? '' : a('jump', 'Enter', b.jump, C.pick != null)}${a('close', G.touch ? '' : 'Caps', b.close)}${G.touch ? '' : `<em>${esc(b.chord({ k: keyName(CHORD) }))}</em>`}`; };
   const paintBar = () => { $('.cm-bar').innerHTML = bar(); };
   const whoText = w => T.who({ n: w === 'all' ? 0 : w + 1 });
-  // what a squad (or a half of one) is doing, in a few words: its order and its mark, then how it fires and sits. Online the room sends only the kind, so the rest is what this page gave
+  // what a squad (or a half of one) is doing, in a few words: its order and its mark, then how it fires and sits.
   const labelOf = st => { if (!st) return ''; for (let i = C.marks.length - 1; i >= 0; i--) { const m = C.marks[i]; if (m.star === st.i) return ' ' + m.label; } return ''; };
   function doing(t, half, o) {
-    if (G.online()) { const e = C.given.find(g => g.order && (g.order.which === t || g.order.which === 'all') && (half == null ? g.order.half == null : g.order.half == null || g.order.half === half) && !STILL.includes(g.order.kind));
-      return [e ? (T.kinds[e.order.kind] || orderName(e.order.kind)).toUpperCase() + (e.label ? ' ' + e.label : '') : T.idle, fireOf(C, t, half) !== 'free' ? T.kinds[fireOf(C, t, half)] : ''].filter(Boolean).join(' · '); }
     if (!o) return T.idle; const bits = [o.given ? (T.kinds[o.kind] || orderName(o.kind)).toUpperCase() + labelOf(o.star) : T.idle];
     if (o.fire === 'aim' || o.fire === 'hold') bits.push(T.kinds[o.fire === 'hold' ? 'holdfire' : 'aim']); if (o.focus) bits.push(T.kinds.focus); if (o.suppress) bits.push(T.suppressing); if (o.crouch) bits.push(T.crouched);
     return bits.join(' · ');
   }
-  // (the orders that move nobody: how a squad fires and sits, and the split itself)
-  const STILL = ['focus', 'suppress', 'crouch', 'free', 'aim', 'holdfire', 'split', 'regroup'];
-  const isSplit = (a, t) => G.online() ? C.split.has(t) : !!(a.orders[t] && a.orders[t].halves);
+  const isSplit = (a, t) => splitOf(a.orders, t);
   function paintRows() {
     const a = army(), w = W(); if (!a || !a.orders) return; const sel = G.P.selected, mine = G.soldier();
     // the page's own record of who is split follows the rules' in a battle of your own (a take-back, a regroup from the watch)
     // (adds only: a split still on its way to the rules is not undone by their not having it yet; a regroup or a take-back takes it off itself)
-    if (!G.online()) for (let t = 0; t < SQUADS; t++) if (a.orders[t].halves) C.split.add(t);
-    if (C.half != null && !(Number.isInteger(sel) && C.split.has(sel))) C.half = null;
+    if (C.half != null && !(Number.isInteger(sel) && isSplit(a, sel))) C.half = null;
     let h = '';
     for (let t = 0; t < SQUADS; t++) { const m = a.toons[t]; if (!m.length) continue; const live = m.filter(isActive).length, o = a.orders[t], on = sel === t || sel === 'all';
       h += `<button type="button" class="cm-row${on && C.half == null ? ' sel' : ''}${mine && mine.toon === t ? ' me' : ''}" data-t="${t}"><kbd>${esc(keyName(KEY[SQUAD_ACTIONS[t]]))}</kbd><b>${esc(T.squad({ n: t + 1 }))}</b><span>${live}/${m.length}</span><i>${esc(doing(t, null, o))}${isSplit(a, t) ? ' · ' + esc(T.halves) : ''}</i></button>`;
@@ -85,13 +80,13 @@ export function initCommand(G) {
 
   /* ---- giving orders ---- */
   function send(o, opts = {}) {
-    const a = army(), w = W(); if (!a || !w) return; given(C, o, { t: w.time, ...opts, was: before(o, a.orders) }); heard(C, o); Q.push(o); G.click(); paint();
+    const a = army(), w = W(); if (!a || !w) return; given(C, o, { t: w.time, ...opts, was: before(o, a.orders) }); Q.push(o); G.click(); paint();
   }
-  function free(kind) { const o = orderFor(C, G.P.selected, kind, null, W().stars, { half: C.half }); if (!o) { G.flash(T.noMark); return; } send(o, { mark: kind === 'go' ? lastMark(C) : null }); }
-  function undo() { const b = takeBack(C); if (!b) return; for (const o of b.restore) { Q.push(o); heard(C, o); } G.flash(T.back); G.click(); paint(); }
+  function free(kind) { const o = orderFor(C, G.P.selected, kind, null, W().stars, ords(), { half: C.half }); if (!o) { G.flash(T.noMark); return; } send(o, { mark: kind === 'go' ? lastMark(C) : null }); }
+  function undo() { const b = takeBack(C); if (!b) return; for (const o of b.restore) { Q.push(o); } G.flash(T.back); G.click(); paint(); }
   // a squad picked: its key again, on a split squad, goes through its halves (2, 2-A, 2-B, 2); a half's row picks that half
   function pickWho(t, half) { const n = t === 'all' ? 'all' : +t;
-    if (half != null) C.half = +half; else if (n !== 'all' && G.P.selected === n && C.split.has(n)) C.half = C.half == null ? 0 : C.half === 0 ? 1 : null; else C.half = null;
+    if (half != null) C.half = +half; else if (n !== 'all' && G.P.selected === n && splitOf(ords(), n)) C.half = C.half == null ? 0 : C.half === 0 ? 1 : null; else C.half = null;
     G.P.selected = n; G.toons(); G.click(); paint(); }
   function jump() { if (G.online()) { G.flash(T.noJumpOnline); return; } if (C.pick == null) { G.flash(T.noPick); return; } const s = W().soldiers[C.pick]; G.ops.push({ op: 'ride', id: C.pick }); C.pick = null; C.say = null; climb('caps'); if (s) G.flash(T.ridden({ n: `${s.toon + 1}-${s.idx + 1}` })); }
   function act(a) { if (MARK_KIND.includes(a)) C.arm = C.arm === a ? null : a; else if (a === 'empty') C.arm = null; else if (a === 'undo') undo(); else if (a === 'jump') jump(); else if (a === 'close') climb('caps'); else free(a); paintBar(); }
@@ -219,7 +214,7 @@ export function initCommand(G) {
     if (!C.open || e.button > 0) return; const r = canvas.getBoundingClientRect(), h = hitAt(e.clientX - r.left, e.clientY - r.top); if (!h) return;
     if (h.squad != null) { pickWho(h.squad, h.half); return; } if (h.soldier) { if (G.online()) { G.flash(T.noJumpOnline); return; } C.pick = h.soldier.id; G.click(); paintBar(); return; }
     const w = W(), m = layMark(C, { star: h.star, at: h.at, t: w.time }); if (h.foe != null) m.foe = h.foe;
-    if (C.arm) { const o = orderFor(C, G.P.selected, C.arm, m, w.stars, { half: C.half }); if (o) send(o, { mark: m, laid: m }); if (G.touch || !C.armHeld) C.arm = null; } else { marked(C, m, w.time); G.click(); }
+    if (C.arm) { const o = orderFor(C, G.P.selected, C.arm, m, w.stars, ords(), { half: C.half }); if (o) send(o, { mark: m, laid: m }); if (G.touch || !C.armHeld) C.arm = null; } else { marked(C, m, w.time); G.click(); }
     paint();
   });
 
@@ -301,7 +296,7 @@ export function initCommand(G) {
     frame(dt) {
       const w = W(), can = G.can();
       if (w !== hintWorld) { hintWorld = w; C.marks.length = 0; C.given.length = 0; C.counts.fill(0); C.pick = null; Q.length = 0; view = null; C.clock = 1; hintUntil = 0; for (const [, t] of tags) t.remove(); tags.clear();
-        C.split.clear(); C.fire = {}; C.half = null; C.level = 'soldier'; C.below = 'soldier'; C.frozen = -1; C.say = null; led = null; camK = 0; }
+        C.half = null; C.level = 'soldier'; C.below = 'soldier'; C.frozen = -1; C.say = null; led = null; camK = 0; }
       if (C.open && !can) close(false);
       if (!can && C.level === 'squad') { C.level = 'soldier'; led = null; }
       // your suit frozen, alone: Command Mode opens by itself, once, to pick who to fly next (time slows with it). The frozen suit stays out
@@ -332,7 +327,7 @@ export function initCommand(G) {
     probe() { const w = W(), a = army(); if (!w || !a || !C.open) return null; const cw = canvas.clientWidth, ch = canvas.clientHeight, r = canvas.getBoundingClientRect(); aim(w, cw, ch); const at = p => { const q = proj(p, cw, ch, {}); return { x: r.left + q.x, y: r.top + q.y }; };
       return { stars: w.cover.map(st => ({ i: st.i, c: st.c.toArray(), ...at(st.c) })), own: a.soldiers.filter(s => isActive(s) && !s.gone).map(s => ({ id: s.id, toon: s.toon, pilot: s.pilot, ...at(s.rpos || s.pos) })),
         foes: w.soldiers.filter(s => s.army.side !== a.side && isActive(s) && !s.gone && !s.dormant).map(s => ({ id: s.id, ...at(s.rpos || s.pos) })), badges: badges(a, cw, ch).map(b => ({ t: b.t, half: b.half, x: r.left + b.x, y: r.top + b.y - 21 })),
-        clock: C.clock, marks: C.marks.map(m => m.label), given: C.given.length, queued: Q.length, list: C.given.map(e => e.order ? `${e.order.which}${e.order.half != null ? 'AB'[e.order.half] : ''}:${e.order.kind}:${e.order.star}` : 'mark'), who: G.P.selected, half: C.half, level: C.level, split: [...C.split], online: G.online(), say: C.say }; },
+        clock: C.clock, marks: C.marks.map(m => m.label), given: C.given.length, queued: Q.length, list: C.given.map(e => e.order ? `${e.order.which}${e.order.half != null ? 'AB'[e.order.half] : ''}:${e.order.kind}:${e.order.star}` : 'mark'), who: G.P.selected, half: C.half, level: C.level, split: ords().map((o, t) => o.halves ? t : -1).filter(t => t >= 0), online: G.online(), say: C.say }; },
     get level() { return C.level; },
   };
 }
