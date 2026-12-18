@@ -68,7 +68,8 @@ test('the counters move when a client makes a room and a battle runs', async () 
   await sleep(150);
   const s = await status(), c = s.counters;
   assert.deepEqual([c.roomsOpened, c.roomsPeak, c.battlesStarted, c.battlesFinished, c.clientsTotal, c.clientsPeak], [1, 1, 1, 0, 1, 1]);
-  assert.deepEqual(s.now, { rooms: 1, battles: 1, clients: 1, watchers: 0, offPage: 1 }, 'a socket with no page behind it is counted as one');
+  const { soldiers, ...now } = s.now; assert.ok(soldiers > 0, 'the soldiers in the rooms are counted');
+  assert.deepEqual(now, { rooms: 1, battles: 1, clients: 1, watchers: 0, offPage: 1 }, 'a socket with no page behind it is counted as one');
   assert.ok(c.msgsIn >= 3 && c.bytesIn > 30 && c.msgsOut > c.snapshots && c.snapshots >= 1 && c.bytesOut > 1000 && c.steps >= 3, JSON.stringify(c));
   assert.deepEqual([s.ring.clients, s.ring.rooms, s.ring.bytesOut.length, s.ring.bytesOut[0] > 1000], [[1], [1], 1, true], 'the first minute of the ring holds them too');
   const r = s.rooms[0]; assert.deepEqual([r.code, r.public, r.state, r.seats, r.connected, r.watchers], [room.code, false, 'live', 1, 1, 0]); assert.ok(r.bots > 0, 'the rest of the room is bots');

@@ -5,6 +5,7 @@
 //   MULTIPLAYER=1              multiplayer rooms on /ws (0 turns them off)
 //   MAX_ROOMS=32 MAX_CLIENTS=256
 //   MAX_CLIENTS_PER_IP=24 MAX_ROOMS_PER_IP=6   what one address may hold (behind a proxy on this machine or Docker's gateway, the address its x-forwarded-for names)
+//   MAX_SOLDIERS=640 MAX_SOLDIERS_PER_IP=240   the soldiers (bots and people) of all rooms, and of the rooms one address opened: about eight full 40-against-40 rooms, and three of them for one address
 //   ALLOWED_ORIGINS=           comma-separated page origins allowed to open /ws (empty: any)
 //   DIAGNOSTICS=0              1: accept the page's diagnostics log on POST /log and serve /logs
 //   LOGS_TOKEN=                if set, /logs and /logs/stream need ?token=<it> or "Authorization: Bearer <it>"
@@ -21,7 +22,7 @@ const app = createGameServer({
   multiplayer: flag(env.MULTIPLAYER, true), events: true,
   diagnostics: flag(env.DIAGNOSTICS, false),
   logDir: env.LOG_DIR || undefined, logMaxMb: +env.LOG_MAX_MB || 20, logStdout: flag(env.LOG_STDOUT, false), logsToken: env.LOGS_TOKEN || '',
-  maxRooms: +env.MAX_ROOMS || 32, maxClients: +env.MAX_CLIENTS || 256, maxClientsPerIp: +env.MAX_CLIENTS_PER_IP || 24, maxRoomsPerIp: +env.MAX_ROOMS_PER_IP || 6,
+  maxRooms: +env.MAX_ROOMS || 32, maxClients: +env.MAX_CLIENTS || 256, maxClientsPerIp: +env.MAX_CLIENTS_PER_IP || 24, maxRoomsPerIp: +env.MAX_ROOMS_PER_IP || 6, maxSoldiers: +env.MAX_SOLDIERS || 640, maxSoldiersPerIp: +env.MAX_SOLDIERS_PER_IP || 240,
   allowedOrigins: (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean),
   statusToken: env.STATUS_TOKEN || '',
   inbox: env.INBOX_DIR || '', // where players' reports (F5) land; unset: the game offers no report

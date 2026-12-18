@@ -30,15 +30,16 @@ const sideLimit = b => b === 'duel' ? 1 : ROOM_SIDE_LIMIT;
 // sizes asked for by a client: two whole numbers, clamped, or none at all. A null is a side left on Auto
 const cleanTeam = t => Array.isArray(t) && t.length === 2 && t.every(n => n === null || Number.isInteger(n)) && t.some(n => n !== null) ? t.map(n => n === null ? null : Math.max(1, Math.min(40, n))) : null;
 
+// maxSoldiers, maxSoldiersPerIp: the soldiers (bots and people) of every room not yet over, on the server and in the rooms one address opened; what costs the CPU is soldiers, not rooms.
 // maxClientsPerIp, maxRoomsPerIp: what one address may hold. Generous, since friends behind one router or one tunnel share an address
-export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp = 24, maxRoomsPerIp = 6, allowedOrigins = [], version = '0.0.0', log = () => { } } = {}) {
+export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp = 24, maxRoomsPerIp = 6, maxSoldiers = 640, maxSoldiersPerIp = 240, allowedOrigins = [], version = '0.0.0', log = () => { } } = {}) {
   const rooms = new Map(), clients = new Set(), clientsByIp = new Map(), roomsByIp = new Map();
   const bump = (m, ip, d) => { const n = (m.get(ip) || 0) + d; if (n > 0) m.set(ip, n); else m.delete(ip); };
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE, perMessageDeflate: { threshold: 1024 } });
   // what the host's status page reads (GET /api/status), counted since the server started and kept in memory only. On the
   // paths that run every tick or every message these are additions to numbers that exist already: nothing is allocated
   const S = { started: Date.now(), roomsOpened: 0, roomsPeak: 0, battlesStarted: 0, battlesFinished: 0, roomCrashes: 0, clientsTotal: 0, clientsPeak: 0, offPageTotal: 0, watchersPeak: 0,
-    msgsIn: 0, bytesIn: 0, msgsOut: 0, bytesOut: 0, snapshots: 0, snapshotsSkipped: 0, rateLimited: 0, refusedOrigin: 0, refusedFull: 0, refusedIp: 0, lobbiesExpired: 0, steps: 0, busyMs: 0, busyMaxMs: 0 };
+    msgsIn: 0, bytesIn: 0, msgsOut: 0, bytesOut: 0, snapshots: 0, snapshotsSkipped: 0, rateLimited: 0, refusedOrigin: 0, refusedFull: 0, refusedIp: 0, refusedSoldiers: 0, lobbiesExpired: 0, steps: 0, busyMs: 0, busyMaxMs: 0 };
   // the busiest moment of each minute for clients and rooms, and the bytes sent in it. ring.i is the minute being filled
   const ring = { i: 0, filled: 1, next: S.started + RING_MS, clients: new Float64Array(RING), rooms: new Float64Array(RING), bytesOut: new Float64Array(RING) };
   function turnRing(wall) { for (let k = 0; wall >= ring.next && k < RING; k++) { ring.i = (ring.i + 1) % RING; ring.filled = Math.min(RING, ring.filled + 1); ring.clients[ring.i] = clients.size; ring.rooms[ring.i] = rooms.size; ring.bytesOut[ring.i] = 0; ring.next += RING_MS; } if (wall >= ring.next) ring.next = wall + RING_MS; }
@@ -64,6 +65,23 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
   const present = (r, p) => p.client.ws && p.client.room === r && !p.client.watching;
   const broadcast = (r, msg) => { const m = JSON.stringify(msg); for (const p of r.players) if (present(r, p)) send(p.client.ws, m); for (const c of r.watchers) send(c.ws, m); };
   const sideCount = (r, side) => r.players.filter(p => p.side === side).length;
+
+  // The soldiers budget. A world is counted by its soldiers; a lobby, which has none yet, by what start() will make of it: the battle's own number
+  // (made once for each battle, then kept) moved to the sizes asked for and to the people who will sit in it. A battle that is over holds nothing
+  const baseOf = (b, kept = baseOf.kept ??= new Map()) => { if (!kept.has(b)) kept.set(b, createWorld({ battle: b, pilots: 0, mind: GAME_MIND, seed: 1 }).soldiers.length); return kept.get(b); };
+  function planned(r) {
+    const b = r.config.battle, def = MODES[b], asked = r.config.team || [], want = (side, d) => Math.max(asked[side] ?? d, sideCount(r, side));
+    if (def) return def.arena === 'survival' ? baseOf(b) - def.team + want(0, def.team) : baseOf(b) - 2 * def.team + want(0, def.team) + want(1, def.team);
+    return b === 'versus' ? want(0, 40) + want(1, 40) : baseOf(b) - 40 + want(0, 40);
+  }
+  const soldiersOf = r => r.state === 'over' ? 0 : r.world ? r.world.soldiers.length : planned(r);
+  // why a room of n soldiers may not be, in words for a player, or null. `r` is that room (not counted twice) and `ip` the address that opened it
+  function soldierRefusal(ip, r, n, skip = null) {
+    let all = 0, mine = 0; for (const x of rooms.values()) { if (x === r || x === skip) continue; const k = soldiersOf(x); all += k; if (x.ip === ip) mine += k; }
+    if (all + n > maxSoldiers) { S.refusedSoldiers++; return 'The server is holding as many soldiers as it can right now. Make the teams smaller, or try again in a moment.'; }
+    if (mine + n > maxSoldiersPerIp) { S.refusedSoldiers++; return 'Your rooms already hold as many soldiers as one connection may. Make the teams smaller, or close a room first.'; }
+    return null;
+  }
 
   function leave(c, why = 'left') {
     const r = c.room; if (!r) return; c.room = null;
@@ -92,13 +110,15 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
     p.pilot = pilot.id; return true;
   }
 
-  function start(r) {
+  function start(r, host) {
     // seed from the OS: two rooms playing the same drill must not play out identically. An arena grows its teams to
     // fit everyone in the room (bots fill the rest); the Drift's pool is fixed, so only the survivors count there
     const def = MODES[r.config.battle];
     const asked = r.config.team || [], want = (side, d) => Math.max(asked[side] ?? d, sideCount(r, side));
     const team = def ? (def.arena === 'survival' ? [want(0, def.team), def.team] : [want(0, def.team), want(1, def.team)]) : r.config.team ? [want(0, 40), want(1, 40)] : undefined;
-    r.world = createWorld({ battle: r.config.battle, diff: r.config.diff, pilots: 0, mind: GAME_MIND, seed: crypto.randomBytes(4).readUInt32LE(0), team, map: r.config.map, arms: r.config.arms, lines: r.config.lines, swing: r.config.swing === true, botRespawn: r.config.botRespawn, grenades: r.config.grenades === true, ammo: r.config.ammo, mines: r.config.mines === true });
+    const world = createWorld({ battle: r.config.battle, diff: r.config.diff, pilots: 0, mind: GAME_MIND, seed: crypto.randomBytes(4).readUInt32LE(0), team, map: r.config.map, arms: r.config.arms, lines: r.config.lines, swing: r.config.swing === true, botRespawn: r.config.botRespawn, grenades: r.config.grenades === true, ammo: r.config.ammo, mines: r.config.mines === true });
+    const why = soldierRefusal(r.ip, r, world.soldiers.length); if (why) { if (host) send(host.ws, { t: 'error', msg: why }); return; } // (the lobby stays as it was)
+    r.world = world;
     for (const p of r.players) seat(r, p);
     drainEvents(r.world);
     r.state = 'live'; r.t0 = performance.now(); r.ticks = 0; S.battlesStarted++;
@@ -172,8 +192,10 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
       if (rooms.size >= maxRooms) return send(c.ws, { t: 'error', msg: 'The server is full: no more rooms right now.' });
       if ((roomsByIp.get(c.ip) || 0) >= maxRoomsPerIp) { S.refusedIp++; return send(c.ws, { t: 'error', msg: 'Too many rooms are open from your connection. Close one first.' }); }
       const battle = validBattle(m.battle) ? m.battle : 'versus', diff = [0, 1, 2].includes(m.diff) ? m.diff : 1;
-      c.lastCreate = t; leave(c, 'switched');
       const r = { code: newCode(), config: { battle, diff, map: typeof m.map === 'string' && Object.hasOwn(MAPS, m.map) ? m.map : DEFAULT_MAP, arms: typeof m.arms === 'string' && Object.hasOwn(LOADOUTS, m.arms) ? m.arms : DEFAULT_ARMS, lines: m.lines === 'endless' ? 'endless' : m.lines !== false, swing: m.swing === true, team: cleanTeam(m.team), botRespawn: cleanBotRespawn(m.botRespawn), grenades: m.grenades === true, mines: m.mines === true, ...(Number.isInteger(m.ammo) && m.ammo >= 0 && m.ammo <= AMMO.most ? { ammo: m.ammo } : {}) }, public: m.public !== false, state: 'lobby', host: c, players: [], watchers: new Set(), world: null, pending: [], emptySince: null, ip: c.ip, activeAt: Date.now() };
+      const mine = c.room, closes = mine && !c.watching && mine.state === 'lobby' && mine.players.length === 1; // (a lobby of one's own that this leaves closes, and holds nothing)
+      const why = soldierRefusal(c.ip, r, planned(r), closes ? mine : null); if (why) return send(c.ws, { t: 'error', msg: why });
+      c.lastCreate = t; leave(c, 'switched');
       rooms.set(r.code, r); bump(roomsByIp, c.ip, 1); S.roomsOpened++; if (rooms.size > S.roomsPeak) S.roomsPeak = rooms.size; if (rooms.size > ring.rooms[ring.i]) ring.rooms[ring.i] = rooms.size;
       handlers.join(c, { code: r.code });
     },
@@ -229,12 +251,12 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
       const r = c.room; if (!r || r.state !== 'lobby' || r.host !== c) return;
       // a battle the players in the room do not fit is refused: a drill puts everyone on one side, a duel takes two
       const fits = b => twoSided(b) ? (b !== 'duel' || r.players.length <= 2) : r.players.length <= sideLimit(b);
-      if (validBattle(m.battle) && fits(m.battle)) r.config.battle = m.battle; if ([0, 1, 2].includes(m.diff)) r.config.diff = m.diff;
+      if (validBattle(m.battle) && fits(m.battle)) { const was = r.config.battle; r.config.battle = m.battle; const why = soldierRefusal(r.ip, r, planned(r)); if (why) { r.config.battle = was; send(c.ws, { t: 'error', msg: why }); } } if ([0, 1, 2].includes(m.diff)) r.config.diff = m.diff;
       if (!twoSided(r.config.battle)) for (const p of r.players) p.side = 0;
       else if (r.config.battle === 'duel') r.players.forEach((p, i) => { p.side = i % 2; });
       broadcast(r, roomMsg(r));
     },
-    start(c) { const r = c.room; if (r && r.state === 'lobby' && r.host === c) start(r); },
+    start(c) { const r = c.room; if (r && r.state === 'lobby' && r.host === c) start(r, c); },
     still(c, m) {
       // (never with another person in the battle: nobody stops a friend's fight. The client offers it by the same rule, main.js hosting)
       const r = c.room; if (!r || r.state !== 'live' || r.host !== c || (m.on && r.players.some(p => p.client !== c && present(r, p))) || typeof m.on !== 'boolean' || m.on === !!r.world.still) return;
@@ -302,8 +324,8 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
     status() {
       let watchers = 0, offPage = 0, live = 0; for (const r of rooms.values()) { watchers += r.watchers.size; if (r.state === 'live') live++; } for (const c of clients) if (!c.page) offPage++;
       return {
-        limits: { maxRooms, maxClients, maxClientsPerIp, maxRoomsPerIp, messagesPerSecond: RATE.perSec, burst: RATE.burst },
-        now: { rooms: rooms.size, battles: live, clients: clients.size, watchers, offPage },
+        limits: { maxRooms, maxClients, maxClientsPerIp, maxRoomsPerIp, maxSoldiers, maxSoldiersPerIp, messagesPerSecond: RATE.perSec, burst: RATE.burst },
+        now: { rooms: rooms.size, soldiers: [...rooms.values()].reduce((n, r) => n + soldiersOf(r), 0), battles: live, clients: clients.size, watchers, offPage },
         counters: { ...S, busyMs: Math.round(S.busyMs), busyMaxMs: +S.busyMaxMs.toFixed(2) },
         ring: { bucketSeconds: RING_MS / 1000, clients: inOrder(ring.clients), rooms: inOrder(ring.rooms), bytesOut: inOrder(ring.bytesOut) },
         rooms: [...rooms.values()].map(r => { const w = r.world, flying = w ? w.pilots.filter(p => p.connected).length : 0;
