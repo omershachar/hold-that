@@ -19,3 +19,32 @@ test('with the hands rule, the trigger does nothing while the hands pull, says s
   a.go(20); assert.ok(shots(a.go(30, { fire: true })) > 0, 'a hold shoots');
   const b = onStar(false); b.go(10, { move: [0, 1] }); assert.ok(shots(b.go(40, { move: [0, 1], fire: true })) > 0, 'a world that does not ask shoots as it always did');
 });
+
+// the four ways to choose from (CRAWL): each asked for by its letter
+const shotsIn = ev => ev.filter(e => e.type === 'shot').length;
+test("hands 'a' is the rule as it was: a slow start, and no shot while the hands pull", () => {
+  const a = onStar('a'); a.go(3, { move: [0, 1] }); assert.ok(a.s.crawl.length() < PILOT_CRAWL * 0.45, 'a slow start'); a.go(5, { move: [0, 1] });
+  assert.equal(shotsIn(a.go(40, { move: [0, 1], fire: true })), 0, 'no shot hand over hand');
+});
+test("hands 'b' moves in reaches of about a metre, two a second, still between them, and shoots only in the still beat", () => {
+  const b = onStar('b'), x0 = b.s.pos.x, speeds = []; for (let i = 0; i < 60; i++) { b.go(1, { move: [0, 1] }); speeds.push(b.s.vel.length()); }
+  const went = b.s.pos.x - x0; assert.ok(went > 1.6 && went < 2.4, `about two metres a second: ${went.toFixed(2)}`);
+  const still = speeds.filter(v => v < 0.01).length; assert.ok(still >= 12 && still <= 24, `a still beat in every reach: ${still} ticks of 60`);
+  assert.ok(Math.max(...speeds) < PILOT_CRAWL * 1.05 && Math.max(...speeds) > 3, 'each reach eases up to about the old pace');
+  const ev = b.go(60, { move: [0, 1], fire: true }), shots = ev.filter(e => e.type === 'shot').length; assert.ok(shots > 0, 'it shoots in the beats'); assert.ok(ev.some(e => e.type === 'busy'), 'and says the hands are busy in the reaches');
+});
+test("hands 'c': a weapon in hand crawls at half pace and shoots; both hands free crawl fast, and the trigger takes the weapon out first", () => {
+  const c = onStar('c'); c.go(5, { move: [0, 1] }); assert.ok(Math.abs(c.s.crawl.length() - PILOT_CRAWL * CRAWL.oneHand) < 0.05, `half pace: ${c.s.crawl.length().toFixed(2)}`);
+  assert.ok(shotsIn(c.go(40, { move: [0, 1], fire: true })) > 0, 'shoots while crawling');
+  c.go(1, { stow: true }); c.go(5, { move: [0, 1] }); assert.ok(c.s.stowed && c.s.crawl.length() > PILOT_CRAWL * 1.2, `hands free, fast: ${c.s.crawl.length().toFixed(2)}`);
+  assert.equal(shotsIn(c.go(1, { move: [0, 1], fire: true })), 0, 'the first press takes the weapon out'); assert.ok(!c.s.stowed, 'drawn');
+});
+test("hands 'd' swings from grip point to grip point, about 1.5 m apart, cannot stop between two, and shoots at one", () => {
+  const d = onStar('d'), x0 = d.s.pos.x; d.go(6, { move: [0, 1] }); const ev = d.go(6, { move: [0, 1], fire: true }); assert.equal(shotsIn(ev), 0, 'no shot in a swing'); d.go(30);
+  const at = d.s.pos.x - x0; assert.ok(at > 0.7 && at < 2.3, `it went on to the point and stopped there: ${at.toFixed(2)}`); assert.ok(d.s.vel.length() < 1e-6, 'held still');
+  assert.ok(shotsIn(d.go(30, { fire: true })) > 0, 'shoots from a point');
+  const e = onStar('d'), y0 = e.s.pos.x; let most = 0; for (let i = 0; i < 90; i++) { e.go(1, { move: [0, 1] }); most = Math.max(most, e.s.vel.length()); } const g = e.s.pos.x - y0; assert.ok(g > 2.5 && g < 5.5, `held, it goes on point by point: ${g.toFixed(2)}`);
+});
+test('a world asked for no hands rule, or for one it does not know, crawls as it always did', () => {
+  for (const h of [undefined, false, 'z']) { const w = onStar(h); assert.equal(w.w.hands, undefined); w.go(3, { move: [0, 1] }); assert.ok(w.s.crawl.length() > PILOT_CRAWL * 0.95); }
+});

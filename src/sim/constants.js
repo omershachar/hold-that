@@ -146,8 +146,13 @@ export const BODY_R = 0.55;               // soldier radius against another sold
 export const PUSH_MIN = 7, PUSH_MAX = 15; // a tapped push vs a fully charged one (m/s)
 export const CHARGE_TIME = 0.5;           // seconds of holding to reach a full push
 export const PILOT_CRAWL = 4.6;           // a soldier's hands, hand over hand
-// with no weight, hand over hand takes a moment to get going: from this share of the pace to all of it in `up` seconds; and the hand that pulls cannot shoot: `dry` seconds between two tells of that (a player's note, 2026-12-18)
-export const CRAWL = { from: 0.2, up: 0.7, dry: 0.6 };
+// with no weight, the hands rule, in four ways to choose from (a player's note, 2026-12-18; a world asks for one by its letter, `createWorld({ hands })`). dry: seconds between two tells that the hands are busy
+// a: a slow start, from `from` of the pace to all of it in `up` seconds, and no shot while the hands pull
+// b: reaches of `dist` m, each a glide of `reach` s that eases in and out, a `beat` s still between them: a shot only in the beat
+// c: a weapon in one hand crawls at `oneHand` of the pace and shoots; both hands free (stow) crawl at SWING.crawlFree and must take it out to shoot
+// d: grip points about every `grip` m: a move swings to the next in `hop` s and holds there `rest` s; no stopping between two, a shot only at one
+export const CRAWL = { from: 0.2, up: 0.7, dry: 0.6, dist: 1, reach: 0.35, beat: 0.15, oneHand: 0.5, grip: 1.5, hop: 0.4, rest: 0.2 };
+export const HANDS = ['a', 'b', 'c', 'd'];
 export const REACH = 1.5;                 // holding grab, a hand catches a surface this far past the body
 // suit trim: small cold-gas jets for correcting a flight. A fixed delta-v per flight, refilled by touching anything
 export const TRIM = { acc: 6, budget: 5 };
