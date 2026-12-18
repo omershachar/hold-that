@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, setCommand, emptyCommand, drainEvents, stateHash, freezePart, isActive, bind } from '../src/sim/index.js';
 import { LASTKILL, makeRecord, recordBegin, recordTick, recordEvents, recordBack, recordSnaps, replayWorld, ownConfig } from '../src/client/lastkill.js';
-import { BACK, makeTale, tell, startBack, runBack, endBack } from '../src/client/timeback.js';
+import { BACK, makeTale, tell, startBack, runBack, endBack, stillTrue } from '../src/client/timeback.js';
 const cfg = { own: true, battle: 'tdm', diff: 1, seats: [0], seed: 11, map: 'steel' };
 // as the page plays it: commands that change all the time, the story and the record kept, until he is hit and leaves his body
 const game = (secs, hitAt) => {
@@ -29,4 +29,12 @@ test('it goes no further back than the seconds kept, and a battle that was chang
 test('the picture on the way back is where they were', () => {
   const w = createWorld(cfg), T = makeTale(cfg), R = makeRecord({ ...LASTKILL, keep: BACK.keep }), at = []; recordBegin(R, w, ownConfig(w)); for (let i = 0; i < 600; i++) { setCommand(w, 0, emptyCommand()); tell(T, w); step(w); drainEvents(w); recordTick(R, w); at[w.tick] = w.soldiers.map(s => s.pos.toArray()); }
   const B = startBack(T, R, w, replayWorld(R, w.soldiers)); for (let n = 0; n < 300; n++) { runBack(B, 1 / 60); const t = Math.round(B.t); B.world.soldiers.forEach((s, i) => assert.ok(Math.hypot(...s.pos.toArray().map((v, k) => v - at[t][i][k])) < 1.5, `${t} ${i}`)); }
+});
+// the feed after time has run back (issue 88): what was written after the second he stops at is undone with it
+test('the feed keeps only the lines written at or before the tick he stops at', () => {
+  const lines = [{ tick: 100, t: 'a' }, { tick: 250, t: 'b' }, { tick: 300, t: 'c' }, { tick: 420, t: 'd' }];
+  assert.deepEqual(stillTrue(lines, 300).map(l => l.t), ['a', 'b', 'c'], 'at the stop tick itself is still true');
+  assert.deepEqual(stillTrue(lines, 99), [], 'back before every line: none left');
+  assert.deepEqual(stillTrue(lines, 1000).map(l => l.t), ['a', 'b', 'c', 'd'], 'nothing undone: nothing dropped');
+  assert.deepEqual(stillTrue([{ t: 'x' }], 5).map(l => l.t), ['x'], 'a line with no tick is kept');
 });

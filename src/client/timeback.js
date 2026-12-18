@@ -32,3 +32,6 @@ export function endBack(B, ms = 40) {
   const tick = Math.round(B.t); if (!B.ok) return false; if (!build(B, tick, ms)) return null; if (!B.ok) return false; drainEvents(B.build);
   const line = upTo(B.T.line, tick), tale = makeTale(line.cfg, line, keepLine(sim, line, true), B.T.from); tale.hashes = B.T.hashes.filter(h => h[0] <= tick); return { world: B.build, tale, tick };
 }
+
+// the feed's lines (each with the tick it was written at) that are still true when he stops at `tick`: what was written after it was undone with the seconds, and is dropped. Order kept
+export const stillTrue = (lines, tick) => lines.filter(l => !(l.tick > tick));
