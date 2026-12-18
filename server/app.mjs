@@ -77,6 +77,8 @@ function clientIp(req) {
   if (trustedPeer(peer) && typeof fwd === 'string') { const last = fwd.split(',').pop().trim().replace('::ffff:', ''); if (/^[\da-fA-F:.]{2,45}$/.test(last)) return last; }
   return clean(peer, 45);
 }
+// whether clientIp took the address from the proxy's header (so the proxy in front does pass real addresses), for a count on the status page, never the address
+const forwarded = req => { const fwd = req.headers['x-forwarded-for']; return trustedPeer(peerOf(req)) && typeof fwd === 'string' && /^[\da-fA-F:.]{2,45}$/.test(fwd.split(',').pop().trim().replace('::ffff:', '')); };
 
 export function createGameServer({
   dist = path.join(ROOT, 'dist'), multiplayer = true, diagnostics = false, logDir = path.join(ROOT, 'logs'), logMaxMb = 20, logStdout = false, logsToken = '',
@@ -263,7 +265,7 @@ export function createGameServer({
   });
   server.on('upgrade', (req, socket, head) => {
     let pathname = ''; try { pathname = new URL(req.url, 'http://x').pathname; } catch { }
-    if (rooms && pathname === '/ws') rooms.upgrade(req, socket, head, clientIp(req)); else socket.destroy();
+    if (rooms && pathname === '/ws') rooms.upgrade(req, socket, head, clientIp(req), forwarded(req)); else socket.destroy();
   });
 
   return {

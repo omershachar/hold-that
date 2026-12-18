@@ -271,8 +271,8 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
     ping(c, m) { send(c.ws, { t: 'pong', t0: m.t0 }); },
   };
 
-  wss.on('connection', (ws, req, ip = '?') => {
-    const c = { ip, id: crypto.randomUUID().slice(0, 8), token: null, name: 'Recruit', ws, room: null, watching: false, tokens: RATE.burst, last: performance.now(), page: !!req.headers.origin }; // a browser page always names its origin; an agent or a script has none to name
+  wss.on('connection', (ws, req, ip = '?', forwarded = false) => {
+    const c = { ip, forwarded, id: crypto.randomUUID().slice(0, 8), token: null, name: 'Recruit', ws, room: null, watching: false, tokens: RATE.burst, last: performance.now(), page: !!req.headers.origin }; // a browser page always names its origin; an agent or a script has none to name
     // a client may bring back the token it was given before, to reclaim its seat after a dropped connection
     try { const t = new URL(req.url, 'http://x').searchParams.get('token'); if (t && /^[a-f0-9-]{36}$/.test(t)) c.token = t; } catch { }
     c.token ||= crypto.randomUUID();
@@ -311,20 +311,20 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
   return {
     // hand an HTTP upgrade to the room server, or refuse it
     // ip: the address the request really came from (server/app.mjs decides, behind a proxy or not)
-    upgrade(req, socket, head, ip = '?') {
+    upgrade(req, socket, head, ip = '?', forwarded = false) {
       const origin = req.headers.origin;
       if (allowedOrigins.length && origin && !allowedOrigins.includes(origin)) { S.refusedOrigin++; socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); socket.destroy(); return; }
       if (clients.size >= maxClients) { S.refusedFull++; socket.write('HTTP/1.1 503 Service Unavailable\r\n\r\n'); socket.destroy(); return; }
       if ((clientsByIp.get(ip) || 0) >= maxClientsPerIp) { S.refusedIp++; socket.write('HTTP/1.1 429 Too Many Requests\r\n\r\n'); socket.destroy(); return; }
-      wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req, ip));
+      wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req, ip, forwarded));
     },
     stats: () => ({ rooms: rooms.size, clients: clients.size }),
     // everything the host's status page shows about the rooms. Built when asked, never in the tick. No address and no token of any player is in it
     status() {
-      let watchers = 0, offPage = 0, live = 0; for (const r of rooms.values()) { watchers += r.watchers.size; if (r.state === 'live') live++; } for (const c of clients) if (!c.page) offPage++;
+      let watchers = 0, offPage = 0, live = 0, viaProxy = 0; for (const r of rooms.values()) { watchers += r.watchers.size; if (r.state === 'live') live++; } for (const c of clients) { if (!c.page) offPage++; if (c.forwarded) viaProxy++; }
       return {
         limits: { maxRooms, maxClients, maxClientsPerIp, maxRoomsPerIp, maxSoldiers, maxSoldiersPerIp, messagesPerSecond: RATE.perSec, burst: RATE.burst },
-        now: { rooms: rooms.size, soldiers: [...rooms.values()].reduce((n, r) => n + soldiersOf(r), 0), battles: live, clients: clients.size, watchers, offPage },
+        now: { rooms: rooms.size, soldiers: [...rooms.values()].reduce((n, r) => n + soldiersOf(r), 0), battles: live, clients: clients.size, addresses: clientsByIp.size, forwarded: viaProxy, watchers, offPage }, // addresses: how many different ones are connected; forwarded: how many connections came with the proxy's address (numbers only, no address)
         counters: { ...S, busyMs: Math.round(S.busyMs), busyMaxMs: +S.busyMaxMs.toFixed(2) },
         ring: { bucketSeconds: RING_MS / 1000, clients: inOrder(ring.clients), rooms: inOrder(ring.rooms), bytesOut: inOrder(ring.bytesOut) },
         rooms: [...rooms.values()].map(r => { const w = r.world, flying = w ? w.pilots.filter(p => p.connected).length : 0;

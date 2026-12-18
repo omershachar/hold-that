@@ -68,7 +68,7 @@ test('the counters move when a client makes a room and a battle runs', async () 
   await sleep(150);
   const s = await status(), c = s.counters;
   assert.deepEqual([c.roomsOpened, c.roomsPeak, c.battlesStarted, c.battlesFinished, c.clientsTotal, c.clientsPeak], [1, 1, 1, 0, 1, 1]);
-  const { soldiers, ...now } = s.now; assert.ok(soldiers > 0, 'the soldiers in the rooms are counted');
+  const { soldiers, addresses, forwarded, ...now } = s.now; assert.deepEqual([addresses, forwarded], [1, 0], 'one address, none through a proxy'); assert.ok(soldiers > 0, 'the soldiers in the rooms are counted');
   assert.deepEqual(now, { rooms: 1, battles: 1, clients: 1, watchers: 0, offPage: 1 }, 'a socket with no page behind it is counted as one');
   assert.ok(c.msgsIn >= 3 && c.bytesIn > 30 && c.msgsOut > c.snapshots && c.snapshots >= 1 && c.bytesOut > 1000 && c.steps >= 3, JSON.stringify(c));
   assert.deepEqual([s.ring.clients, s.ring.rooms, s.ring.bytesOut.length, s.ring.bytesOut[0] > 1000], [[1], [1], 1, true], 'the first minute of the ring holds them too');
@@ -86,4 +86,17 @@ test('the status says a secret is set and never what it is', async () => {
   assert.deepEqual([s.settings.statusToken, s.settings.logsToken], ['set', 'set']);
   assert.ok(!/"(ip|address|token)"/.test(text) && !text.includes('127.0.0.1:'), 'and no player address or seat token');
   assert.equal(typeof s.version, 'string'); assert.equal(typeof s.protocol, 'number'); assert.match(s.node, /^v\d+/); assert.ok('commit' in s);
+});
+
+test('it counts the different addresses connected and the connections that came with a forwarded address, as numbers only', async () => {
+  const { WebSocket } = await import('ws');
+  const [s, p] = await serve({ statusToken: TOKEN });
+  const open = headers => new Promise((res, rej) => { const w = new WebSocket(`ws://127.0.0.1:${p}/ws`, { headers }); w.once('open', () => res(w)); w.once('error', rej); });
+  const read = async () => (await (await get('/api/status', { authorization: `Bearer ${TOKEN}` }, p)).json());
+  const socks = [await open({}), await open({ 'x-forwarded-for': '203.0.113.7' }), await open({ 'x-forwarded-for': '203.0.113.7' }), await open({ 'x-forwarded-for': '198.51.100.9' }), await open({ 'x-forwarded-for': 'not an address' })];
+  try {
+    await sleep(100); const text = JSON.stringify(await read()), now = JSON.parse(text).now;
+    assert.deepEqual([now.clients, now.addresses, now.forwarded], [5, 3, 3], 'two forwarded addresses and this machine (the one with no header and the one with a header that is none)');
+    assert.ok(!text.includes('203.0.113') && !text.includes('198.51.100'), 'and none of the addresses is in the answer');
+  } finally { for (const w of socks) w.close(); await sleep(100); await s.close(); }
 });
