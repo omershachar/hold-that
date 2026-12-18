@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="What a room costs to host, measured: CPU, memory and network for 2 to 16 people and 8 to 80 soldiers in 1 to 8 rooms, each on a server of its own. About 12 minutes; --quick about a minute; --json f keeps a run; --compare a b lays two side by side"
+set -euo pipefail
+exec node tools/load.mjs "$@"
