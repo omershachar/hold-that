@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { applyChange, emptyBoard } from '../src/net/board.js';
+import { applyChange, emptyBoard, BOARD } from '../src/net/board.js';
 
 const HISTORY_MB = 10; // past this the old history is kept once (history.old.jsonl) and a new one begun
 const isBoard = b => b && Number.isInteger(b.v) && Array.isArray(b.notes) && Array.isArray(b.away) && (b.lanes == null || Array.isArray(b.lanes));
@@ -18,7 +18,14 @@ export function createBoard(dir) {
   const shown = () => ({ v: board.v, notes: board.notes, lanes: board.lanes });
   // a note's picture or film: a file the host put in pics/ by hand. Nothing is uploaded through the game
   const pics = path.join(dir, 'pics'), picFile = name => { const f = path.join(pics, name); return fs.existsSync(f) ? f : null; };
-  return { shown, picFile,
+  // a recording sent from a page: kept under a name made here (never one the sender chose), its upload a line in the history like every change; null when the folder holds as many as it may
+  const voices = path.join(dir, 'voice'), voiceFile = name => { const f = path.join(voices, name); return fs.existsSync(f) ? f : null; };
+  async function keepVoice(buf, ext, secs, by) {
+    await fsp.mkdir(voices, { recursive: true }); if ((await fsp.readdir(voices)).length >= BOARD.voiceFiles) return null;
+    const name = 'v' + randomBytes(8).toString('hex') + '.' + ext; await fsp.writeFile(path.join(voices, name), buf, { flag: 'wx' });
+    queue = queue.then(() => fsp.appendFile(log, JSON.stringify({ at: new Date().toISOString(), op: 'voice-upload', voice: name, secs, bytes: buf.length, ...(by ? { by } : {}) }) + '\n')).catch(() => { }); return name;
+  }
+  return { shown, picFile, voiceFile, keepVoice,
     // one change at a time, and nobody is told it is there before it is on the disk
     change(c) { const run = queue.then(async () => { const next = structuredClone(board), at = new Date().toISOString(), was = [...board.notes, ...board.away].find(n => n.id === c.id), r = applyChange(next, c, { id: randomBytes(4).toString('hex'), at }); if (!r.ok) return { ...r, ...shown() };
       await write(next, { at, ...c, id: r.id, ...(was ? { was } : {}) }); board = next; return { ...r, ...shown() }; }); queue = run.catch(() => { }); return run; } };
