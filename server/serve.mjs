@@ -25,6 +25,7 @@ const app = createGameServer({
   allowedOrigins: (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean),
   statusToken: env.STATUS_TOKEN || '',
   inbox: env.INBOX_DIR || '', // where players' reports (F5) land; unset: the game offers no report
+  reportsMax: +env.REPORTS_MAX || undefined, reportsHourMax: +env.REPORTS_HOUR_MAX || undefined, reportsDayMax: +env.REPORTS_DAY_MAX || undefined, // notes (F5): an address a ten minutes, the whole server an hour and a day
   board: env.BOARD_DIR || '', // where the board everybody shares is kept (board.json); unset: there is no board
 });
 const port = +(process.argv[2] || env.PORT || 8790), host = env.HOST || '0.0.0.0';

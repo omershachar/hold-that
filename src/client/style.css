@@ -282,6 +282,7 @@ body.touch .field:not(.code){font-size:var(--fs-d2)} /* under 16px, iOS zooms th
 #title .menu-item{position:relative;font-family:var(--display);font-weight:700;font-size:clamp(22px,5vh,34px)/* off-scale: fluid */;line-height:1.1;letter-spacing:var(--ls-2);text-transform:uppercase;text-align:left;color:var(--text);padding:clamp(2px,.7vh,6px) var(--sp-4) clamp(2px,.7vh,6px) 14px;border-left:3px solid transparent;text-shadow:inherit;transition:transform .12s ease-out,color .12s,border-color .12s}
 #title .menu-item.play{font-weight:900;font-size:clamp(46px,12.5vh,92px)/* off-scale: fluid */;line-height:.92;letter-spacing:.03em/* off-scale: .03em */;color:var(--ice-hi);border-left-width:5px;padding-left:var(--sp-3)}
 #title .menu-item.sub{font-size:clamp(17px,3.6vh,22px)/* off-scale: fluid */;color:var(--text);margin-left:var(--sp-4)}
+#title .menu-item.sub .sub-line{display:block;font-family:var(--body,inherit);font-weight:400;font-size:.62em;letter-spacing:0;text-transform:none;opacity:.7;margin-top:2px}
 #title .menu-item.apart{margin-top:clamp(8px,3vh,26px)}
 /* the lit item: an accent bar on its left and a small shift. The mouse lights what it is over (main.js moves the focus), so one item is lit at a time */
 #title .menu-item:focus,#title .menu-item:hover{outline:none;color:var(--freeze);border-left-color:var(--ours);transform:translateX(6px)}
@@ -1478,6 +1479,9 @@ body.touch .tunebox .tk input{min-height:40px}
 .tell-gh{display:flex;align-items:center;gap:var(--sp-3);margin-top:var(--sp-2)}.tell-gh[hidden]{display:none}
 .tell-rec{display:flex;align-items:center;gap:var(--sp-3)}.tell-rec[hidden]{display:none}.tell-rec .small-note{margin:0}
 .tell-rec.live .btn{border-color:var(--enemy)}
+.tell-review{display:flex;align-items:center;gap:var(--sp-2)}.tell-review[hidden]{display:none}
+.tell-board{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-2) var(--sp-3);margin:var(--sp-2) 0}.tell-board[hidden]{display:none}.tell-board .small-note{flex:1 1 100%;margin:0}
+#tellRecRow{flex-wrap:wrap}
 #tellMine:empty{display:none}
 #tellNote{flex:1 1 220px;align-self:center;margin:0;overflow-wrap:anywhere}
 @media (max-width:640px){.tell-grid{grid-template-columns:minmax(0,1fr)}#tellShot{max-height:30vh}}
@@ -1546,34 +1550,40 @@ body.touch #jumpbar.wait{top:auto;bottom:calc(200px + env(safe-area-inset-bottom
 /* ==================== 6b. TOUCH, two other ways (touchlook.js): Two thumbs (body.tl-a) and Gestures (body.tl-b) ====================
    Glass you can see the room through, round, 44 px targets at least, kept out of the notch and off the home indicator (the gutters carry the safe areas). The rarer buttons live in the fan */
 #stick b{display:none}
+body.tl-a,body.tl-b{--ctx:clamp(88px,27vmin,120px);--ring:clamp(120px,36vmin,172px);--knob:calc(var(--ring) * .4)}
 body.tl-a #touch,body.tl-b #touch{--gl:rgba(18,22,27,.38);--gl-on:rgba(255,255,255,.22);--gl-edge:rgba(255,255,255,.2);--gb:calc(16px + env(safe-area-inset-bottom,0px));--gr:calc(var(--gutter-r) + 4px);--gl-l:calc(var(--gutter-l) + 4px)}
 body.tl-a #touch button,body.tl-b #touch button{background:var(--gl);border:1px solid var(--gl-edge);-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);box-shadow:0 2px 10px rgba(0,0,0,.25);text-transform:none;letter-spacing:0;font-family:var(--body,inherit);font-weight:600}
 body.tl-a #touch button.on,body.tl-b #touch button.on{background:var(--gl-on)}
 body.tl-a #stick span,body.tl-b #stick span{display:none}
-body.tl-a #stick{background:rgba(18,22,27,.28);border:1px solid var(--gl-edge);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);left:var(--gl-l);bottom:var(--gb)}
-body.tl-a #stick i,body.tl-b #stick i{background:rgba(255,255,255,.55);border:0;box-shadow:0 1px 6px rgba(0,0,0,.35)}
+/* the stick of both: the left of the screen is its zone and it comes to the thumb wherever it lands (main.js); Two thumbs draws its range ring at rest in the corner, where it will be if the
+   thumb lands there, Gestures only under a thumb. Ring and knob are sized from the screen (touchlook.js thumbSizes, set on the body as --ring, --knob and --ctx) */
+body.tl-a #stick,body.tl-b #stick{left:0;bottom:0;width:48vw;height:60vh;border:0;border-radius:0;background:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+@media (orientation:landscape){body.tl-a #stick,body.tl-b #stick{width:44vw;height:78vh}}
+body.tl-a #stick b,body.tl-b #stick b{display:block;position:absolute;left:calc(var(--gl-l) + var(--ring) / 2);top:calc(100% - var(--gb) - var(--ring) / 2);width:var(--ring);height:var(--ring);margin:calc(var(--ring) / -2) 0 0 calc(var(--ring) / -2);box-sizing:border-box;border-radius:50%;background:rgba(18,22,27,.26);border:1.5px solid rgba(255,255,255,.28);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+body.tl-a #stick i,body.tl-b #stick i{left:calc(var(--gl-l) + var(--ring) / 2);top:calc(100% - var(--gb) - var(--ring) / 2);width:var(--knob);height:var(--knob);margin:calc(var(--knob) / -2) 0 0 calc(var(--knob) / -2);background:rgba(255,255,255,.55);border:0;box-shadow:0 1px 6px rgba(0,0,0,.35)}
+body.tl-a #stick.live b,body.tl-b #stick.live b{border-color:rgba(255,255,255,.45)}
 /* the one button, at the right thumb: its icon, the word under it, and the push's coil as a ring that fills */
-#touch #tCtx{right:var(--gr);bottom:var(--gb);width:clamp(76px,22vmin,92px);height:clamp(76px,22vmin,92px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:#fff;font-size:12px/* off-scale: iOS caption */}
+#touch #tCtx{right:calc(var(--gr) + 6px);bottom:calc(var(--gb) + 6px);width:var(--ctx);height:var(--ctx);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#fff;font-size:13px/* off-scale: iOS caption */}
 #touch #tCtx[hidden]{display:none}
-#tCtx .ico{display:flex;align-items:center;justify-content:center;height:30px}
-#tCtx .ico svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-#tCtx .ico svg.wp{width:44px;height:19px;fill:currentColor;stroke:none}
-#tCtx small{font-size:12px/* off-scale: iOS caption */;line-height:1;opacity:.92}
+#tCtx .ico{display:flex;align-items:center;justify-content:center;height:36px}
+#tCtx .ico svg{width:36px;height:36px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#tCtx .ico svg.wp{width:54px;height:23px;fill:currentColor;stroke:none}
+#tCtx small{font-size:13px/* off-scale: iOS caption */;line-height:1;opacity:.92}
 #tCtx::after{content:'';position:absolute;inset:-5px;border-radius:50%;background:conic-gradient(var(--ours) calc(var(--k,0) * 360deg),transparent 0);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 3px));mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 3px));pointer-events:none}
 #tCtx.act-push{border-color:rgba(79,159,216,.75)}#tCtx.act-grab{border-color:rgba(127,214,242,.75);color:var(--freeze)}#tCtx.act-take{border-color:rgba(224,162,27,.8);color:#ffe2a8}#tCtx.act-use{border-color:rgba(224,162,27,.8)}
 /* the More pill: three dots, over the one button in Two thumbs, in the top corner in Gestures (where no thumb rests). Its target is 44 px though it looks smaller */
-#touch #tMore{width:48px;height:30px;border-radius:15px;display:flex;align-items:center;justify-content:center;gap:4px;padding:0}
+#touch #tMore{width:56px;height:34px;border-radius:17px;display:flex;align-items:center;justify-content:center;gap:4px;padding:0}
 #touch #tMore[hidden]{display:none}
 #tMore i{width:5px;height:5px;border-radius:50%;background:#fff;opacity:.9}
 #tMore::after{content:'';position:absolute;inset:-8px -2px}
-body.tl-a #touch #tMore{right:calc(var(--gr) + (clamp(76px,22vmin,92px) - 48px) / 2);bottom:calc(var(--gb) + clamp(76px,22vmin,92px) + 14px)}
+body.tl-a #touch #tMore{right:calc(var(--gr) + 6px + (var(--ctx) - 56px) / 2);bottom:calc(var(--gb) + 6px + var(--ctx) + 16px)}
 body.tl-b #touch #tMore{right:var(--gr);top:calc(10px + env(safe-area-inset-top,0px));opacity:.7}
 body.tfan #touch #tMore{opacity:1;background:var(--gl-on)}
 /* the fan: a sheet of glass over the right thumb, the buttons in a grid, each with its own words, small */
 #touch #tFan:not([hidden]){position:absolute;pointer-events:auto;display:grid;grid-template-columns:repeat(4,52px);gap:8px;padding:10px;border-radius:22px;background:rgba(18,22,27,.55);border:1px solid var(--gl-edge);-webkit-backdrop-filter:blur(20px) saturate(1.5);backdrop-filter:blur(20px) saturate(1.5);box-shadow:0 10px 30px rgba(0,0,0,.4);z-index:2;max-height:calc(100vh - 2 * var(--gb));overflow:auto}
-body.tl-a #touch #tFan{right:var(--gr);bottom:calc(var(--gb) + clamp(76px,22vmin,92px) + 54px)}
+body.tl-a #touch #tFan{right:var(--gr);bottom:calc(var(--gb) + var(--ctx) + 66px)}
 body.tl-b #touch #tFan{right:var(--gr);top:calc(48px + env(safe-area-inset-top,0px))}
-@media (orientation:landscape){body.tl-a #touch #tFan{grid-template-columns:repeat(5,52px);bottom:var(--gb);right:calc(var(--gr) + clamp(76px,22vmin,92px) + 14px)}body.tl-b #touch #tFan{grid-template-columns:repeat(6,52px)}}
+@media (orientation:landscape){body.tl-a #touch #tFan{grid-template-columns:repeat(5,52px);bottom:var(--gb);right:calc(var(--gr) + var(--ctx) + 20px)}body.tl-b #touch #tFan{grid-template-columns:repeat(6,52px)}}
 #touch #tFan button{position:relative!important;inset:auto!important;margin:0!important;width:52px!important;height:52px!important;border-radius:14px!important;font-size:10px/* off-scale: under the floor, as the orders */!important;line-height:1.1;padding:2px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff!important;border-color:var(--gl-edge)!important}
 #touch #tFan button[hidden]{display:none}
 #touch #tFan button small{font-size:8px/* off-scale: 8px */;margin-top:2px;opacity:.75;letter-spacing:0}
@@ -1581,19 +1591,17 @@ body.tl-b #touch #tFan{right:var(--gr);top:calc(48px + env(safe-area-inset-top,0
 #tFan button .ico svg.wp{width:34px;height:14px;fill:currentColor;stroke:none}
 #tFan button.off{opacity:.38}
 /* the orders, from the fan: a strip of glass over the bottom edge, clear of both thumbs */
-body.tl-a.orders-open #orders,body.tl-b.orders-open #orders{left:calc(var(--gutter-l) + 8px);right:calc(var(--gutter-r) + 8px);bottom:calc(var(--gb) + clamp(96px,28vmin,120px) + 12px);border-radius:16px}
-@media (orientation:landscape){body.tl-a.orders-open #orders,body.tl-b.orders-open #orders{left:calc(var(--gutter-l) + clamp(96px,28vmin,120px) + 20px);right:calc(var(--gutter-r) + clamp(76px,22vmin,92px) + 24px);bottom:calc(16px + env(safe-area-inset-bottom,0px))}}
+body.tl-a.orders-open #orders,body.tl-b.orders-open #orders{left:calc(var(--gutter-l) + 8px);right:calc(var(--gutter-r) + 8px);bottom:calc(var(--gb) + var(--ring) + 12px);border-radius:16px}
+@media (orientation:landscape){body.tl-a.orders-open #orders,body.tl-b.orders-open #orders{left:calc(var(--gutter-l) + var(--ring) + 20px);right:calc(var(--gutter-r) + var(--ctx) + 30px);bottom:calc(16px + env(safe-area-inset-bottom,0px))}}
 /* the map, from the fan: up in the top corner until it is asked away */
 body.touch.tmap #mapbox{display:block;position:fixed;left:calc(var(--gutter-l) + 4px);top:calc(56px + env(safe-area-inset-top,0px));width:min(42vmin,200px);z-index:11;pointer-events:none}
 body.touch.tmap #mapbox canvas{width:100%;height:auto;border-radius:50%}
-/* Gestures: the stick is the left of the screen, drawn only under a thumb */
-body.tl-b #stick{left:0;bottom:0;width:42vw;height:62vh;border:0;border-radius:0;background:none}
+/* Gestures: the stick is drawn only under a thumb */
 body.tl-b #stick i,body.tl-b #stick b{opacity:0;transition:opacity .12s}
-body.tl-b #stick b{display:block;position:absolute;width:96px;height:96px;margin:-48px 0 0 -48px;border-radius:50%;background:rgba(18,22,27,.28);border:1px solid var(--gl-edge)}
 body.tl-b #stick.live i,body.tl-b #stick.live b{opacity:1}
 /* the weapon strip, which a swipe changes: over the right thumb's corner, clear of the home indicator */
 body.touch.tl-b #wstrip:not([hidden]){display:flex;position:fixed;right:var(--gutter-r);bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:13;pointer-events:auto;margin:0;padding:6px;gap:6px;border-radius:16px;background:rgba(18,22,27,.3);border:1px solid var(--gl-edge);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);touch-action:none}
-body.touch.tl-b #wstrip .w{min-height:44px;min-width:52px;justify-content:center;border-radius:12px;background:transparent;border:0;padding:0 8px}
+body.touch.tl-b #wstrip .w{min-height:54px;min-width:60px;justify-content:center;border-radius:12px;background:transparent;border:0;padding:0 8px}
 body.touch.tl-b #wstrip .w.on{background:rgba(255,255,255,.2);box-shadow:none}
 /* the line that teaches a gesture: faint, under the crosshair, gone for good after twice */
 #touch #tTeach{position:absolute;left:50%;top:calc(50% + 40px);transform:translateX(-50%);max-width:80vw;padding:6px 14px;border-radius:14px;background:rgba(18,22,27,.4);color:#fff;font-size:var(--fs-note);text-align:center;opacity:0;transition:opacity .4s;pointer-events:none;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}

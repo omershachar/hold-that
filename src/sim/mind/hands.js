@@ -12,7 +12,7 @@ import { near } from '../grid.js';
 import { _e, _a, _kn, _k, _g1, _cr, _cg } from './scratch.js';
 import { setAim, sendPush, noMove, seek, crawlOn } from './steer.js';
 import { bunch } from './goals.js';
-import { enemyList, underOrders } from './sense.js';
+import { enemyList, underOrders, orderOf } from './sense.js';
 
 // close enough to cut: cut. A blade in hand and a target at throwing range: sometimes, throw it, leading the target
 export function bladeWork(s, t) {
@@ -96,7 +96,7 @@ export function gunner(s) {
   if (s.mount != null) {
     const g = W.guns[s.mount], t = gunTarget(s, g); noMove(c); s.ai.goal = null; s.ai.coil = null; s.ai.gunAt = null; if (s.ai.gunOn == null) s.ai.gunOn = W.time;
     // its turn at the gun is over, or a player has given its toon an order since it sat down: off it, whoever is in its sights, and not back for a while (the gun is one soldier's work in a fight, not the fight)
-    if (W.time - s.ai.gunOn > B.stint || (underOrders(s) && s.army.orders[s.toon].given && s.army.orders[s.toon].t >= s.ai.gunOn)) { c.use = true; s.ai.gunOn = null; s.ai.gunCd = W.time + B.again; return true; }
+    if (W.time - s.ai.gunOn > B.stint || (underOrders(s) && orderOf(s).given && orderOf(s).t >= s.ai.gunOn)) { c.use = true; s.ai.gunOn = null; s.ai.gunCd = W.time + B.again; return true; }
     if (t) { s.ai.gunT = W.time;
       if (g.jam <= 0 && g.heat < B.hot) { const k = t.pos.distanceTo(g.muzzle) * (B.err + B.perSpeed * t.vel.length()) * Math.PI / 180; (s.ai.gunErr || (s.ai.gunErr = V3())).set(gauss() * k, gauss() * k, gauss() * k);
         setAim(c, gunAimAt(s, g, t, _g1)); if (!gunOnFriend(s, g, _g1)) { s.ai.gunAt = t; s.ai.burstT = W.time + B.burst; } } }
@@ -105,7 +105,7 @@ export function gunner(s) {
   }
   if (W.time < (s.ai.gunCd || 0) || !canMount(s)) return false;
   // (an order of a player's is not left for a gun across the room)
-  const reach = underOrders(s) && s.army.orders[s.toon].given ? B.ordered : B.seek;
+  const reach = underOrders(s) && orderOf(s).given ? B.ordered : B.seek;
   for (const g of W.guns) { if (g.by != null) continue; const d = s.pos.distanceTo(g.seat); if (d > reach) continue;
     if (s.army.soldiers.some(m => m !== s && m.pilot == null && isActive(m) && !m.carry && !(W.time < (m.ai.gunCd || 0)) && m.pos.distanceTo(g.seat) < d)) continue; // one of a side goes for it: the nearest that may (one whose turn is just over does not keep the others off it)
     if (d <= MG.reach) { c.use = true; s.ai.gunT = s.ai.gunOn = W.time; noMove(c); return true; }

@@ -179,6 +179,7 @@
         <button class="menu-item sub" id="firstBtn" data-w="title.first">First flight</button>
         <button class="menu-item sub" id="trainBtn" data-w="title.tutorial">Full training</button>
         <button class="menu-item sub" id="practiceBtn" data-w="title.practice">Practice</button>
+        <button class="menu-item sub" id="swordBtn"><span data-w="title.sword">Sword duel</span><span class="sub-line" data-w="title.swordLine">One against one in the Dojo, blades only</span></button>
       </div>
       <button class="menu-item" id="dressBtn" data-w="title.dress">Dressing room</button>
       <button class="menu-item" id="settingsBtn" data-w="title.settings">Settings</button>
@@ -304,6 +305,7 @@
     <section class="set-pane" data-tab="look">
       <div class="srow"><label for="sSens"><i class="si mouse"></i><span data-w="set.mouse">Aim</span></label><input type="range" id="sSens" min="0.3" max="2.5" step="0.1" value="1"><span class="val" id="sSensV">1.0</span></div>
       <div class="srow"><label for="sPadLook"><i class="si pad"></i><span data-w="set.stick">Stick</span></label><input type="range" id="sPadLook" min="0.3" max="2.5" step="0.1" value="1"><span class="val" id="sPadLookV">1.0</span></div>
+      <div class="srow touch-only"><label for="sTouchSens"><i class="si mouse"></i><span data-w="set.thumb">Look</span></label><input type="range" id="sTouchSens" min="0.3" max="2.5" step="0.1" value="1"><span class="val" id="sTouchSensV">1.0</span><span class="tip" data-w="set.thumbTip">Two thumbs and Gestures: how fast a drag turns you.</span></div>
       <div class="srow"><label for="sFov"><i class="si eye"></i><span data-w="set.fov">View</span></label><input type="range" id="sFov" min="60" max="110" step="1" value="80"><span class="val" id="sFovV">80</span></div>
       <div class="srow"><label><i class="si invert"></i><span data-w="set.invert">Invert Y</span></label><div class="seg sw" id="sInvert"><button data-v="1" aria-label="On" aria-pressed="false"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div></div>
       <div class="srow" tabindex="0"><label><i class="si land"></i><span data-w="set.comic">Comic</span></label><div class="seg sw" id="sComic"><button data-v="1" aria-label="On"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div><span class="tip" data-w="set.comicTip">Flat colours, ink lines, printed dots.</span></div>
@@ -359,11 +361,12 @@
       <div class="tell-side">
         <div class="seg" id="tellKinds"><button data-kind="bug" aria-pressed="true" data-w="tell.kinds.bug">Bug</button><button data-kind="idea" aria-pressed="false" data-w="tell.kinds.idea">Idea</button><button data-kind="other" aria-pressed="false" data-w="tell.kinds.other">Other</button></div>
         <textarea class="field" id="tellText" rows="4"></textarea>
-        <div class="tell-rec" id="tellRecRow"><button class="btn ghost" id="tellRec" data-w="tell.record">Record</button><span class="small-note" id="tellSec" role="status"></span></div>
+        <div class="tell-rec" id="tellRecRow"><button class="btn ghost" id="tellRec" data-w="tell.record">Record</button><span class="small-note" id="tellSec" role="status"></span><span class="tell-review" id="tellReview" hidden><button class="btn ghost" id="tellPlay" data-w="tell.play">Play</button><button class="btn ghost" id="tellDrop" data-w="tell.discard">Discard</button></span></div>
         <details><summary data-w="tell.who">Your name</summary><input class="field" id="tellName" autocomplete="nickname" spellcheck="false"><input class="field" id="tellContact" spellcheck="false"><div class="tell-gh" id="tellGhWho" hidden><span id="tellGhLogin"></span><button class="btn ghost" id="tellGhOut" data-w="tell.gh.out">Sign out</button></div></details>
       </div>
     </div>
     <div class="small-note" id="tellMine"></div>
+    <div class="tell-board" id="tellBoardRow" hidden><span id="tellBoardAsk" data-w="tell.boardAsk">Want others to see it and answer?</span><button class="btn ghost" id="tellBoard" data-w="tell.board">Put it on the Board</button><span class="small-note" id="tellBoardDiff" data-w="tell.boardDiff"></span></div>
     <div class="actions"><button class="btn" id="tellSend" data-main data-w="tell.send">Send</button><button class="btn ghost" id="tellGh" hidden></button><button class="btn ghost" id="tellClose" data-w="tell.close">Back</button><span class="small-note" id="tellNote" role="status"></span></div>
   </div>
 </div>

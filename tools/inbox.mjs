@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // The players' inbox: what they reported from inside the game with Tell us. mise run inbox is the same thing.
-//   node tools/inbox.mjs [list]                      every report, newest first: id, status, kind, who, where, what
+//   node tools/inbox.mjs [list] [--full]             every report, newest first: weight (empty | light | full), id, status, kind, who, where, what. --full: only the full ones
+//                                                    (weight is the server's reading of it without opening a picture; nothing is ever deleted by it)
 //   node tools/inbox.mjs add <file> [file...]        file what a player of the desktop game sent as a file
 //   node tools/inbox.mjs show <id>                   its brief (what an agent works from) and its files
 //   node tools/inbox.mjs hear <id> [language]        write its voice note down with HOLDTHAT_TRANSCRIBE (default `kit transcribe`), into its brief
@@ -11,10 +12,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { cleanReport, briefOf, MAX_REPORT } from '../src/net/report.js';
+import { cleanReport, briefOf, weightOf, MAX_REPORT } from '../src/net/report.js';
 import { keepReport } from '../server/inbox.mjs';
 
-const DIR = path.resolve(process.env.INBOX_DIR || 'inbox'), [cmd = 'list', id, ...rest] = process.argv.slice(2), ID = /^\d{8}-[a-z0-9]{4}$/;
+const args = process.argv.slice(2), onlyFull = args.includes('--full'), [cmd = 'list', id, ...rest] = args.filter(a => a !== '--full'), DIR = path.resolve(process.env.INBOX_DIR || 'inbox'), ID = /^\d{8}-[a-z0-9]{4}$/;
 const read = (id, f) => { try { return JSON.parse(fs.readFileSync(path.join(DIR, id, f), 'utf8')); } catch { return null; } };
 const write = (id, f, o) => fs.writeFileSync(path.join(DIR, id, f), JSON.stringify(o, null, 2));
 const stop = why => { console.error(why); process.exit(1); };
@@ -25,8 +26,12 @@ const STATUSES = ['new', 'working', 'asked', 'in-review', 'playable', 'merged', 
 if (cmd === 'list') {
   const ids = fs.existsSync(DIR) ? fs.readdirSync(DIR).filter(d => ID.test(d)).map(d => [d, (read(d, 'report.json') || {}).at || '']).sort((a, b) => a[1] < b[1] ? 1 : -1).map(x => x[0]) : [];
   if (!ids.length) console.log(`the inbox is empty (${DIR})`);
-  for (const i of ids) { const r = read(i, 'report.json') || {}, s = read(i, 'status.json') || {}, m = r.meta || {};
-    console.log(`${i}  ${(s.status || 'new').padEnd(9)} ${(r.kind || '?').padEnd(5)} ${(r.name || '?').slice(0, 14).padEnd(14)} ${`${m.battle}/${m.map} ${m.ours}v${m.theirs}`.padEnd(18)} ${r.voice && !r.heard ? '[voice] ' : ''}${(r.text || r.heard || '').slice(0, 60)}`); }
+  // a report from before the mark was made has it worked out here from its words and its voice file
+  const weightIn = (i, r) => r.weight || weightOf(r.text, r.voice ? (() => { try { return fs.statSync(path.join(DIR, i, 'voice.webm')).size; } catch { return 0; } })() : 0);
+  let shown = 0;
+  for (const i of ids) { const r = read(i, 'report.json') || {}, s = read(i, 'status.json') || {}, m = r.meta || {}, w = weightIn(i, r); if (onlyFull && w !== 'full') continue; shown++;
+    console.log(`${w.padEnd(5)}  ${i}  ${(s.status || 'new').padEnd(9)} ${(r.kind || '?').padEnd(5)} ${(r.name || '?').slice(0, 14).padEnd(14)} ${`${m.battle}/${m.map} ${m.ours}v${m.theirs}`.padEnd(18)} ${r.voice && !r.heard ? '[voice] ' : ''}${(r.text || r.heard || '').slice(0, 60)}`); }
+  if (onlyFull && ids.length && !shown) console.log(`no full report among ${ids.length} (list shows them all)`);
 } else if (cmd === 'add') {
   if (!id) stop('add <file> [file...]');
   for (const f of [id, ...rest]) { let r = null; try { if (fs.statSync(f).size <= MAX_REPORT) r = cleanReport(JSON.parse(fs.readFileSync(f, 'utf8'))); } catch { } if (!r) stop(`${f} is not a report from the game`); const got = await keepReport(DIR, r); if (!got) stop('the inbox is full: close some reports first'); console.log(`${f} is report ${got}`); }
