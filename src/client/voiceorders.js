@@ -22,7 +22,7 @@ const set = (state, o) => { Object.assign(V, { state }, o); V.onState(V); };
 async function model() {
   // the desktop app has the model on its own disk (app://), and Cache Storage takes only http(s): nothing to fetch or keep
   if (!/^https?:$/.test(location.protocol)) return;
-  const href = modelHref(location.href), cache = await caches.open(VOICE_CACHE), hit = await cache.match(href);
+  const href = modelHref(document.baseURI), cache = await caches.open(VOICE_CACHE), hit = await cache.match(href);
   if (hit) return;
   // a build made with no model (tools/voice-model.mjs could not get it) answers 404: said in Settings as such, not as a failure to try again
   const res = await fetch(href); if (res.status === 404) throw Object.assign(new Error('model: not in this build'), { missing: true }); if (!res.ok || !res.body) throw new Error(`model: ${res.status}`);
@@ -44,7 +44,7 @@ function listenFor() {
 
 // the worker, loaded with the model. Vosk's own createVoskClient waits for ever when the worker fails (it only listens for 'load'): here an error, or a minute, ends it
 function start() {
-  const c = new VoskClient({ modelUrl: modelHref(location.href), workerUrl, wasmUrl, logLevel: -1 });
+  const c = new VoskClient({ modelUrl: modelHref(document.baseURI), workerUrl, wasmUrl, logLevel: -1 });
   return new Promise((ok, no) => { const t = setTimeout(() => fail('no answer'), 60000), fail = why => { clearTimeout(t); try { c.worker.terminate(); } catch { } no(new Error(`recogniser: ${why}`)); };
     c.on('load', m => { if (m.result) { clearTimeout(t); ok(c); } else fail('not loaded'); }); c.on('error', m => fail(m && m.error)); });
 }

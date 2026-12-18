@@ -58,7 +58,7 @@ import { LOGO_MARK } from './logo.js';
 import { GIANTS_FIRST, GIANTS_KEY, GIANTS_FIGHTS, giantsPick, giantsFight, withFight, giantsHasBots, giantsPlan, giantsBestKey, menuOnDeath, tuneKept, tuneBack, migrateBests } from './giantsgame.js';
 import { dlog, enableDiagnostics } from './diag.js';
 import { judgeFps, drawAttract, stepDown, displayHz } from './autoquality.js';
-import { NetClient, probeServer } from './net.js';
+import { NetClient, probeServer, roomLink } from './net.js';
 import { pressLine, letGoLine } from '../net/protocol.js';
 import { Audio, Music } from './audio.js';
 import {
@@ -1189,7 +1189,7 @@ const wristHook = { was: 'rest', menuFor: null, open: m => wrist.open(m), close:
 let watchMenu = null, watchOpening = false, MW = null;
 /* friends: the rooms open on the server, each its host and as many little men as are in it, joined or opened with one click; in a room, the ring is that room: its code, the two sides, Start. It connects when the ring is opened
    and lets go of the connection when the ring is gone and nothing came of it */
-const FRIENDS = { look: 0, seen: '', copied: 0 };
+const FRIENDS = { look: 0, seen: '', copied: 0, linked: 0 };
 const friendsHere = () => !state.watching && !state.training && (state.online || state.mode !== 'play') && !!((MP.here && MP.here.multiplayer) || (net && net.ws) || store.get('netServer', ''));
 // the Multiplayer screen under the watch, connected, and then what was asked
 async function friendsDo(fn) {
@@ -1197,10 +1197,10 @@ async function friendsDo(fn) {
   if (!net || !net.ws) await connectOnce(); if (net && net.ws && state.mode === 'mp') fn();
 }
 function friendRows() {
-  const W = WORDS.watch.apps, r = net && net.room, code = r && { id: 'code', label: performance.now() - FRIENDS.copied < 1500 && FRIENDS.copied ? W.copied : r.code, stay: true, mute: true, run: () => { navigator.clipboard && navigator.clipboard.writeText(r.code).catch(() => { }); FRIENDS.copied = performance.now(); setTimeout(friendsNew, 1600); } };
-  if (r && state.online) return [code, { id: 'out', label: W.out, tone: 'live', run: () => { if (state.mode !== 'play') leaveMenu('pause'); toTitle(); } }];
+  const W = WORDS.watch.apps, r = net && net.room, link = r && { id: 'link', label: performance.now() - FRIENDS.linked < 1500 && FRIENDS.linked ? W.copied : W.link, stay: true, mute: true, run: () => { shareLink(r.code, () => { FRIENDS.linked = performance.now(); setTimeout(friendsNew, 1600); friendsNew(); }); } }, code = r && { id: 'code', label: performance.now() - FRIENDS.copied < 1500 && FRIENDS.copied ? W.copied : r.code, stay: true, mute: true, run: () => { navigator.clipboard && navigator.clipboard.writeText(r.code).catch(() => { }); FRIENDS.copied = performance.now(); setTimeout(friendsNew, 1600); } };
+  if (r && state.online) return [code, link, { id: 'out', label: W.out, tone: 'live', run: () => { if (state.mode !== 'play') leaveMenu('pause'); toTitle(); } }];
   if (r) { const two = r.config.battle === 'versus' || isArena(r.config.battle), names = sideNames(r.config.battle), mine = r.players.find(p => p.id === net.id), live = r.state === 'live';
-    return [...(r.host === net.id && !live ? [{ id: 'begin', label: W.begin, run: () => net.send({ t: 'start' }) }] : []), code, ...(two ? [0, 1] : [0]).map(side => ({ id: 'side-' + side, label: names[side], mute: true, hue: side ? HUE.tell : HUE.orders, men: r.players.filter(p => p.side === side && p.connected).length, now: !!mine && mine.side === side, stay: true, run: () => { if (two && mine && mine.side !== side) net.send({ t: 'side', side }); } })), { id: 'out', label: W.out, tone: 'live', stay: true, run: () => net.send({ t: 'leave' }) }]; }
+    return [...(r.host === net.id && !live ? [{ id: 'begin', label: W.begin, run: () => net.send({ t: 'start' }) }] : []), code, link, ...(two ? [0, 1] : [0]).map(side => ({ id: 'side-' + side, label: names[side], mute: true, hue: side ? HUE.tell : HUE.orders, men: r.players.filter(p => p.side === side && p.connected).length, now: !!mine && mine.side === side, stay: true, run: () => { if (two && mine && mine.side !== side) net.send({ t: 'side', side }); } })), { id: 'out', label: W.out, tone: 'live', stay: true, run: () => net.send({ t: 'leave' }) }]; }
   return [...(net && net.ws ? net.rooms.slice(0, 9) : []).map(o => ({ id: 'r-' + o.code, label: o.host || o.code, as: 'mode-' + (Object.hasOwn(MODES, o.battle) ? o.battle : 'army'), men: +o.players || 0, mute: true, stay: true, run: () => friendsDo(() => joinCode(o.code)) })),
     { id: 'newroom', label: W.newroom, stay: true, run: () => friendsDo(() => { const b = document.querySelector(`#mpBattle button[data-v="${MSEL.mode}"]`) || document.querySelector('#mpBattle button[data-v="tdm"]'); if (b) b.click(); $('mpCreate').click(); }) }];
 }
@@ -2701,7 +2701,7 @@ function frameBody(now) {
     // the server steps the world; we send input and draw the mirror it keeps in step
     // (while the last freeze is shown again the room's own world is not the one on screen: it is still kept in step, and what happens in it goes unplayed)
     if (net && LK.play && net.world === LK.real) { net.frame(null); drainEvents(LK.real); }
-    else if (net && net.world === world) { net.frame(me() && state.mode === 'play' ? buildCommand() : null); handleEvents(); if (net.stale()) flashStatus('Connection to the room is stalling'); }
+    else if (net && net.world === world) { net.frame(me() && state.mode === 'play' ? buildCommand() : null); handleEvents(); if (net.retrying) flashStatus(WORDS.mp.lost); else if (net.stale()) flashStatus('Connection to the room is stalling'); }
     for (const m of world.soldiers) m.rpos = null; setArcAlpha(1);
   } else {
     if (simulating && !state.paused && !manual && !(JUMP && JUMP.wait) && !PAST.B && !PAST.wait && !(TP.open && TP.held)) { acc += dt * simRate * (TP.open ? TP.rate : 1) * (TIMES[GH.time] || 1) * CMD.rate(dt); let n = 0; while (acc >= STEP && n < 6) { simStep(); acc -= STEP; n++; } if (n === 6) acc = 0; }
@@ -3325,6 +3325,8 @@ function updateHint(s) {
 // The page talks to the server it was loaded from when that is a game server; the desktop app (or a
 // static host) asks for an address instead. Nothing about any particular host is built in
 const MP = { info: null, here: null, battle: 'versus', listTimer: 0 };
+// a share link, /r/ABCD: stage is where its way in has got to ('join', then 'watch' if the room has no seat for him; '' once in, or given up)
+const LINK = { code: (location.pathname.match(/\/r\/([A-Za-z]{4})\/?$/) || [])[1]?.toUpperCase() || '', stage: '' };
 const mpView = v => { for (const id of ['mpConnect', 'mpLobby', 'mpRoom']) $(id).hidden = id !== v; };
 const mpStatus = (t, bad) => { const el = $('mpStatus'); el.textContent = t || ''; el.style.color = bad ? 'var(--enemy)' : ''; };
 const BATTLE_NAMES = { versus: 'Versus', 0: WORDS.end.coop({ n: 1 }), 1: WORDS.end.coop({ n: 2 }), 2: WORDS.end.coop({ n: 3 }), ...Object.fromEntries(Object.entries(MODES).map(([k, d]) => [k, d.name])) };
@@ -3345,7 +3347,8 @@ async function mpConnect() {
   const info = await probeServer(address || null);
   if (!info) return mpStatus(address ? 'No game server answers at that address.' : 'This page was not served by a game server: enter one’s address.', true);
   if (!info.multiplayer) return mpStatus('That server has multiplayer turned off.', true);
-  net = new NetClient({ rooms: renderRooms, room: onRoom, start: onNetStart, snap: onNetSnap, end: onNetEnd, gone: onNetGone, error: m => { MP.creating = false; mpStatus(m, true); flashStatus(m); }, closed: onNetClosed });
+  net = new NetClient({ rooms: renderRooms, room: onRoom, start: onNetStart, snap: onNetSnap, end: onNetEnd, gone: onNetGone, error: m => { MP.creating = false; if (LINK.stage) return linkRefused(m); mpStatus(m, true); flashStatus(m); }, closed: onNetClosed,
+    lost: () => { if (state.mode === 'mp') mpStatus(WORDS.mp.lost, true); else flashStatus(WORDS.mp.lost); }, back: () => { if (state.mode === 'mp') mpStatus(''); } });
   try { await net.connect(address || null, name); } catch (e) { net = null; return mpStatus(e.message, true); }
   MP.info = info; mpStatus(''); showLobby();
 }
@@ -3361,7 +3364,7 @@ function renderRooms(list) {
     : '<tr><td colspan="6" class="small-note">No open rooms. Create one.</td></tr>');
 }
 function onRoom(r) {
-  MP.creating = false; friendsNew();
+  MP.creating = false; LINK.stage = ''; friendsNew();
   if (!r) { if (state.mode === 'mp') showLobby(); return; }
   if (state.mode === 'mp') renderRoom(r);
   else if (state.watching && !$('watchlist').hidden) renderWatchList();
@@ -3378,7 +3381,7 @@ function renderRoom(r) {
   { const picks = mine ? picksFor(r.config.arms) : null, row = $('mpArms'); row.hidden = !picks; if (picks) row.innerHTML = `<label>${WORDS.set.myArms}</label><div class="seg wrap" data-k="myArms">${picks.map(([v, n]) => `<button data-v="${v}" aria-pressed="${v === myPick(SET)}">${esc(n)}</button>`).join('')}</div>`; }
   $('mpStart').hidden = !host || r.state !== 'lobby'; $('mpSwitch').hidden = !versus || r.state !== 'lobby' || !mine;
 }
-function onNetStart(m) { lkFront();
+function onNetStart(m) { lkFront(); LINK.stage = '';
   clearInterval(MP.listTimer);
   if (net.world && net.world.flags) net.world.flags.forEach(f => { f.carrier = null; }); // carriers come with the first snapshot
   startBattle(m.config.battle, { online: { world: net.world, pilot: m.watch ? -1 : m.pilot, watch: !!m.watch } });
@@ -3399,7 +3402,7 @@ function onNetClosed() { lkFront();
   // a connection already let go of (Disconnect, perhaps a new one since) closes late and has nothing to say
   if (!net || net.ws) return;
   const was = state.online; net = null; connecting = null;
-  if (was && state.mode !== 'end' && state.mode !== 'outro' && state.mode !== 'replay') { closeBattleMenus(); toTitle(); try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { } $('titleNote').textContent = 'Lost the connection to the room.'; $('titleNote').hidden = false; }
+  if (was && state.mode !== 'end' && state.mode !== 'outro' && state.mode !== 'replay') { closeBattleMenus(); toTitle(); try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { } $('titleNote').textContent = WORDS.mp.lostEnd; $('titleNote').hidden = false; }
   else if (state.mode === 'mp') { mpView('mpConnect'); mpStatus('Disconnected from the server.', true); }
 }
 // one attempt at a time: a double click must not leave a second socket open, holding a client slot
@@ -3432,6 +3435,24 @@ $('mpStart').addEventListener('click', () => { Audio.click(); net && net.send({ 
 $('mpSwitch').addEventListener('click', () => { Audio.click(); const mine = net && net.room && net.room.players.find(p => p.id === net.id); if (mine) net.send({ t: 'side', side: 1 - mine.side }); });
 $('mpArms').addEventListener('click', e => { const b = e.target.closest('#mpArms button[data-v]'); if (!b) return; Audio.click(); SET.myArms = b.dataset.v; saveSettings(); for (const x of $('mpArms').querySelectorAll('button[data-v]')) x.setAttribute('aria-pressed', String(x === b)); });
 $('mpLeave').addEventListener('click', () => { Audio.click(); net && net.send({ t: 'leave' }); });
+// the room's link, copied (a phone offers its share sheet instead); done() once it has gone out
+async function shareLink(code, done) {
+  const url = roomLink(net && net.address, code);
+  if (isTouch && navigator.share) { try { await navigator.share({ title: WORDS.title.name, text: WORDS.mp.share, url }); done && done(); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(url); done && done(); } catch { mpStatus(url); } // no clipboard here: the link is shown to copy by hand
+}
+$('mpCopyLink').addEventListener('click', () => { Audio.click(); const r = net && net.room, b = $('mpCopyLink'); if (r) shareLink(r.code, () => { b.textContent = WORDS.mp.linkCopied; setTimeout(() => { b.textContent = WORDS.mp.copyLink; }, 1500); }); });
+// a link's room said no: a seat it has none of is tried as a watcher; anything else ends on the title with the reason
+function linkRefused(msg) {
+  if (LINK.stage === 'join' && /full|Nobody left/.test(msg) && net) { LINK.stage = 'watch'; net.send({ t: 'watch', code: LINK.code }); return; }
+  LINK.stage = ''; try { history.replaceState(null, '', '/'); } catch { } leaveOnline(); toTitle(); $('titleNote').textContent = /No room|over/.test(msg) ? WORDS.mp.roomGone : msg; $('titleNote').hidden = false;
+}
+// /r/ABCD: into that room, with a name made up if none is saved, and no menu in between
+async function enterByLink() {
+  await openMp(); if (!$('mpName').value.trim()) $('mpName').value = `Rookie ${100 + Math.floor(Math.random() * 900)}`;
+  LINK.stage = 'join'; mpStatus(WORDS.mp.joining({ code: LINK.code })); await connectOnce();
+  if (!net) { LINK.stage = ''; return; } mpStatus(WORDS.mp.joining({ code: LINK.code })); net.send({ t: 'join', code: LINK.code });
+}
 // installed or not, the game keeps working offline once it has loaded (single player; multiplayer needs the server)
 if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
 let swReload = null;
@@ -3451,6 +3472,7 @@ requestAnimationFrame(frame);
 // (a clip being filmed is given up when the page is hidden: no pictures are drawn there while the recorder runs on, and the file would hold one picture for as long as the player was away)
 window.addEventListener('visibilitychange', () => { Audio.pageShown(); if (document.hidden) releaseTouch(); if (document.hidden && CLIP.rec && LK.play) { CLIP.cut = true; lkDone(false); } if (document.hidden && state.mode === 'play' && !state.watching) togglePause(true); });
 // ?watch=CODE: straight into that room as a watcher. A room that is not there says so on the Multiplayer screen
+if (LINK.code) enterByLink();
 { const code = WATCH_LINK; if (code) openMp().then(connectOnce).then(() => { if (net) watchCode(code); }); }
 
 /* ================= debug hook (used by the headless browser tests) ================= */

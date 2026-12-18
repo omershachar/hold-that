@@ -13,12 +13,17 @@ function serverUrls(address) {
   const http = `${base.protocol === 'https:' || base.protocol === 'wss:' ? 'https' : 'http'}://${base.host}`;
   return { http, ws: http.replace(/^http/, 'ws') + '/ws' };
 }
+// the link that opens a room in a page: the server's own address and /r/ and the code
+export const roomLink = (address, code) => `${serverUrls(address).http}/r/${code}`;
 export async function probeServer(address) {
   try {
     const { http } = serverUrls(address); const r = await fetch(http + '/api/info', { cache: 'no-store' });
     if (!r.ok) return null; const info = await r.json(); return info && info.name === 'hold-that' ? info : null;
   } catch { return null; }
 }
+
+// a dropped connection in a room is tried again for this long, a little slower each time; the server holds the seat as long (server/rooms.mjs)
+export const RETRY_MS = 15_000, RETRY_WAITS = [300, 600, 1000, 1500, 2000];
 
 export class NetClient {
   constructor(handlers) {
@@ -35,24 +40,49 @@ export class NetClient {
       const slow = setTimeout(() => { fail('That server did not answer.'); this.close(); }, 30_000);
       this.ws.onclose = () => { fail('Could not reach that server.'); this.ws = null; this.h.closed && this.h.closed(); };
       this.ws.onerror = () => fail('Could not reach that server.');
+      this.address = address; this.name = name;
       this.welcomed = m => { clearTimeout(slow); if (m.v !== PROTOCOL) { rej(new Error(`That server speaks protocol ${m.v}; this game speaks ${PROTOCOL}. Update one of them.`)); this.close(); return; }
-        tokenStore.set(m.token); this.id = m.id; this.send({ t: 'hello', name }); res(m); };
+        tokenStore.set(m.token); this.id = m.id; this.send({ t: 'hello', name }); this.ws.onclose = () => this.dropped(); res(m); };
     });
   }
-  send(m) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); }
-  onMessage(m) {
+  send(m) {
+    if (m.t === 'join' || m.t === 'watch') this.asked = m.t;
+    if (m.t === 'leave') this.want = null; // a deliberate leave: nothing to come back to
+    if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(m));
+  }
+  // the socket went while we were in a room: try again, with the same token, until RETRY_MS are up, then say so
+  dropped() {
+    this.ws = null; if (!this.want || this.closing) { this.want = null; this.h.closed && this.h.closed(); return; }
+    this.retrying = true; this.t0 = performance.now(); this.h.lost && this.h.lost(); this.attempt(0);
+  }
+  attempt(n) {
+    if (!this.retrying) return;
+    const left = RETRY_MS - (performance.now() - this.t0); if (left <= 0) return this.giveUp();
+    const { ws: url } = serverUrls(this.address), token = tokenStore.get(), ws = new WebSocket(url + (token ? `?token=${encodeURIComponent(token)}` : ''));
+    const again = () => { clearTimeout(stuck); if (this.ws === ws) this.ws = null; if (this.retrying && !this.ws) setTimeout(() => this.attempt(n + 1), RETRY_WAITS[Math.min(n, RETRY_WAITS.length - 1)]); };
+    const stuck = this.stuck = setTimeout(() => { try { ws.close(); } catch { } }, Math.min(4000, left)); // a handshake that never finishes is one more try
+    ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } if (this.ws === ws || m.t === 'welcome') this.onMessage(m, ws); };
+    ws.onclose = again;
+    ws.onerror = () => { };
+  }
+  giveUp() { this.retrying = false; this.want = null; try { this.ws && this.ws.close(); } catch { } this.ws = null; this.world = null; this.room = null; this.h.closed && this.h.closed(); }
+  onMessage(m, from) {
     switch (m.t) {
-      case 'welcome': this.welcomed && this.welcomed(m); break;
+      case 'welcome':
+        if (this.retrying) { // a new socket, the old token: ask for the room again
+          if (m.v !== PROTOCOL) return this.giveUp(); clearTimeout(this.stuck); this.ws = from; this.ws.onclose = () => this.dropped(); tokenStore.set(m.token); this.id = m.id;
+          this.send({ t: 'hello', name: this.name }); this.ws.send(JSON.stringify({ t: this.want.t, code: this.want.code })); } else this.welcomed && this.welcomed(m);
+        break;
       case 'rooms': this.rooms = m.list; this.h.rooms && this.h.rooms(m.list); break;
-      case 'room': this.room = m; this.h.room && this.h.room(m); break;
-      case 'start': this.world = createMirror(m.config); if (m.snap) applySnapshot(this.world, { ...m.snap, ev: [] }, now()); this.lastSnap = now();
+      case 'room': if (m.code) this.want = { t: this.asked === 'watch' ? 'watch' : 'join', code: m.code }; this.room = m; this.back(); this.h.room && this.h.room(m); break;
+      case 'start': this.back(); this.world = createMirror(m.config); if (m.snap) applySnapshot(this.world, { ...m.snap, ev: [] }, now()); this.lastSnap = now();
         this.pilot = m.pilot; this.side = m.side; this.config = m.config; this.h.start && this.h.start(m); break;
       case 'snap': if (this.world) { applySnapshot(this.world, m, now()); this.lastSnap = now(); this.h.snap && this.h.snap(m); } break;
       case 'end': this.h.end && this.h.end(m); break;
       case 'pong': this.rtt = performance.now() - m.t0; break;
-      case 'error': this.h.error && this.h.error(m.msg); break;
-      case 'gone': this.room = null; this.world = null; this.h.gone && this.h.gone(m.msg); break;
-      case 'left': this.room = null; this.world = null; this.h.room && this.h.room(null); break;
+      case 'error': if (this.retrying) return this.giveUp(); this.h.error && this.h.error(m.msg); break;
+      case 'gone': this.want = null; this.room = null; this.world = null; this.h.gone && this.h.gone(m.msg); break;
+      case 'left': this.want = null; this.room = null; this.world = null; this.h.room && this.h.room(null); break;
     }
   }
   // per frame: extrapolate everyone from the last snapshot; send the pilot's command at 30 Hz, or at once
@@ -70,6 +100,7 @@ export class NetClient {
     if (cmd && (urgent || t - this.lastSend > 33)) { this.send({ t: 'cmd', c: cmd }); this.lastSend = t; }
     if (t - (this.lastPing || 0) > 2000) { this.lastPing = t; this.send({ t: 'ping', t0: t }); }
   }
+  back() { if (!this.retrying) return; this.retrying = false; this.h.back && this.h.back(); }
   stale() { return this.world && now() - this.lastSnap > 1.5; }
-  close() { try { this.send({ t: 'leave' }); this.ws && this.ws.close(); } catch { } this.ws = null; this.world = null; this.room = null; }
+  close() { this.closing = true; this.retrying = false; try { this.send({ t: 'leave' }); this.ws && this.ws.close(); } catch { } this.ws = null; this.world = null; this.room = null; }
 }

@@ -70,7 +70,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
     const r = c.room; if (!r) return; c.room = null;
     if (c.watching) { c.watching = false; r.watchers.delete(c); log('room', { code: r.code, ev: why, watchers: r.watchers.size }); if (r.state !== 'over') broadcast(r, roomMsg(r)); return; }
     const p = r.players.find(x => x.client === c); if (!p) return;
-    if (r.state === 'lobby') { if (why === 'disconnected') p.holdUntil = Date.now() + holdMs; else r.players.splice(r.players.indexOf(p), 1); } // a dropped connection keeps its seat for a few seconds; a leave frees it at once
+    if (r.state === 'lobby') { if (why === 'disconnected' && holdMs > 0) p.holdUntil = Date.now() + holdMs; else r.players.splice(r.players.indexOf(p), 1); } // a dropped connection keeps its seat for a few seconds; a leave frees it at once
     else if (r.world && p.pilot != null) setPilotConnected(r.world, p.pilot, false); // the soldier fights on as AI; the seat is kept for a rejoin
     if (r.host === c && r.world && r.world.still) still(r, false); // nobody is left standing by a host who has gone: the next one may have no watch to let them go with
     if (r.host === c) r.host = r.players.find(x => x.client !== c && present(r, x))?.client || null;
