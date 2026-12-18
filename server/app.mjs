@@ -10,6 +10,7 @@
 //   POST /log           diagnostics batches from the page        (only with diagnostics on)
 //   GET  /logs?n=300    the last readable log lines               (only with diagnostics on; token if set)
 //   GET  /logs/stream   live tail as server-sent events           (only with diagnostics on; token if set)
+//   POST /api/journey   a batch of anonymous play moments (src/net/journey.js), kept in a daily file; only with a journey folder
 //   POST /api/report    a player's report from the game (F5): words or voice, a picture, the battle (only with an inbox)
 //   GET  /api/report/:id what became of it: the agent's questions to the player and the branch to play (only with an inbox)
 import http from 'node:http';
@@ -22,6 +23,8 @@ import { createStatus, MIN_TOKEN, same } from './status.mjs';
 import { PROTOCOL } from '../src/net/protocol.js';
 import { cleanReport, MAX_REPORT } from '../src/net/report.js';
 import { keepReport, INBOX_MB } from './inbox.mjs';
+import { createJourneyLog } from './journey.mjs';
+import { cleanJourney, JOURNEY } from '../src/net/journey.js';
 import { createBoard } from './board.mjs';
 import { slidingWindow, json as reply } from './limits.mjs';
 import { AREAS, BOARD, cleanChange, isPic, isVoice, voiceKind, voiceSecs } from '../src/net/board.js';
@@ -45,11 +48,12 @@ const MAX_BODY = 256 * 1024, MAX_EVENTS = 500, MAX_STREAM_BACKLOG = 1024 * 1024,
 // append-only log files with size-based rotation; writes are buffered streams, never blocking the loop
 function logFile(file, maxBytes) {
   let size = 0; try { size = fs.statSync(file).size; } catch { }
-  let out = fs.createWriteStream(file, { flags: 'a' });
+  const open = () => fs.createWriteStream(file, { flags: 'a' }).on('error', () => { }); // a log that cannot be written (its folder gone) is lost, it never takes the server down
+  let out = open();
   return {
     write(line) {
       const buf = line + '\n'; size += Buffer.byteLength(buf);
-      if (size > maxBytes) { out.end(); try { fs.renameSync(file, file + '.1'); } catch { } out = fs.createWriteStream(file, { flags: 'a' }); size = Buffer.byteLength(buf); }
+      if (size > maxBytes) { out.end(); try { fs.renameSync(file, file + '.1'); } catch { } out = open(); size = Buffer.byteLength(buf); }
       out.write(buf);
     },
     end() { out.end(); },
@@ -82,9 +86,12 @@ const forwarded = req => { const fwd = req.headers['x-forwarded-for']; return tr
 
 export function createGameServer({
   dist = path.join(ROOT, 'dist'), multiplayer = true, diagnostics = false, logDir = path.join(ROOT, 'logs'), logMaxMb = 20, logStdout = false, logsToken = '',
-  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '', board = '', changesMax = 150, voicesMax = 30, boardReadsMax = 600, inboxMaxMb = INBOX_MB, reportsMax = 6, reportsHourMax = 30, reportsDayMax = 120, triesMaxBytes = 1048576, maxClientsPerIp, maxRoomsPerIp, maxSoldiers, maxSoldiersPerIp,
+  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '', board = '', journey = '', journeyMaxMb = JOURNEY.maxMb, journeyHitsMax = JOURNEY.hitsMax, changesMax = 150, voicesMax = 30, boardReadsMax = 600, inboxMaxMb = INBOX_MB, reportsMax = 6, reportsHourMax = 30, reportsDayMax = 120, triesMaxBytes = 1048576, maxClientsPerIp, maxRoomsPerIp, maxSoldiers, maxSoldiersPerIp,
 } = {}) {
   if (inbox) inbox = path.resolve(inbox);
+  // play moments (journey.mjs): a folder of daily files, off when no folder is named or it cannot be made. The address is only the key of the window below and is never written
+  let moments = null; if (journey) try { fs.mkdirSync(path.resolve(journey), { recursive: true }); moments = createJourneyLog(path.resolve(journey), { maxMb: journeyMaxMb }); } catch (e) { console.error(`Play moments are OFF: ${e.message}`); }
+  const momentsBy = slidingWindow(journeyHitsMax, 600e3); // an address's batches: journeyHitsMax a ten minutes
   // the board (board.mjs). One that cannot be opened is said in the log and is not there: the game goes on without it
   let notes = null; if (board) try { notes = createBoard(path.resolve(board)); } catch (e) { console.error(`The board is OFF: ${e.message}`); }
   const voicesBy = slidingWindow(voicesMax, 600e3); // an address's recordings sent to the board: voicesMax a ten minutes
@@ -171,6 +178,21 @@ export function createGameServer({
     });
   }
 
+  // play moments: POST one batch (src/net/journey.js), JSON only, kept whole or refused. Same page only: no CORS header, so another site cannot post one from a browser
+  function journeyApi(req, res, ip) {
+    const json = (code, o) => reply(res, code, o, SECURITY);
+    if (req.method !== 'POST') return json(405, { error: 'POST a batch' }); if (!/^application\/json\b/.test(req.headers['content-type'] || '')) return json(415, { error: 'send JSON' });
+    if (momentsBy.full(ip)) return json(429, { error: 'too many' });
+    const parts = []; let size = 0;
+    req.on('data', c => { size += c.length; if (size > JOURNEY.maxBody) { if (!res.writableEnded) json(413, { error: 'too big' }); req.destroy(); return; } parts.push(c); });
+    req.on('end', () => {
+      if (res.writableEnded) return; momentsBy.add(ip);
+      let b; try { b = cleanJourney(JSON.parse(Buffer.concat(parts).toString('utf8'))); } catch { } if (!b) return json(400, { error: 'not a batch' });
+      try { if (!moments.keep(b)) return json(507, { error: 'full' }); } catch (e) { serverLog('journey-failed', { why: e.code || e.message }); return json(500, { error: 'not kept' }); }
+      res.writeHead(204, { 'cache-control': 'no-store', ...SECURITY }); res.end();
+    });
+  }
+
   // the board: GET gives all of it (nothing new: 204 to ?v=<the one you have>), POST makes one change (src/net/board.js) and gives it back. Only the game's own page may write from a browser: no other origin is allowed here,
   // and a change must say it is JSON, which another page cannot send without asking first
   function boardApi(req, res, url, ip) {
@@ -217,7 +239,7 @@ export function createGameServer({
     if (url.pathname === '/api/info') {
       // public and credential-free, so a game page from anywhere (the desktop app, a static host) may ask
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*', ...SECURITY });
-      res.end(JSON.stringify({ name: 'hold-that', version: PKG.version, protocol: PROTOCOL, multiplayer: !!rooms, diagnostics: !!diagnostics, inbox: !!inbox, board: !!notes, ...(rooms ? rooms.stats() : {}) })); return;
+      res.end(JSON.stringify({ name: 'hold-that', version: PKG.version, protocol: PROTOCOL, multiplayer: !!rooms, diagnostics: !!diagnostics, inbox: !!inbox, board: !!notes, journey: !!moments, ...(rooms ? rooms.stats() : {}) })); return;
     }
     if (notes && url.pathname.startsWith('/api/board/pic/')) { const name = url.pathname.slice(15), f = isPic(name) && notes.picFile(name); if (!f || (req.method !== 'GET' && req.method !== 'HEAD')) { res.writeHead(404, SECURITY); res.end(); return; }
       sendFile(req, res, f, { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', webm: 'video/webm', mp4: 'video/mp4' }[name.split('.').pop()]); return; }
@@ -225,6 +247,7 @@ export function createGameServer({
     if (notes && url.pathname.startsWith('/api/board/voice/')) { const name = url.pathname.slice(17), f = isVoice(name) && notes.voiceFile(name); if (!f || (req.method !== 'GET' && req.method !== 'HEAD')) { res.writeHead(404, SECURITY); res.end(); return; }
       sendFile(req, res, f, { webm: 'audio/webm', ogg: 'audio/ogg', m4a: 'audio/mp4' }[name.split('.').pop()]); return; }
     if (notes && url.pathname === '/api/board') { boardApi(req, res, url, ip); return; }
+    if (moments && url.pathname === '/api/journey') { journeyApi(req, res, ip); return; }
     if (inbox && url.pathname.startsWith('/api/report')) { report(req, res, url, ip); return; }
     if (diagnostics && req.method === 'POST' && url.pathname === '/log') {
       let body = '', size = 0;

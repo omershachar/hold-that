@@ -79,6 +79,7 @@ import { makeWrist } from './wrist.js'; import { makeApps } from './watchapps.js
 import { listen, hearing, askToHear } from './voice.js';
 import { esc, canRecord } from './util.js';
 import { TELL } from '../net/report.js';
+import { startJourney } from './journeywire.js';
 import { nearestGiant, setFigureLand } from './giantfig.js';
 import { giantFalloff } from './giantsound.js';
 import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from './juice.js';
@@ -114,6 +115,7 @@ const mySoldier = () => { const p = me(); return p ? p.soldier : null; };
 const ourArmy = () => (me() ? me().army : world.armies[0]);
 const keys = new Set();
 const isTouch = matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches;
+const jn = startJourney({ SET, store, isTouch, version: __APP_VERSION__ }); // anonymous play moments (journey.js); nothing while Settings' switch is off
 const fitFov = (fov = SET.fov) => viewFov(fov, camera.aspect, isTouch);
 if (isTouch) {
   input.touch = true;
@@ -210,7 +212,8 @@ function startBattle(n, opts = {}) {
   $('cEnemyName').textContent = foes.length > 1 ? 'Enemy' : foes[0].short; $('cOursName').textContent = ourArmy().short;
   renderToons(); updateOrdersUI(false);
   Audio.far(state.attract);
-  if (state.attract) { state.mode = 'attract'; Music.setMode('title'); return; }
+  if (state.attract) { jn.left(); state.mode = 'attract'; Music.setMode('title'); return; }
+  if (state.watching) jn.left(); else jn.begin({ kind: n, room: state.online, humans: state.online && net && net.room ? net.room.players.filter(p => p.connected).length : 1 });
   state.mode = 'intro'; state.intro = { t: 0, dur: opts.noIntro ? 0.01 : state.first ? FIRST_INTRO : state.training ? 2.4 : 3.4 }; // (noIntro: the drill the first flight ends in starts with no card)
   $('introEyebrow').textContent = state.training ? 'Training' : world.arena ? `${arenaEyebrow(def)} · ${ourArmy().name}${state.online ? ' · online' : ''}` : `${battleEyebrow(def)}${state.online ? ' · online' : ''}`; $('introName').textContent = def.name; $('introLine').textContent = gs(def.intro);
   $('introcard').hidden = !!opts.noIntro; $('hud').hidden = false; $('hud').classList.add('dim');
@@ -269,7 +272,7 @@ $('turnhint').addEventListener('click', () => { clearTimeout(turnT); $('turnhint
 function endBattle(how, byId) {
   if (state.mode !== 'play') return; if (JUMP) JUMP.over(world);
   const who = byId >= 0 ? world.soldiers[byId] : null, result = outcome(world, mySide());
-  state.result = { result, how, who };
+  state.result = { result, how, who }; if (!state.watching) jn.finish(result === 'win' ? 'won' : result === 'draw' ? 'draw' : 'lost');
   dlog('end', { result, how, time: +world.time.toFixed(1), hash: stateHash(world), online: state.online });
   const campaign = !JUMP && !state.training && !state.online && typeof state.battle === 'number'; // (a battle out of the Bot Lab is nobody's record)
   if (campaign && result === 'win' && state.battle + 1 < BATTLES.length) { state.unlocked = Math.max(state.unlocked, state.battle + 2); store.set('unlocked', state.unlocked); }
@@ -833,6 +836,7 @@ function handleEvents() {
   // a cut that met nobody is called a miss when its blade has stopped sweeping, and not if it met somebody on the way (blade.followCut)
   const cutMet = events.some(e => ((e.type === 'cut' || e.type === 'glance' || e.type === 'guard') && e.by === mine.id) || (e.type === 'clash' && (e.a === mine.id || e.b === mine.id)));
   if (P.missAt) { if (cutMet) P.missAt = 0; else if (world.tick >= P.missAt || world.tick < P.missAt - 60) { if (live && world.tick >= P.missAt) hitLabel('Missed', false, true); P.missAt = 0; } }
+  jn.body(state.mode === 'play' && !state.watching && !state.attract && mine !== NOBODY ? mine.pos : null);
   for (const e of events) {
     handEvent(HC, e, mine.id, performance.now() / 1000); // your catch, slip and guard, for the cue by the crosshair (handcue.js)
     if (e.giant != null && e.type.startsWith('giant')) giantEvent(e);
@@ -918,6 +922,7 @@ function handleEvents() {
         frostBurst(at.addScaledVector(s.up, e.part === 'head' ? 0.8 : e.part === 'legs' ? -0.5 : 0.25), e.full ? 40 : 14);
         sfx(gravOn() ? Audio.hurt : Audio.freeze, s.pos, 1, e.full); // under gravity a hit is a blow, not ice
         if (s === mine && live) onPlayerHit(e.part, e.full, e.by >= 0 ? world.soldiers[e.by] : null);
+        if (live && !state.watching) { if (s === mine) jn.frozen(); else if (mine !== NOBODY && e.by === mine.id && s.army.side !== mine.army.side) jn.freeze(); }
         break;
       }
       case 'absorb': { const s = world.soldiers[e.id]; emit(s.pos.clone().addScaledVector(s.up, e.part === 'legs' ? -0.5 : 0.3), V3(), ICE, 0.2, 0.3, 5, 1.5); if (s === mine) { FX.shake = Math.max(FX.shake, 0.2); hitLabel(e.spawn ? 'Spawn grace' : 'Shield', false, true); } break; }
@@ -3106,13 +3111,14 @@ $('hudLess').addEventListener('click', () => HUDED.size(-SIZE.step)); $('hudMore
 window.addEventListener('resize', applyHud); applyHud();
 function applyChosenQuality() { GFX.auto = SET.quality < 0; GFX.lowStreak = GFX.highStreak = 0; GFX.before = 0; GFX.moot = false; applyQuality(SET.quality < 0 ? AUTO_START : SET.quality, 'settings'); }
 // the rows shown (Motion is SET.motion, the motion-sickness switch). Gore, callouts, auto-catch, trim, the roll keys and the real swing are no longer shown: each keeps what is stored (or its default)
-const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sComic', 'comic'], ['sPreview', 'preview'], ['sHints', 'hints'], ['sMusicOn', 'musicOn'], ['sMapTurn', 'mapTurn'], ['sOrdersOpen', 'ordersOpen'], ['sWatch', 'watchOn']];
+const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sComic', 'comic'], ['sPreview', 'preview'], ['sHints', 'hints'], ['sMusicOn', 'musicOn'], ['sMapTurn', 'mapTurn'], ['sOrdersOpen', 'ordersOpen'], ['sWatch', 'watchOn'], ['sJourney', 'journey']];
 $('sSens').addEventListener('input', e => { SET.sens = +e.target.value; $('sSensV').textContent = SET.sens.toFixed(1); });
 $('sPadLook').addEventListener('input', e => { SET.padLook = +e.target.value; $('sPadLookV').textContent = SET.padLook.toFixed(1); });
 $('sTouchSens').addEventListener('input', e => { SET.touchSens = +e.target.value; $('sTouchSensV').textContent = SET.touchSens.toFixed(1); });
 $('sFov').addEventListener('input', e => { SET.fov = +e.target.value; $('sFovV').textContent = SET.fov; camera.fov = fitFov(); camera.updateProjectionMatrix(); });
 $('sMusic').addEventListener('input', e => { SET.music = +e.target.value; $('sMusicV').textContent = SET.music; Audio.applyVolumes(); });
 $('sSfx').addEventListener('input', e => { SET.sfx = +e.target.value; $('sSfxV').textContent = SET.sfx; Audio.applyVolumes(); Audio.click(); });
+$('sJourney').addEventListener('click', () => store.set('journeyChosen', true)); // the player's own choice from now on, whatever the browser's Do Not Track says
 for (const [id, key] of SEGS) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SET[key] = +b.dataset.v; if (key === 'preview') SET.lineHint = SET.preview; if (key === 'musicOn') Audio.applyVolumes(); if (key === 'quality') applyChosenQuality(); if (key === 'comic') composer.setComic(!!SET.comic); if (key === 'gore') setGore(SET.gore); if (key === 'swing' || key === 'rollKeys') renderKeymap(); if (key === 'diff') renderPicks(); syncSettingsUI(); Audio.click(); });
 /* Settings > Voice: the switch (turning it on is the one place the browser asks for the microphone, and fetches the model the first time), what it is doing,
    and a field for each order's words (saved as the keys are; empty gives the order's name back) */
@@ -3361,9 +3367,11 @@ function renderRooms(list) {
     `<tr><td class="rk">${esc(r.code)}</td><td>${esc(battleName(r.battle))}${r.state === 'live' ? ' · live' : ''}</td><td>${esc(r.host)}</td><td class="r">${+r.players}</td><td class="r">${+r.watchers || 0}</td><td><button data-code="${esc(r.code)}">Join</button> <button data-watch="${esc(r.code)}">Watch</button></td></tr>`).join('')
     : '<tr><td colspan="6" class="small-note">No open rooms. Create one.</td></tr>');
 }
+let jnRoom = null; // the room whose joining was noted (journey.js)
 function onRoom(r) {
   MP.creating = false; friendsNew();
   if (!r) { if (state.mode === 'mp') showLobby(); return; }
+  if (r.code !== jnRoom) { jnRoom = r.code; jn.room(r.players.length); }
   if (state.mode === 'mp') renderRoom(r);
   else if (state.watching && !$('watchlist').hidden) renderWatchList();
 }

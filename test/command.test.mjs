@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createWorld, step, setCommand, emptyCommand, isActive, bind, sanitizeCommand, drainEvents, GATE_Z, GAME_MIND, orderName } from '../src/sim/index.js';
 import { CMD_FIRE } from '../src/sim/mind/sense.js';
 import { los } from '../src/sim/physics.js';
-import { makeCommand, layMark, orderFor, given, marked, before, takeBack, clockStep, CLOCK, nearestStarIndex, lastMark, clockText, heard, fireOf, squadLabel, ladder, frozenOpens, MARK_KEYS, FREE_KEYS, CHORD } from '../src/client/command.js';
+import { makeCommand, layMark, orderFor, given, marked, before, takeBack, clockStep, CLOCK, nearestStarIndex, lastMark, clockText, fireOf, splitOf, squadLabel, ladder, frozenOpens, MARK_KEYS, FREE_KEYS, CHORD } from '../src/client/command.js';
 import { ACTIONS } from '../src/client/keys.js';
 import { run } from './helpers.mjs';
 
@@ -201,8 +201,9 @@ test('the leader\'s keys make the rules\' orders: R + click watches a lane, T + 
   for (const k of ['suppress', 'crouch', 'split', 'regroup']) assert.deepEqual(orderFor(C, 2, k, null, STARS), { which: 2, kind: k, star: -1 }, k);
   assert.equal(orderFor(C, 1, 'watch', null, STARS), null, 'a watch needs its mark');
   // C goes round the fire modes, squad by squad: free fire, on my aim, hold fire, free again
-  const seen = []; for (let i = 0; i < 4; i++) { const o = orderFor(C, 3, 'fire', null, STARS); seen.push(o.kind); heard(C, o); } assert.deepEqual(seen, ['aim', 'holdfire', 'free', 'aim']);
-  assert.equal(fireOf(C, 3), 'aim'); assert.equal(fireOf(C, 0), 'free', 'another squad is as it was');
+  // (each order lands in the army's orders, as the rules keep a fire mode: null, 'aim' or 'hold'; the page reads them back from there)
+  const orders = [0, 1, 2, 3, 4].map(() => ({ fire: null })), seen = []; for (let i = 0; i < 4; i++) { const o = orderFor(C, 3, 'fire', null, STARS, orders); seen.push(o.kind); orders[3].fire = { aim: 'aim', holdfire: 'hold', free: null }[o.kind]; } assert.deepEqual(seen, ['aim', 'holdfire', 'free', 'aim']);
+  assert.equal(fireOf(orders, 3), 'aim'); assert.equal(fireOf(orders, 0), 'free', 'another squad is as it was'); assert.equal(fireOf(orders, 'all'), 'free', 'all: free unless every squad is one way');
   // the keys while Command Mode is open, and none of them is a key normal play gives to anything with P held: P is no action
   assert.deepEqual(MARK_KEYS, { KeyQ: 'hold', KeyW: 'storm', KeyR: 'watch', KeyT: 'focus' });
   assert.deepEqual(Object.values(FREE_KEYS), ['cover', 'retreat', 'go', 'suppress', 'crouch', 'fire', 'split', 'regroup']);
@@ -211,19 +212,21 @@ test('the leader\'s keys make the rules\' orders: R + click watches a lane, T + 
 
 test('split: an order goes to one half, 2-A or 2-B, only once the squad is split; regroup ends it; take-back undoes each', () => {
   const C = makeCommand(), m = layMark(C, { star: 1, at: [0, 0, 40] });
-  assert.deepEqual(orderFor(C, 1, 'hold', m, STARS, { half: 0 }), { which: 1, kind: 'hold', star: 1 }, 'not split: the whole squad');
-  const sp = orderFor(C, 1, 'split', null, STARS); heard(C, sp); assert.ok(C.split.has(1));
-  assert.deepEqual(orderFor(C, 1, 'storm', m, STARS, { half: 1 }), { which: 1, kind: 'storm', star: 1, half: 1 });
+  const lone = [0, 1, 2, 3, 4].map(t => ({ kind: 'hold', star: { i: t }, given: true, halves: null }));
+  assert.deepEqual(orderFor(C, 1, 'hold', m, STARS, lone, { half: 0 }), { which: 1, kind: 'hold', star: 1 }, 'not split: the whole squad');
+  const sp = orderFor(C, 1, 'split', null, STARS); assert.ok(!splitOf(lone, 1));
   assert.equal(squadLabel(1, 0), '2-A'); assert.equal(squadLabel(1, 1), '2-B'); assert.equal(squadLabel(1), '2');
   const army = [0, 1, 2, 3, 4].map(t => ({ kind: 'hold', star: { i: t }, given: true, halves: t === 1 ? [{ kind: 'hold', star: { i: 1 }, given: true }, { kind: 'cover', star: { i: 3 }, given: true, crouch: true }] : null }));
+  assert.ok(splitOf(army, 1) && !splitOf(army, 0));
+  assert.deepEqual(orderFor(C, 1, 'storm', m, STARS, army, { half: 1 }), { which: 1, kind: 'storm', star: 1, half: 1 });
   // taking back an order to 2-B gives 2-B its own order back
-  const o = orderFor(C, 1, 'storm', m, STARS, { half: 1 }); given(C, o, { was: before(o, army) }); assert.deepEqual(takeBack(C).restore, [{ which: 1, half: 1, kind: 'cover', star: 3 }]);
+  const o = orderFor(C, 1, 'storm', m, STARS, army, { half: 1 }); given(C, o, { was: before(o, army) }); assert.deepEqual(takeBack(C).restore, [{ which: 1, half: 1, kind: 'cover', star: 3 }]);
   // taking back a split joins it again; a regroup splits it again; a crouch stands it up; a fire mode puts back the one before
   given(C, sp, { was: before(sp, army.map(a => ({ ...a, halves: null }))) }); assert.deepEqual(takeBack(C).restore, [{ which: 1, kind: 'regroup', star: -1 }]);
   const rg = orderFor(C, 1, 'regroup', null, STARS); given(C, rg, { was: before(rg, army) }); assert.deepEqual(takeBack(C).restore, [{ which: 1, kind: 'split', star: -1 }]);
   const cr = orderFor(C, 2, 'crouch', null, STARS); given(C, cr, { was: before(cr, army) }); assert.deepEqual(takeBack(C).restore, [{ which: 2, kind: 'crouch', star: -1 }]);
   const hf = { which: 2, kind: 'holdfire', star: -1 }; given(C, hf, { was: before(hf, army) }); assert.deepEqual(takeBack(C).restore, [{ which: 2, kind: 'free', star: -1 }]);
-  heard(C, rg); assert.ok(!C.split.has(1));
+  assert.ok(!splitOf(army.map(a => ({ ...a, halves: null })), 1));
 });
 
 test('the ladder: wheel out climbs soldier, squad, army; wheel in drops; Caps Lock goes to the army and back where it came from; a tab goes straight there', () => {
@@ -259,7 +262,7 @@ test('online, an Armies room takes Command Mode\'s orders over the wire: a lane 
     a.send({ t: 'create', battle: 0, diff: 0 }); await a.next(m => m.t === 'room'); a.send({ t: 'start' }); const st = await a.next(m => m.t === 'start');
     const cmd = order => { const c = emptyCommand(); c.order = order; a.send({ t: 'cmd', c }); };
     const heard = text => a.next(m => m.t === 'snap' && JSON.stringify(m).includes(text), 6000);
-    cmd({ which: 1, kind: 'watch', star: -1, at: [0, 0, 0] }); const s1 = await a.next(m => m.t === 'snap' && m.orders && m.orders[st.side] && m.orders[st.side][1] === 'watch', 6000); assert.ok(s1);
+    cmd({ which: 1, kind: 'watch', star: -1, at: [0, 0, 0] }); const s1 = await a.next(m => m.t === 'snap' && m.orders && m.orders[st.side] && m.orders[st.side][1][0] === 'watch', 6000); assert.ok(s1);
     cmd({ which: 3, kind: 'split', star: -1 }); await heard('Toon 4: split');
     cmd({ which: 3, kind: 'storm', star: 0, half: 1 }); await heard('Toon 4-B: storm');
     cmd({ which: 4, kind: 'holdfire', star: -1 }); await heard('Toon 5: hold fire');

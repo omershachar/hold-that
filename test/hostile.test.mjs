@@ -32,8 +32,8 @@ test('a hostile order kind leaves a live room running', async () => {
   for (const kind of HOSTILE) { a.send({ t: 'cmd', c: { order: { which: 0, kind, star: -1 } } }); await a.next(m => m.t === 'snap'); await a.next(m => m.t === 'snap'); }
   assert.ok(!a.inbox.some(m => m.t === 'error' || m.t === 'end'), 'no error and no end');
   a.send({ t: 'cmd', c: { order: { which: 0, kind: 'gate', star: -1 } } });
-  let snap; for (let i = 0; i < 40; i++) { snap = await a.next(m => m.t === 'snap'); if (snap.orders[s.side][0] === 'gate') break; }
-  assert.equal(snap.orders[s.side][0], 'gate', 'a real order still works');
+  let snap; for (let i = 0; i < 40; i++) { snap = await a.next(m => m.t === 'snap'); if (snap.orders[s.side][0][0] === 'gate') break; }
+  assert.equal(snap.orders[s.side][0][0], 'gate', 'a real order still works');
   a.ws.close();
 });
 

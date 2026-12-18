@@ -13,6 +13,8 @@
 //   STATUS_TOKEN=              if set, the host's status page: /status?token=<it> once (it leaves a cookie), or "Authorization: Bearer <it>"
 //                              on /status and /api/status. Not set, or shorter than 16 characters: neither exists. Make it long and random: openssl rand -hex 24
 //   BOARD_DIR=                 where the board everybody shares is kept; not set: the title has no Board
+//   JOURNEY_DIR=               where anonymous play moments are kept, a file a day (journey-YYYY-MM-DD.jsonl); not set: none are kept, and the page sends none
+//   JOURNEY_MAX_MB=50          the folder's cap: past it the oldest days are deleted
 //   GIT_COMMIT=                the commit this build is of, for the status page, where there is no .git to read (the Docker image)
 import { createGameServer } from './app.mjs';
 import { MIN_TOKEN } from './status.mjs';
@@ -27,6 +29,7 @@ const app = createGameServer({
   statusToken: env.STATUS_TOKEN || '',
   inbox: env.INBOX_DIR || '', // where players' reports (F5) land; unset: the game offers no report
   reportsMax: +env.REPORTS_MAX || undefined, reportsHourMax: +env.REPORTS_HOUR_MAX || undefined, reportsDayMax: +env.REPORTS_DAY_MAX || undefined, // notes (F5): an address a ten minutes, the whole server an hour and a day
+  journey: env.JOURNEY_DIR || '', journeyMaxMb: +env.JOURNEY_MAX_MB || undefined, // play moments: a folder of daily files; unset: none kept
   board: env.BOARD_DIR || '', // where the board everybody shares is kept (board.json); unset: there is no board
 });
 const port = +(process.argv[2] || env.PORT || 8790), host = env.HOST || '0.0.0.0';

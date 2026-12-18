@@ -4,7 +4,7 @@
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { createWorld, GAME_MIND, setCommand, step, drainEvents, setPilotConnected, addPilot, outcome, emptyCommand, BATTLES, MODES, MAPS, DEFAULT_MAP, LOADOUTS, DEFAULT_ARMS, STEP, cleanBotRespawn, AMMO, standStill } from '../src/sim/index.js';
-import { PROTOCOL, SNAP_EVERY, MAX_MESSAGE, ROOM_SIDE_LIMIT, ROOM_WATCH_LIMIT, cleanName, encodeSnapshot, worldConfig } from '../src/net/protocol.js';
+import { PROTOCOL, SNAP_EVERY, MAX_MESSAGE, ROOM_SIDE_LIMIT, ROOM_WATCH_LIMIT, cleanName, encodeSnapshot, encodeOrders, worldConfig } from '../src/net/protocol.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O: codes are read aloud
 const IDLE_CMD_MS = 750;     // a seat that sends nothing this long stops moving (its last command is not repeated forever)
@@ -123,7 +123,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
     drainEvents(r.world);
     r.state = 'live'; r.t0 = performance.now(); r.ticks = 0; S.battlesStarted++;
     const snap = encodeSnapshot(r.world); // so a client's mirror has every seat before the first tick arrives
-    for (const p of r.players) if (p.client.ws) send(p.client.ws, { t: 'start', config: worldConfig(r.world), pilot: p.pilot, side: p.side, snap });
+    for (const p of r.players) if (p.client.ws) send(p.client.ws, { t: 'start', config: worldConfig(r.world), pilot: p.pilot, side: p.side, snap: ownOrders(r.world, p, snap) });
     for (const c of r.watchers) send(c.ws, { t: 'start', config: worldConfig(r.world), pilot: null, side: null, watch: true, snap });
     broadcast(r, roomMsg(r));
     log('room', { code: r.code, ev: 'start', battle: r.config.battle, players: r.players.length });
@@ -149,16 +149,18 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
     if (r.ticks < due - 30) r.t0 = now - r.ticks * STEP * 1000; // fell far behind (a stalled process): skip ahead rather than fast-forward
   }
 
+  // the orders of a player's own side go with his snapshot and nobody else's: what the enemy was told is not his to see (the watcher's has none)
+  const ownOrders = (w, p, snap) => ({ ...snap, orders: encodeOrders(w, p.side) });
   function snapshot(r) {
     const base = encodeSnapshot(r.world), ev = r.pending; r.pending = [];
     // the world is written out once for the room, not once a player: only the events differ, and they go on the end of it
     const head = JSON.stringify({ t: 'snap', ...base }).slice(0, -1), withEv = list => head + ',"ev":' + JSON.stringify(list) + '}';
-    const anyLog = ev.some(e => e.type === 'log' || e.type === 'order' || e.type === 'deny'); let all = null;
+    const anyLog = ev.some(e => e.type === 'log' || e.type === 'order' || e.type === 'deny'); let all = null; const ord = [], own = (p, m) => m.slice(0, -1) + (ord[p.side] ??= ',"orders":' + JSON.stringify(encodeOrders(r.world, p.side))) + '}';
     for (const p of r.players) {
       if (!present(r, p)) continue;
       // log lines are private to a side, sometimes to one pilot; an order is its side's, a refusal its pilot's; everything else everyone sees
-      if (!anyLog) { send(p.client.ws, all ??= withEv(ev)); continue; }
-      send(p.client.ws, withEv(ev.filter(e => e.type === 'order' ? e.side === p.side : e.type === 'deny' ? e.pilot === p.pilot : e.type !== 'log' || ((e.side == null || e.side === p.side) && (e.pilot == null || e.pilot === p.pilot)))));
+      if (!anyLog) { send(p.client.ws, own(p, all ??= withEv(ev))); continue; }
+      send(p.client.ws, own(p, withEv(ev.filter(e => e.type === 'order' ? e.side === p.side : e.type === 'deny' ? e.pilot === p.pilot : e.type !== 'log' || ((e.side == null || e.side === p.side) && (e.pilot == null || e.pilot === p.pilot))))));
     }
     if (r.watchers.size) { const m = withEv(ev.filter(forNoSide)); for (const c of r.watchers) send(c.ws, m); }
   }
@@ -226,7 +228,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
       log('room', { code: r.code, ev: 'join', name: c.name, battle: r.config.battle, players: r.players.length });
       if (r.state === 'live') {
         if (r.world.still && r.host !== c) still(r, false); // somebody else is here now, so everyone goes on
-        send(c.ws, { t: 'start', config: worldConfig(r.world), pilot: p.pilot, side: p.side, late: true, snap: encodeSnapshot(r.world) });
+        send(c.ws, { t: 'start', config: worldConfig(r.world), pilot: p.pilot, side: p.side, late: true, snap: ownOrders(r.world, p, encodeSnapshot(r.world)) });
       }
       broadcast(r, roomMsg(r));
     },

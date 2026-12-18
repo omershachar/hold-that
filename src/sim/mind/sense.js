@@ -11,7 +11,10 @@ export const underOrders = s => s.army.commander === 'human' && !W.arena && W.st
 // suppressing fire shoots again this much sooner; crouched, a push has this much of its power
 export const CMD_FIRE = { lane: 10, near: 18, spot: 15, aimCos: 0.97, suppress: 0.45, crouchPush: 0.55 };
 // the half of its squad a soldier is in once the squad is split (Command Mode's fragments): the first half of the squad's list is A (0), the rest B (1)
-export const halfOf = s => { const m = s.army.toons[s.toon]; return m.indexOf(s) < Math.ceil(m.length / 2) ? 0 : 1; };
+// (the one place that rule is written: halfIdx for a place in a list, halfOf for a soldier, halfMembers for a whole half of a list)
+export const halfIdx = (n, i) => i < Math.ceil(n / 2) ? 0 : 1;
+export const halfOf = s => { const m = s.army.toons[s.toon]; return halfIdx(m.length, m.indexOf(s)); };
+export const halfMembers = (m, h) => m.filter((x, i) => halfIdx(m.length, i) === h);
 // the order this soldier is under: its squad's, or its half's while the squad is split. Null for a soldier no player commands
 export const orderOf = s => { if (!underOrders(s)) return null; const o = s.army.orders[s.toon]; return o && o.halves ? o.halves[halfOf(s)] : o; };
 // the room against the 120 m one these ranges were tuned in. A gun does not reach further in a bigger room: what scales is how far a commander and its toons look and travel
