@@ -218,9 +218,10 @@ function startBattle(n, opts = {}) {
   Audio.far(state.attract);
   if (state.attract) { jn.left(); state.mode = 'attract'; Music.setMode('title'); return; }
   if (state.watching) { if (!(opts.online && opts.online.resumed)) jn.left(); } else if (!(opts.online && opts.online.resumed) && !opts.again) jn.begin({ kind: n, room: state.online, humans: state.online && net && net.room ? net.room.players.filter(p => p.connected).length : 1 });
-  state.mode = 'intro'; state.intro = { t: 0, dur: opts.noIntro ? 0.01 : state.first ? FIRST_INTRO : state.training ? 2.4 : 3.4 }; // (noIntro: the drill the first flight ends in starts with no card)
+  const noCard = !!opts.noIntro || !!(opts.online && opts.online.resumed); // (a battle taken back after a dropped connection is not announced again)
+  state.mode = 'intro'; state.intro = { t: 0, dur: noCard ? 0.01 : state.first ? FIRST_INTRO : state.training ? 2.4 : 3.4 }; // (noIntro: the drill the first flight ends in starts with no card)
   $('introEyebrow').textContent = state.training ? 'Training' : world.arena ? `${arenaEyebrow(def)} · ${ourArmy().name}${state.online ? ' · online' : ''}` : `${battleEyebrow(def)}${state.online ? ' · online' : ''}`; $('introName').textContent = def.name; $('introLine').textContent = gs(def.intro);
-  $('introcard').hidden = !!opts.noIntro; $('hud').hidden = false; $('hud').classList.add('dim');
+  $('introcard').hidden = noCard; $('hud').hidden = false; $('hud').classList.add('dim');
   for (const id of ['cross', 'strikecue', 'gatemark', 'gunmark', 'frozenbanner', 'prompt', 'lockhint', 'target', 'eta', 'whipchip']) $(id).hidden = true;
   $('mute').hidden = false;
   if (state.watching) { beginWatch(); return; }
