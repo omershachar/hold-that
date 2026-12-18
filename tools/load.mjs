@@ -173,13 +173,19 @@ export async function machine() {
 const ms = v => v == null ? '' : v.toFixed(2);
 const kbit = b => (b * 8 / 1000).toFixed(0);
 const COLS = [['Humans', s => s.humans], ['Soldiers', s => s.soldiers], ['Rooms', s => s.rooms], ['CPU, % of a core', s => s.cpuPercent.toFixed(1)], ['Memory peak, MB', s => s.rssPeakMb.toFixed(0)], ['Memory end, MB', s => s.rssEndMb.toFixed(0)],
-  ['To each client, kbit/s', s => kbit(s.toClientBytesPerSec)], ['From each client, kbit/s', s => kbit(s.fromClientBytesPerSec)], ['Msgs in /s', s => s.msgsInPerSec.toFixed(0)], ['Msgs out /s', s => s.msgsOutPerSec.toFixed(0)],
+  ['To each client, kbit/s', s => kbit(s.toClientBytesPerSec)], ['From each client, kbit/s', s => kbit(s.fromClientBytesPerSec)], ['Msgs in /s', s => s.msgsInPerSec.toFixed(0)], ['Msgs out /s', s => s.msgsOutPerSec.toFixed(0)], ['Snapshots /s each (20 is full)', s => s.snapshotsPerSec.toFixed(1)],
   ['Step mean, ms', s => ms(s.step.meanMs)], ['Step worst, ms', s => ms(s.step.worstMs)], ['Late visits', s => `${s.lateVisits.late} of ${s.lateVisits.of}`]];
 export function table(run) {
   const rows = run.scenarios.filter(s => !s.skipped && !s.error), head = `| ${COLS.map(c => c[0]).join(' | ')} |`, rule = `|${COLS.map((c, i) => i < 3 ? '---:' : '---:').join('|')}|`;
   const out = [head, rule, ...rows.map(s => `| ${COLS.map(c => c[1](s)).join(' | ')} |`)];
   const notes = run.scenarios.filter(s => s.skipped || s.error).map(s => `- ${s.humans} humans, ${s.soldiers} soldiers, ${s.rooms} rooms: ${s.skipped ? 'skipped, ' + s.skipped : 'FAILED, ' + s.error}`);
   return out.join('\n') + (notes.length ? '\n\n' + notes.join('\n') : '');
+}
+
+// the table and what to read it with, from a run kept or made
+export function report(run) {
+  const m = run.machine, slow = run.scenarios.filter(s => s.cpuPercent != null && (s.snapshotsPerSec < 19 || s.snapshotsSkipped > 0));
+  return `${table(run)}\n\nMachine: ${m.cpu}, ${m.cores} cores, ${Math.round(m.ramMb / 1000)} GB, ${m.os}, node ${m.node}; game ${m.game.version}, protocol ${m.game.protocol}; load average at start ${m.loadAtStart}.\nEach scenario: ${run.seconds} s measured after ${run.warmSeconds} s of play, on a fresh server. CPU is the server process only, as a share of one core: above 100 it is using more than one (compression and the garbage collector can run on other threads). The scripted clients run beside it on the same machine and are not in it, but they take cores from it.\nNetwork is per client, on its socket, after compression, without TCP/IP headers. Step time is one room's step, from the status page. Late visits are of the room timer's 120 a second, counted from the server's start.${slow.length ? `\nThe server fell behind (fewer than 19 snapshots a second to a client, or snapshots skipped for a slow client) in: ${slow.map(s => `${s.humans}/${s.soldiers}/${s.rooms}`).join(', ')} (humans/soldiers/rooms).` : ''}`;
 }
 
 function compare(a, b) {
@@ -206,9 +212,7 @@ async function run() {
     try { const res = await scenario({ humans: h, soldiers: s, rooms: r, seconds, warm }); run.scenarios.push(res); console.error(`load: ${h} humans, ${s} soldiers, ${r} rooms: ${res.cpuPercent}% of a core, ${res.rssPeakMb} MB`); }
     catch (e) { run.scenarios.push({ humans: h, soldiers: s, rooms: r, error: String(e && e.message) }); console.error(`load: ${h} humans, ${s} soldiers, ${r} rooms: FAILED, ${e && e.message}`); }
   }
-  run.markdown = table(run);
-  const m = run.machine;
-  console.log(`${run.markdown}\n\nMachine: ${m.cpu}, ${m.cores} cores, ${Math.round(m.ramMb / 1000)} GB, ${m.os}, node ${m.node}; game ${m.game.version}, protocol ${m.game.protocol}; load average at start ${m.loadAtStart}.\nEach scenario: ${seconds} s measured after ${warm} s of play, on a fresh server. CPU is of one core, the server process only (the scripted clients run beside it and are not in it).\nNetwork is per client, on its socket, after compression, without TCP/IP headers. Step time is one room's step, from the status page.`);
+  run.markdown = table(run); console.log(report(run));
   const jf = arg('--json', null); if (jf) fs.writeFileSync(jf, JSON.stringify(run, null, 2));
   if (run.scenarios.some(s => s.error)) process.exitCode = 1;
 }
