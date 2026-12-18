@@ -8,6 +8,7 @@ export const store = {
 };
 
 // holo: the draft hologram that stands in for the watch in a battle (holo.js), off unless asked for (Settings, or ?holo=1 for one visit)
+// brace: the draft that lets Grab in free flight bring the other hand to a rifle or a blade (src/sim/brace.js), off unless asked for (Settings, or ?brace=1 for one visit), single player only
 // firstMinute: the draft of a new player's first minute (firstminute.js), off unless asked for (Settings, or ?first=1 for one visit)
 // callouts: the big words for a great moment (GIANT DOWN, AIR KILL), on unless turned off. gore: blood and torn bodies when a giant eats (on unless turned off; off draws dust and keeps every body whole). quality -1 = auto. rollKeys: Set down and the two keys that roll the view, off unless asked for. voice: Voice orders (voiceorders.js), off unless turned on; voiceBy: who hears it, 'vosk' (built in) or 'own' (the player's own dictation). voiceFree: the watch answers to its name with no button held, off unless turned on. swing: the real swing, an experiment, off unless asked for; style: the fighting style last chosen for it. No map here: with none chosen the room is DEFAULT_MAP
 const DEFAULTS = Object.freeze({ nades: false, mines: false, mags: 3, lines: 'endless', lineHint: 0, sens: 1, padLook: 1, fov: 80, invert: 0, diff: 1, quality: -1, motion: 1, gore: 1, music: 70, musicOn: 1, sfx: 80, preview: 0, autoCatch: 1, trim: 1, hints: 1, callouts: 1, rollKeys: 1, voice: 0, voiceBy: 'vosk', voiceFree: 0, swing: 0, style: 'medium', arms: 'standard', myArms: 'standard', bodies: null, teams: Object.freeze([null, null]),
@@ -15,7 +16,7 @@ const DEFAULTS = Object.freeze({ nades: false, mines: false, mags: 3, lines: 'en
   mapTurn: 1, mapRange: 'mid', ordersOpen: 0, hud: null,
   // watchOn: the watch, on the wrist in a battle and over the menus, off unless asked for (the owner, 2026-12-18); watch, watchUsed: how its pictures lie and how often it was used
   // the suit soldiers wear in the weightless rooms: a ready one of bodies.js, or 'kit' (the camouflaged operators)
-  watchOn: 0, holo: 0, journey: 1, firstMinute: 0, watch: null, watchUsed: 0, comic: 1, suit: 'cadet', wardrobe: null,
+  watchOn: 0, holo: 0, brace: 0, journey: 1, firstMinute: 0, watch: null, watchUsed: 0, comic: 1, suit: 'cadet', wardrobe: null,
   // touchLook: the phone's battle screen (touchlook.js): 'classic' every button, 'a' Two thumbs, 'b' Gestures. Classic unless chosen
   // touchSens: how fast a thumb turns the view in Two thumbs and Gestures (classic keeps Aim)
   touchLook: 'classic', touchSens: 1 });
