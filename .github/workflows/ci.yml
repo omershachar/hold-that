@@ -50,6 +50,21 @@ jobs:
           npm run smoke -- http://localhost:8801/
           kill "$(cat server.pid)"
 
+  other-systems:
+    name: Tests on ${{ matrix.os }}
+    # the installers of a release are built on these, tests first: a failure here would otherwise show only at release time
+    strategy:
+      fail-fast: false
+      matrix: { os: [windows-2025, macos-15] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+
   docker:
     name: Docker image builds (runs the tests inside)
     if: ${{ !github.event.repository.private }}
