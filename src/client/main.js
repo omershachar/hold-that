@@ -996,6 +996,7 @@ function handleEvents() {
       case 'magin': { const s = world.soldiers[e.id]; if (s) { sfx(Audio.magIn, s.pos, s === mine ? 1 : 0.45); if (s === mine && live) FX.shake = Math.max(FX.shake, 0.12); } break; }
       case 'loaded': { const s = world.soldiers[e.id]; if (s) sfx(Audio.magReady, s.pos, s === mine ? 0.8 : 0.35); break; }
       case 'top': { const s = world.soldiers[e.id]; if (s === mine && live) Audio.tick(); break; }
+      case 'busy': { const s = world.soldiers[e.id]; if (s === mine && live) { Audio.click(); hitLabel(WORDS.arm.busy, false, true, 900); } break; }
       case 'dry': { const s = world.soldiers[e.id]; if (s === mine && live) { Audio.click(); hitLabel(roundsOf(s, e.weapon) ? WORDS.arm.ammo.dry : WORDS.arm.ammo.out, false, true, 900); } break; }
       case 'loot': case 'pickup': if (e.mag) { const s = world.soldiers[e.id]; const me = s === mine && live && !freecam && !state.watching; sfx(Audio.magOut, V3().fromArray(e.at), s === mine ? 0.8 : 0.35); addTake(e.mag + 'mag', e.at, s, me, e.n); if (me) vmTakeAt(e.at); if (live && s === mine) log(say(WORDS.arm.ammo.took, { n: e.n }), 'gold'); break; }
         if (e.weapon) { // a weapon taken (loose.js): out of the air, or off a frozen body held. It flies to the hand with a flash; yours, your free glove reaches for it
