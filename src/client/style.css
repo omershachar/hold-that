@@ -99,9 +99,7 @@ body.padmode .overlay :focus{outline:3px solid var(--freeze);outline-offset:3px}
 .touch-only{display:none!important}
 body.touch .touch-only{display:grid!important}
 body.touch .desk-only{display:none!important}
-body[data-arms="guns"] .t-blade,body[data-arms="blades"] .t-gun,body:not([data-arms="blades"]) .t-bladesonly{display:none}
 /* Set down and the roll: a setting, off unless asked for */
-body:not(.rollkeys) .roll-only{display:none!important}
 
 /* ==================== 3. PARTS: what more than one screen is built from ==================== */
 /* ---------- overlay, plate, headings ---------- */
@@ -229,7 +227,6 @@ kbd{font-family:var(--mono);font-size:var(--fs-small);background:var(--well);bor
 .stat{border:1px solid var(--line);padding:10px var(--sp-3);min-width:0;background:var(--panel)}
 .stat .v{font-family:var(--display);font-weight:700;font-size:34px/* off-scale: 34px */;line-height:1;font-variant-numeric:tabular-nums}
 .stat .k{font-size:var(--fs-micro);letter-spacing:.16em/* off-scale: .16em */;text-transform:uppercase;color:var(--dim);margin-top:var(--sp-1);overflow-wrap:anywhere}
-.enemy-tag{display:inline-block;width:10px;height:10px;vertical-align:-1px;margin-right:6px;border:1px solid rgba(255,255,255,.25)}
 .hint{font-size:var(--fs-small);color:var(--dim);letter-spacing:var(--ls-2)}
 .note-plain{margin:0 0 10px;padding:var(--sp-2) 10px;border-left:3px solid var(--enemy);background:var(--glass)}
 table.standings{width:100%;border-collapse:collapse;font-size:var(--fs-note);font-variant-numeric:tabular-nums}
@@ -507,9 +504,7 @@ body.touch #modes .opt .seg button{min-width:44px;min-height:44px}
 @media (max-width:900px){#giants .field-row{grid-template-columns:minmax(0,1fr)}}
 @media (max-height:500px){#giants .field-row{grid-template-columns:6em auto minmax(0,1fr);padding:3px 0}#giants .field-row .field-line{font-size:var(--fs-small)}#giants .plate h2{display:none}}
 @media (max-width:560px){#giants .field-maps{grid-template-columns:minmax(0,1fr)}#giants .field-card{display:grid;grid-template-columns:96px minmax(0,1fr);column-gap:var(--sp-3);align-items:center}#giants .field-card .field-pic{grid-row:span 2;margin:0}}
-@media (max-height:500px){#giants .field-maps{gap:6px;margin:var(--sp-1) 0}#giants .field-card{display:grid;grid-template-columns:64px minmax(0,1fr);column-gap:var(--sp-2);row-gap:2px;align-items:center;padding:6px var(--sp-2)}#giants .field-card .field-pic{grid-row:span 2;margin:0;max-width:64px}#giants .field-card span{font-size:var(--fs-small);line-height:1.3}#giants .field-card b{font-size:19px/* off-scale: 19px, as a mode card */}#giants .field-line{margin:0 0 var(--sp-1)}#giants .field-how{margin:var(--sp-2) 0 var(--sp-1)}}
-.btn.hullbtn{background:linear-gradient(180deg,#c9d3da,var(--edge));border-color:#dfe6ea;color:var(--ink)}
-.btn.hullbtn:hover{background:#dfe6ea}
+@media (max-height:500px){#giants .field-maps{gap:6px;margin:var(--sp-1) 0}#giants .field-card{display:grid;grid-template-columns:64px minmax(0,1fr);column-gap:var(--sp-2);row-gap:2px;align-items:center;padding:6px var(--sp-2)}#giants .field-card .field-pic{grid-row:span 2;margin:0;max-width:64px}#giants .field-card span{font-size:var(--fs-small);line-height:1.3}#giants .field-card b{font-size:19px/* off-scale: 19px, as a mode card */}#giants .field-line{margin:0 0 var(--sp-1)}}
 /* ---------- the card before a battle ---------- */
 #introcard{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:15;text-align:center}
 #introcard .eyebrow{color:var(--freeze)}
@@ -1328,7 +1323,6 @@ body.touch .field{min-height:44px}
 .tunebox .sets li.none{display:block;color:var(--dim)}
 .tunebox #tuneLine{display:block;padding:6px 8px;background:var(--well);border:1px solid var(--edge);font:var(--fs-note) var(--mono);color:var(--text);overflow-wrap:anywhere;user-select:all;margin-bottom:var(--sp-2)}
 .tunebox .row{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
-.tunebox #tuneLink{display:block;margin-top:var(--sp-2);font-size:var(--fs-small);color:var(--ice);overflow-wrap:anywhere}
 /* while the panel is open the watch bar keeps to the part of the screen the battle has: centred in it, never under the panel */
 body.tuning{--tune-w:min(440px,44vw)}
 body.tuning #watchbar{left:calc((100vw - var(--tune-w)) / 2);max-width:calc(100vw - var(--tune-w) - 24px)}
@@ -1467,7 +1461,6 @@ body.touch .tunebox .tk input{min-height:40px}
 #settings .tipon>.tip,#settings .tipon>.say.tip{display:block}
 #settings .info{background:none;font:inherit}
 .tunebox .side-strong{display:flex;justify-content:center;margin:0 0 var(--sp-2)}
-.tunebox .tc-link{min-height:26px;padding:3px 8px}
 #tune .tune-sets{margin-top:var(--sp-3)}
 
 /* Tell us: a bug or an idea from inside a battle (tellpanel.js) */
