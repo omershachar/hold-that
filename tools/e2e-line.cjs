@@ -10,7 +10,7 @@ const view = page => page.evaluate(() => { const b = __holdthat, T = b.THREE; re
 const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 async function lineChecks({ browser, url, check, watch }) {
-  const { WHIP } = await import('../src/sim/constants.js'); // the whip's speed is the rules', not a number written here
+  const { WHIP } = await import('../src/sim/index.js'); // the whip's speed is the rules', not a number written here
   const ctx = await browser.newContext({ viewport: { width: 800, height: 450 } }), page = await ctx.newPage(); watch(page);
   const B = (fn, arg) => page.evaluate(fn, arg);
   const step = (n = 1) => B(n => __holdthat.step(n), n);

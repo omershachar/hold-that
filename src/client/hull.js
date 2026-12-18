@@ -2,7 +2,7 @@
 // and nothing stands where the sim has no box: a face drawn is a face you can land on. Built once a battle from code, no image assets: four meshes (one a look)
 // and one instanced mesh of lamps, and no work a frame.
 import * as THREE from 'three';
-import { mulberry } from '../sim/constants.js';
+import { mulberry } from '../sim/index.js';
 import { canvasTex, dots } from './sphere.js';
 import { HULL_LOOK, hullPaint, hullLamps } from './hullplan.js';
 

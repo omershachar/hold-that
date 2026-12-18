@@ -1,6 +1,6 @@
 // The fight's loud moments, decided with no DOM, no WebAudio and no renderer:
 // which callout a tick's events earn, the tone of a blade through the air, and how bright a giant's eyes burn with its rage.
-import { GIANT, GRAV_STYLES, clamp } from '../sim/constants.js';
+import { GIANT, GRAV_STYLES, clamp } from '../sim/index.js';
 
 // how long apart two of your giants may fall and still count as one run (DOUBLE, TRIPLE), and how soon after your dash a down is a DASH STRIKE (world seconds)
 export const CALLOUT = { chain: 6, dash: 1, ms: 1200 };

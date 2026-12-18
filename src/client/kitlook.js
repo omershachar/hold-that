@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { MAPS, isArenaRoom } from '../sim/constants.js';
+import { MAPS, isArenaRoom } from '../sim/index.js';
 
 // the rooms that dress their soldiers in kit: the weightless ones a player can pick. And the dojo, the small white room a fight is tried in, so what is judged there is the game's own look. The rooms with gravity keep the pilots
 export const opRoom = map => Object.prototype.hasOwnProperty.call(MAPS, map) || map === 'dojo' || isArenaRoom(map);

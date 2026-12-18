@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as sim from '../sim/index.js';
+import { clock } from '../client/util.js';
 import { newRecording, standing, F, I, FULL, OUT, LEGS, ARMS, AWAY, HASGOAL, BLOCK } from './record.js';
 import { measureSide, ROWS, show } from './measure.js';
 import { shortOf, longOf, codeIndex } from './reasons.js';
@@ -17,7 +18,6 @@ const STYLE = { own: ['As the drill has it', null], line: ['Attacks in lines', {
 const MINDS = [['new', 'New mind'], ['squad', 'Squad mind'], ['old', 'Old mind']];
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const opts = (list, on) => list.map(([v, t]) => `<option value="${v}"${v === on ? ' selected' : ''}>${t}</option>`).join('');
-const clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 const SPEEDS = [0.25, 0.5, 1, 2, 4, 8];
 
 export function mountLab(root, start = {}) {

@@ -5,7 +5,8 @@
 import { makeReport, battleMeta, usableVoice, TELL } from '../net/report.js';
 import { store } from './settings.js';
 import { WORDS } from './words.js';
-import { canHear, listen } from './voice.js';
+import { listen } from './voice.js';
+import { canRecord } from './util.js';
 
 const T = { way: null, rec: null, voice: null, shot: null, seconds: 0, timer: 0, kind: 'bug', ctx: null, busy: false, version: '', closed: () => { }, toBoard: null, board: false, hear: null, visit: 0, gh: null, ghSure: false };
 const $ = id => document.getElementById(id), W = WORDS.tell;
@@ -34,7 +35,7 @@ export function openTell(c) {
   try { const k = Math.min(1, 1600 / c.canvas.width), p = document.createElement('canvas'); p.width = Math.round(c.canvas.width * k); p.height = Math.round(c.canvas.height * k); p.getContext('2d').drawImage(c.canvas, 0, 0, p.width, p.height); T.shot = p.toDataURL('image/jpeg', 0.7); if (T.shot.length > TELL.maxShot) T.shot = null; } catch { T.shot = null; }
   $('tellShot').hidden = !T.shot; if (T.shot) $('tellShot').src = T.shot; else $('tellShot').removeAttribute('src');
   $('tellText').value = ''; $('tellName').value = store.get('tellName', ''); $('tellContact').value = store.get('tellContact', '');
-  $('tellRecRow').hidden = !canHear(); // plain http has no microphone
+  $('tellRecRow').hidden = !canRecord(); // plain http has no microphone
   $('tellRec').textContent = W.record; $('tellSec').textContent = ''; $('tellSend').disabled = false; $('tellSend').textContent = T.way === 'file' ? W.save : W.send; $('tellNote').textContent = T.way === 'file' ? W.noteFile : W.note;
   T.sent = false; if (T.draft) { T.voice = T.draft.voice; $('tellText').value = T.draft.text; if (T.voice) { $('tellSec').textContent = T.draft.note; $('tellRec').textContent = W.again; } } // (closed without sending: what was said is still here)
   T.ghSure = false; ghShow(); mineShow(); reviewShow(); $('tellBoardRow').hidden = !(T.board && T.toBoard && T.way === 'server');

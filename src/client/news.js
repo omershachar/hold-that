@@ -7,6 +7,9 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.59.1', date: '2026-12-18', items: [
+    'Tidier code inside: nothing changes in play.',
+  ] },
   { v: '0.59.0', date: '2026-12-18', items: [
     'The game can now note a few anonymous play moments (the first move, the first freeze, a match won or lost) so its makers see where new players get stuck: no name, no address, no text. Settings has a switch to turn it off, and it starts off if your browser sends Do Not Track.',
   ] },

@@ -1,12 +1,11 @@
 // A voice note: the microphone opened by a press and by nothing else, recorded small, and handed back as a data URL. Used by the watch (wrist.js) and by the Tell us screen (tellpanel.js).
 import { TELL } from '../net/report.js';
+import { canRecord } from './util.js';
 
-// a page over plain http has no microphone at all
-export const canHear = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
 // 'granted', 'prompt' (the browser will ask) or 'denied'. A browser that cannot say is taken as one that will ask
 // a browser that cannot be asked how it stands (Firefox) answers what was seen the last time: the microphone opened here once, so it was allowed
 const ALLOWED = 'hold-that.heard', seen = () => { try { return localStorage.getItem(ALLOWED) === '1'; } catch { return false; } }, saw = () => { try { localStorage.setItem(ALLOWED, '1'); } catch { } };
-export async function hearing() { if (!canHear()) return 'denied'; try { return (await navigator.permissions.query({ name: 'microphone' })).state; } catch { return seen() ? 'granted' : 'prompt'; } }
+export async function hearing() { if (!canRecord()) return 'denied'; try { return (await navigator.permissions.query({ name: 'microphone' })).state; } catch { return seen() ? 'granted' : 'prompt'; } }
 // the browser's question, asked from a menu so that it never comes up in a fight
 export async function askToHear() { try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); s.getTracks().forEach(t => t.stop()); saw(); return true; } catch { return false; } }
 

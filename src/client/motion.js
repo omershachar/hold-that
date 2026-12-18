@@ -1,7 +1,7 @@
 // How a body, a sword and the camera move with weight: springs, curves over time and the leans read off what a client can see of a soldier
 // (its velocity, its ropes, the events it has heard). Drawing only: nothing here changes a rule, where a body is, or when a swing lands.
 // No DOM and no renderer, so a test can run every curve; render.js and main.js call it, and nothing here allocates in a frame.
-import { clamp } from '../sim/constants.js';
+import { clamp } from '../sim/index.js';
 
 const smooth = t => t * t * (3 - 2 * t);
 

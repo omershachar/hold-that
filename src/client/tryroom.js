@@ -4,9 +4,9 @@
 import './tryroom.css';
 import { CASES, caseById } from '../sandbox/cases.js';
 import { frameReport, sayFrames, softwareDrawn } from './trylog.js';
-import { canHear, hearing, askToHear } from './voice.js';
+import { hearing, askToHear } from './voice.js';
+import { esc, canRecord } from './util.js';
 
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const WRONG = ['Laggy', 'Sound broke', 'Did not hit', 'Looks wrong', 'Feels wrong', 'Too hard'];
 const KEYS = { good: 'F8', bad: 'F9', again: 'F7', remote: 'F6' };
 const ROOMS = [...new Set(CASES.map(c => c.room))], BY_ROOM = ROOMS.flatMap(r => CASES.filter(c => c.room === r));
@@ -37,7 +37,7 @@ export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say }) {
   /* ---- the list ---- */
   // what the watch needs before it can listen: a secure address, and the browser's yes, asked for here and never in a fight
   let may = ''; const ears = async () => { const was = may; may = await hearing(); if (may !== was && !list.hidden) drawList(); };
-  const earLine = () => !canHear() ? S.state.secure ? `<p class="try-warn">The watch cannot hear you on this address. <a href="${esc(S.state.secure)}">Open the one where it can</a></p>` : '<p class="try-warn">The watch cannot hear you on this address.</p>'
+  const earLine = () => !canRecord() ? S.state.secure ? `<p class="try-warn">The watch cannot hear you on this address. <a href="${esc(S.state.secure)}">Open the one where it can</a></p>` : '<p class="try-warn">The watch cannot hear you on this address.</p>'
     : may === 'prompt' ? '<p class="try-note"><button type="button" data-ears>Let the watch hear you</button> Your browser asks once.</p>' : may === 'denied' ? '<p class="try-warn">Your browser blocks the microphone for this page. Allow it beside the address, then reload.</p>' : '';
   function drawList() {
     const v = S.state.verdicts, done = CASES.filter(c => v[c.id]).length, next = CASES.find(c => !v[c.id]);

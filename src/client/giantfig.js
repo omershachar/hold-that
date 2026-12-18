@@ -8,7 +8,7 @@
    (figureEvent); it never writes to it. The hands are always drawn where the rules have them, so a hand that hurts is where it is seen */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { GIANT, V3, clamp } from '../sim/constants.js';
+import { GIANT, V3, clamp } from '../sim/index.js';
 import { poseOdd } from './giantpose.js';
 import { springTo, spring, giantFall, twitchAt, kick, GFALL } from './motion.js';
 import { eyeGlow } from './juice.js';
