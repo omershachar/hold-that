@@ -98,7 +98,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
     const def = MODES[r.config.battle];
     const asked = r.config.team || [], want = (side, d) => Math.max(asked[side] ?? d, sideCount(r, side));
     const team = def ? (def.arena === 'survival' ? [want(0, def.team), def.team] : [want(0, def.team), want(1, def.team)]) : r.config.team ? [want(0, 40), want(1, 40)] : undefined;
-    r.world = createWorld({ battle: r.config.battle, diff: r.config.diff, pilots: 0, mind: GAME_MIND, seed: crypto.randomBytes(4).readUInt32LE(0), team, map: r.config.map, arms: r.config.arms, lines: r.config.lines, swing: r.config.swing === true, botRespawn: r.config.botRespawn, grenades: r.config.grenades === true, ammo: r.config.ammo, mines: r.config.mines === true });
+    r.world = createWorld({ battle: r.config.battle, diff: r.config.diff, pilots: 0, mind: GAME_MIND, hands: true, seed: crypto.randomBytes(4).readUInt32LE(0), team, map: r.config.map, arms: r.config.arms, lines: r.config.lines, swing: r.config.swing === true, botRespawn: r.config.botRespawn, grenades: r.config.grenades === true, ammo: r.config.ammo, mines: r.config.mines === true });
     for (const p of r.players) seat(r, p);
     drainEvents(r.world);
     r.state = 'live'; r.t0 = performance.now(); r.ticks = 0; S.battlesStarted++;

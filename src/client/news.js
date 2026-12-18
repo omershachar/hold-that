@@ -7,6 +7,11 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.48.0', date: '2026-12-18', items: [
+    'Crawling along a star takes a moment to get going: hand over hand starts slowly and is at full pace in under a second.',
+    'The hands that pull you cannot shoot. Stop, and the gun works again. The bots play by the same rule and stop for their shots.',
+    'It is so in your own battles and with friends. A player asked for it.',
+  ] },
   { v: '0.47.0', date: '2026-12-18', items: [
     'The Board has a Drafts column: a suggestion starts there, and moves on when it is taken up.',
     'The Board shows the version that is live and what changed last. Press it for the history, each version with the parts of the game it touched.',
