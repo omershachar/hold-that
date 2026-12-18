@@ -79,7 +79,7 @@ function clientIp(req) {
 
 export function createGameServer({
   dist = path.join(ROOT, 'dist'), multiplayer = true, diagnostics = false, logDir = path.join(ROOT, 'logs'), logMaxMb = 20, logStdout = false, logsToken = '',
-  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '', board = '', changesMax = 150, voicesMax = 30, boardReadsMax = 600, inboxMaxMb = INBOX_MB, reportsMax = 6, reportsHourMax = 30, reportsDayMax = 120, maxClientsPerIp, maxRoomsPerIp,
+  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '', board = '', changesMax = 150, voicesMax = 30, boardReadsMax = 600, inboxMaxMb = INBOX_MB, reportsMax = 6, reportsHourMax = 30, reportsDayMax = 120, triesMaxBytes = 1048576, maxClientsPerIp, maxRoomsPerIp,
 } = {}) {
   if (inbox) inbox = path.resolve(inbox);
   // the board (board.mjs). One that cannot be opened is said in the log and is not there: the game goes on without it
@@ -136,13 +136,14 @@ export function createGameServer({
   // compared as the status page's token is, in the same time whatever was sent
   const authorized = (req, url) => { if (!logsToken) return true; const q = url.searchParams.get('token'), a = req.headers.authorization; return (q != null && same(q, logsToken)) || (typeof a === 'string' && a.startsWith('Bearer ') && same(a.slice(7), logsToken)); };
 
+  let triesLog = null; // tries.log of the inbox, opened by the first try (logFile)
   const nids = new Map(); // the notes' own numbers, and what each was kept as
   // the inbox: one folder a report (report.json, brief.md, shot.jpg, voice.webm), read by tools/inbox.mjs. Answers carry no secrets, so any page may send
   function report(req, res, url, ip) {
     const json = (code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*', ...SECURITY }); res.end(JSON.stringify(o)); };
     const id = url.pathname.slice('/api/report/'.length);
     // every try leaves a line beside the notes, taken or not, so a note somebody says they sent can be looked for
-    const tried = (code, o, size) => { fs.promises.mkdir(inbox, { recursive: true }).then(() => fs.promises.appendFile(path.join(inbox, 'tries.log'), `${new Date().toISOString()} ${code} ${Math.round(size / 1024)} KB ${o.id || o.error || ''}\n`)).catch(() => { }); json(code, o); };
+    const tried = (code, o, size) => { try { (triesLog ??= (fs.mkdirSync(inbox, { recursive: true }), logFile(path.join(inbox, 'tries.log'), triesMaxBytes))).write(`${new Date().toISOString()} ${code} ${Math.round(size / 1024)} KB ${clean(o.id || o.error || '', 80)}`); } catch { } json(code, o); }; // (a refusal for too many is not written: a flood would fill the file; past triesMaxBytes it is kept once as tries.log.1)
     if (req.method === 'GET' && /^\d{8}-[a-z0-9]{4}$/.test(id)) {
       const dir = path.join(inbox, id); if (!fs.existsSync(dir)) return json(404, { error: 'no such report' });
       const read = f => { try { return JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { return null; } };
@@ -154,7 +155,7 @@ export function createGameServer({
     const recent = (reportsBy.get(ip) || []).filter(t => now - t < 600e3);
     while (reportsAll.length && now - reportsAll[0] >= 86400e3) reportsAll.shift();
     const TOO_MANY = 'Too many notes right now. Put it on the Board instead.';
-    if (recent.length >= reportsMax || reportsAll.length >= reportsDayMax || reportsAll.filter(t => now - t < 3600e3).length >= reportsHourMax) return tried(429, { error: TOO_MANY }, 0);
+    if (recent.length >= reportsMax || reportsAll.length >= reportsDayMax || reportsAll.filter(t => now - t < 3600e3).length >= reportsHourMax) return json(429, { error: TOO_MANY });
     const parts = []; let size = 0; // joined once at the end: a letter of two bytes may be cut by the edge of a chunk
     req.on('data', c => { size += c.length; if (size > MAX_REPORT) { if (!res.writableEnded) tried(413, { error: 'too big' }, size); req.destroy(); return; } parts.push(c); });
     req.on('end', async () => {
@@ -274,7 +275,7 @@ export function createGameServer({
     listen(port = 0, host = '0.0.0.0') { return new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, () => resolve(server.address())); }); },
     close() {
       return new Promise(resolve => {
-        for (const c of sseClients) c.end(); if (rooms) rooms.close(); if (writeTxt) { writeTxt.end(); writeRaw.end(); }
+        for (const c of sseClients) c.end(); if (rooms) rooms.close(); if (writeTxt) { writeTxt.end(); writeRaw.end(); } if (triesLog) triesLog.end();
         server.close(() => resolve()); server.closeAllConnections?.();
       });
     },
