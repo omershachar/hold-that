@@ -15,7 +15,7 @@ import { toonGoal, orderedTarget } from './mind/orders.js';
 import { viaGap } from './mind/places.js';
 import { swingFight } from './mind/sword.js';
 import { thinksNew } from './mind/choose.js';
-import { ballHands } from './mind/comet.js';
+import { ballHands, cometBusy } from './mind/comet.js';
 import { chooseTarget, FAR } from './mind/squad.js';
 export { botCommand, holdPose, handBack, faceBody } from './mind/steer.js';
 export { BOT_SWING, swingLevel, sweepKeys, swingFight } from './mind/sword.js';
@@ -60,7 +60,7 @@ function brain(s, dt) {
   if (s.ai.target) s.ai.sawT = W.time;
   faceBody(s); // (first: a crawl below goes by where this looks)
   const t = armed && !(o && o.fire === 'hold') && s.ai.target;
-  if (s.mount == null && toCrate(s)) { because(s, 'rearm'); return; }
+  if (s.mount == null && !(W.ball && cometBusy(s)) && toCrate(s)) { because(s, 'rearm'); return; } // (Comet: the comet's fetcher and its carrier have better to do than go home for a gun)
   if (W.guns && !(o && o.fire === 'hold') && gunner(s)) { because(s, 'machine-gun'); return; }
   if (t && !(s.carry && s.carry.ball)) { // (Comet's carrier has both hands on the ball: its thinking is the goal's, cometGoal)
     t.lastSeen = W.time;

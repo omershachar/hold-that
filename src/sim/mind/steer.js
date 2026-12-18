@@ -9,6 +9,7 @@ import { _cq, FLIP_BACK, _cw, _cd, _wp, _wd, _v, _v2, _kn, _k, _kd, _lineNear, _
 import { chance, orderOf, CMD_FIRE } from './sense.js';
 import { backIn, BOT_SWING } from './sword.js';
 import { thinksNew } from './choose.js';
+import { leadTime, meetBall, ballPath } from './lead.js';
 
 export const botCommand = () => ({ q: [0, 1, 0, 0], aim: [0, 0, -1], move: [0, 0], grab: false, fire: false, tuck: false, charge: 0, autoCatch: false, trim: true, push: null, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, use: false, line: 0, guard: false });
 export const setAim = (c, v) => { c.aim[0] = v.x; c.aim[1] = v.y; c.aim[2] = v.z; };
@@ -139,13 +140,25 @@ function flyOn(s, goal, d) {
 // a bot flying at someone, or stalled far from where it is going, corrects the flight on the suit's trim jets, as a pilot would: the same budget, and only touching something refills it
 export const RUSH = { reach: 8, lead: 9, onLine: 0.995, reserve: 2 }, STALL = 4.5; // a rush leaves some in the tanks: it may end in a stall
 const rushing = s => W.arena && !s.zombie && !!s.ai.target && W.time - (s.ai.rushT ?? -9) < RUSH.reach;
+// what a bot is after that moves on its own (Comet's loose comet or the firefly), only while it is still to be had: s.ai.quarry, set by its goal (mind/comet.js)
+function quarryOf(s) {
+  const q = s.ai.quarry; if (!q) return null;
+  if (q === 'ball') return W.ball && W.ball.state === 'loose' ? W.ball : null;
+  return W.fly && W.fly.state === 'live' ? W.fly : null;
+}
 export function botTrim(s, dt) {
   const c = s.ai.cmd;
   if (s.contact) { s.ai.jet = false; if (s.ai.jetting) { s.ai.jetting = false; noMove(c); } return; } // (jets off, or the same keys crawl)
   noMove(c); s.ai.jetting = false;
   if (s.trim <= 0 || s.hold || s.heldBy || s.block || s.line || s.whip || c.fire || c.slash || c.throw || c.push) return; // (a shot's aim is not the jets')
-  const t = s.ai.target; let sp = s.vel.length();
-  if (rushing(s) && isActive(t)) {
+  const t = s.ai.target; let sp = s.vel.length(); const qy = quarryOf(s);
+  if (qy) { // (Comet: a bot after the loose comet or the firefly flies at where it will be, and puts the miss right on its jets while there is some in the tanks: mind/comet.js)
+    if (s.trim <= s.ai.quarryKeep) return; sp = Math.max(sp, STALL); _k.subVectors(qy.pos, s.pos); if (_k.length() < 1.5) return;
+    if (qy === W.ball) { const k = meetBall(s.pos, sp), path = ballPath(); _k.subVectors(path[k < 0 ? path.length - 1 : k], s.pos).normalize(); }
+    else { const lt = leadTime(s.pos, sp, qy.pos, qy.vel, 3); _k.addScaledVector(qy.vel, lt < 0 ? 3 : lt).normalize(); }
+    if (_k.dot(s.vel) >= RUSH.onLine * sp) return;
+    _k.multiplyScalar(sp);
+  } else if (rushing(s) && isActive(t)) {
     if (s.trim <= RUSH.reserve) return; sp = Math.max(sp, 4); _k.subVectors(t.pos, s.pos); const d = _k.length(); if (d < BODY_REACH) return;
     _k.addScaledVector(t.vel, d / sp).normalize(); if (_k.dot(s.vel) >= RUSH.onLine * sp) return;
     _k.multiplyScalar(sp);

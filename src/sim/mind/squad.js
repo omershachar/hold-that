@@ -9,7 +9,7 @@ import { choose, fit } from './choose.js';
 /* ---- whom to shoot ---- */
 // crowd: what an enemy is worth with 0, 1, 2... teammates already on it: two or three together finish someone, more is wasted. mine: the one it is already aiming at, so it does not flit. answer: it is shooting at this squad. harmless: frozen arms, nothing in its hands.
 // again: seconds before it looks round for a better one. looks: lines of sight one choice may try
-const AIM = { width: 28, crowd: [1, 1.1, 0.95, 0.4, 0.12, 0.05], mine: 1.35, answer: 1.5, harmless: 0.4, stuck: 1.15, keep: 0.85, again: 0.9, looks: 10, gate: 12, gateMost: 5  };
+const AIM = { width: 28, crowd: [1, 1.1, 0.95, 0.4, 0.12, 0.05], mine: 1.35, answer: 1.5, harmless: 0.4, stuck: 1.15, keep: 0.85, again: 0.9, looks: 10, gate: 12, gateMost: 5, carrier: 3 }; // carrier: Comet's carrier is worth that much more a shot: a freeze makes him drop the comet (mind/comet.js)
 const _aims = new Map(), _opts = [];
 // how many of its side, itself left out, aim at each enemy now
 function aimsOf(s) {
@@ -29,7 +29,7 @@ export function chooseTarget(s) {
     for (const e of list) { if (!isActive(e)) continue; const n = aims.get(e) || 0, d = e.pos.distanceTo(s.pos);
       if (urgent ? Math.abs(e.pos.z - gz) > AIM.gate || Math.abs(e.pos.x) > 14 || Math.abs(e.pos.y) > 14 || d > 80 * roomK() || n >= AIM.gateMost : d > (e === th ? far : most)) continue;
       let v = fit(d, 0, AIM.width) * AIM.crowd[Math.min(n, AIM.crowd.length - 1)];
-      if (e === cur) v *= AIM.mine; if (e === th) v *= AIM.answer; if (e.fr.arms) v *= AIM.harmless; if (e.fr.legs) v *= AIM.stuck;
+      if (e === cur) v *= AIM.mine; if (W.ball && W.ball.carrier === e) v *= AIM.carrier; if (e === th) v *= AIM.answer; if (e.fr.arms) v *= AIM.harmless; if (e.fr.legs) v *= AIM.stuck;
       _opts.push([v, e]); }
     _opts.sort((a, b) => b[0] - a[0] || a[1].id - b[1].id);
     let looks = 0, n = 0, top = 0; for (const o of _opts) { if (o[0] < top * AIM.keep || looks++ >= AIM.looks) break; if (los(s.pos, o[1].pos)) { top = top || o[0]; _opts[n++] = o; } }
