@@ -625,6 +625,23 @@ async function lookChecks({ browser, url, check, watch }) {
         const mv = await B(() => { const b = __holdthat; b.step(1); return b.pilot.cmd.move; }), live = await B(() => document.getElementById('stick').classList.contains('live')); await lift(3);
         check(`${n}: a thumb anywhere on the left is the stick, drawn under it`, live && mv[1] > 0.5, { mv, live });
       }
+      // the thumbs' feel (touchlook.js thumbSizes, floatStick, lookMove): sizes from the screen, the stick under the thumb, the curve, and aiming from the one button while it fires
+      if (look === 'a' && !(await B(() => document.getElementById('tFan').hidden))) await tap('#tMore');
+      await place('air'); await frames(page, 2);
+      const sz = await B(() => { const z = __holdthat.touchLook, c = document.getElementById('tCtx').getBoundingClientRect(), r = document.querySelector('#stick b').getBoundingClientRect(); return { btn: Math.round(c.width), ring: Math.round(r.width), bottom: Math.round(innerHeight - c.bottom) }; });
+      check(`${n}: the thumbs' controls are thumb-sized: ${look === 'a' ? 'the one button at 96 px or more, ' : ''}the stick's ring at 120 or more, clear of the bottom edge`, sz.ring >= 120 && (look !== 'a' || (sz.btn >= 96 && sz.bottom >= 16)), sz);
+      { const tx = w * 0.3, ty = h * 0.72; await press(3, tx, ty); const at3 = await B(() => { const r = document.querySelector('#stick b').getBoundingClientRect(), st = document.getElementById('stick'); return { x: r.left + r.width / 2, y: r.top + r.height / 2, live: st.classList.contains('live') }; });
+        for (let k = 1; k <= 5; k++) await move(3, tx + k * 4, ty - k * 16); await wait(250); at3.seen = await B(() => getComputedStyle(document.querySelector('#stick b')).opacity); const mv = await B(() => { const b = __holdthat; b.step(1); return b.pilot.cmd.move; });
+        const far = await B(() => { const r = document.querySelector('#stick b').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }); await lift(3); await frames(page, 2);
+        const home = await B(() => { const r = document.querySelector('#stick b').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, live: document.getElementById('stick').classList.contains('live') }; });
+        check(`${n}: the stick comes to where the left thumb lands, drives the soldier, follows a thumb run past its rim, and goes home on the lift`, at3.live && +at3.seen > 0.5 && Math.hypot(at3.x - tx, at3.y - ty) < 2 && mv[1] > 0.9 && ty - far[1] > 10 && !home.live && Math.hypot(home.x - tx, home.y - ty) > 5, { at3, tx, ty, mv, far, home }); }
+      { const yaw = () => B(() => +(2 * Math.acos(Math.min(1, Math.abs(__holdthat.P.bodyQ.w)))).toFixed(4)), from = async (x, y, ms, steps) => { await place('air'); const a = await yaw(), t = Date.now() / 1000; at = t; await press(1, x, y); for (let k = 1; k <= steps; k++) { at = t + ms / 1000 * k / steps; await move(1, x - 90 * k / steps, y); } at = t + ms / 1000 + 0.01; await lift(1); at = 0; return Math.abs(await yaw() - a); };
+        const [ox, oy] = await open(), slow = await from(ox, oy, 1500, 30), quick = await from(ox, oy, 90, 6);
+        check(`${n}: a slow drag turns gently and the same drag as a swipe turns much further (the finger's own times)`, slow > 0.01 && quick > slow * 2, { slow, quick }); }
+      if (look === 'a') { await place('air'); await B(() => { __holdthat.player.hand = 'gun'; __holdthat.player.vel.set(0, 0, 0); __holdthat.step(2); }); const [x, y] = await mid('#tCtx'), q0 = await B(() => __holdthat.P.bodyQ.toArray()), s0 = (await me()).shots, t = Date.now() / 1000;
+        at = t; await press(1, x, y); for (let k = 1; k <= 8; k++) { at = t + 0.03 * k; await move(1, x - k * 9, y - k * 3); await B(() => __holdthat.step(4)); } const firing = await B(() => document.getElementById('tCtx').classList.contains('on')); at = t + 0.3; await lift(1); at = 0;
+        const q1 = await B(() => __holdthat.P.bodyQ.toArray()), s1 = (await me()).shots;
+        check(`${n}: a thumb that presses the one button and drags turns the view while it fires`, firing && s1 > s0 && q0.some((v, i) => Math.abs(v - q1[i]) > 0.01), { firing, s0, s1 }); }
       // the pause, from the fan: More, or two fingers tapped together
       if (look === 'a') { if (!(await B(() => document.getElementById('tFan').hidden))) await tap('#tMore'); await tap('#tMore'); }
       else { const [x, y] = await open(), t = Date.now() / 1000; at = t; await press(1, x, y); at = t + 0.03; await press(2, x - 70, y + 40); at = t + 0.12; await lift(1); at = t + 0.14; await lift(2); at = 0; }
