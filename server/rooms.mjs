@@ -51,7 +51,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
   const H = health ? createHealth(1000 / 120) : null; // only when the status page is on
   const io = { H, send: (c, m) => send(c.ws, m), log: (...a) => log(...a), S, refusal: (...a) => soldierRefusal(...a), close: (r, msg) => closeRoom(r, msg), hangup: c => c.ws.close(1011) };
 
-  function newCode() { for (;;) { let c = ''; for (const b of crypto.randomBytes(4)) c += CODE_CHARS[b % CODE_CHARS.length]; if (!rooms.has(c)) return c; } }
+  function newCode() { for (;;) { let c = ''; for (let i = 0; i < 4; i++) c += CODE_CHARS[crypto.randomInt(CODE_CHARS.length)]; if (!rooms.has(c)) return c; } }
   // why a room of n soldiers may not be, in words for a player, or null. `r` is that room (not counted twice) and `ip` the address that opened it
   function soldierRefusal(ip, r, n, skip = null) {
     let all = 0, mine = 0; for (const x of rooms.values()) { if (x === r || x === skip) continue; const k = soldiersOf(x); all += k; if (x.ip === ip) mine += k; }
