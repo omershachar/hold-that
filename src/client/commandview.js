@@ -238,7 +238,7 @@ export function initCommand(G) {
       btn.hidden = !can || C.open;
       if (can && !C.open && !store.get('cmdSeen', false) && !hintUntil) hintUntil = performance.now() + 12000;
       const showHint = can && !C.open && hintUntil > performance.now(); if (hint.hidden === showHint) { hint.hidden = !showHint; hint.textContent = G.touch ? T.hintTouch : T.hint; }
-      if (C.open) { draw(); const tm = $('.cm-time b'), x = C.clock.toFixed(2); if (tm.textContent !== T.time({ x })) tm.textContent = T.time({ x }); $('.cm-clock').textContent = clockText(w.time); if ((rowsT += dt) > 0.5) { rowsT = 0; paintRows(); } }
+      if (C.open) { draw(); const tm = $('.cm-time b'), x = C.clock.toFixed(2); if (tm.textContent !== T.time({ x })) tm.textContent = T.time({ x }); $('.cm-clock').textContent = clockText(w.time); const a = army(), sig = a && a.orders ? a.orders.map(o => o.kind + (o.given ? 1 : 0) + (o.star ? o.star.i : '')).join() : ''; if ((rowsT += dt) > 0.5 || sig !== C.sig) { rowsT = 0; C.sig = sig; paintRows(); } }
       marksOver(can && !C.open && C.marks.length > 0);
       if (G.mode() === 'hagay' && pctx) drawPic(performance.now());
     },
