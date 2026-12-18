@@ -1542,6 +1542,8 @@ function turnTo(x, y) {
   // a tap fires at once; with the blade in hand the cut waits out the double tap's moment (and a double takes back one not yet stepped), as a cut would cut the rope the second tap fires
   const tapFire = () => { if (me() && !isActive(mySoldier())) { pushDown(); return; } const s = mySoldier(); learnGesture('fire'); if (s.hand !== 'blade' && !s.zombie) { playerFire(); return; } clearTimeout(TL.cutT); TL.cutT = setTimeout(() => { if (on()) playerFire(); }, GESTURE.double); };
   canvas.addEventListener('touchstart', e => { if (!on()) return;
+    // (a hold the timer started under a slow frame for a finger down less than a hold's time, by its own clock, is taken back: this is two fingers)
+    if (e.touches.length === 2 && TL.g && TL.g.hold && TL.g.hold !== 'take' && e.timeStamp - TL.g.at < GESTURE.hold) { if (TL.g.hold === 'push') P.charge = null; else touchGrab = false; TL.g.hold = null; }
     if (e.touches.length === 2 && TL.g && !TL.g.hold) { TL.g.dead = true; clearTimeout(TL.g.timer); TL.two = { at: e.timeStamp, moved: false, pts: [...e.touches].map(t => [t.clientX, t.clientY]) }; return; }
     if (e.touches.length > 1 || TL.g) { if (TL.two) TL.two.moved = true; return; }
     const t = e.changedTouches[0]; TL.g = { id: t.identifier, x: t.clientX, y: t.clientY, at: e.timeStamp, dist: 0, hold: null, dead: false, timer: setTimeout(holdNow, GESTURE.hold) }; }, { passive: true });

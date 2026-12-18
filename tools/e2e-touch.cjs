@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Touch input, end to end: every press is a real touch sent through CDP (Input.dispatchTouchEvent), on an emulated phone. Nothing here calls
+// Touch input, end to end (and the two other looks of the phone's battle screen, lookChecks): every press is a real touch sent through CDP (Input.dispatchTouchEvent), on an emulated phone. Nothing here calls
 // playerFire, swapWeapon or the like: the debug hook only places bodies, steps the sim, changes the battle's moment and reads back the effect. No real phone has run this.
 //   node tools/e2e-touch.cjs <url>        CHROME=<binary> uses another Chromium. tools/e2e.cjs runs it too
 const { wait, frames } = require('./e2e-lib.cjs');
@@ -441,6 +441,7 @@ async function touchChecks({ browser, url, check, watch }) {
   await B(() => __holdthat.setManual(false));
   await ctx.close();
   await phoneChecks({ browser, url, check, watch });
+  await lookChecks({ browser, url, check, watch });
 }
 
 // The phone checks that were inline in tools/e2e.cjs: an upright phone at twice the pixels, tapped through Playwright and CDP. The arena's controls in reach,
@@ -550,6 +551,91 @@ async function phoneChecks({ browser, url, check, watch }) {
   await ctx.close();
 }
 
-module.exports = { touchChecks };
+// Two thumbs ('a') and Gestures ('b'), the phone's other battle screens (src/client/touchlook.js), opened by the address for one visit (?touch=a). By real touches, upright and then sideways in
+// the same battle: a team fight started by taps, only the controls the look promises, a push off a star, a grab of one, a shot, a weapon changed, the pause from the fan; and in Gestures the
+// rope on a double tap, the stick that comes to the thumb and the fan on two fingers. The fingers carry their own times, as a phone's do: the page draws in software here, and a touch stamped
+// when it is handled would look long
+async function lookChecks({ browser, url, check, watch }) {
+  for (const look of ['a', 'b']) {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+    const page = await ctx.newPage(); watch(page); const cdp = await ctx.newCDPSession(page), B = (fn, arg) => page.evaluate(fn, arg);
+    let down = {}, at = 0; const send = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts, ...(at ? { timestamp: at } : {}) });
+    const points = () => Object.entries(down).map(([id, [x, y]]) => ({ id: +id, x, y }));
+    const press = async (id, x, y) => { down[id] = [x, y]; await send('touchStart', points()); };
+    const move = async (id, x, y) => { down[id] = [x, y]; await send('touchMove', points()); };
+    const lift = async id => { const [x, y] = down[id]; delete down[id]; await send('touchEnd', Object.keys(down).length ? [{ id, x, y }] : []); };
+    const mid = sel => page.locator(sel).boundingBox().then(r => [r.x + r.width / 2, r.y + r.height / 2]);
+    const tapAt = async (x, y) => { const t = Date.now() / 1000; at = t; await press(1, x, y); at = t + 0.06; await lift(1); at = 0; };
+    const tap = async sel => { const [x, y] = await mid(sel); await tapAt(x, y); };
+    const holdAt = async (x, y, ms, during) => { const t = Date.now() / 1000; at = t; await press(1, x, y); at = 0; await wait(ms); const r = during ? await during() : null; at = t + ms / 1000; await lift(1); at = 0; return r; };
+    const open = () => B(() => { for (const [fx, fy] of [[0.7, 0.42], [0.62, 0.35], [0.75, 0.3], [0.55, 0.45]]) { const x = innerWidth * fx, y = innerHeight * fy; if (document.elementFromPoint(x, y)?.tagName === 'CANVAS') return [x, y]; } return null; });
+    const me = () => B(() => { const s = __holdthat.player; return { hand: s.hand, grab: !!s.grab, contact: s.contact && s.contact.kind, v: +s.vel.length().toFixed(2), shots: __holdthat.pilot.stats.shots, pushes: __holdthat.pilot.stats.pushes, line: !!(s.line || s.line2) }; });
+    // the others far away and asleep; the pilot in the open ('air'), touching a star with open hands ('touch') or holding it ('held')
+    const place = where => B(where => { const b = __holdthat, s = b.player; b.SET.autoCatch = 0; s.pushCd = 0; for (const o of b.world.soldiers) if (o !== s) { o.pos.set(40, 50, o.id * 3); o.vel.set(0, 0, 0); if (o.ai) o.ai.think = 99; }
+      b.P.bodyQ.identity(); b.P.pitch = 0; s.vel.set(0, 0, 0);
+      if (where === 'air') { s.pos.set(0, 20, 10); s.grab = false; s.contact = null; } else { const st = b.world.stars[0]; s.shieldT = -99; s.pos.copy(st.c); s.pos.y += (st.s || st.h.y) + 1.1; s.grab = where === 'held'; b.P.pitch = 0.6; }
+      b.step(2); }, where);
+    const ctxWord = () => frames(page, 3).then(() => B(() => document.getElementById('tCtx').innerText.trim()));
+    await page.goto(url + `?touch=${look}`); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 90000 });
+    await B(() => { const b = __holdthat; b.QUALITY[0].scale = 0.3; b.applyQuality(0, 'touch looks'); });
+    check(`touch ${look}: the address chose the look for this visit and saved nothing`, await B(() => __holdthat.SET.touchLook === 'classic' && (JSON.parse(localStorage.getItem('hold-that.settings') || '{}').touchLook || 'classic') === 'classic' && __holdthat.touchLook.look !== 'classic'));
+    await tap('#modesBtn'); await page.waitForFunction(() => !document.getElementById('modes').hidden, null, { polling: 100, timeout: 30000 }); await tap('#modeCards [data-v="tdm"]'); await tap('#modesStart');
+    await page.waitForFunction(() => ['intro', 'play'].includes(__holdthat.state.mode), null, { polling: 100, timeout: 90000 });
+    if (await B(() => __holdthat.state.mode === 'intro')) await tapAt(195, 250);
+    await page.waitForFunction(() => __holdthat.state.mode === 'play', null, { polling: 100, timeout: 90000 }); await B(() => __holdthat.setManual(true));
+    const fight = await B(() => ({ battle: __holdthat.state.battle, cls: document.body.className }));
+    check(`touch ${look}: a team fight started by taps, in the chosen look`, fight.battle === 'tdm' && fight.cls.includes(`tl-${look}`), fight);
+    for (const [w, h, o] of [[390, 844, 'upright'], [844, 390, 'sideways']]) {
+      const n = `touch ${look} ${o}`; await page.setViewportSize({ width: w, height: h }); await place('air'); await frames(page, 3);
+      const shown = await B(() => [...document.querySelectorAll('#touch > button, #touch > #stick')].filter(e => !e.hidden && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0).map(e => e.id).sort().join());
+      check(`${n}: in flight the screen holds ${look === 'a' ? 'the stick, the one button and More' : 'More and the stick that comes to the thumb'}, nothing else`, shown === (look === 'a' ? 'stick,tCtx,tMore' : 'stick,tMore'), shown);
+      const off = await B(() => { const bad = []; for (const id of ['tCtx', 'tMore', 'stick']) { const e = document.getElementById(id); if (e.hidden || getComputedStyle(e).display === 'none') continue; const r = e.getBoundingClientRect(); if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) bad.push(id); if (id !== 'stick' && (r.width < 44 || r.height < 30)) bad.push(`${id} small`); } return bad; });
+      check(`${n}: the controls are on the screen and big enough to hit`, !off.length, off);
+      // push off a star
+      await place('held'); const before = await me();
+      if (look === 'a') check(`${n}: holding a star, the one button says Push`, await ctxWord() === 'Push', await ctxWord());
+      { const [x, y] = look === 'a' ? await mid('#tCtx') : await open(); check(`${n}: held, it coils the push`, await holdAt(x, y, 500, () => B(() => !!__holdthat.P.charge))); }
+      await B(() => __holdthat.step(3)); const pushed = await me();
+      check(`${n}: let go, and the soldier pushes off the star`, pushed.pushes === before.pushes + 1 && pushed.v > 1 && !pushed.contact, { before, pushed });
+      // grab a star touched with open hands
+      await place('touch'); const t0 = await me();
+      if (look === 'a') check(`${n}: touching a star, the one button says Grab`, await ctxWord() === 'Grab', await ctxWord());
+      { const [x, y] = look === 'a' ? await mid('#tCtx') : await open(); const held = await holdAt(x, y, 450, () => B(() => { __holdthat.step(3); const s = __holdthat.player; return { grab: !!s.grab, contact: s.contact && s.contact.kind }; }));
+        check(`${n}: held, the hands close on the star`, !t0.grab && t0.contact === 'star' && held.grab && held.contact === 'star', { t0, held }); }
+      // fire, with the gun in hand
+      await place('air'); await B(() => { __holdthat.player.hand = 'gun'; __holdthat.step(2); }); const s0 = (await me()).shots;
+      if (look === 'a') { check(`${n}: in flight, the one button says Fire`, await ctxWord() === 'Fire', await ctxWord()); await tap('#tCtx'); } else { await wait(400); const [x, y] = await open(); await tapAt(x, y); }
+      await B(() => __holdthat.step(3)); check(`${n}: a tap fires one shot`, (await me()).shots === s0 + 1, { s0, now: (await me()).shots });
+      // change weapon
+      const h0 = (await me()).hand;
+      if (look === 'a') { await tap('#tMore'); await frames(page, 2); check(`${n}: More opens the fan`, await B(() => !document.getElementById('tFan').hidden)); await tap('#tWeap'); }
+      else { check(`${n}: the weapon strip is there to swipe`, await B(() => !document.getElementById('wstrip').hidden)); const [x, y] = await mid('#wstrip'), t = Date.now() / 1000; at = t; await press(1, x, y); for (let k = 1; k <= 5; k++) { at = t + k * 0.02; await move(1, x, y - k * 12); } at = t + 0.12; await lift(1); at = 0; }
+      await B(() => __holdthat.step(30)); const h1 = (await me()).hand; check(`${n}: the weapon changed`, !!h0 && !!h1 && h0 !== h1, { h0, h1 });
+      if (look === 'b') {
+        // a double tap on a star a little off the crosshair: the view turns to it and a rope goes; the next tap lets go
+        await place('air'); await B(() => { const b = __holdthat, T = b.THREE, s = b.player, st = b.world.stars.filter(x => x.c.distanceTo(s.pos) > 10).sort((x, y) => x.c.distanceTo(s.pos) - y.c.distanceTo(s.pos))[0]; window.__star = st.c.toArray();
+          b.P.bodyQ.setFromRotationMatrix(new T.Matrix4().lookAt(s.pos, st.c, new T.Vector3(0, 1, 0))); b.P.bodyQ.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), 0.12)); }); await frames(page, 4);
+        const sp = await B(() => { const v = new __holdthat.THREE.Vector3(...window.__star).project(__holdthat.camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; });
+        const off = () => B(() => { const b = __holdthat, T = b.THREE, s = b.player, a = new T.Vector3(0, 0, -1).applyQuaternion(b.P.bodyQ.clone().multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), b.P.pitch))), to = new T.Vector3(...window.__star).sub(s.pos).normalize(); return +(Math.acos(Math.min(1, a.dot(to))) * 180 / Math.PI).toFixed(1); }), was = await off();
+        await wait(400); { const t = Date.now() / 1000; at = t; await press(1, sp[0], sp[1]); at = t + 0.05; await lift(1); at = t + 0.2; await press(1, sp[0] + 3, sp[1] + 2); at = t + 0.25; await lift(1); at = 0; }
+        // (the turn is measured from the body to the star's middle, and the view turns from the eye: it comes to within a few degrees, from seven)
+        const aim = await off(); await B(() => __holdthat.step(2)); const roped = await me(); check(`${n}: a double tap on a star turns the view to it and ropes to it`, roped.line && aim < was / 2, { was, aim, roped });
+        await wait(400); { const [x, y] = await open(); await tapAt(x, y); } await B(() => __holdthat.step(2)); check(`${n}: the next tap lets the rope go`, !(await me()).line);
+        const sx = w * 0.18, sy = h * 0.8; await press(3, sx, sy); for (let k = 1; k <= 4; k++) await move(3, sx, sy - k * 12);
+        const mv = await B(() => { const b = __holdthat; b.step(1); return b.pilot.cmd.move; }), live = await B(() => document.getElementById('stick').classList.contains('live')); await lift(3);
+        check(`${n}: a thumb anywhere on the left is the stick, drawn under it`, live && mv[1] > 0.5, { mv, live });
+      }
+      // the pause, from the fan: More, or two fingers tapped together
+      if (look === 'a') { if (!(await B(() => document.getElementById('tFan').hidden))) await tap('#tMore'); await tap('#tMore'); }
+      else { const [x, y] = await open(), t = Date.now() / 1000; at = t; await press(1, x, y); at = t + 0.03; await press(2, x - 70, y + 40); at = t + 0.12; await lift(1); at = t + 0.14; await lift(2); at = 0; }
+      await frames(page, 2); check(`${n}: ${look === 'a' ? 'More' : 'two fingers'} open the fan`, await B(() => !document.getElementById('tFan').hidden));
+      await tap('#tPause'); await frames(page, 2); check(`${n}: Pause in the fan pauses`, await B(() => __holdthat.state.paused && !document.getElementById('pause').hidden));
+      await B(() => __holdthat.togglePause(false)); await frames(page, 2);
+    }
+    await B(() => __holdthat.setManual(false)); await ctx.close();
+  }
+}
+
+module.exports = { touchChecks, lookChecks };
 
 if (require.main === module) require('./e2e-lib.cjs').run('touch', touchChecks, { quality: 0 });
