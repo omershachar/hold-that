@@ -26,7 +26,7 @@ import { viewFov } from './view.js';
 import { turnSince, withoutRoll, heldSide, GRIP_VIEW, clearAlong, gripEase, gripOffset } from './heldview.js';
 import { SHOWREEL } from '../sim/index.js';
 import { makeDirector, reelClips, reelPicked, clipWorld, catchUp, makeRig, rigStep, reelLens, reelFirst, REEL_SECONDS } from './reel.js';
-import { makeTally, tally, summarize, standing, remember, insights, tiles as debriefTiles } from './debrief.js';
+import { makeTally, tally, forget, summarize, standing, remember, insights, tiles as debriefTiles } from './debrief.js';
 import { LASTKILL, makeRecord, recordBegin, ownConfig, recordSnap, recordTick, recordEvents, recordEnd, recordClose, recordBack, replayWorld, replayPlan, replayShot, replayStart, replayStep, clipType, clipName, clipSize, clipBits } from './lastkill.js';
 import { SCOPE, SIGHTS, canScope, canAim, bladePress, tapSwaps, scopeEase, scopeFov, scopeLook, boltLeft } from './scope.js';
 import { markSize, markShown, aimMoved, keepAim } from './aimmark.js';
@@ -831,7 +831,7 @@ function handleEvents() {
   const live = state.mode === 'play' || state.mode === 'outro'; const mine = (!GH.on && mySoldier()) || NOBODY, events = drainEvents(world); ghostEvents(events);
   if (live && events.length) { const k = CALLOUTS.take(events, { me: mine === NOBODY ? -1 : mine.id, time: world.time, air: mine !== NOBODY && !mine.contact, grav: gravOn(), foe: id => world.soldiers[id] && mine !== NOBODY && world.soldiers[id].army.side !== mine.army.side }); if (k) showCallout(k); }
   if (events.length) OUTS.take(events, world.time);
-  if (live && events.length && !LK.play && !state.watching && !state.attract) tally(DB.T, events, world.time, id => world.soldiers[id] ? world.soldiers[id].army.side : -1, mine === NOBODY ? -1 : mine.id); // the debrief's count (debrief.js)
+  if (live && events.length && !LK.play && !state.watching && !state.attract) tally(DB.T, events, world.time, id => world.soldiers[id] ? world.soldiers[id].army.side : -1, mine === NOBODY ? -1 : mine.id, world.tick); // the debrief's count (debrief.js)
   if (LK.rec.on && !LK.play && events.length) { const t0 = performance.now(); recordEvents(LK.rec, events, world); lkCost(t0); } // the rolling record of the battle's last seconds (lastkill.js)
   // a cut that met nobody is called a miss when its blade has stopped sweeping, and not if it met somebody on the way (blade.followCut)
   const cutMet = events.some(e => ((e.type === 'cut' || e.type === 'glance' || e.type === 'guard') && e.by === mine.id) || (e.type === 'clash' && (e.a === mine.id || e.b === mine.id)));
@@ -2525,7 +2525,7 @@ function backKey(d) { const B = PAST.B; if (PAST.how) return; if (d < 0) { B.rat
 function backFrame(dt) {
   const B = PAST.B; if (state.paused) return; if (!PAST.how) { runBack(B, Math.min(dt, 0.1)); return; } const r = endBack(B); if (r === null) return;
   const how = PAST.how; PAST.B = PAST.how = null; if (!r) { world = PAST.real; PAST.real = null; flashStatus(WORDS.hud.ghost.noBack); return; }
-  PAST.real = null; world = r.world; for (const box of [feed, $('killfeed')]) { const all = [...box.children], keep = stillTrue(all, r.tick); for (const d of all) if (!keep.includes(d)) d.remove(); } // (the lines of what was undone go)
+  PAST.real = null; world = r.world; forget(DB.T, r.tick, id => world.soldiers[id] ? world.soldiers[id].army.side : -1); for (const box of [feed, $('killfeed')]) { const all = [...box.children], keep = stillTrue(all, r.tick); for (const d of all) if (!keep.includes(d)) d.remove(); } // (the lines of what was undone go)
   if (JUMP) JUMP.tale = r.tale; else PAST.tale = r.tale; recordBack(LK.rec, r.tick); acc = 0; beams.length = 0; OPS.length = 0; GH.hold = null; dressAll(); renderToons(); Audio.chime(2); const p = me(), s = p.soldier;
   if (p.ghost) { const stop = how === 'stop'; if (stop !== !!world.still) OPS.push({ op: 'still', on: stop }); GH.time = stop ? 0 : NORMAL; GH.was = NORMAL; return; }
   // before he left his body, perhaps before he was hit: he is in it

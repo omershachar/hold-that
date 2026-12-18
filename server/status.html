@@ -52,6 +52,8 @@ footer { color: var(--soft); font-size: 14px; margin: 16px 0 30px; }
 
 <section><h2>Rooms</h2><div class="scroll"><table><thead><tr><th>Code</th><th>Battle</th><th>State</th><th>Score</th><th>Players</th><th>Watching</th><th>Bots</th><th>Clock</th></tr></thead><tbody id="rooms"></tbody></table></div><p class="sub" id="norooms">No room is open.</p></section>
 
+<section><h2>How it is doing, the last minute or so</h2><dl id="health"></dl></section>
+
 <section><h2>Since it started</h2><dl id="since"></dl></section>
 <section><h2>Started with</h2><dl id="settings"></dl></section>
 <section><h2>What the rooms did last</h2><pre id="log">Nothing yet.</pre></section>
@@ -86,6 +88,10 @@ function show(s) {
   else {
     fill($('now'), [['people connected, of ' + L.maxClients, n.clients], ['rooms open, of ' + L.maxRooms, n.rooms], ['battles being fought', n.battles], ['people watching', n.watchers], ['connections not from a web page (agents, scripts)', n.offPage]], tile);
     line($('c1'), $('c1v'), s.ring.clients, '#7cc7ff', num); line($('c2'), $('c2v'), s.ring.rooms, '#ffd479', num); line($('c3'), $('c3v'), s.ring.bytesOut, '#8be9a8', function (v) { return bytes(v) + ' a minute'; });
+    var H = s.health, ms = function (v) { return v.toFixed(2) + ' ms'; };
+    fill($('health'), H ? [['Room step, average', ms(H.stepMs.avg)], ['Room step, slowest 1 in 20', ms(H.stepMs.p95)], ['Room step, slowest', ms(H.stepMs.max)],
+      ['Snapshot, average', bytes(H.snapshotBytes.avg)], ['Snapshot, slowest 1 in 20 (largest)', bytes(H.snapshotBytes.p95)],
+      ['Timer visits that ran late', num(H.lateVisits.late) + ' of ' + num(H.lateVisits.of)], ['Most people at once, since start', num(c.clientsPeak)], ['Most soldiers at once, since start', num(H.peakSoldiers)]] : [['Not measured', '—']], pair);
     var busy = c.steps ? (c.busyMs / (s.uptime * 1000 || 1) * 100) : 0;
     fill($('since'), [['Rooms opened', num(c.roomsOpened)], ['Most rooms at once', num(c.roomsPeak)], ['Battles started', num(c.battlesStarted)], ['Battles finished', num(c.battlesFinished)], ['Rooms that hit an error', num(c.roomCrashes)],
       ['Connections in all', num(c.clientsTotal)], ['Most people at once', num(c.clientsPeak)], ['Most watching at once', num(c.watchersPeak)], ['Connections not from a web page', num(c.offPageTotal)],

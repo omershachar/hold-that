@@ -176,7 +176,8 @@ export function tick(io, r, now) {
   let n = 0;
   while (r.ticks < due && n < 6) {
     for (const p of r.players) if (p.pilot != null && p.client.ws && now - p.lastCmd > IDLE_CMD_MS && !p.idled) { const q = w.pilots[p.pilot].cmd.q; const c = emptyCommand(); c.q = q; setCommand(w, p.pilot, c); p.idled = true; }
-    step(w); r.ticks++; n++; io.S.steps++;
+    if (io.H) { const t = performance.now(); step(w); io.H.step(performance.now() - t); } else step(w);
+    r.ticks++; n++; io.S.steps++;
     r.pending.push(...drainEvents(w));
     if (r.ticks % SNAP_EVERY === 0) snapshot(io, r);
     if (w.result && r.state === 'live') { snapshot(io, r); end(io, r); return; }
@@ -190,7 +191,8 @@ const ownOrders = (w, p, snap) => ({ ...snap, orders: encodeOrders(w, p.side) })
 export function snapshot(io, r) {
   const base = encodeSnapshot(r.world), ev = r.pending; r.pending = [];
   // the world is written out once for the room, not once a player: only the events differ, and they go on the end of it
-  const head = JSON.stringify({ t: 'snap', ...base }).slice(0, -1), withEv = list => head + ',"ev":' + JSON.stringify(list) + '}';
+  const head = JSON.stringify({ t: 'snap', ...base }).slice(0, -1); if (io.H) io.H.snapshot(head.length); // the world's part, raw: what the status page calls the snapshot's size
+  const withEv = list => head + ',"ev":' + JSON.stringify(list) + '}';
   const anyLog = ev.some(e => e.type === 'log' || e.type === 'order' || e.type === 'deny'); let all = null; const ord = [], own = (p, m) => m.slice(0, -1) + (ord[p.side] ??= ',"orders":' + JSON.stringify(encodeOrders(r.world, p.side))) + '}';
   for (const p of r.players) {
     if (!present(r, p)) continue;

@@ -7,9 +7,10 @@ import { makeCommand, layMark, lastMark, orderFor, given, marked, before, takeBa
 import { orderName, isActive, halfOf, halfMembers, GATE_Z, GATE_HALF } from '../sim/index.js';
 import { actionOf, SQUAD_ACTIONS, KEY, keyName } from './keys.js';
 import { store } from './settings.js';
+import { esc } from './util.js';
 import './command.css';
 
-const T = WORDS.hagay, esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const T = WORDS.hagay;
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 // the page's colours, read from the style sheet's tokens once it is there
 const css = (k, d) => (getComputedStyle(document.documentElement).getPropertyValue(k) || '').trim() || d;

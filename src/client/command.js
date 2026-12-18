@@ -3,6 +3,7 @@
 // mind/orders.js: there is no second order system); the orders given, newest first, and taking the last one back; and the clock,
 // slowed while Command Mode is open in a battle of your own and never in a room online.
 import { POSTURE } from '../sim/index.js';
+import { clock } from './util.js';
 
 // the mark groups: the colour is the group, the number counts its marks
 export const GROUPS = [
@@ -105,7 +106,7 @@ export function clockStep(C, dt, { open, online }) {
   C.clock = C.clock < to ? Math.min(to, C.clock + step) : Math.max(to, C.clock - step); return C.clock;
 }
 // a battle's time as the list shows it: 1:05
-export const clockText = s => { s = Math.max(0, Math.floor(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+export const clockText = clock; // the shared one (util.js), kept under this name
 
 /* the ladder. Wheel out (or the key) climbs, wheel in drops, Caps Lock goes to the army and back to where it came from, a tab goes straight to its level.
    Answers { from, to }: the page opens or closes Command Mode and leads the squad as the level says */
