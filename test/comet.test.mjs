@@ -60,7 +60,7 @@ test('thrown through their ring from in front it scores ten for the thrower\'s s
   const aim = r.c.clone().sub(a.pos).normalize(); cmd(w, 0, { aim: aim.toArray(), fire: true }); step(w);
   let goal = null; run(w, 1.5, () => { for (const e of events(w, 'ball')) if (e.what === 'scored') goal = e; });
   assert.ok(goal, 'through the ring'); assert.equal(goal.side, 0); assert.equal(goal.ring, r.i); assert.deepEqual(w.score, [COMET.ring.points, 0]);
-  assert.equal(b.state, 'wait'); assert.ok(b.pos.distanceTo(b.spot) < 1e-9, 'back in the middle'); run(w, COMET.ball.wait + 0.1); assert.equal(b.state, 'loose');
+  assert.equal(b.state, 'wait'); assert.ok(b.pos.z * r.c.z > 0 && Math.abs(b.pos.z) > 1 && b.vel.length() === 0, 'back nearer the side that conceded, at rest'); run(w, COMET.ball.wait + 0.1); assert.equal(b.state, 'loose');
   // from behind: the same ring, thrown through it the other way
   a.pos.copy(r.c).addScaledVector(r.n, -8); b.pos.copy(a.pos); b.vel.set(0, 0, 0); a.vel.set(0, 0, 0); run(w, COMET.ball.noCatch + 0.1); assert.equal(b.carrier, a); drainEvents(w);
   cmd(w, 0, { aim: r.c.clone().sub(a.pos).normalize().toArray(), slash: true }); step(w); assert.equal(b.state, 'loose', 'a cut throws it too');
@@ -125,13 +125,16 @@ test('the lead: a body meets something moving where its own speed and the other\
   // from rest at 10 m/s to a thing 10 m off going 5 m/s across: 100 + 25 t^2 = 100 t^2
   assert.ok(Math.abs(leadTime(V3(0, 0, 0), 10, V3(10, 0, 0), V3(0, 5, 0)) - Math.sqrt(100 / 75)) < 1e-9);
   assert.equal(leadTime(V3(0, 0, 0), 5, V3(10, 0, 0), V3(8, 0, 0)), -1, 'running away faster than it can fly: never');
-  const w = botRoom({ map: 'hull', levels: [2, 2] }), b = w.ball; b.pos.copy(b.spot); b.vel.set(-9, 3, 7); // (a Commander: he sees all of the lead)
+  const w = botRoom({ map: 'hull', levels: [2, 2] }), b = w.ball; b.pos.copy(b.spot); b.vel.set(-9, 3, 7); b.dragT = 1e9; // (a Commander: he sees all of the lead; a throw's grace: no drag in this flight)
   const path = ballPath().map(p => p.clone()), turned = path.findIndex((p, k) => k > 1 && p.clone().sub(path[k - 1]).dot(path[k - 1].clone().sub(path[k - 2])) < 0.9 * path[k - 1].distanceToSquared(path[k - 2]));
   assert.ok(turned > 1, 'it comes back off the steel inside the path');
   // the path agrees with the rules: the comet the world flies is where the path said, second by second, bounces and all
   for (let t = 1; t <= 3; t++) { run(w, 1); const at = path[Math.round(t / PATH.dt)]; assert.ok(b.pos.distanceTo(at) < 1, `${t} s: flown ${b.pos.toArray()} said ${at.toArray()}`); }
+  // and with the drag on, the path still agrees with the rules
+  { b.pos.copy(b.spot); b.vel.set(0, 6, 0); b.dragT = 0; const dp = ballPath().map(p => p.clone()); run(w, 2); assert.ok(b.pos.distanceTo(dp[Math.round(2 / PATH.dt)]) < 0.3, 'drag in the path'); assert.ok(b.vel.length() < 6 * 0.5, 'slowed'); }
   // a fetch from rest aims at where the comet will be, not where it is: ahead along its flight
-  const s = w.soldiers[0]; b.pos.copy(b.spot); b.vel.set(0, 6, 0); s.pos.copy(b.spot).add(V3(0, 0, 15)); s.vel.set(0, 0, 0);
+  const s = w.soldiers[0]; b.dragT = 1e9; b.pos.copy(b.spot); b.vel.set(0, 6, 0); // (a throw's grace: the straight flight this checks)
+  s.pos.copy(b.spot).add(V3(0, 0, 15)); s.vel.set(0, 0, 0);
   const p = leadPoint(s, b, 15), t = (p.y - b.spot.y) / 6; assert.ok(t > 0.5 && Math.abs(p.distanceTo(s.pos) / 15 - t) < 0.2, `meets it on its way: ${p.toArray()}`);
 });
 
@@ -169,3 +172,21 @@ test('the level spread: a Recruit misses rings a Commander puts the comet throug
   const easy = goals(0), mid = goals(1), hard = goals(2);
   assert.ok(easy < mid && mid <= hard, `Recruit ${easy}, Soldier ${mid}, Commander ${hard} of 24`); assert.ok(hard >= 20 && easy <= 16, `Recruit ${easy}, Commander ${hard} of 24`);
 });
+
+test('a calmer comet: a wall leaves it the set share of its speed; a loose comet slows and a fresh throw does not within its grace; a goal restarts it toward the side that conceded', () => {
+  // the wall: straight at a wall at 10 m/s, it leaves with `bounce` of it (a sphere's wall is square on at the pole of the room)
+  { const { w } = room(); const b = w.ball; b.pos.set(0, 0, 0); b.vel.set(0, 0, 0); b.dragT = 1e9; // (no drag: the bounce alone)
+    const dir = V3(0, 0, 1); b.pos.set(0, 0, 0); b.vel.copy(dir).multiplyScalar(10); let hit = null;
+    for (let i = 0; i < 600 && !hit; i++) { const before = b.vel.length(); step(w); if (b.vel.dot(dir) < 0) hit = { before, after: b.vel.length() }; }
+    assert.ok(hit, 'it met the steel'); assert.ok(Math.abs(hit.after / hit.before - COMET.ball.bounce) < 0.05, `left ${hit.after / hit.before} of its speed`); }
+  // drag: a dropped comet slows by e^-drag a second; a thrown one flies true for `grace`
+  { const { w } = room(); const b = w.ball; b.pos.set(0, 0, 0); b.vel.set(0, 0, 3); b.dragT = 0; b.touchT = w.time; run(w, 1);
+    assert.ok(Math.abs(b.vel.length() / 3 - Math.exp(-COMET.ball.drag)) < 0.02, `loose: ${b.vel.length() / 3}`); }
+  { const { w, a } = room(); const b = w.ball; a.pos.set(0, 0, 0); b.pos.copy(a.pos); step(w); assert.equal(b.carrier, a);
+    a.vel.set(0, 0, 0); b.dragT = 0; cmd(w, 0, { aim: [0, 0, 1], fire: true }); step(w); cmd(w, 0, {});
+    assert.ok(b.state === 'loose' && Math.abs(b.vel.length() - COMET.ball.throwSpeed) < 0.01, 'thrown at full speed'); run(w, COMET.ball.grace - 0.2);
+    assert.ok(Math.abs(b.vel.length() - COMET.ball.throwSpeed) < 0.01, 'still full speed inside the grace'); }
+  // the restart: the side that conceded has the comet nearer; the other side's goal puts it the other way
+  for (const side of [0, 1]) { const { w } = room(); const r = w.rings.find(x => x.side === side), b = w.ball; b.pos.copy(r.c).addScaledVector(r.n, 1); b.vel.copy(r.n).multiplyScalar(-8); b.by = 0;
+    run(w, 0.5); assert.equal(b.state, 'wait'); assert.ok(b.pos.z * r.c.z > 0, `side ${side} conceded: the comet is at its end`); }
+}); 
