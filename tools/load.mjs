@@ -254,7 +254,7 @@ async function run() {
   if (remote && noise.rates && !sf) throw new Error('--url with --noise: the server\'s Board must be one this tool made (--seed-board DIR before the server starts), and --seeded DIR/seeded.json names it');
   const seeded = remote && sf ? JSON.parse(fs.readFileSync(sf, 'utf8')) : null;
   const run = { machine: await machine(), ...(remote ? { url: remote.base, note: 'a server already running: its CPU and memory are not known to this tool' } : {}), seconds, warmSeconds: warm, limits: 'raised past any scenario: every client comes from 127.0.0.1', noise: noise.name, noiseRates: noise.rates, scenarios: [] };
-  console.error(`load: ${humans.length * soldiers.length * rooms.length * (noise.rates ? 2 : 1)} scenarios${noise.rates ? ' (each quiet, then with ' + noise.name + ' noise, back to back)' : ''}, ${seconds} s each (+${warm} s warm-up), each on a fresh server of its own`);
+  console.error(`load: ${humans.length * soldiers.length * rooms.length * (noise.rates ? 2 : 1)} scenarios${noise.rates ? ' (each quiet, then with ' + noise.name + ' noise, back to back)' : ''}, ${seconds} s each (+${warm} s warm-up), ${remote ? 'on the running server at ' + remote.base + ' (its CPU and memory are not known here; its step and late-visit windows are its own last minute)' : 'each on a fresh server of its own'}`);
   for (const r of rooms) for (const s of soldiers) for (const h of humans) {
     const why = skipReason(h, s, r);
     if (why) { run.scenarios.push({ humans: h, soldiers: s, rooms: r, noiseLevel: noise.name, skipped: why }); console.error(`load: ${h} humans, ${s} soldiers, ${r} rooms: skipped, ${why}`); continue; }

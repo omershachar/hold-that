@@ -18,10 +18,10 @@
 }
 
 (security) {
+	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' http: https: ws: wss:; worker-src 'self'; manifest-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
 	header {
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer
-		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' http: https: ws: wss:; worker-src 'self'; manifest-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
 		-Server
 	}
 }
@@ -29,6 +29,25 @@
 :8790 {
 	# the page at the root is index.html under its own name (file_server would send a redirect from /index.html to /)
 	rewrite / /index.html
+
+	# the Board's pictures and films (before the game's /api/*): a name the game accepts, that is a file; Range is answered by the file server
+	@pic {
+		method GET HEAD
+		path_regexp ^/api/board/pic/[a-z0-9][a-z0-9-]{0,40}\.(jpg|png|webp|webm|mp4)$
+		file {
+			root /srv/inbox/board/pics
+			try_files /{http.request.uri.path.file}
+		}
+	}
+	handle @pic {
+		import security
+		header Cache-Control "public, max-age=86400"
+		rewrite * /{http.request.uri.path.file}
+		file_server {
+			root /srv/inbox/board/pics
+			index off
+		}
+	}
 
 	# the game, as it is
 	@game {
@@ -39,25 +58,7 @@
 			header_up X-Forwarded-For {client_ip}
 			flush_interval -1
 			header_down -Server
-		}
-	}
-
-	# the Board's pictures and films: a name the game accepts, that is a file; Range is answered by the file server
-	@pic {
-		method GET HEAD
-		path_regexp pic ^/api/board/pic/([a-z0-9][a-z0-9-]{0,40}\.(?:jpg|png|webp|webm|mp4))$
-		file {
-			root /srv/inbox/board/pics
-			try_files /{re.pic.1}
-		}
-	}
-	handle @pic {
-		import security
-		header Cache-Control "public, max-age=86400"
-		rewrite * /{re.pic.1}
-		file_server {
-			root /srv/inbox/board/pics
-			index off
+			header_down -Via
 		}
 	}
 
@@ -69,8 +70,10 @@
 			try_files {path}
 		}
 	}
+	@plain not path_regexp ^/assets/voiceworker-[\w-]+\.js$
 	@voiceworker path_regexp ^/assets/voiceworker-[\w-]+\.js$
 	@hashed path /assets/*
+	@loose not path /assets/*
 	@html path *.html
 	@js path *.js
 	@css path *.css
@@ -84,12 +87,16 @@
 	@woff2 path *.woff2
 	@woff path *.woff
 	@txt path *.txt
+	@other not path *.html *.js *.css *.json *.webmanifest *.wasm *.zip *.png *.svg *.ico *.woff2 *.woff *.txt
 	handle @dist {
-		import security
-		header Cache-Control no-cache
+		header -Server
+		header X-Content-Type-Options nosniff
+		header Referrer-Policy no-referrer
+		header @plain Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' http: https: ws: wss:; worker-src 'self'; manifest-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
+		header @loose Cache-Control no-cache
 		header @hashed Cache-Control "public, max-age=31536000, immutable"
 		# the same content types as the game's table; a file type it does not name is octet-stream there (.glb, .webp), and here
-		header Content-Type application/octet-stream
+		header @other Content-Type application/octet-stream
 		header @html Content-Type "text/html; charset=utf-8"
 		header @js Content-Type text/javascript
 		header @css Content-Type text/css
@@ -116,6 +123,7 @@
 		reverse_proxy hold-that:8790 {
 			header_up X-Forwarded-For {client_ip}
 			header_down -Server
+			header_down -Via
 		}
 	}
 }
