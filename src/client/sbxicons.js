@@ -35,14 +35,25 @@ export const PIC = {
   holo: { d: 'M12 2.500l6 6-6 6-6-6zM3 21h18M8 21l2-5M16 21l-2-5' },
   wheel: { d: 'M12 3v6M12 15v6M9 6l3-3 3 3M9 18l3 3 3-3' },
   leave: ICONS.leave, cycle: { d: 'M4 7h12l-3-3M20 17H8l3 3' }, edit: { d: 'M4 20l1-4L16.500 4.500l3 3L8 19zM14 7l3 3' }, undo: { d: 'M9 6L4 11l5 5M4 11h10a6 6 0 0 1 0 12h-3' }, cues: { d: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z', f: 'M10 8v8l6-4z' }, tick: { d: 'M4 13l5 5L20 6' }, skip: { d: 'M4 5l8 7-8 7zM13 5l8 7-8 7z' },
+  // the drafts' pictures: two small ones of the keys' own, side by side (parts: the picture, where it sits in the 24 box, how big)
+  hands: { parts: [{ id: 'stow', x: 0, y: 0, k: 1 }] },
+  grabuse: { parts: [{ id: 'use', x: 0, y: 10, k: 0.58 }, { id: 'grab', x: 9.500, y: 0, k: 0.58 }] },
+  ropes: { parts: [{ id: 'stow', x: 0, y: 0, k: 0.62 }, { id: 'lineR', x: 10, y: 9.500, k: 0.62 }] },
+  wheelrope: { parts: [{ id: 'wheel', x: 0, y: 0, k: 0.62 }, { id: 'lineR', x: 10, y: 9.500, k: 0.62 }] },
+  minekey: { parts: [{ id: 'lay', x: 0, y: 10, k: 0.58 }, { id: 'detonate', x: 9.500, y: 0, k: 0.58 }] },
+  brace: { parts: [{ id: 'fire', x: 0, y: 0, k: 0.74 }, { id: 'grab', x: 10.500, y: 10.500, k: 0.54 }] },
   crate: { d: 'M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9' }, dummy: { f: man(12, 4, 1.7) },
 };
 // which colour group a key's action is in
-const G = { move: ['forward', 'back', 'left', 'right', 'push', 'grab', 'tuck', 'lineL', 'lineR', 'setdown', 'rollL', 'rollR'], fight: ['slot1', 'slot2', 'slot3', 'slot4', 'reload', 'last', 'nade', 'lay', 'detonate', 'throw', 'style', 'fire', 'blade', 'wheel'], tools: ['use', 'stow', 'ghost', 'watch', 'holo'] };
+const G = { move: ['forward', 'back', 'left', 'right', 'push', 'grab', 'tuck', 'lineL', 'lineR', 'setdown', 'rollL', 'rollR'], fight: ['slot1', 'slot2', 'slot3', 'slot4', 'reload', 'last', 'nade', 'lay', 'detonate', 'throw', 'style', 'fire', 'blade', 'wheel'], tools: ['use', 'stow', 'ghost', 'watch', 'holo', 'hands'] };
 export const GROUP = Object.fromEntries(Object.entries(G).flatMap(([g, l]) => l.map(a => [a, g])));
 export const groupOf = a => GROUP[a] || 'other';
 // the SVG text of an icon: the one for the action, or a plain square when there is none
+const draw = (p, sw = 1.8) => `${p.d ? `<path d="${p.d}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>` : ''}${p.f ? `<path d="${p.f}" fill="currentColor"/>` : ''}`;
+const flipped = p => p.flip ? ' transform="matrix(-1 0 0 1 24 0)"' : '';
+export const drawable = p => !!p && !!(p.d || p.f || (p.parts && p.parts.every(q => drawable(PIC[q.id]))));
 export function iconSvg(id, size = 24) {
-  const p = PIC[id] || { d: 'M5 5h14v14H5z' }, flip = p.flip ? ' transform="matrix(-1 0 0 1 24 0)"' : '';
-  return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" class="pic"><g${flip}>${p.d ? `<path d="${p.d}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>` : ''}${p.f ? `<path d="${p.f}" fill="currentColor"/>` : ''}</g>${p.txt ? `<text x="19" y="21" font-size="11" font-weight="700" text-anchor="middle" fill="currentColor">${p.txt}</text>` : ''}</svg>`;
+  const p = PIC[id] || { d: 'M5 5h14v14H5z' };
+  const inner = p.parts ? p.parts.map(q => { const o = PIC[q.id] || {}; return `<g transform="translate(${q.x} ${q.y}) scale(${q.k})"><g${flipped(o)}>${draw(o, 1.8 / q.k)}</g></g>`; }).join('') : `<g${flipped(p)}>${draw(p)}</g>`;
+  return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" class="pic">${inner}${p.txt ? `<text x="19" y="21" font-size="11" font-weight="700" text-anchor="middle" fill="currentColor">${p.txt}</text>` : ''}</svg>`;
 }

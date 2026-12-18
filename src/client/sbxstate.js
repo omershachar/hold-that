@@ -3,16 +3,17 @@
 import { SETUP_IDS, setupKeys, bindIn, makeKeyHolder, changed } from './keysetups.js';
 import { DRAFTS, draftById } from './sbxdrafts.js';
 
-export function makeSandbox({ KEY, store, SET }) {
+export function makeSandbox({ KEY, store, SET, onDraft = () => { } }) {
   const holder = makeKeyHolder(KEY, store);
-  let setup = 'today', mine = {}, undo = null, came = null;
+  let setup = 'today', mine = {}, undo = null, came = null, mineOn = {};   // mineOn: the behaviour drafts that are on, the sandbox's own (never the player's settings)
+  const stateOf = d => d.own ? mineOn : SET;
   const apply = () => holder.use(setupKeys(setup, holder.today, mine));
   const api = {
     get inside() { return holder.inside; }, get setup() { return setup; }, get today() { return holder.today; }, get mine() { return mine; }, get canUndo() { return !!undo; },
     get keys() { return { ...KEY }; },
     // coming in: the keys are kept as they are, the drafts as they stand, and the setup you left on last is put on again
-    enter() { if (holder.inside) return; holder.enter(); came = Object.fromEntries(DRAFTS.map(d => [d.id, d.get(SET)])); undo = null; mine = store.get('sbxMine', {}) || {}; const s = store.get('sbxSetup', 'today'); setup = SETUP_IDS.includes(s) ? s : 'today'; apply(); },
-    leave() { if (!holder.inside) return; holder.leave(); for (const d of DRAFTS) d.set(SET, came[d.id]); came = null; setup = 'today'; undo = null; },
+    enter() { if (holder.inside) return; holder.enter(); came = Object.fromEntries(DRAFTS.map(d => [d.id, d.get(stateOf(d))])); undo = null; mine = store.get('sbxMine', {}) || {}; const s = store.get('sbxSetup', 'today'); setup = SETUP_IDS.includes(s) ? s : 'today'; apply(); },
+    leave() { if (!holder.inside) return; holder.leave(); for (const d of DRAFTS) d.set(stateOf(d), came[d.id]); came = null; setup = 'today'; undo = null; },
     use(id) { if (!holder.inside || !SETUP_IDS.includes(id)) return false; setup = id; store.set('sbxSetup', id); apply(); return true; },
     // the next setup in the row: what the one key does
     cycle() { return api.use(SETUP_IDS[(SETUP_IDS.indexOf(setup) + 1) % SETUP_IDS.length]); },
@@ -23,8 +24,10 @@ export function makeSandbox({ KEY, store, SET }) {
     undoMine() { if (!undo) return false; mine = undo; undo = null; store.set('sbxMine', mine); if (setup === 'mine') apply(); return true; },
     resetMine() { mine = {}; undo = null; store.set('sbxMine', mine); if (setup === 'mine') apply(); },
     // a draft, by its id in the table (sbxdrafts.js)
-    draft(id) { const d = draftById(id); return !!d && !!d.get(SET); },
-    setDraft(id, v) { const d = draftById(id); if (!d || !holder.inside) return false; d.set(SET, !!v); return true; },
+    draft(id) { const d = draftById(id); return !!d && !!d.get(stateOf(d)); },
+    // the ids of the drafts that are on, in the table's order
+    get drafts() { return DRAFTS.filter(d => d.get(stateOf(d))).map(d => d.id); },
+    setDraft(id, v) { const d = draftById(id); if (!d || !holder.inside) return false; d.set(stateOf(d), !!v); if (d.own) onDraft(id, !!v); return true; },
     differs() { return holder.inside ? changed({ ...KEY }, holder.today) : []; },
   };
   return api;
