@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { WORDS, say } from './words.js';
 import { makeCommand, layMark, lastMark, orderFor, given, marked, before, takeBack, clockStep, clockText, markOrder, heard, fireOf, squadLabel, ladder, frozenOpens, LEVELS, GROUPS, MARK_KEYS, FREE_KEYS, CHORD, SQUADS } from './command.js';
-import { orderName, isActive, GATE_Z, GATE_HALF } from '../sim/index.js';
+import { orderName, isActive, halfOf, halfMembers, GATE_Z, GATE_HALF } from '../sim/index.js';
 import { actionOf, SQUAD_ACTIONS, KEY, keyName } from './keys.js';
 import { store } from './settings.js';
 import './command.css';
@@ -72,7 +72,7 @@ export function initCommand(G) {
     let h = '';
     for (let t = 0; t < SQUADS; t++) { const m = a.toons[t]; if (!m.length) continue; const live = m.filter(isActive).length, o = a.orders[t], on = sel === t || sel === 'all';
       h += `<button type="button" class="cm-row${on && C.half == null ? ' sel' : ''}${mine && mine.toon === t ? ' me' : ''}" data-t="${t}"><kbd>${esc(keyName(KEY[SQUAD_ACTIONS[t]]))}</kbd><b>${esc(T.squad({ n: t + 1 }))}</b><span>${live}/${m.length}</span><i>${esc(doing(t, null, o))}${isSplit(a, t) ? ' · ' + esc(T.halves) : ''}</i></button>`;
-      if (isSplit(a, t)) for (const half of [0, 1]) { const hm = m.filter((x, i) => (i < Math.ceil(m.length / 2) ? 0 : 1) === half);
+      if (isSplit(a, t)) for (const half of [0, 1]) { const hm = halfMembers(m, half);
         h += `<button type="button" class="cm-row half${sel === t && C.half === half ? ' sel' : ''}" data-t="${t}" data-h="${half}"><kbd></kbd><b>${esc(squadLabel(t, half))}</b><span>${hm.filter(isActive).length}/${hm.length}</span><i>${esc(doing(t, half, o.halves && o.halves[half]))}</i></button>`; } }
     h += `<button type="button" class="cm-row all${sel === 'all' ? ' sel' : ''}" data-t="all"><kbd>${esc(keyName(KEY.squadAll))}</kbd><b>${esc(T.all)}</b><span>${a.soldiers.filter(isActive).length}/${a.soldiers.length}</span><i></i></button>`;
     $('.cm-rows').innerHTML = h;
@@ -103,7 +103,7 @@ export function initCommand(G) {
     if (to === 'army') open(); else if (from === 'army') close(true);
     if (to === 'squad' && !led) lead(); if (to === 'soldier' && led) unlead();
     G.click(); paintLevel(); }
-  function lead() { const a = army(), s = G.soldier(); if (!a || !s || s.toon == null || !a.orders) return; const t = s.toon, top = a.orders[t], sp = top.halves, half = sp ? (a.toons[t].indexOf(s) < Math.ceil(a.toons[t].length / 2) ? 0 : 1) : null, o = sp ? sp[half] : top;
+  function lead() { const a = army(), s = G.soldier(); if (!a || !s || s.toon == null || !a.orders) return; const t = s.toon, top = a.orders[t], sp = top.halves, half = sp ? halfOf(s) : null, o = sp ? sp[half] : top;
     led = { t, half, was: { which: t, kind: o.kind, star: o.star ? o.star.i : -1, ...(half != null ? { half } : {}), ...(o.given ? {} : { undo: true }) } };
     Q.push({ which: t, kind: 'follow', star: -1, ...(half != null ? { half } : {}) }); }
   function unlead() { if (led && W() && led.was.kind !== 'follow') Q.push(led.was); led = null; }
@@ -130,7 +130,7 @@ export function initCommand(G) {
   // the middle of each of your squads that is still in the fight, for its badge and the line of its order
   function middles(a) { const out = []; for (let t = 0; t < SQUADS; t++) { const live = a.toons[t].filter(isActive); if (!live.length) { out.push(null); continue; } const m = new THREE.Vector3(); for (const s of live) m.add(s.rpos || s.pos); out.push(m.divideScalar(live.length)); } return out; }
   // the middle of each half of a split squad that is still in the fight
-  function halfMiddle(a, t, half) { const all = a.toons[t], live = all.filter((s, i) => (i < Math.ceil(all.length / 2) ? 0 : 1) === half && isActive(s)); if (!live.length) return null; const m = new THREE.Vector3(); for (const s of live) m.add(s.rpos || s.pos); return m.divideScalar(live.length); }
+  function halfMiddle(a, t, half) { const all = a.toons[t], live = halfMembers(all, half).filter(isActive); if (!live.length) return null; const m = new THREE.Vector3(); for (const s of live) m.add(s.rpos || s.pos); return m.divideScalar(live.length); }
   /* every badge on the map: a squad's, or each half's when it is split, over its middle. The one picked goes first and sits right over its dots; the rest, where they would cover
      another (at the start every squad is at the gate), move aside round it and keep a thin line to their own middle */
   function badges(a, cw, ch) {

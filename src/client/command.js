@@ -2,6 +2,7 @@
 // the marks, in five colour groups and numbered in each; who + what + where made into one order of the rules' own (the command's `order`,
 // mind/orders.js: there is no second order system); the orders given, newest first, and taking the last one back; and the clock,
 // slowed while Command Mode is open in a battle of your own and never in a room online.
+import { POSTURE } from '../sim/index.js';
 
 // the mark groups: the colour is the group, the number counts its marks
 export const GROUPS = [
@@ -21,8 +22,6 @@ export const FREE_KEYS = { KeyA: 'cover', KeyF: 'retreat', KeyE: 'go', KeyS: 'su
 // the fire modes, in the order C goes through them: free fire, on my aim, hold fire (the rules' kinds: free, aim, holdfire)
 export const FIRE = ['free', 'aim', 'holdfire'];
 export const nextFire = k => FIRE[(FIRE.indexOf(k) + 1) % FIRE.length];
-// the orders that change how a squad fires or sits and not where it goes (the rules' POSTURE), and the two that cut a squad in two and join it again
-const POSTURE = ['focus', 'suppress', 'crouch', 'free', 'aim', 'holdfire'];
 // the ladder: soldier (your own suit), squad (you lead yours: it keeps shape on you, the view sits wider behind it), army (Command Mode)
 export const LEVELS = ['soldier', 'squad', 'army'];
 export const CHORD = 'KeyP';
