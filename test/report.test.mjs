@@ -32,21 +32,21 @@ test('a brief keeps the player\'s words in their fence, and the part that instru
   assert.ok(!/curl|evil\(|push to main|Grapple/.test(below)); assert.match(below, /report-20261214-aaaa/); assert.match(below, /team: \[4, 4\], seed: 3/);
 });
 
-const voiceOf = n => 'data:audio/webm;base64,' + Buffer.alloc(n, 7).toString('base64'); // a recording of n bytes: 3000 a second
+const voiceOf = n => 'data:audio/webm;base64,' + Buffer.alloc(n, 7).toString('base64'); // a recording of n bytes: 1500 a second at the least
 test('a voice note is kept whatever way a browser writes its type', () => {
   for (const type of ['audio/webm;codecs=opus', 'audio/mp4; codecs=mp4a.40.2', 'audio/mp4;codecs=Opus']) assert.ok(cleanReport({ v: 1, voice: `data:${type};base64,${Buffer.alloc(6000).toString('base64')}` }), type);
 });
 
 test('a voice of under a second and a half alone is not a report, with words beside it it is, and what the server weighs a voice by is its bytes', () => {
-  assert.equal(voiceBytes(voiceOf(4500)), 4500); assert.equal(voiceBytes(voiceOf(4499)), 4499); assert.equal(voiceBytes(null), 0);
-  assert.equal(cleanReport({ v: 1, voice: voiceOf(3000) }), null, 'one second');
-  assert.equal(cleanReport({ v: 1, text: '   ', voice: voiceOf(4499) }), null, 'just under 1.5 s');
-  assert.ok(cleanReport({ v: 1, voice: voiceOf(4500) }), '1.5 s');
-  assert.ok(cleanReport({ v: 1, text: 'the rope', voice: voiceOf(3000) }), 'words and a short voice');
+  assert.equal(voiceBytes(voiceOf(2250)), 2250); assert.equal(voiceBytes(voiceOf(2249)), 2249); assert.equal(voiceBytes(null), 0);
+  assert.equal(cleanReport({ v: 1, voice: voiceOf(1500) }), null, 'one second');
+  assert.equal(cleanReport({ v: 1, text: '   ', voice: voiceOf(2249) }), null, 'just under 1.5 s');
+  assert.ok(cleanReport({ v: 1, voice: voiceOf(2250) }), '1.5 s');
+  assert.ok(cleanReport({ v: 1, text: 'the rope', voice: voiceOf(1500) }), 'words and a short voice');
 });
 
 test('weight: empty is no words and a voice under 3 s, light a voice alone or under 5 words, full the rest', () => {
-  assert.equal(weightOf('', 0), 'empty'); assert.equal(weightOf('  ', 8999), 'empty'); assert.equal(weightOf('', 9000), 'light'); assert.equal(weightOf('', 90000), 'light');
+  assert.equal(weightOf('', 0), 'empty'); assert.equal(weightOf('  ', 4499), 'empty'); assert.equal(weightOf('', 4500), 'light'); assert.equal(weightOf('', 90000), 'light');
   assert.equal(weightOf('rope broke', 0), 'light'); assert.equal(weightOf('my rope went through', 0), 'light', 'four words');
   assert.equal(weightOf('my rope went through the wall', 0), 'full'); assert.equal(weightOf('one two three four five', 100000), 'full');
 });
@@ -60,7 +60,7 @@ test('the server keeps a weight with every report, the inbox list shows it first
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inbox-')), app = createGameServer({ multiplayer: false, inbox: dir }), { port } = await app.listen(0, '127.0.0.1');
   after(() => { app.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   const post = b => fetch(`http://127.0.0.1:${port}/api/report`, { method: 'POST', body: JSON.stringify(makeReport(b)) }).then(r => r.json());
-  const full = (await post({ text: 'the rope goes through the far wall', kind: 'bug' })).id, light = (await post({ text: 'cool' })).id, empty = (await post({ voice: voiceOf(6000) })).id, voiceOnly = (await post({ voice: voiceOf(12000) })).id;
+  const full = (await post({ text: 'the rope goes through the far wall', kind: 'bug' })).id, light = (await post({ text: 'cool' })).id, empty = (await post({ voice: voiceOf(3000) })).id, voiceOnly = (await post({ voice: voiceOf(12000) })).id;
   const w = id => JSON.parse(fs.readFileSync(path.join(dir, id, 'report.json'), 'utf8')).weight; assert.deepEqual([w(full), w(light), w(empty), w(voiceOnly)], ['full', 'light', 'empty', 'light']);
   assert.match(fs.readFileSync(path.join(dir, full, 'brief.md'), 'utf8'), /Weight: full/);
   const run = (...a) => execFileSync(process.execPath, ['tools/inbox.mjs', ...a], { env: { ...process.env, INBOX_DIR: dir }, encoding: 'utf8' });
@@ -73,8 +73,8 @@ test('the server refuses a note with no words and a voice under 1.5 s (or none),
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inbox-')), app = createGameServer({ multiplayer: false, inbox: dir }), { port } = await app.listen(0, '127.0.0.1');
   after(() => { app.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   const post = b => fetch(`http://127.0.0.1:${port}/api/report`, { method: 'POST', body: JSON.stringify(makeReport(b)) });
-  assert.equal((await post({ voice: voiceOf(3600) })).status, 400, 'one second of voice'); assert.equal((await post({})).status, 400, 'nothing');
-  assert.equal((await post({ voice: voiceOf(4500) })).status, 201); assert.equal((await post({ text: 'ok', voice: voiceOf(1000) })).status, 201);
+  assert.equal((await post({ voice: voiceOf(2000) })).status, 400, 'one second of voice'); assert.equal((await post({})).status, 400, 'nothing');
+  assert.equal((await post({ voice: voiceOf(2250) })).status, 201); assert.equal((await post({ text: 'ok', voice: voiceOf(1000) })).status, 201);
 });
 
 test('an address may send 6 notes in ten minutes, the whole server 30 an hour and 120 a day, and the 429 says where to go instead', async () => {

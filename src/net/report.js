@@ -11,9 +11,9 @@ export const TELL = {
   kinds: ['bug', 'idea', 'other'],
   minMs: 1500,                 // a recording shorter than this is a slip of the finger: never offered for sending, and the server refuses it alone
   silent: 0.01,                // the loudest the microphone got, 0 to 1: under this nothing was said
-  voiceBps: 3000,              // what a second of the page's own recording weighs (24 kbit/s of Opus): the server tells a length from the bytes
+  voiceBps: 1500,              // what a second of the page's own recording weighs at the least (Opus at 24 kbit/s is 3000 for speech, far less for pauses and a quiet room): the server tells a length from the bytes, and must never refuse a real note
 };
-export const MIN_VOICE_BYTES = Math.round(TELL.minMs / 1000 * TELL.voiceBps); // 4500: the least a voice may weigh when there are no words beside it
+export const MIN_VOICE_BYTES = Math.round(TELL.minMs / 1000 * TELL.voiceBps); // 2250: the least a voice may weigh when there are no words beside it
 export const MAX_REPORT = TELL.maxShot + TELL.maxVoice + 64 * 1024; // what the server reads of one body
 
 // nid: the note's own number, made by the page, so one that is sent twice (its answer was lost on the way) is kept once

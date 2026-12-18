@@ -22,7 +22,7 @@ export async function initTell({ version, ready, closed, toBoard = null }) {
   $('tellRec').onclick = () => { if (T.rec) stop(); else if (!T.busy) record(); }; $('tellSend').onclick = tellSend; $('tellClose').onclick = closeTell; $('tellPlay').onclick = play; $('tellDrop').onclick = discard; $('tellBoard').onclick = onBoard;
   $('tellText').addEventListener('input', sendable);
   if (desktop()) { T.way = 'file'; ghInit(); }
-  else if (/^https?:$/.test(location.protocol)) { try { if ((await (await fetch('/api/info', { cache: 'no-store' })).json()).inbox) T.way = 'server'; } catch { } }
+  else if (/^https?:$/.test(location.protocol)) { try { const info = await (await fetch('/api/info', { cache: 'no-store' })).json(); if (info.inbox) T.way = 'server'; T.board = !!info.board; } catch { } }
   ready();
 }
 function kind(k) { T.kind = k; ghUnsure(); for (const b of $('tellKinds').children) b.setAttribute('aria-pressed', b.dataset.kind === k); }
