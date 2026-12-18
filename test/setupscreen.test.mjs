@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MODES, MAPS, GRAVITY_MODES, createWorld, cleanBotRespawn } from '../src/sim/index.js';
-import { MODE_IDS, ARMY_BATTLE, TEAM_DEFAULT, TEAM_MIN, TEAM_MAX, cleanPick, modeFacts, startPlan, sizes, modePic, teamPic, teamSize, stepTeam, fightTeams, BODY_STAYS, bodyStays, bodiesNormal, bodiesRow, botRespawnOf, nadesRow, grenadesOpt, COMMAND_ROOMS, commandRoom } from '../src/client/setupscreen.js';
+import { swordDuel, MODE_IDS, ARMY_BATTLE, TEAM_DEFAULT, TEAM_MIN, TEAM_MAX, cleanPick, modeFacts, startPlan, sizes, modePic, teamPic, teamSize, stepTeam, fightTeams, BODY_STAYS, bodyStays, bodiesNormal, bodiesRow, botRespawnOf, nadesRow, grenadesOpt, COMMAND_ROOMS, commandRoom } from '../src/client/setupscreen.js';
 import { roomPlan, planSvg, hullBattle } from '../src/client/chooser.js';
 import { WORDS } from '../src/client/words.js';
 
@@ -122,4 +122,13 @@ test('the Command Range card starts the endless battle of our army and still tar
   assert.deepEqual(sizes('command'), { ours: 40, theirs: 6 });
   assert.deepEqual(['steel', 'sphere', 'deep', 'hull', undefined].map(commandRoom), ['steel', 'sphere', 'sphere', 'sphere', 'sphere']);
   for (const map of COMMAND_ROOMS) { const w = createWorld({ battle: 'command', pilots: 1, map }); assert.equal(w.map, map); assert.equal(w.arena, null); assert.equal(w.armies[1].soldiers.length, sizes('command').theirs); }
+});
+
+test("the title's Sword duel is a duel in the dojo, blades only, one against one, with the player's own bot level", async () => {
+  const p = swordDuel(); assert.equal(p.battle, 'duel');
+  assert.deepEqual(p.opts, { side: 0, map: 'dojo', team: 1, arms: 'blades' }); assert.ok(!('diff' in p.opts));
+  assert.ok(WORDS.title.sword && WORDS.title.swordLine);
+  const html = (await import('node:fs')).readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /id="swordBtn"[^>]*class="menu-item sub"|class="menu-item sub" id="swordBtn"/);
+  const w = createWorld({ battle: p.battle, mind: 1, pilots: 1, seats: [0], ...p.opts }); assert.equal(w.map, 'dojo');
 });

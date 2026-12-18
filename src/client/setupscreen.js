@@ -60,6 +60,9 @@ export function startPlan(pick, bodies = null, nades = false, mines = false) {
 // how many are on each side, yours first: the stored sizes where the card is sized (teams: [yours, theirs], null where none was chosen), else the card's own
 export function sizes(mode, teams = [null, null]) { const f = modeFacts(mode); return f.sized ? { ours: teamSize(teams[0]), theirs: teamSize(teams[1]) } : { ours: f.team, theirs: f.theirs ?? f.team * f.foes }; }
 
+// the title's Sword duel: one against one in the dojo, blades only, one bot; the bot level is the player's own (no diff here)
+export const swordDuel = () => ({ battle: 'duel', opts: { side: 0, map: 'dojo', team: 1, arms: 'blades' } });
+
 /* ---- the pictures: one small scene a card, 120 by 60, in the game's colours (style.css gives the classes their colours) ---- */
 // a suit in the air: a head, a body, two arms, two legs
 const suit = (x, y, cls, rot = 0, s = 1, flip = 1) => `<g class="${cls}" transform="translate(${x} ${y}) rotate(${rot}) scale(${s * flip} ${s})"><circle cy="-7" r="3"/><path d="M0-4v8M0-2l-5 3M0-2l5-3M0 4l-3 7M0 4l4 6"/></g>`;
