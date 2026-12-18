@@ -7,6 +7,12 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.0.0-sandbox', date: '2026-12-18', items: [
+    'The Sandbox is on the title, no watch needed: you alone in a small steel cube with every weapon, grenades and mines that never run out, and two dummies that stand up again after a hit. No bots, no score, no clock, nothing ends it.',
+    'In the sandbox the keys are drawn on the screen, half see-through: each key says what it does in the keys you really have, lights while you hold it, and a line says the last thing you pressed. F4 opens its panel, Insert moves the keys to another corner or hides them.',
+    'The panel switches the keys while you are in the room: Today (yours), Standard (the proposed layout) and Yours so far, which you change there. Your own saved keys are never touched, and the hologram can be tried there too. What needs new behaviour is listed, not faked.',
+    'The sword lab, where you could cut a giant down, is gone from the watch. The Dojo stays.',
+  ] },
   { v: '0.63.1', date: '2026-12-18', items: [
     'Fixed: the mouse could stop turning your view, so you had to hold the button and drag to look around, until you reloaded the page. A click now takes the mouse back.',
   ] },
