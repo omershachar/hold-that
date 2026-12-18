@@ -182,6 +182,9 @@ export function deepLayout(kind, seed) {
 export const DOJO_STARS = [[9, 0, 0, 3], [-9, 0, 0, 3], [0, 9, 6, 3], [0, -9, 6, 3], [0, 9, -6, 3], [0, -9, -6, 3]];
 export const DOJO_BATTLES = ['duel', 'tdm']; // what the dojo holds, and the forest; anything else asked for there is played in the default room
 export const dojoLayout = () => DOJO_STARS.map(([x, y, z, s]) => [x, y, z, s, s, s]);
+// The cube (the sandbox's room): the Steel Cube's look at 28 m, six small handholds, point symmetric like every room, the line between the gates clear. Each entry is [x, y, z, size]
+export const CUBE_STARS = [[8, 6, 6, 2], [-8, -6, -6, 2], [8, -6, -6, 2], [-8, 6, 6, 2], [0, 9, -8, 1.6], [0, -9, 8, 1.6]];
+export const cubeLayout = () => CUBE_STARS.map(([x, y, z, s]) => [x, y, z, s, s, s]);
 
 /* The lab (constants: ROOM_SIZE.lab, GROUND_START.lab): a bare white room with gravity, for trying swords. No boxes at all: its floor, walls and ceiling are the room's own, footing and anchors as the forest's are.
    battles: what it holds; anything else asked for there is played in the default room. giant: the one giant [x, z, facing (quarter turns from +x), size], standing on the floor in the middle and looking at side 0's end.

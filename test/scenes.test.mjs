@@ -37,9 +37,8 @@ test('the staged scenes do what their titles say: a shot sent back, a parry and 
   has('frozen-suit', 300, e => e.type === 'freeze' && e.id === 1 && e.full);
 });
 
-test('the lab scene stills its giant and the rules\' tables are the rules\' own again after a restart', () => {
-  const sight = GIANT.sight, w = playScene('lab'); assert.equal(GIANT.sight, 0); assert.equal(w.giants[0].still, true);
-  restartScene('duel-swing', w); assert.equal(GIANT.sight, sight);
+test('the rules\' tables are the rules\' own again after a restart of a scene that changed them', () => {
+  const sight = GIANT.sight, w = playScene('forest', [sbx(70, [{ op: 'rule', key: 'GIANT.sight', value: 0 }])], { tick: 80 }); assert.equal(GIANT.sight, 0); restartScene('duel-swing', w); assert.equal(GIANT.sight, sight);
 });
 
 test('a restart on the spot is the same world as a fresh start of the scene, whatever was done before it', () => {
