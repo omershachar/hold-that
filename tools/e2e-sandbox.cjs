@@ -1,0 +1,107 @@
+#!/usr/bin/env node
+// The sandbox by real input, all of it pictures: in from the title, a room with nothing that is not a sandbox's, the keys drawn with their pictures, the five cues advancing as each input is pressed, a setup switched by the key and
+// by a small keyboard with the pictures gliding, Yours edited by click-then-key and by dragging, one undo, the hologram switch, leaving with the saved keys untouched, and a phone with none of it. Real keys and a real mouse.
+//   node tools/e2e-sandbox.cjs <url>       CHROME=<binary> uses another Chromium. tools/e2e.cjs runs it too
+const { frames } = require('./e2e-lib.cjs');
+
+const until = (page, fn, ms = 20000, arg) => page.waitForFunction(fn, arg, { polling: 100, timeout: ms }).then(() => true, () => false);
+const shown = (page, sel) => page.evaluate(sel => { const e = document.querySelector(sel); return !!e && !e.hidden && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden'; }, sel);
+const keyEl = c => `#sbxKeys .sbx-key[data-c="${c}"]`;
+const iconOn = (page, c) => page.evaluate(sel => { const k = document.querySelector(sel); return { act: k.dataset.act, svg: !!k.querySelector('svg') }; }, keyEl(c));
+const centre = async (page, sel) => page.evaluate(sel => { const r = document.querySelector(sel).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, sel);
+
+async function sandboxChecks({ browser, url, check, watch }) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' }), page = await ctx.newPage(); watch(page);
+  await page.goto(url); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 240000 });
+  const before = await page.evaluate(() => ({ keys: localStorage.getItem('hold-that.keys'), settings: localStorage.getItem('hold-that.settings') }));
+
+  /* ---------- in from the title: one player, two dummies, the Steel Cube made small, nothing that is not a sandbox's ---------- */
+  check('the title has a Sandbox button', await shown(page, '#sandboxBtn'));
+  await page.click('#sandboxBtn'); const inside = await until(page, () => __holdthat.state.mode === 'play' && __holdthat.sandbox.scene === 'sandbox');
+  const w = await page.evaluate(() => { const b = __holdthat, w = b.world; return { map: w.map, soldiers: w.soldiers.length, pilots: w.pilots.length, foes: w.soldiers.filter(s => s.army.side !== b.player.army.side).length, size: w.stars.length }; });
+  check('the button starts the sandbox: a room of its own, one pilot, two dummies, six handholds', inside && w.map === 'cube' && w.pilots === 1 && w.foes === 2 && w.soldiers === 3 && w.size === 6, w);
+  await frames(page, 3);
+  const noise = []; for (const id of ['gatehud', 'objective', 'roster', 'compass', 'mapbox', 'feed', 'wstrip', 'target']) if (await shown(page, '#' + id)) noise.push(id);
+  check('the room is clean: no gate numbers, score, map, weapon bar or feed', noise.length === 0, noise);
+
+  /* ---------- the keys drawn: a picture on each key, no words, taking no input ---------- */
+  check('the keys are drawn and take no input', await shown(page, '#sbxKeys') && await page.evaluate(() => getComputedStyle(document.getElementById('sbxKeys')).pointerEvents === 'none'));
+  const w1 = await iconOn(page, 'KeyW'), sp = await iconOn(page, 'Space'), mouse = await page.evaluate(() => ['left', 'right', 'middle', 'wheel'].map(b => !!document.querySelector(`#sbxKeys .sbx-btn.${b} svg`)));
+  check('W shows Forward as a picture, Space Push; the mouse buttons and the wheel have pictures', w1.act === 'forward' && w1.svg && sp.act === 'push' && sp.svg && mouse.every(Boolean), { w1, sp, mouse });
+  const words = await page.evaluate(() => [...document.querySelectorAll('.sbx-strip b, .sbx-draft b, .sbx-tile b')].map(e => e.textContent.trim()).filter(Boolean));
+  check('the strip has at most five words in all, one a setup and one a draft', words.length <= 5 && words.length >= 4, words);
+  await page.keyboard.down('KeyW'); const on = await until(page, sel => document.querySelector(sel).classList.contains('on'), 5000, keyEl('KeyW'));
+  const call = await page.evaluate(() => document.querySelector('#sbxKeys .sbx-call').textContent); await page.keyboard.up('KeyW');
+  check('a held key lights and says its one word, then goes out', on && call.split(/\s+/).length === 1 && call.length > 0 && !(await page.evaluate(sel => document.querySelector(sel).classList.contains('on'), keyEl('KeyW'))), call);
+
+  /* ---------- the five cues, one at a time, each done by doing it (a new player has not done them) ---------- */
+  const cueNow = () => page.evaluate(() => { const n = [...document.querySelectorAll('#sbxKeys .cue')]; return n.map(e => e.dataset.c || e.dataset.b); });
+  check('the first cue is the left mouse button, ringed on the mouse, with the dummy ringed in the room', (await cueNow()).join() === 'left' && await until(page, () => !document.querySelector('.sbx-ghost').hidden, 5000));
+  await page.mouse.move(720, 450); await page.mouse.down({ button: 'left' }); await page.mouse.up({ button: 'left' });
+  check('firing moves it on to the Forward key', await until(page, () => document.querySelector('#sbxKeys .cue') && document.querySelector('#sbxKeys .cue').dataset.c === __holdthat.sandbox.keys.forward, 5000), await cueNow());
+  await page.keyboard.press('KeyF'); await frames(page, 2);
+  check('a key that is not the cue moves nothing on', await page.evaluate(() => document.querySelector('#sbxKeys .cue').dataset.c === __holdthat.sandbox.keys.forward));
+  const order = [];
+  for (const a of ['forward', 'grab', 'use', 'lay']) { const code = await page.evaluate(a => __holdthat.sandbox.keys[a], a), at = await cueNow(); order.push(at.join() === code); await page.keyboard.press(code); await frames(page, 2); }
+  check('the cues go Forward, Grab, Use, Mine, each ringed on its own key', order.every(Boolean), order);
+  check('after the fifth nothing pulses, and it is kept so it never comes back', (await cueNow()).length === 0 && await page.evaluate(() => localStorage.getItem('hold-that.sbxCues') === 'true'));
+  await page.evaluate(() => document.querySelector('#sbxStrip [data-t="cues"]').click());
+  check('the round arrow starts them again, F3 skips them for good', (await cueNow()).length === 1); await page.keyboard.press('F3');
+  check('F3 skips all', (await cueNow()).length === 0 && await page.evaluate(() => localStorage.getItem('hold-that.sbxCues') === 'true'));
+
+  /* ---------- a setup switched by the key: the pictures glide to their new keys ---------- */
+  const lay0 = await iconOn(page, 'KeyU'); await page.keyboard.press('F4');
+  const flew = await until(page, () => !!document.querySelector('.sbx-fly'), 1500);
+  check('F4 goes to Standard and pictures fly from the old keys', flew && await page.evaluate(() => document.getElementById('sbxKeys').dataset.setup === 'standard') && lay0.act === 'lay', lay0);
+  const std = await until(page, () => document.querySelector('#sbxKeys .sbx-key[data-c="KeyX"]').dataset.act === 'lay' && !document.querySelector('#sbxKeys .sbx-key[data-c="KeyU"]').dataset.act, 5000);
+  check('Standard puts the mine on X and takes it off U, and the game follows', std && await page.evaluate(() => __holdthat.sandbox.keys.lay === 'KeyX' && __holdthat.sandbox.setup === 'standard'));
+  await until(page, () => !document.querySelector('.sbx-fly'), 3000);
+
+  /* ---------- Yours: edited by click-then-key and by drag, one undo ---------- */
+  await page.keyboard.press('F2'); const editing = await until(page, () => document.getElementById('sbxKeys').classList.contains('edit') && document.querySelector('.sbx-dim').classList.contains('on'), 5000);
+  check('F2 dims the room and grows the keys, on Yours made from Standard', editing && await page.evaluate(() => __holdthat.sandbox.setup === 'mine' && __holdthat.sandbox.keys.lay === 'KeyX'));
+  check('in the edit the mouse is free and the room waits', await page.evaluate(() => !document.pointerLockElement && __holdthat.state.mode === 'play' && !__holdthat.state.paused) && await shown(page, '#sbxKeys .sbx-tray'));
+  let c = await centre(page, keyEl('KeyR')); await page.mouse.click(c.x, c.y); await page.keyboard.press('KeyB');
+  const swapped = await page.evaluate(() => { const k = __holdthat.sandbox.keys; return { reload: k.reload, was: k.spread }; });
+  check('click Reload, press B: Reload is on B', swapped.reload === 'KeyB', swapped); await frames(page, 2);
+  await page.evaluate(() => document.querySelector('#sbxStrip [data-t="undo"]').click());
+  check('one undo puts Reload back on R', await page.evaluate(() => __holdthat.sandbox.keys.reload === 'KeyR'));
+  const from = await centre(page, keyEl('KeyG')), to = await centre(page, keyEl('KeyH')), g0 = await page.evaluate(() => __holdthat.sandbox.keys.nade);
+  await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2 - 6, { steps: 4 }); await page.mouse.move(to.x, to.y, { steps: 4 });
+  const held = await shown(page, '.sbx-fly.held'); await page.mouse.up();
+  const dragged = await page.evaluate(() => { const k = __holdthat.sandbox.keys; return { nade: k.nade, help: k.help }; });
+  check('dragging the grenade to H puts it there, a picture follows the mouse, and the key that was there takes its place', held && g0 === 'KeyG' && dragged.nade === 'KeyH' && dragged.help === 'KeyG', { held, dragged });
+  await until(page, () => !document.querySelector('.sbx-fly'), 3000);
+  const trayN = await page.evaluate(() => document.querySelectorAll('#sbxKeys .sbx-tray .sbx-chipic').length);
+  check('actions with no key wait as pictures in a tray', trayN > 5, trayN);
+  const clickTile = (s) => page.evaluate(s => document.querySelector(`#sbxStrip [data-s="${s}"]`).click(), s);
+
+  /* ---------- the tiles, and the hologram as a picture switch ---------- */
+  await clickTile('today'); check('a click on the Today tile shows Today', await until(page, () => document.getElementById('sbxKeys').dataset.setup === 'today' && document.querySelector('#sbxKeys .sbx-key[data-c="KeyU"]').dataset.act === 'lay', 5000) && await page.evaluate(() => document.querySelector('#sbxStrip .sbx-tile.cur').dataset.s === 'today'));
+  await page.evaluate(() => document.querySelector('#sbxStrip [data-d="holo"]').click());
+  const holo = await page.evaluate(() => ({ set: __holdthat.SET.holo === 1, lit: document.querySelector('#sbxStrip [data-d="holo"]').classList.contains('on'), mid: document.querySelector('#sbxKeys .sbx-btn.middle').dataset.a }));
+  check('the hologram tile lights, the middle button takes its picture, the setting follows', holo.set && holo.lit && holo.mid === 'holo', holo);
+  await page.evaluate(() => document.querySelector('#sbxStrip [data-d="holo"]').click());
+  check('and off again', await page.evaluate(() => !__holdthat.SET.holo && document.querySelector('#sbxKeys .sbx-btn.middle').dataset.a === 'watch'));
+  await page.evaluate(() => document.querySelector('#sbxStrip [data-d="holo"]').click());
+  await page.keyboard.press('F2'); check('F2 again leaves the edit', await until(page, () => !document.getElementById('sbxKeys').classList.contains('edit') && !document.querySelector('.sbx-dim').classList.contains('on'), 5000));
+
+  /* ---------- out: everything of yours is as it was ---------- */
+  await page.keyboard.press('F2'); await until(page, () => document.getElementById('sbxKeys').classList.contains('edit'), 5000);
+  await page.evaluate(() => document.querySelector('#sbxStrip [data-t="leave"]').click()); const title = await until(page, () => __holdthat.state.mode === 'title', 20000);
+  const after = await page.evaluate(() => ({ keys: localStorage.getItem('hold-that.keys'), settings: JSON.parse(localStorage.getItem('hold-that.settings') || '{}'), lay: __holdthat.sandbox.keys.lay, holo: __holdthat.SET.holo, body: document.body.classList.contains('sbx'), overlay: !document.getElementById('sbxKeys').hidden }));
+  check('leaving goes to the title and takes the keys off the screen', title && !after.body && !after.overlay, after);
+  check('your own keys and hologram switch are as you left them, never saved', after.keys === before.keys && after.lay === 'KeyU' && !after.holo && !after.settings.holo, { before: before.keys, after: after.keys });
+  await ctx.close();
+
+  /* ---------- a phone has none of it: its touch controls stay ---------- */
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' }), mp = await phone.newPage(); watch(mp);
+  await mp.goto(url); await mp.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 240000 });
+  await mp.locator('#sandboxBtn').tap(); await until(mp, () => __holdthat.sandbox.scene === 'sandbox' && __holdthat.state.mode === 'play'); await frames(mp, 3);
+  check('on a phone the keys and the strip are not drawn and the touch controls are there', !(await shown(mp, '#sbxKeys')) && !(await shown(mp, '#sbxStrip')) && await shown(mp, '#touch'));
+  await phone.close();
+}
+
+module.exports = { sandboxChecks };
+
+if (require.main === module) require('./e2e-lib.cjs').run('sandbox', sandboxChecks);

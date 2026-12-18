@@ -26,19 +26,12 @@ const STAR = [20.98, 18.54, -18];
 // the way a suit at (0, 14, 0) drifts sideways to that star: up x (STAR - o), as a unit
 const SIDE = [-0.651, 0, -0.759];
 const along = (k, o = [0, 14, 0]) => o.map((v, i) => +(v + SIDE[i] * k).toFixed(3));
-// the lab's giant (0) and where the scene stands round it: 20 m in front of it, or 6 m behind its back, on the lab's floor
-const LAB_Y = -13.93;
 
 export const SCENES = [
-  // --- the sword lab ---
-  { id: 'lab', title: 'Sword lab: a dummy and a giant', group: 'lab', world: duelIn('lab', { arms: 'twin', swing: true }), tick: 60,
-    ops: { 60: [{ op: 'rule', key: 'GIANT.sight', value: 0 }, { op: 'rule', key: 'GIANT.feel', value: 0 }, { op: 'rule', key: 'GIANT.fury', value: 0 }, { op: 'set', giant: 0, frozen: true },
-      { op: 'set', id: 0, at: [-10.51, LAB_Y, 22.32], face: unit([0.2655, 0, -0.9641]) }, puppet(1, [-8.39, LAB_Y, 14.61], [-0.9641, 0, -0.2655], { hand: 'blade' }), endless] },
-    setup: 'The lab overlay and readout; the sword length and the styles from the page.' },
-  { id: 'lab-giant', title: 'Sword lab: behind a giant', group: 'lab', world: duelIn('lab', { arms: 'twin', swing: true }), tick: 60,
-    ops: { 60: [{ op: 'rule', key: 'GIANT.sight', value: 0 }, { op: 'rule', key: 'GIANT.feel', value: 0 }, { op: 'rule', key: 'GIANT.fury', value: 0 }, { op: 'set', giant: 0, frozen: true },
-      { op: 'set', id: 0, at: [-3.61, LAB_Y, -2.74], face: unit([-0.2655, 0, 0.9641]) }, { op: 'clear', keep: [] }, endless] },
-    setup: 'The lab overlay and readout, as in the lab.' },
+  // --- the sandbox: one player in the cube, two dummies that stand again (src/client/sbxroom.js keeps them and the bag full), no score and no end ---
+  { id: 'sandbox', title: 'The sandbox: you alone in the cube with every weapon and two dummies', group: 'sandbox', world: { battle: 'duel', map: 'cube', arms: 'all', grenades: true, mines: true, seats: [0], sandbox: true }, tick: 60,
+    ops: { 59: [{ op: 'bot', at: [4, -2, -3], side: 1, level: null }], 60: [{ op: 'set', id: 1, at: [0, 0, -6], face: [0, 0, 1], frozen: true }, { op: 'set', id: 2, at: [4, -2, -3], face: unit([-0.5, 0.3, 0.8]), frozen: true }, endless] }, // (every op by tick 60, the last the world is played to before a page takes it: a page's own command on a later tick would replace them)
+    setup: 'The keys on the screen, the setups and the hologram, from the page.' },
   // --- a battle the title starts, as it starts it, with the clock lifted where the situation lifted it ---
   { id: 'duel-swing', title: 'You against one bot, with blades, in the dojo', group: 'dojo', world: duelIn('dojo', { arms: 'blades', swing: true }), tick: 60,
     ops: { 60: [{ op: 'set', id: 0, at: [0, 0, 6], hand: 'blade' }, { op: 'set', id: 1, at: [0, 0, -6], face: [0, 0, 1], hand: 'blade' }, endless] }, setup: 'The styles and the bot\'s level, from the page.' },

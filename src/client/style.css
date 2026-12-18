@@ -1679,3 +1679,62 @@ body.touch #holo .hscene{top:78px}
 body.touch #holo .htile{left:-29px;top:-36px;width:58px}
 body.touch #holo .hgem{width:46px;height:46px}body.touch #holo .hgem svg{width:25px;height:25px}
 body.touch #holo .hname b{font-size:15px}
+
+/* ==================== the sandbox (sbxui.js) ==================== */
+/* The cube's HUD has no score, no clock and no gate rule: nothing is won or lost there */
+body.sbx #gatehud,body.sbx #objective,body.sbx #roster,body.sbx #ritual,body.sbx #compass,body.sbx #mapbox,body.sbx #feed,body.sbx #wstrip,body.sbx #target{display:none}
+#sandboxBtn .sub-line{display:block;font-family:var(--body,inherit);font-weight:400;font-size:.62em;letter-spacing:0;text-transform:none;opacity:.7;margin-top:2px}
+/* the sandbox is all pictures: the keys drawn with what each does, a strip of small keyboards and switches, the edit of Yours by dragging. Colour groups tint a key quietly: move, fight, tools, the rest. Not on a phone */
+.g-move{--gc:#5ab4e8}.g-fight{--gc:#f0735b}.g-tools{--gc:#7fd98f}.g-other{--gc:#b9a3f2}
+.sbx-key.g-other:not(.on),.sbx-btn.g-other:not(.on){opacity:.7}
+.sbx-ui[hidden]{display:none}
+.sbx-keys{position:fixed;z-index:11;left:14px;bottom:12px;transform-origin:50% 100%;display:flex;gap:16px;align-items:flex-end;padding:10px 14px 12px;border-radius:12px;background:rgba(9,13,17,.5);border:1px solid rgba(255,255,255,.12);pointer-events:none;user-select:none;transition:transform .28s,background .28s}
+.sbx-keys.edit{pointer-events:auto;left:50%;bottom:40px;transform:translateX(-50%) scale(1.4);background:rgba(9,13,17,.86)}
+.sbx-board{display:flex;flex-direction:column;gap:3px}.sbx-row{display:flex;gap:3px}
+.sbx-key{position:relative;box-sizing:border-box;width:40px;height:40px;flex:none;border-radius:7px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.035);display:flex;align-items:center;justify-content:center;color:var(--gc,#fff);transition:transform .12s,background .12s}
+.sbx-key.wide{width:269px}
+.sbx-key i{position:absolute;top:2px;left:4px;font-style:normal;font-size:9px;line-height:1;color:rgba(255,255,255,.4)}
+.sbx-key .ic,.sbx-btn .ic{display:flex;opacity:0}.sbx-key.bound .ic,.sbx-btn.bound .ic{opacity:1}
+.sbx-key.bound{background:color-mix(in srgb,var(--gc) 17%,rgba(9,13,17,.3));border-color:color-mix(in srgb,var(--gc) 55%,transparent)}.sbx-key.bound i{color:rgba(255,255,255,.6)}
+.sbx-key.fixed{opacity:.55}.sbx-key.arriving .ic{opacity:0}
+.sbx-key.on,.sbx-btn.on{background:var(--gc);color:#0a0f13;transform:scale(1.14);box-shadow:0 0 18px var(--gc);z-index:2}.sbx-key.on i{color:#0a0f13}
+.sbx-key.glow{animation:sbxglow .7s ease-out}.sbx-key.clash{animation:sbxclash .7s ease-out}
+.sbx-key.sel,.sbx-chipic.sel{outline:2px solid #fff;animation:sbxcue .9s infinite}.sbx-key.lifted{opacity:.3}
+.sbx-mouse{position:relative;width:96px;height:116px;flex:none}
+.sbx-body{position:absolute;inset:0;border:2px solid rgba(255,255,255,.28);border-radius:46px 46px 50px 50px;background:rgba(255,255,255,.03)}
+.sbx-btn{position:absolute;box-sizing:border-box;display:flex;align-items:center;justify-content:center;color:var(--gc,#fff);border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.035);transition:transform .12s}
+.sbx-btn.bound{background:color-mix(in srgb,var(--gc) 17%,rgba(9,13,17,.3));border-color:color-mix(in srgb,var(--gc) 55%,transparent)}
+.sbx-btn.left{left:5px;top:5px;width:41px;height:56px;border-radius:42px 6px 6px 6px}.sbx-btn.right{right:5px;top:5px;width:41px;height:56px;border-radius:6px 42px 6px 6px}
+.sbx-pill{position:absolute;left:5px;right:5px;top:65px;height:38px;display:flex;gap:4px}.sbx-pill .sbx-btn{position:relative;flex:1;border-radius:6px 6px 18px 18px}.sbx-pill .sbx-btn.wheel{border-radius:6px 6px 6px 18px}.sbx-pill .sbx-btn.middle{border-radius:6px 6px 18px 6px}
+.cue{animation:sbxcue 1s infinite;border-color:#fff!important;background:color-mix(in srgb,var(--gc) 45%,rgba(9,13,17,.2))!important}
+.hint{animation:sbxcue .6s 5;border-color:#fff!important}
+.sbx-call{pointer-events:none;position:absolute;z-index:5;left:0;top:0;opacity:0;transform:translate(-50%,-100%);font:800 28px/1 var(--display,inherit);letter-spacing:.06em;text-transform:uppercase;color:#fff;text-shadow:0 2px 10px #000,0 0 3px #000;white-space:nowrap}
+.sbx-call.go{animation:sbxcall 1.2s ease-out forwards}
+.sbx-tick{position:absolute;z-index:6;left:0;top:0;opacity:0;color:#7fd98f;filter:drop-shadow(0 0 6px #000);pointer-events:none}.sbx-tick.go{animation:sbxtick .9s ease-out forwards}
+.sbx-tray{position:absolute;left:0;right:0;bottom:calc(100% + 8px);display:flex;flex-wrap:wrap;gap:5px;justify-content:center;padding:8px;border-radius:10px;background:rgba(9,13,17,.8);border:1px solid rgba(255,255,255,.14)}.sbx-tray[hidden]{display:none}
+.sbx-chipic{display:flex;align-items:center;justify-content:center;width:36px;height:34px;border-radius:7px;color:var(--gc);background:color-mix(in srgb,var(--gc) 16%,transparent);border:1px solid color-mix(in srgb,var(--gc) 50%,transparent);cursor:grab}
+.sbx-keys.edit .sbx-key.bound,.sbx-keys.edit .sbx-key{cursor:pointer}.sbx-keys.edit .sbx-key.bound{cursor:grab}
+.sbx-fly{position:fixed;z-index:30;left:0;top:0;transform:translate(-50%,-50%);display:flex;color:var(--gc);filter:drop-shadow(0 0 8px var(--gc));pointer-events:none}.sbx-fly.held{transform:translate(-50%,-50%) scale(1.3)}
+.sbx-dim{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .3s}.sbx-dim.on{opacity:1}
+.sbx-strip{position:fixed;z-index:12;top:10px;left:50%;transform:translateX(-50%);display:flex;gap:18px;align-items:center;padding:7px 12px;border-radius:12px;background:rgba(9,13,17,.55);border:1px solid rgba(255,255,255,.12);user-select:none;pointer-events:auto}
+.sbx-group{display:flex;gap:8px;align-items:center}.sbx-group+.sbx-group{padding-left:18px;border-left:1px solid rgba(255,255,255,.15)}
+.sbx-strip button{font:inherit;color:#e8eef2;background:none;border:0;padding:0;cursor:pointer}
+.sbx-tile{display:flex;flex-direction:column;align-items:center;gap:3px;padding:5px 6px 3px;border-radius:8px;border:2px solid transparent;opacity:.6}.sbx-tile:hover{opacity:1}.sbx-tile.cur{opacity:1;border-color:#fff;background:rgba(255,255,255,.1);box-shadow:0 0 14px rgba(255,255,255,.25)}
+.sbx-tile b{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.mini{width:84px;height:29px}.mini rect{fill:rgba(255,255,255,.12)}.mini .g-move{fill:#5ab4e8}.mini .g-fight{fill:#f0735b}.mini .g-tools{fill:#7fd98f}.mini .g-other{fill:#b9a3f2}
+.sbx-cap{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 6px;border-radius:6px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.07);color:#e8eef2}.sbx-cap i{font-style:normal;font-size:11px;font-weight:700}
+.sbx-draft{display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 8px;border-radius:8px;border:2px solid rgba(255,255,255,.18);opacity:.55}.sbx-draft b{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.sbx-draft.on{opacity:1;color:#7fd98f;border-color:#7fd98f;background:rgba(127,217,143,.14);box-shadow:0 0 14px rgba(127,217,143,.35)}
+.sbx-tool{display:flex;align-items:center;gap:4px;padding:3px;border-radius:8px;opacity:.85}.sbx-tool:hover{opacity:1}.sbx-tool.on{outline:2px solid #fff}.sbx-tool:disabled{opacity:.3;cursor:default}
+.sbx-ghost{position:fixed;left:0;top:0;z-index:9;width:92px;height:92px;box-sizing:border-box;border-radius:50%;border:3px dashed #fff;display:flex;align-items:center;justify-content:center;color:#fff;pointer-events:none;background:rgba(255,255,255,.08);box-shadow:0 0 22px rgba(255,255,255,.4);animation:sbxring 1.2s infinite}
+.sbx-ghost[hidden]{display:none}.sbx-ghost svg{opacity:.9;filter:drop-shadow(0 0 4px #000)}.sbx-ghost.edge{width:56px;height:56px}
+@keyframes sbxcue{0%,100%{box-shadow:0 0 0 0 rgba(255,255,255,.8)}50%{box-shadow:0 0 0 9px rgba(255,255,255,0)}}
+@keyframes sbxring{0%,100%{opacity:.55}50%{opacity:1}}
+@keyframes sbxglow{0%{box-shadow:0 0 0 0 #fff;background:var(--gc)}100%{box-shadow:0 0 0 14px transparent}}
+@keyframes sbxclash{0%,40%{box-shadow:0 0 0 3px #ff5a5a}100%{box-shadow:0 0 0 12px transparent}}
+@keyframes sbxcall{0%{opacity:0;transform:translate(-50%,-60%) scale(.7)}14%{opacity:1;transform:translate(-50%,-100%) scale(1)}70%{opacity:1}100%{opacity:0;transform:translate(-50%,-160%) scale(1)}}
+@keyframes sbxtick{0%{opacity:0;transform:translate(-50%,-50%) scale(.4)}25%{opacity:1;transform:translate(-50%,-50%) scale(1.5)}80%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0}}
+body.sbx-edit #lockhint{display:none}
+@media (min-width:1700px){.sbx-keys{transform:scale(1.3);transform-origin:0 100%}.sbx-keys.edit{transform:translateX(-50%) scale(1.75);transform-origin:50% 100%}.sbx-strip{transform:translateX(-50%) scale(1.25);transform-origin:50% 0}}
+@media (pointer:coarse),(max-width:820px){.sbx-keys,.sbx-strip,.sbx-ghost,.sbx-dim{display:none}}
+@media (prefers-reduced-motion:reduce){.cue,.hint,.sbx-ghost,.sbx-key.sel{animation:none}.sbx-keys{transition:none}}
