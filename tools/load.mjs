@@ -13,6 +13,8 @@
 //   network         per client, on the client's own socket (what the wire carried, after the server's compression, without TCP/IP headers),
 //                   and the server's own count of messages in and out (/api/status counters) per second
 //   step time       the status page's health block: how long one room step took (mean, 95th, worst) and the visits of the room timer that ran late
+// --noise off|light|heavy|key=rate,...  the Board, Tell us, play moments, status page and the page itself, used on the same server during the window (tools/load-noise.mjs); each combination is run quiet and then noisy, back to back
+//   Also read in the window: the server thread's event-loop stall (a 10 ms timer's lateness, from node's own histogram in the child)
 // --seconds N (20) the window of each scenario   --warm N (2) seconds of play before the window opens   --quick   a short matrix
 // --humans 2,8,16  --soldiers 8,40,80  --rooms 1,4,8   the matrix   --json file   keep the run   --compare a.json b.json   two runs side by side
 import fs from 'node:fs';
@@ -21,7 +23,9 @@ import net from 'node:net';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fork } from 'node:child_process';
+import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
+import { parseNoise, seedBoard, startNoise } from './load-noise.mjs';
 
 const FILE = fileURLToPath(import.meta.url), ROOT = path.resolve(path.dirname(FILE), '..');
 const LIVE_PORT = 8790;
@@ -33,7 +37,9 @@ if (IS_CHILD) {
   const port = +process.env.PORT;
   if (!Number.isInteger(port) || port < 1024 || port === LIVE_PORT || port === 5174 || port === 5792) { console.error('load: refusing port ' + process.env.PORT); process.exit(2); }
   process.argv.splice(2); // serve.mjs reads its port from argv[2] first; there must be none, so PORT is the only way
-  process.on('message', m => { if (m && m.t === 'usage') { const u = process.cpuUsage(); process.send({ t: 'usage', cpuUs: u.user + u.system, rss: process.memoryUsage().rss, maxRss: process.resourceUsage().maxRSS * 1024 }); } });
+  // how late this thread's own timer runs (the event loop's stall), from node's histogram, read and restarted when asked: a timer of 10 ms that fires at 25 is 15 late
+  const loop = monitorEventLoopDelay({ resolution: 10 }); loop.enable();
+  process.on('message', m => { if (m && m.t === 'usage') { const u = process.cpuUsage(), late = v => Math.max(0, v / 1e6 - 10); process.send({ t: 'usage', cpuUs: u.user + u.system, rss: process.memoryUsage().rss, maxRss: process.resourceUsage().maxRSS * 1024, loop: { meanMs: late(loop.mean), p99Ms: late(loop.percentile(99)), maxMs: late(loop.max) } }); if (m.reset) loop.reset(); } });
   await import('../server/serve.mjs');
   process.send({ t: 'ready' });
 }
@@ -63,20 +69,22 @@ async function freePort() {
   throw new Error('no free port');
 }
 
-async function startServer() {
+async function startServer({ seed = false } = {}) {
   const port = await freePort(); if (port === LIVE_PORT) throw new Error('refusing the live port');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'holdthat-load-')), token = crypto.randomBytes(24).toString('hex');
   const sub = n => { const p = path.join(dir, n); fs.mkdirSync(p, { recursive: true }); return p; };
   // every scripted client comes from 127.0.0.1, so the per-address budgets and the caps are raised past anything a scenario holds
+  // (the Board's, Tell us's and the play moments' own budgets are an address's: the noise comes from an address a request, as many players would)
   const big = '1000000';
   const env = { ...process.env, PORT: String(port), HOST: '127.0.0.1', MULTIPLAYER: '1', STATUS_TOKEN: token, DIAGNOSTICS: '0', LOG_STDOUT: '0',
     INBOX_DIR: sub('inbox'), BOARD_DIR: sub('board'), JOURNEY_DIR: sub('journey'), LOG_DIR: sub('logs'),
-    MAX_ROOMS: big, MAX_CLIENTS: big, MAX_CLIENTS_PER_IP: big, MAX_ROOMS_PER_IP: big, MAX_SOLDIERS: big, MAX_SOLDIERS_PER_IP: big, ALLOWED_ORIGINS: '', GIT_COMMIT: '', HOLDTHAT_LOAD_CHILD: '1' };
+    MAX_ROOMS: big, MAX_CLIENTS: big, MAX_CLIENTS_PER_IP: big, MAX_ROOMS_PER_IP: big, MAX_SOLDIERS: big, MAX_SOLDIERS_PER_IP: big, ALLOWED_ORIGINS: '', GIT_COMMIT: '', HOLDTHAT_LOAD_CHILD: '1', REPORTS_MAX: big, REPORTS_HOUR_MAX: big, REPORTS_DAY_MAX: big };
+  const seeded = seed ? seedBoard(env.BOARD_DIR) : null;
   const child = fork(FILE, ['--child'], { env, silent: true, execArgv: [] }), pid = child.pid; let err = '', exited = false;
   child.stderr.on('data', d => { err += d; }); child.stdout.on('data', () => { });
   child.once('exit', () => { exited = true; });
   const ready = new Promise((res, rej) => { child.once('message', m => m && m.t === 'ready' ? res() : rej(new Error('unexpected message'))); child.once('exit', code => rej(new Error(`the server exited (${code}): ${err.trim().slice(0, 300)}`))); });
-  const usage = () => new Promise((res, rej) => { const on = m => { if (m && m.t === 'usage') { child.off('message', on); res(m); } }; child.on('message', on); child.send({ t: 'usage' }, e => e && rej(e)); setTimeout(() => rej(new Error('no usage answer')), GAP_MS).unref(); });
+  const usage = (reset = false) => new Promise((res, rej) => { const on = m => { if (m && m.t === 'usage') { child.off('message', on); res(m); } }; child.on('message', on); child.send({ t: 'usage', reset }, e => e && rej(e)); setTimeout(() => rej(new Error('no usage answer')), GAP_MS).unref(); });
   const status = async () => { const r = await fetch(`http://127.0.0.1:${port}/api/status`, { headers: { authorization: 'Bearer ' + token } }); if (!r.ok) throw new Error('status page answered ' + r.status); return r.json(); };
   // stopped by the pid recorded when it was started, and only that one; the temp folders are the ones made above
   const stop = async () => {
@@ -84,7 +92,7 @@ async function startServer() {
     fs.rmSync(dir, { recursive: true, force: true });
   };
   let giveUp; try { await Promise.race([ready, new Promise((_, rej) => { giveUp = setTimeout(() => rej(new Error('the server did not start')), GAP_MS); })]); clearTimeout(giveUp); } catch (e) { clearTimeout(giveUp); await stop(); throw e; }
-  return { port, pid, usage, status, stop };
+  return { port, pid, usage, status, stop, token, seeded };
 }
 
 // a scripted player. Messages are handled as they come; until() waits on them, not on the clock
@@ -112,10 +120,11 @@ async function connect(port, WebSocket) {
 
 const round = (v, n = 2) => Math.round(v * 10 ** n) / 10 ** n;
 
-export async function scenario({ humans, soldiers, rooms, seconds, warm }) {
+export async function scenario({ humans, soldiers, rooms, seconds, warm, noise = parseNoise('off') }) {
   const { default: WebSocket } = await import('ws');
   const { STRIDE, PROTOCOL } = await import('../src/net/protocol.js');
-  const srv = await startServer(), clients = [];
+  const srv = await startServer({ seed: !!noise.rates }), clients = [];
+  let hum = null;
   try {
     // every room: its host makes it (two equal teams, so `soldiers` in all), the others join (the room seats each on the smaller side), everyone confirms the side they have, the host starts
     const all = await Promise.all(Array.from({ length: rooms * humans }, () => connect(srv.port, WebSocket))); clients.push(...all);
@@ -139,26 +148,29 @@ export async function scenario({ humans, soldiers, rooms, seconds, warm }) {
     const timer = setInterval(() => { for (const c of all) c.command(); }, CMD_MS);
     try {
       await sleep(warm * 1000);
-      const st0 = await srv.status(), u0 = await srv.usage(), t0 = performance.now(), cl0 = all.map(c => ({ r: c.ws._socket.bytesRead, w: c.ws._socket.bytesWritten, n: c.snaps }));
+      const st0 = await srv.status(), u0 = await srv.usage(true), t0 = performance.now(), cl0 = all.map(c => ({ r: c.ws._socket.bytesRead, w: c.ws._socket.bytesWritten, n: c.snaps }));
+      hum = noise.rates ? startNoise({ port: srv.port, token: srv.token, rates: noise.rates, seeded: srv.seeded, dist: path.join(ROOT, 'dist') }) : null;
       await sleep(seconds * 1000);
       const st1 = await srv.status(), u1 = await srv.usage(), sec = (performance.now() - t0) / 1000, load1 = os.loadavg()[0];
+      const noiseReport = hum ? await hum.stop() : null; hum = null;
       const k = all.length, mean = f => all.reduce((s, c, i) => s + f(c, cl0[i]), 0) / k;
       const live = st1.now.battles, c0 = st0.counters, c1 = st1.counters, h = st1.health;
       return {
-        humans, soldiers, rooms, clients: k, soldiersSeen: seen, battlesLive: live, seconds: round(sec, 1),
+        humans, soldiers, rooms, noiseLevel: noise.name, noiseRates: noise.rates, clients: k, soldiersSeen: seen, battlesLive: live, seconds: round(sec, 1),
         cpuPercent: round((u1.cpuUs - u0.cpuUs) / 1e6 / sec * 100, 1),
         rssPeakMb: round(u1.maxRss / 1e6, 1), rssEndMb: round(u1.rss / 1e6, 1),
         toClientBytesPerSec: Math.round(mean((c, b) => (c.ws._socket.bytesRead - b.r) / sec)), fromClientBytesPerSec: Math.round(mean((c, b) => (c.ws._socket.bytesWritten - b.w) / sec)),
         snapshotsPerSec: round(mean((c, b) => (c.snaps - b.n) / sec), 1),
         serverBytesOutPerClientPerSec: Math.round((c1.bytesOut - c0.bytesOut) / sec / k), serverBytesInPerClientPerSec: Math.round((c1.bytesIn - c0.bytesIn) / sec / k),
         msgsInPerSec: round((c1.msgsIn - c0.msgsIn) / sec, 1), msgsOutPerSec: round((c1.msgsOut - c0.msgsOut) / sec, 1),
+        eventLoop: u1.loop, noise: noiseReport,
         step: { samples: h.stepMs.samples, meanMs: h.stepMs.avg, p95Ms: h.stepMs.p95, worstMs: h.stepMs.max },
         timerBusyPercent: round((c1.busyMs - c0.busyMs) / (sec * 1000) * 100, 1), timerWorstMs: c1.busyMaxMs,
         lateVisits: { late: h.lateVisits.late, of: h.lateVisits.of },
         rateLimited: c1.rateLimited - c0.rateLimited, snapshotsSkipped: c1.snapshotsSkipped - c0.snapshotsSkipped, hostLoad1: round(load1, 2),
         protocol: PROTOCOL,
       };
-    } finally { clearInterval(timer); }
+    } finally { clearInterval(timer); if (hum) await hum.stop().catch(() => { }); }
   } finally {
     for (const c of clients) try { c.ws.close(); } catch { }
     await srv.stop();
@@ -172,45 +184,59 @@ export async function machine() {
 
 const ms = v => v == null ? '' : v.toFixed(2);
 const kbit = b => (b * 8 / 1000).toFixed(0);
-const COLS = [['Humans', s => s.humans], ['Soldiers', s => s.soldiers], ['Rooms', s => s.rooms], ['CPU, % of a core', s => s.cpuPercent.toFixed(1)], ['Memory peak, MB', s => s.rssPeakMb.toFixed(0)], ['Memory end, MB', s => s.rssEndMb.toFixed(0)],
+const nz = s => s.noiseLevel || 'off', nreq = s => s.noise ? s.noise.requestsPerSec.toFixed(1) : '';
+const COLS = [['Humans', s => s.humans], ['Soldiers', s => s.soldiers], ['Rooms', s => s.rooms], ['Noise', nz], ['CPU, % of a core', s => s.cpuPercent.toFixed(1)], ['Memory peak, MB', s => s.rssPeakMb.toFixed(0)], ['Memory end, MB', s => s.rssEndMb.toFixed(0)],
   ['To each client, kbit/s', s => kbit(s.toClientBytesPerSec)], ['From each client, kbit/s', s => kbit(s.fromClientBytesPerSec)], ['Msgs in /s', s => s.msgsInPerSec.toFixed(0)], ['Msgs out /s', s => s.msgsOutPerSec.toFixed(0)], ['Snapshots /s each (20 is full)', s => s.snapshotsPerSec.toFixed(1)],
-  ['Step mean, ms', s => ms(s.step.meanMs)], ['Step worst, ms', s => ms(s.step.worstMs)], ['Late visits', s => `${s.lateVisits.late} of ${s.lateVisits.of}`]];
+  ['Step mean, ms', s => ms(s.step.meanMs)], ['Step p95, ms', s => ms(s.step.p95Ms)], ['Step worst, ms', s => ms(s.step.worstMs)], ['Late visits', s => `${s.lateVisits.late} of ${s.lateVisits.of}`],
+  ['Loop stall worst, ms', s => s.eventLoop ? ms(s.eventLoop.maxMs) : ''], ['Noise req/s', nreq], ['Noise kB/s', s => s.noise ? (s.noise.bytesPerSec / 1000).toFixed(0) : ''], ['Noise slowest, ms', s => s.noise ? s.noise.slowestMs.toFixed(0) : ''], ['Noise refused', s => s.noise ? s.noise.refused : '']];
 export function table(run) {
-  const rows = run.scenarios.filter(s => !s.skipped && !s.error), head = `| ${COLS.map(c => c[0]).join(' | ')} |`, rule = `|${COLS.map((c, i) => i < 3 ? '---:' : '---:').join('|')}|`;
+  const rows = run.scenarios.filter(s => !s.skipped && !s.error), head = `| ${COLS.map(c => c[0]).join(' | ')} |`, rule = `|${COLS.map((c, i) => i === 3 ? ':---' : '---:').join('|')}|`;
   const out = [head, rule, ...rows.map(s => `| ${COLS.map(c => c[1](s)).join(' | ')} |`)];
-  const notes = run.scenarios.filter(s => s.skipped || s.error).map(s => `- ${s.humans} humans, ${s.soldiers} soldiers, ${s.rooms} rooms: ${s.skipped ? 'skipped, ' + s.skipped : 'FAILED, ' + s.error}`);
+  const notes = run.scenarios.filter(s => s.skipped || s.error).map(s => `- ${s.humans} humans, ${s.soldiers} soldiers, ${s.rooms} rooms${s.noiseLevel && s.noiseLevel !== 'off' ? ', noise ' + s.noiseLevel : ''}: ${s.skipped ? 'skipped, ' + s.skipped : 'FAILED, ' + s.error}`);
   return out.join('\n') + (notes.length ? '\n\n' + notes.join('\n') : '');
 }
 
 // the table and what to read it with, from a run kept or made
 export function report(run) {
-  const m = run.machine, slow = run.scenarios.filter(s => s.cpuPercent != null && (s.snapshotsPerSec < 19 || s.snapshotsSkipped > 0));
-  return `${table(run)}\n\nMachine: ${m.cpu}, ${m.cores} cores, ${Math.round(m.ramMb / 1000)} GB, ${m.os}, node ${m.node}; game ${m.game.version}, protocol ${m.game.protocol}; load average at start ${m.loadAtStart}.\nEach scenario: ${run.seconds} s measured after ${run.warmSeconds} s of play, on a fresh server. CPU is the server process only, as a share of one core: above 100 it is using more than one (compression and the garbage collector can run on other threads). The scripted clients run beside it on the same machine and are not in it, but they take cores from it.\nNetwork is per client, on its socket, after compression, without TCP/IP headers. Step time is one room's step, from the status page. Late visits are of the room timer's 120 a second, counted from the server's start.${slow.length ? `\nThe server fell behind (fewer than 19 snapshots a second to a client, or snapshots skipped for a slow client) in: ${slow.map(s => `${s.humans}/${s.soldiers}/${s.rooms}`).join(', ')} (humans/soldiers/rooms).` : ''}`;
+  const m = run.machine, noisy = run.scenarios.some(s => s.noise), slow = run.scenarios.filter(s => s.cpuPercent != null && (s.snapshotsPerSec < 19 || s.snapshotsSkipped > 0));
+  return `${table(run)}\n\nMachine: ${m.cpu}, ${m.cores} cores, ${Math.round(m.ramMb / 1000)} GB, ${m.os}, node ${m.node}; game ${m.game.version}, protocol ${m.game.protocol}; load average at start ${m.loadAtStart}.\nEach scenario: ${run.seconds} s measured after ${run.warmSeconds} s of play, on a fresh server. CPU is the server process only, as a share of one core: above 100 it is using more than one (compression and the garbage collector can run on other threads). The scripted clients run beside it on the same machine and are not in it, but they take cores from it.\nNetwork is per client, on its socket, after compression, without TCP/IP headers. Step time is one room's step, from the status page. Late visits are of the room timer's 120 a second, counted from the server's start.${noisy ? `\nNoise: while the battles run, scripted clients also use the Board, Tell us, play moments, the status page and the page's files on the same server (tools/load-noise.mjs), each request from an address of its own${run.scenarios.some(s => s.noise && s.noise.staticSkipped) ? '; the page and its files were NOT asked for (no build in dist/)' : ''}. Loop stall is how late a 10 ms timer ran on the server's thread. The clients are in this machine's CPU too.` : ''}${slow.length ? `\nThe server fell behind (fewer than 19 snapshots a second to a client, or snapshots skipped for a slow client) in: ${slow.map(s => `${s.humans}/${s.soldiers}/${s.rooms}`).join(', ')} (humans/soldiers/rooms).` : ''}`;
 }
 
+const keyOf = s => `${s.humans}/${s.soldiers}/${s.rooms}`, noiseOf = s => s.noiseLevel || 'off', machineLine = r => `${r.machine.cpu}, ${r.machine.cores} cores, ${Math.round(r.machine.ramMb / 1000)} GB, ${r.machine.os}, node ${r.machine.node}, game ${r.machine.game.version} (protocol ${r.machine.game.protocol}), ${r.seconds} s a scenario`;
 function compare(a, b) {
-  const key = s => `${s.humans}/${s.soldiers}/${s.rooms}`, byB = new Map(b.scenarios.filter(s => !s.skipped && !s.error).map(s => [key(s), s]));
-  const m = r => `${r.machine.cpu}, ${r.machine.cores} cores, ${Math.round(r.machine.ramMb / 1000)} GB, ${r.machine.os}, node ${r.machine.node}, game ${r.machine.game.version} (protocol ${r.machine.game.protocol}), ${r.seconds} s a scenario`;
-  const lines = [`A: ${m(a)}`, `B: ${m(b)}`, '', '| Humans/Soldiers/Rooms | CPU % A | CPU % B | Mem peak MB A | Mem peak MB B | kbit/s to client A | kbit/s to client B | Step mean ms A | Step mean ms B | Step worst ms A | Step worst ms B |', '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|'];
-  for (const s of a.scenarios.filter(x => !x.skipped && !x.error)) { const t = byB.get(key(s)); if (!t) continue;
-    lines.push(`| ${key(s)} | ${s.cpuPercent.toFixed(1)} | ${t.cpuPercent.toFixed(1)} | ${s.rssPeakMb.toFixed(0)} | ${t.rssPeakMb.toFixed(0)} | ${kbit(s.toClientBytesPerSec)} | ${kbit(t.toClientBytesPerSec)} | ${ms(s.step.meanMs)} | ${ms(t.step.meanMs)} | ${ms(s.step.worstMs)} | ${ms(t.step.worstMs)} |`); }
+  const kn = s => `${keyOf(s)} ${noiseOf(s)}`, byB = new Map(b.scenarios.filter(s => !s.skipped && !s.error).map(s => [kn(s), s]));
+  const lines = [`A: ${machineLine(a)}`, `B: ${machineLine(b)}`, '', '| Humans/Soldiers/Rooms | Noise | CPU % A | CPU % B | Mem peak MB A | Mem peak MB B | kbit/s to client A | kbit/s to client B | Step mean ms A | Step mean ms B | Step worst ms A | Step worst ms B |', '|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|'];
+  for (const s of a.scenarios.filter(x => !x.skipped && !x.error)) { const t = byB.get(kn(s)); if (!t) continue;
+    lines.push(`| ${keyOf(s)} | ${noiseOf(s)} | ${s.cpuPercent.toFixed(1)} | ${t.cpuPercent.toFixed(1)} | ${s.rssPeakMb.toFixed(0)} | ${t.rssPeakMb.toFixed(0)} | ${kbit(s.toClientBytesPerSec)} | ${kbit(t.toClientBytesPerSec)} | ${ms(s.step.meanMs)} | ${ms(t.step.meanMs)} | ${ms(s.step.worstMs)} | ${ms(t.step.worstMs)} |`); }
   return lines.join('\n');
+}
+// one run, quiet beside noisy: each scenario that was run both ways, back to back, each on a fresh server
+function compareNoise(r) {
+  const ok = r.scenarios.filter(s => !s.skipped && !s.error), quiet = new Map(ok.filter(s => noiseOf(s) === 'off').map(s => [keyOf(s), s])), f = (v, d = 1) => v == null ? '' : (+v).toFixed(d);
+  const lines = [`Run: ${machineLine(r)}`, '', '| Humans/Soldiers/Rooms | Noise | CPU % quiet | CPU % noisy | Mem peak MB quiet | Mem peak MB noisy | Snapshots/s each quiet | Snapshots/s each noisy | Step mean ms quiet | Step mean ms noisy | Step p95 ms quiet | Step p95 ms noisy | Step worst ms quiet | Step worst ms noisy | Late visits quiet | Late visits noisy | Loop stall worst ms quiet | Loop stall worst ms noisy | Noise req/s | Noise kB/s | Noise slowest ms | Refused |', '|---|---|' + '---:|'.repeat(20)];
+  for (const n of ok.filter(s => noiseOf(s) !== 'off' && s.noise)) { const q = quiet.get(keyOf(n)); if (!q) continue;
+    lines.push(`| ${keyOf(n)} | ${noiseOf(n)} | ${f(q.cpuPercent)} | ${f(n.cpuPercent)} | ${f(q.rssPeakMb, 0)} | ${f(n.rssPeakMb, 0)} | ${f(q.snapshotsPerSec)} | ${f(n.snapshotsPerSec)} | ${ms(q.step.meanMs)} | ${ms(n.step.meanMs)} | ${ms(q.step.p95Ms)} | ${ms(n.step.p95Ms)} | ${ms(q.step.worstMs)} | ${ms(n.step.worstMs)} | ${q.lateVisits.late} of ${q.lateVisits.of} | ${n.lateVisits.late} of ${n.lateVisits.of} | ${q.eventLoop ? ms(q.eventLoop.maxMs) : ''} | ${n.eventLoop ? ms(n.eventLoop.maxMs) : ''} | ${f(n.noise.requestsPerSec)} | ${f(n.noise.bytesPerSec / 1000, 0)} | ${f(n.noise.slowestMs, 0)} | ${n.noise.refused} |`); }
+  const per = ok.filter(s => s.noise).map(s => `- ${keyOf(s)} ${noiseOf(s)}: ` + Object.entries(s.noise.byEndpoint).map(([k, e]) => `${k} ${e.perSec}/s, mean ${e.meanMs} ms, p95 ${e.p95Ms}, slowest ${e.slowestMs}${e.refused ? `, refused ${e.refused}` : ''}${e.errors ? `, errors ${e.errors}` : ''}`).join('; '));
+  return lines.join('\n') + (per.length ? '\n\nWhat each kind of request cost the one asking (its own wait, not the rooms\'):\n' + per.join('\n') : '');
 }
 
 async function run() {
   if (process.env.HOLDTHAT_LOAD_CHILD) throw new Error('load: a load run started inside the server it started; refusing');
-  if (has('--help') || has('-h')) { console.log('node tools/load.mjs [--quick] [--seconds 20] [--warm 2] [--humans 2,8,16] [--soldiers 8,40,80] [--rooms 1,4,8] [--json file] | --compare a.json b.json'); return; }
+  if (has('--help') || has('-h')) { console.log('node tools/load.mjs [--quick] [--seconds 20] [--warm 2] [--humans 2,8,16] [--soldiers 8,40,80] [--rooms 1,4,8] [--noise off|light|heavy|key=rate,...] [--json file] | --compare a.json [b.json]'); return; }
   const ci = process.argv.indexOf('--compare');
-  if (ci > 0) { const [a, b] = [process.argv[ci + 1], process.argv[ci + 2]].map(f => JSON.parse(fs.readFileSync(f, 'utf8'))); console.log(compare(a, b)); return; }
+  if (ci > 0) { const files = [process.argv[ci + 1], process.argv[ci + 2]].filter(f => f && !f.startsWith('--')).map(f => JSON.parse(fs.readFileSync(f, 'utf8'))); console.log(files.length > 1 ? compare(files[0], files[1]) : compareNoise(files[0])); return; }
   const quick = has('--quick'), seconds = Math.max(1, +arg('--seconds', quick ? 5 : 20) || 20), warm = Math.max(0, +arg('--warm', quick ? 1 : 2)),
-    humans = list('--humans', quick ? '2,8' : '2,8,16'), soldiers = list('--soldiers', quick ? '8,40' : '8,40,80'), rooms = list('--rooms', quick ? '1,2' : '1,4,8');
-  const run = { machine: await machine(), seconds, warmSeconds: warm, limits: 'raised past any scenario: every client comes from 127.0.0.1', scenarios: [] };
-  console.error(`load: ${humans.length * soldiers.length * rooms.length} scenarios, ${seconds} s each (+${warm} s warm-up), each on a fresh server of its own`);
+    humans = list('--humans', quick ? '2,8' : '2,8,16'), soldiers = list('--soldiers', quick ? '8,40' : '8,40,80'), rooms = list('--rooms', quick ? '1,2' : '1,4,8'), noise = parseNoise(arg('--noise', 'off'));
+  const run = { machine: await machine(), seconds, warmSeconds: warm, limits: 'raised past any scenario: every client comes from 127.0.0.1', noise: noise.name, noiseRates: noise.rates, scenarios: [] };
+  console.error(`load: ${humans.length * soldiers.length * rooms.length * (noise.rates ? 2 : 1)} scenarios${noise.rates ? ' (each quiet, then with ' + noise.name + ' noise, back to back)' : ''}, ${seconds} s each (+${warm} s warm-up), each on a fresh server of its own`);
   for (const r of rooms) for (const s of soldiers) for (const h of humans) {
     const why = skipReason(h, s, r);
-    if (why) { run.scenarios.push({ humans: h, soldiers: s, rooms: r, skipped: why }); console.error(`load: ${h} humans, ${s} soldiers, ${r} rooms: skipped, ${why}`); continue; }
-    try { const res = await scenario({ humans: h, soldiers: s, rooms: r, seconds, warm }); run.scenarios.push(res); console.error(`load: ${h} humans, ${s} soldiers, ${r} rooms: ${res.cpuPercent}% of a core, ${res.rssPeakMb} MB`); }
-    catch (e) { run.scenarios.push({ humans: h, soldiers: s, rooms: r, error: String(e && e.message) }); console.error(`load: ${h} humans, ${s} soldiers, ${r} rooms: FAILED, ${e && e.message}`); }
+    if (why) { run.scenarios.push({ humans: h, soldiers: s, rooms: r, noiseLevel: noise.name, skipped: why }); console.error(`load: ${h} humans, ${s} soldiers, ${r} rooms: skipped, ${why}`); continue; }
+    for (const nz of noise.rates ? [parseNoise('off'), noise] : [noise]) {
+      const tag = `${h} humans, ${s} soldiers, ${r} rooms${nz.rates ? ', ' + nz.name + ' noise' : ''}`;
+      try { const res = await scenario({ humans: h, soldiers: s, rooms: r, seconds, warm, noise: nz }); run.scenarios.push(res); console.error(`load: ${tag}: ${res.cpuPercent}% of a core, ${res.rssPeakMb} MB`); }
+      catch (e) { run.scenarios.push({ humans: h, soldiers: s, rooms: r, noiseLevel: nz.name, error: String(e && e.message) }); console.error(`load: ${tag}: FAILED, ${e && e.message}`); }
+    }
   }
   run.markdown = table(run); console.log(report(run));
   const jf = arg('--json', null); if (jf) fs.writeFileSync(jf, JSON.stringify(run, null, 2));
