@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { applyChange, cleanChange, emptyBoard, openPlace, AREAS, BOARD } from '../src/net/board.js';
+import { applyChange, cleanChange, emptyBoard, openPlace, layOut, AREAS, BOARD, CLOTH } from '../src/net/board.js';
 import { createGameServer } from '../server/app.mjs';
 
 const at = '2026-12-17T20:00:00.000Z', add = (b, text, area = 'todo', id = 'n' + String(b.v).padStart(4, '0')) => { const r = applyChange(b, cleanChange({ op: 'add', text, area, by: 'Noa' }), { id, at }); return r.ok ? b.notes.find(n => n.id === r.id) : r; };
@@ -72,4 +72,33 @@ test('a note names who asked for it and carries a picture the host put in its fo
   assert.equal((await h.post({ op: 'pic', id: made.id, pic: 'title.jpg' })).code, 404, 'not there yet'); fs.mkdirSync(path.join(h.dir, 'pics')); fs.writeFileSync(path.join(h.dir, 'pics', 'title.jpg'), 'jpeg'); fs.writeFileSync(path.join(h.dir, 'board.json.bak'), 'secret');
   assert.equal((await h.post({ op: 'pic', id: made.id, pic: 'title.jpg' })).notes[0].pic, 'title.jpg'); const r = await fetch(base + 'title.jpg'); assert.equal(r.headers.get('content-type'), 'image/jpeg'); assert.equal(await r.text(), 'jpeg');
   for (const p of ['..%2Fboard.json', 'nope.jpg', '%2e%2e/board.json.bak']) assert.equal((await fetch(base + p)).status, 404, p); assert.ok(!('pic' in (await h.post({ op: 'pic', id: made.id, pic: '' })).notes[0]));
+});
+
+const overlap = rs => rs.some((a, i) => rs.some((b, j) => i < j && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h));
+test('anybody adds a column after Done: a name, no two alike, eight at most; a note lives in it, and it is taken away only when it is empty', () => {
+  const b = emptyBoard(), go = (c, id = 'q' + b.v + 'zz') => applyChange(b, cleanChange(c), { id, at });
+  assert.equal(cleanChange({ op: 'lane', name: '  ' }), null); assert.equal(cleanChange({ op: 'lane', name: 'x'.repeat(40) }).name.length, BOARD.lane); assert.equal(cleanChange({ op: 'unlane', id: 'todo' }), null);
+  const l = go({ op: 'lane', name: 'Ideas', by: 'Dan' }); assert.ok(l.ok); assert.deepEqual(b.lanes.map(x => [x.id, x.name, x.by]), [[l.id, 'Ideas', 'Dan']]); assert.equal(go({ op: 'lane', name: 'ideas' }).why, 'same');
+  const n = add(b, 'a sketch', l.id); assert.equal(n.area, l.id); assert.equal(add(b, 'lost', 'lnothere1').why, 'lane'); assert.equal(go({ op: 'move', id: n.id, area: 'lnothere1' }).why, 'lane');
+  assert.equal(go({ op: 'unlane', id: l.id }).why, 'busy'); assert.ok(go({ op: 'away', id: n.id }).ok); assert.ok(go({ op: 'unlane', id: l.id }).ok); assert.equal(b.lanes.length, 0); assert.equal(go({ op: 'unlane', id: l.id }).why, 'gone');
+  assert.ok(go({ op: 'back', id: n.id }).ok); assert.equal(b.notes[0].area, 'draft', 'a note whose column has gone comes back in Drafts');
+  for (let i = 0; i < BOARD.lanes; i++) assert.ok(go({ op: 'lane', name: 'c' + i }).ok); assert.equal(go({ op: 'lane', name: 'one more' }).why, 'lanes'); assert.equal(b.lanes.length, 8);
+});
+
+test('a column grows downward with no end: a place past the foot is kept, every note added finds a free one, and none is drawn on another', () => {
+  assert.equal(cleanChange({ op: 'move', id: 'abcd', area: 'todo', x: 0, y: 3.5 }).y, 3.5); assert.equal(cleanChange({ op: 'add', text: 'x', area: 'todo', x: 0, y: 1e9 }).y, CLOTH.ymax);
+  const b = emptyBoard(); for (let i = 0; i < BOARD.notes; i++) add(b, 'n' + i); assert.ok(Math.max(...b.notes.map(n => n.y)) > 1); assert.equal(new Set(b.notes.map(n => n.x + ' ' + n.y)).size, BOARD.notes); assert.ok(!overlap([...layOut(b.notes).values()]));
+  // notes put on top of each other by hand, and ones with pictures twice as wide, still each get their own room
+  const c = emptyBoard(); for (let i = 0; i < 6; i++) add(c, 'here', 'done'); c.notes.forEach((n, i) => { n.x = 0.5; n.y = 0; if (i % 2) n.pic = 'p.jpg'; }); const r = [...layOut(c.notes).values()]; assert.ok(!overlap(r)); assert.equal(r.filter(x => x.w === CLOTH.bigW).length, 3);
+  const [x, y] = openPlace(c.notes, 'done', true); assert.equal(x, 0); assert.ok(!overlap([...r, { x: 0, y: y * CLOTH.yh, w: CLOTH.bigW, h: CLOTH.bigH }]));
+});
+
+test('a page from before the added columns is never sent one, nor a note in one, and sees a note past the foot at the foot; the columns are kept across a restart', async () => {
+  const h = await host(); after(() => { h.app.close(); fs.rmSync(h.dir, { recursive: true, force: true }); });
+  const l = await h.post({ op: 'lane', name: 'Ideas', by: 'Dan' }); assert.equal(l.code, 200); assert.ok(!('lanes' in l), 'the answer to an old page'); assert.equal((await h.post({ op: 'add', text: 'x', area: 'lnope1234' })).code, 409);
+  await h.post({ op: 'add', text: 'in ideas', area: l.id }); await h.post({ op: 'add', text: 'far down', area: 'todo', x: 0, y: 4 }); await h.post({ op: 'add', text: 'a draft', area: 'draft' });
+  const old = await h.get(), four = await h.get('?a=4'), now = await h.get('?a=5'); assert.deepEqual(old.notes.map(n => n.text), ['far down']); assert.equal(old.notes[0].y, 1); assert.ok(!('lanes' in old));
+  assert.deepEqual(four.notes.map(n => n.text), ['far down', 'a draft']); assert.deepEqual(now.notes.map(n => [n.text, n.y]), [['in ideas', 0], ['far down', 4], ['a draft', 0]]); assert.deepEqual(now.lanes.map(x => x.name), ['Ideas']);
+  await h.app.close(); const again = await host({ dir: h.dir }); after(() => again.app.close()); assert.deepEqual((await again.get('?a=5')).lanes.map(x => [x.id, x.name]), [[l.id, 'Ideas']]);
+  assert.equal((await again.post({ op: 'unlane', id: l.id })).code, 409, 'not while a note is in it');
 });

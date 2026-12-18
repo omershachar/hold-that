@@ -23,7 +23,7 @@ import { PROTOCOL } from '../src/net/protocol.js';
 import { cleanReport, MAX_REPORT } from '../src/net/report.js';
 import { keepReport, INBOX_MB } from './inbox.mjs';
 import { createBoard } from './board.mjs';
-import { cleanChange, isPic } from '../src/net/board.js';
+import { AREAS, cleanChange, isPic } from '../src/net/board.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
@@ -166,8 +166,9 @@ export function createGameServer({
   // the board: GET gives all of it (nothing new: 204 to ?v=<the one you have>), POST makes one change (src/net/board.js) and gives it back. Only the game's own page may write from a browser: no other origin is allowed here,
   // and a change must say it is JSON, which another page cannot send without asking first
   function boardApi(req, res, url, ip) {
-    // (a page from before the Drafts column would break on a note there: it is shown them only when it says it knows four areas, ?a=4)
-    const see = o => url.searchParams.get('a') === '4' || !Array.isArray(o.notes) ? o : { ...o, notes: o.notes.filter(n => n.area !== 'draft') };
+    // a page from before the Drafts column would break on a note there: it is shown them only when it says it knows four areas, ?a=4. One from before the added columns (?a=5) and the cloth is never sent
+    // a column, nor a note in one, and a note further down than its column was then (y past 1) is shown at the foot of it
+    const knows = +url.searchParams.get('a') || 0, see = o => { if (knows >= 5 || !Array.isArray(o.notes)) return o; const { lanes, ...rest } = o; return { ...rest, notes: o.notes.filter(n => AREAS.includes(n.area) && (knows >= 4 || n.area !== 'draft')).map(n => n.y > 1 ? { ...n, y: 1 } : n) }; };
     const json = (code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', ...SECURITY }); res.end(JSON.stringify(o)); };
     if (req.method === 'GET') { if (url.searchParams.get('v') === String(notes.shown().v)) { res.writeHead(204, { 'cache-control': 'no-store' }); res.end(); return; } json(200, see(notes.shown())); return; }
     if (req.method !== 'POST') return json(405, { error: 'GET the board or POST a change' }); if (!/^application\/json\b/.test(req.headers['content-type'] || '')) return json(415, { error: 'send JSON' });
