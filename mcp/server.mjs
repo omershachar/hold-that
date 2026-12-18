@@ -49,7 +49,7 @@ Time: in your own battle (battle_start) the world only moves when you act; each 
 
 const json = v => ({ content: [{ type: 'text', text: typeof v === 'string' ? v : JSON.stringify(v) }] });
 const fail = msg => ({ content: [{ type: 'text', text: JSON.stringify({ error: msg }) }], isError: true });
-const BATTLES = { training: 'train', '1': 0, '2': 1, '3': 2, versus: 'versus', duel: 'duel', tdm: 'tdm', ctf: 'ctf', survival: 'survival' };
+const BATTLES = { training: 'train', '1': 0, '2': 1, '3': 2, versus: 'versus', duel: 'duel', tdm: 'tdm', ctf: 'ctf', comet: 'comet', survival: 'survival' };
 const DIFFS = { recruit: 0, launchie: 0, soldier: 1, commander: 2 }; // `launchie` is the old word for `recruit`, kept so an agent written against it still plays
 
 // a flick of the mouse lands near the target, not on it: about half a degree of error, like a good human
@@ -75,7 +75,7 @@ export function buildServer() {
   });
 
   tool('battle_start', 'Start your own battle in-process. battle: training (no enemy, five flying target balls; go through the far gate to finish), 1 (Standard Army), 2 (They Were Here First: the enemy owns the stars), 3 (Two Armies: eighty against forty), or an arena mode: duel (1v1, first to 5), tdm (6v6, first to 30), ctf (6v6 capture the flag, 3 captures), survival (Dead Orbit: waves of Drifters). side picks your team in an arena (survival side 1 = the Drift).', {
-    battle: z.enum(['training', '1', '2', '3', 'duel', 'tdm', 'ctf', 'survival']).default('1'), difficulty: z.enum(['recruit', 'soldier', 'commander', 'launchie']).default('soldier'),
+    battle: z.enum(['training', '1', '2', '3', 'duel', 'tdm', 'ctf', 'comet', 'survival']).default('1'), difficulty: z.enum(['recruit', 'soldier', 'commander', 'launchie']).default('soldier'),
     side: z.number().int().min(0).max(1).default(0).describe('arena modes: which team you play'),
     seed: z.number().int().optional().describe('same seed, same battle: for reproducible runs'),
     reaction_time: z.number().min(0).max(2).default(0.25).describe('seconds of battle time each action costs'),
@@ -96,7 +96,7 @@ export function buildServer() {
 
   tool('server_join', 'Take a seat in a multiplayer room on a Hold That server, in real time. Give room to join a code (server_rooms lists them), or omit it to create a room (you are then the host and call server_start).', {
     url: z.string().url().describe('the game server, e.g. http://localhost:8790'), room: z.string().regex(/^[A-Za-z]{4}$/).optional(),
-    create_battle: z.enum(['versus', '1', '2', '3', 'duel', 'tdm', 'ctf', 'survival']).default('versus').describe('when you create the room: versus, 1, 2, 3, or an arena battle: duel, tdm, ctf, survival'),
+    create_battle: z.enum(['versus', '1', '2', '3', 'duel', 'tdm', 'ctf', 'comet', 'survival']).default('versus').describe('when you create the room: versus, 1, 2, 3, or an arena battle: duel, tdm, ctf, comet, survival'),
     map: z.enum(Object.keys(MAPS)).optional().describe('when you create the room: the room (as in battle_start)'), side: z.union([z.literal(0), z.literal(1)]).optional().describe('versus only: 0 Kestrel, 1 Condor'),
     name: z.string().max(20).default('Agent'),
   }, async ({ url, room, create_battle, map, side, name }) => {

@@ -58,6 +58,7 @@ export const WORDS = {
       duel: a => `One against one. First to ${a.scoreTo ?? 5}.`,
       tdm: a => `${aSide(a)}. First to ${a.scoreTo ?? 30} freezes.`,
       ctf: a => `${aSide(a)}. Bring their flag home.`,
+      comet: a => `${aSide(a)}. Throw the comet through their rings.`,
       survival: a => `${a.ours ?? 4} hold the fort. ${a.waves ?? 10} waves.`,
       hull: a => `${aSide(a)} on a ship, with a machine gun.`,
       command: a => `Your ${a.ours ?? 40} and targets that never fight. Practise your orders.`,
@@ -72,6 +73,7 @@ export const WORDS = {
       duel: a => `${sidesLine(a)}. First to ${a.scoreTo ?? 5}. ${a.bots ?? 'Even'} bots.`,
       tdm: a => `${sidesLine(a)}. First to ${a.scoreTo ?? 30} freezes. ${a.bots ?? 'Even'} bots.`,
       ctf: a => `${sidesLine(a)}. Bring their flag home ${times(a.scoreTo ?? 3)}. ${a.bots ?? 'Even'} bots.`,
+      comet: a => `${sidesLine(a)}. First to ${a.scoreTo ?? 100} points: ${a.ring ?? 10} a ring, ${a.fly ?? 30} the firefly. ${a.bots ?? 'Even'} bots.`,
       survival: a => a.side === 1 ? `You are the Drift. Claws, no gun, and you come back. ${a.bots ?? 'Even'} bots.`
         : `${(a.ours ?? 4) > 1 ? `You and ${botsLine((a.ours ?? 4) - 1)}` : 'You alone'} against ${a.waves ?? 10} waves. ${a.bots ?? 'Even'} bots.`,
       hull: a => `${sidesLine(a)} on a ship. First to ${a.scoreTo ?? 30} freezes. ${a.bots ?? 'Even'} bots.`,
@@ -170,6 +172,9 @@ export const WORDS = {
       ctf: { key: 'Throw the flag to a teammate further down the room (the blade key while carrying). Touch your own dropped flag to send it home.',
         pad: () => `Throw the flag to a teammate further down the room (${padName('blade')} while carrying). Touch your own dropped flag to send it home.`,
         touch: 'Throw the flag to a teammate further down the room (hold the Flag button while carrying). Touch your own dropped flag to send it home.' },
+      comet: { key: () => `Touch the comet to take it. ${FIXED.fire} or ${FIXED.blade} throws it: from in front of their ring, close, and aim through the middle. A frozen carrier lets it go.`,
+        pad: () => `Touch the comet to take it. ${padName('fire')} or ${padName('blade')} throws it: from in front of their ring, close, and aim through the middle. A frozen carrier lets it go.`,
+        touch: 'Touch the comet to take it. Fire throws it: from in front of their ring, close, and aim through the middle. A frozen carrier lets it go.' },
       survival: { key: () => `A head or torso hit shatters a Drifter. Brutes take two. Hold ${key('grab')} next to a frozen teammate for a second and a half to thaw them; everyone thaws between waves.`,
         pad: () => `A head or torso hit shatters a Drifter. Brutes take two. Hold ${padName('grab')} next to a frozen teammate for a second and a half to thaw them; everyone thaws between waves.`,
         touch: () => `A head or torso hit shatters a Drifter. Brutes take two. Hold ${touchName('grab')} next to a frozen teammate for a second and a half to thaw them; everyone thaws between waves.` },
@@ -303,6 +308,18 @@ export const WORDS = {
     // who your orders go to, and the keys that pick (a: n, a squad's number, or 0 for all of them)
     ordersTo: a => `Orders to ${a.n ? `squad ${a.n}` : 'all squads'} · ${key('squad1')}–${key('squad5')} pick · ${key('squadAll')} all`,
     flagTaken: { key: () => `Their flag · hold ${FIXED.blade} throws`, pad: () => `Their flag · hold ${padName('blade')} throws`, touch: 'Their flag · hold Flag throws' },
+    // Comet (MODES.comet): what the objective box says, the line when you take the comet, and the log's lines. a: us, them (points), to (the score that wins), who (a name, or 'you'), you (it was you), n (points), a and b (the score, yours first)
+    comet: {
+      t: a => `Comet ${a.us ?? 0} – ${a.them ?? 0} · to ${a.to ?? 100}`,
+      carry: a => a.who === 'you' ? 'You have the comet · throw it through their ring' : a.who ? `${a.ours ? 'Ours' : 'Theirs'}: ${a.who} has the comet` : a.wait ? 'The comet is back in the middle' : 'The comet is loose',
+      fly: 'The firefly is out',
+      taken: { key: () => `The comet · ${FIXED.fire} throws`, pad: () => `The comet · ${padName('fire')} throws`, touch: 'The comet · Fire throws' },
+      goal: a => `${a.you ? 'You score' : `${a.who ?? 'Someone'} scores`} through a ring: ${a.n ?? 10}. ${a.a ?? 0} to ${a.b ?? 0}`,
+      caught: a => `${a.you ? 'You' : a.who ?? 'Someone'} caught the firefly: ${a.n ?? 30}. ${a.a ?? 0} to ${a.b ?? 0}`,
+      flyUp: 'The firefly is out. Touch it for thirty.',
+      ball: 'The comet', rings: 'Their rings', ownRings: 'Our rings', firefly: 'The firefly',
+      hand: 'Comet in hand', btn: 'Comet', btnSub: 'tap: throw', end: 'Goals', endFly: 'Points',
+    },
     holdFort: { key: () => `Hold the fort · ${key('grab')} thaws a friend`, pad: () => `Hold the fort · ${padName('grab')} thaws a friend`, touch: () => `Hold the fort · ${touchName('grab')} thaws a friend` },
     // the keyboard's is in small letters, whatever the key
     catchHint: { key: () => ` · ${key('grab').toLowerCase()} catch`, pad: () => ` · ${padName('grab')} catch`, touch: () => ` · ${touchName('grab')} catch` },

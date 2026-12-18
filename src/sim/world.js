@@ -28,6 +28,7 @@ import { looseStep } from './loose.js';
 import { makeGuns, gunSeat, gunCheck, gunsStep, dismount, gunInReach } from './mg.js';
 import { fireLine, releaseLine, ropeOn, linesStep, canLine } from './line.js';
 import { rollPress, landing } from './gravity.js';
+import { cometHash } from './comet.js';
 import { setupArena, arenaStep, arenaCheckWin, wakeForPilot, throwFlag, placeTargets, targetsStep } from './modes.js';
 import { startAct, windupsStep, ACT_NAMES } from './windup.js';
 import { sanitizeSbx, applySandbox, sandboxStep } from './sandbox.js';
@@ -468,6 +469,7 @@ function applyCommand(s, c, dt, p) {
   s.wasGuard = gk;
   ammoStep(s, c.reload && !s.zombie, dt);
   if (s.guard) c.fire = c.slash = c.throw = false; // the blade is busy
+  if (s.carry && s.carry.ball && (c.slash || c.fire)) { c.slash = c.fire = false; c.throw = true; } // (Comet's ball has no strike and leaves no hand for a gun: a shot or a cut throws it)
   if (s.zombie || s.hand === 'blade') { if (c.fire) c.slash = true; }
   // weightless and hand over hand along a surface, the hands are busy: no shot until they stop (a hold is one hand, and shoots)
   else if (c.fire && !s.fr.arms && s.hand && W.hands && !W.gravity && s.crawl && s.contact) { if (W.time - s.busyT >= CRAWL.dry) { s.busyT = W.time; emit('busy', { id: s.id }); } }
@@ -691,6 +693,7 @@ export function stateHash(w) {
   for (const s of w.soldiers) if (s.kit) { mix(s.id + 1); for (const k of s.kit) mix(SLOTS.indexOf(k)); mix(s.grenades); }
   // magazines (ammo.js): every one a suit has and what is in it, and a change under way; only in a world made with them
   if (w.ammo != null) for (const s of w.soldiers) if (s.am) { mix(s.rl); if (s.rlD) mix(-3); for (const k of AMMO_KINDS) { const A = s.am[k]; if (A) { if (A.no) mix(-2); mix(A.in + 1); mix(A.sp.length); for (const n of A.sp) mix(n); } } }
+  if (w.ball) cometHash(w, mix); // (Comet's ball and firefly: only a world that has them)
   mix(w.time); if (w.swing) mix(1); if (w.gravity) mix(w.gravity); if (w.sword) mix(w.sword); // (folded in only where there is some: a world without gravity hashes as it always did)
   return h.toString(16).padStart(8, '0');
 }
