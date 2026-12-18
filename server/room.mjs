@@ -1,0 +1,223 @@
+// One room, with no socket in it: who sits where, the soldiers it will hold, its world and the clock that steps it, and what each person in it is told.
+// Everything that goes out goes through `io` (the caller's own, server/rooms.mjs's: a socket for each client; a test's: a list):
+//   io.send(client, msg)    a message, an object or the JSON of one, to a client
+//   io.log(kind, fields)    a line for the host's log
+//   io.S                    the counters the status page reads (battlesStarted, battlesFinished, steps, roomCrashes)
+//   io.refusal(ip, r, n, skip)  why a room of n soldiers may not be, in words for a player, or null: the server's budget, which counts every room
+//   io.close(r, msg)        a room that is no more: the caller forgets it, then dismiss() lets its people go
+//   io.hangup(client)       a connection that cannot be written to is closed
+// A client here is { id, name, token, ip, room, watching, ws }; `ws` is only a flag that the person is connected, and the room never reads or writes it.
+import crypto from 'node:crypto';
+import { createWorld, GAME_MIND, setCommand, step, drainEvents, setPilotConnected, addPilot, outcome, emptyCommand, MODES, STEP, standStill } from '../src/sim/index.js';
+import { SNAP_EVERY, ROOM_WATCH_LIMIT, encodeSnapshot, encodeOrders, worldConfig } from '../src/net/protocol.js';
+import { cleanRoomConfig, worldOptions, validBattle, twoSided, sideLimit } from '../src/net/config.js';
+
+export const IDLE_CMD_MS = 750;     // a seat that sends nothing this long stops moving (its last command is not repeated forever)
+export const STILL_COOLDOWN_MS = 400;  // between two stops of a battle, since everybody hears and reads of each
+// what a watcher hears: a log line meant for nobody in particular, and no denial or order, which belong to a pilot and a side
+const forNoSide = e => e.type === 'log' ? e.side == null && e.pilot == null : e.type !== 'deny' && e.type !== 'order';
+
+// a room as a lobby, from what its host asked for (net/config.js cleans it)
+export const makeRoom = (code, m, c) => ({ code, config: cleanRoomConfig(m), public: m.public !== false, state: 'lobby', host: c, players: [], watchers: new Set(), world: null, pending: [], emptySince: null, ip: c.ip, activeAt: Date.now() });
+
+export const summary = r => ({ code: r.code, battle: r.config.battle, diff: r.config.diff, state: r.state, players: r.players.length, watchers: r.watchers.size, host: r.host ? r.host.name : '' });
+export function roomMsg(r) {
+  return { t: 'room', code: r.code, state: r.state, config: r.config, host: r.host ? r.host.id : null, watchers: r.watchers.size, can: ['still'],
+    players: r.players.map(p => ({ id: p.client.id, name: p.name, side: p.side, connected: !!present(r, p), pilot: p.pilot })) };
+}
+// a started room keeps a seat for a rejoin, but a player who left is not in it any more
+export const present = (r, p) => p.client.ws && p.client.room === r && !p.client.watching;
+export const broadcast = (io, r, msg) => { const m = JSON.stringify(msg); for (const p of r.players) if (present(r, p)) io.send(p.client, m); for (const c of r.watchers) io.send(c, m); };
+export const sideCount = (r, side) => r.players.filter(p => p.side === side).length;
+
+// The soldiers budget. A world is counted by its soldiers; a lobby, which has none yet, by what start() will make of it: the battle's own number
+// (made once for each battle, then kept) moved to the sizes asked for and to the people who will sit in it. A battle that is over holds nothing
+const baseOf = (b, kept = baseOf.kept ??= new Map()) => { if (!kept.has(b)) kept.set(b, createWorld({ battle: b, pilots: 0, mind: GAME_MIND, seed: 1 }).soldiers.length); return kept.get(b); };
+export function planned(r) {
+  const b = r.config.battle, def = MODES[b], asked = r.config.team || [], want = (side, d) => Math.max(asked[side] ?? d, sideCount(r, side));
+  if (def) return def.arena === 'survival' ? baseOf(b) - def.team + want(0, def.team) : baseOf(b) - 2 * def.team + want(0, def.team) + want(1, def.team);
+  return b === 'versus' ? want(0, 40) + want(1, 40) : baseOf(b) - 40 + want(0, 40);
+}
+export const soldiersOf = r => r.state === 'over' ? 0 : r.world ? r.world.soldiers.length : planned(r);
+
+// `holdMs`: a lobby seat whose connection dropped is kept this long for the same token; a leave frees it at once
+export function leave(io, c, why = 'left', holdMs = 0) {
+  const r = c.room; if (!r) return; c.room = null;
+  if (c.watching) { c.watching = false; r.watchers.delete(c); io.log('room', { code: r.code, ev: why, watchers: r.watchers.size }); if (r.state !== 'over') broadcast(io, r, roomMsg(r)); return; }
+  const p = r.players.find(x => x.client === c); if (!p) return;
+  if (r.state === 'lobby') { if (why === 'disconnected' && holdMs > 0) p.holdUntil = Date.now() + holdMs; else r.players.splice(r.players.indexOf(p), 1); } // a dropped connection keeps its seat for a few seconds; a leave frees it at once
+  else if (r.world && p.pilot != null) setPilotConnected(r.world, p.pilot, false); // the soldier fights on as AI; the seat is kept for a rejoin
+  if (r.host === c && r.world && r.world.still) still(r, false); // nobody is left standing by a host who has gone: the next one may have no watch to let them go with
+  if (r.host === c) r.host = r.players.find(x => x.client !== c && present(r, x))?.client || null;
+  if (!r.players.some(x => present(r, x))) r.emptySince = Date.now();
+  if (r.state === 'lobby' && !r.players.length) io.close(r, 'Everyone left, so the room has closed.');
+  io.log('room', { code: r.code, ev: why, players: r.players.length });
+  if (r.state !== 'over') broadcast(io, r, roomMsg(r)); // end() said so already, and a player back on the lobby list has not left as far as we know
+}
+
+// a room goes, and anyone still watching it is told. Nobody else is in it by now
+export function dismiss(io, r, msg) {
+  for (const c of r.watchers) { c.room = null; c.watching = false; io.send(c, { t: 'gone', msg }); }
+  r.watchers.clear();
+  for (const p of r.players) if (p.client.room === r) p.client.room = null; // an over room's players kept it, and its world, alive for as long as they stayed connected
+}
+
+// a lobby seat held for a player whose connection dropped is let go once its time is up; true when that left the room empty and it closed
+export function releaseHeld(io, r, wall) {
+  const gone = r.players.filter(p => p.holdUntil && wall > p.holdUntil && !present(r, p));
+  if (!gone.length) return false;
+  for (const p of gone) r.players.splice(r.players.indexOf(p), 1); io.log('room', { code: r.code, ev: 'hold-ended', players: r.players.length });
+  if (!r.players.length) { io.close(r, 'Everyone left, so the room has closed.'); return true; }
+  broadcast(io, r, roomMsg(r)); return false;
+}
+
+function seat(r, p) {
+  const pilot = addPilot(r.world, p.side); if (!pilot) return false;
+  p.pilot = pilot.id; return true;
+}
+
+// a person sits in a room: a rejoin takes the seat back, a newcomer the smaller side. An error goes to the client and the room is as it was
+export function join(io, r, c) {
+  let p = r.players.find(x => x.client.token === c.token), fresh = false;
+  if (p) {
+    // a rejoin: same token, same seat. The old connection may still be open (a drop the server has not noticed, a duplicated
+    // tab): it loses the seat, and the host with it, or its close later finds no seat and the room is left with a host that is gone
+    const old = p.client; p.client = c; p.name = c.name; p.holdUntil = null;
+    if (old !== c) { if (r.host === old) r.host = c; if (old.room === r) { old.room = null; io.send(old, { t: 'gone', msg: 'You joined this room from somewhere else.' }); } }
+  } else {
+    // two-sided rooms fill the smaller side; Dead Orbit puts newcomers with the survivors (switch to join the Drift)
+    const b = r.config.battle, side = twoSided(b) && b !== 'survival' && sideCount(r, 1) < sideCount(r, 0) ? 1 : 0;
+    const other = twoSided(b) && sideCount(r, side) >= sideLimit(b) ? 1 - side : side;
+    if (sideCount(r, other) >= sideLimit(b)) return io.send(c, { t: 'error', msg: 'That room is full.' });
+    p = { client: c, name: c.name, side: other, pilot: null, lastCmd: 0, idled: true }; r.players.push(p); fresh = true;
+  }
+  // a late joiner with no soldier left to take is not let in at all: a player with no seat would still count as in the room and keep it open
+  if (r.state === 'live' && p.pilot == null && !seat(r, p)) { if (fresh) r.players.splice(r.players.indexOf(p), 1); return io.send(c, { t: 'error', msg: 'Nobody left on that side to fly.' }); }
+  // a player back from a drop whose soldier another player now flies, with no other free, waits outside: the seat stays theirs for later
+  if (r.state === 'live') { setPilotConnected(r.world, p.pilot, true); if (!r.world.pilots[p.pilot].connected) return io.send(c, { t: 'error', msg: 'Nobody left on that side to fly.' }); }
+  c.room = r; r.emptySince = null; if (fresh) r.activeAt = Date.now(); // (a held seat taken back is no new join: a drop and a return must not keep an idle lobby open)
+  if (!r.host || !r.host.ws) r.host = c;
+  io.log('room', { code: r.code, ev: 'join', name: c.name, battle: r.config.battle, players: r.players.length });
+  if (r.state === 'live') {
+    if (r.world.still && r.host !== c) still(r, false); // somebody else is here now, so everyone goes on
+    io.send(c, { t: 'start', config: worldConfig(r.world), pilot: p.pilot, side: p.side, late: true, snap: ownOrders(r.world, p, encodeSnapshot(r.world)) });
+  }
+  broadcast(io, r, roomMsg(r));
+}
+
+// no seat and no pilot: the room's updates and snapshots, and nothing they do reaches the world. They count for nothing: not for a room being lived in, not as host
+export function watch(io, r, c) {
+  c.room = r; c.watching = true; r.watchers.add(c);
+  if (r.state === 'live') io.send(c, { t: 'start', config: worldConfig(r.world), pilot: null, side: null, watch: true, late: true, snap: encodeSnapshot(r.world) });
+  io.log('room', { code: r.code, ev: 'watch', watchers: r.watchers.size });
+  broadcast(io, r, roomMsg(r));
+}
+export const watchersFull = r => r.watchers.size >= ROOM_WATCH_LIMIT;
+
+// a person in a lobby changes side
+export function chooseSide(io, c, m) {
+  const r = c.room; if (!r || r.state !== 'lobby' || !twoSided(r.config.battle)) return;
+  const p = r.players.find(x => x.client === c), side = m.side === 1 ? 1 : 0;
+  if (p.side !== side && sideCount(r, side) < sideLimit(r.config.battle)) { p.side = side; broadcast(io, r, roomMsg(r)); }
+}
+
+// the host changes the battle or its difficulty
+export function configure(io, c, m) {
+  const r = c.room; if (!r || r.state !== 'lobby' || r.host !== c) return;
+  // a battle the players in the room do not fit is refused: a drill puts everyone on one side, a duel takes two
+  const fits = b => twoSided(b) ? (b !== 'duel' || r.players.length <= 2) : r.players.length <= sideLimit(b);
+  if (validBattle(m.battle) && fits(m.battle)) { const was = r.config.battle; r.config.battle = m.battle; const why = io.refusal(r.ip, r, planned(r)); if (why) { r.config.battle = was; io.send(c, { t: 'error', msg: why }); } } if ([0, 1, 2].includes(m.diff)) r.config.diff = m.diff;
+  if (!twoSided(r.config.battle)) for (const p of r.players) p.side = 0;
+  else if (r.config.battle === 'duel') r.players.forEach((p, i) => { p.side = i % 2; });
+  broadcast(io, r, roomMsg(r));
+}
+
+export function start(io, r, host) {
+  // seed from the OS: two rooms playing the same drill must not play out identically. An arena grows its teams to
+  // fit everyone in the room (bots fill the rest); the Drift's pool is fixed, so only the survivors count there
+  const def = MODES[r.config.battle];
+  const asked = r.config.team || [], want = (side, d) => Math.max(asked[side] ?? d, sideCount(r, side));
+  const team = def ? (def.arena === 'survival' ? [want(0, def.team), def.team] : [want(0, def.team), want(1, def.team)]) : r.config.team ? [want(0, 40), want(1, 40)] : undefined;
+  const world = createWorld({ ...worldOptions(r.config), pilots: 0, mind: GAME_MIND, seed: crypto.randomBytes(4).readUInt32LE(0), team });
+  const why = io.refusal(r.ip, r, world.soldiers.length); if (why) { if (host) io.send(host, { t: 'error', msg: why }); return; } // (the lobby stays as it was)
+  r.world = world;
+  for (const p of r.players) { seat(r, p); p.holdUntil = null; if (p.pilot != null && !present(r, p)) setPilotConnected(r.world, p.pilot, false); } // a seat still held fights on as AI until its player is back
+  drainEvents(r.world);
+  r.state = 'live'; r.t0 = performance.now(); r.ticks = 0; io.S.battlesStarted++;
+  const snap = encodeSnapshot(r.world); // so a client's mirror has every seat before the first tick arrives
+  for (const p of r.players) if (p.client.ws) io.send(p.client, { t: 'start', config: worldConfig(r.world), pilot: p.pilot, side: p.side, snap: ownOrders(r.world, p, snap) });
+  for (const c of r.watchers) io.send(c, { t: 'start', config: worldConfig(r.world), pilot: null, side: null, watch: true, snap });
+  broadcast(io, r, roomMsg(r));
+  io.log('room', { code: r.code, ev: 'start', battle: r.config.battle, players: r.players.length });
+}
+
+// everyone but the players stops, or goes on (stop.js), and everybody in the room hears it and reads who did it
+function still(r, on, who = '') {
+  standStill(r.world, on); r.stillAt = performance.now();
+  r.pending.push({ type: 'sbx', t: r.world.time, pilot: -1, op: 'still', ok: true, on }, { type: 'log', t: r.world.time, text: who ? `${who} ${on ? 'stopped everyone' : 'let everyone go'}` : 'Everyone goes on', cls: 'gold', side: null, pilot: null });
+}
+// the host's stop or go-on message
+export function askStill(c, m) {
+  // (never with another person in the battle: nobody stops a friend's fight. The client offers it by the same rule, main.js hosting)
+  const r = c.room; if (!r || r.state !== 'live' || r.host !== c || (m.on && r.players.some(p => p.client !== c && present(r, p))) || typeof m.on !== 'boolean' || m.on === !!r.world.still) return;
+  if (performance.now() - (r.stillAt ?? -1e9) < STILL_COOLDOWN_MS) return; still(r, m.on, c.name);
+}
+
+// a player's command for its soldier
+export function command(c, m) {
+  const r = c.room; if (!r || r.state !== 'live') return;
+  const p = r.players.find(x => x.client === c); if (!p || p.pilot == null) return;
+  setCommand(r.world, p.pilot, m.c); p.lastCmd = performance.now(); p.idled = false;
+}
+
+export function tick(io, r, now) {
+  if (r.emptySince) { r.t0 = now - r.ticks * STEP * 1000; return; } // nobody here: no steps, and the clock waits with them, so a rejoin brings no catch-up
+  const w = r.world; const due = Math.floor((now - r.t0) / 1000 / STEP);
+  let n = 0;
+  while (r.ticks < due && n < 6) {
+    for (const p of r.players) if (p.pilot != null && p.client.ws && now - p.lastCmd > IDLE_CMD_MS && !p.idled) { const q = w.pilots[p.pilot].cmd.q; const c = emptyCommand(); c.q = q; setCommand(w, p.pilot, c); p.idled = true; }
+    step(w); r.ticks++; n++; io.S.steps++;
+    r.pending.push(...drainEvents(w));
+    if (r.ticks % SNAP_EVERY === 0) snapshot(io, r);
+    if (w.result && r.state === 'live') { snapshot(io, r); end(io, r); return; }
+  }
+  if (r.ticks < due - 30) r.t0 = now - r.ticks * STEP * 1000; // fell far behind (a stalled process): skip ahead rather than fast-forward
+}
+
+// the orders of a player's own side go with his snapshot and nobody else's: what the enemy was told is not his to see (the watcher's has none)
+const ownOrders = (w, p, snap) => ({ ...snap, orders: encodeOrders(w, p.side) });
+// what the room says to each of its people now: the world once for everyone, and each one's own events and orders on the end of it
+export function snapshot(io, r) {
+  const base = encodeSnapshot(r.world), ev = r.pending; r.pending = [];
+  // the world is written out once for the room, not once a player: only the events differ, and they go on the end of it
+  const head = JSON.stringify({ t: 'snap', ...base }).slice(0, -1), withEv = list => head + ',"ev":' + JSON.stringify(list) + '}';
+  const anyLog = ev.some(e => e.type === 'log' || e.type === 'order' || e.type === 'deny'); let all = null; const ord = [], own = (p, m) => m.slice(0, -1) + (ord[p.side] ??= ',"orders":' + JSON.stringify(encodeOrders(r.world, p.side))) + '}';
+  for (const p of r.players) {
+    if (!present(r, p)) continue;
+    // log lines are private to a side, sometimes to one pilot; an order is its side's, a refusal its pilot's; everything else everyone sees
+    if (!anyLog) { io.send(p.client, own(p, all ??= withEv(ev))); continue; }
+    io.send(p.client, own(p, withEv(ev.filter(e => e.type === 'order' ? e.side === p.side : e.type === 'deny' ? e.pilot === p.pilot : e.type !== 'log' || ((e.side == null || e.side === p.side) && (e.pilot == null || e.pilot === p.pilot))))));
+  }
+  if (r.watchers.size) { const m = withEv(ev.filter(forNoSide)); for (const c of r.watchers) io.send(c, m); }
+}
+
+export function end(io, r, crashed = false) {
+  r.state = 'over'; r.overAt = Date.now(); if (!crashed) io.S.battlesFinished++; // a battle that crashed is counted once, as an error
+  for (const p of r.players) if (present(r, p)) io.send(p.client, { t: 'end', result: r.world.result, outcome: outcome(r.world, p.side), stats: p.pilot != null ? r.world.pilots[p.pilot].stats : null });
+  for (const c of r.watchers) io.send(c, { t: 'end', result: r.world.result, outcome: null, stats: null });
+  broadcast(io, r, roomMsg(r));
+  io.log('room', { code: r.code, ev: 'end', how: r.world.result.how, winner: r.world.result.winner });
+}
+
+// a sim bug: the battle ends as a draw the way any battle ends, since a client leaves its battle on the end event in a
+// snapshot. A world too broken to send gets the sockets closed, which a client treats as a lost connection
+export function crash(io, r, e) {
+  io.S.roomCrashes++; io.log('error', { where: 'room ' + r.code, msg: String(e && e.stack || e) });
+  broadcast(io, r, { t: 'error', msg: 'The room hit an error and closed.' });
+  r.state = 'over'; r.overAt = Date.now();
+  try {
+    r.world.result = { winner: -1, how: 'error', by: -1, time: r.world.time };
+    r.pending = [{ type: 'end', t: r.world.time, ...r.world.result }];
+    snapshot(io, r); end(io, r, true);
+  } catch { for (const p of r.players) if (present(r, p)) io.hangup(p.client); for (const c of r.watchers) io.hangup(c); }
+}
