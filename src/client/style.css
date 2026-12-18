@@ -282,6 +282,7 @@ body.touch .field:not(.code){font-size:var(--fs-d2)} /* under 16px, iOS zooms th
 #title .menu-item{position:relative;font-family:var(--display);font-weight:700;font-size:clamp(22px,5vh,34px)/* off-scale: fluid */;line-height:1.1;letter-spacing:var(--ls-2);text-transform:uppercase;text-align:left;color:var(--text);padding:clamp(2px,.7vh,6px) var(--sp-4) clamp(2px,.7vh,6px) 14px;border-left:3px solid transparent;text-shadow:inherit;transition:transform .12s ease-out,color .12s,border-color .12s}
 #title .menu-item.play{font-weight:900;font-size:clamp(46px,12.5vh,92px)/* off-scale: fluid */;line-height:.92;letter-spacing:.03em/* off-scale: .03em */;color:var(--ice-hi);border-left-width:5px;padding-left:var(--sp-3)}
 #title .menu-item.sub{font-size:clamp(17px,3.6vh,22px)/* off-scale: fluid */;color:var(--text);margin-left:var(--sp-4)}
+#title .menu-item.sub .sub-line{display:block;font-family:var(--body,inherit);font-weight:400;font-size:.62em;letter-spacing:0;text-transform:none;opacity:.7;margin-top:2px}
 #title .menu-item.apart{margin-top:clamp(8px,3vh,26px)}
 /* the lit item: an accent bar on its left and a small shift. The mouse lights what it is over (main.js moves the focus), so one item is lit at a time */
 #title .menu-item:focus,#title .menu-item:hover{outline:none;color:var(--freeze);border-left-color:var(--ours);transform:translateX(6px)}
