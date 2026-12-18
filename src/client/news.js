@@ -7,7 +7,7 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
-  { v: '0.0.0-sandbox2', date: '2026-12-18', items: [
+  { v: '0.65.0', date: '2026-12-18', items: [
     'The Sandbox has six more switches on its top strip, each one picture, each off until you touch it: Shift for grab and use, free hands as weapon 0, ropes on the mouse, one rope held on the wheel, mines on one key, and the brace (hold Shift in free flight to bring your other hand to a rifle or both hands to a blade). The first time you switch one on, the key it changes pulses.',
     'The first thing to try is easier to see, the keys that matter in a fight are drawn bolder than the ones you never need mid-fight, and a switch of key setup glides slower.',
   ] },
