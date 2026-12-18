@@ -7,6 +7,10 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.57.1', date: '2026-12-18', items: [
+    'The command system\'s page on the title is spelled as its author spells his name: Hagai.',
+    'The replay of the last freeze slows the hit again in a room too. Only Command Mode keeps real time with other people.',
+  ] },
   { v: '0.57.0', date: '2026-12-18', items: [
     'Comet bots fetch better: one goes for a loose comet, flying at where it will be and steering on the jets, while the others cover your rings, wait in the middle or move up for a pass. They pass when someone is on them and go after your carrier.',
     'Comet bots follow the level: a Recruit often misses the rings, a Commander rarely does.',
@@ -49,7 +53,7 @@ export const NEWS = [
     'Pick a squad with 5 to 9, or 0 for the whole army. Hold Q and click a star to hold it, W to storm it; a click alone lays a mark. Marks come in five colours, Alpha to Echo, numbered A1, A2, B1, and show small in the battle too.',
     'A takes cover, F retreats to your own gate, E attacks the last mark, in Command Mode or in the battle while you hold P. Ctrl+Z takes back the last order.',
     'Click one of your soldiers in Command Mode and press Enter: you fly that suit, and yours goes back to its bot.',
-    'Hagay, beside the Board on the title: what the command system is, what works today and what comes next, and a button to try it.',
+    'Hagai, beside the Board on the title: what the command system is, what works today and what comes next, and a button to try it.',
   ] },
   { v: '0.51.0', date: '2026-12-18', items: [
     'On the Board, you can now say a note or an answer instead of typing it: press the microphone, speak, press again, then keep or throw it away.',
