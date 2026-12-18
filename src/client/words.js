@@ -317,7 +317,7 @@ export const WORDS = {
       caught: a => `${a.who ?? 'Someone'} caught the firefly: ${a.n ?? 30}. ${a.a ?? 0} to ${a.b ?? 0}`,
       flyUp: 'The firefly is out. Touch it for thirty.',
       ball: 'The comet', rings: 'Their rings', ownRings: 'Our rings', firefly: 'The firefly',
-      hand: 'Comet in hand', btn: 'Comet', end: 'Goals', endFly: 'Points',
+      hand: 'Comet in hand', btn: 'Comet', btnSub: 'tap: throw', end: 'Goals', endFly: 'Points',
     },
     holdFort: { key: () => `Hold the fort · ${key('grab')} thaws a friend`, pad: () => `Hold the fort · ${padName('grab')} thaws a friend`, touch: () => `Hold the fort · ${touchName('grab')} thaws a friend` },
     // the keyboard's is in small letters, whatever the key

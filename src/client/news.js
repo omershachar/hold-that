@@ -7,6 +7,12 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.52.0', date: '2026-12-18', items: [
+    'A new way to play, Comet: one glowing ball floats in the room. Touch it to carry it, then fire or cut to throw it, or pass it to a teammate.',
+    'Each side guards three rings near its own end. Throw the comet through one of theirs, from the front, for ten points. A carrier who is frozen lets it go.',
+    'Now and then a firefly flits through the middle of the room. It is quick and shy: whoever touches it takes thirty points.',
+    'First to a hundred, or the most points when the clock runs out. The bots play it on both sides. Pick it on Modes, or make a room for it in Multiplayer.',
+  ] },
   { v: '0.50.1', date: '2026-12-18', items: [
     'In a room with other people, the replay of the last freeze keeps one even pace: no slow motion there. Playing alone, the hit is still slowed.',
   ] },

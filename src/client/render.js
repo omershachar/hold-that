@@ -2152,6 +2152,40 @@ export function renderFlags(world, own = null) {
   });
 }
 
+/* Comet (sim/comet.js): the rings each side guards, the comet with its tail, and the firefly. Unlit (basic) materials only, so a Comet battle lights no lamp more and builds no material
+   again; all of it built from code. setComet once a battle (its rings are the world's, found from the room), renderComet every frame */
+const cometGroup = new THREE.Group(); cometGroup.visible = false; scene.add(cometGroup);
+const ringGroup = new THREE.Group(); cometGroup.add(ringGroup);
+const ballMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.2, 0.55) }), ballCore = new THREE.Mesh(new THREE.SphereGeometry(0.45, 20, 14), ballMat); cometGroup.add(ballCore);
+const tailMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.3, 0.8, 0.35), transparent: true, opacity: 0.55, depthWrite: false }), tailGeo = new THREE.SphereGeometry(0.4, 10, 8);
+const tail = Array.from({ length: 7 }, () => { const m = new THREE.Mesh(tailGeo, tailMat); cometGroup.add(m); return m; });
+const flyMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.1, 1.9, 0.6) }), flyCore = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 10), flyMat); cometGroup.add(flyCore);
+const flyHalo = new THREE.Mesh(new THREE.SphereGeometry(0.9, 14, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.7, 1.3, 0.4), transparent: true, opacity: 0.22, depthWrite: false })); cometGroup.add(flyHalo);
+const _cp = V3(), _cv = V3();
+export function setComet(world, colors) {
+  ringGroup.clear(); cometGroup.visible = !!world.ball; if (!world.ball) return;
+  for (const r of world.rings) {
+    const c = new THREE.Color(colors[r.side]), g = new THREE.Group(); g.position.copy(r.c); g.quaternion.setFromUnitVectors(_zf, r.n);
+    g.add(new THREE.Mesh(new THREE.TorusGeometry(2.8 + 0.2, 0.2, 10, 48), new THREE.MeshBasicMaterial({ color: c.clone().multiplyScalar(1.4) })));
+    // the face that scores, toward the middle: a faint skin across the hoop and a ring of ticks round it; from behind the skin is not drawn
+    g.add(new THREE.Mesh(new THREE.CircleGeometry(2.8, 40), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.12, depthWrite: false })));
+    for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2, t = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.5, 0.12), new THREE.MeshBasicMaterial({ color: c.clone().multiplyScalar(1.8) })); t.position.set(Math.cos(a) * 3.35, Math.sin(a) * 3.35, 0.1); t.rotation.z = a - Math.PI / 2; g.add(t); }
+    ringGroup.add(g);
+  }
+}
+// own: the soldier whose eyes the camera is. The comet he carries is drawn low in front of his eyes; on anyone else, above his head as the sim holds it
+export function renderComet(world, own = null) {
+  if (!world.ball) { cometGroup.visible = false; return; } cometGroup.visible = true;
+  const b = world.ball, c = b.carrier, t = performance.now() / 1000;
+  if (b.state === 'carried' && c) { if (c === own) _cp.copy(c.pos).addScaledVector(c.aim, 1.1).addScaledVector(c.up, -0.35); else _cp.copy(c.pos).addScaledVector(c.up, 0.9); _cv.copy(c.vel); }
+  else { _cp.copy(b.pos); _cv.copy(b.vel); }
+  ballCore.position.copy(_cp); const k = b.state === 'wait' ? 0.75 + 0.25 * Math.sin(t * 8) : 1; ballCore.scale.setScalar(k);
+  // the tail: behind it along its speed, longer the faster it goes, and none at rest
+  const sp = Math.min(_cv.length(), 30); tail.forEach((m, i) => { m.visible = sp > 1.5; if (!m.visible) return; m.position.copy(_cp).addScaledVector(_cv, -(i + 1) * 0.022); m.scale.setScalar((1 - i / tail.length) * 0.9 * k); });
+  const f = world.fly, up = !!f && f.state === 'live'; flyCore.visible = flyHalo.visible = up;
+  if (up) { flyCore.position.copy(f.pos); flyHalo.position.copy(f.pos); const p = 1 + 0.35 * Math.sin(t * 17); flyCore.scale.setScalar(p); flyHalo.scale.setScalar(0.8 + 0.4 * Math.sin(t * 9)); }
+}
+
 /* Dead Orbit: the hatches the Drift crawls out of */
 const ventGroup = new THREE.Group(); scene.add(ventGroup);
 const ventMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 2.0, 0.5) }), ventPlate = new THREE.MeshStandardMaterial({ color: 0x1d2420, roughness: 0.6, metalness: 0.6 });

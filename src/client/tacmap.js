@@ -61,7 +61,7 @@ function body(g, x, y, r, lv) { g.beginPath(); if (!lv) g.arc(x, y, r, 0, TAU); 
 function landmark(g, F, pos, color, shape) {
   const p = project(F, pos, {}), seen = onMap(F, p, 10), q = seen ? p : toRim(F, p, 9), lv = levelOf(p.h); g.fillStyle = color; g.strokeStyle = '#fff'; g.lineWidth = 1.5;
   if (!seen) { g.save(); g.translate(q.x, q.y); g.rotate(q.a); g.beginPath(); g.moveTo(9, 0); g.lineTo(-5, -8); g.lineTo(-5, 8); g.closePath(); g.fill(); g.stroke(); g.restore(); return; }
-  g.beginPath(); if (shape === 'flag') { g.moveTo(q.x - 5, q.y + 9); g.lineTo(q.x - 5, q.y - 9); g.lineTo(q.x + 9, q.y - 4); g.lineTo(q.x - 5, q.y + 1); } else { g.rect(q.x - 8, q.y - 8, 16, 16); } g.fill(); g.stroke();
+  g.beginPath(); if (shape === 'ball') { g.arc(q.x, q.y, 6, 0, TAU); } else if (shape === 'ring') { g.arc(q.x, q.y, 7, 0, TAU); g.stroke(); g.beginPath(); g.arc(q.x, q.y, 3, 0, TAU); } else if (shape === 'flag') { g.moveTo(q.x - 5, q.y + 9); g.lineTo(q.x - 5, q.y - 9); g.lineTo(q.x + 9, q.y - 4); g.lineTo(q.x - 5, q.y + 1); } else { g.rect(q.x - 8, q.y - 8, 16, 16); } g.fill(); g.stroke();
   if (lv) { g.fillStyle = '#fff'; body(g, q.x + 15, q.y, 4, lv); }
 }
 /* layer: for a room with gravity, its footprint from above, painted once a world (worldLayer): { c, half }. draw it turned, not each box again.
@@ -117,6 +117,8 @@ function drawMoving(g, S, V, F, axes, cache) {
   g.strokeStyle = 'rgba(143,163,177,.65)'; g.lineWidth = 2; g.beginPath(); g.arc(F.mid, F.mid, F.R, 0, TAU); g.stroke();
   for (const [pos, color] of V.gates) landmark(g, F, pos, color, 'gate');
   for (const f of world.flags || []) landmark(g, F, f.pos, hex(world.armies[f.side].color), 'flag');
+  for (const r of world.rings || []) landmark(g, F, r.c, hex(world.armies[r.side].color), 'ring'); // Comet: the rings, the comet and the firefly
+  if (world.ball) { landmark(g, F, world.ball.carrier ? world.ball.carrier.pos : world.ball.pos, '#ffd27a', 'ball'); if (world.fly.state === 'live') landmark(g, F, world.fly.pos, '#b8ff8a', 'ball'); }
   // you
   g.save(); g.translate(mp.x, mp.y); g.rotate(flat > 0.2 ? th + Math.PI / 2 : 0); g.fillStyle = '#fff'; g.strokeStyle = '#0b0e11'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -12); g.lineTo(8, 9); g.lineTo(0, 4); g.lineTo(-8, 9); g.closePath(); g.stroke(); g.fill(); g.restore();
   return F;

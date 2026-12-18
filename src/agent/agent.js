@@ -160,6 +160,7 @@ export function observe(w, pilotId, view, { maxSoldiers = 24 } = {}) {
   if (w.arena) {
     hud.mode = w.arena; hud.score = { ours: w.score[side], theirs: w.score[1 - side], to: w.def.scoreTo ?? null };
     if (w.flags) { const fl = f => ({ state: f.state, carrier: f.carrier ? label(f.carrier) : null, ...marker(f.pos) }); hud.flags = { theirs: fl(w.flags[1 - side]), ours: fl(w.flags[side]), our_flag_home: marker(w.flags[side].home) }; }
+    if (w.ball) { const b = w.ball; hud.comet = { ball: { state: b.state, carrier: b.carrier ? label(b.carrier) : null, ...marker(b.carrier ? b.carrier.pos : b.pos) }, their_rings: w.rings.filter(r => r.side !== side).map(r => ({ ...marker(r.c), faces: r.n.toArray() })), our_rings: w.rings.filter(r => r.side === side).map(r => marker(r.c)), firefly: w.fly.state === 'live' ? marker(w.fly.pos) : null }; }
     if (w.sv) hud.survival = { wave: w.sv.wave, of: w.sv.waves, phase: w.sv.phase, drifters_left: w.sv.left ?? null, next_wave_in: w.sv.phase === 'break' ? round(w.sv.next - w.time) : null };
   }
   const res = w.result ? { outcome: outcome(w, side), how: w.result.how, time: round(w.result.time) } : null;
