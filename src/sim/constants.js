@@ -318,6 +318,11 @@ export const FLAG_STRIKE = { windup: 0.6, longer: 0.5, cone: 0.62, shove: 2.4, s
 // cd: seconds between shots. Its spread, in degrees: braced (holding a surface, on frozen legs, or holding a body) it is `braced`; otherwise loose + perSpeed for each m/s + perSpin for each rad/s of tumble;
 // stagger: more, either way, for a moment after a kick. recoil: m/s back along the shot for a shooter holding nothing
 export const M24 = { cd: 1.5, braced: 0, loose: 0.6, perSpeed: 0.2, perSpin: 0.3, stagger: 0.75, recoil: 0.8 };
+// The brace, a draft (brace.js; a world made with `brace`, off everywhere unless chosen): in free flight with nothing in reach, holding Grab brings the other hand to what is in the hands.
+// settle: seconds it takes to take hold (everything below grows from nothing to its full size over it: bracing late is no better than not bracing), release: seconds after letting go before a hand can close on a body.
+// A rifle or flash gun: spread, a share of what it was; recoil, a share of the M24's kick. A blade held in both hands: reach, metres more on the cut; fly, the share of ARC.fly (m/s the cutter must close at to freeze, else the body only reels) it needs;
+// guard, how much wider the guard's cone is (its angle times); cd, how much longer before the next cut (times BLADE.cd). The left hand is on the weapon: no rope from it while braced
+export const BRACE = { settle: 0.4, release: 0.25, spread: 0.5, recoil: 1 / 3, reach: 0.5, fly: 0.25, guard: 1.2, cd: 1.4 };
 // The machine gun (mg.js), an emplacement a map places (battles.HULL.guns). reach: metres from its seat a soldier takes it from. seat, muzzle: metres off the deck, along the gun's up, its gunner sits
 // and its shots leave from. back: metres behind the mount the gunner sits, opposite the way the gun points. cd: seconds between shots; spread: degrees. The gun turns all the way round and straight up.
 // low: the least the aim's dot with the gun's up may be (45 degrees down: below that is its own mount. What it meets before then, its own deck too, stops the shot as anything does).

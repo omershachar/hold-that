@@ -20,7 +20,7 @@ export function cleanRoomConfig(m) {
 }
 
 // what createWorld is given for a config. The seed, the seats, the mind and the like are the caller's to add; `team` is the config's own sizes
-export const worldOptions = c => ({ battle: c.battle, diff: c.diff, seed: c.seed, team: c.team ?? undefined, map: c.map, arms: c.arms, lines: c.lines, swing: c.swing === true, botRespawn: c.botRespawn, grenades: c.grenades === true, ammo: c.ammo, mines: c.mines === true });
+export const worldOptions = c => ({ battle: c.battle, diff: c.diff, seed: c.seed, team: c.team ?? undefined, map: c.map, arms: c.arms, lines: c.lines, swing: c.swing === true, botRespawn: c.botRespawn, grenades: c.grenades === true, ammo: c.ammo, mines: c.mines === true, brace: c.brace === true });
 
 // the config a client needs to build an identical mirror world (an arena's team size decides its soldier ids), read back off a world: worldOptions' own fields, so that createMirror(worldConfig(w)) is w
-export const worldConfig = w => ({ battle: w.battle, diff: w.diffIdx, seed: w.seed, versus: w.versus, team: w.team, map: w.map, arms: w.arms, lines: w.lines, swing: w.swing, ...(w.botRespawn != null ? { botRespawn: w.botRespawn } : {}), ...(w.grenadesOn ? { grenades: true } : {}), ...(w.ammo != null ? { ammo: w.ammo } : {}), ...(w.minesOn ? { mines: true } : {}) });
+export const worldConfig = w => ({ battle: w.battle, diff: w.diffIdx, seed: w.seed, versus: w.versus, team: w.team, map: w.map, arms: w.arms, lines: w.lines, swing: w.swing, ...(w.botRespawn != null ? { botRespawn: w.botRespawn } : {}), ...(w.grenadesOn ? { grenades: true } : {}), ...(w.ammo != null ? { ammo: w.ammo } : {}), ...(w.minesOn ? { mines: true } : {}), ...(w.brace ? { brace: true } : {}) });

@@ -47,9 +47,9 @@ export const WORDS = {
   sbx: {
     short: { forward: 'Fwd', back: 'Back', left: 'Left', right: 'Right', push: 'Push', grab: 'Grab', tuck: 'Tuck', lineL: 'Rope L', lineR: 'Rope R', setdown: 'Level', rollL: 'Roll L', rollR: 'Roll R', stow: 'Hands', use: 'Use', slot1: 'Gun', slot2: 'Blade', slot3: 'M24', slot4: 'Nades',
       reload: 'Reload', last: 'Last', nade: 'Nade', lay: 'Mine', detonate: 'Boom', throw: 'Throw', style: 'Style', follow: 'Follow', hold: 'Hold', gate: 'Rush', spread: 'Spread', lock: 'Lock', talk: 'Talk', squad1: 'Sq 1', squad2: 'Sq 2', squad3: 'Sq 3', squad4: 'Sq 4', squad5: 'Sq 5', squadAll: 'Sq all',
-      ghost: 'Ghost', help: 'Keys', map: 'Map', mapRange: 'Reach', mute: 'Mute', tune: 'Tune', restart: 'Again', orders: 'Orders', fire: 'Fire', blade: 'Blade', watch: 'Watch', holo: 'Holo', wheel: 'Weapon' },
+      ghost: 'Ghost', help: 'Keys', map: 'Map', mapRange: 'Reach', mute: 'Mute', tune: 'Tune', restart: 'Again', orders: 'Orders', fire: 'Fire', blade: 'Blade', watch: 'Watch', holo: 'Holo', wheel: 'Weapon', hands: 'Hands', brace: 'Brace' },
     setups: { today: 'Today', standard: 'Standard', mine: 'Yours' },
-    drafts: { holo: 'Holo' },
+    drafts: { grabuse: 'Shift', hands: 'Hands', ropes: 'Ropes', wheel: 'Wheel', mines: 'Mines', brace: 'Brace', holo: 'Holo' },
   },
   dress: { heading: 'Dressing room', ours: 'Yours', theirs: 'Theirs', army: 'Army', squad: 'Squad', man: 'Soldier', me: 'You', head: 'Head', torso: 'Body', pack: 'Pack', limbs: 'Limbs', color: 'Army colour', second: 'Suit', accent: 'Accent', bulk: 'Build', big: 'Head size', mix: 'Mix', reset: 'Reset', done: 'Done', prev: 'Before', next: 'Next', any: 'Any colour' },
   // Modes: the one screen a single-player battle is set up on: a card a mode, a card a room, and the few choices left, with Start always live.
@@ -512,6 +512,7 @@ export const WORDS = {
     watch: 'Watch', watchTip: 'On your wrist. Press the mouse wheel.',
     holo: 'Hologram (draft)', holoTip: 'Light above your hand in place of the watch: the same wheel, the same keys. Esc puts it away.',
     journey: 'Play moments', journeyTip: 'Help improve the game: send anonymous play moments. No name, no address.',
+    brace: 'Brace (draft)', braceTip: 'In free flight, hold Grab to bring your other hand to the weapon: a rifle is steadier, a blade is held in both hands. Single player only.',
     firstMinute: 'First minute (draft)', firstMinuteTip: 'A new player lands in a quiet room, learns one move in three prompts, then plays an easy bot match.',
     hints: 'Hints', rings: 'Rings', ringsTip: 'Where a rope catches and you land.',
     music: 'Music', effects: 'Effects', mute: 'Mute', defaultKeys: 'Default keys',

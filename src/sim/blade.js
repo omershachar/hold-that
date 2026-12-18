@@ -5,12 +5,13 @@
 // Both trade momentum: a cut shoves the body it lands on and shoves the cutter back just as hard; a thrown
 // blade carries 5 kg at 26 m/s away from you, so you drift back the other way.
 import * as THREE from 'three';
-import { R, V3, EYE, FIGURE, BLADE, WHIP, LINE, GUARD, GRAV, GIANT, TUNE, ARC, MAGNET, STEP, STYLES, stylesOf, STRIKE, INERTIA, SPIN, clamp, swordOf, whipOf, dsin, dcos, sq } from './constants.js';
+import { R, V3, EYE, FIGURE, BLADE, BRACE, WHIP, LINE, GUARD, GRAV, GIANT, TUNE, ARC, MAGNET, STEP, STYLES, stylesOf, STRIKE, INERTIA, SPIN, clamp, swordOf, whipOf, dsin, dcos, sq } from './constants.js';
 import { dacos, dasin } from './dmath.js';
 import { dropGiant, cutArm, armOf, hurtGiant, napeNeed, fistSwing, giantBoxAt, stickInGiant, kneeOf, eyeHit, cutKnee, blindEye, heardBlow } from './giants.js';
 import { hitR } from './combat.js';
 import { setStrike, cutRopes, ropeNear, ropeAt, ropeOn, _share } from './line.js';
 import { afterLosing, carries, gainWeapon, BARE } from './weapons.js';
+import { braceK } from './brace.js';
 import { cutMines } from './mine.js';
 import { hangs } from './stop.js';
 import { W, emit, rand } from './ctx.js';
@@ -24,7 +25,7 @@ const clawPart = () => { const r = rand(); return r < 0.45 ? 'legs' : r < 0.75 ?
 // who a cut along `aim` would land on: the body nearest the line of the swing, within reach and inside the cone
 // a whip goes further and wider, and through anyone already frozen in the way, to the one it was meant for. Claws reach as a weightless blade does, in any room: only a sword takes the room's length (swordOf), which can be tuned longer where there is gravity
 export function cutTarget(s, aim, whip = false, foes = false) {
-  eyeOf(s, _e); let best = null, bs = Infinity; const reach = whip ? whipOf(W) : s.zombie ? BLADE.reach : swordOf(W), cone = whip ? WHIP.cone : BLADE.cone;
+  eyeOf(s, _e); let best = null, bs = Infinity; const reach = whip ? whipOf(W) : s.zombie ? BLADE.reach : swordOf(W) + (W.brace ? BRACE.reach * braceK(W, s) : 0), cone = whip ? WHIP.cone : BLADE.cone; // (the brace draft: a blade in both hands reaches farther)
   for (const o of W.soldiers) {
     if (o === s || o.dormant || (foes && (o.army.side === s.army.side || o.full)) || (o === s.hold && (o.full || o.orb || o.army.side === s.army.side)) || (s.zombie && o.army.side === s.army.side) || (whip && o.full)) continue;
     _d.subVectors(o.pos, _e); const len = _d.length(), gap = len - hitR(W, o); if (gap > reach) continue;
@@ -65,9 +66,9 @@ export function slash(s, aim) {
   if (s.clashT === W.tick) { s.slashCd = s.zombie ? s.clawCd : BLADE.cd; emit('slash', { id: s.id, hit: -1, ropes: 0, claw: !!s.zombie, whip: false, aim: [aim.x, aim.y, aim.z] }); return { hit: null, clash: true }; } // this tick's cut already met the other's
   const whip = !!s.whip && s.blade && !s.zombie && !s.carry;
   if (!whip && (s.full || s.fr.arms || s.slashCd > 0 || s.carry || (!s.zombie && !s.blade))) return null;
-  s.slashCd = s.zombie ? s.clawCd : BLADE.cd; s.whip = null; s.sweepT = -1;
+  s.slashCd = s.zombie ? s.clawCd : BLADE.cd * (W.brace ? 1 + (BRACE.cd - 1) * braceK(W, s) : 1); s.whip = null; s.sweepT = -1; // (the brace draft: two hands swing slower)
   if (TUNE.clashWindow > 0) { s.cutT = W.tick; s.cutAim = [aim.x, aim.y, aim.z]; }
-  const ropes = s.zombie ? 0 : cutRopes(s, aim, whip ? whipOf(W) + R : swordOf(W) + R), o = cutTarget(s, aim, whip);
+  const ropes = s.zombie ? 0 : cutRopes(s, aim, whip ? whipOf(W) + R : swordOf(W) + R + (W.brace ? BRACE.reach * braceK(W, s) : 0)), o = cutTarget(s, aim, whip);
   const stopped = !!o && !whip && guards(o, aim), met = !!o && !whip && !stopped && cutsBack(o, s, aim); // a blade in the way: nothing lands
   emit('slash', { id: s.id, hit: o && !stopped && !met ? o.id : -1, ropes, claw: !!s.zombie, whip, aim: [aim.x, aim.y, aim.z] });
   // a mine in the blade's way goes off (mine.js), after the cut has landed
@@ -92,7 +93,7 @@ function cutLands(s, o, aim, whip, stopped, met) {
   // the edge lands where the swing passes closest to the body's centre, pulled onto the body
   eyeOf(s, _e); const t = Math.max(0, _p.subVectors(o.pos, _e).dot(aim)); _p.copy(_e).addScaledVector(aim, t);
   _d.subVectors(_p, o.pos); if (_d.length() > R * 0.9) _d.setLength(R * 0.9); _p.copy(o.pos).add(_d);
-  if (!whip && !s.zombie && !(W.gravity > 0) && closing(s, o) < ARC.fly && !braced(s, o)) { _J.copy(aim).multiplyScalar(BLADE.shove * s.mass); _r.subVectors(_p, o.pos); reelOnly(s, o, _J, _r, _p); return { hit: o, part: null, froze: false }; }
+  if (!whip && !s.zombie && !(W.gravity > 0) && closing(s, o) < ARC.fly * (W.brace ? 1 - (1 - BRACE.fly) * braceK(W, s) : 1) && !braced(s, o)) { _J.copy(aim).multiplyScalar(BLADE.shove * s.mass); _r.subVectors(_p, o.pos); reelOnly(s, o, _J, _r, _p); return { hit: o, part: null, froze: false }; }
   // claws rake rather than aim: mostly limbs, sometimes the chest
   if (whip) o.armor = 0; // nothing absorbs it: not a plate, a limb or a knee. Only the moment's grace after a thaw is out of its reach
   const part = whip ? 'torso' : s.zombie ? clawPart() : zoneOf(o, _p), froze = freezePart(o, part, s);

@@ -28,8 +28,8 @@ async function sandboxChecks({ browser, url, check, watch }) {
   check('the keys are drawn and take no input', await shown(page, '#sbxKeys') && await page.evaluate(() => getComputedStyle(document.getElementById('sbxKeys')).pointerEvents === 'none'));
   const w1 = await iconOn(page, 'KeyW'), sp = await iconOn(page, 'Space'), mouse = await page.evaluate(() => ['left', 'right', 'middle', 'wheel'].map(b => !!document.querySelector(`#sbxKeys .sbx-btn.${b} svg`)));
   check('W shows Forward as a picture, Space Push; the mouse buttons and the wheel have pictures', w1.act === 'forward' && w1.svg && sp.act === 'push' && sp.svg && mouse.every(Boolean), { w1, sp, mouse });
-  const words = await page.evaluate(() => [...document.querySelectorAll('.sbx-strip b, .sbx-draft b, .sbx-tile b')].map(e => e.textContent.trim()).filter(Boolean));
-  check('the strip has at most five words in all, one a setup and one a draft', words.length <= 5 && words.length >= 4, words);
+  const words = await page.evaluate(() => [...document.querySelectorAll('.sbx-strip b, .sbx-draft b, .sbx-tile b')].filter(e => +getComputedStyle(e).opacity > 0.1).map(e => e.textContent.trim()).filter(Boolean));
+  check('the strip shows three words with every draft off (the setups), and seven draft tiles that are pictures', words.length === 3 && await page.evaluate(() => document.querySelectorAll('#sbxStrip .sbx-draft').length === 7 && !document.querySelector('#sbxStrip .sbx-draft.on')), words);
   await page.keyboard.down('KeyW'); const on = await until(page, sel => document.querySelector(sel).classList.contains('on'), 5000, keyEl('KeyW'));
   const call = await page.evaluate(() => document.querySelector('#sbxKeys .sbx-call').textContent); await page.keyboard.up('KeyW');
   check('a held key lights and says its one word, then goes out', on && call.split(/\s+/).length === 1 && call.length > 0 && !(await page.evaluate(sel => document.querySelector(sel).classList.contains('on'), keyEl('KeyW'))), call);
@@ -55,7 +55,7 @@ async function sandboxChecks({ browser, url, check, watch }) {
   check('F4 goes to Standard and pictures fly from the old keys', flew && await page.evaluate(() => document.getElementById('sbxKeys').dataset.setup === 'standard') && lay0.act === 'lay', lay0);
   const std = await until(page, () => document.querySelector('#sbxKeys .sbx-key[data-c="KeyX"]').dataset.act === 'lay' && !document.querySelector('#sbxKeys .sbx-key[data-c="KeyU"]').dataset.act, 5000);
   check('Standard puts the mine on X and takes it off U, and the game follows', std && await page.evaluate(() => __holdthat.sandbox.keys.lay === 'KeyX' && __holdthat.sandbox.setup === 'standard'));
-  await until(page, () => !document.querySelector('.sbx-fly'), 3000);
+  await until(page, () => !document.querySelector('.sbx-fly'), 8000);
 
   /* ---------- Yours: edited by click-then-key and by drag, one undo ---------- */
   await page.keyboard.press('F2'); const editing = await until(page, () => document.getElementById('sbxKeys').classList.contains('edit') && document.querySelector('.sbx-dim').classList.contains('on'), 5000);
@@ -71,7 +71,7 @@ async function sandboxChecks({ browser, url, check, watch }) {
   const held = await shown(page, '.sbx-fly.held'); await page.mouse.up();
   const dragged = await page.evaluate(() => { const k = __holdthat.sandbox.keys; return { nade: k.nade, help: k.help }; });
   check('dragging the grenade to H puts it there, a picture follows the mouse, and the key that was there takes its place', held && g0 === 'KeyG' && dragged.nade === 'KeyH' && dragged.help === 'KeyG', { held, dragged });
-  await until(page, () => !document.querySelector('.sbx-fly'), 3000);
+  await until(page, () => !document.querySelector('.sbx-fly'), 8000);
   const trayN = await page.evaluate(() => document.querySelectorAll('#sbxKeys .sbx-tray .sbx-chipic').length);
   check('actions with no key wait as pictures in a tray', trayN > 5, trayN);
   const clickTile = (s) => page.evaluate(s => document.querySelector(`#sbxStrip [data-s="${s}"]`).click(), s);
@@ -85,6 +85,94 @@ async function sandboxChecks({ browser, url, check, watch }) {
   check('and off again', await page.evaluate(() => !__holdthat.SET.holo && document.querySelector('#sbxKeys .sbx-btn.middle').dataset.a === 'watch'));
   await page.evaluate(() => document.querySelector('#sbxStrip [data-d="holo"]').click());
   await page.keyboard.press('F2'); check('F2 again leaves the edit', await until(page, () => !document.getElementById('sbxKeys').classList.contains('edit') && !document.querySelector('.sbx-dim').classList.contains('on'), 5000));
+
+
+  /* ---------- the behaviour drafts: each a tile, off until touched; each acts in the room and shows on the keys ---------- */
+  await page.evaluate(() => { const b = document.querySelector('#sbxStrip [data-d="holo"].on'); if (b) b.click(); });
+  const tile = id => page.evaluate(id => document.querySelector(`#sbxStrip [data-d="${id}"]`).click(), id), lit = id => page.evaluate(id => document.querySelector(`#sbxStrip [data-d="${id}"]`).classList.contains('on'), id);
+  // what the game was asked, tick by tick: the command of the pilot as the rules took it
+  await page.evaluate(() => { window.__asked = { use: 0, grab: 0, stow: 0, fire: 0, slash: 0, lay: 0, detonate: 0, line: [], slot: [] }; __holdthat.tap((w, after) => { if (after) return; const c = w.pilots[0] && w.pilots[0].cmd; if (!c) return; const a = window.__asked; for (const k of ['use', 'grab', 'stow', 'fire', 'slash', 'lay', 'detonate']) if (c[k]) a[k]++; if (c.line) a.line.push(c.line); if (c.slot) a.slot.push(c.slot); }); });
+  const asked = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__asked))), forget = () => page.evaluate(() => { const a = window.__asked; for (const k of ['use', 'grab', 'stow', 'fire', 'slash', 'lay', 'detonate']) a[k] = 0; a.line = []; a.slot = []; });
+  const me = () => page.evaluate(() => { const s = __holdthat.player; return { stowed: !!s.stowed, hand: s.hand, line: !!s.line, line2: !!s.line2, braceT: s.braceT, grab: !!s.grab }; });
+  const settle = n => frames(page, n || 8);
+  check('seven draft tiles in the strip, all of them off, and every one a picture with at most a word', await page.evaluate(() => [...document.querySelectorAll('#sbxStrip .sbx-draft')].every(b => !b.classList.contains('on') && !!b.querySelector('svg'))));
+  check('with every tile off the keys do what they did: Digit0 and a hand on the mouse do nothing new', await (async () => { await forget(); await page.keyboard.press('Digit0'); await page.mouse.click(720, 450, { button: 'right' }); await settle(); const a = await asked(), m = await me(); return a.stow === 0 && !m.stowed && a.line.length === 0; })());
+
+  // 2. hands as weapon 0
+  await tile('hands'); check('the Hands tile lights, the 0 key is drawn with the hands, and a chip beside the mouse shows the weapon in hand', await lit('hands') && await page.evaluate(() => document.querySelector('#sbxKeys .sbx-key[data-c="Digit0"]').dataset.a === 'hands' && !document.querySelector('#sbxKeys .sbx-hand').hidden));
+  check('the first switch-on pulses the key it changed', await page.evaluate(() => document.querySelector('#sbxKeys .sbx-key[data-c="Digit0"]').classList.contains('hint')));
+  await forget(); await page.keyboard.press('Digit0'); await settle(); let m = await me(), a = await asked();
+  check('0 puts the hands in', m.stowed && m.hand === null && a.stow === 1, { m, a });
+  check('the chip shows the hands', await page.evaluate(() => document.querySelector('#sbxKeys .sbx-hand').dataset.a === 'hands'));
+  await forget(); await page.mouse.click(720, 450); await settle(); m = await me(); a = await asked();
+  check('the trigger in hands takes no weapon out and fires nothing', m.stowed && a.fire === 0, { m, a });
+  await page.keyboard.press('Digit0'); await settle(); a = await asked();
+  check('0 again, already in hands, is nothing', a.stow === 0, a);
+  await page.mouse.wheel(0, 120); await settle(14); m = await me();
+  check('the wheel goes through the hands as weapon 0: one notch on from the hands is the first weapon', !m.stowed && m.hand === 'gun', m);
+  await page.mouse.wheel(0, -120); await settle(14); m = await me();
+  check('and one notch back from the gun is the hands again', m.stowed, m);
+  await page.mouse.wheel(0, -120); await settle(14); m = await me();
+  check('and one more round the end is the last weapon, the hands being the ring\'s first place', !m.stowed && m.hand === 'grenade', m);
+  await page.keyboard.press('Digit1'); await settle(); m = await me(); const graveKey = await page.evaluate(() => __holdthat.sandbox.keys.stow); await page.keyboard.press(graveKey); await settle(); const grave = await me();
+  check('1 draws the gun, and the key of the Hands action puts the hands back', m.hand === 'gun' && !m.stowed && grave.stowed, { m, grave, graveKey });
+
+  // 3. ropes from free hands on the mouse
+  await tile('ropes'); check('the Ropes tile lights and pulses the left button', await lit('ropes') && await page.evaluate(() => document.querySelector('#sbxKeys .sbx-btn.left').classList.contains('hint')));
+  check('in hands the left and right buttons are drawn as the two ropes', await page.evaluate(() => document.querySelector('#sbxKeys .sbx-btn.left').dataset.a === 'lineL' && document.querySelector('#sbxKeys .sbx-btn.right').dataset.a === 'lineR'));
+  await forget(); await page.mouse.move(720, 450); await page.mouse.down({ button: 'left' }); await settle(6); a = await asked(); m = await me(); await page.mouse.up({ button: 'left' }); await settle(6);
+  check('in hands the left button shoots the left rope (and no shot or blade)', a.line.includes(-1) && a.fire === 0 && a.slash === 0, { a, m });
+  await forget(); await page.mouse.down({ button: 'right' }); await settle(6); a = await asked(); await page.mouse.up({ button: 'right' }); await settle(6);
+  check('and the right button the right one', a.line.includes(1) && a.slash === 0, a);
+  await page.keyboard.press('Digit1'); await settle(); await forget(); await page.keyboard.down('KeyQ');
+  const nudged = await page.evaluate(() => !!document.querySelector('#sbxKeys .sbx-key[data-c="KeyQ"] .nudge')); await settle(4); await page.keyboard.up('KeyQ'); await settle(4); a = await asked();
+  check('with the gun in hand the rope key does nothing, and a small hands picture shows over it', a.line.length === 0 && nudged, { a, nudged });
+  await forget(); await page.mouse.click(720, 450); await settle(); a = await asked();
+  check('with the gun in hand the left button fires it, as ever', a.fire >= 1 && a.line.length === 0, a);
+  await page.keyboard.press('Digit0'); await settle(); await forget(); await page.keyboard.down('KeyQ'); await settle(4); a = await asked(); await page.keyboard.up('KeyQ'); await settle(4);
+  check('in hands the rope key shoots the rope', a.line.includes(-1), a);
+
+  // 4. one rope on the wheel press
+  await tile('wheel'); check('the Wheel tile lights, the wheel press is drawn as a rope and the watch has a key of its own', await lit('wheel') && await page.evaluate(() => { const b = document.querySelector('#sbxKeys .sbx-btn.middle').dataset.a, k = document.querySelector('#sbxKeys .sbx-key[data-c="KeyB"]').dataset.a; return b === 'wheelrope' && k === 'watch'; }));
+  await page.keyboard.press('Digit1'); await settle(); await page.evaluate(() => { const b = __holdthat; b.player.lines = 9; b.ops({ op: 'set', id: b.player.id, at: [8, 1, 0], vel: [0, 0, 0] }); b.step(2); }); await forget(); await page.mouse.down({ button: 'middle' }); await settle(8); a = await asked(); m = await me();
+  check('the wheel pressed (with the gun in hand) shoots one rope, the right hand\'s, and keeps it while it is held', a.line.length > 3 && a.line.every(v => v === 1) && !(await page.evaluate(() => !document.getElementById('wristface') ? false : false)), { a, m });
+  const heldNow = await page.evaluate(() => !!(__holdthat.player.line2 || __holdthat.player.line));
+  await page.mouse.up({ button: 'middle' }); await settle(8); const freed = await page.evaluate(() => !(__holdthat.player.line2 || __holdthat.player.line));
+  check('a rope is out while the wheel is held and gone once it is let go', heldNow && freed, { heldNow, freed });
+  check('the wheel press did not raise the watch', await page.evaluate(() => !__holdthat.wrist.menu));
+
+  // 1. Shift: grab and use
+  await tile('grabuse'); check('the Shift tile lights and pulses the Grab key, which now has both pictures', await lit('grabuse') && await page.evaluate(() => { const k = document.querySelector('#sbxKeys .sbx-key[data-c="ShiftLeft"]'); return k.classList.contains('hint') && k.dataset.a === 'grab' && k.querySelectorAll('.bg svg').length >= 1; }));
+  await page.evaluate(() => { const b = __holdthat, w = b.world, s = b.player; b.ops({ op: 'set', id: s.id, at: [0, 0, 0], vel: [0, 0, 0] }); b.step(2); });
+  await forget(); await page.keyboard.down('ShiftLeft'); await settle(6); await page.keyboard.up('ShiftLeft'); await settle(4); a = await asked();
+  check('away from the crate Shift only grabs', a.use === 0 && a.grab >= 1, a);
+  const crate = await page.evaluate(() => { const b = __holdthat, w = b.world, s = b.player, c = b.sim && null; const side = s.army.side; return JSON.stringify(window.__crate || null); });
+  await page.evaluate(() => { const b = __holdthat, s = b.player; const z = s.army.side === 0 ? -1 : 1; for (let k = 0; k < 400; k++) { const c = b.C.CRATE; const g = b.C.GATE_Z[s.army.side]; const at = [c.at[0], c.at[1], g - Math.sign(g) * c.off + (g > 0 ? -1 : 1) * 1.2]; b.ops({ op: 'set', id: s.id, at, vel: [0, 0, 0] }); b.step(1); if (k > 1) break; } });
+  await forget(); await page.keyboard.down('ShiftLeft'); await settle(6); a = await asked(); await page.keyboard.up('ShiftLeft'); await settle(4);
+  check('at the crate a fresh Shift press uses it, and does not grab', a.use >= 1 && a.grab === 0, a);
+
+  // 6. brace
+  await page.keyboard.press('Digit1'); await settle(); await page.evaluate(() => { const b = __holdthat, s = b.player; b.ops({ op: 'set', id: s.id, at: [0, 0, 0], vel: [0, 0, 0] }); b.step(2); });
+  const ring = () => page.evaluate(() => { const c = document.getElementById('cross'); return { w: parseFloat(c.style.getPropertyValue('--spread')), braced: c.classList.contains('braced'), t: __holdthat.player.braceT }; });
+  await tile('brace'); await settle(6); const ring0 = await ring();
+  check('the Brace tile lights and the world has the brace on', await lit('brace') && await page.evaluate(() => !!__holdthat.world.brace));
+  await page.keyboard.down('ShiftLeft'); await settle(50); const braced = await ring(); await page.keyboard.up('ShiftLeft'); await settle(10);
+  check('holding Shift in free flight with the gun in hand takes the brace: the crosshair ring closes to about half and turns steady', braced.braced && braced.w < ring0.w * 0.75, { ring0, braced });
+  await tile('brace'); await settle(6); check('off again, the world has no brace', !(await page.evaluate(() => !!__holdthat.world.brace)));
+  await tile('brace'); await settle(6);
+
+  // 5. mines on one key (Standard has the mine on X)
+  await page.evaluate(() => document.querySelector('#sbxStrip [data-s="standard"]').click()); await until(page, () => __holdthat.sandbox.keys.lay === 'KeyX', 5000);
+  await tile('mines'); check('the Mines tile lights and pulses X, which shows both pictures', await lit('mines') && await page.evaluate(() => { const k = document.querySelector('#sbxKeys .sbx-key[data-c="KeyX"]'); return k.classList.contains('hint') && k.dataset.act === 'lay' && k.querySelectorAll('.bg svg').length >= 1; }));
+  await page.evaluate(() => { const b = __holdthat; b.ops({ op: 'set', id: b.player.id, at: [0, 0, 0], vel: [0, 0, 0] }); b.step(2); });
+  await page.keyboard.press('Digit1'); await settle(); await forget(); await page.keyboard.down('KeyX'); await page.waitForTimeout(120); await page.keyboard.up('KeyX'); await settle(6); a = await asked();
+  check('a tap on X lays a mine and sets nothing off', a.lay === 1 && a.detonate === 0, a);
+  await forget(); await page.keyboard.down('KeyX'); const half = await until(page, () => document.querySelector('#sbxKeys .sbx-key[data-c="KeyX"]').classList.contains('filling'), 3000); await until(page, () => window.__asked.detonate > 0, 3000); await settle(4); a = await asked(); await page.keyboard.up('KeyX'); await settle(6); const post = await asked();
+  check('held, X fills a small round dial and at 0.4 s sets them off, once, and lays none', half && a.detonate === 1 && post.detonate === 1 && post.lay === 0, { half, a, post });
+  await page.evaluate(() => document.querySelector('#sbxStrip [data-s="today"]').click());
+  for (const id of ['hands', 'ropes', 'wheel', 'grabuse', 'brace', 'mines']) if (await lit(id)) await tile(id);
+  await settle(8); check('all six off again, and the world without the brace', await page.evaluate(() => !document.querySelector('#sbxStrip .sbx-draft.on') && !__holdthat.world.brace));
+  await page.evaluate(() => __holdthat.tap(null));
 
   /* ---------- out: everything of yours is as it was ---------- */
   await page.keyboard.press('F2'); await until(page, () => document.getElementById('sbxKeys').classList.contains('edit'), 5000);

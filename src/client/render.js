@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { L, H, HX, HY, R, EYE, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize, ARC, GRAV, isArenaRoom, ARENAS, nearestSurface } from '../sim/index.js';
+import { L, H, HX, HY, R, EYE, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize, ARC, GRAV, isArenaRoom, ARENAS, nearestSurface, BRACE, BLADE } from '../sim/index.js';
 import { pilotParts, pilotMaterials, scarfWind, streakOf, gasLeft, rangeMark, PILOT, SUIT as PILOT_SUIT } from './pilot.js';
 import { bladePoseAt, swordOf, LAB, GRENADE, HOLD, AMMO, MINE, changeAt, changePlan, magThrow, mineArmed } from '../sim/index.js';
 import { loadGuns, loadGrenade, loadMine } from './gunmodel.js';
@@ -1098,6 +1098,8 @@ const vmFlag = new THREE.Group(); vmLeft.add(vmFlag); vmFlag.rotation.z = 0.4;
 // first-person arms, driven from the pilot's state: o = { blade, carry, flagColor, zombie, frozen, grab, crawl, hold, guard, reach, slashT, throwT, out }
 // reach: handcue.js's grab state. 'reach' or 'near': the free hand goes out open in front of you ('near' half shut). The guard comes before the grip: on a wall with the guard up the blade stands across the view and the other hand holds on
 const VM_REST = { p: V3(-0.3, -0.31, -0.62), r: V3(0.12, 0.15, 0.35) };
+// the brace draft (sim/brace.js), your own hands: the weapon's second hand. A rifle or gun: the left glove goes out under the fore end, closed on it. A blade: both gloves on the one hilt, drawn in to the middle of the view. Eased in over the brace's own settle (o.brace, 0 to 1)
+const VM_BRACE = { gun: { p: V3(0.08, -0.3, -0.7), r: V3(-0.25, 0.25, 0.1) }, m24: { p: V3(0.02, -0.29, -0.86), r: V3(-0.2, 0.3, 0.1) }, blade: { p: V3(-0.17, -0.3, -0.64), r: V3(0.12, 0.1, 0.2), other: V3(0.14, 0.01, -0.02) } };
 // two swords, the left hand's (the right's is its mirror): carried low and wide with the points out, so the middle of the view is clear; in guard the hilts come in and the blades lean across each other. b: how the sword sits in the glove
 const VM_TWIN_SHORT = { p: V3(-0.43, -0.4, -0.6), r: V3(0.05, 0.1, 0.25), b: V3(0.26, 0.3, 0), gp: V3(-0.27, -0.47, -0.62), gr: V3(0.85, 0, -1.2), gb: V3(0.5, 0, 0) };
 // the same in a room with gravity, where a sword in hand is drawn at the rules' length (GRAV.sword: a normal one, BLADE.reach, unless the tuning panel makes it longer), so `longSword` names the drawing, not the blade:
@@ -1124,6 +1126,8 @@ export function updateViewModel(o, dt) {
   else if (o.crawl && !bladeL) { p.set(-0.27, -0.4 + Math.max(0, Math.sin(t * 7)) * 0.06, -0.66 - Math.sin(t * 7) * 0.1); r.set(-0.3, 0, 0.3); }
   else if (o.grab && !bladeL) { p.set(-0.27, -0.4, -0.72); r.set(-0.35, 0.1, 0.3); }
   else if (o.carry) { p.set(-0.32, -0.28, -0.6); r.set(0.1, 0, 0.1); }
+  const bk = o.brace || 0, bg = bk > 0 && !o.zombie && !o.stowed && !o.carry && !o.twin, bgun = bg && !bladeL && (o.hand === 'gun' || o.hand === 'm24'), bblade = bg && bladeL;
+  if (bgun) { const B = VM_BRACE[o.hand]; p.lerp(B.p, bk); r.lerp(B.r, bk); } else if (bblade) { const B = VM_BRACE.blade; p.lerp(B.p, bk); r.lerp(B.r, bk); }
   // two swords: at least the right hand's is out. arcR: the swing in the air is the right hand's, so that glove rides it and the left keeps its place
   const VM_TWIN = longSword ? VM_LONG : VM_TWIN_SHORT, tw = !!o.twin && !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry, busy = !!o.hold, arcR = tw && !!o.arc && !!o.arc.arc && o.arc.arc.hand !== 0, tg = tw && o.guard && !busy;
   if (tw && !busy) { o.grab = o.crawl = false; p.copy(tg && o.blade2 ? VM_TWIN.gp : VM_TWIN.p); r.copy(tg && o.blade2 ? VM_TWIN.gr : VM_TWIN.r); }
@@ -1141,18 +1145,19 @@ export function updateViewModel(o, dt) {
   // both hands free: the right one does what the left does, mirrored, so two hands go to the wall, the crawl and the body
   if (tw) { if (!o.frozen) { vmRight.position.lerp(_rp, k); const R = vmRight.rotation; R.set(R.x + (_rr.x - R.x) * k, R.y + (_rr.y - R.y) * k, R.z + (_rr.z - R.z) * k); } }
   else if (o.stowed && (o.grab || o.crawl || o.hold)) { p.set(-vmLeft.position.x, vmLeft.position.y, vmLeft.position.z + (o.crawl ? Math.sin(t * 7) * 0.2 : 0)); vmRight.position.lerp(p, k); vmRight.rotation.set(vmLeft.rotation.x, -vmLeft.rotation.y, -vmLeft.rotation.z); }
+  else if (bblade && !o.hold && !o.grab) { const B = VM_BRACE.blade; vmRight.position.lerp(_rp.copy(p).add(B.other), k); vmRight.rotation.set(r.x - 0.05, -r.y, -r.z); } // the brace: the free hand on the same hilt
   else if (gripR && !o.hold && !o.grab) { vmRight.position.lerp(p.set(0.27, -0.4 + (o.crawl ? Math.max(0, Math.sin(t * 7)) * 0.06 : 0), o.hold ? -0.76 : -0.72), k); vmRight.rotation.set(-0.35, -0.1, -0.3); } // the guard up on a wall: this hand holds on
   else if (reachR) { vmRight.position.lerp(p.set(0.2, -0.2, -0.86), k); vmRight.rotation.set(-0.05, -0.05, -0.15); } // Grab held: out in front, open, for something to close on
   else { vmRight.position.lerp(p.set(0.3, -0.31, -0.62), k); vmRight.rotation.set(0.12, -0.15, -0.35); }
   vmGrip(o, tw, bladeL, dt);
   // the fingers close on a hilt, a flag, the steel or a body, and lie open when the hand has nothing in it
   const shutL = o.zombie ? 0.4 : (o.blade && o.hand === 'blade') || o.carry || o.grab || o.crawl || o.hold || vmTaking() || us < 1 || ut < 0.4 ? 1 : ut < 1 ? 0 : o.stowed ? 0.1 : reachL ? (o.reach === 'near' ? 0.45 : 0) : 0.7, shutR = o.grab || o.crawl || o.hold || vmTaking() ? 1 : reachR ? (o.reach === 'near' ? 0.45 : 0) : 0.1;
-  vmLeftF.rotation.x += ((tw && !o.blade2 && !busy ? 0.5 : shutL) * CURL - vmLeftF.rotation.x) * k; vmRightF.rotation.x += ((tw ? 1 : shutR) * CURL - vmRightF.rotation.x) * k;
-  vmLeft.visible = !o.out; vmRight.visible = (!!o.stowed || tw || gripR || reachR || vmGripW[1] > 0.02) && !o.out;
+  vmLeftF.rotation.x += ((tw && !o.blade2 && !busy ? 0.5 : bgun || bblade ? 1 : shutL) * CURL - vmLeftF.rotation.x) * k; vmRightF.rotation.x += ((tw || bblade ? 1 : shutR) * CURL - vmRightF.rotation.x) * k;
+  vmLeft.visible = !o.out; vmRight.visible = (!!o.stowed || tw || gripR || reachR || bblade || vmGripW[1] > 0.02) && !o.out;
   vmBlade.visible = !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry && (tw ? !!o.blade2 && (!o.arc || arcR) : !o.arc); vmFlag.visible = !!o.carry && !o.zombie; vmFlag.rotation.x = -(o.flagSwing || 0); vmFlag.position.y = o.flagSwing < 0 ? -o.flagSwing * 0.08 : 0; // (the strike: back over the shoulder, then down through the front. The view looks down -z, a body forward along +z: the sign turns)
   vmBlade2.visible = tw && !arcR; // a sword on its swing is drawn in the room, where the rules have it
   { const b = tw ? (tg ? VM_TWIN.gb : VM_TWIN.b) : longSword ? VM_BLADE_LONG : VM_BLADE; vmBlade.rotation.set(b.x, b.y, b.z); if (tw) vmBlade2.rotation.set(b.x, -b.y, -b.z); }
-  { const u = longSword ? restEdge() / 0.75 : 0.86; vmEdge(vmBlade, u); vmEdge(vmBlade2, u); } // with gravity a sword in the hand is drawn at the rules' length (GRAV.sword), as in the room
+  { const u = (longSword ? restEdge() / 0.75 : 0.86) * (1 + BRACE.reach / BLADE.reach * bk); vmEdge(vmBlade, u); vmEdge(vmBlade2, u); } // with gravity a sword in the hand is drawn at the rules' length (GRAV.sword), as in the room
   if (longSword && o.me) { vmReach(vmBlade, o.me); vmReach(vmBlade2, o.me); }
   if (o.carry && o.flagColor != null) vmFlag.userData.cloth.material.color.setHex(o.flagColor);
   vmGloveMat.color.set(o.frozen ? FROZEN_COLOR_VM : o.zombie ? 0x6f9a3e : pilotOn ? GLOVE_PILOT : GLOVE_VM);
@@ -1324,6 +1329,10 @@ function poseHands(s, now, dt, legs, sw, limp = false, qd = s.q) {
   else if (s.swing) { // the hand on the point you go round. A mirror is not told the point: the nearest surface is close enough to draw
     _qi.copy(qd).invert(); if (s.swing.at) _ln.copy(s.swing.at).sub(s.pos); else { nearestSurface(s.pos, _ln, R); _ln.negate(); } _ln.normalize().applyQuaternion(_qi); _tl.copy(SHOULDER[0]).addScaledVector(_ln, 0.6); gL = 1; r.on = true; r.into.copy(_ln);
   } else if (sw.twin) { /* a sword in the hand: it does not reach for the room, or hold the ground it stands on */ }
+  else if (s.braceT >= 0 && !s.contact && !s.zombie) { // the brace draft (sim/brace.js): the second hand comes to the weapon and both close on it; a rifle held out in front, a blade's hilt held in both
+    if (s.hand === 'blade') { _tl.set(-0.1, 0.3, 0.5); _tr.set(0.07, 0.31, 0.49); } else { /* a rifle or gun: both hands keep their rest places on it (REST_GUN, REST_SUPPORT), closed */ } // (the left hand's place is inside an arm's length of its shoulder: ARM.upper + ARM.fore, 0.61 m)
+    gL = gR = 1;
+  }
   else if (!s.contact && s.wantGrab) { _tl.set(-0.62, 0.62, 0.12); _tr.set(0.62, 0.62, 0.12); gL = 0; if (s.hand !== 'gun' && s.hand !== 'm24' && s.hand !== 'grenade') gR = 0; } // arms out, reaching, hands wide open
   else if (legs.handTo) { _tl.copy(SHOULDER[0]).addScaledVector(legs.handTo, 0.6); if (s.hand !== 'gun' && s.hand !== 'm24' && s.hand !== 'grenade') _tr.copy(SHOULDER[1]).addScaledVector(legs.handTo, 0.6); } // head first at a surface: a hand goes out ahead of it
   else if (s.contact && (s.grab || s.crawl || s.absorb || s.swing)) {

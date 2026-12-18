@@ -17,7 +17,7 @@ import {
   LOADOUTS, SLOTS, MG, isMixed, armsOf, WEAPONS, M24, GRENADE, m24Spread, grenadesOf, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, orderName, H, HX, HY, L, R, EYE, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEV_MAPS, mapGravity, DEFAULT_MAP, TRIM, GRAV, stylesOf, IMPACT_TIERS, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, ARC, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime, mapGates,
 } from '../sim/index.js';
 import * as SIM_C from '../sim/index.js'; // (the rules' constants, for the debug hook's C, through the sim's public surface)
-import { bladePose, bladePoseAt, swordOf, hitR, GAME_MIND } from '../sim/index.js';
+import { bladePose, bladePoseAt, swordOf, hitR, GAME_MIND, braceK } from '../sim/index.js';
 import { SET, store, saveSettings, resetSettings } from './settings.js';
 import { myPick, picksFor, armToSend, kitLine } from './arms.js';
 import { weaponIcon, ROOM_IDS, ARMS_IDS } from './chooser.js';
@@ -73,7 +73,7 @@ import { roundsOf } from '../sim/index.js';
 import { labAsks, makeJump } from './jumpin.js';
 import { BACK, makeTale, tell, startBack, runBack, endBack, stillTrue } from './timeback.js';
 import { makeGhost, leave as ghostLeave, fly as ghostFly, pick as ghostPick, take as ghostTake, handAt, letGo as ghostLetGo, reel as ghostReel, turnTime, TIMES, NORMAL, MIND } from './ghost.js';
-import { crateAt, hasCrates, looseNear, canPick, LOOSE, kitOf, magNear } from '../sim/index.js';
+import { crateAt, hasCrates, looseNear, canPick, LOOSE, kitOf, magNear, canReclaim, gunInReach } from '../sim/index.js';
 import { flagSwing, renderLoose, addTake, magLeft, vmTakeAt, render as drawFrame, canvas as glCanvas, startGuns } from './render.js';
 import { initTell, openTell, closeTell, tellSend, tellKey, tellOn, reportNow, sendReport, tellKeeps, hasNotes, openNotes } from './tellpanel.js';
 import { holoShows, holoClosesOn, holoView, PER as HOLO_PER } from './holo.js'; import { makeHoloView } from './holoview.js'; // the hologram draft (holo.js, holoview.js)
@@ -88,6 +88,7 @@ import { makeSandbox } from './sbxstate.js';
 import { makeCues } from './sbxcues.js';
 import { makeSbxUi } from './sbxui.js';
 import { upkeep, upkeepState, dummiesOf } from './sbxroom.js';
+import { inHands, shiftPress, ringStep, toHands, mouseRope, ropeKeyWorks, watchKeyIn, makeMineKey, HANDS, SHIFT } from './sbxbehave.js';
 import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from './juice.js';
 import { drawMap, nextRange, RANGES } from './tacmap.js';
 import { bearing, turned, placeMarks, SPAN, TICK } from './compass.js';
@@ -109,6 +110,7 @@ const Y_FLIP = new THREE.Quaternion().setFromAxisAngle(Y_AXIS, Math.PI);
 const _q2 = new THREE.Quaternion(), _q = new THREE.Quaternion(), _v = V3(), _v2 = V3(), _v3 = V3(), _cp = V3(), _cr = V3(), _n = V3();
 
 /* ================= state ================= */
+const GU = { used: false }, MK = makeMineKey(), RM = { 0: 0, 1: 0, 2: 0 }; // the sandbox's behaviour drafts: Shift went to Use for this press; the one mines key; the rope each mouse button holds, a hand's side or 0
 const OPS = []; // what the watch asked of your own battle (sandbox.js), sent with the next command
 let armSent = null; // the pick last put in a command in this battle (arms.js armToSend)
 let world = null, myPilot = 0; // (net, the room server connection, is lobby.js's)
@@ -246,7 +248,8 @@ const chosenMap = () => Object.hasOwn(MAPS, SET.map) ? SET.map : DEFAULT_MAP;
 // one is chosen, and any other battle the rules' own (setupscreen.js fightTeams). The multiplayer lobby's room (no n) sends the stored sizes as they are, a side left on Auto getting the battle's own
 const MAGS = [0, 2, 3, 4], magsOf = (v, d = 3) => MAGS.includes(v) ? v : d;
 // (magazines: the spares a suit is issued, one less than the Magazines row says; Endless, the tutorial, the range and the room behind the menus ask for none)
-const matchSetup = n => ({ ...(magsOf(SET.mags) && n !== 'train' && n !== 'range' && !state.attract ? { ammo: magsOf(SET.mags) - 1 } : {}), map: chosenMap(), arms: Object.hasOwn(LOADOUTS, SET.arms) ? SET.arms : DEFAULT_ARMS, lines: ropesOf(SET.lines), team: n !== undefined ? fightTeams(n, state.side, SET.teams) : SET.teams[0] == null && SET.teams[1] == null ? undefined : SET.teams.slice(), ...(SET.swing ? { swing: true } : {}) }); // (the real swing, an experiment: asked for only when the setting is on)
+const braceOn = () => !!SET.brace || new URLSearchParams(location.search).get('brace') === '1'; // the brace draft (src/sim/brace.js): Settings, or the address with brace on for one visit; a world of your own only, a room on a server never has it
+const matchSetup = n => ({ ...(magsOf(SET.mags) && n !== 'train' && n !== 'range' && !state.attract ? { ammo: magsOf(SET.mags) - 1 } : {}), map: chosenMap(), arms: Object.hasOwn(LOADOUTS, SET.arms) ? SET.arms : DEFAULT_ARMS, lines: ropesOf(SET.lines), team: n !== undefined ? fightTeams(n, state.side, SET.teams) : SET.teams[0] == null && SET.teams[1] == null ? undefined : SET.teams.slice(), ...(SET.swing ? { swing: true } : {}), ...(braceOn() ? { brace: true } : {}) }); // (the real swing, an experiment: asked for only when the setting is on)
 // the real swing in this battle: the world's own (the setting alone, or the room's host online), or the development override. The style is yours to choose where the world has it: under the override the sandbox's page chooses
 const swingOn = () => !!world && (world.swing || TUNE.swing > 0), styleMine = () => !!world && world.swing === true;
 function cycleStyle() { if (state.mode !== 'play' || state.paused || !me() || !styleMine()) return; SET.style = nextStyle(SET.style); saveSettings(); Audio.click(); log(say(WORDS.styleSet, { style: SET.style })); }
@@ -653,7 +656,8 @@ function buildCommand() {
     if (held(keys, 'forward')) my += 1; if (held(keys, 'back')) my -= 1; if (held(keys, 'right')) mx += 1; if (held(keys, 'left')) mx -= 1;
     my += -stickDir.y - pad.ly; mx += stickDir.x + pad.lx;
     c.move = [clamp(mx, -1, 1), clamp(my, -1, 1)];
-    c.grab = held(keys, 'grab') || touchGrab || padGrab || P.pendingGrab || !!(P.charge && s && s.contact); P.pendingGrab = false;
+    c.grab = (held(keys, 'grab') && !GU.used) || touchGrab || padGrab || P.pendingGrab || !!(P.charge && s && s.contact); P.pendingGrab = false; // (GU.used: the sandbox's Shift went to Use for this press)
+    sandboxTick();
     if (state.online && s) s.wantGrab = c.grab; // the fold on the mirror runs down as the key says (protocol.js)
     c.tuck = P.tucked; c.charge = chargeLevel();
     c.line = LINE_WORD[lineKeys | P.pendingLine]; P.pendingLine = 0; answerLine(s, c.line);
@@ -666,6 +670,7 @@ function buildCommand() {
     c.reload = held(keys, 'reload') || touchReload || padReload; // (held: a tap changes the magazine, held on it tops them up)
     c.use = P.pendingUse; c.slot = P.pendingSlot; c.last = P.pendingLast; P.pendingUse = P.pendingLast = false; P.pendingSlot = 0;
     c.lay = P.pendingLay; c.detonate = P.pendingDet; P.pendingLay = P.pendingDet = false; // mines: each an edge
+    if (s && sandboxOn('hands') && inHands(s)) c.fire = c.slash = false; // the sandbox's free hands: the trigger and the blade button take no weapon out
     if (P.pendingNade) { c.slot = NADE_SLOT; c.fire = true; P.pendingNade = false; } else if (P.nadeBack != null && performance.now() / 1000 > P.nadeBack) { c.last = true; P.nadeBack = null; } // a grenade on its own key (throwNade)
     c.guard = (P.bladeHold != null || P.pendingGuard) && guardable(s) && !c.fire && !c.slash && !c.throw && !c.swap && !c.last; P.pendingGuard = false; // (a cut or a throw lowers the guard for itself; and a tap that goes back to the last weapon must not draw the blade again)
     if ((isTouch || input.pad) && (c.fire || c.slash || c.throw)) assistAim(c);
@@ -748,7 +753,9 @@ function drawSlot(n) { if (canAct()) P.pendingSlot = n; }
 const WHEEL = { notch: 40, gap: 110, sum: 0, at: -1e9, to: null };
 function wheelWeapon(dy, now = performance.now()) {
   if (!canAct()) return; if (now - WHEEL.at > 300 || Math.sign(dy) !== Math.sign(WHEEL.sum)) WHEEL.sum = 0; WHEEL.sum += dy; if (Math.abs(WHEEL.sum) < WHEEL.notch || now - WHEEL.at < WHEEL.gap) return;
-  const s = mySoldier(), d = Math.sign(WHEEL.sum), asked = now - WHEEL.at < 500 && WHEEL.to; WHEEL.sum = 0; WHEEL.at = now; bind(world); const has = kitOf(s, world), i = has.indexOf(has.includes(asked) ? asked : s.hand || s.handWas); if (has.length < 2 && s.hand) return;
+  const s = mySoldier(), d = Math.sign(WHEEL.sum), asked = now - WHEEL.at < 500 && WHEEL.to; WHEEL.sum = 0; WHEEL.at = now; bind(world); const has = kitOf(s, world);
+  if (sandboxOn('hands')) { const to = ringStep(has, asked || (inHands(s) ? HANDS : s.hand), d, true); WHEEL.to = to; if (to === HANDS) handsNow(); else if (to) drawSlot(SLOTS.indexOf(to) + 1); return; } // the sandbox's hands are the ring's first place (sbxbehave.js)
+  const i = has.indexOf(has.includes(asked) ? asked : s.hand || s.handWas); if (has.length < 2 && s.hand) return;
   const to = has[i < 0 ? 0 : (i + d + has.length) % has.length]; WHEEL.to = to || null; if (to) drawSlot(SLOTS.indexOf(to) + 1);
 }
 window.addEventListener('wheel', e => { if (state.mode !== 'play' || state.paused || TP.open || state.watching || !(document.pointerLockElement || P.dragLook)) return; e.preventDefault(); if (wrist.menu) { watchWheel(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY); return; } if (GH.on) { if (GH.hold) ghostReel(GH, e.deltaY > 0 ? -1 : 1); return; } wheelWeapon(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY); }, { passive: false });
@@ -986,6 +993,7 @@ function handleEvents() {
       case 'armed': if (e.armed && live && e.side === mySide()) Audio.chime(5); break;
       case 'log': if (live && (e.side == null || e.side === mySide()) && (e.pilot == null || e.pilot === myPilot)) log(e.text, e.cls); break;
       case 'order': if (live && e.side === mySide()) { if (e.pilot === myPilot) Audio.radio(3); renderToons(); updateOrdersUI(e.pilot === myPilot); } break;
+      case 'brace': if (e.on && world.soldiers[e.id] === mine) sfx(Audio.handCatch, mine.pos, 0.35); break; // the brace draft: the second hand closes on the weapon, softly
       case 'deny': if (live && e.pilot === myPilot) flashStatus(e.why); break;
       case 'arms': if (live && e.pilot === myPilot) log(say(WORDS.arm.now, { carry: LOADOUTS[e.arms].name }), 'gold'); break;
       case 'armsNext': if (live && e.pilot === myPilot) log(say(WORDS.arm.next, { carry: LOADOUTS[e.arms].name })); break;
@@ -1400,6 +1408,7 @@ window.addEventListener('keydown', e => {
   keys.add(e.code); const s = mySoldier();
   dlog('key', { code: e.code, contact: s && s.contact && s.contact.kind, grab: s && s.grab, legs: s && s.fr.legs });
   if (act) e.preventDefault();
+  if (sandboxBehave(e, act, s)) return; // the sandbox's behaviour drafts (sbxbehave.js): only inside the sandbox, only the ones switched on
   if (act === 'ghost' && !e.repeat) { ghostOut(); return; }
   if (GH.on && GHOST_KEYS.includes(act)) { if (e.repeat) return; ghostAct(act); return; }
   if (act === 'push') pushDown();
@@ -1420,10 +1429,10 @@ window.addEventListener('keydown', e => {
   if (ORDER_ACTIONS.includes(act)) orderFromPlayer(act);
   if (act === 'talk') { if (SET.voice) talkDown(); else voiceByKey(); }
 });
-window.addEventListener('keyup', e => { keys.delete(e.code); CMD.keyUp(e); if (e.code === 'F5') wrist.release(); if (e.code === KEY.talk) talkUp(); if (P.rHeld && e.code === KEY.setdown) { const tap = P.rHeld.moved < 24; P.rHeld = null; if (tap && state.mode === 'play' && !state.paused) setDown(); } if (e.code === KEY.help && cardUp() && e.timeStamp - helpDownT > CARD_HOLD) closeHelp(); // held to look, let go to put it away; a tap leaves it up
+window.addEventListener('keyup', e => { keys.delete(e.code); CMD.keyUp(e); sandboxKeyUp(e); if (e.code === 'F5') wrist.release(); if (e.code === KEY.talk) talkUp(); if (P.rHeld && e.code === KEY.setdown) { const tap = P.rHeld.moved < 24; P.rHeld = null; if (tap && state.mode === 'play' && !state.paused) setDown(); } if (e.code === KEY.help && cardUp() && e.timeStamp - helpDownT > CARD_HOLD) closeHelp(); // held to look, let go to put it away; a tap leaves it up
   if (e.code === KEY.lineL) lineUp(-1); if (e.code === KEY.lineR) lineUp(1); if (e.code === KEY.tuck) tuckUp(); if (e.code === KEY.push) { pushUp(); if (state.mode === 'play') e.preventDefault(); } });
 // (the button's let-go is missed too while the window is away: drag-look and a watcher's press stop here, or the view goes on turning)
-window.addEventListener('blur', () => { wrist.release(true); talkUp(); keys.clear(); tuckUp(); P.charge = null; P.bladeHold = null; P.rHeld = null; /* (the set-down key's roll: its let-go is lost in another window) */ P.scope = false; P.aimAt = null; mouseDown = false; V.press = null; releaseTouch(); });
+window.addEventListener('blur', () => { sandboxLetGo(); wrist.release(true); talkUp(); keys.clear(); tuckUp(); P.charge = null; P.bladeHold = null; P.rHeld = null; /* (the set-down key's roll: its let-go is lost in another window) */ P.scope = false; P.aimAt = null; mouseDown = false; V.press = null; releaseTouch(); });
 function focusGame() { try { if (document.activeElement && document.activeElement !== document.body && document.activeElement.blur) document.activeElement.blur(); canvas.focus({ preventScroll: true }); } catch (err) { } }
 
 // pointer lock, with graceful fallback to drag-look
@@ -1439,12 +1448,13 @@ canvas.addEventListener('mousedown', e => {
   if (wrist.free && e.button === 0) { wrist.press(); return; } // a note taken with both hands free: the click sends it
   if (wrist.menu && e.button !== 1 && (document.pointerLockElement || P.dragLook)) { if (e.button === 0) { Audio.click(); watchPick(); } else wrist.back(); return; } // raised with a menu on it, the buttons are the watch's: the right one goes back
   if (GH.on && e.button !== 1) { if (document.pointerLockElement || P.dragLook) { if (e.button === 0) ghostTakeHold(); else if (e.button === 2) ghostIce(); } mouseDown = true; lastMX = e.clientX; lastMY = e.clientY; return; }
-  if (e.button === 0 && (document.pointerLockElement || P.dragLook)) { if (me() && !isActive(mySoldier())) pushDown(); else { playerFire(); mouseFire = true; } }
-  if (e.button === 2 && (document.pointerLockElement || P.dragLook)) bladeDown(e.timeStamp);
-  if (e.button === 1) { e.preventDefault(); if (document.pointerLockElement || P.dragLook) wristDown(); return; }
+  const rope = (document.pointerLockElement || P.dragLook) && sandboxMouse(e.button); // the sandbox's ropes on the mouse and on the wheel press (a draft's): the press was theirs
+  if (e.button === 0 && !rope && (document.pointerLockElement || P.dragLook)) { if (me() && !isActive(mySoldier())) pushDown(); else { playerFire(); mouseFire = true; } }
+  if (e.button === 2 && !rope && (document.pointerLockElement || P.dragLook)) bladeDown(e.timeStamp);
+  if (e.button === 1) { e.preventDefault(); if (rope) return; if (document.pointerLockElement || P.dragLook) wristDown(); return; }
   mouseDown = true; lastMX = e.clientX; lastMY = e.clientY;
 });
-window.addEventListener('mouseup', e => { mouseDown = false; if (e.button === 0) { mouseFire = false; if (GH.on) ghostDrop(); } const pr = V.press; V.press = null; if (pr && !pr.far && e.button === 0 && state.watching && state.mode === 'play' && !V.free) cycleFollow(1); if (e.button === 2) bladeUp(e.timeStamp); if (e.button === 1 && !MW.up) wrist.release(); });
+window.addEventListener('mouseup', e => { mouseDown = false; sandboxMouseUp(e.button); if (e.button === 0) { mouseFire = false; if (GH.on) ghostDrop(); } const pr = V.press; V.press = null; if (pr && !pr.far && e.button === 0 && state.watching && state.mode === 'play' && !V.free) cycleFollow(1); if (e.button === 2) bladeUp(e.timeStamp); if (e.button === 1 && !MW.up) wrist.release(); });
 window.addEventListener('mousedown', () => setPadMode(false), true); window.addEventListener('touchstart', () => setPadMode(false), { capture: true, passive: true });
 window.addEventListener('mousemove', e => {
   if (Math.abs(e.movementX) + Math.abs(e.movementY) > 3) setPadMode(false); // a knocked desk is not a change of hands
@@ -1890,6 +1900,7 @@ function updateAim() {
     cls(tg, friend ? 'friend' : 'enemy'); const told = `<b>${c.hit.orb ? 'Target' : label(c.hit)}</b> · ${c.t.toFixed(0)} m · ${friend ? 'friendly' : gs(state_)}`; if (told !== tg.told) tg.innerHTML = tg.told = told; tg.hidden = false;
     cross.classList.toggle('enemy', !friend && !c.hit.full); cross.classList.toggle('friend', friend);
   } else { tg.hidden = true; cross.classList.remove('enemy', 'friend'); }
+  cross.classList.toggle('braced', !out && braceK(world, s) >= 1); cross.classList.toggle('bracing', !out && braceK(world, s) > 0 && braceK(world, s) < 1); // the brace draft: a steady ring once both hands are on it
   { const bl = out ? 0 : boltOf(s), be = $('bolt'); be.classList.toggle('on', bl > 0); if (bl > 0) be.style.setProperty('--c', bl.toFixed(3)); }
   if (!out) { const px = Math.tan((s.hand === 'm24' ? m24Spread(world, s) : pilotSpread(s)) * 2 * Math.PI / 180) / Math.tan(camera.fov * Math.PI / 360) * innerHeight / 2; cross.style.setProperty('--spread', `${Math.round(px * 2)}px`); $('strikecue').style.setProperty('--spread', `${Math.round(px * 2)}px`); }
   // push / drift preview
@@ -1965,7 +1976,7 @@ function updateHud(dt) {
   { const on = !!s.whip && state.mode === 'play', chip = $('whipchip'); chip.hidden = !on; if (on) txt(chip.lastChild, Math.max(0, s.whip.until - world.time).toFixed(1)); }
   updateLineMarks(s, dt);
   updateStrikeCue(s);
-  updateHint(s); updateHeld(s); updateGunHud(s); updateStrip(s); updateCrateHud(s); if (SBXS.inside) SBXU.frame();
+  updateHint(s); updateHeld(s); updateGunHud(s); updateStrip(s); updateCrateHud(s); if (SBXS.inside) { SBXU.frame(); SBXU.live({ hand: s.stowed || !s.hand ? null : s.hand, hands: inHands(s), fill: MK.progress(performance.now() / 1000) }); }
   txt($('legsV'), s.fr.legs ? (world.blades.some(b => b.state === 'in' && b.in === s && b.part === 'legs') ? 'Blade in them' : gs('Frozen')) : P.tucked ? 'Tucked' : 'OK'); cls($('legsV'), s.fr.legs ? 'f' : '');
   if (isTouch) touchButtons(s);
   txt($('bladeV'), s.zombie ? 'Claws' : s.stowed ? 'Hands free' : s.carry ? (s.carry.ball ? WORDS.hud.comet.hand : 'Flag in hand') : s.hold ? 'Carrying body' : s.blade ? (s.hand === 'blade' ? bladeWord(world.twin ? swordsWord(s.blade2 ? 2 : 1) : 'In hand', s.style, swingOn()) : 'Away') : 'None'); cls($('bladeV'), s.blade || s.zombie || s.carry || s.stowed ? 'f' : 'w');
@@ -2213,12 +2224,12 @@ function handsView(s, dt, shv) {
   if (P.drawT != null && P.drawT < DRAW.dur) P.drawT += dt;
   const draw = drawIn(P.drawT ?? -1, s.stowed || s.zombie ? null : s.hand, !!SET.motion);
   vmGun.position.z += (-0.55 + (SHIELD.fp.gun.z + 0.55) * shv - vmGun.position.z) * Math.min(1, dt * (s.hand === 'm24' ? 6 : 12));
-  vmGun.position.x = 0.3 + (SHIELD.fp.gun.x - 0.3) * shv + Math.sin(performance.now() / 900) * 0.004 + (s.crawl ? Math.sin(performance.now() / 180) * 0.012 : 0);
+  vmGun.position.x = 0.3 - 0.05 * braceK(world, s) + (SHIELD.fp.gun.x - 0.3) * shv + Math.sin(performance.now() / 900) * 0.004 + (s.crawl ? Math.sin(performance.now() / 180) * 0.012 : 0);
   const flag = s.carry && world.flags ? world.flags.find(f => f.carrier === s) : null;
   wristWatch.draw({ face: MW.up || (HV.up && wrist.face === 'menu') ? 'rest' : wrist.face, menu: HV.up ? null : wrist.menu, word: wrist.word, kept: tellKeeps(), clock: $('clock').textContent, seconds: wrist.seconds, level: ear ? ear.level() : wrist.talking ? Math.min(1, VOICE.level * 8) : 0, talk: wrist.talking, live: wrist.talking ? liveWords() : null, free: wrist.free, flat: wristWatch.flat, flatTall: wristWatch.flatTall, low: !!SET.mapTurn, map: mapOnWatch() || !wrist.up ? mapC : null, fresh: !(SET.watchUsed >= 3) }, performance.now());
   if (GH.on) { updateViewModel({ worn: watchWorn(), watch: armUp(), mounted: false, draw: null, hand: null, blade: false, twin: false, blade2: false, carry: false, flagSwing: 0, flagColor: null, zombie: false, frozen: false, out: false, grab: false, crawl: false, hold: false, stowed: true, guard: false, reach: GH.hold ? 'on' : 'off', bolt: 0, grenades: 0, scoped: false, slashT: 0, throwT: 0, arc: null, me: s, shield: 0, aim: 0, move: null }, dt); return; }
   updateViewModel({ worn: watchWorn(), watch: armUp() && P.scopeK <= SCOPE.ring, mounted: s.mount != null, draw, hand: s.hand, blade: s.blade, twin: !!world.twin, blade2: !!s.blade2, carry: !!s.carry && !s.carry.ball, flagSwing: s.carry && !s.carry.ball ? flagSwing(s, world.tick, performance.now()) : 0, flagColor: flag ? world.armies[flag.side].color : null, zombie: s.zombie, frozen: s.fr.arms, out: s.full,
-    grab: !!(s.grab && s.contact), crawl: !!(s.crawl && s.contact), hold: !!s.hold, stowed: !!s.stowed, guard: !!s.guard, reach: HC.grab, bolt: draw ? draw.bolt : boltOf(s), grenades: s.grenades || 0, scoped: P.scopeK > SCOPE.ring, slashT: P.slashT, throwT: P.throwT, arc: s.arc ? s : null, me: s, shield: shv, aim: P.aimK || 0, move: SET.motion && state.mode === 'play' ? handMove(s, dt) : null }, dt);
+    grab: !!(s.grab && s.contact), crawl: !!(s.crawl && s.contact), hold: !!s.hold, stowed: !!s.stowed, guard: !!s.guard, brace: braceK(world, s), reach: HC.grab, bolt: draw ? draw.bolt : boltOf(s), grenades: s.grenades || 0, scoped: P.scopeK > SCOPE.ring, slashT: P.slashT, throwT: P.throwT, arc: s.arc ? s : null, me: s, shield: shv, aim: P.aimK || 0, move: SET.motion && state.mode === 'play' ? handMove(s, dt) : null }, dt);
 }
 /* weight in your own view (the motion setting off leaves none of it): a slight bank into a hard turn under gravity, a hit-pause of a couple of frames
    when a blade bites, and hands that lag a fast turn, bob with the walk, kick on a hit and pull in as a rope fires. None of it moves the aim, which is P's */
@@ -2237,7 +2248,7 @@ function viewWeight(s, dt) {
   _sw.set(mo ? -swayOf(yr) : 0, mo ? swayOf(pr) : 0, 0); springVec(CAM.sway, CAM.swayV, _sw, SWAY.omega, dt, SWAY.zeta);
   const walking = mo && gravOn() && !!s.contact && !!s.crawl && s.vel.length() > 0.3; if (walking) CAM.phase = strideStep(CAM.phase, s.vel.length(), dt); springTo(CAM.bob, walking ? 1 : 0, 8, dt); bob(CAM.phase, CAM.bob.x, _bob);
   const hit = mo ? kick((now - FX.vmKickT) / 1000, 0.22) : 0, pull = mo ? kick((now - FX.vmPullT) / 1000, 0.3) : 0;
-  const w = 1 - 0.85 * (P.aimK || 0); // (the sights at your eye hardly sway)
+  const w = (1 - 0.85 * (P.aimK || 0)) * (1 - 0.7 * braceK(world, s)); // (the sights at your eye hardly sway, and the weapon in both hands sways less)
   swayViewModel((CAM.sway.x + _bob.x) * w, (CAM.sway.y + _bob.y - pull * 0.015) * w, hit * 0.05 + pull * 0.045, (CAM.sway.y * 1.6 + hit * 0.12) * w, -CAM.sway.x * 1.4 * w, CAM.sway.x * 1.2 * w);
 }
 /* gore (the Gore setting, on unless turned off; off, the sprays are dust and bodies stay whole): blood for every bite, cut and blow of a giant's, and in first person,
@@ -2761,7 +2772,7 @@ function frameBody(now) {
   // in your own eyes the suits behind you are not posed. Any other camera (watching, a replay, the film's, a grip's, your free look) sees them all
   if (s !== UNSEEN.who) { UNSEEN.who = s; UNSEEN.wait = 3; } else if (UNSEEN.wait > 0) UNSEEN.wait--; // (another body, another place: the last frame's camera says nothing about this one)
   UNSEEN.on = !GH.on && !UNSEEN.wait && state.mode === 'play' && !!s && !freecam && !state.attract && !state.watching && !LK.play && !CLIP.rec && !drawHook && !(GRIP_CAM.k > 0);
-  renderSoldiers(world, state.mode === 'intro' || ownEyes() ? s : null, state.attract || state.watching || LK.play ? null : mySide(), P.selected, dt);
+  renderSoldiers(world, state.mode === 'intro' || (ownEyes() && !freecam) ? s : null, state.attract || state.watching || LK.play ? null : mySide(), P.selected, dt);
   ANIM.ms += performance.now() - animT; ANIM.n++; if (FR) FR.mark('suits');
   if (world.giants) { renderGiants(world, s, dt); const ng = s && (state.mode === 'play' || state.mode === 'outro') && !state.paused ? nearestGiant(world, s.pos) : null, n = ng ? ng.near : 0; Audio.giantBreath(n * n, ng && ng.g ? panOf(giantHead(ng.g)) : 0, ng && ng.g ? ng.g.size : 1); dreadEl().style.opacity = (n * n * 0.85).toFixed(3); }
   else if (dreadDiv) { dreadDiv.style.opacity = 0; Audio.giantBreath(0); } // (the figures first: a blade in a giant is drawn on its figure)
@@ -2863,7 +2874,7 @@ function enterScene(scene, soon = true) {
 function loadScene(id) { const sc = typeof id === 'string' ? SCENE[id] : id; if (!sc || state.online) return; if (state.watching) spectateOwn(false); enterScene(sc); }
 /* the sandbox (sbxstate.js, sbxui.js, sbxroom.js): the scene 'sandbox' with the keys drawn on the screen, the setups and the hologram. You are in it while that scene is the battle; anything else, or the title, takes you out and puts back
    the keys and the hologram switch you came in with */
-const SBXS = makeSandbox({ KEY, store, SET }), SBXR = upkeepState(), _sbxAt = V3(), _sbxPr = V3();
+const SBXS = makeSandbox({ KEY, store, SET, onDraft: (id, on) => { if (id === 'brace') OPS.push({ op: 'brace', on }); } }), SBXR = upkeepState(), _sbxAt = V3(), _sbxPr = V3();
 // where on the screen the thing a "try this" cue is for stands: the first dummy, your crate, the handhold nearest you; at the edge of the screen when it is out of view
 function sbxAim(kind) {
   const me0 = mySoldier(); if (!me0 || !world.sandbox) return null; let at = null;
@@ -2872,7 +2883,7 @@ function sbxAim(kind) {
   if (!at) return null; const W = window.innerWidth, Hh = window.innerHeight, pr = _sbxPr.copy(at).project(camera); let x = (pr.x + 1) / 2 * W, y = (1 - pr.y) / 2 * Hh, edge = false;
   if (pr.z > 1 || x < 40 || x > W - 40 || y < 40 || y > Hh - 40) { [x, y] = edgeClamp(pr, W, Hh, 50); edge = true; } return { x, y, edge };
 }
-const SBXU = makeSbxUi({ sbx: SBXS, cues: makeCues({ store }), aim: sbxAim, lock: () => lockMouse(), unlock: () => { keys.clear(); if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (err) { } } }, leave: () => { if (SBXU.editing) SBXU.toggleEdit(); toTitle(); } });
+const SBXU = makeSbxUi({ sbx: SBXS, store, cues: makeCues({ store }), aim: sbxAim, lock: () => lockMouse(), unlock: () => { keys.clear(); if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (err) { } } }, leave: () => { if (SBXU.editing) SBXU.toggleEdit(); toTitle(); } });
 function syncSandbox() {
   const on = !!SBX.scene && SBX.scene.id === 'sandbox' && !state.online;
   if (on && !SBXS.inside) { SBXS.enter(); SBXR.homes.clear(); SBXR.since.clear(); SBXU.reset(); document.body.classList.add('sbx'); }
@@ -2880,6 +2891,38 @@ function syncSandbox() {
   if (on) SBXU.show();
 }
 function enterSandbox() { Audio.init(); loadScene('sandbox'); lockMouse(); }
+/* the sandbox's behaviour drafts (sbxdrafts.js, rules in sbxbehave.js): each only inside the sandbox and only while its switch is on. They turn a key or a button into a command the rules already know, so nothing of them is in the
+   rules, the wire or a recording but that command. Off, or outside the sandbox, none of this runs */
+const sandboxOn = id => SBXS.inside && !state.online && !!world && !!world.sandbox && SBXS.draft(id);
+const usableHere = s => !!s && (canReclaim(world, s) || (!!world.guns && !!gunInReach(world, s)));
+function handsNow() { if (canAct() && toHands(mySoldier())) P.pendingStow = true; }
+// a key pressed in play, before the game's own handling: true when a draft took it
+function sandboxBehave(e, act, s) {
+  if (!SBXS.inside || state.online || !s || !isActive(s)) return false;
+  if (sandboxOn('hands') && (e.code === 'Digit0' || act === 'stow')) { handsNow(); return true; }
+  if ((act === 'lineL' || act === 'lineR') && sandboxOn('ropes') && !ropeKeyWorks(s)) { SBXU.nudge(e.code); return true; }
+  if (act === 'grab' && sandboxOn('grabuse')) { bind(world); if (shiftPress({ usable: usableHere(s), holding: !!s.hold || !!(s.grab && s.contact) }) === SHIFT.use) { GU.used = true; useAction(); return true; } return false; }
+  if (act === 'lay' && sandboxOn('mines')) { MK.press(performance.now() / 1000); return true; }
+  if (sandboxOn('wheel') && e.code === watchKeyIn(KEY)) { wristDown(); return true; }
+  return false;
+}
+function sandboxKeyUp(e) {
+  if (e.code === KEY.grab || (e.code === 'ShiftRight' && KEY.grab === 'ShiftLeft')) GU.used = false;
+  if (e.code === KEY.lay && MK.down) { const s = mySoldier(), r = MK.release(performance.now() / 1000, !!s && !(s.mines > 0)); if (r === 'lay') layMine(); else if (r === 'detonate') setOffMines(); }
+  if (SBXS.inside && e.code === watchKeyIn(KEY) && !MW.up) wrist.release();
+}
+// a mouse button pressed in play: true when a draft made it a rope (the left button and the right one in free hands, the wheel press always)
+function sandboxMouse(button) {
+  if (!SBXS.inside || state.online || state.mode !== 'play' || state.paused) return false; const s = mySoldier(); if (!s || !isActive(s)) return false;
+  if (button === 1 && sandboxOn('wheel')) { lineDown(1); RM[1] = 1; return true; }
+  const side = (button === 0 || button === 2) && sandboxOn('ropes') ? mouseRope(button, s) : 0; if (!side) return false;
+  lineDown(side); RM[button] = side; return true;
+}
+function sandboxMouseUp(button) { if (RM[button]) { lineUp(RM[button]); RM[button] = 0; } }
+// every command: the mines key's hold is long enough
+function sandboxTick() { if (MK.down && MK.tick(performance.now() / 1000) === 'detonate') setOffMines(); }
+// the window went away: nothing a draft held stays held
+function sandboxLetGo() { GU.used = false; MK.cancel(); for (const b of [0, 1, 2]) if (RM[b]) sandboxMouseUp(b); }
 function sandboxKey(e) { // F4 the next setup, F2 edit Yours, F3 the cues; while editing the keys are the edit's own. True: the key was taken
   if (!SBXS.inside || state.mode !== 'play' || state.paused && !SBXU.editing) return false;
   if (SBXU.key(e)) { e.preventDefault(); return true; }
@@ -3088,7 +3131,7 @@ $('hudLess').addEventListener('click', () => HUDED.size(-SIZE.step)); $('hudMore
 window.addEventListener('resize', applyHud); applyHud();
 function applyChosenQuality() { GFX.auto = SET.quality < 0; GFX.lowStreak = GFX.highStreak = 0; GFX.before = 0; GFX.moot = false; applyQuality(SET.quality < 0 ? AUTO_START : SET.quality, 'settings'); }
 // the rows shown (Motion is SET.motion, the motion-sickness switch). Gore, callouts, auto-catch, trim, the roll keys and the real swing are no longer shown: each keeps what is stored (or its default)
-const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sComic', 'comic'], ['sPreview', 'preview'], ['sHints', 'hints'], ['sMusicOn', 'musicOn'], ['sMapTurn', 'mapTurn'], ['sOrdersOpen', 'ordersOpen'], ['sWatch', 'watchOn'], ['sHolo', 'holo'], ['sJourney', 'journey'], ['sFirstMinute', 'firstMinute']];
+const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sComic', 'comic'], ['sPreview', 'preview'], ['sHints', 'hints'], ['sMusicOn', 'musicOn'], ['sMapTurn', 'mapTurn'], ['sOrdersOpen', 'ordersOpen'], ['sWatch', 'watchOn'], ['sHolo', 'holo'], ['sBrace', 'brace'], ['sJourney', 'journey'], ['sFirstMinute', 'firstMinute']];
 $('sSens').addEventListener('input', e => { SET.sens = +e.target.value; $('sSensV').textContent = SET.sens.toFixed(1); });
 $('sPadLook').addEventListener('input', e => { SET.padLook = +e.target.value; $('sPadLookV').textContent = SET.padLook.toFixed(1); });
 $('sTouchSens').addEventListener('input', e => { SET.touchSens = +e.target.value; $('sTouchSensV').textContent = SET.touchSens.toFixed(1); });

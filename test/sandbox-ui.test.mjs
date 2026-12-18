@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { ACTIONS } from '../src/client/keys.js';
 import { WORDS } from '../src/client/words.js';
 import { NONE, setupKeys, ALL_ACTIONS } from '../src/client/keysetups.js';
-import { PIC, groupOf, iconSvg } from '../src/client/sbxicons.js';
+import { PIC, groupOf, iconSvg, drawable } from '../src/client/sbxicons.js';
 import { DRAFTS, draftById } from '../src/client/sbxdrafts.js';
 import { CUES, inputOf, makeCues } from '../src/client/sbxcues.js';
 import { BOARD, keyActions, unbound, moved } from '../src/client/sbxlayout.js';
@@ -17,13 +17,13 @@ test('a draft is one row of the table: an id, a picture it has, a one-word name,
   for (const d of DRAFTS) {
     assert.equal(typeof d.id, 'string'); assert.ok(PIC[d.icon], `${d.id} has a picture`); assert.ok(WORDS.sbx.drafts[d.id] && !/\s/.test(WORDS.sbx.drafts[d.id]), `${d.id} has one word`);
     const S = {}; d.set(S, true); assert.equal(d.get(S), true); d.set(S, false); assert.equal(d.get(S), false);
-    if (d.binds) assert.ok(Boolean(d.binds.key) !== Boolean(d.binds.mouse) && (d.binds.key || ['left', 'middle', 'right', 'wheel'].includes(d.binds.mouse)), `${d.id} takes over one input`);
+    if (d.binds) assert.ok([d.binds.key, d.binds.mouse, d.binds.action].filter(Boolean).length === 1 && (!d.binds.mouse || ['left', 'middle', 'right', 'wheel'].includes(d.binds.mouse)), `${d.id} takes over one input`);
   }
   assert.equal(draftById('holo').get({ holo: 1 }), true); assert.equal(draftById('nope'), null);
 });
 
 test('every picture draws, and the colour groups cover the actions that fight, move and use', () => {
-  for (const [id, p] of Object.entries(PIC)) { assert.ok(p && (p.d || p.f), id); assert.match(iconSvg(id), /^<svg/); }
+  for (const [id, p] of Object.entries(PIC)) { assert.ok(drawable(p), id); assert.match(iconSvg(id), /^<svg/); }
   assert.equal(groupOf('forward'), 'move'); assert.equal(groupOf('lay'), 'fight'); assert.equal(groupOf('use'), 'tools'); assert.equal(groupOf('follow'), 'other');
   assert.match(iconSvg('nothing-at-all'), /<path/);
 });

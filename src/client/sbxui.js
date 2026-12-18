@@ -3,7 +3,8 @@
 // edit's; the keys drawn are read from the live key map, so what is drawn is what the game does. The words are one per key at most, while it is held (WORDS.sbx).
 import { WORDS } from './words.js';
 import { keyName } from './keys.js';
-import { SETUP_IDS, setupKeys } from './keysetups.js';
+import { SETUP_IDS, setupKeys, FIGHT, NONE } from './keysetups.js';
+import { watchKeyIn } from './sbxbehave.js';
 import { ROWS, BOARD, FIXED, keyActions, unbound, moved } from './sbxlayout.js';
 import { iconSvg, groupOf } from './sbxicons.js';
 import { DRAFTS } from './sbxdrafts.js';
@@ -12,44 +13,66 @@ const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls)
 const cap = code => code === 'ShiftLeft' ? 'Shift' : code === 'CapsLock' ? 'Caps' : code === 'Space' ? '' : keyName(code);
 const OFFSET = [0, 14, 22, 36, 150];                                   // a row's indent on the drawn board, the way a real one is
 const MOUSE = { left: 'fire', right: 'blade', middle: 'watch', wheel: 'wheel' }, BUTTON = ['left', 'middle', 'right'];
+// the glide of a setup switch: each picture flies for ms, the next one gap later, the twelfth the last to start
+export const GLIDE = { ms: 1500, gap: 55, most: 12 };
 const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 // a setup as a tiny keyboard: a coloured square for each key that does something, a faint one for each that does not
 const mini = map => { const on = keyActions(map); let y = 0, s = '';
   ROWS.forEach((row, r) => { let x = OFFSET[r] / 4; row.forEach(c => { const a = on.get(c) || (FIXED[c] ? 'orders' : null), w = c === 'Space' ? 24 : 5; s += `<rect x="${x}" y="${y}" width="${w}" height="4.4" rx="1" class="${a ? 'g-' + groupOf(a) : 'idle'}"/>`; x += w + 1; }); y += 5.6; });
   return `<svg viewBox="0 0 80 28" class="mini" aria-hidden="true">${s}</svg>`; };
 
-export function makeSbxUi({ sbx, cues, lock, unlock, leave, aim, openKey = 'F4', editKey = 'F2', cueKey = 'F3' }) {
-  const root = el('div', 'sbx-keys sbx-ui'), board = el('div', 'sbx-board'), mouse = el('div', 'sbx-mouse'), tray = el('div', 'sbx-tray'), call = el('div', 'sbx-call'), tick = el('div', 'sbx-tick', iconSvg('tick', 30));
+export function makeSbxUi({ sbx, cues, store = null, lock, unlock, leave, aim, openKey = 'F4', editKey = 'F2', cueKey = 'F3' }) {
+  const root = el('div', 'sbx-keys sbx-ui'), board = el('div', 'sbx-board'), mouse = el('div', 'sbx-mouse'), handChip = el('div', 'sbx-hand'), tray = el('div', 'sbx-tray'), call = el('div', 'sbx-call'), tick = el('div', 'sbx-tick', iconSvg('tick', 30));
   const strip = el('div', 'sbx-strip sbx-ui'), dim = el('div', 'sbx-dim'), ghost = el('div', 'sbx-ghost');
   root.id = 'sbxKeys'; strip.id = 'sbxStrip'; root.hidden = strip.hidden = true; root.setAttribute('aria-hidden', 'true'); ghost.hidden = true; ghost.setAttribute('aria-hidden', 'true');
-  root.append(board, mouse, tray, call, tick); document.body.append(dim, root, strip, ghost);
+  root.append(board, mouse, handChip, tray, call, tick); handChip.hidden = true; document.body.append(dim, root, strip, ghost);
   const keyEls = new Map(), mouseEls = {};
   for (const [r, row] of ROWS.entries()) { const rowEl = el('div', 'sbx-row'); rowEl.style.marginLeft = OFFSET[r] + 'px';
-    for (const code of row) { const k = el('div', 'sbx-key' + (code === 'Space' ? ' wide' : ''), `<i>${cap(code)}</i><span class="ic"></span>`); k.dataset.c = code; rowEl.append(k); keyEls.set(code, k); } board.append(rowEl); }
+    for (const code of row) { const k = el('div', 'sbx-key' + (code === 'Space' ? ' wide' : ''), `<i>${cap(code)}</i><span class="ic"></span><span class="bg"></span>`); k.dataset.c = code; rowEl.append(k); keyEls.set(code, k); } board.append(rowEl); }
   const pill = el('div', 'sbx-pill'); mouse.append(el('div', 'sbx-body'));
   for (const id of ['left', 'right']) { const b = el('div', 'sbx-btn ' + id, '<span class="ic"></span>'); b.dataset.b = id; mouse.append(b); mouseEls[id] = b; }
   for (const id of ['wheel', 'middle']) { const b = el('div', 'sbx-btn ' + id, '<span class="ic"></span>'); b.dataset.b = id; pill.append(b); mouseEls[id] = b; } mouse.append(pill);
-  let editing = false, sel = null, drag = null, fly = null, now = {}, ghostKind = null;
+  let named = null, nameT = 0, editing = false, sel = null, drag = null, fly = null, now = {}, ghostKind = null, live = { hand: null, hands: false, fill: 0 }, filled = null;
 
-  const draftOn = d => sbx.draft(d.id), inputEl = i => i.key ? keyEls.get(i.key) : mouseEls[i.mouse];
+  const draftOn = d => sbx.draft(d.id), inputEl = i => i.key ? keyEls.get(i.key) : i.mouse ? mouseEls[i.mouse] : i.action ? keyEls.get(now[i.action]) : null;
   // what a mouse button shows: its own picture, or the picture of the draft that has taken it over
-  const mouseIcon = id => { const d = DRAFTS.find(x => x.binds && x.binds.mouse === id && draftOn(x)); return d ? d.icon : MOUSE[id]; };
-  function paint(node, action) { if ((node.dataset.a || '') === (action || '')) return; node.dataset.a = action || ''; node.querySelector('.ic').innerHTML = action ? iconSvg(action, 26) : ''; node.className = node.className.replace(/ ?g-\w+| ?bound/g, '') + (action ? ` g-${groupOf(action)} bound` : ''); }
+  const mouseIcon = id => {
+    if (id === 'middle' && sbx.draft('wheel')) return 'wheelrope';
+    if ((id === 'left' || id === 'right') && sbx.draft('ropes') && live.hands) return id === 'left' ? 'lineL' : 'lineR';
+    const d = DRAFTS.find(x => x.binds && x.binds.mouse === id && !x.own && draftOn(x)); return d ? d.icon : MOUSE[id]; };
+  // the pictures the drafts that are on put on keys: [code]: { main: a picture in place of the key's own, badges: small ones beside it }
+  const marksOf = () => { const out = new Map(); for (const d of DRAFTS) { if (!d.marks || !draftOn(d)) continue; for (const [code, icon, main] of d.marks(now)) { if (!code || code === NONE) continue; const e = out.get(code) || { main: null, badges: [] }; if (main) e.main = icon; else if (!e.badges.includes(icon)) e.badges.push(icon); out.set(code, e); } }
+    if (sbx.draft('wheel')) { const c = watchKeyIn(now); if (c) out.set(c, { main: sbx.draft('holo') ? 'holo' : 'watch', badges: [] }); } return out; };
+  // a key's picture, and whether it is one a fight does not need (drawn fainter, so the eye lands on the keys that matter). badges: small pictures beside it
+  function paint(node, action, badges = [], calm = false) {
+    const bg = node.querySelector('.bg'); if (bg) { const t = badges.join(); if ((node.dataset.b || '') !== t) { node.dataset.b = t; bg.innerHTML = badges.map(b => `<u>${iconSvg(b, 15)}</u>`).join(''); } } node.classList.toggle('calm', !!action && calm);
+    if ((node.dataset.a || '') === (action || '')) return; node.dataset.a = action || ''; node.querySelector('.ic').innerHTML = action ? iconSvg(action, 26) : ''; node.className = node.className.replace(/ ?g-\w+| ?bound/g, '') + (action ? ` g-${groupOf(action)} bound` : ''); }
   // the keys in force, drawn
   function refresh() {
-    now = sbx.keys; const on = keyActions(now);
-    for (const [code, k] of keyEls) { paint(k, on.get(code) || FIXED[code]); k.classList.toggle('fixed', !on.has(code) && !!FIXED[code]); k.dataset.act = on.get(code) || ''; k.classList.toggle('sel', !!sel && sel.from === code); }
-    for (const [id, b] of Object.entries(mouseEls)) paint(b, mouseIcon(id));
+    now = sbx.keys; const on = keyActions(now), marks = marksOf();
+    for (const [code, k] of keyEls) { const m = marks.get(code), a = on.get(code), pic = m && m.main || a || FIXED[code]; paint(k, pic, m ? m.badges : [], !m?.main && !(a && FIGHT.includes(a))); k.classList.toggle('fixed', !on.has(code) && !!FIXED[code] && !m?.main); k.dataset.act = a || ''; k.classList.toggle('sel', !!sel && sel.from === code); }
+    for (const [id, b] of Object.entries(mouseEls)) { const pic = mouseIcon(id); paint(b, pic, [], pic === 'watch' || pic === 'holo'); }
+    handChip.hidden = !sbx.draft('hands'); drawHand();
     root.dataset.setup = sbx.setup; root.hidden = strip.hidden = !sbx.inside; root.classList.toggle('edit', editing); document.body.classList.toggle('sbx-edit', editing && sbx.inside); dim.classList.toggle('on', editing && sbx.inside);
     tray.hidden = !editing; if (editing) { tray.innerHTML = ''; for (const a of unbound(now)) { const t = el('div', `sbx-chipic g-${groupOf(a)}${sel && sel.action === a ? ' sel' : ''}`, iconSvg(a, 24)); t.dataset.a = a; tray.append(t); } }
     renderStrip(); showCue();
+  }
+  // the weapon in hand, drawn beside the mouse while free hands are a weapon (the hands draft): a picture of the weapon, or of the hands
+  const WEAPON_PIC = { gun: 'slot1', blade: 'slot2', m24: 'slot3', grenade: 'slot4' };
+  function drawHand() { const id = live.hand && WEAPON_PIC[live.hand] || 'hands'; if (handChip.dataset.a !== id) { handChip.dataset.a = id; handChip.innerHTML = iconSvg(id, 30); handChip.classList.toggle('free', id === 'hands'); } }
+  // a draft's first switch-on: the key it changes pulses, with its new picture, for about three seconds; later ones only blink. Nothing to read
+  const seen = store ? store.get('sbxSeen', []) : [];
+  function cueDraft(d) {
+    const first = !seen.includes(d.id); if (first && store) { seen.push(d.id); store.set('sbxSeen', seen); }
+    const nodes = new Set(), codes = [...(d.marks ? d.marks(now).map(m => m[0]) : []), ...(d.id === 'wheel' ? [watchKeyIn(now)] : [])]; if (d.binds) { const n = inputEl(d.binds); if (n) nodes.add(n); } for (const c of codes) { const k = c && keyEls.get(c); if (k) nodes.add(k); }
+    for (const n of nodes) { const c = first ? 'hint' : 'blink'; n.classList.remove(c); void n.offsetWidth; n.classList.add(c); setTimeout(() => n.classList.remove(c), first ? 3000 : 900); }
   }
   /* ---- the strip: the setups as small keyboards, the drafts as switches, the keys that do these ---- */
   const capEl = (code, icon) => `<span class="sbx-cap"><i>${code}</i>${iconSvg(icon, 18)}</span>`;
   function renderStrip() {
     const S = WORDS.sbx, cur = cues.current(now);
     strip.innerHTML = `<div class="sbx-group sbx-setups">${capEl(openKey, 'cycle')}${SETUP_IDS.map(id => `<button type="button" class="sbx-tile${sbx.setup === id ? ' cur' : ''}" data-s="${id}">${mini(setupKeys(id, sbx.today, sbx.mine))}<b>${S.setups[id]}</b></button>`).join('')}</div>`
-      + `<div class="sbx-group sbx-drafts">${DRAFTS.map(d => `<button type="button" class="sbx-draft${draftOn(d) ? ' on' : ''}" data-d="${d.id}">${iconSvg(d.icon, 26)}<b>${S.drafts[d.id] || d.id}</b></button>`).join('')}</div>`
+      + `<div class="sbx-group sbx-drafts">${DRAFTS.map(d => `<button type="button" class="sbx-draft${draftOn(d) ? ' on' : ''}${named === d.id ? ' say' : ''}" data-d="${d.id}">${iconSvg(d.icon, 26)}<b>${S.drafts[d.id] || d.id}</b></button>`).join('')}</div>`
       + `<div class="sbx-group sbx-tools"><button type="button" class="sbx-tool${editing ? ' on' : ''}" data-t="edit">${capEl(editKey, 'edit')}</button>`
       + (editing ? `<button type="button" class="sbx-tool" data-t="undo"${sbx.canUndo ? '' : ' disabled'}>${iconSvg('undo', 22)}</button>` : '')
       + `<button type="button" class="sbx-tool" data-t="cues">${capEl(cueKey, cur ? 'skip' : 'cues')}</button><button type="button" class="sbx-tool" data-t="leave">${capEl('Esc', 'leave')}</button></div>`;
@@ -91,13 +114,14 @@ export function makeSbxUi({ sbx, cues, lock, unlock, leave, aim, openKey = 'F4',
   /* ---- a setup switched, or a key moved: the pictures that moved glide from the old key to the new, and glow where they land ---- */
   function glide(prev) {
     const next = sbx.keys;
+    let i = 0;
     for (const [a, from, to] of moved(prev, next)) {
       const f = keyEls.get(from), t = keyEls.get(to); if (!f || !t) continue;
       const r0 = f.getBoundingClientRect(), r1 = t.getBoundingClientRect(), fl = el('div', `sbx-fly g-${groupOf(a)}`, iconSvg(a, 28)); fl.style.cssText = `left:${r0.left + r0.width / 2}px;top:${r0.top + r0.height / 2}px`;
       document.body.append(fl); t.classList.add('arriving');
-      const end = () => { fl.remove(); t.classList.remove('arriving'); t.classList.add('glow'); setTimeout(() => t.classList.remove('glow'), 700); };
+      const end = () => { fl.remove(); t.classList.remove('arriving'); t.classList.add('glow'); setTimeout(() => t.classList.remove('glow'), 1300); };
       if (still() || !fl.animate) { end(); continue; }
-      fl.animate([{ transform: 'translate(-50%,-50%) scale(1)', opacity: 0.2 }, { transform: 'translate(-50%,-50%) scale(1.5)', opacity: 1, offset: 0.25 }, { transform: `translate(calc(-50% + ${r1.left - r0.left}px),calc(-50% + ${r1.top - r0.top}px)) scale(1)`, opacity: 1 }], { duration: 650, easing: 'cubic-bezier(.3,.7,.3,1)' }).onfinish = end;
+      fl.animate([{ transform: 'translate(-50%,-50%) scale(1)', opacity: 0.2 }, { transform: 'translate(-50%,-50%) scale(1.5)', opacity: 1, offset: 0.25 }, { transform: `translate(calc(-50% + ${r1.left - r0.left}px),calc(-50% + ${r1.top - r0.top}px)) scale(1)`, opacity: 1 }], { duration: GLIDE.ms, delay: Math.min(i++, GLIDE.most) * GLIDE.gap, fill: 'backwards', easing: 'cubic-bezier(.4,.1,.2,1)' }).onfinish = end;
     }
   }
   function change(fn) { const prev = sbx.keys; fn(); refresh(); glide(prev); }
@@ -141,7 +165,16 @@ export function makeSbxUi({ sbx, cues, lock, unlock, leave, aim, openKey = 'F4',
     },
     use(id) { change(() => sbx.use(id)); },
     cycle() { change(() => sbx.cycle()); },
-    toggleDraft(id) { const d = DRAFTS.find(x => x.id === id); if (!d) return; sbx.setDraft(id, !draftOn(d)); refresh(); if (draftOn(d) && d.binds) { const n = inputEl(d.binds); if (n) { n.classList.add('hint'); setTimeout(() => n.classList.remove('hint'), 3000); } } },
+    toggleDraft(id) { const d = DRAFTS.find(x => x.id === id); if (!d) return; sbx.setDraft(id, !draftOn(d)); named = id; clearTimeout(nameT); nameT = setTimeout(() => { named = null; const b = strip.querySelector(`[data-d="${id}"]`); if (b) b.classList.remove('say'); }, 2200); refresh(); if (draftOn(d)) cueDraft(d); },
+    // every frame: what the game knows that the drawing shows (the weapon in hand, whether the hands are free, how far the mines key's hold has come)
+    live(info) {
+      const moved = info.hands !== live.hands; live = info; drawHand(); if (moved && sbx.inside) refresh();
+      const code = now.lay, k = code && keyEls.get(code), f = k && sbx.draft('mines') ? info.fill : 0;
+      if (filled && filled !== k) { filled.classList.remove('filling'); filled = null; }
+      if (k) { k.classList.toggle('filling', f > 0); if (f > 0) { k.style.setProperty('--fill', (f * 360).toFixed(0) + 'deg'); filled = k; } }
+    },
+    // a rope key pressed with a weapon in hand does nothing: the hands picture shows over it for a moment
+    nudge(code) { const k = keyEls.get(code); if (!k) return; call.classList.remove('go'); for (const o of k.querySelectorAll('.nudge')) o.remove(); const u = el('u', 'nudge', iconSvg('hands', 30)); k.append(u); setTimeout(() => u.remove(), 2100); },
     toggleEdit() { editing = !editing; sel = null; if (editing) { clearAll(); change(() => sbx.seed()); unlock(); } else { refresh(); lock(); } },
     undo() { change(() => sbx.undoMine()); },
     cueKey() { if (cues.finished) cues.restart(); else cues.skip(); refresh(); },

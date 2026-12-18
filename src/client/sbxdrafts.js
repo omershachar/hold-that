@@ -3,8 +3,18 @@
 //     icon: 'brace',                          its picture in PIC
 //     get: S => !!S.brace,                    is it on? S is the page's settings
 //     set: (S, v) => { S.brace = v ? 1 : 0 }, turn it on or off (the sandbox puts the setting back on leaving, so nothing is saved)
-//     binds: { mouse: 'middle' } }            optional: the input it takes over, shown with its picture and pulsed for three seconds when it is turned on ({ mouse: 'left'|'middle'|'right'|'wheel' } or { key: 'KeyX' })
+//     binds: { mouse: 'middle' } }            optional: the input it takes over, shown with its picture and pulsed for three seconds when it is turned on ({ mouse: 'left'|'middle'|'right'|'wheel' }, { key: 'KeyX' } or { action: 'grab' }, the key that action has in the setup in force)
+//     own: true                               optional: a behaviour of the sandbox alone; its switch is kept by the sandbox (sbxstate.js), never in the player's settings. Its rule is in sbxbehave.js and is only asked in the sandbox
+//     marks: map => [[code, icon], ...]       optional: pictures it adds to keys, as small badges beside the key's own (the keys of the setup in force are the argument)
+// a behaviour draft: the sandbox's own, off until switched on
+const own = (id, rest) => ({ id, own: true, get: S => !!(S.on && S.on[id]), set: (S, v) => { (S.on ||= {})[id] = !!v; }, ...rest });
 export const DRAFTS = [
+  own('grabuse', { icon: 'grabuse', binds: { action: 'grab' }, marks: m => [[m.grab, 'use']] }),
+  own('hands', { icon: 'hands', binds: { key: 'Digit0' }, marks: m => [['Digit0', 'hands', true], [m.stow, 'hands', true]] }),
+  own('ropes', { icon: 'ropes', binds: { mouse: 'left' } }),
+  own('wheel', { icon: 'wheelrope', binds: { mouse: 'middle' } }),
+  own('mines', { icon: 'minekey', binds: { action: 'lay' }, marks: m => [[m.lay, 'detonate']] }),
+  own('brace', { icon: 'brace', binds: { action: 'grab' }, marks: m => [[m.grab, 'brace']] }),
   { id: 'holo', icon: 'holo', get: S => !!S.holo, set: (S, v) => { S.holo = v ? 1 : 0; }, binds: { mouse: 'middle' } },
 ];
 export const draftById = id => DRAFTS.find(d => d.id === id) || null;
