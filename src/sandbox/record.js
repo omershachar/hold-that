@@ -2,7 +2,7 @@
 // into it, so a recording is the world's config and seed, the command each pilot had on every tick, every edit made to
 // the world from outside the rules (a situation's staging: suits placed, a bot's orders written, a style changed), and
 // a stateHash every 60 ticks to prove a replay is the same battle. tools/bench-replay.mjs plays it back in plain Node.
-// No DOM in here and nothing imported: the page and Node both use it.
+// No DOM in here and nothing imported but the config's field list (net/config.js): the page and Node both use it.
 //
 // Why it starts with the world and never in the middle: the world's random stream is a closure (mulberry in
 // src/sim/constants.js) whose position cannot be read or set, so a snapshot of a running world cannot be replayed.
@@ -12,6 +12,7 @@
 // differs (diff); a change to one of the rules' data tables while the battle runs (a tuning knob) is kept beside it, on its tick; the replay writes those values into its own world (patch). A world is described as path -> value:
 // 'soldiers.3.pos.x' -> 1.5. An object reached a second time is a pointer to the first path it was found at.
 
+import { worldConfig } from '../net/config.js';
 // not described: what is drained or rebuilt every tick, what never changes after the world is made, and the pilot's
 // command, which is recorded by itself
 const SKIP_ROOT = new Set(['events', 'rng', 'enemyCache', 'stars', 'cover']), SKIP_PILOT = new Set(['cmd', 'consumed']);
@@ -62,7 +63,7 @@ export function patch(world, edits, make = () => ({})) {
 }
 
 // what createWorld was given, read back off the world it made
-export const configOf = w => ({ battle: w.battle, diff: w.diffIdx, seats: w.pilots.map(p => p.army.side), seed: w.seed, team: w.team, map: w.map, arms: w.arms, lines: w.lines, swing: w.swing, ...(w.cfgGiants === false ? { giants: false } : {}), ...(w.ambush === true ? { ambush: true } : {}), ...(w.botRespawn != null ? { botRespawn: w.botRespawn } : {}), ...(w.grenadesOn ? { grenades: true } : {}), ...(w.mind ? { mind: w.mind } : {}), ...(w.hands ? { hands: true } : {}) }); // (giants: only a world made with none says so: createWorld's giants: false; ambush: only a world it took effect in)
+export const configOf = w => { const { versus, ...c } = worldConfig(w); return { ...c, seats: w.pilots.map(p => p.army.side), ...(w.cfgGiants === false ? { giants: false } : {}), ...(w.ambush === true ? { ambush: true } : {}), ...(w.mind ? { mind: w.mind } : {}), ...(w.hands ? { hands: true } : {}) }; }; // (the config's own fields are net/config.js's; giants: only a world made with none says so: createWorld's giants: false; ambush: only a world it took effect in)
 
 // A recorder for one world, made as the world is made and before its first tick.
 //   before(w) just before every tick and after(w) just after it (the debug hook's tap calls both);

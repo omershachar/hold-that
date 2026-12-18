@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, drainEvents } from '../src/sim/index.js';
-import { makeTally, tally, summarize, standing, remember, insights, tiles, DEBRIEF } from '../src/client/debrief.js';
+import { makeTally, tally, forget, summarize, standing, remember, insights, tiles, DEBRIEF } from '../src/client/debrief.js';
 
 const side = id => id % 2, ev = (type, o) => ({ type, ...o });
 const battle = (list, me = 0) => { const T = makeTally(); for (const [t, events] of list) tally(T, events, t, side, me); return T; };
@@ -37,4 +37,17 @@ test('two bots in a forest duel: the debrief of either is counted from the rules
   for (let i = 0; i < 60 * 90 && !w.result; i++) { step(w); const e = drainEvents(w); if (e.length) tally(T, e, w.time, sideOf); }
   const [a, b] = w.soldiers.map(s => summarize(T, [s.id], w.time)); assert.ok(a.shots + b.shots + a.knife + b.knife > 0, 'they fought');
   const [A, B] = w.soldiers; assert.equal(a.kills, T.by.get(B.id).outs.filter(o => o.by === A.id).length); assert.equal(b.kills, T.by.get(A.id).outs.filter(o => o.by === B.id).length);
+});
+
+test('after time runs back the counts forget what was undone, by the tick rule the feed uses', () => {
+  const T = makeTally(), whole = makeTally();
+  const early = [ev('shot', { id: 2, hit: 1, part: 'head' }), ev('out', { id: 1, by: 2 })], mid = [ev('shot', { id: 2, hit: 3, part: 'torso' }), ev('throw', { id: 2 }), ev('out', { id: 3, by: 2 })], late = [ev('cut', { by: 2, id: 1, part: 'arms' }), ev('out', { id: 0, by: 1 })];
+  tally(T, early, 5, side, 2, 300); tally(T, mid, 9, side, 2, 540); tally(T, late, 12, side, 2, 720);
+  tally(whole, early, 5, side, 2, 300); tally(whole, mid, 9, side, 2, 540);
+  forget(T, 540, side); // a batch at the tick he stops at stays: only what came after goes
+  const same = (a, b) => assert.deepEqual(summarize(a, [2, 0, 'me'], 9), summarize(b, [2, 0, 'me'], 9));
+  same(T, whole); assert.equal(T.time, 9); assert.equal(T.log.length, 2);
+  forget(T, 300, side); assert.equal(summarize(T, ['me'], 5).kills, 1, 'the second battle-second went too'); assert.equal(summarize(T, ['me'], 5).throws, 0);
+  forget(T, 0, side); assert.deepEqual(summarize(T, [0, 1, 2, 3, 'me'], 0).shots, 0); assert.equal(summarize(T, [0, 1, 2, 3, 'me'], 0).kills, 0);
+  const none = makeTally(); tally(none, early, 5, side, 2); forget(none, 1, side); assert.equal(summarize(none, ['me'], 5).kills, 1, 'a batch counted with no tick is not on the log and stays');
 });

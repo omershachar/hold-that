@@ -3,25 +3,41 @@
 // No DOM and no renderer in this file: node --test runs it (test/debrief.test.mjs).
 import { weaponOf } from './lastkill.js';
 import { clock } from './util.js';
+import { stillTrue, BACK } from './timeback.js';
+import { STEP } from '../sim/index.js';
 
 // keep: battles of one kind remembered. least: battles before this one under which there is no "usual" to compare with. early: the share of a battle that counts as its opening
 export const DEBRIEF = { keep: 30, least: 2, early: 0.2 };
 const ME = () => ({ shots: 0, hits: 0, parts: { head: 0, torso: 0, arms: 0, legs: 0 }, absorbed: 0, cuts: 0, cutParts: { head: 0, torso: 0, arms: 0, legs: 0 }, throws: 0, thrown: 0, kills: [], outs: [], hurt: 0 });
 
 // the tally of one battle: a row of counts for every soldier who did or met anything, by soldier id. side(id): a soldier's side, so a hit on your own side counts for nothing
-export function makeTally() { return { by: new Map(), mine: new Set(), time: 0 }; }
+export function makeTally() { return { by: new Map(), mine: new Set(), time: 0, log: [] }; }
 const row = (T, id) => { let r = T.by.get(id); if (!r) T.by.set(id, r = ME()); return r; };
-// one batch of events as the page drains them, at battle time t. me: the soldier the player is in now (a pilot can take over another suit: every one of them is his)
-// What is done while he is in a suit is his, in row 'me' as well: not what the same suit did as a bot before he took it over
-export function tally(T, events, t, side, me = -1) {
-  if (me >= 0) T.mine.add(me); T.time = t; const foe = (a, b) => a >= 0 && b >= 0 && a !== b && side(a) !== side(b), to = (id, f) => { f(row(T, id)); if (id === me && me >= 0) f(row(T, 'me')); };
+// a list entry put back: the last one that is the same as `want` in every field it names
+const unpush = (list, want) => { for (let i = list.length - 1; i >= 0; i--) if (Object.keys(want).every(k => list[i][k] === want[k])) { list.splice(i, 1); return; } };
+// one batch of events as the page drains them, at battle time t and tick `tick`. me: the soldier the player is in now (a pilot can take over another suit: every one of them is his)
+// What is done while he is in a suit is his, in row 'me' as well: not what the same suit did as a bot before he took it over.
+// The batches of the last seconds are kept (the seconds a ghost may run back through), so forget() can take one back. k: +1 counts a batch, -1 takes it away
+export function tally(T, events, t, side, me = -1, tick = null, k = 1) {
+  if (k > 0) { if (me >= 0) T.mine.add(me); T.time = t; if (tick != null) { T.log.push({ tick, events, t, me }); const old = tick - Math.round((BACK.keep + 8) / STEP); let n = 0; while (n < T.log.length && T.log[n].tick < old) n++; if (n) T.log.splice(0, n); } }
+  const foe = (a, b) => a >= 0 && b >= 0 && a !== b && side(a) !== side(b), to = (id, f) => { f(row(T, id)); if (id === me && me >= 0) f(row(T, 'me')); };
   for (const e of events) {
-    if (e.type === 'shot') { const on = foe(e.id, e.hit); to(e.id, r => { r.shots++; if (on) { if (e.absorbed) r.absorbed++; else { r.hits++; if (r.parts[e.part] != null) r.parts[e.part]++; } } }); if (on && !e.absorbed) to(e.hit, r => r.hurt++); }
-    else if (e.type === 'cut' && !e.claw) { if (foe(e.by, e.id)) { to(e.by, r => { r.cuts++; if (r.cutParts[e.part] != null) r.cutParts[e.part]++; }); to(e.id, r => r.hurt++); } }
-    else if (e.type === 'throw') to(e.id, r => r.throws++);
-    else if (e.type === 'bladehit') { if (foe(e.by, e.id)) { to(e.by, r => r.thrown++); to(e.id, r => r.hurt++); } }
-    else if (e.type === 'out') { const w = weaponOf(events, e.id), by = e.by >= 0 && e.by !== e.id ? e.by : -1; to(e.id, r => r.outs.push({ t, by, weapon: w })); if (by >= 0 && foe(by, e.id)) to(by, r => r.kills.push({ t, on: e.id, weapon: w })); }
+    if (e.type === 'shot') { const on = foe(e.id, e.hit); to(e.id, r => { r.shots += k; if (on) { if (e.absorbed) r.absorbed += k; else { r.hits += k; if (r.parts[e.part] != null) r.parts[e.part] += k; } } }); if (on && !e.absorbed) to(e.hit, r => { r.hurt += k; }); }
+    else if (e.type === 'cut' && !e.claw) { if (foe(e.by, e.id)) { to(e.by, r => { r.cuts += k; if (r.cutParts[e.part] != null) r.cutParts[e.part] += k; }); to(e.id, r => { r.hurt += k; }); } }
+    else if (e.type === 'throw') to(e.id, r => { r.throws += k; });
+    else if (e.type === 'bladehit') { if (foe(e.by, e.id)) { to(e.by, r => { r.thrown += k; }); to(e.id, r => { r.hurt += k; }); } }
+    else if (e.type === 'out') {
+      const w = weaponOf(events, e.id), by = e.by >= 0 && e.by !== e.id ? e.by : -1;
+      to(e.id, r => { if (k > 0) r.outs.push({ t, by, weapon: w }); else unpush(r.outs, { t, by, weapon: w }); });
+      if (by >= 0 && foe(by, e.id)) to(by, r => { if (k > 0) r.kills.push({ t, on: e.id, weapon: w }); else unpush(r.kills, { t, on: e.id, weapon: w }); });
+    }
   }
+}
+// time ran back and he stops at `tick`: what was counted after it is taken away, by the rule the feed keeps its lines by (timeback.js's stillTrue: a line written after the tick is gone). Newest batch first
+export function forget(T, tick, side) {
+  const keep = stillTrue(T.log, tick); if (keep.length === T.log.length) return;
+  for (let i = T.log.length - 1; i >= 0; i--) { const b = T.log[i]; if (!keep.includes(b)) tally(T, b.events, b.t, side, b.me, null, -1); }
+  T.log = keep; T.time = keep.length ? keep[keep.length - 1].t : 0;
 }
 
 // one soldier's battle (or the player's, all his suits together) in a few numbers. ids: the soldiers; time: the battle's length in seconds; result: 'win', 'draw', 'loss'

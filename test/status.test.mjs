@@ -100,3 +100,34 @@ test('it counts the different addresses connected and the connections that came 
     assert.ok(!text.includes('203.0.113') && !text.includes('198.51.100'), 'and none of the addresses is in the answer');
   } finally { for (const w of socks) w.close(); await sleep(100); await s.close(); }
 });
+
+test('the status says how the server is doing: step time, snapshot size, late visits, and the peaks', async () => {
+  const [s, p] = await serve({ statusToken: TOKEN });
+  try {
+    const none = await (await get('/api/status', { authorization: `Bearer ${TOKEN}` }, p)).json();
+    assert.deepEqual(none.health.stepMs, { samples: 0, avg: 0, p95: 0, max: 0 }, 'nothing measured before a battle');
+    const a = wsClient(p); await a.open; a.send({ t: 'hello', name: 'Petra' }); a.send({ t: 'create', battle: 0, public: false });
+    await a.next(m => m.t === 'room'); a.send({ t: 'start' }); await a.next(m => m.t === 'snap'); await sleep(400);
+    const h = (await (await get('/api/status', { authorization: `Bearer ${TOKEN}` }, p)).json()).health;
+    assert.ok(h.stepMs.samples > 5 && h.stepMs.avg > 0 && h.stepMs.p95 >= h.stepMs.avg && h.stepMs.max >= h.stepMs.p95, JSON.stringify(h.stepMs));
+    assert.ok(h.snapshotBytes.samples > 0 && h.snapshotBytes.avg > 100 && h.snapshotBytes.p95 >= h.snapshotBytes.avg, JSON.stringify(h.snapshotBytes));
+    assert.ok(h.lateVisits.of > 10 && h.lateVisits.late <= h.lateVisits.of);
+    assert.ok(h.peakSoldiers > 0);
+    a.close();
+  } finally { await s.close(); }
+});
+
+test('the health rings: percentiles, wrap-around, and a visit is late only when it began over an interval after it was due', async () => {
+  const { createHealth, STEPS } = await import('../server/health.mjs'), h = createHealth(10);
+  for (let i = 1; i <= 100; i++) h.step(i);
+  assert.deepEqual(h.report().stepMs, { samples: 100, avg: 50.5, p95: 95, max: 100 });
+  for (let i = 0; i < STEPS; i++) h.step(1);
+  assert.deepEqual(h.report().stepMs, { samples: STEPS, avg: 1, p95: 1, max: 1 }, 'the oldest numbers are overwritten');
+  h.visit(1000); h.visit(1010); h.visit(1025); h.visit(1031); h.visit(1060); // gaps 10, 15, 6, 29: only the last began more than one interval after it was due
+  assert.deepEqual(h.report().lateVisits, { late: 1, of: 5, intervalMs: 10 });
+  h.soldiers(8); h.soldiers(3); assert.equal(h.report().peakSoldiers, 8);
+});
+
+test('with the status page off no health is kept', async () => {
+  const { createRooms } = await import('../server/rooms.mjs'), r = createRooms({}); try { assert.equal(r.status().health, null); } finally { r.close(); }
+});

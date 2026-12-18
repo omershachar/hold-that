@@ -5,6 +5,7 @@
 // the renderer needs is whatever a mirror has, by the one list the wire keeps, and nothing here copies the rules.
 // No DOM and no renderer in this file: node --test runs it (test/lastkill.test.mjs). main.js swaps the replay's world in for the pictures, and reel.js's rig places the camera.
 import { createWorld, STEP } from '../sim/index.js';
+import { worldOptions } from '../net/config.js';
 import { encodeSnapshot, encodeOrders, applySnapshot, advanceMirror, SNAP_EVERY } from '../net/protocol.js';
 
 // keep: seconds of battle the ring holds. before, after: seconds of it shown before the hit and after it. least: seconds before the hit under which there is nothing to show.
@@ -120,7 +121,7 @@ export function replayShot(plan, tick) {
    replayStep moves it on by `dt` real seconds and leaves the world ready to draw, the events of the ticks passed in world.events for the page to play; true while it runs.
    t: the tick it is at; rate: how fast it ran this step (the page slows its sparks by the same); held: seconds into the hold */
 export function replayWorld(R, soldiers = null) {
-  let w; try { w = createWorld({ battle: R.config.battle, diff: R.config.diff, seed: R.config.seed, pilots: 0, team: R.config.team ?? undefined, map: R.config.map, arms: R.config.arms, lines: R.config.lines, swing: R.config.swing === true, ...(R.config.giants === false ? { giants: false } : {}) }); } catch (e) { return null; }
+  let w; try { w = createWorld({ ...worldOptions(R.config), pilots: 0, ...(R.config.giants === false ? { giants: false } : {}) }); } catch (e) { return null; }
   w.mirror = true; w.replay = true;
   if ((w.giants && w.giants.length) || (soldiers && (soldiers.length !== w.soldiers.length || soldiers.some((s, i) => s.army.short !== w.soldiers[i].army.short || s.toon !== w.soldiers[i].toon || s.idx !== w.soldiers[i].idx)))) return null; return w;
 }

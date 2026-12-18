@@ -121,7 +121,7 @@ export function createGameServer({
     if (events && !logStdout) console.log(`${stamp().slice(11, 19)} ${line}`);
   };
   const serverLog = (ev, data) => { say(ev, data); writeLine(`${stamp()} server   -        +      0s ${clean(ev, 14).padEnd(14)} ${JSON.stringify(data).slice(0, 2000)}`); };
-  const rooms = multiplayer ? createRooms({ maxRooms, maxClients, maxClientsPerIp, maxRoomsPerIp, maxSoldiers, maxSoldiersPerIp, holdMs, allowedOrigins, version: PKG.version, log: serverLog }) : null;
+  const rooms = multiplayer ? createRooms({ maxRooms, maxClients, maxClientsPerIp, maxRoomsPerIp, maxSoldiers, maxSoldiersPerIp, holdMs, allowedOrigins, version: PKG.version, log: serverLog, health: !!status }) : null;
 
   function serveStatic(req, res, url) {
     let p; try { p = decodeURIComponent(url.pathname); } catch { res.writeHead(400); res.end(); return; }
