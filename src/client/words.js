@@ -259,6 +259,15 @@ export const WORDS = {
     marks: { star: 'Star', ball: 'Ball', gate: 'Gate', enemy: 'Enemy' }, objective: a => `Freeze the ${a.colour ?? 'red'} army`, objectiveLine: 'One hit freezes. Freeze them all.', turn: 'Turn sideways for the whole room',
     skip: { key: () => `Skip ${chip('Enter')}`, pad: () => `Skip ${chip(padName('skip'))}`, touch: 'Skip' },
   },
+  // the first minute (firstminute.js, a draft): three prompts in the Launch Room, each a title of at most four words (t) and one line of at most 60 characters that begins with the control (s); back: said when the room starts again after a drift
+  firstMinute: {
+    steps: {
+      push: { t: 'Push off the wall', s: all(() => `${kbd('push')} Push off where you look`) },
+      glide: { t: 'Glide', s: all(() => 'Let go. Nothing slows you down') },
+      catch: { t: 'Stop at a star', s: all(() => `Drift into the marked star · ${kbd('grab')} hold on`) },
+    },
+    back: 'Back at the wall. Push off again.',
+  },
   // the full training: a step is one idea in at most 140 characters, the control first. The keys alone are on the key card (Help)
   tutorial: {
     skipStep: { key: () => `Skip step ${chip('Enter')}`, pad: () => `Skip step ${chip(padName('skip'))}`, touch: 'Skip step' },
@@ -494,6 +503,7 @@ export const WORDS = {
       panels: { left: 'Objective', compass: 'Compass', gatehud: 'Score', mapbox: 'Map', killfeed: 'Hits', suit: 'Suit', rounds: 'Rounds', orders: 'Orders', wstrip: 'Weapons', feed: 'Messages' } },
     watch: 'Watch', watchTip: 'On your wrist. Press the mouse wheel.',
     journey: 'Play moments', journeyTip: 'Help improve the game: send anonymous play moments. No name, no address.',
+    firstMinute: 'First minute (draft)', firstMinuteTip: 'A new player lands in a quiet room, learns one move in three prompts, then plays an easy bot match.',
     hints: 'Hints', rings: 'Rings', ringsTip: 'Where a rope catches and you land.',
     music: 'Music', effects: 'Effects', mute: 'Mute', defaultKeys: 'Default keys',
     // Voice orders (voiceorders.js): the switch, what it is doing, and a field for each order's words, which start as the order's name below (voicewords.js)

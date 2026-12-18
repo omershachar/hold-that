@@ -1,5 +1,6 @@
 // The multiplayer lobby: the connection to a room server (net), the Multiplayer screen, the room's link and the way in by one (/r/ABCD). Moved out of main.js, code unchanged:
 // what it needs of main.js comes in once, through initLobby, and main.js reads net and connecting from here.
+import { rookieName } from './firstminute.js';
 import { isArena, LOADOUTS, DEFAULT_ARMS, MODES, MAPS, DEFAULT_MAP } from '../sim/index.js';
 import { SET, store, saveSettings } from './settings.js';
 import { myPick, picksFor } from './arms.js';
@@ -150,7 +151,7 @@ function linkRefused(msg) {
 }
 // /r/ABCD: into that room, with a name made up if none is saved, and no menu in between
 export async function enterByLink() {
-  await openMp(); if (!$('mpName').value.trim()) $('mpName').value = `Rookie ${100 + Math.floor(Math.random() * 900)}`;
+  await openMp(); if (!$('mpName').value.trim()) $('mpName').value = rookieName(Math.random);
   LINK.stage = 'join'; mpStatus(WORDS.mp.joining({ code: LINK.code })); await connectOnce();
   if (!net) { LINK.stage = ''; return; } mpStatus(WORDS.mp.joining({ code: LINK.code })); net.send({ t: 'join', code: LINK.code });
 }
