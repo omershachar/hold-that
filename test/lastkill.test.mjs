@@ -33,6 +33,9 @@ test('a suit put out is the kill, with who did it and with what, and the plan ru
   // slowed round the hit and nowhere else, and never longer than it may be
   assert.equal(replayRate(p, p.hit - 1), LASTKILL.rate); assert.equal(replayRate(p, p.from), 1); assert.equal(replayRate(p, p.to - 1), 1);
   assert.ok(p.seconds > 4 && p.seconds < LASTKILL.most, `${p.seconds} s`); assert.equal(p.seconds, replaySeconds(p));
+  // a room on a server: the same replay at one pace, the hit as well, so it is shorter by what the slowing added
+  { const e = { ...p, even: true }; assert.equal(replayRate(e, e.hit - 1), 1); assert.ok(replaySeconds(e) < replaySeconds(p));
+    const E = replayStart(R, e, w.soldiers); let n = 0, slow = 0; while (replayStep(E, 1 / 60) && n++ < 2000) if (E.rate < 1) slow++; assert.ok(E.done); assert.equal(slow, 0, 'never slowed'); }
   assert.equal(replayShot(p, p.to).kind, p.shots[p.shots.length - 1].kind);
   // what is recorded after the end changes neither the kill nor the ring
   const last = R.last; recordSnap(R, { tick: last + 3, s: [] }); recordEvents(R, [{ type: 'out', id: 0, by: 1, full: true }], w); assert.equal(R.last, last); assert.equal(R.kill, k);
