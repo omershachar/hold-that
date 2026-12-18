@@ -6,7 +6,7 @@ import { createGameServer } from '../server/app.mjs';
 import { createWorld, sanitizeCommand } from '../src/sim/index.js';
 import { wsClient } from './helpers.mjs';
 
-const app = createGameServer({ multiplayer: true, diagnostics: false });
+const app = createGameServer({ multiplayer: true, diagnostics: false, maxSoldiers: 1e6, maxSoldiersPerIp: 1e6 }); // (the budget has its own tests below)
 const { port } = await app.listen(0, '127.0.0.1');
 after(() => app.close());
 
@@ -77,4 +77,43 @@ test('a world too broken to send still does not strand anyone: the sockets close
   const { a, r } = await room({ battle: 'versus' }); await started(a);
   app.rooms.world(r.code).blades = null; // step() and the snapshot both throw on it
   assert.equal(await a.closed, 1011);
+});
+
+// the soldiers budget: what bots and people make of a room costs the server, not the number of rooms
+async function budgeted(opts, run) {
+  const s = createGameServer({ multiplayer: true, diagnostics: false, ...opts }), { port: p } = await s.listen(0, '127.0.0.1');
+  try { await run(p, s); } finally { await s.close(); }
+}
+const open = async p => { const c = wsClient(p); await c.open; return c; };
+
+test('a room that would take the server past its soldiers is refused, in words a player understands', async () => {
+  await budgeted({ maxSoldiers: 100, maxSoldiersPerIp: 1000 }, async p => {
+    const a = await open(p), b = await open(p);
+    a.send({ t: 'create', battle: 'versus' }); await a.next(m => m.t === 'room'); // 80 of 100
+    b.send({ t: 'create', battle: 'versus' }); assert.match((await b.next(m => m.t === 'error')).msg, /server is holding as many soldiers/);
+    b.send({ t: 'create', battle: 'tdm' }); assert.equal((await b.next(m => m.t === 'room')).config.battle, 'tdm', 'a small room still fits');
+    b.send({ t: 'config', battle: 'versus' }); assert.match((await b.next(m => m.t === 'error')).msg, /as many soldiers/, 'a lobby growing into a large battle is refused too');
+    a.ws.close(); b.ws.close();
+  });
+});
+
+test('one address is held to its own share, and a leaving lobby gives its soldiers back', async () => {
+  await budgeted({ maxSoldiers: 1000, maxSoldiersPerIp: 100 }, async p => {
+    const a = await open(p), b = await open(p);
+    a.send({ t: 'create', battle: 'versus' }); await a.next(m => m.t === 'room');
+    b.send({ t: 'create', battle: 'versus' }); assert.match((await b.next(m => m.t === 'error')).msg, /Your rooms already hold/);
+    a.send({ t: 'leave' }); await a.next(m => m.t === 'left');
+    await new Promise(r => setTimeout(r, 2100)); // (the cooldown between two rooms)
+    b.send({ t: 'create', battle: 'versus' }); assert.equal((await b.next(m => m.t === 'room' || m.t === 'error')).t, 'room', 'the share is free again');
+    a.ws.close(); b.ws.close();
+  });
+});
+
+test('a battle that starts bigger than the lobby was counted is refused at start, and the lobby stays', async () => {
+  await budgeted({ maxSoldiers: 90, maxSoldiersPerIp: 1000 }, async (p, s) => {
+    const a = await open(p); a.send({ t: 'create', battle: 2 }); // (a drill of 120 soldiers, counted as such, is over 90 and never made)
+    assert.match((await a.next(m => m.t === 'error')).msg, /as many soldiers/);
+    a.send({ t: 'create', battle: 'tdm', team: [8, 8] }); const r = await a.next(m => m.t === 'room'); assert.equal(s.rooms.world(r.code), null);
+    a.ws.close();
+  });
 });

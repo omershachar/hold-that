@@ -7,9 +7,16 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
-  { v: '0.0.1-command-truth', date: '2026-12-18', items: [
-    'Command Mode now shows what your squads were really told when another player on your side gives orders too: the fire mode, the split, and the line from each squad to its star.',
-    'Taking an order back (Ctrl+Z) in a room puts the squad back to what it was told last, not to where it started.',
+  { v: '0.59.0', date: '2026-12-18', items: [
+    'The game can now note a few anonymous play moments (the first move, the first freeze, a match won or lost) so its makers see where new players get stuck: no name, no address, no text. Settings has a switch to turn it off, and it starts off if your browser sends Do Not Track.',
+  ] },
+  { v: '0.58.2', date: '2026-12-18', items: [
+    'A game server now keeps count of its soldiers: one connection can no longer open several huge rooms and slow everybody else down, and a room that would not fit is told so in plain words.',
+    'A waiting room closes by itself when nobody joins or starts anything for twenty minutes: moving between sides no longer keeps it open.',
+  ] },
+  { v: '0.58.1', date: '2026-12-18', items: [
+    'The other side can no longer read the orders you give your squad.',
+    'The Board loads lighter, and a voice note you recorded but never put on a note is cleared away after an hour.',
   ] },
   { v: '0.58.0', date: '2026-12-18', items: [
     'A calmer comet in Comet: it bounces less off the walls and slows down when nobody holds it, so it is caught sooner; a throw at a ring still flies true.',
