@@ -79,12 +79,14 @@ function clientIp(req) {
 
 export function createGameServer({
   dist = path.join(ROOT, 'dist'), multiplayer = true, diagnostics = false, logDir = path.join(ROOT, 'logs'), logMaxMb = 20, logStdout = false, logsToken = '',
-  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '', board = '', changesMax = 150, voicesMax = 30, inboxMaxMb = INBOX_MB, reportsMax = 6, reportsHourMax = 30, reportsDayMax = 120, maxClientsPerIp, maxRoomsPerIp,
+  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '', board = '', changesMax = 150, voicesMax = 30, boardReadsMax = 600, inboxMaxMb = INBOX_MB, reportsMax = 6, reportsHourMax = 30, reportsDayMax = 120, triesMaxBytes = 1048576, maxClientsPerIp, maxRoomsPerIp,
 } = {}) {
   if (inbox) inbox = path.resolve(inbox);
   // the board (board.mjs). One that cannot be opened is said in the log and is not there: the game goes on without it
   let notes = null; if (board) try { notes = createBoard(path.resolve(board)); } catch (e) { console.error(`The board is OFF: ${e.message}`); }
   const voicesBy = new Map(); // ip -> times of its last recordings sent to the board: voicesMax a ten minutes
+  const readsBy = new Map(); // ip -> times of its last reads of the board: boardReadsMax a minute (a page asks every 2.5 s, 24 a minute; 600 is 25 pages behind one address)
+  const shownBody = new Map(); // what a read of the board is answered with, made once for each version of it and for each kind of page (?a=): the board changes far less often than it is read
   const changesBy = new Map(); // ip -> times of its last changes to the board: changesMax a ten minutes
   const reportsBy = new Map(); // ip -> times of its last reports: reportsMax a ten minutes
   const reportsAll = []; // when every report of the server came, whoever sent it: reportsHourMax an hour and reportsDayMax a day, however many addresses (a public address is one proxy for many players)
@@ -134,13 +136,14 @@ export function createGameServer({
   // compared as the status page's token is, in the same time whatever was sent
   const authorized = (req, url) => { if (!logsToken) return true; const q = url.searchParams.get('token'), a = req.headers.authorization; return (q != null && same(q, logsToken)) || (typeof a === 'string' && a.startsWith('Bearer ') && same(a.slice(7), logsToken)); };
 
+  let triesLog = null; // tries.log of the inbox, opened by the first try (logFile)
   const nids = new Map(); // the notes' own numbers, and what each was kept as
   // the inbox: one folder a report (report.json, brief.md, shot.jpg, voice.webm), read by tools/inbox.mjs. Answers carry no secrets, so any page may send
   function report(req, res, url, ip) {
     const json = (code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*', ...SECURITY }); res.end(JSON.stringify(o)); };
     const id = url.pathname.slice('/api/report/'.length);
     // every try leaves a line beside the notes, taken or not, so a note somebody says they sent can be looked for
-    const tried = (code, o, size) => { fs.promises.mkdir(inbox, { recursive: true }).then(() => fs.promises.appendFile(path.join(inbox, 'tries.log'), `${new Date().toISOString()} ${code} ${Math.round(size / 1024)} KB ${o.id || o.error || ''}\n`)).catch(() => { }); json(code, o); };
+    const tried = (code, o, size) => { try { (triesLog ??= (fs.mkdirSync(inbox, { recursive: true }), logFile(path.join(inbox, 'tries.log'), triesMaxBytes))).write(`${new Date().toISOString()} ${code} ${Math.round(size / 1024)} KB ${clean(o.id || o.error || '', 80)}`); } catch { } json(code, o); }; // (a refusal for too many is not written: a flood would fill the file; past triesMaxBytes it is kept once as tries.log.1)
     if (req.method === 'GET' && /^\d{8}-[a-z0-9]{4}$/.test(id)) {
       const dir = path.join(inbox, id); if (!fs.existsSync(dir)) return json(404, { error: 'no such report' });
       const read = f => { try { return JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { return null; } };
@@ -152,7 +155,7 @@ export function createGameServer({
     const recent = (reportsBy.get(ip) || []).filter(t => now - t < 600e3);
     while (reportsAll.length && now - reportsAll[0] >= 86400e3) reportsAll.shift();
     const TOO_MANY = 'Too many notes right now. Put it on the Board instead.';
-    if (recent.length >= reportsMax || reportsAll.length >= reportsDayMax || reportsAll.filter(t => now - t < 3600e3).length >= reportsHourMax) return tried(429, { error: TOO_MANY }, 0);
+    if (recent.length >= reportsMax || reportsAll.length >= reportsDayMax || reportsAll.filter(t => now - t < 3600e3).length >= reportsHourMax) return json(429, { error: TOO_MANY });
     const parts = []; let size = 0; // joined once at the end: a letter of two bytes may be cut by the edge of a chunk
     req.on('data', c => { size += c.length; if (size > MAX_REPORT) { if (!res.writableEnded) tried(413, { error: 'too big' }, size); req.destroy(); return; } parts.push(c); });
     req.on('end', async () => {
@@ -174,7 +177,12 @@ export function createGameServer({
     // a column, nor a note in one, and a note further down than its column was then (y past 1) is shown at the foot of it
     const knows = +url.searchParams.get('a') || 0, see = o => { if (knows >= 5 || !Array.isArray(o.notes)) return o; const { lanes, ...rest } = o; return { ...rest, notes: o.notes.filter(n => AREAS.includes(n.area) && (knows >= 4 || n.area !== 'draft')).map(n => n.y > 1 ? { ...n, y: 1 } : n) }; };
     const json = (code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', ...SECURITY }); res.end(JSON.stringify(o)); };
-    if (req.method === 'GET') { if (url.searchParams.get('v') === String(notes.shown().v)) { res.writeHead(204, { 'cache-control': 'no-store' }); res.end(); return; } json(200, see(notes.shown())); return; }
+    if (req.method === 'GET') {
+      const now = Date.now(); if (readsBy.size > 64) for (const [k, ts] of readsBy) if (!ts.some(t => now - t < 60e3)) readsBy.delete(k);
+      const reads = (readsBy.get(ip) || []).filter(t => now - t < 60e3); if (reads.length >= boardReadsMax) return json(429, { error: 'too many reads, wait a moment' }); reads.push(now); readsBy.set(ip, reads);
+      const all = notes.shown(); if (url.searchParams.get('v') === String(all.v)) { res.writeHead(204, { 'cache-control': 'no-store' }); res.end(); return; }
+      const kind = knows >= 5 ? 5 : knows >= 4 ? 4 : 0; let body = shownBody.get(kind); if (!body || body.v !== all.v) { body = { v: all.v, text: JSON.stringify(see(all)) }; shownBody.set(kind, body); }
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', ...SECURITY }); res.end(body.text); return; }
     if (req.method !== 'POST') return json(405, { error: 'GET the board or POST a change' }); if (!/^application\/json\b/.test(req.headers['content-type'] || '')) return json(415, { error: 'send JSON' });
     const now = Date.now(); if (changesBy.size > 64) for (const [k, ts] of changesBy) if (!ts.some(t => now - t < 600e3)) changesBy.delete(k);
     const recent = (changesBy.get(ip) || []).filter(t => now - t < 600e3); if (recent.length >= changesMax) return json(429, { error: 'too many changes, wait a few minutes' }); recent.push(now); changesBy.set(ip, recent);
@@ -267,7 +275,7 @@ export function createGameServer({
     listen(port = 0, host = '0.0.0.0') { return new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, () => resolve(server.address())); }); },
     close() {
       return new Promise(resolve => {
-        for (const c of sseClients) c.end(); if (rooms) rooms.close(); if (writeTxt) { writeTxt.end(); writeRaw.end(); }
+        for (const c of sseClients) c.end(); if (rooms) rooms.close(); if (writeTxt) { writeTxt.end(); writeRaw.end(); } if (triesLog) triesLog.end();
         server.close(() => resolve()); server.closeAllConnections?.();
       });
     },

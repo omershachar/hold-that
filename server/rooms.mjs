@@ -133,12 +133,12 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
     const base = encodeSnapshot(r.world), ev = r.pending; r.pending = [];
     // the world is written out once for the room, not once a player: only the events differ, and they go on the end of it
     const head = JSON.stringify({ t: 'snap', ...base }).slice(0, -1), withEv = list => head + ',"ev":' + JSON.stringify(list) + '}';
-    const anyLog = ev.some(e => e.type === 'log'); let all = null;
+    const anyLog = ev.some(e => e.type === 'log' || e.type === 'order' || e.type === 'deny'); let all = null;
     for (const p of r.players) {
       if (!present(r, p)) continue;
-      // log lines are private to a side, sometimes to one pilot; everything else everyone sees
+      // log lines are private to a side, sometimes to one pilot; an order is its side's, a refusal its pilot's; everything else everyone sees
       if (!anyLog) { send(p.client.ws, all ??= withEv(ev)); continue; }
-      send(p.client.ws, withEv(ev.filter(e => e.type !== 'log' || ((e.side == null || e.side === p.side) && (e.pilot == null || e.pilot === p.pilot)))));
+      send(p.client.ws, withEv(ev.filter(e => e.type === 'order' ? e.side === p.side : e.type === 'deny' ? e.pilot === p.pilot : e.type !== 'log' || ((e.side == null || e.side === p.side) && (e.pilot == null || e.pilot === p.pilot)))));
     }
     if (r.watchers.size) { const m = withEv(ev.filter(forNoSide)); for (const c of r.watchers) send(c.ws, m); }
   }
