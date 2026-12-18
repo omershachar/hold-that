@@ -3,8 +3,9 @@
 // sim before it can touch the world. One process, many rooms, stepped one after another.
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
-import { createWorld, GAME_MIND, setCommand, step, drainEvents, setPilotConnected, addPilot, outcome, emptyCommand, BATTLES, MODES, MAPS, DEFAULT_MAP, LOADOUTS, DEFAULT_ARMS, STEP, cleanBotRespawn, AMMO, standStill } from '../src/sim/index.js';
-import { PROTOCOL, SNAP_EVERY, MAX_MESSAGE, ROOM_SIDE_LIMIT, ROOM_WATCH_LIMIT, cleanName, encodeSnapshot, encodeOrders, worldConfig } from '../src/net/protocol.js';
+import { createWorld, GAME_MIND, setCommand, step, drainEvents, setPilotConnected, addPilot, outcome, emptyCommand, MODES, STEP, standStill } from '../src/sim/index.js';
+import { PROTOCOL, SNAP_EVERY, MAX_MESSAGE, ROOM_WATCH_LIMIT, cleanName, encodeSnapshot, encodeOrders, worldConfig } from '../src/net/protocol.js';
+import { validBattle, twoSided, sideLimit, cleanRoomConfig, worldOptions } from '../src/net/config.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O: codes are read aloud
 const IDLE_CMD_MS = 750;     // a seat that sends nothing this long stops moving (its last command is not repeated forever)
@@ -23,13 +24,6 @@ const forNoSide = e => e.type === 'log' ? e.side == null && e.pilot == null : e.
 const BUFFER = { skip: 1 << 20, drop: 8 << 20 };
 const HEARTBEAT_MS = 30_000; // a connection that has not answered a ping by the next one is gone: a half-open socket in a lobby sends nothing and would hold its seat and its room for ever
 const RING = 60, RING_MS = 60_000; // what the host's status page draws: the last hour, a minute a bucket
-const validBattle = b => b === 'versus' || (typeof b === 'string' && Object.hasOwn(MODES, b)) || (Number.isInteger(b) && b >= 0 && b < BATTLES.length);
-// battles with two sides of people: versus and every arena mode (Dead Orbit: survivors and the Drift)
-const twoSided = b => b === 'versus' || (typeof b === 'string' && Object.hasOwn(MODES, b));
-const sideLimit = b => b === 'duel' ? 1 : ROOM_SIDE_LIMIT;
-
-// sizes asked for by a client: two whole numbers, clamped, or none at all. A null is a side left on Auto
-const cleanTeam = t => Array.isArray(t) && t.length === 2 && t.every(n => n === null || Number.isInteger(n)) && t.some(n => n !== null) ? t.map(n => n === null ? null : Math.max(1, Math.min(40, n))) : null;
 
 // maxSoldiers, maxSoldiersPerIp: the soldiers (bots and people) of every room not yet over, on the server and in the rooms one address opened; what costs the CPU is soldiers, not rooms.
 // maxClientsPerIp, maxRoomsPerIp: what one address may hold. Generous, since friends behind one router or one tunnel share an address
@@ -117,7 +111,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
     const def = MODES[r.config.battle];
     const asked = r.config.team || [], want = (side, d) => Math.max(asked[side] ?? d, sideCount(r, side));
     const team = def ? (def.arena === 'survival' ? [want(0, def.team), def.team] : [want(0, def.team), want(1, def.team)]) : r.config.team ? [want(0, 40), want(1, 40)] : undefined;
-    const world = createWorld({ battle: r.config.battle, diff: r.config.diff, pilots: 0, mind: GAME_MIND, seed: crypto.randomBytes(4).readUInt32LE(0), team, map: r.config.map, arms: r.config.arms, lines: r.config.lines, swing: r.config.swing === true, botRespawn: r.config.botRespawn, grenades: r.config.grenades === true, ammo: r.config.ammo, mines: r.config.mines === true });
+    const world = createWorld({ ...worldOptions(r.config), pilots: 0, mind: GAME_MIND, seed: crypto.randomBytes(4).readUInt32LE(0), team });
     const why = soldierRefusal(r.ip, r, world.soldiers.length); if (why) { if (host) send(host.ws, { t: 'error', msg: why }); return; } // (the lobby stays as it was)
     r.world = world;
     for (const p of r.players) { seat(r, p); p.holdUntil = null; if (p.pilot != null && !present(r, p)) setPilotConnected(r.world, p.pilot, false); } // a seat still held fights on as AI until its player is back
@@ -194,8 +188,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
       const t = performance.now(); if (c.lastCreate != null && t - c.lastCreate < CREATE_COOLDOWN_MS) return send(c.ws, { t: 'error', msg: 'Wait a moment before making another room.' });
       if (rooms.size >= maxRooms) return send(c.ws, { t: 'error', msg: 'The server is full: no more rooms right now.' });
       if ((roomsByIp.get(c.ip) || 0) >= maxRoomsPerIp) { S.refusedIp++; return send(c.ws, { t: 'error', msg: 'Too many rooms are open from your connection. Close one first.' }); }
-      const battle = validBattle(m.battle) ? m.battle : 'versus', diff = [0, 1, 2].includes(m.diff) ? m.diff : 1;
-      const r = { code: newCode(), config: { battle, diff, map: typeof m.map === 'string' && Object.hasOwn(MAPS, m.map) ? m.map : DEFAULT_MAP, arms: typeof m.arms === 'string' && Object.hasOwn(LOADOUTS, m.arms) ? m.arms : DEFAULT_ARMS, lines: m.lines === 'endless' ? 'endless' : m.lines !== false, swing: m.swing === true, team: cleanTeam(m.team), botRespawn: cleanBotRespawn(m.botRespawn), grenades: m.grenades === true, mines: m.mines === true, ...(Number.isInteger(m.ammo) && m.ammo >= 0 && m.ammo <= AMMO.most ? { ammo: m.ammo } : {}) }, public: m.public !== false, state: 'lobby', host: c, players: [], watchers: new Set(), world: null, pending: [], emptySince: null, ip: c.ip, activeAt: Date.now() };
+      const r = { code: newCode(), config: cleanRoomConfig(m), public: m.public !== false, state: 'lobby', host: c, players: [], watchers: new Set(), world: null, pending: [], emptySince: null, ip: c.ip, activeAt: Date.now() };
       const mine = c.room, closes = mine && !c.watching && mine.state === 'lobby' && mine.players.length === 1; // (a lobby of one's own that this leaves closes, and holds nothing)
       const why = soldierRefusal(c.ip, r, planned(r), closes ? mine : null); if (why) return send(c.ws, { t: 'error', msg: why });
       c.lastCreate = t; leave(c, 'switched');
