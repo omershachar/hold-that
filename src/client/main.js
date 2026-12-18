@@ -84,6 +84,9 @@ import { TELL } from '../net/report.js';
 import { startJourney } from './journeywire.js';
 import { nearestGiant, setFigureLand } from './giantfig.js';
 import { giantFalloff } from './giantsound.js';
+import { makeSandbox } from './sbxstate.js';
+import { makeSbxUi } from './sbxui.js';
+import { upkeep, upkeepState } from './sbxroom.js';
 import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from './juice.js';
 import { drawMap, nextRange, RANGES } from './tacmap.js';
 import { bearing, turned, placeMarks, SPAN, TICK } from './compass.js';
@@ -166,7 +169,7 @@ function startBattle(n, opts = {}) {
   lkStop(); // a replay of the last battle's last freeze gives its world back first
   if (PAST.B) { world = PAST.real; PAST.B = PAST.real = PAST.how = null; } PAST.wait = false; PAST.cfg = null;
   if (world && (world.sandbox || world.own) && world !== opts.world) sandboxReset(world); // the numbers a sandbox's rule ops wrote go back before anything else is built
-  if (!opts.world) { SBX.scene = null; SBX.rec = null; SBX.feed = null; } if (FR) FR.clear();
+  if (!opts.world) { SBX.scene = null; SBX.rec = null; SBX.feed = null; syncSandbox(); } if (FR) FR.clear();
   if (!opts.attract && !opts.online && !opts.world) SBX.last = { n, opts }; // what Restart builds again: the same battle, the same settings
   FX.speed = 0; FX.wind = FX.pull = 0; FX.pulled = false; // a battle never starts with the last one's speed in the view
   if (!opts.giantsGame) giantsOver(); // any battle that is not the giants' game ends it (the title's room, a drill, a sandbox, a room online): the tuning it borrowed goes back first
@@ -1284,9 +1287,9 @@ const watchApps = (() => {
     freeze: () => world && world.still ? [{ id: 'thaw', label: W.thaw, now: true, run: () => stand(false) }] : [{ id: 'freeze', label: W.freeze, now: false, run: () => stand(true) }],
     // a room is its own picture from above; the ones with weather are places to fly in, yours alone until you put men in them
     room: () => [...ROOM_IDS.map(id => ({ id: 'room-' + id, label: MAPS[id], plan: planOf(id), now: fighting() ? world.map === id : chosenMap() === id, run: () => { const F = modeFacts(MSEL.mode); if ((F.room && F.room !== id) || (F.rooms && !F.rooms.includes(id))) { MSEL.mode = 'tdm'; store.set('modesPick', MSEL); } SET.map = id; saveSettings(); if (state.mode !== 'play') leaveMenu('title'); playChosen(); skipIntro(); } })),
-      ...[['forest', DEV_MAPS.forest, 'forest'], ['wilds', DEV_MAPS.wilds, 'wilds'], ['deepwood', DEV_MAPS.deepwood, 'deepwood'], ['lab', W.lab, 'lab'], ['dojo', W.duel, 'duel-swing']].map(([id, label, sc]) => ({ id: 'room-' + id, label, now: fighting() && world.map === id, run: () => { Audio.init(); if (state.mode !== 'play') leaveMenu('title'); loadScene(sc); lockMouse(); } }))],
+      ...[['forest', DEV_MAPS.forest, 'forest'], ['wilds', DEV_MAPS.wilds, 'wilds'], ['deepwood', DEV_MAPS.deepwood, 'deepwood'], ['dojo', W.duel, 'duel-swing']].map(([id, label, sc]) => ({ id: 'room-' + id, label, now: fighting() && world.map === id, run: () => { Audio.init(); if (state.mode !== 'play') leaveMenu('title'); loadScene(sc); lockMouse(); } }))],
     sand: () => { const on = mine(), lv = v => { press('sDiff', v); SET.diff = v; saveSettings(); if (on) change({ op: 'rule', key: 'bots.0', value: v }, { op: 'rule', key: 'bots.1', value: v }); }, g = on ? world.gravity : 0, at = G.reduce((b, v, i) => Math.abs(v - g) < Math.abs(G[b] - g) ? i : b, 0), grav = i => change({ op: 'gravity', g: G[Math.max(0, Math.min(G.length - 1, i))] });
-      const rows = [sideRow('against', W.against, 1, 16), sideRow('with', W.with, 0, 11), { id: 'skill', label: W.skill, mark: WORDS.set.levels[SET.diff], level: SET.diff / 2, stay: true, nudge: d => lv(Math.max(0, Math.min(2, SET.diff + d))), run: () => lv((SET.diff + 1) % 3) }]; if (bodiesRow(on ? world.battle : MSEL.mode) && !(on && world.gravity > 0)) rows.push(bodyRow(on)); if (!on) return rows;
+      const rows = [{ id: 'sbx', label: W.sbx, run: () => { if (state.mode !== 'play') leaveMenu('title'); enterSandbox(); } }, sideRow('against', W.against, 1, 16), sideRow('with', W.with, 0, 11), { id: 'skill', label: W.skill, mark: WORDS.set.levels[SET.diff], level: SET.diff / 2, stay: true, nudge: d => lv(Math.max(0, Math.min(2, SET.diff + d))), run: () => lv((SET.diff + 1) % 3) }]; if (bodiesRow(on ? world.battle : MSEL.mode) && !(on && world.gravity > 0)) rows.push(bodyRow(on)); if (!on) return rows;
       rows.push({ id: 'gravity', label: W.gravity, mark: g ? (g / 9.8).toFixed(1) + ' g' : '0', level: at / (G.length - 1), stay: true, nudge: d => grav(at + d), run: () => grav((at + 1) % G.length) });
       if (world.arena && !world.sv && (world.limits || Number.isFinite(world.def.timeLimit))) rows.push({ id: 'endless', label: W.endless, mark: onOff(!!world.limits), on: !!world.limits, stay: true, turn: v => change({ op: 'endless', on: !!v }), run: () => change({ op: 'endless', on: !world.limits }) });
       rows.push({ id: 'mend', label: W.mend, run: () => { const s = mySoldier(); if (s) change({ op: 'set', id: s.id, whole: true }); } }); if (world.arena && !world.sv) rows.push({ id: 'clear', label: W.clear, run: () => change({ op: 'clear', keep: [] }) });
@@ -1360,6 +1363,7 @@ window.addEventListener('keydown', e => {
   // Tell us: F5 over a battle (instead of reloading it) is the watch, held to talk; with no watch worn, and from the pause, it opens the form, and again sends it. While that is open every other key is the form's
   if (e.code === 'F5' && tellOn() && !e.ctrlKey && (state.mode === 'play' || state.mode === 'pause' || state.mode === 'tell') && !state.watching) { e.preventDefault(); if (!e.repeat) { if (state.mode === 'tell') tellKey(); else if (state.mode === 'play' && worn()) wristDown(true); else tellUs(); } return; }
   if (state.mode === 'tell') { if (e.code === 'Escape' && !e.repeat) closeTell(); return; }
+  if (sandboxKey(e)) return;
   if (holoClosesOn(e.code, HV.up)) { e.preventDefault(); if (!e.repeat) wrist.close(); return; }
   if (MW.up && e.code === 'Escape') { e.preventDefault(); if (!e.repeat) MW.lower(); return; }
   if (wrist.menu && (MW.up || (state.mode === 'play' && !typing(e)))) { const n = /^Digit[1-9]$/.test(e.code) ? +e.code[5] : 0, d = e.code === 'ArrowDown' ? 1 : e.code === 'ArrowUp' ? -1 : 0; if (n || d || e.code === 'Enter') { e.preventDefault(); if (d) wrist.turn(d); else if (!e.repeat) { if (n) wrist.pick(n - 1); else wrist.pick(); } return; } }
@@ -1427,7 +1431,7 @@ canvas.addEventListener('mousedown', e => {
   Audio.init();
   if (state.mode === 'intro') { skipIntro(); return; }
   if (state.watching) { if (state.mode === 'play' && performance.now() - V.touchT > 700) { mouseDown = true; lastMX = e.clientX; lastMY = e.clientY; V.press = { x: e.clientX, y: e.clientY, far: false }; } return; } // a tap's made-up mouse events are not a second click
-  if (state.mode !== 'play' || state.paused || TP.open) return;
+  if (state.mode !== 'play' || state.paused || TP.open || SBXU.panelOpen) return;
   if (!document.pointerLockElement && !isTouch) { // (asked again on every press, also while dragging to look: a browser refuses the mouse for a moment after Esc, and one refusal used to leave the whole visit on drag to look)
     try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { P.dragLook = true; $('lockhint').textContent = 'Drag to look · click to fire'; }); } catch (err) { P.dragLook = true; }
   }
@@ -1447,7 +1451,7 @@ window.addEventListener('mousemove', e => {
   if (document.pointerLockElement === canvas) look(e.movementX, e.movementY);
   else if (P.dragLook && mouseDown) { look((e.clientX - lastMX) * 2, (e.clientY - lastMY) * 2); lastMX = e.clientX; lastMY = e.clientY; }
 });
-document.addEventListener('pointerlockchange', () => { const locked = document.pointerLockElement === canvas; dlog('pointerlock', { locked }); if (locked && P.dragLook) { P.dragLook = false; $('lockhint').textContent = 'Click to play'; } /* a lock refused once (Esc then Resume too quickly) left drag-to-look on for good: locked again, the mouse looks again */ $('lockhint').hidden = locked || state.mode !== 'play' || isTouch || P.dragLook || input.pad || state.watching; if (!locked && state.mode === 'play' && !state.paused && !P.dragLook && !isTouch && !state.watching && !TP.open && !CMD.open) togglePause(true); });
+document.addEventListener('pointerlockchange', () => { const locked = document.pointerLockElement === canvas; dlog('pointerlock', { locked }); if (locked && P.dragLook) { P.dragLook = false; $('lockhint').textContent = 'Click to play'; } /* a lock refused once (Esc then Resume too quickly) left drag-to-look on for good: locked again, the mouse looks again */ $('lockhint').hidden = locked || state.mode !== 'play' || isTouch || P.dragLook || input.pad || state.watching; if (!locked && state.mode === 'play' && !state.paused && !P.dragLook && !isTouch && !state.watching && !TP.open && !CMD.open && !SBXU.panelOpen) togglePause(true); });
 document.addEventListener('pointerlockerror', () => { dlog('pointerlockerror', {}); P.dragLook = true; $('lockhint').textContent = 'Drag to look · click to fire'; });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -2673,6 +2677,7 @@ let last = performance.now(), acc = 0, manual = false, fpsN = 0, fpsT = 0, fps =
 let tap = null, drawHook = null, seatWas = null; // the debug hook's: a listener round every tick, and the seat a pilot left to watch his own battle
 function simStep() {
   const seat0 = world.pilots[seatWas ?? myPilot], held = seat0 && seat0.consumed ? seat0.cmd : null; // what your seat holds from the last tick, for the sandbox's log
+  if (SBXS.inside && world.tick % 6 === 0 && world.sandbox) { const me0 = mySoldier(), ops = upkeep(world, SBXR, me0 && !me0.gone ? me0 : null); if (ops.length) OPS.push(...ops); } // the sandbox keeps its dummies standing and the bag full, by ops (sbxroom.js)
   if (SBX.feed && world.sandbox) SBX.feed(world); // the scene's own ops go first on their tick, before your command, as a replay gives them: a key let go on that very tick must mean the same in both
   let asked = null; if (me()) { const c = buildCommand(); asked = c.sbx; setCommand(world, myPilot, JUMP ? JUMP.ask(c) : c); } if (JUMP) JUMP.keep(world); else if (PAST.tale) tell(PAST.tale, world);
   for (const m of world.soldiers) (m.ppos || (m.ppos = V3())).copy(m.pos);
@@ -2736,7 +2741,7 @@ function frameBody(now) {
     else if (net && net.world === world) { net.frame(me() && state.mode === 'play' ? buildCommand() : null); handleEvents(); if (net.retrying) flashStatus(WORDS.mp.lost); else if (net.stale()) flashStatus('Connection to the room is stalling'); }
     for (const m of world.soldiers) m.rpos = null; setArcAlpha(1);
   } else {
-    if (simulating && !state.paused && !manual && !(JUMP && JUMP.wait) && !PAST.B && !PAST.wait && !(TP.open && TP.held)) { acc += dt * simRate * (TP.open ? TP.rate : 1) * (TIMES[GH.time] || 1) * CMD.rate(dt); let n = 0; while (acc >= STEP && n < 6) { simStep(); acc -= STEP; n++; } if (n === 6) acc = 0; }
+    if (simulating && !state.paused && !manual && !(JUMP && JUMP.wait) && !PAST.B && !PAST.wait && !(TP.open && TP.held) && !SBXU.panelOpen) { acc += dt * simRate * (TP.open ? TP.rate : 1) * (TIMES[GH.time] || 1) * CMD.rate(dt); let n = 0; while (acc >= STEP && n < 6) { simStep(); acc -= STEP; n++; } if (n === 6) acc = 0; }
     // draw between the last two ticks, so motion is smooth on a display faster than the 60 Hz sim
     const alpha = clamp(acc / STEP, 0, 1); setArcAlpha(alpha);
     for (const m of world.soldiers) { if (!m.ppos || m.ppos.distanceToSquared(m.pos) > 9) { m.rpos = null; continue; } (m.rpos || (m.rpos = V3())).lerpVectors(m.ppos, m.pos, alpha); }
@@ -2851,10 +2856,29 @@ function toggleTune() {
 function enterScene(scene, soon = true) {
   const w = playScene(scene, [], { old: sbxWorld() && sbxWorld().sandbox ? sbxWorld() : null }); drainEvents(w); // (what happened before you came in is over: not ten seconds of shots and sounds in your first frame)
  
-  startBattle(scene.world.battle ?? 0, { world: w, staged: scene.id.startsWith('case-') }); SBX.scene = scene; SBX.rec = makeRec(); SBX.feed = sceneFeeder(scene); if (soon) skipIntro();
+  startBattle(scene.world.battle ?? 0, { world: w, staged: scene.id.startsWith('case-') }); SBX.scene = scene; SBX.rec = makeRec(); SBX.feed = sceneFeeder(scene); syncSandbox(); if (soon) skipIntro();
   const s = mySoldier(); if (soon && s && s.pos.lengthSq() > 250 * 250) spectateOwn(true); // a scene that holds your seat out of the way is watched
 }
 function loadScene(id) { const sc = typeof id === 'string' ? SCENE[id] : id; if (!sc || state.online) return; if (state.watching) spectateOwn(false); enterScene(sc); }
+/* the sandbox (sbxstate.js, sbxui.js, sbxroom.js): the scene 'sandbox' with the keys drawn on the screen, the setups and the hologram. You are in it while that scene is the battle; anything else, or the title, takes you out and puts back
+   the keys and the hologram switch you came in with */
+const SBXS = makeSandbox({ KEY, store, SET }), SBXR = upkeepState();
+const SBXU = makeSbxUi({ sbx: SBXS, setup: id => { SBXS.use(id); SBXU.update(); }, holo: v => { SBXS.setHolo(v); SBXU.update(); }, corner: c => { SBXS.setCorner(c); SBXU.update(); }, again: () => { SBXU.closePanel(); restartOnSpot(); }, leave: () => { SBXU.closePanel(); toTitle(); } });
+function syncSandbox() {
+  const on = !!SBX.scene && SBX.scene.id === 'sandbox' && !state.online;
+  if (on && !SBXS.inside) { SBXS.enter(); SBXR.homes.clear(); SBXR.since.clear(); SBXU.reset(); document.body.classList.add('sbx'); }
+  if (!on && SBXS.inside) { SBXU.hide(); SBXS.leave(); document.body.classList.remove('sbx'); }
+  if (on) SBXU.show();
+}
+function enterSandbox() { Audio.init(); loadScene('sandbox'); lockMouse(); }
+function sandboxKey(e) { // F4 opens the panel, Insert moves the keys on the screen; with the panel open the keys are its own. True: the key was taken
+  if (!SBXS.inside) return false;
+  if (SBXU.panelOpen) { if (SBXU.take(e.code, (a, c) => SBXS.bindMine(a, c))) { e.preventDefault(); return true; } if (e.code === 'Escape' || e.code === SBXU.openKey) { e.preventDefault(); if (!e.repeat) { SBXU.closePanel(); lockMouse(); } return true; } if (e.code === SBXU.moveKey) { e.preventDefault(); if (!e.repeat) { SBXS.cycleCorner(); SBXU.update(); } return true; } return true; }
+  if (state.mode !== 'play' || state.paused) return false;
+  if (e.code === SBXU.openKey && !e.repeat) { e.preventDefault(); keys.clear(); if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (err) { } } SBXU.openPanel(); return true; }
+  if (e.code === SBXU.moveKey) { e.preventDefault(); if (!e.repeat) { SBXS.cycleCorner(); SBXU.update(); } return true; }
+  return false;
+}
 // Restart on the spot: a staged battle from its scene; any other battle of your own built again with the same settings. Never online
 function restartOnSpot() {
   if (state.online || state.attract || !world) return; if (JUMP) { state.paused = false; state.mode = 'play'; showOnly(null); JUMP.again(world); return; } if (state.watching) spectateOwn(false);
@@ -2926,6 +2950,7 @@ $('modesBtn').addEventListener('click', () => { Audio.init(); Audio.click(); ope
 $('trainMenu').addEventListener('click', () => { Audio.init(); Audio.click(); const open = $('trainSub').hidden; $('trainSub').hidden = !open; $('trainMenu').setAttribute('aria-expanded', open); if (open) $('firstBtn').focus(); });
 $('trainBtn').addEventListener('click', () => { Audio.init(); Audio.click(); startBattle('train'); lockMouse(); });
 $('practiceBtn').addEventListener('click', () => { Audio.init(); Audio.click(); startBattle('train', { practice: true }); lockMouse(); });
+$('sandboxBtn').addEventListener('click', () => { Audio.click(); enterSandbox(); });
 $('swordBtn').addEventListener('click', () => { Audio.init(); Audio.click(); const p = swordDuel(); startBattle(p.battle, p.opts); lockMouse(); });
 $('helpBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openHelp('title'); });
 $('tellBtn').addEventListener('click', () => { Audio.init(); Audio.click(); tellUs(); });
@@ -3329,7 +3354,7 @@ window.__holdthat = {
   spectate: spectateOwn, tune: TP, toggleTune, restart: restartOnSpot,
   // the staged battles, for the tools: load(a scene's id, or a scene) straight into play, scenes (the rules' ids), scene (the one in play), recording() what was played in it
   wrist: wristHook, // the watch: face, menu, lost (notes not sent yet), busy, can() it be used now, open(a menu), close(), say(lines), menuFor (what a short press opens)
-  sandbox: { load: loadScene, scenes: SCENES.map(s => s.id), recording: sceneRecording, get on() { return sbxOn(); }, get scene() { return SBX.scene ? SBX.scene.id : null; } },
+  sandbox: { load: loadScene, scenes: SCENES.map(s => s.id), recording: sceneRecording, get on() { return sbxOn(); }, get scene() { return SBX.scene ? SBX.scene.id : null; }, get inside() { return SBXS.inside; }, get setup() { return SBXS.setup; }, get keys() { return { ...KEY }; } },
   follow(id) { const s = world && world.soldiers[id]; if (s) follow(s); }, cycleFollow, toggleFree, // the watching camera's own moves
   step(n = 1) { for (let i = 0; i < n; i++) simStep(); }, get jump() { return JUMP; }, get past() { return PAST; }, ghostTime, ops: (...l) => { OPS.push(...l); }, get ghostNow() { return GH; },
   // the last freeze's replay (lastkill.js): skipReplay() ends the one that is playing (true if one was), watchReplay() plays it from the end screen, saveClip() presses Save the clip;
