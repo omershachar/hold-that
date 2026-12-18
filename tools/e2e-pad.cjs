@@ -23,7 +23,7 @@ function stubPad() {
 async function padChecks({ browser, url, check, watch = () => { }, shotsDir = process.env.PAD_SHOTS }) {
   const ctx = await browser.newContext({ viewport: { width: 800, height: 450 } }); await ctx.addInitScript(stubPad);
   const page = await ctx.newPage(); watch(page);
-  const { PUSH_MIN, PUSH_MAX } = await import('../src/sim/constants.js'); // the push's range from the rules, not a copy of it
+  const { PUSH_MIN, PUSH_MAX } = await import('../src/sim/index.js'); // the push's range from the rules, not a copy of it
   const B = (fn, arg) => page.evaluate(fn, arg);
   const down = async (i, v = 1) => { await B(([i, v]) => __btn(i, v), [i, v]); await frames(page); };
   const up = async i => { await B(i => __btn(i, 0), i); await frames(page); };

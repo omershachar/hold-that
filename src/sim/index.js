@@ -18,6 +18,8 @@ export { POSTURE } from './mind/orders.js';
 export { halfOf, halfMembers } from './mind/sense.js';
 export { BOT_FOREST, tuneOf } from './forestbot.js';
 export { bind } from './ctx.js';
+export { TEAM } from './mind/commander.js';
+export { armed as mineArmed } from './mine.js';
 export { ACTS, ACT_NAMES, flagStrike } from './windup.js';
 export { sanitizeSbx, sandboxReset } from './sandbox.js';
 export { standStill, hangs } from './stop.js';

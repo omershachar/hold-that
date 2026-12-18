@@ -11,6 +11,9 @@ export const NEWS = [
     'Command Mode now shows what your squads were really told when another player on your side gives orders too: the fire mode, the split, and the line from each squad to its star.',
     'Taking an order back (Ctrl+Z) in a room puts the squad back to what it was told last, not to where it started.',
   ] },
+  { v: '0.59.1', date: '2026-12-18', items: [
+    'Tidier code inside: nothing changes in play.',
+  ] },
   { v: '0.59.0', date: '2026-12-18', items: [
     'The game can now note a few anonymous play moments (the first move, the first freeze, a match won or lost) so its makers see where new players get stuck: no name, no address, no text. Settings has a switch to turn it off, and it starts off if your browser sends Do Not Track.',
   ] },

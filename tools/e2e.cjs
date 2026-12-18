@@ -24,7 +24,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
 
 (async () => {
   // the rules' own numbers, so a retune moves the checks with it
-  const { PUSH_MAX, TUCK, SHOT, EYE } = await import('../src/sim/constants.js'), { BATTLES, MODES } = await import('../src/sim/battles.js');
+  const { PUSH_MAX, TUCK, SHOT, EYE } = await import('../src/sim/index.js'), { BATTLES, MODES } = await import('../src/sim/index.js');
   const browser = await launch();
   // every page starts at Low graphics unless a test saved its own settings: the checks are about the game, not the GPU
   // and after the first page, which plays as a new player would, they ask for the cube they were written against; the sphere has its own checks

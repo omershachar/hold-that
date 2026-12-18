@@ -1,7 +1,7 @@
 // The operator kit's fabric, painted on canvases in code: the camo pattern (in shades of grey, so one map serves both sides: the instance colour is the side's), the cordura's
 // fleck for the gear, and the weave's normal map. Each is drawn once from its own seed, so it is the same picture every time
 import * as THREE from 'three';
-import { mulberry } from '../sim/constants.js';
+import { mulberry } from '../sim/index.js';
 import { CAMO_LEVELS } from './kitlook.js';
 
 const cv = n => { const c = document.createElement('canvas'); c.width = c.height = n; return [c, c.getContext('2d')]; };

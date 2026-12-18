@@ -19,7 +19,7 @@ function slowLink() {
 }
 
 async function flowChecks({ browser, check, watch }) {
-  const { GRAV } = await import('../src/sim/constants.js'); // the rules' own numbers, read here, so a change to them (#210's tank, #211's tiers) does not leave a check behind
+  const { GRAV } = await import('../src/sim/index.js'); // the rules' own numbers, read here, so a change to them (#210's tank, #211's tiers) does not leave a check behind
   const { FIELD_MODES, fieldGiants } = await import('../src/client/field.js'); // what the Giants screen starts: a side's size, a room's giants
   const { MODE_IDS } = await import('../src/client/setupscreen.js'); // the cards of Modes, in the order shown
   const BRUTAL =(await import('../src/client/tune.js')).PRESETS.find(p => p.id === 'brutal').vals; // the Brutal preset's own numbers
@@ -332,7 +332,7 @@ async function flowChecks({ browser, check, watch }) {
     await sets(); await page.click('#tune .ptile[data-id="b:built"]'); await page.click('#presetDefault');
     await page.keyboard.press('F2'); const shut = !(await panel());
     // a weightless battle: F2 opens the panel on the Shield card, the one card used there. A slider is moved with its own arrow key, and the page's copy of the rules is read back
-    const { TUCK, SHOT, STRIKE } = await import('../src/sim/constants.js'), { WORDS } = await import('../src/client/words.js'), near = (a, b) => Math.abs(a - b) < 1e-9;
+    const { TUCK, SHOT, STRIKE } = await import('../src/sim/index.js'), { WORDS } = await import('../src/client/words.js'), near = (a, b) => Math.abs(a - b) < 1e-9;
     const nudge = async k => { await page.focus(`#tune label[data-k="${k}"] input`); await page.keyboard.press('ArrowRight'); return page.evaluate(k => +document.querySelector(`#tune label[data-k="${k}"] input`).value, k); };
     await page.evaluate(() => { const b = __holdthat; b.startBattle('duel', { side: 0 }); b.skipIntro(); b.setManual(true); }); await until(page, () => __holdthat.state.mode === 'play');
     await page.keyboard.press('F2'); const openW = await until(page, () => !!document.querySelector('#tune:not([hidden]) .tune-card.open[data-card="tuck"]'), 5000);

@@ -2,6 +2,7 @@
 // anything that steps a world can debrief any soldier in it: the end screen does it for the player, a tool can do it for a bot. History is kept by the caller (main.js: localStorage).
 // No DOM and no renderer in this file: node --test runs it (test/debrief.test.mjs).
 import { weaponOf } from './lastkill.js';
+import { clock } from './util.js';
 
 // keep: battles of one kind remembered. least: battles before this one under which there is no "usual" to compare with. early: the share of a battle that counts as its opening
 export const DEBRIEF = { keep: 30, least: 2, early: 0.2 };
@@ -45,7 +46,7 @@ export function standing(past) {
 // what is remembered of one battle (summarize's, as it is: small numbers and short lists), newest last, the oldest let go past DEBRIEF.keep
 export const remember = (past, now) => [...past, { ...now, at: Date.now() }].slice(-DEBRIEF.keep);
 
-const times = n => n === 0 ? 'not once' : n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`, pct = x => `${Math.round(x * 100)}%`, clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+const times = n => n === 0 ? 'not once' : n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`, pct = x => `${Math.round(x * 100)}%`;
 /* The read of it: a few lines, the strongest first, each { tone: 'good' | 'bad' | 'note', text }. It says what went well and what to work on, against the player's own usual where
    there is one, and against the rules where there is not (a head or a body freezes, an arm or a leg only slows). ctx: { blade (the blade was carried), gun, grav (a room with gravity) } */
 export function insights(now, st, ctx = {}, most = 3) {
