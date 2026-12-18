@@ -117,19 +117,20 @@ export async function scenario({ humans, soldiers, rooms, seconds, warm }) {
   const { STRIDE, PROTOCOL } = await import('../src/net/protocol.js');
   const srv = await startServer(), clients = [];
   try {
-    // every room: its host makes it (two equal teams, so `soldiers` in all), the others join, everyone says a side, the host starts
+    // every room: its host makes it (two equal teams, so `soldiers` in all), the others join (the room seats each on the smaller side), everyone confirms the side they have, the host starts
     const all = await Promise.all(Array.from({ length: rooms * humans }, () => connect(srv.port, WebSocket))); clients.push(...all);
     const rs = [];
     for (let r = 0; r < rooms; r++) rs.push(all.slice(r * humans, (r + 1) * humans));
     await Promise.all(rs.map(async group => {
-      const host = group[0], want = new Map(group.map((c, i) => [c.id, i % 2]));
+      const host = group[0];
       host.send({ t: 'create', battle: 'versus', diff: 1, team: [soldiers / 2, soldiers / 2], public: false });
       await host.until(() => host.room, 'the room');
       const code = host.room.code;
       for (const c of group.slice(1)) { c.send({ t: 'join', code }); }
       await Promise.all(group.slice(1).map(c => c.until(() => c.room && c.room.code === code, 'the join')));
-      for (const c of group) c.send({ t: 'side', side: want.get(c.id) });
-      await host.until(() => host.room.players.length === humans && host.room.players.every(p => p.side === want.get(p.id)), 'the sides');
+      await host.until(() => host.room.players.length === humans, 'everyone in the room');
+      for (const c of group) { const mine = host.room.players.find(p => p.id === c.id); c.send({ t: 'side', side: mine ? mine.side : 0 }); }
+      await sleep(50);
       host.send({ t: 'start' });
       await Promise.all(group.map(c => c.until(() => c.started, 'the start')));
     }));
