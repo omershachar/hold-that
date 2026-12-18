@@ -5,10 +5,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { createBoard } from '../server/board.mjs';
 
-const BOARD = fileURLToPath(new URL('../server/board.mjs', import.meta.url));
+const BOARD = new URL('../server/board.mjs', import.meta.url).href; // (a file: address, not a path: on Windows a bare C:\\ path is no import)
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'holdthat-lock-'));
 const rm = d => fs.rmSync(d, { recursive: true, force: true });
 // a process of its own that opens the folder, says so, and stays until its stdin closes
