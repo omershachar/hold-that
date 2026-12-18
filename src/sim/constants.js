@@ -146,6 +146,8 @@ export const BODY_R = 0.55;               // soldier radius against another sold
 export const PUSH_MIN = 7, PUSH_MAX = 15; // a tapped push vs a fully charged one (m/s)
 export const CHARGE_TIME = 0.5;           // seconds of holding to reach a full push
 export const PILOT_CRAWL = 4.6;           // a soldier's hands, hand over hand
+// with no weight, hand over hand takes a moment to get going: from this share of the pace to all of it in `up` seconds; and the hand that pulls cannot shoot: `dry` seconds between two tells of that (a player's note, 2026-12-18)
+export const CRAWL = { from: 0.2, up: 0.7, dry: 0.6 };
 export const REACH = 1.5;                 // holding grab, a hand catches a surface this far past the body
 // suit trim: small cold-gas jets for correcting a flight. A fixed delta-v per flight, refilled by touching anything
 export const TRIM = { acc: 6, budget: 5 };
