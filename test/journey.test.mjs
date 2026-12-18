@@ -16,7 +16,7 @@ const good = [{ n: 'start', t: 0, layout: 'desk', ver: '0.58.0', back: false }, 
 
 test('a batch of known moments is kept, and each moment comes back as it was', () => {
   const b = cleanJourney(makeBatch(INST, SID, good)); assert.ok(b); assert.deepEqual(b.ev, good);
-  for (const n of NAMES) assert.ok(n in { start: 1, input: 1, move: 1, freeze: 1, frozen: 1, match: 1, end: 1, room: 1, tutstart: 1, tutend: 1, hide: 1 });
+  for (const n of NAMES) assert.ok(n in { start: 1, input: 1, move: 1, freeze: 1, frozen: 1, match: 1, end: 1, room: 1, tutstart: 1, tutend: 1, tutskip: 1, hide: 1 });
 });
 
 test('a name that is not on the list, a missing or extra field, a wrong type and a number out of range are all refused, and one bad moment refuses the batch', () => {
@@ -48,6 +48,13 @@ test('the page notes each first once, the moves only when the body is somewhere 
   const e = p.sent.flatMap(s => s.b.ev); assert.deepEqual(e.map(x => x.n), ['start', 'input', 'match', 'move', 'freeze', 'frozen', 'end', 'match', 'end', 'hide']);
   assert.deepEqual(e.find(x => x.res === 'left'), { n: 'end', t: 15, kind: 'tdm', res: 'left', secs: 12 }); assert.equal(e[0].back, false);
   assert.ok(p.sent.at(-1).final, 'the last batch goes by beacon'); for (const s of p.sent) assert.ok(cleanJourney(s.b), 'whatever the page sends passes the server\'s own check');
+});
+
+test('the first minute notes its start, and its finish or its skip, once each, and the server takes them', () => {
+  const p = page(); p.J.start(); p.J.begin({ kind: 'train' }); p.J.tutorial('finish'); p.J.tutorial('finish'); p.J.begin({ kind: 'tdm' });
+  const q = page(); q.J.start(); q.J.begin({ kind: 'train' }); q.J.tutorial('skip'); q.J.tutorial('skip'); p.flush(); q.flush();
+  assert.deepEqual(p.events().map(e => e.n), ['start', 'match', 'tutstart', 'tutend', 'end', 'match']); assert.deepEqual(q.events().map(e => e.n), ['start', 'match', 'tutstart', 'tutskip']);
+  for (const s of [...p.sent, ...q.sent]) assert.ok(cleanJourney(s.b));
 });
 
 test('off means nothing is noted, nothing is sent and no number is made; on, an install that was here on another day says so', () => {

@@ -28,7 +28,7 @@ export const MOMENTS = {
   match:    { kind: KIND, room: bool, humans: HUMANS },              // a match begun: its battle, whether on a server, how many people in it
   end:      { kind: KIND, res: word(['won', 'lost', 'draw', 'left']), secs: int(0, 86400) },
   room:     { humans: HUMANS },                                      // a room joined on a server
-  tutstart: {}, tutend: {},                                           // the tutorial, where the game has one
+  tutstart: {}, tutend: {}, tutskip: {},                              // the tutorial, where the game has one: begun, finished, skipped
   hide:     {},                                                       // the page was hidden or closed
 };
 export const NAMES = Object.keys(MOMENTS);

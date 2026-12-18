@@ -53,6 +53,7 @@ import { makeGate } from './soundgate.js';
 import { renderGuns, addMgBeam, MG_COLOR, mgKick } from './mggun.js';
 import { FIELD_MAPS, FIELD_MODES, FURY, LEVELS, mergeBots, fieldGiants, fieldHasGiants, fieldBestKey, mapIcon } from './field.js';
 import { DRAW, drawIn } from './drawin.js';
+import { createFirstMinute, FM_STEPS, FM_MATCH, rookieName } from './firstminute.js';
 import { FIRST_STEPS, FIRST_BALLS, FIRST_SHOTS, FIRST_READY, FIRST_INTRO, FIRST_GATE_R, FIRST_MARK, hasFlown, guideStar, colourWord } from './firstflight.js';
 import { LOGO_MARK } from './logo.js';
 import { GIANTS_FIRST, GIANTS_KEY, GIANTS_FIGHTS, giantsPick, giantsFight, withFight, giantsHasBots, giantsPlan, giantsBestKey, menuOnDeath, tuneKept, tuneBack, migrateBests } from './giantsgame.js';
@@ -171,6 +172,7 @@ function startBattle(n, opts = {}) {
   state.giantsGame = !!opts.giantsGame; GI.died = false; GI.over = false; // a fight of the giants' game (the title's Giants, its menu's Start, its Play again)
   state.firstBattle = !!opts.firstBattle; document.body.classList.toggle('firstbattle', state.firstBattle || (n === 'train' && !!opts.first)); /* the first flight too: it teaches neither orders nor the roster */ GUIDE.star = null; // a new player's first battle: a plain objective, no orders panel or roster, a mark on the nearest enemy for a while
   state.first = n === 'train' && !!opts.first; // the first flight: five steps of the Launch Room, then the drill
+  state.fm = state.first && !!opts.fm; // the first minute's draft (firstminute.js): three prompts in the same room
   state.practice = !!opts.practice; state.attract = !!opts.attract; state.training = n === 'train'; state.battle = state.training ? 0 : n; state.online = !!opts.online;
   state.result = null; state.paused = false; state.intro = null; state.outro = null; state.score = null; HUNT.eaten = HUNT.mine = 0; releaseTouch();
   state.watching = !!(opts.online && opts.online.watch); document.body.classList.toggle('watching', state.watching); $('watchbar').hidden = !state.watching; $('watchlist').hidden = true;
@@ -215,7 +217,7 @@ function startBattle(n, opts = {}) {
   renderToons(); updateOrdersUI(false);
   Audio.far(state.attract);
   if (state.attract) { jn.left(); state.mode = 'attract'; Music.setMode('title'); return; }
-  if (state.watching) { if (!(opts.online && opts.online.resumed)) jn.left(); } else if (!(opts.online && opts.online.resumed)) jn.begin({ kind: n, room: state.online, humans: state.online && net && net.room ? net.room.players.filter(p => p.connected).length : 1 });
+  if (state.watching) { if (!(opts.online && opts.online.resumed)) jn.left(); } else if (!(opts.online && opts.online.resumed) && !opts.again) jn.begin({ kind: n, room: state.online, humans: state.online && net && net.room ? net.room.players.filter(p => p.connected).length : 1 });
   state.mode = 'intro'; state.intro = { t: 0, dur: opts.noIntro ? 0.01 : state.first ? FIRST_INTRO : state.training ? 2.4 : 3.4 }; // (noIntro: the drill the first flight ends in starts with no card)
   $('introEyebrow').textContent = state.training ? 'Training' : world.arena ? `${arenaEyebrow(def)} · ${ourArmy().name}${state.online ? ' · online' : ''}` : `${battleEyebrow(def)}${state.online ? ' · online' : ''}`; $('introName').textContent = def.name; $('introLine').textContent = gs(def.intro);
   $('introcard').hidden = !!opts.noIntro; $('hud').hidden = false; $('hud').classList.add('dim');
@@ -499,13 +501,15 @@ function showPrompt(t, s, o = {}) {
 // the step on show, drawn again (a new step, or the device in hand changed)
 function tutorialShow() {
   const st = tutorial.steps[tutorial.step], n = tutorial.steps.length; if (!st) return;
+  if (state.fm) { const w = WORDS.firstMinute.steps[st.id]; showPrompt(w.t, say(w.s), { pips: [tutorial.step, n], ctl: [['promptSkip', WORDS.first.skip]] }); return; }
   if (tutorial.first) showPrompt(st.t, st.s, { pips: [tutorial.step, n], ctl: [['promptSkip', WORDS.first.skip]] });
   else showPrompt(st.t, st.s, { count: [tutorial.step + 1, n], ctl: [...(tutorial.step > 0 ? [['promptBack', WORDS.tutorial.backStep]] : []), ['promptSkip', WORDS.tutorial.skipStep]] });
 }
 // Set down has a step only where its key is on (a setting), as it stood when the tutorial began: the list does not change length under a step
-function tutorialStart() { tutorial.step = -1; tutorial.done = false; tutorial.t = 0; tutorial.ready = 0; tutorial.held = false; tutorial.first = !!state.first; tutorial.roll = !!SET.rollKeys; tutorial.steps = tutorialSteps(); tutorialNext(); }
+function tutorialStart() { tutorial.step = -1; tutorial.done = false; tutorial.t = 0; tutorial.ready = 0; tutorial.held = false; tutorial.first = !!state.first; tutorial.roll = !!SET.rollKeys; tutorial.steps = tutorialSteps(); if (state.fm) { tutorial.step = FM.step; setObjective(WORDS.first.name, ''); tutorialShow(); return; } tutorialNext(); }
 // rebuilt when the last device used changes, so its words follow your hands
 function tutorialSteps() {
+  if (state.fm) return FM_STEPS.map(id => ({ id })); // (the first minute's own machine knows when a prompt is done)
   const st = () => me().stats, s = () => mySoldier(), a = { min: SWING.min, whipMin: WHIP.min, whipWindow: WHIP.window, round: world.round, roll: !!tutorial.roll };
   // the words of each step are in words.js; here is how the game knows it was done
   const step = (id, check, start) => ({ id, t: WORDS.tutorial.steps[id].t, s: say(WORDS.tutorial.steps[id].s, a), check, start });
@@ -554,14 +558,29 @@ function tutorialNext() {
 // has this player flown before? The flag, or what only the weightless game's own battles leave behind (firstflight.js): nothing of the giants' game
 const flownNow = () => hasFlown({ flown: store.get('flown', false), standings: store.get('standings', {}), arenaStandings: store.get('arenaStandings', {}), unlocked: store.get('unlocked', 1) });
 // the first flight is over, finished or skipped: it is never Play's again, and the fight Play starts (the Hull, for somebody who has set nothing up) begins at once
-function firstDone() { store.set('flown', true); tutorial.ready = 0; tutorial.first = false; showPrompt(null); const p = startPlan(MSEL, SET.bodies, SET.nades, SET.mines); startBattle(p.battle, { ...p.opts, noIntro: true, firstBattle: true }); lockMouse(); }
+function firstDone(skipped) { store.set('flown', true); tutorial.ready = 0; tutorial.first = false; showPrompt(null); if (state.fm) { jn.tutorial(skipped ? 'skip' : 'finish'); FM = null; startBattle(FM_MATCH.battle, { ...FM_MATCH.opts, map: DEFAULT_MAP, noIntro: true, firstBattle: true }); lockMouse(); return; } const p = startPlan(MSEL, SET.bodies, SET.nades, SET.mines); startBattle(p.battle, { ...p.opts, noIntro: true, firstBattle: true }); lockMouse(); }
 // Skip: the whole first flight, or one step of the full training. Back a step: the full training's last step again, which then waits to be skipped (what it asks for is already done)
-function tutorialSkip() { if (state.mode !== 'play' || !state.training || state.practice) return; Audio.click(); if (tutorial.first) { firstDone(); return; } if (!tutorial.done) tutorialNext(); }
+function tutorialSkip() { if (state.mode !== 'play' || !state.training || state.practice) return; Audio.click(); if (tutorial.first) { if (FM) FM.skip(); firstDone(true); return; } if (!tutorial.done) tutorialNext(); }
 function tutorialBack() { if (state.mode !== 'play' || !state.training || tutorial.first || tutorial.done || tutorial.step < 1) return; Audio.click(); tutorial.step -= 2; tutorialNext(); tutorial.held = true; }
 $('promptCtl').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'promptSkip') tutorialSkip(); else if (b.id === 'promptBack') tutorialBack(); });
+// the first minute (firstminute.js): a draft, off unless Settings or ?first=1 turns it on. A new player (no saved play, or the switch just turned on) lands in the Launch Room with no menu in between
+let FM = null; const FM_URL = new URLSearchParams(location.search).get('first') === '1', _fmN = V3();
+const fmDue = () => SET.firstMinute && (!flownNow() || store.get('fmPending', false));
+function firstMinuteBegin() { FM = createFirstMinute(); store.set('fmPending', false); if (!store.get('netName', '')) store.set('netName', rookieName(Math.random)); startBattle('train', { first: true, fm: true, noIntro: true }); lockMouse(); }
+// each tick: what the body did, to the machine; what it answers, done here: the next prompt, the last (then the match), or the way back to the wall (the room started again, the prompt kept)
+function firstMinuteTick(dt) {
+  const s = mySoldier(); if (!s || !isActive(s)) return; bind(world);
+  const held = !!(s.contact && s.contact.kind === 'star' && s.grab);
+  for (const e of FM.tick({ dt, pushes: me().stats.pushes, speed: s.vel.length(), touching: !!s.contact, held, gap: s.contact ? 0 : nearestSurface(s.pos, _fmN, R).d - R })) {
+    if (e.type === 'advance') { Audio.chime(2); GUIDE.star = null; tutorial.step = e.step; tutorialShow(); }
+    else if (e.type === 'ready') { Audio.chime(2); tutorial.done = true; tutorial.ready = FIRST_READY; showPrompt(WORDS.first.ready, WORDS.first.readyLine, { pips: [FM_STEPS.length, FM_STEPS.length] }); }
+    else if (e.type === 'return') { FM.restarted(); startBattle('train', { first: true, fm: true, noIntro: true, again: true }); log(WORDS.firstMinute.back, 'gold'); }
+  }
+}
 function tutorialStep(dt) {
   if (!state.training || tutorial.step < 0) return;
   if (tutorial.ready > 0) { tutorial.ready -= dt; if (tutorial.ready <= 0) firstDone(); return; }
+  if (state.fm && FM) { firstMinuteTick(dt); return; }
   if (tutorial.done) return;
   tutorial.t += dt; const st = tutorial.steps[tutorial.step];
   if (tutorial.t > 0.4 && !tutorial.held && st.check()) { Audio.chime(2); log(`${st.t}: done`, 'gold'); tutorialNext(); }
@@ -2890,7 +2909,7 @@ $('title').addEventListener('pointerover', e => { const b = e.pointerType === 'm
 function playChosen() { Audio.init(); Audio.click(); const p = startPlan(MSEL, SET.bodies, SET.nades, SET.mines); startBattle(p.battle, p.opts); lockMouse(); }
 // a player nothing says has flown gets the first flight from Play, once: five steps, then that fight
 function playFirst() { Audio.init(); Audio.click(); startBattle('train', { first: true }); lockMouse(); }
-$('startBtn').addEventListener('click', () => { if (flownNow()) playChosen(); else playFirst(); }); $('firstBtn').addEventListener('click', playFirst);
+$('startBtn').addEventListener('click', () => { if (fmDue()) { Audio.init(); Audio.click(); firstMinuteBegin(); } else if (flownNow()) playChosen(); else playFirst(); }); $('firstBtn').addEventListener('click', playFirst);
 const DRESS = dressRoom({ root: $('dress'), wardrobe: () => WARD, base: () => SET.suit, colors: ARMY_OWN, motion: () => !!SET.motion, click: () => { Audio.init(); Audio.click(); }, save: () => { SET.wardrobe = WARD; saveSettings(); wardKeep(); },
   done: () => { state.mode = 'title'; showOnly('title'); startBattle(0, { attract: true }); state.mode = 'title'; } });
 function openDress() { state.mode = 'dress'; showOnly('dress'); DRESS.open(); }
@@ -3033,13 +3052,14 @@ $('hudLess').addEventListener('click', () => HUDED.size(-SIZE.step)); $('hudMore
 window.addEventListener('resize', applyHud); applyHud();
 function applyChosenQuality() { GFX.auto = SET.quality < 0; GFX.lowStreak = GFX.highStreak = 0; GFX.before = 0; GFX.moot = false; applyQuality(SET.quality < 0 ? AUTO_START : SET.quality, 'settings'); }
 // the rows shown (Motion is SET.motion, the motion-sickness switch). Gore, callouts, auto-catch, trim, the roll keys and the real swing are no longer shown: each keeps what is stored (or its default)
-const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sComic', 'comic'], ['sPreview', 'preview'], ['sHints', 'hints'], ['sMusicOn', 'musicOn'], ['sMapTurn', 'mapTurn'], ['sOrdersOpen', 'ordersOpen'], ['sWatch', 'watchOn'], ['sJourney', 'journey']];
+const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sComic', 'comic'], ['sPreview', 'preview'], ['sHints', 'hints'], ['sMusicOn', 'musicOn'], ['sMapTurn', 'mapTurn'], ['sOrdersOpen', 'ordersOpen'], ['sWatch', 'watchOn'], ['sJourney', 'journey'], ['sFirstMinute', 'firstMinute']];
 $('sSens').addEventListener('input', e => { SET.sens = +e.target.value; $('sSensV').textContent = SET.sens.toFixed(1); });
 $('sPadLook').addEventListener('input', e => { SET.padLook = +e.target.value; $('sPadLookV').textContent = SET.padLook.toFixed(1); });
 $('sTouchSens').addEventListener('input', e => { SET.touchSens = +e.target.value; $('sTouchSensV').textContent = SET.touchSens.toFixed(1); });
 $('sFov').addEventListener('input', e => { SET.fov = +e.target.value; $('sFovV').textContent = SET.fov; camera.fov = fitFov(); camera.updateProjectionMatrix(); });
 $('sMusic').addEventListener('input', e => { SET.music = +e.target.value; $('sMusicV').textContent = SET.music; Audio.applyVolumes(); });
 $('sSfx').addEventListener('input', e => { SET.sfx = +e.target.value; $('sSfxV').textContent = SET.sfx; Audio.applyVolumes(); Audio.click(); });
+$('sFirstMinute').addEventListener('click', e => { const b = e.target.closest('button'); if (b && +b.dataset.v) store.set('fmPending', true); }); // (the switch just turned on: the next Play is the first minute)
 $('sJourney').addEventListener('click', () => store.set('journeyChosen', true)); // the player's own choice from now on, whatever the browser's Do Not Track says
 for (const [id, key] of SEGS) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SET[key] = +b.dataset.v; if (key === 'preview') SET.lineHint = SET.preview; if (key === 'musicOn') Audio.applyVolumes(); if (key === 'quality') applyChosenQuality(); if (key === 'comic') composer.setComic(!!SET.comic); if (key === 'gore') setGore(SET.gore); if (key === 'swing' || key === 'rollKeys') renderKeymap(); if (key === 'diff') renderPicks(); syncSettingsUI(); Audio.click(); });
 /* Settings > Voice: the switch (turning it on is the one place the browser asks for the microphone, and fetches the model the first time), what it is doing,
@@ -3265,7 +3285,8 @@ if (location.protocol.startsWith('http')) probeServer(null).then(info => { MP.he
 // (the first title of a visit opens on the showreel; every later one on the ordinary battle. Not under a watch link: that visitor is on the way into somebody's room, and a clip stepped to its start
 // behind the Multiplayer screen only kept a slow phone from connecting)
 const WATCH_LINK = new URLSearchParams(location.search).get('watch');
-renderPlayLine(); showOnly('title'); if (LAB_ASKS) startBattle(0, { attract: true }); else reelBegin(); state.mode = 'title'; bootPaint();
+renderPlayLine(); showOnly('title'); const FM_BOOT = !LAB_ASKS && !LINK.code && !WATCH_LINK && (FM_URL || fmDue());
+if (LAB_ASKS) startBattle(0, { attract: true }); else if (!FM_BOOT) reelBegin(); state.mode = 'title'; bootPaint(); if (FM_BOOT) firstMinuteBegin();
 requestAnimationFrame(frame);
 // (a clip being filmed is given up when the page is hidden: no pictures are drawn there while the recorder runs on, and the file would hold one picture for as long as the player was away)
 window.addEventListener('visibilitychange', () => { Audio.pageShown(); if (document.hidden) releaseTouch(); if (document.hidden && CLIP.rec && LK.play) { CLIP.cut = true; lkDone(false); } if (document.hidden && state.mode === 'play' && !state.watching) togglePause(true); });

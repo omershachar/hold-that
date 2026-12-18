@@ -50,6 +50,8 @@ export function createJourney(env) {
       note('end', { kind: m.kind, res, secs: Math.min(86400, Math.round((now() - m.t) / 1000)) });
       if (m.kind === 'train') note('tutend', {}, 'tutend');
     },
+    // the first minute's prompts are over: finished or skipped (the match they were in ends as left, so no `tutend` comes from it)
+    tutorial(how) { note(how === 'skip' ? 'tutskip' : 'tutend', {}, how === 'skip' ? 'tutskip' : 'tutend'); },
     left() { if (!match) return; const m = match; match = null; note('end', { kind: m.kind, res: 'left', secs: Math.min(86400, Math.round((now() - m.t) / 1000)) }); },
     room(humans) { note('room', { humans: Math.max(1, Math.min(80, humans | 0 || 1)) }); },
     // the page was hidden or is closing: everything goes now by beacon (a match left open stays open: a hidden page pauses it and may come back)
