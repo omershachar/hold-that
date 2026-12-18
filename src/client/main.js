@@ -27,7 +27,7 @@ import { turnSince, withoutRoll, heldSide, GRIP_VIEW, clearAlong, gripEase, grip
 import { SHOWREEL } from '../sim/index.js';
 import { makeDirector, reelClips, reelPicked, clipWorld, catchUp, makeRig, rigStep, reelLens, reelFirst, REEL_SECONDS } from './reel.js';
 import { makeTally, tally, summarize, standing, remember, insights, tiles as debriefTiles } from './debrief.js';
-import { LASTKILL, makeRecord, recordBegin, ownConfig, recordSnap, recordTick, recordEvents, recordEnd, recordClose, recordBack, replayWorld, replayPlan, replayShot, replayStart, replayStep, clipType, clipName, clipSize, clipBits } from './lastkill.js';
+import { LASTKILL, makeRecord, recordBegin, ownConfig, recordSnap, recordTick, recordEvents, recordEnd, recordClose, recordBack, replayWorld, replayPlan, replayShot, replayStart, replayStep, replaySeconds, clipType, clipName, clipSize, clipBits } from './lastkill.js';
 import { SCOPE, SIGHTS, canScope, canAim, bladePress, tapSwaps, scopeEase, scopeFov, scopeLook, boltLeft } from './scope.js';
 import { markSize, markShown, aimMoved, keepAim } from './aimmark.js';
 import { strikeCue } from './strikecue.js';
@@ -2243,6 +2243,7 @@ function lkDue() {
   // (not while a check holds the clock: it asked for no tick it did not step itself)
   if (!state.online && !manual && LK.rec.kill) for (let i = 0, n = Math.round(LASTKILL.after * 60); i < n; i++) { if (SBX.feed && world.sandbox) SBX.feed(world); step(world); recordEvents(LK.rec, drainEvents(world), world); recordTick(LK.rec, world); }
   recordClose(LK.rec); LK.plan = replayPlan(LK.rec);
+  if (LK.plan && state.online) { LK.plan.even = true; LK.plan.seconds = replaySeconds(LK.plan); } // (a room on a server: no slow motion, Rookie on the Board, 18 Dec)
   if (LK.plan && lkAuto()) lkPlay(true);
 }
 // the caption: Final freeze · Kestrel 1-3 froze Condor 2-1 · M24. A player is named by the name they gave the room, and you are you

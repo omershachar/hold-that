@@ -102,12 +102,12 @@ export function replayPlan(R, K = LASTKILL) {
   const plan = { kill: k, final: end - k.tick <= sec(K.final), from, hit: k.tick, to, shots, star: k.by >= 0 ? k.by : k.id, seconds: 0 };
   plan.seconds = replaySeconds(plan, K); return plan;
 }
-// how fast the replay runs at a tick: slowed round the hit
-export const replayRate = (plan, tick, K = LASTKILL) => tick >= plan.hit - K.slow[0] * K.hz && tick < plan.hit + K.slow[1] * K.hz ? K.rate : 1;
+// how fast the replay runs at a tick: slowed round the hit (plan.even: never slowed, a battle in a room with other people keeps one pace)
+export const replayRate = (plan, tick, K = LASTKILL) => !plan.even && tick >= plan.hit - K.slow[0] * K.hz && tick < plan.hit + K.slow[1] * K.hz ? K.rate : 1;
 // how long it takes to show, in seconds: the ticks at their rates, and the hold when the record ends on the hit
 export function replaySeconds(plan, K = LASTKILL) {
   const a = Math.max(plan.from, plan.hit - K.slow[0] * K.hz), b = Math.min(plan.to, plan.hit + K.slow[1] * K.hz), slow = Math.max(0, b - a);
-  return (plan.to - plan.from - slow + slow / K.rate) / K.hz + replayHold(plan, K);
+  return (plan.to - plan.from - slow + slow / (plan.even ? 1 : K.rate)) / K.hz + replayHold(plan, K);
 }
 export const replayHold = (plan, K = LASTKILL) => (plan.to - plan.hit < K.after * K.hz / 2 ? K.hold : 0);
 // the shot the camera is on at a tick, as reel.js's rig takes it
@@ -135,7 +135,7 @@ export function replayStart(R, plan, soldiers = null) {
 function put(P, snap) { applySnapshot(P.world, snap.ev ? { ...snap, ev: null } : snap, snap.tick * STEP); }
 export function replayStep(P, dt, K = LASTKILL) {
   if (P.done) return false; const plan = P.plan, w = P.world;
-  if (P.t >= plan.to) { P.rate = K.rate; P.held += dt; if (P.held >= replayHold(plan, K)) P.done = true; advanceMirror(w, (plan.to + Math.min(P.held * K.rate * K.hz, 6)) * STEP, 1); return !P.done; }
+  if (P.t >= plan.to) { P.rate = plan.even ? 1 : K.rate; P.held += dt; if (P.held >= replayHold(plan, K)) P.done = true; advanceMirror(w, (plan.to + Math.min(P.held * P.rate * K.hz, 6)) * STEP, 1); return !P.done; }
   P.rate = replayRate(plan, P.t, K); P.t = Math.min(plan.to, P.t + dt * P.rate * K.hz);
   while (P.i < P.snaps.length && P.snaps[P.i].tick <= P.t) put(P, P.snaps[P.i++]);
   while (P.e < P.ev.length && P.ev[P.e].t <= P.t) w.events.push(P.ev[P.e++].e);
