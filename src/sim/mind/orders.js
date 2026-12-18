@@ -3,7 +3,7 @@ import { GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, V3, dsin, dcos } f
 import { W, log } from '../ctx.js';
 import { nearestStar, los } from '../physics.js';
 import { isActive } from '../combat.js';
-import { because, enemyList, halfOf, CMD_FIRE } from './sense.js';
+import { because, enemyList, halfOf, halfMembers, CMD_FIRE } from './sense.js';
 import { holdStar, coverPointForStar } from './places.js';
 import { thinksNew } from './choose.js';
 import { chooseSpot, duckSpot, FAR } from './squad.js';
@@ -45,9 +45,9 @@ export function giveOrder(army, which, kind, star, by = null, x = {}) {
     const top = army.orders[t], all = army.toons[t];
     if (kind === 'split') { if (!top.halves && all.length > 1) top.halves = [copyOrder(top), copyOrder(top)]; continue; }
     if (kind === 'regroup') { top.halves = null; continue; }
-    const half = top.halves && (x.half === 0 || x.half === 1) ? x.half : null, halfOf = h => all.filter((m, i) => (i < Math.ceil(all.length / 2) ? 0 : 1) === h);
-    if (half != null) applyOrder(army, top.halves[half], halfOf(half), kind, star, by, x, from);
-    else { applyOrder(army, top, all, kind, star, by, x, from); if (top.halves) top.halves.forEach((o, h) => applyOrder(army, o, halfOf(h), kind, star, by, x, from)); }
+    const half = top.halves && (x.half === 0 || x.half === 1) ? x.half : null;
+    if (half != null) applyOrder(army, top.halves[half], halfMembers(all, half), kind, star, by, x, from);
+    else { applyOrder(army, top, all, kind, star, by, x, from); if (top.halves) top.halves.forEach((o, h) => applyOrder(army, o, halfMembers(all, h), kind, star, by, x, from)); }
   }
   log(`${which === 'all' ? 'All toons' : 'Toon ' + (which + 1) + (x.half === 0 ? '-A' : x.half === 1 ? '-B' : '')}: ${orderName(kind).toLowerCase()}`, 'ours', army.side);
 }
@@ -95,7 +95,7 @@ export function orderedTarget(s, o, cur) {
   return cur;
 }
 export function toonGoal(s) {
-  const a = s.army, top = a.orders[s.toon], h = top.halves ? halfOf(s) : -1, o = h < 0 ? top : top.halves[h], members = h < 0 ? a.toons[s.toon] : a.toons[s.toon].filter(m => halfOf(m) === h), egz = enemyGateZ(a.side), sg = Math.sign(egz);
+  const a = s.army, top = a.orders[s.toon], h = top.halves ? halfOf(s) : -1, o = h < 0 ? top : top.halves[h], members = h < 0 ? a.toons[s.toon] : halfMembers(a.toons[s.toon], h), egz = enemyGateZ(a.side), sg = Math.sign(egz);
   const by = o.by != null ? W.pilots[o.by] : null;
   const leader = by && by.connected ? by.soldier : a.lead;
   const lead = leader && leader !== s && !leader.full ? leader : null;

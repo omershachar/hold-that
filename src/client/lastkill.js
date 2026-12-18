@@ -5,7 +5,7 @@
 // the renderer needs is whatever a mirror has, by the one list the wire keeps, and nothing here copies the rules.
 // No DOM and no renderer in this file: node --test runs it (test/lastkill.test.mjs). main.js swaps the replay's world in for the pictures, and reel.js's rig places the camera.
 import { createWorld, STEP } from '../sim/index.js';
-import { encodeSnapshot, applySnapshot, advanceMirror, SNAP_EVERY } from '../net/protocol.js';
+import { encodeSnapshot, encodeOrders, applySnapshot, advanceMirror, SNAP_EVERY } from '../net/protocol.js';
 
 // keep: seconds of battle the ring holds. before, after: seconds of it shown before the hit and after it. least: seconds before the hit under which there is nothing to show.
 // slow: the stretch round the hit that is slowed, seconds before and after it; rate: how slow. hold: seconds the last picture stays, its sparks still flying, when the record ends
@@ -47,7 +47,7 @@ export function recordSnap(R, snap) {
   R.snaps[R.head] = snap; R.head = (R.head + 1) % R.snaps.length; if (R.count < R.snaps.length) R.count++; R.last = snap.tick;
 }
 // a battle of your own, after each tick: a snapshot every SNAP_EVERY ticks, as a room would send it
-export function recordTick(R, world) { if (R.on && (R.last < 0 || world.tick - R.last >= SNAP_EVERY)) recordSnap(R, encodeSnapshot(world)); }
+export function recordTick(R, world) { if (R.on && (R.last < 0 || world.tick - R.last >= SNAP_EVERY)) recordSnap(R, { ...encodeSnapshot(world), orders: encodeOrders(world) }); }
 // what did it: the event in the same batch that names the suit. A shot a blade sent back is the blade's owner's
 export const weaponOf = (events, id) => {
   for (const e of events) {
