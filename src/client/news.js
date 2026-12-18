@@ -7,6 +7,10 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.49.1', date: '2026-12-18', items: [
+    'On the Board, a short press with an unsteady hand opens the note instead of moving it.',
+    'A link written in a note can be pressed once the note is open.',
+  ] },
   { v: '0.49.0', date: '2026-12-18', items: [
     'The Board is one endless cloth on a wide screen: drag an empty place to move it, and use the wheel or two fingers to come closer.',
     'Fit all shows every note at once, and the Board remembers where you left it.',
