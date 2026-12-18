@@ -54,12 +54,14 @@ export function initCommand(G) {
   // what a squad (or a half of one) is doing, in a few words: its order and its mark, then how it fires and sits. Online the room sends only the kind, so the rest is what this page gave
   const labelOf = st => { if (!st) return ''; for (let i = C.marks.length - 1; i >= 0; i--) { const m = C.marks[i]; if (m.star === st.i) return ' ' + m.label; } return ''; };
   function doing(t, half, o) {
-    if (G.online()) { const e = C.given.find(g => g.order && (g.order.which === t || g.order.which === 'all') && (half == null || g.order.half == null || g.order.half === half) && !['split', 'regroup'].includes(g.order.kind)); if (!e) return T.idle;
-      return [(T.kinds[e.order.kind] || orderName(e.order.kind)).toUpperCase() + (e.label ? ' ' + e.label : ''), fireOf(C, t, half) !== 'free' ? T.kinds[fireOf(C, t, half)] : ''].filter(Boolean).join(' · '); }
+    if (G.online()) { const e = C.given.find(g => g.order && (g.order.which === t || g.order.which === 'all') && (half == null ? g.order.half == null : g.order.half == null || g.order.half === half) && !STILL.includes(g.order.kind));
+      return [e ? (T.kinds[e.order.kind] || orderName(e.order.kind)).toUpperCase() + (e.label ? ' ' + e.label : '') : T.idle, fireOf(C, t, half) !== 'free' ? T.kinds[fireOf(C, t, half)] : ''].filter(Boolean).join(' · '); }
     if (!o) return T.idle; const bits = [o.given ? (T.kinds[o.kind] || orderName(o.kind)).toUpperCase() + labelOf(o.star) : T.idle];
     if (o.fire === 'aim' || o.fire === 'hold') bits.push(T.kinds[o.fire === 'hold' ? 'holdfire' : 'aim']); if (o.focus) bits.push(T.kinds.focus); if (o.suppress) bits.push(T.suppressing); if (o.crouch) bits.push(T.crouched);
     return bits.join(' · ');
   }
+  // (the orders that move nobody: how a squad fires and sits, and the split itself)
+  const STILL = ['focus', 'suppress', 'crouch', 'free', 'aim', 'holdfire', 'split', 'regroup'];
   const isSplit = (a, t) => G.online() ? C.split.has(t) : !!(a.orders[t] && a.orders[t].halves);
   function paintRows() {
     const a = army(), w = W(); if (!a || !a.orders) return; const sel = G.P.selected, mine = G.soldier();

@@ -534,7 +534,7 @@ export const WORDS = {
   // Command Mode and the Hagay page (command.js, commandview.js): the command system, concept by Hagai. A side in Armies is five squads of eight
   hagay: {
     btn: 'Hagay', hud: 'Command', hint: 'Press Caps Lock: Command Mode', hintTouch: 'Tap Command: the whole room, and orders to every squad',
-    mode: 'Command mode', tabs: { soldier: 'Soldier', squad: 'Squad', army: 'Army' }, leave: 'Caps or Esc: leave · wheel in: lead your squad · Tab: next mark group', leaveTouch: 'Close to leave',
+    mode: 'Command mode', tabs: { soldier: 'Soldier', squad: 'Squad', army: 'Army' }, leave: 'Caps: leave · wheel in: your squad · Tab: mark group', leaveTouch: 'Close to leave',
     time: ({ x = 1 } = {}) => `Time × ${x}`, slow: 'Single player: time slows while you command', online: 'Online: real time · your suit grabs the first star it meets and tucks in',
     squads: 'Squads', squad: ({ n = 1 } = {}) => `Squad ${n}`, all: 'The whole army', groups: 'Mark groups · click one', idle: 'no order',
     given: 'Orders given', none: 'Nothing yet. Pick a squad (5 to 9, 0 for all), hold Q or W and click a star.', undo: 'Ctrl+Z takes back the last order', undoTouch: 'Undo takes back the last order',
