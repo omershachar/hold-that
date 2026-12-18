@@ -6,7 +6,7 @@ import { createGameServer } from '../server/app.mjs';
 import { createWorld, sanitizeCommand } from '../src/sim/index.js';
 import { wsClient } from './helpers.mjs';
 
-const app = createGameServer({ multiplayer: true, diagnostics: false, maxSoldiers: 1e6, maxSoldiersPerIp: 1e6 }); // (the budget has its own tests below)
+const app = createGameServer({ multiplayer: true, diagnostics: false, maxSoldiers: 1e6, maxSoldiersPerIp: 1e6, holdMs: 0 }); // (the budget has its own tests below; no seat held after a drop: these tests open and close rooms faster than a hold lets one go)
 const { port } = await app.listen(0, '127.0.0.1');
 after(() => app.close());
 

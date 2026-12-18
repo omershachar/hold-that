@@ -35,6 +35,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
   '.wasm': 'application/wasm', '.zip': 'application/zip', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.woff': 'font/woff', '.txt': 'text/plain; charset=utf-8' };
 // everything the page needs is served from here: no third-party hosts. connect-src allows any host so a
 // player can join a room on another server: the page asks that server's /api/info first, then opens its socket
+const ROOM_LINK = /^\/r\/[A-Za-z]{4}\/?$/; // the share link of a room: the game's page, which reads the code
 const SECURITY = {
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
   'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' http: https: ws: wss:; worker-src 'self'; manifest-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'",
@@ -86,7 +87,7 @@ const forwarded = req => { const fwd = req.headers['x-forwarded-for']; return tr
 
 export function createGameServer({
   dist = path.join(ROOT, 'dist'), multiplayer = true, diagnostics = false, logDir = path.join(ROOT, 'logs'), logMaxMb = 20, logStdout = false, logsToken = '',
-  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '', board = '', journey = '', journeyMaxMb = JOURNEY.maxMb, journeyHitsMax = JOURNEY.hitsMax, changesMax = 150, voicesMax = 30, boardReadsMax = 600, inboxMaxMb = INBOX_MB, reportsMax = 6, reportsHourMax = 30, reportsDayMax = 120, triesMaxBytes = 1048576, maxClientsPerIp, maxRoomsPerIp, maxSoldiers, maxSoldiersPerIp,
+  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '', board = '', journey = '', journeyMaxMb = JOURNEY.maxMb, journeyHitsMax = JOURNEY.hitsMax, changesMax = 150, voicesMax = 30, boardReadsMax = 600, inboxMaxMb = INBOX_MB, reportsMax = 6, reportsHourMax = 30, reportsDayMax = 120, triesMaxBytes = 1048576, maxClientsPerIp, maxRoomsPerIp, maxSoldiers, maxSoldiersPerIp, holdMs,
 } = {}) {
   if (inbox) inbox = path.resolve(inbox);
   // play moments (journey.mjs): a folder of daily files, off when no folder is named or it cannot be made. The address is only the key of the window below and is never written
@@ -120,11 +121,21 @@ export function createGameServer({
     if (events && !logStdout) console.log(`${stamp().slice(11, 19)} ${line}`);
   };
   const serverLog = (ev, data) => { say(ev, data); writeLine(`${stamp()} server   -        +      0s ${clean(ev, 14).padEnd(14)} ${JSON.stringify(data).slice(0, 2000)}`); };
-  const rooms = multiplayer ? createRooms({ maxRooms, maxClients, maxClientsPerIp, maxRoomsPerIp, maxSoldiers, maxSoldiersPerIp, allowedOrigins, version: PKG.version, log: serverLog }) : null;
+  const rooms = multiplayer ? createRooms({ maxRooms, maxClients, maxClientsPerIp, maxRoomsPerIp, maxSoldiers, maxSoldiersPerIp, holdMs, allowedOrigins, version: PKG.version, log: serverLog }) : null;
 
   function serveStatic(req, res, url) {
     let p; try { p = decodeURIComponent(url.pathname); } catch { res.writeHead(400); res.end(); return; }
     if (p.includes('\0')) { res.writeHead(400); res.end(); return; } // fs throws on a NUL rather than calling back
+    // a share link, /r/ABCD: the game's own page, told to read its files from the root (the page names them with relative paths), and the page reads the code from the address
+    if (ROOM_LINK.test(p)) {
+      fs.readFile(path.join(dist, 'index.html'), 'utf8', (err, html) => {
+        if (err) { res.writeHead(404); res.end('not found'); return; }
+        const body = Buffer.from(html.replace('<head>', '<head><base href="/">'));
+        res.writeHead(200, { 'content-type': MIME['.html'], 'content-length': body.length, 'cache-control': 'no-cache', ...SECURITY, 'content-security-policy': SECURITY['content-security-policy'].replace("base-uri 'none'", "base-uri 'self'") });
+        res.end(req.method === 'HEAD' ? undefined : body);
+      });
+      return;
+    }
     if (p === '/') p = '/index.html';
     const file = path.resolve(dist, '.' + path.posix.normalize(p));
     if (!file.startsWith(dist + path.sep)) { res.writeHead(404); res.end('not found'); return; }
