@@ -645,6 +645,7 @@ function buildCommand() {
   // a mixed battle: your own loadout, sent as the battle starts and again when the pick changes
   if (OPS.length) c.sbx = OPS.splice(0, 8);
   { const a = armToSend(world, me(), myPick(SET), armSent); if (a) { c.arm = a; armSent = a; } }
+  CMD.suit(c, s); // (online, with Command Mode open: your suit grabs the first star it meets and tucks in)
   heldMove = Math.hypot(c.move[0], c.move[1]); // (the holder's view turns with the pair while the move keys climb him round: heldView)
   return c;
 }
@@ -1320,9 +1321,9 @@ function sandboxed(e) {
 const ORDER_ACTIONS = ['follow', 'hold', 'gate', 'spread', 'lock'];
 const hourNow = () => { const d = new Date(); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const typing = e => e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA');
-// Command Mode and the Hagay page (commandview.js): a battle of your own with squads only; online it is not offered yet, and its clock never slows a room
-const CMD = initCommand({ world: () => world, me, soldier: () => mySoldier(), online: () => state.online, P, keys, ops: OPS, camera, touch: isTouch, click: () => Audio.click(), flash: t => flashStatus(t), toons: () => { renderToons(); updateOrdersUI(); },
-  can: () => !!world && state.mode === 'play' && !state.paused && !state.online && !state.watching && !state.training && !world.arena && !GH.on && !LK.play && !(JUMP && JUMP.wait) && !!me() && !!ourArmy().orders,
+// Command Mode and the Hagay page (commandview.js): a battle with squads only; online only an Armies room (a numbered battle), in real time: its clock never slows a room
+const CMD = initCommand({ world: () => world, me, soldier: () => mySoldier(), online: () => state.online, P, keys, ops: OPS, camera, keepIn: p => keepInRoom(p), touch: isTouch, click: () => Audio.click(), flash: t => flashStatus(t), toons: () => { renderToons(); updateOrdersUI(); },
+  can: () => !!world && state.mode === 'play' && !state.paused && !(state.online && typeof world.battle !== 'number') && !state.watching && !state.training && !world.arena && !GH.on && !LK.play && !(JUMP && JUMP.wait) && !!me() && !!ourArmy().orders,
   lockMouse: () => lockMouse(), unlock: () => { if (document.pointerLockElement) document.exitPointerLock(); }, showOnly: id => showOnly(id), mode: m => (m === undefined ? state.mode : (state.mode = m)),
   tryArmies: () => { Audio.init(); const p = startPlan({ mode: 'army', side: 0 }, SET.bodies, SET.nades, SET.mines); startBattle(p.battle, p.opts); lockMouse(); } });
 window.addEventListener('keydown', e => {
@@ -2734,7 +2735,7 @@ function frameBody(now) {
   else if (state.attract && REEL.on) reelCamera(dt);
   else if (state.attract || !s) attractCamera(now);
   else if (GH.on) { ghostCamera(dt); if (state.mode === 'play') updateHud(dt); }
-  else { animT = performance.now(); updateCamera(dt); ANIM.ms += performance.now() - animT; if (state.mode === 'play') updateHud(dt); }
+  else { animT = performance.now(); updateCamera(dt); CMD.view(camera); ANIM.ms += performance.now() - animT; if (state.mode === 'play') updateHud(dt); }
   if (state.mode !== 'play') showPreview(null);
   ghostHud();
   { const a = P.lineAim, on = s && !freecam && markShown({ playing: state.mode === 'play', watching: state.watching, paused: state.paused, hint: SET.lineHint, aim: a }), at = on && a.body !== s && (a.body ? a.body.rpos || a.body.pos : a.at); // the rope's mark, on what a rope would catch (a body is followed as it moves)

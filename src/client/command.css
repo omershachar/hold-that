@@ -13,7 +13,13 @@ body.watching #cmd .cm-open,body.ghost #cmd .cm-open{display:none}
 #cmd .cm-tabs{display:flex;flex-wrap:wrap;gap:2px}
 #cmd .cm-tabs>*{font-family:var(--display);font-weight:700;font-size:var(--fs-d1);letter-spacing:var(--ls-4);text-transform:uppercase;padding:3px 9px;border:1px solid var(--line);color:var(--dim);background:var(--glass)}
 #cmd .cm-tabs b.on{background:var(--ours);color:var(--ink);border-color:var(--ours)}
-#cmd .cm-tabs span.on{color:var(--freeze);border-color:var(--ours)}
+#cmd .cm-tabs button{cursor:pointer;pointer-events:auto}
+#cmd .cm-tabs button:hover{color:var(--freeze)}
+#cmd .cm-tabs button.on{color:var(--freeze);border-color:var(--ours)}
+#cmd .cm-say{grid-column:1/4;justify-self:center;margin:6px 0 0;padding:6px 14px;background:var(--glass-80);border:1px solid var(--gold);color:var(--gold);font-family:var(--display);font-weight:700;font-size:var(--fs-d3);letter-spacing:var(--ls-3);text-transform:uppercase;animation:cmPulse 1.6s ease-in-out infinite}
+#cmd .cm-level{position:fixed;left:50%;top:calc(104px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:12;padding:5px 14px;background:var(--glass);border:1px solid var(--ours);color:var(--freeze);font-family:var(--display);font-weight:700;font-size:var(--fs-d1);letter-spacing:var(--ls-3);text-transform:uppercase;pointer-events:none}
+#cmd .cm-view.online{background:radial-gradient(ellipse at 50% 45%,rgba(16,19,22,.82),rgba(8,10,12,.93))}
+#cmd .cm-view.hit{box-shadow:inset 0 0 0 6px var(--enemy),inset 0 0 60px rgba(200,67,31,.55)}
 #cmd .cm-leave{grid-column:1;margin:4px 0 0;color:var(--dim);font-size:var(--fs-small)}
 #cmd .cm-time{grid-column:2;grid-row:1;text-align:center}
 #cmd .cm-time b{display:block;font-family:var(--display);font-weight:800;font-size:var(--fs-d5);letter-spacing:var(--ls-4);color:var(--gold);text-transform:uppercase}
@@ -31,6 +37,8 @@ body.watching #cmd .cm-open,body.ghost #cmd .cm-open{display:none}
 #cmd .cm-row i{grid-column:2/4;font-style:normal;color:var(--freeze);font-size:var(--fs-small);letter-spacing:var(--ls-2)}
 #cmd .cm-row.sel{border-color:var(--ours);box-shadow:inset 3px 0 0 var(--ours)}
 #cmd .cm-row.me b::after{content:' ●';color:#fff}
+#cmd .cm-row.half{margin-left:18px;width:calc(100% - 18px);padding:3px 6px}
+#cmd .cm-row.half b{font-size:var(--fs-d1)}
 #cmd .cm-groups{display:flex;flex-wrap:wrap;gap:4px}
 #cmd .cm-groups button{display:flex;align-items:center;gap:5px;padding:4px 7px;background:var(--panel);border:1px solid var(--line);color:var(--text);font:inherit;font-size:var(--fs-small);cursor:pointer}
 #cmd .cm-groups i{width:10px;height:10px;border-radius:50%;background:var(--g)}

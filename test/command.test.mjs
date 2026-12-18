@@ -249,3 +249,20 @@ test('the clock rule: slowed only in a battle of your own with Command Mode open
   for (let i = 0; i < 60; i++) clockStep(C, 1 / 60, { open: false, online: false }); assert.equal(C.clock, 1, 'closed: real time again');
   const N = makeCommand(); N.level = 'army'; frozenOpens(N, { active: false, online: true, id: 1 }); for (let i = 0; i < 120; i++) assert.equal(clockStep(N, 1 / 60, { open: true, online: true }), 1, 'online, open: real time, every frame');
 });
+
+test('online, an Armies room takes Command Mode\'s orders over the wire: a lane to watch, a split and an order to one half, hold fire', async () => {
+  const { createGameServer } = await import('../server/app.mjs'), { wsClient } = await import('./helpers.mjs'), { PROTOCOL } = await import('../src/net/protocol.js');
+  assert.ok(PROTOCOL >= 35, 'the new orders bumped the protocol');
+  const app = createGameServer({ multiplayer: true, diagnostics: false }), { port } = await app.listen(0, '127.0.0.1');
+  try {
+    const a = wsClient(port); await a.open; await a.next(m => m.t === 'welcome');
+    a.send({ t: 'create', battle: 0, diff: 0 }); await a.next(m => m.t === 'room'); a.send({ t: 'start' }); const st = await a.next(m => m.t === 'start');
+    const cmd = order => { const c = emptyCommand(); c.order = order; a.send({ t: 'cmd', c }); };
+    const heard = text => a.next(m => m.t === 'snap' && JSON.stringify(m).includes(text), 6000);
+    cmd({ which: 1, kind: 'watch', star: -1, at: [0, 0, 0] }); const s1 = await a.next(m => m.t === 'snap' && m.orders && m.orders[st.side] && m.orders[st.side][1] === 'watch', 6000); assert.ok(s1);
+    cmd({ which: 3, kind: 'split', star: -1 }); await heard('Toon 4: split');
+    cmd({ which: 3, kind: 'storm', star: 0, half: 1 }); await heard('Toon 4-B: storm');
+    cmd({ which: 4, kind: 'holdfire', star: -1 }); await heard('Toon 5: hold fire');
+    a.close();
+  } finally { app.close(); }
+});
