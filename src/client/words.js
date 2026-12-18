@@ -384,6 +384,10 @@ export const WORDS = {
   // the phone's style button: the style in hand, short enough for the button, and the small word under it; and the line the feed prints when you change it
   styleBtn: { fast: 'Fast', medium: 'Med', strong: 'Strong', note: 'style' },
   styleSet: a => `Blade style: ${WORDS.style[a.style] || WORDS.style.medium}`,
+  // the phone's battle screen, three ways (touchlook.js): the picker in Settings, the one button of Two thumbs (its word under the icon), its More pill, and the faint line of Gestures
+  touchLook: { label: 'Controls', tip: 'On a phone. Classic: every button. Two thumbs: one button that is what matters now. Gestures: no buttons.', names: { classic: 'Classic', a: 'Two thumbs', b: 'Gestures' },
+    act: { take: 'Take over', push: 'Push', grab: 'Grab', use: 'Take it', fire: 'Fire', cut: 'Cut', none: '' }, more: 'More', map: 'Map', weapon: 'Weapon', close: 'Close',
+    teach: { fire: 'Tap to fire', push: 'Hold, aim, let go: push off', rope: 'Double-tap a star: rope. Tap again: let go', swap: 'Swipe up the weapons: change weapon', more: 'Two fingers: more' } },
   // A room with gravity (the forest, a development room). The word by the crosshair for what a landing did (by the impact event's tier) and for a rope that
   // missed or broke; what the surfaces are called there; the status line's first words; and the hint line. a: gas (false: the tank is empty)
   grav: {

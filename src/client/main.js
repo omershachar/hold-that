@@ -41,6 +41,7 @@ import { V as VOICE, voiceOn, voiceOff, voiceWords, holdToTalk, letGo, hearSampl
 import { ORDER_KINDS, settleWords, plain as plainWords, matchTyped } from './voicewords.js';
 import { WORDS, say, form, tipFor, keyCard, keyLabel, bladeWord, swordsWord, gravHint, gravImpact, gravSay, gravityOn, sayIn, tookDown, gravSurfaceKey } from './words.js';
 import { NEWS } from './news.js';
+import { lookFor, isLook, contextAct, GESTURE, fingerKind, isDouble, swipeDir, makeTeach, teachTick, learned } from './touchlook.js';
 import { initBoard, boardHere } from './board.js';
 import { makeCoach, coachBattle, coachLearn, coachOffer, coachHurt, coachTrack, coachNow, ropeRush, ropeToTrunk, hangingOnTrunk } from './coach.js';
 import { makeTuner, PRESET } from './tunepanel.js';
@@ -1450,16 +1451,127 @@ holdBtn('tDown', () => { if (!SET.rollKeys) return; if (guardHeld()) bladeThrow(
 holdBtn('tOrders', () => document.body.classList.toggle('orders-open'));
 holdBtn('tPause', () => togglePause());
 // the stick is round and as big as it is drawn: the knob stops at the rim, and full speed is there. The first finger owns it, from the press
-const STICK_DEAD = 0.12;
+// STICK_FLOAT: px from the thumb's landing to full speed, when the stick comes to the thumb (Gestures)
+const STICK_DEAD = 0.12, STICK_FLOAT = 44;
 {
-  const st = $('stick'), knob = st.querySelector('i'); let sid = null, cx = 0, cy = 0, travel = 1;
+  const st = $('stick'), knob = st.querySelector('i'), ring = st.querySelector('b'); let sid = null, cx = 0, cy = 0, travel = 1;
   const aim = t => { const x = (t.clientX - cx) / travel, y = (t.clientY - cy) / travel, k = 1 / Math.max(1, Math.hypot(x, y)); [stickDir.x, stickDir.y] = padStick(x * k, y * k, STICK_DEAD); knob.style.transform = `translate(${x * k * travel}px,${y * k * travel}px)`; };
-  const free = () => { sid = null; stickDir.x = stickDir.y = 0; knob.style.transform = ''; };
-  st.addEventListener('touchstart', e => { (e.cancelable && e.preventDefault()); if (sid != null && [...e.touches].some(t => t.identifier === sid)) return; const t = e.changedTouches[0]; sid = t.identifier; const r = st.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; travel = (r.width - knob.offsetWidth) / 2; aim(t); }, { passive: false });
+  const free = () => { sid = null; stickDir.x = stickDir.y = 0; knob.style.transform = knob.style.left = knob.style.top = ring.style.left = ring.style.top = ''; st.classList.remove('live'); };
+  // Gestures (touchlook.js): the stick is the whole left of the screen and comes to the thumb, wherever it lands; elsewhere it is round and as big as it is drawn
+  st.addEventListener('touchstart', e => { (e.cancelable && e.preventDefault()); if (sid != null && [...e.touches].some(t => t.identifier === sid)) return; const t = e.changedTouches[0]; sid = t.identifier; const r = st.getBoundingClientRect();
+    if (TL.on === 'b') { cx = t.clientX; cy = t.clientY; travel = STICK_FLOAT; for (const el of [knob, ring]) { el.style.left = `${cx - r.left}px`; el.style.top = `${cy - r.top}px`; } st.classList.add('live'); } else { cx = r.left + r.width / 2; cy = r.top + r.height / 2; travel = (r.width - knob.offsetWidth) / 2; } aim(t); }, { passive: false });
   st.addEventListener('touchmove', e => { for (const t of e.changedTouches) if (t.identifier === sid) aim(t); (e.cancelable && e.preventDefault()); }, { passive: false });
   const end = e => { for (const t of e.changedTouches) if (t.identifier === sid) free(); };
   st.addEventListener('touchend', end); st.addEventListener('touchcancel', end); touchResets.push(free);
 }
+/* ---------- the phone's battle screen, three ways (touchlook.js, Settings > Screen > Controls; ?touch=a or ?touch=b for one visit) ----------
+   Two thumbs ('a'): the stick, one button that is what matters now, and a More pill whose fan holds the rest. Gestures ('b'): the stick comes to the left thumb, the open screen reads taps,
+   holds and double taps, the weapon strip a swipe, two fingers open the same fan. Both move the rarer buttons into the fan and give them back to their own places for classic, so every
+   button keeps its own handlers. Out of your body (the ghost), in the lessons and watching, the screen is classic: their words name classic's buttons */
+const FAN_IDS = ['tWeap', 'tBlade', 'tNade', 'tReload', 'tScope', 'tThrow', 'tStyle', 'tUse', 'tLineL', 'tLineR', 'tTuck', 'tStow', 'tDown', 'tPush', 'tGrab', 'tFire', 'tOrders', 'tMap', 'tPause'];
+const TL = { look: lookFor(location.search, SET), on: 'classic', act: 'fire', shown: '', held: null, sightT: 0, sight: false, T: makeTeach(store.get('teach', {})), teach: null, g: null, two: null, tap: null, rope: false, fan: false, fanT: 0, cutT: 0, k: -1 };
+const haptic = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) { } };
+function applyLook() {
+  const want = isTouch && TL.look !== 'classic' && !GH.on && !state.training && !state.first && !state.watching ? TL.look : 'classic';
+  if (want === TL.on) return; TL.on = want; const b = document.body, fan = $('tFan'), box = $('touch');
+  b.classList.toggle('tl-a', want === 'a'); b.classList.toggle('tl-b', want === 'b'); b.classList.remove('tmap', 'orders-open');
+  for (const id of FAN_IDS) (want === 'classic' ? box : fan).append($(id));
+  fanOpen(false); TL.held = null; TL.shown = ''; $('tCtx').hidden = want !== 'a'; $('tMore').hidden = want === 'classic'; $('tWeap').hidden = $('tMap').hidden = want === 'classic'; $('tTeach').hidden = want !== 'b';
+}
+// the fan: open until a button in it is let go of, the pill or the screen is tapped, or six quiet seconds pass
+function fanOpen(v) {
+  TL.fan = !!v && TL.on !== 'classic'; $('tFan').hidden = !TL.fan; const m = $('tMore'); m.setAttribute('aria-expanded', String(TL.fan)); m.classList.toggle('on', TL.fan); document.body.classList.toggle('tfan', TL.fan);
+  clearTimeout(TL.fanT); if (TL.fan) TL.fanT = setTimeout(() => fanOpen(false), 6000);
+}
+$('tFan').addEventListener('touchstart', () => { if (TL.fan) fanOpen(true); }, { passive: true });
+$('tFan').addEventListener('touchend', e => { const b = e.target.closest('button'); if (!b || e.targetTouches.length) return; if (b.id === 'tWeap' || b.id === 'tMap') { fanOpen(true); return; } setTimeout(() => fanOpen(false), 120); }, { passive: true });
+holdBtn('tMore', () => { haptic(4); fanOpen(!TL.fan); });
+holdBtn('tWeap', () => { haptic(4); wheelWeapon(WHEEL.notch); });
+holdBtn('tMap', () => { haptic(4); $('mapbox').hidden = false; document.body.classList.toggle('tmap'); });
+// the one button: what it is is decided on the press and kept until the lift, so a thumb never finds its button has turned into another under it
+const ACT_DOWN = { take: () => pushDown(), push: () => pushDown(), grab: () => { touchGrab = true; P.pendingGrab = true; }, use: () => useAction(), fire: () => { touchFiring = true; playerFire(); }, none: () => { } };
+const ACT_UP = { push: e => { if (e.type === 'touchcancel') P.charge = null; else pushUp(); }, grab: () => { touchGrab = false; }, fire: () => { touchFiring = false; } };
+holdBtn('tCtx', () => { TL.held = TL.act; haptic(6); ACT_DOWN[TL.held](); }, e => { const a = TL.held; TL.held = null; if (ACT_UP[a]) ACT_UP[a](e); });
+lookFinger($('tCtx'));
+const ACT_ICON = {
+  push: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18"/><path d="M8 12h12M15 7l5 5-5 5"/></svg>',
+  grab: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12V6.5a1.5 1.5 0 0 1 3 0V11M10 11V4.5a1.5 1.5 0 0 1 3 0V11M13 11V5.5a1.5 1.5 0 0 1 3 0V12M16 12V8.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-.5a6 6 0 0 1-5-2.7L3.8 14a1.5 1.5 0 0 1 2.4-1.8L7 13.5"/></svg>',
+  take: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5.5" r="2.5"/><path d="M12 8.5v6.5M7 12.5l5-3 5 3M8.5 21l3.5-6 3.5 6"/></svg>',
+  use: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v9M7.5 12h9"/></svg>',
+};
+// an enemy close to the crosshair, in the clear: the one button fires then, wherever you are
+const SIGHT_DEG = 9, SIGHT_M = 70;
+function enemyInSight(s) {
+  camera.getWorldPosition(_ae); aimForward(_aa); const bc = Math.cos(SIGHT_DEG * Math.PI / 180); bind(world);
+  for (const m of world.soldiers) { if (m.army.side === s.army.side || m.dormant || !isActive(m)) continue; _at.copy(m.pos).addScaledVector(m.up, 0.25).sub(_ae); const d = _at.length(); if (d > SIGHT_M || d < 0.5) continue; if (_at.dot(_aa) / d > bc && los(_ae, _at.add(_ae))) return true; }
+  return false;
+}
+function ctxState(s, now) {
+  const act = isActive(s); if (now - TL.sightT > 120) { TL.sightT = now; TL.sight = act && enemyInSight(s); }
+  return { active: act, canTakeover: !act && !!me() && canTakeover(world, myPilot), contact: !!s.contact, grip: !!s.grab || !!s.absorb, kneesUp: kneesUp(s), legs: !!s.fr.legs, canLetGo: !!s.fr.legs && canLetGo(s), reach: HC.grab === 'near',
+    target: TL.sight, armed: !!s.zombie || (!!s.hand && !s.stowed && !s.fr.arms && !(s.carry && s.hand === 'blade')), use: !!gunOf(world, s) || P.atCrate || !!mountable(world, s) };
+}
+// every frame of a battle on a touch screen: the look in force, the one button's face, the weapon in the fan, the faint line
+function lookTick(s) {
+  applyLook(); if (TL.on === 'classic') return; const now = performance.now(), W = WORDS.touchLook;
+  if (TL.on === 'a') {
+    const act = TL.held || contextAct(ctxState(s, now)), cut = act === 'fire' && s.hand === 'blade', face = `${act}${cut ? 'c' : ''}${act === 'fire' ? s.hand || '' : ''}`, b = $('tCtx'); TL.act = act;
+    if (face !== TL.shown) { TL.shown = face; b.className = `act-${act}`; b.firstChild.innerHTML = act === 'fire' ? weaponIcon(s.zombie ? 'blade' : s.hand || 'gun') : ACT_ICON[act] || ''; txt(b.lastChild, W.act[cut ? 'cut' : act] || ''); b.classList.toggle('off', act === 'none'); }
+    const k = act === 'push' && TL.held === 'push' ? +chargeLevel().toFixed(2) : 0; if (k !== TL.k) { TL.k = k; b.style.setProperty('--k', k); }
+  }
+  { const has = isActive(s) ? kitOf(s, world) : [], i = has.indexOf(s.hand || s.handWas), nx = has.length > 1 ? has[(i + 1) % has.length] : null, w = $('tWeap'); w.hidden = !nx; if (nx && w.dataset.w !== nx) { w.dataset.w = nx; w.firstChild.innerHTML = weaponIcon(nx); } }
+  if (TL.on === 'b') {
+    const act = isActive(s), poss = { fire: act && !s.stowed && !!s.hand, push: act && !!s.contact && !!(s.grab || s.absorb) && !kneesUp(s) && !s.fr.legs, rope: act && !s.contact && world.lines !== false && canLine(s), swap: act && !$('wstrip').hidden && $('wstrip').children.length > 1, more: act };
+    const g = teachTick(TL.T, poss, now / 1000), el = $('tTeach');
+    if (g !== TL.teach) { TL.teach = g; if (g) { el.textContent = W.teach[g]; store.set('teach', TL.T.seen); } el.classList.toggle('show', !!g); }
+  }
+}
+const learnGesture = g => { if (TL.on !== 'b') return; learned(TL.T, g, performance.now() / 1000); store.set('teach', TL.T.seen); };
+// a double tap ropes to where it landed: the view turns there first, as far as the screen says it is from the crosshair, and the rope goes where you look
+function turnTo(x, y) {
+  const ty = Math.tan(camera.fov * Math.PI / 360), tx = ty * camera.aspect, yaw = Math.atan((x / innerWidth * 2 - 1) * tx), pitch = Math.atan((1 - y / innerHeight * 2) * ty), k = LOOK_RAD * SET.sens * scopeLook(P.scopeK, P.aimK);
+  look(yaw / k, (SET.invert ? 1 : -1) * pitch / k);
+}
+// the gestures on the open screen. A finger that travels only looks (lookFinger does that); one that stays down past GESTURE.hold is a hold: on a surface the push coils, aimed by the same
+// finger, and goes on the lift; anywhere else the hand reaches and holds what it meets. A short still finger is a tap: it fires, or lets go of a rope, or closes the fan; a tap close after a tap ropes
+{
+  const on = () => TL.on === 'b' && state.mode === 'play' && !state.paused && !state.watching;
+  const holdNow = () => { const g = TL.g; if (!g || g.dead || g.dist > GESTURE.still || !on() || !me()) return; const s = mySoldier(); haptic(8);
+    if (!isActive(s)) { pushDown(); g.hold = 'take'; } else if (s.contact && (s.grab || s.absorb || s.fr.legs)) { pushDown(); g.hold = 'push'; } else { touchGrab = true; P.pendingGrab = true; g.hold = 'grab'; } };
+  const holdUp = (h, e) => { if (h === 'push') { if (e.type === 'touchcancel') P.charge = null; else { pushUp(); learnGesture('push'); } } else if (h === 'grab') touchGrab = false; };
+  // a tap fires at once; with the blade in hand the cut waits out the double tap's moment (and a double takes back one not yet stepped), as a cut would cut the rope the second tap fires
+  const tapFire = () => { if (me() && !isActive(mySoldier())) { pushDown(); return; } const s = mySoldier(); learnGesture('fire'); if (s.hand !== 'blade' && !s.zombie) { playerFire(); return; } clearTimeout(TL.cutT); TL.cutT = setTimeout(() => { if (on()) playerFire(); }, GESTURE.double); };
+  canvas.addEventListener('touchstart', e => { if (!on()) return;
+    // (a hold the timer started under a slow frame for a finger down less than a hold's time, by its own clock, is taken back: this is two fingers)
+    if (e.touches.length === 2 && TL.g && TL.g.hold && TL.g.hold !== 'take' && e.timeStamp - TL.g.at < GESTURE.hold) { if (TL.g.hold === 'push') P.charge = null; else touchGrab = false; TL.g.hold = null; }
+    if (e.touches.length === 2 && TL.g && !TL.g.hold) { TL.g.dead = true; clearTimeout(TL.g.timer); TL.two = { at: e.timeStamp, moved: false, pts: [...e.touches].map(t => [t.clientX, t.clientY]) }; return; }
+    if (e.touches.length > 1 || TL.g) { if (TL.two) TL.two.moved = true; return; }
+    const t = e.changedTouches[0]; TL.g = { id: t.identifier, x: t.clientX, y: t.clientY, at: e.timeStamp, dist: 0, hold: null, dead: false, timer: setTimeout(holdNow, GESTURE.hold) }; }, { passive: true });
+  canvas.addEventListener('touchmove', e => { const g = TL.g; for (const t of e.changedTouches) { if (g && t.identifier === g.id) g.dist = Math.max(g.dist, Math.hypot(t.clientX - g.x, t.clientY - g.y)); } if (TL.two && TL.two.pts.some(([x, y]) => [...e.touches].every(t => Math.hypot(t.clientX - x, t.clientY - y) > GESTURE.still * 2))) TL.two.moved = true; }, { passive: true });
+  canvas.addEventListener('touchend', e => {
+    if (TL.two) { if (!e.touches.length) { if (!TL.two.moved && e.timeStamp - TL.two.at < 400 && on()) { haptic(6); fanOpen(!TL.fan); learnGesture('more'); } TL.two = null; TL.g = null; } return; }
+    const g = TL.g, t = g && [...e.changedTouches].find(t => t.identifier === g.id); if (!t) return; clearTimeout(g.timer); TL.g = null; if (g.dead) return;
+    // the finger's own times are the truth: a hold the timer started under a slow frame, for a finger that was down only a tap's time, is taken back and is a tap
+    const kind = fingerKind({ ms: e.timeStamp - g.at, dist: g.dist });
+    if (g.hold) { if (kind !== 'tap') { holdUp(g.hold, e); return; } if (g.hold === 'push') P.charge = null; else if (g.hold === 'grab') touchGrab = false; if (g.hold === 'take') return; }
+    if (kind !== 'tap' || !on()) return;
+    if (TL.fan) { fanOpen(false); return; }
+    if (TL.rope) { lineUp(1); TL.rope = false; TL.tap = null; return; }
+    const last = TL.tap; TL.tap = { at: e.timeStamp, x: t.clientX, y: t.clientY };
+    if (last && isDouble(e.timeStamp - last.at, Math.hypot(t.clientX - last.x, t.clientY - last.y)) && isActive(mySoldier())) { TL.tap = null; clearTimeout(TL.cutT); if (mySoldier().hand === 'blade') P.pendingFire = false; turnTo(t.clientX, t.clientY); lineDown(1); TL.rope = true; haptic(10); learnGesture('rope'); return; }
+    tapFire(); }, { passive: true });
+  canvas.addEventListener('touchcancel', e => { const g = TL.g; TL.two = null; TL.g = null; if (!g) return; clearTimeout(g.timer); if (g.hold) holdUp(g.hold, e); }, { passive: true });
+  // the weapon strip: a swipe up is the next weapon, down the one before; a tap on a weapon takes it
+  let w = null; const ws = $('wstrip');
+  ws.addEventListener('touchstart', e => { if (!on()) return; (e.cancelable && e.preventDefault()); const t = e.changedTouches[0]; w = { id: t.identifier, x: t.clientX, y: t.clientY, n: +(t.target.closest('[data-n]')?.dataset.n || 0) }; }, { passive: false });
+  ws.addEventListener('touchend', e => { const t = w && [...e.changedTouches].find(t => t.identifier === w.id); if (!t) return; const dx = t.clientX - w.x, dy = t.clientY - w.y, d = swipeDir(dx, dy), n = w.n; w = null; if (d) { haptic(6); wheelWeapon(d * WHEEL.notch); learnGesture('swap'); } else if (n && Math.hypot(dx, dy) <= GESTURE.still) { haptic(4); drawSlot(n); } }, { passive: true });
+  ws.addEventListener('touchcancel', () => { w = null; });
+  touchResets.push(() => { const g = TL.g; if (g) clearTimeout(g.timer); clearTimeout(TL.cutT); TL.g = TL.two = TL.tap = null; TL.held = null; TL.rope = false; fanOpen(false); });
+}
+// the picker in Settings > Screen: three cards, each a little picture of its screen. What the address chose for this visit is what it shows
+const tlookShow = () => { for (const b of $('sTouchLook').querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.v === TL.look)); };
+$('sTouchLook').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b || !isLook(b.dataset.v)) return; SET.touchLook = TL.look = b.dataset.v; saveSettings(); tlookShow(); Audio.click(); });
+tlookShow();
 const pickToon = v => { P.selected = v === 'all' ? 'all' : +v; renderToons(); updateOrdersUI(); Audio.click(); };
 const ordersPick = b => { if (b.id === 'tSay') dictateOpen(); else if (b.dataset.t) pickToon(b.dataset.t); else if (b.dataset.order) { orderFromPlayer(b.dataset.order); document.body.classList.remove('orders-open'); } };
 $('orders').addEventListener('click', e => { const b = e.target.closest('button'); if (b) ordersPick(b); });
@@ -1873,7 +1985,7 @@ function updateStrip(s) {
   // in a battle with mines, a chip after the weapons: the key that lays one and how many are left
   const mines = state.mode === 'play' && !state.watching && isActive(s) && world.minesOn && !s.zombie ? s.mines || 0 : -1;
   const sig = list.map(e => `${e.n}${KEY[SLOT_ACTIONS[e.n - 1]]}${e.has ? 1 : 0}${e.inHand ? 1 : 0}${e.count ?? ''}`).join('|') + f + `|m${mines}${KEY.lay}`;
-  if (el.dataset.t !== sig) { el.dataset.t = sig; el.innerHTML = list.map(e => `<span class="w${e.inHand ? ' on' : ''}${e.has ? '' : ' gone'}">${f === 'key' ? `<kbd>${esc(keyName(KEY[SLOT_ACTIONS[e.n - 1]]))}</kbd>` : ''}${weaponIcon(e.weapon)}${e.count != null ? `<b>${e.count}</b>` : ''}</span>`).join('')
+  if (el.dataset.t !== sig) { el.dataset.t = sig; el.innerHTML = list.map(e => `<span class="w${e.inHand ? ' on' : ''}${e.has ? '' : ' gone'}" data-n="${e.n}">${f === 'key' ? `<kbd>${esc(keyName(KEY[SLOT_ACTIONS[e.n - 1]]))}</kbd>` : ''}${weaponIcon(e.weapon)}${e.count != null ? `<b>${e.count}</b>` : ''}</span>`).join('')
     + (mines >= 0 ? `<span class="w mine${mines ? '' : ' gone'}">${f === 'key' ? `<kbd>${esc(keyName(KEY.lay))}</kbd>` : ''}${esc(WORDS.arm.mines.label)}<b>${mines}</b></span>` : ''); }
   el.hidden = !list.length && mines < 0;
 }
@@ -1895,7 +2007,7 @@ function ghostButtons() {
   two('tTuck', [back || GH.time === 0 ? W.go : W.stop]); two('tLineL', back ? W.backFaster : GH.time === 0 ? W.back : W.slower); two('tLineR', back ? W.here : W.faster); txt($('tGrab'), W.fast); $('tGrab').classList.toggle('on', touchGrab);
 }
 function touchButtons(s) {
-  if (GH.on) { ghostButtons(); return; } for (const [id, t] of [['tFire'], ['tPush', 'Push'], ['tTuck', 'Tuck'], ['tGrab', 'Grab']]) { $(id).hidden = false; if (t) txt($(id), t); } txt($('tLineL').firstChild, 'Rope'); txt($('tLineR').firstChild, 'Rope');
+  lookTick(s); if (GH.on) { ghostButtons(); return; } for (const [id, t] of [['tFire'], ['tPush', 'Push'], ['tTuck', 'Tuck'], ['tGrab', 'Grab']]) { $(id).hidden = false; if (t) txt($(id), t); } txt($('tLineL').firstChild, 'Rope'); txt($('tLineR').firstChild, 'Rope');
   // the action: there only while there is something to use
   { const u = $('tUse'), on = !!gunOf(world, s), can = !on && isActive(s) && (P.atCrate || !!mountable(world, s)), t = !on && P.atCrate ? WORDS.crate.touchBtn : WORDS.arm.mg.touchBtn[on ? 'leave' : 'take']; u.hidden = !(on || can); if (!u.hidden && (u.firstChild.textContent !== t[0] || u.lastChild.textContent !== t[1])) { u.firstChild.textContent = t[0]; u.lastChild.textContent = t[1]; } u.classList.toggle('armed', on); }
   const tb = $('tBlade'), armed = s.carry ? P.bladeHold != null && (performance.now() - P.bladeHold) / 1000 >= BLADE_HOLD : !!s.guard;
@@ -3344,6 +3456,7 @@ window.__holdthat = {
   get replay() { const P = LK.play, p = LK.plan, g = LK.rig, id = s => (s ? s.id : null); return { playing: !!P && !LK.behind, behind: LK.behind, due: LK.due, on: LK.rec.on, plan: p ? { from: p.from, hit: p.hit, to: p.to, seconds: p.seconds, final: p.final, kill: { ...p.kill }, shots: p.shots.map(s => ({ t0: s.t0, t1: s.t1, kind: s.kind, on: s.on, look: s.look })) } : null, tick: P ? P.t : -1, rate: P ? P.rate : 1, kind: P ? g.kind : null, shotOn: P ? id(g.on) : null, look: P ? id(g.look) : null, why: P ? g.why : null, snaps: LK.rec.count, events: LK.rec.evCount, get bytes() { let n = 0; for (const x of LK.rec.snaps) if (x) n += x.s.byteLength + JSON.stringify({ ...x, s: 0 }).length; return n; }, cost: { ...LK.cost }, canSave: CLIP.type, saving: !!CLIP.rec, clip: LK.clip ? { size: LK.clip.size, type: LK.clip.type, name: LK.clip.name, share: LK.clip.share, blob: LK.clip.blob } : null, note: CLIP.note, caption: $('replay').hidden ? null : $('replayTag').textContent + ' · ' + $('replayLine').textContent }; },
   freezeLegs() { bind(world); return freezePart(mySoldier(), 'legs', null); }, // your legs, frozen as a hit freezes them: for a check that needs them so
   setManual(v) { manual = !!v; },
+  get touchLook() { return TL; }, // the phone's battle screen in force (touchlook.js): look (chosen), on (in force now), act (the one button's), the gesture under way
   subTick(u) { acc = clamp(+u || 0, 0, 0.999) * STEP; }, // with the clock held: draw the next frames `u` of a tick past the last one, as a real frame between two ticks is drawn (the sword lab measures there)
   forceFps(v) { fpsForced = v; }, // the frame rate auto quality judges, for a check on a machine that can't reach it
   freecam(p, t, u) { freecam = p ? { p: V3(...p), t: V3(...t), u: u ? V3(...u) : null } : null; },
