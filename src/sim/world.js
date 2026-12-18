@@ -28,6 +28,7 @@ import { looseStep } from './loose.js';
 import { makeGuns, gunSeat, gunCheck, gunsStep, dismount, gunInReach } from './mg.js';
 import { fireLine, releaseLine, ropeOn, linesStep, canLine } from './line.js';
 import { rollPress, landing } from './gravity.js';
+import { braceStep } from './brace.js';
 import { cometHash } from './comet.js';
 import { setupArena, arenaStep, arenaCheckWin, wakeForPilot, throwFlag, placeTargets, targetsStep } from './modes.js';
 import { startAct, windupsStep, ACT_NAMES } from './windup.js';
@@ -107,7 +108,7 @@ export function makeSoldier(w, army, toon, idx) {
     blade: true, blade2: false, grenades: 0, mines: 0, guardN: 0, tapped: false, slashCd: 0, clawCd: 1, zombie: false, brute: false, armor: 0, dormant: false, carry: null,
     shieldT: -99, respawnAt: null, shatterAt: null, reviveT: 0,
     fr: { head: false, torso: false, arms: false, legs: false }, full: false, disabled: false, outT: null, hitT: -99,
-    stowed: false, handWas: null, prev: null, mount: null, latched: false, crateT: -1e9, spiked: false, lives: 0, line: null, line2: null, hookedBy: null, whip: null, lines: LINE.budget, gas: GRAV.gas, pulling: 0, handT: [0, 0], handWait: [false, false], stunT: -1, hit: null, roll: null, rollTry: -1e9, rollCd: 0, smallT: -1, wasTuck: false, reel: 0, /* a room with gravity: gravity.js */ trim: TRIM.budget, trimming: false, orb: false, hand: null, I: SPIN.normal, tq: new THREE.Quaternion(), absorb: null, swing: null, block: null, holdS: null, staggerT: -99, guard: false, guardT: -99, guardDownT: -99, guardCd: -99, wasGuard: false, clashT: -1, windT: -1, arc: null, cutT: -1, sweepT: -1, cutAim: null, style: 'medium', kickBuf: null, unlinkT: -99, gripT: -99, clearOf: null, swingT: -99, tucked: false, grab: false, wantGrab: false, autoCatch: false, crawl: null, crawlT: 0, busyT: -99, contact: null, contactT: 0, pushCd: 0, driftT: 0, fireCd: 0,
+    stowed: false, handWas: null, prev: null, mount: null, latched: false, crateT: -1e9, spiked: false, lives: 0, line: null, line2: null, hookedBy: null, whip: null, lines: LINE.budget, gas: GRAV.gas, pulling: 0, handT: [0, 0], handWait: [false, false], stunT: -1, hit: null, roll: null, rollTry: -1e9, rollCd: 0, smallT: -1, wasTuck: false, reel: 0, /* a room with gravity: gravity.js */ trim: TRIM.budget, trimming: false, orb: false, hand: null, I: SPIN.normal, tq: new THREE.Quaternion(), absorb: null, swing: null, block: null, holdS: null, staggerT: -99, guard: false, guardT: -99, guardDownT: -99, guardCd: -99, wasGuard: false, clashT: -1, windT: -1, arc: null, cutT: -1, sweepT: -1, cutAim: null, style: 'medium', kickBuf: null, unlinkT: -99, gripT: -99, braceT: -1, clearOf: null, swingT: -99, tucked: false, grab: false, wantGrab: false, autoCatch: false, crawl: null, crawlT: 0, busyT: -99, contact: null, contactT: 0, pushCd: 0, driftT: 0, fireCd: 0,
     windup: null,
     wasGrab: false, wasLine: 0, crawlHeld: null, // what the last command held: an edge is a change from it
     lastSeen: -99, kills: 0, shots: 0, pushes: 0,
@@ -185,7 +186,7 @@ function deploy(w, a, ai, n, training) {
 // In a drill with no pilot a mind for side 0 also gives it a commander, so bots fight bots. Unset: every battle is as it was
 // mind: 'new' or 'old', how both sides' bots choose where `minds` does not say, and nothing else (no commander for side 0). The game asks for 'new' by name (index.js GAME_MIND); a world that does not say has the old one, so every recording made before plays on as it was
 // targets: the Command Range only (battle 'command'): how many target suits stand in it, 1 to COMMAND_RANGE.most (COMMAND_RANGE.targets when unset)
-export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, swing = false, gravity, giants = true, ambush = false, sandbox = false, own = false, star = false, botRespawn, grenades, mines, guns, ammo, targets, minds, mind, hands = false } = {}) {
+export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, swing = false, gravity, giants = true, ambush = false, sandbox = false, own = false, star = false, botRespawn, grenades, mines, guns, ammo, targets, minds, mind, hands = false, brace = false } = {}) {
   const def = battleDef(battle), grav = Object.hasOwn(GRAVITY_MODES, battle); if (typeof map !== 'string' || !(Object.hasOwn(MAPS, map) || Object.hasOwn(DEV_MAPS, map) && (DOJO_BATTLES.includes(battle) || isArenaRoom(map) || grav && mapGravity(map) > 0))) map = DEFAULT_MAP;
   if (battle === 'survival' && isArenaRoom(map)) map = DEFAULT_MAP; // the Drift's fort and vents are made for the first four rooms
   if (map === 'lab' && !LAB.battles.includes(battle)) map = DEFAULT_MAP; // the lab holds a duel and the range (battles.LAB)
@@ -205,6 +206,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
   });
   if (Array.isArray(minds)) w.minds = [0, 1].map(i => (minds[i] && typeof minds[i] === 'object' ? minds[i] : null));
   if (MINDS.includes(mind)) w.mind = mind;
+  if (brace === true) w.brace = true; // the brace draft (brace.js): off in every world that does not ask, and a world that does not ask hashes and plays as it always did
   if (hands === true) w.hands = true; // hand over hand takes its time and cannot shoot (CRAWL): the game asks for it by name, a world that does not say crawls as it always did, so every recording made before plays on
   w.rng = mulberry(w.seed); if (grenades === true) w.grenadesOn = true; if (mines === true) w.minesOn = true; if (own === true) w.own = true;
   if (Number.isInteger(ammo) && ammo >= 0 && ammo <= AMMO.most && !heavy) w.ammo = ammo; // magazines (ammo.js): the spares a suit is issued. Anything else: endless, and nothing of it in the hash or on the wire
@@ -386,7 +388,7 @@ function applyCommand(s, c, dt, p) {
   // (a mixed battle deals the arms, weapons.dealOf: a pick there is nothing, and says nothing)
   if (c.arm || c.sword) { if (W.arena === 'range') { if (c.arm && !rearm(s, c.arm)) deny(p, 'That loadout cannot be picked'); if (c.sword) { W.sword = c.sword; emit('sword', { id: s.id, len: c.sword }); } } else if (!isMixed(W)) deny(p, 'Weapons are changed only in the range'); c.arm = null; c.sword = 0; }
   if (c.style && (W.swing || TUNE.swing > 0)) s.style = STYLE_NAMES[c.style - 1]; // a swing in the air keeps the style it started with. With no swing a style is nothing: a world without it must not differ by who once chose one
-  if (s.full) { c.slot = 0; c.last = c.use = c.lay = c.detonate = false; lowerGuard(s); s.wasGuard = false; s.windT = -1; s.arc = null; s.cutT = -1; s.cutAim = null; s.kickBuf = null; s.charge = 0; s.trimming = false; s.crawl = null; s.wantGrab = false; s.reel = 0; c.push = null; s.wasLine = 0; s.guardN = 0; s.tapped = false; c.fire = false; c.slash = c.throw = false; return; }
+  if (s.full) { c.slot = 0; c.last = c.use = c.lay = c.detonate = false; lowerGuard(s); s.wasGuard = false; s.windT = -1; s.arc = null; s.cutT = -1; s.cutAim = null; s.kickBuf = null; s.charge = 0; s.trimming = false; s.crawl = null; s.wantGrab = false; s.braceT = -1; s.reel = 0; c.push = null; s.wasLine = 0; s.guardN = 0; s.tapped = false; c.fire = false; c.slash = c.throw = false; return; }
   // orientation: the soldier's model faces the way the pilot's body does
   s.q.fromArray(c.q).multiply(Y_FLIP);
   s.up.set(0, 1, 0).applyQuaternion(s.q); s.fwd.set(0, 0, 1).applyQuaternion(s.q); s.aim.fromArray(c.aim);
@@ -411,6 +413,7 @@ function applyCommand(s, c, dt, p) {
   if (c.grab && !s.hold && !s.fr.arms && !s.carry && !s.block && !s.heldBy && W.time >= s.gripT) { if (!s.contact || !s.wasGrab) { const o = bodyInReach(s); if (o && (o.full || o.orb || o.army.side !== s.army.side || !s.wasGrab) && grabBody(s, o) && p) p.stats.carried++; } }
   else if (!c.grab && s.hold) releaseBody(s);
   if (s.block && s.block.lead !== s && c.grab && !s.wasGrab) leaveBlock(s); // a member lets go on a fresh press
+  braceStep(s, c); // (the brace draft: after Grab has taken a surface or a body, with nothing to take it begins)
   s.wasGrab = !!c.grab;
   // the line follows the key: a press of either fires it, a change of shoulder swaps it, letting go flies off along the tangent
   // each hand's rope follows its key: a press fires it where you look, letting go flies off along the tangent, and with no key down there is no rope, however the seat came to have one
@@ -423,7 +426,7 @@ function applyCommand(s, c, dt, p) {
         else if (!canLine(s)) deny(p, !W.lines ? 'No ropes in this battle' : 'No rope right now');
         else if (!fireLine(s, side)) { s.handT[i] = W.time + GRAV.miss; emit('linemiss', { id: s.id, side }); deny(p, 'Nothing there for a rope'); } }
       continue; }
-    if (want && !was && !l) { if (!fireLine(s, side)) deny(p, !W.lines ? 'No ropes in this battle' : s.lines <= 0 ? 'No ropes left: touch something' : 'Nothing there for a rope'); }
+    if (want && !was && !l) { if (W.brace && side < 0 && s.braceT >= 0) deny(p, 'Both hands are on it'); else if (!fireLine(s, side)) deny(p, !W.lines ? 'No ropes in this battle' : s.lines <= 0 ? 'No ropes left: touch something' : 'Nothing there for a rope'); }
     else if (!want && l) releaseLine(s, was, l); }
   s.wasLine = c.line;
   if (c.push) {
@@ -688,6 +691,7 @@ export function stateHash(w) {
   if (w.guns) for (const s of w.soldiers) mix(s.crateT);
   // mines: how many each suit has left, only in a battle with them, and the ones laid, only while there are some
   if (w.minesOn) for (const s of w.soldiers) mix(s.mines);
+  if (w.brace) for (const s of w.soldiers) mix(s.braceT); // (the brace draft: when each suit took hold, -1 for none; only in a world made with it)
   if (w.mines && w.mines.length) for (const m of w.mines) { mix(m.id); mix(m.owner); mix(m.t); mix(m.pos.x); mix(m.pos.y); mix(m.pos.z); }
   if (w.grenades && w.grenades.length) for (const g of w.grenades) { mix(g.id); mix(g.pos.x); mix(g.pos.y); mix(g.pos.z); mix(g.vel.x); mix(g.vel.y); mix(g.vel.z); mix(g.fuse); }
   // weapons as things (loose.js): the ones loose in the room and what each suit picked up, only where there are some, so a world without hashes as it did

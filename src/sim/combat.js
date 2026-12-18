@@ -1,7 +1,8 @@
 // Flash guns: hit zones, per-part freezing, shots for pilots and the AI.
 import * as THREE from 'three';
-import { R, V3, FIGURE, EYE, TUNE, TUCK, SHOT, MG, MASS, GATE_Z, GUARD, GRAV, M24, STAR, dcos, dacos } from './constants.js';
+import { R, V3, FIGURE, EYE, TUNE, TUCK, SHOT, MG, MASS, GATE_Z, GUARD, GRAV, M24, STAR, BRACE, dcos, dacos } from './constants.js';
 import { W, emit, gauss } from './ctx.js';
+import { braceK } from './brace.js';
 import { rayEnv, raySphere, applyImpulse, capSpin, anchored } from './physics.js';
 import { arenaOut, dropFlag } from './modes.js';
 import { dropWeapons } from './loose.js';
@@ -41,7 +42,7 @@ export function zoneAlong(s, at, d) {
 }
 
 // The guard. `d` is the way the thing arriving travels: a guard stops what comes from inside the cone round its owner's look, nothing else
-const guardCone = o => o.blade2 ? dcos(dacos(GUARD.cone) * GUARD.twin) : GUARD.cone; // (two swords cover a wider front)
+const guardCone = o => o.blade2 ? dcos(dacos(GUARD.cone) * GUARD.twin) : W.brace && o.braceT >= 0 && o.hand === 'blade' ? dcos(dacos(GUARD.cone) * (1 + (BRACE.guard - 1) * braceK(W, o))) : GUARD.cone; // (two swords cover a wider front, and so do two hands on one: the brace draft)
 export const guards = (o, d) => o.guard && !o.full && o.aim.dot(d) < -guardCone(o);
 // With the real swing on (the world's `swing`, or TUNE.swing for every world) there is one rule for everything, a swing, a thrown blade and a shot: where it lands. A raised guard covers the part of the body within its cone round the way its owner looks,
 // and what lands at `at` inside that cover is stopped, whichever way it was travelling; what lands on the flank or the back is not. With the swing off it is the rule above
@@ -134,11 +135,14 @@ function alert(shooter, hit, origin, d, t) {
 // surface, or on frozen legs). Returns the degrees of spread
 export const braced = s => !!((s.grab && s.contact) || s.fr.legs || s.hold);
 export function pilotSpread(s) {
-  return (braced(s) ? 0.06 : 0.15) + 0.03 * s.vel.length() + 0.075 * s.spin.length() + (s.staggerT > W.time ? 0.75 : 0); // and a body turning, or just kicked, shoots worse
+  const d = (braced(s) ? 0.06 : 0.15) + 0.03 * s.vel.length() + 0.075 * s.spin.length() + (s.staggerT > W.time ? 0.75 : 0); // and a body turning, or just kicked, shoots worse
+  return W.brace ? d * braceSteady(W, s) : d; // (the brace draft: both hands on it)
 }
 // an M24 is a rifle to shoot from a rest: braced it goes where it is pointed, and from a body that flies or turns it goes wide (the degrees of spread)
 // (the world is a parameter, as hitR's is: it reads no other. braced reads the soldier alone)
-export const m24Spread = (w, s) => (braced(s) ? M24.braced : M24.loose + M24.perSpeed * s.vel.length() + M24.perSpin * s.spin.length()) + (s.staggerT > w.time ? M24.stagger : 0);
+export const m24Spread = (w, s) => ((braced(s) ? M24.braced : M24.loose + M24.perSpeed * s.vel.length() + M24.perSpin * s.spin.length()) + (s.staggerT > w.time ? M24.stagger : 0)) * (w.brace ? braceSteady(w, s) : 1);
+// the share of its spread a weapon keeps with the second hand on it (the brace draft): all of it unbraced, BRACE.spread of it once settled
+const braceSteady = (w, s) => 1 - (1 - BRACE.spread) * braceK(w, s);
 export function spreadDir(dir, deg, out) {
   const sd = deg * Math.PI / 180; _aim.set(gauss() * sd, gauss() * sd, gauss() * sd);
   return out.copy(dir).add(_aim.addScaledVector(dir, -_aim.dot(dir))).normalize();

@@ -1,7 +1,8 @@
 // What a soldier can carry and what the hand does with it. A battle's `arms` picks a loadout; `s.hand` is the weapon
 // drawn, and only that weapon works. To add a weapon: an entry in WEAPONS, and name it in the loadouts that carry it.
 import { W, emit, rand } from './ctx.js';
-import { V3, M24, GRENADE, STAR, LOOSE, MINE } from './constants.js';
+import { V3, M24, GRENADE, STAR, LOOSE, MINE, BRACE } from './constants.js';
+import { braceK } from './brace.js';
 import { fireRay, eyeOf, pilotSpread, m24Spread, spreadDir } from './combat.js';
 import { slash } from './blade.js';
 import { throwGrenade } from './grenade.js';
@@ -75,7 +76,7 @@ export const WEAPONS = {
       if (s.fireCd > 0 || !spend(s, 'm24')) return false; s.fireCd = M24.cd;
       // (the star's rifle is steadier in flight: constants.STAR)
       spreadDir(_a.copy(aim), m24Spread(W, s) * (W.star === s.id ? STAR.steady : 1), _d); fireRay(s, eyeOf(s, _o), _d, null, false, true);
-      if (!anchored(s)) s.vel.addScaledVector(_d, -M24.recoil);
+      if (!anchored(s)) s.vel.addScaledVector(_d, -M24.recoil * (W.brace ? 1 - (1 - BRACE.recoil) * braceK(W, s) : 1)); // (the brace draft: held steady in both hands it kicks less)
       return true;
     },
   },
