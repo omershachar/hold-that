@@ -8,6 +8,7 @@ import { PROTOCOL, SNAP_EVERY, MAX_MESSAGE, ROOM_SIDE_LIMIT, ROOM_WATCH_LIMIT, c
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O: codes are read aloud
 const IDLE_CMD_MS = 750;     // a seat that sends nothing this long stops moving (its last command is not repeated forever)
+const HOLD_MS = 15_000;      // (a test shortens it: holdMs) a lobby seat whose connection dropped is kept this long for the same token (a battle's seat is kept for a rejoin as long as the room lives)
 const EMPTY_ROOM_MS = 60_000, OVER_ROOM_MS = 120_000;
 const LOBBY_IDLE_MS = 20 * 60_000; // a lobby nobody has done anything in (no join, side, setting or start) this long is closed: one script could otherwise hold every room with a connection that only answers pings
 const CREATE_COOLDOWN_MS = 2000; // per connection
@@ -31,7 +32,7 @@ const sideLimit = b => b === 'duel' ? 1 : ROOM_SIDE_LIMIT;
 const cleanTeam = t => Array.isArray(t) && t.length === 2 && t.every(n => n === null || Number.isInteger(n)) && t.some(n => n !== null) ? t.map(n => n === null ? null : Math.max(1, Math.min(40, n))) : null;
 
 // maxClientsPerIp, maxRoomsPerIp: what one address may hold. Generous, since friends behind one router or one tunnel share an address
-export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp = 24, maxRoomsPerIp = 6, allowedOrigins = [], version = '0.0.0', log = () => { } } = {}) {
+export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp = 24, maxRoomsPerIp = 6, holdMs = HOLD_MS, allowedOrigins = [], version = '0.0.0', log = () => { } } = {}) {
   const rooms = new Map(), clients = new Set(), clientsByIp = new Map(), roomsByIp = new Map();
   const bump = (m, ip, d) => { const n = (m.get(ip) || 0) + d; if (n > 0) m.set(ip, n); else m.delete(ip); };
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE, perMessageDeflate: { threshold: 1024 } });
@@ -69,7 +70,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
     const r = c.room; if (!r) return; c.room = null;
     if (c.watching) { c.watching = false; r.watchers.delete(c); log('room', { code: r.code, ev: why, watchers: r.watchers.size }); if (r.state !== 'over') broadcast(r, roomMsg(r)); return; }
     const p = r.players.find(x => x.client === c); if (!p) return;
-    if (r.state === 'lobby') r.players.splice(r.players.indexOf(p), 1);
+    if (r.state === 'lobby') { if (why === 'disconnected') p.holdUntil = Date.now() + holdMs; else r.players.splice(r.players.indexOf(p), 1); } // a dropped connection keeps its seat for a few seconds; a leave frees it at once
     else if (r.world && p.pilot != null) setPilotConnected(r.world, p.pilot, false); // the soldier fights on as AI; the seat is kept for a rejoin
     if (r.host === c && r.world && r.world.still) still(r, false); // nobody is left standing by a host who has gone: the next one may have no watch to let them go with
     if (r.host === c) r.host = r.players.find(x => x.client !== c && present(r, x))?.client || null;
@@ -99,7 +100,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
     const asked = r.config.team || [], want = (side, d) => Math.max(asked[side] ?? d, sideCount(r, side));
     const team = def ? (def.arena === 'survival' ? [want(0, def.team), def.team] : [want(0, def.team), want(1, def.team)]) : r.config.team ? [want(0, 40), want(1, 40)] : undefined;
     r.world = createWorld({ battle: r.config.battle, diff: r.config.diff, pilots: 0, mind: GAME_MIND, seed: crypto.randomBytes(4).readUInt32LE(0), team, map: r.config.map, arms: r.config.arms, lines: r.config.lines, swing: r.config.swing === true, botRespawn: r.config.botRespawn, grenades: r.config.grenades === true, ammo: r.config.ammo, mines: r.config.mines === true });
-    for (const p of r.players) seat(r, p);
+    for (const p of r.players) { seat(r, p); p.holdUntil = null; if (p.pilot != null && !present(r, p)) setPilotConnected(r.world, p.pilot, false); } // a seat still held fights on as AI until its player is back
     drainEvents(r.world);
     r.state = 'live'; r.t0 = performance.now(); r.ticks = 0; S.battlesStarted++;
     const snap = encodeSnapshot(r.world); // so a client's mirror has every seat before the first tick arrives
@@ -188,7 +189,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
       if (p) {
         // a rejoin: same token, same seat. The old connection may still be open (a drop the server has not noticed, a duplicated
         // tab): it loses the seat, and the host with it, or its close later finds no seat and the room is left with a host that is gone
-        const old = p.client; p.client = c; p.name = c.name;
+        const old = p.client; p.client = c; p.name = c.name; p.holdUntil = null;
         if (old !== c) { if (r.host === old) r.host = c; if (old.room === r) { old.room = null; send(old.ws, { t: 'gone', msg: 'You joined this room from somewhere else.' }); } }
       } else {
         // two-sided rooms fill the smaller side; Dead Orbit puts newcomers with the survivors (switch to join the Drift)
@@ -281,6 +282,10 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
       if (r.state === 'live') { try { tickRoom(r, now); } catch (e) { crash(r, e); } }
       const empty = r.emptySince && wall - r.emptySince > EMPTY_ROOM_MS, stale = r.state === 'over' && wall - r.overAt > OVER_ROOM_MS;
       if (r.state === 'lobby' && wall - r.activeAt > LOBBY_IDLE_MS) { S.lobbiesExpired++; log('room', { code: r.code, ev: 'expired', players: r.players.length }); for (const p of r.players) if (present(r, p)) send(p.client.ws, { t: 'gone', msg: 'Nobody did anything in that room for a long while, so it has closed.' }); closeRoom(r, 'That room sat unused and has closed.'); continue; }
+      if (r.state === 'lobby') { // a held seat nobody came back for is let go
+        const gone = r.players.filter(p => p.holdUntil && wall > p.holdUntil && !present(r, p));
+        if (gone.length) { for (const p of gone) r.players.splice(r.players.indexOf(p), 1); log('room', { code: r.code, ev: 'hold-ended', players: r.players.length }); if (!r.players.length) { closeRoom(r, 'Everyone left, so the room has closed.'); continue; } broadcast(r, roomMsg(r)); }
+      }
       if (empty || stale) closeRoom(r, empty ? 'Everyone left, so the room has closed.' : 'That battle is over and the room has closed.');
     }
     const busy = performance.now() - now; S.busyMs += busy; if (busy > S.busyMaxMs) S.busyMaxMs = busy;
