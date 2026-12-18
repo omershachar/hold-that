@@ -12,6 +12,7 @@ import { _tg, _tv, _tn, _v } from './scratch.js';
 import { RUSH, FLOW } from './steer.js';
 import { thinksNew } from './choose.js';
 import { chooseSpot, chooseStar, duckSpot } from './squad.js';
+import { cometGoal } from './comet.js';
 
 const LOOT_SEEK = 14, LOOT_SEEK_DRILL = 5; // how far a bot with no blade will go out of its way for a frozen body's; in a drill it has orders to keep
 export function aiArmyGoal(s) {
@@ -58,6 +59,7 @@ export function arenaGoal(s) {
   if (s.zombie) { const t = s.ai.target; because(s, 'smells-you'); return t ? { goal: _v.copy(t.pos).addScaledVector(t.vel, 0.5).clone(), arrive: 0.3 } : { goal: V3(0, 0, 0), arrive: 6 }; }
   if (W.star === s.id && !s.carry) { s.ai.cmd.tuck = true; return starGoal(s); } // the star hunts whatever the mode; with a flag in its hands it takes it home as anyone does
   if (W.arena === 'ctf') return ctfGoal(s);
+  if (W.arena === 'comet') return cometGoal(s);
   if (W.arena === 'survival') return survivorGoal(s);
   return huntGoal(s);
 }
@@ -128,6 +130,6 @@ export function meleeGoal(s) {
 }
 // anywhere else, only an armed body close by and in sight is worth the detour
 export function lootGoal(s) {
-  if (s.blade || (armsOf(W, s) === 'blades' && W.arena !== 'ctf')) return null;
+  if (s.blade || (armsOf(W, s) === 'blades' && W.arena !== 'ctf' && W.arena !== 'comet')) return null;
   const o = armedBody(s, W.arena ? LOOT_SEEK : LOOT_SEEK_DRILL); return o && los(s.pos, o.pos) ? { goal: o.pos.clone(), arrive: 0.5 } : null;
 }

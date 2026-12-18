@@ -299,6 +299,16 @@ export const STYLE_NAMES = ['fast', 'medium', 'strong']; // a command's `style` 
 // least: a world with fewer stars than this asks them all, which is the same answer and quicker (the steel cube's two dozen, the dojo's six)
 export const GRID = { cell: 16, off: false, least: 32 };
 export const FLAG = { mass: 8, r: 0.7, throwSpeed: 14, touch: 1.7, returnAfter: 25 };
+// Comet (modes 'comet', comet.js): one ball, the comet, carried and thrown through the other side's rings; and now and then the firefly, small, quick and erratic, worth more to whoever touches it.
+// ball: mass (kg, the carrier's load), r (m), throwSpeed (m/s), touch (m from a suit's centre that takes it), noCatch (s the thrower cannot take it back), bounce (what a wall leaves of its speed), back (s loose and untouched before it goes back to the middle), wait (s it sits in the middle after a goal, untouchable).
+// ring: r (m, the hoop's inner radius), n (a side), z (how far from the middle toward its own gate, as a part of the room's half-length: the first that is clear is taken), points.
+// fly: r (m), touch (m from a suit's centre that catches it), speed [least, most] (m/s; a fully charged push is PUSH_MAX, 15), turn [least, most] (s between its changes of heading), shy (m: inside this of a suit it flies away from him),
+// life (s it stays if nobody catches it), first (s into a battle it first shows), away [least, most] (s between one going and the next), points
+export const COMET = {
+  ball: { mass: 2, r: 0.45, throwSpeed: 18, touch: 2.4, noCatch: 0.5, bounce: 0.85, back: 30, wait: 1.5 },
+  ring: { r: 2.8, n: 3, z: [0.62, 0.55, 0.7, 0.48, 0.76, 0.4], points: 10 },
+  fly: { r: 0.3, touch: 1.8, speed: [4.5, 8], turn: [0.25, 0.8], shy: 5, life: 20, first: 15, away: [20, 35], points: 30 },
+};
 // The carrier's strike with the flag, the slash key while carrying (windup.js): a pole swung slow, a delayed action. windup: seconds from the press to the blow, the flag raised the while (the 0.3 s a cut's
 // sweep takes, twice over: long enough to be seen and answered). longer: metres it reaches past a sword (swordOf). cone: as BLADE.cone. It never puts a suit Out: on the legs they freeze, anywhere else the suit reels,
 // shoved by `shove` m/s times the carrier's mass (a suit of his weight leaves at `shove` m/s; a cut's is BLADE.shove, 1.6) and its hands wait `stagger` s (a weightless cut's reel is ARC.stagger, 0.45). cd: seconds after the blow before the next press

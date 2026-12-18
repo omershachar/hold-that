@@ -11,6 +11,7 @@ import { initOrders, faceBody, onOcta, holdPose, coverPointForStar } from './ai.
 import { issueLoadout } from './weapons.js';
 import { outOfHand, raiseGiant } from './giants.js';
 import { releaseLine } from './line.js';
+import { setupComet, cometStep, dropBall, throwBall } from './comet.js';
 
 const _n = V3();
 export const HORDE_POOL = 48;      // Drifters that exist at once (player Drifters included); waves wake them, shattered ones go back to sleep
@@ -36,6 +37,7 @@ export function setupArena(w, def, seats, team) {
   });
   if (def.arena === 'ctf') w.flags = [0, 1].map(side => { const home = V3(0, 0, GATE_Z[side] - Math.sign(GATE_Z[side]) * 3.2);
     return { side, home, pos: home.clone(), vel: V3(), state: 'home', carrier: null, droppedT: 0, noCatch: -1, noCatchT: 0 }; });
+  if (def.arena === 'comet') setupComet(w);
 }
 /* ---- the range (battles.RANGE): the pilots on a line at one end, targets that never fight, and everything frozen standing again ---- */
 const floorY = () => -HY + R + 0.02;
@@ -180,7 +182,7 @@ export function arenaOut(s, by) {
   s.respawnAt = W.time + def.respawn;
   // a bot's suit stays out longer (the battle's botRespawn, or BOT_RESPAWN.out), floating as something to hold; a pilot who takes it over meanwhile still comes back after the mode's respawn (pilotBackAt)
   if (W.botOut != null) { s.pilotBackAt = s.respawnAt; if (s.pilot == null) s.respawnAt = W.time + W.botOut; }
-  if (W.arena !== 'ctf' && !(s.byGiant && W.arena !== 'hunt')) W.score[1 - side]++; // a giant is nobody's in a duel or a team fight: what it puts Down scores for no side
+  if (W.arena !== 'ctf' && W.arena !== 'comet' && !(s.byGiant && W.arena !== 'hunt')) W.score[1 - side]++; // a giant is nobody's in a duel or a team fight: what it puts Down scores for no side
 }
 
 /* ================= the tick ================= */
@@ -193,6 +195,7 @@ export function arenaStep(dt) {
     else if (s.shatterAt != null && W.time >= s.shatterAt) { emit('shatter', { id: s.id, at: s.pos.toArray(), brute: !!s.brute }); sleep(s); }
   }
   if (W.flags) ctfStep(dt);
+  if (W.ball) cometStep(dt);
   if (W.sv && !W.still) survivalStep(dt);
   if (W.arena === 'range') rangeStep();
 }
@@ -227,12 +230,13 @@ function homeFlag(f, what, by) {
   emit('flag', { side: f.side, what, by: by ? by.id : -1 });
 }
 export function dropFlag(s) {
-  const f = s.carry; if (!f) return; s.carry = null; s.load = 0;
+  const f = s.carry; if (!f) return; if (f.ball) return dropBall(s); /* (Comet's ball is carried as a flag is: comet.js) */ s.carry = null; s.load = 0;
   f.state = 'loose'; f.carrier = null; f.droppedT = W.time; f.vel.copy(s.vel); f.noCatch = s.id; f.noCatchT = W.time + 0.8;
   emit('flag', { side: f.side, what: 'dropped', by: s.id });
 }
 // eight kilos thrown at 14 m/s: the flag goes one way, the thrower drifts back the other
 export function throwFlag(s, aim) {
+  if (s.carry && s.carry.ball) return throwBall(s, aim);
   const f = s.carry; if (!f || s.full || s.fr.arms) return false;
   dropFlag(s);
   f.pos.copy(s.pos).addScaledVector(aim, R + FLAG.r + 0.1);

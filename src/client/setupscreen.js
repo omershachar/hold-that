@@ -16,7 +16,7 @@ export const cleanPick = p => { const m = p && p.mode === 'drill' ? 'army' : p &
 
 /* ---- the size of a side ---- */
 // the fights whose sides the player sizes (the Hull is the team fight on its own room), what a side is until a size is chosen, and the least and the most
-export const TEAM_FIGHTS = ['tdm', 'ctf'], TEAM_DEFAULT = 4, TEAM_MIN = 1, TEAM_MAX = 16;
+export const TEAM_FIGHTS = ['tdm', 'ctf', 'comet'], TEAM_DEFAULT = 4, TEAM_MIN = 1, TEAM_MAX = 16;
 // a stored size as a side's size: nothing stored is the default, and a size from the multiplayer lobby's room (up to forty) is brought inside the limits
 export const teamSize = v => Number.isInteger(v) ? Math.max(TEAM_MIN, Math.min(TEAM_MAX, v)) : TEAM_DEFAULT;
 // minus and plus: one soldier fewer or more from what is shown, whether or not a size was ever stored, and never past the limits
@@ -36,7 +36,7 @@ export function modeFacts(mode) {
 /* ---- how long a frozen bot's body stays in the room ---- */
 // the cards that show the row (the fights that respawn in a weightless room; the Hull keeps the rules' own), and each card's choices in seconds, shortest first: null is Normal,
 // the rules' own (bodiesNormal, shown as its seconds). A duel's bot is back in 3 s, so its longer stays come after; a team fight keeps its bodies 20 s, and its longer stays come after too
-export const BODY_FIGHTS = ['duel', 'tdm', 'ctf'], BODY_STAYS = { duel: [null, 10, 20], team: [null, 60, 120] };
+export const BODY_FIGHTS = ['duel', 'tdm', 'ctf', 'comet'], BODY_STAYS = { duel: [null, 10, 20], team: [null, 60, 120] };
 export const bodiesRow = mode => BODY_FIGHTS.includes(mode);
 // the row's choices on a card: the duel's or the team fights'; none on a card without the row
 export const bodyStays = mode => !bodiesRow(mode) ? [] : mode === 'duel' ? BODY_STAYS.duel : BODY_STAYS.team;
@@ -76,6 +76,9 @@ const PICS = {
   tdm: () => star(60, 30, 6) + '<path class="shot" d="M50 31L72 29M44 13L74 16M40 49L76 46"/>' + SQUAD.map(([x, y]) => suit(x, y, 'ours', 15, 0.85) + suit(120 - x, y, 'foe', -15, 0.85, -1)).join(''),
   // their flag in the mouth of their gate, and one of ours on the way to it
   ctf: () => '<rect class="ours" x="1" y="21" width="3" height="18"/><rect class="box" x="90" y="8" width="24" height="44"/><path class="pole" d="M102 14V46"/><path class="flag" d="M102 14L88 20L102 26Z"/><path class="trail" d="M12 30H34M18 38H32M20 22H30"/>' + suit(58, 31, 'ours', 75, 1.9),
+  // three of their rings, the comet on its way through one with its tail behind it, one of ours who threw it, and the firefly above
+  comet: () => '<ellipse class="ring" cx="98" cy="14" rx="4" ry="9"/><ellipse class="ring" cx="104" cy="32" rx="4" ry="9"/><ellipse class="ring" cx="98" cy="50" rx="4" ry="9"/>'
+    + '<path class="trail" d="M46 36L84 33M50 31L80 30M52 40L80 36"/><circle class="comet" cx="89" cy="32" r="3.6"/><circle class="fly" cx="62" cy="10" r="1.8"/>' + suit(34, 36, 'ours', 70, 1.8) + suit(70, 52, 'foe', -30, 0.9, -1),
   // they come out of the vents; the survivors hold a star in the middle
   survival: () => '<rect class="wallp" x="0" y="0" width="120" height="5"/><rect class="vent" x="14" y="1" width="16" height="6"/><rect class="vent" x="52" y="1" width="16" height="6"/><rect class="vent" x="90" y="1" width="16" height="6"/>'
     + suit(22, 16, 'drift', 180, 1.1) + suit(60, 21, 'drift', 170, 1.1) + suit(98, 15, 'drift', 190, 1.1) + suit(40, 27, 'drift', 200, 0.9) + suit(82, 29, 'drift', 160, 0.9) + star(60, 49, 7) + suit(44, 47, 'ours', -10, 1) + suit(77, 47, 'ours', 10, 1, -1),
