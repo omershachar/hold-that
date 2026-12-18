@@ -79,12 +79,14 @@ function clientIp(req) {
 
 export function createGameServer({
   dist = path.join(ROOT, 'dist'), multiplayer = true, diagnostics = false, logDir = path.join(ROOT, 'logs'), logMaxMb = 20, logStdout = false, logsToken = '',
-  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '', board = '', changesMax = 150, voicesMax = 30, inboxMaxMb = INBOX_MB, reportsMax = 6, reportsHourMax = 30, reportsDayMax = 120, maxClientsPerIp, maxRoomsPerIp,
+  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '', board = '', changesMax = 150, voicesMax = 30, boardReadsMax = 600, inboxMaxMb = INBOX_MB, reportsMax = 6, reportsHourMax = 30, reportsDayMax = 120, maxClientsPerIp, maxRoomsPerIp,
 } = {}) {
   if (inbox) inbox = path.resolve(inbox);
   // the board (board.mjs). One that cannot be opened is said in the log and is not there: the game goes on without it
   let notes = null; if (board) try { notes = createBoard(path.resolve(board)); } catch (e) { console.error(`The board is OFF: ${e.message}`); }
   const voicesBy = new Map(); // ip -> times of its last recordings sent to the board: voicesMax a ten minutes
+  const readsBy = new Map(); // ip -> times of its last reads of the board: boardReadsMax a minute (a page asks every 2.5 s, 24 a minute; 600 is 25 pages behind one address)
+  const shownBody = new Map(); // what a read of the board is answered with, made once for each version of it and for each kind of page (?a=): the board changes far less often than it is read
   const changesBy = new Map(); // ip -> times of its last changes to the board: changesMax a ten minutes
   const reportsBy = new Map(); // ip -> times of its last reports: reportsMax a ten minutes
   const reportsAll = []; // when every report of the server came, whoever sent it: reportsHourMax an hour and reportsDayMax a day, however many addresses (a public address is one proxy for many players)
@@ -174,7 +176,12 @@ export function createGameServer({
     // a column, nor a note in one, and a note further down than its column was then (y past 1) is shown at the foot of it
     const knows = +url.searchParams.get('a') || 0, see = o => { if (knows >= 5 || !Array.isArray(o.notes)) return o; const { lanes, ...rest } = o; return { ...rest, notes: o.notes.filter(n => AREAS.includes(n.area) && (knows >= 4 || n.area !== 'draft')).map(n => n.y > 1 ? { ...n, y: 1 } : n) }; };
     const json = (code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', ...SECURITY }); res.end(JSON.stringify(o)); };
-    if (req.method === 'GET') { if (url.searchParams.get('v') === String(notes.shown().v)) { res.writeHead(204, { 'cache-control': 'no-store' }); res.end(); return; } json(200, see(notes.shown())); return; }
+    if (req.method === 'GET') {
+      const now = Date.now(); if (readsBy.size > 64) for (const [k, ts] of readsBy) if (!ts.some(t => now - t < 60e3)) readsBy.delete(k);
+      const reads = (readsBy.get(ip) || []).filter(t => now - t < 60e3); if (reads.length >= boardReadsMax) return json(429, { error: 'too many reads, wait a moment' }); reads.push(now); readsBy.set(ip, reads);
+      const all = notes.shown(); if (url.searchParams.get('v') === String(all.v)) { res.writeHead(204, { 'cache-control': 'no-store' }); res.end(); return; }
+      const kind = knows >= 5 ? 5 : knows >= 4 ? 4 : 0; let body = shownBody.get(kind); if (!body || body.v !== all.v) { body = { v: all.v, text: JSON.stringify(see(all)) }; shownBody.set(kind, body); }
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', ...SECURITY }); res.end(body.text); return; }
     if (req.method !== 'POST') return json(405, { error: 'GET the board or POST a change' }); if (!/^application\/json\b/.test(req.headers['content-type'] || '')) return json(415, { error: 'send JSON' });
     const now = Date.now(); if (changesBy.size > 64) for (const [k, ts] of changesBy) if (!ts.some(t => now - t < 600e3)) changesBy.delete(k);
     const recent = (changesBy.get(ip) || []).filter(t => now - t < 600e3); if (recent.length >= changesMax) return json(429, { error: 'too many changes, wait a few minutes' }); recent.push(now); changesBy.set(ip, recent);

@@ -138,3 +138,14 @@ test('a board picture answers HEAD as it answers GET', async () => {
   const h = await host(); after(() => { h.app.close(); fs.rmSync(h.dir, { recursive: true, force: true }); }); fs.mkdirSync(path.join(h.dir, 'pics')); fs.writeFileSync(path.join(h.dir, 'pics', 'a.png'), Buffer.alloc(100, 1));
   for (const method of ['GET', 'HEAD']) { const r = await fetch(h.url + '/pic/a.png', { method }); assert.equal(r.status, 200, method); assert.equal(+r.headers.get('content-length'), 100); } assert.equal((await fetch(h.url + '/pic/b.png', { method: 'HEAD' })).status, 404);
 });
+
+test('a read of the board is made once for each version, and an address may only read so often', async () => {
+  const h = await host({ boardReadsMax: 4 }); after(() => { h.app.close(); fs.rmSync(h.dir, { recursive: true, force: true }); });
+  await h.post({ op: 'add', text: 'first', area: 'todo', by: 'Noa' });
+  const text = async q => { const r = await fetch(h.url + q); return [r.status, await r.text()]; };
+  const [c1, one] = await text('?a=5'), [c2, two] = await text('?a=5'); assert.equal(c1, 200); assert.equal(c2, 200); assert.equal(one, two, 'one version, one body');
+  assert.equal(JSON.parse(one).notes.length, 1); assert.ok('lanes' in JSON.parse(one)); assert.ok(!('lanes' in JSON.parse((await text('?a=4'))[1])), 'an older page still gets its own shape');
+  await h.post({ op: 'add', text: 'second', area: 'todo', by: 'Noa' });
+  const [, three] = await text('?a=5'); assert.notEqual(three, one, 'a change is a new body'); assert.equal(JSON.parse(three).notes.length, 2);
+  assert.equal((await text('?a=5'))[0], 429, 'four reads are all this address gets in a minute');
+});
