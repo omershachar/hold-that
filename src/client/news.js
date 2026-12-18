@@ -7,6 +7,10 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.51.0', date: '2026-12-18', items: [
+    'On the Board, you can now say a note or an answer instead of typing it: press the microphone, speak, press again, then keep or throw it away.',
+    'A note or answer with a voice shows a round play button with its length, on the desk and on a phone. If the microphone is blocked, it says so, and typing works as before.',
+  ] },
   { v: '0.50.1', date: '2026-12-18', items: [
     'In a room with other people, the replay of the last freeze keeps one even pace: no slow motion there. Playing alone, the hit is still slowed.',
   ] },
