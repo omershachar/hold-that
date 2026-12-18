@@ -9,7 +9,7 @@ import { PROTOCOL, SNAP_EVERY, MAX_MESSAGE, ROOM_SIDE_LIMIT, ROOM_WATCH_LIMIT, c
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O: codes are read aloud
 const IDLE_CMD_MS = 750;     // a seat that sends nothing this long stops moving (its last command is not repeated forever)
 const EMPTY_ROOM_MS = 60_000, OVER_ROOM_MS = 120_000;
-const LOBBY_IDLE_MS = 20 * 60_000; // a lobby nobody has done anything in (no join, side, setting or start) this long is closed: one script could otherwise hold every room with a connection that only answers pings
+const LOBBY_IDLE_MS = 20 * 60_000; // a lobby nobody has joined or started in this long is closed (a side or a setting does not count: a script could otherwise hold a room for ever with a message a minute)
 const CREATE_COOLDOWN_MS = 2000; // per connection
 const STILL_COOLDOWN_MS = 400;  // between two stops of a battle, since everybody hears and reads of each
 const RATE = { burst: 240, perSec: 120 }; // messages per client: a token bucket
@@ -221,7 +221,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
       if (r.state === 'live' && p.pilot == null && !seat(r, p)) { if (fresh) r.players.splice(r.players.indexOf(p), 1); return send(c.ws, { t: 'error', msg: 'Nobody left on that side to fly.' }); }
       // a player back from a drop whose soldier another player now flies, with no other free, waits outside: the seat stays theirs for later
       if (r.state === 'live') { setPilotConnected(r.world, p.pilot, true); if (!r.world.pilots[p.pilot].connected) return send(c.ws, { t: 'error', msg: 'Nobody left on that side to fly.' }); }
-      c.room = r; r.emptySince = null;
+      c.room = r; r.emptySince = null; r.activeAt = Date.now();
       if (!r.host || !r.host.ws) r.host = c;
       log('room', { code: r.code, ev: 'join', name: c.name, battle: r.config.battle, players: r.players.length });
       if (r.state === 'live') {
@@ -287,7 +287,6 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
       let m; try { m = JSON.parse(data.toString()); } catch { return; }
       if (!m || typeof m !== 'object' || typeof m.t !== 'string' || !Object.hasOwn(handlers, m.t)) return;
       if (c.watching && !WATCHER_MAY.has(m.t)) return;
-      if (c.room && m.t !== 'ping' && m.t !== 'list') c.room.activeAt = Date.now();
       try { handlers[m.t](c, m); } catch (e) { log('error', { where: 'ws ' + m.t, msg: String(e && e.message) }); }
     });
     ws.alive = true; ws.on('pong', () => { ws.alive = true; });
