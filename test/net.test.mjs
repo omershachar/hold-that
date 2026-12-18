@@ -7,7 +7,7 @@ import { createMirror, applySnapshot, advanceMirror, encodeSnapshot, worldConfig
 import { emptyCommand, createWorld, setCommand, step, bind, pushExit, canLine, ropeOn, V3, STEP, WHIP, PUSH_MIN, PUSH_MAX, KICK_POWER, R } from '../src/sim/index.js';
 import { sleep } from './helpers.mjs';
 
-const app = createGameServer({ multiplayer: true, diagnostics: false });
+const app = createGameServer({ multiplayer: true, diagnostics: false, maxSoldiers: 1e6, maxSoldiersPerIp: 1e6 });
 const { port } = await app.listen(0, '127.0.0.1');
 after(() => app.close());
 const base = `http://127.0.0.1:${port}`;

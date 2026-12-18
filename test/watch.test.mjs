@@ -5,7 +5,7 @@ import { createGameServer } from '../server/app.mjs';
 import { ROOM_WATCH_LIMIT } from '../src/net/protocol.js';
 import { sleep, wsClient } from './helpers.mjs';
 
-const app = createGameServer({ multiplayer: true, diagnostics: false, maxRooms: 1000, maxRoomsPerIp: 1000, maxClientsPerIp: 1000 });
+const app = createGameServer({ multiplayer: true, diagnostics: false, maxRooms: 1000, maxRoomsPerIp: 1000, maxClientsPerIp: 1000, maxSoldiers: 1e6, maxSoldiersPerIp: 1e6 });
 const { port } = await app.listen(0, '127.0.0.1');
 after(() => app.close());
 
