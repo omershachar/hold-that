@@ -1,4 +1,4 @@
-// Command Mode's screen and the Hagay page (the command system; the concept is Hagai's). What is seen and pressed: the room from outside drawn on a canvas, the squads,
+// Command Mode's screen and the Hagai page (the command system; the concept is Hagai's). What is seen and pressed: the room from outside drawn on a canvas, the squads,
 // the marks, the orders given, the keys. The logic is command.js; orders go to the rules as the command's own `order`, one a tick, like the quick orders' keys.
 // main.js gives this its few handles (initCommand's argument) and calls key, keyUp, rate and frame; everything else stays in here.
 import * as THREE from 'three';
@@ -229,7 +229,7 @@ export function initCommand(G) {
   function close(relock) { if (!C.open) return; C.open = false; C.arm = null; C.say = null; ov.hidden = true; ov.classList.remove('hit'); G.keys.clear(); if (C.level === 'army') { C.level = C.below === 'army' ? 'soldier' : C.below; } if (relock) G.lockMouse(); paintLevel(); }
   btn.addEventListener('click', e => { e.stopPropagation(); climb('caps'); });
 
-  /* ---- the Hagay page ---- */
+  /* ---- the Hagai page ---- */
   const page = document.getElementById('hagay'), pg = T.page;
   if (page) {
     const rung = r => `<li class="cm-rung ${r.state}"><b>${esc(r.name)}</b><span class="n">${esc(r.size)}</span><em>${esc(r.state === 'today' ? pg.today : r.state === 'part' ? pg.part : pg.next)}</em><p>${esc(r.text)}</p></li>`;
