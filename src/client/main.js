@@ -3364,7 +3364,7 @@ function renderRooms(list) {
     : '<tr><td colspan="6" class="small-note">No open rooms. Create one.</td></tr>');
 }
 function onRoom(r) {
-  MP.creating = false; LINK.stage = ''; friendsNew();
+  MP.creating = false; if (LINK.stage) { LINK.stage = ''; mpStatus(''); } friendsNew();
   if (!r) { if (state.mode === 'mp') showLobby(); return; }
   if (state.mode === 'mp') renderRoom(r);
   else if (state.watching && !$('watchlist').hidden) renderWatchList();
