@@ -7,6 +7,12 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.54.0', date: '2026-12-18', items: [
+    'On a phone, Two thumbs and Gestures feel better under your thumbs: the main button and the stick are bigger, sized to your screen, and stay clear of the notch and the home bar.',
+    'The stick comes to your left thumb wherever it lands, and follows it if you slide past its edge.',
+    'Aiming is smoother: a slow drag turns you gently for the last bit onto a target, a quick swipe turns you round, and the view slows a little over an enemy.',
+    'Drag from the main button to aim while you fire. A new Look slider in Settings sets how fast a drag turns you. Classic stays as it was.',
+  ] },
   { v: '0.53.1', date: '2026-12-18', items: [
     'The note form on the Board is tidier: the note and its picture on top, the microphone beside Answer, and one footer row with the columns, Cancel and Keep; Put away is a small link in the corner.',
   ] },

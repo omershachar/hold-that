@@ -41,7 +41,7 @@ import { V as VOICE, voiceOn, voiceOff, voiceWords, holdToTalk, letGo, hearSampl
 import { ORDER_KINDS, settleWords, plain as plainWords, matchTyped } from './voicewords.js';
 import { WORDS, say, form, tipFor, keyCard, keyLabel, bladeWord, swordsWord, gravHint, gravImpact, gravSay, gravityOn, sayIn, tookDown, gravSurfaceKey } from './words.js';
 import { NEWS } from './news.js';
-import { lookFor, isLook, contextAct, GESTURE, fingerKind, isDouble, swipeDir, makeTeach, teachTick, learned } from './touchlook.js';
+import { lookFor, isLook, contextAct, GESTURE, fingerKind, isDouble, swipeDir, makeTeach, teachTick, learned, thumbSizes, floatStick, makeLookFinger, lookTake, lookMove, lookLift, AIM_FROM } from './touchlook.js';
 import { initBoard, boardHere } from './board.js';
 import { initCommand } from './commandview.js';
 import { makeCoach, coachBattle, coachLearn, coachOffer, coachHurt, coachTrack, coachNow, ropeRush, ropeToTrunk, hangingOnTrunk } from './coach.js';
@@ -1424,13 +1424,14 @@ canvas.addEventListener('contextmenu', e => e.preventDefault());
 const touchResets = [];
 // let go of everything: a battle started, ended or paused, or the page went away. A finger still down has to press again
 function releaseTouch() { touchFiring = touchGrab = touchReload = padReload = false; mouseFire = false; P.pendingFire = P.pendingGrab = false; P.charge = null; P.bladeHold = null; lineKeys = 0; P.pendingLine = 0; padLine = null; padSwap = null; for (const r of touchResets) r(); document.body.classList.remove('orders-open'); }
-// a finger that turns the view. Another on the same element waits, and takes over when the first lifts; a cancelled touch (a system gesture, a notification) ends like a lifted one
+// a finger that turns the view. Another on the same element waits, and takes over from where it is when the first lifts; a cancelled touch (a system gesture, a notification) ends like a lifted one.
+// Classic turns in a straight line; Two thumbs and Gestures by the thumb's curve and their own Look setting, a little slower over an enemy (touchlook.js lookMove)
 function lookFinger(el) {
-  let f = null; const take = t => { f = t ? { id: t.identifier, x: t.clientX, y: t.clientY } : null; };
-  el.addEventListener('touchstart', e => { if (!f || ![...e.touches].some(t => t.identifier === f.id)) take(e.changedTouches[0]); }, { passive: true });
-  el.addEventListener('touchmove', e => { for (const t of e.changedTouches) if (f && t.identifier === f.id) { look((t.clientX - f.x) * 2.2, (t.clientY - f.y) * 2.2); f.x = t.clientX; f.y = t.clientY; } (e.cancelable && e.preventDefault()); }, { passive: false });
-  const end = e => { for (const t of e.changedTouches) if (f && t.identifier === f.id) take(e.targetTouches[0]); };
-  el.addEventListener('touchend', end, { passive: true }); el.addEventListener('touchcancel', end, { passive: true }); touchResets.push(() => { f = null; });
+  const f = makeLookFinger();
+  el.addEventListener('touchstart', e => { if (f.id == null || ![...e.touches].some(t => t.identifier === f.id)) lookTake(f, e.changedTouches[0], e.timeStamp); }, { passive: true });
+  el.addEventListener('touchmove', e => { const c = TL.on !== 'classic'; for (const t of e.changedTouches) { const d = lookMove(f, t, e.timeStamp, { curve: c, sticky: c && TL.sight }); if (d) c ? look(d[0], d[1], SET.touchSens) : look(d[0], d[1]); } (e.cancelable && e.preventDefault()); }, { passive: false });
+  const end = e => { for (const t of e.changedTouches) lookLift(f, t.identifier, e.targetTouches, e.timeStamp); };
+  el.addEventListener('touchend', end, { passive: true }); el.addEventListener('touchcancel', end, { passive: true }); touchResets.push(() => { f.id = null; });
 }
 canvas.addEventListener('touchstart', e => { Audio.init(); if (state.mode === 'intro') skipIntro(); V.touchT = performance.now(); const t = e.changedTouches[0]; V.touch = state.watching && e.touches.length === 1 ? { id: t.identifier, x: t.clientX, y: t.clientY, at: e.timeStamp } : null; }, { passive: true });
 // watching, a tap is the next soldier; a finger that travels or stays is a drag, which orbits
@@ -1454,9 +1455,9 @@ holdBtn('tPush', pushDown, e => { if (e.type === 'touchcancel') P.charge = null;
 holdBtn('tGrab', () => { touchGrab = true; P.pendingGrab = true; }, () => { touchGrab = false; });
 holdBtn('tReload', () => { touchReload = true; }, () => { touchReload = false; });
 holdBtn('tBlade', e => { if (ghostAct('blade')) return; const s = mySoldier(); if (s && s.hand === 'grenade' && swapTap(s)) { P.bladeFrom = 'grenade'; drawLast(); } else bladeDown(e.timeStamp, false); }, e => { if (e.type === 'touchcancel') P.bladeHold = null; else if (P.bladeHold != null && (e.timeStamp - P.bladeHold) / 1000 < BLADE_HOLD && P.bladeFrom === 'blade' && swapTap(mySoldier())) { P.bladeHold = null; drawLast(); } else bladeUp(e.timeStamp); });
-// a thumb on Fire or Blade can keep aiming: dragging on the button turns the view, as in any phone shooter
-lookFinger($('tFire')); lookFinger($('tBlade'));
-holdBtn('tLineL', () => ghostAct('lineL') || lineDown(-1), () => lineUp(-1)); holdBtn('tLineR', () => ghostAct('lineR') || lineDown(1), () => lineUp(1)); lookFinger($('tLineL')); lookFinger($('tLineR'));
+// a thumb on Fire, Blade, a rope or the one button can keep aiming: dragging on the button turns the view, as in any phone shooter (touchlook.js AIM_FROM)
+for (const id of AIM_FROM) lookFinger($(id));
+holdBtn('tLineL', () => ghostAct('lineL') || lineDown(-1), () => lineUp(-1)); holdBtn('tLineR', () => ghostAct('lineR') || lineDown(1), () => lineUp(1));
 holdBtn('tTuck', () => ghostAct('tuck') || toggleTuck(), () => tuckUp());
 holdBtn('ghostOut', () => ghostOut()); // in somebody else's body: the way out of it
 holdBtn('tStow', () => stowHands()); holdBtn('tNade', () => throwNade());
@@ -1469,15 +1470,17 @@ holdBtn('tDown', () => { if (!SET.rollKeys) return; if (guardHeld()) bladeThrow(
 holdBtn('tOrders', () => document.body.classList.toggle('orders-open'));
 holdBtn('tPause', () => togglePause());
 // the stick is round and as big as it is drawn: the knob stops at the rim, and full speed is there. The first finger owns it, from the press
-// STICK_FLOAT: px from the thumb's landing to full speed, when the stick comes to the thumb (Gestures)
-const STICK_DEAD = 0.12, STICK_FLOAT = 44;
+const STICK_DEAD = 0.12;
 {
-  const st = $('stick'), knob = st.querySelector('i'), ring = st.querySelector('b'); let sid = null, cx = 0, cy = 0, travel = 1;
-  const aim = t => { const x = (t.clientX - cx) / travel, y = (t.clientY - cy) / travel, k = 1 / Math.max(1, Math.hypot(x, y)); [stickDir.x, stickDir.y] = padStick(x * k, y * k, STICK_DEAD); knob.style.transform = `translate(${x * k * travel}px,${y * k * travel}px)`; };
+  const st = $('stick'), knob = st.querySelector('i'), ring = st.querySelector('b'); let sid = null, cx = 0, cy = 0, travel = 1, dead = STICK_DEAD;
+  const place = () => { const r = st.getBoundingClientRect(); for (const el of [knob, ring]) { el.style.left = `${cx - r.left}px`; el.style.top = `${cy - r.top}px`; } };
+  const aim = t => {
+    if (TL.on !== 'classic') { const f = floatStick(t.clientX - cx, t.clientY - cy, travel, dead); if (f.ox || f.oy) { cx += f.ox; cy += f.oy; place(); } stickDir.x = f.x; stickDir.y = f.y; knob.style.transform = `translate(${f.kx}px,${f.ky}px)`; return; }
+    const x = (t.clientX - cx) / travel, y = (t.clientY - cy) / travel, k = 1 / Math.max(1, Math.hypot(x, y)); [stickDir.x, stickDir.y] = padStick(x * k, y * k, STICK_DEAD); knob.style.transform = `translate(${x * k * travel}px,${y * k * travel}px)`; };
   const free = () => { sid = null; stickDir.x = stickDir.y = 0; knob.style.transform = knob.style.left = knob.style.top = ring.style.left = ring.style.top = ''; st.classList.remove('live'); };
-  // Gestures (touchlook.js): the stick is the whole left of the screen and comes to the thumb, wherever it lands; elsewhere it is round and as big as it is drawn
+  // Two thumbs and Gestures (touchlook.js): the stick is the left of the screen and comes to the thumb wherever it lands, and follows a thumb that runs past its rim; classic's is round and as big as it is drawn
   st.addEventListener('touchstart', e => { (e.cancelable && e.preventDefault()); if (sid != null && [...e.touches].some(t => t.identifier === sid)) return; const t = e.changedTouches[0]; sid = t.identifier; const r = st.getBoundingClientRect();
-    if (TL.on === 'b') { cx = t.clientX; cy = t.clientY; travel = STICK_FLOAT; for (const el of [knob, ring]) { el.style.left = `${cx - r.left}px`; el.style.top = `${cy - r.top}px`; } st.classList.add('live'); } else { cx = r.left + r.width / 2; cy = r.top + r.height / 2; travel = (r.width - knob.offsetWidth) / 2; } aim(t); }, { passive: false });
+    if (TL.on !== 'classic') { const z = thumbSizes(innerWidth, innerHeight); cx = t.clientX; cy = t.clientY; travel = z.travel; dead = z.dead; place(); st.classList.add('live'); } else { cx = r.left + r.width / 2; cy = r.top + r.height / 2; travel = (r.width - knob.offsetWidth) / 2; } aim(t); }, { passive: false });
   st.addEventListener('touchmove', e => { for (const t of e.changedTouches) if (t.identifier === sid) aim(t); (e.cancelable && e.preventDefault()); }, { passive: false });
   const end = e => { for (const t of e.changedTouches) if (t.identifier === sid) free(); };
   st.addEventListener('touchend', end); st.addEventListener('touchcancel', end); touchResets.push(free);
@@ -1510,7 +1513,6 @@ holdBtn('tMap', () => { haptic(4); $('mapbox').hidden = false; document.body.cla
 const ACT_DOWN = { take: () => pushDown(), push: () => pushDown(), grab: () => { touchGrab = true; P.pendingGrab = true; }, use: () => useAction(), fire: () => { touchFiring = true; playerFire(); }, none: () => { } };
 const ACT_UP = { push: e => { if (e.type === 'touchcancel') P.charge = null; else pushUp(); }, grab: () => { touchGrab = false; }, fire: () => { touchFiring = false; } };
 holdBtn('tCtx', () => { TL.held = TL.act; haptic(6); ACT_DOWN[TL.held](); }, e => { const a = TL.held; TL.held = null; if (ACT_UP[a]) ACT_UP[a](e); });
-lookFinger($('tCtx'));
 const ACT_ICON = {
   push: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18"/><path d="M8 12h12M15 7l5 5-5 5"/></svg>',
   grab: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12V6.5a1.5 1.5 0 0 1 3 0V11M10 11V4.5a1.5 1.5 0 0 1 3 0V11M13 11V5.5a1.5 1.5 0 0 1 3 0V12M16 12V8.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-.5a6 6 0 0 1-5-2.7L3.8 14a1.5 1.5 0 0 1 2.4-1.8L7 13.5"/></svg>',
@@ -1532,6 +1534,9 @@ function ctxState(s, now) {
 // every frame of a battle on a touch screen: the look in force, the one button's face, the weapon in the fan, the faint line
 function lookTick(s) {
   applyLook(); if (TL.on === 'classic') return; const now = performance.now(), W = WORDS.touchLook;
+  // the thumbs' sizes come from the screen (touchlook.js thumbSizes), and an enemy near the crosshair brakes the look a little in both
+  { const k = innerWidth * 1e5 + innerHeight; if (k !== TL.size) { TL.size = k; const z = thumbSizes(innerWidth, innerHeight), b = document.body.style; b.setProperty('--ctx', `${z.btn}px`); b.setProperty('--ring', `${z.ring}px`); b.setProperty('--knob', `${z.knob}px`); } }
+  if (TL.on === 'b' && now - TL.sightT > 120) { TL.sightT = now; TL.sight = isActive(s) && enemyInSight(s); }
   if (TL.on === 'a') {
     const act = TL.held || contextAct(ctxState(s, now)), cut = act === 'fire' && s.hand === 'blade', face = `${act}${cut ? 'c' : ''}${act === 'fire' ? s.hand || '' : ''}`, b = $('tCtx'); TL.act = act;
     if (face !== TL.shown) { TL.shown = face; b.className = `act-${act}`; b.firstChild.innerHTML = act === 'fire' ? weaponIcon(s.zombie ? 'blade' : s.hand || 'gun') : ACT_ICON[act] || ''; txt(b.lastChild, W.act[cut ? 'cut' : act] || ''); b.classList.toggle('off', act === 'none'); }
@@ -3079,7 +3084,7 @@ document.addEventListener('click', e => { const b = e.target.closest('.pick'); i
 function syncSettingsUI() {
   renderHudPick(); applyHud();
   document.body.classList.toggle('rollkeys', !!SET.rollKeys); // the title's line for Set down and the roll, and the phone's button
-  $('sSens').value = SET.sens; $('sSensV').textContent = SET.sens.toFixed(1); $('sPadLook').value = SET.padLook; $('sPadLookV').textContent = SET.padLook.toFixed(1); $('sFov').value = SET.fov; $('sFovV').textContent = SET.fov; $('sMusic').value = SET.music; $('sMusicV').textContent = SET.music; $('sSfx').value = SET.sfx; $('sSfxV').textContent = SET.sfx;
+  $('sSens').value = SET.sens; $('sSensV').textContent = SET.sens.toFixed(1); $('sPadLook').value = SET.padLook; $('sPadLookV').textContent = SET.padLook.toFixed(1); $('sTouchSens').value = SET.touchSens; $('sTouchSensV').textContent = SET.touchSens.toFixed(1); $('sFov').value = SET.fov; $('sFovV').textContent = SET.fov; $('sMusic').value = SET.music; $('sMusicV').textContent = SET.music; $('sSfx').value = SET.sfx; $('sSfxV').textContent = SET.sfx;
   for (const [id, key] of SEGS) for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.v === SET[key]));
   $('qualityNote').textContent = WORDS.set.qualityTip({ name: QUALITY[GFX.level].name, scale: (QUALITY[GFX.level].scale * GFX.res).toFixed(2), auto: GFX.auto }); for (const b of $('sMute').querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.v === (Audio.muted ? 1 : 0)));
 }
@@ -3101,6 +3106,7 @@ function applyChosenQuality() { GFX.auto = SET.quality < 0; GFX.lowStreak = GFX.
 const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sComic', 'comic'], ['sPreview', 'preview'], ['sHints', 'hints'], ['sMusicOn', 'musicOn'], ['sMapTurn', 'mapTurn'], ['sOrdersOpen', 'ordersOpen'], ['sWatch', 'watchOn']];
 $('sSens').addEventListener('input', e => { SET.sens = +e.target.value; $('sSensV').textContent = SET.sens.toFixed(1); });
 $('sPadLook').addEventListener('input', e => { SET.padLook = +e.target.value; $('sPadLookV').textContent = SET.padLook.toFixed(1); });
+$('sTouchSens').addEventListener('input', e => { SET.touchSens = +e.target.value; $('sTouchSensV').textContent = SET.touchSens.toFixed(1); });
 $('sFov').addEventListener('input', e => { SET.fov = +e.target.value; $('sFovV').textContent = SET.fov; camera.fov = fitFov(); camera.updateProjectionMatrix(); });
 $('sMusic').addEventListener('input', e => { SET.music = +e.target.value; $('sMusicV').textContent = SET.music; Audio.applyVolumes(); });
 $('sSfx').addEventListener('input', e => { SET.sfx = +e.target.value; $('sSfxV').textContent = SET.sfx; Audio.applyVolumes(); Audio.click(); });
