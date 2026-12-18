@@ -68,7 +68,7 @@ async function sandboxChecks({ browser, url, check, watch }) {
   check('one undo puts Reload back on R', await page.evaluate(() => __holdthat.sandbox.keys.reload === 'KeyR'));
   const from = await centre(page, keyEl('KeyG')), to = await centre(page, keyEl('KeyH')), g0 = await page.evaluate(() => __holdthat.sandbox.keys.nade);
   await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2 - 6, { steps: 4 }); await page.mouse.move(to.x, to.y, { steps: 4 });
-  const held = await shown(page, '.sbx-fly.held'); await page.mouse.up();
+  const held = await until(page, () => { const f = document.querySelector('.sbx-fly.held'); return !!f && getComputedStyle(f).display !== 'none'; }, 3000); await page.mouse.up(); // (the browser hands pointer moves over once a frame: a slow frame is a late picture)
   const dragged = await page.evaluate(() => { const k = __holdthat.sandbox.keys; return { nade: k.nade, help: k.help }; });
   check('dragging the grenade to H puts it there, a picture follows the mouse, and the key that was there takes its place', held && g0 === 'KeyG' && dragged.nade === 'KeyH' && dragged.help === 'KeyG', { held, dragged });
   await until(page, () => !document.querySelector('.sbx-fly'), 8000);
