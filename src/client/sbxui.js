@@ -32,7 +32,7 @@ export function makeSbxUi({ sbx, setup, holo, corner, again, leave, openKey = 'F
     nameOf = new Map(); const live = sbx.keys;
     for (const id of ALL_ACTIONS) { const c = live[id]; if (c && c !== NONE && !nameOf.has(c)) nameOf.set(c, id); }
     for (const [code, k] of keyEls) { const id = nameOf.get(code), t = id ? W().short[id] : FIXED[code] || ''; k.lastChild.textContent = t; k.classList.toggle('bound', !!id); k.classList.toggle('fixed', !id && !!FIXED[code]); }
-    mouseEls.left.lastChild.textContent = W().mouse.left; mouseEls.right.lastChild.textContent = W().mouse.right; mouseEls.middle.lastChild.textContent = W().mouse.middle; mouseEls.wheel.lastChild.textContent = W().mouse.wheel;
+    mouseEls.left.lastChild.textContent = W().mouse.left; mouseEls.right.lastChild.textContent = W().mouse.right; mouseEls.middle.lastChild.textContent = sbx.holo ? W().mouse.holo : W().mouse.middle; mouseEls.wheel.lastChild.textContent = W().mouse.wheel;
     foot.textContent = `${W().open({ key: openKey })} · ${W().move({ key: moveKey })} · ${W().leave}`;
     root.dataset.setup = sbx.setup; root.dataset.corner = sbx.corner; root.hidden = sbx.corner === 'off' || !sbx.inside;
   }
@@ -44,7 +44,7 @@ export function makeSbxUi({ sbx, setup, holo, corner, again, leave, openKey = 'F
   }
   function up(e) { const k = keyEls.get(e.code); if (k) k.classList.remove('on'); }
   const BUTTON = ['left', 'middle', 'right'];
-  function mdown(e) { if (!sbx.inside) return; const id = BUTTON[e.button]; if (id && mouseEls[id]) { mouseEls[id].classList.add('on'); say(W().mouse[id], id === 'left' ? 'LMB' : id === 'right' ? 'RMB' : 'Wheel press'); } }
+  function mdown(e) { if (!sbx.inside) return; const id = BUTTON[e.button]; if (id && mouseEls[id]) { mouseEls[id].classList.add('on'); say(id === 'middle' && sbx.holo ? W().mouse.holo : W().mouse[id], id === 'left' ? 'LMB' : id === 'right' ? 'RMB' : 'Wheel press'); } }
   function mup(e) { const id = BUTTON[e.button]; if (id && mouseEls[id]) mouseEls[id].classList.remove('on'); }
   function wheelMoved() { if (!sbx.inside) return; wheel.classList.add('on'); const n = lastWheel = performance.now(); setTimeout(() => { if (lastWheel === n) wheel.classList.remove('on'); }, 160); say(W().mouse.wheel, 'Wheel'); }
   const clearAll = () => { for (const k of keyEls.values()) k.classList.remove('on'); for (const b of Object.values(mouseEls)) b.classList.remove('on'); };
@@ -58,9 +58,12 @@ export function makeSbxUi({ sbx, setup, holo, corner, again, leave, openKey = 'F
     const sec = (title, ...kids) => { const s = el('section'); s.append(el('h3', '', title), ...kids); panel.append(s); return s; };
     const row = el('div', 'sbx-seg'); for (const id of SETUP_IDS) row.append(btn(S.setups[id], sbx.setup === id, () => { setup(id); }));
     sec(S.setup, row, el('p', 'sbx-note', S.setupLines[sbx.setup]));
-    const diff = changed(sbx.keys, sbx.today), list = el('div', 'sbx-diff');
-    if (!diff.length) list.append(el('p', 'sbx-note', S.same)); for (const a of diff) { const r = el('div', 'sbx-d'); r.append(el('span', '', S.short[a] || a), el('kbd', '', sbx.keys[a] === NONE ? S.none2 : keyName(sbx.keys[a])), el('s', '', !sbx.today[a] || sbx.today[a] === NONE ? S.none2 : keyName(sbx.today[a]))); list.append(r); }
-    if (sbx.setup !== 'standard' || diff.length) sec(S.changed, list);
+    // what differs from Today: the actions that took another key (new key, old struck through), and in one line those left with no key
+    const diff = changed(sbx.keys, sbx.today), moved = diff.filter(a => sbx.keys[a] !== NONE), none = diff.filter(a => sbx.keys[a] === NONE), list = el('div', 'sbx-diff');
+    for (const a of moved) { const r = el('div', 'sbx-d'); r.append(el('span', '', S.short[a] || a), el('kbd', '', keyName(sbx.keys[a])), el('s', '', !sbx.today[a] || sbx.today[a] === NONE ? S.none2 : keyName(sbx.today[a]))); list.append(r); }
+    if (none.length) list.append(el('p', 'sbx-note', `${S.noKey}: ${none.map(a => S.short[a] || a).join(', ')}.`));
+    if (!diff.length) list.append(el('p', 'sbx-note', S.same));
+    if (sbx.setup !== 'today') sec(S.changed, list);
     if (sbx.setup === 'mine') {
       const grid = el('div', 'sbx-mine'); for (const id of FIGHT) { const b = el('button', 'sbx-act' + (capturing === id ? ' cap' : ''));
         b.type = 'button'; b.append(el('span', '', S.short[id]), el('kbd', '', capturing === id ? S.pressKey : sbx.keys[id] === NONE ? S.none2 : keyName(sbx.keys[id]))); b.addEventListener('click', e => { e.stopPropagation(); capturing = capturing === id ? null : id; render(); }); grid.append(b); }
@@ -75,8 +78,8 @@ export function makeSbxUi({ sbx, setup, holo, corner, again, leave, openKey = 'F
   const api = {
     root, panel, refresh, openKey, moveKey,
     get panelOpen() { return !panel.hidden; }, get capturing() { return capturing; },
-    openPanel() { render(); panel.hidden = false; panel.classList.add('open'); },
-    closePanel() { capturing = null; panel.hidden = true; panel.classList.remove('open'); },
+    openPanel() { render(); panel.hidden = false; panel.classList.add('open'); document.body.classList.add('sbx-panel'); },
+    closePanel() { capturing = null; panel.hidden = true; panel.classList.remove('open'); document.body.classList.remove('sbx-panel'); },
     togglePanel() { if (panel.hidden) api.openPanel(); else api.closePanel(); },
     update() { refresh(); if (!panel.hidden) render(); },
     // a key pressed while the panel is open and an action is waiting for one: true when it was taken

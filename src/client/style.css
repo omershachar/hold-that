@@ -1690,10 +1690,10 @@ body.sbx #gatehud,body.sbx #objective,body.sbx #roster,body.sbx #ritual{display:
 .sbx-keys[data-corner="tl"]{top:56px;left:10px}.sbx-keys[data-corner="tr"]{top:56px;right:10px}.sbx-keys[data-corner="bl"]{bottom:10px;left:10px}.sbx-keys[data-corner="br"]{bottom:10px;right:10px}
 .sbx-board{grid-area:board;display:flex;flex-direction:column;gap:2px}
 .sbx-row{display:flex;gap:2px}.sbx-row:nth-child(2){margin-left:10px}.sbx-row:nth-child(3){margin-left:16px}.sbx-row:nth-child(4){margin-left:24px}.sbx-row:nth-child(5){margin-left:100px}
-.sbx-key{position:relative;box-sizing:border-box;width:32px;height:32px;border:1px solid var(--line);border-radius:3px;background:var(--well);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:1px 0 2px;overflow:hidden}
+.sbx-key{position:relative;box-sizing:border-box;width:34px;height:32px;border:1px solid var(--line);border-radius:3px;background:var(--well);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:1px 0 2px;overflow:hidden}
 .sbx-key.wide{width:170px}
 .sbx-key i{font-style:normal;font-size:9px;line-height:1;color:var(--dim)}
-.sbx-key b{font-weight:600;font-size:9px;line-height:1;letter-spacing:0;color:var(--text);white-space:nowrap;max-width:100%;overflow:hidden}
+.sbx-key b{font-weight:600;font-size:8.5px;letter-spacing:-.2px;line-height:1;letter-spacing:0;color:var(--text);white-space:nowrap;max-width:100%;overflow:hidden}
 .sbx-key:not(.bound):not(.fixed){opacity:.45}
 .sbx-key.bound{border-color:var(--edge)}
 .sbx-key.on{background:var(--ours);border-color:var(--ours);}
@@ -1721,3 +1721,4 @@ body.sbx #gatehud,body.sbx #objective,body.sbx #roster,body.sbx #ritual{display:
 .sbx-act{font:inherit;display:flex;justify-content:space-between;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:4px;color:var(--text);padding:4px 8px;cursor:pointer}.sbx-act.cap{border-color:var(--ours);background:var(--ours-dim)}
 .sbx-panel kbd,.sbx-act kbd{font-family:inherit;font-size:11px;background:var(--well);border:1px solid var(--edge);border-radius:3px;padding:1px 6px;color:var(--text)}
 @media (pointer:coarse),(max-width:820px){.sbx-keys{display:none}}
+body.sbx-panel .sbx-keys[data-corner="tr"]{right:400px}body.sbx-panel .sbx-keys[data-corner="br"]{right:400px}
