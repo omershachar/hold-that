@@ -1,6 +1,6 @@
 // The sandbox's upkeep, no DOM: what keeps the cube a place to try things. The scene (src/sim/scenes.js 'sandbox') puts one player and two dummies in it; this says, tick by tick, which ops of the
 // rules (sandbox.js) put things back: a dummy that was hit stands again where it was put, a bag that ran dry is filled, a player who was frozen is thawed on his start. Only ops, so it replays.
-import { V3 } from '../sim/constants.js';
+import { V3 } from '../sim/index.js';
 
 export const SBX_BACK = 2.5;   // seconds a hit dummy (or you) stays frozen before it stands again
 export const SBX_STRAY = 3;    // metres a dummy may be pushed from where it stood before it is put back
