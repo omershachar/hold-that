@@ -1483,6 +1483,7 @@ function fanOpen(v) {
   TL.fan = !!v && TL.on !== 'classic'; $('tFan').hidden = !TL.fan; const m = $('tMore'); m.setAttribute('aria-expanded', String(TL.fan)); m.classList.toggle('on', TL.fan); document.body.classList.toggle('tfan', TL.fan);
   clearTimeout(TL.fanT); if (TL.fan) TL.fanT = setTimeout(() => fanOpen(false), 6000);
 }
+$('tFan').addEventListener('touchstart', () => { if (TL.fan) fanOpen(true); }, { passive: true });
 $('tFan').addEventListener('touchend', e => { const b = e.target.closest('button'); if (!b || e.targetTouches.length) return; if (b.id === 'tWeap' || b.id === 'tMap') { fanOpen(true); return; } setTimeout(() => fanOpen(false), 120); }, { passive: true });
 holdBtn('tMore', () => { haptic(4); fanOpen(!TL.fan); });
 holdBtn('tWeap', () => { haptic(4); wheelWeapon(WHEEL.notch); });
@@ -1538,7 +1539,7 @@ function turnTo(x, y) {
   const holdNow = () => { const g = TL.g; if (!g || g.dead || g.dist > GESTURE.still || !on() || !me()) return; const s = mySoldier(); haptic(8);
     if (!isActive(s)) { pushDown(); g.hold = 'take'; } else if (s.contact && (s.grab || s.absorb || s.fr.legs)) { pushDown(); g.hold = 'push'; } else { touchGrab = true; P.pendingGrab = true; g.hold = 'grab'; } };
   const holdUp = (h, e) => { if (h === 'push') { if (e.type === 'touchcancel') P.charge = null; else { pushUp(); learnGesture('push'); } } else if (h === 'grab') touchGrab = false; };
-  // a tap fires at once; with the blade in hand the cut waits out the double tap's moment, as a cut would cut the rope the second tap fires
+  // a tap fires at once; with the blade in hand the cut waits out the double tap's moment (and a double takes back one not yet stepped), as a cut would cut the rope the second tap fires
   const tapFire = () => { if (me() && !isActive(mySoldier())) { pushDown(); return; } const s = mySoldier(); learnGesture('fire'); if (s.hand !== 'blade' && !s.zombie) { playerFire(); return; } clearTimeout(TL.cutT); TL.cutT = setTimeout(() => { if (on()) playerFire(); }, GESTURE.double); };
   canvas.addEventListener('touchstart', e => { if (!on()) return;
     if (e.touches.length === 2 && TL.g && !TL.g.hold) { TL.g.dead = true; clearTimeout(TL.g.timer); TL.two = { at: e.timeStamp, moved: false, pts: [...e.touches].map(t => [t.clientX, t.clientY]) }; return; }
@@ -1548,12 +1549,14 @@ function turnTo(x, y) {
   canvas.addEventListener('touchend', e => {
     if (TL.two) { if (!e.touches.length) { if (!TL.two.moved && e.timeStamp - TL.two.at < 400 && on()) { haptic(6); fanOpen(!TL.fan); learnGesture('more'); } TL.two = null; TL.g = null; } return; }
     const g = TL.g, t = g && [...e.changedTouches].find(t => t.identifier === g.id); if (!t) return; clearTimeout(g.timer); TL.g = null; if (g.dead) return;
-    if (g.hold) { holdUp(g.hold, e); return; }
-    if (fingerKind({ ms: e.timeStamp - g.at, dist: g.dist }) !== 'tap' || !on()) return;
+    // the finger's own times are the truth: a hold the timer started under a slow frame, for a finger that was down only a tap's time, is taken back and is a tap
+    const kind = fingerKind({ ms: e.timeStamp - g.at, dist: g.dist });
+    if (g.hold) { if (kind !== 'tap') { holdUp(g.hold, e); return; } if (g.hold === 'push') P.charge = null; else if (g.hold === 'grab') touchGrab = false; if (g.hold === 'take') return; }
+    if (kind !== 'tap' || !on()) return;
     if (TL.fan) { fanOpen(false); return; }
     if (TL.rope) { lineUp(1); TL.rope = false; TL.tap = null; return; }
     const last = TL.tap; TL.tap = { at: e.timeStamp, x: t.clientX, y: t.clientY };
-    if (last && isDouble(e.timeStamp - last.at, Math.hypot(t.clientX - last.x, t.clientY - last.y)) && isActive(mySoldier())) { TL.tap = null; clearTimeout(TL.cutT); turnTo(t.clientX, t.clientY); lineDown(1); TL.rope = true; haptic(10); learnGesture('rope'); return; }
+    if (last && isDouble(e.timeStamp - last.at, Math.hypot(t.clientX - last.x, t.clientY - last.y)) && isActive(mySoldier())) { TL.tap = null; clearTimeout(TL.cutT); if (mySoldier().hand === 'blade') P.pendingFire = false; turnTo(t.clientX, t.clientY); lineDown(1); TL.rope = true; haptic(10); learnGesture('rope'); return; }
     tapFire(); }, { passive: true });
   canvas.addEventListener('touchcancel', e => { const g = TL.g; TL.two = null; TL.g = null; if (!g) return; clearTimeout(g.timer); if (g.hold) holdUp(g.hold, e); }, { passive: true });
   // the weapon strip: a swipe up is the next weapon, down the one before; a tap on a weapon takes it

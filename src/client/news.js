@@ -12,6 +12,7 @@ export const NEWS = [
     'Two thumbs: a stick on the left, and one button on the right that is what matters now. Push off when you hold a star, Grab when you touch one, Fire when an enemy is in your sights. Hold it for the strong form. The dots above it open the rest.',
     'Gestures: no buttons at all. Tap to fire, hold still to coil a push and let go to fly, double-tap a star for a rope, swipe up the weapons to change. Two fingers open the rest. A faint line teaches each one twice, then goes.',
     'Both are glass you can see the room through, kept clear of the notch and the home bar, and your phone ticks under your thumb.',
+  ] },
   { v: '0.48.1', date: '2026-12-18', items: [
     'Crawling along a star is as it was before 0.48.0: at full pace at once, and you can shoot while you crawl. The change was not what was asked for; it is being worked out on the Board.',
   ] },
