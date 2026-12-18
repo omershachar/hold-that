@@ -1,7 +1,7 @@
 // Changing a magazine, as it is drawn: where the gun, the hand and the two magazines are at each moment of a change. The rules have the stages (ammo.js changeAt, constants.AMMO's keep and drop: `out`, `in`
 // and `t`, seconds from the start) and this only fills the time between them, so what is seen is what is true: the magazine leaves the gun when the rules take it out and is home when they put it in.
 // No DOM and no renderer, so a test can run it; render.js draws it in your own hands and in every other suit's.
-import { clamp } from '../sim/constants.js';
+import { clamp } from '../sim/index.js';
 
 const smooth = t => { const u = clamp(t, 0, 1); return u * u * (3 - 2 * u); };
 // seconds: raise the gun comes up in, pull the old magazine slides out in, (away: the hand takes it to the belt, what is left of the gap), swap the hand is empty at the belt for, fetch the new one comes up from the belt in, push it goes home in, jolt the gun kicks for.

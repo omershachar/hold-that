@@ -88,6 +88,13 @@ export function throughRing(r, p0, p1, rad = RING.r - B.r) {
   return _p.lengthSq() < rad * rad;
 }
 
+// the comet at p moving at v, pushed out of the steel it is in and bounced off it with a little loss (n is scratch for the surface's normal). Returns the speed it hit at, 0 when it did not bounce. The bots' forecast (mind/lead.js ballPath) flies it by this too
+export function bounceOff(p, v, n) {
+  const res = nearestSurface(p, n, B.r); if (res.d >= B.r) return 0;
+  p.addScaledVector(n, B.r - res.d); const vn = v.dot(n); if (vn >= 0) return 0;
+  v.addScaledVector(n, -vn * (1 + B.bounce)); return -vn;
+}
+
 /* ---- the tick ---- */
 export function cometStep(dt) {
   const b = W.ball, fly = W.fly;
@@ -100,8 +107,8 @@ export function cometStep(dt) {
     _p.copy(b.pos); b.pos.addScaledVector(b.vel, dt);
     for (const r of W.rings) if (throughRing(r, _p, b.pos)) { const side = 1 - r.side; W.score[side] += RING.points; const by = W.soldiers[b.by], ps = by && by.army.side === side ? pilotStats(by) : null; if (ps) ps.captures++;
       emit('ball', { what: 'scored', ring: r.i, side, by: b.by, at: r.c.toArray(), points: RING.points }); homeBall(b, 'scored', r.side); return flyStep(fly, dt); }
-    const res = nearestSurface(b.pos, _n, B.r);
-    if (res.d < B.r) { b.pos.addScaledVector(_n, B.r - res.d); const vn = b.vel.dot(_n); if (vn < 0) { b.vel.addScaledVector(_n, -vn * (1 + B.bounce)); b.dragT = 0; if (-vn > 2) emit('ballbump', { speed: -vn }); } }
+    const hit = bounceOff(b.pos, b.vel, _n);
+    if (hit) { b.dragT = 0; if (hit > 2) emit('ballbump', { speed: hit }); }
     if (W.time - b.touchT > B.back) { homeBall(b, 'back'); emit('ball', { what: 'back' }); }
     else for (const s of W.soldiers) {
       if (!isActive(s) || s.carry || s.fr.arms || s.mount != null || s.dormant || s.pos.distanceToSquared(b.pos) > B.touch * B.touch) continue;

@@ -70,14 +70,16 @@ import { placeCrates } from './cratedraw.js';
 import { armsState } from './cratepick.js';
 import { roundsOf } from '../sim/index.js';
 import { labAsks, makeJump } from './jumpin.js';
-import { BACK, makeTale, tell, startBack, runBack, endBack } from './timeback.js';
+import { BACK, makeTale, tell, startBack, runBack, endBack, stillTrue } from './timeback.js';
 import { makeGhost, leave as ghostLeave, fly as ghostFly, pick as ghostPick, take as ghostTake, handAt, letGo as ghostLetGo, reel as ghostReel, turnTime, TIMES, NORMAL, MIND } from './ghost.js';
 import { crateAt, hasCrates, looseNear, canPick, LOOSE, kitOf, magNear } from '../sim/index.js';
 import { flagSwing, renderLoose, addTake, magLeft, vmTakeAt, render as drawFrame, canvas as glCanvas, startGuns } from './render.js';
 import { initTell, openTell, closeTell, tellSend, tellKey, tellOn, reportNow, sendReport, tellKeeps, hasNotes, openNotes } from './tellpanel.js';
 import { makeWrist } from './wrist.js'; import { makeApps } from './watchapps.js'; import { menuWatch } from './menuwatch.js'; import { HUE, iconOf } from './watchicons.js';
-import { canHear, listen, hearing, askToHear } from './voice.js';
+import { listen, hearing, askToHear } from './voice.js';
+import { esc, canRecord } from './util.js';
 import { TELL } from '../net/report.js';
+import { startJourney } from './journeywire.js';
 import { nearestGiant, setFigureLand } from './giantfig.js';
 import { giantFalloff } from './giantsound.js';
 import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from './juice.js';
@@ -113,6 +115,7 @@ const mySoldier = () => { const p = me(); return p ? p.soldier : null; };
 const ourArmy = () => (me() ? me().army : world.armies[0]);
 const keys = new Set();
 const isTouch = matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches;
+const jn = startJourney({ SET, store, isTouch, version: __APP_VERSION__ }); // anonymous play moments (journey.js); nothing while Settings' switch is off
 const fitFov = (fov = SET.fov) => viewFov(fov, camera.aspect, isTouch);
 if (isTouch) {
   input.touch = true;
@@ -209,7 +212,8 @@ function startBattle(n, opts = {}) {
   $('cEnemyName').textContent = foes.length > 1 ? 'Enemy' : foes[0].short; $('cOursName').textContent = ourArmy().short;
   renderToons(); updateOrdersUI(false);
   Audio.far(state.attract);
-  if (state.attract) { state.mode = 'attract'; Music.setMode('title'); return; }
+  if (state.attract) { jn.left(); state.mode = 'attract'; Music.setMode('title'); return; }
+  if (state.watching) { if (!(opts.online && opts.online.resumed)) jn.left(); } else if (!(opts.online && opts.online.resumed)) jn.begin({ kind: n, room: state.online, humans: state.online && net && net.room ? net.room.players.filter(p => p.connected).length : 1 });
   state.mode = 'intro'; state.intro = { t: 0, dur: opts.noIntro ? 0.01 : state.first ? FIRST_INTRO : state.training ? 2.4 : 3.4 }; // (noIntro: the drill the first flight ends in starts with no card)
   $('introEyebrow').textContent = state.training ? 'Training' : world.arena ? `${arenaEyebrow(def)} · ${ourArmy().name}${state.online ? ' · online' : ''}` : `${battleEyebrow(def)}${state.online ? ' · online' : ''}`; $('introName').textContent = def.name; $('introLine').textContent = gs(def.intro);
   $('introcard').hidden = !!opts.noIntro; $('hud').hidden = false; $('hud').classList.add('dim');
@@ -268,7 +272,7 @@ $('turnhint').addEventListener('click', () => { clearTimeout(turnT); $('turnhint
 function endBattle(how, byId) {
   if (state.mode !== 'play') return; if (JUMP) JUMP.over(world);
   const who = byId >= 0 ? world.soldiers[byId] : null, result = outcome(world, mySide());
-  state.result = { result, how, who };
+  state.result = { result, how, who }; if (!state.watching) jn.finish(result === 'win' ? 'won' : result === 'draw' ? 'draw' : 'lost');
   dlog('end', { result, how, time: +world.time.toFixed(1), hash: stateHash(world), online: state.online });
   const campaign = !JUMP && !state.training && !state.online && typeof state.battle === 'number'; // (a battle out of the Bot Lab is nobody's record)
   if (campaign && result === 'win' && state.battle + 1 < BATTLES.length) { state.unlocked = Math.max(state.unlocked, state.battle + 2); store.set('unlocked', state.unlocked); }
@@ -467,7 +471,6 @@ function saveStanding(b, sc, result, how) {
   const entry = { score: sc.score, rank: sc.rank, time: Math.round(world.time), how, result, diff: SET.diff, medals: sc.medals.filter(m => m[1]).map(m => m[0]) };
   if (!prev || entry.score > prev.score) all[b] = entry; all.runs = (all.runs || 0) + 1; store.set('standings', all);
 }
-const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 /* ================= training script ================= */
 const tutorial = { step: -1, steps: [], done: false, t: 0, first: false, ready: 0, held: false };
@@ -833,6 +836,7 @@ function handleEvents() {
   // a cut that met nobody is called a miss when its blade has stopped sweeping, and not if it met somebody on the way (blade.followCut)
   const cutMet = events.some(e => ((e.type === 'cut' || e.type === 'glance' || e.type === 'guard') && e.by === mine.id) || (e.type === 'clash' && (e.a === mine.id || e.b === mine.id)));
   if (P.missAt) { if (cutMet) P.missAt = 0; else if (world.tick >= P.missAt || world.tick < P.missAt - 60) { if (live && world.tick >= P.missAt) hitLabel('Missed', false, true); P.missAt = 0; } }
+  jn.body(state.mode === 'play' && !state.watching && !state.attract && mine !== NOBODY ? mine.pos : null);
   for (const e of events) {
     handEvent(HC, e, mine.id, performance.now() / 1000); // your catch, slip and guard, for the cue by the crosshair (handcue.js)
     if (e.giant != null && e.type.startsWith('giant')) giantEvent(e);
@@ -918,6 +922,7 @@ function handleEvents() {
         frostBurst(at.addScaledVector(s.up, e.part === 'head' ? 0.8 : e.part === 'legs' ? -0.5 : 0.25), e.full ? 40 : 14);
         sfx(gravOn() ? Audio.hurt : Audio.freeze, s.pos, 1, e.full); // under gravity a hit is a blow, not ice
         if (s === mine && live) onPlayerHit(e.part, e.full, e.by >= 0 ? world.soldiers[e.by] : null);
+        if (live && !state.watching) { if (s === mine) jn.frozen(); else if (mine !== NOBODY && e.by === mine.id && s.army.side !== mine.army.side) jn.freeze(); }
         break;
       }
       case 'absorb': { const s = world.soldiers[e.id]; emit(s.pos.clone().addScaledVector(s.up, e.part === 'legs' ? -0.5 : 0.3), V3(), ICE, 0.2, 0.3, 5, 1.5); if (s === mine) { FX.shake = Math.max(FX.shake, 0.2); hitLabel(e.spawn ? 'Spawn grace' : 'Shield', false, true); } break; }
@@ -1736,9 +1741,9 @@ function padMenu(b, hit, dt) {
 
 /* ================= HUD ================= */
 const feed = $('feed');
-function log(text, cls = '') { const d = document.createElement('div'); d.textContent = gs(text); d.className = cls; feed.appendChild(d); while (feed.children.length > 3) feed.firstChild.remove(); setTimeout(() => d.classList.add('fade'), 5000); setTimeout(() => d.remove(), 5800); }
+function log(text, cls = '') { const d = document.createElement('div'); d.textContent = gs(text); d.className = cls; d.tick = world.tick; feed.appendChild(d); while (feed.children.length > 3) feed.firstChild.remove(); setTimeout(() => d.classList.add('fade'), 5000); setTimeout(() => d.remove(), 5800); }
 // the kill feed, top right: the last four, each fading after five seconds
-function killLog(text, cls = '') { const kf = $('killfeed'); const d = document.createElement('div'); d.textContent = gs(text); d.className = cls; kf.appendChild(d); while (kf.children.length > 4) kf.firstChild.remove(); setTimeout(() => d.classList.add('fade'), 5000); setTimeout(() => d.remove(), 5600); }
+function killLog(text, cls = '') { const kf = $('killfeed'); const d = document.createElement('div'); d.textContent = gs(text); d.className = cls; d.tick = world.tick; kf.appendChild(d); while (kf.children.length > 4) kf.firstChild.remove(); setTimeout(() => d.classList.add('fade'), 5000); setTimeout(() => d.remove(), 5600); }
 /* the callouts (juice.js decides which a tick earns): one big word high over the crosshair for about 1.2 s, the newest over the last. Motion off, it appears and goes with no movement;
    a setting turns them off */
 const CALLOUTS = createCallouts(), OUTS = createOutCauses(); let calloutT = 0, rageN = 0; // OUTS: why each Out of the last batch happened, for the feed's line
@@ -2520,7 +2525,8 @@ function backKey(d) { const B = PAST.B; if (PAST.how) return; if (d < 0) { B.rat
 function backFrame(dt) {
   const B = PAST.B; if (state.paused) return; if (!PAST.how) { runBack(B, Math.min(dt, 0.1)); return; } const r = endBack(B); if (r === null) return;
   const how = PAST.how; PAST.B = PAST.how = null; if (!r) { world = PAST.real; PAST.real = null; flashStatus(WORDS.hud.ghost.noBack); return; }
-  PAST.real = null; world = r.world; if (JUMP) JUMP.tale = r.tale; else PAST.tale = r.tale; recordBack(LK.rec, r.tick); acc = 0; beams.length = 0; OPS.length = 0; GH.hold = null; dressAll(); renderToons(); Audio.chime(2); const p = me(), s = p.soldier;
+  PAST.real = null; world = r.world; for (const box of [feed, $('killfeed')]) { const all = [...box.children], keep = stillTrue(all, r.tick); for (const d of all) if (!keep.includes(d)) d.remove(); } // (the lines of what was undone go)
+  if (JUMP) JUMP.tale = r.tale; else PAST.tale = r.tale; recordBack(LK.rec, r.tick); acc = 0; beams.length = 0; OPS.length = 0; GH.hold = null; dressAll(); renderToons(); Audio.chime(2); const p = me(), s = p.soldier;
   if (p.ghost) { const stop = how === 'stop'; if (stop !== !!world.still) OPS.push({ op: 'still', on: stop }); GH.time = stop ? 0 : NORMAL; GH.was = NORMAL; return; }
   // before he left his body, perhaps before he was hit: he is in it
   ghostOff(); onTakeover(s); if (isActive(s)) { quatFromUpFwdCam(P.bodyQ, s.up, s.aim); if (JUMP) JUMP.still(); else PAST.wait = true; }
@@ -2901,7 +2907,7 @@ $('labBtn').addEventListener('click', () => { location.href = 'lab.html'; }); //
 $('restartBtn').addEventListener('click', () => { Audio.click(); restartOnSpot(); });
 $('pauseHelp').addEventListener('click', () => { Audio.click(); openHelp('pause'); });
 // the microphone's question, for the watch: here and never in a fight. Shown while the browser has still to be asked
-function pauseWatch() { $('pauseNotes').hidden = !hasNotes(); $('pauseHear').hidden = true; if (worn() && tellOn() && !state.watching && canHear()) hearing().then(may => { $('pauseHear').hidden = may !== 'prompt'; }); }
+function pauseWatch() { $('pauseNotes').hidden = !hasNotes(); $('pauseHear').hidden = true; if (worn() && tellOn() && !state.watching && canRecord()) hearing().then(may => { $('pauseHear').hidden = may !== 'prompt'; }); }
 $('pauseHear').addEventListener('click', () => { Audio.click(); askToHear().then(pauseWatch); }); $('pauseNotes').addEventListener('click', () => { Audio.click(); openNotes(); });
 $('pauseTell').addEventListener('click', () => { Audio.click(); tellUs(); });
 $('helpClose').addEventListener('click', () => { Audio.click(); closeHelp(); });
@@ -3105,13 +3111,14 @@ $('hudLess').addEventListener('click', () => HUDED.size(-SIZE.step)); $('hudMore
 window.addEventListener('resize', applyHud); applyHud();
 function applyChosenQuality() { GFX.auto = SET.quality < 0; GFX.lowStreak = GFX.highStreak = 0; GFX.before = 0; GFX.moot = false; applyQuality(SET.quality < 0 ? AUTO_START : SET.quality, 'settings'); }
 // the rows shown (Motion is SET.motion, the motion-sickness switch). Gore, callouts, auto-catch, trim, the roll keys and the real swing are no longer shown: each keeps what is stored (or its default)
-const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sComic', 'comic'], ['sPreview', 'preview'], ['sHints', 'hints'], ['sMusicOn', 'musicOn'], ['sMapTurn', 'mapTurn'], ['sOrdersOpen', 'ordersOpen'], ['sWatch', 'watchOn']];
+const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sComic', 'comic'], ['sPreview', 'preview'], ['sHints', 'hints'], ['sMusicOn', 'musicOn'], ['sMapTurn', 'mapTurn'], ['sOrdersOpen', 'ordersOpen'], ['sWatch', 'watchOn'], ['sJourney', 'journey']];
 $('sSens').addEventListener('input', e => { SET.sens = +e.target.value; $('sSensV').textContent = SET.sens.toFixed(1); });
 $('sPadLook').addEventListener('input', e => { SET.padLook = +e.target.value; $('sPadLookV').textContent = SET.padLook.toFixed(1); });
 $('sTouchSens').addEventListener('input', e => { SET.touchSens = +e.target.value; $('sTouchSensV').textContent = SET.touchSens.toFixed(1); });
 $('sFov').addEventListener('input', e => { SET.fov = +e.target.value; $('sFovV').textContent = SET.fov; camera.fov = fitFov(); camera.updateProjectionMatrix(); });
 $('sMusic').addEventListener('input', e => { SET.music = +e.target.value; $('sMusicV').textContent = SET.music; Audio.applyVolumes(); });
 $('sSfx').addEventListener('input', e => { SET.sfx = +e.target.value; $('sSfxV').textContent = SET.sfx; Audio.applyVolumes(); Audio.click(); });
+$('sJourney').addEventListener('click', () => store.set('journeyChosen', true)); // the player's own choice from now on, whatever the browser's Do Not Track says
 for (const [id, key] of SEGS) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SET[key] = +b.dataset.v; if (key === 'preview') SET.lineHint = SET.preview; if (key === 'musicOn') Audio.applyVolumes(); if (key === 'quality') applyChosenQuality(); if (key === 'comic') composer.setComic(!!SET.comic); if (key === 'gore') setGore(SET.gore); if (key === 'swing' || key === 'rollKeys') renderKeymap(); if (key === 'diff') renderPicks(); syncSettingsUI(); Audio.click(); });
 /* Settings > Voice: the switch (turning it on is the one place the browser asks for the microphone, and fetches the model the first time), what it is doing,
    and a field for each order's words (saved as the keys are; empty gives the order's name back) */
@@ -3363,9 +3370,11 @@ function renderRooms(list) {
     `<tr><td class="rk">${esc(r.code)}</td><td>${esc(battleName(r.battle))}${r.state === 'live' ? ' · live' : ''}</td><td>${esc(r.host)}</td><td class="r">${+r.players}</td><td class="r">${+r.watchers || 0}</td><td><button data-code="${esc(r.code)}">Join</button> <button data-watch="${esc(r.code)}">Watch</button></td></tr>`).join('')
     : '<tr><td colspan="6" class="small-note">No open rooms. Create one.</td></tr>');
 }
+let jnRoom = null; // the room whose joining was noted (journey.js)
 function onRoom(r) {
   MP.creating = false; if (LINK.stage) { LINK.stage = ''; mpStatus(''); } friendsNew();
   if (!r) { if (state.mode === 'mp') showLobby(); return; }
+  if (r.code !== jnRoom) { jnRoom = r.code; jn.room(r.players.length); }
   if (state.mode === 'mp') renderRoom(r);
   else if (state.watching && !$('watchlist').hidden) renderWatchList();
 }
@@ -3384,7 +3393,8 @@ function renderRoom(r) {
 function onNetStart(m) { lkFront(); LINK.stage = '';
   clearInterval(MP.listTimer);
   if (net.world && net.world.flags) net.world.flags.forEach(f => { f.carrier = null; }); // carriers come with the first snapshot
-  startBattle(m.config.battle, { online: { world: net.world, pilot: m.watch ? -1 : m.pilot, watch: !!m.watch } });
+  const resumed = net.resumed; net.resumed = false; // a battle taken back after a drop is no new match for the journey log
+  startBattle(m.config.battle, { online: { world: net.world, pilot: m.watch ? -1 : m.pilot, watch: !!m.watch, resumed } });
 }
 // a snapshot from the room, as it arrived: into the rolling record of the battle's last seconds (lastkill.js)
 function onNetSnap(m) { if (LK.rec.on) { const t0 = performance.now(); recordSnap(LK.rec, m); lkCost(t0); } }

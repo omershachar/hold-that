@@ -115,7 +115,7 @@ test('a full inbox refuses a report, a folder that cannot be written is an error
   const body = JSON.stringify(makeReport({ text: 'hello', shot: SHOT })), post = p => fetch(`http://127.0.0.1:${p}/api/report`, { method: 'POST', body });
   const full = createGameServer({ multiplayer: false, inbox: dir, inboxMaxMb: 0.001 }), a = await full.listen(0, '127.0.0.1'), broken = createGameServer({ multiplayer: false, inbox: file }), b = await broken.listen(0, '127.0.0.1');
   after(() => { full.close(); broken.close(); fs.rmSync(dir, { recursive: true, force: true }); });
-  assert.equal((await post(a.port)).status, 507); assert.deepEqual(fs.readdirSync(dir), ['in-the-way'], 'nothing was left behind');
+  assert.equal((await post(a.port)).status, 507); assert.deepEqual(fs.readdirSync(dir).filter(f => f !== 'tries.log'), ['in-the-way'], 'nothing was left behind');
   assert.equal((await post(b.port)).status, 500); assert.equal((await fetch(`http://127.0.0.1:${b.port}/healthz`)).status, 200);
 });
 
@@ -138,4 +138,16 @@ test('a note sent twice is kept once, and every try leaves a line', async () => 
   const post = b => fetch(`http://127.0.0.1:${port}/api/report`, { method: 'POST', body: JSON.stringify(b) }), n = { v: 1, text: 'hello', nid: 'abcdefgh12' };
   const a = await (await post(n)).json(), b = await (await post(n)).json(); assert.equal(a.id, b.id); assert.equal((await post({ v: 1 })).status, 400); await new Promise(r => setTimeout(r, 100));
   assert.equal(fs.readdirSync(dir).filter(f => /^\d{8}-/.test(f)).length, 1); const log = fs.readFileSync(path.join(dir, 'tries.log'), 'utf8').trim().split('\n').map(l => l.split(' ')[1]); assert.deepEqual(log.sort(), ['200', '201', '400']); await app.close();
+});
+
+test('the list of tries leaves no line for a refusal for too many, and is kept once past its size', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inbox-')), app = createGameServer({ multiplayer: false, inbox: dir, reportsMax: 1, triesMaxBytes: 300 }), { port } = await app.listen(0, '127.0.0.1');
+  after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const post = b => fetch(`http://127.0.0.1:${port}/api/report`, { method: 'POST', body: JSON.stringify(b) });
+  for (let i = 0; i < 12; i++) assert.equal((await post({ v: 1 })).status, 400); // each of these is a line
+  assert.equal((await post({ v: 1, text: 'one' })).status, 201); for (let i = 0; i < 5; i++) assert.equal((await post({ v: 1, text: 'more' })).status, 429);
+  await new Promise(r => setTimeout(r, 150)); await app.close();
+  const now = fs.readFileSync(path.join(dir, 'tries.log'), 'utf8'), old = fs.readFileSync(path.join(dir, 'tries.log.1'), 'utf8');
+  assert.ok(!/ 429 /.test(now + old), 'no line for a 429'); assert.ok(now.length + old.length > 0 && now.length <= 300 + 140, 'the live file stays near its cap'); assert.ok(/ 400 /.test(old));
+  assert.deepEqual(fs.readdirSync(dir).filter(f => f.startsWith('tries')).sort(), ['tries.log', 'tries.log.1'], 'one old file, never more');
 });

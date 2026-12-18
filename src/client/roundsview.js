@@ -1,5 +1,5 @@
 // The rounds panel at the bottom right: what it shows, from the rules' own magazines (ammo.js). No DOM; main.js (updateRounds) writes it.
-import { AMMO, clamp } from '../sim/constants.js';
+import { AMMO, clamp } from '../sim/index.js';
 import { magTone } from './magpose.js';
 
 /* A: the weapon's magazines (s.am[kind]). at, plan: how far into a change and its stages (ammo.js changeAt, changePlan), or null. drop: the old one is let go. topping: rounds are being moved by hand.

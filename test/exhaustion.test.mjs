@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createGameServer } from '../server/app.mjs';
 import { sleep, wsClient } from './helpers.mjs';
 
-const app = createGameServer({ multiplayer: true, diagnostics: false, holdMs: 0 }); // (no seat held after a drop: these tests count rooms and sockets right after a close)
+const app = createGameServer({ multiplayer: true, diagnostics: false, maxSoldiers: 1e6, maxSoldiersPerIp: 1e6, holdMs: 0 }); // (no seat held after a drop: these tests count rooms and sockets right after a close)
 const { port } = await app.listen(0, '127.0.0.1');
 after(() => app.close());
 

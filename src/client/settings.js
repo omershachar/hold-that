@@ -13,7 +13,7 @@ const DEFAULTS = Object.freeze({ nades: false, mines: false, mags: 3, lines: 'en
   mapTurn: 1, mapRange: 'mid', ordersOpen: 0, hud: null,
   // watchOn: the watch, on the wrist in a battle and over the menus, off unless asked for (the owner, 2026-12-18); watch, watchUsed: how its pictures lie and how often it was used
   // the suit soldiers wear in the weightless rooms: a ready one of bodies.js, or 'kit' (the camouflaged operators)
-  watchOn: 0, watch: null, watchUsed: 0, comic: 1, suit: 'cadet', wardrobe: null,
+  watchOn: 0, journey: 1, watch: null, watchUsed: 0, comic: 1, suit: 'cadet', wardrobe: null,
   // touchLook: the phone's battle screen (touchlook.js): 'classic' every button, 'a' Two thumbs, 'b' Gestures. Classic unless chosen
   // touchSens: how fast a thumb turns the view in Two thumbs and Gestures (classic keeps Aim)
   touchLook: 'classic', touchSens: 1 });
@@ -30,4 +30,4 @@ if (!store.get('ringsOff', false)) { SET.preview = SET.lineHint = 0; store.set('
 if (!store.get('comicOn', false)) { SET.comic = 1; store.set('comicOn', true); store.set('settings', SET); }
 export function saveSettings() { store.set('settings', SET); }
 // the settings only: standings, unlocked drills, the name and the server address are kept under their own keys
-export function resetSettings() { for (const k in SET) delete SET[k]; Object.assign(SET, fresh()); saveSettings(); }
+export function resetSettings() { for (const k in SET) delete SET[k]; Object.assign(SET, fresh()); store.set('journeyChosen', false); try { if (navigator.doNotTrack === '1' || navigator.globalPrivacyControl) SET.journey = 0; } catch (e) { } saveSettings(); } // (play moments start off for a browser that asks not to be tracked, until the player picks)

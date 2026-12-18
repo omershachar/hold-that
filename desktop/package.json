@@ -2,7 +2,7 @@
   "name": "hold-that-desktop",
   "productName": "Hold That",
   "desktopName": "hold-that.desktop",
-  "version": "0.58.0",
+  "version": "0.60.1",
   "private": true,
   "description": "Hold That as a desktop game: zero-gravity team battles, offline single player, online multiplayer.",
   "license": "MIT",
@@ -81,6 +81,7 @@
   },
   "overrides": {
     "tar": "8.0.5",
+    "semver@~7.7.3": "7.8.6",
     "minimatch@^9.0.3": "11.0.10",
     "minimatch@^10.2.5": "11.0.10"
   }

@@ -75,7 +75,7 @@ export class NetClient {
         break;
       case 'rooms': this.rooms = m.list; this.h.rooms && this.h.rooms(m.list); break;
       case 'room': if (m.code) this.want = { t: this.asked === 'watch' ? 'watch' : 'join', code: m.code }; this.room = m; this.back(); this.h.room && this.h.room(m); break;
-      case 'start': this.back(); this.world = createMirror(m.config); if (m.snap) applySnapshot(this.world, { ...m.snap, ev: [] }, now()); this.lastSnap = now();
+      case 'start': this.resumed = !!this.retrying; this.back(); this.world = createMirror(m.config); if (m.snap) applySnapshot(this.world, { ...m.snap, ev: [] }, now()); this.lastSnap = now();
         this.pilot = m.pilot; this.side = m.side; this.config = m.config; this.h.start && this.h.start(m); break;
       case 'snap': if (this.world) { applySnapshot(this.world, m, now()); this.lastSnap = now(); this.h.snap && this.h.snap(m); } break;
       case 'end': this.h.end && this.h.end(m); break;

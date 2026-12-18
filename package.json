@@ -1,6 +1,6 @@
 {
   "name": "hold-that",
-  "version": "0.58.0",
+  "version": "0.60.1",
   "private": true,
   "type": "module",
   "description": "Zero-gravity team battles: push off walls and stars, freeze the enemy, or take their gate. Single player, multiplayer, and an MCP server so agents can play.",
@@ -41,5 +41,8 @@
     "@lichess-org/vosk-browser": "0.0.3",
     "playwright": "1.56.1",
     "vite": "8.3.7"
+  },
+  "overrides": {
+    "uuid": "11.1.1"
   }
 }

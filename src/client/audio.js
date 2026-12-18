@@ -1,5 +1,5 @@
 // All sound is synthesized with WebAudio: effects, a steel-room reverb, ventilation hum, and the music in score.js.
-import { clamp } from '../sim/constants.js';
+import { clamp } from '../sim/index.js';
 import { SET } from './settings.js';
 import { createScore, renderScore, distantPlan, DISTANT_SPAN } from './score.js';
 import { giantVoice } from './giantsound.js';

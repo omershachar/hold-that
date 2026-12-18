@@ -77,3 +77,35 @@ test('a held seat is not counted twice: not as a client, not as a room, not as a
     assert.equal(tight.rooms.stats().rooms, 1); a.close(); b2.close();
   } finally { tight.close(); }
 });
+
+test('the soldier budget counts a held seat once, and a room kept only by a held seat stops counting when the hold ends', async () => {
+  // eight soldiers an address: a room of 3 and 3 (6) and a room of 1 and 1 (2) fit exactly; a third room of 6 does not, until the first is gone
+  const tight = createGameServer({ multiplayer: true, diagnostics: false, holdMs: 700, maxSoldiers: 1e6, maxSoldiersPerIp: 8 }), p = (await tight.listen(0, '127.0.0.1')).port;
+  try {
+    const open = async t => { const c = wsClient(p, t); await c.open; return c; };
+    const a = await open(); a.send({ t: 'create', battle: 'versus', team: [3, 3] }); const r = await roomOf(a);
+    const b = await open(); b.send({ t: 'join', code: r.code }); await roomOf(b, m => m.players.length === 2);
+    b.ws.close(); await b.closed; await roomOf(a, m => m.players.some(x => !x.connected)); // b's seat is held
+    const a2 = await open(); a2.send({ t: 'create', battle: 'versus', team: [1, 1] }); assert.equal((await roomOf(a2)).players.length, 1, 'a held seat is not a second soldier: the 2 more fit');
+    a.send({ t: 'leave' }); await a.next(m => m.t === 'left'); // the room now lives on b's held seat alone
+    const a3 = await open(); a3.send({ t: 'create', battle: 'versus', team: [3, 3] }); assert.match((await a3.next(m => m.t === 'error')).msg, /as many soldiers/, 'while it is held the room still counts');
+    await sleep(900); // the hold ends, the room closes
+    const a4 = await open(); a4.send({ t: 'create', battle: 'versus', team: [3, 3] }); assert.equal((await roomOf(a4)).players.length, 1, 'and counts for nothing once the hold is over');
+    for (const c of [a, a2, a3, a4]) c.close(); // (a4's room is the third: 2 + 6 = 8)
+  } finally { tight.close(); }
+});
+
+test('a held seat taken back is not a new join for a lobby\'s idle clock', async () => {
+  const MIN = 60_000, realNow = Date.now; let skew = 0; Date.now = () => realNow() + skew;
+  const idle = createGameServer({ multiplayer: true, diagnostics: false, holdMs: 60 * MIN, maxSoldiers: 1e6, maxSoldiersPerIp: 1e6 }), p = (await idle.listen(0, '127.0.0.1')).port;
+  try {
+    const open = async t => { const c = wsClient(p, t); await c.open; return c; };
+    const a = await open(); a.send({ t: 'create', battle: 'tdm' }); const r = await roomOf(a);
+    const b = await open(); const tb = await tokenOf(b); b.send({ t: 'join', code: r.code }); await roomOf(b, m => m.players.length === 2); // the last join, at minute 0
+    skew = 15 * MIN; b.ws.close(); await b.closed; await sleep(50);
+    const b2 = await open(tb); b2.send({ t: 'join', code: r.code }); await roomOf(b2, m => m.players.every(x => x.connected)); // back at minute 15
+    skew = 25 * MIN; await sleep(300);
+    assert.ok(a.inbox.some(m => m.t === 'gone'), 'closed 20 minutes after the last real join: the return did not extend it');
+    for (const c of [a, b2]) c.close();
+  } finally { Date.now = realNow; idle.close(); }
+});

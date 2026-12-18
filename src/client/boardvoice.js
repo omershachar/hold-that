@@ -2,6 +2,7 @@
 // uploaded to the server (POST /api/board/voice, held to its limits there) and named in the change; the play button is one for every place a recording shows. No board rules here: src/net/board.js.
 import { BOARD } from '../net/board.js';
 import { WORDS } from './words.js';
+import { clock, canRecord, startRecording } from './util.js';
 
 const V = WORDS.board.voice, ICON = {
   mic: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 0 0-7 0v6A3.5 3.5 0 0 0 12 15zm6-3.5a1 1 0 1 0-2 0 4 4 0 0 1-8 0 1 1 0 1 0-2 0 6 6 0 0 0 5 5.9V20H9a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2h-2v-2.6a6 6 0 0 0 5-5.9z"/></svg>',
@@ -9,10 +10,7 @@ const V = WORDS.board.voice, ICON = {
   play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l10.5-6.5a1 1 0 0 0 0-1.8L9.5 4.6A1 1 0 0 0 8 5.5z"/></svg>',
   pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg>',
 };
-export const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-// a page over plain http has no microphone at all
-export const canRecord = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
-const TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'], typeOf = () => TYPES.find(t => { try { return MediaRecorder.isTypeSupported(t); } catch { return false; } });
+const TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
 
 // ---- playing: one recording at a time, whichever button was pressed
 let now = null; // { a: the Audio, off: puts its button back }
@@ -44,11 +42,10 @@ export function recorder({ onSend = null } = {}) {
   async function start() {
     if (!canRecord()) { say(V.none); return; }
     say(V.asking); let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { say(e && e.name === 'NotFoundError' ? V.nomic : V.blocked); return; } say('');
-    const type = typeOf(), parts = []; let r; try { r = new MediaRecorder(stream, { audioBitsPerSecond: 24000, ...(type ? { mimeType: type } : {}) }); } catch { stream.getTracks().forEach(t => t.stop()); say(V.none); return; }
-    stopVoice(); Object.assign(S, { stream, r, state: 'recording', t0: performance.now() }); r.ondataavailable = e => { if (e.data && e.data.size) parts.push(e.data); };
-    S.done = new Promise(ok => { r.onstop = () => { clean(); const secs = Math.max(1, Math.min(BOARD.voiceSecs, Math.round((performance.now() - S.t0) / 1000))), blob = new Blob(parts, { type: r.mimeType || type || 'audio/webm' });
-      if (!parts.length || !blob.size) { S.state = 'idle'; say(V.empty); } else if (blob.size > BOARD.voiceBytes) { S.state = 'idle'; say(V.big); } else { Object.assign(S, { state: 'ready', blob, secs }); } showChip(); paint(); ok(S.state === 'ready'); }; });
-    r.start(500); S.tick = setInterval(paint, 250); S.cap = setTimeout(() => stop(), BOARD.voiceSecs * 1000); paint();
+    let r, ok; S.done = new Promise(f => { ok = f; });
+    try { r = startRecording(stream, TYPES, blob => { clean(); const secs = Math.max(1, Math.min(BOARD.voiceSecs, Math.round((performance.now() - S.t0) / 1000)));
+      if (!blob.size) { S.state = 'idle'; say(V.empty); } else if (blob.size > BOARD.voiceBytes) { S.state = 'idle'; say(V.big); } else { Object.assign(S, { state: 'ready', blob, secs }); } showChip(); paint(); ok(S.state === 'ready'); }); } catch { stream.getTracks().forEach(t => t.stop()); S.done = null; say(V.none); return; }
+    stopVoice(); Object.assign(S, { stream, r, state: 'recording', t0: performance.now() }); S.tick = setInterval(paint, 250); S.cap = setTimeout(() => stop(), BOARD.voiceSecs * 1000); paint();
   }
   const stop = () => { if (S.state === 'recording' && S.r.state !== 'inactive') S.r.stop(); return S.done || Promise.resolve(false); };
   btn.onclick = () => { if (S.state === 'recording') stop(); else if (S.state === 'idle') start(); };

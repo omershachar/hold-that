@@ -11,9 +11,26 @@ export const NEWS = [
     'A room now has a link: press Copy link where the room code is, send it to a friend, and it opens the game straight in that room, on a computer or a phone, with a name made up for them if they have none.',
     'If your connection drops in a room, the game tries again for 15 seconds and puts you back in your own seat, on your own side. A line tells you while it tries.',
   ] },
-  { v: '0.0.1-command-truth', date: '2026-12-18', items: [
+  { v: '0.60.1', date: '2026-12-18', items: [
+    'After a ghost runs time back, the lines in the feed that told what was undone are gone, so the feed only says what is still true.',
+  ] },
+  { v: '0.60.0', date: '2026-12-18', items: [
     'Command Mode now shows what your squads were really told when another player on your side gives orders too: the fire mode, the split, and the line from each squad to its star.',
     'Taking an order back (Ctrl+Z) in a room puts the squad back to what it was told last, not to where it started.',
+  ] },
+  { v: '0.59.1', date: '2026-12-18', items: [
+    'Tidier code inside: nothing changes in play.',
+  ] },
+  { v: '0.59.0', date: '2026-12-18', items: [
+    'The game can now note a few anonymous play moments (the first move, the first freeze, a match won or lost) so its makers see where new players get stuck: no name, no address, no text. Settings has a switch to turn it off, and it starts off if your browser sends Do Not Track.',
+  ] },
+  { v: '0.58.2', date: '2026-12-18', items: [
+    'A game server now keeps count of its soldiers: one connection can no longer open several huge rooms and slow everybody else down, and a room that would not fit is told so in plain words.',
+    'A waiting room closes by itself when nobody joins or starts anything for twenty minutes: moving between sides no longer keeps it open.',
+  ] },
+  { v: '0.58.1', date: '2026-12-18', items: [
+    'The other side can no longer read the orders you give your squad.',
+    'The Board loads lighter, and a voice note you recorded but never put on a note is cleared away after an hour.',
   ] },
   { v: '0.58.0', date: '2026-12-18', items: [
     'A calmer comet in Comet: it bounces less off the walls and slows down when nobody holds it, so it is caught sooner; a throw at a ring still flies true.',

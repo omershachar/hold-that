@@ -9,7 +9,7 @@
 // init, frame and tell may only use b (window.__holdthat of the game) and H (the helper below): film.cjs sends
 // their source text into another page, so nothing from this file's scope comes along.
 
-import { SCENES, SCENE } from '../sim/scenes.js';
+import { SCENES, SCENE } from '../sim/index.js';
 
 // The helper that places and commands bots. Self-contained for the same reason: only b comes in.
 export function makeHelper(b) {

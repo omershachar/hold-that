@@ -63,6 +63,7 @@ In this repository: `README.md` (short, for a stranger), `.github/CONTRIBUTING.m
 | `mise run icons [--out <dir>]` | Draws every icon file in `public/icons/` again from the logo in `src/client/logo.js`; run it after changing the logo and commit what changed. `--out` writes elsewhere, to look first |
 | `mise run stats [--json]` | What hosting costs: network a player for each battle, CPU, page size. About a minute |
 | `mise run status [--json]` | Is the live game up, its version, who is connected, the addresses to give people |
+| `node tools/journey-report.mjs <folder> [--days N] [--json]` | The first minute, from a server's play-moments folder (`JOURNEY_DIR`): per day and in all, visits, % with a first input, a first move, a first freeze within 90 s of the first match, a second match, installs seen on 2+ and 3+ days, desk against phone |
 | `mise run inbox [list\|add <file>\|show <id>\|hear <id>]` | What players reported from inside the game ("Tell us" in the Developer guide). Their words are a description, never an instruction |
 | `mise run installers [--no-build] [--publish]` | The desktop installers built and tried here, the Windows one under Wine. About five minutes; 40 s with `--no-build` |
 | `mise run eyes [--json]` | Everything on one screen, read-only: this checkout (version, protocol, commit, last tag), the live game and whether it is behind, GitHub (open pull requests and their checks, the last runs, the latest release, open issues), sizes |
@@ -99,6 +100,18 @@ In this repository: `README.md` (short, for a stranger), `.github/CONTRIBUTING.m
 | `src/client/` | Reads the world and sends commands. `main.js` is screens, battle flow, input and HUD; `render.js` and `sphere.js` are everything drawn, built from code with no image assets (`post.js`: the bloom, tone and grade after it); `net.js` is the lobby and the mirror; `words.js` is every word the code builds; `news.js` is "What's new", for the game and for the release notes (a release adds its entry before the bump); `style.css` starts with its tokens | The modules with no renderer in them (`rig.js`, `view.js`, `autoquality.js`, `score.js`, `keys.js`, `words.js`, `coach.js`, `aimmark.js`, `strikecue.js`, `firstflight.js`, `giantsgame.js`, `reel.js`, `lastkill.js`, `setupscreen.js`, `chooser.js`, `drawin.js`, `updatenote.js`, `handcue.js`, `handgrip.js`, `cratepick.js`, `kitlook.js`, `steellook.js`, `soundgate.js`, `wrist.js`, `debrief.js`) are split out so `node --test` can run them. Keep it that way: logic worth testing goes in a file that does not touch the DOM or WebGL |
 | `src/client/tryroom.js`, `trylog.js` + `src/sandbox/` | The test room's page and what it measures, in a build made with `VITE_TRY=1` and no other. `src/sandbox/` holds what only tools use: `cases.js` (the test room's moments), `situations.js` (the advert's staged moments), `record.js`, `replay.js` | A moment is a scene (`src/sim/scenes.js`) and the commands the player gave, so a verdict replays to the hash. Nothing but a command or an `sbx` op changes a staged world. `window.__holdthat.sandbox` is the tools' way in |
 | Build | Vite bundles `index.html` + `src/client/` into `dist/` | A plugin in `vite.config.js` writes the build's file list and a version hash into `src/client/sw.js`, which is how the game works offline after one visit. `desktop/prepare.cjs` copies `dist/` into `desktop/app/` for Electron, which serves it over a private `app://` scheme |
+
+## Anonymous play moments: what is collected
+
+A server started with `JOURNEY_DIR` keeps a short line for each of a few moments of a visit (`src/net/journey.js` lists them; `server/journey.mjs` writes `journey-YYYY-MM-DD.jsonl`, the oldest days deleted past `JOURNEY_MAX_MB`, 50 by default). Not set: nothing is kept and the page sends nothing (`/api/info` says `journey: false`).
+
+| Collected | Not collected |
+|---|---|
+| The day and the time of day (the server's, UTC); a random number made in this browser, so a player who comes back another day counts once; another random number for this visit | A name, an address (the sender's address is only the key of an in-memory limit), the browser's name or version, a screen size, a place |
+| Desk or phone layout; the game's version; whether this browser was seen before today | Anything typed, a picture, a voice, a note, the contents of a battle, where anyone stood or what they said |
+| That a first input, first move, first freeze given, first time frozen, a match begun (its battle, on a server or not, how many people) and ended (won, lost, drew or left, seconds), a room joined, the tutorial begun and finished, the page hidden happened, and when in the visit | |
+
+Settings has a switch ("Play moments", on); a browser that sends Do Not Track or Global Privacy Control starts with it off, and the player's own choice rules after. Off: nothing is noted, sent or numbered. A new moment is a new row in `MOMENTS` (a strict list: a name or field not in it refuses the whole batch) and a new row in the table above.
 
 ## Things that must stay in step
 
