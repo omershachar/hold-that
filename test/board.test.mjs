@@ -120,7 +120,7 @@ test('a note or an answer can be said aloud: a voice alone is enough, a name the
   assert.equal(cleanChange({ op: 'say', id: 'n0001', text: ' ' }), null);
 });
 test('the server takes recordings only within its limits, names them itself, serves them by GET, HEAD and Range, and writes them in the history', async () => {
-  const h = await host({ voicesMax: 6 }); after(() => { h.app.close(); fs.rmSync(h.dir, { recursive: true, force: true }); });
+  const h = await host({ voicesMax: 5 }); after(() => { h.app.close(); fs.rmSync(h.dir, { recursive: true, force: true }); });
   const up = (body, type = 'audio/webm', q = '?s=5') => fetch(h.url + '/voice' + q, { method: 'POST', headers: { 'content-type': type }, body }).then(async r => ({ code: r.status, ...(await r.json().catch(() => ({}))) }));
   assert.equal((await up(WEBM, 'text/html')).code, 415); assert.equal((await up(WEBM, 'application/json')).code, 415); assert.equal((await up(WEBM, 'audio/webm', '')).code, 400, 'no length'); assert.equal((await up(WEBM, 'audio/webm', '?s=61')).code, 400, 'too long');
   assert.equal((await up(Buffer.concat([WEBM, Buffer.alloc(BOARD.voiceBytes)]))).code, 413, 'too big'); assert.equal((await up(Buffer.from('not audio at all, no')) ).code, 400, 'bytes that are not a recording'); assert.equal((await up(OGG, 'audio/webm')).code, 400);
