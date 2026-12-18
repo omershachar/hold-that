@@ -6,6 +6,7 @@
 //   MAX_ROOMS=32 MAX_CLIENTS=256
 //   MAX_CLIENTS_PER_IP=24 MAX_ROOMS_PER_IP=6   what one address may hold (behind a proxy on this machine or Docker's gateway, the address its x-forwarded-for names)
 //   MAX_SOLDIERS=640 MAX_SOLDIERS_PER_IP=240   the soldiers (bots and people) of all rooms, and of the rooms one address opened: about eight full 40-against-40 rooms, and three of them for one address
+//   TRUSTED_PROXIES=           comma-separated IPv4 addresses or a.b.c.d/bits of proxies whose x-forwarded-for is believed, besides this machine and Docker's gateways (compose.yaml: the file server in front)
 //   ALLOWED_ORIGINS=           comma-separated page origins allowed to open /ws (empty: any)
 //   DIAGNOSTICS=0              1: accept the page's diagnostics log on POST /log and serve /logs
 //   LOGS_TOKEN=                if set, /logs and /logs/stream need ?token=<it> or "Authorization: Bearer <it>"
@@ -16,7 +17,7 @@
 //   JOURNEY_DIR=               where anonymous play moments are kept, a file a day (journey-YYYY-MM-DD.jsonl); not set: none are kept, and the page sends none
 //   JOURNEY_MAX_MB=50          the folder's cap: past it the oldest days are deleted
 //   GIT_COMMIT=                the commit this build is of, for the status page, where there is no .git to read (the Docker image)
-import { createGameServer } from './app.mjs';
+import { createGameServer, parseProxies } from './app.mjs';
 import { MIN_TOKEN } from './status.mjs';
 
 const env = process.env, flag = (v, d) => (v === undefined || v === '' ? d : v === '1' || v === 'true');
@@ -26,7 +27,7 @@ const app = createGameServer({
   logDir: env.LOG_DIR || undefined, logMaxMb: +env.LOG_MAX_MB || 20, logStdout: flag(env.LOG_STDOUT, false), logsToken: env.LOGS_TOKEN || '',
   maxRooms: +env.MAX_ROOMS || 32, maxClients: +env.MAX_CLIENTS || 256, maxClientsPerIp: +env.MAX_CLIENTS_PER_IP || 24, maxRoomsPerIp: +env.MAX_ROOMS_PER_IP || 6, maxSoldiers: +env.MAX_SOLDIERS || 640, maxSoldiersPerIp: +env.MAX_SOLDIERS_PER_IP || 240,
   allowedOrigins: (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean),
-  statusToken: env.STATUS_TOKEN || '',
+  statusToken: env.STATUS_TOKEN || '', trustedProxies: parseProxies(env.TRUSTED_PROXIES),
   inbox: env.INBOX_DIR || '', // where players' reports (F5) land; unset: the game offers no report
   reportsMax: +env.REPORTS_MAX || undefined, reportsHourMax: +env.REPORTS_HOUR_MAX || undefined, reportsDayMax: +env.REPORTS_DAY_MAX || undefined, // notes (F5): an address a ten minutes, the whole server an hour and a day
   journey: env.JOURNEY_DIR || '', journeyMaxMb: +env.JOURNEY_MAX_MB || undefined, // play moments: a folder of daily files; unset: none kept

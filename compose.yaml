@@ -7,10 +7,9 @@ services:
       args:
         GIT_COMMIT: ${GIT_COMMIT:-}   # the commit the status page names; mise run up sets it
     image: ${HOLDTHAT_IMAGE:-hold-that}:latest   # another name, with another project and ports, is how rollback is tried without touching the live game
-    ports:
-      - "${PORT:-8790}:8790"
-      - "${PORT2:-5174}:8790"      # the same game on a second port; the test room (mise run try) is 5175
+    # no published ports: the file server in front ("front", below) owns them and passes the game what is not a file. Direct, the game is on the compose network at hold-that:8790
     environment:
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES-172.16.0.0/12}   # the front is on Docker's network: its x-forwarded-for (the player's address, which it makes) is believed. TRUSTED_PROXIES= : nobody's
       MULTIPLAYER: ${MULTIPLAYER:-1}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
       DIAGNOSTICS: ${DIAGNOSTICS:-0}
@@ -31,13 +30,54 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
+  # the page's files, copied from the game's own image at every start into a volume the front reads: the page it serves is always the build the game is of,
+  # never an earlier one (a named volume fills from an image only when it is first made). The new copy is moved into place whole
+  dist:
+    image: ${HOLDTHAT_IMAGE:-hold-that}:latest
+    user: root
+    entrypoint: ["sh", "-ec", "rm -rf /srv/vol/dist.new /srv/vol/dist.old; cp -a /app/dist /srv/vol/dist.new; if [ -d /srv/vol/dist ]; then mv /srv/vol/dist /srv/vol/dist.old; fi; mv /srv/vol/dist.new /srv/vol/dist; rm -rf /srv/vol/dist.old"]
+    command: []
+    healthcheck: { disable: true }
+    volumes:
+      - dist:/srv/vol
+    restart: "no"
+
+  # the file server in front of the game (front/Caddyfile): the published ports, the page and the Board's pictures and films straight from files, the rest to the game unchanged
+  front:
+    image: caddy:2.10.2-alpine
+    depends_on:
+      hold-that: { condition: service_started }   # so that a game started again lets go of nothing the front needs, and the old one has given up the ports before the front takes them
+      dist: { condition: service_completed_successfully }
+    ports:
+      - "${PORT:-8790}:8790"
+      - "${PORT2:-5174}:8790"      # the same game on a second port; the test room (mise run try) is 5175
+    environment:
+      GIT_COMMIT: ${GIT_COMMIT:-}   # a new commit starts the front again, so it never keeps an earlier front/Caddyfile
+    volumes:
+      - ./front/Caddyfile:/etc/caddy/Caddyfile:ro
+      - dist:/srv/vol:ro
+      - ${INBOX:-./inbox}:/srv/inbox:ro   # only /srv/inbox/board/pics is ever served (the Board's pictures and films); the game's own folder, read-only. Assumes the default BOARD_DIR
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp, /config, /data]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8790/healthz"]
+      interval: 30s
+      timeout: 3s
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
   # mise run share on: a public https address for people outside your network, through a Cloudflare quick tunnel
   # (free, no account, a new random address each time). Never started by mise run up, and not restarted after a reboot
   tunnel:
     profiles: [share]
     image: cloudflare/cloudflared:2026.11.2
-    command: tunnel --no-autoupdate --url http://hold-that:8790
-    depends_on: [hold-that]
+    command: tunnel --no-autoupdate --url http://front:8790
+    depends_on: [front]
     restart: "no"
     logging:
       driver: json-file
@@ -45,3 +85,4 @@ services:
 
 volumes:
   logs:
+  dist:

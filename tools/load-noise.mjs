@@ -64,10 +64,10 @@ const pct = (sorted, q) => sorted.length ? sorted[Math.min(sorted.length - 1, Ma
 const r1 = v => Math.round(v * 10) / 10;
 
 // start the noise against a server. Gives { stop(): the report }. dist: the built page's folder, or null (then the page and its files are not asked for)
-export function startNoise({ port, token, rates, seeded, dist }) {
-  const base = `http://127.0.0.1:${port}`, ac = new AbortController(), timers = new Set(), stat = new Map(), t0 = performance.now();
+export function startNoise({ port, token, rates, seeded, dist, base: at = null }) {
+  const base = at || `http://127.0.0.1:${port}`, ac = new AbortController(), timers = new Set(), stat = new Map(), t0 = performance.now();
   let live = true, board = { v: -1, ids: [...seeded.notes] }, free = [...seeded.free], inflight = new Set();
-  const addr = () => `10.${1 + Math.floor(Math.random() * 200)}.${Math.floor(Math.random() * 250)}.${1 + Math.floor(Math.random() * 250)}`;
+  const addr = () => `198.18.${Math.floor(Math.random() * 250)}.${1 + Math.floor(Math.random() * 250)}`; // the benchmarking range: no proxy in front takes it for one of its own (a private address is skipped over as a proxy's)
   // the page itself and its biggest files, found in the built folder
   let assets = [], staticSkipped = true;
   if (dist && rates.pageLoads > 0) try {
