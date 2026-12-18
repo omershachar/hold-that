@@ -7,6 +7,14 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.55.0', date: '2026-12-18', items: [
+    'Command Mode, the second stage of the command system by Hagai: the squad leader\'s orders. Hold R and click to watch a lane: the squad takes cover where it is and fires at whatever crosses the line to your mark.',
+    'Hold T and click an enemy for focus fire: everyone in the squad who can see him shoots him. S is suppressing fire, D crouches the squad (knees up, a smaller target), and C goes through free fire, on my aim and hold fire, which stops every shot.',
+    'Z splits a squad into two halves, 2-A and 2-B, each taking orders of its own: press the squad\'s key again to pick a half. X joins them back. The marks show their order by their shape: a ring holds, an arrow storms, a cone watches, a crosshair focuses.',
+    'Climb and drop a level with . and , : from your own suit, to leading your squad (it keeps shape round you and the view sits wider behind it), to Command Mode. In Command Mode the wheel drops a level, and the tabs at the top go straight to one.',
+    'When your suit is frozen in an Armies battle of your own, Command Mode opens by itself and time slows: click one of yours and press Enter to fly them.',
+    'Command Mode now works in an Armies room online too, in real time: the clock never slows there. While it is open your suit grabs the first star it meets and tucks in, and the screen\'s edge flashes if it is hit.',
+  ] },
   { v: '0.54.0', date: '2026-12-18', items: [
     'On a phone, Two thumbs and Gestures feel better under your thumbs: the main button and the stick are bigger, sized to your screen, and stay clear of the notch and the home bar.',
     'The stick comes to your left thumb wherever it lands, and follows it if you slide past its edge.',

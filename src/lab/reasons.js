@@ -77,6 +77,19 @@ export const REASONS = {
   'comet-guard': ['Guarding our rings', 'Every fourth soldier stays in front of our rings.'],
   'comet-support': ['Moving up', 'Up the room toward their rings, to take a pass.'],
   'firefly': ['After the firefly', 'The firefly is out: thirty points to whoever touches it.'],
+  // Command Mode's second stage (the leader's orders): the ones that move a squad are its goal, the ones that change how it fires or sits leave its goal as it was
+  'order-watch': ['Ordered: watch a lane', 'On the star nearest where it was told, facing the lane it watches.'],
+  'order-focus': ['Ordered: focus fire', 'Everyone who can see the one marked shoots at him.'],
+  'order-suppress': ['Ordered: suppress', 'Steady fire to keep the enemy down.'],
+  'order-crouch': ['Ordered: crouch', 'Knees up: a smaller target, a slower suit.'],
+  'order-free': ['Ordered: free fire', 'It picks its own targets.'],
+  'order-aim': ['Ordered: fire on my aim', 'It shoots where its leader aims.'],
+  'order-holdfire': ['Ordered: hold fire', 'No shots.'],
+  'order-split': ['Ordered: split', 'The squad is in two halves that take orders apart.'],
+  'order-regroup': ['Ordered: regroup', 'The two halves are one squad again.'],
+  'focus': ['Focus fire', 'Its squad was told to shoot this one.'],
+  'on-aim': ['On its leader\'s aim', 'The enemy nearest the line its leader aims along.'],
+  'lane': ['In its lane', 'This enemy is crossing the lane its squad watches.'],
 };
 export const CODES = Object.keys(REASONS);
 const at = new Map(CODES.map((c, i) => [c, i]));

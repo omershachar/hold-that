@@ -6,7 +6,7 @@ import { sweepEnv, pushExit, nearestSurface, blockingStar, bodyInReach, crawlAxe
 import { isActive } from '../combat.js';
 import { gridOf, near } from '../grid.js';
 import { _cq, FLIP_BACK, _cw, _cd, _wp, _wd, _v, _v2, _kn, _k, _kd, _lineNear, _fu, _fq } from './scratch.js';
-import { chance } from './sense.js';
+import { chance, orderOf, CMD_FIRE } from './sense.js';
 import { backIn, BOT_SWING } from './sword.js';
 import { thinksNew } from './choose.js';
 
@@ -22,7 +22,8 @@ export function handBack(s, from) {
   noMove(c); c.grab = c.fire = c.slash = c.throw = c.swap = c.stow = c.use = c.guard = false; c.push = null; c.line = 0; c.charge = 0; s.wasGrab = false; s.ai.coil = null;
 }
 const powerOf = speed => clamp((speed - PUSH_MIN) / (PUSH_MAX - PUSH_MIN), 0, 1);
-export function sendPush(s, dir, power, kick = false) { const c = s.ai.cmd; c.push = { dir: [dir.x, dir.y, dir.z], power, kick }; c.grab = false; noMove(c); return true; }
+// (crouched by a player's order: a slower suit, every push weaker)
+export function sendPush(s, dir, power, kick = false) { const c = s.ai.cmd, o = orderOf(s); if (o && o.crouch) power *= CMD_FIRE.crouchPush; c.push = { dir: [dir.x, dir.y, dir.z], power, kick }; c.grab = false; noMove(c); return true; }
 // the move that crawls along dir on the surface in hand, from where this command looks
 export function crawlOn(s, dir) {
   const c = s.ai.cmd; crawlAxes(c.q, c.aim, s.contact.n, _cw, _cd); const x = dir.dot(_cd), y = dir.dot(_cw), l = Math.hypot(x, y) || 1;
