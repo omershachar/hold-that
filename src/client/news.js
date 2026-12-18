@@ -7,11 +7,22 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
-  { v: '0.49.0', date: '2026-12-18', items: [
+  { v: '0.50.0', date: '2026-12-18', items: [
     'On a phone, two new ways to fight, far fewer buttons on the screen: Settings, Screen, Controls. Classic stays as it was until you choose.',
     'Two thumbs: a stick on the left, and one button on the right that is what matters now. Push off when you hold a star, Grab when you touch one, Fire when an enemy is in your sights. Hold it for the strong form. The dots above it open the rest.',
     'Gestures: no buttons at all. Tap to fire, hold still to coil a push and let go to fly, double-tap a star for a rope, swipe up the weapons to change. Two fingers open the rest. A faint line teaches each one twice, then goes.',
     'Both are glass you can see the room through, kept clear of the notch and the home bar, and your phone ticks under your thumb.',
+  ] },
+  { v: '0.49.1', date: '2026-12-18', items: [
+    'On the Board, a short press with an unsteady hand opens the note instead of moving it.',
+    'A link written in a note can be pressed once the note is open.',
+  ] },
+  { v: '0.49.0', date: '2026-12-18', items: [
+    'The Board is one endless cloth on a wide screen: drag an empty place to move it, and use the wheel or two fingers to come closer.',
+    'Fit all shows every note at once, and the Board remembers where you left it.',
+    'A note with a picture or a short film is shown large, and the film plays when you come close to it.',
+    'Anybody can add a column after Done with the plus at the right end, and take an empty one away.',
+    'A column grows downward as far as it needs, so no note ever lies on another.',
   ] },
   { v: '0.48.1', date: '2026-12-18', items: [
     'Crawling along a star is as it was before 0.48.0: at full pace at once, and you can shoot while you crawl. The change was not what was asked for; it is being worked out on the Board.',
