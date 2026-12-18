@@ -112,7 +112,7 @@ test('a watcher does not keep a battle going: with the players gone the clock st
 test('a watcher leaving or dropping does not touch the battle', async () => {
   const { a, code, world } = await live(), w = await watcher(code); await a.next(m => m.t === 'room' && m.watchers === 1);
   w.ws.close(); await a.next(m => m.t === 'room' && m.watchers === 0);
-  const t = world.tick; await a.next(m => m.t === 'snap'); await a.next(m => m.t === 'snap'); assert.ok(world.tick > t, 'still stepping'); assert.equal(world.pilots[0].connected, true); closeAll(a);
+  const t = world.tick; await a.next(m => m.t === 'snap' && world.tick > t); assert.ok(world.tick > t, 'still stepping'); assert.equal(world.pilots[0].connected, true); closeAll(a);
 });
 
 test('a watcher hears only what is meant for no side and no pilot', async () => {
