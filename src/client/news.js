@@ -7,6 +7,12 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.66.0', date: '2026-12-19', items: [
+    'Every switch on the Sandbox strip now explains itself with a short moving drawing of what it changes, under it while the pointer is on it and for a moment after you turn it on; the keys for roll, upright and the map\'s reach show theirs when pressed. No sentences.',
+    'When the wheel press becomes the rope, the watch\'s key pulses and any free key you press takes it; press nothing and it stays where it was put.',
+    'With Shift\'s switch on, the room takes your weapons (the weapon keys go empty and the crate is ringed) and the crate hands them back when you press Shift there. The Today keyboard is thinner: the fight keys strong, the rest faint.',
+    'Two more switches, off until you touch them: Use turns you upright when there is nothing to use, and Caps speaks.',
+  ] },
   { v: '0.65.0', date: '2026-12-18', items: [
     'The Sandbox has six more switches on its top strip, each one picture, each off until you touch it: Shift for grab and use, free hands as weapon 0, ropes on the mouse, one rope held on the wheel, mines on one key, and the brace (hold Shift in free flight to bring your other hand to a rifle or both hands to a blade). The first time you switch one on, the key it changes pulses.',
     'The first thing to try is easier to see, the keys that matter in a fight are drawn bolder than the ones you never need mid-fight, and a switch of key setup glides slower.',

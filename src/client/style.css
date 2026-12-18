@@ -1686,7 +1686,7 @@ body.touch #holo .hname b{font-size:15px}
 
 /* ==================== the sandbox (sbxui.js) ==================== */
 /* The cube's HUD has no score, no clock and no gate rule: nothing is won or lost there */
-body.sbx #gatehud,body.sbx #objective,body.sbx #roster,body.sbx #ritual,body.sbx #compass,body.sbx #mapbox,body.sbx #feed,body.sbx #wstrip,body.sbx #target{display:none}
+body.sbx #gatehud,body.sbx #objective,body.sbx #roster,body.sbx #ritual,body.sbx #compass,body.sbx #mapbox,body.sbx #feed,body.sbx #wstrip,body.sbx #target,body.sbx #hint,body.sbx #cratemark,body.sbx #armschip{display:none}
 #sandboxBtn .sub-line{display:block;font-family:var(--body,inherit);font-weight:400;font-size:.62em;letter-spacing:0;text-transform:none;opacity:.7;margin-top:2px}
 /* the sandbox is all pictures: the keys drawn with what each does, a strip of small keyboards and switches, the edit of Yours by dragging. Colour groups tint a key quietly: move, fight, tools, the rest. Not on a phone */
 .g-move{--gc:#5ab4e8}.g-fight{--gc:#f0735b}.g-tools{--gc:#7fd98f}.g-other{--gc:#b9a3f2}
@@ -1700,7 +1700,7 @@ body.sbx #gatehud,body.sbx #objective,body.sbx #roster,body.sbx #ritual,body.sbx
 .sbx-key i{position:absolute;top:2px;left:4px;font-style:normal;font-size:9px;line-height:1;color:rgba(255,255,255,.4)}
 .sbx-key .ic,.sbx-btn .ic{display:flex;opacity:0}.sbx-key.bound .ic,.sbx-btn.bound .ic{opacity:1}
 .sbx-key.bound{background:color-mix(in srgb,var(--gc) 17%,rgba(9,13,17,.3));border-color:color-mix(in srgb,var(--gc) 55%,transparent)}.sbx-key.bound i{color:rgba(255,255,255,.6)}
-.sbx-key.fixed{opacity:.55}.sbx-key.arriving .ic{opacity:0}
+.sbx-key.fixed{opacity:.3}.sbx-key.arriving .ic{opacity:0}
 .sbx-key.on,.sbx-btn.on{background:var(--gc);color:#0a0f13;transform:scale(1.14);box-shadow:0 0 18px var(--gc);z-index:2}.sbx-key.on i{color:#0a0f13}
 .sbx-key.glow{animation:sbxglow .7s ease-out}.sbx-key.clash{animation:sbxclash .7s ease-out}
 .sbx-key.sel,.sbx-chipic.sel{outline:2px solid #fff;animation:sbxcue .9s infinite}.sbx-key.lifted{opacity:.3}
@@ -1710,13 +1710,16 @@ body.sbx #gatehud,body.sbx #objective,body.sbx #roster,body.sbx #ritual,body.sbx
 .sbx-btn.bound{background:color-mix(in srgb,var(--gc) 17%,rgba(9,13,17,.3));border-color:color-mix(in srgb,var(--gc) 55%,transparent)}
 .sbx-btn.left{left:5px;top:5px;width:41px;height:56px;border-radius:42px 6px 6px 6px}.sbx-btn.right{right:5px;top:5px;width:41px;height:56px;border-radius:6px 42px 6px 6px}
 .sbx-pill{position:absolute;left:5px;right:5px;top:65px;height:38px;display:flex;gap:4px}.sbx-pill .sbx-btn{position:relative;flex:1;border-radius:6px 6px 18px 18px}.sbx-pill .sbx-btn.wheel{border-radius:6px 6px 6px 18px}.sbx-pill .sbx-btn.middle{border-radius:6px 6px 18px 6px}
-.cue{animation:sbxcue 1.7s ease-in-out infinite;z-index:4;border:2px solid #fff!important;background:color-mix(in srgb,var(--gc,#fff) 62%,rgba(9,13,17,.1))!important;opacity:1!important;box-shadow:0 0 0 3px rgba(9,13,17,.9),0 0 22px 4px var(--gc,#fff)}
-.cue .ic{opacity:1!important}.cue i{color:#fff}
-.cue::before{content:'';position:absolute;left:50%;top:-40px;margin-left:-15px;border:15px solid transparent;border-top:22px solid #fff;filter:drop-shadow(0 0 4px #000);animation:sbxbob .9s ease-in-out infinite;pointer-events:none}
+.cue,.pick{animation:sbxcue 1.7s ease-in-out infinite;z-index:4;border:2px solid #fff!important;background:color-mix(in srgb,var(--gc,#fff) 62%,rgba(9,13,17,.1))!important;opacity:1!important;box-shadow:0 0 0 3px rgba(9,13,17,.9),0 0 22px 4px var(--gc,#fff)}
+.cue .ic,.pick .ic{opacity:1!important}.cue i,.pick i{color:#fff}
+.cue::before,.pick::before{content:'';position:absolute;left:50%;top:-40px;margin-left:-15px;border:15px solid transparent;border-top:22px solid #fff;filter:drop-shadow(0 0 4px #000);animation:sbxbob .9s ease-in-out infinite;pointer-events:none}
 .hint{animation:sbxhint 3s ease-in-out;border-color:#fff!important;z-index:4;opacity:1!important}
 .blink{animation:sbxhint 1s ease-in-out;z-index:4}
 .sbx-key .bg{position:absolute;right:-3px;bottom:-3px;display:flex;pointer-events:none}.sbx-key .bg u{display:flex;text-decoration:none;color:#fff;background:#0a0f13;border:1px solid rgba(255,255,255,.7);border-radius:6px;padding:1px}
-.sbx-key.calm{opacity:.34;background:rgba(255,255,255,.02);border-color:rgba(255,255,255,.07)}.sbx-key.calm .ic{opacity:.5}.sbx-keys.edit .sbx-key.calm{opacity:1}
+.sbx-key.calm{background:none;border-color:rgba(255,255,255,.05)}.sbx-key.calm:not(.on){opacity:.17}.sbx-key.calm .ic{opacity:.45}.sbx-key.calm i,.sbx-key:not(.bound) i{opacity:0}.sbx-key.calm.on{opacity:1}.sbx-keys.edit .sbx-key.calm{opacity:1}.sbx-keys.edit .sbx-key.calm i,.sbx-keys.edit .sbx-key:not(.bound) i{opacity:1}
+.sbx-key:not(.bound):not(.fixed){background:none;border-color:rgba(255,255,255,.045)}.sbx-keys.edit .sbx-key:not(.bound):not(.fixed){border-color:rgba(255,255,255,.1)}
+.sbx-key.empty .ic{opacity:.22}.sbx-key.empty{border-style:dashed}
+.sbx-hint{position:fixed;z-index:14;left:0;top:0;width:144px;height:88px;box-sizing:content-box;padding:6px;border-radius:12px;background:rgba(9,13,17,.92);border:1px solid rgba(255,255,255,.22);box-shadow:0 8px 24px rgba(0,0,0,.5);pointer-events:none}.sbx-hint[hidden]{display:none}.sbx-hint svg{display:block}
 .sbx-key.bound:not(.calm):not(.fixed){background:color-mix(in srgb,var(--gc) 26%,rgba(9,13,17,.3));border-color:color-mix(in srgb,var(--gc) 80%,transparent)}
 .sbx-key .ic{position:relative;z-index:1}
 .sbx-key.filling::after{content:'';position:absolute;inset:2px;border-radius:50%;z-index:0;background:conic-gradient(#fff var(--fill,0deg),rgba(255,255,255,.14) 0);opacity:.85}.sbx-key.filling{color:#0a0f13}

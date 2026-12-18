@@ -73,7 +73,7 @@ import { roundsOf } from '../sim/index.js';
 import { labAsks, makeJump } from './jumpin.js';
 import { BACK, makeTale, tell, startBack, runBack, endBack, stillTrue } from './timeback.js';
 import { makeGhost, leave as ghostLeave, fly as ghostFly, pick as ghostPick, take as ghostTake, handAt, letGo as ghostLetGo, reel as ghostReel, turnTime, TIMES, NORMAL, MIND } from './ghost.js';
-import { crateAt, hasCrates, looseNear, canPick, LOOSE, kitOf, magNear, canReclaim, gunInReach } from '../sim/index.js';
+import { crateAt, hasCrates, looseNear, canPick, LOOSE, kitOf, magNear, canReclaim, gunInReach, missing } from '../sim/index.js';
 import { flagSwing, renderLoose, addTake, magLeft, vmTakeAt, render as drawFrame, canvas as glCanvas, startGuns } from './render.js';
 import { initTell, openTell, closeTell, tellSend, tellKey, tellOn, reportNow, sendReport, tellKeeps, hasNotes, openNotes } from './tellpanel.js';
 import { holoShows, holoClosesOn, holoView, PER as HOLO_PER } from './holo.js'; import { makeHoloView } from './holoview.js'; // the hologram draft (holo.js, holoview.js)
@@ -88,7 +88,7 @@ import { makeSandbox } from './sbxstate.js';
 import { makeCues } from './sbxcues.js';
 import { makeSbxUi } from './sbxui.js';
 import { upkeep, upkeepState, dummiesOf } from './sbxroom.js';
-import { inHands, shiftPress, ringStep, toHands, mouseRope, ropeKeyWorks, watchKeyIn, makeMineKey, HANDS, SHIFT } from './sbxbehave.js';
+import { inHands, shiftPress, ringStep, toHands, mouseRope, ropeKeyWorks, makeMineKey, HANDS, SHIFT } from './sbxbehave.js';
 import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from './juice.js';
 import { drawMap, nextRange, RANGES } from './tacmap.js';
 import { bearing, turned, placeMarks, SPAN, TICK } from './compass.js';
@@ -878,6 +878,7 @@ function handleEvents() {
     if (e.type === 'giantEat' && e.part === 'body') { const v = world.soldiers[e.victim]; if (v && v.army.side === mySide()) { HUNT.eaten++; if (v === mine) { HUNT.mine++; giantsDied(); } } } // the last bite: a hunter eaten, for the hunt's objective and end
     sfxMine = mine !== NOBODY && [e.id, e.by, e.hit, e.a, e.b, e.from].includes(mine.id);
     if (e.type === 'sbx' && e.ok) sandboxed(e);
+    if (e.type === 'rearm' && SBXS.inside && mine !== NOBODY && e.id === mine.id) SBXU.gave(); // the crate handed the weapons back (the sandbox's Shift switch): the weapon keys light
     switch (e.type) {
       // the giants (src/sim/giants.js): a footfall you feel from far off, a stomp that throws up the ground, the sting the first time one sees you, a hand closing on you
       case 'giantStep': case 'giantStomp': { if (e.type === 'giantStomp' && e.phase !== 'down') break; const at = V3().fromArray(e.at), stomp = e.type === 'giantStomp', k = 1 + e.size * 0.5;
@@ -1071,7 +1072,7 @@ function handleEvents() {
       }
       case 'thaw': if (world.soldiers[e.id] === mine) { log(e.part === 'arms' ? WORDS.crate.thawed : 'Legs thawed', 'ours'); Audio.chime(1); } break;
       // the weapons crate: a loadout out of it (cratepick.js). Yours: a chime, its name over the crosshair and a line; anyone's: the sound of the gun going on, at the crate
-      case 'rearm': { const s = world.soldiers[e.id]; if (!s) break; if (live && s === mine) { Audio.chime(4); hitLabel(WORDS.crate.took, true, true, 900); log(WORDS.crate.took, 'ours'); P.armsAt = null; } else sfx(Audio.bolt, s.pos, 0.5); break; }
+      case 'rearm': { const s = world.soldiers[e.id]; if (!s) break; if (live && s === mine) { Audio.chime(4); if (!SBXS.inside) { hitLabel(WORDS.crate.took, true, true, 900); log(WORDS.crate.took, 'ours'); } P.armsAt = null; /* (in the sandbox the weapon keys light instead of a word) */ } else sfx(Audio.bolt, s.pos, 0.5); break; }
       case 'revive': {
         const s = world.soldiers[e.id], by = world.soldiers[e.by]; frostBurst(s.pos.clone(), 30); if (live && (s === mine || by === mine)) Audio.chime(3);
         if (s === mine) { log(`${label(by)} thawed you`, 'ours'); $('frozenbanner').hidden = true; } else if (by === mine) log(`You thawed ${label(s)}`, 'gold');
@@ -1976,7 +1977,7 @@ function updateHud(dt) {
   { const on = !!s.whip && state.mode === 'play', chip = $('whipchip'); chip.hidden = !on; if (on) txt(chip.lastChild, Math.max(0, s.whip.until - world.time).toFixed(1)); }
   updateLineMarks(s, dt);
   updateStrikeCue(s);
-  updateHint(s); updateHeld(s); updateGunHud(s); updateStrip(s); updateCrateHud(s); if (SBXS.inside) { SBXU.frame(); SBXU.live({ hand: s.stowed || !s.hand ? null : s.hand, hands: inHands(s), fill: MK.progress(performance.now() / 1000) }); }
+  updateHint(s); updateHeld(s); updateGunHud(s); updateStrip(s); updateCrateHud(s); if (SBXS.inside) { SBXU.frame(); SBXU.live({ hand: s.stowed || !s.hand ? null : s.hand, hands: inHands(s), bare: !s.fr.arms && !kitOf(s, world).length, fill: MK.progress(performance.now() / 1000) }); }
   txt($('legsV'), s.fr.legs ? (world.blades.some(b => b.state === 'in' && b.in === s && b.part === 'legs') ? 'Blade in them' : gs('Frozen')) : P.tucked ? 'Tucked' : 'OK'); cls($('legsV'), s.fr.legs ? 'f' : '');
   if (isTouch) touchButtons(s);
   txt($('bladeV'), s.zombie ? 'Claws' : s.stowed ? 'Hands free' : s.carry ? (s.carry.ball ? WORDS.hud.comet.hand : 'Flag in hand') : s.hold ? 'Carrying body' : s.blade ? (s.hand === 'blade' ? bladeWord(world.twin ? swordsWord(s.blade2 ? 2 : 1) : 'In hand', s.style, swingOn()) : 'Away') : 'None'); cls($('bladeV'), s.blade || s.zombie || s.carry || s.stowed ? 'f' : 'w');
@@ -2874,7 +2875,7 @@ function enterScene(scene, soon = true) {
 function loadScene(id) { const sc = typeof id === 'string' ? SCENE[id] : id; if (!sc || state.online) return; if (state.watching) spectateOwn(false); enterScene(sc); }
 /* the sandbox (sbxstate.js, sbxui.js, sbxroom.js): the scene 'sandbox' with the keys drawn on the screen, the setups and the hologram. You are in it while that scene is the battle; anything else, or the title, takes you out and puts back
    the keys and the hologram switch you came in with */
-const SBXS = makeSandbox({ KEY, store, SET, onDraft: (id, on) => { if (id === 'brace') OPS.push({ op: 'brace', on }); } }), SBXR = upkeepState(), _sbxAt = V3(), _sbxPr = V3();
+const SBXS = makeSandbox({ KEY, store, SET, onDraft: (id, on) => { if (id === 'brace') OPS.push({ op: 'brace', on }); if (id === 'grabuse') { const s = mySoldier(); if (s) OPS.push(on ? { op: 'set', id: s.id, ice: 'arms' } : { op: 'set', id: s.id, weapon: 'all' }); } } }), SBXR = upkeepState(), _sbxAt = V3(), _sbxPr = V3();
 // where on the screen the thing a "try this" cue is for stands: the first dummy, your crate, the handhold nearest you; at the edge of the screen when it is out of view
 function sbxAim(kind) {
   const me0 = mySoldier(); if (!me0 || !world.sandbox) return null; let at = null;
@@ -2895,6 +2896,8 @@ function enterSandbox() { Audio.init(); loadScene('sandbox'); lockMouse(); }
    rules, the wire or a recording but that command. Off, or outside the sandbox, none of this runs */
 const sandboxOn = id => SBXS.inside && !state.online && !!world && !!world.sandbox && SBXS.draft(id);
 const usableHere = s => !!s && (canReclaim(world, s) || (!!world.guns && !!gunInReach(world, s)));
+// something the Use key would do: the crate with something missing, or a machine gun in reach
+const usefulHere = s => !!s && ((canReclaim(world, s) && missing(world, s)) || (!!world.guns && !!gunInReach(world, s)));
 function handsNow() { if (canAct() && toHands(mySoldier())) P.pendingStow = true; }
 // a key pressed in play, before the game's own handling: true when a draft took it
 function sandboxBehave(e, act, s) {
@@ -2902,14 +2905,15 @@ function sandboxBehave(e, act, s) {
   if (sandboxOn('hands') && (e.code === 'Digit0' || act === 'stow')) { handsNow(); return true; }
   if ((act === 'lineL' || act === 'lineR') && sandboxOn('ropes') && !ropeKeyWorks(s)) { SBXU.nudge(e.code); return true; }
   if (act === 'grab' && sandboxOn('grabuse')) { bind(world); if (shiftPress({ usable: usableHere(s), holding: !!s.hold || !!(s.grab && s.contact) }) === SHIFT.use) { GU.used = true; useAction(); return true; } return false; }
+  if (act === 'use' && sandboxOn('uprightuse') && !e.repeat) { bind(world); if (!usefulHere(s)) { setDown(); return true; } return false; } // nothing to use: the key turns you upright (the view only; no rule)
   if (act === 'lay' && sandboxOn('mines')) { MK.press(performance.now() / 1000); return true; }
-  if (sandboxOn('wheel') && e.code === watchKeyIn(KEY)) { wristDown(); return true; }
+  if (sandboxOn('wheel') && e.code === SBXS.watch) { wristDown(); return true; }
   return false;
 }
 function sandboxKeyUp(e) {
   if (e.code === KEY.grab || (e.code === 'ShiftRight' && KEY.grab === 'ShiftLeft')) GU.used = false;
   if (e.code === KEY.lay && MK.down) { const s = mySoldier(), r = MK.release(performance.now() / 1000, !!s && !(s.mines > 0)); if (r === 'lay') layMine(); else if (r === 'detonate') setOffMines(); }
-  if (SBXS.inside && e.code === watchKeyIn(KEY) && !MW.up) wrist.release();
+  if (SBXS.inside && e.code === SBXS.watch && !MW.up) wrist.release();
 }
 // a mouse button pressed in play: true when a draft made it a rope (the left button and the right one in free hands, the wheel press always)
 function sandboxMouse(button) {

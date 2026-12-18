@@ -43,6 +43,9 @@ export const PIC = {
   minekey: { parts: [{ id: 'lay', x: 0, y: 10, k: 0.58 }, { id: 'detonate', x: 9.500, y: 0, k: 0.58 }] },
   brace: { parts: [{ id: 'fire', x: 0, y: 0, k: 0.74 }, { id: 'grab', x: 10.500, y: 10.500, k: 0.54 }] },
   crate: { d: 'M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9' }, dummy: { f: man(12, 4, 1.7) },
+  // the two keys-only drafts: Use that turns you upright when there is nothing to use, and Caps that speaks
+  uprightuse: { parts: [{ id: 'use', x: 0, y: 10, k: 0.58 }, { id: 'setdown', x: 9.500, y: 0, k: 0.58 }] },
+  capstalk: { parts: [{ id: 'talk', x: 0, y: 0, k: 1 }] },
 };
 // which colour group a key's action is in
 const G = { move: ['forward', 'back', 'left', 'right', 'push', 'grab', 'tuck', 'lineL', 'lineR', 'setdown', 'rollL', 'rollR'], fight: ['slot1', 'slot2', 'slot3', 'slot4', 'reload', 'last', 'nade', 'lay', 'detonate', 'throw', 'style', 'fire', 'blade', 'wheel'], tools: ['use', 'stow', 'ghost', 'watch', 'holo', 'hands'] };
@@ -52,8 +55,11 @@ export const groupOf = a => GROUP[a] || 'other';
 const draw = (p, sw = 1.8) => `${p.d ? `<path d="${p.d}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>` : ''}${p.f ? `<path d="${p.f}" fill="currentColor"/>` : ''}`;
 const flipped = p => p.flip ? ' transform="matrix(-1 0 0 1 24 0)"' : '';
 export const drawable = p => !!p && !!(p.d || p.f || (p.parts && p.parts.every(q => drawable(PIC[q.id]))));
+// the drawing of one picture in its 24 box, at the line width sw (a picture drawn small keeps its lines thick enough)
+export const art = (id, sw = 1.8) => { const p = PIC[id] || { d: 'M5 5h14v14H5z' };
+  return p.parts ? p.parts.map(q => { const o = PIC[q.id] || {}; return `<g transform="translate(${q.x} ${q.y}) scale(${q.k})"><g${flipped(o)}>${draw(o, sw / q.k)}</g></g>`; }).join('') + (p.d || p.f ? draw(p, sw) : '') : `<g${flipped(p)}>${draw(p, sw)}</g>`; };
 export function iconSvg(id, size = 24) {
   const p = PIC[id] || { d: 'M5 5h14v14H5z' };
-  const inner = p.parts ? p.parts.map(q => { const o = PIC[q.id] || {}; return `<g transform="translate(${q.x} ${q.y}) scale(${q.k})"><g${flipped(o)}>${draw(o, 1.8 / q.k)}</g></g>`; }).join('') : `<g${flipped(p)}>${draw(p)}</g>`;
+  const inner = art(id);
   return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" class="pic">${inner}${p.txt ? `<text x="19" y="21" font-size="11" font-weight="700" text-anchor="middle" fill="currentColor">${p.txt}</text>` : ''}</svg>`;
 }
