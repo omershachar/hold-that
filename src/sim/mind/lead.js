@@ -1,7 +1,7 @@
 // Meeting something that moves on its own (Comet's loose comet, the firefly): where it will be, and when a bot can be there too. It reads the world and writes nothing in it
 import { V3, COMET, STEP } from '../constants.js';
 import { W } from '../ctx.js';
-import { nearestSurface } from '../physics.js';
+import { bounceOff } from '../comet.js';
 
 const B = COMET.ball;
 // seconds until something flying at `speed` from `from` meets a thing at p moving at v, in a straight line: the least t > 0 with |p + v t - from| = speed t; -1 when it cannot be caught inside `most`
@@ -22,8 +22,8 @@ export function ballPath() {
   if (_w === W && _tick === W.tick && _at.equals(b.pos) && _vel.equals(b.vel)) return _path;
   _w = W; _tick = W.tick; _at.copy(b.pos); _vel.copy(b.vel);
   _path[0].copy(b.pos); _v.copy(b.vel); let free = b.dragT || 0; const keep = 1 / (1 + B.drag * STEP), ticks = Math.round(PATH.dt / STEP); // (a path step is `ticks` ticks of the rules' drag)
-  for (let k = 1; k <= N; k++) { if (W.time + (k - 1) * PATH.dt >= free && B.drag) { for (let i = 0; i < ticks; i++) _v.multiplyScalar(keep); } const p = _path[k].copy(_path[k - 1]).addScaledVector(_v, PATH.dt), res = nearestSurface(p, _n, B.r);
-    if (res.d < B.r) { p.addScaledVector(_n, B.r - res.d); const vn = _v.dot(_n); if (vn < 0) { _v.addScaledVector(_n, -vn * (1 + B.bounce)); free = 0; } } }
+  for (let k = 1; k <= N; k++) { if (W.time + (k - 1) * PATH.dt >= free && B.drag) { for (let i = 0; i < ticks; i++) _v.multiplyScalar(keep); } const p = _path[k].copy(_path[k - 1]).addScaledVector(_v, PATH.dt);
+    if (bounceOff(p, _v, _n)) free = 0; }
   return _path;
 }
 // the first step k of the comet's way that a body leaving `from` at `speed`, `delay` seconds from now, gets to in time (within a touch); -1 when none does
