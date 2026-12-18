@@ -6,6 +6,14 @@ import { isActive } from '../combat.js';
 
 // a bot of a toon a player commands (toonGoal): its order comes before what it would do for itself
 export const underOrders = s => s.army.commander === 'human' && !W.arena && W.star !== s.id && !!s.army.orders;
+// what Command Mode's fire orders measure by (mind/orders.js orderedTarget): a lane watched is this many metres either side of its line; outside it a watcher answers only
+// one nearer than `near`; a focus on a spot takes the enemy within `spot` of it; on my aim takes the enemy within acos(aimCos) of the leader's line of sight;
+// suppressing fire shoots again this much sooner; crouched, a push has this much of its power
+export const CMD_FIRE = { lane: 10, near: 18, spot: 15, aimCos: 0.97, suppress: 0.45, crouchPush: 0.55 };
+// the half of its squad a soldier is in once the squad is split (Command Mode's fragments): the first half of the squad's list is A (0), the rest B (1)
+export const halfOf = s => { const m = s.army.toons[s.toon]; return m.indexOf(s) < Math.ceil(m.length / 2) ? 0 : 1; };
+// the order this soldier is under: its squad's, or its half's while the squad is split. Null for a soldier no player commands
+export const orderOf = s => { if (!underOrders(s)) return null; const o = s.army.orders[s.toon]; return o && o.halves ? o.halves[halfOf(s)] : o; };
 // the room against the 120 m one these ranges were tuned in. A gun does not reach further in a bigger room: what scales is how far a commander and its toons look and travel
 export const roomK = () => H / 60;
 // why a soldier does what it does: one short code, kept beside its goal for whoever looks in (src/lab/). No rule reads it, so it changes nothing and is in no hash. what: 'why' (its goal), 'aimWhy' (its target)
