@@ -1330,7 +1330,7 @@ function poseHands(s, now, dt, legs, sw, limp = false, qd = s.q) {
     _qi.copy(qd).invert(); if (s.swing.at) _ln.copy(s.swing.at).sub(s.pos); else { nearestSurface(s.pos, _ln, R); _ln.negate(); } _ln.normalize().applyQuaternion(_qi); _tl.copy(SHOULDER[0]).addScaledVector(_ln, 0.6); gL = 1; r.on = true; r.into.copy(_ln);
   } else if (sw.twin) { /* a sword in the hand: it does not reach for the room, or hold the ground it stands on */ }
   else if (s.braceT >= 0 && !s.contact && !s.zombie) { // the brace draft (sim/brace.js): the second hand comes to the weapon and both close on it; a rifle held out in front, a blade's hilt held in both
-    if (s.hand === 'blade') { _tl.set(-0.1, 0.3, 0.5); _tr.set(0.07, 0.31, 0.49); } else { _tr.set(0.1, 0.38, 0.5); _tl.set(s.hand === 'm24' ? 0.04 : 0.02, 0.35, s.hand === 'm24' ? 0.92 : 0.74); }
+    if (s.hand === 'blade') { _tl.set(-0.1, 0.3, 0.5); _tr.set(0.07, 0.31, 0.49); } else { /* a rifle or gun: both hands keep their rest places on it (REST_GUN, REST_SUPPORT), closed */ } // (the left hand's place is inside an arm's length of its shoulder: ARM.upper + ARM.fore, 0.61 m)
     gL = gR = 1;
   }
   else if (!s.contact && s.wantGrab) { _tl.set(-0.62, 0.62, 0.12); _tr.set(0.62, 0.62, 0.12); gL = 0; if (s.hand !== 'gun' && s.hand !== 'm24' && s.hand !== 'grenade') gR = 0; } // arms out, reaching, hands wide open
