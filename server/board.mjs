@@ -7,10 +7,30 @@ import { applyChange, emptyBoard, isVoice, BOARD } from '../src/net/board.js';
 const VOICE_KEEP_MS = 3600e3, VOICE_SWEEP_MS = 3600e3; // a recording nobody has attached to a note or an answer is kept this long (a page records, then sends the note), then swept, at most this often
 const HISTORY_MB = 10; // past this the old history is kept once (history.old.jsonl) and a new one begun
 const isBoard = b => b && Number.isInteger(b.v) && Array.isArray(b.notes) && Array.isArray(b.away) && (b.lanes == null || Array.isArray(b.lanes));
+// One process owns a folder: board.lock holds its pid. A second process refuses the folder at start, since two would each write board.json from its own copy in memory and spoil what the other kept.
+// A lock whose process is gone (a crash, a kill) is taken over; one of this very process is its own.
+const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+function lockFolder(dir) {
+  const lock = path.join(dir, 'board.lock');
+  for (let tries = 0; tries < 3; tries++) {
+    try { fs.writeFileSync(lock, String(process.pid), { flag: 'wx' }); break; } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+      const pid = parseInt(fs.readFileSync(lock, 'utf8'), 10);
+      if (pid === process.pid) break;
+      if (Number.isInteger(pid) && pid > 0 && alive(pid)) throw new Error(`another server (process ${pid}) already keeps the board in ${dir}. Two would spoil each other's board. Stop it first, or give this one its own folder (if no such server runs, delete ${lock})`);
+      try { fs.unlinkSync(lock); } catch { }
+      if (tries === 2) throw new Error(`the board folder ${dir} is locked (${lock}) and the lock cannot be taken over`);
+    }
+  }
+  let held = true;
+  const release = () => { if (!held) return; held = false; try { if (parseInt(fs.readFileSync(lock, 'utf8'), 10) === process.pid) fs.unlinkSync(lock); } catch { } };
+  process.once('exit', release);
+  return release;
+}
 export function createBoard(dir) {
-  fs.mkdirSync(dir, { recursive: true }); const file = path.join(dir, 'board.json'), log = path.join(dir, 'history.jsonl'), fsp = fs.promises;
+  fs.mkdirSync(dir, { recursive: true }); const release = lockFolder(dir); const file = path.join(dir, 'board.json'), log = path.join(dir, 'history.jsonl'), fsp = fs.promises;
   // a file that cannot be read is never written over: the server says there is no board, and whoever hosts it looks
-  let board = emptyBoard(); if (fs.existsSync(file)) { board = JSON.parse(fs.readFileSync(file, 'utf8')); if (!isBoard(board)) throw new Error('board.json is not a board'); board.lanes ||= []; } // (a board from before 0.48.0 has no lanes)
+  let board = emptyBoard(); try { if (fs.existsSync(file)) { board = JSON.parse(fs.readFileSync(file, 'utf8')); if (!isBoard(board)) throw new Error('board.json is not a board'); board.lanes ||= []; } } catch (e) { release(); throw e; } // (a board from before 0.48.0 has no lanes)
   let queue = Promise.resolve();
   async function write(next, entry) {
     await fsp.writeFile(file + '.new', JSON.stringify(next)); await fsp.rename(file + '.new', file);
@@ -36,7 +56,7 @@ export function createBoard(dir) {
     queue = run.catch(() => { }); return run;
   }
   setInterval(() => { sweepVoices().catch(() => { }); }, VOICE_SWEEP_MS).unref();
-  return { shown, picFile, voiceFile, keepVoice, sweepVoices,
+  return { shown, picFile, voiceFile, keepVoice, sweepVoices, release,
     // one change at a time, and nobody is told it is there before it is on the disk
     change(c) { const run = queue.then(async () => { if (c.voice && !voiceFile(c.voice)) return { ok: false, why: 'gone', ...shown() }; const next = structuredClone(board), at = new Date().toISOString(), was = [...board.notes, ...board.away].find(n => n.id === c.id), r = applyChange(next, c, { id: randomBytes(4).toString('hex'), at }); if (!r.ok) return { ...r, ...shown() };
       await write(next, { at, ...c, id: r.id, ...(was ? { was } : {}) }); board = next; return { ...r, ...shown() }; }); queue = run.catch(() => { }); return run; } };
