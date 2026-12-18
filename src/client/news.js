@@ -7,6 +7,9 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.66.1', date: '2026-12-19', items: [
+    'A note on the Board closes when you press outside it, and keeps what you changed: the Keep button is gone. Put away is a drawn cross, and Say it and Answer are one matching pair with their own pictures.',
+  ] },
   { v: '0.66.0', date: '2026-12-19', items: [
     'Every switch on the Sandbox strip now explains itself with a short moving drawing of what it changes, under it while the pointer is on it and for a moment after you turn it on; the keys for roll, upright and the map\'s reach show theirs when pressed. No sentences.',
     'When the wheel press becomes the rope, the watch\'s key pulses and any free key you press takes it; press nothing and it stays where it was put.',
