@@ -11,7 +11,7 @@ import { skipReason } from '../tools/load.mjs';
 import { parseNoise } from '../tools/load-noise.mjs';
 
 const TOOL = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'tools', 'load.mjs');
-const run = args => new Promise(res => execFile(process.execPath, [TOOL, ...args], { timeout: 150_000 }, (error, stdout, stderr) => res({ error, stdout, stderr })));
+const run = (args, env = {}) => new Promise(res => execFile(process.execPath, [TOOL, ...args], { timeout: 150_000, env: { ...process.env, ...env } }, (error, stdout, stderr) => res({ error, stdout, stderr })));
 
 test('which scenarios the rules of a battle allow', () => {
   assert.equal(skipReason(2, 8, 1), null); assert.equal(skipReason(16, 40, 8), null); assert.equal(skipReason(16, 80, 1), null);
@@ -61,4 +61,24 @@ test('a noisy scenario: the same scenario quiet and with the Board, Tell us, mom
 test('the live game\'s port is refused, by the server child itself', async () => {
   const r = await new Promise(res => execFile(process.execPath, [TOOL, '--child'], { env: { ...process.env, PORT: '8790' }, timeout: 20_000 }, (error, stdout, stderr) => res({ error, stderr })));
   assert.ok(r.error && r.error.code === 2, 'exit 2'); assert.match(r.stderr, /refusing port 8790/);
+});
+
+test('--url: which servers it measures, and never the live game\'s', async () => {
+  const { parseUrl } = await import('../tools/load.mjs'), env = { HOLDTHAT_STATUS_TOKEN: 'a'.repeat(24) };
+  const u = parseUrl('http://127.0.0.1:18790/', env); assert.deepEqual([u.host, u.port, u.base, u.token.length], ['127.0.0.1', 18790, 'http://127.0.0.1:18790', 24]);
+  assert.equal(parseUrl('http://front.test', env).port, 80);
+  for (const p of [8790, 5174, 5792]) assert.throws(() => parseUrl(`http://127.0.0.1:${p}/`, env), /refusing port/);
+  assert.throws(() => parseUrl('127.0.0.1:18790', env), /not an address/); assert.throws(() => parseUrl('https://127.0.0.1:18790', env), /http only/);
+  assert.throws(() => parseUrl('http://127.0.0.1:18790', {}), /HOLDTHAT_STATUS_TOKEN/); assert.throws(() => parseUrl('http://127.0.0.1:18790', { HOLDTHAT_STATUS_TOKEN: 'short' }), /HOLDTHAT_STATUS_TOKEN/);
+  const r = await run(['--url', 'http://127.0.0.1:8790', '--quick']); assert.ok(r.error); assert.match(r.stderr, /refusing port 8790/);
+  const n = await run(['--url', 'http://127.0.0.1:18790', '--quick', '--noise', 'light'], { HOLDTHAT_STATUS_TOKEN: 'a'.repeat(24) }); assert.ok(n.error); assert.match(n.stderr, /--seed-board/);
+});
+
+test('--seed-board writes a Board the server can start on, and names it', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'holdthat-loadtest-'));
+  try {
+    const r = await run(['--seed-board', path.join(dir, 'board')]); assert.ifError(r.error);
+    const s = JSON.parse(fs.readFileSync(path.join(dir, 'board', 'seeded.json'), 'utf8')); assert.ok(s.notes.length > 0 && s.pics.length > 0 && s.film.length > 0);
+    assert.ok(fs.existsSync(path.join(dir, 'board', 'board.json')) && fs.existsSync(path.join(dir, 'board', 'pics', s.film[0])));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
