@@ -1048,12 +1048,12 @@ function handleEvents() {
       case 'ball': { const s = e.by >= 0 ? world.soldiers[e.by] : null, C = WORDS.hud.comet, ours = e.side === mySide();
         if (e.what === 'taken') { Audio.chime(ours ? 0 : 4); if (s === mine) log(say(C.taken), 'gold'); }
         else if (e.what === 'thrown' && s) { s.fxThrow = performance.now(); sfx(Audio.slash, s.pos, 0.8); if (s === mine) P.throwT = s.fxThrow; }
-        else if (e.what === 'scored') { Audio.fanfare(!ours); frostBurst(V3(...e.at), 40); log(say(C.goal, { who: s ? (s === mine ? 'You' : label(s)) : null, n: e.points, a: world.score[mySide()], b: world.score[1 - mySide()] }), ours ? 'gold' : 'enemy'); }
+        else if (e.what === 'scored') { Audio.fanfare(!ours); frostBurst(V3(...e.at), 40); log(say(C.goal, { who: s ? label(s) : null, you: !!s && s === mine, n: e.points, a: world.score[mySide()], b: world.score[1 - mySide()] }), ours ? 'gold' : 'enemy'); }
         break; }
       case 'ballbump': { if (world.ball) sfx(Audio.bump, world.ball.pos, Math.min(0.6, e.speed / 10)); break; }
       case 'fly': { const C = WORDS.hud.comet;
         if (e.what === 'up') { Audio.chime(2); log(C.flyUp, ''); }
-        else if (e.what === 'caught') { const s = world.soldiers[e.by], ours = e.side === mySide(); Audio.chime(ours ? 3 : 4); frostBurst(V3(...e.at), 24); log(say(C.caught, { who: s ? (s === mine ? 'You' : label(s)) : null, n: e.points, a: world.score[mySide()], b: world.score[1 - mySide()] }), ours ? 'gold' : 'enemy'); }
+        else if (e.what === 'caught') { const s = world.soldiers[e.by], ours = e.side === mySide(); Audio.chime(ours ? 3 : 4); frostBurst(V3(...e.at), 24); log(say(C.caught, { who: s ? label(s) : null, you: !!s && s === mine, n: e.points, a: world.score[mySide()], b: world.score[1 - mySide()] }), ours ? 'gold' : 'enemy'); }
         break; }
       case 'flagbump': { const f = world.flags[e.side]; sfx(Audio.bump, f.pos, Math.min(0.8, e.speed / 8)); break; }
       case 'wave': {

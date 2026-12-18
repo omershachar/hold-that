@@ -307,14 +307,14 @@ export const WORDS = {
     // who your orders go to, and the keys that pick (a: n, a squad's number, or 0 for all of them)
     ordersTo: a => `Orders to ${a.n ? `squad ${a.n}` : 'all squads'} · ${key('squad1')}–${key('squad5')} pick · ${key('squadAll')} all`,
     flagTaken: { key: () => `Their flag · hold ${FIXED.blade} throws`, pad: () => `Their flag · hold ${padName('blade')} throws`, touch: 'Their flag · hold Flag throws' },
-    // Comet (MODES.comet): what the objective box says, the line when you take the comet, and the log's lines. a: us, them (points), to (the score that wins), who (a name, or 'you'), n (points)
+    // Comet (MODES.comet): what the objective box says, the line when you take the comet, and the log's lines. a: us, them (points), to (the score that wins), who (a name, or 'you'), you (it was you), n (points), a and b (the score, yours first)
     comet: {
       t: a => `Comet ${a.us ?? 0} – ${a.them ?? 0} · to ${a.to ?? 100}`,
       carry: a => a.who === 'you' ? 'You have the comet · throw it through their ring' : a.who ? `${a.ours ? 'Ours' : 'Theirs'}: ${a.who} has the comet` : a.wait ? 'The comet is back in the middle' : 'The comet is loose',
       fly: 'The firefly is out',
       taken: { key: () => `The comet · ${FIXED.fire} throws`, pad: () => `The comet · ${padName('fire')} throws`, touch: 'The comet · Fire throws' },
-      goal: a => `${a.who ?? 'Someone'} scores through a ring: ${a.n ?? 10}. ${a.a ?? 0} to ${a.b ?? 0}`,
-      caught: a => `${a.who ?? 'Someone'} caught the firefly: ${a.n ?? 30}. ${a.a ?? 0} to ${a.b ?? 0}`,
+      goal: a => `${a.you ? 'You score' : `${a.who ?? 'Someone'} scores`} through a ring: ${a.n ?? 10}. ${a.a ?? 0} to ${a.b ?? 0}`,
+      caught: a => `${a.you ? 'You' : a.who ?? 'Someone'} caught the firefly: ${a.n ?? 30}. ${a.a ?? 0} to ${a.b ?? 0}`,
       flyUp: 'The firefly is out. Touch it for thirty.',
       ball: 'The comet', rings: 'Their rings', ownRings: 'Our rings', firefly: 'The firefly',
       hand: 'Comet in hand', btn: 'Comet', btnSub: 'tap: throw', end: 'Goals', endFly: 'Points',

@@ -2177,11 +2177,11 @@ export function setComet(world, colors) {
 export function renderComet(world, own = null) {
   if (!world.ball) { cometGroup.visible = false; return; } cometGroup.visible = true;
   const b = world.ball, c = b.carrier, t = performance.now() / 1000;
-  if (b.state === 'carried' && c) { if (c === own) _cp.copy(c.pos).addScaledVector(c.aim, 1.1).addScaledVector(c.up, -0.35); else _cp.copy(c.pos).addScaledVector(c.up, 0.9); _cv.copy(c.vel); }
+  if (b.state === 'carried' && c) { if (c === own) _cp.copy(c.pos).addScaledVector(c.aim, 1.3).addScaledVector(c.up, -0.5); else _cp.copy(c.pos).addScaledVector(c.up, 0.9); _cv.copy(c.vel); }
   else { _cp.copy(b.pos); _cv.copy(b.vel); }
-  ballCore.position.copy(_cp); const k = b.state === 'wait' ? 0.75 + 0.25 * Math.sin(t * 8) : 1; ballCore.scale.setScalar(k);
+  ballCore.position.copy(_cp); const k = b.state === 'wait' ? 0.75 + 0.25 * Math.sin(t * 8) : b.state === 'carried' && c && c === own ? 0.4 : 1; ballCore.scale.setScalar(k); // (in your own hands it is small, low in the view: it must not hide what is ahead)
   // the tail: behind it along its speed, longer the faster it goes, and none at rest
-  const sp = Math.min(_cv.length(), 30); tail.forEach((m, i) => { m.visible = sp > 1.5; if (!m.visible) return; m.position.copy(_cp).addScaledVector(_cv, -(i + 1) * 0.022); m.scale.setScalar((1 - i / tail.length) * 0.9 * k); });
+  const sp = Math.min(_cv.length(), 30); tail.forEach((m, i) => { m.visible = sp > 1.5 && !(c && c === own); if (!m.visible) return; m.position.copy(_cp).addScaledVector(_cv, -(i + 1) * 0.022); m.scale.setScalar((1 - i / tail.length) * 0.9 * k); });
   const f = world.fly, up = !!f && f.state === 'live'; flyCore.visible = flyHalo.visible = up;
   if (up) { flyCore.position.copy(f.pos); flyHalo.position.copy(f.pos); const p = 1 + 0.35 * Math.sin(t * 17); flyCore.scale.setScalar(p); flyHalo.scale.setScalar(0.8 + 0.4 * Math.sin(t * 9)); }
 }
