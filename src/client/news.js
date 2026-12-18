@@ -8,6 +8,7 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
   { v: '0.0.1-health', date: '2026-12-18', items: [
+    'After a ghost runs time back, the counts on the end screen forget what was undone, like the feed does.',
     'The host\'s status page now shows how the server is doing: how long a room takes to step, how big its snapshots are, and how often it ran late.',
   ] },
   { v: '0.61.1', date: '2026-12-18', items: [
