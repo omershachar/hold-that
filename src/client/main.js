@@ -1428,7 +1428,7 @@ canvas.addEventListener('mousedown', e => {
   if (state.mode === 'intro') { skipIntro(); return; }
   if (state.watching) { if (state.mode === 'play' && performance.now() - V.touchT > 700) { mouseDown = true; lastMX = e.clientX; lastMY = e.clientY; V.press = { x: e.clientX, y: e.clientY, far: false }; } return; } // a tap's made-up mouse events are not a second click
   if (state.mode !== 'play' || state.paused || TP.open) return;
-  if (!document.pointerLockElement && !P.dragLook && !isTouch) {
+  if (!document.pointerLockElement && !isTouch) { // (asked again on every press, also while dragging to look: a browser refuses the mouse for a moment after Esc, and one refusal used to leave the whole visit on drag to look)
     try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { P.dragLook = true; $('lockhint').textContent = 'Drag to look · click to fire'; }); } catch (err) { P.dragLook = true; }
   }
   if (wrist.free && e.button === 0) { wrist.press(); return; } // a note taken with both hands free: the click sends it
