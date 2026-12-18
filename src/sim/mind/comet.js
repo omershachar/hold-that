@@ -91,16 +91,16 @@ function openLine(s, p) {
 function threat(s) { let best = null, bd = K.pass; for (const e of W.soldiers) { if (e.army.side === s.army.side || !isActive(e) || e.fr.arms) continue; const d = e.pos.distanceTo(s.pos); if (d < bd) { bd = d; best = e; } } return best; }
 // a throw is good from here at ring r: inside `most` m, in front of it and inside the cone, with it in sight
 function canScore(s, r, most) { const off = _a.subVectors(s.pos, r.c), dist = off.length(), ahead = off.dot(r.n); return dist < most && ahead > 2.5 && ahead > dist * K.cone && los(s.pos, r.c); }
-const toss = (s, p, why) => { s.ai.ballThrow = shaky(s, throwDir(s, p, V3())); because(s, why); return { goal: s.pos.clone(), arrive: 99 }; };
+const toss = (s, p) => { s.ai.ballThrow = shaky(s, throwDir(s, p, V3())); return { goal: s.pos.clone(), arrive: 99 }; };
 
 export function cometGoal(s) {
   const b = W.ball, a = s.ai, side = s.army.side, was = a.job; a.cmd.tuck = true; a.quarry = null; a.pushSpeed = 0; a.job = null;
   // the comet in hand: to their ring, and through it; with someone on it, a pass to a free teammate further up, or a long shot
   if (b.carrier === s) {
     const r = targetRing(s), f = frontOf(r);
-    if (canScore(s, r, K.throwIn)) return toss(s, r.c, 'comet-throw');
-    if (threat(s)) { const m = passTo(s, r); if (m) return toss(s, _b.copy(m.pos).addScaledVector(m.vel, m.pos.distanceTo(s.pos) / B.throwSpeed), 'comet-pass');
-      for (const o of W.rings) if (o.side !== side && canScore(s, o, K.shot)) return toss(s, o.c, 'comet-throw'); }
+    if (canScore(s, r, K.throwIn)) { because(s, 'comet-throw'); return toss(s, r.c); }
+    if (threat(s)) { const m = passTo(s, r); if (m) { because(s, 'comet-pass'); return toss(s, _b.copy(m.pos).addScaledVector(m.vel, m.pos.distanceTo(s.pos) / B.throwSpeed)); }
+      for (const o of W.rings) if (o.side !== side && canScore(s, o, K.shot)) { because(s, 'comet-throw'); return toss(s, o.c); } }
     because(s, 'comet-carry'); return { goal: f, arrive: 1 };
   }
   const guard = s.idx % 4 === 3;
