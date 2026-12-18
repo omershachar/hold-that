@@ -156,10 +156,10 @@ body:not(.rollkeys) .roll-only{display:none!important}
 #board .bd-note{position:absolute;box-sizing:border-box;overflow:hidden;padding:9px 10px 7px;text-align:left;display:flex;flex-direction:column;gap:5px;background:var(--hue,#bfe7f5);color:var(--ink);border:2px solid var(--ink);box-shadow:3px 4px 0 rgba(0,0,0,.45);cursor:grab;touch-action:none;user-select:none}
 #board .bd-note span{font-size:15px/* off-scale: 15px, a note is read from a distance */;line-height:1.25;font-weight:600;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
 #board .bd-note small{flex:none;font-size:var(--fs-small);opacity:.72;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#board .bd-note:focus-visible{outline:3px solid var(--freeze);outline-offset:2px}#board .bd-note.held{cursor:grabbing;z-index:999!important;box-shadow:8px 12px 0 rgba(0,0,0,.4);pointer-events:none}
-#boardForm{position:absolute;z-index:3;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,calc(100% - 24px));max-height:calc(100% - 16px);overflow-y:auto;display:grid;gap:var(--sp-3);padding:var(--sp-4);background:var(--plate-bar);border:1px solid var(--edge);box-shadow:0 20px 60px rgba(0,0,0,.6)}#boardForm[hidden]{display:none}
-#boardSays{list-style:none;margin:0 0 var(--sp-2);padding:0;max-height:min(30vh,220px);overflow-y:auto;display:flex;flex-direction:column;gap:6px;font-size:var(--fs-body)}#boardSays li{overflow-wrap:anywhere}#boardSays b{padding:1px 6px;background:var(--hue,#bfe7f5);color:var(--ink)}#boardSays:empty{display:none}
-#boardForm .bd-say{display:flex;gap:var(--sp-2);margin-bottom:var(--sp-3)}#boardForm .bd-say .field{flex:1;min-width:0;font-size:16px/* off-scale: 16px, or a phone zooms in on it */}
-#boardForm textarea{width:100%;resize:none;font-size:16px/* off-scale: 16px, or a phone zooms in on it */}#boardForm .bd-do{display:flex;flex-wrap:wrap;gap:var(--sp-2)}#boardForm #boardAway{margin-left:auto}
+#boardForm{position:absolute;z-index:3;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,calc(100% - 24px));max-height:calc(100% - 16px);overflow-y:auto;display:grid;gap:10px;--ctl:36px;padding:var(--sp-4);background:var(--plate-bar);border:1px solid var(--edge);box-shadow:0 20px 60px rgba(0,0,0,.6)}#boardForm[hidden]{display:none}
+#boardSays{list-style:none;margin:0 0 10px;padding:0;max-height:min(30vh,220px);overflow-y:auto;display:flex;flex-direction:column;gap:6px;font-size:var(--fs-body)}#boardSays li{overflow-wrap:anywhere}#boardSays b{padding:1px 6px;background:var(--hue,#bfe7f5);color:var(--ink)}#boardSays:empty{display:none}
+#boardForm .bd-say{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}#boardForm .bd-say .field{flex:1 1 120px;min-width:0;height:var(--ctl);box-sizing:border-box;font-size:16px/* off-scale: 16px, or a phone zooms in on it */}
+#boardForm textarea{width:100%;resize:none;font-size:16px/* off-scale: 16px, or a phone zooms in on it */}
 /* voice on the Board: a round-ended glass button to say it, one to hear it. Every target 44 px or more */
 .bd-play,.bd-mic,.bd-recdrop,.bd-recsend{box-sizing:border-box;min-height:44px;min-width:44px;border-radius:22px;border:1px solid rgba(255,255,255,.28);background:rgba(20,30,40,.55);-webkit-backdrop-filter:blur(12px) saturate(1.4);backdrop-filter:blur(12px) saturate(1.4);color:inherit;font:inherit;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 16px;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform .12s,background .15s}
 .bd-play:active,.bd-mic:active,.bd-recdrop:active,.bd-recsend:active{transform:scale(.95)}.bd-play:focus-visible,.bd-mic:focus-visible,.bd-recdrop:focus-visible,.bd-recsend:focus-visible{outline:3px solid var(--freeze);outline-offset:2px}
@@ -173,7 +173,7 @@ body:not(.rollkeys) .roll-only{display:none!important}
 @keyframes bd-rec{50%{box-shadow:0 0 0 7px rgba(224,58,52,.25)}}@media (prefers-reduced-motion:reduce){.bd-mic.live{animation:none}}
 .bd-recchip{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}.bd-recsend{background:rgba(43,110,160,.85);color:#fff}
 .bd-recmsg{flex-basis:100%;margin:0;font-size:var(--fs-small);color:var(--dim)}.bd-recmsg[hidden]{display:none}
-#boardVoice{display:flex}#boardVoice[hidden]{display:none}#boardSays .bd-play{margin-left:6px}#boardSayRec{margin:calc(-1 * var(--sp-2)) 0 var(--sp-3)}#boardForm .bd-say{margin-bottom:var(--sp-3)}
+#boardVoice{display:flex}#boardVoice[hidden]{display:none}#boardSays .bd-play{margin-left:6px}
 /* a phone on its side: smaller notes, one row above them */
 @media (max-height:500px){#board h2{font-size:var(--fs-d5)}#boardForm textarea{height:64px}}
 /* a phone upright: three lists, one under another, and the page scrolls */
@@ -1605,3 +1605,16 @@ body.tl-b #hint{display:none}
 .tlooks button[aria-checked="true"]{border-color:var(--freeze);background:rgba(127,214,242,.18)}
 .tlooks svg{width:64px;height:36px;fill:#cfd8de;stroke:none}
 .tlooks svg .ph{fill:none;stroke:#7e8c96;stroke-width:1.2}.tlooks svg .st{fill:none;stroke:#cfd8de;stroke-width:1.2}.tlooks svg .st.ghost{stroke-dasharray:2 2}.tlooks svg .ring{fill:none;stroke:#cfd8de;stroke-width:1}.tlooks svg .line{stroke:#cfd8de;stroke-width:1.5;stroke-linecap:round;opacity:.6}
+
+/* the note form: the note (picture and words) on top, the talk under it, one footer row "where it goes ... Cancel Keep"; one control height (--ctl) and one gap scale (4, 8, 10) */
+#boardForm .bd-bar{display:flex;justify-content:flex-end;margin:-6px 0 -4px}#boardForm .bd-bar:has(#boardAway[hidden]){display:none}
+#boardForm .bd-away{min-height:24px;padding:0 4px;background:none;border:0;font-family:var(--mono);font-size:var(--fs-small);color:var(--dim);text-decoration:underline;text-underline-offset:3px}#boardForm .bd-away:hover{color:#ff8a8a}#boardForm .bd-away[hidden]{display:none}
+#boardForm .bd-head{display:grid;gap:10px}#boardForm .bd-write{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--sp-2)}#boardForm .bd-write textarea{flex:1 1 220px;width:auto;min-width:0;box-sizing:border-box}#boardRec[hidden]{display:none}
+#boardForm :is(.bd-mic,.bd-recdrop,.bd-recsend,.bd-head .bd-play,.bd-say .bd-play){min-height:var(--ctl);height:var(--ctl);min-width:var(--ctl);padding:0 14px;border-radius:calc(var(--ctl) / 2);font-size:var(--fs-note)}
+#boardForm .bd-say .btn{margin-left:auto;height:var(--ctl);box-sizing:border-box;padding:0 16px;font-size:var(--fs-body);line-height:1}
+#boardSayRec,#boardSayRec .bd-rec,#boardSayRec .bd-recchip{display:contents}#boardSayRec .bd-recmsg{order:9}
+#boardForm .bd-foot{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) 10px}
+#boardForm #boardWhere{display:flex;flex-wrap:wrap;flex:1 1 auto;min-width:0;border:0;gap:var(--sp-1)}#boardForm #boardWhere button{height:var(--ctl);box-sizing:border-box;padding:0 12px;border:1px solid var(--line)}
+#boardForm .bd-do{display:flex;gap:10px;margin-left:auto}
+#boardForm .bd-do .btn{height:var(--ctl);box-sizing:border-box;padding:0 14px;font-family:var(--mono);font-size:var(--fs-small);font-weight:400;letter-spacing:var(--ls-4);background:transparent;border:1px solid var(--line);box-shadow:none;color:#8a97a1}#boardForm .bd-do .btn[type=submit]{color:#ced4d8;border-color:var(--dim)}#boardForm .bd-do .btn:hover{border-color:var(--dim);background:transparent}
+@media (max-width:700px){#boardForm{--ctl:44px}#boardForm .bd-away{min-height:44px;padding:0 8px}#boardForm .bd-bar{margin:-14px -4px -8px}#boardForm #boardWhere{flex-basis:100%}#boardForm .bd-do{flex:1 1 100%;margin-left:0}#boardForm .bd-do .btn{flex:1}#boardForm .bd-say .field{flex-basis:100%}}
