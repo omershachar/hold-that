@@ -70,7 +70,7 @@ import { placeCrates } from './cratedraw.js';
 import { armsState } from './cratepick.js';
 import { roundsOf } from '../sim/index.js';
 import { labAsks, makeJump } from './jumpin.js';
-import { BACK, makeTale, tell, startBack, runBack, endBack } from './timeback.js';
+import { BACK, makeTale, tell, startBack, runBack, endBack, stillTrue } from './timeback.js';
 import { makeGhost, leave as ghostLeave, fly as ghostFly, pick as ghostPick, take as ghostTake, handAt, letGo as ghostLetGo, reel as ghostReel, turnTime, TIMES, NORMAL, MIND } from './ghost.js';
 import { crateAt, hasCrates, looseNear, canPick, LOOSE, kitOf, magNear } from '../sim/index.js';
 import { flagSwing, renderLoose, addTake, magLeft, vmTakeAt, render as drawFrame, canvas as glCanvas, startGuns } from './render.js';
@@ -1741,9 +1741,9 @@ function padMenu(b, hit, dt) {
 
 /* ================= HUD ================= */
 const feed = $('feed');
-function log(text, cls = '') { const d = document.createElement('div'); d.textContent = gs(text); d.className = cls; feed.appendChild(d); while (feed.children.length > 3) feed.firstChild.remove(); setTimeout(() => d.classList.add('fade'), 5000); setTimeout(() => d.remove(), 5800); }
+function log(text, cls = '') { const d = document.createElement('div'); d.textContent = gs(text); d.className = cls; d.tick = world.tick; feed.appendChild(d); while (feed.children.length > 3) feed.firstChild.remove(); setTimeout(() => d.classList.add('fade'), 5000); setTimeout(() => d.remove(), 5800); }
 // the kill feed, top right: the last four, each fading after five seconds
-function killLog(text, cls = '') { const kf = $('killfeed'); const d = document.createElement('div'); d.textContent = gs(text); d.className = cls; kf.appendChild(d); while (kf.children.length > 4) kf.firstChild.remove(); setTimeout(() => d.classList.add('fade'), 5000); setTimeout(() => d.remove(), 5600); }
+function killLog(text, cls = '') { const kf = $('killfeed'); const d = document.createElement('div'); d.textContent = gs(text); d.className = cls; d.tick = world.tick; kf.appendChild(d); while (kf.children.length > 4) kf.firstChild.remove(); setTimeout(() => d.classList.add('fade'), 5000); setTimeout(() => d.remove(), 5600); }
 /* the callouts (juice.js decides which a tick earns): one big word high over the crosshair for about 1.2 s, the newest over the last. Motion off, it appears and goes with no movement;
    a setting turns them off */
 const CALLOUTS = createCallouts(), OUTS = createOutCauses(); let calloutT = 0, rageN = 0; // OUTS: why each Out of the last batch happened, for the feed's line
@@ -2525,7 +2525,8 @@ function backKey(d) { const B = PAST.B; if (PAST.how) return; if (d < 0) { B.rat
 function backFrame(dt) {
   const B = PAST.B; if (state.paused) return; if (!PAST.how) { runBack(B, Math.min(dt, 0.1)); return; } const r = endBack(B); if (r === null) return;
   const how = PAST.how; PAST.B = PAST.how = null; if (!r) { world = PAST.real; PAST.real = null; flashStatus(WORDS.hud.ghost.noBack); return; }
-  PAST.real = null; world = r.world; if (JUMP) JUMP.tale = r.tale; else PAST.tale = r.tale; recordBack(LK.rec, r.tick); acc = 0; beams.length = 0; OPS.length = 0; GH.hold = null; dressAll(); renderToons(); Audio.chime(2); const p = me(), s = p.soldier;
+  PAST.real = null; world = r.world; for (const box of [feed, $('killfeed')]) { const all = [...box.children], keep = stillTrue(all, r.tick); for (const d of all) if (!keep.includes(d)) d.remove(); } // (the lines of what was undone go)
+  if (JUMP) JUMP.tale = r.tale; else PAST.tale = r.tale; recordBack(LK.rec, r.tick); acc = 0; beams.length = 0; OPS.length = 0; GH.hold = null; dressAll(); renderToons(); Audio.chime(2); const p = me(), s = p.soldier;
   if (p.ghost) { const stop = how === 'stop'; if (stop !== !!world.still) OPS.push({ op: 'still', on: stop }); GH.time = stop ? 0 : NORMAL; GH.was = NORMAL; return; }
   // before he left his body, perhaps before he was hit: he is in it
   ghostOff(); onTakeover(s); if (isActive(s)) { quatFromUpFwdCam(P.bodyQ, s.up, s.aim); if (JUMP) JUMP.still(); else PAST.wait = true; }
