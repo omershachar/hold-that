@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { applyChange, cleanChange, emptyBoard, openPlace, layOut, AREAS, BOARD, CLOTH } from '../src/net/board.js';
+import { applyChange, cleanChange, emptyBoard, openPlace, layOut, voiceKind, voiceSecs, AREAS, BOARD, CLOTH } from '../src/net/board.js';
 import { createGameServer } from '../server/app.mjs';
 
 const at = '2026-12-17T20:00:00.000Z', add = (b, text, area = 'todo', id = 'n' + String(b.v).padStart(4, '0')) => { const r = applyChange(b, cleanChange({ op: 'add', text, area, by: 'Noa' }), { id, at }); return r.ok ? b.notes.find(n => n.id === r.id) : r; };
@@ -101,4 +101,40 @@ test('a page from before the added columns is never sent one, nor a note in one,
   assert.deepEqual(four.notes.map(n => n.text), ['far down', 'a draft']); assert.deepEqual(now.notes.map(n => [n.text, n.y]), [['in ideas', 0], ['far down', 4], ['a draft', 0]]); assert.deepEqual(now.lanes.map(x => x.name), ['Ideas']);
   await h.app.close(); const again = await host({ dir: h.dir }); after(() => again.app.close()); assert.deepEqual((await again.get('?a=5')).lanes.map(x => [x.id, x.name]), [[l.id, 'Ideas']]);
   assert.equal((await again.post({ op: 'unlane', id: l.id })).code, 409, 'not while a note is in it');
+});
+
+// voice notes (0.51.0): an upload from the open internet, held to its limits on the server
+const WEBM = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(2000, 7)]), OGG = Buffer.concat([Buffer.from('OggS'), Buffer.alloc(500, 1)]), M4A = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypM4A '), Buffer.alloc(500, 2)]);
+test('a recording is known by its first bytes and by what it was called; nothing else is taken', () => {
+  assert.equal(voiceKind(WEBM, 'audio/webm;codecs=opus'), 'webm'); assert.equal(voiceKind(OGG, 'audio/ogg'), 'ogg'); assert.equal(voiceKind(M4A, 'audio/mp4'), 'm4a');
+  assert.equal(voiceKind(WEBM, 'audio/ogg'), null, 'called one thing, is another'); assert.equal(voiceKind(Buffer.from('<script>alert(1)</script>'), 'audio/webm'), null); assert.equal(voiceKind(WEBM, 'text/html'), null);
+  assert.equal(voiceKind(Buffer.concat([WEBM, Buffer.alloc(BOARD.voiceBytes)]), 'audio/webm'), null, 'too big'); assert.equal(voiceKind(Buffer.alloc(4), 'audio/webm'), null);
+  assert.equal(voiceSecs(0), 0); assert.equal(voiceSecs(61), 0); assert.equal(voiceSecs('x'), 0); assert.equal(voiceSecs(12.4), 12);
+});
+test('a note or an answer can be said aloud: a voice alone is enough, a name the server did not make is dropped', () => {
+  const good = 'v0123456789abcdef.webm', c = cleanChange({ op: 'add', text: '', area: 'todo', voice: good, secs: 9, by: 'Noa' }); assert.deepEqual([c.voice, c.secs, c.text], [good, 9, '']);
+  assert.equal(cleanChange({ op: 'add', text: '', area: 'todo', voice: '../../etc/passwd', secs: 9 }), null); assert.equal(cleanChange({ op: 'add', text: '', area: 'todo', voice: 'v0123456789abcdef.exe' }), null);
+  assert.equal(cleanChange({ op: 'add', text: 'hi', area: 'todo', voice: 'x.webm' }).voice, undefined); assert.equal(cleanChange({ op: 'add', text: 'hi', area: 'todo', voice: good, secs: 900 }).secs, 1);
+  const b = emptyBoard(), r = applyChange(b, c, { id: 'n0001', at }); assert.ok(r.ok); assert.equal(b.notes[0].voice, good); assert.equal(b.notes[0].secs, 9);
+  const s = cleanChange({ op: 'say', id: 'n0001', text: '', voice: good, secs: 4, by: 'Dan' }); assert.ok(applyChange(b, s, { id: 'q', at }).ok); assert.deepEqual(b.notes[0].says[0], { text: '', by: 'Dan', at, voice: good, secs: 4 });
+  assert.equal(cleanChange({ op: 'say', id: 'n0001', text: ' ' }), null);
+});
+test('the server takes recordings only within its limits, names them itself, serves them by GET, HEAD and Range, and writes them in the history', async () => {
+  const h = await host({ voicesMax: 6 }); after(() => { h.app.close(); fs.rmSync(h.dir, { recursive: true, force: true }); });
+  const up = (body, type = 'audio/webm', q = '?s=5') => fetch(h.url + '/voice' + q, { method: 'POST', headers: { 'content-type': type }, body }).then(async r => ({ code: r.status, ...(await r.json().catch(() => ({}))) }));
+  assert.equal((await up(WEBM, 'text/html')).code, 415); assert.equal((await up(WEBM, 'application/json')).code, 415); assert.equal((await up(WEBM, 'audio/webm', '')).code, 400, 'no length'); assert.equal((await up(WEBM, 'audio/webm', '?s=61')).code, 400, 'too long');
+  assert.equal((await up(Buffer.concat([WEBM, Buffer.alloc(BOARD.voiceBytes)]))).code, 413, 'too big'); assert.equal((await up(Buffer.from('not audio at all, no')) ).code, 400, 'bytes that are not a recording'); assert.equal((await up(OGG, 'audio/webm')).code, 400);
+  assert.equal((await fetch(h.url + '/voice')).status, 404, 'no listing'); assert.equal(fs.existsSync(path.join(h.dir, 'voice')) ? fs.readdirSync(path.join(h.dir, 'voice')).length : 0, 0, 'nothing refused was kept');
+  const a = await up(WEBM, 'audio/webm;codecs=opus'); assert.equal(a.code, 201); assert.match(a.voice, /^v[a-f0-9]{16}\.webm$/); assert.equal(a.secs, 5);
+  for (const method of ['GET', 'HEAD']) { const r = await fetch(`${h.url}/voice/${a.voice}`, { method }); assert.equal(r.status, 200, method); assert.equal(r.headers.get('content-type'), 'audio/webm'); assert.equal(+r.headers.get('content-length'), WEBM.length); assert.equal(r.headers.get('x-content-type-options'), 'nosniff'); }
+  const part = await fetch(`${h.url}/voice/${a.voice}`, { headers: { range: 'bytes=0-9' } }); assert.equal(part.status, 206); assert.equal((await part.arrayBuffer()).byteLength, 10); assert.equal(part.headers.get('content-range'), `bytes 0-9/${WEBM.length}`);
+  assert.equal((await fetch(`${h.url}/voice/${a.voice}`, { headers: { range: 'bytes=99999-' } })).status, 416); assert.equal((await fetch(`${h.url}/voice/..%2Fboard.json`)).status, 404); assert.equal((await fetch(`${h.url}/voice/v0000000000000000.webm`)).status, 404);
+  assert.equal((await h.post({ op: 'add', text: '', area: 'todo', voice: 'v0000000000000000.webm', secs: 3 })).code, 404, 'a note cannot name a recording that is not there');
+  const n = await h.post({ op: 'add', text: '', area: 'todo', voice: a.voice, secs: 5, by: 'Noa' }); assert.equal(n.code, 200); assert.equal((await h.get('?a=5')).notes[0].voice, a.voice);
+  const b = await up(M4A, 'audio/mp4'); assert.equal(b.code, 201); assert.match(b.voice, /\.m4a$/); assert.notEqual(a.voice, (await up(OGG, 'audio/ogg')).voice); assert.equal((await up(WEBM)).code, 429, 'an address may send only so many in ten minutes');
+  const log = fs.readFileSync(path.join(h.dir, 'history.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l)); assert.ok(log.some(l => l.op === 'voice-upload' && l.voice === a.voice && l.bytes === WEBM.length)); assert.ok(log.some(l => l.op === 'add' && l.voice === a.voice));
+});
+test('a board picture answers HEAD as it answers GET', async () => {
+  const h = await host(); after(() => { h.app.close(); fs.rmSync(h.dir, { recursive: true, force: true }); }); fs.mkdirSync(path.join(h.dir, 'pics')); fs.writeFileSync(path.join(h.dir, 'pics', 'a.png'), Buffer.alloc(100, 1));
+  for (const method of ['GET', 'HEAD']) { const r = await fetch(h.url + '/pic/a.png', { method }); assert.equal(r.status, 200, method); assert.equal(+r.headers.get('content-length'), 100); } assert.equal((await fetch(h.url + '/pic/b.png', { method: 'HEAD' })).status, 404);
 });
