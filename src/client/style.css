@@ -377,6 +377,7 @@ body.touch #title .menu-item,body.touch #title .play-sub .pick{min-height:40px;m
 #modes .mpic .trail{stroke:var(--dim);stroke-width:1.6;stroke-linecap:round;fill:none}
 #modes .mpic .box{fill:rgba(200,67,31,.14);stroke:#e8552d;stroke-width:2}
 #modes .mpic .pole{stroke:var(--text);stroke-width:1.6;fill:none}#modes .mpic .flag{fill:#e8552d}
+#modes .mpic .ring{stroke:#e8552d;stroke-width:1.8;fill:none}#modes .mpic .comet{fill:#ffd27a}#modes .mpic .fly{fill:#b8ff8a}
 #modes .mpic .wallp{fill:#3b4650}#modes .mpic .vent{fill:#000;stroke:var(--horde);stroke-width:1}
 #modes .mpic .ship{fill:#566370;stroke:#8fa0ad;stroke-width:1}#modes .mpic .cargo{fill:var(--gold)}#modes .mpic .bridge{fill:#dde4e8}#modes .mpic .mg{fill:var(--warn)}#modes .mpic .mgx{stroke:var(--warn);stroke-width:1.2;fill:none}
 /* a room's picture: its plan from above, the stars this fight puts in it, our gate left and theirs right */
