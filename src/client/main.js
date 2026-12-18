@@ -20,14 +20,14 @@ import * as SIM_C from '../sim/index.js'; // (the rules' constants, for the debu
 import { bladePose, bladePoseAt, swordOf, hitR, GAME_MIND } from '../sim/index.js';
 import { SET, store, saveSettings, resetSettings } from './settings.js';
 import { myPick, picksFor, armToSend, kitLine } from './arms.js';
-import { roomPlan, roomFacts, planSvg, armsCard, weaponIcon, ROOM_IDS, ARMS_IDS } from './chooser.js';
-import { MODE_IDS, cleanPick, modeFacts, startPlan, swordDuel, sizes, modePic, teamPic, stepTeam, fightTeams, TEAM_MIN, TEAM_MAX, BODY_FIGHTS, bodyStays, bodiesRow, bodiesNormal, botRespawnOf, nadesRow, grenadesOpt, minesOpt, commandRoom } from './setupscreen.js';
+import { weaponIcon, ROOM_IDS, ARMS_IDS } from './chooser.js';
+import { MODE_IDS, modeFacts, startPlan, swordDuel, sizes, stepTeam, fightTeams, TEAM_MAX, bodyStays, bodiesRow, bodiesNormal, minesOpt, commandRoom } from './setupscreen.js';
 import { viewFov } from './view.js';
 import { turnSince, withoutRoll, heldSide, GRIP_VIEW, clearAlong, gripEase, gripOffset } from './heldview.js';
 import { SHOWREEL } from '../sim/index.js';
 import { makeDirector, reelClips, reelPicked, clipWorld, catchUp, makeRig, rigStep, reelLens, reelFirst, REEL_SECONDS } from './reel.js';
 import { makeTally, tally, forget, summarize, standing, remember, insights, tiles as debriefTiles } from './debrief.js';
-import { LASTKILL, makeRecord, recordBegin, ownConfig, recordSnap, recordTick, recordEvents, recordEnd, recordClose, recordBack, replayWorld, replayPlan, replayShot, replayStart, replayStep, clipType, clipName, clipSize, clipBits } from './lastkill.js';
+import { LASTKILL, makeRecord, recordBegin, ownConfig, recordTick, recordEvents, recordEnd, recordClose, recordBack, replayWorld, replayPlan, replayShot, replayStart, replayStep, clipType, clipName, clipSize, clipBits } from './lastkill.js';
 import { SCOPE, SIGHTS, canScope, canAim, bladePress, tapSwaps, scopeEase, scopeFov, scopeLook, boltLeft } from './scope.js';
 import { markSize, markShown, aimMoved, keepAim } from './aimmark.js';
 import { strikeCue } from './strikecue.js';
@@ -39,7 +39,7 @@ import { KEY, actionOf, actionsFor, ROLL_ACTIONS, SLOT_ACTIONS, SQUAD_ACTIONS, n
 import { updateNote, updateState, reloadOk } from './updatenote.js';
 import { V as VOICE, voiceOn, voiceOff, voiceWords, holdToTalk, letGo, hearSamples, voiceMore, talkDrop, earsOpen, FREE } from './voiceorders.js'; import { things, understand, sentences, woken } from './watchvoice.js';
 import { ORDER_KINDS, settleWords, plain as plainWords, matchTyped } from './voicewords.js';
-import { WORDS, say, form, tipFor, keyCard, keyLabel, bladeWord, swordsWord, gravHint, gravImpact, gravSay, gravityOn, sayIn, tookDown, gravSurfaceKey } from './words.js';
+import { WORDS, say, form, keyCard, keyLabel, bladeWord, swordsWord, gravHint, gravImpact, gravSay, gravityOn, sayIn, tookDown, gravSurfaceKey } from './words.js';
 import { NEWS } from './news.js';
 import { lookFor, isLook, contextAct, GESTURE, fingerKind, isDouble, swipeDir, makeTeach, teachTick, learned, thumbSizes, floatStick, makeLookFinger, lookTake, lookMove, lookLift, AIM_FROM } from './touchlook.js';
 import { initBoard, boardHere } from './board.js';
@@ -58,7 +58,7 @@ import { LOGO_MARK } from './logo.js';
 import { GIANTS_FIRST, GIANTS_KEY, GIANTS_FIGHTS, giantsPick, giantsFight, withFight, giantsHasBots, giantsPlan, giantsBestKey, menuOnDeath, tuneKept, tuneBack, migrateBests } from './giantsgame.js';
 import { dlog, enableDiagnostics } from './diag.js';
 import { judgeFps, drawAttract, stepDown, displayHz } from './autoquality.js';
-import { NetClient, probeServer, roomLink } from './net.js';
+import { probeServer } from './net.js';
 import { pressLine, letGoLine } from '../net/protocol.js';
 import { Audio, Music } from './audio.js';
 import {
@@ -89,6 +89,8 @@ import { PANELS, applyLayout, makeEditor, cleanLayout, PRESET_IDS, SIZE } from '
 import { roundsView } from './roundsview.js';
 import { changeAt, changePlan } from '../sim/index.js';
 import { makeFrameLog, makeRec, logCommand, logHash, recording } from './trylog.js';
+import { initModes, MSEL, modePlan, openModes } from './modesscreen.js';
+import { net, connecting, initLobby, MP, LINK, openMp, connectOnce, leaveOnline, backToLobby, showLobby, renderMpBodies, shareLink, joinCode, watchCode, enterByLink } from './lobby.js';
 
 const $ = id => document.getElementById(id);
 // your side decides which gate is whose: side 0 comes in at +z and attacks -z, side 1 the reverse
@@ -103,7 +105,7 @@ const _q2 = new THREE.Quaternion(), _q = new THREE.Quaternion(), _v = V3(), _v2 
 /* ================= state ================= */
 const OPS = []; // what the watch asked of your own battle (sandbox.js), sent with the next command
 let armSent = null; // the pick last put in a command in this battle (arms.js armToSend)
-let world = null, net = null, myPilot = 0; // net: the room server connection while a multiplayer battle runs
+let world = null, myPilot = 0; // (net, the room server connection, is lobby.js's)
 const state = { mode: 'title', battle: 0, training: false, paused: false, online: false, side: 0, unlocked: Math.max(1, store.get('unlocked', 1)), attract: false, intro: null, outro: null, score: null, result: null };
 // the view and input side of the pilot. The body itself lives in the sim
 const P = { dip: 0, bodyQ: new THREE.Quaternion(), pitch: 0, setDown: null, tucked: false, selected: 'all', dragLook: false, lookAcc: 0, crawled: 0, setDowns: 0,
@@ -2985,87 +2987,7 @@ $('giantsKeep').addEventListener('click', () => { Audio.click(); keepFighting();
 // Start: the fury and the bots' level go into the tuning panel (F2 shows them, and can change them while it runs), then the battle is built as the workbench builds it
 $('giantsLaunch').addEventListener('click', () => { Audio.init(); Audio.click(); startGiants(); });
 
-/* ================= Modes: the one screen a single-player battle is set up on (setupscreen.js, chooser.js) =================
-   A card a mode and a card a room, each a picture drawn from code, then the two sides as figures, your side, the arms and the bots. Something is always picked, so Start is always live.
-   The room, the arms, the bots, the ropes and the team sizes are stored settings (SET.map, arms, diff, lines, teams), which a multiplayer lobby's room reads too; the mode and the side are this screen's own (`modesPick`).
-   What is picked here is also what the title's Play starts (startPlan), and what the first flight hands over into */
-const MSEL = cleanPick(store.get('modesPick', null));
-const modePlans = {};
-const modePlan = (m, battle) => modePlans[`${m}:${battle}`] || (modePlans[`${m}:${battle}`] = roomPlan(m, world ? world.map : null, battle));
-// Bodies stay, on Modes and the multiplayer lobby's new room: Normal (stored as null) and the seconds, as buttons; a button's value back to what is stored
-const bodiesSeg = (cur, mode) => { const row = bodyStays(mode); return row.map(v => `<button data-v="${v ?? ''}" aria-pressed="${(v ?? null) === (row.includes(cur) ? cur : null)}">${esc(WORDS.modes.bodiesOpts({ s: v, normal: bodiesNormal(mode) }))}</button>`).join(''); };
-const bodiesVal = v => v === '' ? null : BODY_FIGHTS.some(m => bodyStays(m).includes(+v)) ? +v : null;
-// Grenades, on the same two screens: Off and On, stored as false and true
-// Magazines, on the same two screens: how many each gun starts with, the one in it too (2 to 4), or Endless, stored as 0
-const magsSeg = cur => MAGS.map(v => `<button data-v="${v}" aria-pressed="${v === magsOf(cur)}">${esc(WORDS.modes.magsOpts({ n: v }))}</button>`).join('');
-const nadesSeg = cur => [false, true].map(v => `<button data-v="${v ? 1 : ''}" aria-pressed="${v === (cur === true)}">${esc(WORDS.modes.nadesOpts({ on: v }))}</button>`).join('');
-// Mines, the same: Off and On, stored as false and true, on the cards that have Grenades
-const minesSeg = cur => [false, true].map(v => `<button data-v="${v ? 1 : ''}" aria-pressed="${v === (cur === true)}">${esc(WORDS.modes.minesOpts({ on: v }))}</button>`).join('');
-function renderModes() {
-  const U = WORDS.modes, S = WORDS.set, root = $('modes'), F = modeFacts(MSEL.mode), def = F.def, army = MSEL.mode === 'army', N = sizes(MSEL.mode, SET.teams);
-  const map = F.room || (F.rooms && !F.rooms.includes(chosenMap()) ? 'sphere' : chosenMap()), arms = F.arms || (Object.hasOwn(LOADOUTS, SET.arms) ? SET.arms : DEFAULT_ARMS);
-  // a redraw takes the lit button away: it is found again by its row and its value (a stepper's by its side and its way)
-  const lit = root.contains(document.activeElement) ? document.activeElement : null, litRow = lit && lit.closest('[data-k]'), litStep = lit && lit.closest('.stepper');
-  const litSel = litStep ? `.stepper[data-side="${litStep.dataset.side}"] [data-d="${lit.dataset.d}"]` : litRow && lit.dataset.v != null ? `[data-k="${litRow.dataset.k}"] [data-v="${lit.dataset.v}"]` : null;
-  renderPlayLine();
-  $('modeCards').innerHTML = MODE_IDS.map(k => { const f = modeFacts(k);
-    return `<button class="card mode${k === 'survival' ? ' horde' : ''}" role="radio" data-v="${k}" aria-checked="${k === MSEL.mode}">${modePic(k)}<span class="cap"><b>${esc(U.names[k] || f.def.name)}</b><i>${esc(U.cards[k]({ ...sizes(k, SET.teams), scoreTo: f.def.scoreTo, waves: f.def.waves }))}</i></span></button>`; }).join('');
-  // what Start starts: who against whom and how it is won, then the story and the tip the briefing had
-  $('modesLine').textContent = U.line[MSEL.mode]({ ...N, foes: army ? def.enemies.map(e => e.name).join(' and ') : '', scoreTo: def.scoreTo, waves: def.waves, bots: botsWord(), side: F.sides ? MSEL.side : 0 });
-  $('modesText').textContent = def.text; $('modesTip').textContent = tipFor(F.battle, def);
-  /* the two sides, yours first: a figure a soldier in your colour and theirs, the number beside them, and minus and plus where the card is sized (a team fight, the Hull).
-     An army is a block of its forty and a duel its one, with nothing to press; the Drift has no size, it comes in waves, whichever side of it you are on */
-  const sv = def.arena === 'survival', drift = sv && MSEL.side === 1;
-  const trow = (i, n) => { const who = i ? U.theirs : U.yours, wave = sv && (i === 1) !== drift, a = { who: who.toLowerCase() };
-    const num = wave ? `<b class="n">${esc(U.waves({ waves: def.waves }))}</b>` : !F.sized ? `<b class="n">${n}</b>`
-      : `<span class="stepper" data-side="${i}"><button data-d="-1" aria-label="${esc(U.fewer(a))}"${n <= TEAM_MIN ? ' disabled' : ''}>−</button><b>${n}</b><button data-d="1" aria-label="${esc(U.more1(a))}"${n >= TEAM_MAX ? ' disabled' : ''}>+</button></span>`;
-    return `<div class="trow${F.sized ? ' sized' : ''}"><span class="who">${esc(who)}</span>${num}${wave ? '' : teamPic(n, i ? 'foe' : 'ours')}</div>`; };
-  $('modesTeams').innerHTML = trow(0, N.ours) + trow(1, N.theirs);
-  // the rooms, each drawn with the stars this fight puts in it; under the Hull too, or a player who never leaves that card never learns there are others
-  // (the Hull is fought in its own room; picking another there makes it a team fight in that one, as the watch does)
-  $('modeRooms').innerHTML = ROOM_IDS.filter(m => !F.rooms || F.rooms.includes(m)).map(m => { const p = modePlan(m, F.battle);
-    return `<button class="card room" role="radio" data-v="${m}" aria-checked="${m === map}">${planSvg(p)}<span class="cap"><b>${esc(MAPS[m])}</b><em>${esc(U.size(roomFacts(p)))}</em></span></button>`; }).join('');
-  $('modesRoomNote').textContent = `${F.room ? `${U.roomFixed} ` : ''}${U.rooms[map] || ''}`;
-  $('modesSideRow').hidden = !F.sides; $('modesSide').innerHTML = F.sides ? F.sides.map((n, i) => `<button data-v="${i}" aria-pressed="${MSEL.side === i}">${esc(n)}</button>`).join('') : '';
-  const armCard = (id, cur, off) => { const c = armsCard(id); return `<button class="card arm${c.mixed ? ' mixed' : ''}" role="radio" data-v="${id}" aria-checked="${id === cur}"${off ? ' disabled' : ''}><span class="wps">${c.carries.map(weaponIcon).join('')}</span><b>${esc(c.name)}</b></button>`; };
-  $('modeArms').innerHTML = ARMS_IDS.filter(id => !F.arms || id === F.arms).map(id => armCard(id, arms, false)).join(''); // (and only its arms)
-  // under the arms: what the picked one carries. Mixed is nobody's to pick, the player's neither: one line says so
-  // (All weapons: how one gets into your hand, in the keys as they are bound, comes first)
-  { const facts = F.arms ? `${U.armsFixed} ${U.mixed}` : armsCard(arms).mixed ? U.mixed : armsCard(arms).facts.map(a => U.facts[a[0]]({ n: a[1], m: a[2] })).join(' · ');
-    $('modesArmsNote').innerHTML = !F.arms && arms === 'all' ? `<span class="keys">${say(U.allNote)}</span><br>${esc(facts)}` : esc(facts); }
-  const seg = (opts, cur) => Object.entries(opts).map(([v, n]) => `<button data-v="${v}" aria-pressed="${String(v) === String(cur)}">${esc(n)}</button>`).join('');
-  $('modesBotsRow').hidden = F.bots === false; $('modesBots').innerHTML = seg(Object.fromEntries(S.levels.map((n, i) => [i, n])), SET.diff);
-  $('modesRopes').innerHTML = seg(S.ropesOpts, Object.hasOwn(S.ropesOpts, SET.lines) ? SET.lines : 'on');
-  // how long a frozen bot floats before it thaws: only the duel and the team fights have the row (setupscreen.js BODY_FIGHTS)
-  $('modesBodiesRow').hidden = !bodiesRow(MSEL.mode); $('modesBodies').innerHTML = bodiesRow(MSEL.mode) ? bodiesSeg(SET.bodies, MSEL.mode) : '';
-  $('modesMags').innerHTML = magsSeg(SET.mags);
-  $('modesNadesRow').hidden = !nadesRow(MSEL.mode); $('modesNades').innerHTML = nadesRow(MSEL.mode) ? nadesSeg(SET.nades) : '';
-  $('modesMinesRow').hidden = !nadesRow(MSEL.mode); $('modesMines').innerHTML = nadesRow(MSEL.mode) ? minesSeg(SET.mines) : '';
-  // (a stepper's button that has reached its limit is off: the light goes to the one beside it)
-  if (litSel) { const e = root.querySelector(litSel), o = e && e.disabled ? e.parentElement.querySelector('button:not(:disabled)') : e; if (o) o.focus({ preventScroll: true }); }
-}
-// opened from the title, or by a pick ({ mode, side }: the tools): Start is lit, so Enter starts what is picked
-function openModes(pick) {
-  if (pick) { Object.assign(MSEL, cleanPick({ ...MSEL, ...pick })); store.set('modesPick', MSEL); }
-  state.mode = 'modes'; renderModes(); showOnly('modes'); $('modes').scrollTop = 0; $('modesStart').focus({ preventScroll: true });
-}
-$('modes').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !$('modes').contains(b) || b.disabled) return;
-  const row = b.closest('[data-k]'), st = b.closest('.stepper'), k = row && row.dataset.k, v = b.dataset.v, wasMap = chosenMap(); if (!st && (!row || v == null)) return; Audio.init(); Audio.click();
-  // minus and plus count from the size that is shown, stored or not: the first press of either changes it by one
-  if (st) { const i = +st.dataset.side; SET.teams[i] = stepTeam(SET.teams[i], +b.dataset.d); }
-  else if (k === 'mode') { MSEL.mode = cleanPick({ mode: v }).mode; store.set('modesPick', MSEL); }
-  else if (k === 'side') { MSEL.side = +v === 1 ? 1 : 0; store.set('modesPick', MSEL); }
-  else if (k === 'diff') SET.diff = +v;
-  else if (k === 'bodies') SET.bodies = bodiesVal(v);
-  else if (k === 'nades') SET.nades = v === '1';
-  else if (k === 'mines') SET.mines = v === '1';
-  else if (k === 'mags') SET.mags = magsOf(+v, 0);
-  else if (['map', 'arms', 'lines'].includes(k)) { SET[k] = v; if (k === 'map' && MSEL.mode === 'hull' && v !== 'hull') { MSEL.mode = 'tdm'; store.set('modesPick', MSEL); } }
-  saveSettings(); renderMatch(); renderModes();
-  // the room behind the menu follows the card
-  if (chosenMap() !== wasMap) { startBattle(0, { attract: true }); state.mode = 'modes'; } });
-// Start: the battle the picked card is, in the picked room with the picked arms
-$('modesStart').addEventListener('click', () => { Audio.init(); Audio.click(); const p = startPlan(MSEL, SET.bodies, SET.nades, SET.mines); startBattle(p.battle, p.opts); lockMouse(); });
+initModes({ state, getWorld: () => world, startBattle, chosenMap, showOnly, MAGS, magsOf, botsWord, lockMouse, renderPlayLine, renderMatch }); // the Modes screen (modesscreen.js)
 
 let settingsReturn = 'title', settingsTab = 'look';
 // one Settings screen, opened from the title, the pause menu or the multiplayer lobby's pointer (a tab named), and closed back to it.
@@ -3328,141 +3250,7 @@ function updateHint(s) {
   t = gs(t); if (h.dataset.t !== t) { h.dataset.t = t; h.innerHTML = t; h.hidden = !t; }
 }
 
-/* ================= multiplayer lobby ================= */
-// The page talks to the server it was loaded from when that is a game server; the desktop app (or a
-// static host) asks for an address instead. Nothing about any particular host is built in
-const MP = { info: null, here: null, battle: 'versus', listTimer: 0 };
-// a share link, /r/ABCD: stage is where its way in has got to ('join', then 'watch' if the room has no seat for him; '' once in, or given up)
-const LINK = { code: (location.pathname.match(/\/r\/([A-Za-z]{4})\/?$/) || [])[1]?.toUpperCase() || '', stage: '' };
-const mpView = v => { for (const id of ['mpConnect', 'mpLobby', 'mpRoom']) $(id).hidden = id !== v; };
-const mpStatus = (t, bad) => { const el = $('mpStatus'); el.textContent = t || ''; el.style.color = bad ? 'var(--enemy)' : ''; };
-const BATTLE_NAMES = { versus: 'Versus', 0: WORDS.end.coop({ n: 1 }), 1: WORDS.end.coop({ n: 2 }), 2: WORDS.end.coop({ n: 3 }), ...Object.fromEntries(Object.entries(MODES).map(([k, d]) => [k, d.name])) };
-const battleName = b => BATTLE_NAMES[b] || String(b);
-async function openMp() {
-  state.mode = 'mp'; showOnly('mp'); mpStatus('');
-  $('mpName').value = store.get('netName', '') || ''; $('mpServer').value = store.get('netServer', '');
-  if (net && net.ws) { if (net.room) renderRoom(net.room); else showLobby(); return; }
-  mpView('mpConnect');
-  MP.here = location.protocol.startsWith('http') ? await probeServer(null) : null;
-  $('mpServerNote').textContent = MP.here && MP.here.multiplayer ? 'Leave empty to play on this server' : 'The address of a game server, as host:port';
-  $('mpServer').placeholder = MP.here && MP.here.multiplayer ? 'this server' : 'host:8790';
-}
-async function mpConnect() {
-  const name = $('mpName').value.trim() || 'Rookie', address = $('mpServer').value.trim();
-  store.set('netName', name); store.set('netServer', address); MP.creating = false;
-  mpStatus('Connecting…');
-  const info = await probeServer(address || null);
-  if (!info) return mpStatus(address ? 'No game server answers at that address.' : 'This page was not served by a game server: enter one’s address.', true);
-  if (!info.multiplayer) return mpStatus('That server has multiplayer turned off.', true);
-  net = new NetClient({ rooms: renderRooms, room: onRoom, start: onNetStart, snap: onNetSnap, end: onNetEnd, gone: onNetGone, error: m => { MP.creating = false; if (LINK.stage) return linkRefused(m); mpStatus(m, true); flashStatus(m); }, closed: onNetClosed,
-    lost: () => { if (state.mode === 'mp') mpStatus(WORDS.mp.lost, true); else flashStatus(WORDS.mp.lost); }, back: () => { if (state.mode === 'mp') mpStatus(''); } });
-  try { await net.connect(address || null, name); } catch (e) { net = null; return mpStatus(e.message, true); }
-  MP.info = info; mpStatus(''); showLobby();
-}
-function showLobby() {
-  mpView('mpLobby'); net.send({ t: 'list' });
-  $('mpServerLine').textContent = `${MP.info ? 'Server ' + MP.info.version : ''}${net.rtt ? ` · ${Math.round(net.rtt)} ms` : ''}`;
-  clearInterval(MP.listTimer); MP.listTimer = setInterval(() => { if (state.mode === 'mp' && !$('mpLobby').hidden && net) net.send({ t: 'list' }); else clearInterval(MP.listTimer); }, 3000);
-}
-function renderRooms(list) {
-  friendsNew();
-  $('mpRooms').innerHTML = '<tr><th>Room</th><th>Battle</th><th>Host</th><th class="r">Players</th><th class="r">Watching</th><th></th></tr>' + (list.length ? list.map(r =>
-    `<tr><td class="rk">${esc(r.code)}</td><td>${esc(battleName(r.battle))}${r.state === 'live' ? ' · live' : ''}</td><td>${esc(r.host)}</td><td class="r">${+r.players}</td><td class="r">${+r.watchers || 0}</td><td><button data-code="${esc(r.code)}">Join</button> <button data-watch="${esc(r.code)}">Watch</button></td></tr>`).join('')
-    : '<tr><td colspan="6" class="small-note">No open rooms. Create one.</td></tr>');
-}
-let jnRoom = null; // the room whose joining was noted (journey.js)
-function onRoom(r) {
-  MP.creating = false; if (LINK.stage) { LINK.stage = ''; mpStatus(''); } friendsNew();
-  if (!r) { if (state.mode === 'mp') showLobby(); return; }
-  if (r.code !== jnRoom) { jnRoom = r.code; jn.room(r.players.length); }
-  if (state.mode === 'mp') renderRoom(r);
-  else if (state.watching && !$('watchlist').hidden) renderWatchList();
-}
-function renderRoom(r) {
-  // the room's buttons appear where the lobby's were: a second tap on Create must not walk straight back out
-  if ($('mpRoom').hidden && !input.pad) { for (const id of ['mpLeave', 'mpStart']) { $(id).disabled = true; setTimeout(() => { $(id).disabled = false; }, 600); } }
-  mpView('mpRoom'); const meId = net.id, mine = r.players.find(p => p.id === meId), host = r.host === meId, versus = r.config.battle === 'versus' || isArena(r.config.battle);
-  $('mpRoomCode').textContent = r.code; $('mpRoomMode').textContent = `${battleName(r.config.battle)} · ${MAPS[r.config.map] || MAPS[DEFAULT_MAP]} · ${(LOADOUTS[r.config.arms] || LOADOUTS[DEFAULT_ARMS]).name}${r.config.lines === false ? ` · ${WORDS.mp.noRopes}` : r.config.lines === 'endless' ? ` · ${WORDS.mp.endlessRopes}` : ''}${r.config.swing === true ? ` · ${WORDS.mp.swingOn}` : ''}`;
-  $('mpRoomNote').textContent = (r.state === 'live' ? 'Battle in progress: joining puts you into it.' : host ? 'You host this room. Start when everyone is in. Others join with the code.' : mine ? 'Waiting for the host to start.' : 'You are watching. Waiting for the host to start.') + (r.watchers ? ` ${+r.watchers} watching.` : '');
-  const sides = versus ? [0, 1] : [0];
-  const names = sideNames(r.config.battle);
-  $('mpSides').innerHTML = sides.map(side => `<div class="stat"><div class="k">${esc(names[side])}</div><ul class="side-list">${r.players.filter(p => p.side === side).map(p => `<li class="${p.connected ? '' : 'away'}">${esc(p.name)}${p.id === meId ? ' (you)' : ''}${p.id === r.host ? '<span class="host">host</span>' : ''}</li>`).join('') || '<li class="away">nobody yet</li>'}</ul></div>`).join('');
-  { const picks = mine ? picksFor(r.config.arms) : null, row = $('mpArms'); row.hidden = !picks; if (picks) row.innerHTML = `<label>${WORDS.set.myArms}</label><div class="seg wrap" data-k="myArms">${picks.map(([v, n]) => `<button data-v="${v}" aria-pressed="${v === myPick(SET)}">${esc(n)}</button>`).join('')}</div>`; }
-  $('mpStart').hidden = !host || r.state !== 'lobby'; $('mpSwitch').hidden = !versus || r.state !== 'lobby' || !mine;
-}
-function onNetStart(m) { lkFront(); LINK.stage = '';
-  clearInterval(MP.listTimer);
-  if (net.world && net.world.flags) net.world.flags.forEach(f => { f.carrier = null; }); // carriers come with the first snapshot
-  const resumed = net.resumed; net.resumed = false; // a battle taken back after a drop is no new match for the journey log
-  startBattle(m.config.battle, { online: { world: net.world, pilot: m.watch ? -1 : m.pilot, watch: !!m.watch, resumed } });
-}
-// a snapshot from the room, as it arrived: into the rolling record of the battle's last seconds (lastkill.js)
-function onNetSnap(m) { if (LK.rec.on) { const t0 = performance.now(); recordSnap(LK.rec, m); lkCost(t0); } }
-function onNetEnd(m) { lkFront();
-  // the mirror never counted our shots: the server's totals replace them for the end screen
-  lkReal(() => { if (m.stats && me()) { me().stats = m.stats; if (state.result) state.score = (world.arena ? arenaScore : computeScore)(state.result.result, state.result.how); } });
-}
-// the room you were watching closed. On the end screen it is no news
-function onNetGone(msg) { lkFront();
-  if (state.mode === 'end' || state.mode === 'outro' || state.mode === 'replay') return;
-  closeBattleMenus(); if (state.watching || (state.online && state.mode !== 'mp')) backToLobby(); else if (state.mode === 'mp') showLobby(); // a seat taken by the same player joining from somewhere else ends this battle here
-  mpStatus(msg, true);
-}
-function onNetClosed() { lkFront();
-  // a connection already let go of (Disconnect, perhaps a new one since) closes late and has nothing to say
-  if (!net || net.ws) return;
-  const was = state.online; net = null; connecting = null;
-  if (was && state.mode !== 'end' && state.mode !== 'outro' && state.mode !== 'replay') { closeBattleMenus(); toTitle(); try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { } $('titleNote').textContent = WORDS.mp.lostEnd; $('titleNote').hidden = false; }
-  else if (state.mode === 'mp') { mpView('mpConnect'); mpStatus('Disconnected from the server.', true); }
-}
-// one attempt at a time: a double click must not leave a second socket open, holding a client slot
-let connecting = null; const connectOnce = () => connecting ||= mpConnect().finally(() => { connecting = null; });
-function leaveOnline() { const n = net; net = null; state.online = false; if (n) n.close(); }
-function backToLobby() { if (state.watching && net) net.send({ t: 'leave' }); state.online = false; startBattle(0, { attract: true }); state.mode = 'mp'; if (net && net.ws) { net.world = null; net.room = null; showOnly('mp'); showLobby(); } else openMp(); for (const id of ['hud', 'frozenbanner', 'wavebanner', 'touch']) $(id).hidden = true; }
-$('mpBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openMp(); });
-$('mpConnectBtn').addEventListener('click', () => { Audio.click(); connectOnce(); });
-$('mpServer').addEventListener('keydown', e => { if (e.key === 'Enter') connectOnce(); });
-$('mpName').addEventListener('keydown', e => { if (e.key === 'Enter') connectOnce(); });
-$('mpBack').addEventListener('click', () => { Audio.click(); toTitle(); });
-$('mp').addEventListener('click', e => { if (e.target.closest('button')) mpStatus(''); }, true); // a new try: the last refusal is old news
-$('mpDisconnect').addEventListener('click', () => { Audio.click(); leaveOnline(); mpView('mpConnect'); mpStatus(''); });
-for (const [id, key] of [['mpBattle', 'battle']]) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; MP[key] = key === 'battle' && !/^\d$/.test(b.dataset.v) ? b.dataset.v : +b.dataset.v; for (const x of $(id).querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b)); renderMpBodies(); Audio.click(); });
-// the new room's Bodies stay: only when the battle picked is a duel or a team fight, and the same stored choice Modes writes
-function renderMpBodies() { $('mpMags').innerHTML = magsSeg(SET.mags); const on = bodiesRow(MP.battle); $('mpBodiesRow').hidden = !on; $('mpBodies').innerHTML = on ? bodiesSeg(SET.bodies, MP.battle) : ''; $('mpNadesRow').hidden = !nadesRow(MP.battle); $('mpNades').innerHTML = nadesRow(MP.battle) ? nadesSeg(SET.nades) : ''; $('mpMinesRow').hidden = !nadesRow(MP.battle); $('mpMines').innerHTML = nadesRow(MP.battle) ? minesSeg(SET.mines) : ''; }
-$('mpMags').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.v == null) return; SET.mags = magsOf(+b.dataset.v, 0); saveSettings(); renderMpBodies(); Audio.click(); });
-$('mpNades').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.v == null) return; SET.nades = b.dataset.v === '1'; saveSettings(); renderMpBodies(); Audio.click(); });
-$('mpMines').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.v == null) return; SET.mines = b.dataset.v === '1'; saveSettings(); renderMpBodies(); Audio.click(); });
-$('mpBodies').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.v == null) return; SET.bodies = bodiesVal(b.dataset.v); saveSettings(); renderMpBodies(); Audio.click(); });
-renderMpBodies();
-$('mpCreate').addEventListener('click', () => { Audio.click(); if (MP.creating || !net) return; MP.creating = true; const br = botRespawnOf(MP.battle, SET.bodies); net.send({ t: 'create', battle: MP.battle, diff: SET.diff, public: true, ...matchSetup(), ...(br !== undefined ? { botRespawn: br } : {}), ...(grenadesOpt(MP.battle, SET.nades) ? { grenades: true } : {}), ...(minesOpt(MP.battle, SET.mines) ? { mines: true } : {}) }); });
-const joinCode = code => { if (/^[a-z]{4}$/i.test(code)) { mpStatus(''); net && net.send({ t: 'join', code: code.toUpperCase() }); } else mpStatus('A room code is four letters.', true); };
-const watchCode = code => { if (/^[a-z]{4}$/i.test(code)) { mpStatus(''); net && net.send({ t: 'watch', code: code.toUpperCase() }); } else mpStatus('A room code is four letters.', true); };
-$('mpJoin').addEventListener('click', () => { Audio.click(); joinCode($('mpCode').value.trim()); });
-$('mpWatch').addEventListener('click', () => { Audio.click(); watchCode($('mpCode').value.trim()); });
-$('mpCode').addEventListener('keydown', e => { if (e.key === 'Enter') joinCode($('mpCode').value.trim()); });
-$('mpRooms').addEventListener('click', e => { const b = e.target.closest('button[data-code]'), v = e.target.closest('button[data-watch]'); if (b) { Audio.click(); joinCode(b.dataset.code); } else if (v) { Audio.click(); watchCode(v.dataset.watch); } });
-$('mpStart').addEventListener('click', () => { Audio.click(); net && net.send({ t: 'start' }); });
-$('mpSwitch').addEventListener('click', () => { Audio.click(); const mine = net && net.room && net.room.players.find(p => p.id === net.id); if (mine) net.send({ t: 'side', side: 1 - mine.side }); });
-$('mpArms').addEventListener('click', e => { const b = e.target.closest('#mpArms button[data-v]'); if (!b) return; Audio.click(); SET.myArms = b.dataset.v; saveSettings(); for (const x of $('mpArms').querySelectorAll('button[data-v]')) x.setAttribute('aria-pressed', String(x === b)); });
-$('mpLeave').addEventListener('click', () => { Audio.click(); net && net.send({ t: 'leave' }); });
-// the room's link, copied (a phone offers its share sheet instead); done() once it has gone out
-async function shareLink(code, done) {
-  const url = roomLink(net && net.address, code);
-  if (isTouch && navigator.share) { try { await navigator.share({ title: WORDS.title.name, text: WORDS.mp.share, url }); done && done(); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
-  try { await navigator.clipboard.writeText(url); done && done(); } catch { mpStatus(url); } // no clipboard here: the link is shown to copy by hand
-}
-$('mpCopyLink').addEventListener('click', () => { Audio.click(); const r = net && net.room, b = $('mpCopyLink'); if (r) shareLink(r.code, () => { b.textContent = WORDS.mp.linkCopied; setTimeout(() => { b.textContent = WORDS.mp.copyLink; }, 1500); }); });
-// a link's room said no: a seat it has none of is tried as a watcher; anything else ends on the title with the reason
-function linkRefused(msg) {
-  if (LINK.stage === 'join' && /full|Nobody left/.test(msg) && net) { LINK.stage = 'watch'; net.send({ t: 'watch', code: LINK.code }); return; }
-  LINK.stage = ''; try { history.replaceState(null, '', '/'); } catch { } leaveOnline(); toTitle(); $('titleNote').textContent = /No room|over/.test(msg) ? WORDS.mp.roomGone : msg; $('titleNote').hidden = false;
-}
-// /r/ABCD: into that room, with a name made up if none is saved, and no menu in between
-async function enterByLink() {
-  await openMp(); if (!$('mpName').value.trim()) $('mpName').value = `Rookie ${100 + Math.floor(Math.random() * 900)}`;
-  LINK.stage = 'join'; mpStatus(WORDS.mp.joining({ code: LINK.code })); await connectOnce();
-  if (!net) { LINK.stage = ''; return; } mpStatus(WORDS.mp.joining({ code: LINK.code })); net.send({ t: 'join', code: LINK.code });
-}
+initLobby({ me, getWorld: () => world, state, isTouch, jn, startBattle, matchSetup, showOnly, magsOf, arenaScore, computeScore, sideNames, flashStatus, LK, lkCost, closeBattleMenus, friendsNew, toTitle, lkFront, lkReal, renderWatchList }); // the multiplayer lobby (lobby.js)
 // installed or not, the game keeps working offline once it has loaded (single player; multiplayer needs the server)
 if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
 let swReload = null;
