@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { PROTOCOL, MAX_MESSAGE, cleanName } from '../src/net/protocol.js';
 import * as room from './room.mjs';
+import { createHealth } from './health.mjs';
 import { present, sideCount, roomMsg, summary, soldiersOf, planned } from './room.mjs';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O: codes are read aloud
@@ -23,7 +24,7 @@ const RING = 60, RING_MS = 60_000; // what the host's status page draws: the las
 
 // maxSoldiers, maxSoldiersPerIp: the soldiers (bots and people) of every room not yet over, on the server and in the rooms one address opened; what costs the CPU is soldiers, not rooms.
 // maxClientsPerIp, maxRoomsPerIp: what one address may hold. Generous, since friends behind one router or one tunnel share an address
-export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp = 24, maxRoomsPerIp = 6, maxSoldiers = 640, maxSoldiersPerIp = 240, holdMs = HOLD_MS, allowedOrigins = [], version = '0.0.0', log = () => { } } = {}) {
+export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp = 24, maxRoomsPerIp = 6, maxSoldiers = 640, maxSoldiersPerIp = 240, holdMs = HOLD_MS, allowedOrigins = [], version = '0.0.0', log = () => { }, health = false } = {}) {
   const rooms = new Map(), clients = new Set(), clientsByIp = new Map(), roomsByIp = new Map();
   const bump = (m, ip, d) => { const n = (m.get(ip) || 0) + d; if (n > 0) m.set(ip, n); else m.delete(ip); };
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE, perMessageDeflate: { threshold: 1024 } });
@@ -47,7 +48,8 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
   };
 
   // what a room (room.mjs) is given to speak and be counted through
-  const io = { send: (c, m) => send(c.ws, m), log: (...a) => log(...a), S, refusal: (...a) => soldierRefusal(...a), close: (r, msg) => closeRoom(r, msg), hangup: c => c.ws.close(1011) };
+  const H = health ? createHealth(1000 / 120) : null; // only when the status page is on
+  const io = { H, send: (c, m) => send(c.ws, m), log: (...a) => log(...a), S, refusal: (...a) => soldierRefusal(...a), close: (r, msg) => closeRoom(r, msg), hangup: c => c.ws.close(1011) };
 
   function newCode() { for (;;) { let c = ''; for (const b of crypto.randomBytes(4)) c += CODE_CHARS[b % CODE_CHARS.length]; if (!rooms.has(c)) return c; } }
   // why a room of n soldiers may not be, in words for a player, or null. `r` is that room (not counted twice) and `ip` the address that opened it
@@ -129,13 +131,16 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
 
   const timer = setInterval(() => {
     const now = performance.now(), wall = Date.now(); if (wall >= ring.next) turnRing(wall);
+    let soldiers = 0; if (H) H.visit(now);
     for (const r of rooms.values()) {
+      if (H) soldiers += soldiersOf(r);
       if (r.state === 'live') { try { room.tick(io, r, now); } catch (e) { room.crash(io, r, e); } }
       const empty = r.emptySince && wall - r.emptySince > EMPTY_ROOM_MS, stale = r.state === 'over' && wall - r.overAt > OVER_ROOM_MS;
       if (r.state === 'lobby' && wall - r.activeAt > LOBBY_IDLE_MS) { S.lobbiesExpired++; log('room', { code: r.code, ev: 'expired', players: r.players.length }); for (const p of r.players) if (present(r, p)) send(p.client.ws, { t: 'gone', msg: 'Nobody did anything in that room for a long while, so it has closed.' }); closeRoom(r, 'That room sat unused and has closed.'); continue; }
       if (r.state === 'lobby' && room.releaseHeld(io, r, wall)) continue; // a held seat nobody came back for is let go
       if (empty || stale) closeRoom(r, empty ? 'Everyone left, so the room has closed.' : 'That battle is over and the room has closed.');
     }
+    if (H) H.soldiers(soldiers);
     const busy = performance.now() - now; S.busyMs += busy; if (busy > S.busyMaxMs) S.busyMaxMs = busy;
   }, 1000 / 120);
   timer.unref();
@@ -159,6 +164,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
       return {
         limits: { maxRooms, maxClients, maxClientsPerIp, maxRoomsPerIp, maxSoldiers, maxSoldiersPerIp, messagesPerSecond: RATE.perSec, burst: RATE.burst },
         now: { rooms: rooms.size, soldiers: [...rooms.values()].reduce((n, r) => n + soldiersOf(r), 0), battles: live, clients: clients.size, addresses: clientsByIp.size, forwarded: viaProxy, watchers, offPage }, // addresses: how many different ones are connected; forwarded: how many connections came with the proxy's address (numbers only, no address)
+        health: H ? H.report() : null,
         counters: { ...S, busyMs: Math.round(S.busyMs), busyMaxMs: +S.busyMaxMs.toFixed(2) },
         ring: { bucketSeconds: RING_MS / 1000, clients: inOrder(ring.clients), rooms: inOrder(ring.rooms), bytesOut: inOrder(ring.bytesOut) },
         rooms: [...rooms.values()].map(r => { const w = r.world, flying = w ? w.pilots.filter(p => p.connected).length : 0;
