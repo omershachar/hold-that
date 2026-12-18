@@ -1,4 +1,4 @@
-/* Command Mode and the Hagay page (commandview.js). The style sheet's tokens (style.css, section 1), the HUD's glass boxes and the menus' type: nothing of its own but the five mark colours */
+/* Command Mode and the Hagai page (commandview.js). The style sheet's tokens (style.css, section 1), the HUD's glass boxes and the menus' type: nothing of its own but the five mark colours */
 #cmd .cm-open{position:fixed;right:calc(12px + env(safe-area-inset-right,0px));top:42%;z-index:12;display:flex;align-items:center;gap:var(--sp-1);padding:6px 10px;background:var(--glass);border:1px solid var(--glass-line);color:var(--text);font-family:var(--display);font-weight:700;font-size:var(--fs-d1);letter-spacing:var(--ls-4);text-transform:uppercase;cursor:pointer}
 #cmd .cm-open:hover{border-color:var(--ours);color:var(--freeze)}
 body.watching #cmd .cm-open,body.ghost #cmd .cm-open{display:none}
@@ -56,7 +56,7 @@ body.watching #cmd .cm-open,body.ghost #cmd .cm-open{display:none}
 #cmd .cm-bar em{font-style:normal;color:var(--dim);font-size:var(--fs-small);margin-left:10px}
 @media (max-width:760px){#cmd .cm-left,#cmd .cm-right{top:auto;bottom:96px;max-height:30vh;width:44vw}#cmd .cm-top{grid-template-columns:1fr auto}#cmd .cm-clock{display:none}}
 
-/* the Hagay page, beside the Board on the title */
+/* the Hagai page, beside the Board on the title */
 #hagay{background:var(--shade)}
 #hagay .hg{width:min(1060px,100%);padding:var(--sp-3) 0 var(--sp-5,24px)}
 #hagay .hg-top{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp-1) var(--sp-3)}
