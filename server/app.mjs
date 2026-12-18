@@ -79,7 +79,7 @@ function clientIp(req) {
 
 export function createGameServer({
   dist = path.join(ROOT, 'dist'), multiplayer = true, diagnostics = false, logDir = path.join(ROOT, 'logs'), logMaxMb = 20, logStdout = false, logsToken = '',
-  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '', board = '', changesMax = 150, voicesMax = 30, inboxMaxMb = INBOX_MB, reportsMax = 40, maxClientsPerIp, maxRoomsPerIp,
+  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '', board = '', changesMax = 150, voicesMax = 30, inboxMaxMb = INBOX_MB, reportsMax = 6, reportsHourMax = 30, reportsDayMax = 120, maxClientsPerIp, maxRoomsPerIp,
 } = {}) {
   if (inbox) inbox = path.resolve(inbox);
   // the board (board.mjs). One that cannot be opened is said in the log and is not there: the game goes on without it
@@ -87,6 +87,7 @@ export function createGameServer({
   const voicesBy = new Map(); // ip -> times of its last recordings sent to the board: voicesMax a ten minutes
   const changesBy = new Map(); // ip -> times of its last changes to the board: changesMax a ten minutes
   const reportsBy = new Map(); // ip -> times of its last reports: reportsMax a ten minutes
+  const reportsAll = []; // when every report of the server came, whoever sent it: reportsHourMax an hour and reportsDayMax a day, however many addresses (a public address is one proxy for many players)
   dist = path.resolve(dist);
   const sseClients = new Set();
   let writeRaw = null, writeTxt = null;
@@ -149,14 +150,16 @@ export function createGameServer({
     if (req.method !== 'POST' || url.pathname !== '/api/report') return json(405, { error: 'POST a report' });
     const now = Date.now(); if (reportsBy.size > 64) for (const [k, ts] of reportsBy) if (!ts.some(t => now - t < 600e3)) reportsBy.delete(k); // an address with nothing in the last ten minutes is forgotten
     const recent = (reportsBy.get(ip) || []).filter(t => now - t < 600e3);
-    if (recent.length >= reportsMax) return tried(429, { error: 'too many reports, try again in a few minutes' }, 0);
+    while (reportsAll.length && now - reportsAll[0] >= 86400e3) reportsAll.shift();
+    const TOO_MANY = 'Too many notes right now. Put it on the Board instead.';
+    if (recent.length >= reportsMax || reportsAll.length >= reportsDayMax || reportsAll.filter(t => now - t < 3600e3).length >= reportsHourMax) return tried(429, { error: TOO_MANY }, 0);
     const parts = []; let size = 0; // joined once at the end: a letter of two bytes may be cut by the edge of a chunk
     req.on('data', c => { size += c.length; if (size > MAX_REPORT) { if (!res.writableEnded) tried(413, { error: 'too big' }, size); req.destroy(); return; } parts.push(c); });
     req.on('end', async () => {
       if (res.writableEnded) return;
-      let r; try { r = cleanReport(JSON.parse(Buffer.concat(parts).toString('utf8'))); } catch { } if (!r) return tried(400, { error: 'not a report' }, size);
+      let r; try { r = cleanReport(JSON.parse(Buffer.concat(parts).toString('utf8'))); } catch { } if (!r) return tried(400, { error: 'nothing in it: words, or a recording of more than a moment' }, size);
       if (r.nid && nids.has(r.nid)) return tried(200, { id: await nids.get(r.nid) }, size);
-      recent.push(now); reportsBy.set(ip, recent);
+      recent.push(now); reportsBy.set(ip, recent); reportsAll.push(now);
       let id; try { id = await keepReport(inbox, r, { maxMb: inboxMaxMb }); } catch (e) { serverLog('report-failed', { why: e.code || e.message }); return tried(500, { error: 'the report could not be kept' }, size); }
       if (!id) return tried(507, { error: 'the inbox is full' }, size);
       serverLog('report', { id, kind: r.kind, name: r.name, text: (r.text || '(voice)').slice(0, 80), battle: r.meta.battle, map: r.meta.map });

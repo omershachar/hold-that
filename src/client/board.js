@@ -148,6 +148,8 @@ export function initBoard({ close, sound = () => { } }) {
   addEventListener('resize', () => { if (B.up) { draw(); if (!V.set && !listed()) fit(); } });
   return {
     open() { B.up = true; $('boardName').value = store.get('netName', '') || ''; $('boardForm').hidden = true; B.open = null; say(''); draw(); look(); },
+    // the new-note form in Drafts, with words brought from Tell us (cut at the Board's length, at a word)
+    compose(text) { this.open(); write('draft'); const t = String(text || '').replace(/\s+/g, ' ').trim(); $('boardText').value = t.length <= BOARD.text ? t : t.slice(0, BOARD.text).replace(/\s+\S*$/, ''); },
     // Esc and the pad's B: out of the form first, then out of the board
     back() { if (moreShut()) return; if (B.open) shut(); else { B.up = false; clearTimeout(B.timer); for (const m of cloth.querySelectorAll('video')) m.pause(); stopVoice(); noteRec.reset(); sayRec.reset(); close(); } },
     get state() { return { v: B.v, notes: B.notes.length, lanes: B.lanes.length, writing: !!B.open, view: { x: V.x, y: V.y, z: V.z } }; },

@@ -2,33 +2,34 @@
 // (src/net/report.js). It is there only where a report has somewhere to go: a page whose own server keeps an inbox (GET /api/info says
 // inbox: true) sends it, and the desktop game, which has no server, saves it as one file the player passes on. The microphone
 // is asked for by a press of Record and never before. main.js owns the state: it opens this, and is told when it closes.
-import { makeReport, battleMeta, TELL } from '../net/report.js';
+import { makeReport, battleMeta, usableVoice, TELL } from '../net/report.js';
 import { store } from './settings.js';
 import { WORDS } from './words.js';
 import { canHear, listen } from './voice.js';
 
-const T = { way: null, rec: null, voice: null, shot: null, seconds: 0, timer: 0, kind: 'bug', ctx: null, busy: false, version: '', closed: () => { }, visit: 0, gh: null, ghSure: false };
+const T = { way: null, rec: null, voice: null, shot: null, seconds: 0, timer: 0, kind: 'bug', ctx: null, busy: false, version: '', closed: () => { }, toBoard: null, board: false, hear: null, visit: 0, gh: null, ghSure: false };
 const $ = id => document.getElementById(id), W = WORDS.tell;
 const desktop = () => window.holdthatDesktop && window.holdthatDesktop.saveReport ? window.holdthatDesktop : null;
 const github = () => desktop() && desktop().github ? desktop().github : null;
 export const tellOn = () => !!T.way; // known a moment after the page's start: until then, and where there is no way, F5 stays the browser's own
 
-export async function initTell({ version, ready, closed }) {
-  T.version = version; T.closed = closed;
+export async function initTell({ version, ready, closed, toBoard = null }) {
+  T.version = version; T.closed = closed; T.toBoard = toBoard;
   $('tellText').placeholder = W.text; $('tellText').maxLength = TELL.maxText; $('tellShot').alt = W.picture;
   for (const [id, word, n] of [['tellName', W.name, TELL.maxName], ['tellContact', W.contact, TELL.maxContact]]) { $(id).placeholder = word; $(id).setAttribute('aria-label', word); $(id).maxLength = n; }
   $('tellText').setAttribute('aria-label', W.text);
   for (const b of $('tellKinds').children) b.onclick = () => kind(b.dataset.kind);
-  $('tellRec').onclick = () => { if (T.rec) stop(); else if (!T.busy) record(); }; $('tellSend').onclick = tellSend; $('tellClose').onclick = closeTell;
+  $('tellRec').onclick = () => { if (T.rec) stop(); else if (!T.busy) record(); }; $('tellSend').onclick = tellSend; $('tellClose').onclick = closeTell; $('tellPlay').onclick = play; $('tellDrop').onclick = discard; $('tellBoard').onclick = onBoard;
+  $('tellText').addEventListener('input', sendable);
   if (desktop()) { T.way = 'file'; ghInit(); }
-  else if (/^https?:$/.test(location.protocol)) { try { if ((await (await fetch('/api/info', { cache: 'no-store' })).json()).inbox) T.way = 'server'; } catch { } }
+  else if (/^https?:$/.test(location.protocol)) { try { const info = await (await fetch('/api/info', { cache: 'no-store' })).json(); if (info.inbox) T.way = 'server'; T.board = !!info.board; } catch { } }
   ready();
 }
 function kind(k) { T.kind = k; ghUnsure(); for (const b of $('tellKinds').children) b.setAttribute('aria-pressed', b.dataset.kind === k); }
 
 // c: { canvas, world, side, online, room }: the canvas as it was just drawn
 export function openTell(c) {
-  T.ctx = c; T.voice = null; T.seconds = 0; T.busy = false; T.visit++; kind('bug');
+  T.ctx = c; T.voice = null; stopHear(); T.seconds = 0; T.busy = false; T.visit++; kind('bug');
   // never wider than 1600: a 4K screen's picture would be over what a report may hold
   try { const k = Math.min(1, 1600 / c.canvas.width), p = document.createElement('canvas'); p.width = Math.round(c.canvas.width * k); p.height = Math.round(c.canvas.height * k); p.getContext('2d').drawImage(c.canvas, 0, 0, p.width, p.height); T.shot = p.toDataURL('image/jpeg', 0.7); if (T.shot.length > TELL.maxShot) T.shot = null; } catch { T.shot = null; }
   $('tellShot').hidden = !T.shot; if (T.shot) $('tellShot').src = T.shot; else $('tellShot').removeAttribute('src');
@@ -36,9 +37,9 @@ export function openTell(c) {
   $('tellRecRow').hidden = !canHear(); // plain http has no microphone
   $('tellRec').textContent = W.record; $('tellSec').textContent = ''; $('tellSend').disabled = false; $('tellSend').textContent = T.way === 'file' ? W.save : W.send; $('tellNote').textContent = T.way === 'file' ? W.noteFile : W.note;
   T.sent = false; if (T.draft) { T.voice = T.draft.voice; $('tellText').value = T.draft.text; if (T.voice) { $('tellSec').textContent = T.draft.note; $('tellRec').textContent = W.again; } } // (closed without sending: what was said is still here)
-  T.ghSure = false; ghShow(); mineShow();
+  T.ghSure = false; ghShow(); mineShow(); reviewShow(); $('tellBoardRow').hidden = !(T.board && T.toBoard && T.way === 'server');
 }
-export function closeTell() { const text = $('tellText').value; T.draft = !T.sent && (T.voice || text.trim()) ? { voice: T.voice, text, note: $('tellSec').textContent } : null; T.visit++; stop(); T.rec = null; T.voice = null; $('tellRecRow').classList.remove('live'); T.closed(); }
+export function closeTell() { const text = $('tellText').value; T.draft = !T.sent && (T.voice || text.trim()) ? { voice: T.voice, text, note: $('tellSec').textContent } : null; T.visit++; stop(); stopHear(); T.rec = null; T.voice = null; $('tellRecRow').classList.remove('live'); T.closed(); }
 
 async function record() {
   const visit = T.visit, gone = () => visit !== T.visit || T.busy, t0 = () => Math.floor((performance.now() - at) / 1000); let at = 0;
@@ -47,11 +48,23 @@ async function record() {
   if (!v) { $('tellSec').textContent = W.noMic; return; }
   T.voice = null; at = performance.now();
   // done: the voice is ready to send. tellSend waits for it
-  const done = v.done.then(({ voice, seconds: s }) => { clearInterval(T.timer); if (visit !== T.visit) return; T.voice = voice; T.rec = null; $('tellRecRow').classList.remove('live'); $('tellRec').textContent = voice ? W.again : W.record; $('tellSec').textContent = voice ? W.kept({ s }) : W.noMic; });
-  T.rec = { stop: v.stop, done }; $('tellRecRow').classList.add('live'); $('tellRec').textContent = W.stop; $('tellSec').textContent = W.live({ s: 0 });
+  // done: the recording is over. It is never sent by the press that ended it: it is shown (its length, Play, Discard) and waits for Send. One that is too short or has nothing in it is not offered at all
+  const done = v.done.then(r => { clearInterval(T.timer); if (visit !== T.visit) return; T.rec = null; $('tellRecRow').classList.remove('live'); const ok = usableVoice(r), s = r.seconds;
+    T.voice = ok ? r.voice : null; T.heard = ok ? r : null; $('tellRec').textContent = ok ? W.again : W.record; $('tellSec').textContent = ok ? W.ready({ s }) : r.voice ? W.nothingHeard : W.noMic; reviewShow(); });
+  T.rec = { stop: v.stop, done }; $('tellRecRow').classList.add('live'); $('tellRec').textContent = W.stop; $('tellSec').textContent = W.live({ s: 0 }); stopHear(); reviewShow();
   T.timer = setInterval(() => { $('tellSec').textContent = W.live({ s: t0() }); if (t0() >= TELL.maxSeconds) stop(); }, 250);
 }
 function stop() { const v = T.rec; if (!v) return Promise.resolve(); v.stop(); return v.done; }
+// what is on the screen about a recording: Play and Discard once there is one, and Send only when there is something to send and no recording running
+function reviewShow() { $('tellReview').hidden = !T.voice || !!T.rec; $('tellPlay').textContent = T.hear ? W.pause : W.play; sendable(); }
+function sendable() { if (T.busy) return; $('tellSend').disabled = !!T.rec || (!T.voice && !$('tellText').value.trim()); }
+function stopHear() { if (T.hear) { T.hear.pause(); T.hear = null; } }
+function play() { if (T.hear) { stopHear(); reviewShow(); return; } if (!T.voice) return; const a = T.hear = new Audio(T.voice); a.onended = () => { if (T.hear === a) { T.hear = null; reviewShow(); } }; a.play().catch(() => { T.hear = null; }); reviewShow(); }
+function discard() { stopHear(); T.voice = null; T.heard = null; $('tellSec').textContent = ''; $('tellRec').textContent = W.record; reviewShow(); }
+// the words go to the Board's new-note form, which anybody on this server can read. The Board is another screen: this one is closed first
+function onBoard() { const text = $('tellText').value.trim(), go = T.toBoard; T.sent = true; closeTell(); if (go) go(text); }
+// F5 on this screen: it ends a recording, or goes to Send. It never sends
+export function tellKey() { if (T.rec) { stop(); return; } $('tellSend').focus(); }
 
 // one report on its way: { ok, file (the desktop game's: where it was saved) } or { ok: false, why: a word of WORDS.tell }
 // quiet (the watch): the desktop game saves it and opens no folder over the fight; the pause's Your notes does (openNotes)
@@ -69,8 +82,8 @@ export const reportNow = c => makeReport({ kind: 'other', name: store.get('tellN
 const buildOf = c => ({ version: T.version, online: c.online, room: c.room, ua: navigator.userAgent, screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}` });
 
 export async function tellSend() {
-  if (T.busy) return; T.busy = true; $('tellSend').disabled = true; const visit = T.visit, note = $('tellNote'), again = word => { if (visit !== T.visit) return; note.textContent = word; T.busy = false; $('tellSend').disabled = false; };
-  await stop(); if (visit !== T.visit) return;
+  if (T.busy || T.rec) return; // a recording still running is stopped by its own button, and what it holds is sent by a press after that, never by the same one
+  T.busy = true; $('tellSend').disabled = true; const visit = T.visit, note = $('tellNote'), again = word => { if (visit !== T.visit) return; note.textContent = word; T.busy = false; reviewShow(); };
   const text = $('tellText').value, name = $('tellName').value, contact = $('tellContact').value; if (!text.trim() && !T.voice) { again(W.empty); return; }
   store.set('tellName', name); store.set('tellContact', contact); const c = T.ctx;
   const body = makeReport({ kind: T.kind, text, name, contact, shot: T.shot, voice: T.voice, world: c.world, side: c.side, ctx: buildOf(c) });
