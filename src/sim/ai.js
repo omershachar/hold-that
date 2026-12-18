@@ -15,11 +15,12 @@ import { toonGoal } from './mind/orders.js';
 import { viaGap } from './mind/places.js';
 import { swingFight } from './mind/sword.js';
 import { thinksNew } from './mind/choose.js';
+import { ballHands } from './mind/comet.js';
 import { chooseTarget, FAR } from './mind/squad.js';
 export { botCommand, holdPose, handBack, faceBody } from './mind/steer.js';
 export { BOT_SWING, swingLevel, sweepKeys, swingFight } from './mind/sword.js';
 export { coverPointForStar, onOcta } from './mind/places.js';
-export { ORDER_NAMES, initOrders, giveOrder, updateMopUp } from './mind/orders.js';
+export { ORDER_NAMES, MORE_ORDERS, orderName, initOrders, giveOrder, updateMopUp } from './mind/orders.js';
 export { commanderStep } from './mind/commander.js';
 
 // how much slower or quicker an army shoots for a level of its own (createWorld's minds); one with none shoots as it always has
@@ -59,7 +60,7 @@ function brain(s, dt) {
   const t = armed && s.ai.target;
   if (s.mount == null && toCrate(s)) { because(s, 'rearm'); return; }
   if (W.guns && gunner(s)) { because(s, 'machine-gun'); return; }
-  if (t) {
+  if (t && !(s.carry && s.carry.ball)) { // (Comet's carrier has both hands on the ball: its thinking is the goal's, cometGoal)
     t.lastSeen = W.time;
     const urgent = s.army.commander === 'ai' && Math.abs(t.pos.z - GATE_Z[s.army.side]) < 12; // someone on our gate: fire as fast as aiming allows
     if (lob(s, t)) { /* a grenade is on its way to the hand, or out of it */ }
@@ -69,7 +70,7 @@ function brain(s, dt) {
   if (handToHand(s) || s.block) { because(s, s.block ? 'in-block' : 'held'); if (!s.grab) c.grab = false; return; }
   const spoil = lootGoal(s); if (spoil) { because(s, 'fetch-blade'); s.ai.goal = spoil.goal; s.ai.arrive = spoil.arrive; seek(s, spoil.goal, spoil.arrive); return; }
   // movement
-  const g = armsOf(W, s) === 'blades' && W.arena !== 'ctf' ? meleeGoal(s) : W.arena ? arenaGoal(s) : W.star === s.id ? (because(s, 'the-star'), starGoal(s)) : s.army.commander === 'human' ? toonGoal(s) : aiArmyGoal(s);
+  const g = armsOf(W, s) === 'blades' && W.arena !== 'ctf' && W.arena !== 'comet' ? meleeGoal(s) : W.arena ? arenaGoal(s) : W.star === s.id ? (because(s, 'the-star'), starGoal(s)) : s.army.commander === 'human' ? toonGoal(s) : aiArmyGoal(s);
   if (g) { const via = W.arena ? null : viaGap(s.pos, g.goal, s.toon, s.army.commander === 'ai' ? s.army : null); if (via) { g.goal = via.clone(); g.arrive = 0; } s.ai.goal = g.goal; s.ai.arrive = g.arrive; s.ai.on = g.star || null; seek(s, g.goal, g.arrive); } else { because(s, 'nothing'); s.ai.goal = null; if (!s.grab) c.grab = false; }
 }
 function think(s, dt) {
@@ -82,6 +83,7 @@ function think(s, dt) {
   // knees up cannot push (world.applyCommand): a bot unfolds for the coil and the push, and folds again the tick after
   if (!W.gravity) { if (s.ai.coil || c.push) { if (c.tuck) s.ai.refold = true; c.tuck = false; } else if (s.ai.refold) { s.ai.refold = false; c.tuck = true; } }
   botTrim(s, dt); settle(s);
+  if (s.ai.ballThrow) ballHands(s); // (Comet: the throw its goal asked for, after every turn of the aim: mind/comet.js)
   // sliding along the star it was sent to, too fast to crawl: the hand closes on it, to stop or swing round it (swingStep), every tick, not a think at a time: a think late is off the star
   if (onOrdered(s) && !s.swing && !s.absorb && s.vel.lengthSq() > CATCH_SPEED * CATCH_SPEED && !bodyInReach(s)) c.grab = true; // (not with a body in reach: a grab closes on the nearest)
   if (W.swing || TUNE.swing > 0) swingFight(s);

@@ -7,6 +7,9 @@ export const REASONS = {
   'order-gate': ['Ordered: gate', 'Taking the corners of the enemy gate, or waiting beside it to go through.'],
   'order-spread': ['Ordered: spread', 'On a star of its own near the rest of the squad.'],
   'order-lock': ['Ordered: lock on', 'Flying to its leader to grip on.'],
+  'order-storm': ['Ordered: storm', 'Flying straight onto the star it was sent to take, fighting on the way.'],
+  'order-cover': ['Ordered: take cover', 'Behind the nearest star, on the side away from the enemy.'],
+  'order-retreat': ['Ordered: retreat', 'Falling back to the star by its own gate.'],
   'leader-lost': ['Leader lost', 'The one it followed is out, so it holds the nearest star.'],
   'mop-up': ['Hunting the last ones', 'Few enemies are left, so it goes looking from star to star.'],
   'join-block': ['Joining a block', 'Flying to the soldier the block is forming on.'],
@@ -65,6 +68,15 @@ export const REASONS = {
   'fighting-here': ['Fighting from here', 'Enough of the squad has someone to shoot at, so it stays behind its star for now.'],
   // not a bot's: a player jumped into this body
   'you': ['You', 'You jumped in. Nobody else decides for this body.'],
+  // Comet
+  'comet-carry': ['Carrying the comet', 'Has the comet, and flies to the front of one of their rings.'],
+  'comet-throw': ['Throwing at a ring', 'In front of their ring with the comet: it throws it through.'],
+  'comet-pass': ['Passing the comet', 'Someone is on it, and a teammate is further up: it passes.'],
+  'comet-fetch': ['Going for the comet', 'One of the two of its side nearest the loose comet.'],
+  'comet-chase': ['After their carrier', 'They have the comet. A freeze makes the carrier let it go.'],
+  'comet-guard': ['Guarding our rings', 'Every fourth soldier stays in front of our rings.'],
+  'comet-support': ['Moving up', 'Up the room toward their rings, to take a pass.'],
+  'firefly': ['After the firefly', 'The firefly is out: thirty points to whoever touches it.'],
 };
 export const CODES = Object.keys(REASONS);
 const at = new Map(CODES.map((c, i) => [c, i]));

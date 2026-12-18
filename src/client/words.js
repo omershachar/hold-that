@@ -58,6 +58,7 @@ export const WORDS = {
       duel: a => `One against one. First to ${a.scoreTo ?? 5}.`,
       tdm: a => `${aSide(a)}. First to ${a.scoreTo ?? 30} freezes.`,
       ctf: a => `${aSide(a)}. Bring their flag home.`,
+      comet: a => `${aSide(a)}. Throw the comet through their rings.`,
       survival: a => `${a.ours ?? 4} hold the fort. ${a.waves ?? 10} waves.`,
       hull: a => `${aSide(a)} on a ship, with a machine gun.`,
       command: a => `Your ${a.ours ?? 40} and targets that never fight. Practise your orders.`,
@@ -72,6 +73,7 @@ export const WORDS = {
       duel: a => `${sidesLine(a)}. First to ${a.scoreTo ?? 5}. ${a.bots ?? 'Even'} bots.`,
       tdm: a => `${sidesLine(a)}. First to ${a.scoreTo ?? 30} freezes. ${a.bots ?? 'Even'} bots.`,
       ctf: a => `${sidesLine(a)}. Bring their flag home ${times(a.scoreTo ?? 3)}. ${a.bots ?? 'Even'} bots.`,
+      comet: a => `${sidesLine(a)}. First to ${a.scoreTo ?? 100} points: ${a.ring ?? 10} a ring, ${a.fly ?? 30} the firefly. ${a.bots ?? 'Even'} bots.`,
       survival: a => a.side === 1 ? `You are the Drift. Claws, no gun, and you come back. ${a.bots ?? 'Even'} bots.`
         : `${(a.ours ?? 4) > 1 ? `You and ${botsLine((a.ours ?? 4) - 1)}` : 'You alone'} against ${a.waves ?? 10} waves. ${a.bots ?? 'Even'} bots.`,
       hull: a => `${sidesLine(a)} on a ship. First to ${a.scoreTo ?? 30} freezes. ${a.bots ?? 'Even'} bots.`,
@@ -170,6 +172,9 @@ export const WORDS = {
       ctf: { key: 'Throw the flag to a teammate further down the room (the blade key while carrying). Touch your own dropped flag to send it home.',
         pad: () => `Throw the flag to a teammate further down the room (${padName('blade')} while carrying). Touch your own dropped flag to send it home.`,
         touch: 'Throw the flag to a teammate further down the room (hold the Flag button while carrying). Touch your own dropped flag to send it home.' },
+      comet: { key: () => `Touch the comet to take it. ${FIXED.fire} or ${FIXED.blade} throws it: from in front of their ring, close, and aim through the middle. A frozen carrier lets it go.`,
+        pad: () => `Touch the comet to take it. ${padName('fire')} or ${padName('blade')} throws it: from in front of their ring, close, and aim through the middle. A frozen carrier lets it go.`,
+        touch: 'Touch the comet to take it. Fire throws it: from in front of their ring, close, and aim through the middle. A frozen carrier lets it go.' },
       survival: { key: () => `A head or torso hit shatters a Drifter. Brutes take two. Hold ${key('grab')} next to a frozen teammate for a second and a half to thaw them; everyone thaws between waves.`,
         pad: () => `A head or torso hit shatters a Drifter. Brutes take two. Hold ${padName('grab')} next to a frozen teammate for a second and a half to thaw them; everyone thaws between waves.`,
         touch: () => `A head or torso hit shatters a Drifter. Brutes take two. Hold ${touchName('grab')} next to a frozen teammate for a second and a half to thaw them; everyone thaws between waves.` },
@@ -303,6 +308,18 @@ export const WORDS = {
     // who your orders go to, and the keys that pick (a: n, a squad's number, or 0 for all of them)
     ordersTo: a => `Orders to ${a.n ? `squad ${a.n}` : 'all squads'} · ${key('squad1')}–${key('squad5')} pick · ${key('squadAll')} all`,
     flagTaken: { key: () => `Their flag · hold ${FIXED.blade} throws`, pad: () => `Their flag · hold ${padName('blade')} throws`, touch: 'Their flag · hold Flag throws' },
+    // Comet (MODES.comet): what the objective box says, the line when you take the comet, and the log's lines. a: us, them (points), to (the score that wins), who (a name, or 'you'), you (it was you), n (points), a and b (the score, yours first)
+    comet: {
+      t: a => `Comet ${a.us ?? 0} – ${a.them ?? 0} · to ${a.to ?? 100}`,
+      carry: a => a.who === 'you' ? 'You have the comet · throw it through their ring' : a.who ? `${a.ours ? 'Ours' : 'Theirs'}: ${a.who} has the comet` : a.wait ? 'The comet is back in the middle' : 'The comet is loose',
+      fly: 'The firefly is out',
+      taken: { key: () => `The comet · ${FIXED.fire} throws`, pad: () => `The comet · ${padName('fire')} throws`, touch: 'The comet · Fire throws' },
+      goal: a => `${a.you ? 'You score' : `${a.who ?? 'Someone'} scores`} through a ring: ${a.n ?? 10}. ${a.a ?? 0} to ${a.b ?? 0}`,
+      caught: a => `${a.you ? 'You' : a.who ?? 'Someone'} caught the firefly: ${a.n ?? 30}. ${a.a ?? 0} to ${a.b ?? 0}`,
+      flyUp: 'The firefly is out. Touch it for thirty.',
+      ball: 'The comet', rings: 'Their rings', ownRings: 'Our rings', firefly: 'The firefly',
+      hand: 'Comet in hand', btn: 'Comet', btnSub: 'tap: throw', end: 'Goals', endFly: 'Points',
+    },
     holdFort: { key: () => `Hold the fort · ${key('grab')} thaws a friend`, pad: () => `Hold the fort · ${padName('grab')} thaws a friend`, touch: () => `Hold the fort · ${touchName('grab')} thaws a friend` },
     // the keyboard's is in small letters, whatever the key
     catchHint: { key: () => ` · ${key('grab').toLowerCase()} catch`, pad: () => ` · ${padName('grab')} catch`, touch: () => ` · ${touchName('grab')} catch` },
@@ -513,6 +530,39 @@ export const WORDS = {
     off: 'Tune works in your own battles.',
     run: 'Running', held: 'Paused', speed: 'Full speed|Half|Quarter', watch: 'Watch the bots', watching: 'Watching', prev: 'Previous', next: 'Next', free: 'Free camera',
     score: 'Score', scoreRow: 'Hits|Downs|Fell', copyLink: 'Copy link',
+  },
+  // Command Mode and the Hagay page (command.js, commandview.js): the command system, concept by Hagai. A side in Armies is five squads of eight
+  hagay: {
+    btn: 'Hagay', hud: 'Command', hint: 'Press Caps Lock: Command Mode', hintTouch: 'Tap Command: the whole room, and orders to every squad',
+    mode: 'Command mode', tabs: ['Soldier', 'Fragment', 'Platoon', 'Army'], leave: 'Caps Lock or Esc: leave · Tab: next mark group', leaveTouch: 'Close to leave',
+    time: ({ x = 1 } = {}) => `Time × ${x}`, slow: 'Single player: time slows while you command',
+    squads: 'Squads', squad: ({ n = 1 } = {}) => `Squad ${n}`, all: 'The whole army', groups: 'Mark groups · click one', idle: 'no order',
+    given: 'Orders given', none: 'Nothing yet. Pick a squad (5 to 9, 0 for all), hold Q or W and click a star.', undo: 'Ctrl+Z takes back the last order', undoTouch: 'Undo takes back the last order',
+    who: ({ n = 0 } = {}) => n ? String(n) : 'army', line: ({ who = '', what = '', where = '' } = {}) => `${who} · ${what}${where ? ' ' + where : ''} · keys`,
+    markOnly: ({ m = '' } = {}) => `mark ${m} · no order yet`, kinds: { hold: 'hold', storm: 'storm', cover: 'take cover', retreat: 'retreat' },
+    bar: { marks: 'Marks · key + click', hold: 'Hold', storm: 'Storm', empty: 'Empty mark', emptyKey: 'click', orders: 'Orders · anywhere', cover: 'Cover', retreat: 'Retreat', go: 'Last mark', jump: 'Fly the one you picked', close: 'Close', undo: 'Undo', chord: ({ k = 'P' } = {}) => `In play: hold ${k} and press A, F or E` },
+    ourGate: 'Our gate', theirGate: 'Their gate', noMark: 'Lay a mark first', noPick: 'Click one of your soldiers first', back: 'Taken back', ridden: ({ n = '' } = {}) => `You fly ${n} now`,
+    page: {
+      eyebrow: 'The command system', heading: 'Hagay', credit: 'Concept by Hagai',
+      lead: 'You are the army. Fly one suit, steer a squad, or command all forty, and move between them without leaving the fight.',
+      ladder: 'The ladder', today: 'Works today', part: 'Part of it today', next: 'Next',
+      rungs: [
+        { name: 'Soldier', size: '1', state: 'today', text: 'You fly one suit with your own hands. Your squads keep the last order you gave them.' },
+        { name: 'Fragment', size: '2 to 7', state: 'next', text: 'A piece split off a squad that moves as one small block, with you at its head.' },
+        { name: 'Platoon', size: '8', state: 'part', text: 'Every order reaches any one squad today (5 to 9). Flying its leader with the rest keeping shape round you comes next.' },
+        { name: 'Army', size: '40', state: 'today', text: 'Command Mode: the whole room from outside, orders to all forty or to one squad, and a jump into any of your soldiers.' },
+      ],
+      keys: 'The keys', keyRows: [
+        ['Caps Lock', 'Command Mode, open and close (Esc closes it too). In a battle of your own, time slows to 0.15 while it is open. Online it is not there yet'],
+        ['5 to 9, 0', 'Who: one squad, or 0 for the whole army. Or click a squad\'s row or its badge'],
+        ['Q + click', 'Hold: go to that star, take it, defend it'], ['W + click', 'Storm: push in and take it, fighting all the way'], ['Click', 'An empty mark of the group you picked: A1, A2, B1 ...'],
+        ['A', 'Take cover: behind the nearest star, away from fire'], ['F', 'Retreat: back to the star by your own gate'], ['E', 'Go: attack the last mark laid'],
+        ['Ctrl+Z', 'Take back the last order'], ['Click a soldier, Enter', 'Fly that suit; your own goes back to its bot'], ['Hold P + A, F or E', 'The same orders in normal play, without Command Mode (G is the grenade, so it is P)'],
+      ],
+      picture: 'A squad told to storm B1', nextHead: 'Coming next',
+      nextList: ['Fragments: splitting a squad and joining it back', 'Watch a lane, focus fire, suppressing fire, crouch, and the fire modes', 'The wheel to climb and drop a level', 'Orders by voice: "Two, storm Bravo one."', 'Friends as squad leaders online, and Command Mode in rooms online, in real time', 'The Toons mode: one squad a side, from soldier to leader'],
+      try: 'Try it', tryNote: 'An Armies battle, forty a side. Press Caps Lock in it.', back: 'Back',
+    },
   },
 };
 /* The key card (Help), and the one list of what a player can do: every action once, with the two or three words that say what it does.

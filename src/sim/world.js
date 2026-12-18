@@ -19,7 +19,7 @@ import { W, bind, rand, emit, log } from './ctx.js';
 import { physicsStep, nearestSurface, isKick, push, letGo, pushOffBody, kickThrough, surfaceInReach, bodyInReach, nearestStar, grabBody, releaseBody, pushShare, overGate, crawlAxes, FACE_ON } from './physics.js';
 import { isActive, freezePart, thawLegs, thawArms, castShot, eyeOf, lowerGuard } from './combat.js';
 import { reclaim, canReclaim } from './crate.js';
-import { faceBody, soldierThink, commanderStep, initOrders, giveOrder, updateMopUp, coverPointForStar, botCommand, handBack, ORDER_NAMES } from './ai.js';
+import { faceBody, soldierThink, commanderStep, initOrders, giveOrder, updateMopUp, coverPointForStar, botCommand, handBack, ORDER_NAMES, MORE_ORDERS } from './ai.js';
 import { followCut, throwBlade, bladesStep, startArc, arcsStep } from './blade.js';
 import { grenadesStep } from './grenade.js';
 import { layMine, detonate } from './mine.js';
@@ -28,6 +28,7 @@ import { looseStep } from './loose.js';
 import { makeGuns, gunSeat, gunCheck, gunsStep, dismount, gunInReach } from './mg.js';
 import { fireLine, releaseLine, ropeOn, linesStep, canLine } from './line.js';
 import { rollPress, landing } from './gravity.js';
+import { cometHash } from './comet.js';
 import { setupArena, arenaStep, arenaCheckWin, wakeForPilot, throwFlag, placeTargets, targetsStep } from './modes.js';
 import { startAct, windupsStep, ACT_NAMES } from './windup.js';
 import { sanitizeSbx, applySandbox, sandboxStep } from './sandbox.js';
@@ -48,7 +49,7 @@ export const emptyCommand = () => ({
   trim: true,           // in the air, move fires the suit's trim jets; off: a flight is a straight line, nothing else
   push: null,           // edge: { dir: [x,y,z], power: 0..1 } on the tick the push is released
   takeover: false,      // edge: jump into a toonmate once your own suit is out
-  order: null,          // edge: { which: 0..4 | 'all', kind, star: index | -1 }
+  order: null,          // edge: { which: 0..4 | 'all', kind, star: index | -1 }. kind: ORDER_NAMES' or MORE_ORDERS' (storm, cover, retreat: Command Mode's)
   slash: false,         // edge: cut with the ice blade where you look, drawing it if it is on your back (the Drift: claw)
   throw: false,         // edge: throw the blade where you look (carrying a flag: throw the flag)
   swap: false,          // edge: put the next weapon you carry in your hand
@@ -90,7 +91,7 @@ export function sanitizeCommand(raw) {
   const sw = num(raw.sword); if (sw > 0) c.sword = Math.max(RANGE.sword[0], Math.min(RANGE.sword[1], sw));
   if (raw.sbx != null) c.sbx = sanitizeSbx(raw.sbx);
   const o = raw.order;
-  if (o && typeof o === 'object' && typeof o.kind === 'string' && Object.hasOwn(ORDER_NAMES, o.kind) && (o.which === 'all' || (Number.isInteger(o.which) && o.which >= 0 && o.which < 5)))
+  if (o && typeof o === 'object' && typeof o.kind === 'string' && (Object.hasOwn(ORDER_NAMES, o.kind) || Object.hasOwn(MORE_ORDERS, o.kind)) && (o.which === 'all' || (Number.isInteger(o.which) && o.which >= 0 && o.which < 5)))
     c.order = { which: o.which, kind: o.kind, star: Number.isInteger(o.star) ? o.star : -1 };
   return c;
 }
@@ -468,6 +469,7 @@ function applyCommand(s, c, dt, p) {
   s.wasGuard = gk;
   ammoStep(s, c.reload && !s.zombie, dt);
   if (s.guard) c.fire = c.slash = c.throw = false; // the blade is busy
+  if (s.carry && s.carry.ball && (c.slash || c.fire)) { c.slash = c.fire = false; c.throw = true; } // (Comet's ball has no strike and leaves no hand for a gun: a shot or a cut throws it)
   if (s.zombie || s.hand === 'blade') { if (c.fire) c.slash = true; }
   // weightless and hand over hand along a surface, the hands are busy: no shot until they stop (a hold is one hand, and shoots)
   else if (c.fire && !s.fr.arms && s.hand && W.hands && !W.gravity && s.crawl && s.contact) { if (W.time - s.busyT >= CRAWL.dry) { s.busyT = W.time; emit('busy', { id: s.id }); } }
@@ -691,6 +693,7 @@ export function stateHash(w) {
   for (const s of w.soldiers) if (s.kit) { mix(s.id + 1); for (const k of s.kit) mix(SLOTS.indexOf(k)); mix(s.grenades); }
   // magazines (ammo.js): every one a suit has and what is in it, and a change under way; only in a world made with them
   if (w.ammo != null) for (const s of w.soldiers) if (s.am) { mix(s.rl); if (s.rlD) mix(-3); for (const k of AMMO_KINDS) { const A = s.am[k]; if (A) { if (A.no) mix(-2); mix(A.in + 1); mix(A.sp.length); for (const n of A.sp) mix(n); } } }
+  if (w.ball) cometHash(w, mix); // (Comet's ball and firefly: only a world that has them)
   mix(w.time); if (w.swing) mix(1); if (w.gravity) mix(w.gravity); if (w.sword) mix(w.sword); // (folded in only where there is some: a world without gravity hashes as it always did)
   return h.toString(16).padStart(8, '0');
 }

@@ -16,6 +16,9 @@ function placeOn(s, st, egz, star) {
 
 /* ---- human-commanded toons: orders ---- */
 export const ORDER_NAMES = { follow: 'Follow me', hold: 'Hold that star', gate: 'Rush the gate', spread: 'Spread out', lock: 'Lock on me' };
+// Command Mode's own (Hagai's concept, stage 1): the commander's basic set beside the quick five. Hold is the quick one; storm, cover and retreat are these. Voice and the squad keys know only the five
+export const MORE_ORDERS = { storm: 'Storm', cover: 'Take cover', retreat: 'Retreat' };
+export const orderName = k => ORDER_NAMES[k] || MORE_ORDERS[k] || '';
 export function initOrders(army) {
   army.orders = [];
   const ownZ = GATE_Z[army.side];
@@ -34,8 +37,12 @@ export function giveOrder(army, which, kind, star, by = null) {
     if (kind === 'hold') o.star = star && !star.minor ? star : nearestStar(star ? star.c : from); // a handhold is no place for a toon: the nearest real star
     if (kind === 'spread') o.stars = W.cover.slice().sort((a, b) => a.c.distanceTo(from) - b.c.distanceTo(from)).slice(0, 8);
     if (kind === 'gate') o.roles = null;
+    if (kind === 'storm') o.star = star && !star.minor ? star : nearestStar(star ? star.c : from);
+    // cover: the star nearest where the squad is now, picked once. Retreat: the star nearest its own gate
+    if (kind === 'cover') { const live = army.toons[t].filter(isActive), mid = V3(); for (const m of live) mid.add(m.pos); o.star = nearestStar(live.length ? mid.divideScalar(live.length) : from) || W.cover[0] || null; }
+    if (kind === 'retreat') o.star = nearestStar(V3(0, 0, GATE_Z[army.side])) || W.cover[0] || null;
   }
-  log(`${which === 'all' ? 'All toons' : 'Toon ' + (which + 1)}: ${ORDER_NAMES[kind].toLowerCase()}`, 'ours', army.side);
+  log(`${which === 'all' ? 'All toons' : 'Toon ' + (which + 1)}: ${orderName(kind).toLowerCase()}`, 'ours', army.side);
 }
 export function toonGoal(s) {
   const a = s.army, o = a.orders[s.toon], members = a.toons[s.toon], egz = enemyGateZ(a.side), sg = Math.sign(egz);
@@ -77,6 +84,13 @@ export function toonGoal(s) {
       if (W.gates[a.side].armed) return { goal: V3(0, 0, egz + sg * (CORRIDOR - 1.5)), arrive: 1.0 };
       const k = s.idx; return { goal: V3((k % 2 ? 1 : -1) * (GATE_HALF + 1.8 + (k % 3) * 1.2), ((k >> 1) % 2 ? 1 : -1) * (GATE_HALF + 1.8), egz - sg * (R + 0.02)), arrive: 1.8 };
     }
+    // storm: straight onto the star, no ducking behind it on the way, shooting as it goes (its hands are its own: ai.js)
+    case 'storm': { const st = o.star || W.cover[0]; if (!st) break; s.ai.cmd.tuck = true; return { goal: holdStar(s, st, egz, s.idx), arrive: 1.4, star: st }; }
+    // cover: behind its star, on the side away from the nearest enemy it knows of (their gate when it knows of none)
+    case 'cover': { const st = o.star || W.cover[0]; if (!st) break; s.ai.cmd.tuck = true; let fz = egz, bd = Infinity; for (const e of enemyList(a)) if (isActive(e) && W.time - e.lastSeen < 6) { const d = e.pos.distanceToSquared(st.c); if (d < bd) { bd = d; fz = e.pos.z; } }
+      return { goal: coverPointForStar(st, fz, s.idx), arrive: 1.2, star: st }; }
+    // retreat: back to the star by its own gate, on the far side of it from the enemy
+    case 'retreat': { const st = o.star || W.cover[0]; if (!st) break; s.ai.cmd.tuck = true; return { goal: coverPointForStar(st, egz, s.idx), arrive: 2.2, star: st }; }
   }
   if (a.mopUp && !o.given) { because(s, 'mop-up'); return mopUpGoal(s); } // a player's own order outranks the hunt: only the toons he has not ordered go looking
   s.ai.cmd.tuck = true;

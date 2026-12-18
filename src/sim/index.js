@@ -13,7 +13,7 @@ export { cutRopes, releaseLine, pickAnchor, canLine, ropeOn, endlessLines } from
 export { HORDE_POOL, REVIVE_TIME, REVIVE_REACH, WAVE_BREAK, LIMB_THAW } from './modes.js';
 export { zoneOf, zoneAlong, freezePart, fireRay, pilotSpread, m24Spread, braced, guards, covers, hitR } from './combat.js';
 export { hasFooting } from './gravity.js';
-export { ORDER_NAMES, BOT_SWING } from './ai.js';
+export { ORDER_NAMES, MORE_ORDERS, orderName, BOT_SWING } from './ai.js';
 export { BOT_FOREST, tuneOf } from './forestbot.js';
 export { bind } from './ctx.js';
 export { ACTS, ACT_NAMES, flagStrike } from './windup.js';

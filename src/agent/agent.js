@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import {
   armsOf, hasCrates, crateAt, atCrate, isBare,
   emptyCommand, bind, los, sweepEnv, pilotSpread, nearestSurface, pushExit, isKick, pushSource, pickAnchor, canLine, probe, zoneAlong, isActive, countActive, canTakeover, takeoverCandidates, outcome, enemyGateZ,
-  ORDER_NAMES, MINE, GATE_Z, H, SPHERE_R, R, EYE, FLAG_STRIKE, PUSH_MIN, PUSH_MAX, KICK_POWER, TUNE, V3, battleDef,
+  ORDER_NAMES, orderName, MINE, GATE_Z, H, SPHERE_R, R, EYE, FLAG_STRIKE, PUSH_MIN, PUSH_MAX, KICK_POWER, TUNE, V3, battleDef,
 } from '../sim/index.js';
 
 const X = V3(1, 0, 0), Y = V3(0, 1, 0), Z = V3(0, 0, 1);
@@ -155,11 +155,12 @@ export function observe(w, pilotId, view, { maxSoldiers = 24 } = {}) {
   const hud = {
     clock: Math.max(0, Math.round(w.timeLimit - w.time)), ours_active: countActive(w, side), enemies_active: countActive(w, 1 - side),
     gate_rule: { corners_lit: g.corners.filter(Boolean).length, armed: g.armed }, enemy_gate_is_down: down.dot(toGate) > 0.85,
-    toons: army.toons.map((m, t) => ({ toon: t + 1, active: m.filter(isActive).length, order: army.orders ? ORDER_NAMES[army.orders[t].kind] : null })),
+    toons: army.toons.map((m, t) => ({ toon: t + 1, active: m.filter(isActive).length, order: army.orders ? orderName(army.orders[t].kind) : null })),
   };
   if (w.arena) {
     hud.mode = w.arena; hud.score = { ours: w.score[side], theirs: w.score[1 - side], to: w.def.scoreTo ?? null };
     if (w.flags) { const fl = f => ({ state: f.state, carrier: f.carrier ? label(f.carrier) : null, ...marker(f.pos) }); hud.flags = { theirs: fl(w.flags[1 - side]), ours: fl(w.flags[side]), our_flag_home: marker(w.flags[side].home) }; }
+    if (w.ball) { const b = w.ball; hud.comet = { ball: { state: b.state, carrier: b.carrier ? label(b.carrier) : null, ...marker(b.carrier ? b.carrier.pos : b.pos) }, their_rings: w.rings.filter(r => r.side !== side).map(r => ({ ...marker(r.c), faces: r.n.toArray() })), our_rings: w.rings.filter(r => r.side === side).map(r => marker(r.c)), firefly: w.fly.state === 'live' ? marker(w.fly.pos) : null }; }
     if (w.sv) hud.survival = { wave: w.sv.wave, of: w.sv.waves, phase: w.sv.phase, drifters_left: w.sv.left ?? null, next_wave_in: w.sv.phase === 'break' ? round(w.sv.next - w.time) : null };
   }
   const res = w.result ? { outcome: outcome(w, side), how: w.result.how, time: round(w.result.time) } : null;
