@@ -76,7 +76,8 @@ import { crateAt, hasCrates, looseNear, canPick, LOOSE, kitOf, magNear } from '.
 import { flagSwing, renderLoose, addTake, magLeft, vmTakeAt, render as drawFrame, canvas as glCanvas, startGuns } from './render.js';
 import { initTell, openTell, closeTell, tellSend, tellKey, tellOn, reportNow, sendReport, tellKeeps, hasNotes, openNotes } from './tellpanel.js';
 import { makeWrist } from './wrist.js'; import { makeApps } from './watchapps.js'; import { menuWatch } from './menuwatch.js'; import { HUE, iconOf } from './watchicons.js';
-import { canHear, listen, hearing, askToHear } from './voice.js';
+import { listen, hearing, askToHear } from './voice.js';
+import { esc, canRecord } from './util.js';
 import { TELL } from '../net/report.js';
 import { nearestGiant, setFigureLand } from './giantfig.js';
 import { giantFalloff } from './giantsound.js';
@@ -467,7 +468,6 @@ function saveStanding(b, sc, result, how) {
   const entry = { score: sc.score, rank: sc.rank, time: Math.round(world.time), how, result, diff: SET.diff, medals: sc.medals.filter(m => m[1]).map(m => m[0]) };
   if (!prev || entry.score > prev.score) all[b] = entry; all.runs = (all.runs || 0) + 1; store.set('standings', all);
 }
-const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 /* ================= training script ================= */
 const tutorial = { step: -1, steps: [], done: false, t: 0, first: false, ready: 0, held: false };
@@ -2901,7 +2901,7 @@ $('labBtn').addEventListener('click', () => { location.href = 'lab.html'; }); //
 $('restartBtn').addEventListener('click', () => { Audio.click(); restartOnSpot(); });
 $('pauseHelp').addEventListener('click', () => { Audio.click(); openHelp('pause'); });
 // the microphone's question, for the watch: here and never in a fight. Shown while the browser has still to be asked
-function pauseWatch() { $('pauseNotes').hidden = !hasNotes(); $('pauseHear').hidden = true; if (worn() && tellOn() && !state.watching && canHear()) hearing().then(may => { $('pauseHear').hidden = may !== 'prompt'; }); }
+function pauseWatch() { $('pauseNotes').hidden = !hasNotes(); $('pauseHear').hidden = true; if (worn() && tellOn() && !state.watching && canRecord()) hearing().then(may => { $('pauseHear').hidden = may !== 'prompt'; }); }
 $('pauseHear').addEventListener('click', () => { Audio.click(); askToHear().then(pauseWatch); }); $('pauseNotes').addEventListener('click', () => { Audio.click(); openNotes(); });
 $('pauseTell').addEventListener('click', () => { Audio.click(); tellUs(); });
 $('helpClose').addEventListener('click', () => { Audio.click(); closeHelp(); });

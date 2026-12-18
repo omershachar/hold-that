@@ -2,6 +2,7 @@
 // uploaded to the server (POST /api/board/voice, held to its limits there) and named in the change; the play button is one for every place a recording shows. No board rules here: src/net/board.js.
 import { BOARD } from '../net/board.js';
 import { WORDS } from './words.js';
+import { clock, canRecord } from './util.js';
 
 const V = WORDS.board.voice, ICON = {
   mic: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 0 0-7 0v6A3.5 3.5 0 0 0 12 15zm6-3.5a1 1 0 1 0-2 0 4 4 0 0 1-8 0 1 1 0 1 0-2 0 6 6 0 0 0 5 5.9V20H9a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2h-2v-2.6a6 6 0 0 0 5-5.9z"/></svg>',
@@ -9,9 +10,6 @@ const V = WORDS.board.voice, ICON = {
   play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l10.5-6.5a1 1 0 0 0 0-1.8L9.5 4.6A1 1 0 0 0 8 5.5z"/></svg>',
   pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg>',
 };
-export const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-// a page over plain http has no microphone at all
-export const canRecord = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
 const TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'], typeOf = () => TYPES.find(t => { try { return MediaRecorder.isTypeSupported(t); } catch { return false; } });
 
 // ---- playing: one recording at a time, whichever button was pressed
