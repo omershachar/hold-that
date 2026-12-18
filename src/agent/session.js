@@ -10,7 +10,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 export class LocalSession {
   constructor({ battle = 0, diff = 1, seed, reaction = 0.25, side = 0, map, arms, lines, team, mines } = {}) {
     const arena = isArena(battle); this.side = arena ? side : 0;
-    this.world = createWorld({ mind: GAME_MIND, hands: true, battle, diff, seed, map, arms, lines, team, mines: mines === true, ...(arena ? { seats: [this.side] } : { pilots: 1 }) }); this.pilotId = 0; this.remote = false;
+    this.world = createWorld({ mind: GAME_MIND, battle, diff, seed, map, arms, lines, team, mines: mines === true, ...(arena ? { seats: [this.side] } : { pilots: 1 }) }); this.pilotId = 0; this.remote = false;
     this.view = new AgentView(); this.view.faceRoom(this.side); this.reaction = reaction; this.heard = [];
     drainEvents(this.world);
   }
