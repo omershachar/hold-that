@@ -120,6 +120,6 @@ export function makeScreen() {
       const live = o.map && (o.face === 'rest' || (o.face === 'menu' && o.menu.items[o.menu.sel].map)), slow = moving || o.face === 'sent' || o.face === 'going' || (o.face === 'done' && now - A.born < 700) || (o.face === 'menu' && (o.fresh || (o.menu.grab && !o.menu.carry)));
       const key = moving ? `m${now}` : live ? `map ${o.face} ${Math.floor(now / 50)}` : o.face === 'listen' ? `l ${nextBar}` : o.face === 'menu' ? JSON.stringify([o.menu, o.clock, o.fresh]) + (slow ? Math.floor(now / 40) : '') : o.face === 'word' ? `w ${[].concat(o.word)}` : slow ? `s ${Math.floor(now / 40)}` : `${o.face} ${o.clock}`;
       if (key === drawn) return false; drawn = key; if (o.face !== 'menu') ring = null;
-      x.fillStyle = C.bg; x.fillRect(0, 0, S, S); (FACES[o.face] || (() => lines(ICONS[o.face === 'undone' || o.face === 'done' ? 'yes' : 'tell'], o.face === 'failed' || o.face === 'none' || o.face === 'ask' || o.face === 'deaf' ? C.live : C.done, ...T[o.face])))(o, now); return true;
+      x.fillStyle = C.bg; x.fillRect(0, 0, S, S); (FACES[o.face] || (() => lines(ICONS[o.face === 'undone' || o.face === 'done' ? 'yes' : 'tell'], o.face === 'failed' || o.face === 'none' || o.face === 'quiet' || o.face === 'ask' || o.face === 'deaf' ? C.live : C.done, ...T[o.face])))(o, now); return true;
     } };
 }

@@ -360,11 +360,12 @@
       <div class="tell-side">
         <div class="seg" id="tellKinds"><button data-kind="bug" aria-pressed="true" data-w="tell.kinds.bug">Bug</button><button data-kind="idea" aria-pressed="false" data-w="tell.kinds.idea">Idea</button><button data-kind="other" aria-pressed="false" data-w="tell.kinds.other">Other</button></div>
         <textarea class="field" id="tellText" rows="4"></textarea>
-        <div class="tell-rec" id="tellRecRow"><button class="btn ghost" id="tellRec" data-w="tell.record">Record</button><span class="small-note" id="tellSec" role="status"></span></div>
+        <div class="tell-rec" id="tellRecRow"><button class="btn ghost" id="tellRec" data-w="tell.record">Record</button><span class="small-note" id="tellSec" role="status"></span><span class="tell-review" id="tellReview" hidden><button class="btn ghost" id="tellPlay" data-w="tell.play">Play</button><button class="btn ghost" id="tellDrop" data-w="tell.discard">Discard</button></span></div>
         <details><summary data-w="tell.who">Your name</summary><input class="field" id="tellName" autocomplete="nickname" spellcheck="false"><input class="field" id="tellContact" spellcheck="false"><div class="tell-gh" id="tellGhWho" hidden><span id="tellGhLogin"></span><button class="btn ghost" id="tellGhOut" data-w="tell.gh.out">Sign out</button></div></details>
       </div>
     </div>
     <div class="small-note" id="tellMine"></div>
+    <div class="tell-board" id="tellBoardRow" hidden><span id="tellBoardAsk" data-w="tell.boardAsk">Want others to see it and answer?</span><button class="btn ghost" id="tellBoard" data-w="tell.board">Put it on the Board</button><span class="small-note" id="tellBoardDiff" data-w="tell.boardDiff"></span></div>
     <div class="actions"><button class="btn" id="tellSend" data-main data-w="tell.send">Send</button><button class="btn ghost" id="tellGh" hidden></button><button class="btn ghost" id="tellClose" data-w="tell.close">Back</button><span class="small-note" id="tellNote" role="status"></span></div>
   </div>
 </div>
