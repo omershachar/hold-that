@@ -34,7 +34,7 @@ export function makeSbxUi({ sbx, cues, store = null, lock, unlock, leave, aim, o
   for (const id of ['wheel', 'middle']) { const b = el('div', 'sbx-btn ' + id, '<span class="ic"></span>'); b.dataset.b = id; pill.append(b); mouseEls[id] = b; } mouse.append(pill);
   let editing = false, sel = null, drag = null, fly = null, now = {}, ghostKind = null, live = { hand: null, hands: false, fill: 0 }, filled = null;
 
-  const draftOn = d => sbx.draft(d.id), inputEl = i => i.key ? keyEls.get(i.key) : i.action ? keyEls.get(now[i.action]) : mouseEls[i.mouse];
+  const draftOn = d => sbx.draft(d.id), inputEl = i => i.key ? keyEls.get(i.key) : i.mouse ? mouseEls[i.mouse] : i.action ? keyEls.get(now[i.action]) : null;
   // what a mouse button shows: its own picture, or the picture of the draft that has taken it over
   const mouseIcon = id => {
     if (id === 'middle' && sbx.draft('wheel')) return 'wheelrope';

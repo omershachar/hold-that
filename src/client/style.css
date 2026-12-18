@@ -1712,6 +1712,7 @@ body.sbx #gatehud,body.sbx #objective,body.sbx #roster,body.sbx #ritual,body.sbx
 .sbx-pill{position:absolute;left:5px;right:5px;top:65px;height:38px;display:flex;gap:4px}.sbx-pill .sbx-btn{position:relative;flex:1;border-radius:6px 6px 18px 18px}.sbx-pill .sbx-btn.wheel{border-radius:6px 6px 6px 18px}.sbx-pill .sbx-btn.middle{border-radius:6px 6px 18px 6px}
 .cue{animation:sbxcue 1.7s ease-in-out infinite;z-index:4;border:2px solid #fff!important;background:color-mix(in srgb,var(--gc,#fff) 62%,rgba(9,13,17,.1))!important;opacity:1!important;box-shadow:0 0 0 3px rgba(9,13,17,.9),0 0 22px 4px var(--gc,#fff)}
 .cue .ic{opacity:1!important}.cue i{color:#fff}
+.cue::before{content:'';position:absolute;left:50%;top:-26px;margin-left:-10px;border:10px solid transparent;border-top:15px solid #fff;filter:drop-shadow(0 0 4px #000);animation:sbxbob .9s ease-in-out infinite;pointer-events:none}
 .hint{animation:sbxhint 3s ease-in-out;border-color:#fff!important;z-index:4;opacity:1!important}
 .blink{animation:sbxhint 1s ease-in-out;z-index:4}
 .sbx-key .bg{position:absolute;right:-3px;bottom:-3px;display:flex;pointer-events:none}.sbx-key .bg u{display:flex;text-decoration:none;color:#fff;background:#0a0f13;border:1px solid rgba(255,255,255,.7);border-radius:6px;padding:1px}
@@ -1742,6 +1743,7 @@ body.sbx #gatehud,body.sbx #objective,body.sbx #roster,body.sbx #ritual,body.sbx
 .sbx-ghost{position:fixed;left:0;top:0;z-index:9;width:128px;height:128px;box-sizing:border-box;border-radius:50%;border:5px solid #fff;box-shadow:0 0 0 3px rgba(9,13,17,.85),0 0 30px 6px rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;color:#fff;pointer-events:none;background:rgba(255,255,255,.1);animation:sbxring 1.8s ease-in-out infinite}
 .sbx-ghost[hidden]{display:none}.sbx-ghost svg{opacity:.9;filter:drop-shadow(0 0 4px #000)}.sbx-ghost.edge{width:76px;height:76px}
 @keyframes sbxcue{0%,100%{transform:scale(1.18);box-shadow:0 0 0 3px rgba(9,13,17,.9),0 0 0 3px rgba(255,255,255,.9),0 0 16px 2px var(--gc,#fff)}50%{transform:scale(1.42);box-shadow:0 0 0 3px rgba(9,13,17,.9),0 0 0 12px rgba(255,255,255,.18),0 0 34px 10px var(--gc,#fff)}}
+@keyframes sbxbob{0%,100%{transform:translateY(-4px)}50%{transform:translateY(5px)}}
 @keyframes sbxhint{0%,100%{transform:scale(1)}12%,50%,88%{transform:scale(1.45);box-shadow:0 0 0 3px #0a0f13,0 0 0 6px #fff,0 0 30px 8px #7fd98f}31%,69%{transform:scale(1.2);box-shadow:0 0 0 3px #0a0f13,0 0 0 3px #fff,0 0 14px 2px #7fd98f}}
 @keyframes sbxnudge{0%{opacity:0;transform:translate(-50%,6px)}15%,70%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-8px)}}
 @keyframes sbxring{0%,100%{opacity:.7;scale:.9}50%{opacity:1;scale:1.12}}

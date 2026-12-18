@@ -10,7 +10,7 @@
 const own = (id, rest) => ({ id, own: true, get: S => !!(S.on && S.on[id]), set: (S, v) => { (S.on ||= {})[id] = !!v; }, ...rest });
 export const DRAFTS = [
   own('grabuse', { icon: 'grabuse', binds: { action: 'grab' }, marks: m => [[m.grab, 'use']] }),
-  own('hands', { icon: 'hands', binds: { key: 'Digit0' }, marks: m => [['Digit0', 'hands'], [m.stow, 'hands']] }),
+  own('hands', { icon: 'hands', binds: { key: 'Digit0' }, marks: m => [['Digit0', 'hands', true], [m.stow, 'hands', true]] }),
   own('ropes', { icon: 'ropes', binds: { mouse: 'left' } }),
   own('wheel', { icon: 'wheelrope', binds: { mouse: 'middle' } }),
   own('mines', { icon: 'minekey', binds: { action: 'lay' }, marks: m => [[m.lay, 'detonate']] }),
